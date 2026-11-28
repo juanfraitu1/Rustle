@@ -1182,9 +1182,9 @@ f1_run() {  # f1_run OUT_PREFIX [ENV=VALUE...]: the floor-1 assembly of the one-
 # of a spliced transcript of $OUT.gtf moves inward to the most extended read end that max(2, 10%) of the chain's reads reach within
 # 10 bp (tools/end_choice.py; tag ends_moved). Chains do not change. $OUT.gtf keeps its time; $OUT.final.gtf is not touched.
 stage_ends() {
-  # RUSTLE_ALT_ENDS=1 (row 1993, OPT-IN; unset = 0): a chain whose MAIN 3' end (>= half of its reads, polyA signal, not A-rich)
+  # RUSTLE_ALT_ENDS (row 1993; unset = 1 since 2026-11-28, user, with the union rule of row 1994; 0 = off): a chain whose MAIN 3' end (>= half of its reads, polyA signal, not A-rich)
   # lies >= 50 bp inside the first model's end also gets a second model there (id .a3, alt_end "3"): two transcripts, one chain.
-  local which=${RUSTLE_SUPPORTED_ENDS:-3} alt=${RUSTLE_ALT_ENDS:-0}
+  local which=${RUSTLE_SUPPORTED_ENDS:-3} alt=${RUSTLE_ALT_ENDS:-1}
   case "$alt" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_ALT_ENDS must be 0 or 1 (got '$alt')" >&2; exit 2 ;; esac
   case "$which" in 0) [ "$alt" = 1 ] || return 0 ;; 3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_SUPPORTED_ENDS must be 0, 3, 5 or both (got '$RUSTLE_SUPPORTED_ENDS')" >&2; exit 2 ;; esac
   [ -s "$OUT.gtf" ] || return 0
@@ -2245,7 +2245,8 @@ merged_env() {
   if [ "${RUSTLE_ONE_READ_LOCI:-}" = 0 ]; then printf 'one_read_loci=0\n'; fi
   if [ "${RUSTLE_ONE_READ_CHAINS:-}" = 0 ]; then printf 'one_read_chains=0\n'; fi
   if [ "${RUSTLE_SUPPORTED_ENDS:-3}" != 3 ]; then printf 'supported_ends=%s\n' "$RUSTLE_SUPPORTED_ENDS"; fi
-  if [ "${RUSTLE_ALT_ENDS:-0}" != 0 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
+  if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
+  if [ "${RUSTLE_LOCUS_EXON_UNION:-1}" != 1 ]; then printf 'locus_exon_union=%s\n' "$RUSTLE_LOCUS_EXON_UNION"; fi
   if [ -n "$CONTIG" ]; then printf 'contig=%s\n' "$CONTIG"; fi
   # the SEDEF sidecar the families stage picks up when RUSTLE_SEDEF_BED is unset (round-4 audit)
   if [ -z "${RUSTLE_SEDEF_BED+x}" ] && [ -s "$FASTA.sedef.bed" ]; then stat -L -c "sedef_sidecar %s %Y" "$FASTA.sedef.bed"; fi

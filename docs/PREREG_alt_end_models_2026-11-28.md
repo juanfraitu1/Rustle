@@ -83,3 +83,33 @@ Gorilla KB3781 with the option: 2,477 second models; families with >= 2 copies 2
 copies. cargo test 1,591 passed. Default unchanged (off); the user decides.
 Not done: a second 5' end (real on human by CAGE, false on simulated reads); the label and family-mode stages were not
 run with two transcripts per chain beyond the families stage.
+
+## Family mode and labels with two transcripts per chain, before running (user, 2026-11-28: if it passes, make it the default)
+Planted families, fresh seeds 2000 / 2001, 3 and 60 reads per copy, scenarios E and S; today's default against
+`RUSTLE_ALT_ENDS=1`, whole `all` (family mode and labels). Gorilla KB3781 through the label stage, both ways.
+PASS = all of:
+- **M1:** in every planted set, for the main assembly and for the mode: copies found and exact isoforms not lower, silent
+  copies with a transcript not higher;
+- **M2:** in every planted set the three label counts over LOCI (expressed / shared / homology_only) identical;
+- **M3:** KB3781: the label counts over loci identical, and the families with >= 2 copies identical as sets of loci;
+- **M4:** no warning or failed stage in any run, and the whole cargo test passes.
+Isoform precision is reported, not a bar: a second model of a correct chain counts as one more transcript on the copy.
+
+## Result of the family-mode check (job 4518018): NOT PASSED, the option stays off
+- Planted families (seeds 2000 / 2001, 3 and 60 reads, E and S): **no second model fires** (planted reads end at one place
+  per chain), so every number is identical. M1 and M2 hold, but say nothing about the option.
+- Gorilla KB3781, 2,477 second models at 1,453 loci: families with >= 2 copies identical (260); labels over loci
+  expressed 17,176 -> 17,132, homology_only 1,085 -> 1,129, shared 55 = 55. **M3 FAILS: 44 loci turn from `expressed` to
+  `homology_only`.** M4 holds (no warning; cargo test 1,591 passed).
+- Cause, checked: all 44 overlap, on the same strand, a locus that got a second model, and their placed reads drop to 0
+  (5, 2, 20, 1, 15, 39, ...) while the loci with second models gain 9,811 placed reads together. The label stage gives a
+  read to the locus sharing the most exon bases, summed over the locus's exon lines (`eq_classes.load_loci` /
+  `overlap_genes`); a locus with two models counts its last exon twice and wins reads from an overlapping neighbour.
+  The same weighting already favours any locus with several isoforms over a neighbour; the second models expose it.
+Decision rule from the user (make it the default if the check passes): it does not pass; `RUSTLE_ALT_ENDS` stays 0.
+Ways forward, not done: (a) count the UNION of a locus's exons in the label stage (changes labels for every multi-isoform
+locus: its own test); (b) keep the second models out of the files the label stage reads.
+
+## After row 1994 (the label stage counts each exon base once): the check passes; default since 2026-11-28 (user)
+Under the union rule KB3781's labels and families are identical with and without second models (0 of 18,316 loci change
+status or placed count; 260 families). `RUSTLE_ALT_ENDS` unset = 1, 0 = off.

@@ -23,7 +23,8 @@ def stamp(*paths):
     """path, size and time of each input: what a cached product is checked against"""
     return [[os.path.abspath(p), os.path.getsize(p), int(os.path.getmtime(p))] for p in paths]
 
-def signature(gtf, bam, tab): return stamp(gtf, bam, tab) + ['ms', 10, 'v1']
+def signature(gtf, bam, tab):    # v2 = loci by the union of their exons (row 1994); a table made under the other rule is rebuilt
+    return stamp(gtf, bam, tab) + ['ms', 10, 'v1' if os.environ.get('RUSTLE_LOCUS_EXON_UNION', '1') == '0' else 'v2']
 
 def check_table(tab, bam):
     """stop when the score table was made from another BAM (its header records the BAM's size): the scores of another BAM give

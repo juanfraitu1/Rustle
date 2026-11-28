@@ -41,6 +41,19 @@ def tx_strand(r):
 OUTSIDE = "outside"
 G_NODES = None  # {locus: {intron chain: node}} with --famwise
 
+def merge_exons(e):
+    """The union of a locus's exons, each base once (row 1994, default since 2026-11-28; RUSTLE_LOCUS_EXON_UNION=0 = the exon
+    lines as they are, the rule before). A read goes to the locus sharing the most exon bases with it; counted per exon LINE a
+    locus with several models, or two models of one chain, counted shared exons several times and took the reads of an
+    overlapping neighbour (row 1993: 44 gorilla loci lost every read to a neighbour that got a second model)."""
+    out = []
+    for a, b in sorted(e):
+        if out and a <= out[-1][1] + 1:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [(a, b) for a, b in out]
+
 def load_loci(gtf):
     """-> meta {locus: [chrom, start, end, strand, name]}, gex {(chrom, strand): sorted [(s, e, locus)]} (1-based closed)."""
     ex, loc, names = collections.defaultdict(set), {}, collections.defaultdict(collections.Counter)
@@ -55,9 +68,12 @@ def load_loci(gtf):
         if f[2] == "exon":
             ex[g].add((int(f[3]), int(f[4]))); loc[g] = (f[0], f[6])
     meta, gex = {}, collections.defaultdict(list)
+    union = os.environ.get("RUSTLE_LOCUS_EXON_UNION", "1") != "0"
     for g, e in ex.items():
         c, st = loc[g]
         meta[g] = [c, min(s for s, _ in e), max(x for _, x in e), st, names[g].most_common(1)[0][0] if names[g] else "."]
+        if union:
+            e = merge_exons(e)
         for s in ("+", "-") if st not in "+-" else (st,):
             gex[(c, s)].extend((a, b, g) for a, b in e)
     return meta, {k: sorted(v) for k, v in gex.items()}
