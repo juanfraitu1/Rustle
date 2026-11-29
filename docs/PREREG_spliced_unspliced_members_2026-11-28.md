@@ -181,3 +181,17 @@ Prediction: K1, K2 and K3 hold.
   of that transcript. The name "processed copy" fits mouse better than gorilla; "a place reads share with a spliced gene"
   is what the signature guarantees.
 Wired: with `RUSTLE_PROCESSED_COPIES=1` the families stage also writes `PREFIX.fam.links.tsv` and `PREFIX.fam.linked.tsv`.
+
+## Renamed 2026-11-29 (user): "processed copy" -> "unspliced relative"
+The text above keeps the names in use when it was written. Today's names: `RUSTLE_UNSPLICED_RELATIVES=1`; tags
+`unspliced_relative "1"`, `relative_of "GENE"`, `relative_reads`; model ids `UR_`; `tools/unspliced_relatives.py`,
+`tools/relative_links.py`; columns of `PREFIX.fam.links.tsv`: relative, spliced_gene, relative_family, gene_family; member
+kinds in `PREFIX.fam.linked.tsv`: family, spliced_gene, unspliced_relative. `RUSTLE_PROCESSED_COPIES` is refused with a message.
+Reason: the sequence check (mouse heart 0.83, KB3781 0.49) says clean processed copies on mouse, diverged or partial
+relatives on the gorilla; the reads guarantee only a relative of a spliced gene.
+Check (job 4522490, mouse heart to the families stage): 97 models, all with `relative_of`, no old tag left, 97 links, the
+old name refused; cargo test 1,591 passed.
+A fault of mine on the way, caught by that check before any commit: I first named the driver function `stage_relatives`
+and its log `PREFIX.relatives.log`; the driver already has an older stage and log of those names, the older function ran
+and the assemble stage failed (one cargo test failed). Mine are `stage_unspliced_relatives` and
+`PREFIX.unspliced_relatives.log`; the older stage is untouched.

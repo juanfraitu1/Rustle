@@ -8,8 +8,8 @@ an assembled multi-exon transcript. Places = the reads' primaries merged by over
 import sys, os, bisect, collections, multiprocessing
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../tools'))
 import oneread
-import processed_copies as PC
-index, hits, classify, load = PC.index, PC.hits, PC.classify, PC.load   # the rule lives in tools/processed_copies.py
+import unspliced_relatives as PC
+index, hits, classify, load = PC.index, PC.hits, PC.classify, PC.load   # the rule lives in tools/unspliced_relatives.py
 
 def main(table, bam, asm, annot, out, thr=32):
     import pysam

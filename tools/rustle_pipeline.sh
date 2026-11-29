@@ -1193,24 +1193,25 @@ stage_ends() {
     touch -r "$OUT.gtf" "$OUT.ends.tmp.gtf"; mv -f "$OUT.ends.tmp.gtf" "$OUT.gtf"; say "assemble: $(tail -1 "$OUT.ends.log") -> $OUT.gtf (RUSTLE_SUPPORTED_ENDS=0 = off)"
   else rm -f "$OUT.ends.tmp.gtf"; say "assemble: WARNING the supported ends failed (see $OUT.ends.log); $OUT.gtf keeps the assembler's ends"; fi
 }
-# Processed copies (row 1995; OPT-IN, RUSTLE_PROCESSED_COPIES=1, unset = 0). After the main assembly of `all`: a single-exon model
-# (id PC_..., processed_copy "1") at each place where >= 2 reads with an unspliced primary also align spliced through an intron
-# of an assembled transcript, and $OUT.gtf has no model (tools/processed_copies.py): unspliced family members the single-exon
+# Unspliced relatives of spliced genes (row 1995; first called "processed copies", renamed 2026-11-29; OPT-IN, RUSTLE_UNSPLICED_RELATIVES=1, unset = 0). After the main assembly of `all`: a single-exon model
+# (id UR_..., unspliced_relative "1") at each place where >= 2 reads with an unspliced primary also align spliced through an intron
+# of an assembled transcript, and $OUT.gtf has no model (tools/unspliced_relatives.py): unspliced family members the single-exon
 # floor leaves out. $OUT.gtf keeps its time; a failure leaves it as it was.
-stage_processed() {
-  case "${RUSTLE_PROCESSED_COPIES:-0}" in 0) return 0 ;; 1) ;; *) echo "[rustle_pipeline] RUSTLE_PROCESSED_COPIES must be 0 or 1 (got '$RUSTLE_PROCESSED_COPIES')" >&2; exit 2 ;; esac
+stage_unspliced_relatives() {
+  [ -z "${RUSTLE_PROCESSED_COPIES:-}" ] || { echo "[rustle_pipeline] RUSTLE_PROCESSED_COPIES was renamed RUSTLE_UNSPLICED_RELATIVES on 2026-11-29 (tags unspliced_relative / relative_of, ids UR_)" >&2; exit 2; }
+  case "${RUSTLE_UNSPLICED_RELATIVES:-0}" in 0) return 0 ;; 1) ;; *) echo "[rustle_pipeline] RUSTLE_UNSPLICED_RELATIVES must be 0 or 1 (got '$RUSTLE_UNSPLICED_RELATIVES')" >&2; exit 2 ;; esac
   [ -s "$OUT.gtf" ] || return 0
-  if grep -q 'processed_copy "' "$OUT.gtf"; then return 0; fi
-  local table="${AS_TABLE:-}" tbam="$BAM"; ( seed_score_table ) > "$OUT.processed.log" 2>&1 || true
+  if grep -q 'unspliced_relative "' "$OUT.gtf"; then return 0; fi
+  local table="${AS_TABLE:-}" tbam="$BAM"; ( seed_score_table ) > "$OUT.unspliced_relatives.log" 2>&1 || true
   [ -n "$table" ] || { table="$OUT.molecules.tsv"; [ -s "$BAM.as_table.tsv" ] && table="$BAM.as_table.tsv"; }
-  if [ -s "$table" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/processed_copies.py" "$OUT.gtf" "$BAM" "$table" "$OUT.processed.tmp.gtf" "$THREADS" >> "$OUT.processed.log" 2>&1 && [ -s "$OUT.processed.tmp.gtf" ]; then
+  if [ -s "$table" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/unspliced_relatives.py" "$OUT.gtf" "$BAM" "$table" "$OUT.unspliced_relatives.tmp.gtf" "$THREADS" >> "$OUT.unspliced_relatives.log" 2>&1 && [ -s "$OUT.unspliced_relatives.tmp.gtf" ]; then
     # the families stage reads $FAM_GTF (PREFIX.families.gtf, written by the assembler), not $OUT.gtf: without this the new
     # models could never become family members (found 2026-11-29: 0 of 102 on KB3781)
-    if [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && ! grep -q 'processed_copy "' "$FAM_GTF"; then
-      cp -p "$FAM_GTF" "$OUT.processed.fam.tmp" && grep 'processed_copy "' "$OUT.processed.tmp.gtf" >> "$OUT.processed.fam.tmp"; touch -r "$FAM_GTF" "$OUT.processed.fam.tmp"; mv -f "$OUT.processed.fam.tmp" "$FAM_GTF"
+    if [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && ! grep -q 'unspliced_relative "' "$FAM_GTF"; then
+      cp -p "$FAM_GTF" "$OUT.unspliced_relatives.fam.tmp" && grep 'unspliced_relative "' "$OUT.unspliced_relatives.tmp.gtf" >> "$OUT.unspliced_relatives.fam.tmp"; touch -r "$FAM_GTF" "$OUT.unspliced_relatives.fam.tmp"; mv -f "$OUT.unspliced_relatives.fam.tmp" "$FAM_GTF"
     fi
-    touch -r "$OUT.gtf" "$OUT.processed.tmp.gtf"; mv -f "$OUT.processed.tmp.gtf" "$OUT.gtf"; say "assemble: $(tail -1 "$OUT.processed.log") -> $OUT.gtf${FAM_GTF:+ and $FAM_GTF}"
-  else rm -f "$OUT.processed.tmp.gtf"; say "assemble: WARNING the processed copies failed (see $OUT.processed.log); $OUT.gtf is the assembly without them"; fi
+    touch -r "$OUT.gtf" "$OUT.unspliced_relatives.tmp.gtf"; mv -f "$OUT.unspliced_relatives.tmp.gtf" "$OUT.gtf"; say "assemble: $(tail -1 "$OUT.unspliced_relatives.log") -> $OUT.gtf${FAM_GTF:+ and $FAM_GTF}"
+  else rm -f "$OUT.unspliced_relatives.tmp.gtf"; say "assemble: WARNING the unspliced relatives failed (see $OUT.unspliced_relatives.log); $OUT.gtf is the assembly without them"; fi
 }
 # RUSTLE_FAMILIES_ADDITIONS (row 1996; unset = 1 since 2026-11-29, user; 0 = before): the families stage reads $FAM_GTF, a file the assembler
 # writes, so the transcripts added to $OUT.gtf afterwards never reach it. With the switch the clean one-read chains (row 1990)
@@ -1839,12 +1840,12 @@ stage_families() {
   if [ "${RUSTLE_SDCORE:-1}" != 0 ] && [ -n "${RUSTLE_SEDEF_BED:-}" ] && [ -s "$OUT.fam.copies.tsv" ] && command -v "${RUSTLE_PYTHON:-python3}" > /dev/null; then
     ( stage_sdcore ) || say "families: sdcore wrote no $OUT.fam.sdcore.tsv (see $OUT.fam.sdcore.log); every other product is complete"
   fi
-  # processed copies (row 1995, with RUSTLE_PROCESSED_COPIES=1): each is joined to the family of the gene its reads are spliced
-  # like -> $OUT.fam.links.tsv, $OUT.fam.linked.tsv (tools/processed_links.py). The tables above are not changed.
-  if [ "$FAM_GTF" != "$OUT.fam.input.gtf" ] && [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.copies.tsv" ] && grep -q 'processed_parent "' "$OUT.gtf"; then
-    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/processed_links.py" "$OUT.gtf" "$OUT.fam.copies.tsv" "$OUT" > "$OUT.fam.links.log" 2>&1 \
+  # unspliced relatives (row 1995, with RUSTLE_UNSPLICED_RELATIVES=1): each is joined to the family of the gene its reads are spliced
+  # like -> $OUT.fam.links.tsv, $OUT.fam.linked.tsv (tools/relative_links.py). The tables above are not changed.
+  if [ "$FAM_GTF" != "$OUT.fam.input.gtf" ] && [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.copies.tsv" ] && grep -q 'relative_of "' "$OUT.gtf"; then
+    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/relative_links.py" "$OUT.gtf" "$OUT.fam.copies.tsv" "$OUT" > "$OUT.fam.links.log" 2>&1 \
       && say "families: $(tail -1 "$OUT.fam.links.log") -> $OUT.fam.linked.tsv" \
-      || say "families: WARNING the processed-copy links failed (see $OUT.fam.links.log); every other product is complete"
+      || say "families: WARNING the relative links failed (see $OUT.fam.links.log); every other product is complete"
   fi
 }
 # catalog: LEGACY (2026-09-25). gw_family_catalog's copy catalog (primaries only, span-aware POA collapse, exon-sum k11
@@ -2292,7 +2293,7 @@ merged_env() {
   if [ "${RUSTLE_ONE_READ_CHAINS:-}" = 0 ]; then printf 'one_read_chains=0\n'; fi
   if [ "${RUSTLE_SUPPORTED_ENDS:-3}" != 3 ]; then printf 'supported_ends=%s\n' "$RUSTLE_SUPPORTED_ENDS"; fi
   if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
-  if [ "${RUSTLE_PROCESSED_COPIES:-0}" != 0 ]; then printf 'processed_copies=%s\n' "$RUSTLE_PROCESSED_COPIES"; fi
+  if [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" != 0 ]; then printf 'unspliced_relatives=%s\n' "$RUSTLE_UNSPLICED_RELATIVES"; fi
   if [ "${RUSTLE_FAMILIES_ADDITIONS:-1}" != 1 ]; then printf 'families_additions=%s\n' "$RUSTLE_FAMILIES_ADDITIONS"; fi
   if [ "${RUSTLE_LOCUS_EXON_UNION:-1}" != 1 ]; then printf 'locus_exon_union=%s\n' "$RUSTLE_LOCUS_EXON_UNION"; fi
   if [ -n "$CONTIG" ]; then printf 'contig=%s\n' "$CONTIG"; fi
@@ -2629,7 +2630,7 @@ stage_all() {
 }
 case "$STAGE" in
   merged) stage_merged;;
-  assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; stage_assemble; if [ "$rp_oneloci" = 1 ]; then stage_ends; stage_processed; stage_oneloci; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
+  assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; stage_assemble; if [ "$rp_oneloci" = 1 ]; then stage_ends; stage_unspliced_relatives; stage_oneloci; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
   assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;
