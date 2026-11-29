@@ -1212,14 +1212,14 @@ stage_processed() {
     touch -r "$OUT.gtf" "$OUT.processed.tmp.gtf"; mv -f "$OUT.processed.tmp.gtf" "$OUT.gtf"; say "assemble: $(tail -1 "$OUT.processed.log") -> $OUT.gtf${FAM_GTF:+ and $FAM_GTF}"
   else rm -f "$OUT.processed.tmp.gtf"; say "assemble: WARNING the processed copies failed (see $OUT.processed.log); $OUT.gtf is the assembly without them"; fi
 }
-# RUSTLE_FAMILIES_ADDITIONS=1 (row 1996, OPT-IN test switch; unset = 0): the families stage reads $FAM_GTF, a file the assembler
+# RUSTLE_FAMILIES_ADDITIONS (row 1996; unset = 1 since 2026-11-29, user; 0 = before): the families stage reads $FAM_GTF, a file the assembler
 # writes, so the transcripts added to $OUT.gtf afterwards never reach it. With the switch the clean one-read chains (row 1990)
 # and the second models (row 1993) are appended to $FAM_GTF as well. Moved ends are not carried over.
 stage_famsync() {
-  case "${RUSTLE_FAMILIES_ADDITIONS:-0}" in 0) return 0 ;; 1) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILIES_ADDITIONS must be 0 or 1 (got '$RUSTLE_FAMILIES_ADDITIONS')" >&2; exit 2 ;; esac
+  case "${RUSTLE_FAMILIES_ADDITIONS:-1}" in 0) return 0 ;; 1) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILIES_ADDITIONS must be 0 or 1 (got '$RUSTLE_FAMILIES_ADDITIONS')" >&2; exit 2 ;; esac
   [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && [ -s "$OUT.gtf" ] || return 0
   if grep -q 'one_read_chain "\|alt_end "' "$FAM_GTF"; then return 0; fi
-  ${RUSTLE_PYTHON:-python3} - "$OUT.gtf" "$FAM_GTF" "$FAM_GTF.tmp" <<'PY' && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(grep -c 'one_read_chain "\|alt_end "' <(awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=1)"; }
+  ${RUSTLE_PYTHON:-python3} - "$OUT.gtf" "$FAM_GTF" "$FAM_GTF.tmp" <<'PY' && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(grep -c 'one_read_chain "\|alt_end "' <(awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=0 = off)"; }
 import re, sys
 src, fam, out = sys.argv[1:4]; keep = set()
 for l in open(src):
@@ -2293,7 +2293,7 @@ merged_env() {
   if [ "${RUSTLE_SUPPORTED_ENDS:-3}" != 3 ]; then printf 'supported_ends=%s\n' "$RUSTLE_SUPPORTED_ENDS"; fi
   if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
   if [ "${RUSTLE_PROCESSED_COPIES:-0}" != 0 ]; then printf 'processed_copies=%s\n' "$RUSTLE_PROCESSED_COPIES"; fi
-  if [ "${RUSTLE_FAMILIES_ADDITIONS:-0}" != 0 ]; then printf 'families_additions=%s\n' "$RUSTLE_FAMILIES_ADDITIONS"; fi
+  if [ "${RUSTLE_FAMILIES_ADDITIONS:-1}" != 1 ]; then printf 'families_additions=%s\n' "$RUSTLE_FAMILIES_ADDITIONS"; fi
   if [ "${RUSTLE_LOCUS_EXON_UNION:-1}" != 1 ]; then printf 'locus_exon_union=%s\n' "$RUSTLE_LOCUS_EXON_UNION"; fi
   if [ -n "$CONTIG" ]; then printf 'contig=%s\n' "$CONTIG"; fi
   # the SEDEF sidecar the families stage picks up when RUSTLE_SEDEF_BED is unset (round-4 audit)

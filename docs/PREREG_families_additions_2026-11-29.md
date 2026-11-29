@@ -31,3 +31,25 @@ Prediction: Q1 holds with changes under 0.002 either way; Q2 holds; a few tens o
   loci and their representatives changing where a one-read chain or a second model is added.
 State: opt-in `RUSTLE_FAMILIES_ADDITIONS=1`; default off (user's call). Not tested: planted families, the label stage and
 the family mode with the switch on; ends are still not carried into `PREFIX.families.gtf`.
+
+## Check for a default, before running (user, 2026-11-29: run it and make the switch the default if it passes)
+Off against on, the whole `all`: planted families on fresh seeds 2004 / 2005 at 3 and 60 reads (E and S); KB3781 and WTC11
+r2 continued through the label stage. PASS = all of:
+- **V1 (planted):** in every set, for the main assembly, the mode and the transcripts labelled expressed: copies found and
+  exact isoforms not lower by more than 1; silent copies with a transcript not higher by more than 1.
+- **V2 (labels, real):** on KB3781 and WTC11 r2 at most 1% of the loci present in both runs change status.
+- **V3:** no warning or failed stage; the whole cargo test passes.
+- (Already measured: pair precision and recall are not lower on any of the three libraries.)
+Said in advance: on planted reads few one-read chains and no second models fire, so V1 can only catch a gross effect.
+
+## Result of the check (job 4522043): PASSED; default since 2026-11-29 (user)
+- **V1 holds:** all eight planted sets identical off and on (main assembly, mode, transcripts labelled expressed); 0-4
+  added transcripts reach the families input per set, so, as said, this part could only catch a gross effect.
+- **V2 holds:** KB3781 0 of 18,316 shared loci change status (3 loci only with the switch); WTC11 r2 0 of 15,643 (4 only
+  without, 6 only with).
+- **V3 holds:** no warning; cargo test 1,591 passed.
+`RUSTLE_FAMILIES_ADDITIONS` unset = 1, 0 = before. Verification (job 4522285, fly through the whole `all`): the 414 added
+transcripts of `PREFIX.gtf` are all in `PREFIX.families.gtf`; with 0 none is, and the family table equals the run of
+2026-11-28 byte for byte; a second run redoes nothing; cargo test 1,591 passed.
+Known with it: about four families per human library are re-formed against the run without it (row above).
+Family tables made before this date were built without the one-read chains and second models.
