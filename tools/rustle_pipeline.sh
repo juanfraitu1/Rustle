@@ -1193,6 +1193,45 @@ stage_ends() {
     touch -r "$OUT.gtf" "$OUT.ends.tmp.gtf"; mv -f "$OUT.ends.tmp.gtf" "$OUT.gtf"; say "assemble: $(tail -1 "$OUT.ends.log") -> $OUT.gtf (RUSTLE_SUPPORTED_ENDS=0 = off)"
   else rm -f "$OUT.ends.tmp.gtf"; say "assemble: WARNING the supported ends failed (see $OUT.ends.log); $OUT.gtf keeps the assembler's ends"; fi
 }
+# Processed copies (row 1995; OPT-IN, RUSTLE_PROCESSED_COPIES=1, unset = 0). After the main assembly of `all`: a single-exon model
+# (id PC_..., processed_copy "1") at each place where >= 2 reads with an unspliced primary also align spliced through an intron
+# of an assembled transcript, and $OUT.gtf has no model (tools/processed_copies.py): unspliced family members the single-exon
+# floor leaves out. $OUT.gtf keeps its time; a failure leaves it as it was.
+stage_processed() {
+  case "${RUSTLE_PROCESSED_COPIES:-0}" in 0) return 0 ;; 1) ;; *) echo "[rustle_pipeline] RUSTLE_PROCESSED_COPIES must be 0 or 1 (got '$RUSTLE_PROCESSED_COPIES')" >&2; exit 2 ;; esac
+  [ -s "$OUT.gtf" ] || return 0
+  if grep -q 'processed_copy "' "$OUT.gtf"; then return 0; fi
+  local table="${AS_TABLE:-}" tbam="$BAM"; ( seed_score_table ) > "$OUT.processed.log" 2>&1 || true
+  [ -n "$table" ] || { table="$OUT.molecules.tsv"; [ -s "$BAM.as_table.tsv" ] && table="$BAM.as_table.tsv"; }
+  if [ -s "$table" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/processed_copies.py" "$OUT.gtf" "$BAM" "$table" "$OUT.processed.tmp.gtf" "$THREADS" >> "$OUT.processed.log" 2>&1 && [ -s "$OUT.processed.tmp.gtf" ]; then
+    # the families stage reads $FAM_GTF (PREFIX.families.gtf, written by the assembler), not $OUT.gtf: without this the new
+    # models could never become family members (found 2026-11-29: 0 of 102 on KB3781)
+    if [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && ! grep -q 'processed_copy "' "$FAM_GTF"; then
+      cp -p "$FAM_GTF" "$OUT.processed.fam.tmp" && grep 'processed_copy "' "$OUT.processed.tmp.gtf" >> "$OUT.processed.fam.tmp"; touch -r "$FAM_GTF" "$OUT.processed.fam.tmp"; mv -f "$OUT.processed.fam.tmp" "$FAM_GTF"
+    fi
+    touch -r "$OUT.gtf" "$OUT.processed.tmp.gtf"; mv -f "$OUT.processed.tmp.gtf" "$OUT.gtf"; say "assemble: $(tail -1 "$OUT.processed.log") -> $OUT.gtf${FAM_GTF:+ and $FAM_GTF}"
+  else rm -f "$OUT.processed.tmp.gtf"; say "assemble: WARNING the processed copies failed (see $OUT.processed.log); $OUT.gtf is the assembly without them"; fi
+}
+# RUSTLE_FAMILIES_ADDITIONS=1 (row 1996, OPT-IN test switch; unset = 0): the families stage reads $FAM_GTF, a file the assembler
+# writes, so the transcripts added to $OUT.gtf afterwards never reach it. With the switch the clean one-read chains (row 1990)
+# and the second models (row 1993) are appended to $FAM_GTF as well. Moved ends are not carried over.
+stage_famsync() {
+  case "${RUSTLE_FAMILIES_ADDITIONS:-0}" in 0) return 0 ;; 1) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILIES_ADDITIONS must be 0 or 1 (got '$RUSTLE_FAMILIES_ADDITIONS')" >&2; exit 2 ;; esac
+  [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && [ -s "$OUT.gtf" ] || return 0
+  if grep -q 'one_read_chain "\|alt_end "' "$FAM_GTF"; then return 0; fi
+  ${RUSTLE_PYTHON:-python3} - "$OUT.gtf" "$FAM_GTF" "$FAM_GTF.tmp" <<'PY' && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(grep -c 'one_read_chain "\|alt_end "' <(awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=1)"; }
+import re, sys
+src, fam, out = sys.argv[1:4]; keep = set()
+for l in open(src):
+    f = l.split('\t')
+    if len(f) > 8 and f[2] == 'transcript' and ('one_read_chain "' in f[8] or 'alt_end "' in f[8]): keep.add(re.search(r'transcript_id "([^"]+)"', f[8]).group(1))
+with open(out, 'w') as o:
+    o.write(open(fam).read())
+    for l in open(src):
+        m = re.search(r'transcript_id "([^"]+)"', l)
+        if m and m.group(1) in keep: o.write(l)
+PY
+}
 # One-read transcripts in `all` (rows 1987, 1990; user 2026-11-27). After the main assembly, from the floor-1 assembly (the one the
 # one-read tier reuses), tools/one_read_loci.py:
 #  - INTO $OUT.gtf, rule A of row 1990 (tag one_read_chain "clean"; RUSTLE_ONE_READ_CHAINS=0 = off): a chain one read has, that no
@@ -1800,6 +1839,13 @@ stage_families() {
   if [ "${RUSTLE_SDCORE:-1}" != 0 ] && [ -n "${RUSTLE_SEDEF_BED:-}" ] && [ -s "$OUT.fam.copies.tsv" ] && command -v "${RUSTLE_PYTHON:-python3}" > /dev/null; then
     ( stage_sdcore ) || say "families: sdcore wrote no $OUT.fam.sdcore.tsv (see $OUT.fam.sdcore.log); every other product is complete"
   fi
+  # processed copies (row 1995, with RUSTLE_PROCESSED_COPIES=1): each is joined to the family of the gene its reads are spliced
+  # like -> $OUT.fam.links.tsv, $OUT.fam.linked.tsv (tools/processed_links.py). The tables above are not changed.
+  if [ "$FAM_GTF" != "$OUT.fam.input.gtf" ] && [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.copies.tsv" ] && grep -q 'processed_parent "' "$OUT.gtf"; then
+    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/processed_links.py" "$OUT.gtf" "$OUT.fam.copies.tsv" "$OUT" > "$OUT.fam.links.log" 2>&1 \
+      && say "families: $(tail -1 "$OUT.fam.links.log") -> $OUT.fam.linked.tsv" \
+      || say "families: WARNING the processed-copy links failed (see $OUT.fam.links.log); every other product is complete"
+  fi
 }
 # catalog: LEGACY (2026-09-25). gw_family_catalog's copy catalog (primaries only, span-aware POA collapse, exon-sum k11
 # edges, gamma-quasi-clique) was the O2 roster before the families stage wrote its own copy table; kept runnable for
@@ -2246,6 +2292,8 @@ merged_env() {
   if [ "${RUSTLE_ONE_READ_CHAINS:-}" = 0 ]; then printf 'one_read_chains=0\n'; fi
   if [ "${RUSTLE_SUPPORTED_ENDS:-3}" != 3 ]; then printf 'supported_ends=%s\n' "$RUSTLE_SUPPORTED_ENDS"; fi
   if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
+  if [ "${RUSTLE_PROCESSED_COPIES:-0}" != 0 ]; then printf 'processed_copies=%s\n' "$RUSTLE_PROCESSED_COPIES"; fi
+  if [ "${RUSTLE_FAMILIES_ADDITIONS:-0}" != 0 ]; then printf 'families_additions=%s\n' "$RUSTLE_FAMILIES_ADDITIONS"; fi
   if [ "${RUSTLE_LOCUS_EXON_UNION:-1}" != 1 ]; then printf 'locus_exon_union=%s\n' "$RUSTLE_LOCUS_EXON_UNION"; fi
   if [ -n "$CONTIG" ]; then printf 'contig=%s\n' "$CONTIG"; fi
   # the SEDEF sidecar the families stage picks up when RUSTLE_SEDEF_BED is unset (round-4 audit)
@@ -2581,7 +2629,7 @@ stage_all() {
 }
 case "$STAGE" in
   merged) stage_merged;;
-  assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; stage_assemble; if [ "$rp_oneloci" = 1 ]; then stage_ends; stage_oneloci; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
+  assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; stage_assemble; if [ "$rp_oneloci" = 1 ]; then stage_ends; stage_processed; stage_oneloci; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
   assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;
