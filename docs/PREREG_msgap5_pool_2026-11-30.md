@@ -42,4 +42,31 @@ exact-tie check on planted sets only.
 
 ## Current state
 
-Registered, not run.
+Run. Outputs `r2003_msgap5_pool/s195*.txt` (planted), `real.r2003_*.out` (real), arms in `NAME.{A0,M0,M5,M2}/`.
+
+## Outcome
+
+Planted (three seeds; copies found, exact isoforms, units and labels are identical for the four pools in all six sets):
+
+| pool | isoform precision, all expressed | isoform precision, half silent | false copies, half silent |
+|---|---|---|---|
+| A0 today (AS 0.98) | 0.639 / 0.645 / 0.644 | 0.432 / 0.433 / 0.421 | 48 / 42 / 45 |
+| M0 `ms` lead 0 | 0.744 / 0.717 / 0.746 | 0.505 / 0.488 / 0.492 | 34 / 33 / 33 |
+| M5 `ms` lead <= 5 | 0.685 / 0.692 / 0.706 | 0.463 / 0.430 / 0.427 | 45 / 38 / 43 |
+| M2 `ms` lead <= 10 | 0.664 / 0.676 / 0.679 | 0.445 / 0.409 / 0.413 | 46 / 42 / 43 |
+
+Real (annotated family copies / junction precision / rescued loci):
+
+| sample | A0 | M0 | M5 | M2 |
+|---|---|---|---|---|
+| OR6737 | 37 / 0.67 / 1,680 | 35 / 0.70 / 961 | 36 / 0.70 / 1,147 | 37 / 0.70 / 1,303 |
+| KB3781 | 28 / 0.63 / 514 | 28 / 0.63 / 286 | 29 / 0.68 / 324 | 29 / 0.68 / 375 |
+| A119b | 127 / 0.49 / 4,398 | 123 / 0.54 / 2,340 | 127 / 0.52 / 2,891 | 127 / 0.51 / 3,402 |
+| HG002 | 37 / 0.45 / 1,584 | 31 / 0.46 / 787 | 33 / 0.47 / 999 | 34 / 0.47 / 1,209 |
+
+- **P1 HOLDS** (5 of 6 sets). **P2 FAILS** (OR6737 36 v 37, HG002 33 v 37). **P3 HOLDS**. **P4 HOLDS**. All as predicted.
+- Exact ties: every `msgap` pool keeps all exact `ms`-tie secondaries (six planted sets, counted). Today's AS pool leaves out
+  66-156 of 7,038-13,795 (about 1%). Adding the ones lost to intron cost was row 1953 (harmless, nothing gained, not adopted).
+- M5 lies between M0 and M2 on every measure: no boundary effect at 5. Third trade on this line; the pool stays AS 0.98.
+- Deviation: HG002's four arms on one node ran out of memory in `pool_bam` (job 4524320, 10 h, nothing produced); rerun one
+  arm per node.
