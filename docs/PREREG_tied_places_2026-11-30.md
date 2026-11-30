@@ -59,4 +59,36 @@ Band: within 10 `ms` (the table's). Beside it: exact ties (rows with gap 0, read
 
 ## Current state
 
-Registered, not run.
+Run (job 4524228, 36 s). Outputs `r1999_tied_places/{hg,wtc,kb,or}.txt`.
+
+## Outcome
+
+Near-tied reads (rival within 10 `ms`), share of reads:
+
+| class | HG002 | WTC11 | KB3781 | OR6737 |
+|---|---|---|---|---|
+| reads | 198,768 | 33,189 | 53,713 | 16,275 |
+| one locus | 1.0% | 0.0% | 0.1% | 0.8% |
+| a place outside any assembled locus | 31.0% | 23.5% | 33.7% | 22.2% |
+| loci of one family of the run | 35.3% | 22.6% | 52.4% | 63.9% |
+| loci, not one family | 32.7% | 53.9% | 13.7% | 13.1% |
+
+Reads tied between two or more loci, by annotation of the loci:
+
+| | HG002 | WTC11 | KB3781 | OR6737 |
+|---|---|---|---|---|
+| all loci on coding genes | 53.9% | 21.1% | 93.1% | 83.9% |
+| a pseudogene among them | 28.9% | 73.2% | 4.4% | 7.9% |
+| an unannotated locus (no pseudogene) | 5.9% | 0.8% | 1.2% | 3.2% |
+| other (lncRNA, small RNA genes) | 11.3% | 4.9% | 1.2% | 5.0% |
+
+Exact ties only (gap 0): one family 36.9 / 36.7 / 64.6 / 74.9%, outside 27.6 / 14.4 / 30.5 / 12.0%.
+
+- **T1 FAILS** in all four samples (bar 95%; 23-64%). Predicted.
+- **T2 HOLDS** (23-34% do not tie between two assembled loci). Predicted.
+- **T3 FAILS**: holds on the two human samples (34.8%, 74.0%), not on the gorillas (5.6%, 11.1%). My prediction was wrong.
+  Not tested: whether the gorilla figure is low because RefSeq names few pseudogenes (CAT names 15,000 on CHM13).
+- WTC11: 62.5% of its multi-locus ties are a coding gene against a processed pseudogene.
+- What may be said: a near tie is not by itself a tie between copies of one gene family; that describes a quarter to two
+  thirds of near-tied reads depending on the sample. Not shown: that the other ties are errors (a gene and its pseudogene
+  are related sequence too), nor what the `outside` places are.
