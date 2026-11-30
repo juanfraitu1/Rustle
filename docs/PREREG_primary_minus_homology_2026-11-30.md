@@ -31,4 +31,26 @@ Planted reads, sample = reference, development seeds; no real sample; copies, no
 
 ## Current state
 
-Registered, not run.
+Run. Outputs `r2001_primary_minus_homology/s*/out.txt` (registered), `s*/old.out.txt` (post hoc).
+
+## Outcome
+
+Exact isoforms; false copies; isoform precision. Ranges over the three seeds.
+
+| arm | all expressed, 60 reads | half silent, 60 reads | all expressed, 3 reads |
+|---|---|---|---|
+| everything | 197; 0; 0.65-0.66 | 103-105; 40-48; 0.42-0.49 | 162-168; 0; 0.73-0.76 |
+| primary tier, today's definition | 65-67; 0; 0.83-0.87 | 32-34; 0; 0.81-0.92 | 48-49; 0; 0.75-0.78 |
+| the same without `homology_only` | 65-67; 0; 0.83-0.87 | 32-34; 0; 0.81-0.92 | 46-49; 0; 0.74-0.78 |
+| POST HOC: tier of row 1952 (every primary counts) | 197; 0; 0.80-0.82 | 103-105; 24-28; 0.61-0.63 | 140-146; 0; 0.81-0.84 |
+| POST HOC: the same without `homology_only` | 194-196; 0; 0.81-0.83 | 96-104; 14-18; 0.67-0.69 | 136-137; 0; 0.81-0.84 |
+
+- **C1 FAILS** (my prediction wrong): today's primary tier has no false copy to remove.
+- **C2 FAILS**: two 3-read sets lose 2% and 4% of their exact isoforms.
+- **C3 FAILS**: precision unchanged.
+- Not registered, seen in the run: today's tier definition keeps a third of the exact isoforms on these sets (64% of the
+  planted reads are near-tied, so most primaries are contested). Row 1952's "no exact isoform lost" belongs to the old
+  definition.
+- Post hoc: on the old tier, removing `homology_only` halves the remaining false copies at 1-7% of the exact isoforms.
+
+No switch built.
