@@ -37,4 +37,30 @@ the origin's own `ms` is not in the truth table (only AS per locus).
 
 ## Current state
 
-Registered, not run.
+Run (17 s). Outputs `r2002_as_ms_grid/{hg,kb}.txt` (the full 5 x 5 grids).
+
+## Outcome
+
+HG002, by the primary's lead on `ms` (reads weighted to the sample; [n] = sampled decidable reads):
+
+| `ms` lead | reads | primary right, of decidable | several copies fit, of decidable + several |
+|---|---|---|---|
+| below a rival | 528 | 0.950 [38] | 0.305 |
+| 0 | 3,679 | 0.486 [34] | 0.987 |
+| 1-5 | 1,846 | 0.840 [104] | 0.897 |
+| 6-10 | 1,343 | 0.972 [281] | 0.649 |
+| > 10 | 118,727 | 0.999 [14,739] | 0.035 |
+
+KB3781: several copies fit 0.969 / 0.991 / 0.813 / 0.007 at 0 / 1-5 / 6-10 / > 10; at most 7 decidable reads inside the band
+(not read); > 10: primary right 1.000 [20,643].
+
+- **M1 HOLDS** (0.993 at `ms` lead 0). **M2**: 6-10 holds (0.972), **1-5 FAILS** (0.840). **M3 FAILS**: at 1-10 several-copy
+  reads are 79% of (decidable + several). **M4 HOLDS** (0.994 [500]). All four as predicted.
+- The two scores agree inside the band: 3,643 of the 3,679 `ms`-tied reads are also AS-tied; only 35 AS-tied reads have an
+  `ms` lead. `ms` does not untie what AS ties.
+- Where they disagree it is outside the band: 3,396 reads whose primary is below a rival on AS and more than 10 ahead on
+  `ms`; the primary is right in 0.999 [487].
+- The user's rule as stated does not stand (M2 at 1-5, M3). What the grid supports: `ms` lead 0-5 behaves like a tie (accept
+  every place), 6-10 = the primary is right when the read can be judged but two thirds of those reads fit several copies of
+  the individual, > 10 = placed.
+- Limit that matters here: "several copies fit" includes the ties the truth cannot split (about 30% of the ties in row 1791).
