@@ -52,4 +52,47 @@ way to show relatives.
 
 ## Current state
 
-Registered, not run.
+Run (job 4524278, 211 s). Outputs `r2000_wide_then_label/A/*/out.txt`, `B/`, `run.4524278.out`.
+
+## Outcome
+
+All six claims fail (A1, A2, B1 as predicted; A3, B2, B3 against my prediction).
+
+Part A, pool 0.90 against today's pool, both without `homology_only` (exact isoforms; isoform precision):
+
+| set | today | pool 0.90 |
+|---|---|---|
+| 1967 E, 60 reads | 194; 0.669 | 194; 0.562 |
+| 1968 E | 196; 0.671 | 196; 0.573 |
+| 1969 E | 196; 0.671 | 196; 0.558 |
+| 1967 S, half silent | 96; 0.604 | 96; 0.558 |
+| 1968 S | 104; 0.578 | 104; 0.510 |
+| 1969 S | 103; 0.599 | 103; 0.557 |
+| 1967 E, 3 reads | 155; 0.752 | 154; 0.700 |
+| 1968 E, 3 reads | 152; 0.734 | 150; 0.761 |
+| 1969 E, 3 reads | 156; 0.739 | 163; 0.668 |
+
+- **A1 FAILS**: more exact isoforms in 1 of 9 sets. **A2 FAILS**: precision within 0.02 in 1 of 9.
+- **A3 FAILS**: removing `homology_only` loses 0.5-1.5% of the exact isoforms (all expressed), 1-7% (half silent), 6-7%
+  (3 reads). What it buys at today's pool on the half-silent sets: false copies 45 / 48 / 40 -> 15 / 15 / 18, precision
+  0.45 / 0.42 / 0.49 -> 0.60 / 0.58 / 0.60.
+
+Part B (loci with a transcript; of those, all transcripts `homology_only`; exact model):
+
+| locus class | pool 0.98 | pool 0.90 | pool 0.30 |
+|---|---|---|---|
+| G: silent pseudogenes (417) | 0 | 0 | 16; 16; 0 |
+| G: silent tandem mates (150) | 70; 37; 40 | 79; 45; 46 | 116; 90; 43 |
+| G: silent dispersed mates (128) | 31; 26; 12 | 57; 52; 21 | 90; 84; 31 |
+| G: expressed tandem copies (150), exact | 101 | 96 | 89 |
+| P: silent genes (150) | 1; 0; 0 | 1; 0; 0 | 86; 86; 13 |
+| P: expressed pseudogenes (417), with a transcript; exact | 139; 127 | 139; 125 | 82; 47 |
+
+- **B1 FAILS**: silent pseudogenes 3.8%; silent genes 57% (that half holds).
+- **B2 FAILS**: silent tandem mates are all `homology_only` in 53% (today's pool) to 78% (0.30).
+- **B3 FAILS**: exact models of expressed tandem copies 101 -> 89, of expressed pseudogenes 127 -> 47. Cause not looked at.
+
+Reading: not worth building. A wider seeding pool adds no exact isoform, costs precision and models of expressed loci, and
+the labels do not undo that. One positive fact: from expressed pseudogenes the 0.30 band models 86 of 150 silent parent
+genes, every one labelled `homology_only` (13 exact) - but in the same assembly the expressed pseudogenes lose their models,
+so this belongs in a side list (stage `members`), not in the seeding pool.
