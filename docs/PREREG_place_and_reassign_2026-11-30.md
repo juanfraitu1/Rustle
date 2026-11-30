@@ -33,6 +33,19 @@ Part 0 = development (never judged for row 2010's rule; its calls are made here)
 
 Worth an opt-in stage if A1-A3 hold; A4 says what its output may be called ("sequence the reference lacks", not "copy").
 
+## Amendment after the development part, before parts 1 + 2 were run
+
+Development (part 0, job 4526640): 23 clusters hold a removed copy, 37 null clusters.
+
+- Scoring fix: a removed copy can sit in several clusters; A1 is counted per COPY (its reads on any contig of the copy),
+  not per cluster (the per-cluster sum counted such a copy's reads once per cluster).
+- New claim from what development showed (contig of a removed copy: 0.8% of the locus's other reads move, 98% of its reads
+  lead by > 10 `ms`; null contigs: 16.5% and 67%):
+  **A5 (placing may tell a copy from an allele)**: per cluster, the share of the locus's other reads the contig takes
+  separates removed-copy clusters from null clusters with AUC >= 0.80 on parts 1 + 2. Prediction: holds. The share of the
+  cluster's reads leading by > 10 `ms` is reported beside it, without a claim.
+- Development also suggests A4 will fail (11 of 37 null contigs take >= 25%): the claim stays as registered.
+
 ## Limits
 
 One gorilla individual; removed copies have >= 30 reads; the contig is one read (HiFi errors included), unspliced, so its

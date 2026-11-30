@@ -3,6 +3,7 @@
 
     place_reassign.py reps  CALLS.tsv SUB.gtf MASKED.bam MOVED.names OUT_PREFIX
     place_reassign.py score CALLS.tsv SUB.gtf MASKED.bam HIDDEN.tsv MOVED_ORIG.bam REPS.tsv NEW.bam [CLASSES.tsv]
+    place_reassign.py pool  SCORE.txt [SCORE.txt ...]       AUC removed-copy clusters v null clusters on two per-cluster features
 
 CALLS.tsv = linked_divergence.py --calls (clusters of reads with linked differences, in groups that took a removed copy's
 reads = pos, or none = null). reps: per cluster the read of median length, in its own orientation -> OUT_PREFIX.fa (contig
@@ -84,6 +85,7 @@ def main():
     on = lambda qs, k: [q for q in qs if prim.get(q, ('',))[0] == k]; clear = lambda qs: sum(prim[q][1] - best_other[q] > 10 for q in qs)
     print('contig\tkind\tclass\tgroup\tcluster reads\ton the contig\tof those lead > 10 ms\town share\tremoved copy reads\ton the contig\tlocus other reads\ton the contig')
     T = collections.defaultdict(collections.Counter)
+    KC = collections.defaultdict(set)      # removed copy -> its contigs (a copy can be in several clusters: its reads are counted once)
     for i, r in enumerate(C):
         k = f'PLACED_{i}'
         if k not in R: continue
@@ -93,13 +95,39 @@ def main():
         cop = [q for q in byc.get(top, ()) if q != rep and q in prim] if own >= 0.8 else []
         oth = [q for q in LR[r['locus']] if q not in set(r['read_names'].split(',')) and q in prim and q not in origin]
         a, b, c = on(S, k), on(cop, k), on(oth, k); cl = klass.get((r['group'], r['reads']), '.')
+        if own >= 0.8 and r['kind'] != 'null': KC[top].add((k, rep))
         print(k, kind, cl, r['group'], len(S), len(a), clear(a), f'{own:.2f}', len(cop), len(b), len(oth), len(c), sep='\t')
         for key in (kind, kind + ' / ' + cl) if kind == 'null' else (kind,):
             t = T[key]; t['n'] += 1; t['S'] += len(S); t['a'] += len(a); t['cl'] += clear(a); t['cop'] += len(cop); t['b'] += len(b); t['oth'] += len(oth); t['c'] += len(c)
             t['half'] += (len(c) + len(a)) >= 0.25 * max(1, len(S) + len(oth))
+    tot = got = ok = 0
+    for c, ks in KC.items():
+        qs = [q for q in byc[c] if q in prim and q not in {x[1] for x in ks}]; g = sum(prim[q][0] in {x[0] for x in ks} for q in qs)
+        tot += len(qs); got += g; ok += g >= 0.7 * max(1, len(qs))
+    print(f'\nREMOVED COPIES\t{len(KC)} copies with a cluster of their own\treads on a contig of the copy {got} of {tot} ({got / max(1, tot):.3f})\tcopies with >= 70% of their reads there {ok}')
     print('\nPOOLED\tclusters\tcluster reads on the contig\tof those lead > 10 ms\tremoved copy reads on the contig\tlocus other reads on the contig\tclusters whose contig takes >= 25% of the locus')
     for key in sorted(T):
         t = T[key]; f = lambda x, y: f'{t[x]} of {t[y]} ({t[x] / t[y]:.3f})' if t[y] else 'NA'
         print(key, t['n'], f('a', 'S'), f('cl', 'a'), f('b', 'cop'), f('c', 'oth'), t['half'], sep='\t')
 
-if __name__ == '__main__': main()
+def auc(pos, neg):
+    """share of (pos, neg) pairs with pos > neg, ties half"""
+    return sum((x > y) + 0.5 * (x == y) for x in pos for y in neg) / max(1, len(pos) * len(neg))
+assert auc([2, 3], [1, 2]) == 0.875
+
+def pool(files):
+    """per-cluster rows of several score outputs -> does what the contig does to the locus tell a removed copy from the rest?"""
+    F = collections.defaultdict(lambda: ([], []))
+    for p in files:
+        for l in open(p):
+            f = l.rstrip('\n').split('\t')
+            if not f[0].startswith('PLACED_'): continue
+            k = 'copy' if f[1] == 'pos, removed copy' else 'null' if f[1] == 'null' else None
+            if k is None or int(f[5]) == 0: continue
+            F[k][0].append(-int(f[11]) / max(1, int(f[10]))); F[k][1].append(int(f[6]) / int(f[5]))
+    print(f'clusters with reads on their contig: removed copy {len(F["copy"][0])}, null {len(F["null"][0])}')
+    print(f'AUC removed copy v null: fewer of the locus\'s other reads taken {auc(F["copy"][0], F["null"][0]):.3f}; larger share of its reads leading by > 10 ms {auc(F["copy"][1], F["null"][1]):.3f}')
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'pool': pool(sys.argv[2:])
+    else: main()
