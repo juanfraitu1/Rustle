@@ -54,4 +54,22 @@ alignments are compared with spliced ones on `ms`; clusters come from row 2010's
 
 ## Current state
 
-Registered, not run.
+Run. Outputs `r2018_place_and_reassign/p{0,1,2}.{fa,tsv,new.bam,score.txt}`.
+
+## Outcome (parts 1 + 2 pooled; part 1 / part 2 in brackets)
+
+| claim | result | verdict |
+|---|---|---|
+| A1 reads of a removed copy on a contig of that copy | 20,968 of 28,139 = 0.745 (0.697 / 0.908); 14 of 22 copies >= 70% | HOLDS |
+| A2 cluster reads on the contig that lead by > 10 `ms` | 2,288 of 3,450 = 0.663 (0.600 / 0.922) | HOLDS |
+| A3 other reads of the absorbing locus that move to the contig | 11 of 5,251 = 0.002 | HOLDS |
+| A4 null contigs that take >= 25% of their locus | 28 of 85 (bar: half) | FAILS, my prediction wrong |
+| A5 share of the locus's other reads taken, removed copy v null | AUC 0.887 (26 v 71 clusters) | HOLDS |
+
+Null contigs take 10-14% of their locus's other reads (classes of row 2010: allele 12-20%, in neither haplotype 7-13%,
+separate place 2.5% on one cluster); removed-copy contigs 0.1-0.3%. Share of the cluster's reads leading by > 10 `ms`: AUC 0.692.
+
+Reading: with its sequence placed, a removed copy's reads are assignable and decided, and the locus that absorbed them
+keeps its own. A contig that pulls the locus's own reads behaves like an allele of that locus. My interpretation, untested:
+that share is a proxy for how little the contig differs from the locus. Not shown: a blind discovery; any sample but KB3781;
+contigs polished from several reads. Nothing is wired into the pipeline.
