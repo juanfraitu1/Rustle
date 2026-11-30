@@ -241,6 +241,34 @@ def decide(reads, mult, alpha=0.01, ratio=5, cluster='fold', qinfo=None, qmode=N
                 worst[1]['reads'] += c['reads']; cands.remove(c); changed = True; break
     return cands, amb, sites
 
+def ag_keys(cands, base_at, minus, change='AG'):
+    """the substitution sites of the candidates that are A>G on the transcript strand (reads are transcript-strand):
+    reference A read G, on the minus strand reference T read C; base_at(pos) = the reference base (register 2011)"""
+    ref, alt = change.translate(str.maketrans('ACGT', 'TGCA')) if minus else change          # change other than AG: a control class
+    return {x for x in {x for c in cands for x in c['pat']} if x[1] == 'S' and x[2] == alt and base_at(x[0]) == ref}
+
+def fold_edited(cands, ag, k=2):
+    """RNA editing (register 2011): a candidate that differs from another one with at least as many reads only at A>G
+    sites (set ag), at least k of them, is that one's edited (or unedited) form: its reads join it. On development data
+    such sequences were absent from the DNA at 97% of their sites; one A>G site alone is an allele a third of the time
+    and is left. The two must also carry no other difference outside the sites both cover. -> candidates, [(site, reads carrying the G, reads of the other form)]"""
+    cands = list(cands); edits = []; again = True
+    # register 2014 (F4): a sequence must not join one that carries another kind of difference at a site it does not reach, nor the reverse
+    beyond = lambda u, v: any(on and x not in ag and x not in v['cov'] for x, on in u['pat'].items())
+    while again:
+        again = False
+        for c in sorted(cands, key=lambda c: (len(c['reads']), sorted(c['pat'].items()))):
+            best = None
+            for t in cands:
+                if t is c or len(t['reads']) < len(c['reads']): continue
+                D = [x for x in c['cov'] & t['cov'] if c['pat'][x] != t['pat'][x]]
+                if len(D) >= k and all(x in ag for x in D) and not beyond(c, t) and not beyond(t, c) and (best is None or len(t['reads']) > len(best[0]['reads'])): best = (t, D)
+            if best:
+                t, D = best; nc, nt = len(c['reads']), len(t['reads'])
+                edits += [(x, nc, nt) if c['pat'][x] else (x, nt, nc) for x in sorted(D)]
+                t['reads'] += c['reads']; cands.remove(c); again = True; break
+    return cands, edits
+
 def variants(r):
     """-> set of (pos, kind, alt) on the reference, list of aligned blocks (0-based half open)"""
     out = set(); rp, qp = r.reference_start, 0; seq = r.query_sequence
@@ -278,6 +306,13 @@ def by_isoform(chains):
     return out, amb
 
 def selftest():
+    mk = lambda pat, n, tag: {'cov': frozenset(pat), 'pat': dict(pat), 'reads': [f'{tag}{i}' for i in range(n)], 'p': None}
+    s1, s2, s3 = (10, 'S', 'G'), (20, 'S', 'G'), (30, 'S', 'T'); ref = {10: 'A', 20: 'A', 30: 'C'}
+    plain = mk({s1: False, s2: False, s3: False}, 9, 'p'); ed = mk({s1: True, s2: True, s3: False}, 4, 'e'); al = mk({s1: False, s2: False, s3: True}, 5, 'a'); one = mk({s1: True, s2: False, s3: True}, 3, 'o')
+    ag = ag_keys([plain, ed, al, one], ref.get, False); assert ag == {s1, s2} and ag_keys([plain, ed], {10: 'T', 20: 'T'}.get, True) == set()
+    far = {'cov': frozenset({s1, s2}), 'pat': {s1: True, s2: True}, 'reads': ['f0', 'f1'], 'p': None}; ins = mk({s1: False, s2: False, (40, 'I', 'A'): True}, 6, 'i')
+    assert len(fold_edited([far, ins], ag)[0]) == 2 and len(fold_edited([far, mk({s1: False, s2: False, s3: False}, 6, 'q')], ag)[0]) == 1          # an insertion beyond the short one's reach blocks the fold
+    got, edits = fold_edited([plain, ed, al, one], ag); assert sorted(len(c['reads']) for c in got) == [3, 5, 13] and edits == [(s1, 4, 9), (s2, 4, 9)], (got, edits)   # the two-site form folds; one A>G alone and the C>T allele stay
     A = ((10, 20), (30, 40)); B = ((10, 20), (50, 60)); o, amb = by_isoform({'a1': A, 'a2': A, 'b1': B, 'p1': ((30, 40),), 'p2': ((10, 20),), 'm': ()})
     assert sorted(o[A]) == ['a1', 'a2', 'p1'] and o[B] == ['b1'] and sorted(amb) == ['m', 'p2'], (dict(o), amb)
     bl = [(0, 1500)]; R = {}
@@ -321,9 +356,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('tab'); ap.add_argument('fasta'); ap.add_argument('out')
     ap.add_argument('--alpha', type=float, default=0.01); ap.add_argument('--min-test-ratio', type=float, default=5); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--min-reads', type=int, default=2); ap.add_argument('--cluster', choices=('fold', 'cc'), default='fold'); ap.add_argument('--qual', choices=('none', 'isocon', 'phred'), default='none'); ap.add_argument('--cache', metavar='PATH'); ap.add_argument('--max-patterns', type=int, default=1000); ap.add_argument('--ties', metavar='FILE', help='the shared tie table (tools/tie_table.py)')
+    ap.add_argument('--editing', type=int, default=0, metavar='K', help='RNA editing (register 2011, opt-in; 2 is the tested value): a sequence that differs from another of its locus and isoform only at >= K A>G sites on the transcript strand joins it; the sites go to OUT.editing.tsv'); ap.add_argument('--editing-change', default='AG', help='control only: GA, CT or TC')
     a = ap.parse_args()
     units, ngroups = collect(a)
     _W['units'] = units; _W['a'] = a
+    if a.editing:           # chromosome and strand of each locus: the cache does not keep them
+        _W['loc'] = {m.group(1): (f[0], f[6]) for f in (l.split('\t') for l in open(a.gtf) if not l.startswith('#')) if len(f) > 8 and f[2] == 'transcript' for m in [re.search(r'gene_id "([^"]+)"', f[8])] if m}
     order = sorted(range(len(units)), key=lambda i: -len(units[i][3]))          # largest groups first, so the pool balances
     if a.threads > 1 and len(units) > 1:
         with multiprocessing.get_context('fork').Pool(a.threads) as pool: res = dict(zip(order, pool.map(_decide_unit, order, chunksize=1)))
@@ -336,6 +374,10 @@ def main():
     sk = [l for i in range(len(units)) for l in res[i][1]]; skp = re.sub(r'\.tsv$', '', a.out) + '.skipped.tsv'
     with open(skp + '.tmp', 'w') as w: w.write('group\tloci\tread_at\tisoform\treads\tsites\tpatterns\treason\n'); w.writelines(sk)
     os.replace(skp + '.tmp', skp)
+    if a.editing:
+        edp = re.sub(r'\.tsv$', '', a.out) + '.editing.tsv'
+        with open(edp + '.tmp', 'w') as w: w.write('group\tlocus\tisoform\tchrom\tsite\tstrand\treads_with_G\treads_of_the_other_form\n'); w.writelines(l for i in range(len(units)) for l in res[i][2])
+        os.replace(edp + '.tmp', edp)
     print(f'recurrence_test: {ngroups} groups, {n} sequences kept' + (f', {len(sk)} isoforms not tested as hypervariable ({skp})' if sk else '') + f' -> {a.out}')
 
 _W = {}
@@ -346,18 +388,24 @@ def _decide_unit(i):
     iso, amb_iso = by_isoform({q: v[2] for q, v in rd.items()})
     qinfo = {q: v[3] for q, v in rd.items()} if a.qual != 'none' else None
     reads = {q: v[:2] for q, v in rd.items()}
-    cands = []; amb = len(amb_iso); skipped = []
+    cands = []; amb = len(amb_iso); skipped = []; edited = []
     for ci, ch in enumerate(sorted(iso), 1):           # one decision per isoform (intron chain)
         cs, am, st = decide({q: reads[q] for q in iso[ch]}, mult, a.alpha, a.min_test_ratio, a.cluster, qinfo, None if a.qual == 'none' else a.qual, a.max_patterns)
         if cs is None: skipped.append(f"{k}\t{loci}\t{rep}\t{ci}\t{len(iso[ch])}\t{len(st)}\t{am}\thypervariable: more than {a.max_patterns} distinct variant patterns in one isoform\n"); continue
         amb += am
+        loc = a.editing and (_W['loc'].get(rep) or _W['loc'].get(re.sub(r'\.\d+$', '', rep)))          # a split locus is named GENE.N
+        if loc and cs:          # RNA editing (register 2011): edited forms join the sequence they differ from only at A>G sites
+            import pysam
+            F = _W.get('F') or _W.setdefault('F', pysam.FastaFile(a.fasta)); c, st = loc
+            cs, ed = fold_edited(cs, ag_keys(cs, lambda p: F.fetch(c, p, p + 1).upper(), st == '-', a.editing_change), a.editing)
+            edited += [f'{k}\t{rep}\t{ci}\t{c}\t{x[0] + 1}\t{st}\t{n}\t{m}\n' for x, n, m in ed]
         for x in cs: x['iso'] = ci
         cands += [x for x in cs if len(x['reads']) >= a.min_reads]
     out = []
     for n, cd in enumerate(sorted(cands, key=lambda x: -len(x['reads'])), 1):      # n, not i: i is this function's unit index
         al = ','.join(f'{x[0] + 1}{x[1]}{x[2]}' for x in sorted(cd['pat']) if cd['pat'][x]) or 'reference'
         out.append(f"{k}\t{loci}\t{rep}\t{n}\t{len(cd['reads'])}\t{al}\t{'NA' if cd['p'] is None else format(cd['p'], '.3g')}\t{amb}\t{','.join(cd['reads'])}\t{cd['iso']}\n")
-    return out, skipped
+    return out, skipped, edited
 
 def _collect_group(k):
     """the tied reads of one group, read at as many of its loci as it takes to cover them -> [(group, loci, locus, reads, mult)]"""

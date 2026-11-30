@@ -15,6 +15,7 @@ site both cover (a shorter isoform or shorter reads of an allele agree with it a
 flag = some class of the group has more sequences than slots; `sequences` and `slots` are those of the class with the
 largest excess. OUT.tsv: group, loci, n_loci, slots, sequences, flag, primaries, per_locus (locus:isoform:sequences), and with
 --names the names of the group's primary reads (planted sets: the scorer reads the truth from them).
+--editing K (register 2011, opt-in): edited forms are folded before the count, their sites written to OUT.editing.tsv.
 It cannot tell a third allele of a hidden copy from a copy with three real alleles, and says nothing about which copy.
 # shortcut: one serial pass over the BAM and names in memory, fine for planted sets; parallel per contig before a whole sample."""
 import sys, os, argparse, collections
@@ -75,6 +76,8 @@ def main():
         print('locus_sequences selftest ok'); return
     ap = argparse.ArgumentParser(); [ap.add_argument(x) for x in ('gtf', 'bam', 'tab', 'fasta', 'out')]
     ap.add_argument('--min-seq-reads', type=int, default=3); ap.add_argument('--alpha', type=float, default=0.01); ap.add_argument('--names', action='store_true'); ap.add_argument('--count', choices=('sequences', 'conflicts'), default='sequences', help='conflicts (register 1985): per cell, the largest set of sequences that pairwise disagree, instead of the number of sequences'); ap.add_argument('--dump', metavar='FILE', help='every counted sequence: locus, isoform, reads, alleles, read names (register 1985; changes no decision)'); ap.add_argument('--threads', type=int, default=8)
+    ap.add_argument('--editing', type=int, default=0, metavar='K', help='RNA editing (register 2011, opt-in): fold a sequence into the one it differs from only at >= K A>G sites on the transcript strand (2 is the tested value); the sites go to OUT.editing.tsv')
+    ap.add_argument('--editing-change', default='AG', help='control only: fold on another change (GA, CT, TC) to count how often alleles alone make such pairs')
     a = ap.parse_args()
     import pysam
     meta, sets, gl, _ = TT.tie_groups(a.gtf, a.bam, a.tab, a.threads)
@@ -92,7 +95,7 @@ def main():
         g = max(ov, key=lambda k: (ov[k], k))
         if not r.is_secondary: prim[g].append(q)
         if q not in reads[g] or r.query_alignment_length > ln[(g, q)]: reads[g][q] = (*R.variants(r), R.introns(r)); ln[(g, q)] = r.query_alignment_length
-    F = pysam.FastaFile(a.fasta); cands = []; cells = collections.defaultdict(list); dump = []; pats = collections.defaultdict(list)
+    F = pysam.FastaFile(a.fasta); cands = []; cells = collections.defaultdict(list); dump = []; pats = collections.defaultdict(list); edited = []
     for g in sorted(reads):
         rd = reads[g]; c = meta[g][0]; mult = {}
         if len(rd) < a.min_seq_reads: continue
@@ -105,12 +108,17 @@ def main():
         iso, _ = R.by_isoform({q: v[2] for q, v in rd.items()})
         for ci, ch in enumerate(sorted(iso), 1):
             cs, _, _ = R.decide({q: rd[q][:2] for q in iso[ch]}, mult, a.alpha, 5, 'fold', None, None, 1000)
+            if a.editing and cs:
+                cs, ed = R.fold_edited(cs, R.ag_keys(cs, lambda p: F.fetch(c, p, p + 1).upper(), meta[g][3] == '-', a.editing_change), a.editing)
+                edited += [f'{g}\t{ci}\t{c}\t{x[0] + 1}\t{meta[g][3]}\t{n}\t{m}\n' for x, n, m in ed]
             for x in cs or ():
                 if len(x['reads']) >= a.min_seq_reads:
                     cands.append(((g, ci), set(x['reads']))); cells[g].append(ci); pats[(g, ci)].append(x['pat'])
                     dump.append(f"{g}\t{ci}\t{len(iso[ch])}\t{len(x['reads'])}\t{','.join(f'{y[0] + 1}{y[1]}{y[2]}' for y in sorted(x['pat']) if x['pat'][y]) or 'reference'}\t{','.join(f'{y[0] + 1}{y[1]}{y[2]}' for y in sorted(x['pat']))or '.'}\t{'NA' if x['p'] is None else format(x['p'], '.3g')}\t{','.join(sorted(x['reads']))}\n")
     if a.dump:
         with open(a.dump, 'w') as w: w.write('locus\tisoform\tisoform_reads\treads\talleles\tsites_covered\tp\tread_names\n'); w.writelines(dump)
+    if a.editing:
+        with open(a.out + '.editing.tsv', 'w') as w: w.write('locus\tisoform\tchrom\tsite\tstrand\treads_with_G\treads_of_the_other_form\n'); w.writelines(edited)
     n = count_classes(cands); out = collections.defaultdict(list)
     for g in sorted(set(reads) | set(prim)): out[grp.get(g, g)].append(g)
     flagged = 0
