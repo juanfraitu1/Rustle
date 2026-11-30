@@ -73,7 +73,7 @@
 #             show among copies the reference cannot separate (IsoCon's test on genome alignments) ->
 #             PREFIX.o2.sequences.tsv and the report column tied_sequences. Sequences, not copies: alleles count.
 #             Its collected reads are cached in PREFIX.o2.sequences.cache (RUSTLE_O2_SEQUENCES_CACHE=0 turns that off).
-#             RUSTLE_O2_EDITING=2 (opt-in, registers 2011 / 2014; with RUSTLE_O2_SEQUENCES=1): RNA-edited forms of a
+#             RUSTLE_O2_EDITING (unset = 2 since 2026-12-01, user; 0 = off; rows 2011 / 2014-2017; with RUSTLE_O2_SEQUENCES=1): RNA-edited forms of a
 #             sequence (>= 2 A>G differences on the transcript strand, nothing else) are joined to it and their sites
 #             written to PREFIX.o2.sequences.editing.tsv.
 #             An isoform with more than 1,000 distinct variant patterns (immunoglobulin, T-cell receptor) is not tested:
@@ -1946,12 +1946,12 @@ stage_o2() {
       # the tool on the same inputs with other options takes seconds to minutes (user 2026-11-23: keep runs re-runnable).
       # RUSTLE_O2_SEQUENCES=1 (opt-in, register 1926): IsoCon's test on the tied reads of each group of copies the reference
       # cannot separate -> PREFIX.o2.sequences.tsv and the column tied_sequences of the report. Never fails the stage.
-      # RUSTLE_O2_EDITING=2 (opt-in, registers 2011 / 2014): RNA editing. A sequence that differs from another of its locus and
+      # RUSTLE_O2_EDITING (DEFAULT 2 since 2026-12-01, user; 0 = off; rows 2011 / 2014-2017): RNA editing. A sequence that differs from another of its locus and
       # isoform only at >= 2 A>G sites on the transcript strand joins it; the sites go to PREFIX.o2.sequences.editing.tsv.
       rm -f "$OUT.o2.sequences.tsv"
       if [ "${RUSTLE_O2_SEQUENCES:-0}" = 1 ]; then
         if [ ! -s "${FASTA:-}" ]; then say "o2: RUSTLE_O2_SEQUENCES needs --fasta; skipped"
-        elif ! "${RUSTLE_PYTHON:-python3}" "$RP_DRIVER_DIR/../bench/o2_families/recurrence_test.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$FASTA" "$OUT.o2.sequences.tsv" --threads "$JOB_THREADS" $([ "${RUSTLE_O2_SEQUENCES_CACHE:-1}" = 0 ] || echo --cache "$OUT.o2.sequences.cache") $([ -z "${RUSTLE_O2_EDITING:-}" ] || echo --editing "$RUSTLE_O2_EDITING") --ties "$OUT.o2.ties.tsv.gz" > "$OUT.o2.sequences.log" 2>&1; then
+        elif ! "${RUSTLE_PYTHON:-python3}" "$RP_DRIVER_DIR/../bench/o2_families/recurrence_test.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$FASTA" "$OUT.o2.sequences.tsv" --threads "$JOB_THREADS" $([ "${RUSTLE_O2_SEQUENCES_CACHE:-1}" = 0 ] || echo --cache "$OUT.o2.sequences.cache") --editing "${RUSTLE_O2_EDITING:-2}" --ties "$OUT.o2.ties.tsv.gz" > "$OUT.o2.sequences.log" 2>&1; then
           say "o2: the sequence test FAILED (see $OUT.o2.sequences.log); the report has no tied_sequences column"; rm -f "$OUT.o2.sequences.tsv" "$OUT.o2.sequences.tsv.tmp"
         else say "o2: $(tail -1 "$OUT.o2.sequences.log" | sed 's/ -> .*//') -> $OUT.o2.sequences.tsv"; fi
       fi
