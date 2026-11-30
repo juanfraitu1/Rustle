@@ -64,3 +64,42 @@ RefSeq truths are incomplete, and a repaired transcript is annotated only if the
 A length allele cannot be written in a GTF: the repair restores the reference structure and says nothing about the allele.
 The 11-mer test misses repeats with diverged units (GOLGA6L2's top site scored 0.21) and canonical-looking gaps.
 Families, labels and the multi-copy stage on repaired reads are not judged.
+
+## Result (2026-11-30, jobs 4526672 / 4526707 / 4526708 / 4526709)
+
+**NOT A CANDIDATE: the precision bar G3 fails on both judging samples.** G1, G2 and G4 hold on both, so no chain is
+harmed, but the outcome is none of the three registered verdicts (the rule had no case for "gain and no harm, imprecise");
+it is reported as it stands and nothing is built into the driver.
+
+`PREFIX.final.gtf`, multi-exon chains; annotated = RefSeq (`hsa.ref.gtf` / `GGO.refseq.gtf`):
+
+| sample | sites / records rewritten | chains A (annotated share) | NEW (annotated) | LOST (annotated) | G1 | G2 | G3 | wall A / B incl. repair |
+|---|---|---|---|---|---|---|---|---|
+| WTC11 r1 (judging) | 34,159 / 434,108 | 41,847 (0.599) | 68 (16 = 0.24) | 5 (1) | holds | holds | fails | 401 s / 647 s (1.61x) |
+| A119b (judging) | 1,383,223 / 4,958,492 | 147,989 (0.236) | 1,717 (28 = 0.016) | 47 (2) | holds | holds | fails | 2,720 s / 5,272 s (1.94x) |
+| OR6737 (development) | 60,835 / 134,807 | 57,859 (0.420) | 146 (30 = 0.21) | 9 (0) | holds | holds | fails | 531 s / 818 s |
+| KB3781 (development) | 35,644 / 221,450 | 53,175 (0.440) | 34 (8 = 0.24) | 5 (1) | fails | holds | fails | 1,282 s / 2,014 s |
+
+On `PREFIX.gtf` the verdicts are the same (A119b: NEW 1,836, 22 annotated, LOST 116, 2 annotated). CAT annotation on the
+gorillas: OR6737 NEW 16 annotated, LOST 1; KB3781 NEW 1 annotated. Nearly every NEW chain has a repaired site inside an
+exon (68 of 68, 1,706 of 1,717, 144 of 146): the change is the repair's.
+
+Reported, no bar:
+- Almost all rewritten records are secondary alignments (A119b 4,836,041 of 4,958,492; OR6737 128,392 of 134,807), and most
+  sites have one record (A119b 865,162 of 1,383,223). The frozen rule has no read count; the step 0 counted recurrent sites only.
+- GOLGA6L2 (A119b): 6 transcripts in A, 9 in B; GOLGA6L22: 1 and 1. 455 and 779 repaired sites lie in the two loci.
+
+Post hoc (not registered, `posthoc.py`, `a1.where.txt`):
+- A119b: 1,163 of the 1,717 NEW chains lie in chr13:13-16 Mb and chr21:7-11 Mb (acrocentric short arms), median 2 exons,
+  median 765 records at the repaired site; 1,613 have an unannotated intron. The repair mostly lets satellite-array reads
+  through the junction gate there; it is not a gain in gene models.
+- WTC11: of 68 NEW chains 33 have an unannotated intron, 16 are annotated, 9 are a contiguous part of an annotated chain,
+  6 a new combination, and in 4 the repaired gap is an ANNOTATED intron (the repair removed a real intron; A119b 7).
+- Annotated chains gained per sample are 16 to 30 against 25,000 to 35,000 annotated chains in the base: under 0.1%.
+
+Predictions against the result: G1 on WTC11 predicted to fail, it holds (16); A119b predicted 30-80 annotated NEW, it is 28;
+G3 predicted to hold on A119b, it fails by a wide margin; G2 and G4 as predicted. The expected verdict (HARMLESS, NO GAIN)
+was wrong in its reason: there is a small gain, and it comes with three to sixty times as many unannotated chains.
+
+Not tested: the rule with a read-count floor, primaries only, or acrocentric arms excluded (each would be a new rule and a
+new row); whether the unannotated NEW chains are real transcripts; families and labels on repaired reads.
