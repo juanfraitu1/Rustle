@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Row 2018: place a flagged cluster's sequence in the reference and see whether its reads become assignable.
 
-    place_reassign.py reps  CALLS.tsv SUB.gtf MASKED.bam MOVED.names OUT_PREFIX
+    place_reassign.py reps  CALLS.tsv SUB.gtf MASKED.bam MOVED.names OUT_PREFIX [GENOME.fa]
     place_reassign.py score CALLS.tsv SUB.gtf MASKED.bam HIDDEN.tsv MOVED_ORIG.bam REPS.tsv NEW.bam [CLASSES.tsv]
     place_reassign.py pool  SCORE.txt [SCORE.txt ...]       AUC removed-copy clusters v null clusters on two per-cluster features
 
@@ -11,8 +11,11 @@ PLACED_i), OUT_PREFIX.tsv (contig, group, locus, read), and OUT_PREFIX.names = e
 of SUB.gtf plus MOVED.names (the reads of the removed copies): the reads to align again to reference + contigs.
 score (the contig's own read is never counted): per cluster, of its reads / of the locus's other reads / of all reads of
 the removed copy it mostly holds (origin as missing_real.py: primary on the full reference with >= half its bases in the
-copy's span), how many now have their primary on the contig, and how many of those lead every other alignment by > 10 ms."""
-import sys, re, csv, statistics, collections
+copy's span), how many now have their primary on the contig, and how many of those lead every other alignment by > 10 ms.
+Register 2020: reps with GENOME.fa writes, per cluster, the locus's own genomic sequence (span +- 200) with the cluster's
+linked sites written in, in place of a read; and a read counts as on the contig only when its primary there is strictly
+ahead of every other alignment on ms (PLACE_STRICT=0 restores register 2018's count)."""
+import sys, os, re, csv, statistics, collections
 csv.field_size_limit(1 << 40)
 
 def owner(blocks, spans):      # as bench/o2_families/missing_real.py
@@ -28,6 +31,26 @@ def median_read(lens):
     """{read: length} -> the read of median length (lower middle, ties by name)"""
     v = sorted(lens.items(), key=lambda t: (t[1], t[0])); return v[(len(v) - 1) // 2][0]
 assert median_read({'a': 5, 'b': 9, 'c': 7}) == 'c' and median_read({'a': 5, 'b': 9}) == 'a'
+
+def edited(seq, start, sites):
+    """seq = reference from 0-based `start`; sites = dump tokens (1-based position, S + base | I + inserted bases before the
+    position | D + length) -> the sequence with them written in (register 2020). Tokens outside seq, and a token that
+    overlaps one already applied further right, are left out."""
+    import re
+    ev = []
+    for t in sites:
+        m = re.match(r'(\d+)([SID])(\w+)$', t)
+        if m: p = int(m.group(1)) - 1 - start; ev.append((p, m.group(2), m.group(3)))
+    out = list(seq); lim = len(out) + 1
+    for p, k, v in sorted(ev, reverse=True):
+        n = int(v) if k == 'D' else 1 if k == 'S' else 0
+        if p < 0 or p + n > len(out) or p + n > lim: continue
+        if k == 'S': out[p] = v
+        elif k == 'D': del out[p:p + n]
+        else: out[p:p] = list(v)
+        lim = p
+    return ''.join(out)
+assert edited('ACGTACGT', 100, ['103SA', '105IGG', '107D2', '999ST']) == 'ACATGGAC' and edited('ACGT', 0, ['2D2', '3SA']) == 'ACAT'   # the overlapped deletion is left out
 
 def loci_spans(gtf, want):
     sp = {}
@@ -56,12 +79,17 @@ def main():
     LR = locus_reads(masked, sp)
     if mode == 'reps':
         moved, out = sys.argv[5:7]; names = {l.strip() for l in open(moved)}
+        F = pysam.FastaFile(sys.argv[7]) if len(sys.argv) > 7 else None      # with a genome: the contig is the locus with the cluster's linked sites written in
         with open(out + '.fa', 'w') as fa, open(out + '.tsv', 'w') as t:
             t.write('contig\tgroup\tlocus\tread\tlength\n')
             for i, r in enumerate(C):
                 rec = {q: LR[r['locus']][q] for q in r['read_names'].split(',') if q in LR[r['locus']]}
                 names |= set(LR[r['locus']])
                 if not rec: continue
+                if F:
+                    c, lo, hi = sp[r['locus']]; lo = max(0, lo - 200); hi = min(F.get_reference_length(c), hi + 200)
+                    x = edited(F.fetch(c, lo, hi).upper(), lo, [t for t in r['sites'].split(',') if t])
+                    fa.write(f'>PLACED_{i}\n{x}\n'); t.write(f'PLACED_{i}\t{r["group"]}\t{r["locus"]}\t.\t{len(x)}\n'); continue
                 q = median_read({k: v.query_length for k, v in rec.items()}); x = rec[q]
                 fa.write(f'>PLACED_{i}\n{x.get_forward_sequence()}\n'); t.write(f'PLACED_{i}\t{r["group"]}\t{r["locus"]}\t{q}\t{x.query_length}\n')
         open(out + '.names', 'w').write('\n'.join(sorted(names)) + '\n'); return
@@ -82,7 +110,8 @@ def main():
         if r.is_secondary: best_other[r.query_name] = max(best_other[r.query_name], r.get_tag('ms'))
         else: prim[r.query_name] = (r.reference_name, r.get_tag('ms'))
     R = {r['contig']: r for r in csv.DictReader(open(reps), delimiter='\t')}; idx = {(r['group'], r['locus'], r['read_names']): i for i, r in enumerate(C)}
-    on = lambda qs, k: [q for q in qs if prim.get(q, ('',))[0] == k]; clear = lambda qs: sum(prim[q][1] - best_other[q] > 10 for q in qs)
+    on = lambda qs, k: [q for q in qs if prim.get(q, ('',))[0] == k and (os.environ.get('PLACE_STRICT', '1') == '0' or prim[q][1] > best_other[q])]      # register 2020: a tie with another place is not a move
+    clear = lambda qs: sum(prim[q][1] - best_other[q] > 10 for q in qs)
     print('contig\tkind\tclass\tgroup\tcluster reads\ton the contig\tof those lead > 10 ms\town share\tremoved copy reads\ton the contig\tlocus other reads\ton the contig')
     T = collections.defaultdict(collections.Counter)
     KC = collections.defaultdict(set)      # removed copy -> its contigs (a copy can be in several clusters: its reads are counted once)

@@ -2,7 +2,7 @@
 """Sequences the reference lacks, placed and re-assigned (registers 2010, 2018; O3, opt-in).
 
     placed_sequences.py calls DET.tsv DUMP.tsv OUT.calls.tsv [--min-subkb 1] [--min-reads 20] [--min-primaries 20]
-    placed_sequences.py reps  CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX          -> OUT_PREFIX.fa, .tsv, .names
+    placed_sequences.py reps  CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX [--consensus GENOME.fa]   -> OUT_PREFIX.fa, .tsv, .names
     placed_sequences.py table CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX.tsv NEW.bam OUT [--max-pull 0.01]
 
 DET.tsv / DUMP.tsv = bench/o2_families/locus_sequences.py OUT --names --count conflicts --dump DUMP on the loci to search.
@@ -47,8 +47,9 @@ def call_clusters(det, dump, min_subkb, min_reads, min_prim):
 
 def summarise(cluster, others, prim, best_other, contig, rep, max_pull, min_other=20):
     """reads of the cluster / other reads of its locus; prim {read: (contig, ms)}; best_other {read: best ms elsewhere}"""
-    S = [q for q in cluster if q != rep and q in prim]; on = [q for q in S if prim[q][0] == contig]
-    oth = [q for q in others if q in prim]; took = sum(prim[q][0] == contig for q in oth); pull = took / len(oth) if oth else 0.0
+    there = lambda q: prim[q][0] == contig and prim[q][1] > best_other.get(q, -1)      # a tie with another place is not a move (register 2020)
+    S = [q for q in cluster if q != rep and q in prim]; on = [q for q in S if there(q)]
+    oth = [q for q in others if q in prim]; took = sum(there(q) for q in oth); pull = took / len(oth) if oth else 0.0
     return dict(cluster_reads=len(S), on_contig=len(on), lead_gt10=sum(prim[q][1] - best_other.get(q, -1) > 10 for q in on),
                 locus_other_reads=len(oth), other_on_contig=took, pull=f'{pull:.4f}', call='alone' if len(oth) < min_other else 'apart' if pull < max_pull else 'pulls_locus')
 
@@ -61,6 +62,7 @@ def selftest():
     assert call_clusters(det, dump, 1, 30, 20) == [] and call_clusters(det, dump, 1, 20, 31) == []
     prim = {'a1': ('K', 100), 'a2': ('K', 100), 'a3': ('chr1', 90), 'r1': ('chr1', 50), 'r2': ('K', 50)}
     s = summarise(['a0', 'a1', 'a2', 'a3'], ['r1', 'r2', 'r9'], prim, {'a1': 80, 'a2': 95}, 'K', 'a0', 0.01, 2)
+    assert summarise(['a0', 'a1'], [], {'a1': ('K', 9)}, {'a1': 9}, 'K', 'a0', 0.01)['on_contig'] == 0          # a tie is not a move
     assert (s['cluster_reads'], s['on_contig'], s['lead_gt10'], s['locus_other_reads'], s['other_on_contig'], s['call']) == (3, 2, 1, 2, 1, 'pulls_locus'), s
     assert summarise(['a0', 'a1'], ['r1', 'r2'], prim, {}, 'K', 'a0', 0.01)['call'] == 'alone' and summarise(['a0', 'a1'], ['r1'], {'a1': ('K', 9), 'r1': ('chr1', 5)}, {}, 'K', 'a0', 0.01, 1)['call'] == 'apart'
     print('placed_sequences selftest ok')
@@ -69,7 +71,7 @@ def main():
     if sys.argv[1:] == ['--selftest']: return selftest()
     import argparse
     ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=('calls', 'reps', 'table')); ap.add_argument('args', nargs='+')
-    ap.add_argument('--min-subkb', type=float, default=1.0); ap.add_argument('--min-reads', type=int, default=20); ap.add_argument('--min-primaries', type=int, default=20); ap.add_argument('--max-pull', type=float, default=0.01); ap.add_argument('--min-other', type=int, default=20)
+    ap.add_argument('--min-subkb', type=float, default=1.0); ap.add_argument('--min-reads', type=int, default=20); ap.add_argument('--min-primaries', type=int, default=20); ap.add_argument('--max-pull', type=float, default=0.01); ap.add_argument('--min-other', type=int, default=20); ap.add_argument('--consensus', metavar='GENOME.fa', help='reps: the contig is the locus with the linked sites of the cluster written in (register 2020), not a read')
     a = ap.parse_args(); cols = ('group', 'kind', 'primaries', 'locus', 'reads', 'subkb', 'sites', 'read_names', 'plain_names')
     if a.mode == 'calls':
         det, dump, out = a.args
@@ -78,7 +80,7 @@ def main():
         os.replace(out + '.tmp', out); print(f'placed_sequences: {len(C)} clusters called at {len({r["locus"] for r in C})} loci -> {out}'); return
     if a.mode == 'reps':
         calls, gtf, bam, out = a.args
-        sys.argv = ['place_reassign.py', 'reps', calls, gtf, bam, os.devnull, out]; import place_reassign; place_reassign.main(); return
+        sys.argv = ['place_reassign.py', 'reps', calls, gtf, bam, os.devnull, out] + ([a.consensus] if a.consensus else []); import place_reassign; place_reassign.main(); return
     import pysam, place_reassign as P
     calls, gtf, bam, reps, new, out = a.args
     C = list(csv.DictReader(open(calls), delimiter='\t')); sp = P.loci_spans(gtf, {r['locus'] for r in C}); LR = P.locus_reads(bam, sp)
