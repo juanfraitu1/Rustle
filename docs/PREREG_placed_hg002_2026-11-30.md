@@ -40,4 +40,27 @@ a stage as it is); the contig is one read.
 
 ## Current state
 
-Registered, not run.
+Run (job 4527123, 2 h 45). Outputs `r2019_placed_hg002/{calls.tsv,hg.placed.tsv,hg.placed.reads.tsv.gz,classes.tsv}`.
+
+## Outcome
+
+**Not readable by the registered rule.** 92 clusters called at 86 loci; the truth names 4 `separate place` and 10 `allele of
+the locus` (bar: 10 of each); 40 are `in neither haplotype`, 38 `no plain reads`.
+
+| call | allele of the locus | in neither haplotype | no plain reads | separate place |
+|---|---|---|---|---|
+| alone (6) | 0 | 1 | 5 | 0 |
+| apart (39) | 4 | 20 | 14 | 1 |
+| pulls_locus (47) | 6 | 19 | 19 | 3 |
+
+For the record on the 14 judged clusters: AUC 0.425; `apart` 1 of 5 separate; `pulls_locus` 6 of 9 alleles. H1-H3 not judged.
+
+Run time: within the bar (reads of the family regions 69 min; detector 43 min for 4.29 M reads at 3,667 loci; the rest 53 min).
+
+Seen in the run, not a registered claim: **placing does not carry over to HG002.** Of 7,054 cluster reads 2,080 have their
+primary on their contig (0.29); for `apart` contigs 193 of 1,960, and 5 of 39 hold half of their reads. Removed copies on
+KB3781: 0.77-0.84. An `apart` call here is mostly a contig nothing aligns to, its own cluster included. Not looked at: why.
+Candidates (untested): the contig is one read of median length, so half of the cluster's reads are longer and are clipped
+on it; these clusters differ from their locus by a few sites, where the removed copies differed by many.
+
+The tool is committed and callable; it is NOT wired into the driver.
