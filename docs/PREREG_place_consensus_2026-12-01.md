@@ -41,6 +41,24 @@ removed from its own assembly.
 C becomes the tool's default only if C1-C3 and C5 hold. If C6 fails, the `apart` / `pulls_locus` call is withdrawn from the
 tool and the copy-or-allele question is stated as open.
 
+## Amendments after development on KB3781 part 0, before any HG002 score
+
+First development run (job 4527641; arm C as first written): removed copies' reads on a contig of the copy M 0.947, C 0.720;
+null clusters' reads on their contig M 0.290, C 0.339. Looking at the clusters where C moved nothing showed three faults of
+my implementation, fixed before HG002 is scored:
+
+1. A group's reads can be read at a place far from the locus that names the cluster (sites 170 kb from the locus span in
+   one case), and the contig was cut from the locus span: no site was written in. The contig is now cut around the cluster's
+   own sites (first to last, +- 5 kb) on the locus's chromosome.
+2. A merged cluster's union of sites can hold two bases at one position. The contig now takes the sites of the cluster's
+   largest member sequence (`rep_sites`, new column of `placed_sequences.py calls`).
+3. Two clusters of one locus give near-identical contigs that tie on each other's reads. A read is ON contig k when its
+   `ms` on k is ahead of everything that is no contig of that locus, and no sibling contig fits it better.
+
+Also: the kind of a cluster (removed copy / other cluster of such a group / null) is taken from the truth in the scorer, since
+truth-free calls carry none: null = no read of a removed copy among the locus's primaries nor in the cluster.
+Claims unchanged. The development part is run again with these fixes before HG002.
+
 ## Limits
 
 Two individuals, removed copies only (no blind discovery); the reference is one haplotype, so the other haplotype's alleles

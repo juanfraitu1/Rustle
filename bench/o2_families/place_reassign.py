@@ -71,6 +71,25 @@ def locus_reads(bam, sp):
             if owner(r.get_blocks(), [(a, b, g)]): out[g][r.query_name] = r
     return out
 
+def read_places(bam):
+    """-> {read: {reference: best ms of the read there}}, {read: reference of its primary}"""
+    import pysam
+    ms, prim = collections.defaultdict(dict), {}
+    for r in pysam.AlignmentFile(bam):
+        if r.is_unmapped or r.is_supplementary: continue
+        d = ms[r.query_name]; m = r.get_tag('ms'); d[r.reference_name] = max(m, d.get(r.reference_name, -1))
+        if not r.is_secondary: prim[r.query_name] = r.reference_name
+    return ms, prim
+
+def lead_on(d, k, sib):
+    """d {reference: ms} of one read, k a contig, sib = the contigs of k's locus (k included): the read's ms on k minus its
+    best ms on anything that is no contig of that locus; None when the read has no alignment on k or fits a sibling contig
+    better. A read is ON k when this is > 0: the contigs of one locus are near copies of each other and are not rivals
+    (register 2020, development)."""
+    if k not in d or any(d[c] > d[k] for c in sib if c in d): return None
+    return d[k] - max((m for c, m in d.items() if c not in sib), default=-1)
+assert lead_on({'K': 9, 'chr1': 5}, 'K', {'K'}) == 4 and lead_on({'K': 9, 'K2': 9, 'chr1': 9}, 'K', {'K', 'K2'}) == 0 and lead_on({'K': 8, 'K2': 9}, 'K', {'K', 'K2'}) is None and lead_on({'chr1': 5}, 'K', {'K'}) is None
+
 def main():
     import pysam
     mode, calls, gtf, masked = sys.argv[1:5]
@@ -86,9 +105,11 @@ def main():
                 rec = {q: LR[r['locus']][q] for q in r['read_names'].split(',') if q in LR[r['locus']]}
                 names |= set(LR[r['locus']])
                 if not rec: continue
-                if F:
-                    c, lo, hi = sp[r['locus']]; lo = max(0, lo - 200); hi = min(F.get_reference_length(c), hi + 200)
-                    x = edited(F.fetch(c, lo, hi).upper(), lo, [t for t in r['sites'].split(',') if t])
+                if F:      # around the cluster's own sites: a group's reads can be read at a place far from the locus that names it
+                    toks = [t for t in (r.get('rep_sites') or r['sites']).split(',') if t]; ps = [int(re.match(r'\d+', t).group()) for t in toks]
+                    if not ps: continue
+                    c = sp[r['locus']][0]; lo = max(0, min(ps) - 5000); hi = min(F.get_reference_length(c), max(ps) + 5000)
+                    x = edited(F.fetch(c, lo, hi).upper(), lo, toks)
                     fa.write(f'>PLACED_{i}\n{x}\n'); t.write(f'PLACED_{i}\t{r["group"]}\t{r["locus"]}\t.\t{len(x)}\n'); continue
                 q = median_read({k: v.query_length for k, v in rec.items()}); x = rec[q]
                 fa.write(f'>PLACED_{i}\n{x.get_forward_sequence()}\n'); t.write(f'PLACED_{i}\t{r["group"]}\t{r["locus"]}\t{q}\t{x.query_length}\n')
@@ -104,14 +125,11 @@ def main():
         if c: origin[r.query_name] = c
     byc = collections.defaultdict(set)
     for q, c in origin.items(): byc[c].add(q)
-    prim, best_other = {}, collections.defaultdict(lambda: -1)
-    for r in pysam.AlignmentFile(new):
-        if r.is_unmapped or r.is_supplementary: continue
-        if r.is_secondary: best_other[r.query_name] = max(best_other[r.query_name], r.get_tag('ms'))
-        else: prim[r.query_name] = (r.reference_name, r.get_tag('ms'))
-    R = {r['contig']: r for r in csv.DictReader(open(reps), delimiter='\t')}; idx = {(r['group'], r['locus'], r['read_names']): i for i, r in enumerate(C)}
-    on = lambda qs, k: [q for q in qs if prim.get(q, ('',))[0] == k and (os.environ.get('PLACE_STRICT', '1') == '0' or prim[q][1] > best_other[q])]      # register 2020: a tie with another place is not a move
-    clear = lambda qs: sum(prim[q][1] - best_other[q] > 10 for q in qs)
+    R = {r['contig']: r for r in csv.DictReader(open(reps), delimiter='\t')}; MS, prim = read_places(new)
+    sibs = collections.defaultdict(set)
+    for k, r in R.items(): sibs[r['locus']].add(k)
+    lead = lambda q, k: lead_on(MS[q], k, sibs[R[k]['locus']]) if q in MS else None
+    on = lambda qs, k: [q for q in qs if (lead(q, k) or 0) > 0]; clear = lambda qs, k: sum(lead(q, k) > 10 for q in qs)
     print('contig\tkind\tclass\tgroup\tcluster reads\ton the contig\tof those lead > 10 ms\town share\tremoved copy reads\ton the contig\tlocus other reads\ton the contig')
     T = collections.defaultdict(collections.Counter)
     KC = collections.defaultdict(set)      # removed copy -> its contigs (a copy can be in several clusters: its reads are counted once)
@@ -120,18 +138,19 @@ def main():
         if k not in R: continue
         rep = R[k]['read']; S = [q for q in r['read_names'].split(',') if q != rep and q in prim]
         oc = collections.Counter(origin[q] for q in S if q in origin); top, n = (oc.most_common(1) or [(None, 0)])[0]; own = n / max(1, len(S))
-        kind = 'null' if r['kind'] == 'null' else 'pos, removed copy' if own >= 0.8 else 'pos, other cluster'
+        hasorg = any(q in origin for q in LR[r['locus']]) or bool(oc)      # the kind comes from the truth, not from the calls table (truth-free calls carry none)
+        kind = 'pos, removed copy' if own >= 0.8 else 'pos, other cluster' if hasorg else 'null'
         cop = [q for q in byc.get(top, ()) if q != rep and q in prim] if own >= 0.8 else []
         oth = [q for q in LR[r['locus']] if q not in set(r['read_names'].split(',')) and q in prim and q not in origin]
         a, b, c = on(S, k), on(cop, k), on(oth, k); cl = klass.get((r['group'], r['reads']), '.')
-        if own >= 0.8 and r['kind'] != 'null': KC[top].add((k, rep))
-        print(k, kind, cl, r['group'], len(S), len(a), clear(a), f'{own:.2f}', len(cop), len(b), len(oth), len(c), sep='\t')
+        if own >= 0.8: KC[top].add((k, rep))
+        print(k, kind, cl, r['group'], len(S), len(a), clear(a, k), f'{own:.2f}', len(cop), len(b), len(oth), len(c), sep='\t')
         for key in (kind, kind + ' / ' + cl) if kind == 'null' else (kind,):
-            t = T[key]; t['n'] += 1; t['S'] += len(S); t['a'] += len(a); t['cl'] += clear(a); t['cop'] += len(cop); t['b'] += len(b); t['oth'] += len(oth); t['c'] += len(c)
+            t = T[key]; t['n'] += 1; t['S'] += len(S); t['a'] += len(a); t['cl'] += clear(a, k); t['cop'] += len(cop); t['b'] += len(b); t['oth'] += len(oth); t['c'] += len(c)
             t['half'] += (len(c) + len(a)) >= 0.25 * max(1, len(S) + len(oth))
     tot = got = ok = 0
     for c, ks in KC.items():
-        qs = [q for q in byc[c] if q in prim and q not in {x[1] for x in ks}]; g = sum(prim[q][0] in {x[0] for x in ks} for q in qs)
+        qs = [q for q in byc[c] if q in prim and q not in {x[1] for x in ks}]; g = sum(any((lead(q, x[0]) or 0) > 0 for x in ks) for q in qs)
         tot += len(qs); got += g; ok += g >= 0.7 * max(1, len(qs))
     print(f'\nREMOVED COPIES\t{len(KC)} copies with a cluster of their own\treads on a contig of the copy {got} of {tot} ({got / max(1, tot):.3f})\tcopies with >= 70% of their reads there {ok}')
     print('\nPOOLED\tclusters\tcluster reads on the contig\tof those lead > 10 ms\tremoved copy reads on the contig\tlocus other reads on the contig\tclusters whose contig takes >= 25% of the locus')

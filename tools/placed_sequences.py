@@ -42,15 +42,16 @@ def call_clusters(det, dump, min_subkb, min_reads, min_prim):
         for st, S in merge([x[:2] for x in v]):
             big = max((x for x in v if x[1] <= S and x[0] <= st), key=lambda x: len(x[1]))
             if len(S) >= min_reads and big[2] >= min_subkb:
-                out.append(dict(group=of[l], kind='.', primaries=prim[l], locus=l, reads=len(S), subkb=f'{big[2]:.2f}', sites=','.join(sorted(st)), read_names=','.join(sorted(S)), plain_names=','.join(sorted(plain))))
+                out.append(dict(group=of[l], kind='.', primaries=prim[l], locus=l, reads=len(S), subkb=f'{big[2]:.2f}', sites=','.join(sorted(st)), read_names=','.join(sorted(S)), plain_names=','.join(sorted(plain)), rep_sites=','.join(sorted(big[0]))))
     return out
 
-def summarise(cluster, others, prim, best_other, contig, rep, max_pull, min_other=20):
-    """reads of the cluster / other reads of its locus; prim {read: (contig, ms)}; best_other {read: best ms elsewhere}"""
-    there = lambda q: prim[q][0] == contig and prim[q][1] > best_other.get(q, -1)      # a tie with another place is not a move (register 2020)
-    S = [q for q in cluster if q != rep and q in prim]; on = [q for q in S if there(q)]
-    oth = [q for q in others if q in prim]; took = sum(there(q) for q in oth); pull = took / len(oth) if oth else 0.0
-    return dict(cluster_reads=len(S), on_contig=len(on), lead_gt10=sum(prim[q][1] - best_other.get(q, -1) > 10 for q in on),
+def summarise(cluster, others, MS, contig, sib, rep, max_pull, min_other=20):
+    """reads of the cluster / other reads of its locus; MS {read: {reference: ms}}; sib = the contigs of the locus"""
+    from place_reassign import lead_on
+    lead = lambda q: lead_on(MS[q], contig, sib)
+    S = [q for q in cluster if q != rep and q in MS]; on = [q for q in S if (lead(q) or 0) > 0]
+    oth = [q for q in others if q in MS]; took = sum((lead(q) or 0) > 0 for q in oth); pull = took / len(oth) if oth else 0.0
+    return dict(cluster_reads=len(S), on_contig=len(on), lead_gt10=sum(lead(q) > 10 for q in on),
                 locus_other_reads=len(oth), other_on_contig=took, pull=f'{pull:.4f}', call='alone' if len(oth) < min_other else 'apart' if pull < max_pull else 'pulls_locus')
 
 def selftest():
@@ -60,11 +61,11 @@ def selftest():
             dict(locus='L', alleles='reference', sites_covered='100SA,200SC,900ST', read_names=','.join(f'r{i}' for i in range(40)))]
     c = call_clusters(det, dump, 1, 20, 20); assert len(c) == 1 and c[0]['reads'] == 23 and c[0]['plain_names'].count('r') == 40, c
     assert call_clusters(det, dump, 1, 30, 20) == [] and call_clusters(det, dump, 1, 20, 31) == []
-    prim = {'a1': ('K', 100), 'a2': ('K', 100), 'a3': ('chr1', 90), 'r1': ('chr1', 50), 'r2': ('K', 50)}
-    s = summarise(['a0', 'a1', 'a2', 'a3'], ['r1', 'r2', 'r9'], prim, {'a1': 80, 'a2': 95}, 'K', 'a0', 0.01, 2)
-    assert summarise(['a0', 'a1'], [], {'a1': ('K', 9)}, {'a1': 9}, 'K', 'a0', 0.01)['on_contig'] == 0          # a tie is not a move
+    MS = {'a1': {'K': 100, 'chr1': 80}, 'a2': {'K': 100, 'chr1': 95}, 'a3': {'chr1': 90}, 'r1': {'chr1': 50}, 'r2': {'K': 50, 'chr1': 40}}
+    s = summarise(['a0', 'a1', 'a2', 'a3'], ['r1', 'r2', 'r9'], MS, 'K', {'K'}, 'a0', 0.01, 2)
     assert (s['cluster_reads'], s['on_contig'], s['lead_gt10'], s['locus_other_reads'], s['other_on_contig'], s['call']) == (3, 2, 1, 2, 1, 'pulls_locus'), s
-    assert summarise(['a0', 'a1'], ['r1', 'r2'], prim, {}, 'K', 'a0', 0.01)['call'] == 'alone' and summarise(['a0', 'a1'], ['r1'], {'a1': ('K', 9), 'r1': ('chr1', 5)}, {}, 'K', 'a0', 0.01, 1)['call'] == 'apart'
+    assert summarise(['a0', 'a1'], [], {'a1': {'K': 9, 'chr1': 9}}, 'K', {'K'}, 'a0', 0.01)['on_contig'] == 0          # a tie is not a move
+    assert summarise(['a0', 'a1'], ['r1', 'r2'], MS, 'K', {'K'}, 'a0', 0.01)['call'] == 'alone' and summarise(['a0', 'a1'], ['r1'], MS, 'K', {'K'}, 'a0', 0.01, 1)['call'] == 'apart'
     print('placed_sequences selftest ok')
 
 def main():
@@ -72,7 +73,7 @@ def main():
     import argparse
     ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=('calls', 'reps', 'table')); ap.add_argument('args', nargs='+')
     ap.add_argument('--min-subkb', type=float, default=1.0); ap.add_argument('--min-reads', type=int, default=20); ap.add_argument('--min-primaries', type=int, default=20); ap.add_argument('--max-pull', type=float, default=0.01); ap.add_argument('--min-other', type=int, default=20); ap.add_argument('--consensus', metavar='GENOME.fa', help='reps: the contig is the locus with the linked sites of the cluster written in (register 2020), not a read')
-    a = ap.parse_args(); cols = ('group', 'kind', 'primaries', 'locus', 'reads', 'subkb', 'sites', 'read_names', 'plain_names')
+    a = ap.parse_args(); cols = ('group', 'kind', 'primaries', 'locus', 'reads', 'subkb', 'sites', 'read_names', 'plain_names', 'rep_sites')
     if a.mode == 'calls':
         det, dump, out = a.args
         C = call_clusters(csv.DictReader(open(det), delimiter='\t'), csv.DictReader(open(dump), delimiter='\t'), a.min_subkb, a.min_reads, a.min_primaries)
@@ -84,22 +85,21 @@ def main():
     import pysam, place_reassign as P
     calls, gtf, bam, reps, new, out = a.args
     C = list(csv.DictReader(open(calls), delimiter='\t')); sp = P.loci_spans(gtf, {r['locus'] for r in C}); LR = P.locus_reads(bam, sp)
-    prim, best_other = {}, {}
-    for r in pysam.AlignmentFile(new):
-        if r.is_unmapped or r.is_supplementary: continue
-        if r.is_secondary: best_other[r.query_name] = max(best_other.get(r.query_name, -1), r.get_tag('ms'))
-        else: prim[r.query_name] = (r.reference_name, r.get_tag('ms'))
-    R = {r['contig']: r for r in csv.DictReader(open(reps), delimiter='\t')}; head = ('contig', 'group', 'locus', 'representative', 'length', 'linked_sites', 'subkb', 'cluster_reads', 'on_contig', 'lead_gt10', 'locus_other_reads', 'other_on_contig', 'pull', 'call')
+    R = {r['contig']: r for r in csv.DictReader(open(reps), delimiter='\t')}; MS, prim = P.read_places(new); sibs = collections.defaultdict(set)
+    for k, r in R.items(): sibs[r['locus']].add(k)
+    head = ('contig', 'group', 'locus', 'representative', 'length', 'linked_sites', 'subkb', 'cluster_reads', 'on_contig', 'lead_gt10', 'locus_other_reads', 'other_on_contig', 'pull', 'call')
     with open(out + '.placed.tsv.tmp', 'w') as w:
         w.write('\t'.join(head) + '\n')
         for i, r in enumerate(C):
             k = f'PLACED_{i}'
             if k not in R: continue
-            names = set(r['read_names'].split(',')); s = summarise(sorted(names), [q for q in LR[r['locus']] if q not in names], prim, best_other, k, R[k]['read'], a.max_pull, a.min_other)
+            names = set(r['read_names'].split(',')); s = summarise(sorted(names), [q for q in LR[r['locus']] if q not in names], MS, k, sibs[r['locus']], R[k]['read'], a.max_pull, a.min_other)
             w.write('\t'.join(str(x) for x in (k, r['group'], r['locus'], R[k]['read'], R[k]['length'], r['sites'].count(',') + 1 if r['sites'] else 0, r['subkb'], *(s[c] for c in head[7:]))) + '\n')
     os.replace(out + '.placed.tsv.tmp', out + '.placed.tsv')
     with gzip.open(out + '.placed.reads.tsv.gz', 'wt') as w:
-        w.write('read\tcontig\tms_lead\n'); w.writelines(f'{q}\t{c}\t{m - best_other.get(q, -1) if q in best_other else "NA"}\n' for q, (c, m) in sorted(prim.items()) if c.startswith('PLACED_'))
+        w.write('read\tcontig\tms_lead\n')
+        for q, c in sorted(prim.items()):
+            if c in R: w.write(f'{q}\t{c}\t{P.lead_on(MS[q], c, sibs[R[c]["locus"]])}\n')
     print(f'placed_sequences: {len(R)} contigs -> {out}.placed.tsv')
 
 if __name__ == '__main__': main()
