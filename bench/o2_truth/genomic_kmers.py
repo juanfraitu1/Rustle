@@ -4,6 +4,7 @@ genomic HiFi reads? Each substitution of a sequence becomes a 31-mer of the refe
 in that window written in (alt), two decoys (the site set to each other base) and the reference base (ref).
 
     genomic_kmers.py prep RUN_DIR SEQ_TSV MAT.sam PAT.sam BAM GENOME OUT   classes + k-mers (OUT/kmers.tsv, OUT/patterns.txt)
+    genomic_kmers.py prep-own (same arguments as prep)                     register 2048: windows from the sequence's own reads
     genomic_kmers.py count OUT HITS... --asm FASTA...                     reads per k-mer (HITS = grep -F output lines)
     genomic_kmers.py score OUT                                             the table and the claims
     genomic_kmers.py selftest
@@ -124,6 +125,61 @@ def prep(run, seq_tsv, mat, pat, bam, genome, od):
                     o.write(f"{i}\t{k}\t{L1}\t{strand[L1]}\t{p}\t{w['ref'][HALF]}\t{a}\t{kind}\t{km}\n"); pats.add(km); pats.add(rc(km))
     with open(od + '/patterns.txt', 'w') as o:
         for p in sorted(pats): o.write(p + '\n')
+    print('k-mers', len(pats) // 2, 'skipped sites', dict(skip))
+
+
+def read_window(ref_window, s0, variants, blocks):
+    """one read's bases over reference [s0, s0 + K) (0-based), or None when the window leaves an aligned block or holds an
+    insertion or deletion of the read. variants = the sequence test's (pos0, kind, alt) set of the read."""
+    e0 = s0 + K
+    if not any(a <= s0 and e0 <= b for a, b in blocks): return None
+    w = list(ref_window.upper())
+    for p, kind, alt in variants:
+        if kind == 'S':
+            if s0 <= p < e0: w[p - s0] = alt
+        elif kind == 'I' and s0 < p < e0: return None                   # inserted before p: inside the window
+        elif kind == 'D' and p < e0 and p + int(alt) > s0: return None
+    return ''.join(w)
+
+
+def own_kmer(ref_window, s0, reads):
+    """the majority read window: (k-mer, reads agreeing, reads covering) or None (fewer than 2 agree or not half)"""
+    got = collections.Counter(w for v, bl in reads for w in [read_window(ref_window, s0, v, bl)] if w is not None)
+    if not got: return None
+    km, n = got.most_common(1)[0]; tot = sum(got.values())
+    return (km, n, tot) if n >= 2 and n * 2 >= tot and 'N' not in km else None
+
+
+def prep_own(run, seq_tsv, mat, pat, bam, genome, od):
+    """register 2048: as prep, but each window is the majority of the sequence's own reads (the individual's context)"""
+    import pysam, pickle
+    cl = classify(run, seq_tsv, mat, pat, bam); n = collections.Counter(k for _, k in cl)
+    print('classes', {k: n[k] for k in CLASSES})
+    assert [n[k] for k in CLASSES] == [418, 58, 74, 98], ('row 1933 HG002 classes not reproduced', n)
+    with open(run + '/g.o2.sequences.cache', 'rb') as fh: units = pickle.load(fh)['units']
+    U = {(k, rep): reads for k, _, rep, reads, _ in units}
+    _, loc, strand = exons(run + '/g.multicopy.gtf'); fa = pysam.FastaFile(genome)
+    skip = collections.Counter(); pats = set()
+    with open(od + '/kmers.tsv', 'w') as o:
+        o.write('seq\tclass\tread_at\tstrand\tsite\tref\talt\tkind\tkmer\tagree\tcover\n')
+        for i, (r, k) in enumerate(cl):
+            L1 = r['read_at']; reads_all = U.get((r['group'], L1))
+            if reads_all is None: skip['sequence without its cache unit'] += 1; continue
+            rs = [(reads_all[q][0], reads_all[q][1]) for q in r['read_names'].split(',') if q in reads_all]
+            for p, a in subs(r['alleles']):
+                s0 = p - 1 - HALF; rw = fa.fetch(loc[L1], s0, s0 + K)
+                got = own_kmer(rw, s0, rs)
+                if got is None: skip['no majority window (junction, indel or disagreement)'] += 1; continue
+                km, agree, cover = got
+                if km[HALF] != a: skip['majority window lacks the alt base'] += 1; continue
+                ref = rw[HALF].upper()
+                if ref == a: skip['alt = ref'] += 1; continue
+                w = list(km)
+                for kind, b in [('alt', a), ('ref', ref)] + [(f'decoy{j}', d) for j, d in enumerate(x for x in 'ACGT' if x not in (ref, a))]:
+                    w[HALF] = b; x = ''.join(w)
+                    o.write(f"{i}\t{k}\t{L1}\t{strand[L1]}\t{p}\t{ref}\t{a}\t{kind}\t{x}\t{agree}\t{cover}\n"); pats.add(x); pats.add(rc(x))
+    with open(od + '/patterns.txt', 'w') as o:
+        for x in sorted(pats): o.write(x + '\n')
     print('k-mers', len(pats) // 2, 'skipped sites', dict(skip))
 
 
@@ -251,12 +307,19 @@ def selftest():
     assert v.size == len(s) - K + 1 and int(v[0]) == enc(s[:K]) and int(v[1]) == enc(s[1:K + 1])
     assert kmer_ints(('A' * 40 + 'N' + 'A' * 40).encode()).size == 2 * (40 - K + 1)
     assert rc('AACG') == 'CGTT'
+    # own-context window: a read with an extra difference at 20 (0-based) and one with a deletion in the window
+    ref = 'A' * 31; v1 = {(15, 'S', 'C'), (20, 'S', 'G')}; v2 = {(15, 'S', 'C'), (25, 'D', 2)}
+    assert read_window(ref, 0, v1, [(0, 100)])[20] == 'G' and read_window(ref, 0, v2, [(0, 100)]) is None
+    assert read_window(ref, 0, v1, [(0, 20), (40, 100)]) is None and read_window(ref, 0, {(31, 'I', 'T')}, [(0, 99)]) == ref
+    km = own_kmer(ref, 0, [(v1, [(0, 99)]), (v1, [(0, 99)]), ({(15, 'S', 'C')}, [(0, 99)])])
+    assert km[0][20] == 'G' and km[1:] == (2, 3) and own_kmer(ref, 0, [(v1, [(0, 99)])]) is None
     print('selftest ok')
 
 
 if __name__ == '__main__':
     a = sys.argv
     if a[1] == 'prep': prep(*a[2:9])
+    elif a[1] == 'prep-own': prep_own(*a[2:9])
     elif a[1] == 'count':
         i = a.index('--asm'); count(a[2], a[3:i], a[i + 1:])
     elif a[1] == 'score': score(a[2])
