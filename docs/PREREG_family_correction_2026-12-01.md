@@ -1,7 +1,7 @@
 # PREREG: correcting read errors inside a tied group with a family pileup or correlation clustering, no haplotypes in the method (register 2040, 2026-12-01)
 
 ## Current state
-Registered before any result. Script `bench/o2_truth/family_correction.py` (not written yet), workspace `r2040_family_correction`.
+Registered before any result (43df32cf). Development on KB3781 done (job 4528680); setting FROZEN below before any HG002 score. Script `bench/o2_truth/family_correction.py`, workspace `r2040_family_correction`.
 
 ## Question (user, after row 2039)
 "Try again without the haplotypes; preregister a way to correct errors, maybe pileup, maybe correlation clustering."
@@ -70,5 +70,26 @@ the recurrent ones.
   the family prior cannot remove them.
 - C equals A0 within 0.02 (as in row 1932).
 
+## Development (KB3781, job 4528680, `r2040_family_correction/kb/score.txt`); written before HG002 is scored
+A0 reproduces rows 1929 / 1930: 107 kept non-reference sequences, 50 confirmed (S 0.467).
+
+| arm | sequences | confirmed | S | E | R |
+|---|---|---|---|---|---|
+| A0 | 107 | 50 | 0.467 | 0.557 | 0.333 |
+| C | 83 | 49 | 0.590 | 0.685 | 0.440 |
+| P best (k 10, f 0.10) | 88 | 51 | 0.580 | 0.831 | 0.398 |
+| **PC k 10, f 0.10 (CHOSEN)** | 77 | 53 | **0.688** | 0.874 | 0.482 |
+| PC k 5, f 0.10 | 75 | 51 | 0.680 | 0.822 | 0.458 |
+| PC k 3, f 0.10 | 77 | 52 | 0.675 | 0.781 | 0.448 |
+
+Full grid in the score file; every P / PC setting keeps >= 0.98 x A0's confirmed sequences.
+- **FROZEN for HG002: arm PC, k = 10, f = 0.10** (highest S with N >= 0.90 x A0, the registered selection rule).
+- **J3 as registered cannot be met, found in development:** A0 itself sets back 0.333 of in-DNA read-sites. These are
+  differences carried by one read of an isoform, which today's rule already drops. My bar (<= 0.05) wrongly assumed today
+  sets back almost nothing real. J3 is NOT changed: it is scored as written and will fail. The rise in R over A0 is
+  reported beside it (KB3781: +0.149 for the chosen arm). On KB3781 the gain comes from dropping unconfirmed sequences
+  (107 -> 77) while confirmed ones rise 50 -> 53, at the cost of setting back more in-DNA read-sites.
+- My prediction for C (= A0 within 0.02) was wrong in development: +0.123.
+
 ## Result
-(not run)
+(HG002 not scored yet)
