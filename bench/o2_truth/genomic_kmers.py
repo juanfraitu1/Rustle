@@ -144,39 +144,59 @@ def kmer_ints(seq_bytes):
 def enc(s): return int(kmer_ints(s.encode())[0])
 
 
-def count(od, hit_files, asm):
-    rows = list(csv.DictReader(open(od + '/kmers.tsv'), delimiter='\t'))
-    q = {}
-    for r in rows:
-        for s in (r['kmer'], rc(r['kmer'])): q[enc(s)] = r['kmer']
-    keys = np.array(sorted(q), np.uint64); reads = collections.Counter(); nlines = 0
-    for f in hit_files:
+_Q = {}; _KEYS = None
+
+
+def _scan(lines):
+    """reads (lines) holding each query k-mer, either strand"""
+    c = collections.Counter()
+    for l in lines:
+        if l.strip(b'ACGTN'): continue                      # a quality line, never a sequence
+        v = kmer_ints(l)
+        for x in {_Q[int(h)] for h in np.unique(v[np.isin(v, _KEYS)])}: c[x] += 1
+    return c
+
+
+def _chunks(files, n=2000):
+    buf = []
+    for f in files:
         for l in open(f, 'rb'):
-            l = l.rstrip(b'\n')
-            if l.strip(b'ACGTN'): continue                      # a quality line, never a sequence
-            v = kmer_ints(l); hit = np.unique(v[np.isin(v, keys)]); nlines += 1
-            for x in {q[int(h)] for h in hit}: reads[x] += 1  # reads, not occurrences; both strands of one read once
-    inasm = collections.Counter()
-    for f in asm:
-        import gzip
-        op = gzip.open if f.endswith('.gz') else open
-        def contigs():
-            name, buf = None, []
-            for l in op(f, 'rb'):
-                if l[:1] == b'>':
-                    if buf: yield b''.join(buf)
-                    buf = []
-                else: buf.append(l.strip().upper())
-            if buf: yield b''.join(buf)
-        for s in contigs():
-            for a in range(0, len(s), 50_000_000):
-                v = kmer_ints(s[a:a + 50_000_000 + K - 1])
-                for h in np.unique(v[np.isin(v, keys)]): inasm[(q[int(h)], os.path.basename(f))] += 1
+            buf.append(l.rstrip(b'\n'))
+            if len(buf) == n: yield buf; buf = []
+    if buf: yield buf
+
+
+def _contig_pieces(f):
+    import gzip
+    op = gzip.open if f.endswith('.gz') else open; buf = []
+    def flush():
+        s = b''.join(buf)
+        for a in range(0, len(s), 20_000_000): yield [s[a:a + 20_000_000 + K - 1]]
+    for l in op(f, 'rb'):
+        if l[:1] == b'>':
+            if buf: yield from flush()
+            buf = []
+        else: buf.append(l.strip().upper())
+    if buf: yield from flush()
+
+
+def count(od, hit_files, asm, threads=int(os.environ.get('THREADS', '8'))):
+    global _KEYS
+    import multiprocessing as mp
+    rows = list(csv.DictReader(open(od + '/kmers.tsv'), delimiter='\t'))
+    for r in rows:
+        for s in (r['kmer'], rc(r['kmer'])): _Q[enc(s)] = r['kmer']
+    _KEYS = np.array(sorted(_Q), np.uint64); reads = collections.Counter(); inasm = collections.Counter()
+    with mp.Pool(threads) as pool:                         # fork: workers see _Q and _KEYS
+        for c in pool.imap_unordered(_scan, _chunks(hit_files), chunksize=1): reads.update(c)
+        for f in asm:
+            for c in pool.imap_unordered(_scan, _contig_pieces(f), chunksize=1):
+                for km in c: inasm[(km, os.path.basename(f))] += c[km]
     with open(od + '/counts.tsv', 'w') as o:
         o.write('kmer\treads\tin_assemblies\n')
         for km in sorted({r['kmer'] for r in rows}):
             o.write(f"{km}\t{reads[km]}\t{','.join(sorted(a for (k2, a) in inasm if k2 == km))}\n")
-    print('hit lines', nlines, 'k-mers with >= 1 read', sum(1 for v in reads.values() if v))
+    print('k-mers with >= 1 read', sum(1 for v in reads.values() if v), 'in an assembly', len({k for k, _ in inasm}))
 
 
 def score(od):
