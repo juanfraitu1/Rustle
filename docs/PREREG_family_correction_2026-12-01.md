@@ -1,0 +1,74 @@
+# PREREG: correcting read errors inside a tied group with a family pileup or correlation clustering, no haplotypes in the method (register 2040, 2026-12-01)
+
+## Current state
+Registered before any result. Script `bench/o2_truth/family_correction.py` (not written yet), workspace `r2040_family_correction`.
+
+## Question (user, after row 2039)
+"Try again without the haplotypes; preregister a way to correct errors, maybe pileup, maybe correlation clustering."
+On real data the sequence test keeps non-reference sequences that the animal's DNA does not confirm (KB3781: 47 of 107
+nowhere; HG002: 98 of 689). Can the reads and the REFERENCE alone tell which read differences are errors and correct
+them, so that the kept sequences are the real ones more often?
+
+What is already known and is not repeated here:
+- The tool already corrects: a difference seen in one read only is dropped (step 1 of `recurrence_test.py`), and a read
+  takes the alleles of the sequence it is folded into. That is arm A0 below.
+- Correlation clustering as the candidate step equals the folding and lowers purity (row 1932); IsoCon-style neighbour
+  correction gained nothing on gorilla (row 1381). Reads that cover no separating site cannot be placed by any clustering.
+- Base qualities did not beat the read's own error counts (row 1933).
+- New since then (row 2039): on KB3781 a read difference at a column where some FAMILY MEMBER carries the same base was in
+  the DNA for 0.72 of sites; outside every such column, 0.17. Row 2039 took the members from the haplotypes. Here they
+  come from the reference genome only.
+
+## Method (haplotypes are NOT used by any arm; they only judge)
+- Reads, groups and the locus they are read at: the sequence test's own collection at today's defaults (its cache:
+  KB3781 `r1928_real_haplotypes/kb/g.o2.sequences.cache`, HG002 the run of `r1931_hg002_sequences/hg`).
+- Reference family columns: every exon of the locus read at is aligned to the REFERENCE genome (GGO.fa for KB3781,
+  CHM13 for HG002) as in row 2039 (`minimap2 -c --cs -x asm20 -s 40 -m 20 -N 2000 -p 0.01`). The hit at the locus itself is
+  dropped. A substitution is PSV-SUPPORTED when another hit has its alternative base in that column. Indels are never
+  PSV-supported in this row.
+- Arms. Each one gives, for every read, the differences it keeps. All others are set back to the reference base, and the
+  sequence test (`decide`, unchanged) then runs on the corrected reads.
+  - A0 (today): differences seen in >= 2 reads are kept.
+  - P (family pileup): a PSV-supported substitution is kept when >= 2 reads carry it. Any other difference is kept when
+    >= k reads carry it AND it is >= f of the reads covering it.
+  - C (correlation clustering): `correlation_clusters` of row 1932 on A0's sites. Inside each cluster of >= 2 reads, a
+    difference is kept for the cluster's reads when at least half of the cluster's reads covering it carry it. Reads in
+    one-read clusters keep nothing.
+  - PC: C run on P's sites.
+- Development = KB3781 only. Grid for P and PC: k in {3, 5, 10}, f in {0.05, 0.10, 0.20}. The chosen setting is the one
+  with the highest S (below) whose confirmed count is >= 0.90 of A0's. The setting and the chosen arm (P or PC) are
+  written into this file before HG002 is scored. C has no free setting.
+- Judged = HG002 (a different species from development; used before by rows 1931 and 2031-2033, never for this rule).
+
+## Truth (judge only; the rule of rows 1929 and 1931: the read's best hit on each haplotype)
+- A read-site is IN THE DNA when the read's base there matches its best maternal or paternal hit. It is NOT IN THE DNA
+  when it matches neither.
+- S = the share of kept non-reference sequences whose variants are in the DNA (>= 0.8 of their read-sites).
+  N = the number of such confirmed sequences.
+- E = the share of not-in-DNA read-sites an arm sets back. R = the share of in-DNA read-sites it sets back (real
+  variation erased).
+
+## Claims (HG002, chosen arm against A0, same script)
+- J1: S >= A0's S + 0.10.
+- J2: N >= 0.90 x A0's N.
+- J3: R <= 0.05.
+The correction counts as working only if all three hold. C is reported beside the chosen arm and counts as better only
+with S at least 0.03 above it.
+Not judged: E per arm. The not-in-DNA sites mix sequencing errors with row 1930's unexplained recurrent patterns, whose
+origin is open: setting such a site back is NOT shown to be a correct correction.
+
+## Why no planted test
+Planted errors (`plant.py`) are independent per base. They never recur across reads, so A0 already removes nearly all
+of them; a planted test would favour every arm (memory rule: favourable test seeds). The real errors that matter here are
+the recurrent ones.
+
+## Predictions (mine)
+- J3 holds.
+- J2 is the risk. Some real sample variants (a private SNP in one copy) sit at no PSV column. P sets them back unless
+  they reach k reads, and I expect N to fall by 5-15%.
+- J1 fails or barely holds (+0.05 to +0.10): about half of the unexplained sites ARE at PSV columns (row 2039: 0.48), so
+  the family prior cannot remove them.
+- C equals A0 within 0.02 (as in row 1932).
+
+## Result
+(not run)
