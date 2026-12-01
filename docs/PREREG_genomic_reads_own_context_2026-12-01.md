@@ -1,7 +1,7 @@
 # PREREG: HG002's unexplained non-reference sequences in its genomic HiFi reads, windows from the individual's own context (register 2048, 2026-12-01)
 
 ## Current state
-Registered before any count (1ac1542b). First run (job 4532061) scored nothing: a bug, see Deviation. Script `bench/o2_truth/genomic_kmers.py prep-own`, workspace `r2048_genomic_reads_own_context`.
+Registered before any count (1ac1542b). First run (job 4532061) scored nothing: a bug, see Deviation. RUN 2026-12-01 (job 4532168): G0 FAILS again narrowly = NO VERDICT; G1 holds. Script `bench/o2_truth/genomic_kmers.py prep-own`, workspace `r2048_genomic_reads_own_context`.
 
 ## Why a second row
 Row 2042 gave NO VERDICT: its machinery gate G0 failed (0.877, bar 0.90). Cause found after that run: each window was
@@ -44,3 +44,25 @@ As row 2042: present unexplained sites also in an assembly or in none; editing-l
 ## Predictions (mine)
 G0 holds (about 0.95), G1 holds. F MIXED, close to row 2042's 0.34 (seen: this prediction is not independent).
 Present unexplained sites mostly also in an assembly (seen in row 2042).
+
+## Result (job 4532168, `r2048_genomic_reads_own_context/score.txt`)
+Classes reproduced (418 / 58 / 74 / 98). 8,960 windows; 1,213 sites without a majority window (junction, indel or
+disagreement), 33 whose majority lacks the alt base. Scored sequences 401 / 45 / 57 / 78.
+
+| class | sequences | in DNA reads | partly | not | sites | alt present | decoy rate |
+|---|---|---|---|---|---|---|---|
+| in the DNA at the best hit | 401 | 357 (0.890) | 42 | 2 | 4,225 | 0.914 | 0.067 |
+| one lower-scoring place | 45 | 31 | 8 | 6 | 472 | 0.744 | 0.052 |
+| partly explained | 57 | 29 | 16 | 12 | 276 | 0.659 | 0.129 |
+| explained nowhere | 78 | 28 (0.359) | 29 | 21 | 354 | 0.483 | 0.182 |
+
+- **G0 FAILS (0.890, bar 0.90): NO VERDICT** for the second time. G1 holds (0.067). F = 0.359 is not read by its bands.
+- Why (described after the run): of the 363 confirmed sites not present, 349 have neither the alt nor the ref window in
+  the DNA reads, and 309 of those sit at TWO loci: `DN_chr1_144488621_12` (181, 1q21 segmental duplications) and
+  `DN_chr16_22374645_3` (128). Even the reads' own context is not found in the genomic reads there. Not looked at
+  further (candidates: copies too alike for a 31-mer to be the individual's, low DNA coverage, a cell-line difference).
+  Outside them the counting finds confirmed sites as row 2042 did.
+- Described, no verdict, consistent with row 2042: of the unexplained sites, 171 present (165 also in an assembly),
+  69 absent with their ref window present (= not in the DNA), 114 with no window in the DNA at all. 16 of the 78
+  unexplained sequences are editing-like.
+- Predictions: G0 wrong again (0.890, predicted about 0.95); G1 right; F close to row 2042 (0.359 v 0.342) right.
