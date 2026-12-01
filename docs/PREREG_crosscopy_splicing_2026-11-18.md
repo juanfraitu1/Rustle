@@ -194,5 +194,13 @@ Run with the same scripts, before the freeze (`crosscopy_2026-11-18/dev_kb/`, jo
 - The position weights come from each sample's own introns, so strengths are comparable within a sample, not across.
 
 ## Amendments
+- 2026-12-01, before any judging sample was opened: the user approved the bars as written (this file had entered the
+  repository in the bulk commit 2dfa590d without the user's reading). Rows 1802-1804 entered in the register now.
+  Code changed since the development counts: `tools/psi_bunches.py` reads a read's transcript strand from minimap2's
+  `ts` tag (audit of 2026-11-19, d6a0eb4d). OR6737 rerun with today's scripts (`crosscopy_2026-11-18/dev/v3_2026-12-01/`,
+  job 4532072): `PREFIX.fam.psi.tsv` byte-identical to that of 2026-11-18, calls, A verdicts and tool table unchanged.
+  The snapshot is taken from the commit that adds this amendment (`git archive`), binaries from `~/rustle_target/release`
+  (build of 2026-11-24); stages `families` and `exonmap` of the judging runs are those of the snapshot, and OR6737 is
+  run once more through the same job script as a development check (counts in no bar).
 
 ## Result
