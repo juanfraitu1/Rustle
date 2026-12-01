@@ -1,7 +1,7 @@
 # PREREG: are KB3781's unexplained non-reference sequences a patchwork of alleles found elsewhere in the animal's own family copies? The family pileup (register 2039, 2026-12-01)
 
 ## Current state
-Registered before any result. Script `bench/o2_truth/family_columns.py`, workspace `r2039_family_columns`.
+Registered before any result (eaeaa903). RUN 2026-12-01 (job 4528635, 65 s): C0 holds, C1 FAILS, C2 holds; `r2039_family_columns/score.txt`, `sequences.tsv`. Script `bench/o2_truth/family_columns.py`, workspace `r2039_family_columns`.
 
 ## Question (advisor via the user, 2026-12-01)
 The advisor's suggestion: share information across a family by stacking its members in a pileup, so that a sample variant
@@ -48,5 +48,27 @@ distant copies should carry a given base less often, not more. C2 holds (the alt
 most variant sites of the unexplained class to fall OUTSIDE PSV columns, meaning they look like new variants rather
 than known paralogue differences.
 
-## Result
-(not run)
+## Result (job 4528635; row 1930's classes reproduced exactly: 47 / 5 / 8 / 47)
+546 exons of 41 loci; hits per exon median 7, max 502; 19 exons without a hit.
+
+| class | sequences scored | patchworks | sites | carried | decoy rate | at a PSV column |
+|---|---|---|---|---|---|---|
+| in the DNA at the best hit | 45 | 42 (0.933) | 670 | 0.916 | 0.053 | 0.919 |
+| one lower-scoring place | 5 | 5 | 36 | 0.972 | 0.208 | 0.972 |
+| partly explained | 7 | 4 | 33 | 0.758 | 0.212 | 0.818 |
+| explained nowhere | 46 | 3 (0.065) | 521 | 0.440 | 0.079 | 0.476 |
+
+- C0 HOLDS (0.933): the machinery finds the variants that are in the DNA.
+- **C1 FAILS (3 of 46): the unexplained sequences are NOT patchworks of family alleles.**
+- C2 HOLDS (carried 0.440 against decoy 0.079, 5.6 x): the part that is carried is not chance.
+- Not judged: share of sites carried per unexplained sequence: < 0.2 for 26 sequences, 0.2-0.5 for 9, 0.5-0.8 for 8,
+  >= 0.8 for 3. Over half of these sequences carry almost no family allele; a minority are partly family alleles.
+- Advisor's question: of the confirmed sequences' variant sites, 0.92 sit at a family PSV column. Of the unexplained
+  sequences' sites, 0.48 do and 0.52 sit where no copy in the animal's DNA differs from the reference. A variant at a PSV
+  column belongs to a sequence confirmed in the DNA (best or lower hit) for 0.72 of sites (651 of 899; partly explained
+  left out); a site outside every PSV column for 0.17 (55 of 328).
+  The column is evidence, not a caller.
+- Predictions: C0 right, C1 right (0.065, I said about 0.25), C2 right; "most sites outside PSV columns" right only
+  barely (0.52).
+- Reading: the family pileup adds nothing for these 47. Their origin is still open; the animal's genomic reads remain
+  the decisive data.
