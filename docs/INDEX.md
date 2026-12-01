@@ -26,7 +26,8 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
 
-## Open studies and current handoff (383)
+## Open studies and current handoff (384)
+| [`CAT_LONGER_MODELS_2026-12-01.md`](CAT_LONGER_MODELS_2026-12-01.md) | Are CAT models longer than RefSeq's, and why? (gorilla, 2026-12-01; length comparison descriptive, read check with a rea | 2026-12-01 | memory ×1 |
 
 | file | title | last commit | cited by |
 |---|---|---|---|
