@@ -1,7 +1,7 @@
 # PREREG: correcting read errors inside a tied group with a family pileup or correlation clustering, no haplotypes in the method (register 2040, 2026-12-01)
 
 ## Current state
-Registered before any result (43df32cf). Development on KB3781 done (job 4528680); setting FROZEN below before any HG002 score. Script `bench/o2_truth/family_correction.py`, workspace `r2040_family_correction`.
+Registered before any result (43df32cf). Development on KB3781 done (job 4528680); setting FROZEN below before any HG002 score (cfce1a13). HG002 scored (jobs 4528681, 4528686): J1 holds, J2 holds, J3 FAILS as written. Script `bench/o2_truth/family_correction.py`, workspace `r2040_family_correction`.
 
 ## Question (user, after row 2039)
 "Try again without the haplotypes; preregister a way to correct errors, maybe pileup, maybe correlation clustering."
@@ -91,5 +91,27 @@ Full grid in the score file; every P / PC setting keeps >= 0.98 x A0's confirmed
   (107 -> 77) while confirmed ones rise 50 -> 53, at the cost of setting back more in-DNA read-sites.
 - My prediction for C (= A0 within 0.02) was wrong in development: +0.123.
 
-## Result
-(HG002 not scored yet)
+## Result (HG002, jobs 4528681 / 4528686, `r2040_family_correction/hg/score.txt`)
+A0 agrees with row 1931 (S 0.663 here; 459 of 689 = 0.666 there). 630 loci read; 611 have reference family columns.
+
+| arm | sequences | confirmed | S | E | R |
+|---|---|---|---|---|---|
+| A0 | 643 | 426 | 0.663 | 0.728 | 0.407 |
+| **PC k 10, f 0.10 (frozen)** | 530 | 420 | **0.792** | 0.903 | 0.556 |
+| C | 576 | 398 | 0.691 | 0.796 | 0.507 |
+
+- **J1 HOLDS:** S +0.130 (bar +0.10).
+- **J2 HOLDS:** confirmed 420 of A0's 426 (0.986; bar 0.90).
+- **J3 FAILS** as written (R 0.556; bar 0.05; A0 itself 0.407). Rise over A0 +0.149, the same as on KB3781.
+- By the registered rule (all three) the correction does NOT count as working. What the data show: the kept sequences
+  are confirmed in the DNA more often (0.66 -> 0.79; 113 fewer sequences, 6 fewer confirmed), and in exchange a further
+  15% of the in-DNA read differences are set back to the reference. Those erased real differences barely move the
+  confirmed sequences, so they lie mostly in reads that make no kept sequence of >= 3 reads. NOT checked: which ones
+  (low-expression copies? one-read isoforms?).
+- C alone: +0.028 with 0.934 of the confirmed (development +0.123 did not transfer). My prediction "C equals A0" was
+  wrong on KB3781 and nearly right on HG002. The gain is the family pileup combined with the clustering: neither alone
+  reaches it (P alone was not scored on HG002).
+- Predictions: J2 risk did not happen (0.986); J1 "fails or barely" was wrong (+0.130); J3 failed, but for the reason
+  found in development (the bar was unattainable), not the one I predicted.
+- Status: candidate, opt-in only if the user wants it wired; a default is the user's call. Before wiring: say what R
+  means for the reads (`tied_sequences` is a count of sequences, and corrected reads are not written anywhere yet).
