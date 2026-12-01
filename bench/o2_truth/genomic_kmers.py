@@ -128,11 +128,12 @@ def prep(run, seq_tsv, mat, pat, bam, genome, od):
     print('k-mers', len(pats) // 2, 'skipped sites', dict(skip))
 
 
-def read_window(ref_window, s0, variants, blocks):
-    """one read's bases over reference [s0, s0 + K) (0-based), or None when the window leaves an aligned block or holds an
-    insertion or deletion of the read. variants = the sequence test's (pos0, kind, alt) set of the read."""
+def read_window(ref_window, s0, variants, blocks, introns=()):
+    """one read's bases over reference [s0, s0 + K) (0-based), or None when the window leaves the read's aligned span,
+    crosses one of its introns or holds one of its insertions or deletions. variants = the sequence test's (pos0, kind,
+    alt) set of the read. Blocks are split at every =/X operation, so the span and the introns decide, not one block."""
     e0 = s0 + K
-    if not any(a <= s0 and e0 <= b for a, b in blocks): return None
+    if not blocks or s0 < blocks[0][0] or e0 > blocks[-1][1] or any(a < e0 and b > s0 for a, b in introns): return None
     w = list(ref_window.upper())
     for p, kind, alt in variants:
         if kind == 'S':
@@ -144,7 +145,7 @@ def read_window(ref_window, s0, variants, blocks):
 
 def own_kmer(ref_window, s0, reads):
     """the majority read window: (k-mer, reads agreeing, reads covering) or None (fewer than 2 agree or not half)"""
-    got = collections.Counter(w for v, bl in reads for w in [read_window(ref_window, s0, v, bl)] if w is not None)
+    got = collections.Counter(w for v, bl, it in reads for w in [read_window(ref_window, s0, v, bl, it)] if w is not None)
     if not got: return None
     km, n = got.most_common(1)[0]; tot = sum(got.values())
     return (km, n, tot) if n >= 2 and n * 2 >= tot and 'N' not in km else None
@@ -165,7 +166,7 @@ def prep_own(run, seq_tsv, mat, pat, bam, genome, od):
         for i, (r, k) in enumerate(cl):
             L1 = r['read_at']; reads_all = U.get((r['group'], L1))
             if reads_all is None: skip['sequence without its cache unit'] += 1; continue
-            rs = [(reads_all[q][0], reads_all[q][1]) for q in r['read_names'].split(',') if q in reads_all]
+            rs = [(reads_all[q][0], reads_all[q][1], reads_all[q][2]) for q in r['read_names'].split(',') if q in reads_all]
             for p, a in subs(r['alleles']):
                 s0 = p - 1 - HALF; rw = fa.fetch(loc[L1], s0, s0 + K)
                 got = own_kmer(rw, s0, rs)
@@ -310,9 +311,11 @@ def selftest():
     # own-context window: a read with an extra difference at 20 (0-based) and one with a deletion in the window
     ref = 'A' * 31; v1 = {(15, 'S', 'C'), (20, 'S', 'G')}; v2 = {(15, 'S', 'C'), (25, 'D', 2)}
     assert read_window(ref, 0, v1, [(0, 100)])[20] == 'G' and read_window(ref, 0, v2, [(0, 100)]) is None
-    assert read_window(ref, 0, v1, [(0, 20), (40, 100)]) is None and read_window(ref, 0, {(31, 'I', 'T')}, [(0, 99)]) == ref
-    km = own_kmer(ref, 0, [(v1, [(0, 99)]), (v1, [(0, 99)]), ({(15, 'S', 'C')}, [(0, 99)])])
-    assert km[0][20] == 'G' and km[1:] == (2, 3) and own_kmer(ref, 0, [(v1, [(0, 99)])]) is None
+    assert read_window(ref, 0, v1, [(0, 15), (15, 16), (16, 99)])[15] == 'C'               # blocks split at a mismatch
+    assert read_window(ref, 0, v1, [(0, 20), (40, 100)], [(20, 40)]) is None and read_window(ref, 5, v1, [(10, 99)]) is None
+    assert read_window(ref, 0, {(31, 'I', 'T')}, [(0, 99)]) == ref
+    km = own_kmer(ref, 0, [(v1, [(0, 99)], ()), (v1, [(0, 99)], ()), ({(15, 'S', 'C')}, [(0, 99)], ())])
+    assert km[0][20] == 'G' and km[1:] == (2, 3) and own_kmer(ref, 0, [(v1, [(0, 99)], ())]) is None
     print('selftest ok')
 
 

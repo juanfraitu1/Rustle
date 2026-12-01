@@ -1,7 +1,7 @@
 # PREREG: HG002's unexplained non-reference sequences in its genomic HiFi reads, windows from the individual's own context (register 2048, 2026-12-01)
 
 ## Current state
-Registered before any count. Script `bench/o2_truth/genomic_kmers.py prep-own`, workspace `r2048_genomic_reads_own_context`.
+Registered before any count (1ac1542b). First run (job 4532061) scored nothing: a bug, see Deviation. Script `bench/o2_truth/genomic_kmers.py prep-own`, workspace `r2048_genomic_reads_own_context`.
 
 ## Why a second row
 Row 2042 gave NO VERDICT: its machinery gate G0 failed (0.877, bar 0.90). Cause found after that run: each window was
@@ -20,6 +20,12 @@ unexplained sites are in the assemblies" are not to be re-quoted as this row's r
   blocks and holds none of its insertions or deletions. Kept when >= 2 reads agree, they are at least half of the
   voters, and the majority carries the sequence's alternative base at the centre. ref and decoys = the same window
   with the centre set to the reference base or the two other bases.
+
+## Deviation (before any count, 2026-12-01)
+Job 4532061 built 0 windows: pysam splits a read's aligned blocks at every `=`/`X` operation, so "inside one aligned
+block" never held for 31 bases. Fixed to what the rule meant: the window lies inside the read's aligned span and
+crosses none of its introns (and, as before, holds none of its insertions or deletions). No k-mer was counted before
+the fix.
 
 ## Claims (unchanged from row 2042)
 - G0 machinery (else NO VERDICT): of the sequences in the DNA at the best hit, >= 0.90 IN DNA READS.
