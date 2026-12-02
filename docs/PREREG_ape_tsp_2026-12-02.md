@@ -35,4 +35,9 @@ S0 holds easily. T1 is a coin toss: the MHC genes may fail the paralog filter or
 almost all human-Pan; Pongo pairs ~0.
 
 ## Current state (2026-12-02)
-Pre-registered; job not yet read.
+Read (job 4533879, 35 min; tables in `r2060_ape_tsp/out/`). S0 HOLDS (within-genus 17x and 89x chance). T1 HOLDS (HLA-B, HLA-C
+human-chimp; class II DQA1 / DQB1 / DRB1 / DRB5 human-bonobo and human-Bornean orangutan). T2 HOLDS as registered (8.3x, 8.2x)
+and my prediction was wrong, but the excess is mostly an artefact: half the human-chimp non-MHC shared sites are in tandem-repeat
+coding genes (MUC4, C17orf97, MUC2, MUC21, DSPP), and every non-MHC haplotype candidate is one of these or PSG9. The bar did not
+foresee repeat-unit misalignment. Unexamined: 30 human-chimp genes with 1-2 shared sites (~4x chance), immune genes among them
+(OAS1, LILRB3 / 5, KIR2DL1, TNFRSF13B, RAET1G). Human-orangutan shares as much as human-chimp, which a real TSP signal would not.

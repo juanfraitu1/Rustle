@@ -117,9 +117,8 @@ def scan(cds_fa, species_tsv, outdir):
             sp[s].append((label, read_paf(paf)))
     species = list(sp)
     assert all(len(v) == 2 for v in sp.values()), 'two haplotypes per species'
+    hap = defaultdict(dict)       # hap[s][q] = (haplotype 1 bases, haplotype 2 bases), genes passing both
     het = defaultdict(dict)       # het[s][(q, i)] = (b1, b2)
-    homo = defaultdict(dict)      # homo[s][(q, i)] = b
-    callable_ = defaultdict(set)  # genes where species s passes on both haplotypes
     span_pos = {}                 # target position on the first species' first haplotype (human mat)
     stats = {s: [0, 0, 0] for s in species}  # genes passed, failed, columns
     for q, seq in seqs.items():
@@ -130,17 +129,17 @@ def scan(cds_fa, species_tsv, outdir):
                 stats[s][1] += q in a or q in b
                 continue
             stats[s][0] += 1
-            callable_[s].add(q)
+            x, y = ''.join(ha[1]), ''.join(hb[1])
+            hap[s][q] = (x, y)
             if s == species[0]:
-                span_pos[q] = (ha[0], ha[2])
+                span_pos[q] = ha[2]
             for i in range(len(seq)):
-                x, y = ha[1][i], hb[1][i]
-                if x in 'ACGT' and y in 'ACGT':
+                if x[i] in 'ACGT' and y[i] in 'ACGT':
                     stats[s][2] += 1
-                    if x != y:
-                        het[s][(q, i)] = (x, y)
-                    else:
-                        homo[s][(q, i)] = x
+                    if x[i] != y[i]:
+                        het[s][(q, i)] = (x[i], y[i])
+    called = lambda s, q, i: hap[s][q][0][i] in 'ACGT' and hap[s][q][1][i] in 'ACGT'
+    homo = lambda s, q, i: called(s, q, i) and hap[s][q][0][i] == hap[s][q][1][i]
     with open(f'{outdir}/species.tsv', 'w') as o:
         o.write('species\tgenes_pass\tgenes_fail\tcolumns\thet_sites\thet_per_kb\thet_cpg\n')
         for s in species:
@@ -156,7 +155,7 @@ def scan(cds_fa, species_tsv, outdir):
                'candidate_genes\tcandidate_genes_noMHC\n')
     for x, y in itertools.combinations(species, 2):
         kind = 'within_genus' if frozenset((x, y)) in WITHIN else 'cross_genus'
-        both = callable_[x] & callable_[y]
+        both = set(hap[x]) & set(hap[y])
         # chance: sites placed uniformly within a class (CpG or not, unordered allele pair) over the columns
         # both species call; expected coincidences = sum over classes n_x * n_y / columns of that class
         res = {}
@@ -164,11 +163,11 @@ def scan(cds_fa, species_tsv, outdir):
             nx, ny, cols = defaultdict(int), defaultdict(int), defaultdict(int)
             for s, o, n in ((x, y, nx), (y, x, ny)):
                 for (q, i), al in het[s].items():
-                    if q in genes and ((q, i) in het[o] or (q, i) in homo[o]):
+                    if q in genes and called(o, q, i):
                         n[(cpg(seqs[q], i), frozenset(al))] += 1
             for q in genes:
                 for i, b in enumerate(seqs[q]):
-                    if ((q, i) in het[x] or (q, i) in homo[x]) and ((q, i) in het[y] or (q, i) in homo[y]):
+                    if called(x, q, i) and called(y, q, i):
                         for alt in 'ACGT':
                             if alt != b:
                                 cols[(cpg(seqs[q], i), frozenset((b, alt)))] += 1
@@ -189,11 +188,11 @@ def scan(cds_fa, species_tsv, outdir):
             for i, j in itertools.combinations(pos, 2):
                 if not phase_ok(het[x][(q, i)], het[x][(q, j)], het[y][(q, i)], het[y][(q, j)]):
                     continue
-                tp = span_pos[q][1] if q in span_pos else None
+                tp = span_pos.get(q)
                 ti, tj = (tp[i], tp[j]) if tp else (None, None)
                 span = abs(tj - ti) if ti is not None and tj is not None else -1
-                split = sum(1 for k in range(i + 1, j) if (q, k) in homo[x] and (q, k) in homo[y]
-                            and homo[x][(q, k)] != homo[y][(q, k)])
+                split = sum(1 for k in range(i + 1, j) if homo(x, q, k) and homo(y, q, k)
+                            and hap[x][q][0][k] != hap[y][q][0][k])
                 if 0 <= span <= MAX_SPAN and split == 0:
                     cands.add(q)
                     cand_o.write(f'{x}-{y}\t{kind}\t{names.get(q, q)}\t{q}\t{i}\t{j}\t{span}\t{len(pos)}\t{split}\n')
