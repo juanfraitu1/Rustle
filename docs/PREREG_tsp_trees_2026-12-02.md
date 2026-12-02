@@ -26,3 +26,5 @@ allele column, at or near the noise level; OAS1 is the one I would bet on, at ev
 
 ## Current state (2026-12-02)
 Pre-registered. Seen before the job: a dry run on the first 15 PTR-PPA sites (a reported-only pair) to check the code.
+
+Read (job 4534024, 4 min; `r2064_tsp_trees/summary.txt`, `sites_tree.tsv`). F0 HOLDS (0.917 of repeat-gene sites dropped, no MHC site). G1 FAILS as registered, but on the method: 76 of 78 human-Pan MHC sites have no window alignment (divergent MHC windows defeat minimap2 asm20 at 600 bp; one HLA-C site checked by eye in `win.paf`). G2 FAILS: no non-MHC human-Pan site passes; human-chimp sites show 98 species columns and 0 allele columns. The test works where windows align: Sumatran-Bornean orangutan 1,556 of 3,003 sites pass. My prediction (G1 holds) was wrong for a technical reason.
