@@ -24,3 +24,14 @@ place). Earlier: HG002 0.75, KB3781 0.49.
 - Reading: >= 0.60 on at least three of four = KB3781's 0.49 is the outlier; <= 0.55 on at least three of four =
   HG002 is the outlier (human / CHM13 setting); otherwise mixed, no statement about which is typical.
 - Missing haplotype in v2.0 vs pri v2.1 coordinates does not matter: reads are re-aligned, not lifted.
+
+## Result (2026-12-02): the reading is "KB3781 is the outlier"
+| | PTR lcl | PPA fib | PPY fib | PAB fib | HG002 | KB3781 |
+|---|---|---|---|---|---|---|
+| in the DNA (best hit + one lower place) | 135 / 195 = 0.692 | 228 / 393 = 0.580 | 86 / 120 = 0.717 | 78 / 106 = 0.736 | 0.75 | 52 / 107 = 0.486 |
+| partly explained | 0.046 | 0.142 | 0.083 | 0.094 | | |
+| explained nowhere | 0.262 | 0.277 | 0.200 | 0.170 | 0.142 | 0.439 |
+| R3 pairs not separated by the haplotypes | 146 / 161 | 240 / 271 | 62 / 74 | 36 / 47 | | |
+| families (no SD labels) / copies | 386 / 1,285 | 506 / 2,022 | 322 / 1,104 | 261 / 899 | | |
+Prediction held: all four in 0.45-0.80, the bonobo lowest. Three of four >= 0.60. Why KB3781 is low is still open.
+Same caveat as rows 1928 / 1931: most pairs of sequences at one locus are not separated by the haplotypes. Each job: 47-64 min.
