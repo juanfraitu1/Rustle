@@ -1,7 +1,7 @@
 # PREREG: intron-inclusive locus coverage as the edge rule of seed-free graph families (register 2067, 2026-12-02)
 
 ## Current state
-Registered before any result.
+Registered before any result. RUN 2026-12-02 (job 4534071): K1 holds on all four samples, K2 FAILS on all four, K3 holds on three; headline FAILS. SAY: intron-inclusive coverage removes most unrelated pairs (precision to the stage's level or above: A119b 0.92 v stage 0.88, HG002 0.91 v 0.91) but loses a fifth to half of the members; it does not find more members. Stage beside: 0.883 / 0.819, 0.912 / 0.734, 0.675 / 0.384, 0.711 / 0.441. Not a candidate for the stage (coverage gates are a closed class there). `r2067_coverage_families/SAMPLE.{B,G,GA,pairscore}.txt`
 
 ## Question (user, 2026-12-02, /goal)
 Improve the comparison of assembled (or annotation) loci so that, when their graphs are compared, more family members are
