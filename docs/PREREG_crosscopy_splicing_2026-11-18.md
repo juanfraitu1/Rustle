@@ -204,3 +204,26 @@ Run with the same scripts, before the freeze (`crosscopy_2026-11-18/dev_kb/`, jo
   run once more through the same job script as a development check (counts in no bar).
 
 ## Result
+Run 2026-12-01 / 02 with the snapshot of 6fa5f2c3 (`r1802_crosscopy_sites/snap`): stage jobs 4532116-4532125 (all ten exit 0),
+score job 4532144 (`r1802_crosscopy_sites/A.txt`, `r1804_crosscopy_tools/T.txt`), C job 4532145 (`r1803_crosscopy_origin/hg002/C.txt`,
+haplotype indexes of HG002 v1.1 from `r1776_hg002_room/{mat,pat}.mmi`, splice:hq).
+- **A1 PASS.** LARGE units with a site difference at tau 1: AGREES 214 / 283 = 0.756 [0.703, 0.803] (983 LARGE units of
+  5,257). Beside: linked units once (944 events) 205 / 274 = 0.748 [0.694, 0.796]; tau 0.5 0.725 [0.677, 0.769]; tau 2
+  0.795 [0.731, 0.847]; per genome AGREES / (AGREES + OPPOSES): CHM13 52 / 71, PAB 40 / 59, PPA 22 / 24, PPY 54 / 75,
+  PTR 46 / 54; UNLOCATED 173, MISKEYED 101, canonical dinucleotide lost at S 3; the three largest families hold 69 of 983.
+- **A2.** Site difference among located units: LARGE 0.399 [0.364, 0.436], SAME 0.117 [0.098, 0.139]; at pair identity
+  >= 0.98: 24 / 91 against 24 / 581; below: 259 / 618 against 85 / 351.
+- **C1 PASS.** SUPPORTED 81,132 / 81,363 = 0.997 [0.997, 0.998] (71 LARGE calls, 12 left out); at U 0.994, at S 0.998;
+  lowest families MCL333 0.886 and MCL42 0.916. OUTSIDE 15,377 = 0.159 of judged + outside (12,957 of them in MCL166);
+  SAME calls' bunches 0.998.
+- **C2 PASS.** 52 / 53 judged LARGE calls hold = 0.981 [0.901, 0.997] (18 unjudged); copy-specific 18 / 18.
+- **Tool table** (282 copy-specific units, ten samples), emitted at U / at S: StringTie 0.982 / 0.064, FLAIR 0.961 /
+  0.191, Rustle 0.957 / 0.110, Rustle final 0.943 / 0.092, IsoQuant 0.798 / 0.025, bambu 0.511 / 0.000. Rustle, its
+  final, StringTie and FLAIR level with each other; IsoQuant and bambu behind every one of them.
+- Predictions: all held (A1 PASS, A2 LARGE above SAME, C1 and C2 PASS, tool table level for Rustle / StringTie / FLAIR).
+- Note: OR6737 through the same snapshot (job 4532126, counts in no bar) gives 562 calls, LARGE 122, AGREES 33 /
+  OPPOSES 6, against 402 / 82 / 24 / 5 on 2026-11-18: stages `families` / `exonmap` changed between development and the
+  freeze (5,115 keyed rows against 3,652); the direction of A is the same; the commit responsible was not traced.
+- What may be said (fixed above): where two copies differ in the use of a junction and in the strength of its site, the
+  two agree in direction far more often than chance, and the reads behind the differences are the copies' own. Not a
+  cause. The new thing is the between-copy table, not the assembly.
