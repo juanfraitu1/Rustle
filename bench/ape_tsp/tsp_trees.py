@@ -151,6 +151,45 @@ def summary(res, outdir):
                     f'allele={tot["allele"]} other={tot["other"]}\n')
 
 
+def realign(prev, outdir, pairs):
+    """Row 2065: the sites of a previous run, windows re-aligned with a global aligner (Biopython, end gaps free, both
+    strands) that tolerates divergent MHC windows. Aligned = >= 0.90 of X1's window, identity >= 0.75."""
+    from Bio.Align import PairwiseAligner
+    al = PairwiseAligner(mode='global', match_score=2, mismatch_score=-3, open_gap_score=-5, extend_gap_score=-2)
+    al.end_insertion_score = al.end_deletion_score = 0
+    q, t = read_fasta(f'{prev}/q.fa'), read_fasta(f'{prev}/t.fa')
+    rows = [l.rstrip('\n').split('\t') for l in open(f'{prev}/sites_tree.tsv')][1:]
+    out = open(f'{outdir}/realign.tsv', 'w')
+    out.write('pair\tkind\tgene\ttranscript\tcds_pos\talleles\tstatus_asm20\tstatus\tspecies\tallele\tother\tmin_cover\tmin_identity\n')
+    for n, r in enumerate(rows):
+        if r[0] not in pairs or str(n) not in q:
+            continue
+        a = q[str(n)]
+        cols, cov, ide = [list(a)], [], []
+        for j in '123':
+            b = t[f'{n}|{j}']
+            best = max((al.align(a, s)[0] for s in (b, b.translate(str.maketrans('ACGTN', 'TGCAN'))[::-1])),
+                       key=lambda x: x.score)
+            bases, m, k = ['N'] * len(a), 0, 0
+            bs = best.sequences[1]
+            for (s1, e1), (s2, e2) in zip(*best.aligned):
+                for d in range(e1 - s1):
+                    bases[s1 + d] = bs[s2 + d]
+                    m += a[s1 + d] == bs[s2 + d]; k += 1
+            cols.append(bases); cov.append(k / len(a)); ide.append(m / max(k, 1))
+        rec = r[:7]
+        if min(cov) < 0.9 or min(ide) < 0.75:
+            out.write('\t'.join(rec + ['no_alignment', '', '', '', f'{min(cov):.3f}', f'{min(ide):.3f}']) + '\n'); continue
+        site = list(zip(*cols)); c = site[HALF]
+        if not (c[0] != c[1] and c[2] != c[3] and set(c[:2]) == set(c[2:]) and set(c) <= set('ACGT')):
+            st, sp, alc, ot = 'focal_mismatch', '', '', ''
+        else:
+            sp, alc, ot = topology(site, HALF)
+            st = 'PASS' if alc >= 1 and sp == 0 else 'fail'
+        out.write('\t'.join(map(str, rec + [st, sp, alc, ot, f'{min(cov):.3f}', f'{min(ide):.3f}'])) + '\n')
+    out.close()
+
+
 def test():
     assert repeated('ACGT' * 20, 30) and not repeated('ACGTTGCAAGCTTCGATCGGATCCATGCAAGGCTTAAC', 10)
     # X1 X2 Y1 Y2; focal column 1: X1=A X2=G Y1=G Y2=A -> allele grouping {X1,Y2 | X2,Y1}
@@ -160,4 +199,5 @@ def test():
 
 
 if __name__ == '__main__':
-    {'run': lambda: run(*sys.argv[2:8]), 'test': test}[sys.argv[1]]()
+    {'run': lambda: run(*sys.argv[2:8]), 'test': test,
+     'realign': lambda: realign(sys.argv[2], sys.argv[3], set(sys.argv[4].split(',')))}[sys.argv[1]]()
