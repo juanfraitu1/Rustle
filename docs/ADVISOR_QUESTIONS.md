@@ -20,7 +20,7 @@ beside it); "sequences", not copies, for the sequence count; copies are MODELED,
 | N6 | If one family member is found, the others must be available. | They are kept and labelled, never dropped. | rows 1905-1918 |
 | N7 | A silent gene should be found through its expressed pseudogene, and back. | Its reads reach 70-81% of the silent relatives; that shows homology, not expression. | rows 1909, 1825 |
 | N8 | Do the unresolvable ties make wrong transcripts? | Taken as they come, yes (24 false units); with the labels, 3. | rows 1917-1918 |
-| N9 | What is new against StringTie, FLAIR, IsoQuant, bambu? | At multi-copy genes, the most correct chains on 9 of 12 samples with tied secondaries; most isoforms on planted reads. | rows 1941, 1917 |
+| N9 | What is new against StringTie, FLAIR, IsoQuant, bambu? | At multi-copy genes, the most correct chains on 9 of 12 samples with tied secondaries; most isoforms on planted reads; and a table none of them makes: where the copies of a family splice one junction differently, checked against the sites and the reads' origin. | rows 1941, 1917, 1802-1804 |
 | N10 | Where did each read go? How did reads become transcripts? | One file per run, and the removal rules in readable Python with exact parity. | stage `provenance`, `tools/polish_rules.py` |
 | N11 | Is correlation clustering (Strainy) the better way? | Tried twice, no gain. | rows 1823, 1932 |
 | N12 | Is this luck or overfitting? | Rule fixed before each run, unseen seeds or samples, failures recorded (mine included). | register |
@@ -75,6 +75,7 @@ beside it); "sequences", not copies, for the sequence count; copies are MODELED,
 ### N9. What is new against the other assemblers
 - Planted isoforms at 60 reads per copy: Rustle 0.82, FLAIR 0.73-0.82, bambu 0.70-0.75, StringTie 0.66, IsoQuant 0.59; at 3 reads 0.67 against 0.31 (rows 1917-1918).
 - Real, multi-copy genes only, 12 samples (row 1941): more precise than StringTie and FLAIR on 12; most correct chains on 9 with tied secondaries (on 1 with primaries only; the registered bar was 10); secondaries add 4-29% correct chains there against 0.1-1.0% genome-wide.
+- A table no other tool makes (rows 1802-1804, `docs/PREREG_crosscopy_splicing_2026-11-18.md`; stage `psi`, `PREFIX.fam.psi.tsv`): one junction read across the copies of a family. Ten samples on five ape genomes, judged with bars fixed before: where two copies differ in using a junction and also in its splice-site strength, the two agree in direction in 0.756 [0.703, 0.803] of 283 cases (every genome above 0.5); on HG002 the reads behind the differences are the copies' own (0.997 placed right against the haplotype assemblies) and 52 of 53 differences hold from those reads alone. The junctions themselves are emitted equally by Rustle, StringTie and FLAIR (0.96-0.98; IsoQuant 0.80, bambu 0.51): the new thing is the table, not extra transcripts. **Do not say** the site change causes the difference (agreement in direction only), nor that Rustle finds junctions the others miss.
 - **Do not say** "more expressed copies" or "better than all others". bambu and IsoQuant under-call; they do not invent transcripts.
 
 ### N10. Where each read went
