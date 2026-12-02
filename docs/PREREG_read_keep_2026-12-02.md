@@ -1,7 +1,7 @@
 # PREREG: keep an exon link when coverage OR shared reads support it (register 2072, 2026-12-02)
 
 ## Current state
-Registered before any result.
+Registered before any result. RUN 2026-12-02: K1 FAILS on all four, close: members placed B / R / K A119b 491 / 419 / 478 (0.97 of B), HG002 225 / 172 / 210 (0.93), WTC11 r1 151 / 98 / 139 (0.92), held-out WTC11 r3 157 / 107 / 142 (0.90). K2 HOLDS on all four: precision B -> K 0.652 -> 0.796, 0.628 -> 0.809, 0.273 -> 0.534, 0.269 -> 0.549 (R was 0.879 / 0.878 / 0.678 / 0.644). K3 HOLDS on all four (+59, +38, +41, +35 genes over R). Headline FAILS. Pair recall B -> K 0.656 -> 0.787, 0.654 -> 0.637, 0.552 -> 0.420, 0.570 -> 0.459. SAY: on A119b K beats the ungated exon components on pair precision (+0.14) AND pair recall (+0.13), with 97% of their member genes; on the other samples it keeps 90-93% of members at +0.18 to +0.28 precision. The read witness and the coverage witness together are the best trade of rows 2067-2072; no arm finds more member genes than the ungated components, and none reaches the stage (0.883 / 0.819 on A119b). End of this line. `r2072_read_keep/SAMPLE.{K,pairscore}.txt`, job 4534310
 
 ## Question (user /goal, 2026-12-02, after rows 2067 / 2069 / 2070)
 More members found AND fewer unrelated recalled. Row 2070 (reads propose, coverage >= 0.30 disposes) reached precision
