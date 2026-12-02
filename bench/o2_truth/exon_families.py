@@ -3,11 +3,12 @@
 
     exon_families.py prep     FAMILIES.gtf GENOME.fa OUT_PREFIX [REPEATS.bed]   -> OUT_PREFIX.{fa,loci.tsv}
     minimap2 -c -X -x asm20 -k15 -w10 -N 200 -p 0.05 OUT_PREFIX.fa OUT_PREFIX.fa > OUT_PREFIX.paf
-    exon_families.py families OUT_PREFIX [SPANS.paf GATE [ADD]]                 -> OUT_PREFIX.{edges.tsv,copies.tsv} + counts
+    exon_families.py families OUT_PREFIX [SPANS.paf GATE [ADD [ADD.paf]]]       -> OUT_PREFIX.{edges.tsv,copies.tsv} + counts
     (register 2067) with SPANS.paf (graph_pair_similarity.py spans + minimap2 asm20 of the whole spans, introns included,
     repeats as N): a spliced edge also needs locus coverage >= GATE = aligned span bases / span bases, the lower of the two
     loci; with ADD, two loci with locus coverage >= ADD get an edge without sharing exons ('span'). Outputs then go to
-    OUT_PREFIX.g{GATE}[a{ADD}].{edges,copies}.tsv.
+    OUT_PREFIX.g{GATE}[a{ADD}].{edges,copies}.tsv. With ADD.paf (register 2068: every spliced locus aligned to the spans set)
+    the span-only edges come from ADD.paf instead, outputs OUT_PREFIX.g{GATE}m{ADD}.*.
 
 One sequence per locus: EVERY exon of every isoform, overlapping exons merged, joined in genome order (repeats as N).
 An exon of A is SHARED with B when at least half of it lies in A's stretches aligned to B. EDGE between two spliced loci:
@@ -63,9 +64,10 @@ def locus_cov(paf):
         sp[(a, b)][0].append(q if f[0] == a else t); sp[(a, b)][1].append(t if f[0] == a else q)
     return {k: min(sum(y - x for x, y in union(sa)) / n[k[0]], sum(y - x for x, y in union(sb)) / n[k[1]]) for k, (sa, sb) in sp.items()}
 
-def families(out, span_paf=None, gate=None, add=None):
+def families(out, span_paf=None, gate=None, add=None, add_paf=None):
     gate = float(gate) if gate else None; add = float(add) if add else None
-    C = locus_cov(span_paf) if span_paf else {}; tag = f'.g{gate}' + (f'a{add}' if add else '') if span_paf else ''
+    C = locus_cov(span_paf) if span_paf else {}; tag = f'.g{gate}' + (f'{"m" if add_paf else "a"}{add}' if add else '') if span_paf else ''
+    CA = locus_cov(add_paf) if add_paf else C
     L = {}
     for l in open(out + '.loci.tsv'):
         g, c, st, rd, e = l.rstrip('\n').split('\t'); e = [tuple(map(int, x.split('-'))) for x in e.split(',')]; cuts = []; x = 0
@@ -97,7 +99,7 @@ def families(out, span_paf=None, gate=None, add=None):
             if ok and kind == 'spliced' and gate is not None: ok = C.get((a, b), 0.0) >= gate
             if ok: par[find(a)] = find(b); ne[kind] += 1; w.write(f'{a}\t{b}\t{na}\t{ka}\t{nb}\t{kb}\t{kind}\n')
     if add is not None:
-        for (a, b), v in C.items():
+        for (a, b), v in CA.items():
             A, B = L[a], L[b]
             if v < add or find(a) == find(b) or (A[0] == B[0] and A[3][0][0] < B[3][-1][1] and B[3][0][0] < A[3][-1][1]): continue
             par[find(a)] = find(b); ne['span'] += 1
@@ -121,4 +123,4 @@ if __name__ == '__main__':
         assert locus_cov(t.name) == {('A', 'B'): 0.6}; os.unlink(t.name)
         print('exon_families selftest ok')
     elif sys.argv[1] == 'prep': prep(*sys.argv[2:6])
-    else: families(*sys.argv[2:6])
+    else: families(*sys.argv[2:7])
