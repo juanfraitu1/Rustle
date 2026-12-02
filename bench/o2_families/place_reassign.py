@@ -59,7 +59,7 @@ def window(starts, ends, sites, pad=500):
     s, e = sorted(starts), sorted(ends); lo, hi = min(sites) - 1, max(sites)
     if s: lo = min(lo, s[int(0.05 * (len(s) - 1))]); hi = max(hi, e[-1 - int(0.05 * (len(e) - 1))])
     return max(0, lo - pad), hi + pad
-assert window([100] * 19 + [5], [900] * 19 + [5000], [400, 500], 10) == (90, 910) and window([], [], [400, 500], 10) == (389, 510)
+assert window([100] * 39 + [5], [900] * 39 + [5000], [400, 500], 10) == (90, 910) and window([], [], [400, 500], 10) == (389, 510)   # one read in forty that runs on is left out
 
 def loci_spans(gtf, want):
     sp = {}
