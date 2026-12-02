@@ -22,9 +22,10 @@ beside it); "sequences", not copies, for the sequence count; copies are MODELED,
 | N8 | Do the unresolvable ties make wrong transcripts? | Taken as they come, yes (24 false units); with the labels, 3. | rows 1917-1918 |
 | N9 | What is new against StringTie, FLAIR, IsoQuant, bambu? | At multi-copy genes, the most correct chains on 9 of 12 samples with tied secondaries; most isoforms on planted reads; and a table none of them makes: where the copies of a family splice one junction differently, checked against the sites and the reads' origin. | rows 1941, 1917, 1802-1804 |
 | N10 | Where did each read go? How did reads become transcripts? | One file per run, and the removal rules in readable Python with exact parity. | stage `provenance`, `tools/polish_rules.py` |
-| N11 | Is correlation clustering (Strainy) the better way? | Tried twice, no gain. | rows 1823, 1932 |
+| N11 | Is correlation clustering (Strainy) the better way? | Tried twice for assignment, no gain; it helps for detection and cleaning. Evidence, limits and five open tests: `docs/CLUSTERING_FOR_ASSIGNMENT_2026-12-01.md` | rows 1823, 1932, 2010, 2040, 2041 |
 | N12 | Is this luck or overfitting? | Rule fixed before each run, unseen seeds or samples, failures recorded (mine included). | register |
 | N19 | A family-wise assembly should borrow information across copies. | It does, at thin copies: twice the isoforms recovered (planted 0.35 -> 0.72, real 0.09 -> 0.20), at about half the precision there. | row 1980 |
+| N21 | Borrow across the family to correct sequencing errors, or to cluster reads by them. | Tested for the sequence count: an error background taken from the rest of the family marks real sequences more often than false ones (22% vs 16%); not a filter. | row 2071 |
 | N18 | The Eichler rule tells you quickly which copy a read came from. | Run as the paper describes it: 99% decided on the individual's own haplotypes; the same TBC1D3 reads are ties on one reference in 96%. | rows 1954, 1969, 1972 |
 | N17 | Can multimappers just below the ties seed real loci? | Only as support for an isoform the locus's own reads show; +14 to +24 annotated isoforms a sample. | rows 1961, 1965 |
 | N16 | Use more multimappers: lower the threshold, or all the ties. | Neither helps: wider pools add transcripts with no reads of their own; exact ties only loses true ones at low depth. | rows 1958-1960 |
@@ -160,6 +161,13 @@ beside it); "sequences", not copies, for the sequence count; copies are MODELED,
 ### N20. "Copies the reference lacks, or does not express" (rows 2058, 2066, 2068; page: `docs/EXTRA_COPY_EXPRESSION_2026-12-02.md`)
 - HG002 against CHM13: 30 of 293 families have an extra copy on a haplotype (row 2058, checked against DNA depth). Where the extras are units of a local array, at least 13-26 % of the family's reads must come from units CHM13 lacks (lower bound, 5 of 12 scorable families: POLR2J2/3, GTF2H2, LRRC37A, RASA4, OR2T; row 2066). Distant single extras were silent (5 of 7). The chimp T2T individual (row 2068) had too few reads to score (2 families).
 - **Say:** extra array units carry real expression that a CHM13-based assignment piles onto the reference units. **Do not say:** a genome-wide rate, that the apes agree, or that a 0 bound means silent. HG002 only; method fixed after a hand check on the same data.
+
+### N21. "Borrow information across the family: correct errors, or cluster reads by them" (row 2071, `docs/PREREG_error_background_2026-12-02.md`)
+- **The idea:** a variant that also turns up at a few percent in the other copies' reads is a shared error, so a sequence made only of such variants is false.
+- **Test (HG002, the 689 sequences of row 1931, rule fixed before the run):** "explained by the family" = every variant site seen in >= 2 reads and >= 2% of the reads of the rest of the tied group.
+- **Result:** explains 16 of 98 false sequences (16%), but 103 of 459 sequences confirmed on the individual's own haplotype (22%). It removes real sequences at a higher rate than false ones.
+- **Why:** tied copies share real variants; a real allele of one copy is also seen at low rate in its relatives' reads, exactly like an error.
+- **Say:** borrowing across the family helps assembly at thin copies (N19), not error correction or clustering for the sequence count. **Do not say:** that errors cannot be modelled at all; only this family-wide background was tested, on one individual.
 
 ### Not answered yet (say so)
 1. (answered 2026-11-25: the `ms` pool did not confirm, N2.) 2. Alleles against copies without the individual's genome. 3. The 15% of recurrent sequences in neither haplotype; X:62.25 Mb on KB3781. 4. Labels on real samples (no truth). 5. A sample that lacks or gains a copy, on planted reads. (On real data, gains: N20, HG002 only.) 6. Strongly supported non-canonical junctions (GOLGA6L2 / GOLGA8Q). 7. Member discovery on real data (0.23 pair precision).

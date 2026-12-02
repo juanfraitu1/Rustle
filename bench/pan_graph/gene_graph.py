@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""One variation graph per ortholog group, the species' transcripts laid on it as paths (2026-11-26, user: "lets start
+making our own graph"). The graph is the shared coordinate system of the pan-transcriptome; no read is aligned to it.
+
+    gene_graph.py SPECIES.tsv OUT_DIR GENE[,GENE...]      (tools of the pixi `graph` environment on PATH)
+    gene_graph.py --selftest
+
+SPECIES.tsv: tag <tab> genome.fa <tab> annotation.gff[.gz] [<tab> assembly.gtf], one line per species. Exon lines of
+the annotation must carry `gene=SYMBOL` and `transcript_id=` or `Parent=` (RefSeq GFF, Liftoff GFF). The annotation
+places the locus; with an assembly GTF the transcript paths are the assembled transcripts on the gene's strand that
+lie whole inside the locus (the annotation's transcripts otherwise).
+Per gene: each species' locus (the gene's exons +- PAD, turned to the gene's strand) is one path named by the tag ->
+minimap2 between each pair of loci (asm20, primary chains only, so a repeat in an intron does not tie two places together) ->
+seqwish -> `vg rna` adds every transcript as a path. A JUNCTION is an edge a transcript path uses that its own genome
+path does not; two species share a junction when their transcripts use the same edge.
+Writes OUT_DIR/GENE/{loci.fa,graph.gfa,tx.gtf,spliced.gfa,junctions.tsv} and OUT_DIR/summary.tsv.
+junctions.tsv, per junction and species: `used` (a transcript uses the edge), `site` (no transcript uses it, both nodes
+lie on the species' genome path) or `absent`.
+shortcut: an ortholog group = the same gene symbol in every annotation, on one contig and strand; use NCBI
+gene_orthologs when genes without a shared symbol are wanted.
+shortcut: `site` compares nodes, so an indel that touches the splice site reads as `absent`; add a base-level check of
+the site before quoting gains and losses of splice sites."""
+import sys, os, re, gzip, subprocess, collections
+PAD = 2000
+COMP = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
+
+def sh(cmd, out=None):
+    r = subprocess.run(cmd, stdout=open(out, 'w') if out else subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if r.returncode: sys.exit(f'{cmd[0]} failed: {r.stderr[-400:]}')
+    return r.stdout
+
+def exons_of(gff, genes):                                       # gene -> [(contig, strand, start0, end, transcript)]
+    E = collections.defaultdict(list)
+    for l in (gzip.open(gff, 'rt') if gff.endswith('.gz') else open(gff)):
+        f = l.rstrip('\n').split('\t')
+        if len(f) < 9 or f[2] != 'exon': continue
+        g = re.search(r'(?:^|;)gene=([^;]+)', f[8])
+        if not g or g.group(1) not in genes: continue
+        t = re.search(r'(?:^|;)transcript_id=([^;]+)', f[8]) or re.search(r'(?:^|;)Parent=([^;]+)', f[8])
+        if t: E[g.group(1)].append((f[0], f[6], int(f[3]) - 1, int(f[4]), t.group(1)))
+    return E
+
+def assembled(gtf):                                             # contig -> [(strand, start0, end, transcript)]
+    A = collections.defaultdict(list)
+    for l in open(gtf):
+        f = l.split('\t')
+        if len(f) > 8 and f[2] == 'exon': A[f[0]].append((f[6], int(f[3]) - 1, int(f[4]), re.search(r'transcript_id "([^"]+)"', f[8]).group(1)))
+    return A
+
+def locus(genome, ex, asm=None):                                # -> (sequence on the gene's strand, {transcript: local exons})
+    c, strand = ex[0][0], ex[0][1]
+    size = int(next(l.split('\t')[1] for l in open(genome + '.fai') if l.split('\t')[0] == c))
+    a, b = max(0, min(e[2] for e in ex) - PAD), min(size, max(e[3] for e in ex) + PAD)
+    seq = ''.join(sh(['samtools', 'faidx', genome, f'{c}:{a + 1}-{b}']).split('\n')[1:]).upper()
+    T = collections.defaultdict(set)
+    if asm is not None:                                         # shortcut: scans the contig's exons per gene, index them for a genome-wide run
+        mine = [x for x in asm.get(c, ()) if x[0] == strand]; out = {x[3] for x in mine if x[1] < a or x[2] > b}
+        ex = [(c, strand, s, e, t) for _, s, e, t in mine if t not in out and s < b]
+    for _, _, s, e, t in ex: T[t].add((s - a, e - a) if strand == '+' else (b - e, b - s))
+    return (seq if strand == '+' else seq.translate(COMP)[::-1]), {t: sorted(v) for t, v in T.items()}
+
+def build(out, loci):                                           # loci: {tag: (sequence, {transcript: local exons})}
+    os.makedirs(out, exist_ok=True); p = lambda x: os.path.join(out, x)
+    for tag, (seq, _) in loci.items(): open(p(tag + '.fa'), 'w').write(f'>{tag}\n{seq}\n')
+    tags = list(loci); sh(['cat'] + [p(t + '.fa') for t in tags], p('loci.fa'))
+    with open(p('tx.gtf'), 'w') as f:
+        for tag, (_, T) in loci.items():
+            for t, ex in T.items():
+                for s, e in ex: f.write(f'{tag}\tpan\texon\t{s + 1}\t{e}\t.\t+\t.\tgene_id "g"; transcript_id "{tag}|{t}";\n')
+    with open(p('loci.paf'), 'w') as f:                         # pair by pair: with all loci in one run every hit beside the self hit is a secondary
+        for i, a in enumerate(tags):
+            for b in tags[i + 1:]: f.write(sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', p(a + '.fa'), p(b + '.fa')]))
+    sh(['seqwish', '-s', p('loci.fa'), '-p', p('loci.paf'), '-g', p('graph.gfa')])
+    sh(['vg', 'convert', '-g', p('graph.gfa'), '-p'], p('graph.pg'))
+    sh(['vg', 'rna', '-n', p('tx.gtf'), '-r', '-c', 'no', '-i', p('tx.info.tsv'), p('graph.pg')], p('spliced.pg'))
+    sh(['vg', 'convert', '-f', p('spliced.pg')], p('spliced.gfa'))
+    of = {}                                                     # transcript path -> species (the reference path it lies on)
+    for l in list(open(p('tx.info.tsv')))[1:]:
+        c = l.rstrip('\n').split('\t'); of[c[0]] = c[3]
+    P, bp = {}, 0
+    for l in open(p('spliced.gfa')):
+        c = l.rstrip('\n').split('\t')
+        if c[0] == 'S': bp += len(c[2])
+        if c[0] == 'P': P[c[1]] = c[2].split(',')
+    edges = {t: set(zip(P[t], P[t][1:])) for t in loci}; nodes = {t: {x[:-1] for x in P[t]} for t in loci}
+    J = collections.defaultdict(collections.Counter)            # junction edge -> species -> transcripts using it
+    for name, steps in P.items():
+        if name in loci: continue
+        for e in set(zip(steps, steps[1:])) - edges[of[name]]: J[e][of[name]] += 1
+    with open(p('junctions.tsv'), 'w') as f:
+        f.write('from\tto\tspecies_using\t' + '\t'.join(loci) + '\n')
+        for (x, y), u in sorted(J.items(), key=lambda kv: (int(kv[0][0][:-1]), int(kv[0][1][:-1]))):
+            st = ['used' if u[t] else 'site' if x[:-1] in nodes[t] and y[:-1] in nodes[t] else 'absent' for t in loci]
+            f.write(f'{x}\t{y}\t{len(u)}\t' + '\t'.join(st) + '\n')
+    n = collections.Counter(len(u) for u in J.values())
+    return {'species': len(loci), 'graph_bp': bp, 'longest_locus': max(len(s) for s, _ in loci.values()),
+            'transcripts': len(P) - len(loci), 'junctions': len(J), 'used_by_all': n[len(loci)], 'used_by_one': n[1]}
+
+def selftest():
+    import random, tempfile
+    random.seed(7); r = lambda n: ''.join(random.choice('ACGT') for _ in range(n))
+    mut = lambda s, k: ''.join(random.choice('ACGT') if random.random() < k else c for c in s)
+    e1, i1, e2, i2, e3 = r(300), r(700), r(250), r(900), r(400)
+    A = e1 + i1 + e2 + i2 + e3
+    B = mut(e1, .02) + mut(i1, .03)[:500] + mut(e2, .02) + mut(i2, .03)[:800] + mut(e3, .02)
+    a = [(0, 300), (1000, 1250), (2150, 2550)]; b = [(0, 300), (800, 1050), (1850, 2250)]
+    with tempfile.TemporaryDirectory() as d:
+        s = build(d, {'spA': (A, {'full': a, 'skip': [a[0], a[2]]}), 'spB': (B, {'full': b})})
+        rows = [l.rstrip('\n').split('\t') for l in open(os.path.join(d, 'junctions.tsv'))][1:]
+    assert s['transcripts'] == 3 and s['junctions'] == 3 and s['used_by_all'] == 2, s
+    assert sorted(x[3:] for x in rows) == [['used', 'site'], ['used', 'used'], ['used', 'used']], rows   # the skip junction: B has the site, no transcript
+    assert s['graph_bp'] < 1.2 * len(A), s                      # the two loci were merged, not laid side by side
+    with tempfile.TemporaryDirectory() as d:                    # an assembly GTF replaces the annotation's transcripts; minus strand is turned
+        fa = os.path.join(d, 'g.fa'); open(fa, 'w').write('>c\n' + r(9000) + '\n'); sh(['samtools', 'faidx', fa])
+        asm = {'c': [('-', 3100, 3200, 'in'), ('-', 3900, 4000, 'in'), ('-', 3100, 3200, 'out'), ('-', 8000, 8100, 'out'), ('+', 3100, 3200, 'plus')]}
+        seq, T = locus(fa, [('c', '-', 3000, 3300, 'ann'), ('c', '-', 3800, 4000, 'ann')], asm)
+    assert len(seq) == 5000 and T == {'in': [(2000, 2100), (2800, 2900)]}, T
+    print('selftest ok', s)
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--selftest']: selftest(); sys.exit()
+    table, out, genes = sys.argv[1], sys.argv[2], sys.argv[3].split(',')
+    sp = [(l.rstrip('\n').split('\t') + [''])[:4] for l in open(table) if l.strip() and not l.startswith('#')]
+    E = {x[0]: exons_of(x[2], set(genes)) for x in sp}; A = {x[0]: assembled(x[3]) if x[3] else None for x in sp}
+    os.makedirs(out, exist_ok=True); first = True
+    with open(os.path.join(out, 'summary.tsv'), 'w') as S:
+        for g in genes:
+            bad = [x[0] for x in sp if len({e[:2] for e in E[x[0]][g]}) != 1]
+            if bad: print(f'{g}: skipped, not on exactly one contig and strand in {",".join(bad)}'); continue
+            s = build(os.path.join(out, g), {x[0]: locus(x[1], E[x[0]][g], A[x[0]]) for x in sp})
+            if first: S.write('gene\t' + '\t'.join(s) + '\n'); first = False
+            S.write(g + '\t' + '\t'.join(str(v) for v in s.values()) + '\n'); S.flush()
+            print(g, s, flush=True)

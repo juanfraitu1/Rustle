@@ -145,6 +145,9 @@ the range over both rows.
 both error arms, whole-reference control, scoring; 55 minutes, most of it the other assemblers that `run_tools.sh`
 also runs). Pooled counts: `r1983_missing_copy_detector/pooled.txt`; per set `sSEED.ARM/{E,D}.score.txt`.
 
+Since 2026-11-28 (row 1994) a read is given to the locus by the union of the locus's exons. Rows 1983, 1985 and 1986 were
+made under the earlier rule: set `RUSTLE_LOCUS_EXON_UNION=0` to reproduce them; under the new rule the counts are not measured.
+
 ## Limits
 - "Found" credits a hidden copy when its group is flagged; one chained group (TSPY, 33 loci) credits every hidden
   copy in it. The group-level row is the fair unit.

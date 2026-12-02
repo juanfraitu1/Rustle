@@ -68,7 +68,9 @@ driver and the cleanup-audit script.
 `all` now also writes two side files after its last stage, each a copy of `PREFIX.gtf` with extra models and nothing
 removed: `PREFIX.earlyends.gtf` (`RUSTLE_EARLYENDS=0` turns it off) and `PREFIX.capstarts.gtf` (`RUSTLE_CAPSTARTS=0`;
 refused, and reported, on a library without a usable cap G). `families` and `assign` use extra locus representatives
-(`famreps`, `RUSTLE_FAMREPS=0` off; needs `python3`). Two sidecars next to the FASTA change the defaults when present:
+(`famreps`, `RUSTLE_FAMREPS=0` off; needs `python3`). `families` also writes `PREFIX.fam.unspliced.tsv` and
+`PREFIX.fam.mingled.tsv`: unspliced loci that are intronless copies of a spliced gene, placed in that gene's family
+(`RUSTLE_UNSPLICED_MEMBERS=0` off; the other family tables are unchanged; `docs/UNSPLICED_MEMBERS_2026-11-30.md`). Two sidecars next to the FASTA change the defaults when present:
 `FASTA.sedef.bed` turns on SD damping in `families` and the `PREFIX.fam.sdcore.tsv` side table (`RUSTLE_SEDEF_BED=` off,
 `RUSTLE_SDCORE=0` off), and `FASTA.exclude.bed` makes `assign` skip the families inside it (`RUSTLE_EXCLUDE_BED=` off).
 Everything else below is opt-in, runs only when named, and leaves

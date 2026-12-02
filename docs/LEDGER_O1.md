@@ -74,6 +74,15 @@ Summary `docs/SHORT_EXONS_2026-11-16.md`.
   no consistent sign on eight samples. Opt-in stage `shortexons` (user 11-16); promotion needs a rule for its wrong new chains.
 - `trunc5` vs CAGE (r1742 INVALID, r1743): drops a CAGE-supported minority; tag, not drop. `capstarts` on gorilla: primer trimming.
 
+## Update 2026-11-30: unspliced members of families (register 2008, 2009, 2013)
+Summary `docs/UNSPLICED_MEMBERS_2026-11-30.md`.
+- Junction rule (r2008): an unspliced locus that spans >= 2 exon junctions of a spliced locus joins its family as a leaf.
+  Both registered bars FAIL (precision 0.60-0.74, A119b reach 0.38); without parentless pseudogenes 0.80-0.91.
+- Containment edge (r2009): adds nothing. Default on with moved loci (user 11-30): `PREFIX.fam.unspliced.tsv`,
+  `PREFIX.fam.mingled.tsv`, `RUSTLE_UNSPLICED_MEMBERS=0` off; the stage's own tables unchanged.
+- Check for the default (r2013): right gene 0.87-0.99 on the rule samples, 0.92-0.97 on HG002 (own genome 49 of 51),
+  OR6737, KB3781. Open: no downstream stage reads the mingled table.
+
 ## Contents
 
 Merged 2026-10-24 from 46 dated docs (originals in `docs/archive/2026-10/MERGED_REMOVED.md` (directory removed 2026-11-08; verbatim in `docs/archive/2026-11/LEDGER_*.md`)); later sections appended directly. Each `## <file>.md` heading below is the wrapper for one merged doc; the section(s) after it are that doc. (full: archive/2026-11/LEDGER_O1.md:6)

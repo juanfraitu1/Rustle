@@ -131,7 +131,7 @@ fn assemble_with(tag: &str, flags: &[&str], env: &[(&str, &str)], fai: Option<&s
     }
 }
 
-const GOOD: &str = "copy_assign sec=1 ratio=0.98 table=<dir>/reads.bam.as_table.tsv";
+const GOOD: &str = "copy_assign sec=1 ratio=0.99 table=<dir>/reads.bam.as_table.tsv";
 const PRIMARY: &str = "copy_assign sec=unset ratio=unset table=unset";
 const ALL: &str = "copy_assign sec=1 ratio=unset table=unset";
 
@@ -283,7 +283,7 @@ fn the_pool_can_come_from_the_environment_and_a_flag_wins() {
 fn the_pool_is_named_in_the_log() {
     for (tag, flags, want) in [
         ("log_default", vec![], "seeding pool: primary"),
-        ("log_good", vec!["--seed-pool", "good"], "seeding pool: good (AS >= 0.98 x the molecule's genome-wide best)"),
+        ("log_good", vec!["--seed-pool", "good"], "seeding pool: good (AS >= 0.99 x the molecule's genome-wide best)"),
         ("log_primary", vec!["--seed-pool", "primary"], "seeding pool: primary"),
         ("log_all", vec!["--seed-pool", "all"], "seeding pool: all"),
         ("log_ratio", vec!["--seed-as-ratio", "0.9"], "seeding pool: good (AS >= 0.9 x the molecule's genome-wide best)"),
@@ -420,7 +420,7 @@ fn as_table_names_the_table_the_good_pool_reads_and_builds_it_there_when_absent(
     let r = assemble_with("table_absent", &["--as-table", &t], &[], Some(FAI), &|d| std::fs::create_dir_all(d.join("shared")).unwrap());
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(r.as_table_ran, "absent table: build it");
-    assert_eq!(r.seen, format!("copy_assign sec=1 ratio=0.98 table={}", t.replace(&case_dir("table_absent").to_string_lossy().to_string(), "<dir>")));
+    assert_eq!(r.seen, format!("copy_assign sec=1 ratio=0.99 table={}", t.replace(&case_dir("table_absent").to_string_lossy().to_string(), "<dir>")));
     assert!(table.exists(), "the table is written where --as-table says");
     // PREFIX.molecules.tsv stays the per-run name later tools read: a link to that table, not a second copy
     let link = case_dir("table_absent").join("run.molecules.tsv");

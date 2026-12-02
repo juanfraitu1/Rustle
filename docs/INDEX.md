@@ -1,4 +1,4 @@
-# docs/ index — every document, one line each (generated 2026-11-27)
+# docs/ index — every document, one line each (generated 2026-12-01)
 
 Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or archiving a document. Archived files keep their names; only the directory changed, so grepping a filename still finds it. Verdicts of archived studies are in the register rows that cite them; pre-registrations are kept verbatim (the commit that introduced each one is the proof it preceded the result).
 
@@ -6,7 +6,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 
 | file | title | last commit | cited by |
 |---|---|---|---|
-| [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-11-26 | memory ×3 |
+| [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-11-27 | memory ×3 |
 | [`AUDIT_ROUNDS_2026-11.md`](AUDIT_ROUNDS_2026-11.md) | Audit rounds, November 2026 (ponytail-audit, goal: 100 rounds) | 2026-11-23 | memory ×1 |
 | [`DATA.md`](DATA.md) | Datasets — what they are, where they came from, how to rebuild them | 2026-11-26 | register ×1, memory ×1 |
 | [`LEDGER_GENERAL.md`](LEDGER_GENERAL.md) | Ledger: general (handoffs, pending lists, register drafts, overviews) | 2026-11-18 | — |
@@ -15,7 +15,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`LEDGER_O3.md`](LEDGER_O3.md) | Ledger: O3 (copies the reference lacks) | 2026-11-18 | — |
 | [`MODULE_STATUS.md`](MODULE_STATUS.md) | Module status — what is SHIPPED vs what was TRIED | 2026-11-19 | — |
 | [`MULTICOPY_MODE.md`](MULTICOPY_MODE.md) | Multi-copy mode: assembling the copies of known gene families | 2026-11-26 | memory ×4 |
-| [`NEGATIVE_RESULTS_REGISTER.md`](NEGATIVE_RESULTS_REGISTER.md) | REGISTER OF NEGATIVE RESULTS (full: archive/2026-11/NEGATIVE_RESULTS_REGISTER.md:1) | 2026-11-26 | memory ×5 |
+| [`NEGATIVE_RESULTS_REGISTER.md`](NEGATIVE_RESULTS_REGISTER.md) | REGISTER OF NEGATIVE RESULTS (full: archive/2026-11/NEGATIVE_RESULTS_REGISTER.md:1) | 2026-12-01 | memory ×5 |
 | [`O2_FAMILY_BENCHMARK.md`](O2_FAMILY_BENCHMARK.md) | O2: known gene families across tools, on planted and real reads | 2026-11-24 | register ×1, memory ×2 |
 | [`PARKED.md`](PARKED.md) | Parked items (to pick up later, on any cluster) | 2026-11-19 | memory ×2 |
 | [`PERFORMANCE.md`](PERFORMANCE.md) | Pipeline performance: where the time goes and the switches that change it | 2026-11-26 | — |
@@ -26,30 +26,93 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
 
-## Open studies and current handoff (384)
-| [`CAT_LONGER_MODELS_2026-12-01.md`](CAT_LONGER_MODELS_2026-12-01.md) | Are CAT models longer than RefSeq's, and why? (gorilla, 2026-12-01; length comparison descriptive, read check with a rea | 2026-12-01 | memory ×1 |
+## Open studies and current handoff (446)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
-| [`PREREG_missing_copy_conflicts_2026-11-27.md`](PREREG_missing_copy_conflicts_2026-11-27.md) | PREREG: the missing-copy detector counting conflicting sequences, on fresh seeds (register 1986) | uncommitted | register ×1, memory ×1 |
+| [`CAT_LONGER_MODELS_2026-12-01.md`](CAT_LONGER_MODELS_2026-12-01.md) | Are CAT models longer than RefSeq's, and why? (gorilla, 2026-12-01; length comparison descriptive, read check with a rea | 2026-12-01 | memory ×1 |
+| [`CLUSTERING_FOR_ASSIGNMENT_2026-12-01.md`](CLUSTERING_FOR_ASSIGNMENT_2026-12-01.md) | Is clustering of variants or errors needed to assign reads to copies? Evidence so far and what to test next (2026-12-01) | uncommitted | — |
+| [`GOAL_o3_haplotype_paths_2026-12-01.md`](GOAL_o3_haplotype_paths_2026-12-01.md) | GOAL: haplotype paths for O3 (written 2026-12-01 for `/goal`) | uncommitted | memory ×1 |
+| [`PREREG_exon_families_2026-12-01.md`](PREREG_exon_families_2026-12-01.md) | PREREG: seed-free gene families from shared exons, genome-wide (register 2035, 2026-12-01) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_exon_labels_2026-12-01.md`](PREREG_exon_labels_2026-12-01.md) | PREREG: family membership on shared exons and isoforms, fusions as mixed chains (register 2030, 2026-12-01; DEVELOPMENT) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_family_columns_2026-12-01.md`](PREREG_family_columns_2026-12-01.md) | PREREG: are KB3781's unexplained non-reference sequences a patchwork of alleles found elsewhere in the animal's own fami | 2026-12-01 | register ×1, memory ×1 |
+| [`PREREG_family_correction_2026-12-01.md`](PREREG_family_correction_2026-12-01.md) | PREREG: correcting read errors inside a tied group with a family pileup or correlation clustering, no haplotypes in the  | 2026-12-01 | register ×1, memory ×1 |
+| [`PREREG_family_places_2026-12-01.md`](PREREG_family_places_2026-12-01.md) | PREREG: every member of a family, expressed or not, by aligning its isoforms back to the genome (register 2038, 2026-12- | uncommitted | register ×1, memory ×1 |
+| [`PREREG_genomic_reads_2026-12-01.md`](PREREG_genomic_reads_2026-12-01.md) | PREREG: are HG002's unexplained non-reference sequences in its genomic HiFi reads? (register 2042, 2026-12-01) | 2026-12-01 | register ×1 |
+| [`PREREG_graph_coverage_2026-12-01.md`](PREREG_graph_coverage_2026-12-01.md) | PREREG: a coverage analogue for graph-to-graph alignment (register 2037, 2026-12-01) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_graph_genes_2026-12-01.md`](PREREG_graph_genes_2026-12-01.md) | PREREG: the exon graph of a family judged per gene, relatives counted as members (register 2025, 2026-12-01) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_graph_isoforms_2026-12-01.md`](PREREG_graph_isoforms_2026-12-01.md) | PREREG: the family graph built and scored with every isoform (register 2028, 2026-12-01; DEVELOPMENT) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_graph_labels_2026-12-01.md`](PREREG_graph_labels_2026-12-01.md) | PREREG: a tighter family from the all-isoform graph, with fusions and pseudogenes as labels (register 2029, 2026-12-01;  | uncommitted | register ×1, memory ×1 |
+| [`PREREG_graph_majority_2026-12-01.md`](PREREG_graph_majority_2026-12-01.md) | PREREG: the family graph = nodes a majority of the seed loci walk (register 2026, 2026-12-01) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_graph_pair_similarity_2026-12-01.md`](PREREG_graph_pair_similarity_2026-12-01.md) | PREREG: does graph-to-graph similarity separate a family from its older relatives? (register 2036, 2026-12-01) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_graph_quarter_2026-12-01.md`](PREREG_graph_quarter_2026-12-01.md) | PREREG: the quarter rule for the family graph on an unused sample (register 2027, 2026-12-01) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_graph_recruit_2026-12-01.md`](PREREG_graph_recruit_2026-12-01.md) | PREREG: a family's variation graph as a classifier of all assembled loci (register 2023, 2026-12-01) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_graph_recruit_exons_2026-12-01.md`](PREREG_graph_recruit_exons_2026-12-01.md) | PREREG: the family graph as a classifier, built from exons only (register 2024, 2026-12-01) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_graph_similarity_2026-12-01.md`](PREREG_graph_similarity_2026-12-01.md) | PREREG: the similarity + coverage definition in a family's variation graph (register 2022, 2026-12-01) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_hap_copies_check_2026-12-01.md`](PREREG_hap_copies_check_2026-12-01.md) | PREREG: what the HG002-specific haplotype copies of row 2031 are (register 2032, 2026-12-01; goal step 1) | uncommitted | register ×1 |
+| [`PREREG_hap_family_2026-12-01.md`](PREREG_hap_family_2026-12-01.md) | PREREG, STEP 0: a family's copies in the reference and in haplotype assemblies as paths; do reads pick a non-reference p | uncommitted | register ×1, memory ×1 |
+| [`PREREG_hap_gorilla_2026-12-01.md`](PREREG_hap_gorilla_2026-12-01.md) | PREREG: haplotype paths in a second individual, gorilla KB3781 (register 2034, 2026-12-01; goal step 3) | uncommitted | register ×1 |
+| [`PREREG_hap_panel_2026-12-01.md`](PREREG_hap_panel_2026-12-01.md) | PREREG: haplotype paths from a panel that does not contain the individual (register 2033, 2026-12-01; goal step 2) | uncommitted | register ×1 |
+| [`PREREG_lookalike_loci_2026-12-01.md`](PREREG_lookalike_loci_2026-12-01.md) | PREREG: assembled loci that look alike are gene families (register 2021, 2026-12-01) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_place_consensus_2026-12-01.md`](PREREG_place_consensus_2026-12-01.md) | PREREG row 2020: the placed sequence as the locus with the cluster's differences written in | 2026-12-01 | register ×1 |
+| [`PREREG_silent_place_reads_2026-12-01.md`](PREREG_silent_place_reads_2026-12-01.md) | PREREG: do reads originate at the family places called silent, and would a tie rule give them back? (register 2041, 2026 | uncommitted | register ×1, memory ×1 |
+| [`SEEDING_POOL_WIDTH_2026-12-01.md`](SEEDING_POOL_WIDTH_2026-12-01.md) | Which secondary alignments should seed the assembly: ties, near ties, and the cutoff (2026-12-01, register row 2043) | uncommitted | register ×1, memory ×1 |
+| [`SEQUENCES_AND_ERRORS_WHAT_WE_TRIED_2026-12-01.md`](SEQUENCES_AND_ERRORS_WHAT_WE_TRIED_2026-12-01.md) | Real sequence differences vs read errors among tied copies: everything tried (2026-11-23 to 2026-12-01) | 2026-12-01 | memory ×1 |
+| [`PREREG_as_ms_grid_2026-11-30.md`](PREREG_as_ms_grid_2026-11-30.md) | PREREG row 2002: the primary against the truth by its lead on `ms` and on AS together | 2026-11-30 | register ×1, memory ×1 |
+| [`PREREG_containment_edges_2026-11-30.md`](PREREG_containment_edges_2026-11-30.md) | PREREG r2009: a directed containment edge for unspliced loci, beside the junction-spanning edge (2026-11-30) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_editing_detection_2026-11-30.md`](PREREG_editing_detection_2026-11-30.md) | Pre-registration: RNA editing DETECTION on a non-reference individual, against its own DNA (register 2017, 2026-11-30) | 2026-12-01 | register ×1, memory ×1 |
+| [`PREREG_editing_fold_2026-11-30.md`](PREREG_editing_fold_2026-11-30.md) | Pre-registration: the RNA-editing fold of the sequence test, judged (register 2014, 2026-11-30) | 2026-12-01 | register ×1, memory ×1 |
+| [`PREREG_editing_fold_allreads_2026-11-30.md`](PREREG_editing_fold_allreads_2026-11-30.md) | Pre-registration: the RNA-editing fold on all reads of the family loci, fresh sample and replicate (register 2016, 2026- | 2026-12-01 | register ×1, memory ×1 |
+| [`PREREG_editing_fold_v2_2026-11-30.md`](PREREG_editing_fold_v2_2026-11-30.md) | Pre-registration: the RNA-editing fold, tightened, on a fresh sample (register 2015, 2026-11-30) | 2026-12-01 | register ×1, memory ×1 |
+| [`PREREG_graph_paths_clipped_introns_2026-11-30.md`](PREREG_graph_paths_clipped_introns_2026-11-30.md) | PREREG r2006: a parallel splice-graph path builder, and introns carried in clipped read ends (2026-11-30) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_linked_divergence_2026-11-30.md`](PREREG_linked_divergence_2026-11-30.md) | Pre-registration: a cluster's linked divergence as the sign of a copy the reference lacks (register 2010, 2026-11-30) | 2026-11-30 | register ×1, memory ×1 |
+| [`PREREG_msgap5_pool_2026-11-30.md`](PREREG_msgap5_pool_2026-11-30.md) | PREREG row 2003: the seeding pool at an `ms` lead of 5 | 2026-11-30 | register ×1, memory ×1 |
+| [`PREREG_o3_real_removal_2026-11-30.md`](PREREG_o3_real_removal_2026-11-30.md) | PREREG: copies the reference lacks, on real reads (register 2004, 2026-11-30) | 2026-11-30 | register ×1, memory ×1 |
+| [`PREREG_place_and_reassign_2026-11-30.md`](PREREG_place_and_reassign_2026-11-30.md) | PREREG row 2018: place a flagged cluster's sequence in the reference; do its reads become assignable? | 2026-11-30 | register ×1, memory ×1 |
+| [`PREREG_placed_hg002_2026-11-30.md`](PREREG_placed_hg002_2026-11-30.md) | PREREG row 2019: the placed-sequence step as a tool, judged on HG002 against its own haplotypes | 2026-12-01 | register ×1, memory ×1 |
+| [`PREREG_primary_minus_homology_2026-11-30.md`](PREREG_primary_minus_homology_2026-11-30.md) | PREREG row 2001: the primary layer with the `homology_only` transcripts also removed | 2026-11-30 | register ×1, memory ×1 |
+| [`PREREG_reads_on_missed_transcripts_2026-11-30.md`](PREREG_reads_on_missed_transcripts_2026-11-30.md) | PREREG r2007: do reads carry the missed chains when the genome alignment is set aside? (2026-11-30) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_retro_edges_2026-11-30.md`](PREREG_retro_edges_2026-11-30.md) | PREREG r2008: unspliced loci joined to spliced families through junction-spanning alignments (2026-11-30) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_rna_editing_2026-11-30.md`](PREREG_rna_editing_2026-11-30.md) | Pre-registration: RNA editing in the sequences of a locus, detection and correction (register 2011, 2026-11-30) | 2026-12-01 | register ×1, memory ×1 |
+| [`PREREG_tandem_gap_repair_2026-11-30.md`](PREREG_tandem_gap_repair_2026-11-30.md) | PREREG row 2012: reads whose "intron" is a tandem-repeat length difference, repaired before assembly | 2026-11-30 | register ×1, memory ×1 |
+| [`PREREG_tied_places_2026-11-30.md`](PREREG_tied_places_2026-11-30.md) | PREREG row 1999: what do near-tied reads tie between? | 2026-11-30 | register ×1, memory ×1 |
+| [`PREREG_unspliced_members_judge_2026-11-30.md`](PREREG_unspliced_members_judge_2026-11-30.md) | PREREG r2013: is the unspliced-member default justified? A sequence judge, an unused sample, gorilla (2026-11-30) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_wide_then_label_2026-11-30.md`](PREREG_wide_then_label_2026-11-30.md) | PREREG row 2000: seed from a wider band, find out later which models have no expression | 2026-11-30 | register ×1, memory ×1 |
+| [`TRANSCRIBED_REPEATS_2026-11-30.md`](TRANSCRIBED_REPEATS_2026-11-30.md) | Palindromes and tandem repeats inside transcripts: can they be modelled better? (2026-11-30, step 0 + register 2012) | 2026-11-30 | memory ×1 |
+| [`UNSPLICED_MEMBERS_2026-11-30.md`](UNSPLICED_MEMBERS_2026-11-30.md) | Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013) | uncommitted | — |
+| [`PARTIAL_TRANSCRIPTS_OTHER_TOOLS_2026-11-29.md`](PARTIAL_TRANSCRIPTS_OTHER_TOOLS_2026-11-29.md) | Partial transcripts: what other assemblers do, and what Rustle has (2026-11-29) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_families_additions_2026-11-29.md`](PREREG_families_additions_2026-11-29.md) | PREREG: do the transcripts added after the assembly belong in the families stage? (row 1996, 2026-11-29) | 2026-11-29 | register ×1 |
+| [`PREREG_paralog_groups_2026-11-29.md`](PREREG_paralog_groups_2026-11-29.md) | PREREG: the paper's own criterion for a paralog group, on one genome (row 1998, 2026-11-29) | uncommitted | register ×1 |
+| [`PREREG_partial_counts_2026-11-29.md`](PREREG_partial_counts_2026-11-29.md) | PREREG: a second read count per transcript that includes partial reads (row 1997, 2026-11-29) | uncommitted | register ×1 |
+| [`PREREG_alt_end_models_2026-11-28.md`](PREREG_alt_end_models_2026-11-28.md) | PREREG: a second model for a chain with a second supported end (row 1993, 2026-11-28) | 2026-11-28 | register ×1 |
+| [`PREREG_end_choice_2026-11-28.md`](PREREG_end_choice_2026-11-28.md) | PREREG: which read end should a transcript take? (row 1992, 2026-11-28) | 2026-11-28 | register ×1 |
+| [`PREREG_locus_exon_union_2026-11-28.md`](PREREG_locus_exon_union_2026-11-28.md) | PREREG: a read goes to the locus by the UNION of its exons (row 1994, 2026-11-28) | 2026-11-28 | register ×1 |
+| [`PREREG_spliced_unspliced_members_2026-11-28.md`](PREREG_spliced_unspliced_members_2026-11-28.md) | PREREG: reads tied between a spliced and an unspliced family member (row 1995, 2026-11-28) | 2026-11-29 | register ×1 |
+| [`PREREG_missing_copy_conflicts_2026-11-27.md`](PREREG_missing_copy_conflicts_2026-11-27.md) | PREREG: the missing-copy detector counting conflicting sequences, on fresh seeds (register 1986) | 2026-11-27 | register ×1, memory ×1 |
+| [`PREREG_one_read_loci_2026-11-27.md`](PREREG_one_read_loci_2026-11-27.md) | PREREG: one read as enough to seed a locus (row 1987, 2026-11-27) | 2026-11-27 | register ×1 |
+| [`PREREG_one_read_rules_2026-11-27.md`](PREREG_one_read_rules_2026-11-27.md) | PREREG: rules that let one-read chains into the pipeline without much loss of precision (row 1990, 2026-11-27) | 2026-11-28 | register ×1 |
+| [`PREREG_two_read_copies_2026-11-27.md`](PREREG_two_read_copies_2026-11-27.md) | PREREG: family copies with two reads (row 1991, 2026-11-27) | 2026-11-28 | register ×1 |
+| [`PREREG_unspliced_support_2026-11-27.md`](PREREG_unspliced_support_2026-11-27.md) | PREREG: do unspliced reads carry information for spliced transcripts? (row 1989, 2026-11-27) | 2026-11-28 | register ×1, memory ×1 |
+| [`STEP0_tag_patterns_2026-11-27.md`](STEP0_tag_patterns_2026-11-27.md) | STEP 0: other patterns in BAM tags and CIGARs (row 1988, 2026-11-27) | uncommitted | register ×1, memory ×1 |
 | [`EICHLER_FILTER_WHAT_IT_DOES_2026-11-26.md`](EICHLER_FILTER_WHAT_IT_DOES_2026-11-26.md) | The Eichler lab's 10-point filter: what it is, what it needs, and what it does not do (2026-11-26) | 2026-11-26 | memory ×2 |
-| [`MISSING_COPY_PLANTED_2026-11-26.md`](MISSING_COPY_PLANTED_2026-11-26.md) | A planted sample with copies the reference lacks, and a first detector (rows 1982, 1983) | uncommitted | register ×1, memory ×1 |
+| [`MISSING_COPY_PLANTED_2026-11-26.md`](MISSING_COPY_PLANTED_2026-11-26.md) | A planted sample with copies the reference lacks, and a first detector (rows 1982, 1983) | 2026-11-27 | register ×1, memory ×1 |
 | [`PREREG_cluster_filter_2026-11-26.md`](PREREG_cluster_filter_2026-11-26.md) | PREREG: the 10-point lead between CLUSTERS of copies, on one reference (row 1974, 2026-11-26) | 2026-11-26 | register ×1, memory ×1 |
 | [`PREREG_cluster_filter_denovo_2026-11-26.md`](PREREG_cluster_filter_denovo_2026-11-26.md) | PREREG: the cluster-level 10-point lead with clusters from the run itself (row 1975, 2026-11-26) | 2026-11-26 | register ×1, memory ×1 |
-| [`PREREG_cluster_sequences_2026-11-26.md`](PREREG_cluster_sequences_2026-11-26.md) | PREREG: recurring differences among tied reads as a warning for the cluster verdict (row 1978, 2026-11-26) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_cluster_sequences_2026-11-26.md`](PREREG_cluster_sequences_2026-11-26.md) | PREREG: recurring differences among tied reads as a warning for the cluster verdict (row 1978, 2026-11-26) | 2026-11-27 | register ×1, memory ×1 |
 | [`PREREG_eichler_haplotypes_2026-11-26.md`](PREREG_eichler_haplotypes_2026-11-26.md) | PREREG: the Eichler lab's 10-point filter run as the paper describes it, on an individual's own haplotypes (row 1972, 20 | 2026-11-26 | register ×1, memory ×1 |
-| [`PREREG_member_coverage_2026-11-26.md`](PREREG_member_coverage_2026-11-26.md) | PREREG: how much of the source transcript a member place reproduces (register 1981) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_member_coverage_2026-11-26.md`](PREREG_member_coverage_2026-11-26.md) | PREREG: how much of the source transcript a member place reproduces (register 1981) | 2026-11-27 | register ×1, memory ×1 |
 | [`PREREG_members_defaults_2026-11-26.md`](PREREG_members_defaults_2026-11-26.md) | PREREG: should `members` default to 0.9 of the best score with the repeat filter on? (row 1967, 2026-11-26) | 2026-11-26 | register ×1, memory ×1 |
 | [`PREREG_members_tandem_2026-11-26.md`](PREREG_members_tandem_2026-11-26.md) | PREREG: a repeat filter for `members` that keeps tandem arrays (row 1968, 2026-11-26) | 2026-11-26 | register ×1 |
-| [`PREREG_missing_copy_detector_2026-11-26.md`](PREREG_missing_copy_detector_2026-11-26.md) | PREREG: a missing-copy detector that reads every read of a locus (register 1983) | uncommitted | register ×1, memory ×1 |
-| [`PREREG_missing_copy_plant_2026-11-26.md`](PREREG_missing_copy_plant_2026-11-26.md) | STEP 0 + PREREG: a planted sample with copies the reference lacks (register 1982) | uncommitted | register ×1, memory ×1 |
-| [`PREREG_own_evidence_seeding_2026-11-26.md`](PREREG_own_evidence_seeding_2026-11-26.md) | PREREG: own-evidence seeding, a precision rule for the assembly with secondaries (row 1984, 2026-11-26) | uncommitted | register ×1, memory ×1 |
-| [`PREREG_paralog_sites_2026-11-26.md`](PREREG_paralog_sites_2026-11-26.md) | PREREG: are the recurring differences of a tied sequence the bases of another copy? (row 1979, 2026-11-26) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_missing_copy_detector_2026-11-26.md`](PREREG_missing_copy_detector_2026-11-26.md) | PREREG: a missing-copy detector that reads every read of a locus (register 1983) | 2026-11-27 | register ×1, memory ×1 |
+| [`PREREG_missing_copy_plant_2026-11-26.md`](PREREG_missing_copy_plant_2026-11-26.md) | STEP 0 + PREREG: a planted sample with copies the reference lacks (register 1982) | 2026-11-27 | register ×1, memory ×1 |
+| [`PREREG_own_evidence_seeding_2026-11-26.md`](PREREG_own_evidence_seeding_2026-11-26.md) | PREREG: own-evidence seeding, a precision rule for the assembly with secondaries (row 1984, 2026-11-26) | 2026-11-27 | register ×1, memory ×1 |
+| [`PREREG_paralog_sites_2026-11-26.md`](PREREG_paralog_sites_2026-11-26.md) | PREREG: are the recurring differences of a tied sequence the bases of another copy? (row 1979, 2026-11-26) | 2026-11-27 | register ×1, memory ×1 |
 | [`PREREG_real_downsample_2026-11-26.md`](PREREG_real_downsample_2026-11-26.md) | PREREG: do near ties recover real transcripts at low depth? Real reads, downsampled (row 1964, 2026-11-26) | 2026-11-26 | register ×1 |
 | [`PREREG_rename_and_abundance_2026-11-26.md`](PREREG_rename_and_abundance_2026-11-26.md) | PREREG: two shortcomings of primary-only assemblers at tied reads (rows 1969 and 1970, 2026-11-26) | 2026-11-26 | register ×1, memory ×1 |
 | [`PREREG_secondary_only_loci_2026-11-26.md`](PREREG_secondary_only_loci_2026-11-26.md) | PREREG: can a locus that only secondary alignments support be real? (row 1971, 2026-11-26) | 2026-11-26 | register ×1, memory ×1 |
-| [`PREREG_thin_beside_deep_2026-11-26.md`](PREREG_thin_beside_deep_2026-11-26.md) | PREREG: another test of "borrowing across the family": a thin copy beside a deep sibling (row 1980, 2026-11-26) | uncommitted | register ×1, memory ×1 |
+| [`PREREG_thin_beside_deep_2026-11-26.md`](PREREG_thin_beside_deep_2026-11-26.md) | PREREG: another test of "borrowing across the family": a thin copy beside a deep sibling (row 1980, 2026-11-26) | 2026-11-27 | register ×1, memory ×1 |
 | [`PREREG_thin_isoform_support_2026-11-26.md`](PREREG_thin_isoform_support_2026-11-26.md) | PREREG: relatives' reads as support for thin isoforms, measured over a whole gorilla sample (row 1965, 2026-11-26) | 2026-11-26 | register ×1 |
+| [`STEP0_read_types_2026-11-26.md`](STEP0_read_types_2026-11-26.md) | STEP 0: the pipeline on reads that are not FLNC (row 1973, 2026-11-26) | uncommitted | register ×2, memory ×1 |
 | [`STEP0_thin_isoform_reasons_2026-11-26.md`](STEP0_thin_isoform_reasons_2026-11-26.md) | Step 0: why are annotated isoforms with reads of their own not assembled? (row 1966, 2026-11-26) | 2026-11-26 | register ×1, memory ×1 |
 | [`MULTIMAPPERS_ACROSS_ASSEMBLERS_2026-11-25.md`](MULTIMAPPERS_ACROSS_ASSEMBLERS_2026-11-25.md) | How the comparison assemblers treat multi-mapping reads, and what Rustle does differently (2026-11-25) | 2026-11-25 | memory ×1 |
 | [`PREREG_anchored_pool_2026-11-25.md`](PREREG_anchored_pool_2026-11-25.md) | PREREG: can secondaries at 0.9 or more of the best score help seed real loci? AS and ms (row 1961, 2026-11-25) | 2026-11-26 | register ×1, memory ×1 |
@@ -176,7 +239,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`SD_FAMILIES_2026-11-19.md`](SD_FAMILIES_2026-11-19.md) | Are segmental duplications where recent multi-copy gene families live? (2026-11-19, PSU, register 1827) | 2026-11-19 | register ×1, memory ×1 |
 | [`SHADOW_LOCI_2026-11-19.md`](SHADOW_LOCI_2026-11-19.md) | Secondary alignments as shadow loci: real missed loci, or shadows? (2026-11-19, PSU, register 1825) | 2026-11-19 | register ×1, memory ×1 |
 | [`SUPPORT_PROFILE_2026-11-19.md`](SUPPORT_PROFILE_2026-11-19.md) | What do whole reads really support? A support profile per transcript (2026-11-19, PSU, register 1828) | 2026-11-19 | register ×1 |
-| [`TANDEM_ARRAYS_2026-11-19.md`](TANDEM_ARRAYS_2026-11-19.md) | Tandem arrays: how StringTie and Rustle assemble them, read artifacts, and the size of a member (2026-11-19, PSU, regist | 2026-11-19 | register ×1 |
+| [`TANDEM_ARRAYS_2026-11-19.md`](TANDEM_ARRAYS_2026-11-19.md) | Tandem arrays: how StringTie and Rustle assemble them, read artifacts, and the size of a member (2026-11-19, PSU, regist | 2026-11-19 | register ×1, memory ×1 |
 | [`OVERFIT_LEVERS_2026-11-18.md`](OVERFIT_LEVERS_2026-11-18.md) | Which assembler levers are overfit to the primate samples, and what was toned down (18 Nov 2026) | 2026-11-20 | register ×1, memory ×1 |
 | [`PRECISION_RULES_2026-11-18.md`](PRECISION_RULES_2026-11-18.md) | Precision rules on 12 samples, and the new chain score default (17-18 Nov 2026) | 2026-11-18 | memory ×1 |
 | [`PREREG_crosscopy_splicing_2026-11-18.md`](PREREG_crosscopy_splicing_2026-11-18.md) | PREREG r1802 / r1803 / r1804: splicing differences between the copies of a family, against the splice sites and against  | 2026-11-19 | memory ×1 |

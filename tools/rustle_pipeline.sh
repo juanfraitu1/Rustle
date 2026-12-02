@@ -94,6 +94,16 @@
 #             families of the annotation (famtruth environment, human CHM13). Without --gff: this run's own families
 #             (PREFIX.gtf + PREFIX.fam.copies.tsv, any genome; needs FASTA.fai). Scenarios RUSTLE_O2BENCH_SCENARIOS
 #             (default E,D,S), reads per copy RUSTLE_O2BENCH_READS (default 60 named / 30 own families).
+#   map       BEFORE every other stage, never in `all`: reads -> PREFIX.bam with the alignment flags the pipeline expects
+#             (row 1973). `map --reads READS.fastq[.gz]|UNALIGNED.bam --reads-type TYPE --fasta G --out PREFIX [--threads N]`
+#             TYPE: flnc      oriented, tail and primers removed (isoseq refine): minimap2 -x splice:hq -uf
+#                   ccs       CCS reads NOT refined: tools/orient_reads.py (orient by the polyA tail, cut it), -x splice:hq
+#                   ont-cdna  nanopore cDNA: the same orienting, -x splice
+#                   ont-drna  nanopore direct RNA (already in transcript orientation): U written as T, -x splice -uf -k14
+#             Every type: --eqx -Y -N 50 -p 0.1 --secondary=yes (the secondaries and =/X the later stages read).
+#             Without -uf minimap2 takes the strand from the splice sites (`ts`), which the assembler honours; the
+#             orienting places the unspliced reads. Logs PREFIX.map.orient.log, PREFIX.map.mm2.log. Refuses an existing
+#             PREFIX.bam. Needs minimap2, samtools, python3. Not measured on real nanopore reads yet.
 #   provenance OPT-IN, never in `all`: where each read went -> PREFIX.provenance.reads.tsv.gz (one row per primary alignment:
 #             the transcript it supports and how: exact, after a junction replacement, as a shorter read, none and why;
 #             short-exon rewrite, near tie, label, sequence), PREFIX.provenance.transcripts.tsv (the reads behind every
@@ -211,6 +221,9 @@
 #   tools/rustle_pipeline.sh shiftdrop --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1728-1730 / 1732 / 1734 / 1738 / 1739): PREFIX.shiftdrop.gtf = PREFIX.gtf without
 #                              weaker copies of a stronger chain with one internal exon end moved whose reads carry an indel beside the moved
 #                              intron (>= half of them); 0.3-0.9% of chains, 2-4% of them annotated; no other stage reads this file
+#   RUSTLE_UNSPLICED_MEMBERS (rows 2008 / 2009; unset = 1 since 2026-11-30, user; 0 = off): `families` also writes PREFIX.fam.unspliced.tsv and
+#   PREFIX.fam.mingled.tsv: single-exon loci that are an intronless copy of a spliced locus (>= 2 of its exon junctions spanned), each
+#   a leaf of that locus's family. The family tables themselves are not changed.
 #   RUSTLE_SHORTEXONS (row 1878, user 2026-11-22): `assemble` named on its own repairs reads that skip an exon of <= 15 bp before it
 #                              assembles (unset = 1; inside `all` unset = 0; 1 / 0 force it); needs python3 with pysam and room for a
 #                              second BAM copy while it runs. PREFIX.ranked.gtf (rows 1880 / 1884; written by the oneread step,
@@ -259,6 +272,9 @@
 # SEEDING POOL, the switch (2026-10-07): which alignments seed the assembly. One flag, three pools, everything else equal:
 #   --seed-pool primary   primary alignments only                                   (= --no-seed-secondaries)
 #   --seed-pool good      primaries + secondaries with AS >= R x the molecule's genome-wide best AS, R = 0.98
+#                         (R = 0.99 for the stage `assemble` on its own and for the own pool, user 2026-12-01: on 12 primate
+#                         samples 0.99 keeps 50-100% of the correct chains 0.98 gains over primary and 56-78% of the added
+#                         ones; the family stages keep 0.98, register 1100. --seed-as-ratio / RUSTLE_SEED_AS_RATIO set R)
 #                         (the default of every stage but `assemble` on its own, which seeds with primary since register 1812;
 #                         = --seed-secondaries; needs the as_table pass above)
 #   RUSTLE_SEED_SPLICED=support (opt-in, passed through to the binary; docs/GOAL_multicopy_families_2026-11-19.md question 3): a
@@ -275,7 +291,7 @@
 #   --seed-pool own       (register 1984, 2026-11-26) own-evidence seeding. DEFAULT OF `all` FOR THE MAIN ASSEMBLY since 2026-11-27
 #                         (user: the main assembly PREFIX.gtf from own, every other stage from good, so the family mode's
 #                         rescue still sees every near tie; `all --seed-pool good` = the default before). Elsewhere opt-in.
-#                         A secondary seeds only when its AS is >= 0.98 x
+#                         A secondary seeds only when its AS is >= 0.99 x (0.98 until 2026-12-01)
 #                         the molecule's best AND at least 50 of its bases lie where a primary alignment is placed AND each
 #                         of its introns is an intron of such a primary (RUSTLE_SEED_OWN_MAPQ, 0: the lowest mapping quality
 #                         of that primary; 1 = only reads placed without the tie-break, a little more precise, less sensitive
@@ -408,6 +424,42 @@ case "$STAGE" in
        fi
      done;;
 esac
+# Stage `map` (row 1973): reads of any long-read type -> PREFIX.bam. It takes --reads, not --bam, so it parses its own
+# arguments and exits here. Its function and this `case "$STAGE"` block at column 0 are outside every other stage's hash.
+stage_map() {
+  local reads="" type="" fasta="" out="" threads=${SLURM_CPUS_PER_TASK:-$(nproc)} preset orient=0 mm=${RUSTLE_MINIMAP2:-minimap2} py=${RUSTLE_PYTHON:-python3} tmp n
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --reads) reads=$2; shift 2;; --reads-type) type=$2; shift 2;; --fasta) fasta=$2; shift 2;; --out) out=$2; shift 2;; --threads) threads=$2; shift 2;;
+      *) echo "[rustle_pipeline] map: unknown argument $1 (map takes --reads, --reads-type, --fasta, --out, --threads)" >&2; exit 2;;
+    esac
+  done
+  [ -n "$reads" ] && [ -n "$type" ] && [ -n "$fasta" ] && [ -n "$out" ] || { echo "[rustle_pipeline] map needs --reads, --reads-type, --fasta and --out" >&2; exit 2; }
+  case "$type" in
+    flnc) preset="-x splice:hq -uf";; ccs) preset="-x splice:hq"; orient=1;; ont-cdna) preset="-x splice"; orient=1;; ont-drna) preset="-x splice -uf -k14";;
+    *) echo "[rustle_pipeline] map: --reads-type must be flnc, ccs, ont-cdna or ont-drna (got '$type')" >&2; exit 2;;
+  esac
+  [ -s "$reads" ] || { echo "[rustle_pipeline] map: $reads is missing or empty" >&2; exit 2; }
+  [ -s "$fasta" ] || { echo "[rustle_pipeline] map: $fasta is missing or empty" >&2; exit 2; }
+  [ ! -e "$out.bam" ] || { echo "[rustle_pipeline] map: $out.bam exists; remove it or name another --out" >&2; exit 2; }
+  mkdir -p "$(dirname "$out")"; tmp="$out.bam.tmp.$$"
+  echo "[rustle_pipeline] $(date +%H:%M:%S) map: $reads ($type) -> $out.bam; minimap2 $preset" >&2
+  { case "$reads" in *.bam) samtools fastq -@ 4 "$reads";; *.gz) gzip -dc "$reads";; *) cat "$reads";; esac; } \
+    | { if [ "$orient" = 1 ]; then "$py" "$RP_DRIVER_DIR/orient_reads.py" 2> "$out.map.orient.log"
+        elif [ "$type" = ont-drna ]; then awk 'NR % 4 == 2 { gsub(/U/, "T"); gsub(/u/, "t") } 1'   # direct-RNA basecallers may write U (ENCFF155CFF does)
+        else cat; fi; } \
+    | "$mm" -a $preset --eqx -Y -N 50 -p 0.1 --secondary=yes -t "$threads" "$fasta" - 2> "$out.map.mm2.log" \
+    | samtools sort -@ 4 -m 2G -o "$tmp" - \
+    || { rm -f "$tmp"; echo "[rustle_pipeline] map: failed (see $out.map.mm2.log)" >&2; exit 1; }
+  samtools quickcheck "$tmp" || { rm -f "$tmp"; echo "[rustle_pipeline] map: the BAM is truncated (see $out.map.mm2.log)" >&2; exit 1; }
+  mv "$tmp" "$out.bam"; samtools index -@ 4 "$out.bam"
+  n=$(samtools view -c -F 0x904 "$out.bam")
+  [ "$orient" = 0 ] || cat "$out.map.orient.log" >&2
+  echo "[rustle_pipeline] $(date +%H:%M:%S) map: $n reads aligned -> $out.bam (next: STAGE --bam $out.bam --fasta $fasta --out PREFIX)" >&2
+}
+case "$STAGE" in
+  map) stage_map "${ORIG_ARGS[@]}"; exit 0;;
+esac
 BAM=""; FASTA=""; OUT=""; INDEX=""; GFF=""; GUIDE=""; NAMES=""; THREADS=4; THREADS_SET=0; BIN="$RP_DRIVER_DIR/../target/release"; CONFIRM=(); FOREIGN=(); SEED_POOL=${RUSTLE_SEED_POOL:-}; SEED_RATIO=${RUSTLE_SEED_AS_RATIO:-0.98}; SEED_RATIO_FLAG=0; AS_TABLE=""; CONTIG=""; CONTIG_FLAG=0; CACHE=1; INSPECT=0
 PIECEWISE=0; MAX_PIECES=0; BUDGET_S=0; PIECE_RECORDS=0; PIECE=""
 LEGACY_CATALOG=0; CANDIDATES=0; DELTA=0.00958; CAND_MAX=1000
@@ -457,6 +509,9 @@ esac
 # other stage keeps good (RP_ASM_OWN; `--seed-pool good` = the default before that date, good for the main assembly too).
 RP_ASM_OWN=0; if [ -z "$SEED_POOL" ] && [ "$STAGE" = all ] && [ "$SEED_RATIO_FLAG" = 0 ]; then RP_ASM_OWN=1; fi
 if [ -z "$SEED_POOL" ]; then if [ "$STAGE" = assemble ] && [ "$SEED_RATIO_FLAG" = 0 ] && [ -z "$AS_TABLE" ]; then SEED_POOL=primary; else SEED_POOL=good; fi; fi
+# User 2026-12-01: the assembly is seeded at 0.99 (assemble on its own, and the own pool: RP_OWN_RATIO); a width given by flag or
+# RUSTLE_SEED_AS_RATIO wins, and the family stages pass theirs (0.98) to the assemble runs they start.
+RP_OWN_RATIO=0.99; if [ "$STAGE" = assemble ] && [ "$SEED_RATIO_FLAG" = 0 ] && [ -z "${RUSTLE_SEED_AS_RATIO:-}" ]; then SEED_RATIO=0.99; fi
 # The seeding pool (see the SEEDING POOL note above): a misspelling must not quietly run another pool. Same `case "$STAGE"`
 # form as the check above.
 case "$STAGE" in
@@ -930,7 +985,7 @@ stage_assemble() {
   if { [ "$SEED_POOL" = own ] || [ "$asm_own" = 1 ]; } && [ -z "${RP_OWNPOOL_FROM:-}" ]; then
     local od="$OUT.seedpool.d" orc=0 table="${AS_TABLE:-}" tbam="$BAM"; mkdir -p "$od"
     seed_score_table
-    if "${RUSTLE_PYTHON:-python3}" "$RP_DRIVER_DIR/../bench/o2_families/pool_bam.py" "$BAM" "$table" "$od/pool.bam" --rule "own:as:0.98:1:${RUSTLE_SEED_OWN_MAPQ:-0}" --threads "$THREADS" > "$OUT.seedpool.log" 2>&1; then
+    if "${RUSTLE_PYTHON:-python3}" "$RP_DRIVER_DIR/../bench/o2_families/pool_bam.py" "$BAM" "$table" "$od/pool.bam" --rule "own:as:$RP_OWN_RATIO:1:${RUSTLE_SEED_OWN_MAPQ:-0}" --threads "$THREADS" > "$OUT.seedpool.log" 2>&1; then
       say "assemble: seeding pool: own ($(tail -1 "$OUT.seedpool.log" | sed 's/^pool_bam ([^)]*): //; s/ -> .*//'))"
       # RP_LAYERS_BG=0: the layered run reads pool.bam, so it must end before the pool is removed (found 2026-11-27: under `all` it
       # was left running and failed on the missing index)
@@ -1850,6 +1905,15 @@ stage_families() {
       && say "families: $(tail -1 "$OUT.fam.links.log") -> $OUT.fam.linked.tsv" \
       || say "families: WARNING the relative links failed (see $OUT.fam.links.log); every other product is complete"
   fi
+  # unspliced members (rows 2008 / 2009; DEFAULT since 2026-11-30, user; RUSTLE_UNSPLICED_MEMBERS=0 = off): a single-exon locus whose sequence
+  # runs across >= 2 exon junctions of a spliced locus with the intron absent joins that locus's family as a leaf (no two families merge)
+  # -> $OUT.fam.unspliced.tsv, $OUT.fam.mingled.tsv (tools/unspliced_members.py). The tables above are not changed.
+  case "${RUSTLE_UNSPLICED_MEMBERS:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_UNSPLICED_MEMBERS must be 0 or 1 (got '$RUSTLE_UNSPLICED_MEMBERS')" >&2; exit 2 ;; esac
+  if [ "${RUSTLE_UNSPLICED_MEMBERS:-1}" = 1 ] && [ -s "$FAM_GTF" ] && [ -s "$OUT.fam.copies.tsv" ]; then
+    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/unspliced_members.py" "$FAM_GTF" "$FASTA" "$OUT.fam.copies.tsv" "$OUT" "$THREADS" > "$OUT.fam.unspliced.log" 2>&1 \
+      && say "families: $(tail -1 "$OUT.fam.unspliced.log") -> $OUT.fam.mingled.tsv" \
+      || say "families: WARNING the unspliced members failed (see $OUT.fam.unspliced.log); every other product is complete"
+  fi
 }
 # catalog: LEGACY (2026-09-25). gw_family_catalog's copy catalog (primaries only, span-aware POA collapse, exon-sum k11
 # edges, gamma-quasi-clique) was the O2 roster before the families stage wrote its own copy table; kept runnable for
@@ -2291,14 +2355,15 @@ merged_env() {
   printf 'bam=%s\nfasta=%s\nthreads=%s\nseed_sec=%s\nbridge=%s\n' "$(readlink -f "$BAM")" "$(readlink -f "$FASTA")" "$THREADS" \
     "$([ "$SEED_POOL" = primary ] && echo 0 || echo 1)" "$BRIDGE_MODE"
   if [ "$SEED_POOL" = all ]; then printf 'seed_pool=all\n'; fi
-  if [ "$SEED_POOL" = own ]; then printf 'seed_pool=own mapq=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}"; fi
-  if [ "${RP_ASM_OWN:-0}" = 1 ]; then printf 'seed_pool_main=own mapq=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}"; fi
+  if [ "$SEED_POOL" = own ]; then printf 'seed_pool=own mapq=%s ratio=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}" "$RP_OWN_RATIO"; fi
+  if [ "${RP_ASM_OWN:-0}" = 1 ]; then printf 'seed_pool_main=own mapq=%s ratio=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}" "$RP_OWN_RATIO"; fi
   if [ "$SEED_POOL" = good ] && [ "$SEED_RATIO" != 0.98 ]; then printf 'seed_ratio=%s\n' "$SEED_RATIO"; fi
   if [ "${RUSTLE_ONE_READ_LOCI:-}" = 0 ]; then printf 'one_read_loci=0\n'; fi
   if [ "${RUSTLE_ONE_READ_CHAINS:-}" = 0 ]; then printf 'one_read_chains=0\n'; fi
   if [ "${RUSTLE_SUPPORTED_ENDS:-3}" != 3 ]; then printf 'supported_ends=%s\n' "$RUSTLE_SUPPORTED_ENDS"; fi
   if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
   if [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" != 0 ]; then printf 'unspliced_relatives=%s\n' "$RUSTLE_UNSPLICED_RELATIVES"; fi
+  if [ "${RUSTLE_UNSPLICED_MEMBERS:-1}" != 1 ]; then printf 'unspliced_members=%s\n' "$RUSTLE_UNSPLICED_MEMBERS"; fi
   if [ "${RUSTLE_FAMILIES_ADDITIONS:-1}" != 1 ]; then printf 'families_additions=%s\n' "$RUSTLE_FAMILIES_ADDITIONS"; fi
   if [ "${RUSTLE_LOCUS_EXON_UNION:-1}" != 1 ]; then printf 'locus_exon_union=%s\n' "$RUSTLE_LOCUS_EXON_UNION"; fi
   if [ -n "$CONTIG" ]; then printf 'contig=%s\n' "$CONTIG"; fi
