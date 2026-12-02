@@ -113,7 +113,9 @@ def main():
                     fa.write(f'>PLACED_{i}\n{x}\n'); t.write(f'PLACED_{i}\t{r["group"]}\t{r["locus"]}\t.\t{len(x)}\n'); continue
                 q = median_read({k: v.query_length for k, v in rec.items()}); x = rec[q]
                 fa.write(f'>PLACED_{i}\n{x.get_forward_sequence()}\n'); t.write(f'PLACED_{i}\t{r["group"]}\t{r["locus"]}\t{q}\t{x.query_length}\n')
-        open(out + '.names', 'w').write('\n'.join(sorted(names)) + '\n'); return
+        open(out + '.names', 'w').write('\n'.join(sorted(names)) + '\n')
+        with open(out + '.bed', 'w') as w: w.writelines(f'{c}\t{lo}\t{hi}\t{g}\n' for g, (c, lo, hi) in sorted(sp.items(), key=lambda t: t[1]))          # the called loci: their reads can be fetched by region
+        return
     hidden, orig, reps, new = sys.argv[5:9]; klass = {}
     if len(sys.argv) > 9: klass = {(r['group'], r['reads']): r['class'] for r in csv.DictReader(open(sys.argv[9]), delimiter='\t')}
     spans = collections.defaultdict(list)
