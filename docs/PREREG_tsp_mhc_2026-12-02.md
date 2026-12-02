@@ -22,3 +22,5 @@ shared. A non-MHC gene passing among the newly aligned sites would surprise me.
 
 ## Current state (2026-12-02)
 Pre-registered. Seen before the run: a code check on the first 15 PTR-PPA windows (a within-genus pair, not judged here).
+
+Read (job 4534051; `r2065_tsp_mhc/realign.tsv`). A0 HOLDS (66 of 69, 0.957), A1 HOLDS (57 of 57), G1 FAILS (0 of 66: each MHC window has at least one species column). My class II prediction was wrong. Post hoc only: allele columns outnumber species columns by > 2x (and >= 3) at HLA-B human-chimp, HLA-DQA1 / -DQB1 human-bonobo and human-Bornean orangutan; outside MHC only a paralog (PSG9) and repeats the filter missed (AHNAK2, KRTAP10). The strict rule is too strict for MHC windows; any looser rule must be checked on data it was not fitted on.
