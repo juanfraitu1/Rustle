@@ -39,7 +39,8 @@ def auc(pos, neg):
 
 def spans(pre, fasta, out, repeats, which='edges'):
     """Register 2037: the whole span (introns included, repeats as N) of every locus in a spliced edge of row 2035 -> OUT.spans.fa;
-    which='spliced' (register 2068): every locus with >= 2 exons -> OUT.spliced.fa"""
+    which='spliced' (register 2069): every locus with >= 2 exons -> OUT.spliced.fa; which=FILE (register 2070): the loci listed
+    one per line in FILE -> OUT.listed.fa"""
     import pysam
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from lookalike import mask; from exon_families import union
     rp = collections.defaultdict(list)
@@ -50,10 +51,11 @@ def spans(pre, fasta, out, repeats, which='edges'):
         f = l.split('\t')
         if f[6].strip() == 'spliced': need.update(f[:2])
     fa = pysam.FastaFile(fasta)
-    with open(out + ('.spans.fa' if which == 'edges' else '.spliced.fa'), 'w') as w:
+    listed = set(open(which).read().split()) if which not in ('edges', 'spliced') else None
+    with open(out + {'edges': '.spans.fa', 'spliced': '.spliced.fa'}.get(which, '.listed.fa'), 'w') as w:
         for l in open(pre + '.loci.tsv'):
             g, c, st, rd, e = l.rstrip('\n').split('\t')
-            if (g in need) if which == 'edges' else (',' in e): a = int(e.split(',')[0].split('-')[0]); b = int(e.rsplit('-', 1)[1]); w.write(f'>{g}\n{mask(fa.fetch(c, a, b).upper(), a, rs.get(c, []), rp.get(c, []))}\n')
+            if (g in listed) if listed is not None else (g in need) if which == 'edges' else (',' in e): a = int(e.split(',')[0].split('-')[0]); b = int(e.rsplit('-', 1)[1]); w.write(f'>{g}\n{mask(fa.fetch(c, a, b).upper(), a, rs.get(c, []), rp.get(c, []))}\n')
 
 def main(pre, gtf, out, span_paf=None):
     import famtruth as F
