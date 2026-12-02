@@ -17,8 +17,9 @@ largest excess. OUT.tsv: group, loci, n_loci, slots, sequences, flag, primaries,
 --names the names of the group's primary reads (planted sets: the scorer reads the truth from them).
 --editing K (register 2011, opt-in): edited forms are folded before the count, their sites written to OUT.editing.tsv.
 It cannot tell a third allele of a hidden copy from a copy with three real alleles, and says nothing about which copy.
-# shortcut: one serial pass over the BAM and names in memory, fine for planted sets; parallel per contig before a whole sample."""
-import sys, os, argparse, collections
+One contig per process (--threads; the output does not depend on it): a sample with 23 M reads at its family loci took
+5 h 15 on one thread (register 2020)."""
+import sys, os, argparse, collections, multiprocessing
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
 import eq_classes as E, tie_table as TT, recurrence_test as R
 
@@ -65,6 +66,62 @@ def max_conflict(pats):
         for v in sorted(cand): grow(size + 1, {u for u in cand if u > v and u in adj[v]})
     grow(0, set(range(n))); return best
 
+_G = {}
+DEFER_ISO = 200          # ... and only its isoforms with this many reads (19,887 tasks, most of a few reads, cost more to hand out than to decide)
+DEFER = 5000          # reads at a locus from which its isoforms become tasks of their own (one locus with 310,000 reads and 4,158 isoforms held a whole contig for 32 of 35 minutes)
+def _isoform(job):
+    """the sequences of one isoform of one locus: job = (locus, isoform number, contig, {read: (variants, blocks)}, homopolymer
+    lengths) -> [(isoform, reads, pattern, dump line)], editing lines"""
+    import pysam
+    g, ci, c, sub, mult = job; a, meta = _G['a'], _G['meta']; seqs = []; edited = []
+    cs, _, _ = R.decide(sub, mult, a.alpha, 5, 'fold', None, None, 1000)
+    if a.editing and cs:
+        F = _G.get('F') or _G.setdefault('F', pysam.FastaFile(a.fasta))
+        cs, ed = R.fold_edited(cs, R.ag_keys(cs, lambda p: F.fetch(c, p, p + 1).upper(), meta[g][3] == '-', a.editing_change), a.editing)
+        edited += [f'{g}\t{ci}\t{c}\t{x[0] + 1}\t{meta[g][3]}\t{n}\t{m}\n' for x, n, m in ed]
+    for x in cs or ():
+        if len(x['reads']) >= a.min_seq_reads:
+            seqs.append((ci, set(x['reads']), x['pat'], f"{g}\t{ci}\t{len(sub)}\t{len(x['reads'])}\t{','.join(f'{y[0] + 1}{y[1]}{y[2]}' for y in sorted(x['pat']) if x['pat'][y]) or 'reference'}\t{','.join(f'{y[0] + 1}{y[1]}{y[2]}' for y in sorted(x['pat']))or '.'}\t{'NA' if x['p'] is None else format(x['p'], '.3g')}\t{','.join(sorted(x['reads']))}\n"))
+    return seqs, edited
+
+def _contig(c):
+    """one contig: every read of its loci (primaries + secondaries exactly tied on ms), then the sequences of each locus and
+    isoform -> loci seen, {locus: names of its primaries}, {locus: ([(isoform, reads, pattern, dump line)], editing lines)}.
+    A locus lies on one contig, so the contigs are independent; E.G_GEX / E.G_TIES come from the parent (fork)."""
+    import pysam, time
+    a, meta = _G['a'], _G['meta']; t0 = time.time()
+    reads = collections.defaultdict(dict); ln = {}; prim = collections.defaultdict(list); B = pysam.AlignmentFile(a.bam); idx = {}
+    for r in B.fetch(c):
+        if r.is_unmapped or r.is_supplementary: continue
+        q = r.query_name
+        if r.is_secondary and (E.G_TIES.get(q) is None or r.get_tag('ms') != E.G_TIES[q]): continue
+        s = E.tx_strand(r)
+        if (c, s) not in E.G_GEX: continue
+        if (c, s) not in idx: idx[(c, s)] = ([x for x, _, _ in E.G_GEX[(c, s)]], max(e - x for x, e, _ in E.G_GEX[(c, s)]))
+        ov = E.overlap_genes([(x + 1, e) for x, e in r.get_blocks()], E.G_GEX[(c, s)], *idx[(c, s)])
+        if not ov: continue
+        g = max(ov, key=lambda k: (ov[k], k))
+        if not r.is_secondary: prim[g].append(q)
+        if q not in reads[g] or r.query_alignment_length > ln[(g, q)]: reads[g][q] = (*R.variants(r), R.introns(r)); ln[(g, q)] = r.query_alignment_length
+    F = pysam.FastaFile(a.fasta); res = {}; later = []; t1 = time.time()
+    for g in sorted(reads):
+        rd = reads[g]; mult = {}; seqs = []; edited = []; tg = time.time()
+        if len(rd) < a.min_seq_reads: continue
+        for x in {x for v in rd.values() for x in v[0] if x[1] in 'ID'}:          # homopolymer length at each indel, as recurrence_test._collect_group
+            seq = F.fetch(c, max(0, x[0] - 20), x[0] + 21).upper(); i = min(20, x[0]); b = seq[i] if i < len(seq) else 'N'; u = 1; j = i + 1
+            while j < len(seq) and seq[j] == b: u += 1; j += 1
+            j = i - 1
+            while j >= 0 and seq[j] == b: u += 1; j -= 1
+            mult[x] = u
+        iso, _ = R.by_isoform({q: v[2] for q, v in rd.items()}); ti = time.time() - tg
+        for ci, ch in enumerate(sorted(iso), 1):
+            sub = {q: rd[q][:2] for q in iso[ch]}
+            if len(rd) >= DEFER and len(sub) >= DEFER_ISO: later.append((g, ci, c, sub, {x: mult[x] for v in sub.values() for x in v[0] if x in mult}))          # a large isoform of a deep locus: decided in the second pool, with the homopolymer lengths of its own sites only
+            else: sq, ed = _isoform((g, ci, c, sub, mult)); seqs += sq; edited += [(ci, l) for l in ed]
+        res[g] = (seqs, edited)
+        if time.time() - tg > 60: print(f'[locus_sequences] slow locus {g} on {c}: {len(rd)} reads, {len(iso)} isoforms, {time.time() - tg:.0f} s, of which grouping by isoform {ti:.0f} s (reading the contig took {t1 - t0:.0f} s)', file=sys.stderr, flush=True)
+    return set(reads), dict(prim), res, time.time() - t0, later
+
 def main():
     if sys.argv[1:] == ['--selftest']:
         h1, h2 = {1: True, 2: False}, {1: False, 2: True}
@@ -80,46 +137,36 @@ def main():
     ap.add_argument('--editing-change', default='AG', help='control only: fold on another change (GA, CT, TC) to count how often alleles alone make such pairs')
     a = ap.parse_args()
     import pysam
+    import time; t0 = time.time(); say = lambda m: print(f'[locus_sequences] {m} at {time.time() - t0:.0f} s', file=sys.stderr, flush=True)
     meta, sets, gl, _ = TT.tie_groups(a.gtf, a.bam, a.tab, a.threads)
+    say('tie groups')
     grp = {g: k for k, v in gl.items() for g in v}
-    reads = collections.defaultdict(dict); ln = {}; prim = collections.defaultdict(list); B = pysam.AlignmentFile(a.bam); idx = {}
-    for r in B:
-        if r.is_unmapped or r.is_supplementary: continue
-        q = r.query_name
-        if r.is_secondary and (E.G_TIES.get(q) is None or r.get_tag('ms') != E.G_TIES[q]): continue
-        c, s = r.reference_name, E.tx_strand(r)
-        if (c, s) not in E.G_GEX: continue
-        if (c, s) not in idx: idx[(c, s)] = ([x for x, _, _ in E.G_GEX[(c, s)]], max(e - x for x, e, _ in E.G_GEX[(c, s)]))
-        ov = E.overlap_genes([(x + 1, e) for x, e in r.get_blocks()], E.G_GEX[(c, s)], *idx[(c, s)])
-        if not ov: continue
-        g = max(ov, key=lambda k: (ov[k], k))
-        if not r.is_secondary: prim[g].append(q)
-        if q not in reads[g] or r.query_alignment_length > ln[(g, q)]: reads[g][q] = (*R.variants(r), R.introns(r)); ln[(g, q)] = r.query_alignment_length
-    F = pysam.FastaFile(a.fasta); cands = []; cells = collections.defaultdict(list); dump = []; pats = collections.defaultdict(list); edited = []
-    for g in sorted(reads):
-        rd = reads[g]; c = meta[g][0]; mult = {}
-        if len(rd) < a.min_seq_reads: continue
-        for x in {x for v in rd.values() for x in v[0] if x[1] in 'ID'}:          # homopolymer length at each indel, as recurrence_test._collect_group
-            seq = F.fetch(c, max(0, x[0] - 20), x[0] + 21).upper(); i = min(20, x[0]); b = seq[i] if i < len(seq) else 'N'; u = 1; j = i + 1
-            while j < len(seq) and seq[j] == b: u += 1; j += 1
-            j = i - 1
-            while j >= 0 and seq[j] == b: u += 1; j -= 1
-            mult[x] = u
-        iso, _ = R.by_isoform({q: v[2] for q, v in rd.items()})
-        for ci, ch in enumerate(sorted(iso), 1):
-            cs, _, _ = R.decide({q: rd[q][:2] for q in iso[ch]}, mult, a.alpha, 5, 'fold', None, None, 1000)
-            if a.editing and cs:
-                cs, ed = R.fold_edited(cs, R.ag_keys(cs, lambda p: F.fetch(c, p, p + 1).upper(), meta[g][3] == '-', a.editing_change), a.editing)
-                edited += [f'{g}\t{ci}\t{c}\t{x[0] + 1}\t{meta[g][3]}\t{n}\t{m}\n' for x, n, m in ed]
-            for x in cs or ():
-                if len(x['reads']) >= a.min_seq_reads:
-                    cands.append(((g, ci), set(x['reads']))); cells[g].append(ci); pats[(g, ci)].append(x['pat'])
-                    dump.append(f"{g}\t{ci}\t{len(iso[ch])}\t{len(x['reads'])}\t{','.join(f'{y[0] + 1}{y[1]}{y[2]}' for y in sorted(x['pat']) if x['pat'][y]) or 'reference'}\t{','.join(f'{y[0] + 1}{y[1]}{y[2]}' for y in sorted(x['pat']))or '.'}\t{'NA' if x['p'] is None else format(x['p'], '.3g')}\t{','.join(sorted(x['reads']))}\n")
+    _G.update(a=a, meta=meta)
+    B = pysam.AlignmentFile(a.bam); todo = sorted({c for c, _ in E.G_GEX if c in B.references}, key=lambda c: -B.get_reference_length(c)); B.close()
+    par = a.threads > 1 and len(todo) > 1; ctx = multiprocessing.get_context('fork')
+    if par:          # one contig per task, largest first; a worker is replaced after each contig so that its memory is returned
+        with ctx.Pool(min(a.threads, len(todo)), maxtasksperchild=1) as pool: parts = pool.map(_contig, todo, chunksize=1)
+    else: parts = [_contig(c) for c in todo]
+    reads = set(); prim = collections.defaultdict(list); res = {}; later = []
+    for seen, pr, rs, sec, lt in parts: reads |= seen; prim.update(pr); res.update(rs); later += lt
+    say('contigs (slowest: ' + ', '.join(f'{c} {x[3]:.0f} s' for x, c in sorted(zip(parts, todo), key=lambda t: -t[0][3])[:3]) + ')')
+    later.sort(key=lambda j: (-len(j[3]), j[0], j[1]))          # the isoforms of deep loci, largest first
+    if par and later:
+        with ctx.Pool(min(a.threads, len(later))) as pool: done = pool.map(_isoform, later, chunksize=1)
+    else: done = [_isoform(j) for j in later]
+    for (g, ci, *_), (sq, ed) in zip(later, done): res[g][0].extend(sq); res[g][1].extend((ci, l) for l in ed)
+    for g in {j[0] for j in later}: res[g][0].sort(key=lambda t: t[0]); res[g][1].sort(key=lambda t: t[0])          # back in isoform order (stable: the sequences of one isoform keep theirs)
+    say(f'{len(later)} large isoforms of deep loci')
+    cands = []; cells = collections.defaultdict(list); dump = []; pats = collections.defaultdict(list); edited = []
+    for g in sorted(res):          # the order of the serial pass: loci by name, isoforms, sequences as decided
+        for ci, rset, pat, line in res[g][0]: cands.append(((g, ci), rset)); cells[g].append(ci); pats[(g, ci)].append(pat); dump.append(line)
+        edited += [l for _, l in res[g][1]]
     if a.dump:
         with open(a.dump, 'w') as w: w.write('locus\tisoform\tisoform_reads\treads\talleles\tsites_covered\tp\tread_names\n'); w.writelines(dump)
     if a.editing:
         with open(a.out + '.editing.tsv', 'w') as w: w.write('locus\tisoform\tchrom\tsite\tstrand\treads_with_G\treads_of_the_other_form\n'); w.writelines(edited)
     n = count_classes(cands); out = collections.defaultdict(list)
+    say('classes')
     for g in sorted(set(reads) | set(prim)): out[grp.get(g, g)].append(g)
     flagged = 0
     with open(a.out + '.tmp', 'w') as w:
@@ -130,6 +177,7 @@ def main():
             s, sl = max(((x[2], 2 * x[3]) for x in per), key=lambda v: (v[0] - v[1], v[0]), default=(0, 2)); f = int(s > sl); flagged += f
             w.write(f"{k}\t{','.join(ls)}\t{nl}\t{sl}\t{s}\t{f}\t{sum(len(prim[g]) for g in ls)}\t{','.join(f'{g}:{ci}:{m}' for g, ci, m, _ in per) or '.'}" + ('\t' + ','.join(q for g in ls for q in prim[g]) if a.names else '') + '\n')
     os.replace(a.out + '.tmp', a.out)
+    say('written')
     print(f'locus_sequences: {len(out)} groups, {flagged} with more sequences than two per locus -> {a.out}')
 
 if __name__ == '__main__': main()

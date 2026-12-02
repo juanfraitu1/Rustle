@@ -292,7 +292,23 @@ def introns(r):
 
 def by_isoform(chains):
     """chains {read: intron chain} -> {full chain: [reads]}, ambiguous reads. A chain that is a contiguous piece of exactly
-    one longer chain is a shorter read of that isoform (IsoCon's end-invariance); of several, it is ambiguous."""
+    one longer chain is a shorter read of that isoform (IsoCon's end-invariance); of several, it is ambiguous.
+    The hosts of a chain are looked up through its first intron and once per distinct chain: a locus with 310,000 reads
+    and 4,158 isoforms took 20 minutes when every read was compared with every full chain (register 2020)."""
+    cnt = collections.Counter(chains.values()); at = collections.defaultdict(list)
+    for d in cnt:
+        for i, x in enumerate(d): at[x].append((d, i))          # an intron occurs once in a chain: no host is listed twice
+    def hosts(c): return [d for d in cnt if d] if not c else [d for d, i in at[c[0]] if len(d) > len(c) and d[i:i + len(c)] == c]
+    host = {c: hosts(c) for c in cnt}; full = {c for c in cnt if not host[c]}
+    one = {c: (c if c in full else h[0] if len(h) == 1 else None) for c in cnt for h in [[d for d in host[c] if d in full]]}
+    out = collections.defaultdict(list); amb = []
+    for q, c in chains.items():
+        if one[c] is None: amb.append(q)
+        else: out[one[c]].append(q)
+    return out, amb
+
+def _by_isoform_plain(chains):
+    """the definition, compared read by read (selftest only)"""
     cnt = collections.Counter(chains.values()); full = []
     def inside(a, b): return len(a) < len(b) and any(b[i:i + len(a)] == a for i in range(len(b) - len(a) + 1))
     for c in cnt:
@@ -306,6 +322,12 @@ def by_isoform(chains):
     return out, amb
 
 def selftest():
+    import random
+    rng = random.Random(2020)
+    for _ in range(300):          # the indexed grouping against the definition: same isoforms, same reads, same order
+        pool = [(k * 100, k * 100 + 50) for k in range(rng.randint(1, 7))]
+        ch = {f'r{j}': tuple(pool[a:b]) if rng.random() > 0.15 else tuple(sorted(rng.sample(pool, rng.randint(0, len(pool))))) for j in range(rng.randint(1, 40)) for a in [rng.randint(0, len(pool))] for b in [rng.randint(a, len(pool))]}
+        x, y = by_isoform(ch), _by_isoform_plain(ch); assert list(x[0].items()) == list(y[0].items()) and x[1] == y[1], (ch, x, y)
     mk = lambda pat, n, tag: {'cov': frozenset(pat), 'pat': dict(pat), 'reads': [f'{tag}{i}' for i in range(n)], 'p': None}
     s1, s2, s3 = (10, 'S', 'G'), (20, 'S', 'G'), (30, 'S', 'T'); ref = {10: 'A', 20: 'A', 30: 'C'}
     plain = mk({s1: False, s2: False, s3: False}, 9, 'p'); ed = mk({s1: True, s2: True, s3: False}, 4, 'e'); al = mk({s1: False, s2: False, s3: True}, 5, 'a'); one = mk({s1: True, s2: False, s3: True}, 3, 'o')
