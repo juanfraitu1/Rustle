@@ -52,6 +52,15 @@ def edited(seq, start, sites):
     return ''.join(out)
 assert edited('ACGTACGT', 100, ['103SA', '105IGG', '107D2', '999ST']) == 'ACATGGAC' and edited('ACGT', 0, ['2D2', '3SA']) == 'ACAT'   # the overlapped deletion is left out
 
+def window(starts, ends, sites, pad=500):
+    """the stretch of genome a contig is cut from: the cluster's linked sites (1-based) and the span of its reads' alignments
+    (5th percentile of the starts to 95th of the ends: one read that runs on does not stretch it), + pad. Register 2073,
+    development: cut at the sites +- 5 kb, a contig held 2 of a transcript's 11 exons and the models on it were pieces."""
+    s, e = sorted(starts), sorted(ends); lo, hi = min(sites) - 1, max(sites)
+    if s: lo = min(lo, s[int(0.05 * (len(s) - 1))]); hi = max(hi, e[-1 - int(0.05 * (len(e) - 1))])
+    return max(0, lo - pad), hi + pad
+assert window([100] * 19 + [5], [900] * 19 + [5000], [400, 500], 10) == (90, 910) and window([], [], [400, 500], 10) == (389, 510)
+
 def loci_spans(gtf, want):
     sp = {}
     for l in open(gtf):
@@ -108,7 +117,7 @@ def main():
                 if F:      # around the cluster's own sites: a group's reads can be read at a place far from the locus that names it
                     toks = [t for t in (r.get('rep_sites') or r['sites']).split(',') if t]; ps = [int(re.match(r'\d+', t).group()) for t in toks]
                     if not ps: continue
-                    c = sp[r['locus']][0]; lo = max(0, min(ps) - 5000); hi = min(F.get_reference_length(c), max(ps) + 5000)
+                    c = sp[r['locus']][0]; lo, hi = window([x.reference_start for x in rec.values() if x.reference_name == c], [x.reference_end for x in rec.values() if x.reference_name == c], ps); hi = min(F.get_reference_length(c), hi)
                     x = edited(F.fetch(c, lo, hi).upper(), lo, toks)
                     fa.write(f'>PLACED_{i}\n{x}\n'); t.write(f'PLACED_{i}\t{r["group"]}\t{r["locus"]}\t.\t{len(x)}\n'); continue
                 q = median_read({k: v.query_length for k, v in rec.items()}); x = rec[q]

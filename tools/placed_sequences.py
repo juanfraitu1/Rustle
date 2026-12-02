@@ -12,8 +12,8 @@ the loci's primaries, those outside the regions it was cut from).
 calls: the sequences of a locus that share at least half of the smaller one's linked sites are merged into a cluster; a
   cluster is called when it has >= --min-reads reads and its largest sequence carries >= --min-subkb linked substitutions
   per kb, in a group with >= --min-primaries primary reads (the rule of register 2010, without its truth inputs).
-reps: per called cluster a contig PLACED_i = the genome around the cluster's linked sites (first to last, +- 5 kb) with the
-  sites of its largest member sequence written in (register 2020: on HG002 with copies removed from its own assembly 0.89
+reps: per called cluster a contig PLACED_i = the genome over the cluster's linked sites and the span of its reads' alignments
+  (5th to 95th percentile, + 500 bases), with the sites of its largest member sequence written in (register 2020: on HG002 with copies removed from its own assembly 0.89
   of a removed copy's reads go to such a contig, 0.79 to a read of the cluster). --read = the old form, the cluster's read
   of median length (no genome needed). OUT_PREFIX.names = the reads with a primary on a called locus, OUT_PREFIX.bed = those
   loci. The caller aligns those reads again to reference + contigs (same minimap2 command) -> NEW.bam; fetched by region,
