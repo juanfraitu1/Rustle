@@ -2,19 +2,24 @@
 """Sequences the reference lacks, placed and re-assigned (registers 2010, 2018; O3, opt-in).
 
     placed_sequences.py calls DET.tsv DUMP.tsv OUT.calls.tsv [--min-subkb 1] [--min-reads 20] [--min-primaries 20]
-    placed_sequences.py reps  CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX [--consensus GENOME.fa]   -> OUT_PREFIX.fa, .tsv, .names
+    placed_sequences.py reps  CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX GENOME.fa | --read     -> OUT_PREFIX.fa, .tsv, .names
     placed_sequences.py table CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX.tsv NEW.bam OUT [--max-pull 0.01]
 
 DET.tsv / DUMP.tsv = bench/o2_families/locus_sequences.py OUT --names --count conflicts --dump DUMP on the loci to search.
 calls: the sequences of a locus that share at least half of the smaller one's linked sites are merged into a cluster; a
   cluster is called when it has >= --min-reads reads and its largest sequence carries >= --min-subkb linked substitutions
   per kb, in a group with >= --min-primaries primary reads (the rule of register 2010, without its truth inputs).
-reps: per called cluster the read of median length becomes a contig PLACED_i; OUT_PREFIX.names = the reads with a primary
-  on a called locus. The caller aligns those reads again to reference + contigs (same minimap2 command) -> NEW.bam.
+reps: per called cluster a contig PLACED_i = the genome around the cluster's linked sites (first to last, +- 5 kb) with the
+  sites of its largest member sequence written in (register 2020: on HG002 with copies removed from its own assembly 0.89
+  of a removed copy's reads go to such a contig, 0.79 to a read of the cluster). --read = the old form, the cluster's read
+  of median length (no genome needed). OUT_PREFIX.names = the reads with a primary on a called locus. The caller aligns
+  those reads again to reference + contigs (same minimap2 command) -> NEW.bam.
 table: OUT.placed.tsv, one row per contig: cluster reads, how many now have their primary on the contig, how many of
   those lead every other alignment by > 10 ms, the locus's other reads and how many of them the contig takes (`pull`), and
-  `call`: `apart` when pull < --max-pull (register 2018: 41 of 47 removed copies v 24 of 103 clusters where nothing was
-  removed, gorilla KB3781; the others take reads of the locus itself, as a second allele does), else `pulls_locus`.
+  `call`: `apart` when pull < --max-pull (0.01, fixed on gorilla KB3781 in register 2018; judged part of register 2020,
+  HG002: 38 of 45 removed copies v 24 of 184 clusters where nothing was removed; the others take reads of the locus itself,
+  as a second allele does), else `pulls_locus`. A read is on a contig when its ms there is ahead of everything that is no
+  contig of that locus and no sibling contig fits it better.
   `alone` when the locus has fewer than --min-other other reads: every read of the locus differs from the reference
   there, which on an individual that is not the reference is an ordinary difference between genomes; not judged.
   OUT.placed.reads.tsv.gz: read, contig, ms lead, for every read whose primary is on a contig.
@@ -72,7 +77,7 @@ def main():
     if sys.argv[1:] == ['--selftest']: return selftest()
     import argparse
     ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=('calls', 'reps', 'table')); ap.add_argument('args', nargs='+')
-    ap.add_argument('--min-subkb', type=float, default=1.0); ap.add_argument('--min-reads', type=int, default=20); ap.add_argument('--min-primaries', type=int, default=20); ap.add_argument('--max-pull', type=float, default=0.01); ap.add_argument('--min-other', type=int, default=20); ap.add_argument('--consensus', metavar='GENOME.fa', help='reps: the contig is the locus with the linked sites of the cluster written in (register 2020), not a read')
+    ap.add_argument('--min-subkb', type=float, default=1.0); ap.add_argument('--min-reads', type=int, default=20); ap.add_argument('--min-primaries', type=int, default=20); ap.add_argument('--max-pull', type=float, default=0.01); ap.add_argument('--min-other', type=int, default=20); ap.add_argument('--read', action='store_true', help='reps: the contig is the read of median length of the cluster (register 2018), not the genome with the linked sites written in')
     a = ap.parse_args(); cols = ('group', 'kind', 'primaries', 'locus', 'reads', 'subkb', 'sites', 'read_names', 'plain_names', 'rep_sites')
     if a.mode == 'calls':
         det, dump, out = a.args
@@ -80,8 +85,10 @@ def main():
         with open(out + '.tmp', 'w') as w: w.write('\t'.join(cols) + '\n'); w.writelines('\t'.join(str(r[k]) for k in cols) + '\n' for r in C)
         os.replace(out + '.tmp', out); print(f'placed_sequences: {len(C)} clusters called at {len({r["locus"] for r in C})} loci -> {out}'); return
     if a.mode == 'reps':
-        calls, gtf, bam, out = a.args
-        sys.argv = ['place_reassign.py', 'reps', calls, gtf, bam, os.devnull, out] + ([a.consensus] if a.consensus else []); import place_reassign; place_reassign.main(); return
+        if a.read and len(a.args) == 4: (calls, gtf, bam, out), genome = a.args, []
+        elif not a.read and len(a.args) == 5: calls, gtf, bam, out = a.args[:4]; genome = [a.args[4]]
+        else: sys.exit('placed_sequences reps: CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX GENOME.fa, or the first four with --read')
+        sys.argv = ['place_reassign.py', 'reps', calls, gtf, bam, os.devnull, out] + genome; import place_reassign; place_reassign.main(); return
     import pysam, place_reassign as P
     calls, gtf, bam, reps, new, out = a.args
     C = list(csv.DictReader(open(calls), delimiter='\t')); sp = P.loci_spans(gtf, {r['locus'] for r in C}); LR = P.locus_reads(bam, sp)

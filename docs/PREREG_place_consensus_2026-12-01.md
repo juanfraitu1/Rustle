@@ -67,4 +67,37 @@ rule with recall about 0.4; the paternal assembly has no X.
 
 ## Current state
 
-Registered, not run.
+Run. Outputs `r2020_place_consensus/{kb0b,h0b,h1b}.{M,C}.{fa,tsv,new.bam,score.txt,out}`; removal parts `h0/`, `h1/`.
+
+## Outcome
+
+Judged: HG002 on its paternal assembly, removal part 1; 98 copies removed, 37 with a cluster of their own in 48 clusters;
+268 null clusters.
+
+| claim | arm C | arm M | verdict |
+|---|---|---|---|
+| C1 reads of the removed copies on a contig of their copy | 100,697 of 112,959 = 0.891 (30 of 37 copies >= 70%) | 0.787 (19 of 37) | HOLDS |
+| C2 removed-copy clusters holding half of their reads | 40 of 48 (0.83) | 34 of 48 | HOLDS |
+| C3 other reads of the absorbing locus on the contig | 452 of 28,690 = 1.6% | 0.6% | HOLDS |
+| C4 C1 of C at least 0.05 above M | +0.104 | | HOLDS, my prediction wrong |
+| C5 null clusters' reads on their contig | 11,584 of 18,917 = 0.612 (131 of 268 hold half) | 0.462 (69) | HOLDS |
+| C6 pull separates removed copy from null | AUC 0.897 | 0.890 | HOLDS, my prediction wrong |
+
+Development, same measures: KB3781 part 0 (after the three fixes) C1 0.961 / 0.939, AUC 0.893 / 0.883; HG002 part 0 C1 0.871 /
+0.712, C5 0.654 / 0.445, AUC 0.899 / 0.879.
+
+Described, not a claim: at the tool's threshold (pull < 0.01, fixed on KB3781 in row 2018) `apart` holds 38 of 45 removed-copy
+clusters and 24 of 184 null clusters on the judged part. Removed copies are far more frequent here than a missing copy is in
+a real sample, so the share of `apart` calls that are copies would be lower there.
+
+By the registered rule arm C is now the default of `placed_sequences.py reps` (`--read` = arm M) and the `apart` /
+`pulls_locus` call stays. Not wired into the driver.
+
+Deviations: (1) the first HG002 preparation (jobs 4527642, 4527643) lost the reads of the family regions: three lines of
+`regions.bed` on unplaced contigs had start -1 and samtools dropped the whole file; coordinates are clamped in this row's job,
+the first development numbers on that data were discarded. (2) The repair jobs hit their 6 h limit: the family regions of
+this run hold 23 M reads per part (4.3 M on CHM13); the detector alone needs 5 h 15 on one thread. (3) The judged arms took
+5 h 11 (5.0 M reads aligned again per arm).
+
+Not shown: a blind discovery; a sample that is not its own reference (row 2019 stays unreadable); what the null clusters
+called `apart` are.
