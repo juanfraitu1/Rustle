@@ -157,8 +157,12 @@ beside it); "sequences", not copies, for the sequence count; copies are MODELED,
 - **It does not need a deeply expressed sibling;** the help comes from the family's tied reads as a whole.
 - So: borrowing works as he expects at low depth, about twofold, as a trade against precision; the layer tag marks the transcripts that rest on it.
 
+### N20. "Copies the reference lacks, or does not express" (rows 2058, 2066, 2068; page: `docs/EXTRA_COPY_EXPRESSION_2026-12-02.md`)
+- HG002 against CHM13: 30 of 293 families have an extra copy on a haplotype (row 2058, checked against DNA depth). Where the extras are units of a local array, at least 13-26 % of the family's reads must come from units CHM13 lacks (lower bound, 5 of 12 scorable families: POLR2J2/3, GTF2H2, LRRC37A, RASA4, OR2T; row 2066). Distant single extras were silent (5 of 7). The chimp T2T individual (row 2068) had too few reads to score (2 families).
+- **Say:** extra array units carry real expression that a CHM13-based assignment piles onto the reference units. **Do not say:** a genome-wide rate, that the apes agree, or that a 0 bound means silent. HG002 only; method fixed after a hand check on the same data.
+
 ### Not answered yet (say so)
-1. (answered 2026-11-25: the `ms` pool did not confirm, N2.) 2. Alleles against copies without the individual's genome. 3. The 15% of recurrent sequences in neither haplotype; X:62.25 Mb on KB3781. 4. Labels on real samples (no truth). 5. A sample that lacks or gains a copy, on planted reads. 6. Strongly supported non-canonical junctions (GOLGA6L2 / GOLGA8Q). 7. Member discovery on real data (0.23 pair precision).
+1. (answered 2026-11-25: the `ms` pool did not confirm, N2.) 2. Alleles against copies without the individual's genome. 3. The 15% of recurrent sequences in neither haplotype; X:62.25 Mb on KB3781. 4. Labels on real samples (no truth). 5. A sample that lacks or gains a copy, on planted reads. (On real data, gains: N20, HG002 only.) 6. Strongly supported non-canonical junctions (GOLGA6L2 / GOLGA8Q). 7. Member discovery on real data (0.23 pair precision).
 
 ## Current state (2026-11-03)
 
