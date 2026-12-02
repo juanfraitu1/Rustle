@@ -64,12 +64,14 @@ def walk(qlen, strand, qs, qe, ts, cs):
     return base, tpos
 
 
-def read_paf(path):
+def read_paf(path, only=None):
     """Per query: (bases, target positions) of the best primary, or None when it covers < MIN_COVER or a
     secondary scores >= TIE x the primary (a near-equal second place = possible paralog or collapse)."""
     hits = defaultdict(list)
     for line in open(path):
         f = line.rstrip('\n').split('\t')
+        if only is not None and f[0] not in only:
+            continue
         tags = dict((x[:2], x[5:]) for x in f[12:])
         hits[f[0]].append((int(tags.get('AS', 0)), tags.get('tp', 'P'), f))
     out = {}
