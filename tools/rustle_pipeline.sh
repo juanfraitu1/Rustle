@@ -122,6 +122,19 @@
 #             short-exon rewrite, near tie, label, sequence), PREFIX.provenance.transcripts.tsv (the reads behind every
 #             transcript), PREFIX.provenance.family_reads.tsv.gz. Reconstructed from the BAM and PREFIX.o2.gtf (or
 #             PREFIX.gtf); what is inferred is marked in tools/read_provenance.py.
+#   placed    OPT-IN, never in `all` (registers 2018, 2020, 2073, 2083): sequences the reference lacks at the family loci.
+#             The reads of every family copy are clustered by the differences they carry together (bench/o2_families/
+#             locus_sequences.py on the whole BAM, tools/placed_sequences.py calls); per cluster the genome over its reads,
+#             with those differences written in, becomes an extra sequence PLACED_i -> PREFIX.placed.fa; the reads of the
+#             called loci are aligned again to genome + extra sequences -> PREFIX.placed.bam, PREFIX.placed.tsv (per
+#             sequence: its cluster's reads, how many now sit on it, how many of the locus's other reads it takes = `pull`,
+#             and `call`: apart / pulls_locus / alone), PREFIX.placed.reads.tsv.gz (read, sequence, ms lead).
+#             What it is: a way to give the reads of a sequence the reference lacks a place of their own. On copies
+#             removed by hand 0.89-0.93 of their reads go there, on the individual's own reference and on another's.
+#             What it is NOT: `apart` is a removed copy under half the time, a second allele gives a sequence too, the
+#             rule calls 4 in 10 removed copies, and the transcripts of a missing copy are not modelled (a model on
+#             PLACED_i follows the nearest known copy). Needs PREFIX.fam.copies.tsv, --fasta, the run's score table,
+#             minimap2, samtools, python3 + pysam. RUSTLE_PLACED_PRESET = the minimap2 preset of the reads (-x splice:hq -uf).
 #   members   OPT-IN, never in `all` (register 1910): the relatives of every assembled locus through ALL of its reads'
 #             alignments, not only the near ties (tools/member_discovery.py; RUSTLE_MEMBERS_MIN_READS 5,
 #             RUSTLE_MEMBERS_MIN_RATIO 0.3) -> PREFIX.members.tsv (place, source locus, reads, score ratio, the assembled
@@ -2148,6 +2161,32 @@ stage_members() {
   mv -f "$OUT.members.tmp.members.tsv" "$OUT.members.tsv"; mv -f "$OUT.members.tmp.members.gtf" "$OUT.members.gtf"
   say "$(tail -1 "$OUT.members.log" | sed 's/ -> .*//') -> $OUT.members.tsv, $OUT.members.gtf"
 }
+# placed (opt-in, never in `all`; registers 2018-2083): sequences the reference lacks at the family loci, as extra sequences
+# with their reads aligned again. See the header for what the tables may and may not be read as.
+stage_placed() {
+  local gtf=${FAM_GTF:-$OUT.gtf}; [ -s "$gtf" ] || gtf=$OUT.gtf
+  { [ -s "$gtf" ] && [ -s "$OUT.fam.copies.tsv" ]; } || { echo "[rustle_pipeline] placed needs $OUT.gtf and $OUT.fam.copies.tsv (run assemble and families first)" >&2; exit 2; }
+  { [ -n "${FASTA:-}" ] && command -v minimap2 > /dev/null && command -v samtools > /dev/null; } || { echo "[rustle_pipeline] placed needs --fasta, and minimap2 and samtools on PATH" >&2; exit 2; }
+  local tab=$OUT.molecules.tsv; [ -s "$tab" ] || tab=$BAM.as_table.tsv
+  [ -s "$tab" ] || { echo "[rustle_pipeline] placed needs the run's score table ($OUT.molecules.tsv or $BAM.as_table.tsv)" >&2; exit 2; }
+  local py=${RUSTLE_PYTHON:-python3} b=$RP_DRIVER_DIR/../bench/o2_families p=$OUT.placed d=$OUT.placed.d; mkdir -p "$d"
+  local fail='{ echo "[rustle_pipeline] placed failed (see '"$p.log"'); no other product is affected" >&2; exit 1; }'
+  # the loci to search: the family copies of this run
+  awk -F'\t' 'NR==FNR { if (FNR==1) { for (i=1; i<=NF; i++) if ($i=="gene_id") c=i; next } g[$c]=1; next } match($9, /gene_id "[^"]+"/) && (substr($9, RSTART+9, RLENGTH-10) in g)' "$OUT.fam.copies.tsv" "$gtf" > "$d/loci.gtf"
+  [ -s "$d/loci.gtf" ] || { say "placed: no family copy of $OUT.fam.copies.tsv is in $gtf; nothing to search"; return 0; }
+  "$py" "$b/locus_sequences.py" "$d/loci.gtf" "$BAM" "$tab" "$FASTA" "$p.det.tsv" --names --count conflicts --dump "$p.dump.tsv" --threads "$JOB_THREADS" > "$p.log" 2>&1 || eval "$fail"
+  "$py" "$RP_DRIVER_DIR/placed_sequences.py" calls "$p.det.tsv" "$p.dump.tsv" "$p.calls.tsv" >> "$p.log" 2>&1 || eval "$fail"
+  if [ "$(wc -l < "$p.calls.tsv")" -le 1 ]; then say "placed: no cluster called at the family loci (tables $p.det.tsv, $p.calls.tsv)"; rm -f "$p.fa" "$p.bam" "$p.bam.bai" "$p.tsv" "$p.reads.tsv.gz"; return 0; fi
+  "$py" "$RP_DRIVER_DIR/placed_sequences.py" reps "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs" "$FASTA" >> "$p.log" 2>&1 || eval "$fail"
+  # the reads of the called loci, by region; then genome + extra sequences, the same alignment command as the run's
+  { samtools view -b -F 0x900 -M -L "$d/contigs.bed" "$BAM" | samtools view -b -N "$d/contigs.names" - | samtools fastq - > "$d/reads.fq"; } 2>> "$p.log" || eval "$fail"
+  cat "$FASTA" "$d/contigs.fa" > "$d/ref.fa"
+  # shellcheck disable=SC2086
+  { minimap2 -a ${RUSTLE_PLACED_PRESET:--x splice:hq -uf} --eqx -Y -N 50 -p 0.1 --secondary=yes -t "$JOB_THREADS" "$d/ref.fa" "$d/reads.fq" 2>> "$p.log" | samtools sort -@ 4 -o "$p.bam.tmp" - 2>> "$p.log" && samtools index "$p.bam.tmp"; } || eval "$fail"
+  rm -f "$d/ref.fa" "$d/reads.fq"; mv -f "$p.bam.tmp" "$p.bam"; mv -f "$p.bam.tmp.bai" "$p.bam.bai"; mv -f "$d/contigs.fa" "$p.fa"
+  "$py" "$RP_DRIVER_DIR/placed_sequences.py" table "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs.tsv" "$p.bam" "$OUT" >> "$p.log" 2>&1 || eval "$fail"
+  say "placed: $(grep -c '>' "$p.fa") sequences -> $p.fa; calls $(awk -F'\t' 'NR>1 {n[$14]++} END {for (k in n) printf "%s %d ", k, n[k]}' "$p.tsv")-> $p.tsv, $p.reads.tsv.gz, $p.bam (a sequence the reference lacks is a copy OR an allele)"
+}
 # provenance (opt-in, never in `all`; advisor's request 2026-11-23): where each read went. Reconstructed after the run from
 # the BAM and the assembly (the assembler keeps no per-read record): tools/read_provenance.py.
 stage_provenance() {
@@ -2733,7 +2772,7 @@ stage_all() {
 case "$STAGE" in
   merged) stage_merged;;
   assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; stage_assemble; if [ "$rp_oneloci" = 1 ]; then stage_ends; stage_unspliced_relatives; stage_oneloci; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
-  assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
+  assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;
   # --legacy-catalog: `assign` reads the legacy catalog, so `all` builds it; --candidates: `all` runs the (opt-in) candidates stage
