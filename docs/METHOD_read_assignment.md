@@ -106,6 +106,17 @@ HG03540; row 2095):
   below or more than 10 below. (2) My estimate before row 2094, that about 0.9% of the reads would get a set, was five
   times too low (4.6% on CHM13): a set also holds near-tied records at the right place (other copies of one array)
   and off every copy model.
+- **Four further directions, rows 2096-2099 (2026-12-04, `docs/PREREG_four_claims_2026-12-04.md`).** (1) The BAM
+  does not say which human assembly places the reads best: mean divergence against the share placed right, Spearman
+  -0.20 over 17 references (row 2096). (2) The `ms` lead is not a better confidence than MAPQ: at the number of
+  reads called clear, MAPQ keeps fewer wrong reads on 15 of 17 references (row 2097). (3) Reads per place: the EM of
+  stage `o2` is within 10% of the plain count of primaries on 6 of 8 unseen references, an equal split is worse (row
+  2098). (4) Counted at the truth's own level (an array is one place), the set of exact `ms` ties leaves 99.2-99.75%
+  of the reads at one place on all 17 references; the set within 10 `ms` 96.8-98.5% (row 2099; the place unit merges
+  arrays slightly more coarsely than the truth, 0.1-1.1% of the reads).
+- **The one statement every bar has met:** the set of exact `ms` ties is never under the primary, holds the right
+  place for 3-44% of the wrongly placed reads (>= 10% on 6 of 8 unseen references), and leaves more than 99% of the
+  reads at one place when an array counts as one place.
 - **Not tested:** sets counted at the level of the truth (two copies of one array as one place), which would need its
   own registered bar; another individual's reads; what a downstream count does with a set. Every human reference held
   today has now been seen for these arms: a further test needs new references.

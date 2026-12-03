@@ -68,3 +68,37 @@ verdicts of rows 2094 and 2095, which were registered at copy level.
 
 ## What none of the four does
 Re-place a read, change a default, or test an ape (the apes have no third genome here).
+
+## Current state (2026-12-04, jobs 4545424 tables, then the analysis alone)
+The first job built the 17 tables and its analysis step stopped on a missing import in the snapshot folder
+(infrastructure; no count was made). The analysis was rerun on the same tables with the same script.
+
+**G0: FAILS in its first part.** The copy-level shares reproduce rows 2094 / 2095 on every reference (CHM13 0.9723 and
+0.9536). But "primary's place = true place" agrees with the class RIGHT for 0.989-0.9999, under 0.999 on 13 of 17. Every
+disagreement is one way (checked on three references: 239, 1,342 and 299 reads, none the other way): the primary is
+at ANOTHER COPY OF THE SAME MERGED ARRAY where the truth table names one copy, so my place unit is coarser than the
+truth's for 0.1-1.1% of the reads. Rows 2096 and 2097 do not use places. Rows 2098 and 2099 do: their numbers stand
+under this failed gate and are to be read as "arrays merged across the two haplotypes' tables".
+
+| reference | primary right | mean `de` | AUC lead | AUC MAPQ | wrong among clear reads | same number of reads by MAPQ | misallocated: primary | EM | split 10 | one place: ties | within 10 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+
+- **Row 2096: BOTH FAIL.** R1: Spearman of the mean `de` with the share placed right -0.20 over 17 references (bar
+  -0.60; as predicted). R2: 17 families qualify, median Spearman -0.09 (bar -0.50; I predicted it would hold: wrong).
+  Reported: share of reads with a rival within 10 `ms` -0.36, mean MAPQ +0.26; the reference with the lowest `de`
+  (HG03516 maternal) is 7th of 17 by truth. The BAM does not say which human assembly places the reads best.
+- **Row 2097: BOTH FAIL (as predicted).** M1: the lead's AUC is >= MAPQ's + 0.02 on 4 of 8 new references (higher at
+  all on 6 of 8, and on 13 of 17). M2: 0 of 8; at the number of reads we call clear, MAPQ keeps FEWER wrong reads on 15
+  of 17 references. Neither confidence is better than the other; "clear" is not a better filter than MAPQ.
+- **Row 2098: BOTH FAIL (as predicted).** Q1: the EM's misallocated share is <= 0.9 x the primary's on 2 of 8 new
+  references (lower at all on 6 of 8; 0.5-2.4% of the reads are misallocated either way). Q2: 0 of 8, an equal split
+  is worse than the primary on 16 of 17. The EM did not converge in 5,000 rounds on 6 of 17 references (last step
+  2e-5 to 2.5e-4 reads a round). No quantification advantage on real reads either (row 1970 said so for planted ones).
+- **Row 2099: P2 HOLDS, P1 FAILS (as predicted), under the failed gate above.** Exact ties: 0.992-0.9975 of the reads
+  get one place on 8 of 8 new and 9 of 9 development references. Within 10 `ms`: 0.968-0.985, >= 0.98 on 3 of 8.
+
+What this adds to rows 2094 / 2095: for the set of exact `ms` ties, at the truth's own level, more than 99% of the
+reads keep one place on every one of 17 human references, and the set holds the right place for 3-44% of the wrongly
+placed reads (>= 10% on 6 of 8 unseen references, row 2095 A2). That is the one statement of "at least as good as the
+primary, and a little better" that every registered bar it was put to has met, with the place unit's caveat.
+Files: workspace `r2096_reference_choice/` (`result.txt`, one read table per reference, the scorer's snapshot).
