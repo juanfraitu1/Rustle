@@ -589,6 +589,77 @@ def ceiling(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a
     risk = B['ties or beats the primary'] + B['within 10 of the primary']
     print(f'# Z2 reads a re-ranker within 10 can break for each it can fix: {risk} / {reach} = {risk / max(1, reach):.1f}')
 
+BANDS = (0, 10, 20, 50, None)   # row 2094: `ms` below the read's best alignment that still enters the set; None = every record minimap2 reported
+
+def records(bam, by):
+    """-> {read: [(primary?, ms, place key, copy)]}; place key = the copy under the record, or (contig, start) off every copy"""
+    import pysam
+    REC = collections.defaultdict(list)
+    for r in pysam.AlignmentFile(bam, check_sq=False):
+        if r.is_unmapped or r.is_supplementary: continue
+        c = copy_at(by, r.reference_name, [tuple(b) for b in r.get_blocks()])
+        REC[r.query_name].append((not r.is_secondary, r.get_tag('ms') if r.has_tag('ms') else r.get_tag('AS'), c or (r.reference_name, r.reference_start), c))
+    return REC
+
+def set_stats(recs, cls):
+    """row 2094: recs of one read, cls(copy) -> class. -> (class of the primary, {band: (the set holds a RIGHT place, places in the set)}).
+    The set of a band = the primary and every record within `band` ms of the read's best record."""
+    pr = [x for x in recs if x[0]]
+    if not pr: return cls(None), {b: (False, 0) for b in BANDS}
+    k = cls(pr[0][3]); top = max(x[1] for x in recs); out = {}
+    for b in BANDS:
+        mem = [x for x in recs if x[0] or b is None or x[1] >= top - b]
+        out[b] = (k == 'RIGHT' or any(cls(x[3]) == 'RIGHT' for x in mem if x[3]), len({x[2] for x in mem}))
+    return k, out
+
+def set_report(N, S, name, s0=None):
+    """N = Counter of primary classes; S[band] = Counter(right, fixed, multi, places). Bars of row 2094 on the band of 10."""
+    den = N['RIGHT'] + N['WRONG'] + N['ABSENT'] + N['UNMAPPED']; nw = N['WRONG']
+    print(f'# {name}: scored {den}; primary RIGHT {N["RIGHT"]} ({N["RIGHT"] / max(1, den):.4f}), WRONG {nw}, ABSENT {N["ABSENT"]}, off a copy {N["UNMAPPED"]}; UNDEFINED {N["UNDEFINED"]} left out')
+    if s0: print(f'# {name} S0 reproduces RIGHT {s0[0]}, WRONG {s0[1]}: ' + ('HOLDS' if (N['RIGHT'], nw) == tuple(s0) else 'FAILS'))
+    print('band\tright place in the set\tshare\twrong primaries repaired\tshare of wrong\treads with one place\tshare\tmean places of the others\trepaired per read given a set')
+    for b in BANDS:
+        c = S[b]; m = c['multi']
+        print('all records' if b is None else b, c['right'], f'{c["right"] / max(1, den):.4f}', c['fixed'], f'{c["fixed"] / max(1, nw):.3f}', den - m, f'{(den - m) / max(1, den):.4f}', f'{c["places"] / max(1, m):.2f}', f'{c["fixed"] / max(1, m):.3f}', sep='\t')
+    c, a = S[10], S[None]; fx = c['fixed'] / max(1, nw); one = (den - c['multi']) / max(1, den); e10 = c['fixed'] / max(1, c['multi']); eall = a['fixed'] / max(1, a['multi'])
+    print(f'# {name} C1 wrong primaries with the right place in the set (band 10): {c["fixed"]} of {nw} = {fx:.3f} (bar >= 0.333) -> ' + ('HOLDS' if fx >= 1 / 3 else 'FAILS'))
+    print(f'# {name} C2 reads given one place (band 10): {one:.4f} (bar >= 0.98) -> ' + ('HOLDS' if one >= 0.98 else 'FAILS'))
+    print(f'# {name} C3 repaired per read given a set, band 10 against all records: {e10:.3f} / {eall:.3f} (bar >= 2 x) -> ' + ('HOLDS' if e10 >= 2 * eall and c['fixed'] else 'FAILS'))
+
+def set_add(N, S, k, st):
+    N[k] += 1
+    if k not in ('RIGHT', 'WRONG', 'ABSENT', 'UNMAPPED'): return
+    for b, (ok, n) in st.items():
+        ok = ok and k in ('RIGHT', 'WRONG'); S[b]['right'] += ok; S[b]['fixed'] += ok and k == 'WRONG'
+        if n > 1: S[b]['multi'] += 1; S[b]['places'] += n
+
+def setthird(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a_cop, b_cop, name='sample', s0=''):
+    """row 2094: the set of places of a read on a third genome (reads, truth and classes of `third`)"""
+    P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
+    CP = {'A': load_cp(a_cp), 'B': load_cp(b_cp)}; R = read_copies(ref_cop); REC = records(ref_bam, gtf_blocks(ref_gtf))
+    N = collections.Counter(); S = collections.defaultdict(collections.Counter)
+    for q in set(P['A']) | set(P['B']):
+        cand, lc = candidates(P['A'].get(q), P['B'].get(q))
+        if not cand or not any(x[0] for x in REC.get(q, ())): continue     # as `ceiling`: reads with a primary on the reference
+        set_add(N, S, *set_stats(REC[q], lambda g: best_class({classify(c, g, CP[h].get(c, ('UNDEFINED', '.')), R) for h, c in cand})))
+    set_report(N, S, name, [int(x) for x in s0.split(',')] if s0 else None)
+
+def setother(a_bam, b_bam, a_gtf, b_gtf, a_cop, b_cop, a2b, b2a, name='sample', s0=''):
+    """row 2094: the set of places on the other haplotype, reads with a clear origin (reads, truth and classes of `otherhap2`)"""
+    by = {'A': gtf_blocks(a_gtf), 'B': gtf_blocks(b_gtf)}; P = {'A': hap_primaries(a_bam, by['A']), 'B': hap_primaries(b_bam, by['B'])}
+    REC = {'A': records(a_bam, by['A']), 'B': records(b_bam, by['B'])}
+    CP = {'A': load_cp(a2b), 'B': load_cp(b2a)}; COP = {'A': read_copies(a_cop), 'B': read_copies(b_cop)}
+    LV = {h: {f[0]: f[5] for f in (l.rstrip('\n').split('\t') for l in list(open(p))[1:])} for h, p in (('A', a2b), ('B', b2a))}
+    N = collections.Counter(); S = collections.defaultdict(collections.Counter)
+    for q in set(P['A']) | set(P['B']):
+        cand, lc = candidates(P['A'].get(q), P['B'].get(q))
+        if lc != 'clear': continue
+        o, oc = cand[0]; other = 'B' if o == 'A' else 'A'
+        if LV[o].get(oc) == 'chromosome': continue
+        recs = REC[other].get(q, []) if q in P[other] else []          # a primary under MINLEN on the other haplotype is no primary, as in `otherhap2`
+        set_add(N, S, *set_stats(recs, lambda g: classify(oc, g, CP[o].get(oc, ('UNDEFINED', '.')), COP[other])))
+    set_report(N, S, name, [int(x) for x in s0.split(',')] if s0 else None)
+
 OWN_MIN, OWN_SHARE = 3, 0.2   # an individual's own allele at a copy: the base in >= 3 and >= 0.2 of the reads placed there without a rival (row 1783's thresholds)
 
 def record_diffs(r):
@@ -815,5 +886,12 @@ if __name__ == '__main__':
         assert relation(('RIGHT', 'x'), ('ARRAY', ('F', 'k', 0, 1000)), Rq).startswith('compatible') and relation(('RIGHT', 'y'), ('ARRAY', ('F', 'k', 0, 1000)), Rq) == 'two places'
         assert relation(('RIGHT', 'x'), ('RIGHT', 'y'), Rq) == 'two copies of one family' and relation(('UNDEFINED', '.'), ('RIGHT', 'y'), Rq) == 'undefined or absent'
         assert relation(('ARRAY', ('F', 'k', 0, 10)), ('ARRAY', ('F', 'k', 5, 20)), Rq) == 'same array'
+        cl_ = lambda g: {'a': 'RIGHT', 'b': 'WRONG', None: 'UNMAPPED'}[g]      # row 2094: sets
+        k_, st_ = set_stats([(True, 100, 'b', 'b'), (False, 100, 'b2', 'b'), (False, 93, 'a', 'a'), (False, 60, ('c', 5), None)], cl_)
+        assert k_ == 'WRONG' and st_[0] == (False, 2) and st_[10] == (True, 3) and st_[None] == (True, 4), st_
+        k_, st_ = set_stats([(True, 90, 'a', 'a'), (False, 100, 'b', 'b')], cl_); assert k_ == 'RIGHT' and st_[0] == (True, 2)   # the primary is always a member; the band hangs from the best record
+        assert set_stats([(False, 5, 'a', 'a')], cl_) == ('UNMAPPED', {b: (False, 0) for b in BANDS})
+        N_ = collections.Counter(); S_ = collections.defaultdict(collections.Counter); set_add(N_, S_, 'WRONG', {10: (True, 3)}); set_add(N_, S_, 'ABSENT', {10: (True, 2)}); set_add(N_, S_, 'UNDEFINED', {10: (True, 2)})
+        assert S_[10] == collections.Counter(right=1, fixed=1, multi=2, places=5) and N_['UNDEFINED'] == 1, S_
         print('selftest ok')
-    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])
+    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'setthird': setthird, 'setother': setother, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])

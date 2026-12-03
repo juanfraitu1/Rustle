@@ -7,7 +7,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | file | title | last commit | cited by |
 |---|---|---|---|
 | [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-12-03 | memory ×4 |
-| [`AUDIT_ROUNDS_2026-11.md`](AUDIT_ROUNDS_2026-11.md) | Audit rounds, November 2026 (ponytail-audit, goal: 100 rounds) | 2026-11-23 | memory ×1 |
+| [`AUDIT_ROUNDS_2026-11.md`](AUDIT_ROUNDS_2026-11.md) | Audit rounds, November 2026 (ponytail-audit, goal: 100 rounds) | 2026-12-03 | memory ×3 |
 | [`DATA.md`](DATA.md) | Datasets — what they are, where they came from, how to rebuild them | 2026-11-26 | register ×1, memory ×1 |
 | [`LEDGER_GENERAL.md`](LEDGER_GENERAL.md) | Ledger: general (handoffs, pending lists, register drafts, overviews) | 2026-11-18 | — |
 | [`LEDGER_O1.md`](LEDGER_O1.md) | Ledger: O1 (family definition, assembler, locus units) | 2026-12-02 | register ×1, memory ×2 |
@@ -28,7 +28,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
 
-## Open studies and current handoff (502)
+## Open studies and current handoff (503)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
@@ -49,6 +49,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PREREG_read_class_2026-12-03.md`](PREREG_read_class_2026-12-03.md) | PREREG row 2091: read classes and family columns as opt-in outputs of `o2` (2026-12-03) | 2026-12-03 | register ×1 |
 | [`PREREG_reference_fit_2026-12-03.md`](PREREG_reference_fit_2026-12-03.md) | PREREG row 2076: is a close assembly "close enough" per family? (2026-12-03, report only) | 2026-12-03 | register ×1, memory ×1 |
 | [`PREREG_rerank_ceiling_2026-12-03.md`](PREREG_rerank_ceiling_2026-12-03.md) | PREREG row 2088: the ceiling of re-ranking a read's alignments (2026-12-03, report) | 2026-12-03 | register ×1, memory ×1 |
+| [`PREREG_set_assignment_2026-12-03.md`](PREREG_set_assignment_2026-12-03.md) | PREREG row 2094: a read gets the set of places it cannot tell apart (2026-12-03) | uncommitted | register ×1 |
 | [`PREREG_smn_mix_2026-12-03.md`](PREREG_smn_mix_2026-12-03.md) | PREREG row 2093 (check): is the SMN mix on the graph page in HG002's own genome? (2026-12-03; goal step 3) | 2026-12-03 | register ×1 |
 | [`PREREG_switches_real_2026-12-03.md`](PREREG_switches_real_2026-12-03.md) | PREREG row 2092: the two opt-in switches through the driver on deep real samples (2026-12-03; goal step 2) | 2026-12-03 | register ×1 |
 | [`PREREG_tied_or_decidable_2026-12-03.md`](PREREG_tied_or_decidable_2026-12-03.md) | PREREG row 2090: reads with no difference at all belong to every place; the rest is the pool (2026-12-03) | 2026-12-03 | register ×1, memory ×1 |
