@@ -752,7 +752,7 @@ def readtab(out, a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_
     CP = {'A': load_cp(a_cp), 'B': load_cp(b_cp)}; R = read_copies(ref_cop); REC = feat_records(ref_bam, gtf_blocks(ref_gtf))
     COP = {'A': read_copies(a_cop), 'B': read_copies(b_cop)}; of, truth = place_fn(R, (CP['A'], CP['B']))
     with open(out, 'w') as o:
-        print('read', 'family', 'class', 'true_place', 'mapq', 'de', 'lead', 'copies_tied', 'copies_within10', 'places', sep='\t', file=o)
+        print('read', 'family', 'class', 'true_place', 'mapq', 'de', 'lead', 'copies_tied', 'copies_within10', 'places', 'primary_copy', sep='\t', file=o)
         for q in sorted(set(P['A']) | set(P['B'])):
             cand, lc = candidates(P['A'].get(q), P['B'].get(q)); recs = REC.get(q, ())
             pr = [x for x in recs if x[0]]
@@ -765,7 +765,7 @@ def readtab(out, a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_
             for x in [p] + [x for x in recs if not x[0] and x[1] >= top - 10]:
                 pl = of(x[3]) if x[3] else x[2]; mem[pl] = min(mem.get(pl, 99), top - x[1])
             print(q, COP[cand[0][0]][cand[0][1]][0], k, tp.pop() if len(tp) == 1 else '.', p[12], p[6], p[1] - max(other) if other else 999,
-                  len({x[2] for x in recs if x[0] or x[1] >= top}), len({x[2] for x in recs if x[0] or x[1] >= top - 10}), ','.join(f'{a}|{g}' for a, g in mem.items()), sep='\t', file=o)
+                  len({x[2] for x in recs if x[0] or x[1] >= top}), len({x[2] for x in recs if x[0] or x[1] >= top - 10}), ','.join(f'{a}|{g}' for a, g in mem.items()), p[3] or '.', sep='\t', file=o)
 
 def auc(score, bad):
     """probability that a rightly placed read has a higher score than a wrongly placed one (ties count half)"""
@@ -874,6 +874,53 @@ def panelceil(*tables):
     for b, txt in (('V1', '>= 1/3 of the wrong primaries are right on most other references'), ('V2', 'right primaries that are wrong on most others <= half of the recoverable ones')):
         new = [ok for g, ok in V[b] if g == 'new']; dev = [ok for g, ok in V[b] if g == 'dev']
         print(f'# 2100 {b} {txt}: new {sum(new)} of {len(new)} (bar >= 6 of 8) -> ' + ('HOLDS' if sum(new) >= 6 else 'FAILS') + f'; development {sum(dev)} of {len(dev)}')
+
+def vote_one(votes, npanel, frac):
+    """row 2101: the places the panel's references carry over for one read -> the place to move to, or None. At least half
+    of the panel must vote, and one place must hold more than `frac` of the votes."""
+    if not votes or 2 * len(votes) < npanel: return None
+    k, n = collections.Counter(votes).most_common(1)[0]
+    return k if n > frac * len(votes) else None
+
+def panelvote(name, t_cop, t_tab, a_cp, b_cp, *panel):
+    """row 2101: a vote across separately mapped references. panel = NAME=read table,counterpart table of NAME's copies on the
+    target. A read's primary copy on each panel reference is carried to the target's place by that table; the read moves
+    when the vote names another place than the target's primary. Scored against the read's true place (a_cp, b_cp: the
+    individual's tables on the target, used for the truth's units only)."""
+    R = read_copies(t_cop); ofT, _ = place_fn(R, (load_cp(a_cp), load_cp(b_cp)))
+    P = [(a.split('=', 1)[0], *a.split('=', 1)[1].split(',')) for a in panel]; CPS = [load_cp(cp) for _, _, cp in P]
+    ofP, trP = place_fn(R, CPS); members = collections.defaultdict(set)
+    for g in R: members[ofP(g)].add(ofT(g))
+    L = []                                               # per panel reference: read -> place on the target, or ABSENT
+    for (nm, tab, _), CP in zip(P, CPS):
+        d = {}
+        for f in (l.rstrip('\n').split('\t') for l in list(open(tab))[1:]):
+            row = CP.get(f[10])
+            if row is None or row[0] == 'UNDEFINED': continue
+            d[f[0]] = 'ABSENT' if row[0] == 'ABSENT' else trP(row)
+        L.append(d)
+    n = len(P); N = collections.Counter(); A = {fr: collections.Counter() for fr in ('2/3', '1/2')}; FL = collections.Counter(); voters = 0
+    for f in (l.rstrip('\n').split('\t') for l in list(open(t_tab))[1:]):
+        q, k, tp, pc = f[0], f[2], f[3], f[10]
+        if k not in ('RIGHT', 'WRONG', 'ABSENT', 'UNMAPPED'): continue
+        N[k] += 1; got = [d[q] for d in L if q in d]; votes = [x for x in got if x and x != 'ABSENT']; voters += 2 * len(votes) >= n
+        cur = ofP(pc) if pc != '.' else None
+        for fr, x in (('2/3', 2 / 3), ('1/2', 1 / 2)):
+            mv = vote_one(votes, n, x)
+            if mv is None or mv == cur: continue
+            ok = tp != '.' and tp in members[mv]; A[fr]['moved'] += 1
+            A[fr]['fixed'] += ok and k != 'RIGHT'; A[fr]['broken'] += k == 'RIGHT' and not ok; A[fr]['fixed wrong-class'] += ok and k == 'WRONG'
+        if 2 * len(got) >= n and 2 * sum(x == 'ABSENT' for x in got) > len(got): FL[k] += 1
+    den = sum(N.values()); nw = N['WRONG']
+    print(f'# {name}: panel {n}; reads {den}; primary RIGHT {N["RIGHT"]} ({N["RIGHT"] / den:.4f}), WRONG {nw}, absent or off a copy {den - N["RIGHT"] - nw}; reads with at least half the panel voting {voters} ({voters / den:.3f})')
+    for fr, c in A.items():
+        after = (N['RIGHT'] + c['fixed'] - c['broken']) / den
+        print(f'# {name} vote > {fr}: moved {c["moved"]}, fixed {c["fixed"]} ({c["fixed wrong-class"]} of the {nw} wrong primaries = {c["fixed wrong-class"] / max(1, nw):.3f}), broken {c["broken"]}; right after {after:.4f} ({after - N["RIGHT"] / den:+.4f})')
+    c = A['2/3']; after = (N['RIGHT'] + c['fixed'] - c['broken']) / den
+    w1 = c['fixed'] >= 2 * c['broken'] and c['fixed wrong-class'] >= 0.2 * nw; w2 = after - N['RIGHT'] / den >= 0.001
+    print(f'# {name} W1 fixed >= 2 x broken and >= 0.20 of the wrong primaries: ' + ('HOLDS' if w1 else 'FAILS') + '; W2 right share +0.001 or more: ' + ('HOLDS' if w2 else 'FAILS'))
+    fl = sum(FL.values())
+    print(f'# {name} reported, flag "most of the panel says the target lacks the copy": {fl} reads; ' + ', '.join(f'{k} {v}' for k, v in FL.most_common()))
 
 def setthird(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a_cop, b_cop, name='sample', s0=''):
     """row 2094: the set of places of a read on a third genome (reads, truth and classes of `third`)"""
@@ -1150,5 +1197,7 @@ if __name__ == '__main__':
         assert errors_at([60, 60, 0, 0], [0, 1, 1, 1], 2) == 1.0 and errors_at([60, 60, 0, 0], [0, 1, 1, 0], 3) == 1.5 and errors_at([5, 4, 3], [1, 0, 0], 1) == 1.0
         pc_ = panel_counts({'T': {'a': 'WRONG', 'b': 'RIGHT', 'c': 'WRONG', 'd': 'RIGHT'}, 'x': {'a': 'RIGHT', 'b': 'WRONG', 'c': 'RIGHT'}, 'y': {'a': 'RIGHT', 'b': 'WRONG', 'c': 'WRONG'}, 'z': {'a': 'ABSENT', 'b': 'WRONG'}}, 'T')   # row 2100
         assert pc_ == collections.Counter({('WRONG', 'right on most others'): 1, ('RIGHT', 'wrong on most others'): 1, ('WRONG', 'mixed'): 1, ('RIGHT', 'too few references'): 1}), pc_
+        assert vote_one(['a'] * 7 + ['b'] * 3, 16, 2 / 3) == 'a' and vote_one(['a'] * 6 + ['b'] * 4, 16, 2 / 3) is None and vote_one(['a'] * 6 + ['b'] * 4, 16, 1 / 2) == 'a'   # row 2101
+        assert vote_one(['a'] * 7, 16, 1 / 2) is None and vote_one([], 16, 1 / 2) is None      # fewer than half of the panel vote
         print('selftest ok')
-    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'setthird': setthird, 'setother': setother, 'readtab': readtab, 'readstat': readstat, 'panelceil': panelceil, 'setmodel': setmodel, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])
+    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'setthird': setthird, 'setother': setother, 'readtab': readtab, 'readstat': readstat, 'panelceil': panelceil, 'panelvote': panelvote, 'setmodel': setmodel, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])
