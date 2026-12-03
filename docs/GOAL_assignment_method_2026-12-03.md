@@ -1,16 +1,15 @@
 # GOAL: one method the advisor can read and the pipeline can run (written 2026-12-03 for `/goal`)
 
 ## Current state
-Not started. What exists, all from 2026-12-02 / 03 (rows 2074-2091):
-- Results: a close assembly places 97-99.5% of a human's family reads where the own genome does (rows 2079, 2085, 2086);
-  per-read re-assignment loses to the primary on both truths (rows 2088-2090); copy label `supported` holds on planted
-  data (rows 2074, 2075).
-- Pipeline, opt-in, default unchanged: `RUSTLE_O2_PSV=1` (row 2075), `RUSTLE_O2_READ_CLASS=1` (row 2091).
-- Pages: "Extra copy expression" and "Reads on two gene copies" (private artifacts), a page draft on the close assembly
-  (`r2085_one_rule/page_draft`). None seen rendered by me; none in `advisor_share`.
-- Documents: N22 of `docs/ADVISOR_QUESTIONS.md` (rows 2088-2091 not in it yet), two HANDCHECK documents,
-  `docs/GOAL_close_assembly_2026-12-03.md`.
-- Uncommitted: rows 2080-2091 and everything above since commit cc92d067.
+ALL FIVE STEPS DONE 2026-12-03, committed and pushed; the share folder is prepared and NOT synced (waits for the user).
+- Step 1: committed 8f47b2e2.
+- Step 2 = row 2092: both switches through the driver on HG002 and gorilla KB3781; off = byte-identical; both tools refuse
+  alignments without = / X.
+- Step 3 = row 2093: the SMN mix is one of HG002's four SMN copies (confirmed); every page seen rendered at desktop and
+  phone width with the headless browser, two layout faults fixed on the graph page.
+- Step 4: `docs/METHOD_read_assignment.md`; N22 updated and pointing to it.
+- Step 5: page "Assigning reads to gene copies" (private artifact); folder `advisor_share/read_assignment_2026-12-03/`.
+Left as the user's call: the sync; either switch as a default; HLA in or out of the family set.
 
 ## Goal
 Turn this into one method, written once, that runs through the pipeline on real samples and that the advisor can follow
