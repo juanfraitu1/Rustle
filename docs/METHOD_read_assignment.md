@@ -12,6 +12,8 @@ on either of two truths. So the method does not re-assign reads. It keeps the pr
 reads are clear, shared between identical places, or contested; copies are labelled by what supports them; families are
 flagged by how contested their reads are; inside a tandem array a read is assigned to the array, not to a unit; and
 sequences that recur in the reads and match no copy are reported as candidates for what the reference lacks.
+Reporting a read's near-tied places as a set recovers the right place for part of the wrongly placed reads, but
+not sharply enough for a claim over the primary (rows 2094, 2095; section "Can we claim more than the primary?").
 
 ## The procedure
 
@@ -63,6 +65,51 @@ their copy's place cannot be defined. Steps 5 and 8 name their own samples.
   in the gorilla. Whether that is a real difference between the two genomes or our human gene models missing the copy is
   not settled.
 
+## Can we claim more than the primary? Sets of places (rows 2094, 2095)
+
+**Question (user, 2026-12-03):** what would let us say Rustle assigns reads to copies at least slightly better than
+minimap2. Choosing ONE place better than the primary is closed (table below). What was tested instead: give a read the
+SET of places it cannot tell apart, the primary always among them. A set can only add a right place; it is never
+under the primary. The price is that some reads get about two places instead of one.
+
+**Verdict: no claim of the registered kind is earned.** Two registered tests, both not confirmed.
+
+| set | wrong primaries that have the right place in the set | reads given about two places | registered bars | outcome |
+|---|---|---|---|---|
+| exact `ms` ties (primary + records at the read's best `ms`) | 3-44% | 1-3% | repaired >= 10% and >= 98% of reads at one place, each on 6 of 8 unseen haplotypes | repaired HOLDS (6 of 8); one place FAILS (4 of 8). Row 2095 |
+| within 10 `ms` of the best | 8-86% (17-90% on the first eight) | 4-7% | repaired >= 1/3, >= 98% at one place, on 6 of 8; both apes | repaired HOLDS on 7 of 8 humans and the gorilla, FAILS on the chimpanzee (15%); one place FAILS on 8 of 8 humans. Row 2094 |
+| chosen by a model on the record's other fields (`ms`, AS, NM, `de`, `cm` minimizers, `s1`, clipping, CIGAR shape with = / X) | within -4 to +6 points of exact ties | as exact ties | >= 10 points over exact ties on 6 of 8 | FAILS on 8 of 8. Row 2095 |
+| every record minimap2 reported | 98% (CHM13) | 95% | reference arm | 2-16 x fewer repairs per read given a set than the band of 10. Row 2094 |
+
+Right place reported, primary against set, on the eight haplotypes no rule was shaped on (HG00621, HG01106, HG02148,
+HG03540; row 2095):
+
+| reference | primary | exact ties | within 10 | reads at one place, exact ties | within 10 |
+|---|---|---|---|---|---|
+| HG00621 maternal | 0.9896 | 0.9908 | 0.9945 | 0.975 | 0.940 |
+| HG00621 paternal | 0.9875 | 0.9880 | 0.9898 | 0.969 | 0.936 |
+| HG01106 maternal | 0.9918 | 0.9934 | 0.9954 | 0.990 | 0.944 |
+| HG01106 paternal | 0.9644 | 0.9651 | 0.9662 | 0.974 | 0.942 |
+| HG02148 maternal | 0.9909 | 0.9943 | 0.9959 | 0.990 | 0.962 |
+| HG02148 paternal | 0.9881 | 0.9922 | 0.9971 | 0.986 | 0.933 |
+| HG03540 maternal | 0.9708 | 0.9729 | 0.9751 | 0.970 | 0.925 |
+| HG03540 paternal | 0.9923 | 0.9941 | 0.9969 | 0.985 | 0.956 |
+
+- **May be said:** for a third to a half of the reads minimap2's primary places wrongly (median of the human
+  references; it ranges from 8% to 90%), the right place is among the alignments within 10 `ms` of the best, which
+  stage `o2` keeps and reports (the tie table, `RUSTLE_O2_READ_CLASS=1`). Reporting them costs 4-7% of the family
+  reads a second place. This is what the primary hides, read off minimap2's own records.
+- **May not be said:** that Rustle assigns reads to copies better than minimap2; that nearly every read still gets one
+  place; that the gain holds in the chimpanzee; that the CIGAR, = / X or minimizer tags add to `ms`.
+- **Two corrections of what was believed before these rows.** (1) "minimap2 struggles mostly in fully tied reads":
+  on this truth only 3-44% of the wrong primaries are exact `ms` ties with the right place; most have it a few `ms`
+  below or more than 10 below. (2) My estimate before row 2094, that about 0.9% of the reads would get a set, was five
+  times too low (4.6% on CHM13): a set also holds near-tied records at the right place (other copies of one array)
+  and off every copy model.
+- **Not tested:** sets counted at the level of the truth (two copies of one array as one place), which would need its
+  own registered bar; another individual's reads; what a downstream count does with a set. Every human reference held
+  today has now been seen for these arms: a further test needs new references.
+
 ## What was tried and is closed
 
 | idea | result | rows |
@@ -72,6 +119,8 @@ their copy's place cannot be defined. Steps 5 and 8 name their own samples.
 | Write the individual's own variants into the reference | fixed 9, broke 123 | 2053 |
 | Add other humans' haplotypes as extra paths | their copies attract reads the own genome places elsewhere | 2033 |
 | Choose among near-tied alignments by fewest differences, or with the individual's own alleles not counted | 66.9% and 66.0% right against the primary's 69.4% on the reads with something to go on | 2089, 2090 |
+| Give a read the set of its near-tied places, as a claim over the primary | the right place is often in the set, but 1-7% of the reads get a set; registered bars not met | 2094, 2095 |
+| Choose the members of that set with the other fields of the BAM record (AS, NM, `de`, `cm`, `s1`, clipping, CIGAR shape) | no better than exact `ms` ties on 8 of 8 unseen haplotypes | 2095 |
 | A family-wide error background for the sequence test | marks real sequences more often than false ones (22% against 16%) | 2071 |
 | A "contradicted" label for copies | a third of real copies called contradicted; fails on unseen planted data too | 2074, 2075 |
 | Copy number difference as the predictor of where a reference fails | not concentrated there | 2076 |
