@@ -28,6 +28,20 @@ def shape(cigartuples, reverse):
     c = [(op, 0 if op == 3 else n) for op, n in cigartuples]
     return tuple(reversed(c)) if reverse else tuple(c)
 
+def no_eqx(cigars):
+    """True when the alignments carry M and no = / X: match and mismatch cannot be told apart (the file was not written with --eqx)"""
+    ops = {op for c in cigars for op, _ in c}
+    return 0 in ops and not ops & {7, 8}
+
+def check_eqx(bam, n=2000):
+    import pysam
+    cg = []
+    for r in pysam.AlignmentFile(bam).fetch(until_eof=True):
+        if r.is_unmapped or not r.cigartuples: continue
+        cg.append(r.cigartuples)
+        if len(cg) >= n: break
+    if no_eqx(cg): sys.exit(f'{os.path.basename(sys.argv[0])}: {bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx (the pipeline stage `map` writes them). Nothing written.')
+
 def classify(recs):
     """recs {locus: (ms, is_primary, shape)} of one read -> (class, primary locus, identical loci, different loci) or None"""
     pr = [(l, v) for l, v in recs.items() if v[1]]
@@ -64,6 +78,7 @@ def fetch(job):
 
 def main(gtf, bam, ties, out, threads):
     from multiprocessing import Pool
+    check_eqx(bam)
     L = loci_of(gtf); at = collections.defaultdict(set)
     with gzip.open(ties, 'rt') as f:
         for l in f:
@@ -103,6 +118,7 @@ def selftest():
     assert classify({'A': (100, True, a), 'B': (95, False, b)}) == ('contested', 'A', [], ['B'])
     assert classify({'A': (100, True, a), 'B': (100, False, c), 'C': (93, False, b)}) == ('shared_contested', 'A', ['B'], ['C'])
     assert classify({'A': (100, True, a), 'B': (80, False, b)}) is None and classify({'B': (80, False, b)}) is None   # out of the band; no primary on a locus
+    assert no_eqx([((0, 50), (3, 100), (0, 20))]) and not no_eqx([((7, 50), (8, 1))]) and not no_eqx([((4, 5), (7, 9))]) and not no_eqx([])
     print('read_class selftest ok')
 
 if __name__ == '__main__':

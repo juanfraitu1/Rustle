@@ -53,6 +53,20 @@ def votes(recs):
                     s, e, r = runs[i]; out.append(((a, b), w, r - (qp - s) if rev else r + (qp - s)))
     return out
 
+def no_eqx(cigars):
+    """True when the alignments carry M and no = / X: match and mismatch cannot be told apart (the file was not written with --eqx)"""
+    ops = {op for c in cigars for op, _ in c}
+    return 0 in ops and not ops & {7, 8}
+
+def check_eqx(bam, n=2000):
+    import pysam
+    cg = []
+    for r in pysam.AlignmentFile(bam).fetch(until_eof=True):
+        if r.is_unmapped or not r.cigartuples: continue
+        cg.append(r.cigartuples)
+        if len(cg) >= n: break
+    if no_eqx(cg): sys.exit(f'{os.path.basename(sys.argv[0])}: {bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx (the pipeline stage `map` writes them). Nothing written.')
+
 def labels(pairs_shared, V, NR=None):
     """pairs_shared: set of locus pairs sharing >= 1 read; V {(pair, winner, refpos): number of reads} -> {locus: (label, detail)}"""
     rec = collections.defaultdict(bool); cov = set()
@@ -98,6 +112,7 @@ def fetch(job):
 
 def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
     from multiprocessing import Pool
+    check_eqx(bam)
     L = loci_of(gtf); at = collections.defaultdict(set)
     with gzip.open(ties, 'rt') as f:
         for l in f:
@@ -226,6 +241,7 @@ if __name__ == '__main__':
         globals()['RULE'] = 2; NR = collections.Counter({(('A', 'B'), 'A'): 6, (('A', 'C'), 'A'): 6, (('A', 'C'), 'C'): 1})
         g2 = labels({('A', 'B'), ('A', 'C')}, {(('A', 'B'), 'A', 50): 6, (('A', 'C'), 'A', 50): 6, (('A', 'C'), 'C', 70): 1}, NR)
         assert g2['B'][0] == 'contradicted' and g2['C'][0] == 'weak' and g2['A'][0] == 'supported', g2  # one stray vote = not contradicted
+        assert no_eqx([((0, 50), (3, 100), (0, 20))]) and not no_eqx([((7, 50), (8, 1))]) and not no_eqx([])
         print('selftest ok')
     elif a[0] == 'column': label(a[1], a[2], a[3], a[4], int(a[5]) if len(a) > 5 else 8, None, True)
     elif a[0] == 'label': label(a[1], a[2], a[3], a[4], int(a[5]) if len(a) > 5 else 8, set(a[6].split(',')) if len(a) > 6 else None)
