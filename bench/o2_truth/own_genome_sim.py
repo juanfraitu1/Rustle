@@ -846,6 +846,35 @@ def readstat(*tables):
         new = [ok for g, ok in V[b] if g == 'new']; dev = [ok for g, ok in V[b] if g == 'dev']
         print(f'# {row} {b} {txt}: new {sum(new)} of {len(new)} (bar >= 6 of 8) -> ' + ('HOLDS' if sum(new) >= 6 else 'FAILS') + f'; development {sum(dev)} of {len(dev)}')
 
+def panel_counts(cls, target):
+    """row 2100: cls = {reference: {read: class}} -> Counter for one target. A read counts when at least half of the other
+    references score it (RIGHT / WRONG / ABSENT / off a copy); `most` = more than half of those that do."""
+    others = [r for r in cls if r != target]; C = collections.Counter()
+    for q, k in cls[target].items():
+        ks = [cls[r][q] for r in others if q in cls[r]]
+        if 2 * len(ks) < len(others): C[k, 'too few references'] += 1; continue
+        right = sum(x == 'RIGHT' for x in ks); wrong = sum(x == 'WRONG' for x in ks)
+        C[k, 'right on most others' if 2 * right > len(ks) else 'wrong on most others' if 2 * wrong > len(ks) else 'mixed'] += 1
+    return C
+
+def panelceil(*tables):
+    """row 2100: the ceiling of a vote across separately mapped references, from the read tables of rows 2096-2099.
+    Arguments GROUP:NAME=table; bars on the `new` targets, the panel is every other reference."""
+    DEN = ('RIGHT', 'WRONG', 'ABSENT', 'UNMAPPED'); cls = {}; grp = {}
+    for a in tables:
+        g, rest = a.split(':', 1); name, path = rest.split('=', 1); grp[name] = g
+        cls[name] = {f[0]: f[2] for f in (l.rstrip('\n').split('\t') for l in list(open(path))[1:]) if f[2] in DEN}
+    print('group\ttarget\treads\tprimary right\twrong primaries\tof them right on most others\tshare\tright primaries wrong on most others\tat risk per recoverable\tright place if every recoverable read were moved and every read at risk lost\tabsent or off a copy\tof them right on most others')
+    V = collections.defaultdict(list)
+    for t in cls:
+        C = panel_counts(cls, t); n = len(cls[t]); nr = sum(v for (k, _), v in C.items() if k == 'RIGHT'); nw = sum(v for (k, _), v in C.items() if k == 'WRONG')
+        rec = C['WRONG', 'right on most others']; risk = C['RIGHT', 'wrong on most others']; na = n - nr - nw; arec = C['ABSENT', 'right on most others'] + C['UNMAPPED', 'right on most others']
+        V['V1'].append((grp[t], 3 * rec >= nw)); V['V2'].append((grp[t], 2 * risk <= rec and rec > 0))
+        print(grp[t], t, n, f'{nr / n:.4f}', nw, rec, f'{rec / max(1, nw):.3f}', risk, f'{risk / max(1, rec):.2f}', f'{(nr + rec - risk) / n:.4f}', na, arec, sep='\t')
+    for b, txt in (('V1', '>= 1/3 of the wrong primaries are right on most other references'), ('V2', 'right primaries that are wrong on most others <= half of the recoverable ones')):
+        new = [ok for g, ok in V[b] if g == 'new']; dev = [ok for g, ok in V[b] if g == 'dev']
+        print(f'# 2100 {b} {txt}: new {sum(new)} of {len(new)} (bar >= 6 of 8) -> ' + ('HOLDS' if sum(new) >= 6 else 'FAILS') + f'; development {sum(dev)} of {len(dev)}')
+
 def setthird(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a_cop, b_cop, name='sample', s0=''):
     """row 2094: the set of places of a read on a third genome (reads, truth and classes of `third`)"""
     P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
@@ -1119,5 +1148,7 @@ if __name__ == '__main__':
         assert tr_(('ARRAY', ('F', 'k', 0, 1000))) == of_('x') and tr_(('RIGHT', 'y')) == 'y' and tr_(('ABSENT', '.')) is None
         assert auc([3, 2, 1, 0], [0, 0, 1, 1]) == 1.0 and auc([1, 1, 1, 1], [0, 1, 0, 1]) == 0.5 and abs(spearman([1, 2, 3], [9, 5, 1]) + 1) < 1e-9
         assert errors_at([60, 60, 0, 0], [0, 1, 1, 1], 2) == 1.0 and errors_at([60, 60, 0, 0], [0, 1, 1, 0], 3) == 1.5 and errors_at([5, 4, 3], [1, 0, 0], 1) == 1.0
+        pc_ = panel_counts({'T': {'a': 'WRONG', 'b': 'RIGHT', 'c': 'WRONG', 'd': 'RIGHT'}, 'x': {'a': 'RIGHT', 'b': 'WRONG', 'c': 'RIGHT'}, 'y': {'a': 'RIGHT', 'b': 'WRONG', 'c': 'WRONG'}, 'z': {'a': 'ABSENT', 'b': 'WRONG'}}, 'T')   # row 2100
+        assert pc_ == collections.Counter({('WRONG', 'right on most others'): 1, ('RIGHT', 'wrong on most others'): 1, ('WRONG', 'mixed'): 1, ('RIGHT', 'too few references'): 1}), pc_
         print('selftest ok')
-    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'setthird': setthird, 'setother': setother, 'readtab': readtab, 'readstat': readstat, 'setmodel': setmodel, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])
+    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'setthird': setthird, 'setother': setother, 'readtab': readtab, 'readstat': readstat, 'panelceil': panelceil, 'setmodel': setmodel, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])

@@ -16,7 +16,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`METHOD_read_assignment.md`](METHOD_read_assignment.md) | Assigning reads to the copies of a multi-copy family: the method and what supports it | 2026-12-04 | memory ×1 |
 | [`MODULE_STATUS.md`](MODULE_STATUS.md) | Module status — what is SHIPPED vs what was TRIED | 2026-11-19 | — |
 | [`MULTICOPY_MODE.md`](MULTICOPY_MODE.md) | Multi-copy mode: assembling the copies of known gene families | 2026-11-26 | memory ×4 |
-| [`NEGATIVE_RESULTS_REGISTER.md`](NEGATIVE_RESULTS_REGISTER.md) | REGISTER OF NEGATIVE RESULTS (full: archive/2026-11/NEGATIVE_RESULTS_REGISTER.md:1) | 2026-12-03 | memory ×5 |
+| [`NEGATIVE_RESULTS_REGISTER.md`](NEGATIVE_RESULTS_REGISTER.md) | REGISTER OF NEGATIVE RESULTS (full: archive/2026-11/NEGATIVE_RESULTS_REGISTER.md:1) | 2026-12-04 | memory ×5 |
 | [`O2_FAMILY_BENCHMARK.md`](O2_FAMILY_BENCHMARK.md) | O2: known gene families across tools, on planted and real reads | 2026-11-24 | register ×1, memory ×2 |
 | [`PAN_FAMILY_SPLICING.md`](PAN_FAMILY_SPLICING.md) | Family copies across six apes: copy ages and splicing by lineage | 2026-12-03 | memory ×2 |
 | [`PARKED.md`](PARKED.md) | Parked items (to pick up later, on any cluster) | 2026-11-19 | memory ×2 |
@@ -28,11 +28,12 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
 
-## Open studies and current handoff (505)
+## Open studies and current handoff (506)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
-| [`PREREG_four_claims_2026-12-04.md`](PREREG_four_claims_2026-12-04.md) | PREREG rows 2096-2099: four ways to say more than "the primary", none of them re-placing a read (2026-12-04) | uncommitted | register ×4 |
+| [`PREREG_four_claims_2026-12-04.md`](PREREG_four_claims_2026-12-04.md) | PREREG rows 2096-2099: four ways to say more than "the primary", none of them re-placing a read (2026-12-04) | 2026-12-04 | register ×4, memory ×1 |
+| [`PREREG_panel_vote_ceiling_2026-12-04.md`](PREREG_panel_vote_ceiling_2026-12-04.md) | PREREG row 2100: the ceiling of a vote across separately mapped references (2026-12-04, step 0) | uncommitted | register ×1 |
 | [`GOAL_assignment_method_2026-12-03.md`](GOAL_assignment_method_2026-12-03.md) | GOAL: one method the advisor can read and the pipeline can run (written 2026-12-03 for `/goal`) | 2026-12-03 | register ×1, memory ×1 |
 | [`GOAL_close_assembly_2026-12-03.md`](GOAL_close_assembly_2026-12-03.md) | GOAL: is a close assembly enough to place a family's reads? (written 2026-12-03 for `/goal`) | 2026-12-03 | register ×1, memory ×2 |
 | [`HANDCHECK_failed_families_2026-12-03.md`](HANDCHECK_failed_families_2026-12-03.md) | Hand check: the six families that failed in row 2081 (2026-12-03; goal step 1, register row 2084) | 2026-12-03 | register ×1, memory ×1 |
