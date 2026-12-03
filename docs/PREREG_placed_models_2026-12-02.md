@@ -50,4 +50,31 @@ coordinates).
 
 ## Current state
 
-Registered, not run.
+Run. Outputs `r2073_placed_models/h{0,1}/{W.fa,W.tsv,W.new.bam,W.score.txt,w.gtf,wpm.copies.tsv}`.
+
+## Outcome (judged: part 1, contig over the reads' span)
+
+| claim | result | verdict |
+|---|---|---|
+| S1 removed copies with a contig that get a model | 36 of 37 | HOLDS |
+| S2 main transcript reproduced | 4 of 33 (0.12; bar 0.60) | FAILS, my prediction wrong |
+| S3 reproduced main transcripts closer than the absorbing locus's best | 3 of 4 | FAILS; four transcripts, not readable |
+
+Any truth transcript of the copy reproduced: 12 of 33 copies; 58 of 189 truth transcripts. Median differences per kb of the
+four: model 4.4, absorber 7.1. Development (part 0): main 7 of 29, any 9 of 29, 51 of 207.
+
+Why, from the development part copy by copy (not counted on part 1):
+- the absorbing locus shares only a part of the removed copy's transcript: 50-85% of each read is clipped on the contig
+  (about 5 of 29 copies); a contig cut from that locus cannot hold the rest;
+- the reads align in full but the best model covers 0.2-0.7 of the main transcript (about 8): a removed copy's reads scatter
+  over several absorbing loci, a cluster holds part of its isoforms;
+- a model covers >= 0.95 of the main transcript with another exon count (about 5).
+Side check on part 0, not a claim: ONE read of the cluster taken as the model (row 2018's contig) reproduces a truth transcript
+of its copy for 13 of 29.
+
+Row 2020's measures with the wider contig, part 1 (data row 2020 already used): reads of the removed copies on a contig of
+their copy 0.891 (unchanged), removed-copy clusters holding half their reads 41 of 48 (was 40), other reads of the absorbing
+locus 1.5%, null clusters' reads on their contig 0.758 (was 0.612), AUC 0.907 (was 0.897). Part 0: 0.871, 0.802, 0.920.
+
+Reading: the placed sequence built from the nearest known copy makes reads assignable; it does not give the transcripts of
+the missing copy. For models, the sequence has to come from the reads (a consensus transcript); not built.
