@@ -17,19 +17,23 @@ of origin), mapped to that haplotype (the ideal) and to other references; the di
   real MAT.bam PAT.bam CHM.bam MAT.gtf PAT.gtf CHM.copies.tsv CHM.gtf MAT_TO_CHM.counterpart PAT_TO_CHM.counterpart MAT.copies.tsv PAT.copies.tsv
                                                   (row 2079) real reads: origin = the haplotype copy with fewer differences, right = its place
   h3b SIM_TABLE REAL_TABLE                        (row 2079) K1-K3
+  select BAM GTF OUT.fa                           (row 2081) reads whose primary is on a family copy
+  otherhap A.bam B.bam A.gtf B.gtf A.copies.tsv B.copies.tsv A_TO_B.counterpart B_TO_A.counterpart [NAME]
+                                                  (row 2081) the other haplotype of the individual as the close assembly
                                                   per read: RIGHT / WRONG COPY / ABSENT / UNDEFINED; per family and overall
   gates S.copies.tsv SELF.bam S.gtf CHM.counterpart.tsv IN_COPIES.tsv R2058_RESULT GENES.tsv
   own_genome_sim.py --selftest"""
-import sys, re, collections, bisect
+import sys, os, re, collections, bisect
 COV, IDN, FLANK, MAPQ, SHARE = 0.90, 0.90, 50_000, 20, 50
 ARRAY, AFLANK = 2_000_000, 100_000   # arrays: a family's copies on one contig chained at gaps <= ARRAY (row 2066)
 COMP = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
+V2 = os.environ.get('OGS_RULES', '1') == '2'   # row 2085: rules changed after the hand check of row 2084 (see PREREG_one_rule)
 
 def read_genes(p):
     """-> {gene: (family, number of exons)}"""
     G = {}
     for l in list(open(p))[1:]:
-        f = l.rstrip('\n').split('\t'); G[f[0]] = (f[2], len(f[7].split(',')))
+        f = l.rstrip('\n').split('\t'); G[f[0]] = (f[2], len(f[7].split(',')), int(f[5]) - int(f[4]))
     return G
 
 def cdna(genes, fa, out):
@@ -90,6 +94,7 @@ def copies(paf, genes, tag, out):
         f = l.rstrip('\n').split('\t')
         if f[0] not in G or not any(x.startswith('cg:Z:') for x in f[12:]): continue
         cov, idn, m, bl = parse_hit(f)
+        if V2 and bl[-1][1] - bl[0][0] > 2 * G[f[0]][2] + 20_000: continue   # a hit chained across neighbouring genes (row 2084)
         if cov >= COV and idn >= IDN and len(bl) - 1 >= G[f[0]][1] // 2:   # >= half of the model's introns (n - 1 introns)
             H.append((f[5], f[4], m, bl, f[0], idn))
     C = cluster(H)
@@ -163,10 +168,11 @@ def counterpart(scop, paf, rcop, out):
                 got = [rid for a, b, rid, f2 in byc.get(p[0], ()) if f2 == fam and a < p[2] + 1000 and b > p[1] - 1000]
                 st, rc = ('RIGHT', got[0]) if len(got) == 1 else ('ABSENT', '.') if not got else ('UNDEFINED', '.')
                 pl = f'{p[0]}:{p[1]}-{p[2]}'
-            if st == 'UNDEFINED':                      # option 1 (user, 2026-12-03): the array's place, from its outer flanks
-                if c.split('_')[0] not in rchr: st, pl, lvl = 'ABSENT', 'no such chromosome', 'chromosome'
+            if st == 'UNDEFINED' or (V2 and st == 'ABSENT'):   # the array's place, from its outer flanks (user, 2026-12-03); rules 2: also asked before a copy is called ABSENT
+                if os.environ.get('OGS_CHROM_BY_NAME', '1') == '1' and c.split('_')[0] not in rchr: st, pl, lvl = 'ABSENT', 'no such chromosome', 'chromosome'   # 0: contigs not named by chromosome (gorilla haplotypes)
                 else:
-                    p = place(best.get(aid + '|L'), best.get(aid + '|R'), ahi - alo, 1_000_000)
+                    was = st; p = place(best.get(aid + '|L'), best.get(aid + '|R'), ahi - alo, 1_000_000)
+                    if p is None and was == 'ABSENT': st, rc, pl = 'UNDEFINED', '.', '.'   # rules 2: no array place to confirm the absence
                     if p is not None:
                         got = [rid for a, b, rid, f2 in byc.get(p[0], ()) if f2 == fam and a < p[2] + 1000 and b > p[1] - 1000]
                         st, pl, lvl = ('ARRAY' if got else 'ABSENT'), f'{p[0]}:{p[1]}-{p[2]}', 'array'
@@ -329,6 +335,410 @@ def real(mat_bam, pat_bam, chm_bam, mat_gtf, pat_gtf, chm_cop, chm_gtf, mat_cp, 
     print(f'# RIGHT {A["RIGHT"]}, WRONG {A["WRONG"]}, ABSENT {A["ABSENT"]}, UNMAPPED {A["UNMAPPED"]}')
     print(f'# real reads right on CHM13 by place: {A["RIGHT"] / max(1, den):.4f} of {den}')
 
+def select(bam, gtf, out):
+    """row 2081: the reads (>= MINLEN) whose primary shares >= SHARE exon bases with a family copy -> fasta, original orientation"""
+    import pysam
+    by = gtf_blocks(gtf); B = pysam.AlignmentFile(bam); seen = set()
+    with open(out, 'w') as w:
+        for c, v in by.items():
+            if c not in B.references: continue
+            for s, e, g, b in v:
+                for r in B.fetch(c, s, e):
+                    if r.is_unmapped or r.is_secondary or r.is_supplementary or r.query_name in seen or r.query_sequence is None: continue
+                    if len(r.query_sequence) < MINLEN or ov([tuple(x) for x in r.get_blocks()], b) < SHARE: continue
+                    seen.add(r.query_name); q = r.query_sequence
+                    w.write(f'>{r.query_name}\n{q.translate(COMP)[::-1] if r.is_reverse else q}\n')
+    print(f'# selected reads {len(seen)}')
+
+def otherhap(a_bam, b_bam, a_gtf, b_gtf, a_cop, b_cop, a2b, b2a, name='sample'):
+    """row 2081: the other haplotype of the same individual as the close assembly. Origin = the haplotype copy with fewer
+    differences (equal: haplotype A); right = the primary on the OTHER haplotype is at the origin copy's place there."""
+    P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
+    CP = {'A': load_cp(a2b), 'B': load_cp(b2a)}; COP = {'A': read_copies(a_cop), 'B': read_copies(b_cop)}
+    LV = {h: {f[0]: f[5] for f in (l.rstrip('\n').split('\t') for l in list(open(p))[1:])} for h, p in (('A', a2b), ('B', b2a))}
+    T = collections.defaultdict(collections.Counter); A = collections.Counter(); L = collections.defaultdict(collections.Counter); n = sex = 0
+    for q in set(P['A']) | set(P['B']):
+        a, b = P['A'].get(q), P['B'].get(q); a = a if a and a[0] else None; b = b if b and b[0] else None
+        if not a and not b: continue
+        n += 1
+        if a and b: o = 'A' if a[1] <= b[1] else 'B'; lead = abs(a[1] - b[1]); lc = '0' if lead == 0 else '1-2' if lead < LEAD else '>= 3'
+        else: o = 'A' if a else 'B'; lc = 'one haplotype only'
+        oc = (a if o == 'A' else b)[0]; other = 'B' if o == 'A' else 'A'; g = P[other].get(q)
+        if LV[o].get(oc) == 'chromosome': sex += 1; continue     # the other haplotype has no such chromosome: reported apart
+        k = classify(oc, g[0] if g else None, CP[o].get(oc, ('UNDEFINED', '.')), COP[other])
+        T[COP[o][oc][0]][k] += 1; A[k] += 1; L[lc][k] += 1
+    den = A['RIGHT'] + A['WRONG'] + A['ABSENT'] + A['UNMAPPED']
+    print('family\treads\tright\twrong\tabsent\tunmapped\tundefined\taccuracy')
+    for f, c in sorted(T.items()):
+        d = c['RIGHT'] + c['WRONG'] + c['ABSENT'] + c['UNMAPPED']
+        print(f, sum(c.values()), c['RIGHT'], c['WRONG'], c['ABSENT'], c['UNMAPPED'], c['UNDEFINED'], f'{c["RIGHT"] / d:.3f}' if d else '-', sep='\t')
+    for lc, c in sorted(L.items()):
+        d = c['RIGHT'] + c['WRONG'] + c['ABSENT'] + c['UNMAPPED']
+        print(f'# {name}, lead {lc}: {c["RIGHT"] / max(1, d):.4f} of {d} (WRONG {c["WRONG"]}, ABSENT {c["ABSENT"]}, UNMAPPED {c["UNMAPPED"]}; UNDEFINED {c["UNDEFINED"]} left out)')
+    print(f'# {name}: reads on a family copy {n}; on a chromosome the other haplotype lacks {sex} (apart); UNDEFINED {A["UNDEFINED"]}; scored {den}')
+    sh = den / max(1, n - sex)
+    print(f'# {name} gate: scored share {sh:.3f} (bar >= 0.80) -> ' + ('HOLDS' if sh >= 0.8 else 'FAILS'))
+    print(f'# {name}: RIGHT {A["RIGHT"]}, WRONG {A["WRONG"]}, ABSENT {A["ABSENT"]}, UNMAPPED {A["UNMAPPED"]}')
+    acc = A['RIGHT'] / max(1, den)
+    print(f'# {name}: right on the other haplotype {acc:.4f} of {den} (bar >= 0.98) -> ' + ('HOLDS' if acc >= 0.98 else 'FAILS'))
+    bad = sorted(((c['RIGHT'] / d, f, d) for f, c in T.items() for d in [c['RIGHT'] + c['WRONG'] + c['ABSENT'] + c['UNMAPPED']] if d >= 50))[:8]
+    print(f'# {name}: lowest families (>= 50 reads): ' + '; '.join(f'{f} {a:.2f} ({d})' for a, f, d in bad))
+
+def where(pos, cp, expected_span, pad=5000):
+    """row 2084: is the other haplotype's primary AT the expected place? pos = (contig, start, end) or None;
+    cp = counterpart entry of the origin copy with its place (contig, lo, hi) or None; expected_span = span of the right copy"""
+    if pos is None: return 'no primary'
+    c, s, e = pos
+    for x in (cp, expected_span):
+        if x and x[0] == c and s < x[2] + pad and e > x[1] - pad: return 'at the expected place'
+    return 'elsewhere'
+
+def handcheck(a_bam, b_bam, a_gtf, b_gtf, a_cop, b_cop, a2b, b2a, fams, out):
+    """row 2084: per family of FAMS (comma list), every read that is not RIGHT on the other haplotype: where its primary
+    there is, against the place the origin copy's counterpart names. Verdict per family by the registered rule."""
+    import pysam
+    fams = set(fams.split(',')); BY = {'A': gtf_blocks(a_gtf), 'B': gtf_blocks(b_gtf)}; COP = {'A': read_copies(a_cop), 'B': read_copies(b_cop)}
+    P = {}
+    for h, bam in (('A', a_bam), ('B', b_bam)):
+        P[h] = {}
+        for r in pysam.AlignmentFile(bam, check_sq=False):
+            if r.is_unmapped or r.is_secondary or r.is_supplementary: continue
+            L = r.infer_read_length() or 0
+            if L < MINLEN: continue
+            P[h][r.query_name] = (copy_at(BY[h], r.reference_name, [tuple(b) for b in r.get_blocks()]), r.get_tag('NM') + L - r.query_alignment_length, (r.reference_name, r.reference_start, r.reference_end))
+    reg = lambda x: (x.rsplit(':', 1)[0], *map(int, x.rsplit(':', 1)[1].split('-'))) if ':' in x and x != 'no such chromosome' else None
+    CP = {}; PL = {}
+    for h, p in (('A', a2b), ('B', b2a)):
+        CP[h] = load_cp(p); PL[h] = {f[0]: reg(f[4]) for f in (l.rstrip('\n').split('\t') for l in list(open(p))[1:])}
+    K = collections.defaultdict(collections.Counter); D = collections.defaultdict(collections.Counter); nfam = collections.Counter()
+    with open(out, 'w') as w:
+        w.write('read\tfamily\torigin_hap\torigin_copy\tdiff_origin\tdiff_other\tclass\texpected\tgot_copy\tgot_position\twhere\n')
+        for q in set(P['A']) | set(P['B']):
+            a, b = P['A'].get(q), P['B'].get(q); a = a if a and a[0] else None; b = b if b and b[0] else None
+            if not a and not b: continue
+            o = ('A' if a[1] <= b[1] else 'B') if a and b else ('A' if a else 'B'); other = 'B' if o == 'A' else 'A'
+            oc = (a if o == 'A' else b)[0]; fam = COP[o][oc][0]
+            if fam not in fams: continue
+            g = P[other].get(q); cp = CP[o].get(oc, ('UNDEFINED', '.')); k = classify(oc, g[0] if g else None, cp, COP[other]); nfam[fam] += 1
+            if k in ('RIGHT', 'UNDEFINED'): K[fam][k] += 1; continue
+            exp = COP[other][cp[1]][1:4] if cp[0] == 'RIGHT' else None
+            wh = where(g[2] if g else None, PL[o].get(oc), exp); K[fam][f'{k}: {wh}'] += 1
+            D[fam][(oc, cp[1] if cp[0] == 'RIGHT' else cp[0], g[0] if g else None, wh)] += 1
+            w.write(f'{q}\t{fam}\t{o}\t{oc}\t{(a if o == "A" else b)[1]}\t{g[1] if g else "."}\t{k}\t{cp[1] if cp[0] == "RIGHT" else cp[0]}\t{g[0] if g else "."}\t{"%s:%d-%d" % g[2] if g else "."}\t{wh}\n')
+    for fam in sorted(fams):
+        c = K[fam]; bad = sum(v for x, v in c.items() if x not in ('RIGHT', 'UNDEFINED')); at = sum(v for x, v in c.items() if x.endswith('at the expected place'))
+        v = 'no failing reads' if not bad else 'CONSTRUCTION' if at >= 2 * bad / 3 else 'REAL' if at <= bad / 3 else 'MIXED'
+        print(f'## {fam}: reads {nfam[fam]}, right {c["RIGHT"]}, undefined {c["UNDEFINED"]}, failing {bad}: at the expected place {at} ({at / max(1, bad):.3f}) -> {v}')
+        print('#   copies: A ' + ', '.join(f'{cid} {x[1]}:{x[2]}-{x[3]} ({x[5]})' for cid, x in COP['A'].items() if x[0] == fam)[:400])
+        print('#   copies: B ' + ', '.join(f'{cid} {x[1]}:{x[2]}-{x[3]} ({x[5]})' for cid, x in COP['B'].items() if x[0] == fam)[:400])
+        for x, n in sorted(c.items(), key=lambda t: -t[1]): print(f'#   {x}\t{n}')
+        for (oc, ex, got, wh), n in D[fam].most_common(8): print(f'#     origin {oc} -> expected {ex}, got {got}, {wh}: {n}')
+
+def candidates(a, b):
+    """rules 2: a, b = (copy, differences) on the two haplotypes or None -> ([('A' | 'B', copy)], lead class). Both copies are
+    possible origins when they fit within LEAD - 1 differences; else the better one."""
+    a = a if a and a[0] else None; b = b if b and b[0] else None
+    if not a and not b: return [], None
+    if not b: return [('A', a[0])], 'one haplotype only'
+    if not a: return [('B', b[0])], 'one haplotype only'
+    d = abs(a[1] - b[1])
+    if d >= LEAD: return [('A', a[0]) if a[1] < b[1] else ('B', b[0])], 'clear'
+    return [('A', a[0]), ('B', b[0])], 'equal fit'
+
+def best_class(ks):
+    for k in ('RIGHT', 'WRONG', 'UNMAPPED', 'ABSENT', 'UNDEFINED'):
+        if k in ks: return k
+
+def third(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a_cop, b_cop, name='sample'):
+    """rules 2 (row 2085): real reads on a third genome (CHM13). Right = the reference primary is at the place of any possible
+    origin copy."""
+    P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
+    CP = {'A': load_cp(a_cp), 'B': load_cp(b_cp)}; R = read_copies(ref_cop); C = placements(ref_bam, gtf_blocks(ref_gtf))
+    COP = {'A': read_copies(a_cop), 'B': read_copies(b_cop)}
+    T = collections.defaultdict(collections.Counter); L = collections.defaultdict(collections.Counter); n = 0
+    for q in set(P['A']) | set(P['B']):
+        cand, lc = candidates(P['A'].get(q), P['B'].get(q))
+        if not cand: continue
+        n += 1; got = C.get(q); g = got[0] if got else None
+        k = best_class({classify(c, g, CP[h].get(c, ('UNDEFINED', '.')), R) for h, c in cand})
+        T[COP[cand[0][0]][cand[0][1]][0]][k] += 1; L[lc][k] += 1
+    report2(T, L, n, name, ('clear', 'equal fit', 'one haplotype only'))
+
+def report2(T, L, n, name, rate_classes):
+    A = collections.Counter()
+    for lc in rate_classes: A.update(L[lc])
+    den = A['RIGHT'] + A['WRONG'] + A['ABSENT'] + A['UNMAPPED']; tot = sum(A.values())
+    print('family\treads\tright\twrong\tabsent\tunmapped\tundefined\taccuracy')
+    for f, c in sorted(T.items()):
+        d = c['RIGHT'] + c['WRONG'] + c['ABSENT'] + c['UNMAPPED']
+        print(f, sum(c.values()), c['RIGHT'], c['WRONG'], c['ABSENT'], c['UNMAPPED'], c['UNDEFINED'], f'{c["RIGHT"] / d:.3f}' if d else '-', sep='\t')
+    for lc, c in sorted(L.items()):
+        d = c['RIGHT'] + c['WRONG'] + c['ABSENT'] + c['UNMAPPED']
+        print(f'# {name}, {lc}: {c["RIGHT"] / max(1, d):.4f} of {d} (WRONG {c["WRONG"]}, ABSENT {c["ABSENT"]}, off a copy {c["UNMAPPED"]}; UNDEFINED {c["UNDEFINED"]} left out)')
+    print(f'# {name}: reads on a family copy {n}; in the rate classes {tot}; UNDEFINED {A["UNDEFINED"]}; scored {den}')
+    sh = den / max(1, tot)
+    print(f'# {name} gate: scored share {sh:.3f} (bar >= 0.80) -> ' + ('HOLDS' if sh >= 0.8 else 'FAILS'))
+    acc = A['RIGHT'] / max(1, den)
+    print(f'# {name}: right {acc:.4f} of {den} (RIGHT {A["RIGHT"]}, WRONG {A["WRONG"]}, ABSENT {A["ABSENT"]}, off a copy {A["UNMAPPED"]}) (bar >= 0.98) -> ' + ('HOLDS' if acc >= 0.98 else 'FAILS'))
+    Th = {f: c for f, c in T.items() if f != 'F259'}
+    r = sum(c['RIGHT'] for c in Th.values()); d = sum(c['RIGHT'] + c['WRONG'] + c['ABSENT'] + c['UNMAPPED'] for c in Th.values())
+    print(f'# {name}, without HLA class I (pre-specified second reading; per-family table, every class): {r / max(1, d):.4f} of {d}')
+    fam = [(c['RIGHT'] / d, f, d) for f, c in T.items() for d in [c['RIGHT'] + c['WRONG'] + c['ABSENT'] + c['UNMAPPED']] if d >= 50]
+    print(f'# {name}: families with >= 50 reads {len(fam)}; at >= 0.98: {sum(a >= 0.98 for a, _, _ in fam)}; lowest: ' + '; '.join(f'{f} {a:.2f} ({d})' for a, f, d in sorted(fam)[:8]))
+
+def otherhap2(a_bam, b_bam, a_gtf, b_gtf, a_cop, b_cop, a2b, b2a, name='sample'):
+    """rules 2 (row 2085): the other haplotype as the close assembly, on the reads with a CLEAR origin (lead >= LEAD, or a family
+    copy on one haplotype only). A read that fits both haplotypes equally has its own genome on either: counted, not rated."""
+    P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
+    CP = {'A': load_cp(a2b), 'B': load_cp(b2a)}; COP = {'A': read_copies(a_cop), 'B': read_copies(b_cop)}
+    T = collections.defaultdict(collections.Counter); L = collections.defaultdict(collections.Counter); n = sex = 0; ONE = collections.Counter()
+    LV = {h: {f[0]: f[5] for f in (l.rstrip('\n').split('\t') for l in list(open(p))[1:])} for h, p in (('A', a2b), ('B', b2a))}
+    for q in set(P['A']) | set(P['B']):
+        cand, lc = candidates(P['A'].get(q), P['B'].get(q))
+        if not cand: continue
+        n += 1
+        if lc == 'equal fit': L[lc]['RIGHT'] += 0; L[lc]['n'] += 1; continue
+        o, oc = cand[0]; other = 'B' if o == 'A' else 'A'; g = P[other].get(q)
+        if LV[o].get(oc) == 'chromosome': sex += 1; continue     # as row 2081: the other haplotype has no such chromosome, counted apart
+        k = classify(oc, g[0] if g else None, CP[o].get(oc, ('UNDEFINED', '.')), COP[other])
+        T[COP[o][oc][0]][k] += 1; L[lc][k] += 1
+        if lc == 'one haplotype only' and k != 'UNDEFINED':   # reported: does the read fit the other genome as well somewhere?
+            d0 = P[o][q][1]
+            ONE['no primary on the other haplotype' if not g else 'fits as well there, on no copy model (within 2 differences)' if g[1] - d0 < LEAD else 'fits worse there (>= 3 more differences)'] += 1
+    print(f'# {name}: reads on a chromosome the other haplotype lacks (apart): {sex}')
+    print(f'# {name}, reported: reads whose copy has no partner copy on the other haplotype: ' + ', '.join(f'{k} {v}' for k, v in ONE.most_common()))
+    print(f'# {name}: reads that fit both haplotypes equally (not rated): {L["equal fit"]["n"]} of {n}')
+    del L['equal fit']
+    report2(T, L, n, name, ('clear', 'one haplotype only'))
+
+def counts(scop, in_copies, r58):
+    """gate G2 of row 2078 alone: copies per family against row 2058's maternal loci"""
+    S = read_copies(scop); g58 = {f[2]: f[0] for f in (l.split('\t') for l in list(open(in_copies))[1:])}; mat = {}
+    for l in open(r58):
+        f = l.rstrip('\n').split('\t')
+        if not f[0].startswith(('#', 'family')) and len(f) >= 6: mat[f[0]] = int(f[3])
+    mine = collections.Counter(g58[v[5]] for v in S.values() if v[5] in g58)
+    both = [f for f in mat if f in mine]; agree = sum(1 for f in both if mine[f] == mat[f] or (mat[f] >= 10 and abs(mine[f] - mat[f]) <= 1))
+    print(f'# G2 copies per family equal row 2058 maternal loci (or within 1 at >= 10 loci): {agree} of {len(both)} = {agree / max(1, len(both)):.3f} (bar >= 0.80) -> ' + ('HOLDS' if agree >= 0.8 * len(both) else 'FAILS'))
+
+def across(*tables):
+    """row 2086: NAME=TABLE ... (per-family tables of `third`) -> B1, B2 and the families that fail on every reference"""
+    T = {}; acc = {}
+    for x in tables:
+        n, p = x.split('=', 1); T[n] = {}; ok = True
+        for l in open(p):
+            f = l.rstrip('\n').split('\t')
+            if ' gate: ' in l and 'FAILS' in l: ok = False
+            if l.startswith('# ') and ': right ' in l and '(bar' in l: acc[n] = float(l.split(': right ')[1].split()[0])
+            if l[0] != '#' and f[0] != 'family' and f[7] != '-' and int(f[1]) - int(f[6]) >= 50: T[n][f[0]] = float(f[7])
+        if not ok: del T[n]; print(f'# {n}: a gate fails -> not read')
+    print('# right per reference: ' + ', '.join(f'{n} {acc[n]:.4f}' for n in sorted(T)))
+    refs = sorted(n for n in T if not n.startswith('CHM13'))   # CHM13 is shown beside the eight, not counted in the bars
+    good = sum(acc[n] >= 0.98 for n in refs)
+    print(f'# B1 right >= 0.98 on {good} of {len(refs)} references (bar >= 6) -> ' + ('not read (fewer than 6 pass the gates)' if len(refs) < 6 else 'HOLDS' if good >= 6 else 'FAILS'))
+    fails = collections.Counter(f for n in refs for f, a in T[n].items() if a < 0.98); seen = collections.Counter(f for n in refs for f in T[n])
+    often = [f for f, k in fails.items() if k >= len(refs) / 2]
+    print(f'# B2 families under 0.98 somewhere: {len(fails)}; under 0.98 on at least half of the references: {len(often)} (bar >= half) -> ' + ('HOLDS' if fails and len(often) >= len(fails) / 2 else 'FAILS'))
+    every = sorted(f for f, k in fails.items() if k == len(refs))
+    print(f'# families under 0.98 on every reference ({len(every)}): ' + ', '.join(f'{f} {min(T[n][f] for n in refs):.2f}-{max(T[n][f] for n in refs):.2f}' for f in every))
+    print(f'# families with >= 50 reads on every reference: {sum(1 for f, k in seen.items() if k == len(refs))}; never under 0.98: {sum(1 for f, k in seen.items() if k == len(refs) and f not in fails)}')
+
+def gap_class(ms_primary, ms_alt):
+    """row 2088: how an alternative alignment stands against the primary on the `ms` score"""
+    if ms_alt is None: return 'no alignment at that place'
+    d = ms_primary - ms_alt
+    return 'ties or beats the primary' if d <= 0 else 'within 10 of the primary' if d <= 10 else 'more than 10 below'
+
+def ceiling(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a_cop, b_cop, name='sample'):
+    """row 2088: the ceiling of any method that re-ranks a read's alignments on the reference. For reads whose primary is at
+    the WRONG place (rules 2, as `third`): is an alignment at the right place among the read's records, and how far below
+    the primary? For reads whose primary is RIGHT: is there a wrong-place family alignment that ties it (what a re-ranker
+    can break)?"""
+    import pysam
+    P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
+    CP = {'A': load_cp(a_cp), 'B': load_cp(b_cp)}; R = read_copies(ref_cop); by = gtf_blocks(ref_gtf)
+    REC = collections.defaultdict(list)
+    for r in pysam.AlignmentFile(ref_bam, check_sq=False):
+        if r.is_unmapped or r.is_supplementary: continue
+        ms = r.get_tag('ms') if r.has_tag('ms') else r.get_tag('AS')
+        REC[r.query_name].append((not r.is_secondary, ms, copy_at(by, r.reference_name, [tuple(b) for b in r.get_blocks()])))
+    W = collections.Counter(); B = collections.Counter(); nrec = collections.Counter(); n = collections.Counter()
+    for q in set(P['A']) | set(P['B']):
+        cand, lc = candidates(P['A'].get(q), P['B'].get(q))
+        if not cand: continue
+        recs = REC.get(q, []); pr = [x for x in recs if x[0]]
+        if not pr: continue
+        cls = lambda g: best_class({classify(c, g, CP[h].get(c, ('UNDEFINED', '.')), R) for h, c in cand})
+        k = cls(pr[0][2]); n[k] += 1
+        alts = [(ms, cls(c)) for p, ms, c in recs if not p and c]
+        if k == 'WRONG':
+            right = [ms for ms, x in alts if x == 'RIGHT']; W[gap_class(pr[0][1], max(right) if right else None)] += 1
+            nrec['wrong reads with any secondary on a family copy'] += bool(alts)
+        elif k == 'RIGHT':
+            wrong = [ms for ms, x in alts if x == 'WRONG']; B[gap_class(pr[0][1], max(wrong) if wrong else None)] += 1
+    nw = n['WRONG']; nr = n['RIGHT']
+    print(f'# {name}: primaries RIGHT {nr}, WRONG {nw}, other classes {sum(v for k, v in n.items() if k not in ("RIGHT", "WRONG"))}')
+    print(f'# S0 reproduces row 2085 D1 (RIGHT 124828, WRONG 597): {nr} / {nw} -> ' + ('HOLDS' if (nr, nw) == (124828, 597) else 'FAILS'))
+    for k in ('ties or beats the primary', 'within 10 of the primary', 'more than 10 below', 'no alignment at that place'):
+        print(f'# WRONG primaries, best alignment at the RIGHT place: {k}\t{W[k]}\t{W[k] / max(1, nw):.3f}')
+    reach = W['ties or beats the primary'] + W['within 10 of the primary']
+    print(f'# Z1 ceiling of re-ranking within 10: {reach} of {nw} = {reach / max(1, nw):.3f} (bar >= 0.50) -> ' + ('HOLDS: something to gain' if reach >= 0.5 * nw else 'FAILS: closed'))
+    print(f'# as a share of all scored reads: {reach / max(1, nr + nw):.5f}')
+    for k in ('ties or beats the primary', 'within 10 of the primary'):
+        print(f'# RIGHT primaries with a WRONG-place family alignment that {k}\t{B[k]}\t{B[k] / max(1, nr):.4f}')
+    risk = B['ties or beats the primary'] + B['within 10 of the primary']
+    print(f'# Z2 reads a re-ranker within 10 can break for each it can fix: {risk} / {reach} = {risk / max(1, reach):.1f}')
+
+OWN_MIN, OWN_SHARE = 3, 0.2   # an individual's own allele at a copy: the base in >= 3 and >= 0.2 of the reads placed there without a rival (row 1783's thresholds)
+
+def record_diffs(r):
+    """-> (X positions [(ref pos, read base)], other differences = indel events + clipped bases, blocks)"""
+    seq = r.query_sequence; xs = []; other = 0; q = 0; p = r.reference_start
+    for op, n in r.cigartuples:
+        if op == 8:
+            if seq is not None: xs += [(p + i, seq[q + i]) for i in range(n)]
+            else: xs += [(p + i, '?') for i in range(n)]
+            q += n; p += n
+        elif op in (7, 0): q += n; p += n
+        elif op == 1: other += 1; q += n
+        elif op == 2: other += 1; p += n
+        elif op == 3: p += n
+        elif op == 4: other += n; q += n
+        elif op == 5: other += n
+    return xs, other, [tuple(b) for b in r.get_blocks()]
+
+def shape(r):
+    """row 2090: the alignment as the read sees it: the CIGAR in the read's own orientation, intron lengths dropped. Two
+    alignments of one read with the same shape differ in no nucleotide, indel or intron position."""
+    c = [(op, 0 if op == 3 else n) for op, n in r.cigartuples]
+    return tuple(reversed(c)) if r.is_reverse else tuple(c)
+
+def pick(cands, own=None):
+    """cands [(is_primary, ms, copy, contig, xs, other)] -> the chosen candidate: the one with the fewest differences when it
+    has at least one fewer than the primary (equal: the higher ms), else the primary. own = set of (contig, pos, base) that
+    are the individual's alleles at that place: a mismatch equal to one does not count."""
+    d = lambda c: c[5] + sum(1 for x in c[4] if own is None or (c[3], x[0], x[1]) not in own)
+    pr = next(c for c in cands if c[0]); best = min(cands, key=lambda c: (d(c), -c[1]))
+    return best if d(best) < d(pr) else pr
+
+def familywise(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a_cop, b_cop, name='sample', split=False):
+    """row 2089: among a read's alignments within 10 `ms` of the primary, choose by (N) fewest differences from the reference,
+    (F) fewest differences once the individual's own alleles at each copy are not counted. Truth by place (rules 2)."""
+    import pysam
+    P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
+    CP = {'A': load_cp(a_cp), 'B': load_cp(b_cp)}; R = read_copies(ref_cop); by = gtf_blocks(ref_gtf)
+    REC = collections.defaultdict(list); allms = collections.defaultdict(list)
+    for r in pysam.AlignmentFile(ref_bam, check_sq=False):
+        if r.is_unmapped or r.is_supplementary: continue
+        ms = r.get_tag('ms') if r.has_tag('ms') else r.get_tag('AS'); allms[r.query_name].append(ms)
+        xs, other, bl = record_diffs(r); c = copy_at(by, r.reference_name, bl)
+        if c or not r.is_secondary: REC[r.query_name].append((not r.is_secondary, ms, c, r.reference_name, xs, other, bl, shape(r)))
+    # own alleles from the reads placed without a rival (one alignment within 10 ms of the best)
+    cnt = collections.Counter(); clear = []
+    for q, recs in REC.items():
+        pr = [x for x in recs if x[0]]
+        if not pr or not pr[0][2] or sum(1 for m in allms[q] if m >= max(allms[q]) - 10) > 1: continue
+        clear.append((pr[0][3], pr[0][6]))
+        for pos, b in pr[0][4]: cnt[(pr[0][3], pos, b)] += 1
+    cand_pos = collections.defaultdict(set)
+    for (c, pos, b), n in cnt.items():
+        if n >= OWN_MIN: cand_pos[c].add(pos)
+    srt = {c: sorted(v) for c, v in cand_pos.items()}; cov = collections.Counter()
+    for c, bl in clear:
+        v = srt.get(c)
+        if not v: continue
+        for s0, e0 in bl:
+            for i in range(bisect.bisect_left(v, s0), bisect.bisect_left(v, e0)): cov[(c, v[i])] += 1
+    own = {k for k, n in cnt.items() if n >= OWN_MIN and n >= OWN_SHARE * max(1, cov[(k[0], k[1])])}
+    print(f'# {name}: reads placed without a rival on a family copy {len(clear)}; own alleles {len(own)}')
+    A = {x: collections.Counter() for x in 'PNF'}; pool = collections.Counter(); moved = collections.Counter()
+    SP = collections.Counter(); SH = collections.Counter()   # row 2090
+    for q, recs in REC.items():
+        cand, lc = candidates(P['A'].get(q), P['B'].get(q)); pr = [x for x in recs if x[0]]
+        if not cand or not pr: continue
+        cls = lambda g: best_class({classify(c, g, CP[h].get(c, ('UNDEFINED', '.')), R) for h, c in cand})
+        k = cls(pr[0][2])
+        cs = [pr[0]] + [x for x in recs if not x[0] and x[2] and x[1] >= pr[0][1] - 10]
+        ks = {id(x): cls(x[2]) for x in cs}
+        inpool = (k == 'WRONG' and any(ks[id(x)] == 'RIGHT' for x in cs[1:])) or (k == 'RIGHT' and any(ks[id(x)] == 'WRONG' for x in cs[1:]))
+        for arm, o in (('P', None), ('N', None), ('F', own)):
+            ch = pr[0] if arm == 'P' else pick(cs, o) if pr[0][2] else pr[0]; kk = ks[id(ch)]
+            if arm != 'P' and ch is not pr[0]: moved[arm] += 1
+            if k == 'WRONG' and kk == 'RIGHT': A[arm]['fixed'] += 1
+            if k == 'RIGHT' and kk != 'RIGHT': A[arm]['broken'] += 1
+            if inpool: A[arm]['pool right'] += kk == 'RIGHT'
+        pool['n'] += inpool; pool['primary right'] += inpool and k == 'RIGHT'
+        if split:   # every scored read, also those whose primary is on no family copy (they have no accepted alternative)
+            same = [x for x in cs[1:] if x[7] == pr[0][7]] if pr[0][2] else []          # places the read fits with no difference at all
+            if k in ('RIGHT', 'WRONG', 'ABSENT', 'UNMAPPED'):
+                SH['scored'] += 1; SH['shared'] += bool(same); SH['right, primary alone'] += k == 'RIGHT'
+                SH['right, every identical place accepted'] += k == 'RIGHT' or any(ks[id(x)] == 'RIGHT' for x in same)
+            if inpool:
+                opp = [x for x in cs[1:] if ks[id(x)] == ('RIGHT' if k == 'WRONG' else 'WRONG')]
+                cl = 'no difference' if any(x[7] == pr[0][7] for x in opp) else 'something to go on'
+                SP[(cl, 'n')] += 1; SP[(cl, 'P')] += k == 'RIGHT'
+                for arm, o in (('N', None), ('F', own)): SP[(cl, arm)] += ks[id(pick(cs, o))] == 'RIGHT'
+    if split:
+        print(f'# S0 scored reads as row 2085 D1 (125,509; right 124,828): {SH["scored"]}, {SH["right, primary alone"]} -> ' + ('HOLDS' if (SH['scored'], SH['right, primary alone']) == (125509, 124828) else 'FAILS'))
+        print(f'# reads with another place of no difference at all (shared): {SH["shared"]} of {SH["scored"]} = {SH["shared"] / max(1, SH["scored"]):.4f}')
+        print(f'# right with every identical place accepted: {SH["right, every identical place accepted"]} of {SH["scored"]} = {SH["right, every identical place accepted"] / max(1, SH["scored"]):.4f} (primary alone {SH["right, primary alone"] / max(1, SH["scored"]):.4f})')
+        for cl in ('no difference', 'something to go on'):
+            m = SP[(cl, 'n')]
+            print(f'# contested pool, {cl}: {m} reads; primary right {SP[(cl, "P")]} = {SP[(cl, "P")] / max(1, m):.3f}; fewest differences {SP[(cl, "N")] / max(1, m):.3f}; family-wise {SP[(cl, "F")] / max(1, m):.3f}')
+        m = SP[('something to go on', 'n')]; f = SP[('something to go on', 'F')] / max(1, m); p0 = SP[('something to go on', 'P')] / max(1, m)
+        print(f'# T1 on the reads with something to go on, family-wise {f:.3f} against the primary {p0:.3f} (bar: +0.05) -> ' + ('HOLDS' if f >= p0 + 0.05 else 'FAILS'))
+        return
+    n = pool['n']
+    print(f'# S0 the contested pool of row 2088 (1,155 reads, primary right 796): {n}, {pool["primary right"]} -> ' + ('HOLDS' if (n, pool['primary right']) == (1155, 796) else 'FAILS'))
+    for arm, lab in (('P', 'primary (minimap2)'), ('N', 'fewest differences from the reference'), ('F', 'fewest differences, own alleles not counted (family-wise)')):
+        print(f'# arm {arm} {lab}: right on the pool {A[arm]["pool right"]} of {n} = {A[arm]["pool right"] / max(1, n):.3f}; moved off the primary {moved[arm]}; fixed {A[arm]["fixed"]}, broken {A[arm]["broken"]}')
+    f = A['F']['pool right'] / max(1, n); nn = A['N']['pool right'] / max(1, n); p0 = A['P']['pool right'] / max(1, n)
+    print(f'# F1 family-wise right on the pool {f:.3f} against the primary {p0:.3f} (bar: +0.05) -> ' + ('HOLDS' if f >= p0 + 0.05 else 'FAILS'))
+    print(f'# F2 family-wise fixed {A["F"]["fixed"]} against broken {A["F"]["broken"]} (bar: fixed >= 2 x broken, and >= 20 fixed) -> ' + ('HOLDS' if A['F']['fixed'] >= 20 and A['F']['fixed'] >= 2 * A['F']['broken'] else 'FAILS'))
+    print(f'# F3 family-wise against plain difference counting {f:.3f} v {nn:.3f} (bar: +0.02) -> ' + ('HOLDS' if f >= nn + 0.02 else 'FAILS'))
+
+def relation(cm, cp_, R):
+    """the two haplotype copies' places on the reference: 'undefined' (a counterpart is missing), 'compatible' (one names a
+    copy that lies inside the other's array place), 'same array' (two different copies inside one array place... i.e. both
+    array level, overlapping places), 'different places'"""
+    if cm[0] in ('UNDEFINED', 'ABSENT') or cp_[0] in ('UNDEFINED', 'ABSENT'): return 'undefined or absent'
+    inside = lambda copy, a: R[copy][0] == a[0] and R[copy][1] == a[1] and R[copy][2] < a[3] + 1000 and R[copy][3] > a[2] - 1000
+    if cm[0] == 'RIGHT' and cp_[0] == 'RIGHT':
+        return 'same copy' if cm[1] == cp_[1] else 'two copies of one family' if R[cm[1]][0] == R[cp_[1]][0] else 'two families'
+    if cm[0] == 'ARRAY' and cp_[0] == 'ARRAY':
+        a, b = cm[1], cp_[1]
+        return 'same array' if a[0] == b[0] and a[1] == b[1] and a[2] < b[3] and b[2] < a[3] else 'two arrays' if a[0] == b[0] else 'two families'
+    c, a = (cm[1], cp_[1]) if cm[0] == 'RIGHT' else (cp_[1], cm[1])
+    return 'compatible (copy inside the other array place)' if inside(c, a) else 'two places' if R[c][0] == a[0] else 'two families'
+
+def ambiguous(mat_bam, pat_bam, chm_bam, mat_gtf, pat_gtf, chm_cop, chm_gtf, mat_cp, pat_cp, mat_cop, pat_cop):
+    """row 2080 (description): what the reads are that row 2079 left out as ambiguous"""
+    M = hap_primaries(mat_bam, gtf_blocks(mat_gtf)); Pp = hap_primaries(pat_bam, gtf_blocks(pat_gtf))
+    CM, CPt = load_cp(mat_cp), load_cp(pat_cp); R = read_copies(chm_cop); C = placements(chm_bam, gtf_blocks(chm_gtf))
+    fam = {**{c: v[0] for c, v in read_copies(mat_cop).items()}, **{c: v[0] for c, v in read_copies(pat_cop).items()}}
+    K = collections.Counter(); F = collections.Counter(); LD = collections.Counter(); W = collections.Counter(); n = 0
+    for q in set(M) & set(Pp):
+        m, p = M[q], Pp[q]
+        if not (m[0] and p[0]): continue
+        cm, cp_ = CM.get(m[0], ('UNDEFINED', '.')), CPt.get(p[0], ('UNDEFINED', '.'))
+        if choose(m, p, cm, cp_) is not None: continue
+        n += 1; k = relation(cm, cp_, R); K[k] += 1; F[fam[m[0]]] += 1; LD[abs(m[1] - p[1])] += 1
+        got = C.get(q); g = got[0] if got else None
+        if g is None: w = 'no family copy'
+        else:
+            a = classify(m[0], g, cm, R) == 'RIGHT' if cm[0] not in ('UNDEFINED', 'ABSENT') else False
+            b = classify(p[0], g, cp_, R) == 'RIGHT' if cp_[0] not in ('UNDEFINED', 'ABSENT') else False
+            w = 'both places' if a and b else 'the maternal copy place' if a else 'the paternal copy place' if b else 'neither place'
+        W[(k, w)] += 1
+    print(f'# ambiguous reads {n}')
+    for k, v in K.most_common(): print(f'# relation: {k}\t{v}\t{v / max(1, n):.3f}\t| CHM13 primary at: ' + ', '.join(f'{w} {c}' for (kk, w), c in sorted(W.items(), key=lambda x: -x[1]) if kk == k))
+    print('# difference lead between the haplotypes: ' + ', '.join(f'{d}: {LD[d]}' for d in sorted(LD)))
+    top = F.most_common(10); print(f'# top 10 families hold {sum(v for _, v in top)} of {n} ({sum(v for _, v in top) / max(1, n):.3f}): ' + ', '.join(f'{f} {v}' for f, v in top))
+    real_amb = sum(v for k, v in K.items() if k in ('two copies of one family', 'two arrays', 'two places', 'two families'))
+    soft = K['compatible (copy inside the other array place)'] + K['same array'] + K['same copy']
+    print(f'# D1 not really ambiguous by place (compatible / same array / same copy): {soft} = {soft / max(1, n):.3f} (predicted >= 0.50)')
+    print(f'# D2 two different places: {real_amb} = {real_amb / max(1, n):.3f} (predicted <= 0.30); counterpart undefined or absent: {K["undefined or absent"]}')
+
 def h3b(sim_table, real_table, fam_a='F157'):
     """row 2079: K1-K3 from the two per-family tables (same family ids)"""
     from scipy.stats import spearmanr
@@ -391,5 +801,19 @@ if __name__ == '__main__':
         assert choose(('a', 4), ('b', 80), cA, cB) == ('mat', 'a', cA) and choose(('a', 9), ('b', 2), cA, cB) == ('pat', 'b', cB)   # fewer differences wins
         assert choose(('a', 4), ('b', 5), cA, cB) is None and choose(('a', 4), ('b', 5), cA, cA) == ('mat', 'a', cA)   # close: only if one place
         assert choose(None, ('b', 5), None, cB) == ('pat', 'b', cB) and choose((None, 3), (None, 2), None, None) is None
+        pr_ = (True, 100, 'A', 'c', [(10, 'T'), (20, 'G')], 0); al_ = (False, 95, 'B', 'c', [(500, 'C')], 0)
+        assert pick([pr_, al_]) is al_                                   # the alternative has fewer differences
+        assert pick([pr_, al_], {('c', 10, 'T'), ('c', 20, 'G')}) is pr_   # both of the primary's mismatches are the individual's own alleles there
+        assert pick([pr_, (False, 99, 'B', 'c', [(500, 'C'), (501, 'A')], 0)]) is pr_   # equal differences: the primary stays
+        assert gap_class(100, 100) == 'ties or beats the primary' and gap_class(100, 93) == 'within 10 of the primary' and gap_class(100, 80) == 'more than 10 below' and gap_class(5, None) == 'no alignment at that place'
+        assert candidates(('a', 4), ('b', 80)) == ([('A', 'a')], 'clear') and candidates(('a', 4), ('b', 5)) == ([('A', 'a'), ('B', 'b')], 'equal fit')
+        assert candidates(None, ('b', 5)) == ([('B', 'b')], 'one haplotype only') and candidates((None, 1), None) == ([], None)
+        assert best_class({'UNDEFINED', 'WRONG'}) == 'WRONG' and best_class({'ABSENT', 'RIGHT'}) == 'RIGHT' and best_class({'UNDEFINED'}) == 'UNDEFINED'
+        assert where(('k', 100, 200), ('k', 150, 400), None) == 'at the expected place' and where(('k', 100, 200), ('k', 50_000, 60_000), ('k', 0, 300)) == 'at the expected place'
+        assert where(('k', 100, 200), ('j', 150, 400), None) == 'elsewhere' and where(None, ('k', 1, 2), None) == 'no primary'
+        Rq = {'x': ('F', 'k', 500, 600, '+', 'g'), 'y': ('F', 'k', 90_000, 90_100, '+', 'g')}
+        assert relation(('RIGHT', 'x'), ('ARRAY', ('F', 'k', 0, 1000)), Rq).startswith('compatible') and relation(('RIGHT', 'y'), ('ARRAY', ('F', 'k', 0, 1000)), Rq) == 'two places'
+        assert relation(('RIGHT', 'x'), ('RIGHT', 'y'), Rq) == 'two copies of one family' and relation(('UNDEFINED', '.'), ('RIGHT', 'y'), Rq) == 'undefined or absent'
+        assert relation(('ARRAY', ('F', 'k', 0, 10)), ('ARRAY', ('F', 'k', 5, 20)), Rq) == 'same array'
         print('selftest ok')
-    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b}[a[0]](*a[1:])
+    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])

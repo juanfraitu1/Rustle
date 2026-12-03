@@ -79,6 +79,13 @@
 #             94% of supported places are real; on real data too few places with truth to judge: HG002 8 of 13).
 #             `identical` = no read can tell the places apart; `unconfirmed` = not shown, which is NOT evidence of silence
 #             (a contradiction label failed twice, rows 2074 / 2075); `.` = the copy shares no tied read.
+#             RUSTLE_O2_READ_CLASS=1 (opt-in, user 2026-12-03; rows 2090 / 2091; needs --eqx alignments): a class for every read
+#             with a near-tied alignment at another locus -> PREFIX.o2.read_class.tsv.gz. `shared` = the other place differs
+#             in no base, indel or intron position (same CIGAR in read orientation): the read belongs to every such place.
+#             `contested` = a near-tied place that differs: the primary is kept and the read is marked; on HG002 the primary
+#             is right about 7 times in 10 there and no re-ranking rule did better (rows 2089, 2090). Reads not listed are
+#             clear. Report columns: reads_shared, reads_contested, in_array (another copy of the family within 2 Mb: inside
+#             an array a read's unit is not a safe statement) per copy; sums and copies_in_arrays per family.
 #             RUSTLE_O2_EDITING (unset = 2 since 2026-12-01, user; 0 = off; rows 2011 / 2014-2017; with RUSTLE_O2_SEQUENCES=1): RNA-edited forms of a
 #             sequence (>= 2 A>G differences on the transcript strand, nothing else) are joined to it and their sites
 #             written to PREFIX.o2.sequences.editing.tsv.
@@ -2033,6 +2040,15 @@ stage_o2() {
           say "o2: the sequence label FAILED (see $OUT.o2.psv.log); the report has no psv_label column"; rm -f "$OUT.o2.psv.tsv.tmp"
         else mv -f "$OUT.o2.psv.tsv.tmp" "$OUT.o2.psv.tsv"; say "o2: $(grep '^# loci read' "$OUT.o2.psv.log" | sed 's/^# //') -> $OUT.o2.psv.tsv"; fi
       fi
+      # RUSTLE_O2_READ_CLASS=1 (opt-in, user 2026-12-03, rows 2090 / 2091): every read with a near-tied alignment at another
+      # locus is SHARED (no difference at all) or CONTESTED -> PREFIX.o2.read_class.tsv.gz, .read_class.loci.tsv and the
+      # report columns reads_shared / reads_contested / in_array. Never fails the stage.
+      rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv"
+      if [ "${RUSTLE_O2_READ_CLASS:-0}" = 1 ]; then
+        if ! "${RUSTLE_PYTHON:-python3}" "$RP_DRIVER_DIR/read_class.py" "$OUT.o2.gtf" "$BAM" "$OUT.o2.ties.tsv.gz" "$OUT.o2" --threads "$JOB_THREADS" > "$OUT.o2.read_class.log" 2>&1; then
+          say "o2: the read classes FAILED (see $OUT.o2.read_class.log); the report has no reads_shared / reads_contested columns"; rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv" "$OUT.o2.read_class".*.tmp
+        else say "o2: $(tail -1 "$OUT.o2.read_class.log" | sed 's/ -> .*//') -> $OUT.o2.read_class.tsv.gz"; fi
+      fi
       # RUSTLE_O2_SUPPORT (unset = 1, user 2026-11-25, register 1952; 0 = off): every transcript line of PREFIX.o2.gtf gets
       # support "primary" (a primary alignment has its intron chain) or "tied_only" (none: it rests on near-tied secondary
       # alignments alone). A tag, nothing is dropped. Row 1952: on planted reads the tied_only transcripts are 0% exact at 60
@@ -2078,6 +2094,7 @@ stage_o2() {
   if [ "$ext" = 1 ] && [ -s "$OUT.o2.gtf" ]; then gtf=$OUT.o2.gtf; eqs=("$OUT.multicopy.eq.loci.tsv" "$OUT.eq.loci.tsv"); fi
   local sqa=(); if [ "$ext" = 1 ] && [ -s "$OUT.o2.sequences.tsv" ]; then sqa=(--sequences "$OUT.o2.sequences.tsv"); fi
   if [ "$ext" = 1 ] && [ -s "$OUT.o2.psv.tsv" ]; then sqa+=(--psv "$OUT.o2.psv.tsv"); fi
+  if [ "$ext" = 1 ] && [ -s "$OUT.o2.read_class.loci.tsv" ]; then sqa+=(--read-class "$OUT.o2.read_class.loci.tsv"); fi
   local eq=(); local e; for e in "${eqs[@]}"; do
     if [ -s "$e" ] && [ ! "$e" -ot "$OUT.fam.copies.tsv" ]; then eq=(--eq "$e"); break; fi; done
   "${RUSTLE_PYTHON:-python3}" "$RP_DRIVER_DIR/o2_family_report.py" "$gtf" "$OUT.fam.copies.tsv" "$OUT.o2" "${eq[@]}" "${sqa[@]}" > "$OUT.o2.log" 2>&1 \

@@ -59,3 +59,6 @@ Limits: the 9,525 ambiguous reads (the two haplotypes within 3 differences and a
 the hard ones; counted as wrong they would give 0.920, but the own genome does not place them either. Array level is
 lenient inside arrays. One individual, one reference.
 Files: `~/ws/r2079_truth_by_place/real.txt`, `real.levels.txt`, `k.txt`.
+
+## Later (2026-12-03, row 2080)
+The 9,525 ambiguous reads are not "reads the own genome cannot place": 4,503 are the same array or compatible places named two ways (scored: 0.9939 of 123,736), 4,942 have a copy without a defined counterpart, 80 fit two really different places. See `docs/PREREG_ambiguous_reads_2026-12-03.md`.

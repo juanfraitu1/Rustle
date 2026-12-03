@@ -14,6 +14,10 @@ tied reads were read at; in the family row their sum. A count of sequences, not 
 --psv PREFIX.o2.psv.tsv (rows 2074 / 2075, bench/o2_truth/psv_labels.py column): adds psv_label per copy (supported = >= 2
 reads carry this copy's own base where it differs from a copy it shares tied reads with; identical = no read can tell;
 unconfirmed = not shown, which is NOT evidence of silence; . = shares no tied read) and psv_supported per family.
+--read-class PREFIX.o2.read_class.loci.tsv (rows 2090 / 2091, tools/read_class.py): adds per copy reads_shared (reads whose
+primary is here and that fit another locus with no difference at all), reads_contested (a near-tied locus that differs),
+in_array (another copy of the family within 2 Mb on the contig: inside an array a read's unit is not a safe statement);
+per family their sums and copies_in_arrays.
 The same question for several tools, with planted truth: bench/o2_families/ (docs/O2_FAMILY_BENCHMARK.md).
 A copy named GENE.pK (an extra representative of a locus, added by the families stage's `famreps` step) is a group of
 the transcripts of GENE: each transcript of GENE is counted at the piece whose representative exons it shares the most
@@ -61,7 +65,9 @@ def pieces(genes, copies):
             sh = {k: shared(e, x) for k, x in ps.items()}; k = max(sorted(sh), key=lambda k: sh[k])
             if sh[k] > 0: add_tx(genes[k], e, r, n)
 
-def report(genes, copies, eq=None, sq=None, psv=None):
+ARRAY = 2_000_000   # copies of a family on one contig within this distance of another = a tandem array (register 2066)
+
+def report(genes, copies, eq=None, sq=None, psv=None, rc=None):
     """copies: rows of fam.copies.tsv (dicts). -> family rows, copy rows"""
     fam = collections.defaultdict(list); seen = set()
     for r in copies:
@@ -69,7 +75,9 @@ def report(genes, copies, eq=None, sq=None, psv=None):
         if k not in seen: seen.add(k); fam[r['family_id']].append(r)
     F, C = [], []
     for f in sorted(fam, key=lambda f: (-len(fam[f]), f)):
-        nsq = npsv = 0; tx = sp = iso = 0; reads = 0.0; chroms = set(); names = set(); placed = mx = 0; groups = set(); lo = hi = 0
+        nsq = npsv = nsh = nco = 0; tx = sp = iso = 0; reads = 0.0; chroms = set(); names = set(); placed = mx = 0; groups = set(); lo = hi = 0
+        span = lambda r: (r['chrom'], int(r.get('locus_start', r['start'])), int(r.get('locus_end', r['end'])))
+        inarr = {r['gene_id'] for r in fam[f] for o in fam[f] if o is not r and span(o)[0] == span(r)[0] and span(o)[1] - span(r)[2] <= ARRAY and span(r)[1] - span(o)[2] <= ARRAY} if rc is not None else set()
         for r in fam[f]:
             g = genes.get(r['gene_id'], {'tx': 0, 'spliced': 0, 'chains': set(), 'reads': 0.0, 'name': '.'})
             first = PIECE.sub('', r['gene_id']) if r['gene_id'].endswith('.p1') else None      # per-locus tables: at the first piece only
@@ -84,11 +92,13 @@ def report(genes, copies, eq=None, sq=None, psv=None):
                 row += [p, m, e['em'] if e else '0.0', e['group'] if e else '.']
             if sq is not None: k = sq.get(r['gene_id'], 0) or sq.get(first, 0); row.append(k); nsq += k
             if psv is not None: k = psv.get(r['gene_id']) or psv.get(first) or '.'; row.append(k); npsv += k == 'supported'
+            if rc is not None: a, b = rc.get(r['gene_id']) or rc.get(first) or (0, 0); row += [a, b, int(r['gene_id'] in inarr)]; nsh += a; nco += b
             C.append(row)
         row = [f, len(fam[f]), sp, tx, iso, f'{reads:g}', len(chroms), ','.join(sorted(names)) or '.']
         if eq is not None: row += [placed, len(groups), max(1, lo) if hi else 0, hi]
         if sq is not None: row.append(nsq)
         if psv is not None: row.append(npsv)
+        if rc is not None: row += [nsh, nco, len(inarr)]
         F.append(row)
     return F, C
 
@@ -121,6 +131,9 @@ def selftest():
     assert F[0][-1] == 3 and C[0][-1] == 3 and C[1][-1] == 0, (F, C)
     sp = os.path.join(d, 's.tsv'); open(sp, 'w').write('group\tloci\tread_at\tcandidate\treads\talleles\tp\tambiguous_reads\tread_names\tisoform\n' + 'G\tA,B\tA\t1\t9\treference\tNA\t0\t' + 'r' * 300000 + '\t1\nG\tA,B\tA\t2\t3\t5SA\t0.001\t0\tx,y,z\t1\n')
     assert read_sequences(sp) == {'A': 2}
+    cq = [dict(family_id='F0', gene_id='A', chrom='c', start='0', end='300', strand='+'), dict(family_id='F0', gene_id='B', chrom='c', start='1000', end='1300', strand='+'), dict(family_id='F0', gene_id='Z', chrom='c', start='9000000', end='9000100', strand='+')]
+    F, C = report(g, cq, None, None, None, {'A': (4, 1)})
+    assert F[0][-3:] == [4, 1, 2] and [c[-3:] for c in C] == [[4, 1, 1], [0, 0, 1], [0, 0, 0]], (F, C)   # A and B within 2 Mb = an array; Z is not
     F, C = report(g, cp, None, None, {'A': 'supported', 'B': 'unconfirmed'})
     assert F[0][-1] == 1 and [c[-1] for c in C] == ['supported', 'unconfirmed', '.'], (F, C)
     # a locus cut into two pieces: A.p1 holds a1 / a2 (exons 1-100, 201-300), A.p2 would hold a transcript at 5001-5100 (none here)
@@ -135,6 +148,8 @@ def main():
     if '--selftest' in a: return selftest()
     eqp = None
     if '--eq' in a: i = a.index('--eq'); eqp = a[i + 1]; del a[i:i + 2]
+    rcp = None
+    if '--read-class' in a: i = a.index('--read-class'); rcp = a[i + 1]; del a[i:i + 2]
     psvp = None
     if '--psv' in a: i = a.index('--psv'); psvp = a[i + 1]; del a[i:i + 2]
     sqp = None
@@ -145,9 +160,10 @@ def main():
     eq = {r['locus']: r for r in csv.DictReader(open(eqp), delimiter='\t')} if eqp else None
     genes = load_gtf(gtf); copies = list(csv.DictReader(open(cop), delimiter='\t')); pieces(genes, copies)
     psv = {r['locus']: r['psv_label'] for r in csv.DictReader(open(psvp), delimiter='\t')} if psvp else None
-    F, C = report(genes, copies, eq, sq, psv)
-    fh = 'family_id\tcopies\tcopies_spliced\ttranscripts\tisoforms\treads\tchroms\tnames' + ('\treads_placed\ttie_groups\tmin_expressed\tmax_expressed' if eq is not None else '') + ('\ttied_sequences' if sq is not None else '') + ('\tpsv_supported' if psv is not None else '')
-    ch = 'family_id\tgene_id\tchrom\tstart\tend\tstrand\tname\ttranscripts\tisoforms\treads' + ('\treads_placed\treads_max\treads_em\ttie_group' if eq is not None else '') + ('\ttied_sequences' if sq is not None else '') + ('\tpsv_label' if psv is not None else '')
+    rc = {r['locus']: (int(r['reads_shared']), int(r['reads_contested'])) for r in csv.DictReader(open(rcp), delimiter='\t')} if rcp else None
+    F, C = report(genes, copies, eq, sq, psv, rc)
+    fh = 'family_id\tcopies\tcopies_spliced\ttranscripts\tisoforms\treads\tchroms\tnames' + ('\treads_placed\ttie_groups\tmin_expressed\tmax_expressed' if eq is not None else '') + ('\ttied_sequences' if sq is not None else '') + ('\tpsv_supported' if psv is not None else '') + ('\treads_shared\treads_contested\tcopies_in_arrays' if rc is not None else '')
+    ch = 'family_id\tgene_id\tchrom\tstart\tend\tstrand\tname\ttranscripts\tisoforms\treads' + ('\treads_placed\treads_max\treads_em\ttie_group' if eq is not None else '') + ('\ttied_sequences' if sq is not None else '') + ('\tpsv_label' if psv is not None else '') + ('\treads_shared\treads_contested\tin_array' if rc is not None else '')
     for p, h, rows in ((out + '.families.tsv', fh, F), (out + '.copies.tsv', ch, C)):
         with open(p + '.tmp', 'w') as w: w.write(h + '\n'); w.writelines('\t'.join(map(str, r)) + '\n' for r in rows)
         os.replace(p + '.tmp', p)
