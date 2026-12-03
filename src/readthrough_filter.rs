@@ -21,14 +21,12 @@
 //!
 //! §6s4: ports away the Python's two fresh-clone blockers — the `samtools view` subprocess (now a
 //! noodles indexed fetch) and `sys.path.insert("/mnt/linuxdisk/.../family_cert/dna"); import dna_cert`
-//! (now `--nodes` / `--exonless`, which default to that path but can point anywhere).
+//! (now `--nodes` / `--exonless`; `--nodes` is required since the audit of 2026-12-03, the default was a path on one machine).
 
 use anyhow::{Context, Result};
 use noodles_sam::alignment::RecordBuf;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-
-const DEFAULT_DNA_DIR: &str = "/mnt/linuxdisk/home/juanfraitu/family_cert/dna";
 
 #[derive(Debug, Clone)]
 struct Node {
@@ -224,8 +222,8 @@ fn py_float(v: f64) -> String {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: readthrough_filter --bam BAM --cuts cuts.tsv [--max-secondary-frac F] [--out T]\n\
-                                   [--nodes nodes.tsv] [--exonless exonless.tsv] | --self-test"
+        "usage: readthrough_filter --bam BAM --cuts cuts.tsv --nodes nodes.tsv [--exonless exonless.tsv]\n\
+                                   [--max-secondary-frac F] [--out T] | --self-test"
     );
     std::process::exit(2)
 }
@@ -241,8 +239,8 @@ fn main() -> Result<()> {
     let mut cuts = String::new();
     let mut out = "-".to_string();
     let mut max_secondary_frac = 1.0f64;
-    let mut nodes_tsv = format!("{DEFAULT_DNA_DIR}/nodes.tsv");
-    let mut exonless_tsv = format!("{DEFAULT_DNA_DIR}/exonless.tsv");
+    let mut nodes_tsv = String::new();
+    let mut exonless_tsv = String::new(); // optional: read only when the file exists
     let mut i = 0;
     while i < argv.len() {
         let need = |i: usize| -> String { argv.get(i + 1).cloned().unwrap_or_else(|| usage()) };
@@ -258,7 +256,7 @@ fn main() -> Result<()> {
         }
         i += 2;
     }
-    if bam.is_empty() || cuts.is_empty() {
+    if bam.is_empty() || cuts.is_empty() || nodes_tsv.is_empty() {
         usage();
     }
 

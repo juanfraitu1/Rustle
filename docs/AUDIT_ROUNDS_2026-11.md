@@ -1161,3 +1161,36 @@ can meet: `copy_assign` refuses a FASTA without `.fai` or of another build; a ma
 `all` on a pool-less command line really seeds with the good pool. Finding 1 affected only `all` runs started from
 commit `2bad9290` (2026-11-19, where `assemble` alone began to default to primary) up to this fix: none on PSU; on Fritz,
 any `all` started on 2026-11-19 before the 04:00 maintenance (its log says "seeding pool: primary").
+
+## Audit of 2026-12-03 (one ponytail-audit pass over the code changed since 2026-11-19)
+
+Scope: the driver, the Rust sources and the Python tools changed since commit `a77499f4` (about 4,700 lines); the rest of the
+repository was not re-read. 20 findings were reported; the user asked to apply all of them. Three were applied in a smaller form
+and one was taken back, as the table says.
+
+| # | what | done | check |
+|---|---|---|---|
+| 1 | `o2` that ended on its fallback (extension failed, report on `PREFIX.gtf`, exit 0) was recorded as done: every later `all` printed "o2 SKIPPED" with no `PREFIX.o2.gtf`. The same for an `assemble` whose own pool fell back to good | `stage_all` does not write `PREFIX.o2.env` when the extension is on and `PREFIX.o2.gtf` is missing, nor `PREFIX.assemble.env` when `PREFIX.seedpool.failed` exists (written by the fallback, removed by the next assemble) | dispatch test `all_resumes_at_the_failed_stage_...` (new case; the stub `o2` now writes `PREFIX.o2.gtf`, as the real stage does) |
+| 2 | `rustle_reassemble.sh pass2` replayed the record of an own-pool assembly (`all` secondaries, no ratio) on the original BAM | the nested own-pool run writes `PREFIX.assemble.ownpool`; any other assemble removes it; `read_polish` refuses when it exists, as for the short-exon repair | `bash -n` |
+| 3 | `one_read_loci.rivals` lacked the second half of `eq_classes.load_ties`: a read whose primary is not its best record (or that has no primary) passed as having no rival | the same rule in both. **Changes default products of `all`** (one-read loci and clean chains resting on such reads are no longer kept; 843 such molecules in the KB3781 table, not all of them lone reads) | selftest (two new rows) |
+| 4 | `RUSTLE_DUP_COUNT=1` has no effect on the buffered reading path (`--tied-seed`, `--recover-copies`, `--materialize-reads`, `RUSTLE_FOOTPRINT_NODES`, a ratio without a table) | **a warning, not the count**: that path removes repeats while pooling overlapping windows, where a repeat can be one record fetched twice, so it cannot count duplicates | build |
+| 5 | duplicate counts kept the raw chain as key when `--read-junction-snap` moved the chain | `snap_read_junctions` carries `dups` to the snapped key | test `duplicates_follow_a_chain_the_junction_snap_moves` |
+| 6 | the floor-1 assembly is not shared between the assemble child of `all` (ratio 0.99 by its stage name) and the later stages (0.98) | **taken back, open**: guarding the 0.99 with `RP_ALL` also moved the good-pool fallback of `all` to 0.98, which test `all_passes_its_pool_to_the_child_assemble` pins at 0.99. Which ratio the one-read floor-1 run of `all` takes is the user's ruling | none |
+| 7 | the stages added since November quoted `"${RUSTLE_PYTHON:-python3}"` (22 sites) and `"$py"` (5): a command with arguments (`pixi run python`) failed there | unquoted, as in the older stages; `placed` honours `RUSTLE_MINIMAP2` | full driver tests |
+| 8 | `RUSTLE_DUP_COUNT=1` was dropped by `oneread`, `multicopy`, `o2` called by name (`RP_DUP_COUNT_USER` was set only inside `stage_assemble`) | set at global scope | driver tests |
+| 9 | old `PREFIX.o2.*` files stood beside a new report when the extension was off or failed; `provenance` read an `o2.gtf` older than the assembly | all o2 products removed at the top of `stage_o2`; `provenance` falls back to `PREFIX.gtf` when `PREFIX.o2.gtf` is older | `bash -n` |
+| 10 | `--polish-junction-ratio` merged the two pieces of `--polish-tss split` back into one | `snap_apply` does not collapse members that shared one chain before the move (a group that also holds another chain still collapses whole: `shortcut:` comment) | test `junction_ratio_keeps_split_twins_and_equal_introns` |
+| 11 | `--polish-reasons` kept the first rule for a transcript the 5' rescue re-admitted and a later step removed; without `--gtf` or the polish the flag wrote nothing and exited 0 | rescued keys leave `rule_of`; one `ensure!` | build |
+| 12 | `read_class.fetch` took every record inside a locus's span, so a locus inside another's span got its records too | a record counts only at the locus the tie table's rule gives it (`eq_classes.overlap_genes` on the transcript strand) | KB3781 (r2092): 71 changed lines of about 44,000 reads; shared 16,299 -> 16,269, contested 20,135 -> 20,161; same wall |
+| 13 | `read_provenance` gave the exact reads of a chain to its first transcript only (`T.a3` of `end_choice.py` showed 0) and called a piece of one chain ambiguous | the index holds every transcript of a chain; a piece is `partial` when its transcripts are one chain | selftest (new case) |
+| 14 | nine pytest files in `tools/` and ten `--selftest`s were run by nothing | `pixi run test-py` runs `tools` whole; the ten names are in `tools/test_selftests.py` (215 pass, before 155) | `pixi run test-py` |
+| 15 | ten copies of the GTF parser; four loose `reads "` patterns (an `o2.gtf` exon line has `primary_reads` and no `reads`) | **the patterns are anchored** (`polish_rules.attr`, `multicopy_rescue`, `read_provenance`); the parsers are not merged (ten tools whose outputs must stay byte-identical) | selftests |
+| 16 | `o2bench` without `--gff` and without `PREFIX.gtf` exited 1 with no message (`stat` under `pipefail`) | `\|\| true` in the substitution | `bash -n` |
+| 17 | `--polish-junction-ratio 1` let two introns with equal support replace each other | the target must have more reads | test of finding 10 |
+| 18 | `read_provenance.inside` copied the tail of the span list for every unspliced read | loop by index | selftest |
+| 19 | `copy_verdicts.py`, `empty_place_bam.py`, `family_ambiguity.py` are called by no stage | **kept** (the documents cite them); `copy_verdicts` takes `refuted_by` in sorted order | selftest |
+| 20 | `readthrough_filter` defaulted `--nodes` to a path on an earlier machine | `--nodes` is required | build |
+
+Checks: full `cargo test --profile dev-opt` on the login node, 1,593 passed, 0 failed, 15 ignored (every Fritz node was draining
+on 2026-12-03, so the release-profile job could not start; log `audit_2026-11-25/cargo_test_devopt_2026-12-03.log`);
+`pixi run test-py` 215 pass. No sample was re-run: the effect of finding 3 on a real `all` is not measured.

@@ -198,7 +198,8 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
         "echo \"$1\" >> \"$LOG\"\n\
          [ \"${FAIL_STAGE:-}\" = \"$1\" ] && exit 3\n\
          case \"$1\" in assemble) p=gtf;; earlyends) p=earlyends.gtf;; capstarts) p=capstarts.gtf;; oneread) p=oneread.ranked.gtf;; families) p=fam.copies.tsv;; assign) p=assign.assignments.tsv;; o2) p=o2.families.tsv;; flag|flag_bg) p=flag.missing_copy.tsv;; esac\n\
-         echo x > \"$OUT.$p\"\n",
+         echo x > \"$OUT.$p\"\n\
+         if [ \"$1\" = o2 ]; then if [ \"${FAIL_STAGE:-}\" = o2:degraded ]; then rm -f \"$OUT.o2.gtf\"; else echo x > \"$OUT.o2.gtf\"; fi; fi\n",
     )
     .unwrap();
     let script = format!(
@@ -241,6 +242,12 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
         std::fs::File::options().write(true).open(format!("{}.{side}.gtf", out.display())).unwrap().set_modified(earlier).unwrap();
     }
     assert_eq!(run("b", ""), (vec!["o2".into(), "flag".into(), "earlyends".into(), "capstarts".into(), "oneread".into()], 0), "assemble and families are not redone; the side assemblies follow the new assembly");
+    // audit 2026-12-03: o2 ended on its fallback (exit 0, the report written, no PREFIX.o2.gtf): it is not recorded as done
+    let (_, code) = run("c", "o2:degraded");
+    assert_eq!(code, 0);
+    let (ran, code) = run("c", "");
+    assert_eq!((ran.first().map(String::as_str), code), (Some("o2"), 0), "o2 runs again: {ran:?}");
+    assert_eq!(run("c", "").0, Vec::<String>::new(), "and is skipped once it has its product");
 }
 
 /// Round-41 audit: when a stage fails, `all` stops its background flag scan (the scan writes PREFIX.flag_scan.* in place, and a
@@ -295,7 +302,8 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
         &stub_driver,
         "echo \"$1\" >> \"$LOG\"\n\
          case \"$1\" in assemble) p=gtf;; earlyends) p=earlyends.gtf;; capstarts) p=capstarts.gtf;; oneread) p=oneread.ranked.gtf;; guided) p=guided.gtf;; families) p=fam.copies.tsv;; assign) p=assign.assignments.tsv;; o2) p=o2.families.tsv;; flag|flag_bg) p=flag.missing_copy.tsv;; esac\n\
-         echo x > \"$OUT.$p\"\n",
+         echo x > \"$OUT.$p\"\n\
+         if [ \"$1\" = o2 ]; then if [ \"${FAIL_STAGE:-}\" = o2:degraded ]; then rm -f \"$OUT.o2.gtf\"; else echo x > \"$OUT.o2.gtf\"; fi; fi\n",
     )
     .unwrap();
     let script = format!(

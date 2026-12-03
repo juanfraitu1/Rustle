@@ -46409,12 +46409,11 @@ pub mod denovo_pipeline {
                 let mode = opts.mode;
                 let (k, snap, unspliced, unspliced_sec) = (self.k, self.snap, self.unspliced, self.unspliced_sec);
                 let primary_chains = self.primary_chains;
-                let dups = self.dups;
                 let dup_count = self.dup_count;
-                let (groups, allpos) = if opts.snap_w > 0 {
-                    snap_read_junctions(self.groups, self.allpos, opts.snap_w, k)
+                let (groups, allpos, dups) = if opts.snap_w > 0 {
+                    snap_read_junctions(self.groups, self.allpos, self.dups, opts.snap_w, k)
                 } else {
-                    (self.groups, self.allpos)
+                    (self.groups, self.allpos, self.dups)
                 };
                 // the floor for spliced chains (`--min-chain-reads`); unspliced reads keep `min_reads`
                 let smin = if opts.spliced_min_reads > 0 { opts.spliced_min_reads } else { min_reads };
@@ -46918,13 +46917,16 @@ pub mod denovo_pipeline {
 
         type Pass1Groups = std::collections::BTreeMap<(String, Vec<(u64, u64)>), (u32, Vec<u64>, Vec<u64>, u32)>;
         type Pass1AllPos = std::collections::BTreeMap<(String, Vec<(u64, u64)>), (Vec<u64>, Vec<u64>)>;
+        type Pass1Dups = std::collections::BTreeMap<(String, Vec<(u64, u64)>), u32>;
 
         /// READ-LEVEL JUNCTION SNAP (`--read-junction-snap W`, opt-in). Junction support = reads carrying it, summed over
         /// the groups. A junction moves onto the junction within `w` bp at BOTH donor and acceptor that the most reads carry,
         /// when that one has strictly more reads than it and at least 2 (followed to a fixed point: support strictly rises,
         /// so it terminates). Groups are re-keyed by their snapped chains and merged (reads summed, the `k` smallest starts
         /// and largest ends kept); a chain whose snapped junctions would no longer be strictly ordered keeps its own.
-        pub fn snap_read_junctions(groups: Pass1Groups, allpos: Pass1AllPos, w: u64, k: usize) -> (Pass1Groups, Pass1AllPos) {
+        /// `dups` (the duplicate counts of [`Pass1Acc::push_dup`]) follow their chain to its snapped key (audit 2026-12-03:
+        /// they kept the raw key, so a snapped chain lost its duplicates under `RUSTLE_DUP_COUNT=1`).
+        pub fn snap_read_junctions(groups: Pass1Groups, allpos: Pass1AllPos, mut dups: Pass1Dups, w: u64, k: usize) -> (Pass1Groups, Pass1AllPos, Pass1Dups) {
             let mut sup: std::collections::BTreeMap<(String, (u64, u64)), u32> = std::collections::BTreeMap::new();
             for ((chrom, chain), v) in &groups {
                 for &j in chain {
@@ -46966,12 +46968,16 @@ pub mod denovo_pipeline {
             };
             let mut out: Pass1Groups = std::collections::BTreeMap::new();
             let mut out_pos: Pass1AllPos = std::collections::BTreeMap::new();
+            let mut out_dups: Pass1Dups = std::collections::BTreeMap::new();
             for ((chrom, chain), (n, starts, ends, n_rev)) in groups {
                 let snapped: Vec<(u64, u64)> = chain.iter().map(|&j| resolve(&chrom, j)).collect();
                 let ok = snapped.windows(2).all(|p| p[0].1 < p[1].0); // strictly: acceptor == next donor is a zero-length exon
                 let key_old = (chrom.clone(), chain.clone());
                 let key = (chrom, if ok { snapped } else { chain });
                 let e = out.entry(key.clone()).or_insert((0, Vec::new(), Vec::new(), 0));
+                if let Some(d) = dups.remove(&key_old) {
+                    *out_dups.entry(key.clone()).or_insert(0) += d;
+                }
                 e.0 += n;
                 e.3 += n_rev;
                 e.1.extend(starts);
@@ -46986,7 +46992,7 @@ pub mod denovo_pipeline {
                     p.1.extend(b);
                 }
             }
-            (out, out_pos)
+            (out, out_pos, out_dups)
         }
 
         /// `direct_transfrag_abundance_impl` with the split rule of [`TransferCredit`].
@@ -54886,6 +54892,24 @@ pub mod denovo_pipeline {
                 assert_eq!(run(false, false), (2, 1, Some(2)));
                 assert_eq!(run(true, false), (1, 0, None)); // default: the duplicate is dropped, the chain stays under the floor
                 assert_eq!(run(true, true), (1, 1, Some(2))); // opt-in: admitted on 1 + 1 duplicate, carrying the raw count
+            }
+
+            #[test]
+            fn duplicates_follow_a_chain_the_junction_snap_moves() {
+                // audit 2026-12-03: chain K (1 record + 3 duplicates) snaps onto J (5 records): J carries 5 + 1 + 3
+                let mut acc = Pass1Acc::new(1, None);
+                acc.dup_count = true;
+                for i in 0..5 {
+                    acc.push("c1", 1_000 + i, 1_700, &[(1_100, 1_600)], false);
+                }
+                acc.push("c1", 1_000, 1_700, &[(1_100, 1_603)], false);
+                for _ in 0..3 {
+                    acc.push_dup("c1", &[(1_100, 1_603)]);
+                }
+                let (g, _, d) = snap_read_junctions(acc.groups, acc.allpos, acc.dups, 10, 5);
+                let j = ("c1".to_string(), vec![(1_100u64, 1_600u64)]);
+                assert_eq!(g.len(), 1);
+                assert_eq!((g[&j].0, d.get(&j).copied()), (6, Some(3)));
             }
 
             #[test]

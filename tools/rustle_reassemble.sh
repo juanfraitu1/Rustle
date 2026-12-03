@@ -57,6 +57,10 @@ read_polish() {
   if [ -s "$OUT.shortexons.reads.tsv" ] && [ "$(wc -l < "$OUT.shortexons.reads.tsv")" -gt 1 ]; then
     echo "$OUT was assembled with the short-exon repair ($OUT.shortexons.reads.tsv): pass 2 would read other alignments than pass 1. Rerun assemble with RUSTLE_SHORTEXONS=0 on this PREFIX first" >&2; exit 2
   fi
+  # the same for the own seeding pool (the main assembly of `all` since 2026-11-27): pass 1 read a filtered copy of the BAM
+  if [ -e "$OUT.assemble.ownpool" ]; then
+    echo "$OUT was assembled on its own seeding pool ($OUT.assemble.ownpool): pass 2 on $BAM would seed with every secondary. Rerun assemble with --seed-pool good on this PREFIX first" >&2; exit 2
+  fi
   mapfile -t PASS1_SEED < "$OUT.assemble.seed_env"
   mapfile -t SCOPE < "$OUT.assemble.scope"
 }

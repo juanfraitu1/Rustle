@@ -53,12 +53,16 @@ def reads_with(bam, keys, threads=4, introns=False):
     return (out, n) if introns else out
 
 def rivals(table, names):
-    """names of `names` with a second alignment within MS_BAND of the best ms"""
+    """names of `names` with a second alignment within MS_BAND of the best ms, or whose primary is not their best record
+    (no primary in the BAM, or its ms below the best): the rule of eq_classes.load_ties (audit 2026-12-03: the second half
+    was missing here, so a lone read that fits better elsewhere passed as having no rival)"""
     out = set()
     for l in open(table):
         if l[0] == '#': continue
-        f = l.split('\t', 8)
-        if f[0] in names and f[6].lstrip('-').isdigit() and f[7].lstrip('-').isdigit() and 0 <= int(f[7]) >= int(f[6]) - MS_BAND: out.add(f[0])
+        f = l.rstrip('\n').split('\t')
+        if f[0] not in names or len(f) < 9 or not f[6].lstrip('-').isdigit(): continue
+        b = int(f[6])
+        if (f[7].lstrip('-').isdigit() and 0 <= int(f[7]) >= b - MS_BAND) or (b > 0 and (f[8] == 'NA' or int(f[8]) < b)): out.add(f[0])
     return out
 
 def keep(cand, reads, tied):
@@ -146,8 +150,8 @@ def selftest():
     assert supported('c', C['a'][2], {('c', (10, 20)): 2}) and not supported('c', C['a'][2], {('c', (10, 20)): 1})
     import tempfile
     with tempfile.NamedTemporaryFile('w', suffix='.tsv') as t:
-        t.write('#h\nr1\t9\t-1\t1\tc\t9\t9\t-1\t9\nr2\t9\t9\t2\tc\t9\t50\t41\t50\nr3\t9\t9\t2\tc\t9\t50\t39\t50\n'); t.flush()
-        assert rivals(t.name, {'r1', 'r2', 'r3'}) == {'r2'}
+        t.write('#h\nr1\t9\t-1\t1\tc\t9\t9\t-1\t9\nr2\t9\t9\t2\tc\t9\t50\t41\t50\nr3\t9\t9\t2\tc\t9\t50\t39\t50\nr4\t9\t9\t2\tc\t9\t50\t30\t30\nr5\t9\t9\t2\tc\t9\t50\t30\tNA\n'); t.flush()
+        assert rivals(t.name, {'r1', 'r2', 'r3', 'r4', 'r5'}) == {'r2', 'r4', 'r5'}     # r4: the primary is not the best record; r5: no primary
     print('one_read_loci selftest ok')
 
 if __name__ == '__main__':

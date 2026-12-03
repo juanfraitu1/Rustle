@@ -5543,6 +5543,12 @@ fn snap_apply(
         if members.len() < 2 || !members.iter().any(|i| moved.contains_key(i)) {
             continue;
         }
+        // audit 2026-12-03: members that already shared one chain before the move are deliberate twins (the pieces of
+        // `--polish-tss split`, which the ratio step runs after); moving both must not merge them back.
+        // shortcut: a group that also holds a member of another chain still collapses whole; split it by original chain if that shows up.
+        if members.iter().all(|&i| txs[i].chain() == txs[members[0]].chain()) {
+            continue;
+        }
         members.sort_by(|&a, &b| {
             txs[b]
                 .reads
@@ -5667,6 +5673,7 @@ fn junction_ratio_replace(lines: &mut Vec<String>, ratio: f64) -> SnapStats {
                 if j != k
                     && (j.1 - k.1).abs() <= SNAP_TOL_BP
                     && nj as f64 >= ratio * nk as f64
+                    && nj > nk // ratio 1 (or 0 reads on both): two equal introns would replace each other
                     && best.map_or(true, |b| nj > b.1)
                 {
                     best = Some((j, nj));
@@ -7608,6 +7615,10 @@ fn main() -> Result<()> {
             args.polish_tes
         );
     }
+    anyhow::ensure!(
+        args.polish_reasons.is_none() || (args.gtf && args.assembly_polish != "none"),
+        "--polish-reasons needs the assembled GTF (--gtf or --assemble-only) and --assembly-polish mono|full"
+    );
     if args.polish_junction_ratio != 0.0 {
         anyhow::ensure!(
             args.polish_junction_ratio >= 1.0 && args.gtf && args.assembly_polish != "none",
@@ -8314,6 +8325,11 @@ fn main() -> Result<()> {
             // table the ratio needs the region's buffered records to know a local best, as before.
             && (rustle::denovo_assemble::gtf_secondary_as_ratio() <= 0.0
                 || rustle::denovo_assemble::global_best_as().is_some());
+        // audit 2026-12-03: only the streaming reader counts duplicates (`push_dup`); the buffered path drops them while it
+        // pools overlapping windows, where a repeat can be one record fetched twice, so it cannot count them. Say so.
+        if !streaming && rustle::denovo_assemble::dup_count_enabled() {
+            eprintln!("[copy_assign] WARNING: RUSTLE_DUP_COUNT=1 has no effect on this run (buffered reading: --tied-seed, --recover-copies, --materialize-reads, RUSTLE_FOOTPRINT_NODES, or a seeding ratio without a score table); `reads` are de-duplicated counts");
+        }
         if !streaming && rustle::denovo_assemble::seed_spliced_support() {
             anyhow::bail!("RUSTLE_SEED_SPLICED=support needs the streaming --assemble-only path (no read-level extras)");
         }
@@ -11601,6 +11617,12 @@ fn main() -> Result<()> {
                         }
                     }
                     let out = tss_decide(c, &part, &drop0, &sites, &recs, &args.polish_tss);
+                    if want_reasons {
+                        // a rescued form is back in the GTF: if a later step removes it, the reason is that step's, not the first rule's
+                        for y in out.rescued.keys() {
+                            rule_of.remove(y);
+                        }
+                    }
                     let pair = if args.polish_mono_pair { mono_pair_attrs(&part, &drop0, &sites) } else { Default::default() };
                     let (on, _off, _twins) = tss_emit(&part, &drop0, &out);
                     part = on;
@@ -17276,6 +17298,27 @@ mod tests {
         junction_ratio_replace(&mut l, 3.0);
         let rev = snap_parse(&l).into_iter().find(|t| t.tid == "REV").unwrap();
         assert_eq!(rev.chain()[0], SNAP_K);
+    }
+
+    /// audit 2026-12-03: two models that share a chain before the move (the pieces of `--polish-tss split`) stay two,
+    /// and two introns with equal support do not replace each other at ratio 1.
+    #[test]
+    fn junction_ratio_keeps_split_twins_and_equal_introns() {
+        let mut l = snap_fixture();
+        l.extend(snap_tx("MIN2_tss2", "G", "+", 1, &[(151, 200), (304, 400), (501, 600)]));
+        let st = junction_ratio_replace(&mut l, 2.0);
+        assert_eq!((st.rewritten, st.collapsed), (3, 1));
+        let txs = snap_parse(&l);
+        let ids: Vec<&str> = txs.iter().map(|t| t.tid.as_str()).collect();
+        assert_eq!(ids, ["MAJ", "MIN2", "MIN2_tss2"]);
+        assert!(txs[1..].iter().all(|t| t.chain()[0] == SNAP_J && t.reads == 1));
+        let mut eq = Vec::new();
+        eq.extend(snap_tx("A", "G", "+", 5, &[(101, 200), (301, 400)]));
+        eq.extend(snap_tx("B", "G", "+", 5, &[(101, 200), (304, 400)]));
+        let before = eq.clone();
+        let st = junction_ratio_replace(&mut eq, 1.0);
+        assert_eq!(eq, before);
+        assert_eq!((st.near_pairs, st.rewritten, st.collapsed), (0, 0, 0));
     }
 
     /// `off` never touches the lines and never asks for evidence; `reads` with K proven by its own reads leaves the

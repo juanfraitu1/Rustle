@@ -117,7 +117,7 @@ def annotate(gtf, eq, out, groups):
             if len(f) > 8 and f[2] == 'transcript':
                 g = GID.search(f[8]).group(1); e = loc.get(g)
                 if e:
-                    mx = num(e, 'max'); r = re.search(r'reads "([0-9.]+)"', f[8]); adj = f"{float(r.group(1)) * num(e, 'em') / mx:.1f}" if r and mx > 0 else '.'
+                    mx = num(e, 'max'); r = re.search(r'(?:^|[ ;])reads "([0-9.]+)"', f[8]); adj = f"{float(r.group(1)) * num(e, 'em') / mx:.1f}" if r and mx > 0 else '.'
                     l = (l.rstrip('\n').rstrip().rstrip(';') + f'; reads_placed "{e[h["placed"]]}"; reads_em "{e[h["em"]]}"; reads_max "{e[h["max"]]}"; '
                          f'tie_group "{e[h["group"]]}"; tie_group_loci "{e[h["group_loci"]]}"; reads_tieadj "{adj}";\n'); n += 1
             w.write(l)

@@ -21,7 +21,18 @@ OUT_PREFIX.read_class.tsv.gz   read, class, primary_locus, identical_loci, diffe
 OUT_PREFIX.read_class.loci.tsv locus, reads_shared (reads with an identical locus), reads_contested (reads with a different
                                locus); a shared_contested read counts in both; counted at the primary's locus"""
 import sys, os, re, gzip, argparse, collections
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import eq_classes as E
 BAND = 10
+GEX = IDX = None    # the loci's exons per (contig, strand), as the tie table reads them (set in main, inherited by the workers)
+
+def locus_of(r, contig):
+    """the locus the tie table gives this record: most exon bases on the transcript's strand (eq_classes / tie_table).
+    Audit 2026-12-03: `fetch` took every record inside a locus's span, so a locus inside another's span got its records too."""
+    k = (contig, E.tx_strand(r))
+    if k not in IDX: return None
+    ov = E.overlap_genes([(x + 1, b) for x, b in r.get_blocks()], GEX[k], *IDX[k])
+    return max(ov, key=lambda g: (ov[g], g)) if ov else None
 
 def shape(cigartuples, reverse):
     """the CIGAR as the read sees it: read orientation, intron lengths dropped"""
@@ -71,6 +82,7 @@ def fetch(job):
         q = r.query_name
         if q not in want or r.is_unmapped or r.is_supplementary: continue
         if r.reference_end <= s or r.reference_start >= e: continue
+        if GEX is not None and locus_of(r, c) != g: continue
         ms = r.get_tag('ms') if r.has_tag('ms') else r.get_tag('AS') if r.has_tag('AS') else 0; pri = not r.is_secondary
         if q in best and (best[q][1], best[q][0]) >= (pri, ms): continue
         best[q] = (ms, pri, shape(r.cigartuples, r.is_reverse))
@@ -79,6 +91,8 @@ def fetch(job):
 def main(gtf, bam, ties, out, threads):
     from multiprocessing import Pool
     check_eqx(bam)
+    global GEX, IDX
+    _, GEX = E.load_loci(gtf); IDX = {k: ([x for x, _, _ in v], max(b - x for x, b, _ in v)) for k, v in GEX.items()}
     L = loci_of(gtf); at = collections.defaultdict(set)
     with gzip.open(ties, 'rt') as f:
         for l in f:

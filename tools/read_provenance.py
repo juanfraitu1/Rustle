@@ -58,7 +58,7 @@ def load_gtf(path):
         t = t.group(1)
         if f[2] == 'exon': ex[t].append((int(f[3]), int(f[4])))
         else:
-            g = re.search(r'gene_id "([^"]+)"', f[8]).group(1); rd = re.search(r'reads "([^"]+)"', f[8]); st = re.search(r'o2_status "([^"]+)"', f[8])
+            g = re.search(r'gene_id "([^"]+)"', f[8]).group(1); rd = re.search(r'(?:^|[ ;])reads "([^"]+)"', f[8]); st = re.search(r'o2_status "([^"]+)"', f[8])
             tx[t] = [f[0], f[6], g, rd.group(1) if rd else '.', st.group(1) if st else '.']
     out = collections.defaultdict(list)
     for t, (c, s, g, rd, lab) in tx.items():
@@ -88,7 +88,7 @@ def contig_index(txs):
             if st != s: continue
             info[t] = (g, lab, ch)
             if ch:
-                chain.setdefault(ch, t); junc.update(ch)
+                chain.setdefault(ch, []).append(t); junc.update(ch)     # a list: T and T.a3 (end_choice.py) share one chain
                 for j in ch: has[j].add(t)
                 exons += [(a, b, t) for a, b in e]
             else: mono.append((e[0][0], e[0][1], t))
@@ -115,11 +115,16 @@ def pieces(ch, x):
         if len(full) > n and any(full[i:i + n] == ch for i in range(len(full) - n + 1)): out.append(t)
     return sorted(out)
 
+def one_chain(tids, x):
+    """True when the transcripts are one intron chain (a model and its alternative ends): the read's place is not ambiguous"""
+    return len({x['info'][t][2] for t in tids}) == 1
+
 def inside(a, b, spans):
     """the span (start, end, id) that covers most of [a, b] (1-based closed), with the covered share"""
     spans, starts, longest = spans
     best = (0.0, None); L = b - a + 1
-    for s, e, t in spans[bisect.bisect_left(starts, a - longest):]:
+    for i in range(bisect.bisect_left(starts, a - longest), len(spans)):     # by index: a slice copied the tail of the list for every read
+        s, e, t = spans[i]
         if s > b: break
         if e < a: continue
         ov = min(b, e) - max(a, s) + 1
@@ -149,10 +154,10 @@ def work(contig):
                 if k is None: cc.append(j)
                 else: cc.append(k); rep.append((j, k))
             cc = tuple(cc); key = (s, cc); ends[key].add((a, b)); sfx = '_after_replacement' if rep else ''
-            if cc in x['chain']: rel = 'exact' + sfx; tids = [x['chain'][cc]]
+            if cc in x['chain']: rel = 'exact' + sfx; tids = sorted(x['chain'][cc])
             else:
                 p = pieces(cc, x)
-                if len(p) == 1: rel = 'partial' + sfx; tids = p
+                if p and one_chain(p, x): rel = 'partial' + sfx; tids = p
                 elif p: rel = 'partial_ambiguous'; tids = p[:5]
                 elif F is not None and key not in canon:
                     ok = True
@@ -291,6 +296,12 @@ def selftest():
     assert inside(5, 9, spans([(1, 100, 'long'), (50, 60, 'x'), (70, 80, 'y')])) == (1.0, 'long')        # a long span that starts far to the left is still found
     a.polish_reasons = pr; run(a)
     assert next(l for l in gzip.open(a.out + '.reads.tsv.gz', 'rt') if l.startswith('lone\t')).rstrip('\n').split('\t')[14] == 'removed by the rule frac'
+    # a model and its alternative end share one chain (end_choice.py writes T.a3): both hold the exact read, and a piece of that one chain is not ambiguous
+    open(gtf, 'a').write(tr('T1.a3', 'G1', [(101, 200), (301, 400), (501, 650)])); a.polish_reasons = None; run(a)
+    rows = {l.split('\t')[0]: l.rstrip('\n').split('\t') for l in gzip.open(a.out + '.reads.tsv.gz', 'rt')}
+    assert rows['exact'][6:8] == ['exact', 'T1,T1.a3'] and rows['piece'][6:8] == ['partial', 'T1,T1.a3'], (rows['exact'], rows['piece'])
+    t = {l.split('\t')[0]: l.rstrip('\n').split('\t') for l in open(a.out + '.transcripts.tsv')}
+    assert t['T1.a3'][8] == '1' and t['T1'][8] == '1', t['T1.a3']
     print('read_provenance selftest ok')
 
 def main():

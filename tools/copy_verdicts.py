@@ -36,7 +36,7 @@ def verdicts(reads, own_min=2, dec_min=3):
     for l in n:
         if l in sup: out[l] = ('SUPPORTED', own[l], n[l], '.', 0, 0, sorted(part[l])); continue
         best = None
-        for a in part[l]:
+        for a in sorted(part[l]):       # sorted: on equal decisive reads the first name wins, the same in every run
             if a in sup and dec[(a, l)] >= dec_min and dec[(l, a)] == 0 and (best is None or dec[(a, l)] > dec[(best, l)]): best = a
         if best is not None: out[l] = ('REFUTED', own[l], n[l], best, dec[(best, l)], 0, sorted(part[l]))
         else: out[l] = ('UNDECIDED', own[l], n[l], '.', sum(dec[(a, l)] for a in part[l]), sum(dec[(l, a)] for a in part[l]), sorted(part[l]))

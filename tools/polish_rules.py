@@ -37,7 +37,7 @@ import sys, re, argparse, collections, bisect
 REGROUP = re.compile(r'\.(rg|fus)\d+$')
 
 def attr(s, k):
-    m = re.search(k + r' "([^"]*)"', s)
+    m = re.search(r'(?:^|[ ;])' + k + r' "([^"]*)"', s)     # anchored: `reads` is not `primary_reads`, `gene_id` not `ref_gene_id`
     return m.group(1) if m else None
 
 def drop_set(lines, mode='full', mono_quantile=0.82, isoform_fraction=0.02, mono_shadow=True, ism_escape=False, ism_3p=False,
