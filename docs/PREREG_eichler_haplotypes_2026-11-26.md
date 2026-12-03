@@ -79,3 +79,6 @@ All three of my predictions were wrong.
   1971 found the same thing from the other side). This run cannot split that 6.5% into the two.
 - Limits as registered: one individual's two haplotypes; clusters = nearest reference copy, not the paper's phylogeny
   (so MORE reads fall between clusters here than would there); no quality filter; TBC1D3 has only 97 reads in this sample.
+
+## Later (2026-12-03, row 2079)
+CORRECTION 2026-12-03 (rows 2077, 2079, `docs/HANDCHECK_sim_vs_real_2026-12-03.md`): the figures "CHM13 primary on the paralog the haplotypes name" (91.5% overall, 27% TBC1D3, 51% NPIP) measure the paralog's NAME under the paper's rule, not where the read belongs. That rule compares haplotypes by alignment score (which charges every intron, so intronless retrocopies win) and names the copy by sequence. With the origin chosen by differences and the right copy by PLACE, the CHM13 primary is right for 99.4% of the 119,233 reads the own genome can place (7.3% of reads are ambiguous on the own genome and left out; array level inside arrays). The per-read agreement figures of this document are superseded by `docs/PREREG_truth_by_place_2026-12-03.md`.

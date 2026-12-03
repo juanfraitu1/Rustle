@@ -99,6 +99,7 @@ def score(gtsv, mpaf, ppaf, mbam, pbam, cbam, minlen=1000):
                 o = sum(max(0, min(y, q) - max(x, p)) for x, y in bl for p, q in exs)
                 if o > lab[0]: lab = (o, g)
         b[2] = lab[1]
+    AGREE = open(os.environ['EICHLER_AGREE_OUT'], 'w') if os.environ.get('EICHLER_AGREE_OUT') else None   # row 2076: read, verdict, own paralog, CHM13 primary's paralog, tie on CHM13
     OUT = open(os.environ['EICHLER_READS_OUT'], 'w') if os.environ.get('EICHLER_READS_OUT') else None   # read, verdict, paralog: the truth of register 1974
     def report(title, keep):
         C = collections.Counter(); A = collections.Counter(); T = collections.Counter(); S = collections.Counter(); n = 0; X = collections.Counter()
@@ -117,6 +118,7 @@ def score(gtsv, mpaf, ppaf, mbam, pbam, cbam, minlen=1000):
             tie = 'exact tie' if exact else 'near tie' if near else 'clear'
             if v == 'retained': X[(tie, 'same paralog' if b[2] == par else 'same family, another paralog' if b[2] and G[b[2]][1] == G[par][1] else 'another family or none')] += 1
             T[(v, tie)] += 1; S[(v, 'fires' if lead >= 10 else 'abstains')] += 1
+            if AGREE is not None and title == 'all truth families': AGREE.write(f'{q}\t{v}\t{par or "."}\t{b[2] or "."}\t{tie}\n')
         print(f'## {title}: {n} reads with a haplotype primary on a labelled family locus')
         for v in ('retained', 'ambiguous'):
             k = C[v]; print(f'  {v}: {k} ({k / max(1, n):.3f})')
@@ -127,6 +129,7 @@ def score(gtsv, mpaf, ppaf, mbam, pbam, cbam, minlen=1000):
         print(f"  (reads with one haplotype primary off the families: {C['one haplotype primary off the families']})")
     report('all truth families', lambda labs: True)
     if OUT is not None: OUT.close()
+    if AGREE is not None: AGREE.close()
     for fam in ('TBC1D3', 'NPIP'): report(fam, lambda labs, f=fam: any(G[g][0].startswith(f) for g in labs))
 
 if __name__ == '__main__':

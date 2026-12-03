@@ -45,6 +45,9 @@ With the genome's own copies as targets nearly every read has one best home. Eve
 written for, **almost half of the reads are ambiguous and are thrown away.**
 
 ### B against A: the same reads on one reference
+> CORRECTION 2026-12-03 (rows 2077, 2079, `docs/HANDCHECK_sim_vs_real_2026-12-03.md`): the figures "CHM13 primary on the paralog the haplotypes name" (91.5% overall, 27% TBC1D3, 51% NPIP) measure the paralog's NAME under the paper's rule, not where the read belongs. That rule compares haplotypes by alignment score (which charges every intron, so intronless retrocopies win) and names the copy by sequence. With the origin chosen by differences and the right copy by PLACE, the CHM13 primary is right for 99.4% of the 119,233 reads the own genome can place (7.3% of reads are ambiguous on the own genome and left out; array level inside arrays).
+> The tie figures in the first two rows of the table are unaffected.
+
 | reads the paper's procedure RETAINS | all families | TBC1D3 | NPIP |
 |---|---|---|---|
 | near or exact tie on CHM13 (`ms`) | 5.3% | 96.2% | 44.9% |
