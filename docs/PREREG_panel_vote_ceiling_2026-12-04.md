@@ -41,3 +41,30 @@ reference and wrong on most others). CHM13 as a target, reported: little to reco
 A ceiling, not a method. The panel holds both haplotypes of each individual, the target's sister haplotype included.
 One individual's reads. Needs several assemblies of the same species at analysis time: possible for humans, not for
 most apes today.
+
+## Current state (2026-12-04, 31 s)
+| target | group | primary right | wrong primaries | recoverable | share | at risk | ceiling: share right | absent or off a copy | of them right on most others |
+|---|---|---|---|---|---|---|---|---|---|
+| CHM13 | dev | 0.9946 | 597 | 403 | 0.675 | 170 | 0.9964 | 84 | 22 |
+| HG00438.maternal | dev | 0.9722 | 1362 | 886 | 0.651 | 48 | 0.9791 | 2023 | 1900 |
+| HG00438.paternal | dev | 0.9812 | 2116 | 1584 | 0.749 | 79 | 0.9933 | 214 | 112 |
+| HG02257.maternal | dev | 0.9815 | 1988 | 1733 | 0.872 | 210 | 0.9938 | 300 | 168 |
+| HG02257.paternal | dev | 0.9872 | 1287 | 934 | 0.726 | 48 | 0.9944 | 289 | 191 |
+| HG03516.maternal | dev | 0.9890 | 909 | 741 | 0.815 | 115 | 0.9947 | 304 | 144 |
+| HG03516.paternal | dev | 0.9799 | 2240 | 1879 | 0.839 | 130 | 0.9944 | 188 | 85 |
+| HG01891.maternal | dev | 0.9907 | 895 | 751 | 0.839 | 203 | 0.9952 | 247 | 124 |
+| HG01891.paternal | dev | 0.9853 | 311 | 162 | 0.521 | 36 | 0.9863 | 1462 | 1347 |
+| HG00621.maternal | new | 0.9896 | 1072 | 630 | 0.588 | 54 | 0.9943 | 205 | 60 |
+| HG00621.paternal | new | 0.9875 | 679 | 244 | 0.359 | 58 | 0.9891 | 750 | 578 |
+| HG01106.maternal | new | 0.9918 | 800 | 428 | 0.535 | 128 | 0.9942 | 213 | 106 |
+| HG01106.paternal | new | 0.9644 | 2634 | 2462 | 0.935 | 23 | 0.9857 | 1439 | 1307 |
+| HG02148.maternal | new | 0.9909 | 946 | 604 | 0.638 | 140 | 0.9947 | 163 | 74 |
+| HG02148.paternal | new | 0.9881 | 1292 | 963 | 0.745 | 141 | 0.9948 | 179 | 51 |
+| HG03540.maternal | new | 0.9708 | 1948 | 907 | 0.466 | 145 | 0.9770 | 1644 | 1535 |
+| HG03540.paternal | new | 0.9923 | 732 | 387 | 0.529 | 325 | 0.9928 | 237 | 111 |
+
+**BOTH HOLD, as predicted.** V1: on 8 of 8 newer targets (and 9 of 9 development ones) at least a third of the wrong
+primaries are right on most other references (0.36-0.94). V2: on 7 of 8 the reads at risk are at most half of the
+recoverable ones (HG03540 paternal: 325 against 387).
+This is a ceiling. A real vote also needs the other references to agree on one place and that place to be carried
+over to the target; next = that test as its own row (2101).
