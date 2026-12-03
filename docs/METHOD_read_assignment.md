@@ -117,9 +117,8 @@ HG03540; row 2095):
 - **The one statement every bar has met:** the set of exact `ms` ties is never under the primary, holds the right
   place for 3-44% of the wrongly placed reads (>= 10% on 6 of 8 unseen references), and leaves more than 99% of the
   reads at one place when an array counts as one place.
-- **Not tested:** sets counted at the level of the truth (two copies of one array as one place), which would need its
-  own registered bar; another individual's reads; what a downstream count does with a set. Every human reference held
-  today has now been seen for these arms: a further test needs new references.
+- **Not tested:** another individual's reads; an ape on a third genome; what a downstream count does with a set.
+  Every human reference held today has now been seen for these arms: a further test needs new references.
 
 ## What was tried and is closed
 
