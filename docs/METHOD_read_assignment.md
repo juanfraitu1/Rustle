@@ -95,8 +95,8 @@ HG03540; row 2095):
 | HG03540 maternal | 0.9708 | 0.9729 | 0.9751 | 0.970 | 0.925 |
 | HG03540 paternal | 0.9923 | 0.9941 | 0.9969 | 0.985 | 0.956 |
 
-- **May be said:** for a third to a half of the reads minimap2's primary places wrongly (median of the human
-  references; it ranges from 8% to 90%), the right place is among the alignments within 10 `ms` of the best, which
+- **May be said:** for about half of the reads minimap2's primary places wrongly (median 56% over the 17
+  human references; it ranges from 8% to 90%), the right place is among the alignments within 10 `ms` of the best, which
   stage `o2` keeps and reports (the tie table, `RUSTLE_O2_READ_CLASS=1`). Reporting them costs 4-7% of the family
   reads a second place. This is what the primary hides, read off minimap2's own records.
 - **May not be said:** that Rustle assigns reads to copies better than minimap2; that nearly every read still gets one
