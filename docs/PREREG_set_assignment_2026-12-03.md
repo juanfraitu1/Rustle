@@ -50,3 +50,41 @@ arrays have many near-tied copies; I expect 0.96-0.99 and a failure on at least 
 - The apes are scored on the other haplotype of the same individual and on clear-origin reads only (about half the reads).
 - The reads are those that touch a family copy; shares are of those, not of a whole sample.
 - Sets of places per read, not counts per copy: what a downstream count does with a set is not tested here.
+
+## Current state (2026-12-03, job 4544914, 99 s)
+S0 HOLDS (124,828 / 597).
+
+| reference | primary right | right place in the set | wrong primaries repaired | reads given one place | mean places of the others | C1 | C2 | C3 |
+|---|---|---|---|---|---|---|---|---|
+| DEV HG002 on CHM13 | 0.9946 | 0.9974 | 357 of 597 (0.598) | 0.9536 | 2.09 | HOLDS | FAILS | HOLDS |
+| HUMAN HG002 on HG00438.maternal | 0.9722 | 0.9823 | 1227 of 1362 (0.901) | 0.9594 | 2.56 | HOLDS | FAILS | HOLDS |
+| HUMAN HG002 on HG00438.paternal | 0.9812 | 0.9939 | 1577 of 2116 (0.745) | 0.9338 | 2.32 | HOLDS | FAILS | HOLDS |
+| HUMAN HG002 on HG01891.maternal | 0.9907 | 0.9945 | 467 of 895 (0.522) | 0.9619 | 2.36 | HOLDS | FAILS | HOLDS |
+| HUMAN HG002 on HG01891.paternal | 0.9853 | 0.9866 | 161 of 311 (0.518) | 0.9697 | 2.26 | HOLDS | FAILS | HOLDS |
+| HUMAN HG002 on HG02257.maternal | 0.9815 | 0.9911 | 1183 of 1988 (0.595) | 0.9259 | 2.39 | HOLDS | FAILS | HOLDS |
+| HUMAN HG002 on HG02257.paternal | 0.9872 | 0.9928 | 692 of 1287 (0.538) | 0.9370 | 2.37 | HOLDS | FAILS | HOLDS |
+| HUMAN HG002 on HG03516.maternal | 0.9890 | 0.9941 | 561 of 909 (0.617) | 0.9387 | 2.47 | HOLDS | FAILS | HOLDS |
+| HUMAN HG002 on HG03516.paternal | 0.9799 | 0.9830 | 377 of 2240 (0.168) | 0.9531 | 2.47 | FAILS | FAILS | HOLDS |
+| APE KB3781 other haplotype | 0.9902 | 0.9938 | 246 of 667 (0.369) | 0.9817 | 2.07 | HOLDS | HOLDS | HOLDS |
+| APE AG18354 other haplotype | 0.9951 | 0.9958 | 79 of 512 (0.154) | 0.9903 | 2.27 | FAILS | HOLDS | HOLDS |
+| REPORTED HG002 other haplotype | 0.9941 | 0.9963 | 109 of 279 (0.391) | 0.9540 | 2.15 | HOLDS | FAILS | HOLDS |
+
+**NOT CONFIRMED as registered.**
+- Human confirmation FAILS on C2: C1 holds on 7 of 8 (0.52-0.90; HG03516 paternal 0.17), C3 on 8 of 8, C2 on 0 of 8
+  (0.926-0.970 of the reads get one place, bar 0.98). I predicted C2 "narrowly holds on 6 of 8": wrong.
+- Ape confirmation FAILS on C1: gorilla KB3781 holds all three (0.369, 0.982); chimpanzee AG18354 repairs only 79 of
+  512 wrong primaries (0.154). I predicted C1 on both apes: wrong.
+- My estimate to the user before the row ("about 0.9% of the reads get a set", from row 2088) was wrong by five times:
+  4.6% on CHM13. Row 2088 counted only wrong-place family alignments; a set also holds near-tied records at the right
+  place (other copies of the same array) and on no copy model.
+
+What the numbers do show (by the clause registered above: C1 holds, C2 fails -> the measured share is stated):
+on nine of ten references the set of band 10 holds the right place for 0.52-0.90 of the reads the primary places
+wrongly (human) while 3-7% of the reads get about 2.3 places instead of one; against minimap2 with all its
+secondaries it repairs 2-16 x more per read given a set. Band 0 (exact ties only) on CHM13: 191 of 597 repaired with
+2.8% of the reads given a set.
+
+Not looked at (would be post hoc): how many sets lie inside one array (one place at the truth's level), and why
+HG03516 paternal and the chimpanzee repair so little (their wrong primaries are mostly more than 10 `ms` from the
+right place, or the right place has no record).
+Files: workspace `r2094_set_assignment/` (one `.txt` per reference with every band, the scorer's snapshot).
