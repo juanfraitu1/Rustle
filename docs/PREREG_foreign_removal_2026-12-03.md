@@ -44,4 +44,25 @@ same genome), only the removed copies differ.
 
 ## Current state
 
-Registered, not run.
+Run. Outputs `r2083_foreign_removal/c{0,1}/{calls.tsv,W.fa,W.tsv,W.new.bam,W.score.txt}`.
+
+## Outcome (judged: part 1; development part 0 in brackets)
+
+| claim | result | verdict |
+|---|---|---|
+| F1 reads of the removed copies on a contig of their copy | 230,057 of 248,645 = 0.925 (0.740) | HOLDS |
+| F2 removed-copy clusters holding half their reads | 33 of 44 = 0.75 (30 of 38) | FAILS, my prediction wrong |
+| F3 pull separates removed copy from null | AUC 0.948 (0.906) | HOLDS, my prediction wrong |
+| F4 `apart` clusters that hold a removed copy | 33 of 78 = 0.42 (23 of 72 = 0.32) | FAILS |
+| F5 removed copies with a cluster of their own | 31 of 80 = 0.39 (30 of 80) | FAILS by one copy, my prediction wrong |
+
+F1's pooled share is carried by one deep copy: 20 of 31 copies have >= 70% of their reads on a contig (part 0: 19 of 30).
+Labels, part 1: removed-copy clusters 33 `apart`, 8 `alone`, 3 `pulls_locus`; null clusters 35 `apart`, 11 `alone`, 260
+`pulls_locus`; other clusters of groups with a removed copy 10 `apart`, 19 `pulls_locus`. Other reads of the absorbing locus
+on the contig: 0.3%.
+
+Reading: on a reference that is not the individual's own, the reads of a missing copy still go to its placed sequence, and
+most of the individual's ordinary differences are told apart by taking the locus's own reads (`pulls_locus`). What stays
+open: 1 in 9 background clusters is `apart` too, so with as many removed copies as this design has, fewer than half of the
+`apart` calls are copies, and a real sample has far fewer; the calling rule reaches 4 in 10 removed copies; a fifth to a
+third of the removed copies sit at a locus with no reads of its own (`alone`, not judged).
