@@ -1,4 +1,4 @@
-# docs/ index — every document, one line each (generated 2026-12-03)
+# docs/ index — every document, one line each (generated 2026-12-04)
 
 Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or archiving a document. Archived files keep their names; only the directory changed, so grepping a filename still finds it. Verdicts of archived studies are in the register rows that cite them; pre-registrations are kept verbatim (the commit that introduced each one is the proof it preceded the result).
 
@@ -6,14 +6,14 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 
 | file | title | last commit | cited by |
 |---|---|---|---|
-| [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-12-03 | memory ×4 |
+| [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-12-04 | memory ×4 |
 | [`AUDIT_ROUNDS_2026-11.md`](AUDIT_ROUNDS_2026-11.md) | Audit rounds, November 2026 (ponytail-audit, goal: 100 rounds) | 2026-12-03 | memory ×3 |
 | [`DATA.md`](DATA.md) | Datasets — what they are, where they came from, how to rebuild them | 2026-11-26 | register ×1, memory ×1 |
 | [`LEDGER_GENERAL.md`](LEDGER_GENERAL.md) | Ledger: general (handoffs, pending lists, register drafts, overviews) | 2026-11-18 | — |
 | [`LEDGER_O1.md`](LEDGER_O1.md) | Ledger: O1 (family definition, assembler, locus units) | 2026-12-02 | register ×1, memory ×2 |
 | [`LEDGER_O2.md`](LEDGER_O2.md) | Ledger: O2 (copy assignment of tied reads) | 2026-11-23 | register ×1, memory ×1 |
 | [`LEDGER_O3.md`](LEDGER_O3.md) | Ledger: O3 (copies the reference lacks) | 2026-11-18 | — |
-| [`METHOD_read_assignment.md`](METHOD_read_assignment.md) | Assigning reads to the copies of a multi-copy family: the method and what supports it | 2026-12-03 | memory ×1 |
+| [`METHOD_read_assignment.md`](METHOD_read_assignment.md) | Assigning reads to the copies of a multi-copy family: the method and what supports it | 2026-12-04 | memory ×1 |
 | [`MODULE_STATUS.md`](MODULE_STATUS.md) | Module status — what is SHIPPED vs what was TRIED | 2026-11-19 | — |
 | [`MULTICOPY_MODE.md`](MULTICOPY_MODE.md) | Multi-copy mode: assembling the copies of known gene families | 2026-11-26 | memory ×4 |
 | [`NEGATIVE_RESULTS_REGISTER.md`](NEGATIVE_RESULTS_REGISTER.md) | REGISTER OF NEGATIVE RESULTS (full: archive/2026-11/NEGATIVE_RESULTS_REGISTER.md:1) | 2026-12-03 | memory ×5 |
@@ -28,10 +28,11 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
 
-## Open studies and current handoff (504)
+## Open studies and current handoff (505)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
+| [`PREREG_four_claims_2026-12-04.md`](PREREG_four_claims_2026-12-04.md) | PREREG rows 2096-2099: four ways to say more than "the primary", none of them re-placing a read (2026-12-04) | uncommitted | register ×4 |
 | [`GOAL_assignment_method_2026-12-03.md`](GOAL_assignment_method_2026-12-03.md) | GOAL: one method the advisor can read and the pipeline can run (written 2026-12-03 for `/goal`) | 2026-12-03 | register ×1, memory ×1 |
 | [`GOAL_close_assembly_2026-12-03.md`](GOAL_close_assembly_2026-12-03.md) | GOAL: is a close assembly enough to place a family's reads? (written 2026-12-03 for `/goal`) | 2026-12-03 | register ×1, memory ×2 |
 | [`HANDCHECK_failed_families_2026-12-03.md`](HANDCHECK_failed_families_2026-12-03.md) | Hand check: the six families that failed in row 2081 (2026-12-03; goal step 1, register row 2084) | 2026-12-03 | register ×1, memory ×1 |
@@ -52,7 +53,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PREREG_set_assignment_2026-12-03.md`](PREREG_set_assignment_2026-12-03.md) | PREREG row 2094: a read gets the set of places it cannot tell apart (2026-12-03) | 2026-12-03 | register ×1, memory ×1 |
 | [`PREREG_smn_mix_2026-12-03.md`](PREREG_smn_mix_2026-12-03.md) | PREREG row 2093 (check): is the SMN mix on the graph page in HG002's own genome? (2026-12-03; goal step 3) | 2026-12-03 | register ×1 |
 | [`PREREG_switches_real_2026-12-03.md`](PREREG_switches_real_2026-12-03.md) | PREREG row 2092: the two opt-in switches through the driver on deep real samples (2026-12-03; goal step 2) | 2026-12-03 | register ×1 |
-| [`PREREG_tie_set_features_2026-12-03.md`](PREREG_tie_set_features_2026-12-03.md) | PREREG row 2095: the set of exact `ms` ties, and a set chosen with more of the BAM record (2026-12-03) | uncommitted | register ×1 |
+| [`PREREG_tie_set_features_2026-12-03.md`](PREREG_tie_set_features_2026-12-03.md) | PREREG row 2095: the set of exact `ms` ties, and a set chosen with more of the BAM record (2026-12-03) | 2026-12-03 | register ×1, memory ×1 |
 | [`PREREG_tied_or_decidable_2026-12-03.md`](PREREG_tied_or_decidable_2026-12-03.md) | PREREG row 2090: reads with no difference at all belong to every place; the rest is the pool (2026-12-03) | 2026-12-03 | register ×1, memory ×1 |
 | [`PREREG_truth_by_place_2026-12-03.md`](PREREG_truth_by_place_2026-12-03.md) | PREREG row 2079: the real-read truth rebuilt by differences and by place (2026-12-03) | 2026-12-03 | register ×1, memory ×1 |
 | [`PREREG_truth_max_intron_2026-12-03.md`](PREREG_truth_max_intron_2026-12-03.md) | PREREG row 2077: is the own-haplotype answer wrong at gene / retrocopy pairs? (2026-12-03) | 2026-12-03 | register ×1, memory ×1 |

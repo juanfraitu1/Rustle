@@ -722,6 +722,130 @@ def setmodel(what, model, *tables):
         A, B = res['A exact ties'], res['B model']
         print(f'# {name}\tA1 one place >= 0.98: {"HOLDS" if A[1] >= 0.98 else "FAILS"}\tA2 repaired >= 0.10: {"HOLDS" if A[0] >= 0.10 else "FAILS"}\tB1 one place >= 0.98: {"HOLDS" if B[1] >= 0.98 else "FAILS"}\tB2 repaired >= A + 0.10: {"HOLDS" if B[0] >= A[0] + 0.10 else "FAILS"}')
 
+def place_fn(R, CPs):
+    """rows 2096-2099: the truth's own unit. -> (place of a reference copy or of an off-copy key, place of a counterpart row).
+    A copy inside an array of the counterpart tables is the (merged) array; any other copy, or a record on no copy, is itself."""
+    arr = collections.defaultdict(list)
+    for CP in CPs:
+        for v in CP.values():
+            if v[0] == 'ARRAY': arr[(v[1][0], v[1][1])].append((v[1][2] - 1000, v[1][3] + 1000))
+    for k, v in arr.items():
+        m = []
+        for lo, hi in sorted(v):
+            if m and lo <= m[-1][1]: m[-1][1] = max(m[-1][1], hi)
+            else: m.append([lo, hi])
+        arr[k] = m
+    def span(f, c, s, e):
+        for lo, hi in arr.get((f, c), ()):
+            if s < hi and e > lo: return f'{f}@{c}:{lo}-{hi}'
+    def of(g):
+        return (span(*R[g][:4]) or g) if g in R else g
+    def truth(cp):
+        return of(cp[1]) if cp[0] == 'RIGHT' else span(cp[1][0], cp[1][1], cp[1][2], cp[1][3]) if cp[0] == 'ARRAY' else None
+    return of, truth
+
+def readtab(out, a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a_cop, b_cop):
+    """rows 2096-2099: one line per read of `setthird` (reads, truth and classes unchanged) with what the four rows count:
+    the true place when there is one, the primary's MAPQ and `de`, the `ms` lead of the primary over the best record at
+    another copy, and the places of the records within 10 `ms` of the read's best (the primary's place first)."""
+    P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
+    CP = {'A': load_cp(a_cp), 'B': load_cp(b_cp)}; R = read_copies(ref_cop); REC = feat_records(ref_bam, gtf_blocks(ref_gtf))
+    COP = {'A': read_copies(a_cop), 'B': read_copies(b_cop)}; of, truth = place_fn(R, (CP['A'], CP['B']))
+    with open(out, 'w') as o:
+        print('read', 'family', 'class', 'true_place', 'mapq', 'de', 'lead', 'copies_tied', 'copies_within10', 'places', sep='\t', file=o)
+        for q in sorted(set(P['A']) | set(P['B'])):
+            cand, lc = candidates(P['A'].get(q), P['B'].get(q)); recs = REC.get(q, ())
+            pr = [x for x in recs if x[0]]
+            if not cand or not pr: continue
+            p = pr[0]; cps = [CP[h].get(c, ('UNDEFINED', '.')) for h, c in cand]
+            k = best_class({classify(c, p[3], x, R) for (h, c), x in zip(cand, cps)})
+            tp = {truth(x) for x in cps if x[0] in ('RIGHT', 'ARRAY')} - {None}
+            top = max(x[1] for x in recs); other = [x[1] for x in recs if x[2] != p[2]]
+            mem = {}                                                     # place -> smallest gap to the read's best; the primary first
+            for x in [p] + [x for x in recs if not x[0] and x[1] >= top - 10]:
+                pl = of(x[3]) if x[3] else x[2]; mem[pl] = min(mem.get(pl, 99), top - x[1])
+            print(q, COP[cand[0][0]][cand[0][1]][0], k, tp.pop() if len(tp) == 1 else '.', p[12], p[6], p[1] - max(other) if other else 999,
+                  len({x[2] for x in recs if x[0] or x[1] >= top}), len({x[2] for x in recs if x[0] or x[1] >= top - 10}), ','.join(f'{a}|{g}' for a, g in mem.items()), sep='\t', file=o)
+
+def auc(score, bad):
+    """probability that a rightly placed read has a higher score than a wrongly placed one (ties count half)"""
+    import numpy as np
+    s = np.asarray(score, float); b = np.asarray(bad, bool); u, inv, cnt = np.unique(s, return_inverse=True, return_counts=True)
+    rank = (np.cumsum(cnt) - (cnt - 1) / 2)[inv]; ng, nb = (~b).sum(), b.sum()
+    return float((rank[~b].sum() - ng * (ng + 1) / 2) / max(1, ng * nb))
+
+def errors_at(score, bad, keep):
+    """wrong reads among the `keep` reads of highest score, reads of one score taken in proportion (a fair draw among ties)"""
+    import numpy as np
+    s = np.asarray(score, float); b = np.asarray(bad, bool); got = err = 0.0
+    for v in np.unique(s)[::-1]:
+        m = s == v; n = int(m.sum()); take = min(n, keep - got)
+        err += b[m].sum() * take / n; got += take
+        if got >= keep: break
+    return float(err)
+
+def spearman(x, y):
+    import numpy as np
+    r = lambda v: np.unique(np.asarray(v, float), return_inverse=True)[1].astype(float)   # dense ranks: ties share a rank
+    a, b = r(x), r(y)
+    return float(np.corrcoef(a, b)[0, 1]) if a.std() > 0 and b.std() > 0 else 0.0
+
+def readstat(*tables):
+    """rows 2096-2099 from the read tables. Arguments GROUP:NAME=table (GROUP dev or new). Bars are counted on the `new` references,
+    row 2096's on all."""
+    import numpy as np, math, statistics
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import eq_classes as E
+    DEN = ('RIGHT', 'WRONG', 'ABSENT', 'UNMAPPED'); REF = {}; FAM = collections.defaultdict(dict); V = collections.defaultdict(list)
+    for a in tables:
+        grp, rest = a.split(':', 1); name, path = rest.split('=', 1)
+        rows = [l.rstrip('\n').split('\t') for l in list(open(path))[1:]]; rows = [r for r in rows if r[2] in DEN]; n = len(rows)
+        bad = np.array([r[2] != 'RIGHT' for r in rows]); mapq = np.array([int(r[4]) for r in rows]); de = np.array([float(r[5]) for r in rows]); lead = np.array([int(r[6]) for r in rows])
+        mem = [[(x.rsplit('|', 1)[0], int(x.rsplit('|', 1)[1])) for x in r[9].split(',')] for r in rows]
+        acc = 1 - bad.mean()
+        # row 2096: what the BAM alone says about the reference
+        REF[name] = (grp, acc, de.mean(), (lead <= 10).mean(), mapq.mean())
+        byf = collections.defaultdict(list)
+        for r, b, d in zip(rows, bad, de): byf[r[1]].append((b, d))
+        for f, v in byf.items():
+            if len(v) >= 50: FAM[f][name] = (1 - sum(b for b, _ in v) / len(v), sum(d for _, d in v) / len(v))
+        # row 2097: the lead in ms against MAPQ as a confidence
+        clear = lead > 10; keep = int(clear.sum()); e_ours = int(bad[clear].sum()); e_mapq = errors_at(mapq, bad, keep); a_l, a_m = auc(lead, bad), auc(mapq, bad)
+        # row 2098: reads per place
+        T = collections.Counter(); EST = {k: collections.Counter() for k in ('primary', 'split ties', 'split 10', 'EM')}; cl = collections.Counter(); placed = collections.Counter(); nt = 0
+        for r, m in zip(rows, mem):
+            if r[3] == '.': continue
+            nt += 1; T[r[3]] += 1; EST['primary'][m[0][0]] += 1
+            t0 = [m[0]] + [x for x in m[1:] if x[1] == 0]
+            for pl, _ in t0: EST['split ties'][pl] += 1 / len(t0)
+            for pl, _ in m: EST['split 10'][pl] += 1 / len(m)
+            if len(m) == 1: placed[m[0][0]] += 1
+            else: cl[frozenset((pl, math.exp(-g)) for pl, g in m)] += 1
+        EST['EM'] = collections.Counter(placed); EST['EM'].update({k: v - placed.get(k, 0) for k, v in E.em_weighted(cl, placed).items()})
+        mis = {k: 0.5 * sum(abs(v.get(pl, 0) - T.get(pl, 0)) for pl in set(v) | set(T)) / max(1, nt) for k, v in EST.items()}
+        agree = sum((m[0][0] == r[3]) == (r[2] == 'RIGHT') for r, m in zip(rows, mem) if r[3] != '.') / max(1, nt)
+        # row 2099: one place, at the truth's level and at copy level
+        one = {'ties, places': np.mean([len({m[0][0]} | {pl for pl, g in m if g == 0}) == 1 for m in mem]), '10, places': np.mean([len(m) == 1 for m in mem]),
+               'ties, copies': np.mean([int(r[7]) == 1 for r in rows]), '10, copies': np.mean([int(r[8]) == 1 for r in rows])}
+        V['M1'].append((grp, a_l >= a_m + 0.02)); V['M2'].append((grp, e_ours <= 0.9 * e_mapq)); V['Q1'].append((grp, mis['EM'] <= 0.9 * mis['primary'])); V['Q2'].append((grp, mis['split 10'] <= 0.9 * mis['primary']))
+        V['P1'].append((grp, one['10, places'] >= 0.98)); V['P2'].append((grp, one['ties, places'] >= 0.98))
+        print(f'{grp}\t{name}\treads {n}\tprimary right {acc:.4f}')
+        print(f'  2096\tmean de {de.mean():.5f}\tshare with a rival within 10 {(lead <= 10).mean():.4f}\tmean MAPQ {mapq.mean():.2f}')
+        print(f'  2097\tAUC lead {a_l:.4f}\tAUC MAPQ {a_m:.4f}\tclear reads {keep} ({keep / n:.4f})\twrong among them {e_ours} ({e_ours / max(1, keep):.5f})\twrong among as many reads by MAPQ {e_mapq:.1f} ({e_mapq / max(1, keep):.5f})')
+        print(f'  2098\treads with one true place {nt}\tclass and place agree {agree:.4f}\tmisallocated: ' + '\t'.join(f'{k} {v:.4f}' for k, v in mis.items()) + f'\t{E.em_note()}')
+        print('  2099\tone place: ' + '\t'.join(f'{k} {v:.4f}' for k, v in one.items()))
+    names = list(REF); rho = lambda i: spearman([REF[x][i] for x in names], [REF[x][1] for x in names])
+    print(f'# 2096 R1 over {len(names)} references, Spearman of primary-right with: mean de {rho(2):+.3f} (bar <= -0.60 -> ' + ('HOLDS' if rho(2) <= -0.6 else 'FAILS') + f'); reported: share with a rival within 10 {rho(3):+.3f}, mean MAPQ {rho(4):+.3f}')
+    best = min(names, key=lambda x: REF[x][2]); order = sorted(names, key=lambda x: -REF[x][1])
+    print(f'# 2096 reported: lowest mean de = {best}, rank {order.index(best) + 1} of {len(names)} by primary-right; best by truth = {order[0]}')
+    fr = [spearman([v[x][1] for x in names], [v[x][0] for x in names]) for f, v in FAM.items() if len(v) == len(names) and max(a for a, _ in v.values()) - min(a for a, _ in v.values()) >= 0.05]
+    med = statistics.median(fr) if fr else 0.0
+    print(f'# 2096 R2 families with >= 50 reads on every reference and a spread of >= 0.05: {len(fr)}; median Spearman of family mean de with family primary-right {med:+.3f} (bar <= -0.50, >= 10 families -> ' + ('HOLDS' if len(fr) >= 10 and med <= -0.5 else 'FAILS') + ')')
+    for b, row, txt in (('M1', 2097, 'AUC of the lead >= AUC of MAPQ + 0.02'), ('M2', 2097, 'wrong among clear reads <= 0.9 x MAPQ at the same number of reads'), ('Q1', 2098, 'EM misallocation <= 0.9 x primary'),
+                        ('Q2', 2098, 'equal split within 10 <= 0.9 x primary'), ('P1', 2099, 'one place (truth level) >= 0.98, band 10'), ('P2', 2099, 'one place (truth level) >= 0.98, exact ties')):
+        new = [ok for g, ok in V[b] if g == 'new']; dev = [ok for g, ok in V[b] if g == 'dev']
+        print(f'# {row} {b} {txt}: new {sum(new)} of {len(new)} (bar >= 6 of 8) -> ' + ('HOLDS' if sum(new) >= 6 else 'FAILS') + f'; development {sum(dev)} of {len(dev)}')
+
 def setthird(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a_cop, b_cop, name='sample', s0=''):
     """row 2094: the set of places of a read on a third genome (reads, truth and classes of `third`)"""
     P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
@@ -989,5 +1113,11 @@ if __name__ == '__main__':
         assert len(fr_) == 1 and fr_[0][:2] == ('a', True) and fr_[0][2][:4] == (0, 0, 1, -1) and fr_[0][2][8] == 1 and len(fr_[0][2]) == len(FEATS), fr_   # same place as the primary and beyond the band: no row
         rw_ = [('q1', 'WRONG', 'a', '1'), ('q1', 'WRONG', 'c', '0'), ('q2', 'RIGHT', 'a', '0'), ('q3', 'ABSENT', 'a', '1')]
         assert arm_counts(rw_, [1, 1, 0, 1]) == (2, 5, 1) and arm_counts(rw_, [0, 0, 0, 0]) == (0, 0, 0)   # an ABSENT read is given a set but cannot be repaired
+        Rp_ = {'x': ('F', 'k', 500, 600, '+', 'g'), 'y': ('F', 'k', 5000, 5100, '+', 'g'), 'z': ('G', 'k', 550, 650, '+', 'g')}     # rows 2096-2099
+        of_, tr_ = place_fn(Rp_, ({'a': ('ARRAY', ('F', 'k', 0, 1000)), 'b': ('ARRAY', ('F', 'k', 900, 2000)), 'c': ('RIGHT', 'y')},))
+        assert of_('x') == 'F@k:-1000-3000' and of_('y') == 'y' and of_('z') == 'z' and of_('k:77') == 'k:77'     # overlapping arrays merge; another family at the same spot is itself
+        assert tr_(('ARRAY', ('F', 'k', 0, 1000))) == of_('x') and tr_(('RIGHT', 'y')) == 'y' and tr_(('ABSENT', '.')) is None
+        assert auc([3, 2, 1, 0], [0, 0, 1, 1]) == 1.0 and auc([1, 1, 1, 1], [0, 1, 0, 1]) == 0.5 and abs(spearman([1, 2, 3], [9, 5, 1]) + 1) < 1e-9
+        assert errors_at([60, 60, 0, 0], [0, 1, 1, 1], 2) == 1.0 and errors_at([60, 60, 0, 0], [0, 1, 1, 0], 3) == 1.5 and errors_at([5, 4, 3], [1, 0, 0], 1) == 1.0
         print('selftest ok')
-    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'setthird': setthird, 'setother': setother, 'setmodel': setmodel, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])
+    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'setthird': setthird, 'setother': setother, 'readtab': readtab, 'readstat': readstat, 'setmodel': setmodel, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])
