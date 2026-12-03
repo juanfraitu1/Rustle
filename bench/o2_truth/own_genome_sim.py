@@ -633,21 +633,111 @@ def set_add(N, S, k, st):
         ok = ok and k in ('RIGHT', 'WRONG'); S[b]['right'] += ok; S[b]['fixed'] += ok and k == 'WRONG'
         if n > 1: S[b]['multi'] += 1; S[b]['places'] += n
 
+FEATS = ('gap_pri', 'gap_best', 'dAS', 'dNM', 'dde', 'lcm', 'ls1', 'dalen', 'same_shape', 'dintrons', 'mapq', 'near', 'rlen_kb')
+FBAND = 50; FEAT_OUT = os.environ.get('OGS_FEAT_OUT'); FROWS = []; ONE_PLACE = 0.985   # row 2095
+
+def feat_records(bam, by):
+    """row 2095: `records` plus what minimap2 wrote on the record: AS, NM, de (divergence), cm (minimizers on the chain), s1
+    (chaining score), aligned read bases, the shape of row 2090, introns, MAPQ, read length. The first four fields are those of `records`."""
+    import pysam
+    REC = collections.defaultdict(list)
+    for r in pysam.AlignmentFile(bam, check_sq=False):
+        if r.is_unmapped or r.is_supplementary: continue
+        t = dict(r.get_tags()); c = copy_at(by, r.reference_name, [tuple(b) for b in r.get_blocks()])
+        REC[r.query_name].append((not r.is_secondary, t['ms'] if 'ms' in t else t['AS'], c or f'{r.reference_name}:{r.reference_start}', c, t.get('AS', 0), t.get('NM', 0), t.get('de', 0.0), t.get('cm', 0), t.get('s1', 0),
+                                  r.query_alignment_length, hash(shape(r)), sum(op == 3 for op, _ in r.cigartuples), r.mapping_quality, r.infer_read_length() or 0))
+    return REC
+
+def feat_rows(recs, cls):
+    """row 2095 -> [(place key, the record is at a RIGHT place, features against the primary)] for the records within FBAND `ms` of
+    the read's best that lie at another place than the primary"""
+    import math
+    pr = [x for x in recs if x[0]]
+    if not pr: return []
+    p = pr[0]; top = max(x[1] for x in recs); near = sum(x[1] >= top - 10 for x in recs); rows = []
+    for x in recs:
+        if x[0] or x[2] == p[2] or x[1] < top - FBAND: continue
+        rows.append((x[2], bool(x[3]) and cls(x[3]) == 'RIGHT', (p[1] - x[1], top - x[1], p[4] - x[4], x[5] - p[5], x[6] - p[6], math.log((x[7] + 1) / (p[7] + 1)),
+                     math.log((max(x[8], 0) + 1) / (max(p[8], 0) + 1)), p[9] - x[9], int(x[10] == p[10]), x[11] - p[11], p[12], near, p[13] / 1000)))
+    return rows
+
+def feat_add(q, k, recs, cls):
+    if FEAT_OUT and k in ('RIGHT', 'WRONG', 'ABSENT', 'UNMAPPED'):
+        FROWS.extend((q, k, key, int(ok), *f) for key, ok, f in feat_rows(recs, cls))
+
+def feat_write(N, name):
+    if not FEAT_OUT: return
+    with open(FEAT_OUT, 'w') as o:
+        print(f'#{name}', N['RIGHT'] + N['WRONG'] + N['ABSENT'] + N['UNMAPPED'], N['RIGHT'], N['WRONG'], sep='\t', file=o)
+        print('read', 'primary_class', 'place', 'right', *FEATS, sep='\t', file=o)
+        for r in FROWS: print(*r, sep='\t', file=o)
+
+def feat_load(p):
+    import numpy as np
+    with open(p) as f:
+        h = f.readline().rstrip('\n').split('\t'); f.readline(); rows = [l.rstrip('\n').split('\t') for l in f]
+    X = np.array([[float(v) for v in r[4:]] for r in rows]).reshape(len(rows), len(FEATS))
+    return h[0][1:], int(h[1]), int(h[2]), int(h[3]), rows, X
+
+def feat_p(M, X):
+    import numpy as np
+    return 1 / (1 + np.exp(-np.clip(((X - M['mean']) / M['sd']) @ np.array(M['w'][1:]) + M['w'][0], -30, 30)))
+
+def arm_counts(rows, take):
+    """rows of one reference, take[i] = the record enters the set -> (reads given a set, places in those sets, wrong primaries repaired)"""
+    keys = collections.defaultdict(set); fixed = set()
+    for r, t in zip(rows, take):
+        if t:
+            keys[r[0]].add(r[2])
+            if r[1] == 'WRONG' and r[3] == '1': fixed.add(r[0])
+    return len(keys), sum(len(v) + 1 for v in keys.values()), len(fixed)
+
+def setmodel(what, model, *tables):
+    """row 2095. train: a logistic model of 'this record is at the right place and the primary is not' on the tables, and the
+    cut that leaves ONE_PLACE of their reads with one place. apply NAME=table ...: arm A (exact `ms` ties) and arm B (the model)."""
+    import numpy as np, json
+    if what == 'train':
+        D = [feat_load(p) for p in tables]; X = np.vstack([d[5] for d in D]); rows = [r for d in D for r in d[4]]
+        y = np.array([r[1] == 'WRONG' and r[3] == '1' for r in rows], float); M = {'mean': X.mean(0).tolist(), 'sd': (X.std(0) + 1e-9).tolist()}
+        Z = np.hstack([np.ones((len(X), 1)), (X - M['mean']) / M['sd']]); w = np.zeros(Z.shape[1])
+        for _ in range(50):                                   # Newton steps of a ridge logistic regression
+            p = 1 / (1 + np.exp(-np.clip(Z @ w, -30, 30))); H = (Z * (p * (1 - p))[:, None]).T @ Z + 1e-3 * np.eye(len(w))
+            step = np.linalg.solve(H, Z.T @ (p - y) + 1e-3 * w); w -= step
+            if np.abs(step).max() < 1e-8: break
+        M['w'] = w.tolist(); p = feat_p(M, X); best = collections.defaultdict(float)
+        for i, (d, r) in enumerate((d, r) for d in D for r in d[4]): best[(d[0], r[0])] = max(best[(d[0], r[0])], p[i])
+        den = sum(d[1] for d in D); room = int((1 - ONE_PLACE) * den); v = sorted(best.values(), reverse=True)
+        M['cut'] = float(v[room - 1]) if 0 < room <= len(v) else 0.0
+        M['features'] = FEATS; json.dump(M, open(model, 'w'), indent=1)
+        print(f'# model on {len(tables)} references, {len(X)} records ({int(y.sum())} repairs), {den} reads; cut {M["cut"]:.4f} leaves {ONE_PLACE} of the reads with one place')
+        for f, c in sorted(zip(('intercept',) + FEATS, w), key=lambda t: -abs(t[1])): print(f'# weight (standardised)\t{f}\t{c:+.3f}')
+        return
+    M = json.load(open(model))
+    print('reference\tarm\tprimary right\tright place in the set\twrong primaries repaired\tshare of wrong\treads with one place\tmean places of the others')
+    for a in tables:
+        name, p = a.split('=', 1); _, den, nr, nw, rows, X = feat_load(p); gb = X[:, FEATS.index('gap_best')]; res = {}
+        for arm, take in (('A exact ties', gb == 0), ('B model', feat_p(M, X) >= M['cut']), ('band 10', gb <= 10)):
+            m, pl, fx = arm_counts(rows, take); res[arm] = (fx / max(1, nw), (den - m) / max(1, den))
+            print(name, arm, f'{nr / den:.4f}', f'{(nr + fx) / den:.4f}', f'{fx} of {nw}', f'{fx / max(1, nw):.3f}', f'{(den - m) / den:.4f}', f'{pl / max(1, m):.2f}', sep='\t')
+        A, B = res['A exact ties'], res['B model']
+        print(f'# {name}\tA1 one place >= 0.98: {"HOLDS" if A[1] >= 0.98 else "FAILS"}\tA2 repaired >= 0.10: {"HOLDS" if A[0] >= 0.10 else "FAILS"}\tB1 one place >= 0.98: {"HOLDS" if B[1] >= 0.98 else "FAILS"}\tB2 repaired >= A + 0.10: {"HOLDS" if B[0] >= A[0] + 0.10 else "FAILS"}')
+
 def setthird(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a_cop, b_cop, name='sample', s0=''):
     """row 2094: the set of places of a read on a third genome (reads, truth and classes of `third`)"""
     P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
-    CP = {'A': load_cp(a_cp), 'B': load_cp(b_cp)}; R = read_copies(ref_cop); REC = records(ref_bam, gtf_blocks(ref_gtf))
+    CP = {'A': load_cp(a_cp), 'B': load_cp(b_cp)}; R = read_copies(ref_cop); REC = (feat_records if FEAT_OUT else records)(ref_bam, gtf_blocks(ref_gtf))
     N = collections.Counter(); S = collections.defaultdict(collections.Counter)
     for q in set(P['A']) | set(P['B']):
         cand, lc = candidates(P['A'].get(q), P['B'].get(q))
         if not cand or not any(x[0] for x in REC.get(q, ())): continue     # as `ceiling`: reads with a primary on the reference
-        set_add(N, S, *set_stats(REC[q], lambda g: best_class({classify(c, g, CP[h].get(c, ('UNDEFINED', '.')), R) for h, c in cand})))
-    set_report(N, S, name, [int(x) for x in s0.split(',')] if s0 else None)
+        cls = lambda g: best_class({classify(c, g, CP[h].get(c, ('UNDEFINED', '.')), R) for h, c in cand})
+        k, st = set_stats(REC[q], cls); set_add(N, S, k, st); feat_add(q, k, REC[q], cls)
+    set_report(N, S, name, [int(x) for x in s0.split(',')] if s0 else None); feat_write(N, name)
 
 def setother(a_bam, b_bam, a_gtf, b_gtf, a_cop, b_cop, a2b, b2a, name='sample', s0=''):
     """row 2094: the set of places on the other haplotype, reads with a clear origin (reads, truth and classes of `otherhap2`)"""
     by = {'A': gtf_blocks(a_gtf), 'B': gtf_blocks(b_gtf)}; P = {'A': hap_primaries(a_bam, by['A']), 'B': hap_primaries(b_bam, by['B'])}
-    REC = {'A': records(a_bam, by['A']), 'B': records(b_bam, by['B'])}
+    REC = {'A': (feat_records if FEAT_OUT else records)(a_bam, by['A']), 'B': (feat_records if FEAT_OUT else records)(b_bam, by['B'])}
     CP = {'A': load_cp(a2b), 'B': load_cp(b2a)}; COP = {'A': read_copies(a_cop), 'B': read_copies(b_cop)}
     LV = {h: {f[0]: f[5] for f in (l.rstrip('\n').split('\t') for l in list(open(p))[1:])} for h, p in (('A', a2b), ('B', b2a))}
     N = collections.Counter(); S = collections.defaultdict(collections.Counter)
@@ -657,8 +747,9 @@ def setother(a_bam, b_bam, a_gtf, b_gtf, a_cop, b_cop, a2b, b2a, name='sample', 
         o, oc = cand[0]; other = 'B' if o == 'A' else 'A'
         if LV[o].get(oc) == 'chromosome': continue
         recs = REC[other].get(q, []) if q in P[other] else []          # a primary under MINLEN on the other haplotype is no primary, as in `otherhap2`
-        set_add(N, S, *set_stats(recs, lambda g: classify(oc, g, CP[o].get(oc, ('UNDEFINED', '.')), COP[other])))
-    set_report(N, S, name, [int(x) for x in s0.split(',')] if s0 else None)
+        cls = lambda g: classify(oc, g, CP[o].get(oc, ('UNDEFINED', '.')), COP[other])
+        k, st = set_stats(recs, cls); set_add(N, S, k, st); feat_add(q, k, recs, cls)
+    set_report(N, S, name, [int(x) for x in s0.split(',')] if s0 else None); feat_write(N, name)
 
 OWN_MIN, OWN_SHARE = 3, 0.2   # an individual's own allele at a copy: the base in >= 3 and >= 0.2 of the reads placed there without a rival (row 1783's thresholds)
 
@@ -893,5 +984,10 @@ if __name__ == '__main__':
         assert set_stats([(False, 5, 'a', 'a')], cl_) == ('UNMAPPED', {b: (False, 0) for b in BANDS})
         N_ = collections.Counter(); S_ = collections.defaultdict(collections.Counter); set_add(N_, S_, 'WRONG', {10: (True, 3)}); set_add(N_, S_, 'ABSENT', {10: (True, 2)}); set_add(N_, S_, 'UNDEFINED', {10: (True, 2)})
         assert S_[10] == collections.Counter(right=1, fixed=1, multi=2, places=5) and N_['UNDEFINED'] == 1, S_
+        fr_ = feat_rows([(True, 100, 'b', 'b', 100, 5, .01, 50, 90, 900, 1, 2, 0, 1000), (False, 100, 'a', 'a', 99, 4, .008, 60, 95, 900, 1, 2, 0, 1000),
+                         (False, 100, 'b', 'b', 99, 4, .008, 60, 95, 900, 1, 2, 0, 1000), (False, 40, 'c', 'c', 40, 9, .1, 5, 9, 500, 2, 2, 0, 1000)], lambda g: 'RIGHT' if g == 'a' else 'WRONG')
+        assert len(fr_) == 1 and fr_[0][:2] == ('a', True) and fr_[0][2][:4] == (0, 0, 1, -1) and fr_[0][2][8] == 1 and len(fr_[0][2]) == len(FEATS), fr_   # same place as the primary and beyond the band: no row
+        rw_ = [('q1', 'WRONG', 'a', '1'), ('q1', 'WRONG', 'c', '0'), ('q2', 'RIGHT', 'a', '0'), ('q3', 'ABSENT', 'a', '1')]
+        assert arm_counts(rw_, [1, 1, 0, 1]) == (2, 5, 1) and arm_counts(rw_, [0, 0, 0, 0]) == (0, 0, 0)   # an ABSENT read is given a set but cannot be repaired
         print('selftest ok')
-    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'setthird': setthird, 'setother': setother, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])
+    else: {'cdna': cdna, 'copies': copies, 'flanks': flanks, 'counterpart': counterpart, 'score': score, 'gates': gates, 'h3': h3, 'real': real, 'h3b': h3b, 'ambiguous': ambiguous, 'select': select, 'otherhap': otherhap, 'handcheck': handcheck, 'third': third, 'otherhap2': otherhap2, 'counts': counts, 'across': across, 'ceiling': ceiling, 'setthird': setthird, 'setother': setother, 'setmodel': setmodel, 'familywise': familywise, 'tiedsplit': lambda *a: familywise(*a, split=True)}[a[0]](*a[1:])
