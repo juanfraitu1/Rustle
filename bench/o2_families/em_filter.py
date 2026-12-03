@@ -14,7 +14,10 @@ this locus alone). T -> 0 is the default test exactly.
 --label drops nothing (user 2026-11-22, the advisor's point: a family member that is found stays available): every
 transcript is kept and tagged o2_status = "expressed" (reads placed here alone, EM >= --min-em), "shared" (no read placed
 here alone but the EM still leaves >= --min-em: indistinguishable from its partners on these reads) or "homology_only"
-(reads reach it, all better explained by other loci: the member exists, these reads do not show it expressed).
+(the EM leaves it under --min-em: the reads that reach it are better explained by other loci, OR no alignment within
+10 ms of its read's best lies here at all, column max = 0 of the table: such a locus was assembled from alignments below
+the band. The member exists, these reads do not show it expressed. HG002: 1,236 of 3,287 homology_only loci had max = 0
+and no primary read).
 --shares FILE.tsv.gz (with --weighted; 2026-11-25): one row per (tied read, candidate locus): read, locus, gap (ms below the
 read's best), share = the part of the read the EM gives that locus (abundance x exp(-gap / T), the shares of a read sum
 to 1). A share is how the EM divides the read between loci it cannot tell apart, NOT a statement of where it came from."""
@@ -23,28 +26,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import eq_classes as E
 import tie_table as TT
 
-def em_w(classes, placed, T, rounds=500, tol=1e-6):
+def em_w(classes, placed, T, rounds=None, tol=1e-6):
     """EM with alignment weights: classes {frozenset((locus, gap)): n}; share = theta x exp(-gap / T)."""
     import math
-    cl = [([(l, math.exp(-g / T)) for l, g in c], n) for c, n in classes.items()]
-    members = {l for c, _ in cl for l, _ in c}
-    theta = {l: float(placed.get(l, 0)) for l in members}
-    for c, n in cl:
-        z = sum(w for _, w in c)
-        for l, w in c: theta[l] += n * w / z
-    for _ in range(rounds):
-        new = {l: float(placed.get(l, 0)) for l in members}
-        for c, n in cl:
-            z = sum(theta[l] * w for l, w in c)
-            if z > 0:
-                for l, w in c: new[l] += n * theta[l] * w / z
-            else:
-                zz = sum(w for _, w in c)
-                for l, w in c: new[l] += n * w / zz
-        d = max(abs(new[l] - theta[l]) for l in members) if members else 0
-        theta = new
-        if d < tol: break
-    return theta
+    return E.em_weighted({frozenset((l, math.exp(-g / T)) for l, g in c): n for c, n in classes.items()}, placed, rounds, tol)
 
 def read_shares(c, theta, T):
     """c = [(locus, gap)] of one read -> [(locus, gap, share)]; as em_w's E step (equal by weight when every abundance is 0)"""
@@ -129,6 +114,7 @@ def main():
             w.write(l)
     os.replace(a.out + '.gtf.tmp', a.out + '.gtf')
     c = collections.Counter(status.values())
+    print(f'em_filter: {E.em_note()}')
     print(f"em_filter: {len(meta)} loci: expressed {c['expressed']}, shared {c['shared']}, homology_only {c['homology_only']} (under {a.min_em:g} reads by EM; {'kept and labelled' if a.label else str(n) + ' transcripts dropped'}) -> {a.out}.gtf")
 
 if __name__ == '__main__':

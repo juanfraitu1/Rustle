@@ -1194,3 +1194,31 @@ and one was taken back, as the table says.
 Checks: full `cargo test --profile dev-opt` on the login node, 1,593 passed, 0 failed, 15 ignored (every Fritz node was draining
 on 2026-12-03, so the release-profile job could not start; log `audit_2026-11-25/cargo_test_devopt_2026-12-03.log`);
 `pixi run test-py` 215 pass. No sample was re-run: the effect of finding 3 on a real `all` is not measured.
+
+## Audit of 2026-12-03, second pass: the engine that reads the near-tied alignments (stage `o2`)
+
+Scope: `tools/tie_table.py`, `tools/eq_classes.py`, `bench/o2_families/em_filter.py`, `support_tier.py`, `tools/multicopy_rescue.py`
+and the stages `multicopy` / `o2` of the driver; measured on one real run, HG002 (147 GB BAM, 206 million records, row 2092's run
+directory). Nine findings; the user asked to apply the must-fix and should-fix ones (1-8). No row was registered: the three rule
+changes below (2, 7, and the round limit of 1) change default labels and were applied on the user's word, without a
+pre-registered gate.
+
+| # | what | done | check on HG002 |
+|---|---|---|---|
+| 1 | the EM of the labels stopped at 500 rounds while still moving by 0.19 reads a round, silently | limit 5,000 (`RUSTLE_EM_ROUNDS`); `PREFIX.o2.em.log` says whether it converged. **Not fully fixed:** full convergence (last step 1e-6) takes about 35,000 evaluations, 17 min; at 5,000 rounds 15 of 36,738 loci still have another kept / not-kept label than there (at 500 rounds at least 21) | `em_filter: EM NOT converged: stopped at the limit of 5000 rounds, still moving by 0.0014 reads a round` |
+| 2 | a record went to the locus sharing the most exon bases; of two overlapping loci one took every read: 588 loci whose own chain uncontested primaries carry were `homology_only` with 0 reads | `eq_classes.pick_locus`: among overlapping loci, one whose transcripts hold every intron of the read comes first, then exon bases (`RUSTLE_LOCUS_BY_JUNCTIONS=0` = before). Used by the tie table, `eqclasses` and `read_class`; `member_discovery.py` and `copy_verdicts.py` keep their own copy of the old rule | loci no read reaches that have primary reads 588 -> 0; `homology_only` with primary reads 590 -> 2; 2,040 (read, locus) rows of 2,286,824 changed locus; the placed count changed at 9,476 loci |
+| 3 | `homology_only` also covers loci no alignment in the band reaches (1,236 without any primary read) | **wording only**: such a locus was assembled from alignments below the band, which is what the label says; the docstring now says so. A new label value would break the scorers (`label_score.py`, `silent_models.py`, `psv_labels.py`) | none |
+| 4 | the EM was a Python loop: 279 s for 500 rounds | `eq_classes.em_weighted` on numpy arrays (one function for the weighted and the counts-only EM): 19 s for 500 rounds, 156 s for 5,000 | labels step 194 s with ten times the rounds (before about 250 s) |
+| 5 | every BAM pass gives one contig to one worker (chr1 = 11% of the records) | the tie scan reads by 20 Mb windows (a record belongs to the window its start is in). **Not applied** to `read_provenance.py` (the reason of an uncarried read needs the contig's end pairs) and `pool_bam.py` (its `own` rule holds per-contig depth arrays): both need a two-phase pass | tie scan 258 s (before about 475 s); the same reads and rows |
+| 6 | inside `all` the floor-1 assembly (about 19 min) was made twice: the assemble child's one-read step asked for ratio 0.99 (its stage name, 2026-12-01), `multicopy` / `oneread` for 0.98 | `stage_oneloci` takes the family ratio (`RP_FAMILY_RATIO`); the main assembly and its good-pool fallback keep 0.99. My choice of 0.98, on the ruling of 2026-12-01 that the family stages pass 0.98 to the assemble runs they start; the one-read loci of `all` are now from a 0.98 floor-1 run | test `the_one_read_floor_run_of_all_takes_the_family_ratio`; no `all` was re-run |
+| 7 | a primary that is not its read's best alignment was written with gap 0, so it counted as an exact tie with the better secondary | the tie table writes the primary's own gap (table v3; older tables are rebuilt). `read_class.py` still takes the primary's score as its reference | part of the label changes below |
+| 8 | the selftests of `em_filter`, `support_tier`, `recurrence_test`, `pool_bam`, `psv_labels` ran nowhere | in `tools/test_selftests.py`; new cases in the `tie_table` selftest for the locus rule, the EM (known answer, the not-converged note) and the window scan | `pixi run test-py` 220 pass |
+
+Label changes on HG002 from 2, 7 and the round limit together (42,083 loci): `homology_only` -> `expressed` 633, -> `shared` 13;
+`shared` -> `expressed` 12, -> `homology_only` 18; `expressed` -> `homology_only` 5. Totals: expressed 38,550 -> 39,190, shared
+246 -> 229, homology_only 3,287 -> 2,664. No truth was consulted: these are changes, not improvements shown. The validation rows
+of the labels (1905-1908, 1921) were measured under the old rules and were not re-run.
+
+Finding 9 (the floor-1 run's short-exon repair depends on how `o2` is called) was a nice-to-have and is not applied.
+Checks: full `cargo test --release` 1,594 passed, 0 failed, 15 ignored; `pixi run test-py` 220 pass. Files of the HG002 check:
+workspace `audit_2026-11-25/o2_check_2026-12-03/`.

@@ -279,6 +279,17 @@ fn the_pool_can_come_from_the_environment_and_a_flag_wins() {
     assert_eq!(r.seen, PRIMARY);
 }
 
+/// Audit 2026-12-03: inside `all`, the floor-1 run of the assemble child's one-read step takes the family ratio (0.98), the one
+/// `multicopy` and `oneread` ask for, so one floor-1 assembly serves all three (f1_settings holds the ratio). The main
+/// assembly keeps the 0.99 of 2026-12-01.
+#[test]
+fn the_one_read_floor_run_of_all_takes_the_family_ratio() {
+    let r = assemble("f1_family_ratio", &["--seed-pool", "good"], &[("RP_ALL", "1"), ("RP_ONELOCI", "1")]);
+    assert_eq!(r.seen, GOOD, "{}", r.stderr);
+    let runs: Vec<&String> = r.log.iter().filter(|l| l.starts_with("copy_assign ")).collect();
+    assert!(runs.len() >= 2 && runs[1].contains("ratio=0.98"), "the floor-1 run: {runs:?}\n{}", r.stderr);
+}
+
 #[test]
 fn the_pool_is_named_in_the_log() {
     for (tag, flags, want) in [

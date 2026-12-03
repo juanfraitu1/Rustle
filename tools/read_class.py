@@ -32,7 +32,7 @@ def locus_of(r, contig):
     k = (contig, E.tx_strand(r))
     if k not in IDX: return None
     ov = E.overlap_genes([(x + 1, b) for x, b in r.get_blocks()], GEX[k], *IDX[k])
-    return max(ov, key=lambda g: (ov[g], g)) if ov else None
+    return E.pick_locus(r, ov) if ov else None
 
 def shape(cigartuples, reverse):
     """the CIGAR as the read sees it: read orientation, intron lengths dropped"""

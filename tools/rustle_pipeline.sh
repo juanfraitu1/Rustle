@@ -66,6 +66,11 @@
 #             --seed-pool good as `all` does -> PREFIX.multicopy.gtf), then the provenance test labels every locus by
 #             the EM over the tied reads (bench/o2_families/em_filter.py; rows 1905-1908): o2_status = expressed /
 #             shared / homology_only (under RUSTLE_O2_MIN_EM reads by EM; unset = 1 since 2026-11-27, user, row 1991; 2 = before) -> PREFIX.o2.gtf, PREFIX.o2.em.tsv.
+#             Audit 2026-12-03: the EM runs up to RUSTLE_EM_ROUNDS rounds (unset = 5000; 500 before) and PREFIX.o2.em.log says
+#             whether it converged (on HG002 it does not: 15 of 36,738 loci still have another kept / not-kept label than
+#             at full convergence, which takes about 35,000 rounds). A read goes to the overlapping locus that holds all
+#             its introns, then by exon bases (RUSTLE_LOCUS_BY_JUNCTIONS=0 = bases alone, the rule before), and a primary
+#             that is not its read's best alignment is no longer counted as an exact tie (tie table v3; older tables are rebuilt).
 #             Since 2026-11-23 (user, register 1921) the alignment scores are inside that EM: every alignment
 #             within 10 ms of a read's best is a candidate with weight exp(-gap / RUSTLE_O2_EM_WEIGHT), default 1;
 #             RUSTLE_O2_EM_WEIGHT=0 = the counts-only EM of before (scores decide exact ties only).
@@ -537,6 +542,7 @@ RP_ASM_OWN=0; if [ -z "$SEED_POOL" ] && [ "$STAGE" = all ] && [ "$SEED_RATIO_FLA
 if [ -z "$SEED_POOL" ]; then if [ "$STAGE" = assemble ] && [ "$SEED_RATIO_FLAG" = 0 ] && [ -z "$AS_TABLE" ]; then SEED_POOL=primary; else SEED_POOL=good; fi; fi
 # User 2026-12-01: the assembly is seeded at 0.99 (assemble on its own, and the own pool: RP_OWN_RATIO); a width given by flag or
 # RUSTLE_SEED_AS_RATIO wins, and the family stages pass theirs (0.98) to the assemble runs they start.
+RP_FAMILY_RATIO=$SEED_RATIO   # the width before the 0.99 of `assemble` named alone: what the family stages use (stage_oneloci)
 RP_OWN_RATIO=0.99; if [ "$STAGE" = assemble ] && [ "$SEED_RATIO_FLAG" = 0 ] && [ -z "${RUSTLE_SEED_AS_RATIO:-}" ]; then SEED_RATIO=0.99; fi
 # what the caller set, for the floor-1 runs (0 unless set); global since the audit of 2026-12-03: oneread / multicopy / o2 called
 # by name never ran stage_assemble, so a caller's RUSTLE_DUP_COUNT=1 was dropped there
@@ -1343,6 +1349,10 @@ stage_oneloci() {
   if [ "$loci" != 0 ] && [ -s "$OUT.oneloci.gtf" ] && [ ! "$OUT.oneloci.gtf" -ot "$OUT.gtf" ]; then loci=0; fi
   if [ "$chains" = 0 ] && [ "$loci" = 0 ]; then return 0; fi
   local py=${RUSTLE_PYTHON:-python3} d="$OUT.oneread.d" gate1=() f1set f1; mkdir -p "$d"
+  # Audit 2026-12-03: the floor-1 run here takes the family stages' width, not the 0.99 the main assembly got by its stage name
+  # (2026-12-01). The run is the one `multicopy` and `oneread` ask for (register 1937: one of them is reused), and since
+  # 2026-12-01 their settings never matched this one's, so `all` assembled at floor 1 twice.
+  local SEED_RATIO=$RP_FAMILY_RATIO
   [ "${RUSTLE_ONEREAD_GATE:-1}" = 0 ] || gate1=(RUSTLE_GATE_MIN_READS=1)
   f1set=$(f1_settings "${RUSTLE_ONEREAD_GATE:-1}" 0); f1=$(f1_shared "$d" "$f1set"); [ -n "$f1" ] || f1=$(f1_shared "$OUT.multicopy.d" "$f1set")
   if [ -z "$f1" ]; then

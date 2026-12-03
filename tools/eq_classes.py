@@ -40,6 +40,30 @@ def tx_strand(r):
 
 OUTSIDE = "outside"
 G_NODES = None  # {locus: {intron chain: node}} with --famwise
+G_JUNC = {}     # {locus: its transcripts' junctions (exon end, next exon start), 1-based}; filled by load_loci
+
+def read_junctions(r):
+    """the read's introns as (exon end, next exon start), 1-based, from the N operations of its CIGAR"""
+    pos, out = r.reference_start, []
+    for op, n in r.cigartuples or ():
+        if op == 3:
+            out.append((pos, pos + n + 1))
+        if op in (0, 2, 3, 7, 8):
+            pos += n
+    return out
+
+def pick_locus(r, ov):
+    """The locus of a record among those it shares exon bases with (ov {locus: bases}). The most bases, as before, but when
+    several loci overlap and the read is spliced, a locus whose transcripts hold EVERY intron of the read comes first
+    (audit 2026-12-03: on HG002 588 loci whose own chain uncontested primaries carried lost every read to an overlapping
+    locus with more exon bases, and were labelled homology_only). RUSTLE_LOCUS_BY_JUNCTIONS=0 = bases alone, the rule before."""
+    if len(ov) > 1 and os.environ.get("RUSTLE_LOCUS_BY_JUNCTIONS", "1") != "0":
+        j = read_junctions(r)
+        if j:
+            full = [g for g in ov if all(x in G_JUNC.get(g, ()) for x in j)]
+            if full and len(full) < len(ov):
+                ov = {g: ov[g] for g in full}
+    return max(ov, key=lambda k: (ov[k], k))
 
 def merge_exons(e):
     """The union of a locus's exons, each base once (row 1994, default since 2026-11-28; RUSTLE_LOCUS_EXON_UNION=0 = the exon
@@ -56,7 +80,9 @@ def merge_exons(e):
 
 def load_loci(gtf):
     """-> meta {locus: [chrom, start, end, strand, name]}, gex {(chrom, strand): sorted [(s, e, locus)]} (1-based closed)."""
+    global G_JUNC
     ex, loc, names = collections.defaultdict(set), {}, collections.defaultdict(collections.Counter)
+    txex = collections.defaultdict(list)    # (locus, transcript) -> exons, for the junctions of pick_locus
     for l in opn(gtf):
         f = l.rstrip("\n").split("\t")
         if len(f) < 9 or f[2] not in ("exon", "transcript"):
@@ -67,6 +93,13 @@ def load_loci(gtf):
             names[g][m.group(1)] += 1
         if f[2] == "exon":
             ex[g].add((int(f[3]), int(f[4]))); loc[g] = (f[0], f[6])
+            t = re.search(r'transcript_id "([^"]+)"', f[8])
+            if t:
+                txex[(g, t.group(1))].append((int(f[3]), int(f[4])))
+    junc = collections.defaultdict(set)
+    for (g, _), e in txex.items():
+        e.sort(); junc[g].update((a[1], b[0]) for a, b in zip(e, e[1:]))
+    G_JUNC = {g: frozenset(v) for g, v in junc.items()}
     meta, gex = {}, collections.defaultdict(list)
     union = os.environ.get("RUSTLE_LOCUS_EXON_UNION", "1") != "0"
     for g, e in ex.items():
@@ -114,7 +147,7 @@ def scan(contig):
             continue
         s = tx_strand(r)
         ov = overlap_genes([(a + 1, b) for a, b in r.get_blocks()], G_GEX[(contig, s)], *idx[s]) if s in idx else None
-        g = max(ov, key=lambda k: (ov[k], k)) if ov else OUTSIDE
+        g = pick_locus(r, ov) if ov else OUTSIDE
         m = None if G_NODES is None else famwise.member_of(g, famwise.record_chain(r.reference_start, r.cigartuples), G_NODES)
         if best is None:
             placed[g] += 1
@@ -128,25 +161,51 @@ def scan(contig):
                           *(r.get_tag(x) if r.has_tag(x) else "NA" for x in ("ms", "AS")), int(not r.is_secondary)))
     return placed, pairs, members
 
-def em(classes, placed, rounds=500, tol=1e-6):
-    """counts-only EM: theta = placed + expected class reads; classes {frozenset: n}."""
-    members = {l for c in classes for l in c}
-    start = dict.fromkeys(members, 0)      # one pass over the classes (was one per locus), same sums in the same order
-    for c, n in classes.items():
-        for l in c:
-            start[l] += n / len(c)
-    theta = {l: placed.get(l, 0) + start[l] for l in members}
-    for _ in range(rounds):
-        new = {l: float(placed.get(l, 0)) for l in members}
-        for c, n in classes.items():
-            z = sum(theta[l] for l in c)
-            for l in c:
-                new[l] += n * (theta[l] / z if z > 0 else 1 / len(c))
-        d = max(abs(new[l] - theta[l]) for l in members) if members else 0
-        theta = new
+EM_ROUNDS = int(os.environ.get("RUSTLE_EM_ROUNDS", "5000"))
+EM_LAST = {}    # rounds, last step and the limit of the EM last run, for the caller's log line
+
+def em_weighted(classes, placed, rounds=None, tol=1e-6):
+    """EM over tied reads: theta = placed + expected class reads. classes {frozenset((locus, weight)): n}; a read of a class
+    is shared in proportion to theta x weight (equal by weight when every theta of the class is 0).
+    Audit 2026-12-03: on arrays (the loop in Python took 279 s for 500 rounds on HG002, this takes 19), and the limit is
+    5,000 rounds (RUSTLE_EM_ROUNDS), not 500: at 500 the HG002 run was still moving by 0.19 reads a round and 18 loci had
+    another kept / not-kept label than at 5,000. It still is not the limit of the EM there (21 at 20,000; the last step
+    falls to 1e-6 only after about 35,000 evaluations): EM_LAST says how the run ended, and the caller prints it."""
+    import numpy as np
+    rounds = EM_ROUNDS if rounds is None else rounds
+    names = sorted({l for c in classes for l, _ in c}); ix = {l: i for i, l in enumerate(names)}
+    EM_LAST.update(rounds=0, step=0.0, limit=rounds)
+    if not names:
+        return {}
+    ci, li, w, n = [], [], [], []
+    for k, (c, cnt) in enumerate(classes.items()):
+        for l, x in sorted(c):
+            ci.append(k); li.append(ix[l]); w.append(x)
+        n.append(cnt)
+    ci, li, w, n = np.array(ci), np.array(li), np.array(w, float), np.array(n, float)
+    K, M = len(n), len(names)
+    p = np.array([float(placed.get(l, 0)) for l in names]); nc = n[ci]; flat = w / np.bincount(ci, w, K)[ci]
+    theta = p + np.bincount(li, nc * flat, M)
+    r, d = 0, 0.0
+    for r in range(1, rounds + 1):
+        x = theta[li] * w; z = np.bincount(ci, x, K)[ci]
+        new = p + np.bincount(li, nc * np.where(z > 0, x / np.where(z > 0, z, 1.0), flat), M)
+        d = float(np.abs(new - theta).max()); theta = new
         if d < tol:
             break
-    return theta
+    EM_LAST.update(rounds=r, step=d)
+    return dict(zip(names, theta.tolist()))
+
+def em_note():
+    """one phrase on how the last EM ended, for a log line"""
+    if EM_LAST.get("step", 0) < 1e-6:
+        return f"EM converged in {EM_LAST.get('rounds', 0)} rounds"
+    return (f"EM NOT converged: stopped at the limit of {EM_LAST['limit']} rounds, still moving by {EM_LAST['step']:.2g} reads a round "
+            f"(loci near the threshold can change label with more rounds; RUSTLE_EM_ROUNDS raises the limit)")
+
+def em(classes, placed, rounds=None, tol=1e-6):
+    """counts-only EM: theta = placed + expected class reads; classes {frozenset: n}."""
+    return em_weighted({frozenset((l, 1.0) for l in c): n for c, n in classes.items()}, placed, rounds, tol)
 
 def summarise(placed, classes, meta, repeat=frozenset()):
     """-> loci rows, class rows. placed {locus: n}, classes {frozenset(loci): n}."""
