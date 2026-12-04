@@ -1,8 +1,8 @@
-# PREREG row 2117: core exons with the rows kept in the plain order (2026-12-04)
+# PREREG row 2118: core exons with the rows kept in the plain order (2026-12-04)
 
 Follow-up of row 2116's addendum (user: "can we try the different order?"): under core exons all 23 lost NPIP members
 were lost because candidate rows were kept in order of CORE exon bases explained, which puts short queries level
-with long ones. Written before any alignment or re-ordering of this row. Workspace `r2117_core_order`;
+with long ones. Written before any alignment or re-ordering of this row. Workspace `r2118_core_order`;
 `blocks_units.py famrows ... FAMILY@corelong`.
 
 ## Change (one rule, fixed here)
