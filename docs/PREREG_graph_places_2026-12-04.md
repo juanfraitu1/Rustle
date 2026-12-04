@@ -192,3 +192,22 @@ place of the seven families:
   published three-gene unit was copied together (JMJD7-PLA2G4B is not in this panel).
 Limits known beforehand: queries are loci with 2 kb flanks, so a block cannot be seen beyond a member's locus; the
 partner is the nearest ANNOTATED copy, not the true source; identity over the aligned part only. Description.
+
+**Outcome of the block labels** (`r2103_graph_places/out/blocks.tsv`, 295 members + 82 candidate places; 3 s).
+- Check of the label: the 8 members that are alone in their species are in a block 0 of 8; of the 287 others 269.
+- The published unit is copied whole: every MAPKBP1 place has an SPTBN5 place 19-25 kb away in every species (chimpanzee
+  11 of 11, bonobo 7 of 7 with the candidate place, gorilla 10 of 10, one at 116 kb), the same spacing as at the single
+  ancestral locus of human and orangutan. The family tables of MAPKBP1 and SPTBN5 count the same duplicated blocks.
+- Gorilla copies are nearer to another gorilla copy than to any copy of another species (MAPKBP1 10 of 10, SPTBN5 10
+  of 10, CT47A 10 of 10, LRPAP1 11 of 14; identity 0.992-0.995): duplications inside the gorilla lineage, as
+  published. Chimpanzee and bonobo are mixed (MAPKBP1 7 within / 4 across and 3 / 3; SPTBN5 9 / 4 and 4 / 6; identity
+  0.989-0.992): part of the Pan copies have their counterpart in the other Pan species, so they predate that split.
+  Orangutan CT47A and SPATA31 copies are nearer across the two orangutans (0.945-0.954 within a species).
+- The bonobo MAPKBP1 place: in a block with 6 bonobo partners, the nearest (LOC117975333) at 0.989 over the whole
+  place and the whole partner locus; nearer still (0.992) to a chimpanzee copy that IS annotated (LOC112208025); an
+  SPTBN5 place 18.6 kb away. So: a whole unit of the Pan duplication, older than the chimpanzee - bonobo split,
+  annotated in chimpanzee and missed in the bonobo annotation.
+- The bonobo TBC1D3 place: nearest bonobo copy 0.976, and only 0.30 of that copy's locus aligns: a fragment.
+- Candidates: the 5 family-spliced ape places are all in a block (median identity 0.976); of 41 ape places without a
+  transcript 14 are; the human candidates sit near 0.89 (old relatives).
+Limits as stated: blocks end at the 2 kb flanks; partners are annotated copies only; nearest copy, no tree.
