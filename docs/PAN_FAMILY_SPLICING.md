@@ -1,6 +1,10 @@
 # Family copies across six apes: copy ages and splicing by lineage
 
 ## Current state
+(2026-12-04) Row 2110 (`PREREG_unit_rows_2026-12-04.md`): the copy x gene table of a unit with rows built from the
+genome (`blocks_units.py unitrows`, `r2110_unit_rows/rows_*/rows.tsv`) matches 100 of 104 gene rows of Yoo Table
+VIII.38 and holds the unannotated copies; fragments under half a gene and age per row are open.
+
 (2026-12-04) Row 2108 (`PREREG_annotation_units_2026-12-04.md`): units called on ANNOTATED members return the
 published units and nothing else (12 of 12, 0 of 450); unit graphs with per-copy tables for MAPKBP1 + SPTBN5 +
 JMJD7-PLA2G4B and LRPAP1 + DOK7 + HGFAC (`r2108_annotation_units/unit_*/units.tsv`). The user keeps the unit graph

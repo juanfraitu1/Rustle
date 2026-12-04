@@ -226,7 +226,7 @@ def unitrows(sp, ages, out, anchor, partners, yoo=None, place=None):
         F = pysam.FastaFile(G[t]); fa = os.path.join(out, t + '.rows.fa'); open(fa, 'w').write(''.join(f'>{i}\n{F.fetch(r["contig"], r["lo"], r["hi"])}\n' for i, r in enumerate(mine)))
         P = collections.defaultdict(lambda: [0, 0])
         if len(mine) > 1:
-            mm(['-x', 'asm20', '-N', '50', fa, fa], os.path.join(out, t + '.rows.paf'))
+            mm(['-x', 'asm20', '-N', '50', '-p', '0.1', fa, fa], os.path.join(out, t + '.rows.paf'))
             for l in open(os.path.join(out, t + '.rows.paf')):
                 x = l.split('\t')
                 if x[0] != x[5] and int(x[10]) >= MINALN: P[int(x[0]), int(x[5])][0] += int(x[9]); P[int(x[0]), int(x[5])][1] += int(x[10])
