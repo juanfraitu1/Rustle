@@ -28,14 +28,15 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
 
-## Open studies and current handoff (524)
+## Open studies and current handoff (526)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
 | [`PREREG_annotation_units_2026-12-04.md`](PREREG_annotation_units_2026-12-04.md) | PREREG row 2108: units called on annotated members; the unit graph with its third gene and a second unit (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_blocks_units_2026-12-04.md`](PREREG_blocks_units_2026-12-04.md) | PREREG row 2107: duplicated blocks coupled with the all-against-all and the family graphs, four ideas (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
-| [`PREREG_codon_frame_2026-12-04.md`](PREREG_codon_frame_2026-12-04.md) | PREREG row 2117: the reading frame of a copy, read on the family graph (2026-12-04) | 2026-12-04 | register ×1 |
+| [`PREREG_codon_frame_2026-12-04.md`](PREREG_codon_frame_2026-12-04.md) | PREREG row 2117: the reading frame of a copy, read on the family graph (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_core_exons_2026-12-04.md`](PREREG_core_exons_2026-12-04.md) | PREREG row 2116: rows kept on the exons a member shares with its subfamily (2026-12-04) | 2026-12-04 | register ×1 |
+| [`PREREG_core_order_2026-12-04.md`](PREREG_core_order_2026-12-04.md) | PREREG row 2118: core exons with the rows kept in the plain order (2026-12-04) | 2026-12-04 | register ×1 |
 | [`PREREG_exon_share_threshold_2026-12-04.md`](PREREG_exon_share_threshold_2026-12-04.md) | PREREG row 2109: is there an exon-share threshold between 0.5 and 0 that transfers? (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_family_transfer_2026-12-04.md`](PREREG_family_transfer_2026-12-04.md) | PREREG row 2104: does the family definition transfer from A119b to the other samples? (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_fixed_sites_2026-12-04.md`](PREREG_fixed_sites_2026-12-04.md) | PREREG row 2111: fixed copy differences against haplotype differences, from a panel of assemblies, as the namer of reads | 2026-12-04 | register ×1, memory ×1 |
@@ -47,6 +48,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PREREG_member_rows_2026-12-04.md`](PREREG_member_rows_2026-12-04.md) | PREREG row 2114: the copy table with every annotated member as query (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_panel_vote_2026-12-04.md`](PREREG_panel_vote_2026-12-04.md) | PREREG row 2101: a vote across separately mapped references (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_panel_vote_ceiling_2026-12-04.md`](PREREG_panel_vote_ceiling_2026-12-04.md) | PREREG row 2100: the ceiling of a vote across separately mapped references (2026-12-04, step 0) | 2026-12-04 | register ×1 |
+| [`PREREG_seeding_cutoff_2026-12-04.md`](PREREG_seeding_cutoff_2026-12-04.md) | PREREG row 2119: the seeding cutoff and the family figure on HG002 (0.98, 0.97, 0.95) (2026-12-04) | 2026-12-04 | register ×1 |
 | [`PREREG_surplus_rows_2026-12-04.md`](PREREG_surplus_rows_2026-12-04.md) | PREREG row 2115: what the surplus rows of the member-query table are (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_tbc1d3_rows_2026-12-04.md`](PREREG_tbc1d3_rows_2026-12-04.md) | PREREG row 2112: the copy table for TBC1D3, a family without one clean human copy (2026-12-04) | 2026-12-04 | register ×1 |
 | [`PREREG_three_methods_2026-12-04.md`](PREREG_three_methods_2026-12-04.md) | PREREG row 2102: Winnowmap, Strainy-style correlation clustering and IsoCon's clustering as ways to place multi-copy rea | 2026-12-04 | register ×1, memory ×1 |
