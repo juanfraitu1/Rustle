@@ -94,3 +94,24 @@ genes, not 172 unannotated copies. An upper bound for unannotated copies there i
 one has a transcript.
 Not done: a keeping rule that does not let a short row displace a long one (new registered row); a "gene there"
 test that counts partial overlap with a member.
+
+## Addendum 2, description (user: "check if the 30 exon free bonobo rows are real copies")
+`r2118_core_order/bonobo30/` (`bonobo30.py`, `bonobo30.tsv`); no claim. For each row, the longest transcript of the
+member that made the row was aligned to the row's DNA (minimap2 splice, 2 kb each side), the reading frame read on
+the aligned blocks, and primary reads of the bonobo testis library counted. Control: the 45 bonobo rows with a member.
+
+| | 30 rows touching no exon | 45 rows with a member |
+|---|---|---|
+| transcript fits >= 0.9 of its length | 1 | 32 |
+| transcript fits >= 0.5 | 16 | 39 |
+| reading frame >= 0.9 of the query's | 0 | 9 |
+| with primary reads (median reads) | 27 (2) | 43 (6) |
+| with reads of mapping quality >= 10 | 15 | 34 |
+| assembled transcripts | 1 | 27 |
+
+Reading: they are real copies of PART of an NPIP gene, not gene copies. One of 30 holds a whole transcript, none an
+intact reading frame, and half hold under half of the transcript; most carry a few reads. So the bonobo NPIP table
+shows no unannotated whole NPIP gene among them.
+Limit: the frame test is strict even for annotated members (9 of 45 pass: the query is another member, often of
+another genome), so "no intact frame" alone would say little; the transcript fit (1 against 32) is the evidence.
+Reads in near-identical copies are placed by the mapper's choice.
