@@ -14,6 +14,8 @@ flagged by how contested their reads are; inside a tandem array a read is assign
 sequences that recur in the reads and match no copy are reported as candidates for what the reference lacks.
 Reporting a read's near-tied places as a set recovers the right place for part of the wrongly placed reads, but
 not sharply enough for a claim over the primary (rows 2094, 2095; section "Can we claim more than the primary?").
+A vote of other human assemblies is the one rule that moved reads and gained on every assembly it was confirmed on,
+but it failed one of its two registered bars and is harmful on CHM13 (rows 2100, 2101).
 
 ## The procedure
 
@@ -67,6 +69,22 @@ their copy's place cannot be defined. Steps 5 and 8 name their own samples.
 
 ## Can we claim more than the primary? Sets of places (rows 2094, 2095)
 
+**Where this stands after rows 2094-2101 (2026-12-03 / 04), in one table.** Every row was registered before its count;
+"new" = the eight haplotypes of HG00621, HG01106, HG02148, HG03540, which no rule was shaped on.
+
+| row | what was asked | registered outcome | what it is worth |
+|---|---|---|---|
+| 2094 | set of places within 10 `ms` | not confirmed | the right place is in the set for about half of the wrong primaries; 4-7% of reads get a set |
+| 2095 | set of exact `ms` ties; a model on other BAM fields | neither confirmed | ties repair 3-44%; AS, NM, `de`, minimizers, clipping, CIGAR shape add nothing to `ms` |
+| 2096 | can the BAM say which assembly places best | fails | no: rank correlation -0.20 |
+| 2097 | `ms` lead against MAPQ as confidence | fails | neither is better |
+| 2098 | reads per place: EM or split against counting primaries | fails | EM within 10% of the plain count; a split is worse |
+| 2099 | sets counted with an array as one place | exact ties HOLD, within 10 fails | exact ties leave > 99% of reads at one place on 17 of 17 |
+| 2100 | ceiling of a vote across 17 assemblies | HOLDS | 36-94% of wrong primaries are right on most other assemblies |
+| 2101 | the vote itself | gain HOLDS (8 of 8), fix / break bar fails (5 of 8) | gains on contig-level targets, HARMFUL on CHM13 |
+
+The sections below give each in turn: sets (this section), the four further directions, the vote.
+
 **Question (user, 2026-12-03):** what would let us say Rustle assigns reads to copies at least slightly better than
 minimap2. Choosing ONE place better than the primary is closed (table below). What was tested instead: give a read the
 SET of places it cannot tell apart, the primary always among them. A set can only add a right place; it is never
@@ -106,26 +124,81 @@ HG03540; row 2095):
   below or more than 10 below. (2) My estimate before row 2094, that about 0.9% of the reads would get a set, was five
   times too low (4.6% on CHM13): a set also holds near-tied records at the right place (other copies of one array)
   and off every copy model.
-- **Four further directions, rows 2096-2099 (2026-12-04, `docs/PREREG_four_claims_2026-12-04.md`).** (1) The BAM
-  does not say which human assembly places the reads best: mean divergence against the share placed right, Spearman
-  -0.20 over 17 references (row 2096). (2) The `ms` lead is not a better confidence than MAPQ: at the number of
-  reads called clear, MAPQ keeps fewer wrong reads on 15 of 17 references (row 2097). (3) Reads per place: the EM of
-  stage `o2` is within 10% of the plain count of primaries on 6 of 8 unseen references, an equal split is worse (row
-  2098). (4) Counted at the truth's own level (an array is one place), the set of exact `ms` ties leaves 99.2-99.75%
-  of the reads at one place on all 17 references; the set within 10 `ms` 96.8-98.5% (row 2099; the place unit merges
-  arrays slightly more coarsely than the truth, 0.1-1.1% of the reads).
-- **A vote across separately mapped references (rows 2100, 2101; idea from the ThesisVault: Guitart 2024, Dishuck
-  2025).** The same reads are mapped to 17 human assemblies; a read moves on the target when more than 2/3 of the
-  other assemblies, carried over through flank alignments, name another place. Ceiling (row 2100): 36-94% of the
-  wrong primaries are right on most other references. The vote itself (row 2101): more reads right than the primary
-  on 8 of 8 newer targets (+0.001 to +0.020), but the registered bar on fixes against breaks holds on 5 of 8 only,
-  and **on CHM13 the vote is harmful** (0.9946 -> 0.9925). It helps a contig-level assembly, not the best reference;
-  it needs a panel of assemblies with copy models. Not a claim over minimap2 on CHM13.
 - **The one statement every bar has met:** the set of exact `ms` ties is never under the primary, holds the right
   place for 3-44% of the wrongly placed reads (>= 10% on 6 of 8 unseen references), and leaves more than 99% of the
   reads at one place when an array counts as one place.
 - **Not tested:** another individual's reads; an ape on a third genome; what a downstream count does with a set.
   Every human reference held today has now been seen for these arms: a further test needs new references.
+
+## Four further directions that do not move a read (rows 2096-2099)
+
+`docs/PREREG_four_claims_2026-12-04.md`; HG002 reads on 17 human references (9 development, 8 new); read tables in
+workspace `r2096_reference_choice`.
+
+| row | question | bar | result | verdict |
+|---|---|---|---|---|
+| 2096 | Does the mean divergence (`de`) of the primaries rank the assemblies by how well they place the reads? | Spearman <= -0.60 over 17; per family <= -0.50 | -0.20; per family -0.09 (17 families) | both fail |
+| 2097 | Is the `ms` lead over the best other copy a better confidence than MAPQ? | AUC + 0.02; fewer wrong reads among the clear reads than among as many by MAPQ (x 0.9); 6 of 8 new | AUC higher on 13 of 17 but by the margin on 4 of 8; MAPQ keeps fewer wrong reads on 15 of 17 | both fail |
+| 2098 | Reads per place: the EM of stage `o2`, or an equal split, against counting primaries | misallocated share <= 0.9 x the primary count; 6 of 8 new | EM 2 of 8 (lower at all on 6 of 8); split 0 of 8 | both fail |
+| 2099 | Sets with an array counted as one place | >= 98% of reads at one place; 6 of 8 new | exact ties 8 of 8 (99.2-99.75%); within 10 `ms` 3 of 8 (96.8-98.5%) | ties hold, band fails |
+
+- **May be said:** the class "clear" and MAPQ are equally good filters; the EM does not count reads per place worse
+  than the primaries do; with an array as one place the exact-tie set leaves more than 99% of the reads at one place.
+- **May not be said:** that the BAM tells which assembly to use; that our confidence beats MAPQ; that the EM
+  quantifies copies better than counting primaries (row 1970 said the same for planted reads).
+- **Caveats.** Row 2096 has 17 points and CHM13 is the only complete assembly among them. In rows 2098 and 2099 the
+  place unit merges arrays a little more coarsely than the truth (0.1-1.1% of the reads; the registered gate failed on
+  this). In row 2098 the EM did not converge in 5,000 rounds on 6 of 17 references.
+
+## A vote across separately mapped assemblies (rows 2100, 2101)
+
+**Source of the idea.** ThesisVault, inspected on the user's goal (2026-12-04): Guitart 2024 (TBC1D3) and Dishuck 2025
+(NPIP) map the reads separately to many haplotype assemblies and compare the primaries; Nurk 2022 notes that where a
+read lands depends on which copies the reference holds. It is the one read-placing idea of the vault the register had
+not closed (the others: rows 1351-1359, 1648, 1823, 2047, 2051, 2089). It differs from row 2033, which put other
+humans' copies INTO one reference, where they attract reads.
+
+**The rule (fixed before any count).** Target assembly T, panel = the other 16 human assemblies. The flanks of every
+copy model of a panel assembly are aligned to T, which names the copy or array on T it corresponds to. A read's
+primary on a panel assembly is one vote for that place on T. The read moves when at least half of the panel votes, one
+place holds more than 2/3 of the votes, and it is not the place of T's primary. Nothing of the individual's own genome
+is used.
+
+**Ceiling (row 2100, `docs/PREREG_panel_vote_ceiling_2026-12-04.md`).** For the same reads: wrong on the target and right
+on most of the other 16 = recoverable; right on the target and wrong on most others = at risk. Recoverable is 36-94%
+of the wrong primaries on the 8 new targets; at risk is at most half of that on 7 of 8. Both bars hold.
+
+**The vote (row 2101, `docs/PREREG_panel_vote_2026-12-04.md`).**
+
+| target | primary right | moved | fixed | broken | right after | fixed >= 2 x broken and >= 20% of wrong | gain >= 0.001 |
+|---|---|---|---|---|---|---|---|
+| CHM13 (development) | 0.9946 | 777 | 201 | 467 | 0.9925 | fails | fails |
+| HG00621 maternal | 0.9896 | 155 | 138 | 5 | 0.9907 | fails (9% of wrong) | holds |
+| HG00621 paternal | 0.9875 | 470 | 355 | 9 | 0.9905 | holds | holds |
+| HG01106 maternal | 0.9918 | 412 | 369 | 4 | 0.9948 | holds | holds |
+| HG01106 paternal | 0.9644 | 2,354 | 2,339 | 7 | 0.9848 | holds | holds |
+| HG02148 maternal | 0.9909 | 426 | 314 | 85 | 0.9928 | holds | holds |
+| HG02148 paternal | 0.9881 | 396 | 246 | 58 | 0.9896 | fails (17% of wrong) | holds |
+| HG03540 maternal | 0.9708 | 1,522 | 1,464 | 1 | 0.9827 | holds | holds |
+| HG03540 paternal | 0.9923 | 457 | 295 | 152 | 0.9934 | fails (breaks) | holds |
+
+Registered outcome: the gain bar holds (8 of 8), the fix / break bar fails (5 of 8, bar 6). Not "both hold".
+
+- **May be said:** on a contig-level human assembly, a vote of other human assemblies places 0.1-2.0% more of the
+  multi-copy family reads where the individual's own genome would than minimap2's primary does, on each of eight
+  assemblies it was not shaped on; it is the first rule tested here that moves reads and gains on every confirmation
+  reference.
+- **May not be said:** that Rustle assigns reads better than minimap2; that the vote helps on CHM13 (it loses 0.2
+  points there: 16 contig-level assemblies outvote a right primary on the more complete genome); that it passed its
+  registered test; that it is in the pipeline (it is a scoring script, `bench/o2_truth/own_genome_sim.py panelvote`);
+  that it applies to apes (it needs several assemblies of the species with copy models).
+- **Caveats.** Inside arrays a fixed read is at the right array, not the right copy. The panel holds the target's
+  sister haplotype. One individual's reads. The flag "most of the panel says the target lacks the copy" does not
+  work (91-100% of the flagged reads are rightly placed).
+- **Open (each a new rule, needing assemblies not seen here):** a quorum or margin that protects a right primary on a
+  complete target; the vote without the sister haplotype; why CHM13 loses, by family.
+- **Reusable:** workspace `r2101_panel_vote/` holds the place tables between assemblies (`cp/`, 9 targets x 16), the
+  read tables with each read's primary copy (`tab/`) and the flanks (`fl/`).
 
 ## What was tried and is closed
 
@@ -138,6 +211,10 @@ HG03540; row 2095):
 | Choose among near-tied alignments by fewest differences, or with the individual's own alleles not counted | 66.9% and 66.0% right against the primary's 69.4% on the reads with something to go on | 2089, 2090 |
 | Give a read the set of its near-tied places, as a claim over the primary | the right place is often in the set, but 1-7% of the reads get a set; registered bars not met | 2094, 2095 |
 | Choose the members of that set with the other fields of the BAM record (AS, NM, `de`, `cm`, `s1`, clipping, CIGAR shape) | no better than exact `ms` ties on 8 of 8 unseen haplotypes | 2095 |
+| Rank the available assemblies from the BAM (mean divergence, near-tie share, MAPQ) | does not follow how well they place the reads (-0.20) | 2096 |
+| The `ms` lead as a better confidence than MAPQ | neither is better | 2097 |
+| Count reads per place with the EM or an equal split | EM within 10% of counting primaries, split worse | 2098 |
+| A vote of other assemblies to move a read | gains on contig-level targets, fails its fix / break bar, harmful on CHM13 | 2100, 2101 |
 | A family-wide error background for the sequence test | marks real sequences more often than false ones (22% against 16%) | 2071 |
 | A "contradicted" label for copies | a third of real copies called contradicted; fails on unseen planted data too | 2074, 2075 |
 | Copy number difference as the predictor of where a reference fails | not concentrated there | 2076 |
