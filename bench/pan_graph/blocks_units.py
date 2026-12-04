@@ -7,11 +7,12 @@
     blocks_units.py outsiders FOUND.tsv AGE                         part 2, U3 (FOUND.tsv = graph_places.py score)
     blocks_units.py unit   SPECIES.tsv AGE[,AGE2] OUT_DIR [ANCHOR PARTNER[,PARTNER]]   one graph per unit + per-copy table (graph env, minimap2, samtools)
     blocks_units.py unitrows SPECIES.tsv AGE[,AGE2] OUT_DIR ANCHOR[@own|@median] PARTNER[,PARTNER]|- [YOO.tsv|- [TAG:CONTIG:START-END|- [TAG=GFF,...]]]   rows 2110, 2112: rows from the genome
+    blocks_units.py famrows SPECIES.tsv AGE OUT_DIR FAMILY [TAG=GFF,...]   row 2114: rows from every annotated member of every genome
     blocks_units.py annunits AGE[,AGE2] FAM+FAM[+FAM]:TAG+TAG ...    row 2108: units on annotated members, expected calls
     blocks_units.py age    AGE TAG=BLOCKS.tsv[,TAG=...]             part 4, A1
     blocks_units.py --selftest
 Definitions: docs/PREREG_blocks_units_2026-12-04.md."""
-import sys, os, re, bisect, pickle, random, collections
+import sys, os, re, json, bisect, pickle, random, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from graph_places import Index, gene_index, fasta_names, merged, HALF
 IDENT, MINALN, NEAR, TANDEM, UNITGAP, MINPAIR = 0.90, 1000, 50000, 200000, 200000, 5000
@@ -161,7 +162,7 @@ def unit(sp, ages, out, anchor='MAPKBP1', partners=('SPTBN5',)):
 
 def rows_of(paf):                                               # alignments of one query -> [(contig, strand, [(ts, te, qs, qe, matches, columns)])]
     H = collections.defaultdict(list)
-    for l in open(paf):
+    for l in (open(paf) if isinstance(paf, str) else paf):
         c = l.split('\t')
         if int(c[10]) >= MINALN: H[c[5], c[4]].append((int(c[7]), int(c[8]), int(c[2]), int(c[3]), int(c[9]), int(c[10])))
     out = []
@@ -183,10 +184,85 @@ def cell(hits, st, ex):                                         # exons in query
 def half_in(a, b):                                              # overlap >= half of the shorter interval
     return min(a[1], b[1]) - max(a[0], b[0]) >= HALF * min(a[1] - a[0], b[1] - b[0])
 
+def mm(args, o):                                                # minimap2 -c, once per output file
+    import subprocess
+    if not os.path.exists(o): subprocess.run(['minimap2', '-c', '-t', str(os.cpu_count() or 4)] + args, stdout=open(o + '.tmp', 'w'), stderr=subprocess.DEVNULL, check=True); os.replace(o + '.tmp', o)
+
+def row_identity(genome, rows, pre):                            # rows aligned to each other -> identity(i, j) or None
+    import pysam
+    F = pysam.FastaFile(genome); fa = pre + '.rows.fa'; open(fa, 'w').write(''.join(f'>{i}\n{F.fetch(r["contig"], r["lo"], r["hi"])}\n' for i, r in enumerate(rows)))
+    P = collections.defaultdict(lambda: [0, 0])
+    if len(rows) > 1:
+        mm(['-x', 'asm20', '-N', '50', '-p', '0.1', fa, fa], pre + '.rows.paf')
+        for l in open(pre + '.rows.paf'):
+            x = l.split('\t')
+            if x[0] != x[5] and int(x[10]) >= MINALN: P[int(x[0]), int(x[5])][0] += (1 - float(l[l.index('de:f:') + 5:].split('\t', 1)[0])) * int(x[10]); P[int(x[0]), int(x[5])][1] += int(x[10])   # gap-compressed identity (row 2112; row 2110 used matches / columns)
+    return lambda i, j: max([m / n for m, n in (P[i, j], P[j, i]) if n >= MINPAIR], default=None)
+
+def pick(C):                                                    # candidates (explained exon bases, contig, lo, hi, ...) -> rows: best explained first, overlapping ones dropped
+    K = []
+    for c in sorted(C, key=lambda c: (-c[0],) + tuple(c[1:4])):
+        if not any(k[1] == c[1] and half_in(c[2:4], k[2:4]) for k in K): K.append(c)
+    return K
+
+def famrows(sp, ages, out, fam, second=None):                   # row 2114: queries = every annotated member of every genome
+    import pysam
+    os.makedirs(out, exist_ok=True); A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); G = {x[0]: x[1] for x in sp}; mem = collections.defaultdict(list); cls = {}
+    for l in list(open(os.path.join(age_dir(ages, fam), 'copies.tsv')))[1:]:
+        c = l.rstrip('\n').split('\t'); mem[c[1]].append(c[2]); cls[c[1], c[2]] = c[8]
+    SP = {t: gene_index(A[t]) for t in G}; EX = {}; qfa = os.path.join(out, 'q.fa')
+    with open(qfa, 'w') as w:
+        for t in G:
+            F = pysam.FastaFile(G[t])
+            for g in mem[t]:
+                c, s, e = SP[t][2][g]; EX[f'{t}|{g}'] = merged((a - s, b - s) for tx in A[t][g]['tx'].values() for a, b in tx); w.write(f'>{t}|{g}\n{F.fetch(c, s, e)}\n')
+    inrow = lambda t, g, R: any(r[1] == SP[t][2][g][0] and min(SP[t][2][g][2], r[3]) - max(SP[t][2][g][1], r[2]) >= HALF * (SP[t][2][g][2] - SP[t][2][g][1]) for r in R)
+    T = []; N = k = 0; miss = []
+    for t in G:
+        paf = os.path.join(out, t + '.paf'); mm(['-x', 'asm20', '-N', '500', '-p', '0.1', G[t], qfa], paf); L = collections.defaultdict(list); cand = []
+        for l in open(paf): L[l.split('\t', 1)[0]].append(l)
+        for q, ls in L.items():
+            qt, qg = q.split('|', 1); nex = sum(b - a for a, b in EX[q])
+            for ctg, st, hits in rows_of(ls):
+                share, iv = cell(hits, st, EX[q])
+                if share >= HALF: cand.append((share * nex, ctg, min(h[0] for h in hits), max(h[1] for h in hits), '+' if (st == '+') == (A[qt][qg]['strand'] != '-') else '-', share, iv, q))
+        loo = pick([c for c in cand if not c[7].startswith(t + '|')])  # L1: rows from the other genomes' members only
+        for g in mem[t]:
+            ok = inrow(t, g, loo); N += 1; k += ok
+            if not ok: miss.append(f'{t}.{g}')
+        ix, tot, _ = SP[t]; X = collections.defaultdict(list); mine = []
+        for l in open([x for x in sp if x[0] == t][0][3]):
+            f = l.split('\t')
+            if len(f) > 8 and f[2] == 'exon': X[f[0], re.search(r'transcript_id "([^"]+)"', f[8]).group(1)].append((int(f[3]) - 1, int(f[4])))
+        tspan = {x: (min(a for a, _ in v), max(b for _, b in v)) for x, v in X.items()}; tix = Index([(x[0], a, b, x) for x, (a, b) in tspan.items()])
+        for _, ctg, lo, hi, st, share, iv, q in pick(cand):
+            gs = [g for g, n in ix.cover(ctg, [iv]).items() if n >= HALF * tot[g]]; ms = [g for g in gs if g in mem[t]]
+            mine.append(dict(tag=t, contig=ctg, lo=lo, hi=hi, strand=st, share=share, iv=iv, query=q, genes=gs, members=ms, cls=cls[t, ms[0]] if ms else '.',
+                             tx=sum(1 for x, n in tix.cover(ctg, [iv]).items() if n >= HALF * (tspan[x][1] - tspan[x][0]))))
+        idt = row_identity(G[t], mine, os.path.join(out, t))
+        for i, r in enumerate(mine): r['id_near'] = max([x for x in (idt(i, j) for j in range(len(mine)) if j != i) if x is not None], default=None)
+        T += mine
+    with open(os.path.join(out, 'rows.tsv'), 'w') as w:
+        w.write('species\tcontig\tstart\tend\tstrand\tclass\tid_nearest\tquery\tshare\tplace\tgenes\tasm_tx\n')
+        for r in T: w.write('\t'.join([r['tag'], r['contig'], str(r['lo']), str(r['hi']), r['strand'], r['cls'], '.' if r['id_near'] is None else f'{r["id_near"]:.4f}', r['query'], f'{r["share"]:.2f}', f'{r["iv"][0]}-{r["iv"][1]}', ','.join(r['genes']) or '.', str(r['tx'])]) + '\n')
+    for t in G:
+        R = [r for r in T if r['tag'] == t]; U = [r for r in R if not r['genes']]
+        print(f'  {t}: members {len(mem[t])}, rows {len(R)}, with a member {sum(bool(r["members"]) for r in R)}, with another gene only {sum(bool(r["genes"]) and not r["members"] for r in R)}, no annotated gene {len(U)} (with transcripts {sum(r["tx"] > 0 for r in U)}, share >= 0.9 {sum(r["share"] >= 0.9 for r in U)})')
+    print(f'L1 {fam} members in a row built without their own genome {k} of {N} ({k / max(1, N):.3f}, bar 0.90); not: {miss[:12]}')
+    apart = lambda t, gs: any(SP[t][2][x][2] <= SP[t][2][y][1] for x in gs for y in gs); fused = sum(apart(r['tag'], r['members']) for r in T)
+    print(f'L2 {fam} rows holding two members that do not overlap each other {fused} of {len(T)} ({fused / max(1, len(T)):.3f}, bar 0.10)')
+    for x in (second.split(',') if second else []):
+        t, gff = x.split('='); ix2 = Index([(f[0], int(f[3]) - 1, int(f[4]), 1) for f in (l.split('\t') for l in open(gff) if l[0] != '#') if len(f) > 8 and f[2] in ('exon', 'gene')])
+        U = [r for r in T if r['tag'] == t and not r['genes']]
+        print(f'L3 {fam} {t}: rows with no annotated gene {len(U)}; second annotation has a gene there in {sum(bool(ix2.cover(r["contig"], [r["iv"]])) for r in U)}')
+    V = {c: [r['id_near'] for r in T if r['cls'] == c and r['id_near'] is not None] for c in ('specific', 'shared')}
+    print(f'L4 {fam} identity to the nearest row: specific n {len(V["specific"])}, shared n {len(V["shared"])}, AUC {auc(V["specific"], V["shared"]):.3f} (bar 0.70)')
+    json.dump(dict(L1=[k, N], L2=[fused, len(T)], spec=V['specific'], shar=V['shared']), open(os.path.join(out, 'claims.json'), 'w'))
+
 def unitrows(sp, ages, out, anchor, partners, yoo=None, place=None, second=None, own=False):   # own: query = each genome's own most complete copy
     import pysam, subprocess
     os.makedirs(out, exist_ok=True); A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); G = {x[0]: x[1] for x in sp}; fams = [anchor] + list(partners)
-    comp = str.maketrans('ACGTN', 'TGCAN'); mm = lambda args, o: os.path.exists(o) or (subprocess.run(['minimap2', '-c', '-t', str(os.cpu_count() or 4)] + args, stdout=open(o + '.tmp', 'w'), stderr=subprocess.DEVNULL, check=True), os.replace(o + '.tmp', o))
+    comp = str.maketrans('ACGTN', 'TGCAN')
     def frame(t, g):
         F = pysam.FastaFile(G[t]); v = A[t][g]; b = 0
         for ex in v['tx'].values():
@@ -226,14 +302,7 @@ def unitrows(sp, ages, out, anchor, partners, yoo=None, place=None, second=None,
                 r['anc'] |= any(A[t][g]['symbol'] == anchor for g in gs)
                 k = [cls[t, g] for g in gs if (t, g) in cls and g in mem[anchor][t]]
                 if k: r['cls'] = k[0]
-        F = pysam.FastaFile(G[t]); fa = os.path.join(out, t + '.rows.fa'); open(fa, 'w').write(''.join(f'>{i}\n{F.fetch(r["contig"], r["lo"], r["hi"])}\n' for i, r in enumerate(mine)))
-        P = collections.defaultdict(lambda: [0, 0])
-        if len(mine) > 1:
-            mm(['-x', 'asm20', '-N', '50', '-p', '0.1', fa, fa], os.path.join(out, t + '.rows.paf'))
-            for l in open(os.path.join(out, t + '.rows.paf')):
-                x = l.split('\t')
-                if x[0] != x[5] and int(x[10]) >= MINALN: P[int(x[0]), int(x[5])][0] += (1 - float(l[l.index('de:f:') + 5:].split('\t', 1)[0])) * int(x[10]); P[int(x[0]), int(x[5])][1] += int(x[10])   # gap-compressed identity (row 2112; row 2110 used matches / columns)
-        idt = lambda i, j: max([m / n for m, n in (P[i, j], P[j, i]) if n >= MINPAIR], default=None); a = [i for i, r in enumerate(mine) if r['anc']]
+        idt = row_identity(G[t], mine, os.path.join(out, t)); a = [i for i, r in enumerate(mine) if r['anc']]
         for i, r in enumerate(mine):
             r['id_anc'] = None if not a or i in a else idt(i, a[0]); r['id_near'] = max([x for x in (idt(i, j) for j in range(len(mine)) if j != i) if x is not None], default=None)
         T += mine
@@ -311,6 +380,7 @@ def selftest():
         R = rows_of(f.name); assert [(len(h), h[0][0]) for _, _, h in R] == [(2, 100), (2, 20000), (1, 900000)], R
     sh, iv = cell(R[0][2], '+', [(1000, 2000), (6000, 7000)]); assert sh == 1 and iv == (1100, 7200), (sh, iv)
     assert cell(R[2][2], '+', [(1000, 2000), (6000, 7000)])[0] == 0.5 and half_in((0, 10), (5, 100)) and not half_in((0, 10), (6, 100))
+    assert [c[2] for c in pick([(900, 'c', 0, 10000), (800, 'c', 6000, 9000), (700, 'c', 9000, 20000), (950, 'd', 0, 100)])] == [0, 0, 9000]   # the short one inside the first is dropped
     assert auc([3, 2], [1, 2]) == 0.875 and orf('CCATGAAATTTTAGATGTAA') == 3
     print('blocks_units selftest ok')
 
@@ -323,5 +393,6 @@ if __name__ == '__main__':
     elif a[0] == 'outsiders': outsiders(a[1], a[2])
     elif a[0] == 'unit': unit([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], *((a[4], a[5].split(',')) if len(a) > 5 else ()))
     elif a[0] == 'unitrows': unitrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], [x for x in a[5].split(',') if x != '-'], *a[6:9], own='median' if a[4].endswith('@median') else a[4].endswith('@own'))
+    elif a[0] == 'famrows': famrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4], *a[5:6])
     elif a[0] == 'annunits': annunits(a[1].split(','), a[2:])
     elif a[0] == 'age': age_(a[1], [x.split('=', 1) for x in a[2].split(',')])
