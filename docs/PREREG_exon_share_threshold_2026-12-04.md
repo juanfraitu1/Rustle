@@ -33,4 +33,29 @@ should gain little recall, and 0.1 should lose human precision. Either no thresh
 Four jobs, one node each, about 0.5 h: about 2 to 3 node-hours.
 
 ## Current state
-Registered; jobs submitted 2026-12-04. No count yet.
+Run 2026-12-04 (jobs 4546046 - 4546049, 4 x 41 min = about 2.7 node-hours). Every log shows its threshold.
+
+**No threshold is kept: the row ends, no candidate (as predicted). H1 is not judged.**
+All four thresholds fail the precision bar on the tuning sample A119b (needs >= 0.833).
+
+precision_wide / recall (0.5 = row 2104, 0 = row 2105):
+
+| sample | 0.5 | 0.4 | 0.3 | 0.2 | 0.1 | 0 |
+|---|---|---|---|---|---|---|
+| A119b (tuning) | 0.853 / 0.763 | 0.812 / 0.764 | 0.802 / 0.767 | 0.790 / 0.776 | 0.790 / 0.778 | 0.698 / 0.788 |
+| WTC11 r1 (tuning) | 0.764 / 0.453 | 0.751 / 0.457 | 0.748 / 0.453 | 0.590 / 0.540 | 0.577 / 0.540 | 0.479 / 0.624 |
+| OR6737 (tuning) | 0.276 / 0.520 | 0.277 / 0.530 | 0.274 / 0.548 | 0.276 / 0.577 | 0.278 / 0.600 | 0.261 / 0.639 |
+| HG002 | 0.770 / 0.425 | 0.762 / 0.423 | 0.756 / 0.481 | 0.710 / 0.514 | 0.713 / 0.523 | 0.574 / 0.650 |
+| KB3781 | 0.287 / 0.440 | 0.287 / 0.444 | 0.274 / 0.444 | 0.284 / 0.509 | 0.296 / 0.551 | 0.279 / 0.630 |
+| WTC11 r2 | 0.744 / 0.496 | 0.731 / 0.500 | 0.726 / 0.525 | 0.597 / 0.596 | 0.553 / 0.600 | 0.435 / 0.657 |
+| WTC11 r3 | 0.767 / 0.494 | 0.741 / 0.500 | 0.734 / 0.513 | 0.610 / 0.598 | 0.593 / 0.601 | 0.517 / 0.636 |
+
+Descriptive, no bar:
+- A119b loses precision at once (0.853 -> 0.812 at 0.4: 84 more false pairs for 2 more true ones) and gains
+  almost no recall at any threshold. 0.5 is where A119b is best; the other samples pay for it in recall.
+- Human samples other than A119b: 0.4 and 0.3 change little (HG002 at 0.3: recall +0.056, precision -0.014);
+  between 0.3 and 0.2 precision breaks (WTC11 -0.14 to -0.16) while recall rises by 0.07 - 0.09.
+- Gorillas: recall rises steadily with no precision loss down to 0.1 (OR6737 0.520 -> 0.600, KB3781 0.440 ->
+  0.551, precision unchanged); only 0 costs precision. Not a candidate under the registered rule (the choice had
+  to hold on A119b and WTC11 too), and both gorillas were looked at here.
+- My reason was partly wrong: I expected little recall from 0.4 - 0.2; 0.2 gains 0.06 - 0.10 on five samples.
