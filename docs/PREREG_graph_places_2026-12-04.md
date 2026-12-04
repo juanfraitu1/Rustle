@@ -140,3 +140,17 @@ primary elsewhere. Not done: which copy holds those primaries, and base differen
   Reading: an unannotated copy fragment inside a longer transcribed unit; no transcript of its own shown.
 Block counts come from pysam (small deletions split blocks), so "follows the family structure" was judged by span
 and edits, not by a count. One individual, one tissue.
+
+**Are the two places unannotated pseudogenes?** (2026-12-04, user asked; description, inline script, not kept as a
+tool.) The place's sequence joined along each family record's exon blocks, longest ATG-to-stop frame, against the
+same measure on the isoform that aligned.
+- TBC1D3 place: at most 126 aa against 293-549 aa in the isoforms (ratio median 0.25, max 0.43), and only 0.5-0.6
+  of an isoform aligns: a truncated copy without the frame. Pseudogene-like.
+- MAPKBP1 place: 382 aa against 805 aa of its best-matching relative (the bonobo MAPKBP1-like gene, whole isoform
+  aligned); at most 435 aa (against 677 aa of a chimpanzee MAPKBP1-like isoform); 386 aa against about 1,550 aa of
+  MAPKBP1 itself, of which 0.64-0.67 aligns. Ratio median 0.27. The frame is about half that of its nearest
+  relatives: a partial duplicate with a broken or shortened frame, pseudogene-like, though a shorter protein is not
+  excluded. The relatives it resembles are annotated protein-coding in RefSeq.
+Both keep their introns, so neither is a processed pseudogene. Not located: where the frame breaks (stop, shift or
+missing exon). With the reads: the MAPKBP1 place is a transcribed (about 5 own reads), probably non-coding partial
+copy; the TBC1D3 place is a fragment with no transcript of its own.
