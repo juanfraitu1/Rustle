@@ -2,8 +2,8 @@
 
 ## Current state
 (2026-12-04) Row 2103 (the family graph aligned back to the genome against single sequences,
-`PREREG_graph_places_2026-12-04.md`) was run: the graph finds no member that single
-sequences miss (found of 295 hidden members: isoforms 280, loci 289, graph 262; 0 found by the graph alone).
+`PREREG_graph_places_2026-12-04.md`) was run and is documented below ("Row 2103"): the graph finds no member that single sequences miss. Open: the
+candidate places on no annotated exon are unchecked.
 
 (2026-12-03) PARKED by the user after rows 2082 and 2087. A panel result, not a genome-wide one. Scripts, both
 pre-registrations and this file are uncommitted.
@@ -24,6 +24,7 @@ Six uniform pipeline runs (assemble + families + o2, no SEDEF BED): workspace `r
 | `copy_age.py` | members of a family in six annotations BY SEQUENCE (ape copies are `LOC` genes: symbols find nothing); class of each copy from its nearest copy in its own and in every other species: `single`, `specific` (younger than every split), `shared` (older than the split from the species listed), `unresolved`; assembled transcripts per copy |
 | `family_splicing.py` | one graph per family (`gene_graph.build`): every copy's locus a path, its evidence transcripts paths on it, a junction = a graph edge; junction similarity of two copies over the junctions whose site both have |
 | `lineage_junctions.py` | lineages by reciprocal nearest copies; the junctions a lineage uses in >= 2 species where another spliced copy of the same species has the site unused, with intron coordinates |
+| `graph_places.py` | row 2103: a family's members searched in a genome three ways (member isoforms, member loci one at a time, the family graph with GraphAligner), scored against the annotation with one species hidden; lists called places on no annotated exon |
 
 ## Results
 **Row 2082, copy ages** (`docs/PREREG_copy_age_2026-12-03.md`; 11 families + 6 single-copy controls).
@@ -46,7 +47,38 @@ CT47A, XAGE, LRPAP1, MAPKBP1, SPTBN5, SPATA31, TBC1D3).
   (human chr17:38911551-38912978), the SPATA31C1 lineage in five (human chr9:100068714-100073253), USP6 in six
   (human chr17:5023460-5023736).
 
+**Row 2103, the family graph aligned back to the genome** (`docs/PREREG_graph_places_2026-12-04.md`; the seven
+families of row 2087 and the six controls; annotations only, no reads).
+Question: can the graph find family members a single sequence does not (a walk may switch between copies), so that
+unannotated members could be found with it? Test: for each species in turn its annotated members are hidden, and the
+members of the other five are the queries (isoforms; loci) or the graph. A gene is found when one alignment record
+covers half of its exon bases.
+
+| arm | hidden members found (295) | precision (genes) | control orthologs found (36) |
+|---|---|---|---|
+| I, member isoforms, spliced (row 2038's route) | 280 | 0.698 | 36 |
+| L, member loci one at a time | 289 | 0.666 | 36 |
+| G, family graph, GraphAligner on the regions a locus touches | 262 | 0.695 | 27 |
+
+- Gate: G is below the 30 controls registered (it loses FOXP2 in 5 species, CFTR in 2, BRCA2 and MLH1 in 1 each):
+  GraphAligner returns a long locus as several records. The two recall claims are therefore about this route.
+- C2 FAILS (graph against loci -0.092 of the hidden members, bar +0.05), C3 holds (precision +0.029), C4 FAILS
+  (graph 18 members behind the isoforms). Found by the graph and by neither other arm: 0. Found by the graph and
+  not by loci: 1; the reverse: 28 (TBC1D3 14, SPATA31 5, SPTBN5 4, MAPKBP1 3, LRPAP1 2).
+- Loci find more than isoforms (against my prediction): 8 of 14 gorilla LRPAP1 copies are missed by the isoforms.
+- Hiding one member only (the same species' other copies stay): isoforms 287, loci 292 of 295.
+- Outsider genes (I 121, L 145, G 115) are mostly relatives by description that failed row 2082's member rule
+  (X antigen family member 3-like and 5-like, ubiquitin carboxyl-terminal hydrolase 6-like, USP32, CT47C1, TBC1
+  domain family member 29); L and G add neighbours inside the duplicated segment (FAM106C-like, SRP68-like,
+  HEATR6-like, EHD4). The precisions are lower bounds.
+- With every member as query (the use case), called places on no annotated exon: isoforms 82 (27 with an assembled
+  transcript of row 2087's runs), loci 30 (12), graph 322 (25; mostly fragments). `out/candidates.tsv`. UNCHECKED.
+
 ## What may and may not be said
+- Row 2103: "on a seven-family panel a single member sequence finds 95-98% of another ape's annotated members, and
+  aligning the family graph to the genome with GraphAligner finds none that the single sequences miss". Not: "a
+  graph cannot find more" (the graph arm failed its control gate; no aligner made for long genome-to-graph
+  alignments was tried; the families are young). The candidates are places to look at, not new genes.
 - "On a panel of seven families": two families (TBC1D3, SPATA31) give 582 of the 664 comparisons.
 - The sequence-defined TBC1D3 family contains USP6 (one copy per species). Without USP6 the TBC1D3 share is 0.61.
 - `specific` is a different age in each species (orangutan: younger than the Sumatran - Bornean split); do not
@@ -61,8 +93,14 @@ Workspace `r2087_pan_family_splicing`: `labels.sbatch TAG` (human 2 h 20, others
 (copy ages 3 min, seven graphs 12 min), then
 `lineage_junctions.py species.tsv age graphs TBC1D3,SPATA31 > graphs/lineage_junctions.tsv`.
 A new family list: edit `families.tsv` (family, seed species, regex on symbol or description).
+`graph_places.py` (row 2103): workspace `r2103_graph_places`, `sbatch run.sbatch`; the alignments are kept, so a
+rerun rescoring takes 4 min (9 min from nothing). The sequence step needs the default environment's Python (pysam);
+seqwish runs inside each fold's own folder.
 
 ## When resumed
+0. Row 2103's candidates: the 27 isoform places on no annotated exon that carry an assembled transcript (are they
+   family by sequence, are they in the CAT annotation, do reads splice there). Do not re-offer the graph-to-genome
+   alignment itself without another aligner or older families.
 1. Two examples in IGV with the reads of two species each (visualization-workflow).
 2. The four big families (NPIP, GOLGA8, GOLGA6L, JMJD7-PLA2G4B): the pairwise step of the graph is quadratic.
 3. Gene conversion check and a real reconciliation before a branch is quoted for a copy; copies the annotation
