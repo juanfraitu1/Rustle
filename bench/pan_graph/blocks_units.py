@@ -8,6 +8,7 @@
     blocks_units.py unit   SPECIES.tsv AGE[,AGE2] OUT_DIR [ANCHOR PARTNER[,PARTNER]]   one graph per unit + per-copy table (graph env, minimap2, samtools)
     blocks_units.py unitrows SPECIES.tsv AGE[,AGE2] OUT_DIR ANCHOR[@own|@median] PARTNER[,PARTNER]|- [YOO.tsv|- [TAG:CONTIG:START-END|- [TAG=GFF,...]]]   rows 2110, 2112: rows from the genome
     blocks_units.py famrows SPECIES.tsv AGE OUT_DIR FAMILY [TAG=GFF,...]   row 2114: rows from every annotated member of every genome
+    blocks_units.py surplus SPECIES.tsv AGE GENCODE.gff FAMILY=ROWS.tsv=NAME_REGEX ...   row 2115: what the rows without a member are
     blocks_units.py annunits AGE[,AGE2] FAM+FAM[+FAM]:TAG+TAG ...    row 2108: units on annotated members, expected calls
     blocks_units.py age    AGE TAG=BLOCKS.tsv[,TAG=...]             part 4, A1
     blocks_units.py --selftest
@@ -259,6 +260,44 @@ def famrows(sp, ages, out, fam, second=None):                   # row 2114: quer
     print(f'L4 {fam} identity to the nearest row: specific n {len(V["specific"])}, shared n {len(V["shared"])}, AUC {auc(V["specific"], V["shared"]):.3f} (bar 0.70)')
     json.dump(dict(L1=[k, N], L2=[fused, len(T)], spec=V['specific'], shar=V['shared']), open(os.path.join(out, 'claims.json'), 'w'))
 
+def surplus(sp, ages, gencode, specs):                          # row 2115: specs = [(family, rows.tsv, name regex)]
+    A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); mem = set(); bio = {}; taken = collections.defaultdict(list); C = collections.Counter()
+    for f, _, _ in specs: mem |= {(c[1], c[2]) for c in (l.split('\t') for l in list(open(os.path.join(age_dir(ages, f), 'copies.tsv')))[1:])}
+    for t, _, gff, _ in sp:
+        import gzip
+        for l in (gzip.open(gff, 'rt') if gff.endswith('.gz') else open(gff)):
+            x = l.split('\t')
+            if len(x) > 8 and x[2] in ('gene', 'pseudogene'): bio[t, re.search(r'ID=([^;]+)', x[8]).group(1)] = (re.search(r'gene_biotype=([^;\n]+)', x[8]) or [0, '?'])[1]
+    gc = collections.defaultdict(list)
+    for l in open(gencode):
+        x = l.split('\t')
+        if len(x) > 8 and x[2] == 'gene': gc[x[0]].append((int(x[3]) - 1, int(x[4]), (re.search(r'gene_name=([^;\n]+)', x[8]) or re.search(r'Name=([^;\n]+)', x[8]) or [0, '?'])[1]))
+    for f, path, rx in specs:
+        rx = re.compile(rx, re.I)
+        for l in list(open(path))[1:]:
+            t, ctg, lo, hi, _, _, _, _, share, place, genes, tx = l.rstrip('\n').split('\t'); iv = (int(lo), int(hi)); gs = [g for g in genes.split(',') if g != '.']
+            if any(half_in(iv, o) for o in taken[t, ctg]): continue
+            taken[t, ctg].append(iv); sh = 'whole' if float(share) >= 0.9 else 'part'; C[f, 'rows'] += 1
+            if any((t, g) in mem for g in gs): C[f, 'member'] += 1; continue
+            named = any(rx.search(A[t][g]['symbol'] + ' ' + (A[t][g].get('desc') or '')) for g in gs)
+            if gs:
+                C[f, 'other'] += 1; C[f, 'other', 'named'] += named; C[f, 'other', sh] += 1; C[f, 'other', 'tx'] += tx != '0'; C[f, 'other', 'named' if named else 'unnamed', sh] += 1
+                for b in {bio.get((t, g), '?') for g in gs}: C[f, 'bio', 'named' if named else 'unnamed', b] += 1
+                if not named: C[f, 'ex', ','.join(A[t][g]['symbol'] for g in gs[:2])] += 1
+            else:
+                C[f, 'none', t] += 1; C[f, 'none', t, sh] += 1; C[f, 'none', t, 'tx'] += tx != '0'
+                if t == 'HSA':
+                    a, b = map(int, place.split('-')); nm = [n for s_, e_, n in gc[ctg] if min(b, e_) > max(a, s_)]; C[f, 'S2'] += 1; C[f, 'S2', 'gene'] += bool(nm); C[f, 'S2', 'named'] += any(rx.search(n) for n in nm)
+                    if nm and not any(rx.search(n) for n in nm): C[f, 'gx', nm[0]] += 1
+    tot = collections.Counter()
+    for f, _, _ in specs:
+        tot.update({k: C[f, *k] for k in (('other',), ('other', 'named'), ('S2',), ('S2', 'gene'), ('S2', 'named'))})
+        print(f'{f}: rows {C[f, "rows"]}, with a member {C[f, "member"]}; other gene {C[f, "other"]}: family name {C[f, "other", "named"]}, whole {C[f, "other", "whole"]}, with transcripts {C[f, "other", "tx"]}; named whole / part {C[f, "other", "named", "whole"]} / {C[f, "other", "named", "part"]}, unnamed whole / part {C[f, "other", "unnamed", "whole"]} / {C[f, "other", "unnamed", "part"]}')
+        print('   biotypes named: ' + str({k[3]: v for k, v in C.items() if k[:3] == (f, 'bio', 'named')}) + '; unnamed: ' + str({k[3]: v for k, v in C.items() if k[:3] == (f, 'bio', 'unnamed')}) + '; unnamed examples: ' + str([k[2] for k, _ in collections.Counter({k: v for k, v in C.items() if k[:2] == (f, 'ex')}).most_common(8)]))
+        print('   no gene (rows / whole / with transcripts): ' + ', '.join(f'{t} {C[f, "none", t]} / {C[f, "none", t, "whole"]} / {C[f, "none", t, "tx"]}' for t, *_ in sp) + f'; human: GENCODE gene {C[f, "S2", "gene"]}, family name {C[f, "S2", "named"]} of {C[f, "S2"]}; other names {[k[2] for k in C if k[:2] == (f, "gx")][:8]}')
+    print(f'S1 other-gene rows with the family name {tot["other", "named"]} of {tot["other",]} ({tot["other", "named"] / max(1, tot["other",]):.3f}, bar 0.50)')
+    print(f'S2 human no-gene rows with a GENCODE gene of the family name {tot["S2", "named"]} of {tot["S2",]} ({tot["S2", "named"] / max(1, tot["S2",]):.3f}, bar 0.50); any GENCODE gene {tot["S2", "gene"]}')
+
 def unitrows(sp, ages, out, anchor, partners, yoo=None, place=None, second=None, own=False):   # own: query = each genome's own most complete copy
     import pysam, subprocess
     os.makedirs(out, exist_ok=True); A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); G = {x[0]: x[1] for x in sp}; fams = [anchor] + list(partners)
@@ -394,5 +433,6 @@ if __name__ == '__main__':
     elif a[0] == 'unit': unit([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], *((a[4], a[5].split(',')) if len(a) > 5 else ()))
     elif a[0] == 'unitrows': unitrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], [x for x in a[5].split(',') if x != '-'], *a[6:9], own='median' if a[4].endswith('@median') else a[4].endswith('@own'))
     elif a[0] == 'famrows': famrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4], *a[5:6])
+    elif a[0] == 'surplus': surplus([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], [x.split('=', 2) for x in a[4:]])
     elif a[0] == 'annunits': annunits(a[1].split(','), a[2:])
     elif a[0] == 'age': age_(a[1], [x.split('=', 1) for x in a[2].split(',')])
