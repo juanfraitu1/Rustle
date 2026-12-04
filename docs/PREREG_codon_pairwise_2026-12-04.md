@@ -43,3 +43,26 @@ runnable.
 Those of row 2117 (guided by an annotation; one reference per member; no splice-site check; 14 pseudogenes at
 most, one species). New: in a tandem array the aligner may pair the reference with the neighbouring copy's
 sequence inside the padded locus (CT47A: two members lost coverage this way on the seen set).
+
+## Result (2026-12-04, job 4548634, 67 s): H1 FAILS, H2 FAILS, H3 holds
+Human members, each once (54 coding, 14 pseudogene after the members shared by GOLGA8 and GOLGA6L count once):
+- **H1 FAILS as predicted:** 37 intact / 15 broken of 52 comparable coding members = 0.71 (bar 0.80; predicted
+  0.60 to 0.80). By family: GOLGA8 19 / 2, GOLGA6L 9 / 3, NPIP 9 / 10. NPIP carries the failure.
+- **H2 FAILS, prediction wrong:** 6 broken / 8 intact of 14 comparable pseudogenes = 0.43 broken (bar 0.70; I
+  predicted it would hold). All 14 were comparable, so the claim is readable.
+- **H3 holds as predicted:** 2 of 68 not comparable (0.03).
+
+Description. The 8 intact pseudogenes: GOLGA6FP, GOLGA8CP, GOLGA8DP, GOLGA8EP, PKD1P1, PKD1P3-NPIPA1,
+PKD1P4-NPIPA8, PKD1P5-LOC105376752, each with the full frame of its nearest coding member open (coverage 0.98 to
+1.00, no shifted base, no early stop; three of the four PKD1P ones at distance 0.000 to 0.001 from NPIPA). The
+genome sequence there keeps the frame; the label rests on something else (transcribed pseudogene, fusion with
+PKD1P), which a frame read cannot see. The 15 broken coding members: 8 without any frameshift, coverage 0.74 to
+0.95 of the reference (a shorter repeat run, under the 0.90 bar); 7 with 250 to 1,900 bases out of phase, NPIPB
+mostly (pairs of frameshifts around the repeat). Not checked one by one against the annotated proteins.
+Five apes pooled: coding 233 intact / 57 broken (0.80), pseudogene 11 / 30 (0.73 broken), low quality 5 / 27;
+all lncRNA members not comparable. Nonsense per copy: human coding 0.02, human pseudogene 0.29, ape coding 0.05,
+ape pseudogene 0.54. Missense / synonymous 2.4 to 3.2 in every class (no separation).
+
+Reading: the pairwise version runs (a minute against more than 90) and reaches nearly every copy, but the frozen
+call does not recover the human labels in these families: repeat-length differences read as broken coding
+copies, and more than half of the curated pseudogenes have an open frame. Not a per-copy label to adopt as is.
