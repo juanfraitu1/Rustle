@@ -170,7 +170,7 @@ def score(sp, age, out, fams, gdirs, jobs=9):
                 cov = GI[t][0].cover(c, [(a, b)])
                 for g, v in cov.items(): best['G', fold, fam, t][g] = max(best['G', fold, fam, t][g], v)
                 if fold == 'all': places['G', fam, t].append((c, [(a, b)]))
-    rows, outs = [], {a: collections.Counter() for a in 'ILG'}
+    rows, outs = [], {a: collections.Counter() for a in 'ILG'}; dump = []
     for f in fams:
         for t in tags:
             M = mem[f][t]; tot, span = GI[t][1], GI[t][2]
@@ -184,7 +184,8 @@ def score(sp, age, out, fams, gdirs, jobs=9):
             r['G_not_L'], r['L_not_G'], r['G_not_I'], r['I_not_G'] = len(F['G'] & M - F['L']), len(F['L'] & M - F['G']), len(F['G'] & M - F['I']), len(F['I'] & M - F['G'])
             r['G_only'] = len(F['G'] & M - F['L'] - F['I'])
             for arm in 'IL': r['notself_' + arm] = len(found(best[arm, 'notself', f, t], tot) & M)
-            rows.append(r)
+            rows.append(r); dump += [(arm, f, t, g, 'member' if g in M else 'overlapping' if near(g) else 'outsider') for arm in 'ILG' for g in sorted(F[arm])] + [('.', f, t, g, 'member_all') for g in sorted(M)]
+    open(os.path.join(out, 'found.tsv'), 'w').write('arm\tfamily\tspecies\tgene\tkind\n' + ''.join('\t'.join(x) + '\n' for x in dump))
     with open(os.path.join(out, 'summary.tsv'), 'w') as w:
         w.write('\t'.join(rows[0]) + '\n' + ''.join('\t'.join(str(v) for v in r.values()) + '\n' for r in rows))
     ev = {}
