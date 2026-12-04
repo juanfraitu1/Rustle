@@ -177,3 +177,18 @@ every annotated family member (best of its RefSeq transcripts) against the human
   genes) is a fragment beside that cluster, not a new expansion.
 A frame is not a valid gene: this is the longest frame of an annotated transcript, with no protein alignment, and
 "assembled transcript" includes transcripts built with shared reads.
+
+## Follow-up description: duplicated blocks from the existing alignments (2026-12-04, user: "yes lets do the
+no-download one first"; written before the table was made)
+No SD track is fetched. `bench/pan_graph/block_labels.py` reads the locus alignments of this row (`L.TAG.paf`: every
+member locus of six species against every genome) and labels every annotated member and every isoform-arm candidate
+place of the seven families:
+- same-species partners: member loci of the same species (not the place's own gene) aligning over >= 500 bases of it;
+  the nearest = lowest gap-compressed divergence among records covering at least half of the widest overlap; its
+  identity, the share of the place it covers and the share of the partner's locus that aligns;
+- the nearest partner of another species, same rule; `nearer` = within the species or across;
+- `in_block` = a same-species partner covers >= 1,000 bases;
+- MAPKBP1 and SPTBN5 only: distance to the nearest place of the other family (same contig), as a sign that the
+  published three-gene unit was copied together (JMJD7-PLA2G4B is not in this panel).
+Limits known beforehand: queries are loci with 2 kb flanks, so a block cannot be seen beyond a member's locus; the
+partner is the nearest ANNOTATED copy, not the true source; identity over the aligned part only. Description.
