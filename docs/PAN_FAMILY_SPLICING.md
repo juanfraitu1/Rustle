@@ -1,6 +1,7 @@
 # Family copies across six apes: copy ages and splicing by lineage
 
 ## Current state
+(2026-12-04) Row 2114 (`PREREG_member_rows_2026-12-04.md`, `blocks_units.py famrows`): the copy table with every annotated member of the six genomes as query. On four families not aligned before (GOLGA8, GOLGA6L, CT47A, XAGE) all four claims hold: 440 of 470 members lie in a row built without their own genome, 34 of 975 rows hold two separate members, human unannotated rows are GENCODE genes (36 of 40; gorilla 1 of 18), age per row AUC 0.708. NPIP 132 of 152, SPATA31 71 of 73, TBC1D3 84 of 89 (description). Rows outnumber members two to one; the surplus is unchecked.
 (2026-12-04) Rows 2112, 2113 (`PREREG_tbc1d3_rows_2026-12-04.md`, `PREREG_median_query_2026-12-04.md`): the copy table
 with one own-copy query. Longest frame picks a fusion gene (USP6); the median member works for TBC1D3 but one query
 finds only its subfamily in NPIP / SPATA31 (97 of 225). Age per row from nearest-row identity: AUC 0.88-0.94.

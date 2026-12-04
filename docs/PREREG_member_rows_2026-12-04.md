@@ -35,3 +35,33 @@ No copy-level truth beyond two annotations; "a gene of the second annotation the
 L1 tests reach across genomes, not correctness of unannotated rows. A gene annotated across two copies makes one
 long row. No reading frames in this table. Classes from row 2082's transcript-sequence rule, not a tree; one tissue.
 Nothing here feeds the family definition.
+
+## Result (job 4548224, 35 min; `r2114_member_rows/rows_FAMILY/rows.tsv`, logs `FAMILY.log`)
+Judged pool (GOLGA8, GOLGA6L, CT47A, XAGE):
+- **L1 HOLDS: 440 of 470 (0.936, bar 0.90; predicted 0.93).** GOLGA8 172 of 186, GOLGA6L 226 of 240, CT47A 23 of 25,
+  XAGE 19 of 19.
+- **L2 HOLDS: 34 of 975 rows (0.035).** GOLGA8 14 of 306, GOLGA6L 17 of 562, CT47A 3 of 50, XAGE 0 of 57.
+- **L3 HOLDS as registered (37 of 58, 0.64), but it is two answers:** human 36 of 40 rows without an annotated gene
+  have a GENCODE gene there; gorilla 1 of 18 have a CAT gene. Read: the human rows are real genes RefSeq lacks; the
+  gorilla rows are not confirmed by anything.
+- **L4 HOLDS narrowly: AUC 0.708** (255 `specific`, 182 `shared` rows; predicted 0.80). GOLGA8 0.732, GOLGA6L 0.693,
+  CT47A and XAGE too few `shared` rows.
+Caveat found after the run: GOLGA8 and GOLGA6L share 96 member genes (the sequence rule puts them in both), so the
+pool counts those twice; each family alone passes L1 and L2.
+
+Described (rule chosen because of them): L1 NPIP 132 of 152 (0.868, under the bar; the misses are the PKD1P fusions
+and single-genome genes), SPATA31 71 of 73, TBC1D3 84 of 89; with one typical query (row 2113) these were 86, 11
+and 57. L2 3 of 496, 0, 0. Age AUC NPIP 0.848, SPATA31 0.934, TBC1D3 0.733 (row 2113's core-only table: 0.937; the
+wider table adds old relatives on both sides).
+
+Rows against members: about twice as many rows as annotated members in every family (GOLGA6L 562 rows, 240
+members; NPIP 496, 152). The surplus is rows on another annotated gene (relatives the family rule left out, or
+overlapping genes) and rows with no annotated gene: NPIP bonobo 98 (26 with transcripts), human 30 (28 a GENCODE
+gene), orangutans 24 and 26. Few of the unannotated rows hold >= 0.9 of a query's exons, so most are partial copies.
+
+**Reading.** Members of all genomes as queries give a table that reaches a genome's members without its own
+annotation (0.87-1.00 per family), keeps tandem copies apart, and carries age per row above the bar. The one-query
+form of row 2113 stays the better choice for a recent expansion (TBC1D3 core: age 0.94 against 0.73). What the table
+cannot say is which surplus rows are copies of the family: no truth for them outside human.
+Not done: the surplus rows (class by share, relatives against partial copies); reading frames; the regression check
+covers `unitrows` on TBC1D3 only.
