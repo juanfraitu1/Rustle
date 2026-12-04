@@ -27,4 +27,19 @@ G1 holds (moderate confidence: on A119b the same switch returned the testis arra
 About 1 to 1.5 node-hours.
 
 ## Current state
-Registered; job submitted 2026-12-04. No count of the new run yet.
+Run 2026-12-04 (job 4548222, 1 h 44 min = 1.7 node-hours).
+
+**G1 FAILS (predicted to hold: wrong).** HG002 with `all --seed-pool good` at HEAD: 0.770 / 0.457
+(204 true pairs, 61 false), against 0.749 / 0.425 with `own` and 0.912 / 0.734 in the earlier run.
+USP17L pairs that come back: 0 of 486.
+
+Where they are lost (member funnel of the new run): of the 34 USP17L genes of the earlier table, 3 have
+primary reads and all are `no_model`; the others have secondary records only. Members with secondary records
+only that get a model: 10 of 410 in this run. So the array's copies are not assembled; the family stage never sees them.
+
+A difference found in the settings, NOT tested: the `assemble` child of `all --seed-pool good` now seeds at
+AS >= 0.99 x best (`x.assemble.seed_env`); the earlier run seeded at 0.98 (cutoff changed 2026-12-01). The
+A119b run of row 2105 also ran at 0.99 and got its testis arrays back, so 0.99 is not enough to explain HG002
+by itself; the other suspects are the three switches of the earlier run (`RUSTLE_ONEREAD_TIER=0`,
+`RUSTLE_EARLYENDS=0`, `RUSTLE_CAPSTARTS=0`) and the code since 2026-11-23.
+Consequence for row 2105: "`good` seeding" there means pool good at cutoff 0.99, not the 0.98 of the headline runs.
