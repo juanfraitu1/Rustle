@@ -32,3 +32,14 @@ is partly circular; A1 is the claim that carries information. A DNA aligner find
 loci. One species, one tissue; the proteins are those of assembled transcripts, often partial (row 2123).
 `protein_only` pairs can be splice-incompatible fragments of one recent family that the RNA rule missed for want
 of expression at one locus: A1 failing would say so.
+
+## Amendment 1 (2026-12-04, written before the result of the job was read)
+While the job ran I drew the sample for the hand reading (step 3 of the goal; 20 protein-only families, 20 RNA
+families whose proteins do not link; names, protein lengths and blastp hits only, no DNA identity). 8 of the 20
+protein-only families are ONE gene that the assembly holds under two or more gene_ids (ZMYM2, RLN2, MRAP2, FOXO1,
+AKAP3, ANKRD17, ZNHIT6, TTYH2): my unit "a gene_id outside the families" made a family of a gene with itself.
+Such a pair aligns at 1.00 and says nothing about age. Change, for every group: a pair is dropped when the two
+units are the same place = their protein-carrying transcripts share coding bases on the same strand
+(`protein_families.py` now builds its units this way; the pair table of the job is rescored with the new units,
+`rule_ages.py rescore`). A1, A2, A3 are judged on the rescored table; the table as first registered is reported
+beside it.
