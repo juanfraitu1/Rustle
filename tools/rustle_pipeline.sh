@@ -122,6 +122,13 @@
 #             Without -uf minimap2 takes the strand from the splice sites (`ts`), which the assembler honours; the
 #             orienting places the unspliced reads. Logs PREFIX.map.orient.log, PREFIX.map.mm2.log. Refuses an existing
 #             PREFIX.bam. Needs minimap2, samtools, python3. Not measured on real nanopore reads yet.
+#   proteins  OPT-IN, never in `all` (register 2123): RNA to protein continuity. Every transcript keeps its id and gets its
+#             coding region as CDS lines and a `frame_source` (annotated = ORFanage from --gff; for family transcripts
+#             else sibling = miniprot of the family's annotated proteins, else open_frame, else none)
+#             (tools/transcript_proteins.py) -> PREFIX.proteins.gtf, PREFIX.proteins.faa (same ids), PREFIX.proteins.tsv
+#             (family transcripts). Needs --fasta, --gff, PREFIX.fam.clusters.tsv, and orfanage, miniprot, gffread on
+#             PATH. An open frame is not a coding / pseudogene label (row 2120); long genes rarely get a full-length
+#             protein (row 2123). Changes no other product.
 #   provenance OPT-IN, never in `all`: where each read went -> PREFIX.provenance.reads.tsv.gz (one row per primary alignment:
 #             the transcript it supports and how: exact, after a junction replacement, as a shorter read, none and why;
 #             short-exon rewrite, near tie, label, sequence), PREFIX.provenance.transcripts.tsv (the reads behind every
@@ -2161,6 +2168,15 @@ stage_o2bench() {
   say "o2bench: $(grep -cP '\tALL\t' "$OUT.o2bench.tsv") tool x scenario rows -> $OUT.o2bench.tsv (planted truth in $d/plant)"
   grep -P '\tALL\t' "$OUT.o2bench.tsv" | awk -F'\t' '{printf "[rustle_pipeline]   %s %-18s copies %s/%s (recall %s, precision %s) isoforms recall %s precision %s\n", $1, $2, $5, $4, $6, $9, $12, $15}' >&2
 }
+stage_proteins() {
+  local gtf=$OUT.o2.gtf t; [ -s "$gtf" ] || gtf=$OUT.gtf
+  [ -s "$gtf" ] && [ -s "$OUT.fam.clusters.tsv" ] || { echo "[rustle_pipeline] proteins needs $OUT.gtf and $OUT.fam.clusters.tsv (run assemble and families first)" >&2; exit 2; }
+  [ -s "$FASTA" ] && [ -s "${GFF:-}" ] || { echo "[rustle_pipeline] proteins needs --fasta and --gff" >&2; exit 2; }
+  for t in orfanage miniprot gffread; do command -v "$t" >/dev/null || { echo "[rustle_pipeline] proteins needs $t on PATH" >&2; exit 2; }; done
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/transcript_proteins.py" --gtf "$gtf" --clusters "$OUT.fam.clusters.tsv" --genome "$FASTA" --annotation "$GFF" --out "$OUT.proteins" --threads "$THREADS" > "$OUT.proteins.log" 2>&1 \
+    || { echo "[rustle_pipeline] proteins failed (see $OUT.proteins.log); no other product is affected" >&2; exit 1; }
+  say "proteins: family transcripts by frame source: $(grep '^in a family' "$OUT.proteins.log" | awk '{printf "%s %s  ", $4, $5}')-> $OUT.proteins.gtf, .faa, .tsv"
+}
 stage_members() {
   local gtf=${FAM_GTF:-$OUT.gtf}; [ -s "$gtf" ] || gtf=$OUT.gtf
   [ -s "$gtf" ] || { echo "[rustle_pipeline] members needs $OUT.gtf (run assemble first)" >&2; exit 2; }
@@ -2796,7 +2812,7 @@ stage_all() {
 case "$STAGE" in
   merged) stage_merged;;
   assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; stage_assemble; if [ "$rp_oneloci" = 1 ]; then stage_ends; stage_unspliced_relatives; stage_oneloci; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
-  assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
+  assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; proteins) stage_proteins;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;
   # --legacy-catalog: `assign` reads the legacy catalog, so `all` builds it; --candidates: `all` runs the (opt-in) candidates stage

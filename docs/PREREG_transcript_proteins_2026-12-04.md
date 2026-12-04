@@ -66,3 +66,24 @@ Reading: the continuity itself works (same ID from transcript to coding region t
 minute per species) and marked copies get full proteins ten times as often as unmarked ones, but a "full-length
 protein per protein-supported copy" is not delivered for a long gene: 0 of 18. The limit is upstream of the frame
 (what the assembled transcripts span), not the frame carrying.
+
+## After the row (description, not judged; 2026-12-04)
+**Yoo's family rule on our proteins** (`bench/pan_graph/protein_families.py`, human testis run, workspace
+`protein_families_step4_2026-12-04`, 171 s): one protein per locus of an RNA family or per gene outside them;
+edge = blastp hit of at least 50 % identity over at least 35 % of the longer protein; single linkage. Proteins
+from `annotated` + `sibling` (with `open_frame` added in brackets):
+- 1,003 RNA families: 160 with one transcribed locus, 508 (214) with fewer than two protein loci = cannot be
+  compared, 335 (629) comparable. Of the comparable: all protein loci in one protein family 220 (319), some
+  linked 52 (143), none linked 63 (167). Pairs of loci in one RNA family, both with a protein: 2,190 of 2,867 =
+  0.76 (9,933 of 12,574 = 0.79) are also in one protein family.
+- 2,988 (3,134) protein families: 131 (224) inside one RNA family, 144 (141) one RNA family plus genes outside
+  any, 41 (106) joining two or more RNA families, **2,672 (2,663) made only of genes outside every RNA family**.
+  The largest protein family has 547 units and joins 34 RNA families (single linkage chains old families).
+Reading: where both rules can speak they mostly agree (three quarters of RNA family pairs), but they answer
+different questions. The protein rule finds about 2,700 families of older paralogs that the RNA rule does not
+call and chains dozens of RNA families into one; the RNA rule calls 508 families the protein rule cannot see
+(no protein on two loci). Not checked: the 63 comparable RNA families with no protein link one by one; one HSP
+per pair, not chained; the proteins are those of assembled transcripts, often partial (this row).
+
+**Driver stage** `proteins` (opt-in, never in `all`): `tools/rustle_pipeline.sh proteins --bam B --fasta G --gff
+ANNOT --out PREFIX` -> `PREFIX.proteins.{gtf,faa,tsv}`. Run end to end on the bonobo run (60 s). Not a default.
