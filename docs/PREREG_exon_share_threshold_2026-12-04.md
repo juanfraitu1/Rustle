@@ -59,3 +59,12 @@ Descriptive, no bar:
   0.551, precision unchanged); only 0 costs precision. Not a candidate under the registered rule (the choice had
   to hold on A119b and WTC11 too), and both gorillas were looked at here.
 - My reason was partly wrong: I expected little recall from 0.4 - 0.2; 0.2 gains 0.06 - 0.10 on five samples.
+
+## After the fact (2026-12-04, descriptive; user: "why A119b loses precision so quickly")
+False pairs of A119b at 0.5 against 0.4 (`PAIRSCORE_FALSEDUMP`, workspace `r2114_hg002_good_seeding/a1_false`):
+85 new, 1 gone. 84 of the 85 are ONE merge: the loci of GOLGA6L4, GOLGA6L9 and GOLGA6L10 join the family that
+holds GOLGA6A-D, GOLGA8 (14 genes) and GOLGA2 (3 x 21 pairs + pairs among the joined loci). 73 of the 85 are
+"related" by the scorer (same HGNC group or Compara at some level), none is counted as an older relative at the
+wide level. So the drop 0.853 -> 0.812 is a single family merge of golgin relatives, not a general loss; the
+row's rule (precision within 0.02 on A119b) failed on that one event. The verdict stands as registered.
+Not checked: whether the later steps (0.3, 0.2) on A119b are also single merges.
