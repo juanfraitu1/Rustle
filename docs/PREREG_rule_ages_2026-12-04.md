@@ -43,3 +43,62 @@ units are the same place = their protein-carrying transcripts share coding bases
 (`protein_families.py` now builds its units this way; the pair table of the job is rescored with the new units,
 `rule_ages.py rescore`). A1, A2, A3 are judged on the rescored table; the table as first registered is reported
 beside it.
+
+## Result (2026-12-04, job of `run2.sbatch`, 43 s): A1 holds, A2 FAILS, A3 holds
+The first job stopped at `import pysam` (wrong Python first on PATH) before any identity was computed, so there is
+no table "as first registered"; the run used the corrected units directly (no pair is one gene: 0 dropped).
+| group | pairs | no alignment | below 0.90 | 0.90 to 0.95 | 0.95 and above | share at 0.90+ |
+|---|---|---|---|---|---|---|
+| both rules | 715 | 29 | 199 | 94 | 393 | 0.68 |
+| protein only | 3,553 | 3,321 | 93 | 55 | 84 | 0.04 |
+| RNA only, two proteins that do not link | 195 | 88 | 23 | 22 | 62 | 0.43 |
+| RNA only, a locus without a protein | 2,926 | 755 | 450 | 351 | 1,370 | 0.59 |
+- **A1 holds as predicted:** 0.039 of the protein-only pairs align at 0.90 or more (bar 0.25, predicted about
+  0.10); 0.935 do not align at all.
+- **A2 FAILS, prediction wrong:** 0.68 of the pairs both rules join align at 0.90 or more (bar 0.75). 0.28 of them
+  align below 0.90: RNA families are not only near-identical copies.
+- **A3 holds, above my range:** 0.83 of the RNA-family loci without a protein overlap no annotated protein-coding
+  gene (bar 0.50, predicted 0.6 to 0.8).
+Description: 0.26 of the pairs with a protein-less locus and 0.45 of the unlinked pairs do not align as spliced
+transcripts although they share an RNA family (the family link runs through another transcript, another part of
+the locus, or a chain of members: not looked at). Loci overlapping a protein-coding gene: both 0.76, protein only
+0.98, unlinked 0.63.
+Reading: the protein rule's own families are old (19 of 20 pairs beyond the reach of a DNA aligner); the RNA
+rule's own families are recent copies without a coding gene. The middle ground both rules reach is wider in age
+than I said.
+
+## The other steps of the goal (description, 2026-12-04)
+**Corrected family comparison** (`protein_families.py` with units by shared coding bases; workspace
+`protein_families_step4_2026-12-04`, `HSA2.*`, `GGO2.*`; proteins without `open_frame`):
+| | human | gorilla |
+|---|---|---|
+| RNA families (two or more transcribed loci) | 843 | 422 |
+| ... not comparable (fewer than two loci with a protein) | 603 | 219 |
+| ... comparable: all linked / some / none | 154 / 36 / 50 | 117 / 33 / 53 |
+| pairs of one RNA family, both with a protein, in one protein family | 1,646 of 2,098 = 0.78 | 558 of 774 = 0.72 |
+| protein families | 1,632 | 1,236 |
+| ... wholly outside the RNA families | 1,412 | 1,035 |
+| ... inside one RNA family / one plus outside genes / joining several | 103 / 86 / 31 | 85 / 105 / 11 |
+| largest protein family (units) | 370 | 336 |
+The figures of row 2123's addendum (2,672 protein-only families, 0.76) were inflated by the unit flaw: 1,412.
+The gorilla, whose own annotation covers 0.73 of the family transcripts, gives the same picture.
+
+**Hand reading of 20 + 20 families** (drawn with seed 0 on the first units; `sample.txt` in the same workspace;
+names, protein lengths, blastp hits):
+- 20 protein-only families: 12 real old paralog pairs or triplets (CA10 / CA11, RAD23A / B, PLPP1 / 2 / 3,
+  HNF4A / G, CPXM1 / CPXM2 / AEBP1, RCBTB1 / 2, TST / MPST, THRA / THRB, VAV1 / 2 / 3, ALAS1 / 2, TRA2A / B,
+  MEX3B / C; 52 to 81 % protein identity), 8 one gene under two gene_ids (the flaw, since corrected; 12 of 20
+  agrees with 1,412 of 2,672). No chance frame, no partial protein.
+- 20 RNA families whose proteins do not link: 14 hold a truncated copy whose protein is too short for the 35 %
+  rule (8 of them named pseudogenes: DNAJB1P1, PMS2CL, CDRT15P1 / P2, CCDC121P1, CD177P1, SUZ12P1, the CT55 and
+  GLUD1 pseudogenes; hits of 76 to 100 % identity over 21 to 279 aa), 6 show no protein similarity at all (the
+  RNA link lies outside the coding sequence, or the two transcripts took the frames of different genes).
+  Not separated: a copy that is truncated in the genome from a transcript that is partial.
+So the stop condition of the goal is not met: the protein-only side is real, and the unlinked RNA side is mostly
+truncated copies, which is itself what the protein rule cannot see.
+
+**Why JMJD7-PLA2G4B gave no full protein in row 2123** (17 marked copies with a transcript): at 14 the longest
+annotated protein of the copy is itself under 0.90 of the 1,012 aa human read-through protein (86 to 891 aa;
+most are PLA2G4B-like, 706 to 789 aa), so the bar could not be met there by any transcript. Against the copy's
+own annotated protein, 7 of 17 of ours reach 0.90; of the 10 that do not, 6 transcripts do not span the annotated
+one and 4 span it but end the frame early (other exons). Both causes; the reference length was the larger one.
