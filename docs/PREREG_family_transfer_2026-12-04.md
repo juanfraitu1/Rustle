@@ -59,4 +59,48 @@ One run per sample; WTC11 replicates are not independent individuals; HG002 on C
 confidence intervals; the findable set depends on the read depth of each sample.
 
 ## Current state
-Registered. Jobs 4545622-4545625 were submitted on 2026-12-04 and CANCELLED the same day before they started (held by the account's node limit; the user is requesting more compute time). Nothing ran, no count exists. To resume: `cd $W/r2104_family_transfer && for g in a1 hg kb "or wtc1 wtc2 wtc3"; do sbatch -J r2104_${g%% *} run.sbatch $g; done`.
+Run 2026-12-04 (jobs 4545669-4545672, 4.2 node-hours; a first submission was cancelled before start). Outputs
+`r2104_family_transfer/TAG/x.{pairscore,funnel,edgemiss}.txt`.
+
+**Registered outcome: T1 FAILS (0 of 6), T2 FAILS (3 of 6), T3 HOLDS (6 of 6). As predicted.**
+
+| sample | precision | recall | T1 placed / members with a model (bar 0.497) | T2 precision_wide (bar 0.753) | T3 lost in clustering / no_record + low_share |
+|---|---|---|---|---|---|
+| A119b (reference) | 0.848 | 0.763 | 0.597 | 0.853 | 0.11 / 0.85 |
+| HG002 | 0.749 | 0.425 | 0.423 fails | 0.770 holds | 0.13 / 0.78 holds |
+| WTC11 r1 | 0.734 | 0.453 | 0.461 fails | 0.764 holds | 0.07 / 0.88 holds |
+| WTC11 r2 | 0.713 | 0.496 | 0.476 fails | 0.744 fails | 0.07 / 0.87 holds |
+| WTC11 r3 | 0.743 | 0.494 | 0.487 fails | 0.767 holds | 0.10 / 0.84 holds |
+| OR6737 (gorilla truth) | 0.276 | 0.520 | 0.474 fails | 0.276 fails | 0.07 / 0.88 holds |
+| KB3781 (gorilla truth) | 0.281 | 0.440 | 0.424 fails | 0.287 fails | 0.09 / 0.83 holds |
+
+Findable members (placed / wrong_family / no_family / no_model): A119b 1,098 (0.43 / 0.05 / 0.24 / 0.28); HG002 525
+(0.28 / 0.06 / 0.33 / 0.33); WTC11 r1-r3 362, 334, 367 (0.35-0.37 / 0.04 / 0.34-0.37 / 0.25-0.26); OR6737 519
+(0.33 / 0.04 / 0.33 / 0.30); KB3781 261 (0.32 / 0.04 / 0.39 / 0.24).
+
+Missed truth pairs by stage (no_record / low_share / edge, of all missed): A119b 187 / 178 / 48 of 428; HG002
+81 / 109 / 31 of 245; WTC11 r1 57 / 98 / 13 of 176; r2 43 / 79 / 10 of 141; r3 45 / 90 / 16 of 160; OR6737
+78 / 107 / 15 of 211; KB3781 21 / 79 / 11 of 121.
+
+Reading as registered: the definition does not transfer at A119b's level; the class that grows off A119b is the
+exon-sharing gate (`low_share`: about 10% of the truth pairs on A119b, 24-37% elsewhere). Gorilla: only the gorilla
+samples fail T2 by a wide margin and 462 of OR6737's 600 false pairs are related by another criterion, so the truth
+is the first suspect there (not decided by this row).
+
+Caveats: T1 is confounded by depth (a member whose partner has no model cannot be placed). A119b at this recipe is
+0.848 / 0.763, under the headline 0.902 / 0.808 and row 2067's 0.883 / 0.819; HG002 is 0.749 / 0.425 against
+0.912 / 0.734 for the run row 2035 used (`r1931_hg002_sequences/hg`, made with `RUSTLE_O2_SEQUENCES=1` at the defaults
+of 2026-11-23). Neither difference was looked into: the headline figures must be re-derived before they are quoted.
+
+### After the fact (not registered; scripts `r2104_family_transfer/{gate_look,common}.py`)
+- My guess "the gate drops partial models" was WRONG. Truth pairs dropped by the gate have models at least as
+  complete as linked pairs (median cover of the annotated exon union, weaker side: 0.42-0.73 against 0.38-0.61), but a
+  lower identity (median 0.80-0.86 against 0.90-0.96) and a median exon share of 0.00-0.25: older relatives whose
+  exons no longer align exon on exon.
+- On the truth pairs a sample shares with A119b, recall there / on A119b: HG002 0.458 / 0.679 (371 pairs), WTC11 r1
+  0.448 / 0.621 (290), r2 0.517 / 0.629 (259), r3 0.485 / 0.614 (293). Both miss 91-113; only the other sample
+  misses 34-88; only A119b misses 2-6. So about half of the distance to A119b's 0.76 is which pairs a sample
+  expresses (A119b has some 1,200 more linked pairs, easy ones), the other half is pairs linked on A119b and missed
+  on the same genes elsewhere (cause not looked at). Gorilla shares too few named pairs (62, 83) to say anything.
+- Wording: the stage has one weakness on every sample, relatives at about 80-85% identity; recovering them means
+  relaxing the exon rule (a closed class: it cost precision each time).
