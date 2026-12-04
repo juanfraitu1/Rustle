@@ -4,7 +4,7 @@ Registered before any count. `bench/o2_truth/fixed_sites.py` (new, self-test pas
 (arm `fx:` and cluster namer `fixed` added, self-test passes), workspace `~/ws/r2111_fixed_sites`.
 
 ## Current state
-REGISTERED 2026-12-04, not run.
+RUN 2026-12-04 (job 4546093, 164 s). See "Outcome" at the end.
 
 ## Why
 Row 2102: clusters of Strainy, our port and IsoCon are good enough, naming the place of a cluster is what fails. A
@@ -51,3 +51,38 @@ One individual's reads; 17 haplotypes of 9 individuals, the target reference amo
 have no defined place and drop out; strict constancy (one differing haplotype removes a site); >= 8 and >= 2 chosen
 before any count, no grid; gene conversion and copy-number differences between haplotypes are not modelled; pools are
 by CHM13 primary.
+
+## Outcome (2026-12-04)
+A first run (job 4546092) moved no read: the pools name reads `r0`, `r1`, ... and the calls were written under those
+names. Fixed in `fixed_sites.py` (translation through `ids.tsv`), no rule touched; that run is in `void_run1/`.
+
+Sites, 32 families: 208 places, 110 known on >= 8 haplotypes; 16,301 variable sites = 7,370 fixed, 5,539 haplotype
+only, 3,392 with too few haplotypes. Reads: 24,005 aligned, 15,579 cover a fixed site, **13,954 called (58%)**; 10
+families have no fixed site (F93, F233, F267, F328, F114, F31, F384, F90, F289, F216). Not "too few fixed sites".
+
+| verdict arm (panel; n0 649 / 2,762) | CHM13: fixed / broken, net, verdict | HG01106 paternal: fixed / broken, net, verdict | helps on both |
+|---|---|---|---|
+| F.contested (read level) | 5 / 71, -66, HURTS | 49 / 8, +41, NO DIFFERENCE | no |
+| C.fixed.contested (port clusters) | 58 / 308, -250, HURTS | 81 / 339, -258, NO DIFFERENCE | no |
+| I.fixed.contested (IsoCon clusters) | 4 / 43, -39, NO DIFFERENCE | 46 / 63, -17, NO DIFFERENCE | no |
+
+**No verdict arm HELPS on either reference. Telling fixed copy differences from haplotype differences with this
+panel does not solve the naming.**
+
+Reported, no bar:
+- `.everyread`: CHM13 F 10 / 154, S.fixed 23 / 816, C.fixed 90 / 1,043, I.fixed 15 / 315 (all HURTS); HG01106
+  paternal F 2,174 / 68, S.fixed 1,769 / 647, C.fixed 2,248 / 651, I.fixed 2,135 / 276 (all HELPS). S.fixed.contested:
+  9 / 60 and 15 / 295 (HURTS on HG01106 paternal).
+- The HG01106 paternal gain is one family, F232 (HLA-DRB; 16 fixed sites, every read called): F.everyread fixes 2,161
+  and breaks 0 there, and on CHM13 fixes 8 and breaks 0. It is the first arm of rows 2102 / 2106 / 2111 whose F232
+  moves agree with the truth on both references; row 2102's follow-up declared this family not judgeable, and its
+  reads are not contested by `ms`, so it is in no verdict arm. Without F232: F.contested 5 / 71 and 8 / 8,
+  F.everyread 2 / 154 and 13 / 68, C.fixed.contested 58 / 308 and 47 / 339, I.fixed.contested 4 / 43 and 10 / 63.
+- Outside F232 the calls break reads the primary places right, also in control families: F286 78 broken of 78
+  moved, F153 31 of 31 (F.everyread, CHM13). Cause not looked at (candidates: HG002 carries a base the 17 haplotypes
+  do not, a wrong place table row, a gene-converted copy).
+- Calls on a place HG01106 paternal lacks: 858.
+
+Predictions: under 40% called: WRONG (58%). F.contested NO DIFFERENCE on both: wrong on CHM13 (HURTS, -66 against my
+-20 to +40), right on HG01106 paternal. C.fixed NO DIFFERENCE on both: wrong on CHM13 (HURTS). I.fixed: right.
+`.everyread` worse than `.contested`: right on CHM13, WRONG on HG01106 paternal (F232).

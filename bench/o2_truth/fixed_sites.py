@@ -89,7 +89,9 @@ def run(refs, cpdir, famdir, out, fams, *targets):
             elif any(len(v) > 1 for v in kn.values()): nhap += 1
             else: nthin += 1
         Rd = paf(f'{d}/anchor.fa', f'{famdir}/{fam}/reads.fa', f'{d}/reads.paf'); nat = ncall = 0
+        ids = dict(l.split() for l in open(f'{famdir}/{fam}/ids.tsv')) if os.path.exists(f'{famdir}/{fam}/ids.tsv') else {}   # pools rename reads
         for q, cols in Rd.items():
+            q = ids.get(q, q)
             nat += any(c in cols for c in fixed); p, beat = call(cols, fixed)
             if p is None: continue
             ncall += 1
