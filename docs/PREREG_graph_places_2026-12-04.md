@@ -83,3 +83,17 @@ the bars were not touched.
 found nothing the single sequences did not. What limits the search is not recombination between copies but which
 genes count as the family (precision about 0.7 for every arm). Not shown: that a graph could not help with a proper
 genome-to-graph aligner on long loci, or in older families.
+
+## Follow-up description: the candidate places (2026-12-04, user: "could we check those 27?"; written before the check)
+`bench/pan_graph/candidate_check.py` on the isoform arm's places on no annotated (RefSeq) exon, fold `all`; the 27
+with an assembled transcript in detail, the other 55 as counts. Per place, from its called records: the best record
+(most matching bases; source member, share of the isoform covered, identity, exon blocks); whether an exon of the
+second annotation (CAT; human: the CHM13 GENCODE / CAT set) lies on its blocks; the RefSeq gene whose span holds it,
+if any; the assembled transcripts on its blocks, their reads, and whether one shares an intron with a family record.
+Classes, fixed here:
+- `expressed, family-spliced`: an assembled transcript shares >= 1 intron with a family record (an intronless place:
+  the transcript covers >= half of the best record's blocks);
+- `transcript, other structure`: an assembled transcript lies on the blocks without that.
+Each with or without an exon of the second annotation. A place with no second-annotation exon and a family-spliced
+transcript is a candidate unannotated expressed member; nothing here proves a new gene (one tissue, one individual,
+primary and secondary alignments behind the assembled transcripts). No pass / fail.
