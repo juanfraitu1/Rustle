@@ -59,7 +59,27 @@ Predicted: I 36; L and G pass narrowly or lose FOXP2 / CFTR (loci of 190-600 kb 
   counts as an outsider here.
 - Seven hand-picked families; a result on this panel, never genome-wide.
 
-## Result
-Pending. NOT RUN: the Fritz compute budget ran out on 2026-12-04 (jobs 4545627 and 4545636 were cancelled while
-pending, no alignment or output exists). Resume: `sbatch /anvme/workspace/v138da13-rustle/r2103_graph_places/run.sbatch`
-(expected under an hour; the scripts are snapshotted in `snap/` there), then fill this section and register row 2103.
+## Result (job 4545761, `r2103_graph_places/out/summary.tsv`, `candidates.tsv`; 5 min of alignments, 4 min of graphs and scoring)
+Two earlier jobs stopped before any result (a Python without pysam; a temporary-file option of seqwish); the rule and
+the bars were not touched.
+- **Gate:** hidden orthologs of the controls found: I 36, L 36, **G 27 of 36 (below 30)**. G loses FOXP2 (5 of 6), CFTR
+  (2), BRCA2 and MLH1 (1 each): GraphAligner breaks a long locus into several records. As registered, C2 and C4 are
+  therefore not read as statements about graphs, only about this way of aligning a genome to one.
+- **C2 FAILS:** of 295 hidden members I finds 280, L 289, G 262; (G - L) / hidden = -0.092 (bar +0.05). Predicted a
+  tie within 3 points: WRONG, the graph arm is worse. G finds 1 member L does not; L finds 28 G does not.
+- **C3 holds:** precision G 0.695, L 0.666 (I 0.698); outsider genes 115 / 145 / 121.
+- **C4 FAILS:** G - I = -18 members (predicted 1-5 points behind; it is 6). Also against my prediction, single loci
+  (289) find more than isoforms (280): isoforms miss 8 of 14 gorilla LRPAP1 copies.
+- D1: members found by the graph and by neither single-sequence arm: **0**. No mosaic copy on this panel.
+- D2: most outsiders are relatives by description that failed row 2082's member rule (X antigen family member 3-like
+  and 5-like, ubiquitin carboxyl-terminal hydrolase 6-like, USP32, CT47C1, TBC1 domain family member 29 / 3G-like), so
+  the precisions are lower bounds; L and G also bring neighbours of the duplicated segment (FAM106C-like, SRP68-like,
+  HEATR6-like, EHD4). The 28 members L finds and G does not: TBC1D3 14, SPATA31 5, MAPKBP1 3, SPTBN5 4, LRPAP1 2.
+- D3: hiding one member only: I 287, L 292 of 295.
+- D4 (every member as query): called places on no annotated exon: I 82 (27 with an assembled transcript), L 30 (12),
+  G 322 (25; mostly fragments, 11 overlap an I place). The I and L lists are the candidates worth a look; not checked.
+
+**Reading.** On this panel a single member sequence already finds 95-98% of another species' members; the graph
+found nothing the single sequences did not. What limits the search is not recombination between copies but which
+genes count as the family (precision about 0.7 for every arm). Not shown: that a graph could not help with a proper
+genome-to-graph aligner on long loci, or in older families.

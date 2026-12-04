@@ -27,8 +27,8 @@ shortcut: an L or G record covers its whole span, a gap inside it included."""
 import sys, os, re, bisect, pickle, subprocess, collections
 HALF, SEED, PAD = 0.5, 500, 2000
 
-def sh(cmd, out=None):
-    r = subprocess.run(cmd, stdout=open(out, 'w') if out else subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+def sh(cmd, out=None, cwd=None):
+    r = subprocess.run(cmd, stdout=open(out, 'w') if out else subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd)
     if r.returncode: sys.exit(f'{cmd[0]} failed: {r.stderr[-400:]}')
     return r.stdout
 
@@ -92,7 +92,7 @@ def walk_called(walk, L, P):                                    # does the walk 
 
 def run_g(job):                                                 # one family, target and fold -> called blocks [(contig, a, b)]
     fam, tag, fold, gdir, genome, reg, out, threads = job
-    d = os.path.join(out, 'G', fam, f'{tag}.{fold}'); os.makedirs(d, exist_ok=True); p = lambda x: os.path.join(d, x)
+    d = os.path.abspath(os.path.join(out, 'G', fam, f'{tag}.{fold}')); os.makedirs(d, exist_ok=True); p = lambda x: os.path.join(d, x)
     if not reg: return fam, tag, fold, [], (0, 0)
     g = os.path.join(gdir, 'graph.gfa')
     if fold == 'out':                                           # the graph without the target species: same pairwise alignments, fewer paths
@@ -103,7 +103,7 @@ def run_g(job):                                                 # one family, ta
             for l in open(os.path.join(gdir, 'loci.paf')):
                 c = l.split('\t', 6)
                 if c[0] in ks and c[5] in ks: f.write(l)
-        g = p('graph.gfa'); sh(['seqwish', '-t', str(threads), '-s', p('sub.fa'), '-p', p('sub.paf'), '-g', g, '-b', p('sw')])
+        g = p('graph.gfa'); sh(['seqwish', '-t', str(threads), '-s', p('sub.fa'), '-p', p('sub.paf'), '-g', g], cwd=d)   # its temporary files go to the working directory: one per fold
     open(p('regions.txt'), 'w').write(''.join(f'{c}:{a + 1}-{b}\n' for c, a, b in reg))
     sh(['samtools', 'faidx', genome, '-r', p('regions.txt')], p('cand.fa'))
     sh(['GraphAligner', '-g', g, '-f', p('cand.fa'), '-a', p('aln.gaf'), '-x', 'vg', '-t', str(threads)])

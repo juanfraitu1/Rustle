@@ -2,7 +2,8 @@
 
 ## Current state
 (2026-12-04) Row 2103 (the family graph aligned back to the genome against single sequences,
-`PREREG_graph_places_2026-12-04.md`) is registered and NOT RUN: waiting for the Fritz compute budget.
+`PREREG_graph_places_2026-12-04.md`) was run: the graph finds no member that single
+sequences miss (found of 295 hidden members: isoforms 280, loci 289, graph 262; 0 found by the graph alone).
 
 (2026-12-03) PARKED by the user after rows 2082 and 2087. A panel result, not a genome-wide one. Scripts, both
 pre-registrations and this file are uncommitted.
