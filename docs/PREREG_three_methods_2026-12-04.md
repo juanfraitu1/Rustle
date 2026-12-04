@@ -108,3 +108,22 @@ WRONG on CHM13 (both pass, by 7 and 10 reads), right on HG01106 paternal.
 Reading: grouping reads is not the missing step, naming the group's place is, and the reads do not carry the place
 (it is defined by the flanks in the individual's genome). Page: https://claude.ai/artifact/Ne7kkhKm3rD7hGnNsKRqfj
 (source workspace `pages/three_methods_2026-12-04/index.html`).
+
+## Follow-up, same day: why Winnowmap's HLA-DRB primary has the lower alignment score (exploration, no bar)
+Scripts in the workspace: `f232_why.py`, `f232_span.py`, `f232_own.py`, `f232_local/`. My three guesses (wins on `ms`
+inside the other copy; the copy has no chain; older ranking code) were all WRONG.
+- Winnowmap's primary is not at the other copy. It is ONE alignment across BOTH copies: 1,451 reads that minimap2 places
+  inside chm_01062 get, in Winnowmap, about 616 aligned bases in chm_01061 and 601 in chm_01062, joined by an intron of
+  about 63.7 kb. `ms` 922 v 915 (higher), `AS` 780 v 793 (lower: one more intron to pay). The scorer names such an
+  alignment by the copy holding most of it, which is the "move" of the outcome table. HG01106 paternal: the same, 2,202
+  reads, intron about 41.8 kb.
+- On HG002's own maternal haplotype 1,429 of the 1,451 reads lie in one gene without a long intron. The cross-copy
+  alignment is the reference lacking that allele as one piece, not a transcript of two genes.
+- Cause: the seed window, not the repeat weighting. Winnowmap's `splice:hq` keeps w = 25, minimap2's sets w = 5 (index
+  logs). The 1,451 reads against chr6:32.0-32.8 Mb, primaries across both copies: minimap2 4; minimap2 `-w 25` 1,419;
+  Winnowmap without `-W` 1,435; Winnowmap with `-W` 1,450; Winnowmap `-w 5` without `-W` 639, with `-W` 93.
+- minimap2 itself aligns 3,052 other reads of this family across both copies on CHM13, so the family's score in the
+  outcome table (both the 2,164 broken and the 2,050 fixed) measures where a two-copy alignment has its larger half.
+  The figures without F232 are the ones to quote.
+- Not done: Winnowmap with `-w 5` on the whole sample (the fair test of its weighting alone); it would be a new arm
+  and needs its own registration. Limits: reads chosen because Winnowmap crosses, a 0.8 Mb local reference.
