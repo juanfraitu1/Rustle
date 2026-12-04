@@ -76,3 +76,11 @@ reach ranked first by the user, `@grow` is the rule; its price is joined rows in
 CT47A 14 of 32) and a weaker age signal. A table that needs both would have to pick the rule per family by unit
 length (gene span against the distance between neighbouring copies), which is not tested.
 Not done: making `@grow` the default of `famrows` (awaits the user's word); the per-family choice.
+
+## Decision (user, 2026-12-04: "ok lets do grow as the default rules")
+`famrows` now keeps rows by the rule of row 2121 by default (a longer candidate takes the place of the one kept row
+it overlaps). `FAMILY@nogrow` gives the rule of row 2114; `@growcap` and `@growtwo` stay as switches. Checked on
+CT47A with the stored alignments: the default reproduces row 2121's table and `@nogrow` row 2114's, byte for byte.
+Known price, accepted with the decision: joined rows where the repeat unit is short (USP17L about 14% of rows,
+CT47A 14 of 32) and a weaker age-per-row signal (NPIP 0.85 to 0.60). Tables of rows 2114-2118 were made with the
+old rule and are not regenerated. Core exons remain opt-in (`@core`, `@corelong`).
