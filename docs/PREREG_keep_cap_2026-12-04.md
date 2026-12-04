@@ -38,3 +38,41 @@ the user ranks reach first.
 ## Limits stated beforehand
 Two-pass inherits every case where the old rule already joined two copies. Rows with two members are seen only
 where both copies are annotated. Three unseen families; nothing here feeds the family definition.
+
+## Result (job 4548772, 19 min; `r2122_keep_cap/{old,grow,cap,two}_FAMILY/rows.tsv`, `summary.py`)
+Members by row 2082's rule: GAGE 57, USP17L 170, PMS2 73.
+
+Unseen pool (members reached of 300 / rows with two members of rows):
+
+| family | old | grow | cap | two-pass |
+|---|---|---|---|---|
+| GAGE | 55 / 4 of 89 | 55 / 4 of 88 | 55 / 4 of 88 | 55 / 4 of 89 |
+| USP17L | 170 / 0 of 861 | 170 / 123 of 855 | 170 / 123 of 860 | 170 / 120 of 861 |
+| PMS2 | 58 / 0 of 255 | 63 / 3 of 230 | 63 / 3 of 231 | 59 / 0 of 263 |
+| pooled | 283 (0.943) / 0.003 | 288 (0.960) / 0.111 | 288 (0.960) / 0.110 | 284 (0.947) / 0.102 |
+
+- **cap: C1 HOLDS** (0.960, equal to grow); **C2 FAILS** (0.110 against 0.003); **C3 FAILS** (CT47A 14 of 32 rows
+  with two members; NBPF + NUTM2 166). As predicted for C3.
+- **two-pass: C1 FAILS** by 0.003 (0.947, 0.013 under grow); **C2 FAILS** (0.102); **C3 FAILS** on reach (CT47A 5 of
+  50, within the bar, but NBPF + NUTM2 155 of 180, bar 160). I predicted it would hold all three.
+- **Winner by the rule fixed beforehand: neither form holds C1-C3, so `@grow` stays the reach rule.**
+
+What the run shows beyond the claims:
+- C2 fails for every growing rule, `@grow` included, through one family. USP17L is a single-exon gene of 1.6 kb in
+  a 4.7 kb tandem unit; the old rule gives one short row per gene (0 joined), every growing rule lets a candidate
+  that straddles two units take a place (120-123 joined rows of about 860). All 170 members are reached under every
+  rule, so growth buys nothing there. Two-pass does not stop it because a straddling candidate overlaps only one
+  old row by half.
+- Sixteen families pooled, members reached of 1,855 / rows with two members: old 1,712 / 56 of 4,205; grow 1,778 /
+  213 of 4,025; cap 1,777 / 201 of 4,036; two-pass 1,762 / 182 of 4,303.
+- cap differs from grow in one family only: PRAMEF, joined rows 14 to 3 and members 315 to 313. It does nothing
+  for CT47A (the query itself spans two copies) or USP17L.
+- two-pass repairs CT47A (14 to 5) and PRAMEF (14 to 6) and gives back NBPF's gain in part (112 to 101).
+- Age per row stays low in NPIP under both forms (0.51, 0.49; old rule 0.85) and falls in GOLGA6L.
+
+**Reading.** Reach and tandem separation trade against each other and neither bounded form removes the trade: the
+reach gain comes from long rows, and long rows join neighbours where the repeat unit is short (CT47A, USP17L). With
+reach ranked first by the user, `@grow` is the rule; its price is joined rows in tight arrays (USP17L 14% of rows,
+CT47A 14 of 32) and a weaker age signal. A table that needs both would have to pick the rule per family by unit
+length (gene span against the distance between neighbouring copies), which is not tested.
+Not done: making `@grow` the default of `famrows` (awaits the user's word); the per-family choice.

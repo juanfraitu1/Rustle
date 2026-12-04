@@ -28,7 +28,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
 
-## Open studies and current handoff (528)
+## Open studies and current handoff (529)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
@@ -45,6 +45,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PREREG_graph_places_2026-12-04.md`](PREREG_graph_places_2026-12-04.md) | PREREG row 2103: a family graph aligned back to the genome, against single sequences (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_headline_and_edge_rule_2026-12-04.md`](PREREG_headline_and_edge_rule_2026-12-04.md) | PREREG row 2105: why the family headline dropped, and what dropping the exon-sharing rule costs (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_hg002_good_seeding_2026-12-04.md`](PREREG_hg002_good_seeding_2026-12-04.md) | PREREG row 2114: does the old seeding bring back HG002's earlier family figure? (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
+| [`PREREG_keep_cap_2026-12-04.md`](PREREG_keep_cap_2026-12-04.md) | PREREG row 2122: two bounded forms of "a longer row takes the place" (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_keep_longer_2026-12-04.md`](PREREG_keep_longer_2026-12-04.md) | PREREG row 2121: a short row cannot displace a longer one (2026-12-04) | 2026-12-04 | register ×1 |
 | [`PREREG_median_query_2026-12-04.md`](PREREG_median_query_2026-12-04.md) | PREREG row 2113: the copy table with the typical copy as query (2026-12-04) | 2026-12-04 | register ×1 |
 | [`PREREG_member_rows_2026-12-04.md`](PREREG_member_rows_2026-12-04.md) | PREREG row 2114: the copy table with every annotated member as query (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
