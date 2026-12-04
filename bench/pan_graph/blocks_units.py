@@ -7,7 +7,7 @@
     blocks_units.py outsiders FOUND.tsv AGE                         part 2, U3 (FOUND.tsv = graph_places.py score)
     blocks_units.py unit   SPECIES.tsv AGE[,AGE2] OUT_DIR [ANCHOR PARTNER[,PARTNER]]   one graph per unit + per-copy table (graph env, minimap2, samtools)
     blocks_units.py unitrows SPECIES.tsv AGE[,AGE2] OUT_DIR ANCHOR[@own|@median] PARTNER[,PARTNER]|- [YOO.tsv|- [TAG:CONTIG:START-END|- [TAG=GFF,...]]]   rows 2110, 2112: rows from the genome
-    blocks_units.py famrows SPECIES.tsv AGE[,AGE2] OUT_DIR FAMILY[@core] [TAG=GFF,...]   row 2114: rows from every annotated member of every genome; @core: row 2116
+    blocks_units.py famrows SPECIES.tsv AGE[,AGE2] OUT_DIR FAMILY[@core|@corelong] [TAG=GFF,...]   row 2114: rows from every annotated member of every genome; @core: row 2116; @corelong: row 2117 (core test, order of row 2114)
     blocks_units.py surplus SPECIES.tsv AGE GENCODE.gff FAMILY=ROWS.tsv=NAME_REGEX ...   row 2115: what the rows without a member are
     blocks_units.py annunits AGE[,AGE2] FAM+FAM[+FAM]:TAG+TAG ...    row 2108: units on annotated members, expected calls
     blocks_units.py age    AGE TAG=BLOCKS.tsv[,TAG=...]             part 4, A1
@@ -252,10 +252,10 @@ def famrows(sp, ages, out, fam, second=None, core=False):       # row 2114: quer
         paf = os.path.join(out, t + '.paf'); mm(['-x', 'asm20', '-N', '500', '-p', '0.1', G[t], qfa], paf); L = collections.defaultdict(list); cand = []
         for l in open(paf): L[l.split('\t', 1)[0]].append(l)
         for q, ls in L.items():
-            qt, qg = q.split('|', 1); nex = sum(b - a for a, b in KX[q])
+            qt, qg = q.split('|', 1); nex = sum(b - a for a, b in KX[q]); nall = sum(b - a for a, b in EX[q])
             for ctg, st, hits in rows_of(ls):
-                share, iv = cell(hits, st, KX[q]); iv = cell(hits, st, EX[q])[1] or iv   # kept on the core exons, genes looked up on the place of all exons
-                if share >= HALF: cand.append((share * nex, ctg, min(h[0] for h in hits), max(h[1] for h in hits), '+' if (st == '+') == (A[qt][qg]['strand'] != '-') else '-', share, iv, q))
+                share, iv = cell(hits, st, KX[q]); full = cell(hits, st, EX[q]); iv = full[1] or iv   # kept on the core exons, genes looked up on the place of all exons
+                if share >= HALF: cand.append((full[0] * nall if core == 'long' else share * nex, ctg, min(h[0] for h in hits), max(h[1] for h in hits), '+' if (st == '+') == (A[qt][qg]['strand'] != '-') else '-', share, iv, q))
         loo = pick([c for c in cand if not c[7].startswith(t + '|')])  # L1: rows from the other genomes' members only
         for g in mem[t]:
             ok = inrow(t, g, loo); N += 1; k += ok
@@ -464,7 +464,7 @@ if __name__ == '__main__':
     elif a[0] == 'outsiders': outsiders(a[1], a[2])
     elif a[0] == 'unit': unit([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], *((a[4], a[5].split(',')) if len(a) > 5 else ()))
     elif a[0] == 'unitrows': unitrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], [x for x in a[5].split(',') if x != '-'], *a[6:9], own='median' if a[4].endswith('@median') else a[4].endswith('@own'))
-    elif a[0] == 'famrows': famrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], *(a[5:6] or [None]), core=a[4].endswith('@core'))
+    elif a[0] == 'famrows': famrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], *(a[5:6] or [None]), core='long' if a[4].endswith('@corelong') else a[4].endswith('@core'))
     elif a[0] == 'surplus': surplus([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], [x.split('=', 2) for x in a[4:]])
     elif a[0] == 'annunits': annunits(a[1].split(','), a[2:])
     elif a[0] == 'age': age_(a[1], [x.split('=', 1) for x in a[2].split(',')])
