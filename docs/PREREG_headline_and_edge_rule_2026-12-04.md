@@ -39,4 +39,47 @@ Same samples as row 2104 (no sample is unseen); gorilla on the protein-hit truth
 of a gate (a class closed on A119b and HG002 before), run here because the user asks what dropping the rule costs.
 
 ## Current state
-Registered; jobs submitted 2026-12-04. No count yet.
+Run 2026-12-04 (jobs 4545841, 4545842, 4545843; about 2.2 node-hours). Every arm's log shows its own edge rule.
+
+**A1 HOLDS, A2 FAILS (predicted: both hold; wrong on A2).**
+
+| sample | seeding | pred pairs | hit | false | precision | recall |
+|---|---|---|---|---|---|---|
+| A119b | `own` (row 2104) | 1633 | 1385 | 248 | 0.848 | 0.763 |
+| A119b | `good` | 1977 | 1726 | 251 | 0.873 | 0.804 |
+| WTC11 r1 | `own` (row 2104) | 199 | 146 | 53 | 0.734 | 0.453 |
+| WTC11 r1 | `good` | 194 | 142 | 52 | 0.732 | 0.407 |
+
+A119b with `good` seeding is within 0.02 of 0.883 / 0.819 (0.010 and 0.015 below). The seeding change explains
+most of the drop on A119b (+341 true pairs for +3 false). On WTC11 r1 the same change gives nothing: recall
+0.407 against 0.453 (the truth denominator grows, the hits do not). So the seeding is an A119b effect, not the
+reason the other samples are low. HG002 with `good` seeding was not run: its earlier 0.912 / 0.734
+(`r1931`) against 0.749 / 0.425 is NOT explained by this row.
+
+**B1 FAILS (on recall; predicted to fail on precision: wrong reason). B2 FAILS (2 of 6; as predicted).**
+
+precision_wide / recall, and hit / false counts:
+
+| sample | S share (row 2104) | C coverage | N no rule |
+|---|---|---|---|
+| A119b | 0.853 / 0.763 (1385 / 248) | 0.880 / 0.700 (1272 / 175) | 0.698 / 0.788 (1431 / 661) |
+| HG002 | 0.770 / 0.425 (182 / 61) | 0.774 / 0.313 (134 / 43) | 0.574 / 0.650 (278 / 234) |
+| WTC11 r1 | 0.764 / 0.453 (146 / 53) | 0.796 / 0.363 (117 / 35) | 0.479 / 0.624 (201 / 258) |
+| WTC11 r2 | 0.744 / 0.496 (139 / 56) | 0.831 / 0.482 (135 / 37) | 0.435 / 0.657 (184 / 290) |
+| WTC11 r3 | 0.767 / 0.494 (156 / 54) | 0.802 / 0.399 (126 / 36) | 0.517 / 0.636 (201 / 217) |
+| OR6737 | 0.276 / 0.520 (229 / 600) | 0.274 / 0.414 (182 / 490) | 0.261 / 0.639 (281 / 849) |
+| KB3781 | 0.287 / 0.440 (95 / 243) | 0.340 / 0.389 (84 / 172) | 0.279 / 0.630 (136 / 408) |
+
+- C (coverage rule): recall is LOWER than exon sharing on all seven samples, precision equal or a little higher.
+  It is not a way to recover recall.
+- N (no rule): recall rises by 0.12 to 0.23 on the six samples, to 0.62 - 0.66 everywhere. Precision falls by
+  0.20 to 0.31 on the four human samples and by 0.01 to 0.02 on the two gorillas (which pass both bars).
+  True pairs gained per false pair added: HG002 96 / 173, WTC11 55 / 205, 45 / 234, 45 / 163, OR6737 52 / 249,
+  KB3781 41 / 165, A119b 46 / 413.
+
+Reading: the exon-sharing rule is what holds the recall down off A119b, and it is also what holds the human
+precision up. Dropping it is not a candidate. Nothing between "half the exons" and "none" was tested here
+(thresholds are a closed class without a held-out design).
+
+Not checked: HG002 with `good` seeding; why `good` seeding gains nothing on WTC11; which of the pairs N adds
+are older relatives (the false_older column rises from 0 - 6 to 14 - 22).
