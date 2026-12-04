@@ -2,7 +2,7 @@
 """Step 0 (2026-12-04, description, no register row): reading frame on a family graph. User: "a phase-expanded
 splice / variation graph with a 64 x 21 translation matrix T".
 
-    codon_graph.py SPECIES.tsv COPY_AGE_OUT GRAPHS_DIR FAMILY OUT.tsv [REF_MEMBER]
+    codon_graph.py [--pairwise] SPECIES.tsv COPY_AGE_OUT GRAPHS_DIR FAMILY OUT.tsv [REF_MEMBER]
     codon_graph.py score TAG OUT.tsv [OUT.tsv ...]     the members of one species pooled, each member once (row 2117)
     codon_graph.py --selftest
 
@@ -22,10 +22,14 @@ are how the graph writes some substitutions, so the count of frameshift events i
 after seeing CT47A). Compared with the annotation's gene_biotype; `low_quality` = the annotation itself says the
 genome sequence breaks the frame (Gnomon "LOW QUALITY PROTEIN"); own_cds = the member's annotated coding length
 over the reference's.
+--pairwise (row 2120): the shared positions come from one alignment of the reference's locus to the member's
+locus (minimap2 -x asm20, exact-match runs of its cs string, kept where the reference is coding) instead of the shared graph nodes: the
+graph folds the repeats of GOLGA8 / GOLGA6L / NPIP (a node walked thousands of times), row 2117 did not finish.
+The graph then only supplies the locus sequences. Everything after the anchors is the same code.
 shortcut: one reference frame per member; a member that codes in another frame or with other exons reads as broken.
 shortcut: between two reference exons the member's exon ends are taken ungapped (no splice-site check).
 shortcut: Gnomon itself calls a pseudogene from a broken frame, so agreement with the ape biotypes is partly circular."""
-import sys, os, re, gzip, pickle, collections
+import sys, os, re, gzip, pickle, collections, subprocess, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import copy_age
 
@@ -122,6 +126,32 @@ def anchors(S, ref_path, cds_local, mem_path):                  # cds_local: cod
         m += len(S[n])
     return out
 
+def cs_anchors(q, t, cs):                                       # cs string from coding index q, member pos t -> exact-match runs
+    out = []
+    for op, v in re.findall(r'([:*+~-])([0-9a-z]+)', cs):
+        if op == ':': n = int(v); out.append((t, q, n)); q += n; t += n
+        elif op == '*': q += 1; t += 1
+        elif op == '+': q += len(v)                             # coding bases the member lacks
+        elif op == '-': t += len(v)
+        else: t += int(v[2:-2])                                 # intron
+    return out
+
+def pairwise(rseq, cds_local, mseq, tmpdir):                    # anchors of one member, from minimap2 (on PATH): locus against locus,
+    idx, k = {}, 0                                              # so an exon end stays where the reference has it (the coding
+    for a, b in cds_local:                                      # sequence alone, spliced, slides junctions by a base or two)
+        for q in range(a, b): idx[q] = k; k += 1
+    for n, x in (('q', rseq), ('t', mseq)): open(f'{tmpdir}/{n}.fa', 'w').write(f'>{n}\n{x}\n')
+    r = subprocess.run(['minimap2', '-c', '--cs', '-x', 'asm20', '--secondary=no', f'{tmpdir}/t.fa', f'{tmpdir}/q.fa'], capture_output=True, text=True, check=True)
+    out = []
+    for l in r.stdout.splitlines():                             # hits on the gene's strand; the chain keeps the colinear ones
+        f = l.split('\t')
+        if f[4] != '+': continue
+        for t, q, n in cs_anchors(int(f[2]), int(f[7]), next(x[5:] for x in f[12:] if x.startswith('cs:Z:'))):
+            for a, b in cds_local:                              # the part of a run inside each coding interval
+                lo, hi = max(q, a), min(q + n, b)
+                if lo < hi: out.append((t + lo - q, idx[lo], hi - lo))
+    return out
+
 def annotation(gff, want):                                      # gene symbol -> biotype, {transcript: [(start0, end)]} of its CDS
     bio, cds, low = {}, collections.defaultdict(lambda: collections.defaultdict(list)), set()
     for l in (gzip.open(gff, 'rt') if gff.endswith('.gz') else open(gff)):
@@ -151,6 +181,7 @@ def selftest():
     a = anchors(S, ['1', '2', '4'], [(0, 21)], ['1', '3', '4']); assert sorted(a) == [(0, 0, 5), (6, 6, 15)], a
     # a folded repeat: the member's intron starts like the next exon; the chain must not read it as an insertion
     C, _, frac = judge(cds, [9, 21], 'ATGGCTGAAAAGCnnnnAAGCTTTGCTAA', [(0, 0, 9), (9, 9, 4), (17, 9, 12)]); assert not C and frac == 1, (C, frac)
+    a = cs_anchors(2, 10, ':5*ag:3+ac:2~gt100ag:4-t:1'); assert a == [(10, 2, 5), (16, 8, 3), (19, 13, 2), (121, 15, 4), (126, 19, 1)], a
     print('selftest ok')
 
 def score(tag, files):                                          # pooled table of one species; a member in two families counts once
@@ -168,6 +199,7 @@ def score(tag, files):                                          # pooled table o
 def main(a):
     if a == ['--selftest']: return selftest()
     if a and a[0] == 'score': return score(a[1], a[2:])
+    pw = '--pairwise' in a; a = [x for x in a if x != '--pairwise']
     sp_file, cao, gdir, fam, out = a[:5]; ref = a[5] if len(a) > 5 else None
     gff = {l.split('\t')[0]: l.split('\t')[2] for l in open(sp_file) if l.strip()}
     fai = {t: dict(l.split('\t')[:2] for l in open(l0.split('\t')[1] + '.fai')) for t, l0 in ((l.split('\t')[0], l) for l in open(sp_file) if l.strip())}
@@ -191,17 +223,18 @@ def main(a):
     F = {r: v for r, v in F.items() if v}
     if not F: sys.exit('no member with an open annotated coding sequence')
     D = {(a.replace('|', '.'), b.replace('|', '.')): n / d for (a, b), (n, d) in copy_age.distances(os.path.join(cao, fam, 'pairs.paf')).items() if d}
-    rows, tab = [], collections.Counter()
+    rows, tab = [], collections.Counter(); tmpdir = tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(out)))
     for p in sorted(P):
         near = sorted((D[p, r], r) for r in F if r != p and (p, r) in D) if not ref else [(0, ref)]
         if not near: tab['no_reference'] += 1; continue
         r = near[0][1]; loc, cds, bounds = F[r]
-        C, cov, frac = judge(cds, bounds, seq[p], anchors(S, P[r], loc, P[p]))
+        C, cov, frac = judge(cds, bounds, seq[p], pairwise(seq[r], loc, seq[p], tmpdir) if pw else anchors(S, P[r], loc, P[p]))
         call = 'not_comparable' if cov < 0.5 else 'intact' if cov >= 0.9 and C['shifted_bases'] <= 0.05 * len(cds) and frac >= 0.95 else 'broken'
         kind = 'coding' if I[p][0] == 'protein_coding' else 'coding_low_quality' if 'low_quality' in I[p][0] else 'pseudogene' if 'pseudo' in I[p][0] else 'other'
         tab[kind, call] += 1
         rows.append([p, I[p][0], call, r, f'{near[0][0]:.4f}', f'{sum(e - s for s, e in I[p][1]) / len(cds):.2f}', f'{cov:.3f}', f'{frac:.3f}'] + [C[x] for x in ('synonymous', 'missense', 'nonsense', 'frameshift', 'inframe_indel', 'exon_gap', 'shifted_bases')])
-    tmp = f'{out}.tmp.{os.getpid()}'
+    for n in os.listdir(tmpdir): os.remove(f'{tmpdir}/{n}')
+    os.rmdir(tmpdir); tmp = f'{out}.tmp.{os.getpid()}'
     with open(tmp, 'w') as f:
         f.write(f'# family {fam}  reference: {ref or "the nearest other protein-coding member (copy_age distance)"}\n')
         f.write('member\tbiotype\tcall\treference\tdistance\town_cds\tcovered\tprotein_before_stop\tsynonymous\tmissense\tnonsense\tframeshift\tinframe_indel\texon_gap\tshifted_bases\n')
