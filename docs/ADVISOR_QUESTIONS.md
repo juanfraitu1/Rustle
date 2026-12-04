@@ -33,6 +33,7 @@ beside it); "sequences", not copies, for the sequence count; copies are MODELED,
 | N15 | Multimappers are very useful for finding silent copies. | They reach them, rarely through near ties, and cannot tell them from other homologous places (AUC 0.68). | row 1955 |
 | N14 | Start from the 10-AS rule as the baseline. | It is right where it fires (99.9%) and fires on about 10% of our near ties; the secondaries worth anything are the exact ties. | row 1954 |
 | N13 | How do the other assemblers treat multi-mapping reads? | None of the four uses a secondary alignment as evidence (read in their source, and run); Rustle uses the near-tied ones and says which models rest on them. | `docs/MULTIMAPPERS_ACROSS_ASSEMBLERS_2026-11-25.md` |
+| N23 | Chains with little support should be in the output too. | They are: three labelled tiers in one file, 1-11% annotated against 23-61% for the strict set; removable by one filter. | rows 2126-2129 |
 
 ### N1. Does Rustle solve near-tied multimappers?
 - **Per read: no, and no tool can.** On planted reads minimap2's primary is at the wrong copy for 12.6% of reads; 96.5% of those are exact `ms` ties whose candidate alignments are identical in AS, edit distance and clipping (row 1922). Re-scoring with the error context moves 0 of 20,656 reads on KB3781 and breaks 39 / fixes 4 on HG002 (row 1923). minimap2 is not blind to substitutions or indels (splice:hq: match +1, mismatch -4, gap 6 + 1 per base); it ranks on `ms` and breaks exact ties by a hash.
@@ -187,6 +188,22 @@ beside it); "sequences", not copies, for the sequence count; copies are MODELED,
 - **A picture for explaining it:** "Reads on two gene copies" (SMN1 / SMN2 as one rail with six bubbles, real read patterns): a teaching aid; a bubble is a mismatch the aligner already counts.
 - **Say:** for a human, another human's assembly places 97-99.5% of the multi-copy family reads where the own genome would, and the exceptions are a short, repeatable list of families. Where the other genome holds the copy, the same is true in gorilla and chimpanzee. **Do not say:** that it holds for apes as an overall rate (chimpanzee just under the bar, gorilla far under); that it was tested with another individual of an ape; that unit-level placement inside arrays is solved; that the simulation predicts which families fail (row 2078, it does not).
 - **Limits:** the rules were shaped on HG002 and the gorilla (development); the unseen checks are the chimpanzee and the eight other human assemblies. Human gene models are used on the apes. One human individual's reads.
+
+### N23. "Chains with little support should be in the output too" (rows 2126-2129; 2026-12-04, as I read the request: reported, and easy to remove before counting)
+- **They are reported, in labelled tiers of one file** (`PREFIX.ranked.gtf`, attribute `list_tier`; filter on it, or on `reads`):
+
+| tier | what | OR6737 | KB3781 | HG002 | A119b | mouse heart |
+|---|---|---|---|---|---|---|
+| 1 | the strict set (`PREFIX.final.gtf`), by reads | 58,557 / 42% | 53,509 / 44% | 94,817 / 31% | 149,627 / 23% | 21,229 / 61% |
+| 2 | chains seen in ONE read, by score | 123,751 / 5.0% | 68,558 / 4.9% | 224,244 / 1.4% | 420,143 / 1.6% | 23,747 / 11% |
+| 3 | chains a rule removed, with the rule (`dropped_by`) | 259,976 / 2.2% | 362,434 / 2.2% | 1,072,112 / 1.8% | 1,103,056 / 1.4% | 44,468 / 5.8% |
+
+  (multi-exon chains / share with an annotated RefSeq intron chain.) Tier 3 is read from the assembler's own tables of dropped chains, no extra assembly (default since 2026-12-04, row 2129; `RUSTLE_RANKED_TAIL=0` = off, `=1` = the earlier tier from one more assembly, row 1884).
+- **Why they are not in the strict set:** the tiers are 1-11% annotated against 23-61%. Inside tier 3 the best class is the chains the isoform fraction removed in the default run (6-8% annotated).
+- **The isoform fraction is kept** although every chain here is a whole read: errors grow with a gene's expression, so only a threshold relative to the locus catches them; what it removes is 3-14% annotated on eight samples; no exemption separated the real ones (rows 873, 1063, 1719, 1724). It compares a chain with another GENE's reads in 0.5-2.7% of its drops (A119b 8.7%), and those are not better (row 2127).
+- **With tier 3 the list is ahead of FLAIR at FLAIR's own size on HG002** (45,812 against 38,489 correct chains; without it the list ends early, 32,270).
+- **Gene ids are conservative:** 2-4% of annotated genes (A119b 9%) come out as two or more gene ids because no read links their parts; no join rule repairs it without merging neighbours (row 2128). Transcripts are not affected.
+- **Do not say** bambu makes up transcripts (N9: it under-calls), or that tier 2 / 3 chains are mostly real.
 
 ### Not answered yet (say so)
 1. (answered 2026-11-25: the `ms` pool did not confirm, N2.) 2. Alleles against copies without the individual's genome. 3. The 15% of recurrent sequences in neither haplotype; X:62.25 Mb on KB3781. 4. Labels on real samples (no truth). 5. A sample that lacks or gains a copy, on planted reads. (On real data, gains: N20, HG002 only.) 6. Strongly supported non-canonical junctions (GOLGA6L2 / GOLGA8Q). 7. Member discovery on real data (0.23 pair precision).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ranked_list.py FINAL.gtf ONEREAD_RANKED.gtf OUT.gtf [--sensitive-share 0.1] [--tail RELAXED.gtf]
+"""ranked_list.py FINAL.gtf ONEREAD_RANKED.gtf OUT.gtf [--sensitive-share 0.1] [--tail RELAXED.gtf | --tail-tables DEFAULT.tsv[,FLOOR1.tsv]]
 
 One ranked list of an assembly (register rows 1880 / 1884; user decision 2026-11-22):
   tier 1  every transcript of FINAL.gtf, most `reads` first (ties keep the file's order);
@@ -7,6 +7,11 @@ One ranked list of an assembly (register rows 1880 / 1884; user decision 2026-11
   tier 3  only with --tail (opt-in, RUSTLE_RANKED_TAIL=1; row 1884): the multi-exon chains of RELAXED.gtf (an assembly with a
           one-read floor and the dropping rules off) that neither earlier tier holds, most `reads` first. A recall tail:
           1.4-1.8% annotated on the two deep human libraries of row 1884, about a million chains there.
+          With --tail-tables (the driver's default since 2026-12-04, RUSTLE_RANKED_TAIL unset = tables; rows 2126 / 2129) the tier is read instead from the assembler's own
+          tables of dropped transcripts (PREFIX.polish_reasons.tsv of the default run, then of the floor-1 run): no third
+          assembly, and each chain carries  dropped_by "RULE";  (and  dropped_run "floor1";  when only the floor-1 run had
+          it). NOT the same chain set as --tail: 0.95-0.97 of it on two gorilla samples (row 2126). The tables hold no
+          gene, so gene_id = the transcript's own id.
 Each transcript line gets  list_tier "1|2|3"; list_rank "N";  and  list_sensitive "1";  when it belongs to the named cut
 "sensitive" = tier 1 plus the best 10% of tier 2 (--sensitive-share). No transcript is changed, added or removed; the list is
 a reading order. Cut at another assembler's output size it held at least that assembler's number of annotated intron chains
@@ -63,8 +68,39 @@ def tag(line, tier, rank, sensitive):
     return line.rstrip('\n').rstrip() + extra + '\n'
 
 
+def table_tail(paths):
+    """Multi-exon rows of the dropped-transcript tables as (chain, reads, transcript line, exon lines); first table wins a chain."""
+    best = {}
+    for n, path in enumerate(paths):
+        with open(path) as f:
+            for line in f:
+                c = line.rstrip('\n').split('\t')
+                if len(c) < 6 or c[0] == 'transcript' or ',' not in c[3]:
+                    continue
+                ex = sorted(tuple(map(int, x.split('-'))) for x in c[3].split(','))
+                key = (c[1], c[2], tuple((ex[i][1], ex[i + 1][0] - 1) for i in range(len(ex) - 1)))
+                reads = int(c[4])
+                if key in best and (best[key][0] < n or best[key][1] >= reads):
+                    continue
+                tid = c[0] + ('.tail' if n == 0 else '.tail.f1')
+                attr = f'gene_id "{tid}"; transcript_id "{tid}";'
+                head = (f'{c[1]}\trustle\ttranscript\t{ex[0][0]}\t{ex[-1][1]}\t.\t{c[2]}\t.\t{attr} reads "{reads}"; dropped_by "{c[5]}";'
+                        + (' dropped_run "floor1";' if n else '') + '\n')
+                body = [f'{c[1]}\trustle\texon\t{a}\t{b}\t.\t{c[2]}\t.\t{attr} exon_number "{i}";\n' for i, (a, b) in enumerate(ex, 1)]
+                best[key] = (n, reads, head, body)
+    return [(k, v[1], v[2], v[3]) for k, v in best.items()]
+
+
 def main(argv):
     tail = None
+    tables = None
+    if '--tail-tables' in argv:
+        i = argv.index('--tail-tables')
+        if i + 1 >= len(argv) or '--tail' in argv:
+            sys.stderr.write(__doc__)
+            return 2
+        tables = argv[i + 1].split(',')
+        argv = argv[:i] + argv[i + 2:]
     if '--tail' in argv:
         i = argv.index('--tail')
         if i + 1 >= len(argv):
@@ -110,6 +146,10 @@ def main(argv):
             seen3.add(c)
             third.append((k, b))
         third.sort(key=lambda kb: -number(kb[1][0], 'reads'))
+    third_t = []
+    if tables:
+        have2 = have | {chain(k, b) for k, b in extra}
+        third_t = sorted((r for r in table_tail(tables) if r[0] not in have2), key=lambda r: (-r[1], r[0]))
     with open(out, 'w') as f:
         f.write(f'# ranked list (tools/ranked_list.py): tier 1 = {len(first)} transcripts of the default output by reads; '
                 f'tier 2 = {len(second)} one-read chains by oneread_score; list_sensitive = tier 1 + the best {n_sens} of tier 2\n')
@@ -127,9 +167,14 @@ def main(argv):
             rename = lambda l: TID.sub(lambda m: f'transcript_id "{m.group(1)}.tail"', l, count=1)
             f.write(tag(rename(b[0]), 3, rank, False))
             f.writelines(rename(l) for l in b[1])
+        for _, _, head, body in third_t:
+            rank += 1
+            f.write(tag(head, 3, rank, False))
+            f.writelines(body)
     print(f'{len(first)} transcripts in tier 1, {len(second)} one-read chains in tier 2 '
           f'({len(t2) - len(extra)} already in tier 1), sensitive cut = tier 1 + {n_sens}'
-          + (f', {len(third)} rule-dropped chains in tier 3' if tail else ''))
+          + (f', {len(third)} rule-dropped chains in tier 3' if tail else '')
+          + (f', {len(third_t)} dropped chains of the tables in tier 3' if tables else ''))
     return 0
 
 

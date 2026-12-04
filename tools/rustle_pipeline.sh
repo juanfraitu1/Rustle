@@ -267,6 +267,7 @@
 #                              second BAM copy while it runs. PREFIX.ranked.gtf (rows 1880 / 1884; written by the oneread step,
 #                              RUSTLE_RANKED_LIST=0 = off) = one ranked list: PREFIX.final.gtf by reads, then the one-read chains by score;
 #                              RUSTLE_RANKED_TAIL=1 (opt-in) appends the chains the dropping rules remove (one more assembly)
+#                              RUSTLE_RANKED_TAIL unset = tables (default since 2026-12-04, rows 2126 / 2129; 0 = no third tier) = that tier from the tables of dropped transcripts, no extra assembly, each chain with dropped_by "RULE"
 #   tools/rustle_pipeline.sh shortexons --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1753 / 1754 / 1757): PREFIX.shortexons.gtf = the default
 #                              assembly of the reads after those that skip an exon of <= 15 bp are rewritten through it (another read spells
 #                              the exon, or >= 2 reads carry its bases and one splice-flanked site of the intron fits); repairs a small class,
@@ -1420,18 +1421,25 @@ stage_oneread() {
   case "${RUSTLE_RANKED_LIST:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_RANKED_LIST must be 0 or 1 (got '$RUSTLE_RANKED_LIST')" >&2; return 2 ;; esac
   rm -f "$OUT.ranked.gtf"
   if [ "${RUSTLE_RANKED_LIST:-1}" = 1 ] && [ -s "$OUT.oneread.ranked.gtf" ] && [ -s "$OUT.final.gtf" ]; then
-    # RUSTLE_RANKED_TAIL=1 (OPT-IN, row 1884, user 2026-11-22; unset = 0): a third tier at the end of the list = the multi-exon chains
+    # RUSTLE_RANKED_TAIL=1 (OPT-IN, row 1884, user 2026-11-22; unset = tables, below): a third tier at the end of the list = the multi-exon chains
     # of one more assembly with a one-read floor and the dropping rules off (isoform fraction, sub-chain collapse, retained-intron,
     # spliced share) that neither earlier tier holds, by reads. It costs that assembly; on HG002 / A119b it is about a million
     # chains at 1.4-1.8% annotated, and it is what puts the list ahead of FLAIR on HG002. Never part of any other product.
     local tail=()
-    case "${RUSTLE_RANKED_TAIL:-0}" in 0) ;;
+    case "${RUSTLE_RANKED_TAIL:-tables}" in 0) ;;
       1) if env RUSTLE_MIN_CHAIN_READS=1 RUSTLE_GATE_MIN_READS=1 RUSTLE_POLISH_ISOFORM_FRACTION=0 RUSTLE_POLISH_ISM_RATIO=0 RUSTLE_POLISH_RETAINED_RATIO=0 RUSTLE_POLISH_SPLICED_SHARE=0 \
               RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" bash "$0" assemble --bam "$BAM" --fasta "$FASTA" \
               --out "$OUT.oneread.d/tail" --threads "$THREADS" ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"} > "$OUT.ranked.tail.log" 2>&1 \
             && [ -s "$OUT.oneread.d/tail.gtf" ]; then tail=(--tail "$OUT.oneread.d/tail.gtf")
          else say "oneread: WARNING the relaxed assembly for the third tier failed (see $OUT.ranked.tail.log); the list has two tiers"; fi ;;
-      *) echo "[rustle_pipeline] RUSTLE_RANKED_TAIL must be 0 or 1 (got '$RUSTLE_RANKED_TAIL')" >&2; return 2 ;; esac
+      # RUSTLE_RANKED_TAIL=tables (THE DEFAULT since 2026-12-04, user, rows 2126 / 2129; 0 = two tiers, the list before): the third tier WITHOUT that assembly, read from the tables of
+      # dropped transcripts the assembler already wrote (the default run's $OUT.polish_reasons.tsv, then the floor-1 run's);
+      # each chain carries dropped_by "RULE". Not the chain set of value 1: 0.95-0.97 of it on two gorilla samples (row 2126).
+      tables) local t0="$OUT.polish_reasons.tsv" t1; t1="$(readlink -f "$OUT.oneread.d/f1.gtf")"; t1="${t1%.gtf}.polish_reasons.tsv"
+         if [ -s "$t0" ]; then tail=(--tail-tables "$t0$([ ! -s "$t1" ] || echo ",$t1")")
+           [ -s "$t1" ] || say "oneread: WARNING no table of the floor-1 run ($t1); the third tier holds the default run's dropped chains only"
+         else say "oneread: WARNING no $t0 (RUSTLE_POLISH_REASONS=0 or an older binary); the list has two tiers"; fi ;;
+      *) echo "[rustle_pipeline] RUSTLE_RANKED_TAIL must be 0, 1 or tables (got '$RUSTLE_RANKED_TAIL')" >&2; return 2 ;; esac
     if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/ranked_list.py" "$OUT.final.gtf" "$OUT.oneread.ranked.gtf" "$OUT.ranked.gtf.tmp" "${tail[@]}" > "$OUT.ranked.log" 2>&1; then
       mv -f "$OUT.ranked.gtf.tmp" "$OUT.ranked.gtf"; say "oneread: $(tail -1 "$OUT.ranked.log") -> $OUT.ranked.gtf"
     else rm -f "$OUT.ranked.gtf.tmp"; say "oneread: WARNING the ranked list failed (see $OUT.ranked.log); the other products are unaffected"; fi
