@@ -49,3 +49,22 @@ The frame comes from an annotation (the reference member), so this is a guided l
 reference per member: a copy that codes with other exons or in another frame reads as broken. Exon ends of the
 member are taken ungapped across an intron (no splice-site check). The truth is small (14 pseudogenes at most) and
 one species. Missense / synonymous is a count ratio, not dN / dS. Nothing here feeds the family definition.
+
+## Result (2026-12-04, job 4548443): FAILS as not runnable; H1, H2, H3 not readable
+The job reached the 1 h 30 limit. The three graphs were built (NPIP 1518 s, GOLGA8 2295 s, GOLGA6L 2868 s; 152,
+186, 240 members), but the frame step finished for none of the three: NPIP's ran 65 min without one table (seven
+seen families: about 40 s each). No call was made, so no claim can be read. My predictions (H1 fails on accuracy,
+H2 and H3 hold) were not tested; I did not predict the cost failure and expected 30 to 60 min in total.
+
+Cause, looked at after the limit (description): the stall is in `chain`, quadratic in the anchors. In the NPIP
+graph the median node is 1 bp and one path walks the same node up to 2,622 times (paths of 15,000 to 20,000 steps
+for 25 to 33 kb): the graph folds the repeats of these families, so every folded node of the reference anchors at
+every one of its visits in the member (23,000 to 39,000 shared node visits against one small reference locus;
+the seven seen families gave a few thousand anchors). A numpy version of the same loop gave identical tables on
+TBC1D3, CT47A, SPATA31 and still did not finish NPIP in 10 min; not kept.
+
+Reading: the tandem repeats I expected to cost accuracy cost runnability first. A faster chain alone would not
+settle it: with a node visited thousands of times the anchors are ambiguous, the same fold that gave the false
+insertion in TBC1D3. A frame read for these families needs the frame taken from a pairwise alignment of the
+member to its reference (the PAF of row 2082 exists), not from the folded graph; that is a different method and
+would need its own row. Kept: the three graphs (`r2117_codon_frame/g_FAMILY/`), reusable.
