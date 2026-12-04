@@ -4,7 +4,7 @@ Registered before any count. Scorer `bench/o2_truth/three_methods.py` (unchanged
 `~/ws/r2106_winnowmap_w5`.
 
 ## Current state
-REGISTERED 2026-12-04, not run.
+RUN 2026-12-04 (job 4545847, 3,486 s). See "Outcome" at the end.
 
 ## Why
 Row 2102 ran Winnowmap as shipped: its splice presets keep a seed window of 25, minimap2's use 5. The follow-up of
@@ -44,3 +44,30 @@ copies under W1: under 500 on CHM13.
 ## Limits
 One individual's reads, two references, one k-mer list threshold (Winnowmap's documented 0.9998), no grid over w.
 `-w 5` is not a setting Winnowmap's authors recommend.
+
+## Outcome (2026-12-04)
+G0 HOLDS (six logs `skip: 5`). S0 HOLDS (125,509 / 124,828).
+
+| arm | CHM13: fixed / broken, net, verdict | HG01106 paternal: fixed / broken, net, verdict | CHM13 without F232 | HG01106 paternal without F232 |
+|---|---|---|---|---|
+| W0 fork, no weighting | 123 / 599, -476, HURTS | 1,320 / 2,241, -921, HURTS | 110 / 577, -467, HURTS | 98 / 236, -138, NO DIFFERENCE |
+| W1 weighting | 125 / 584, -459, HURTS | 135 / 2,364, -2,229, HURTS | 114 / 576, -462, HURTS | 95 / 236, -141, NO DIFFERENCE |
+| W2 weighting + Winnowmap2 method | 223 / 2,170, -1,947, HURTS | 250 / 2,335, -2,085, HURTS | 210 / 412, -202, HURTS | 149 / 313, -164, NO DIFFERENCE |
+
+**The weighting does not help**: neither verdict arm HELPS on either reference, in either reading. The two readings
+differ on HG01106 paternal (HURTS with F232, NO DIFFERENCE without); the one without F232 is the one to quote.
+
+Reported, no bar:
+- W1 against W0 (the weighting inside the fork), without F232: 30 / 25 (+5) on CHM13, 18 / 21 (-3) on HG01106
+  paternal. With F232: +17 and -1,308 (1,311 of the breaks are F232). The weighting moves almost nothing; what
+  Winnowmap loses against minimap2 it loses already without its weighting (W0), i.e. it is the fork (based on an
+  older minimap2), not the repeat-aware seeds. Largest families on CHM13: F16 (6 / 152), F3 (35 / 136).
+- F232 reads minimap2 keeps in one copy and the arm aligns across both: CHM13 W0 645, W1 96, W2 1,386; HG01106
+  paternal W0 1,958, W1 2,084, W2 2,250. So `-w 5` removes the cross-copy alignments on CHM13 for W1 only, and not
+  on HG01106 paternal; F232 stays a family the scorer cannot judge.
+- Against row 2102 (w = 25), without F232: W1 -408 / -102 then, -462 / -141 now; W2 -326 / -309 then, -202 / -164 now.
+  The seed window was not what cost Winnowmap its reads outside HLA-DRB.
+
+Predictions: G0 right. W1 / W2 NO DIFFERENCE: WRONG on CHM13 (HURTS, -459 and -1,947 against my -100 to +20; without
+F232 still HURTS), wrong on HG01106 paternal with F232, right without. W0 about W1 on CHM13: right (+17). F232 across
+both copies under W1 on CHM13 under 500: right (96).
