@@ -114,3 +114,13 @@ record's blocks, 26 places carry an assembled transcript (27 when every record o
 Reading: the search does reach places no annotation has, but on this panel the well-supported unannotated,
 expressed members are one or two (both bonobo), and in human every candidate was already in the other annotation.
 Not checked: the reads themselves at the two bonobo places (IGV), and the 13 silent close copies.
+
+**The two bonobo places seen** (2026-12-04; no display on the cluster: `bench/pan_graph/locus_view.py` draws coverage,
+reads and tracks to a PNG; `r2103_graph_places/view/PPA.NC_073262.2.png`, `PPA.NC_073268.2.png`; windows = place + 2 kb).
+- MAPKBP1 place: the reads carry the family's exon structure exon for exon, coverage about 100, no exon of either
+  annotation under it. But of 596 alignments in the window 563 are SECONDARY and 32 primary (one primary spans the
+  whole structure). A copy by sequence and structure; its own expression is shown by a few primaries only.
+- TBC1D3 place: the three-exon family structure is carried by secondary alignments (102); the 54 primaries are
+  mostly reads of a longer transcript through the window that share one or two of the exons.
+So neither is yet an "expressed" unannotated member: both are unannotated COPIES whose reads mostly have their
+primary elsewhere. Not done: which copy holds those primaries, and base differences that would tell the copies apart.
