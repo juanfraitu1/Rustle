@@ -5,7 +5,8 @@
     blocks_units.py sd     BLOCKS.tsv SEDEF.bed                     part 1, B1
     blocks_units.py units  PREFIX AGE TAG OUT.tsv [SHUFFLES]        part 2, U1 + U2 (AGE = copy_age.py output)
     blocks_units.py outsiders FOUND.tsv AGE                         part 2, U3 (FOUND.tsv = graph_places.py score)
-    blocks_units.py unit   SPECIES.tsv AGE OUT_DIR                  part 3 (graph env, minimap2, samtools on PATH)
+    blocks_units.py unit   SPECIES.tsv AGE[,AGE2] OUT_DIR [ANCHOR PARTNER[,PARTNER]]   one graph per unit + per-copy table (graph env, minimap2, samtools)
+    blocks_units.py annunits AGE[,AGE2] FAM+FAM[+FAM]:TAG+TAG ...    row 2108: units on annotated members, expected calls
     blocks_units.py age    AGE TAG=BLOCKS.tsv[,TAG=...]             part 4, A1
     blocks_units.py --selftest
 Definitions: docs/PREREG_blocks_units_2026-12-04.md."""
@@ -103,36 +104,59 @@ def orf(s):
         if j + 3 <= len(s): best = max(best, j - i)
     return best // 3
 
-def unit(sp, age, out):
+def age_dir(ages, fam): return next(os.path.join(a, fam) for a in ages if os.path.exists(os.path.join(a, fam, 'copies.tsv')))
+
+def annunits(ages, expected):                                   # units on annotated members of every family of the AGE dirs
+    A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); span = {t: gene_index(A[t])[2] for t in A}
+    fams = sorted({d for a in ages for d in os.listdir(a) if os.path.exists(os.path.join(a, d, 'members.fa')) and not d.startswith('ctl_')})
+    exp = {(min(a, b), max(a, b), t) for x in expected for t in x.split(':')[1].split('+') for a in x.split(':')[0].split('+') for b in x.split(':')[0].split('+') if a < b}
+    called, n_other, both = set(), 0, 0
+    for t in A:
+        M = [(f, *span[t][n.split('|')[1]], n) for f in fams for n in fasta_names(os.path.join(age_dir(ages, f), 'members.fa')) if n.startswith(t + '|')]
+        U = unit_pairs(M, [(i, j) for i, j in near_pairs(M) if M[i][4] != M[j][4]], [m[0] for m in M]); called |= {(a, b, t) for a, b in U}; size = collections.Counter(m[0] for m in M)
+        print(f'{t}: members {len(M)}, units {sorted(U)}')
+        both += sum(1 for i, a in enumerate(fams) for b in fams[i + 1:] if size[a] >= 2 and size[b] >= 2 and (a, b, t) not in exp)
+    aside = {x for x in called if {x[0], x[1]} == {'GOLGA8', 'GOLGA6L'}}; other = called - exp - aside
+    tot = len(fams) * (len(fams) - 1) // 2 * len(A) - len(exp) - len(A)
+    print(f'V1 expected calls made {len(called & exp)} of {len(exp)} (bar 10); missed {sorted(exp - called)}')
+    print(f'V2 other calls {len(other)} of {tot} combinations ({len(other) / tot:.3f}, bar 0.05; of {both} where both families have >= 2 members: {len(other) / max(1, both):.3f}): {sorted(other)}; GOLGA8 with GOLGA6L called in {sorted(x[2] for x in aside)}')
+
+def unit(sp, ages, out, anchor='MAPKBP1', partners=('SPTBN5',)):
     import pysam, gene_graph
-    A = pickle.load(open(os.path.join(age, 'genes.pkl'), 'rb')); G = {x[0]: x[1] for x in sp}; comp = str.maketrans('ACGTN', 'TGCAN')
+    A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); G = {x[0]: x[1] for x in sp}; comp = str.maketrans('ACGTN', 'TGCAN'); fams = [anchor] + list(partners)
     def frame(t, g):
         F = pysam.FastaFile(G[t]); v = A[t][g]; b = 0
         for ex in v['tx'].values():
             s = ''.join(F.fetch(v['contig'], a, e) for a, e in sorted(ex)).upper(); b = max(b, orf(s if v['strand'] != '-' else s.translate(comp)[::-1]))
         return b
-    mem = {f: collections.defaultdict(list) for f in ('MAPKBP1', 'SPTBN5')}; info = {}
-    for f in mem:
-        for l in list(open(os.path.join(age, f, 'copies.tsv')))[1:]:
-            c = l.rstrip('\n').split('\t'); mem[f][c[1]].append(c[2]); info[c[1], c[2]] = (c[8], c[-1])
-    ref = {f: frame('HSA', mem[f]['HSA'][0]) for f in mem}; loci, rows = {}, []
+    mem = {f: collections.defaultdict(list) for f in fams}; info = {}
+    for f in fams:
+        for l in list(open(os.path.join(age_dir(ages, f), 'copies.tsv')))[1:]:
+            c = l.rstrip('\n').split('\t'); mem[f][c[1]].append(c[2]); info[c[1], c[2]] = (c[8], int(c[-1]) if c[-1].isdigit() else 0)
+    loci, U = {}, []                                             # U: (tag, anchor gene, {family: [genes]}, gap per family)
     for t in G:
-        sp_ = {g: gene_index({g: A[t][g]})[2][g] for f in mem for g in mem[f][t]}; used = set()
-        for g in mem['MAPKBP1'][t]:
-            c, s, e = sp_[g]; near = [(max(sp_[h][1] - e, s - sp_[h][2], 0), h) for h in mem['SPTBN5'][t] if sp_[h][0] == c and h not in used]
-            d, h = min(near, default=(None, None)); pair = [g] + ([h] if h is not None and d <= UNITGAP else [])
-            if len(pair) == 2: used.add(h)
-            ex = [(A[t][x]['contig'], A[t][g]['strand'], a, b, f'{x}|{tx}') for x in pair for tx, v in A[t][x]['tx'].items() for a, b in v]
-            name = f'{t}.{g}'; loci[name] = gene_graph.locus(G[t], ex)
-            rows.append([name, c, min(a for _, _, a, _, _ in ex), max(b for _, _, _, b, _ in ex), len(loci[name][0]), g, f'{frame(t, g) / ref["MAPKBP1"]:.2f}', info[t, g][1], info[t, g][0]] +
-                        ([pair[1], f'{frame(t, pair[1]) / ref["SPTBN5"]:.2f}', info[t, pair[1]][1], d] if len(pair) == 2 else ['.', '.', '.', '.']))
-        for h in mem['SPTBN5'][t]:
-            if h not in used: rows.append([f'{t}.{h}', sp_[h][0], sp_[h][1], sp_[h][2], '.', '.', '.', '.', '.', h, f'{frame(t, h) / ref["SPTBN5"]:.2f}', info[t, h][1], '.'])
+        sp_ = {g: gene_index({g: A[t][g]})[2][g] for f in fams for g in mem[f][t]}; used = set()
+        for g in sorted(mem[anchor][t], key=lambda g: sp_[g]):
+            c, s, e = sp_[g]; got, gap = {}, {}
+            for f in partners:
+                cand = [(max(sp_[h][1] - e, s - sp_[h][2], 0), h) for h in mem[f][t] if sp_[h][0] == c and h not in used and h != g]
+                inside = [h for d, h in cand if d <= 5000]; near = min(cand, default=(None, None))
+                got[f] = inside or ([near[1]] if near[1] is not None and near[0] <= UNITGAP else []); gap[f] = min((d for d, h in cand if h in got[f]), default='.')
+                used |= set(got[f])
+                if got[f]: s, e = min([s] + [sp_[h][1] for h in got[f]]), max([e] + [sp_[h][2] for h in got[f]])
+            ex = [(c, A[t][g]['strand'], a, b, f'{x}|{tx}') for x in [g] + [h for f in partners for h in got[f]] for tx, v in A[t][x]['tx'].items() for a, b in v]
+            loci[f'{t}.{g}'] = gene_graph.locus(G[t], ex); U.append((t, g, got, gap, c, s, e))
+    hum = next(u for u in U if u[0] == 'HSA'); ref = {anchor: frame('HSA', hum[1])}
+    for f in partners: ref[f] = max([frame('HSA', h) for h in (hum[2][f] or mem[f]['HSA'])] or [1])
     s = gene_graph.build(out, loci)
     with open(os.path.join(out, 'units.tsv'), 'w') as w:
-        w.write('unit\tcontig\tstart\tend\tlocus_bp\tMAPKBP1_gene\tMAPKBP1_frame\tMAPKBP1_asm_tx\tclass\tSPTBN5_gene\tSPTBN5_frame\tSPTBN5_asm_tx\tgap_bp\n' + ''.join('\t'.join(map(str, r)) + '\n' for r in rows))
-    both = sum(r[9] != '.' and r[5] != '.' for r in rows)
-    print(f'G1 units {len(loci)} (with both genes {both}; SPTBN5 members without a MAPKBP1 member {sum(r[5] == "." for r in rows)}): graph {s["graph_bp"]} bp, longest unit {s["longest_locus"]} bp, ratio {s["graph_bp"] / s["longest_locus"]:.2f} (bar 1.5); junctions {s["junctions"]}')
+        w.write('unit\tcontig\tstart\tend\tlocus_bp\tclass\t' + anchor + '_frame\t' + anchor + '_asm_tx' + ''.join(f'\t{f}_genes\t{f}_frame\t{f}_asm_tx\t{f}_gap_bp' for f in partners) + '\n')
+        for t, g, got, gap, c, a, b in U:
+            r = [f'{t}.{g}', c, a, b, len(loci[f'{t}.{g}'][0]), info[t, g][0], f'{frame(t, g) / ref[anchor]:.2f}', info[t, g][1]]
+            for f in partners: r += [','.join(got[f]) or '.', f'{max(frame(t, h) for h in got[f]) / ref[f]:.2f}' if got[f] else '.', sum(info[t, h][1] for h in got[f]) if got[f] else '.', gap[f]]
+            w.write('\t'.join(map(str, r)) + '\n')
+    full = sum(all(u[2][f] for f in partners) for u in U)
+    print(f'{anchor} + {",".join(partners)}: units {len(U)} (with every partner {full}); graph {s["graph_bp"]} bp, longest unit {s["longest_locus"]} bp, ratio {s["graph_bp"] / s["longest_locus"]:.2f} (bar 1.5); junctions {s["junctions"]}; human frames (aa) {ref}')
 
 def auc(pos, neg):
     return sum((p > q) + 0.5 * (p == q) for p in pos for q in neg) / (len(pos) * len(neg)) if pos and neg else float('nan')
@@ -166,5 +190,6 @@ if __name__ == '__main__':
     elif a[0] == 'sd': sd(a[1], a[2])
     elif a[0] == 'units': units(a[1], a[2], a[3], a[4], *(int(x) for x in a[5:6]))
     elif a[0] == 'outsiders': outsiders(a[1], a[2])
-    elif a[0] == 'unit': unit([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2], a[3])
+    elif a[0] == 'unit': unit([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], *((a[4], a[5].split(',')) if len(a) > 5 else ()))
+    elif a[0] == 'annunits': annunits(a[1].split(','), a[2:])
     elif a[0] == 'age': age_(a[1], [x.split('=', 1) for x in a[2].split(',')])
