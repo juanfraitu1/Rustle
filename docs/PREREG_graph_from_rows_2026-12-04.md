@@ -25,3 +25,30 @@ family is a recent expansion, V2 is not judgeable.
 Assembled transcripts are not added as paths (annotated members only), so unannotated `whole` rows enter as sequence
 without a transcript. Graph size counts the spliced graph of `vg rna`. A family whose table has more than 400
 counted rows is not built (pairwise alignment grows with the square); it is then reported as not built.
+
+## Result (2026-12-05, built on the login node, `r2130_graph_from_rows/g_FAMILY/`)
+Counting fix after the first print: a member lying in two rows had its transcripts counted twice (ANKRD20A "151 of
+110"). The count is now per distinct member transcript, recounted from the same graphs (`graph.json`, `tx_distinct`).
+
+| family | recent expansion | counted rows | members with a row | member transcripts as paths | graph / longest row |
+|---|---|---|---|---|---|
+| CTAGE | no (5 of 66 specific) | 72 | 67 of 67 | 264 of 264 | 1.29 |
+| FAM90A | yes (173 of 181) | 145 | 204 of 204 | 214 of 214 | 1.01 |
+| ANKRD20A | yes (39 of 74) | 145 | 92 of 93 | 109 of 110 (0.991) | 3.41 |
+| SPDYE | yes (67 of 108) | 187 | 150 of 151 | 277 of 283 (0.979) | 2.65 |
+| MAPKBP1 (description) | | 30 | 29 of 30 | 68 of 70 | 1.37 |
+| SPTBN5 (description) | | 35 | 36 of 36 | 41 of 41 | 1.16 |
+| CT47A (description) | | 45 | 25 of 25 | 32 of 32 | 0.21 |
+| TBC1D3 (description) | | 107 | 88 of 88 | 299 of 299 | 3.26 |
+
+- **V1 FAILS** (predicted to hold): SPDYE 0.979; the other three are at or above 0.99. The missing transcripts
+  belong to the member with no counted row plus members whose row is a piece.
+- **V2 FAILS** (as predicted): FAM90A 1.01, but ANKRD20A 3.41 and SPDYE 2.65.
+
+**Reading.** The rows do build a graph that carries the members' transcripts (1,172 of 1,184 over the eight
+families). Graph size stays near one copy where the family is one duplication unit (FAM90A, SPTBN5, MAPKBP1,
+CTAGE) and is about three copies long where the rows hold subfamilies or different flanks (ANKRD20A, SPDYE,
+TBC1D3). CT47A's graph is smaller than its longest row because tandem units inside a row fold onto each other, so
+the ratio is not a clean measure for joined rows.
+Not checked: why ANKRD20A and SPDYE are three copies long (subfamilies or flanks); assembled transcripts as paths;
+graphs for the unannotated `whole` rows judged on their own.
