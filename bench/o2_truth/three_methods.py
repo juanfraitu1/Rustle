@@ -82,6 +82,11 @@ def name_cluster(members, g0, clear, right_at=None):
         c = collections.Counter(g0[q] for q in members if g0.get(q) and pick(q))
         if c: return sorted(c.items(), key=lambda x: (-x[1], x[0]))[0][0]
 
+def fixed_name(members, call):
+    """the copy most of the cluster's fixed-site calls name: needs >= 2 calls and more than half of them (row 2111)"""
+    c = collections.Counter(call[q][0] for q in members if q in call and call[q][0] != '.')
+    return c.most_common(1)[0][0] if c and c.most_common(1)[0][1] >= 2 and c.most_common(1)[0][1] * 2 > sum(c.values()) else None
+
 def score(name, a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp, a_cop, b_cop, gain, ctrl, *arms):
     by = O.gtf_blocks(ref_gtf); P = {'A': O.hap_primaries(a_bam, O.gtf_blocks(a_gtf)), 'B': O.hap_primaries(b_bam, O.gtf_blocks(b_gtf))}
     CP = {'A': O.load_cp(a_cp), 'B': O.load_cp(b_cp)}; R = O.read_copies(ref_cop); COP = {'A': O.read_copies(a_cop), 'B': O.read_copies(b_cop)}
@@ -97,9 +102,14 @@ def score(name, a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_c
     scope = {'all': scored, 'gain': [q for q in scored if FAM[q] in gain], 'control': [q for q in scored if FAM[q] in ctrl]}
     scope['panel'] = scope['gain'] + scope['control']
     for s, v in scope.items(): print(f'# scope {s}: reads {len(v)}, not right under the primary {sum(K0[q] != "RIGHT" for q in v)}')
-    A = {}                                              # arm -> {read: copy}; a read not in it keeps its primary
+    A = {}; CALL = {}                                   # arm -> {read: copy}; a read not in it keeps its primary
     for a in arms:
         kind, rest = a.split(':', 1); lab, path = rest.split('=', 1)
+        if kind == 'fx':                                 # fixed-site calls (fixed_sites.py): read, called copy, copies it beats
+            CALL = {f[0]: (f[1], set(f[2].split(','))) for f in (l.rstrip('\n').split('\t') for l in open(path))}
+            mv = {q: c for q, (c, bt) in CALL.items() if c != '.' and g0.get(q) in bt}   # moves only off a primary the call beats
+            A[lab + '.contested'] = {q: c for q, c in mv.items() if not clear(q)}; A[lab + '.everyread'] = mv
+            print(f'# {lab}: reads with a call {len(CALL)}, call on a copy the reference lacks {sum(c == "." for c, _ in CALL.values())}, moves {len(mv)}'); continue
         if kind == 'wm':
             W = O.placements(path, by); A[lab] = {q: (W[q][0] if q in W else None) for q in scored}
             print(f'# {lab}: reads with a primary {sum(q in W for q in scored)} of {len(scored)}'); continue
@@ -111,6 +121,7 @@ def score(name, a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_c
         nr = sum(len(v) for v in M.values()); print(f'# {lab}: clusters {len(M)}, reads clustered {nr}, clusters of one read {sum(len(v) == 1 for v in M.values())}')
         ra = lambda q, g: q in K0 and K0[q] != 'UNDEFINED' and cls(q, g) == 'RIGHT'
         namers = [('consensus', lambda m, c: cons.get(c))] if cons is not None else [('vote', lambda m, c: name_cluster(m, g0, clear)), ('oracle', lambda m, c: name_cluster(m, g0, clear, ra))]
+        if cons is None and CALL: namers.append(('fixed', lambda m, c: fixed_name(m, CALL)))
         for nm, fn in namers:
             G = {c: fn(m, c) for c, m in M.items()}
             for sc in ('contested', 'everyread'):
@@ -148,6 +159,7 @@ if __name__ == '__main__':
         assert name_cluster(list('cdef'), g0, cl) == 'Y' and name_cluster(['f'], g0, cl) is None
         assert name_cluster(list('abcde'), g0, cl, lambda q, g: g == 'Y') == 'Y'            # the oracle takes the copy most reads are right at
         assert verdict(100, 10, 600) == 'HELPS' and verdict(100, 60, 600) == 'NO DIFFERENCE' and verdict(5, 80, 600) == 'HURTS' and verdict(0, 0, 0) == 'NO DIFFERENCE'
+        assert fixed_name(list('abcd'), {'a': ('X', ()), 'b': ('X', ()), 'c': ('Y', ()), 'd': ('.', ())}) == 'X' and fixed_name(['a'], {'a': ('X', ())}) is None
         print('selftest ok')
     elif a and a[0] in ('prep', 'clusters', 'score'): globals()[a[0]](*a[1:])
     else: sys.exit(__doc__)
