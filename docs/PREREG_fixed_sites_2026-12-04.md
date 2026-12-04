@@ -101,3 +101,22 @@ Prediction: F286 nearly all D. F153 mostly A. Over all families D is the largest
 What each would mean: D -> the caller must abstain when the family has places it does not know (repairable, testable
 on these data); A -> the panel is too small or the site moves between places (not repairable with 17 haplotypes);
 B -> the caller itself is at fault.
+
+### Hand check, result (job 4546097; `why.py`, workspace)
+Broken by F.everyread: CHM13 154 = **B 115** (HG002's own copy is called to its own place, the read is not), D 39 (all
+F286, origin inside the array), A 0. HG01106 paternal 68 = B 68. My prediction (D largest, F153 mostly A) was WRONG.
+Cause of B, looked at in F153 and F286: deletion columns. Between chm_00421 and chm_00869 (F153) 44 of 68 fixed sites
+are a deletion in one place's copy model; the 31 reads called to chm_00869 vote on substitutions 736 for their own
+place and 0 for the other, and on deletions 1,335 for the other. F286: 464 of 500 fixed sites between chm_01137 and
+chm_01088 are deletions; 94 reads, substitutions 519 own / 0 other, deletions 7,952 other. A read that lacks a stretch
+(another isoform, a shorter read) looks like the place whose model lacks it. The site table is sound for HG002 (A = 0).
+
+## Amendment registered 2026-12-04, before its count: substitutions only (arm F2)
+Seen: the hand check above (two families, deletion against substitution votes of the wrongly called reads). Not seen:
+any call or score without deletions.
+The rule of this row with one change: a deleted column is not read, in copy models and in reads (`FS_SUBS_ONLY=1`).
+Everything else, the bars and the panel as registered. Verdict arms F2.contested, C.fixed.contested, I.fixed.contested
+with the new calls. Because the hand check showed the calls act on reads that are not contested by `ms`, F2.everyread
+is reported next to it with its verdict, and the result without F232.
+Prediction: F2.everyread breaks under 30 reads on CHM13 and keeps the F232 gain on HG01106 paternal (HELPS there,
+NO DIFFERENCE on CHM13). The contested verdict arms: NO DIFFERENCE on both references. D (39 reads of F286) stays.

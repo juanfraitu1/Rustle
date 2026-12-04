@@ -14,6 +14,7 @@ fixed site with (see call()). Writes OUT/calls.CHM13.tsv and OUT/calls.TARGET.ts
 import sys, os, re, collections, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 MINHAP, MINSUP = 8, 2
+SUBS_ONLY = os.environ.get('FS_SUBS_ONLY') == '1'      # row 2111 follow-up: deletions are not read as sites
 
 def cs_cols(start, cs):
     """minimap2 cs string -> {anchor column: query base}; a deleted column reads '-'; insertions are skipped"""
@@ -24,7 +25,8 @@ def cs_cols(start, cs):
             p += int(a)
         elif op == '*': d[p] = a[1].upper(); p += 1
         elif op == '-':
-            for i in range(len(a)): d[p + i] = '-'
+            if not SUBS_ONLY:
+                for i in range(len(a)): d[p + i] = '-'
             p += len(a)
     return d
 
