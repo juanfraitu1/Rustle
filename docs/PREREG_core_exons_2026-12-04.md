@@ -69,3 +69,19 @@ already counts as members (actin in POTE, RANBP2 in RGPD, PKD1P-NPIP, USP6): a p
 member (reach, tandem separation, age), and whole no-gene rows with transcripts as candidates.
 Not done: cleaning the member list (a member must share exons with the seeds' own subfamily, or fusions are
 flagged): that touches how members are defined and is the user's decision; why NPIP loses members under core exons.
+
+## Addendum, description (user: "lets check for why NPIP loses and whether the unnamed POTE pseudogenes are actin or ankyrin")
+`r2116_core_exons/why2.py`, `why2.log`; no claim, no new alignment.
+- **NPIP, the 23 members lost under core exons: all 23 through the order in which rows are kept, none through the
+  core itself.** For each, a candidate row that passes the core rule holds the member; the rows kept at that place
+  are shorter ones. Ordering by core exon bases explained puts candidates from short queries on a par with long
+  ones (a member's core is a median 0.49 of its exons), and a short row kept first drops the long one that overlaps
+  it. No member is reached "only by exons outside the core".
+- **POTE, the 118 other-gene rows of the plain table: 87 are actin** (query = an actin member, gene at the place =
+  an actin gene or actin pseudogene by its description), 5 are ankyrin-repeat genes (ANKRD18B and alike), 1 POTEA,
+  25 carry no informative description (uncharacterized LOC, one snoRNA).
+- **Correction to the result above:** the POTE member list holds 85 actin genes of 159 members (by description:
+  ACTB, ACTA1, ACTG1 and "actin-like" LOC genes), not 16; 66 are POTE / ankyrin, 8 other.
+Reading: more than half of what row 2082's rule calls POTE is the actin family, reached through the POTE-actin
+transcripts; the POTE surplus is the actin pseudogenes. For NPIP the core idea is not what loses members: the
+keeping order is.
