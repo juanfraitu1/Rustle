@@ -4,7 +4,7 @@ Registered before any count. `bench/o2_truth/fixed_sites.py` (new, self-test pas
 (arm `fx:` and cluster namer `fixed` added, self-test passes), workspace `~/ws/r2111_fixed_sites`.
 
 ## Current state
-RUN 2026-12-04 (job 4546093, 164 s). See "Outcome" at the end.
+RUN 2026-12-04 (job 4546093), hand check (job 4546097) and amendment F2 (job 4546104) run the same day. See "Outcome", the hand check and "Outcome of the amendment" at the end.
 
 ## Why
 Row 2102: clusters of Strainy, our port and IsoCon are good enough, naming the place of a cluster is what fails. A
@@ -120,3 +120,26 @@ with the new calls. Because the hand check showed the calls act on reads that ar
 is reported next to it with its verdict, and the result without F232.
 Prediction: F2.everyread breaks under 30 reads on CHM13 and keeps the F232 gain on HG01106 paternal (HELPS there,
 NO DIFFERENCE on CHM13). The contested verdict arms: NO DIFFERENCE on both references. D (39 reads of F286) stays.
+
+### Outcome of the amendment (job 4546104; outputs `subs.*`)
+Sites without deletions: 7,643 variable = 3,967 fixed, 2,286 haplotype only, 1,390 thin; 13,463 of 24,005 reads called (56%).
+
+| arm (panel; n0 649 / 2,762) | CHM13: fixed / broken, verdict | HG01106 paternal: fixed / broken, verdict | without F232 |
+|---|---|---|---|
+| F2.contested (verdict) | 4 / 0, NO DIFFERENCE | 49 / 0, NO DIFFERENCE | 4 / 0 and 8 / 0 |
+| C.fixed.contested (verdict) | 58 / 190, HURTS | 79 / 210, NO DIFFERENCE | 58 / 190 and 45 / 210 |
+| I.fixed.contested (verdict) | 4 / 8, NO DIFFERENCE | 46 / 24, NO DIFFERENCE | 4 / 8 and 10 / 24 |
+| F2.everyread (reported) | 9 / 11, NO DIFFERENCE | 2,173 / 6, HELPS | 1 / 11 and 12 / 6 |
+
+**Still no verdict arm HELPS on either reference.** What changed: the read-level call stopped breaking reads (154 -> 11
+on CHM13, 68 -> 6 on HG01106 paternal). What did not: outside F232 it fixes almost nothing (1 and 12 reads); the reads
+that carry fixed substitutions are already placed right by the primary. Naming whole clusters by their members' calls
+stays harmful (C.fixed 58 / 190; S.fixed.everyread 19 / 775, I.fixed.everyread 12 / 214 on CHM13): a cluster carries
+reads of more than one place along. F232 (HLA-DRB): 8 / 0 on CHM13 and 2,161 / 0 on HG01106 paternal, unchanged.
+Predictions: F2.everyread under 30 broken on CHM13 and the F232 gain kept: right. Contested arms NO DIFFERENCE on both:
+wrong for C.fixed on CHM13 (HURTS).
+
+Reading of the row: with 17 haplotypes the two kinds of difference CAN be told apart (HG002's own copies are all
+called to their own place; A = 0), and fixed substitutions are a safe read-level namer. They do not improve placement
+where this truth can judge, because the primary is already right there. The one large effect is in HLA-DRB, where the
+truth of rows 2085 / 2102 is not reliable.
