@@ -60,4 +60,6 @@ Predicted: I 36; L and G pass narrowly or lose FOXP2 / CFTR (loci of 190-600 kb 
 - Seven hand-picked families; a result on this panel, never genome-wide.
 
 ## Result
-Pending.
+Pending. NOT RUN: the Fritz compute budget ran out on 2026-12-04 (jobs 4545627 and 4545636 were cancelled while
+pending, no alignment or output exists). Resume: `sbatch /anvme/workspace/v138da13-rustle/r2103_graph_places/run.sbatch`
+(expected under an hour; the scripts are snapshotted in `snap/` there), then fill this section and register row 2103.
