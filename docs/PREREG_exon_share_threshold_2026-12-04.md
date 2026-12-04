@@ -67,4 +67,15 @@ holds GOLGA6A-D, GOLGA8 (14 genes) and GOLGA2 (3 x 21 pairs + pairs among the jo
 "related" by the scorer (same HGNC group or Compara at some level), none is counted as an older relative at the
 wide level. So the drop 0.853 -> 0.812 is a single family merge of golgin relatives, not a general loss; the
 row's rule (precision within 0.02 on A119b) failed on that one event. The verdict stands as registered.
-Not checked: whether the later steps (0.3, 0.2) on A119b are also single merges.
+Later steps on A119b (same method; new false pairs grouped into connected gene groups):
+
+| step | new false | related | groups | largest groups |
+|---|---|---|---|---|
+| 0.5 -> 0.4 | 85 | 73 | 2 | GOLGA 84 |
+| 0.4 -> 0.3 | 28 | 25 | 15 | ANKRD20A 8, HLA 4, BOLA / SLX 3 |
+| 0.3 -> 0.2 | 46 | 42 | 14 | ZNF 13, TUBB 11, ZNF 4, ZNF 4 |
+| 0.2 -> 0.1 | 1 | 0 | 1 | - |
+| 0.1 -> 0 | 297 | 174 | 54 | GOLGA + AC091167 51, ZNF 51, ZNF 27, a mixed group 21 |
+
+Only the first step is a single merge. 0.4 -> 0.2 is many small additions, nine in ten of them related genes;
+the step to no rule is broad (54 groups) and four in ten of its pairs are unrelated genes.
