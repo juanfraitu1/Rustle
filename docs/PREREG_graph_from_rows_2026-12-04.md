@@ -41,11 +41,12 @@ Counting fix after the first print: a member lying in two rows had its transcrip
 | CT47A (description) | | 45 | 25 of 25 | 32 of 32 | 0.21 |
 | TBC1D3 (description) | | 107 | 88 of 88 | 299 of 299 | 3.26 |
 
-- **V1 FAILS** (predicted to hold): SPDYE 0.979; the other three are at or above 0.99. The missing transcripts
-  belong to the member with no counted row plus members whose row is a piece.
+- **V1 FAILS** (predicted to hold): SPDYE 0.979; the other three are at or above 0.99. All six missing
+  transcripts belong to one orangutan member (LOC129051005) that no row of any kind holds; the one missing in
+  ANKRD20A is likewise a member without a row (ANKRD20A11P). So V1 fails through reach, not through the graph.
 - **V2 FAILS** (as predicted): FAM90A 1.01, but ANKRD20A 3.41 and SPDYE 2.65.
 
-**Reading.** The rows do build a graph that carries the members' transcripts (1,172 of 1,184 over the eight
+**Reading.** The rows do build a graph that carries the members' transcripts (1,304 of 1,313 over the eight
 families). Graph size stays near one copy where the family is one duplication unit (FAM90A, SPTBN5, MAPKBP1,
 CTAGE) and is about three copies long where the rows hold subfamilies or different flanks (ANKRD20A, SPDYE,
 TBC1D3). CT47A's graph is smaller than its longest row because tandem units inside a row fold onto each other, so
