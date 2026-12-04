@@ -1,6 +1,10 @@
 # Family copies across six apes: copy ages and splicing by lineage
 
 ## Current state
+(2026-12-04) Row 2107 (`PREREG_blocks_units_2026-12-04.md`): four ways to couple duplicated blocks with the
+all-against-all and the graphs; only the per-unit graph with its per-copy table helps (`blocks_units.py unit`,
+`r2107_blocks_units/unit_graph/units.tsv`); block labels, the unit caller and block identity as age fail their bars.
+
 (2026-12-04) Row 2103 (the family graph aligned back to the genome against single sequences,
 `PREREG_graph_places_2026-12-04.md`) was run and is documented below ("Row 2103"): the graph finds no member that single sequences miss. Open: the
 candidate places on no annotated exon are unchecked.
