@@ -124,3 +124,19 @@ reads and tracks to a PNG; `r2103_graph_places/view/PPA.NC_073262.2.png`, `PPA.N
   mostly reads of a longer transcript through the window that share one or two of the exons.
 So neither is yet an "expressed" unannotated member: both are unannotated COPIES whose reads mostly have their
 primary elsewhere. Not done: which copy holds those primaries, and base differences that would tell the copies apart.
+
+**Where the reads of the two bonobo places have their primaries** (2026-12-04, user asked; description;
+`bench/pan_graph/place_primaries.py`, `r2103_graph_places/view/{mapkbp1,tbc1d3}.reads.tsv`).
+- MAPKBP1 place (`NC_073262.2:15313562-15323300`): 480 reads are secondary here. Their primaries are spread over the
+  family: MAPKBP1 itself 83 (`NC_073265.2` 31.0 Mb), and seven further MAPKBP1-like / uncharacterized loci with
+  67, 42, 27, 25, 20, 12, 10. They fit there better by a median of 41 edits (quartiles 20 / 41 / 81) and 398 score
+  points; none is an exact tie. So base differences DO separate this copy from the others, and those 480 reads are
+  not its own. 26 reads have their primary here, all at MAPQ >= 20; about 5 of them follow the family structure
+  across the place (two with 2 edits in 2.7 kb), leading their next-best place by 93-225 score points.
+  Reading: an unannotated copy, expressed at a low level by a handful of its own reads.
+- TBC1D3 place (`NC_073268.2:26756500-26759700`): 102 reads are secondary here; primaries at the neighbouring
+  TBC1D3D genes 100 kb away (41), TBC1D3G-like loci (30) and NPEPPS (12). 43 primaries here, but they are reads of
+  transcripts spanning 26.69-26.77 Mb that pass through; one read starts at the place's first exon.
+  Reading: an unannotated copy fragment inside a longer transcribed unit; no transcript of its own shown.
+Block counts come from pysam (small deletions split blocks), so "follows the family structure" was judged by span
+and edits, not by a count. One individual, one tissue.
