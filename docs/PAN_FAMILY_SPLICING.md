@@ -1,6 +1,11 @@
 # Family copies across six apes: copy ages and splicing by lineage
 
 ## Current state
+(2026-12-04) Row 2108 (`PREREG_annotation_units_2026-12-04.md`): units called on ANNOTATED members return the
+published units and nothing else (12 of 12, 0 of 450); unit graphs with per-copy tables for MAPKBP1 + SPTBN5 +
+JMJD7-PLA2G4B and LRPAP1 + DOK7 + HGFAC (`r2108_annotation_units/unit_*/units.tsv`). The user keeps the unit graph
+and its table (2026-12-04).
+
 (2026-12-04) Row 2107 (`PREREG_blocks_units_2026-12-04.md`): four ways to couple duplicated blocks with the
 all-against-all and the graphs; only the per-unit graph with its per-copy table helps (`blocks_units.py unit`,
 `r2107_blocks_units/unit_graph/units.tsv`); block labels, the unit caller and block identity as age fail their bars.

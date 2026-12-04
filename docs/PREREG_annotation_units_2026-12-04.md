@@ -39,5 +39,33 @@ thirteen hand-picked families, so V2 is a small null; frames are the longest fra
 a protein alignment, and Yoo's criterion differs (>= 75% of the best protein hit); the distances of the rule were
 fixed in row 2107 and are not changed here.
 
-## Result
-Pending.
+## Result (job 4545956, 4 min; `r2108_annotation_units/{age2,unit_MAPKBP1,unit_LRPAP1}`, tables `unit_*/units.tsv`)
+- **V1 HOLDS: 12 of 12** published (pair, species) calls are made, the three gorilla LRPAP1 / DOK7 / HGFAC pairs
+  included (new members by the sequence rule: DOK7 gorilla 5, human 1, chimpanzee 1; HGFAC gorilla 8, one elsewhere).
+- **V2 HOLDS: 0 of 450** other combinations called (0 of 268 where both families have >= 2 members). GOLGA8 with
+  GOLGA6L, set aside, is called in all six species. On annotated members the rule that failed on the stage's families
+  (row 2107) returns exactly the published units and nothing else: the limit there was the stage seeing only
+  transcribed loci, not the rule.
+- **W1 FAILS by the second graph:** MAPKBP1 + SPTBN5 + JMJD7-PLA2G4B 246 kb for a longest unit of 224 kb (1.10);
+  LRPAP1 + DOK7 + HGFAC 152 kb for 100 kb (1.52, bar 1.5). I predicted both would hold.
+- **W2 HOLDS at the bar:** 6 of 10 gorilla units carry a JMJD7-PLA2G4B-family frame >= 0.7 of the human unit's.
+
+Per-copy table of the three-gene unit (units | frame >= 0.7: MAPKBP1, SPTBN5, JMJD7-PLA2G4B | all three | with an
+assembled transcript: MAPKBP1, SPTBN5, JMJD7-PLA2G4B):
+human 1 | 1, 1, 1 | 1 | 1, 1, 1; chimpanzee 11 | 2, 1, 8 | 1 | 7, 2, 10; bonobo 6 | 1, 1, 3 | 1 | 3, 2, 6;
+gorilla 10 | 7, 2, 6 | 2 | 2, 7, 10; each orangutan 1 | 1, 1, 1 | 1 | 1, 1, 1.
+- The third gene is the one that stays a gene: JMJD7-PLA2G4B has a transcript in 26 of the 27 units of gorilla,
+  chimpanzee and bonobo and a near-full frame in 17. Yoo report six PLA2G4B-JMJD7 copies in chimpanzee and three in
+  bonobo; here 8 and 3 by the frame measure.
+- Every partner is present in all 30 units: the unit is copied whole, then genes decay unevenly inside it.
+- Row 2107's table had paired one gorilla unit across 148 kb; anchors are now taken in genomic order (graph 316 kb
+  -> 246 kb). The species counts of row 2107 for MAPKBP1 and SPTBN5 are unchanged.
+Second unit (LRPAP1 | with DOK7 and HGFAC | frames LRPAP1, DOK7, HGFAC): gorilla 14 | 5 | 11, 1, 3; the other
+species 1-2 LRPAP1 members with at most one complete unit. Yoo list the ancestral locus plus nine copies in gorilla;
+by annotated members only 5 of 14 LRPAP1 copies have both neighbours, and four are LRPAP1 alone on 20 kb. The gorilla
+ancestral DOK7 is not a member by the sequence rule (limit of the rule, not checked further).
+
+**What helps.** Calling units on annotated members works as hoped and the unit graph takes a third gene without
+growing (1.10). The second unit shows the table generalises, with a looser graph (partial units of different extent).
+Not done: units on every annotated family genome-wide (only 13 families here), unannotated copies in the tables,
+Yoo's Table VIII.38 as copy-level truth.
