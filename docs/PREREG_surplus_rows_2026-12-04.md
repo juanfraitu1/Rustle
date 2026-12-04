@@ -27,3 +27,25 @@ transcripts, per species; for *no gene* rows of the other five apes only share a
 A family name in an annotation is homology-based naming, not copy-level truth, and automated annotations name
 unevenly ("uncharacterized LOC"). Nothing confirms a *no gene* row outside human. Why the family rule left a named
 relative out is not examined here. Nothing here feeds the family definition.
+
+## Result (`r2115_surplus_rows/surplus.log`; no job, row 2114's tables)
+Counted once across families: 1,440 rows, 733 with a member, 307 on another gene only, 400 on no annotated gene.
+- **S1 FAILS: 82 of 307 (0.267, bar 0.50; predicted 0.6).** Per family (named of other-gene rows): GOLGA8 14 of 50,
+  GOLGA6L 8 of 42, CT47A 5 of 5, XAGE 24 of 25, NPIP 24 of 143, SPATA31 none, TBC1D3 7 of 42. I predicted XAGE and
+  TBC1D3 to fail; XAGE is the cleanest and the large families fail.
+- **S2 FAILS narrowly: 37 of 77 (0.481, bar 0.50; predicted 0.7);** 71 of 77 have some GENCODE gene. GOLGA8 5 of 7,
+  GOLGA6L 5 of 20, CT47A 3 of 3, XAGE 0 of 2, NPIP 13 of 30, SPATA31 6 of 6, TBC1D3 5 of 9.
+- What the unnamed other genes are: PKD1 and its neighbours (NPIP; the PKD1P-NPIP fusion members are queries), USP32
+  and USP32 pseudogenes (TBC1D3; USP6 = USP32 + TBC1D3 is a member), GOLGA2 pseudogenes, UBE2Q2, DNM1 pseudogenes,
+  ITSN2, ADAMTS7 (GOLGA). Mostly `part` rows (NPIP 84 of 119 unnamed, TBC1D3 29 of 35). Unnamed protein-coding: NPIP
+  82, GOLGA8 20, GOLGA6L 15, TBC1D3 17.
+- No-gene rows outside human: mostly `part` and without transcripts (bonobo NPIP 98 rows, 3 whole, 26 with
+  transcripts). Whole ones with transcripts cluster in the orangutans (GOLGA6L 17 whole of 19, TBC1D3 8 of 20).
+
+**Reading.** The surplus is not mainly unannotated family copies. A query that is a whole gene span carries (1) the
+duplicated sequence next to and inside the member (introns, neighbouring duplicons of the same block) and (2) the
+foreign half of fusion members, and each finds its own places at half of the exon bases. Where members are plain
+genes the table is clean (CT47A, XAGE, SPATA31). So row 2114's member reach and tandem separation stand, and its row
+count does not count copies. Candidates worth a look are the whole rows with transcripts: about 60 across the apes.
+Not done: any fix (dropping fusion members as queries, or requiring exon share against the family's shared exons
+only) would be a new registered row; the named rows were not checked for why the family rule left them out.
