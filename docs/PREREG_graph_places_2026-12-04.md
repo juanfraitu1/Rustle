@@ -154,3 +154,26 @@ same measure on the isoform that aligned.
 Both keep their introns, so neither is a processed pseudogene. Not located: where the frame breaks (stop, shift or
 missing exon). With the reads: the MAPKBP1 place is a transcribed (about 5 own reads), probably non-coding partial
 copy; the TBC1D3 place is a fragment with no transcript of its own.
+
+**Are the places part of the published expansions, and are the expansions' copies valid genes?** (2026-12-04, user
+asked after the ThesisVault notes on Yoo 2025 and Guitart 2024; description, inline script.) Longest reading frame of
+every annotated family member (best of its RefSeq transcripts) against the human gene's (MAPKBP1 1,514 aa; TBC1D3
+610 aa, the longest human isoform frame; USP6 left out of TBC1D3).
+
+| family | species | members | RefSeq protein-coding | frame >= 0.7 of human | 0.4-0.7 | < 0.4 | with an assembled transcript |
+|---|---|---|---|---|---|---|---|
+| MAPKBP1 | human / chimpanzee / bonobo / gorilla / orangutans | 1 / 11 / 6 / 10 / 1, 1 | 1 / 6 / 3 / 8 / 1, 1 | 1 / 2 / 1 / 7 / 1, 1 | 0 / 4 / 4 / 2 / 0 | 0 / 5 / 1 / 1 / 0 | 1 / 7 / 3 / 2 / 1, 1 |
+| TBC1D3 | human / chimpanzee / bonobo / gorilla / orangutans | 11 / 6 / 9 / 13 / 22, 22 | 9 / 5 / 7 / 12 / 20, 19 | 8 / 4 / 5 / 12 / 20, 19 | 2 / 1 / 2 / 0 / 2, 1 | 1 / 1 / 2 / 1 / 0, 2 | 11 / 5 / 5 / 11 / 21, 19 |
+
+- MAPKBP1: Yoo 2025 describe the gorilla chr1 expansion (8 units, valid frames) and note the unit is "duplicated in
+  other chromosomes in chimpanzees and bonobos". Our numbers agree for gorilla (7 of 10 near-full frames) and show
+  that the chimpanzee and bonobo copies are mostly PARTIAL (2 of 11 and 1 of 6 near-full; in bonobo only MAPKBP1
+  itself). The bonobo place of this row (382 aa, on a further chromosome arm, its borrowed reads' primaries spread
+  over the annotated copies) fits as one more, unannotated copy of that Pan duplication. Not verified against Yoo's
+  Table VIII.38 (the workbook is not on this cluster).
+- TBC1D3: most annotated copies keep a near-full frame in every species (68 of 83). Guitart 2024: chimpanzee and
+  bonobo have 1-2 copies at cluster 2 and none at cluster 1, and in human one paralogue carries most expression,
+  the others being "inactive pseudogenes or genes-in-waiting". The bonobo place (126 aa, 100 kb from the TBC1D3D
+  genes) is a fragment beside that cluster, not a new expansion.
+A frame is not a valid gene: this is the longest frame of an annotated transcript, with no protein alignment, and
+"assembled transcript" includes transcripts built with shared reads.
