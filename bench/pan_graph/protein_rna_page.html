@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protein rule or RNA rule</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400&display=swap">
+<style>
+/* layout: one reading column; figure first, then the table, then how others do it; DNA and protein chips are the page's one distinction */
+:root{
+  --bg:#f4f6f7; --panel:#ffffff; --ink:#18242b; --muted:#5b6b74; --line:#d5dde1;
+  --dna:#0b6e75; --dna-bg:#dff1f1; --prot:#9a4d06; --prot-bg:#fbe9d2;
+  --a0:#3b4a52; --a1:#7f97a1; --a2:#58b3b6; --a3:#0b6e75; --on-dark:#ffffff; --on-light:#10242a;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#11191d; --panel:#19242a; --ink:#e4ecef; --muted:#9aaab2; --line:#30404a;
+    --dna:#5fd0d4; --dna-bg:#0f3a3e; --prot:#f2b06a; --prot-bg:#46290a;
+    --a0:#56666f; --a1:#8ea3ac; --a2:#3f9da1; --a3:#8be3e6; --on-dark:#ffffff; --on-light:#0c1c21;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#11191d; --panel:#19242a; --ink:#e4ecef; --muted:#9aaab2; --line:#30404a;
+  --dna:#5fd0d4; --dna-bg:#0f3a3e; --prot:#f2b06a; --prot-bg:#46290a;
+  --a0:#56666f; --a1:#8ea3ac; --a2:#3f9da1; --a3:#8be3e6; --on-dark:#ffffff; --on-light:#0c1c21;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.55 var(--body)}
+main{max-width:46rem;margin:0 auto;padding:2.5rem 1.25rem 4rem;display:flex;flex-direction:column;gap:2.25rem}
+h1,h2{font-family:var(--display);font-weight:600;text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:2.1rem}
+h2{font-size:1.35rem}
+p{margin:0}
+section{display:flex;flex-direction:column;gap:.9rem}
+.sub{color:var(--muted);margin-top:.5rem}
+.verdict{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--dna);border-radius:6px;padding:1rem 1.15rem;display:flex;flex-direction:column;gap:.6rem}
+.chip{display:inline-block;font:400 .72rem/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:.3rem .45rem;border-radius:4px;white-space:nowrap}
+.dna{background:var(--dna-bg);color:var(--dna)}
+.prot{background:var(--prot-bg);color:var(--prot)}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.5rem}
+.steps li{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.8rem 1rem;display:grid;grid-template-columns:5.2rem 1fr;gap:.25rem 1rem;align-items:start}
+.steps strong{font-weight:600}
+.steps .what{display:flex;flex-direction:column;gap:.2rem}
+.steps .what span{color:var(--muted);font-size:.94rem}
+@media (max-width:420px){.steps li{grid-template-columns:1fr}}
+.cmd{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.8rem 1rem;font:400 .85rem/1.5 var(--mono);white-space:pre}
+blockquote{margin:0;padding:.1rem 0 .1rem 1rem;border-left:3px solid var(--line);color:var(--ink)}
+blockquote cite{display:block;color:var(--muted);font-style:normal;font-size:.88rem;margin-top:.25rem}
+ul.plain{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:.4rem}
+a{color:var(--dna)}
+a:focus-visible{outline:2px solid var(--dna);outline-offset:2px}
+.note{color:var(--muted);font-size:.94rem}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:1rem 1.15rem;display:flex;flex-direction:column;gap:.9rem}
+figcaption{color:var(--muted);font-size:.94rem}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1rem;font-size:.85rem;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:.4rem}
+.sw{width:.85rem;height:.85rem;border-radius:2px;display:inline-block}
+.row{display:flex;flex-direction:column;gap:.3rem}
+.row .lab{display:flex;justify-content:space-between;gap:1rem;font-size:.94rem}
+.row .lab b{font-weight:600}
+.row .lab span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{display:flex;height:1.7rem;border-radius:3px;overflow:hidden;gap:2px}
+.bar i{display:flex;align-items:center;justify-content:center;font:400 .72rem/1 var(--mono);font-style:normal;min-width:0;overflow:hidden}
+.s0{background:var(--a0);color:var(--on-dark)} .s1{background:var(--a1);color:var(--on-light)} .s2{background:var(--a2);color:var(--on-light)} .s3{background:var(--a3);color:var(--on-dark)}
+:root[data-theme="dark"] .s3{color:var(--on-light)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .s3{color:var(--on-light)}}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.94rem;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:.45rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap}
+.pill{display:inline-block;font:400 .72rem/1 var(--mono);padding:.25rem .4rem;border-radius:4px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>What the protein family rule and the RNA family rule each find</h1>
+  <p class="sub">Both rules run on the same data: the transcripts Rustle assembled from human and gorilla testis long reads. Results of 4 December 2026 (register rows 2123 and 2125).</p>
+</header>
+
+<div class="verdict">
+  <p><strong>The two rules find different families, and the difference is age.</strong> Families that only the protein rule finds are old paralogs: 94% of their member pairs no longer align as DNA.</p>
+  <p><strong>Families that only the RNA rule finds are recent copies without a protein.</strong> 83% of their protein-less loci overlap no annotated coding gene, and the protein rule cannot see them at all.</p>
+  <p>Where both rules can speak, they agree on 78% of member pairs in human and 72% in gorilla.</p>
+  <p><span class="chip prot">Protein</span> rule: blastp, at least 50% identity over 35% of the longer protein, any chain of hits is one family (Yoo 2025, Makova 2024). <span class="chip dna">RNA</span> rule: Rustle's families, built from transcript similarity.</p>
+</div>
+
+<section>
+  <h2>How similar is the DNA of two family members?</h2>
+  <figure>
+    <div class="legend" aria-hidden="true">
+      <span><span class="sw s0"></span>no DNA alignment (older)</span>
+      <span><span class="sw s1"></span>below 90% identity</span>
+      <span><span class="sw s2"></span>90 to 95%</span>
+      <span><span class="sw s3"></span>95% and above (recent)</span>
+    </div>
+    <div class="row">
+      <div class="lab"><b>Only the protein rule joins them</b><span>3,553 pairs</span></div>
+      <div class="bar" role="img" aria-label="No alignment 93.5%, below 90% 2.6%, 90 to 95% 1.5%, 95% and above 2.4%"><i class="s0" style="flex:93.5">93.5%</i><i class="s1" style="flex:2.6"></i><i class="s2" style="flex:1.5"></i><i class="s3" style="flex:2.4"></i></div>
+    </div>
+    <div class="row">
+      <div class="lab"><b>Both rules join them</b><span>715 pairs</span></div>
+      <div class="bar" role="img" aria-label="No alignment 4.1%, below 90% 27.8%, 90 to 95% 13.1%, 95% and above 55.0%"><i class="s0" style="flex:4.1"></i><i class="s1" style="flex:27.8">27.8%</i><i class="s2" style="flex:13.1">13.1%</i><i class="s3" style="flex:55">55.0%</i></div>
+    </div>
+    <div class="row">
+      <div class="lab"><b>Only the RNA rule: one locus has no protein</b><span>2,926 pairs</span></div>
+      <div class="bar" role="img" aria-label="No alignment 25.8%, below 90% 15.4%, 90 to 95% 12.0%, 95% and above 46.8%"><i class="s0" style="flex:25.8">25.8%</i><i class="s1" style="flex:15.4">15.4%</i><i class="s2" style="flex:12">12.0%</i><i class="s3" style="flex:46.8">46.8%</i></div>
+    </div>
+    <div class="row">
+      <div class="lab"><b>Only the RNA rule: two proteins that do not link</b><span>195 pairs</span></div>
+      <div class="bar" role="img" aria-label="No alignment 45.1%, below 90% 11.8%, 90 to 95% 11.3%, 95% and above 31.8%"><i class="s0" style="flex:45.1">45.1%</i><i class="s1" style="flex:11.8">11.8%</i><i class="s2" style="flex:11.3">11.3%</i><i class="s3" style="flex:31.8">31.8%</i></div>
+    </div>
+    <figcaption>Human testis. Up to 20 random member pairs per family; identity of the two spliced transcripts (minimap2). A pair with no alignment has diverged beyond what a DNA aligner finds, roughly below 75 to 80% identity. Unlabelled segments are under 5%.</figcaption>
+  </figure>
+  <p class="note">Caution: the RNA rule is itself built on DNA similarity, so high identity in the two RNA-only rows is partly circular. The first row carries the information.</p>
+</section>
+
+<section>
+  <h2>What each rule finds and misses</h2>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th class="n">Human</th><th class="n">Gorilla</th></tr></thead>
+    <tbody>
+      <tr><td><span class="chip dna">RNA</span> families with two or more transcribed loci</td><td class="n">843</td><td class="n">422</td></tr>
+      <tr><td>&nbsp;&nbsp;invisible to the protein rule (fewer than two loci carry a protein)</td><td class="n">603</td><td class="n">219</td></tr>
+      <tr><td>&nbsp;&nbsp;comparable: all loci linked by protein / some / none</td><td class="n">154 / 36 / 50</td><td class="n">117 / 33 / 53</td></tr>
+      <tr><td>Member pairs of one RNA family, both with a protein, that the protein rule also joins</td><td class="n">1,646 of 2,098 (78%)</td><td class="n">558 of 774 (72%)</td></tr>
+      <tr><td><span class="chip prot">Protein</span> families</td><td class="n">1,632</td><td class="n">1,236</td></tr>
+      <tr><td>&nbsp;&nbsp;wholly outside the RNA families</td><td class="n">1,412</td><td class="n">1,035</td></tr>
+      <tr><td>&nbsp;&nbsp;inside one RNA family</td><td class="n">103</td><td class="n">85</td></tr>
+      <tr><td>&nbsp;&nbsp;joining two or more RNA families into one</td><td class="n">31</td><td class="n">11</td></tr>
+      <tr><td>Largest protein family (loci)</td><td class="n">370</td><td class="n">336</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">A protein per locus comes from the assembled transcripts: the annotated coding region carried over where a gene overlaps, a sibling copy's frame otherwise. Chance open frames are left out.</p>
+</section>
+
+<section>
+  <h2>Forty families read by hand</h2>
+  <ol class="steps">
+    <li><span class="chip prot">Protein</span><div class="what"><strong>20 families only the protein rule finds: 12 are real old paralogs</strong><span>CA10 and CA11, RAD23A and RAD23B, THRA and THRB, VAV1, VAV2 and VAV3, ALAS1 and ALAS2, and seven more, at 52 to 81% protein identity. The other 8 were one gene counted twice, an error in my first unit definition. It is corrected in every number on this page.</span></div></li>
+    <li><span class="chip dna">RNA</span><div class="what"><strong>20 RNA families whose proteins do not link: 14 hold a truncated copy</strong><span>Eight are named pseudogenes, such as PMS2CL, SUZ12P1 and CD177P1. Their protein matches the parent at 76 to 100% identity but is too short for the 35% length rule. The other 6 share no protein similarity; the RNA link lies outside the coding sequence.</span></div></li>
+  </ol>
+</section>
+
+<section>
+  <h2>The registered tests, including what failed</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Claim fixed before the run</th><th class="n">Result</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>At most 25% of protein-only pairs align at 90% DNA identity or more</td><td class="n">3.9%</td><td><span class="pill">holds</span></td></tr>
+      <tr><td>At least 75% of pairs both rules join align at 90% or more</td><td class="n">68%</td><td><span class="pill">fails</span></td></tr>
+      <tr><td>At least 50% of protein-less RNA-family loci overlap no coding gene</td><td class="n">83%</td><td><span class="pill">holds</span></td></tr>
+      <tr><td>At least 50% of Yoo's 27 protein-supported ape copies yield a full-length protein from our transcripts</td><td class="n">26%</td><td><span class="pill">fails</span></td></tr>
+      <tr><td>Unmarked copies yield one at most half as often</td><td class="n">3%</td><td><span class="pill">holds</span></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The second row means RNA families are not only near-identical copies: 28% of the pairs both rules join are below 90% identity. The fourth row splits by gene: LRPAP1 (357 aa) 7 of 9 copies, JMJD7-PLA2G4B 0 of 18. At 14 of those copies the annotated ape protein is itself shorter than the human read-through protein used as the bar.</p>
+</section>
+
+<header>
+  <h2>How others do it: does CAT use proteins to find gene copies?</h2>
+  <p class="sub">How the Comparative Annotation Toolkit annotated the T2T apes, and where proteins enter. Checked 4 December 2026 against the CAT README and the supplement of Yoo et al. 2025.</p>
+</header>
+
+<div class="verdict">
+  <p><strong>CAT places genes by DNA alignment, like Liftoff.</strong> Protein is an optional add-on inside CAT.</p>
+  <p><strong>The multi-copy families in the same paper are defined with protein BLAST.</strong> So the answer has two levels: where copies sit is decided on DNA, which genes form a family is decided on protein.</p>
+</div>
+
+<section>
+  <h2>Inside CAT</h2>
+  <ol class="steps">
+    <li><span class="chip dna">DNA</span><div class="what"><strong>transMap, the core step</strong><span>Projects the reference annotation onto each target genome through a Cactus whole-genome alignment. Same idea as Liftoff, which aligns gene by gene with minimap2.</span></div></li>
+    <li><span class="chip dna">DNA</span><div class="what"><strong>Paralog filter</strong><span>When one source gene lands in several places, an alignment-score filter (<code>--global-near-best</code>, default 0.15) keeps the best. Survivors are tagged as putative paralogs.</span></div></li>
+    <li><span class="chip dna">DNA</span><div class="what"><strong>Gene family collapse</strong><span>Flags loci where several source genes map to the same place.</span></div></li>
+    <li><span class="chip dna">DNA</span><div class="what"><strong>AUGUSTUS modes</strong><span>Refine the projected models or predict new ones, with RNA-seq and Iso-Seq as hints.</span></div></li>
+    <li><span class="chip dna">DNA</span><div class="what"><strong>Liftoff mode</strong><span>Used in the ape run. In the consensus step it resolves genes that transMap placed in a different neighbourhood than in human.</span></div></li>
+    <li><span class="chip prot">Protein</span><div class="what"><strong>Protein hints, optional</strong><span>A protein FASTA aligned with exonerate as AUGUSTUS hints, and a miniprot mode in the newer version. The minimum config is the annotation alone.</span></div></li>
+  </ol>
+</section>
+
+<section>
+  <h2>The run for the T2T apes</h2>
+  <p>CAT projected the human CHM13 GENCODEv35 CAT/Liftoff set through an 8-way Cactus alignment:</p>
+  <div class="cmd">luigi --module cat RunCat --hal=8-t2t-apes-2023v2.hal --ref-genome=hs1
+  --augustus --augustus-pb --liftoff --miniprot --assembly-hub</div>
+  <blockquote>The miniprot mode uses protein homology information to improve gene annotations.<cite>Yoo et al. 2025, Supplementary Note VIII</cite></blockquote>
+  <p class="note">The <code>CatRefConsensus_v3</code> tracks are the CAT and RefSeq consensus. They carry no tag saying which mode produced each transcript.</p>
+</section>
+
+<section>
+  <h2>After CAT, in the same paper</h2>
+  <ol class="steps">
+    <li><span class="chip prot">Protein</span><div class="what"><strong>RefSeq annotation</strong><span>The NCBI pipeline aligns RefSeq human proteins and GenBank primate proteins to the genome, next to transcripts, Iso-Seq and RNA-seq.</span></div></li>
+    <li><span class="chip prot">Protein</span><div class="what"><strong>Novel paralogs</strong><span>A new locus is kept if its protein is over 200 aa, over 50% identical to the human protein, and has Iso-Seq support.</span></div></li>
+    <li><span class="chip prot">Protein</span><div class="what"><strong>Multi-copy gene families</strong><span>All-against-all blastp of the longest protein per gene. Homology at 50% identity; any chain of homologous pairs forms one family.</span></div></li>
+    <li><span class="chip dna">DNA</span><div class="what"><strong>Family extension</strong><span>Families are extended with unannotated or pseudogenized loci whose read bundles are similar (Jaccard above 0.8) to a member.</span></div></li>
+  </ol>
+  <blockquote>To detect multicopy gene families, we used blastp to pairwise compare protein sequences from all protein-coding genes.<cite>Yoo et al. 2025, Supplementary Note VIII</cite></blockquote>
+  <p>Makova et al. 2024 (ape sex chromosomes) uses the same rule: blastp at 50% identity over at least 35% of protein length, single-linkage clustering, and ampliconic families at 97% protein identity or more.</p>
+</section>
+
+<section>
+  <h2>Not checked</h2>
+  <ul class="plain">
+    <li>One species pair, one tissue. A family with a copy that is silent in testis is invisible to both rules here.</li>
+    <li>Proteins come from assembled transcripts and are often partial. A truncated copy in the genome was not separated from a transcript that is merely incomplete.</li>
+    <li>Only the best blastp hit per pair is used, so a pair that passes only across several hits is missed.</li>
+    <li>Why 45% of the unlinked RNA pairs do not align as spliced transcripts although they share an RNA family.</li>
+    <li>The CAT source code of the Liftoff and miniprot modes. The master README does not document them.</li>
+    <li>Which Liftoff flags CAT passes, for example the extra-copies option.</li>
+    <li>The Nature main-text Methods of Yoo et al. The quotes come from the supplement.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Sources</h2>
+  <ul class="plain">
+    <li><a href="https://github.com/ComparativeGenomicsToolkit/Comparative-Annotation-Toolkit">CAT README</a></li>
+    <li><a href="https://www.nature.com/articles/s41586-025-08816-3">Yoo et al. 2025, Complete sequencing of ape genomes</a>, Supplementary Information, Note VIII, pages 65 to 70</li>
+    <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11168930/">Makova et al. 2024, ape sex chromosomes</a>, Methods, Gene annotations and analysis</li>
+    <li><a href="https://genome.cshlp.org/content/28/7/1029">Fiddes et al. 2018, the CAT paper</a></li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

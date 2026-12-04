@@ -68,6 +68,11 @@ protein per protein-supported copy" is not delivered for a long gene: 0 of 18. T
 (what the assembled transcripts span), not the frame carrying.
 
 ## After the row (description, not judged; 2026-12-04)
+**SUPERSEDED in part (2026-12-05):** the family counts below used a gene_id as the unit outside the RNA
+families, which made families of one gene with itself. Corrected figures (1,412 protein families outside the RNA
+families, pair agreement 0.78) and the whole thread: `docs/PROTEIN_AND_RNA_FAMILIES.md`,
+`docs/PREREG_rule_ages_2026-12-04.md`.
+
 **Yoo's family rule on our proteins** (`bench/pan_graph/protein_families.py`, human testis run, workspace
 `protein_families_step4_2026-12-04`, 171 s): one protein per locus of an RNA family or per gene outside them;
 edge = blastp hit of at least 50 % identity over at least 35 % of the longer protein; single linkage. Proteins
