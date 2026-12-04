@@ -10,6 +10,7 @@
     blocks_units.py famrows SPECIES.tsv AGE[,AGE2] OUT_DIR FAMILY[@core|@corelong][@nogrow|@growcap|@growtwo|@auto][@clean] [TAG=GFF,...]   row 2114: rows from every annotated member of every genome; @core: row 2116; @corelong: row 2118 (core test, order of row 2114); keeping rule: a longer candidate takes the place of the one row it overlaps (row 2121; default since 2026-12-04, joins tight tandem units such as USP17L and CT47A); @nogrow: the rule of row 2114; @growcap, @growtwo: row 2122; @clean: fusion partners flagged out of the members, column `kind` used for the copy count; @auto: keeping rule by member spacing (row 2124)
     blocks_units.py surplus SPECIES.tsv AGE GENCODE.gff FAMILY=ROWS.tsv=NAME_REGEX ...   row 2115: what the rows without a member are
     blocks_units.py yoo YOO.tsv SPECIES.tsv FAMILY=ROWS.tsv ...   row 2124: Yoo's per-copy gene rows against member-query tables
+    blocks_units.py famgraph SPECIES.tsv AGE[,AGE2] ROWS.tsv OUT_DIR FAMILY   one variation graph from the counted rows of a copy table (graph env)
     blocks_units.py annunits AGE[,AGE2] FAM+FAM[+FAM]:TAG+TAG ...    row 2108: units on annotated members, expected calls
     blocks_units.py age    AGE TAG=BLOCKS.tsv[,TAG=...]             part 4, A1
     blocks_units.py --selftest
@@ -194,6 +195,7 @@ def row_identity(genome, rows, pre):                            # rows aligned t
     import pysam
     F = pysam.FastaFile(genome); fa = pre + '.rows.fa'; open(fa, 'w').write(''.join(f'>{i}\n{F.fetch(r["contig"], r["lo"], r["hi"])}\n' for i, r in enumerate(rows)))
     P = collections.defaultdict(lambda: [0, 0])
+    if os.path.exists(pre + '.rows.paf'): os.remove(pre + '.rows.paf')   # never reuse: the rows change with the rule
     if len(rows) > 1:
         mm(['-x', 'asm20', '-N', '50', '-p', '0.1', fa, fa], pre + '.rows.paf')
         for l in open(pre + '.rows.paf'):
@@ -202,24 +204,30 @@ def row_identity(genome, rows, pre):                            # rows aligned t
     return lambda i, j: max([m / n for m, n in (P[i, j], P[j, i]) if n >= MINPAIR], default=None)
 
 CAPX, TIGHT = 1.5, 10000
-def partners(d):                                                # row 2124: members that reach the seeds only on parts most seeds lack (a fusion partner) -> {'TAG|gene'}
-    import numpy as np
-    from copy_age import COVER, MINALN as TXALN
-    S = [l[1:].strip() for l in open(os.path.join(d, 'seeds.fa')) if l[0] == '>']; mem = {f'{c[1]}|{c[2]}' for c in (l.rstrip('\n').split('\t') for l in list(open(os.path.join(d, 'copies.tsv')))[1:])}
-    if len(S) < 3: return set()
-    H = [l.split('\t') for l in open(os.path.join(d, 'hits.paf'))]; L = {}; cov = collections.defaultdict(list); core = {}; best = {}
-    for c in H:
+def partners(d):                                                # row 2124 (amended twice, see the doc): fusion partners among the members -> {'TAG|gene'}
+    import numpy as np                                          # flagged when BOTH hold: (a) under half of its aligned seed bases, over all seeds, are core (shared by half of the other seeds) though one of those seeds has >= 500 core bases, (b) on the seed it aligns to most, under half of the members covering its part extend >= 500 bases beyond it
+    from copy_age import MINALN as TXALN
+    S = {l[1:].strip() for l in open(os.path.join(d, 'seeds.fa')) if l[0] == '>'}; on = collections.defaultdict(lambda: collections.defaultdict(list)); L = {}; out = set()
+    if len(S) < 3: return out
+    for c in (l.split('\t') for l in open(os.path.join(d, 'pairs.paf'))):   # every pair of members once; hits.paf drops most hits beside a seed's self hit
         L[c[0]] = int(c[1]); L[c[5]] = int(c[6])
-        if c[0] in S and c[5] in S and c[0] != c[5]: cov[c[5], c[0]].append((int(c[7]), int(c[8]))); cov[c[0], c[5]].append((int(c[2]), int(c[3])))
-    for x in S:
-        d_ = np.zeros(L.get(x, 0) + 1, int)
-        for y in S:
-            for a, b in merged(cov.get((x, y), ())): d_[a] += 1; d_[b] -= 1
-        core[x] = np.cumsum(d_)[:-1] >= HALF * (len(S) - 1)
-    for c in H:
-        aln = int(c[3]) - int(c[2])
-        if c[0] not in S and c[0] in mem and c[5] in S and aln >= TXALN and aln >= COVER * min(int(c[1]), int(c[6])): best[c[0]] = max(best.get(c[0], 0), float(core[c[5]][int(c[7]):int(c[8])].mean()))
-    return {q for q, f in best.items() if f < HALF}
+        if c[0] == c[5]: continue
+        if c[5] in S: on[c[5]][c[0]].append((int(c[7]), int(c[8])))
+        if c[0] in S: on[c[0]][c[5]].append((int(c[2]), int(c[3])))
+    on = {s_: {m: merged(v) for m, v in M.items()} for s_, M in on.items()}; nb = lambda v: sum(b - a for a, b in v); ov = lambda v, w: sum(max(0, min(b, y) - max(a, x)) for a, b in v for x, y in w); core = {}
+    for s_ in on:
+        d_ = np.zeros(L[s_] + 1, int)
+        for o in S & set(on[s_]):
+            for a, b in on[s_][o]: d_[a] += 1; d_[b] -= 1
+        core[s_] = np.cumsum(d_)[:-1] >= HALF * (len(S) - 1)
+    for m in {m for M in on.values() for m in M} - S:
+        s_ = max((x for x in on if m in on[x]), key=lambda x: (nb(on[x][m]), x)); I = on[s_][m]
+        mine = [x for x in on if m in on[x]]
+        if max(core[x].sum() for x in mine) < TXALN or sum(int(core[x][a:b].sum()) for x in mine for a, b in on[x][m]) >= HALF * sum(nb(on[x][m]) for x in mine): continue   # (a), over every seed it aligns to
+        if L[s_] - nb(I) < TXALN: continue                      # it covers that seed (all but under 500 bases): not a part
+        X = [w for o, w in on[s_].items() if o != m and ov(w, I) >= HALF * nb(I)]
+        if X and 2 * sum(nb(w) - ov(w, I) >= TXALN for w in X) < len(X): out.add(m)                         # (b)
+    return out
 
 def tight(A, mem):                                              # row 2124: at least half of the members have another member starting within TIGHT on the contig
     n = k = 0
@@ -384,6 +392,20 @@ def surplus(sp, ages, gencode, specs):                          # row 2115: spec
     print(f'S1 other-gene rows with the family name {tot["other", "named"]} of {tot["other",]} ({tot["other", "named"] / max(1, tot["other",]):.3f}, bar 0.50)')
     print(f'S2 human no-gene rows with a GENCODE gene of the family name {tot["S2", "named"]} of {tot["S2",]} ({tot["S2", "named"] / max(1, tot["S2",]):.3f}, bar 0.50); any GENCODE gene {tot["S2", "gene"]}')
 
+def famgraph(sp, ages, rows, out, fam):                         # goal step 5: one variation graph from the counted rows (member + whole) of a copy table
+    import pysam, gene_graph
+    A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); G = {x[0]: pysam.FastaFile(x[1]) for x in sp}; comp = str.maketrans('ACGTN', 'TGCAN'); pg = {tuple(q.split('|', 1)) for q in partners(age_dir(ages, fam))}
+    mem = {(c[1], c[2]) for c in (l.rstrip('\n').split('\t') for l in list(open(os.path.join(age_dir(ages, fam), 'copies.tsv')))[1:])} - pg
+    R = [c for c in (l.rstrip('\n').split('\t') for l in list(open(rows))[1:]) if c[12] in ('member', 'whole')]; loci = {}; got = set()
+    for i, c in enumerate(R):
+        t, ctg, st = c[0], c[1], c[4]; a, b = map(int, c[9].split('-')); gs = [g for g in c[10].split(',') if (t, g) in mem]; span = gene_index({g: A[t][g] for g in gs})[2]
+        a, b = min([a] + [span[g][1] for g in gs]), max([b] + [span[g][2] for g in gs]); seq = G[t].fetch(ctg, a, b).upper(); got |= {(t, g) for g in gs}   # widened to the members' spans, so their transcripts lie inside
+        loci[f'{t}.{i}'] = (seq if st == '+' else seq.translate(comp)[::-1], {f'{g}|{tx}': sorted((x - a, y - a) if st == '+' else (b - y, b - x) for x, y in ex) for g in gs for tx, ex in A[t][g]['tx'].items()})
+    s = gene_graph.build(out, loci); want = sum(len(A[t][g]['tx']) for t, g in mem); kc = collections.Counter(c[12] for c in R)
+    print(f'{fam} graph from rows: counted rows {len(R)} (member {kc["member"]}, whole {kc["whole"]}); members with a row {len(got)} of {len(mem)}; member transcripts in the graph {s["transcripts"]} of {want} ({s["transcripts"] / max(1, want):.3f}, bar 0.99); '
+          f'graph {s["graph_bp"]} bp, longest row {s["longest_locus"]} bp, ratio {s["graph_bp"] / s["longest_locus"]:.2f} (bar 1.5 for a recent expansion); junctions {s["junctions"]}')
+    json.dump(dict(rows=len(R), members=[len(got), len(mem)], tx=[s['transcripts'], want], graph_bp=s['graph_bp'], longest=s['longest_locus']), open(os.path.join(out, 'graph.json'), 'w'))
+
 def yoo_(yoo, sp, specs):                                       # row 2124: Yoo's per-copy gene rows against member-query tables; specs = [(family, rows.tsv)]
     Y = [l.rstrip('\n').split('\t') + [''] * 30 for l in open(yoo)]; tags = {'panTro': 'PTR', 'panPan': 'PPA', 'gorGor': 'GGO'}; G = {x[0]: x[1] for x in sp}; T = {}
     for f, path in specs: T[f] = [dict(t=c[0], ctg=c[1], iv=tuple(map(int, c[9].split('-'))), kind=c[12]) for c in (l.rstrip('\n').split('\t') for l in list(open(path))[1:])]
@@ -531,11 +553,12 @@ def selftest():
     G = [(900, 'c', 0, 3000), (800, 'c', 0, 10000), (700, 'c', 20000, 23000), (600, 'c', 0, 30000)]; assert [c[2:4] for c in pick(G, True)] == [(0, 10000), (20000, 23000)] and [c[2:4] for c in pick(G)] == [(0, 3000), (20000, 23000)]   # the longer takes one row's place, not two
     G = [(900, 'c', 0, 3000, 0, 0, 0, 'a'), (850, 'c', 0, 6000, 0, 0, 0, 'd'), (800, 'c', 3000, 6000, 0, 0, 0, 'b')]   # a two-copy candidate between two single copies
     assert [c[2:4] for c in pick(G, True)] == [(0, 6000)] and [c[2:4] for c in pick(G, 'two')] == [(0, 3000), (3000, 6000)] and len(pick(G, 'cap', {'a': 3000, 'd': 3000, 'b': 3000})) == 2 and len(pick(G, 'cap', {'a': 3000, 'd': 6000, 'b': 3000})) == 1
-    with tempfile.TemporaryDirectory() as d:                             # seeds s1, s2, s3; s1 carries a part (2000-3000) the others lack; member p aligns only there
-        open(d + '/seeds.fa', 'w').write('>s1\nA\n>s2\nA\n>s3\nA\n'); open(d + '/copies.tsv', 'w').write('h\n' + ''.join(f'F\t{t}\t{g}\n' for t, g in (('s', 'x'), ('T', 'p'), ('T', 'm'))))
+    with tempfile.TemporaryDirectory() as d:                             # seeds s1 = family part (0-2000) + partner part (2000-3000), s2 and s3 = family part; p1-p3 cover only the partner part
+        open(d + '/seeds.fa', 'w').write('>s1\nA\n>s2\nA\n>s3\nA\n')
         P = lambda q, ql, qs, qe, t, tl, ts, te: '\t'.join(map(str, [q, ql, qs, qe, '+', t, tl, ts, te, te - ts, te - ts, 60])) + '\n'
-        open(d + '/hits.paf', 'w').write(P('s2', 2000, 0, 2000, 's1', 3000, 0, 2000) + P('s3', 2000, 0, 2000, 's1', 3000, 0, 2000) + P('s2', 2000, 0, 2000, 's3', 2000, 0, 2000) + P('T|p', 900, 0, 900, 's1', 3000, 2050, 2950) + P('T|m', 900, 0, 900, 's1', 3000, 100, 1000))
-        assert partners(d) == {'T|p'}, partners(d)
+        open(d + '/pairs.paf', 'w').write(P('s2', 2000, 0, 2000, 's1', 3000, 0, 2000) + P('s3', 2000, 0, 2000, 's1', 3000, 0, 2000) + P('s2', 2000, 0, 2000, 's3', 2000, 0, 2000) + ''.join(P(f'T|p{i}', 900, 0, 900, 's1', 3000, 2050, 2950) for i in (1, 2, 3))
+                                        + P('T|m', 1900, 0, 1900, 's1', 3000, 50, 1950) + P('T|f', 3000, 0, 3000, 's1', 3000, 0, 3000) + P('T|frag', 700, 0, 700, 's1', 3000, 100, 800))
+        assert partners(d) == {'T|p1', 'T|p2', 'T|p3'}, partners(d)   # m and the fragment lie on core bases; f covers the seed
     assert tight({'T': {'a': dict(contig='c', tx={'t': [(0, 100)]}), 'b': dict(contig='c', tx={'t': [(5000, 5100)]}), 'c': dict(contig='c', tx={'t': [(900000, 900100)]})}}, {'T': ['a', 'b', 'c']}) and not tight({'T': {'a': dict(contig='c', tx={'t': [(0, 100)]}), 'b': dict(contig='c', tx={'t': [(50000, 50100)]})}}, {'T': ['a', 'b']})
     assert auc([3, 2], [1, 2]) == 0.875 and orf('CCATGAAATTTTAGATGTAA') == 3
     print('blocks_units selftest ok')
@@ -552,5 +575,6 @@ if __name__ == '__main__':
     elif a[0] == 'famrows': famrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], *(a[5:6] or [None]), core='long' if '@corelong' in a[4] else '@core' in a[4], grow='cap' if '@growcap' in a[4] else 'two' if '@growtwo' in a[4] else 'auto' if '@auto' in a[4] else '@nogrow' not in a[4], clean='@clean' in a[4])
     elif a[0] == 'surplus': surplus([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], [x.split('=', 2) for x in a[4:]])
     elif a[0] == 'yoo': yoo_(a[1], [(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[2]) if l.strip() and not l.startswith('#')], [x.split('=', 1) for x in a[3:]])
+    elif a[0] == 'famgraph': famgraph([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4], a[5])
     elif a[0] == 'annunits': annunits(a[1].split(','), a[2:])
     elif a[0] == 'age': age_(a[1], [x.split('=', 1) for x in a[2].split(',')])

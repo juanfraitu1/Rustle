@@ -45,3 +45,25 @@ G2b counts setting aside as success, so it can pass while G2 fails; both are rep
 of ONE query, not of a consensus. The partner rule cannot flag a partner that at least half of the seeds carry
 (RANBP2 in RGPD). The spacing rule was read from CT47A, USP17L and GAGE. The Yoo genes are designed-on for the row
 rule (row 2110). Nothing here feeds the family definition.
+
+## Amendment 1 (2026-12-04, before any valid run of the partner rule)
+**First run (job 4548936) is void for everything that uses `@clean`.** The code read seed-against-seed alignments
+from `hits.paf`, which keeps a seed's self hit and drops most others (POTE: 12 of them, against 96 in `pairs.paf`),
+so no seed base was core and every non-seed member was flagged (CTAGE 59 of 67, GOLGA8 168 of 186). The self-test
+did not catch it because its fixture put the seed pairs into the wrong file as well. Found from the output, fixed
+(`pairs.paf`), self-test corrected.
+What that run did show and is unaffected (no partner rule involved): on the four unseen families the rule of row
+2114 reaches 479 of 517 members and the default 500; FAM90A already has 84 of 153 rows with two members under the
+rule of row 2114. So **G3's first half is known to fail before the valid run**; it stays as registered.
+
+**Rule 1 as registered then over-flagged on the designed-on families** (POTE 123 of 159 with 29 POTE-named genes,
+NPIP 76 of 152): seeds of different subfamilies do not align to each other, so little of a seed is core. The rule
+was changed twice on the sixteen designed-on families, judged by the family name in the annotation; the four
+unseen families and the Yoo genes were not run with any of these versions. **Rule 1, final:** a member is flagged
+when BOTH hold: (a) over all seeds it aligns to, under half of its aligned seed bases are core, and one of those
+seeds has >= 500 core bases; (b) on the seed it aligns to most it leaves >= 500 bases uncovered, and under half of
+the other members covering its part extend >= 500 bases beyond that part. Alignments from `pairs.paf`.
+On the sixteen designed-on families this flags 133 of 1,855 members, 12 of them family-named: POTE 83 (actin), PMS2
+15, NPIP 19 (9 NPIP-named), NBPF 8 (profilin, NOTCH2NL-like), GOLGA8 4, RGPD 3, TBC1D3 1; none in nine families.
+Also fixed: the row-against-row alignment file is no longer reused between runs in the same folder.
+Claims, bars and families unchanged. The judged run is job 2 below.
