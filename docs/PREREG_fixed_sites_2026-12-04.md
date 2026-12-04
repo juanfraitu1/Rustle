@@ -86,3 +86,18 @@ Reported, no bar:
 Predictions: under 40% called: WRONG (58%). F.contested NO DIFFERENCE on both: wrong on CHM13 (HURTS, -66 against my
 -20 to +40), right on HG01106 paternal. C.fixed NO DIFFERENCE on both: wrong on CHM13 (HURTS). I.fixed: right.
 `.everyread` worse than `.contested`: right on CHM13, WRONG on HG01106 paternal (F232).
+
+## Follow-up registered 2026-12-04, before looking: why calls break right primaries (hand check, no bar)
+Seen so far, from the copy tables only: F286 is a tandem array on chr7 whose inner copies have ARRAY rows (no copy-level
+place), and the table knows 2 of its 4 places; F153 has 5 places, all known. No read looked at.
+Every read broken by F.everyread (both references, all panel families; F286 and F153 listed) gets one cause:
+- **D, the true place is not in the table**: no origin copy of the read has a copy-level place (RIGHT) that >= 8
+  haplotypes carry. The call could only name another place.
+- **A, HG002 differs from the panel**: the true place is in the table, and HG002's own copy model there, run through
+  the same caller, is called to the place the read was called to.
+- **B, the read, not the copy**: the true place is in the table and HG002's own copy is called to its own place or
+  gets no call, yet the read is called elsewhere (alignment to the anchor, coverage of the read, isoform).
+Prediction: F286 nearly all D. F153 mostly A. Over all families D is the largest class.
+What each would mean: D -> the caller must abstain when the family has places it does not know (repairable, testable
+on these data); A -> the panel is too small or the site moves between places (not repairable with 17 haplotypes);
+B -> the caller itself is at fault.

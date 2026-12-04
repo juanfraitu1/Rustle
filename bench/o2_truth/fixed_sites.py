@@ -88,6 +88,8 @@ def run(refs, cpdir, famdir, out, fams, *targets):
             if len(set(const.values())) >= 2: fixed[c] = const
             elif any(len(v) > 1 for v in kn.values()): nhap += 1
             else: nthin += 1
+        with open(f'{d}/places.tsv', 'w') as o:           # place, copy models placed there, fixed sites where it is constant
+            for pl, n in collections.Counter(k[2] for k in keys).items(): o.write(f'{pl}\t{n}\t{sum(pl in v for v in fixed.values())}\n')
         Rd = paf(f'{d}/anchor.fa', f'{famdir}/{fam}/reads.fa', f'{d}/reads.paf'); nat = ncall = 0
         ids = dict(l.split() for l in open(f'{famdir}/{fam}/ids.tsv')) if os.path.exists(f'{famdir}/{fam}/ids.tsv') else {}   # pools rename reads
         for q, cols in Rd.items():
