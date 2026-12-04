@@ -124,6 +124,15 @@ def score(name, a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_c
                 mv += 1; k = cls(q, asg[q]); fx += K0[q] != 'RIGHT' and k == 'RIGHT'; br += K0[q] == 'RIGHT' and k != 'RIGHT'
             r0 = sum(K0[q] == 'RIGHT' for q in v); n0 = len(v) - r0; net = fx - br
             print(lab, s, len(v), r0, r0 + net, mv, fx, br, net, n0, verdict(fx, br, n0), sep='\t')
+    print('# per family (reported, no bar): arm, family, half of the panel, reads, not right under the primary, moved, fixed, broken; families with >= 5 fixed + broken')
+    for lab, asg in A.items():
+        T = collections.defaultdict(collections.Counter)
+        for q in scored:
+            t = T[FAM[q]]; t['n'] += 1; t['n0'] += K0[q] != 'RIGHT'
+            if q not in asg or asg[q] == g0.get(q): continue
+            k = cls(q, asg[q]); t['mv'] += 1; t['fx'] += K0[q] != 'RIGHT' and k == 'RIGHT'; t['br'] += K0[q] == 'RIGHT' and k != 'RIGHT'
+        for f, t in sorted(T.items(), key=lambda x: -(x[1]['fx'] + x[1]['br'])):
+            if t['fx'] + t['br'] >= 5: print('fam', lab, f, 'gain' if f in gain else 'control' if f in ctrl else 'other', t['n'], t['n0'], t['mv'], t['fx'], t['br'], sep='\t')
 
 def verdict(fixed, broken, n0):
     """registered: HELPS = net gain >= 10% of the reads the primary places wrongly and fixed >= 2 x broken; HURTS = net loss

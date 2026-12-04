@@ -78,6 +78,8 @@ Result of D widened (row 2055, 2026-12-02): on all 16 scorable HG002 families (f
 Order suggested now: C or D (new data or a Strainy install). C and D need new data or a new tool install. C and D need new data
 or a new tool install.
 
+Result on the truth by place (row 2102, 2026-12-04): Strainy 1.2, the port and IsoCon's clustering, each cluster named by its clear reads, do not beat the primary on CHM13 or HG01106 paternal (port: 68 fixed / 104 broken and 100 / 29); named with the truth, Strainy and the port pass the bar on CHM13 only. Winnowmap hurts on CHM13 and helps on HG01106 paternal through one family (HLA-DRB). `docs/PREREG_three_methods_2026-12-04.md`.
+
 ## What can be said today
 
 Clustering is useful for detecting and describing sequences that differ from the reference, and for cleaning them with a family

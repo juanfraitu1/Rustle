@@ -34,6 +34,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 |---|---|---|---|
 | [`PREREG_four_claims_2026-12-04.md`](PREREG_four_claims_2026-12-04.md) | PREREG rows 2096-2099: four ways to say more than "the primary", none of them re-placing a read (2026-12-04) | 2026-12-04 | register ×4, memory ×1 |
 | [`PREREG_panel_vote_2026-12-04.md`](PREREG_panel_vote_2026-12-04.md) | PREREG row 2101: a vote across separately mapped references (2026-12-04) | uncommitted | register ×1 |
+| [`PREREG_three_methods_2026-12-04.md`](PREREG_three_methods_2026-12-04.md) | PREREG row 2102: Winnowmap, Strainy-style correlation clustering and IsoCon's clustering as ways to place multi-copy rea | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_panel_vote_ceiling_2026-12-04.md`](PREREG_panel_vote_ceiling_2026-12-04.md) | PREREG row 2100: the ceiling of a vote across separately mapped references (2026-12-04, step 0) | 2026-12-04 | register ×1 |
 | [`GOAL_assignment_method_2026-12-03.md`](GOAL_assignment_method_2026-12-03.md) | GOAL: one method the advisor can read and the pipeline can run (written 2026-12-03 for `/goal`) | 2026-12-03 | register ×1, memory ×1 |
 | [`GOAL_close_assembly_2026-12-03.md`](GOAL_close_assembly_2026-12-03.md) | GOAL: is a close assembly enough to place a family's reads? (written 2026-12-03 for `/goal`) | 2026-12-03 | register ×1, memory ×2 |

@@ -3,7 +3,7 @@
 Registered before any count. `bench/o2_truth/three_methods.py` (self-test passes), workspace `~/ws/r2102_advisor_three_methods`.
 
 ## Current state
-Registered, job not yet scored. Outcome goes below under "Outcome" and into the register.
+RUN 2026-12-04 (jobs 4545481; per-family tables scored again with the same script, `*.fam.txt`). See "Outcome" at the end.
 
 ## Why
 The advisor holds that (1) correlation clustering as in Strainy, (2) the clustering IsoCon does, or (3) Winnowmap2 in
@@ -73,3 +73,38 @@ S and C; I do not know for IsoCon.
 One individual's reads. Clustering arms on 32 families, not the sample. One setting per tool, the tool's defaults or
 the settings of the earlier rows; no grid. Strainy is built for long genomic reads and is run outside that. The vote
 is one naming rule; the oracle arms bound the others. Inside a tandem array right = the right array.
+
+## Outcome (2026-12-04)
+S0 HOLDS (125,509 scored, 124,828 right). Tools: IsoCon 32 of 32 families (under 2 min each), Strainy 32 of 32 (no variant
+site in 17), port 161 s. Clusters: Strainy 60 (16,565 reads), port 127 (21,829), IsoCon 1,428 candidates (18,589).
+
+| arm (verdict scope) | CHM13: fixed / broken, net, verdict | HG01106 paternal: fixed / broken, net, verdict | better on both |
+|---|---|---|---|
+| W1 Winnowmap (all; n0 681 / 4,073) | 119 / 2,678, -2,559, HURTS | 2,146 / 400, +1,746, HELPS | no |
+| W2 Winnowmap2 method on (all) | 213 / 670, -457, HURTS | 2,314 / 555, +1,759, HELPS | no |
+| S Strainy `vote.contested` (panel; n0 649 / 2,762) | 15 / 57, -42, NO DIFFERENCE | 13 / 287, -274, NO DIFFERENCE (0.2 reads short of HURTS) | no |
+| C port `vote.contested` (panel) | 68 / 104, -36, NO DIFFERENCE | 100 / 29, +71, NO DIFFERENCE | no |
+| I IsoCon `vote.contested` (panel) | 33 / 113, -80, HURTS | 40 / 282, -242, NO DIFFERENCE | no |
+
+No method is better on both references. Our method equals P by construction (not a result).
+
+Reported, no bar:
+- **Winnowmap's two verdicts are one family.** F232 (HLA-DRB, 4,931 reads): on CHM13 W1 moves 2,168 reads from the copy at
+  HG002's place (chm_01062) to the other copy (chm_01061), breaking 2,164; on HG01106 paternal it moves 2,072 reads the
+  other way and fixes 2,050. On both references Winnowmap's primary has the LOWER alignment score (AS 755 v 763; 836 v 852)
+  and on HG01106 more differences (NM 61.5 v 55.4); which copy is at the right place differs between the references
+  (`f232_look.py`). Without F232, after the fact: W1 106 / 514 (-408, HURTS) and 96 / 198 (-102, NO DIFFERENCE); W2
+  200 / 526 (-326, HURTS) and 174 / 483 (-309, HURTS).
+- `vote.everyread`: S -291 / -616, C -132 / +48, I -361 / -524. IsoCon `consensus.contested` -11 / -68.
+- Oracle naming, contested reads: CHM13 S +72 (105 / 33, HELPS), C +75 (101 / 26, HELPS), I +63 (NO DIFFERENCE);
+  HG01106 paternal S -120, C +94, I -23 (all NO DIFFERENCE). Oracle, every read, HG01106 paternal: S +1,354, C +2,287,
+  I +1,714: the clusters hold the HLA-DRB reads together, and no truth-free rule names their place.
+- IsoCon breaks reads in control families (29 on CHM13, F114 27).
+
+Predictions: W1 / W2 wrong in size and, on HG01106 paternal, in sign (I gave -30 to -120). S and C `vote.contested`
+right; I wrong on CHM13 (HURTS). `vote.everyread` HURTS for S and I: right on CHM13. Oracle under the bar for S and C:
+WRONG on CHM13 (both pass, by 7 and 10 reads), right on HG01106 paternal.
+
+Reading: grouping reads is not the missing step, naming the group's place is, and the reads do not carry the place
+(it is defined by the flanks in the individual's genome). Page: https://claude.ai/artifact/Ne7kkhKm3rD7hGnNsKRqfj
+(source workspace `pages/three_methods_2026-12-04/index.html`).
