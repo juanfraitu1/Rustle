@@ -34,3 +34,38 @@ members reached, rows with two members, age AUC; how many members have a core sm
 The rule was designed on seven families after seeing their surplus; two unseen families are a small test. Core
 exons need other members: a fusion that most of a subfamily shares stays core. A family name is homology-based
 naming, not copy-level truth. Nothing here feeds the family definition.
+
+## Result (job 4548437, 39 min; `r2116_core_exons/{plain,core}_FAMILY/rows.tsv`, `surplus_unseen.log`, `surplus_seven.log`)
+Members by row 2082's rule: POTE 159, RGPD 67. Judged pool, rows counted once:
+
+| | rows | with a member | other gene | no gene |
+|---|---|---|---|---|
+| plain | 499 | 225 | 134 | 140 |
+| core exons | 507 | 226 | 131 | 150 |
+
+- **F1 FAILS:** 281 rows without a member with core exons, 274 plain. No reduction; I predicted at most half.
+- **F2 HOLDS:** 211 of 226 members in a row built without their own genome (0.934; plain 212). Tandem separation
+  and age stay above their bars (POTE age AUC 0.835, RGPD 0.716; plain 0.859, 0.825).
+- **F3 FAILS:** 2 of 131 other-gene rows carry the family name (0.015; predicted 0.6). Human no-gene rows: all 43 are
+  a GENCODE gene, 3 with the family name.
+
+**Why.** The foreign sequence is inside the member list, where the row rule cannot reach it. Row 2082's member rule
+(transcript against seed transcripts) took 16 actin genes (ACTB, ACTA1, ACTG1 of the six genomes) into POTE through
+the POTE-actin transcripts, and RANBP2 into RGPD. POTE then falls into 14 subfamilies whose exons are almost all
+core (570,649 of 602,018 bases), and 85 of its other-gene rows are unnamed pseudogenes; in RGPD the GCC2 part is
+shared by nearly every member, so it is core (the limit stated beforehand). The rule only acts where a minority of
+a subfamily carries the foreign part.
+
+**The seven designed-on families (description).** Unchanged within a few rows, except NPIP: its core is 327,906 of
+828,318 exon bases. There the other-gene rows fall from 143 to 84 and the human no-gene rows that are an NPIP gene
+in GENCODE rise from 13 to 26 of 30, but the members reached without the own genome fall from 132 to 109 of 152 and
+the rows grow from 496 to 607 (bonobo no-gene rows 98 to 206). Pooled over the seven: family name on other-gene
+rows 74 of 248 (plain 82 of 307), human no-gene rows named 50 of 76 (plain 37 of 77).
+
+**Reading.** Core exons are not the fix and are not adopted; `@core` stays an opt-in switch. The surplus rows have
+two sources that this row separates: (1) fusion partners and parent genes that the transcript-based member rule
+already counts as members (actin in POTE, RANBP2 in RGPD, PKD1P-NPIP, USP6): a property of the member list;
+(2) relatives the annotation names differently or not at all. What the table supports as it stands: rows with a
+member (reach, tandem separation, age), and whole no-gene rows with transcripts as candidates.
+Not done: cleaning the member list (a member must share exons with the seeds' own subfamily, or fusions are
+flagged): that touches how members are defined and is the user's decision; why NPIP loses members under core exons.
