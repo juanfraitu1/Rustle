@@ -4,7 +4,9 @@ Makova 2024 run on the proteins of tools/transcript_proteins.py, set against the
 
     protein_families.py PREFIX OUT [THREADS]        (PREFIX.gtf / .faa / .tsv of transcript_proteins.py; blastp on PATH)
 
-Unit = a locus of an RNA family (the clusters table), or a gene_id outside the families; its protein = the longest
+Unit = transcripts whose coding regions share bases on the same strand (single linkage): one gene, however many
+gene_ids the assembly gave it (a gene_id as the unit made 8 of 20 sampled "protein families" one gene with itself).
+A unit with a transcript in a locus of an RNA family (the clusters table) is that locus. Its protein = the longest
 among its transcripts. Edge = a blastp hit (e <= 1e-5) of >= 50 % identity whose alignment covers >= 35 % of the
 longer protein; protein family = connected component (single linkage, as Yoo's transitive closure).
 Reported twice: proteins of every frame source, and without `open_frame` (many are chance frames of non-coding RNA).
@@ -15,18 +17,36 @@ def main(prefix, out, threads='8'):
     fam = {}; src = {}
     for l in list(open(prefix + '.tsv'))[1:]:
         x = l.rstrip('\n').split('\t'); fam[x[0]] = (x[1], x[2])
-    unit = {}
+    unit = {}; cds = collections.defaultdict(list); par = {}
+    def find(u):
+        while par.setdefault(u, u) != u: par[u] = par[par[u]]; u = par[u]
+        return u
     for l in open(prefix + '.gtf'):
         f = l.split('\t')
-        if len(f) > 8 and f[2] == 'transcript':
-            t = re.search(r'transcript_id "([^"]+)"', f[8]).group(1); src[t] = re.search(r'frame_source "([^"]+)"', f[8]).group(1)
-            unit[t] = fam[t][0] + '|' + fam[t][1] if t in fam else 'gene|' + re.search(r'gene_id "([^"]+)"', f[8]).group(1)
+        if len(f) < 9: continue
+        t = re.search(r'transcript_id "([^"]+)"', f[8]).group(1)
+        if f[2] == 'transcript': src[t] = re.search(r'frame_source "([^"]+)"', f[8]).group(1)
+        elif f[2] == 'CDS': cds[f[0], f[6]].append((int(f[3]), int(f[4]), t))
+    for v in cds.values():                                      # sweep: coding pieces that overlap join their transcripts
+        v.sort(); end, cur = -1, None
+        for a, b, t in v:
+            if a <= end: par[find(t)] = find(cur)
+            else: cur = t
+            end = max(end, b) if a <= end else b
+    comp = collections.defaultdict(list)
+    for t in list(par): comp[find(t)].append(t)
+    for r, ts in comp.items():
+        loci = collections.Counter(fam[t][0] + '|' + fam[t][1] for t in ts if t in fam)
+        for t in ts: unit[t] = loci.most_common(1)[0][0] if loci else 'gene|' + min(ts)
+    with open(out + '.units.tsv', 'w') as o:
+        for t, u in unit.items(): o.write(f'{t}\t{u}\n')
     seq, k = collections.defaultdict(str), None
     for l in open(prefix + '.faa'):
         if l[0] == '>': k = l[1:].split()[0]
         else: seq[k] += l.strip().rstrip('.*')
     best = {}                                                   # unit -> its transcript with the longest protein, per source set
     for t, s in seq.items():
+        if t not in unit: continue
         for tag in ('all', 'no_open'):
             if tag == 'no_open' and src[t] == 'open_frame': continue
             if len(s) > len(seq.get(best.get((tag, unit[t])), '')): best[tag, unit[t]] = t

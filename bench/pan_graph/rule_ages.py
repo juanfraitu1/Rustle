@@ -2,6 +2,7 @@
 """Row 2125: are the families of the protein rule older than those of the RNA rule? DNA identity between member pairs.
 
     rule_ages.py PREFIX PFAM.no_open.tsv GENOME.fa ANNOTATION.gff3[.gz] OUT [THREADS]
+    rule_ages.py rescore OUT.pairs.tsv PFAM.no_open.tsv NEW_PFAM.units.tsv      (amendment 1)
     (PREFIX.gtf / .tsv of tools/transcript_proteins.py, PFAM of protein_families.py; minimap2 on PATH, python with pysam)
 
 Unit = a locus of an RNA family or a gene outside them (protein_families.py). Its sequence = the spliced transcript
@@ -76,4 +77,18 @@ def main(prefix, pfam, genome, ann, out, threads='8'):
         U = [u for u in loc[g] if g != 'rna_noprot' or u not in pf]; c = sum(map(coding, U))
         print(f'{g:13s} loci {len(U):6d}{" (those without a protein)" if g == "rna_noprot" else ""}  overlapping an annotated protein-coding gene {c} ({c / max(1, len(U)):.3f})')
 
-if __name__ == '__main__': main(*sys.argv[1:])
+def rescore(pairs, old_pfam, units):                            # amendment 1: drop the pairs that are one gene under two gene_ids
+    rep = {l.split('\t')[0]: l.split('\t')[2] for l in list(open(old_pfam))[1:]}; new = dict(l.rstrip('\n').split('\t') for l in open(units))
+    by = collections.defaultdict(list); drop = collections.Counter()
+    for l in list(open(pairs))[1:]:
+        g, a, b, i, _ = l.rstrip('\n').split('\t'); na, nb = new.get(rep.get(a)), new.get(rep.get(b))
+        if na and na == nb: drop[g] += 1; continue
+        by[g].append(None if i == 'none' else float(i))
+    for g in ('both', 'protein_only', 'rna_unlinked', 'rna_noprot'):
+        v = by[g]; al = sorted(x for x in v if x is not None); n = max(1, len(v))
+        print(f'{g:13s} pairs {len(v):6d} (dropped as one gene {drop[g]})  aligned {len(al) / n:.3f}  identity >= 0.90: {sum(x >= 0.9 for x in al) / n:.3f}  >= 0.95: {sum(x >= 0.95 for x in al) / n:.3f}  median of the aligned {al[len(al) // 2] if al else float("nan"):.3f}')
+        h = [0] * 7                                             # none, <0.80, 0.80-, 0.85-, 0.90-, 0.95-, 0.99-
+        for x in v: h[0 if x is None else 1 if x < 0.8 else 2 if x < 0.85 else 3 if x < 0.9 else 4 if x < 0.95 else 5 if x < 0.99 else 6] += 1
+        print(f'   histogram none / <0.80 / 0.80 / 0.85 / 0.90 / 0.95 / 0.99+: {h}')
+
+if __name__ == '__main__': (rescore if sys.argv[1] == 'rescore' else main)(*[x for x in sys.argv[1:] if x != 'rescore'])
