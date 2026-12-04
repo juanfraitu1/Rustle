@@ -49,3 +49,17 @@ genes the table is clean (CT47A, XAGE, SPATA31). So row 2114's member reach and 
 count does not count copies. Candidates worth a look are the whole rows with transcripts: about 60 across the apes.
 Not done: any fix (dropping fusion members as queries, or requiring exon share against the family's shared exons
 only) would be a new registered row; the named rows were not checked for why the family rule left them out.
+
+## Addendum, description (user: "ok lets check for that"): why the family rule left the named relatives out
+`r2115_surplus_rows/why_named.py`, `why_named.log`; no claim. The 82 named rows hold 84 genes. The member rule of row
+2082 (`copy_age.py`) asks for an alignment of the gene's longest transcript to a seed transcript of >= 500 bases and
+>= half of the shorter one. Against that rule:
+- **29 have no alignment to a seed at all** (minimap2 asm20): another subfamily, too far from the seeds. CT47C1 against
+  the CT47A seeds (5 of 5), GOLGA6A-like genes against the GOLGA8 seeds (11), NPIP 8, GOLGA6L 3, TBC1D3 2.
+- **24 align over less than half of the shorter transcript:** partial relatives and fusions (NPIP 14, e.g.
+  PDXDC2P-NPIPB14P; GOLGA6L 4, GOLGA8 3, TBC1D3 3).
+- **18 have a transcript under 500 bases, 13 an alignment under 500 bases:** 25 of these 31 are XAGE, whose
+  transcripts are 330-800 bases; the 500-base floor cuts a short-gene family.
+Reading: the member rule is bounded by the seeds' subfamily (asm20) and by a fixed 500-base floor. The genome rows
+reach across subfamilies because the queries are members of all six genomes. Both are properties of row 2082's
+member list, not of the `families` stage, and nothing here changes either.
