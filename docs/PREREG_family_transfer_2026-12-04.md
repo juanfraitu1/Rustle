@@ -59,4 +59,4 @@ One run per sample; WTC11 replicates are not independent individuals; HG002 on C
 confidence intervals; the findable set depends on the read depth of each sample.
 
 ## Current state
-Registered; jobs submitted 2026-12-04. No count yet.
+Registered. Jobs 4545622-4545625 were submitted on 2026-12-04 and CANCELLED the same day before they started (held by the account's node limit; the user is requesting more compute time). Nothing ran, no count exists. To resume: `cd $W/r2104_family_transfer && for g in a1 hg kb "or wtc1 wtc2 wtc3"; do sbatch -J r2104_${g%% *} run.sbatch $g; done`.
