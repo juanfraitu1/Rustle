@@ -60,3 +60,37 @@ rule on eleven families; it changes one family clearly (NPIP: a third fewer rows
 row a true NPIP gene) and NBPF slightly. It does not make the surplus a copy count: NPIP still has 294 no-gene rows,
 most in bonobo and chimpanzee, with nothing to check them against. Not made the default; that is the user's call.
 Not done: why NBPF and NUTM2 are under 0.90 with every rule; the bonobo NPIP rows.
+
+## Addendum, description (user: "lets check why NBPF and NUTM2 stay under 0.90 with every rule, and the bonobo NPIP rows")
+`r2118_core_order/why3.py`, `why3.log`; no claim, no new alignment.
+
+**NBPF and NUTM2 members not reached without their own genome (plain rule).**
+- NBPF, 33 of 122: for **27** a candidate row from another genome's member holds the member, and a different row was
+  kept at the place (NBPF11, 12, 14, 15, 26: genes of 40-114 kb); 5 are aligned over less than half of their span by
+  other genomes (gene models of 130-550 kb, e.g. chimpanzee NBPF7P 548 kb); 1 is covered by several rows, none alone.
+- NUTM2, 7 of 58: 4 aligned over less than half of their span (3 of them not NUTM2 by name: member-list
+  contamination), 3 with a candidate that holds them and another row kept.
+- So the alignments reach these members (30 of 40 have a candidate that holds them). They are lost in the keeping
+  step: a candidate is dropped when it overlaps a kept row by half of the SHORTER of the two, so a long candidate
+  that contains a kept shorter row goes, and the member is then not half inside any kept row. The same mechanism as
+  NPIP under core exons, now under the plain rule and in long genes.
+- Member lists: 11 of 122 NBPF members are not NBPF by name (profilin-1-like 5, NOTCH2NL-like 2), 6 of 58 in NUTM2.
+
+**Bonobo NPIP rows with no gene (core exons in the plain order): 172 of 238 rows.**
+- They are short pieces inside the NPIP arrays, not new places: 167 lie on one chromosome (NC_073267.2, bonobo
+  chromosome 18, where 41 of the 45 member rows are), 107 within 50 kb of a row with a member, 39 more within 1 Mb.
+  Median length 6.3 kb against 19.3 kb for rows with a member.
+- "No gene" overstates it: 142 of the 172 touch exons of an annotated gene, 69 of them exons of a gene described
+  as NPIP or of a member, but with under half of that gene's exon bases at the place, which is the table's test
+  for "a gene there". Others touch uncharacterized LOC genes, polycystin-1-like (6), an eIF gene (8).
+- All 172 are also found without bonobo queries (98 best explained by a bonobo member, 62 by a chimpanzee one).
+  Nearest-row identity is very high (median 0.9988; 75 rows have no pair of 5,000 columns: too short).
+- Touching no annotated exon at all: **30 rows**, 18 with >= 0.9 of the core exons, 1 with assembled transcripts,
+  12 within 50 kb of a member row. Across all 172: 109 whole, 26 with transcripts, 24 both.
+- 93 of the 172 are no-gene rows in the plain table too; 79 appear only with core exons (median core 1.5 kb of
+  exon bases per member, so half a core is a small target).
+Reading: the bonobo surplus is mostly the dense NPIP array cut into extra short rows beside and inside annotated
+genes, not 172 unannotated copies. An upper bound for unannotated copies there is the 30 rows touching no exon;
+one has a transcript.
+Not done: a keeping rule that does not let a short row displace a long one (new registered row); a "gene there"
+test that counts partial overlap with a member.
