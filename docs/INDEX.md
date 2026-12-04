@@ -2,11 +2,11 @@
 
 Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or archiving a document. Archived files keep their names; only the directory changed, so grepping a filename still finds it. Verdicts of archived studies are in the register rows that cite them; pre-registrations are kept verbatim (the commit that introduced each one is the proof it preceded the result).
 
-## Living documents (21, undated, maintained in place)
+## Living documents (22, undated, maintained in place)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
-| [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-12-04 | memory ×5 |
+| [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-12-05 | memory ×5 |
 | [`AUDIT_ROUNDS_2026-11.md`](AUDIT_ROUNDS_2026-11.md) | Audit rounds, November 2026 (ponytail-audit, goal: 100 rounds) | 2026-12-03 | memory ×3 |
 | [`DATA.md`](DATA.md) | Datasets — what they are, where they came from, how to rebuild them | 2026-11-26 | register ×1, memory ×1 |
 | [`LEDGER_GENERAL.md`](LEDGER_GENERAL.md) | Ledger: general (handoffs, pending lists, register drafts, overviews) | 2026-11-18 | — |
@@ -21,6 +21,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PAN_FAMILY_SPLICING.md`](PAN_FAMILY_SPLICING.md) | Family copies across six apes: copy ages and splicing by lineage | 2026-12-05 | memory ×2 |
 | [`PARKED.md`](PARKED.md) | Parked items (to pick up later, on any cluster) | 2026-11-19 | memory ×2 |
 | [`PERFORMANCE.md`](PERFORMANCE.md) | Pipeline performance: where the time goes and the switches that change it | 2026-11-26 | — |
+| [`PROTEIN_AND_RNA_FAMILIES.md`](PROTEIN_AND_RNA_FAMILIES.md) | Protein and RNA: the reading frame of a copy, a protein per transcript, and the two family rules compared | 2026-12-05 | — |
 | [`README.md`](README.md) | docs/ — what is where | 2026-11-16 | memory ×3 |
 | [`REFERENCE.md`](REFERENCE.md) | REFERENCE — glossary, data locations, and a worked example | 2026-12-04 | — |
 | [`SCRIPT_INVENTORY.md`](SCRIPT_INVENTORY.md) | Script inventory (2026-11-02) | 2026-11-16 | — |
@@ -57,10 +58,10 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PREREG_rule_ages_2026-12-04.md`](PREREG_rule_ages_2026-12-04.md) | PREREG row 2125: are the protein rule's families older than the RNA rule's? (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_seeding_cutoff_2026-12-04.md`](PREREG_seeding_cutoff_2026-12-04.md) | PREREG row 2119: the seeding cutoff and the family figure on HG002 (0.98, 0.97, 0.95) (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_surplus_rows_2026-12-04.md`](PREREG_surplus_rows_2026-12-04.md) | PREREG row 2115: what the surplus rows of the member-query table are (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
-| [`PREREG_table_tier_2026-12-04.md`](PREREG_table_tier_2026-12-04.md) | Row 2129: the third tier of the ranked list read from the assembler's tables (pre-registered 2026-12-04) | uncommitted | register ×1 |
+| [`PREREG_table_tier_2026-12-04.md`](PREREG_table_tier_2026-12-04.md) | Row 2129: the third tier of the ranked list read from the assembler's tables (pre-registered 2026-12-04) | 2026-12-05 | register ×1 |
 | [`PREREG_tbc1d3_rows_2026-12-04.md`](PREREG_tbc1d3_rows_2026-12-04.md) | PREREG row 2112: the copy table for TBC1D3, a family without one clean human copy (2026-12-04) | 2026-12-04 | register ×1 |
 | [`PREREG_three_methods_2026-12-04.md`](PREREG_three_methods_2026-12-04.md) | PREREG row 2102: Winnowmap, Strainy-style correlation clustering and IsoCon's clustering as ways to place multi-copy rea | 2026-12-04 | register ×1, memory ×1 |
-| [`PREREG_transcript_proteins_2026-12-04.md`](PREREG_transcript_proteins_2026-12-04.md) | PREREG row 2123: a protein on every transcript of a family, checked on Yoo's protein-supported copies (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
+| [`PREREG_transcript_proteins_2026-12-04.md`](PREREG_transcript_proteins_2026-12-04.md) | PREREG row 2123: a protein on every transcript of a family, checked on Yoo's protein-supported copies (2026-12-04) | 2026-12-05 | register ×1, memory ×1 |
 | [`PREREG_unit_rows_2026-12-04.md`](PREREG_unit_rows_2026-12-04.md) | PREREG row 2110: the copy x gene table of a duplication unit, rows built from the genome (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_winnowmap_w5_2026-12-04.md`](PREREG_winnowmap_w5_2026-12-04.md) | PREREG row 2106: Winnowmap with minimap2's seed window (w = 5), so that its repeat weighting is tested alone (2026-12-04 | 2026-12-04 | register ×1, memory ×1 |
 | [`GOAL_assignment_method_2026-12-03.md`](GOAL_assignment_method_2026-12-03.md) | GOAL: one method the advisor can read and the pipeline can run (written 2026-12-03 for `/goal`) | 2026-12-03 | register ×1, memory ×1 |

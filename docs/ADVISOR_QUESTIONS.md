@@ -205,6 +205,29 @@ beside it); "sequences", not copies, for the sequence count; copies are MODELED,
 - **Gene ids are conservative:** 2-4% of annotated genes (A119b 9%) come out as two or more gene ids because no read links their parts; no join rule repairs it without merging neighbours (row 2128). Transcripts are not affected.
 - **Do not say** bambu makes up transcripts (N9: it under-calls), or that tier 2 / 3 chains are mostly real.
 
+### N24. "Most groups do not find multi-copy families with protein databases; look at how CAT works" (rows 2117, 2120, 2123, 2125; page: `docs/PROTEIN_AND_RNA_FAMILIES.md`; artifact "Protein rule or RNA rule")
+Two levels, and both are true. **Placing genes is DNA:** CAT projects the human annotation through the Cactus
+alignment (transMap), filters paralogs on alignment score and uses Liftoff for genes placed elsewhere; protein is
+an optional hint (the T2T ape run did switch on `--miniprot`). **Defining families is protein, in the same
+papers:** Yoo 2025 and Makova 2024 call multi-copy families by all-against-all blastp of the longest protein per
+gene (50 % identity, Makova over 35 % of the length, transitive closure). So he is right about CAT and the
+statement about families also stands; say both, with Supplementary Note VIII (pp. 65-70) as the source.
+Our own numbers, same assembled transcripts, both rules (human / gorilla testis): the rules agree on 0.78 / 0.72
+of the pairs both can judge. The protein rule alone gives 1,412 / 1,035 families; their pairs are old (0.935 do
+not align as DNA at all; THRA / THRB, VAV1 / 2 / 3 when read by hand). The RNA rule alone gives 603 / 219 families
+the protein rule cannot see (fewer than two loci with a protein; 0.83 of the protein-less loci lie on no coding
+gene; truncated copies and pseudogenes such as PMS2CL, SUZ12P1). That is the argument for an RNA / DNA
+definition here: the copies this project is about are the ones a protein rule drops.
+Concede: (1) RNA families are not only near-identical copies: 0.28 of the pairs both rules join are below 0.90
+identity (claim A2 failed). (2) The frame does not tell a coding copy from a pseudogene: 8 of 14 curated human
+pseudogenes of GOLGA8 / GOLGA6L / NPIP keep an open frame (row 2120). (3) A full-length protein per
+protein-supported copy of Yoo's table: 7 of 27 (LRPAP1 7 of 9, JMJD7-PLA2G4B 0 of 18; at 14 of those the ape's
+own annotated protein is shorter than the human one I used as the bar). (4) My first count of protein-only
+families (2,672) was wrong by a unit flaw (one gene under two gene_ids); 1,412 is the corrected one. (5) One
+tissue: a family silent in testis is seen by neither rule. (6) The age figure is partly circular on the RNA side.
+Not built: protein as a family rule (rows 1589, 1590, 1480 closed). Built, opt-in: stage `proteins` (CDS lines,
+protein and `frame_source` per transcript under its own id).
+
 ### Not answered yet (say so)
 1. (answered 2026-11-25: the `ms` pool did not confirm, N2.) 2. Alleles against copies without the individual's genome. 3. The 15% of recurrent sequences in neither haplotype; X:62.25 Mb on KB3781. 4. Labels on real samples (no truth). 5. A sample that lacks or gains a copy, on planted reads. (On real data, gains: N20, HG002 only.) 6. Strongly supported non-canonical junctions (GOLGA6L2 / GOLGA8Q). 7. Member discovery on real data (0.23 pair precision).
 
