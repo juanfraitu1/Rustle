@@ -45,3 +45,24 @@ excluded). 27 marked copies, two families, one tissue. The ape annotation alread
 the test mostly checks that the frame is carried over, less the sibling route. The half-overlap rule lets a
 readthrough transcript count for a neighbouring gene row. `***` was assigned by Yoo against the human copy; an
 unmarked copy can still code for a shorter protein.
+
+## Result (2026-12-04, job 4548887, 103 s): P1 FAILS, P2 holds, P3 FAILS
+- **P1 FAILS, below my range:** 7 of 27 marked copies yield a full protein = 0.26 (bar 0.50; predicted 0.30 to 0.50).
+- **P2 holds as predicted:** unmarked 2 of 74 = 0.03 against 0.26.
+- **P3 FAILS, prediction wrong:** 7 of the 25 marked copies with a transcript = 0.28 (bar 0.60; predicted 0.55 to
+  0.75). Transcripts are there (25 of 27 copies, 1 to 15 each); the full-length protein is not.
+
+Description. The two families split completely: LRPAP1 (357 aa) 7 of 9 full (6 annotated, 1 sibling; one copy
+without a transcript, one sibling protein of 201 aa); JMJD7-PLA2G4B / PLA2G4B (1,012 / 781 aa) 0 of 18, best
+proteins 104 to 853 aa (median about 540), 17 of 18 from `annotated`. Against PLA2G4B alone (781 aa) two gorilla
+copies (853 aa) would pass; the reference choice is not the cause. Not checked: whether the short proteins come
+from transcripts that are not full length or from copies whose annotated protein is itself shorter.
+What the tool adds over the annotation here: one full copy (LRPAP1-3, sibling) and two partial ones.
+Family transcripts by source, GGO / PPA / PTR: annotated 3,737 / 2,455 / 2,374; sibling 496 / 337 / 349; open
+frame 405 / 363 / 281; none 470 / 440 / 480. The apes' own annotations cover far more family transcripts (0.73
+to 0.68) than RefSeq projected on CHM13 did for human (0.30).
+
+Reading: the continuity itself works (same ID from transcript to coding region to protein, source stated, a
+minute per species) and marked copies get full proteins ten times as often as unmarked ones, but a "full-length
+protein per protein-supported copy" is not delivered for a long gene: 0 of 18. The limit is upstream of the frame
+(what the assembled transcripts span), not the frame carrying.
