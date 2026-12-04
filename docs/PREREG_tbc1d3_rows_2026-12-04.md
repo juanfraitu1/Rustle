@@ -37,5 +37,17 @@ No copy-level truth beyond two annotations; published TBC1D3 copy numbers (Guita
 individuals and are not compared. One family. Classes come from transcript sequence, no tree. A query of one gene
 does not see the larger duplicated segment around it.
 
-## Result
-Pending.
+## Result (job 4546118, 12 min; `r2112_tbc1d3_rows/rows_TBC1D3/rows.tsv`)
+The query rule failed, so the row says little about TBC1D3 itself.
+- **T1 FAILS: 17 of 89 (0.191, bar 0.95).** (The family has 89 annotated members, not 83 as written above.) "Longest
+  reading frame" picked **USP6** or its orthologue in every genome (1,085-1,437 aa, loci of 46-77 kb): the fusion
+  gene of which only one part is TBC1D3-derived. The rows are therefore the USP6-like copies (human 1, gorilla 3,
+  chimpanzee 2, bonobo 2, orangutans 8 and 10); a TBC1D3 copy holds under half of USP6's exons and is dropped by the
+  keep rule. I predicted a narrow failure because of USP6-like members; the culprit was right, the size and the
+  mechanism (the query, not the members) were not.
+- **T2 holds trivially** (0 of 26 rows with two separate members); **T3 not readable** (3 `specific` rows).
+- No row without an annotated gene in human or gorilla.
+
+**Lesson.** "Most complete copy" is the wrong query for a family that holds a fusion or a longer relative; the
+typical copy is wanted. Follow-up registered as row 2113 (median member as query; TBC1D3 there is description only,
+because this result was seen first).

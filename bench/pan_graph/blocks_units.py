@@ -6,7 +6,7 @@
     blocks_units.py units  PREFIX AGE TAG OUT.tsv [SHUFFLES]        part 2, U1 + U2 (AGE = copy_age.py output)
     blocks_units.py outsiders FOUND.tsv AGE                         part 2, U3 (FOUND.tsv = graph_places.py score)
     blocks_units.py unit   SPECIES.tsv AGE[,AGE2] OUT_DIR [ANCHOR PARTNER[,PARTNER]]   one graph per unit + per-copy table (graph env, minimap2, samtools)
-    blocks_units.py unitrows SPECIES.tsv AGE[,AGE2] OUT_DIR ANCHOR[@own] PARTNER[,PARTNER]|- [YOO.tsv|- [TAG:CONTIG:START-END|- [TAG=GFF,...]]]   rows 2110, 2112: rows from the genome
+    blocks_units.py unitrows SPECIES.tsv AGE[,AGE2] OUT_DIR ANCHOR[@own|@median] PARTNER[,PARTNER]|- [YOO.tsv|- [TAG:CONTIG:START-END|- [TAG=GFF,...]]]   rows 2110, 2112: rows from the genome
     blocks_units.py annunits AGE[,AGE2] FAM+FAM[+FAM]:TAG+TAG ...    row 2108: units on annotated members, expected calls
     blocks_units.py age    AGE TAG=BLOCKS.tsv[,TAG=...]             part 4, A1
     blocks_units.py --selftest
@@ -198,7 +198,7 @@ def unitrows(sp, ages, out, anchor, partners, yoo=None, place=None, second=None,
             c = l.rstrip('\n').split('\t'); mem[f][c[1]].append(c[2]); cls[c[1], c[2]] = c[8]
     assert not (own and partners), 'own-copy queries: one gene only'
     def query(tq):                                              # the unit of genome tq, as `unit` builds it -> exons in query coordinates, frames, fasta
-        _, _, sH = gene_index(A[tq]); g0 = max(mem[anchor][tq], key=lambda g: (frame(tq, g), g)) if own else next((g for g in mem[anchor][tq] if A[tq][g]['symbol'] == anchor), mem[anchor][tq][0]); c, s, e = sH[g0]; hg = {anchor: [g0]}
+        _, tH, sH = gene_index(A[tq]); g0 = sorted(mem[anchor][tq], key=lambda g: (tH[g], g))[len(mem[anchor][tq]) // 2] if own == 'median' else max(mem[anchor][tq], key=lambda g: (frame(tq, g), g)) if own else next((g for g in mem[anchor][tq] if A[tq][g]['symbol'] == anchor), mem[anchor][tq][0]); c, s, e = sH[g0]; hg = {anchor: [g0]}
         for f in partners:
             cand = [(max(sH[h][1] - e, s - sH[h][2], 0), h) for h in mem[f][tq] if sH[h][0] == c and h != g0]; near = min(cand, default=(None, None))
             hg[f] = [h for d, h in cand if d <= 5000] or ([near[1]] if near[1] is not None and near[0] <= UNITGAP else [])
@@ -322,6 +322,6 @@ if __name__ == '__main__':
     elif a[0] == 'units': units(a[1], a[2], a[3], a[4], *(int(x) for x in a[5:6]))
     elif a[0] == 'outsiders': outsiders(a[1], a[2])
     elif a[0] == 'unit': unit([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], *((a[4], a[5].split(',')) if len(a) > 5 else ()))
-    elif a[0] == 'unitrows': unitrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], [x for x in a[5].split(',') if x != '-'], *a[6:9], own=a[4].endswith('@own'))
+    elif a[0] == 'unitrows': unitrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], [x for x in a[5].split(',') if x != '-'], *a[6:9], own='median' if a[4].endswith('@median') else a[4].endswith('@own'))
     elif a[0] == 'annunits': annunits(a[1].split(','), a[2:])
     elif a[0] == 'age': age_(a[1], [x.split('=', 1) for x in a[2].split(',')])
