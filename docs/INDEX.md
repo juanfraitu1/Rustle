@@ -22,18 +22,19 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PARKED.md`](PARKED.md) | Parked items (to pick up later, on any cluster) | 2026-11-19 | memory ×2 |
 | [`PERFORMANCE.md`](PERFORMANCE.md) | Pipeline performance: where the time goes and the switches that change it | 2026-11-26 | — |
 | [`README.md`](README.md) | docs/ — what is where | 2026-11-16 | memory ×3 |
-| [`REFERENCE.md`](REFERENCE.md) | REFERENCE — glossary, data locations, and a worked example | 2026-11-23 | — |
+| [`REFERENCE.md`](REFERENCE.md) | REFERENCE — glossary, data locations, and a worked example | 2026-12-04 | — |
 | [`SCRIPT_INVENTORY.md`](SCRIPT_INVENTORY.md) | Script inventory (2026-11-02) | 2026-11-16 | — |
 | [`THESIS_OBJECTIVES.md`](THESIS_OBJECTIVES.md) | Thesis objectives — the current three | 2026-11-23 | — |
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
 
-## Open studies and current handoff (530)
+## Open studies and current handoff (532)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
 | [`PREREG_annotation_units_2026-12-04.md`](PREREG_annotation_units_2026-12-04.md) | PREREG row 2108: units called on annotated members; the unit graph with its third gene and a second unit (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_blocks_units_2026-12-04.md`](PREREG_blocks_units_2026-12-04.md) | PREREG row 2107: duplicated blocks coupled with the all-against-all and the family graphs, four ideas (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
+| [`PREREG_clean_table_2026-12-04.md`](PREREG_clean_table_2026-12-04.md) | PREREG row 2124: the copy table as a copy count (partners flagged, row kinds, keeping rule by spacing, Yoo) (2026-12-04) | 2026-12-04 | register ×1 |
 | [`PREREG_codon_frame_2026-12-04.md`](PREREG_codon_frame_2026-12-04.md) | PREREG row 2117: the reading frame of a copy, read on the family graph (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_codon_pairwise_2026-12-04.md`](PREREG_codon_pairwise_2026-12-04.md) | PREREG row 2120: the reading frame of a copy from a pairwise alignment, not the folded graph (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_core_exons_2026-12-04.md`](PREREG_core_exons_2026-12-04.md) | PREREG row 2116: rows kept on the exons a member shares with its subfamily (2026-12-04) | 2026-12-04 | register ×1 |
@@ -51,11 +52,12 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PREREG_member_rows_2026-12-04.md`](PREREG_member_rows_2026-12-04.md) | PREREG row 2114: the copy table with every annotated member as query (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_panel_vote_2026-12-04.md`](PREREG_panel_vote_2026-12-04.md) | PREREG row 2101: a vote across separately mapped references (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_panel_vote_ceiling_2026-12-04.md`](PREREG_panel_vote_ceiling_2026-12-04.md) | PREREG row 2100: the ceiling of a vote across separately mapped references (2026-12-04, step 0) | 2026-12-04 | register ×1 |
+| [`PREREG_rule_ages_2026-12-04.md`](PREREG_rule_ages_2026-12-04.md) | PREREG row 2125: are the protein rule's families older than the RNA rule's? (2026-12-04) | uncommitted | register ×1 |
 | [`PREREG_seeding_cutoff_2026-12-04.md`](PREREG_seeding_cutoff_2026-12-04.md) | PREREG row 2119: the seeding cutoff and the family figure on HG002 (0.98, 0.97, 0.95) (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_surplus_rows_2026-12-04.md`](PREREG_surplus_rows_2026-12-04.md) | PREREG row 2115: what the surplus rows of the member-query table are (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_tbc1d3_rows_2026-12-04.md`](PREREG_tbc1d3_rows_2026-12-04.md) | PREREG row 2112: the copy table for TBC1D3, a family without one clean human copy (2026-12-04) | 2026-12-04 | register ×1 |
 | [`PREREG_three_methods_2026-12-04.md`](PREREG_three_methods_2026-12-04.md) | PREREG row 2102: Winnowmap, Strainy-style correlation clustering and IsoCon's clustering as ways to place multi-copy rea | 2026-12-04 | register ×1, memory ×1 |
-| [`PREREG_transcript_proteins_2026-12-04.md`](PREREG_transcript_proteins_2026-12-04.md) | PREREG row 2123: a protein on every transcript of a family, checked on Yoo's protein-supported copies (2026-12-04) | uncommitted | register ×1 |
+| [`PREREG_transcript_proteins_2026-12-04.md`](PREREG_transcript_proteins_2026-12-04.md) | PREREG row 2123: a protein on every transcript of a family, checked on Yoo's protein-supported copies (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_unit_rows_2026-12-04.md`](PREREG_unit_rows_2026-12-04.md) | PREREG row 2110: the copy x gene table of a duplication unit, rows built from the genome (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_winnowmap_w5_2026-12-04.md`](PREREG_winnowmap_w5_2026-12-04.md) | PREREG row 2106: Winnowmap with minimap2's seed window (w = 5), so that its repeat weighting is tested alone (2026-12-04 | 2026-12-04 | register ×1, memory ×1 |
 | [`GOAL_assignment_method_2026-12-03.md`](GOAL_assignment_method_2026-12-03.md) | GOAL: one method the advisor can read and the pipeline can run (written 2026-12-03 for `/goal`) | 2026-12-03 | register ×1, memory ×1 |
