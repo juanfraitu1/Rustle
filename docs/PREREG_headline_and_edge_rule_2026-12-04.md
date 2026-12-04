@@ -81,5 +81,20 @@ Reading: the exon-sharing rule is what holds the recall down off A119b, and it i
 precision up. Dropping it is not a candidate. Nothing between "half the exons" and "none" was tested here
 (thresholds are a closed class without a held-out design).
 
-Not checked: HG002 with `good` seeding; why `good` seeding gains nothing on WTC11; which of the pairs N adds
-are older relatives (the false_older column rises from 0 - 6 to 14 - 22).
+Not checked: HG002 with `good` seeding.
+
+## After the fact (2026-12-04, descriptive, from the files of rows 2104 / 2105; no bar)
+**Where the `good` seeding gain on A119b comes from.** 343 true pairs gained, 2 lost. By gene name: TSPY 222,
+GAGE 48, SPDYE 35, CT45 / CT47 20, VCX 4, PRR 4, PAGE 3. These are testis-expressed tandem arrays; their copies
+get a model only when a secondary alignment may seed a locus (members with secondary records only that have a
+model: 10 with `own`, 28 with `good`; 26 of the 28 are placed). The A119b headline difference is therefore a
+few big arrays of a testis sample, mostly one (TSPY).
+**Why WTC11 r1 gains nothing.** Its `good` run gains 6 pairs (NBPF, RGPD) and loses 10 (NPIPB, NPIPA); 3 more
+secondary-only members get a model (6 -> 9). Truth pairs in reach rise from 322 to 349, and all the new ones
+stop at the exon-sharing gate (`low_share` missed 98 -> 128). An iPSC line does not express the testis arrays.
+**What the pairs added by dropping the rule (arm N) are.** Added false pairs / of which related at some level
+(Compara any level, same HGNC group or same symbol) / of which older relatives at the wide level:
+A119b 413 / 281 / 22; HG002 173 / 130 / 11; WTC11 205 / 144 / 13, 234 / 94 / 16, 163 / 91 / 10;
+OR6737 249 / 178 / 14; KB3781 165 / 128 / 14. So 40 - 78% of the added false pairs are related genes that the
+truth level does not count as one family, 5 - 9% are older relatives by the wide level, the rest unrelated.
+Thresholds between 0.5 and 0: row 2109.
