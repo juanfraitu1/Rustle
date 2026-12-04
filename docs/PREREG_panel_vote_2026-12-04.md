@@ -37,3 +37,35 @@ failed; this one uses evidence that is not in the read or in T. HG03540 paternal
 Needs several assemblies of the same species and their copy models at analysis time. One individual's reads; the
 panel and the target were all seen as single references (rows 2086, 2095-2100). Places inside arrays are array-level.
 The 2/3 and the half-panel quorum were chosen before any count and are not tuned.
+
+## Current state (2026-12-04, job 4545441, 48 min)
+| target | primary right | wrong primaries | moved | fixed | of the wrong primaries | broken | right after | W1 | W2 |
+|---|---|---|---|---|---|---|---|---|---|
+| CHM13 (development) | 0.9946 | 597 | 777 | 201 | 187 (0.313) | 467 | 0.9925 (-0.0021) | FAILS | FAILS |
+| HG00621.maternal | 0.9896 | 1072 | 155 | 138 | 101 (0.094) | 5 | 0.9907 (+0.0011) | FAILS | HOLDS |
+| HG00621.paternal | 0.9875 | 679 | 470 | 355 | 262 (0.386) | 9 | 0.9905 (+0.0030) | HOLDS | HOLDS |
+| HG01106.maternal | 0.9918 | 800 | 412 | 369 | 277 (0.346) | 4 | 0.9948 (+0.0029) | HOLDS | HOLDS |
+| HG01106.paternal | 0.9644 | 2634 | 2354 | 2339 | 2289 (0.869) | 7 | 0.9848 (+0.0204) | HOLDS | HOLDS |
+| HG02148.maternal | 0.9909 | 946 | 426 | 314 | 275 (0.291) | 85 | 0.9928 (+0.0019) | HOLDS | HOLDS |
+| HG02148.paternal | 0.9881 | 1292 | 396 | 246 | 222 (0.172) | 58 | 0.9896 (+0.0015) | FAILS | HOLDS |
+| HG03540.maternal | 0.9708 | 1948 | 1522 | 1464 | 1401 (0.719) | 1 | 0.9827 (+0.0119) | HOLDS | HOLDS |
+| HG03540.paternal | 0.9923 | 732 | 457 | 295 | 189 (0.258) | 152 | 0.9934 (+0.0011) | FAILS | HOLDS |
+
+**W1 FAILS (5 of 8, bar 6; I predicted 6: wrong). W2 HOLDS (8 of 8, as predicted).** Not the registered "both hold".
+- On every one of the 8 newer targets the vote places more reads right than the primary: +0.0011 to +0.0204, fixed
+  138-2,339 against broken 1-152. It is the first rule in the register that moves reads and gains on every
+  confirmation reference.
+- W1 fails on three targets for two different reasons: too few of the wrong primaries reached (HG00621 maternal
+  0.094, HG02148 paternal 0.172) and too many broken (HG03540 paternal: 295 fixed, 152 broken; row 2100 named it).
+- **On CHM13 as the target the vote is HARMFUL**: 201 fixed, 467 broken, 0.9946 -> 0.9925. The panel is 16
+  contig-level assemblies; where the target is the more complete genome the others outvote a right primary. The
+  gain is the gain of a poorer target pulled towards the consensus, not a gain on the best reference.
+- The reported flag "most of the panel says the target lacks the copy" is useless: of 690-2,750 flagged reads per
+  target, 91-100% are rightly placed. The carried-over "absent" calls between assemblies are not reliable.
+- The vote with more than 1/2 (reported): a little more of both, same picture.
+- 71-79% of the reads have at least half of the panel voting.
+Scoring leniency to keep with these numbers: a voted place is a copy or a merged array, so inside arrays a "fixed"
+read is at the right array, not the right copy (as everywhere on this truth).
+Not looked at: why CHM13 loses (which families), the vote without the target's sister haplotype, a quorum or a
+margin that would protect a right primary. Each would be a new rule and needs references not seen here.
+Files: workspace `r2101_panel_vote/` (`vote.*.txt`, place tables `cp/`, read tables `tab/`, flanks `fl/`).

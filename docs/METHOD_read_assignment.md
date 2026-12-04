@@ -114,6 +114,13 @@ HG03540; row 2095):
   2098). (4) Counted at the truth's own level (an array is one place), the set of exact `ms` ties leaves 99.2-99.75%
   of the reads at one place on all 17 references; the set within 10 `ms` 96.8-98.5% (row 2099; the place unit merges
   arrays slightly more coarsely than the truth, 0.1-1.1% of the reads).
+- **A vote across separately mapped references (rows 2100, 2101; idea from the ThesisVault: Guitart 2024, Dishuck
+  2025).** The same reads are mapped to 17 human assemblies; a read moves on the target when more than 2/3 of the
+  other assemblies, carried over through flank alignments, name another place. Ceiling (row 2100): 36-94% of the
+  wrong primaries are right on most other references. The vote itself (row 2101): more reads right than the primary
+  on 8 of 8 newer targets (+0.001 to +0.020), but the registered bar on fixes against breaks holds on 5 of 8 only,
+  and **on CHM13 the vote is harmful** (0.9946 -> 0.9925). It helps a contig-level assembly, not the best reference;
+  it needs a panel of assemblies with copy models. Not a claim over minimap2 on CHM13.
 - **The one statement every bar has met:** the set of exact `ms` ties is never under the primary, holds the right
   place for 3-44% of the wrongly placed reads (>= 10% on 6 of 8 unseen references), and leaves more than 99% of the
   reads at one place when an array counts as one place.
