@@ -43,3 +43,15 @@ A119b run of row 2105 also ran at 0.99 and got its testis arrays back, so 0.99 i
 by itself; the other suspects are the three switches of the earlier run (`RUSTLE_ONEREAD_TIER=0`,
 `RUSTLE_EARLYENDS=0`, `RUSTLE_CAPSTARTS=0`) and the code since 2026-11-23.
 Consequence for row 2105: "`good` seeding" there means pool good at cutoff 0.99, not the 0.98 of the headline runs.
+
+## After the fact (2026-12-04; user: "lets check where is USP17L lost")
+- Lost at the ASSEMBLY. Transcripts in the array (chr4 9.12 - 9.39 Mb): earlier run 47 (two exons, 2 - 3 reads
+  each, 37 copies in one family); this row's run 2 (long, across the array), none in a family.
+- Reads: 26 primary alignments in the region; 32 reads carry >= 10 records there (about 50 each). Their 1,592
+  records by score against the read's best: 290 at >= 0.99, 557 between 0.98 and 0.99, 745 below 0.98.
+- Confirmed by a run (job 4548526, `chr4.sbatch`, `assemble --seed-pool good --contig chr4` at HEAD, nothing
+  else changed; 1.4 node-hours, I had said well under one): cutoff 0.99 -> 2 transcripts in the array,
+  cutoff 0.98 -> 47. **The cutoff of 2026-12-01 is the cause; the three switches are not needed to explain it.**
+- Reading: the 486 USP17L pairs of the earlier figure rest on about 26 molecules placed at 37 copies. They are
+  true pairs by the truth set, but most of those copies have no read of their own.
+The family figure at 0.98 / 0.97 / 0.95 whole-genome: row 2119.
