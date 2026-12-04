@@ -67,3 +67,43 @@ On the sixteen designed-on families this flags 133 of 1,855 members, 12 of them 
 15, NPIP 19 (9 NPIP-named), NBPF 8 (profilin, NOTCH2NL-like), GOLGA8 4, RGPD 3, TBC1D3 1; none in nine families.
 Also fixed: the row-against-row alignment file is no longer reused between runs in the same folder.
 Claims, bars and families unchanged. The judged run is job 2 below.
+
+## Result (job 2 run on the login node from stored alignments, `r2124_clean_table/run2.local.out`; the account was at its node limit)
+Unseen families, `@clean@auto` (members by row 2082's rule: CTAGE 67, SPDYE 151, FAM90A 204, ANKRD20A 95):
+
+| family | flagged | members reached | rows | member | whole | piece | fragment | rows with two members |
+|---|---|---|---|---|---|---|---|---|
+| CTAGE | 0 | 64 of 67 | 72 | 67 | 5 | 0 | 0 | 0 |
+| SPDYE | 0 | 145 of 151 | 251 | 174 | 13 | 44 | 20 | 2 |
+| FAM90A | 0 | 201 of 204 | 153 | 127 | 18 | 2 | 6 | 84 |
+| ANKRD20A | 2 | 88 of 93 | 309 | 116 | 29 | 27 | 135 | 8 |
+
+- **G1 HOLDS:** 498 of 515 (0.967); the rule of row 2114 alone reaches 479 of 517.
+- **G2 FAILS:** 14 of 48 (0.292, bar 0.80; predicted 0.5-0.7). The unconfirmed whole rows sit on genes with no
+  description (ANKRD20A 17), on relatives with another name (ankyrin repeat domain 18A-like 5), or on unrelated
+  genes (U6 snRNA 4, PMS2-like 4 in SPDYE, FAM66B in FAM90A).
+- **G2b HOLDS:** 250 of 301 (0.831): 44 + 2 + 27 pieces, 161 fragments, 2 partner rows, 14 confirmed.
+- **G3 FAILS:** 94 of 785 rows hold two members (0.120, bar 0.05); reach is equal to the default. All but 10 are
+  FAM90A, where one member is a gene model of 27.4 kb over three or four 7.6 kb units (the genes are 3.0 kb); as a
+  query it explains the most exon bases and comes first under every keeping rule. The spacing rule chose the rule
+  of row 2114 for FAM90A and made it worse (84 joined rows against 67 with the default).
+- **Y1 HOLDS:** 99 of 101 Yoo gene rows are matched by a counted row (100 by a row of any kind).
+- **Y2 FAILS:** 142 of 248 counted rows in Yoo's genomes and genes have no Yoo row (0.573, bar 0.20). 128 are
+  JMJD7-PLA2G4B: its member list holds 358 genes (348 LOC genes) over the six genomes, while Yoo's table lists the
+  copies inside the MAPKBP1 unit. Without that gene: 14 of 120 (0.117). Not a like-for-like truth for that gene.
+
+Sixteen earlier families (description, `@clean@auto`): 1,648 of 1,722 members reached (0.957), 79 of 3,642 rows with
+two members, 133 partners flagged (POTE 83, NPIP 19, PMS2 15, NBPF 8, GOLGA8 4, RGPD 3, TBC1D3 1); whole rows
+confirmed where an annotation can speak 105 of 218 (0.482); set aside or confirmed 1,504 of 1,694 (0.888). POTE: 188
+rows (was 397), other-gene rows no longer actin. USP17L: 673 of 861 rows are fragments, copy count 181 for 170
+members.
+
+**Reading.** What holds on unseen families: reach without the own genome (0.97), and the published per-copy rows
+are found (0.98). The row kinds turn the surplus into something countable: four fifths of the rows without a member
+are pieces or fragments by the table's own test. What does not hold: (1) an annotation name confirms under a third
+of the remaining whole rows, so the copy count still contains relatives and unrelated genes next to real
+unannotated copies; (2) tandem separation, which one over-long gene model can break for a whole family; (3) the
+spacing rule, which is not adopted.
+Decisions left with the user: making `@clean` the default (flagging changes which genes count as members: 2 of
+517 on the unseen families, 133 of 1,855 on the earlier ones).
+Not done: a rule against multi-unit gene models as queries (FAM90A, CT47A); the member list of JMJD7-PLA2G4B.
