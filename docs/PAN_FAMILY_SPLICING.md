@@ -72,13 +72,14 @@ covers half of its exon bases.
   domain family member 29); L and G add neighbours inside the duplicated segment (FAM106C-like, SRP68-like,
   HEATR6-like, EHD4). The precisions are lower bounds.
 - With every member as query (the use case), called places on no annotated exon: isoforms 82 (27 with an assembled
-  transcript of row 2087's runs), loci 30 (12), graph 322 (25; mostly fragments). `out/candidates.tsv`. UNCHECKED.
+  transcript of row 2087's runs), loci 30 (12), graph 322 (25; mostly fragments). `out/candidates.tsv`. Checked: see "When resumed", item 0.
 
 ## What may and may not be said
 - Row 2103: "on a seven-family panel a single member sequence finds 95-98% of another ape's annotated members, and
   aligning the family graph to the genome with GraphAligner finds none that the single sequences miss". Not: "a
   graph cannot find more" (the graph arm failed its control gate; no aligner made for long genome-to-graph
-  alignments was tried; the families are young). The candidates are places to look at, not new genes.
+  alignments was tried; the families are young). Of the candidate places, say: "two unannotated, expressed copies in bonobo
+  (MAPKBP1, TBC1D3), not yet looked at in a browser"; the human ones are all in the GENCODE / CAT set.
 - "On a panel of seven families": two families (TBC1D3, SPATA31) give 582 of the 664 comparisons.
 - The sequence-defined TBC1D3 family contains USP6 (one copy per species). Without USP6 the TBC1D3 share is 0.61.
 - `specific` is a different age in each species (orangutan: younger than the Sumatran - Bornean split); do not
@@ -98,8 +99,10 @@ rerun rescoring takes 4 min (9 min from nothing). The sequence step needs the de
 seqwish runs inside each fold's own folder.
 
 ## When resumed
-0. Row 2103's candidates: the 27 isoform places on no annotated exon that carry an assembled transcript (are they
-   family by sequence, are they in the CAT annotation, do reads splice there). Do not re-offer the graph-to-genome
+0. Row 2103's candidates were checked (`bench/pan_graph/candidate_check.py`, `out/candidates.checked.tsv`; the
+   pre-registration's follow-up): human 18 of 18 are in the second annotation; of 58 ape places in neither
+   annotation 2 are close, expressed, family-spliced copies (bonobo MAPKBP1 `NC_073262.2:15313562-15329908`,
+   bonobo TBC1D3 `NC_073268.2:26755362-26762145`). Left: these two in IGV, and the 13 silent close copies. Do not re-offer the graph-to-genome
    alignment itself without another aligner or older families.
 1. Two examples in IGV with the reads of two species each (visualization-workflow).
 2. The four big families (NPIP, GOLGA8, GOLGA6L, JMJD7-PLA2G4B): the pairwise step of the graph is quadratic.

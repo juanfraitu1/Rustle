@@ -97,3 +97,20 @@ Classes, fixed here:
 Each with or without an exon of the second annotation. A place with no second-annotation exon and a family-spliced
 transcript is a candidate unannotated expressed member; nothing here proves a new gene (one tissue, one individual,
 primary and secondary alignments behind the assembled transcripts). No pass / fail.
+
+**Outcome of the follow-up** (`r2103_graph_places/out/candidates.checked.tsv`, 82 places; 46 s). Counted on the best
+record's blocks, 26 places carry an assembled transcript (27 when every record of the place counts).
+- **Human, 18 places: all 18 have an exon of the second annotation** (CHM13 GENCODE / CAT). They are gaps of the
+  RefSeq projection, not unknown genes. 7 carry a transcript, 6 of them family-spliced.
+- **Apes, 64 places: 6 have a CAT exon, 58 are in neither annotation.** Of the 58: 5 `expressed, family-spliced`,
+  12 `transcript, other structure`, 41 without a transcript (13 of those at identity >= 0.9).
+- Of the 5 family-spliced ape places only 2 are close copies: bonobo MAPKBP1 `NC_073262.2:15313562-15329908` (the
+  whole isoform at 0.982, 19 exon blocks, 15 introns shared with 8 assembled transcripts of 1-5 reads) and bonobo
+  TBC1D3 `NC_073268.2:26755362-26762145` (0.59 of the isoform at 0.941, 1 shared intron, 3 reads; inside the span
+  of a puromycin-sensitive aminopeptidase-like gene, the known TBC1D3 readthrough neighbourhood). The other three
+  (orangutans, TBC1D3) are gapped alignments at 0.66-0.85.
+- Identity here is matching bases over the alignment with its gaps; under 0.9 the place is a partial or old
+  relative at best. 37 of the 58 ape places are under 0.9.
+Reading: the search does reach places no annotation has, but on this panel the well-supported unannotated,
+expressed members are one or two (both bonobo), and in human every candidate was already in the other annotation.
+Not checked: the reads themselves at the two bonobo places (IGV), and the 13 silent close copies.
