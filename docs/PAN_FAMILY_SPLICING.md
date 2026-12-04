@@ -1,6 +1,10 @@
 # Family copies across six apes: copy ages and splicing by lineage
 
 ## Current state
+(2026-12-04) Rows 2112, 2113 (`PREREG_tbc1d3_rows_2026-12-04.md`, `PREREG_median_query_2026-12-04.md`): the copy table
+with one own-copy query. Longest frame picks a fusion gene (USP6); the median member works for TBC1D3 but one query
+finds only its subfamily in NPIP / SPATA31 (97 of 225). Age per row from nearest-row identity: AUC 0.88-0.94.
+
 (2026-12-04) Row 2110 (`PREREG_unit_rows_2026-12-04.md`): the copy x gene table of a unit with rows built from the
 genome (`blocks_units.py unitrows`, `r2110_unit_rows/rows_*/rows.tsv`) matches 100 of 104 gene rows of Yoo Table
 VIII.38 and holds the unannotated copies; fragments under half a gene and age per row are open.
