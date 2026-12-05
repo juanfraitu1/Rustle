@@ -89,3 +89,23 @@ What this leaves open, as decisions and not as further rules:
 1. whether a gene model that hosts a family piece is a copy (it sets both the count and the size bar);
 2. whether candidates stay "listed, not counted" without independent evidence;
 3. whether the 29 annotated members without a Yoo row count against the table or against Yoo's list.
+
+## The 29 Yoo extra rows, examined (2026-12-05, after the user's rulings; the Yoo genes are design data from here on)
+User rulings of 2026-12-05: a host gene model is not a copy; candidates listed and not counted are acceptable; the
+Yoo extras may be examined; all families stay in scope and need a member definition supported by the literature or
+by similarity / coverage.
+
+All 29 are annotated RefSeq genes in the member lists:
+- **4 are a scoring defect, not extras.** Yoo's bonobo block has three rows with coordinates and a blank gene cell
+  (chr6 4,839,969-4,858,669; chr10 5,442,837-5,462,869; chr12 14,663,149-14,681,454). Our scorer skipped them.
+  They coincide with four of our JMJD7-PLA2G4B rows. With `yoo YOO.tsv@blank` (a blank row counts as a copy of one of
+  its block's genes): matched 98 of 104 (0.942), extra rows 25 of 139 (0.180, inside the bar of 0.20). This is a
+  correction made after seeing the result, so it is reported next to the registered 29 of 139, not instead of it.
+  Not checked: whether the cells are blank in Yoo's original spreadsheet or were lost in our copy of the table.
+- **13 are family-named genes beside a Yoo row of another gene of the same unit, or in a unit Yoo does not list.**
+  Bonobo: MAPKBP1-like (3) and SPTBN5-like (6) genes next to places where Yoo lists only JMJD7-PLA2G4B. Chimpanzee:
+  a whole unit on chr18 (MAPKBP1-like, JMJD7-like, SPTBN5-like) with no Yoo row on that chromosome, and one
+  MAPKBP1-like gene on chrX 29 kb from Yoo's own MAPKBP1 row.
+- **2 are gorilla genes named for JMJD7** within 3 kb of a Yoo row.
+- **10 are gorilla "uncharacterized LOC" genes** in the member lists (LRPAP1 4, SPTBN5 5 of 1.8-3.0 kb, MAPKBP1 1).
+  These are the member-definition problem: they join the list by similarity to a member, with no name support.

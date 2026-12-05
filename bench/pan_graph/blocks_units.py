@@ -9,7 +9,7 @@
     blocks_units.py unitrows SPECIES.tsv AGE[,AGE2] OUT_DIR ANCHOR[@own|@median] PARTNER[,PARTNER]|- [YOO.tsv|- [TAG:CONTIG:START-END|- [TAG=GFF,...]]]   rows 2110, 2112: rows from the genome
     blocks_units.py famrows SPECIES.tsv AGE[,AGE2] OUT_DIR FAMILY[@core|@corelong][@nogrow|@growcap|@growtwo|@auto][@clean][@units][@own][@host] [TAG=GFF,... [NAME_REGEX]]   row 2114: rows from every annotated member of every genome; @core: row 2116; @corelong: row 2118 (core test, order of row 2114); keeping rule: a longer candidate takes the place of the one row it overlaps (row 2121; default since 2026-12-04, joins tight tandem units such as USP17L and CT47A); @nogrow: the rule of row 2114; @growcap, @growtwo: row 2122; @clean: fusion partners flagged out of the members, column `kind` used for the copy count; @auto: keeping rule by member spacing (row 2124)
     blocks_units.py surplus SPECIES.tsv AGE GENCODE.gff FAMILY=ROWS.tsv=NAME_REGEX ...   row 2115: what the rows without a member are
-    blocks_units.py yoo YOO.tsv SPECIES.tsv FAMILY=ROWS.tsv ...   row 2124: Yoo's per-copy gene rows against member-query tables
+    blocks_units.py yoo YOO.tsv[@blank] SPECIES.tsv FAMILY=ROWS.tsv ...   row 2124: Yoo's per-copy gene rows against member-query tables
     blocks_units.py famgraph SPECIES.tsv AGE[,AGE2] ROWS.tsv OUT_DIR FAMILY   one variation graph from the counted rows of a copy table (graph env)
     blocks_units.py annunits AGE[,AGE2] FAM+FAM[+FAM]:TAG+TAG ...    row 2108: units on annotated members, expected calls
     blocks_units.py age    AGE TAG=BLOCKS.tsv[,TAG=...]             part 4, A1
@@ -461,7 +461,7 @@ def famgraph(sp, ages, rows, out, fam):                         # goal step 5: o
           f'graph {s["graph_bp"]} bp, longest row {s["longest_locus"]} bp, ratio {s["graph_bp"] / s["longest_locus"]:.2f} (bar 1.5 for a recent expansion); junctions {s["junctions"]}')
     json.dump(dict(rows=len(R), members=[len(got), len(mem)], tx=[s['transcripts'], want], graph_bp=s['graph_bp'], longest=s['longest_locus'], parts=comp), open(os.path.join(out, 'graph.json'), 'w'))
 
-def yoo_(yoo, sp, specs):                                       # row 2124: Yoo's per-copy gene rows against member-query tables; specs = [(family, rows.tsv)]
+def yoo_(yoo, sp, specs, blank=False):                                       # row 2124: Yoo's per-copy gene rows against member-query tables; specs = [(family, rows.tsv)]
     Y = [l.rstrip('\n').split('\t') + [''] * 30 for l in open(yoo)]; tags = {'panTro': 'PTR', 'panPan': 'PPA', 'gorGor': 'GGO'}; G = {x[0]: x[1] for x in sp}; T = {}
     for f, path in specs: T[f] = [dict(t=c[0], ctg=c[1], iv=tuple(map(int, c[9].split('-'))), kind=c[12]) for c in (l.rstrip('\n').split('\t') for l in list(open(path))[1:])]
     n = k = ka = 0; by = collections.Counter(); seen = set(); scope = set(); miss = []
@@ -469,12 +469,12 @@ def yoo_(yoo, sp, specs):                                       # row 2124: Yoo'
         if not h: continue
         t = tags[h.split()[-1]]; cm = {'chr' + m.group(1): l[1:].split()[0] for l in open(G[t]) if l[0] == '>' for m in [re.search(r'chromosome (\w+),', l)] if m}
         for y in Y[3:]:
-            if not y[j].startswith('chr') or not y[j + 1] or not y[j + 3]: continue
-            f = next((f for f in T if y[j + 3].startswith(f) or y[j + 3] in f.split('-')), None)
-            if f is None: by['gene with no table', y[j + 3]] += 1; continue
-            iv = (int(float(y[j + 1])) - 1, int(float(y[j + 2]))); hit = [(i, r) for i, r in enumerate(T[f]) if r['t'] == t and r['ctg'] == cm[y[j]] and half_in(iv, r['iv'])]; cnt = [x for x in hit if x[1]['kind'] in ('member', 'whole')]
-            n += 1; k += bool(cnt); ka += bool(hit); by[f, t, bool(cnt)] += 1; seen |= {(f, i) for i, _ in hit}; scope.add((f, t))
-            if not cnt: miss.append(f'{t}.{y[j + 3]}:{[r["kind"] for _, r in hit] or "no row"}')
+            if not y[j].startswith('chr') or not y[j + 1] or (not y[j + 3] and not blank): continue
+            fs = [f for f in T if y[j + 3].startswith(f) or y[j + 3] in f.split('-')][:1] if y[j + 3] else [f for f in T if f in h]   # blank gene cell (three bonobo rows): a copy of one of the block's genes
+            if not fs: by['gene with no table', y[j + 3]] += 1; continue
+            iv = (int(float(y[j + 1])) - 1, int(float(y[j + 2]))); hit = [(f, i, r) for f in fs for i, r in enumerate(T[f]) if r['t'] == t and r['ctg'] == cm[y[j]] and half_in(iv, r['iv'])]; cnt = [x for x in hit if x[2]['kind'] in ('member', 'whole')]
+            n += 1; k += bool(cnt); ka += bool(hit); by[fs[0], t, bool(cnt)] += 1; seen |= {(f, i) for f, i, _ in hit}; scope |= {(f, t) for f in fs} if y[j + 3] else set()
+            if not cnt: miss.append(f'{t}.{y[j + 3]}:{[r["kind"] for *_, r in hit] or "no row"}')
     ours = [(f, i) for f, t in scope for i, r in enumerate(T[f]) if r['t'] == t and r['kind'] in ('member', 'whole')]; extra = [x for x in ours if x not in seen]
     print(f'Y1 Yoo gene rows matched by a counted row {k} of {n} ({k / max(1, n):.3f}, bar 0.90); by a row of any kind {ka}; not matched: {miss[:12]}')
     print(f'Y2 our counted rows in the genomes and genes Yoo lists with no Yoo row {len(extra)} of {len(ours)} ({len(extra) / max(1, len(ours)):.3f}, bar 0.20); by family: {dict(collections.Counter(f for f, _ in extra))}')
@@ -636,7 +636,7 @@ if __name__ == '__main__':
     elif a[0] == 'unitrows': unitrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], [x for x in a[5].split(',') if x != '-'], *a[6:9], own='median' if a[4].endswith('@median') else a[4].endswith('@own'))
     elif a[0] == 'famrows': famrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], *(a[5:6] or [None]), core='long' if '@corelong' in a[4] else '@core' in a[4], grow='cap' if '@growcap' in a[4] else 'two' if '@growtwo' in a[4] else 'auto' if '@auto' in a[4] else '@nogrow' not in a[4], clean='@clean' in a[4], units='@units' in a[4], own='@own' in a[4], host='@host' in a[4], names=a[6] if len(a) > 6 else None)
     elif a[0] == 'surplus': surplus([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], [x.split('=', 2) for x in a[4:]])
-    elif a[0] == 'yoo': yoo_(a[1], [(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[2]) if l.strip() and not l.startswith('#')], [x.split('=', 1) for x in a[3:]])
+    elif a[0] == 'yoo': yoo_(a[1].split('@')[0], [(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[2]) if l.strip() and not l.startswith('#')], [x.split('=', 1) for x in a[3:]], blank='@blank' in a[1])
     elif a[0] == 'famgraph': famgraph([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4], a[5])
     elif a[0] == 'annunits': annunits(a[1].split(','), a[2:])
     elif a[0] == 'age': age_(a[1], [x.split('=', 1) for x in a[2].split(',')])
