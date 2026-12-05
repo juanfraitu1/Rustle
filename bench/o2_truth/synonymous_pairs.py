@@ -5,7 +5,8 @@
     synonymous_pairs.py --selftest
 
 EXON_FAMILIES_PREFIX.{loci.tsv,fa,paf,edges.tsv} are row 2035's (one sequence per locus = its exons joined in genome order);
-PAIRS.tsv is graph_pair_similarity.py's table (class same / older / unrelated, ID, Clocus) for the same edges.
+PAIRS.tsv is graph_pair_similarity.py's table (class same / older / unrelated, ID, Clocus) for the same edges, or
+EXON_FAMILIES_PREFIX.edges.tsv itself (no truth classes: only OUT.syn.tsv is of use then).
 Frame of a locus, no annotation: the longest stop-free window (>= MIN_CODONS codons) over its isoforms. For a linked pair the
 codons of that frame are read on the exon alignment: a codon counts when its three bases are aligned to three bases of the
 other locus (no N). Through the genetic code: identical, synonymous (same amino acid, other codon), nonsynonymous. Both
@@ -88,6 +89,9 @@ def main(pre, gtf, genome, pairs, out):
     for l in open(pre + '.loci.tsv'):
         g, c, st, rd, e = l.rstrip('\n').split('\t'); L[g] = (c, st, [tuple(map(int, x.split('-'))) for x in e.split(',')])
     P = [l.rstrip('\n').split('\t') for l in open(pairs)]; hdr = P[0]; P = P[1:]; col = {h: i for i, h in enumerate(hdr)}
+    if 'class' not in col:                                       # exon_families.py's edges table (no truth: gorilla, register 2142)
+        k = col['kind']; P = [[r[0], r[1], '0', '0', 'None', 'None', 'unjudged'] for r in P if r[k].strip() == 'spliced']
+        hdr = ['a', 'b', 'ID', 'Clocus', 'gene_a', 'gene_b', 'class']; col = {h: i for i, h in enumerate(hdr)}
     need = {x for r in P for x in r[:2]}
     seq, k = {}, None
     for l in open(pre + '.fa'):
