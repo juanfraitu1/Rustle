@@ -16,3 +16,16 @@ Limits stated beforehand: the gorilla truth is thin (stage precision 0.28 there,
 unjudged relatives), so a small precision move is expected even if the filter works. No repeat mask file exists for
 the gorilla genome, so the exon sequences are prepared without one (the human runs masked repeats): more exon
 alignments, fewer unaligned members. Nothing becomes a default.
+
+## Result (2026-12-05): G1 FAILS, G2 FAILS, G3 holds; headline FAILS (I predicted G1 to hold and G2 on one: wrong)
+| stage -> filtered | OR6737 | KB3781 |
+|---|---|---|
+| false pairs | 600 -> 522 (0.87) | 243 -> 208 (0.86) |
+| precision | 0.276 -> 0.284 | 0.281 -> 0.297 |
+| recall | 0.520 -> 0.470 | 0.440 -> 0.407 |
+| true pairs | 229 -> 207 | 95 -> 88 |
+
+G1 misses 0.85 narrowly on both; G2 +0.008, +0.016 against +0.02; G3 -0.050 (at the bar) and -0.033.
+On the gorilla the filter removes true and false pairs in nearly the stage's own proportion (about one true for
+four false): no real gain. Caveats as registered (thin truth, no repeat mask), but the claims were set with them
+known. With rows 2135 - 2137 the member-share filter is not a candidate, opt-in or default; do not tune it.
