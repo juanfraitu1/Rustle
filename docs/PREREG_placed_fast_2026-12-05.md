@@ -3,7 +3,26 @@
 Written 2026-12-05 before the truth run. User decision of the day (AskUserQuestion): "Check on truth, then default".
 
 ## Current state
-PREREG, not run.
+RUN 2026-12-05 (jobs 4552301 / 4552302, 42 and 54 minutes on one node each). NOT ADOPTED: F1 fails on c0, F3 fails on
+both parts. Stage `placed` keeps the whole-genome realignment; the two-file reader was taken out again.
+
+## Result
+
+| claim | part c0 | part c1 | bar | outcome |
+|---|---|---|---|---|
+| F1 removed copies' reads on a contig of the copy | 41,972 of 57,524 = 0.730 v 0.740 | 230,114 of 248,685 = 0.925 v 0.925 | within 0.01 | FAILS on c0 (0.011 lower) |
+| F2 clusters that keep their call | 414 of 423 = 0.979 | 367 of 379 = 0.968 | >= 0.95 | holds |
+| F3 the step against row 2083's alignment | 1,911 s v 3,997 s = 2.1 x | 2,668 s v 4,204 s = 1.6 x | >= 5 x | FAILS |
+
+My prediction (all three hold) was wrong on F1 and F3.
+
+- **May be said:** on a small sample (OR6737, 7,067 reads) the whole-genome index is most of the stage's time; on the
+  deep sample (3.2 million reads) it is not: taking the reads' records out of the run's BAM alone costs 731-781 s, and
+  the alignment to the contigs another 1,100-1,900 s.
+- **May not be said:** that the fast path gives the same answer. Every changed call goes one way, `apart` ->
+  `pulls_locus` (9 and 12 clusters): without the genome as a rival in the same alignment, more of a locus's other
+  reads land on the contig.
+- Files: workspace `r2154_unexplained_class/fast/` (`truth.sbatch`, `truth.*.out`, `cP/score.txt`, `cmp.py`).
 
 ## Why
 Stage `placed` realigns the reads of the called loci to genome + placed sequences. On gorilla OR6737 that is 145 of
