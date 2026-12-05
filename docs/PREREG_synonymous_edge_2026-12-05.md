@@ -72,3 +72,18 @@ Technical: first try of r2 ran the coverage step before the edges table existed 
 in `first_try/`, no claim read from it); steps reordered, rule untouched. Members = genes in a hit pair, counted
 from the hit dump (rows 2067 - 2072 report 157 / 98 for r3's B / G; mine 159 / 100). Scripts ran from the
 repository at efeb1fc0 (the workspace snapshot lacked sibling modules).
+
+## After the row: SYN inside the default stage (2026-12-05; seen samples A119b, HG002, WTC11 r1; description, no claim)
+`bench/o2_truth/syn_split.py` on the stage's `fam.copies.tsv`; files in `synonymous_step0_2026-12-05/stage/`.
+- **Nothing to remove.** Of the stage's exon-linked judged pairs, same / older = 879 / 29, 318 / 16, 86 / 9: the
+  stage already keeps older exon-linked relatives out. Splitting families at SYN > 0.10 or 0.15 (modes soft, drop)
+  moves precision by at most +0.004 and removes 1 - 5 false pairs. The stage's false pairs (235 / 67 / 52) are not
+  old exon links, so SYN cannot date them.
+- **Adding members costs precision.** Exon-linked true pairs the stage misses are mostly young (SYN <= 0.05: 201 of
+  263, 242 of 269, 25 of 48 same against 44, 15, 12 older). Joining them (`join`, no merging of two families):
+  precision / recall 0.883 / 0.819 -> 0.867 / 0.825, 0.912 / 0.734 -> 0.892 / 0.749, 0.675 / 0.384 -> 0.569 / 0.413;
+  with merging 0.866 / 0.825, 0.871 / 0.784, 0.565 / 0.463. Precision falls by 0.016 - 0.11, beyond the usual 0.02
+  tolerance, on all three, so no held-out test was registered. The added false pairs are again mostly not "related"
+  (partial duplications between different genes).
+Reading: SYN improves the seed-free graph comparison (row 2135) but does not improve the stage's family definition
+in either direction. The stage's remaining false pairs need another explanation (not looked at here).
