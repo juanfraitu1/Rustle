@@ -38,3 +38,35 @@ palindrome arms may break it).
 ## Limits
 No graph above 400 counted rows. Yoo's table is re-scored on the six Yoo genes with the new table as description
 only (those genes were seen in row 2124).
+
+## Result (job 4549586, `r2134_own_places/`)
+
+| family | members | reached | rows | two members | whole rows (named / can speak) | transcripts as paths | strict recent | graph / longest row |
+|---|---|---|---|---|---|---|---|---|
+| CT45A | 37 | 35 | 43 | 0 | 2 (1 / 2) | 93 of 93 | no | 1.97 |
+| VCX | 54 | 49 | 68 | 0 | 0 | 60 of 60 | yes | 1.14 |
+| RBMY | 97 | 88 | 178 | 2 | 9 (7 / 8) | 260 of 260 | yes | 1.05 |
+| DAZ | 40 | 39 | 47 | 0 | 0 | 69 of 69 | no | 0.81 |
+| CDY | 94 | 91 | 153 | 0 | 58 (4 / 6) | 99 of 101 | yes | 1.23 |
+| AMY | 30 | 30 | 33 | 3 | 1 (0 / 1) | 62 of 62 | no | 1.16 |
+| TP53TG3 | 20 | 17 | 47 | 0 | 3 (1 / 1) | 60 of 60 | yes | 1.19 |
+| PRR20 | 113 | 113 | 147 | 0 | 31 (1 / 1) | 113 of 113 | yes | 2.05 |
+| FAM72 | 8 | 8 | 9 | 0 | 1 (1 / 1) | 55 of 55 | no | 1.05 |
+| HSFX | 60 | 53 | 109 | 0 | 38 (1 / 29) | 126 of 126 | no | 2.62 |
+
+- **W1 HOLDS:** 523 of 553 (0.946). **W2 HOLDS:** 5 of 834 (0.006).
+- **W3 FAILS** (predicted to hold): 146 of 273 (0.535). There are 143 whole rows without a member and a name confirms
+  16; for 94 no annotation can speak at all (orangutan CDY 54, PRR20 30). An assembled transcript lies on 11 of 143
+  whole rows, against 245 of 561 member rows: these are unannotated, mostly unexpressed sequence copies.
+- **W4 FAILS** (predicted to hold): CDY 0.980. Its two missing members are 791 bases long, under the 1,000-base
+  alignment floor of the row rule, so even their own query makes no row. Models over several copies: 4 of 553.
+- **W5 FAILS** (predicted to hold): four of five strict recent expansions are within 1.5; PRR20 is 2.05. Its graph has
+  two unconnected parts: the expansion (138 rows, longest 3.1 kb) and a single-copy relative found once in each
+  genome (6 rows, 4.3 kb).
+- Yoo with this table (description; genes seen in row 2124, rule not designed on them): 98 of 101 gene rows matched
+  by a counted row, 23 of 137 counted rows without a Yoo row (0.168; was 142 of 248).
+
+**Reading.** Own places first ends the joined rows (0.006) at no cost in reach. What is left: (1) a whole row can
+rarely be confirmed by a name or by RNA, because it is exactly the kind of copy an annotation omits; (2) short
+members need their row from the annotation, not from an alignment; (3) the size bar must be read per connected
+part of the graph, or an old relative in the member list counts against the expansion.
