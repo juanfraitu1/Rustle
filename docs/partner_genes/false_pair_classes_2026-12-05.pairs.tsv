@@ -1,461 +1,461 @@
-sample	class	gene_a	gene_b	related	coverage_shorter
-A119b	stranger partner gene	AC005154.5	GOLGA2	no	0.000
-A119b	stranger partner gene	AC005670.2	LRRC37A3	no	0.382
-A119b	unrelated	AC010422.3	RPL10	no	0.000
-A119b	stranger partner gene	AC093668.1	RASA4	no	0.000
-A119b	stranger partner gene	AC098850.3	MSTRG.2518	no	0.363
-A119b	stranger partner gene	AGAP4	ADIRF	no	0.000
-A119b	stranger partner gene	AGAP5	ADIRF	no	0.000
-A119b	stranger partner gene	AGAP6	ADIRF	no	0.000
-A119b	stranger partner gene	AGAP9	ADIRF	no	0.000
-A119b	real paralogue outside the truth level	AKR1C1	AKR1C2	yes	0.736
-A119b	real paralogue outside the truth level	ANKRD18B	ANKRD18A	yes	0.954
-A119b	real paralogue outside the truth level	ANKRD20A1	ANKRD20A3P	yes	0.652
-A119b	real paralogue outside the truth level	ANKRD20A3P	ANKRD20A4P	yes	1.000
-A119b	real paralogue outside the truth level	ANKRD20A3P	ANKRD20A1	yes	0.652
-A119b	real paralogue outside the truth level	ANKRD20A4P	ANKRD20A1	yes	0.833
-A119b	real paralogue outside the truth level	ANKRD20A4P	ANKRD20A3P	yes	1.000
-A119b	repeat family	ANKRD30A	ANKRD30BL	yes	0.000
-A119b	stranger partner gene	AP002495.1	ZNF705G	no	0.000
-A119b	stranger partner gene	AP002495.1	ZNF705D	no	0.000
-A119b	stranger partner gene	AP002495.1	ZNF705B	no	0.000
-A119b	real paralogue outside the truth level	BEX4	BEX2	yes	0.000
-A119b	shared segment	CARF	IQUB	no	0.094
-A119b	real paralogue outside the truth level	CBWD1	CBWD5	yes	0.915
-A119b	real paralogue outside the truth level	CBWD1	CBWD6	yes	0.899
-A119b	real paralogue outside the truth level	CBWD1	CBWD3	yes	0.281
-A119b	real paralogue outside the truth level	CBWD2	CBWD5	yes	0.996
-A119b	real paralogue outside the truth level	CBWD2	CBWD6	yes	0.758
-A119b	real paralogue outside the truth level	CBWD2	CBWD3	yes	0.570
-A119b	real paralogue outside the truth level	CXCL6	CXCL5	yes	0.000
-A119b	real paralogue outside the truth level	FAHD2A	FAHD2B	yes	0.933
-A119b	real paralogue outside the truth level	FAM200B	FAM200A	yes	0.572
-A119b	stranger partner gene	GCC2	MSTRG.3181	no	0.000
-A119b	stranger partner gene	GCC2	RGPD5	no	0.464
-A119b	stranger partner gene	GCC2	RGPD8	no	0.253
-A119b	related partner gene	GGT2	GGTLC2	yes	0.670
-A119b	related partner gene	GGT2	GGT1	yes	0.899
-A119b	related partner gene	GGTLC1	GGT2	yes	0.773
-A119b	related partner gene	GGTLC3	GGT2	yes	0.877
-A119b	stranger partner gene	GOLGA6A	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA6B	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA6C	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA6D	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8A	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8F	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8G	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8H	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8J	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8K	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8M	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8N	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8O	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8Q	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8R	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8S	AC005154.5	no	0.000
-A119b	stranger partner gene	GOLGA8T	AC005154.5	no	0.000
-A119b	real paralogue outside the truth level	GPRASP1	GPRASP2	yes	0.169
-A119b	unrelated	KLHL28	ERVW-1	no	0.000
-A119b	related partner gene	LIMS1	AC112229.3	yes	0.106
-A119b	related partner gene	LIMS1	LIMS3	yes	0.692
-A119b	stranger partner gene	LRRC37A	AC005670.2	no	0.384
-A119b	stranger partner gene	LRRC37A2	AC005670.2	no	0.462
-A119b	real paralogue outside the truth level	MAGEA12	MAGEA6	yes	0.796
-A119b	related partner gene	MAGEA12	MAGEA1	yes	0.649
-A119b	real paralogue outside the truth level	MAGEA2	MAGEA6	yes	0.826
-A119b	related partner gene	MAGEA2	MAGEA1	yes	0.872
-A119b	real paralogue outside the truth level	MAGEA2B	MAGEA6	yes	0.826
-A119b	related partner gene	MAGEA2B	MAGEA1	yes	0.872
-A119b	real paralogue outside the truth level	MAGEA3	MAGEA2B	yes	0.000
-A119b	real paralogue outside the truth level	MAGEA3	MAGEA12	yes	0.834
-A119b	real paralogue outside the truth level	MAGEA3	MAGEA2	yes	0.000
-A119b	related partner gene	MAGEA3	MAGEA1	yes	0.918
-A119b	related partner gene	MAGEA4	MAGEA3	yes	0.797
-A119b	related partner gene	MAGEA4	MAGEA2B	yes	0.000
-A119b	related partner gene	MAGEA4	MAGEA12	yes	0.672
-A119b	related partner gene	MAGEA4	MAGEA2	yes	0.000
-A119b	related partner gene	MAGEA4	MAGEA6	yes	0.760
-A119b	related partner gene	MAGEA4	MAGEA1	yes	0.940
-A119b	related partner gene	MAGEA6	MAGEA1	yes	0.918
-A119b	stranger partner gene	MSTRG.1863	AC005154.5	no	0.000
-A119b	stranger partner gene	MSTRG.3150	GCC2	no	0.000
-A119b	related partner gene	MSTRG.3150	MSTRG.3181	yes	0.646
-A119b	related partner gene	MSTRG.3181	RGPD5	yes	0.412
-A119b	related partner gene	MSTRG.3181	RGPD8	yes	0.363
-A119b	shared segment	MSTRG.359	NBPF11	no	0.478
-A119b	shared segment	MSTRG.359	NBPF12	no	0.359
-A119b	shared segment	MSTRG.359	NBPF19	no	0.139
-A119b	real paralogue outside the truth level	MSTRG.5798	GTPBP6	yes	1.000
-A119b	unrelated	MSTRG.78	NOTCH2NLA	no	0.000
-A119b	shared segment	MSTRG.78	MSTRG.359	no	0.244
-A119b	stranger partner gene	MTPAP	GOLGA8S	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8F	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8G	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8M	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8J	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8T	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8R	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8Q	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8H	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8K	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8O	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8N	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA8A	no	0.000
-A119b	stranger partner gene	MTPAP	MSTRG.1863	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA6B	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA6A	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA6C	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA6D	no	0.000
-A119b	stranger partner gene	MTPAP	AC005154.5	no	0.000
-A119b	stranger partner gene	MTPAP	GOLGA2	no	0.000
-A119b	unrelated	NBPF1	NOTCH2NLA	no	0.000
-A119b	shared segment	NBPF1	MSTRG.359	no	0.176
-A119b	shared segment	NBPF10	NOTCH2NLA	no	0.328
-A119b	shared segment	NBPF10	MSTRG.359	no	0.156
-A119b	unrelated	NBPF15	NOTCH2NLA	no	0.000
-A119b	shared segment	NBPF15	MSTRG.359	no	0.334
-A119b	unrelated	NBPF20	NOTCH2NLA	no	0.000
-A119b	unrelated	NBPF20	MSTRG.359	no	0.000
-A119b	shared segment	NBPF26	NOTCH2NLA	no	0.328
-A119b	real paralogue outside the truth level	NBPF26	MSTRG.359	no	0.503
-A119b	shared segment	NBPF9	MSTRG.359	no	0.147
-A119b	related partner gene	NOTCH2	NOTCH2NLA	yes	0.527
-A119b	related partner gene	NOTCH2	MSTRG.359	yes	0.312
-A119b	related partner gene	NOTCH2	NOTCH2NLC	yes	1.000
-A119b	unrelated	NOTCH2NLA	NBPF9	no	0.000
-A119b	unrelated	NOTCH2NLA	NBPF11	no	0.000
-A119b	unrelated	NOTCH2NLA	NBPF12	no	0.000
-A119b	unrelated	NOTCH2NLA	NBPF19	no	0.000
-A119b	real paralogue outside the truth level	OR4M1	AC134980.3	yes	0.000
-A119b	real paralogue outside the truth level	OR4N2	OR4M1	yes	0.000
-A119b	real paralogue outside the truth level	OR4N2	AC134980.3	yes	0.430
-A119b	real paralogue outside the truth level	PCDHB9	PCDHB12	yes	0.271
-A119b	stranger partner gene	PKD1	NPIPB2	no	0.000
-A119b	stranger partner gene	PKD1	NPIPA2	no	0.000
-A119b	stranger partner gene	PKD1	NPIPA1	no	0.437
-A119b	stranger partner gene	PKD1	NPIPA5	no	0.000
-A119b	stranger partner gene	PKD1	NPIPA7	no	0.000
-A119b	stranger partner gene	PKD1	AC138969.1	no	0.475
-A119b	stranger partner gene	PKD1	NPIPB5	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB4	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB3	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB6	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB8	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB7	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB9	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB11	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB12	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB13	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB15	no	0.000
-A119b	stranger partner gene	PKD1	AC138969.1	no	0.663
-A119b	stranger partner gene	PKD1	NPIPA8	no	0.161
-A119b	stranger partner gene	PKD1	NPIPA3	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB15	no	0.000
-A119b	stranger partner gene	PKD1	NPIPB15	no	0.000
-A119b	real paralogue outside the truth level	PLGLB1	PLGLB2	yes	0.790
-A119b	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.442
-A119b	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.442
-A119b	real paralogue outside the truth level	PRDM7	PRDM9	yes	0.541
-A119b	stranger partner gene	RASA4B	AC093668.1	no	0.000
-A119b	stranger partner gene	RGPD1	GCC2	no	0.000
-A119b	related partner gene	RGPD1	MSTRG.3181	yes	0.628
-A119b	stranger partner gene	RGPD3	GCC2	no	0.291
-A119b	related partner gene	RGPD3	MSTRG.3181	yes	0.607
-A119b	stranger partner gene	RGPD4	GCC2	no	0.300
-A119b	related partner gene	RGPD4	MSTRG.3181	yes	0.627
-A119b	real paralogue outside the truth level	SLC35E2B	SLC35E2A	yes	0.536
-A119b	shared segment	SMG1	NPIPB5	no	0.164
-A119b	stranger partner gene	SULT1A3	SLX1B	no	0.000
-A119b	stranger partner gene	SULT1A4	SLX1B	no	0.000
-A119b	related partner gene	TCEAL2	TCEAL6	yes	0.000
-A119b	related partner gene	TCEAL2	TCEAL4	yes	0.291
-A119b	related partner gene	TCEAL2	TCEAL3	yes	0.000
-A119b	related partner gene	TCEAL4	TCEAL3	yes	0.000
-A119b	related partner gene	TCEAL6	TCEAL4	yes	0.000
-A119b	unrelated	TCP10L	TCP10L2	no	0.000
-A119b	shared segment	TMSB15B	SLC25A53	no	0.342
-A119b	real paralogue outside the truth level	TRIM16	TRIM16L	no	0.998
-A119b	related partner gene	TRIM50	TRIM73	yes	0.283
-A119b	related partner gene	TRIM74	TRIM50	yes	0.728
-A119b	real paralogue outside the truth level	TUBA3C	TUBA3E	yes	0.949
-A119b	real paralogue outside the truth level	TUBA3C	TUBA3D	yes	0.950
-A119b	real paralogue outside the truth level	TUBA3E	TUBA3D	yes	0.999
-A119b	real paralogue outside the truth level	TUBB4B	TUBB8B	yes	0.629
-A119b	real paralogue outside the truth level	TUBB4B	TUBB8B	yes	0.629
-A119b	real paralogue outside the truth level	TUBB4B	TUBB8B	yes	0.629
-A119b	real paralogue outside the truth level	TUBB8B	TUBB4B	yes	0.629
-A119b	related partner gene	UGT2B10	UGT2B7	yes	0.799
-A119b	related partner gene	UGT2B7	UGT2B11	yes	0.819
-A119b	related partner gene	USP6	TBC1D3B	yes	0.000
-A119b	related partner gene	USP6	TBC1D3I	yes	0.000
-A119b	related partner gene	USP6	TBC1D3H	yes	0.000
-A119b	related partner gene	USP6	TBC1D3K	yes	0.000
-A119b	related partner gene	USP6	TBC1D3D	yes	0.000
-A119b	related partner gene	USP6	TBC1D3E	yes	0.000
-A119b	related partner gene	USP6	TBC1D3	yes	0.000
-A119b	related partner gene	USP6	TBC1D3G	yes	0.000
-A119b	related partner gene	USP6	TBC1D3B	yes	0.000
-A119b	stranger partner gene	USP6	AC098850.3	no	0.362
-A119b	related partner gene	ZNF141	ZNF721	yes	0.000
-A119b	repeat family	ZNF208	ZNF676	yes	0.455
-A119b	repeat family	ZNF208	ZNF728	yes	0.658
-A119b	related partner gene	ZNF253	ZNF93	yes	0.000
-A119b	related partner gene	ZNF253	ZNF85	yes	0.000
-A119b	real paralogue outside the truth level	ZNF28	ZNF468	yes	0.707
-A119b	related partner gene	ZNF479	ZNF716	yes	0.871
-A119b	related partner gene	ZNF479	ZNF722P	yes	0.946
-A119b	related partner gene	ZNF506	ZNF253	yes	0.786
-A119b	related partner gene	ZNF506	ZNF93	yes	0.000
-A119b	related partner gene	ZNF506	ZNF737	yes	0.000
-A119b	related partner gene	ZNF506	ZNF66	yes	0.000
-A119b	related partner gene	ZNF506	ZNF85	yes	0.000
-A119b	related partner gene	ZNF578	ZNF808	yes	0.709
-A119b	related partner gene	ZNF578	ZNF611	yes	0.432
-A119b	related partner gene	ZNF578	ZNF600	yes	0.391
-A119b	real paralogue outside the truth level	ZNF587B	ZNF814	yes	0.272
-A119b	related partner gene	ZNF66	ZNF85	yes	0.000
-A119b	real paralogue outside the truth level	ZNF680	ZNF273	yes	0.000
-A119b	real paralogue outside the truth level	ZNF700	ZNF763	yes	0.660
-A119b	real paralogue outside the truth level	ZNF708	ZNF738	yes	0.000
-A119b	real paralogue outside the truth level	ZNF714	ZNF431	yes	0.164
-A119b	real paralogue outside the truth level	ZNF724	ZNF681	yes	0.447
-A119b	related partner gene	ZNF732	ZNF721	yes	0.382
-A119b	related partner gene	ZNF737	ZNF85	yes	0.000
-A119b	related partner gene	ZNF808	ZNF611	yes	0.642
-A119b	related partner gene	ZNF808	ZNF600	yes	0.684
-A119b	related partner gene	ZNF845	ZNF525	yes	0.591
-A119b	related partner gene	ZNF845	ZNF765	yes	0.268
-A119b	real paralogue outside the truth level	ZNF85	ZNF723	yes	0.682
-A119b	real paralogue outside the truth level	ZNF90	ZNF626	yes	0.000
-A119b	related partner gene	ZNF91	ZNF726	yes	0.000
-A119b	related partner gene	ZNF91	ZNF254	yes	0.000
-A119b	related partner gene	ZNF93	ZNF737	yes	0.000
-A119b	related partner gene	ZNF93	ZNF66	yes	0.000
-A119b	related partner gene	ZNF93	ZNF85	yes	0.000
-A119b	real paralogue outside the truth level	ZNF98	ZNF492	yes	0.766
-A119b	real paralogue outside the truth level	ZSCAN5B	ZSCAN5A	yes	0.477
-HG002	unrelated	AC010422.3	RPL10	no	0.000
-HG002	stranger partner gene	AC093668.1	RASA4	no	0.000
-HG002	shared segment	AC098850.3	MSTRG.2518	no	0.363
-HG002	real paralogue outside the truth level	ANKRD20A3P	ANKRD20A4P	yes	1.000
-HG002	real paralogue outside the truth level	ANKRD20A3P	ANKRD20A1	yes	0.652
-HG002	real paralogue outside the truth level	ANKRD20A4P	ANKRD20A1	yes	0.833
-HG002	real paralogue outside the truth level	BEX4	BEX2	yes	0.000
-HG002	stranger partner gene	BOLA2-SMG1P6	SLC7A5	no	0.000
-HG002	real paralogue outside the truth level	CBWD1	CBWD5	yes	0.915
-HG002	real paralogue outside the truth level	CBWD1	CBWD6	yes	0.899
-HG002	real paralogue outside the truth level	CBWD2	CBWD5	yes	0.996
-HG002	real paralogue outside the truth level	CBWD2	CBWD6	yes	0.758
-HG002	real paralogue outside the truth level	CCL3L3	CCL3L1	yes	1.000
-HG002	unrelated	EEF2KMT	ALG1L2	no	0.000
-HG002	real paralogue outside the truth level	FAHD2A	FAHD2B	yes	0.933
-HG002	stranger partner gene	GCC2	RGPD5	no	0.464
-HG002	stranger partner gene	GCC2	RGPD8	no	0.253
-HG002	real paralogue outside the truth level	GRAP	GRAPL	yes	0.396
-HG002	real paralogue outside the truth level	H4C14	H4C15	yes	1.000
-HG002	real paralogue outside the truth level	HLA-DQA1	HLA-DQA2	yes	0.365
-HG002	related partner gene	HLA-F	HLA-G	yes	0.000
-HG002	related partner gene	HLA-F	HLA-A	yes	0.437
-HG002	related partner gene	HLA-F	HLA-C	yes	0.526
-HG002	related partner gene	HLA-F	HLA-B	yes	0.000
-HG002	shared segment	HNRNPA1P48	SRR	no	0.147
-HG002	shared segment	HSD17B7	AL117339.4	no	0.099
-HG002	shared segment	MSTO1	GON4L	no	0.251
-HG002	unrelated	MSTRG.397	YY1AP1	no	0.000
-HG002	real paralogue outside the truth level	MSTRG.5798	GTPBP6	yes	1.000
-HG002	related partner gene	NOTCH2	NOTCH2NLA	yes	0.527
-HG002	related partner gene	NOTCH2	MSTRG.359	yes	0.312
-HG002	related partner gene	NOTCH2	NOTCH2NLC	yes	1.000
-HG002	stranger partner gene	NPIPB5	BOLA2-SMG1P6	no	0.000
-HG002	stranger partner gene	NPIPB5	SLC7A5	no	0.000
-HG002	stranger partner gene	NPIPB5	BOLA2B	no	0.000
-HG002	shared segment	NSUN5	TRIM73	no	0.116
-HG002	real paralogue outside the truth level	OR2T2	OR2T11	yes	0.000
-HG002	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.582
-HG002	unrelated	PPIP5K1	CATSPER2	no	0.000
-HG002	stranger partner gene	RASA4B	AC093668.1	no	0.000
-HG002	repeat family	RHEX	UGT2B17	no	0.000
-HG002	repeat family	RHEX	UBE2D2	no	0.000
-HG002	real paralogue outside the truth level	SERF1B	SERF1A	yes	1.000
-HG002	real paralogue outside the truth level	SLC35E2B	SLC35E2A	yes	0.536
-HG002	stranger partner gene	SLC7A5	BOLA2B	no	0.000
-HG002	real paralogue outside the truth level	TMEM14C	TMEM14B	yes	0.390
-HG002	shared segment	TMSB15B	SLC25A53	no	0.342
-HG002	real paralogue outside the truth level	TRIM16	TRIM16L	no	0.998
-HG002	repeat family	UGT2B17	UBE2D2	no	0.000
-HG002	real paralogue outside the truth level	ZNF100	ZNF92	yes	0.000
-HG002	real paralogue outside the truth level	ZNF28	ZNF468	yes	0.707
-HG002	shared segment	ZNF286A	FOXO3B	no	0.106
-HG002	real paralogue outside the truth level	ZNF419	ZNF773	yes	0.280
-HG002	real paralogue outside the truth level	ZNF506	ZNF253	yes	0.786
-HG002	real paralogue outside the truth level	ZNF587B	ZNF814	yes	0.272
-HG002	real paralogue outside the truth level	ZNF680	ZNF273	yes	0.000
-HG002	repeat family	ZNF69	AC008770.2	no	0.630
-HG002	real paralogue outside the truth level	ZNF700	ZNF763	yes	0.660
-HG002	real paralogue outside the truth level	ZNF714	ZNF431	yes	0.164
-HG002	real paralogue outside the truth level	ZNF808	ZNF600	yes	0.684
-HG002	related partner gene	ZNF90	ZNF737	yes	0.000
-HG002	related partner gene	ZNF90	ZNF66	yes	0.000
-HG002	real paralogue outside the truth level	ZNF91	ZNF254	yes	0.000
-HG002	related partner gene	ZNF93	ZNF90	yes	0.000
-HG002	related partner gene	ZNF93	ZNF737	yes	0.000
-HG002	related partner gene	ZNF93	ZNF66	yes	0.000
-HG002	real paralogue outside the truth level	ZNF93	ZNF626	yes	0.000
-WTC11_r1	repeat family	ABHD12B	RPL39L	no	0.000
-WTC11_r1	shared segment	AC098850.3	MSTRG.2518	no	0.363
-WTC11_r1	real paralogue outside the truth level	ANKRD18B	ANKRD18A	yes	0.954
-WTC11_r1	real paralogue outside the truth level	BEX4	BEX2	yes	0.000
-WTC11_r1	real paralogue outside the truth level	CBWD1	CBWD5	yes	0.915
-WTC11_r1	real paralogue outside the truth level	CBWD1	CBWD6	yes	0.899
-WTC11_r1	real paralogue outside the truth level	CBWD2	CBWD5	yes	0.996
-WTC11_r1	real paralogue outside the truth level	CBWD2	CBWD6	yes	0.758
-WTC11_r1	real paralogue outside the truth level	CXCL6	CXCL5	yes	0.000
-WTC11_r1	unrelated	ELAPOR2	GNGT1	no	0.000
-WTC11_r1	real paralogue outside the truth level	FAHD2A	FAHD2B	yes	0.933
-WTC11_r1	repeat family	IL34	TFPI	no	0.000
-WTC11_r1	repeat family	IL34	RPL39L	no	0.000
-WTC11_r1	repeat family	IL34	TRDN	no	0.000
-WTC11_r1	repeat family	IL34	HHLA1	no	0.000
-WTC11_r1	real paralogue outside the truth level	MAGEA2	MAGEA6	yes	0.826
-WTC11_r1	real paralogue outside the truth level	MAGEA2B	MAGEA6	yes	0.826
-WTC11_r1	real paralogue outside the truth level	MAGEA3	MAGEA2B	yes	0.000
-WTC11_r1	real paralogue outside the truth level	MAGEA3	MAGEA2	yes	0.000
-WTC11_r1	related partner gene	MAGEA4	MAGEA3	yes	0.797
-WTC11_r1	related partner gene	MAGEA4	MAGEA2B	yes	0.000
-WTC11_r1	related partner gene	MAGEA4	MAGEA2	yes	0.000
-WTC11_r1	related partner gene	MAGEA4	MAGEA6	yes	0.760
-WTC11_r1	real paralogue outside the truth level	MSTRG.5798	GTPBP6	yes	1.000
-WTC11_r1	related partner gene	NOTCH2	NOTCH2NLA	yes	0.527
-WTC11_r1	related partner gene	NOTCH2	NOTCH2NLC	yes	1.000
-WTC11_r1	shared segment	NSUN5	TRIM73	no	0.116
-WTC11_r1	repeat family	OR52A1	IL34	no	0.000
-WTC11_r1	repeat family	OR52A1	TFPI	no	0.000
-WTC11_r1	repeat family	OR52A1	RPL39L	no	0.000
-WTC11_r1	repeat family	OR52A1	TRDN	no	0.000
-WTC11_r1	repeat family	OR52A1	HHLA1	no	0.000
-WTC11_r1	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.582
-WTC11_r1	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.442
-WTC11_r1	repeat family	RPL39L	TRDN	no	0.000
-WTC11_r1	repeat family	RPL39L	HHLA1	no	0.000
-WTC11_r1	real paralogue outside the truth level	SERF1B	SERF1A	yes	1.000
-WTC11_r1	real paralogue outside the truth level	TCEAL2	TCEAL4	yes	0.291
-WTC11_r1	real paralogue outside the truth level	TCEAL2	TCEAL3	yes	0.000
-WTC11_r1	real paralogue outside the truth level	TCEAL4	TCEAL3	yes	0.000
-WTC11_r1	repeat family	TFPI	RPL39L	no	0.000
-WTC11_r1	repeat family	TFPI	TRDN	no	0.000
-WTC11_r1	repeat family	TFPI	HHLA1	no	0.000
-WTC11_r1	real paralogue outside the truth level	TMSB15A	TMSB15B	yes	0.847
-WTC11_r1	repeat family	TRDN	HHLA1	no	0.000
-WTC11_r1	real paralogue outside the truth level	ZBED1	DHRSX	yes	0.138
-WTC11_r1	shared segment	ZNF286A	FOXO3B	no	0.106
-WTC11_r1	real paralogue outside the truth level	ZNF419	ZNF773	yes	0.280
-WTC11_r1	real paralogue outside the truth level	ZNF680	ZNF273	yes	0.000
-WTC11_r1	real paralogue outside the truth level	ZNF700	ZNF763	yes	0.660
-WTC11_r1	real paralogue outside the truth level	ZNF808	ZNF611	yes	0.642
-WTC11_r1	real paralogue outside the truth level	ZNF91	ZNF254	yes	0.000
-WTC11_r2	unrelated	AC010422.3	RPL10	no	0.000
-WTC11_r2	real paralogue outside the truth level	BEX4	BEX2	yes	0.000
-WTC11_r2	real paralogue outside the truth level	CBWD1	CBWD5	yes	0.915
-WTC11_r2	real paralogue outside the truth level	CBWD1	CBWD6	yes	0.899
-WTC11_r2	real paralogue outside the truth level	CBWD2	CBWD5	yes	0.996
-WTC11_r2	real paralogue outside the truth level	CBWD2	CBWD6	yes	0.758
-WTC11_r2	real paralogue outside the truth level	FAHD2A	FAHD2B	yes	0.933
-WTC11_r2	stranger partner gene	GCC2	RGPD5	no	0.464
-WTC11_r2	stranger partner gene	GCC2	RGPD8	no	0.253
-WTC11_r2	real paralogue outside the truth level	GPRASP1	GPRASP2	yes	0.169
-WTC11_r2	repeat family	GUCY2C	TFPI	no	0.000
-WTC11_r2	repeat family	GUCY2C	RPL39L	no	0.000
-WTC11_r2	repeat family	GUCY2C	TRDN	no	0.000
-WTC11_r2	repeat family	GUCY2C	HHLA1	no	0.000
-WTC11_r2	related partner gene	HLA-F	HLA-A	yes	0.437
-WTC11_r2	related partner gene	HLA-F	HLA-C	yes	0.526
-WTC11_r2	related partner gene	HLA-F	HLA-B	yes	0.000
-WTC11_r2	shared segment	HSD17B7	AL117339.4	no	0.099
-WTC11_r2	unrelated	LRRC37A2	NSF	no	0.000
-WTC11_r2	related partner gene	MAGEA3	MAGEA2B	yes	0.000
-WTC11_r2	related partner gene	MAGEA3	MAGEA2	yes	0.000
-WTC11_r2	related partner gene	MAGEA4	MAGEA3	yes	0.797
-WTC11_r2	related partner gene	MAGEA4	MAGEA2B	yes	0.000
-WTC11_r2	related partner gene	MAGEA4	MAGEA2	yes	0.000
-WTC11_r2	stranger partner gene	MSTRG.3150	GCC2	no	0.000
-WTC11_r2	real paralogue outside the truth level	MSTRG.5798	GTPBP6	yes	1.000
-WTC11_r2	real paralogue outside the truth level	MT1E	MT1M	yes	0.000
-WTC11_r2	related partner gene	NOTCH2	NOTCH2NLA	yes	0.527
-WTC11_r2	related partner gene	NOTCH2	NOTCH2NLC	yes	1.000
-WTC11_r2	shared segment	NSUN5	TRIM73	no	0.116
-WTC11_r2	repeat family	OR52A1	GUCY2C	no	0.000
-WTC11_r2	repeat family	OR52A1	TFPI	no	0.000
-WTC11_r2	repeat family	OR52A1	RPL39L	no	0.000
-WTC11_r2	repeat family	OR52A1	TRDN	no	0.000
-WTC11_r2	repeat family	OR52A1	HHLA1	no	0.000
-WTC11_r2	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.582
-WTC11_r2	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.442
-WTC11_r2	unrelated	RASA4B	AC093668.1	no	0.000
-WTC11_r2	repeat family	RPL39L	TRDN	no	0.000
-WTC11_r2	repeat family	RPL39L	HHLA1	no	0.000
-WTC11_r2	real paralogue outside the truth level	SERF1B	SERF1A	yes	1.000
-WTC11_r2	real paralogue outside the truth level	TCEAL2	TCEAL4	yes	0.291
-WTC11_r2	real paralogue outside the truth level	TCEAL2	TCEAL3	yes	0.000
-WTC11_r2	real paralogue outside the truth level	TCEAL4	TCEAL3	yes	0.000
-WTC11_r2	repeat family	TFPI	RPL39L	no	0.000
-WTC11_r2	repeat family	TFPI	TRDN	no	0.000
-WTC11_r2	repeat family	TFPI	HHLA1	no	0.000
-WTC11_r2	real paralogue outside the truth level	TMSB15A	TMSB15B	yes	0.847
-WTC11_r2	repeat family	TRDN	HHLA1	no	0.000
-WTC11_r2	real paralogue outside the truth level	ZBED1	DHRSX	yes	0.138
-WTC11_r2	real paralogue outside the truth level	ZNF28	ZNF468	yes	0.707
-WTC11_r2	shared segment	ZNF286A	FOXO3B	no	0.106
-WTC11_r2	real paralogue outside the truth level	ZNF419	ZNF773	yes	0.280
-WTC11_r2	real paralogue outside the truth level	ZNF578	ZNF808	yes	0.709
-WTC11_r2	real paralogue outside the truth level	ZNF578	ZNF600	yes	0.391
-WTC11_r2	real paralogue outside the truth level	ZNF808	ZNF600	yes	0.684
-WTC11_r3	repeat family	ABHD12B	C4orf51	no	0.000
-WTC11_r3	repeat family	ABHD12B	HHLA1	no	0.000
-WTC11_r3	real paralogue outside the truth level	ANKRD18B	ANKRD18A	yes	0.954
-WTC11_r3	real paralogue outside the truth level	BEX4	BEX2	yes	0.000
-WTC11_r3	repeat family	C4orf51	HHLA1	no	0.000
-WTC11_r3	real paralogue outside the truth level	CBWD1	CBWD5	yes	0.915
-WTC11_r3	real paralogue outside the truth level	CBWD1	CBWD6	yes	0.899
-WTC11_r3	real paralogue outside the truth level	CBWD2	CBWD5	yes	0.996
-WTC11_r3	real paralogue outside the truth level	CBWD2	CBWD6	yes	0.758
-WTC11_r3	real paralogue outside the truth level	CXCL6	CXCL5	yes	0.000
-WTC11_r3	real paralogue outside the truth level	FAHD2A	FAHD2B	yes	0.933
-WTC11_r3	real paralogue outside the truth level	H4C14	H4C15	yes	1.000
-WTC11_r3	related partner gene	HLA-F	HLA-A	yes	0.437
-WTC11_r3	related partner gene	HLA-F	HLA-C	yes	0.526
-WTC11_r3	related partner gene	HLA-F	HLA-B	yes	0.000
-WTC11_r3	related partner gene	HSPA1L	HSPA1A	yes	0.639
-WTC11_r3	related partner gene	HSPA1L	HSPA1B	yes	0.610
-WTC11_r3	related partner gene	MAGEA3	MAGEA2B	yes	0.000
-WTC11_r3	related partner gene	MAGEA3	MAGEA12	yes	0.834
-WTC11_r3	related partner gene	MAGEA3	MAGEA2	yes	0.000
-WTC11_r3	related partner gene	MAGEA4	MAGEA3	yes	0.797
-WTC11_r3	related partner gene	MAGEA4	MAGEA2B	yes	0.000
-WTC11_r3	related partner gene	MAGEA4	MAGEA12	yes	0.672
-WTC11_r3	related partner gene	MAGEA4	MAGEA2	yes	0.000
-WTC11_r3	real paralogue outside the truth level	MSTRG.5798	GTPBP6	yes	1.000
-WTC11_r3	real paralogue outside the truth level	MT1E	MT1M	yes	0.000
-WTC11_r3	related partner gene	NOTCH2	NOTCH2NLA	yes	0.527
-WTC11_r3	related partner gene	NOTCH2	NOTCH2NLC	yes	1.000
-WTC11_r3	repeat family	OR52A1	TFPI	no	0.000
-WTC11_r3	repeat family	OR52A1	RPL39L	no	0.000
-WTC11_r3	repeat family	OR52A1	TRDN	no	0.000
-WTC11_r3	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.582
-WTC11_r3	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.442
-WTC11_r3	repeat family	RPL39L	TRDN	no	0.000
-WTC11_r3	real paralogue outside the truth level	SERF1B	SERF1A	yes	1.000
-WTC11_r3	related partner gene	TCEAL2	TCEAL6	yes	0.000
-WTC11_r3	related partner gene	TCEAL2	TCEAL3	yes	0.000
-WTC11_r3	repeat family	TFPI	RPL39L	no	0.000
-WTC11_r3	repeat family	TFPI	TRDN	no	0.000
-WTC11_r3	real paralogue outside the truth level	TMSB15A	TMSB15B	yes	0.847
-WTC11_r3	real paralogue outside the truth level	TRIM16	TRIM16L	no	0.998
-WTC11_r3	real paralogue outside the truth level	USP18	USP41	yes	0.677
-WTC11_r3	real paralogue outside the truth level	ZBED1	DHRSX	yes	0.138
-WTC11_r3	real paralogue outside the truth level	ZNF28	ZNF468	yes	0.707
-WTC11_r3	shared segment	ZNF286A	FOXO3B	no	0.106
-WTC11_r3	real paralogue outside the truth level	ZNF419	ZNF773	yes	0.280
-WTC11_r3	real paralogue outside the truth level	ZNF808	ZNF600	yes	0.684
-WTC11_r3	real paralogue outside the truth level	ZNF91	ZNF254	yes	0.000
-WTC11_r3	repeat family	ZNF93	ZNF737	yes	0.000
-WTC11_r3	repeat family	ZNF93	ZNF66	yes	0.000
+sample	class	gene_a	gene_b	related	coverage_shorter	family	family_repeat_share	family_repeat_name
+A119b	stranger partner gene	AC005154.5	GOLGA2	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	AC005670.2	LRRC37A3	no	0.382	MCL439	0.000	MER21C
+A119b	unrelated	AC010422.3	RPL10	no	0.000	MCL698	0.000	AmnL2-1
+A119b	stranger partner gene	AC093668.1	RASA4	no	0.000	MCL549	0.000	AluSx
+A119b	stranger partner gene	AC098850.3	MSTRG.2518	no	0.363	MCL395	0.000	AluJb
+A119b	stranger partner gene	AGAP4	ADIRF	no	0.000	MCL128	0.000	AluSx
+A119b	stranger partner gene	AGAP5	ADIRF	no	0.000	MCL128	0.000	AluSx
+A119b	stranger partner gene	AGAP6	ADIRF	no	0.000	MCL128	0.000	AluSx
+A119b	stranger partner gene	AGAP9	ADIRF	no	0.000	MCL128	0.000	AluSx
+A119b	real paralogue outside the truth level	AKR1C1	AKR1C2	yes	0.736	MCL865	0.000	L1M4c
+A119b	real paralogue outside the truth level	ANKRD18B	ANKRD18A	yes	0.954	MCL254	0.000	LTR76
+A119b	real paralogue outside the truth level	ANKRD20A1	ANKRD20A3P	yes	0.652	MCL123	0.000	AluJb
+A119b	real paralogue outside the truth level	ANKRD20A3P	ANKRD20A4P	yes	1.000	MCL57	0.000	AluSz
+A119b	real paralogue outside the truth level	ANKRD20A3P	ANKRD20A1	yes	0.652	MCL123	0.000	AluJb
+A119b	real paralogue outside the truth level	ANKRD20A4P	ANKRD20A1	yes	0.833	MCL123	0.000	AluJb
+A119b	real paralogue outside the truth level	ANKRD20A4P	ANKRD20A3P	yes	1.000	MCL123	0.000	AluJb
+A119b	repeat family	ANKRD30A	ANKRD30BL	yes	0.000	MCL139	0.429	HERVIP10F-int
+A119b	stranger partner gene	AP002495.1	ZNF705G	no	0.000	MCL359	0.000	AluSq2
+A119b	stranger partner gene	AP002495.1	ZNF705D	no	0.000	MCL359	0.000	AluSq2
+A119b	stranger partner gene	AP002495.1	ZNF705B	no	0.000	MCL359	0.000	AluSq2
+A119b	real paralogue outside the truth level	BEX4	BEX2	yes	0.000	MCL1283	0.000	MER5A
+A119b	shared segment	CARF	IQUB	no	0.094	MCL1129	0.000	AluSx
+A119b	real paralogue outside the truth level	CBWD1	CBWD5	yes	0.915	MCL406	0.000	L1PB1
+A119b	real paralogue outside the truth level	CBWD1	CBWD6	yes	0.899	MCL406	0.000	L1PB1
+A119b	real paralogue outside the truth level	CBWD1	CBWD3	yes	0.281	MCL406	0.000	L1PB1
+A119b	real paralogue outside the truth level	CBWD2	CBWD5	yes	0.996	MCL406	0.000	L1PB1
+A119b	real paralogue outside the truth level	CBWD2	CBWD6	yes	0.758	MCL406	0.000	L1PB1
+A119b	real paralogue outside the truth level	CBWD2	CBWD3	yes	0.570	MCL406	0.000	L1PB1
+A119b	real paralogue outside the truth level	CXCL6	CXCL5	yes	0.000	MCL1158	0.000	-
+A119b	real paralogue outside the truth level	FAHD2A	FAHD2B	yes	0.933	MCL710	0.000	L2b
+A119b	real paralogue outside the truth level	FAM200B	FAM200A	yes	0.572	MCL125	1.000	Charlie9
+A119b	stranger partner gene	GCC2	MSTRG.3181	no	0.000	MCL100	0.000	AluY
+A119b	stranger partner gene	GCC2	RGPD5	no	0.464	MCL100	0.000	AluY
+A119b	stranger partner gene	GCC2	RGPD8	no	0.253	MCL100	0.000	AluY
+A119b	related partner gene	GGT2	GGTLC2	yes	0.670	MCL265	0.000	L2b
+A119b	related partner gene	GGT2	GGT1	yes	0.899	MCL265	0.000	L2b
+A119b	related partner gene	GGTLC1	GGT2	yes	0.773	MCL265	0.000	L2b
+A119b	related partner gene	GGTLC3	GGT2	yes	0.877	MCL265	0.000	L2b
+A119b	stranger partner gene	GOLGA6A	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA6B	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA6C	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA6D	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8A	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8F	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8G	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8H	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8J	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8K	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8M	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8N	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8O	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8Q	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8R	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8S	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	GOLGA8T	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	real paralogue outside the truth level	GPRASP1	GPRASP2	yes	0.169	MCL1282	0.000	AmnL2-1
+A119b	unrelated	KLHL28	ERVW-1	no	0.000	MCL980	1.000	HERV17-int
+A119b	related partner gene	LIMS1	AC112229.3	yes	0.106	MCL1118	0.000	AluY
+A119b	related partner gene	LIMS1	LIMS3	yes	0.692	MCL1118	0.000	AluY
+A119b	stranger partner gene	LRRC37A	AC005670.2	no	0.384	MCL439	0.000	MER21C
+A119b	stranger partner gene	LRRC37A2	AC005670.2	no	0.462	MCL439	0.000	MER21C
+A119b	real paralogue outside the truth level	MAGEA12	MAGEA6	yes	0.796	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA12	MAGEA1	yes	0.649	MCL179	0.000	L1MC
+A119b	real paralogue outside the truth level	MAGEA2	MAGEA6	yes	0.826	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA2	MAGEA1	yes	0.872	MCL179	0.000	L1MC
+A119b	real paralogue outside the truth level	MAGEA2B	MAGEA6	yes	0.826	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA2B	MAGEA1	yes	0.872	MCL179	0.000	L1MC
+A119b	real paralogue outside the truth level	MAGEA3	MAGEA2B	yes	0.000	MCL179	0.000	L1MC
+A119b	real paralogue outside the truth level	MAGEA3	MAGEA12	yes	0.834	MCL179	0.000	L1MC
+A119b	real paralogue outside the truth level	MAGEA3	MAGEA2	yes	0.000	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA3	MAGEA1	yes	0.918	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA4	MAGEA3	yes	0.797	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA4	MAGEA2B	yes	0.000	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA4	MAGEA12	yes	0.672	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA4	MAGEA2	yes	0.000	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA4	MAGEA6	yes	0.760	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA4	MAGEA1	yes	0.940	MCL179	0.000	L1MC
+A119b	related partner gene	MAGEA6	MAGEA1	yes	0.918	MCL179	0.000	L1MC
+A119b	stranger partner gene	MSTRG.1863	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MSTRG.3150	GCC2	no	0.000	MCL100	0.000	AluY
+A119b	related partner gene	MSTRG.3150	MSTRG.3181	yes	0.646	MCL100	0.000	AluY
+A119b	related partner gene	MSTRG.3181	RGPD5	yes	0.412	MCL100	0.000	AluY
+A119b	related partner gene	MSTRG.3181	RGPD8	yes	0.363	MCL100	0.000	AluY
+A119b	shared segment	MSTRG.359	NBPF11	no	0.478	MCL95	0.000	L1MC4
+A119b	shared segment	MSTRG.359	NBPF12	no	0.359	MCL95	0.000	L1MC4
+A119b	shared segment	MSTRG.359	NBPF19	no	0.139	MCL95	0.000	L1MC4
+A119b	real paralogue outside the truth level	MSTRG.5798	GTPBP6	yes	1.000	MCL1257	0.000	-
+A119b	unrelated	MSTRG.78	NOTCH2NLA	no	0.000	MCL95	0.000	L1MC4
+A119b	shared segment	MSTRG.78	MSTRG.359	no	0.244	MCL95	0.000	L1MC4
+A119b	stranger partner gene	MTPAP	GOLGA8S	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8F	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8G	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8M	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8J	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8T	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8R	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8Q	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8H	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8K	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8O	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8N	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA8A	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	MSTRG.1863	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA6B	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA6A	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA6C	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA6D	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	AC005154.5	no	0.000	MCL47	0.000	MIRb
+A119b	stranger partner gene	MTPAP	GOLGA2	no	0.000	MCL47	0.000	MIRb
+A119b	unrelated	NBPF1	NOTCH2NLA	no	0.000	MCL95	0.000	L1MC4
+A119b	shared segment	NBPF1	MSTRG.359	no	0.176	MCL95	0.000	L1MC4
+A119b	shared segment	NBPF10	NOTCH2NLA	no	0.328	MCL95	0.000	L1MC4
+A119b	shared segment	NBPF10	MSTRG.359	no	0.156	MCL95	0.000	L1MC4
+A119b	unrelated	NBPF15	NOTCH2NLA	no	0.000	MCL95	0.000	L1MC4
+A119b	shared segment	NBPF15	MSTRG.359	no	0.334	MCL95	0.000	L1MC4
+A119b	unrelated	NBPF20	NOTCH2NLA	no	0.000	MCL95	0.000	L1MC4
+A119b	unrelated	NBPF20	MSTRG.359	no	0.000	MCL95	0.000	L1MC4
+A119b	shared segment	NBPF26	NOTCH2NLA	no	0.328	MCL95	0.000	L1MC4
+A119b	real paralogue outside the truth level	NBPF26	MSTRG.359	no	0.503	MCL95	0.000	L1MC4
+A119b	shared segment	NBPF9	MSTRG.359	no	0.147	MCL95	0.000	L1MC4
+A119b	related partner gene	NOTCH2	NOTCH2NLA	yes	0.527	MCL582	0.000	MIRb
+A119b	related partner gene	NOTCH2	MSTRG.359	yes	0.312	MCL582	0.000	MIRb
+A119b	related partner gene	NOTCH2	NOTCH2NLC	yes	1.000	MCL582	0.000	MIRb
+A119b	unrelated	NOTCH2NLA	NBPF9	no	0.000	MCL95	0.000	L1MC4
+A119b	unrelated	NOTCH2NLA	NBPF11	no	0.000	MCL95	0.000	L1MC4
+A119b	unrelated	NOTCH2NLA	NBPF12	no	0.000	MCL95	0.000	L1MC4
+A119b	unrelated	NOTCH2NLA	NBPF19	no	0.000	MCL95	0.000	L1MC4
+A119b	real paralogue outside the truth level	OR4M1	AC134980.3	yes	0.000	MCL310	0.000	L2a
+A119b	real paralogue outside the truth level	OR4N2	OR4M1	yes	0.000	MCL310	0.000	L2a
+A119b	real paralogue outside the truth level	OR4N2	AC134980.3	yes	0.430	MCL310	0.000	L2a
+A119b	real paralogue outside the truth level	PCDHB9	PCDHB12	yes	0.271	MCL747	0.000	MIRc
+A119b	stranger partner gene	PKD1	NPIPB2	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPA2	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPA1	no	0.437	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPA5	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPA7	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	AC138969.1	no	0.475	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB5	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB4	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB3	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB6	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB8	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB7	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB9	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB11	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB12	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB13	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB15	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	AC138969.1	no	0.663	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPA8	no	0.161	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPA3	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB15	no	0.000	MCL52	0.000	AluSx
+A119b	stranger partner gene	PKD1	NPIPB15	no	0.000	MCL52	0.000	AluSx
+A119b	real paralogue outside the truth level	PLGLB1	PLGLB2	yes	0.790	MCL1100	0.000	L1PA16
+A119b	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.442	MCL415	0.000	AluSg
+A119b	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.442	MCL415	0.000	AluSg
+A119b	real paralogue outside the truth level	PRDM7	PRDM9	yes	0.541	MCL685	0.000	L1MB2
+A119b	stranger partner gene	RASA4B	AC093668.1	no	0.000	MCL549	0.000	AluSx
+A119b	stranger partner gene	RGPD1	GCC2	no	0.000	MCL100	0.000	AluY
+A119b	related partner gene	RGPD1	MSTRG.3181	yes	0.628	MCL100	0.000	AluY
+A119b	stranger partner gene	RGPD3	GCC2	no	0.291	MCL100	0.000	AluY
+A119b	related partner gene	RGPD3	MSTRG.3181	yes	0.607	MCL100	0.000	AluY
+A119b	stranger partner gene	RGPD4	GCC2	no	0.300	MCL100	0.000	AluY
+A119b	related partner gene	RGPD4	MSTRG.3181	yes	0.627	MCL100	0.000	AluY
+A119b	real paralogue outside the truth level	SLC35E2B	SLC35E2A	yes	0.536	MCL797	0.000	AluJb
+A119b	shared segment	SMG1	NPIPB5	no	0.164	MCL258	0.000	AluJb
+A119b	stranger partner gene	SULT1A3	SLX1B	no	0.000	MCL679	0.000	AluJb
+A119b	stranger partner gene	SULT1A4	SLX1B	no	0.000	MCL679	0.000	AluJb
+A119b	related partner gene	TCEAL2	TCEAL6	yes	0.000	MCL419	0.000	L1ME4a
+A119b	related partner gene	TCEAL2	TCEAL4	yes	0.291	MCL419	0.000	L1ME4a
+A119b	related partner gene	TCEAL2	TCEAL3	yes	0.000	MCL419	0.000	L1ME4a
+A119b	related partner gene	TCEAL4	TCEAL3	yes	0.000	MCL419	0.000	L1ME4a
+A119b	related partner gene	TCEAL6	TCEAL4	yes	0.000	MCL419	0.000	L1ME4a
+A119b	unrelated	TCP10L	TCP10L2	no	0.000	MCL728	0.000	L2c
+A119b	shared segment	TMSB15B	SLC25A53	no	0.342	MCL1284	0.000	MER21B
+A119b	real paralogue outside the truth level	TRIM16	TRIM16L	no	0.998	MCL1051	0.000	AluSx3
+A119b	related partner gene	TRIM50	TRIM73	yes	0.283	MCL761	0.000	AluJb
+A119b	related partner gene	TRIM74	TRIM50	yes	0.728	MCL761	0.000	AluJb
+A119b	real paralogue outside the truth level	TUBA3C	TUBA3E	yes	0.949	MCL643	0.000	AluSx
+A119b	real paralogue outside the truth level	TUBA3C	TUBA3D	yes	0.950	MCL643	0.000	AluSx
+A119b	real paralogue outside the truth level	TUBA3E	TUBA3D	yes	0.999	MCL643	0.000	AluSx
+A119b	real paralogue outside the truth level	TUBB4B	TUBB8B	yes	0.629	MCL114	0.000	PRIMA41-int
+A119b	real paralogue outside the truth level	TUBB4B	TUBB8B	yes	0.629	MCL114	0.000	PRIMA41-int
+A119b	real paralogue outside the truth level	TUBB4B	TUBB8B	yes	0.629	MCL114	0.000	PRIMA41-int
+A119b	real paralogue outside the truth level	TUBB8B	TUBB4B	yes	0.629	MCL114	0.000	PRIMA41-int
+A119b	related partner gene	UGT2B10	UGT2B7	yes	0.799	MCL540	0.000	AluJb
+A119b	related partner gene	UGT2B7	UGT2B11	yes	0.819	MCL540	0.000	AluJb
+A119b	related partner gene	USP6	TBC1D3B	yes	0.000	MCL150	0.000	L1MC4
+A119b	related partner gene	USP6	TBC1D3I	yes	0.000	MCL150	0.000	L1MC4
+A119b	related partner gene	USP6	TBC1D3H	yes	0.000	MCL150	0.000	L1MC4
+A119b	related partner gene	USP6	TBC1D3K	yes	0.000	MCL150	0.000	L1MC4
+A119b	related partner gene	USP6	TBC1D3D	yes	0.000	MCL150	0.000	L1MC4
+A119b	related partner gene	USP6	TBC1D3E	yes	0.000	MCL150	0.000	L1MC4
+A119b	related partner gene	USP6	TBC1D3	yes	0.000	MCL150	0.000	L1MC4
+A119b	related partner gene	USP6	TBC1D3G	yes	0.000	MCL150	0.000	L1MC4
+A119b	related partner gene	USP6	TBC1D3B	yes	0.000	MCL150	0.000	L1MC4
+A119b	stranger partner gene	USP6	AC098850.3	no	0.362	MCL395	0.000	AluJb
+A119b	related partner gene	ZNF141	ZNF721	yes	0.000	MCL490	0.000	L1MA3
+A119b	repeat family	ZNF208	ZNF676	yes	0.455	MCL521	0.333	L1M3
+A119b	repeat family	ZNF208	ZNF728	yes	0.658	MCL521	0.333	L1M3
+A119b	related partner gene	ZNF253	ZNF93	yes	0.000	MCL131	0.000	L1PA3
+A119b	related partner gene	ZNF253	ZNF85	yes	0.000	MCL131	0.000	L1PA3
+A119b	real paralogue outside the truth level	ZNF28	ZNF468	yes	0.707	MCL1091	0.000	L1M3
+A119b	related partner gene	ZNF479	ZNF716	yes	0.871	MCL197	0.000	AluSx
+A119b	related partner gene	ZNF479	ZNF722P	yes	0.946	MCL197	0.000	AluSx
+A119b	related partner gene	ZNF506	ZNF253	yes	0.786	MCL131	0.000	L1PA3
+A119b	related partner gene	ZNF506	ZNF93	yes	0.000	MCL131	0.000	L1PA3
+A119b	related partner gene	ZNF506	ZNF737	yes	0.000	MCL131	0.000	L1PA3
+A119b	related partner gene	ZNF506	ZNF66	yes	0.000	MCL131	0.000	L1PA3
+A119b	related partner gene	ZNF506	ZNF85	yes	0.000	MCL131	0.000	L1PA3
+A119b	related partner gene	ZNF578	ZNF808	yes	0.709	MCL170	0.000	AluY
+A119b	related partner gene	ZNF578	ZNF611	yes	0.432	MCL170	0.000	AluY
+A119b	related partner gene	ZNF578	ZNF600	yes	0.391	MCL170	0.000	AluY
+A119b	real paralogue outside the truth level	ZNF587B	ZNF814	yes	0.272	MCL1094	0.000	-
+A119b	related partner gene	ZNF66	ZNF85	yes	0.000	MCL131	0.000	L1PA3
+A119b	real paralogue outside the truth level	ZNF680	ZNF273	yes	0.000	MCL522	0.000	AluYi6
+A119b	real paralogue outside the truth level	ZNF700	ZNF763	yes	0.660	MCL255	0.200	L1PA5
+A119b	real paralogue outside the truth level	ZNF708	ZNF738	yes	0.000	MCL1082	0.000	L1M4c
+A119b	real paralogue outside the truth level	ZNF714	ZNF431	yes	0.164	MCL701	0.000	AluSx
+A119b	real paralogue outside the truth level	ZNF724	ZNF681	yes	0.447	MCL700	0.000	AluSx
+A119b	related partner gene	ZNF732	ZNF721	yes	0.382	MCL490	0.000	L1MA3
+A119b	related partner gene	ZNF737	ZNF85	yes	0.000	MCL131	0.000	L1PA3
+A119b	related partner gene	ZNF808	ZNF611	yes	0.642	MCL170	0.000	AluY
+A119b	related partner gene	ZNF808	ZNF600	yes	0.684	MCL170	0.000	AluY
+A119b	related partner gene	ZNF845	ZNF525	yes	0.591	MCL706	0.000	L1M3
+A119b	related partner gene	ZNF845	ZNF765	yes	0.268	MCL706	0.000	L1M3
+A119b	real paralogue outside the truth level	ZNF85	ZNF723	yes	0.682	MCL1081	0.000	AluSx
+A119b	real paralogue outside the truth level	ZNF90	ZNF626	yes	0.000	MCL520	0.000	AluSx
+A119b	related partner gene	ZNF91	ZNF726	yes	0.000	MCL224	0.000	L1MB2
+A119b	related partner gene	ZNF91	ZNF254	yes	0.000	MCL224	0.000	L1MB2
+A119b	related partner gene	ZNF93	ZNF737	yes	0.000	MCL131	0.000	L1PA3
+A119b	related partner gene	ZNF93	ZNF66	yes	0.000	MCL131	0.000	L1PA3
+A119b	related partner gene	ZNF93	ZNF85	yes	0.000	MCL131	0.000	L1PA3
+A119b	real paralogue outside the truth level	ZNF98	ZNF492	yes	0.766	MCL400	0.000	AluSx
+A119b	real paralogue outside the truth level	ZSCAN5B	ZSCAN5A	yes	0.477	MCL1093	0.000	L1M2
+HG002	unrelated	AC010422.3	RPL10	no	0.000	MCL364	0.000	AmnL2-1
+HG002	stranger partner gene	AC093668.1	RASA4	no	0.000	MCL166	0.000	L1MC5
+HG002	shared segment	AC098850.3	MSTRG.2518	no	0.363	MCL219	0.000	Charlie1
+HG002	real paralogue outside the truth level	ANKRD20A3P	ANKRD20A4P	yes	1.000	MCL153	0.000	MER5A
+HG002	real paralogue outside the truth level	ANKRD20A3P	ANKRD20A1	yes	0.652	MCL153	0.000	MER5A
+HG002	real paralogue outside the truth level	ANKRD20A4P	ANKRD20A1	yes	0.833	MCL153	0.000	MER5A
+HG002	real paralogue outside the truth level	BEX4	BEX2	yes	0.000	MCL483	0.000	MER5A
+HG002	stranger partner gene	BOLA2-SMG1P6	SLC7A5	no	0.000	MCL24	0.000	Tigger4b
+HG002	real paralogue outside the truth level	CBWD1	CBWD5	yes	0.915	MCL69	0.000	Tigger1
+HG002	real paralogue outside the truth level	CBWD1	CBWD6	yes	0.899	MCL69	0.000	Tigger1
+HG002	real paralogue outside the truth level	CBWD2	CBWD5	yes	0.996	MCL69	0.000	Tigger1
+HG002	real paralogue outside the truth level	CBWD2	CBWD6	yes	0.758	MCL69	0.000	Tigger1
+HG002	real paralogue outside the truth level	CCL3L3	CCL3L1	yes	1.000	MCL351	0.000	-
+HG002	unrelated	EEF2KMT	ALG1L2	no	0.000	MCL47	0.000	MER58A
+HG002	real paralogue outside the truth level	FAHD2A	FAHD2B	yes	0.933	MCL230	0.000	L2b
+HG002	stranger partner gene	GCC2	RGPD5	no	0.464	MCL159	0.000	AluJb
+HG002	stranger partner gene	GCC2	RGPD8	no	0.253	MCL159	0.000	AluJb
+HG002	real paralogue outside the truth level	GRAP	GRAPL	yes	0.396	MCL220	0.000	L2a
+HG002	real paralogue outside the truth level	H4C14	H4C15	yes	1.000	MCL80	0.000	L2d2
+HG002	real paralogue outside the truth level	HLA-DQA1	HLA-DQA2	yes	0.365	MCL419	0.000	MER1B
+HG002	related partner gene	HLA-F	HLA-G	yes	0.000	MCL101	0.000	ERV3-16A3_I
+HG002	related partner gene	HLA-F	HLA-A	yes	0.437	MCL101	0.000	ERV3-16A3_I
+HG002	related partner gene	HLA-F	HLA-C	yes	0.526	MCL101	0.000	ERV3-16A3_I
+HG002	related partner gene	HLA-F	HLA-B	yes	0.000	MCL101	0.000	ERV3-16A3_I
+HG002	shared segment	HNRNPA1P48	SRR	no	0.147	MCL23	0.000	AluSx1
+HG002	shared segment	HSD17B7	AL117339.4	no	0.099	MCL291	0.000	MIRc
+HG002	shared segment	MSTO1	GON4L	no	0.251	MCL107	0.000	AluSq2
+HG002	unrelated	MSTRG.397	YY1AP1	no	0.000	MCL106	0.000	AluSx
+HG002	real paralogue outside the truth level	MSTRG.5798	GTPBP6	yes	1.000	MCL457	0.000	-
+HG002	related partner gene	NOTCH2	NOTCH2NLA	yes	0.527	MCL131	0.000	MIRb
+HG002	related partner gene	NOTCH2	MSTRG.359	yes	0.312	MCL131	0.000	MIRb
+HG002	related partner gene	NOTCH2	NOTCH2NLC	yes	1.000	MCL131	0.000	MIRb
+HG002	stranger partner gene	NPIPB5	BOLA2-SMG1P6	no	0.000	MCL24	0.000	Tigger4b
+HG002	stranger partner gene	NPIPB5	SLC7A5	no	0.000	MCL24	0.000	Tigger4b
+HG002	stranger partner gene	NPIPB5	BOLA2B	no	0.000	MCL24	0.000	Tigger4b
+HG002	shared segment	NSUN5	TRIM73	no	0.116	MCL247	0.000	FRAM
+HG002	real paralogue outside the truth level	OR2T2	OR2T11	yes	0.000	MCL58	0.000	L1M3
+HG002	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.582	MCL245	0.000	AluSg
+HG002	unrelated	PPIP5K1	CATSPER2	no	0.000	MCL330	0.000	AluSx
+HG002	stranger partner gene	RASA4B	AC093668.1	no	0.000	MCL166	0.000	L1MC5
+HG002	repeat family	RHEX	UGT2B17	no	0.000	MCL18	0.625	Harlequin-int
+HG002	repeat family	RHEX	UBE2D2	no	0.000	MCL18	0.625	Harlequin-int
+HG002	real paralogue outside the truth level	SERF1B	SERF1A	yes	1.000	MCL407	0.000	MLT1C2
+HG002	real paralogue outside the truth level	SLC35E2B	SLC35E2A	yes	0.536	MCL267	0.000	MLT1F2
+HG002	stranger partner gene	SLC7A5	BOLA2B	no	0.000	MCL24	0.000	Tigger4b
+HG002	real paralogue outside the truth level	TMEM14C	TMEM14B	yes	0.390	MCL415	0.000	AluJb
+HG002	shared segment	TMSB15B	SLC25A53	no	0.342	MCL128	0.000	MER21B
+HG002	real paralogue outside the truth level	TRIM16	TRIM16L	no	0.998	MCL347	0.000	AluSx3
+HG002	repeat family	UGT2B17	UBE2D2	no	0.000	MCL18	0.625	Harlequin-int
+HG002	real paralogue outside the truth level	ZNF100	ZNF92	yes	0.000	MCL365	0.000	AluSx1
+HG002	real paralogue outside the truth level	ZNF28	ZNF468	yes	0.707	MCL373	0.000	L1M3
+HG002	shared segment	ZNF286A	FOXO3B	no	0.106	MCL348	0.000	MSTA
+HG002	real paralogue outside the truth level	ZNF419	ZNF773	yes	0.280	MCL377	0.000	AluY
+HG002	real paralogue outside the truth level	ZNF506	ZNF253	yes	0.786	MCL155	0.000	AluSq2
+HG002	real paralogue outside the truth level	ZNF587B	ZNF814	yes	0.272	MCL378	0.000	LTR5B
+HG002	real paralogue outside the truth level	ZNF680	ZNF273	yes	0.000	MCL156	0.000	AluYi6
+HG002	repeat family	ZNF69	AC008770.2	no	0.630	MCL33	0.333	L1PA6
+HG002	real paralogue outside the truth level	ZNF700	ZNF763	yes	0.660	MCL76	0.200	L1PA5
+HG002	real paralogue outside the truth level	ZNF714	ZNF431	yes	0.164	MCL366	0.000	AluSx
+HG002	real paralogue outside the truth level	ZNF808	ZNF600	yes	0.684	MCL371	0.000	AluSx
+HG002	related partner gene	ZNF90	ZNF737	yes	0.000	MCL198	0.250	L1PA3
+HG002	related partner gene	ZNF90	ZNF66	yes	0.000	MCL198	0.250	L1PA3
+HG002	real paralogue outside the truth level	ZNF91	ZNF254	yes	0.000	MCL367	0.000	L1MA3
+HG002	related partner gene	ZNF93	ZNF90	yes	0.000	MCL198	0.250	L1PA3
+HG002	related partner gene	ZNF93	ZNF737	yes	0.000	MCL198	0.250	L1PA3
+HG002	related partner gene	ZNF93	ZNF66	yes	0.000	MCL198	0.250	L1PA3
+HG002	real paralogue outside the truth level	ZNF93	ZNF626	yes	0.000	MCL227	0.000	L1M3a
+WTC11_r1	repeat family	ABHD12B	RPL39L	no	0.000	MCL1	0.773	HERVH-int
+WTC11_r1	shared segment	AC098850.3	MSTRG.2518	no	0.363	MCL38	0.000	L1MC4
+WTC11_r1	real paralogue outside the truth level	ANKRD18B	ANKRD18A	yes	0.954	MCL123	0.000	AluY
+WTC11_r1	real paralogue outside the truth level	BEX4	BEX2	yes	0.000	MCL133	0.000	MER5A
+WTC11_r1	real paralogue outside the truth level	CBWD1	CBWD5	yes	0.915	MCL8	0.000	L1MC3
+WTC11_r1	real paralogue outside the truth level	CBWD1	CBWD6	yes	0.899	MCL8	0.000	L1MC3
+WTC11_r1	real paralogue outside the truth level	CBWD2	CBWD5	yes	0.996	MCL8	0.000	L1MC3
+WTC11_r1	real paralogue outside the truth level	CBWD2	CBWD6	yes	0.758	MCL8	0.000	L1MC3
+WTC11_r1	real paralogue outside the truth level	CXCL6	CXCL5	yes	0.000	MCL108	0.000	-
+WTC11_r1	unrelated	ELAPOR2	GNGT1	no	0.000	MCL70	0.500	L1PA2
+WTC11_r1	real paralogue outside the truth level	FAHD2A	FAHD2B	yes	0.933	MCL40	0.000	L2b
+WTC11_r1	repeat family	IL34	TFPI	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	repeat family	IL34	RPL39L	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	repeat family	IL34	TRDN	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	repeat family	IL34	HHLA1	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	real paralogue outside the truth level	MAGEA2	MAGEA6	yes	0.826	MCL11	0.000	-
+WTC11_r1	real paralogue outside the truth level	MAGEA2B	MAGEA6	yes	0.826	MCL11	0.000	-
+WTC11_r1	real paralogue outside the truth level	MAGEA3	MAGEA2B	yes	0.000	MCL11	0.000	-
+WTC11_r1	real paralogue outside the truth level	MAGEA3	MAGEA2	yes	0.000	MCL11	0.000	-
+WTC11_r1	related partner gene	MAGEA4	MAGEA3	yes	0.797	MCL11	0.000	-
+WTC11_r1	related partner gene	MAGEA4	MAGEA2B	yes	0.000	MCL11	0.000	-
+WTC11_r1	related partner gene	MAGEA4	MAGEA2	yes	0.000	MCL11	0.000	-
+WTC11_r1	related partner gene	MAGEA4	MAGEA6	yes	0.760	MCL11	0.000	-
+WTC11_r1	real paralogue outside the truth level	MSTRG.5798	GTPBP6	yes	1.000	MCL126	0.000	AluY
+WTC11_r1	related partner gene	NOTCH2	NOTCH2NLA	yes	0.527	MCL28	0.000	L1MB8
+WTC11_r1	related partner gene	NOTCH2	NOTCH2NLC	yes	1.000	MCL28	0.000	L1MB8
+WTC11_r1	shared segment	NSUN5	TRIM73	no	0.116	MCL43	0.000	LTR5A
+WTC11_r1	repeat family	OR52A1	IL34	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	repeat family	OR52A1	TFPI	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	repeat family	OR52A1	RPL39L	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	repeat family	OR52A1	TRDN	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	repeat family	OR52A1	HHLA1	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.582	MCL42	0.000	AluSg
+WTC11_r1	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.442	MCL42	0.000	AluSg
+WTC11_r1	repeat family	RPL39L	TRDN	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	repeat family	RPL39L	HHLA1	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	real paralogue outside the truth level	SERF1B	SERF1A	yes	1.000	MCL111	0.000	AluSx
+WTC11_r1	real paralogue outside the truth level	TCEAL2	TCEAL4	yes	0.291	MCL48	0.000	L1ME4a
+WTC11_r1	real paralogue outside the truth level	TCEAL2	TCEAL3	yes	0.000	MCL48	0.000	L1ME4a
+WTC11_r1	real paralogue outside the truth level	TCEAL4	TCEAL3	yes	0.000	MCL48	0.000	L1ME4a
+WTC11_r1	repeat family	TFPI	RPL39L	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	repeat family	TFPI	TRDN	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	repeat family	TFPI	HHLA1	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	real paralogue outside the truth level	TMSB15A	TMSB15B	yes	0.847	MCL132	0.000	-
+WTC11_r1	repeat family	TRDN	HHLA1	no	0.000	MCL0	0.441	HERVH-int
+WTC11_r1	real paralogue outside the truth level	ZBED1	DHRSX	yes	0.138	MCL10	0.000	AluSx
+WTC11_r1	shared segment	ZNF286A	FOXO3B	no	0.106	MCL81	0.000	MSTA
+WTC11_r1	real paralogue outside the truth level	ZNF419	ZNF773	yes	0.280	MCL93	0.000	L1ME1
+WTC11_r1	real paralogue outside the truth level	ZNF680	ZNF273	yes	0.000	MCL89	0.000	AluYi6
+WTC11_r1	real paralogue outside the truth level	ZNF700	ZNF763	yes	0.660	MCL14	0.000	AluSx
+WTC11_r1	real paralogue outside the truth level	ZNF808	ZNF611	yes	0.642	MCL91	0.000	AluSx
+WTC11_r1	real paralogue outside the truth level	ZNF91	ZNF254	yes	0.000	MCL88	0.000	L1MA3
+WTC11_r2	unrelated	AC010422.3	RPL10	no	0.000	MCL113	0.000	AmnL2-1
+WTC11_r2	real paralogue outside the truth level	BEX4	BEX2	yes	0.000	MCL159	0.000	MER5A
+WTC11_r2	real paralogue outside the truth level	CBWD1	CBWD5	yes	0.915	MCL14	0.000	AluSx
+WTC11_r2	real paralogue outside the truth level	CBWD1	CBWD6	yes	0.899	MCL14	0.000	AluSx
+WTC11_r2	real paralogue outside the truth level	CBWD2	CBWD5	yes	0.996	MCL14	0.000	AluSx
+WTC11_r2	real paralogue outside the truth level	CBWD2	CBWD6	yes	0.758	MCL14	0.000	AluSx
+WTC11_r2	real paralogue outside the truth level	FAHD2A	FAHD2B	yes	0.933	MCL55	0.000	L2b
+WTC11_r2	stranger partner gene	GCC2	RGPD5	no	0.464	MCL21	0.000	AluJb
+WTC11_r2	stranger partner gene	GCC2	RGPD8	no	0.253	MCL21	0.000	AluJb
+WTC11_r2	real paralogue outside the truth level	GPRASP1	GPRASP2	yes	0.169	MCL158	0.000	AmnL2-1
+WTC11_r2	repeat family	GUCY2C	TFPI	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	repeat family	GUCY2C	RPL39L	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	repeat family	GUCY2C	TRDN	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	repeat family	GUCY2C	HHLA1	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	related partner gene	HLA-F	HLA-A	yes	0.437	MCL22	0.000	-
+WTC11_r2	related partner gene	HLA-F	HLA-C	yes	0.526	MCL22	0.000	-
+WTC11_r2	related partner gene	HLA-F	HLA-B	yes	0.000	MCL22	0.000	-
+WTC11_r2	shared segment	HSD17B7	AL117339.4	no	0.099	MCL77	0.000	AluJb
+WTC11_r2	unrelated	LRRC37A2	NSF	no	0.000	MCL106	0.000	AluSp
+WTC11_r2	related partner gene	MAGEA3	MAGEA2B	yes	0.000	MCL16	0.000	-
+WTC11_r2	related partner gene	MAGEA3	MAGEA2	yes	0.000	MCL16	0.000	-
+WTC11_r2	related partner gene	MAGEA4	MAGEA3	yes	0.797	MCL16	0.000	-
+WTC11_r2	related partner gene	MAGEA4	MAGEA2B	yes	0.000	MCL16	0.000	-
+WTC11_r2	related partner gene	MAGEA4	MAGEA2	yes	0.000	MCL16	0.000	-
+WTC11_r2	stranger partner gene	MSTRG.3150	GCC2	no	0.000	MCL21	0.000	AluJb
+WTC11_r2	real paralogue outside the truth level	MSTRG.5798	GTPBP6	yes	1.000	MCL151	0.000	-
+WTC11_r2	real paralogue outside the truth level	MT1E	MT1M	yes	0.000	MCL103	0.000	-
+WTC11_r2	related partner gene	NOTCH2	NOTCH2NLA	yes	0.527	MCL36	0.000	MER126
+WTC11_r2	related partner gene	NOTCH2	NOTCH2NLC	yes	1.000	MCL36	0.000	MER126
+WTC11_r2	shared segment	NSUN5	TRIM73	no	0.116	MCL60	0.000	FRAM
+WTC11_r2	repeat family	OR52A1	GUCY2C	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	repeat family	OR52A1	TFPI	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	repeat family	OR52A1	RPL39L	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	repeat family	OR52A1	TRDN	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	repeat family	OR52A1	HHLA1	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.582	MCL58	0.000	AluSg
+WTC11_r2	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.442	MCL58	0.000	AluSg
+WTC11_r2	unrelated	RASA4B	AC093668.1	no	0.000	MCL147	0.000	L1MC5
+WTC11_r2	repeat family	RPL39L	TRDN	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	repeat family	RPL39L	HHLA1	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	real paralogue outside the truth level	SERF1B	SERF1A	yes	1.000	MCL135	0.000	AluSx
+WTC11_r2	real paralogue outside the truth level	TCEAL2	TCEAL4	yes	0.291	MCL63	0.000	L1ME4a
+WTC11_r2	real paralogue outside the truth level	TCEAL2	TCEAL3	yes	0.000	MCL63	0.000	L1ME4a
+WTC11_r2	real paralogue outside the truth level	TCEAL4	TCEAL3	yes	0.000	MCL63	0.000	L1ME4a
+WTC11_r2	repeat family	TFPI	RPL39L	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	repeat family	TFPI	TRDN	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	repeat family	TFPI	HHLA1	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	real paralogue outside the truth level	TMSB15A	TMSB15B	yes	0.847	MCL157	0.000	-
+WTC11_r2	repeat family	TRDN	HHLA1	no	0.000	MCL0	0.485	HERVH-int
+WTC11_r2	real paralogue outside the truth level	ZBED1	DHRSX	yes	0.138	MCL32	0.000	AluSx
+WTC11_r2	real paralogue outside the truth level	ZNF28	ZNF468	yes	0.707	MCL117	0.000	L1M3
+WTC11_r2	shared segment	ZNF286A	FOXO3B	no	0.106	MCL105	0.000	MSTA
+WTC11_r2	real paralogue outside the truth level	ZNF419	ZNF773	yes	0.280	MCL120	0.000	AluY
+WTC11_r2	real paralogue outside the truth level	ZNF578	ZNF808	yes	0.709	MCL54	0.000	AluSx
+WTC11_r2	real paralogue outside the truth level	ZNF578	ZNF600	yes	0.391	MCL54	0.000	AluSx
+WTC11_r2	real paralogue outside the truth level	ZNF808	ZNF600	yes	0.684	MCL54	0.000	AluSx
+WTC11_r3	repeat family	ABHD12B	C4orf51	no	0.000	MCL1	0.756	HERVH-int
+WTC11_r3	repeat family	ABHD12B	HHLA1	no	0.000	MCL1	0.756	HERVH-int
+WTC11_r3	real paralogue outside the truth level	ANKRD18B	ANKRD18A	yes	0.954	MCL64	0.000	L1MB8
+WTC11_r3	real paralogue outside the truth level	BEX4	BEX2	yes	0.000	MCL67	0.000	MER5A
+WTC11_r3	repeat family	C4orf51	HHLA1	no	0.000	MCL1	0.756	HERVH-int
+WTC11_r3	real paralogue outside the truth level	CBWD1	CBWD5	yes	0.915	MCL14	0.000	MER2
+WTC11_r3	real paralogue outside the truth level	CBWD1	CBWD6	yes	0.899	MCL14	0.000	MER2
+WTC11_r3	real paralogue outside the truth level	CBWD2	CBWD5	yes	0.996	MCL14	0.000	MER2
+WTC11_r3	real paralogue outside the truth level	CBWD2	CBWD6	yes	0.758	MCL14	0.000	MER2
+WTC11_r3	real paralogue outside the truth level	CXCL6	CXCL5	yes	0.000	MCL128	0.000	-
+WTC11_r3	real paralogue outside the truth level	FAHD2A	FAHD2B	yes	0.933	MCL54	0.000	L2b
+WTC11_r3	real paralogue outside the truth level	H4C14	H4C15	yes	1.000	MCL79	0.000	L2d2
+WTC11_r3	related partner gene	HLA-F	HLA-A	yes	0.437	MCL15	0.000	MLT1N2
+WTC11_r3	related partner gene	HLA-F	HLA-C	yes	0.526	MCL15	0.000	MLT1N2
+WTC11_r3	related partner gene	HLA-F	HLA-B	yes	0.000	MCL15	0.000	MLT1N2
+WTC11_r3	related partner gene	HSPA1L	HSPA1A	yes	0.639	MCL34	0.000	-
+WTC11_r3	related partner gene	HSPA1L	HSPA1B	yes	0.610	MCL34	0.000	-
+WTC11_r3	related partner gene	MAGEA3	MAGEA2B	yes	0.000	MCL7	0.000	-
+WTC11_r3	related partner gene	MAGEA3	MAGEA12	yes	0.834	MCL7	0.000	-
+WTC11_r3	related partner gene	MAGEA3	MAGEA2	yes	0.000	MCL7	0.000	-
+WTC11_r3	related partner gene	MAGEA4	MAGEA3	yes	0.797	MCL7	0.000	-
+WTC11_r3	related partner gene	MAGEA4	MAGEA2B	yes	0.000	MCL7	0.000	-
+WTC11_r3	related partner gene	MAGEA4	MAGEA12	yes	0.672	MCL7	0.000	-
+WTC11_r3	related partner gene	MAGEA4	MAGEA2	yes	0.000	MCL7	0.000	-
+WTC11_r3	real paralogue outside the truth level	MSTRG.5798	GTPBP6	yes	1.000	MCL150	0.000	-
+WTC11_r3	real paralogue outside the truth level	MT1E	MT1M	yes	0.000	MCL50	0.000	-
+WTC11_r3	related partner gene	NOTCH2	NOTCH2NLA	yes	0.527	MCL39	0.000	L1MB8
+WTC11_r3	related partner gene	NOTCH2	NOTCH2NLC	yes	1.000	MCL39	0.000	L1MB8
+WTC11_r3	repeat family	OR52A1	TFPI	no	0.000	MCL0	0.427	HERVH-int
+WTC11_r3	repeat family	OR52A1	RPL39L	no	0.000	MCL0	0.427	HERVH-int
+WTC11_r3	repeat family	OR52A1	TRDN	no	0.000	MCL0	0.427	HERVH-int
+WTC11_r3	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.582	MCL60	0.000	AluSx
+WTC11_r3	real paralogue outside the truth level	POLR2J	POLR2J3	yes	0.442	MCL60	0.000	AluSx
+WTC11_r3	repeat family	RPL39L	TRDN	no	0.000	MCL0	0.427	HERVH-int
+WTC11_r3	real paralogue outside the truth level	SERF1B	SERF1A	yes	1.000	MCL131	0.000	AluSx
+WTC11_r3	related partner gene	TCEAL2	TCEAL6	yes	0.000	MCL66	0.000	L1ME4a
+WTC11_r3	related partner gene	TCEAL2	TCEAL3	yes	0.000	MCL66	0.000	L1ME4a
+WTC11_r3	repeat family	TFPI	RPL39L	no	0.000	MCL0	0.427	HERVH-int
+WTC11_r3	repeat family	TFPI	TRDN	no	0.000	MCL0	0.427	HERVH-int
+WTC11_r3	real paralogue outside the truth level	TMSB15A	TMSB15B	yes	0.847	MCL158	0.000	-
+WTC11_r3	real paralogue outside the truth level	TRIM16	TRIM16L	no	0.998	MCL98	0.000	AluSx3
+WTC11_r3	real paralogue outside the truth level	USP18	USP41	yes	0.677	MCL118	0.000	L1MB4
+WTC11_r3	real paralogue outside the truth level	ZBED1	DHRSX	yes	0.138	MCL16	0.000	AluSx
+WTC11_r3	real paralogue outside the truth level	ZNF28	ZNF468	yes	0.707	MCL106	0.000	L1M3
+WTC11_r3	shared segment	ZNF286A	FOXO3B	no	0.106	MCL99	0.000	MSTA
+WTC11_r3	real paralogue outside the truth level	ZNF419	ZNF773	yes	0.280	MCL108	0.000	AluY
+WTC11_r3	real paralogue outside the truth level	ZNF808	ZNF600	yes	0.684	MCL105	0.000	AluSx
+WTC11_r3	real paralogue outside the truth level	ZNF91	ZNF254	yes	0.000	MCL53	0.000	L1M2
+WTC11_r3	repeat family	ZNF93	ZNF737	yes	0.000	MCL52	0.333	L1PA3
+WTC11_r3	repeat family	ZNF93	ZNF66	yes	0.000	MCL52	0.333	L1PA3

@@ -1,0 +1,134 @@
+
+## A119b MCL47 AC005154.5  locus chr7:30658704-30663983 (5280 bp; other genes in the locus: -)  gene chr7:30634765-30688444 - 5 exons, biotype protein_coding
+   family: 35 loci; GOLGA8S x2, GOLGA6A x2, GOLGA8DP x2, GOLGA8J, MSTRG.1863, AC104758.2, GOLGA8VP, GOLGA8T, MTPAP, ?, GOLGA8M, GOLGA8H, GOLGA8N, GOLGA8R
+   joined to 30 members; aligned part of the locus 3372 bp in 1 pieces: chr7:30660607-30663979; annotated exons of AC005154.5 touched: 2-2 (1) of 5
+     best: GOLGA8UP chr15:28585438-28609039  3367 bp at chr7:30660607-30663974  identity 0.906
+     best: GOLGA8IP chr15:20279465-20290002  3371 bp at chr7:30660607-30663978  identity 0.899
+     best: GOLGA8J chr15:27874585-27886813  3371 bp at chr7:30660607-30663978  identity 0.900
+   SD records on the locus: 5; mates inside a family member: 1
+   annotated look-alike names: -; in this family: -
+
+## A119b MCL439 AC005670.2  locus chr17:47878555-47917139 (38585 bp; other genes in the locus: -)  gene chr17:47784578-47911393 + 11 exons, biotype protein_coding
+   family: 5 loci; LRRC37A, LRRC37A4P, MSTRG.2476, LRRC37A2, AC005670.2, LRRC37A3
+   joined to 3 members; aligned part of the locus 38585 bp in 1 pieces: chr17:47878554-47917139; annotated exons of AC005670.2 touched: 8-11 (4) of 11
+     best: LRRC37A4P chr17:46358893-46412386  35349 bp at chr17:47878558-47913907  identity 0.956
+     best: LRRC37A3 chr17:65723582-65789545  27138 bp at chr17:47878554-47905692  identity 0.943
+     best: LRRC37A chr17:47157074-47204354  27131 bp at chr17:47878561-47905692  identity 0.929
+   SD records on the locus: 7; mates inside a family member: 1
+   annotated look-alike names: -; in this family: -
+
+## A119b MCL549 AC093668.1  locus chr7:103897909-103934451 (36543 bp; other genes in the locus: -)  gene chr7:103859037-103910000 - 7 exons, biotype protein_coding
+   family: 4 loci; RASA4CP, RASA4, RASA4B, AC093668.1
+   joined to 4 members; aligned part of the locus 36543 bp in 1 pieces: chr7:103897908-103934451; annotated exons of AC093668.1 touched: 1-3 (3) of 7
+     best: RASA4B chr7:103798856-103835322  36543 bp at chr7:103897908-103934451  identity 0.995
+     best: RASA4 chr7:103991296-104005433  14209 bp at chr7:103897908-103912117  identity 0.989
+     best: RASA4B chr7:103798856-103835322  11868 bp at chr7:103905563-103917431  identity 0.990
+   SD records on the locus: 1; mates inside a family member: 1
+   annotated look-alike names: -; in this family: -
+
+## A119b MCL395 AC098850.3  locus chr17:16685189-16707207 (22019 bp; other genes in the locus: -)  gene chr17:16592465-16707148 + 26 exons, biotype protein_coding
+   family: 5 loci; MSTRG.2518, USP6, AC098850.3, FAM106A, USP32P3
+   joined to 4 members; aligned part of the locus 22019 bp in 1 pieces: chr17:16685188-16707207; annotated exons of AC098850.3 touched: 18-26 (9) of 26
+     best: USP32P3 chr17:20359467-20395900  22019 bp at chr17:16685188-16707207  identity 0.983
+     best: FAM106A chr17:18458036-18479434  21416 bp at chr17:16685790-16707206  identity 0.984
+     best: MSTRG.2518 chr17:61046132-61291466  11597 bp at chr17:16695600-16707197  identity 0.942
+   SD records on the locus: 5; mates inside a family member: 4
+   annotated look-alike names: -; in this family: -
+
+## A119b MCL128 ADIRF  locus chr10:87852130-87893868 (41739 bp; other genes in the locus: -)  gene chr10:87852140-87867623 + 4 exons, biotype protein_coding
+   family: 12 loci; ADIRF, AGAP9, BMS1P7, AGAP13P, AGAP7P, AGAP4, AGAP12P, BMS1P2, AGAP10P, AGAP6, TIMM23B, AGAP5, BMS1P4, AGAP14P
+   joined to 11 members; aligned part of the locus 21387 bp in 3 pieces: chr10:87854308-87857851, chr10:87875764-87884337, chr10:87884597-87893868; annotated exons of ADIRF touched: 3-3 (1) of 4
+     best: AGAP5,BMS1P4 chr10:74545630-74603744  9268 bp at chr10:87884600-87893868  identity 0.964
+     best: AGAP6,TIMM23B chr10:50791673-50860223  9271 bp at chr10:87884597-87893868  identity 0.963
+     best: AGAP4 chr10:46706662-46735622  9264 bp at chr10:87884597-87893861  identity 0.963
+   SD records on the locus: 7; mates inside a family member: 0
+   annotated look-alike names: -; in this family: -
+
+## A119b MCL359 AP002495.1  locus chr11:71733082-71844506 (111425 bp; other genes in the locus: -)  gene chr11:71792416-71855543 - 10 exons, biotype protein_coding
+   family: 5 loci; ZNF705D, ZNF705G, AP002495.1, ZNF705CP, ZNF705B
+   joined to 5 members; aligned part of the locus 35426 bp in 7 pieces: chr11:71740942-71753493, chr11:71755080-71757714, chr11:71759183-71767849, chr11:71780015-71780493; annotated exons of AP002495.1 touched: none of 10
+     best: ZNF705CP chr8:12072276-12100843  12551 bp at chr11:71740942-71753493  identity 0.966
+     best: ZNF705B chr8:12612880-12641417  12551 bp at chr11:71740942-71753493  identity 0.966
+     best: ZNF705B chr8:12612880-12641417  8666 bp at chr11:71759183-71767849  identity 0.956
+   SD records on the locus: 72; mates inside a family member: 4
+   annotated look-alike names: -; in this family: -
+
+## A119b MCL100 GCC2  locus chr2:108928667-108994826 (66160 bp; other genes in the locus: -)  gene chr2:108909909-108970093 + 25 exons, biotype protein_coding
+   family: 9 loci; GCC2, RGPD1, MSTRG.3185, RGPD5, MSTRG.3150, RGPD8, RGPD4, RGPD3, MSTRG.3181
+   joined to 8 members; aligned part of the locus 26161 bp in 3 pieces: chr2:108953974-108979226, chr2:108984560-108985016, chr2:108991647-108992100; annotated exons of GCC2 touched: 23-25 (3) of 25
+     best: RGPD4 chr2:108288381-108383039  25252 bp at chr2:108953974-108979226  identity 0.959
+     best: RGPD5 chr2:110934990-111033781  17349 bp at chr2:108953974-108971323  identity 0.959
+     best: MSTRG.3185 chr2:110255299-110320690  17349 bp at chr2:108953974-108971323  identity 0.957
+   SD records on the locus: 3; mates inside a family member: 3
+   annotated look-alike names: -; in this family: -
+
+## A119b MCL47 MTPAP  locus chr10:30395027-30405462 (10436 bp; other genes in the locus: -)  gene chr10:30340826-30405450 - 19 exons, biotype protein_coding
+   family: 35 loci; GOLGA8S x2, GOLGA6A x2, GOLGA8DP x2, GOLGA8J, MSTRG.1863, AC104758.2, GOLGA8VP, GOLGA8T, MTPAP, ?, GOLGA8M, GOLGA8H, GOLGA8N, GOLGA8R
+   joined to 31 members; aligned part of the locus 10020 bp in 1 pieces: chr10:30395026-30405046; annotated exons of MTPAP touched: 2-9 (8) of 19
+     best: GOLGA8DP chr15:20841179-20854757  6590 bp at chr10:30395026-30401616  identity 0.818
+     best: GOLGA8DP chr15:20972435-20986004  6590 bp at chr10:30395026-30401616  identity 0.817
+     best: GOLGA8F chr15:26121339-26136767  6590 bp at chr10:30395026-30401616  identity 0.814
+   SD records on the locus: 58; mates inside a family member: 32
+   annotated look-alike names: -; in this family: -
+
+## A119b MCL52 PKD1  locus chr16:2108809-2127946 (19138 bp; other genes in the locus: -)  gene chr16:2108808-2158372 - 34 exons, biotype protein_coding
+   family: 28 loci; NPIPB15 x3, ? x3, AC138969.1 x2, PKD1, NPIPB10P, NPIPB2, NPIPB6, NPIPB13, PDXDC2P-NPIPB14P, NPIPB5, NPIPB12, NPIPA8, NPIPA3, NPIPB8
+   joined to 5 members; aligned part of the locus 10406 bp in 1 pieces: chr16:2117540-2127946; annotated exons of PKD1 touched: 18-27 (10) of 34
+     best: AC138969.1 chr16:16330241-16359026  10406 bp at chr16:2117540-2127946  identity 0.871
+     best: NPIPA1 chr16:14924775-14953128  10406 bp at chr16:2117540-2127946  identity 0.867
+     best: AC138969.1 chr16:18372350-18401183  10406 bp at chr16:2117540-2127946  identity 0.846
+   SD records on the locus: 6; mates inside a family member: 4
+   annotated look-alike names: PKD1L1, PKD1L2, PKD1L3, PKD1P1, PKD1P6, PKD1P6-NPIPP1; in this family: -
+
+## A119b MCL679 SLX1B  locus chr16:30580345-30590846 (10502 bp; other genes in the locus: -)  gene chr16:29736291-29740010 + 5 exons, biotype protein_coding
+   family: 3 loci; SLX1B, SULT1A4, SULT1A3
+   joined to 2 members; aligned part of the locus 10502 bp in 1 pieces: chr16:30580344-30590846; annotated exons of SLX1B touched: none of 5
+     best: SULT1A3 chr16:30478373-30488877  10502 bp at chr16:30580344-30590846  identity 1.000
+     best: SULT1A4 chr16:29736272-29746765  10502 bp at chr16:30580344-30590846  identity 0.999
+   SD records on the locus: 0; mates inside a family member: 0
+   annotated look-alike names: -; in this family: -
+
+## HG002 MCL166 AC093668.1  locus chr7:103897155-103934500 (37346 bp; other genes in the locus: -)  gene chr7:103859037-103910000 - 7 exons, biotype protein_coding
+   family: 4 loci; AC093668.1, RASA4CP, RASA4, RASA4B
+   joined to 4 members; aligned part of the locus 37346 bp in 1 pieces: chr7:103897154-103934500; annotated exons of AC093668.1 touched: 1-3 (3) of 7
+     best: RASA4B chr7:103797584-103835371  37346 bp at chr7:103897154-103934500  identity 0.995
+     best: RASA4 chr7:103990534-104005499  15029 bp at chr7:103897154-103912183  identity 0.989
+     best: RASA4CP chr7:44184581-44199058  14557 bp at chr7:103897154-103911711  identity 0.977
+   SD records on the locus: 1; mates inside a family member: 1
+   annotated look-alike names: -; in this family: -
+
+## HG002 MCL159 GCC2  locus chr2:108953247-108970076 (16830 bp; other genes in the locus: -)  gene chr2:108909909-108970093 + 25 exons, biotype protein_coding
+   family: 4 loci; GCC2, RGPD8, MSTRG.3185, RGPD5
+   joined to 3 members; aligned part of the locus 16088 bp in 1 pieces: chr2:108953974-108970062; annotated exons of GCC2 touched: 23-25 (3) of 25
+     best: RGPD5 chr2:110936278-111033910  16088 bp at chr2:108953974-108970062  identity 0.959
+     best: RGPD8 chr2:112795146-112860314  16088 bp at chr2:108953974-108970062  identity 0.958
+     best: MSTRG.3185 chr2:110255299-110319402  16088 bp at chr2:108953974-108970062  identity 0.958
+   SD records on the locus: 3; mates inside a family member: 3
+   annotated look-alike names: -; in this family: -
+
+## HG002 MCL24 NPIPB5  locus chr16:21719842-21780508 (60667 bp; other genes in the locus: -)  gene chr16:21680704-21738094 - 30 exons, biotype protein_coding
+   family: 11 loci; SMG1P6 x2, SMG1P7, MSTRG.2148, SMG1P4, NPIPB4, NPIPB5, SLC7A5, SMG1P3, BOLA2B, SMG1P2, MSTRG.2119, ?, BOLA2-SMG1P6
+   joined to 8 members; aligned part of the locus 60440 bp in 1 pieces: chr16:21719841-21780281; annotated exons of NPIPB5 touched: 1-15 (15) of 30
+     best: MSTRG.2119 chr16:21376568-21455284  60440 bp at chr16:21719841-21780281  identity 0.997
+     best: SMG1P3 chr16:22696387-22773726  58783 bp at chr16:21721498-21780281  identity 0.990
+     best: MSTRG.2148 chr16:30651126-30721640  41887 bp at chr16:21731438-21773325  identity 0.953
+   SD records on the locus: 11; mates inside a family member: 9
+   annotated look-alike names: -; in this family: -
+
+## HG002 MCL24 SLC7A5  locus chr16:93902728-93942330 (39603 bp; other genes in the locus: -)  gene chr16:93902733-93942286 - 11 exons, biotype protein_coding
+   family: 11 loci; SMG1P6 x2, SMG1P7, MSTRG.2148, SMG1P4, NPIPB4, NPIPB5, SLC7A5, SMG1P3, BOLA2B, SMG1P2, MSTRG.2119, ?, BOLA2-SMG1P6
+   joined to 4 members; aligned part of the locus 32798 bp in 1 pieces: chr16:93909528-93942326; annotated exons of SLC7A5 touched: 1-8 (8) of 11
+     best: SLC7A5 chr16:93902728-93942330  16770 bp at chr16:93918180-93934950  identity 0.996
+     best: SLC7A5 chr16:93902728-93942330  16770 bp at chr16:93918180-93934950  identity 0.996
+     best: SMG1P2 chr16:29825085-29895816  13398 bp at chr16:93928928-93942326  identity 0.925
+   SD records on the locus: 0; mates inside a family member: 0
+   annotated look-alike names: SLC7A5P1, SLC7A5P2; in this family: -
+
+## WTC11_r2 MCL21 GCC2  locus chr2:108909911-108970076 (60166 bp; other genes in the locus: -)  gene chr2:108909909-108970093 + 25 exons, biotype protein_coding
+   family: 5 loci; MSTRG.3185, MSTRG.3150, RGPD5, GCC2, RGPD8
+   joined to 4 members; aligned part of the locus 16088 bp in 1 pieces: chr2:108953974-108970062; annotated exons of GCC2 touched: 23-25 (3) of 25
+     best: RGPD5 chr2:110936277-111033997  16088 bp at chr2:108953974-108970062  identity 0.959
+     best: RGPD8 chr2:112795145-112860279  16088 bp at chr2:108953974-108970062  identity 0.958
+     best: MSTRG.3185 chr2:110255315-110319403  16088 bp at chr2:108953974-108970062  identity 0.958
+   SD records on the locus: 3; mates inside a family member: 3
+   annotated look-alike names: -; in this family: -

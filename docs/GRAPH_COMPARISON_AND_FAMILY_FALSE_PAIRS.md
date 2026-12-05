@@ -194,3 +194,53 @@ of the shorter, or one gene on X and Y; *shared segment* = some alignment under 
   r1 / r2, 11 of 50 on r3) and pairs outside the truth level. Really unrelated outside a repeat family: 12 / 4 / 1 / 3 / 0.
 Limits: the class order decides ties (a related pair inside a partner-gene family counts as partner gene); section C's
 hand classes are by name; one truth, human only.
+
+### E. Why each stranger partner gene joins its family (2026-12-05; hand reading, description, no register row)
+From the stage's own joining alignments, the annotation under them and the SEDEF track
+(`docs/partner_genes/why_partner_2026-12-05.{py,txt}`, `why_genes_2026-12-05.py`). Advisor page:
+https://claude.ai/artifact/LLMbd8pawePWjaZSWm7RxF (slug 9c9175a1-2860-49c4-bc93-0dbe05ca9bf4).
+
+| gene (pairs) | family | what aligns to the family | cause |
+|---|---|---|---|
+| PKD1 (22) | NPIP | exons 18-27 of 34, 10.4 kb, 0.85-0.87 | the pseudogene PKD1P1 lies inside the NPIP member loci |
+| MTPAP (20) | GOLGA8 | exons 2-9 of 19, 6.6 kb, 0.82 | the golgin pseudogene GOLGA2P6 lies inside MTPAP |
+| AC005154.5 (20) | GOLGA8 | one exon of 5, 3.4 kb, 0.90 | a golgin-like segment under that exon (processed pseudogene AC005154.2 annotated there; origin not checked) |
+| GCC2 (7; HG002 2; WTC11 r2 3) | RGPD | last 3 exons of 25, 16 kb, 0.96 | the RGPD genes carry a copy of the end of GCC2: a real partial duplication |
+| ADIRF (4) | AGAP | 21 kb, 0.96, mostly past the gene | the locus runs on into AGAP11 / BMS1P3, a real family copy |
+| AP002495.1 (3) | ZNF705 | 35 kb, 0.96-0.97, no exon of the gene | the long locus includes ZNF705E, a real family copy |
+| AC005670.2 (3) | LRRC37A | exons 8-11 of 11, 35 kb, 0.93-0.96 | LRRC37A17P lies under those exons |
+| AC098850.3 (2) | USP6 / USP32P | exons 18-26 of 26, 22 kb, 0.98 | USP32P1 and FAM106C lie under those exons |
+| AC093668.1 (2; HG002 2) | RASA4 | exons 1-3 of 7, 37 kb, 0.995 | RASA4DP lies under those exons |
+| SLX1B (2) | SULT1A | 10.5 kb, 1.000 | SLX1B and SULT1A4 are neighbours in one duplicated segment |
+| NPIPB5 (HG002 3) | SMG1P | exons 1-15 of 30, 60 kb, 0.99 | SMG1P1 lies inside the annotated span of NPIPB5 |
+| SLC7A5 (HG002 3) | SMG1P | exons 1-8 of 11, 13 kb, 0.925 | the pseudogene SLC7A5P1 lies inside the SMG1P2 locus |
+
+All twelve have a named cause; in every one a real stretch of shared sequence joins the gene to the family.
+Eight are a family copy (often a pseudogene) inside or next to the named gene: the locus is a true family member that
+the scorer names after the overlapping coding gene (54 of the 85 pairs on A119b). Two are the reverse (the gene's own
+pseudogene inside the family's loci: PKD1, SLC7A5), one a real partial duplication (GCC2), one a pair of neighbours.
+Not a rule: any use of this (for example naming a locus after the family copy under the alignment) needs its own row.
+
+### F. Gorilla, and the repeat share as a column (2026-12-05)
+**Gorilla** (`false_pair_classes.py gorilla ... -`, no repeat track; totals equal `pairscore.py --species gorilla`):
+
+| class | OR6737 | KB3781 |
+|---|---|---|
+| stranger partner gene | 8 | 5 |
+| related partner gene | 42 | 13 |
+| real paralogue outside the truth level | 474 | 170 |
+| shared segment | 41 | 31 |
+| unrelated | 35 | 24 |
+| false pairs / true pairs | 600 / 229 | 243 / 95 |
+| precision default / related counted | 0.276 / 0.834 | 0.281 / 0.737 |
+
+Partner genes are NOT the largest class on gorilla (50 of 600, 18 of 243); pairs related by a truth source but outside
+the truth level are (0.79, 0.70), most of them between genes named only LOC... The A119b picture does not carry over;
+the gorilla default precision mostly measures the annotation's reach.
+
+**Repeat share, reported and not a filter.** `repeat_families.py` writes per family the share of repeat-made members,
+the repeat family and now the repeat NAME; `false_pair_classes.py` puts family, share and name on every false pair and
+counts the marked families. It marks the HERV-H family on all three WTC11 runs (MCL0: 93 / 97 / 103 loci, share
+0.441 / 0.485 / 0.427, name HERVH-int). Families marked: 88 / 29 / 6 / 11 / 11 (A119b, HG002, WTC11 r1-r3); of them
+holding a true pair, that is real families: 6 / 0 / 0 / 2 / 1. No family is removed. Not in the stage's own output
+(the user's call).

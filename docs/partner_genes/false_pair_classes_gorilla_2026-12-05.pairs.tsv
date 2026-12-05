@@ -1,0 +1,844 @@
+sample	class	gene_a	gene_b	related	coverage_shorter	family	family_repeat_share	family_repeat_name
+KB3781	real paralogue outside the truth level	AGAP5	LOC129525008	yes	0.782	MCL15	NA	NA
+KB3781	real paralogue outside the truth level	AKR1B10	LOC101146188	yes	0.632	MCL61	NA	NA
+KB3781	real paralogue outside the truth level	AKR1B10	LOC115935241	yes	0.570	MCL61	NA	NA
+KB3781	real paralogue outside the truth level	ALDH1B1	LOC129524687	yes	0.969	MCL22	NA	NA
+KB3781	real paralogue outside the truth level	ANKRD36C	LOC101125154	yes	0.929	MCL71	NA	NA
+KB3781	real paralogue outside the truth level	BFAR	LOC101150079	yes	1.000	MCL155	NA	NA
+KB3781	real paralogue outside the truth level	BMS1	LOC101148457	yes	0.320	MCL65	NA	NA
+KB3781	real paralogue outside the truth level	BRD9	LOC115933775	yes	0.138	MCL88	NA	NA
+KB3781	shared segment	CBFB	LOC129531450	no	0.173	MCL69	NA	NA
+KB3781	shared segment	CBFB	LOC134756387	no	0.176	MCL69	NA	NA
+KB3781	real paralogue outside the truth level	CCDC144A	LOC109026769	no	0.995	MCL96	NA	NA
+KB3781	real paralogue outside the truth level	CCND1	LOC101144860	yes	1.000	MCL63	NA	NA
+KB3781	real paralogue outside the truth level	CXCL5	CXCL6	yes	0.000	MCL91	NA	NA
+KB3781	real paralogue outside the truth level	DBNL	LOC115932796	yes	0.295	MCL60	NA	NA
+KB3781	real paralogue outside the truth level	DBNL	LOC115935268	yes	0.295	MCL60	NA	NA
+KB3781	real paralogue outside the truth level	DDT	LOC115931951	yes	0.600	MCL83	NA	NA
+KB3781	real paralogue outside the truth level	DGCR6	LOC115931912	no	1.000	MCL82	NA	NA
+KB3781	real paralogue outside the truth level	EEF2KMT	LOC101139163	yes	0.939	MCL2	NA	NA
+KB3781	real paralogue outside the truth level	EEF2KMT	LOC101152938	yes	0.869	MCL2	NA	NA
+KB3781	real paralogue outside the truth level	EEF2KMT	LOC115934341	yes	0.941	MCL2	NA	NA
+KB3781	real paralogue outside the truth level	FAHD2B	LOC101146690	yes	0.449	MCL70	NA	NA
+KB3781	shared segment	FAHD2B	LOC101148848	no	0.246	MCL70	NA	NA
+KB3781	real paralogue outside the truth level	FKBP9	LOC101129903	yes	1.000	MCL107	NA	NA
+KB3781	real paralogue outside the truth level	FRG1	LOC101142904	no	0.771	MCL8	NA	NA
+KB3781	shared segment	FRG1	LOC129526395	no	0.423	MCL8	NA	NA
+KB3781	shared segment	FRG1	LOC129530429	no	0.423	MCL8	NA	NA
+KB3781	shared segment	FRG1	LOC129530552	no	0.371	MCL8	NA	NA
+KB3781	shared segment	FRG1	LOC129532222	no	0.423	MCL8	NA	NA
+KB3781	stranger partner gene	GCC2	LOC101131768	no	0.307	MCL16	NA	NA
+KB3781	stranger partner gene	GCC2	LOC101136692	no	0.000	MCL16	NA	NA
+KB3781	stranger partner gene	GCC2	LOC129531666	no	0.257	MCL16	NA	NA
+KB3781	stranger partner gene	GCC2	LOC129531667	no	0.257	MCL16	NA	NA
+KB3781	stranger partner gene	GCC2	RGPD8	no	0.259	MCL16	NA	NA
+KB3781	real paralogue outside the truth level	GON4L	LOC129526672	yes	0.888	MCL85	NA	NA
+KB3781	real paralogue outside the truth level	GPRASP1	GPRASP2	yes	0.343	MCL176	NA	NA
+KB3781	unrelated	GSPT1	TNFRSF17	no	0.000	MCL3	NA	NA
+KB3781	real paralogue outside the truth level	HERC2	LOC115932987	yes	0.282	MCL144	NA	NA
+KB3781	real paralogue outside the truth level	IKBKG	LOC115932121	yes	0.859	MCL178	NA	NA
+KB3781	real paralogue outside the truth level	KDM8	LOC129523519	yes	0.778	MCL153	NA	NA
+KB3781	real paralogue outside the truth level	LOC101123970	LOC129527614	yes	1.000	MCL154	NA	NA
+KB3781	real paralogue outside the truth level	LOC101124084	ZNF286A	no	0.994	MCL98	NA	NA
+KB3781	real paralogue outside the truth level	LOC101124243	NOM1	yes	1.000	MCL84	NA	NA
+KB3781	real paralogue outside the truth level	LOC101124732	ZNF587	yes	0.218	MCL44	NA	NA
+KB3781	real paralogue outside the truth level	LOC101125304	LOC101125671	yes	0.000	MCL75	NA	NA
+KB3781	real paralogue outside the truth level	LOC101125304	LOC115931107	yes	0.000	MCL75	NA	NA
+KB3781	real paralogue outside the truth level	LOC101125671	LOC115931107	yes	0.593	MCL75	NA	NA
+KB3781	real paralogue outside the truth level	LOC101125737	LOC115934004	yes	0.969	MCL0	NA	NA
+KB3781	real paralogue outside the truth level	LOC101125737	LOC129525330	yes	0.969	MCL0	NA	NA
+KB3781	real paralogue outside the truth level	LOC101125737	LOC129525331	yes	0.969	MCL0	NA	NA
+KB3781	real paralogue outside the truth level	LOC101127516	LOC115933256	yes	0.997	MCL33	NA	NA
+KB3781	real paralogue outside the truth level	LOC101127516	LOC129523466	yes	0.345	MCL33	NA	NA
+KB3781	real paralogue outside the truth level	LOC101127631	ZNF569	yes	0.625	MCL161	NA	NA
+KB3781	real paralogue outside the truth level	LOC101127800	LOC115936196	yes	0.652	MCL67	NA	NA
+KB3781	real paralogue outside the truth level	LOC101127800	LOC115936305	yes	0.651	MCL67	NA	NA
+KB3781	real paralogue outside the truth level	LOC101128221	LOC101134912	yes	0.000	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC101128221	LOC101135276	no	0.647	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC101128221	LOC129527585	yes	0.000	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC101128221	LOC129527695	yes	0.906	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC101128221	SMG1	yes	0.904	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC101128260	LOC101133440	no	0.652	MCL2	NA	NA
+KB3781	real paralogue outside the truth level	LOC101128458	LOC115931020	yes	0.998	MCL76	NA	NA
+KB3781	real paralogue outside the truth level	LOC101128488	PMS2	yes	0.108	MCL57	NA	NA
+KB3781	related partner gene	LOC101128712	LOC101130507	yes	0.558	MCL10	NA	NA
+KB3781	real paralogue outside the truth level	LOC101129526	LOC115933209	yes	0.911	MCL152	NA	NA
+KB3781	real paralogue outside the truth level	LOC101129940	LOC129525219	yes	0.920	MCL49	NA	NA
+KB3781	real paralogue outside the truth level	LOC101129940	SEC22B	yes	0.788	MCL49	NA	NA
+KB3781	related partner gene	LOC101130507	LOC101130877	yes	0.558	MCL10	NA	NA
+KB3781	related partner gene	LOC101130507	ZNF440	yes	0.922	MCL10	NA	NA
+KB3781	real paralogue outside the truth level	LOC101130728	LOC129523520	yes	0.821	MCL4	NA	NA
+KB3781	shared segment	LOC101130728	LOC129529226	no	0.082	MCL4	NA	NA
+KB3781	unrelated	LOC101130728	LOC129531982	no	0.000	MCL4	NA	NA
+KB3781	unrelated	LOC101130728	LOC129532042	no	0.000	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC101130728	LOC134756437	yes	0.905	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC101130728	LOC134758754	yes	1.000	MCL4	NA	NA
+KB3781	unrelated	LOC101130728	PLA2G4B	no	0.000	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC101130894	LOC109027627	yes	0.975	MCL32	NA	NA
+KB3781	real paralogue outside the truth level	LOC101130894	LOC129523494	yes	0.704	MCL32	NA	NA
+KB3781	unrelated	LOC101130894	UPK3BL1	no	0.000	MCL32	NA	NA
+KB3781	real paralogue outside the truth level	LOC101131460	THOC3	yes	0.999	MCL101	NA	NA
+KB3781	related partner gene	LOC101131768	LOC101136692	yes	0.669	MCL16	NA	NA
+KB3781	real paralogue outside the truth level	LOC101131768	LOC129531666	yes	0.981	MCL16	NA	NA
+KB3781	real paralogue outside the truth level	LOC101131768	LOC129531667	yes	0.980	MCL16	NA	NA
+KB3781	real paralogue outside the truth level	LOC101131844	NSUN5	yes	0.570	MCL114	NA	NA
+KB3781	real paralogue outside the truth level	LOC101134642	LOC101148384	no	0.999	MCL132	NA	NA
+KB3781	unrelated	LOC101134912	LOC101135276	no	0.000	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC101134912	LOC129527585	yes	0.735	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC101134912	LOC129527695	yes	0.000	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC101134912	SMG1	yes	0.971	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC101135168	LOC115933002	no	0.981	MCL31	NA	NA
+KB3781	real paralogue outside the truth level	LOC101135168	LOC115934626	no	0.975	MCL31	NA	NA
+KB3781	unrelated	LOC101135276	LOC129527585	no	0.000	MCL9	NA	NA
+KB3781	shared segment	LOC101135276	LOC129527695	no	0.322	MCL9	NA	NA
+KB3781	shared segment	LOC101135276	SMG1	no	0.198	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC101135518	LOC101151290	yes	0.455	MCL53	NA	NA
+KB3781	real paralogue outside the truth level	LOC101135518	PLEKHM1	yes	0.497	MCL53	NA	NA
+KB3781	real paralogue outside the truth level	LOC101135984	TXNDC11	yes	1.000	MCL72	NA	NA
+KB3781	real paralogue outside the truth level	LOC101136480	LOC129527620	yes	0.971	MCL151	NA	NA
+KB3781	related partner gene	LOC101136504	ZNF506	yes	0.796	MCL17	NA	NA
+KB3781	related partner gene	LOC101136692	LOC129531666	yes	0.795	MCL16	NA	NA
+KB3781	related partner gene	LOC101136692	LOC129531667	yes	0.625	MCL16	NA	NA
+KB3781	related partner gene	LOC101136692	RGPD8	yes	0.695	MCL16	NA	NA
+KB3781	related partner gene	LOC101137462	ZNF506	yes	0.334	MCL17	NA	NA
+KB3781	real paralogue outside the truth level	LOC101139163	LOC101152938	yes	1.000	MCL2	NA	NA
+KB3781	real paralogue outside the truth level	LOC101139163	LOC115934341	yes	0.999	MCL2	NA	NA
+KB3781	real paralogue outside the truth level	LOC101142457	LOC129523468	yes	0.901	MCL14	NA	NA
+KB3781	real paralogue outside the truth level	LOC101142457	LOC134756389	yes	0.903	MCL14	NA	NA
+KB3781	real paralogue outside the truth level	LOC101142457	RABL2B	yes	0.996	MCL14	NA	NA
+KB3781	real paralogue outside the truth level	LOC101142904	LOC129526395	no	0.546	MCL8	NA	NA
+KB3781	real paralogue outside the truth level	LOC101142904	LOC129530429	no	0.547	MCL8	NA	NA
+KB3781	real paralogue outside the truth level	LOC101142904	LOC129530552	no	0.694	MCL8	NA	NA
+KB3781	real paralogue outside the truth level	LOC101142904	LOC129532222	no	0.760	MCL8	NA	NA
+KB3781	related partner gene	LOC101142998	MHC-G	yes	0.483	MCL20	NA	NA
+KB3781	real paralogue outside the truth level	LOC101143038	WASHC2A	yes	0.972	MCL36	NA	NA
+KB3781	real paralogue outside the truth level	LOC101143038	WASHC2C	yes	1.000	MCL36	NA	NA
+KB3781	related partner gene	LOC101143844	MHC-G	yes	0.000	MCL20	NA	NA
+KB3781	real paralogue outside the truth level	LOC101143855	LOC115935294	no	1.000	MCL56	NA	NA
+KB3781	real paralogue outside the truth level	LOC101143885	LOC129525002	yes	1.000	MCL123	NA	NA
+KB3781	real paralogue outside the truth level	LOC101144552	RHBDF1	yes	0.904	MCL133	NA	NA
+KB3781	real paralogue outside the truth level	LOC101144919	LOC115930536	yes	0.996	MCL142	NA	NA
+KB3781	real paralogue outside the truth level	LOC101144987	LOC101146541	yes	1.000	MCL174	NA	NA
+KB3781	real paralogue outside the truth level	LOC101145660	WHAMM	yes	0.455	MCL146	NA	NA
+KB3781	real paralogue outside the truth level	LOC101145825	LOC115931919	yes	0.990	MCL184	NA	NA
+KB3781	real paralogue outside the truth level	LOC101145975	LOC129523464	yes	1.000	MCL137	NA	NA
+KB3781	real paralogue outside the truth level	LOC101146188	LOC115935241	yes	0.404	MCL61	NA	NA
+KB3781	real paralogue outside the truth level	LOC101146324	LOC115936027	yes	1.000	MCL120	NA	NA
+KB3781	real paralogue outside the truth level	LOC101146690	LOC101148848	yes	0.180	MCL70	NA	NA
+KB3781	real paralogue outside the truth level	LOC101146886	LOC109024512	yes	1.000	MCL181	NA	NA
+KB3781	real paralogue outside the truth level	LOC101147118	LOC115935022	yes	0.744	MCL103	NA	NA
+KB3781	real paralogue outside the truth level	LOC101148313	LOC115935025	yes	0.930	MCL105	NA	NA
+KB3781	real paralogue outside the truth level	LOC101151290	PLEKHM1	yes	0.423	MCL53	NA	NA
+KB3781	real paralogue outside the truth level	LOC101152321	LOC101153414	yes	1.000	MCL13	NA	NA
+KB3781	real paralogue outside the truth level	LOC101152401	ZNF701	yes	0.000	MCL162	NA	NA
+KB3781	real paralogue outside the truth level	LOC101152665	LOC115932047	yes	1.000	MCL1	NA	NA
+KB3781	real paralogue outside the truth level	LOC101152938	LOC115934341	yes	1.000	MCL2	NA	NA
+KB3781	real paralogue outside the truth level	LOC109025744	LOC134756922	yes	0.649	MCL87	NA	NA
+KB3781	real paralogue outside the truth level	LOC109027627	LOC129523494	yes	0.704	MCL32	NA	NA
+KB3781	unrelated	LOC109027627	UPK3BL1	no	0.000	MCL32	NA	NA
+KB3781	real paralogue outside the truth level	LOC115930131	LOC115933283	yes	1.000	MCL58	NA	NA
+KB3781	real paralogue outside the truth level	LOC115931857	ZNF519	yes	0.400	MCL38	NA	NA
+KB3781	real paralogue outside the truth level	LOC115932699	PARN	yes	0.944	MCL156	NA	NA
+KB3781	real paralogue outside the truth level	LOC115932756	LOC115932954	no	1.000	MCL6	NA	NA
+KB3781	shared segment	LOC115932756	LOC129523503	no	0.319	MCL6	NA	NA
+KB3781	real paralogue outside the truth level	LOC115932756	LOC129526389	no	0.516	MCL6	NA	NA
+KB3781	real paralogue outside the truth level	LOC115932756	LOC134756368	no	1.000	MCL6	NA	NA
+KB3781	shared segment	LOC115932756	LOC134756753	no	0.430	MCL6	NA	NA
+KB3781	shared segment	LOC115932756	LRPAP1	no	0.410	MCL6	NA	NA
+KB3781	unrelated	LOC115932795	LOC115932796	no	0.000	MCL59	NA	NA
+KB3781	real paralogue outside the truth level	LOC115932796	LOC115935268	yes	1.000	MCL60	NA	NA
+KB3781	shared segment	LOC115932954	LOC129523503	no	0.317	MCL6	NA	NA
+KB3781	real paralogue outside the truth level	LOC115932954	LOC129526389	no	0.513	MCL6	NA	NA
+KB3781	real paralogue outside the truth level	LOC115932954	LOC134756368	no	1.000	MCL6	NA	NA
+KB3781	shared segment	LOC115932954	LOC134756753	no	0.429	MCL6	NA	NA
+KB3781	shared segment	LOC115932954	LRPAP1	no	0.409	MCL6	NA	NA
+KB3781	real paralogue outside the truth level	LOC115933002	LOC115934626	no	0.873	MCL31	NA	NA
+KB3781	unrelated	LOC115933066	LOC129527569	no	0.000	MCL73	NA	NA
+KB3781	real paralogue outside the truth level	LOC115933256	LOC129523466	yes	0.325	MCL33	NA	NA
+KB3781	real paralogue outside the truth level	LOC115933270	LOC134757605	yes	0.534	MCL55	NA	NA
+KB3781	shared segment	LOC115933270	WDR70	no	0.188	MCL55	NA	NA
+KB3781	real paralogue outside the truth level	LOC115933429	MPHOSPH8	yes	0.917	MCL141	NA	NA
+KB3781	real paralogue outside the truth level	LOC115934004	LOC129525330	yes	0.923	MCL0	NA	NA
+KB3781	real paralogue outside the truth level	LOC115934004	LOC129525331	yes	0.923	MCL0	NA	NA
+KB3781	real paralogue outside the truth level	LOC115935615	TNFRSF10D	yes	0.848	MCL117	NA	NA
+KB3781	real paralogue outside the truth level	LOC115936196	LOC115936305	yes	1.000	MCL67	NA	NA
+KB3781	real paralogue outside the truth level	LOC129523468	LOC134756389	yes	0.995	MCL14	NA	NA
+KB3781	real paralogue outside the truth level	LOC129523468	RABL2B	yes	0.771	MCL14	NA	NA
+KB3781	unrelated	LOC129523494	UPK3BL1	no	0.000	MCL32	NA	NA
+KB3781	real paralogue outside the truth level	LOC129523503	LOC129526389	no	0.784	MCL6	NA	NA
+KB3781	shared segment	LOC129523503	LOC134756368	no	0.327	MCL6	NA	NA
+KB3781	real paralogue outside the truth level	LOC129523503	LOC134756753	no	0.593	MCL6	NA	NA
+KB3781	real paralogue outside the truth level	LOC129523503	LRPAP1	no	0.565	MCL6	NA	NA
+KB3781	unrelated	LOC129523520	LOC129529226	no	0.000	MCL4	NA	NA
+KB3781	unrelated	LOC129523520	LOC129531982	no	0.000	MCL4	NA	NA
+KB3781	unrelated	LOC129523520	LOC129532042	no	0.000	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC129523520	LOC134756437	yes	0.936	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC129523520	LOC134758754	yes	0.821	MCL4	NA	NA
+KB3781	unrelated	LOC129523520	PLA2G4B	no	0.000	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC129523581	LOC129525208	no	0.975	MCL30	NA	NA
+KB3781	shared segment	LOC129523581	LOC129532935	no	0.376	MCL30	NA	NA
+KB3781	shared segment	LOC129523581	SORT1	no	0.218	MCL30	NA	NA
+KB3781	real paralogue outside the truth level	LOC129524028	LOC129525023	yes	0.849	MCL21	NA	NA
+KB3781	real paralogue outside the truth level	LOC129524028	LOC129526580	yes	1.000	MCL21	NA	NA
+KB3781	real paralogue outside the truth level	LOC129524028	LOC129534553	yes	1.000	MCL21	NA	NA
+KB3781	real paralogue outside the truth level	LOC129524028	SLC35F5	yes	0.426	MCL21	NA	NA
+KB3781	real paralogue outside the truth level	LOC129525023	LOC129526580	yes	0.873	MCL21	NA	NA
+KB3781	real paralogue outside the truth level	LOC129525023	LOC129534553	yes	0.849	MCL21	NA	NA
+KB3781	real paralogue outside the truth level	LOC129525023	SLC35F5	yes	0.797	MCL21	NA	NA
+KB3781	real paralogue outside the truth level	LOC129525067	LOC129532807	yes	1.000	MCL92	NA	NA
+KB3781	shared segment	LOC129525208	LOC129532935	no	0.364	MCL30	NA	NA
+KB3781	shared segment	LOC129525208	SORT1	no	0.210	MCL30	NA	NA
+KB3781	real paralogue outside the truth level	LOC129525219	SEC22B	yes	1.000	MCL49	NA	NA
+KB3781	real paralogue outside the truth level	LOC129525330	LOC129525331	yes	0.873	MCL0	NA	NA
+KB3781	real paralogue outside the truth level	LOC129525599	LOC134756861	yes	0.823	MCL0	NA	NA
+KB3781	real paralogue outside the truth level	LOC129526389	LOC134756368	no	0.506	MCL6	NA	NA
+KB3781	shared segment	LOC129526389	LOC134756753	no	0.417	MCL6	NA	NA
+KB3781	unrelated	LOC129526389	LRPAP1	no	0.000	MCL6	NA	NA
+KB3781	shared segment	LOC129526395	LOC129530429	no	0.363	MCL8	NA	NA
+KB3781	unrelated	LOC129526395	LOC129530552	no	0.000	MCL8	NA	NA
+KB3781	shared segment	LOC129526395	LOC129532222	no	0.368	MCL8	NA	NA
+KB3781	real paralogue outside the truth level	LOC129526580	LOC129534553	yes	1.000	MCL21	NA	NA
+KB3781	real paralogue outside the truth level	LOC129526580	SLC35F5	yes	0.820	MCL21	NA	NA
+KB3781	real paralogue outside the truth level	LOC129527585	LOC129527695	yes	0.000	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC129527585	SMG1	yes	0.380	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC129527628	LOC129527629	yes	0.942	MCL40	NA	NA
+KB3781	real paralogue outside the truth level	LOC129527637	SNX29	yes	0.170	MCL157	NA	NA
+KB3781	real paralogue outside the truth level	LOC129527695	SMG1	yes	0.585	MCL9	NA	NA
+KB3781	real paralogue outside the truth level	LOC129529226	LOC129531982	yes	1.000	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC129529226	LOC129532042	yes	1.000	MCL4	NA	NA
+KB3781	shared segment	LOC129529226	LOC134756437	no	0.232	MCL4	NA	NA
+KB3781	shared segment	LOC129529226	LOC134758754	no	0.082	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC129529226	PLA2G4B	yes	1.000	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC129529560	LOC129529591	yes	0.639	MCL81	NA	NA
+KB3781	real paralogue outside the truth level	LOC129529560	ZNF74	yes	0.214	MCL81	NA	NA
+KB3781	real paralogue outside the truth level	LOC129529591	ZNF74	yes	0.219	MCL81	NA	NA
+KB3781	real paralogue outside the truth level	LOC129530062	LOC129530063	yes	1.000	MCL80	NA	NA
+KB3781	unrelated	LOC129530429	LOC129530552	no	0.000	MCL8	NA	NA
+KB3781	real paralogue outside the truth level	LOC129530429	LOC129532222	no	0.568	MCL8	NA	NA
+KB3781	shared segment	LOC129530552	LOC129532222	no	0.109	MCL8	NA	NA
+KB3781	real paralogue outside the truth level	LOC129531450	LOC134756387	no	0.955	MCL69	NA	NA
+KB3781	real paralogue outside the truth level	LOC129531666	LOC129531667	yes	1.000	MCL16	NA	NA
+KB3781	real paralogue outside the truth level	LOC129531982	LOC129532042	yes	0.998	MCL4	NA	NA
+KB3781	unrelated	LOC129531982	LOC134756437	no	0.000	MCL4	NA	NA
+KB3781	unrelated	LOC129531982	LOC134758754	no	0.000	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC129531982	PLA2G4B	yes	1.000	MCL4	NA	NA
+KB3781	unrelated	LOC129532042	LOC134756437	no	0.000	MCL4	NA	NA
+KB3781	unrelated	LOC129532042	LOC134758754	no	0.000	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC129532042	PLA2G4B	yes	0.998	MCL4	NA	NA
+KB3781	shared segment	LOC129532935	SORT1	no	0.152	MCL30	NA	NA
+KB3781	real paralogue outside the truth level	LOC129534553	SLC35F5	yes	0.398	MCL21	NA	NA
+KB3781	shared segment	LOC134756368	LOC134756753	no	0.448	MCL6	NA	NA
+KB3781	shared segment	LOC134756368	LRPAP1	no	0.427	MCL6	NA	NA
+KB3781	real paralogue outside the truth level	LOC134756389	RABL2B	yes	0.771	MCL14	NA	NA
+KB3781	real paralogue outside the truth level	LOC134756437	LOC134758754	yes	0.905	MCL4	NA	NA
+KB3781	unrelated	LOC134756437	PLA2G4B	no	0.000	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	LOC134756753	LRPAP1	no	0.657	MCL6	NA	NA
+KB3781	real paralogue outside the truth level	LOC134757605	WDR70	no	0.542	MCL55	NA	NA
+KB3781	unrelated	LOC134758754	PLA2G4B	no	0.000	MCL4	NA	NA
+KB3781	real paralogue outside the truth level	UBB	UBC	yes	0.420	MCL99	NA	NA
+KB3781	real paralogue outside the truth level	WASHC2A	WASHC2C	yes	0.972	MCL36	NA	NA
+KB3781	real paralogue outside the truth level	ZNF254	ZNF91	yes	0.357	MCL42	NA	NA
+KB3781	real paralogue outside the truth level	ZNF28	ZNF468	yes	0.957	MCL163	NA	NA
+KB3781	real paralogue outside the truth level	ZNF506	ZNF626	yes	0.663	MCL24	NA	NA
+KB3781	related partner gene	ZNF600	ZNF808	yes	0.662	MCL25	NA	NA
+KB3781	related partner gene	ZNF611	ZNF808	yes	0.403	MCL25	NA	NA
+OR6737	stranger partner gene	ADIRF	AGAP5	no	0.000	MCL33	NA	NA
+OR6737	stranger partner gene	ADIRF	LOC101141934	no	0.000	MCL33	NA	NA
+OR6737	stranger partner gene	ADIRF	LOC101143406	no	0.000	MCL33	NA	NA
+OR6737	stranger partner gene	ADIRF	LOC129525050	no	0.000	MCL33	NA	NA
+OR6737	real paralogue outside the truth level	AGAP5	LOC101141934	yes	0.782	MCL33	NA	NA
+OR6737	real paralogue outside the truth level	AGAP5	LOC129525050	yes	0.866	MCL33	NA	NA
+OR6737	real paralogue outside the truth level	ALDH1B1	LOC129524687	yes	0.969	MCL74	NA	NA
+OR6737	real paralogue outside the truth level	ANKRD18A	ANKRD18B	yes	0.999	MCL50	NA	NA
+OR6737	real paralogue outside the truth level	ANKRD18A	LOC101142783	yes	0.544	MCL50	NA	NA
+OR6737	real paralogue outside the truth level	ANKRD18A	LOC101147259	yes	1.000	MCL50	NA	NA
+OR6737	real paralogue outside the truth level	ANKRD18A	LOC115933254	yes	0.722	MCL50	NA	NA
+OR6737	real paralogue outside the truth level	ANKRD18B	LOC101142783	yes	0.622	MCL50	NA	NA
+OR6737	real paralogue outside the truth level	ANKRD18B	LOC101147259	yes	0.958	MCL50	NA	NA
+OR6737	real paralogue outside the truth level	ANKRD18B	LOC115933254	yes	0.754	MCL50	NA	NA
+OR6737	real paralogue outside the truth level	ANKRD36C	LOC101125154	yes	0.929	MCL75	NA	NA
+OR6737	real paralogue outside the truth level	ANP32E	LOC109029066	yes	0.961	MCL160	NA	NA
+OR6737	real paralogue outside the truth level	BCR	LOC101132434	yes	0.892	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	BCR	LOC101135843	yes	0.453	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	BCR	LOC115931971	yes	0.422	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	BCR	LOC115932815	yes	0.272	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	BCR	LOC129529618	yes	0.453	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	BFAR	LOC101150079	yes	1.000	MCL286	NA	NA
+OR6737	real paralogue outside the truth level	BMS1	LOC101148457	yes	0.320	MCL13	NA	NA
+OR6737	real paralogue outside the truth level	BMS1	LOC129527662	yes	0.785	MCL13	NA	NA
+OR6737	real paralogue outside the truth level	C17H18orf32	LOC115934570	no	1.000	MCL184	NA	NA
+OR6737	unrelated	CBFB	LOC115933152	no	0.000	MCL60	NA	NA
+OR6737	shared segment	CBFB	LOC129531450	no	0.173	MCL60	NA	NA
+OR6737	shared segment	CBFB	LOC134756387	no	0.176	MCL60	NA	NA
+OR6737	real paralogue outside the truth level	CCDC144A	LOC109026769	no	0.995	MCL186	NA	NA
+OR6737	real paralogue outside the truth level	CCND1	LOC101144860	yes	1.000	MCL218	NA	NA
+OR6737	shared segment	CDRT4	TVP23B	no	0.376	MCL187	NA	NA
+OR6737	real paralogue outside the truth level	CEP170	LOC115933756	yes	0.915	MCL157	NA	NA
+OR6737	real paralogue outside the truth level	CEP170	LOC129531985	yes	0.958	MCL157	NA	NA
+OR6737	real paralogue outside the truth level	CES1	LOC101149966	yes	1.000	MCL143	NA	NA
+OR6737	real paralogue outside the truth level	CES1	LOC115931015	yes	0.969	MCL143	NA	NA
+OR6737	real paralogue outside the truth level	CNN2	LOC129524764	yes	1.000	MCL255	NA	NA
+OR6737	real paralogue outside the truth level	CNTNAP3C	LOC101143875	yes	0.999	MCL126	NA	NA
+OR6737	real paralogue outside the truth level	CNTNAP3C	LOC115933307	yes	0.817	MCL126	NA	NA
+OR6737	real paralogue outside the truth level	CPLANE1	LOC115933270	yes	0.840	MCL199	NA	NA
+OR6737	unrelated	CUX1	LOC101145093	no	0.000	MCL213	NA	NA
+OR6737	real paralogue outside the truth level	DAPK1	LOC115935778	yes	0.794	MCL257	NA	NA
+OR6737	real paralogue outside the truth level	DBNL	LOC115932796	yes	0.295	MCL70	NA	NA
+OR6737	real paralogue outside the truth level	DBNL	LOC115935268	yes	0.295	MCL70	NA	NA
+OR6737	real paralogue outside the truth level	DCAF12L1	DCAF12L2	yes	0.734	MCL327	NA	NA
+OR6737	real paralogue outside the truth level	DHX40	LOC101126037	yes	0.345	MCL180	NA	NA
+OR6737	real paralogue outside the truth level	DMRTC1B	LOC129530010	yes	1.000	MCL321	NA	NA
+OR6737	real paralogue outside the truth level	EEF2KMT	LOC101139163	yes	0.939	MCL12	NA	NA
+OR6737	real paralogue outside the truth level	EEF2KMT	LOC101152938	yes	0.869	MCL12	NA	NA
+OR6737	real paralogue outside the truth level	EEF2KMT	LOC115934341	yes	0.941	MCL12	NA	NA
+OR6737	real paralogue outside the truth level	FAHD2B	LOC101146690	yes	0.449	MCL124	NA	NA
+OR6737	shared segment	FAHD2B	LOC101148848	no	0.246	MCL124	NA	NA
+OR6737	real paralogue outside the truth level	FAM236B	LOC115932941	no	1.000	MCL22	NA	NA
+OR6737	real paralogue outside the truth level	FANCD2	LOC134757968	yes	0.485	MCL334	NA	NA
+OR6737	real paralogue outside the truth level	FKBP9	LOC101129903	yes	1.000	MCL204	NA	NA
+OR6737	real paralogue outside the truth level	FOXO1	LOC129531741	yes	0.411	MCL125	NA	NA
+OR6737	real paralogue outside the truth level	FRG1	LOC101142904	no	0.771	MCL5	NA	NA
+OR6737	shared segment	FRG1	LOC129526395	no	0.423	MCL5	NA	NA
+OR6737	shared segment	FRG1	LOC129526409	no	0.356	MCL5	NA	NA
+OR6737	shared segment	FRG1	LOC129526550	no	0.414	MCL5	NA	NA
+OR6737	shared segment	FRG1	LOC129527278	no	0.355	MCL5	NA	NA
+OR6737	shared segment	FRG1	LOC129530429	no	0.423	MCL5	NA	NA
+OR6737	shared segment	FRG1	LOC129530552	no	0.371	MCL5	NA	NA
+OR6737	shared segment	FRG1	LOC129532222	no	0.423	MCL5	NA	NA
+OR6737	stranger partner gene	GCC2	LOC101131768	no	0.307	MCL51	NA	NA
+OR6737	stranger partner gene	GCC2	LOC129531666	no	0.257	MCL51	NA	NA
+OR6737	stranger partner gene	GCC2	LOC129531667	no	0.257	MCL51	NA	NA
+OR6737	stranger partner gene	GCC2	RGPD8	no	0.259	MCL51	NA	NA
+OR6737	unrelated	GGT1	LOC129524664	no	0.000	MCL52	NA	NA
+OR6737	unrelated	GGT1	LOC129526379	no	0.000	MCL52	NA	NA
+OR6737	unrelated	GGT1	LOC129528193	no	0.000	MCL52	NA	NA
+OR6737	shared segment	GGT1	LOC129530382	no	0.147	MCL52	NA	NA
+OR6737	real paralogue outside the truth level	GPRASP1	GPRASP2	yes	0.343	MCL324	NA	NA
+OR6737	real paralogue outside the truth level	HERC2	LOC109023386	yes	0.101	MCL80	NA	NA
+OR6737	real paralogue outside the truth level	HERC2	LOC115930830	yes	0.191	MCL80	NA	NA
+OR6737	real paralogue outside the truth level	HERC2	LOC115932987	yes	0.282	MCL273	NA	NA
+OR6737	real paralogue outside the truth level	HMGN1	LOC101154501	yes	0.995	MCL158	NA	NA
+OR6737	real paralogue outside the truth level	HSPA1L	LOC101131586	yes	0.414	MCL65	NA	NA
+OR6737	real paralogue outside the truth level	IGFBPL1	LOC115935867	yes	0.517	MCL253	NA	NA
+OR6737	real paralogue outside the truth level	IKBKG	LOC115932121	yes	0.859	MCL332	NA	NA
+OR6737	real paralogue outside the truth level	KDM8	LOC129523519	yes	0.778	MCL282	NA	NA
+OR6737	real paralogue outside the truth level	LIMS1	LOC101146691	yes	0.768	MCL250	NA	NA
+OR6737	real paralogue outside the truth level	LOC101123970	LOC129527614	yes	1.000	MCL283	NA	NA
+OR6737	real paralogue outside the truth level	LOC101124084	ZNF286A	no	0.994	MCL188	NA	NA
+OR6737	real paralogue outside the truth level	LOC101124243	NOM1	yes	1.000	MCL155	NA	NA
+OR6737	real paralogue outside the truth level	LOC101124938	LOC101125671	yes	0.000	MCL293	NA	NA
+OR6737	real paralogue outside the truth level	LOC101125558	LOC115933306	yes	1.000	MCL46	NA	NA
+OR6737	real paralogue outside the truth level	LOC101125558	LOC115934662	yes	1.000	MCL46	NA	NA
+OR6737	real paralogue outside the truth level	LOC101125558	LOC129533797	yes	1.000	MCL46	NA	NA
+OR6737	real paralogue outside the truth level	LOC101125558	LOC129533808	yes	1.000	MCL46	NA	NA
+OR6737	real paralogue outside the truth level	LOC101125737	LOC129525330	yes	0.969	MCL1	NA	NA
+OR6737	real paralogue outside the truth level	LOC101125737	LOC129525331	yes	0.969	MCL1	NA	NA
+OR6737	real paralogue outside the truth level	LOC101126097	LOC101130554	yes	0.410	MCL165	NA	NA
+OR6737	real paralogue outside the truth level	LOC101127189	LOC101127800	yes	1.000	MCL118	NA	NA
+OR6737	real paralogue outside the truth level	LOC101127189	LOC115936196	yes	0.649	MCL118	NA	NA
+OR6737	real paralogue outside the truth level	LOC101127525	LOC129530427	yes	0.502	MCL314	NA	NA
+OR6737	real paralogue outside the truth level	LOC101127609	LOC129527724	yes	1.000	MCL87	NA	NA
+OR6737	real paralogue outside the truth level	LOC101127800	LOC115936196	yes	0.652	MCL118	NA	NA
+OR6737	real paralogue outside the truth level	LOC101128088	LOC101128458	yes	0.994	MCL144	NA	NA
+OR6737	real paralogue outside the truth level	LOC101128088	LOC115931020	yes	1.000	MCL144	NA	NA
+OR6737	real paralogue outside the truth level	LOC101128221	LOC101134912	yes	0.000	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101128221	LOC101135276	no	0.647	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101128221	LOC115931075	yes	0.311	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101128221	LOC129527585	yes	0.000	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101128221	LOC129527696	yes	0.000	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101128221	SMG1	yes	0.904	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101128260	LOC101133440	no	0.652	MCL12	NA	NA
+OR6737	real paralogue outside the truth level	LOC101128458	LOC115931020	yes	0.998	MCL144	NA	NA
+OR6737	related partner gene	LOC101128712	LOC101130507	yes	0.558	MCL54	NA	NA
+OR6737	real paralogue outside the truth level	LOC101129940	LOC129525219	yes	0.920	MCL95	NA	NA
+OR6737	real paralogue outside the truth level	LOC101129940	SEC22B	yes	0.788	MCL95	NA	NA
+OR6737	related partner gene	LOC101130507	LOC101130877	yes	0.558	MCL54	NA	NA
+OR6737	related partner gene	LOC101130507	ZNF440	yes	0.922	MCL54	NA	NA
+OR6737	real paralogue outside the truth level	LOC101130728	LOC129523520	yes	0.821	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC101130728	LOC129529234	yes	0.575	MCL16	NA	NA
+OR6737	unrelated	LOC101130728	LOC129531982	no	0.000	MCL16	NA	NA
+OR6737	unrelated	LOC101130728	LOC129532042	no	0.000	MCL16	NA	NA
+OR6737	shared segment	LOC101130728	LOC129534588	no	0.082	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC101130728	LOC134756437	yes	0.905	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC101130728	LOC134758712	yes	0.928	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC101130728	LOC134758754	yes	1.000	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC101130871	LOC115933006	no	1.000	MCL105	NA	NA
+OR6737	real paralogue outside the truth level	LOC101130871	LOC115933189	no	0.834	MCL105	NA	NA
+OR6737	real paralogue outside the truth level	LOC101130893	PVRIG	no	0.949	MCL215	NA	NA
+OR6737	real paralogue outside the truth level	LOC101130894	LOC109027627	yes	0.975	MCL69	NA	NA
+OR6737	real paralogue outside the truth level	LOC101130894	LOC129523494	yes	0.704	MCL69	NA	NA
+OR6737	unrelated	LOC101130894	UPK3BL1	no	0.000	MCL69	NA	NA
+OR6737	real paralogue outside the truth level	LOC101131460	THOC3	yes	0.999	MCL191	NA	NA
+OR6737	real paralogue outside the truth level	LOC101131768	LOC129531666	yes	0.981	MCL51	NA	NA
+OR6737	real paralogue outside the truth level	LOC101131768	LOC129531667	yes	0.980	MCL51	NA	NA
+OR6737	real paralogue outside the truth level	LOC101131835	LOC115931658	no	0.996	MCL150	NA	NA
+OR6737	real paralogue outside the truth level	LOC101131844	NSUN5	yes	0.570	MCL211	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132303	LOC115935014	yes	0.928	MCL107	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132434	LOC101135843	yes	0.422	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132434	LOC115931971	yes	0.420	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132434	LOC115932815	yes	0.423	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132434	LOC129529618	yes	0.420	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132445	LOC129529765	yes	0.991	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132445	LOC129529767	yes	0.991	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132445	LOC129529768	yes	0.991	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132445	LOC129529769	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132445	LOC129529771	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132445	LOC129529774	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132445	LOC129529775	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC101132445	LOC129529807	yes	0.791	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC101134642	LOC101148384	no	0.999	MCL233	NA	NA
+OR6737	unrelated	LOC101134912	LOC101135276	no	0.000	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101134912	LOC115931075	yes	0.487	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101134912	LOC129527585	yes	0.735	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101134912	LOC129527696	yes	0.446	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101134912	SMG1	yes	0.971	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101135168	LOC115933002	no	0.981	MCL45	NA	NA
+OR6737	real paralogue outside the truth level	LOC101135168	LOC115934626	no	0.975	MCL45	NA	NA
+OR6737	unrelated	LOC101135276	LOC115931075	no	0.000	MCL20	NA	NA
+OR6737	unrelated	LOC101135276	LOC129527585	no	0.000	MCL20	NA	NA
+OR6737	unrelated	LOC101135276	LOC129527696	no	0.000	MCL20	NA	NA
+OR6737	shared segment	LOC101135276	SMG1	no	0.198	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC101135518	LOC101151290	yes	0.455	MCL102	NA	NA
+OR6737	real paralogue outside the truth level	LOC101135518	PLEKHM1	yes	0.497	MCL102	NA	NA
+OR6737	real paralogue outside the truth level	LOC101135574	LOC129530062	yes	1.000	MCL312	NA	NA
+OR6737	real paralogue outside the truth level	LOC101135843	LOC115931971	yes	0.807	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	LOC101135843	LOC115932815	yes	0.808	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	LOC101135843	LOC129529618	yes	1.000	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	LOC101136480	LOC129527620	yes	0.971	MCL141	NA	NA
+OR6737	related partner gene	LOC101136504	ZNF506	yes	0.796	MCL26	NA	NA
+OR6737	real paralogue outside the truth level	LOC101136583	LOC115933728	yes	0.000	MCL71	NA	NA
+OR6737	real paralogue outside the truth level	LOC101136583	LOC129526434	yes	1.000	MCL71	NA	NA
+OR6737	real paralogue outside the truth level	LOC101136583	TUBA3E	yes	0.000	MCL71	NA	NA
+OR6737	real paralogue outside the truth level	LOC101136771	LOC129526391	yes	0.784	MCL73	NA	NA
+OR6737	real paralogue outside the truth level	LOC101136771	LOC129526471	no	0.713	MCL73	NA	NA
+OR6737	real paralogue outside the truth level	LOC101136771	LOC129531453	yes	0.771	MCL73	NA	NA
+OR6737	real paralogue outside the truth level	LOC101136971	LOC115932749	yes	0.994	MCL140	NA	NA
+OR6737	real paralogue outside the truth level	LOC101136971	ZC3H7A	yes	0.992	MCL140	NA	NA
+OR6737	related partner gene	LOC101137462	ZNF506	yes	0.334	MCL26	NA	NA
+OR6737	real paralogue outside the truth level	LOC101137843	ZNF92	yes	0.522	MCL208	NA	NA
+OR6737	real paralogue outside the truth level	LOC101138066	LOC115930840	yes	1.000	MCL82	NA	NA
+OR6737	real paralogue outside the truth level	LOC101139163	LOC101152938	yes	1.000	MCL12	NA	NA
+OR6737	real paralogue outside the truth level	LOC101139163	LOC115934341	yes	0.999	MCL12	NA	NA
+OR6737	real paralogue outside the truth level	LOC101139171	LOC115930818	yes	0.993	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC101139171	LOC115930844	yes	0.973	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC101140864	LOC129527231	yes	1.000	MCL11	NA	NA
+OR6737	real paralogue outside the truth level	LOC101140864	POTEA	yes	0.567	MCL11	NA	NA
+OR6737	real paralogue outside the truth level	LOC101141440	LOC101142918	no	0.929	MCL64	NA	NA
+OR6737	real paralogue outside the truth level	LOC101141440	LOC101143516	no	0.907	MCL64	NA	NA
+OR6737	real paralogue outside the truth level	LOC101141821	LOC115933573	yes	0.459	MCL248	NA	NA
+OR6737	real paralogue outside the truth level	LOC101141934	LOC129525050	yes	1.000	MCL33	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142064	PDZK1	yes	1.000	MCL167	NA	NA
+OR6737	related partner gene	LOC101142134	MHC-G	yes	0.594	MCL30	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142457	LOC129523511	yes	0.990	MCL44	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142457	LOC134756389	yes	0.903	MCL44	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142457	RABL2B	yes	0.996	MCL44	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142783	LOC101147259	yes	0.524	MCL50	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142783	LOC115933254	yes	0.780	MCL50	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142904	LOC129526395	no	0.546	MCL5	NA	NA
+OR6737	shared segment	LOC101142904	LOC129526409	no	0.460	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142904	LOC129526550	no	0.646	MCL5	NA	NA
+OR6737	shared segment	LOC101142904	LOC129527278	no	0.458	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142904	LOC129530429	no	0.547	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142904	LOC129530552	no	0.694	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142904	LOC129532222	no	0.760	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC101142918	LOC101143516	no	0.813	MCL64	NA	NA
+OR6737	related partner gene	LOC101142998	MHC-G	yes	0.483	MCL30	NA	NA
+OR6737	real paralogue outside the truth level	LOC101143038	WASHC2C	yes	1.000	MCL117	NA	NA
+OR6737	unrelated	LOC101143406	LOC129525002	no	0.000	MCL222	NA	NA
+OR6737	real paralogue outside the truth level	LOC101143487	LOC129523491	yes	0.956	MCL201	NA	NA
+OR6737	real paralogue outside the truth level	LOC101143607	ZP3	yes	0.999	MCL214	NA	NA
+OR6737	real paralogue outside the truth level	LOC101143820	SNRNP25	yes	0.578	MCL237	NA	NA
+OR6737	related partner gene	LOC101143844	MHC-G	yes	0.000	MCL30	NA	NA
+OR6737	real paralogue outside the truth level	LOC101143855	LOC115935294	no	1.000	MCL200	NA	NA
+OR6737	real paralogue outside the truth level	LOC101143875	LOC115933307	yes	0.941	MCL126	NA	NA
+OR6737	real paralogue outside the truth level	LOC101144552	RHBDF1	yes	0.904	MCL236	NA	NA
+OR6737	real paralogue outside the truth level	LOC101144919	LOC115930536	yes	0.996	MCL266	NA	NA
+OR6737	real paralogue outside the truth level	LOC101144987	LOC101146541	yes	1.000	MCL316	NA	NA
+OR6737	real paralogue outside the truth level	LOC101145348	LOC129523567	yes	1.000	MCL252	NA	NA
+OR6737	real paralogue outside the truth level	LOC101145461	LOC129523474	yes	1.000	MCL323	NA	NA
+OR6737	real paralogue outside the truth level	LOC101145464	LOC115932143	yes	0.615	MCL93	NA	NA
+OR6737	real paralogue outside the truth level	LOC101145464	LOC115932144	yes	0.812	MCL93	NA	NA
+OR6737	real paralogue outside the truth level	LOC101145464	LOC115932146	yes	0.917	MCL93	NA	NA
+OR6737	real paralogue outside the truth level	LOC101145660	WHAMM	yes	0.455	MCL137	NA	NA
+OR6737	real paralogue outside the truth level	LOC101145825	LOC115931919	yes	0.990	MCL339	NA	NA
+OR6737	real paralogue outside the truth level	LOC101145835	LOC129530096	no	1.000	MCL322	NA	NA
+OR6737	real paralogue outside the truth level	LOC101145975	LOC129523464	yes	1.000	MCL258	NA	NA
+OR6737	real paralogue outside the truth level	LOC101146324	LOC115936027	yes	1.000	MCL220	NA	NA
+OR6737	real paralogue outside the truth level	LOC101146454	LOC115930226	no	0.886	MCL159	NA	NA
+OR6737	related partner gene	LOC101146458	LOC101153544	yes	0.991	MCL18	NA	NA
+OR6737	related partner gene	LOC101146458	LOC129523488	yes	0.948	MCL18	NA	NA
+OR6737	real paralogue outside the truth level	LOC101146547	LOC115932259	yes	1.000	MCL326	NA	NA
+OR6737	real paralogue outside the truth level	LOC101146690	LOC101148848	yes	0.180	MCL124	NA	NA
+OR6737	real paralogue outside the truth level	LOC101146886	LOC109024512	yes	1.000	MCL337	NA	NA
+OR6737	real paralogue outside the truth level	LOC101146937	LOC115933763	yes	0.998	MCL235	NA	NA
+OR6737	real paralogue outside the truth level	LOC101147118	LOC115935022	yes	0.744	MCL197	NA	NA
+OR6737	real paralogue outside the truth level	LOC101147259	LOC115933254	yes	0.723	MCL50	NA	NA
+OR6737	real paralogue outside the truth level	LOC101147293	LOC109025979	no	0.960	MCL234	NA	NA
+OR6737	real paralogue outside the truth level	LOC101148088	LOC115932194	yes	1.000	MCL317	NA	NA
+OR6737	real paralogue outside the truth level	LOC101148313	LOC115935025	yes	0.930	MCL68	NA	NA
+OR6737	real paralogue outside the truth level	LOC101148457	LOC129527662	yes	0.732	MCL13	NA	NA
+OR6737	related partner gene	LOC101148684	LOC101153366	yes	1.000	MCL67	NA	NA
+OR6737	real paralogue outside the truth level	LOC101149126	LOC101149482	yes	0.000	MCL84	NA	NA
+OR6737	real paralogue outside the truth level	LOC101149126	LOC129527445	yes	0.000	MCL84	NA	NA
+OR6737	real paralogue outside the truth level	LOC101149126	LOC129527830	yes	0.000	MCL84	NA	NA
+OR6737	real paralogue outside the truth level	LOC101149396	LOC129532832	yes	1.000	MCL99	NA	NA
+OR6737	real paralogue outside the truth level	LOC101149482	LOC129527445	yes	1.000	MCL84	NA	NA
+OR6737	real paralogue outside the truth level	LOC101149482	LOC129527830	yes	1.000	MCL84	NA	NA
+OR6737	real paralogue outside the truth level	LOC101149966	LOC115931015	yes	0.984	MCL143	NA	NA
+OR6737	real paralogue outside the truth level	LOC101150628	LOC115933748	yes	0.759	MCL173	NA	NA
+OR6737	real paralogue outside the truth level	LOC101150678	LOC129527071	yes	1.000	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC101150678	LOC129527171	yes	0.761	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC101151284	POLR3K	yes	1.000	MCL238	NA	NA
+OR6737	real paralogue outside the truth level	LOC101151290	PLEKHM1	yes	0.423	MCL102	NA	NA
+OR6737	real paralogue outside the truth level	LOC101151529	LOC129523521	yes	1.000	MCL15	NA	NA
+OR6737	real paralogue outside the truth level	LOC101151529	LOC129527432	yes	1.000	MCL15	NA	NA
+OR6737	real paralogue outside the truth level	LOC101151529	LOC129527828	yes	1.000	MCL15	NA	NA
+OR6737	real paralogue outside the truth level	LOC101152321	LOC101153414	yes	1.000	MCL161	NA	NA
+OR6737	real paralogue outside the truth level	LOC101152401	ZNF701	yes	0.000	MCL301	NA	NA
+OR6737	real paralogue outside the truth level	LOC101152665	LOC115932047	yes	1.000	MCL8	NA	NA
+OR6737	real paralogue outside the truth level	LOC101152675	LOC109028262	yes	0.997	MCL123	NA	NA
+OR6737	real paralogue outside the truth level	LOC101152675	LOC129531862	yes	0.996	MCL123	NA	NA
+OR6737	real paralogue outside the truth level	LOC101152938	LOC115934341	yes	1.000	MCL12	NA	NA
+OR6737	real paralogue outside the truth level	LOC101152972	LOC115931074	yes	0.734	MCL78	NA	NA
+OR6737	real paralogue outside the truth level	LOC101152972	LOC129527053	yes	1.000	MCL78	NA	NA
+OR6737	real paralogue outside the truth level	LOC101152972	RHPN2	yes	0.998	MCL78	NA	NA
+OR6737	real paralogue outside the truth level	LOC101153153	LOC129529923	yes	0.000	MCL92	NA	NA
+OR6737	related partner gene	LOC101153366	LOC109027180	yes	0.630	MCL67	NA	NA
+OR6737	related partner gene	LOC101153544	LOC115932790	yes	0.000	MCL18	NA	NA
+OR6737	related partner gene	LOC101153544	LOC129523488	yes	0.949	MCL18	NA	NA
+OR6737	related partner gene	LOC101153544	LOC129525445	yes	0.991	MCL18	NA	NA
+OR6737	real paralogue outside the truth level	LOC101153611	LOC115931590	yes	1.000	MCL90	NA	NA
+OR6737	related partner gene	LOC101153611	ZSCAN5B	yes	0.877	MCL90	NA	NA
+OR6737	real paralogue outside the truth level	LOC101153918	LOC129527017	yes	0.870	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC101153918	LOC129527175	yes	1.000	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC101153918	LOC129527176	yes	0.868	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC101154318	LOC129528606	yes	0.728	MCL19	NA	NA
+OR6737	real paralogue outside the truth level	LOC101154433	LOC115930161	yes	0.732	MCL87	NA	NA
+OR6737	real paralogue outside the truth level	LOC109023386	LOC115930830	yes	1.000	MCL80	NA	NA
+OR6737	real paralogue outside the truth level	LOC109024957	LOC129528711	yes	0.999	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC109024957	LOC129528712	yes	0.999	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC109024957	LOC129528713	yes	0.999	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC109024957	LOC129528714	yes	0.999	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC109024957	LOC129528715	yes	0.931	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC109024957	RFPL4A	yes	0.998	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC109025132	LOC129523505	no	0.799	MCL63	NA	NA
+OR6737	real paralogue outside the truth level	LOC109025744	LOC134756922	yes	0.649	MCL166	NA	NA
+OR6737	related partner gene	LOC109026610	ZNF721	yes	0.000	MCL23	NA	NA
+OR6737	shared segment	LOC109026962	SIMC1	no	0.413	MCL192	NA	NA
+OR6737	real paralogue outside the truth level	LOC109027627	LOC129523494	yes	0.704	MCL69	NA	NA
+OR6737	unrelated	LOC109027627	UPK3BL1	no	0.000	MCL69	NA	NA
+OR6737	real paralogue outside the truth level	LOC109028262	LOC129531862	yes	0.998	MCL123	NA	NA
+OR6737	shared segment	LOC109029477	LOC129523500	no	0.386	MCL263	NA	NA
+OR6737	real paralogue outside the truth level	LOC115930818	LOC115930844	yes	0.999	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC115931067	LOC134757486	yes	1.000	MCL277	NA	NA
+OR6737	real paralogue outside the truth level	LOC115931074	LOC129527053	yes	0.578	MCL78	NA	NA
+OR6737	real paralogue outside the truth level	LOC115931074	RHPN2	yes	0.451	MCL78	NA	NA
+OR6737	real paralogue outside the truth level	LOC115931075	LOC129527585	yes	0.486	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC115931075	LOC129527696	yes	0.000	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC115931075	SMG1	yes	0.795	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC115931245	LOC134757616	yes	1.000	MCL145	NA	NA
+OR6737	related partner gene	LOC115931590	ZSCAN5B	yes	0.670	MCL90	NA	NA
+OR6737	real paralogue outside the truth level	LOC115931857	ZNF519	yes	0.400	MCL83	NA	NA
+OR6737	real paralogue outside the truth level	LOC115931971	LOC115932815	yes	0.891	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	LOC115931971	LOC129529618	yes	0.808	MCL41	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932143	LOC115932144	yes	0.872	MCL93	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932143	LOC115932146	yes	0.615	MCL93	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932144	LOC115932146	yes	1.000	MCL93	NA	NA
+OR6737	related partner gene	LOC115932619	ZSCAN5B	yes	0.685	MCL90	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932683	TUBGCP5	yes	0.971	MCL271	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932699	PARN	yes	0.944	MCL287	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932749	ZC3H7A	yes	1.000	MCL140	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932756	LOC115932954	no	1.000	MCL10	NA	NA
+OR6737	shared segment	LOC115932756	LOC129523503	no	0.319	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932756	LOC129526389	no	0.516	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932756	LOC134756368	no	1.000	MCL10	NA	NA
+OR6737	shared segment	LOC115932756	LOC134756753	no	0.430	MCL10	NA	NA
+OR6737	shared segment	LOC115932756	LRPAP1	no	0.410	MCL10	NA	NA
+OR6737	related partner gene	LOC115932790	LOC129523488	yes	0.000	MCL18	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932790	LOC129525445	yes	1.000	MCL18	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932796	LOC115935268	yes	1.000	MCL70	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932815	LOC129529618	yes	0.808	MCL41	NA	NA
+OR6737	shared segment	LOC115932954	LOC129523503	no	0.317	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932954	LOC129526389	no	0.513	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932954	LOC134756368	no	1.000	MCL10	NA	NA
+OR6737	shared segment	LOC115932954	LOC134756753	no	0.429	MCL10	NA	NA
+OR6737	shared segment	LOC115932954	LRPAP1	no	0.409	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC115932984	LOC129525191	yes	0.905	MCL1	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933002	LOC115934626	no	0.873	MCL45	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933006	LOC115933189	no	1.000	MCL105	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933144	LOC129527341	yes	0.952	MCL142	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933144	MYH11	yes	0.458	MCL142	NA	NA
+OR6737	unrelated	LOC115933152	LOC129531450	no	0.000	MCL60	NA	NA
+OR6737	unrelated	LOC115933152	LOC134756387	no	0.000	MCL60	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933256	LOC129523466	yes	0.325	MCL112	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933256	STAG3	yes	0.000	MCL112	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933306	LOC115934662	yes	1.000	MCL46	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933306	LOC129533797	yes	0.941	MCL46	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933306	LOC129533808	yes	1.000	MCL46	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933429	MPHOSPH8	yes	0.917	MCL264	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933728	LOC129526434	yes	0.000	MCL71	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933728	TUBA3E	yes	1.000	MCL71	NA	NA
+OR6737	real paralogue outside the truth level	LOC115933756	LOC129531985	yes	0.706	MCL157	NA	NA
+OR6737	real paralogue outside the truth level	LOC115934575	USP32	yes	0.418	MCL59	NA	NA
+OR6737	real paralogue outside the truth level	LOC115934662	LOC129533797	yes	1.000	MCL46	NA	NA
+OR6737	real paralogue outside the truth level	LOC115934662	LOC129533808	yes	1.000	MCL46	NA	NA
+OR6737	real paralogue outside the truth level	LOC115934923	PRIM2	yes	1.000	MCL108	NA	NA
+OR6737	real paralogue outside the truth level	LOC115935615	TNFRSF10D	yes	0.848	MCL217	NA	NA
+OR6737	real paralogue outside the truth level	LOC115935989	SHLD2	yes	0.804	MCL223	NA	NA
+OR6737	real paralogue outside the truth level	LOC115936058	LOC129528280	no	0.978	MCL66	NA	NA
+OR6737	real paralogue outside the truth level	LOC115936058	LOC129534573	no	0.978	MCL66	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523466	STAG3	yes	0.069	MCL112	NA	NA
+OR6737	related partner gene	LOC129523488	LOC129525445	yes	0.950	MCL18	NA	NA
+OR6737	unrelated	LOC129523494	UPK3BL1	no	0.000	MCL69	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523503	LOC129526389	no	0.784	MCL10	NA	NA
+OR6737	shared segment	LOC129523503	LOC134756368	no	0.327	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523503	LOC134756753	no	0.593	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523503	LRPAP1	no	0.565	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523511	LOC134756389	yes	0.903	MCL44	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523511	RABL2B	yes	0.515	MCL44	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523520	LOC129529234	yes	0.821	MCL16	NA	NA
+OR6737	unrelated	LOC129523520	LOC129531982	no	0.000	MCL16	NA	NA
+OR6737	unrelated	LOC129523520	LOC129532042	no	0.000	MCL16	NA	NA
+OR6737	unrelated	LOC129523520	LOC129534588	no	0.000	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523520	LOC134756437	yes	0.936	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523520	LOC134758712	yes	0.821	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523520	LOC134758754	yes	0.821	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523521	LOC129527432	yes	1.000	MCL15	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523521	LOC129527828	yes	1.000	MCL15	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523959	LOC129524028	yes	0.813	MCL42	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523959	LOC129532627	yes	0.643	MCL42	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523959	LOC129534553	yes	0.813	MCL42	NA	NA
+OR6737	real paralogue outside the truth level	LOC129523959	SLC35F5	yes	0.670	MCL42	NA	NA
+OR6737	real paralogue outside the truth level	LOC129524028	LOC129532627	yes	0.470	MCL42	NA	NA
+OR6737	real paralogue outside the truth level	LOC129524028	LOC129534553	yes	1.000	MCL42	NA	NA
+OR6737	real paralogue outside the truth level	LOC129524028	SLC35F5	yes	0.426	MCL42	NA	NA
+OR6737	real paralogue outside the truth level	LOC129524664	LOC129526379	yes	0.987	MCL52	NA	NA
+OR6737	real paralogue outside the truth level	LOC129524664	LOC129528193	yes	1.000	MCL52	NA	NA
+OR6737	real paralogue outside the truth level	LOC129524664	LOC129530382	yes	0.991	MCL52	NA	NA
+OR6737	real paralogue outside the truth level	LOC129525067	LOC129526566	yes	1.000	MCL43	NA	NA
+OR6737	real paralogue outside the truth level	LOC129525067	LOC129531752	yes	1.000	MCL43	NA	NA
+OR6737	real paralogue outside the truth level	LOC129525067	LOC129532807	yes	1.000	MCL43	NA	NA
+OR6737	real paralogue outside the truth level	LOC129525067	MORN5	yes	0.800	MCL43	NA	NA
+OR6737	real paralogue outside the truth level	LOC129525219	SEC22B	yes	1.000	MCL95	NA	NA
+OR6737	real paralogue outside the truth level	LOC129525330	LOC129525331	yes	0.873	MCL1	NA	NA
+OR6737	real paralogue outside the truth level	LOC129525599	LOC134756861	yes	0.823	MCL1	NA	NA
+OR6737	real paralogue outside the truth level	LOC129525664	PSMA5	yes	0.114	MCL169	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526152	LOC134757024	yes	1.000	MCL19	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526379	LOC129528193	yes	0.997	MCL52	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526379	LOC129530382	yes	1.000	MCL52	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526385	LOC129526398	yes	0.331	MCL32	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526385	LOC129526957	yes	0.585	MCL32	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526385	LOC134757216	yes	0.585	MCL32	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526389	LOC134756368	no	0.506	MCL10	NA	NA
+OR6737	shared segment	LOC129526389	LOC134756753	no	0.417	MCL10	NA	NA
+OR6737	unrelated	LOC129526389	LRPAP1	no	0.000	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526391	LOC129526471	no	0.902	MCL73	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526391	LOC129531453	yes	0.996	MCL73	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526395	LOC129526409	no	0.793	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526395	LOC129526550	no	0.617	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526395	LOC129527278	no	0.798	MCL5	NA	NA
+OR6737	shared segment	LOC129526395	LOC129530429	no	0.363	MCL5	NA	NA
+OR6737	unrelated	LOC129526395	LOC129530552	no	0.000	MCL5	NA	NA
+OR6737	shared segment	LOC129526395	LOC129532222	no	0.368	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526398	LOC129526957	yes	0.356	MCL32	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526398	LOC134757216	yes	0.374	MCL32	NA	NA
+OR6737	shared segment	LOC129526409	LOC129526550	no	0.208	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526409	LOC129527278	no	0.998	MCL5	NA	NA
+OR6737	shared segment	LOC129526409	LOC129530429	no	0.489	MCL5	NA	NA
+OR6737	unrelated	LOC129526409	LOC129530552	no	0.000	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526409	LOC129532222	no	0.797	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526434	TUBA3E	yes	0.000	MCL71	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526461	LOC134757066	no	1.000	MCL265	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526471	LOC129531453	no	0.888	MCL73	NA	NA
+OR6737	shared segment	LOC129526550	LOC129527278	no	0.207	MCL5	NA	NA
+OR6737	shared segment	LOC129526550	LOC129530429	no	0.293	MCL5	NA	NA
+OR6737	shared segment	LOC129526550	LOC129530552	no	0.270	MCL5	NA	NA
+OR6737	shared segment	LOC129526550	LOC129532222	no	0.297	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526566	LOC129531752	yes	1.000	MCL43	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526566	LOC129532807	yes	1.000	MCL43	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526566	MORN5	yes	0.754	MCL43	NA	NA
+OR6737	real paralogue outside the truth level	LOC129526957	LOC134757216	yes	1.000	MCL32	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527017	LOC129527175	yes	1.000	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527017	LOC129527176	yes	1.000	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527053	RHPN2	yes	0.982	MCL78	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527071	LOC129527171	yes	1.000	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527175	LOC129527176	yes	1.000	MCL6	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527231	POTEA	yes	0.650	MCL11	NA	NA
+OR6737	shared segment	LOC129527278	LOC129530429	no	0.491	MCL5	NA	NA
+OR6737	unrelated	LOC129527278	LOC129530552	no	0.000	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527278	LOC129532222	no	0.798	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527341	MYH11	yes	0.527	MCL142	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527432	LOC129527828	yes	1.000	MCL15	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527445	LOC129527830	yes	1.000	MCL84	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527585	LOC129527696	yes	0.997	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527585	SMG1	yes	0.380	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC129527696	SMG1	yes	0.446	MCL20	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528193	LOC129530382	yes	0.969	MCL52	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528280	LOC129534573	no	1.000	MCL66	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528611	LOC129528613	yes	1.000	MCL19	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528611	LOC129528614	yes	1.000	MCL19	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528613	LOC129528614	yes	1.000	MCL19	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528711	LOC129528712	yes	1.000	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528711	LOC129528713	yes	1.000	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528711	LOC129528714	yes	1.000	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528711	LOC129528715	yes	0.916	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528711	RFPL4A	yes	0.997	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528712	LOC129528713	yes	1.000	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528712	LOC129528714	yes	1.000	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528712	LOC129528715	yes	0.916	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528712	RFPL4A	yes	0.997	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528713	LOC129528714	yes	1.000	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528713	LOC129528715	yes	0.916	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528713	RFPL4A	yes	0.997	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528714	LOC129528715	yes	0.916	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528714	RFPL4A	yes	0.997	MCL21	NA	NA
+OR6737	real paralogue outside the truth level	LOC129528715	RFPL4A	yes	0.930	MCL21	NA	NA
+OR6737	unrelated	LOC129529234	LOC129531982	no	0.000	MCL16	NA	NA
+OR6737	unrelated	LOC129529234	LOC129532042	no	0.000	MCL16	NA	NA
+OR6737	unrelated	LOC129529234	LOC129534588	no	0.000	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529234	LOC134756437	yes	0.669	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529234	LOC134758712	yes	0.621	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529234	LOC134758754	yes	0.575	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529247	MAPKBP1	yes	0.982	MCL156	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529560	LOC129529591	yes	0.639	MCL94	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529560	ZNF74	yes	0.214	MCL94	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529591	ZNF74	yes	0.219	MCL94	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529765	LOC129529767	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529765	LOC129529768	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529765	LOC129529769	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529765	LOC129529771	yes	0.981	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529765	LOC129529774	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529765	LOC129529775	yes	0.981	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529765	LOC129529807	yes	0.808	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529767	LOC129529768	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529767	LOC129529769	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529767	LOC129529771	yes	0.981	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529767	LOC129529774	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529767	LOC129529775	yes	0.981	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529767	LOC129529807	yes	0.808	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529768	LOC129529769	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529768	LOC129529771	yes	0.981	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529768	LOC129529774	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529768	LOC129529775	yes	0.981	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529768	LOC129529807	yes	0.808	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529769	LOC129529771	yes	0.990	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529769	LOC129529774	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529769	LOC129529775	yes	0.990	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529769	LOC129529807	yes	0.815	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529771	LOC129529774	yes	0.990	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529771	LOC129529775	yes	1.000	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529771	LOC129529807	yes	0.799	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529774	LOC129529775	yes	0.990	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529774	LOC129529807	yes	0.815	MCL7	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529775	LOC129529807	yes	0.799	MCL7	NA	NA
+OR6737	related partner gene	LOC129529976	LOC129529978	yes	0.000	MCL9	NA	NA
+OR6737	related partner gene	LOC129529976	LOC129529983	yes	0.000	MCL9	NA	NA
+OR6737	related partner gene	LOC129529976	LOC129529986	yes	1.000	MCL9	NA	NA
+OR6737	related partner gene	LOC129529976	MAGEA1	yes	0.912	MCL9	NA	NA
+OR6737	related partner gene	LOC129529976	MAGEA12	yes	0.876	MCL9	NA	NA
+OR6737	related partner gene	LOC129529976	MAGEA4	yes	0.788	MCL9	NA	NA
+OR6737	real paralogue outside the truth level	LOC129529978	LOC129529983	yes	0.999	MCL9	NA	NA
+OR6737	related partner gene	LOC129529978	LOC129529986	yes	0.000	MCL9	NA	NA
+OR6737	related partner gene	LOC129529978	MAGEA1	yes	0.865	MCL9	NA	NA
+OR6737	related partner gene	LOC129529978	MAGEA4	yes	0.808	MCL9	NA	NA
+OR6737	related partner gene	LOC129529983	LOC129529986	yes	0.000	MCL9	NA	NA
+OR6737	related partner gene	LOC129529983	MAGEA1	yes	0.865	MCL9	NA	NA
+OR6737	related partner gene	LOC129529983	MAGEA4	yes	0.808	MCL9	NA	NA
+OR6737	related partner gene	LOC129529986	MAGEA1	yes	0.912	MCL9	NA	NA
+OR6737	related partner gene	LOC129529986	MAGEA12	yes	0.876	MCL9	NA	NA
+OR6737	related partner gene	LOC129529986	MAGEA4	yes	0.788	MCL9	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530018	MAGEA9	yes	1.000	MCL152	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530238	LOC129530239	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530238	LOC129530240	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530238	LOC129530241	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530238	LOC129530243	yes	0.996	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530238	LOC129530249	yes	0.983	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530238	LOC129530256	yes	0.937	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530238	LOC129530266	yes	0.996	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530239	LOC129530240	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530239	LOC129530241	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530239	LOC129530243	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530239	LOC129530249	yes	0.993	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530239	LOC129530256	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530239	LOC129530266	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530240	LOC129530241	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530240	LOC129530243	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530240	LOC129530249	yes	0.995	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530240	LOC129530256	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530240	LOC129530266	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530241	LOC129530243	yes	0.919	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530241	LOC129530249	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530241	LOC129530256	yes	0.937	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530241	LOC129530266	yes	0.924	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530243	LOC129530249	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530243	LOC129530256	yes	0.985	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530243	LOC129530266	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530249	LOC129530256	yes	0.973	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530249	LOC129530266	yes	0.987	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530256	LOC129530266	yes	1.000	MCL4	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530275	LOC129530277	yes	1.000	MCL58	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530275	LOC129530278	yes	1.000	MCL58	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530275	LOC129530279	yes	1.000	MCL58	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530275	LOC129530280	yes	1.000	MCL58	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530277	LOC129530278	yes	1.000	MCL58	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530277	LOC129530279	yes	1.000	MCL58	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530277	LOC129530280	yes	1.000	MCL58	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530278	LOC129530279	yes	1.000	MCL58	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530278	LOC129530280	yes	1.000	MCL58	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530279	LOC129530280	yes	1.000	MCL58	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530381	LOC129531205	yes	0.887	MCL34	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530381	LOC129531501	yes	0.979	MCL34	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530381	LOC134756831	yes	0.949	MCL34	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530381	SAFB2	yes	0.925	MCL34	NA	NA
+OR6737	unrelated	LOC129530429	LOC129530552	no	0.000	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129530429	LOC129532222	no	0.568	MCL5	NA	NA
+OR6737	shared segment	LOC129530552	LOC129532222	no	0.109	MCL5	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531205	LOC129531501	yes	0.995	MCL34	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531205	LOC134756831	yes	0.997	MCL34	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531205	SAFB2	yes	0.885	MCL34	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531450	LOC134756387	no	0.955	MCL60	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531501	LOC134756831	yes	0.968	MCL34	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531501	SAFB2	yes	0.982	MCL34	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531666	LOC129531667	yes	1.000	MCL51	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531752	LOC129532807	yes	1.000	MCL43	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531752	MORN5	yes	0.830	MCL43	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531982	LOC129532042	yes	0.998	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129531982	LOC129534588	yes	1.000	MCL16	NA	NA
+OR6737	unrelated	LOC129531982	LOC134756437	no	0.000	MCL16	NA	NA
+OR6737	unrelated	LOC129531982	LOC134758712	no	0.000	MCL16	NA	NA
+OR6737	unrelated	LOC129531982	LOC134758754	no	0.000	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129532042	LOC129534588	yes	0.998	MCL16	NA	NA
+OR6737	unrelated	LOC129532042	LOC134756437	no	0.000	MCL16	NA	NA
+OR6737	unrelated	LOC129532042	LOC134758712	no	0.000	MCL16	NA	NA
+OR6737	unrelated	LOC129532042	LOC134758754	no	0.000	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC129532627	LOC129534553	yes	0.470	MCL42	NA	NA
+OR6737	real paralogue outside the truth level	LOC129532627	SLC35F5	yes	0.470	MCL42	NA	NA
+OR6737	shared segment	LOC129532709	NDUFA8	no	0.190	MCL0	NA	NA
+OR6737	real paralogue outside the truth level	LOC129532807	MORN5	yes	0.830	MCL43	NA	NA
+OR6737	real paralogue outside the truth level	LOC129533797	LOC129533808	yes	1.000	MCL46	NA	NA
+OR6737	real paralogue outside the truth level	LOC129534553	SLC35F5	yes	0.398	MCL42	NA	NA
+OR6737	shared segment	LOC129534588	LOC134756437	no	0.232	MCL16	NA	NA
+OR6737	unrelated	LOC129534588	LOC134758712	no	0.000	MCL16	NA	NA
+OR6737	shared segment	LOC129534588	LOC134758754	no	0.082	MCL16	NA	NA
+OR6737	shared segment	LOC134756368	LOC134756753	no	0.448	MCL10	NA	NA
+OR6737	shared segment	LOC134756368	LRPAP1	no	0.427	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC134756389	RABL2B	yes	0.771	MCL44	NA	NA
+OR6737	real paralogue outside the truth level	LOC134756437	LOC134758712	yes	0.669	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC134756437	LOC134758754	yes	0.905	MCL16	NA	NA
+OR6737	real paralogue outside the truth level	LOC134756753	LRPAP1	no	0.657	MCL10	NA	NA
+OR6737	real paralogue outside the truth level	LOC134756831	SAFB2	yes	0.947	MCL34	NA	NA
+OR6737	real paralogue outside the truth level	LOC134757313	PPIP5K1	yes	0.645	MCL275	NA	NA
+OR6737	real paralogue outside the truth level	LOC134757498	NAA60	yes	0.605	MCL139	NA	NA
+OR6737	real paralogue outside the truth level	LOC134758712	LOC134758754	yes	0.928	MCL16	NA	NA
+OR6737	related partner gene	MAGEA1	MAGEA12	yes	0.894	MCL9	NA	NA
+OR6737	related partner gene	MAGEA1	MAGEA4	yes	0.960	MCL9	NA	NA
+OR6737	related partner gene	MAGEA12	MAGEA4	yes	0.687	MCL9	NA	NA
+OR6737	real paralogue outside the truth level	MAGEC1	MAGEC3	yes	0.167	MCL328	NA	NA
+OR6737	real paralogue outside the truth level	TRIM50	TRIM73	yes	0.932	MCL212	NA	NA
+OR6737	related partner gene	ZNF141	ZNF721	yes	0.000	MCL23	NA	NA
+OR6737	real paralogue outside the truth level	ZNF254	ZNF91	yes	0.357	MCL148	NA	NA
+OR6737	real paralogue outside the truth level	ZNF28	ZNF468	yes	0.957	MCL302	NA	NA
+OR6737	real paralogue outside the truth level	ZNF506	ZNF626	yes	0.663	MCL147	NA	NA
+OR6737	related partner gene	ZNF595	ZNF721	yes	0.000	MCL23	NA	NA
+OR6737	real paralogue outside the truth level	ZNF600	ZNF808	yes	0.662	MCL300	NA	NA
+OR6737	related partner gene	ZNF721	ZNF732	yes	0.000	MCL23	NA	NA

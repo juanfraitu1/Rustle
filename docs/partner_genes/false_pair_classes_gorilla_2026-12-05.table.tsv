@@ -1,0 +1,12 @@
+class	OR6737	KB3781
+repeat family	0	0
+stranger partner gene	8	5
+related partner gene	42	13
+real paralogue outside the truth level	474	170
+shared segment	41	31
+unrelated	35	24
+false pairs	600	243
+true pairs	229	95
+precision, default level	0.276	0.281
+precision, related pairs counted as true	0.834	0.737
+false pairs left after related	138	89

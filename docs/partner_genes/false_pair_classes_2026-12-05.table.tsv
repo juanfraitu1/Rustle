@@ -10,3 +10,5 @@ true pairs	1779	694	108	139	123
 precision, default level	0.883	0.912	0.675	0.713	0.711
 precision, related pairs counted as true	0.945	0.967	0.875	0.877	0.936
 false pairs left after related	111	25	20	24	11
+families marked by the repeat share (not removed)	88	29	6	11	11
+of them holding a true pair	6	0	0	2	1
