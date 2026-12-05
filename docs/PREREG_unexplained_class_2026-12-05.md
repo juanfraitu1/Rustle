@@ -96,3 +96,10 @@ to N, not a collapse; the background rate is approximate (reads placed alone at 
   NO speed-up and no memory gain at the level of the stage: the clean-up made the code smaller, not faster. The
   sequence test collects in 47 s v 50 s (one run each). Which step holds 90 GB was not looked at.
   Whole `cargo test` on caad01a3: 1,594 passed, 0 failed; self-tests 33 passed.
+- Speed-up that held (2026-12-05, jobs 4552578 / 4552579; outputs byte-identical: detector table, dump and editing
+  table, sequence-test table, editing and skipped tables): the detector of stage `placed` (`locus_sequences.py`) takes
+  49-54 s instead of 89-98 s on OR6737 (two runs each) and 708 s instead of 1,098 s on HG002 part c1 (one run each).
+  Two changes: `recurrence_test.decide` keeps, between the rounds of its merge loop, the sites two candidates differ at
+  and each test's result until one of the two read lists grows (a merge only adds reads to its host); the detector
+  reads the BAM only where the loci have exons, not whole contigs. The tied-reads sequence test is unchanged in time
+  (38-41 s; 181 v 185 s). The whole-genome realignment of the stage stays (row 2159).

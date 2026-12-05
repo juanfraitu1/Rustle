@@ -84,6 +84,16 @@ def _isoform(job):
             seqs.append((ci, set(x['reads']), x['pat'], f"{g}\t{ci}\t{len(sub)}\t{len(x['reads'])}\t{','.join(f'{y[0] + 1}{y[1]}{y[2]}' for y in sorted(x['pat']) if x['pat'][y]) or 'reference'}\t{','.join(f'{y[0] + 1}{y[1]}{y[2]}' for y in sorted(x['pat']))or '.'}\t{'NA' if x['p'] is None else format(x['p'], '.3g')}\t{','.join(sorted(x['reads']))}\n"))
     return seqs, edited
 
+def exon_windows(ex, gap=10000):
+    """exons [(start1, end)] -> windows [(lo, start0, end)] that cover them, joined when closer than gap. A record that
+    starts before lo also lies in the window before and was read there: the caller skips it, so each record comes once."""
+    W = []
+    for x, e in sorted(ex):
+        if W and x - 1 <= W[-1][1] + gap: W[-1][1] = max(W[-1][1], e)
+        else: W.append([x - 1, e])
+    return [(W[i - 1][1] if i else 0, a0, b0) for i, (a0, b0) in enumerate(W)]
+assert exon_windows([(101, 200), (150, 300), (20001, 20100)], gap=100) == [(0, 100, 300), (300, 20000, 20100)]
+
 def _contig(c):
     """one contig: every read of its loci (primaries + secondaries exactly tied on ms), then the sequences of each locus and
     isoform -> loci seen, {locus: names of its primaries}, {locus: ([(isoform, reads, pattern, dump line)], editing lines)}.
@@ -91,7 +101,7 @@ def _contig(c):
     import pysam, time
     a, meta = _G['a'], _G['meta']; t0 = time.time()
     reads = collections.defaultdict(dict); ln = {}; prim = collections.defaultdict(list); B = pysam.AlignmentFile(a.bam); idx = {}
-    for r in B.fetch(c):
+    for r in (r for lo, a0, b0 in exon_windows([(x, e) for (c2, _), v in E.G_GEX.items() if c2 == c for x, e, _ in v]) for r in B.fetch(c, a0, b0) if r.reference_start >= lo):          # only where the loci have exons, not the whole contig (2026-12-05; same reads)
         if r.is_unmapped or r.is_supplementary: continue
         q = r.query_name
         if r.is_secondary and (E.G_TIES.get(q) is None or r.get_tag('ms') != E.G_TIES[q]): continue

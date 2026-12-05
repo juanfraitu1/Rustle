@@ -92,28 +92,34 @@ def decide(reads, mult, alpha=0.01, ratio=5, max_patterns=0):
         if len(host) == 1: host[0]['reads'] += by[k]
         elif len(host) > 1: amb += len(by[k])
         else: cands.append({'cov': cov, 'pat': p, 'reads': list(by[k]), 'p': None})
-    changed = True
+    # a merge only adds reads to its host: the sites two candidates differ at never change, and a test is the same until
+    # one of its two read lists grows. Both are kept (2026-12-05; same result, each pair worked out once)
+    changed = True; key = {id(c): sorted(c['pat'].items()) for c in cands}; diff = {}; seen = {}
     while changed:
         changed = False
-        for c in sorted(cands, key=lambda c: (len(c['reads']), sorted(c['pat'].items()))):
+        for c in sorted(cands, key=lambda c: (len(c['reads']), key[id(c)])):
             nb = []
             for t in cands:
                 if t is c: continue
-                D = [x for x in c['cov'] & t['cov'] if c['pat'][x] != t['pat'][x]]
+                D = diff.get((id(c), id(t)))
+                if D is None: D = diff[(id(c), id(t))] = [x for x in c['cov'] & t['cov'] if c['pat'][x] != t['pat'][x]]
                 if D: nb.append((len(D), t, D))
             if not nb: continue
             mn = min(n for n, _, _ in nb); worst = None; tested = False
             for n, t, D in nb:
                 if n != mn or len(c['reads']) >= ratio * len(t['reads']): continue
-                tested = True
-                R = [q for q in c['reads'] + t['reads'] if all(x in pat[q] for x in D)]
-                support = [q for q in R if all(pat[q][x] == c['pat'][x] for x in D)]
-                if not R: pv = 1.0
+                tested = True; state = (id(c), id(t), len(c['reads']), len(t['reads'])); pv = seen.get(state)
+                if pv is None:
+                    R = [q for q in c['reads'] + t['reads'] if all(x in pat[q] for x in D)]
+                    support = [q for q in R if all(pat[q][x] == c['pat'][x] for x in D)]
+                if pv is not None: pass
+                elif not R: pv = 1.0
                 else:
                     prob = {q: p_read(err[q], length[q], D, mult) for q in R}
                     m = sorted(length[q] for q in R)[len(R) // 2]
                     rb = raghavan(prob, support)          # the placement factor is an exact integer and can exceed any float: combine in logs
                     pv = 0.0 if rb <= 0 else min(1.0, 10 ** min(0.0, math.log10(rb) + math.log10(factor(m, D))))
+                seen[state] = pv
                 if worst is None or pv > worst[0]: worst = (pv, t)
             if not tested: continue
             c['p'] = worst[0]
