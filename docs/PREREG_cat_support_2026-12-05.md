@@ -34,7 +34,7 @@ Prediction for K1 wrong (said about 0.9). The measure does not work: CAT has no 
 REXO1L (0 of 1,668 candidates), where CAT is silent on members too, so it says nothing about the candidate rule.
 
 Seen after the run, not a claim: in the seven families with candidates where CAT supports at least one member row,
-candidates are supported 70 of 157 (0.446) against member rows 113 of 228 (0.496). There the candidate rows look
+candidates are supported 70 of 157 (0.446) against member rows 102 of 233 (0.438). There the candidate rows look
 as gene-like to CAT as the members do (GOLGA2P 47 of 84 candidates against 8 of 23 members, PKD1P 8 of 15 against
 35 of 43). This points to "listed, not counted" undercounting copies in such families; it does not show family
 identity, because CAT has no names here.

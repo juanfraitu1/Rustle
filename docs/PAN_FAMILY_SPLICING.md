@@ -1,7 +1,7 @@
 # Family copies across six apes: copy ages and splicing by lineage
 
 ## Current state
-(2026-12-05) Row 2151 (`PREREG_cat_support_2026-12-05.md`, `cat_support.py`): the CAT annotations of the five non-human genomes (exon lines, no names) as independent evidence for candidate rows. FAILS as a measure: only 222 of 501 member rows carry a CAT exon (none in REXO1L, XKRY). Where CAT does speak, candidates are supported as often as members (70 of 157 against 113 of 228), so the candidate rule probably undercounts copies there. Do not re-offer CAT exon lines as evidence; a CAT file with gene names would be a different test.
+(2026-12-05) Row 2151 (`PREREG_cat_support_2026-12-05.md`, `cat_support.py`): the CAT annotations of the five non-human genomes (exon lines, no names) as independent evidence for candidate rows. FAILS as a measure: only 222 of 501 member rows carry a CAT exon (none in REXO1L, XKRY). Where CAT does speak, candidates are supported as often as members (70 of 157 against 102 of 233), so the candidate rule probably undercounts copies there. Do not re-offer CAT exon lines as evidence; a CAT file with gene names would be a different test.
 
 (2026-12-05) Row 2150 (`PREREG_host_models_2026-12-05.md`; opt-in `famrows FAMILY@clean@units@own@host`): a member that the other genomes' rows touch but do not reach is a host gene model (no own row, not in the graph member set). On five new recent expansions (F8A, H2AB, DMRTC1, XKRY, RHOXF2) all four claims hold (graphs 1.02-1.27 x longest row, 124 of 124 transcripts, reach 0.901), but the switch flagged nothing there, so it is untested; the size bar now holds on 9 of 11 unseen strict recent expansions without it. Whether a host gene model is a copy remains the user's decision.
 
