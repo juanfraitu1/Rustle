@@ -76,7 +76,7 @@ remove.
 - `bench/famcmp/short_exons.py`; needs python3 with pysam. No annotation. `PREFIX.gtf` is never changed.
 - The inner assemble is the default one: `RUSTLE_*` switches apply, command-line assemble options do not.
 - While it runs, `PREFIX.shortexons.d` holds a second copy of the BAM (removed at the end and on failure;
-  `RUSTLE_SHORTEXONS_KEEP=1` keeps it). Unmapped reads are left out of that copy.
+  `RUSTLE_SHORTEXONS_KEEP=1` keeps it; since 2026-12-05 the floor-1 runs of `oneread` / `multicopy` / `o2` then reuse it instead of repairing again). Unmapped reads are left out of that copy.
 - Checked through the driver: PTR gives the same 294 units and 3,280 rewritten reads as row 1757 (151 s, 4.6 GB BAM);
   A119b 1,477 units, 29,989 reads, 2,324 s on 72 cores, work directory peak about 180 GB (96 GB BAM), 529 new chains
   (96 RefSeq-correct), 449 lost (18 correct) against an earlier default assembly. Peak memory was not captured.

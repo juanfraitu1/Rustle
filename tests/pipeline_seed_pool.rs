@@ -155,6 +155,10 @@ fn assemble_repairs_short_exons_first_and_assembles_the_rewritten_reads_once() {
     assert_eq!(r.log.iter().filter(|l| l.starts_with("argv ")).count(), 1, "one assembly, not two: {:?}", r.log);
     assert!(!case_dir("shortexons_on").join("run.shortexons.d").exists(), "the BAM copy is removed at the end");
     assert!(r.stderr.contains("3 short-exon units"), "{}", r.stderr);
+    let env = [("RUSTLE_SHORTEXONS", "1"), ("RUSTLE_PYTHON", py.as_str()), ("RUSTLE_PTC", "0"), ("RUSTLE_SHORTEXONS_KEEP", "1")];
+    let r = assemble_with("shortexons_on", &[], &env, Some(FAI), &|d| write_exec(&d.join("py.sh"), PY_STUB));
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(case_dir("shortexons_on").join("run.shortexons.d/reads.bam").exists(), "RUSTLE_SHORTEXONS_KEEP=1 keeps the BAM copy for the floor-1 runs");
 }
 
 #[test]

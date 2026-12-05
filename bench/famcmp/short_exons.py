@@ -15,10 +15,10 @@ def pick(rows, floor):
     return sorted((*r[:5], 'search' if r[7] >= floor else 'junction', *r[5:]) for r in rows if r[7] >= floor or (r[5] and r[6]))
 
 def rewrite(job):
-    bam, fa_p, contig, cands, tmp = job; import pysam
+    bam, fa_p, contig, cands, tmp, wt = job; import pysam
     fa = pysam.FastaFile(fa_p); fetch = functools.lru_cache(200000)(lambda s, e: fa.fetch(contig, s, e).upper())
     src = pysam.AlignmentFile(bam); log = []
-    with pysam.AlignmentFile(tmp, 'wb', template=src) as dst:
+    with pysam.AlignmentFile(tmp, 'wb', template=src, threads=wt) as dst:   # compressing the copy was most of the stage (chr21: 162 s on 1 thread, 23 s on 8; same bytes per record)
         for r in src.fetch(contig):
             if cands and primary_spliced(r) and r.query_sequence:
                 cig, done = fix_all(r.cigartuples, r.reference_start, r.query_sequence, cands, fetch)
@@ -43,7 +43,7 @@ if __name__ == '__main__':
         units = pick(rows, floor); cands = collections.defaultdict(lambda: collections.defaultdict(list))
         for c, d, x, y, a, *_ in units: cands[c][d, a].append((x, y))
         tmps = [f'{out}.{i}.tmp.bam' for i in range(len(refs))]
-        logs = pool.map(rewrite, [(bam, fa, c, dict(cands[c]) if c in cands else None, t) for c, t in zip(refs, tmps)])
+        logs = pool.map(rewrite, [(bam, fa, c, dict(cands[c]) if c in cands else None, t, min(8, max(1, thr // 4))) for c, t in zip(refs, tmps)])   # the big contigs finish last, on idle cores
     pysam.cat('-o', out, *tmps); pysam.index(out)
     for t in tmps: os.remove(t)
     with open(pre + '.units.tsv', 'w') as o:

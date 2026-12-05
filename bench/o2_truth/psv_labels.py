@@ -53,19 +53,9 @@ def votes(recs):
                     s, e, r = runs[i]; out.append(((a, b), w, r - (qp - s) if rev else r + (qp - s)))
     return out
 
-def no_eqx(cigars):
-    """True when the alignments carry M and no = / X: match and mismatch cannot be told apart (the file was not written with --eqx)"""
-    ops = {op for c in cigars for op, _ in c}
-    return 0 in ops and not ops & {7, 8}
-
-def check_eqx(bam, n=2000):
-    import pysam
-    cg = []
-    for r in pysam.AlignmentFile(bam).fetch(until_eof=True):
-        if r.is_unmapped or not r.cigartuples: continue
-        cg.append(r.cigartuples)
-        if len(cg) >= n: break
-    if no_eqx(cg): sys.exit(f'{os.path.basename(sys.argv[0])}: {bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx (the pipeline stage `map` writes them). Nothing written.')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
+import read_class as RC
+from read_class import no_eqx, check_eqx      # one copy of the --eqx check
 
 def labels(pairs_shared, V, NR=None):
     """pairs_shared: set of locus pairs sharing >= 1 read; V {(pair, winner, refpos): number of reads} -> {locus: (label, detail)}"""
@@ -99,13 +89,16 @@ def loci_of(gtf):
     return L
 
 def fetch(job):
-    """one locus: the best-AS record of each of its tied reads, compacted"""
+    """one locus: the record of each of its tied reads, compacted. Audit 2026-12-05: the record is picked by the rule of
+    tools/read_class.py (the record the tie table gives this locus; a primary first, then best ms). Before, this took every
+    record inside the locus span by best AS, so the two opt-in columns could describe different records of one read."""
     import pysam
     bam, g, c, s, e, want = job; B = pysam.AlignmentFile(bam); best = {}
     for r in B.fetch(c, s, e):
         if r.query_name not in want or r.is_unmapped or r.is_supplementary or not r.has_tag('AS'): continue
         if r.reference_end <= s or r.reference_start >= e: continue
-        a = r.get_tag('AS'); q = r.query_name
+        if RC.GEX is not None and RC.locus_of(r, c) != g: continue
+        a = (not r.is_secondary, r.get_tag('ms') if r.has_tag('ms') else r.get_tag('AS')); q = r.query_name
         if q in best and best[q][0] >= a: continue
         best[q] = (a, r.cigartuples, r.reference_start, r.is_reverse, r.infer_read_length())
     return g, {q: (*compact(cg, st, rv, L), rv) for q, (_, cg, st, rv, L) in best.items()}
@@ -113,6 +106,7 @@ def fetch(job):
 def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
     from multiprocessing import Pool
     check_eqx(bam)
+    _, RC.GEX = RC.E.load_loci(gtf); RC.IDX = {k: ([x for x, _, _ in v], max(b - x for x, b, _ in v)) for k, v in RC.GEX.items()}   # as read_class.main; the workers inherit it
     L = loci_of(gtf); at = collections.defaultdict(set)
     with gzip.open(ties, 'rt') as f:
         for l in f:

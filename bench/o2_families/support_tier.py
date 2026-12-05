@@ -32,7 +32,7 @@ With --ties (the tie table of stage o2: read, locus, gap) a read no transcript c
 at its tied places: when the table lists for it an assembled locus other than the one under its primary, it is counted as
 "a tied alignment sits at another assembled locus". The primary of a tied read is the aligner's arbitrary choice, so only
 the reads carried at NO tied locus are unexplained (gorilla OR6737: 11% of the near-tied reads, not 25%)."""
-import sys, re, os, gzip, collections
+import sys, re, os, gzip, collections, functools
 
 LAYERS = ('primary', 'tied_support', 'tied_only')
 def layer_of(n): return 'primary' if n >= 2 else 'tied_support' if n == 1 else 'tied_only'
@@ -47,15 +47,20 @@ def counts(table):
             out[x[i['transcript']]] = int(x[i['exact']]) + int(x[i['exact_after_replacement']]) + int(x[i['unspliced']])
     return out
 
+@functools.lru_cache(maxsize=1)
+def rival_rows(reads):
+    """-> header, the rows with a rival within 10 ms: ONE pass over the provenance read table for both users below (it
+    is hundreds of MB and under 1% of its rows have a rival; two full passes were most of this tool's time)"""
+    with gzip.open(reads, 'rt') as f:
+        h = f.readline().rstrip('\n').split('\t'); v = h.index('rival_within_10ms')
+        return h, [x for x in (l.rstrip('\n').split('\t') for l in f if '\tyes' in l) if x[v] == 'yes']
+
 def contested(reads):
     """-> {transcript: contested primary alignments (a rival within 10 ms) that carry it} from the provenance read table"""
-    out = collections.Counter()
-    with gzip.open(reads, 'rt') as f:
-        h = f.readline().rstrip('\n').split('\t'); r, t, v = h.index('relation'), h.index('transcript'), h.index('rival_within_10ms')
-        for l in f:
-            x = l.rstrip('\n').split('\t')
-            if x[v] == 'yes' and x[r] in ('exact', 'exact_after_replacement', 'unspliced_model', 'unspliced'):
-                for tid in x[t].split(','): out[tid] += 1
+    out = collections.Counter(); h, rows = rival_rows(reads); r, t = h.index('relation'), h.index('transcript')
+    for x in rows:
+        if x[r] in ('exact', 'exact_after_replacement', 'unspliced_model', 'unspliced'):
+            for tid in x[t].split(','): out[tid] += 1
     return out
 
 def read_ties(path):
@@ -72,20 +77,17 @@ def tied_reads(reads, layer, ties=None, under=None):
     """the near-tied reads of the provenance read table by what carries them: -> Counter. ties {read: loci} and
     under(contig, start, end) -> loci under the primary: a read no transcript carries is then split by whether a tied
     alignment sits at another assembled locus"""
-    c = collections.Counter()
-    with gzip.open(reads, 'rt') as f:
-        h = f.readline().rstrip('\n').split('\t'); i = {k: h.index(k) for k in ('read', 'contig', 'start', 'end', 'relation', 'transcript', 'rival_within_10ms', 'reason') if k in h}
-        for l in f:
-            x = l.rstrip('\n').split('\t')
-            if x[i['rival_within_10ms']] != 'yes': continue
-            rel = x[i['relation']]
-            if rel == 'none':
-                why = re.sub(r' \(\d+ distinct alignments?\)', '', x[i['reason']])
-                if ties is None: c['carried by no transcript: ' + why] += 1
-                elif ties.get(x[i['read']], set()) - under(x[i['contig']], int(x[i['start']]), int(x[i['end']])): c['no transcript at the primary, a tied alignment sits at another assembled locus: ' + why] += 1
-                else: c['carried at no tied locus: ' + why] += 1
-            elif rel == 'unspliced_in_exon': c['unspliced, inside an exon of a spliced transcript (not counted as support)'] += 1
-            else: c['carried by a transcript of layer ' + layer.get(x[i['transcript']].split(',')[0], 'tied_only')] += 1
+    c = collections.Counter(); h, rows = rival_rows(reads)
+    i = {k: h.index(k) for k in ('read', 'contig', 'start', 'end', 'relation', 'transcript', 'rival_within_10ms', 'reason') if k in h}
+    for x in rows:
+        rel = x[i['relation']]
+        if rel == 'none':
+            why = re.sub(r' \(\d+ distinct alignments?\)', '', x[i['reason']])
+            if ties is None: c['carried by no transcript: ' + why] += 1
+            elif ties.get(x[i['read']], set()) - under(x[i['contig']], int(x[i['start']]), int(x[i['end']])): c['no transcript at the primary, a tied alignment sits at another assembled locus: ' + why] += 1
+            else: c['carried at no tied locus: ' + why] += 1
+        elif rel == 'unspliced_in_exon': c['unspliced, inside an exon of a spliced transcript (not counted as support)'] += 1
+        else: c['carried by a transcript of layer ' + layer.get(x[i['transcript']].split(',')[0], 'tied_only')] += 1
     return c
 
 def run(gtf, table, out, reads=None, ties=None):

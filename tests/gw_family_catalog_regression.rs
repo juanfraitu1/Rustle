@@ -22,7 +22,7 @@ use std::process::Command;
 fn default_cross_chrom_output_is_unchanged() {
     let bin = env!("CARGO_BIN_EXE_gw_family_catalog");
     let golden = "tests/fixtures/same_chrom_supplement/out_default";
-    let scratch = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("gwcat_default");
+    let scratch = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("gwcat_default_{}", std::process::id())); // per process: two test runs sharing one build folder deleted each other's files (audit 2026-12-05)
     let out = scratch
         .to_str()
         .expect("scratch path is valid UTF-8")
@@ -87,7 +87,7 @@ fn default_cross_chrom_output_is_unchanged() {
 #[test]
 fn refine_is_rejected_on_the_o1_catalog() {
     let bin = env!("CARGO_BIN_EXE_gw_family_catalog");
-    let scratch = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("gwcat_one_path");
+    let scratch = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("gwcat_one_path_{}", std::process::id())); // per process: two test runs sharing one build folder deleted each other's files (audit 2026-12-05)
     let out = scratch
         .to_str()
         .expect("scratch path is valid UTF-8")

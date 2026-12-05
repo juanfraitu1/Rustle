@@ -9,7 +9,7 @@ User: "Default, folded in", decided against row 1878's registered verdict (TRUTH
 `tools/rustle_pipeline.sh`, stage `assemble`:
 - `RUSTLE_SHORTEXONS` unset = 1 when `assemble` is named on its own: `bench/famcmp/short_exons.py` rewrites the reads that skip an
   exon of <= 15 bp into `PREFIX.shortexons.d/reads.bam`, and the stage then runs ONCE on that BAM (the same function, called
-  again with the BAM swapped). The copy is removed at the end (`RUSTLE_SHORTEXONS_KEEP=1` keeps it). Side files as before:
+  again with the BAM swapped). The copy is removed at the end (since 2026-12-05 a kept copy is reused by the floor-1 runs of `oneread` / `multicopy` / `o2`; `RUSTLE_SHORTEXONS_KEEP=1` keeps it). Side files as before:
   `PREFIX.shortexons.units.tsv`, `.reads.tsv`, `.log`.
 - `RUSTLE_SHORTEXONS=0` = the command before. A value other than 0 / 1 stops the run. A failed repair stops the stage and names
   the switch.

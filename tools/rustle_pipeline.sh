@@ -264,7 +264,8 @@
 #   a leaf of that locus's family. The family tables themselves are not changed.
 #   RUSTLE_SHORTEXONS (row 1878, user 2026-11-22): `assemble` named on its own repairs reads that skip an exon of <= 15 bp before it
 #                              assembles (unset = 1; inside `all` unset = 0; 1 / 0 force it); needs python3 with pysam and room for a
-#                              second BAM copy while it runs. PREFIX.ranked.gtf (rows 1880 / 1884; written by the oneread step,
+#                              second BAM copy while it runs (RUSTLE_SHORTEXONS_KEEP=1 keeps PREFIX.shortexons.d; the floor-1 runs of
+#                              oneread / multicopy / o2 then assemble it instead of repairing again). PREFIX.ranked.gtf (rows 1880 / 1884; written by the oneread step,
 #                              RUSTLE_RANKED_LIST=0 = off) = one ranked list: PREFIX.final.gtf by reads, then the one-read chains by score;
 #                              RUSTLE_RANKED_TAIL=1 (opt-in) appends the chains the dropping rules remove (one more assembly)
 #                              RUSTLE_RANKED_TAIL unset = tables (default since 2026-12-04, rows 2126 / 2129; 0 = no third tier) = that tier from the tables of dropped transcripts, no extra assembly, each chain with dropped_by "RULE"
@@ -1047,7 +1048,7 @@ stage_assemble() {
   # runs once, on the rewritten reads. Unset = 1 when `assemble` is named, 0 inside `all` (families / assign read the original
   # BAM and were not measured on repaired models); 1 / 0 force it. Row 1878: correct chains and precision both up on 9 of 11
   # datasets (3 simulated, 4 mouse, chimpanzee, human), the two gorillas within 4 chains. Needs python3 with pysam and room
-  # for a second copy of the BAM in $OUT.shortexons.d while the stage runs (RUSTLE_SHORTEXONS_KEEP=1 keeps it); side files
+  # for a second copy of the BAM in $OUT.shortexons.d while the stage runs (RUSTLE_SHORTEXONS_KEEP=1 keeps it, and the floor-1 runs then reuse it); side files
   # $OUT.shortexons.units.tsv / .reads.tsv / .log. A failed repair stops the stage: RUSTLE_SHORTEXONS=0 assembles without it.
   local se="${RUSTLE_SHORTEXONS:-}"; if [ -z "$se" ]; then if [ -n "${RP_ALL:-}" ]; then se=0; else se=1; fi; fi
   case "$se" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_SHORTEXONS must be 0 or 1 (got '$se')" >&2; exit 2 ;; esac
@@ -1058,10 +1059,13 @@ stage_assemble() {
     local sd="$OUT.shortexons.d" rc=0; mkdir -p "$sd"
     say "assemble: short-exon repair of $BAM (RUSTLE_SHORTEXONS=0 = off)"
     ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/short_exons.py" "$BAM" "$FASTA" "$sd/reads.bam" "$OUT.shortexons" "$THREADS" > "$OUT.shortexons.log" 2>&1 \
-      || { [ -n "${RUSTLE_SHORTEXONS_KEEP:-}" ] || rm -rf "${sd:?}"; echo "[rustle_pipeline] assemble: the short-exon repair failed (see $OUT.shortexons.log); RUSTLE_SHORTEXONS=0 assembles without it" >&2; exit 1; }
+      || { [ "${RUSTLE_SHORTEXONS_KEEP:-0}" != 0 ] || rm -rf "${sd:?}"; echo "[rustle_pipeline] assemble: the short-exon repair failed (see $OUT.shortexons.log); RUSTLE_SHORTEXONS=0 assembles without it" >&2; exit 1; }
     say "assemble: $(tail -1 "$OUT.shortexons.log")"
     ( export RP_SHORTEXONS_FROM="$BAM"; BAM="$sd/reads.bam"; stage_assemble ) || rc=$?
-    [ -n "${RUSTLE_SHORTEXONS_KEEP:-}" ] || rm -rf "${sd:?}"
+    # RUSTLE_SHORTEXONS_KEEP=1 (user 2026-12-05: kept only when asked): the floor-1 runs of `oneread` / `multicopy` / `o2`
+    # then assemble these repaired reads instead of repairing the BAM again (HG002: 84 of the 103 minutes of that run, same
+    # tables byte for byte). The cost is one more copy of the BAM beside the outputs (HG002: 144 GB), so it is not the default.
+    [ "${RUSTLE_SHORTEXONS_KEEP:-0}" != 0 ] || rm -rf "${sd:?}"
     # the run's score table was written beside the rewritten BAM: with that folder gone PREFIX.molecules.tsv would be a dangling link
     local l; for l in "$OUT.molecules.tsv" "$OUT.molecules.tsv.asbin"; do if [ -L "$l" ] && [ ! -e "$l" ]; then rm -f "$l"; fi; done
     [ "$rc" = 0 ] || exit "$rc"
@@ -1277,9 +1281,16 @@ f1_shared() {  # f1_shared OTHER_DIR SETTINGS -> prints OTHER_DIR/f1.gtf when it
   [ "${RUSTLE_F1_SHARE:-1}" != 0 ] && [ -s "$1/f1.gtf" ] && [ -s "$1/f1.settings" ] && [ "$1/f1.gtf" -nt "$OUT.gtf" ] && [ "$(cat "$1/f1.settings")" = "$2" ] && echo "$1/f1.gtf"
   return 0
 }
+f1_bam() {  # prints the main run's kept repaired reads when a floor-1 run would otherwise repair the same BAM again
+  local kept="$OUT.shortexons.d/reads.bam"
+  # the sub-run would repair (assemble named, switch not 0), the main run was repaired (its table is there) and kept the reads
+  if [ -z "${RP_ALL:-}" ] && [ "${RUSTLE_SHORTEXONS:-1}" = 1 ] && [ -s "$kept" ] && [ -s "$kept.bai" ] && [ -s "$OUT.shortexons.reads.tsv" ] \
+     && [ "$kept" -nt "$BAM" ]; then echo "$kept"; fi
+  return 0
+}
 f1_run() {  # f1_run OUT_PREFIX [ENV=VALUE...]: the floor-1 assembly of the one-read stages
-  local o=$1; shift
-  env "$@" RUSTLE_DUP_COUNT="${RP_DUP_COUNT_USER:-0}" RUSTLE_MIN_CHAIN_READS=1 RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" bash "$0" assemble --bam "$BAM" --fasta "$FASTA" \
+  local o=$1 fb; shift; fb=$(f1_bam); [ -z "$fb" ] || say "floor-1 assembly on the repaired reads the main run kept ($fb)" >&2
+  env "$@" ${fb:+"RP_SHORTEXONS_FROM=$BAM"} RUSTLE_SHORTEXONS_KEEP=0 RUSTLE_DUP_COUNT="${RP_DUP_COUNT_USER:-0}" RUSTLE_MIN_CHAIN_READS=1 RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" bash "$0" assemble --bam "${fb:-$BAM}" --fasta "$FASTA" \
     --out "$o" --threads "$THREADS" ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"}
 }
 # Supported ends (row 1992). RUSTLE_SUPPORTED_ENDS unset = 3 (the 3' end; default since 2026-11-28, user), 5 | both = opt-in
@@ -1425,10 +1436,10 @@ stage_oneread() {
     # of one more assembly with a one-read floor and the dropping rules off (isoform fraction, sub-chain collapse, retained-intron,
     # spliced share) that neither earlier tier holds, by reads. It costs that assembly; on HG002 / A119b it is about a million
     # chains at 1.4-1.8% annotated, and it is what puts the list ahead of FLAIR on HG002. Never part of any other product.
-    local tail=()
+    local tail=() fb; fb=$(f1_bam)
     case "${RUSTLE_RANKED_TAIL:-tables}" in 0) ;;
-      1) if env RUSTLE_MIN_CHAIN_READS=1 RUSTLE_GATE_MIN_READS=1 RUSTLE_POLISH_ISOFORM_FRACTION=0 RUSTLE_POLISH_ISM_RATIO=0 RUSTLE_POLISH_RETAINED_RATIO=0 RUSTLE_POLISH_SPLICED_SHARE=0 \
-              RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" bash "$0" assemble --bam "$BAM" --fasta "$FASTA" \
+      1) if env ${fb:+"RP_SHORTEXONS_FROM=$BAM"} RUSTLE_SHORTEXONS_KEEP=0 RUSTLE_MIN_CHAIN_READS=1 RUSTLE_GATE_MIN_READS=1 RUSTLE_POLISH_ISOFORM_FRACTION=0 RUSTLE_POLISH_ISM_RATIO=0 RUSTLE_POLISH_RETAINED_RATIO=0 RUSTLE_POLISH_SPLICED_SHARE=0 \
+              RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" bash "$0" assemble --bam "${fb:-$BAM}" --fasta "$FASTA" \
               --out "$OUT.oneread.d/tail" --threads "$THREADS" ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"} > "$OUT.ranked.tail.log" 2>&1 \
             && [ -s "$OUT.oneread.d/tail.gtf" ]; then tail=(--tail "$OUT.oneread.d/tail.gtf")
          else say "oneread: WARNING the relaxed assembly for the third tier failed (see $OUT.ranked.tail.log); the list has two tiers"; fi ;;
@@ -1529,8 +1540,9 @@ stage_multicopy() {
       f1=$f1have; : > "$OUT.multicopy.log"; say "multicopy: floor-1 assembly taken from $f1 (the one-read stage made it with the same settings)"
     else
       rm -f "$d/f1.gtf" "$d/f1.settings"
-      env "${gate1[@]}" "${monoenv[@]}" RUSTLE_DUP_COUNT="${RP_DUP_COUNT_USER:-0}" RUSTLE_MIN_CHAIN_READS=1 RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" \
-          bash "$0" assemble --bam "$BAM" --fasta "$FASTA" --out "$d/f1" --threads "$THREADS" ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"} > "$OUT.multicopy.log" 2>&1 \
+      local fb; fb=$(f1_bam); [ -z "$fb" ] || say "multicopy: floor-1 assembly on the repaired reads the main run kept ($fb)"
+      env "${gate1[@]}" "${monoenv[@]}" ${fb:+"RP_SHORTEXONS_FROM=$BAM"} RUSTLE_SHORTEXONS_KEEP=0 RUSTLE_DUP_COUNT="${RP_DUP_COUNT_USER:-0}" RUSTLE_MIN_CHAIN_READS=1 RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" \
+          bash "$0" assemble --bam "${fb:-$BAM}" --fasta "$FASTA" --out "$d/f1" --threads "$THREADS" ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"} > "$OUT.multicopy.log" 2>&1 \
         || { echo "[rustle_pipeline] multicopy: the floor-1 assembly failed (see $OUT.multicopy.log); $OUT.gtf is unaffected" >&2; exit 1; }
       printf '%s\n' "$f1set" > "$d/f1.settings"
     fi
@@ -1546,7 +1558,7 @@ stage_multicopy() {
         && say "multicopy: $(tail -1 "$OUT.multicopy.log") -> $OUT.oneloci.gtf" \
         || echo "[rustle_pipeline] WARNING: multicopy: the one-read loci failed (see $OUT.multicopy.log); every other product is unaffected" >&2 ;;
     *) echo "[rustle_pipeline] RUSTLE_ONE_READ_LOCI must be 0, 1 or supported (got '$RUSTLE_ONE_READ_LOCI')" >&2; exit 2 ;; esac
-  rm -f "$d"/u.fam.* "$d/u.families.gtf"
+  rm -rf "$d"/u.fam.* "$d/u.families.gtf"   # -r: u.fam.unspliced.d is a directory
   cat "$OUT.gtf" "$d/cand.gtf" > "$d/u.gtf"
   local ufam="$d/u.gtf"; if [ "$FAM_GTF" != "$OUT.gtf" ]; then cat "$FAM_GTF" "$d/cand.gtf" > "$d/u.families.gtf"; ufam="$d/u.families.gtf"; fi
   ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; FAM_GTF=$ufam; OUT=$d/u; stage_families ) >> "$OUT.multicopy.log" 2>&1   # no `|| exit 1`: it switches set -e off inside
@@ -2054,6 +2066,11 @@ stage_o2() {
   # is reported and leaves the family report on the base assembly: it never fails the stage (or `all`).
   # RUSTLE_O2_SHARES=1 (opt-in, 2026-11-25): PREFIX.o2.shares.tsv.gz = per tied read, the share the EM gives each candidate locus.
   local ext=${RUSTLE_O2_EXTEND:-1}
+  # a copy of the repository without bench/ must stop here: without this the extension "failed", the stage exited 0 and the
+  # report was written on the base assembly, a different product that looked finished (audit 2026-12-05)
+  local need; for need in o2_families/em_filter.py o2_families/support_tier.py; do
+    [ "$ext" != 1 ] || [ -s "$RP_DRIVER_DIR/../bench/$need" ] || { echo "[rustle_pipeline] o2: $RP_DRIVER_DIR/../bench/$need is missing (the stage runs it); RUSTLE_O2_EXTEND=0 reports on $OUT.gtf without it" >&2; exit 2; }
+  done
   # removed whatever happens below (audit 2026-12-03: with the extension off or failed, the files of an earlier run stayed)
   rm -f "$OUT.o2.gtf" "$OUT.o2.em.tsv" "$OUT.o2.shares.tsv.gz" "$OUT.o2.primary.gtf" "$OUT.o2.tied.gtf" "$OUT.o2.layers.tsv" \
         "$OUT.o2.sequences.tsv" "$OUT.o2.psv.tsv" "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv"
