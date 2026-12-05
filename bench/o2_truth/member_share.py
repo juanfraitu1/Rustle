@@ -8,6 +8,7 @@ The stage's exon-sharing rule asks half of the exons of the locus with FEWER exo
 beside NPIP) passes through its small neighbours. Here each spliced member is set against the whole family: an exon of the
 member is shared when at least half of it is aligned to ANY other member; own share = shared exons / exons. A member with own
 share under CUT leaves the family; a family left with one locus is dropped. Rows are otherwise written as they are.
+A member with no exon alignment to any other member is NOT judged (register 2137; SHARE_UNALIGNED=remove gives row 2136's rule).
 shortcut: members the stage split into .pN parts, single-exon members and members absent from PREFIX are never removed."""
 import sys, re, collections
 
@@ -31,7 +32,9 @@ def main(copies, pre, cut, out):
     for l in open(pre + '.paf'):
         f = l.split('\t', 9); a, b = f[0], f[5]
         if a != b and a in of and b in of and of[a] == of[b]: iv[a].append((int(f[2]), int(f[3]))); iv[b].append((int(f[7]), int(f[8])))
-    share = {g: own_share(cuts[g], iv[g]) for g in of}; gone = {g for g, s in share.items() if s < cut}
+    import os
+    share = {g: own_share(cuts[g], iv[g]) for g in of if iv[g] or os.environ.get('SHARE_UNALIGNED') == 'remove'}   # no exon alignment = not judged (row 2136 removed them: an artefact of masked exons)
+    gone = {g for g, s in share.items() if s < cut}
     keep = {f: m - gone for f, m in fam.items()}; n = 0
     with open(out, 'w') as w, open(out + '.removed.tsv', 'w') as rm:
         w.write('\t'.join(h) + '\n')

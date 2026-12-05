@@ -53,3 +53,16 @@ nearly all unrelated ones, +0.11 to +0.13 precision, on two held-out runs; it co
 the registered tolerance on one. Not a candidate default as it stands. Do not tune 0.5.
 Not checked: why real two-gene families fail the share (missing exon alignment against a real difference in exon
 structure); non-WTC11 held-out samples; apes; the removed non-coding members.
+
+## After the row: are the removals an artefact? (2026-12-05; description on samples already seen, no claim)
+Of 280 members removed on r3, 239 have an own share of exactly 0: no exon alignment record with any other member
+(15 of 24 two-locus families where both leave have none; exons there are repeat-masked or too diverged for the
+exon alignment, the stage linked them by locus span). Variant "no exon alignment = not judged" (now the script's
+behaviour; `SHARE_UNALIGNED=remove` gives the registered rule). Precision / recall, stage -> variant:
+A119b 0.883 / 0.819 -> 0.924 / 0.773; HG002 0.912 / 0.734 -> 0.944 / 0.715; WTC11 r1 0.675 / 0.384 -> 0.710 / 0.331;
+r3 0.711 / 0.441 -> 0.762 / 0.391; r2 0.713 / 0.496 -> 0.761 / 0.479 (false pairs 235 -> 138, 67 -> 40, 52 -> 38,
+50 -> 34, 56 -> 42). Files `synonymous_step0_2026-12-05/share2/`.
+Reading: the unaligned members were not only an artefact; they carried about half of the precision gain (families
+held by span similarity alone, such as the unrelated cluster on WTC11 r1). Both variants trade roughly one point of
+recall for one to two of precision; neither removes false pairs for free. Whether that trade is wanted is the
+user's decision; no further variant should be tried on these five samples (all seen now).
