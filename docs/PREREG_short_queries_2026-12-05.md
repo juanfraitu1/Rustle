@@ -54,3 +54,12 @@ Five more cells reach the published count and none is lost, but the bars stay ou
 candidates (27, published 33) are mostly under 0.95, and GAGE and TMSB15 are short without any candidate.
 The with-candidates score was printed once before the CXorf51 table existed (0.783 / 0.717 / 0.752); the rule was
 registered before that and was not changed.
+
+## All tables rerun with the new floor (2026-12-05, jobs 4552954 / 4552955, `r2155_like_copy/fl_*`, `flg_*`, `r2157_makova_counts/fl_*`)
+- 42 unseen families of row 2155: reach 908 of 991 (0.916; was 902), two-member rows 1 of 3,564, left out 27,
+  set aside 66 of 1,057; whole rows 39 (was 36), candidates 1,632 (was 1,613). Every member transcript in every graph;
+  graph sizes of the recent expansions unchanged (1.02 to 1.47, CGB 1.59).
+- Makova X / Y counts (row 2157): 140 of 176 not below (0.795; was 0.767), 121 close (0.688; was 0.670), Spearman
+  0.794 (was 0.787). Protein-coding X: 104 of 138 (0.754), 106 (0.768), 0.790. Protein-coding Y: 24 of 38, 29 of 38,
+  0.927. All three bars still fail.
+These are the current figures for the default.
