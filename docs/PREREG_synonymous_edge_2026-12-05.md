@@ -46,3 +46,29 @@ Both held-out samples are WTC11 (the same cell line as one development sample): 
 loader of the pair table is human only). A locus without an open window of 100 codons gets no SYN and falls back to
 the coverage gate. The stage (minimap2 of locus spans + MCL + exon sharing) is not touched; whether SYN helps THERE
 is a separate question, and nothing here becomes a default. Cost: minutes on one node.
+
+## Result (2026-12-05): headline HOLDS (S1, S2, S3); S0 holds; S4 FAILS (I predicted a hold: wrong)
+| | WTC11 r3 | WTC11 r2 |
+|---|---|---|
+| S0 SYN AUC same v older, pairs under 0.30 coverage (55 / 173, 85 / 220) | 0.846 | 0.836 |
+| B precision / recall, members | 0.269 / 0.570, 159 | 0.336 / 0.714, 162 |
+| G | 0.629 / 0.280, 100 | 0.745 / 0.375, 95 |
+| **GS** | **0.575 / 0.412, 129** | **0.693 / 0.468, 128** |
+| false pairs B / G / GS (of them related) | 431 (392) / 46 (36) / 85 (49) | 395 (367) / 36 (31) / 58 (40) |
+| the stage on the same assembly | 0.711 / 0.441 | 0.713 / 0.496 |
+
+S1 +0.31, +0.36 over B. S2 recall +0.13, +0.09 over G, members +29, +33. S3 -0.054, -0.052 against G.
+S4 (r3): RS 0.571 / 0.430 against K 0.549 / 0.459: precision +0.022, under the +0.05 bar; R alone 0.644 / 0.344.
+On all pairs SYN beats locus coverage as a single score here (AUC 0.863 / 0.875 against 0.823 / 0.824).
+SYN <= 0.05 keeps 25 of 55 and 39 of 85 low-coverage true pairs and 9 of 173, 6 of 220 older ones.
+
+Say: the synonymous difference dates an exon link without introns or reads; added to the coverage gate it gives
+back about a third of the member genes the gate loses (29 of 59, 33 of 67) and keeps four fifths of the gate's gain
+in precision. It does NOT beat the read witness of row 2072 by the registered margin, and no seed-free arm reaches
+the stage (GS is 0.02 - 0.14 under it on precision, 0.03 under on recall).
+Not checked: any sample that is not WTC11; apes; SYN inside the stage (as a filter on its older-relative false
+pairs); the unrelated false pairs GS adds (development: partial duplications such as SMG1 - NPIPB spread by chaining).
+Technical: first try of r2 ran the coverage step before the edges table existed (empty coverage, G = 0 pairs; kept
+in `first_try/`, no claim read from it); steps reordered, rule untouched. Members = genes in a hit pair, counted
+from the hit dump (rows 2067 - 2072 report 157 / 98 for r3's B / G; mine 159 / 100). Scripts ran from the
+repository at efeb1fc0 (the workspace snapshot lacked sibling modules).
