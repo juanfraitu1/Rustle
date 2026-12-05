@@ -54,3 +54,19 @@ neither counting all of them nor none of them matches the published counts.
 Reading for the goal: on this truth the row count of the form of row 2155 cannot be read as the copy count for
 ampliconic X and Y families (0.68 of cells close). Criterion 3 fails here; and the candidate rule (ruling 2,
 "listed, not counted") hides real copies in the families where the other apes have no named member.
+
+## Unregistered look: the published Y copy places (table S45), copy by copy (2026-12-05)
+S45 lists 261 Y copies of the ampliconic families in five apes, on version 1 of the Y sequences. I downloaded those
+(NCBI, `makova_2024_supp/y_v1/`), aligned each to our version 2 (minimap2 asm5 with base-level detail; one block end
+to end in four species, four blocks in gorilla) and translated every copy's ends through the alignment
+(`r2157_makova_counts/y_places.py`, output `y_places.txt`). All ends translated. Families seen before; not a test.
+- **Published copies on a counted row: 224 of 241** with a table (0.929); on a candidate row 15, on a fragment 8,
+  **no row 14** (RBMY 8, VCY 4, HSFY 2). 20 copies belong to families without a table (KRT18, GLUD1, FRG1 and others).
+  Per family: CDY 47 of 47, DAZ 26 of 26, TSPY 96 of 101, RBMY 47 of 61, HSFY 8 of 14; BPY2 0 of 6 (all six on
+  candidate rows), PRY 0 of 2 (fragments), VCY 0 of 4 (no row).
+- **Our counted rows on the five Y that hold no published copy: 117 of 343 (0.341).** Above the 0.20 bar used for Yoo.
+- **Candidate rows on a published copy: 15 of 147 (0.102).** On the Y, nine candidates in ten are not a copy the
+  paper lists; the exceptions are concentrated in BPY2, HSFY and TSPY.
+Reading: per copy, the table finds the published Y copies where the family has members in the apes (0.93) and
+fails where it has none (BPY2, PRY, VCY); it also counts many rows the paper does not list. Whether those extra
+rows are pseudogene copies the paper leaves out or not copies at all is not known.
