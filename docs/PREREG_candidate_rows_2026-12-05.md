@@ -40,3 +40,31 @@ remaining claims: FRG1, TPTE, NOMO, PKD1P, OR4F, CTAG, C4.
 Predicted: Z1, Z2, Z4 hold; Z5 holds in at least four of five and so FAILS as written if one breaks (ARHGAP11 and
 SMN have few copies and long genes); Z6: the extra-row half holds, the matched half is uncertain because Yoo's
 unannotated copies now become candidates.
+
+## Result (2026-12-05, job 4550001, workspace `r2147_candidate_rows/`)
+| Claim | Measured | Outcome |
+|---|---|---|
+| Z1 reach without the own genome | 498 of 534 (0.933); lowest ARHGAP11 7 of 11, FRG1 89 of 103 | holds |
+| Z2 rows with two members | 0 of 3,164 | holds |
+| Z4 member transcripts as graph paths | 1.000 in all twelve graphs (945 of 945); gene models over several copies 5 of 534 | holds |
+| Z5 graph part <= 1.5 x longest row, five strict recent expansions | OTOA 1.19, REXO1L 1.37, SMN 1.05 and 1.03 pass; GOLGA2P 2.48, ARHGAP11 1.59 fail | FAILS (3 of 5) |
+| Z6 Yoo, human seeds, six genes | matched by a counted row 95 of 101 (0.941; by a row of any kind 100); counted rows without a Yoo row 29 of 139 (0.209) | matched half holds, extra-row half FAILS (bar 0.20) |
+
+Predictions: Z1, Z2, Z4 right. Z5 wrong (predicted at least four of five; three pass). Z6: extra-row half predicted
+to hold and fails by one row; the matched half, called uncertain, holds.
+
+Candidate rule (not a claim, true by construction): whole rows without a member are 1,941; 85 carry a gene with the
+family name and are counted, 1,856 are candidates (1,669 of them REXO1L), 120 of the candidates carry an assembled
+transcript (GOLGA2P 82, PKD1P 20, FRG1 8, TPTE 6, NOMO 3, OR4F 1). Copy count pooled 647 (562 member rows + 85).
+
+Not designed on, seen after the run:
+- The two size failures have mixed member lists, not a folded graph. ARHGAP11 members include the neighbouring
+  antisense genes ARHGAP11A-DT and ARHGAP11B-DT. GOLGA2P gene models run from 0.7 kb to 120 kb. The bar "1.5 x the
+  longest copy" assumes members are the same unit.
+- The 29 Yoo extras are annotated members of the human-seeded lists (SPTBN5 12, JMJD7-PLA2G4B 7, MAPKBP1 6,
+  LRPAP1 4), not unannotated rows. JMJD7-PLA2G4B has 57 members with human seeds (358 with gorilla seeds, row 2146).
+- Five of the six unmatched Yoo rows have a row of ours of another kind (three candidate, two fragment).
+- REXO1L: no row of any kind carries a testis transcript; its 1,669 candidates are unchecked.
+
+Not checked: whether candidates are family copies; other non-strict graphs over 1.5 (FRG1 2.21, PKD1P 1.74) are
+outside Z5; the name expressions are hand-written per family.
