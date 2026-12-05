@@ -103,3 +103,7 @@ to N, not a collapse; the background rate is approximate (reads placed alone at 
   and each test's result until one of the two read lists grows (a merge only adds reads to its host); the detector
   reads the BAM only where the loci have exons, not whole contigs. The tied-reads sequence test is unchanged in time
   (38-41 s; 181 v 185 s). The whole-genome realignment of the stage stays (row 2159).
+- Stage `placed` end to end through the driver on OR6737 (job 4552735), tools of d41bf304 (before the day) v 2a63c4f0,
+  two runs each: 271 / 267 s v 223 / 223 s (0.83). Table, sequences, calls and reads table identical; the detector
+  table differs only by the locus rule of this day (5 of 868 groups, above). Whole `cargo test` on 2a63c4f0:
+  1,594 passed, 0 failed; self-tests 33 passed.
