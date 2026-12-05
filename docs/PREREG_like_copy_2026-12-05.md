@@ -34,3 +34,22 @@ List in `r2155_like_copy/panel.tsv`. Name expressions: seed expressions with wor
 
 Predicted: M1, M2, M4, M6 hold. M3 uncertain (one graph missing one member broke it in row 2153). M5 holds for
 both, but two families are a thin test of the size bar.
+
+## Result (2026-12-05, job 4550549, `r2155_like_copy/run.4550549.out`)
+All six claims hold on the 42 unseen families.
+- **M1 holds:** 902 of 991 members reached without their own genome (0.910).
+- **M2 holds:** 1 of 3,539 rows holds two members (KIR).
+- **M3 holds:** 2,701 of 2,701 member transcripts are paths; no graph below 0.99.
+- **M4 holds:** 27 of 991 members left out of the graph (0.027; 26 host models).
+- **M5 holds:** MAGED4 1.02; TMEM185 1.04 and 1.26. The five mostly recent families are within 1.5 too (1.12 to 1.23).
+- **M6 holds:** 66 of 1,057 listed members have no like copy (0.062).
+Predictions: all as predicted; M3 was the uncertain one.
+
+Limits, read before quoting:
+- The size bar was tested on two strict recent expansions only. With rows 2147, 2150, 2153: 15 of 19, and the four
+  failures (GOLGA2P, ARHGAP11, CGB, FAM41) were run without `@mutual`; on GOLGA2P and ARHGAP11 the switch is design data.
+- Reach is zero in H3C (0 of 4) and FAM197Y (0 of 45) and low in MT1 (4 of 10), FAM66 (12 of 17); the pooled figure hides it.
+- General families (no bar) reach 2.96 x the longest row (ZNF595, AKR1C 2.82, BEX 2.48): old families do not fold.
+- Candidate rows are many where the family is a repeat-like pseudogene: PGM5P 1,270, FAM66 142. Listed, not counted (ruling 2).
+- UGT1A: `@clean` sets aside 29 of 35 listed members and six rows remain. Not examined.
+- Not the default; the switch stays opt-in until the user rules.
