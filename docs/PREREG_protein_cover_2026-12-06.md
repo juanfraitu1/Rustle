@@ -33,3 +33,33 @@ fingers), so half coverage will not separate them; I expect the largest family t
 V1 to V4 hold: 0.50 replaces 0.35 in the protein tier, proposed to the user with row 2165. V2 fails: coverage costs
 the old relatives the tier exists for, and stays opt-in. V1 / V3 fail with V2 holding: coverage is harmless but does
 not cure the chaining; the cure must be the clustering (families built by something other than single linkage).
+
+## Result (2026-12-06, job 4553272, `r2166_protein_cover/*.{old,wide,ape}.txt`, `*.tier.log`)
+
+| claim (0.35 -> 0.50) | WTC11 r2 | WTC11 r3 | result |
+|---|---|---|---|
+| V1 largest protein family, units (bar: at most half) | 190 -> 177 | 270 -> 252 | FAILS |
+| V2 recall of pairs dated Simiiformes to Eutheria (bar: 0.80 of before) | 0.243 -> 0.241 | 0.406 -> 0.370 | HOLDS |
+| V3 predicted gene pairs (bar: at most half) | 18,959 -> 16,655 | 37,251 -> 32,687 | FAILS |
+| V4 pairs related by a truth source (bar 0.95) | 0.997 | 0.998 | HOLDS |
+
+As predicted: **half coverage is harmless and does not cure the chaining.** Registered reading: the cure must be the
+clustering. `PF_COVER` stays opt-in, default 0.35.
+
+Reported, arm 0.80 (near full length), 0.35 -> 0.80:
+
+| sample | largest family | predicted pairs | old-pair recall | wide recall | precision (Eutheria truth) |
+|---|---|---|---|---|---|
+| A119b | 372 -> 222 | 69,731 -> 26,804 | 0.415 -> 0.326 | 0.563 -> 0.390 | 0.021 -> 0.037 |
+| HG002 | 349 -> 198 | 61,633 -> 20,453 | 0.613 -> 0.545 | 0.556 -> 0.446 | 0.007 -> 0.017 |
+| WTC11 r1 | 271 -> 132 | 37,730 -> 9,926 | 0.336 -> 0.264 | 0.351 -> 0.268 | 0.006 -> 0.017 |
+| WTC11 r2 | 190 -> 81 | 18,959 -> 4,101 | 0.243 -> 0.177 | 0.245 -> 0.179 | 0.007 -> 0.025 |
+| WTC11 r3 | 270 -> 144 | 37,251 -> 11,466 | 0.406 -> 0.339 | 0.373 -> 0.301 | 0.007 -> 0.017 |
+| gorilla OR6737 | 345 -> 220 | 55,910 -> 22,606 | 0.385 -> 0.343 | 0.386 -> 0.325 | 0.006 -> 0.012 |
+
+Even at 0.80 a family of 81 to 222 units remains: zinc-finger proteins align over nearly their whole length, so they
+are not domain sharers in the coverage sense, and coverage alone cannot split them. 0.80 costs a fifth to a quarter
+of the wide recall for a pair count cut to a third.
+
+Correction to row 2165: its text gave the largest family on WTC11 r2 / r3 as 339 to 345 units; those were the
+gorilla's lines of the log. The right figures are 190 (r2) and 270 (r3). No claim depended on it.

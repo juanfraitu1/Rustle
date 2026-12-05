@@ -44,7 +44,7 @@ Three of four hold; K3 misses its bar on the thinner replicate (the gain is real
 0.19 is under the registered 0.30). By the registered reading the two tiers are NOT proposed on this row alone.
 What stands on unseen samples: the protein tier's pairs are relatives (K1), the stage is the tier of recent copies
 (K4), and either tier together recalls about twice the members at the wide level (K2).
-What does not: the protein tier is one family of 339 to 345 units for most of its pairs, and its precision against
+What does not: the protein tier is one family of 190 (r2) and 270 (r3) units for most of its pairs (corrected 2026-12-06: 339 to 345 was the gorilla), and its precision against
 the Eutheria-level truth is 0.007. "Related" in K1 includes one HGNC group, which is how the zinc-finger genes
 count; whether such a group is a family or a set of domain sharers is the question of row 2166 (user, 2026-12-06).
 My predictions: K1, K2, K4 right; K3 wrong on one sample.
