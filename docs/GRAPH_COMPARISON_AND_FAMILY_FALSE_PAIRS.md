@@ -88,3 +88,35 @@ Tools: `bench/o2_truth/{synonymous_pairs,syn_split,member_share,member_reads}.py
 Workspaces: `r2135_synonymous_edge`, `r2136_member_share`, `r2137_member_share_gorilla`,
 `synonymous_step0_2026-12-05/` (development: `gs/`, `rs0.05/`, `stage/`, `share/`, `share2/`, `reads/`, `mreads/`,
 `stage_false.py`).
+
+## Later the same day: two corrections to this document
+### A. Row 2142: the synonymous difference does not transfer to gorilla (headline FAILS)
+`docs/PREREG_synonymous_gorilla_2026-12-05.md`. OR6737 / KB3781: GS recall over the coverage gate +0.034 / +0.028
+(bar +0.05), precision -0.02; true-kept minus false-kept 0.186 / 0.149 (bar 0.15). Same direction as row 2135, a
+third of the size. **Section 1 is a WTC11 result. SYN is not offered as an age column.**
+
+### B. The named list of partner genes (description; `bench/o2_truth/partner_genes.py`, `partner_genes_2026-12-05/`)
+Partner gene = in >= 2 false pairs and in no true pair of a family that has true pairs. "Stranger" = none of its
+false pairs is related (Compara at any level / HGNC group).
+
+| | A119b | HG002 | WTC11 r1 | WTC11 r2 | WTC11 r3 |
+|---|---|---|---|---|---|
+| false pairs | 249 | 73 | 52 | 56 | 50 |
+| on a STRANGER partner gene (genes) | 85 (10) | 10 (4) | 0 | 3 (1) | 0 |
+| on a related partner gene | 71 | 13 | 6 | 11 | 19 |
+| in families WITHOUT any true pair (of them related) | 61 (54) | 43 (25) | 37 (17) | 39 (18) | 28 (17) |
+
+Stranger partner genes: A119b PKD1 (22, in NPIP), MTPAP (20) and AC005154.5 (20, both in one GOLGA family), GCC2
+(7, RGPD), ADIRF (4, AGAP), AP002495.1 (3, ZNF705), AC005670.2 (3, LRRC37A), AC098850.3 (2, with USP6), AC093668.1
+(2, RASA4), SLX1B (2, SULT1A); HG002 NPIPB5 and SLC7A5 (3 each, BOLA2), GCC2, AC093668.1; WTC11 r2 GCC2.
+Related partner genes are real relatives one level up: USP6 with TBC1D3, NOTCH2 with NOTCH2NL, HLA-F with HLA-A / B / C,
+MAGEA1 / 3 / 4 with MAGEA2 / 6 / 12, ZNF93 / 90.
+
+**Correction to section 3.** "The stage's false pairs sit on one partner gene per family" is true of A119b only
+(a third of its false pairs on ten stranger genes). On the other four samples stranger partner genes carry 0 - 14%
+of the false pairs; half or more of the false pairs are whole small families with no true pair at all, about half
+of them older relatives. The sentence to use: "On the deepest sample a third of the false family pairs come from
+ten genes that share a duplicated segment with a real family (PKD1 with NPIP, MTPAP with GOLGA6 / 8, GCC2 with
+RGPD); on the other samples most false pairs are small families the paralogue truth does not hold, half of them
+older relatives."
+
