@@ -63,3 +63,7 @@ row 2153, never under `@mutual`; the switch was not changed after the look.
 - Transcripts: all graphs complete, APOBEC3 94 of 94 (was 76 of 77). APOBEC3 graph 2.72 x (old family, no bar).
 Strict recent expansions under this form so far: 7 of 8 within 1.5 (two registered, six follow-up). CGB not examined:
 the family holds two gene kinds (CGB and LHB), which may be why it does not fold.
+
+## Design families under the form (2026-12-05, job 4550642, `r2153_member_support/seen_g_*`; design data, not a test)
+ARHGAP11 1.43 (was 1.59), 29 of 29 transcripts. GOLGA2P 1.68 (was 2.48), 28 of 28 transcripts: still above the bar.
+With CGB (1.59) that makes two recent expansions the form does not bring under 1.5.
