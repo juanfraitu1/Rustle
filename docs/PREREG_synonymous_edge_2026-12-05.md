@@ -87,3 +87,15 @@ repository at efeb1fc0 (the workspace snapshot lacked sibling modules).
   (partial duplications between different genes).
 Reading: SYN improves the seed-free graph comparison (row 2135) but does not improve the stage's family definition
 in either direction. The stage's remaining false pairs need another explanation (not looked at here).
+
+## What the stage's false pairs are (2026-12-05, seen samples, description; `synonymous_step0_2026-12-05/stage_false.py`)
+False coding pairs 249 / 73 / 52 (A119b, HG002, WTC11 r1; pairscore's own count 235 / 67 / 52) sit in 69 / 48 / 24
+families; 182 / 63 / 35 of them involve the single worst gene of their family. By reading the names:
+- **one partner gene inside a real family** (fusion partner or neighbour): PKD1 in NPIP (22 false, 0 without it),
+  USP6 in TBC1D3 (9, 0), GCC2 in RGPD, NOTCH2 in NOTCH2NL, MTPAP in GOLGA6 / 8, SMG1 / BOLA2 with NPIPB;
+- **real paralogues the truth level does not hold**: MAGEA2 / 3 / 4 / 6 / 12, CBWD1 / 2 / 5 / 6, TCEAL2 / 3 / 4 / 6,
+  ANKRD20A, HLA-F with HLA-A / B / C; and old KRAB-ZNF pairs (124 / 42 / 32 false pairs are "related" by pairscore);
+- one cluster of unrelated genes on WTC11 r1 (MCL0: OR52A1, IL34, TFPI, TRDN, RPL39L, HHLA1; 15 false, no hit).
+The first class is the one rows 2023 - 2030 and 2115 - 2116 closed (a member's share of the family as a fusion
+flag: "do not tune the share further"); reciprocal coverage on pairs is closed too (register H: NPIP 5 of 19).
+The second class is a question about the truth level, not about the comparison. Nothing was changed.
