@@ -74,3 +74,13 @@ A member stays only if it shares multimapping reads (row 2070's candidate pairs)
 two of three: row 2070's pairs are candidates for missing members, not a complete record of shared reads, so most
 true members have no pair. Not a candidate; no held-out run. A fair read test would need shared-read counts for
 every locus pair of the stage (a new read pass), not tried.
+
+## Read share of a member (2026-12-05; development samples only, description, not registered)
+The fair read test: `bench/o2_truth/member_reads.py` fetches the read names at every member locus of the stage's
+table (seconds per sample, no full pass); read share = a member's reads also found at another member / its reads;
+under 0.5 leaves. Precision / recall stage -> rule: A119b 0.883 / 0.819 -> 0.886 / 0.780; HG002 0.912 / 0.734 ->
+0.918 / 0.723; WTC11 r1 0.675 / 0.384 -> 0.713 / 0.363 (false pairs 235 -> 217, 67 -> 61, 52 -> 41). True and
+false pairs leave in nearly the stage's proportion on the two large samples. Not a candidate; no held-out run.
+Files `synonymous_step0_2026-12-05/mreads/`.
+With this the member-level filters on the stage's families are closed in three forms (exon share, candidate-pair
+witness, read share).
