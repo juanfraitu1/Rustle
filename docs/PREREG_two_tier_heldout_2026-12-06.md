@@ -30,3 +30,21 @@ K1, K2, K3 hold on both. K4 holds on both (0.68 against 0.32 on r1).
 All four hold: the two tiers are proposed to the user as the definition, with the measured division of labour
 (stage = copies made in the apes and catarrhines; protein tier = older relatives). K1 fails: the protein tier needs
 a clustering that does not chain before it can be called a gene family.
+
+## Result (2026-12-06, job 4553271, `r2165_two_tier_heldout/*.{ape,old,wide}.txt`)
+
+| claim | WTC11 r2 | WTC11 r3 | result | gorilla OR6737 (reported) |
+|---|---|---|---|---|
+| K1 protein-family pairs related by a truth source (bar 0.95) | 18,719 / 18,959 (0.987) | 37,128 / 37,251 (0.997) | HOLDS | 0.994 |
+| K2 wide recall, stage -> either tier (bar +0.20) | 0.250 -> 0.476 | 0.243 -> 0.579 | HOLDS | 0.266 -> 0.573 |
+| K3 recall of pairs dated Simiiformes to Eutheria, stage -> protein (bar +0.30) | 0.053 -> 0.243 (+0.190) | 0.041 -> 0.406 | FAILS on r2 | 0.069 -> 0.385 |
+| K4 ape-level recall, stage v protein (bar +0.20) | 0.677 v 0.265 | 0.749 v 0.305 | HOLDS | 0.882 v 0.428 |
+
+Three of four hold; K3 misses its bar on the thinner replicate (the gain is real on both, four- to tenfold, but
+0.19 is under the registered 0.30). By the registered reading the two tiers are NOT proposed on this row alone.
+What stands on unseen samples: the protein tier's pairs are relatives (K1), the stage is the tier of recent copies
+(K4), and either tier together recalls about twice the members at the wide level (K2).
+What does not: the protein tier is one family of 339 to 345 units for most of its pairs, and its precision against
+the Eutheria-level truth is 0.007. "Related" in K1 includes one HGNC group, which is how the zinc-finger genes
+count; whether such a group is a family or a set of domain sharers is the question of row 2166 (user, 2026-12-06).
+My predictions: K1, K2, K4 right; K3 wrong on one sample.
