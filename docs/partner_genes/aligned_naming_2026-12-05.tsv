@@ -1,0 +1,16 @@
+sample	variant	true_pairs	false_pairs	precision	true_lost	true_gained	false_removed	false_added	copies_renamed
+A119b	base	1779	235	0.883	0	0	0	0	0
+A119b	aligned	1779	230	0.886	0	0	8	3	63
+A119b	aligned_max	1774	175	0.910	5	0	63	3	105
+HG002	base	694	67	0.912	0	0	0	0	0
+HG002	aligned	694	63	0.917	1	1	6	2	23
+HG002	aligned_max	693	53	0.929	2	1	15	1	41
+WTC11_r1	base	108	52	0.675	0	0	0	0	0
+WTC11_r1	aligned	108	40	0.730	0	0	15	3	19
+WTC11_r1	aligned_max	106	38	0.736	2	0	17	3	25
+WTC11_r2	base	139	56	0.713	0	0	0	0	0
+WTC11_r2	aligned	139	42	0.768	0	0	17	3	19
+WTC11_r2	aligned_max	123	39	0.759	16	0	20	3	27
+WTC11_r3	base	123	50	0.711	0	0	0	0	0
+WTC11_r3	aligned	123	43	0.741	0	0	8	1	27
+WTC11_r3	aligned_max	123	43	0.741	0	0	8	1	29

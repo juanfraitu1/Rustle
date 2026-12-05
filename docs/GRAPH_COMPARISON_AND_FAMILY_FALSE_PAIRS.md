@@ -244,3 +244,15 @@ counts the marked families. It marks the HERV-H family on all three WTC11 runs (
 0.441 / 0.485 / 0.427, name HERVH-int). Families marked: 88 / 29 / 6 / 11 / 11 (A119b, HG002, WTC11 r1-r3); of them
 holding a true pair, that is real families: 6 / 0 / 0 / 2 / 1. No family is removed. Not in the stage's own output
 (the user's call).
+
+### G. The read level on the partner genes, and whether the score needs a naming change (2026-12-05; rows 2148, 2149)
+- **Row 2148 (reads follow the shared segment):** in 12 of 13 readable gene x sample cases the primary reads on the
+  segment that joins the gene to its family have a secondary alignment in a family member (0.69 to 1.00) and the
+  reads on the rest of the gene do not (0 to 0.09); near ties (within 10 ms) appear only where the copies are
+  >= 0.99 identical (0.34 to 0.73) and are 0 to 0.02 at <= 0.96. The headline fails by its letter on NPIPB5, which
+  was wrongly on the stranger list (NPIPB4 is in its family). No assignment change follows; the cases are a
+  worked example of membership by segment (`docs/NESTING_FAMILY_SD_DUPLICON.md`).
+- **Row 2149 (naming a copy by the gene under its joining alignment):** with the scorer's coding-first rule it
+  removes 8 false pairs on A119b; without it 63, at the price of 1.9% and 11.5% of the true pairs on WTC11 r1 / r2.
+  Neither meets the frozen rule: **no scoring change recommended**; the partner genes stay a stated class.
+  Recorded, not adopted: the first variant raises WTC11 precision by 0.03 to 0.055 with no true pair lost.

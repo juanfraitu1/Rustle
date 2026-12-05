@@ -27,3 +27,21 @@ So the predicted decision is: no scoring change.
 ## Limits stated beforehand
 Two variants only. The score is the user's measuring stick: whatever the outcome, adopting a variant is the user's
 call and every earlier number would have to be recomputed. Human only.
+
+## Result (2026-12-05): no variant meets the decision rule -> NO scoring change recommended
+`base` reproduces pairscore on all five samples. Table: `docs/partner_genes/aligned_naming_2026-12-05.tsv`.
+
+| sample | base P | aligned: false removed / added, true lost, P | aligned_max: false removed / added, true lost, P |
+|---|---|---|---|
+| A119b | 0.883 | 8 / 3, 0, 0.886 | 63 / 3, 5, 0.910 |
+| HG002 | 0.912 | 6 / 2, 1 (1 gained), 0.917 | 15 / 1, 2 (1 gained), 0.929 |
+| WTC11 r1 | 0.675 | 15 / 3, 0, 0.730 | 17 / 3, 2 of 108, 0.736 |
+| WTC11 r2 | 0.713 | 17 / 3, 0, 0.768 | 20 / 3, 16 of 139, 0.759 |
+| WTC11 r3 | 0.711 | 8 / 1, 0, 0.741 | 8 / 1, 0, 0.741 |
+
+- `aligned` removes 8 false pairs on A119b (rule: >= 42): not met. Predicted (fewer than 10): right.
+- `aligned_max` removes 63 on A119b but loses 1.9% and 11.5% of the true pairs on WTC11 r1 and r2 (rule: <= 1%):
+  not met. Predicted: right. The coding-first rule of the scorer is doing its job.
+- **Not predicted:** `aligned` raises precision on WTC11 by 0.03 to 0.055 with no true pair lost (15 / 17 / 8 false
+  pairs removed). That is outside the decision rule (which was about the A119b partner genes) and was not asked;
+  it is recorded, not adopted. If wanted it needs its own row with gorilla as the unseen sample.
