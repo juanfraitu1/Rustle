@@ -7,7 +7,7 @@
     blocks_units.py outsiders FOUND.tsv AGE                         part 2, U3 (FOUND.tsv = graph_places.py score)
     blocks_units.py unit   SPECIES.tsv AGE[,AGE2] OUT_DIR [ANCHOR PARTNER[,PARTNER]]   one graph per unit + per-copy table (graph env, minimap2, samtools)
     blocks_units.py unitrows SPECIES.tsv AGE[,AGE2] OUT_DIR ANCHOR[@own|@median] PARTNER[,PARTNER]|- [YOO.tsv|- [TAG:CONTIG:START-END|- [TAG=GFF,...]]]   rows 2110, 2112: rows from the genome
-    blocks_units.py famrows SPECIES.tsv AGE[,AGE2] OUT_DIR FAMILY[@core|@corelong][@nogrow|@growcap|@growtwo|@auto][@clean][@units][@own][@host][@support] [TAG=GFF,... [NAME_REGEX]]   row 2114: rows from every annotated member of every genome; @core: row 2116; @corelong: row 2118 (core test, order of row 2114); keeping rule: a longer candidate takes the place of the one row it overlaps (row 2121; default since 2026-12-04, joins tight tandem units such as USP17L and CT47A); @nogrow: the rule of row 2114; @growcap, @growtwo: row 2122; @clean: fusion partners flagged out of the members, column `kind` used for the copy count; @auto: keeping rule by member spacing (row 2124)
+    blocks_units.py famrows SPECIES.tsv AGE[,AGE2] OUT_DIR FAMILY[@core|@corelong][@nogrow|@growcap|@growtwo|@auto][@clean][@units][@own][@host][@support][@mutual] [TAG=GFF,... [NAME_REGEX]]   row 2114: rows from every annotated member of every genome; @core: row 2116; @corelong: row 2118 (core test, order of row 2114); keeping rule: a longer candidate takes the place of the one row it overlaps (row 2121; default since 2026-12-04, joins tight tandem units such as USP17L and CT47A); @nogrow: the rule of row 2114; @growcap, @growtwo: row 2122; @clean: fusion partners flagged out of the members, column `kind` used for the copy count; @auto: keeping rule by member spacing (row 2124)
     blocks_units.py surplus SPECIES.tsv AGE GENCODE.gff FAMILY=ROWS.tsv=NAME_REGEX ...   row 2115: what the rows without a member are
     blocks_units.py yoo YOO.tsv[@blank] SPECIES.tsv FAMILY=ROWS.tsv ...   row 2124: Yoo's per-copy gene rows against member-query tables
     blocks_units.py famgraph SPECIES.tsv AGE[,AGE2] ROWS.tsv OUT_DIR FAMILY   one variation graph from the counted rows of a copy table (graph env)
@@ -307,7 +307,19 @@ def unsupported(d, A, names):                                   # row 2153 (user
     return {m for m in M if m not in S and m not in rec and not named(m)}
 
 
-def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False, units=False, own=False, names=None, host=False, support=False):   # grow: default since 2026-12-04 (user: reach first; rows 2121, 2122); clean: row 2124       # row 2114: queries = every annotated member of every genome; core: row 2116
+def nomutual(paf, A, seeds):                                    # row 2155 (user ruling 2026-12-05): a member not named in the literature needs a like copy:
+    Q = collections.defaultdict(list); T = collections.defaultdict(list); L = {}   # its gene span and another member's span cover half of each other, in the same direction of the two genes
+    sd = lambda m: A[m.split('|', 1)[0]][m.split('|', 1)[1]]['strand'] != '-'
+    for c in (l.split('\t') for l in open(paf)):
+        q, t = c[0], c[5]; L[q] = int(c[1]); L[t] = int(c[6])
+        if q != t and (c[4] == '+') == (sd(q) == sd(t)): Q[q, t].append((int(c[2]), int(c[3]))); T[q, t].append((int(c[7]), int(c[8])))
+    cov = lambda v: sum(b - a for a, b in merged(v)); ok = set()
+    for k in Q:
+        if cov(Q[k]) >= HALF * L[k[0]] and cov(T[k]) >= HALF * L[k[1]]: ok |= set(k)
+    return set(L) - ok - set(seeds)
+
+
+def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False, units=False, own=False, names=None, host=False, support=False, mutual=False):   # grow: default since 2026-12-04 (user: reach first; rows 2121, 2122); clean: row 2124       # row 2114: queries = every annotated member of every genome; core: row 2116
     import pysam
     os.makedirs(out, exist_ok=True); A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); G = {x[0]: x[1] for x in sp}; mem = collections.defaultdict(list); cls = {}
     for l in list(open(os.path.join(age_dir(ages, fam), 'copies.tsv')))[1:]:
@@ -327,6 +339,10 @@ def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False,
     if units:                                                   # row 2132: a gene model over several units stays a member but is not a query
         mm(['-x', 'asm20', '-N', '500', '-p', '0.1', qfa, qfa], os.path.join(out, 'q.self.paf')); mu = multiunit(os.path.join(out, 'q.self.paf')) & set(EX); EX = {q: v for q, v in EX.items() if q not in mu}
         print(f'{fam} members over several units (members, not queries): {len(mu)}; e.g. {sorted(mu)[:4]}')
+    if mutual:                                                  # needs q.self.paf, so only with @units
+        nm = nomutual(os.path.join(out, 'q.self.paf'), A, {l[1:].split()[0] for l in open(os.path.join(age_dir(ages, fam), 'seeds.fa')) if l[0] == '>'}) & set(EX); uns |= nm; pg |= {tuple(q.split('|', 1)) for q in nm}; EX = {q: v for q, v in EX.items() if q not in nm}
+        for t in list(mem): mem[t] = [g for g in mem[t] if (t, g) not in pg]
+        print(f'{fam} members without a like copy (not a seed, no mutual half cover with another member; set aside like partners): {len(nm)}; e.g. {sorted(A[q.split("|", 1)[0]][q.split("|", 1)[1]]["symbol"] for q in nm)[:8]}')
     KX = EX
     if core:
         mm(['-x', 'asm20', '-N', '500', '-p', '0.1', qfa, qfa], os.path.join(out, 'q.self.paf')); KX, ng = core_exons(EX, os.path.join(out, 'q.self.paf')); tb = lambda X: sum(b - a for v in X.values() for a, b in v)
@@ -647,7 +663,7 @@ if __name__ == '__main__':
     elif a[0] == 'outsiders': outsiders(a[1], a[2])
     elif a[0] == 'unit': unit([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], *((a[4], a[5].split(',')) if len(a) > 5 else ()))
     elif a[0] == 'unitrows': unitrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], [x for x in a[5].split(',') if x != '-'], *a[6:9], own='median' if a[4].endswith('@median') else a[4].endswith('@own'))
-    elif a[0] == 'famrows': famrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], *(a[5:6] or [None]), core='long' if '@corelong' in a[4] else '@core' in a[4], grow='cap' if '@growcap' in a[4] else 'two' if '@growtwo' in a[4] else 'auto' if '@auto' in a[4] else '@nogrow' not in a[4], clean='@clean' in a[4], units='@units' in a[4], own='@own' in a[4], host='@host' in a[4], support='@support' in a[4], names=a[6] if len(a) > 6 else None)
+    elif a[0] == 'famrows': famrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], *(a[5:6] or [None]), core='long' if '@corelong' in a[4] else '@core' in a[4], grow='cap' if '@growcap' in a[4] else 'two' if '@growtwo' in a[4] else 'auto' if '@auto' in a[4] else '@nogrow' not in a[4], clean='@clean' in a[4], units='@units' in a[4], own='@own' in a[4], host='@host' in a[4], support='@support' in a[4], mutual='@mutual' in a[4], names=a[6] if len(a) > 6 else None)
     elif a[0] == 'surplus': surplus([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], [x.split('=', 2) for x in a[4:]])
     elif a[0] == 'yoo': yoo_(a[1].split('@')[0], [(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[2]) if l.strip() and not l.startswith('#')], [x.split('=', 1) for x in a[3:]], blank='@blank' in a[1])
     elif a[0] == 'famgraph': famgraph([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4], a[5])
