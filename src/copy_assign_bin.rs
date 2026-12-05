@@ -5229,13 +5229,17 @@ impl SnapBam {
         })
     }
 
-    /// Evidence for every junction of `partners` on `chrom` (see [`snap_tally_read`]) from ONE indexed pass over
+    /// Evidence for every junction of `partners` on `chrom` (see [`snap_tally_read`]) from an indexed pass over
     /// `[min donor, max donor]`: every read carrying a junction overlaps its donor, so it is in the pass, in BAM
     /// order. (Per-junction fetches give the same evidence but rescan the BAI's large bins, where spliced long reads
     /// sit, once per fetch: 20 s against about 3 s on chr20.) Primary records only (no unmapped, secondary or
     /// supplementary: `-F 2308`), with a sequence. Returns (evidence, reads used, records the pass returned).
+    /// Audit 2026-12-05: the range is split into MONO_PRIMED_CHUNKS sub-ranges, each on its own reader, as in
+    /// `spliced_share` (one reader was 215 s on chr1 of HG002). A record counts in the sub-range holding its start,
+    /// so the sub-ranges in order ARE the BAM order; `SNAP_CAP` is applied at the merge, in that order, and the
+    /// evidence is the single pass's.
     fn evidence(
-        &mut self,
+        bam: &str,
         chrom: &str,
         seq: &[u8],
         partners: &std::collections::BTreeMap<SnapJn, Vec<SnapJn>>,
@@ -5252,20 +5256,87 @@ impl SnapBam {
         ) else {
             return Ok((ev, used, records));
         };
+        let n = (MONO_PRIMED_CHUNKS as i64).min(hi + 1 - lo).max(1);
+        let cut = |k: i64| lo + (hi + 1 - lo) * k / n;
+        let (wins, want) = (&wins, &want);
+        let parts: Vec<Result<(Vec<SnapEvidence>, usize)>> = std::thread::scope(|sc| {
+            let hs: Vec<_> = (0..n)
+                .map(|k| {
+                    sc.spawn(move || {
+                        let keep = |a: i64| (k == 0 || a >= cut(k)) && (k == n - 1 || a < cut(k + 1));
+                        Self::open(bam)?.evidence_range(chrom, want, wins, partners, cut(k), cut(k + 1), k == 0, keep)
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().expect("junction-snap reader thread panicked")).collect()
+        });
+        for part in parts {
+            let (reads, recs) = part?;
+            records += recs;
+            for one in reads {
+                // the read's junctions in CIGAR order and their partners in list order: the single pass's order
+                let mut xs: Vec<SnapJn> = one.keys().map(|k| k.0).collect();
+                xs.sort_unstable();
+                xs.dedup();
+                let mut any = false;
+                for x in xs {
+                    let c = nreads.entry(x).or_insert(0);
+                    if *c >= SNAP_CAP {
+                        continue;
+                    }
+                    *c += 1;
+                    any = true;
+                    for &y in partners.get(&x).map(|v| v.as_slice()).unwrap_or(&[]) {
+                        if let Some(v) = one.get(&(x, y)) {
+                            let e = ev.entry((x, y)).or_insert([0; 4]);
+                            for i in 0..4 {
+                                e[i] += v[i];
+                            }
+                        }
+                    }
+                }
+                used += usize::from(any);
+            }
+        }
+        Ok((ev, used, records))
+    }
+
+    /// One reader's share of `evidence`: the records overlapping [qlo, qhi) whose start passes `keep`, in BAM order ->
+    /// (one evidence map per read used, capped per junction within this sub-range; records counted). `first` also
+    /// counts a record without a start.
+    #[allow(clippy::too_many_arguments)]
+    fn evidence_range(
+        &mut self,
+        chrom: &str,
+        want: &DetHashSet<SnapJn>,
+        wins: &DetHashMap<SnapJn, Vec<u8>>,
+        partners: &std::collections::BTreeMap<SnapJn, Vec<SnapJn>>,
+        qlo: i64,
+        qhi: i64,
+        first: bool,
+        keep: impl Fn(i64) -> bool,
+    ) -> Result<(Vec<SnapEvidence>, usize)> {
+        let mut reads: Vec<SnapEvidence> = Vec::new();
+        let mut nreads: DetHashMap<SnapJn, u32> = DetHashMap::default();
+        let mut records = 0usize;
         let mut ops: Vec<(u8, i64)> = Vec::with_capacity(256);
         let mut read: Vec<u8> = Vec::new();
-        let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi + 1).parse()?;
+        let region: noodles_core::Region = format!("{chrom}:{}-{}", qlo + 1, qhi).parse()?;
         for result in self.reader.query(&self.header, &self.index, &region)? {
             let record = result?;
+            let Some(start) = record.alignment_start() else {
+                records += usize::from(first);
+                continue;
+            };
+            let ref_start = usize::from(start?) as i64 - 1;
+            if !keep(ref_start) {
+                continue;
+            }
             records += 1;
             let flags = record.flags();
             if flags.is_unmapped() || flags.is_secondary() || flags.is_supplementary() {
                 continue;
             }
-            let Some(start) = record.alignment_start() else {
-                continue;
-            };
-            let ref_start = usize::from(start?) as i64 - 1;
             ops.clear();
             let mut carries = false;
             for op in record.cigar().iter() {
@@ -5296,20 +5367,12 @@ impl SnapBam {
             }
             read.clear();
             read.extend(s.iter().map(|b| b.to_ascii_uppercase()));
-            if snap_tally_read(
-                ref_start,
-                &ops,
-                &read,
-                &want,
-                &wins,
-                partners,
-                &mut nreads,
-                &mut ev,
-            ) {
-                used += 1;
+            let mut one = SnapEvidence::default();
+            if snap_tally_read(ref_start, &ops, &read, want, wins, partners, &mut nreads, &mut one) {
+                reads.push(one);
             }
         }
-        Ok((ev, used, records))
+        Ok((reads, records))
     }
 }
 
@@ -11489,8 +11552,6 @@ fn main() -> Result<()> {
                 let mut tes_attrs: DetHashMap<String, String> = DetHashMap::default();
                 let mut snap_stats: Vec<SnapStats> = Vec::new();
                 let mut log = String::new();
-                // --polish-junction-snap reads: one indexed BAM reader per contig, opened on first use
-                let mut snap_bam: Option<SnapBam> = None;
                 // --polish-junction-snap: on the polish INPUT, before every polish step (off: never entered)
                 if args.polish_junction_snap != "off" {
                     let t0 = std::time::Instant::now();
@@ -11502,13 +11563,7 @@ fn main() -> Result<()> {
                         .unwrap_or(&[]);
                     let st =
                         junction_snap(&mut part, &args.polish_junction_snap, seq, |partners| {
-                            if snap_bam.is_none() {
-                                snap_bam = Some(SnapBam::open(&args.bam)?);
-                            }
-                            snap_bam
-                                .as_mut()
-                                .expect("opened above")
-                                .evidence(c, seq, partners)
+                            SnapBam::evidence(&args.bam, c, seq, partners)
                         })?;
                     plog!(log, 
                         "[copy_assign] JUNCTION SNAP ({}) {}: {} near junction pairs (same locus and strand, \
