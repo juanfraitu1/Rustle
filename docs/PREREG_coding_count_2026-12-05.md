@@ -33,3 +33,10 @@ match (CDY orangutans 14 and 23 against 13 and 23).
 Reading: a protein-coding copy count is the right like-for-like figure against published counts and belongs beside
 the row count, but it does not close criterion 3. What remains is missing copies, not surplus ones: arrays whose
 copies are candidates or joined (SPANX, GAGE), and families without a named member in the other apes (BPY2, CXorf51).
+
+## Look: can identity pick the real copies among candidate rows? (2026-12-05, Y, unregistered; `y_places.txt`)
+No. Of 147 candidate rows on the five ape Y, 15 lie on a published copy. Identity to the query separates them weakly
+(AUC 0.748): at identity >= 0.95, 11 of the 15 pass and so do 32 of the 132 others (HSFY 11, TSPY 10, CDY 6, RBMY 5).
+The BPY2 candidates of the African apes are whole rows at 0.97 identity over an unnamed gene (chimpanzee: an
+uncharacterized lncRNA); the orangutan BPY2 candidates (0.83, not published) fall below. This agrees with row 2146:
+"shown by sequence" is weak evidence. No candidate rule is proposed from this.
