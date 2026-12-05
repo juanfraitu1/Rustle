@@ -41,3 +41,38 @@ G1 and G2 hold: the two-tier definition is proposed to the user (gene family = p
 stage), G3 saying whether the second sits inside the first. G1 holds, G2 fails: the protein tier recalls old members
 but needs a clustering other than single linkage before it is a definition. G1 fails: proteins of assembled
 transcripts do not reach old paralogues either, and the wide gene family is out of reach of this data.
+
+## Result (2026-12-06, job 4553216, `r2164_protein_gene_family/*.{ape,sim,old,wide,classes}.txt`)
+Deviation: the first run (job 4553178, kept in `nocds/`) was given an annotation without coding lines, so no frame
+was carried over and only family transcripts got a protein; it could not test the claim and is not a result. I saw
+its scores before finding the fault. Rerun with the RefSeq annotation of the earlier protein runs
+(`annot_dl/refseq.gff3.gz`); claims and bars unchanged.
+
+| claim | A119b | HG002 | WTC11 r1 | result |
+|---|---|---|---|---|
+| G1 recall of old pairs (Simiiformes to Eutheria), stage -> protein families | 0.107 -> 0.415 | 0.030 -> 0.613 | 0.050 -> 0.336 | HOLDS, 2 of 3 (r1 +0.286) |
+| G2 precision of the protein families against the wide truth (bar 0.80) | 0.021 | 0.007 | 0.006 | FAILS |
+| G3 the stage's ape-dated hit pairs that are also in one protein family (bar 0.80) | 746 / 1,134 (0.658) | 86 / 146 (0.589) | 47 / 113 (0.416) | FAILS |
+
+Registered reading: **the protein tier recalls old members but single linkage is not a definition.** One component
+holds 372 units on A119b (the zinc-finger genes around chr19:37 Mb; 370 and 271 on the other samples) and makes
+69,000 of the 69,731 predicted pairs. Of the pairs outside the wide truth, 68,511 of 68,890 are related by another
+source (an older Compara node, one HGNC group, one symbol): pairs related by no source are 0.005 of all. So the
+tier's error is chaining and the narrowness of the bar's truth together; the bar still fails as written.
+G3 fails because many stage loci carry no protein (1,313 units on stage loci against 4,341 loci on A119b).
+My predictions: G1 right, G2 "narrowly" wrong by far, G3 wrong by more than expected.
+
+**Recall by the age of the duplication** (stage / protein families / either):
+
+| dated to | A119b | HG002 | WTC11 r1 |
+|---|---|---|---|
+| human | 0.923 / 0.646 / 0.932 | 0.655 / 0.507 / 0.852 | 0.688 / 0.376 / 0.806 |
+| Homininae | 0.882 / 0.774 / 0.954 | 0.441 / 0.324 / 0.667 | 0.677 / 0.231 / 0.785 |
+| Catarrhini | 0.701 / 0.711 / 0.853 | 0.380 / 0.620 / 0.789 | 0.353 / 0.569 / 0.745 |
+| Simiiformes | 0.309 / 0.450 / 0.665 | 0.090 / 0.690 / 0.770 | 0.144 / 0.462 / 0.663 |
+| Haplorrhini, Primates | 0.013 / 0.728 / 0.735 | 0.011 / 0.880 / 0.924 | 0.014 / 0.521 / 0.575 |
+| older, to Eutheria | 0.010 / 0.313 / 0.335 | 0.015 / 0.493 / 0.515 | 0.021 / 0.226 / 0.288 |
+
+The two rules are complementary: locus DNA finds the recent copies, protein finds the old relatives, and either
+together recalls more than each at every age (wide recall 0.547 -> 0.738, 0.237 -> 0.705, 0.238 -> 0.549). What is
+missing for a definition is a clustering of the protein tier that does not chain (next row).
