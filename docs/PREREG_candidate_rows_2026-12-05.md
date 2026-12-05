@@ -68,3 +68,24 @@ Not designed on, seen after the run:
 
 Not checked: whether candidates are family copies; other non-strict graphs over 1.5 (FRG1 2.21, PKD1P 1.74) are
 outside Z5; the name expressions are hand-written per family.
+
+## Two design looks after the result (2026-12-05, seen families only, NOT registered, no code kept)
+Both were tried to repair what failed above and both were dropped before any registration.
+- **Host gene models** (for the size bar). The two oversized graphs come from members whose gene model is mostly
+  not family sequence: the read-through ARHGAP11A-SCG5 (82 kb, 57 kb private in the graph) and in GOLGA2P a 120 kb
+  and a 71 kb model (107 kb and 59 kb private). Flag tried: a member whose span aligned to the seeds' spans covers
+  under half of its length. On 40 seen tables it flags 807 of 2,362 members (PRR20 106 of 113, CDY 73 of 94), so
+  it cannot separate host models from old or short members. Script `r2147_candidate_rows/host.py`.
+  An antisense-only flag (member transcript aligns to the seeds only on the opposite strand) flags 173 of 7,160
+  members over 116 families but does not touch these two graphs (`flags.py`, `flags.txt`).
+- **Best gene of the other five genomes** (for the candidates). For each row, transcripts of all genes of the other
+  genomes aligned to the row (minimap2 splice, sense only); the row is called family when a member matches within
+  0.9 of the best other gene on the stretch the member covers. Member rows, which should all be called family:
+  NPIP 88 of 137, DEFB 14 of 31, LILR 60 of 64, CSAG 18 of 20, CCL3L 18 of 21, pooled 198 of 273 (0.73). Too
+  insensitive to judge candidates; the misses are neighbours inside long rows and same-family genes that are not in
+  the member list. Outputs in `r2147_candidate_rows/design_best_gene/`.
+
+What this leaves open, as decisions and not as further rules:
+1. whether a gene model that hosts a family piece is a copy (it sets both the count and the size bar);
+2. whether candidates stay "listed, not counted" without independent evidence;
+3. whether the 29 annotated members without a Yoo row count against the table or against Yoo's list.
