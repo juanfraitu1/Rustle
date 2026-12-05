@@ -15,7 +15,7 @@ def main(a):
     cm = dict(l.rstrip('\n').split('\t')[:2] for l in open(a[0])); Y = collections.defaultdict(set)
     for p in a[1].split(','):
         for c in (l.rstrip('\n').split('\t') for l in list(open(p))[1:]):
-            if c[0] and c[1]: Y[c[5]].add((c[0], cm.get(c[1], c[1]), int(c[2]) - 1, int(c[3])))
+            if len(c) > 5 and c[2].isdigit() and c[3].isdigit(): Y[c[5]].add((c[0], cm.get(c[1], c[1]), int(c[2]) - 1, int(c[3])))
     T = {}
     for f, path in (x.split('=') for x in a[2:]):
         T[f] = [(c[0], c[1], tuple(map(int, c[9].split('-'))), c[12]) for c in (l.rstrip('\n').split('\t') for l in list(open(path))[1:])]

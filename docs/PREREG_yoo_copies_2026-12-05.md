@@ -24,3 +24,26 @@ only copies with an open frame), so rows of ours without a Yoo row are weak evid
 
 Predicted: T1 holds if the sheets list gene copies as the annotation does; T2 fails, because I expect the sheets to
 list a subset. How many families get a Yoo gene is unknown before the run; fewer than ten would make the test thin.
+
+## Result (2026-12-05, `r2156_yoo_copies/result.txt`)
+Both claims fail, and the test is thin: the sheets are not a per-copy truth for families.
+- 21 of 49 families get a Yoo gene (37 genes), but only 8 families have any ape row: 38 ape rows in all, 27 of them SMG1P.
+- **T1 fails:** 31 of 38 Yoo ape rows matched by a counted row (0.816). All 38 are matched by a row of some kind
+  (the seven others lie on candidate, fragment or piece rows).
+- **T2 fails:** 57 of 89 counted rows have no Yoo row (0.640). As predicted: the sheets list a subset (PRSS: one ape
+  row against eight counted rows).
+- The assignment by human rows also pulls in genes of other families that lie inside our rows (USP17L in FAM66,
+  NPIPB5 in SMG1P, FAM86B in FAM85): a sign that those rows are long, not that the genes are members.
+Run note: the first run stopped on two sheet rows with blank coordinates; the scorer now skips them (changed before
+any result was seen).
+Reading: no second published per-copy truth is on disk. Criterion 3 of the goal rests on table VIII.38 alone
+(97 of 104, extras 22 of 135 under the form of row 2155), which is design data since 2026-12-05.
+
+## Looks at the open points of row 2155 (same day, not registered)
+- **H3C, FAM197Y (reach zero):** not a failure of the table. FAM197Y's 45 members are all human (a Y array); H3C has
+  three human members and one gorilla. Reach is measured from other genomes' members, and there are none (or one).
+  Without these two, reach of row 2155 is 902 of 942 (0.958).
+- **UGT1A:** one locus per genome whose genes share exons (alternative first exons). `@clean` sets the nested gene
+  models aside and one row of 70 to 140 kb per genome remains: six rows, correct for a single complex locus.
+- **CGB (1.59 x):** 69 counted rows of 0.9 to 3.9 kb, median 1.4 kb; the genes are CGB, LHB and 68 unnamed LOC models.
+  The graph (7.8 kb) is 5.8 x the median copy. Not resolved.
