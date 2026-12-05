@@ -107,3 +107,10 @@ to N, not a collapse; the background rate is approximate (reads placed alone at 
   two runs each: 271 / 267 s v 223 / 223 s (0.83). Table, sequences, calls and reads table identical; the detector
   table differs only by the locus rule of this day (5 of 868 groups, above). Whole `cargo test` on 2a63c4f0:
   1,594 passed, 0 failed; self-tests 33 passed.
+- DEFAULT CHANGED 2026-12-05 (user, AskUserQuestion "Read classes on by default"): stage `o2` writes the read classes
+  with `RUSTLE_O2_READ_CLASS` unset; `=0` is off. Stage `placed` stays opt-in; when it has run on the prefix the mark
+  `placed_sequence` / `reads_on_placed` appears by default. Check on OR6737 (job 4552859, three copies of the run,
+  22 threads each): unset = `=1` on every `o2` product; `=0` writes no read-class file, the same `g.o2.gtf`, and a
+  copies table whose columns equal the default run's (which adds reads_shared, reads_contested, in_array,
+  reads_on_placed). Whole `cargo test` 1,594 passed, self-tests 33 passed. A BAM without `=` / `X` in its CIGARs gets
+  the message "the read classes FAILED" and no such columns; the stage does not fail.

@@ -23,15 +23,15 @@ but it failed one of its two registered bars and is harmful on CHM13 (rows 2100,
 |---|---|---|---|---|
 | 1 | Align, keeping every near-tied alternative and `=` / `X` in the CIGAR | stage `map` (`minimap2 -x splice:hq --eqx -Y -N 50 -p 0.1 --secondary=yes`) | later stages need the secondaries and the match / mismatch positions | 1973 |
 | 2 | A read with no near-tied place elsewhere: the primary is its place (CLEAR) | default | right for 124,032 of 124,354 reads outside the contested pool = 99.7% | 2085, 2088 |
-| 3 | A read whose other place differs in no base, indel or intron position: it belongs to every such place (SHARED) | `RUSTLE_O2_READ_CLASS=1`; shares for quantities `RUSTLE_O2_SHARES=1` | 763 of 125,509 reads (0.6%); accepting every identical place moves 0.9946 to 0.9948 | 2090, 2091 |
-| 4 | A read with a near-tied place that differs: the primary is kept and the read is marked (CONTESTED) | `RUSTLE_O2_READ_CLASS=1` | 1,080 reads; the primary is right for 69.4%; choosing by fewest differences 66.9%, by the individual's own alleles 66.0% | 2088, 2089, 2090 |
+| 3 | A read whose other place differs in no base, indel or intron position: it belongs to every such place (SHARED) | default since 2026-12-05 (`RUSTLE_O2_READ_CLASS=0` = off); shares for quantities `RUSTLE_O2_SHARES=1` | 763 of 125,509 reads (0.6%); accepting every identical place moves 0.9946 to 0.9948 | 2090, 2091 |
+| 4 | A read with a near-tied place that differs: the primary is kept and the read is marked (CONTESTED) | default since 2026-12-05 (`RUSTLE_O2_READ_CLASS=0` = off) | 1,080 reads; the primary is right for 69.4%; choosing by fewest differences 66.9%, by the individual's own alleles 66.0% | 2088, 2089, 2090 |
 | 5 | Each copy is labelled by what supports it: `expressed` / `shared` / `homology_only` from read counts; `supported` when two reads carry the copy's own base | default (counts); `RUSTLE_O2_PSV=1` (sequence) | `supported` copies are real in 111 of 112 and 130 of 138 on planted reads; on real reads 8 of 13, too few to judge | 1905-1918, 1991, 2074, 2075 |
-| 6 | Each family carries its contested and shared read counts and whether its copies form an array | `RUSTLE_O2_READ_CLASS=1` (report columns) | the contested share separates the 16 families that fail on other human assemblies from the 109 that never do, AUC 0.91 | 2086, 2091 |
+| 6 | Each family carries its contested and shared read counts and whether its copies form an array | default since 2026-12-05 (report columns) | the contested share separates the 16 families that fail on other human assemblies from the 109 that never do, AUC 0.91 | 2086, 2091 |
 | 7 | Inside a tandem array a read is assigned to the array | scoring rule; column `in_array` | units of two genomes do not correspond one to one; in 5 of 12 scorable families at least 13-26% of the reads come from units the reference lacks | 2063 (hand check), 2066 |
 | 8 | A sequence that recurs in the reads and matches no copy is reported as a candidate allele or copy the reference lacks | `RUSTLE_O2_SEQUENCES=1` | on HG002, of those that could be judged, 459 are in its own genome and 98 are not; the SMN mix in 217 reads is one of its four SMN copies | 1926-1931, 2093 |
 
 Step 8 has a second, wider form since 2026-12-05 (row 2154): stage `placed` searches every read of the family loci, not
-only the tied ones, and `RUSTLE_O2_READ_CLASS=1` then marks the reads on a sequence the reference lacks beside their
+only the tied ones, and the read classes (on by default since 2026-12-05, user) then mark the reads on a sequence the reference lacks beside their
 class (`placed_sequence`; report column `reads_on_placed`). Why beside and not inside the classes: of the reads of 80
 CHM13 copies set to N (two parts), 96-97% are CLEAR at the copy that absorbs them, so steps 2-4 cannot show them. The
 mark is a copy or an allele the reference lacks, not a missing copy (rows 2010, 2083).
@@ -234,7 +234,7 @@ The most the per-read ideas could have added on HG002: 359 reads, 0.29% of the f
 | switch | default | writes | checked |
 |---|---|---|---|
 | `RUSTLE_O2_PSV=1` | off | `PREFIX.o2.psv.tsv`; report columns `psv_label`, `psv_supported` | off = byte-identical on planted sets, HG002 and gorilla KB3781 through the pipeline (row 2092) |
-| `RUSTLE_O2_READ_CLASS=1` | off | `PREFIX.o2.read_class.tsv.gz`, `.read_class.loci.tsv`; report columns `reads_shared`, `reads_contested`, `in_array` | off = byte-identical on planted sets, HG002 and gorilla KB3781 through the pipeline (row 2092) |
+| `RUSTLE_O2_READ_CLASS` | ON since 2026-12-05 (user; `=0` = off) | `PREFIX.o2.read_class.tsv.gz`, `.read_class.loci.tsv`; report columns `reads_shared`, `reads_contested`, `in_array` | off = byte-identical on planted sets, HG002 and gorilla KB3781 through the pipeline (row 2092) |
 Both need alignments with `=` / `X` and refuse a file without them. On HG002 they add about 4 minutes to the stage.
 
 ## Limits that go with every statement

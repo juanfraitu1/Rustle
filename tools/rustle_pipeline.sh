@@ -84,7 +84,7 @@
 #             94% of supported places are real; on real data too few places with truth to judge: HG002 8 of 13).
 #             `identical` = no read can tell the places apart; `unconfirmed` = not shown, which is NOT evidence of silence
 #             (a contradiction label failed twice, rows 2074 / 2075); `.` = the copy shares no tied read.
-#             RUSTLE_O2_READ_CLASS=1 (opt-in, user 2026-12-03; rows 2090 / 2091; needs --eqx alignments): a class for every read
+#             RUSTLE_O2_READ_CLASS (unset = 1, user 2026-12-05; 0 = off; rows 2090 / 2091; needs --eqx alignments): a class for every read
 #             with a near-tied alignment at another locus -> PREFIX.o2.read_class.tsv.gz. `shared` = the other place differs
 #             in no base, indel or intron position (same CIGAR in read orientation): the read belongs to every such place.
 #             `contested` = a near-tied place that differs: the primary is kept and the read is marked; on HG002 the primary
@@ -2106,14 +2106,14 @@ stage_o2() {
           say "o2: the sequence label FAILED (see $OUT.o2.psv.log); the report has no psv_label column"; rm -f "$OUT.o2.psv.tsv.tmp"
         else mv -f "$OUT.o2.psv.tsv.tmp" "$OUT.o2.psv.tsv"; say "o2: $(grep '^# loci read' "$OUT.o2.psv.log" | sed 's/^# //') -> $OUT.o2.psv.tsv"; fi
       fi
-      # RUSTLE_O2_READ_CLASS=1 (opt-in, user 2026-12-03, rows 2090 / 2091): every read with a near-tied alignment at another
+      # RUSTLE_O2_READ_CLASS (unset = 1 since 2026-12-05, user; 0 = off; rows 2090 / 2091): every read with a near-tied alignment at another
       # locus is SHARED (no difference at all) or CONTESTED -> PREFIX.o2.read_class.tsv.gz, .read_class.loci.tsv and the
       # report columns reads_shared / reads_contested / in_array. Never fails the stage.
       # When stage `placed` has run on this prefix (PREFIX.placed.tsv + .placed.reads.tsv.gz), the same tables also mark the
       # reads on a sequence the reference lacks: column placed_sequence, report column reads_on_placed (register 2154: 96-97%
       # of a removed copy's reads have no tie at all, so the tie classes alone cannot show them).
       rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv"
-      if [ "${RUSTLE_O2_READ_CLASS:-0}" = 1 ]; then
+      if [ "${RUSTLE_O2_READ_CLASS:-1}" = 1 ]; then
         if ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/read_class.py" "$OUT.o2.gtf" "$BAM" "$OUT.o2.ties.tsv.gz" "$OUT.o2" --threads "$JOB_THREADS" $({ [ -s "$OUT.placed.tsv" ] && [ -s "$OUT.placed.reads.tsv.gz" ]; } && echo --placed "$OUT.placed") > "$OUT.o2.read_class.log" 2>&1; then
           say "o2: the read classes FAILED (see $OUT.o2.read_class.log); the report has no reads_shared / reads_contested columns"; rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv" "$OUT.o2.read_class".*.tmp
         else say "o2: $(tail -1 "$OUT.o2.read_class.log" | sed 's/ -> .*//') -> $OUT.o2.read_class.tsv.gz"; fi
