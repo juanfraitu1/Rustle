@@ -66,3 +66,11 @@ Reading: the unaligned members were not only an artefact; they carried about hal
 held by span similarity alone, such as the unrelated cluster on WTC11 r1). Both variants trade roughly one point of
 recall for one to two of precision; neither removes false pairs for free. Whether that trade is wanted is the
 user's decision; no further variant should be tried on these five samples (all seen now).
+
+## Read witness for members (2026-12-05; development samples only, description, not registered)
+A member stays only if it shares multimapping reads (row 2070's candidate pairs) with another member of its family
+(`synonymous_step0_2026-12-05/reads/read_witness.py`). Precision / recall stage -> rule: A119b 0.883 / 0.819 ->
+0.866 / 0.567; HG002 0.912 / 0.734 -> 0.786 / 0.174; WTC11 r1 0.675 / 0.384 -> 0.741 / 0.356. Worse on both axes on
+two of three: row 2070's pairs are candidates for missing members, not a complete record of shared reads, so most
+true members have no pair. Not a candidate; no held-out run. A fair read test would need shared-read counts for
+every locus pair of the stage (a new read pass), not tried.
