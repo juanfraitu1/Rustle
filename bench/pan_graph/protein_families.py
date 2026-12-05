@@ -12,6 +12,7 @@ longer protein; protein family = connected component (single linkage, as Yoo's t
 Reported twice: proteins of every frame source, and without `open_frame` (many are chance frames of non-coding RNA).
 shortcut: one HSP per pair (the best), not chained HSPs; a pair that only passes over several HSPs is missed."""
 import sys, os, re, subprocess, collections
+COVER = float(os.environ.get('PF_COVER', '0.35'))   # row 2166: share of the longer protein the alignment must cover (0.35 = Yoo's rule)
 
 def main(prefix, out, threads='8'):
     fam = {}; src = {}
@@ -60,7 +61,7 @@ def main(prefix, out, threads='8'):
     edges = set()
     for l in open(out + '.blastp.tsv'):
         q, s, pid, n, ql, sl = l.split('\t')
-        if q != s and float(pid) >= 50 and int(n) >= 0.35 * max(int(ql), int(sl)): edges.add((q, s))
+        if q != s and float(pid) >= 50 and int(n) >= COVER * max(int(ql), int(sl)): edges.add((q, s))
     rna = collections.defaultdict(set)
     for t, (f, loc) in fam.items(): rna[f].add(f + '|' + loc)
     for tag in ('all', 'no_open'):
