@@ -53,3 +53,13 @@ Limits, read before quoting:
 - Candidate rows are many where the family is a repeat-like pseudogene: PGM5P 1,270, FAM66 142. Listed, not counted (ruling 2).
 - UGT1A: `@clean` sets aside 29 of 35 listed members and six rows remain. Not examined.
 - Not the default; the switch stays opt-in until the user rules.
+
+## Follow-up, not registered (2026-12-05, job 4550610, `r2155_like_copy/again.4550610.out`)
+The six strict recent expansions of row 2153 and APOBEC3, same form. These families had been seen under the form of
+row 2153, never under `@mutual`; the switch was not changed after the look.
+- Size: DDX11L 1.07, FAM41 1.33 (was 1.54), RSPH10B 1.10, TEX28 1.15, ABCC6P 1.03 hold; **CGB 1.59 fails** (was 1.99).
+  Five of six.
+- Reach: 132 of 143 over the six. FAM41 keeps 21 of 24 members (row 2153's rule kept 3).
+- Transcripts: all graphs complete, APOBEC3 94 of 94 (was 76 of 77). APOBEC3 graph 2.72 x (old family, no bar).
+Strict recent expansions under this form so far: 7 of 8 within 1.5 (two registered, six follow-up). CGB not examined:
+the family holds two gene kinds (CGB and LHB), which may be why it does not fold.
