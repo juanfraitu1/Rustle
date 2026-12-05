@@ -32,3 +32,23 @@ No default changes; whether a passing candidate is counted is the user's call.
 ## Predicted
 R1 holds (about 0.95); R2 holds; R3 holds narrowly (BPY2 in the African apes passes). Most PGM5P candidates fail;
 of the other candidates about half pass.
+
+## Result (2026-12-05, job 4552892, `r2161_reciprocal_place/{main,ychr}/places.tsv`): both controls FAIL, not a measure
+| rows | 49 families of row 2155 | Y families of row 2157 |
+|---|---|---|
+| member (R1, bar >= 0.90) | 922 of 1,091 (0.845) | 414 of 435 (0.952) |
+| partner (R2, bar <= 0.20) | 39 of 48 (0.812) | 6 of 8 |
+| whole | 38 of 48 (0.792) | 12 of 16 |
+| candidate | 311 of 1,671 (0.186) | 125 of 147 (0.850) |
+| fragment | 277 of 913 (0.303) | 78 of 205 (0.380) |
+
+- R1 fails on the main set. Known members whose best place in the other genome is not a counted family row are
+  concentrated in a few families (FAM41 2 of 21, ACTR3 9 of 29, GGTLC 37 of 62, PDXDC 3 of 7): long rows whose
+  best alignment lands on neighbouring or host sequence.
+- R2 fails clearly. Flagged partners pass as often as members: a partner row overlaps the place of a family copy,
+  so its best place in the other genome is on a family row too. The test cannot tell a copy from a row that merely
+  contains or touches one.
+- R3 not scored: by the registered rule nothing is read from the candidates when a control fails. The candidate
+  figures above are listed for the record only.
+This is the fifth line of evidence for candidate rows that does not hold (transcripts, CAT exon lines, CAT names,
+identity to the query, best place in another genome). Candidates stay listed and not counted.
