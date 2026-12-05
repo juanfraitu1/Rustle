@@ -28,7 +28,8 @@ def most(idx, chrom, strand, exons):                             # map_copy with
 
 def main(out, *runs):
     G = F.load_genes('human'); idx = F.exon_index(G); truth, universe = F.truth_pairs(G, F.PARALOGS, F.levels('simiiformes')); truth = {tuple(sorted(p)) for p in truth}
-    with open(out, 'w') as w:
+    with open(out, 'w') as w, open(out[:-4] + '.changes.tsv', 'w') as d:
+        d.write('sample\tvariant\tchange\tfamily\tgene_a\tgene_b\trenamed_copies\n')
         w.write('sample\tvariant\ttrue_pairs\tfalse_pairs\tprecision\ttrue_lost\ttrue_gained\tfalse_removed\tfalse_added\tcopies_renamed\n')
         for run in runs:
             s, pre = run.split('=', 1); rows = list(csv.DictReader(open(pre + '.fam.copies.tsv'), delimiter='\t'))
@@ -47,17 +48,20 @@ def main(out, *runs):
                     al[q].append((int(q.split(':')[1].split('-')[0]) - 1 + qs, int(q.split(':')[1].split('-')[0]) - 1 + qe)); al[t].append((int(t.split(':')[1].split('-')[0]) - 1 + ts, int(t.split(':')[1].split('-')[0]) - 1 + te))
             res = {}
             for var in ('base', 'aligned', 'aligned_max'):
-                fam = collections.defaultdict(set); ren = 0
+                fam = collections.defaultdict(set); ren = 0; why = collections.defaultdict(list)
                 for r, n in zip(rows, node):
                     st = r['strand'] if r['strand'] in '+-' else '+'; b = F.blocks(r['exons']); g0 = F.map_copy(idx, r['chrom'], st, b); g = g0
                     if var != 'base' and n in al:
                         c = cut(b, al[n])
                         if sum(y - x for x, y in set(c)) >= 50: g = (F.map_copy if var == 'aligned' else most)(idx, r['chrom'], st, sorted(set(c)))
                     ren += g != g0
+                    if g != g0: why[r['family_id']].append(f"{r['chrom']}:{r['locus_start']}-{r['locus_end']} {G[g0]['name'] if g0 else '-'}>{G[g]['name'] if g else '-'}")
                     if g and G[g]['biotype'] == 'protein_coding' and g in universe: fam[r['family_id']].add(g)
-                pr = {(x, y) for gs in fam.values() for x, y in itertools.combinations(sorted(gs), 2) if G[x]['name'] != G[y]['name']}
+                pf = {(x, y): k for k, gs in fam.items() for x, y in itertools.combinations(sorted(gs), 2) if G[x]['name'] != G[y]['name']}; pr = set(pf); res[var + 'f'] = pf
                 res[var] = (pr & truth, pr - truth, ren); T, Fp, _ = res[var]; T0, F0, _ = res['base']
                 w.write(f"{s}\t{var}\t{len(T)}\t{len(Fp)}\t{len(T) / max(1, len(T) + len(Fp)):.3f}\t{len(T0 - T)}\t{len(T - T0)}\t{len(F0 - Fp)}\t{len(Fp - F0)}\t{ren}\n")
+                for ch, ps, v in (('true_lost', T0 - T, 'base'), ('true_gained', T - T0, var), ('false_removed', F0 - Fp, 'base'), ('false_added', Fp - F0, var)):
+                    for x, y in sorted(ps): d.write(f"{s}\t{var}\t{ch}\t{res[v + 'f'][(x, y)]}\t{G[x]['name']}\t{G[y]['name']}\t{'; '.join(why[res[v + 'f'][(x, y)]])}\n")
     print(open(out).read())
 
 if __name__ == '__main__':

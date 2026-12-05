@@ -256,3 +256,12 @@ holding a true pair, that is real families: 6 / 0 / 0 / 2 / 1. No family is remo
   removes 8 false pairs on A119b; without it 63, at the price of 1.9% and 11.5% of the true pairs on WTC11 r1 / r2.
   Neither meets the frozen rule: **no scoring change recommended**; the partner genes stay a stated class.
   Recorded, not adopted: the first variant raises WTC11 precision by 0.03 to 0.055 with no true pair lost.
+- **Which WTC11 pairs the first variant removes (description, after the row; no new claim):** the HERV-H family.
+  Of the false pairs removed, 14 of 15 (r1), 14 of 17 (r2) and 8 of 8 (r3) are in the class "repeat family"
+  (MCL0, and MCL1 on r3). The copies named OR52A1, IL34, TRDN, GUCY2C, C4orf51 lose their name: the part of the
+  locus that aligns to the family (the HERV-H element) touches no exon of the gene. HHLA1 becomes AC100868.1,
+  which adds 1 to 2 new false pairs per run. The rest: ZNF286A / FOXO3B (renamed, so replaced by a new false
+  pair, no gain), LRRC37A2 / NSF and AC010422.3 / RPL10 on r2 (the copy takes the pseudogene's name). Net false
+  pairs 52 -> 40, 56 -> 42, 50 -> 43. So the gain is the repeat-family class under another handle, without the
+  true pairs that setting the family aside costs (row 2144, H2). Per pair:
+  `docs/partner_genes/aligned_naming_changes_2026-12-05.tsv` (`aligned_naming.py` now writes `OUT.changes.tsv`).
