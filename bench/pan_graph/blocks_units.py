@@ -7,7 +7,7 @@
     blocks_units.py outsiders FOUND.tsv AGE                         part 2, U3 (FOUND.tsv = graph_places.py score)
     blocks_units.py unit   SPECIES.tsv AGE[,AGE2] OUT_DIR [ANCHOR PARTNER[,PARTNER]]   one graph per unit + per-copy table (graph env, minimap2, samtools)
     blocks_units.py unitrows SPECIES.tsv AGE[,AGE2] OUT_DIR ANCHOR[@own|@median] PARTNER[,PARTNER]|- [YOO.tsv|- [TAG:CONTIG:START-END|- [TAG=GFF,...]]]   rows 2110, 2112: rows from the genome
-    blocks_units.py famrows SPECIES.tsv AGE[,AGE2] OUT_DIR FAMILY[@core|@corelong][@nogrow|@growcap|@growtwo|@auto][@clean][@units][@own] [TAG=GFF,... [NAME_REGEX]]   row 2114: rows from every annotated member of every genome; @core: row 2116; @corelong: row 2118 (core test, order of row 2114); keeping rule: a longer candidate takes the place of the one row it overlaps (row 2121; default since 2026-12-04, joins tight tandem units such as USP17L and CT47A); @nogrow: the rule of row 2114; @growcap, @growtwo: row 2122; @clean: fusion partners flagged out of the members, column `kind` used for the copy count; @auto: keeping rule by member spacing (row 2124)
+    blocks_units.py famrows SPECIES.tsv AGE[,AGE2] OUT_DIR FAMILY[@core|@corelong][@nogrow|@growcap|@growtwo|@auto][@clean][@units][@own][@host] [TAG=GFF,... [NAME_REGEX]]   row 2114: rows from every annotated member of every genome; @core: row 2116; @corelong: row 2118 (core test, order of row 2114); keeping rule: a longer candidate takes the place of the one row it overlaps (row 2121; default since 2026-12-04, joins tight tandem units such as USP17L and CT47A); @nogrow: the rule of row 2114; @growcap, @growtwo: row 2122; @clean: fusion partners flagged out of the members, column `kind` used for the copy count; @auto: keeping rule by member spacing (row 2124)
     blocks_units.py surplus SPECIES.tsv AGE GENCODE.gff FAMILY=ROWS.tsv=NAME_REGEX ...   row 2115: what the rows without a member are
     blocks_units.py yoo YOO.tsv SPECIES.tsv FAMILY=ROWS.tsv ...   row 2124: Yoo's per-copy gene rows against member-query tables
     blocks_units.py famgraph SPECIES.tsv AGE[,AGE2] ROWS.tsv OUT_DIR FAMILY   one variation graph from the counted rows of a copy table (graph env)
@@ -295,7 +295,7 @@ def core_exons(EX, paf):                                        # row 2116: {mem
         out[q] = iv or EX[q]
     return out, len(grp)
 
-def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False, units=False, own=False, names=None):   # grow: default since 2026-12-04 (user: reach first; rows 2121, 2122); clean: row 2124       # row 2114: queries = every annotated member of every genome; core: row 2116
+def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False, units=False, own=False, names=None, host=False):   # grow: default since 2026-12-04 (user: reach first; rows 2121, 2122); clean: row 2124       # row 2114: queries = every annotated member of every genome; core: row 2116
     import pysam
     os.makedirs(out, exist_ok=True); A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); G = {x[0]: x[1] for x in sp}; mem = collections.defaultdict(list); cls = {}
     for l in list(open(os.path.join(age_dir(ages, fam), 'copies.tsv')))[1:]:
@@ -324,7 +324,7 @@ def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False,
         t2, gff = x.split('=')
         for f in (l.split('\t') for l in open(gff) if l[0] != '#'):
             if len(f) > 8 and f[2] == 'gene': N2[t2, f[0]].append((int(f[3]) - 1, int(f[4]), ' '.join(m.group(1) for m in re.finditer(r'(?:gene_name|Name|description)=([^;\n]+)', f[8]))))
-    T = []; N = k = 0; miss = []; looq = []; models = set(mu) if units else set()   # gene models over several copies: members for reach, not copies
+    T = []; N = k = hosts = 0; miss = []; looq = []; models = set(mu) if units else set()   # gene models over several copies: members for reach, not copies
     for t in G:
         paf = os.path.join(out, t + '.paf'); mm(['-x', 'asm20', '-N', '500', '-p', '0.1', G[t], qfa], paf); L = collections.defaultdict(list); cand = []
         for l in open(paf): L[l.split('\t', 1)[0]].append(l)
@@ -338,15 +338,18 @@ def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False,
         for g in mem[t]:
             ok = inrow(t, g, loo); N += 1; k += ok; looq += [max(r[8] for r in loo if inrow(t, g, [r]))] if ok else []
             if not ok: miss.append(f'{t}.{g}')
+        hs = set()                                              # host gene models: a member the other genomes' rows touch (>= 1,000 bases) without reaching it holds a family piece, it is not a copy
+        if host: hs = {g for g in mem[t] if not inrow(t, g, loo) and sum(b - a for a, b in merged((max(SP[t][2][g][1], r[2]), min(SP[t][2][g][2], r[3])) for r in loo if r[1] == SP[t][2][g][0] and min(SP[t][2][g][2], r[3]) > max(SP[t][2][g][1], r[2]))) >= 1000}; models |= {f'{t}|{g}' for g in hs}; hosts += len(hs)
+        memk = [g for g in mem[t] if g not in hs]
         ix, tot, _ = SP[t]; X = collections.defaultdict(list); mine = []
-        ow = own_rows([(sum(b - a for a, b in EX[f'{t}|{g}']),) + SP[t][2][g] + ('-' if A[t][g]['strand'] == '-' else '+', 1.0, SP[t][2][g][1:3], f'{t}|{g}', 1.0) for g in mem[t] if f'{t}|{g}' in EX]) if own else ((), set()); models |= ow[1]   # row 2135: from the annotated spans themselves, so a member shorter than the alignment floor has its row too
+        ow = own_rows([(sum(b - a for a, b in EX[f'{t}|{g}']),) + SP[t][2][g] + ('-' if A[t][g]['strand'] == '-' else '+', 1.0, SP[t][2][g][1:3], f'{t}|{g}', 1.0) for g in memk if f'{t}|{g}' in EX]) if own else ((), set()); models |= ow[1]   # row 2135: from the annotated spans themselves, so a member shorter than the alignment floor has its row too
         for l in open([x for x in sp if x[0] == t][0][3]):
             f = l.split('\t')
             if len(f) > 8 and f[2] == 'exon': X[f[0], re.search(r'transcript_id "([^"]+)"', f[8]).group(1)].append((int(f[3]) - 1, int(f[4])))
         tspan = {x: (min(a for a, _ in v), max(b for _, b in v)) for x, v in X.items()}; tix = Index([(x[0], a, b, x) for x, (a, b) in tspan.items()])
         for _, ctg, lo, hi, st, share, iv, q, qid in pick(cand, grow, qspan, ow[0]):
-            o = ix.cover(ctg, [iv]); gs = [g for g, n in o.items() if n >= HALF * tot[g]]; ms = [g for g in gs if g in mem[t]]
-            kind = 'member' if ms else 'partner' if any((t, g) in pg for g in gs) else 'piece' if any(g in mem[t] for g in o) else 'whole' if share >= 0.9 else 'fragment'   # copy count = member + whole
+            o = ix.cover(ctg, [iv]); gs = [g for g, n in o.items() if n >= HALF * tot[g]]; ms = [g for g in gs if g in memk]
+            kind = 'member' if ms else 'partner' if any((t, g) in pg for g in gs) else 'piece' if any(g in memk for g in o) else 'whole' if share >= 0.9 else 'fragment'   # copy count = member + whole
             if nrx and kind == 'whole' and not (any(nrx.search(A[t][g]['symbol'] + ' ' + (A[t][g].get('desc') or '')) for g in gs if (A[t][g]['strand'] != '-') == (st == '+')) or any(nrx.search(n) for a_, b_, n in N2[t, ctg] if min(b_, iv[1]) > max(a_, iv[0]))): kind = 'candidate'
             mine.append(dict(qid=qid, kind=kind, tag=t, contig=ctg, lo=lo, hi=hi, strand=st, share=share, iv=iv, query=q, genes=gs, members=ms, cls=cls[t, ms[0]] if ms else '.',
                              tx=sum(1 for x, n in tix.cover(ctg, [iv]).items() if n >= HALF * (tspan[x][1] - tspan[x][0]))))
@@ -356,6 +359,7 @@ def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False,
     with open(os.path.join(out, 'rows.tsv'), 'w') as w:
         w.write('species\tcontig\tstart\tend\tstrand\tclass\tid_nearest\tquery\tshare\tplace\tgenes\tasm_tx\tkind\tquery_identity\n')
         for r in T: w.write('\t'.join([r['tag'], r['contig'], str(r['lo']), str(r['hi']), r['strand'], r['cls'], '.' if r['id_near'] is None else f'{r["id_near"]:.4f}', r['query'], f'{r["share"]:.2f}', f'{r["iv"][0]}-{r["iv"][1]}', ','.join(r['genes']) or '.', str(r['tx']), r['kind'], f'{r["qid"]:.4f}']) + '\n')
+    if host: print(f'{fam} host gene models (members for reach, no own row, not in the graph member set): {hosts}')
     kc = collections.Counter(r['kind'] for r in T); print(f'{fam} rows by kind: {dict(kc)}; copy count (member + whole) {kc["member"] + kc["whole"]} of {len(T)} rows')
     for t in G:
         R = [r for r in T if r['tag'] == t]; U = [r for r in R if not r['genes']]
@@ -371,7 +375,7 @@ def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False,
     print(f'L4 {fam} identity to the nearest row: specific n {len(V["specific"])}, shared n {len(V["shared"])}, AUC {auc(V["specific"], V["shared"]):.3f} (bar 0.70)')
     bar = sorted(looq)[len(looq) // 20] if looq else 1.0; wh = [r for r in T if r['kind'] == 'whole']; shown = sum(r['qid'] >= bar for r in wh)   # row 2135: a whole row is shown by sequence when its query fits it as well as other genomes' queries fit annotated members (their 5th percentile)
     print(f'{fam} whole rows shown by sequence {shown} of {len(wh)} (query identity >= {bar:.4f}, the 5th percentile over {len(looq)} members reached from another genome); fragments at that identity {sum(r["qid"] >= bar for r in T if r["kind"] == "fragment")} of {kc["fragment"]}')
-    json.dump(dict(shown=[shown, len(wh)], qbar=bar, L1=[k, N], L2=[fused, len(T)], spec=V['specific'], shar=V['shared'], kinds=dict(kc), grow=grow, partners=len(part), models=sorted(models)), open(os.path.join(out, 'claims.json'), 'w'))
+    json.dump(dict(shown=[shown, len(wh)], qbar=bar, L1=[k, N], L2=[fused, len(T)], spec=V['specific'], shar=V['shared'], kinds=dict(kc), grow=grow, partners=len(part), hosts=hosts, models=sorted(models)), open(os.path.join(out, 'claims.json'), 'w'))
 
 def surplus(sp, ages, gencode, specs):                          # row 2115: specs = [(family, rows.tsv, name regex)]
     A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); mem = set(); bio = {}; taken = collections.defaultdict(list); C = collections.Counter()
@@ -630,7 +634,7 @@ if __name__ == '__main__':
     elif a[0] == 'outsiders': outsiders(a[1], a[2])
     elif a[0] == 'unit': unit([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], *((a[4], a[5].split(',')) if len(a) > 5 else ()))
     elif a[0] == 'unitrows': unitrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], [x for x in a[5].split(',') if x != '-'], *a[6:9], own='median' if a[4].endswith('@median') else a[4].endswith('@own'))
-    elif a[0] == 'famrows': famrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], *(a[5:6] or [None]), core='long' if '@corelong' in a[4] else '@core' in a[4], grow='cap' if '@growcap' in a[4] else 'two' if '@growtwo' in a[4] else 'auto' if '@auto' in a[4] else '@nogrow' not in a[4], clean='@clean' in a[4], units='@units' in a[4], own='@own' in a[4], names=a[6] if len(a) > 6 else None)
+    elif a[0] == 'famrows': famrows([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4].split('@')[0], *(a[5:6] or [None]), core='long' if '@corelong' in a[4] else '@core' in a[4], grow='cap' if '@growcap' in a[4] else 'two' if '@growtwo' in a[4] else 'auto' if '@auto' in a[4] else '@nogrow' not in a[4], clean='@clean' in a[4], units='@units' in a[4], own='@own' in a[4], host='@host' in a[4], names=a[6] if len(a) > 6 else None)
     elif a[0] == 'surplus': surplus([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], [x.split('=', 2) for x in a[4:]])
     elif a[0] == 'yoo': yoo_(a[1], [(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[2]) if l.strip() and not l.startswith('#')], [x.split('=', 1) for x in a[3:]])
     elif a[0] == 'famgraph': famgraph([(l.rstrip('\n').split('\t') + [''])[:4] for l in open(a[1]) if l.strip() and not l.startswith('#')], a[2].split(','), a[3], a[4], a[5])
