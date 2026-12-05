@@ -10,7 +10,7 @@ STEPS 1-3 RUN AND REPORTED 2026-12-03; step 4 written (N22, page draft in worksp
 - Step 3 = row 2086: HG002 on eight haplotypes of four other humans 0.972-0.991, six of eight >= 0.98; 109 of 129
   families never under 0.98; NBPF, NPIP, RGPD under 0.98 everywhere.
 Statement and limits: N22 of `docs/ADVISOR_QUESTIONS.md`. Nothing committed, published or synced.
-Left open: the gorilla's RHCE / RHD and HLA (real difference or gene models), another individual of an ape.
+Left open: another individual of an ape. ANSWERED 2026-12-05 (row 2162, `PREREG_copy_on_other_haplotype_2026-12-05.md`): the gorilla's HLA class I is a real difference (diverged alleles), RHCE / RHD is a real difference (two genes on the maternal haplotype, one on the paternal; the second maternal gene also lacks a model), ASAH2 is models / placement.
 
 ## Goal
 Reach a statement that can be defended to the advisor, with its limits, on this question: when the individual's own

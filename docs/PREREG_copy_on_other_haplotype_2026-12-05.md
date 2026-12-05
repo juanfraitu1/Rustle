@@ -30,3 +30,35 @@ identity at the best full place and at the counterpart.
 ## Predicted
 C1 holds (about 0.95). HLA kmat_00272: (c), a real difference. RH kpat_00080: (b), a second RH gene on the maternal
 haplotype without a model. ASAH2: (a) or (b).
+
+## Result (2026-12-05, job 4553071, `r2162_copy_on_other_haplotype/{m2p,p2m}.tsv`)
+Deviation: the first run (job 4553051, kept in `nocigar/`) aligned without base-level alignment, so its PAF held no
+identity; rerun with `-c`. The verdict rule is unchanged. The control held in both runs.
+
+**C1 holds.** Copies with a single counterpart at the same place: maternal on paternal 778 of 800 (0.973), paternal on
+maternal 783 of 801 (0.978). Identity of control copies to their counterpart: median 0.9974, 5th percentile 0.9724.
+
+| target | verdict | what the sequences show |
+|---|---|---|
+| HLA class I, kmat_00272 | (d) none | no base-level alignment of the gene at its counterpart or anywhere; two pieces (1.0 kb at 0.957, 0.3 kb at 0.922) at 39.975 Mb, inside the model its reads go to. Chaining alone put the counterpart at about 3.4% divergence and two other paternal HLA places at 3.7% and 4.2% |
+| RH, kmat_00085 on paternal | (a) same place | cover 0.97, identity 0.982 |
+| RH, kpat_00080 on maternal | (d) none | 0.77 of it at the counterpart (0.985), its other end at a second maternal place 30 kb further (0.978) that has no model |
+| ASAH2, kpat_00541 / kpat_00542 | (a) same place | full length, identity 0.995 |
+
+**Follow-up on RH (not registered; the two 500 kb regions aligned to each other, `rh.{mat,pat}.fa`).** The maternal
+haplotype holds two RH genes in opposite orientation (217.99-218.05 Mb and 218.08-218.15 Mb, 0.94 identical, flanked
+by 9 kb repeats at 0.98). The paternal haplotype holds one: its sequence follows the maternal one to 218.0516 Mb and
+resumes at 218.1457 Mb, so about 94 kb with the second gene are missing, and the paternal region has no internal
+repeat. KB3781 is heterozygous for a deletion of one RH gene. The paternal gene is 0.985 / 0.978 to the two maternal
+genes, far below an ordinary counterpart (median 0.997).
+
+## Answer to the open point
+- **HLA class I: a real difference.** The two haplotypes carry alleles too diverged to align base by base at this
+  setting; the reads of the maternal copy fit another paternal HLA gene at least as well as its positional counterpart.
+- **RHCE / RHD: a real difference, and a missing model on top.** The haplotypes differ in copy number (two genes
+  against one). The paternal gene's reads land on the second maternal gene, which has no copy model: the model is
+  missing, but no one-to-one counterpart exists either.
+- **ASAH2: gene models / placement.** The sequence is there at 0.995; row 2084 already called it construction.
+My predictions: HLA (c) was wrong in letter, right in kind; RH (b) was wrong (I expected only a missing model).
+Limit: one animal, three families, verdicts on copies picked because their reads failed. `asm5` does not align
+sequences more than a few percent apart, so "none" means diverged or absent, not absent.
