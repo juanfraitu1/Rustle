@@ -15,7 +15,7 @@ unannotated, and only 11 carry an assembled transcript. (2) Two 791-base CDY mem
   another genome (the leave-own-out rows). A whole row at or above the bar is as close to its query as annotated
   members of other genomes are to theirs, and counts as shown.
   **This is weak evidence and of the same kind as the row rule itself**: on the designed-on families it passes 217 of
-  238 whole rows and also most fragments. It says "a full-length sequence copy", not "a gene". Name and RNA support
+  240 whole rows (14 families run) and also most fragments. It says "a full-length sequence copy", not "a gene". Name and RNA support
   are reported next to it, not folded in.
 - **Graph size per connected part:** parts of the graph that share no node are measured separately, each against
   its own longest row; parts under three rows are not judged.
