@@ -30,3 +30,27 @@ Scored on the 23 X families of row 2157 against table S37 (CXorf51 from Part A);
 - B4. B2's share is not below the plain count's share on the same cells (the rule must not buy reach with surplus).
 Predicted: B1 rises but stays under 0.90 (GAGE and TMSB15 are short without candidates); B2 about 0.75, fails;
 B4 holds narrowly. If B4 fails the rule is closed; if B1 to B3 fail but B4 holds it stays a listed option for the user.
+
+## Result (2026-12-05, job 4552858, `r2160_short_queries/t_*`, `score_b.sh`)
+**Part A: all three claims hold; the floor repair stays in `rows_of`.**
+- A1 holds. CXorf51 rows in the apes: bonobo 3, chimpanzee 2, gorilla 2, orangutans 1 and 1, equal to the published
+  count in all five cells. My prediction was wrong on the kind: the ape annotations name a gene there, so the rows
+  are confirmed `whole` rows and are counted (identity 0.95 to 0.99).
+- A2 holds. Reach before -> after: H3C 0 -> 3 of 4, VCY 2 -> 13 of 14, CXorf51 0 of 2 (human-only genes, no other
+  genome can reach them), MT1 4 of 10, PF4 16 of 17, BEX 30 of 30 unchanged. Rows holding two members: 0 of 176.
+  So the zero reach of H3C in row 2155 was this fault, not "human-only members" as I wrote there.
+- A3 holds. TEX28: identical rows.
+- Side effect: more listed rows that are not counted (VCY fragments 4 -> 40 and 6 candidates; H3C 14 candidates).
+- Not rerun: the other tables of rows 2155 / 2157. Only families with genes under 1,250 bases can change.
+
+**Part B: B1 to B3 fail, B4 holds; not adopted, a listed option.** 23 X families, 138 cells.
+
+| count | not below (0.90) | close (0.80) | Spearman (0.80) |
+|---|---|---|---|
+| member + whole (with the Part A table of CXorf51) | 109 (0.790) | 103 (0.746) | 0.757 |
+| + candidates at identity >= 0.95 | 114 (0.826) | 103 (0.746) | 0.766 |
+
+Five more cells reach the published count and none is lost, but the bars stay out of reach: the bonobo SPANX
+candidates (27, published 33) are mostly under 0.95, and GAGE and TMSB15 are short without any candidate.
+The with-candidates score was printed once before the CXorf51 table existed (0.783 / 0.717 / 0.752); the rule was
+registered before that and was not changed.

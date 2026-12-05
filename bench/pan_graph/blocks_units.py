@@ -163,11 +163,11 @@ def unit(sp, ages, out, anchor='MAPKBP1', partners=('SPTBN5',)):
     full = sum(all(u[2][f] for f in partners) for u in U)
     print(f'{anchor} + {",".join(partners)}: units {len(U)} (with every partner {full}); graph {s["graph_bp"]} bp, longest unit {s["longest_locus"]} bp, ratio {s["graph_bp"] / s["longest_locus"]:.2f} (bar 1.5); junctions {s["junctions"]}; human frames (aa) {ref}')
 
-def rows_of(paf):                                               # alignments of one query -> [(contig, strand, [(ts, te, qs, qe, matches, columns)])]
+def rows_of(paf):                                               # alignments of one query -> [(contig, strand, [(ts, te, qs, qe, matches, columns)])]; floor relative to the query since row 2160 (a gene under MINALN could never give a row)
     H = collections.defaultdict(list)
     for l in (open(paf) if isinstance(paf, str) else paf):
         c = l.split('\t')
-        if int(c[10]) >= MINALN: H[c[5], c[4]].append((int(c[7]), int(c[8]), int(c[2]), int(c[3]), int(c[9]), int(c[10])))
+        if int(c[10]) >= min(MINALN, 0.8 * int(c[1])): H[c[5], c[4]].append((int(c[7]), int(c[8]), int(c[2]), int(c[3]), int(c[9]), int(c[10])))
     out = []
     for (ctg, st), v in sorted(H.items()):
         row = None
@@ -638,6 +638,7 @@ def selftest():
         L = lambda ts, te, qs, qe, st='+': '\t'.join(map(str, ['q', 9000, qs, qe, st, 'c', 10**7, ts, te, qe - qs - 10, qe - qs, 60])) + '\n'
         f.write(L(100, 5100, 0, 5000) + L(5200, 9200, 5000, 9000) + L(20000, 25000, 0, 5000) + L(26000, 30000, 5000, 9000) + L(900000, 904000, 5000, 9000) + L(40000, 40500, 0, 500)); f.flush()
         R = rows_of(f.name); assert [(len(h), h[0][0]) for _, _, h in R] == [(2, 100), (2, 20000), (1, 900000)], R
+    P_ = lambda n: ['\t'.join(map(str, ['s', 640, 0, n, '+', 'c', 10**7, 0, n, n, n, 60])) + '\n']; assert len(rows_of(P_(600))) == 1 and not rows_of(P_(400))   # row 2160: short query
     sh, iv = cell(R[0][2], '+', [(1000, 2000), (6000, 7000)]); assert sh == 1 and iv == (1100, 7200), (sh, iv)
     assert cell(R[2][2], '+', [(1000, 2000), (6000, 7000)])[0] == 0.5 and half_in((0, 10), (5, 100)) and not half_in((0, 10), (6, 100))
     assert [c[2] for c in pick([(900, 'c', 0, 10000), (800, 'c', 6000, 9000), (700, 'c', 9000, 20000), (950, 'd', 0, 100)])] == [0, 0, 9000]   # the short one inside the first is dropped
