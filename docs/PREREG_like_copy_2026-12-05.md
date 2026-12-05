@@ -67,3 +67,19 @@ the family holds two gene kinds (CGB and LHB), which may be why it does not fold
 ## Design families under the form (2026-12-05, job 4550642, `r2153_member_support/seen_g_*`; design data, not a test)
 ARHGAP11 1.43 (was 1.59), 29 of 29 transcripts. GOLGA2P 1.68 (was 2.48), 28 of 28 transcripts: still above the bar.
 With CGB (1.59) that makes two recent expansions the form does not bring under 1.5.
+
+## Correction (2026-12-05, rerun `r2155_like_copy/fix_*`, job 4552443)
+The job scripts of this row read the panel without `read -r`, so the name expressions lost their backslashes
+(`\bCGB\d` arrived as `bCGBd`) and matched nothing: every `whole` row was labelled `candidate`. Rerun with the
+expressions intact and no switches (the new default, below).
+- Unchanged: M1 902 of 991 (0.910), M2 1 of 3,539, M3 all member transcripts, M4 27 of 991, M6 66 of 1,057.
+- Changed: 36 of the 1,649 rows first labelled `candidate` are confirmed `whole` rows and are counted (1,613 remain).
+- Graph sizes with those rows in: MAGED4 1.02, TMEM185 1.04 / 1.26, DDX11L 1.05 (was 1.07), RSPH10B 1.10,
+  TEX28 1.14, ABCC6P 1.04, FAM41 1.47 (was 1.33), CGB 1.59 (as before). The design families ARHGAP11 and GOLGA2P
+  were not rerun.
+
+## User rulings (2026-12-05)
+1. Candidate rows stay listed, not counted.
+2. The form `@clean@units@own@host@mutual` is the default of `famrows`; `FAMILY@plain` gives the old behaviour.
+3. CGB and GOLGA2P are accepted as named exceptions to the size bar.
+4. Fusion partners stay flagged; a protein-coding count is printed beside the copy count.

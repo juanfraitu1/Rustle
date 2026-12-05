@@ -53,3 +53,8 @@ Reading: no second published per-copy truth is on disk. Criterion 3 of the goal 
   row over two gene models (4.9 kb) extend elsewhere and lie inside at most 4 other rows. The graph is the union of
   these different flanks, so it exceeds 1.5 x the longest row although every core folds. This is a property of `@own`
   (rows = annotated spans), not of the member rule. No fix tried.
+
+## Correction (2026-12-05, `r2156_yoo_copies/result_fix.txt`)
+The tables of row 2155 had lost their confirmed `whole` rows to a job-script fault (see the correction in
+`PREREG_like_copy_2026-12-05.md`). On the rerun tables: T1 31 of 39 (0.795), T2 58 of 90 (0.644). Both still fail
+and the reading stands: sheets 35 and 40 are not a per-copy truth.

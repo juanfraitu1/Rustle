@@ -70,3 +70,12 @@ to end in four species, four blocks in gorilla) and translated every copy's ends
 Reading: per copy, the table finds the published Y copies where the family has members in the apes (0.93) and
 fails where it has none (BPY2, PRY, VCY); it also counts many rows the paper does not list. Whether those extra
 rows are pseudogene copies the paper leaves out or not copies at all is not known.
+
+## Correction (2026-12-05, rerun `r2157_makova_counts/fix_*`, job 4552442)
+The first run lost the backslashes of the name expressions (panel read without `read -r`), so confirmed `whole`
+rows were labelled `candidate` and not counted. Rerun: C1 135 of 176 (0.767), C2 118 of 176 (0.670), C3 0.787.
+All three fail; C3, which held at 0.800, now falls just short. Counted `whole` rows raise some cells towards the
+published count (human: GAGE 5 -> 21 of 26, CT47A 4 -> 9 of 9; bonobo: SPANX 3 -> 8 of 11) and push others past
+it (human RBMY 10 -> 17 of 6, TSPY 46 -> 50 of 44; XAGE in several species). Most of the change is in human, where
+the second annotation (GENCODE) confirms rows. The Y copy-by-copy look is unchanged on the rerun tables (no confirmed whole rows on the
+five ape Y): 224 of 241 on a counted row, 15 candidate, 8 fragment, 14 no row.

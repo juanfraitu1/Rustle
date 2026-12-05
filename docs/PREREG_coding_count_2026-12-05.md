@@ -40,3 +40,9 @@ No. Of 147 candidate rows on the five ape Y, 15 lie on a published copy. Identit
 The BPY2 candidates of the African apes are whole rows at 0.97 identity over an unnamed gene (chimpanzee: an
 uncharacterized lncRNA); the orangutan BPY2 candidates (0.83, not published) fall below. This agrees with row 2146:
 "shown by sequence" is weak evidence. No candidate rule is proposed from this.
+
+## Correction (2026-12-05, rerun tables of row 2157)
+Same job-script fault as row 2157. On the rerun tables: X K1 99 of 138 (0.717), K2 103 of 138 (0.746), K3 0.776;
+all fail. Y protein-coding count: not below 24 of 38, close 29 of 38 (0.763), Spearman 0.927. The identity look
+among Y candidates is unchanged (AUC 0.748). By the user's word of 2026-12-05 `famrows` prints the protein-coding
+count beside the copy count; it is a second column, not the copy count.

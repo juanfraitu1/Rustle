@@ -68,3 +68,8 @@ member definition: it is not adopted and stays an opt-in switch. Size bar over a
 any form: 13 of 17 (fails GOLGA2P, ARHGAP11, CGB, FAM41).
 Not checked: why CGB is 1.99 (LHB / CGB genes of different length in one part is the guess); the one APOBEC3
 member without a row; why VCY is reached 2 of 13.
+
+## Correction (2026-12-05)
+The job script of this row read the panel without `read -r`; the name expressions lost their backslashes and matched
+nothing, so every `whole` row was labelled `candidate`. Candidate and counted-row figures here are off by the
+confirmed whole rows; reach, two-member rows, left-out and set-aside figures are unaffected. Not rerun (rule not adopted).
