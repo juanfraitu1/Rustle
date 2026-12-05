@@ -37,3 +37,34 @@ the same form and `@blank` (design data since ruling 3, so not a claim).
 Predicted: S2, S3 hold. S1 uncertain: setting members aside removes queries, and on GOLGA2P that cut reach. S4
 uncertain. S5 holds in at least five of six, so as written it is uncertain; CGB (76 members, LHB / CGB cluster) is
 the likeliest to break.
+
+## Result (2026-12-05, job 4550354, workspace `r2153_member_support/`)
+| Claim | Measured | Outcome |
+|---|---|---|
+| S1 supported members reached without their own genome | 452 of 497 (0.909); VCY 2 of 13, FAM41 0 of 3, EIF3C 0 of 2 | holds, narrowly |
+| S2 rows with two members | 0 of 1,663 | holds |
+| S3 member transcripts as paths, every graph | 34 of 35 graphs at 1.000; APOBEC3 76 of 77 (0.987, one member without a row) | FAILS (one graph) |
+| S4 supported members left out of the graph | 24 of 497 (0.048), all 24 are host gene models | holds, narrowly |
+| S5 graph part <= 1.5 x longest row, six strict recent expansions | DDX11L 1.06, RSPH10B 1.10, TEX28 1.12, ABCC6P 1.02 pass; CGB 1.99, FAM41 1.54 fail | FAILS (4 of 6) |
+
+Predictions: S2 right; S3 wrong; S1 and S4, called uncertain, hold; S5 wrong (said at least five of six; CGB did
+break as flagged, FAM41 was not expected).
+
+**The support rule sets aside too much.** 186 of 683 listed members lose support (0.27; 0.15 on the design
+families): FAM41 23 of 26, ANKRD30B 32 of 43, TRIM73 10 of 13, EIF3C 8 of 10. FAM41 is left with 3 members and its
+graph (three rows, 1.54) is no longer the family.
+
+**Yoo (design data, `@blank`): the rule removes copies Yoo lists.** Matched 92 of 104 (0.885, under the 0.90 bar;
+98 of 104 without `@support`); six of the misses are rows the rule turned into `partner` (gorilla DOK7 four,
+chimpanzee SPTBN5 two). Extra rows fall to 15 of 123 (0.122). So `@support` buys fewer extra rows at the price of
+losing published copies: the mutual half cover of transcripts fails for real copies whose gene model is short or
+split, and the name clause does not rescue them because RefSeq calls them LOC genes.
+
+Other families over 1.5 outside S5 (not strict recent expansions): APOBEC3 2.35, CYP2D 2.18, TRIM43 1.77,
+ANKRD30B 1.77, FAM27 1.76. Candidates 569 (FAM27 439). Hosts 24 (CGB 6).
+
+Reading: `@host` behaves (24 hosts, 0.048, reach and transcripts intact). `@support` in this form is not a sensible
+member definition: it is not adopted and stays an opt-in switch. Size bar over all unseen strict recent expansions,
+any form: 13 of 17 (fails GOLGA2P, ARHGAP11, CGB, FAM41).
+Not checked: why CGB is 1.99 (LHB / CGB genes of different length in one part is the guess); the one APOBEC3
+member without a row; why VCY is reached 2 of 13.
