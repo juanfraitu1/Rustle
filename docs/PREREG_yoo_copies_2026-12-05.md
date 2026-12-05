@@ -46,4 +46,10 @@ Reading: no second published per-copy truth is on disk. Criterion 3 of the goal 
 - **UGT1A:** one locus per genome whose genes share exons (alternative first exons). `@clean` sets the nested gene
   models aside and one row of 70 to 140 kb per genome remains: six rows, correct for a single complex locus.
 - **CGB (1.59 x):** 69 counted rows of 0.9 to 3.9 kb, median 1.4 kb; the genes are CGB, LHB and 68 unnamed LOC models.
-  The graph (7.8 kb) is 5.8 x the median copy. Not resolved.
+  The graph (7.8 kb) is 5.8 x the median copy.
+  Cause, from aligning the 69 rows to each other (asm20; "inside" = half of the row covered by the other row): the
+  rows share a core of about 1.3 kb but are annotated spans of unequal extent. 48 rows are the core alone; 17 gorilla
+  rows are 3.2 kb (core plus 1.9 kb on one side) and lie inside each other only; human CGB7 (3.5 kb) and one orangutan
+  row over two gene models (4.9 kb) extend elsewhere and lie inside at most 4 other rows. The graph is the union of
+  these different flanks, so it exceeds 1.5 x the longest row although every core folds. This is a property of `@own`
+  (rows = annotated spans), not of the member rule. No fix tried.
