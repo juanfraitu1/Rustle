@@ -22,3 +22,22 @@ Predicted: K1 holds (about 0.9; pseudogene families GOLGA2P and REXO1L may pull 
 candidates are REXO1L array units, and if CAT lifts REXO1L models onto them K2 fails outright.
 
 If K2 fails, the reading is that many candidates are gene-like copies and "listed, not counted" undercounts.
+
+## Result (2026-12-05, `r2151_cat_support/result.txt`)
+| Claim | Measured | Outcome |
+|---|---|---|
+| K1 member rows CAT-supported >= 0.80 | 222 of 501 (0.443) | FAILS |
+| K2 candidate share <= half the member share | 70 of 1,886 (0.037) against 0.443 | holds by the letter, VOID because K1 fails |
+
+Prediction for K1 wrong (said about 0.9). The measure does not work: CAT has no exon on any member row of REXO1L
+(0 of 121) or XKRY (0 of 8) and on few of FRG1 (15 of 84), TPTE (16 of 53), GOLGA2P (8 of 23). K2's low share is
+REXO1L (0 of 1,668 candidates), where CAT is silent on members too, so it says nothing about the candidate rule.
+
+Seen after the run, not a claim: in the seven families with candidates where CAT supports at least one member row,
+candidates are supported 70 of 157 (0.446) against member rows 113 of 228 (0.496). There the candidate rows look
+as gene-like to CAT as the members do (GOLGA2P 47 of 84 candidates against 8 of 23 members, PKD1P 8 of 15 against
+35 of 43). This points to "listed, not counted" undercounting copies in such families; it does not show family
+identity, because CAT has no names here.
+
+Other kinds, pooled: whole 7 of 20, piece 17 of 50, fragment 235 of 544, partner 0 of 8.
+Not checked: CAT files with gene names (would allow a family test); why CAT is silent on REXO1L, XKRY.
