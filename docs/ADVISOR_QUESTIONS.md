@@ -228,6 +228,22 @@ tissue: a family silent in testis is seen by neither rule. (6) The age figure is
 Not built: protein as a family rule (rows 1589, 1590, 1480 closed). Built, opt-in: stage `proteins` (CDS lines,
 protein and `frame_source` per transcript under its own id).
 
+### N25. "Which family figure do we quote, and what does it rest on?" (rows 2104-2119 and 2131, 2026-12-04/05; `docs/PREREG_headline_and_edge_rule_2026-12-04.md`, `docs/PREREG_exon_share_threshold_2026-12-04.md`, `docs/PREREG_hg002_good_seeding_2026-12-04.md`, `docs/PREREG_seeding_cutoff_2026-12-04.md`, `docs/PREREG_family_wide_seeding_2026-12-04.md`)
+Short answer: today's figures are lower than the ones I quoted before, and every large movement is one family.
+- **Today (row 2104, pair precision / recall):** A119b 0.848 / 0.763, HG002 0.749 / 0.425, WTC11 0.71-0.74 / 0.45-0.50,
+  gorillas 0.28 / 0.44-0.52.
+- **Why HG002 dropped from 0.912 / 0.734:** the main assembly now seeds at 0.99, not 0.98. The whole difference is the
+  USP17L array on chr4 (486 of 528 pairs), which about 26 reads carry (rows 2114, 2119).
+- **Why A119b moves with the seeding pool:** TSPY and other testis arrays (row 2105).
+- **Edge rule:** dropping exon sharing raises recall to 0.62-0.66 but costs 0.20-0.31 precision on humans (row 2105). No
+  threshold between 0.5 and 0 is better on A119b; the first step down merges GOLGA6L into GOLGA8 (row 2109). Gorillas
+  gain recall down to 0.1 without losing precision (descriptive only).
+- **Wider seeding for the family stage only (row 2131):** FAILS its bar. It recovers USP17L on HG002 and TSPY on A119b,
+  does nothing on WTC11, and adds false pairs on KB3781. The main assembly stayed byte-identical.
+Honest limits: pair counts grow with the square of family size, so one array can carry a headline; I report every
+figure also without the largest family. HG002 was not blind in rows 2119 and 2131. Open, my call to make: which
+headline to quote, and whether the 0.99 seeding stays.
+
 ### Not answered yet (say so)
 1. (answered 2026-11-25: the `ms` pool did not confirm, N2.) 2. Alleles against copies without the individual's genome. 3. The 15% of recurrent sequences in neither haplotype; X:62.25 Mb on KB3781. 4. Labels on real samples (no truth). 5. A sample that lacks or gains a copy, on planted reads. (On real data, gains: N20, HG002 only.) 6. Strongly supported non-canonical junctions (GOLGA6L2 / GOLGA8Q). 7. Member discovery on real data (0.23 pair precision).
 
