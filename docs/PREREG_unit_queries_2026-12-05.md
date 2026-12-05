@@ -37,3 +37,33 @@ Predicted: U1, U2, U3 hold; U3s FAILS (names confirmed 0.38 on the seen families
 ## Limits
 A family with more than 400 counted rows gets no graph (reported as not built). TSPY sits on the Y chromosome;
 genomes without a Y contribute no rows. Class labels come from row 2082 and are not re-derived.
+
+## Result (job 4549399; graphs rebuilt on the login node after a crash in the print line, `r2132_unit_queries/`)
+
+| family | members | reached | rows | two members (default -> @units) | whole rows named / can speak | transcripts as paths | graph / longest row |
+|---|---|---|---|---|---|---|---|
+| SSX | 81 | 77 | 121 | 8 -> 3 | 11 / 13 | 284 of 289 | 1.59 |
+| SPANX | 35 | 32 | 101 | 2 -> 0 | 40 / 40 | 39 of 40 | 1.38 |
+| FOXD4 | 41 | 39 | 73 | 0 -> 0 | 0 / 0 | 63 of 63 | 1.58 |
+| TRIM49 | 184 | 180 | 182 | 21 -> 21 | 6 / 10 | 243 of 243 | 2.44 |
+| PSG | 70 | 68 | 69 | 22 -> 19 | 0 / 0 | 187 of 187 | 0.45 |
+| MAGEA | 98 | 92 | 103 | 12 -> 12 | 10 / 14 | 266 of 266 | 3.86 |
+| TSPY | 183 | 181 | 250 | 1 -> 1 | 6 / 7 | 345 of 345 | 1.75 |
+
+- **U1 HOLDS:** 669 of 692 (0.967). No fusion partner flagged in any of the seven.
+- **U2 FAILS** (predicted to hold): 56 of 899 (0.062); the default has 66 of 900. `@units` took four models out
+  (PSG 2, SPANX 1, SSX 1). Of the remaining joined rows, 41 of 55 looked at come from a query more than twice as
+  long as the members in the row: a gene model over neighbouring genes (TRIM49 over TRIM49B + TRIM64C on opposite
+  strands; an orangutan PSG model of 106 kb over PSG6 + PSG7). The rule misses them because a short member aligns
+  to the long model in pieces, none covering half of it.
+- **U3 HOLDS:** 215 of 251 (0.857). **U3s HOLDS** (predicted to fail): 72 of 84 (0.857); without the strand rule 73
+  of 84. Names confirm here where they did not in row 2124 (14 of 48): SPANX alone is 40 of 40.
+- **U4 FAILS** (as predicted): SPANX 0.975, SSX 0.983; all missing transcripts belong to members without a row.
+- **U5 FAILS** (predicted to hold): TSPY is the only strict recent expansion (92 of 102 classed copies specific);
+  graph 68 kb against a longest row of 39 kb, 1.75.
+
+**Reading.** Reach, the set-aside share and, on this panel, name confirmation hold. Two things do not: rows joined
+by long gene models, and the graph bars. Both trace to the same cause: the final table lets a query from another
+genome decide the row at a place where the genome's own annotation already says where the copies are.
+Next (row 2133): in the final table a genome's own members keep their own places first; the reach claim stays
+leave-own-out.
