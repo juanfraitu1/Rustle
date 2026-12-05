@@ -19,7 +19,12 @@ Reads with no rival locus are CLEAR and are not listed.
 
 OUT_PREFIX.read_class.tsv.gz   read, class, primary_locus, identical_loci, different_loci
 OUT_PREFIX.read_class.loci.tsv locus, reads_shared (reads with an identical locus), reads_contested (reads with a different
-                               locus); a shared_contested read counts in both; counted at the primary's locus"""
+                               locus); a shared_contested read counts in both; counted at the primary's locus
+--placed PREFIX.placed (the tables of stage `placed`; register 2154): the same two tables also say which reads sit on a
+sequence the reference lacks at their locus. Column placed_sequence = PLACED_i:call (apart / pulls_locus / alone) for a
+read whose primary, aligned again, is on that sequence ahead of the genome; such a read with no near-tied rival is listed
+with class `clear`. Loci table: reads_on_placed. A mark beside the class, never a class of its own (a contested read can
+carry it). The sequence is a copy OR an allele the reference lacks; `apart` is not a proof of a copy."""
 import sys, os, re, gzip, argparse, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eq_classes as E
@@ -63,15 +68,32 @@ def classify(recs):
     if not same and not diff: return None
     return ('shared_contested' if same and diff else 'contested' if diff else 'shared'), pl, same, diff
 
-def loci_of(gtf):
-    """-> {gene_id: (chrom, start0, end)}"""
-    L = {}
+def load_placed(prefix):
+    """-> {read: (contig:call, locus)} for the reads ON a placed sequence (ms lead > 0), from PREFIX.tsv and PREFIX.reads.tsv.gz"""
+    with open(prefix + '.tsv') as f:
+        h = f.readline().rstrip('\n').split('\t'); info = {x[0]: (x[h.index('call')], x[h.index('locus')]) for x in (l.rstrip('\n').split('\t') for l in f)}
+    on = {}
+    with gzip.open(prefix + '.reads.tsv.gz', 'rt') as f:
+        f.readline()
+        for l in f:
+            q, c, lead = l.rstrip('\n').split('\t')
+            if c in info and lead.lstrip('-').isdigit() and int(lead) > 0: on[q] = (f'{c}:{info[c][0]}', info[c][1])
+    return on
+
+def loci_of(gtf, attr=None):
+    """-> {gene_id: (chrom, start0, end)} from the exon lines; with attr also the value of that attribute on the gene's
+    lines: {gene_id: [chrom, start0, end, value or None]} (the one reader of locus spans: psv_labels, place_reassign)"""
+    L = {}; A = {}
     for l in open(gtf):
         f = l.split('\t')
-        if len(f) < 9 or f[2] != 'exon': continue
-        g = re.search(r'gene_id "([^"]+)"', f[8]).group(1); s, e = int(f[3]) - 1, int(f[4])
-        x = L.get(g); L[g] = (f[0], min(s, x[1]) if x else s, max(e, x[2]) if x else e)
-    return L
+        if len(f) < 9 or f[2] not in ('exon', 'transcript'): continue
+        g = re.search(r'gene_id "([^"]+)"', f[8]).group(1)
+        if attr:
+            m = re.search(attr + ' "([^"]+)"', f[8])
+            if m: A[g] = m.group(1)
+        if f[2] != 'exon': continue
+        s, e = int(f[3]) - 1, int(f[4]); x = L.get(g); L[g] = (f[0], min(s, x[1]) if x else s, max(e, x[2]) if x else e)
+    return L if attr is None else {g: [*v, A.get(g)] for g, v in L.items()}
 
 def fetch(job):
     """one locus: per wanted read its best-`ms` record there -> {read: (ms, is_primary, shape)}; a primary wins over a secondary"""
@@ -88,7 +110,7 @@ def fetch(job):
         best[q] = (ms, pri, shape(r.cigartuples, r.is_reverse))
     return g, best
 
-def main(gtf, bam, ties, out, threads):
+def main(gtf, bam, ties, out, threads, placed=None):
     from multiprocessing import Pool
     check_eqx(bam)
     global GEX, IDX
@@ -109,18 +131,23 @@ def main(gtf, bam, ties, out, threads):
         for g, best in P.imap_unordered(fetch, jobs):
             for q, v in best.items(): R[q][g] = v
     n = collections.Counter(); per = collections.defaultdict(collections.Counter)
+    on = load_placed(placed) if placed else {}; col = (lambda q: '\t' + on[q][0] if q in on else '\t.') if placed else (lambda q: '')
+    for q, (_, g) in on.items(): per[g]['placed'] += 1
     with gzip.open(out + '.read_class.tsv.gz.tmp', 'wt') as w:
-        w.write('read\tclass\tprimary_locus\tidentical_loci\tdifferent_loci\n')
-        for q in sorted(R):
-            k = classify(R[q])
-            if k is None: n['primary on no listed locus, or no rival within the band'] += 1; continue
-            c, pl, same, diff = k; n[c] += 1; per[pl]['shared'] += bool(same); per[pl]['contested'] += bool(diff)
-            w.write(f'{q}\t{c}\t{pl}\t{",".join(same) or "."}\t{",".join(diff) or "."}\n')
+        w.write('read\tclass\tprimary_locus\tidentical_loci\tdifferent_loci' + ('\tplaced_sequence' if placed else '') + '\n')
+        for q in sorted(set(R) | set(on)):
+            k = classify(R[q]) if q in R else None
+            if k is None:
+                if q in R: n['primary on no listed locus, or no rival within the band'] += 1
+                if q in on: n['clear, on a placed sequence'] += 1; w.write(f'{q}\tclear\t{on[q][1]}\t.\t.{col(q)}\n')
+                continue
+            c, pl, same, diff = k; n[c] += 1; per[pl]['shared'] += bool(same); per[pl]['contested'] += bool(diff); n['tied, on a placed sequence'] += q in on
+            w.write(f'{q}\t{c}\t{pl}\t{",".join(same) or "."}\t{",".join(diff) or "."}{col(q)}\n')
     with open(out + '.read_class.loci.tsv.tmp', 'w') as w:
-        w.write('locus\treads_shared\treads_contested\n')
-        for g in sorted(per): w.write(f'{g}\t{per[g]["shared"]}\t{per[g]["contested"]}\n')
+        w.write('locus\treads_shared\treads_contested' + ('\treads_on_placed' if placed else '') + '\n')
+        for g in sorted(per): w.write(f'{g}\t{per[g]["shared"]}\t{per[g]["contested"]}' + (f'\t{per[g]["placed"]}' if placed else '') + '\n')
     for x in ('.read_class.tsv.gz', '.read_class.loci.tsv'): os.replace(out + x + '.tmp', out + x)
-    print(f'read_class: {len(R)} reads at two or more loci: shared {n["shared"]}, contested {n["contested"]}, shared_contested {n["shared_contested"]}, not classed {n["primary on no listed locus, or no rival within the band"]} -> {out}.read_class.tsv.gz')
+    print(f'read_class: {len(R)} reads at two or more loci: shared {n["shared"]}, contested {n["contested"]}, shared_contested {n["shared_contested"]}, not classed {n["primary on no listed locus, or no rival within the band"]}' + (f'; on a placed sequence {len(on)} (clear {n["clear, on a placed sequence"]}, tied {n["tied, on a placed sequence"]})' if placed else '') + f' -> {out}.read_class.tsv.gz')
 
 def selftest():
     f, r = False, True
@@ -133,9 +160,14 @@ def selftest():
     assert classify({'A': (100, True, a), 'B': (100, False, c), 'C': (93, False, b)}) == ('shared_contested', 'A', ['B'], ['C'])
     assert classify({'A': (100, True, a), 'B': (80, False, b)}) is None and classify({'B': (80, False, b)}) is None   # out of the band; no primary on a locus
     assert no_eqx([((0, 50), (3, 100), (0, 20))]) and not no_eqx([((7, 50), (8, 1))]) and not no_eqx([((4, 5), (7, 9))]) and not no_eqx([])
+    import tempfile
+    d = tempfile.mkdtemp(); p = os.path.join(d, 'x.placed')
+    open(p + '.tsv', 'w').write('contig\tlocus\tcall\nPLACED_0\tL1\tapart\n')
+    with gzip.open(p + '.reads.tsv.gz', 'wt') as w: w.write('read\tcontig\tms_lead\nr1\tPLACED_0\t12\nr2\tPLACED_0\t0\nr3\tPLACED_0\tNone\nr4\tPLACED_9\t5\n')
+    assert load_placed(p) == {'r1': ('PLACED_0:apart', 'L1')}      # a tie with the genome, no alignment there, an unknown sequence: not on it
     print('read_class selftest ok')
 
 if __name__ == '__main__':
     if '--selftest' in sys.argv: selftest(); sys.exit(0)
-    ap = argparse.ArgumentParser(); ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('ties'); ap.add_argument('out'); ap.add_argument('--threads', type=int, default=8)
-    a = ap.parse_args(); main(a.gtf, a.bam, a.ties, a.out, a.threads)
+    ap = argparse.ArgumentParser(); ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('ties'); ap.add_argument('out'); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--placed', metavar='PREFIX.placed', help='the tables of stage `placed`: mark the reads on a sequence the reference lacks')
+    a = ap.parse_args(); main(a.gtf, a.bam, a.ties, a.out, a.threads, a.placed)

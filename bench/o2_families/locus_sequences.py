@@ -74,7 +74,7 @@ def _isoform(job):
     lengths) -> [(isoform, reads, pattern, dump line)], editing lines"""
     import pysam
     g, ci, c, sub, mult = job; a, meta = _G['a'], _G['meta']; seqs = []; edited = []
-    cs, _, _ = R.decide(sub, mult, a.alpha, 5, 'fold', None, None, 1000)
+    cs, _, _ = R.decide(sub, mult, a.alpha, 5, 1000)
     if a.editing and cs:
         F = _G.get('F') or _G.setdefault('F', pysam.FastaFile(a.fasta))
         cs, ed = R.fold_edited(cs, R.ag_keys(cs, lambda p: F.fetch(c, p, p + 1).upper(), meta[g][3] == '-', a.editing_change), a.editing)
@@ -100,19 +100,14 @@ def _contig(c):
         if (c, s) not in idx: idx[(c, s)] = ([x for x, _, _ in E.G_GEX[(c, s)]], max(e - x for x, e, _ in E.G_GEX[(c, s)]))
         ov = E.overlap_genes([(x + 1, e) for x, e in r.get_blocks()], E.G_GEX[(c, s)], *idx[(c, s)])
         if not ov: continue
-        g = max(ov, key=lambda k: (ov[k], k))
+        g = E.pick_locus(r, ov)          # the tie table's rule (junctions first, then bases; RUSTLE_LOCUS_BY_JUNCTIONS=0 = bases alone, the rule of rows 1983-2083)
         if not r.is_secondary: prim[g].append(q)
         if q not in reads[g] or r.query_alignment_length > ln[(g, q)]: reads[g][q] = (*R.variants(r), R.introns(r)); ln[(g, q)] = r.query_alignment_length
     F = pysam.FastaFile(a.fasta); res = {}; later = []; t1 = time.time()
     for g in sorted(reads):
         rd = reads[g]; mult = {}; seqs = []; edited = []; tg = time.time()
         if len(rd) < a.min_seq_reads: continue
-        for x in {x for v in rd.values() for x in v[0] if x[1] in 'ID'}:          # homopolymer length at each indel, as recurrence_test._collect_group
-            seq = F.fetch(c, max(0, x[0] - 20), x[0] + 21).upper(); i = min(20, x[0]); b = seq[i] if i < len(seq) else 'N'; u = 1; j = i + 1
-            while j < len(seq) and seq[j] == b: u += 1; j += 1
-            j = i - 1
-            while j >= 0 and seq[j] == b: u += 1; j -= 1
-            mult[x] = u
+        for x in {x for v in rd.values() for x in v[0] if x[1] in 'ID'}: mult[x] = R.homopolymer(F, c, x[0])
         iso, _ = R.by_isoform({q: v[2] for q, v in rd.items()}); ti = time.time() - tg
         for ci, ch in enumerate(sorted(iso), 1):
             sub = {q: rd[q][:2] for q in iso[ch]}

@@ -95,7 +95,7 @@ def main():
         sys.argv = ['place_reassign.py', 'reps', calls, gtf, bam, os.devnull, out] + genome; import place_reassign; place_reassign.main(); return
     import pysam, place_reassign as P
     calls, gtf, bam, reps, new, out = a.args
-    C = list(csv.DictReader(open(calls), delimiter='\t')); sp = P.loci_spans(gtf, {r['locus'] for r in C}); LR = P.locus_reads(bam, sp)
+    C = list(csv.DictReader(open(calls), delimiter='\t')); sp = P.loci_spans(gtf, {r['locus'] for r in C}); LR = P.locus_reads(bam, sp, names=True)
     R = {r['contig']: r for r in csv.DictReader(open(reps), delimiter='\t')}; MS, prim = P.read_places(new); sibs = collections.defaultdict(set)
     for k, r in R.items(): sibs[r['locus']].add(k)
     head = ('contig', 'group', 'locus', 'representative', 'length', 'linked_sites', 'subkb', 'cluster_reads', 'on_contig', 'lead_gt10', 'locus_other_reads', 'other_on_contig', 'pull', 'call')

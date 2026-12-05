@@ -89,7 +89,9 @@
 #             in no base, indel or intron position (same CIGAR in read orientation): the read belongs to every such place.
 #             `contested` = a near-tied place that differs: the primary is kept and the read is marked; on HG002 the primary
 #             is right about 7 times in 10 there and no re-ranking rule did better (rows 2089, 2090). Reads not listed are
-#             clear. Report columns: reads_shared, reads_contested, in_array (another copy of the family within 2 Mb: inside
+#             clear. After stage `placed` on the same prefix the table also marks the reads on a sequence the reference
+#             lacks (column placed_sequence, report column reads_on_placed; register 2154).
+#             Report columns: reads_shared, reads_contested, in_array (another copy of the family within 2 Mb: inside
 #             an array a read's unit is not a safe statement) per copy; sums and copies_in_arrays per family.
 #             RUSTLE_O2_EDITING (unset = 2 since 2026-12-01, user; 0 = off; rows 2011 / 2014-2017; with RUSTLE_O2_SEQUENCES=1): RNA-edited forms of a
 #             sequence (>= 2 A>G differences on the transcript strand, nothing else) are joined to it and their sites
@@ -2107,9 +2109,12 @@ stage_o2() {
       # RUSTLE_O2_READ_CLASS=1 (opt-in, user 2026-12-03, rows 2090 / 2091): every read with a near-tied alignment at another
       # locus is SHARED (no difference at all) or CONTESTED -> PREFIX.o2.read_class.tsv.gz, .read_class.loci.tsv and the
       # report columns reads_shared / reads_contested / in_array. Never fails the stage.
+      # When stage `placed` has run on this prefix (PREFIX.placed.tsv + .placed.reads.tsv.gz), the same tables also mark the
+      # reads on a sequence the reference lacks: column placed_sequence, report column reads_on_placed (register 2154: 96-97%
+      # of a removed copy's reads have no tie at all, so the tie classes alone cannot show them).
       rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv"
       if [ "${RUSTLE_O2_READ_CLASS:-0}" = 1 ]; then
-        if ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/read_class.py" "$OUT.o2.gtf" "$BAM" "$OUT.o2.ties.tsv.gz" "$OUT.o2" --threads "$JOB_THREADS" > "$OUT.o2.read_class.log" 2>&1; then
+        if ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/read_class.py" "$OUT.o2.gtf" "$BAM" "$OUT.o2.ties.tsv.gz" "$OUT.o2" --threads "$JOB_THREADS" $({ [ -s "$OUT.placed.tsv" ] && [ -s "$OUT.placed.reads.tsv.gz" ]; } && echo --placed "$OUT.placed") > "$OUT.o2.read_class.log" 2>&1; then
           say "o2: the read classes FAILED (see $OUT.o2.read_class.log); the report has no reads_shared / reads_contested columns"; rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv" "$OUT.o2.read_class".*.tmp
         else say "o2: $(tail -1 "$OUT.o2.read_class.log" | sed 's/ -> .*//') -> $OUT.o2.read_class.tsv.gz"; fi
       fi
@@ -2231,6 +2236,7 @@ stage_placed() {
   [ -s "$tab" ] || { echo "[rustle_pipeline] placed needs the run's score table ($OUT.molecules.tsv or $BAM.as_table.tsv)" >&2; exit 2; }
   local py=${RUSTLE_PYTHON:-python3} b=$RP_DRIVER_DIR/../bench/o2_families p=$OUT.placed d=$OUT.placed.d; mkdir -p "$d"
   local fail='{ echo "[rustle_pipeline] placed failed (see '"$p.log"'); no other product is affected" >&2; exit 1; }'
+  rm -f "$p.tsv" "$p.reads.tsv.gz"      # a run that stops below must not leave the tables of an earlier one (the read classes of `o2` take them when present)
   # the loci to search: the family copies of this run
   awk -F'\t' 'NR==FNR { if (FNR==1) { for (i=1; i<=NF; i++) if ($i=="gene_id") c=i; next } g[$c]=1; next } match($9, /gene_id "[^"]+"/) && (substr($9, RSTART+9, RLENGTH-10) in g)' "$OUT.fam.copies.tsv" "$gtf" > "$d/loci.gtf"
   [ -s "$d/loci.gtf" ] || { say "placed: no family copy of $OUT.fam.copies.tsv is in $gtf; nothing to search"; return 0; }

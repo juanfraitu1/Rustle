@@ -30,6 +30,12 @@ but it failed one of its two registered bars and is harmful on CHM13 (rows 2100,
 | 7 | Inside a tandem array a read is assigned to the array | scoring rule; column `in_array` | units of two genomes do not correspond one to one; in 5 of 12 scorable families at least 13-26% of the reads come from units the reference lacks | 2063 (hand check), 2066 |
 | 8 | A sequence that recurs in the reads and matches no copy is reported as a candidate allele or copy the reference lacks | `RUSTLE_O2_SEQUENCES=1` | on HG002, of those that could be judged, 459 are in its own genome and 98 are not; the SMN mix in 217 reads is one of its four SMN copies | 1926-1931, 2093 |
 
+Step 8 has a second, wider form since 2026-12-05 (row 2154): stage `placed` searches every read of the family loci, not
+only the tied ones, and `RUSTLE_O2_READ_CLASS=1` then marks the reads on a sequence the reference lacks beside their
+class (`placed_sequence`; report column `reads_on_placed`). Why beside and not inside the classes: of the reads of 80
+CHM13 copies set to N (two parts), 96-97% are CLEAR at the copy that absorbs them, so steps 2-4 cannot show them. The
+mark is a copy or an allele the reference lacks, not a missing copy (rows 2010, 2083).
+
 All figures in steps 2-4 and 6: HG002 Kinnex reads on CHM13, 125,509 reads scored, 3.5% of family reads left out because
 their copy's place cannot be defined. Steps 5 and 8 name their own samples.
 

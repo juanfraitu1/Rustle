@@ -62,22 +62,19 @@ def window(starts, ends, sites, pad=500):
 assert window([100] * 39 + [5], [900] * 39 + [5000], [400, 500], 10) == (90, 910) and window([], [], [400, 500], 10) == (389, 510)   # one read in forty that runs on is left out
 
 def loci_spans(gtf, want):
-    sp = {}
-    for l in open(gtf):
-        f = l.split('\t')
-        if len(f) > 8 and f[2] == 'transcript':
-            g = re.search(r'gene_id "([^"]+)"', f[8]).group(1)
-            if g in want: s = sp.get(g); sp[g] = (f[0], min(int(f[3]) - 1, s[1]) if s else int(f[3]) - 1, max(int(f[4]), s[2]) if s else int(f[4]))
-    return sp
+    """{locus: (chrom, start0, end)} of the wanted loci: read_class.loci_of, the one reader of locus spans (2026-12-05)"""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools')); from read_class import loci_of
+    return {g: v for g, v in loci_of(gtf).items() if g in want}
 
-def locus_reads(bam, sp):
-    """primaries of BAM by called locus (>= half of the aligned bases inside the locus span)"""
+def locus_reads(bam, sp, names=False):
+    """primaries of BAM by called locus (>= half of the aligned bases inside the locus span); names=True keeps no record
+    (a caller that only asks which reads: a locus with 400,000 reads otherwise holds 400,000 alignment records)"""
     import pysam
     B = pysam.AlignmentFile(bam); out = collections.defaultdict(dict)
     for g, (c, a, b) in sp.items():
         for r in B.fetch(c, a, b):
             if r.is_secondary or r.is_supplementary: continue
-            if owner(r.get_blocks(), [(a, b, g)]): out[g][r.query_name] = r
+            if owner(r.get_blocks(), [(a, b, g)]): out[g][r.query_name] = True if names else r
     return out
 
 def read_places(bam):

@@ -79,14 +79,7 @@ def labels(pairs_shared, V, NR=None):
 
 def loci_of(gtf):
     """-> {gene_id: [chrom, start0, end, em status]}"""
-    L = {}
-    for l in open(gtf):
-        f = l.split('\t')
-        if len(f) < 9 or f[2] not in ('exon', 'transcript'): continue
-        g = re.search(r'gene_id "([^"]+)"', f[8]).group(1); s = re.search(r'o2_status "([^"]+)"', f[8])
-        x = L.setdefault(g, [f[0], int(f[3]) - 1, int(f[4]), None]); x[1] = min(x[1], int(f[3]) - 1); x[2] = max(x[2], int(f[4]))
-        if s: x[3] = s.group(1)
-    return L
+    return RC.loci_of(gtf, 'o2_status')
 
 def fetch(job):
     """one locus: the record of each of its tied reads, compacted. Audit 2026-12-05: the record is picked by the rule of

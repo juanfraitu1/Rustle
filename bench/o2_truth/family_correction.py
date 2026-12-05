@@ -8,11 +8,66 @@ haplotypes judge.
         reads OUT/ref.paf (minimap2 -c --cs of exons.fa on the reference), OUT/{mat,pat}.sam (tied reads on the haplotypes)
     family_correction.py selftest
 RUN_DIR holds the pipeline's g.multicopy.gtf and g.o2.sequences.cache (the sequence test's collection)."""
-import sys, os, re, collections, pickle, multiprocessing
+import sys, os, re, math, collections, pickle, multiprocessing
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(H, '..', 'o2_families')); sys.path.insert(0, H)
-from recurrence_test import decide, by_isoform, correlation_clusters
+from recurrence_test import decide, by_isoform
 from family_columns import columns
+
+# moved here from recurrence_test.py on 2026-12-05 with its --cluster cc option removed there (register 1932: stopped)
+def site_err(err, length, x, mult):
+    """probability that a read shows (or hides) the variant x by error; IsoCon's per-variant rates with |D| = 1"""
+    ins, de, sub = err; u = mult.get(x, 1)
+    return min(0.25, (max(sub, 1) / length / 3.0) * u if x[1] == 'S' else (max(ins, 1) / length / 4.0) * u if x[1] == 'I' else (max(de, 1) / length) * u)
+
+def correlation_clusters(pat, err, length, mult, sites, rounds=10):
+    """Correlation clustering of the reads (register 1932). Nodes = reads with the same covered sites and alleles. Two nodes
+    are scored by the log-likelihood ratio of 'one sequence' against 'two sequences' over the sites both cover (agree: the
+    chance two different sequences agree there, from the allele frequency; disagree: the chance of an error in either).
+    Greedy merging of the pair of clusters with the largest positive total, then single-node moves. Reads covering no site
+    join the cluster when there is exactly one, else they are ambiguous. -> [[reads]], ambiguous reads"""
+    by = collections.defaultdict(list)
+    for q, p in pat.items(): by[(frozenset(p), tuple(sorted(p.items())))].append(q)
+    blank = [q for k, qs in by.items() if not k[0] for q in qs]
+    keys = sorted((k for k in by if k[0]), key=lambda k: (-len(by[k]), k[1]))
+    if not keys: return ([blank] if blank else []), []
+    cov = collections.Counter(); alt = collections.Counter()
+    for q, p in pat.items():
+        for x, a in p.items(): cov[x] += 1; alt[x] += a
+    f = {x: min(1 - 1e-6, max(1e-6, alt[x] / cov[x])) for x in cov}
+    n = len(keys); size = [len(by[k]) for k in keys]; P = [dict(k[1]) for k in keys]
+    E = [{x: sum(site_err(err[q], length[q], x, mult) for q in by[k]) / len(by[k]) for x in k[0]} for k in keys]
+    w = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1, n):
+            t = 0.0
+            for x in P[i].keys() & P[j].keys():
+                e = min(0.49, E[i][x] + E[j][x])
+                t += math.log((1 - e) / (f[x] ** 2 + (1 - f[x]) ** 2)) if P[i][x] == P[j][x] else math.log(e / (2 * f[x] * (1 - f[x])))
+            w[i][j] = w[j][i] = t * size[i] * size[j]
+    cl = {i: [i] for i in range(n)}; W = {i: {j: w[i][j] for j in range(n) if j != i and w[i][j] != 0.0} for i in range(n)}   # cluster-to-cluster totals, kept up to date
+    while len(cl) > 1:
+        best = max(((v, a, b) for a, d in W.items() for b, v in d.items() if a < b), key=lambda z: z[0], default=(0, 0, 0))
+        if best[0] <= 0: break
+        _, a, b = best; cl[a] += cl.pop(b)
+        for c, v in W.pop(b).items():
+            if c == a: continue
+            W[a][c] = W[a].get(c, 0.0) + v; W[c][a] = W[a][c]; W[c].pop(b, None)
+        W[a].pop(b, None)
+    cl = list(cl.values())
+    for _ in range(rounds):
+        moved = False
+        for i in range(n):
+            cur = next(k for k, c in enumerate(cl) if i in c)
+            sc = [sum(w[i][b] for b in c if b != i) for c in cl]
+            k = max(range(len(cl)), key=lambda z: sc[z])
+            if sc[k] > sc[cur] + 1e-9 and k != cur: cl[cur].remove(i); cl[k].append(i); moved = True
+            elif sc[cur] < -1e-9 and max(sc) <= 0 and len(cl[cur]) > 1: cl[cur].remove(i); cl.append([i]); moved = True
+            cl = [c for c in cl if c]
+        if not moved: break
+    out = [[q for i in c for q in by[keys[i]]] for c in cl]
+    if len(out) == 1: out[0] += blank; blank = []
+    return out, blank
 
 GRID = [(k, f) for k in (3, 5, 10) for f in (0.05, 0.10, 0.20)]
 MAXPAT = 1000
@@ -243,6 +298,9 @@ def selftest():
     assert any(isinstance(x[2], tuple) for x in out['r0'][0])
     out = arm_p(reads, set(), 3, 0.5)
     assert S(20, 'T') not in out['r0'][0] and S(10, 'G') in out['r0'][0]            # 3 of 12 < f
+    s1, s2 = (100, 'S', 'A'), (200, 'S', 'C'); pat = {f'a{i}': {s1: True, s2: True} for i in range(3)}; pat.update({f'b{i}': {s1: False, s2: False} for i in range(3)})
+    g, blank = correlation_clusters(pat, {q: (0, 0, 1) for q in pat}, {q: 1000 for q in pat}, {}, [s1, s2])          # two sequences, three reads each
+    assert sorted(sorted(x) for x in g) == [['a0', 'a1', 'a2'], ['b0', 'b1', 'b2']] and not blank, (g, blank)
     print('selftest ok')
 
 

@@ -65,6 +65,7 @@ def pieces(genes, copies):
             sh = {k: shared(e, x) for k, x in ps.items()}; k = max(sorted(sh), key=lambda k: sh[k])
             if sh[k] > 0: add_tx(genes[k], e, r, n)
 
+RC_PLACED = 0       # 1 when the read-class table has the column reads_on_placed (read_class.py --placed, register 2154)
 ARRAY = 2_000_000   # copies of a family on one contig within this distance of another = a tandem array (register 2066)
 
 def report(genes, copies, eq=None, sq=None, psv=None, rc=None):
@@ -75,7 +76,7 @@ def report(genes, copies, eq=None, sq=None, psv=None, rc=None):
         if k not in seen: seen.add(k); fam[r['family_id']].append(r)
     F, C = [], []
     for f in sorted(fam, key=lambda f: (-len(fam[f]), f)):
-        nsq = npsv = nsh = nco = 0; tx = sp = iso = 0; reads = 0.0; chroms = set(); names = set(); placed = mx = 0; groups = set(); lo = hi = 0
+        nsq = npsv = nsh = nco = npl = 0; tx = sp = iso = 0; reads = 0.0; chroms = set(); names = set(); placed = mx = 0; groups = set(); lo = hi = 0
         span = lambda r: (r['chrom'], int(r.get('locus_start', r['start'])), int(r.get('locus_end', r['end'])))
         inarr = {r['gene_id'] for r in fam[f] for o in fam[f] if o is not r and span(o)[0] == span(r)[0] and span(o)[1] - span(r)[2] <= ARRAY and span(r)[1] - span(o)[2] <= ARRAY} if rc is not None else set()
         for r in fam[f]:
@@ -92,13 +93,13 @@ def report(genes, copies, eq=None, sq=None, psv=None, rc=None):
                 row += [p, m, e['em'] if e else '0.0', e['group'] if e else '.']
             if sq is not None: k = sq.get(r['gene_id'], 0) or sq.get(first, 0); row.append(k); nsq += k
             if psv is not None: k = psv.get(r['gene_id']) or psv.get(first) or '.'; row.append(k); npsv += k == 'supported'
-            if rc is not None: a, b = rc.get(r['gene_id']) or rc.get(first) or (0, 0); row += [a, b, int(r['gene_id'] in inarr)]; nsh += a; nco += b
+            if rc is not None: a, b, *pl = rc.get(r['gene_id']) or rc.get(first) or (0, 0, *[0] * RC_PLACED); row += [a, b, int(r['gene_id'] in inarr), *pl]; nsh += a; nco += b; npl += sum(pl)
             C.append(row)
         row = [f, len(fam[f]), sp, tx, iso, f'{reads:g}', len(chroms), ','.join(sorted(names)) or '.']
         if eq is not None: row += [placed, len(groups), max(1, lo) if hi else 0, hi]
         if sq is not None: row.append(nsq)
         if psv is not None: row.append(npsv)
-        if rc is not None: row += [nsh, nco, len(inarr)]
+        if rc is not None: row += [nsh, nco, len(inarr)] + [npl] * RC_PLACED
         F.append(row)
     return F, C
 
@@ -160,10 +161,12 @@ def main():
     eq = {r['locus']: r for r in csv.DictReader(open(eqp), delimiter='\t')} if eqp else None
     genes = load_gtf(gtf); copies = list(csv.DictReader(open(cop), delimiter='\t')); pieces(genes, copies)
     psv = {r['locus']: r['psv_label'] for r in csv.DictReader(open(psvp), delimiter='\t')} if psvp else None
-    rc = {r['locus']: (int(r['reads_shared']), int(r['reads_contested'])) for r in csv.DictReader(open(rcp), delimiter='\t')} if rcp else None
+    global RC_PLACED
+    rc = {r['locus']: (int(r['reads_shared']), int(r['reads_contested']), *([int(r['reads_on_placed'])] if 'reads_on_placed' in r else [])) for r in csv.DictReader(open(rcp), delimiter='\t')} if rcp else None
+    RC_PLACED = int(bool(rc) and len(next(iter(rc.values()))) == 3)
     F, C = report(genes, copies, eq, sq, psv, rc)
-    fh = 'family_id\tcopies\tcopies_spliced\ttranscripts\tisoforms\treads\tchroms\tnames' + ('\treads_placed\ttie_groups\tmin_expressed\tmax_expressed' if eq is not None else '') + ('\ttied_sequences' if sq is not None else '') + ('\tpsv_supported' if psv is not None else '') + ('\treads_shared\treads_contested\tcopies_in_arrays' if rc is not None else '')
-    ch = 'family_id\tgene_id\tchrom\tstart\tend\tstrand\tname\ttranscripts\tisoforms\treads' + ('\treads_placed\treads_max\treads_em\ttie_group' if eq is not None else '') + ('\ttied_sequences' if sq is not None else '') + ('\tpsv_label' if psv is not None else '') + ('\treads_shared\treads_contested\tin_array' if rc is not None else '')
+    fh = 'family_id\tcopies\tcopies_spliced\ttranscripts\tisoforms\treads\tchroms\tnames' + ('\treads_placed\ttie_groups\tmin_expressed\tmax_expressed' if eq is not None else '') + ('\ttied_sequences' if sq is not None else '') + ('\tpsv_supported' if psv is not None else '') + ('\treads_shared\treads_contested\tcopies_in_arrays' if rc is not None else '') + '\treads_on_placed' * RC_PLACED
+    ch = 'family_id\tgene_id\tchrom\tstart\tend\tstrand\tname\ttranscripts\tisoforms\treads' + ('\treads_placed\treads_max\treads_em\ttie_group' if eq is not None else '') + ('\ttied_sequences' if sq is not None else '') + ('\tpsv_label' if psv is not None else '') + ('\treads_shared\treads_contested\tin_array' if rc is not None else '') + '\treads_on_placed' * RC_PLACED
     for p, h, rows in ((out + '.families.tsv', fh, F), (out + '.copies.tsv', ch, C)):
         with open(p + '.tmp', 'w') as w: w.write(h + '\n'); w.writelines('\t'.join(map(str, r)) + '\n' for r in rows)
         os.replace(p + '.tmp', p)
