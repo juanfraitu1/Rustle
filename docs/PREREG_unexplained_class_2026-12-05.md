@@ -114,3 +114,22 @@ to N, not a collapse; the background rate is approximate (reads placed alone at 
   copies table whose columns equal the default run's (which adds reads_shared, reads_contested, in_array,
   reads_on_placed). Whole `cargo test` 1,594 passed, self-tests 33 passed. A BAM without `=` / `X` in its CIGARs gets
   the message "the read classes FAILED" and no such columns; the stage does not fail.
+
+## What the mark does to assignment, on the truth (post hoc, 2026-12-05; counts of rows 2083 and 2154, no new run)
+A read of a removed copy that lands on another family locus is a WRONG assignment the pipeline cannot see: the primary
+is kept and 96-97% of them are CLEAR. Before the mark none of them is flagged. With stage `placed` + the read classes:
+
+| | part c0 | part c1 |
+|---|---|---|
+| wrongly assigned reads (removed copies' reads on a family locus) | 391,502 | 267,112 |
+| of those, marked as on a sequence the reference lacks | 41,804 = 0.107 | 230,057 = 0.861 |
+| at the loci of removed copies: other reads marked with them | 117 of 25,867 = 0.005 | 77 of 23,113 = 0.003 |
+| share of the marked reads there that are a removed copy's | 41,804 of 41,921 = 0.997 | 230,057 of 230,134 = 0.9997 |
+
+- **May be said:** where the truth is known, a marked read is a read that does not belong to the copy it is assigned
+  to (0.997 / 0.9997), and the mark finds 11% (c0) to 86% (c1) of such reads; before, 0%.
+- **May not be said:** that the mark moves a read to a better copy (it does not: no re-placement, every form of that
+  is closed); that the mark is precise at loci WITHOUT a removed copy: there 10-12% of the locus's reads are marked
+  (312,106 and 189,768 reads), and whether those are alleles of this individual or errors is not known from this truth.
+- Recall depends on the copy getting a cluster of its own: 30 / 31 of 80 removed copies do. The low c0 figure is mostly
+  copies with no called cluster.
