@@ -83,3 +83,9 @@ expressions intact and no switches (the new default, below).
 2. The form `@clean@units@own@host@mutual` is the default of `famrows`; `FAMILY@plain` gives the old behaviour.
 3. CGB and GOLGA2P are accepted as named exceptions to the size bar.
 4. Fusion partners stay flagged; a protein-coding count is printed beside the copy count.
+
+## Scope of the job-script fault (checked 2026-12-05)
+The name expressions of the design families and the Yoo genes (`r2147_candidate_rows/names.tsv`: `GOLGA2|golgin A2`,
+`ARHGAP11|Rho GTPase...`, `MAPKBP1|...`) hold no backslash, so their tables were built with intact expressions.
+These figures therefore stand as first reported and need no rerun: Yoo's table VIII.38 under the form (now the
+default), 97 of 104 rows matched (0.933) and 22 of 135 extra (0.163); ARHGAP11 1.43; GOLGA2P 1.68.
