@@ -91,3 +91,8 @@ to N, not a collapse; the background rate is approximate (reads placed alone at 
   adopted; 494 -> 365 lines; its cache no longer stores base qualities, 12.5 -> 2.5 MB, older caches are still read);
   `correlation_clusters` lives in `bench/o2_truth/family_correction.py`, its one user (row 2040); one reader of locus
   spans (`read_class.loci_of`) for `psv_labels.py` and `place_reassign.py`.
+- Speed, measured after the commit (jobs 4550587 / 4550589): stage `placed` on OR6737 with the tools of d41bf304 v
+  caad01a3, two runs each: 271 / 262 s v 262 / 261 s, largest process 92.2 / 90.0 GB v 89.6 / 91.2 GB; same table.
+  NO speed-up and no memory gain at the level of the stage: the clean-up made the code smaller, not faster. The
+  sequence test collects in 47 s v 50 s (one run each). Which step holds 90 GB was not looked at.
+  Whole `cargo test` on caad01a3: 1,594 passed, 0 failed; self-tests 33 passed.
