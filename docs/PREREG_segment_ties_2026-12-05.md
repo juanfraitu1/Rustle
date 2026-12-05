@@ -26,3 +26,9 @@ Twelve genes chosen BECAUSE they are joined on a segment: this checks the read l
 estimate for all genes. Where the segment is a family copy lying inside the gene (eight cases), OFF reads are the
 host gene's and ON reads are the copy's: the claim is the same, the biology differs. Reach depends on the mapping
 cap (`-N 50`) and on `-p 0.1`. A testis sample may not express a gene (unreadable).
+
+## Amendment before the run (2026-12-05; no read looked at)
+Two defects of the case list, seen in `cases.tsv` itself: SLX1B had been matched to its other annotated copy (the
+gene id is now the one under the locus), and SLC7A5's segment and identity came from a second locus of SLC7A5
+itself (other loci of the same gene are no longer family members for this check). `cases.tsv` regenerated; the
+measure and the claims are unchanged.
