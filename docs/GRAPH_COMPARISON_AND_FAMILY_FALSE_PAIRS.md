@@ -277,3 +277,14 @@ holding a true pair, that is real families: 6 / 0 / 0 / 2 / 1. No family is remo
   copies are the element itself (LTR7 exon on the gene's first exon + a 2.9 to 3.6 kb HERV-H / unannotated
   exon, no annotated intron); these KEEP their gene name under the `aligned` variant.
   Per copy: `docs/partner_genes/hervh_copies_2026-12-05.tsv` (exons 5' to 3' as length:gene bases g/HERV-H bases h).
+- **A per-member tag for it (`bench/o2_truth/member_repeat_tag.py`; a reported column, no filter, not in the
+  stage's output):** `repeat_made` = half of the member's exon bases in one repeat family (the rule of row 2144);
+  `repeat_joined` = else, half of the exon bases inside the part that aligns to its family in one repeat family;
+  `join_exons` says where that part sits (first, last, inner, several, single_exon). Checked against the hand
+  reading: every hand-read copy is tagged, with `first` for TRDN, HHLA1, GUCY2C, IL34, ABHD12B, C4orf51 and
+  `several` for OR52A1 (two HERV-H exons); where the HERV-H first exon is long the copy is `repeat_made` with
+  `first` (IL34 on r1, ABHD12B and C4orf51 on r3). Members tagged (made / joined / none): A119b 618 / 41 / 5,651,
+  HG002 301 / 12 / 1,900, WTC11 r1 123 / 66 / 312, r2 121 / 57 / 572, r3 138 / 82 / 368. In the HERV-H family
+  MCL0 the two tags together cover 92 of 93, 95 of 97 and 102 of 103 members, where `repeat_made` alone covers
+  51, 56 and 54. Description only: no claim was registered and the 0.5 share and the 50-base floor are taken
+  over, not tuned. Per member: `docs/partner_genes/member_repeat_tags_2026-12-05.tsv`.

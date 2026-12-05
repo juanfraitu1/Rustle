@@ -26,6 +26,22 @@ def most(idx, chrom, strand, exons):                             # map_copy with
             i += 1
     return max(share, key=lambda g: (share[g], g)) if share else None
 
+def joins(pre, rows):                                            # -> per copy its PAF node; node -> intervals aligned to members of its family
+    pafp = next(x.split('\t')[1].strip() for x in open(pre + '.fam.params.tsv') if x.startswith('paf\t')); nodes = collections.defaultdict(set); recs = []
+    for l in open(pafp):
+        f = l.split('\t', 9); recs.append((f[0], int(f[2]), int(f[3]), f[5], int(f[7]), int(f[8])))
+        for n in (f[0], f[5]): nodes[n.split(':')[0]].add((int(n.split(':')[1].split('-')[0]) - 1, int(n.split('-')[1]), n))
+    def loc(r):
+        a, b = int(r['locus_start']), int(r['locus_end']); c = [(min(b, y) - max(a, x), n) for x, y, n in nodes[r['chrom']] if x < b and a < y]
+        return max(c)[1] if c else None
+    node = [loc(r) for r in rows]; famof = collections.defaultdict(set)
+    for r, n in zip(rows, node): famof[n].add(r['family_id'])
+    al = collections.defaultdict(list)
+    for q, qs, qe, t, ts, te in recs:
+        if famof[q] & famof[t]:
+            al[q].append((int(q.split(':')[1].split('-')[0]) - 1 + qs, int(q.split(':')[1].split('-')[0]) - 1 + qe)); al[t].append((int(t.split(':')[1].split('-')[0]) - 1 + ts, int(t.split(':')[1].split('-')[0]) - 1 + te))
+    return node, al
+
 def main(out, *runs):
     G = F.load_genes('human'); idx = F.exon_index(G); truth, universe = F.truth_pairs(G, F.PARALOGS, F.levels('simiiformes')); truth = {tuple(sorted(p)) for p in truth}
     with open(out, 'w') as w, open(out[:-4] + '.changes.tsv', 'w') as d:
@@ -33,19 +49,7 @@ def main(out, *runs):
         w.write('sample\tvariant\ttrue_pairs\tfalse_pairs\tprecision\ttrue_lost\ttrue_gained\tfalse_removed\tfalse_added\tcopies_renamed\n')
         for run in runs:
             s, pre = run.split('=', 1); rows = list(csv.DictReader(open(pre + '.fam.copies.tsv'), delimiter='\t'))
-            pafp = next(x.split('\t')[1].strip() for x in open(pre + '.fam.params.tsv') if x.startswith('paf\t')); nodes = collections.defaultdict(set); recs = []
-            for l in open(pafp):
-                f = l.split('\t', 9); recs.append((f[0], int(f[2]), int(f[3]), f[5], int(f[7]), int(f[8])))
-                for n in (f[0], f[5]): nodes[n.split(':')[0]].add((int(n.split(':')[1].split('-')[0]) - 1, int(n.split('-')[1]), n))
-            def loc(r):
-                a, b = int(r['locus_start']), int(r['locus_end']); c = [(min(b, y) - max(a, x), n) for x, y, n in nodes[r['chrom']] if x < b and a < y]
-                return max(c)[1] if c else None
-            node = [loc(r) for r in rows]; famof = collections.defaultdict(set)
-            for r, n in zip(rows, node): famof[n].add(r['family_id'])
-            al = collections.defaultdict(list)
-            for q, qs, qe, t, ts, te in recs:
-                if famof[q] & famof[t]:
-                    al[q].append((int(q.split(':')[1].split('-')[0]) - 1 + qs, int(q.split(':')[1].split('-')[0]) - 1 + qe)); al[t].append((int(t.split(':')[1].split('-')[0]) - 1 + ts, int(t.split(':')[1].split('-')[0]) - 1 + te))
+            node, al = joins(pre, rows)
             res = {}
             for var in ('base', 'aligned', 'aligned_max'):
                 fam = collections.defaultdict(set); ren = 0; why = collections.defaultdict(list)
