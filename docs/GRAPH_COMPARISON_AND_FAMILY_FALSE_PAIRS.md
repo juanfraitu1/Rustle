@@ -265,3 +265,15 @@ holding a true pair, that is real families: 6 / 0 / 0 / 2 / 1. No family is remo
   pairs 52 -> 40, 56 -> 42, 50 -> 43. So the gain is the repeat-family class under another handle, without the
   true pairs that setting the family aside costs (row 2144, H2). Per pair:
   `docs/partner_genes/aligned_naming_changes_2026-12-05.tsv` (`aligned_naming.py` now writes `OUT.changes.tsv`).
+- **Are those HERV-H copies real transcripts or read-through? (hand reading, description):** real. Each is a
+  transcript that STARTS in the element (first exon = LTR7 / HERVH-int, 250 to 2,470 bases) and splices into the
+  named gene's annotated exons: TRDN 6 of 7 introns annotated, HHLA1 6 of 7, GUCY2C 25 of 26, IL34 5 of 6,
+  ABHD12B 4 of 4, C4orf51 3 of 7; OR52A1 has two HERV-H exons spliced onto the gene's long last exon (no
+  annotated intron). The junction from the HERV-H exon into the next exon is carried by reads of WTC11 r2
+  directly, all at mapping quality >= 20: TRDN 64, ABHD12B 52, GUCY2C 40, OR52A1 15, HHLA1 10, IL34 2,
+  C4orf51 2. None is an unspliced run from the element into the gene. So they are HERV-H-started isoforms of the
+  genes (known for pluripotent cells), real members of a real repeat family, and false PAIRS only because the
+  genes are unrelated outside that first exon. No tagging rule is changed. Different case: the TFPI and RPL39L
+  copies are the element itself (LTR7 exon on the gene's first exon + a 2.9 to 3.6 kb HERV-H / unannotated
+  exon, no annotated intron); these KEEP their gene name under the `aligned` variant.
+  Per copy: `docs/partner_genes/hervh_copies_2026-12-05.tsv` (exons 5' to 3' as length:gene bases g/HERV-H bases h).
