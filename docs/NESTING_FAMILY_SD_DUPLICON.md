@@ -84,3 +84,17 @@ the nodes and copies, genes and units are paths through them."
 SD or duplicon structure deciding family membership (676, 677, 817, 818, 997); SD pair components or SD complexes
 as a container (trivial: 93.5%, 89.6%); own duplicon units from self-alignment (1263) or sedef-rs (1280); a yes / no
 "in a block" label (2107 part 1); block identity as age (2107 part 4).
+
+## 7. Tested on the current stage (rows 2140, 2141; 2026-12-05)
+- **Row 2140, headline FAILS on size, direction holds.** With the hierarchy run on today's family runs (families
+  byte-identical): spliced members with >= 2 duplicons 0.439 / 0.513 / 0.373 (A119b, HG002, WTC11 r1); shared
+  duplicons crossing families 0.404 / 0.331 / 0.197; SD blocks with >= 2 families 0.431 / 0.365 / 0.217; duplicon-
+  sharing pairs in one family 0.642 / 0.814 / 0.696. The crossings are on every sample; their size shrinks with the
+  number of expressed families. Section 2 stands for the genome and for deep samples, not as a per-sample constant.
+- **Row 2141, headline FAILS.** The hierarchy's fusion label does not mark the partner genes behind the stage's
+  false pairs (PKD1, USP6, GCC2, MTPAP unlabelled); it marks 5 - 55% of false pairs and 13 - 21% of true ones.
+- Consequence for section 1: the model is a way to STORE the three objects together; it is not, with DupMasker
+  nodes, a way to find partner genes. No driver stage is proposed.
+- Track note: DupMasker in CHM13 v1.1 coordinates (Zenodo 5501711), usable on v2.0 for chr1 - 22 and X; now at
+  `r2140_nesting_on_stage/track/`.
+

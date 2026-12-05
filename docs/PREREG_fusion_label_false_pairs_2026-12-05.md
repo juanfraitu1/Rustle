@@ -32,3 +32,23 @@ real members as often as partners, and is only a description of mosaic genes.
 ## Limits stated beforehand
 Human only (DupMasker). Three of five samples were read by name in the false-pair description. The truth sets aside
 same-symbol pairs; unjudged pairs are not counted.
+
+## Result (2026-12-05): L1 FAILS (1 of 5; predicted hold: wrong), L2 HOLDS (5 of 5; predicted fail: wrong), L3 FAILS (1 of 5); headline FAILS
+Hierarchy tables as in row 2140 (same track and deviation); scorer `bench/pan_graph/fusion_label_pairs.py`.
+
+| | A119b | HG002 | WTC11 r1 | WTC11 r3 | WTC11 r2 |
+|---|---|---|---|---|---|
+| false / true pairs | 249 / 1,875 | 73 / 724 | 52 / 108 | 50 / 124 | 56 / 141 |
+| L1 false pairs with a labelled member (>= 0.50) | 0.546 | 0.452 | 0.115 | 0.100 | 0.054 |
+| L2 true pairs with a labelled member (<= 0.25) | 0.212 | 0.134 | 0.176 | 0.169 | 0.170 |
+| L3 precision without labelled members (>= +0.04) | +0.046 | +0.032 | -0.016 | -0.017 | -0.028 |
+
+The named partner genes are NOT labelled: PKD1, USP6, GCC2, MTPAP carry no fusion label where they are in a family
+(NOTCH2 `foreign_only` on A119b only). The labelled genes in false pairs are instead MAGEA, CBWD, ANKRD20A and ZNF
+members, i.e. the paralogues the truth level does not count. On the three WTC11 runs the label marks true pairs more
+often than false ones.
+Why (description): the label needs exons on duplicons OWNED by another family; a partner gene's shared exons lie on
+duplicons its own family (the one it was clustered into) owns, or on none.
+Say: DupMasker ownership does not mark the partner genes behind the stage's false pairs. With rows 2023 - 2030,
+fusion labels on members are closed in both forms. 513 / 154 / 8 / 10 / 7 copy rows of mapped genes had no
+hierarchy member (parts the stage split); counted as unlabelled.

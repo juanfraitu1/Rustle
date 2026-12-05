@@ -32,3 +32,27 @@ family tables), with `nesting_check.py` as its summary. Human only until a dupli
 ## Limits stated beforehand
 Human, three samples already used for other rules (no rule is tuned here: the claims are fixed counts). Members are
 expressed loci, so families and blocks without expression are absent. DupMasker and SEDEF are external tracks.
+
+## Result (2026-12-05): N4 holds; N1, N2 FAIL on WTC11 r1 (I predicted both to hold: wrong); N3 FAILS on two; headline FAILS
+Track: no DupMasker file in v2.0 coordinates is public where I looked (T2T annotation bucket, UCSC hs1). Used
+`chm13_v1.1_plus38Y.duplicons.bed` of Zenodo record 5501711 (Vollger 2022; md5 7ff7c8a3ded2fbcc12d19dd04ee903ac),
+chrY and chrM dropped: v2.0 is v1.1 plus a new Y, so chr1 - 22 and X share coordinates (every interval lies inside
+the v2.0 chromosome lengths; the identity of the two releases there is taken from the T2T release notes, not
+checked base by base). A deviation from "the v2.0 track", decided before any table existed. Check passed:
+`clusters.tsv` byte-identical to the stage's on all three (and on WTC11 r2, r3 for row 2141).
+
+| claim | A119b | HG002 | WTC11 r1 |
+|---|---|---|---|
+| members / families | 6,101 / 1,320 | 2,173 / (stage's) | 499 / 139 |
+| N1 spliced members with >= 2 duplicons (>= 0.40) | 1,891 of 4,311 = 0.439 | 731 of 1,424 = 0.513 | 182 of 488 = **0.373** |
+| N2 shared duplicons in >= 2 families (>= 0.25) | 533 of 1,319 = 0.404 | 190 of 574 = 0.331 | 47 of 239 = **0.197** |
+| N3 SD blocks with >= 2 families (>= 0.40) | 377 of 875 = 0.431 | 163 of 447 = **0.365** | 50 of 230 = **0.217** |
+| N4 duplicon-sharing pairs in one family (<= 0.85) | 0.642 | 0.814 | 0.696 |
+
+Reading: every crossing is there on every sample, but its size follows how many families a sample expresses. On the
+two large samples the stored table's picture repeats (N1, N2, N4 hold); on the small one (139 families) a third of
+spliced members span two duplicons and a fifth of shared duplicons cross families. "The levels do not nest" stands
+as a statement about the genome (stored table) and about deep samples; the registered sizes do not hold on a
+shallow sample. New: on reads, direct duplicon sharing covers only 0.51 / 0.81 / 0.06 of family pairs (stored table
+0.91): expressed families are often joined without a shared DupMasker duplicon (2,052 of 6,101 A119b members carry none).
+Module: the headline failed, so no `hierarchy` driver stage is proposed from this row.
