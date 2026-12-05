@@ -241,8 +241,8 @@ def multiunit(paf):                                             # row 2132: quer
     al = collections.Counter(q for q, _ in P)
     return {q for q in n if n[q] and 2 * n[q] >= al[q]}
 
-def own_rows(cand, t, span):                                    # row 2133: a genome's own members keep their own places -> rows kept first
-    own = [c for c in cand if c[7].startswith(t + '|') and c[1] == span[c[7].split('|', 1)[1]][0] and half_in(span[c[7].split('|', 1)[1]][1:3], c[2:4])]; out = []
+def own_rows(own):                                              # row 2133 / 2135: a genome's own members keep their own places -> (rows kept first, gene models over several copies)
+    out = []
     for c in own:                                               # but not a gene model that holds two or more other members side by side
         ins = sorted(o[2:4] for o in own if o is not c and o[1] == c[1] and o[3] - o[2] < c[3] - c[2] and min(o[3], c[3]) - max(o[2], c[2]) >= HALF * (o[3] - o[2])); k, last = 0, -1
         for a, b in ins:
@@ -319,7 +319,7 @@ def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False,
         mm(['-x', 'asm20', '-N', '500', '-p', '0.1', qfa, qfa], os.path.join(out, 'q.self.paf')); KX, ng = core_exons(EX, os.path.join(out, 'q.self.paf')); tb = lambda X: sum(b - a for v in X.values() for a, b in v)
         print(f'{fam} core exons: subfamilies {ng}; members with a core smaller than their exons {sum(KX[q] != EX[q] for q in EX)} of {len(EX)}; core exon bases {tb(KX)} of {tb(EX)}')
     inrow = lambda t, g, R: any(r[1] == SP[t][2][g][0] and min(SP[t][2][g][2], r[3]) - max(SP[t][2][g][1], r[2]) >= HALF * (SP[t][2][g][2] - SP[t][2][g][1]) for r in R)
-    T = []; N = k = 0; miss = []; models = set(mu) if units else set()   # gene models over several copies: members for reach, not copies
+    T = []; N = k = 0; miss = []; looq = []; models = set(mu) if units else set()   # gene models over several copies: members for reach, not copies
     for t in G:
         paf = os.path.join(out, t + '.paf'); mm(['-x', 'asm20', '-N', '500', '-p', '0.1', G[t], qfa], paf); L = collections.defaultdict(list); cand = []
         for l in open(paf): L[l.split('\t', 1)[0]].append(l)
@@ -328,28 +328,28 @@ def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False,
             qt, qg = q.split('|', 1); nex = sum(b - a for a, b in KX[q]); nall = sum(b - a for a, b in EX[q])
             for ctg, st, hits in rows_of(ls):
                 share, iv = cell(hits, st, KX[q]); full = cell(hits, st, EX[q]); iv = full[1] or iv   # kept on the core exons, genes looked up on the place of all exons
-                if share >= HALF: cand.append((full[0] * nall if core == 'long' else share * nex, ctg, min(h[0] for h in hits), max(h[1] for h in hits), '+' if (st == '+') == (A[qt][qg]['strand'] != '-') else '-', share, iv, q))
+                if share >= HALF: cand.append((full[0] * nall if core == 'long' else share * nex, ctg, min(h[0] for h in hits), max(h[1] for h in hits), '+' if (st == '+') == (A[qt][qg]['strand'] != '-') else '-', share, iv, q, sum(h[4] for h in hits) / sum(h[5] for h in hits)))   # [8]: identity of the query at the place (matches / columns)
         loo = pick([c for c in cand if not c[7].startswith(t + '|')], grow, qspan)  # L1: rows from the other genomes' members only
         for g in mem[t]:
-            ok = inrow(t, g, loo); N += 1; k += ok
+            ok = inrow(t, g, loo); N += 1; k += ok; looq += [max(r[8] for r in loo if inrow(t, g, [r]))] if ok else []
             if not ok: miss.append(f'{t}.{g}')
         ix, tot, _ = SP[t]; X = collections.defaultdict(list); mine = []
-        ow = own_rows(cand, t, SP[t][2]) if own else ((), set()); models |= ow[1]
+        ow = own_rows([(sum(b - a for a, b in EX[f'{t}|{g}']),) + SP[t][2][g] + ('-' if A[t][g]['strand'] == '-' else '+', 1.0, SP[t][2][g][1:3], f'{t}|{g}', 1.0) for g in mem[t] if f'{t}|{g}' in EX]) if own else ((), set()); models |= ow[1]   # row 2135: from the annotated spans themselves, so a member shorter than the alignment floor has its row too
         for l in open([x for x in sp if x[0] == t][0][3]):
             f = l.split('\t')
             if len(f) > 8 and f[2] == 'exon': X[f[0], re.search(r'transcript_id "([^"]+)"', f[8]).group(1)].append((int(f[3]) - 1, int(f[4])))
         tspan = {x: (min(a for a, _ in v), max(b for _, b in v)) for x, v in X.items()}; tix = Index([(x[0], a, b, x) for x, (a, b) in tspan.items()])
-        for _, ctg, lo, hi, st, share, iv, q in pick(cand, grow, qspan, ow[0]):
+        for _, ctg, lo, hi, st, share, iv, q, qid in pick(cand, grow, qspan, ow[0]):
             o = ix.cover(ctg, [iv]); gs = [g for g, n in o.items() if n >= HALF * tot[g]]; ms = [g for g in gs if g in mem[t]]
             kind = 'member' if ms else 'partner' if any((t, g) in pg for g in gs) else 'piece' if any(g in mem[t] for g in o) else 'whole' if share >= 0.9 else 'fragment'   # copy count = member + whole
-            mine.append(dict(kind=kind, tag=t, contig=ctg, lo=lo, hi=hi, strand=st, share=share, iv=iv, query=q, genes=gs, members=ms, cls=cls[t, ms[0]] if ms else '.',
+            mine.append(dict(qid=qid, kind=kind, tag=t, contig=ctg, lo=lo, hi=hi, strand=st, share=share, iv=iv, query=q, genes=gs, members=ms, cls=cls[t, ms[0]] if ms else '.',
                              tx=sum(1 for x, n in tix.cover(ctg, [iv]).items() if n >= HALF * (tspan[x][1] - tspan[x][0]))))
         idt = row_identity(G[t], mine, os.path.join(out, t))
         for i, r in enumerate(mine): r['id_near'] = max([x for x in (idt(i, j) for j in range(len(mine)) if j != i) if x is not None], default=None)
         T += mine
     with open(os.path.join(out, 'rows.tsv'), 'w') as w:
-        w.write('species\tcontig\tstart\tend\tstrand\tclass\tid_nearest\tquery\tshare\tplace\tgenes\tasm_tx\tkind\n')
-        for r in T: w.write('\t'.join([r['tag'], r['contig'], str(r['lo']), str(r['hi']), r['strand'], r['cls'], '.' if r['id_near'] is None else f'{r["id_near"]:.4f}', r['query'], f'{r["share"]:.2f}', f'{r["iv"][0]}-{r["iv"][1]}', ','.join(r['genes']) or '.', str(r['tx']), r['kind']]) + '\n')
+        w.write('species\tcontig\tstart\tend\tstrand\tclass\tid_nearest\tquery\tshare\tplace\tgenes\tasm_tx\tkind\tquery_identity\n')
+        for r in T: w.write('\t'.join([r['tag'], r['contig'], str(r['lo']), str(r['hi']), r['strand'], r['cls'], '.' if r['id_near'] is None else f'{r["id_near"]:.4f}', r['query'], f'{r["share"]:.2f}', f'{r["iv"][0]}-{r["iv"][1]}', ','.join(r['genes']) or '.', str(r['tx']), r['kind'], f'{r["qid"]:.4f}']) + '\n')
     kc = collections.Counter(r['kind'] for r in T); print(f'{fam} rows by kind: {dict(kc)}; copy count (member + whole) {kc["member"] + kc["whole"]} of {len(T)} rows')
     for t in G:
         R = [r for r in T if r['tag'] == t]; U = [r for r in R if not r['genes']]
@@ -363,7 +363,9 @@ def famrows(sp, ages, out, fam, second=None, core=False, grow=True, clean=False,
         print(f'L3 {fam} {t}: rows with no annotated gene {len(U)}; second annotation has a gene there in {sum(bool(ix2.cover(r["contig"], [r["iv"]])) for r in U)}')
     V = {c: [r['id_near'] for r in T if r['cls'] == c and r['id_near'] is not None] for c in ('specific', 'shared')}
     print(f'L4 {fam} identity to the nearest row: specific n {len(V["specific"])}, shared n {len(V["shared"])}, AUC {auc(V["specific"], V["shared"]):.3f} (bar 0.70)')
-    json.dump(dict(L1=[k, N], L2=[fused, len(T)], spec=V['specific'], shar=V['shared'], kinds=dict(kc), grow=grow, partners=len(part), models=sorted(models)), open(os.path.join(out, 'claims.json'), 'w'))
+    bar = sorted(looq)[len(looq) // 20] if looq else 1.0; wh = [r for r in T if r['kind'] == 'whole']; shown = sum(r['qid'] >= bar for r in wh)   # row 2135: a whole row is shown by sequence when its query fits it as well as other genomes' queries fit annotated members (their 5th percentile)
+    print(f'{fam} whole rows shown by sequence {shown} of {len(wh)} (query identity >= {bar:.4f}, the 5th percentile over {len(looq)} members reached from another genome); fragments at that identity {sum(r["qid"] >= bar for r in T if r["kind"] == "fragment")} of {kc["fragment"]}')
+    json.dump(dict(shown=[shown, len(wh)], qbar=bar, L1=[k, N], L2=[fused, len(T)], spec=V['specific'], shar=V['shared'], kinds=dict(kc), grow=grow, partners=len(part), models=sorted(models)), open(os.path.join(out, 'claims.json'), 'w'))
 
 def surplus(sp, ages, gencode, specs):                          # row 2115: specs = [(family, rows.tsv, name regex)]
     A = pickle.load(open(os.path.join(ages[0], 'genes.pkl'), 'rb')); mem = set(); bio = {}; taken = collections.defaultdict(list); C = collections.Counter()
@@ -431,10 +433,23 @@ def famgraph(sp, ages, rows, out, fam):                         # goal step 5: o
         a, b = min([a] + [span[g][1] for g in gs]), max([b] + [span[g][2] for g in gs]); seq = G[t].fetch(ctg, a, b).upper(); got |= {(t, g) for g in gs}   # widened to the members' spans, so their transcripts lie inside
         loci[f'{t}.{i}'] = (seq if st == '+' else seq.translate(comp)[::-1], {f'{g}|{tx}': sorted((x - a, y - a) if st == '+' else (b - y, b - x) for x, y in ex) for g in gs for tx, ex in A[t][g]['tx'].items()})
     s = gene_graph.build(out, loci); want = sum(len(A[t][g]['tx']) for t, g in mem); s['transcripts'] = len({(c[0].split('.')[0],) + tuple(c[0].split('|')[1:]) for c in ([l.split('\t')[2]] for l in list(open(os.path.join(out, 'tx.info.tsv')))[1:])})   # distinct: a member in two rows is one member
-    kc = collections.Counter(c[12] for c in R)
+    kc = collections.Counter(c[12] for c in R); Ln = {}; Pn = {}; par = {}   # row 2135: size per connected part of the graph (an old single-copy relative is its own part)
+    def find(x):
+        while par.setdefault(x, x) != x: par[x] = par[par[x]]; x = par[x]
+        return x
+    for l in open(os.path.join(out, 'spliced.gfa')):
+        c = l.rstrip('\n').split('\t')
+        if c[0] == 'S': Ln[c[1]] = len(c[2])
+        elif c[0] == 'P' and c[1] in loci:
+            Pn[c[1]] = {x[:-1] for x in c[2].split(',')}
+            for x in Pn[c[1]]: par[find(x)] = find(c[1])
+    parts = collections.defaultdict(list)
+    for tg in Pn: parts[find(tg)].append(tg)
+    comp = sorted(([len(v), sum(Ln[x] for x in set().union(*(Pn[tg] for tg in v))), max(len(loci[tg][0]) for tg in v)] for v in parts.values()), reverse=True)
+    print(f'{fam} graph parts (rows, bp, longest row, ratio): ' + '; '.join(f'{n}, {b}, {m}, {b / m:.2f}' for n, b, m in comp[:8]) + f'; parts with >= 3 rows within 1.5: {sum(b <= 1.5 * m for n, b, m in comp if n >= 3)} of {sum(n >= 3 for n, b, m in comp)}')
     print(f'{fam} graph from rows: counted rows {len(R)} (member {kc["member"]}, whole {kc["whole"]}); members with a row {len(got & mem)} of {len(mem)} (gene models over several copies left out: {len(md)}); member transcripts in the graph {s["transcripts"]} of {want} ({s["transcripts"] / max(1, want):.3f}, bar 0.99); '
           f'graph {s["graph_bp"]} bp, longest row {s["longest_locus"]} bp, ratio {s["graph_bp"] / s["longest_locus"]:.2f} (bar 1.5 for a recent expansion); junctions {s["junctions"]}')
-    json.dump(dict(rows=len(R), members=[len(got), len(mem)], tx=[s['transcripts'], want], graph_bp=s['graph_bp'], longest=s['longest_locus']), open(os.path.join(out, 'graph.json'), 'w'))
+    json.dump(dict(rows=len(R), members=[len(got), len(mem)], tx=[s['transcripts'], want], graph_bp=s['graph_bp'], longest=s['longest_locus'], parts=comp), open(os.path.join(out, 'graph.json'), 'w'))
 
 def yoo_(yoo, sp, specs):                                       # row 2124: Yoo's per-copy gene rows against member-query tables; specs = [(family, rows.tsv)]
     Y = [l.rstrip('\n').split('\t') + [''] * 30 for l in open(yoo)]; tags = {'panTro': 'PTR', 'panPan': 'PPA', 'gorGor': 'GGO'}; G = {x[0]: x[1] for x in sp}; T = {}
@@ -593,9 +608,9 @@ def selftest():
         P = lambda q, ql, qs, qe, t, tl, ts, te: '\t'.join(map(str, [q, ql, qs, qe, '+', t, tl, ts, te, te - ts, te - ts, 60])) + '\n'
         open(d + '/s.paf', 'w').write(''.join(P(m, 1000, 0, 900, 'long', 5000, o, o + 900) for m in 'ab' for o in (0, 2000)) + P('a', 1000, 0, 900, 'b', 1000, 0, 900) + P('long', 5000, 0, 900, 'a', 1000, 0, 900))
         assert multiunit(d + '/s.paf') == {'long'}, multiunit(d + '/s.paf')
-    c_ = lambda sc, lo, hi, q: (sc, 'c', lo, hi, '+', 1.0, (lo, hi), q); sp_ = {'a': ('c', 0, 100), 'b': ('c', 200, 300), 'long': ('c', 0, 300), 'x': ('c', 900, 950)}
+    c_ = lambda sc, lo, hi, q: (sc, 'c', lo, hi, '+', 1.0, (lo, hi), q, 1.0)
     C_ = [c_(9, 0, 300, 'T|long'), c_(5, 0, 100, 'T|a'), c_(5, 200, 300, 'T|b'), c_(7, 0, 320, 'U|far'), c_(3, 900, 950, 'T|x'), c_(4, 880, 990, 'U|y'), c_(2, 2000, 2100, 'U|z')]
-    O_ = own_rows(C_, 'T', sp_); assert sorted(r[7] for r in O_[0]) == ['T|a', 'T|b', 'T|x'] and O_[1] == {'T|long'} and sorted(r[7] for r in pick(C_, True, None, O_[0])) == ['T|a', 'T|b', 'T|x', 'U|z']   # long model and the other genome's long queries do not join a and b; own x is not replaced by the longer y
+    O_ = own_rows([c for c in C_ if c[7][0] == 'T']); assert sorted(r[7] for r in O_[0]) == ['T|a', 'T|b', 'T|x'] and O_[1] == {'T|long'} and sorted(r[7] for r in pick(C_, True, None, O_[0])) == ['T|a', 'T|b', 'T|x', 'U|z']   # long model and the other genome's long queries do not join a and b; own x is not replaced by the longer y
     assert tight({'T': {'a': dict(contig='c', tx={'t': [(0, 100)]}), 'b': dict(contig='c', tx={'t': [(5000, 5100)]}), 'c': dict(contig='c', tx={'t': [(900000, 900100)]})}}, {'T': ['a', 'b', 'c']}) and not tight({'T': {'a': dict(contig='c', tx={'t': [(0, 100)]}), 'b': dict(contig='c', tx={'t': [(50000, 50100)]})}}, {'T': ['a', 'b']})
     assert auc([3, 2], [1, 2]) == 0.875 and orf('CCATGAAATTTTAGATGTAA') == 3
     print('blocks_units selftest ok')
