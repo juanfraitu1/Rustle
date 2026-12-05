@@ -1,0 +1,112 @@
+class	gene_a	gene_b	place_a	place_b	compara_any_level	hgnc_group_shared	ensembl_ids	family_genes	samples
+UNRELATED: one cluster of nine genes	ABHD12B	C4orf51	chr14:45078k	chr4:148995k	no	-	1/1	3	W3
+UNRELATED: one cluster of nine genes	ABHD12B	HHLA1	chr14:45078k	chr8:133184k	no	-	1/3	3	W3
+UNRELATED: one cluster of nine genes	ABHD12B	RPL39L	chr14:45078k	chr3:189938k	no	-	1/1	2	W1
+unnamed copy of the same gene (likely real, not verified)	AC010422.3	RPL10	chr19:12768k	chrX:152626k	no	-	1/1	2	A,H,W2
+different genes sharing a duplicated segment	AC098850.3	MSTRG.2518	chr17:16592k	chr17:61046k	no	-	2/1	2	H,W1
+real paralogues: named family	AKR1C1	AKR1C2	chr10:4963k	chr10:4987k	yes	Aldo-keto reductases	1/1	2	A
+real paralogues: named family	ANKRD18B	ANKRD18A	chr9:33542k	chr9:38595k	yes	N-Ank proteins	1/2	2	A,W1,W3
+real paralogues: named family	ANKRD20A1	ANKRD20A3P	chr9:79615k	chr9:43013k	no	N-Ank proteins	1/1	3	A
+real paralogues: named family	ANKRD20A3P	ANKRD20A1	chr9:40211k	chr9:79615k	no	N-Ank proteins	1/1	3	A,H
+real paralogues: named family	ANKRD20A3P	ANKRD20A4P	chr9:40211k	chr9:77878k	no	N-Ank proteins	1/2	3	A,H
+real paralogues: named family	ANKRD20A4P	ANKRD20A1	chr9:77878k	chr9:79615k	no	N-Ank proteins	2/1	3	A,H
+real paralogues: named family	ANKRD20A4P	ANKRD20A3P	chr9:77878k	chr9:43013k	no	N-Ank proteins	2/1	4	A
+real paralogues: named family	ANKRD30A	ANKRD30BL	chr10:37157k	chr2:132583k	yes	-	1/1	2	A
+real paralogues: named family	BEX4	BEX2	chrX:101662k	chrX:101756k	no	Brain expressed X-linked family	1/1	2	A,H,W1,W2,W3
+UNRELATED: one cluster of nine genes	C4orf51	HHLA1	chr4:148995k	chr8:133184k	no	-	1/3	3	W3
+UNRELATED: other	CARF	IQUB	chr2:203393k	chr7:124768k	no	-	1/1	2	A
+real paralogues: named family	CCL3L3	CCL3L1	chr17:37142k	chr17:37368k	no	Chemokine ligands	1/1	2	H
+real paralogues: named family	CXCL6	CXCL5	chr4:77180k	chr4:77339k	yes	Chemokine ligands	1/1	2	A,W1,W3
+different genes sharing a duplicated segment	EEF2KMT	ALG1L2	chr16:5113k	chr3:132825k	no	-	1/1	2	H
+UNRELATED: other	ELAPOR2	GNGT1	chr7:88126k	chr7:94833k	no	-	1/1	2	W1
+real paralogues: named family	FAHD2A	FAHD2B	chr2:95909k	chr2:97590k	yes	-	1/1	2	A,H,W1,W2,W3
+real paralogues: named family	FAM200B	FAM200A	chr4:15663k	chr7:100785k	yes	-	1/1	2	A
+real paralogues: named family	GPRASP1	GPRASP2	chrX:101096k	chrX:101157k	yes	Armadillo repeat containing	1/1	2	A,W2
+real paralogues: named family	GRAP	GRAPL	chr17:18968k	chr17:19040k	yes	Growth factor receptor bound protein 2 family; SH2 domain containing; SH3 domain containing	1/1	2	H
+UNRELATED: one cluster of nine genes	GUCY2C	HHLA1	chr12:14490k	chr8:133184k	no	-	1/3	6	W2
+UNRELATED: one cluster of nine genes	GUCY2C	RPL39L	chr12:14490k	chr3:189938k	no	-	1/1	6	W2
+UNRELATED: one cluster of nine genes	GUCY2C	TFPI	chr12:14490k	chr2:187953k	no	-	1/1	6	W2
+UNRELATED: one cluster of nine genes	GUCY2C	TRDN	chr12:14490k	chr6:124404k	no	-	1/1	6	W2
+real paralogues: named family	H4C14	H4C15	chr1:148956k	chr1:148978k	yes	H4 histones; Proteins encoded by multiple genes	1/1	2	H,W3
+real paralogues: named family	HLA-DQA1	HLA-DQA2	chr6:32457k	chr6:32564k	yes	C1-set domain containing; Histocompatibility complex	1/1	2	H
+UNRELATED: other	HNRNPA1P48	SRR	chr16:57351k	chr17:2190k	no	-	1/1	2	H
+unnamed copy of the same gene (likely real, not verified)	HSD17B7	AL117339.4	chr1:162134k	chr10:38138k	no	-	1/1	2	H,W2
+UNRELATED: one cluster of nine genes	IL34	HHLA1	chr16:76391k	chr8:133184k	no	-	1/3	6	W1
+UNRELATED: one cluster of nine genes	IL34	RPL39L	chr16:76391k	chr3:189938k	no	-	1/1	6	W1
+UNRELATED: one cluster of nine genes	IL34	TFPI	chr16:76391k	chr2:187953k	no	-	1/1	6	W1
+UNRELATED: one cluster of nine genes	IL34	TRDN	chr16:76391k	chr6:124404k	no	-	1/1	6	W1
+UNRELATED: other	KLHL28	ERVW-1	chr14:39116k	chr7:93709k	no	-	1/1	2	A
+different genes sharing a duplicated segment	LRRC37A2	NSF	chr17:47373k	chr17:47452k	no	-	1/1	2	W2
+different genes sharing a duplicated segment	MSTO1	GON4L	chr1:154748k	chr1:154888k	no	-	1/1	2	H
+different genes sharing a duplicated segment	MSTRG.397	YY1AP1	chr1:154473k	chr1:154798k	no	-	1/1	2	H
+same gene on X and Y (pseudoautosomal)	MSTRG.5798	GTPBP6	chrX:131k	chrY:131k	no	Pseudoautosomal region 1	1/1	2	A,H,W1,W2,W3
+real paralogues: named family	MT1E	MT1M	chr16:62420k	chr16:62427k	yes	Metallothioneins	1/1	2	W2,W3
+different genes sharing a duplicated segment	NSUN5	TRIM73	chr7:74502k	chr7:76682k	no	-	1/1	2	H,W1,W2
+real paralogues: named family	OR2T2	OR2T11	chr1:247890k	chr1:248062k	yes	Olfactory receptors, family 2	1/1	2	H
+unnamed copy of the same gene (likely real, not verified)	OR4M1	AC134980.3	chr14:13972k	chr15:18920k	yes	Olfactory receptors, family 4	1/4	3	A
+unnamed copy of the same gene (likely real, not verified)	OR4N2	AC134980.3	chr14:13918k	chr15:18920k	yes	Olfactory receptors, family 4	1/4	3	A
+real paralogues: named family	OR4N2	OR4M1	chr14:13918k	chr14:13972k	yes	Olfactory receptors, family 4	1/1	3	A
+UNRELATED: one cluster of nine genes	OR52A1	GUCY2C	chr11:5202k	chr12:14490k	no	-	1/1	6	W2
+UNRELATED: one cluster of nine genes	OR52A1	HHLA1	chr11:5202k	chr8:133184k	no	-	1/3	6	W1,W2
+UNRELATED: one cluster of nine genes	OR52A1	IL34	chr11:5202k	chr16:76391k	no	-	1/1	6	W1
+UNRELATED: one cluster of nine genes	OR52A1	RPL39L	chr11:5202k	chr3:189938k	no	-	1/1	4	W1,W2,W3
+UNRELATED: one cluster of nine genes	OR52A1	TFPI	chr11:5202k	chr2:187953k	no	-	1/1	4	W1,W2,W3
+UNRELATED: one cluster of nine genes	OR52A1	TRDN	chr11:5202k	chr6:124404k	no	-	1/1	4	W1,W2,W3
+real paralogues: named family	PCDHB9	PCDHB12	chr5:141712k	chr5:141734k	yes	Clustered protocadherins	1/1	2	A
+real paralogues: named family	PLGLB1	PLGLB2	chr2:87007k	chr2:87760k	yes	Proteins encoded by multiple genes	1/1	2	A
+real paralogues: named family	POLR2J	POLR2J3	chr7:103790k	chr7:103879k	yes	-	1/1	3	A
+real paralogues: named family	POLR2J	POLR2J3	chr7:103790k	chr7:103973k	yes	-	1/1	3	A,W1,W2,W3
+real paralogues: named family	POLR2J	POLR2J3	chr7:103790k	chr7:103855k	no	RNA polymerase subunits	1/1	3	H,W1,W2,W3
+different genes sharing a duplicated segment	PPIP5K1	CATSPER2	chr15:41340k	chr15:41435k	no	-	1/1	2	H
+real paralogues: named family	PRDM7	PRDM9	chr16:96142k	chr5:23551k	no	KRAB domain containing; PR/SET domain family; Zinc fingers C2H2-type	1/1	2	A
+unnamed copy of the same gene (likely real, not verified)	RASA4B	AC093668.1	chr7:103797k	chr7:103859k	no	-	1/1	2	H,W2
+UNRELATED: other	RHEX	UBE2D2	chr1:205317k	chr5:140051k	no	-	1/1	3	H
+UNRELATED: other	RHEX	UGT2B17	chr1:205317k	chr4:71978k	no	-	1/1	3	H
+UNRELATED: one cluster of nine genes	RPL39L	HHLA1	chr3:189938k	chr8:133184k	no	-	1/3	6	W1,W2
+UNRELATED: one cluster of nine genes	RPL39L	TRDN	chr3:189938k	chr6:124404k	no	-	1/1	4	W1,W2,W3
+real paralogues: named family	SERF1B	SERF1A	chr5:70844k	chr5:71357k	yes	Proteins encoded by multiple genes; SERF domain containing; Small EDRK-rich factor family	1/1	2	H,W1,W2,W3
+real paralogues: named family	SLC35E2B	SLC35E2A	chr1:1093k	chr1:1159k	no	Solute carrier family 35	1/1	2	A,H
+different genes sharing a duplicated segment	SMG1	NPIPB5	chr16:18741k	chr16:21680k	no	-	1/1	2	A
+real paralogues: named family	TCEAL2	TCEAL3	chrX:100570k	chrX:102054k	yes	Transcription elongation factor A like family	1/1	3	W1,W2
+real paralogues: named family	TCEAL2	TCEAL4	chrX:100570k	chrX:102023k	yes	Transcription elongation factor A like family	1/1	3	W1,W2
+real paralogues: named family	TCEAL4	TCEAL3	chrX:102023k	chrX:102054k	yes	Transcription elongation factor A like family	1/1	3	W1,W2
+real paralogues: named family	TCP10L	TCP10L2	chr21:30902k	chr6:168529k	no	-	1/1	2	A
+UNRELATED: one cluster of nine genes	TFPI	HHLA1	chr2:187953k	chr8:133184k	no	-	1/3	6	W1,W2
+UNRELATED: one cluster of nine genes	TFPI	RPL39L	chr2:187953k	chr3:189938k	no	-	1/1	4	W1,W2,W3
+UNRELATED: one cluster of nine genes	TFPI	TRDN	chr2:187953k	chr6:124404k	no	-	1/1	4	W1,W2,W3
+real paralogues: named family	TMEM14C	TMEM14B	chr6:10590k	chr6:10615k	yes	Transmembrane protein 14 family	1/1	2	H
+real paralogues: named family	TMSB15A	TMSB15B	chrX:100958k	chrX:102359k	yes	Thymosin beta family	1/1	2	W1,W2,W3
+different genes sharing a duplicated segment	TMSB15B	SLC25A53	chrX:102359k	chrX:102530k	no	-	1/1	2	A,H
+UNRELATED: one cluster of nine genes	TRDN	HHLA1	chr6:124404k	chr8:133184k	no	-	1/3	6	W1,W2
+real paralogues: named family	TRIM16	TRIM16L	chr17:15534k	chr17:18644k	no	-	1/1	2	A,H,W3
+real paralogues: named family	TUBA3C	TUBA3D	chr13:18369k	chr2:131910k	yes	Tubulin alpha family	1/1	3	A
+real paralogues: named family	TUBA3C	TUBA3E	chr13:18369k	chr2:130625k	yes	Tubulin alpha family	1/1	3	A
+real paralogues: named family	TUBA3E	TUBA3D	chr2:130625k	chr2:131910k	yes	Tubulin alpha family	1/1	3	A
+real paralogues: named family	TUBB4B	TUBB8B	chr9:149478k	chr18:39k	yes	Tubulin beta family	1/1	5	A
+real paralogues: named family	TUBB4B	TUBB8B	chr9:149478k	chr18:93k	yes	Tubulin beta family	1/1	5	A
+real paralogues: named family	TUBB4B	TUBB8B	chr9:149478k	chr18:147k	yes	Tubulin beta family	1/1	5	A
+real paralogues: named family	TUBB8B	TUBB4B	chr18:201k	chr9:149478k	yes	Tubulin beta family	1/1	5	A
+UNRELATED: other	UGT2B17	UBE2D2	chr4:71978k	chr5:140051k	no	-	1/1	3	H
+real paralogues: named family	USP18	USP41	chr22:18822k	chr22:20754k	no	Ubiquitin specific peptidases	1/1	2	W3
+same gene on X and Y (pseudoautosomal)	ZBED1	DHRSX	chrX:2099k	chrY:1894k	no	Pseudoautosomal region 1	1/1	2	W1,W2,W3
+real paralogues: KRAB zinc fingers	ZNF100	ZNF92	chr19:21861k	chr7:66584k	yes	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	H
+real paralogues: KRAB zinc fingers	ZNF28	ZNF468	chr19:55881k	chr19:55922k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	A,H,W2,W3
+different genes sharing a duplicated segment	ZNF286A	FOXO3B	chr17:15605k	chr17:18610k	no	-	1/1	2	H,W1,W2,W3
+real paralogues: KRAB zinc fingers	ZNF419	ZNF773	chr19:60584k	chr19:60596k	yes	KRAB domain containing; Minor histocompatibility antigens; Zinc fingers C2H2-type	1/3	2	H,W1,W2,W3
+real paralogues: KRAB zinc fingers	ZNF506	ZNF253	chr19:19923k	chr19:20003k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	H
+real paralogues: KRAB zinc fingers	ZNF578	ZNF600	chr19:55538k	chr19:55834k	no	Zinc fingers C2H2-type	1/1	3	W2
+real paralogues: KRAB zinc fingers	ZNF578	ZNF808	chr19:55538k	chr19:55612k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	3	W2
+real paralogues: KRAB zinc fingers	ZNF587B	ZNF814	chr19:60916k	chr19:60945k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	A,H
+real paralogues: KRAB zinc fingers	ZNF680	ZNF273	chr7:65727k	chr7:66088k	yes	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	A,H,W1
+unnamed copy of the same gene (likely real, not verified)	ZNF69	AC008770.2	chr19:12015k	chr19:12053k	no	-	1/1	2	H
+real paralogues: KRAB zinc fingers	ZNF708	ZNF738	chr19:21429k	chr19:21497k	yes	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	A
+real paralogues: KRAB zinc fingers	ZNF714	ZNF431	chr19:21220k	chr19:21280k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	A,H
+real paralogues: KRAB zinc fingers	ZNF724	ZNF681	chr19:23356k	chr19:23879k	yes	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	A
+real paralogues: KRAB zinc fingers	ZNF808	ZNF600	chr19:55612k	chr19:55834k	no	Zinc fingers C2H2-type	1/1	2	H,W2,W3
+real paralogues: KRAB zinc fingers	ZNF808	ZNF611	chr19:55612k	chr19:55787k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	W1
+real paralogues: KRAB zinc fingers	ZNF85	ZNF723	chr19:21061k	chr19:22974k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	A
+real paralogues: KRAB zinc fingers	ZNF90	ZNF626	chr19:20215k	chr19:20757k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	A
+real paralogues: KRAB zinc fingers	ZNF91	ZNF254	chr19:23441k	chr19:24181k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	H,W1,W3
+real paralogues: KRAB zinc fingers	ZNF93	ZNF626	chr19:20038k	chr19:20757k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	H
+real paralogues: KRAB zinc fingers	ZNF98	ZNF492	chr19:22529k	chr19:22772k	no	KRAB domain containing; Zinc fingers C2H2-type	1/1	2	A
+real paralogues: named family	ZSCAN5B	ZSCAN5A	chr19:59288k	chr19:59318k	yes	SCAN domain containing; Zinc fingers C2H2-type	1/1	2	A

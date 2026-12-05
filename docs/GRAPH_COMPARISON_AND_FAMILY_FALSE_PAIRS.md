@@ -120,3 +120,41 @@ ten genes that share a duplicated segment with a real family (PKD1 with NPIP, MT
 RGPD); on the other samples most false pairs are small families the paralogue truth does not hold, half of them
 older relatives."
 
+
+### C. The false pairs of families WITHOUT any true pair, read by hand (2026-12-05; description)
+111 distinct gene pairs over five samples (`docs/partner_genes/no_true_pairs_classed_2026-12-05.tsv`; classes by
+name, place, Compara at any level and HGNC group; the lists are in `classify_2026-12-05.py`). Distinct pairs per
+sample (A119b has 47 here against 61 pair counts above: the same gene pair in two families counts once).
+
+| class | A119b | HG002 | WTC11 r1 | r2 | r3 |
+|---|---|---|---|---|---|
+| real paralogues, named family (TUBA3C / D / E, POLR2J / POLR2J3, TCEAL2 / 3 / 4, BEX2 / 4, FAHD2A / B, AKR1C1 / 2 ...) | 30 | 15 | 11 | 11 | 12 |
+| real paralogues, KRAB zinc fingers (ZNF28 / 468, ZNF680 / 273 ...) | 9 | 10 | 4 | 5 | 4 |
+| unnamed copy of the same gene (AC010422.3 / RPL10, HSD17B7 / AL117339.4 ...; likely real, not verified) | 3 | 4 | 0 | 3 | 0 |
+| same gene on X and Y, pseudoautosomal (GTPBP6, ZBED1 / DHRSX) | 1 | 1 | 2 | 2 | 2 |
+| different genes sharing a duplicated segment (NSUN5 / TRIM73, PPIP5K1 / CATSPER2, ZNF286A / FOXO3B, MSTO1 / GON4L ...) | 2 | 8 | 3 | 3 | 1 |
+| UNRELATED, one cluster of nine genes (OR52A1, IL34, TFPI, TRDN, RPL39L, HHLA1, GUCY2C, ABHD12B, C4orf51) | 0 | 0 | 16 | 15 | 9 |
+| UNRELATED, other (RHEX / UBE2D2 / UGT2B17, CARF / IQUB, ELAPOR2 / GNGT1 ...) | 2 | 4 | 1 | 0 | 0 |
+| total | 47 | 42 | 37 | 39 | 28 |
+
+- **Most are real.** 62 of 111 distinct pairs are paralogues by name and by a truth source (Compara at another
+  level or an HGNC group; only TCP10L / TCP10L2 and TRIM16 / TRIM16L have neither), 6 more are unnamed copies, 2 are
+  the pseudoautosomal copy of one gene. They are "false" only because the truth level (Compara at simiiformes) does
+  not hold them. Per sample: 43 of 47, 30 of 42, 17 of 37, 21 of 39, 18 of 28.
+- **The unrelated cluster is a transposable-element family, not a gene family.** It is the stage's family MCL0 on
+  WTC11 r1 (93 loci; in r2 and r3 too, in neither A119b nor HG002). Median share of exon bases in interspersed
+  repeats 0.86 (other families 0.17); the repeat is HERVH-int with LTR7 (113 kb + 28 kb of the exon bases, next
+  class 5 kb). WTC11 is an induced pluripotent line and HERV-H is transcribed there; the nine gene names are
+  annotated genes that such a transcript overlaps. It gives 16 / 15 / 9 of the false pairs of the three WTC11 runs:
+  about a third of ALL their false pairs (52 / 56 / 50).
+- Really unrelated beyond that cluster: 7 distinct pairs in five samples.
+
+**What follows.** (1) The stage's precision on WTC11 is held down by ONE repeat family; a rule that sets aside
+families whose exons are mostly one interspersed repeat is a candidate, and it is a family-level rule on an
+external track, not a member filter (not tested; would need a row and a held-out sample that is not WTC11).
+(2) The paralogue truth at the default level undercounts: scoring should report the "related" figure beside
+precision, as pairscore already can. (3) Different genes sharing a duplicated segment are 2 - 8 pairs per sample
+here, on top of the partner genes of section B.
+Not checked: the classes were assigned by me from names and two truth columns, without alignments; the "unnamed
+copy" class is a guess from clone names; HERV-H was identified on WTC11 r1 only and assumed for r2 / r3 from the
+same gene names.
