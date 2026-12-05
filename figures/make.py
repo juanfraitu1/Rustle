@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make.py — build and render the publication figures.
+"""make.py — build the tables of the publication figures (rendering is done in artifacts, from figures/data/*.tsv).
 
     python3 figures/make.py list                       what each figure shows and which tables it reads
     python3 figures/make.py data  FIG|all [--force]    regenerate figures/data/*.tsv from the raw inputs (HEAVY:
@@ -9,8 +9,7 @@
                                                         runs instead (light; tables marked provisional; written to
                                                         figures/data_recorded/, never over figures/data/)
                           [--set KEY=VALUE ...]         override one input key for this call (e.g. fig2_arms=...)
-    python3 figures/make.py plot  FIG|all [--data DIR] render figures/out/<fig>.{pdf,png,svg} from the tables
-    python3 figures/make.py check                      every table present, with provenance; every figure renders
+    python3 figures/make.py check                      every table present, with provenance
     python3 figures/make.py samples [--verify] [--sample ID]   the sample registry (figures/samples.tsv), resolved;
                                                         --verify checks files, indexes and contig names (light)
     python3 figures/make.py runs [--sample ID|all] [--stage STAGE|all] [--dry-run] [--max-stages N] [--force]
@@ -31,7 +30,6 @@ Each figure is a module `figures/fig_*.py` exposing:
 
     META  = {"id": "fig1", "title": ..., "claim": ..., "tables": [...]}
     build(cfg, data_dir, force)   -> writes its tables (figlib.write_table), caching heavy steps in work_dir
-    plot(data_dir, out_dir)       -> renders the figure (figlib.use_style + figlib.save)
 """
 from __future__ import annotations
 
@@ -69,12 +67,6 @@ def _commented_keys(path) -> set:
     return out
 
 
-def _pdf_width_mm(path):
-    import re
-    m = re.search(rb"/MediaBox \[\s*[\d.]+ [\d.]+ ([\d.]+) ([\d.]+)", Path(path).read_bytes())
-    return float(m.group(1)) / 72 * 25.4 if m else None
-
-
 def modules():
     out = []
     for name in MODULES:
@@ -109,10 +101,6 @@ def main(argv=None):
     d.add_argument("--recorded", action="store_true",
                    help="tabulate the recorded development runs (only figures whose build() takes recorded=)")
     d.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override an input key")
-    p = sub.add_parser("plot")
-    p.add_argument("fig")
-    p.add_argument("--out", default=str(figlib.OUT_DIR))
-    p.add_argument("--data", default=str(figlib.DATA_DIR), help="tables to render (e.g. figures/data_recorded)")
     sub.add_parser("check")
     sm = sub.add_parser("samples")
     sm.add_argument("--verify", action="store_true", help="check files, indexes, contig names (light; seconds-minutes)")
@@ -175,16 +163,8 @@ def main(argv=None):
                   file=sys.stderr)
             m.build(cfg, out, a.force, **kw)
         return
-    if a.cmd == "plot":
-        figlib.use_style()
-        for m in select(a.fig):
-            print(f"[make] plot {m.META['id']} ({m.__name__})", file=sys.stderr)
-            m.plot(Path(a.data), Path(a.out))
-        return
     if a.cmd == "check":
         ok = True
-        figlib.use_style()
-        tmp_out = Path("/tmp/rustle_figures_check")
         for m in modules():
             supp = list(m.META.get("supplementary_tables", []))
             for t in list(m.META["tables"]) + supp:
@@ -209,24 +189,6 @@ def main(argv=None):
                     flags.append("PROVISIONAL")
                 print(f"ok       {m.META['id']}: {t} ({n_rows} rows; commit {commit}, {meta.get('date', ['?'])[0]})"
                       + (f"  [{'; '.join(flags)}]" if flags else ""))
-            try:
-                paths = m.plot(figlib.DATA_DIR, tmp_out) or []
-            except Exception as e:  # noqa: BLE001
-                print(f"FAILS    {m.META['id']}: {e!r}")
-                ok = False
-                continue
-            print(f"renders  {m.META['id']}")
-            for p in paths:
-                if p.suffix != ".pdf":
-                    continue
-                w = _pdf_width_mm(p)
-                if w is not None and w > 183.0:
-                    print(f"WIDE     {m.META['id']}: {p.name} is {w:.1f} mm (> 183 mm double column)")
-                    ok = False
-                shipped = figlib.OUT_DIR / p.name
-                if not shipped.exists() or shipped.read_bytes() != p.read_bytes():
-                    print(f"STALE    {m.META['id']}: {shipped} differs from a fresh render (run make.py plot {m.META['id']})")
-                    ok = False
         sys.exit(0 if ok else 1)
 
 

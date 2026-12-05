@@ -34,14 +34,6 @@ from pathlib import Path
 import figlib
 
 TABLES = ["fig9_loop_g0", "fig9_loop_sim", "fig9_loop_chains", "fig9_loop_ties", "fig9_loop_liftoff"]
-ARMS = ["P", "GOOD", "LOOP-S", "LOOP-P", "ORACLE"]
-ARM_LABEL = {"P": "Rustle, primary alignments only", "GOOD": "Rustle (default)",
-             "LOOP-S": "Loop: assigned reads at their copy (default otherwise)",
-             "LOOP-P": "Loop: assigned reads at their copy (primaries otherwise)",
-             "ORACLE": "Every read at its true copy (simulation only)"}
-ARM_COLOR = {"P": figlib.BLUE[250], "GOOD": figlib.BLUE[450], "LOOP-S": figlib.BLUE[650], "LOOP-P": figlib.BLUE[350],
-             "ORACLE": figlib.INK_2}
-ARM_HATCH = {"P": "////", "LOOP-P": "////"}
 SAMPLE_ORDER = ["human_testis", "gorilla_KB3781", "chimp_PTR", "orangutan_PPY", "human_A119b", "gorilla_OR6737"]
 VERDICT = {"human_testis", "gorilla_KB3781", "chimp_PTR", "orangutan_PPY"}
 G0_FLOOR = 20
@@ -139,93 +131,6 @@ def build(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False
           "figures/assembly.py (gffcompare, Fig. 1 and 3 rules) and figures/_liftoff.py (C2, universes U1 and U2) once "
           "the pass-2 assemblies exist; until then those panels say 'not built'.", file=sys.stderr)
     META["tables"] = _existing_tables(data_dir)
-
-
-# ================================================================ plot
-def _f(x):
-    try:
-        v = float(x)
-        return None if math.isnan(v) else v
-    except (TypeError, ValueError):
-        return None
-
-
-def _na(ax, text):
-    ax.text(0.5, 0.5, text, transform=ax.transAxes, ha="center", va="center", fontsize=6, color=figlib.INK_3,
-            wrap=True)
-    ax.set_xticks([])
-    ax.set_yticks([])
-    for s in ax.spines.values():
-        s.set_visible(False)
-    ax.grid(False)
-
-
-def _panel_g0(ax, rows):
-    rows = sorted(rows, key=lambda r: SAMPLE_ORDER.index(r["sample"]) if r["sample"] in SAMPLE_ORDER else 99)
-    y = list(range(len(rows)))[::-1]
-    drop = [int(r["R_drop"] or 0) for r in rows]
-    add = [int(r["R_add"] or 0) for r in rows]
-    ax.barh(y, drop, color=figlib.BLUE[650], height=0.6, label="Removed away from the assigned copy")
-    ax.barh(y, add, left=drop, color=figlib.BLUE[250], height=0.6, label="Admitted at the assigned copy")
-    ax.axvline(G0_FLOOR, color=figlib.INK_2, lw=0.8, ls="--")
-    ax.set_yticks(y)
-    ax.set_yticklabels([f"{r['sample']}{'' if r['exposure'] == 'verdict' else ' (dev.)'}" for r in rows])
-    ax.set_xlabel("Alignment records moved (floor: 20)")
-    ax.grid(axis="x")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.3), fontsize=5.4, ncol=1)
-
-
-def _panel_sim(ax, rows):
-    sims = sorted({r["simulation"] for r in rows})
-    width = 0.8 / len(ARMS)
-    for i, arm in enumerate(ARMS):
-        xs, vals = [], []
-        for j, s in enumerate(sims):
-            r = next((r for r in rows if r["simulation"] == s and r["arm"] == arm), None)
-            if r and int(r["n_multi_exon_copies"]):
-                xs.append(j + (i - (len(ARMS) - 1) / 2) * width)
-                vals.append(int(r["multi_exon_chain_found"]) / int(r["n_multi_exon_copies"]))
-        if xs:
-            ax.bar(xs, vals, width=width, color=ARM_COLOR[arm], hatch=ARM_HATCH.get(arm), edgecolor=figlib.SURFACE,
-                   linewidth=0.5, label=ARM_LABEL[arm])
-    ax.set_xticks(range(len(sims)))
-    ax.set_xticklabels(sims)
-    ax.set_ylim(0, 1)
-    ax.set_ylabel("Simulated multi-exon copies with\ntheir exact intron chain")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), fontsize=5.2, ncol=1)
-
-
-def plot(data_dir: Path, out_dir: Path):
-    import matplotlib.pyplot as plt
-    figlib.use_style()
-    data_dir = Path(data_dir)
-    have = set(_existing_tables(data_dir))
-    tab = {t: (figlib.read_table(t, data_dir) if t in have else []) for t in TABLES}
-    fig = plt.figure(figsize=(figlib.WIDTH_DOUBLE, 150 * figlib.MM))
-    gs = fig.add_gridspec(3, 2, left=0.14, right=0.97, top=0.94, bottom=0.08, hspace=1.0, wspace=0.55)
-    axes = {"a": fig.add_subplot(gs[0, 0]), "b": fig.add_subplot(gs[0, 1]), "c": fig.add_subplot(gs[1, 0]),
-            "d": fig.add_subplot(gs[1, 1]), "e": fig.add_subplot(gs[2, :])}
-    pending = "not built (tools/rustle_reassemble.sh, then make.py data fig9)"
-    _panel_g0(axes["a"], tab["fig9_loop_g0"]) if tab["fig9_loop_g0"] else _na(axes["a"], "G0 counts: " + pending)
-    _panel_sim(axes["b"], tab["fig9_loop_sim"]) if tab["fig9_loop_sim"] else _na(axes["b"], "Simulation: " + pending)
-    _na(axes["c"], "Intron-chain sensitivity and precision per arm: " + pending)
-    _na(axes["d"], "Chains gained / lost by tie fraction: " + pending)
-    _na(axes["e"], "Liftoff loci found, universes U1 (primary reads) and U2 (candidate placements): " + pending)
-    titles = {"a": "Records the loop moves, per sample (G0)",
-              "b": "Simulation: copies recovered, per arm",
-              "c": "Annotation-free intron chains vs the annotation",
-              "d": "Chains gained minus lost vs the default, by tie fraction",
-              "e": "Loci in the Liftoff framework (reference, not competitor)"}
-    for k, ax in axes.items():
-        figlib.panel_label(ax, k, x=-0.02, y=1.08)
-        ax.text(0.03, 1.08, titles[k], transform=ax.transAxes, fontsize=6.8, fontweight="bold", va="bottom",
-                ha="left")
-    fig.text(0.01, 0.995, "Annotation-free (de novo) re-assembly; Rustle-internal arms, not a tool comparison. "
-             "Species never pooled.", fontsize=5.8, color=figlib.INK_2, ha="left", va="top")
-    figlib.stamp_provisional(fig, TABLES, data_dir)
-    paths = figlib.save(fig, "fig9_loop", out_dir)
-    plt.close(fig)
-    return paths
 
 
 # ================================================================ caption numbers

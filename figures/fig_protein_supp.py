@@ -20,7 +20,6 @@ appear per sample once the driver's `families-protein` stage has written `${work
 (this module never runs a genome-wide stage).
 
     python3 figures/fig_protein_supp.py data [--inputs F] [--force]   build the tables (dev runs are light)
-    python3 figures/fig_protein_supp.py plot                          render figures/out/figS_protein.*
     python3 figures/fig_protein_supp.py summary                       the numbers the caption and PREREG quote
 """
 from __future__ import annotations
@@ -47,25 +46,9 @@ T_SUB, T_REF = "figS_protein_substrates", "figS_protein_refs"
 DEV_SUBSTRATES = [("human", "chr16", "development"), ("human", "chr6", "held out, never used"),
                   ("gorilla", "NC_073244.2", "development (seeding rule)"),
                   ("gorilla", "NC_073234.2", "held out, never used")]
-CONTIG_LABEL = {"chr16": "chr16", "chr6": "chr6", "NC_073244.2": "chr20 (NC_073244.2)",
-                "NC_073234.2": "chr10 (NC_073234.2)"}
 REFS = ["compara_any", "compara_primates", "liftoff", "protein_homology"]
-REF_LABEL = {"compara_any": "Ensembl Compara, paralogues of any age",
-             "compara_primates": "Ensembl Compara, duplications within primates",
-             "liftoff": "Liftoff copies (self-lift, ≥ 95% identity)",
-             "protein_homology": "protein-homology families (secondary; circular for a protein step)"}
 REF_ROLE = {"compara_any": "primary", "compara_primates": "secondary", "liftoff": "certifies only",
             "protein_homology": "secondary, circular"}
-VERDICT_ORDER = ["attached", "ambiguous", "below_family_identity", "below_scope_floor", "below_coverage",
-                 "family_uncalibrated"]
-VERDICT_LABEL = {"attached": "attached", "ambiguous": "passes for ≥ 2 families (merge hint, not attached)",
-                 "below_family_identity": "less identical than the family's loosest member",
-                 "below_scope_floor": "below 60% protein identity",
-                 "below_coverage": "hit covers < 30% of the longer protein",
-                 "family_uncalibrated": "family's members share no protein homology"}
-VERDICT_COLOR = {"attached": figlib.BLUE[650], "ambiguous": "#8a6fb0", "below_family_identity": figlib.BLUE[300],
-                 "below_scope_floor": figlib.BLUE[100], "below_coverage": "#bdbcb6", "family_uncalibrated": "#dddcd6"}
-FIG_W = figlib.WIDTH_DOUBLE - 4 * figlib.MM
 SUB_HEAD = ["species", "substrate", "scope", "exposure", "loci", "families", "member_loci", "families_calibrated",
             "loci_protein_ok", "loci_te_majority", "loci_orf_50_99", "candidates", "attached", "attached_families",
             "attached_nt_corroborated", "null_attached", "ambiguous", "below_family_identity", "below_scope_floor",
@@ -459,152 +442,6 @@ def build(cfg: dict, data_dir: Path, force: bool = False):
     figlib.write_table(T_REF, REF_HEAD, ref_rows, generator=gen, inputs=inputs, notes=notes, data_dir=data_dir)
 
 
-# ================================================================ plot
-def _num(x):
-    return None if x in (None, "", "NA") else float(x)
-
-
-def _row_label(r: dict) -> str:
-    sp = "Human" if r["species"] == "human" else r["species"].capitalize()
-    sub = CONTIG_LABEL.get(r["substrate"], r["substrate"])
-    return f"{sp} {sub}\n{r['exposure']}"
-
-
-def plot(data_dir: Path, out_dir: Path):
-    import matplotlib.patches as mpatches
-    import matplotlib.pyplot as plt
-    import textwrap
-
-    subs = figlib.read_table(T_SUB, data_dir)
-    refs = figlib.read_table(T_REF, data_dir)
-    fig = plt.figure(figsize=(FIG_W, 5.6))
-    n = len(subs)
-    ys = list(range(n))
-
-    def frame(ax, xlabel, title, letter, x_letter):
-        ax.set_xlabel(xlabel, labelpad=1.5, fontsize=6.0)
-        ax.grid(axis="y", visible=False)
-        ax.grid(axis="x", color=figlib.GRID, linewidth=0.5)
-        ax.set_title(title, fontsize=6.4, loc="left")
-        figlib.panel_label(ax, letter, x=x_letter)
-
-    # a: what the step adds, per substrate
-    ax = fig.add_axes([0.15, 0.665, 0.25, 0.28])
-    top = max([int(r["attached"]) for r in subs] + [int(r["null_attached"]) for r in subs] + [1])
-    for y, r in zip(ys, subs):
-        att, cand, null, nf = int(r["attached"]), int(r["candidates"]), int(r["null_attached"]), int(r["attached_families"])
-        ax.barh(y, att, height=0.55, color=figlib.BLUE[650])
-        ax.plot([null], [y], marker="o", markerfacecolor=figlib.SURFACE, markeredgecolor=figlib.INK, markersize=3.5,
-                linestyle="none", clip_on=False)
-        ax.text(top * 1.12, y, f"{att} of {cand:,} candidates attached\n({nf} famil{'y' if nf == 1 else 'ies'}); "
-                f"null {null}; {r['proposed_merges']} merge proposals", va="center", fontsize=5.2, color=figlib.INK_2,
-                linespacing=1.0)
-    ax.set_yticks(ys)
-    ax.set_yticklabels([_row_label(r) for r in subs], fontsize=5.6, linespacing=1.0)
-    ax.set_ylim(n - 0.5, -0.5)
-    ax.set_xlim(0, top / 0.22)
-    ax.set_xticks(range(0, top + 1, max(1, top // 3)))
-    frame(ax, "Loci added to an existing family", "What the step adds (circle: shuffled null)", "a", -0.62)
-
-    # b: fate of the candidates that hit a member's protein
-    ax = fig.add_axes([0.15, 0.285, 0.25, 0.28])
-    for y, r in zip(ys, subs):
-        tot = sum(int(r[k]) for k in VERDICT_ORDER)
-        left = 0.0
-        for k in VERDICT_ORDER:
-            v = int(r[k])
-            if tot and v:
-                ax.barh(y, v / tot, left=left, height=0.55, color=VERDICT_COLOR[k], edgecolor=figlib.SURFACE,
-                        linewidth=0.5)
-                if v / tot > 0.08:
-                    ax.text(left + v / tot / 2, y, str(v), ha="center", va="center", fontsize=5.2,
-                            color="white" if k in ("attached", "ambiguous") else figlib.INK)
-                left += v / tot
-        ax.text(1.02, y, f"n = {tot}", va="center", fontsize=5.2, color=figlib.INK_2)
-    ax.set_yticks(ys)
-    ax.set_yticklabels([_row_label(r) for r in subs], fontsize=5.6, linespacing=1.0)
-    ax.set_ylim(n - 0.5, -0.5)
-    ax.set_xlim(0, 1)
-    ax.set_xticks([0, 0.5, 1])
-    ax.set_xticklabels(["0", "50", "100"])
-    frame(ax, "Candidates with a protein hit to a family member (%)", "Why candidates were not attached", "b", -0.62)
-    fig.legend(handles=[mpatches.Patch(color=VERDICT_COLOR[k], label=VERDICT_LABEL[k]) for k in VERDICT_ORDER],
-               loc="upper left", bbox_to_anchor=(0.005, 0.205), ncol=2, fontsize=5.2, handlelength=1.0,
-               handleheight=0.7, columnspacing=1.0, frameon=False)
-
-    # c: precision against external references, the RNA members (baseline) vs the attached loci
-    ax = fig.add_axes([0.67, 0.665, 0.25, 0.28])
-    rows = [r for r in refs if r["status"] == "ok" and r["reference"] != "liftoff"]
-    short = {"compara_any": "Compara, any age", "compara_primates": "Compara, primates",
-             "protein_homology": "protein homology*"}
-    for y, r in enumerate(rows):
-        c = figlib.INK_3 if r["reference"] == "protein_homology" else figlib.BLUE[650]
-        bp, blo, bhi = _num(r["baseline_precision"]), _num(r["baseline_lo"]), _num(r["baseline_hi"])
-        if bp is not None:
-            ax.plot([blo, bhi], [y - 0.14, y - 0.14], color=c, linewidth=0.8)
-            ax.plot([bp], [y - 0.14], marker="o", markerfacecolor=figlib.SURFACE, markeredgecolor=c, markersize=3.3,
-                    linestyle="none", clip_on=False)
-        ax.text(1.03, y - 0.14, f"{r['members_true']}/{r['members_judgeable']}", va="center", fontsize=5.0,
-                color=figlib.INK_2)
-        ap, alo, ahi = _num(r["att_precision"]), _num(r["att_lo"]), _num(r["att_hi"])
-        if ap is not None:
-            ax.plot([alo, ahi], [y + 0.14, y + 0.14], color=c, linewidth=0.8)
-            ax.plot([ap], [y + 0.14], marker="o", color=c, markersize=3.3, linestyle="none", clip_on=False)
-            ax.text(1.03, y + 0.14, f"{r['att_true']}/{r['att_judgeable']}", va="center", fontsize=5.0,
-                    color=figlib.INK_2)
-        else:
-            ax.text(1.03, y + 0.14, "none", va="center", fontsize=5.0, color=figlib.INK_3, style="italic")
-    ax.set_yticks(range(len(rows)))
-    ax.set_yticklabels([f"{_row_label(r).splitlines()[0]}: {short[r['reference']]}" for r in rows], fontsize=5.3)
-    ax.set_ylim(len(rows) - 0.5, -0.5)
-    ax.set_xlim(0, 1)
-    frame(ax, "Precision over judgeable loci (95% Wilson interval)",
-          "Open: the families' own members; filled: attached loci", "c", -0.98)
-
-    # d: missing members (human, Compara)
-    ax = fig.add_axes([0.67, 0.285, 0.25, 0.28])
-    mall = [r for r in refs if r["status"] == "ok" and r["reference"].startswith("compara")]
-    mrows = [r for r in mall if int(r["missing"] or 0) > 0]
-    zero = [f"{_row_label(r).splitlines()[0]}, {short[r['reference']]}" for r in mall if int(r["missing"] or 0) == 0]
-    keys = [("missing", "missing members"), ("missing_protein", "with a protein (>= 100 aa)"),
-            ("missing_base_hit", "with a hit to the related family"), ("missing_attached", "attached to it")]
-    shades = [figlib.BLUE[250], figlib.BLUE[350], figlib.BLUE[500], figlib.BLUE[700]]
-    h = 0.8 / len(keys)
-    for y, r in enumerate(mrows):
-        for j, (k, _) in enumerate(keys):
-            v = int(r[k] or 0)
-            yy = y - 0.4 + h * (j + 0.5)
-            ax.barh(yy, v, height=h * 0.9, color=shades[j])
-            ax.text(v, yy, f" {v}", va="center", fontsize=4.8, color=figlib.INK_2)
-    ax.set_yticks(range(len(mrows)))
-    ax.set_yticklabels([f"{_row_label(r).splitlines()[0]}: {short[r['reference']]}" for r in mrows], fontsize=5.3)
-    ax.set_ylim(len(mrows) - 0.5, -0.5)
-    frame(ax, "Loci", "Missing members (human; Ensembl Compara)", "d", -0.98)
-
-    ax.legend(handles=[mpatches.Patch(color=c, label=l) for c, (_, l) in zip(shades, keys)], fontsize=5.0,
-              loc="upper left", bbox_to_anchor=(-0.02, -0.16), ncol=2, frameon=False, handlelength=0.9,
-              columnspacing=1.0)
-
-    by_status = collections.defaultdict(list)
-    for r in refs:
-        if r["status"] != "ok" and REF_LABEL[r["reference"]] not in by_status[r["status"]]:
-            by_status[r["status"]].append(REF_LABEL[r["reference"]])
-    miss = [f"Not shown, {' and '.join(v)}: {k.replace('not available (', '').rstrip(')')}" for k, v in
-            sorted(by_status.items())]
-    note = ("Protein is not part of the default family definition: this optional, manually run step adds a locus the "
-            "RNA rule left out to one existing family and never merges two. Missing member: an unattached locus "
-            "whose gene no family holds and which Compara relates to a member's gene. * Protein-homology families "
-            "are built from protein homology, so agreement with them is partly by construction (secondary only). "
-            + (f"No missing member at the primates level ({'; '.join(zero)}). " if zero else "")
-            + " ".join(f"{m}." for m in miss))
-    fig.text(0.005, 0.125, "\n".join(textwrap.wrap(note, 200)), fontsize=5.0, color=figlib.INK_2, va="top",
-             linespacing=1.1)
-    figlib.stamp_provisional(fig, META["tables"], data_dir)
-    paths = figlib.save(fig, "figS_protein", out_dir)
-    plt.close(fig)
-    return paths
-
-
 # ================================================================ summary / CLI
 def summary(data_dir: Path = figlib.DATA_DIR):
     for r in figlib.read_table(T_SUB, data_dir):
@@ -616,11 +453,10 @@ def summary(data_dir: Path = figlib.DATA_DIR):
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("cmd", choices=["data", "plot", "summary"])
+    ap.add_argument("cmd", choices=["data", "summary"])
     ap.add_argument("--inputs")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--data", default=str(figlib.DATA_DIR))
-    ap.add_argument("--out", default=str(figlib.OUT_DIR))
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     a = ap.parse_args()
     if a.cmd == "data":
@@ -629,8 +465,5 @@ if __name__ == "__main__":
             k, _, v = kv.partition("=")
             cfg[k] = v
         build(cfg, Path(a.data), a.force)
-    elif a.cmd == "plot":
-        figlib.use_style()
-        plot(Path(a.data), Path(a.out))
     else:
         summary(Path(a.data))

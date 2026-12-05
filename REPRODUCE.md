@@ -477,14 +477,13 @@ copy_assign --families cat.copies.tsv --copies-fa cat.copies.fa --union-certific
 
 ## Publication figures (2026-09-25)
 
-`figures/` builds every figure of the paper from tidy tables with provenance headers (`figures/README.md`): gffcompare
+`figures/` builds the tidy tables of every figure of the paper (the figures are drawn in artifacts from them) with provenance headers (`figures/README.md`): gffcompare
 intron chains (fig 1), SQANTI3 (fig 2), transcripts built from tied secondary alignments (fig 3), the copy-assignability
 UpSet (fig 4), copy-assignment accuracy and the hard-locus benchmark (fig 5), family recall across the identity
 spectrum (fig 6) and de novo vs guided family recovery (fig 7).
 
 ```bash
 python3 figures/make.py data figN      # regenerate one figure's tables (foreground, cached; costs in figures/README.md)
-python3 figures/make.py plot all       # render figures/out/*.{pdf,png,svg}
-python3 figures/make.py check          # every table present with provenance; every figure renders
+python3 figures/make.py check          # every table present with provenance
 ```
 Every number in `figures/captions/*.md` is read from `figures/data/*.tsv`.

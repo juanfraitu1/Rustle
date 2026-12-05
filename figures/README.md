@@ -1,18 +1,17 @@
-# Publication figures
+# Tables of the publication figures
 
-Reproducible figures for the Rustle paper. Every plotted number lives in a small tidy table under `data/`, with a
-provenance header (generator, git commit, date, and each input file with its size and mtime). The figures render
-from those tables alone, on any machine; the tables regenerate from the raw inputs with one command.
+The measurements behind the figures of the Rustle paper. The figures themselves are drawn in artifacts from these
+tables; the matplotlib rendering (`make.py plot`, `out/`) was removed on 2026-12-05. Every plotted number lives in a small tidy table under `data/`, with a
+provenance header (generator, git commit, date, and each input file with its size and mtime). The
+tables are all a figure needs, on any machine; they regenerate from the raw inputs with one command.
 
 ```bash
 python3 figures/make.py list                  # what each figure claims and which tables it reads
-python3 figures/make.py plot all              # render out/<figure>.{pdf,png,svg} from data/*.tsv (seconds)
-python3 figures/make.py check                 # every table present with provenance; every figure renders
+python3 figures/make.py check                 # every table present with provenance
 cp figures/inputs.example.tsv figures/inputs.local.tsv   # then edit the paths for this machine
 python3 figures/make.py data figN             # regenerate one figure's tables from the raw inputs (see below)
 python3 figures/make.py data fig2 --set fig2_arms=rustle,stringtie   # override one input key for a call
 python3 figures/make.py data fig4 --recorded  # figures 4-7: tabulate the recorded development runs (light) into data_recorded/
-python3 figures/make.py plot fig4 --data figures/data_recorded --out /tmp/recorded   # render those
 python3 figures/make.py samples --verify      # the sample registry, resolved; files, indexes and contig names checked
 python3 figures/make.py runs --dry-run        # the genome-wide run queue, every sample x stage, with estimated cost
 python3 figures/make.py runs --sample chimp_PTR --stage assemble   # run one genome-wide stage (HEAVY; cached)
@@ -22,12 +21,11 @@ python3 figures/make.py runs --sample S --stage ST --restamp PROOF.tsv   # re-st
 
 ## Requirements
 
-Python 3 (built with 3.14) with matplotlib (3.10), numpy, pysam and scipy; on PATH: samtools, minimap2, gffcompare;
+Python 3 (built with 3.14) with numpy, pysam and scipy; on PATH: samtools, minimap2, gffcompare;
 mmseqs and blastp only for the supplementary protein material (the translated-search comparator of fig. 6s-protein,
 the protein-homology secondary references when requested, and the manual protein step of fig. S-P); SQANTI3 5.5 in its
 own conda env (`sqanti3_env`, `sqanti3_dir`); the Rust binaries (`bin`; the `families` stage needs a `mcl_families`
-that writes the copy table, `--help` naming `<out>.copies.tsv`). Text is set in Arial when the font files are found
-(`figures/fonts/`, the Windows or macOS font folders; `figlib.FONT_DIRS`), else DejaVu Sans.
+that writes the copy table, `--help` naming `<out>.copies.tsv`).
 
 ## Layout
 
@@ -42,7 +40,6 @@ that writes the copy table, `--help` naming `<out>.copies.tsv`). Text is set in 
 | `captions/<fig>.md` | caption, claim, provenance and caveats of each figure |
 | `inputs.example.tsv` | every raw input the builders read (this machine's paths), and every optional key as a `# key<TAB>value` comment; copy to `inputs.local.tsv` |
 | `data/` | the plotted tables (21 tables, all rebuilt 2026-09-25 from the current binaries; `data_recorded/` holds `--recorded` tables and is not tracked) |
-| `out/` | rendered figures (PDF with editable text, PNG at 300 dpi, SVG) |
 
 ## Rules every figure follows
 
@@ -191,7 +188,7 @@ has run.
 | fig6 | `make.py data fig6`, repeat | Compara (done, release 116); the human samples' spectrum T1/T2 all-vs-all through the wrapper (0.3-5 h, T3 never run genome-wide); needs `families` (human samples). Supplement fig6s-seeding: `primary_counts_gw` (one BAM pass per human sample over every gene record, est. 5-40 min), `families_primary` if run, the Liftoff tables of fig8; protein-homology families only with `--set fig6s_protein_homology=1` (not built by default) |
 | fig7 | `make.py data fig7`, repeat | de novo families from the `families` stage; guided families per species through the wrapper (human 3-45 h, each ape 1-20 h, est.); Compara shared with fig6; Liftoff rows after fig8's self-lift and read support; protein-homology families only with `--set fig7_protein_homology=1` (supplement) |
 | fig8 | `make.py data fig8 --set fig8_budget_s=540`, repeat | Liftoff self-lift per genome, one call per block of records (human 36 calls first); reads the runs' `assemble`, `families` (copy table), `flag` and, when present, the legacy `catalog` products (captions/fig8.md). Run it before `data fig7` / `data fig6` so their Liftoff rows exist |
-| render | `make.py plot all`, `make.py check`, then `python3 figures/fig_*.py summary` for the caption numbers | seconds to minutes |
+| check | `make.py check`, then `python3 figures/fig_*.py summary` for the caption numbers | seconds to minutes |
 
 When a guided StringTie/FLAIR GTF is registered, `make.py data fig1|fig2|fig3` also builds the guided tables
 (`fig2_part=guided` builds only those); nothing else changes.
