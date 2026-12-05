@@ -158,3 +158,39 @@ here, on top of the partner genes of section B.
 Not checked: the classes were assigned by me from names and two truth columns, without alignments; the "unnamed
 copy" class is a guess from clone names; HERV-H was identified on WTC11 r1 only and assumed for r2 / r3 from the
 same gene names.
+
+### D. Every false pair of the stage in one class, five samples (2026-12-05; rows 2144, 2145)
+`bench/o2_truth/false_pair_classes.py`; pairs in `docs/partner_genes/false_pair_classes_2026-12-05.pairs.tsv`. A pair
+gets the first class that applies. Totals equal `pairscore.py` (false and true pairs, both precision figures).
+
+| class | A119b | HG002 | WTC11_r1 | WTC11_r2 | WTC11_r3 |
+|---|---|---|---|---|---|
+| repeat family | 3 | 4 | 16 | 15 | 11 |
+| stranger partner gene | 84 | 9 | 0 | 3 | 0 |
+| related partner gene | 69 | 12 | 6 | 10 | 16 |
+| real paralogue outside the truth level | 54 | 31 | 26 | 22 | 22 |
+| shared segment | 13 | 7 | 3 | 3 | 1 |
+| unrelated | 12 | 4 | 1 | 3 | 0 |
+| false pairs | 235 | 67 | 52 | 56 | 50 |
+| true pairs | 1779 | 694 | 108 | 139 | 123 |
+| precision, default level | 0.883 | 0.912 | 0.675 | 0.713 | 0.711 |
+| precision, related pairs counted as true | 0.945 | 0.967 | 0.875 | 0.877 | 0.936 |
+| false pairs left after related | 111 | 25 | 20 | 24 | 11 |
+
+Classes: *repeat family* = the pair's family is set aside by row 2144's rule; *partner gene* = a gene with >= 2 false
+pairs and no true pair in a family that has true pairs (stranger: none of its pairs related); *real paralogue outside
+the truth level* = related (Compara at any level or an HGNC group) or annotated spliced sequences align over >= 0.50
+of the shorter, or one gene on X and Y; *shared segment* = some alignment under 0.50; *unrelated* = none.
+
+- **Second precision figure.** With related pairs counted as true the stage is at 0.945 / 0.967 / 0.875 / 0.877 /
+  0.936 instead of 0.883 / 0.912 / 0.675 / 0.713 / 0.711. Left after that: 111 / 25 / 20 / 24 / 11 pairs.
+- **Row 2144 (repeat-made families set aside): headline FAILS.** Precision +0.053 / +0.047 on WTC11 r2 / r3 and the
+  HERV-H family is confirmed directly on both (HERVH-int + LTR7), but true pairs are lost on three of four samples
+  (5, 1, 15, 0): KRAB zinc fingers, POTE and CSAG carry one repeat in their exons. Not offered as a filter.
+- **Row 2145 (my "real paralogue" classes by alignment): headline FAILS.** 36 of 62 hold (0.58, bar 0.85); none of the
+  31 unrelated pairs aligns. 60 of the 62 are related by Compara or HGNC. Say "related by a truth source", not
+  "verified by alignment". The "unnamed copy" class does not stand (1 of 6).
+- **Where the rest is.** A119b: partner genes (153 of 235; section B). WTC11: the HERV-H family (15 - 16 of 52 - 56 on
+  r1 / r2, 11 of 50 on r3) and pairs outside the truth level. Really unrelated outside a repeat family: 12 / 4 / 1 / 3 / 0.
+Limits: the class order decides ties (a related pair inside a partner-gene family counts as partner gene); section C's
+hand classes are by name; one truth, human only.

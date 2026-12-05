@@ -29,3 +29,22 @@ Headline = H1 and H2 and H3. Described: families set aside on A119b and HG002, w
 The bar comes from one cell line and the gain can only show on that line; A119b and HG002 can only show harm. Human
 only (the track). A real gene family of repeat origin (a domesticated element) would be set aside too. Whether this
 becomes an opt-in or a default is the user's call.
+
+## Result (2026-12-05): headline FAILS on H2; H1 and H3 hold
+| sample | precision stage -> rule | false pairs | true pairs | families set aside (members) |
+|---|---|---|---|---|
+| WTC11 r2 | 0.713 -> 0.766 | 56 -> 41 | 139 -> 134 | 11 (159) |
+| WTC11 r3 | 0.711 -> 0.758 | 50 -> 39 | 123 -> 122 | 11 (185) |
+| A119b | 0.883 -> 0.884 | 235 -> 232 | 1779 -> 1764 | 88 (521) |
+| HG002 | 0.912 -> 0.917 | 67 -> 63 | 694 -> 694 | 29 (248) |
+- **H1 holds** (+0.053, +0.047). **H3 holds**: on r2 and r3 the cluster's family is MCL0 (97 / 103 loci), set aside
+  (share 0.485 / 0.427, ERV1); its exon bases by repeat name: HERVH-int 92 kb / 130 kb, LTR7 30 kb / 33 kb, next 4 kb / 6 kb.
+- **H2 FAILS** on three of four samples. True pairs lost: r2 5 (ZNF595 / 141 / 718 / 732), r3 1 (ZNF737 / ZNF66),
+  A119b 15 (POTEB / C / D / E / G / H / M 10, CSAG1 / 2 / 3 3, TPTE / TPTE2, ZNF676 / ZNF728), HG002 0.
+  I predicted H2 "uncertain on A119b": it fails there and on WTC11 too, which I predicted would hold.
+Reading: the HERV-H family is found and removed as intended, but the bar of a third also catches real gene families
+whose exons carry one repeat (KRAB zinc fingers, POTE, CSAG). On A119b the rule sets 88 families aside (62 by L1) for
+three false pairs and fifteen true ones. A higher bar would spare them and lose MCL0 (0.43 - 0.49), the one family the
+rule was for; so the rule as a general filter is not offered. What stands: one family per WTC11 run, named by its
+repeat (HERVH-int + LTR7), holds 15 / 11 of 56 / 50 false pairs. Not tested: setting aside by repeat NAME (HERV-H
+only), which would be a rule written for one cell line.

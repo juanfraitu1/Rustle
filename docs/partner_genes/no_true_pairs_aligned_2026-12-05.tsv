@@ -1,0 +1,112 @@
+class	gene_a	gene_b	coverage_shorter	identity	holds
+UNRELATED: one cluster of nine genes	ABHD12B	C4orf51	0.000	0.000	no
+UNRELATED: one cluster of nine genes	ABHD12B	HHLA1	0.000	0.000	no
+UNRELATED: one cluster of nine genes	ABHD12B	RPL39L	0.000	0.000	no
+unnamed copy of the same gene (likely real, not verified)	AC010422.3	RPL10	0.000	0.000	no
+different genes sharing a duplicated segment	AC098850.3	MSTRG.2518	0.363	0.948	no
+real paralogues: named family	AKR1C1	AKR1C2	0.736	0.918	yes
+real paralogues: named family	ANKRD18B	ANKRD18A	0.954	0.828	yes
+real paralogues: named family	ANKRD20A1	ANKRD20A3P	0.652	0.850	yes
+real paralogues: named family	ANKRD20A3P	ANKRD20A1	0.652	0.850	yes
+real paralogues: named family	ANKRD20A3P	ANKRD20A4P	1.000	0.880	yes
+real paralogues: named family	ANKRD20A4P	ANKRD20A1	0.833	0.961	yes
+real paralogues: named family	ANKRD20A4P	ANKRD20A3P	1.000	0.880	yes
+real paralogues: named family	ANKRD30A	ANKRD30BL	0.000	0.000	no
+real paralogues: named family	BEX4	BEX2	0.000	0.000	no
+UNRELATED: one cluster of nine genes	C4orf51	HHLA1	0.000	0.000	no
+UNRELATED: other	CARF	IQUB	0.094	0.991	no
+real paralogues: named family	CCL3L3	CCL3L1	1.000	0.998	yes
+real paralogues: named family	CXCL6	CXCL5	0.000	0.000	no
+different genes sharing a duplicated segment	EEF2KMT	ALG1L2	0.000	0.000	no
+UNRELATED: other	ELAPOR2	GNGT1	0.000	0.000	no
+real paralogues: named family	FAHD2A	FAHD2B	0.933	0.747	yes
+real paralogues: named family	FAM200B	FAM200A	0.572	0.845	yes
+real paralogues: named family	GPRASP1	GPRASP2	0.169	0.771	no
+real paralogues: named family	GRAP	GRAPL	0.396	0.990	no
+UNRELATED: one cluster of nine genes	GUCY2C	HHLA1	0.000	0.000	no
+UNRELATED: one cluster of nine genes	GUCY2C	RPL39L	0.000	0.000	no
+UNRELATED: one cluster of nine genes	GUCY2C	TFPI	0.000	0.000	no
+UNRELATED: one cluster of nine genes	GUCY2C	TRDN	0.000	0.000	no
+real paralogues: named family	H4C14	H4C15	1.000	0.999	yes
+real paralogues: named family	HLA-DQA1	HLA-DQA2	0.365	0.899	no
+UNRELATED: other	HNRNPA1P48	SRR	0.147	0.950	no
+unnamed copy of the same gene (likely real, not verified)	HSD17B7	AL117339.4	0.099	0.975	no
+UNRELATED: one cluster of nine genes	IL34	HHLA1	0.000	0.000	no
+UNRELATED: one cluster of nine genes	IL34	RPL39L	0.000	0.000	no
+UNRELATED: one cluster of nine genes	IL34	TFPI	0.000	0.000	no
+UNRELATED: one cluster of nine genes	IL34	TRDN	0.000	0.000	no
+UNRELATED: other	KLHL28	ERVW-1	0.000	0.000	no
+different genes sharing a duplicated segment	LRRC37A2	NSF	0.000	0.000	no
+different genes sharing a duplicated segment	MSTO1	GON4L	0.251	0.992	no
+different genes sharing a duplicated segment	MSTRG.397	YY1AP1	0.000	0.000	no
+same gene on X and Y (pseudoautosomal)	MSTRG.5798	GTPBP6	1.000	0.994	yes
+real paralogues: named family	MT1E	MT1M	0.000	0.000	no
+different genes sharing a duplicated segment	NSUN5	TRIM73	0.116	0.938	no
+real paralogues: named family	OR2T2	OR2T11	0.000	0.000	no
+unnamed copy of the same gene (likely real, not verified)	OR4M1	AC134980.3	0.000	0.000	no
+unnamed copy of the same gene (likely real, not verified)	OR4N2	AC134980.3	0.430	0.882	no
+real paralogues: named family	OR4N2	OR4M1	0.000	0.000	no
+UNRELATED: one cluster of nine genes	OR52A1	GUCY2C	0.000	0.000	no
+UNRELATED: one cluster of nine genes	OR52A1	HHLA1	0.000	0.000	no
+UNRELATED: one cluster of nine genes	OR52A1	IL34	0.000	0.000	no
+UNRELATED: one cluster of nine genes	OR52A1	RPL39L	0.000	0.000	no
+UNRELATED: one cluster of nine genes	OR52A1	TFPI	0.000	0.000	no
+UNRELATED: one cluster of nine genes	OR52A1	TRDN	0.000	0.000	no
+real paralogues: named family	PCDHB9	PCDHB12	0.271	0.952	no
+real paralogues: named family	PLGLB1	PLGLB2	0.790	0.860	yes
+real paralogues: named family	POLR2J	POLR2J3	0.582	0.951	yes
+real paralogues: named family	POLR2J	POLR2J3	0.582	0.951	yes
+real paralogues: named family	POLR2J	POLR2J3	0.582	0.951	yes
+different genes sharing a duplicated segment	PPIP5K1	CATSPER2	0.000	0.000	no
+real paralogues: named family	PRDM7	PRDM9	0.541	0.836	yes
+unnamed copy of the same gene (likely real, not verified)	RASA4B	AC093668.1	0.000	0.000	no
+UNRELATED: other	RHEX	UBE2D2	0.000	0.000	no
+UNRELATED: other	RHEX	UGT2B17	0.000	0.000	no
+UNRELATED: one cluster of nine genes	RPL39L	HHLA1	0.000	0.000	no
+UNRELATED: one cluster of nine genes	RPL39L	TRDN	0.000	0.000	no
+real paralogues: named family	SERF1B	SERF1A	1.000	0.913	yes
+real paralogues: named family	SLC35E2B	SLC35E2A	0.536	0.984	yes
+different genes sharing a duplicated segment	SMG1	NPIPB5	0.164	0.790	no
+real paralogues: named family	TCEAL2	TCEAL3	0.000	0.000	no
+real paralogues: named family	TCEAL2	TCEAL4	0.291	0.872	no
+real paralogues: named family	TCEAL4	TCEAL3	0.000	0.000	no
+real paralogues: named family	TCP10L	TCP10L2	0.000	0.000	no
+UNRELATED: one cluster of nine genes	TFPI	HHLA1	0.000	0.000	no
+UNRELATED: one cluster of nine genes	TFPI	RPL39L	0.000	0.000	no
+UNRELATED: one cluster of nine genes	TFPI	TRDN	0.000	0.000	no
+real paralogues: named family	TMEM14C	TMEM14B	0.390	0.890	no
+real paralogues: named family	TMSB15A	TMSB15B	0.965	0.887	yes
+different genes sharing a duplicated segment	TMSB15B	SLC25A53	0.342	0.928	no
+UNRELATED: one cluster of nine genes	TRDN	HHLA1	0.000	0.000	no
+real paralogues: named family	TRIM16	TRIM16L	0.998	0.635	yes
+real paralogues: named family	TUBA3C	TUBA3D	0.950	0.927	yes
+real paralogues: named family	TUBA3C	TUBA3E	0.949	0.956	yes
+real paralogues: named family	TUBA3E	TUBA3D	0.999	0.953	yes
+real paralogues: named family	TUBB4B	TUBB8B	0.629	0.890	yes
+real paralogues: named family	TUBB4B	TUBB8B	0.629	0.890	yes
+real paralogues: named family	TUBB4B	TUBB8B	0.629	0.890	yes
+real paralogues: named family	TUBB8B	TUBB4B	0.629	0.890	yes
+UNRELATED: other	UGT2B17	UBE2D2	0.000	0.000	no
+real paralogues: named family	USP18	USP41	0.677	0.839	yes
+same gene on X and Y (pseudoautosomal)	ZBED1	DHRSX	0.138	0.808	no
+real paralogues: KRAB zinc fingers	ZNF100	ZNF92	0.606	0.802	yes
+real paralogues: KRAB zinc fingers	ZNF28	ZNF468	0.707	0.769	yes
+different genes sharing a duplicated segment	ZNF286A	FOXO3B	0.106	0.971	no
+real paralogues: KRAB zinc fingers	ZNF419	ZNF773	0.280	0.773	no
+real paralogues: KRAB zinc fingers	ZNF506	ZNF253	0.786	0.778	yes
+real paralogues: KRAB zinc fingers	ZNF578	ZNF600	0.391	0.750	no
+real paralogues: KRAB zinc fingers	ZNF578	ZNF808	0.709	0.686	yes
+real paralogues: KRAB zinc fingers	ZNF587B	ZNF814	0.272	0.658	no
+real paralogues: KRAB zinc fingers	ZNF680	ZNF273	0.000	0.000	no
+unnamed copy of the same gene (likely real, not verified)	ZNF69	AC008770.2	0.630	0.794	yes
+real paralogues: KRAB zinc fingers	ZNF708	ZNF738	0.000	0.000	no
+real paralogues: KRAB zinc fingers	ZNF714	ZNF431	0.164	0.848	no
+real paralogues: KRAB zinc fingers	ZNF724	ZNF681	0.447	0.803	no
+real paralogues: KRAB zinc fingers	ZNF808	ZNF600	0.684	0.791	yes
+real paralogues: KRAB zinc fingers	ZNF808	ZNF611	0.642	0.780	yes
+real paralogues: KRAB zinc fingers	ZNF85	ZNF723	0.682	0.811	yes
+real paralogues: KRAB zinc fingers	ZNF90	ZNF626	0.000	0.000	no
+real paralogues: KRAB zinc fingers	ZNF91	ZNF254	0.000	0.000	no
+real paralogues: KRAB zinc fingers	ZNF93	ZNF626	0.000	0.000	no
+real paralogues: KRAB zinc fingers	ZNF98	ZNF492	0.766	0.907	yes
+real paralogues: named family	ZSCAN5B	ZSCAN5A	0.477	0.901	no
