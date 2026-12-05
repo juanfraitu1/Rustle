@@ -189,7 +189,7 @@ beside it); "sequences", not copies, for the sequence count; copies are MODELED,
 - **Say:** for a human, another human's assembly places 97-99.5% of the multi-copy family reads where the own genome would, and the exceptions are a short, repeatable list of families. Where the other genome holds the copy, the same is true in gorilla and chimpanzee. **Do not say:** that it holds for apes as an overall rate (chimpanzee just under the bar, gorilla far under); that it was tested with another individual of an ape; that unit-level placement inside arrays is solved; that the simulation predicts which families fail (row 2078, it does not).
 - **Limits:** the rules were shaped on HG002 and the gorilla (development); the unseen checks are the chimpanzee and the eight other human assemblies. Human gene models are used on the apes. One human individual's reads.
 
-### N23. "Chains with little support should be in the output too" (rows 2126-2129; 2026-12-04, as I read the request: reported, and easy to remove before counting)
+### N23. "Chains with little support should be in the output too" (rows 2126-2129; full page: `docs/RANKED_TIERS_2026-12-04.md`; 2026-12-04, as I read the request: reported, and easy to remove before counting)
 - **They are reported, in labelled tiers of one file** (`PREFIX.ranked.gtf`, attribute `list_tier`; filter on it, or on `reads`):
 
 | tier | what | OR6737 | KB3781 | HG002 | A119b | mouse heart |

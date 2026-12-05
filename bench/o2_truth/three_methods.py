@@ -142,6 +142,7 @@ def score(name, a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_c
             t = T[FAM[q]]; t['n'] += 1; t['n0'] += K0[q] != 'RIGHT'
             if q not in asg or asg[q] == g0.get(q): continue
             k = cls(q, asg[q]); t['mv'] += 1; t['fx'] += K0[q] != 'RIGHT' and k == 'RIGHT'; t['br'] += K0[q] == 'RIGHT' and k != 'RIGHT'
+            if os.environ.get('TM_MOVES'): open(os.environ['TM_MOVES'], 'a').write(f'{lab}\t{q}\t{FAM[q]}\t{g0.get(q)}\t{asg[q]}\t{K0[q]}\t{k}\n')   # every moved read, for a hand check
         for f, t in sorted(T.items(), key=lambda x: -(x[1]['fx'] + x[1]['br'])):
             if t['fx'] + t['br'] >= 5: print('fam', lab, f, 'gain' if f in gain else 'control' if f in ctrl else 'other', t['n'], t['n0'], t['mv'], t['fx'], t['br'], sep='\t')
 

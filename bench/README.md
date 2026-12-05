@@ -99,6 +99,18 @@ machinery), `jaccard_anchor_test.py` (the advisor's anchor test).
 | `f1_bridge.py` | the frozen F1 port (cited with a frozen sha by `tests/copy_assign_bridge_regroup.rs`) |
 | `family_container.py` + `test_family_container.py` | the family-container analysis; **20 unit tests** (PREREG_fusion_container_sim_2026-09-28) |
 
+### `bench/ranked_tiers/` (6) — the tiers of `PREFIX.ranked.gtf` and the two checks beside them
+Owning docs: `docs/RANKED_TIERS_2026-12-04.md`, `docs/PREREG_table_tier_2026-12-04.md` (register rows 2126-2129).
+
+| file | role |
+|---|---|
+| `tail_from_tables.py` | row 2126: the tier of `RUSTLE_RANKED_TAIL=1` against the tables of dropped transcripts |
+| `tier_vs_rivals.py` | row 2129: the ranked list cut at each other tool's output size, without and with either third tier |
+| `test_table_tail.py` | self-check of `tools/ranked_list.py --tail-tables` (run with python3; prints `ok`) |
+| `frac_judge.py` | row 2127: rebuilds the assembler's locus rule; which chain each isoform-fraction drop was judged against |
+| `frac_why.py` | row 2127: loci holding several final genes and the chains that link them (runs `frac_judge.py` first) |
+| `split_genes.py` | row 2128: annotated genes split over several gene ids; join rules judged against the annotation (runs the first part of `frac_judge.py`) |
+
 ### Tier 4 pointers
 - `figures/` (20 .py, own `figures/README.md`): the figure builders; shared `figlib.py`; `test_lrc.py` (**7 unit tests**).
 - `tests/fixtures/` (4): two independent `make_bam.py` fixture generators + `make_fixture.py` + `run_e2e.sh`.

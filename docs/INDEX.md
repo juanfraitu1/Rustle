@@ -2,37 +2,57 @@
 
 Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or archiving a document. Archived files keep their names; only the directory changed, so grepping a filename still finds it. Verdicts of archived studies are in the register rows that cite them; pre-registrations are kept verbatim (the commit that introduced each one is the proof it preceded the result).
 
-## Living documents (22, undated, maintained in place)
+## Living documents (24, undated, maintained in place)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
-| [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-12-05 | memory ×5 |
+| [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-12-05 | memory ×7 |
 | [`AUDIT_ROUNDS_2026-11.md`](AUDIT_ROUNDS_2026-11.md) | Audit rounds, November 2026 (ponytail-audit, goal: 100 rounds) | 2026-12-03 | memory ×3 |
 | [`DATA.md`](DATA.md) | Datasets — what they are, where they came from, how to rebuild them | 2026-11-26 | register ×1, memory ×1 |
-| [`LEDGER_GENERAL.md`](LEDGER_GENERAL.md) | Ledger: general (handoffs, pending lists, register drafts, overviews) | 2026-11-18 | — |
-| [`LEDGER_O1.md`](LEDGER_O1.md) | Ledger: O1 (family definition, assembler, locus units) | 2026-12-02 | register ×1, memory ×2 |
+| [`GRAPH_COMPARISON_AND_FAMILY_FALSE_PAIRS.md`](GRAPH_COMPARISON_AND_FAMILY_FALSE_PAIRS.md) | Graph-to-graph comparison and the family stage's false pairs: what was learned (2026-12-05) | 2026-12-05 | memory ×6 |
+| [`LEDGER_GENERAL.md`](LEDGER_GENERAL.md) | Ledger: general (handoffs, pending lists, register drafts, overviews) | 2026-11-18 | memory ×1 |
+| [`LEDGER_O1.md`](LEDGER_O1.md) | Ledger: O1 (family definition, assembler, locus units) | 2026-12-02 | register ×1, memory ×3 |
 | [`LEDGER_O2.md`](LEDGER_O2.md) | Ledger: O2 (copy assignment of tied reads) | 2026-11-23 | register ×1, memory ×1 |
 | [`LEDGER_O3.md`](LEDGER_O3.md) | Ledger: O3 (copies the reference lacks) | 2026-11-18 | — |
 | [`METHOD_read_assignment.md`](METHOD_read_assignment.md) | Assigning reads to the copies of a multi-copy family: the method and what supports it | 2026-12-04 | memory ×1 |
 | [`MODULE_STATUS.md`](MODULE_STATUS.md) | Module status — what is SHIPPED vs what was TRIED | 2026-11-19 | — |
 | [`MULTICOPY_MODE.md`](MULTICOPY_MODE.md) | Multi-copy mode: assembling the copies of known gene families | 2026-11-26 | memory ×4 |
-| [`NEGATIVE_RESULTS_REGISTER.md`](NEGATIVE_RESULTS_REGISTER.md) | REGISTER OF NEGATIVE RESULTS (full: archive/2026-11/NEGATIVE_RESULTS_REGISTER.md:1) | 2026-12-05 | memory ×5 |
+| [`NEGATIVE_RESULTS_REGISTER.md`](NEGATIVE_RESULTS_REGISTER.md) | REGISTER OF NEGATIVE RESULTS (full: archive/2026-11/NEGATIVE_RESULTS_REGISTER.md:1) | 2026-12-05 | memory ×6 |
+| [`NESTING_FAMILY_SD_DUPLICON.md`](NESTING_FAMILY_SD_DUPLICON.md) | How gene families, segmental duplications and duplicons fit together (2026-12-05) | 2026-12-05 | register ×1, memory ×1 |
 | [`O2_FAMILY_BENCHMARK.md`](O2_FAMILY_BENCHMARK.md) | O2: known gene families across tools, on planted and real reads | 2026-11-24 | register ×1, memory ×2 |
 | [`PAN_FAMILY_SPLICING.md`](PAN_FAMILY_SPLICING.md) | Family copies across six apes: copy ages and splicing by lineage | 2026-12-05 | memory ×2 |
 | [`PARKED.md`](PARKED.md) | Parked items (to pick up later, on any cluster) | 2026-11-19 | memory ×2 |
 | [`PERFORMANCE.md`](PERFORMANCE.md) | Pipeline performance: where the time goes and the switches that change it | 2026-11-26 | — |
-| [`PROTEIN_AND_RNA_FAMILIES.md`](PROTEIN_AND_RNA_FAMILIES.md) | Protein and RNA: the reading frame of a copy, a protein per transcript, and the two family rules compared | 2026-12-05 | — |
-| [`README.md`](README.md) | docs/ — what is where | 2026-11-16 | memory ×3 |
+| [`PROTEIN_AND_RNA_FAMILIES.md`](PROTEIN_AND_RNA_FAMILIES.md) | Protein and RNA: the reading frame of a copy, a protein per transcript, and the two family rules compared | 2026-12-05 | memory ×2 |
+| [`README.md`](README.md) | docs/ — what is where | 2026-11-16 | memory ×4 |
 | [`REFERENCE.md`](REFERENCE.md) | REFERENCE — glossary, data locations, and a worked example | 2026-12-04 | — |
 | [`SCRIPT_INVENTORY.md`](SCRIPT_INVENTORY.md) | Script inventory (2026-11-02) | 2026-11-16 | — |
 | [`THESIS_OBJECTIVES.md`](THESIS_OBJECTIVES.md) | Thesis objectives — the current three | 2026-11-23 | — |
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
 
-## Open studies and current handoff (535)
+## Open studies and current handoff (554)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
+| [`PREREG_aligned_naming_2026-12-05.md`](PREREG_aligned_naming_2026-12-05.md) | PREREG row 2149: does the pair score need a naming change? (2026-12-05) | 2026-12-05 | register ×1 |
+| [`PREREG_bootstrap_labels_2026-12-05.md`](PREREG_bootstrap_labels_2026-12-05.md) | PREREG row 2138: how sure is a copy label? Resampling the reads behind the o2 labels | uncommitted | memory ×1 |
+| [`PREREG_candidate_rows_2026-12-05.md`](PREREG_candidate_rows_2026-12-05.md) | PREREG row 2147: unconfirmed whole rows are candidates, not copies; Yoo with human seeds; size bar on five recent expans | 2026-12-05 | register ×1 |
+| [`PREREG_family_reference_2026-12-05.md`](PREREG_family_reference_2026-12-05.md) | PREREG row 2139: one reference haplotype per family, chosen by how the reads fit | uncommitted | memory ×1 |
+| [`PREREG_fusion_label_false_pairs_2026-12-05.md`](PREREG_fusion_label_false_pairs_2026-12-05.md) | PREREG row 2141: does the hierarchy's fusion label explain the stage's false pairs? (2026-12-05) | 2026-12-05 | register ×1 |
+| [`PREREG_member_share_2026-12-05.md`](PREREG_member_share_2026-12-05.md) | PREREG row 2136: a member against its whole family (own exon share) (2026-12-05) | 2026-12-05 | register ×1, memory ×1 |
+| [`PREREG_member_share_gorilla_2026-12-05.md`](PREREG_member_share_gorilla_2026-12-05.md) | PREREG row 2137: the corrected member-share filter on two gorilla runs (2026-12-05) | 2026-12-05 | register ×1 |
+| [`PREREG_nesting_on_stage_2026-12-05.md`](PREREG_nesting_on_stage_2026-12-05.md) | PREREG row 2140: do the crossings of family, SD block and duplicon hold on the current stage? (2026-12-05) | 2026-12-05 | register ×1 |
+| [`PREREG_own_places_2026-12-05.md`](PREREG_own_places_2026-12-05.md) | PREREG row 2134: a genome's own members keep their own places; gene models over several copies are not copies (2026-12-0 | 2026-12-05 | register ×1 |
+| [`PREREG_psv_colors_2026-12-05.md`](PREREG_psv_colors_2026-12-05.md) | PREREG row 2133: PSVs as bubbles of a family's variation graph, coloured by place; reads assigned by the colours they ca | uncommitted | register ×1, memory ×1 |
+| [`PREREG_repeat_families_2026-12-05.md`](PREREG_repeat_families_2026-12-05.md) | PREREG row 2144: set aside families made of one interspersed repeat (2026-12-05) | 2026-12-05 | register ×1 |
+| [`PREREG_seed_vs_assemble_2026-12-05.md`](PREREG_seed_vs_assemble_2026-12-05.md) | PREREG row 2143: one rule for seeding loci, another for assembling transcripts | uncommitted | register ×1, memory ×1 |
+| [`PREREG_segment_ties_2026-12-05.md`](PREREG_segment_ties_2026-12-05.md) | PREREG row 2148: do a gene's multimapping reads follow its duplicated segment? (2026-12-05) | 2026-12-05 | register ×1 |
+| [`PREREG_shown_by_sequence_2026-12-05.md`](PREREG_shown_by_sequence_2026-12-05.md) | PREREG row 2146: whole rows shown by sequence, own rows from the annotated spans, graph size per connected part (2026-12 | 2026-12-05 | register ×1 |
+| [`PREREG_synonymous_edge_2026-12-05.md`](PREREG_synonymous_edge_2026-12-05.md) | PREREG row 2135: synonymous difference as the age of an exon link (2026-12-05) | 2026-12-05 | register ×1, memory ×1 |
+| [`PREREG_synonymous_gorilla_2026-12-05.md`](PREREG_synonymous_gorilla_2026-12-05.md) | PREREG row 2142: the synonymous-difference arm on two gorilla runs (2026-12-05) | 2026-12-05 | register ×1 |
+| [`PREREG_truth_level_alignments_2026-12-05.md`](PREREG_truth_level_alignments_2026-12-05.md) | PREREG row 2145: are the "real paralogue" false pairs real by alignment? (2026-12-05) | 2026-12-05 | register ×1 |
+| [`PREREG_unit_queries_2026-12-05.md`](PREREG_unit_queries_2026-12-05.md) | PREREG row 2132: gene models over several units are not queries; the whole chain on seven new families (2026-12-05) | 2026-12-05 | register ×1 |
 | [`PREREG_annotation_units_2026-12-04.md`](PREREG_annotation_units_2026-12-04.md) | PREREG row 2108: units called on annotated members; the unit graph with its third gene and a second unit (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_blocks_units_2026-12-04.md`](PREREG_blocks_units_2026-12-04.md) | PREREG row 2107: duplicated blocks coupled with the all-against-all and the family graphs, four ideas (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_clean_table_2026-12-04.md`](PREREG_clean_table_2026-12-04.md) | PREREG row 2124: the copy table as a copy count (partners flagged, row kinds, keeping rule by spacing, Yoo) (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
@@ -55,7 +75,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PREREG_member_rows_2026-12-04.md`](PREREG_member_rows_2026-12-04.md) | PREREG row 2114: the copy table with every annotated member as query (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_panel_vote_2026-12-04.md`](PREREG_panel_vote_2026-12-04.md) | PREREG row 2101: a vote across separately mapped references (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_panel_vote_ceiling_2026-12-04.md`](PREREG_panel_vote_ceiling_2026-12-04.md) | PREREG row 2100: the ceiling of a vote across separately mapped references (2026-12-04, step 0) | 2026-12-04 | register ×1 |
-| [`PREREG_rule_ages_2026-12-04.md`](PREREG_rule_ages_2026-12-04.md) | PREREG row 2125: are the protein rule's families older than the RNA rule's? (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
+| [`PREREG_rule_ages_2026-12-04.md`](PREREG_rule_ages_2026-12-04.md) | PREREG row 2125: are the protein rule's families older than the RNA rule's? (2026-12-04) | 2026-12-04 | register ×1 |
 | [`PREREG_seeding_cutoff_2026-12-04.md`](PREREG_seeding_cutoff_2026-12-04.md) | PREREG row 2119: the seeding cutoff and the family figure on HG002 (0.98, 0.97, 0.95) (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_surplus_rows_2026-12-04.md`](PREREG_surplus_rows_2026-12-04.md) | PREREG row 2115: what the surplus rows of the member-query table are (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_table_tier_2026-12-04.md`](PREREG_table_tier_2026-12-04.md) | Row 2129: the third tier of the ranked list read from the assembler's tables (pre-registered 2026-12-04) | 2026-12-05 | register ×1 |
@@ -64,6 +84,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PREREG_transcript_proteins_2026-12-04.md`](PREREG_transcript_proteins_2026-12-04.md) | PREREG row 2123: a protein on every transcript of a family, checked on Yoo's protein-supported copies (2026-12-04) | 2026-12-05 | register ×1, memory ×1 |
 | [`PREREG_unit_rows_2026-12-04.md`](PREREG_unit_rows_2026-12-04.md) | PREREG row 2110: the copy x gene table of a duplication unit, rows built from the genome (2026-12-04) | 2026-12-04 | register ×1, memory ×1 |
 | [`PREREG_winnowmap_w5_2026-12-04.md`](PREREG_winnowmap_w5_2026-12-04.md) | PREREG row 2106: Winnowmap with minimap2's seed window (w = 5), so that its repeat weighting is tested alone (2026-12-04 | 2026-12-04 | register ×1, memory ×1 |
+| [`RANKED_TIERS_2026-12-04.md`](RANKED_TIERS_2026-12-04.md) | The ranked list and its three tiers: what Rustle reports beyond the strict set (2026-12-04) | uncommitted | memory ×1 |
 | [`GOAL_assignment_method_2026-12-03.md`](GOAL_assignment_method_2026-12-03.md) | GOAL: one method the advisor can read and the pipeline can run (written 2026-12-03 for `/goal`) | 2026-12-03 | register ×1, memory ×1 |
 | [`GOAL_close_assembly_2026-12-03.md`](GOAL_close_assembly_2026-12-03.md) | GOAL: is a close assembly enough to place a family's reads? (written 2026-12-03 for `/goal`) | 2026-12-03 | register ×1, memory ×2 |
 | [`HANDCHECK_failed_families_2026-12-03.md`](HANDCHECK_failed_families_2026-12-03.md) | Hand check: the six families that failed in row 2081 (2026-12-03; goal step 1, register row 2084) | 2026-12-03 | register ×1, memory ×1 |
@@ -575,14 +596,14 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 |---|---|---|---|
 | [`copy_assignment_definition.md`](archive/2026-11/copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`THESIS_OBJECTIVES.md`](archive/2026-11/THESIS_OBJECTIVES.md) | Thesis objectives — the current three | 2026-11-18 | — |
-| [`NEGATIVE_RESULTS_REGISTER.md`](archive/2026-11/NEGATIVE_RESULTS_REGISTER.md) | REGISTER OF NEGATIVE RESULTS | 2026-11-18 | register ×1720, memory ×5 |
+| [`NEGATIVE_RESULTS_REGISTER.md`](archive/2026-11/NEGATIVE_RESULTS_REGISTER.md) | REGISTER OF NEGATIVE RESULTS | 2026-11-18 | register ×1720, memory ×6 |
 | [`MEMORY_DIGEST.md`](archive/2026-11/MEMORY_DIGEST.md) | Memory digest — the long form of the memory index | 2026-11-18 | — |
 | [`LEDGER_O3.md`](archive/2026-11/LEDGER_O3.md) | Ledger: O3 (copies the reference lacks) | 2026-11-18 | — |
 | [`LEDGER_O2.md`](archive/2026-11/LEDGER_O2.md) | Ledger: O2 (copy assignment of tied reads) | 2026-11-18 | register ×1, memory ×1 |
-| [`LEDGER_O1.md`](archive/2026-11/LEDGER_O1.md) | Ledger: O1 (family definition, assembler, locus units) | 2026-11-18 | register ×1, memory ×2 |
-| [`LEDGER_GENERAL.md`](archive/2026-11/LEDGER_GENERAL.md) | Ledger: general (handoffs, pending lists, register drafts, overviews) | 2026-11-18 | — |
+| [`LEDGER_O1.md`](archive/2026-11/LEDGER_O1.md) | Ledger: O1 (family definition, assembler, locus units) | 2026-11-18 | register ×1, memory ×3 |
+| [`LEDGER_GENERAL.md`](archive/2026-11/LEDGER_GENERAL.md) | Ledger: general (handoffs, pending lists, register drafts, overviews) | 2026-11-18 | memory ×1 |
 | [`CHAPTER_O1_O2_COMPOSITION_DRAFT.md`](archive/2026-11/CHAPTER_O1_O2_COMPOSITION_DRAFT.md) | O1 → O2 by composition: families of transcribed loci, and assignment among exactly those loci (draft, 2026-09-05) | 2026-11-18 | — |
-| [`ADVISOR_QUESTIONS.md`](archive/2026-11/ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-11-18 | memory ×5 |
+| [`ADVISOR_QUESTIONS.md`](archive/2026-11/ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-11-18 | memory ×7 |
 | [`PREREG_strand_vote_dup_zmw_2026-11-04.md`](archive/2026-11/PREREG_strand_vote_dup_zmw_2026-11-04.md) | PREREG r1525: ship the strand vote; narrow the duplicate rule to different ZMWs | 2026-11-04 | register ×1 |
 | [`PREREG_family_mode_tied_seed_2026-11-04.md`](archive/2026-11/PREREG_family_mode_tied_seed_2026-11-04.md) | PREREG r1523: family-wide assembly mode (tied-seed members + fused-model cuts), judged on the r1521 panel | 2026-11-04 | register ×1 |
 | [`PREREG_base_family_misses_2026-11-04.md`](archive/2026-11/PREREG_base_family_misses_2026-11-04.md) | PREREG r1524: recover the base-mode family misses (strand vote, pass-1 drop, catalog-family cut) | 2026-11-04 | register ×1 |

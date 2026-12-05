@@ -20,7 +20,13 @@ the band. The member exists, these reads do not show it expressed. HG002: 1,236 
 and no primary read).
 --shares FILE.tsv.gz (with --weighted; 2026-11-25): one row per (tied read, candidate locus): read, locus, gap (ms below the
 read's best), share = the part of the read the EM gives that locus (abundance x exp(-gap / T), the shares of a read sum
-to 1). A share is how the EM divides the read between loci it cannot tell apart, NOT a statement of where it came from."""
+to 1). A share is how the EM divides the read between loci it cannot tell apart, NOT a statement of where it came from.
+--bootstrap N (with --weighted; row 2138, opt-in, changes no other output): how far a label depends on the reads drawn.
+The EM is repeated N times on resampled read counts (Poisson around each observed count, cold start) in two arms: `all`
+= every count resampled, `tied` = only the tied reads, the placed ones fixed (what the ties alone leave open). Writes
+OUT_PREFIX.em.boot.tsv: locus, status, em, em_lo / em_hi (5% / 95% of arm all), p_keep (share of arm-all repeats with
+em >= --min-em), p_keep_tied (same, arm tied), group (loci that share tied reads and whose arm-tied counts move against
+each other, r <= -0.5: the reads cannot say which of them it is; `.` = none)."""
 import sys, os, re, argparse, collections, multiprocessing
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
 import eq_classes as E
@@ -38,7 +44,50 @@ def read_shares(c, theta, T):
     if z <= 0: w = [(l, g, math.exp(-g / T)) for l, g in c]; z = sum(x for _, _, x in w)
     return [(l, g, x / z) for l, g, x in w]
 
+def _boot_one(x):
+    """one repeat: (seed, arm) -> {locus: em}; the inputs are module globals so a fork shares them"""
+    import numpy as np
+    seed, arm = x; wcl, placed, T = _BOOT; r = np.random.default_rng(seed)
+    cl = {c: int(k) for c, k in zip(wcl, r.poisson(list(wcl.values()))) if k}
+    pl = dict(zip(placed, (int(k) for k in r.poisson(list(placed.values()))))) if arm == 'all' else dict(placed)
+    th = em_w(cl, pl, T) if cl else {}
+    return {l: th.get(l, float(pl.get(l, 0))) for l in set(th) | set(pl)}
+
+def bootstrap(wcl, placed, T, n, threads, seed=1):
+    """-> {arm: [ {locus: em} x n ]} for arms all and tied"""
+    global _BOOT
+    _BOOT = (dict(wcl), {l: k for l, k in placed.items() if k}, T)
+    jobs = [(seed * 100003 + i, arm) for arm in ('all', 'tied') for i in range(n)]
+    if threads > 1:
+        with multiprocessing.get_context('fork').Pool(min(threads, len(jobs))) as P: out = P.map(_boot_one, jobs)
+    else: out = [_boot_one(j) for j in jobs]
+    return {'all': out[:n], 'tied': out[n:]}
+
+def boot_groups(wcl, reps):
+    """loci sharing a class whose counts over the repeats are correlated at r <= -0.5 -> {locus: group number}"""
+    import numpy as np
+    pairs = {(a, b) for c in wcl for a in (l for l, _ in c) for b in (l for l, _ in c) if a < b}
+    v = {}; par = {}
+    def vec(l):
+        if l not in v: v[l] = np.array([r.get(l, 0.0) for r in reps])
+        return v[l]
+    def find(x):
+        while par.setdefault(x, x) != x: par[x] = par[par[x]]; x = par[x]
+        return x
+    for a, b in sorted(pairs):
+        x, y = vec(a), vec(b)
+        if x.std() > 0 and y.std() > 0 and np.corrcoef(x, y)[0, 1] <= -0.5: par[find(a)] = find(b)
+    roots = sorted({find(x) for x in par}); num = {r: i + 1 for i, r in enumerate(roots)}
+    return {x: num[find(x)] for x in par}
+
 def selftest():
+    # bootstrap: two loci tied on every read and no placed read -> each keeps a read in nearly every repeat of the equal
+    # split, and their counts are not anti-correlated (the split is equal whatever is drawn); with one placed read at A
+    # the tied reads go to A: B is not kept in the tied arm
+    cb = collections.Counter({frozenset({('A', 0), ('B', 0)}): 20})
+    R = bootstrap(cb, {}, 1.0, 40, 1); assert sum(r.get('B', 0) >= 1 for r in R['tied']) >= 38, R['tied'][:3]
+    R = bootstrap(cb, {'A': 5}, 1.0, 40, 1); assert sum(r.get('B', 0) >= 1 for r in R['tied']) == 0 and all(r['A'] >= 5 for r in R['tied'])
+    assert boot_groups(cb, [{'A': 3, 'B': 1}, {'A': 1, 'B': 3}, {'A': 2, 'B': 2}]) == {'A': 1, 'B': 1}
     # two loci; 3 reads best at B by one substitution (gap 5 at A). T small: they stay at B; T = 1 and A 1000-fold
     # more abundant: A takes them (at 100-fold B still keeps about one read)
     cl = collections.Counter({frozenset({('B', 0), ('A', 5)}): 3}); pl = {'A': 3000}
@@ -58,9 +107,10 @@ def main():
     if sys.argv[1:] == ['--selftest']: return selftest()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('tab'); ap.add_argument('out')
-    ap.add_argument('--min-em', type=float, default=2); ap.add_argument('--pooled', action='store_true'); ap.add_argument('--label', action='store_true'); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--weighted', type=float, default=None, metavar='T'); ap.add_argument('--shares', metavar='FILE.tsv.gz', help='per tied read, the share the EM gives each candidate locus (needs --weighted)'); ap.add_argument('--ties', metavar='FILE', help='the shared tie table (tools/tie_table.py): read when it matches the inputs, else written')
+    ap.add_argument('--min-em', type=float, default=2); ap.add_argument('--pooled', action='store_true'); ap.add_argument('--label', action='store_true'); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--weighted', type=float, default=None, metavar='T'); ap.add_argument('--shares', metavar='FILE.tsv.gz', help='per tied read, the share the EM gives each candidate locus (needs --weighted)'); ap.add_argument('--bootstrap', type=int, default=0, metavar='N', help='resample the read counts N times and write OUT.em.boot.tsv (needs --weighted)'); ap.add_argument('--ties', metavar='FILE', help='the shared tie table (tools/tie_table.py): read when it matches the inputs, else written')
     a = ap.parse_args()
     if a.shares and not a.weighted: ap.error('--shares needs --weighted T')
+    if a.bootstrap and not a.weighted: ap.error('--bootstrap needs --weighted T')
     meta, placed0, pairs, _ = TT.get(a.gtf, a.bam, a.tab, a.threads, a.ties)      # the shared pass (tools/tie_table.py)
     placed, sets = collections.Counter(placed0), collections.defaultdict(set)
     gaps = collections.defaultdict(dict)
@@ -76,6 +126,7 @@ def main():
             out = 'outside#' + ','.join(sorted(k for k in d if k != E.OUTSIDE))
             mem[q] = [(out if (k == E.OUTSIDE and not a.pooled) else k, g) for k, g in d.items()]      # the read's candidates, named once for the EM and the shares
             wcl[frozenset(mem[q])] += 1
+        reps = bootstrap(wcl, placed, a.weighted, a.bootstrap, a.threads) if a.bootstrap else None      # before the point estimate, so em_note() reports that one
         theta = em_w(wcl, placed, a.weighted); mx = collections.Counter(placed)
         for c, n in wcl.items():
             for l, _ in c: mx[l] += n
@@ -105,6 +156,15 @@ def main():
         w.write('locus\tplaced\tmax\tem\tkept\tstatus\n')
         for l in sorted(meta, key=lambda l: (meta[l][0], meta[l][1], l)): w.write(f'{l}\t{placed.get(l, 0)}\t{mx[l]}\t{em[l]:.2f}\t{int(l in keep)}\t{status[l]}\n')
     os.replace(a.out + '.em.tsv.tmp', a.out + '.em.tsv')
+    if a.bootstrap:
+        import numpy as np
+        grp = boot_groups(wcl, reps['tied'])
+        with open(a.out + '.em.boot.tsv.tmp', 'w') as w:
+            w.write('locus\tstatus\tem\tem_lo\tem_hi\tp_keep\tp_keep_tied\tgroup\n')
+            for l in sorted(meta, key=lambda l: (meta[l][0], meta[l][1], l)):
+                x = np.array([r.get(l, 0.0) for r in reps['all']]); y = np.array([r.get(l, 0.0) for r in reps['tied']])
+                w.write(f"{l}\t{status[l]}\t{em[l]:.2f}\t{np.quantile(x, 0.05):.2f}\t{np.quantile(x, 0.95):.2f}\t{(np.round(x, 2) >= a.min_em).mean():.3f}\t{(np.round(y, 2) >= a.min_em).mean():.3f}\t{grp.get(l, '.')}\n")
+        os.replace(a.out + '.em.boot.tsv.tmp', a.out + '.em.boot.tsv')
     n = 0; old = re.compile(r' reads_em "[^"]*"; o2_status "[^"]*";')      # labels of an earlier run on this file are replaced, not doubled
     with open(a.out + '.gtf.tmp', 'w') as w:
         for l in open(a.gtf):

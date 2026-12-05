@@ -58,6 +58,7 @@ User: "Write two tiers" (the third tier of row 1884 is not written).
 - Speed of the rewrite on genomes with thousands of contigs.
 
 ## 3. Third tier of the list, opt-in (row 1891, user 2026-11-22: "Add third tier, opt-in")
+**Superseded 2026-12-04:** a third tier is now written by default, read from the tables of dropped transcripts (`RUSTLE_RANKED_TAIL` unset = `tables`, 0 = two tiers); the value 1 described here is unchanged. See `RANKED_TIERS_2026-12-04.md`.
 - `RUSTLE_RANKED_TAIL=1` (unset = 0): the `oneread` step runs one more assembly with a one-read floor and the dropping rules off
   (isoform fraction 0, sub-chain ratio 0, retained-intron ratio 0, spliced share 0, the gate bypass; row 1884's command) and
   `tools/ranked_list.py --tail` appends its multi-exon chains that neither earlier tier holds, by reads, as `list_tier "3"`.

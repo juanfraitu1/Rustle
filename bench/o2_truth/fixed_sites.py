@@ -13,8 +13,23 @@ fixed site with (see call()). Writes OUT/calls.CHM13.tsv and OUT/calls.TARGET.ts
 """
 import sys, os, re, collections, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pan_graph'))
 MINHAP, MINSUP = 8, 2
 SUBS_ONLY = os.environ.get('FS_SUBS_ONLY') == '1'      # row 2111 follow-up: deletions are not read as sites
+PURE = float(os.environ.get('FS_PURE', 0))             # row 2133 amendment X: the winner needs this share of the sites that tell it from each rival (a mosaic read gets no call)
+GRAPH = os.environ.get('FS_GRAPH') == '1'              # row 2133: sites = substitution bubbles of the family's variation graph (no anchor)
+
+def fixed_of(col, minhap=MINHAP):
+    """col {site: {place: Counter(base)}} -> (fixed {site: {constant place: base}}, variable, haplotype only, thin, places known)"""
+    fixed = {}; nvar = nhap = nthin = 0; known = set()
+    for c, pb in col.items():
+        if len({b for v in pb.values() for b in v}) < 2: continue
+        nvar += 1; kn = {p: v for p, v in pb.items() if sum(v.values()) >= minhap}; known |= set(kn)
+        const = {p: next(iter(v)) for p, v in kn.items() if len(v) == 1}
+        if len(set(const.values())) >= 2: fixed[c] = const
+        elif any(len(v) > 1 for v in kn.values()): nhap += 1
+        else: nthin += 1
+    return fixed, nvar, nhap, nthin, known
 
 def cs_cols(start, cs):
     """minimap2 cs string -> {anchor column: query base}; a deleted column reads '-'; insertions are skipped"""
@@ -43,7 +58,7 @@ def call(cols, fixed):
         for p in yes:
             sup[p] += 1
             for q in no: w[p][q] += 1
-    ok = [p for p in sup if sup[p] >= MINSUP and all(w[p][q] > w[q][p] for q in set(w[p]) | {q for q in w if p in w[q]})]
+    ok = [p for p in sup if sup[p] >= MINSUP and all(w[p][q] > w[q][p] and w[p][q] >= PURE * (w[p][q] + w[q][p]) for q in set(w[p]) | {q for q in w if p in w[q]})]
     return (ok[0], tuple(sorted(w[ok[0]]))) if len(ok) == 1 else (None, ())
 
 def paf(anchor, query, out):
@@ -78,21 +93,21 @@ def run(refs, cpdir, famdir, out, fams, *targets):
         open(f'{d}/anchor.fa', 'w').write(f'>{ak[1]}\n{S[ak]}\n')
         with open(f'{d}/copies.fa', 'w') as o:
             for i, (k, s) in enumerate(S.items()): o.write(f'>{i}\n{s}\n')
-        keys = list(S); C = paf(f'{d}/anchor.fa', f'{d}/copies.fa', f'{d}/copies.paf')
-        col = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))   # column -> place -> bases
-        for i, cols in C.items():
-            for c, b in cols.items(): col[c][keys[int(i)][2]][b] += 1
-        fixed = {}; nvar = nhap = nthin = 0; known = set()
-        for c, pb in col.items():
-            if len({b for v in pb.values() for b in v}) < 2: continue
-            nvar += 1; kn = {p: v for p, v in pb.items() if sum(v.values()) >= MINHAP}; known |= set(kn)
-            const = {p: next(iter(v)) for p, v in kn.items() if len(v) == 1}
-            if len(set(const.values())) >= 2: fixed[c] = const
-            elif any(len(v) > 1 for v in kn.values()): nhap += 1
-            else: nthin += 1
+        keys = list(S)
+        open(f'{d}/places.paths.tsv', 'w').write(''.join(f'{i}\t{k[2]}\t{k[0]}\t{k[1]}\n' for i, k in enumerate(keys)))   # path of copies.fa -> place, reference, copy model (PLACES.tsv of psv_colors.py)
+        if GRAPH:
+            import psv_colors as PC
+            g = f'{d}/graph.gfa' if os.path.exists(f'{d}/graph.gfa') else PC.build(f'{d}/copies.fa', d)     # a graph already there is reused
+            seq, paths = PC.gfa(g); col = PC.site_colors(seq, paths, {str(i): k[2] for i, k in enumerate(keys)}, snarls=PC.ultrabubbles(g))
+        else:
+            C = paf(f'{d}/anchor.fa', f'{d}/copies.fa', f'{d}/copies.paf')
+            col = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))   # column -> place -> bases
+            for i, cols in C.items():
+                for c, b in cols.items(): col[c][keys[int(i)][2]][b] += 1
+        fixed, nvar, nhap, nthin, known = fixed_of(col)
         with open(f'{d}/places.tsv', 'w') as o:           # place, copy models placed there, fixed sites where it is constant
             for pl, n in collections.Counter(k[2] for k in keys).items(): o.write(f'{pl}\t{n}\t{sum(pl in v for v in fixed.values())}\n')
-        Rd = paf(f'{d}/anchor.fa', f'{famdir}/{fam}/reads.fa', f'{d}/reads.paf'); nat = ncall = 0
+        Rd = PC.read_alleles(f'{d}/reads.gaf' if os.path.exists(f'{d}/reads.gaf') else PC.align(f'{d}/graph.gfa', f'{famdir}/{fam}/reads.fa', f'{d}/reads.gaf'), fixed) if GRAPH else paf(f'{d}/anchor.fa', f'{famdir}/{fam}/reads.fa', f'{d}/reads.paf'); nat = ncall = 0
         ids = dict(l.split() for l in open(f'{famdir}/{fam}/ids.tsv')) if os.path.exists(f'{famdir}/{fam}/ids.tsv') else {}   # pools rename reads
         for q, cols in Rd.items():
             q = ids.get(q, q)
@@ -117,6 +132,11 @@ if __name__ == '__main__':
         assert call({1: '=', 2: '=', 3: 'C'}, fx) == ('X', ('Y', 'Z'))
         assert call({1: '=', 2: 'T'}, fx) == (None, ()) and call({1: '='}, fx) == (None, ())   # a draw; one site is under MINSUP
         assert call({1: 'G', 2: 'T'}, fx) == ('Y', ('X',))
+        mix = {i: {'X': '=', 'Y': 'G'} for i in range(10)}; rd = {i: 'G' if i < 7 else '=' for i in range(10)}
+        assert call(rd, mix) == ('Y', ('X',))
+        globals()['PURE'] = 0.9; assert call(rd, mix) == (None, ()) and call({i: 'G' for i in range(10)}, mix) == ('Y', ('X',)); globals()['PURE'] = 0.0
+        c2 = {1: {'X': collections.Counter('A' * 8), 'Y': collections.Counter('G' * 8)}, 2: {'X': collections.Counter('A' * 7 + 'C'), 'Y': collections.Counter('G' * 8)}, 3: {'X': collections.Counter('AA'), 'Y': collections.Counter('GG')}}
+        assert fixed_of(c2) == ({1: {'X': 'A', 'Y': 'G'}}, 3, 1, 1, {'X', 'Y'})
         print('selftest ok')
     elif a and a[0] == 'run': run(*a[1:])
     else: sys.exit(__doc__)
