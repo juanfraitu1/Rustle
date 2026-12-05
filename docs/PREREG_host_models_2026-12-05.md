@@ -33,3 +33,23 @@ expressions. Workspace `r2150_host_models/`.
 Predicted: H2 and H4 hold. H1 holds in at least four of five, so as written it is uncertain. H3 is uncertain: the
 panel has about 70 members, so four left out already break it.
 The same tables without `@host` are run alongside as the comparison (not a claim).
+
+## Result (2026-12-05, job 4550235)
+| Claim | Measured | Outcome |
+|---|---|---|
+| H1 graph part <= 1.5 x longest row, each of five | DMRTC1 1.06, F8A 1.02, H2AB 1.03, RHOXF2 1.27, XKRY 1.11 | holds (5 of 5) |
+| H2 member transcripts as paths | 124 of 124 | holds |
+| H3 members left out of the graph | 0 of 71 | holds |
+| H4 reach without the own genome | 64 of 71 (0.901); XKRY 6 of 10, H2AB 15 of 18 | holds, narrowly |
+
+**The switch itself is NOT tested by this panel.** It flagged no member in any of the five families, and the tables
+and graphs with and without `@host` are identical. What the panel shows is that the size bar holds on five more
+recent expansions with the form of row 2147 unchanged; it holds because these member lists contain no host gene
+model, not because the rule removed one. Predictions: H2, H4 right; H1 and H3, called uncertain, hold.
+
+Size bar over all strict recent expansions judged unseen so far, without `@host`: 9 of 11 (NOTCH2NL; OTOA, REXO1L,
+SMN; these five; not GOLGA2P, ARHGAP11). With `@host` the two failures become 1.43 and 1.50 (1.5013, over), but
+that is on the families the switch was designed on.
+
+Not checked: why XKRY (4 of 10) and H2AB (3 of 18, all Sumatran orangutan) members are not reached; XKRY's 61
+candidate rows; a panel that actually contains host gene models.
