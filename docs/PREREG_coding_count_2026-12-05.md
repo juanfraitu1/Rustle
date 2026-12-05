@@ -18,3 +18,18 @@ restriction to protein-coding genes was derived from the Y only and is fixed her
 
 Predicted: K1 fails (the restriction can only lower our counts, and SPANX, GAGE, TMSB15, CXorf51 were already
 short); K2 near 0.75, fails; K3 holds.
+
+## Result (2026-12-05, `r2157_makova_counts/result_coding_X.txt`)
+All three fail on the X, two of them narrowly. 138 cells.
+- **K1 fails:** not below the published count in 95 of 138 (0.688; plain row count 98 of 138).
+- **K2 fails:** close in 106 of 138 (0.768; plain 101 of 138, 0.732).
+- **K3 fails:** Spearman 0.798 (plain 0.771).
+Predictions: K1 and K2 as predicted; K3 predicted to hold, misses by 0.002.
+The restriction helps a little (CT45A, CSAG, SSX closer) and cannot help the four families that carry the failure:
+SPANX (3 against 33 in bonobo), GAGE (5 against 26 in human), TMSB15 (2 against 4 or 5) and CXorf51 (no ape row).
+Without these four: close in 101 of 114 cells (0.886), not below in 93 of 114 (0.816).
+On the Y (design data, `result_coding_Y.txt`): close 28 of 38 (0.737, was 0.47), Spearman 0.926; CDY and DAZ now
+match (CDY orangutans 14 and 23 against 13 and 23).
+Reading: a protein-coding copy count is the right like-for-like figure against published counts and belongs beside
+the row count, but it does not close criterion 3. What remains is missing copies, not surplus ones: arrays whose
+copies are candidates or joined (SPANX, GAGE), and families without a named member in the other apes (BPY2, CXorf51).
