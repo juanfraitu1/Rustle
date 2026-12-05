@@ -58,10 +58,11 @@ def main(prefix, out, threads='8'):
         subprocess.run(['makeblastdb', '-in', out + '.faa', '-dbtype', 'prot', '-out', out + '_db'], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(['blastp', '-query', out + '.faa', '-db', out + '_db', '-evalue', '1e-5', '-num_threads', threads, '-outfmt', '6 qseqid sseqid pident length qlen slen', '-out', out + '.blastp.tmp'], check=True)
         os.replace(out + '.blastp.tmp', out + '.blastp.tsv')
-    edges = set()
+    edges = set(); wt = {}
     for l in open(out + '.blastp.tsv'):
         q, s, pid, n, ql, sl = l.split('\t')
         if q != s and float(pid) >= 50 and int(n) >= COVER * max(int(ql), int(sl)): edges.add((q, s))
+        if (q, s) in edges: wt[q, s] = max(wt.get((q, s), 0), float(pid) / 100 * int(n) / max(int(ql), int(sl)))
     rna = collections.defaultdict(set)
     for t, (f, loc) in fam.items(): rna[f].add(f + '|' + loc)
     for tag in ('all', 'no_open'):
@@ -69,7 +70,16 @@ def main(prefix, out, threads='8'):
         def find(u):
             while par[u] != u: par[u] = par[par[u]]; u = par[u]
             return u
-        for q, s in edges:
+        if os.environ.get('PF_CLUSTER') == 'mcl':   # row 2167: the stage's clustering instead of components
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); import mcl_port
+            E = {}
+            for (q, s2), w in wt.items():
+                if q in of and s2 in of and of[q] != of[s2]: k = tuple(sorted((of[q], of[s2]))); E[k] = max(E.get(k, 0), w)
+            for cl in mcl_port.mcl(E, inflation=2.0):
+                for u in cl: par[u] = cl[0]
+            edges_used = ()
+        else: edges_used = edges
+        for q, s in edges_used:
             if q in of and s in of: par[find(of[q])] = find(of[s])
         comp = collections.defaultdict(set)
         for u in rep: comp[find(u)].add(u)
