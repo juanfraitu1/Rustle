@@ -31,3 +31,25 @@ Headline = F1 and F2 and F3. Described, not judged: which genes leave (named par
 Both held-out samples are WTC11. Members the stage split into parts, single-exon members and loci without an exon
 alignment are never removed. A true member with many extra exons of its own (long isoforms, a copy with a private
 3' end) leaves: that is the expected recall cost. Nothing becomes a default.
+
+## Result (2026-12-05): F1 HOLDS, F2 HOLDS, F3 FAILS on WTC11 r3 (as predicted: fails on one); headline FAILS
+| stage -> filtered | WTC11 r3 | WTC11 r2 |
+|---|---|---|
+| false pairs (of them related) | 50 (39) -> 21 (21) | 56 (32) -> 24 (20) |
+| precision | 0.711 -> 0.822 | 0.713 -> 0.839 |
+| recall | 0.441 -> 0.348 | 0.496 -> 0.446 |
+| true pairs | 123 -> 97 | 139 -> 125 |
+| members removed of judged | 280 of 557 | 231 of 507 |
+
+F1 0.42, 0.43 of the stage's false pairs. F2 +0.111, +0.126. F3 -0.093 (bar -0.07), -0.050.
+All false pairs left on r3 are "related" (older relatives / HGNC group): every unrelated false pair is gone there
+(11 -> 0; r2 24 -> 4).
+True member genes lost: r3 CCDC74A / B, CSAG1 / 2 / 3, GTF2IRD2 / 2B, MT1G / H, PCDH11X / Y, TYW1 / TYW1B,
+ZNF33A / B, six other ZNF, GOLGA8A, NBPF9, NPIPB6; r2 ANKRD36B / C, BTN3A2 / 3, EIF5A / EIF5AL1, MT1G / H,
+PCDH11X / Y, CSAG1, GOLGA2, ZNF718. Many are two-gene families (both leave together), not partner genes.
+
+Say: set against the whole family, own exon share removes more than half of the stage's false pairs and all or
+nearly all unrelated ones, +0.11 to +0.13 precision, on two held-out runs; it costs 0.05 - 0.09 recall, more than
+the registered tolerance on one. Not a candidate default as it stands. Do not tune 0.5.
+Not checked: why real two-gene families fail the share (missing exon alignment against a real difference in exon
+structure); non-WTC11 held-out samples; apes; the removed non-coding members.
