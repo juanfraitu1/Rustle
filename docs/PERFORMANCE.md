@@ -116,17 +116,11 @@ o2 and the one-read tiers still take that floor-1 assembly as theirs.
 Human WTC11 r2 with it: `all` 864 -> **570 s** (assemble 269 -> 177 s, families 261 -> 175 s), 71 products **identical**,
 node memory peak 47 GB.
 
-Scope of the open item below (looked at 2026-12-06, not started): `multicopy_rescue.py select` needs one thing from o2's
-families run, whether a candidate locus sits in a family of >= 2 loci. A cheaper run would align only the candidate loci
-against the union and take the main-against-main records from the families stage's PAF. That needs `mcl_families
---from-gtf` to split its queries and merge a second PAF (Rust, in `loci_from_gtf_reader`), the loci of the two runs to be
-the same objects (span collisions between a candidate and a main locus are resolved in the union today), and it changes
-records (another index, `-X` pairing), so the rescued set can change. Expected gain about 45 s of 333 on mouse testis.
-Opt-in and a registered test first; the default is the user's call.
-
-Open: o2's all-vs-all re-aligns the
-17 k loci the families stage already aligned, but minimap2's records depend on the whole index, so reuse is not identical
-by construction and would need a registered test.
+Not a lever (row 2185, `docs/PREREG_o2_alignment_reuse_2026-12-06.md`): o2's families run aligning only the loci the
+families stage lacked and taking that stage's records for the rest (a wrapper around minimap2, opt-in). Products nearly the
+same (one more rescued locus on each sample, o2 transcripts and labels equal), but o2 only 158 -> 152 s on mouse testis and
+232 -> 187 s on human WTC11 r2 against a registered bar of -0.20: the union's index is built either way and the new loci
+are aligned in both directions. Removed.
 
 ## Not levers (measured)
 

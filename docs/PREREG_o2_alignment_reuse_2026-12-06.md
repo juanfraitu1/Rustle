@@ -28,3 +28,18 @@ U3 holds (queries 0.42 of the loci). U1 and U2: I expect 0.99 or more, not 1.0.
 ## Reading
 All hold: the switch stays as an opt-in and goes to the user for the default. U1 or U2 fails: the records differ enough to
 change the product; closed. U3 fails: not worth a second code path; removed.
+
+## Result (2026-12-06, jobs 4554099 mouse, 4554100 human; `r2178_pipeline_speed/r2185_{mouse,human}_{plain,reuse}`)
+Built as registered (`tools/mm2_reuse.py`, a wrapper around minimap2; `mcl_families` unchanged). Stage o2 alone, on copies
+of one finished run per sample, cache removed, plain then switch on the same node.
+
+| claim | mouse testis | human WTC11 r2 | result |
+|---|---|---|---|
+| U1 rescued loci, Jaccard >= 0.99 | 1,317 v 1,318, 0.9992 | 820 v 821, 0.9988 | HOLDS |
+| U2 o2 transcripts Jaccard / labels >= 0.99 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | HOLDS |
+| U3 o2 wall -0.20 | 158 -> 152 s (-0.04) | 232 -> 187 s (-0.19) | **FAILS** |
+
+Registered reading: **U3 fails: not worth a second code path; the switch and the wrapper are removed** (they were never
+committed). My prediction was wrong on U3. The products nearly agree (one more locus rescued on each sample), but the time
+is not in the pairs that were reused: the union's index is built either way, and the new loci are aligned in both
+directions. Reuse of the families stage's alignments in o2 is closed.
