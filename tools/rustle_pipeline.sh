@@ -93,6 +93,10 @@
 #             lacks (column placed_sequence, report column reads_on_placed; register 2154).
 #             Report columns: reads_shared, reads_contested, in_array (another copy of the family within 2 Mb: inside
 #             an array a read's unit is not a safe statement) per copy; sums and copies_in_arrays per family.
+#             RUSTLE_O2_MERGED_COUNTS (unset = 1, user 2026-12-06; 0 = off; needs the read classes): PREFIX.o2.merged_counts.tsv,
+#             counts per gene and per merged gene `A--B` for the SHARED reads of A and B (mmquant's table,
+#             tools/merged_counts.py); contested reads stay with their primary. With --names or --gff the rows are annotated
+#             gene names, the same in every sample; `merged_counts.py join` makes the table over several samples.
 #             RUSTLE_O2_EDITING (unset = 2 since 2026-12-01, user; 0 = off; rows 2011 / 2014-2017; with RUSTLE_O2_SEQUENCES=1): RNA-edited forms of a
 #             sequence (>= 2 A>G differences on the transcript strand, nothing else) are joined to it and their sites
 #             written to PREFIX.o2.sequences.editing.tsv.
@@ -152,6 +156,10 @@
 #             rule calls 4 in 10 removed copies, and the transcripts of a missing copy are not modelled (a model on
 #             PLACED_i follows the nearest known copy). Needs PREFIX.fam.copies.tsv, --fasta, the run's score table,
 #             minimap2, samtools, python3 + pysam. RUSTLE_PLACED_PRESET = the minimap2 preset of the reads (-x splice:hq -uf).
+#             RUSTLE_PLACED_SECOND_BAM = a second individual's alignment file on the SAME reference (with its
+#             BAM.as_table.tsv), unset by default (register 2186): PREFIX.placed.second.tsv = the calls with
+#             `second_individual` confirmed / not_confirmed / not_judged (fewer than 10 of its reads at the locus). On
+#             copies removed by hand in one pair of gorillas: 15 of 19 confirmed against 5 of 16 where nothing was removed.
 #   members   OPT-IN, never in `all` (register 1910): the relatives of every assembled locus through ALL of its reads'
 #             alignments, not only the near ties (tools/member_discovery.py; RUSTLE_MEMBERS_MIN_READS 5,
 #             RUSTLE_MEMBERS_MIN_RATIO 0.3) -> PREFIX.members.tsv (place, source locus, reads, score ratio, the assembled
@@ -2161,6 +2169,19 @@ stage_o2() {
           say "o2: the read classes FAILED (see $OUT.o2.read_class.log); the report has no reads_shared / reads_contested columns"; rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv" "$OUT.o2.read_class".*.tmp
         else say "o2: $(tail -1 "$OUT.o2.read_class.log" | sed 's/ -> .*//') -> $OUT.o2.read_class.tsv.gz"; fi
       fi
+      # Counts per gene and per MERGED gene (user 2026-12-06: a default product; RUSTLE_O2_MERGED_COUNTS=0 = off): mmquant's
+      # table (Zytnicki 2017) from the tie table and the read classes, no pass over the BAM. Only a SHARED read (its other
+      # place differs in nothing) counts for the row `A--B`; a contested read stays with its primary (user 2026-12-06: a
+      # place within 10 of the best score is no reliable sign of ambiguity). With --names or --gff the rows carry
+      # annotated gene names and so are the same rows in every sample (`tools/merged_counts.py join` lines several samples
+      # up); without, the rows are this run's loci. Needs the read classes above. Never fails the stage.
+      rm -f "$OUT.o2.merged_counts.tsv"
+      if [ "${RUSTLE_O2_MERGED_COUNTS:-1}" != 0 ] && [ -s "$OUT.o2.ties.tsv.gz.placed.tsv" ] && [ -s "$OUT.o2.read_class.tsv.gz" ]; then
+        local mc_annot=${NAMES:-${GFF:-}}
+        if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/merged_counts.py" table "$OUT.o2.gtf" "$OUT.o2.ties.tsv.gz" "$OUT.o2.read_class.tsv.gz" "$OUT.o2.merged_counts.tsv" ${mc_annot:+"$mc_annot"} > "$OUT.o2.merged_counts.log" 2>&1; then
+          say "o2: $(tail -1 "$OUT.o2.merged_counts.log" | sed 's/^merged_counts: //')"
+        else say "o2: the merged-gene counts FAILED (see $OUT.o2.merged_counts.log); every other product is complete"; rm -f "$OUT.o2.merged_counts.tsv" "$OUT.o2.merged_counts.tsv.tmp"; fi
+      fi
       # RUSTLE_O2_SUPPORT (unset = 1, user 2026-11-25, register 1952; 0 = off): every transcript line of PREFIX.o2.gtf gets
       # support "primary" (a primary alignment has its intron chain) or "tied_only" (none: it rests on near-tied secondary
       # alignments alone). A tag, nothing is dropped. Row 1952: on planted reads the tied_only transcripts are 0% exact at 60
@@ -2300,6 +2321,14 @@ stage_placed() {
   $py "$b/locus_sequences.py" "$d/loci.gtf" "$BAM" "$tab" "$FASTA" "$p.det.tsv" --names --count conflicts --dump "$p.dump.tsv" --threads "$JOB_THREADS" > "$p.log" 2>&1 || eval "$fail"
   $py "$RP_DRIVER_DIR/placed_sequences.py" calls "$p.det.tsv" "$p.dump.tsv" "$p.calls.tsv" >> "$p.log" 2>&1 || eval "$fail"
   if [ "$(wc -l < "$p.calls.tsv")" -le 1 ]; then say "placed: no cluster called at the family loci (tables $p.det.tsv, $p.calls.tsv)"; rm -f "$p.fa" "$p.bam" "$p.bam.bai" "$p.tsv" "$p.reads.tsv.gz"; return 0; fi
+  # opt-in (register 2186): is each called cluster also seen in a second individual aligned to the same reference?
+  rm -f "$p.second.tsv"
+  if [ -n "${RUSTLE_PLACED_SECOND_BAM:-}" ]; then
+    local b2=$RUSTLE_PLACED_SECOND_BAM
+    { [ -s "$b2" ] && [ -s "$b2.as_table.tsv" ]; } || { echo "[rustle_pipeline] RUSTLE_PLACED_SECOND_BAM needs $b2 and its score table $b2.as_table.tsv (as_table --bam $b2 --out $b2.as_table.tsv)" >&2; exit 2; }
+    $py "$b/locus_sequences.py" "$d/loci.gtf" "$b2" "$b2.as_table.tsv" "$FASTA" "$d/second.det.tsv" --names --count conflicts --dump "$d/second.dump.tsv" --threads "$JOB_THREADS" >> "$p.log" 2>&1 || eval "$fail"
+    say "placed: second individual, $($py "$b/second_individual.py" confirm "$p.calls.tsv" "$d/second.dump.tsv" "$p.second.tsv" 2>> "$p.log" || echo FAILED) -> $p.second.tsv (confirmed = seen in both; not a proof of a copy)"
+  fi
   $py "$RP_DRIVER_DIR/placed_sequences.py" reps "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs" "$FASTA" >> "$p.log" 2>&1 || eval "$fail"
   # the reads of the called loci, by region; then genome + extra sequences, the same alignment command as the run's
   { samtools view -b -F 0x900 -M -L "$d/contigs.bed" "$BAM" | samtools view -b -N "$d/contigs.names" - | samtools fastq - > "$d/reads.fq"; } 2>> "$p.log" || eval "$fail"
