@@ -100,6 +100,16 @@ chains (`one_read_loci.py clean`) 23.3 -> 17.7 s, one-read tier (`oneread.py`) 1
 run on PREFIX.gtf and PREFIX.final.gtf) 6.5 -> 4.2 s. Not converted: `one_read_loci.reads_with` (keeps the first two
 reads of a chain, so windows need an ordered merge), `eq_classes.scan`, `pool_bam.work` (writes one BAM part per contig).
 
+Human rerun with all of the above (WTC11 r2): `all` 864 -> **649 s**, 71 products **identical**, node memory peak 47 GB
+(sampled every 5 s, the side products running beside families).
+
+Not a lever (built and measured, then removed): one cached NumPy table per BAM of every spliced primary read's start, end
+and intron chain (`BAM.chains.npz`, 107 MB for mouse testis), read by the supported-ends, one-read chains and one-read
+tier steps instead of their own scans. Alone the table loads in 1-2 s against a 5-9 s scan at 64 workers, and the three
+outputs were identical, but the steps did not get faster than with the windowed scans: chains 17.7 v 18.6 s, tier 11.5 v
+11.7 s, ends 6.4 v 6.4 s. With windows the scan is no longer what these steps wait for (turning the arrays back into
+chain tuples costs what the scan saved), so the cache buys nothing and leaves a file beside every BAM.
+
 Open: the floor-1 assembly is a second full pass of the assembler inside assemble (63 s); o2's all-vs-all re-aligns the
 17 k loci the families stage already aligned, but minimap2's records depend on the whole index, so reuse is not identical
 by construction and would need a registered test.

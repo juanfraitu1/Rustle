@@ -64,6 +64,7 @@ def windows(bam, contigs, size=5_000_000):
 
 def _scan(task):
     import pysam
+    if isinstance(task, str): return primary_chains(pysam.AlignmentFile(_SCAN['bam']).fetch(task), _SCAN['want'])     # a whole contig (bench/o2_truth/one_read_rules.py)
     c, a, b = task       # a read belongs to the window of its start
     return primary_chains((r for r in pysam.AlignmentFile(_SCAN['bam']).fetch(c, a, b) if a <= r.reference_start < b), _SCAN['want'])
 
