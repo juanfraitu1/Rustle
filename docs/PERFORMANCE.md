@@ -122,6 +122,10 @@ same (one more rescued locus on each sample, o2 transcripts and labels equal), b
 232 -> 187 s on human WTC11 r2 against a registered bar of -0.20: the union's index is built either way and the new loci
 are aligned in both directions. Removed.
 
+Not a lever (2026-12-06): the seeding-pool pass (`pool_bam.py`, 22 s on mouse testis) with its coverage counted in one
+NumPy pass (`bincount`) instead of one array write per block: output identical, 22.6 / 20.7 s before against 22.2 / 23.2 s
+after. The pass is the table load (3 s) plus two reads of the largest contig and the BAM writing; reverted.
+
 ## Not levers (measured)
 
 Caching alignments by copy sequence (all 590 hotspot copies are distinct); `-G 100k` and query dedup (§6w9: slower / 5.5%
