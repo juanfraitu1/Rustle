@@ -37,3 +37,13 @@ WTC11 r1 17 / 19; 3 / 146. r2 15 / 24; 6 / 139. r3 8 / 13; 4 / 156. Testis 41 / 
   It does not: no removed pair contains PKD1, NOTCH2NL or GCC2, and on the testis run 34 false pairs with PKD1 or
   NOTCH2NL remain after the rule. Those are the stage's unrelated pairs (true), not what the rule removes (wrong).
   Why they stay (no protein for the long gene, or a 0.97 tie to a family member) was not checked.
+
+## Why GOLGA2 leaves and PKD1 / NOTCH2NL stay (testis run, traced through `r2171_strict_fresh/HSA.{veto,tier,strict}.copies.tsv`)
+- GOLGA family (35 loci: GOLGA8, GOLGA6, pseudogenes, MTPAP, AC005154.5, GOLGA2): the veto flags GOLGA2, MTPAP and
+  AC005154.5 alike, and none of the three sits in a 0.97-identity group, so all three leave. To the rule's two lines
+  GOLGA2 looks like a partner: its protein is outside the GOLGA8 / GOLGA6 protein family and its DNA is below 0.97 to
+  every member. It is the old parent gene of the family, a "gene family" member rather than a recent copy.
+- NPIP family (28 loci): PKD1 is not flagged by the veto, and it sits in the 0.97-identity group with 24 other loci.
+- NBPF family (34 loci): NOTCH2NLA is not flagged, and it sits in the 0.97-identity group with 29 other loci.
+So both lines keep PKD1 and NOTCH2NL: their loci carry near-identical DNA of the family's duplication block.
+Not checked: whether PKD1 / NOTCH2NLA are unflagged because they got no protein or because of the majority vote.
