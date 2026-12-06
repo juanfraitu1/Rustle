@@ -128,6 +128,9 @@
 #             coding region as CDS lines and a `frame_source` (annotated = ORFanage from --gff; for family transcripts
 #             else sibling = miniprot of the family's annotated proteins, else open_frame, else none)
 #             (tools/transcript_proteins.py) -> PREFIX.proteins.gtf, PREFIX.proteins.faa (same ids), PREFIX.proteins.tsv
+#             Then, with blastp on PATH (user 2026-12-06, rows 2164-2171; RUSTLE_STRICT_FAMILIES=0 skips): the two family tiers.
+#             PREFIX.fam.strict.copies.tsv = multi-copy gene family (the stage's family minus loci that protein AND DNA
+#             identity both put elsewhere); PREFIX.proteins.pf.union.copies.tsv = gene family (stage family or protein family).
 #             (family transcripts). Needs --fasta, --gff, PREFIX.fam.clusters.tsv, and orfanage, miniprot, gffread on
 #             PATH. An open frame is not a coding / pseudogene label (row 2120); long genes rarely get a full-length
 #             protein (row 2123). Changes no other product.
@@ -2206,6 +2209,18 @@ stage_proteins() {
   ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/transcript_proteins.py" --gtf "$gtf" --clusters "$OUT.fam.clusters.tsv" --genome "$FASTA" --annotation "$GFF" --out "$OUT.proteins" --threads "$THREADS" > "$OUT.proteins.log" 2>&1 \
     || { echo "[rustle_pipeline] proteins failed (see $OUT.proteins.log); no other product is affected" >&2; exit 1; }
   say "proteins: family transcripts by frame source: $(grep '^in a family' "$OUT.proteins.log" | awk '{printf "%s %s  ", $4, $5}')-> $OUT.proteins.gtf, .faa, .tsv"
+  # strict family table (rows 2170 / 2171, user 2026-12-06: adopted where proteins exist; RUSTLE_STRICT_FAMILIES=0 skips):
+  # a locus leaves its family only if its protein lies in another protein family AND no 0.97-identity group ties it to a staying locus
+  [ "${RUSTLE_STRICT_FAMILIES:-1}" = 0 ] && return 0
+  local B=$RP_DRIVER_DIR/../bench py=${RUSTLE_PYTHON:-python3} paf=$OUT.fam.loci.gated.paf
+  { command -v blastp >/dev/null && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$paf" ]; } || { say "proteins: strict family table skipped (needs blastp, $OUT.fam.copies.tsv and $paf)"; return 0; }
+  [ -s "$OUT.famreps.fam.loci.gated.paf" ] && paf=$paf,$OUT.famreps.fam.loci.gated.paf
+  { "$py" "$B/pan_graph/protein_families.py" "$OUT.proteins" "$OUT.proteins.pf" "$THREADS" \
+    && "$py" "$B/denovo_eval/family_tiers.py" "$OUT.fam.copies.tsv" "$paf" 0.97 "$OUT.fam.tier97.copies.tsv" \
+    && "$py" "$B/denovo_eval/protein_tier.py" "$OUT.proteins.gtf" "$OUT.proteins.pf.all.tsv" "$OUT.fam.copies.tsv" "$OUT.proteins.pf" \
+    && "$py" "$B/denovo_eval/veto_two_lines.py" "$OUT.fam.copies.tsv" "$OUT.proteins.pf.veto.copies.tsv" "$OUT.fam.tier97.copies.tsv" "$OUT.fam.strict.copies.tsv"; } > "$OUT.fam.strict.log" 2>&1 \
+    || { echo "[rustle_pipeline] strict family table failed (see $OUT.fam.strict.log); $OUT.fam.copies.tsv is unchanged" >&2; return 0; }
+  say "proteins: strict family table: $(tail -1 "$OUT.fam.strict.log") -> $OUT.fam.strict.copies.tsv; gene-family tier -> $OUT.proteins.pf.union.copies.tsv"
 }
 stage_members() {
   local gtf=${FAM_GTF:-$OUT.gtf}; [ -s "$gtf" ] || gtf=$OUT.gtf

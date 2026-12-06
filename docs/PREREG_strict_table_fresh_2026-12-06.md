@@ -65,3 +65,16 @@ loci cost 27 true pairs for 12 unrelated ones), and the gorilla precision of 0.2
 gorilla-specific copies (969 + at least 157 of 1,241 false pairs are related or same-product).
 Not checked: the 115 remaining gorilla pairs one by one (they include the same fusion types as human: GCC2 with
 RGPD, PKD1, SMG1), and no gorilla truth with product names was built.
+
+## User ruling (2026-12-06, question dialog, after the gorilla finding): adopted where proteins exist
+**The multi-copy gene family is the stage's family after the strict step, wherever the `proteins` stage has run.**
+Family definition as it now stands:
+- multi-copy gene family = `PREFIX.fam.strict.copies.tsv` (the stage's family minus loci that the protein family AND
+  the 0.97 DNA identity groups both put elsewhere); without the `proteins` stage, the stage's family as before;
+- gene family = `PREFIX.proteins.pf.union.copies.tsv` (stage family or protein family).
+Wired into `tools/rustle_pipeline.sh proteins` (needs blastp on PATH; `RUSTLE_STRICT_FAMILIES=0` skips it). The
+`families` stage, its outputs and `all` are unchanged; `proteins` itself stays opt-in. Check: the wired step
+reproduces the table scored in this row on the human testis run (same partition, 72 loci leaving).
+Limits to state with it: registered bars failed narrowly (row 2170 recall on 3 of 5 seen samples; this row precision
+by 0.001); reading frames come from the annotation where a gene overlaps; the gorilla truth cannot judge it; the
+protein tier's pair count is dominated by one zinc-finger family.
