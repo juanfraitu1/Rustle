@@ -41,3 +41,11 @@ place in these families (itself the finding: conversion or independent duplicati
 above RBH: the nearest-copy rule stays, closed.
 Limits: annotated copies only; same place by gene symbols needs named neighbours; row 2082's member lists hold fusion
 partners (row 2116).
+
+## Result (2026-12-06, workspace `r2193_copy_groups`, 1 min on the login node)
+K0 HOLDS. K1 FAILS: 148 of 231 (0.641; baseline 1,661 of 2,671 = 0.622). K2 FAILS: 275 of 4,139 (0.066; baseline 0.404).
+K3: precision holds, reach fails. 1,014 of 1,101 groups are single copies. Reading as registered: no grouping rule from
+distance, the nearest-copy rule stays; closed. Slips: a tally bug crashed the first run after one family's line was written
+(fixed, no method change); the summary labels of reach were swapped in the second run (fixed); "none by construction" was
+wrong, the method made 15 groups with two copies of a species. Table and per-family reading:
+`docs/CLUSTERING_OTHER_PLACES_2026-12-06.md`.
