@@ -13,8 +13,25 @@ import collections, re, sys
 
 COMP = str.maketrans('ACGTN', 'TGCAN'); STOP = {'TAA', 'TAG', 'TGA'}
 
+_MARK = re.compile(r'(?=ATG|TA[AG]|TGA)')
+
 def orf(s):
-    """-> (length incl. stop, end offset) of the longest ATG..stop in s"""
+    """-> (length incl. stop, end offset) of the longest ATG..stop in s (ties: lowest frame, then first)"""
+    # only the start and stop codons are visited (about 1 position in 16), not every codon of every frame: 2.4 x faster.
+    # Measured and not kept (2026-12-06): one letter per codon + a regular expression (slower), the whole scan as one
+    # regular expression (10 x slower: it slides on after a failed tail).
+    start = [None, None, None]; best = [(0, 0), (0, 0), (0, 0)]
+    for m in _MARK.finditer(s):
+        i = m.start(); fr = i % 3
+        if s[i] == 'A':
+            if start[fr] is None: start[fr] = i
+        elif start[fr] is not None:
+            if i + 3 - start[fr] > best[fr][0]: best[fr] = (i + 3 - start[fr], i + 3)
+            start[fr] = None
+    return max(best, key=lambda b: b[0])        # max keeps the first of equals: the lowest frame
+
+def _orf_plain(s):
+    """the codon-by-codon definition; the self-test holds orf to it"""
     best = (0, 0)
     for fr in range(3):
         start = None
@@ -53,6 +70,9 @@ def main(gtf, fasta, out):
 
 def selftest():
     assert orf('CCATGAAATAGCC') == (9, 11) and orf('CCC') == (0, 0)
+    import random; rnd = random.Random(1)
+    for n in list(range(0, 40)) + [300, 3000] * 150:       # few letters and short strings: many ties between frames
+        x = ''.join(rnd.choice('ATGATGN' if n % 2 else 'ACGT') for _ in range(n)); assert orf(x) == _orf_plain(x), x
     # exon 1 = ATG AAA TAG + 60 filler, exon 2 = 10 nt: the stop is 60 nt before the junction
     g = 'ATGAAATAG' + 'C' * 60 + 'NNNNN' + 'C' * 10; f = lambda a, b: g[a:b]; e = [(0, 69), (74, 84)]
     assert call(e, '+', f) == (9, 1)

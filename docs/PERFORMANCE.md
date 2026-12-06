@@ -84,6 +84,16 @@ Not a lever (measured the same day): making o2's third all-vs-all beside the two
 runs at a third of the threads take as long as the two saved (families 85 -> 183 s for about 100 s off o2), and the
 warmed PAF was not even replayed (o2's loci FASTA had another key; cause not looked for once the arithmetic was known).
 
+Python steps, profiled the same day (cProfile on the five largest: seeding pool, one-read chains, one-read tiers, ranked
+tier, read classes; about 150 s of wall together). Their wall is the worker pools decoding the BAM, one task per contig;
+the main process's own code is seconds: the shared GTF reader `oneread.models` 0.5 s on PREFIX.gtf and 1.4 s on the
+floor-1 GTF (cProfile shows 4-5 s: it inflates Python-level loops 3-4 x, do not read its seconds as wall), the ORF
+search `gtf_ptc.orf` about 2.5 s for 33 k chains, the table readers `pool_bam.load_best` and `eq_classes.load_loci` 2-3 s
+each. Changed: `gtf_ptc.orf` visits only start and stop codons (2.4 x, held to the plain definition on 20,000 random
+sequences in the self-test); `oneread.models` finds the id with `str.index` (10-25 %, same result on both GTFs). So no
+bitset, roaring bitmap, interval tree, LRU or NumPy rewrite is applicable in these steps either: there is no lookup or
+set operation of ours that costs wall. About twelve BAM passes per `all` are the Python side's cost.
+
 Open: the floor-1 assembly is a second full pass of the assembler inside assemble (63 s); o2's all-vs-all re-aligns the
 17 k loci the families stage already aligned, but minimap2's records depend on the whole index, so reuse is not identical
 by construction and would need a registered test.

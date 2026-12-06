@@ -37,7 +37,8 @@ def models(path):
     for l in open(path):
         f = l.split('\t')
         if len(f) < 9 or f[2] not in ('transcript', 'exon'): continue
-        t = T.setdefault(re.search(r'transcript_id "([^"]+)"', f[8]).group(1), [f[0], f[6], [], []])
+        a = f[8]; i = a.index('transcript_id "') + 15       # str.index, not a regular expression: this reader is in every one-read step
+        t = T.setdefault(a[i:a.index('"', i)], [f[0], f[6], [], []])
         t[3].append(l)
         if f[2] == 'exon': t[2].append((int(f[3]) - 1, int(f[4])))
     for t in T.values(): t[2].sort()
