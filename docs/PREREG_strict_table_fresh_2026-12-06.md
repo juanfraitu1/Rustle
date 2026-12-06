@@ -23,3 +23,21 @@ share is already low (0.068), so F2 and F3 may have little to remove.
 F1 to F4 hold: the strict table has one fresh confirmation; proposed to the user as the default second step of the
 family definition where proteins exist (the user's call). Any fails: it stays the opt-in table of the ruling of
 2026-12-06, with this result stated.
+
+## Result (2026-12-06, job 4553352, `r2171_strict_fresh/{HSA,GGO}.{sim,ape}.txt`)
+Human testis (5,473 stage loci, 1,109 with a protein; 165 flagged by the veto, 72 leaving):
+
+| claim | stage -> strict | result |
+|---|---|---|
+| F1 recall, simiiform level (-0.02 at most) | 0.806 -> 0.795 | HOLDS |
+| F2 pairs related by no source (to 0.75) | 0.057 -> 0.038 (0.67 of before) | HOLDS |
+| F3 precision (+0.02) | 0.873 -> 0.892 (+0.019) | FAILS by 0.001 |
+| F4 recall, ape level (-0.01 at most) | 0.933 -> 0.931 | HOLDS |
+
+In pairs: 68 fewer predicted, 45 of them false (the 0.892 is 1,699 of 1,905). Ape-level precision 0.744 -> 0.770.
+Registered reading: one claim fails, so **the strict table stays the opt-in table of the ruling of 2026-12-06**; it
+is not proposed as a default. The fresh sample repeats row 2170 in direction and size on every measure: a third of
+the unrelated pairs gone, two points of precision, one point of recall at the simiiform level, none at the ape level.
+My prediction: F3 wrong, the rest right; the stated risk (a testis sample has little to remove) is what happened.
+Gorilla testis (reported): precision 0.379 -> 0.377, recall 0.777 -> 0.749, unrelated share 0.136 -> 0.134: no gain,
+as on the other gorillas. The rule helps on the human reference only.
