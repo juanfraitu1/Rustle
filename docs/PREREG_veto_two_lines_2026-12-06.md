@@ -46,3 +46,13 @@ rules. What the row shows all the same: the identity guard returns nearly all th
 that remains, 0.002 to 0.021, is pairs of simiiform age), the multi-copy tier at the ape level loses nothing, and the
 unrelated pairs fall on all five. Seen samples; the gorillas do not follow. Whether a loss of 0.01 to 0.02 at the
 simiiform level is acceptable for an opt-in strict table is the user's call.
+
+## User ruling (2026-12-06, question dialog)
+**Kept as an opt-in strict table** beside the stage's family; no default changes; the false-pair half of the goal of
+2026-12-05 closes here. To be stated with it: the recall bar failed narrowly (loss 0.002 to 0.021 at the simiiform
+level, none at the ape level), the samples were seen, the gorillas show no gain, and it needs the `proteins` stage
+(annotation-assisted frames).
+How to make it (three steps on the outputs of the stages `families` and `proteins`):
+1. `bench/denovo_eval/family_tiers.py X.fam.copies.tsv X.fam.loci.gated.paf,X.famreps.fam.loci.gated.paf 0.97 TIER.copies.tsv`
+2. `bench/denovo_eval/protein_tier.py PROT.gtf PROT_FAMILIES.all.tsv X.fam.copies.tsv OUT` (writes `OUT.veto.copies.tsv`)
+3. `bench/denovo_eval/veto_two_lines.py X.fam.copies.tsv OUT.veto.copies.tsv TIER.copies.tsv STRICT.copies.tsv`
