@@ -7,7 +7,7 @@ transcript, ...; a unit named MCLn|... lies on a locus of stage family MCLn).
 Writes OUT.protein.copies.tsv (family = protein family), OUT.union.copies.tsv (loci joined by a protein family or a
 stage family, components), OUT.both.copies.tsv (units of one stage family AND one protein family), OUT.veto.copies.tsv (row 2168).
 """
-import sys, collections
+import sys, os, collections
 
 def comps(keys):                                           # rows -> component id; keys[i] = the group keys of row i
     p = {}
@@ -41,7 +41,8 @@ def main(a):
         for i, u in enumerate(U): o.write(row('U%d' % ids.setdefault(c[i], len(ids)), u[2]))
         for j, s in enumerate(S): o.write('\t'.join(['U%d' % ids.setdefault(c[len(U) + j], len(ids)), s[h['chrom']], s[h['strand']], s[h['exons']]]) + '\n')
     # row 2168, veto: a locus whose protein is in another protein family than most of its stage family's leaves it
-    pf = {u[0]: u[1] for u in U if mcl(u)}; key = lambda s: f"{s[h['family_id']]}|{s[h['chrom']]}:{int(s[h['locus_start']]) + 1}-{s[h['locus_end']]}"
+    vs = os.environ.get('PT_VETO_SOURCE')   # row 2169: only proteins of this frame source take part in the veto
+    pf = {u[0]: u[1] for u in U if mcl(u) and (not vs or u[4] == vs)}; key = lambda s: f"{s[h['family_id']]}|{s[h['chrom']]}:{int(s[h['locus_start']]) + 1}-{s[h['locus_end']]}"
     own = {}; left = 0
     for s in S:
         if key(s) in pf: own.setdefault(s[h['family_id']], collections.Counter())[pf[key(s)]] += 1

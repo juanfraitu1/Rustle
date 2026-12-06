@@ -48,3 +48,14 @@ What does not: the protein tier is one family of 190 (r2) and 270 (r3) units for
 the Eutheria-level truth is 0.007. "Related" in K1 includes one HGNC group, which is how the zinc-finger genes
 count; whether such a group is a family or a set of domain sharers is the question of row 2166 (user, 2026-12-06).
 My predictions: K1, K2, K4 right; K3 wrong on one sample.
+
+## User ruling (2026-12-06, question dialog)
+**The two tiers are adopted as the family definition**, with the failed bar K3 on WTC11 r2 stated:
+- **multi-copy gene family** = the stage's family (all-against-all of locus DNA; copies made in the apes and
+  catarrhines);
+- **gene family** = loci joined by a stage family or by a protein family (protein all-against-all of the assembled
+  transcripts, Yoo's rule; old relatives).
+Limits to state with it: the protein tier needs the `proteins` stage and takes reading frames from the annotation
+where a gene overlaps; its pair count is dominated by one zinc-finger family and is not a count of duplications
+(rows 2166, 2167). No code default changes: the tiers are the outputs of the stages `families` and `proteins`.
+On false pairs the user chose to keep trying (row 2169).
