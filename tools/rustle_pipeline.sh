@@ -1639,15 +1639,34 @@ famreps_py_guard() {
   [ "${RUSTLE_FAMREPS:-1}" = 0 ] || command -v ${RUSTLE_PYTHON:-python3} > /dev/null \
     || { echo "[rustle_pipeline] no ${RUSTLE_PYTHON:-python3} on PATH (families adds extra locus representatives with it); set RUSTLE_PYTHON or PATH, or RUSTLE_FAMREPS=0 for the one-representative table" >&2; exit 2; }
 }
+# famreps_run PREFIX THREADS: the extra representatives and their own families run (the first two steps of stage_famreps)
+famreps_run() {
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/locus_reps.py" "$FAM_GTF" "$1.families.gtf" --disjoint > "$OUT.famreps.log" 2>&1 \
+    || { echo "[rustle_pipeline] famreps failed (see $OUT.famreps.log)" >&2; exit 1; }
+  ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; FAM_GTF=$1.families.gtf; OUT=$1; MM_THREADS=$2; stage_families )  # no `|| exit 1`: it switches set -e off inside
+}
+# Both families runs side by side (2026-12-06): the all-vs-all is ~98% of each and scales poorly past ~30 threads (mouse testis:
+# 54 s at 64 threads, 63 s at 32), so two at half the threads take about the wall of one. Same command lines apart from -t, and
+# the PAF does not depend on -t: every product identical. RUSTLE_FAMREPS_PARALLEL=0 or --low-mem = one after the other.
+# Not a lever (measured the same day): also making o2's third all-vs-all beside these two. Three at a third of the threads
+# take as long as the two saved (families 85 -> 183 s for ~100 s off o2): minimap2's CPU is the bound, not idle cores.
+famreps_start() {
+  RP_FAMREPS_BG=
+  [ "${RUSTLE_FAMREPS:-1}" != 0 ] && [ "${RUSTLE_FAMREPS_PARALLEL:-1}" != 0 ] && [ "$LOW_MEM" != 1 ] && [ "$MM_THREADS" -ge 8 ] || return 0
+  command -v ${RUSTLE_PYTHON:-python3} > /dev/null || return 0
+  ( famreps_run "$OUT.famreps" "$1" ) > "$OUT.famreps.sub.log" 2>&1 &
+  RP_FAMREPS_BG=$!
+}
 stage_famreps() {
   famreps_py_guard
   # the table the first families run wrote: PREFIX.fam.base.copies.* once this stage has installed its own as PREFIX.fam.copies.*
   local A="$OUT.fam.copies"; [ -s "$OUT.fam.base.copies.tsv" ] && A="$OUT.fam.base.copies"
   [ -s "$A.tsv" ] && [ -s "$A.fa" ] || { echo "[rustle_pipeline] famreps needs $OUT.fam.copies.tsv/.fa (run families first)" >&2; exit 2; }
   local py=${RUSTLE_PYTHON:-python3} d="$RP_DRIVER_DIR" r="$OUT.famreps" e   # the four helpers sit beside the driver, like annotated_families.py
-  $py "$d/locus_reps.py" "$FAM_GTF" "$r.families.gtf" --disjoint > "$OUT.famreps.log" 2>&1 \
-    || { echo "[rustle_pipeline] famreps failed (see $OUT.famreps.log); $A.tsv is unaffected" >&2; exit 1; }
-  ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; FAM_GTF=$r.families.gtf; OUT=$r; stage_families )  # no `|| exit 1`: it switches set -e off inside
+  if [ -n "${RP_FAMREPS_BG:-}" ]; then   # famreps_start ran both steps beside the first families run
+    local rc=0; wait "$RP_FAMREPS_BG" || rc=$?; RP_FAMREPS_BG=; cat "$r.sub.log" 2> /dev/null || true
+    [ "$rc" = 0 ] || { echo "[rustle_pipeline] famreps failed (see $OUT.famreps.log and $r.sub.log); $A.tsv is unaffected" >&2; exit 1; }
+  else famreps_run "$r" "$MM_THREADS"; fi
   { $py "$d/piece_merge.py" "$r" "$r.merged.copies.tsv" \
       && $py "$d/piece_attach.py" "$A.tsv" "$r" "$r.merged.copies.tsv" "$r.attached.tsv" --keep-all --direct \
       && $py "$d/reps_table.py" "$A" "$r.fam.copies" "$r.merged.copies.tsv" "$r.attached.tsv" "$r.table" \
@@ -1947,6 +1966,7 @@ stage_families() {
   rm -f "$OUT".fam.copies.{tsv,fa,regions,merged.tsv} "$OUT".fam.base.copies.{tsv,fa,regions} "$OUT.fam.sdcore.tsv"
   # threads: JOB_THREADS (the all-vs-all is ~98% of this stage; A119b 72 threads 410 s, the same families as 12 threads, 2026-11-09)
   local fth=$MM_THREADS
+  famreps_start $((fth / 2)); [ -z "$RP_FAMREPS_BG" ] || fth=$((fth - fth / 2))
   say "families: $fth threads"
   "$BIN/mcl_families" --from-gtf "$FAM_GTF" --fasta "$FASTA" --threads "$fth" \
     --min-exonic-bp 1 "${edge[@]}" "${copies[@]}" "${FAM_EXTRA[@]}" "${FAM_REL[@]}" "${FAM_COV[@]}" "${rep[@]}" "${sd[@]}" --out "$OUT.fam" > "$OUT.families.log" 2>&1 \
@@ -1966,7 +1986,8 @@ stage_families() {
     say "families: container $(awk -F'\t' '$1=="blocks"{b=$2} $1=="accessory_blocks"{a=$2} $1=="family_relations_directed"{r=$2} END{print b" blocks, "a" accessory, "r" directed family relations"}' "$OUT.fam.container_summary.tsv") ($OUT.fam.container.tsv)"
   fi
   # extra representatives for genes with no locus of their own (stage_famreps; default since 2026-11-13, RUSTLE_FAMREPS=0 = off)
-  if [ "${RUSTLE_FAMREPS:-1}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$OUT.fam.copies.fa" ]; then stage_famreps; fi
+  if [ "${RUSTLE_FAMREPS:-1}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$OUT.fam.copies.fa" ]; then stage_famreps
+  elif [ -n "${RP_FAMREPS_BG:-}" ]; then wait "$RP_FAMREPS_BG" || true; RP_FAMREPS_BG=; fi   # no copy table: the side run's result is not used
   # sd_core label on the final copy table (stage_sdcore; default since 2026-11-15, user, whenever the genome has a SEDEF BED;
   # RUSTLE_SDCORE=0 = off). A side table: a failure is reported and leaves the families output complete.
   # Row 1756: flagged pairs are enriched for true pairs, NOT confirmed (HG002 0.795 true against its 0.90 bar).
@@ -2721,6 +2742,7 @@ stage_all() {
   time_record() { { cat "$OUT.$1.time.tmp" 2>/dev/null | grep -E '^(wall_s|peak_rss_kb)' || true; printf 'exit\t%s\n' "$2"; } > "$OUT.$1.time"; rm -f "$OUT.$1.time.tmp"; }
   all_bg_stop() {
     if [ -n "$scan_pid" ]; then kill_tree "$scan_pid"; fi
+    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".capstarts.gtf.tmp; fi
     # only a layered run that is still going is stopped, and then assemble must run again (its record goes); a finished one
     # keeps its pid file, so the rerun's all_layers_wait still applies the chain score and ptc steps to PREFIX.final.gtf
     if [ -s "$OUT.final.pid" ] && final_alive; then
@@ -2785,8 +2807,18 @@ stage_all() {
     say "all: capstarts"
     bash "$0" capstarts "${args[@]}" || say "all: capstarts wrote no $OUT.capstarts.gtf (see $OUT.capstarts.log); every other product is complete"
   }
+  # 2026-12-06: the two side products that read only PREFIX.gtf and the BAM (earlyends, capstarts) start once assemble is
+  # behind us and run beside families, whose all-vs-all leaves cores idle (the shortcut noted above all_earlyends).
+  # all_side_wait comes before every later call of them, which then find the files up to date. Not under --low-mem.
+  local side_pid=""
+  all_side_start() {
+    [ -z "$side_pid" ] && [ "$LOW_MEM" = 0 ] && [ -s "$OUT.gtf" ] || return 0
+    ( all_earlyends; all_capstarts ) 2> "$OUT.side.bg.err" & side_pid=$!
+  }
+  all_side_wait() { [ -n "$side_pid" ] || return 0; wait "$side_pid" || true; side_pid=""; cat "$OUT.side.bg.err" >&2; rm -f "$OUT.side.bg.err"; }
   for item in "${plan[@]}"; do
     st=${item%%:*}; prod=${item#*:}; env_now=$(stage_all_env "$st")
+    case "$st" in index|assemble) ;; *) all_side_start ;; esac
     if [ "$guided_due" = 1 ] && [ "$st" != assemble ]; then all_guided; fi
     if [ "$st" = index ] && [ -n "$idx_pid" ]; then
       ran=1; rm -f "$OUT.$st.env"; say "all: index (waiting for the background build)"
@@ -2817,7 +2849,7 @@ stage_all() {
        && grep -qx $'exit\t0' "$OUT.$st.time" 2>/dev/null && [ ! "$prod" -nt "$OUT.$st.time" ]; then
       say "all: $st SKIPPED ($prod present, settings unchanged)"
       # --to STAGE must stop here too when the stage itself was up to date (before 2026-11-20 a resumed `--to` run went on)
-      if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_earlyends; all_capstarts; all_oneread; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
+      if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; all_earlyends; all_capstarts; all_oneread; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
       continue
     fi
     ran=1
@@ -2856,10 +2888,11 @@ stage_all() {
         say "all: flag scan running in the background"
       fi
     fi
-    if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_earlyends; all_capstarts; all_oneread; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
+    if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; all_earlyends; all_capstarts; all_oneread; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
   done
   all_layers_wait
   all_names
+  all_side_wait
   all_earlyends
   all_proteins
   all_capstarts

@@ -63,6 +63,28 @@ Threads multiply: region threads x family threads x star threads should not exce
 8 x 8 x 8 was slower than 8 x 1 x 8). Memory genome-wide (250 GB node): eight heavy cross-chromosome fetches at once ~280 GB
 (~64 KB per record live); the chr13 hotspot's detect alone climbs ~150 GB.
 
+## `all` with the o2 stage, 2026-12-06 (mouse testis ENCFF211PZS, 1.3 M reads, 64 threads; workspace `r2178_pipeline_speed`)
+
+Where the time goes (about 480 s before): three all-vs-all minimap2 runs over locus spans (families 54 s, its extra
+representatives 57 s, o2's multi-copy step 103 s on 30 k loci), the floor-1 assembly of the one-read stage (63 s), the
+seeding-pool pass (25 s), the main assembly (18 s), the one-read tiers (35 s). Our own Python and Rust around them is small
+(the supported-ends scan was 7.6 s, not the 63 s a first reading of the log gave it).
+
+| change | wall | products |
+|---|---|---|
+| the two families runs side by side at half the threads each (`RUSTLE_FAMREPS_PARALLEL=0` or `--low-mem` = serial). minimap2 here: 54 s at 64 threads, 63 s at 32, 81 s at 21; PAF the same at any `-t` | families 124 -> 85 s | **identical** (70 files; four gzip tables by content) |
+| earlyends and capstarts start once assemble is done, beside families (not under `--low-mem`) | about -17 s after the last stage | **identical** |
+| supported-ends scan on 5 Mb windows instead of whole contigs | 7.6 -> 6.4 s | **identical** |
+| `all` end to end | about 480 -> 429 s | |
+
+Not a lever (measured the same day): making o2's third all-vs-all beside the two of families, through the PAF cache. Three
+runs at a third of the threads take as long as the two saved (families 85 -> 183 s for about 100 s off o2), and the
+warmed PAF was not even replayed (o2's loci FASTA had another key; cause not looked for once the arithmetic was known).
+
+Open: the floor-1 assembly is a second full pass of the assembler inside assemble (63 s); o2's all-vs-all re-aligns the
+17 k loci the families stage already aligned, but minimap2's records depend on the whole index, so reuse is not identical
+by construction and would need a registered test.
+
 ## Not levers (measured)
 
 Caching alignments by copy sequence (all 590 hotspot copies are distinct); `-G 100k` and query dedup (§6w9: slower / 5.5%

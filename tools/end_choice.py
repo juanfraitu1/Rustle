@@ -51,11 +51,13 @@ def polya_context(fetch, c, pos, plus):
     else: up, down = fetch(c, pos + 5, pos + 40).upper().translate(RC)[::-1], fetch(c, max(pos - 20, 0), pos).upper().translate(RC)[::-1]
     return 'AATAAA' in up or 'ATTAAA' in up, down.count('A') >= 12 or 'AAAAAA' in down
 
-def _scan(contig):
+CHUNK = 5_000_000   # one task per window, not per contig: the largest chromosome no longer sets the wall
+
+def _scan(task):
     import pysam
-    want = _G['want'][contig]; out = collections.defaultdict(lambda: ([], []))
-    for r in pysam.AlignmentFile(_G['bam']).fetch(contig):
-        if r.is_secondary or r.is_supplementary or r.is_unmapped or 'N' not in r.cigarstring: continue
+    contig, a, b = task; want = _G['want'][contig]; out = collections.defaultdict(lambda: ([], []))
+    for r in pysam.AlignmentFile(_G['bam']).fetch(contig, a, b):
+        if r.flag & 0x904 or not a <= r.reference_start < b or 'N' not in r.cigarstring: continue   # a read belongs to the window of its start
         c = OL.read_chain(r)
         if c in want: o = out[c]; o[0].append(r.reference_start); o[1].append(r.reference_end)
     return contig, dict(out)
@@ -76,8 +78,12 @@ def main(gtf, bam, out, which='both', threads=4, fasta=''):
     for c, s, ex, lines in M.values():
         if len(ex) > 1 and s in '+-' and 'one_read_' not in lines[0]: want[c].add(oneread.chain(ex))
     _G.update(bam=bam, want=want)
-    contigs = [c for c in pysam.AlignmentFile(bam).references if c in want]
-    with multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(contigs) or 1))) as pool: R = dict(pool.map(_scan, contigs, chunksize=1))
+    h = pysam.AlignmentFile(bam); tasks = [(c, a, a + CHUNK) for c in h.references if c in want for a in range(0, h.get_reference_length(c), CHUNK)]
+    R = collections.defaultdict(dict)
+    with multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(tasks) or 1))) as pool:
+        for c, d in pool.imap(_scan, tasks, chunksize=1):       # in window order: each chain's lists stay in coordinate order
+            for k, (st, en) in d.items():
+                o = R[c].setdefault(k, ([], [])); o[0].extend(st); o[1].extend(en)
     move = {}
     for t, (c, s, ex, lines) in M.items():
         if len(ex) < 2 or s not in '+-' or 'one_read_' in lines[0]: continue

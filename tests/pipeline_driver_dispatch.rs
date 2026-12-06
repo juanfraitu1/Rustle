@@ -100,6 +100,15 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
 /// Audit round 52 (2026-11-11): assign's skip lists (RUSTLE_EXCLUDE_BED, RUSTLE_ANNOTATED_ONLY) are built by a Python
 /// helper. Without python3 `all` used to run assemble and families (13 min on A119b) and then stop in assign with a bare
 /// exit 2. It now refuses at the start and names what is missing; without a skip list python3 is not needed at all.
+// 2026-12-06: earlyends and capstarts start in the background once assemble is done (beside families), so their place among
+// the later stages is not fixed: each runs once, after assemble and before oneread; the other stages keep their order.
+fn split_side(ran: &[String]) -> (Vec<String>, bool) {
+    let pos = |n: &str| ran.iter().position(|l| l == n);
+    let once = |n: &str| ran.iter().filter(|l| *l == n).count() == 1;
+    let ok = once("earlyends") && once("capstarts") && pos("earlyends") < pos("capstarts")
+        && pos("assemble").is_none_or(|a| Some(a) < pos("earlyends")) && pos("capstarts") < pos("oneread");
+    (ran.iter().filter(|l| *l != "earlyends" && *l != "capstarts").cloned().collect(), ok)
+}
 #[test]
 fn all_refuses_at_the_start_when_a_skip_list_needs_a_python_that_is_not_there() {
     let none = [("RUSTLE_PYTHON", "no-such-python-xyz")];
@@ -228,20 +237,24 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
         let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg").map(String::from).collect();
         (ran, o.status.code().unwrap_or(-1))
     };
-    assert_eq!(run("a", ""), (vec!["assemble".into(), "families".into(), "o2".into(), "earlyends".into(), "capstarts".into(), "oneread".into()], 0), "flag ran in the background; the early-end and cap-start assemblies and the one-read tiers (default side products, rows 1717-1722, 1766 / 1806) are written last");
+    let (ran, code) = run("a", ""); let (main, side_ok) = split_side(&ran);
+    assert_eq!((main, code), (vec!["assemble".to_string(), "families".into(), "o2".into(), "oneread".into()], 0), "flag ran in the background; the one-read tiers (default side product, rows 1766 / 1806) are written last");
+    assert!(side_ok, "the early-end and cap-start assemblies (rows 1717-1722) run once, after assemble and before oneread: {ran:?}");
     assert_eq!(run("a", ""), (vec![], 0), "nothing changed: every stage is skipped");
     // a direct `families` call rewrote its product after the recorded run: its time record is older than the product
     let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
     std::fs::File::options().write(true).open(format!("{}.families.time", out.display())).unwrap().set_modified(earlier).unwrap();
     assert_eq!(run("a", ""), (vec!["families".into(), "o2".into(), "flag".into()], 0));
     // new settings, o2 fails: then the same settings again resume AT o2
-    let (ran, code) = run("b", "o2");
-    assert_eq!((ran, code), (vec!["assemble".into(), "families".into(), "o2".into()], 3));
+    let (ran, code) = run("b", "o2");   // the two background side products may have started before o2 failed
+    assert_eq!((split_side(&ran).0, code), (vec!["assemble".to_string(), "families".into(), "o2".into()], 3));
     // the early-end assembly of the first run is older than the assembly just rewritten (set by hand: the runs here share a second)
     for side in ["earlyends", "capstarts", "oneread.ranked"] {
         std::fs::File::options().write(true).open(format!("{}.{side}.gtf", out.display())).unwrap().set_modified(earlier).unwrap();
     }
-    assert_eq!(run("b", ""), (vec!["o2".into(), "flag".into(), "earlyends".into(), "capstarts".into(), "oneread".into()], 0), "assemble and families are not redone; the side assemblies follow the new assembly");
+    let (ran, code) = run("b", ""); let (main, side_ok) = split_side(&ran);
+    assert_eq!((main, code), (vec!["o2".to_string(), "flag".into(), "oneread".into()], 0), "assemble and families are not redone; the side assemblies follow the new assembly");
+    assert!(side_ok, "{ran:?}");
     // audit 2026-12-03: o2 ended on its fallback (exit 0, the report written, no PREFIX.o2.gtf): it is not recorded as done
     let (_, code) = run("c", "o2:degraded");
     assert_eq!(code, 0);
@@ -325,8 +338,9 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
         let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg").map(String::from).collect();
         (ran, o.status.code().unwrap_or(-1))
     };
-    let all: Vec<String> = ["assemble", "guided", "families", "o2", "earlyends", "capstarts", "oneread"].iter().map(|s| s.to_string()).collect();
-    assert_eq!(run(), (all, 0));
+    let all: Vec<String> = ["assemble", "guided", "families", "o2", "oneread"].iter().map(|s| s.to_string()).collect();
+    let (ran, code) = run(); let (main, side_ok) = split_side(&ran);
+    assert_eq!((main, code), (all, 0)); assert!(side_ok, "{ran:?}");
     assert_eq!(run(), (vec![], 0), "nothing changed: the guided assembly is not rewritten");
     std::fs::remove_file(format!("{}.guided.gtf", out.display())).unwrap();
     assert_eq!(run(), (vec!["guided".into()], 0), "only the missing guided assembly is written");

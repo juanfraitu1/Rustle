@@ -308,7 +308,9 @@ fn low_mem_caps_family_threads_at_16() {
         recorded(&dir)
     };
     assert!(run(&["--low-mem"]).contains("--threads 16 "), "{}", recorded(&dir));
-    assert!(run(&[]).contains("--threads 72 "), "{}", recorded(&dir));
+    // 2026-12-06: the two families runs (the first and the extra representatives') go side by side at half the threads each
+    let both = run(&[]);
+    assert!(both.contains("--threads 36 "), "{both}");   // the stub records its last call
 }
 
 /// Row 1662 (2026-11-13): `families` adds extra locus representatives by default. The first run's table stays as
