@@ -26,3 +26,23 @@ T1 fails narrowly (loss 0.01 to 0.03: the simiiform-age pairs are not protected 
 T1 and T2 hold: proposed to the user as an opt-in strict table (seen-data caveat), T3 saying how much it buys.
 T1 fails: protein evidence cannot remove members from the stage's families at this recall, with or without DNA
 identity as a guard; I stop offering removal rules and say so.
+
+## Result (2026-12-06, job 4553339, `r2170_veto_two_lines/*.{sim,ape}.txt`)
+Stage -> two-line rule, simiiform level (A119b, HG002, WTC11 r1, r2, r3):
+
+| claim | A119b | HG002 | r1 | r2 | r3 | result |
+|---|---|---|---|---|---|---|
+| T1 recall (-0.01 at most) | 0.763 -> 0.750 | 0.425 -> 0.423 | 0.453 -> 0.444 | 0.496 -> 0.475 | 0.494 -> 0.481 | FAILS, 2 of 5 (losses 0.013, 0.002, 0.009, 0.021, 0.013) |
+| T2 pairs related by no source (to 0.75) | 0.068 -> 0.045 | 0.091 -> 0.064 | 0.095 -> 0.011 | 0.123 -> 0.053 | 0.062 -> 0.025 | HOLDS, 5 of 5 |
+| T3 precision (+0.02) | 0.848 -> 0.870 | 0.749 -> 0.770 | 0.734 -> 0.812 | 0.713 -> 0.778 | 0.743 -> 0.772 | HOLDS, 5 of 5 |
+
+Ape level (reported): recall 0.897 -> 0.896, 0.568 -> 0.568, 0.677 -> 0.677, 0.677 -> 0.677, 0.749 -> 0.743;
+precision 0.694 -> 0.724, 0.601 -> 0.621, 0.568 -> 0.642, 0.538 -> 0.614, 0.595 -> 0.629.
+Loci leaving: 71 of 4,341 (A119b; 177 flagged), 30, 43, 29, 41. Gorillas: no gain (OR6737 precision 0.276 -> 0.258,
+recall 0.520 -> 0.464; KB3781 unchanged).
+
+As predicted, **T1 fails narrowly** and by the registered reading the rule is not proposed and I stop offering removal
+rules. What the row shows all the same: the identity guard returns nearly all the true pairs the veto lost (the loss
+that remains, 0.002 to 0.021, is pairs of simiiform age), the multi-copy tier at the ape level loses nothing, and the
+unrelated pairs fall on all five. Seen samples; the gorillas do not follow. Whether a loss of 0.01 to 0.02 at the
+simiiform level is acceptable for an opt-in strict table is the user's call.
