@@ -100,14 +100,18 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
 /// Audit round 52 (2026-11-11): assign's skip lists (RUSTLE_EXCLUDE_BED, RUSTLE_ANNOTATED_ONLY) are built by a Python
 /// helper. Without python3 `all` used to run assemble and families (13 min on A119b) and then stop in assign with a bare
 /// exit 2. It now refuses at the start and names what is missing; without a skip list python3 is not needed at all.
-// 2026-12-06: earlyends and capstarts start in the background once assemble is done (beside families), so their place among
-// the later stages is not fixed: each runs once, after assemble and before oneread; the other stages keep their order.
+// 2026-12-06: earlyends, capstarts and oneread start in the background once assemble is done (beside families and o2), so
+// their place among the later stages is not fixed: each runs once, in that order, after assemble; the other stages keep theirs.
+// The main stages are returned with "oneread" put back at the end, where the assertions written before the change expect it.
 fn split_side(ran: &[String]) -> (Vec<String>, bool) {
+    let side = ["earlyends", "capstarts", "oneread"];
     let pos = |n: &str| ran.iter().position(|l| l == n);
     let once = |n: &str| ran.iter().filter(|l| *l == n).count() == 1;
-    let ok = once("earlyends") && once("capstarts") && pos("earlyends") < pos("capstarts")
-        && pos("assemble").is_none_or(|a| Some(a) < pos("earlyends")) && pos("capstarts") < pos("oneread");
-    (ran.iter().filter(|l| *l != "earlyends" && *l != "capstarts").cloned().collect(), ok)
+    let ok = side.iter().all(|n| once(n)) && pos("earlyends") < pos("capstarts") && pos("capstarts") < pos("oneread")
+        && pos("assemble").is_none_or(|a| Some(a) < pos("earlyends"));
+    let mut main: Vec<String> = ran.iter().filter(|l| !side.contains(&l.as_str())).cloned().collect();
+    if pos("oneread").is_some() { main.push("oneread".into()); }
+    (main, ok)
 }
 #[test]
 fn all_refuses_at_the_start_when_a_skip_list_needs_a_python_that_is_not_there() {
@@ -246,8 +250,9 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
     std::fs::File::options().write(true).open(format!("{}.families.time", out.display())).unwrap().set_modified(earlier).unwrap();
     assert_eq!(run("a", ""), (vec!["families".into(), "o2".into(), "flag".into()], 0));
     // new settings, o2 fails: then the same settings again resume AT o2
-    let (ran, code) = run("b", "o2");   // the two background side products may have started before o2 failed
-    assert_eq!((split_side(&ran).0, code), (vec!["assemble".to_string(), "families".into(), "o2".into()], 3));
+    let (ran, code) = run("b", "o2");   // the background side products may have started before o2 failed
+    let main: Vec<String> = ran.into_iter().filter(|l| !["earlyends", "capstarts", "oneread"].contains(&l.as_str())).collect();
+    assert_eq!((main, code), (vec!["assemble".to_string(), "families".into(), "o2".into()], 3));
     // the early-end assembly of the first run is older than the assembly just rewritten (set by hand: the runs here share a second)
     for side in ["earlyends", "capstarts", "oneread.ranked"] {
         std::fs::File::options().write(true).open(format!("{}.{side}.gtf", out.display())).unwrap().set_modified(earlier).unwrap();

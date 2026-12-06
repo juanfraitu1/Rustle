@@ -73,9 +73,9 @@ seeding-pool pass (25 s), the main assembly (18 s), the one-read tiers (35 s). O
 | change | wall | products |
 |---|---|---|
 | the two families runs side by side at half the threads each (`RUSTLE_FAMREPS_PARALLEL=0` or `--low-mem` = serial). minimap2 here: 54 s at 64 threads, 63 s at 32, 81 s at 21; PAF the same at any `-t` | families 124 -> 85 s | **identical** (70 files; four gzip tables by content) |
-| earlyends and capstarts start once assemble is done, beside families (not under `--low-mem`) | about -17 s after the last stage | **identical** |
+| earlyends, capstarts and the one-read tiers start once assemble is done, beside families and o2 (not under `--low-mem`; the one-read tiers wait for the layered assembly's report first) | about -52 s after the last stage | **identical** |
 | supported-ends scan on 5 Mb windows instead of whole contigs | 7.6 -> 6.4 s | **identical** |
-| `all` end to end | about 480 -> 429 s | |
+| `all` end to end | about 480 -> **381 s** | **identical** (70 files) |
 
 Not a lever (measured the same day): making o2's third all-vs-all beside the two of families, through the PAF cache. Three
 runs at a third of the threads take as long as the two saved (families 85 -> 183 s for about 100 s off o2), and the

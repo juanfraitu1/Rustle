@@ -2730,6 +2730,8 @@ stage_all() {
     [ -n "$p" ] && [ "$h" = "$(hostname)" ] && [ "$(ps -o lstart= -p "$p" 2>/dev/null | tr -s ' ' '_')" = "$t" ] && kill -0 "$p" 2>/dev/null
   }
   all_layers_wait() {
+    # the background side products (below) wait for the layered assembly themselves: never two reports at once
+    if [ -n "${side_pid:-}" ]; then all_side_wait; fi
     [ -s "$OUT.final.pid" ] || return 0
     while final_alive; do sleep 0.2; done
     if [ ! -s "$OUT.final.rc" ]; then
@@ -2742,7 +2744,7 @@ stage_all() {
   time_record() { { cat "$OUT.$1.time.tmp" 2>/dev/null | grep -E '^(wall_s|peak_rss_kb)' || true; printf 'exit\t%s\n' "$2"; } > "$OUT.$1.time"; rm -f "$OUT.$1.time.tmp"; }
   all_bg_stop() {
     if [ -n "$scan_pid" ]; then kill_tree "$scan_pid"; fi
-    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".capstarts.gtf.tmp; fi
+    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp; fi
     # only a layered run that is still going is stopped, and then assemble must run again (its record goes); a finished one
     # keeps its pid file, so the rerun's all_layers_wait still applies the chain score and ptc steps to PREFIX.final.gtf
     if [ -s "$OUT.final.pid" ] && final_alive; then
@@ -2807,13 +2809,14 @@ stage_all() {
     say "all: capstarts"
     bash "$0" capstarts "${args[@]}" || say "all: capstarts wrote no $OUT.capstarts.gtf (see $OUT.capstarts.log); every other product is complete"
   }
-  # 2026-12-06: the two side products that read only PREFIX.gtf and the BAM (earlyends, capstarts) start once assemble is
-  # behind us and run beside families, whose all-vs-all leaves cores idle (the shortcut noted above all_earlyends).
-  # all_side_wait comes before every later call of them, which then find the files up to date. Not under --low-mem.
+  # 2026-12-06: the side products that read nothing of families or o2 (earlyends and capstarts: PREFIX.gtf and the BAM;
+  # the one-read tiers: also PREFIX.final.gtf, so they wait for the layered assembly and its report first) start once
+  # assemble is behind us and run beside families and o2, whose all-vs-all leaves cores idle (the shortcut noted above
+  # all_earlyends). all_side_wait comes before every later call of them, which then find the files up to date. Not under --low-mem.
   local side_pid=""
   all_side_start() {
     [ -z "$side_pid" ] && [ "$LOW_MEM" = 0 ] && [ -s "$OUT.gtf" ] || return 0
-    ( all_earlyends; all_capstarts ) 2> "$OUT.side.bg.err" & side_pid=$!
+    ( all_earlyends; all_capstarts; all_layers_wait; all_oneread ) 2> "$OUT.side.bg.err" & side_pid=$!
   }
   all_side_wait() { [ -n "$side_pid" ] || return 0; wait "$side_pid" || true; side_pid=""; cat "$OUT.side.bg.err" >&2; rm -f "$OUT.side.bg.err"; }
   for item in "${plan[@]}"; do
