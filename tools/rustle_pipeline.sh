@@ -93,6 +93,10 @@
 #             lacks (column placed_sequence, report column reads_on_placed; register 2154).
 #             Report columns: reads_shared, reads_contested, in_array (another copy of the family within 2 Mb: inside
 #             an array a read's unit is not a safe statement) per copy; sums and copies_in_arrays per family.
+#             COPY (user 2026-12-06): a member of a family with a partner in it that is very similar as a locus or as a
+#             transcript; stage families writes PREFIX.fam.copy_label.tsv (copy / copy_locus / copy_transcript / member;
+#             RUSTLE_COPY_LABEL=0 = off), and the report's per-copy table carries it as column copy_label, the family
+#             table as copies_alike. The other members are in the family and are not called copies.
 #             RUSTLE_O2_MERGED_COUNTS (unset = 1, user 2026-12-06; 0 = off; needs the read classes): PREFIX.o2.merged_counts.tsv,
 #             counts per gene and per merged gene `A--B` for the SHARED reads of A and B (mmquant's table,
 #             tools/merged_counts.py); contested reads stay with their primary. With --names or --gff the rows are annotated
@@ -1593,7 +1597,7 @@ stage_multicopy() {
   rm -rf "$d"/u.fam.* "$d/u.families.gtf"   # -r: u.fam.unspliced.d is a directory
   cat "$OUT.gtf" "$d/cand.gtf" > "$d/u.gtf"
   local ufam="$d/u.gtf"; if [ "$FAM_GTF" != "$OUT.gtf" ]; then cat "$FAM_GTF" "$d/cand.gtf" > "$d/u.families.gtf"; ufam="$d/u.families.gtf"; fi
-  ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; FAM_GTF=$ufam; OUT=$d/u; stage_families ) >> "$OUT.multicopy.log" 2>&1   # no `|| exit 1`: it switches set -e off inside
+  ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; FAM_GTF=$ufam; OUT=$d/u; stage_families ) >> "$OUT.multicopy.log" 2>&1   # no `|| exit 1`: it switches set -e off inside
   [ -s "$d/u.fam.copies.tsv" ] || { echo "[rustle_pipeline] multicopy: the families run on the candidates failed (see $OUT.multicopy.log); $OUT.gtf is unaffected" >&2; exit 1; }
   $py "$RP_DRIVER_DIR/multicopy_rescue.py" select "$OUT.gtf" "$d/cand.gtf" "$d/u.fam.copies.tsv" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp" >> "$OUT.multicopy.log" 2>&1 \
     || { echo "[rustle_pipeline] multicopy: select failed (see $OUT.multicopy.log)" >&2; rm -f "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; exit 1; }
@@ -1670,7 +1674,7 @@ famreps_py_guard() {
 famreps_run() {
   ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/locus_reps.py" "$FAM_GTF" "$1.families.gtf" --disjoint > "$OUT.famreps.log" 2>&1 \
     || { echo "[rustle_pipeline] famreps failed (see $OUT.famreps.log)" >&2; exit 1; }
-  ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; FAM_GTF=$1.families.gtf; OUT=$1; MM_THREADS=$2; stage_families )  # no `|| exit 1`: it switches set -e off inside
+  ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; FAM_GTF=$1.families.gtf; OUT=$1; MM_THREADS=$2; stage_families )  # no `|| exit 1`: it switches set -e off inside
 }
 # Both families runs side by side (2026-12-06): the all-vs-all is ~98% of each and scales poorly past ~30 threads (mouse testis:
 # 54 s at 64 threads, 63 s at 32), so two at half the threads take about the wall of one. Same command lines apart from -t, and
@@ -2015,6 +2019,17 @@ stage_families() {
   # extra representatives for genes with no locus of their own (stage_famreps; default since 2026-11-13, RUSTLE_FAMREPS=0 = off)
   if [ "${RUSTLE_FAMREPS:-1}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$OUT.fam.copies.fa" ]; then stage_famreps
   elif [ -n "${RP_FAMREPS_BG:-}" ]; then wait "$RP_FAMREPS_BG" || true; RP_FAMREPS_BG=; fi   # no copy table: the side run's result is not used
+  # Which members are COPIES (user 2026-12-06; RUSTLE_COPY_LABEL=0 = off): PREFIX.fam.copy_label.tsv, one row per member of
+  # the final table. A member is a copy when another member of its family covers >= RUSTLE_COPY_COVER (0.8) of the shorter
+  # of the two at identity >= RUSTLE_COPY_IDENTITY (0.90): `copy` = as a locus and as a transcript, `copy_locus`,
+  # `copy_transcript` = one of them, `member` = neither (in the family, not called a copy). A label, nothing is removed;
+  # the bars are a description's (tools/copy_label.py), not a tested rule. A side table: a failure leaves the rest complete.
+  rm -f "$OUT.fam.copy_label.tsv"
+  if [ "${RUSTLE_COPY_LABEL:-1}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$OUT.fam.copies.fa" ] && command -v ${RUSTLE_PYTHON:-python3} > /dev/null; then
+    if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/copy_label.py" "$OUT" "$OUT.fam.copy_label.tsv" --cover "${RUSTLE_COPY_COVER:-0.8}" --identity "${RUSTLE_COPY_IDENTITY:-0.90}" --threads "$MM_THREADS" > "$OUT.fam.copy_label.log" 2>&1; then
+      say "families: $(tail -1 "$OUT.fam.copy_label.log" | sed 's/^copy_label: //')"
+    else say "families: the copy labels FAILED (see $OUT.fam.copy_label.log); every other product is complete"; rm -f "$OUT.fam.copy_label.tsv" "$OUT.fam.copy_label.tsv.tmp"; fi
+  fi
   # sd_core label on the final copy table (stage_sdcore; default since 2026-11-15, user, whenever the genome has a SEDEF BED;
   # RUSTLE_SDCORE=0 = off). A side table: a failure is reported and leaves the families output complete.
   # Row 1756: flagged pairs are enriched for true pairs, NOT confirmed (HG002 0.795 true against its 0.90 bar).
@@ -2228,6 +2243,7 @@ stage_o2() {
   local sqa=(); if [ "$ext" = 1 ] && [ -s "$OUT.o2.sequences.tsv" ]; then sqa=(--sequences "$OUT.o2.sequences.tsv"); fi
   if [ "$ext" = 1 ] && [ -s "$OUT.o2.psv.tsv" ]; then sqa+=(--psv "$OUT.o2.psv.tsv"); fi
   if [ "$ext" = 1 ] && [ -s "$OUT.o2.read_class.loci.tsv" ]; then sqa+=(--read-class "$OUT.o2.read_class.loci.tsv"); fi
+  if [ -s "$OUT.fam.copy_label.tsv" ] && [ ! "$OUT.fam.copy_label.tsv" -ot "$OUT.fam.copies.tsv" ]; then sqa+=(--copy-label "$OUT.fam.copy_label.tsv"); fi
   local eq=(); local e; for e in "${eqs[@]}"; do
     if [ -s "$e" ] && [ ! "$e" -ot "$OUT.fam.copies.tsv" ]; then eq=(--eq "$e"); break; fi; done
   ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/o2_family_report.py" "$gtf" "$OUT.fam.copies.tsv" "$OUT.o2" "${eq[@]}" "${sqa[@]}" > "$OUT.o2.log" 2>&1 \

@@ -23,6 +23,9 @@ A copy named GENE.pK (an extra representative of a locus, added by the families 
 the transcripts of GENE: each transcript of GENE is counted at the piece whose representative exons it shares the most
 bases with (as tools/locus_reps.py groups them). Tie groups and tied sequences are per locus, so they are reported at
 the first piece (.p1) only. Before 2026-11-25 such copies were reported with 0 transcripts (54 of 1,345 on OR6737).
+--copy-label PREFIX.fam.copy_label.tsv (user 2026-12-06, tools/copy_label.py): adds per copy the column copy_label (copy /
+copy_locus / copy_transcript = the member has a very similar partner in its family; member = it has none and is not called
+a copy) and per family copies_alike, the members with a copy label. `copies` stays the count of all members.
 --selftest runs the pure parts."""
 import sys, os, re, csv, collections
 
@@ -155,6 +158,8 @@ def main():
     if '--psv' in a: i = a.index('--psv'); psvp = a[i + 1]; del a[i:i + 2]
     sqp = None
     if '--sequences' in a: i = a.index('--sequences'); sqp = a[i + 1]; del a[i:i + 2]
+    clp = None
+    if '--copy-label' in a: i = a.index('--copy-label'); clp = a[i + 1]; del a[i:i + 2]
     if len(a) != 3: sys.exit(__doc__)
     gtf, cop, out = a
     sq = read_sequences(sqp) if sqp else None
@@ -167,6 +172,11 @@ def main():
     F, C = report(genes, copies, eq, sq, psv, rc)
     fh = 'family_id\tcopies\tcopies_spliced\ttranscripts\tisoforms\treads\tchroms\tnames' + ('\treads_placed\ttie_groups\tmin_expressed\tmax_expressed' if eq is not None else '') + ('\ttied_sequences' if sq is not None else '') + ('\tpsv_supported' if psv is not None else '') + ('\treads_shared\treads_contested\tcopies_in_arrays' if rc is not None else '') + '\treads_on_placed' * RC_PLACED
     ch = 'family_id\tgene_id\tchrom\tstart\tend\tstrand\tname\ttranscripts\tisoforms\treads' + ('\treads_placed\treads_max\treads_em\ttie_group' if eq is not None else '') + ('\ttied_sequences' if sq is not None else '') + ('\tpsv_label' if psv is not None else '') + ('\treads_shared\treads_contested\tin_array' if rc is not None else '') + '\treads_on_placed' * RC_PLACED
+    if clp:     # the copy label of stage families (tools/copy_label.py), last column; per family the members labelled a copy of any kind
+        cl = {r['gene_id']: r['copy_label'] for r in csv.DictReader(open(clp), delimiter='\t')}; alike = collections.Counter()
+        C = [list(r) + [cl.get(r[1], '.')] for r in C]; ch += '\tcopy_label'
+        for r in C: alike[r[0]] += r[-1].startswith('copy')
+        F = [list(r) + [alike[r[0]]] for r in F]; fh += '\tcopies_alike'
     for p, h, rows in ((out + '.families.tsv', fh, F), (out + '.copies.tsv', ch, C)):
         with open(p + '.tmp', 'w') as w: w.write(h + '\n'); w.writelines('\t'.join(map(str, r)) + '\n' for r in rows)
         os.replace(p + '.tmp', p)
