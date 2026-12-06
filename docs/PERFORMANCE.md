@@ -113,6 +113,8 @@ chain tuples costs what the scan saved), so the cache buys nothing and leaves a 
 The floor-1 assembly of the one-read step starts beside the main assembly (`oneloci_f1_early`; default path of `all`
 only, `RUSTLE_F1_EARLY=0` = off): assemble 135 -> **101 s**, `all` on mouse testis **333 s**, 70 products **identical**;
 o2 and the one-read tiers still take that floor-1 assembly as theirs.
+Human WTC11 r2 with it: `all` 864 -> **570 s** (assemble 269 -> 177 s, families 261 -> 175 s), 71 products **identical**,
+node memory peak 47 GB.
 
 Open: o2's all-vs-all re-aligns the
 17 k loci the families stage already aligned, but minimap2's records depend on the whole index, so reuse is not identical
