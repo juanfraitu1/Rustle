@@ -5,7 +5,7 @@ usage: protein_tier.py PROT.gtf PROT_FAMILIES.all.tsv STAGE.copies.tsv OUT_PREFI
 PROT.gtf = OUT.gtf of tools/transcript_proteins.py; PROT_FAMILIES.all.tsv = protein_families.py (unit, protein_family,
 transcript, ...; a unit named MCLn|... lies on a locus of stage family MCLn).
 Writes OUT.protein.copies.tsv (family = protein family), OUT.union.copies.tsv (loci joined by a protein family or a
-stage family, components), OUT.both.copies.tsv (units of one stage family AND one protein family).
+stage family, components), OUT.both.copies.tsv (units of one stage family AND one protein family), OUT.veto.copies.tsv (row 2168).
 """
 import sys, collections
 
@@ -40,6 +40,18 @@ def main(a):
         o.write(hd)
         for i, u in enumerate(U): o.write(row('U%d' % ids.setdefault(c[i], len(ids)), u[2]))
         for j, s in enumerate(S): o.write('\t'.join(['U%d' % ids.setdefault(c[len(U) + j], len(ids)), s[h['chrom']], s[h['strand']], s[h['exons']]]) + '\n')
+    # row 2168, veto: a locus whose protein is in another protein family than most of its stage family's leaves it
+    pf = {u[0]: u[1] for u in U if mcl(u)}; key = lambda s: f"{s[h['family_id']]}|{s[h['chrom']]}:{int(s[h['locus_start']]) + 1}-{s[h['locus_end']]}"
+    own = {}; left = 0
+    for s in S:
+        if key(s) in pf: own.setdefault(s[h['family_id']], collections.Counter())[pf[key(s)]] += 1
+    with open(a[3] + '.veto.copies.tsv', 'w') as o:
+        o.write(L[0])
+        for s in S:
+            f = s[h['family_id']]; c = own.get(f); k = pf.get(key(s))
+            if c and sum(c.values()) > 1 and k and k != c.most_common(1)[0][0]: s = list(s); s[h['family_id']] = f + '&' + k; left += 1
+            o.write('\t'.join(s) + '\n')
+    print(f'veto: stage loci {len(S)}, with a protein {sum(1 for s in S if key(s) in pf)}, leaving their family {left}')
     big = n.most_common(1)[0][1] if n else 0
     print(f'units with a protein and exons {len(U)}; protein families of two or more {sum(v > 1 for v in n.values())} (largest {big}); units on a stage locus {sum(1 for u in U if mcl(u))}; union families {len(ids)}')
 
