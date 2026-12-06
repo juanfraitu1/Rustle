@@ -78,3 +78,10 @@ reproduces the table scored in this row on the human testis run (same partition,
 Limits to state with it: registered bars failed narrowly (row 2170 recall on 3 of 5 seen samples; this row precision
 by 0.001); reading frames come from the annotation where a gene overlaps; the gorilla truth cannot judge it; the
 protein tier's pair count is dominated by one zinc-finger family.
+
+## End-to-end check of the wired step (2026-12-06, job 4553360, `r2172_strict_end_to_end`; not a registered test)
+`tools/rustle_pipeline.sh proteins` run through the driver on the WTC11 r2 run of row 2104 (a seen sample; links in a
+separate folder): proteins, its own blastp, strict table and gene-family table, exit 0 in about two minutes.
+Stage family -> the driver's strict table: predicted pairs 195 -> 171, false 56 -> 38, precision 0.713 -> 0.778,
+recall 0.496 -> 0.475 (simiiform level); ape level precision 0.538 -> 0.614, recall 0.677 -> 0.677. The same figures
+as the hand-made table of row 2170 on this sample (171 pairs, 133 hits, 38 false).
