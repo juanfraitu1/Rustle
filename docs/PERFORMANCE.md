@@ -75,7 +75,7 @@ seeding-pool pass (25 s), the main assembly (18 s), the one-read tiers (35 s). O
 | the two families runs side by side at half the threads each (`RUSTLE_FAMREPS_PARALLEL=0` or `--low-mem` = serial). minimap2 here: 54 s at 64 threads, 63 s at 32, 81 s at 21; PAF the same at any `-t` | families 124 -> 85 s | **identical** (70 files; four gzip tables by content) |
 | earlyends, capstarts and the one-read tiers start once assemble is done, beside families and o2 (not under `--low-mem`; the one-read tiers wait for the layered assembly's report first) | about -52 s after the last stage | **identical** |
 | supported-ends scan on 5 Mb windows instead of whole contigs | 7.6 -> 6.4 s | **identical** |
-| `all` end to end | about 480 -> **381 s** | **identical** (70 files) |
+| `all` end to end | about 480 -> 381 s; **363 s** with the windowed one-read scans and the ORF search below | **identical** (70 files, both) |
 
 Human check (WTC11 r2 on CHM13, `--gff` RefSeq, 64 threads, old driver of commit dd1fe485 against the new one on one node):
 `all` 864 -> **666 s**, families 261 -> 181 s, 71 products **identical**.
