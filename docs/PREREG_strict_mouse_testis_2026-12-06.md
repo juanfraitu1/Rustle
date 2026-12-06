@@ -38,3 +38,26 @@ the mouse false pairs to be the truth's gaps here too.
 S1 to S4 hold: first confirmation outside human; goes to the user. S4 or S1 fails: the rule costs members in mouse
 testis too; it stays a human-only opt-in. S1 / S4 hold, S2 / S3 fail: harmless, gain not shown; the false-pair half of
 the goal is closed as "human only".
+
+## Result (2026-12-06, jobs 4553478 map, 4553479 run and score; `r2176_strict_mouse_testis/testis.{rodent,mouse}.txt`)
+Download verified by ENCODE's checksum. 1,313,245 reads in, 1,304,733 primary mapped. The strand report I planned is
+uninformative: with forward-strand mapping every spliced read carries the same tag, so the share of reads lost to
+orientation is not known. `all` with the switch on ran to the strict table (exit 0).
+Stage family: 1,317 loci in families, 4,712 predicted coding pairs, precision 0.902 at the rodent level (the best
+stage precision of any sample on this line).
+
+| claim (stage -> strict) | result | |
+|---|---|---|
+| S1 rodent-level recall (-0.02 at most) | 0.395 -> 0.394 | HOLDS |
+| S2 unrelated share (to 0.75) | 0.094 -> 0.094 | FAILS |
+| S3 rodent-level precision (+0.02) | 0.902 -> 0.902 | FAILS |
+| S4 mouse-level recall (-0.01 at most) | 0.530 -> 0.529 | HOLDS |
+
+11 loci flagged by the veto, 3 leave; they take 14 pairs, all 14 true (kallikrein genes), no false pair.
+Registered reading: **harmless, gain not shown; the false-pair half of the goal is closed as "human only".**
+My prediction was right on all four (S4 held).
+Why (description): of the 443 pairs related by no source, 334 are Gm-Gm, 46 Gm-Zfp, 16 Zfp-Zfp; 354 share one name
+stem and 413 involve a predicted (Gm) gene. As in the somatic tissues and in gorilla, they are family members the
+truth does not pair, not fusion partners. Mouse testis has tandem families in number (4,252 true pairs found) but
+the stage does not join them with partner genes the way it does in human (GOLGA, NPIP, NBPF).
+Not run: the Nanopore library of the same tissue (ENCSR056XAD).
