@@ -119,8 +119,9 @@ def clean(base, f1, bam, fasta, out, threads=4, min_introns=3, table=''):
     want = {(c, i) for c, ch in cand for i in ch}; prim = collections.Counter()
     contigs = sorted({c for c, _ in want} & set(pysam.AlignmentFile(bam).references)); oneread._SCAN.update(bam=bam, want=want)
     if contigs:
-        with multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(contigs)))) as pool:
-            for part in pool.imap_unordered(oneread._scan, contigs, chunksize=1): prim.update(part)
+        tasks = oneread.windows(bam, contigs)
+        with multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(tasks)))) as pool:
+            for part in pool.imap(oneread._scan, tasks, chunksize=1): prim.update(part)
     has = collections.defaultdict(set)
     for c, ch in prim:
         for i in ch: has[(c, i)].add(ch)

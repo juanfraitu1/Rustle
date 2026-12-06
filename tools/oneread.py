@@ -57,9 +57,15 @@ def primary_chains(records, want):
     return prim
 
 _SCAN = {}
-def _scan(contig):
+def windows(bam, contigs, size=5_000_000):
+    """tasks for _scan: fixed windows, so the largest contig does not set the wall of a parallel scan"""
     import pysam
-    return primary_chains(pysam.AlignmentFile(_SCAN['bam']).fetch(contig), _SCAN['want'])
+    h = pysam.AlignmentFile(bam); return [(c, a, a + size) for c in contigs for a in range(0, h.get_reference_length(c), size)]
+
+def _scan(task):
+    import pysam
+    c, a, b = task       # a read belongs to the window of its start
+    return primary_chains((r for r in pysam.AlignmentFile(_SCAN['bam']).fetch(c, a, b) if a <= r.reference_start < b), _SCAN['want'])
 
 chain = lambda ex: tuple((ex[i][1], ex[i + 1][0]) for i in range(len(ex) - 1))
 
@@ -72,11 +78,11 @@ def main(default, floor1, bam, fasta, out):
         if len(ex) > 1 and s in '+-' and k not in have and k not in cand: cand[k] = (s, ex, lines)
     want = {(c, i) for c, ch in cand for i in ch}; prim = collections.Counter()
     B = pysam.AlignmentFile(bam); contigs = sorted({c for c, _ in want} & set(B.references))    # only contigs with a candidate are read
-    if B.has_index() and len(contigs) > 1:      # one contig per worker, four at a time (as the four decompression threads before)
-        import multiprocessing
-        _SCAN.update(bam=bam, want=want)
-        with multiprocessing.get_context('fork').Pool(4) as pool:
-            for part in pool.imap_unordered(_scan, contigs, chunksize=1): prim.update(part)
+    if B.has_index() and contigs:      # 5 Mb windows, up to 16 workers (2026-12-06; before: one contig per worker, four at a time)
+        import multiprocessing, os
+        _SCAN.update(bam=bam, want=want); tasks = windows(bam, contigs)
+        with multiprocessing.get_context('fork').Pool(max(1, min(16, len(tasks), len(os.sched_getaffinity(0))))) as pool:
+            for part in pool.imap(_scan, tasks, chunksize=1): prim.update(part)      # in order: the counter fills in coordinate order
     else: prim = primary_chains(pysam.AlignmentFile(bam, threads=4), want)
     has = collections.defaultdict(set)
     for c, ch in prim:

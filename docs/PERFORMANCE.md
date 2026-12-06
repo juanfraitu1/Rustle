@@ -94,6 +94,12 @@ sequences in the self-test); `oneread.models` finds the id with `str.index` (10-
 bitset, roaring bitmap, interval tree, LRU or NumPy rewrite is applicable in these steps either: there is no lookup or
 set operation of ours that costs wall. About twelve BAM passes per `all` are the Python side's cost.
 
+The shared read scan of the one-read steps (`oneread._scan`) now takes 5 Mb windows in order instead of one contig per
+worker (and `oneread.py` up to 16 workers instead of 4). Step walls on the same node, outputs **identical**: one-read
+chains (`one_read_loci.py clean`) 23.3 -> 17.7 s, one-read tier (`oneread.py`) 17.6 -> 11.5 s, ORF tag (`gtf_ptc.py`,
+run on PREFIX.gtf and PREFIX.final.gtf) 6.5 -> 4.2 s. Not converted: `one_read_loci.reads_with` (keeps the first two
+reads of a chain, so windows need an ordered merge), `eq_classes.scan`, `pool_bam.work` (writes one BAM part per contig).
+
 Open: the floor-1 assembly is a second full pass of the assembler inside assemble (63 s); o2's all-vs-all re-aligns the
 17 k loci the families stage already aligned, but minimap2's records depend on the whole index, so reuse is not identical
 by construction and would need a registered test.
