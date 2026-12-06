@@ -124,7 +124,7 @@
 #             Without -uf minimap2 takes the strand from the splice sites (`ts`), which the assembler honours; the
 #             orienting places the unspliced reads. Logs PREFIX.map.orient.log, PREFIX.map.mm2.log. Refuses an existing
 #             PREFIX.bam. Needs minimap2, samtools, python3. Not measured on real nanopore reads yet.
-#   proteins  side product of `all` since 2026-12-06 (user; rows 2170-2173; RUSTLE_STRICT_FAMILIES=0 turns it off): RNA to protein continuity. Every transcript keeps its id and gets its
+#   proteins  OPT-IN (register 2123); in `all` only with RUSTLE_STRICT_FAMILIES=1 (user 2026-12-06, rows 2170-2175): RNA to protein continuity. Every transcript keeps its id and gets its
 #             coding region as CDS lines and a `frame_source` (annotated = ORFanage from --gff; for family transcripts
 #             else sibling = miniprot of the family's annotated proteins, else open_frame, else none)
 #             (tools/transcript_proteins.py) -> PREFIX.proteins.gtf, PREFIX.proteins.faa (same ids), PREFIX.proteins.tsv
@@ -2746,11 +2746,11 @@ stage_all() {
       bash "$0" names "${args[@]}" || say "all: names FAILED (see $OUT.names.log); every other product is complete"
     fi
   }
-  # rows 2170 / 2171 / 2173, default since 2026-12-06 (user): the strict family table, a side product like earlyends, after
-  # the last stage (it reads PREFIX.fam.copies.tsv and the final assembly), with or without --gff. RUSTLE_STRICT_FAMILIES=0
-  # turns it off. Missing tools are reported and are not a failure: every other product is complete.
+  # rows 2170 / 2171 / 2173: the strict family table, a side product like earlyends, after the last stage, with or without
+  # --gff. OPT-IN again since 2026-12-06 (user, after rows 2174 / 2175: gain on human only, harm on one mouse sample):
+  # RUSTLE_STRICT_FAMILIES=1 turns it on. Missing tools are reported and are not a failure: every other product is complete.
   all_proteins() {
-    [ "${RUSTLE_STRICT_FAMILIES:-1}" != 0 ] && [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.clusters.tsv" ] && [ -s "$OUT.fam.copies.tsv" ] || return 0
+    [ "${RUSTLE_STRICT_FAMILIES:-0}" = 1 ] && [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.clusters.tsv" ] && [ -s "$OUT.fam.copies.tsv" ] || return 0
     local t need="gffread blastp"; [ -z "${GFF:-}" ] || need="$need orfanage miniprot"
     for t in $need; do command -v "$t" > /dev/null || { say "all: strict family table skipped (no $t on PATH); $OUT.fam.copies.tsv is the family table"; return 0; }; done
     if [ ! -s "$OUT.fam.strict.copies.tsv" ] || [ "$OUT.fam.strict.copies.tsv" -ot "$OUT.fam.copies.tsv" ] || [ "$OUT.fam.strict.copies.tsv" -ot "$OUT.gtf" ]; then

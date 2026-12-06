@@ -68,3 +68,8 @@ X1 and X4.
 Seven rules, three species, twelve samples. Every rule that removes the stage's unrelated pairs removes true pairs
 with them; the best trade found is row 2170 on human (a third of the unrelated pairs for about 0.01 recall), and it
 does not carry to mouse or gorilla, where the "unrelated" pairs are mostly members the truth cannot pair.
+
+## User ruling (2026-12-06, after this row): the strict table returns to opt-in
+`all` writes the strict family table only with `RUSTLE_STRICT_FAMILIES=1`. The `proteins` stage, when called by
+name, still writes it (`RUSTLE_STRICT_FAMILIES=0` skips). The two-tier naming stays adopted. Next: a mouse testis
+sample, as a fresh test where tandem families and fusion partners exist.
