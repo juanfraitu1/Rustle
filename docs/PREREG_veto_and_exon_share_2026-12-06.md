@@ -40,3 +40,31 @@ or 5. X3 fails: the conjunction removes fewer false pairs than row 2170, gain +0
 X1 to X4 hold: a general candidate; goes to the user with the exploratory standing, to be tested on a fresh sample.
 X1 and X4 hold, X2 or X3 fail: safe everywhere but too small a gain; closed as a default, kept as a description of
 which false pairs are partners. X1 or X4 fails: even two lines lose real members; I stop on removal rules.
+
+## Result (2026-12-06, job 4553463; `r2175_veto_and_share/*.{wide,young}.txt`)
+Deviation: the first job (4553458) stopped at the exon-alignment step on every sample (the job's script copy lacked
+imported modules); no table of the rule was made by it. Rerun unchanged.
+
+Human, stage -> rule, simiiform level (A119b, HG002, WTC11 r1, r2, r3, testis):
+
+| claim | A119b | HG002 | r1 | r2 | r3 | testis | result |
+|---|---|---|---|---|---|---|---|
+| X1 recall (-0.01 at most) | 0.763 -> 0.751 | 0.425 -> 0.407 | 0.453 -> 0.453 | 0.496 -> 0.496 | 0.494 -> 0.487 | 0.806 -> 0.796 | FAILS, 4 of 6 |
+| X2 unrelated share (to 0.75) | 0.068 -> 0.057 | 0.091 -> 0.070 | 0.095 -> 0.062 | 0.123 -> 0.066 | 0.062 -> 0.039 | 0.057 -> 0.047 | FAILS, 3 of 6 |
+| X3 precision (+0.02) | 0.848 -> 0.857 | 0.749 -> 0.760 | 0.734 -> 0.760 | 0.713 -> 0.760 | 0.743 -> 0.759 | 0.873 -> 0.881 | FAILS, 2 of 6 |
+
+Other species, X4 (recall, wider level / young level): OR6737 0.520 -> 0.514 / 0.882 -> 0.862; KB3781 unchanged;
+gorilla testis 0.777 -> 0.773 / 0.962 -> 0.956; mouse adrenal 0.288 -> 0.286 / 0.617 -> 0.611; cortex 0.263 -> 0.262 /
+0.613 -> 0.610; heart unchanged. **FAILS, 5 of 6** (OR6737 young level -0.020).
+Loci leaving: 30 of 4,341 (A119b), 12, 17, 12, 17, 28 (testis); gorillas 22, 7, 37; mouse 3, 4, 1.
+
+All four claims fail. Registered reading: **even two independent lines lose real members; I stop on removal rules.**
+What the row shows beside that: the conjunction repairs the mouse harm of row 2174 (adrenal young-level recall
+0.617 -> 0.611 against 0.580) and loses less than row 2170 everywhere, but it also removes less (unrelated share cut by
+a sixth to a half), and on A119b and HG002 the few loci that leave still carry true pairs. My prediction was wrong on
+X1 and X4.
+
+## Where the false-pair question ends (rows 2163, 2166 to 2171, 2173 to 2175)
+Seven rules, three species, twelve samples. Every rule that removes the stage's unrelated pairs removes true pairs
+with them; the best trade found is row 2170 on human (a third of the unrelated pairs for about 0.01 recall), and it
+does not carry to mouse or gorilla, where the "unrelated" pairs are mostly members the truth cannot pair.
