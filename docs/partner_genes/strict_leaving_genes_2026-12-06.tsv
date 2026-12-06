@@ -1,0 +1,30 @@
+leaving_gene	chrom	biotype	family_it_left	pairs_removed_unrelated	pairs_removed_related_older	pairs_removed_true	n_samples	samples
+MTPAP	chr10	protein_coding	GOLGA (18) / MSTRG. (1) / AC005154. (1)	20	0	0	2	A119b, testis
+AC005154.5	chr7	protein_coding	GOLGA (18) / MTPA (1) / MSTRG. (1)	20	0	0	2	A119b, testis
+RPL39L	chr3	protein_coding	OR (1) / ABHD (1) / IL (1)	7	0	0	3	WTC11 r1, WTC11 r2, WTC11 r3
+HHLA1	chr8	protein_coding	OR (1) / IL (1) / TFP (1)	7	0	0	3	WTC11 r1, WTC11 r2, WTC11 r3
+OR52A1	chr11	protein_coding	IL (1) / TFP (1) / RPL (1)	6	0	0	3	WTC11 r1, WTC11 r2, WTC11 r3
+TFPI	chr2	protein_coding	OR (1) / IL (1) / RPL (1)	6	0	0	3	WTC11 r1, WTC11 r2, WTC11 r3
+TRDN	chr6	protein_coding	OR (1) / IL (1) / TFP (1)	6	0	0	3	WTC11 r1, WTC11 r2, WTC11 r3
+SLC7A5	chr16	protein_coding	BOLA (2) / NPIPB (1)	3	0	0	1	HG002
+ABHD12B	chr14	protein_coding	RPL (1) / C4orf (1) / HHLA (1)	3	0	0	2	WTC11 r1, WTC11 r3
+GOLGA2	chr9	protein_coding	GOLGA (17) / MTPA (1) / AC005154. (1)	2	0	18	5	A119b, WTC11 r1, WTC11 r2, WTC11 r3, testis
+RHEX	chr1	protein_coding	UGT (1) / UBE (1)	2	0	0	1	HG002
+UGT2B17	chr4	protein_coding	RHE (1) / UBE (1)	2	0	0	1	HG002
+UBE2D2	chr5	protein_coding	RHE (1) / UGT (1)	2	0	0	1	HG002
+ERVW-1	chr7	protein_coding	KLHL (1)	1	0	0	2	A119b, testis
+YY1AP1	chr1	protein_coding	MSTRG. (1)	1	0	0	1	HG002
+MSTRG.2518	chr17	protein_coding	AC098850. (1)	1	0	0	1	WTC11 r1
+RAB40A	chrX	protein_coding	MSTRG. (1)	1	0	0	1	testis
+TCEAL4	chrX	protein_coding	TCEAL (3)	0	3	0	4	A119b, WTC11 r1, WTC11 r2, testis
+TCEAL3	chrX	protein_coding	TCEAL (3)	0	2	1	4	A119b, WTC11 r1, WTC11 r2, testis
+ZNF718	chr4	protein_coding	ZNF (2)	0	0	2	1	WTC11 r2
+PRDM7	chr16	protein_coding	PRDM (1)	0	1	0	2	A119b, testis
+PRDM9	chr5	protein_coding	PRDM (1)	0	1	0	2	A119b, testis
+BEX2	chrX	protein_coding	BEX (1)	0	1	0	5	A119b, WTC11 r1, WTC11 r2, WTC11 r3, testis
+HPR	chr16	protein_coding	H (1)	0	0	1	2	A119b, testis
+REG3A	chr2	protein_coding	REG (1)	0	0	1	2	A119b, testis
+DHFR2	chr3	protein_coding	DHF (1)	0	0	1	2	A119b, testis
+CYP3A4	chr7	protein_coding	CYP (1)	0	0	1	3	A119b, HG002, testis
+SPATA31D1	chr9	protein_coding	SPATA (1)	0	0	1	1	A119b
+EOLA2	chrX	protein_coding	EOLA (1)	0	0	1	1	WTC11 r3

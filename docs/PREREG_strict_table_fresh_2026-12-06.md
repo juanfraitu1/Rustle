@@ -85,3 +85,8 @@ separate folder): proteins, its own blastp, strict table and gene-family table, 
 Stage family -> the driver's strict table: predicted pairs 195 -> 171, false 56 -> 38, precision 0.713 -> 0.778,
 recall 0.496 -> 0.475 (simiiform level); ape level precision 0.538 -> 0.614, recall 0.677 -> 0.677. The same figures
 as the hand-made table of row 2170 on this sample (171 pairs, 133 hits, 38 false).
+
+## Correction (2026-12-06, `docs/partner_genes/STRICT_REMOVED_PAIRS_2026-12-06.md`)
+The sentence above "Their proteins differ, so the rule removes them" holds for GOLGA with MTPAP only. The rule does
+not remove the NPIP - PKD1, NBPF - NOTCH2NL or RGPD - GCC2 pairs: they stay after the strict step. The 41 unrelated
+pairs removed on this sample are the GOLGA family's partners MTPAP and AC005154.5 and single partners.
