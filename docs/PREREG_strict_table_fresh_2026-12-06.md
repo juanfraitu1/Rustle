@@ -41,3 +41,27 @@ the unrelated pairs gone, two points of precision, one point of recall at the si
 My prediction: F3 wrong, the rest right; the stated risk (a testis sample has little to remove) is what happened.
 Gorilla testis (reported): precision 0.379 -> 0.377, recall 0.777 -> 0.749, unrelated share 0.136 -> 0.134: no gain,
 as on the other gorillas. The rule helps on the human reference only.
+
+## Why the gorillas show no gain (description after the fact, user question 2026-12-06; `r2171_strict_fresh/dump/`)
+False pairs of the stage, testis runs, by gene:
+
+| | human | gorilla |
+|---|---|---|
+| predicted pairs | 1,973 | 1,999 |
+| false pairs | 251 | 1,241 |
+| of them related by a source (older than the truth level) | 138 | 969 |
+| related by no source ("unrelated") | 113 | 272 |
+| unrelated pairs with a placeholder gene name (LOC...) | 0 | 261 |
+| unrelated pairs removed by the strict rule | 41 | 12 |
+
+- Human: the unrelated pairs are real mis-joins, a family gene with a neighbour or fusion partner (GOLGA with MTPAP
+  36, NPIP with PKD1 19, NBPF with NOTCH2NL 18, RGPD with GCC2 5). Their proteins differ, so the rule removes them.
+- Gorilla: at least 157 of the 272 "unrelated" pairs are two genes with the SAME product name in the RefSeq
+  annotation (proline-rich protein 20: 91; FRG1: 36; LRPAP1: 21; CBFB, FAM153B, ERVK env: 9). They are copies of one
+  family that the truth cannot name, because LOC genes have no entry in the paralogue table. Their proteins link, so
+  the rule rightly keeps them, and the score counts them as false before and after.
+So the gorilla figure measures the truth, not the rule: there is little there for the rule to remove (its 46 leaving
+loci cost 27 true pairs for 12 unrelated ones), and the gorilla precision of 0.28 to 0.38 is mostly a truth without
+gorilla-specific copies (969 + at least 157 of 1,241 false pairs are related or same-product).
+Not checked: the 115 remaining gorilla pairs one by one (they include the same fusion types as human: GCC2 with
+RGPD, PKD1, SMG1), and no gorilla truth with product names was built.
