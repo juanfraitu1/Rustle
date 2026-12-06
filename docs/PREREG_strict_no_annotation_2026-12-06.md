@@ -26,3 +26,31 @@ N1 to N3 hold: the strict step can be a default of the `proteins` stage without 
 supported. N1 fails: without an annotation the step removes real members; it must not run without `--gff`.
 N1 holds, N2 or N3 fails: harmless but weak without an annotation; the user decides whether "default" should mean
 "always" or "whenever an annotation is given".
+
+## Result (2026-12-06, job 4553366, `r2173_strict_no_annotation/*.{sim,ape}.txt`)
+Stage -> strict table from open frames only (in brackets: with the annotation, row 2170):
+
+| claim | A119b | HG002 | WTC11 r1 | result |
+|---|---|---|---|---|
+| N1 recall (-0.02 at most) | 0.763 -> 0.749 (0.750) | 0.425 -> 0.425 (0.423) | 0.453 -> 0.444 (0.444) | HOLDS, 3 of 3 |
+| N2 unrelated share (to 0.75) | 0.068 -> 0.056 (0.045) | 0.091 -> 0.064 (0.064) | 0.095 -> 0.017 (0.011) | HOLDS, 2 of 3 |
+| N3 precision (+0.02) | 0.848 -> 0.860 (0.870) | 0.749 -> 0.771 (0.770) | 0.734 -> 0.808 (0.812) | HOLDS, 2 of 3 |
+
+Ape level: recall 0.897 -> 0.896, 0.568 -> 0.568, 0.677 -> 0.677. Loci leaving: 59, 25, 37 (annotated: 71, 30, 43).
+Registered reading: **the strict step works without an annotation**, a little weaker on A119b (the one sample that
+misses N2 and N3). My prediction (weak without annotation) was wrong on two samples. Seen samples.
+Consequence, by the user's word of 2026-12-06 ("make it default and not only when --gff is given"): the strict step
+runs in `all`, with or without `--gff`; see the driver.
+
+## Default since 2026-12-06 (user: "make it default and not only when --gff is given")
+- `tools/rustle_pipeline.sh all` runs the `proteins` stage as its last side product and writes
+  `PREFIX.fam.strict.copies.tsv` (multi-copy gene family); `RUSTLE_STRICT_FAMILIES=0` turns it off. A missing tool
+  (gffread, blastp; with `--gff` also orfanage, miniprot) is reported and is not a failure.
+- `proteins` no longer needs `--gff` (an input annotation, not an output format). Without it every frame is an open
+  frame of a family transcript: the strict table holds (this row), the gene-family tier
+  (`PREFIX.proteins.pf.union.copies.tsv`) does not reach beyond the stage's families and should be read only with `--gff`.
+- `PREFIX.fam.copies.tsv` and every other product are unchanged.
+Checks (job 4553367): the stage without `--gff` through the driver on the WTC11 r2 run: 195 -> 172 pairs, precision
+0.713 -> 0.773, recall 0.496 -> 0.475 (with the annotation 171, 0.778, 0.475); tool self-test; driver test suites
+`pipeline_driver_dispatch` (27) and `pipeline_driver_units` (7) pass. Not run: `all` from reads to the strict table
+in one go on a new sample.

@@ -21,7 +21,7 @@ Writes OUT.gtf (the assembly + CDS lines, `frame_source` on the transcript lines
 OUT.tsv (transcript, family, locus, frame_source, template, protein length, template protein length, complete).
 shortcut: the sibling frame is one frame from the hit's window; a frameshifted copy gets the part up to its first stop.
 shortcut: a sibling or open frame needs an ATG; a transcript cut at its 5' end gets a shorter protein or none."""
-import sys, os, re, gzip, argparse, collections, subprocess
+import sys, os, re, gzip, shutil, argparse, collections, subprocess
 
 MIN_AA = 100
 COMP = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
@@ -82,11 +82,12 @@ def main():
     import pysam
     run = lambda c, **k: subprocess.run(c, check=True, **k)
     ann = a.annotation
-    if ann.endswith('.gz'):                                     # ORFanage reads plain text only
+    if not ann: shutil.copy(a.gtf, a.out + '.orfanage.gtf')   # row 2173: no annotation, every frame is an open frame
+    elif ann.endswith('.gz'):                                     # ORFanage reads plain text only
         ann = a.out + '.annotation.gff3'
         with gzip.open(a.annotation, 'rb') as i, open(ann, 'wb') as o:
             for chunk in iter(lambda: i.read(1 << 24), b''): o.write(chunk)
-    run(['orfanage', '--reference', a.genome, '--query', a.gtf, '--output', a.out + '.orfanage.gtf', '--cleanq', '--threads', str(a.threads), ann])
+    if ann: run(['orfanage', '--reference', a.genome, '--query', a.gtf, '--output', a.out + '.orfanage.gtf', '--cleanq', '--threads', str(a.threads), ann])
     if ann != a.annotation: os.remove(ann)
 
     loci = collections.defaultdict(list)

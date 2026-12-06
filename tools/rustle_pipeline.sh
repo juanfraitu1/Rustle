@@ -124,14 +124,14 @@
 #             Without -uf minimap2 takes the strand from the splice sites (`ts`), which the assembler honours; the
 #             orienting places the unspliced reads. Logs PREFIX.map.orient.log, PREFIX.map.mm2.log. Refuses an existing
 #             PREFIX.bam. Needs minimap2, samtools, python3. Not measured on real nanopore reads yet.
-#   proteins  OPT-IN, never in `all` (register 2123): RNA to protein continuity. Every transcript keeps its id and gets its
+#   proteins  side product of `all` since 2026-12-06 (user; rows 2170-2173; RUSTLE_STRICT_FAMILIES=0 turns it off): RNA to protein continuity. Every transcript keeps its id and gets its
 #             coding region as CDS lines and a `frame_source` (annotated = ORFanage from --gff; for family transcripts
 #             else sibling = miniprot of the family's annotated proteins, else open_frame, else none)
 #             (tools/transcript_proteins.py) -> PREFIX.proteins.gtf, PREFIX.proteins.faa (same ids), PREFIX.proteins.tsv
 #             Then, with blastp on PATH (user 2026-12-06, rows 2164-2171; RUSTLE_STRICT_FAMILIES=0 skips): the two family tiers.
 #             PREFIX.fam.strict.copies.tsv = multi-copy gene family (the stage's family minus loci that protein AND DNA
 #             identity both put elsewhere); PREFIX.proteins.pf.union.copies.tsv = gene family (stage family or protein family).
-#             (family transcripts). Needs --fasta, --gff, PREFIX.fam.clusters.tsv, and orfanage, miniprot, gffread on
+#             (family transcripts). Needs --fasta, PREFIX.fam.clusters.tsv and gffread; with --gff (an INPUT annotation) also orfanage, miniprot on
 #             PATH. An open frame is not a coding / pseudogene label (row 2120); long genes rarely get a full-length
 #             protein (row 2123). Changes no other product.
 #   provenance OPT-IN, never in `all`: where each read went -> PREFIX.provenance.reads.tsv.gz (one row per primary alignment:
@@ -2204,9 +2204,11 @@ stage_o2bench() {
 stage_proteins() {
   local gtf=$OUT.o2.gtf t; [ -s "$gtf" ] || gtf=$OUT.gtf
   [ -s "$gtf" ] && [ -s "$OUT.fam.clusters.tsv" ] || { echo "[rustle_pipeline] proteins needs $OUT.gtf and $OUT.fam.clusters.tsv (run assemble and families first)" >&2; exit 2; }
-  [ -s "$FASTA" ] && [ -s "${GFF:-}" ] || { echo "[rustle_pipeline] proteins needs --fasta and --gff" >&2; exit 2; }
-  for t in orfanage miniprot gffread; do command -v "$t" >/dev/null || { echo "[rustle_pipeline] proteins needs $t on PATH" >&2; exit 2; }; done
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/transcript_proteins.py" --gtf "$gtf" --clusters "$OUT.fam.clusters.tsv" --genome "$FASTA" --annotation "$GFF" --out "$OUT.proteins" --threads "$THREADS" > "$OUT.proteins.log" 2>&1 \
+  [ -s "$FASTA" ] || { echo "[rustle_pipeline] proteins needs --fasta" >&2; exit 2; }
+  [ -z "${GFF:-}" ] || [ -s "$GFF" ] || { echo "[rustle_pipeline] proteins: --gff $GFF is missing or empty" >&2; exit 2; }
+  # without --gff (row 2173) every frame is the longest open frame of a family transcript: the strict table still holds, the gene-family tier does not reach beyond the stage's families
+  for t in gffread ${GFF:+orfanage miniprot}; do command -v "$t" >/dev/null || { echo "[rustle_pipeline] proteins needs $t on PATH" >&2; exit 2; }; done
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/transcript_proteins.py" --gtf "$gtf" --clusters "$OUT.fam.clusters.tsv" --genome "$FASTA" ${GFF:+--annotation "$GFF"} --out "$OUT.proteins" --threads "$THREADS" > "$OUT.proteins.log" 2>&1 \
     || { echo "[rustle_pipeline] proteins failed (see $OUT.proteins.log); no other product is affected" >&2; exit 1; }
   say "proteins: family transcripts by frame source: $(grep '^in a family' "$OUT.proteins.log" | awk '{printf "%s %s  ", $4, $5}')-> $OUT.proteins.gtf, .faa, .tsv"
   # strict family table (rows 2170 / 2171, user 2026-12-06: adopted where proteins exist; RUSTLE_STRICT_FAMILIES=0 skips):
@@ -2744,6 +2746,18 @@ stage_all() {
       bash "$0" names "${args[@]}" || say "all: names FAILED (see $OUT.names.log); every other product is complete"
     fi
   }
+  # rows 2170 / 2171 / 2173, default since 2026-12-06 (user): the strict family table, a side product like earlyends, after
+  # the last stage (it reads PREFIX.fam.copies.tsv and the final assembly), with or without --gff. RUSTLE_STRICT_FAMILIES=0
+  # turns it off. Missing tools are reported and are not a failure: every other product is complete.
+  all_proteins() {
+    [ "${RUSTLE_STRICT_FAMILIES:-1}" != 0 ] && [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.clusters.tsv" ] && [ -s "$OUT.fam.copies.tsv" ] || return 0
+    local t need="gffread blastp"; [ -z "${GFF:-}" ] || need="$need orfanage miniprot"
+    for t in $need; do command -v "$t" > /dev/null || { say "all: strict family table skipped (no $t on PATH); $OUT.fam.copies.tsv is the family table"; return 0; }; done
+    if [ ! -s "$OUT.fam.strict.copies.tsv" ] || [ "$OUT.fam.strict.copies.tsv" -ot "$OUT.fam.copies.tsv" ] || [ "$OUT.fam.strict.copies.tsv" -ot "$OUT.gtf" ]; then
+      say "all: proteins (strict family table)"
+      bash "$0" proteins "${args[@]}" || say "all: proteins FAILED (see $OUT.proteins.log); $OUT.fam.strict.copies.tsv is not written, every other product is complete"
+    fi
+  }
   all_earlyends() {
     [ "${RUSTLE_EARLYENDS:-1}" != 0 ] && [ -s "$OUT.gtf" ] || return 0
     if [ ! -s "$OUT.earlyends.gtf" ] || [ "$OUT.earlyends.gtf" -ot "$OUT.gtf" ]; then
@@ -2847,6 +2861,7 @@ stage_all() {
   all_layers_wait
   all_names
   all_earlyends
+  all_proteins
   all_capstarts
   all_oneread
   say "all: done. stage, wall, peak memory:"
