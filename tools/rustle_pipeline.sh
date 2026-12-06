@@ -1038,9 +1038,10 @@ stage_assemble() {
       say "assemble: seeding pool: own ($(tail -1 "$OUT.seedpool.log" | sed 's/^pool_bam ([^)]*): //; s/ -> .*//'))"
       # RP_LAYERS_BG=0: the layered run reads pool.bam, so it must end before the pool is removed (found 2026-11-27: under `all` it
       # was left running and failed on the missing index)
-      ( export RP_OWNPOOL_FROM="$BAM"; BAM="$od/pool.bam"; SEED_POOL=all; AS_TABLE=""; RP_LAYERS_BG=0; stage_assemble ) || orc=$?
+      oneloci_f1_early
+      ( export RP_OWNPOOL_FROM="$BAM"; BAM="$od/pool.bam"; SEED_POOL=all; AS_TABLE=""; RP_LAYERS_BG=0; RP_F1_BG=; stage_assemble ) || orc=$?
       [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "${od:?}"
-      [ "$orc" = 0 ] || exit "$orc"
+      [ "$orc" = 0 ] || { [ -z "${RP_F1_BG:-}" ] || { pkill -P "$RP_F1_BG" 2>/dev/null || true; kill "$RP_F1_BG" 2>/dev/null || true; }; exit "$orc"; }
       return 0
     fi
     [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "${od:?}"
@@ -1365,6 +1366,21 @@ PY
 #    = off): at places the assembly leaves empty, every intron also in another read. Real genes, mostly fragments (exact chain
 #    8-17%), which is why they are not in $OUT.gtf (they cost 0.008-0.029 there).
 # A failure of either leaves $OUT.gtf as it was.
+# 2026-12-06: the floor-1 assembly of stage_oneloci, started beside the main assembly instead of after its post-steps. It reads
+# the BAM and the score table, nothing of the main run, so it is the same run; stage_oneloci waits for it and stamps it (it can
+# finish before PREFIX.gtf is written, and f1_shared takes only a floor-1 assembly newer than PREFIX.gtf). Only where
+# stage_oneloci follows (RP_F1_EARLY, set by the dispatch), with the own pool (its table is ready), without the short-exon
+# repair (then the floor-1 run reads the main run's kept reads), not under --low-mem. RUSTLE_F1_EARLY=0 = off.
+oneloci_f1_early() {
+  RP_F1_BG=
+  [ "${RP_F1_EARLY:-0}" = 1 ] && [ "${RUSTLE_F1_EARLY:-1}" != 0 ] && [ "$LOW_MEM" != 1 ] && [ "${RUSTLE_F1_SHARE:-1}" != 0 ] || return 0
+  [ "${RUSTLE_ONE_READ_CHAINS:-1}" != 0 ] || [ "${RUSTLE_ONE_READ_LOCI:-supported}" != 0 ] || return 0
+  [ -n "${RP_ALL:-}" ] && [ "${RUSTLE_SHORTEXONS:-0}" = 0 ] && [ -z "$(f1_bam)" ] || return 0   # under `all` the repair is off unless asked for
+  local d="$OUT.oneread.d"; mkdir -p "$d"; rm -f "$d/f1.gtf" "$d/f1.settings"
+  ( SEED_RATIO=$RP_FAMILY_RATIO; gate1=(); [ "${RUSTLE_ONEREAD_GATE:-1}" = 0 ] || gate1=(RUSTLE_GATE_MIN_READS=1)
+    f1_run "$d/f1" "${gate1[@]}" > "$OUT.oneloci.log" 2>&1 && printf '%s\n' "$(f1_settings "${RUSTLE_ONEREAD_GATE:-1}" 0)" > "$d/f1.settings" ) &
+  RP_F1_BG=$!
+}
 stage_oneloci() {
   local chains=${RUSTLE_ONE_READ_CHAINS:-1} loci=${RUSTLE_ONE_READ_LOCI:-supported}
   case "$chains" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_ONE_READ_CHAINS must be 0 or 1 (got '$chains')" >&2; exit 2 ;; esac
@@ -1378,6 +1394,9 @@ stage_oneloci() {
   # 2026-12-01 their settings never matched this one's, so `all` assembled at floor 1 twice.
   local SEED_RATIO=$RP_FAMILY_RATIO
   [ "${RUSTLE_ONEREAD_GATE:-1}" = 0 ] || gate1=(RUSTLE_GATE_MIN_READS=1)
+  if [ -n "${RP_F1_BG:-}" ]; then   # oneloci_f1_early made it for this assembly; a failed one is simply made again below
+    if wait "$RP_F1_BG" && [ -s "$d/f1.gtf" ] && [ -s "$d/f1.settings" ]; then touch "$d/f1.gtf"; fi; RP_F1_BG=
+  fi
   f1set=$(f1_settings "${RUSTLE_ONEREAD_GATE:-1}" 0); f1=$(f1_shared "$d" "$f1set"); [ -n "$f1" ] || f1=$(f1_shared "$OUT.multicopy.d" "$f1set")
   if [ -z "$f1" ]; then
     rm -f "$d/f1.gtf" "$d/f1.settings"
@@ -2908,7 +2927,7 @@ stage_all() {
 }
 case "$STAGE" in
   merged) stage_merged;;
-  assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; stage_assemble; if [ "$rp_oneloci" = 1 ]; then stage_ends; stage_unspliced_relatives; stage_oneloci; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
+  assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; RP_F1_EARLY=$rp_oneloci; stage_assemble; if [ "$rp_oneloci" = 1 ]; then stage_ends; stage_unspliced_relatives; stage_oneloci; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
   assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; proteins) stage_proteins;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;

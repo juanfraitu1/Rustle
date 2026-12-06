@@ -75,7 +75,7 @@ seeding-pool pass (25 s), the main assembly (18 s), the one-read tiers (35 s). O
 | the two families runs side by side at half the threads each (`RUSTLE_FAMREPS_PARALLEL=0` or `--low-mem` = serial). minimap2 here: 54 s at 64 threads, 63 s at 32, 81 s at 21; PAF the same at any `-t` | families 124 -> 85 s | **identical** (70 files; four gzip tables by content) |
 | earlyends, capstarts and the one-read tiers start once assemble is done, beside families and o2 (not under `--low-mem`; the one-read tiers wait for the layered assembly's report first) | about -52 s after the last stage | **identical** |
 | supported-ends scan on 5 Mb windows instead of whole contigs | 7.6 -> 6.4 s | **identical** |
-| `all` end to end | about 480 -> 381 s; **363 s** with the windowed one-read scans and the ORF search below | **identical** (70 files, both) |
+| `all` end to end | about 480 -> 381 s; 363 s with the windowed one-read scans and the ORF search below; **333 s** with the early floor-1 assembly | **identical** (70 files, each time) |
 
 Human check (WTC11 r2 on CHM13, `--gff` RefSeq, 64 threads, old driver of commit dd1fe485 against the new one on one node):
 `all` 864 -> **666 s**, families 261 -> 181 s, 71 products **identical**.
@@ -110,7 +110,11 @@ outputs were identical, but the steps did not get faster than with the windowed 
 11.7 s, ends 6.4 v 6.4 s. With windows the scan is no longer what these steps wait for (turning the arrays back into
 chain tuples costs what the scan saved), so the cache buys nothing and leaves a file beside every BAM.
 
-Open: the floor-1 assembly is a second full pass of the assembler inside assemble (63 s); o2's all-vs-all re-aligns the
+The floor-1 assembly of the one-read step starts beside the main assembly (`oneloci_f1_early`; default path of `all`
+only, `RUSTLE_F1_EARLY=0` = off): assemble 135 -> **101 s**, `all` on mouse testis **333 s**, 70 products **identical**;
+o2 and the one-read tiers still take that floor-1 assembly as theirs.
+
+Open: o2's all-vs-all re-aligns the
 17 k loci the families stage already aligned, but minimap2's records depend on the whole index, so reuse is not identical
 by construction and would need a registered test.
 
