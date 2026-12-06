@@ -77,6 +77,9 @@ seeding-pool pass (25 s), the main assembly (18 s), the one-read tiers (35 s). O
 | supported-ends scan on 5 Mb windows instead of whole contigs | 7.6 -> 6.4 s | **identical** |
 | `all` end to end | about 480 -> **381 s** | **identical** (70 files) |
 
+Human check (WTC11 r2 on CHM13, `--gff` RefSeq, 64 threads, old driver of commit dd1fe485 against the new one on one node):
+`all` 864 -> **666 s**, families 261 -> 181 s, 71 products **identical**.
+
 Not a lever (measured the same day): making o2's third all-vs-all beside the two of families, through the PAF cache. Three
 runs at a third of the threads take as long as the two saved (families 85 -> 183 s for about 100 s off o2), and the
 warmed PAF was not even replayed (o2's loci FASTA had another key; cause not looked for once the arithmetic was known).
