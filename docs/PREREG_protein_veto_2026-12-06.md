@@ -33,3 +33,19 @@ minority of pairs; I expect +0.01 to +0.03.
 P1 to P3 hold: the veto is proposed to the user as the stage's opt-in second step where proteins exist (it needs the
 `proteins` stage, so it is annotation-assisted). P2 fails: the veto removes real members and is not used. P1 fails
 with P2 and P3 holding: correct but too small to matter; recorded, not proposed.
+
+## Result (2026-12-06, job 4553314, `r2168_protein_veto/*.{sim,ape}.txt`, `*.tier.log`)
+Stage -> veto, simiiform level (A119b, HG002, WTC11 r1, r2, r3):
+
+| claim | A119b | HG002 | r1 | r2 | r3 | result |
+|---|---|---|---|---|---|---|
+| P1 precision (+0.03) | 0.848 -> 0.871 | 0.749 -> 0.760 | 0.734 -> 0.809 | 0.713 -> 0.791 | 0.743 -> 0.768 | FAILS, 2 of 5 |
+| P2 recall (-0.01 at most) | 0.763 -> 0.720 | 0.425 -> 0.355 | 0.453 -> 0.354 | 0.496 -> 0.432 | 0.494 -> 0.408 | FAILS, 0 of 5 |
+| P3 pairs related by no source (to 0.75) | 0.068 -> 0.044 | 0.091 -> 0.065 | 0.095 -> 0.000 | 0.123 -> 0.033 | 0.062 -> 0.024 | HOLDS, 5 of 5 |
+
+Loci leaving their family: 177 of 4,341 (A119b), 67 of 1,047, 69 of 823, 70 of 714, 35 of 530.
+Registered reading: **the veto removes real members and is not used.** It does remove the unrelated pairs (P3 on all
+five), but for every unrelated pair it drops about one true pair or more (A119b: 131 pairs fewer, 77 of them true):
+two real copies often carry proteins that do not link, because an assembled transcript gives a partial or wrongly
+framed protein. My prediction on P2 was wrong. Gorillas: no gain (precision 0.276 -> 0.262, 0.281 -> 0.282; recall
+down 0.06 to 0.09). MCL protein families give the same picture.
