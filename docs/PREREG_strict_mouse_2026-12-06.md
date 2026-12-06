@@ -34,3 +34,27 @@ partners, so there is little to remove.
 U1 to U4 hold: the false-pair reduction is confirmed on an independent species and the goal's last half is met.
 U1 or U4 fails: the strict step loses members outside human and its default is put back to the user.
 U1 / U4 hold, U2 or U3 fails: harmless on mouse, gain not shown; stated as such.
+
+## Result (2026-12-06, jobs 4553383 run, 4553387 score; `r2174_strict_mouse/*.{rodent,mouse}.txt`)
+Levels as fixed by the rule: mouse level = Mus musculus reference strain, Mus, Murinae; rodent level = those plus
+Muroidea, Myomorpha, Rodentia. Deviations: `--no-flag` added to `all` (the missing-copy flag is not part of the family
+tables); the download followed Ensembl's redirect to its June 2026 archive.
+`all` ran from reads to the strict table on all three samples (750 to 983 s, exit 0).
+
+| claim (stage -> strict) | adrenal | cortex | heart | result |
+|---|---|---|---|---|
+| U1 rodent-level recall (-0.02 at most) | 0.288 -> 0.271 | 0.263 -> 0.262 | 0.217 -> 0.217 | HOLDS, 3 of 3 |
+| U2 unrelated share (to 0.75) | 0.354 -> 0.356 | 0.433 -> 0.433 | 0.449 -> 0.449 | FAILS, 0 of 3 |
+| U3 rodent-level precision (+0.02) | 0.631 -> 0.628 | 0.553 -> 0.553 | 0.539 -> 0.539 | FAILS, 0 of 3 |
+| U4 mouse-level recall (-0.01 at most) | 0.617 -> 0.580 | 0.613 -> 0.613 | 0.469 -> 0.469 | HOLDS, 2 of 3 |
+
+Loci leaving: 3 of 398, 3 of 316, 1 of 274. Registered reading: **harmless on two samples, gain not shown on mouse.**
+Not harmless on adrenal: one leaving locus, the zinc-finger gene Zfp931, takes 21 of the 25 true pairs lost (12 false
+pairs go with it), so there the step costs more than it removes. My prediction was right (U1, U4 hold, U3 fails)
+except U2, which I expected to hold on two.
+Why there is nothing to gain here (description): the stage's false pairs on adrenal are 99 Gm-Gm, 77 Gm-Zfp, 22
+Gm with one Rik gene, 10 Zfp-Zfp of 248: predicted genes and zinc-finger genes of one cluster, i.e. family members
+the truth does not pair, not fusion partners. The human gain came from named fusion partners (row 2171); the mouse
+tissues have none of that kind.
+**So the false-pair reduction is NOT confirmed on an independent species.** Evidence for it remains six human samples
+(one fresh, precision bar missed by 0.001). The default is put back to the user.
