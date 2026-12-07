@@ -31,6 +31,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`THESIS_OBJECTIVES.md`](THESIS_OBJECTIVES.md) | Thesis objectives — the current three | 2026-11-23 | — |
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
+| [`PREREG_coverage_isoform_real_2026-12-07.md`](PREREG_coverage_isoform_real_2026-12-07.md) | PREREG: coverage term per isoform, and real against simulated reads (row 2207, 2026-12-07) | 2026-12-07 | register ×1, memory ×1 |
 
 ## Open studies and current handoff (591)
 
