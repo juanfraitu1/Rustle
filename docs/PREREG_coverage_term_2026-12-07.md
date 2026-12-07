@@ -65,4 +65,37 @@ than `dn`, in both directions.
 One job, about 0.3 node-hours (cap 1).
 
 ## Current state
-Registered 2026-12-07. No count yet.
+RUN 2026-12-07 (job 4563689, all 72 label runs exit 0). **K2 FAILS: not a candidate.** The switch stays an opt-in tool.
+
+### Outcome
+Arm `dn` (the assembly's loci, deciding), `T1` -> `T1c`:
+
+| claim | count | T1 | T1c | verdict |
+|---|---|---|---|---|
+| K1 | silent units labelled `expressed` or `shared`, eight human S sets | 36 | 27 | HOLDS (-9; I predicted it would fail) |
+| K2 | expressed units labelled `homology_only`, all eighteen sets | 28 | 59 | **FAILS** (+31, bar +1) |
+| K3 | silent units labelled `expressed` or `shared`, gorilla S / Y S | 3 / 3 | 3 / 3 | holds |
+
+K2 rises in fifteen of the eighteen sets (for example gorilla S 0 -> 2, Y-ampliconic S 0 -> 3, D 2 -> 4, human seed
+1927 S 1 -> 4), so it is not one set. No unit loses its transcript (absent units unchanged in every set): only labels
+move.
+
+Arm `an` (planted copies as loci, descriptive): K1 count 40 -> 30, K2 count 20 -> 48. The same trade; an annotation
+does not rescue it.
+
+Premise P1 (arm `an`, eight human S sets): 370 silent copies reached and 560 expressed ones, median `covered` 1.000 for
+both, AUC 0.669: **FAILS** (bar 0.70, as predicted). A silent copy that tied reads reach is covered over its whole
+length like its partner.
+
+**Reading.** The term removes a quarter of the shadow labels (9 of 36) and pays for it with 31 truly expressed units
+called `homology_only`: more than three true copies overlooked for each shadow copy removed. It trades the advisor's
+first error for his second, as the unique-reads and MAPQ rules in the literature do. The reason is in P1: partial
+coverage is not what distinguishes a shadow copy here, so the term mostly reacts to uneven coverage of real copies
+(ragged read ends, isoforms that use different exons of one locus).
+
+**My predictions.** K1 fails: WRONG (it holds). K2 "holds or fails by a unit or two": WRONG in size (+31). K3 holds:
+right. P1 fails: right. Arm `an` moves more than `dn`: wrong, they move alike.
+
+**Limits.** Planted reads, sample = reference. One profile per locus, so alternative isoforms make a real locus look
+uneven; a per-isoform profile was not tried. A = 2 and 100-base segments only. Real data not run. Cost: about 0.01
+node-hours (the job ran 44 s).

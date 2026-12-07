@@ -509,3 +509,11 @@ and about 1,600 reads per sample at several loci were not counted.
 a member with another member of its family very similar as a locus or as a transcript (coverage >= 0.8 of the shorter at
 identity >= 0.90; `RUSTLE_COPY_COVER`, `RUSTLE_COPY_IDENTITY`). Labels `copy`, `copy_locus`, `copy_transcript`, `member`.
 The bars come from a description on two samples, not from a registered test. Glossary: `docs/REFERENCE.md`.
+
+## Coverage along the locus in the EM of the labels (opt-in tool, row 2205, 2026-12-07; NOT a candidate)
+`bench/o2_families/em_filter.py --coverage 2` (with `--weighted`; model in `coverage_term.py`, oarfish's coverage term on
+loci): a tied read's candidate at a locus whose reads pile on one part of it is down-weighted. Not wired into the driver.
+Tested on 18 planted sets against today's labels (`docs/PREREG_coverage_term_2026-12-07.md`): shadow labels on silent
+units fall 36 -> 27, but expressed units called `homology_only` rise 28 -> 59. A silent copy that tied reads reach is
+covered over its whole length like its partner (AUC 0.669), so partial coverage is not what marks a shadow copy here.
+`coverage_term.py GTF BAM AS_TABLE OUT.tsv` alone writes a per-locus table (segments, alignments, covered, cv).
