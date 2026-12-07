@@ -1258,6 +1258,13 @@ Checks: full `cargo test --release` 1,596 passed, 0 failed, 15 ignored; `pixi ru
 
 ## Speed and temporary-file audit of 2026-12-07 (ten rounds, user goal of the same day)
 
+State at the end of the day (the passes below are in the order they ran): mouse testis `all` 374 -> 253 s, human WTC11 r2
+600 -> 449 s, files left 161 -> 100 and 163 -> 102, every compared product identical, 1,598 tests pass. Five passes: the
+first ten rounds (run through agents), a second pass of nine rounds through the skill, a third pass on the four items
+still open, a closing round on the cache prune and the stop handler, and a fresh series of ten explicit rounds the user
+asked for. Every finding is applied except two the user left on 2026-12-07 (joint all-vs-all, one assembly for both
+GTFs). Row 2203 (a read table per BAM) was tested at step 0 and not built. Numbers and switches: `docs/PERFORMANCE.md`.
+
 Ten read-only rounds, each a slice read for wall time on the critical path and for files written and not read again:
 1 driver, assemble half; 2 driver, families and o2 half; 3 Rust (temp files, child processes, caches); 4 bench scripts
 and helper drivers; 5 side stages of `all`; 6 the o2 tools, timed step by step; 7 families and assemble by their logs;

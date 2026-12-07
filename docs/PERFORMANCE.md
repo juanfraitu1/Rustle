@@ -138,8 +138,8 @@ gated all-vs-all, a review of the changes), every finding applied unless listed 
 
 | sample | `all` wall | assemble | families | o2 | files left | size left | products |
 |---|---|---|---|---|---|---|---|
-| mouse testis | 374 -> **257 s** | 101 -> 48 s | 89 -> 78 s | 183 -> 130 s | 161 -> 100 | 2.4 -> 0.96 GB | **identical** (72 compared, the 22 others are the removed intermediates) |
-| human WTC11 r2 | 600 -> **466 s** | 171 -> 95 s | 179 -> 173 s | 249 -> 198 s | 163 -> 102 | 4.3 -> 1.7 GB | **identical** (73 compared, same 22 removed) |
+| mouse testis | 374 -> **253 s** | 101 -> 46 s | 89 -> 77 s | 183 -> 129 s | 161 -> 100 | 2.4 -> 0.96 GB | **identical** (72 compared, the 22 others are the removed intermediates) |
+| human WTC11 r2 | 600 -> **449 s** | 171 -> 89 s | 179 -> 167 s | 249 -> 192 s | 163 -> 102 | 4.3 -> 1.7 GB | **identical** (73 compared, same 22 removed) |
 
 What moved off the critical path (all default, none under `--low-mem`):
 
@@ -173,6 +173,23 @@ Second pass of the same day (nine more rounds, the left-out items applied; list 
 table above holds its numbers. What moved the wall time: the gene-naming step of the merged counts starts beside the EM
 filter (o2 138 -> 130 s on mouse, 212 -> 198 s on human), earlyends and capstarts share one pass over the BAM, the
 one-read ranking runs beside the admission. The run before it: mouse 269 s, human 484 s.
+
+Later passes of the same day (third pass, closing round, a fresh series of ten explicit rounds; the table above holds the
+final numbers, the second pass stood at 257 / 466 s):
+
+| change | where | measured | products |
+|---|---|---|---|
+| the seeding pool works on 20 Mb windows of long contigs, cut where no record crosses (`POOL_BAM_WINDOW`) | assemble | pool pass mouse 11.4 -> 7.3 s, human 26.7 -> 12.6 s | identical records |
+| the provenance pass works on 20 Mb windows, cut where no primary alignment covers (`READ_PROVENANCE_WINDOW`) | o2 | mouse 8.0 -> 3.6 s (beside the read classes, so little wall) | identical |
+| legacy `catalog`: projection alignments against the driver's splice index when a current one is on disk (`RUSTLE_PROJECT_MMI`; not under `--low-mem`) | catalog | 104 -> 28 s per call of 400 queries; the stage 63 -> 43 s on mouse | identical (PAF and the four tables) |
+| a stopped `all` (signal to the process group) removes its time records, half-written alignments and `PREFIX.fam.unspliced.d` | driver | stop at 10, 25, 60, 150 s: no process, no temp file | — |
+| `PREFIX.cache/paf` entries of earlier settings are pruned at the end of a whole `all` (`RUSTLE_CACHE_PRUNE=0` off) | driver | stale entry removed, live ones replayed; nothing pruned when every stage is skipped | identical |
+
+Measured and not built (row 2203, 2026-12-07): a read table per BAM, primaries first and multimappers appended, read by
+the pool, tie-table and read-class steps. Ceiling on mouse 12.3 s (pool pass 7.8, tie scan 4.2, read-class fetch 3.6,
+minus the load), under its 15 s bar; the reference table was 2.6 GB against a 1.3 GB BAM.
+Left by the user's decision of 2026-12-07: one all-vs-all shared by the three families runs (row 2185), one assembly
+writing both GTFs. What remains on the wall time is minimap2 (about 170 of 253 s on mouse) and the assembler.
 
 Measured and left alone: the gated all-vs-all of o2 (90 s of its 130 s on mouse): at 64 threads 90 s wall for 3,317 CPU-s
 (37 of 64 threads busy on average, 87 s system time), at 32 threads 124 s for 2,869 CPU-s (23 of 32), PAF identical at both. System time is
