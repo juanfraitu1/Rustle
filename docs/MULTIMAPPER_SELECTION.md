@@ -96,9 +96,58 @@ Decided by the user 2026-12-07: the own pool compares `ms` by default; every exa
 real chains +6 / +4 / 0, real precision within 0.0001, planted isoform precision 0.658 against 0.679, one or two more
 false copies in two of three half-silent planted sets; accepted knowingly, below the registered bar A2).
 Open:
+0. Row 2211: counting over the places within 10 ms (today's merged counts use identical alignments only, user ruling
+   2026-12-06); whether to trade precision for the +22 to +84 chains of a wider gate. Seeding stays as is otherwise.
 1. The `good` pool of the family stages still reads AS (inside the assembler).
 2. A PSV assignment rule for reads with >= 3 differing sites: the table says it would be right, but those reads are
    almost all already right at the primary (lead > 10: 0.999), so it would change few reads. Not built.
+
+## 7. The largest pool that still helps (row 2211, 2026-12-08)
+
+`docs/PREREG_effective_pool_2026-12-08.md`, workspace `r2211_effective_pool`. The BAMs hold secondaries down to 0.1 x the
+best chain score (`minimap2 -N 50 -p 0.1`).
+
+**Truth by gap** (`bench/o2_truth/pool_truth.py`): share of secondary places the molecule can come from, and the error of
+counting a read equally at the primary and every place within G (total variation against its origin loci).
+
+| ms gap to the primary | true place, HG002 | true place, KB3781 | counting rule | error HG002 (tied reads) | error KB3781 |
+|---|---|---|---|---|---|
+| 0 | 0.994 | 1.000 | primary only | 0.053 (0.500) | 0.0100 |
+| 1-3 | 0.905 | 1.000 | + exact ties | 0.033 (0.044) | 0.0095 |
+| 4-5 | 0.888 | 0.993 | + within 3 | 0.032 (0.043) | 0.0094 |
+| 6-10 | 0.663 | 0.822 | + within 5 | 0.026 (0.040) | 0.0044 |
+| 11-20 | 0.361 | 0.025 | + within 10 | **0.024 (0.038)** | **0.0041** |
+| 21-50 | 0.180 | 0.034 | + within 20 | 0.028 (0.044) | 0.0153 |
+| 51-100 | 0.013 | 0.012 | + within 50 | 0.052 (0.072) | 0.0369 |
+| > 100 | 0.001 [226,000 places] | 0.001 [262,000] | + every secondary | 0.676 (0.129) | 0.737 |
+
+B1-B5 hold. **For counting, the effective pool is the primary plus every place within 10 ms**; exact ties alone remove most
+of the error of tied reads (0.50 -> 0.04); beyond 10 the error rises, and nine in ten of the BAM's secondary places are
+more than 100 behind and true in 1 of 1,000.
+
+**Seeding arms against the default W** (gates at ms >= 0.99 x best + exact ties; OR6737 / KB3781 / WTC11 r1):
+
+| arm | secondaries kept (OR6737) | exact chains v W | real precision v W | planted isoform precision | false copies (3 S sets) | transcripts where no primary covers |
+|---|---|---|---|---|---|---|
+| P primaries only | 0 | -56 / -19 / -26 | +0.0014 / +0.0011 / +0.0010 | 0.705 | 72 | 7 / 7 / 4 |
+| W default | 26,125 | 24,367 / 23,425 / 25,074 | - | 0.658 | 88 | 15 / 9 / 51 |
+| W3: + within 3 ungated | 26,544 | +1 / 0 / 0 | 0 | 0.657 | 89 | 16 / 9 / 54 |
+| W10: + within 10 ungated | 33,755 | +37 / +6 / +5 | 0 / -0.0001 / -0.0007 | 0.553 | 125 | 50 / 20 / 173 |
+| G95: gate at 0.95 | 80,773 | +22 / +26 / +14 | -0.0030 / -0.0014 / -0.0015 | 0.638 | 88 | 21 / 11 / 54 |
+| G90 | 125,833 | +41 / +29 / +25 | -0.0043 / -0.0025 / -0.0026 | 0.628 | 88 | 30 / 15 / 57 |
+| G50 | 560,440 | +84 / +42 / +36 | -0.0054 / -0.0040 / -0.0046 | 0.597 | 89 | 115 / 62 / 128 |
+| G10: every secondary, gated | 1,293,165 | +94 / +35 / +24 | -0.0062 / -0.0040 / -0.0060 | 0.572 | 89 | 296 / 132 / 223 |
+
+- **Q1 FAILS on its bars, with a real gain:** secondaries add 19-56 exact chains over primaries only at -0.001 precision,
+  but on planted reads primaries only is better on every measure (precision 0.705 v 0.658, 16 fewer false copies, 4 more
+  expressed copies found). Planted reads have sample = reference, which favours the primary.
+- **Q2 FAILS as a gain:** ties within 3 change nothing measurable (+1 chain, +1 false copy). Not worth a rule.
+- **Q3: no gate below 0.99 is "not worse"** (my prediction of 0.95 / 0.90 was wrong). A wider gate is a trade: every step
+  adds exact chains (up to +84) and loses precision (300-1,300 more transcripts per sample). The gate holds false copies
+  flat; what grows is transcripts inside expressed places and, from 0.50 down, single-exon transcripts where no primary
+  read lies (15 -> 296 on OR6737: the pseudogene artefact). Recall peaks at 0.50; at 0.10 it falls on two samples.
+- Ungated within 10 (W10) is the worst choice for precision, yet 22 of its 38 multi-exon secondary-only transcripts on
+  OR6737 are exact RefSeq chains: real copies with no primary read. They are not separable from the false ones here.
 
 ## Limits
 
