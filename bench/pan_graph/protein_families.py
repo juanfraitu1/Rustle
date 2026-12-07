@@ -10,9 +10,62 @@ A unit with a transcript in a locus of an RNA family (the clusters table) is tha
 among its transcripts. Edge = a blastp hit (e <= 1e-5) of >= 50 % identity whose alignment covers >= 35 % of the
 longer protein; protein family = connected component (single linkage, as Yoo's transitive closure).
 Reported twice: proteins of every frame source, and without `open_frame` (many are chance frames of non-coding RNA).
-shortcut: one HSP per pair (the best), not chained HSPs; a pair that only passes over several HSPs is missed."""
+shortcut: one HSP per pair (the best), not chained HSPs; a pair that only passes over several HSPs is missed.
+PF_ALIGN=sw (row 2195, opt-in): no blastp. Every pair of proteins is aligned by exact Smith-Waterman (parasail, BLOSUM62,
+gap 11 / 1; no seeds, no database, no e-value); a pair is written when its score is >= PF_SW_SCORE (112 = the raw score
+that an e-value of 1e-5 means for 400 residues against 6 million) and then meets the same identity and cover rule.
+PF_IDENT = the identity floor in percent (50 = Yoo's rule).
+Row 2196, with PF_ALIGN=sw: PF_MATRIX = name,open,extend (blosum62,11,1; any matrix of parasail: blosum45, pam250, ...);
+PF_MEASURE=similar counts a position as agreeing when its substitution scores above zero in the matrix (a conservative
+change), in place of identity; PF_SW_SCORE=decoy sets the score floor from the data: the lowest score that at most one
+in a million pairs of a protein with a REVERSED protein reaches (works for any matrix, no statistics table)."""
 import sys, os, re, subprocess, collections
+IDENT = float(os.environ.get('PF_IDENT', '50'))
 COVER = float(os.environ.get('PF_COVER', '0.35'))   # row 2166: share of the longer protein the alignment must cover (0.35 = Yoo's rule)
+
+_S = None; _LO = None
+def _mat():
+    import parasail
+    m, o, e = (os.environ.get('PF_MATRIX') or 'blosum62,11,1').split(','); return getattr(parasail, m), int(o), int(e)
+
+def _decoy(i):                                                  # score histogram of one protein against all reversed ones
+    import parasail
+    M, o, e = _mat(); p = parasail.profile_create_sat(_S[i][1], M); h = collections.Counter()
+    for _, s in _S[i + 1:]: h[parasail.sw_striped_profile_sat(p, s[::-1], o, e).score] += 1
+    return h
+
+def _sw(i):                                                     # one protein against all later ones, exact
+    import parasail
+    M, o, e = _mat(); q = _S[i][1]; p = parasail.profile_create_sat(q, M); out = []; sim = os.environ.get('PF_MEASURE') == 'similar'
+    for name, s in _S[i + 1:]:
+        if parasail.sw_striped_profile_sat(p, s, o, e).score < _LO: continue
+        r = parasail.sw_stats_striped_sat(q, s, o, e, M); x = f'{100 * (r.similar if sim else r.matches) / r.length:.2f}\t{r.length}'
+        out.append(f'{_S[i][0]}\t{name}\t{x}\t{len(q)}\t{len(s)}\n{name}\t{_S[i][0]}\t{x}\t{len(s)}\t{len(q)}\n')
+    return ''.join(out)
+
+def _init(S, lo):
+    global _S, _LO
+    _S, _LO = S, lo
+
+def sw_table(faa, table, threads):
+    import multiprocessing
+    S, k = [], None
+    for l in open(faa):
+        if l[0] == '>': S.append([l[1:].strip(), ''])
+        else: S[-1][1] += l.strip()
+    S = [(n, s.replace('.', 'X').replace('*', 'X')) for n, s in S if s]; lo = os.environ.get('PF_SW_SCORE', '112')
+    if lo == 'decoy':
+        h = collections.Counter()
+        with multiprocessing.Pool(int(threads), _init, (S, 0)) as pool:
+            for c in pool.imap_unordered(_decoy, range(len(S)), chunksize=8): h.update(c)
+        allow = sum(h.values()) / 1e6; above = 0; lo = max(h) + 1
+        for sc in sorted(h, reverse=True):                      # the lowest floor that at most one decoy pair in a million reaches
+            if above + h[sc] > allow: break
+            above += h[sc]; lo = sc
+        print(f'decoy floor: score >= {lo} ({sum(h.values())} reversed pairs, {above} at or above it)')
+    with multiprocessing.Pool(int(threads), _init, (S, int(lo))) as pool, open(table + '.tmp', 'w') as o:
+        for chunk in pool.imap_unordered(_sw, range(len(S)), chunksize=8): o.write(chunk)
+    os.replace(table + '.tmp', table)
 
 def main(prefix, out, threads='8'):
     fam = {}; src = {}
@@ -32,7 +85,7 @@ def main(prefix, out, threads='8'):
         v.sort(); end, cur = -1, None
         for a, b, t in v:
             if a <= end: par[find(t)] = find(cur)
-            else: cur = t
+            else: cur = t; find(t)                           # row 2199: a transcript alone in its stretch is a unit too
             end = max(end, b) if a <= end else b
     comp = collections.defaultdict(list)
     for t in list(par): comp[find(t)].append(t)
@@ -54,14 +107,17 @@ def main(prefix, out, threads='8'):
     ts = sorted({t for t in best.values()})
     with open(out + '.faa', 'w') as o:
         for t in ts: o.write(f'>{t}\n{seq[t]}\n')
-    if not os.path.exists(out + '.blastp.tsv'):
+    hits = out + ('.sw.tsv' if os.environ.get('PF_ALIGN') == 'sw' else '.blastp.tsv')
+    if hits.endswith('.sw.tsv'):
+        if not os.path.exists(hits): sw_table(out + '.faa', hits, threads)
+    elif not os.path.exists(out + '.blastp.tsv'):
         subprocess.run(['makeblastdb', '-in', out + '.faa', '-dbtype', 'prot', '-out', out + '_db'], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(['blastp', '-query', out + '.faa', '-db', out + '_db', '-evalue', '1e-5', '-num_threads', threads, '-outfmt', '6 qseqid sseqid pident length qlen slen', '-out', out + '.blastp.tmp'], check=True)
         os.replace(out + '.blastp.tmp', out + '.blastp.tsv')
     edges = set(); wt = {}
-    for l in open(out + '.blastp.tsv'):
+    for l in open(hits):
         q, s, pid, n, ql, sl = l.split('\t')
-        if q != s and float(pid) >= 50 and int(n) >= COVER * max(int(ql), int(sl)): edges.add((q, s))
+        if q != s and float(pid) >= IDENT and int(n) >= COVER * max(int(ql), int(sl)): edges.add((q, s))
         if (q, s) in edges: wt[q, s] = max(wt.get((q, s), 0), float(pid) / 100 * int(n) / max(int(ql), int(sl)))
     rna = collections.defaultdict(set)
     for t, (f, loc) in fam.items(): rna[f].add(f + '|' + loc)
@@ -102,4 +158,28 @@ def main(prefix, out, threads='8'):
             o.write('unit\tprotein_family\ttranscript\tprotein_aa\tframe_source\n')
             for u, t in sorted(rep.items()): o.write(f'{u}\t{find(u)}\t{t}\t{len(seq[t])}\t{src[t]}\n')
 
-if __name__ == '__main__': main(*sys.argv[1:])
+def selftest():
+    import tempfile
+    a = 'MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLYTHMKALRPDEDRLSPLHSVYVDQWDWERVMGDGERQFSTLKSTVEAIWAGIKATEAAVSEEFGLAPFLPDQIHFVHSQELLSRYPDLDAKGRERAIAKDLGAVFLVGIGGKLSDGHRHDVRAPDYDDWSTPSELGHAGLNGDILVWNPVLEDAFELSSMGIRVDADTLKHQLALTGDEDRLELEWHQALLRGEMPQTIGGGIGQSRLTMLLLQLPHIGQVQAGVWPAAVRESVPSLL'
+    b = a[:150] + a[150:].replace('L', 'I').replace('E', 'D'); c = 'GSGSGSPPPPWWWWHHHHCCCC' * 12
+    with tempfile.TemporaryDirectory() as d:
+        open(d + '/x.faa', 'w').write(f'>a\n{a}\n>b\n{b}\n>c\n{c}\n'); sw_table(d + '/x.faa', d + '/x.sw.tsv', 2)
+        rows = [l.split('\t') for l in open(d + '/x.sw.tsv')]
+    assert {(r[0], r[1]) for r in rows} == {('a', 'b'), ('b', 'a')} and float(rows[0][2]) > 70 and int(rows[0][3]) >= 300, rows
+    os.environ.update(PF_MEASURE='similar', PF_MATRIX='blosum45,15,2', PF_SW_SCORE='decoy')
+    with tempfile.TemporaryDirectory() as d:
+        open(d + '/x.faa', 'w').write(f'>a\n{a}\n>b\n{b}\n>c\n{c}\n'); sw_table(d + '/x.faa', d + '/x.sw.tsv', 2)
+        sim = [l.split('\t') for l in open(d + '/x.sw.tsv')]
+    assert {(r[0], r[1]) for r in sim} == {('a', 'b'), ('b', 'a')} and float(sim[0][2]) > float(rows[0][2]), (sim, rows)   # L>I, E>D are conservative
+    with tempfile.TemporaryDirectory() as d:                    # row 2199: a gene with one coding transcript keeps its unit
+        os.environ.update(PF_ALIGN='sw', PF_MEASURE='', PF_MATRIX='', PF_SW_SCORE='112')
+        g = lambda t, s0: f'c\tx\ttranscript\t{s0}\t{s0 + 999}\t.\t+\t.\ttranscript_id "{t}"; frame_source "open_frame";\nc\tx\tCDS\t{s0}\t{s0 + 999}\t.\t+\t.\ttranscript_id "{t}";\n'
+        open(d + '/p.gtf', 'w').write(g('t1', 1) + g('t2', 5000) + g('t3', 5100)); open(d + '/p.tsv', 'w').write('transcript\tfamily\tlocus\n')
+        open(d + '/p.faa', 'w').write(f'>t1\n{a}\n>t2\n{b}\n>t3\n{b[:200]}\n')
+        import io, contextlib
+        with contextlib.redirect_stdout(io.StringIO()): main(d + '/p', d + '/o', '2')
+        u = dict(l.split()[:2] for l in open(d + '/o.units.tsv')); r = [l.split('\t') for l in list(open(d + '/o.all.tsv'))[1:]]
+    assert set(u) == {'t1', 't2', 't3'} and u['t2'] == u['t3'] != u['t1'] and len(r) == 2 and len({x[1] for x in r}) == 1, (u, r)
+    print('protein_families selftest ok')
+
+if __name__ == '__main__': selftest() if sys.argv[1:] == ['--selftest'] else main(*sys.argv[1:])

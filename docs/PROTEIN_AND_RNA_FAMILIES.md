@@ -166,6 +166,19 @@ frames of different genes).
 - The driver's test suite was not run after adding stage `proteins` (syntax check and one real run on bonobo).
 - The page was published without a rendered check.
 
+## CORRECTION 2026-12-07 (row 2199): single-transcript genes had no unit
+`protein_families.py` gave a unit only to transcripts overlapping another transcript's coding pieces (since 56cf8e72).
+Every protein-tier number in this document dated 2026-12-05 to 2026-12-07 was computed without genes that have one
+coding transcript. Fixed: old-pair recall of the blastp tier 0.243 / 0.406 -> 0.757 / 0.747 (WTC11 r2 / r3), of the
+isoform-only layer 0.198 / 0.359 -> 0.709 / 0.702, related share 0.97-0.99. The strict table (row 2170) is to be rerun.
+
+## Isoform-only protein layer (rows 2195 / 2196, 2026-12-07; `docs/PREREG_isoform_protein_layer_2026-12-06.md`)
+`transcript_proteins.py --open-all` (longest open frame of every transcript, no annotation) + `PF_ALIGN=sw` (exact
+Smith-Waterman of every pair, no blastp) give the protein families at 0.045 less old-pair recall, 0.99 of pairs related.
+`protein_graph.py` writes a graph per protein family with every node tied to its codon. A 30 % identity floor, counting
+conservative changes as agreement, BLOSUM45 and PAM250 do not reach older members without unrelated pairs.
+Reading outside proteins against a family's graph (row 2198) gains no old pair and recruits domain sharers.
+
 ## Do not redo
 Protein similarity as a family edge or merge (rows 1589, 1590, 1480); the frame call as a per-copy label in
 repeat-rich families (row 2120); the frame on the folded family graph with only a faster chain (row 2117: the
@@ -191,3 +204,15 @@ Inputs: the six uniform testis runs of row 2087 (`r2087_pan_family_splicing/TAG/
 `g.fam.clusters.tsv`, `species.tsv`); Yoo's table `yoo_2025_supp/table_VIII.38.tsv`.
 Commits: 9000efca, 069871b8 (2117); d635f3bf, b2dcec24 (2120); 351e8b55, faca3e8b, f690bfba (2123, stage);
 38bdd37a, a4bbf207, 8c7bec34, 56cf8e72 (2125, corrected units).
+
+## The protein layer in vg (row 2200, 2026-12-07)
+On the fixed units, all 374 codon graphs of WTC11 r2 are valid in vg. 55 of 144 stage families gain older relatives as
+paths. vg places a held-out recent copy on its family's graph (30 of 32) but not a held-out old member (41 of 268):
+the graph holds old members, the protein alignment finds them. Graph recruiting adds 0.03-0.04 old-pair recall and
+loses 0.07-0.10 of related share; not adopted. Details: `docs/PREREG_isoform_protein_layer_2026-12-06.md`.
+
+## Default without an annotation (user 2026-12-07)
+Stage `proteins` without `--gff` now runs the isoform-only layer: the longest open frame of every transcript
+(`RUSTLE_PROTEINS_OPEN_ALL=0` = family transcripts only, the form of row 2173) and, when the pipeline's Python has
+parasail, exact Smith-Waterman in place of blastp (`PF_ALIGN=blastp` or `sw` forces one). With `--gff` nothing
+changes (annotated frames, blastp). The unit fix of row 2199 applies to both.

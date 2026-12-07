@@ -136,6 +136,11 @@
 #             coding region as CDS lines and a `frame_source` (annotated = ORFanage from --gff; for family transcripts
 #             else sibling = miniprot of the family's annotated proteins, else open_frame, else none)
 #             (tools/transcript_proteins.py) -> PREFIX.proteins.gtf, PREFIX.proteins.faa (same ids), PREFIX.proteins.tsv
+#             Without --gff (DEFAULT, user 2026-12-07; registers 2195 / 2199; RUSTLE_PROTEINS_OPEN_ALL=0 = family
+#             transcripts only) every transcript gets its longest open frame, so the protein families need no input
+#             annotation (old-pair recall 0.70 against 0.75 with annotated frames, 0.97 of pairs related), and with
+#             parasail in RUSTLE_PYTHON the proteins are aligned by exact Smith-Waterman, no blastp (PF_ALIGN=blastp /
+#             sw forces one; with --gff the default stays blastp). bench/pan_graph/protein_graph.py = a graph per protein family.
 #             Then, with blastp on PATH (user 2026-12-06, rows 2164-2171; RUSTLE_STRICT_FAMILIES=0 skips): the two family tiers.
 #             PREFIX.fam.strict.copies.tsv = multi-copy gene family (the stage's family minus loci that protein AND DNA
 #             identity both put elsewhere); PREFIX.proteins.pf.union.copies.tsv = gene family (stage family or protein family).
@@ -2278,21 +2283,25 @@ stage_o2bench() {
   say "o2bench: $(grep -cP '\tALL\t' "$OUT.o2bench.tsv") tool x scenario rows -> $OUT.o2bench.tsv (planted truth in $d/plant)"
   grep -P '\tALL\t' "$OUT.o2bench.tsv" | awk -F'\t' '{printf "[rustle_pipeline]   %s %-18s copies %s/%s (recall %s, precision %s) isoforms recall %s precision %s\n", $1, $2, $5, $4, $6, $9, $12, $15}' >&2
 }
+# the protein alignment of the stage: PF_ALIGN when set; else, without --gff and with parasail in the pipeline's Python, exact Smith-Waterman (user 2026-12-07, rows 2195 / 2199); else blastp
+pf_align() { if [ -n "${PF_ALIGN:-}" ]; then echo "$PF_ALIGN"; elif [ -z "${GFF:-}" ] && ${RUSTLE_PYTHON:-python3} -c 'import parasail' 2>/dev/null; then echo sw; else echo blastp; fi; }
 stage_proteins() {
-  local gtf=$OUT.o2.gtf t; [ -s "$gtf" ] || gtf=$OUT.gtf
+  local gtf=$OUT.o2.gtf t open=; export PF_ALIGN; PF_ALIGN=$(pf_align)
+  # isoform-only layer, DEFAULT without --gff (user 2026-12-07): the longest open frame of EVERY transcript; RUSTLE_PROTEINS_OPEN_ALL=0 = family transcripts only (row 2173)
+  if [ -n "${GFF:-}" ]; then [ "${RUSTLE_PROTEINS_OPEN_ALL:-0}" = 0 ] || open=--open-all; else [ "${RUSTLE_PROTEINS_OPEN_ALL:-1}" = 0 ] || open=--open-all; fi
+  [ -s "$gtf" ] || gtf=$OUT.gtf
   [ -s "$gtf" ] && [ -s "$OUT.fam.clusters.tsv" ] || { echo "[rustle_pipeline] proteins needs $OUT.gtf and $OUT.fam.clusters.tsv (run assemble and families first)" >&2; exit 2; }
   [ -s "$FASTA" ] || { echo "[rustle_pipeline] proteins needs --fasta" >&2; exit 2; }
   [ -z "${GFF:-}" ] || [ -s "$GFF" ] || { echo "[rustle_pipeline] proteins: --gff $GFF is missing or empty" >&2; exit 2; }
-  # without --gff (row 2173) every frame is the longest open frame of a family transcript: the strict table still holds, the gene-family tier does not reach beyond the stage's families
   for t in gffread ${GFF:+orfanage miniprot}; do command -v "$t" >/dev/null || { echo "[rustle_pipeline] proteins needs $t on PATH" >&2; exit 2; }; done
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/transcript_proteins.py" --gtf "$gtf" --clusters "$OUT.fam.clusters.tsv" --genome "$FASTA" ${GFF:+--annotation "$GFF"} --out "$OUT.proteins" --threads "$THREADS" > "$OUT.proteins.log" 2>&1 \
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/transcript_proteins.py" --gtf "$gtf" --clusters "$OUT.fam.clusters.tsv" --genome "$FASTA" ${GFF:+--annotation "$GFF"} $open --out "$OUT.proteins" --threads "$THREADS" > "$OUT.proteins.log" 2>&1 \
     || { echo "[rustle_pipeline] proteins failed (see $OUT.proteins.log); no other product is affected" >&2; exit 1; }
   say "proteins: family transcripts by frame source: $(grep '^in a family' "$OUT.proteins.log" | awk '{printf "%s %s  ", $4, $5}')-> $OUT.proteins.gtf, .faa, .tsv"
   # strict family table (rows 2170 / 2171, user 2026-12-06: adopted where proteins exist; RUSTLE_STRICT_FAMILIES=0 skips):
   # a locus leaves its family only if its protein lies in another protein family AND no 0.97-identity group ties it to a staying locus
   [ "${RUSTLE_STRICT_FAMILIES:-1}" = 0 ] && return 0
   local B=$RP_DRIVER_DIR/../bench py=${RUSTLE_PYTHON:-python3} paf=$OUT.fam.loci.gated.paf
-  { command -v blastp >/dev/null && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$paf" ]; } || { say "proteins: strict family table skipped (needs blastp, $OUT.fam.copies.tsv and $paf)"; return 0; }
+  { { [ "$PF_ALIGN" = sw ] || command -v blastp >/dev/null; } && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$paf" ]; } || { say "proteins: strict family table skipped (needs blastp or parasail, $OUT.fam.copies.tsv and $paf)"; return 0; }
   [ -s "$OUT.famreps.fam.loci.gated.paf" ] && paf=$paf,$OUT.famreps.fam.loci.gated.paf
   { "$py" "$B/pan_graph/protein_families.py" "$OUT.proteins" "$OUT.proteins.pf" "$THREADS" \
     && "$py" "$B/denovo_eval/family_tiers.py" "$OUT.fam.copies.tsv" "$paf" 0.97 "$OUT.fam.tier97.copies.tsv" \
@@ -2839,7 +2848,7 @@ stage_all() {
   # RUSTLE_STRICT_FAMILIES=1 turns it on. Missing tools are reported and are not a failure: every other product is complete.
   all_proteins() {
     [ "${RUSTLE_STRICT_FAMILIES:-0}" = 1 ] && [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.clusters.tsv" ] && [ -s "$OUT.fam.copies.tsv" ] || return 0
-    local t need="gffread blastp"; [ -z "${GFF:-}" ] || need="$need orfanage miniprot"
+    local t need="gffread"; [ "$(pf_align)" = sw ] || need="$need blastp"; [ -z "${GFF:-}" ] || need="$need orfanage miniprot"
     for t in $need; do command -v "$t" > /dev/null || { say "all: strict family table skipped (no $t on PATH); $OUT.fam.copies.tsv is the family table"; return 0; }; done
     if [ ! -s "$OUT.fam.strict.copies.tsv" ] || [ "$OUT.fam.strict.copies.tsv" -ot "$OUT.fam.copies.tsv" ] || [ "$OUT.fam.strict.copies.tsv" -ot "$OUT.gtf" ]; then
       say "all: proteins (strict family table)"

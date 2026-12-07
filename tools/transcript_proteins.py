@@ -6,6 +6,9 @@ changed. An open frame is NOT a coding / pseudogene label (row 2120).
 
     transcript_proteins.py --gtf ASSEMBLY.gtf --clusters PREFIX.fam.clusters.tsv --genome GENOME.fa \\
                            --annotation ANNOTATION.gff3[.gz] --out OUT [--threads N]
+    transcript_proteins.py --gtf ASSEMBLY.gtf --clusters PREFIX.fam.clusters.tsv --genome GENOME.fa --out OUT --open-all
+                           (row 2195, opt-in: no annotation, and EVERY transcript gets its open frame, not only the
+                           family transcripts; the protein tier then needs no input annotation)
     transcript_proteins.py --selftest
     (orfanage, miniprot, gffread on PATH; python with pysam)
 
@@ -77,7 +80,7 @@ def tid(a): return re.search(r'transcript_id "([^"]+)"', a).group(1)
 def main():
     ap = argparse.ArgumentParser()
     for x in ('gtf', 'clusters', 'genome', 'annotation', 'out'): ap.add_argument('--' + x)
-    ap.add_argument('--threads', type=int, default=4); ap.add_argument('--selftest', action='store_true'); a = ap.parse_args()
+    ap.add_argument('--threads', type=int, default=4); ap.add_argument('--selftest', action='store_true'); ap.add_argument('--open-all', action='store_true'); a = ap.parse_args()
     if a.selftest: return selftest()
     import pysam
     run = lambda c, **k: subprocess.run(c, check=True, **k)
@@ -113,14 +116,14 @@ def main():
         s = ''.join(G.fetch(r['c'], x, y) for x, y in sorted(iv or r['ex'])).upper()
         return s.translate(COMP)[::-1] if r['strand'] == '-' else s
     prot = {t: translate(rna(r, r['cds'])).rstrip('*') for t, r in T.items() if r['fam'] and r['src'] == 'annotated'}
-    gap = {t: rna(r) for t, r in T.items() if r['fam'] and r['src'] == 'none' and r['strand'] in '+-'}
+    gap = {t: rna(r) for t, r in T.items() if (r['fam'] or a.open_all) and r['src'] == 'none' and r['strand'] in '+-'}
     fams = {T[t]['fam'][0] for t in prot}; seqs = collections.defaultdict(list)
     for t, p in prot.items(): seqs[p].append(t)                 # identical proteins are aligned once
     with open(a.out + '.sib.faa', 'w') as o:
         for i, p in enumerate(seqs): o.write(f'>p{i}\n{p}\n')
     with open(a.out + '.gap.fa', 'w') as o:
         for t, s in gap.items():
-            if T[t]['fam'][0] in fams: o.write(f'>{t}\n{s}\n')
+            if T[t]['fam'] and T[t]['fam'][0] in fams: o.write(f'>{t}\n{s}\n')
     names = list(seqs.values()); hit = {}                       # transcript -> (score, sibling, start, end)
     if seqs and os.path.getsize(a.out + '.gap.fa'):
         r = run(['miniprot', '-S', '-t', str(a.threads), '--outs=0.5', '--outn=1000', '-N', '1000', a.out + '.gap.fa', a.out + '.sib.faa'], capture_output=True, text=True)
