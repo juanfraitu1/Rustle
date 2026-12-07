@@ -53,3 +53,12 @@ and holds at 6-10 (row 2002: primary right 0.84 and 0.97); B4 FAILS (row 2002: s
 Limits stated before the run: both truth samples are SEEN for lead tables (row 2002); the vote columns are new. One
 reference per sample; a PSV here is a difference between two places of the reference inside the read, not a site shown
 fixed across haplotypes (row 2111) and not confirmed by a second read.
+
+## Amendment 1 (2026-12-07, registered before its run; parts A and B of the first run: B read, A still running)
+
+User, on reading part B (at an ms lead of 1-10 both places fit the individual's copies in 0.64-0.99 of judged pairs):
+should leads of one or two sites be treated as unresolvable too and all seed and assemble?
+Arm V = T plus every secondary within 10 `ms` of the read's best, no gate (`ownties:as:0.99:1:0:10`). Same data, same
+claims A1-A4 against T, same snapshot of the driver and binaries; only `pool_bam.py` is newer (the rule's GAP field).
+Prediction (mine): V fails A2 and A4 (row 2043: additions of the near-tie band are 15-18% correct against 29% at exact
+ties; row 2143: the gated near ties are already in T), holds A1 and A3.
