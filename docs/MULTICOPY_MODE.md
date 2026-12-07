@@ -280,7 +280,8 @@ Saves one whole-genome assembly per sample (about 1.9 h of 5 on HG002). `PREREG_
 ## One pass for the tie-based steps (`tools/tie_table.py`, 2026-11-24)
 The labels and the sequence test both need, for every read with a second alignment within 10 `ms` of its best, the loci
 its alignments fall on. That pass over the BAM is now made once, by whichever step runs first, and written as
-`PREFIX.o2.ties.tsv.gz` (read, locus, `ms` gap to the read's best, best `ms`) with `PREFIX.o2.ties.tsv.gz.placed.tsv`
+`PREFIX.o2.ties.tsv.gz` (read, locus, `ms` gap to the read's best, best `ms`, and since 2026-12-07 `primary` = 1 on the
+locus of the read's primary alignment: table v4, older tables are rebuilt) with `PREFIX.o2.ties.tsv.gz.placed.tsv`
 (per locus, the reads placed there with no rival); both steps take `--ties FILE`, and a table made from other inputs
 is ignored and rewritten. The pass stops when the score table's header records another BAM size than the BAM given
 (`bam_bytes`; 2026-11-25, after a shared table was overwritten for a reduced BAM). Outputs unchanged (workspace `tie_table_2026-11-24`): labels identical without the table,
@@ -491,3 +492,20 @@ What this changes in the wording: on a real sample 0.37% of the primaries are co
 no made-up copy on planted reads, and a third of the isoforms. The tied layers are no longer "almost all wrong": at 60
 reads `tied_only` held 0 exact isoforms of 58 before and holds 130 of 224 now (seed 1967), because true isoforms of
 copies with an identical twin sit there. Row 1952's sentences about the tied layers describe the definition before.
+
+## Counts per gene and per merged gene (default product of `o2`, 2026-12-06; user)
+`PREFIX.o2.merged_counts.tsv` (`tools/merged_counts.py`, mmquant's table; `RUSTLE_O2_MERGED_COUNTS=0` = off). A read counts
+for the gene of its primary alignment. Only a SHARED read (an identical alignment at another locus, `read_class.py`) is
+counted for the merged gene `A--B`; a contested read stays with its primary and is tallied in `reads_contested`. A score
+band is not the criterion (user 2026-12-06: a place within 10 of the best score is no reliable sign of ambiguity). With
+an annotation (`--gff` or names) a locus takes the name of the annotated gene sharing most of its exon UNION, so rows are
+comparable between samples (`merged_counts.py join`). Since 2026-12-07 a read of the tie table without a class counts at
+the locus of its primary (column `primary`); before, a read whose primary is on no locus was counted at its secondary's,
+and about 1,600 reads per sample at several loci were not counted.
+
+## Copy label (default side table of `families`, 2026-12-06; user)
+`PREFIX.fam.copy_label.tsv` (`tools/copy_label.py`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
+(`PREFIX.o2.copies.tsv`) and `copies_alike` (`PREFIX.o2.families.tsv`). Member = any locus of a multi-copy family; copy =
+a member with another member of its family very similar as a locus or as a transcript (coverage >= 0.8 of the shorter at
+identity >= 0.90; `RUSTLE_COPY_COVER`, `RUSTLE_COPY_IDENTITY`). Labels `copy`, `copy_locus`, `copy_transcript`, `member`.
+The bars come from a description on two samples, not from a registered test. Glossary: `docs/REFERENCE.md`.

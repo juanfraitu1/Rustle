@@ -139,6 +139,9 @@ rule round 23 PASS (r1338): of 7,450 reads tied within 10 AS, 2,045 placed right
   detection (0 at 816/817, underpowered by construction).
 - **OPEN:** STON1+GTF2A1L n = 1, p = 0.055; 45.78% of positives below divergence line; n >= 3 excision panel (6/43 = 13.95%
   below de 0.01, wrong regime); larger compartment for the DNA side.
+- **CLOSED 2026-12-07 (rows 2010, 2186, 2194):** missing copies from RNA reads by linked sites + a second individual:
+  the rule finds 0.47 of removed copies but 0.17 of its calls are real, and a same-tissue individual confirms real and false
+  calls alike (0.42 against 0.33). "Detects, not specific"; no step built. `PREREG_o3_same_tissue_2026-12-06.md`.
 (full: archive/2026-11/THESIS_OBJECTIVES.md:338)
 
 ## ⚠ DROPPED — allele-specific junctions (ASJ)

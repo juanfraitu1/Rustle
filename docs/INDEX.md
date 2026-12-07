@@ -25,6 +25,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PERFORMANCE.md`](PERFORMANCE.md) | Pipeline performance: where the time goes and the switches that change it | 2026-11-26 | — |
 | [`PROTEIN_AND_RNA_FAMILIES.md`](PROTEIN_AND_RNA_FAMILIES.md) | Protein and RNA: the reading frame of a copy, a protein per transcript, and the two family rules compared | 2026-12-05 | memory ×2 |
 | [`README.md`](README.md) | docs/ — what is where | 2026-11-16 | memory ×4 |
+| [`ENV_SWITCHES.md`](ENV_SWITCHES.md) | RUSTLE_* names the Rust source reads | 2026-12-07 | |
 | [`REFERENCE.md`](REFERENCE.md) | REFERENCE — glossary, data locations, and a worked example | 2026-12-04 | — |
 | [`SCRIPT_INVENTORY.md`](SCRIPT_INVENTORY.md) | Script inventory (2026-11-02) | 2026-11-16 | — |
 | [`THESIS_OBJECTIVES.md`](THESIS_OBJECTIVES.md) | Thesis objectives — the current three | 2026-11-23 | — |

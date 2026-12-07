@@ -17,6 +17,9 @@ User: "Default, folded in", decided against row 1878's registered verdict (TRUTH
   stage was measured on repaired models (row 1878 says so). `RUSTLE_SHORTEXONS=1` forces it there. This follows the precedent
   of the seeding pool (row 1812: `assemble` alone and `all` differ). Promoting it inside `all` needs that measurement first.
 - The opt-in stage `shortexons` (a second assembly beside `PREFIX.gtf`) is unchanged; its inner run sets `RUSTLE_SHORTEXONS=0`.
+  Since 2026-12-07 its tables are `PREFIX.shortexons.side.units.tsv` / `.reads.tsv`, so they are not read as "the main assembly was repaired".
+- Since 2026-12-07 a multi-sample `all` (`--bam a.bam,b.bam`) runs without the repair unless `RUSTLE_SHORTEXONS=1`, as single-sample `all` does;
+  before, its pooled assembly took the named stage's default (on). With the repair on inside `all`, the layered run ends before the rewritten BAM is removed.
 - The floor-1 run of stage `oneread` follows the same rule as its caller (named alone: repaired; inside `all`: not).
 
 **Parity** (workspace `r1885_fold_parity`, alias `r1886_shortexons_default`; jobs 4494751 heart, 4494752 WTC11 r2; patched driver

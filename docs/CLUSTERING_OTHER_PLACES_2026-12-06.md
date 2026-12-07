@@ -60,3 +60,11 @@ cut would correct (the labels come from an EM over reads, not groups). Not a lev
 Clustering has now been tried at every level of the project where things are grouped: reads, sequences, loci, families and
 copies across species. It helps in one place only, detecting sequences a reference lacks (row 2010), and there it is not
 specific. Everywhere else the simpler rule already in place does as well or better.
+
+## Follow-up: the one place, tested for specificity (row 2194, 2026-12-07)
+Row 2194 (`PREREG_o3_same_tissue_2026-12-06.md`) took the linked-sites rule of row 2010 and asked whether a second
+individual of the same tissue sorts its calls (HG002 + GM12878, 124 copies removed, 19,055 null groups). It does not:
+called removed copies confirmed 25 of 59 (0.42, bar 0.60), called null groups 70 of 210 (0.33); difference 0.09 against a
+bar of 0.25. The rule alone calls 0.47 of the removed-copy groups and 0.023 of the null groups, so 0.17 of its calls are
+real. Detection of missing copies from RNA reads is closed as "detects, not specific"; no opt-in step was built, and the
+gorilla result of row 2186 did not carry over. With that the statement above stands without a remaining open place.

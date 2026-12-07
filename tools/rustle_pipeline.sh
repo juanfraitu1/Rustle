@@ -107,7 +107,7 @@
 #             An isoform with more than 1,000 distinct variant patterns (immunoglobulin, T-cell receptor) is not tested:
 #             PREFIX.o2.sequences.skipped.tsv.
 #             The pass over the BAM that finds, for every multimapping read, the loci it can sit at is made once
-#             (tools/tie_table.py -> PREFIX.o2.ties.tsv.gz, readable: read, locus, ms gap, best ms) and read by the
+#             (tools/tie_table.py -> PREFIX.o2.ties.tsv.gz, readable: read, locus, ms gap, best ms, primary 0/1) and read by the
 #             labels and by the sequence test.
 #             RUSTLE_O2_CLUSTERS=1 (opt-in, registers 1974 / 1975; needs --fasta and minimap2): tied reads decided for a
 #             CLUSTER of near-identical loci (RUSTLE_O2_CLUSTER_IDENTITY, 0.99), the unit of the Eichler lab's 10-point
@@ -284,6 +284,7 @@
 #   RUSTLE_UNSPLICED_MEMBERS (rows 2008 / 2009; unset = 1 since 2026-11-30, user; 0 = off): `families` also writes PREFIX.fam.unspliced.tsv and
 #   PREFIX.fam.mingled.tsv: single-exon loci that are an intronless copy of a spliced locus (>= 2 of its exon junctions spanned), each
 #   a leaf of that locus's family. The family tables themselves are not changed.
+#   (a multi-sample `all` runs without the repair unless RUSTLE_SHORTEXONS=1, like single-sample `all`: audit 2026-12-07)
 #   RUSTLE_SHORTEXONS (row 1878, user 2026-11-22): `assemble` named on its own repairs reads that skip an exon of <= 15 bp before it
 #                              assembles (unset = 1; inside `all` unset = 0; 1 / 0 force it); needs python3 with pysam and room for a
 #                              second BAM copy while it runs (RUSTLE_SHORTEXONS_KEEP=1 keeps PREFIX.shortexons.d; the floor-1 runs of
