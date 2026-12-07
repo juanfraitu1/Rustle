@@ -62,3 +62,10 @@ Arm V = T plus every secondary within 10 `ms` of the read's best, no gate (`ownt
 claims A1-A4 against T, same snapshot of the driver and binaries; only `pool_bam.py` is newer (the rule's GAP field).
 Prediction (mine): V fails A2 and A4 (row 2043: additions of the near-tie band are 15-18% correct against 29% at exact
 ties; row 2143: the gated near ties are already in T), holds A1 and A3.
+
+## Amendment 2 (2026-12-07, registered before its run; arms T, U, M, X, V read)
+
+Seen: M (the gates on ms) holds A1-A4; U (today's AS rule plus every exact ms tie) fails A2 by 0.003; X and V fail A2.
+The user's proposal in its ms form was not among the arms: W = M plus every exact ms tie, no gate
+(`ownties:ms:0.99:1:0`). Same data, claims, snapshot; judged against T, and reported against M.
+Prediction (mine): W behaves like U: A1, A3, A4 hold, A2 fails or holds within 0.005 of the bar.
