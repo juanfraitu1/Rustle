@@ -10,6 +10,8 @@ always kept. Rules, each against the read's genome-wide best from AS_TABLE (as_t
   as:R      AS >= R x best AS      (as:0.98 = the `good` pool; the control that this emulation is faithful)
   ms:R      ms >= R x best ms      (the same width on the score minimap2 ranks by)
   msgap:N   ms >= best ms - N      (msgap:10 = the near-tie band of the labels)
+  ownties:as:R:K[:Q]   the `own` rule below, and every secondary that ties exactly on ms with the read's best is kept
+                       whatever the gates say (row 2204: exact ties are unresolvable, so they seed every place they fit)
   asintron:R:G:P  the `good` pool PLUS the secondaries that tie on ms and lose on AS only by their introns (register
             1953): kept when AS >= R x best AS, or when ms >= best ms - G and AS >= R x best AS - P x (introns of this
             alignment). AS charges about 24 per intron and ms nothing, so a spliced alignment that fits as well as an
@@ -33,6 +35,7 @@ def work(job):
     import pysam
     i, contig, lo, hi = job; tag = 'AS' if G['rule'][0] == 'as' else 'ms'; part = f"{G['out']}.part.{i:06d}.bam"; kept = seen = 0; kind, val = G['rule']; best = G['best']
     B = pysam.AlignmentFile(G['bam']); deep = None
+    ties = kind == 'ownties'; kind = 'own' if ties else kind      # ownties (row 2204): the own rule, and every exact ms tie is kept whatever the gates say
     if kind in ('anchor', 'janchor', 'own'):
         tag = 'AS'; own = set() if kind in ('janchor', 'own') else None; deep = anchored_bases(B, contig, val[2], own, val[3] if len(val) > 3 else 1, lo, hi)
     # speed audit 2026-12-07: the pool is a throw-away copy (the driver removes it after the assembly unless RUSTLE_SEEDPOOL_KEEP),
@@ -46,6 +49,7 @@ def work(job):
                         a = r.get_tag('AS'); R, Gp, Pn = val
                         if a < R * b[0] and not (b[1] is not None and r.has_tag('ms') and r.get_tag('ms') >= b[1] - Gp
                                                   and a >= R * b[0] - Pn * sum(1 for o, _ in r.cigartuples if o == 3)): continue
+                elif kind == 'own' and ties and b is not None and b[1] is not None and r.has_tag('ms') and r.get_tag('ms') >= b[1]: pass
                 elif kind == 'own':
                     s = val[0]; t = r.get_tag('AS' if s == 'as' else 'ms') if r.has_tag('AS' if s == 'as' else 'ms') else None; top = None if b is None else (b[0] if s == 'as' else b[1])
                     if top is not None and t is not None and (t < val[1] * top or sum(int(deep[y - lo] - deep[x - lo]) for x, y in r.get_blocks()) < 50 or not all(j in own for j in junctions(r))): continue
@@ -110,8 +114,8 @@ def load_best(tab, bam=None):
 
 def run(bam, tab, out, rule, threads):
     import pysam, time; T = [time.time()]
-    kind, val = rule.split(':', 1); assert kind in ('as', 'ms', 'msgap', 'asintron', 'anchor', 'janchor', 'own'), rule
-    if kind in ('anchor', 'janchor', 'own'): s, R, K, *Q = val.split(':'); assert s in ('as', 'ms'), rule; val = (s, float(R), int(K)) + ((int(Q[0]),) if Q else ())
+    kind, val = rule.split(':', 1); assert kind in ('as', 'ms', 'msgap', 'asintron', 'anchor', 'janchor', 'own', 'ownties'), rule
+    if kind in ('anchor', 'janchor', 'own', 'ownties'): s, R, K, *Q = val.split(':'); assert s in ('as', 'ms'), rule; val = (s, float(R), int(K)) + ((int(Q[0]),) if Q else ())
     else: val = tuple(map(float, val.split(':'))) if kind == 'asintron' else float(val)
     G.update(bam=bam, out=out, rule=(kind, val), best=load_best(tab, bam))
     if kind != 'as' and not any(m is not None for _, m in G['best'].values()):      # an AS-only table: an ms rule would keep everything and say nothing
@@ -178,6 +182,9 @@ def selftest():
     os.environ['POOL_BAM_WINDOW'] = '1000'; run(b3, tab, os.path.join(d, 'win.bam'), 'own:as:0.9:3:0', 1); del os.environ['POOL_BAM_WINDOW']     # 9 kb contig in windows
     rec = lambda p: [(r.query_name, r.reference_start, r.flag, r.cigarstring) for r in pysam.AlignmentFile(p)]
     assert rec(os.path.join(d, 'win.bam')) == rec(os.path.join(d, 'o4.bam')) and len(cuts(pysam.AlignmentFile(b3), 'c', 9000, 1000)) > 2
+    sec = lambda p: [x[0] for x in names(p) if x[1]]          # 4000 = a read the table does not list: every rule keeps it
+    assert run(bam, tab, os.path.join(d, 't0.bam'), 'own:as:0.98:3', 1) == (4, 1) and sec(os.path.join(d, 't0.bam')) == [4000]
+    assert run(bam, tab, os.path.join(d, 't1.bam'), 'ownties:as:0.98:3', 1) == (4, 2) and sec(os.path.join(d, 't1.bam')) == [1000, 4000]   # 1000 ties on ms with the best: in, though no primary anchors it
     assert run(b3, tab, os.path.join(d, 'k2.bam'), 'anchor:ms:0.9:2', 1) == (4, 3) and run(b3, tab, os.path.join(d, 'k3.bam'), 'anchor:ms:0.95:2', 1) == (4, 1)
     open(tab, 'w').write('#as_table\nr\t1000\t990\t4\tc\t1000\n')              # a table without ms columns
     try: run(bam, tab, os.path.join(d, 'n.bam'), 'msgap:10', 1); raise AssertionError('an ms rule ran on a table without ms')
