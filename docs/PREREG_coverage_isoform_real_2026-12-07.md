@@ -66,4 +66,55 @@ copies as loci, the real one the assembly's loci.
 One job, about 0.5 node-hours (cap 1.5).
 
 ## Current state
-Registered 2026-12-07. No count yet.
+RUN 2026-12-07 (job 4563754; all 108 planted label runs and the three HG002 runs exit 0). **I1 and R2 FAIL: not a
+candidate.** Both profiles stay opt-in tools; a coverage penalty is not offered again.
+
+### Outcome
+Gate S0 HOLDS: the pool dump reproduces row 2088 (primaries right 124,828, wrong 597; pool 1,155); 1,072 pool reads are
+listed by the EM and 1,022 are scored.
+
+Label level, simulated, loci of the assembly (T1 / T1c per locus / T1i per isoform):
+
+| claim | count | T1 | T1c | T1i | verdict (T1i) |
+|---|---|---|---|---|---|
+| I1 | expressed units labelled `homology_only`, eighteen sets | 28 | 59 | 59 | **FAILS** (+31; rises in 16 of 18 sets) |
+| I2 | silent units labelled `expressed` or `shared`, eight human S sets | 36 | 27 | 28 | holds (-8) |
+| I3 | the same, gorilla S / Y-ampliconic S | 3 / 3 | 3 / 3 | 3 / 3 | holds |
+
+The profile per isoform does not repair the loss of true copies: it is as large as with the profile per locus. With
+planted copies as loci (descriptive): shadow labels 40 / 30 / 27, expressed units called `homology_only` 20 / 48 / 59.
+
+Read level: mean share of a tied read that the EM gives to its true place.
+
+| data | reads | T1 | T1c | T1i |
+|---|---|---|---|---|
+| simulated (planted copies as loci, eight human S sets) | 21,947 | 0.5622 | 0.5811 | 0.5819 |
+| real HG002 (pool, truth by place) | 1,022 | 0.5258 | 0.4750 | 0.5142 |
+| real HG002: reads whose largest share is at a right place | 1,022 | 573 | 575 | 577 |
+
+- R1 holds (simulated +0.020).
+- R2 **FAILS** (real -0.012 for T1i, bar -0.005; -0.051 for T1c).
+- R3 **FAILS**: the term helps on simulated reads and harms on real ones, for both profiles.
+
+Real HG002, labels that change among 42,083 loci (T1 -> T1c / T1i): `shared` -> `homology_only` 85 / 86,
+`homology_only` -> `shared` 38 / 38, `expressed` -> `homology_only` 9 / 8, `homology_only` -> `expressed` 4 / 4. There is
+no truth for these labels.
+
+**Reading.**
+1. The profile per isoform does what was asked on real reads (it removes three quarters of the harm of the locus
+   profile, -0.012 against -0.051) but not on the planted labels, where true copies are lost for another reason than
+   several isoforms.
+2. Simulated and real reads disagree on the sign. On planted reads the coverage term moves tied reads toward their
+   true copy; on HG002 it moves them away. The planted reads overstate what coverage can tell.
+3. In neither arm does the read whose largest share is at the right place change by more than 4 of 1,022: the term
+   shifts shares, it hardly ever changes which place wins.
+4. On this pool the EM's largest share is at the right place for 0.56 of the reads; minimap2's primary is right for
+   0.689 (row 2088). The EM shares are a division of the read, not a better placement.
+
+**My predictions.** I1 fails: right, but "by less than the locus profile" WRONG (the same +31). I2 holds: right. I3
+holds: right. R1 "fails slightly for T1c, about zero for T1i": WRONG (both gain 0.02). R2 holds: WRONG (fails). R3 holds
+for T1c: WRONG. Not a candidate: right.
+
+**Limits.** One real individual, 1,022 reads; reads ambiguous on HG002's own assembly are outside the pool; the
+simulated read-level figure uses planted copies as loci and the real one the assembly's loci, so part of the difference
+could be the loci and not the reads (not separated). A = 2 and 100-base segments only. Cost: 0.58 node-hours.

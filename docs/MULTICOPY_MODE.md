@@ -517,3 +517,7 @@ Tested on 18 planted sets against today's labels (`docs/PREREG_coverage_term_202
 units fall 36 -> 27, but expressed units called `homology_only` rise 28 -> 59. A silent copy that tied reads reach is
 covered over its whole length like its partner (AUC 0.669), so partial coverage is not what marks a shadow copy here.
 `coverage_term.py GTF BAM AS_TABLE OUT.tsv` alone writes a per-locus table (segments, alignments, covered, cv).
+Row 2207 (`docs/PREREG_coverage_isoform_real_2026-12-07.md`): `--coverage-profile isoform` (one profile per transcript)
+loses as many true units (28 -> 59). Mean share of a tied read at its true place, today / per locus / per isoform:
+planted 0.562 / 0.581 / 0.582, real HG002 (1,022 reads, truth by place) 0.526 / 0.475 / 0.514. The term helps on planted
+reads and harms on real ones. Closed for the labels.
