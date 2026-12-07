@@ -1294,23 +1294,57 @@ Round 10, the review of the changes, found nine defects in them; all fixed befor
 - Bench tools read two of the removed files: `RUSTLE_KEEP_INTERMEDIATES=1` keeps `PREFIX.fam.loci.fa`, the gate table
   and `PREFIX.fam.unspliced.d` (`bench/rep_rule/run.sh` sets it; `retro_judge.py`, `famhmm --targets`, `family_gfa` need it).
 
-Not applied, with the reason:
-- `as_table` building its sidecar from memory instead of re-reading the table it wrote (8-10 s on a 21 M molecule BAM):
-  the sidecar is built by the loader's own parse on purpose, so that it holds exactly what the text would load.
-- Legacy `assign`: one minimap2 call per family instead of one per copy pair. Not in `all`; identity needs a comparison
-  run that was not made.
-- `--absent-copies` taking the driver's splice index (hand-run option; identity rests on a code comment only).
-- `transcript_proteins.open_orf` through `gtf_ptc.orf` (about 4 s, opt-in stage): ties between frames not checked.
-- One assembly writing both `PREFIX.gtf` and the layered `PREFIX.final.gtf` (a Rust change, 0 s of wall today).
-- earlyends and capstarts in one `capg.py` pass, and the three parses of the floor-1 GTF in `oneread`: CPU only, the
-  side job ends about 170 s before o2 does.
-- `read_provenance.py` on windows instead of contigs: its per-chain counters are per contig; 2.7 s bound on mouse.
+Not applied, with the reason (state after the second pass below):
+- `--absent-copies` and the projection alignments taking the driver's splice index: the switches exist
+  (`RUSTLE_ABSENT_MMI`, `RUSTLE_PROJECT_MMI`), no stage of the driver reaches that code, and setting them by default would
+  change a hand-run command's target on the word of a code comment (and is wrong under `--low-mem`, whose index has parts).
+- One assembly writing both `PREFIX.gtf` and the layered `PREFIX.final.gtf`: 0 s of wall (the two run side by side), and
+  every pass after the sub-chain layer would have to run twice inside one 12,000-line function.
+- `read_provenance.py` on windows instead of contigs: its per-chain counters need a merge pass across windows; 2.7 s
+  bound on mouse and not on the critical path.
 - An incremental or joint all-vs-all for the three families runs: changes product bytes (row 2185 closed it).
 - The gated all-vs-all itself: measured, no lock contention to remove (see the performance doc).
-- `map`: more sort threads would change the BAM's `@PG` line.
 
 For the user (products, not intermediates; nothing changed): `PREFIX.o2.primary.gtf` + `PREFIX.o2.tied.gtf` are an exact
 split of `PREFIX.o2.gtf` (52 MB twice on mouse); every chain of `PREFIX.oneread.ranked.gtf` is tier 2 of
 `PREFIX.ranked.gtf`; `PREFIX.earlyends.gtf` / `.oneloci.gtf` / `.multicopy.gtf` are `PREFIX.gtf` plus 537 / 12,455 /
 8,942 lines; the opt-in strict table leaves `PREFIX.proteins.pf.protein.copies.tsv`, `.pf.both.copies.tsv`,
 `.pf.units.tsv`, `.pf.faa` that no stage reads; the two side-run PAFs in the cache (340 MB on mouse) only serve a rerun.
+
+### Second pass, same day: the items first left out, then nine more rounds run through the skill itself
+
+The stop check of the goal did not accept the first pass: ten suggestions were unapplied and the rounds had run as
+delegated passes. Applied from the left-out list, each held to the old result:
+- `as_table` writes its sidecar from the rows in memory (`write_as_sidecar_from_rows`; test
+  `the_sidecar_from_rows_is_the_sidecar_from_the_text`).
+- Legacy `assign`: one minimap2 call per family, not one per copy pair (`minimap2_msa_many`; test
+  `many_queries_in_one_call_equal_the_pair_calls`).
+- `transcript_proteins.open_orf` through `gtf_ptc.orf` (self-test: 63,000 random sequences against the codon walk).
+- earlyends and capstarts from one pass over the BAM under `all` (`capg.py stage --ends-out`, `all_ends_caps`).
+- `oneread`: the ranking runs beside the admission. `map`: sort and index threads follow `--threads` (the BAM's `@PG`
+  line changes with them).
+
+Rounds 2-10 (assemble, families, o2 tail, Rust temp files, Python temp files, files kept for reuse, shell helpers, what
+a stopped run leaves, review of the changes):
+- o2: the merged-counts table waited about 10 s for its gene-naming step. The step now starts beside the EM filter, on
+  `PREFIX.multicopy.gtf` (label mode drops nothing; with `RUSTLE_O2_DROP=1` it starts after the filter as before).
+- families: `copy_label.py` aligns while it reads the loci PAF and no longer splits the CIGAR column.
+- assemble: the added transcripts are carried into the families input with one read of `PREFIX.gtf`; `pool_bam.py` logs
+  its phase times (mouse: table 2.9, contigs 11.9, join 1.3, index 2.4 s).
+- Rust: four temp names were unique per process and length only (`rustle_proj_q_`, `rustle_proj_batch_`, `rustle_sd_`,
+  `rustle_prot_`); they carry a per-call counter. `semifam` removes its temp folder on an error too.
+- `read_provenance.py` removes its part files when a contig fails.
+- `PREFIX.cache/paf` kept every all-vs-all of every earlier setting. A whole `all` (no `--from` / `--to`) whose families
+  stage ran now removes the entries it neither wrote nor replayed (a replay rewrites the entry's `USED` file).
+  `RUSTLE_CACHE_PRUNE=0` keeps them all. NEW DEFAULT BEHAVIOUR, the user's call.
+- `mm2_shard.sh` removes the shard FASTA files (a second copy of the query) once every shard is done; checked on a
+  first run and a replay against plain minimap2.
+- `PREFIX.final.rc` is removed once read. A stopped `all` (TERM, INT, HUP) ends its background jobs and removes their
+  unfinished files; a stopped assemble removes the seeding pool (a copy of the BAM). Checked by `k.sbatch` (stop after
+  25 s and 150 s): no process, no temp name, nothing in TMPDIR left. A signal sent to the driver alone acts when the
+  running stage ends.
+- Review round: three tests failed on the changes and were corrected (two driver tests fixed the order earlyends before
+  capstarts; the new alignment test asked for four aligned queries where three can align).
+
+After the second pass: mouse testis `all` 374 -> 257 s, 161 -> 100 files; human WTC11 r2 600 -> 466 s, 163 -> 102 files;
+every compared product byte-identical to the first run of the day.

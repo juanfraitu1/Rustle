@@ -212,7 +212,7 @@ fn main() -> Result<()> {
         "#as_table\tbam={bam_abs}\tbam_bytes={bam_bytes}\trecords={n_records}\tmolecules={}",
         mols.len()
     )?;
-    for name in names {
+    for &name in &names {
         let m = &mols[name];
         let (pchrom, pas) = if m.primary_ref == u32::MAX {
             ("NA".to_string(), "NA".to_string())
@@ -265,9 +265,19 @@ fn main() -> Result<()> {
     // the binary sidecar `copy_assign` reads instead of the text (`denovo_assemble::load_as_table`), built from the
     // file just written by the loader's own parse, so it holds exactly what the TSV path would load
     if std::env::var("RUSTLE_AS_TABLE_SIDECAR").map_or(true, |v| v != "0") {
-        drop(mols);
         let t1 = std::time::Instant::now();
-        match rustle::denovo_assemble::load_as_table(&args.out, true) {
+        // from the rows in memory, in file order (speed audit 2026-12-07); the text is read back only if that did not write
+        let direct = rustle::denovo_assemble::write_as_sidecar_from_rows(&args.out, names.iter().map(|n| (n.as_str(), mols[*n].best)));
+        drop(names);
+        drop(mols);
+        if let Some(n) = direct {
+            eprintln!(
+                "[as-table] sidecar {}: {n} molecules (from memory) in {:.1} s",
+                rustle::denovo_assemble::as_sidecar_path(&args.out),
+                t1.elapsed().as_secs_f64()
+            );
+        } else {
+            match rustle::denovo_assemble::load_as_table(&args.out, true) {
             Some((t, src)) => eprintln!(
                 "[as-table] sidecar {}: {} molecules ({src}) in {:.1} s",
                 rustle::denovo_assemble::as_sidecar_path(&args.out),
@@ -278,6 +288,7 @@ fn main() -> Result<()> {
                 "[as-table] WARNING: could not re-read {} to build its sidecar",
                 args.out
             ),
+        }
         }
     }
     Ok(())

@@ -136,8 +136,8 @@ gated all-vs-all, a review of the changes), every finding applied unless listed 
 
 | sample | `all` wall | assemble | families | o2 | files left | size left | products |
 |---|---|---|---|---|---|---|---|
-| mouse testis | 374 -> **269 s** | 101 -> 51 s | 89 -> 80 s | 183 -> 138 s | 161 -> 101 | 2.4 -> 1.0 GB | **identical** (72 compared, the 22 others are the removed intermediates) |
-| human WTC11 r2 | 600 -> **484 s** | 171 -> 98 s | 179 -> 175 s | 249 -> 212 s | 163 -> 103 | 4.3 -> 1.7 GB | **identical** (73 compared, same 22 removed) |
+| mouse testis | 374 -> **257 s** | 101 -> 48 s | 89 -> 78 s | 183 -> 130 s | 161 -> 100 | 2.4 -> 0.96 GB | **identical** (72 compared, the 22 others are the removed intermediates) |
+| human WTC11 r2 | 600 -> **466 s** | 171 -> 95 s | 179 -> 173 s | 249 -> 198 s | 163 -> 102 | 4.3 -> 1.7 GB | **identical** (73 compared, same 22 removed) |
 
 What moved off the critical path (all default, none under `--low-mem`):
 
@@ -167,7 +167,12 @@ Rust: the families PAF cache key no longer holds `-t` (a rerun on another thread
 everything again; old entries miss once); the `.bai` is parsed once per process (`bam::shared_bai`; it was parsed per
 contig and per polish chunk, about 230 times a human run); `candidate_copies` keeps no cache entry per family call.
 
-Measured and left alone: the gated all-vs-all of o2 (90 s of its 138 s on mouse): at 64 threads 90 s wall for 3,317 CPU-s
+Second pass of the same day (nine more rounds, the left-out items applied; list in `docs/AUDIT_ROUNDS_2026-11.md`): the
+table above holds its numbers. What moved the wall time: the gene-naming step of the merged counts starts beside the EM
+filter (o2 138 -> 130 s on mouse, 212 -> 198 s on human), earlyends and capstarts share one pass over the BAM, the
+one-read ranking runs beside the admission. The run before it: mouse 269 s, human 484 s.
+
+Measured and left alone: the gated all-vs-all of o2 (90 s of its 130 s on mouse): at 64 threads 90 s wall for 3,317 CPU-s
 (37 of 64 threads busy on average, 87 s system time), at 32 threads 124 s for 2,869 CPU-s (23 of 32), PAF identical at both. System time is
 3%, so the global memo lock of the gate patch is not what holds it; the rest is minimap2's single-threaded parts and the
 batch waiting for its longest query (the note of audit round 22). No change.

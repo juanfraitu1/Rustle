@@ -2531,9 +2531,10 @@ pub mod arms {
         ) -> Result<Vec<CopyLocus>> {
             let dir = std::env::temp_dir();
             let q = dir.join(format!(
-                "rustle_proj_q_{}_{}.fa",
+                "rustle_proj_q_{}_{}_{}.fa", // the counter: two calls with equal lengths must not share the file
                 std::process::id(),
-                consensus.len()
+                consensus.len(),
+                { static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
             ));
             let _c = TempFile(q.clone());
             {
@@ -2566,9 +2567,10 @@ pub mod arms {
         ) -> Result<HashMap<String, Vec<CopyLocus>>> {
             let dir = std::env::temp_dir();
             let q = dir.join(format!(
-                "rustle_proj_batch_{}_{}.fa",
+                "rustle_proj_batch_{}_{}_{}.fa",
                 std::process::id(),
-                consensuses.len()
+                consensuses.len(),
+                { static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
             ));
             let _c = TempFile(q.clone());
             {
@@ -12083,9 +12085,10 @@ pub mod arms {
                 nodes
             };
             let dir = std::env::temp_dir().join(format!(
-                "rustle_sd_{}_{}",
+                "rustle_sd_{}_{}_{}",
                 std::process::id(),
-                reps.len()
+                reps.len(),
+                { static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
             ));
             std::fs::create_dir_all(&dir)?;
             // holds a copy of the genome: removed on every way out, a failed minimap2 included (speed audit 2026-12-07)
@@ -13911,10 +13914,15 @@ pub mod arms {
                         && (!verify
                             || ContentHash::of_file(&path).map_or(false, |h| h.hex() == c[5]))
                 });
-                sizes_ok
+                let hit = sizes_ok
                     && std::fs::read_to_string(self.dir.join("key.tsv"))
                         .map(|k| k == self.key)
-                        .unwrap_or(false)
+                        .unwrap_or(false);
+                if hit {
+                    // the driver's prune keeps the entries a run used: a hit is marked by rewriting USED
+                    let _ = std::fs::write(self.dir.join("USED"), b"");
+                }
+                hit
             }
             /// Replay payload `name` of a hit as `dest` without copying it: `dest` becomes a hard link to the cached file,
             /// after unlinking whatever `dest` was; a copy where a link is impossible or the payload is already linked to
@@ -20872,13 +20880,21 @@ pub mod copy_assign {
         /// a clipped end. A reverse-strand or absent alignment returns `Err` → the caller skips that pair (same
         /// as a poasta failure).
         fn minimap2_msa_pair(ref_seq: &[u8], other: &[u8]) -> anyhow::Result<Vec<Vec<u8>>> {
+            minimap2_msa_many(ref_seq, &[other]).pop().expect("one result per query")
+        }
+
+        /// `minimap2_msa_pair` for several queries against one reference in ONE minimap2 call (speed audit 2026-12-07:
+        /// the caller ran one process and two temp files per copy pair). Each query is mapped on its own against the
+        /// same target, so result `i` is what the pair call returns for `others[i]` (test
+        /// `many_queries_in_one_call_equal_the_pair_calls`). An empty query gets an `Err`, as does one with no forward
+        /// alignment; a failed minimap2 gives every query an `Err`.
+        fn minimap2_msa_many(ref_seq: &[u8], others: &[&[u8]]) -> Vec<anyhow::Result<Vec<Vec<u8>>>> {
             use std::io::Write;
+            let fail = |m: &str| -> Vec<anyhow::Result<Vec<Vec<u8>>>> { others.iter().map(|_| Err(anyhow::anyhow!("{m}"))).collect() };
             let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string());
             let dir = std::env::temp_dir();
             let pid = std::process::id();
-            // A PROCESS-UNIQUE nonce (atomic counter), not a length-derived one: two regions aligning equal-length
-            // copies concurrently (region-parallel sweep) would otherwise collide on the same temp path. `pid` keeps
-            // distinct processes disjoint. The filename does not affect alignment output, so this is byte-identical.
+            // A PROCESS-UNIQUE nonce (atomic counter): two regions aligning concurrently must not share a temp path.
             use std::sync::atomic::{AtomicUsize, Ordering};
             static PSV_NONCE: AtomicUsize = AtomicUsize::new(0);
             let nonce = PSV_NONCE.fetch_add(1, Ordering::Relaxed);
@@ -20892,27 +20908,36 @@ pub mod copy_assign {
                 }
             }
             let _cl = Cleanup(tpath.clone(), qpath.clone());
-            {
+            let wrote = (|| -> std::io::Result<()> {
                 let mut t = std::fs::File::create(&tpath)?;
                 t.write_all(b">t\n")?;
                 t.write_all(ref_seq)?;
                 t.write_all(b"\n")?;
-                let mut q = std::fs::File::create(&qpath)?;
-                q.write_all(b">q\n")?;
-                q.write_all(other)?;
-                q.write_all(b"\n")?;
+                let mut q = std::io::BufWriter::new(std::fs::File::create(&qpath)?);
+                for (i, o) in others.iter().enumerate() {
+                    if !o.is_empty() {
+                        writeln!(q, ">{i}")?;
+                        q.write_all(o)?;
+                        q.write_all(b"\n")?;
+                    }
+                }
+                q.flush()
+            })();
+            if wrote.is_err() {
+                return fail("could not write the minimap2 input");
             }
-            let out = std::process::Command::new(&mm2)
+            let out = match std::process::Command::new(&mm2)
                 .args(["-c", "--eqx", "-x", "asm20", "-t", "1", "--secondary=no"])
                 .arg(&tpath)
                 .arg(&qpath)
-                .output()?;
-            if !out.status.success() {
-                anyhow::bail!("minimap2 failed");
-            }
-            // pick the alignment line with the longest target span (te-ts); forward strand only.
+                .output()
+            {
+                Ok(o) if o.status.success() => o,
+                _ => return fail("minimap2 failed"),
+            };
+            // per query: the alignment line with the longest target span (te-ts); forward strand only.
             let text = String::from_utf8_lossy(&out.stdout);
-            let mut best: Option<(usize, usize, u64, &str)> = None; // (ts, qs, span, cigar)
+            let mut best: Vec<Option<(usize, usize, u64, &str)>> = vec![None; others.len()]; // (ts, qs, span, cigar)
             for line in text.lines() {
                 let f: Vec<&str> = line.split('\t').collect();
                 if f.len() < 12 {
@@ -20921,6 +20946,9 @@ pub mod copy_assign {
                 if f[4] != "+" {
                     continue; // reverse-strand: copies are same orientation; skip (caller `continue`s)
                 }
+                let Some(qi) = f[0].parse::<usize>().ok().filter(|&q| q < others.len()) else {
+                    continue;
+                };
                 let (qs, ts, te) = (
                     f[2].parse::<usize>().unwrap_or(0),
                     f[7].parse::<usize>().unwrap_or(0),
@@ -20931,13 +20959,17 @@ pub mod copy_assign {
                     continue;
                 }
                 let span = (te - ts) as u64;
-                if best.map_or(true, |b| span > b.2) {
-                    best = Some((ts, qs, span, cigar));
+                if best[qi].map_or(true, |b| span > b.2) {
+                    best[qi] = Some((ts, qs, span, cigar));
                 }
             }
-            let (ts, qs, _span, cigar) =
-                best.ok_or_else(|| anyhow::anyhow!("no forward minimap2 alignment"))?;
-            Ok(cigar_to_gapped_msa(ref_seq, other, ts, qs, cigar))
+            best.into_iter()
+                .zip(others)
+                .map(|(b, o)| {
+                    let (ts, qs, _span, cigar) = b.ok_or_else(|| anyhow::anyhow!("no forward minimap2 alignment"))?;
+                    Ok(cigar_to_gapped_msa(ref_seq, o, ts, qs, cigar))
+                })
+                .collect()
         }
 
         /// Reconstruct the 2-row gapped MSA (`[gapped_ref, gapped_other]`, `b'-'` = gap) from a minimap2 PAF
@@ -23128,7 +23160,10 @@ pub mod copy_assign {
             const BAND_CELL_BUDGET: usize = 1_500_000_000;
             let mut amaps: Vec<BTreeMap<usize, usize>> = vec![BTreeMap::new(); n];
             let mut diff_off: BTreeSet<usize> = BTreeSet::new();
+            // one minimap2 call for the whole family, not one per copy (speed audit 2026-12-07)
+            let mut mm_all = minimap2_msa_many(ref_span, &spans[1..].iter().map(|v| v.as_slice()).collect::<Vec<_>>()).into_iter();
             for other in 1..n {
+                let mm_one = mm_all.next().expect("one result per copy");
                 if spans[other].is_empty() {
                     continue;
                 }
@@ -23138,7 +23173,7 @@ pub mod copy_assign {
                 // DP forces those into the alignment and manufactures thousands of "PSV" columns (register 684/685).
                 // minimap2's chained alignment keeps the homologous block and renders the rest as gap-only ends, which
                 // create no column; the exact aligners are the fallback for pairs minimap2 cannot seed (short spans).
-                let aln = match minimap2_msa_pair(ref_span, os) {
+                let aln = match mm_one {
                     Ok(m) => Ok(m),
                     Err(_) => {
                         let band = ref_span.len().abs_diff(os.len()) + 1024;
@@ -26626,6 +26661,45 @@ pub mod copy_assign {
                 let d = assign_family_detailed(&[&ca, &cb], &[], &AssignParams::default(), None, None, None);
                 assert_eq!(d.copy_frame_strand, vec!['+', '-']);
                 assert_eq!(d.copy_psv_alleles[1], vec![Some(hom[100])]);
+            }
+
+            #[test]
+            fn many_queries_in_one_call_equal_the_pair_calls() {
+                if std::process::Command::new(std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into())).arg("--version").output().is_err() {
+                    eprintln!("minimap2 not on PATH: skipped");
+                    return;
+                }
+                let mut x = 0x2545_f491_4f6c_dd1du64;
+                let mut rnd = || {
+                    x ^= x << 13;
+                    x ^= x >> 7;
+                    x ^= x << 17;
+                    x
+                };
+                let r: Vec<u8> = (0..6000).map(|_| b"ACGT"[(rnd() % 4) as usize]).collect();
+                let mutate = |every: u64, rnd: &mut dyn FnMut() -> u64| -> Vec<u8> {
+                    let mut o = Vec::new();
+                    for &b in &r {
+                        match rnd() % every {
+                            0 => o.push(b"ACGT"[(rnd() % 4) as usize]),
+                            1 => {}
+                            2 => o.extend([b, b'A']),
+                            _ => o.push(b),
+                        }
+                    }
+                    o
+                };
+                let rc: Vec<u8> = r.iter().rev().map(|&b| match b { b'A' => b'T', b'C' => b'G', b'G' => b'C', _ => b'A' }).collect();
+                let qs: Vec<Vec<u8>> = vec![mutate(40, &mut rnd), Vec::new(), mutate(15, &mut rnd), rc, r[1500..4000].to_vec(), mutate(90, &mut rnd)];
+                let many = minimap2_msa_many(&r, &qs.iter().map(|v| v.as_slice()).collect::<Vec<_>>());
+                assert_eq!(many.len(), qs.len());
+                let mut aligned = 0;
+                for (q, m) in qs.iter().zip(many) {
+                    let one = if q.is_empty() { Err(anyhow::anyhow!("empty")) } else { minimap2_msa_pair(&r, q) };
+                    assert_eq!(m.as_ref().ok(), one.as_ref().ok());
+                    aligned += m.is_ok() as usize;
+                }
+                assert!(aligned >= 3, "{aligned} of 6 aligned"); // the two light mutants and the slice; the heavy mutant, the reverse copy and the empty one give Err both ways
             }
 
             #[test]
@@ -38103,7 +38177,7 @@ pub mod denovo_pipeline {
         let mut out: Vec<Vec<(usize, usize)>> = vec![Vec::new(); families.len()];
         let dir = std::env::temp_dir();
         let pid = std::process::id();
-        let work = dir.join(format!("rustle_prot_{pid}"));
+        let work = dir.join(format!("rustle_prot_{pid}_{}", { static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }));
         let qf = work.join("q.fa");
         let res = work.join("res.m8");
         let tmp = work.join("tmp");
@@ -48870,6 +48944,21 @@ pub mod denovo_pipeline {
             Some(AsTable::from_pairs(pairs))
         }
 
+        /// The sidecar of a table `as_table` has just written, from the rows it still holds (name, best AS; file order):
+        /// the pairs `parse_as_tsv` would read back, without reading the text again (speed audit 2026-12-07: 8-10 s on
+        /// 21 M molecules). `None` = not written, the caller takes the text path. The test
+        /// `the_sidecar_from_rows_is_the_sidecar_from_the_text` holds the two to one table.
+        pub fn write_as_sidecar_from_rows<'a>(tsv: &str, rows: impl Iterator<Item = (&'a str, i32)>) -> Option<usize> {
+            let id = AsTsvIdentity::of(tsv)?;
+            // a name starting with '#' is a comment line to the text parser
+            let t = AsTable::from_pairs(rows.filter(|(n, _)| !n.starts_with('#')).map(|(n, b)| (read_name_hash(n), b)).collect());
+            if t.is_empty() || AsTsvIdentity::of(tsv).as_ref() != Some(&id) {
+                return None;
+            }
+            write_as_sidecar(tsv, &id, &t).ok()?;
+            Some(t.len())
+        }
+
         /// Load a best-AS table. With `sidecar`, a valid `<tsv>.asbin` is read instead of the text, and after a text
         /// parse a new sidecar is written when the TSV did not change during the parse (a failed write only warns).
         /// Without it, the TSV alone (the reference arm). `None` when the TSV cannot be opened.
@@ -48909,6 +48998,23 @@ pub mod denovo_pipeline {
                 *x ^= *x >> 7;
                 *x ^= *x << 17;
                 *x
+            }
+
+            #[test]
+            fn the_sidecar_from_rows_is_the_sidecar_from_the_text() {
+                let dir = tempfile::tempdir().unwrap();
+                let tsv = dir.path().join("t.tsv").to_string_lossy().into_owned();
+                let rows: Vec<(String, i32)> = (0..500).map(|i| (format!("m{}/{}/ccs", i % 7, i), 1000 - i)).chain([("#odd".to_string(), 5)]).collect();
+                let mut text = String::from("#as_table\tbam=x\n");
+                for (n, b) in &rows {
+                    text.push_str(&format!("{n}\t{b}\t-1\t1\n"));
+                }
+                std::fs::write(&tsv, text).unwrap();
+                let n = write_as_sidecar_from_rows(&tsv, rows.iter().map(|(n, b)| (n.as_str(), *b))).expect("sidecar written");
+                let from_rows = read_as_sidecar(&tsv, &AsTsvIdentity::of(&tsv).unwrap()).expect("sidecar read back");
+                let from_text = parse_as_tsv(&tsv).unwrap();
+                assert_eq!(from_rows, from_text);
+                assert_eq!(n, 500);
             }
 
             /// The sorted table answers exactly what the former `DetHashMap<u64, i32>` answered, for every size (the one-bucket

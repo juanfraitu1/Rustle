@@ -97,18 +97,19 @@ def load_best(tab, bam=None):
     return best
 
 def run(bam, tab, out, rule, threads):
-    import pysam
+    import pysam, time; T = [time.time()]
     kind, val = rule.split(':', 1); assert kind in ('as', 'ms', 'msgap', 'asintron', 'anchor', 'janchor', 'own'), rule
     if kind in ('anchor', 'janchor', 'own'): s, R, K, *Q = val.split(':'); assert s in ('as', 'ms'), rule; val = (s, float(R), int(K)) + ((int(Q[0]),) if Q else ())
     else: val = tuple(map(float, val.split(':'))) if kind == 'asintron' else float(val)
     G.update(bam=bam, out=out, rule=(kind, val), best=load_best(tab, bam))
     if kind != 'as' and not any(m is not None for _, m in G['best'].values()):      # an AS-only table: an ms rule would keep everything and say nothing
         sys.exit(f'pool_bam: {tab} has no ms columns; --rule {rule} cannot be applied (rebuild the table with as_table)')
-    refs = list(pysam.AlignmentFile(bam).references)
+    refs = list(pysam.AlignmentFile(bam).references); T.append(time.time())
     with multiprocessing.get_context('fork').Pool(threads) as pool: res = pool.map(work, list(enumerate(refs)), chunksize=1)
-    parts = [p for p, _, _ in res]; pysam.cat('-o', out + '.tmp', *parts)
+    T.append(time.time()); parts = [p for p, _, _ in res]; pysam.cat('-o', out + '.tmp', *parts); T.append(time.time())
     for p in parts: os.remove(p)
     os.replace(out + '.tmp', out); pysam.index('-@', str(threads), out)
+    T.append(time.time()); print('pool_bam seconds: table %.1f, contigs %.1f, join %.1f, index %.1f' % tuple(b - a for a, b in zip(T, T[1:])), file=sys.stderr)
     seen = sum(s for _, s, _ in res); kept = sum(k for _, _, k in res)
     print(f'pool_bam ({rule}): {kept} of {seen} secondary alignments kept ({kept / max(1, seen):.3f}) -> {out}')
     return seen, kept

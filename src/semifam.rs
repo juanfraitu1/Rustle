@@ -231,6 +231,14 @@ fn main() -> Result<()> {
     let genome = rustle::genome::IndexedFasta::open(&args.genome)?;
     let tmp = std::env::temp_dir().join(format!("semifam_{}", std::process::id()));
     std::fs::create_dir_all(&tmp)?;
+    // removed on every way out: an error below used to leave the two FASTA files (round 5 of the speed audit)
+    struct RmDir(std::path::PathBuf);
+    impl Drop for RmDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _rm = RmDir(tmp.clone());
     let mut region: HashMap<usize, (i64, i64)> = HashMap::new();
     {
         let mut wt = std::io::BufWriter::new(std::fs::File::create(tmp.join("tpl.fa"))?);

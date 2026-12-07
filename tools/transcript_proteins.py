@@ -25,6 +25,8 @@ OUT.tsv (transcript, family, locus, frame_source, template, protein length, temp
 shortcut: the sibling frame is one frame from the hit's window; a frameshifted copy gets the part up to its first stop.
 shortcut: a sibling or open frame needs an ATG; a transcript cut at its 5' end gets a shorter protein or none."""
 import sys, os, re, gzip, shutil, argparse, collections, subprocess
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gtf_ptc
 
 MIN_AA = 100
 COMP = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
@@ -49,6 +51,12 @@ def sibling_orf(s, hs, he):                                     # hit interval o
     return (i, b, stop) if i is not None and i < he else None
 
 def open_orf(s):                                                # longest complete ATG-to-stop frame
+    # gtf_ptc.orf visits only start and stop codons (speed audit 2026-12-07, about 5 x here); same frame on ties
+    # (lowest frame, then first), held to the codon walk below in the self-test
+    n, e = gtf_ptc.orf(s)
+    return (e - n, e, True) if n and n // 3 - 1 >= MIN_AA else None
+
+def _open_orf_plain(s):
     best = None
     for a, b, stop in windows(s):
         i = atg(s, a, b) if stop else None
@@ -73,6 +81,9 @@ def selftest():
     assert to_genome([(100, 110), (200, 208)], '-', 1, 16) == [(102, 110), (200, 207)]
     global MIN_AA; MIN_AA = 3
     assert open_orf(s) == (2, 17, True) and open_orf('CCATGGCTGAAAAG') is None
+    import random; rnd = random.Random(7)
+    for _ in range(3000):
+        q = ''.join(rnd.choice('ACGT') for _ in range(rnd.randrange(0, 90))); assert open_orf(q) == _open_orf_plain(q), q
     print('selftest ok')
 
 def tid(a): return re.search(r'transcript_id "([^"]+)"', a).group(1)

@@ -300,9 +300,10 @@ engine() {
   for (( i=0; i<nshard; i++ )); do
     base=$(printf '%s/shard_%04d' "$qdir" "$i")
     local want; want=$(awk -F'\t' '$1=="bytes"{print $2}' "$base.ok")
-    [ "$(stat -c %s "$base.paf")" = "$want" ] || { log "shard $i: PAF size differs from its .ok record"; rm -f "$base.ok"; return $EX_FAIL; }
+    [ "$(stat -c %s "$base.paf")" = "$want" ] || { log "shard $i: PAF size differs from its .ok record"; rm -f "$base.ok" "$qdir/layout.tsv"; return $EX_FAIL; }   # layout.tsv: the next run splits the query again (the shard FASTAs are gone once all were done)
   done
   log "complete: $nshard shards; emitting $(( $(date +%s) - T0 ))s after start"
+  rm -f "$qdir"/shard_*.fa   # a second copy of the query: a replay reads the PAFs only (round 8 of the speed audit, 2026-12-07)
   local files=(); for (( i=0; i<nshard; i++ )); do files+=("$(printf '%s/shard_%04d.paf' "$qdir" "$i")"); done
   cat "${files[@]}"
 }

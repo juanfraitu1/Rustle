@@ -321,6 +321,9 @@
 #   table are removed once the all-vs-all is done, 2026-12-07; the thread count is not in the key) and replayed as a HARD
 #   LINK to PREFIX.fam.loci.paf, not a copy (chimp: the hit step 2.6-13 s -> 0.01 s); a write through that link
 #   invalidates the entry (mtime/inode/sampled-content pins), and RUSTLE_CACHE_VERIFY=1 re-hashes it on every hit.
+#   A whole `all` (no --from / --to) whose families stage ran removes the all-vs-all entries it neither wrote nor replayed
+#   (2026-12-07: they are the alignments of earlier settings, 100 MB and more each); RUSTLE_CACHE_PRUNE=0 keeps them all.
+#   A stopped `all` (TERM, INT, HUP) ends its background jobs and removes their unfinished files and the seeding pool.
 # --inspect: also write the analyst dumps — catalog edge tables (PREFIX.cache/inspect/catalog.*: reps.fa, PAF,
 #   edges.tsv, nodes.tsv, rule.tsv, params.tsv), per-round collapse statistics in the catalog log, and the
 #   assignment evidence (PREFIX.assign.psv_*.tsv, PREFIX.assign.posterior.tsv).
@@ -513,10 +516,10 @@ stage_map() {
         elif [ "$type" = ont-drna ]; then awk 'NR % 4 == 2 { gsub(/U/, "T"); gsub(/u/, "t") } 1'   # direct-RNA basecallers may write U (ENCFF155CFF does)
         else cat; fi; } \
     | "$mm" -a $preset --eqx -Y -N 50 -p 0.1 --secondary=yes -t "$threads" "$fasta" - 2> "$out.map.mm2.log" \
-    | samtools sort -@ 4 -m 2G -o "$tmp" - \
+    | samtools sort -@ "$(( threads < 16 ? threads : 16 ))" -m 2G -o "$tmp" - \
     || { rm -f "$tmp"; echo "[rustle_pipeline] map: failed (see $out.map.mm2.log)" >&2; exit 1; }
   samtools quickcheck "$tmp" || { rm -f "$tmp"; echo "[rustle_pipeline] map: the BAM is truncated (see $out.map.mm2.log)" >&2; exit 1; }
-  mv "$tmp" "$out.bam"; samtools index -@ 4 "$out.bam"
+  mv "$tmp" "$out.bam"; samtools index -@ "$threads" "$out.bam"
   n=$(samtools view -@ "$threads" -c -F 0x904 "$out.bam")
   [ "$orient" = 0 ] || cat "$out.map.orient.log" >&2
   echo "[rustle_pipeline] $(date +%H:%M:%S) map: $n reads aligned -> $out.bam (next: STAGE --bam $out.bam --fasta $fasta --out PREFIX)" >&2
@@ -1052,6 +1055,8 @@ stage_assemble() {
   [ -n "${RP_OWNPOOL_FROM:-}" ] || rm -f "$OUT.seedpool.failed"
   if { [ "$SEED_POOL" = own ] || [ "$asm_own" = 1 ]; } && [ -z "${RP_OWNPOOL_FROM:-}" ]; then
     local od="$OUT.seedpool.d" orc=0 table="${AS_TABLE:-}" tbam="$BAM"; mkdir -p "$od"
+    # round 9 of the speed audit (2026-12-07): a stopped run (scancel, Ctrl-C, timeout) left the pool, a copy of the BAM
+    [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || trap 'rm -rf "${od:?}"; exit 143' TERM INT HUP
     seed_score_table
     oneloci_f1_early   # speed audit 2026-12-07: before the pool pass, not after it (it reads the BAM and the table, both ready here)
     if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/pool_bam.py" "$BAM" "$table" "$od/pool.bam" --rule "own:as:$RP_OWN_RATIO:1:${RUSTLE_SEED_OWN_MAPQ:-0}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1; then
@@ -1064,11 +1069,11 @@ stage_assemble() {
         # not deferred where the report must see this subshell's reads: the short-exon repair (chain score on the repaired BAM) and the opt-in one-read append
         if [ "${RUSTLE_SHORTEXONS:-0}" = 1 ] || [ "${RUSTLE_ONEREAD:-0}" = 1 ] || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ]; then RP_LAYERS_DEFER=0; fi
         stage_assemble ) || orc=$?
-      [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "${od:?}"
+      [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "${od:?}"; trap - TERM INT HUP
       [ "$orc" = 0 ] || { [ -z "${RP_F1_BG:-}" ] || { pkill -P "$RP_F1_BG" 2>/dev/null || true; kill "$RP_F1_BG" 2>/dev/null || true; }; exit "$orc"; }
       return 0
     fi
-    [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "${od:?}"
+    [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "${od:?}"; trap - TERM INT HUP
     if [ "$asm_own" = 0 ]; then [ -z "${RP_F1_BG:-}" ] || { pkill -P "$RP_F1_BG" 2>/dev/null || true; kill "$RP_F1_BG" 2>/dev/null || true; }; echo "[rustle_pipeline] assemble: --seed-pool own failed (see $OUT.seedpool.log); needs python3 with pysam and numpy" >&2; exit 1; fi
     : > "$OUT.seedpool.failed"   # `all` does not record this assemble as done: a resume tries the own pool again
     say "assemble: WARNING own-evidence seeding did not run (see $OUT.seedpool.log; needs python3 with pysam and numpy): the main assembly is seeded with the good pool"
@@ -1257,7 +1262,7 @@ stage_assemble() {
     # the chain score reads this assembly, before the ends and one-read steps change PREFIX.gtf: a hard link keeps it
     wait "$fin_pid" || true; ln -f "$OUT.gtf" "$OUT.final.base.gtf" 2>/dev/null || cp -p "$OUT.gtf" "$OUT.final.base.gtf"; echo "0 $(hostname) ended" > "$OUT.final.pid"
   elif [ -n "$fin_pid" ]; then
-    wait "$fin_pid" || true; layered_report
+    wait "$fin_pid" || true; layered_report; rm -f "$OUT.final.rc"   # nothing reads the code on this path
   fi
   # the good pool is only the good pool if the binary used the table: an empty table is ignored and the region-local rule applies, a table
   # from another BAM keeps every secondary it does not know; either way the run is wider than --seed-pool good says
@@ -1381,15 +1386,17 @@ stage_famsync() {
   if grep -q 'one_read_chain "\|alt_end "' "$FAM_GTF"; then return 0; fi
   ${RUSTLE_PYTHON:-python3} - "$OUT.gtf" "$FAM_GTF" "$FAM_GTF.tmp" <<'PY' && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(grep -c 'one_read_chain "\|alt_end "' <(awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=0 = off)"; } || { rm -f "$FAM_GTF.tmp"; say "assemble: WARNING the added transcripts were not written to $FAM_GTF (it is unchanged)"; }
 import re, sys
-src, fam, out = sys.argv[1:4]; keep = set()
-for l in open(src):
-    f = l.split('\t')
-    if len(f) > 8 and f[2] == 'transcript' and ('one_read_chain "' in f[8] or 'alt_end "' in f[8]): keep.add(re.search(r'transcript_id "([^"]+)"', f[8]).group(1))
+src, fam, out = sys.argv[1:4]; keep = set(); L = open(src).readlines()   # read once (speed audit 2026-12-07)
+for l in L:
+    if 'one_read_chain "' in l or 'alt_end "' in l:
+        f = l.split('\t')
+        if len(f) > 8 and f[2] == 'transcript' and ('one_read_chain "' in f[8] or 'alt_end "' in f[8]): keep.add(re.search(r'transcript_id "([^"]+)"', f[8]).group(1))
 with open(out, 'w') as o:
     o.write(open(fam).read())
-    for l in open(src):
-        m = re.search(r'transcript_id "([^"]+)"', l)
-        if m and m.group(1) in keep: o.write(l)
+    if keep:
+        for l in L:
+            m = re.search(r'transcript_id "([^"]+)"', l)
+            if m and m.group(1) in keep: o.write(l)
 PY
 }
 # One-read transcripts in `all` (rows 1987, 1990; user 2026-11-27). After the main assembly, from the floor-1 assembly (the one the
@@ -1483,9 +1490,8 @@ stage_oneread() {
     else
       rm -f "$OUT.oneread.d/f1.gtf" "$OUT.oneread.d/f1.settings"
       f1_run "$OUT.oneread.d/f1" "${gate1[@]}" && printf '%s\n' "$f1set" > "$OUT.oneread.d/f1.settings"
-    fi && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/oneread.py" "$OUT.gtf" "$OUT.oneread.d/f1.gtf" "$BAM" "$FASTA" "$OUT.oneread.gtf.tmp"; } > "$OUT.oneread.log" 2>&1 \
-    || { echo "[rustle_pipeline] oneread failed (see $OUT.oneread.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.oneread.gtf.tmp"; return 1; }
-  mv -f "$OUT.oneread.gtf.tmp" "$OUT.oneread.gtf"
+    fi; } > "$OUT.oneread.log" 2>&1 \
+    || { echo "[rustle_pipeline] oneread failed (see $OUT.oneread.log); $OUT.gtf is unaffected" >&2; return 1; }
   # register 1806: every one-read chain the default lacks, ranked (a ranking, not a filter; never appended to final.gtf)
   # RUSTLE_ONEREAD_MODEL (row 1900, user 2026-11-22): unset = r1899, the 23 features of row 1806 refitted on twenty datasets at the
   # defaults of 2026-11-22; r1806 = the ranking before (fitted 2026-11-18 on seven datasets under collapsed read counts). Row 1899:
@@ -1493,8 +1499,15 @@ stage_oneread() {
   # primates 11 of 13, mouse 1 of 4); adopted by the user against it. It changes the ORDER of the one-read tier only.
   local om="${RUSTLE_ONEREAD_MODEL:-r1899}"
   case "$om" in r1899|r1806) ;; *) echo "[rustle_pipeline] RUSTLE_ONEREAD_MODEL must be r1899 or r1806 (got '$om')" >&2; return 2 ;; esac
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/oneread_tier.py" apply "$RP_DRIVER_DIR/data/oneread_$om.json" "$OUT.gtf" "$OUT.oneread.d/f1.gtf" \
-       "$BAM" "$FASTA" "$OUT.oneread.ranked.gtf.tmp" "$THREADS" > "$OUT.oneread.ranked.log" 2>&1; then
+  # speed audit 2026-12-07: the ranking runs beside the admission (both read PREFIX.gtf, the floor-1 assembly and the BAM,
+  # neither reads the other's output); a failed admission still stops the stage before any ranked product is written
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/oneread_tier.py" apply "$RP_DRIVER_DIR/data/oneread_$om.json" "$OUT.gtf" "$OUT.oneread.d/f1.gtf" \
+       "$BAM" "$FASTA" "$OUT.oneread.ranked.gtf.tmp" "$THREADS" > "$OUT.oneread.ranked.log" 2>&1 &
+  local tier_pid=$!
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/oneread.py" "$OUT.gtf" "$OUT.oneread.d/f1.gtf" "$BAM" "$FASTA" "$OUT.oneread.gtf.tmp" >> "$OUT.oneread.log" 2>&1 \
+    || { kill "$tier_pid" 2>/dev/null; wait "$tier_pid" 2>/dev/null; echo "[rustle_pipeline] oneread failed (see $OUT.oneread.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.oneread.gtf.tmp" "$OUT.oneread.ranked.gtf.tmp"; return 1; }
+  mv -f "$OUT.oneread.gtf.tmp" "$OUT.oneread.gtf"
+  if wait "$tier_pid"; then
     mv -f "$OUT.oneread.ranked.gtf.tmp" "$OUT.oneread.ranked.gtf"; say "oneread: $(tail -1 "$OUT.oneread.ranked.log") -> $OUT.oneread.ranked.gtf"
   else rm -f "$OUT.oneread.ranked.gtf.tmp"; say "oneread: WARNING the ranked tier failed (see $OUT.oneread.ranked.log); $OUT.oneread.gtf is unaffected"; fi
   # $OUT.ranked.gtf (rows 1880 / 1884, user 2026-11-22; RUSTLE_RANKED_LIST=0 = off): ONE ranked list of the assembly, tier 1 = the
@@ -1792,7 +1805,13 @@ stage_shortexons() {
 # Refuses libraries without a usable cap G (self-check in the log). $OUT.gtf is never changed.
 stage_capstarts() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] capstarts needs $OUT.gtf (run assemble first), --bam and --fasta" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/capg.py" stage "$OUT.gtf" "$BAM" "$FASTA" "$OUT.capstarts.gtf.tmp" "$THREADS" > "$OUT.capstarts.log" 2>&1 \
+  # RP_EARLYENDS_TOO=1 (`all`, speed audit 2026-12-07): the early ends come out of the same pass over the BAM
+  local eo=() crc=0; [ "${RP_EARLYENDS_TOO:-0}" != 1 ] || eo=(--ends-out "$OUT.earlyends.gtf.tmp")
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/capg.py" stage "$OUT.gtf" "$BAM" "$FASTA" "$OUT.capstarts.gtf.tmp" "$THREADS" ${eo[@]+"${eo[@]}"} > "$OUT.capstarts.log" 2>&1 || crc=$?
+  if [ "${#eo[@]}" -gt 0 ] && [ -s "$OUT.earlyends.gtf.tmp.log" ]; then
+    mv -f "$OUT.earlyends.gtf.tmp.log" "$OUT.earlyends.log"; mv -f "$OUT.earlyends.gtf.tmp" "$OUT.earlyends.gtf"; say "earlyends: $(tail -1 "$OUT.earlyends.log") -> $OUT.earlyends.gtf"
+  else rm -f "$OUT.earlyends.gtf.tmp" "$OUT.earlyends.gtf.tmp.log"; fi
+  [ "$crc" = 0 ] \
     || { echo "[rustle_pipeline] capstarts wrote nothing: $(tail -1 "$OUT.capstarts.log"); $OUT.gtf is unaffected" >&2; rm -f "$OUT.capstarts.gtf.tmp"; exit 1; }
   mv -f "$OUT.capstarts.gtf.tmp" "$OUT.capstarts.gtf"
   say "capstarts: $(tail -1 "$OUT.capstarts.log") -> $OUT.capstarts.gtf"
@@ -2208,10 +2227,19 @@ stage_o2() {
     local o2sh=() o2ca=() o2pl=() o2ti=()   # optional paths as arrays: a prefix with a space stays one word
     [ "${RUSTLE_O2_SHARES:-0}" != 1 ] || [ "${RUSTLE_O2_EM_WEIGHT:-1}" = 0 ] || o2sh=(--shares "$OUT.o2.shares.tsv.gz")
     [ "${RUSTLE_O2_SEQUENCES_CACHE:-1}" = 0 ] || o2ca=(--cache "$OUT.o2.sequences.cache")
+    # speed audit 2026-12-07 (round 4): the naming step of the merged counts (the annotation parse, 11-20 s) starts beside the
+    # EM filter, on PREFIX.multicopy.gtf: in label mode the filter drops nothing, so every locus of PREFIX.o2.gtf has the same
+    # exons there and gets the same name. With RUSTLE_O2_DROP=1 it starts after the filter, on PREFIX.o2.gtf, as before.
+    local mcn_pid="" mc_names="$OUT.o2.locus_names.tsv"; rm -f "$mc_names"
+    mcn_start() {
+      [ -z "$mcn_pid" ] && [ "${RUSTLE_O2_MERGED_COUNTS:-1}" != 0 ] && [ "${RUSTLE_O2_READ_CLASS:-1}" = 1 ] && [ -n "${NAMES:-${GFF:-}}" ] && [ "$LOW_MEM" = 0 ] || return 0
+      ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/merged_counts.py" names "$1" "${NAMES:-${GFF:-}}" "$mc_names" > "$OUT.o2.merged_counts.names.log" 2>&1 & mcn_pid=$!
+    }
+    mcn_stop() { [ -z "$mcn_pid" ] || { kill "$mcn_pid" 2>/dev/null; wait "$mcn_pid" 2>/dev/null; mcn_pid=""; rm -f "$mc_names" "$mc_names.tmp" "$OUT.o2.merged_counts.names.log"; }; }
     if ! ( RUSTLE_MULTICOPY_EQ=${RUSTLE_MULTICOPY_EQ:-0} stage_multicopy ); then
       say "o2: the multi-copy extension FAILED (see $OUT.multicopy.log); the report is on $OUT.gtf"; ext=0
-    elif ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/em_filter.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.o2.tmp" --min-em "${RUSTLE_O2_MIN_EM:-1}" $([ "${RUSTLE_O2_DROP:-0}" = 1 ] || echo --label) $([ "${RUSTLE_O2_EM_WEIGHT:-1}" = 0 ] || echo --weighted "${RUSTLE_O2_EM_WEIGHT:-1}") ${o2sh[@]+"${o2sh[@]}"} --ties "$OUT.o2.ties.tsv.gz" --threads "$JOB_THREADS" > "$OUT.o2.em.log" 2>&1; then
-      say "o2: the provenance test FAILED (see $OUT.o2.em.log); the report is on $OUT.gtf"; rm -f "$OUT.o2.tmp".*; ext=0
+    elif [ "${RUSTLE_O2_DROP:-0}" = 1 ] || mcn_start "$OUT.multicopy.gtf"; ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/em_filter.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.o2.tmp" --min-em "${RUSTLE_O2_MIN_EM:-1}" $([ "${RUSTLE_O2_DROP:-0}" = 1 ] || echo --label) $([ "${RUSTLE_O2_EM_WEIGHT:-1}" = 0 ] || echo --weighted "${RUSTLE_O2_EM_WEIGHT:-1}") ${o2sh[@]+"${o2sh[@]}"} --ties "$OUT.o2.ties.tsv.gz" --threads "$JOB_THREADS" > "$OUT.o2.em.log" 2>&1; then
+      say "o2: the provenance test FAILED (see $OUT.o2.em.log); the report is on $OUT.gtf"; rm -f "$OUT.o2.tmp".*; ext=0; mcn_stop
     else
       mv -f "$OUT.o2.tmp.gtf" "$OUT.o2.gtf"; mv -f "$OUT.o2.tmp.em.tsv" "$OUT.o2.em.tsv"
       say "o2: $(tail -1 "$OUT.o2.em.log" | sed 's/ -> .*//') -> $OUT.o2.gtf"
@@ -2246,11 +2274,7 @@ stage_o2() {
       # nothing of the read classes or the merged counts, so it runs beside them (not under --low-mem); its log is its own
       local prov_pid=""
       if [ "${RUSTLE_O2_SUPPORT:-1}" = 1 ] && [ "$LOW_MEM" = 0 ]; then ( RP_PROV_TIES=$OUT.o2.ties.tsv.gz; stage_provenance ) > "$OUT.o2.support.log" 2>&1 & prov_pid=$!; fi
-      # the naming step of the merged counts (the annotation parse, 15-20 s) needs PREFIX.o2.gtf only: it starts here too
-      local mcn_pid="" mc_names="$OUT.o2.locus_names.tsv"; rm -f "$mc_names"
-      if [ "${RUSTLE_O2_MERGED_COUNTS:-1}" != 0 ] && [ "${RUSTLE_O2_READ_CLASS:-1}" = 1 ] && [ -n "${NAMES:-${GFF:-}}" ] && [ "$LOW_MEM" = 0 ]; then
-        ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/merged_counts.py" names "$OUT.o2.gtf" "${NAMES:-${GFF:-}}" "$mc_names" > "$OUT.o2.merged_counts.names.log" 2>&1 & mcn_pid=$!
-      fi
+      mcn_start "$OUT.o2.gtf"   # only where it did not start beside the EM filter (RUSTLE_O2_DROP=1)
       rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv"
       if [ "${RUSTLE_O2_READ_CLASS:-1}" = 1 ]; then
         if [ -s "$OUT.placed.tsv" ] && [ -s "$OUT.placed.reads.tsv.gz" ]; then o2pl=(--placed "$OUT.placed"); fi
@@ -2834,6 +2858,13 @@ stage_all() {
   # GNU time: the system's, else one on PATH or pixi's (`pixi global install time`; compute nodes have no /usr/bin/time)
   local gtime=/usr/bin/time; [ -x "$gtime" ] || gtime=$(PATH="$PATH:${HOME:-}/.pixi/bin" type -P time || true)
   export RP_ALL=1   # the stage calls below are part of `all`: assemble leaves the guided assembly to this loop
+  # round 7 of the speed audit (2026-12-07): PREFIX.cache/paf kept every all-vs-all of every earlier setting (100 MB and more
+  # each, never removed). A whole run whose families stage ran drops the entries it neither wrote nor replayed (a replay
+  # rewrites the entry's USED file). RUSTLE_CACHE_PRUNE=0 = keep everything, as before.
+  local cache_stamp="" fam_ran=0
+  if [ -n "${RUSTLE_CACHE_DIR:-}" ] && [ -z "$FROM_STAGE$TO_STAGE" ] && [ "${RUSTLE_CACHE_PRUNE:-1}" != 0 ]; then
+    mkdir -p "$RUSTLE_CACHE_DIR" && rm -f "$RUSTLE_CACHE_DIR"/.all.* && cache_stamp="$RUSTLE_CACHE_DIR/.all.$$" && : > "$cache_stamp" || cache_stamp=""   # a failed run's stamp goes first
+  fi
   # families, assign, index and flag all run minimap2: a missing one fails at start, not after the assembly (round-13 audit)
   command -v "${RUSTLE_MINIMAP2:-minimap2}" > /dev/null || { echo "[rustle_pipeline] no ${RUSTLE_MINIMAP2:-minimap2} on PATH (families, assign and flag run it); set RUSTLE_MINIMAP2 or PATH" >&2; exit 2; }
   # round 52: so do assign's skip lists need python3 (tools/annotated_families.py); without one, assemble and families ran first
@@ -2900,18 +2931,21 @@ stage_all() {
       rm -f "$OUT.final.pid" "$OUT.assemble.env"
       echo "[rustle_pipeline] the layered assembly of $OUT stopped before finishing (no $OUT.final.rc): rerun to redo assemble" >&2; exit 1
     fi
-    layered_report; rm -f "$OUT.final.base.gtf" "$OUT.final.pid"   # the pid file goes last: a run killed in the post-steps redoes them
+    layered_report; rm -f "$OUT.final.base.gtf" "$OUT.final.rc" "$OUT.final.pid"   # the exit code was read above (round 9 of the speed audit); the pid file goes last: a run killed in the post-steps redoes them
   }
   time_record() { { cat "$OUT.$1.time.tmp" 2>/dev/null | grep -E '^(wall_s|peak_rss_kb)' || true; printf 'exit\t%s\n' "$2"; } > "$OUT.$1.time"; rm -f "$OUT.$1.time.tmp"; }
   all_bg_stop() {
     if [ -n "$scan_pid" ]; then kill_tree "$scan_pid"; fi
-    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.final.gtf.ptc.tmp" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
+    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".earlyends.gtf.tmp.log "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.final.gtf.ptc.tmp" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
     # only a layered run that is still going is stopped, and then assemble must run again (its record goes); a finished one
     # keeps its pid file, so the rerun's all_layers_wait still applies the chain score and ptc steps to PREFIX.final.gtf
     if [ -s "$OUT.final.pid" ] && final_alive; then
       kill_tree "$(cut -d' ' -f1 "$OUT.final.pid")"; rm -f "$OUT.final.pid" "$OUT".final_run.* "$OUT.assemble.env"
     fi
   }
+  # round 9 of the speed audit (2026-12-07): a stopped `all` (scancel, Ctrl-C, timeout) ends its background jobs and removes
+  # their unfinished files, as a failed stage does; bash runs this once the stage in the foreground has ended
+  trap 'all_bg_stop; rm -f "${cache_stamp:-}"; exit 143' TERM INT HUP
   all_guided() {
     guided_due=0
     all_layers_wait   # register 1934: the guided rule reads $OUT.final.gtf, so the layered assembly has to be whole first
@@ -2963,6 +2997,15 @@ stage_all() {
     say "all: oneread"
     bash "$0" oneread "${args[@]}" || say "all: oneread FAILED (see $OUT.oneread.log); every other product is complete"
   }
+  # both due: one pass over the BAM writes both (the two calls after it then find their files up to date)
+  all_ends_caps() {
+    [ "${RUSTLE_EARLYENDS:-1}" != 0 ] && [ "${RUSTLE_CAPSTARTS:-1}" != 0 ] && [ -s "$OUT.gtf" ] || return 0
+    { [ ! -s "$OUT.earlyends.gtf" ] || [ "$OUT.earlyends.gtf" -ot "$OUT.gtf" ]; } || return 0
+    if [ -s "$OUT.capstarts.gtf" ] && [ ! "$OUT.capstarts.gtf" -ot "$OUT.gtf" ]; then return 0; fi
+    if [ ! "$OUT.capstarts.log" -ot "$OUT.gtf" ] && grep -q '^capstarts refused' "$OUT.capstarts.log" 2>/dev/null; then return 0; fi
+    say "all: earlyends + capstarts (one pass)"
+    RP_EARLYENDS_TOO=1 bash "$0" capstarts "${args[@]}" || say "all: capstarts wrote no $OUT.capstarts.gtf (see $OUT.capstarts.log); every other product is complete"
+  }
   all_capstarts() {
     [ "${RUSTLE_CAPSTARTS:-1}" != 0 ] && [ -s "$OUT.gtf" ] || return 0
     if [ -s "$OUT.capstarts.gtf" ] && [ ! "$OUT.capstarts.gtf" -ot "$OUT.gtf" ]; then return 0; fi
@@ -2977,7 +3020,7 @@ stage_all() {
   local side_pid=""
   all_side_start() {
     [ -z "$side_pid" ] && [ "$LOW_MEM" = 0 ] && [ -s "$OUT.gtf" ] || return 0
-    ( all_oneloci; all_earlyends; all_capstarts; all_layers_wait; all_names; all_oneread ) 2> "$OUT.side.bg.err" & side_pid=$!
+    ( all_oneloci; all_ends_caps; all_earlyends; all_capstarts; all_layers_wait; all_names; all_oneread ) 2> "$OUT.side.bg.err" & side_pid=$!
   }
   all_side_wait() { [ -n "$side_pid" ] || return 0; local rc=0; wait "$side_pid" || rc=$?; side_pid=""; cat "$OUT.side.bg.err" >&2; rm -f "$OUT.side.bg.err"
     # audit 2026-12-07: its steps only warn, so non-zero means the layered assembly was killed (all_layers_wait): not "done"
@@ -3019,7 +3062,7 @@ stage_all() {
       if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; all_oneloci; all_earlyends; all_capstarts; all_oneread; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
       continue
     fi
-    ran=1
+    ran=1; [ "$st" != families ] || fam_ran=1
     rm -f "$OUT.$st.env" "$OUT.all.env"   # all.env: the single record of builds before 2026-11-07
     say "all: $st"
     local rc=0
@@ -3065,6 +3108,18 @@ stage_all() {
   all_proteins
   all_capstarts
   all_oneread
+  if [ -n "$cache_stamp" ]; then
+    if [ "$fam_ran" = 1 ] && [ -d "$RUSTLE_CACHE_DIR/paf" ]; then
+      local ce cn=0
+      for ce in "$RUSTLE_CACHE_DIR"/paf/*/; do
+        [ -d "$ce" ] || continue
+        if [ "$ce" -nt "$cache_stamp" ] || [ "${ce}USED" -nt "$cache_stamp" ] || [ "${ce}DONE" -nt "$cache_stamp" ]; then continue; fi
+        rm -rf "${ce:?}"; cn=$((cn + 1))
+      done
+      [ "$cn" = 0 ] || say "all: $cn alignment cache entries of earlier settings removed from $RUSTLE_CACHE_DIR/paf (RUSTLE_CACHE_PRUNE=0 keeps them)"
+    fi
+    rm -f "$cache_stamp"
+  fi
   say "all: done. stage, wall, peak memory:"
   for item in "${plan[@]}"; do
     st=${item%%:*}

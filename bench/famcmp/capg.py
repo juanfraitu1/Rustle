@@ -195,7 +195,7 @@ def merged(iv):
 def stage_work(job):
     bam, fa_p, contig, D, ends = job; import pysam   # D: chain -> (strand, start, end, gene_id); ends: early-end mode (row 1722)
     from alt_ends import flags
-    fa = pysam.FastaFile(fa_p); seq = '' if ends else fa.fetch(contig); end3 = collections.defaultdict(collections.Counter); dd = lambda: collections.defaultdict(collections.Counter)
+    fa = pysam.FastaFile(fa_p); seq = '' if ends is True else fa.fetch(contig); end3 = collections.defaultdict(collections.Counter); dd = lambda: collections.defaultdict(collections.Counter)
     first = {'+': [], '-': []}; inner = {'+': [], '-': []}
     for K, (s, ks, ke, _) in D.items():
         first[s].append((ks, K[0][0]) if s == '+' else (K[-1][1], ke)); inner[s] += [(K[i][1], K[i + 1][0]) for i in range(len(K) - 1)]
@@ -209,34 +209,39 @@ def stage_work(job):
             if o == 3: ch.append((pos, pos + ln))
             if o in (0, 2, 3, 7, 8): pos += ln
         ch = tuple(ch); cnt[ch] += 1
-        if ends: end3[ch][r.reference_start if r.is_reverse else pos] += 1; continue      # the 3' end needs no read sequence (read5 decodes it)
+        if ends: end3[ch][r.reference_start if r.is_reverse else pos] += 1      # the 3' end needs no read sequence (read5 decodes it)
+        if ends is True: continue
         s, p, st = read5(r, seq)
         if st == 'uninf': continue
         inf[ch][p] += 1; cap[ch][p] += st == 'cap'; f, n = hit(first[s], p), hit(inner[s], p)
         if f != n: chk['first' if f else 'inner', st] += 1
-    best = {}
-    for K, (strand, ks, ke, gid) in D.items():
-        for k in range(1, len(K)):
-            M = K[k:] if (strand == '+') != ends else K[:k]
-            if M not in D and cnt.get(M, 0) >= 5 and cnt.get(K, 0) >= best.get(M, (-1,))[0]: best[M] = (cnt.get(K, 0), strand, ks, ke, gid)
-    lines = []
-    for M, (_, strand, ks, ke, gid) in sorted(best.items()):
-        if ends:   # commonest read end (ties to the more extended), peaked, polyA signal upstream, no A-rich run after
-            c = end3[M]; plus = strand == '+'; m = min(c, key=lambda p: (-c[p], -p if plus else p)); sig, arich = flags(fa.fetch, contig, plus, m)
-            if sum(v for p, v in c.items() if abs(p - m) <= 10) < 0.5 * cnt[M] or not sig or arich: continue
-            cl = [(m, c[m])]; a, b = (ks, m) if plus else (m, ke)
-        else:
-            cl = clusters({p: v for p, v in cap[M].items() if v}, inf[M])
-            if not cl: continue
-            a, b = (cl[0][0], ke) if strand == '+' else (ks, cl[0][0] + 1)
-        if not (a < M[0][0] and b > M[-1][1]): continue
-        tid = f"{'END' if ends else 'CAP'}_{contig}_{cl[0][0]}_{len(M)}_{len(lines)}"; at = f'gene_id "{gid}"; transcript_id "{tid}";'
-        ex = list(zip([a] + [i[1] for i in M], [i[0] for i in M] + [b]))
-        lines.append(f'{contig}\trustle\ttranscript\t{a + 1}\t{b}\t.\t{strand}\t.\t{at} reads "{cnt[M]}"; ' + (f'end_reads "{cl[0][1]}"; earlyend "true";\n' if ends else f'cap_reads "{cl[0][1]}"; capstart "true";\n')
-                     + ''.join(f'{contig}\trustle\texon\t{x + 1}\t{y}\t.\t{strand}\t.\t{at} exon_number "{n + 1}";\n' for n, (x, y) in enumerate(ex)))
-    return chk, lines
+    def build(ends):      # the nested models of one mode from the counts of the one pass
+        best = {}
+        for K, (strand, ks, ke, gid) in D.items():
+            for k in range(1, len(K)):
+                M = K[k:] if (strand == '+') != ends else K[:k]
+                if M not in D and cnt.get(M, 0) >= 5 and cnt.get(K, 0) >= best.get(M, (-1,))[0]: best[M] = (cnt.get(K, 0), strand, ks, ke, gid)
+        lines = []
+        for M, (_, strand, ks, ke, gid) in sorted(best.items()):
+            if ends:   # commonest read end (ties to the more extended), peaked, polyA signal upstream, no A-rich run after
+                c = end3[M]; plus = strand == '+'; m = min(c, key=lambda p: (-c[p], -p if plus else p)); sig, arich = flags(fa.fetch, contig, plus, m)
+                if sum(v for p, v in c.items() if abs(p - m) <= 10) < 0.5 * cnt[M] or not sig or arich: continue
+                cl = [(m, c[m])]; a, b = (ks, m) if plus else (m, ke)
+            else:
+                cl = clusters({p: v for p, v in cap[M].items() if v}, inf[M])
+                if not cl: continue
+                a, b = (cl[0][0], ke) if strand == '+' else (ks, cl[0][0] + 1)
+            if not (a < M[0][0] and b > M[-1][1]): continue
+            tid = f"{'END' if ends else 'CAP'}_{contig}_{cl[0][0]}_{len(M)}_{len(lines)}"; at = f'gene_id "{gid}"; transcript_id "{tid}";'
+            ex = list(zip([a] + [i[1] for i in M], [i[0] for i in M] + [b]))
+            lines.append(f'{contig}\trustle\ttranscript\t{a + 1}\t{b}\t.\t{strand}\t.\t{at} reads "{cnt[M]}"; ' + (f'end_reads "{cl[0][1]}"; earlyend "true";\n' if ends else f'cap_reads "{cl[0][1]}"; capstart "true";\n')
+                         + ''.join(f'{contig}\trustle\texon\t{x + 1}\t{y}\t.\t{strand}\t.\t{at} exon_number "{n + 1}";\n' for n, (x, y) in enumerate(ex)))
+        return lines
+    return (chk, build(False), build(True)) if ends == 'both' else (chk, build(ends))
 
-def stage(gtf, bam, fa, out, thr, check_only, ends=False):
+def stage(gtf, bam, fa, out, thr, check_only, ends=False, ends_out=None):
+    # ends_out (speed audit 2026-12-07): the early ends too, from the same pass over the BAM, written first (a library the
+    # cap check refuses still gets them); the result equals a separate --ends run
     import pysam, re
     ex = collections.defaultdict(list)
     for l in open(gtf):
@@ -248,9 +253,14 @@ def stage(gtf, bam, fa, out, thr, check_only, ends=False):
         if len(e) > 1:
             ch = tuple((e[i][1], e[i + 1][0]) for i in range(len(e) - 1)); o = D[c].get(ch)
             D[c][ch] = (s, min(e[0][0], o[1]) if o else e[0][0], max(e[-1][1], o[2]) if o else e[-1][1], g)
-    have = set(pysam.AlignmentFile(bam).references); chk = collections.Counter(); new = []
+    have = set(pysam.AlignmentFile(bam).references); chk = collections.Counter(); new = []; newe = []
     with multiprocessing.Pool(thr) as pool:
-        for c, l in pool.imap(stage_work, [(bam, fa, c, D[c], ends) for c in sorted(D) if c in have]): chk.update(c); new += l
+        for c, l, *e in pool.imap(stage_work, [(bam, fa, c, D[c], 'both' if ends_out else ends) for c in sorted(D) if c in have]): chk.update(c); new += l; newe += e[0] if e else []
+    if ends_out:
+        with open(ends_out, 'w') as w:
+            for l in open(gtf): w.write(l)
+            w.writelines(newe)
+        open(ends_out + '.log', 'w').write(f'early ends: peaked read end, polyA signal, no A-rich run; added {len(newe)} nested early ends\n')
     sh = lambda g: chk[g, 'cap'] / max(1, chk[g, 'cap'] + chk[g, 'no']); ok = sh('first') >= 0.5 and sh('inner') <= 0.15
     msg = f"self-check: capped share of reads starting in a first exon {sh('first'):.3f} (needs >= 0.5), inside an internal exon {sh('inner'):.3f} (needs <= 0.15)"
     if ends: msg = 'early ends: peaked read end, polyA signal, no A-rich run'
@@ -397,5 +407,5 @@ if __name__ == '__main__' and sys.argv[1] == 'exempt-selftest':
     assert "undecidable 5' (no informative read)\t1\t1" in t and 'B1 quality\tPASS' in t and 'B3 yield\tPASS\t3 vs 2' in t and 'both ends, terminal sub-run\t1\t1' in t, t
     print('exempt selftest ok'); sys.exit(0)
 
-if __name__ == '__main__' and sys.argv[1] == 'stage':   # capg.py stage GTF BAM FASTA OUT_GTF [THREADS] [--check-only] [--ends]
-    stage(*sys.argv[2:6], int(sys.argv[6]) if len(sys.argv) > 6 else 16, '--check-only' in sys.argv, '--ends' in sys.argv)
+if __name__ == '__main__' and sys.argv[1] == 'stage':   # capg.py stage GTF BAM FASTA OUT_GTF [THREADS] [--check-only] [--ends] [--ends-out GTF]
+    stage(*sys.argv[2:6], int(sys.argv[6]) if len(sys.argv) > 6 else 16, '--check-only' in sys.argv, '--ends' in sys.argv, sys.argv[sys.argv.index('--ends-out') + 1] if '--ends-out' in sys.argv else None)

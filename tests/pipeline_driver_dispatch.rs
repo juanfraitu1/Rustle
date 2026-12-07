@@ -107,8 +107,10 @@ fn split_side(ran: &[String]) -> (Vec<String>, bool) {
     let side = ["earlyends", "capstarts", "oneread"];
     let pos = |n: &str| ran.iter().position(|l| l == n);
     let once = |n: &str| ran.iter().filter(|l| *l == n).count() == 1;
-    let ok = side.iter().all(|n| once(n)) && pos("earlyends") < pos("capstarts") && pos("capstarts") < pos("oneread")
-        && pos("assemble").is_none_or(|a| Some(a) < pos("earlyends"));
+    // since 2026-12-07 `all` calls capstarts first when both are due (the real stage then writes the early ends in the same
+    // pass over the BAM); the stub writes its own file only, so earlyends still runs, after it. Either order, each once.
+    let ok = side.iter().all(|n| once(n)) && pos("earlyends") < pos("oneread") && pos("capstarts") < pos("oneread")
+        && pos("assemble").is_none_or(|a| Some(a) < pos("earlyends") && Some(a) < pos("capstarts"));
     let mut main: Vec<String> = ran.iter().filter(|l| !side.contains(&l.as_str())).cloned().collect();
     if pos("oneread").is_some() { main.push("oneread".into()); }
     (main, ok)

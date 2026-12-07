@@ -251,7 +251,12 @@ def run(a):
                 if len(ex) > 1: exact[x[1]].setdefault((x[2], tuple((p[1], q[0] - 1) for p, q in zip(ex, ex[1:]))), x[5])
     G['exact'] = exact
     G['rules'] = rules
-    with multiprocessing.get_context('fork').Pool(a.threads) as pool: res = pool.map(work, refs, chunksize=1)
+    try:
+        with multiprocessing.get_context('fork').Pool(a.threads) as pool: res = pool.map(work, refs, chunksize=1)
+    except BaseException:      # a failed contig used to leave the part files of the others beside the prefix (round 6 of the speed audit)
+        import glob
+        for f in glob.glob(glob.escape(a.out) + '.part.[0-9][0-9][0-9][0-9][0-9][0-9].gz*'): os.remove(f)
+        raise
     tot = collections.Counter()
     with open(a.out + '.reads.tsv.gz.tmp', 'wb') as o, open(a.out + '.transcripts.tsv.tmp', 'w') as t, (open(a.out + '.family_reads.tsv.gz.tmp', 'wb') if fam is not None else open(os.devnull, 'wb')) as of:
         o.write(gzip.compress((COLS + '\n').encode())); of.write(gzip.compress((COLS + '\n').encode()))

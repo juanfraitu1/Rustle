@@ -24,7 +24,7 @@ def pairs(lines, key):
     """PAF lines -> {(a, b) sorted: (coverage of the shorter sequence, identity)} over every record of the pair"""
     P = collections.defaultdict(list); L = {}
     for l in lines:
-        f = l.split('\t'); a, b = key(f[0]), key(f[5])
+        f = l.split('\t', 11); a, b = key(f[0]), key(f[5])      # the 11 fixed columns; the CIGAR is not split
         if a is None or b is None or a == b: continue
         L[a] = int(f[1]); L[b] = int(f[6])
         P[tuple(sorted((a, b)))].append(((int(f[2]), int(f[3])) if int(f[1]) <= int(f[6]) else (int(f[7]), int(f[8])), int(f[9]), int(f[10])))
@@ -57,10 +57,14 @@ def main(p, out, cover, identity, threads):
     for r in R:
         for s in (int(r[h['locus_start']]), int(r[h['locus_start']]) + 1): span.setdefault(f"{r[h['chrom']]}:{s}-{r[h['locus_end']]}", r[h['gene_id']])
     tx = {f"{r[h['family_id']]}|{r[h['copy_idx']]}": r[h['gene_id']] for r in R}
-    G = pairs(open(p + '.fam.loci.gated.paf'), span.get) if os.path.exists(p + '.fam.loci.gated.paf') else {}
-    m = subprocess.run(['minimap2', '-x', 'asm20', '-c', '-X', '--eqx', '-t', str(threads), p + '.fam.copies.fa', p + '.fam.copies.fa'], capture_output=True, text=True)
-    if m.returncode: sys.exit(f'copy_label: minimap2 failed: {m.stderr[-300:]}')
-    T = pairs(m.stdout.splitlines(), lambda n: tx.get('|'.join(n.split('|')[:2])))
+    # minimap2 runs while the loci PAF (100 MB and more) is read (speed audit 2026-12-07); a thread drains its pipe, no file is written
+    import threading
+    m = subprocess.Popen(['minimap2', '-x', 'asm20', '-c', '-X', '--eqx', '-t', str(threads), p + '.fam.copies.fa', p + '.fam.copies.fa'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    got = []; th = threading.Thread(target=lambda: got.append(m.communicate())); th.start()
+    try: G = pairs(open(p + '.fam.loci.gated.paf'), span.get) if os.path.exists(p + '.fam.loci.gated.paf') else {}
+    finally: th.join()
+    if m.returncode or not got: sys.exit(f'copy_label: minimap2 failed: {got[0][1][-300:] if got else ""}')
+    T = pairs(got[0][0].splitlines(), lambda n: tx.get('|'.join(n.split('|')[:2])))
     L = label(members, G, T, cover, identity)
     with open(out + '.tmp', 'w') as w:
         w.write('gene_id\tfamily_id\tcopy_label\tpartner\tlocus_cover\tlocus_identity\ttranscript_cover\ttranscript_identity\n')
