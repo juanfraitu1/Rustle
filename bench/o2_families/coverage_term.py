@@ -14,7 +14,11 @@ covers, weighted by the covered fraction. A locus whose reads pile on one part o
 locus covered evenly gives 0.5. As in oarfish the profile is static (made once, from every candidate alignment).
 Limit: the loci of a de novo assembly are built from the reads, so a locus assembled from one pile of reads is evenly
 covered by construction; the term can only act where the model reaches beyond the pile.
-Standalone it writes OUT.cov.tsv: locus, segments, alignments, covered (share of segments any alignment touches), cv
+--profile isoform (row 2207): one profile per transcript of the locus, not per locus, so that a locus whose isoforms use
+different exons is not read as unevenly covered. An alignment goes to the transcript of its locus that holds all its
+introns (any transcript when none does) and shares the most exon bases with it, the shorter one on a tie; segments,
+counts and probabilities are that transcript's. The EM still shares reads between loci.
+Standalone it writes OUT.cov.tsv (with --profile isoform the first column is locus|transcript): locus, segments, alignments, covered (share of segments any alignment touches), cv
 (standard deviation / mean of the segment counts)."""
 import sys, os, math, argparse, collections, multiprocessing
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
@@ -48,6 +52,28 @@ def read_prob(fr, p):
     z = sum(fr.values())
     return sum(w * p[i] for i, w in fr.items()) / z if z > 0 else 0.5
 
+def load_tx(gtf):
+    """-> {locus: [(transcript, merged exons, introns as (exon end, next exon start), length)]}"""
+    import re
+    ex = collections.defaultdict(list)
+    for l in E.opn(gtf):
+        f = l.rstrip('\n').split('\t')
+        if len(f) > 8 and f[2] == 'exon':
+            t = re.search(r'transcript_id "([^"]+)"', f[8])
+            if t: ex[(re.search(r'gene_id "([^"]+)"', f[8]).group(1), t.group(1))].append((int(f[3]), int(f[4])))
+    out = collections.defaultdict(list)
+    for (g, t), e in sorted(ex.items()):
+        e = E.merge_exons(e); out[g].append((t, e, frozenset((a[1], b[0]) for a, b in zip(e, e[1:])), sum(b - a + 1 for a, b in e)))
+    return out
+
+def pick_iso(txs, junc, blocks):
+    """the transcript of a locus an alignment is counted at: holds all its introns if any does, then the most exon bases
+    shared, then the shorter -> (transcript, exons)"""
+    full = [x for x in txs if all(j in x[2] for j in junc)] if junc else []
+    def shared(e): return sum(max(0, min(b, y) - max(a, x) + 1) for a, b in e for x, y in blocks)
+    t, e, _, _ = max(full or txs, key=lambda x: (shared(x[1]), -x[3], x[0]))
+    return t, e
+
 def scan(job):
     """the records tie_table.scan counts -> segment counts {(locus, i): c}, alignments {locus: n}, [(read, locus, fracs)] of tied reads"""
     import pysam
@@ -65,15 +91,20 @@ def scan(job):
         bl = [(x + 1, b) for x, b in r.get_blocks()]
         ov = E.overlap_genes(bl, E.G_GEX[(contig, s)], *idx[s])
         if not ov: continue
-        g = E.pick_locus(r, ov); fr = seg_fracs(bl, G_EX[g], G_SEG)
-        nal[g] += 1
-        for i, w in fr.items(): cnt[(g, i)] += w
-        if best is not None: tied.append((r.query_name, g, fr))
+        g = E.pick_locus(r, ov); key, exons = g, G_EX[g]
+        if G_TX is not None and g in G_TX:
+            t, exons = pick_iso(G_TX[g], E.read_junctions(r), bl); key = (g, t)
+        fr = seg_fracs(bl, exons, G_SEG)
+        nal[key] += 1
+        for i, w in fr.items(): cnt[(key, i)] += w
+        if best is not None: tied.append((r.query_name, key, fr))
     return cnt, nal, tied
 
-def compute(gtf, bam, tab, threads=8, seg=SEG, growth=2.0):
+G_TX = None
+
+def compute(gtf, bam, tab, threads=8, seg=SEG, growth=2.0, profile='locus'):
     """-> prob {(read, locus): p} for the tied reads (the best p when a read has two records at a locus), table rows per locus"""
-    global G_EX, G_SEG
+    global G_EX, G_SEG, G_TX
     TT.check_table(tab, bam)
     meta, E.G_GEX = E.load_loci(gtf)
     E.G_FLOOR = E.floor_fn(10); E.G_BAM, E.G_TAG, E.G_TIES = bam, 'ms', E.load_ties(tab, E.G_FLOOR, 'ms')
@@ -81,22 +112,24 @@ def compute(gtf, bam, tab, threads=8, seg=SEG, growth=2.0):
     for v in E.G_GEX.values():
         for a, b, g in v: ex[g].add((a, b))
     G_EX = {g: E.merge_exons(e) for g, e in ex.items()}; G_SEG = seg
+    G_TX = load_tx(gtf) if profile == 'isoform' else None
+    units = {(g, t): e for g, v in G_TX.items() for t, e, _, _ in v} if G_TX is not None else G_EX
     with multiprocessing.get_context('fork').Pool(threads) as pool:
         res = pool.map(scan, TT.windows(bam), chunksize=1)
     cnt, nal, per = collections.Counter(), collections.Counter(), collections.defaultdict(dict)
     for c, n, _ in res: cnt.update(c); nal.update(n)
     for (g, i), c in cnt.items(): per[g][i] = c
     P, rows = {}, []
-    for g in sorted(G_EX):
-        k = -(-sum(b - a + 1 for a, b in G_EX[g]) // seg)
+    for g in sorted(units):
+        k = -(-sum(b - a + 1 for a, b in units[g]) // seg)
         P[g] = seg_probs(per[g], k, nal[g], growth)
         c = [per[g].get(i, 0.0) for i in range(k)]; m = sum(c) / k
         cv = (sum((x - m) ** 2 for x in c) / k) ** 0.5 / m if m > 0 else 0.0
-        rows.append((g, k, nal[g], sum(x > 0 for x in c) / k, cv))
+        rows.append(('|'.join(g) if isinstance(g, tuple) else g, k, nal[g], sum(x > 0 for x in c) / k, cv))
     prob = {}
     for _, _, tied in res:
         for q, g, fr in tied:
-            p = read_prob(fr, P[g]); prob[(q, g)] = max(p, prob.get((q, g), 0.0))
+            p = read_prob(fr, P[g]); g = g[0] if isinstance(g, tuple) else g; prob[(q, g)] = max(p, prob.get((q, g), 0.0))
     return prob, rows
 
 def selftest():
@@ -110,15 +143,23 @@ def selftest():
     assert part[0] < 0.01 and part[10] > 0.85, part
     assert read_prob({0: 1, 1: 1}, part) < 0.01 and abs(read_prob({3: 0.5}, even) - 0.5) < 1e-9
     assert seg_probs({}, 3, 0) == [0.5, 0.5, 0.5] and read_prob({}, even) == 0.5
+    # per isoform: two transcripts of one locus that use different middle exons; a read with the junctions of the second goes
+    # to it, an unspliced read to the one it shares more bases with, the shorter on a tie
+    a = ('a', [(1, 100), (201, 300), (501, 600)], frozenset({(100, 201), (300, 501)}), 300)
+    b = ('b', [(1, 100), (351, 450), (501, 600)], frozenset({(100, 351), (450, 501)}), 300)
+    c = ('c', [(1, 100)], frozenset(), 100)
+    assert pick_iso([a, b], [(100, 351)], [(51, 100), (351, 400)])[0] == 'b'
+    assert pick_iso([a, b], [], [(201, 260)])[0] == 'a' and pick_iso([a, b, c], [], [(11, 60)])[0] == 'c'
+    assert pick_iso([a, b], [(100, 999)], [(51, 100), (351, 400)])[0] == 'b'      # no transcript holds the intron: by bases
     print('coverage_term selftest ok')
 
 def main():
     if sys.argv[1:] == ['--selftest']: return selftest()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('tab'); ap.add_argument('out')
-    ap.add_argument('--threads', type=int, default=8); ap.add_argument('--seg', type=int, default=SEG); ap.add_argument('--growth', type=float, default=2.0)
+    ap.add_argument('--threads', type=int, default=8); ap.add_argument('--seg', type=int, default=SEG); ap.add_argument('--growth', type=float, default=2.0); ap.add_argument('--profile', choices=('locus', 'isoform'), default='locus')
     a = ap.parse_args()
-    _, rows = compute(a.gtf, a.bam, a.tab, a.threads, a.seg, a.growth)
+    _, rows = compute(a.gtf, a.bam, a.tab, a.threads, a.seg, a.growth, a.profile)
     with open(a.out + '.tmp', 'w') as w:
         w.write('locus\tsegments\talignments\tcovered\tcv\n')
         for g, k, n, cov, cv in rows: w.write(f'{g}\t{k}\t{n}\t{cov:.3f}\t{cv:.3f}\n')

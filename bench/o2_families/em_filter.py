@@ -31,7 +31,8 @@ each other, r <= -0.5: the reads cannot say which of them it is; `.` = none).
 coverage_term.py; A = its growth rate, oarfish's default 2). A candidate's weight is multiplied by its coverage probability
 relative to the read's best-covered candidate: its gap grows by T x ln(p_best / p), so a candidate at a locus whose reads
 pile on one part of it loses to one at an evenly covered locus. Reads with one candidate stay placed. With --shares the
-column gap is this grown gap. Also writes OUT_PREFIX.cov.tsv (per locus: segments, alignments, covered, cv)."""
+column gap is this grown gap. Also writes OUT_PREFIX.cov.tsv (per locus: segments, alignments, covered, cv).
+--coverage-profile isoform (row 2207): the profile is per transcript of the locus, not per locus (coverage_term.py)."""
 import sys, os, re, argparse, collections, multiprocessing
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
 import eq_classes as E
@@ -122,7 +123,7 @@ def main():
     if sys.argv[1:] == ['--selftest']: return selftest()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('tab'); ap.add_argument('out')
-    ap.add_argument('--min-em', type=float, default=2); ap.add_argument('--pooled', action='store_true'); ap.add_argument('--label', action='store_true'); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--weighted', type=float, default=None, metavar='T'); ap.add_argument('--shares', metavar='FILE.tsv.gz', help='per tied read, the share the EM gives each candidate locus (needs --weighted)'); ap.add_argument('--bootstrap', type=int, default=0, metavar='N', help='resample the read counts N times and write OUT.em.boot.tsv (needs --weighted)'); ap.add_argument('--coverage', type=float, default=None, metavar='A', help='coverage along the locus enters the EM (needs --weighted; coverage_term.py)'); ap.add_argument('--ties', metavar='FILE', help='the shared tie table (tools/tie_table.py): read when it matches the inputs, else written')
+    ap.add_argument('--min-em', type=float, default=2); ap.add_argument('--pooled', action='store_true'); ap.add_argument('--label', action='store_true'); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--weighted', type=float, default=None, metavar='T'); ap.add_argument('--shares', metavar='FILE.tsv.gz', help='per tied read, the share the EM gives each candidate locus (needs --weighted)'); ap.add_argument('--bootstrap', type=int, default=0, metavar='N', help='resample the read counts N times and write OUT.em.boot.tsv (needs --weighted)'); ap.add_argument('--coverage', type=float, default=None, metavar='A', help='coverage along the locus enters the EM (needs --weighted; coverage_term.py)'); ap.add_argument('--coverage-profile', choices=('locus', 'isoform'), default='locus'); ap.add_argument('--ties', metavar='FILE', help='the shared tie table (tools/tie_table.py): read when it matches the inputs, else written')
     a = ap.parse_args()
     if a.shares and not a.weighted: ap.error('--shares needs --weighted T')
     if a.bootstrap and not a.weighted: ap.error('--bootstrap needs --weighted T')
@@ -137,7 +138,7 @@ def main():
     cov = None
     if a.coverage:
         import coverage_term as CT
-        cov, rows = CT.compute(a.gtf, a.bam, a.tab, a.threads, growth=a.coverage)
+        cov, rows = CT.compute(a.gtf, a.bam, a.tab, a.threads, growth=a.coverage, profile=a.coverage_profile)
         with open(a.out + '.cov.tsv.tmp', 'w') as w:
             w.write('locus\tsegments\talignments\tcovered\tcv\n'); w.writelines(f'{g}\t{k}\t{n}\t{c:.3f}\t{v:.3f}\n' for g, k, n, c, v in rows)
         os.replace(a.out + '.cov.tsv.tmp', a.out + '.cov.tsv')
