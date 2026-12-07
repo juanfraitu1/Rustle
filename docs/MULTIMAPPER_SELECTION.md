@@ -42,8 +42,9 @@ the lead columns agree with row 2002).
 
 ## 3. Which secondaries seed and assemble
 
-Today's default for the main assembly is the **own pool** (row 1984, cutoff 0.99 by the user, row 2043): a secondary
-seeds where a primary read is placed and with introns a primary shows. The family stages use the `good` pool (AS >= 0.98).
+The main assembly seeds from the **own pool** (row 1984, cutoff 0.99 by the user, row 2043): a secondary seeds where a
+primary read is placed and with introns a primary shows. Until 2026-12-07 it compared AS (arm T below, called "today"
+in the table); since then the default is arm W (section 5). The family stages use the `good` pool (AS >= 0.98).
 Row 2204 part A, every arm against today's rule T (planted seeds 1951-1953 E / S; OR6737, KB3781, WTC11 r1 on RefSeq):
 
 | arm | rule | secondaries kept (OR6737) | exact chains v T (OR / KB / WTC) | real precision v T | planted isoform precision (mean of 6) | verdict |
