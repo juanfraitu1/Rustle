@@ -30,7 +30,7 @@ def read_ties(path):
     with gzip.open(path, 'rt') as f:
         for l in f:
             if l[0] == '#' or l.startswith('read\t'): continue
-            q, g, gap, _ = l.rstrip('\n').split('\t'); gap = int(gap)
+            q, g, gap = l.rstrip('\n').split('\t')[:3]; gap = int(gap)
             if gap < t[q].get(g, 10 ** 9): t[q][g] = gap
     return t
 

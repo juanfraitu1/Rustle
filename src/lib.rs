@@ -193,6 +193,54 @@ pub fn env_parse<T: std::str::FromStr>(key: &str, default: T) -> T {
     env_opt(key).unwrap_or(default)
 }
 
+/// An on/off setting: unset, empty or `0` = off, `1` = on; anything else stops the run (audit 2026-12-07: `=true` used to
+/// read as off without a word, because only the exact string `1` counted).
+pub fn env_on(key: &str) -> bool {
+    match std::env::var(key) {
+        Ok(v) => match v.trim() {
+            "" | "0" => false,
+            "1" => true,
+            _ => panic!("{key}={v:?} must be 0 or 1"),
+        },
+        Err(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod env_switch_tests {
+    /// Every `RUSTLE_*` name the source reads is in docs/ENV_SWITCHES.md (regenerate: `python3 tools/env_switches.py`).
+    /// Audit 2026-12-07: 65 names were described nowhere, and each one changes the cache key when set.
+    #[test]
+    fn every_env_name_is_listed() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let table = std::fs::read_to_string(root.join("docs/ENV_SWITCHES.md")).expect("docs/ENV_SWITCHES.md");
+        let open = format!("\"{}", "RUSTLE_");
+        let mut missing = std::collections::BTreeSet::new();
+        let mut stack = vec![root.join("src")];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let src = std::fs::read_to_string(&p).unwrap();
+                    for (i, _) in src.match_indices(&open) {
+                        let rest = &src[i + 1..];
+                        let n = rest
+                            .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+                            .unwrap_or(rest.len());
+                        // longer than the bare prefix, which code that lists the variables quotes
+                        if n > 7 && rest[n..].starts_with('"') && !table.contains(&format!("`{}`", &rest[..n])) {
+                            missing.insert(rest[..n].to_string());
+                        }
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "not in docs/ENV_SWITCHES.md (run tools/env_switches.py): {missing:#?}");
+    }
+}
+
 #[cfg(test)]
 mod env_parse_tests {
     // each test uses its own variable names: tests run in parallel threads of one process

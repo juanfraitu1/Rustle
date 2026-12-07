@@ -109,7 +109,8 @@ say "all: assemble + families on the pooled reads"
 # the stages one by one, not `all --to families`: run_all times each stage with /usr/bin/time, absent on some compute nodes
 # the pool `all` uses (audit 2026-11-19): `assemble` alone defaults to primary (register 1812), so it is named unless given
 POOL=(); case " ${REST[*]} " in *" --seed-pool "*|*" --seed-secondaries "*|*" --no-seed-secondaries "*) ;; *) POOL=(--seed-pool "${RUSTLE_SEED_POOL:-good}");; esac
-for st in assemble families; do bash "$P" "$st" --bam "$POOLED" --out "$OUT" "${REST[@]}" ${POOL[@]+"${POOL[@]}"}; done
+# audit 2026-12-07: as inside single-sample `all`, the short-exon repair is off unless asked for (the named stage alone defaults to on)
+for st in assemble families; do RUSTLE_SHORTEXONS=${RUSTLE_SHORTEXONS:-0} bash "$P" "$st" --bam "$POOLED" --out "$OUT" "${REST[@]}" ${POOL[@]+"${POOL[@]}"}; done
 SD=$OUT.samples; mkdir -p "$SD"
 for i in "${!B[@]}"; do
   n=${S[$i]}

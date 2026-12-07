@@ -119,7 +119,7 @@ def main(gtf, bam, ties, out, threads, placed=None):
     with gzip.open(ties, 'rt') as f:
         for l in f:
             if l[0] == '#' or l.startswith('read\t'): continue
-            q, g, gap, _ = l.rstrip('\n').split('\t')
+            q, g, gap = l.rstrip('\n').split('\t')[:3]
             if g in L and int(gap) <= BAND: at[q].add(g)
     reads_at = collections.defaultdict(set)
     for q, gs in at.items():

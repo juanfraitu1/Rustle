@@ -1084,7 +1084,7 @@ stage_assemble() {
     ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/short_exons.py" "$BAM" "$FASTA" "$sd/reads.bam" "$OUT.shortexons" "$THREADS" > "$OUT.shortexons.log" 2>&1 \
       || { [ "${RUSTLE_SHORTEXONS_KEEP:-0}" != 0 ] || rm -rf "${sd:?}"; echo "[rustle_pipeline] assemble: the short-exon repair failed (see $OUT.shortexons.log); RUSTLE_SHORTEXONS=0 assembles without it" >&2; exit 1; }
     say "assemble: $(tail -1 "$OUT.shortexons.log")"
-    ( export RP_SHORTEXONS_FROM="$BAM"; BAM="$sd/reads.bam"; stage_assemble ) || rc=$?
+    ( export RP_SHORTEXONS_FROM="$BAM"; [ "${RUSTLE_SHORTEXONS_KEEP:-0}" != 0 ] || RP_LAYERS_BG=0; BAM="$sd/reads.bam"; stage_assemble ) || rc=$?
     # RUSTLE_SHORTEXONS_KEEP=1 (user 2026-12-05: kept only when asked): the floor-1 runs of `oneread` / `multicopy` / `o2`
     # then assemble these repaired reads instead of repairing the BAM again (HG002: 84 of the 103 minutes of that run, same
     # tables byte for byte). The cost is one more copy of the BAM beside the outputs (HG002: 144 GB), so it is not the default.
@@ -1213,7 +1213,8 @@ stage_assemble() {
   # at 4M chr1/chr2/chr13 (5-6M records each) run alone and the sweep stays near serial.
   local fin_pid=""
   # the side products of the previous assembly go too: a failed or switched-off step must not leave them beside the new GTF
-  rm -f "$OUT.final.gtf" "$OUT.final.pid" "$OUT.final.rc" "$OUT".final_run.* "$OUT.final.named.gtf" "$OUT.named.gtf" "$OUT.chainscore.gtf" "$OUT.earlyends.gtf" "$OUT.capstarts.gtf"
+  rm -f "$OUT.final.gtf" "$OUT.final.pid" "$OUT.final.rc" "$OUT".final_run.* "$OUT.final.named.gtf" "$OUT.named.gtf" "$OUT.chainscore.gtf" "$OUT.earlyends.gtf" "$OUT.capstarts.gtf" \
+        "$OUT.oneloci.gtf" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$OUT.oneread.promoted.gtf" "$OUT.ranked.gtf" "$OUT.guided.gtf"
   if [ "${#layers[@]}" -gt 0 ]; then
     # one subshell = the run, then its product under its final name (a rename, so PREFIX.final.gtf is whole or absent)
     ( env "${seed_env[@]}" RUSTLE_REGION_READ_BUDGET="$ASM_BUDGET" "$BIN/copy_assign" --assemble-only --region-threads "${RUSTLE_REGION_THREADS:-$ASM_REGIONS}" "${scope[@]}" --assembly-junctions strict $POLISH "${layers[@]}" --gtf-tpm \
@@ -1328,7 +1329,8 @@ stage_ends() {
   case "$which" in 0) [ "$alt" = 1 ] || return 0 ;; 3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_SUPPORTED_ENDS must be 0, 3, 5 or both (got '$RUSTLE_SUPPORTED_ENDS')" >&2; exit 2 ;; esac
   [ -s "$OUT.gtf" ] || return 0
   if grep -q 'ends_moved "\|alt_end "' "$OUT.gtf"; then return 0; fi
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/end_choice.py" "$OUT.gtf" "$BAM" "$OUT.ends.tmp.gtf" "$which" "$THREADS" $([ "$alt" = 1 ] && echo "$FASTA") > "$OUT.ends.log" 2>&1 && [ -s "$OUT.ends.tmp.gtf" ]; then
+  local alt_fa=(); [ "$alt" != 1 ] || alt_fa=("$FASTA")
+  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/end_choice.py" "$OUT.gtf" "$BAM" "$OUT.ends.tmp.gtf" "$which" "$THREADS" ${alt_fa[@]+"${alt_fa[@]}"} > "$OUT.ends.log" 2>&1 && [ -s "$OUT.ends.tmp.gtf" ]; then
     touch -r "$OUT.gtf" "$OUT.ends.tmp.gtf"; mv -f "$OUT.ends.tmp.gtf" "$OUT.gtf"; say "assemble: $(tail -1 "$OUT.ends.log") -> $OUT.gtf (RUSTLE_SUPPORTED_ENDS=0 = off)"
   else rm -f "$OUT.ends.tmp.gtf"; say "assemble: WARNING the supported ends failed (see $OUT.ends.log); $OUT.gtf keeps the assembler's ends"; fi
 }
@@ -1359,7 +1361,7 @@ stage_famsync() {
   case "${RUSTLE_FAMILIES_ADDITIONS:-1}" in 0) return 0 ;; 1) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILIES_ADDITIONS must be 0 or 1 (got '$RUSTLE_FAMILIES_ADDITIONS')" >&2; exit 2 ;; esac
   [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && [ -s "$OUT.gtf" ] || return 0
   if grep -q 'one_read_chain "\|alt_end "' "$FAM_GTF"; then return 0; fi
-  ${RUSTLE_PYTHON:-python3} - "$OUT.gtf" "$FAM_GTF" "$FAM_GTF.tmp" <<'PY' && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(grep -c 'one_read_chain "\|alt_end "' <(awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=0 = off)"; }
+  ${RUSTLE_PYTHON:-python3} - "$OUT.gtf" "$FAM_GTF" "$FAM_GTF.tmp" <<'PY' && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(grep -c 'one_read_chain "\|alt_end "' <(awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=0 = off)"; } || { rm -f "$FAM_GTF.tmp"; say "assemble: WARNING the added transcripts were not written to $FAM_GTF (it is unchanged)"; }
 import re, sys
 src, fam, out = sys.argv[1:4]; keep = set()
 for l in open(src):
@@ -1581,9 +1583,7 @@ stage_multicopy() {
       f1=$f1have; : > "$OUT.multicopy.log"; say "multicopy: floor-1 assembly taken from $f1 (the one-read stage made it with the same settings)"
     else
       rm -f "$d/f1.gtf" "$d/f1.settings"
-      local fb; fb=$(f1_bam); [ -z "$fb" ] || say "multicopy: floor-1 assembly on the repaired reads the main run kept ($fb)"
-      env "${gate1[@]}" "${monoenv[@]}" ${fb:+"RP_SHORTEXONS_FROM=$BAM"} RUSTLE_SHORTEXONS_KEEP=0 RUSTLE_DUP_COUNT="${RP_DUP_COUNT_USER:-0}" RUSTLE_MIN_CHAIN_READS=1 RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" \
-          bash "$0" assemble --bam "${fb:-$BAM}" --fasta "$FASTA" --out "$d/f1" --threads "$THREADS" ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"} > "$OUT.multicopy.log" 2>&1 \
+      f1_run "$d/f1" "${gate1[@]}" "${monoenv[@]}" > "$OUT.multicopy.log" 2>&1 \
         || { echo "[rustle_pipeline] multicopy: the floor-1 assembly failed (see $OUT.multicopy.log); $OUT.gtf is unaffected" >&2; exit 1; }
       printf '%s\n' "$f1set" > "$d/f1.settings"
     fi
@@ -1737,9 +1737,10 @@ stage_trunc5() {
 # exon double to triple, panel precision -0.0016 to +0.0049 with no consistent sign (the rewrite also adds new unannotated chains).
 # Not a default until a rule removes those. $OUT.gtf is never changed. RUSTLE_SHORTEXONS_KEEP=1 keeps the rewritten BAM.
 stage_shortexons() {
+  # tables under PREFIX.shortexons.side.*: PREFIX.shortexons.reads.tsv means "PREFIX.gtf was assembled with the repair" (audit 2026-12-07)
   [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] shortexons needs --bam and --fasta" >&2; exit 2; }
   local d="$OUT.shortexons.d"; mkdir -p "$d"
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/short_exons.py" "$BAM" "$FASTA" "$d/reads.bam" "$OUT.shortexons" "$THREADS" > "$OUT.shortexons.log" 2>&1 \
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/short_exons.py" "$BAM" "$FASTA" "$d/reads.bam" "$OUT.shortexons.side" "$THREADS" > "$OUT.shortexons.log" 2>&1 \
     && RUSTLE_SHORTEXONS=0 bash "$0" assemble --bam "$d/reads.bam" --fasta "$FASTA" --out "$d/run" --threads "$THREADS" --bin "$BIN" > "$OUT.shortexons.assemble.log" 2>&1 \
     && [ -s "$d/run.gtf" ] \
     || { [ -n "${RUSTLE_SHORTEXONS_KEEP:-}" ] || rm -rf "${d:?}"; echo "[rustle_pipeline] shortexons failed (see $OUT.shortexons.log, $OUT.shortexons.assemble.log); $OUT.gtf is unaffected" >&2; exit 1; }
@@ -1999,7 +2000,8 @@ stage_families() {
     say "families: SD damping ${RUSTLE_SD_DAMP:-0.25} with $RUSTLE_SEDEF_BED"
   fi
   # an earlier run's copy table must not survive a run that writes none (a binary older than the copy table): assign would read it
-  rm -f "$OUT".fam.copies.{tsv,fa,regions,merged.tsv} "$OUT".fam.base.copies.{tsv,fa,regions} "$OUT.fam.sdcore.tsv"
+  rm -f "$OUT".fam.copies.{tsv,fa,regions,merged.tsv} "$OUT".fam.base.copies.{tsv,fa,regions} "$OUT.fam.sdcore.tsv" \
+        "$OUT.fam.strict.copies.tsv" "$OUT.fam.tier97.copies.tsv" "$OUT".proteins.pf.*
   # threads: JOB_THREADS (the all-vs-all is ~98% of this stage; A119b 72 threads 410 s, the same families as 12 threads, 2026-11-09)
   local fth=$MM_THREADS
   famreps_start $((fth / 2)); [ -z "$RP_FAMREPS_BG" ] || fth=$((fth - fth / 2))
@@ -2146,12 +2148,16 @@ stage_o2() {
   done
   # removed whatever happens below (audit 2026-12-03: with the extension off or failed, the files of an earlier run stayed)
   rm -f "$OUT.o2.gtf" "$OUT.o2.em.tsv" "$OUT.o2.shares.tsv.gz" "$OUT.o2.primary.gtf" "$OUT.o2.tied.gtf" "$OUT.o2.layers.tsv" \
-        "$OUT.o2.sequences.tsv" "$OUT.o2.psv.tsv" "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv"
+        "$OUT.o2.sequences.tsv" "$OUT.o2.psv.tsv" "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv" \
+        "$OUT.o2.merged_counts.tsv" "$OUT.o2.clusters.tsv" "$OUT.o2.cluster_loci.tsv" "$OUT.o2.sequences.editing.tsv" "$OUT.o2.sequences.skipped.tsv"
   if [ "$ext" = 1 ]; then
     local tab=$OUT.molecules.tsv; [ -s "$tab" ] || tab=$BAM.as_table.tsv
+    local o2sh=() o2ca=() o2pl=() o2ti=()   # optional paths as arrays: a prefix with a space stays one word
+    [ "${RUSTLE_O2_SHARES:-0}" != 1 ] || [ "${RUSTLE_O2_EM_WEIGHT:-1}" = 0 ] || o2sh=(--shares "$OUT.o2.shares.tsv.gz")
+    [ "${RUSTLE_O2_SEQUENCES_CACHE:-1}" = 0 ] || o2ca=(--cache "$OUT.o2.sequences.cache")
     if ! ( RUSTLE_MULTICOPY_EQ=${RUSTLE_MULTICOPY_EQ:-0} stage_multicopy ); then
       say "o2: the multi-copy extension FAILED (see $OUT.multicopy.log); the report is on $OUT.gtf"; ext=0
-    elif ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/em_filter.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.o2.tmp" --min-em "${RUSTLE_O2_MIN_EM:-1}" $([ "${RUSTLE_O2_DROP:-0}" = 1 ] || echo --label) $([ "${RUSTLE_O2_EM_WEIGHT:-1}" = 0 ] || echo --weighted "${RUSTLE_O2_EM_WEIGHT:-1}") $([ "${RUSTLE_O2_SHARES:-0}" != 1 ] || [ "${RUSTLE_O2_EM_WEIGHT:-1}" = 0 ] || echo --shares "$OUT.o2.shares.tsv.gz") --ties "$OUT.o2.ties.tsv.gz" --threads "$JOB_THREADS" > "$OUT.o2.em.log" 2>&1; then
+    elif ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/em_filter.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.o2.tmp" --min-em "${RUSTLE_O2_MIN_EM:-1}" $([ "${RUSTLE_O2_DROP:-0}" = 1 ] || echo --label) $([ "${RUSTLE_O2_EM_WEIGHT:-1}" = 0 ] || echo --weighted "${RUSTLE_O2_EM_WEIGHT:-1}") ${o2sh[@]+"${o2sh[@]}"} --ties "$OUT.o2.ties.tsv.gz" --threads "$JOB_THREADS" > "$OUT.o2.em.log" 2>&1; then
       say "o2: the provenance test FAILED (see $OUT.o2.em.log); the report is on $OUT.gtf"; rm -f "$OUT.o2.tmp".*; ext=0
     else
       mv -f "$OUT.o2.tmp.gtf" "$OUT.o2.gtf"; mv -f "$OUT.o2.tmp.em.tsv" "$OUT.o2.em.tsv"
@@ -2165,7 +2171,7 @@ stage_o2() {
       rm -f "$OUT.o2.sequences.tsv"
       if [ "${RUSTLE_O2_SEQUENCES:-0}" = 1 ]; then
         if [ ! -s "${FASTA:-}" ]; then say "o2: RUSTLE_O2_SEQUENCES needs --fasta; skipped"
-        elif ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/recurrence_test.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$FASTA" "$OUT.o2.sequences.tsv" --threads "$JOB_THREADS" $([ "${RUSTLE_O2_SEQUENCES_CACHE:-1}" = 0 ] || echo --cache "$OUT.o2.sequences.cache") --editing "${RUSTLE_O2_EDITING:-2}" --ties "$OUT.o2.ties.tsv.gz" > "$OUT.o2.sequences.log" 2>&1; then
+        elif ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/recurrence_test.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$FASTA" "$OUT.o2.sequences.tsv" --threads "$JOB_THREADS" ${o2ca[@]+"${o2ca[@]}"} --editing "${RUSTLE_O2_EDITING:-2}" --ties "$OUT.o2.ties.tsv.gz" > "$OUT.o2.sequences.log" 2>&1; then
           say "o2: the sequence test FAILED (see $OUT.o2.sequences.log); the report has no tied_sequences column"; rm -f "$OUT.o2.sequences.tsv" "$OUT.o2.sequences.tsv.tmp"
         else say "o2: $(tail -1 "$OUT.o2.sequences.log" | sed 's/ -> .*//') -> $OUT.o2.sequences.tsv"; fi
       fi
@@ -2185,7 +2191,8 @@ stage_o2() {
       # of a removed copy's reads have no tie at all, so the tie classes alone cannot show them).
       rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv"
       if [ "${RUSTLE_O2_READ_CLASS:-1}" = 1 ]; then
-        if ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/read_class.py" "$OUT.o2.gtf" "$BAM" "$OUT.o2.ties.tsv.gz" "$OUT.o2" --threads "$JOB_THREADS" $({ [ -s "$OUT.placed.tsv" ] && [ -s "$OUT.placed.reads.tsv.gz" ]; } && echo --placed "$OUT.placed") > "$OUT.o2.read_class.log" 2>&1; then
+        if [ -s "$OUT.placed.tsv" ] && [ -s "$OUT.placed.reads.tsv.gz" ]; then o2pl=(--placed "$OUT.placed"); fi
+        if ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/read_class.py" "$OUT.o2.gtf" "$BAM" "$OUT.o2.ties.tsv.gz" "$OUT.o2" --threads "$JOB_THREADS" ${o2pl[@]+"${o2pl[@]}"} > "$OUT.o2.read_class.log" 2>&1; then
           say "o2: the read classes FAILED (see $OUT.o2.read_class.log); the report has no reads_shared / reads_contested columns"; rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv" "$OUT.o2.read_class".*.tmp
         else say "o2: $(tail -1 "$OUT.o2.read_class.log" | sed 's/ -> .*//') -> $OUT.o2.read_class.tsv.gz"; fi
       fi
@@ -2216,8 +2223,9 @@ stage_o2() {
       # transcripts, loci and labels, and of the near-tied reads how many each layer carries and how many nothing carries.
       case "${RUSTLE_O2_SUPPORT:-1}" in
         0) ;;
-        1) if ( stage_provenance ) > "$OUT.o2.support.log" 2>&1 \
-              && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/support_tier.py" "$OUT.o2.gtf" "$OUT.provenance.transcripts.tsv" "$OUT.o2.support.tmp" --reads "$OUT.provenance.reads.tsv.gz" $([ ! -s "$OUT.o2.ties.tsv.gz" ] || echo --ties "$OUT.o2.ties.tsv.gz") >> "$OUT.o2.support.log" 2>&1; then
+        1) [ ! -s "$OUT.o2.ties.tsv.gz" ] || o2ti=(--ties "$OUT.o2.ties.tsv.gz")
+           if ( stage_provenance ) > "$OUT.o2.support.log" 2>&1 \
+              && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/support_tier.py" "$OUT.o2.gtf" "$OUT.provenance.transcripts.tsv" "$OUT.o2.support.tmp" --reads "$OUT.provenance.reads.tsv.gz" ${o2ti[@]+"${o2ti[@]}"} >> "$OUT.o2.support.log" 2>&1; then
              mv -f "$OUT.o2.support.tmp.gtf" "$OUT.o2.gtf"; mv -f "$OUT.o2.support.tmp.primary.gtf" "$OUT.o2.primary.gtf"
              mv -f "$OUT.o2.support.tmp.tied.gtf" "$OUT.o2.tied.gtf"; mv -f "$OUT.o2.support.tmp.layers.tsv" "$OUT.o2.layers.tsv"; rm -f "$OUT.o2.support.tmp".*
              say "o2: $(tail -1 "$OUT.o2.support.log" | sed 's/ -> .*//') (attributes support, primary_reads, layer in $OUT.o2.gtf; layers $OUT.o2.primary.gtf, $OUT.o2.tied.gtf; summary $OUT.o2.layers.tsv)"
@@ -2603,6 +2611,8 @@ stage_assign_fam() {
 merged_env() {
   printf 'bam=%s\nfasta=%s\nthreads=%s\nseed_sec=%s\nbridge=%s\n' "$(readlink -f "$BAM")" "$(readlink -f "$FASTA")" "$THREADS" \
     "$([ "$SEED_POOL" = primary ] && echo 0 || echo 1)" "$BRIDGE_MODE"
+  # audit 2026-12-07: the paths alone did not notice a BAM or FASTA replaced under the same name; every stage said SKIPPED
+  stat -L -c 'bam_stat %s %Y' "$BAM" 2>/dev/null || true; stat -L -c 'fasta_stat %s %Y' "$FASTA" 2>/dev/null || true
   if [ "$SEED_POOL" = all ]; then printf 'seed_pool=all\n'; fi
   if [ "$SEED_POOL" = own ]; then printf 'seed_pool=own mapq=%s ratio=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}" "$RP_OWN_RATIO"; fi
   if [ "${RP_ASM_OWN:-0}" = 1 ]; then printf 'seed_pool_main=own mapq=%s ratio=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}" "$RP_OWN_RATIO"; fi
@@ -2773,6 +2783,13 @@ stage_all() {
     elif [ -z "$INDEX" ]; then INDEX=$(index_path); plan+=(index:"$INDEX"); args+=(--index "$INDEX"); fi
     plan+=(flag:"$OUT.flag.missing_copy.tsv")
   fi
+  # audit 2026-12-07: candidates reads the index, so it is resolved without `flag` too and its step comes before candidates
+  if [ "$CANDIDATES" = 1 ]; then
+    if [ -z "$INDEX" ]; then INDEX=$(index_path); plan+=(index:"$INDEX"); args+=(--index "$INDEX"); fi
+    if [[ " ${plan[*]} " == *" index:"* ]]; then
+      local it np=(); for it in "${plan[@]}"; do case "$it" in index:*) ;; candidates:*) np+=(index:"$INDEX" "$it") ;; *) np+=("$it") ;; esac; done; plan=("${np[@]}")
+    fi
+  fi
   local v; for v in "$FROM_STAGE" "$TO_STAGE"; do   # a misspelled --to ran every stage, a misspelled --from none
     [ -z "$v" ] || [[ " ${plan[*]%%:*} " == *" $v "* ]] || { echo "[rustle_pipeline] --from/--to '$v' is not a stage of this run (${plan[*]%%:*})" >&2; exit 2; }
   done
@@ -2891,7 +2908,9 @@ stage_all() {
     [ -z "$side_pid" ] && [ "$LOW_MEM" = 0 ] && [ -s "$OUT.gtf" ] || return 0
     ( all_earlyends; all_capstarts; all_layers_wait; all_oneread ) 2> "$OUT.side.bg.err" & side_pid=$!
   }
-  all_side_wait() { [ -n "$side_pid" ] || return 0; wait "$side_pid" || true; side_pid=""; cat "$OUT.side.bg.err" >&2; rm -f "$OUT.side.bg.err"; }
+  all_side_wait() { [ -n "$side_pid" ] || return 0; local rc=0; wait "$side_pid" || rc=$?; side_pid=""; cat "$OUT.side.bg.err" >&2; rm -f "$OUT.side.bg.err"
+    # audit 2026-12-07: its steps only warn, so non-zero means the layered assembly was killed (all_layers_wait): not "done"
+    [ "$rc" = 0 ] || { all_bg_stop; say "all: FAILED, the layered assembly did not finish (no $OUT.final.gtf); rerun"; exit 1; }; }
   for item in "${plan[@]}"; do
     st=${item%%:*}; prod=${item#*:}; env_now=$(stage_all_env "$st")
     case "$st" in index|assemble) ;; *) all_side_start ;; esac

@@ -14,6 +14,8 @@ OUT.tsv.gz, one row per (read, locus):
             with its own gap, which is above 0 (and can be above 10) when a secondary scores higher (since 2026-12-03, table
             v3; before, every primary was written as 0 and so counted as an exact tie)
   best_ms   the read's best `ms` over all its alignments (from the score table)
+  primary   1 = the read's primary alignment is on this locus, else 0 (table v4, audit 2026-12-07: without it a reader
+            could not tell which row a read counts at; readers take the first columns they need, so more may follow)
 OUT.tsv.gz.placed.tsv: per locus, the reads with NO second alignment in the band, i.e. placed there without question.
 The first line of OUT.tsv.gz is a comment naming the three inputs with size and time; a table whose inputs changed is
 not used. Only reads with a rival in the band are listed: the others are in the `placed` counts."""
@@ -25,8 +27,8 @@ def stamp(*paths):
     """path, size and time of each input: what a cached product is checked against"""
     return [[os.path.abspath(p), os.path.getsize(p), int(os.path.getmtime(p))] for p in paths]
 
-def signature(gtf, bam, tab):    # v2 = loci by the union of their exons (row 1994); v3 = junction-first locus (eq_classes.pick_locus) and the primary's own gap; a table made under another rule is rebuilt
-    return stamp(gtf, bam, tab) + ['ms', 10, ('v1' if os.environ.get('RUSTLE_LOCUS_EXON_UNION', '1') == '0' else 'v3') + ('' if os.environ.get('RUSTLE_LOCUS_BY_JUNCTIONS', '1') != '0' else '-bases')]
+def signature(gtf, bam, tab):    # v2 = loci by the union of their exons (row 1994); v3 = junction-first locus (eq_classes.pick_locus) and the primary's own gap; v4 = column `primary`; a table made under another rule is rebuilt
+    return stamp(gtf, bam, tab) + ['ms', 10, ('v1' if os.environ.get('RUSTLE_LOCUS_EXON_UNION', '1') == '0' else 'v4') + ('' if os.environ.get('RUSTLE_LOCUS_BY_JUNCTIONS', '1') != '0' else '-bases')]
 
 def check_table(tab, bam):
     """stop when the score table was made from another BAM (its header records the BAM's size): the scores of another BAM give
@@ -42,10 +44,11 @@ def windows(bam):
     return [(c, lo, min(lo + WINDOW, n)) for c, n in zip(B.references, B.lengths) for lo in range(0, n, WINDOW)]
 
 def scan(job):
-    """as eq_classes.scan, with every candidate in the band kept together with its ms gap: -> placed, [(read, locus, gap)]"""
+    """as eq_classes.scan, with every candidate in the band kept together with its ms gap: -> placed, [(read, locus, gap)],
+    {(read, locus) of the primaries listed}"""
     import pysam
     contig, lo, hi = job
-    placed, pairs = collections.Counter(), []
+    placed, pairs, prim = collections.Counter(), [], set()
     idx = {s: ([x for x, _, _ in E.G_GEX[(contig, s)]], max(b - x for x, b, _ in E.G_GEX[(contig, s)])) for s in "+-" if (contig, s) in E.G_GEX}
     for r in pysam.AlignmentFile(E.G_BAM).fetch(contig, lo, hi):
         if r.is_unmapped or r.is_supplementary or r.reference_start < lo: continue      # it starts in an earlier window
@@ -57,8 +60,12 @@ def scan(job):
         ov = E.overlap_genes([(x + 1, b) for x, b in r.get_blocks()], E.G_GEX[(contig, s)], *idx[s]) if s in idx else None
         g = E.pick_locus(r, ov) if ov else E.OUTSIDE
         if best is None: placed[g] += 1
-        else: pairs.append((r.query_name, g, max(0, best - r.get_tag(E.G_TAG)) if r.is_secondary or r.has_tag(E.G_TAG) else 0))
-    return placed, pairs
+        else:
+            pairs.append((r.query_name, g, max(0, best - r.get_tag(E.G_TAG)) if r.is_secondary or r.has_tag(E.G_TAG) else 0))
+            if not r.is_secondary: prim.add((r.query_name, g))
+    return placed, pairs, prim
+
+PRIM = set()     # (read, locus) of the primaries of the last scan or table read: the column `primary`
 
 def compute(gtf, bam, tab, threads=8):
     """-> meta (loci), placed {locus: n}, pairs [(read, locus, gap)] in BAM order, best {read: best ms}"""
@@ -67,14 +74,14 @@ def compute(gtf, bam, tab, threads=8):
     E.G_FLOOR = E.floor_fn(10); E.G_BAM, E.G_TAG, E.G_TIES = bam, 'ms', E.load_ties(tab, E.G_FLOOR, 'ms')
     with multiprocessing.get_context('fork').Pool(threads) as pool:
         res = pool.map(scan, windows(bam), chunksize=1)
-    placed = collections.Counter(); pairs = []
-    for pl, pr in res: placed.update(pl); pairs += pr
+    placed = collections.Counter(); pairs = []; PRIM.clear()
+    for pl, pr, pm in res: placed.update(pl); pairs += pr; PRIM.update(pm)
     return meta, placed, pairs, E.G_TIES
 
 def write(path, sig, placed, pairs, best):
     with gzip.open(path + '.tmp', 'wt', compresslevel=3) as w:
-        w.write('#tie_table\t' + json.dumps(sig) + '\n'); w.write('read\tlocus\tgap\tbest_ms\n')
-        for q, g, gap in pairs: w.write(f'{q}\t{g}\t{gap}\t{best[q]}\n')
+        w.write('#tie_table\t' + json.dumps(sig) + '\n'); w.write('read\tlocus\tgap\tbest_ms\tprimary\n')
+        for q, g, gap in pairs: w.write(f'{q}\t{g}\t{gap}\t{best[q]}\t{int((q, g) in PRIM)}\n')
     with open(path + '.placed.tsv.tmp', 'w') as w:
         w.write('locus\treads_placed_alone\n'); w.writelines(f'{g}\t{n}\n' for g, n in sorted(placed.items()))
     os.replace(path + '.placed.tsv.tmp', path + '.placed.tsv'); os.replace(path + '.tmp', path)
@@ -82,17 +89,19 @@ def write(path, sig, placed, pairs, best):
 def read(path, sig):
     """-> placed, pairs, best when the table was made from the same inputs, else None"""
     if not (path and os.path.exists(path) and os.path.exists(path + '.placed.tsv')): return None
-    placed = collections.Counter(); pairs = []; best = {}
+    placed = collections.Counter(); pairs = []; best = {}; prim = set()
     with gzip.open(path, 'rt') as f:
         head = f.readline().rstrip('\n').split('\t')
         if head[0] != '#tie_table' or json.loads(head[1]) != sig: return None
         f.readline()
         for l in f:
-            q, g, gap, b = l.rstrip('\n').split('\t'); pairs.append((q, g, int(gap))); best[q] = int(b)
+            q, g, gap, b, p = l.rstrip('\n').split('\t'); pairs.append((q, g, int(gap))); best[q] = int(b)
+            if p == '1': prim.add((q, g))
     with open(path + '.placed.tsv') as f:
         f.readline()
         for l in f:
             g, n = l.rstrip('\n').split('\t'); placed[g] = int(n)
+    PRIM.clear(); PRIM.update(prim)
     return placed, pairs, best
 
 def get(gtf, bam, tab, threads=8, ties=None):
@@ -138,8 +147,8 @@ def selftest():
     assert [sorted(v) for v in lo.values()] == [['A', 'B', 'C']] and [sorted(v) for v in rd.values()] == [['r1', 'r2']], (lo, rd)   # a near tie (gap 4) and `outside` join nothing
     d = tempfile.mkdtemp(); p = os.path.join(d, 't.tsv.gz'); sig = [['a', 1, 2], 'ms', 10, 'v1']
     placed = collections.Counter({'G1': 7, 'outside': 2}); pairs = [('r1', 'G1', 0), ('r1', 'G2', 0), ('r2', 'G1', 0), ('r2', 'outside', 5)]; best = {'r1': 900, 'r2': 450}
-    write(p, sig, placed, pairs, best)
-    assert read(p, sig) == (placed, pairs, best)
+    PRIM.clear(); PRIM.add(('r2', 'G1')); write(p, sig, placed, pairs, best); PRIM.clear()
+    assert read(p, sig) == (placed, pairs, best) and PRIM == {('r2', 'G1')}      # the primary column survives the round trip
     assert read(p, [['a', 1, 3], 'ms', 10, 'v1']) is None and read(os.path.join(d, 'none.gz'), sig) is None
     bam = os.path.join(d, 'x.bam'); open(bam, 'wb').write(b'12345'); tab = os.path.join(d, 't.tsv')
     open(tab, 'w').write('#as_table\tbam=/x.bam\tbam_bytes=5\trecords=1\n'); check_table(tab, bam)
@@ -172,7 +181,7 @@ def selftest():
     keepw, WINDOW = WINDOW, 2000
     assert windows(wb) == [('c', 0, 2000), ('c', 2000, 4000), ('c', 4000, 5000)]
     E.G_GEX, E.G_BAM, E.G_TAG, E.G_TIES, E.G_FLOOR = {}, wb, 'ms', {}, E.floor_fn(10)
-    assert [sum(scan(j)[0].values()) for j in windows(wb)] == [2, 1, 1]      # the read at 1990 reaches into the second window and is counted in the first only
+    assert [sum(scan(j)[0].values()) for j in windows(wb)] == [2, 1, 1] and scan(windows(wb)[0])[2] == set()      # the read at 1990 reaches into the second window and is counted in the first only
     WINDOW = keepw
     print('tie_table selftest ok')
 

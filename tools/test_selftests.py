@@ -8,6 +8,7 @@ TOOLS = ["locus_reps", "piece_merge", "piece_attach", "reps_table", "gtf_ptc", "
          # audit 2026-12-03: these had a selftest that nothing ran
          "member_discovery", "one_read_loci", "end_choice", "placed_sequences", "partial_counts", "unspliced_relatives", "copy_verdicts",
          "relative_links", "orient_reads", "unspliced_members",
+         "merged_counts", "copy_label", "transcript_proteins", "ranked_list", "env_switches",      # audit 2026-12-07: default products, selftests ran nowhere
          # the steps of stage `o2` that live under bench/ (audit 2026-12-03: default steps of `all`, their selftests ran nowhere)
          "../bench/o2_families/em_filter", "../bench/o2_families/support_tier", "../bench/o2_families/recurrence_test",
          "../bench/o2_families/pool_bam", "../bench/o2_truth/psv_labels",

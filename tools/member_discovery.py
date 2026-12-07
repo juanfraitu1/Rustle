@@ -74,7 +74,7 @@ G = {}
 def _locus(r, c, gex, idx, E, overlap_genes):
     s = E.tx_strand(r); bl = r.get_blocks()
     ov = overlap_genes([(a + 1, b) for a, b in bl], gex[(c, s)], *idx[s]) if s in idx else None
-    return (max(ov, key=lambda k: (ov[k], k)) if ov else OUTSIDE), s, bl
+    return (E.pick_locus(r, ov) if ov else OUTSIDE), s, bl     # the tie table's rule (audit 2026-12-07: was bases alone)
 
 def _open(c):
     import pysam, bisect

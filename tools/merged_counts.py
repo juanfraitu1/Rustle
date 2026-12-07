@@ -19,17 +19,20 @@ join: one column of reads per sample over the rows with named = yes; a row a sam
 import sys, os, re, gzip, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gtf_names
+import eq_classes as E
 GID = re.compile(r'gene_id "([^"]+)"')
 
 def locus_names(gtf, annot):
     """{locus: gene name} for the loci with an annotated gene on their strand"""
     _, genes, gex = gtf_names.load_annot(annot)
     idx = {k: ([s for s, _, _ in v], max(e - s for s, e, _ in v)) for k, v in gex.items()}; ov = collections.defaultdict(collections.Counter)
+    ex = collections.defaultdict(set)                               # the locus's exons once each: an exon in three transcripts is not three exons (audit 2026-12-07)
     for l in gtf_names.opn(gtf):
         f = l.split('\t')
-        if len(f) > 8 and f[2] == 'exon':
-            for st in ((f[6],) if f[6] in '+-' else '+-'):
-                if (f[0], st) in gex: ov[GID.search(f[8]).group(1)].update(gtf_names.overlap_genes([(int(f[3]), int(f[4]))], gex[(f[0], st)], *idx[(f[0], st)]))
+        if len(f) > 8 and f[2] == 'exon': ex[(GID.search(f[8]).group(1), f[0], f[6])].add((int(f[3]), int(f[4])))
+    for (g, c, s), e in ex.items():
+        for st in ((s,) if s in '+-' else '+-'):
+            if (c, st) in gex: ov[g].update(gtf_names.overlap_genes(E.merge_exons(sorted(e)), gex[(c, st)], *idx[(c, st)]))
     return {l: genes[max(sorted(c), key=c.get)][1] for l, c in ov.items() if c}
 
 def table(gtf, ties, classes, out, annot=None):
@@ -47,14 +50,22 @@ def table(gtf, ties, classes, out, annot=None):
         if f[0] == 'read': continue
         seen.add(f[0]); ls = real(f[2]) + real(f[3])
         if ls: add(ls, 1, bool(real(f[4])))
-    R = collections.defaultdict(set)                                # reads of the tie table with one locus only (no class)
+    # reads of the tie table without a class count at the locus of their primary (column `primary`, table v4; audit 2026-12-07:
+    # before, a read whose primary is on no locus was counted at its secondary's). A table without the column: the old rule.
+    R = collections.defaultdict(set); P = {}; v4 = False
     for l in gzip.open(ties, 'rt'):
-        if l[0] != '#' and not l.startswith('read\t'):
-            r, loc = l.split('\t')[:2]
-            if r not in seen and loc != 'outside': R[r].add(loc)
-    lost = sum(len(v) > 1 for v in R.values())
-    for v in R.values():
-        if len(v) == 1: add(list(v), 1, 0)
+        if l.startswith('read\t'): v4 = 'primary' in l.rstrip('\n').split('\t')
+        elif l[0] != '#':
+            f = l.rstrip('\n').split('\t'); r, loc = f[:2]
+            if r in seen: continue
+            if v4 and f[4] == '1': P[r] = loc
+            if loc != 'outside': R[r].add(loc)
+    lost = 0
+    for r, v in R.items():
+        if v4:
+            if P.get(r, 'outside') != 'outside': add([P[r]], 1, 0)
+        elif len(v) == 1: add(list(v), 1, 0)
+        else: lost += 1
     if not all(x in loci for v in rows.values() for x in v[2]): sys.exit(f'merged_counts: {ties} names loci that {gtf} lacks: give the GTF the tie table was made from')
     with open(out + '.tmp', 'w') as w:
         w.write('feature\tgenes\treads\treads_contested\tloci\tnamed\n')
@@ -88,6 +99,16 @@ def selftest():
     assert rows['B'] == ['1', '3', '0', 'L2,L3', 'yes'] and rows['L4'] == ['1', '2', '0', 'L4', 'no'], rows            # two loci of one gene; unnamed locus
     table(g, t, c, o + '2'); assert 'L1--L2\t2\t1\t0' in open(o + '2').read() and '\tyes\n' not in open(o + '2').read()
     join(o + '.j', [f'x={o}', f'y={o}']); assert open(o + '.j').read() == 'feature\tx\ty\nA\t6\t6\nA--B\t1\t1\nB\t3\t3\n'
+    # audit 2026-12-07: a table with the column `primary`. rX's primary is on no locus (its secondary on L4): counted nowhere;
+    # rY's primary is on L1, a better secondary on L4: counted at L1, not dropped
+    with gzip.open(t, 'wt') as w: w.write('#x\nread\tlocus\tgap\tbest_ms\tprimary\nrX\toutside\t0\t9\t1\nrX\tL4\t7\t9\t0\nrY\tL1\t15\t9\t1\nrY\tL4\t0\t9\t0\n')
+    with gzip.open(c, 'wt') as w: w.write('read\tclass\tprimary_locus\tidentical_loci\tdifferent_loci\n')
+    table(g, t, c, o + '3'); rows = {l.split('\t')[0]: l.rstrip('\n').split('\t')[1:] for l in open(o + '3')}
+    assert rows['L1'][1] == '6' and rows['L4'][1] == '1', rows
+    # a locus is named by its exon union: a 100-base exon in three transcripts (gene A) does not outweigh one 250-base exon (gene B)
+    open(g, 'w').write('c\tx\ttranscript\t100\t1249\t.\t+\t.\tgene_id "L";\n' + ''.join(ex('c', 100, 199, 'L').replace('L.1', f'L.{i}') for i in range(3)) + ex('c', 1000, 1249, 'L'))
+    open(a, 'w').write(''.join(f'c\ta\texon\t{s}\t{e}\t.\t+\t.\tgene_id "{n}"; gene_name "{n}"; transcript_id "{n}.t";\n' for n, s, e in (('A', 100, 199), ('B', 1000, 1249))))
+    assert locus_names(g, a) == {'L': 'B'}, locus_names(g, a)
     print('merged_counts selftest ok')
 
 if __name__ == '__main__':

@@ -178,5 +178,31 @@ def main(argv):
     return 0
 
 
+def selftest():
+    import os, tempfile
+    d = tempfile.mkdtemp(); F, R, O, T0, T1 = (os.path.join(d, x) for x in ('f.gtf', 'r.gtf', 'o.gtf', 't0.tsv', 't1.tsv'))
+    def tx(tid, exons, attr):
+        a = f'gene_id "g"; transcript_id "{tid}";'
+        return f'c\tx\ttranscript\t{exons[0][0]}\t{exons[-1][1]}\t.\t+\t.\t{a} {attr}\n' + ''.join(f'c\tx\texon\t{s}\t{e}\t.\t+\t.\t{a}\n' for s, e in exons)
+    A, B, C, D = [(1, 10), (21, 30)], [(1, 10), (41, 50)], [(1, 10), (61, 70)], [(1, 10), (81, 90)]
+    open(F, 'w').write(tx('a', A, 'reads "2";') + tx('b', B, 'reads "9";'))
+    open(R, 'w').write(tx('r1', A, 'oneread_score "0.9";') + tx('r2', C, 'oneread_score "0.2";') + tx('r3', D, 'oneread_score "0.7";'))
+    row = lambda tid, ex, n, rule: f'{tid}\tc\t+\t{",".join(f"{s}-{e}" for s, e in ex)}\t{n}\t{rule}\n'
+    E_ = [(1, 10), (101, 110)]
+    open(T0, 'w').write('transcript\tcontig\tstrand\texons\treads\trule\n' + row('d0', C, 5, 'x') + row('d1', E_, 3, 'low') + row('mono', [(1, 10)], 8, 'x'))
+    open(T1, 'w').write(row('d2', E_, 7, 'f1') + row('d3', [(1, 10), (121, 130)], 1, 'f1'))
+    assert main([F, R, O, '--sensitive-share', '0.5', '--tail-tables', T0 + ',' + T1]) == 0
+    got = [(TID.search(l).group(1), re.search(r'list_tier "(\d)"; list_rank "(\d+)";( list_sensitive)?', l).groups()) for l in open(O) if '\ttranscript\t' in l]
+    # tier 1 by reads; tier 2 = chains tier 1 lacks, by score, the best half sensitive; tier 3 = table chains no tier holds,
+    # the first table wins a chain, single exons are left out
+    assert got == [('b', ('1', '1', ' list_sensitive')), ('a', ('1', '2', ' list_sensitive')), ('r3', ('2', '3', ' list_sensitive')), ('r2', ('2', '4', None)),
+                   ('d1.tail', ('3', '5', None)), ('d3.tail.f1', ('3', '6', None))], got
+    assert main([F, R, O, '--sensitive-share', '2']) == 2 and main([F, R]) == 2
+    print('ranked_list selftest ok')
+
+
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))
+    if sys.argv[1:] == ['--selftest']:
+        selftest()
+    else:
+        sys.exit(main(sys.argv[1:]))

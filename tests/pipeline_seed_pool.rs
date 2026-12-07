@@ -358,8 +358,12 @@ fn merged_env_for(pool: &str, ratio: &str, contig: &str) -> String {
     let dir = case_dir("merged_env");
     std::fs::create_dir_all(&dir).unwrap();
     let (bam, fasta) = (dir.join("reads.bam"), dir.join("g.fa"));
-    std::fs::write(&bam, "").unwrap();
-    std::fs::write(&fasta, "").unwrap();
+    // written once: the key holds the inputs' time (audit 2026-12-07), and two keys of one test are compared
+    for f in [&bam, &fasta] {
+        if !f.exists() {
+            std::fs::write(f, "").unwrap();
+        }
+    }
     let script = format!(
         "set -euo pipefail\nBAM=$1; FASTA=$2; THREADS=4; SEED_POOL=$3; SEED_RATIO=$4; CONTIG=$5; BRIDGE_MODE=f1v2\n{}\nmerged_env\n",
         merged_env_block()
@@ -381,9 +385,14 @@ fn merged_env_for(pool: &str, ratio: &str, contig: &str) -> String {
 
 #[test]
 fn the_merged_resume_key_of_the_default_and_of_primary_is_unchanged() {
-    // byte for byte what the driver wrote before the switch, so a finished `merged` run is still recognised
-    assert_eq!(merged_env("good", "0.98"), "bam=<dir>/reads.bam\nfasta=<dir>/g.fa\nthreads=4\nseed_sec=1\nbridge=f1v2\n");
-    assert_eq!(merged_env("primary", "0.98"), "bam=<dir>/reads.bam\nfasta=<dir>/g.fa\nthreads=4\nseed_sec=0\nbridge=f1v2\n");
+    // the lines the driver wrote before the switch, then (audit 2026-12-07) the size and time of both inputs: a BAM or FASTA
+    // replaced under the same path must not be taken for the one a finished run read
+    for (pool, sec) in [("good", 1), ("primary", 0)] {
+        let k = merged_env(pool, "0.98");
+        let head = format!("bam=<dir>/reads.bam\nfasta=<dir>/g.fa\nthreads=4\nseed_sec={sec}\nbridge=f1v2\n");
+        let rest: Vec<&str> = k.strip_prefix(head.as_str()).unwrap_or_else(|| panic!("{k}")).lines().collect();
+        assert!(rest.len() == 2 && rest[0].starts_with("bam_stat 0 ") && rest[1].starts_with("fasta_stat 0 "), "{k}");
+    }
 }
 
 #[test]

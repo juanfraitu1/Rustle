@@ -4388,7 +4388,7 @@ fn gtf_attr_digits(attrs: &str, key: &str) -> Option<u64> {
 /// contigs equals the per-contig calls concatenated. Also returns the number of multi-exon transcripts.
 /// `RUSTLE_SHARED_CATALOG=1`: per-sample assign on a catalog built from pooled samples (zero-read copies allowed).
 fn shared_catalog() -> bool {
-    matches!(std::env::var("RUSTLE_SHARED_CATALOG"), Ok(v) if v == "1")
+    rustle::env_on("RUSTLE_SHARED_CATALOG")
 }
 
 fn subchain_flags(
@@ -9041,9 +9041,7 @@ fn main() -> Result<()> {
             let iso = if matches!(std::env::var("RUSTLE_GATE_CENSUS"), Ok(v) if v != "0" && !v.is_empty())
             {
                 let use_rs = matches!(std::env::var("RUSTLE_READ_STRAND"), Ok(v) if v != "0" && !v.is_empty());
-                let margin: f64 = std::env::var("RUSTLE_READ_STRAND_MARGIN")
-                    .ok()
-                    .and_then(|v| v.parse().ok())
+                let margin: f64 = rustle::env_opt("RUSTLE_READ_STRAND_MARGIN")
                     .unwrap_or(0.90);
                 let (iso, c) = assemble_gate_census(&skeletons, &genome, &cfg.gate, use_rs, margin);
                 eprintln!(

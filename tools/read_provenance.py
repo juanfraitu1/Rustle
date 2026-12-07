@@ -85,7 +85,7 @@ def contig_index(txs):
     for s in '+-.':
         chain = {}; junc = set(); has = collections.defaultdict(set); mono = []; exons = []; info = {}
         for t, st, g, rd, lab, e, ch in txs:
-            if st != s: continue
+            if st != s and not (st == '.' and s != '.'): continue      # a model without a strand is in both strands' index (audit 2026-12-07: a read is never '.')
             info[t] = (g, lab, ch)
             if ch:
                 chain.setdefault(ch, []).append(t); junc.update(ch)     # a list: T and T.a3 (end_choice.py) share one chain

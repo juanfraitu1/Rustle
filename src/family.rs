@@ -52,15 +52,11 @@ pub mod arms {
         impl GenomeRepParams {
             pub fn from_env() -> Self {
                 let mut p = Self::default();
-                if let Ok(v) = std::env::var("RUSTLE_GENOME_MIN_IDENTITY") {
-                    if let Ok(x) = v.parse() {
-                        p.min_identity = x;
-                    }
+                if let Some(x) = crate::env_opt("RUSTLE_GENOME_MIN_IDENTITY") {
+                    p.min_identity = x;
                 }
-                if let Ok(v) = std::env::var("RUSTLE_GENOME_MIN_BLOCK") {
-                    if let Ok(x) = v.parse() {
-                        p.min_block = x;
-                    }
+                if let Some(x) = crate::env_opt("RUSTLE_GENOME_MIN_BLOCK") {
+                    p.min_block = x;
                 }
                 if let Ok(v) = std::env::var("RUSTLE_MINIMAP2") {
                     p.minimap2 = v;
@@ -11190,9 +11186,7 @@ pub mod arms {
 
         /// `RUSTLE_SD_ISOFORM_K`: junction-support floor k, default [`ISOFORM_MIN_READS`].
         pub fn isoform_k() -> u64 {
-            std::env::var("RUSTLE_SD_ISOFORM_K")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            crate::env_opt("RUSTLE_SD_ISOFORM_K")
                 .unwrap_or(ISOFORM_MIN_READS)
         }
 
@@ -13757,7 +13751,7 @@ pub mod arms {
 
         /// `RUSTLE_CACHE_VERIFY=1`: re-hash every pinned payload on a hit (audit mode; see the module doc).
         pub fn verify_mode() -> bool {
-            std::env::var("RUSTLE_CACHE_VERIFY").map_or(false, |v| v == "1")
+            crate::env_on("RUSTLE_CACHE_VERIFY")
         }
 
         /// Link `src` to `dest` (a new name for the same inode) after unlinking `dest`, or copy when the two are on
@@ -22889,9 +22883,7 @@ pub mod copy_assign {
             // return the same 2-row gapped-MSA format.
             let use_mm2 = std::env::var_os("RUSTLE_PSV_MINIMAP2").is_some();
             let force_poasta = std::env::var_os("RUSTLE_PSV_POASTA").is_some();
-            let fixed_band: Option<usize> = std::env::var("RUSTLE_PSV_BAND")
-                .ok()
-                .and_then(|v| v.parse::<usize>().ok())
+            let fixed_band: Option<usize> = crate::env_opt::<usize>("RUSTLE_PSV_BAND")
                 .filter(|&w| w > 0);
             const PSV_BAND_MARGIN: usize = 1024; // slack over |len_a-len_b| for internal (length-canceling) indels
                                                  // Align each non-ref copy against the ref (the per-pair poasta DP is the dominant per-family cost — an
@@ -23121,9 +23113,7 @@ pub mod copy_assign {
             // poasta is exact but O(n^2); above this, fall back to minimap2. Overridable via `RUSTLE_POA_CAP` (set from
             // `copy_assign --poa-cap`, default 20000). Read via env var rather than a fn parameter (see the rationale at
             // `RUSTLE_SKIP_POA_DIAGNOSTIC`).
-            let poa_cap: usize = std::env::var("RUSTLE_POA_CAP")
-                .ok()
-                .and_then(|s| s.parse().ok())
+            let poa_cap: usize = crate::env_opt("RUSTLE_POA_CAP")
                 .unwrap_or(20_000);
             // The banded DP's traceback is one byte per band cell; refuse it above ~1.5 GB (a 225 kb span against a
             // 25 kb one asked for 77 GB, §6eo) and let poasta/minimap2 take the pair.
@@ -25190,9 +25180,7 @@ pub mod copy_assign {
             .collect() };
                 // PREREG row 1545 (opt-in, RUSTLE_STAR_PILOT=N): align a stride sample of N molecules first; when the
                 // pilot assigns nothing, the rest get empty observations (the no-candidate path) instead of alignments
-                let pilot_n: Option<usize> = std::env::var("RUSTLE_STAR_PILOT")
-                    .ok()
-                    .and_then(|v| v.parse().ok())
+                let pilot_n: Option<usize> = crate::env_opt("RUSTLE_STAR_PILOT")
                     .filter(|&n: &usize| n > 0 && n < reps.len());
                 let (done, n_aligned): (Vec<(usize, PerRead)>, usize) = match pilot_n {
                     None => {
@@ -28055,19 +28043,14 @@ pub mod denovo_pipeline {
         /// re-deriving why that CLI-only path was chosen.
         pub fn from_env() -> Self {
             DenovoConfig {
-                collapse_enumerate: std::env::var("RUSTLE_COLLAPSE_ENUMERATE").ok().as_deref()
-                    == Some("1"),
-                collapse_expressed: std::env::var("RUSTLE_COLLAPSE_EXPRESSED").ok().as_deref()
-                    == Some("1"),
-                dna_family_fallback: std::env::var("RUSTLE_DNA_FAMILY_FALLBACK").ok().as_deref()
-                    == Some("1"),
+                collapse_enumerate: crate::env_on("RUSTLE_COLLAPSE_ENUMERATE"),
+                collapse_expressed: crate::env_on("RUSTLE_COLLAPSE_EXPRESSED"),
+                dna_family_fallback: crate::env_on("RUSTLE_DNA_FAMILY_FALLBACK"),
                 dna_family_max_softmask: env_num("RUSTLE_DNA_FAMILY_MAX_SOFTMASK", 0.30),
                 // Readthrough/mis-chain gate SENSITIVITY toggle: RUSTLE_KEEP_READTHROUGH=1 disables both gates
                 // (readthroughs that connect copies are then NOT filtered). Default (unset) = gates ON = today.
-                filter_readthrough: std::env::var("RUSTLE_KEEP_READTHROUGH").ok().as_deref()
-                    != Some("1"),
-                mischain_salvage: std::env::var("RUSTLE_MISCHAIN_SALVAGE").ok().as_deref()
-                    == Some("1"),
+                filter_readthrough: !crate::env_on("RUSTLE_KEEP_READTHROUGH"),
+                mischain_salvage: crate::env_on("RUSTLE_MISCHAIN_SALVAGE"),
                 // Edge-core definition (docs/o1_ledger.md §6jd): LCS by default; RUSTLE_EDGE_CORE=poa restores poasta.
                 detect: DetectParams {
                     edge_core: crate::family_detect::edge_core_from_env_value(
@@ -28544,9 +28527,7 @@ pub mod denovo_pipeline {
     /// chr1+chr15: depth >= 10 separated best; depth >= 3 barely trims the span (core/span median 0.93) and a
     /// relative floor (10% of the locus max) was slightly worse.
     fn core_depth_floor() -> u32 {
-        std::env::var("RUSTLE_ER_CORE_DEPTH")
-            .ok()
-            .and_then(|v| v.parse().ok())
+        crate::env_opt("RUSTLE_ER_CORE_DEPTH")
             .unwrap_or(10)
     }
 
@@ -28665,9 +28646,7 @@ pub mod denovo_pipeline {
 
     /// Gap multiplier `k` for `locus_growth_extent` (`RUSTLE_LOCUS_GROWTH_K`, default 3.0).
     fn growth_k() -> f64 {
-        std::env::var("RUSTLE_LOCUS_GROWTH_K")
-            .ok()
-            .and_then(|v| v.parse().ok())
+        crate::env_opt("RUSTLE_LOCUS_GROWTH_K")
             .filter(|x: &f64| *x > 0.0)
             .unwrap_or(3.0)
     }
@@ -28675,9 +28654,7 @@ pub mod denovo_pipeline {
     /// Minimum crossing-read fraction for `locus_growth_extent` (`RUSTLE_LOCUS_GROWTH_MIN_FRAC`, default 0.10,
     /// reused unchanged from the already-calibrated `--min-boundary-fraction`, copy_assign.rs §6hs).
     fn growth_min_frac() -> f64 {
-        std::env::var("RUSTLE_LOCUS_GROWTH_MIN_FRAC")
-            .ok()
-            .and_then(|v| v.parse().ok())
+        crate::env_opt("RUSTLE_LOCUS_GROWTH_MIN_FRAC")
             .filter(|x: &f64| *x > 0.0)
             .unwrap_or(0.10)
     }
@@ -30512,7 +30489,7 @@ pub mod denovo_pipeline {
         // Unset = auto (2026-11-02): a region running ALONE gets cores / RUSTLE_STAR_THREADS family threads, so a heavy region running alone at the tail (the A119b chr13
         // hotspot: 9 families 4,236 s -> 1,671 s at 9, five tables identical) fans out while a full region pool stays
         // at 1 (the 57-family panel was slower at 8 x 8 x 8). `RUSTLE_FAMILY_THREADS=1` forces the sequential path.
-        let family_threads_env: Option<usize> = std::env::var("RUSTLE_FAMILY_THREADS").ok().and_then(|v| v.parse().ok());
+        let family_threads_env: Option<usize> = crate::env_opt("RUSTLE_FAMILY_THREADS");
         let _active_region = crate::family::ActiveRegionGuard::enter();
         // r1543: unset = every region fans out up to the shared star slots (`StarSlotGuard` bounds the node); the
         // 2026-11-02 "alone only" rule is kept under RUSTLE_FAMILY_SLOTS=0.
@@ -31009,7 +30986,7 @@ pub mod denovo_pipeline {
         let family_threads: usize = family_threads_env
             .unwrap_or_else(|| {
                 let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
-                let star: usize = std::env::var("RUSTLE_STAR_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(8).max(1);
+                let star: usize = crate::env_opt("RUSTLE_STAR_THREADS").unwrap_or(8).max(1);
                 // only a region running ALONE fans out: with other regions still in flight the panel was slower
                 // (555 s sequential vs 649 s with cores / (star x active), 2026-11-02)
                 if !slot_sched && crate::family::ACTIVE_REGIONS.load(std::sync::atomic::Ordering::SeqCst) > 1 {
@@ -32381,9 +32358,7 @@ pub mod denovo_pipeline {
         let union_reps = std::env::var("RUSTLE_LOCUS_EXON_UNION")
             .map(|v| v != "0" && !v.is_empty())
             .unwrap_or(false);
-        let union_floor: u32 = std::env::var("RUSTLE_LOCUS_UNION_MIN_READS")
-            .ok()
-            .and_then(|v| v.parse().ok())
+        let union_floor: u32 = crate::env_opt("RUSTLE_LOCUS_UNION_MIN_READS")
             .unwrap_or(3);
         let mut reps: Vec<DenovoTranscript> = if union_reps {
             union_locus_reps(&transcripts, &cfg.detect, &genome, union_floor)
@@ -32491,13 +32466,9 @@ pub mod denovo_pipeline {
         // Counted over the UNFILTERED name_map: the `v.len() >= 2` filter below keeps only multi-placement
         // (ambiguous) reads, which is precisely the complement of the unique mappers that are the evidence here.
         if tes_wanted {
-            let win: u64 = std::env::var("RUSTLE_TES_WINDOW")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            let win: u64 = crate::env_opt("RUSTLE_TES_WINDOW")
                 .unwrap_or(400);
-            let frac: f64 = std::env::var("RUSTLE_TES_FRAC")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            let frac: f64 = crate::env_opt("RUSTLE_TES_FRAC")
                 .unwrap_or(0.30);
             let mut n_set = 0usize;
             for (gi, ends) in &tes_ends {
@@ -32654,9 +32625,7 @@ pub mod denovo_pipeline {
     /// Kept because the same lever DOES help on the DNA/Soto-replication side, where copies are whole
     /// duplication units rather than transcripts (ARI 0.608 -> 0.698 with no WGS). Enable it there, not on RNA.
     pub(crate) fn coverage_split_floor() -> f64 {
-        std::env::var("RUSTLE_COVERAGE_SPLIT")
-            .ok()
-            .and_then(|v| v.parse().ok())
+        crate::env_opt("RUSTLE_COVERAGE_SPLIT")
             .unwrap_or(0.0)
     }
 
@@ -34242,9 +34211,7 @@ pub mod denovo_pipeline {
                 for (i, sx) in sk.iter().take(8) {
                     let sup = pooled.get(*i).copied().unwrap_or(sx.n_reads);
                     let urs = matches!(std::env::var("RUSTLE_READ_STRAND"), Ok(v) if v != "0" && !v.is_empty());
-                    let marg: f64 = std::env::var("RUSTLE_READ_STRAND_MARGIN")
-                        .ok()
-                        .and_then(|v| v.parse().ok())
+                    let marg: f64 = crate::env_opt("RUSTLE_READ_STRAND_MARGIN")
                         .unwrap_or(0.90);
                     let why = super::denovo_pipeline::denovo_assemble::gate_reject_reason(
                         sx, &genome, &cfg.gate, sup, urs, marg,
@@ -34274,9 +34241,7 @@ pub mod denovo_pipeline {
         let union_reps = std::env::var("RUSTLE_LOCUS_EXON_UNION")
             .map(|v| v != "0" && !v.is_empty())
             .unwrap_or(false);
-        let union_floor: u32 = std::env::var("RUSTLE_LOCUS_UNION_MIN_READS")
-            .ok()
-            .and_then(|v| v.parse().ok())
+        let union_floor: u32 = crate::env_opt("RUSTLE_LOCUS_UNION_MIN_READS")
             .unwrap_or(3);
         // Pooled per-locus exon sequences for `RUSTLE_SHARED_EXON_ISOFORMS` (default off). Captured HERE because
         // `transcripts` is dropped immediately below and the non-representative isoforms carry exon sequence the
@@ -34769,9 +34734,7 @@ pub mod denovo_pipeline {
             RefineParams {
                 min_identity: 0.80,
                 // `RUSTLE_ER_MIN_COVERAGE` (§6zi single-rule prereg): the coverage floor on the shorter sequence; 0.50 shipped.
-                min_coverage: std::env::var("RUSTLE_ER_MIN_COVERAGE")
-                    .ok()
-                    .and_then(|v| v.parse().ok())
+                min_coverage: crate::env_opt("RUSTLE_ER_MIN_COVERAGE")
                     .unwrap_or(0.50),
                 minimap2: std::env::var("RUSTLE_MINIMAP2")
                     .unwrap_or_else(|_| "minimap2".to_string()),
@@ -34782,9 +34745,7 @@ pub mod denovo_pipeline {
                 // Sensitive-tier identity floor. Overridable ALONE via RUSTLE_SENSITIVE_IDENTITY so the tier can
                 // be A/B'd without moving `min_identity` (which --min-identity sets for BOTH tiers). Needed to
                 // isolate the effect of any other change from this floor's own effect.
-                sensitive_identity: std::env::var("RUSTLE_SENSITIVE_IDENTITY")
-                    .ok()
-                    .and_then(|v| v.parse().ok())
+                sensitive_identity: crate::env_opt("RUSTLE_SENSITIVE_IDENTITY")
                     .unwrap_or(0.60),
                 protein_tail: false,
                 mmseqs: std::env::var("RUSTLE_MMSEQS").unwrap_or_else(|_| "mmseqs".to_string()),
@@ -36842,9 +36803,7 @@ pub mod denovo_pipeline {
     /// own exons are always kept. Exists because register 303's refutation of the plain union was driven by
     /// exons seen in exactly ONE transcript -- 63.5% of what the union adds.
     fn union_min_tx() -> u32 {
-        std::env::var("RUSTLE_LOCUS_UNION_MIN_TX")
-            .ok()
-            .and_then(|v| v.parse().ok())
+        crate::env_opt("RUSTLE_LOCUS_UNION_MIN_TX")
             .unwrap_or(0)
     }
 
@@ -37128,9 +37087,7 @@ pub mod denovo_pipeline {
         //    MIN_COUNT there measures ISOFORM MULTIPLICITY, not exon independence. Every MIN_COUNT figure ever
         //    quoted under ISOFORMS=1 is void as a statement about independent exons (it remains valid as the
         //    partition COST above, which is what actually kills the axis).
-        let min_shared: usize = std::env::var("RUSTLE_SHARED_EXON_MIN_COUNT")
-            .ok()
-            .and_then(|v| v.parse().ok())
+        let min_shared: usize = crate::env_opt("RUSTLE_SHARED_EXON_MIN_COUNT")
             .unwrap_or(1);
         let mut support: std::collections::BTreeMap<(usize, usize), usize> =
             std::collections::BTreeMap::new();
@@ -37226,9 +37183,7 @@ pub mod denovo_pipeline {
     /// exons for each locus instead of only the representative's. See `shared_exon_edges_pooled`.
     /// Threshold for the genome-anchored repeat-hub veto. `RUSTLE_ER_REPEAT_GATE=<M>`; unset or 0 = OFF.
     fn repeat_gate_threshold() -> Option<u32> {
-        std::env::var("RUSTLE_ER_REPEAT_GATE")
-            .ok()
-            .and_then(|v| v.parse::<u32>().ok())
+        crate::env_opt::<u32>("RUSTLE_ER_REPEAT_GATE")
             .filter(|&m| m > 0)
     }
 
@@ -37491,13 +37446,9 @@ pub mod denovo_pipeline {
             .map(|v| v != "0" && !v.is_empty())
             .unwrap_or(false)
         {
-            let se_id: f64 = std::env::var("RUSTLE_SHARED_EXON_IDENTITY")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            let se_id: f64 = crate::env_opt("RUSTLE_SHARED_EXON_IDENTITY")
                 .unwrap_or(0.98);
-            let se_bp: u64 = std::env::var("RUSTLE_SHARED_EXON_MIN_BP")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            let se_bp: u64 = crate::env_opt("RUSTLE_SHARED_EXON_MIN_BP")
                 .unwrap_or(100);
             eprintln!(
             "[shared-exon] MODE ACTIVE: replacing the exon-sum rule (id >= {se_id}, >= {se_bp} bp)"
@@ -38394,9 +38345,7 @@ pub mod denovo_pipeline {
         // the overlap to cover >= this fraction of the SHORTER copy before the co-located merge may fire — i.e.
         // the same containment bar `collapse_parent` (the candidate->locus merge) uses. Exists to MEASURE the
         // advisor's proposed harmonisation of the two overlap rules; not a shipped default.
-        let merge_min_cover: f64 = std::env::var("RUSTLE_LOCUS_MERGE_MIN_COVER")
-            .ok()
-            .and_then(|v| v.parse().ok())
+        let merge_min_cover: f64 = crate::env_opt("RUSTLE_LOCUS_MERGE_MIN_COVER")
             .unwrap_or(0.0);
         let mut parent: Vec<usize> = (0..n).collect();
         // Counts pairs whose MERGE/KEEP verdict came from `reads_distinguish` — O2's χ(H) predicate — i.e.
@@ -46092,13 +46041,9 @@ pub mod denovo_pipeline {
             // can be located, which is why it is not simply always on.
             let snap: Option<(u64, f64)> = match std::env::var("RUSTLE_TSS_SNAP") {
                 Ok(v) if v != "0" && !v.is_empty() => {
-                    let win = std::env::var("RUSTLE_TSS_SNAP_WINDOW")
-                        .ok()
-                        .and_then(|x| x.parse().ok())
+                    let win = crate::env_opt("RUSTLE_TSS_SNAP_WINDOW")
                         .unwrap_or(400u64);
-                    let frac = std::env::var("RUSTLE_TSS_SNAP_FRAC")
-                        .ok()
-                        .and_then(|x| x.parse().ok())
+                    let frac = crate::env_opt("RUSTLE_TSS_SNAP_FRAC")
                         .unwrap_or(0.30f64);
                     Some((win, frac))
                 }
@@ -47563,9 +47508,7 @@ pub mod denovo_pipeline {
             min_reads: u32,
         ) -> Vec<Skeleton> {
             use DetHashMap;
-            let min_cov: u32 = std::env::var("RUSTLE_FOOTPRINT_MIN_COV")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            let min_cov: u32 = crate::env_opt("RUSTLE_FOOTPRINT_MIN_COV")
                 .unwrap_or(2);
             // ⚠ 5 kb, not 100 kb. This grouping runs GENOME-WIDE, and at 100 kb it chains every covered region
             // on a contig into a handful of giant nodes: measured on NC_073244.2, 100 kb gives 73 islands with a
@@ -47573,13 +47516,9 @@ pub mod denovo_pipeline {
             // the median island span (7,050 bp) matches a typical gene, NOT to maximise any recovery number:
             // gap 2 kb -> 3,245 islands / median 2.4 kb; 5 kb -> 1,443 / 7.1 kb; 10 kb -> 721 / 20 kb;
             // 20 kb -> 353 / 47 kb. The shipped catalog holds ~950 reps per contig, so 5 kb is the right scale.
-            let max_gap: u64 = std::env::var("RUSTLE_FOOTPRINT_MAX_GAP")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            let max_gap: u64 = crate::env_opt("RUSTLE_FOOTPRINT_MAX_GAP")
                 .unwrap_or(5_000);
-            let min_bp: u64 = std::env::var("RUSTLE_FOOTPRINT_MIN_BP")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            let min_bp: u64 = crate::env_opt("RUSTLE_FOOTPRINT_MIN_BP")
                 .unwrap_or(300);
             const BIN: u64 = 50;
             let mut by_chrom: DetHashMap<&str, Vec<&PrimaryRead>> = DetHashMap::default();
@@ -51419,9 +51358,7 @@ pub mod denovo_pipeline {
         /// 2-read chain genome-wide, so an arm must be priced with `bench/merge_precision_arms.py` before the
         /// default moves.
         pub fn gate_min_reads() -> u32 {
-            std::env::var("RUSTLE_GATE_MIN_READS")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            crate::env_opt("RUSTLE_GATE_MIN_READS")
                 .filter(|&n| n >= 1)
                 .unwrap_or(NODE_MIN_READS)
         }
@@ -51476,9 +51413,7 @@ pub mod denovo_pipeline {
             // Majority is now the default; `RUSTLE_JUNCTION_MAJORITY=0` is the only way back to the old STRICT
             // behaviour for byte-for-byte reproduction of any pre-2026-09-21 catalog.
             let majority = !matches!(std::env::var("RUSTLE_JUNCTION_MAJORITY"), Ok(v) if v == "0");
-            let nc_max: u64 = std::env::var("RUSTLE_JUNCTION_NC_MAX_BP")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            let nc_max: u64 = crate::env_opt("RUSTLE_JUNCTION_NC_MAX_BP")
                 .unwrap_or(10_000);
             build_spliced_seq_with(
                 genome,
@@ -51924,9 +51859,7 @@ pub mod denovo_pipeline {
             // the time; at 0.90 it is 0.9934 -- a 6.1x drop in wrong calls -- while still flipping 0.93 of the reps
             // a bare majority would. See `Skeleton::read_strand_frac` for the full curve and why abstaining is not
             // a neutral act.
-            let margin: f64 = std::env::var("RUSTLE_READ_STRAND_MARGIN")
-                .ok()
-                .and_then(|v| v.parse().ok())
+            let margin: f64 = crate::env_opt("RUSTLE_READ_STRAND_MARGIN")
                 .unwrap_or(0.90);
             assemble_gate_with(skeletons, genome, p, use_read_strand, margin)
         }
@@ -68397,13 +68330,6 @@ pub mod family_detect {
             core_memo().lock().unwrap_or_else(|e| e.into_inner())
         }
 
-        /// `(hits, misses)` on the contiguous-core memo since process start. Test/diagnostic hook — this is how
-        /// `memo_*` tests prove that a changed key component MISSES rather than silently reusing a stale value.
-        pub fn core_memo_stats() -> (u64, u64) {
-            let m = core_memo_lock();
-            (m.hits, m.misses)
-        }
-
         /// Is `(a, b, poasta_cap, astar)` — the FULL key — currently cached? Diagnostic, and the hook the memo
         /// key tests use: asserting on presence per key is immune to sibling tests sharing the process-global
         /// table, which a hit/miss counter is not.
@@ -68440,16 +68366,6 @@ pub mod family_detect {
                 }
             };
             m.vals.insert((ia, ib, poasta_cap, astar), v);
-        }
-
-        /// Drop every cached value and interned sequence. Only for tests that need a known starting point.
-        pub fn core_memo_clear() {
-            let mut m = core_memo_lock();
-            m.ids.clear();
-            m.vals.clear();
-            m.interned_bytes = 0;
-            m.hits = 0;
-            m.misses = 0;
         }
 
         /// [`contiguous_core_coverage`] with a MEMORY GUARD: when the larger sequence exceeds `poasta_cap`, poasta's
@@ -83885,7 +83801,7 @@ pub(crate) static STAR_SLOTS: std::sync::OnceLock<Permits> = std::sync::OnceLock
 pub(crate) fn star_slots() -> &'static Permits {
     STAR_SLOTS.get_or_init(|| {
         let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
-        let star: usize = std::env::var("RUSTLE_STAR_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(8).max(1);
+        let star: usize = crate::env_opt("RUSTLE_STAR_THREADS").unwrap_or(8).max(1);
         Permits::new((cores / star).max(1))
     })
 }
