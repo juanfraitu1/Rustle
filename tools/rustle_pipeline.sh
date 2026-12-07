@@ -370,6 +370,12 @@
 #                         is one pass over the BAM (bench/o2_families/pool_bam.py) into PREFIX.seedpool.d, removed afterwards
 #                         (RUSTLE_SEEDPOOL_KEEP=1 keeps it); the other stages read the original BAM.
 #   --seed-as-ratio R     the width R of the good pool, a number in (0, 1]; 1 = exact ties only. Refused with another pool.
+#   --seed-metric as|ms   the score the own pool compares (RUSTLE_SEED_METRIC; default as = AS, as before). ms = minimap2's
+#                         ranking score: AS charges about 24 per intron, so it favours intronless copies; ms does not.
+#                         Row 2204: with ms the own pool keeps about a third of the secondaries and the assembly keeps
+#                         0.9999 of its exact chains at the same precision.
+#   --seed-ties gated|all all = every secondary that ties EXACTLY on ms with the read's best seeds and assembles at its
+#                         place too, whatever the own pool's gates say (RUSTLE_SEED_TIES; default gated). Row 2204.
 #   RUSTLE_SEED_POOL / RUSTLE_SEED_AS_RATIO set the same two as defaults (a flag wins; a malformed exported ratio is refused,
 #   a valid one is ignored by the other pools). The pool the flag names is the pool the binary gets: an exported
 #   RUSTLE_GTF_SECONDARY* of the shell is overridden (primary: unset; all: ratio and table unset), so those three variables
@@ -544,7 +550,7 @@ while [ $# -gt 0 ]; do
       export RUSTLE_ONEREAD_PARTNERS=${2//,/:}; shift 2;;
     --gff) GFF=$2; shift 2;; --threads) THREADS=$2; THREADS_SET=1; shift 2;; --bin) BIN=$2; shift 2;;
     --confirm) CONFIRM+=(--confirm "$2"); shift 2;; --foreign) FOREIGN+=(--foreign "$2"); shift 2;;
-    --seed-pool) SEED_POOL=$2; shift 2;; --seed-as-ratio) SEED_RATIO=$2; SEED_RATIO_FLAG=1; shift 2;; --as-table) AS_TABLE=$2; shift 2;;
+    --seed-pool) SEED_POOL=$2; shift 2;; --seed-metric) RUSTLE_SEED_METRIC=$2; shift 2;; --seed-ties) RUSTLE_SEED_TIES=$2; shift 2;; --seed-as-ratio) SEED_RATIO=$2; SEED_RATIO_FLAG=1; shift 2;; --as-table) AS_TABLE=$2; shift 2;;
     --contig) CONTIG=$2; CONTIG_FLAG=1; shift 2;;
     --seed-secondaries) SEED_POOL=good; shift;; --no-seed-secondaries) SEED_POOL=primary; shift;;
     --cache) CACHE=1; shift;; --no-cache) CACHE=0; shift;; --inspect) INSPECT=1; shift;;
@@ -590,6 +596,13 @@ case "$STAGE" in
        primary|good|all|own) ;;
        *) echo "[rustle_pipeline] --seed-pool (RUSTLE_SEED_POOL) must be primary, good, own or all (got '$SEED_POOL')" >&2; exit 2;;
      esac
+     # Row 2204 (2026-12-07): the score the own pool reads. as = AS, today's rule and the default; ms = the score minimap2 ranks
+     # by (the same gates, about a third of the secondaries, the same assembly within the row's bars). --seed-ties all = every
+     # secondary that ties exactly on ms with the read's best seeds too, whatever the gates say (gated = only where the rule
+     # admits it). Exported so the stages `all` starts read the same two; they act on the own pool only.
+     case "${RUSTLE_SEED_METRIC:=as}" in as|ms) ;; *) echo "[rustle_pipeline] --seed-metric (RUSTLE_SEED_METRIC) must be as or ms (got '$RUSTLE_SEED_METRIC')" >&2; exit 2;; esac
+     case "${RUSTLE_SEED_TIES:=gated}" in gated|all) ;; *) echo "[rustle_pipeline] --seed-ties (RUSTLE_SEED_TIES) must be gated or all (got '$RUSTLE_SEED_TIES')" >&2; exit 2;; esac
+     export RUSTLE_SEED_METRIC RUSTLE_SEED_TIES
      if [ "$SEED_POOL" = own ]; then case "${RUSTLE_SEED_OWN_MAPQ:-0}" in ''|*[!0-9]*) echo "[rustle_pipeline] RUSTLE_SEED_OWN_MAPQ must be a whole number (got '${RUSTLE_SEED_OWN_MAPQ:-}')" >&2; exit 2;; esac; fi
      [[ "$SEED_RATIO" =~ ^(1(\.0+)?|0?\.[0-9]*[1-9][0-9]*)$ ]] || { echo "[rustle_pipeline] --seed-as-ratio (RUSTLE_SEED_AS_RATIO) must be a number in (0, 1] (got '$SEED_RATIO')" >&2; exit 2; }
      if [ "$SEED_RATIO_FLAG" = 1 ] && [ "$SEED_POOL" != good ]; then
@@ -1059,7 +1072,7 @@ stage_assemble() {
     [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || trap 'rm -rf "${od:?}"; exit 143' TERM INT HUP
     seed_score_table
     oneloci_f1_early   # speed audit 2026-12-07: before the pool pass, not after it (it reads the BAM and the table, both ready here)
-    if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/pool_bam.py" "$BAM" "$table" "$od/pool.bam" --rule "own:as:$RP_OWN_RATIO:1:${RUSTLE_SEED_OWN_MAPQ:-0}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1; then
+    if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/pool_bam.py" "$BAM" "$table" "$od/pool.bam" --rule "$([ "$RUSTLE_SEED_TIES" = all ] && echo ownties || echo own):$RUSTLE_SEED_METRIC:$RP_OWN_RATIO:1:${RUSTLE_SEED_OWN_MAPQ:-0}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1; then
       say "assemble: seeding pool: own ($(tail -1 "$OUT.seedpool.log" | sed 's/^pool_bam ([^)]*): //; s/ -> .*//'))"
       # RP_LAYERS_BG=0: the layered run reads pool.bam, so it must end before the pool is removed (found 2026-11-27: under `all` it
       # was left running and failed on the missing index)
@@ -2717,6 +2730,8 @@ merged_env() {
   if [ "$SEED_POOL" = all ]; then printf 'seed_pool=all\n'; fi
   if [ "$SEED_POOL" = own ]; then printf 'seed_pool=own mapq=%s ratio=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}" "$RP_OWN_RATIO"; fi
   if [ "${RP_ASM_OWN:-0}" = 1 ]; then printf 'seed_pool_main=own mapq=%s ratio=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}" "$RP_OWN_RATIO"; fi
+  # the default (as, gated) writes no line: records of runs made before the switch stay valid
+  if { [ "$SEED_POOL" = own ] || [ "${RP_ASM_OWN:-0}" = 1 ]; } && [ "$RUSTLE_SEED_METRIC:$RUSTLE_SEED_TIES" != as:gated ]; then printf 'seed_metric=%s seed_ties=%s\n' "$RUSTLE_SEED_METRIC" "$RUSTLE_SEED_TIES"; fi
   if [ "$SEED_POOL" = good ] && [ "$SEED_RATIO" != 0.98 ]; then printf 'seed_ratio=%s\n' "$SEED_RATIO"; fi
   if [ "${RUSTLE_ONE_READ_LOCI:-}" = 0 ]; then printf 'one_read_loci=0\n'; fi
   if [ "${RUSTLE_ONE_READ_CHAINS:-}" = 0 ]; then printf 'one_read_chains=0\n'; fi
