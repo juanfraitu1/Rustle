@@ -36,6 +36,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 
 | file | title | last commit | cited by |
 |---|---|---|---|
+| [`PREREG_coverage_term_2026-12-07.md`](PREREG_coverage_term_2026-12-07.md) | PREREG: coverage along the locus inside the EM of the `o2` labels (row 2205, 2026-12-07) | 2026-12-07 | register ×1, memory ×1 |
 | [`PREREG_isocon_multicopy_page_2026-12-07.md`](PREREG_isocon_multicopy_page_2026-12-07.md) | PREREG row 2197: IsoCon as a sixth tool on the multi-copy comparison page (pilot on one sample) | uncommitted | register ×1 |
 | [`PREREG_protein_tier_fixed_units_2026-12-07.md`](PREREG_protein_tier_fixed_units_2026-12-07.md) | PREREG: the protein tier after the unit fix, every claim of rows 2164-2176 judged again (register 2201, 2026-12-07) | uncommitted | register ×1 |
 | [`PREREG_rival_missing_chains_2026-12-07.md`](PREREG_rival_missing_chains_2026-12-07.md) | PREREG: why a StringTie or FLAIR chain is not in Rustle (row 2202, 2026-12-07) | uncommitted | register ×1 |
