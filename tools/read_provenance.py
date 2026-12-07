@@ -261,7 +261,7 @@ def run(a):
     G['rules'] = rules
     B = pysam.AlignmentFile(a.bam); step = int(os.environ.get('READ_PROVENANCE_WINDOW', 20_000_000)); jobs = []
     for c in refs:
-        st = cuts(B, c, B.get_reference_length(c), step) if B.get_reference_length(c) > 2 * step else [0]
+        st = cuts(B, c, B.get_reference_length(c), step) if step > 0 and B.get_reference_length(c) > 2 * step else [0]      # 0 = whole contigs (cuts would not end)
         jobs += [(c, lo, hi) for lo, hi in zip(st, st[1:] + [None])]
     jobs = [(k,) + j for k, j in enumerate(jobs)]; B.close()
     try:

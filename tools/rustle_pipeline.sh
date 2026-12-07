@@ -2952,7 +2952,7 @@ stage_all() {
   }
   # round 9 of the speed audit (2026-12-07): a stopped `all` (scancel, Ctrl-C, timeout) ends its background jobs and removes
   # their unfinished files, as a failed stage does; bash runs this once the stage in the foreground has ended
-  trap 'all_bg_stop; rm -f "${cache_stamp:-}" "$OUT".*.time.tmp "$OUT".fam.*.tmp "$OUT".famreps.fam.*.tmp "$OUT".multicopy.d/u.fam.*.tmp; exit 143' TERM INT HUP   # the stage's time record and a half-written alignment (stop test of 2026-12-07)
+  trap 'all_bg_stop; rm -f "${cache_stamp:-}" "$OUT".*.time.tmp "$OUT".fam.*.tmp "$OUT".famreps.fam.*.tmp "$OUT".multicopy.d/u.fam.*.tmp; rm -rf "$OUT.fam.unspliced.d"; exit 143' TERM INT HUP   # the stage's time record and a half-written alignment (stop test of 2026-12-07)
   all_guided() {
     guided_due=0
     all_layers_wait   # register 1934: the guided rule reads $OUT.final.gtf, so the layered assembly has to be whole first

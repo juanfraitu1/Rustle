@@ -31,14 +31,14 @@ G = {}
 
 def work(job):
     import pysam
-    i, contig = job; tag = 'AS' if G['rule'][0] == 'as' else 'ms'; part = f"{G['out']}.part.{i:06d}.bam"; kept = seen = 0; kind, val = G['rule']; best = G['best']
+    i, contig, lo, hi = job; tag = 'AS' if G['rule'][0] == 'as' else 'ms'; part = f"{G['out']}.part.{i:06d}.bam"; kept = seen = 0; kind, val = G['rule']; best = G['best']
     B = pysam.AlignmentFile(G['bam']); deep = None
     if kind in ('anchor', 'janchor', 'own'):
-        tag = 'AS'; own = set() if kind in ('janchor', 'own') else None; deep = anchored_bases(B, contig, val[2], own, val[3] if len(val) > 3 else 1)
+        tag = 'AS'; own = set() if kind in ('janchor', 'own') else None; deep = anchored_bases(B, contig, val[2], own, val[3] if len(val) > 3 else 1, lo, hi)
     # speed audit 2026-12-07: the pool is a throw-away copy (the driver removes it after the assembly unless RUSTLE_SEEDPOOL_KEEP),
     # so it is compressed at level 1; the records are the same
     with pysam.AlignmentFile(part, 'wb', template=B, format_options=None if os.environ.get('RUSTLE_SEEDPOOL_KEEP', '0') not in ('', '0') else [b'level=1']) as w:
-        for r in B.fetch(contig):
+        for r in B.fetch(contig, lo, hi):
             if r.is_secondary:
                 seen += 1; b = best.get(r.query_name)
                 if kind == 'asintron':
@@ -48,11 +48,11 @@ def work(job):
                                                   and a >= R * b[0] - Pn * sum(1 for o, _ in r.cigartuples if o == 3)): continue
                 elif kind == 'own':
                     s = val[0]; t = r.get_tag('AS' if s == 'as' else 'ms') if r.has_tag('AS' if s == 'as' else 'ms') else None; top = None if b is None else (b[0] if s == 'as' else b[1])
-                    if top is not None and t is not None and (t < val[1] * top or sum(int(deep[y] - deep[x]) for x, y in r.get_blocks()) < 50 or not all(j in own for j in junctions(r))): continue
+                    if top is not None and t is not None and (t < val[1] * top or sum(int(deep[y - lo] - deep[x - lo]) for x, y in r.get_blocks()) < 50 or not all(j in own for j in junctions(r))): continue
                 elif kind in ('anchor', 'janchor'):
                     if b is not None and b[0] is not None and r.has_tag('AS') and r.get_tag('AS') < 0.98 * b[0]:
                         s = val[0]; top = b[0] if s == 'as' else b[1]; t = r.get_tag('AS' if s == 'as' else 'ms') if r.has_tag('AS' if s == 'as' else 'ms') else None
-                        if top is None or t is None or t < val[1] * top or sum(int(deep[y] - deep[x]) for x, y in r.get_blocks()) < 50: continue
+                        if top is None or t is None or t < val[1] * top or sum(int(deep[y - lo] - deep[x - lo]) for x, y in r.get_blocks()) < 50: continue
                         if own is not None and not all(j in own for j in junctions(r)): continue
                 elif b is not None and r.has_tag(tag):
                     t = r.get_tag(tag); top = b[0] if kind == 'as' else b[1]
@@ -69,13 +69,25 @@ def junctions(r):
         if o in (0, 2, 3, 7, 8): p += n
     return out
 
-def anchored_bases(B, contig, k, own=None, min_mapq=1):
-    """prefix sums over the contig of 'at least k primary alignments with mapping quality >= 1 cover this base'"""
+def cuts(B, contig, length, step):
+    """window starts of a contig: 0, then near every `step` a position NO record covers, introns included (fetch goes by the
+    span). No alignment crosses such a cut, so the depth, the junctions and the decisions of a window are those of the whole
+    contig, and the parts joined in order hold the same records in the same order (speed audit 2026-12-07)"""
+    out = [0]; t = step
+    while t < length:
+        for p in range(t, min(length, t + step // 2), 2000):
+            if next(B.fetch(contig, p, p + 1), None) is None: out.append(p); break
+        t = max(t, out[-1]) + step
+    return out
+
+def anchored_bases(B, contig, k, own=None, min_mapq=1, lo=0, hi=None):
+    """prefix sums over the contig (or its window lo-hi, positions then counted from lo) of 'at least k primary alignments
+    with mapping quality >= 1 cover this base'"""
     import numpy as np
-    d = np.zeros(B.get_reference_length(contig) + 2, dtype=np.int32)
-    for r in B.fetch(contig):
+    d = np.zeros((hi if hi is not None else B.get_reference_length(contig)) - lo + 2, dtype=np.int32)
+    for r in B.fetch(contig, lo, hi):
         if r.is_secondary or r.is_supplementary or r.mapping_quality < min_mapq: continue
-        for x, y in r.get_blocks(): d[x] += 1; d[y] -= 1
+        for x, y in r.get_blocks(): d[x - lo] += 1; d[y - lo] -= 1
         if own is not None: own.update(junctions(r))
     np.cumsum(d, out=d); d = (d >= k).astype(np.int32); np.cumsum(d, out=d)
     return np.concatenate(([0], d))            # deep[y] - deep[x] = anchored bases in [x, y)
@@ -104,8 +116,11 @@ def run(bam, tab, out, rule, threads):
     G.update(bam=bam, out=out, rule=(kind, val), best=load_best(tab, bam))
     if kind != 'as' and not any(m is not None for _, m in G['best'].values()):      # an AS-only table: an ms rule would keep everything and say nothing
         sys.exit(f'pool_bam: {tab} has no ms columns; --rule {rule} cannot be applied (rebuild the table with as_table)')
-    refs = list(pysam.AlignmentFile(bam).references); T.append(time.time())
-    with multiprocessing.get_context('fork').Pool(threads) as pool: res = pool.map(work, list(enumerate(refs)), chunksize=1)
+    B = pysam.AlignmentFile(bam); step = int(os.environ.get('POOL_BAM_WINDOW', '20000000')); jobs = []; T.append(time.time())
+    for c, n in zip(B.references, B.lengths):
+        cs = cuts(B, c, n, step) if step > 0 and n > 2 * step else [0]
+        jobs += [(c, a, b) for a, b in zip(cs, cs[1:] + [None])]
+    with multiprocessing.get_context('fork').Pool(threads) as pool: res = pool.map(work, [(i, *j) for i, j in enumerate(jobs)], chunksize=1)
     T.append(time.time()); parts = [p for p, _, _ in res]; pysam.cat('-o', out + '.tmp', *parts); T.append(time.time())
     for p in parts: os.remove(p)
     os.replace(out + '.tmp', out); pysam.index('-@', str(threads), out)
@@ -160,6 +175,9 @@ def selftest():
     assert run(b3, tab, os.path.join(d, 'o1.bam'), 'own:as:0.98:3', 1) == (4, 0) and run(b3, tab, os.path.join(d, 'o2.bam'), 'own:as:0.9:3', 1) == (4, 1)   # 7000 (AS 985) has no placed read under it
     assert run(b4, tab, os.path.join(d, 'o3.bam'), 'own:as:0.9:3', 1) == (2, 1)
     assert run(b3, tab, os.path.join(d, 'o4.bam'), 'own:as:0.9:3:0', 1) == (4, 2)      # with mapping quality 0 allowed, the three tie-break primaries at 5000 anchor too
+    os.environ['POOL_BAM_WINDOW'] = '1000'; run(b3, tab, os.path.join(d, 'win.bam'), 'own:as:0.9:3:0', 1); del os.environ['POOL_BAM_WINDOW']     # 9 kb contig in windows
+    rec = lambda p: [(r.query_name, r.reference_start, r.flag, r.cigarstring) for r in pysam.AlignmentFile(p)]
+    assert rec(os.path.join(d, 'win.bam')) == rec(os.path.join(d, 'o4.bam')) and len(cuts(pysam.AlignmentFile(b3), 'c', 9000, 1000)) > 2
     assert run(b3, tab, os.path.join(d, 'k2.bam'), 'anchor:ms:0.9:2', 1) == (4, 3) and run(b3, tab, os.path.join(d, 'k3.bam'), 'anchor:ms:0.95:2', 1) == (4, 1)
     open(tab, 'w').write('#as_table\nr\t1000\t990\t4\tc\t1000\n')              # a table without ms columns
     try: run(bam, tab, os.path.join(d, 'n.bam'), 'msgap:10', 1); raise AssertionError('an ms rule ran on a table without ms')

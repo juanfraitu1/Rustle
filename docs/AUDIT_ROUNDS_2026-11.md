@@ -1359,3 +1359,21 @@ Closing round, the two behaviours never exercised on real data (`p.sbatch`, `k.s
 - Stop of the whole process group at 25 s and 150 s: no process, nothing in `TMPDIR`, but the stage's `*.time.tmp`
   and an empty `u.fam.loci.gated.paf.tmp` stayed. The stop handler of `all` removes them; the repeat test leaves none.
 - Row 2203 (a read table per BAM, primaries first, multimappers appended) fails its step-0 gate: 12.3 s to gain at most.
+
+### Fresh series of ten explicit rounds, same day (user's choice)
+
+The first pass of the day had run through agents; the user asked for ten fresh explicit rounds on the committed code.
+Rounds by focus: 1 assemble stage (driver side), 2 the Rust assembler, 3 families, 4 first part of o2, 5 closing block
+of o2, 6 the side job, 7 temp files and folders, 8 files kept between runs, 9 this series' own changes, 10 the whole run.
+Findings, all applied:
+- Round 1: the seeding pool waited for the longest contig. `pool_bam.py` now works on 20 Mb windows cut where no record
+  crosses (`cuts`, `POOL_BAM_WINDOW`). Pool pass mouse 11.4 -> 7.3 s, human 26.7 -> 12.6 s; pooled records identical.
+- Round 5: `eq_classes.load_loci` searched every exon line for a gene name only transcript lines carry (0.07 s a load).
+- Round 7: a run stopped at 60 s left `PREFIX.fam.unspliced.d`; the stop handler removes it. `PREFIX.final.pid` after
+  a stop is a resume marker and stays.
+- Round 9: the two window switches were in no doc; now in the switch table of `docs/PERFORMANCE.md`.
+Rounds 2, 3, 4, 6, 8: nothing to fix (what is left is minimap2 and the two items the user left).
+- Round 9 also: `READ_PROVENANCE_WINDOW=0` looped forever in the cut search (third pass of the day); 0 = whole contigs now.
+Also run: the legacy `catalog` stage end to end with and without the splice index: four tables identical, 63 -> 43 s.
+Round 10, the whole run on this state: 1,598 tests pass; mouse `all` 253 s, human 449 s; every compared product
+identical to the reference runs; a stop at 10 s and 60 s leaves no process, no temp file, only the resume marker.

@@ -88,10 +88,11 @@ def load_loci(gtf):
         if len(f) < 9 or f[2] not in ("exon", "transcript"):
             continue
         g = re.search(r'gene_id "([^"]+)"', f[8]).group(1)
-        m = re.search(r'ref_gene_name "([^"]+)"', f[8])
-        if m and f[2] == "transcript":
-            names[g][m.group(1)] += 1
-        if f[2] == "exon":
+        if f[2] == "transcript":            # the name is looked for on transcript lines only (exon lines are 6 of 7)
+            m = re.search(r'ref_gene_name "([^"]+)"', f[8])
+            if m:
+                names[g][m.group(1)] += 1
+        else:
             ex[g].add((int(f[3]), int(f[4]))); loc[g] = (f[0], f[6])
             t = re.search(r'transcript_id "([^"]+)"', f[8])
             if t:
