@@ -1352,3 +1352,10 @@ The stop check asked for the four items still open. Two more are applied, two we
 - Legacy `catalog`: its projection alignments take the driver's splice index when a current one is on disk
   (`RUSTLE_PROJECT_MMI`). Mouse, 400 queries, with and without `--cs`: PAF byte-identical, 104 -> 28 s per call
   (`audit_speed_2026-12-07/idx/t.sbatch`). Not under `--low-mem` or another `--index-gb`.
+
+Closing round, the two behaviours never exercised on real data (`p.sbatch`, `k.sbatch` of the same folder):
+- Cache prune with a stale entry planted: a rerun of every stage removes it and keeps and replays the three in use;
+  a rerun with every stage skipped and one with `RUSTLE_CACHE_PRUNE=0` remove nothing. Products as the reference run.
+- Stop of the whole process group at 25 s and 150 s: no process, nothing in `TMPDIR`, but the stage's `*.time.tmp`
+  and an empty `u.fam.loci.gated.paf.tmp` stayed. The stop handler of `all` removes them; the repeat test leaves none.
+- Row 2203 (a read table per BAM, primaries first, multimappers appended) fails its step-0 gate: 12.3 s to gain at most.
