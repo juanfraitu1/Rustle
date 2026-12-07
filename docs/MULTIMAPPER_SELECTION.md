@@ -71,7 +71,7 @@ Planted copies found and isoform recall are the same in all six arms; every arm 
 | step | score | rule | switch |
 |---|---|---|---|
 | minimap2's primary | `ms` | best `ms`, hash on ties | - |
-| main assembly (`all`): own pool | AS (default) or `ms` | ratio 0.99 + a placed primary + its introns | `--seed-metric as\|ms`, `--seed-ties gated\|all` |
+| main assembly (`all`): own pool | `ms` (default) or AS | ratio 0.99 + a placed primary + its introns | `--seed-metric as\|ms`, `--seed-ties gated\|all` |
 | family stages: `good` pool | AS | AS >= 0.98 x best | `--seed-as-ratio` |
 | tie table, EM labels, support tier | `ms` | rival within 10 `ms` | - |
 | read classes | CIGAR | `shared` = identical alignment at the other place, `contested` = differs | `RUSTLE_O2_READ_CLASS` |
@@ -80,19 +80,23 @@ Planted copies found and isoform recall are the same in all six arms; every arm 
 
 ## 5. The switches of row 2204
 
-- `--seed-metric as|ms` (`RUSTLE_SEED_METRIC`; default `as`): the score the own pool compares. `as` is today's behaviour
-  byte for byte and writes nothing new into the resume records. `ms` = arm M.
-- `--seed-ties gated|all` (`RUSTLE_SEED_TIES`; default `gated`): `all` = every secondary that ties exactly on `ms` with
+**Defaults since 2026-12-07 (user): `ms` + `all` = arm W.** An unresolvable read seeds every place it ties at.
+- `--seed-metric as|ms` (`RUSTLE_SEED_METRIC`; default `ms`): the score the own pool compares.
+- `--seed-ties gated|all` (`RUSTLE_SEED_TIES`; default `all`): `all` = every secondary that ties exactly on `ms` with
   the read's best seeds and assembles at its place, whatever the gates say (arm U with `as`, arm W with `ms`).
+- **AS fallback:** `--seed-metric as --seed-ties gated` is the assembly before this date, byte for byte (arm T). A resume
+  record made before the change differs from the new default, so the assembly is redone on the next run.
 - Checked: the driver's `as`, `ms` and `as` + `all` give the same assembly as arms T, M and U on a planted set.
 - Not covered by the switch: the `good` pool of the family stages reads AS inside the assembler (Rust).
 
-## 6. Open, the user's call
+## 6. Decided, and open
 
-1. Default metric of the own pool: `as` (today) or `ms` (candidate M).
-2. Whether exact ties seed everywhere by default (`--seed-ties all`): measured as harmless on real data and slightly
-   below the planted-precision bar.
-3. A PSV assignment rule for reads with >= 3 differing sites: the table says it would be right, but those reads are
+Decided by the user 2026-12-07: the own pool compares `ms` by default; every exact `ms` tie seeds by default (arm W:
+real chains +6 / +4 / 0, real precision within 0.0001, planted isoform precision 0.658 against 0.679, one or two more
+false copies in two of three half-silent planted sets; accepted knowingly, below the registered bar A2).
+Open:
+1. The `good` pool of the family stages still reads AS (inside the assembler).
+2. A PSV assignment rule for reads with >= 3 differing sites: the table says it would be right, but those reads are
    almost all already right at the primary (lead > 10: 0.999), so it would change few reads. Not built.
 
 ## Limits
