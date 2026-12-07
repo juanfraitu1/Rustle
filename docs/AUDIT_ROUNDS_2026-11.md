@@ -1294,16 +1294,10 @@ Round 10, the review of the changes, found nine defects in them; all fixed befor
 - Bench tools read two of the removed files: `RUSTLE_KEEP_INTERMEDIATES=1` keeps `PREFIX.fam.loci.fa`, the gate table
   and `PREFIX.fam.unspliced.d` (`bench/rep_rule/run.sh` sets it; `retro_judge.py`, `famhmm --targets`, `family_gfa` need it).
 
-Not applied, with the reason (state after the second pass below):
-- `--absent-copies` and the projection alignments taking the driver's splice index: the switches exist
-  (`RUSTLE_ABSENT_MMI`, `RUSTLE_PROJECT_MMI`), no stage of the driver reaches that code, and setting them by default would
-  change a hand-run command's target on the word of a code comment (and is wrong under `--low-mem`, whose index has parts).
-- One assembly writing both `PREFIX.gtf` and the layered `PREFIX.final.gtf`: 0 s of wall (the two run side by side), and
-  every pass after the sub-chain layer would have to run twice inside one 12,000-line function.
-- `read_provenance.py` on windows instead of contigs: its per-chain counters need a merge pass across windows; 2.7 s
-  bound on mouse and not on the critical path.
-- An incremental or joint all-vs-all for the three families runs: changes product bytes (row 2185 closed it).
-- The gated all-vs-all itself: measured, no lock contention to remove (see the performance doc).
+Not applied (state after the third pass below), both by the user's decision of 2026-12-07:
+- An incremental or joint all-vs-all for the three families runs: changes product bytes; row 2185 stays closed.
+- One assembly writing both `PREFIX.gtf` and the layered `PREFIX.final.gtf`: no wall time, a rewrite of the assembler's tail.
+Measured and not a finding: the gated all-vs-all itself (no lock contention to remove, see the performance doc).
 
 For the user (products, not intermediates; nothing changed): `PREFIX.o2.primary.gtf` + `PREFIX.o2.tied.gtf` are an exact
 split of `PREFIX.o2.gtf` (52 MB twice on mouse); every chain of `PREFIX.oneread.ranked.gtf` is tier 2 of
@@ -1348,3 +1342,13 @@ a stopped run leaves, review of the changes):
 
 After the second pass: mouse testis `all` 374 -> 257 s, 161 -> 100 files; human WTC11 r2 600 -> 466 s, 163 -> 102 files;
 every compared product byte-identical to the first run of the day.
+
+### Third pass, same day: the last four
+
+The stop check asked for the four items still open. Two more are applied, two were put to the user, who left them:
+- `read_provenance.py` runs on windows of 20 Mb cut where no primary alignment covers the cut (`cuts`; reads with one
+  intron chain all cover its first intron, so no chain is split; per-transcript counts are summed over a contig's
+  windows). Mouse, 24 threads: 8.0 -> 3.6 s, the three tables byte-identical to the committed tool's.
+- Legacy `catalog`: its projection alignments take the driver's splice index when a current one is on disk
+  (`RUSTLE_PROJECT_MMI`). Mouse, 400 queries, with and without `--cs`: PAF byte-identical, 104 -> 28 s per call
+  (`audit_speed_2026-12-07/idx/t.sbatch`). Not under `--low-mem` or another `--index-gb`.

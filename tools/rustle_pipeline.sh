@@ -2137,6 +2137,13 @@ stage_families() {
 # comparison and for the runs made with it. The default de novo family definition is the families stage.
 stage_catalog() {
   say "catalog: gw_family_catalog on $BAM"
+  # speed audit 2026-12-07: the catalog's projection alignments (minimap2 -x splice against the genome, which indexes the FASTA
+  # on every call) take the driver's splice index when a current one of this genome is on disk. Measured on mouse, 400
+  # queries, with and without --cs: the PAF is byte-identical, 104 -> 28 s per call. Only the 8 Gbp index of the default
+  # profile (the same parts as the FASTA run); RUSTLE_PROJECT_MMI set by the caller is left alone.
+  local pmmi=${INDEX:-$(index_path)}
+  if [ -z "${RUSTLE_PROJECT_MMI:-}" ] && [ "$LOW_MEM" = 0 ] && [ "$INDEX_GB" = 8 ] && [[ "$pmmi" == *.mmi ]] && [ -s "$pmmi" ] \
+     && [ "$(cat "$pmmi.key" 2>/dev/null)" = "$(index_key)" ]; then export RUSTLE_PROJECT_MMI="$pmmi"; say "catalog: projection against $pmmi"; fi
   if [ "$PIECEWISE" = 1 ]; then
     [ "$CACHE" = 1 ] || { echo "catalog --piecewise keeps its pieces in PREFIX.cache: drop --no-cache" >&2; exit 2; }
     local rc=0

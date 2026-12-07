@@ -131,13 +131,27 @@ def inside(a, b, spans):
         if ov / L > best[0]: best = (ov / L, t)
     return best
 
-def work(contig):
+_IX = {}
+def cuts(B, contig, length, step):
+    """window starts of a contig: 0, then near every `step` a position no primary alignment covers. Reads with one intron
+    chain all cover its first intron, so a cut there never separates two of them: the per-chain counts stay exact; the
+    per-transcript counts of the windows are summed by the caller"""
+    out = [0]; t = step
+    while t < length:
+        for p in range(t, min(length, t + step // 2), 2000):
+            if not any(not (r.is_unmapped or r.is_secondary or r.is_supplementary) for r in B.fetch(contig, p, p + 1)): out.append(p); break
+        t = max(t, out[-1]) + step
+    return out
+
+def work(job):
     import pysam
-    txs = G['tx'].get(contig, []); ix = contig_index(txs); w = G['window']
+    idx, contig, lo, hi = job                   # a whole contig, or a window of a long one between two cuts (speed audit 2026-12-07)
+    if contig not in _IX: _IX.clear(); _IX[contig] = contig_index(G['tx'].get(contig, []))
+    txs = G['tx'].get(contig, []); ix = _IX[contig]; w = G['window']
     B = pysam.AlignmentFile(G['bam']); F = pysam.FastaFile(G['fasta']) if G['fasta'] else None
     rows = []; ends = collections.defaultdict(set); canon = {}
-    for r in B.fetch(contig):
-        if r.is_unmapped or r.is_secondary or r.is_supplementary: continue
+    for r in B.fetch(contig, lo, hi):
+        if r.is_unmapped or r.is_secondary or r.is_supplementary or r.reference_start < lo: continue
         s = E.tx_strand(r); x = ix[s]; ch = introns(r); a, b = r.reference_start + 1, r.reference_end
         rel = 'none'; tids = []; rep = []; key = None
         if not ch:
@@ -167,7 +181,7 @@ def work(contig):
                         if (d, ac) not in CANON: ok = False; break
                     canon[key] = ok
         rows.append((r.query_name, a, b, s, len(ch), rel, tids, rep, key))
-    part = f"{G['out']}.part.{G['order'][contig]:06d}.gz"; fam = G['family']; tie = G['ties']; se = G['shortexons']; sq = G['sequences']
+    part = f"{G['out']}.part.{idx:06d}.gz"; fam = G['family']; tie = G['ties']; se = G['shortexons']; sq = G['sequences']
     rl = G.get('rules', {}).get(contig, {})
     xl = G.get('exact', {}).get(contig, {})
     agg = collections.defaultdict(lambda: collections.Counter()); reps = collections.defaultdict(collections.Counter)
@@ -192,13 +206,7 @@ def work(contig):
                 c = agg[t]; c[rel] += 1; c['shortexon'] += q in se; c['rival'] += q in tie if tie is not None else 0
                 if rel != 'partial_ambiguous':
                     for j, k in rep: reps[t][f'{j[0] + 1}-{j[1]}>{k[0] + 1}-{k[1]}'] += 1
-    trows = []
-    for t, st, g, rd, lab, e, ch in txs:
-        c = agg[t]
-        trows.append('\t'.join(map(str, (t, g, contig, e[0][0], e[-1][1], st, len(ch), rd, c['exact'], c['exact_after_replacement'], c['partial'] + c['partial_after_replacement'],
-                                          c['partial_ambiguous'], c['unspliced_model'], c['shortexon'], c['rival'],
-                                          ';'.join(f'{k} x{v}' for k, v in reps[t].most_common(3)) or '.', lab))) + '\n')
-    return contig, part, trows, collections.Counter(r[5] for r in rows)
+    return contig, part, {t: dict(c) for t, c in agg.items()}, {t: dict(c) for t, c in reps.items()}, collections.Counter(r[5] for r in rows)
 
 def run(a):
     import pysam
@@ -251,8 +259,13 @@ def run(a):
                 if len(ex) > 1: exact[x[1]].setdefault((x[2], tuple((p[1], q[0] - 1) for p, q in zip(ex, ex[1:]))), x[5])
     G['exact'] = exact
     G['rules'] = rules
+    B = pysam.AlignmentFile(a.bam); step = int(os.environ.get('READ_PROVENANCE_WINDOW', 20_000_000)); jobs = []
+    for c in refs:
+        st = cuts(B, c, B.get_reference_length(c), step) if B.get_reference_length(c) > 2 * step else [0]
+        jobs += [(c, lo, hi) for lo, hi in zip(st, st[1:] + [None])]
+    jobs = [(k,) + j for k, j in enumerate(jobs)]; B.close()
     try:
-        with multiprocessing.get_context('fork').Pool(a.threads) as pool: res = pool.map(work, refs, chunksize=1)
+        with multiprocessing.get_context('fork').Pool(a.threads) as pool: res = pool.map(work, jobs, chunksize=1)
     except BaseException:      # a failed contig used to leave the part files of the others beside the prefix (round 6 of the speed audit)
         import glob
         for f in glob.glob(glob.escape(a.out) + '.part.[0-9][0-9][0-9][0-9][0-9][0-9].gz*'): os.remove(f)
@@ -261,13 +274,22 @@ def run(a):
     with open(a.out + '.reads.tsv.gz.tmp', 'wb') as o, open(a.out + '.transcripts.tsv.tmp', 'w') as t, (open(a.out + '.family_reads.tsv.gz.tmp', 'wb') if fam is not None else open(os.devnull, 'wb')) as of:
         o.write(gzip.compress((COLS + '\n').encode())); of.write(gzip.compress((COLS + '\n').encode()))
         t.write('transcript\tgene\tcontig\tstart\tend\tstrand\tintrons\treads_in_gtf\texact\texact_after_replacement\tpartial\tpartial_ambiguous\tunspliced\tshortexon_rewritten\trival_within_10ms\treplaced_junctions\tlabel\n')
-        for contig, part, trows, cn in res:
+        for k, (contig, part, agg1, reps1, cn) in enumerate(res):
             with open(part, 'rb') as p: o.write(p.read())
             os.remove(part)
             if fam is not None:
                 with open(part + '.fam', 'rb') as p: of.write(p.read())
                 os.remove(part + '.fam')
-            t.writelines(trows); tot.update(cn)
+            tot.update(cn)
+            if k == 0 or res[k - 1][0] != contig: agg = collections.defaultdict(collections.Counter); reps = collections.defaultdict(collections.Counter)
+            for x, c in agg1.items(): agg[x].update(c)
+            for x, c in reps1.items(): reps[x].update(c)
+            if k + 1 < len(res) and res[k + 1][0] == contig: continue          # the contig's windows are summed first
+            for x, st, g, rd, lab, e, ch in G['tx'].get(contig, []):
+                c = agg[x]
+                t.write('\t'.join(map(str, (x, g, contig, e[0][0], e[-1][1], st, len(ch), rd, c['exact'], c['exact_after_replacement'], c['partial'] + c['partial_after_replacement'],
+                                           c['partial_ambiguous'], c['unspliced_model'], c['shortexon'], c['rival'],
+                                           ';'.join(f'{q} x{v}' for q, v in reps[x].most_common(3)) or '.', lab))) + '\n')
     os.replace(a.out + '.reads.tsv.gz.tmp', a.out + '.reads.tsv.gz'); os.replace(a.out + '.transcripts.tsv.tmp', a.out + '.transcripts.tsv')
     if fam is not None: os.replace(a.out + '.family_reads.tsv.gz.tmp', a.out + '.family_reads.tsv.gz')
     n = sum(tot.values())
