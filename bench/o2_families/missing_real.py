@@ -56,7 +56,7 @@ def regions(copies, gtf, obed, ogtf, bam=None):
         for r in pysam.AlignmentFile(bam):
             if not (r.is_unmapped or r.is_secondary or r.is_supplementary): iv[r.reference_name].append((r.reference_start, r.reference_end))
     M = {c: merged(v) for c, v in iv.items()}
-    with open(obed, 'w') as o: [o.write(f'{c}\t{a}\t{b}\n') for c in sorted(M) for a, b in M[c]]
+    with open(obed, 'w') as o: [o.write(f'{c}\t{max(0, a)}\t{b}\n') for c in sorted(M) for a, b in M[c]]
     span = {}; lines = collections.defaultdict(list)
     for l in open(gtf):
         f = l.split('\t')

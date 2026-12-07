@@ -43,3 +43,34 @@ Limits: copies removed by hand; one human pair; cell lines (immunoglobulin loci 
 the `--max-patterns` skip list are reported, not judged); HG002's maternal haplotype is not in the reference, so null
 calls include its alleles by design.
 Cost: one reference run (about 2-5 h on one node), one detection job (two parts, up to 12 h), 3 GB download.
+
+## Result (2026-12-07; jobs 4556277 and 4556864)
+Pooled over parts 0 and 1 (124 copies removed, 192 positive groups, 19,055 null groups):
+
+| claim | bar | part 0 | part 1 | pooled | verdict | predicted |
+|---|---|---|---|---|---|---|
+| S1 positive called groups confirmed | >= 0.60 | 14 of 30 | 11 of 29 | 25 of 59 = 0.424 | FAILS | holds (wrong) |
+| S2 null called groups confirmed | <= 0.40 | 35 of 106 | 35 of 104 | 70 of 210 = 0.333 | holds | holds |
+| S3 S1 - S2 | >= 0.25 | 0.137 | 0.043 | 0.090 | FAILS | holds (wrong) |
+| S4 positive groups detected | >= 0.25 | 15 of 95 | 13 of 97 | 28 of 192 = 0.146 | FAILS | fails |
+| S5 null groups detected | <= 0.02 | 39 of 9,662 | 38 of 9,393 | 77 of 19,055 = 0.004 | holds | holds |
+| S6 detected groups that are positive | >= 0.50 | 15 of 54 | 13 of 51 | 28 of 105 = 0.267 | FAILS | fails |
+
+Rule L alone: positive groups called 90 of 192 (0.469), null groups called 439 of 19,055 (0.023); of its 529 calls 0.17 are
+removed copies.
+
+Reading, as fixed: S3 fails, so the tissue difference was not what limited row 2186. A second individual of the same
+tissue confirms a false call a third of the time and a real removed copy under half of the time; the confirmation does
+not sort the calls. Detection of missing copies from RNA reads is CLOSED as "detects, not specific"; no opt-in step is
+built. Row 2186's gorilla result (15 of 19 against 5 of 16) did not carry over to this human pair.
+
+Deviations and limits of the run:
+- `missing_real.py regions` wrote one BED line with start -1 (a copy at the start of a contig); samtools refused the file,
+  and the first pass of part 1 ran without the family-region reads (259 null groups instead of 9,393). Fixed by clamping
+  the start at 0 (a change to a script frozen at registration); part 1 was run again from that step (job 4556864), part 0
+  reached the step after the fix. The invalid outputs are kept in `broken1/` and are not used.
+- Not done: the groups on the `--max-patterns` skip list were not listed separately; why the positive confirmation is
+  lower than on the gorilla pair was not examined (GM12878 is a B-cell line at 6.1 M reads, HG002 is not the same cell
+  type; "same tissue" here means lymphoblastoid cell lines as registered).
+- Cost: reference run 6,884 s; each part 7 to 14 h, because the family regions take in about 19 M reads (a 115-119 GB
+  alignment file per part).
