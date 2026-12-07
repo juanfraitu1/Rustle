@@ -90,8 +90,8 @@ if [ -s "$POOLED" ] && [ -f "$POOLED.bai" ] && [ "$(cat "$OUT.pool.key" 2>/dev/n
 else
   say "pool: read-name check over ${#B[@]} samples"
   # `|| exit 3` per BAM: the loop's status is its LAST iteration's, and set -e is off inside $(...)
-  dup=$(for i in "${!B[@]}"; do samtools view -F 0x900 "${B[$i]}" | cut -f1 | LC_ALL=C sort -u -T "${TMPDIR:-/tmp}" | awk -v s="${S[$i]}" '{print $1 "\t" s}' || exit 3; done |
-        LC_ALL=C sort -k1,1 -T "${TMPDIR:-/tmp}" | awk -F'\t' '!hit && $1 == p && $2 != q {hit = $1 " in " q " and " $2} {p = $1; q = $2} END {print hit}') \
+  dup=$(for i in "${!B[@]}"; do samtools view -@ "$THREADS" -F 0x900 "${B[$i]}" | cut -f1 | LC_ALL=C sort -u -S 2G --parallel=4 -T "${TMPDIR:-/tmp}" | awk -v s="${S[$i]}" '{print $1 "\t" s}' || exit 3; done |
+        LC_ALL=C sort -k1,1 -S 2G --parallel=4 -T "${TMPDIR:-/tmp}" | awk -F'\t' '!hit && $1 == p && $2 != q {hit = $1 " in " q " and " $2} {p = $1; q = $2} END {print hit}') \
     || die "read-name check failed (samtools view / sort; see above)"
   [ -z "$dup" ] || die "read name $dup: samples must not share read names"
   rm -f "$OUT.pool.key"

@@ -1483,13 +1483,14 @@ fn main() -> Result<()> {
             m.n_multi,
             blocks.len()
         );
-        let mut lf = std::fs::File::create(format!("{}.loci.tsv", args.out))?;
+        let mut lf = std::io::BufWriter::new(std::fs::File::create(format!("{}.loci.tsv", args.out))?);
         writeln!(lf, "annotation\trepresentative")?;
         for (k, r) in &m.rep_of {
             if k != r {
                 writeln!(lf, "{}:{}-{}\t{}:{}-{}", k.0, k.1, k.2, r.0, r.1, r.2)?;
             }
         }
+        lf.flush()?;
         Some(m)
     } else {
         None
@@ -1688,13 +1689,14 @@ fn main() -> Result<()> {
             m.n_merged(),
             m.n_multi
         );
-        let mut lf = std::fs::File::create(format!("{}.loci.tsv", args.out))?;
+        let mut lf = std::io::BufWriter::new(std::fs::File::create(format!("{}.loci.tsv", args.out))?);
         writeln!(lf, "annotation\trepresentative")?;
         for (k, r) in &m.rep_of {
             if k != r {
                 writeln!(lf, "{}:{}-{}\t{}:{}-{}", k.0, k.1, k.2, r.0, r.1, r.2)?;
             }
         }
+        lf.flush()?;
         (folded, Some(m))
     } else {
         (parts, loci)

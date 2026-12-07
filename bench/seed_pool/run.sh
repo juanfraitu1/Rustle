@@ -109,7 +109,7 @@ do_families() {   # ARM PREFIX
     [ -z "${FORCE_SHARD:-}" ] || fam_env+=(MM2_SHARD_MIN_BYTES=1000)
   fi
   # THIS arm's wrapper.log: the newest one whose start line names this arm's loci FASTA (the cache is shared by every arm and substrate)
-  wrapper_log() { local f; for f in $(ls -t "$W"/mm2_shard/*/*/q*/t*/wrapper.log 2>/dev/null); do if grep -qF "target=$P.fam.loci.fa " "$f"; then echo "$f"; return 0; fi; done; return 0; }
+  wrapper_log() { local f; for f in $(ls -t "$W"/mm2_shard/*/*/q*/*/wrapper.log 2>/dev/null); do if grep -qF "target=$P.fam.loci.fa " "$f"; then echo "$f"; return 0; fi; done; return 0; }
   progress() { local f; f=$(wrapper_log); if [ -n "$f" ]; then grep -cE ' done: |index: built' "$f" || true; else echo 0; fi; }
   [ "$use_shard" = 0 ] || before=$(progress)
   rm -f "$P".fam.* "$P.families.log"

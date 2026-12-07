@@ -28,9 +28,8 @@ case "${STUB_WARN:-}" in
   benign) echo "[as-table] WARNING: could not write the binary sidecar /x/run.molecules.tsv.asbin: Permission denied" >&2;;
   *) echo "[as-table] WARNING: the best-AS table is empty: table IGNORED (region-local AS-tie rule applies)" >&2;;
 esac
-printf 'copy_assign sec=%s ratio=%s table=%s\n' "${RUSTLE_GTF_SECONDARY-unset}" "${RUSTLE_GTF_SECONDARY_AS_RATIO-unset}" "${RUSTLE_GTF_SECONDARY_AS_TABLE-unset}" >> "$STUB_LOG"
-printf 'argv %s\n' "${args[*]}" >> "$STUB_LOG"
-printf 'argc %s\n' "${#args[@]}" >> "$STUB_LOG"
+# one write: two runs side by side (the floor-1 run beside the main one) must not interleave their three lines
+printf 'copy_assign sec=%s ratio=%s table=%s\nargv %s\nargc %s\n' "${RUSTLE_GTF_SECONDARY-unset}" "${RUSTLE_GTF_SECONDARY_AS_RATIO-unset}" "${RUSTLE_GTF_SECONDARY_AS_TABLE-unset}" "${args[*]}" "${#args[@]}" >> "$STUB_LOG"
 if [ -n "${STUB_FAIL_BASE:-}" ]; then case "$out" in *final_run) echo $$ > "$STUB_LOG.layered.pid"; sleep 30 ;; *) for _ in $(seq 200); do [ -s "$STUB_LOG.layered.pid" ] && break; sleep 0.05; done; exit 3 ;; esac; fi
 printf 'chr1\tstub\ttranscript\t1\t100\t.\t+\t.\tgene_id "g1"; transcript_id "t1";\n' > "$out.gtf"
 "#;
@@ -755,7 +754,15 @@ fn all_passes_its_pool_to_the_child_assemble() {
         .output()
         .expect("bash failed to spawn");
     let log = std::fs::read_to_string(&stub_log).unwrap_or_default();
-    let seen = log.lines().find(|l| l.starts_with("copy_assign ")).unwrap_or("").replace(&dir.to_string_lossy().to_string(), "<dir>");
+    // the main run's call: the floor-1 run of the one-read steps starts before it since the speed audit of 2026-12-07 (its
+    // argv line has --min-chain-reads 1)
+    let lines: Vec<&str> = log.lines().collect();
+    let seen = lines
+        .iter()
+        .enumerate()
+        .find(|(i, l)| l.starts_with("copy_assign ") && !lines.get(i + 1).is_some_and(|a| a.contains("--min-chain-reads 1")))
+        .map_or("", |(_, l)| *l)
+        .replace(&dir.to_string_lossy().to_string(), "<dir>");
     assert_eq!(seen, GOOD, "all must seed with the good pool\nstdout {}\nstderr {}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
 }
 

@@ -3,6 +3,7 @@
 
     merged_counts.py table O2.gtf TIES.tsv.gz READ_CLASS.tsv.gz OUT.tsv [ANNOTATION.gff|gtf]
     merged_counts.py join OUT.tsv NAME=TABLE.tsv [NAME=TABLE.tsv ...]
+    merged_counts.py names O2.gtf ANNOTATION OUT.locus_names.tsv      (the naming step alone; `table` takes that file as ANNOTATION)
     merged_counts.py --selftest
 
 A read counts for the gene of its primary alignment. Only a SHARED read is merged: one whose alignment at another locus
@@ -36,7 +37,9 @@ def locus_names(gtf, annot):
     return {l: genes[max(sorted(c), key=c.get)][1] for l, c in ov.items() if c}
 
 def table(gtf, ties, classes, out, annot=None):
-    name = locus_names(gtf, annot) if annot else {}
+    # ANNOTATION may be the table `names` wrote ahead (the driver starts it beside the read classes: the annotation parse is 15-20 s)
+    if annot and annot.endswith('.locus_names.tsv'): name = dict(l.rstrip('\n').split('\t') for l in open(annot))
+    else: name = locus_names(gtf, annot) if annot else {}
     loci = {GID.search(l).group(1) for l in gtf_names.opn(gtf) if '\ttranscript\t' in l}
     rows = collections.defaultdict(lambda: [0, 0, set()])           # feature -> reads, contested reads, loci
     def add(ls, n, contested):
@@ -109,6 +112,7 @@ def selftest():
     open(g, 'w').write('c\tx\ttranscript\t100\t1249\t.\t+\t.\tgene_id "L";\n' + ''.join(ex('c', 100, 199, 'L').replace('L.1', f'L.{i}') for i in range(3)) + ex('c', 1000, 1249, 'L'))
     open(a, 'w').write(''.join(f'c\ta\texon\t{s}\t{e}\t.\t+\t.\tgene_id "{n}"; gene_name "{n}"; transcript_id "{n}.t";\n' for n, s, e in (('A', 100, 199), ('B', 1000, 1249))))
     assert locus_names(g, a) == {'L': 'B'}, locus_names(g, a)
+    assert gtf_names.attrs('gene_id "A"; level 2; tag "x"; tag "y";') == (True, {'gene_id': 'A', 'tag': 'y'})
     print('merged_counts selftest ok')
 
 if __name__ == '__main__':
@@ -116,4 +120,7 @@ if __name__ == '__main__':
     if a == ['--selftest']: selftest()
     elif a and a[0] == 'table' and len(a) in (5, 6): table(*a[1:])
     elif a and a[0] == 'join' and len(a) >= 3: join(a[1], a[2:])
+    elif a and a[0] == 'names' and len(a) == 4:
+        with open(a[3] + '.tmp', 'w') as w: w.writelines(f'{k}\t{v}\n' for k, v in locus_names(a[1], a[2]).items())
+        os.replace(a[3] + '.tmp', a[3])
     else: sys.exit(__doc__)

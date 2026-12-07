@@ -33,9 +33,16 @@ def mingle(fam, edges):
     return urows, rows
 
 def main(gtf, fasta, copies, out, threads='8'):
-    d = out + '.fam.unspliced.d'; os.makedirs(d, exist_ok=True); pre = os.path.join(d, 'x'); R.prep(gtf, fasta, pre)
-    with open(pre + '.paf.tmp', 'w') as w: subprocess.run(['minimap2', '-x', 'asm20', '-c', '-N', '50', '-t', str(threads), pre + '.s.fa', pre + '.u.fa'], stdout=w, stderr=open(pre + '.mm.log', 'w'), check=True)
-    os.replace(pre + '.paf.tmp', pre + '.paf'); os.remove(pre + '.s.fa'); os.remove(pre + '.u.fa')
+    import shutil
+    d = out + '.fam.unspliced.d'; os.makedirs(d, exist_ok=True); pre = os.path.join(d, 'x')
+    # copies '-' = only the sequences and their alignment (the driver starts this beside the families all-vs-all, speed audit
+    # 2026-12-07: they need the GTF and the genome, not the copy table); the full call then takes that alignment
+    ahead = os.path.exists(pre + '.paf') and os.path.exists(pre + '.loci.tsv') and os.path.getmtime(pre + '.paf') >= os.path.getmtime(gtf)
+    if not ahead: R.prep(gtf, fasta, pre)
+    with open(pre + '.paf.tmp', 'w') as w: ahead or subprocess.run(['minimap2', '-x', 'asm20', '-c', '-N', '50', '-t', str(threads), pre + '.s.fa', pre + '.u.fa'], stdout=w, stderr=open(pre + '.mm.log', 'w'), check=True)
+    if ahead: os.remove(pre + '.paf.tmp')
+    else: os.replace(pre + '.paf.tmp', pre + '.paf'); os.remove(pre + '.s.fa'); os.remove(pre + '.u.fa')
+    if copies == '-': return print('unspliced members: sequences aligned')
     loci = {}
     for l in open(pre + '.loci.tsv'):
         g, k, c, st, a, b, j, e = l.rstrip('\n').split('\t'); loci[g] = (k, c, int(a), int(b), [int(x) for x in j.split(',')] if j else [])
@@ -55,6 +62,7 @@ def main(gtf, fasta, copies, out, threads='8'):
         os.replace(path + '.tmp', path)
     nu = sum(1 for v in loci.values() if v[0] == 'U')
     print(f'{len(urows)} of {nu} unspliced loci joined to {len({r[1] for r in urows})} spliced loci ({sum(1 for r in urows if r[4].startswith("UM_"))} into a family of their own with the spliced locus, {sum(1 for r in urows if r[5] == "moved")} moved from another family)')
+    if os.environ.get('RUSTLE_KEEP_INTERMEDIATES', '0') != '1': shutil.rmtree(d, ignore_errors=True)      # the alignment and its inputs were read once (speed audit 2026-12-07); a failed run keeps them and its minimap2 log
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--selftest']:

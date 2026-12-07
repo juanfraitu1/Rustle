@@ -1137,11 +1137,12 @@ fn scan(args: &Args) -> Result<Vec<Row>> {
         "[missing_copy_flag] scanned {n_scanned}, with >= {} reads {n_enough}, fired {n_fired}",
         args.min_reads
     );
-    let mut f = std::fs::File::create(&scan_path)?;
+    let mut f = std::io::BufWriter::new(std::fs::File::create(&scan_path)?);
     writeln!(f, "{SCAN_HEAD}")?;
     for r in &rows {
         writeln!(f, "{}", r.to_scan_line())?;
     }
+    f.flush()?;
     eprintln!("[missing_copy_flag] wrote {scan_path} and {cons_path}");
     Ok(rows)
 }
@@ -1224,7 +1225,7 @@ fn main() -> Result<()> {
     }
 
     let tsv_path = format!("{}.missing_copy.tsv", args.out);
-    let mut tsv = std::fs::File::create(&tsv_path)?;
+    let mut tsv = std::io::BufWriter::new(std::fs::File::create(&tsv_path)?);
     let mut head: Vec<String> = SCAN_HEAD.split('\t').map(String::from).collect();
     head.extend(
         [
@@ -1373,6 +1374,7 @@ fn main() -> Result<()> {
         }
         writeln!(tsv, "{}", f.join("\t"))?;
     }
+    tsv.flush()?;
     let mut vc: Vec<_> = counts.iter().collect();
     vc.sort();
     eprintln!("[missing_copy_flag] verdicts: {vc:?}");

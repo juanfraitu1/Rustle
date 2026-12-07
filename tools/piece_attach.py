@@ -70,7 +70,7 @@ def main(a_copies, c_prefix, cm_copies, out_path, keep_all=False, only_direct=Fa
         c_rows = direct(a_rows, c_rows)
     keys = {f"{r['chrom']}:{int(r['locus_start']) + 1}-{r['locus_end']}" for _, r in c_rows if re.search(r'\.p\d+$', r['gene_id'])}
     pairs = set()
-    for line in open(c_prefix + '.fam.loci.gated.paf'):
+    for line in () if keep_all else open(c_prefix + '.fam.loci.gated.paf'):      # --keep-all never asks for a pair: the 100 MB PAF is not read
         f = line.split('\t', 12)
         if f[0] in keys and f[5] in keys and f[0] != f[5] and int(f[10]) >= PM.MIN_ALEN and int(f[9]) / int(f[10]) >= PM.MIN_ID:
             pairs.add(frozenset((f[0], f[5])))

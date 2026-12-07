@@ -71,8 +71,8 @@ def main(gtf_in, gtf_out):
         f = line.split('\t')
         if len(f) < 9:
             continue
-        gid = re.search(r'gene_id "([^"]+)"', f[8]).group(1)
-        tid = re.search(r'transcript_id "([^"]+)"', f[8]).group(1)
+        i = f[8].index('gene_id "') + 9; gid = f[8][i:f[8].index('"', i)]      # str.index, not two regexes per line (200,000 lines)
+        i = f[8].index('transcript_id "') + 15; tid = f[8][i:f[8].index('"', i)]
         if gid not in loci:
             order.append(gid)
         lines[(gid, tid)].append(line)

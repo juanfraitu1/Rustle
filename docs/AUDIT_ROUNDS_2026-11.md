@@ -1255,3 +1255,62 @@ reported and not applied: the tie boundary of exactly 10 in `cluster_verdict.py`
 left per multi-sample call, `RUSTLE_CACHE_DIR` overwritten, `semifam` aborting on a short row.
 Checks: full `cargo test --release` 1,596 passed, 0 failed, 15 ignored; `pixi run test-py` passes (workspace
 `audit_2026-12-07/`, a separate build folder). No end-to-end run on real data after the changes; no truth was consulted.
+
+## Speed and temporary-file audit of 2026-12-07 (ten rounds, user goal of the same day)
+
+Ten read-only rounds, each a slice read for wall time on the critical path and for files written and not read again:
+1 driver, assemble half; 2 driver, families and o2 half; 3 Rust (temp files, child processes, caches); 4 bench scripts
+and helper drivers; 5 side stages of `all`; 6 the o2 tools, timed step by step; 7 families and assemble by their logs;
+8 a census of every file a default run leaves; 9 the gated all-vs-all timed alone at 64 / 32 threads; 10 a review of
+the changes. Numbers, the table of changes and the check runs are in `docs/PERFORMANCE.md` (section of the same name):
+mouse testis `all` 374 -> 269 s and 161 -> 101 files (2.4 -> 1.0 GB), human WTC11 r2 600 -> 484 s and 163 -> 103 files
+(4.3 -> 1.7 GB), every compared product byte-identical. Tests after: 1,596 passed, 0 failed, 15 ignored; pytest passes
+(one test now finds the main assembler call by its arguments, the floor-1 run starts before it).
+
+Behaviour to know after it:
+- A default run no longer leaves `PREFIX.fam.loci.fa`, `PREFIX.fam.loci.gate.tsv`, the `PREFIX.famreps.*` working files
+  (the PAF name stays), `PREFIX.multicopy.d/u.*` and `cand.gtf`, `*.fam.unspliced.d`, the floor-1 run's
+  `f1.families.gtf` and small tables, or the header-only `PREFIX.assignments.tsv` / `.quant.tsv` / `.families.tsv` /
+  `.famcn_readonly.tsv` of an assemble-only run. A tool that wants the loci FASTA makes it again with `families`
+  (`bench/famhmm --targets`, the `family_gfa` binary).
+- Under `all` (not `--low-mem`) the chain score and ptc tag of `PREFIX.final.gtf` and the side file `PREFIX.oneloci.gtf`
+  are written by the background side job, so they appear during families, not at the end of assemble.
+- `RUSTLE_ENDS_PARALLEL=0` puts the supported-ends step back in front of the one-read chains step.
+- The families PAF cache key lost `-t`: every entry made before misses once.
+- `stage_proteins` removes the protein hit tables of an earlier run first (`protein_families.py` reused one that existed,
+  so new proteins met old pairs: a wrong-result bug found by round 5, not a speed item).
+- `mm2_shard.sh` no longer keys its shards on the thread count and clears a killed wrapper's leftovers under its lock.
+
+Round 10, the review of the changes, found nine defects in them; all fixed before the commit:
+- `pool_bam.load_best` skipped every one-record molecule, but a lone SECONDARY (its primary outside a sliced or filtered
+  BAM) also has one record and is looked up: without its row it was kept untested, so the own pool and `PREFIX.gtf`
+  would have changed on such BAMs. Only a lone primary is skipped now.
+- The deferred layered report ran on `all`'s reads: wrong with `RUSTLE_SHORTEXONS=1` (chain score on the unrepaired
+  BAM) and with `RUSTLE_ONEREAD=1` / partners. Not deferred in those cases.
+- `recurrence_test.py` shared one FASTA handle between the parent and forked workers; a missing copy fallback for the
+  hard link of the deferred report; `bench/seed_pool/run.sh` globbed the old shard folder name; the early
+  unspliced-member job outlived a failed `mcl_families`; a switch check sat after a background start; the test stub wrote
+  three lines that two runs could interleave; the split attribute parser on an odd number of quotes.
+- Bench tools read two of the removed files: `RUSTLE_KEEP_INTERMEDIATES=1` keeps `PREFIX.fam.loci.fa`, the gate table
+  and `PREFIX.fam.unspliced.d` (`bench/rep_rule/run.sh` sets it; `retro_judge.py`, `famhmm --targets`, `family_gfa` need it).
+
+Not applied, with the reason:
+- `as_table` building its sidecar from memory instead of re-reading the table it wrote (8-10 s on a 21 M molecule BAM):
+  the sidecar is built by the loader's own parse on purpose, so that it holds exactly what the text would load.
+- Legacy `assign`: one minimap2 call per family instead of one per copy pair. Not in `all`; identity needs a comparison
+  run that was not made.
+- `--absent-copies` taking the driver's splice index (hand-run option; identity rests on a code comment only).
+- `transcript_proteins.open_orf` through `gtf_ptc.orf` (about 4 s, opt-in stage): ties between frames not checked.
+- One assembly writing both `PREFIX.gtf` and the layered `PREFIX.final.gtf` (a Rust change, 0 s of wall today).
+- earlyends and capstarts in one `capg.py` pass, and the three parses of the floor-1 GTF in `oneread`: CPU only, the
+  side job ends about 170 s before o2 does.
+- `read_provenance.py` on windows instead of contigs: its per-chain counters are per contig; 2.7 s bound on mouse.
+- An incremental or joint all-vs-all for the three families runs: changes product bytes (row 2185 closed it).
+- The gated all-vs-all itself: measured, no lock contention to remove (see the performance doc).
+- `map`: more sort threads would change the BAM's `@PG` line.
+
+For the user (products, not intermediates; nothing changed): `PREFIX.o2.primary.gtf` + `PREFIX.o2.tied.gtf` are an exact
+split of `PREFIX.o2.gtf` (52 MB twice on mouse); every chain of `PREFIX.oneread.ranked.gtf` is tier 2 of
+`PREFIX.ranked.gtf`; `PREFIX.earlyends.gtf` / `.oneloci.gtf` / `.multicopy.gtf` are `PREFIX.gtf` plus 537 / 12,455 /
+8,942 lines; the opt-in strict table leaves `PREFIX.proteins.pf.protein.copies.tsv`, `.pf.both.copies.tsv`,
+`.pf.units.tsv`, `.pf.faa` that no stage reads; the two side-run PAFs in the cache (340 MB on mouse) only serve a rerun.

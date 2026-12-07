@@ -55,6 +55,7 @@ def votes(recs):
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
 import read_class as RC
+_B = {}
 from read_class import no_eqx, check_eqx      # one copy of the --eqx check
 
 def labels(pairs_shared, V, NR=None):
@@ -86,7 +87,8 @@ def fetch(job):
     tools/read_class.py (the record the tie table gives this locus; a primary first, then best ms). Before, this took every
     record inside the locus span by best AS, so the two opt-in columns could describe different records of one read."""
     import pysam
-    bam, g, c, s, e, want = job; B = pysam.AlignmentFile(bam); best = {}
+    bam, g, c, s, e, want = job; best = {}
+    B = _B.get(bam) or _B.setdefault(bam, pysam.AlignmentFile(bam))      # one handle per worker, not one per locus
     for r in B.fetch(c, s, e):
         if r.query_name not in want or r.is_unmapped or r.is_supplementary or not r.has_tag('AS'): continue
         if r.reference_end <= s or r.reference_start >= e: continue

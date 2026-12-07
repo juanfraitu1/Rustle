@@ -5006,7 +5006,7 @@ struct SnapBam {
         noodles_bgzf::MultithreadedReader<std::io::BufReader<std::fs::File>>,
     >,
     header: noodles_sam::Header,
-    index: noodles_bam::bai::Index,
+    index: std::sync::Arc<noodles_bam::bai::Index>,
 }
 
 /// `--polish-mono-primed`: readers per contig for the evidence pass (r1565).
@@ -5097,7 +5097,7 @@ impl SnapBam {
     ) -> Result<Vec<(u32, u32)>> {
         let mut reads: Vec<(i64, i64)> = Vec::new();
         let region: noodles_core::Region = format!("{chrom}:{}-{}", qlo + 1, qhi).parse()?;
-        for result in self.reader.query(&self.header, &self.index, &region)? {
+        for result in self.reader.query(&self.header, &*self.index, &region)? {
             let record = result?;
             let flags = record.flags();
             if flags.is_unmapped()
@@ -5176,7 +5176,7 @@ impl SnapBam {
         let mut out = vec![(0u32, 0u32); introns.len()];
         let mut ops: Vec<(u8, i64)> = Vec::with_capacity(256);
         let region: noodles_core::Region = format!("{chrom}:{}-{}", qlo + 1, qhi).parse()?;
-        for result in self.reader.query(&self.header, &self.index, &region)? {
+        for result in self.reader.query(&self.header, &*self.index, &region)? {
             let record = result?;
             let flags = record.flags();
             if flags.is_unmapped() || flags.is_secondary() || flags.is_supplementary() || flags.is_qc_fail() {
@@ -5220,8 +5220,7 @@ impl SnapBam {
         );
         let mut reader = noodles_bam::io::Reader::from(bgzf);
         let header = reader.read_header()?;
-        let index = noodles_bam::bai::read(format!("{bam}.bai"))
-            .with_context(|| format!("reading {bam}.bai"))?;
+        let index = rustle::bam::shared_bai(&format!("{bam}.bai")).with_context(|| format!("reading {bam}.bai"))?;
         Ok(Self {
             reader,
             header,
@@ -5322,7 +5321,7 @@ impl SnapBam {
         let mut ops: Vec<(u8, i64)> = Vec::with_capacity(256);
         let mut read: Vec<u8> = Vec::new();
         let region: noodles_core::Region = format!("{chrom}:{}-{}", qlo + 1, qhi).parse()?;
-        for result in self.reader.query(&self.header, &self.index, &region)? {
+        for result in self.reader.query(&self.header, &*self.index, &region)? {
             let record = result?;
             let Some(start) = record.alignment_start() else {
                 records += usize::from(first);

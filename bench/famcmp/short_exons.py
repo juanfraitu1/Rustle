@@ -18,7 +18,8 @@ def rewrite(job):
     bam, fa_p, contig, cands, tmp, wt = job; import pysam
     fa = pysam.FastaFile(fa_p); fetch = functools.lru_cache(200000)(lambda s, e: fa.fetch(contig, s, e).upper())
     src = pysam.AlignmentFile(bam); log = []
-    with pysam.AlignmentFile(tmp, 'wb', template=src, threads=wt) as dst:   # compressing the copy was most of the stage (chr21: 162 s on 1 thread, 23 s on 8; same bytes per record)
+    # level 1 unless the copy is kept (RUSTLE_SHORTEXONS_KEEP): it is read once by the assembly and removed (speed audit 2026-12-07)
+    with pysam.AlignmentFile(tmp, 'wb', template=src, threads=wt, format_options=None if os.environ.get('RUSTLE_SHORTEXONS_KEEP', '0') not in ('', '0') else [b'level=1']) as dst:   # compressing the copy was most of the stage (chr21: 162 s on 1 thread, 23 s on 8; same bytes per record)
         for r in src.fetch(contig):
             if cands and primary_spliced(r) and r.query_sequence:
                 cig, done = fix_all(r.cigartuples, r.reference_start, r.query_sequence, cands, fetch)
@@ -44,7 +45,7 @@ if __name__ == '__main__':
         for c, d, x, y, a, *_ in units: cands[c][d, a].append((x, y))
         tmps = [f'{out}.{i}.tmp.bam' for i in range(len(refs))]
         logs = pool.map(rewrite, [(bam, fa, c, dict(cands[c]) if c in cands else None, t, min(8, max(1, thr // 4))) for c, t in zip(refs, tmps)])   # the big contigs finish last, on idle cores
-    pysam.cat('-o', out, *tmps); pysam.index(out)
+    pysam.cat('-o', out, *tmps); pysam.index('-@', str(thr), out)
     for t in tmps: os.remove(t)
     with open(pre + '.units.tsv', 'w') as o:
         o.write('contig\tdonor\texon_start\texon_end\tacceptor\trule\treads_with_exon\treads_with_skip\treads_placed_by_search\n')

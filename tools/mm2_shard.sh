@@ -167,7 +167,7 @@ engine() {
   elif [ -n "${MM2_SHARD_N:-}" ]; then spec="N${MM2_SHARD_N}"
   else spec="B10000000"; fi
   KEYDIR=$ROOT/$md5t/a$argsha
-  local qdir=$KEYDIR/q$md5q/t$THREADS.$spec
+  local qdir=$KEYDIR/q$md5q/$spec   # not keyed on -t: minimap2's output does not depend on it (speed audit 2026-12-07; a rerun with other threads remapped everything)
   if [ "$mode" = status ]; then
     status_report "$qdir"; return $?
   fi
@@ -176,6 +176,7 @@ engine() {
   # one wrapper per key at a time (never the shared heavy lock: the caller holds it)
   exec 9>"$KEYDIR/.lock"
   flock 9
+  rm -rf "$qdir"/.layout.tmp.* "$KEYDIR"/idx.mmi.tmp.* 2>/dev/null || true   # leftovers of a killed wrapper (another pid): the lock makes this safe
   [ -f "$KEYDIR/args.txt" ] || { printf '%s\n' "${KEYFLAGS[@]}" > "$KEYDIR/args.txt.tmp" && printf 'minimap2 %s\n' "$ver" >> "$KEYDIR/args.txt.tmp" && mv "$KEYDIR/args.txt.tmp" "$KEYDIR/args.txt"; }
   log "start mode=$mode target=$TARGET ($md5t) query=$QUERY ($md5q) flags='${FLAGS[*]}' dir=$qdir deadline_in=$(remaining)s"
 

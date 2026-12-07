@@ -126,6 +126,52 @@ Not a lever (2026-12-06): the seeding-pool pass (`pool_bam.py`, 22 s on mouse te
 NumPy pass (`bincount`) instead of one array write per block: output identical, 22.6 / 20.7 s before against 22.2 / 23.2 s
 after. The pass is the table load (3 s) plus two reads of the largest contig and the BAM writing; reverted.
 
+## Speed and temporary-file audit, 2026-12-07 (ten rounds; workspace `audit_speed_2026-12-07`)
+
+Ten read-only audit rounds on speed and on files left beside the prefix (driver assemble half, driver families / o2 half,
+Rust, bench scripts and helper drivers, side stages, o2 tools, families timing, a census of every file a run leaves, the
+gated all-vs-all, a review of the changes), every finding applied unless listed under "not applied" in
+`docs/AUDIT_ROUNDS_2026-11.md`. Checked by `v.sbatch` (mouse testis, 64 threads) and `h.sbatch` (human WTC11 r2 on CHM13,
+`--gff` RefSeq): the run of the committed driver against the changed one, every file beside the prefix compared byte for byte.
+
+| sample | `all` wall | assemble | families | o2 | files left | size left | products |
+|---|---|---|---|---|---|---|---|
+| mouse testis | 374 -> **269 s** | 101 -> 51 s | 89 -> 80 s | 183 -> 138 s | 161 -> 101 | 2.4 -> 1.0 GB | **identical** (72 compared, the 22 others are the removed intermediates) |
+| human WTC11 r2 | 600 -> **484 s** | 171 -> 98 s | 179 -> 175 s | 249 -> 212 s | 163 -> 103 | 4.3 -> 1.7 GB | **identical** (73 compared, same 22 removed) |
+
+What moved off the critical path (all default, none under `--low-mem`):
+
+| change | where | gain (mouse / human) |
+|---|---|---|
+| the layered assembly's report (chain score, ptc tag) is run by the side job, beside families, on a hard link of the assembler's GTF (`RP_LAYERS_DEFER`, `PREFIX.final.base.gtf`, removed after) | assemble | 15 / 27 s |
+| the floor-1 assembly starts before the seeding-pool pass, not after it | assemble | lets the three below pay in full |
+| the one-read loci side file (`PREFIX.oneloci.gtf`) is written by the side job (`all_oneloci`) | assemble | 10 / 17 s |
+| the read pre-flight runs beside the assembly and once, not again in the floor-1 run | assemble | 9 / 10 s |
+| the supported ends are moved beside the one-read chains step (`RUSTLE_ENDS_PARALLEL=0` = one after the other) | assemble | about 7 s |
+| the seeding pool is written at compression level 1 and indexed on all threads (it is removed after the assembly) | assemble | 5-6 s |
+| `clean` looks up the lone read of its few hundred chains at each chain's first donor, not by a pass over every contig | assemble | 3-4 s |
+| the unspliced members' own alignment starts beside the families all-vs-all; their join runs beside the copy labels | families | 4-8 s |
+| no unspliced-member tables in the two side runs (nothing read them) | families, o2 | about 14 s of CPU, 6 files |
+| the naming step of the merged counts (annotation parse) starts when `PREFIX.o2.gtf` exists; the annotation's attributes are split, not matched by a regex | o2 | about 20 s with `--gff` / `--names` |
+| the provenance pass of the support tag runs beside the read classes and takes its reads with a rival from the tie table, not from the 168 MB score table | o2 | 9-11 s |
+| the multi-copy step takes the candidates the one-read step already computed (a hard link) | o2 | 3-4 s |
+| `--guide`: guided runs before the side job starts, so it waits for the layered report only; `--names`: named GTFs are written by the side job | options | about 53 s and 30 s (estimated, not run) |
+
+Files no longer left: the loci FASTA and gate table of all three families runs (mouse 0.9 GB, human 1.6 GB together),
+the working files of the two side runs (`PREFIX.famreps.*`, `PREFIX.multicopy.d/u.*`, `cand.gtf`), the floor-1 run's
+families input and small tables, `*.fam.unspliced.d`, the four header-only assign tables an `--assemble-only` run wrote,
+two GTFs `support_tier.py` wrote for the driver to delete. The cached PAFs keep their names (hard links).
+`RUSTLE_KEEP_INTERMEDIATES=1` keeps the loci FASTA, the gate table and `PREFIX.fam.unspliced.d` for the bench tools that read them.
+
+Rust: the families PAF cache key no longer holds `-t` (a rerun on another thread count, or `famreps` by name, aligned
+everything again; old entries miss once); the `.bai` is parsed once per process (`bam::shared_bai`; it was parsed per
+contig and per polish chunk, about 230 times a human run); `candidate_copies` keeps no cache entry per family call.
+
+Measured and left alone: the gated all-vs-all of o2 (90 s of its 138 s on mouse): at 64 threads 90 s wall for 3,317 CPU-s
+(37 of 64 threads busy on average, 87 s system time), at 32 threads 124 s for 2,869 CPU-s (23 of 32), PAF identical at both. System time is
+3%, so the global memo lock of the gate patch is not what holds it; the rest is minimap2's single-threaded parts and the
+batch waiting for its longest query (the note of audit round 22). No change.
+
 ## Not levers (measured)
 
 Caching alignments by copy sequence (all 590 hotspot copies are distinct); `-G 100k` and query dedup (§6w9: slower / 5.5%

@@ -40,6 +40,20 @@ def _scan(contig):
         if c in want and len(out[c]) < 2: out[c].append(a.query_name)
     return {(contig, c): v for c, v in out.items()}, {(contig, i): k for i, k in n.items()}
 
+def _scan_at(contig):
+    """_scan's first table for a few chains: only the reads over each chain's first donor are read, not the contig (same reads, same order)"""
+    import pysam
+    B = pysam.AlignmentFile(_G['bam']); out = {}
+    for c in _G['want'][contig]:
+        v = []
+        for a in B.fetch(contig, max(0, c[0][0] - 1), c[0][0]):
+            if a.is_unmapped or a.is_secondary or a.is_supplementary or 'N' not in a.cigarstring: continue
+            if read_chain(a) == c:
+                v.append(a.query_name)
+                if len(v) == 2: break
+        if v: out[(contig, c)] = v
+    return out, {}
+
 def reads_with(bam, keys, threads=4, introns=False):
     """{(contig, chain): names of up to two primary reads with exactly that chain} for the wanted (contig, chain) keys;
     with introns=True also {(contig, intron): primary reads with it} for the introns of those chains"""
@@ -49,7 +63,8 @@ def reads_with(bam, keys, threads=4, introns=False):
     _G.update(bam=bam, want=want); out = {}; n = {}
     contigs = [c for c in pysam.AlignmentFile(bam).references if c in want]
     with multiprocessing.get_context('fork').Pool(max(1, min(threads, len(contigs) or 1))) as pool:
-        for d, k in pool.imap_unordered(_scan, contigs): out.update(d); n.update(k)
+        # speed audit 2026-12-07: `clean` asks for the lone read of a few hundred chains; that is not worth a pass over every contig
+        for d, k in pool.imap_unordered(_scan if introns or len(keys) > 200 * len(contigs) else _scan_at, contigs): out.update(d); n.update(k)
     return (out, n) if introns else out
 
 def rivals(table, names):
@@ -59,8 +74,9 @@ def rivals(table, names):
     out = set()
     for l in open(table):
         if l[0] == '#': continue
+        if l.split('\t', 1)[0] not in names: continue      # before the full split: a few thousand names of a million rows
         f = l.rstrip('\n').split('\t')
-        if f[0] not in names or len(f) < 9 or not f[6].lstrip('-').isdigit(): continue
+        if len(f) < 9 or not f[6].lstrip('-').isdigit(): continue
         b = int(f[6])
         if (f[7].lstrip('-').isdigit() and 0 <= int(f[7]) >= b - MS_BAND) or (b > 0 and (f[8] == 'NA' or int(f[8]) < b)): out.add(f[0])
     return out

@@ -95,10 +95,13 @@ def loci_of(gtf, attr=None):
         s, e = int(f[3]) - 1, int(f[4]); x = L.get(g); L[g] = (f[0], min(s, x[1]) if x else s, max(e, x[2]) if x else e)
     return L if attr is None else {g: [*v, A.get(g)] for g, v in L.items()}
 
+_B = {}
+
 def fetch(job):
     """one locus: per wanted read its best-`ms` record there -> {read: (ms, is_primary, shape)}; a primary wins over a secondary"""
     import pysam
-    bam, g, c, s, e, want = job; B = pysam.AlignmentFile(bam); best = {}
+    bam, g, c, s, e, want = job; best = {}
+    B = _B.get(bam) or _B.setdefault(bam, pysam.AlignmentFile(bam))      # one handle per worker, not one per locus
     if c not in B.references: return g, best
     for r in B.fetch(c, s, e):
         q = r.query_name
@@ -114,8 +117,9 @@ def main(gtf, bam, ties, out, threads, placed=None):
     from multiprocessing import Pool
     check_eqx(bam)
     global GEX, IDX
-    _, GEX = E.load_loci(gtf); IDX = {k: ([x for x, _, _ in v], max(b - x for x, b, _ in v)) for k, v in GEX.items()}
-    L = loci_of(gtf); at = collections.defaultdict(set)
+    meta, GEX = E.load_loci(gtf); IDX = {k: ([x for x, _, _ in v], max(b - x for x, b, _ in v)) for k, v in GEX.items()}
+    L = {g: (m[0], m[1] - 1, m[2]) for g, m in meta.items()}      # = loci_of(gtf), without parsing the GTF a second time
+    at = collections.defaultdict(set)
     with gzip.open(ties, 'rt') as f:
         for l in f:
             if l[0] == '#' or l.startswith('read\t'): continue

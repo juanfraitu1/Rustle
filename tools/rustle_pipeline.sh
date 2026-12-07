@@ -317,7 +317,8 @@
 #   BAM passes and the locus collapse) and every all-vs-all PAF (paf/<key>/out.paf). A re-run that changes only
 #   downstream settings (the E_r edge rule, gamma, coverage split) replays them: human chr16 358 s -> 0.9 s,
 #   byte-identical outputs. Keys cover the binary, BAM/FASTA (+ indexes) and every upstream RUSTLE_* setting.
-#   The families PAF is keyed on every byte of PREFIX.fam.loci.fa (hashed as it is written) and replayed as a HARD
+#   The families PAF is keyed on every byte of PREFIX.fam.loci.fa (hashed as it is written; the file itself and the gate
+#   table are removed once the all-vs-all is done, 2026-12-07; the thread count is not in the key) and replayed as a HARD
 #   LINK to PREFIX.fam.loci.paf, not a copy (chimp: the hit step 2.6-13 s -> 0.01 s); a write through that link
 #   invalidates the entry (mtime/inode/sampled-content pins), and RUSTLE_CACHE_VERIFY=1 re-hashes it on every hit.
 # --inspect: also write the analyst dumps — catalog edge tables (PREFIX.cache/inspect/catalog.*: reps.fa, PAF,
@@ -516,7 +517,7 @@ stage_map() {
     || { rm -f "$tmp"; echo "[rustle_pipeline] map: failed (see $out.map.mm2.log)" >&2; exit 1; }
   samtools quickcheck "$tmp" || { rm -f "$tmp"; echo "[rustle_pipeline] map: the BAM is truncated (see $out.map.mm2.log)" >&2; exit 1; }
   mv "$tmp" "$out.bam"; samtools index -@ 4 "$out.bam"
-  n=$(samtools view -c -F 0x904 "$out.bam")
+  n=$(samtools view -@ "$threads" -c -F 0x904 "$out.bam")
   [ "$orient" = 0 ] || cat "$out.map.orient.log" >&2
   echo "[rustle_pipeline] $(date +%H:%M:%S) map: $n reads aligned -> $out.bam (next: STAGE --bam $out.bam --fasta $fasta --out PREFIX)" >&2
 }
@@ -1052,18 +1053,23 @@ stage_assemble() {
   if { [ "$SEED_POOL" = own ] || [ "$asm_own" = 1 ]; } && [ -z "${RP_OWNPOOL_FROM:-}" ]; then
     local od="$OUT.seedpool.d" orc=0 table="${AS_TABLE:-}" tbam="$BAM"; mkdir -p "$od"
     seed_score_table
-    if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/pool_bam.py" "$BAM" "$table" "$od/pool.bam" --rule "own:as:$RP_OWN_RATIO:1:${RUSTLE_SEED_OWN_MAPQ:-0}" --threads "$THREADS" > "$OUT.seedpool.log" 2>&1; then
+    oneloci_f1_early   # speed audit 2026-12-07: before the pool pass, not after it (it reads the BAM and the table, both ready here)
+    if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/pool_bam.py" "$BAM" "$table" "$od/pool.bam" --rule "own:as:$RP_OWN_RATIO:1:${RUSTLE_SEED_OWN_MAPQ:-0}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1; then
       say "assemble: seeding pool: own ($(tail -1 "$OUT.seedpool.log" | sed 's/^pool_bam ([^)]*): //; s/ -> .*//'))"
       # RP_LAYERS_BG=0: the layered run reads pool.bam, so it must end before the pool is removed (found 2026-11-27: under `all` it
       # was left running and failed on the missing index)
-      oneloci_f1_early
-      ( export RP_OWNPOOL_FROM="$BAM"; BAM="$od/pool.bam"; SEED_POOL=all; AS_TABLE=""; RP_LAYERS_BG=0; RP_F1_BG=; stage_assemble ) || orc=$?
+      # RP_LAYERS_DEFER (speed audit 2026-12-07): under `all` the layered run is still waited for here, but its report (chain
+      # score, ptc tag: 15-27 s) is left to all_layers_wait, which runs it beside families
+      ( export RP_OWNPOOL_FROM="$BAM"; BAM="$od/pool.bam"; SEED_POOL=all; AS_TABLE=""; RP_LAYERS_DEFER=${RP_LAYERS_BG:-0}; RP_LAYERS_BG=0; RP_F1_BG=
+        # not deferred where the report must see this subshell's reads: the short-exon repair (chain score on the repaired BAM) and the opt-in one-read append
+        if [ "${RUSTLE_SHORTEXONS:-0}" = 1 ] || [ "${RUSTLE_ONEREAD:-0}" = 1 ] || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ]; then RP_LAYERS_DEFER=0; fi
+        stage_assemble ) || orc=$?
       [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "${od:?}"
       [ "$orc" = 0 ] || { [ -z "${RP_F1_BG:-}" ] || { pkill -P "$RP_F1_BG" 2>/dev/null || true; kill "$RP_F1_BG" 2>/dev/null || true; }; exit "$orc"; }
       return 0
     fi
     [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "${od:?}"
-    if [ "$asm_own" = 0 ]; then echo "[rustle_pipeline] assemble: --seed-pool own failed (see $OUT.seedpool.log); needs python3 with pysam and numpy" >&2; exit 1; fi
+    if [ "$asm_own" = 0 ]; then [ -z "${RP_F1_BG:-}" ] || { pkill -P "$RP_F1_BG" 2>/dev/null || true; kill "$RP_F1_BG" 2>/dev/null || true; }; echo "[rustle_pipeline] assemble: --seed-pool own failed (see $OUT.seedpool.log); needs python3 with pysam and numpy" >&2; exit 1; fi
     : > "$OUT.seedpool.failed"   # `all` does not record this assemble as done: a resume tries the own pool again
     say "assemble: WARNING own-evidence seeding did not run (see $OUT.seedpool.log; needs python3 with pysam and numpy): the main assembly is seeded with the good pool"
   fi
@@ -1097,7 +1103,9 @@ stage_assemble() {
   fi
   say "assemble: $BAM -> $OUT.gtf"
   # Pre-flight (warnings only, never fatal): untrimmed polyA tails or unoriented reads in the first 100,000 primary reads.
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/check_reads.py" "$BAM" "$FASTA" >&2 || say "assemble: read pre-flight check did not run (needs python3 + pysam); continuing"
+  # speed audit 2026-12-07: beside the assembly, not before it (9-10 s), and not again in the floor-1 runs of the same reads
+  [ -n "${RP_NO_PREFLIGHT:-}" ] || { ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/check_reads.py" "${RP_OWNPOOL_FROM:-$BAM}" "$FASTA" >&2 || say "assemble: read pre-flight check did not run (needs python3 + pysam); continuing"; } &
+  local pre_pid=$!
   # --contig NAME[,NAME...]: these contigs only (copy_assign --region NAME:0-LEN, or --regions FILE for several, LEN from the FASTA
   # index), in place of --genome-wide; the products equal the genome-wide run's on those contigs (docs/archive/2026-09/CONTAINER_HEADROOM_2026-09-30.md gates)
   local scope=(--genome-wide)
@@ -1214,7 +1222,7 @@ stage_assemble() {
   # at 4M chr1/chr2/chr13 (5-6M records each) run alone and the sweep stays near serial.
   local fin_pid=""
   # the side products of the previous assembly go too: a failed or switched-off step must not leave them beside the new GTF
-  rm -f "$OUT.final.gtf" "$OUT.final.pid" "$OUT.final.rc" "$OUT".final_run.* "$OUT.final.named.gtf" "$OUT.named.gtf" "$OUT.chainscore.gtf" "$OUT.earlyends.gtf" "$OUT.capstarts.gtf" \
+  rm -f "$OUT.final.gtf" "$OUT.final.pid" "$OUT.final.rc" "$OUT.final.base.gtf" "$OUT".final_run.* "$OUT.final.named.gtf" "$OUT.named.gtf" "$OUT.chainscore.gtf" "$OUT.earlyends.gtf" "$OUT.capstarts.gtf" \
         "$OUT.oneloci.gtf" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$OUT.oneread.promoted.gtf" "$OUT.ranked.gtf" "$OUT.guided.gtf"
   if [ "${#layers[@]}" -gt 0 ]; then
     # one subshell = the run, then its product under its final name (a rename, so PREFIX.final.gtf is whole or absent)
@@ -1237,11 +1245,17 @@ stage_assemble() {
     if [ -n "$fin_pid" ]; then pkill -P "$fin_pid" 2>/dev/null || true; kill "$fin_pid" 2>/dev/null || true; wait "$fin_pid" 2>/dev/null || true; rm -f "$OUT".final_run.*; fi
     echo "[rustle_pipeline] assemble failed (exit $rc, see $OUT.assemble.log)" >&2; exit "$rc"
   fi
+  wait "$pre_pid" 2>/dev/null || true
+  # --assemble-only still writes the four assign tables, header only (the assign stages write PREFIX.assign.*): not left behind
+  local t; for t in assignments quant families famcn_readonly; do [ "$(head -2 "$OUT.$t.tsv" 2>/dev/null | wc -l)" -gt 1 ] || rm -f "$OUT.$t.tsv"; done
   if [ -n "$fin_pid" ] && [ "${RP_LAYERS_BG:-0}" = 1 ]; then
     # round 66: under `all` the layered run (about 25 s longer on A119b) ends under families; `all` waits for this pid
     # pid, host and start time: a later run must not take another process that reuses the pid for this one (audit 2026-11-19)
     echo "$fin_pid $(hostname) $(ps -o lstart= -p "$fin_pid" 2>/dev/null | tr -s ' ' '_')" > "$OUT.final.pid"
     say "assemble: the layered assembly $OUT.final.gtf is finishing in the background"
+  elif [ -n "$fin_pid" ] && [ "${RP_LAYERS_DEFER:-0}" = 1 ]; then
+    # the chain score reads this assembly, before the ends and one-read steps change PREFIX.gtf: a hard link keeps it
+    wait "$fin_pid" || true; ln -f "$OUT.gtf" "$OUT.final.base.gtf" 2>/dev/null || cp -p "$OUT.gtf" "$OUT.final.base.gtf"; echo "0 $(hostname) ended" > "$OUT.final.pid"
   elif [ -n "$fin_pid" ]; then
     wait "$fin_pid" || true; layered_report
   fi
@@ -1281,8 +1295,9 @@ chainscore_model() {
 }
 final_chainscore() {
   [ "${RUSTLE_CHAINSCORE:-1}" != 0 ] || return 0
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/chainscore.py" apply "$(chainscore_model)" "$OUT.gtf" "$BAM" "$FASTA" \
-       "$OUT.chainscore.gtf.tmp" "$THREADS" "$OUT.final.gtf" "$OUT.final.gtf.tmp" > "$OUT.chainscore.log" 2>&1 && [ -s "$OUT.final.gtf.tmp" ]; then
+  local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"   # the deferred report (RP_LAYERS_DEFER)
+  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/chainscore.py" apply "$(chainscore_model)" "$base" "$BAM" "$FASTA" \
+       "$OUT.chainscore.gtf.tmp" "${JOB_THREADS:-$THREADS}" "$OUT.final.gtf" "$OUT.final.gtf.tmp" > "$OUT.chainscore.log" 2>&1 && [ -s "$OUT.final.gtf.tmp" ]; then
     mv -f "$OUT.chainscore.gtf.tmp" "$OUT.chainscore.gtf"; mv -f "$OUT.final.gtf.tmp" "$OUT.final.gtf"
     say "assemble: chain score filter, $(grep -m1 'by the same chain list' "$OUT.chainscore.log" | sed 's/^[^:]*: //') taken out of $OUT.final.gtf ($OUT.chainscore.gtf: $(tail -1 "$OUT.chainscore.log"))"
   else
@@ -1315,8 +1330,10 @@ f1_bam() {  # prints the main run's kept repaired reads when a floor-1 run would
 }
 f1_run() {  # f1_run OUT_PREFIX [ENV=VALUE...]: the floor-1 assembly of the one-read stages
   local o=$1 fb; shift; fb=$(f1_bam); [ -z "$fb" ] || say "floor-1 assembly on the repaired reads the main run kept ($fb)" >&2
-  env "$@" ${fb:+"RP_SHORTEXONS_FROM=$BAM"} RUSTLE_SHORTEXONS_KEEP=0 RUSTLE_DUP_COUNT="${RP_DUP_COUNT_USER:-0}" RUSTLE_MIN_CHAIN_READS=1 RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" bash "$0" assemble --bam "${fb:-$BAM}" --fasta "$FASTA" \
-    --out "$o" --threads "$THREADS" ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"}
+  env "$@" ${fb:+"RP_SHORTEXONS_FROM=$BAM"} RUSTLE_SHORTEXONS_KEEP=0 RUSTLE_DUP_COUNT="${RP_DUP_COUNT_USER:-0}" RUSTLE_MIN_CHAIN_READS=1 RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RP_NO_PREFLIGHT=1 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" bash "$0" assemble --bam "${fb:-$BAM}" --fasta "$FASTA" \
+    --out "$o" --threads "$THREADS" ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"} || return
+  # nothing reads the floor-1 run's families input (84-151 MB) or its small side tables
+  rm -f "$o.families.gtf" "$o.bridge_junctions.tsv" "$o.bridges.tsv" "$o.params.tsv" "$o".assemble.{polish,scope,seed_env,ownpool} "$o.molecules.tsv" "$o.molecules.tsv.asbin"
 }
 # Supported ends (row 1992). RUSTLE_SUPPORTED_ENDS unset = 3 (the 3' end; default since 2026-11-28, user), 5 | both = opt-in
 # (the 5' end gains on human and mouse and loses against ape RefSeq starts), 0 = off. After the main assembly of `all` each chosen end
@@ -1331,7 +1348,7 @@ stage_ends() {
   [ -s "$OUT.gtf" ] || return 0
   if grep -q 'ends_moved "\|alt_end "' "$OUT.gtf"; then return 0; fi
   local alt_fa=(); [ "$alt" != 1 ] || alt_fa=("$FASTA")
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/end_choice.py" "$OUT.gtf" "$BAM" "$OUT.ends.tmp.gtf" "$which" "$THREADS" ${alt_fa[@]+"${alt_fa[@]}"} > "$OUT.ends.log" 2>&1 && [ -s "$OUT.ends.tmp.gtf" ]; then
+  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/end_choice.py" "$OUT.gtf" "$BAM" "$OUT.ends.tmp.gtf" "$which" "${JOB_THREADS:-$THREADS}" ${alt_fa[@]+"${alt_fa[@]}"} > "$OUT.ends.log" 2>&1 && [ -s "$OUT.ends.tmp.gtf" ]; then
     touch -r "$OUT.gtf" "$OUT.ends.tmp.gtf"; mv -f "$OUT.ends.tmp.gtf" "$OUT.gtf"; say "assemble: $(tail -1 "$OUT.ends.log") -> $OUT.gtf (RUSTLE_SUPPORTED_ENDS=0 = off)"
   else rm -f "$OUT.ends.tmp.gtf"; say "assemble: WARNING the supported ends failed (see $OUT.ends.log); $OUT.gtf keeps the assembler's ends"; fi
 }
@@ -1426,14 +1443,25 @@ stage_oneloci() {
   local table="${AS_TABLE:-}" tbam="$BAM"; ( seed_score_table ) >> "$OUT.oneloci.log" 2>&1 || true
   [ -n "$table" ] || { table="$OUT.molecules.tsv"; [ -s "$BAM.as_table.tsv" ] && table="$BAM.as_table.tsv"; }
   if [ "$chains" = 1 ]; then
-    if [ -s "$table" ] && $py "$RP_DRIVER_DIR/one_read_loci.py" clean "$OUT.gtf" "$f1" "$BAM" "$FASTA" "$OUT.onechains.tmp.gtf" "$THREADS" 3 "$table" >> "$OUT.oneloci.log" 2>&1 && [ -s "$OUT.onechains.tmp.gtf" ]; then
+    # RP_ENDS_PID (speed audit 2026-12-07): the supported ends are being moved beside this step. `clean` reads only the intron
+    # chains, which the ends step never changes, and writes its input followed by its own lines: so it runs on the
+    # assembler's file (a hard link) and its lines are put after the ends step's output
+    # RUSTLE_ENDS_PARALLEL=0 = the two steps one after the other, as before
+    local cbase="$OUT.gtf"; [ -z "${RP_ENDS_PID:-}" ] || cbase="$OUT.gtf.pre"
+    if [ -s "$table" ] && $py "$RP_DRIVER_DIR/one_read_loci.py" clean "$cbase" "$f1" "$BAM" "$FASTA" "$OUT.onechains.tmp.gtf" "${JOB_THREADS:-$THREADS}" 3 "$table" >> "$OUT.oneloci.log" 2>&1 && [ -s "$OUT.onechains.tmp.gtf" ]; then
+      if [ -n "${RP_ENDS_PID:-}" ]; then
+        wait "$RP_ENDS_PID" || exit $?; RP_ENDS_PID=
+        { cat "$OUT.gtf"; tail -c +$(( $(stat -c %s "$cbase") + 1 )) "$OUT.onechains.tmp.gtf"; } > "$OUT.onechains.tmp2.gtf"; mv -f "$OUT.onechains.tmp2.gtf" "$OUT.onechains.tmp.gtf"
+      fi
       touch -r "$OUT.gtf" "$OUT.onechains.tmp.gtf"; mv -f "$OUT.onechains.tmp.gtf" "$OUT.gtf"
       say "assemble: $(tail -1 "$OUT.oneloci.log") -> $OUT.gtf (RUSTLE_ONE_READ_CHAINS=0 = off)"
     else rm -f "$OUT.onechains.tmp.gtf"; say "assemble: WARNING the one-read chains failed (see $OUT.oneloci.log); $OUT.gtf is the assembly without them"; fi
   fi
-  if [ "$loci" != 0 ]; then
-    if ( $py "$RP_DRIVER_DIR/multicopy_rescue.py" candidates "$OUT.gtf" "$f1" "$d/oneloci.cand.gtf" || exit 1
-         $py "$RP_DRIVER_DIR/one_read_loci.py" "$OUT.gtf" "$d/oneloci.cand.gtf" "$BAM" "$table" "$OUT.oneloci.gtf" "$THREADS" supported ) >> "$OUT.oneloci.log" 2>&1; then
+  # speed audit 2026-12-07: under `all` the side file is written by the side job (all_oneloci), beside families: no stage reads it
+  if [ "$loci" != 0 ] && [ "${RP_ONELOCI_SIDE:-0}" != 1 ]; then
+    if ( crc=0; $py "$RP_DRIVER_DIR/multicopy_rescue.py" candidates "$OUT.gtf" "$f1" "$d/oneloci.cand.gtf" > "$d/oneloci.cand.gtf.log" 2>&1 || crc=$?
+         cat "$d/oneloci.cand.gtf.log"; [ "$crc" = 0 ] || { rm -f "$d/oneloci.cand.gtf.log"; exit 1; }   # its own log: the multi-copy stage takes the file and its line
+         $py "$RP_DRIVER_DIR/one_read_loci.py" "$OUT.gtf" "$d/oneloci.cand.gtf" "$BAM" "$table" "$OUT.oneloci.gtf" "${JOB_THREADS:-$THREADS}" supported ) >> "$OUT.oneloci.log" 2>&1; then
       say "assemble: one-read loci (side file): $(tail -1 "$OUT.oneloci.log") -> $OUT.oneloci.gtf"
     else say "assemble: WARNING the one-read loci failed (see $OUT.oneloci.log); no $OUT.oneloci.gtf"; fi
   fi
@@ -1589,7 +1617,10 @@ stage_multicopy() {
       printf '%s\n' "$f1set" > "$d/f1.settings"
     fi
   fi
-  $py "$RP_DRIVER_DIR/multicopy_rescue.py" candidates "$OUT.gtf" "$f1" "$d/cand.gtf" "${monoarg[@]}" >> "$OUT.multicopy.log" 2>&1 \
+  local oc="$OUT.oneread.d/oneloci.cand.gtf"   # the same command already ran for the one-read loci side file: its (finished) output is taken
+  if [ "${#monoarg[@]}" = 0 ] && [ "$f1" = "$OUT.oneread.d/f1.gtf" ] && [ -s "$oc" ] && [ "$oc" -nt "$f1" ] && [ -s "$OUT.oneloci.gtf" ] && [ ! "$OUT.oneloci.gtf" -ot "$oc" ] && [ -s "$oc.log" ]; then
+    ln -f "$oc" "$d/cand.gtf" 2>/dev/null || cp -f "$oc" "$d/cand.gtf"; cat "$oc.log" >> "$OUT.multicopy.log"
+  else $py "$RP_DRIVER_DIR/multicopy_rescue.py" candidates "$OUT.gtf" "$f1" "$d/cand.gtf" "${monoarg[@]}" >> "$OUT.multicopy.log" 2>&1; fi \
     || { echo "[rustle_pipeline] multicopy: candidates failed (see $OUT.multicopy.log)" >&2; exit 1; }
   say "multicopy: $(tail -1 "$OUT.multicopy.log")"
   # RUSTLE_ONE_READ_LOCI=1 (opt-in, row 1987): one read is enough to seed a LOCUS. PREFIX.oneloci.gtf = PREFIX.gtf + the candidates
@@ -1601,13 +1632,16 @@ stage_multicopy() {
         || echo "[rustle_pipeline] WARNING: multicopy: the one-read loci failed (see $OUT.multicopy.log); every other product is unaffected" >&2 ;;
     *) echo "[rustle_pipeline] RUSTLE_ONE_READ_LOCI must be 0, 1 or supported (got '$RUSTLE_ONE_READ_LOCI')" >&2; exit 2 ;; esac
   rm -rf "$d"/u.fam.* "$d/u.families.gtf"   # -r: u.fam.unspliced.d is a directory
-  cat "$OUT.gtf" "$d/cand.gtf" > "$d/u.gtf"
-  local ufam="$d/u.gtf"; if [ "$FAM_GTF" != "$OUT.gtf" ]; then cat "$FAM_GTF" "$d/cand.gtf" > "$d/u.families.gtf"; ufam="$d/u.families.gtf"; fi
-  ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; FAM_GTF=$ufam; OUT=$d/u; stage_families ) >> "$OUT.multicopy.log" 2>&1   # no `|| exit 1`: it switches set -e off inside
+  # speed audit 2026-12-07: one input GTF, not two (u.gtf was only grepped when the families GTF is another file); the side
+  # run writes no unspliced-member tables (nothing reads them) and its loci FASTA goes once the copy table is there
+  local ufam="$d/u.gtf"; rm -f "$d/u.gtf"
+  if [ "$FAM_GTF" != "$OUT.gtf" ]; then cat "$FAM_GTF" "$d/cand.gtf" > "$d/u.families.gtf"; ufam="$d/u.families.gtf"; else cat "$OUT.gtf" "$d/cand.gtf" > "$d/u.gtf"; fi
+  ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; RUSTLE_UNSPLICED_MEMBERS=0; FAM_GTF=$ufam; OUT=$d/u; stage_families ) >> "$OUT.multicopy.log" 2>&1   # no `|| exit 1`: it switches set -e off inside
   [ -s "$d/u.fam.copies.tsv" ] || { echo "[rustle_pipeline] multicopy: the families run on the candidates failed (see $OUT.multicopy.log); $OUT.gtf is unaffected" >&2; exit 1; }
   $py "$RP_DRIVER_DIR/multicopy_rescue.py" select "$OUT.gtf" "$d/cand.gtf" "$d/u.fam.copies.tsv" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp" >> "$OUT.multicopy.log" 2>&1 \
     || { echo "[rustle_pipeline] multicopy: select failed (see $OUT.multicopy.log)" >&2; rm -f "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; exit 1; }
   mv -f "$OUT.multicopy.tsv.tmp" "$OUT.multicopy.tsv"
+  rm -rf "$d"/u.fam.* "$d/u.families.gtf" "$d/u.gtf" "$d/cand.gtf"   # the side run's working files (88 MB on mouse testis): read by `select` above, by nothing after it
   # an unchanged product keeps its file (and time): the tie table and the sequence cache of stage o2 are keyed on it, and a
   # rerun that rewrote identical bytes made both be rebuilt (found by a real second run, 2026-11-25)
   if cmp -s "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.gtf"; then rm -f "$OUT.multicopy.gtf.tmp"; else mv -f "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.gtf"; fi
@@ -1680,7 +1714,7 @@ famreps_py_guard() {
 famreps_run() {
   ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/locus_reps.py" "$FAM_GTF" "$1.families.gtf" --disjoint > "$OUT.famreps.log" 2>&1 \
     || { echo "[rustle_pipeline] famreps failed (see $OUT.famreps.log)" >&2; exit 1; }
-  ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; FAM_GTF=$1.families.gtf; OUT=$1; MM_THREADS=$2; stage_families )  # no `|| exit 1`: it switches set -e off inside
+  ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; RUSTLE_UNSPLICED_MEMBERS=0; FAM_GTF=$1.families.gtf; OUT=$1; MM_THREADS=$2; stage_families )  # no `|| exit 1`: it switches set -e off inside
 }
 # Both families runs side by side (2026-12-06): the all-vs-all is ~98% of each and scales poorly past ~30 threads (mouse testis:
 # 54 s at 64 threads, 63 s at 32), so two at half the threads take about the wall of one. Same command lines apart from -t, and
@@ -1711,6 +1745,10 @@ stage_famreps() {
     || { echo "[rustle_pipeline] famreps failed (see $OUT.famreps.log); $A.tsv is unaffected" >&2; exit 1; }
   if [ "$A" = "$OUT.fam.copies" ]; then for e in tsv fa regions; do mv -f "$OUT.fam.copies.$e" "$OUT.fam.base.copies.$e"; done; fi
   for e in tsv fa regions; do mv -f "$r.table.$e" "$OUT.fam.copies.$e"; done
+  # the side run's working files go once its table is installed (speed audit 2026-12-07; a named `famreps` makes them again).
+  # Its PAF keeps its name: a hard link into the cache, read by the strict family table
+  local f; for f in "$r".fam.*; do case "$f" in *.loci.gated.paf|*.loci.paf) ;; *) rm -rf "$f" ;; esac; done
+  rm -f "$r.families.gtf" "$r.merged.copies.tsv" "$r.attached.tsv"
   say "famreps: $(awk 'NR>1' "$OUT.fam.base.copies.tsv" | wc -l) -> $(awk 'NR>1' "$OUT.fam.copies.tsv" | wc -l) copies ($OUT.fam.copies.tsv; the first run's table is $OUT.fam.base.copies.tsv)"
 }
 # chainscore: the named stage (register 1761); the same filter is applied to $OUT.final.gtf by default, see final_chainscore. $OUT.chainscore.gtf = $OUT.gtf minus the multi-exon chains the
@@ -2005,11 +2043,17 @@ stage_families() {
         "$OUT.fam.strict.copies.tsv" "$OUT.fam.tier97.copies.tsv" "$OUT".proteins.pf.*
   # threads: JOB_THREADS (the all-vs-all is ~98% of this stage; A119b 72 threads 410 s, the same families as 12 threads, 2026-11-09)
   local fth=$MM_THREADS
+  case "${RUSTLE_UNSPLICED_MEMBERS:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_UNSPLICED_MEMBERS must be 0 or 1 (got '$RUSTLE_UNSPLICED_MEMBERS')" >&2; exit 2 ;; esac
   famreps_start $((fth / 2)); [ -z "$RP_FAMREPS_BG" ] || fth=$((fth - fth / 2))
+  # the unspliced members' own alignment needs the GTF and the genome only: it starts here, the join waits for the copy table
+  local ump_pid=""; rm -rf "$OUT.fam.unspliced.d"
+  if [ "${RUSTLE_UNSPLICED_MEMBERS:-1}" = 1 ] && [ -s "$FAM_GTF" ] && [ "$LOW_MEM" != 1 ]; then
+    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/unspliced_members.py" "$FAM_GTF" "$FASTA" - "$OUT" "$THREADS" > "$OUT.fam.unspliced.prep.log" 2>&1 & ump_pid=$!
+  fi
   say "families: $fth threads"
   "$BIN/mcl_families" --from-gtf "$FAM_GTF" --fasta "$FASTA" --threads "$fth" \
     --min-exonic-bp 1 "${edge[@]}" "${copies[@]}" "${FAM_EXTRA[@]}" "${FAM_REL[@]}" "${FAM_COV[@]}" "${rep[@]}" "${sd[@]}" --out "$OUT.fam" > "$OUT.families.log" 2>&1 \
-    || { local rc=$?; echo "[rustle_pipeline] families: mcl_families failed (exit $rc, see $OUT.families.log)" >&2; exit "$rc"; }   # said here: under set -e the stage ended without a word, and inside `if ! ( ... )` it did not end at all
+    || { local rc=$?; [ -z "$ump_pid" ] || { pkill -P "$ump_pid" 2>/dev/null || true; kill "$ump_pid" 2>/dev/null || true; }; echo "[rustle_pipeline] families: mcl_families failed (exit $rc, see $OUT.families.log)" >&2; exit "$rc"; }   # said here: under set -e the stage ended without a word, and inside `if ! ( ... )` it did not end at all
   # without minimap2-gate on PATH (or RUSTLE_MINIMAP2) every locus pair is aligned: same families, ~5x the wall (audit round 1)
   if grep -q 'has no --gate' "$OUT.families.log"; then
     say "families: WARNING no minimap2-gate on PATH: every pair was aligned (~5x slower); build it with tools/minimap2_gate/build.sh"
@@ -2032,6 +2076,19 @@ stage_families() {
   # of the two at identity >= RUSTLE_COPY_IDENTITY (0.90): `copy` = as a locus and as a transcript, `copy_locus`,
   # `copy_transcript` = one of them, `member` = neither (in the family, not called a copy). A label, nothing is removed;
   # the bars are a description's (tools/copy_label.py), not a tested rule. A side table: a failure leaves the rest complete.
+  # speed audit 2026-12-07: the unspliced members (below) read the same final table and write only their own files, so they
+  # start here and run beside the copy labels and sd_core; their lines are printed at their old place
+  # the loci FASTA (hundreds of MB) and the gate table were inputs of the all-vs-all only: nothing reads them again, and the
+  # alignment cache is keyed on the FASTA's bytes as they were written (file census of the speed audit, 2026-12-07)
+  # RUSTLE_KEEP_INTERMEDIATES=1 keeps them and PREFIX.fam.unspliced.d (bench/rep_rule, bench/famhmm --targets, family_gfa, retro_judge.py read them)
+  [ "${RUSTLE_KEEP_INTERMEDIATES:-0}" = 1 ] || rm -f "$OUT.fam.loci.fa" "$OUT.fam.loci.gate.tsv"
+  local um_pid=""
+  if [ "${RUSTLE_UNSPLICED_MEMBERS:-1}" = 1 ] && [ -s "$FAM_GTF" ] && [ -s "$OUT.fam.copies.tsv" ]; then
+    { while [ -n "$ump_pid" ] && kill -0 "$ump_pid" 2>/dev/null; do sleep 0.2; done; rm -f "$OUT.fam.unspliced.prep.log"
+      ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/unspliced_members.py" "$FAM_GTF" "$FASTA" "$OUT.fam.copies.tsv" "$OUT" "$THREADS" > "$OUT.fam.unspliced.log" 2>&1 \
+      && say "families: $(tail -1 "$OUT.fam.unspliced.log") -> $OUT.fam.mingled.tsv" \
+      || say "families: WARNING the unspliced members failed (see $OUT.fam.unspliced.log); every other product is complete"; } 2> "$OUT.fam.unspliced.bg" & um_pid=$!
+  fi
   rm -f "$OUT.fam.copy_label.tsv"
   if [ "${RUSTLE_COPY_LABEL:-1}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$OUT.fam.copies.fa" ] && command -v ${RUSTLE_PYTHON:-python3} > /dev/null; then
     if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/copy_label.py" "$OUT" "$OUT.fam.copy_label.tsv" --cover "${RUSTLE_COPY_COVER:-0.8}" --identity "${RUSTLE_COPY_IDENTITY:-0.90}" --threads "$MM_THREADS" > "$OUT.fam.copy_label.log" 2>&1; then
@@ -2054,12 +2111,7 @@ stage_families() {
   # unspliced members (rows 2008 / 2009; DEFAULT since 2026-11-30, user; RUSTLE_UNSPLICED_MEMBERS=0 = off): a single-exon locus whose sequence
   # runs across >= 2 exon junctions of a spliced locus with the intron absent joins that locus's family as a leaf (no two families merge)
   # -> $OUT.fam.unspliced.tsv, $OUT.fam.mingled.tsv (tools/unspliced_members.py). The tables above are not changed.
-  case "${RUSTLE_UNSPLICED_MEMBERS:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_UNSPLICED_MEMBERS must be 0 or 1 (got '$RUSTLE_UNSPLICED_MEMBERS')" >&2; exit 2 ;; esac
-  if [ "${RUSTLE_UNSPLICED_MEMBERS:-1}" = 1 ] && [ -s "$FAM_GTF" ] && [ -s "$OUT.fam.copies.tsv" ]; then
-    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/unspliced_members.py" "$FAM_GTF" "$FASTA" "$OUT.fam.copies.tsv" "$OUT" "$THREADS" > "$OUT.fam.unspliced.log" 2>&1 \
-      && say "families: $(tail -1 "$OUT.fam.unspliced.log") -> $OUT.fam.mingled.tsv" \
-      || say "families: WARNING the unspliced members failed (see $OUT.fam.unspliced.log); every other product is complete"
-  fi
+  if [ -n "$um_pid" ]; then wait "$um_pid" || true; cat "$OUT.fam.unspliced.bg" >&2; rm -f "$OUT.fam.unspliced.bg"; fi
 }
 # catalog: LEGACY (2026-09-25). gw_family_catalog's copy catalog (primaries only, span-aware POA collapse, exon-sum k11
 # edges, gamma-quasi-clique) was the O2 roster before the families stage wrote its own copy table; kept runnable for
@@ -2190,6 +2242,15 @@ stage_o2() {
       # When stage `placed` has run on this prefix (PREFIX.placed.tsv + .placed.reads.tsv.gz), the same tables also mark the
       # reads on a sequence the reference lacks: column placed_sequence, report column reads_on_placed (register 2154: 96-97%
       # of a removed copy's reads have no tie at all, so the tie classes alone cannot show them).
+      # speed audit 2026-12-07: the provenance pass of the support tag (below) reads PREFIX.o2.gtf, the BAM and the tie table,
+      # nothing of the read classes or the merged counts, so it runs beside them (not under --low-mem); its log is its own
+      local prov_pid=""
+      if [ "${RUSTLE_O2_SUPPORT:-1}" = 1 ] && [ "$LOW_MEM" = 0 ]; then ( RP_PROV_TIES=$OUT.o2.ties.tsv.gz; stage_provenance ) > "$OUT.o2.support.log" 2>&1 & prov_pid=$!; fi
+      # the naming step of the merged counts (the annotation parse, 15-20 s) needs PREFIX.o2.gtf only: it starts here too
+      local mcn_pid="" mc_names="$OUT.o2.locus_names.tsv"; rm -f "$mc_names"
+      if [ "${RUSTLE_O2_MERGED_COUNTS:-1}" != 0 ] && [ "${RUSTLE_O2_READ_CLASS:-1}" = 1 ] && [ -n "${NAMES:-${GFF:-}}" ] && [ "$LOW_MEM" = 0 ]; then
+        ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/merged_counts.py" names "$OUT.o2.gtf" "${NAMES:-${GFF:-}}" "$mc_names" > "$OUT.o2.merged_counts.names.log" 2>&1 & mcn_pid=$!
+      fi
       rm -f "$OUT.o2.read_class.tsv.gz" "$OUT.o2.read_class.loci.tsv"
       if [ "${RUSTLE_O2_READ_CLASS:-1}" = 1 ]; then
         if [ -s "$OUT.placed.tsv" ] && [ -s "$OUT.placed.reads.tsv.gz" ]; then o2pl=(--placed "$OUT.placed"); fi
@@ -2206,10 +2267,12 @@ stage_o2() {
       rm -f "$OUT.o2.merged_counts.tsv"
       if [ "${RUSTLE_O2_MERGED_COUNTS:-1}" != 0 ] && [ -s "$OUT.o2.ties.tsv.gz.placed.tsv" ] && [ -s "$OUT.o2.read_class.tsv.gz" ]; then
         local mc_annot=${NAMES:-${GFF:-}}
+        if [ -n "$mcn_pid" ] && wait "$mcn_pid" && [ -s "$mc_names" ]; then mc_annot=$mc_names; fi   # a failed naming step: the table names its loci itself
         if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/merged_counts.py" table "$OUT.o2.gtf" "$OUT.o2.ties.tsv.gz" "$OUT.o2.read_class.tsv.gz" "$OUT.o2.merged_counts.tsv" ${mc_annot:+"$mc_annot"} > "$OUT.o2.merged_counts.log" 2>&1; then
           say "o2: $(tail -1 "$OUT.o2.merged_counts.log" | sed 's/^merged_counts: //')"
         else say "o2: the merged-gene counts FAILED (see $OUT.o2.merged_counts.log); every other product is complete"; rm -f "$OUT.o2.merged_counts.tsv" "$OUT.o2.merged_counts.tsv.tmp"; fi
       fi
+      if [ -n "$mcn_pid" ]; then wait "$mcn_pid" 2>/dev/null || true; rm -f "$mc_names" "$mc_names.tmp"; [ -s "$OUT.o2.merged_counts.names.log" ] || rm -f "$OUT.o2.merged_counts.names.log"; fi
       # RUSTLE_O2_SUPPORT (unset = 1, user 2026-11-25, register 1952; 0 = off): every transcript line of PREFIX.o2.gtf gets
       # support "primary" (a primary alignment has its intron chain) or "tied_only" (none: it rests on near-tied secondary
       # alignments alone). A tag, nothing is dropped. Row 1952: on planted reads the tied_only transcripts are 0% exact at 60
@@ -2225,8 +2288,8 @@ stage_o2() {
       case "${RUSTLE_O2_SUPPORT:-1}" in
         0) ;;
         1) [ ! -s "$OUT.o2.ties.tsv.gz" ] || o2ti=(--ties "$OUT.o2.ties.tsv.gz")
-           if ( stage_provenance ) > "$OUT.o2.support.log" 2>&1 \
-              && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/support_tier.py" "$OUT.o2.gtf" "$OUT.provenance.transcripts.tsv" "$OUT.o2.support.tmp" --reads "$OUT.provenance.reads.tsv.gz" ${o2ti[@]+"${o2ti[@]}"} >> "$OUT.o2.support.log" 2>&1; then
+           if { if [ -n "$prov_pid" ]; then wait "$prov_pid"; else ( RP_PROV_TIES=$OUT.o2.ties.tsv.gz; stage_provenance ) > "$OUT.o2.support.log" 2>&1; fi; } \
+              && SUPPORT_TIER_SCORE_FILES=0 ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/support_tier.py" "$OUT.o2.gtf" "$OUT.provenance.transcripts.tsv" "$OUT.o2.support.tmp" --reads "$OUT.provenance.reads.tsv.gz" ${o2ti[@]+"${o2ti[@]}"} >> "$OUT.o2.support.log" 2>&1; then
              mv -f "$OUT.o2.support.tmp.gtf" "$OUT.o2.gtf"; mv -f "$OUT.o2.support.tmp.primary.gtf" "$OUT.o2.primary.gtf"
              mv -f "$OUT.o2.support.tmp.tied.gtf" "$OUT.o2.tied.gtf"; mv -f "$OUT.o2.support.tmp.layers.tsv" "$OUT.o2.layers.tsv"; rm -f "$OUT.o2.support.tmp".*
              say "o2: $(tail -1 "$OUT.o2.support.log" | sed 's/ -> .*//') (attributes support, primary_reads, layer in $OUT.o2.gtf; layers $OUT.o2.primary.gtf, $OUT.o2.tied.gtf; summary $OUT.o2.layers.tsv)"
@@ -2303,8 +2366,12 @@ stage_proteins() {
   [ -s "$FASTA" ] || { echo "[rustle_pipeline] proteins needs --fasta" >&2; exit 2; }
   [ -z "${GFF:-}" ] || [ -s "$GFF" ] || { echo "[rustle_pipeline] proteins: --gff $GFF is missing or empty" >&2; exit 2; }
   for t in gffread ${GFF:+orfanage miniprot}; do command -v "$t" >/dev/null || { echo "[rustle_pipeline] proteins needs $t on PATH" >&2; exit 2; }; done
+  # the hit tables of an earlier run go first (speed audit 2026-12-07: protein_families.py reuses one that exists, so new
+  # proteins met the old pairs); a failed run leaves no intermediates
+  local pf_tmp=("$OUT.proteins.orfanage.gtf" "$OUT.proteins.sib.faa" "$OUT.proteins.gap.fa" "$OUT.proteins.gtf.tmp" "$OUT.proteins.tsv.tmp" "$OUT.proteins.pf.blastp.tmp" "$OUT.proteins.pf.sw.tsv.tmp")
+  rm -f "$OUT.proteins.pf.sw.tsv" "$OUT.proteins.pf.blastp.tsv"
   ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/transcript_proteins.py" --gtf "$gtf" --clusters "$OUT.fam.clusters.tsv" --genome "$FASTA" ${GFF:+--annotation "$GFF"} $open --out "$OUT.proteins" --threads "$THREADS" > "$OUT.proteins.log" 2>&1 \
-    || { echo "[rustle_pipeline] proteins failed (see $OUT.proteins.log); no other product is affected" >&2; exit 1; }
+    || { rm -f "${pf_tmp[@]}"; echo "[rustle_pipeline] proteins failed (see $OUT.proteins.log); no other product is affected" >&2; exit 1; }
   say "proteins: family transcripts by frame source: $(grep '^in a family' "$OUT.proteins.log" | awk '{printf "%s %s  ", $4, $5}')-> $OUT.proteins.gtf, .faa, .tsv"
   # strict family table (rows 2170 / 2171, user 2026-12-06: adopted where proteins exist; RUSTLE_STRICT_FAMILIES=0 skips):
   # a locus leaves its family only if its protein lies in another protein family AND no 0.97-identity group ties it to a staying locus
@@ -2316,7 +2383,7 @@ stage_proteins() {
     && "$py" "$B/denovo_eval/family_tiers.py" "$OUT.fam.copies.tsv" "$paf" 0.97 "$OUT.fam.tier97.copies.tsv" \
     && "$py" "$B/denovo_eval/protein_tier.py" "$OUT.proteins.gtf" "$OUT.proteins.pf.all.tsv" "$OUT.fam.copies.tsv" "$OUT.proteins.pf" \
     && "$py" "$B/denovo_eval/veto_two_lines.py" "$OUT.fam.copies.tsv" "$OUT.proteins.pf.veto.copies.tsv" "$OUT.fam.tier97.copies.tsv" "$OUT.fam.strict.copies.tsv"; } > "$OUT.fam.strict.log" 2>&1 \
-    || { echo "[rustle_pipeline] strict family table failed (see $OUT.fam.strict.log); $OUT.fam.copies.tsv is unchanged" >&2; return 0; }
+    || { rm -f "${pf_tmp[@]}" "$OUT".proteins.pf_db.*; echo "[rustle_pipeline] strict family table failed (see $OUT.fam.strict.log); $OUT.fam.copies.tsv is unchanged" >&2; return 0; }
   say "proteins: strict family table: $(tail -1 "$OUT.fam.strict.log") -> $OUT.fam.strict.copies.tsv; gene-family tier -> $OUT.proteins.pf.union.copies.tsv"
 }
 stage_members() {
@@ -2368,7 +2435,7 @@ stage_placed() {
   { samtools view -b -F 0x900 -M -L "$d/contigs.bed" "$BAM" | samtools view -b -N "$d/contigs.names" - | samtools fastq - > "$d/reads.fq"; } 2>> "$p.log" || eval "$fail"
   cat "$FASTA" "$d/contigs.fa" > "$d/ref.fa"
   # shellcheck disable=SC2086
-  { "${RUSTLE_MINIMAP2:-minimap2}" -a ${RUSTLE_PLACED_PRESET:--x splice:hq -uf} --eqx -Y -N 50 -p 0.1 --secondary=yes -t "$JOB_THREADS" "$d/ref.fa" "$d/reads.fq" 2>> "$p.log" | samtools sort -@ 4 -o "$p.bam.tmp" - 2>> "$p.log" && samtools index "$p.bam.tmp"; } || eval "$fail"
+  { "${RUSTLE_MINIMAP2:-minimap2}" -a ${RUSTLE_PLACED_PRESET:--x splice:hq -uf} --eqx -Y -N 50 -p 0.1 --secondary=yes -t "$JOB_THREADS" "$d/ref.fa" "$d/reads.fq" 2>> "$p.log" | samtools sort -@ 4 -o "$p.bam.tmp" - 2>> "$p.log" && samtools index "$p.bam.tmp"; } || { rm -f "$d/ref.fa" "$d/reads.fq" "$p.bam.tmp" "$p.bam.tmp.bai"; eval "$fail"; }   # a failed alignment left a copy of the genome (speed audit 2026-12-07)
   rm -f "$d/ref.fa" "$d/reads.fq"; mv -f "$p.bam.tmp" "$p.bam"; mv -f "$p.bam.tmp.bai" "$p.bam.bai"; mv -f "$d/contigs.fa" "$p.fa"
   $py "$RP_DRIVER_DIR/placed_sequences.py" table "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs.tsv" "$p.bam" "$OUT" >> "$p.log" 2>&1 || eval "$fail"
   say "placed: $(grep -c '>' "$p.fa") sequences -> $p.fa; calls $(awk -F'\t' 'NR>1 {n[$14]++} END {for (k in n) printf "%s %d ", k, n[k]}' "$p.tsv")-> $p.tsv, $p.reads.tsv.gz, $p.bam (a sequence the reference lacks is a copy OR an allele)"
@@ -2383,6 +2450,8 @@ stage_provenance() {
   [ ! -s "${FASTA:-}" ] || a+=(--fasta "$FASTA"); [ ! -s "$OUT.shortexons.reads.tsv" ] || a+=(--shortexons "$OUT.shortexons.reads.tsv")
   [ ! -s "$OUT.o2.sequences.tsv" ] || a+=(--sequences "$OUT.o2.sequences.tsv"); [ ! -s "$OUT.fam.copies.tsv" ] || a+=(--copies "$OUT.fam.copies.tsv")
   [ ! -s "$OUT.polish_reasons.tsv" ] || a+=(--polish-reasons "$OUT.polish_reasons.tsv")
+  # inside o2 the tie table just written names the reads with a rival: the 100+ MB score table is not read a second time
+  [ ! -s "${RP_PROV_TIES:-}" ] || a+=(--ties "$RP_PROV_TIES")
   ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/read_provenance.py" "$gtf" "$BAM" "$OUT.provenance" "${a[@]}" --threads "$JOB_THREADS" > "$OUT.provenance.log" 2>&1 \
     || { echo "[rustle_pipeline] provenance failed (see $OUT.provenance.log); no other product is affected" >&2; exit 1; }
   say "$(tail -1 "$OUT.provenance.log" | sed 's/ -> .*//') -> $OUT.provenance.reads.tsv.gz, $OUT.provenance.transcripts.tsv (on $gtf)"
@@ -2814,7 +2883,8 @@ stage_all() {
   # `pkill -P` on the background driver did not reach)
   kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill "$1" 2>/dev/null || true; }
   # round 66: the layered assembly finishing in the background (PREFIX.final.pid, not a child of this shell)
-  [ "$LOW_MEM" = 1 ] || export RP_LAYERS_BG=1
+  [ "$LOW_MEM" = 1 ] || export RP_LAYERS_BG=1 RP_ONELOCI_SIDE=1
+  all_oneloci() { ( RP_ONELOCI_SIDE=0; RUSTLE_ONE_READ_CHAINS=0; stage_oneloci ) || say "all: the one-read loci side file failed (see $OUT.oneloci.log); every other product is complete"; }
   # the layered run of PREFIX.final.pid is alive only when its pid runs on this host with the recorded start time
   final_alive() {
     local p h t; read -r p h t < "$OUT.final.pid" 2>/dev/null || return 1
@@ -2830,12 +2900,12 @@ stage_all() {
       rm -f "$OUT.final.pid" "$OUT.assemble.env"
       echo "[rustle_pipeline] the layered assembly of $OUT stopped before finishing (no $OUT.final.rc): rerun to redo assemble" >&2; exit 1
     fi
-    layered_report; rm -f "$OUT.final.pid"   # the pid file goes last: a run killed in the post-steps redoes them
+    layered_report; rm -f "$OUT.final.base.gtf" "$OUT.final.pid"   # the pid file goes last: a run killed in the post-steps redoes them
   }
   time_record() { { cat "$OUT.$1.time.tmp" 2>/dev/null | grep -E '^(wall_s|peak_rss_kb)' || true; printf 'exit\t%s\n' "$2"; } > "$OUT.$1.time"; rm -f "$OUT.$1.time.tmp"; }
   all_bg_stop() {
     if [ -n "$scan_pid" ]; then kill_tree "$scan_pid"; fi
-    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp; fi
+    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.final.gtf.ptc.tmp" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
     # only a layered run that is still going is stopped, and then assemble must run again (its record goes); a finished one
     # keeps its pid file, so the rerun's all_layers_wait still applies the chain score and ptc steps to PREFIX.final.gtf
     if [ -s "$OUT.final.pid" ] && final_alive; then
@@ -2907,15 +2977,16 @@ stage_all() {
   local side_pid=""
   all_side_start() {
     [ -z "$side_pid" ] && [ "$LOW_MEM" = 0 ] && [ -s "$OUT.gtf" ] || return 0
-    ( all_earlyends; all_capstarts; all_layers_wait; all_oneread ) 2> "$OUT.side.bg.err" & side_pid=$!
+    ( all_oneloci; all_earlyends; all_capstarts; all_layers_wait; all_names; all_oneread ) 2> "$OUT.side.bg.err" & side_pid=$!
   }
   all_side_wait() { [ -n "$side_pid" ] || return 0; local rc=0; wait "$side_pid" || rc=$?; side_pid=""; cat "$OUT.side.bg.err" >&2; rm -f "$OUT.side.bg.err"
     # audit 2026-12-07: its steps only warn, so non-zero means the layered assembly was killed (all_layers_wait): not "done"
     [ "$rc" = 0 ] || { all_bg_stop; say "all: FAILED, the layered assembly did not finish (no $OUT.final.gtf); rerun"; exit 1; }; }
   for item in "${plan[@]}"; do
     st=${item%%:*}; prod=${item#*:}; env_now=$(stage_all_env "$st")
-    case "$st" in index|assemble) ;; *) all_side_start ;; esac
+    # guided first (speed audit 2026-12-07): it needs only the layered report; after the side job's start it waited for the whole side chain
     if [ "$guided_due" = 1 ] && [ "$st" != assemble ]; then all_guided; fi
+    case "$st" in index|assemble) ;; *) all_side_start ;; esac
     if [ "$st" = index ] && [ -n "$idx_pid" ]; then
       ran=1; rm -f "$OUT.$st.env"; say "all: index (waiting for the background build)"
       local rc=0; wait "$idx_pid" || rc=$?; cat "$OUT.index.bg.err" >&2; rm -f "$OUT.index.bg.err"
@@ -2945,7 +3016,7 @@ stage_all() {
        && grep -qx $'exit\t0' "$OUT.$st.time" 2>/dev/null && [ ! "$prod" -nt "$OUT.$st.time" ]; then
       say "all: $st SKIPPED ($prod present, settings unchanged)"
       # --to STAGE must stop here too when the stage itself was up to date (before 2026-11-20 a resumed `--to` run went on)
-      if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; all_earlyends; all_capstarts; all_oneread; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
+      if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; all_oneloci; all_earlyends; all_capstarts; all_oneread; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
       continue
     fi
     ran=1
@@ -2984,11 +3055,12 @@ stage_all() {
         say "all: flag scan running in the background"
       fi
     fi
-    if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; all_earlyends; all_capstarts; all_oneread; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
+    if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; all_oneloci; all_earlyends; all_capstarts; all_oneread; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
   done
   all_layers_wait
   all_names
   all_side_wait
+  all_oneloci
   all_earlyends
   all_proteins
   all_capstarts
@@ -3001,7 +3073,10 @@ stage_all() {
 }
 case "$STAGE" in
   merged) stage_merged;;
-  assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; RP_F1_EARLY=$rp_oneloci; stage_assemble; if [ "$rp_oneloci" = 1 ]; then stage_ends; stage_unspliced_relatives; stage_oneloci; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
+  assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; RP_F1_EARLY=$rp_oneloci; stage_assemble; if [ "$rp_oneloci" = 1 ]; then
+      if [ "${RP_ONELOCI_SIDE:-0}" = 1 ] && [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" = 0 ] && [ "${RUSTLE_ENDS_PARALLEL:-1}" != 0 ] && [ -s "$OUT.gtf" ] && ln -f "$OUT.gtf" "$OUT.gtf.pre" 2>/dev/null; then
+        ( stage_ends ) & RP_ENDS_PID=$!; stage_oneloci; [ -z "$RP_ENDS_PID" ] || wait "$RP_ENDS_PID"; rm -f "$OUT.gtf.pre"
+      else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
   assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; proteins) stage_proteins;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;

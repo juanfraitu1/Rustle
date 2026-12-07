@@ -317,7 +317,7 @@ def _collect_group(k):
     """the tied reads of one group, read at as many of its loci as it takes to cover them -> [(group, loci, locus, reads, mult)]"""
     import pysam
     a = _W['a']; meta, sets, groups, gr = _W['meta'], _W['sets'], _W['groups'], _W['gr']
-    B = pysam.AlignmentFile(a.bam); F = pysam.FastaFile(a.fasta); units = []
+    B = _W.get('cB') or _W.setdefault('cB', pysam.AlignmentFile(a.bam)); F = _W.get('cF') or _W.setdefault('cF', pysam.FastaFile(a.fasta)); units = []      # one handle per worker, not one per group; keys of its own (the parent may run this before forking the workers that keep 'F')
     left = set(gr[k])
     while len(left) >= a.min_reads:
         reach = collections.Counter(g for q in left for g in sets[q]); rep = max(sorted(reach), key=lambda g: reach[g])

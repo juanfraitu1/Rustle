@@ -114,6 +114,8 @@ def main(prefix, out, threads='8'):
         subprocess.run(['makeblastdb', '-in', out + '.faa', '-dbtype', 'prot', '-out', out + '_db'], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(['blastp', '-query', out + '.faa', '-db', out + '_db', '-evalue', '1e-5', '-num_threads', threads, '-outfmt', '6 qseqid sseqid pident length qlen slen', '-out', out + '.blastp.tmp'], check=True)
         os.replace(out + '.blastp.tmp', out + '.blastp.tsv')
+        import glob
+        for f in glob.glob(out + '_db.*'): os.remove(f)      # the BLAST database is read once (speed audit 2026-12-07)
     edges = set(); wt = {}
     for l in open(hits):
         q, s, pid, n, ql, sl = l.split('\t')

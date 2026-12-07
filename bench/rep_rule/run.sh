@@ -65,7 +65,7 @@ families)
   } > "$log"
   BAM=$(cfgval "${SP}_bam"); FASTA=$(cfgval "${SP}_fasta")
   set +e
-  "${REP[@]}" RUSTLE_BRIDGE_REGROUP=off bash "$REPO/tools/rlock.sh" heavy /usr/bin/time -v \
+  "${REP[@]}" RUSTLE_BRIDGE_REGROUP=off RUSTLE_KEEP_INTERMEDIATES=1 bash "$REPO/tools/rlock.sh" heavy /usr/bin/time -v \
     bash "$REPO/tools/rustle_pipeline.sh" families --bam "$BAM" --fasta "$FASTA" --out "$D/$ARM" --bin "$BIN" \
     --threads "$THREADS" >> "$log" 2>&1
   rc=$?

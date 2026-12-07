@@ -380,7 +380,9 @@ fn run(raw: &[String]) -> Result<()> {
     let alpha = AssignParams::default().alpha;
     let fam_threads = args.threads.min(4).max(1);
     let workers = (args.threads / fam_threads).max(1);
-    let mm_fam = mm.with_threads(fam_threads);
+    // no cache entry per family call (speed audit 2026-12-07: >= 4 calls a family, each hashing its inputs and leaving three
+    // files and a folder in PREFIX.cache/paf); the whole stage is one `cand` entry and the genome call keeps its own
+    let mm_fam = Mm2 { cache: None, ..mm.with_threads(fam_threads) };
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(workers)
         .build()

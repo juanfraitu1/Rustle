@@ -87,11 +87,14 @@ def main():
     ann = a.annotation
     if not ann: shutil.copy(a.gtf, a.out + '.orfanage.gtf')   # row 2173: no annotation, every frame is an open frame
     elif ann.endswith('.gz'):                                     # ORFanage reads plain text only
-        ann = a.out + '.annotation.gff3'
+        # the plain copy (1-2 GB) goes to the node's $TMPDIR when there is one, else beside the output (speed audit 2026-12-07)
+        ann = os.path.join(os.environ['TMPDIR'], f'{os.path.basename(a.out)}.{os.getpid()}.annotation.gff3') if os.path.isdir(os.environ.get('TMPDIR', '')) else a.out + '.annotation.gff3'
         with gzip.open(a.annotation, 'rb') as i, open(ann, 'wb') as o:
             for chunk in iter(lambda: i.read(1 << 24), b''): o.write(chunk)
-    if ann: run(['orfanage', '--reference', a.genome, '--query', a.gtf, '--output', a.out + '.orfanage.gtf', '--cleanq', '--threads', str(a.threads), ann])
-    if ann != a.annotation: os.remove(ann)
+    try:
+        if ann: run(['orfanage', '--reference', a.genome, '--query', a.gtf, '--output', a.out + '.orfanage.gtf', '--cleanq', '--threads', str(a.threads), ann])
+    finally:
+        if ann and ann != a.annotation: os.remove(ann)
 
     loci = collections.defaultdict(list)
     for l in open(a.clusters):

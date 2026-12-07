@@ -12088,6 +12088,14 @@ pub mod arms {
                 reps.len()
             ));
             std::fs::create_dir_all(&dir)?;
+            // holds a copy of the genome: removed on every way out, a failed minimap2 included (speed audit 2026-12-07)
+            struct RmDir(std::path::PathBuf);
+            impl Drop for RmDir {
+                fn drop(&mut self) {
+                    let _ = std::fs::remove_dir_all(&self.0);
+                }
+            }
+            let _rm_dir = RmDir(dir.clone());
             let (target, txfa, bodyfa) = (
                 dir.join("target.fa"),
                 dir.join("tx.fa"),
@@ -32826,7 +32834,9 @@ pub mod denovo_pipeline {
         }
         // Align candidates against the EXISTING reps with the shipped E_r invocation.
         let dir = std::env::temp_dir();
-        let pid = std::process::id();
+        // pid + a counter: two calls in one process must not share the files
+        static T2_NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let pid = format!("{}_{}", std::process::id(), T2_NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
         let (cp, rp) = (
             dir.join(format!("t2c_{pid}.fa")),
             dir.join(format!("t2r_{pid}.fa")),
@@ -36041,7 +36051,8 @@ pub mod denovo_pipeline {
         let paf_entry = crate::run_cache::cache_root().map(|root| {
         let key = format!(
             "rustle er paf v1\ncmd\t{}\nminimap2\t{}\nquery_fnv\t{:016x}\nquery_bytes\t{}\nn_seqs\t{}\n",
-            er_tier_cmdline(&params.minimap2, params.threads, mm_args),
+            // without `-t`: the output does not depend on the thread count (speed audit 2026-12-07)
+            er_tier_cmdline(&params.minimap2, params.threads, mm_args).replace(&format!(" -t {}", params.threads.max(1)), ""),
             crate::run_cache::minimap2_version(&params.minimap2),
             query_fnv.finish(),
             query_bytes,
@@ -47407,10 +47418,10 @@ pub mod denovo_pipeline {
             );
             let mut reader = noodles_bam::io::Reader::from(bgzf);
             let header = reader.read_header()?;
-            let index = noodles_bam::bai::read(&bai_path)?;
+            let index = crate::bam::shared_bai(&bai_path)?;
             let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
             let mut ops: Vec<noodles_sam::alignment::record::cigar::Op> = Vec::with_capacity(256);
-            for result in reader.query(&header, &index, &region)? {
+            for result in reader.query(&header, &*index, &region)? {
                 let record = result?;
                 let flags = record.flags();
                 if flags.is_unmapped() || flags.is_supplementary() {
@@ -50302,9 +50313,9 @@ pub mod denovo_pipeline {
             let bgzf = noodles_bgzf::MultithreadedReader::with_worker_count(worker, buf);
             let mut reader = noodles_bam::io::Reader::from(bgzf);
             let header = reader.read_header()?;
-            let index = noodles_bam::bai::read(&bai_path)?;
+            let index = crate::bam::shared_bai(&bai_path)?;
             let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
-            let query = reader.query(&header, &index, &region)?;
+            let query = reader.query(&header, &*index, &region)?;
             let mut primary = Vec::new();
             let mut bam_reads = Vec::new();
             let ratio = gtf_secondary_as_ratio();
@@ -50499,7 +50510,7 @@ pub mod denovo_pipeline {
             let bgzf = noodles_bgzf::MultithreadedReader::with_worker_count(worker, buf);
             let mut reader = noodles_bam::io::Reader::from(bgzf);
             let header = reader.read_header()?;
-            let index = noodles_bam::bai::read(&bai_path)?;
+            let index = crate::bam::shared_bai(&bai_path)?;
             let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
             let mut seen: DetHashSet<u64> = DetHashSet::default();
             // r1524/r1525: coordinate duplicates admit a chain that would fall under the floor, opt-in (`RUSTLE_DUP_ADMIT=1`);
@@ -50530,7 +50541,7 @@ pub mod denovo_pipeline {
             if seed_spliced_support() && acc.primary_chains.is_none() {
                 acc.primary_chains = Some(std::collections::HashSet::new());
             }
-            for result in reader.query(&header, &index, &region)? {
+            for result in reader.query(&header, &*index, &region)? {
                 let record = result?;
                 let flags = record.flags();
                 if flags.is_unmapped() || flags.is_supplementary() {
@@ -51246,9 +51257,9 @@ pub mod denovo_pipeline {
             let mut reader =
                 noodles_bam::io::reader::Builder::default().build_from_path(bam_path)?;
             let header = reader.read_header()?;
-            let index = noodles_bam::bai::read(&bai_path)?;
+            let index = crate::bam::shared_bai(&bai_path)?;
             let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
-            let query = reader.query(&header, &index, &region)?;
+            let query = reader.query(&header, &*index, &region)?;
             let mut aln = Vec::new();
             for result in query {
                 let rb = RecordBuf::try_from_alignment_record(&header, &result?)?;
@@ -58138,11 +58149,9 @@ pub mod fam_from_gtf {
             "-p",
             "0.1",
             "--secondary=yes",
-            "-t",
         ]
         .iter()
         .map(|s| s.to_string())
-        .chain(std::iter::once(threads.to_string()))
         .collect();
         // ⭐ The exon gate (2026-10-21): minimap2 aligns (base level) only the pairs one of whose chains, padded by the
         // margin (>= minimap2's max_gap, so no record outgrows it), holds enough exon bases of both loci to pass the
@@ -58151,8 +58160,9 @@ pub mod fam_from_gtf {
         let mut key_cmd = format!("{mm2} {}", mm_args.join(" "));
         // audit round 22: one query batch, not minimap2's 500 Mb default. Each batch waits for its slowest query (A119b's
         // 1.8 GB loci FASTA: 4 batches, three 15-20 s near-idle gaps). 399 -> 326 s, PAF byte-identical, +2.5 GB peak.
-        // Not in the cache key: the output does not depend on it.
-        mm_args.extend(["-K".to_string(), "4G".to_string()]);
+        // Not in the cache key: the output does not depend on it. Nor is `-t` (speed audit 2026-12-07: a rerun on another
+        // thread count, or the stage run by name, aligned everything again).
+        mm_args.extend(["-t".to_string(), threads.to_string(), "-K".to_string(), "4G".to_string()]);
         let mut gate_version: Option<String> = None;
         if let Some((margin, frac)) = exon_gate {
             match minimap2_gate_version(&mm2) {
@@ -58259,6 +58269,9 @@ pub mod fam_from_gtf {
             .output()
             .with_context(|| format!("running {mm2}"))?;
         let tail: Vec<&str> = std::str::from_utf8(&status.stderr).unwrap_or("").lines().rev().take(5).collect();
+        if !status.status.success() {
+            let _ = std::fs::remove_file(&paf_tmp);
+        }
         anyhow::ensure!(
             status.status.success(),
             "minimap2 all-vs-all failed ({}): {}",

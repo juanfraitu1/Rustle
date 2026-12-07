@@ -209,6 +209,14 @@ fn run(a: &Args) -> Result<()> {
     let out_dir = std::path::Path::new(&a.out).parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
     let tmp = out_dir.join(format!(".copy_phasing.{}", std::process::id()));
     std::fs::create_dir_all(&tmp).with_context(|| format!("creating {}", tmp.display()))?;
+    // removed on every way out: a failed family used to leave it, under a pid no rerun cleans (speed audit 2026-12-07)
+    struct RmDir(std::path::PathBuf);
+    impl Drop for RmDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _rm_tmp = RmDir(tmp.clone());
     let open = |suffix: &str| -> Result<std::io::BufWriter<std::fs::File>> {
         let path = format!("{}.{suffix}", a.out);
         Ok(std::io::BufWriter::new(std::fs::File::create(&path).with_context(|| format!("creating {path}"))?))

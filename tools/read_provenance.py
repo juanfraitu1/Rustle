@@ -205,7 +205,10 @@ def run(a):
     G.update(tx=load_gtf(a.gtf), bam=a.bam, fasta=a.fasta, window=a.window, out=a.out)
     refs = list(pysam.AlignmentFile(a.bam).references); G['order'] = {c: i for i, c in enumerate(refs)}
     if a.as_table: TT.check_table(a.as_table, a.bam)      # another BAM's scores would mark the wrong reads as near-tied, silently
-    G['ties'] = E.load_ties(a.as_table, E.floor_fn(10), 'ms') if a.as_table else None
+    if getattr(a, 'ties', None) and os.path.exists(a.ties):      # tools/tie_table.py's table of the same BAM: every primary of a read with a rival has a row there,
+        # so its names are the reads the score table would give, without reading that table again
+        with gzip.open(a.ties, 'rt') as f: G['ties'] = {l.split('\t', 1)[0] for l in f if l[0] != '#'}
+    else: G['ties'] = E.load_ties(a.as_table, E.floor_fn(10), 'ms') if a.as_table else None
     se = set()
     if a.shortexons and os.path.exists(a.shortexons):
         with open(a.shortexons) as f:
@@ -309,7 +312,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('out')
     ap.add_argument('--fasta'); ap.add_argument('--as-table'); ap.add_argument('--shortexons'); ap.add_argument('--sequences'); ap.add_argument('--copies')
-    ap.add_argument('--window', type=int, default=10); ap.add_argument('--threads', type=int, default=8)
+    ap.add_argument('--ties', help='PREFIX.o2.ties.tsv.gz of the same BAM, read in place of the score table'); ap.add_argument('--window', type=int, default=10); ap.add_argument('--threads', type=int, default=8)
     ap.add_argument('--unpolished', help='the same run assembled with RUSTLE_ASSEMBLY_POLISH=none'); ap.add_argument('--reasons', help='polish_rules.py reasons table of --unpolished')
     ap.add_argument('--polish-reasons', help='PREFIX.polish_reasons.tsv, written by the assembler: the exact rule per removed transcript')
     run(ap.parse_args())

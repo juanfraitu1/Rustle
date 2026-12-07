@@ -93,7 +93,9 @@ def tied_reads(reads, layer, ties=None, under=None):
 def run(gtf, table, out, reads=None, ties=None):
     N = counts(table); C = contested(reads) if reads else {}; n = {'primary': 0, 'tied_only': 0}; layer = {}
     per = {k: [0, set(), collections.Counter()] for k in LAYERS}       # transcripts, loci, labels
-    names = ('.gtf', '.primary.gtf', '.tied.gtf', '.primary_tier.gtf', '.tied_only.gtf')
+    # SUPPORT_TIER_SCORE_FILES=0 (the driver sets it; speed audit 2026-12-07): no .primary_tier.gtf / .tied_only.gtf, which only the scoring of row 1952 reads
+    score = os.environ.get('SUPPORT_TIER_SCORE_FILES', '1') != '0'
+    names = ('.gtf', '.primary.gtf', '.tied.gtf') + (('.primary_tier.gtf', '.tied_only.gtf') if score else ())
     fh = {x: open(out + x + '.tmp', 'w') for x in names}
     exons = collections.defaultdict(list)       # contig -> (start, end, gene) of every exon, to find the loci under a primary
     for l in open(gtf):
@@ -108,7 +110,8 @@ def run(gtf, table, out, reads=None, ties=None):
             if g: per[L][1].add(g.group(1))
             per[L][2][st.group(1) if st else 'unlabelled'] += 1
         l = l.rstrip('\n').rstrip().rstrip(';') + f'; support "{tier}"; primary_reads "{k}"; contested_primaries "{cp}"; layer "{L}";\n'
-        fh['.gtf'].write(l); fh['.primary.gtf' if L == 'primary' else '.tied.gtf'].write(l); fh['.primary_tier.gtf' if k else '.tied_only.gtf'].write(l)
+        fh['.gtf'].write(l); fh['.primary.gtf' if L == 'primary' else '.tied.gtf'].write(l)
+        if score: fh['.primary_tier.gtf' if k else '.tied_only.gtf'].write(l)
     for x in names: fh[x].close(); os.replace(out + x + '.tmp', out + x)
     with open(out + '.layers.tsv.tmp', 'w') as w:
         w.write('section\titem\tvalue\n')

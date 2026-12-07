@@ -195,7 +195,7 @@ def merged(iv):
 def stage_work(job):
     bam, fa_p, contig, D, ends = job; import pysam   # D: chain -> (strand, start, end, gene_id); ends: early-end mode (row 1722)
     from alt_ends import flags
-    fa = pysam.FastaFile(fa_p); seq = fa.fetch(contig); end3 = collections.defaultdict(collections.Counter); dd = lambda: collections.defaultdict(collections.Counter)
+    fa = pysam.FastaFile(fa_p); seq = '' if ends else fa.fetch(contig); end3 = collections.defaultdict(collections.Counter); dd = lambda: collections.defaultdict(collections.Counter)
     first = {'+': [], '-': []}; inner = {'+': [], '-': []}
     for K, (s, ks, ke, _) in D.items():
         first[s].append((ks, K[0][0]) if s == '+' else (K[-1][1], ke)); inner[s] += [(K[i][1], K[i + 1][0]) for i in range(len(K) - 1)]
@@ -208,8 +208,9 @@ def stage_work(job):
         for o, ln in r.cigartuples:
             if o == 3: ch.append((pos, pos + ln))
             if o in (0, 2, 3, 7, 8): pos += ln
-        ch = tuple(ch); cnt[ch] += 1; s, p, st = read5(r, seq)
-        if ends: end3[ch][pos if s == '+' else r.reference_start] += 1; continue
+        ch = tuple(ch); cnt[ch] += 1
+        if ends: end3[ch][r.reference_start if r.is_reverse else pos] += 1; continue      # the 3' end needs no read sequence (read5 decodes it)
+        s, p, st = read5(r, seq)
         if st == 'uninf': continue
         inf[ch][p] += 1; cap[ch][p] += st == 'cap'; f, n = hit(first[s], p), hit(inner[s], p)
         if f != n: chk['first' if f else 'inner', st] += 1

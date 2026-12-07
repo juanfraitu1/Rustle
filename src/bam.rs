@@ -80,6 +80,24 @@ pub fn exons_from_cigar(ref_start: u64, cigar: &Cigar) -> Result<Vec<(u64, u64)>
     Ok(cigar_exons(ref_start, cigar))
 }
 
+/// The parsed `.bai` of a BAM, read once per process and file state (speed audit 2026-12-07: assemble parsed the same
+/// multi-MB index again for every contig and every polish chunk, about 230 times a run on human).
+pub fn shared_bai(bai_path: &str) -> std::io::Result<std::sync::Arc<noodles_bam::bai::Index>> {
+    type Key = (String, u64, Option<std::time::SystemTime>);
+    static MEMO: std::sync::Mutex<Option<(Key, std::sync::Arc<noodles_bam::bai::Index>)>> = std::sync::Mutex::new(None);
+    let md = std::fs::metadata(bai_path)?;
+    let key: Key = (bai_path.to_string(), md.len(), md.modified().ok());
+    let mut memo = MEMO.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((k, i)) = memo.as_ref() {
+        if *k == key {
+            return Ok(i.clone());
+        }
+    }
+    let index = std::sync::Arc::new(noodles_bam::bai::read(bai_path)?);
+    *memo = Some((key, index.clone()));
+    Ok(index)
+}
+
 /// BGZF inflate workers of one region reader: `RUSTLE_BAM_THREADS`, else a quarter of the cores, at least min(4, cores)
 /// and at most 16 (audit round 50: A119b assemble 397 s at 4 workers, 309 s at 8, 275 s at 16, products identical).
 pub fn bgzf_workers() -> usize {

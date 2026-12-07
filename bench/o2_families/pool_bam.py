@@ -35,7 +35,9 @@ def work(job):
     B = pysam.AlignmentFile(G['bam']); deep = None
     if kind in ('anchor', 'janchor', 'own'):
         tag = 'AS'; own = set() if kind in ('janchor', 'own') else None; deep = anchored_bases(B, contig, val[2], own, val[3] if len(val) > 3 else 1)
-    with pysam.AlignmentFile(part, 'wb', template=B) as w:
+    # speed audit 2026-12-07: the pool is a throw-away copy (the driver removes it after the assembly unless RUSTLE_SEEDPOOL_KEEP),
+    # so it is compressed at level 1; the records are the same
+    with pysam.AlignmentFile(part, 'wb', template=B, format_options=None if os.environ.get('RUSTLE_SEEDPOOL_KEEP', '0') not in ('', '0') else [b'level=1']) as w:
         for r in B.fetch(contig):
             if r.is_secondary:
                 seen += 1; b = best.get(r.query_name)
@@ -79,13 +81,17 @@ def anchored_bases(B, contig, k, own=None, min_mapq=1):
     return np.concatenate(([0], d))            # deep[y] - deep[x] = anchored bases in [x, y)
 
 def load_best(tab, bam=None):
-    best = {}
+    best = {}; one = False
     for l in open(tab):
         if l[0] == '#':
             m = re.search(r'\tbam_bytes=(\d+)', l)          # as_table's header records its BAM's size: another BAM's scores filter silently wrong
             if m and bam and int(m.group(1)) != os.path.getsize(bam): sys.exit(f'pool_bam: {tab} was made from a BAM of {m.group(1)} bytes; {bam} has {os.path.getsize(bam)}')
             continue
         f = l.rstrip('\n').split('\t')
+        # a molecule whose one record is its primary has no secondary to look up (0.63 of the rows); one is kept, so an ms table is
+        # still seen as one. A lone SECONDARY (primary outside a sliced BAM: column 5 is NA) keeps its row: its score is tested
+        if one and len(f) > 4 and f[3] == '1' and f[4] != 'NA': continue
+        one = one or (len(f) > 6 and f[3] == '1' and f[4] != 'NA' and f[6].lstrip('-').isdigit())
         a = int(f[1]) if f[1].lstrip('-').isdigit() else None; m = int(f[6]) if len(f) > 6 and f[6].lstrip('-').isdigit() else None
         best[f[0]] = (a, m)
     return best
@@ -102,7 +108,7 @@ def run(bam, tab, out, rule, threads):
     with multiprocessing.get_context('fork').Pool(threads) as pool: res = pool.map(work, list(enumerate(refs)), chunksize=1)
     parts = [p for p, _, _ in res]; pysam.cat('-o', out + '.tmp', *parts)
     for p in parts: os.remove(p)
-    os.replace(out + '.tmp', out); pysam.index(out)
+    os.replace(out + '.tmp', out); pysam.index('-@', str(threads), out)
     seen = sum(s for _, s, _ in res); kept = sum(k for _, _, k in res)
     print(f'pool_bam ({rule}): {kept} of {seen} secondary alignments kept ({kept / max(1, seen):.3f}) -> {out}')
     return seen, kept
