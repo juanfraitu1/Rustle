@@ -1,5 +1,7 @@
 # Pre-registration, row 2176: the strict family table on a mouse testis sample (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 User, 2026-12-06: "could we try to find a testis mouse sample?" Written before the reads were downloaded.
 Workspace `r2176_strict_mouse_testis`.
 
@@ -39,7 +41,21 @@ S1 to S4 hold: first confirmation outside human; goes to the user. S4 or S1 fail
 testis too; it stays a human-only opt-in. S1 / S4 hold, S2 / S3 fail: harmless, gain not shown; the false-pair half of
 the goal is closed as "human only".
 
-## Result (2026-12-06, jobs 4553478 map, 4553479 run and score; `r2176_strict_mouse_testis/testis.{rodent,mouse}.txt`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): S1 HOLDS (1 of 1; before HOLDS, 1 of 1); S2 FAILS (0 of 1; before FAILS, 0 of 1); S3 FAILS (0 of 1; before FAILS, 0 of 1); S4 HOLDS (1 of 1; before HOLDS, 1 of 1). No ruling changes. Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| S1 | rodent recall, stage -> strict, falls <= 0.02 | mouse testis | 0.395 -> 0.394 | 0.395 -> 0.395 | holds |
+| S1 | rodent recall, stage -> strict, falls <= 0.02 | **VERDICT (needs 1 of 1)** | 1 of 1 | 1 of 1 | **HOLDS** |
+| S2 | share of pairs related by no source <= 0.75 of the stage | mouse testis | 0.094 -> 0.094 | 0.094 -> 0.094 | fails |
+| S2 | share of pairs related by no source <= 0.75 of the stage | **VERDICT (needs 1 of 1)** | 0 of 1 | 0 of 1 | **FAILS** |
+| S3 | rodent precision, stage -> strict, >= +0.02 | mouse testis | 0.902 -> 0.902 | 0.902 -> 0.903 | fails |
+| S3 | rodent precision, stage -> strict, >= +0.02 | **VERDICT (needs 1 of 1)** | 0 of 1 | 0 of 1 | **FAILS** |
+| S4 | mouse-level recall, stage -> strict, falls <= 0.01 | mouse testis | 0.530 -> 0.529 | 0.530 -> 0.530 | holds |
+| S4 | mouse-level recall, stage -> strict, falls <= 0.01 | **VERDICT (needs 1 of 1)** | 1 of 1 | 1 of 1 | **HOLDS** |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, jobs 4553478 map, 4553479 run and score; `r2176_strict_mouse_testis/testis.{rodent,mouse}.txt`)
 Download verified by ENCODE's checksum. 1,313,245 reads in, 1,304,733 primary mapped. The strand report I planned is
 uninformative: with forward-strand mapping every spliced read carries the same tag, so the share of reads lost to
 orientation is not known. `all` with the switch on ran to the strict table (exit 0).

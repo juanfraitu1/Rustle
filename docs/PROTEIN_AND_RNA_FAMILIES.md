@@ -8,9 +8,12 @@
   `frame_source` (annotated / sibling / open_frame / none). About a minute per species.
 - **It is not a label and not a family rule.** An open frame does not separate coding copies from pseudogenes
   (row 2120); a full-length protein per protein-supported copy is not delivered for a long gene (row 2123).
-- **The protein family rule and the RNA family rule find different families, and the difference is age**
-  (row 2125): pairs joined only by the protein rule do not align as DNA (0.935); RNA families the protein rule
-  cannot see are copies without a coding gene (0.83 of their protein-less loci).
+- **The protein family rule and the RNA family rule differ in what they can see, not only in age** (wording of
+  2026-12-07, last section): the protein rule finds coding relatives of every age, the RNA rule recent copies, coding or
+  not. Families that only one rule finds do differ by age
+  (row 2125): pairs joined only by the protein rule do not align as DNA (0.911); RNA families the protein rule
+  cannot see are copies without a coding gene (0.89 of their protein-less loci). Numbers of section 3 are those on the
+  fixed units (row 2201, 2026-12-07); the pre-fix ones are in the SUPERSEDED sections of the two PREREG documents.
 - Page for the advisor: artifact "Protein rule or RNA rule", https://claude.ai/artifact/BKjWGN4jc7ua5Gzue1sLsW
   (private to the user; source `bench/pan_graph/protein_rna_page.html`).
 
@@ -112,45 +115,49 @@ that share coding bases on one strand. **The first figures (2,672 protein famili
 agreement 0.76; addendum of the row 2123 document) are superseded by the table below.** The correction was
 written into row 2125 as amendment 1 before its result was read.
 
+On the fixed units (row 2201; a second unit flaw, row 2199, is corrected too; `r2201_protein_tier_fixed/{HSA,GGO}.b.pf.log`):
+
 | | human | gorilla |
 |---|---|---|
 | RNA families with two or more transcribed loci | 843 | 422 |
-| ... fewer than two loci with a protein (the protein rule cannot see them) | 603 | 219 |
-| ... comparable: all protein loci linked / some / none | 154 / 36 / 50 | 117 / 33 / 53 |
-| pairs of one RNA family, both with a protein, in one protein family | 1,646 of 2,098 = 0.78 | 558 of 774 = 0.72 |
-| protein families | 1,632 | 1,236 |
-| ... wholly outside the RNA families | 1,412 | 1,035 |
-| ... inside one RNA family / one plus outside genes / joining several | 103 / 86 / 31 | 85 / 105 / 11 |
-| largest protein family (units) | 370 | 336 |
+| ... fewer than two loci with a protein (the protein rule cannot see them) | 521 | 89 |
+| ... comparable: all protein loci linked / some / none | 210 / 50 / 62 | 201 / 47 / 85 |
+| pairs of one RNA family, both with a protein, in one protein family | 2,030 of 2,682 = 0.76 | 1,015 of 1,393 = 0.73 |
+| protein families | 2,027 | 1,892 |
+| ... wholly outside the RNA families | 1,740 | 1,595 |
+| ... inside one RNA family / one plus outside genes / joining several | 135 / 115 / 37 | 125 / 156 / 16 |
+| largest protein family (units) | 402 | 384 |
 
-**Row 2125**, human, up to 20 random pairs per family (seed 0), identity of the two spliced transcripts
-(minimap2 asm20, at least 200 columns):
-| group | pairs | no alignment | below 0.90 | 0.90 to 0.95 | 0.95 and above |
-|---|---|---|---|---|---|
-| both rules join them | 715 | 29 | 199 | 94 | 393 |
-| protein rule only | 3,553 | 3,321 | 93 | 55 | 84 |
-| RNA rule only, two proteins that do not link | 195 | 88 | 23 | 22 | 62 |
-| RNA rule only, a locus without a protein | 2,926 | 755 | 450 | 351 | 1,370 |
-| claim | bar | result | | predicted |
-|---|---|---|---|---|
-| A1 protein-only pairs at 0.90 or more | <= 0.25 | 0.039 | holds | holds (~0.10): right |
-| A2 pairs of both rules at 0.90 or more | >= 0.75 | 0.68 | FAILS | holds: wrong |
-| A3 protein-less RNA-family loci off any coding gene | >= 0.50 | 0.83 | holds | 0.6-0.8: slightly above |
+**Row 2125 on the fixed units** (row 2201 amendment 1), human, up to 20 random pairs per family (seed 0), identity of the two spliced transcripts (minimap2 asm20, at least 200 columns):
+| group | pairs | aligned at all | at 0.90 or more |
+|---|---|---|---|
+| both rules | 1,031 | 0.952 | 0.694 |
+| protein only | 5,043 | 0.089 | 0.053 |
+| RNA only, two proteins that do not link | 282 | 0.571 | 0.394 |
+| RNA only, a locus without a protein | 2,568 | 0.738 | 0.591 |
 
-**Forty families read by hand** (seed 0, drawn on the first units; names, protein lengths, blastp hits;
-`sample.txt`). Protein-only: 12 real old paralogs (CA10 / CA11, RAD23A / B, PLPP1 / 2 / 3, HNF4A / G, CPXM1 /
-CPXM2 / AEBP1, RCBTB1 / 2, TST / MPST, THRA / THRB, VAV1 / 2 / 3, ALAS1 / 2, TRA2A / B, MEX3B / C; 52 to 81 %
-protein identity), 8 the unit flaw; 12 of 20 agrees with 1,412 of 2,672. RNA families whose proteins do not link:
-14 hold a truncated copy whose protein is too short for the 35 % rule (8 named pseudogenes: DNAJB1P1, PMS2CL,
-CDRT15P1 / P2, CCDC121P1, CD177P1, SUZ12P1, the CT55 and GLUD1 pseudogenes; 76 to 100 % identity over 21 to 279
-aa), 6 show no protein similarity (the RNA link is outside the coding sequence, or the two transcripts took the
-frames of different genes).
+A1 holds (0.053, bar <= 0.25; 0.911 of the protein-only pairs do not align at all). A2 FAILS (0.694, bar >= 0.75).
+A3 holds (0.886 of the protein-less RNA-family loci overlap no annotated protein-coding gene). All three verdicts
+as recorded, as predicted.
+
+**Forty families read by hand.** Forty families redrawn on the fixed units (row 2201, amendment 3; `sample.py`, seed 0, `r2201_protein_tier_fixed/sample/sample.txt`;
+names, protein lengths, blastp hits), read 2026-12-07:
+- 20 protein-only families: 20 real old paralog pairs or triplets (PXDN / PXDNL, HSPH1 / HSPA4 / HSPA4L, PHB1 / PHB2,
+  EAF1 / EAF2, SMARCD1 / 2 / 3, INTS6 / INTS6L, ADGRL1 / 2 / 3, LNX1 / LNX2, U2AF1 / U2AF1L4, CD151 / TSPAN11, GCA / SRI,
+  LRP5 / LRP6, MACF1 / DST, TBC1D15 / TBC1D17, KCTD2 / 5 / 17, EIF1 / EIF1B, ABCD1 / ABCD2, S100A2 / A4 / A6, ZCCHC12 /
+  ZCCHC18, CACNA2D3 / CACNA2D4; 50 to 92 % protein identity). None is one gene with itself. In one (CACNA2D4) the gene
+  lies under two units that share no coding base; they do not link to each other, both link to CACNA2D3.
+- 20 RNA families whose proteins do not link: 12 hold a truncated copy whose protein matches at 76 to 98 % identity but
+  covers under 35 % of the longer protein (8 named pseudogenes: CD177P1, PMS2CL, SUZ12P1, AMZ2P1, PARGP1, ANAPC1P2,
+  RABGEF1P2, the GLUD1 pseudogene; also PRDM7 against PRDM9), 7 show no protein similarity (DND1P1, a 30 aa and a 36 aa
+  protein, DISP1 with RAB40A, TOGARAM1 with ERVW-1: unrelated genes or a link outside the coding sequence), 1 is a real
+  paralog pair under the 50 % identity floor (BEX2 / BEX4, 38 %).
 
 ## What may be said, and what may not
 - May: on the same assembled transcripts the protein rule and the RNA rule agree on about three quarters of the
-  pairs both can judge; the protein rule adds old paralog families (19 of 20 pairs beyond a DNA aligner); the RNA
+  pairs both can judge; the protein rule adds old paralog families (9 of 10 pairs beyond a DNA aligner; 20 of 20 families read by hand); the RNA
   rule adds copies without a coding gene, which a protein rule cannot see by construction.
-- May not: "RNA families are near-identical copies" (A2 failed: 0.28 of the pairs both rules join are below
+- May not: "RNA families are near-identical copies" (A2 failed: 0.26 of the pairs both rules join are below
   0.90); "the frame tells coding from pseudogene" (row 2120); "every protein-supported copy gets its protein"
   (row 2123); anything about families silent in testis.
 - The age argument is partly circular for the RNA-only groups (the RNA rule is built on DNA similarity); A1 is
@@ -159,22 +166,22 @@ frames of different genes).
 ## Not checked
 - One tissue, two species. One HSP per protein pair (no chaining of HSPs).
 - A copy truncated in the genome was not separated from a transcript that is partial.
-- Why 0.45 of the unlinked and 0.26 of the protein-less RNA pairs do not align as spliced transcripts although
+- Why 0.43 of the unlinked and 0.26 of the protein-less RNA pairs do not align as spliced transcripts although
   they share an RNA family (link through another transcript, another part of the locus, or a chain of members).
 - The 15 broken coding copies and 8 open-frame pseudogenes of row 2120 against their annotated proteins.
-- The hand reading is one reader's classification; the 20 + 20 were not redrawn on the corrected units.
+- The hand reading is one reader's classification (redrawn on the fixed units 2026-12-07).
 - The driver's test suite was not run after adding stage `proteins` (syntax check and one real run on bonobo).
 - The page was published without a rendered check.
 
 ## CORRECTION 2026-12-07 (row 2199): single-transcript genes had no unit
 `protein_families.py` gave a unit only to transcripts overlapping another transcript's coding pieces (since 56cf8e72).
-Every protein-tier number in this document dated 2026-12-05 to 2026-12-07 was computed without genes that have one
-coding transcript. Fixed: old-pair recall of the blastp tier 0.243 / 0.406 -> 0.757 / 0.747 (WTC11 r2 / r3), of the
-isoform-only layer 0.198 / 0.359 -> 0.709 / 0.702, related share 0.97-0.99. The strict table (row 2170) is to be rerun.
+Every protein-tier number first written here between 2026-12-05 and 2026-12-07 was computed without genes that have one
+coding transcript; all are replaced by the fixed-unit numbers (row 2201). Fixed: old-pair recall of the blastp tier 0.243 / 0.406 -> 0.757 / 0.747 (WTC11 r2 / r3), of the
+isoform-only layer 0.198 / 0.359 -> 0.709 / 0.702, related share 0.97-0.99. The strict table (row 2170) was rerun in row 2201 (below).
 
 ## Isoform-only protein layer (rows 2195 / 2196, 2026-12-07; `docs/PREREG_isoform_protein_layer_2026-12-06.md`)
 `transcript_proteins.py --open-all` (longest open frame of every transcript, no annotation) + `PF_ALIGN=sw` (exact
-Smith-Waterman of every pair, no blastp) give the protein families at 0.045 less old-pair recall, 0.99 of pairs related.
+Smith-Waterman of every pair, no blastp) give the protein families at 0.02-0.06 less old-pair recall than annotated frames + blastp (fixed units, thirteen samples); related share 0.90-0.98 on ten samples, 0.36 on the three deepest (one LINE-1 driven family, row 2201).
 `protein_graph.py` writes a graph per protein family with every node tied to its codon. A 30 % identity floor, counting
 conservative changes as agreement, BLOSUM45 and PAM250 do not reach older members without unrelated pairs.
 Reading outside proteins against a family's graph (row 2198) gains no old pair and recruits domain sharers.
@@ -186,7 +193,7 @@ anchors are ambiguous, not just many); a gene_id as the unit of a protein family
 
 ## Open, if taken up again
 A column "frame open / not" in the unit table of rows 2107 / 2110 (description only). The same comparison on a
-second tissue. The 603 RNA families without two proteins split into "no coding gene in the family" and
+second tissue. The 521 RNA families without two proteins split into "no coding gene in the family" and
 "coding parent with protein-less copies".
 
 ## Where things are (workspace `/anvme/workspace/v138da13-rustle`, index `RUNS_INDEX.md`)
@@ -216,3 +223,28 @@ Stage `proteins` without `--gff` now runs the isoform-only layer: the longest op
 (`RUSTLE_PROTEINS_OPEN_ALL=0` = family transcripts only, the form of row 2173) and, when the pipeline's Python has
 parasail, exact Smith-Waterman in place of blastp (`PF_ALIGN=blastp` or `sw` forces one). With `--gff` nothing
 changes (annotated frames, blastp). The unit fix of row 2199 applies to both.
+
+## Row 2201 (2026-12-07): every protein-tier number rebuilt on the fixed units
+Full table of old against new and the per-claim verdicts: `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`. In short:
+old-pair recall of the protein tier is 0.53-0.84 on human and gorilla with annotated frames (0.24-0.61 before the fix), and
+the isoform-only layer is 0.02-0.06 below. Six rulings change: K3 of row 2165 now holds; K4 of row 2165, N1 of row 2173,
+F1 / F4 of row 2171 and U4 of row 2174 now fail (the strict table flags about twice as many loci and costs more recall).
+New limit of the isoform-only default: on deep samples (A119b, HG002, human testis) open frames inside LINE-1 copies chain
+1,530-4,180 units into one family (related share 0.36); with family transcripts only this does not happen, at an old-pair
+recall of 0.04-0.21. No default was changed; the decisions are listed in the PREREG.
+
+## Wording of the two tiers (2026-12-07, after K4 of row 2165 failed on the fixed units; user: "let's improve the old wording")
+Old wording, no longer used: "stage = the recent tier, protein tier = the old tier".
+New wording:
+- **Multi-copy family** (stage; DNA similarity of the transcripts): recent copies, coding or not. It does not reach old
+  relatives.
+- **Gene family** (protein rule): coding relatives of every age. It finds recent coding copies nearly as often as the
+  stage and old paralogs that the stage cannot; it does not see a copy without a protein.
+- The two differ in what they can see (DNA of any transcript against protein), not only in age. What only the protein
+  rule joins is old; what only the stage joins is mostly copies without a protein.
+Measured on six human samples (fixed units, annotated frames + blastp; `r2201_protein_tier_fixed/*.{ape,old}.txt`):
+| pairs | stage | protein rule | either |
+|---|---|---|---|
+| recent (duplicated within the apes) | 0.57-0.93 | 0.53-0.85 | 0.83-0.96 |
+| old (simiiform to Eutheria) | 0.03-0.11 | 0.53-0.76 | 0.59-0.81 |
+Do not say: "the protein tier is the old tier", "the stage is the young half of the gene family".

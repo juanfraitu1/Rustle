@@ -1,5 +1,7 @@
 # PREREG row 2123: a protein on every transcript of a family, checked on Yoo's protein-supported copies (2026-12-04)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 User goal (2026-12-04): "every assembled transcript of a multi-copy family carries its coding region and protein
 under the same ID, with a column saying where the frame came from", so the RNA families can be compared copy by
 copy with the protein-based families of Yoo and Makova; step 3 of it: "test it on a truth before trusting it".
@@ -67,7 +69,12 @@ minute per species) and marked copies get full proteins ten times as often as un
 protein per protein-supported copy" is not delivered for a long gene: 0 of 18. The limit is upstream of the frame
 (what the assembled transcripts span), not the frame carrying.
 
-## After the row (description, not judged; 2026-12-04)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+The corrected figures cited above (1,412 / 1,035 protein families outside the RNA families, pair agreement 0.78 / 0.72) predate the unit fix of row 2199. On the fixed units: 1,740 / 1,595 and 0.76 / 0.73; full table in `docs/PREREG_rule_ages_2026-12-04.md`.
+
+The judged result of this row (P1, P2, P3: proteins on transcripts against annotated proteins) does not use the family units and is unchanged.
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): After the row (description, not judged; 2026-12-04)
 **SUPERSEDED in part (2026-12-05):** the family counts below used a gene_id as the unit outside the RNA
 families, which made families of one gene with itself. Corrected figures (1,412 protein families outside the RNA
 families, pair agreement 0.78) and the whole thread: `docs/PROTEIN_AND_RNA_FAMILIES.md`,

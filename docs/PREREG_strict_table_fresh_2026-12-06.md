@@ -1,5 +1,7 @@
 # Pre-registration, row 2171: the strict family table on a sample this line has not used (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 Goal of 2026-12-05, false-pair half. Written before the run. Workspace `r2171_strict_fresh`.
 Row 2170's rule was built and scored on the five human samples of row 2104. The human testis run of row 2087
 (`r2087_pan_family_splicing/HSA`, CHM13) was never scored on the family line, and none of rows 2163 to 2170 touched
@@ -24,7 +26,21 @@ F1 to F4 hold: the strict table has one fresh confirmation; proposed to the user
 family definition where proteins exist (the user's call). Any fails: it stays the opt-in table of the ruling of
 2026-12-06, with this result stated.
 
-## Result (2026-12-06, job 4553352, `r2171_strict_fresh/{HSA,GGO}.{sim,ape}.txt`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): F1 FAILS (0 of 1; before HOLDS, 1 of 1); F2 HOLDS (1 of 1; before HOLDS, 1 of 1); F3 FAILS (0 of 1; before FAILS, 0 of 1); F4 FAILS (0 of 1; before HOLDS, 1 of 1). RULING CHANGED: F1, F4 (awaits the user). Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| F1 | simiiform recall, stage -> strict, falls <= 0.02 | human testis | 0.806 -> 0.795 | 0.806 -> 0.777 | fails |
+| F1 | simiiform recall, stage -> strict, falls <= 0.02 | **VERDICT (needs 1 of 1)** | 1 of 1 | 0 of 1 | **FAILS** (was HOLDS) |
+| F2 | share of pairs related by no source <= 0.75 of the stage | human testis | 0.057 -> 0.038 | 0.057 -> 0.038 | holds |
+| F2 | share of pairs related by no source <= 0.75 of the stage | **VERDICT (needs 1 of 1)** | 1 of 1 | 1 of 1 | **HOLDS** |
+| F3 | simiiform precision, stage -> strict, >= +0.02 | human testis | 0.873 -> 0.892 | 0.873 -> 0.892 | fails |
+| F3 | simiiform precision, stage -> strict, >= +0.02 | **VERDICT (needs 1 of 1)** | 0 of 1 | 0 of 1 | **FAILS** |
+| F4 | ape recall, stage -> strict, falls <= 0.01 | human testis | 0.933 -> 0.931 | 0.933 -> 0.920 | fails |
+| F4 | ape recall, stage -> strict, falls <= 0.01 | **VERDICT (needs 1 of 1)** | 1 of 1 | 0 of 1 | **FAILS** (was HOLDS) |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, job 4553352, `r2171_strict_fresh/{HSA,GGO}.{sim,ape}.txt`)
 Human testis (5,473 stage loci, 1,109 with a protein; 165 flagged by the veto, 72 leaving):
 
 | claim | stage -> strict | result |

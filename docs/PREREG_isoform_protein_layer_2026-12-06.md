@@ -1,5 +1,7 @@
 # PREREG: a protein layer from the isoforms alone, without blastp or HMMs, and a protein graph (register 2195, 2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 ## Current state
 Registered before any arm was run. Workspace `r2195_isoform_protein_layer`. RUN 2026-12-07: row 2195 E2, E4 hold, E1 fails on
 edges, E3 fails; row 2196 R1, R2 fail; row 2198 G1 fails; ROW 2199 (a bug fix in the unit step) F1-F3 HOLD and changes
@@ -91,7 +93,27 @@ Cost: one job of about 20 minutes (0.3 node-hours).
 
 # Results (2026-12-07)
 
-## Row 2195 (job 4556553, 494 s)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers, rows 2195 / 2196
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): E3 FAILS (0 of 2; before FAILS, 0 of 2). No ruling changes. Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`. CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): R1 FAILS (0 of 2; before FAILS, 0 of 2); R2 FAILS (0 of 2; before FAILS, 0 of 2). No ruling changes. Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`. The isoform-only layer was judged on WTC11 r2 / r3 and one gorilla; on A119b, HG002 and human testis it builds one family of 1,530-4,180 units from open frames inside LINE-1 copies (related share 0.36).
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| E3 | identity 30 %: old-pair recall >= +0.10, related share >= 0.95 | WTC11 r2 | recall 0.198 -> 0.241, related 0.997 -> 0.169 | recall 0.709 -> 0.833, related 0.980 -> 0.099 | fails |
+| E3 | identity 30 %: old-pair recall >= +0.10, related share >= 0.95 | WTC11 r3 | recall 0.359 -> 0.411, related 0.995 -> 0.167 | recall 0.702 -> 0.856, related 0.973 -> 0.089 | fails |
+| E3 | identity 30 %: old-pair recall >= +0.10, related share >= 0.95 | **VERDICT (needs 2 of 2)** | 0 of 2 | 0 of 2 | **FAILS** |
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| R1 | positives as agreement: old-pair recall >= +0.05, related share >= 0.95 | WTC11 r2 | recall 0.198 -> 0.238, related 0.997 -> 0.409 | recall 0.709 -> 0.828, related 0.980 -> 0.293 | fails |
+| R1 | positives as agreement: old-pair recall >= +0.05, related share >= 0.95 | WTC11 r3 | recall 0.359 -> 0.393, related 0.995 -> 0.432 | recall 0.702 -> 0.835, related 0.973 -> 0.394 | fails |
+| R1 | positives as agreement: old-pair recall >= +0.05, related share >= 0.95 | **VERDICT (needs 2 of 2)** | 0 of 2 | 0 of 2 | **FAILS** |
+| R2 | BLOSUM45 or PAM250 against BLOSUM62 (decoy floor): old-pair recall >= +0.03, related share not > 0.01 lower | WTC11 r2 | BLOSUM45 recall 0.204 -> 0.196, related 0.995 -> 0.995; PAM250 recall 0.204 -> 0.204, related 0.995 -> 0.991 | BLOSUM45 recall 0.664 -> 0.664, related 0.996 -> 0.997; PAM250 recall 0.664 -> 0.664, related 0.996 -> 0.991 | fails |
+| R2 | BLOSUM45 or PAM250 against BLOSUM62 (decoy floor): old-pair recall >= +0.03, related share not > 0.01 lower | WTC11 r3 | BLOSUM45 recall 0.289 -> 0.287, related 0.998 -> 0.998; PAM250 recall 0.289 -> 0.309, related 0.998 -> 0.997 | BLOSUM45 recall 0.580 -> 0.578, related 0.991 -> 0.991; PAM250 recall 0.580 -> 0.594, related 0.991 -> 0.991 | fails |
+| R2 | BLOSUM45 or PAM250 against BLOSUM62 (decoy floor): old-pair recall >= +0.03, related share not > 0.01 lower | **VERDICT (needs 2 of 2)** | 0 of 2 | 0 of 2 | **FAILS** |
+
+Row 2198 (graph recruit) was repeated on the fixed units in row 2200 below (G1' fails on related share). Isoform-only layer on every sample, before and after: `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Row 2195 (job 4556553, 494 s)
 | | WTC11 r2 | WTC11 r3 | gorilla |
 |---|---|---|---|
 | E1 blastp edges also found by exact alignment | 0.437 (3,902 of 8,934) | 0.400 (7,020 of 17,543) | 0.397 |
@@ -108,7 +130,7 @@ Largest family: B 189 units, O 188, O30 740. Exact alignment reaches the same fa
 why the edges differ was not checked (the optimal local alignment may run on through weak regions and fall under 50 %
 identity where blastp ends its segment early).
 
-## Row 2196 (job 4556579, 1,052 s)
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Row 2196 (job 4556579, 1,052 s)
 | arm | old-pair recall r2 / r3 | related share r2 / r3 | pairs r2 |
 |---|---|---|---|
 | O (identity >= 50 %, score >= 112) | 0.198 / 0.359 | 0.997 / 0.995 | 16,949 |
@@ -149,7 +171,7 @@ My prediction: recall gain under 0.03; related share holds.
   `--gff`, on a copy of the run's prefix.
 Cost: one job of about 20 minutes (0.3 node-hours).
 
-## Row 2198 (job 4556607, 156 s; workspace `r2198_graph_recruit`)
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Row 2198 (job 4556607, 156 s; workspace `r2198_graph_recruit`)
 | | WTC11 r2 | WTC11 r3 | gorilla |
 |---|---|---|---|
 | outside proteins read against a family graph / joined | 27,366 / 92 | 50,549 / 184 | 65,030 / 215 |

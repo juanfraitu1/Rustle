@@ -1,5 +1,7 @@
 # Pre-registration, row 2173: the strict family step without an annotation (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 User, 2026-12-06 (question dialog): make the strict step the default and not only when `--gff` is given. In the
 driver `--gff` is an INPUT: a reference annotation (it does not set the output format). The `proteins` stage uses it
 to carry reading frames over from annotated genes; without it every protein would be the longest open frame of an
@@ -27,7 +29,25 @@ supported. N1 fails: without an annotation the step removes real members; it mus
 N1 holds, N2 or N3 fails: harmless but weak without an annotation; the user decides whether "default" should mean
 "always" or "whenever an annotation is given".
 
-## Result (2026-12-06, job 4553366, `r2173_strict_no_annotation/*.{sim,ape}.txt`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): N1 FAILS (1 of 3; before HOLDS, 3 of 3); N2 HOLDS (3 of 3; before HOLDS, 2 of 3); N3 HOLDS (3 of 3; before HOLDS, 2 of 3). RULING CHANGED: N1 (awaits the user). Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| N1 | simiiform recall, stage -> strict, falls <= 0.02 | A119b | 0.763 -> 0.749 | 0.763 -> 0.734 | fails |
+| N1 | simiiform recall, stage -> strict, falls <= 0.02 | HG002 | 0.425 -> 0.425 | 0.425 -> 0.416 | holds |
+| N1 | simiiform recall, stage -> strict, falls <= 0.02 | WTC11 r1 | 0.453 -> 0.444 | 0.453 -> 0.429 | fails |
+| N1 | simiiform recall, stage -> strict, falls <= 0.02 | **VERDICT (needs 2 of 3)** | 3 of 3 | 1 of 3 | **FAILS** (was HOLDS) |
+| N2 | share of pairs related by no source <= 0.75 of the stage | A119b | 0.068 -> 0.056 | 0.068 -> 0.046 | holds |
+| N2 | share of pairs related by no source <= 0.75 of the stage | HG002 | 0.091 -> 0.064 | 0.091 -> 0.065 | holds |
+| N2 | share of pairs related by no source <= 0.75 of the stage | WTC11 r1 | 0.095 -> 0.017 | 0.095 -> 0.012 | holds |
+| N2 | share of pairs related by no source <= 0.75 of the stage | **VERDICT (needs 2 of 3)** | 2 of 3 | 3 of 3 | **HOLDS** |
+| N3 | simiiform precision, stage -> strict, >= +0.02 | A119b | 0.848 -> 0.860 | 0.848 -> 0.870 | holds |
+| N3 | simiiform precision, stage -> strict, >= +0.02 | HG002 | 0.749 -> 0.771 | 0.749 -> 0.771 | holds |
+| N3 | simiiform precision, stage -> strict, >= +0.02 | WTC11 r1 | 0.734 -> 0.808 | 0.734 -> 0.807 | holds |
+| N3 | simiiform precision, stage -> strict, >= +0.02 | **VERDICT (needs 2 of 3)** | 2 of 3 | 3 of 3 | **HOLDS** |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, job 4553366, `r2173_strict_no_annotation/*.{sim,ape}.txt`)
 Stage -> strict table from open frames only (in brackets: with the annotation, row 2170):
 
 | claim | A119b | HG002 | WTC11 r1 | result |

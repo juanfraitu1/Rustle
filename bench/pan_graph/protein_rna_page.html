@@ -81,13 +81,13 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <main>
 <header>
   <h1>What the protein family rule and the RNA family rule each find</h1>
-  <p class="sub">Both rules run on the same data: the transcripts Rustle assembled from human and gorilla testis long reads. Results of 4 December 2026 (register rows 2123 and 2125).</p>
+  <p class="sub">Both rules run on the same data: the transcripts Rustle assembled from human and gorilla testis long reads. Results of 4 December 2026 (register rows 2123 and 2125). <strong>Corrected 7 December 2026 (row 2201):</strong> a gene with a single coding transcript had been left out of the protein rule. Every number in the figure, the comparison table and the first three test rows is recomputed with those genes included. No verdict changed.</p>
 </header>
 
 <div class="verdict">
-  <p><strong>The two rules find different families, and the difference is age.</strong> Families that only the protein rule finds are old paralogs: 94% of their member pairs no longer align as DNA.</p>
-  <p><strong>Families that only the RNA rule finds are recent copies without a protein.</strong> 83% of their protein-less loci overlap no annotated coding gene, and the protein rule cannot see them at all.</p>
-  <p>Where both rules can speak, they agree on 78% of member pairs in human and 72% in gorilla.</p>
+  <p><strong>The two rules find different families, and the difference is age.</strong> Families that only the protein rule finds are old paralogs: 91% of their member pairs no longer align as DNA.</p>
+  <p><strong>Families that only the RNA rule finds are recent copies without a protein.</strong> 89% of their protein-less loci overlap no annotated coding gene, and the protein rule cannot see them at all.</p>
+  <p>Where both rules can speak, they agree on 76% of member pairs in human and 73% in gorilla.</p>
   <p><span class="chip prot">Protein</span> rule: blastp, at least 50% identity over 35% of the longer protein, any chain of hits is one family (Yoo 2025, Makova 2024). <span class="chip dna">RNA</span> rule: Rustle's families, built from transcript similarity.</p>
 </div>
 
@@ -101,20 +101,20 @@ td.n,th.n{text-align:right;white-space:nowrap}
       <span><span class="sw s3"></span>95% and above (recent)</span>
     </div>
     <div class="row">
-      <div class="lab"><b>Only the protein rule joins them</b><span>3,553 pairs</span></div>
-      <div class="bar" role="img" aria-label="No alignment 93.5%, below 90% 2.6%, 90 to 95% 1.5%, 95% and above 2.4%"><i class="s0" style="flex:93.5">93.5%</i><i class="s1" style="flex:2.6"></i><i class="s2" style="flex:1.5"></i><i class="s3" style="flex:2.4"></i></div>
+      <div class="lab"><b>Only the protein rule joins them</b><span>5,043 pairs</span></div>
+      <div class="bar" role="img" aria-label="No alignment 91.1%, below 90% 3.6%, 90 to 95% 2.2%, 95% and above 3.1%"><i class="s0" style="flex:91.1">91.1%</i><i class="s1" style="flex:3.6"></i><i class="s2" style="flex:2.2"></i><i class="s3" style="flex:3.1"></i></div>
     </div>
     <div class="row">
-      <div class="lab"><b>Both rules join them</b><span>715 pairs</span></div>
-      <div class="bar" role="img" aria-label="No alignment 4.1%, below 90% 27.8%, 90 to 95% 13.1%, 95% and above 55.0%"><i class="s0" style="flex:4.1"></i><i class="s1" style="flex:27.8">27.8%</i><i class="s2" style="flex:13.1">13.1%</i><i class="s3" style="flex:55">55.0%</i></div>
+      <div class="lab"><b>Both rules join them</b><span>1,031 pairs</span></div>
+      <div class="bar" role="img" aria-label="No alignment 4.8%, below 90% 25.8%, 90 to 95% 13.6%, 95% and above 55.8%"><i class="s0" style="flex:4.8"></i><i class="s1" style="flex:25.8">25.8%</i><i class="s2" style="flex:13.6">13.6%</i><i class="s3" style="flex:55.8">55.8%</i></div>
     </div>
     <div class="row">
-      <div class="lab"><b>Only the RNA rule: one locus has no protein</b><span>2,926 pairs</span></div>
-      <div class="bar" role="img" aria-label="No alignment 25.8%, below 90% 15.4%, 90 to 95% 12.0%, 95% and above 46.8%"><i class="s0" style="flex:25.8">25.8%</i><i class="s1" style="flex:15.4">15.4%</i><i class="s2" style="flex:12">12.0%</i><i class="s3" style="flex:46.8">46.8%</i></div>
+      <div class="lab"><b>Only the RNA rule: one locus has no protein</b><span>2,568 pairs</span></div>
+      <div class="bar" role="img" aria-label="No alignment 26.2%, below 90% 14.7%, 90 to 95% 11.3%, 95% and above 47.8%"><i class="s0" style="flex:26.2">26.2%</i><i class="s1" style="flex:14.7">14.7%</i><i class="s2" style="flex:11.3">11.3%</i><i class="s3" style="flex:47.8">47.8%</i></div>
     </div>
     <div class="row">
-      <div class="lab"><b>Only the RNA rule: two proteins that do not link</b><span>195 pairs</span></div>
-      <div class="bar" role="img" aria-label="No alignment 45.1%, below 90% 11.8%, 90 to 95% 11.3%, 95% and above 31.8%"><i class="s0" style="flex:45.1">45.1%</i><i class="s1" style="flex:11.8">11.8%</i><i class="s2" style="flex:11.3">11.3%</i><i class="s3" style="flex:31.8">31.8%</i></div>
+      <div class="lab"><b>Only the RNA rule: two proteins that do not link</b><span>282 pairs</span></div>
+      <div class="bar" role="img" aria-label="No alignment 42.9%, below 90% 17.7%, 90 to 95% 13.2%, 95% and above 26.2%"><i class="s0" style="flex:42.9">42.9%</i><i class="s1" style="flex:17.7">17.7%</i><i class="s2" style="flex:13.2">13.2%</i><i class="s3" style="flex:26.2">26.2%</i></div>
     </div>
     <figcaption>Human testis. Up to 20 random member pairs per family; identity of the two spliced transcripts (minimap2). A pair with no alignment has diverged beyond what a DNA aligner finds, roughly below 75 to 80% identity. Unlabelled segments are under 5%.</figcaption>
   </figure>
@@ -127,14 +127,14 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <thead><tr><th></th><th class="n">Human</th><th class="n">Gorilla</th></tr></thead>
     <tbody>
       <tr><td><span class="chip dna">RNA</span> families with two or more transcribed loci</td><td class="n">843</td><td class="n">422</td></tr>
-      <tr><td>&nbsp;&nbsp;invisible to the protein rule (fewer than two loci carry a protein)</td><td class="n">603</td><td class="n">219</td></tr>
-      <tr><td>&nbsp;&nbsp;comparable: all loci linked by protein / some / none</td><td class="n">154 / 36 / 50</td><td class="n">117 / 33 / 53</td></tr>
-      <tr><td>Member pairs of one RNA family, both with a protein, that the protein rule also joins</td><td class="n">1,646 of 2,098 (78%)</td><td class="n">558 of 774 (72%)</td></tr>
-      <tr><td><span class="chip prot">Protein</span> families</td><td class="n">1,632</td><td class="n">1,236</td></tr>
-      <tr><td>&nbsp;&nbsp;wholly outside the RNA families</td><td class="n">1,412</td><td class="n">1,035</td></tr>
-      <tr><td>&nbsp;&nbsp;inside one RNA family</td><td class="n">103</td><td class="n">85</td></tr>
-      <tr><td>&nbsp;&nbsp;joining two or more RNA families into one</td><td class="n">31</td><td class="n">11</td></tr>
-      <tr><td>Largest protein family (loci)</td><td class="n">370</td><td class="n">336</td></tr>
+      <tr><td>&nbsp;&nbsp;invisible to the protein rule (fewer than two loci carry a protein)</td><td class="n">521</td><td class="n">89</td></tr>
+      <tr><td>&nbsp;&nbsp;comparable: all loci linked by protein / some / none</td><td class="n">210 / 50 / 62</td><td class="n">201 / 47 / 85</td></tr>
+      <tr><td>Member pairs of one RNA family, both with a protein, that the protein rule also joins</td><td class="n">2,030 of 2,682 (76%)</td><td class="n">1,015 of 1,393 (73%)</td></tr>
+      <tr><td><span class="chip prot">Protein</span> families</td><td class="n">2,027</td><td class="n">1,892</td></tr>
+      <tr><td>&nbsp;&nbsp;wholly outside the RNA families</td><td class="n">1,740</td><td class="n">1,595</td></tr>
+      <tr><td>&nbsp;&nbsp;inside one RNA family</td><td class="n">135</td><td class="n">125</td></tr>
+      <tr><td>&nbsp;&nbsp;joining two or more RNA families into one</td><td class="n">37</td><td class="n">16</td></tr>
+      <tr><td>Largest protein family (loci)</td><td class="n">402</td><td class="n">384</td></tr>
     </tbody>
   </table></div>
   <p class="note">A protein per locus comes from the assembled transcripts: the annotated coding region carried over where a gene overlaps, a sibling copy's frame otherwise. Chance open frames are left out.</p>
@@ -143,8 +143,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <section>
   <h2>Forty families read by hand</h2>
   <ol class="steps">
-    <li><span class="chip prot">Protein</span><div class="what"><strong>20 families only the protein rule finds: 12 are real old paralogs</strong><span>CA10 and CA11, RAD23A and RAD23B, THRA and THRB, VAV1, VAV2 and VAV3, ALAS1 and ALAS2, and seven more, at 52 to 81% protein identity. The other 8 were one gene counted twice, an error in my first unit definition. It is corrected in every number on this page.</span></div></li>
-    <li><span class="chip dna">RNA</span><div class="what"><strong>20 RNA families whose proteins do not link: 14 hold a truncated copy</strong><span>Eight are named pseudogenes, such as PMS2CL, SUZ12P1 and CD177P1. Their protein matches the parent at 76 to 100% identity but is too short for the 35% length rule. The other 6 share no protein similarity; the RNA link lies outside the coding sequence.</span></div></li>
+    <li><span class="chip prot">Protein</span><div class="what"><strong>20 families only the protein rule finds: all 20 are real old paralogs</strong><span>PXDN and PXDNL, LRP5 and LRP6, PHB1 and PHB2, SMARCD1, SMARCD2 and SMARCD3, ABCD1 and ABCD2, EIF1 and EIF1B, and fourteen more, at 50 to 92% protein identity. None is one gene counted twice. Drawn on 7 December, after the correction.</span></div></li>
+    <li><span class="chip dna">RNA</span><div class="what"><strong>20 RNA families whose proteins do not link: 12 hold a truncated copy</strong><span>Eight are named pseudogenes, such as PMS2CL, SUZ12P1 and CD177P1. Their protein matches the parent at 76 to 98% identity but is too short for the 35% length rule. Seven share no protein similarity; the RNA link lies outside the coding sequence or joins unrelated genes. One is a real paralog pair below the 50% identity rule (BEX2 and BEX4, 38%). Drawn on 7 December, after the correction.</span></div></li>
   </ol>
 </section>
 
@@ -153,14 +153,14 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <div class="tbl"><table>
     <thead><tr><th>Claim fixed before the run</th><th class="n">Result</th><th></th></tr></thead>
     <tbody>
-      <tr><td>At most 25% of protein-only pairs align at 90% DNA identity or more</td><td class="n">3.9%</td><td><span class="pill">holds</span></td></tr>
-      <tr><td>At least 75% of pairs both rules join align at 90% or more</td><td class="n">68%</td><td><span class="pill">fails</span></td></tr>
-      <tr><td>At least 50% of protein-less RNA-family loci overlap no coding gene</td><td class="n">83%</td><td><span class="pill">holds</span></td></tr>
+      <tr><td>At most 25% of protein-only pairs align at 90% DNA identity or more</td><td class="n">5.3%</td><td><span class="pill">holds</span></td></tr>
+      <tr><td>At least 75% of pairs both rules join align at 90% or more</td><td class="n">69%</td><td><span class="pill">fails</span></td></tr>
+      <tr><td>At least 50% of protein-less RNA-family loci overlap no coding gene</td><td class="n">89%</td><td><span class="pill">holds</span></td></tr>
       <tr><td>At least 50% of Yoo's 27 protein-supported ape copies yield a full-length protein from our transcripts</td><td class="n">26%</td><td><span class="pill">fails</span></td></tr>
       <tr><td>Unmarked copies yield one at most half as often</td><td class="n">3%</td><td><span class="pill">holds</span></td></tr>
     </tbody>
   </table></div>
-  <p class="note">The second row means RNA families are not only near-identical copies: 28% of the pairs both rules join are below 90% identity. The fourth row splits by gene: LRPAP1 (357 aa) 7 of 9 copies, JMJD7-PLA2G4B 0 of 18. At 14 of those copies the annotated ape protein is itself shorter than the human read-through protein used as the bar.</p>
+  <p class="note">The second row means RNA families are not only near-identical copies: 26% of the pairs both rules join are below 90% identity. The fourth row splits by gene: LRPAP1 (357 aa) 7 of 9 copies, JMJD7-PLA2G4B 0 of 18. At 14 of those copies the annotated ape protein is itself shorter than the human read-through protein used as the bar.</p>
 </section>
 
 <header>
@@ -212,7 +212,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <li>One species pair, one tissue. A family with a copy that is silent in testis is invisible to both rules here.</li>
     <li>Proteins come from assembled transcripts and are often partial. A truncated copy in the genome was not separated from a transcript that is merely incomplete.</li>
     <li>Only the best blastp hit per pair is used, so a pair that passes only across several hits is missed.</li>
-    <li>Why 45% of the unlinked RNA pairs do not align as spliced transcripts although they share an RNA family.</li>
+    <li>Why 43% of the unlinked RNA pairs do not align as spliced transcripts although they share an RNA family.</li>
     <li>The CAT source code of the Liftoff and miniprot modes. The master README does not document them.</li>
     <li>Which Liftoff flags CAT passes, for example the extra-copies option.</li>
     <li>The Nature main-text Methods of Yoo et al. The quotes come from the supplement.</li>

@@ -42,13 +42,23 @@ def merge(seqs):
 
 def hit(rows, k, m, s): return any(r['reads'] >= m and r['subkb'] >= k and r['share'] >= s for r in rows)
 
+def third(rows, m):
+    """register 2181: some locus holds >= 3 haplotypes = merged clusters of linked sites with >= m reads, plus one for the
+    reads without a linked site when they are >= m"""
+    n = collections.Counter(); plain = collections.Counter()
+    for r in rows:
+        if r['sites']: n[r['locus']] += r['reads'] >= m
+        else: plain[r['locus']] += r['reads']
+    return any(n[l] + (plain[l] >= m) >= 3 for l in set(n) | set(plain))
+
 def main():
     if sys.argv[1:] == ['--selftest']:
         assert features('1501ST,1583SG,1600D1', '1001ST,1501ST,2000SA') == (3, 2, 1000) and features('reference', '.') == (0, 0, 1)
         m = merge([({1, 2, 3, 4}, {'a'}), ({1, 2}, {'b'}), ({9}, {'c'}), (set(), {'d'}), (set(), {'e'})]); assert sorted(len(r) for _, r in m) == [1, 1, 1, 2], m
+        R = lambda l, n, st: dict(locus=l, reads=n, sites=st); assert third([R('a', 20, {1}), R('a', 25, {2}), R('a', 12, set()), R('a', 9, set())], 20) and not third([R('a', 20, {1}), R('a', 25, {2}), R('a', 19, set()), R('b', 30, {3})], 20)
         assert hit([dict(reads=6, subkb=3.0, share=0.1)], 3, 5, 0.05) and not hit([dict(reads=4, subkb=9.0, share=0.5)], 3, 5, 0.0)
         print('linked_divergence selftest ok'); return
-    ap = argparse.ArgumentParser(); [ap.add_argument(x) for x in ('hidden', 'orig', 'det', 'dump')]; ap.add_argument('--rule'); ap.add_argument('--calls', help='with --merged --rule: write the calling clusters (group, kind, locus, reads, linked sites, read names, names of the reads of the locus in sequences with no linked site)'); ap.add_argument('--merged', action='store_true', help='judge merged clusters, not single sequences'); ap.add_argument('--tag', default='')
+    ap = argparse.ArgumentParser(); [ap.add_argument(x) for x in ('hidden', 'orig', 'det', 'dump')]; ap.add_argument('--rule'); ap.add_argument('--third', type=int, help='register 2181: with --merged --rule, also the third-haplotype rule at this depth'); ap.add_argument('--calls', help='with --merged --rule: write the calling clusters (group, kind, locus, reads, linked sites, read names, names of the reads of the locus in sequences with no linked site)'); ap.add_argument('--merged', action='store_true', help='judge merged clusters, not single sequences'); ap.add_argument('--tag', default='')
     a = ap.parse_args(); import pysam; from missing_real import owner; from tag_census import auc
     spans = collections.defaultdict(list)
     for r in csv.DictReader(open(a.hidden), delimiter='\t'): spans[r['chrom']].append((int(r['start']) - 1, int(r['end']), r['copy']))
@@ -77,6 +87,11 @@ def main():
     if a.merged:
         for g in G.values(): g['rows'] = g.get('mrows', [])
     pos = [g for g in G.values() if g['kind'] == 'pos']; nul = [g for g in G.values() if g['kind'] == 'null']
+    if a.third:
+        assert a.merged and a.rule, '--third needs --merged --rule'
+        k, m, s_ = a.rule.split(','); L = lambda g: hit(g['rows'], float(k), int(m), float(s_)); T = lambda g: third(g['rows'], a.third)
+        print(f"THIRD {a.tag} M={a.third} pos={len(pos)} pos_L={sum(map(L, pos))} pos_T={sum(map(T, pos))} pos_LT={sum(L(g) and T(g) for g in pos)} "
+              f"null={len(nul)} null_L={sum(map(L, nul))} null_T={sum(map(T, nul))} null_LT={sum(L(g) and T(g) for g in nul)}"); return
     if a.rule:
         k, m, s = a.rule.split(','); k, m, s = float(k), int(m), float(s); B = lambda g: 0 if g['prim'] < 100 else 1 if g['prim'] < 500 else 2
         ph = sum(hit(g['rows'], k, m, s) for g in pos); nh = [sum(hit(g['rows'], k, m, s) for g in nul if B(g) == b) for b in range(3)]; nn = [sum(B(g) == b for g in nul) for b in range(3)]

@@ -166,6 +166,7 @@ def run_unit(args):
     (k, loci, rep, rd, mult), arm, psv = args
     reads = {q: v[:2] for q, v in rd.items()}
     if arm[0] in ('P', 'PC'): reads = arm_p(reads, psv, arm[1], arm[2])
+    if arm[0] == 'N': reads = {q: ({x if x[1] == 'S' else mark(q, x) for x in v}, bl) for q, (v, bl) in reads.items()}   # register 2184: indels set back
     iso, _ = by_isoform({q: v[2] for q, v in rd.items()})
     out = []; kept = {}
     for ci, ch in enumerate(sorted(iso), 1):
@@ -182,9 +183,9 @@ def run_unit(args):
 
 
 # ---------------------------------------------------------------- the judge (haplotypes)
-def read_positions(units, run, bam, ex, loc):
+def read_positions(units, run, bam, ex, loc, qual=None):
     """{read: {pos0: query offset in the read's own orientation}} at its original substitutions, from the record the
-    sequence test collected (same aligned blocks)"""
+    sequence test collected (same aligned blocks); `qual` (a dict) is filled with {read: {pos0: base quality}}"""
     import pysam
     B = pysam.AlignmentFile(bam); out = {}
     for k, loci, rep, rd, mult in units:
@@ -195,7 +196,9 @@ def read_positions(units, run, bam, ex, loc):
             q = r.query_name
             if q not in rd or q in out or r.is_supplementary or [tuple(b) for b in r.get_blocks()] != [tuple(b) for b in rd[q][1]]: continue
             want = {x[0] for x in rd[q][0] if x[1] == 'S'}; L = r.infer_read_length()
-            out[q] = {rp: (L - 1 - qp if r.is_reverse else qp) for qp, rp in r.get_aligned_pairs(matches_only=True) if rp in want}
+            pr = [(qp, rp) for qp, rp in r.get_aligned_pairs(matches_only=True) if rp in want]
+            out[q] = {rp: (L - 1 - qp if r.is_reverse else qp) for qp, rp in pr}
+            if qual is not None and r.query_qualities is not None: qual[q] = {rp: r.query_qualities[qp] for qp, rp in pr}
     return out
 
 

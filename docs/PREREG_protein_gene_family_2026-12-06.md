@@ -1,5 +1,7 @@
 # Pre-registration, row 2164: the gene family as the protein-level family, the multi-copy family as the stage's (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 Goal of 2026-12-05 (user): fewer false members, more members recalled, and the distinction between a gene family and
 a multi-copy gene family. Written before the run. Workspace `r2164_protein_gene_family`,
 script `bench/denovo_eval/protein_tier.py`; assemblies and stage families of row 2104 (A119b, HG002, WTC11 r1).
@@ -42,7 +44,25 @@ stage), G3 saying whether the second sits inside the first. G1 holds, G2 fails: 
 but needs a clustering other than single linkage before it is a definition. G1 fails: proteins of assembled
 transcripts do not reach old paralogues either, and the wide gene family is out of reach of this data.
 
-## Result (2026-12-06, job 4553216, `r2164_protein_gene_family/*.{ape,sim,old,wide,classes}.txt`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): G1 HOLDS (3 of 3; before HOLDS, 2 of 3); G2 FAILS (0 of 3; before FAILS, 0 of 3); G3 FAILS (1 of 3; before FAILS, 0 of 3). No ruling changes. Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| G1 | old-pair recall, stage -> protein families, >= +0.30 | A119b | 0.107 -> 0.415 | 0.107 -> 0.555 | holds |
+| G1 | old-pair recall, stage -> protein families, >= +0.30 | HG002 | 0.030 -> 0.613 | 0.030 -> 0.721 | holds |
+| G1 | old-pair recall, stage -> protein families, >= +0.30 | WTC11 r1 | 0.050 -> 0.336 | 0.050 -> 0.764 | holds |
+| G1 | old-pair recall, stage -> protein families, >= +0.30 | **VERDICT (needs 2 of 3)** | 2 of 3 | 3 of 3 | **HOLDS** |
+| G2 | precision_wide of the protein families >= 0.80 | A119b | 0.021 | 0.022 | fails |
+| G2 | precision_wide of the protein families >= 0.80 | HG002 | 0.007 | 0.008 | fails |
+| G2 | precision_wide of the protein families >= 0.80 | WTC11 r1 | 0.006 | 0.007 | fails |
+| G2 | precision_wide of the protein families >= 0.80 | **VERDICT (needs 2 of 3)** | 0 of 3 | 0 of 3 | **FAILS** |
+| G3 | stage's ape-dated hit pairs also in one protein family >= 0.80 | A119b | 746 of 1134 (0.658) | 957 of 1134 (0.844) | holds |
+| G3 | stage's ape-dated hit pairs also in one protein family >= 0.80 | HG002 | 86 of 146 (0.589) | 101 of 146 (0.692) | fails |
+| G3 | stage's ape-dated hit pairs also in one protein family >= 0.80 | WTC11 r1 | 47 of 113 (0.416) | 73 of 113 (0.646) | fails |
+| G3 | stage's ape-dated hit pairs also in one protein family >= 0.80 | **VERDICT (needs 2 of 3)** | 0 of 3 | 1 of 3 | **FAILS** |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, job 4553216, `r2164_protein_gene_family/*.{ape,sim,old,wide,classes}.txt`)
 Deviation: the first run (job 4553178, kept in `nocds/`) was given an annotation without coding lines, so no frame
 was carried over and only family transcripts got a protein; it could not test the claim and is not a result. I saw
 its scores before finding the fault. Rerun with the RefSeq annotation of the earlier protein runs

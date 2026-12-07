@@ -1,5 +1,7 @@
 # Pre-registration, row 2174: the strict family table on mouse, a species and samples no family row has used (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 Goal of 2026-12-05, false-pair half: the reduction rests on one fresh human sample that missed its precision bar by
 0.001 (row 2171); every human sample is used and the gorilla truth cannot judge the rule. Written before the mouse
 paralogue table was downloaded and before any mouse family run existed. Workspace `r2174_strict_mouse`.
@@ -35,7 +37,29 @@ U1 to U4 hold: the false-pair reduction is confirmed on an independent species a
 U1 or U4 fails: the strict step loses members outside human and its default is put back to the user.
 U1 / U4 hold, U2 or U3 fails: harmless on mouse, gain not shown; stated as such.
 
-## Result (2026-12-06, jobs 4553383 run, 4553387 score; `r2174_strict_mouse/*.{rodent,mouse}.txt`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): U1 HOLDS (3 of 3; before HOLDS, 3 of 3); U2 FAILS (0 of 3; before FAILS, 0 of 3); U3 FAILS (0 of 3; before FAILS, 0 of 3); U4 FAILS (1 of 3; before HOLDS, 2 of 3). RULING CHANGED: U4 (awaits the user). Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| U1 | rodent recall, stage -> strict, falls <= 0.02 | mouse adrenal | 0.288 -> 0.271 | 0.288 -> 0.271 | holds |
+| U1 | rodent recall, stage -> strict, falls <= 0.02 | mouse cortex | 0.263 -> 0.262 | 0.263 -> 0.263 | holds |
+| U1 | rodent recall, stage -> strict, falls <= 0.02 | mouse heart | 0.217 -> 0.217 | 0.217 -> 0.200 | holds |
+| U1 | rodent recall, stage -> strict, falls <= 0.02 | **VERDICT (needs 2 of 3)** | 3 of 3 | 3 of 3 | **HOLDS** |
+| U2 | share of pairs related by no source <= 0.75 of the stage | mouse adrenal | 0.354 -> 0.356 | 0.354 -> 0.356 | fails |
+| U2 | share of pairs related by no source <= 0.75 of the stage | mouse cortex | 0.433 -> 0.433 | 0.433 -> 0.431 | fails |
+| U2 | share of pairs related by no source <= 0.75 of the stage | mouse heart | 0.449 -> 0.449 | 0.449 -> 0.457 | fails |
+| U2 | share of pairs related by no source <= 0.75 of the stage | **VERDICT (needs 2 of 3)** | 0 of 3 | 0 of 3 | **FAILS** |
+| U3 | rodent precision, stage -> strict, >= +0.02 | mouse adrenal | 0.631 -> 0.628 | 0.631 -> 0.628 | fails |
+| U3 | rodent precision, stage -> strict, >= +0.02 | mouse cortex | 0.553 -> 0.553 | 0.553 -> 0.554 | fails |
+| U3 | rodent precision, stage -> strict, >= +0.02 | mouse heart | 0.539 -> 0.539 | 0.539 -> 0.531 | fails |
+| U3 | rodent precision, stage -> strict, >= +0.02 | **VERDICT (needs 2 of 3)** | 0 of 3 | 0 of 3 | **FAILS** |
+| U4 | mouse-level recall, stage -> strict, falls <= 0.01 | mouse adrenal | 0.617 -> 0.580 | 0.617 -> 0.578 | fails |
+| U4 | mouse-level recall, stage -> strict, falls <= 0.01 | mouse cortex | 0.613 -> 0.613 | 0.613 -> 0.613 | holds |
+| U4 | mouse-level recall, stage -> strict, falls <= 0.01 | mouse heart | 0.469 -> 0.469 | 0.469 -> 0.433 | fails |
+| U4 | mouse-level recall, stage -> strict, falls <= 0.01 | **VERDICT (needs 2 of 3)** | 2 of 3 | 1 of 3 | **FAILS** (was HOLDS) |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, jobs 4553383 run, 4553387 score; `r2174_strict_mouse/*.{rodent,mouse}.txt`)
 Levels as fixed by the rule: mouse level = Mus musculus reference strain, Mus, Murinae; rodent level = those plus
 Muroidea, Myomorpha, Rodentia. Deviations: `--no-flag` added to `all` (the missing-copy flag is not part of the family
 tables); the download followed Ensembl's redirect to its June 2026 archive.

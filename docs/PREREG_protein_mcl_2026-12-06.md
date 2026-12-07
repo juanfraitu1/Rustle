@@ -1,5 +1,7 @@
 # Pre-registration, row 2167: the protein tier clustered by MCL instead of single linkage (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 Goal of 2026-12-05; follows row 2166 (coverage does not cure the chaining; registered reading: the cure must be the
 clustering). Written before the run. Workspace `r2167_protein_mcl`; `protein_families.py` with `PF_CLUSTER=mcl`
 (default unchanged: components).
@@ -31,7 +33,25 @@ Disclosure, before the commit: the smoke test of the switch (does it run, is the
 one figure of the arm, the largest family on WTC11 r2 (167 units against 190). Claims, bars and prediction above were
 written before it and are unchanged.
 
-## Result (2026-12-06, job 4553294, `r2167_protein_mcl/*.{old,wide,ape}.txt`, `*.mcl.tier.log`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): M1 FAILS (0 of 2; before FAILS, 0 of 2); M2 HOLDS (2 of 2; before HOLDS, 2 of 2); M3 FAILS (0 of 2; before FAILS, 0 of 2); M4 FAILS (0 of 2; before FAILS, 0 of 2). No ruling changes. Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| M1 | largest family with MCL <= half of components | WTC11 r2 | 190 -> 167 | 312 -> 272 | fails |
+| M1 | largest family with MCL <= half of components | WTC11 r3 | 270 -> 242 | 357 -> 315 | fails |
+| M1 | largest family with MCL <= half of components | **VERDICT (needs 2 of 2)** | 0 of 2 | 0 of 2 | **FAILS** |
+| M2 | old-pair recall with MCL >= 0.80 of components | WTC11 r2 | 0.243 -> 0.214 | 0.757 -> 0.646 | holds |
+| M2 | old-pair recall with MCL >= 0.80 of components | WTC11 r3 | 0.406 -> 0.343 | 0.747 -> 0.648 | holds |
+| M2 | old-pair recall with MCL >= 0.80 of components | **VERDICT (needs 2 of 2)** | 2 of 2 | 2 of 2 | **HOLDS** |
+| M3 | predicted pairs with MCL <= half | WTC11 r2 | 18959 -> 14906 | 51589 -> 39441 | fails |
+| M3 | predicted pairs with MCL <= half | WTC11 r3 | 37251 -> 30144 | 65901 -> 51726 | fails |
+| M3 | predicted pairs with MCL <= half | **VERDICT (needs 2 of 2)** | 0 of 2 | 0 of 2 | **FAILS** |
+| M4 | Eutheria-level precision with MCL >= twice | WTC11 r2 | 0.007 -> 0.009 | 0.008 -> 0.009 | fails |
+| M4 | Eutheria-level precision with MCL >= twice | WTC11 r3 | 0.007 -> 0.007 | 0.007 -> 0.008 | fails |
+| M4 | Eutheria-level precision with MCL >= twice | **VERDICT (needs 2 of 2)** | 0 of 2 | 0 of 2 | **FAILS** |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, job 4553294, `r2167_protein_mcl/*.{old,wide,ape}.txt`, `*.mcl.tier.log`)
 
 | claim (components -> MCL) | WTC11 r2 | WTC11 r3 | result |
 |---|---|---|---|

@@ -1,5 +1,7 @@
 # Pre-registration, row 2175 (exploratory): a member leaves when its protein AND its own exons both say it is a partner (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 User, 2026-12-06 (question dialog, after the mouse result of row 2174): keep trying for a general rule. Written before
 any table of this rule was made. Workspace `r2175_veto_and_share`; `bench/denovo_eval/veto_and_share.py`,
 `bench/o2_truth/member_share.py` (row 2137 form, cut 0.5), veto tables of rows 2168 / 2171 / 2174.
@@ -41,7 +43,41 @@ X1 to X4 hold: a general candidate; goes to the user with the exploratory standi
 X1 and X4 hold, X2 or X3 fail: safe everywhere but too small a gain; closed as a default, kept as a description of
 which false pairs are partners. X1 or X4 fails: even two lines lose real members; I stop on removal rules.
 
-## Result (2026-12-06, job 4553463; `r2175_veto_and_share/*.{wide,young}.txt`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): X1 FAILS (3 of 6; before FAILS, 4 of 6); X2 FAILS (3 of 6; before FAILS, 3 of 6); X3 FAILS (3 of 6; before FAILS, 2 of 6); X4 FAILS (5 of 6; before FAILS, 5 of 6). No ruling changes. Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| X1 | simiiform recall, stage -> veto AND exon share, falls <= 0.01 | A119b | 0.763 -> 0.751 | 0.763 -> 0.752 | fails |
+| X1 | simiiform recall, stage -> veto AND exon share, falls <= 0.01 | HG002 | 0.425 -> 0.407 | 0.425 -> 0.407 | fails |
+| X1 | simiiform recall, stage -> veto AND exon share, falls <= 0.01 | WTC11 r1 | 0.453 -> 0.453 | 0.453 -> 0.438 | fails |
+| X1 | simiiform recall, stage -> veto AND exon share, falls <= 0.01 | WTC11 r2 | 0.496 -> 0.496 | 0.496 -> 0.493 | holds |
+| X1 | simiiform recall, stage -> veto AND exon share, falls <= 0.01 | WTC11 r3 | 0.494 -> 0.487 | 0.494 -> 0.487 | holds |
+| X1 | simiiform recall, stage -> veto AND exon share, falls <= 0.01 | human testis | 0.806 -> 0.796 | 0.806 -> 0.796 | holds |
+| X1 | simiiform recall, stage -> veto AND exon share, falls <= 0.01 | **VERDICT (needs 5 of 6)** | 4 of 6 | 3 of 6 | **FAILS** |
+| X2 | share of pairs related by no source <= 0.75 of the stage | A119b | 0.068 -> 0.057 | 0.068 -> 0.057 | fails |
+| X2 | share of pairs related by no source <= 0.75 of the stage | HG002 | 0.091 -> 0.070 | 0.091 -> 0.070 | fails |
+| X2 | share of pairs related by no source <= 0.75 of the stage | WTC11 r1 | 0.095 -> 0.062 | 0.095 -> 0.065 | holds |
+| X2 | share of pairs related by no source <= 0.75 of the stage | WTC11 r2 | 0.123 -> 0.066 | 0.123 -> 0.050 | holds |
+| X2 | share of pairs related by no source <= 0.75 of the stage | WTC11 r3 | 0.062 -> 0.039 | 0.062 -> 0.040 | holds |
+| X2 | share of pairs related by no source <= 0.75 of the stage | human testis | 0.057 -> 0.047 | 0.057 -> 0.047 | fails |
+| X2 | share of pairs related by no source <= 0.75 of the stage | **VERDICT (needs 5 of 6)** | 3 of 6 | 3 of 6 | **FAILS** |
+| X3 | simiiform precision, stage -> rule, >= +0.02 | A119b | 0.848 -> 0.857 | 0.848 -> 0.857 | fails |
+| X3 | simiiform precision, stage -> rule, >= +0.02 | HG002 | 0.749 -> 0.760 | 0.749 -> 0.760 | fails |
+| X3 | simiiform precision, stage -> rule, >= +0.02 | WTC11 r1 | 0.734 -> 0.760 | 0.734 -> 0.766 | holds |
+| X3 | simiiform precision, stage -> rule, >= +0.02 | WTC11 r2 | 0.713 -> 0.760 | 0.713 -> 0.771 | holds |
+| X3 | simiiform precision, stage -> rule, >= +0.02 | WTC11 r3 | 0.743 -> 0.759 | 0.743 -> 0.770 | holds |
+| X3 | simiiform precision, stage -> rule, >= +0.02 | human testis | 0.873 -> 0.881 | 0.873 -> 0.881 | fails |
+| X3 | simiiform precision, stage -> rule, >= +0.02 | **VERDICT (needs 5 of 6)** | 2 of 6 | 3 of 6 | **FAILS** |
+| X4 | other species: recall falls <= 0.01 at both levels | gorilla OR6737 | young 0.882 -> 0.862; wider 0.520 -> 0.514 | young 0.882 -> 0.862; wider 0.520 -> 0.509 | fails |
+| X4 | other species: recall falls <= 0.01 at both levels | gorilla KB3781 | young 0.852 -> 0.852; wider 0.440 -> 0.440 | young 0.852 -> 0.852; wider 0.440 -> 0.440 | holds |
+| X4 | other species: recall falls <= 0.01 at both levels | gorilla testis | young 0.962 -> 0.956; wider 0.777 -> 0.773 | young 0.962 -> 0.956; wider 0.777 -> 0.769 | holds |
+| X4 | other species: recall falls <= 0.01 at both levels | mouse adrenal | young 0.617 -> 0.611; wider 0.288 -> 0.286 | young 0.617 -> 0.611; wider 0.288 -> 0.286 | holds |
+| X4 | other species: recall falls <= 0.01 at both levels | mouse cortex | young 0.613 -> 0.610; wider 0.263 -> 0.262 | young 0.613 -> 0.610; wider 0.263 -> 0.262 | holds |
+| X4 | other species: recall falls <= 0.01 at both levels | mouse heart | young 0.469 -> 0.469; wider 0.217 -> 0.217 | young 0.469 -> 0.469; wider 0.217 -> 0.217 | holds |
+| X4 | other species: recall falls <= 0.01 at both levels | **VERDICT (needs 6 of 6)** | 5 of 6 | 5 of 6 | **FAILS** |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, job 4553463; `r2175_veto_and_share/*.{wide,young}.txt`)
 Deviation: the first job (4553458) stopped at the exon-alignment step on every sample (the job's script copy lacked
 imported modules); no table of the rule was made by it. Rerun unchanged.
 

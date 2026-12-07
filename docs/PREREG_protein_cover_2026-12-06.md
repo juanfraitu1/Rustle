@@ -1,5 +1,7 @@
 # Pre-registration, row 2166: coverage in the protein tier, so that proteins sharing only a domain are not one family (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 Goal of 2026-12-05; user, 2026-12-06: "we should somehow include coverage so domain sharers don't inflate the
 counts". Written before any coverage arm was computed and before the result of row 2165 was read.
 Workspace `r2166_protein_cover`; `bench/pan_graph/protein_families.py` with `PF_COVER` (default 0.35 = Yoo's rule).
@@ -34,7 +36,25 @@ V1 to V4 hold: 0.50 replaces 0.35 in the protein tier, proposed to the user with
 the old relatives the tier exists for, and stays opt-in. V1 / V3 fail with V2 holding: coverage is harmless but does
 not cure the chaining; the cure must be the clustering (families built by something other than single linkage).
 
-## Result (2026-12-06, job 4553272, `r2166_protein_cover/*.{old,wide,ape}.txt`, `*.tier.log`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): V1 FAILS (0 of 2; before FAILS, 0 of 2); V2 HOLDS (2 of 2; before HOLDS, 2 of 2); V3 FAILS (0 of 2; before FAILS, 0 of 2); V4 HOLDS (2 of 2; before HOLDS, 2 of 2). No ruling changes. Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| V1 | largest family at cover 0.50 <= half of that at 0.35 | WTC11 r2 | 190 -> 177 | 312 -> 291 | fails |
+| V1 | largest family at cover 0.50 <= half of that at 0.35 | WTC11 r3 | 270 -> 252 | 357 -> 330 | fails |
+| V1 | largest family at cover 0.50 <= half of that at 0.35 | **VERDICT (needs 2 of 2)** | 0 of 2 | 0 of 2 | **FAILS** |
+| V2 | old-pair recall at 0.50 >= 0.80 of that at 0.35 | WTC11 r2 | 0.243 -> 0.241 | 0.757 -> 0.738 | holds |
+| V2 | old-pair recall at 0.50 >= 0.80 of that at 0.35 | WTC11 r3 | 0.406 -> 0.370 | 0.747 -> 0.691 | holds |
+| V2 | old-pair recall at 0.50 >= 0.80 of that at 0.35 | **VERDICT (needs 2 of 2)** | 2 of 2 | 2 of 2 | **HOLDS** |
+| V3 | predicted pairs at 0.50 <= half | WTC11 r2 | 18959 -> 16655 | 51589 -> 45189 | fails |
+| V3 | predicted pairs at 0.50 <= half | WTC11 r3 | 37251 -> 32687 | 65901 -> 56981 | fails |
+| V3 | predicted pairs at 0.50 <= half | **VERDICT (needs 2 of 2)** | 0 of 2 | 0 of 2 | **FAILS** |
+| V4 | related share at 0.50 >= 0.95 | WTC11 r2 | 0.997 | 0.998 | holds |
+| V4 | related share at 0.50 >= 0.95 | WTC11 r3 | 0.998 | 0.998 | holds |
+| V4 | related share at 0.50 >= 0.95 | **VERDICT (needs 2 of 2)** | 2 of 2 | 2 of 2 | **HOLDS** |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, job 4553272, `r2166_protein_cover/*.{old,wide,ape}.txt`, `*.tier.log`)
 
 | claim (0.35 -> 0.50) | WTC11 r2 | WTC11 r3 | result |
 |---|---|---|---|

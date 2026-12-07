@@ -212,18 +212,21 @@ an optional hint (the T2T ape run did switch on `--miniprot`). **Defining famili
 papers:** Yoo 2025 and Makova 2024 call multi-copy families by all-against-all blastp of the longest protein per
 gene (50 % identity, Makova over 35 % of the length, transitive closure). So he is right about CAT and the
 statement about families also stands; say both, with Supplementary Note VIII (pp. 65-70) as the source.
-Our own numbers, same assembled transcripts, both rules (human / gorilla testis): the rules agree on 0.78 / 0.72
-of the pairs both can judge. The protein rule alone gives 1,412 / 1,035 families; their pairs are old (0.935 do
-not align as DNA at all; THRA / THRB, VAV1 / 2 / 3 when read by hand). The RNA rule alone gives 603 / 219 families
-the protein rule cannot see (fewer than two loci with a protein; 0.83 of the protein-less loci lie on no coding
+Our own numbers, same assembled transcripts, both rules (human / gorilla testis): the rules agree on 0.76 / 0.73
+of the pairs both can judge. The protein rule alone gives 1,740 / 1,595 families; their pairs are old (0.911 do
+not align as DNA at all; PXDN / PXDNL, LRP5 / LRP6, SMARCD1 / 2 / 3 when read by hand, 20 of 20 redrawn families). The RNA rule alone gives 521 / 89 families
+the protein rule cannot see (fewer than two loci with a protein; 0.89 of the protein-less loci lie on no coding
+[numbers on the fixed units, row 2201, 2026-12-07]
 gene; truncated copies and pseudogenes such as PMS2CL, SUZ12P1). That is the argument for an RNA / DNA
-definition here: the copies this project is about are the ones a protein rule drops.
-Concede: (1) RNA families are not only near-identical copies: 0.28 of the pairs both rules join are below 0.90
+definition here: the copies this project is about are the ones a protein rule drops. Wording (2026-12-07): the protein
+rule is not "the old tier". It finds coding relatives of every age (recent pairs 0.53-0.85, old pairs 0.53-0.76 on six
+human samples), the RNA rule finds recent copies, coding or not (recent 0.57-0.93, old 0.03-0.11).
+Concede: (1) RNA families are not only near-identical copies: 0.26 of the pairs both rules join are below 0.90
 identity (claim A2 failed). (2) The frame does not tell a coding copy from a pseudogene: 8 of 14 curated human
 pseudogenes of GOLGA8 / GOLGA6L / NPIP keep an open frame (row 2120). (3) A full-length protein per
 protein-supported copy of Yoo's table: 7 of 27 (LRPAP1 7 of 9, JMJD7-PLA2G4B 0 of 18; at 14 of those the ape's
 own annotated protein is shorter than the human one I used as the bar). (4) My first count of protein-only
-families (2,672) was wrong by a unit flaw (one gene under two gene_ids); 1,412 is the corrected one. (5) One
+families (2,672) was wrong by a unit flaw (one gene under two gene_ids), and a second flaw (genes with one coding transcript had no unit, row 2199) was fixed on 2026-12-07; 1,740 / 1,595 are the counts after both (row 2201). (5) One
 tissue: a family silent in testis is seen by neither rule. (6) The age figure is partly circular on the RNA side.
 Not built: protein as a family rule (rows 1589, 1590, 1480 closed). Built, opt-in: stage `proteins` (CDS lines,
 protein and `frame_source` per transcript under its own id).

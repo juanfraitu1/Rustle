@@ -1,5 +1,7 @@
 # Pre-registration, row 2170: a member leaves only when protein AND DNA identity both say so (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 User, 2026-12-06: keep trying on false pairs. Written before the run. Workspace `r2170_veto_two_lines`;
 `bench/denovo_eval/veto_two_lines.py`; tables of rows 2163 (identity groups at 0.97) and 2168 (veto).
 
@@ -27,7 +29,31 @@ T1 and T2 hold: proposed to the user as an opt-in strict table (seen-data caveat
 T1 fails: protein evidence cannot remove members from the stage's families at this recall, with or without DNA
 identity as a guard; I stop offering removal rules and say so.
 
-## Result (2026-12-06, job 4553339, `r2170_veto_two_lines/*.{sim,ape}.txt`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): T1 FAILS (0 of 5; before FAILS, 2 of 5); T2 HOLDS (5 of 5; before HOLDS, 5 of 5); T3 HOLDS (4 of 5; before HOLDS, 5 of 5). No ruling changes. Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| T1 | simiiform recall, stage -> strict, falls <= 0.01 | A119b | 0.763 -> 0.750 | 0.763 -> 0.732 | fails |
+| T1 | simiiform recall, stage -> strict, falls <= 0.01 | HG002 | 0.425 -> 0.423 | 0.425 -> 0.414 | fails |
+| T1 | simiiform recall, stage -> strict, falls <= 0.01 | WTC11 r1 | 0.453 -> 0.444 | 0.453 -> 0.435 | fails |
+| T1 | simiiform recall, stage -> strict, falls <= 0.01 | WTC11 r2 | 0.496 -> 0.475 | 0.496 -> 0.471 | fails |
+| T1 | simiiform recall, stage -> strict, falls <= 0.01 | WTC11 r3 | 0.494 -> 0.481 | 0.494 -> 0.481 | fails |
+| T1 | simiiform recall, stage -> strict, falls <= 0.01 | **VERDICT (needs 4 of 5)** | 2 of 5 | 0 of 5 | **FAILS** |
+| T2 | share of pairs related by no source <= 0.75 of the stage | A119b | 0.068 -> 0.045 | 0.068 -> 0.046 | holds |
+| T2 | share of pairs related by no source <= 0.75 of the stage | HG002 | 0.091 -> 0.064 | 0.091 -> 0.065 | holds |
+| T2 | share of pairs related by no source <= 0.75 of the stage | WTC11 r1 | 0.095 -> 0.011 | 0.095 -> 0.012 | holds |
+| T2 | share of pairs related by no source <= 0.75 of the stage | WTC11 r2 | 0.123 -> 0.053 | 0.123 -> 0.053 | holds |
+| T2 | share of pairs related by no source <= 0.75 of the stage | WTC11 r3 | 0.062 -> 0.025 | 0.062 -> 0.026 | holds |
+| T2 | share of pairs related by no source <= 0.75 of the stage | **VERDICT (needs 4 of 5)** | 5 of 5 | 5 of 5 | **HOLDS** |
+| T3 | simiiform precision, stage -> strict, >= +0.02 | A119b | 0.848 -> 0.870 | 0.848 -> 0.869 | holds |
+| T3 | simiiform precision, stage -> strict, >= +0.02 | HG002 | 0.749 -> 0.770 | 0.749 -> 0.766 | fails |
+| T3 | simiiform precision, stage -> strict, >= +0.02 | WTC11 r1 | 0.734 -> 0.812 | 0.734 -> 0.809 | holds |
+| T3 | simiiform precision, stage -> strict, >= +0.02 | WTC11 r2 | 0.713 -> 0.778 | 0.713 -> 0.772 | holds |
+| T3 | simiiform precision, stage -> strict, >= +0.02 | WTC11 r3 | 0.743 -> 0.772 | 0.743 -> 0.779 | holds |
+| T3 | simiiform precision, stage -> strict, >= +0.02 | **VERDICT (needs 4 of 5)** | 5 of 5 | 4 of 5 | **HOLDS** |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, job 4553339, `r2170_veto_two_lines/*.{sim,ape}.txt`)
 Stage -> two-line rule, simiiform level (A119b, HG002, WTC11 r1, r2, r3):
 
 | claim | A119b | HG002 | r1 | r2 | r3 | result |

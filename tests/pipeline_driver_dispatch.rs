@@ -873,3 +873,42 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
         assert!(!has(f), "{f} of the earlier run left beside a failed one");
     }
 }
+
+/// User 2026-12-07 (registers 2195 / 2199): `proteins` without `--gff` is the isoform-only layer. Every transcript gets its
+/// open frame (`--open-all`) and the proteins are aligned exactly (PF_ALIGN=sw) when the pipeline's Python has parasail,
+/// else by blastp. RUSTLE_PROTEINS_OPEN_ALL=0 and `--gff` keep the earlier forms.
+#[test]
+fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("proteins");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("bin")).expect("create scratch dir");
+    let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
+    // the stub interpreter answers `-c 'import parasail'` with $PARASAIL and logs every script with the alignment it sees
+    std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit \"$PARASAIL\"; fi\necho \"$(basename \"$1\") PF_ALIGN=${PF_ALIGN:-unset} $*\" >> \"$LOG\"\n").unwrap();
+    for p in ["gtf", "fam.clusters.tsv", "fam.copies.tsv", "fam.loci.gated.paf", "fa", "gff"] {
+        std::fs::write(format!("{}.{p}", out.display()), "x\n").unwrap();
+    }
+    let text = std::fs::read_to_string(DRIVER).expect("read the driver");
+    let pf_align = text.lines().find(|l| l.starts_with("pf_align() {")).expect("the driver has no pf_align()");
+    let run = |env: &str| {
+        let _ = std::fs::remove_file(&log);
+        let script = format!(
+            "set -euo pipefail\nfor t in gffread orfanage miniprot blastp; do printf '#!/bin/sh\\n' > {bin}/$t; chmod +x {bin}/$t; done\nchmod +x {py}\nexport PATH={bin}:$PATH LOG={log} RUSTLE_PYTHON={py} PARASAIL=0 {env}\nOUT={out}; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{pf_align}\n{}\nstage_proteins\n",
+            function_block("stage_proteins"),
+            bin = dir.join("bin").display(),
+            log = log.display(),
+            py = py.display(),
+            out = out.display()
+        );
+        let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+        assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+        let l: Vec<String> = std::fs::read_to_string(&log).unwrap().lines().map(String::from).collect();
+        assert!(l[0].starts_with("transcript_proteins.py") && l[1].starts_with("protein_families.py"), "{l:?}");
+        (l[0].contains("--open-all"), l[1].contains("PF_ALIGN=sw"), l[1].contains("PF_ALIGN=blastp"))
+    };
+    assert_eq!(run(""), (true, true, false), "no annotation, parasail there");
+    assert_eq!(run("PARASAIL=1"), (true, false, true), "no annotation, no parasail: blastp");
+    assert_eq!(run("RUSTLE_PROTEINS_OPEN_ALL=0"), (false, true, false), "switched off: family transcripts only");
+    assert_eq!(run(&format!("GFF={}.gff", out.display())), (false, false, true), "with an annotation nothing changes");
+    assert_eq!(run("PF_ALIGN=blastp"), (true, false, true), "PF_ALIGN forces the alignment");
+}

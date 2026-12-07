@@ -85,6 +85,41 @@ Not working by the registered rule (J3 failed; my bar was unattainable because t
 real read differences). What the data show: the kept sequences are confirmed more often (0.66 -> 0.79) at the cost of
 15% more real read differences set back. Not wired; corrected reads are not written anywhere.
 
+Row 2179 (2026-12-06), the same question at the level of single sites with the evidence a variant caller uses (support,
+share, base quality, homopolymer, nearby indels, position, linkage between sites, family column): a model fit on KB3781
+separates HG002's in-DNA sites from the rest with an area under the curve of 0.707 (bar 0.90) and is less precise than
+rule P at P's recall (0.730 v 0.820). Error evidence is at chance. What separates is depth: 2 reads 0.40 in the DNA, 30
+or more 0.92. WhatsHap, longcallR and Clair3-RNA drop tied reads (mapping quality cut, no secondaries) and assume two
+haplotypes. `docs/PREREG_site_evidence_2026-12-06.md`.
+
+Rows 2180 / 2181 (2026-12-06), two pieces ported from phasing tools (`docs/PREREG_phasing_ports_2026-12-06.md`): WhatsHap's
+allele detection by realigning a 10-base window changes 0.75% of substitution read-sites on HG002 (what it changes is
+0.48 not in the DNA v 0.21, but it is too little to matter; not wired); a haplotype count above two per locus as the
+missing-copy rule calls 6 of 82 removed-copy groups and 79 of 1,843 null groups (rule L: 32 and 76; not adopted).
+
+Rows 2182 / 2184 (2026-12-06): an INDEL carried by >= 2 reads of a tied group is in the DNA for 0.06 of sites (HG002 871 of
+14,157; KB3781 84 of 1,571), substitutions 0.58: recurrent indels are recurrent errors. The window rule and the merging of
+equal indels change about 1% (2182, all fail). Setting every indel back before the sequence test does not help (S 0.663 ->
+0.635 on HG002, row 2184): the test already discounts them.
+Row 2183 (O3): a cluster called in KB3781 is confirmed in a second gorilla for 13 of 31 removed copies and 7 of 76 null
+groups; the registered recall bar fails; an enrichment, not a rule.
+Row 2186 (O3): the same rule with its bar fixed (a cluster of >= 5 reads sharing half of the sites), on a part it had not
+seen: 15 of 19 removed copies confirmed against 5 of 16 null groups, all three claims hold. A confirming label for calls.
+Row 2187: the WhatsHap program run on HG002's tied reads keeps 10,513 sites that are in the DNA 0.585 of the time and
+drops 1,670 that are 0.565; it does not sort them.
+Row 2189: longcallR 2.0.0 run on the same reads: its PASS sites are 0.894 in the DNA but only 0.275 of the real ones;
+everything it reports except its editing flag lands on rule P's point (0.851 at 0.507). Its editing flag marks 1,186
+sites that are 0.116 in the DNA. A caller reaches what the two-part rule and the editing fold already do.
+Row 2188: the site table on four more individuals (chimpanzee, bonobo, two orangutans), nothing fitted: the caller
+evidence is at 0.48-0.65, recurrent indels are in the DNA for 0.04-0.10, but support does NOT separate there (only in
+bonobo) and the two-part rule adds little (0.04-0.16 over the base). "Depth separates" is a statement about HG002 and
+KB3781. Mitochondrial groups have no valid truth and must be left out of such tables.
+Rows 2191 / 2192: Clair3-RNA run on the tied reads: 0.905 at recall 0.42 on HG002 (its training sample; rule P 0.832
+there), 0.836 at 0.48 on KB3781 against 0.871 for rule P. Three tools run (WhatsHap, longcallR, Clair3-RNA), none beats
+the two-part rule: no caller step in front of the sequence test.
+Row 2190: the `placed` stage takes `RUSTLE_PLACED_SECOND_BAM` (unset by default) and labels its calls by a second
+individual; on KB3781's own reference 5 of 13 judged allele calls are confirmed all the same.
+
 ## 6. Sequences as the sign of a copy the reference lacks (same machinery, O3)
 | row | tried | result |
 |---|---|---|
@@ -99,7 +134,7 @@ real read differences). What the data show: the kept sequences are confirmed mor
 - Not wired: quality model, correlation clustering, family pileup correction (PC), paralog-site warning.
 
 ## Do not re-offer
-Per-read re-placement or error-context rules; mosaic / chimera filters; another clustering objective for the candidate
+A site classifier from pileup evidence or a variant caller on tied groups (row 2179); per-read re-placement or error-context rules; mosaic / chimera filters; another clustering objective for the candidate
 step; balance-pairing alleles into copies; base qualities; the family pileup as an explanation of the unexplained
 sequences; genomic-read checks on KB3781 (none exist).
 

@@ -1,5 +1,7 @@
 # Pre-registration, row 2165: the two-tier family on samples row 2164 did not see (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 Goal of 2026-12-05. Written before the run. Workspace `r2165_two_tier_heldout`; same scripts and settings as row
 2164, on WTC11 r2 and r3 (judged) and gorilla OR6737 (reported; its truth is weaker).
 
@@ -31,7 +33,25 @@ All four hold: the two tiers are proposed to the user as the definition, with th
 (stage = copies made in the apes and catarrhines; protein tier = older relatives). K1 fails: the protein tier needs
 a clustering that does not chain before it can be called a gene family.
 
-## Result (2026-12-06, job 4553271, `r2165_two_tier_heldout/*.{ape,old,wide}.txt`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): K1 HOLDS (2 of 2; before HOLDS, 2 of 2); K2 HOLDS (2 of 2; before HOLDS, 2 of 2); K3 HOLDS (2 of 2; before FAILS, 1 of 2); K4 FAILS (0 of 2; before HOLDS, 2 of 2). RULING CHANGED: K3, K4 (awaits the user). Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| K1 | related share of protein-family pairs >= 0.95 | WTC11 r2 | 0.987 | 0.991 | holds |
+| K1 | related share of protein-family pairs >= 0.95 | WTC11 r3 | 0.997 | 0.997 | holds |
+| K1 | related share of protein-family pairs >= 0.95 | **VERDICT (needs 2 of 2)** | 2 of 2 | 2 of 2 | **HOLDS** |
+| K2 | wide recall, stage -> either tier, >= +0.20 | WTC11 r2 | 0.250 -> 0.476 | 0.250 -> 0.828 | holds |
+| K2 | wide recall, stage -> either tier, >= +0.20 | WTC11 r3 | 0.243 -> 0.579 | 0.243 -> 0.811 | holds |
+| K2 | wide recall, stage -> either tier, >= +0.20 | **VERDICT (needs 2 of 2)** | 2 of 2 | 2 of 2 | **HOLDS** |
+| K3 | old-pair recall, stage -> protein families, >= +0.30 | WTC11 r2 | 0.053 -> 0.243 | 0.053 -> 0.757 | holds |
+| K3 | old-pair recall, stage -> protein families, >= +0.30 | WTC11 r3 | 0.041 -> 0.406 | 0.041 -> 0.747 | holds |
+| K3 | old-pair recall, stage -> protein families, >= +0.30 | **VERDICT (needs 2 of 2)** | 1 of 2 | 2 of 2 | **HOLDS** (was FAILS) |
+| K4 | ape recall, protein families -> stage, stage >= +0.20 | WTC11 r2 | 0.265 -> 0.677 | 0.535 -> 0.677 | fails |
+| K4 | ape recall, protein families -> stage, stage >= +0.20 | WTC11 r3 | 0.305 -> 0.749 | 0.593 -> 0.749 | fails |
+| K4 | ape recall, protein families -> stage, stage >= +0.20 | **VERDICT (needs 2 of 2)** | 2 of 2 | 0 of 2 | **FAILS** (was HOLDS) |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, job 4553271, `r2165_two_tier_heldout/*.{ape,old,wide}.txt`)
 
 | claim | WTC11 r2 | WTC11 r3 | result | gorilla OR6737 (reported) |
 |---|---|---|---|---|

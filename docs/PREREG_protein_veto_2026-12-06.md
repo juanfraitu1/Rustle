@@ -1,5 +1,7 @@
 # Pre-registration, row 2168: the protein tier as a veto inside the stage's families (2026-12-06)
 
+> **Read first (2026-12-07, row 2201).** The result numbers in this file were made before the unit fix of row 2199 (a gene with a single coding transcript had no unit in the protein rule) and are kept as the record of what was run. The valid numbers and verdicts are in the section "Result on the fixed units" of this file; every section marked SUPERSEDED holds pre-fix numbers and, for every claim, in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
 Goal of 2026-12-05, the half still open after rows 2163 to 2167: fewer false members in the stage's (multi-copy)
 family without losing members. Written before the run. Workspace `r2168_protein_veto`;
 `bench/denovo_eval/protein_tier.py` (new output `OUT.veto.copies.tsv`); proteins and protein families of rows 2164,
@@ -34,7 +36,31 @@ P1 to P3 hold: the veto is proposed to the user as the stage's opt-in second ste
 `proteins` stage, so it is annotation-assisted). P2 fails: the veto removes real members and is not used. P1 fails
 with P2 and P3 holding: correct but too small to matter; recorded, not proposed.
 
-## Result (2026-12-06, job 4553314, `r2168_protein_veto/*.{sim,ape}.txt`, `*.tier.log`)
+## Result on the fixed units (2026-12-07, row 2201): the valid numbers
+CORRECTION 2026-12-07 (row 2201; the unit bug of row 2199 is fixed, every table rebuilt and rescored): P1 FAILS (2 of 5; before FAILS, 2 of 5); P2 FAILS (0 of 5; before FAILS, 0 of 5); P3 HOLDS (5 of 5; before HOLDS, 5 of 5). No ruling changes. Numbers above are pre-fix; per-sample numbers in `docs/PREREG_protein_tier_fixed_units_2026-12-07.md`.
+
+| claim | bar | sample | pre-fix (superseded) | on the fixed units | verdict |
+|---|---|---|---|---|---|
+| P1 | simiiform precision, stage -> rule, >= +0.03 | A119b | 0.848 -> 0.871 | 0.848 -> 0.870 | fails |
+| P1 | simiiform precision, stage -> rule, >= +0.03 | HG002 | 0.749 -> 0.760 | 0.749 -> 0.755 | fails |
+| P1 | simiiform precision, stage -> rule, >= +0.03 | WTC11 r1 | 0.734 -> 0.809 | 0.734 -> 0.798 | holds |
+| P1 | simiiform precision, stage -> rule, >= +0.03 | WTC11 r2 | 0.713 -> 0.791 | 0.713 -> 0.763 | holds |
+| P1 | simiiform precision, stage -> rule, >= +0.03 | WTC11 r3 | 0.743 -> 0.768 | 0.743 -> 0.770 | fails |
+| P1 | simiiform precision, stage -> rule, >= +0.03 | **VERDICT (needs 4 of 5)** | 2 of 5 | 2 of 5 | **FAILS** |
+| P2 | simiiform recall, stage -> rule, falls <= 0.01 | A119b | 0.763 -> 0.720 | 0.763 -> 0.706 | fails |
+| P2 | simiiform recall, stage -> rule, falls <= 0.01 | HG002 | 0.425 -> 0.355 | 0.425 -> 0.346 | fails |
+| P2 | simiiform recall, stage -> rule, falls <= 0.01 | WTC11 r1 | 0.453 -> 0.354 | 0.453 -> 0.307 | fails |
+| P2 | simiiform recall, stage -> rule, falls <= 0.01 | WTC11 r2 | 0.496 -> 0.432 | 0.496 -> 0.321 | fails |
+| P2 | simiiform recall, stage -> rule, falls <= 0.01 | WTC11 r3 | 0.494 -> 0.408 | 0.494 -> 0.370 | fails |
+| P2 | simiiform recall, stage -> rule, falls <= 0.01 | **VERDICT (needs 4 of 5)** | 0 of 5 | 0 of 5 | **FAILS** |
+| P3 | share of pairs related by no source <= 0.75 of the stage | A119b | 0.068 -> 0.044 | 0.068 -> 0.044 | holds |
+| P3 | share of pairs related by no source <= 0.75 of the stage | HG002 | 0.091 -> 0.065 | 0.091 -> 0.066 | holds |
+| P3 | share of pairs related by no source <= 0.75 of the stage | WTC11 r1 | 0.095 -> 0.000 | 0.095 -> 0.000 | holds |
+| P3 | share of pairs related by no source <= 0.75 of the stage | WTC11 r2 | 0.123 -> 0.033 | 0.123 -> 0.025 | holds |
+| P3 | share of pairs related by no source <= 0.75 of the stage | WTC11 r3 | 0.062 -> 0.024 | 0.062 -> 0.026 | holds |
+| P3 | share of pairs related by no source <= 0.75 of the stage | **VERDICT (needs 4 of 5)** | 5 of 5 | 5 of 5 | **HOLDS** |
+
+## SUPERSEDED, pre-fix run (kept only as the record of what was run; its numbers are NOT valid, see "Result on the fixed units" above): Result (2026-12-06, job 4553314, `r2168_protein_veto/*.{sim,ape}.txt`, `*.tier.log`)
 Stage -> veto, simiiform level (A119b, HG002, WTC11 r1, r2, r3):
 
 | claim | A119b | HG002 | r1 | r2 | r3 | result |
