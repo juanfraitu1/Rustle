@@ -26,11 +26,21 @@ The EM is repeated N times on resampled read counts (Poisson around each observe
 = every count resampled, `tied` = only the tied reads, the placed ones fixed (what the ties alone leave open). Writes
 OUT_PREFIX.em.boot.tsv: locus, status, em, em_lo / em_hi (5% / 95% of arm all), p_keep (share of arm-all repeats with
 em >= --min-em), p_keep_tied (same, arm tied), group (loci that share tied reads and whose arm-tied counts move against
-each other, r <= -0.5: the reads cannot say which of them it is; `.` = none)."""
+each other, r <= -0.5: the reads cannot say which of them it is; `.` = none).
+--coverage A (with --weighted; row 2205, opt-in): coverage along the locus enters the EM (oarfish's coverage term,
+coverage_term.py; A = its growth rate, oarfish's default 2). A candidate's weight is multiplied by its coverage probability
+relative to the read's best-covered candidate: its gap grows by T x ln(p_best / p), so a candidate at a locus whose reads
+pile on one part of it loses to one at an evenly covered locus. Reads with one candidate stay placed. With --shares the
+column gap is this grown gap. Also writes OUT_PREFIX.cov.tsv (per locus: segments, alignments, covered, cv)."""
 import sys, os, re, argparse, collections, multiprocessing
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
 import eq_classes as E
 import tie_table as TT
+
+def cov_gap(g, p, pmax, T):
+    """the gap of a candidate after the coverage term: weight exp(-gap / T) x p / pmax as one gap"""
+    import math
+    return round(g + T * math.log(pmax / p), 2)
 
 def em_w(classes, placed, T, rounds=None, tol=1e-6):
     """EM with alignment weights: classes {frozenset((locus, gap)): n}; share = theta x exp(-gap / T)."""
@@ -81,6 +91,7 @@ def boot_groups(wcl, reps):
     return {x: num[find(x)] for x in par}
 
 def selftest():
+    import math
     # bootstrap: two loci tied on every read and no placed read -> each keeps a read in nearly every repeat of the equal
     # split, and their counts are not anti-correlated (the split is equal whatever is drawn); with one placed read at A
     # the tied reads go to A: B is not kept in the tied arm
@@ -101,16 +112,21 @@ def selftest():
     assert all(abs(tw[k] - tc[k]) < 1e-4 for k in tc), (tw, tc)
     sh = read_shares([('B', 0), ('A', 5)], t9, 1.0); assert abs(sum(x for _, _, x in sh) - 1) < 1e-9 and dict((l, x) for l, _, x in sh)['B'] > 0.9, sh
     assert [round(x, 3) for _, _, x in read_shares([('A', 0), ('B', 0)], {}, 1.0)] == [0.5, 0.5]
+    # coverage term: a candidate four times less probable by coverage is one whose gap grew by T x ln 4; equal p changes nothing
+    assert cov_gap(0, 0.5, 0.5, 1.0) == 0 and cov_gap(3, 0.125, 0.5, 1.0) == round(3 + math.log(4), 2) and cov_gap(0, 0.125, 0.5, 5.0) == round(5 * math.log(4), 2)
+    tc = em_w(collections.Counter({frozenset({('A', 0), ('B', cov_gap(0, 0.005, 0.5, 1.0))}): 10}), {}, 1.0)
+    assert tc['A'] > 9.8 and tc['B'] < 0.2, tc      # ten exact ties, B's reads pile on a part of it: A takes them
     print('em_filter selftest ok')
 
 def main():
     if sys.argv[1:] == ['--selftest']: return selftest()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('tab'); ap.add_argument('out')
-    ap.add_argument('--min-em', type=float, default=2); ap.add_argument('--pooled', action='store_true'); ap.add_argument('--label', action='store_true'); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--weighted', type=float, default=None, metavar='T'); ap.add_argument('--shares', metavar='FILE.tsv.gz', help='per tied read, the share the EM gives each candidate locus (needs --weighted)'); ap.add_argument('--bootstrap', type=int, default=0, metavar='N', help='resample the read counts N times and write OUT.em.boot.tsv (needs --weighted)'); ap.add_argument('--ties', metavar='FILE', help='the shared tie table (tools/tie_table.py): read when it matches the inputs, else written')
+    ap.add_argument('--min-em', type=float, default=2); ap.add_argument('--pooled', action='store_true'); ap.add_argument('--label', action='store_true'); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--weighted', type=float, default=None, metavar='T'); ap.add_argument('--shares', metavar='FILE.tsv.gz', help='per tied read, the share the EM gives each candidate locus (needs --weighted)'); ap.add_argument('--bootstrap', type=int, default=0, metavar='N', help='resample the read counts N times and write OUT.em.boot.tsv (needs --weighted)'); ap.add_argument('--coverage', type=float, default=None, metavar='A', help='coverage along the locus enters the EM (needs --weighted; coverage_term.py)'); ap.add_argument('--ties', metavar='FILE', help='the shared tie table (tools/tie_table.py): read when it matches the inputs, else written')
     a = ap.parse_args()
     if a.shares and not a.weighted: ap.error('--shares needs --weighted T')
     if a.bootstrap and not a.weighted: ap.error('--bootstrap needs --weighted T')
+    if a.coverage and not a.weighted: ap.error('--coverage needs --weighted T')
     meta, placed0, pairs, _ = TT.get(a.gtf, a.bam, a.tab, a.threads, a.ties)      # the shared pass (tools/tie_table.py)
     placed, sets = collections.Counter(placed0), collections.defaultdict(set)
     gaps = collections.defaultdict(dict)
@@ -118,12 +134,21 @@ def main():
         if a.weighted: gaps[q][g] = min(gap, gaps[q].get(g, gap))
         if gap == 0: sets[q].add(g)
     placed.pop(E.OUTSIDE, None); classes = collections.Counter()
+    cov = None
+    if a.coverage:
+        import coverage_term as CT
+        cov, rows = CT.compute(a.gtf, a.bam, a.tab, a.threads, growth=a.coverage)
+        with open(a.out + '.cov.tsv.tmp', 'w') as w:
+            w.write('locus\tsegments\talignments\tcovered\tcv\n'); w.writelines(f'{g}\t{k}\t{n}\t{c:.3f}\t{v:.3f}\n' for g, k, n, c, v in rows)
+        os.replace(a.out + '.cov.tsv.tmp', a.out + '.cov.tsv')
     if a.weighted:
         solo = collections.Counter(); wcl = collections.Counter(); mem = {}      # solo = reads whose best score is at one locus alone
         for q, d in gaps.items():
             if len(d) == 1: placed.update(k for k in d if k != E.OUTSIDE); continue
             if len(sets[q]) == 1: solo.update(sets[q] - {E.OUTSIDE})
             out = 'outside#' + ','.join(sorted(k for k in d if k != E.OUTSIDE))
+            if cov is not None:      # a candidate outside every locus has no profile: the neutral 0.5
+                pr = {k: cov.get((q, k), 0.5) for k in d}; pm = max(pr.values()); d = {k: cov_gap(g, pr[k], pm, a.weighted) for k, g in d.items()}
             mem[q] = [(out if (k == E.OUTSIDE and not a.pooled) else k, g) for k, g in d.items()]      # the read's candidates, named once for the EM and the shares
             wcl[frozenset(mem[q])] += 1
         reps = bootstrap(wcl, placed, a.weighted, a.bootstrap, a.threads) if a.bootstrap else None      # before the point estimate, so em_note() reports that one
