@@ -78,12 +78,16 @@
 #             show among copies the reference cannot separate (IsoCon's test on genome alignments) ->
 #             PREFIX.o2.sequences.tsv and the report column tied_sequences. Sequences, not copies: alleles count.
 #             Its collected reads are cached in PREFIX.o2.sequences.cache (RUSTLE_O2_SEQUENCES_CACHE=0 turns that off).
-#             RUSTLE_O2_PSV=1 (opt-in, user 2026-12-02; rows 2074 / 2075; needs --eqx alignments): the places only tied reads
-#             reach, checked by sequence -> PREFIX.o2.psv.tsv, report columns psv_label / psv_supported. `supported` = >= 2
-#             reads carry the place's own base where it differs from a place it shares tied reads with (planted: 99% and
-#             94% of supported places are real; on real data too few places with truth to judge: HG002 8 of 13).
-#             `identical` = no read can tell the places apart; `unconfirmed` = not shown, which is NOT evidence of silence
-#             (a contradiction label failed twice, rows 2074 / 2075); `.` = the copy shares no tied read.
+#             RUSTLE_O2_PSV (unset = 1 since 2026-12-07, user; 0 = off; row 2206, before it rows 2074 / 2075; needs --eqx
+#             alignments): the per-copy test at the bases that distinguish the copies -> PREFIX.o2.psv.tsv (own_reads,
+#             fit_reads, lack_reads, own_share_max), report columns psv_label / psv_supported. A near-tied read CARRIES the
+#             copy that alone has the fewest mismatches, FITS every copy that shares the fewest, LACKS the others.
+#             `supported` = >= 2 reads carry it, more than read errors explain (planted: 98-99% of supported copies are
+#             expressed); `not_carried` = no read fits it and >= 59 lack it (planted: 35 of 37 silent); `identical` = the
+#             reads that fit it fit another copy as well; `unconfirmed` = too few reads, NOT evidence of silence;
+#             `.` = the copy shares no tied read. PSV_RULE=1 gives the one-sided label of rows 2074 / 2075.
+#             The bases are the REFERENCE copies': on another individual `supported` is weaker (HG002 on CHM13 against its
+#             own haplotypes: a read originates at 262 of 435 supported places, 0.60).
 #             RUSTLE_O2_READ_CLASS (unset = 1, user 2026-12-05; 0 = off; rows 2090 / 2091; needs --eqx alignments): a class for every read
 #             with a near-tied alignment at another locus -> PREFIX.o2.read_class.tsv.gz. `shared` = the other place differs
 #             in no base, indel or intron position (same CIGAR in read orientation): the read belongs to every such place.
@@ -132,6 +136,22 @@
 #             Without -uf minimap2 takes the strand from the splice sites (`ts`), which the assembler honours; the
 #             orienting places the unspliced reads. Logs PREFIX.map.orient.log, PREFIX.map.mm2.log. Refuses an existing
 #             PREFIX.bam. Needs minimap2, samtools, python3. Not measured on real nanopore reads yet.
+#   haplotypes  DEFAULT side product of `all` (user 2026-12-08, register 2213; RUSTLE_HAPLOTYPES=0 = off): the two haplotypes
+#             of each gene outside the families, from the substitutions its reads carry together (no annotation, no
+#             variant caller), then isoform use and junction use by haplotype (Fisher test per intron, as longcallR).
+#             bench/o2_families/hap_phase.py report -> PREFIX.hap.reads.tsv.gz (gene, read, haplotype 0 | 1, numbered
+#             per gene), PREFIX.hap.genes.tsv, PREFIX.hap.junctions.tsv, and for comparisons (user 2026-12-08, register
+#             2214) PREFIX.hap.sites.tsv (phased sites) + PREFIX.hap.usage.tsv (reads using / spanning each intron). Reads PREFIX.final.gtf (else PREFIX.gtf), the
+#             BAM (primary records, mapping quality >= 20, = / X CIGARs) and PREFIX.fam.loci.tsv. Needs pysam, scipy and
+#             numpy in RUSTLE_PYTHON; without them `all` skips it and says so. Judged on HG002 and gorilla KB3781 against
+#             the parents' assemblies (reads on the right parent 0.993 / 0.998; junction calls confirmed 0.96 / 0.90).
+#   hapcompare  by name only (user 2026-12-08, register 2214): two samples compared on the haplotypes stage. The second
+#             sample is RUSTLE_HAPCOMPARE_WITH=PREFIX_B,BAM_B (its run prefix and BAM); RUSTLE_HAPCOMPARE_MODE=across
+#             (default: two individuals; allele-specific or not per sample, differential usage of each intron) or same
+#             (one individual: haplotypes matched by shared phased sites, usage per haplotype per sample). Both samples
+#             are read again on MERGED gene models (the genes of both assemblies, overlapping spans joined), family loci
+#             of either left out -> PREFIX.hapcompare.tsv, .log, .models.gtf, .A.hap.*, .B.hap.*. Between replicates the
+#             differential test calls at most 26 per 100,000 tests. Two individuals of two tissues stay confounded.
 #   proteins  OPT-IN (register 2123); in `all` only with RUSTLE_STRICT_FAMILIES=1 (user 2026-12-06, rows 2170-2175): RNA to protein continuity. Every transcript keeps its id and gets its
 #             coding region as CDS lines and a `frame_source` (annotated = ORFanage from --gff; for family transcripts
 #             else sibling = miniprot of the family's annotated proteins, else open_frame, else none)
@@ -2278,10 +2298,10 @@ stage_o2() {
           say "o2: the sequence test FAILED (see $OUT.o2.sequences.log); the report has no tied_sequences column"; rm -f "$OUT.o2.sequences.tsv" "$OUT.o2.sequences.tsv.tmp"
         else say "o2: $(tail -1 "$OUT.o2.sequences.log" | sed 's/ -> .*//') -> $OUT.o2.sequences.tsv"; fi
       fi
-      # RUSTLE_O2_PSV=1 (opt-in, user 2026-12-02, rows 2074 / 2075): a sequence check of the places tied reads reach ->
+      # RUSTLE_O2_PSV (unset = 1 since 2026-12-07, user; 0 = off; row 2206): the per-copy test at distinguishing bases ->
       # PREFIX.o2.psv.tsv and the columns psv_label / psv_supported of the report. Never fails the stage.
       rm -f "$OUT.o2.psv.tsv"
-      if [ "${RUSTLE_O2_PSV:-0}" = 1 ]; then
+      if [ "${RUSTLE_O2_PSV:-1}" = 1 ]; then
         if ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_truth/psv_labels.py" column "$OUT.o2.gtf" "$OUT.o2.ties.tsv.gz" "$BAM" "$OUT.o2.psv.tsv.tmp" "$JOB_THREADS" > "$OUT.o2.psv.log" 2>&1; then
           say "o2: the sequence label FAILED (see $OUT.o2.psv.log); the report has no psv_label column"; rm -f "$OUT.o2.psv.tsv.tmp"
         else mv -f "$OUT.o2.psv.tsv.tmp" "$OUT.o2.psv.tsv"; say "o2: $(grep '^# loci read' "$OUT.o2.psv.log" | sed 's/^# //') -> $OUT.o2.psv.tsv"; fi
@@ -2403,6 +2423,33 @@ stage_o2bench() {
 }
 # the protein alignment of the stage: PF_ALIGN when set; else, without --gff and with parasail in the pipeline's Python, exact Smith-Waterman (user 2026-12-07, rows 2195 / 2199); else blastp
 pf_align() { if [ -n "${PF_ALIGN:-}" ]; then echo "$PF_ALIGN"; elif [ -z "${GFF:-}" ] && ${RUSTLE_PYTHON:-python3} -c 'import parasail' 2>/dev/null; then echo sw; else echo blastp; fi; }
+stage_haplotypes() {
+  local gtf=$OUT.final.gtf py=${RUSTLE_PYTHON:-python3} fam=()
+  [ -s "$gtf" ] || gtf=$OUT.gtf
+  [ -s "$gtf" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] haplotypes needs $OUT.gtf (run assemble first) and --bam" >&2; exit 2; }
+  "$py" -c 'import pysam, scipy, numpy' 2>/dev/null || { echo "[rustle_pipeline] haplotypes needs pysam, scipy and numpy in $py (RUSTLE_PYTHON)" >&2; exit 2; }
+  [ -s "$OUT.fam.loci.tsv" ] && fam=("$OUT.fam.loci.tsv")   # without the families every gene is read
+  "$py" "$RP_DRIVER_DIR/../bench/o2_families/hap_phase.py" report "$gtf" "$BAM" "$OUT" "$THREADS" "${fam[@]}" --extra > "$OUT.hap.log" 2>&1 \
+    || { rm -rf "$OUT.hap.d" "$OUT".hap.*.tmp; echo "[rustle_pipeline] haplotypes failed (see $OUT.hap.log); no other product is affected" >&2; exit 1; }
+  say "haplotypes: $(tail -1 "$OUT.hap.log") -> $OUT.hap.genes.tsv, .hap.junctions.tsv, .hap.reads.tsv.gz"
+}
+stage_hapcompare() {
+  local py=${RUSTLE_PYTHON:-python3} H=$RP_DRIVER_DIR/../bench/o2_families with=${RUSTLE_HAPCOMPARE_WITH:-} mode=${RUSTLE_HAPCOMPARE_MODE:-across} b bbam ga gb fam= f pa rb
+  b=${with%%,*}; bbam=${with#*,}   # shortcut: a comma in a path breaks this, quote-free paths only
+  [ -n "$with" ] && [ "$b" != "$with" ] && [ -s "$bbam" ] || { echo "[rustle_pipeline] hapcompare needs RUSTLE_HAPCOMPARE_WITH=PREFIX_B,BAM_B (the second sample's run prefix and BAM)" >&2; exit 2; }
+  [ "$mode" = same ] || [ "$mode" = across ] || { echo "[rustle_pipeline] RUSTLE_HAPCOMPARE_MODE is same or across, not $mode" >&2; exit 2; }
+  ga=$OUT.final.gtf; [ -s "$ga" ] || ga=$OUT.gtf; gb=$b.final.gtf; [ -s "$gb" ] || gb=$b.gtf
+  [ -s "$ga" ] && [ -s "$gb" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] hapcompare needs the assemblies $OUT.gtf and $b.gtf and --bam" >&2; exit 2; }
+  "$py" -c 'import pysam, scipy, numpy' 2>/dev/null || { echo "[rustle_pipeline] hapcompare needs pysam, scipy and numpy in $py (RUSTLE_PYTHON)" >&2; exit 2; }
+  for f in "$OUT.fam.loci.tsv" "$b.fam.loci.tsv"; do if [ -s "$f" ]; then fam=${fam:+$fam,}$f; fi; done
+  {
+    "$py" "$H/hap_compare.py" models "$ga" "$gb" > "$OUT.hapcompare.models.gtf" || exit 1
+    "$py" "$H/hap_phase.py" report "$OUT.hapcompare.models.gtf" "$BAM" "$OUT.hapcompare.A" "$(( (THREADS + 1) / 2 ))" ${fam:+"$fam"} --extra & pa=$!
+    rb=0; "$py" "$H/hap_phase.py" report "$OUT.hapcompare.models.gtf" "$bbam" "$OUT.hapcompare.B" "$(( (THREADS + 1) / 2 ))" ${fam:+"$fam"} --extra || rb=$?
+    wait "$pa" && [ "$rb" = 0 ] && "$py" "$H/hap_compare.py" "$mode" "$OUT.hapcompare.A" "$OUT.hapcompare.B" "$OUT.hapcompare.tsv"
+  } > "$OUT.hapcompare.log" 2>&1 || { rm -rf "$OUT".hapcompare.[AB].hap.d "$OUT".hapcompare.[AB].hap.*.tmp; echo "[rustle_pipeline] hapcompare failed (see $OUT.hapcompare.log); no other product is affected" >&2; exit 1; }
+  say "hapcompare ($mode): $(tail -1 "$OUT.hapcompare.log") -> $OUT.hapcompare.tsv"
+}
 stage_proteins() {
   local gtf=$OUT.o2.gtf t open=; export PF_ALIGN; PF_ALIGN=$(pf_align)
   # isoform-only layer, DEFAULT without --gff (user 2026-12-07): the longest open frame of EVERY transcript; RUSTLE_PROTEINS_OPEN_ALL=0 = family transcripts only (row 2173)
@@ -3002,6 +3049,18 @@ stage_all() {
       bash "$0" proteins "${args[@]}" || say "all: proteins FAILED (see $OUT.proteins.log); $OUT.fam.strict.copies.tsv is not written, every other product is complete"
     fi
   }
+  # register 2213 (user 2026-12-08: a default): haplotypes per gene, isoform and junction use by haplotype; a side product
+  # after the last stage like the strict table. RUSTLE_HAPLOTYPES=0 = off. Missing Python modules are reported, not a failure.
+  # shortcut: runs after the last stage, one process per contig (gorilla fibroblast +308 s at 72 threads); move it beside o2 if that wall matters
+  all_haplotypes() {
+    [ "${RUSTLE_HAPLOTYPES:-1}" != 0 ] && [ -s "$OUT.gtf" ] && [ -s "${BAM:-}" ] || return 0
+    "${RUSTLE_PYTHON:-python3}" -c 'import pysam, scipy, numpy' 2>/dev/null || { say "all: haplotype report skipped (no pysam / scipy / numpy in ${RUSTLE_PYTHON:-python3})"; return 0; }
+    local g=$OUT.final.gtf; [ -s "$g" ] || g=$OUT.gtf
+    if [ ! -s "$OUT.hap.genes.tsv" ] || [ "$OUT.hap.genes.tsv" -ot "$g" ] || { [ -s "$OUT.fam.loci.tsv" ] && [ "$OUT.hap.genes.tsv" -ot "$OUT.fam.loci.tsv" ]; }; then
+      say "all: haplotypes"
+      bash "$0" haplotypes "${args[@]}" || say "all: haplotypes FAILED (see $OUT.hap.log); every other product is complete"
+    fi
+  }
   all_earlyends() {
     [ "${RUSTLE_EARLYENDS:-1}" != 0 ] && [ -s "$OUT.gtf" ] || return 0
     if [ ! -s "$OUT.earlyends.gtf" ] || [ "$OUT.earlyends.gtf" -ot "$OUT.gtf" ]; then
@@ -3131,6 +3190,7 @@ stage_all() {
   all_oneloci
   all_earlyends
   all_proteins
+  all_haplotypes
   all_capstarts
   all_oneread
   if [ -n "$cache_stamp" ]; then
@@ -3157,7 +3217,7 @@ case "$STAGE" in
       if [ "${RP_ONELOCI_SIDE:-0}" = 1 ] && [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" = 0 ] && [ "${RUSTLE_ENDS_PARALLEL:-1}" != 0 ] && [ -s "$OUT.gtf" ] && ln -f "$OUT.gtf" "$OUT.gtf.pre" 2>/dev/null; then
         ( stage_ends ) & RP_ENDS_PID=$!; stage_oneloci; [ -z "$RP_ENDS_PID" ] || wait "$RP_ENDS_PID"; rm -f "$OUT.gtf.pre"
       else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
-  assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; proteins) stage_proteins;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
+  assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; proteins) stage_proteins;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;
   # --legacy-catalog: `assign` reads the legacy catalog, so `all` builds it; --candidates: `all` runs the (opt-in) candidates stage

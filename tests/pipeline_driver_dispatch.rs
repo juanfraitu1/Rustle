@@ -914,3 +914,35 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
     assert_eq!(run(&format!("GFF={}.gff", out.display())), (false, false, true), "with an annotation nothing changes");
     assert_eq!(run("PF_ALIGN=blastp"), (true, false, true), "PF_ALIGN forces the alignment");
 }
+
+/// User 2026-12-08 (register 2213): stage `haplotypes`, a default side product of `all`. It reads the layered assembly when
+/// there is one, passes the family loci when the families ran, and refuses without the BAM.
+#[test]
+fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("haplotypes");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
+    std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit 0; fi\necho \"$(basename \"$1\") $*\" >> \"$LOG\"\necho summary\n").unwrap();
+    let run = |files: &[&str]| {
+        let _ = std::fs::remove_file(&log);
+        for p in ["gtf", "final.gtf", "fam.loci.tsv", "bam"] {
+            let f = format!("{}.{p}", out.display());
+            if files.contains(&p) { std::fs::write(&f, "x\n").unwrap() } else { let _ = std::fs::remove_file(&f); }
+        }
+        let script = format!(
+            "set -euo pipefail\nchmod +x {py}\nexport LOG={log} RUSTLE_PYTHON={py}\nOUT={out}; BAM={out}.bam; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_haplotypes\n",
+            function_block("stage_haplotypes"),
+            log = log.display(),
+            py = py.display(),
+            out = out.display()
+        );
+        let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+        (o.status.code(), std::fs::read_to_string(&log).unwrap_or_default())
+    };
+    let (rc, l) = run(&["gtf", "final.gtf", "fam.loci.tsv", "bam"]);
+    assert!(rc == Some(0) && l.starts_with("hap_phase.py") && l.contains(" report ") && l.contains("run.final.gtf") && l.trim_end().ends_with("run.fam.loci.tsv --extra"), "{rc:?} {l}");
+    let (rc, l) = run(&["gtf", "bam"]);
+    assert!(rc == Some(0) && l.contains("run.gtf") && !l.contains("fam.loci"), "no layered assembly, no families: {rc:?} {l}");
+    assert_eq!(run(&["gtf"]).0, Some(2), "no BAM");
+}
