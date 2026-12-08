@@ -14,14 +14,27 @@ does not). Per pair: covered (any vote) or not. Per locus:
   weak          the rest (only single-read votes)
 
   psv_labels.py label O2.gtf TIES.tsv.gz BAM OUT.tsv [THREADS] [CHROMS,comma]
-  psv_labels.py column O2.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   the pipeline's opt-in column (RUSTLE_O2_PSV=1): the
-                 one-sided label of rows 2074 / 2075: supported / identical / unconfirmed (weak and contradicted are
-                 NOT told apart: `contradicted` failed twice as a sign of silence)
+  psv_labels.py column O2.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   the pipeline's column (RUSTLE_O2_PSV, default on): the
+                 per-copy test of row 2206 (PSV_RULE=3, below). With PSV_RULE=1 or 2 set: the one-sided label of rows
+                 2074 / 2075: supported / identical / unconfirmed (weak and contradicted are NOT told apart)
   psv_labels.py score-planted PLANT_DIR SCENARIO O2.gtf LABELS.tsv [PLANT_DIR SCENARIO O2.gtf LABELS.tsv ...]   (several = pooled)
   psv_labels.py score-hg TRUTH_READS.tsv LABELS.tsv [NAME]
-  psv_labels.py --selftest"""
-import sys, os, re, gzip, bisect, itertools, collections
+  psv_labels.py --selftest
+
+PSV_RULE=3 (row 2206, docs/PREREG_copy_base_test_2026-12-07.md): the per-copy test at distinguishing bases. Per read, over the
+read positions that ALL of its tied records cover by = or X and where they do not all mismatch: mismatches per copy. The read
+CARRIES a copy when that copy alone has the fewest mismatches (it has this copy's bases where the copies differ), FITS every
+copy that shares the fewest, and LACKS a copy that has more mismatches than the best one.
+  supported     >= MINREC reads carry the copy, and more than read errors explain (binomial on carry + lack reads, EPS, ALPHA)
+  not_carried   no read fits it and >= MINLACK reads lack it: at most own_share_max of the reads here come from this copy
+                (upper bound at 95%: 1 - 0.05^(1/n))
+  identical     no read carries it, and every read that fits it fits another copy as well: these reads cannot tell them apart
+  unconfirmed   the rest (too few reads to say)
+Extra columns: own_reads, fit_reads (carry included), lack_reads, own_share_max. Substitutions only (no indels), bases of the reference copies."""
+import sys, os, re, gzip, bisect, itertools, collections, math
 MINREC, BAND, MINAGAINST = 2, 10, 5
+EPS = float(os.environ.get('PSV_EPS', '0.002')); ALPHA = 1e-3   # row 2206: chance that an error makes a read carry a copy; level
+MINLACK = int(os.environ.get('PSV_MINLACK', '59'))   # row 2206: 59 reads without the base = own share <= 0.05 at 95%
 RULE = int(os.environ.get('PSV_RULE', '1'))  # 1 = row 2074; 2 = row 2075 (contradicted needs reads voting against)
 LAB = ('supported', 'weak', 'identical', 'contradicted')
 
@@ -51,6 +64,38 @@ def votes(recs):
                 i = bisect.bisect_right(runs, (qp, float('inf'), 0)) - 1
                 if i >= 0 and runs[i][0] <= qp < runs[i][1]:
                     s, e, r = runs[i]; out.append(((a, b), w, r - (qp - s) if rev else r + (qp - s)))
+    return out
+
+def private(recs):
+    """recs {locus: (runs, xs, rev)} of one read -> (loci with the fewest mismatches: one = the read carries it, set of loci it lacks)"""
+    if len(recs) < 2: return [], set()
+    def at(g, qp):  # '=' | 'X' | None
+        runs, xs, rev = recs[g]
+        if qp in xs: return 'X'
+        i = bisect.bisect_right(runs, (qp, float('inf'), 0)) - 1
+        return '=' if i >= 0 and runs[i][0] <= qp < runs[i][1] else None
+    mm = dict.fromkeys(recs, 0)
+    for qp in {q for g in recs for q in recs[g][1]}:
+        st = {g: at(g, qp) for g in recs}
+        if None in st.values() or '=' not in st.values(): continue
+        for g, v in st.items(): mm[g] += v == 'X'
+    lo = min(mm.values()); best = [g for g in mm if mm[g] == lo]
+    return best, {g for g in mm if mm[g] > lo}
+
+def sf(k, n, p):
+    """P(Binomial(n, p) >= k)"""
+    lp = lambda i: math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * math.log(p) + (n - i) * math.log1p(-p)
+    return max(0.0, 1.0 - sum(math.exp(lp(i)) for i in range(k)))   # logs: math.comb overflows a float at thousands of reads
+
+def base_test(own, fit, lack, loci):
+    """own / fit / lack {locus: number of reads} -> {locus: (label, detail, own, fit, lack, bound)}"""
+    out = {}
+    for g in loci:
+        o, f, l = own.get(g, 0), fit.get(g, 0), lack.get(g, 0)
+        bound = f'{1 - 0.05 ** (1 / l):.3f}' if f == 0 and l else '.'
+        lab = ('supported' if o >= MINREC and sf(o, o + l, EPS) < ALPHA else 'unconfirmed' if o else 'identical' if f or not l
+               else 'not_carried' if l >= MINLACK else 'unconfirmed')
+        out[g] = (lab, f'reads that carry it {o}, fit it {f}, lack it {l}', o, f, l, bound)
     return out
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
@@ -106,7 +151,7 @@ def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
     with gzip.open(ties, 'rt') as f:
         for l in f:
             if l[0] == '#' or l.startswith('read\t'): continue
-            q, g, gap, _ = l.rstrip('\n').split('\t')
+            q, g, gap = l.rstrip('\n').split('\t')[:3]   # tie table v4 has 5 columns
             if g in L and int(gap) <= BAND: at[q].add(g)
     placed = {}
     for l in open(ties + '.placed.tsv'):
@@ -124,21 +169,29 @@ def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
             for q, x in recs.items(): R[q][g] = x
             if i % 500 == 0: print(f'{i} of {len(jobs)} loci read', file=sys.stderr, flush=True)
     V = collections.Counter(); NR = collections.Counter(); shared = set()
+    own = collections.Counter(); fit = collections.Counter(); lack = collections.Counter()
     for q, recs in R.items():
         for pr in itertools.combinations(sorted(recs), 2): shared.add(pr)
+        if RULE == 3:
+            o, ls = private(recs)
+            if len(o) == 1: own[o[0]] += 1
+            if ls:   # a read that tells no copy from another says nothing
+                for g in o: fit[g] += 1
+            for g in ls: lack[g] += 1
+            continue
         vs = votes(recs)
         for v in vs: V[v] += 1
         for k in {v[:2] for v in vs}: NR[k] += 1   # reads voting for a locus in a pair
     del R
-    got = labels(shared, V, NR)
-    if onesided: got = {g: (l if l in ('supported', 'identical') else 'unconfirmed', d) for g, (l, d) in got.items()}
+    got = base_test(own, fit, lack, {g for pr in shared for g in pr}) if RULE == 3 else labels(shared, V, NR)
+    if onesided and RULE != 3: got = {g: (l if l in ('supported', 'identical') else 'unconfirmed', d) for g, (l, d) in got.items()}
     with open(out, 'w') as w:
-        w.write('locus\tchrom\tstart\tend\tem_status\tplaced_reads\ttied_reads\tpsv_label\tdetail\n')
+        w.write('locus\tchrom\tstart\tend\tem_status\tplaced_reads\ttied_reads\tpsv_label\tdetail' + '\town_reads\tfit_reads\tlack_reads\town_share_max' * (RULE == 3) + '\n')
         for g in sorted(got):
-            c, s, e, st = L[g]; lab, d = got[g]
-            w.write(f'{g}\t{c}\t{s}\t{e}\t{st}\t{placed.get(g, 0)}\t{len(reads_at[g])}\t{lab}\t{d}\n')
+            c, s, e, st = L[g]; lab, d = got[g][:2]
+            w.write(f'{g}\t{c}\t{s}\t{e}\t{st}\t{placed.get(g, 0)}\t{len(reads_at[g])}\t{lab}\t{d}' + ''.join(f'\t{x}' for x in got[g][2:]) + '\n')
     n = collections.Counter(v[0] for v in got.values())
-    print(f'# loci read {len(jobs)}, loci labelled {len(got)}: ' + ', '.join(f'{k} {n[k]}' for k in (('supported', 'identical', 'unconfirmed') if onesided else LAB)))
+    print(f'# loci read {len(jobs)}, loci labelled {len(got)}: ' + ', '.join(f'{k} {n[k]}' for k in (('supported', 'not_carried', 'identical', 'unconfirmed') if RULE == 3 else ('supported', 'identical', 'unconfirmed') if onesided else LAB)))
     # S0: every locus that shares a tied read with another got a label
     want = {g for pr in shared for g in pr}
     print(f'# S0 every locus with a shared tied read labelled: {len(want & set(got))} of {len(want)} -> ' + ('HOLDS' if want <= set(got) else 'FAILS'))
@@ -146,6 +199,7 @@ def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
 def read_labels(p):
     return {f[0]: f for f in (l.rstrip('\n').split('\t') for l in list(open(p))[1:])}
 
+ALL = os.environ.get('PSV_ALL') == '1'   # row 2206: judge every labelled locus, not only the ones no read is placed on alone
 def target(f):
     """the loci the label is for: no read placed there alone (EM `shared` or `homology_only`)"""
     return f[4] in ('shared', 'homology_only') and int(f[5]) == 0
@@ -154,17 +208,18 @@ def report(rows, name):
     """rows: [(label, em status, truth 'exp' / 'sil')] -> prints the table and the registered bars"""
     t = collections.Counter((l, tr) for l, _, tr in rows)
     print(f'## {name}: target loci with truth {len(rows)}')
-    for l in LAB: print(f'#   {l:13s} expressed {t[(l, "exp")]:5d}   silent {t[(l, "sil")]:5d}')
+    NEG = 'not_carried' if RULE == 3 else 'contradicted'
+    for l in (('supported', 'unconfirmed', 'identical', NEG) if RULE == 3 else LAB): print(f'#   {l:13s} expressed {t[(l, "exp")]:5d}   silent {t[(l, "sil")]:5d}')
     def bar(lbl, num, den, op, v):
         if den < 20: return f'# {lbl}: {num} of {den} -> too few (< 20)'
         x = num / den; ok = x >= v if op == '>=' else x <= v
         return f'# {lbl}: {num} of {den} = {x:.3f} (bar {op} {v}) -> ' + ('HOLDS' if ok else 'FAILS')
-    s = t[('supported', 'exp')] + t[('supported', 'sil')]; c = t[('contradicted', 'exp')] + t[('contradicted', 'sil')]
+    s = t[('supported', 'exp')] + t[('supported', 'sil')]; c = t[(NEG, 'exp')] + t[(NEG, 'sil')]
     print(bar(f'{name} P1 supported are expressed', t[('supported', 'exp')], s, '>=', 0.90))
-    print(bar(f'{name} P2 contradicted are silent', t[('contradicted', 'sil')], c, '>=', 0.80))
+    print(bar(f'{name} P2 {NEG} are silent', t[(NEG, 'sil')], c, '>=', 0.80))
     es = [r for r in rows if r[1] == 'shared' and r[2] == 'sil']; ex = [r for r in rows if r[2] == 'exp']
-    print(bar(f'{name} P3a EM-shared silent loci called contradicted', sum(r[0] == 'contradicted' for r in es), len(es), '>=', 0.25))
-    print(bar(f'{name} P3b expressed loci called contradicted', sum(r[0] == 'contradicted' for r in ex), len(ex), '<=', 0.05))
+    print(bar(f'{name} P3a EM-shared silent loci called {NEG}', sum(r[0] == NEG for r in es), len(es), '>=', 0.25))
+    print(bar(f'{name} P3b expressed loci called {NEG}', sum(r[0] == NEG for r in ex), len(ex), '<=', 0.05))
     print(f'# {name} D identical share {sum(r[0] == "identical" for r in rows)} of {len(rows)}')
 
 def score_planted(d, sc, gtf, lab):
@@ -187,7 +242,7 @@ def score_planted(d, sc, gtf, lab):
             n = S.ov(ex, cex[g])
             if n >= 50 and (n > best or (n == best and g > (bg or ''))): best, bg = n, g
         if bg: tr[gid].add('exp' if U[bg] in uexp else 'sil')
-    return [(f[7], f[4], 'exp' if 'exp' in tr[g] else 'sil') for g, f in read_labels(lab).items() if target(f) and tr.get(g)]
+    return [(f[7], f[4], 'exp' if 'exp' in tr[g] else 'sil') for g, f in read_labels(lab).items() if (target(f) or ALL) and tr.get(g)]
 
 def score_hg(truth, lab, name='HG002'):
     """truth = row 1785 HG002 reads (decidable reads only): a locus is expressed when >= 1 decidable read originates on it,
@@ -207,7 +262,7 @@ def score_hg(truth, lab, name='HG002'):
         for g in os_: orig[g] += 1
     rows = []
     for g, f in F.items():
-        if not target(f): continue
+        if not (target(f) or ALL): continue
         if orig[g] >= 1: rows.append((f[7], f[4], 'exp'))
         elif cand[g] >= 2: rows.append((f[7], f[4], 'sil'))
     report(rows, name)
@@ -230,9 +285,22 @@ if __name__ == '__main__':
         globals()['RULE'] = 2; NR = collections.Counter({(('A', 'B'), 'A'): 6, (('A', 'C'), 'A'): 6, (('A', 'C'), 'C'): 1})
         g2 = labels({('A', 'B'), ('A', 'C')}, {(('A', 'B'), 'A', 50): 6, (('A', 'C'), 'A', 50): 6, (('A', 'C'), 'C', 70): 1}, NR)
         assert g2['B'][0] == 'contradicted' and g2['C'][0] == 'weak' and g2['A'][0] == 'supported', g2  # one stray vote = not contradicted
+        # row 2206: A mismatches once (read position 7), B and C once each (position 3): nobody is best alone, nobody lacks
+        rr = {'A': ([(0, 7, 50), (8, 10, 58)], {7: 57}, False), 'B': ([(0, 3, 90), (4, 10, 94)], {3: 93}, False), 'C': ([(0, 3, 10), (4, 10, 14)], {3: 13}, False)}
+        assert private(rr) == (['A', 'B', 'C'], set())
+        rr['A'] = ([(0, 10, 50)], {}, False); assert private(rr) == (['A'], {'B', 'C'})          # A fits alone
+        rr['B'] = ([(0, 10, 90)], {}, False); assert private(rr) == (['A', 'B'], {'C'})          # A and B tie, C lacks
+        assert private({'A': rr['A'], 'C': ([(4, 10, 14)], {}, False)}) == (['A', 'C'], set())   # no position with a difference
+        assert abs(sf(2, 2, 0.5) - 0.25) < 1e-9 and sf(0, 5, 0.1) == 1.0 and sf(900, 5000, 0.002) < 1e-9 and sf(2, 5000, 0.002) > 0.99
+        bt = base_test({'A': 3, 'B': 1, 'F': 2}, {'A': 3, 'B': 1, 'F': 2, 'G': 9}, {'C': 60, 'D': 5, 'F': 400, 'G': 300}, 'ABCDEFG')
+        # G: 300 reads lack it but 9 fit it together with another copy -> identical, never not_carried (the CT47A2-6 case)
+        assert [bt[g][0] for g in 'ABCDEFG'] == ['supported', 'unconfirmed', 'not_carried', 'unconfirmed', 'identical', 'unconfirmed', 'identical'], bt
+        assert bt['C'][5] == '0.049' and bt['G'][5] == '.'
         assert no_eqx([((0, 50), (3, 100), (0, 20))]) and not no_eqx([((7, 50), (8, 1))]) and not no_eqx([])
         print('selftest ok')
-    elif a[0] == 'column': label(a[1], a[2], a[3], a[4], int(a[5]) if len(a) > 5 else 8, None, True)
+    elif a[0] == 'column':
+        if 'PSV_RULE' not in os.environ: RULE = 3   # the stage's default since row 2206
+        label(a[1], a[2], a[3], a[4], int(a[5]) if len(a) > 5 else 8, None, True)
     elif a[0] == 'label': label(a[1], a[2], a[3], a[4], int(a[5]) if len(a) > 5 else 8, set(a[6].split(',')) if len(a) > 6 else None)
     elif a[0] == 'score-planted':  # one or several sets (PLANT_DIR SCENARIO O2.gtf LABELS.tsv each); several = pooled
         rows = [r for i in range(1, len(a), 4) for r in score_planted(*a[i:i + 4])]

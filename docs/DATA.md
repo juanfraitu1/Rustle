@@ -215,7 +215,9 @@ Side files of `all` since 2026-11-14, read by no stage: `PREFIX.earlyends.gtf` (
 for untrimmed polyA tails and unoriented reads. Summary: `ASSEMBLY_ENDS_2026-11-14.md`.
 Ambiguity report (2026-11-15, descriptive): `tools/family_ambiguity.py BAM.as_table.tsv PREFIX.fam.copies.tsv OUT [SKIP.txt]` writes
 `OUT.ambiguity.{families,copies}.tsv` (molecules with primary MAPQ < 10, exact AS tie, rival within 10 AS; `dark` = >= 10 molecules
-and >= 0.9 MAPQ < 10). A119b tables: workspace `ambiguity/a1.ambiguity.*` (`a1.nosat.*` there was made with the full censat
+and >= 0.9 MAPQ < 10). The same question on the read classes of stage `o2` (2026-12-07, descriptive, called by no stage):
+`tools/family_read_classes.py PREFIX.o2.copies.tsv PREFIX.o2.merged_counts.tsv OUT.tsv` (reads, shared, contested, ambiguous share,
+shared reads tied with a locus outside the family); to be folded into `tools/o2_family_report.py` as columns later (user). A119b tables: workspace `ambiguity/a1.ambiguity.*` (`a1.nosat.*` there was made with the full censat
 list and is stale). `tools/gtf_exclude_bed.py IN.gtf BED OUT.gtf` drops genes with >= half their exon bases in the BED; the
 families stage calls it when `RUSTLE_FAMILIES_EXCLUDE_BED` is set (opt-in, row 1749).
 

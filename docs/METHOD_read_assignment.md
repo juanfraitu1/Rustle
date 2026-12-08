@@ -233,7 +233,7 @@ The most the per-read ideas could have added on HG002: 359 reads, 0.29% of the f
 
 | switch | default | writes | checked |
 |---|---|---|---|
-| `RUSTLE_O2_PSV=1` | off | `PREFIX.o2.psv.tsv`; report columns `psv_label`, `psv_supported` | off = byte-identical on planted sets, HG002 and gorilla KB3781 through the pipeline (row 2092) |
+| `RUSTLE_O2_PSV` | **on** since 2026-12-07 (row 2206; `=0` off): per-copy test at distinguishing bases, labels `supported` / `not_carried` / `identical` / `unconfirmed` with read counts | `PREFIX.o2.psv.tsv`; report columns `psv_label`, `psv_supported` | off = byte-identical on planted sets, HG002 and gorilla KB3781 through the pipeline (row 2092) |
 | `RUSTLE_O2_READ_CLASS` | ON since 2026-12-05 (user; `=0` = off) | `PREFIX.o2.read_class.tsv.gz`, `.read_class.loci.tsv`; report columns `reads_shared`, `reads_contested`, `in_array` | off = byte-identical on planted sets, HG002 and gorilla KB3781 through the pipeline (row 2092) |
 Both need alignments with `=` / `X` and refuse a file without them. On HG002 they add about 4 minutes to the stage.
 

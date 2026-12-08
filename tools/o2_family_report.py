@@ -11,9 +11,10 @@ Writes OUT_PREFIX.families.tsv (one row per family) and OUT_PREFIX.copies.tsv (o
 --sequences PREFIX.o2.sequences.tsv (register 1926, bench/o2_families/recurrence_test.py): adds the column tied_sequences =
 the distinct sequences (per isoform) the reads show among copies they are exactly tied between, counted at the copy the
 tied reads were read at; in the family row their sum. A count of sequences, not of copies: two alleles of one copy are two.
---psv PREFIX.o2.psv.tsv (rows 2074 / 2075, bench/o2_truth/psv_labels.py column): adds psv_label per copy (supported = >= 2
-reads carry this copy's own base where it differs from a copy it shares tied reads with; identical = no read can tell;
-unconfirmed = not shown, which is NOT evidence of silence; . = shares no tied read) and psv_supported per family.
+--psv PREFIX.o2.psv.tsv (row 2206, bench/o2_truth/psv_labels.py column): adds psv_label per copy (supported = >= 2 reads
+carry this copy's bases where the copies differ, beyond read errors; not_carried = no read fits it and >= 59 lack it;
+identical = the reads that fit it fit another copy as well; unconfirmed = too few reads, NOT evidence of silence;
+. = shares no tied read) and psv_supported per family.
 --read-class PREFIX.o2.read_class.loci.tsv (rows 2090 / 2091, tools/read_class.py): adds per copy reads_shared (reads whose
 primary is here and that fit another locus with no difference at all), reads_contested (a near-tied locus that differs),
 in_array (another copy of the family within 2 Mb on the contig: inside an array a read's unit is not a safe statement);
