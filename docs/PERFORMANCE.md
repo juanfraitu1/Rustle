@@ -243,3 +243,30 @@ Assign router (r1600, 2026-11-09): reading the BAM once and scheduling from exac
    - Not zero-cost, so not in this list: packing `seq` to 2 or 4 bits and keeping qualities only at PSV columns (the two vectors
      are the memory of a full read). Interval trees and rust-lapper: not a lever, the lookups that matter already use a sorted
      vector with `partition_point`.
+
+## Would any step be better as a NumPy object? (user goal 2026-12-08: no)
+
+Measured on human WTC11 r2 `all` (449 s), every Python process timed by a `python3` wrapper on the PATH (workspace
+`audit_speed_2026-12-07`: `hw.sbatch DIR DRIVER_ROOT [BASE]`, wrapper `shim2/python3`; `PYPROF="a.py b.py"` adds cProfile
+for those scripts; the plain wrapper leaves all products identical, the profiled run does not and is for reading only).
+
+| script | wall, s | where the time goes (cProfile) |
+|---|---|---|
+| `one_read_loci.py` (2 calls) | 42 | reading-frame scan per chain (`gtf_ptc.orf`), GTF parsing, set building |
+| `merged_counts.py` (2) | 31 | 29 s = `gtf_names.load_annot` parsing 4 M annotation lines; runs beside the EM filter, off the critical path |
+| `oneread_tier.py` | 31 | waiting on child processes, GTF and table parsing, intron dinucleotides from the FASTA |
+| `pool_bam.py` | 29 | worker processes reading BAM records; score table into a dict 1.6 s; imports 2 s |
+| `oneread.py` | 26 | GTF parsing (`models`), worker scans of the BAM |
+| `em_filter.py` | 20 | waiting on workers; the EM itself is already on arrays (4 s) |
+| `chainscore.py` | 19 | waiting on children, GTF parsing, regex |
+| others (`capg`, `read_provenance`, `check_reads`, `end_choice`, `psv_labels`, `read_class`, ...) | 5-14 each | BAM records, GTF text |
+
+Answer: **no step is better suited to a NumPy object than what it has.** The loops over numbers are already arrays (the
+EM in `eq_classes.em_weighted`, the pool's coverage depth, the chain-rule features, the tie table's scores). What is left
+in Python is text (GTF attributes, tab tables, read names as dictionary keys), sequence scans, BAM record iteration in
+pysam and waiting on minimap2 / samtools: none of it is arithmetic on equal-sized numbers, which is what an array speeds up.
+The one object that could be an array, the per-read score table (1.6 M names -> scores, 1.6 s to load as a dict, 0.15 s
+per million lookups), would save about 1 s per consumer and needs a second on-disk form with its own staleness check: the
+same trade that failed in row 2203 and with `BAM.chains.npz`. Not built.
+Found on the way, not NumPy and not on the critical path: `gtf_names.load_annot` spends 29 s of CPU parsing every
+attribute of every annotation line; it finishes before its result is needed, so the wall time would not change.
