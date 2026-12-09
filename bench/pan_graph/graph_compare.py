@@ -2,10 +2,10 @@
 """Row 2249: compare the splice graphs of a family's copies (graph to graph) and write one copy's junctions and
 transcripts in another copy's own coordinates (graph to sequence), on any directory made by gene_graph.build.
 
-    graph_compare.py g2g DIR [--by-position | --near-ends | --near-direct]      -> DIR/g2g.tsv
-    graph_compare.py g2s DIR [--truth T.gtf] [--direct] [--by-position | --near-ends]   -> DIR/g2s.tsv, DIR/g2s.gtf
-    graph_compare.py stage PREFIX.fam GENOME.fa ASSEMBLY.gtf OUT_DIR [--extra LOCI.tsv] [--only FAM,...] [--max-copies N] [--by-position | --near-ends]
-    graph_compare.py junctions DIR OUT.tsv [--by-position | --near-ends]   -> the table of gene_graph.py's junctions.tsv, by position
+    graph_compare.py g2g DIR [--node-pairs | --near-ends]      -> DIR/g2g.tsv
+    graph_compare.py g2s DIR [--truth T.gtf] [--direct] [--node-pairs | --near-ends]   -> DIR/g2s.tsv, DIR/g2s.gtf
+    graph_compare.py stage PREFIX.fam GENOME.fa ASSEMBLY.gtf OUT_DIR [--extra LOCI.tsv] [--only FAM,...] [--max-copies N] [--node-pairs | --near-ends]
+    graph_compare.py junctions DIR OUT.tsv [--node-pairs | --near-ends]   -> the table of gene_graph.py's junctions.tsv, by position
     graph_compare.py --selftest
 
 `stage` runs both on every family of a `families` stage output (PREFIX.fam.copies.tsv; needs minimap2, seqwish, vg,
@@ -36,16 +36,15 @@ exon base and the first base of the next exon lie on the same two graph bases, s
 at the positions where B's path passes those two bases: once each = one intron; n times each, alternating donor,
 acceptor, donor, acceptor = n introns (tandem units inside B); anything else is not carried. A chain is carried when
 every junction is carried to exactly one intron.
---near-ends (register 2263, opt-in, implies --by-position; row 2260's addendum: 1 shared junction in 10 is missed
+DEFAULT since 2026-12-09 (user; registers 2264 / 2265: holds on 36 unseen families, every junction of a copy kept,
+silent-copy recall 0.464 v 0.446 at precision 0.737 v 0.744). --node-pairs = the node rule of register 2249 (a junction =
+an edge of the spliced graph), the default before. A variant of the next rule without joining through a third copy
+(--near-direct, register 2265) was no better and is removed.
+--near-ends (register 2263, opt-in, implies junctions by position; row 2260's addendum: 1 shared junction in 10 is missed
 because the copies differ at the one base where an exon ends): an intron end is held by two graph bases, the exon's end
 base and the next base into the exon. Two ends are the same end when they share either one (ends joined through a
 third copy included), and an end is carried to copy B where B passes one of its end bases, or, when B passes none,
-where B passes one of its next bases (at the matching position).
---near-direct (register 2265, opt-in, implies --by-position; row 2264: of the pairs that --near-ends joins beyond direct
-alignment and beyond one base per end, 0.30 are the same site, because ends were joined through a third copy): the
-same two bases per end, but two introns are one junction only when, at each end, they THEMSELVES share the end base or
-the next base. Nothing is joined through another copy; a junction is carried by its own two bases (end base first).
-The `junctions` table is not written in this mode."""
+where B passes one of its next bases (at the matching position)."""
 import sys, os, re, subprocess, collections, bisect
 
 def fasta(p):
@@ -67,8 +66,8 @@ def introns(T):                                                 # {transcript: e
     return {i for c in ch for i in c}, ch
 
 class Graph:
-    def __init__(self, d, by_position=False, near=False, direct=False):
-        by_position = by_position or near or direct; self.d, L, P, self.by_position, self.direct = d, {}, {}, by_position, direct
+    def __init__(self, d, by_position=True, near=False):
+        by_position = by_position or near; self.d, L, P, self.by_position = d, {}, {}, by_position
         for l in open(os.path.join(d, 'spliced.gfa')):
             c = l.rstrip('\n').split('\t')
             if c[0] == 'S': L[c[1]] = len(c[2])
@@ -99,14 +98,13 @@ class Graph:
                 while up.setdefault(x, x) != x: up[x] = up[up[x]]; x = up[x]
                 return x
             def end(t, p, k, step):                             # the end at position p of copy t; step = towards the inside of the exon
-                b = (k, self.base(t, p)); n = self.base(t, p + step) if 0 <= p + step < len(self.seq[t]) else None
-                if near and n: up[find((k + 'n', n))] = find(b)
-                return b + (n,)
+                b = (k, self.base(t, p))
+                if near and 0 <= p + step < len(self.seq[t]): up[find((k + 'n', self.base(t, p + step)))] = find(b)
+                return b
             raw = {t: [[(end(t, a[1] - 1, 'd', -1), end(t, b[0], 'a', 1), (a[1], b[0])) for a, b in zip(ex, ex[1:]) if b[0] > a[1]]
                        for ex in T.get(t, {}).values()] for t in self.copies}
             self.cls = collections.defaultdict(lambda: ([], []))   # end -> (its end bases, its next bases)
-            self.key = {(t, i): ((x[1:], y[1:]) if direct else (find(x[:2]), find(y[:2])) if near else (x[1], y[1]))   # (copy, intron) -> junction
-                        for t in self.copies for ins in raw[t] for x, y, i in ins}
+            self.key = {(t, i): (find(x), find(y)) if near else (x[1], y[1]) for t in self.copies for ins in raw[t] for x, y, i in ins}   # (copy, intron) -> junction
             for x in list(up): self.cls[find(x)][len(x[0]) - 1].append(x[1])
             for t in self.copies:
                 for ins in raw[t]:
@@ -128,19 +126,9 @@ class Graph:
         b, n = self.cls[k]
         return sorted({x for g in b for x in self.where(t, g)}) or sorted({x + shift for g in n for x in self.where(t, g)})   # the end bases first: beside an insertion the next base points one off
 
-    def same(self, a, b):                                       # are two junctions one junction
-        if not self.direct: return a == b
-        return all(x[0] == y[0] or (x[1] is not None and x[1] == y[1]) for x, y in zip(a, b))
-
-    def uses(self, t, e):                                       # does copy t use junction e
-        return any(self.same(e, k) for k in self.junc[t]) if self.direct else e in self.junc[t]
-
     def carry_all(self, e, t):                                  # junction -> its introns (start0, end) on copy t
         if not self.by_position: c = self.carry(e, t); return [c] if c else []
-        if self.direct:
-            D = self.where(t, e[0][0]) or ([x + 1 for x in self.where(t, e[0][1])] if e[0][1] else [])
-            A = self.where(t, e[1][0]) or ([x - 1 for x in self.where(t, e[1][1])] if e[1][1] else [])
-        else: D, A = (self.where_end(t, e[0], 1), self.where_end(t, e[1], -1)) if self.near else (self.where(t, e[0]), self.where(t, e[1]))
+        D, A = (self.where_end(t, e[0], 1), self.where_end(t, e[1], -1)) if self.near else (self.where(t, e[0]), self.where(t, e[1]))
         if not D or len(D) != len(A) or any(x + 1 >= y for x, y in zip(D, A)) or any(y >= x for y, x in zip(A, D[1:])): return []
         return [(x + 1, y) for x, y in zip(D, A)]
 
@@ -173,7 +161,7 @@ def g2g(G):
         for b in G.spliced:
             if a == b: continue
             jc = [e for e in G.junc[a] if G.carry_all(e, b)]; cc = [c for c in G.chains[a] if G.carry_chain(c, b)]
-            rows.append((a, b, f'{G.share(a, b):.4f}', len(G.junc[a]), len(jc), sum(G.uses(b, e) for e in jc),
+            rows.append((a, b, f'{G.share(a, b):.4f}', len(G.junc[a]), len(jc), sum(e in G.junc[b] for e in jc),
                          len(G.chains[a]), len(cc), sum(c in G.chains[b] for c in cc)))
     return rows
 
@@ -206,7 +194,7 @@ def g2s(G, truth=None, use_direct=False):
         near = {i for e in G.junc[src] for i in G.carry_all(e, t)}
         nch = {G.carry_chain(c, t) for c in G.chains[src]} - {None}
         users = collections.Counter(e for o in G.spliced if o != t for e in G.junc[o] if G.carry_all(e, t))
-        have = {e: sum(1 for o in G.spliced if o != t and (G.uses(o, e) or G.carry_all(e, o))) for e in users}
+        have = {e: sum(1 for o in G.spliced if o != t and (e in G.junc[o] or G.carry_all(e, o))) for e in users}
         maj = {i for e in users if 2 * users[e] >= have[e] for i in G.carry_all(e, t)}
         dj = direct(G, src, t, txg) if use_direct else None
         hit = lambda s, ref: '' if ref is None or s is None else len(s & ref)
@@ -218,7 +206,7 @@ def g2s(G, truth=None, use_direct=False):
             models.append((t, f'{t}|carried.{k + 1}', src, all(G.canonical(t, i) for i in c), ex))
     return rows, models
 
-def junction_table(d, out, near=False):                         # junctions.tsv of gene_graph.py with junctions by position (not for --near-direct: no classes)
+def junction_table(d, out, near=False):                         # junctions.tsv of gene_graph.py with junctions by position: used / site / absent per copy
     G = Graph(d, True, near); rows = []
     for k in sorted({e for t in G.copies for e in G.junc[t]}, key=str):
         st = ['used' if k in G.junc[t] else 'site' if G.carry_all(k, t) else 'absent' for t in G.copies]
@@ -237,7 +225,7 @@ def write(p, head, rows):
 def to_genome(o, ex):                                           # o = (contig, strand, start0, end) of the locus; local exons -> genome exons
     return [(o[2] + s, o[2] + e) for s, e in ex] if o[1] == '+' else sorted((o[3] - e, o[3] - s) for s, e in ex)
 
-def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=False, near=False, direct=False):
+def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=True, near=False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import csv, shutil, gene_graph
     miss = [x for x in ('minimap2', 'seqwish', 'vg', 'samtools') if not shutil.which(x)]
@@ -257,7 +245,7 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Fal
             ex = [(c, st, s, e, n)]; O[n] = gene_graph.frame(genome, ex); loci[n] = gene_graph.locus(genome, ex, asm)
         try: gene_graph.build(d, loci)
         except SystemExit as x: rows.append((f, len(loci), f'failed: {str(x)[:80]}')); continue
-        G = Graph(d, by_position, near, direct); gg = g2g(G); write(os.path.join(d, 'g2g.tsv'), G2G, gg); gs, models = g2s(G); write(os.path.join(d, 'g2s.tsv'), G2S, gs)
+        G = Graph(d, by_position, near); gg = g2g(G); write(os.path.join(d, 'g2g.tsv'), G2G, gg); gs, models = g2s(G); write(os.path.join(d, 'g2s.tsv'), G2S, gs)
         with open(os.path.join(d, 'g2s.genome.gtf'), 'w') as h:
             for t, n, src, can, ex in models:
                 for s, e in to_genome(O[t], ex): h.write(f'{O[t][0]}\tgraph_compare\texon\t{s + 1}\t{e}\t.\t{O[t][1]}\t.\ttranscript_id "{n}"; family "{f}"; carried_from "{src}"; canonical "{int(can)}";\n')
@@ -286,7 +274,7 @@ def selftest():
     open(os.path.join(d, 'loci.fa'), 'w').write(''.join(f'>{c}\n{seq(c)}\n' for c in 'ABC'))
     open(os.path.join(d, 'tx.info.tsv'), 'w').write('Name\tLength\tTranscripts\tHaplotypes\nA|t_R1\t20\tA|t\tA\n')
     open(os.path.join(d, 'tx.gtf'), 'w').write('A\tpan\texon\t1\t10\t.\t+\t.\ttranscript_id "A|t";\nA\tpan\texon\t25\t34\t.\t+\t.\ttranscript_id "A|t";\n')
-    G = Graph(d); e = ('1+', '5+')
+    G = Graph(d, False); e = ('1+', '5+')
     assert G.spliced == ['A'] and G.junc['A'] == {e}
     assert G.carry(e, 'A') == (10, 24) and G.carry(e, 'B') == (10, 24) and G.carry(e, 'C') is None   # C: the edge is C's own path, no intron left
     assert G.canonical('A', (10, 24)) and G.canonical('B', (10, 24)) and G.nearest('B') == 'A' and G.nearest('A') is None
@@ -300,7 +288,7 @@ def selftest():
         f.write('H\tVN:Z:1.0\n' + ''.join(f'S\t{k}\t{v}\n' for k, v in S.items()) + ''.join(f'P\t{k}\t{v}\t*\n' for k, v in P.items()))
     open(os.path.join(d, 'loci.fa'), 'w').write(''.join(f'>{c}\n{seq(c)}\n' for c in 'ABCD'))
     open(os.path.join(d, 'tx.gtf'), 'a').write(''.join(f'D\tpan\texon\t{a}\t{b}\t.\t+\t.\ttranscript_id "D|u";\n' for a, b in ((1, 10), (25, 44), (59, 68))))
-    assert Graph(d).carry(e, 'D') is None
+    assert Graph(d, False).carry(e, 'D') is None
     H = Graph(d, True); k = (('1', 9, '+'), ('5', 0, '+'))
     assert H.junc['A'] == {k} and H.junc['D'] == {k} and H.own['D'] == {(10, 24), (44, 58)} and H.spliced == ['A', 'D']
     assert H.carry_all(k, 'D') == [(10, 24), (44, 58)] and H.carry(k, 'D') is None and H.carry(k, 'B') == (10, 24) and H.carry_all(k, 'C') == []
@@ -316,20 +304,6 @@ def selftest():
     N = Graph(d, near=True); (k,) = N.junc['E']
     assert N.junc['A'] == N.junc['E'] == N.junc['D'] and N.carry_all(k, 'A') == [(10, 24)] and N.carry_all(k, 'E') == [(10, 24)]
     assert N.carry_all(k, 'D') == [(10, 24), (44, 58)] and N.carry_all(k, 'B') == [(10, 24)] and N.carry_all(k, 'C') == []
-    # near direct: copy F shares E's end base (7) but not A's next base: F ~ E, E ~ A, F and A are NOT one junction (they are with --near-ends)
-    S.update({'1p': 'ACGTACGT', '8': 'T'}); P['F'] = '1p+,8+,7+,2+,3+,4+,5+'
-    with open(os.path.join(d, 'spliced.gfa'), 'w') as f:
-        f.write('H\tVN:Z:1.0\n' + ''.join(f'S\t{k}\t{v}\n' for k, v in S.items()) + ''.join(f'P\t{k}\t{v}\t*\n' for k, v in P.items()))
-    open(os.path.join(d, 'loci.fa'), 'w').write(''.join(f'>{c}\n{seq(c)}\n' for c in 'ABCDEF'))
-    open(os.path.join(d, 'tx.gtf'), 'a').write(''.join(f'F\tpan\texon\t{a}\t{b}\t.\t+\t.\ttranscript_id "F|w";\n' for a, b in ((1, 10), (25, 34))))
-    N = Graph(d, near=True); assert N.junc['A'] == N.junc['E'] == N.junc['F']
-    X = Graph(d, direct=True); (ka,), (ke,), (kf,) = X.junc['A'], X.junc['E'], X.junc['F']
-    assert X.same(ka, ke) and X.same(ke, kf) and not X.same(ka, kf) and X.uses('A', ke) and not X.uses('A', kf)
-    assert X.carry_all(ke, 'A') == [(10, 24)] and X.carry_all(ka, 'E') == [(10, 24)] and X.carry_all(ka, 'D') == [(10, 24), (44, 58)] and X.carry_all(ka, 'C') == []
-    del P['F']
-    with open(os.path.join(d, 'spliced.gfa'), 'w') as f:
-        f.write('H\tVN:Z:1.0\n' + ''.join(f'S\t{k}\t{v}\n' for k, v in S.items()) + ''.join(f'P\t{k}\t{v}\t*\n' for k, v in P.items()))
-    open(os.path.join(d, 'loci.fa'), 'w').write(''.join(f'>{c}\n{seq(c)}\n' for c in 'ABCDE'))
     rows = junction_table(d, os.path.join(d, 'j.tsv'), True); assert len(rows) == 1 and rows[0][2:] == (3, 'used', 'site', 'absent', 'used', 'used'), rows
     assert g2g(G) == [] and introns({'x': [(0, 10), (24, 34)]}) == ({(10, 24)}, {((10, 24),)})
     print('selftest ok')
@@ -338,9 +312,9 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a == ['--selftest']: selftest()
     elif len(a) >= 2 and a[0] == 'g2g':
-        G = Graph(a[1], '--by-position' in a, '--near-ends' in a, '--near-direct' in a); write(os.path.join(a[1], 'g2g.tsv'), G2G, g2g(G)); print(f'{a[1]}: {len(G.copies)} copies, {len(G.spliced)} spliced')
+        G = Graph(a[1], '--node-pairs' not in a, '--near-ends' in a); write(os.path.join(a[1], 'g2g.tsv'), G2G, g2g(G)); print(f'{a[1]}: {len(G.copies)} copies, {len(G.spliced)} spliced')
     elif len(a) >= 2 and a[0] == 'g2s':
-        G = Graph(a[1], '--by-position' in a, '--near-ends' in a, '--near-direct' in a); truth = gtf_tx(a[a.index('--truth') + 1]) if '--truth' in a else None
+        G = Graph(a[1], '--node-pairs' not in a, '--near-ends' in a); truth = gtf_tx(a[a.index('--truth') + 1]) if '--truth' in a else None
         rows, models = g2s(G, truth, '--direct' in a); write(os.path.join(a[1], 'g2s.tsv'), G2S, rows)
         with open(os.path.join(a[1], 'g2s.gtf.tmp'), 'w') as f:
             for t, n, src, can, ex in models:
@@ -350,5 +324,5 @@ if __name__ == '__main__':
     elif len(a) >= 3 and a[0] == 'junctions': print(f"{a[1]}: {len(junction_table(a[1], a[2], '--near-ends' in a))} junctions -> {a[2]}")
     elif len(a) >= 5 and a[0] == 'stage':
         opt = lambda k, d=None: a[a.index(k) + 1] if k in a else d
-        stage(a[1], a[2], a[3], a[4], opt('--extra'), set(opt('--only').split(',')) if opt('--only') else None, int(opt('--max-copies', 200)), '--by-position' in a, '--near-ends' in a, '--near-direct' in a)
+        stage(a[1], a[2], a[3], a[4], opt('--extra'), set(opt('--only').split(',')) if opt('--only') else None, int(opt('--max-copies', 200)), '--node-pairs' not in a, '--near-ends' in a)
     else: sys.exit(__doc__)

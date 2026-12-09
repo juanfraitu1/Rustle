@@ -64,3 +64,6 @@ Run 2026-12-09 (job 4591629; workspace `r2265_near_direct`: `score.{old,node,pos
   0.498), but what they join beyond direct alignment is the same site only in repeat-built families by a test that
   cannot judge those; outside them 0.3-0.6. Both two-base flags stay opt-in and are not recommended for sharing
   statements. No default changes; do not tune further on these 47 families.
+
+## After the run: user decisions 2026-12-09
+**DEFAULT 2026-12-09 (user):** junctions are held by position. `graph_compare.py` (g2g, g2s, stage, so the opt-in `graphcmp` stage too) and the `junctions.tsv` of `gene_graph.py` use it without a flag; `--node-pairs` / `PAN_JUNCTIONS=node` give the node rule back, the node table is still written as `junctions.node.tsv`. `--near-ends` / `PAN_JUNCTIONS=near` stay opt-in; `--near-direct` is removed (no better than `--near-ends`). `gene_graph.py`'s summary has a new last column `folded` (share of the loci's bases on a node the same locus passes more than once). Checked: both self-tests; on AMY, DAZ, POTE, GAGE the default equals the stored `--by-position` output and `--node-pairs` / `--near-ends` their stored outputs byte for byte; `folded` equals `graph_information.py` on five families. Consequence: `family_splicing.py` now reads the position table, so row 2087's lineage figure is 0.622 by default (0.639 with `PAN_JUNCTIONS=node`).
