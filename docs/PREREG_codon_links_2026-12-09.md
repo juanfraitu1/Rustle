@@ -40,3 +40,37 @@ J1, J4, J5, J6 hold. J2 holds at 0.95 or more (a few pairs across groups that ar
 holds at 0.6-0.8; the pairs still missed are those under 50 % protein identity and junctions outside the coding part.
 
 ## Outcome
+Run 2026-12-09 / 10 (job 4592208, 13 min; workspace `r2273_codon_links`: `names.txt`, `compare.txt`, `pairs.tsv`).
+
+| 32 mixed graphs, 1,633 loci, 2,166 same-group pairs, 39,876 unrelated pairs | DNA graph | graph with codon links | spliced alignment of transcripts |
+|---|---|---|---|
+| pairs sharing a junction | 25 | 270 | 73 |
+| of them in one HGNC group | 25 | 270 | 73 |
+| unrelated pairs sharing a junction | 0 | 0 | 0 |
+| of the 73 pairs spliced alignment joins | 25 | 70 | 73 |
+| loci with a nearest locus / nearest in the same group | 27 / 27 | 292 / 292 | 93 / 93 |
+| folded share, mean over graphs | 0.0032 | 0.0034 | |
+
+- J1 HOLDS (32 of 32 build). J2 HOLDS (270 of 270 in one group; 0 of 39,876 unrelated). J3 HOLDS (70 of 73, 0.959;
+  my prediction 0.6-0.8 was too low). J4 HOLDS (0 lost). J5 HOLDS (292 of 292). J6 HOLDS (0.0034 v 0.0032).
+- The graph now reaches 200 pairs beyond spliced alignment, all in one group; 91 of the 160 groups have a joined pair.
+  Recall of same-group pairs 0.125 (HGNC groups hold complexes and families under 50 % identity; description).
+- Where the validity comes from (looked for the favourable explanation): 300 protein links were written; 297 are
+  same-group pairs, so most of J2 is the protein rule's doing, not the graph's. The junction condition adds the rest:
+  the 3 links between unrelated genes (TOMM7-TTYH2, SLC25A33-TOMM7, C1orf210-MAP3K6: proteins of 55-110 residues,
+  alignment scores 22-42; my rule has no score floor, the pipeline's protein stage has 80) share no junction. 42
+  linked same-group pairs share none either (intron positions or boundary bases differ, e.g. OPRD1-OPRK1,
+  GNAI-GNAZ). 15 pairs share a junction without a link of their own (through a third gene's codons or the DNA
+  alignments, e.g. BMX-ITK), all in one group.
+- Depth of the sharing: in a joined pair the other locus uses a median 0.50 of a locus' junctions (quartiles 0.33 /
+  0.62); 25 pairs share exactly one.
+- Missed of the 73: GNAI2-GNAZ (linked, no shared junction), PLXNA1-PLXNB1, PLXNB1-PLXNB2 (under 50 % identity).
+- Other rules on the joined graph (description): the pair's aligned columns 272 pairs (71 of 73), `--by-column` 288
+  (71 of 73), all in one group, no unrelated pair.
+- Protein intron positions, same group, not joined, score >= 80 now 0.377 (the pairs with coincident introns moved
+  into the graph); unrelated 0.025.
+- Standing: PASS, a candidate. Protein alignments written codon by codon make the locus graph reach the older
+  relatives (identity >= 50 %) with no unrelated pair and no extra folding. Limits: nothing under 50 % protein
+  identity (alpha v beta globin stay apart), no help outside the coding part, noncoding copies get nothing; add the
+  score floor 80 before any wider use. NOT tested: the pipeline's family graphs (their builder is unchanged), silent
+  copies, reads. Not a default; the user's decision.
