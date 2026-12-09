@@ -64,7 +64,7 @@ def locus(genome, ex, asm=None):                                # -> (sequence o
     for _, _, s, e, t in ex: T[t].add((s - a, e - a) if strand == '+' else (b - e, b - s))
     return (seq if strand == '+' else seq.translate(COMP)[::-1]), {t: sorted(v) for t, v in T.items()}
 
-def build(out, loci):                                           # loci: {tag: (sequence, {transcript: local exons})}
+def build(out, loci, links=''):                                 # loci: {tag: (sequence, {transcript: local exons})}; links: more PAF lines for seqwish
     os.makedirs(out, exist_ok=True); p = lambda x: os.path.join(out, x)
     for tag, (seq, _) in loci.items(): open(p(tag + '.fa'), 'w').write(f'>{tag}\n{seq}\n')
     tags = list(loci); sh(['cat'] + [p(t + '.fa') for t in tags], p('loci.fa'))
@@ -75,6 +75,7 @@ def build(out, loci):                                           # loci: {tag: (s
     with open(p('loci.paf'), 'w') as f:                         # pair by pair: with all loci in one run every hit beside the self hit is a secondary
         for i, a in enumerate(tags):
             for b in tags[i + 1:]: f.write(sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', p(a + '.fa'), p(b + '.fa')]))
+    if links: open(p('loci.paf'), 'a').write(links)             # e.g. protein alignments written codon by codon (graph_names.py, register 2273)
     sh(['seqwish', '-s', p('loci.fa'), '-p', p('loci.paf'), '-g', p('graph.gfa')])
     sh(['vg', 'convert', '-g', p('graph.gfa'), '-p'], p('graph.pg'))
     sh(['vg', 'rna', '-n', p('tx.gtf'), '-r', '-c', 'no', '-i', p('tx.info.tsv'), p('graph.pg')], p('spliced.pg'))
