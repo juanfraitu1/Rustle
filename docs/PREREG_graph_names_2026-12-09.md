@@ -84,3 +84,26 @@ parasail, a job fault, rerun unchanged). Workspace `r2270_graph_names`: `score.t
   protein level: intron positions coincide 0.62 v 0.02. (4) "Splice alike" figures are bounded by the evidence at
   about 0.83-0.91 even for orthologs. Not tried: a more sensitive aligner for the graph (an option for the user;
   rows 2260 / 2221 closed seqwish and abPOA settings, not the minimap2 preset).
+
+## Follow-up, step 0 (row 2271, 2026-12-09; user: "lets try a more sensitive setting for the graphs"): CLOSED before a test
+Design data only (the globin graph of this row), workspace `r2271_graph_aligner/step0`; a trial switch for minimap2
+options in `gene_graph.build` was added for it and removed again.
+
+| minimap2 options after `-x asm20` | hemoglobin pairs sharing a junction | unrelated pairs sharing bases (of 257) | over 0.05 of bases | folded |
+|---|---|---|---|---|
+| none (today) | HBA1-HBA2, HBG1-HBG2 | 0 | 0 | 0.003 |
+| `-s 50` | the same two | 123 | 57 | 0.083 |
+| `-k 15 -s 50` | the same two | 163 | 56 | 0.097 |
+| `-k 13 -w 7 -s 40` | the same two | 163 | 1 | 0.105 |
+| `-k 11 -w 5 -s 30` | + HBB-HBD | 163 | 1 | 0.119 |
+
+- Looser settings add repeat-driven sharing between unrelated genes and folding, and no junction (one pair at the
+  loosest). `--near-ends` changes nothing here.
+- Cause, read on HBB-HBD: exon 1, intron 1 and exon 2 ARE aligned already with asm20, and both donors of HBB lie on
+  HBD's donors. The acceptor of intron 1 does not, because the first bases of exon 2 differ (HBB `GCTGCT`, HBD
+  `ATTACT`): seqwish joins only IDENTICAL aligned bases, so an aligned but substituted boundary base is not one graph
+  base, and one base inward differs too. Exon 3 is not reached by any setting but the loosest.
+- So this is not an aligner setting. The graph keeps identical bases; aligned columns with a substitution are in
+  `loci.paf` beside it, not in the graph (row 2260's "boundary-base substitutions", more frequent the older the copy).
+  A junction rule for older copies would have to carry positions through the alignment columns, which is what direct
+  alignment does. Not built; the user's decision.
