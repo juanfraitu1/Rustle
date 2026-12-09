@@ -16,6 +16,9 @@ path does not; two species share a junction when their transcripts use the same 
 Writes OUT_DIR/GENE/{loci.fa,graph.gfa,tx.gtf,spliced.gfa,junctions.tsv} and OUT_DIR/summary.tsv.
 junctions.tsv, per junction and species: `used` (a transcript uses the edge), `site` (no transcript uses it, both nodes
 lie on the species' genome path) or `absent`.
+PAN_JUNCTIONS=position | near (opt-in; unset = node): junctions.tsv holds junctions by their position on each copy's
+path (`graph_compare.py --by-position` / `--near-ends`: the introns of tx.gtf, `site` = carried to the copy); the node
+table is kept as junctions.node.tsv. Answers register 2260: node pairs merge or lose introns where a copy folds.
 shortcut: an ortholog group = the same gene symbol in every annotation, on one contig and strand; use NCBI
 gene_orthologs when genes without a shared symbol are wanted.
 shortcut: `site` compares nodes, so an indel that touches the splice site reads as `absent`; add a base-level check of
@@ -92,7 +95,12 @@ def build(out, loci):                                           # loci: {tag: (s
         for (x, y), u in sorted(J.items(), key=lambda kv: (int(kv[0][0][:-1]), int(kv[0][1][:-1]))):
             st = ['used' if u[t] else 'site' if x[:-1] in nodes[t] and y[:-1] in nodes[t] else 'absent' for t in loci]
             f.write(f'{x}\t{y}\t{len(u)}\t' + '\t'.join(st) + '\n')
-    n = collections.Counter(len(u) for u in J.values())
+    n = collections.Counter(len(u) for u in J.values()); mode = os.environ.get('PAN_JUNCTIONS', 'node')
+    if mode != 'node':                                          # opt-in (register 2261 / 2263): junctions.tsv by position on each copy's path, see graph_compare.py
+        if mode not in ('position', 'near'): sys.exit(f'PAN_JUNCTIONS={mode}: node, position or near')
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import graph_compare
+        os.replace(p('junctions.tsv'), p('junctions.node.tsv')); rows = graph_compare.junction_table(out, p('junctions.tsv'), mode == 'near')
+        J = {r[:2]: None for r in rows}; n = collections.Counter(r[2] for r in rows)
     return {'species': len(loci), 'graph_bp': bp, 'longest_locus': max(len(s) for s, _ in loci.values()),
             'transcripts': len(P) - len(loci), 'junctions': len(J), 'used_by_all': n[len(loci)], 'used_by_one': n[1]}
 
@@ -110,6 +118,13 @@ def selftest():
     assert s['transcripts'] == 3 and s['junctions'] == 3 and s['used_by_all'] == 2, s
     assert sorted(x[3:] for x in rows) == [['used', 'site'], ['used', 'used'], ['used', 'used']], rows   # the skip junction: B has the site, no transcript
     assert s['graph_bp'] < 1.2 * len(A), s                      # the two loci were merged, not laid side by side
+    for mode in ('position', 'near'):                           # the same three junctions by position on the copies' paths
+        os.environ['PAN_JUNCTIONS'] = mode
+        with tempfile.TemporaryDirectory() as d:
+            s2 = build(d, {'spA': (A, {'full': a, 'skip': [a[0], a[2]]}), 'spB': (B, {'full': b})})
+            rows = [l.rstrip('\n').split('\t') for l in open(os.path.join(d, 'junctions.tsv'))][1:]; assert os.path.exists(os.path.join(d, 'junctions.node.tsv'))
+        assert sorted(x[3:] for x in rows) == [['used', 'site'], ['used', 'used'], ['used', 'used']] and s2 == s, (mode, rows, s2)
+    del os.environ['PAN_JUNCTIONS']
     with tempfile.TemporaryDirectory() as d:                    # an assembly GTF replaces the annotation's transcripts; minus strand is turned
         fa = os.path.join(d, 'g.fa'); open(fa, 'w').write('>c\n' + r(9000) + '\n'); sh(['samtools', 'faidx', fa])
         asm = {'c': [('-', 3100, 3200, 'in'), ('-', 3900, 4000, 'in'), ('-', 3100, 3200, 'out'), ('-', 8000, 8100, 'out'), ('+', 3100, 3200, 'plus')]}

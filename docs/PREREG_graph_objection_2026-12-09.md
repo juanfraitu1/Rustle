@@ -56,3 +56,66 @@ amended rule was fitted on seen families). B0 holds; B1 holds, 0.90-0.97. C0 hol
 cause = reverse-strand records together with several records per pair, neither alone.
 
 ## Outcome
+Run 2026-12-09 (jobs 4591530, 4591531; workspace `r2264_graph_objection`: `score.{old,node,pos,near}.panel.txt`,
+`own.panel.tsv`, `pairs.panel.tsv`, `extra.{seen,panel}.txt`, `headline.txt`, `jmjd7.collapse.txt`, `info.panel.tsv`).
+
+### Part A, sixteen unseen families (all sixteen graphs built)
+| pooled | node | by position | near ends |
+|---|---|---|---|
+| own junctions of spliced copies | 5,415 | 8,969 | 8,969 |
+| nearest copy uses / carried | 3,578 / 4,349 (0.823) | 3,943 / 4,774 (0.826) | 4,001 / 4,857 (0.824) |
+| silent copies v hidden models, precision | 0.757 | 0.741 | 0.742 |
+| the same, recall | 0.437 | 0.448 | 0.457 |
+| direct junction pairs given one junction | | 98,767 / 103,937 (0.950) | 103,875 / 103,937 (0.9994) |
+
+- A1 HOLDS (sixteen of sixteen byte-identical). A2 HOLDS (8,969 of 8,969 for both; the node rule shows 5,415).
+- A3 HOLDS (0.9994). A4 HOLDS for both flags (precision bar 0.737; recall above 0.437). No rule was changed.
+- Described: the graphs spell back 1,142 of 1,142 sequences, keep >= 0.992 of aligned pairs; a copy passes one graph
+  base more than once at 0.02-0.56 of its bases (RBMY 0.56, ANKRD36 0.41, NBPF 0.29, SPDYE 0.28, PMS2 0.26), exon
+  bases 0.01-0.44. An intron is found again at its own place from its junction in 6,204 (position) / 6,353 (near) of
+  8,969: where a copy folds irregularly, its own junction cannot be placed on itself.
+
+### Part B, pairs joined beyond direct alignment
+- B0 HOLDS: direct pairs pass 2,959 of 3,000 (0.986); swapped pairs 0 of 2,989.
+- B1 FAILS: 1,795 of 3,000 sampled extra pairs pass (0.598). Per graph: GOLGA6L 1,037 / 1,589, GOLGA8 591 / 936,
+  NPIP 73 / 117, JMJD7-PLA2G4B 57 / 219, TBC1D3 14 / 116, SPATA31 19 / 19, CT47A 4 / 4. Prediction wrong.
+- Not split by rule: with one base per end the graph already joins 27,955 pairs beyond direct alignment on these
+  graphs (262,952 - 234,997, row 2263's table); the near-ends rule adds the rest of the 39,259.
+- Unseen panel (description): 349,045 extra pairs, 340 thousand of them in ANKRD36 and NBPF; 2,926 of 3,000 pass
+  (0.975), controls 0.9997 and 0.010. The test compares 50 bases at each end, so it cannot tell two repeat units of
+  one gene apart: in families built of repeated exons a pass means "a like site", not "the same site".
+
+### Part C, row 2087's lineage figure (seven families, stored graphs)
+| junctions | higher / lower / equal | share | sign test |
+|---|---|---|---|
+| node pairs (as published in row 2087) | 424 / 240 / 58 | 0.639 | 8.9e-13 |
+| by position | 407 / 247 / 61 | 0.622 | 4.2e-10 |
+| near ends | 419 / 232 / 64 | 0.644 | 2.1e-13 |
+- C0 HOLDS, C1 HOLDS. Site kept (G1): 0.961 / 0.945 / 0.952. CT47A becomes 2 / 0 / 31 (was 8 / 8 / 17) and SPATA31
+  120 / 87 (was 141 / 63): where copies fold, part of the node figure was the folding.
+- Row 2249's "copies splice alike": 0.821 node, 0.822 by position, 0.820 near ends (four families); unseen panel
+  0.823 / 0.826 / 0.824.
+
+### Part D, JMJD7-PLA2G4B
+| graph | copies | share of path bases on bases passed > 5 times per copy | folded |
+|---|---|---|---|
+| all 358 members (today) | 358 | 0.488 | 0.587 |
+| no reverse-strand records | 358 | 0.477 | 0.573 |
+| one record per pair | 358 | 0.432 | 0.531 |
+| both | 358 | 0.421 | 0.517 |
+| no locus above 50 kb / above 20 kb (after the run, description) | 348 / 312 | 0.413 / 0.401 | |
+| the 57 copies of the unit (row 2147's list) | 57 | 0.022 | 0.047 |
+- D1 HOLDS. Cause (prediction wrong): not a kind of alignment record and not the long loci; it comes with the 301
+  listed members that are not copies of the unit. In the annotations 157 of them are "putative uncharacterized
+  protein FLJ..." genes and 102 "uncharacterized LOC" genes (108 pseudogene, 102 protein-coding, 78 lncRNA), spread
+  over many chromosomes: another, repeat-like family that the 19 gorilla seeds pulled in (already seen in rows
+  2124 / 2146 as "mostly another family"). Not checked against a repeat annotation. Use the 57-member list for this
+  family; the 358-member graph of row 2249 is a stated exception.
+
+### Reading
+With paths the graph is lossless on 27 graphs. Read by nodes it hides 4 in 10 of a copy's own junctions on unseen
+families; `--by-position` restores them and `--near-ends` also restores the shared junctions lost to one differing
+base, without lowering precision on hidden models. Two things stay open and are stated, not repaired: the graph joins
+junction pairs that direct alignment does not, and on the seen families 4 in 10 of a sample of those are not the same
+site by local alignment; and an irregularly folded copy cannot place 3 in 10 of its own junctions back on itself.
+No default changes.

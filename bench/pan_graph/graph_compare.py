@@ -5,6 +5,7 @@ transcripts in another copy's own coordinates (graph to sequence), on any direct
     graph_compare.py g2g DIR [--by-position | --near-ends]      -> DIR/g2g.tsv
     graph_compare.py g2s DIR [--truth T.gtf] [--direct] [--by-position | --near-ends]   -> DIR/g2s.tsv, DIR/g2s.gtf
     graph_compare.py stage PREFIX.fam GENOME.fa ASSEMBLY.gtf OUT_DIR [--extra LOCI.tsv] [--only FAM,...] [--max-copies N] [--by-position | --near-ends]
+    graph_compare.py junctions DIR OUT.tsv [--by-position | --near-ends]   -> the table of gene_graph.py's junctions.tsv, by position
     graph_compare.py --selftest
 
 `stage` runs both on every family of a `families` stage output (PREFIX.fam.copies.tsv; needs minimap2, seqwish, vg,
@@ -201,6 +202,13 @@ def g2s(G, truth=None, use_direct=False):
             models.append((t, f'{t}|carried.{k + 1}', src, all(G.canonical(t, i) for i in c), ex))
     return rows, models
 
+def junction_table(d, out, near=False):                         # junctions.tsv of gene_graph.py with junctions by position: used / site / absent per copy
+    G = Graph(d, True, near); rows = []
+    for k in sorted({e for t in G.copies for e in G.junc[t]}, key=str):
+        st = ['used' if k in G.junc[t] else 'site' if G.carry_all(k, t) else 'absent' for t in G.copies]
+        rows.append((k[0], k[1], st.count('used')) + tuple(st))
+    write(out, 'from\tto\tspecies_using\t' + '\t'.join(G.copies), rows); return rows
+
 G2G = 'copy\tother\tshared_bases\tjunctions\tcarried\tother_uses\tchains\tchains_carried\tother_has_chain'
 G2S = ('copy\tspliced\tnearest\tshared_bases\tnearest_junctions\tnear_carried\tnear_canonical\tnear_chains\tmaj_carried\tdirect_junctions\t'
        'own_junctions\tnear_own\tmaj_own\tdirect_own\ttruth_junctions\tnear_truth\tmaj_truth\tdirect_truth\ttruth_chains\tnear_chains_truth')
@@ -292,6 +300,7 @@ def selftest():
     N = Graph(d, near=True); (k,) = N.junc['E']
     assert N.junc['A'] == N.junc['E'] == N.junc['D'] and N.carry_all(k, 'A') == [(10, 24)] and N.carry_all(k, 'E') == [(10, 24)]
     assert N.carry_all(k, 'D') == [(10, 24), (44, 58)] and N.carry_all(k, 'B') == [(10, 24)] and N.carry_all(k, 'C') == []
+    rows = junction_table(d, os.path.join(d, 'j.tsv'), True); assert len(rows) == 1 and rows[0][2:] == (3, 'used', 'site', 'absent', 'used', 'used'), rows
     assert g2g(G) == [] and introns({'x': [(0, 10), (24, 34)]}) == ({(10, 24)}, {((10, 24),)})
     print('selftest ok')
 
@@ -308,6 +317,7 @@ if __name__ == '__main__':
                 for s, e in ex: f.write(f'{t}\tgraph_compare\texon\t{s + 1}\t{e}\t.\t+\t.\ttranscript_id "{n}"; carried_from "{src}"; canonical "{int(can)}";\n')
         os.replace(os.path.join(a[1], 'g2s.gtf.tmp'), os.path.join(a[1], 'g2s.gtf'))
         print(f'{a[1]}: {len(rows)} copies, {len(models)} carried chains, {G.repeat} own junctions on repeated nodes')
+    elif len(a) >= 3 and a[0] == 'junctions': print(f"{a[1]}: {len(junction_table(a[1], a[2], '--near-ends' in a))} junctions -> {a[2]}")
     elif len(a) >= 5 and a[0] == 'stage':
         opt = lambda k, d=None: a[a.index(k) + 1] if k in a else d
         stage(a[1], a[2], a[3], a[4], opt('--extra'), set(opt('--only').split(',')) if opt('--only') else None, int(opt('--max-copies', 200)), '--by-position' in a, '--near-ends' in a)
