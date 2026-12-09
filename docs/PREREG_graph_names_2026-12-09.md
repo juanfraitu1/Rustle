@@ -48,3 +48,39 @@ unrelated pairs share some graph base (repeats in introns), almost none over 0.0
 about 0.03. G1 holds; the DNA graph joins HBA1-HBA2, HBG1-HBG2, HBB-HBD and little else. G2 holds. C1 holds at about 0.92.
 
 ## Outcome
+Run 2026-12-09 (jobs 4591945 + 4591993; the first job's builds stopped at the protein step on a Python without
+parasail, a job fault, rerun unchanged). Workspace `r2270_graph_names`: `score.txt`, `pairs.tsv`, `orth.txt`.
+
+| panel: 438 loci, 650 same-group pairs, 11,414 unrelated pairs | DNA graph | direct spliced alignment |
+|---|---|---|
+| pairs joined (a junction in common) | 1 | 9 |
+| of them in one HGNC group | 1 | 9 |
+| unrelated pairs joined | 0 | 0 |
+| loci with a nearest locus / nearest in the same group | 2 / 2 | 14 / 14 |
+
+- N1, N2, N3: NOT JUDGEABLE (1 joined pair; the bar needs 20). The one pair, ANG - RNASE4, is two genes that share a
+  first exon at one locus, not two copies. My prediction of 20-60 joined pairs was wrong: hash-chosen HGNC groups are
+  old families and complexes, and the graph's aligner (minimap2 asm20) joins none of them.
+- N4 HOLDS: 0 of 11,414 unrelated pairs share a junction. 1,282 (0.112) share some graph base (repeats), 22 (0.002)
+  more than 0.05 of their bases: bases are shared through repeats, junctions never.
+- P1 HOLDS: same-group pairs the DNA graph does not join, protein score >= 80 (268 pairs): 2,044 of 3,284 introns
+  inside the alignment coincide (0.622); unrelated pairs 374 of 17,558 (0.021). Same group but score < 80 (381 pairs,
+  mostly complexes): 0.042, as unrelated.
+- G1 HOLDS, G2 HOLDS: no alpha-beta pair is joined in DNA; in all 90 ordered pairs of the ten hemoglobin genes both
+  introns coincide in the protein alignment, and MB and CYGB keep both against every hemoglobin gene (NGB 1-2 of 2-3).
+  The DNA graph joins only HBA1-HBA2 and HBG1-HBG2. HBB-HBD is NOT joined by the graph (0.09 of bases shared, no
+  junction), my prediction was wrong; direct spliced alignment joins it and 11 pairs in all (HBB with HBD / HBE1 /
+  HBG1 / HBG2, HBZ with HBA1 / HBA2), all globins. Unrelated pairs of the globin batch by protein: 38 of 202 (0.188),
+  above the panel's 0.021 (short proteins, few introns; outside the claims).
+- C1 FAILS: 191 ortholog groups with two or more spliced species (21 of 232 genes skipped: symbol not on one contig
+  and strand in all six), nearest species uses 8,472 of 10,241 carried junctions (0.827; bar 0.866, my prediction
+  0.92). Post hoc split, description: where the other species shows about as many junctions 0.908, more 0.937, fewer
+  (< 0.8 x) 0.559; 0.985 of a species' junctions are carried to the nearest species. So the sites are there and the
+  shortfall is which isoforms each testis sample shows; the copies' 0.816 is not below what orthologs give with this
+  evidence.
+- Reading. (1) What the graph joins is right: no unrelated pair in 11,671, every joined pair in one group. (2) The DNA
+  graph compares RECENT copies only; it is less sensitive than spliced alignment of transcripts (1 v 9, 2 v 11 pairs)
+  because asm20 does not align short exons at 90-93% identity (HBB-HBD). (3) Older relatives are comparable at the
+  protein level: intron positions coincide 0.62 v 0.02. (4) "Splice alike" figures are bounded by the evidence at
+  about 0.83-0.91 even for orthologs. Not tried: a more sensitive aligner for the graph (an option for the user;
+  rows 2260 / 2221 closed seqwish and abPOA settings, not the minimap2 preset).
