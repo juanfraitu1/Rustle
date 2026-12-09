@@ -38,3 +38,29 @@ F1, F2 hold. F3 holds (0.99, a little under `--near-ends`). F4 holds. F5 uncerta
 lean to a pass at 0.85-0.95 and would not be surprised by a narrow fail.
 
 ## Outcome
+Run 2026-12-09 (job 4591629; workspace `r2265_near_direct`: `score.{old,node,pos,near,direct}.panel.txt`,
+`own.panel.tsv`, `extra.{panel,seen,panel1}.txt`). All 20 graphs built.
+
+| fresh panel, 20 families, pooled | node | by position | near ends | near direct |
+|---|---|---|---|---|
+| own junctions of spliced copies | 2,989 | 4,000 | 4,000 | 4,000 |
+| nearest copy uses / carried | 0.805 | 0.808 | 0.803 | 0.802 |
+| silent copies v hidden models, precision | 0.734 | 0.734 | 0.736 | 0.733 |
+| the same, recall | 0.453 | 0.477 | 0.498 | 0.490 |
+| direct junction pairs given one junction | | 0.943 | 0.997 | 0.978 |
+| own additions that are the same site | | | 1,696 / 1,839 (0.922) | 1,495 / 1,631 (0.917) |
+
+- F1 HOLDS (20 of 20). F2 HOLDS (4,002 of 4,002). F3 HOLDS (0.978). F4 HOLDS (0.733 / 0.490 against 0.734 / 0.453).
+- F5 HOLDS as registered: gates 0.992 and 0.0007; own additions 1,495 of 1,631 (0.917). It is carried by one family:
+  DAZ 1,326 of 1,332 (a gene built of repeated exons, where the test cannot tell units apart); the other four
+  families give 169 of 299 (0.565; ANKRD20A 21 of 116, POTE 127 of 154, LILR 7 of 15, UGT2B 14 of 14).
+- Design data (the eleven seen graphs): own additions of near direct 883 of 3,000 (0.294), of near ends 817 of 3,000
+  (0.272). The variant does NOT repair what row 2264 found: my reading "joined through a third copy" was wrong; two
+  introns that themselves share only the next base are mostly not the same site there (TBC1D3 6 of 380,
+  JMJD7-PLA2G4B 16 of 202, GOLGA6L 599 of 1,955). Row 2264's panel: 0.977 (ANKRD36, NBPF: repeated exons again).
+- Reading: by position is the rule to recommend. It keeps every junction of a copy, raises recall on hidden models on
+  two unseen panels (0.437 to 0.448; 0.453 to 0.477) at equal precision, and adds no joining of its own. Two bases per
+  end recover the pairs that differ at the end base (0.94-0.95 to 0.98-1.00 of direct pairs) and add recall (0.490 /
+  0.498), but what they join beyond direct alignment is the same site only in repeat-built families by a test that
+  cannot judge those; outside them 0.3-0.6. Both two-base flags stay opt-in and are not recommended for sharing
+  statements. No default changes; do not tune further on these 47 families.
