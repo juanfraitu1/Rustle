@@ -4,7 +4,7 @@ go into one variation graph per batch without their names; the pairs the graph s
 with the groups (user 2026-12-09: "take a globin and find another globin").
 
     graph_names.py panel GENOME.fa ANNOTATION.gff HGNC.txt PARALOGS.tsv OUT_DIR SEEN_GRAPH_DIR...   -> OUT_DIR/panel.tsv
-    graph_names.py build GENOME.fa ANNOTATION.gff OUT_DIR BATCH [--codon-links]   (pixi `graph` env + minimap2, samtools on PATH)
+    graph_names.py build GENOME.fa ANNOTATION.gff OUT_DIR BATCH [--codon-links | --orf-links]   (pixi `graph` env + minimap2, samtools on PATH)
     graph_names.py score HGNC.txt PARALOGS.tsv OUT_DIR                -> OUT_DIR/pairs.tsv + the claims on stdout
     graph_names.py orth DIR                                           -> pooled nearest-copy use over gene_graph.py output
     graph_names.py --selftest
@@ -21,10 +21,14 @@ ordered pair a -> b:
   protein  the longest coding sequences translated and aligned (Smith-Waterman, BLOSUM62, 11 / 1): introns of a inside
            the alignment, and those where b has an intron of the same phase within one codon of the aligned residue
 --codon-links (register 2273, opt-in; the builder of register 2226 on these loci): besides the DNA alignments the graph
-is built from the protein alignments of every two genes that pass the family rule (identical residues >= 0.5 of the
-aligned ones, aligned residues >= 0.35 of the shorter protein), written base by base at the codons' places in the two
+is built from the protein alignments of every two genes that pass the family rule (alignment score >= 80, the floor of
+the pipeline's protein stage, added after the first run of register 2273 let three short unrelated proteins link;
+identical residues >= 0.5 of the aligned ones, aligned residues >= 0.35 of the shorter protein), written base by base at the codons' places in the two
 loci. seqwish still merges identical bases only. `coldirect_shared` = introns of a whose two ends are ALIGNED (match or
 substitution, DNA or codon record of this pair, no third copy) to the two ends of an intron of b.
+--orf-links (register 2274): the same, but the proteins are the longest open reading frames (ATG to stop, >= 100
+residues) of the transcripts given, so no annotated coding sequence is needed. `orf_links(loci)` is what
+`gene_graph.build` calls when PAN_CODON_LINKS=1 (opt-in), for any graph it builds.
 score: a pair is JOINED when either direction has at least one junction in common. Truth: same = the two genes share an
 HGNC gene group; unrelated = no shared group, different name stem (letters before the first digit), not Ensembl
 paralogs. shortcut: HGNC groups hold functional groups too, so recall against them is a description, not a claim."""
@@ -103,6 +107,32 @@ def protein(seq, v, a, b, strand):                              # locus sequence
         if '*' not in p and len(p) > len(best[0]): best = (p, cut, [x for s, e in loc for x in range(s, e)])
     return best
 
+def orf(nt):                                                    # spliced sequence -> (start, end) of its longest ATG..stop frame, end before the stop
+    best = (0, 0)
+    for f in range(3):
+        aa = ''.join(CODE.get(nt[i:i + 3], 'X') for i in range(f, len(nt) - 2, 3)); segs = aa.split('*'); at = 0
+        for seg in segs[:-1]:                                   # the last piece has no stop
+            m = seg.find('M')
+            if m >= 0 and len(seg) - m > (best[1] - best[0]) // 3: best = (f + 3 * (at + m), f + 3 * (at + len(seg)))
+            at += len(seg) + 1
+    return best
+
+def orf_protein(seq, T, min_aa=100):                            # locus sequence, {transcript: local exons} -> the record protein() gives, from open reading frames
+    best = ('', [], [])
+    for ex in T.values():
+        ex = sorted(ex); where = [x for s, e in ex for x in range(s, e)]; nt = ''.join(seq[s:e] for s, e in ex); a, b = orf(nt)
+        if (b - a) // 3 < max(min_aa, len(best[0]) + 1): continue
+        cut, at = [], 0
+        for s, e in ex[:-1]:
+            at += e - s
+            if a < at < b: cut.append(((at - a) // 3, (at - a) % 3))
+        best = (''.join(CODE.get(nt[i:i + 3], 'X') for i in range(a, b, 3)), cut, where[a:b])
+    return best
+
+def orf_links(loci):                                            # gene_graph.build's loci -> PAF lines of the codon links, linked pairs (PAN_CODON_LINKS=1)
+    P = {t: orf_protein(seq, T) for t, (seq, T) in loci.items() if T}
+    return codon_links(P, {t: len(loci[t][0]) for t in P}, prefix='')
+
 def aligned(pa, pb):                                            # -> SW score (BLOSUM62, 11 / 1), {residue of a: residue of b}, identical residues
     import parasail
     r = parasail.sw_trace_striped_16(pa, pb, 11, 1, parasail.blosum62); q, t = r.traceback.query, r.traceback.ref
@@ -117,16 +147,16 @@ def coincide(pa, ia, pb, ib):                                   # -> SW score, i
     inside = [(c, ph) for c, ph in ia if c in M]
     return score, len(inside), sum(any(ph == p2 and abs(c2 - M[c]) <= 1 for c2, p2 in ib) for c, ph in inside)
 
-def codon_links(P, n):                                          # {gene: protein record}, {gene: locus length} -> PAF lines, linked pairs
+def codon_links(P, n, floor=80, prefix='HSA.'):                                # {gene: protein record}, {gene: locus length} -> PAF lines, linked pairs
     out, k = [], 0; G = sorted(g for g in P if P[g][0])
     for i, a in enumerate(G):
         for b in G[i + 1:]:
-            (pa, _, wa), (pb, _, wb) = P[a], P[b]; _, M, same = aligned(pa, pb)
-            if not M or same < 0.5 * len(M) or len(M) < 0.35 * min(len(pa), len(pb)): continue
+            (pa, _, wa), (pb, _, wb) = P[a], P[b]; sc, M, same = aligned(pa, pb)
+            if not M or sc < floor or same < 0.5 * len(M) or len(M) < 0.35 * min(len(pa), len(pb)): continue
             k += 1; prs = sorted((wa[3 * x + c], wb[3 * y + c]) for x, y in M.items() for c in range(3)); s = 0
             for e in range(1, len(prs) + 1):                    # maximal runs where both loci step by one base
                 if e == len(prs) or prs[e][0] != prs[e - 1][0] + 1 or prs[e][1] != prs[e - 1][1] + 1:
-                    (qa, ta), m = prs[s], e - s; out.append(f'HSA.{a}\t{n[a]}\t{qa}\t{qa + m}\t+\tHSA.{b}\t{n[b]}\t{ta}\t{ta + m}\t{m}\t{m}\t60\tcg:Z:{m}M\n'); s = e
+                    (qa, ta), m = prs[s], e - s; out.append(f'{prefix}{a}\t{n[a]}\t{qa}\t{qa + m}\t+\t{prefix}{b}\t{n[b]}\t{ta}\t{ta + m}\t{m}\t{m}\t60\tcg:Z:{m}M\n'); s = e
     return ''.join(out), k
 
 def column_direct(d, own):                                      # -> {(a, b): introns of a whose two ends are aligned to the ends of an intron of b}
@@ -144,13 +174,13 @@ def column_direct(d, own):                                      # -> {(a, b): in
             if op in 'M=XDN': ti += n
     return {k: sum(1 for s, e in own[k[0]] if s - 1 in m and e in m and (m[s - 1] + 1, m[e]) in own[k[1]]) for k, m in M.items()}
 
-def build(genome, gff, out, batch, links=False):
+def build(genome, gff, out, batch, links=False, orfs=False):
     import gene_graph, graph_compare
     genes = [r['gene'] for r in csv.DictReader(open(os.path.join(out, 'panel.tsv')), delimiter='\t') if r['batch'] == batch]
     A = annotation(gff, set(genes)); loci, P = {}, {}
     for g in genes:
         v = A[g]; (c, strand), = v['where']; ex = [(c, strand, s, e, t) for t, x in v['tx'].items() for s, e in x]
-        loci['HSA.' + g] = gene_graph.locus(genome, ex); _, _, a, b = gene_graph.frame(genome, ex); P[g] = protein(loci['HSA.' + g][0], v, a, b, strand)
+        loci['HSA.' + g] = gene_graph.locus(genome, ex); _, _, a, b = gene_graph.frame(genome, ex); P[g] = orf_protein(*loci['HSA.' + g]) if orfs else protein(loci['HSA.' + g][0], v, a, b, strand)
     paf, n = codon_links(P, {g: len(loci['HSA.' + g][0]) for g in genes}) if links else ('', 0)
     d = os.path.join(out, batch); s = gene_graph.build(d, loci, paf); G = graph_compare.Graph(d); print(batch, s, f'protein links {n}', flush=True)
     R = {(a, b): [sh, nj, uses] for a, b, sh, nj, carried, uses, *_ in graph_compare.g2g(G)}
@@ -240,7 +270,14 @@ def selftest():
     v = {'cds': {'t': [(10, 16), (20, 26)]}}; seq = 'N' * 10 + 'ATGGCT' + 'GTAG' + 'TTTTAA' + 'N' * 10
     assert protein(seq, v, 0, len(seq), '+') == ('MAF', [(2, 0)], [10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25])
     Q = {'x': ('MAFMAFMAF', [], list(range(5, 32))), 'y': ('MAFMAFMAF', [], list(range(0, 12)) + list(range(20, 35))), 'z': ('WWWWWWWWW', [], list(range(27)))}
-    assert codon_links(Q, {'x': 40, 'y': 40, 'z': 40}) == ('HSA.x\t40\t5\t17\t+\tHSA.y\t40\t0\t12\t12\t12\t60\tcg:Z:12M\nHSA.x\t40\t17\t32\t+\tHSA.y\t40\t20\t35\t15\t15\t60\tcg:Z:15M\n', 1)
+    assert codon_links(Q, {'x': 40, 'y': 40, 'z': 40}) == ('', 0)                                # under the score floor
+    assert codon_links(Q, {'x': 40, 'y': 40, 'z': 40}, 0) == ('HSA.x\t40\t5\t17\t+\tHSA.y\t40\t0\t12\t12\t12\t60\tcg:Z:12M\nHSA.x\t40\t17\t32\t+\tHSA.y\t40\t20\t35\t15\t15\t60\tcg:Z:15M\n', 1)
+    assert orf('CCATGGCTTTTTAGATGA') == (2, 11) and orf('ATGGCT') == (0, 0)                        # no stop, no frame
+    cds = 'ATG' + 'GCT' * 120 + 'TAA'; s2 = 'CC' + cds[:100] + 'GTAAGTTTTTTTTAG' + cds[100:] + 'CC'
+    pr = orf_protein(s2, {'t': [(0, 102), (117, len(s2))], 'short': [(0, 60)]})
+    assert pr[0] == 'M' + 'A' * 120 and pr[1] == [(33, 1)] and pr[2][:3] == [2, 3, 4] and pr[2][99:101] == [101, 117] and len(pr[2]) == 363
+    L, k = orf_links({'a': (s2, {'t': [(0, 102), (117, len(s2))]}), 'b': ('GG' + s2, {'t': [(2, 104), (119, len(s2) + 2)]}), 'c': (s2, {})})
+    assert k == 1 and L.split('\n')[0].split('\t')[:9] == ['a', str(len(s2)), '2', '102', '+', 'b', str(len(s2) + 2), '4', '104'], L
     rc = seq[::-1].translate(str.maketrans('ACGTN', 'TGCAN')); v = {'cds': {'t': [(len(seq) - 16, len(seq) - 10), (len(seq) - 26, len(seq) - 20)]}}
     assert protein(seq, v, 0, len(seq), '-')[:2] == ('MAF', [(2, 0)]) and rc                           # minus-strand gene on a locus already turned
     print('selftest ok')
@@ -249,7 +286,7 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a == ['--selftest']: selftest()
     elif len(a) >= 6 and a[0] == 'panel': panel(a[1], a[2], a[3], a[5], a[6:])
-    elif len(a) in (5, 6) and a[0] == 'build' and a[5:] in ([], ['--codon-links']): build(*a[1:5], links=len(a) == 6)
+    elif len(a) in (5, 6) and a[0] == 'build' and a[5:] in ([], ['--codon-links'], ['--orf-links']): build(*a[1:5], links=len(a) == 6, orfs=a[5:] == ['--orf-links'])
     elif len(a) == 4 and a[0] == 'score': score(*a[1:])
     elif len(a) == 2 and a[0] == 'orth': orth(a[1])
     else: sys.exit(__doc__)
