@@ -43,3 +43,35 @@ and no unrelated pair, but few joined pairs (5-15 of about 27 that spliced align
 likely: old families have no DNA alignment between loci at all, and a rule on the stored alignments cannot reach them.
 
 ## Outcome
+Run 2026-12-09 (job 4592133, 15 min; workspace `r2272_by_column`: `score.{pos,column}.txt`, `own.txt`, `extra.txt`,
+`names.txt`).
+
+| | by position (default) | by column |
+|---|---|---|
+| silent copies v hidden models, 36 families: precision | 0.737 | 0.739 |
+| the same, recall | 0.464 | 0.479 |
+| nearest copy uses / carried | 0.819 | 0.814 |
+| direct junction pairs given one junction (47 graphs) | 0.9145 | 1.0000 |
+| names, 24 fresh graphs (1,195 loci): pairs joined / in one HGNC group | 24 / 24 | 24 / 24 (the same pairs) |
+| unrelated pairs joined (of 28,462) | 0 | 0 |
+| of the 64 pairs spliced alignment joins | 24 | 24 |
+
+- K1 HOLDS (36 of 36 byte-identical). K2 HOLDS (23,770 of 23,770). K3 HOLDS (1.0000). K4 HOLDS (0.739 / 0.479
+  against 0.737 / 0.464).
+- K5 FAILS: 2,578 of 3,000 sampled additions are the same site (0.859; bar 0.90; gates 0.990 and 0.003). Additions
+  that are direct pairs 2,825 of 3,000 (0.942); additions through a third copy 2,421 of 3,000 (0.807), and outside the
+  repeat-built genes that the test cannot judge (NBPF 1,849 of 1,862, ANKRD36, DAZ) they are mostly wrong: GOLGA6L 116
+  of 450, TBC1D3 4 of 75, JMJD7-PLA2G4B 3 of 68. My prediction (0.95 or more) was wrong: I underrated how many
+  additions come through a third copy.
+- K6 HOLDS and is judgeable this time: 24 joined pairs, all in one HGNC group; no unrelated pair in 28,462. But by
+  column joins exactly the pairs by position joins: no gain on names. On the globins it adds HBB-HBD (3 v 2 of the 11
+  pairs spliced alignment joins).
+- Side result for row 2270 on this fresh panel, by position (the default): joined pairs in one group 24 of 24, nearest
+  locus in the same group 25 of 25, unrelated 0 of 28,462: the names bars N1 / N2 that were not judgeable there hold
+  here. Spliced alignment of transcripts joins 64 pairs, the graph 24 (0.375). Protein intron positions: 0.495 for
+  same-group pairs not joined in DNA (1,017 pairs) against 0.026 unrelated.
+- Ruling: NOT a candidate. It fails the wrong-join bar, gains 0.015 recall on silent copies and nothing on names. It
+  stays in the tool as an opt-in flag. Reading: the stored locus alignments exist only where the graph joins already;
+  the pairs the graph misses and spliced alignment finds (40 of 64) have no locus-to-locus alignment at all, so no
+  rule on `loci.paf` reaches them. Reaching them means aligning exons or transcripts, not loci: a different builder,
+  not tried. Do not re-offer column / near-end variants.
