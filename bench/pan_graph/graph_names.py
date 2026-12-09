@@ -11,12 +11,12 @@ with the groups (user 2026-12-09: "take a globin and find another globin").
 
 A gene is eligible when it is protein-coding, its curated mRNAs (NM_, first copy) lie on one contig and strand, span at
 most 100 kb and one has at least two introns. panel: gene groups with 3-12 eligible members, none in a graph seen
-before, in md5 order of the group id, no gene twice; per member one control gene (hash order, intron count within 1,
+before, in md5 order of the group id (40 groups, GRAPH_NAMES_GROUPS=N for another number), no gene twice; per member one control gene (hash order, intron count within 1,
 span within 1.5 x, sharing no group with the panel); five groups + their controls = one batch; batch `globin` = the
 hemoglobin subunits and the globin family with controls (a chosen example, not part of the claims on the panel).
 build: one graph of the batch's loci (gene_graph.build, paths `HSA.SYMBOL`, transcripts = the curated mRNAs), then per
 ordered pair a -> b:
-  graph    junctions of a that b uses (graph_compare, junctions by position); shared bases
+  graph    junctions of a that b uses (graph_compare, junctions by position; `column_shared` = with --by-column); shared bases
   direct   introns of a's transcripts spliced-aligned to b's locus (minimap2 -x splice) that are introns of b
   protein  the longest coding sequences translated and aligned (Smith-Waterman, BLOSUM62, 11 / 1): introns of a inside
            the alignment, and those where b has an intron of the same phase within one codon of the aligned residue
@@ -59,7 +59,7 @@ def paralogs(path, H):
         if len(c) > 1 and c[0] in sym and c[1] in sym: P.add(frozenset((sym[c[0]], sym[c[1]])))
     return P
 
-def panel(genome, gff, hg, out, seen_dirs, n_groups=40, per_batch=5):
+def panel(genome, gff, hg, out, seen_dirs, n_groups=int(os.environ.get('GRAPH_NAMES_GROUPS', 40)), per_batch=5):
     H = hgnc(hg); A = annotation(gff); S = {g: shape(v) for g, v in A.items()}; seen = set()
     for d in seen_dirs:
         for l in open(os.path.join(d, 'loci.fa')):
@@ -116,8 +116,8 @@ def build(genome, gff, out, batch):
         v = A[g]; (c, strand), = v['where']; ex = [(c, strand, s, e, t) for t, x in v['tx'].items() for s, e in x]
         loci['HSA.' + g] = gene_graph.locus(genome, ex); _, _, a, b = gene_graph.frame(genome, ex); P[g] = protein(loci['HSA.' + g][0], v, a, b, strand)
     d = os.path.join(out, batch); s = gene_graph.build(d, loci); G = graph_compare.Graph(d); print(batch, s, flush=True)
-    R = {(a, b): [sh, 0, 0] for a, b, sh, *_ in graph_compare.g2g(G)}
-    for a, b, sh, nj, carried, uses, *_ in graph_compare.g2g(G): R[a, b] = [sh, nj, uses]
+    R = {(a, b): [sh, nj, uses] for a, b, sh, nj, carried, uses, *_ in graph_compare.g2g(G)}
+    RC = {(a, b): uses for a, b, sh, nj, carried, uses, *_ in graph_compare.g2g(graph_compare.Graph(d, column=True))}   # register 2272
     txg = graph_compare.gtf_tx(os.path.join(d, 'tx.gtf')); D = collections.Counter()
     for t in G.copies:                                          # every other locus' transcripts spliced-aligned to t
         q = os.path.join(d, f'.q.{os.getpid()}.fa'); ref = os.path.join(d, f'.r.{os.getpid()}.fa'); open(ref, 'w').write(f'>{t}\n{G.seq[t]}\n')
@@ -137,12 +137,12 @@ def build(genome, gff, out, batch):
                 if op in 'MDN=X': p += int(n)
         for src, I in got.items(): D[src, t] = len(I & G.own[t])
     with open(os.path.join(d, 'pairs.tsv.tmp'), 'w') as f:
-        f.write('a\tb\tshared_bases\tjunctions_a\tgraph_shared\tdirect_shared\tprotein_score\tintrons_in_alignment\tintrons_coincident\n')
+        f.write('a\tb\tshared_bases\tjunctions_a\tgraph_shared\tcolumn_shared\tdirect_shared\tprotein_score\tintrons_in_alignment\tintrons_coincident\n')
         for a in G.copies:
             for b in G.copies:
                 if a == b: continue
                 (pa, ia), (pb, ib) = P[a[4:]], P[b[4:]]; sc, n, k = coincide(pa, ia, pb, ib) if pa and pb else ('', '', '')
-                sh, nj, uses = R.get((a, b), ['0', len(G.junc[a]), 0]); f.write(f'{a[4:]}\t{b[4:]}\t{sh}\t{nj}\t{uses}\t{D[a, b]}\t{sc}\t{n}\t{k}\n')
+                sh, nj, uses = R.get((a, b), ['0', len(G.junc[a]), 0]); f.write(f'{a[4:]}\t{b[4:]}\t{sh}\t{nj}\t{uses}\t{RC.get((a, b), 0)}\t{D[a, b]}\t{sc}\t{n}\t{k}\n')
     os.replace(os.path.join(d, 'pairs.tsv.tmp'), os.path.join(d, 'pairs.tsv'))
 
 def score(hg, par, out):
@@ -160,10 +160,11 @@ def score(hg, par, out):
     for name, R in (('PANEL (40 groups)', [r for r in rows if r['batch'] != 'globin']), ('GLOBIN batch', [r for r in rows if r['batch'] == 'globin'])):
         print(f'\n== {name}: {len({(r["batch"], r["a"]) for r in R})} loci'); U = {}
         for r in R: U.setdefault((r['batch'], frozenset((r['a'], r['b']))), []).append(r)        # unordered pairs
-        for kind, key in (('graph', 'graph_shared'), ('direct alignment', 'direct_shared')):
+        for kind, key in (('graph', 'graph_shared'), ('graph by column', 'column_shared'), ('direct alignment', 'direct_shared')):
             J = {k: v for k, v in U.items() if any(I(r, key) for r in v)}; S = {k for k, v in U.items() if v[0]['truth'] == 'same'}
             print(f'{kind}: joined pairs {len(J)}; same group {F(sum(v[0]["truth"] == "same" for v in J.values()), len(J))}; same group, same stem or paralog '
                   f'{F(sum(v[0]["truth"] != "unrelated" for v in J.values()), len(J))}; recall of same-group pairs {F(len(S & set(J)), len(S))}')
+            DJ = {k for k, v in U.items() if any(I(r, 'direct_shared') for r in v)}; print(f'   of the pairs direct alignment joins: {F(len(DJ & set(J)), len(DJ))}')
             N = [k for k, v in U.items() if v[0]['truth'] == 'unrelated']; print(f'   unrelated pairs joined: {F(sum(k in J for k in N), len(N))}')
             best = {}
             for r in R:
