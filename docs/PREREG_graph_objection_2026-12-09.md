@@ -119,3 +119,22 @@ base, without lowering precision on hidden models. Two things stay open and are 
 junction pairs that direct alignment does not, and on the seen families 4 in 10 of a sample of those are not the same
 site by local alignment; and an irregularly folded copy cannot place 3 in 10 of its own junctions back on itself.
 No default changes.
+
+### Addendum to part B, same day (user: "split the failures first"; description, the same 3,000 sampled pairs)
+`r2264_graph_objection/split.py`, `split2.py` -> `split.seen.txt`.
+| how the pair is joined | pass | share |
+|---|---|---|
+| one base per end already joins them (the graph itself, any junction rule) | 1,532 of 2,128 | 0.720 |
+| joined only by the near-ends rule | 263 of 872 | 0.302 |
+- Near-ends only, per graph: TBC1D3 2 of 104, JMJD7-PLA2G4B 1 of 129, GOLGA6L 170 of 464, NPIP 20 of 49, GOLGA8 58 of
+  114, SPATA31 12 of 12.
+- The 1,205 failures: acceptor end only 669, donor end only 328, both 208. Where the failing end lands in the local
+  alignment: on the other copy's end base but with under 0.7 identity around it 439; acceptor 3 bases off 354 (6
+  bases off 25); donor 3 or 5 bases off about 65; one base off 45; in a gap 100; the rest scattered.
+- Same species 464 of 766, two species 1,331 of 2,234: no difference. Copies with no alignment record between them
+  53 of 67.
+- Reading: two separate things. (1) The graph itself puts different acceptors 3 bases apart on one base where an
+  exon starts in a 3-base repeat (GOLGA6L, GOLGA8), and joins some ends whose surroundings differ; this is in every
+  junction rule, node pairs included. (2) The near-ends rule's own additions beyond direct alignment are mostly not the
+  same site (0.30): joining ends through a third copy reaches too far. Its 28,000 repairs of direct pairs (row 2263)
+  are unaffected. Not tried: near ends without joining through a third copy.
