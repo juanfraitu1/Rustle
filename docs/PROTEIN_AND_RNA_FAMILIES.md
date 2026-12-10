@@ -248,3 +248,12 @@ Measured on six human samples (fixed units, annotated frames + blastp; `r2201_pr
 | recent (duplicated within the apes) | 0.57-0.93 | 0.53-0.85 | 0.83-0.96 |
 | old (simiiform to Eutheria) | 0.03-0.11 | 0.53-0.76 | 0.59-0.81 |
 Do not say: "the protein tier is the old tier", "the stage is the young half of the gene family".
+
+## Row 2293 / 2294 (2026-12-10): how far nucleotides reach, and smaller seeds for the stage
+The stage's all-against-all was rerun with smaller minimap2 seeds (k 15 w 10, k 13 w 7, k 11 w 5 in place of asm20's
+k 19 w 10), everything else unchanged. At level A recall stays at 0.52 for every seed; on the thirteen samples the
+candidate k 15 w 10 moves recall by -0.007 to +0.011 at about twice the time, and 0.89 of the pairs it gains are
+already in the gene family; all four bars fail and seed size is closed (`docs/PREREG_stage_seed_2026-12-10.md`).
+The measured line: nucleotide alignment finds copies down to about 78 % identity over the exons (0.95 of recent
+paralogues, 0.6 of pseudogene and parent pairs, under 0.01 of older paralogues); below roughly 75 to 80 % the protein
+rule has to take over, whatever the seed.

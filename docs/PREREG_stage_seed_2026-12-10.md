@@ -95,3 +95,64 @@ No default changed. `protein_families.py`, `transcript_proteins.py`, `silent_cop
 advisor page are not edited. No gate, clustering or other aligner is varied (closed classes).
 
 ## Outcome
+Run 2026-12-10 (workspaces `r2293_stage_seed`, `r2294_stage_seed_confirm`; 3.5 node-hours against an estimate of 5).
+
+### Current state
+**D1 FAILS, D2 FAILS, D3 FAILS, D4 FAILS. The switch `RUSTLE_FAMILY_SEED` is removed (patch kept in
+`r2293_stage_seed/seed_switch.patch`); seed size for the family stage is CLOSED. No default changed.**
+
+Development, level A (every curated gene expressed; truth 5,412 pairs: 4,070 duplicated within primates, 1,342 before):
+| seed | pairs found | within primates | before | unrelated false pairs | largest family | two tiers | time |
+|---|---|---|---|---|---|---|---|
+| k 19 w 10 (default) | 2,827 (0.522) | 2,793 (0.686) | 34 (0.025) | 74 | 45 | 4,587 | 511 s |
+| k 15 w 10 (candidate) | 2,811 (0.519) | 2,774 (0.682) | 37 (0.028) | 74 | 45 | 4,580 | 1,422 s |
+| k 13 w 7 | 2,822 (0.521) | 2,785 (0.684) | 37 (0.028) | 74 | 45 | 4,586 | 2,020 s |
+| k 11 w 5 | 2,816 (0.520) | 2,782 (0.684) | 34 (0.025) | 74 | 45 | 4,580 | 1,076 s |
+The candidate gains 7 truth pairs (all 7 already in the two tiers) and loses 23.
+
+Confirmation, thirteen samples, candidate k 15 w 10 against the default (the default arm's stage and union tables are
+identical to the stored ones of row 2240 on all thirteen):
+- D1 (stage recall +0.020 on seven, lower on none): +0.020 on 0 of 13; largest gains +0.011 (gorilla, mouse testis);
+  lower on the orangutan (0.266 to 0.259). FAILS.
+- D2 (unrelated false pairs <= 1.10 x): 1.32 x on HG002 (22 to 29). FAILS on one sample; 1.00-1.06 elsewhere.
+- D3 (largest family <= 1.10 x): 1.60 x on mouse testis. FAILS on one sample; 1.00-1.09 elsewhere.
+- D4 (two tiers +0.005 on seven): FAILS. The two-tier table of the CANDIDATE arm is not valid as built: the stored
+  protein table names its units by the default stage's family numbers, which a rerun stage renumbers, so the printed
+  candidate two-tier recalls are not used. The valid statement: of 193 truth pairs the smaller seed gains across
+  the samples, 172 (0.89) are already in the default two tiers; the 21 left are at most +0.003 on any sample.
+- Time: 1.7-2.6 x the default per sample.
+
+Description:
+- Stage pairs gained that are no truth pair: almost all join a non-coding locus with no listed relation (HSA: 3,164
+  of 3,169 gained gene pairs; WTC11: 58-80 of 63-89). Pseudogene and parent: 0-1 gained per sample.
+- Exon sequences alone (row 2021's test, level A): older paralogues alike 0.009 at every seed (1,036 to 1,150 of
+  121,689); recent paralogues 0.954 to 0.958; pseudogene and parent 0.592 to 0.607.
+- Identity reached (exon-sequence alignments, one pass, not a committed script): 95 % of the pairs found are at 0.78
+  identity or more with the default, 0.77 / 0.75 / 0.72 with k 15 / 13 / 11; pairs found 9,552 to 9,681 (+1.4 %).
+- Descriptive seeds k 13 w 7 and k 11 w 5 were run at level A only.
+
+### In plain words
+- Up to what divergence do nucleotides find a copy: down to about 78 % identity over the exons (95 % of what is found
+  lies above it). That covers 0.95 of recent paralogues, 0.6 of pseudogene and parent pairs and under 0.01 of older
+  paralogues.
+- What a smaller seed buys and costs: it reaches alignments 1 to 6 points lower in identity, but those are 1.4 % more
+  pairs and the stage's gates remove most; recall moves by -0.007 to +0.011, at about twice the time and with more
+  links to unrelated non-coding loci. The seed is not what limits the stage.
+- Where protein must take over: below roughly 75 to 80 % nucleotide identity, that is for nearly every pair duplicated
+  before the primates (stage 0.025, two tiers 0.62 at level A).
+
+### Three sentences for the advisor page (not put on the page by this row)
+Nucleotide alignment of transcripts finds copies down to about 78 % identity: 95 % of recent paralogues, but under
+1 % of older ones. Smaller minimap2 seeds (k 15, 13, 11 in place of 19) do not change that: recall moves by at most
+0.011 on thirteen samples, at twice the run time, and nine in ten of the pairs gained are already found through
+protein. Below about 75 to 80 % nucleotide identity the protein tier is needed, and no seed setting replaces it.
+
+### Predictions
+Level A gain +0.01-0.03 for k 15: WRONG (-0.003); k 13, k 11: WRONG (none). D1 fails: right. D2, D3 hold: WRONG (one
+sample each). D4 fails: right. 0.7-0.9 of gained pairs already in the two tiers: right (0.89). Time 1.2-2 x: WRONG
+(1.7-2.8 x). Older paralogues alike under 0.05 on exon sequences: right (0.009). Pseudogene and parent rising from
+0.55: barely (0.592 to 0.607).
+
+### Recommendation
+Keep asm20's seed. Do not offer seed size for the stage again. What lies between the tiers is measured in row 2295
+and tested as a translated search in rows 2296 / 2297.
