@@ -147,3 +147,9 @@ bench/st_debug*.jsonl
 graphify-out/
 # small reference sequences the driver documents (RUSTLE_EXCLUDE_FASTA)
 !tools/data/*.fa
+
+# private notes, kept on disk only (user 2026-12-11)
+/docs/ADVISOR_QUESTIONS.md
+/docs/archive/2026-11/ADVISOR_QUESTIONS.md
+/docs/archive/2026-09/ADVISOR_JACCARD_ANCHORS_2026-09-25.md
+/advisor_share/

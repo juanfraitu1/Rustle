@@ -6,7 +6,6 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 
 | file | title | last commit | cited by |
 |---|---|---|---|
-| [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-12-10 | memory ×9 |
 | [`AUDIT_ROUNDS_2026-11.md`](AUDIT_ROUNDS_2026-11.md) | Audit rounds, November 2026 (ponytail-audit, goal: 100 rounds) | 2026-12-07 | memory ×5 |
 | [`DATA.md`](DATA.md) | Datasets — what they are, where they came from, how to rebuild them | 2026-12-08 | register ×1, memory ×2 |
 | [`DIFFERENTIAL_USAGE.md`](DIFFERENTIAL_USAGE.md) | Differential isoform usage with Rustle: what there is and how to run it | uncommitted | register ×1 |
@@ -749,7 +748,6 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`LEDGER_O1.md`](archive/2026-11/LEDGER_O1.md) | Ledger: O1 (family definition, assembler, locus units) | 2026-11-18 | register ×1, memory ×3 |
 | [`LEDGER_GENERAL.md`](archive/2026-11/LEDGER_GENERAL.md) | Ledger: general (handoffs, pending lists, register drafts, overviews) | 2026-11-18 | memory ×1 |
 | [`CHAPTER_O1_O2_COMPOSITION_DRAFT.md`](archive/2026-11/CHAPTER_O1_O2_COMPOSITION_DRAFT.md) | O1 → O2 by composition: families of transcribed loci, and assignment among exactly those loci (draft, 2026-09-05) | 2026-11-18 | — |
-| [`ADVISOR_QUESTIONS.md`](archive/2026-11/ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-11-18 | memory ×9 |
 | [`PREREG_strand_vote_dup_zmw_2026-11-04.md`](archive/2026-11/PREREG_strand_vote_dup_zmw_2026-11-04.md) | PREREG r1525: ship the strand vote; narrow the duplicate rule to different ZMWs | 2026-11-04 | register ×1 |
 | [`PREREG_family_mode_tied_seed_2026-11-04.md`](archive/2026-11/PREREG_family_mode_tied_seed_2026-11-04.md) | PREREG r1523: family-wide assembly mode (tied-seed members + fused-model cuts), judged on the r1521 panel | 2026-11-04 | register ×1 |
 | [`PREREG_base_family_misses_2026-11-04.md`](archive/2026-11/PREREG_base_family_misses_2026-11-04.md) | PREREG r1524: recover the base-mode family misses (strand vote, pass-1 drop, catalog-family cut) | 2026-11-04 | register ×1 |
@@ -900,7 +898,6 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PREREG_genome_wide_copy_assignment_2026-09-25.md`](archive/2026-09/PREREG_genome_wide_copy_assignment_2026-09-25.md) | Pre-registration: genome-wide copy assignment on every sample (Figures 4 and 5) | 2026-11-18 | — |
 | [`PREREG_families_copy_table_2026-09-25.md`](archive/2026-09/PREREG_families_copy_table_2026-09-25.md) | Pre-registration: the families stage writes the copy table that copy assignment consumes (parity checks) | 2026-10-07 | — |
 | [`O3_WGS_TRIO_CN_2026-09-25.md`](archive/2026-09/O3_WGS_TRIO_CN_2026-09-25.md) | O3 — between-individual copy number: RNA cannot see it, DNA can (2026-09-25) | 2026-10-07 | — |
-| [`ADVISOR_JACCARD_ANCHORS_2026-09-25.md`](archive/2026-09/ADVISOR_JACCARD_ANCHORS_2026-09-25.md) | Advisor's proposal: read-Jaccard + multimapper chaining anchors instead of exon sums | 2026-10-07 | — |
 | [`PREREG_tandem_copy_sim_2026-09-24.md`](archive/2026-09/PREREG_tandem_copy_sim_2026-09-24.md) | Pre-registration — tandem-copy simulations: what minimap2 and the pipeline do with near-identical adjacent copies | 2026-10-07 | — |
 | [`PREREG_single_edge_rule_2026-09-24.md`](archive/2026-09/PREREG_single_edge_rule_2026-09-24.md) | Pre-registration — one edge rule instead of three tiers, and the 60–90% band | 2026-10-07 | — |
 | [`PREREG_identity_spectrum_2026-09-24.md`](archive/2026-09/PREREG_identity_spectrum_2026-09-24.md) | Pre-registration — the identity spectrum: which alignment tier finds which paralogue pairs, against Ensembl Compara | 2026-10-07 | — |
