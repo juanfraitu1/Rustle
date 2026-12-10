@@ -7,6 +7,8 @@ transcripts; gene names are used only afterwards, as the truth.
     sample_graphs.py build GENOME.fa ASSEMBLY.gtf OUT_DIR BATCH ARM      ARM = dna | links | unaligned (pixi `graph` env, minimap2, samtools, parasail)
     sample_graphs.py score HGNC.txt PARALOGS.tsv OUT_DIR
     sample_graphs.py use ARM OUT_DIR...                                  (register 2277)
+    sample_graphs.py use ARM OUT_DIR... [--loci TABLE.tsv]
+    sample_graphs.py tiers TRAIN.loci.tsv TEST.loci.tsv... [--age HGNC.txt PARALOGS.tsv]
     sample_graphs.py --selftest
 
 panel: a unit is eligible when its exons span at most 100 kb and an assembled transcript on its strand overlaps its
@@ -149,19 +151,23 @@ def score(hg, par, out):
         for k in sorted(J[arm] - J['dna'], key=str)[:400]:
             x, y = (P[k[0], u] for u in sorted(k[1])); print('gained', arm, k[0], x['unit'], x['tier'], x['name'] or '-', y['unit'], y['tier'], y['name'] or '-', sep='\t')
 
-def use(arm, outs):
-    import graph_compare as C
-    tot = collections.Counter()
+def use(arm, outs, loci=None):
+    import graph_compare as C, silent_copies as SC
+    tot = collections.Counter(); rows = []
     for out in outs:
         P = {(r['batch'], r['unit']): r for r in csv.DictReader(open(os.path.join(out, 'panel.tsv')), delimiter='\t')}
         for b in sorted({k[0] for k in P}):
             d = os.path.join(out, arm, b); G = C.Graph(d); T = C.gtf_tx(os.path.join(d, 'tx.gtf')); inv = collections.defaultdict(dict)
             for (t, i), k in G.key.items(): inv[t].setdefault(k, i)
+            ID = SC.identities(d)
             for a in G.spliced:
                 r = P[b, a[4:]]; n = G.nearest(a); tier = r['tier']
-                if not n or not G.share(a, n): tot[(tier,), 'loci without a neighbour'] += 1; continue
+                if not n or not G.share(a, n):
+                    tot[(tier,), 'loci without a neighbour'] += 1; rows.append([out, b, r['unit'], tier, r['family'], r['name'], '', '', '', '', len(G.junc[a]), 0, 0, 0, 0, 0, len(G.seq[a]), '']); continue
                 rn = P[b, n[4:]]; rel = 'nearest in its family' if r['family'] == rn['family'] and tier != 'control' else 'nearest outside its family'
-                w = N.orf_protein(G.seq[a], T.get(a, {}))[2]; tot[(tier,), 'loci'] += 1; tot[(tier, rel), 'loci'] += 1
+                w = N.orf_protein(G.seq[a], T.get(a, {}))[2]; tot[(tier,), 'loci'] += 1; tot[(tier, rel), 'loci'] += 1; idn, m = ID.get(frozenset((a, n)), (0, 0))
+                rows.append([out, b, r['unit'], tier, r['family'], r['name'], rn['unit'], rn['tier'], rn['family'], rn['name'], len(G.junc[a]), sum(bool(G.carry_all(e, n)) for e in G.junc[a]),
+                             sum(bool(G.carry_all(e, n)) and e in G.junc[n] for e in G.junc[a]), f'{G.share(a, n):.4f}', m, f'{idn:.4f}', len(G.seq[a]), len(G.seq[n])])
                 for e in G.junc[a]:
                     i = inv[a][e]; c = bool(G.carry_all(e, n)); u = c and e in G.junc[n]
                     for k in ((tier,), (tier, rel), (tier, 'coding' if w and w[0] <= i[0] and i[1] <= w[-1] + 1 else 'non-coding')):
@@ -170,6 +176,54 @@ def use(arm, outs):
     for k in sorted({k for k, _ in tot}):
         print(k[0], k[1] if len(k) > 1 else 'all', tot[k, 'loci'] or '', tot[k, 'junctions'], tot[k, 'carried'], tot[k, 'used'], f"{tot[k, 'used'] / tot[k, 'carried']:.3f}" if tot[k, 'carried'] else 'NA', sep='\t')
     for t in ('protein', 'stage', 'control'): print(f"{t}: loci without a neighbour {tot[(t,), 'loci without a neighbour']}")
+    if loci:
+        with open(loci, 'w') as o:
+            o.write('\t'.join(LOCI) + '\n')
+            for x in rows: o.write('\t'.join(map(str, x)) + '\n')
+
+LOCI = ('sample', 'batch', 'unit', 'tier', 'family', 'name', 'nearest', 'nearest_tier', 'nearest_family', 'nearest_name', 'junctions', 'carried', 'used', 'shared_bases', 'dna_matches', 'dna_identity', 'length', 'nearest_length')
+MEASURES = {'junction share': lambda r: int(r['carried']) / max(1, int(r['junctions'])),     # of a locus's junctions, those carried to its nearest locus
+            'shared graph bases': lambda r: float(r['shared_bases']),                        # node bases shared with it / the shorter locus
+            'DNA alignment': lambda r: int(r['dna_matches']) / min(int(r['length']), int(r['nearest_length'] or r['length']))}   # matching bases of the best record / the shorter locus
+PRIMATE = {'Homo sapiens', 'Homininae', 'Hominidae', 'Hominoidea', 'Catarrhini', 'Simiiformes', 'Haplorrhini', 'Primates'}
+
+def auc(pos, neg):                                              # chance that a positive scores above a negative, ties count half
+    import bisect
+    s = sorted(neg)
+    return sum((bisect.bisect_left(s, x) + bisect.bisect_right(s, x)) / 2 for x in pos) / (len(pos) * len(s)) if pos and neg else float('nan')
+
+def best_cut(stage, prot):                                      # the cut with the highest mean of (stage at or above, protein below); the lowest such cut
+    xs = sorted(set(stage) | set(prot)); f = lambda c: sum(x >= c for x in stage) / len(stage) + sum(x < c for x in prot) / len(prot)
+    return max(((a + b) / 2 for a, b in zip(xs, xs[1:])), key=lambda c: (f(c), -c))
+
+def tiers(train, tests, age=None):
+    """Row 2280: does the share of a locus's junctions carried to its nearest locus tell a recent copy (a locus of a multi-copy
+    family, tier `stage`) from an older relative (tier `protein`) from an unrelated locus (`control`)? The cut is taken
+    on TRAIN and applied unchanged to every TEST table."""
+    R = lambda p: list(csv.DictReader(open(p), delimiter='\t')); js = MEASURES['junction share']; F = lambda a, b: f'{a} of {b} ({a / b:.3f})' if b else '0 of 0'
+    T = [r for r in R(train) if r['nearest']]; cut = best_cut([js(r) for r in T if r['tier'] == 'stage'], [js(r) for r in T if r['tier'] == 'protein'])
+    print(f'cut on {train}: junction share >= {cut:.3f} = recent copy')
+    AGE = {}
+    if age:
+        H = N.hgnc(age[0]); sym = {v[2]: g for g, v in H.items() if v[2]}
+        for l in open(age[1]):
+            c = l.rstrip('\n').split('\t')
+            if len(c) > 3 and c[0] in sym and c[1] in sym: AGE[frozenset((sym[c[0]], sym[c[1]]))] = 'duplicated within primates' if c[3] in PRIMATE else 'duplicated before primates'
+    for p in [train] + list(tests):
+        A = R(p); W = [r for r in A if r['nearest']]; print(f'\n== {p}: loci {len(A)}, with a neighbour {len(W)}')
+        for name, rows in (('loci with a neighbour', W), ('all loci', A)):
+            st = [r for r in rows if r['tier'] == 'stage']; pr = [r for r in rows if r['tier'] == 'protein']
+            print(f'-- {name}: multi-copy {len(st)}, older relatives {len(pr)}')
+            for m, f in MEASURES.items(): print(f'   separation (AUC) by {m}: {auc([f(r) for r in st], [f(r) for r in pr]):.3f}')
+            print(f'   multi-copy loci at or above the cut: {F(sum(js(r) >= cut for r in st), len(st))}; older relatives below it: {F(sum(js(r) < cut for r in pr), len(pr))}')
+        some = [r for r in W if int(r['carried'])]; rel = lambda r: r['tier'] != 'control' and r['family'] == r['nearest_family']
+        print(f"-- loci with a carried junction: {len(some)}; family loci whose nearest is of their family {F(sum(map(rel, some)), len(some))}; control loci among them {sum(r['tier'] == 'control' for r in some)}")
+        for t in ('stage', 'protein', 'control'): x = [r for r in A if r['tier'] == t]; print(f"   {t}: loci with a carried junction {F(sum(int(r['carried']) > 0 for r in x), len(x))}")
+        if AGE:
+            G = collections.defaultdict(list)
+            for r in W:
+                if r['name'] and r['nearest_name'] and r['name'] != r['nearest_name']: G[AGE.get(frozenset((r['name'], r['nearest_name'])), 'not a listed paralog pair')].append(js(r))
+            for k, v in sorted(G.items()): v.sort(); print(f'   named pairs, {k}: {len(v)}, median junction share {v[len(v) // 2]:.3f}, at or above the cut {F(sum(x >= cut for x in v), len(v))}')
 
 def selftest():
     I = Index([('c', '+', 10, 20, 'a'), ('c', '+', 15, 300, 'b'), ('c', '-', 12, 18, 'x'), ('c', '+', 400, 410, 'd')])
@@ -177,6 +231,7 @@ def selftest():
     assert ovl([(0, 10), (20, 30)], 5, 25) == 10
     asm = Index([('c', '+', 100, 400, ('t1', [(100, 150), (200, 250), (350, 400)])), ('c', '+', 100, 9000, ('long', [(100, 150), (8900, 9000)])), ('c', '+', 2300, 2350, ('off', [(2300, 2350)]))])
     assert list(transcripts(asm, 'c', '+', [(120, 140), (360, 380)])) == ['t1']               # inside the locus and on its exons
+    assert auc([3, 2], [1, 2]) == 0.875 and abs(best_cut([0.9, 0.8], [0.1, 0.3]) - 0.55) < 1e-9 and abs(best_cut([0.9, 0.8, 0.2], [0.1, 0.0, 0.3]) - 0.15) < 1e-9   # ties: the lowest cut
     print('selftest ok')
 
 if __name__ == '__main__':
@@ -185,5 +240,6 @@ if __name__ == '__main__':
     elif len(a) in (7, 8) and a[0] == 'panel': panel(*a[1:])
     elif len(a) == 6 and a[0] == 'build': build(*a[1:])
     elif len(a) == 4 and a[0] == 'score': score(*a[1:])
-    elif len(a) >= 3 and a[0] == 'use' and a[1] in ARMS: use(a[1], a[2:])
+    elif len(a) >= 3 and a[0] == 'use' and a[1] in ARMS: use(a[1], a[2:a.index('--loci')] if '--loci' in a else a[2:], a[a.index('--loci') + 1] if '--loci' in a else None)
+    elif len(a) >= 3 and a[0] == 'tiers': k = a.index('--age') if '--age' in a else len(a); tiers(a[1], a[2:k], a[k + 1:k + 3] or None)
     else: sys.exit(__doc__)

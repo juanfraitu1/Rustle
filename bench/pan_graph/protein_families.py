@@ -67,6 +67,12 @@ def sw_table(faa, table, threads):
         for chunk in pool.imap_unordered(_sw, range(len(S)), chunksize=8): o.write(chunk)
     os.replace(table + '.tmp', table)
 
+def every_protein(ts, seq, unit):                               # row 2281: transcript -> unit for every distinct protein of a unit that is not inside a longer one of that unit
+    kept = collections.defaultdict(list); more = {}
+    for t in sorted(ts, key=lambda t: (-len(seq[t]), t)):
+        if not any(seq[t] in s for s in kept[unit[t]]): kept[unit[t]].append(seq[t]); more[t] = unit[t]
+    return more
+
 def main(prefix, out, threads='8'):
     fam = {}; src = {}
     for l in list(open(prefix + '.tsv'))[1:]:
@@ -98,13 +104,17 @@ def main(prefix, out, threads='8'):
     for l in open(prefix + '.faa'):
         if l[0] == '>': k = l[1:].split()[0]
         else: seq[k] += l.strip().rstrip('.*')
+    every = []
     best = {}                                                   # unit -> its transcript with the longest protein, per source set
     for t, s in seq.items():
         if t not in unit: continue
+        every.append(t)
         for tag in ('all', 'no_open'):
             if tag == 'no_open' and src[t] == 'open_frame': continue
             if len(s) > len(seq.get(best.get((tag, unit[t])), '')): best[tag, unit[t]] = t
     ts = sorted({t for t in best.values()})
+    more = every_protein(every, seq, unit) if os.environ.get('PF_UNIT_PROTEINS') == 'all' else {}   # row 2281 (opt-in): every distinct protein of a unit is aligned, a pair of units takes its best pair of proteins
+    ts = sorted(set(ts) | set(more))
     with open(out + '.faa', 'w') as o:
         for t in ts: o.write(f'>{t}\n{seq[t]}\n')
     hits = out + ('.sw.tsv' if os.environ.get('PF_ALIGN') == 'sw' else '.blastp.tsv')
@@ -125,6 +135,7 @@ def main(prefix, out, threads='8'):
     for t, (f, loc) in fam.items(): rna[f].add(f + '|' + loc)
     for tag in ('all', 'no_open'):
         rep = {u: t for (g, u), t in best.items() if g == tag}; of = {t: u for u, t in rep.items()}; par = {u: u for u in rep}
+        of.update((t, u) for t, u in more.items() if u in rep and (tag == 'all' or src[t] != 'open_frame'))
         def find(u):
             while par[u] != u: par[u] = par[par[u]]; u = par[u]
             return u
@@ -162,6 +173,7 @@ def main(prefix, out, threads='8'):
 
 def selftest():
     import tempfile
+    assert every_protein('abcd', {'a': 'MKTAYI', 'b': 'KTAY', 'c': 'MKTAYL', 'd': 'MKTAYI'}, dict.fromkeys('abcd', 'u')) == {'a': 'u', 'c': 'u'}
     a = 'MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLYTHMKALRPDEDRLSPLHSVYVDQWDWERVMGDGERQFSTLKSTVEAIWAGIKATEAAVSEEFGLAPFLPDQIHFVHSQELLSRYPDLDAKGRERAIAKDLGAVFLVGIGGKLSDGHRHDVRAPDYDDWSTPSELGHAGLNGDILVWNPVLEDAFELSSMGIRVDADTLKHQLALTGDEDRLELEWHQALLRGEMPQTIGGGIGQSRLTMLLLQLPHIGQVQAGVWPAAVRESVPSLL'
     b = a[:150] + a[150:].replace('L', 'I').replace('E', 'D'); c = 'GSGSGSPPPPWWWWHHHHCCCC' * 12
     with tempfile.TemporaryDirectory() as d:
