@@ -192,10 +192,10 @@ target pairs are not read; each cell = share of pairs that align / introns place
   only about 0.11-0.13 of such isoforms align at all). It is the highest at 8 exons (0.543) and in the middle at 14.
   So: a very short exon usually lowers re-splicing at equal exon count, strongly in long isoforms; it is not a rule
   at every exon count, and the binned table overstated it.
-- Between 20-49 and 50-99 bases there is no steady order (50-99 is higher at 4-13 exons, lower at 14-16).
+- Between 20-49 and 50-99 bases there is no steady order (50-99 is higher at 4-13 exons except 8, lower at 14-16).
 - Exon count acts on its own: no cell reaches 0.40 of the introns placed from 14 exons on, whatever the exons.
-- Precision of the placed introns against the hidden models does not fall with short exons (0.5-0.7 in every bin):
-  what is lost is introns placed, not their correctness.
+- Precision of the placed introns against the hidden models is no lower in the bin under 20 bases (0.51-0.73) than
+  in the others (0.43-0.80 for 20-99 bases): what is lost is introns placed, not their correctness.
 
 ### Recommendation (for the user to decide)
 - Protein re-splicing for silent copies: closed as a replacement of the graph. One use is left open and untested:
