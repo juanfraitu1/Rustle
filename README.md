@@ -7,6 +7,10 @@ kept next to the code and is pre-registered.
 
 ## Quick start
 
+**New here, or after differential isoform usage? `docs/WALKTHROUGH.md` goes from the clone to the usage tables step by
+step, with a bundled example that runs in one to three minutes (`test_data/usage_example/run.sh`), and shows how to put another
+tool's transcripts through the same counting and tests.**
+
 Every command below was run on 2026-12-10 from a fresh clone in a clean environment (Linux x86-64).
 
 ```bash

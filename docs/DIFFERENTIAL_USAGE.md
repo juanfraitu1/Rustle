@@ -1,6 +1,8 @@
 # Differential isoform usage with Rustle: what there is and how to run it
 
 ## Current state (2026-12-10)
+Step by step from the clone, with a bundled example and the comparison with other tools: `docs/WALKTHROUGH.md`.
+
 One call takes a multi-sample run and a design file to result tables at transcript and junction level
 (`tools/diff_usage.py`, register row 2334). Nothing in it is a pipeline default; the driver is unchanged.
 

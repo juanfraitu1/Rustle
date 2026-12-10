@@ -327,7 +327,7 @@ def phased(prefix, fa, bam, chroms, d, htx, gs):
                 gt.write(f'{c}\trustle_hap\ttranscript\t{ex[0][0] + 1}\t{ex[-1][1]}\t.\t{strand}\t.\t{a}\n' + ''.join(f'{c}\trustle_hap\texon\t{x + 1}\t{y}\t.\t{strand}\t.\t{a}\n' for x, y in ex))
                 fo.write(f'>{t}.h{h} gene={g} haplotype={h} reads={cnt[h]} linked_sites={len(inx)}\n{hap_seq(seqs, ex, inx, h, strand)}\n')
     ds = nv['dense'] / max(1, nv['dense'] + nv['PASS'])          # 0.03-0.06 in five clean libraries, 0.32 in one with reads of another species (row 2332)
-    warn = f'; WARNING: dense blocks hold {ds:.2f} of the block sites (0.03-0.06 in clean libraries): reads of another sample or species in this library? PASS is not reliable here; see HAP_MAX_SUBS' if ds >= 0.15 else ''
+    warn = f'; WARNING: dense blocks hold {ds:.2f} of the block sites (0.03-0.06 in clean libraries): reads of another sample or species in this library? PASS is not reliable here; see HAP_MAX_SUBS' if ds >= 0.15 and nv['dense'] + nv['PASS'] >= 200 else ''   # fewer sites: a share means nothing (bundled example: 17 sites)
     return warn + f'; phased products: {len(seen)} sites in {prefix}.hap.vcf ({', '.join(f'{k} {nv[k]}' for k in ('PASS', 'dense', 'third', 'editing', 'lone'))}), {nt} transcripts by haplotype in {prefix}.hap.gtf'
 
 
