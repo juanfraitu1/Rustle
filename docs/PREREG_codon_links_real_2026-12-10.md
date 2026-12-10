@@ -121,7 +121,8 @@ miniprot 0.18 (installed for this, `~/.pixi/bin/miniprot`), the protein of one l
 transcripts) against another locus as bare sequence, default settings (`step0_bare/bare.py`).
 - Feasible for close relatives: 29 of the 156 ordered pairs give an alignment (within the alpha and within the beta
   cluster; none between the clusters or to MB / CYGB / NGB); 52 of the 55 introns placed are the target's annotated
-  coding introns; 26 of 29 pairs have every intron right (the three others miss one of HBM's two).
+  coding introns; 26 of 29 pairs have every intron right (the three others are onto HBM: one intron placed, not at
+  either of the two of HBM's open reading frame).
 - Worked example: HBB's protein places both introns of HBD exactly (2142-2270, 2493-3391 on the locus). Written as
   codon links into a graph of HBB (with transcripts) and HBD (none), the position rule carries the second intron to
   HBD and not the first (DNA graph: neither): at the first, the base after the intron differs (AGG v AGA) and seqwish
