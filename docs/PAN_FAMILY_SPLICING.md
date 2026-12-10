@@ -1,6 +1,15 @@
 # Family copies across six apes: copy ages and splicing by lineage
 
 ## Current state
+(2026-12-10) Row 2275 (`PREREG_selective_links_resplice_2026-12-10.md`). `PAN_CODON_LINKS=unaligned` (links only for
+pairs of loci without a DNA alignment record): on the 47 family graphs of this page junctions carried to the nearest
+copy 15,423 to 14,740 (all links: 7,657), silent-copy recall 0.438 to 0.398 (bar fails), precision 0.733; on two
+samples' own gene families it keeps the gain (A119b 98 of 209 relatives, HG002 112 of 212). Still not for the
+multi-copy family graphs. Re-splicing isoforms of spliced copies on silent copies without the graph
+(`bench/pan_graph/resplice.py`, minimap2 splice + miniprot): the registered rule (one source copy by matching bases)
+gives 0.492 / 0.629 against the graph's 0.739 / 0.438, precision bar fails; post hoc, the protein route from the
+graph's nearest copy gives 0.854 / 0.439. Nothing adopted.
+
 (2026-12-10) Row 2274 (`PREREG_codon_links_real_2026-12-10.md`): protein alignments written codon by codon into the
 graph (`PAN_CODON_LINKS=1`, opt-in; proteins = open reading frames of the transcripts given, score floor 80). On a
 real sample's own gene families (A119b, 60 families) the relatives the DNA graph leaves apart share a junction with
