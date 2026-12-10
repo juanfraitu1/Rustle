@@ -11,9 +11,11 @@ Every command below was run on 2026-12-10 from a fresh clone in a clean environm
 
 ```bash
 git clone https://github.com/juanfraitu1/Rustle && cd Rustle
-pixi install && pixi shell                 # minimap2 2.30, samtools, python3 with pysam (pixi.toml; https://pixi.sh)
-cargo build --release                      # Rust from https://rustup.rs; about 4 min on 72 cores, binaries in target/release/
-pixi run build-minimap2-gate               # optional: the gene-family stage is about 5x slower without it
+# pixi (https://pixi.sh) is the only thing to install first: the `full` environment of pixi.toml / pixi.lock holds the Rust
+# toolchain, a C compiler, minimap2 2.30, samtools and python3 with pysam, each at a pinned version; Cargo.lock pins the crates
+pixi install -e full && pixi shell -e full
+cargo build --release                      # about 4 min on 72 cores, binaries in target/release/
+pixi run -e full build-minimap2-gate       # optional: the gene-family stage is about 5x slower without it
 tools/rustle_pipeline.sh --help
 
 # a 15-second check on the bundled reads: three transcripts in run/test/s.final.gtf

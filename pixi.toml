@@ -10,7 +10,7 @@ platforms = ["linux-64"]
 # the shipped read mapping is minimap2 2.30 (docs/DATA.md; HG002 and sim.py use the same settings)
 minimap2 = "==2.30"
 samtools = "==1.22.1"
-mmseqs2 = "*"           # src/: one Command::new("mmseqs")
+mmseqs2 = "==18.8cc5c"   # src/: one Command::new("mmseqs"); pinned 2026-12-10 at the version every result was made with
 python = "3.12.*"
 pysam = "*"
 numpy = "*"
@@ -38,7 +38,18 @@ pyabpoa = "*"
 python-edlib = "*"
 c-compiler = "*"
 
+[feature.build.dependencies]
+# what a fresh clone needs to BUILD, so that pixi is the only thing to install first (no rustup, no system compiler):
+#   pixi run -e full cargo build --release && pixi run -e full build-minimap2-gate
+rust = "*"
+c-compiler = "*"        # the linker for cargo, and the compiler for minimap2-gate
+make = "*"
+zlib = "*"              # headers for minimap2-gate
+git = "*"               # tools/minimap2_gate/build.sh clones minimap2
+
 [environments]
+# full = the default tools + the build feature: one environment that builds and runs everything
+full = ["build"]
 bench = ["bench"]
 graph = { features = ["graph"], no-default-feature = true }
 isocon = { features = ["isocon"], no-default-feature = true }
