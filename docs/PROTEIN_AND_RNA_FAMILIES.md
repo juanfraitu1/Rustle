@@ -267,3 +267,12 @@ stage family; a locus joins the family of its best protein above the best revers
 32-406 loci, 134 of 139 judged ones to their listed parent's family, with unrelated pairs and the largest family
 within 1.06 x; recall of coding pairs rises by 0.005 on three samples only. It is an opt-in bench tool for frameless
 loci, not part of either tier and not a default.
+
+## Rows 2299 / 2300 (2026-12-10): whole frameless multi-copy families and the gene family
+The bridge skips loci that sit in a stage family. A rule for whole families was tested: a stage family in which no
+locus has a protein joins a gene family when two or more of its loci attach and 0.80 of them point to the same one
+(`docs/PREREG_family_bridge_2026-12-10.md`). On thirteen samples 26 of 767 such families join; recall, unrelated
+pairs and the largest family stay within the bars, but too few join to measure how often the tie is right, and the
+rule is not wired. Most frameless multi-copy families have no protein relative. What still separates the two tiers
+at level A (815 of 5,412 pairs) is mainly proteins under 100 amino acids (367), a frame taken from a neighbour (128)
+or lying in repeats (72), and the protein rules themselves (244).

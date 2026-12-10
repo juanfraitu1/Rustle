@@ -76,3 +76,88 @@ pairs can move on a few families. The agreement rule needs two attached loci, so
 attached locus never joins.
 
 ## Outcome
+Run 2026-12-10 (workspaces `r2299_family_bridge`, `r2300_family_bridge_confirm`; 0.5 node-hours, as estimated).
+
+### Current state
+**Candidate SHARE 0.80 (by the level A rule: 0.50 joins no more families there). F1 HOLDS, F2 HOLDS, F3 HOLDS,
+F4 FAILS (not measurable), F5 FAILS (ten families joined on 0 of 13). Bar G HOLDS. Bench script only; nothing is
+wired into the stage `bridge`; no default changed.**
+
+Development, level A (57 frameless stage families, 147 loci; floor 205): 7 families have an attached locus, 2 join
+at both shares (LCE3D / LCE3E into the LCE1 family; TTTY23 / TTTY23B into FAM197Y). Truth pairs 4,597, unrelated
+false pairs 75,795 and largest family 507 are the bridge table's, unchanged. Control joins none.
+
+Confirmation, thirteen samples, SHARE 0.80 against today's bridge table:
+| sample | frameless families | with an attached locus | joined | recall | unrelated false pairs | largest family | control joins |
+|---|---|---|---|---|---|---|---|
+| a1 | 248 | 10 | 2 | 0.855 > 0.855 | 16,899 > 16,899 | 566 > 566 | 1 |
+| hg | 78 | 3 | 1 | 0.823 > 0.823 | 7,671 > 7,671 | 492 > 492 | 1 |
+| HSA | 208 | 11 | 4 | 0.866 > 0.866 | 20,478 > 20,478 | 636 > 650 | 0 |
+| wtc1 | 16 | 5 | 1 | 0.845 > 0.845 | 10,265 > 10,265 | 446 > 446 | 1 |
+| wtc2 | 26 | 7 | 3 | 0.869 > 0.869 | 9,159 > 9,159 | 392 > 392 | 0 |
+| wtc3 | 25 | 7 | 1 | 0.826 > 0.826 | 8,305 > 8,305 | 437 > 437 | 0 |
+| GGO | 33 | 7 | 3 | 0.855 > 0.855 | 11,777 > 11,777 | 543 > 543 | 0 |
+| or | 39 | 3 | 1 | 0.764 > 0.764 | 10,623 > 10,623 | 503 > 503 | 0 |
+| kb | 20 | 6 | 2 | 0.839 > 0.839 | 8,233 > 8,233 | 464 > 464 | 0 |
+| testis | 53 | 11 | 4 | 0.703 > 0.705 | 8,881 > 8,957 | 664 > 664 | 0 |
+| adrenal | 8 | 0 | 0 | 0.890 > 0.890 | 37,035 > 37,035 | 392 > 392 | 0 |
+| cortex | 4 | 2 | 2 | 0.932 > 0.932 | 45,911 > 45,911 | 444 > 444 | 0 |
+| heart | 9 | 4 | 2 | 0.884 > 0.944 | 37,750 > 38,432 | 406 > 409 | 0 |
+- F1 (recall lower on none): HOLDS. F2 (unrelated <= 1.10 x): largest 1.018 x (heart). HOLDS. F3 (largest family
+  <= 1.10 x): largest 1.022 x (HSA). HOLDS.
+- F4: joined families with a listed parent present: 1, 1, 1 (hg, wtc1, wtc2; each in the parent's family), never 10
+  on a sample. FAILS as not measurable.
+- F5: 26 families joined over the thirteen samples (of 767 frameless), at most 4 on a sample. FAILS.
+- SHARE 0.50 (description): the same verdicts; it differs on a1 only (4 joined, 20 loci).
+- Bar G, the stage's fallback floor: today's bridge table against the two tiers, unrelated false pairs at most
+  1.057 x (testis; heart 1.021 x), largest family at most 1.056 x (HSA). B2 and B3 HOLD on all thirteen.
+- Control (reversed proteins, no floor): joins one family on a1, hg and wtc1, none on the other ten and none at
+  level A. The expectation "none on any sample" is NOT met: without the floor the agreement of two loci is not
+  enough on its own, so the floor carries part of the rule's specificity.
+
+Description (human samples, SHARE 0.50 tables, all joined families read by name; a1 has 4, not twenty):
+- By size: 2 loci 10 families, 3-5 loci 2, 6 or more 3 (those three and three more hold no annotated gene).
+- Right by name: PCDH11X / PCDH11Y into the protocadherins (a1, HSA; 8 older-paralogue pairs each), BNIP3P4 into
+  BNIP3 / BNIP3L (hg; pseudogene and parent), RHEBP1 / RHEBP2 into the Ras-like GTPase family of about 100 genes
+  (wtc1, wtc2; RHEB is one of them; pseudogene and parent 2 pairs, 190-198 pairs with no listed relation), the
+  level A pairs LCE3D / LCE3E and TTTY23 / TTTY23B.
+- Not right by name: FGF7P3 into a family of SLC48A1 / ZNF846 (wtc2). Unjudged: IFITM1-3 and the families without
+  an annotated gene.
+- New gene pairs by relation over the six human samples: no listed relation 393, older paralogue 16, pseudogene and
+  parent 6.
+- Mouse heart: one family of 3 loci joins the largest gene family (406 loci) and alone moves recall from 0.884 to
+  0.944 and unrelated pairs by +682: three loci that belong to that family by the truth but have no protein unit.
+  One family, not looked at further.
+- Still unbridged at level A after the bridge and this rule: 815 of 5,412 truth pairs. By row 2284's causes: a
+  protein under 100 amino acids 367, the locus's protein is a neighbour's 128, under the score floor 119, open frame
+  inside repeats 72, similar positions under 50 % 53, cover under 35 % 36, apart after clustering 36, single exon 4.
+  The ten pairs the bridge found were all short-protein pairs (DEFA, CCL, KRTAP12, CARD16 / CASP1, SCYGR).
+  Pairs alike only on nucleotides (0.60-0.80 identity by exact alignment, row 2295 post hoc): 243, not addressed.
+
+### In plain words
+- Can a multi-copy family without proteins be tied to the gene family it came from? Rarely. Of 767 such families on
+  the thirteen samples 26 join (3 %); nine in ten have no locus that any protein reaches, because most are
+  non-coding RNA or unannotated families with no protein relative.
+- How often is the tie right? Where it can be read by name it is mostly right (protocadherin X / Y, BNIP3P4, RHEB
+  pseudogenes, LCE3; one wrong of nine named), but only three joined families have a listed parent, so it is not
+  measured, and the control joins a family on three samples when the floor is taken away.
+- What is still not bridged between nucleotides and protein: proteins under 100 amino acids (the largest class by
+  far), loci whose frame is a neighbour's or lies in repeats, pairs with a protein on both genes that the protein
+  rules keep apart, and pairs alike only on nucleotides at 60-80 % identity.
+
+### Three sentences for the advisor page (not put on the page by this row)
+A translated search places single transcribed loci without a reading frame into their parent's gene family, right
+in 19 of 20 judged cases, and is an opt-in stage. Extending it to whole multi-copy families without proteins adds
+almost nothing: 26 of 767 such families join on thirteen samples, because most have no protein relative at all.
+What separates the nucleotide tier from the protein tier today is mainly proteins shorter than 100 amino acids,
+not missing frames.
+
+### Predictions
+Level A 5-15 families joined: WRONG (2). Candidate 0.50: WRONG (0.80 by the rule). F1, F2, F3 hold: right. F4 fails
+as not measurable: right. F5 fails: right (I allowed up to three samples with ten; none). G holds: right. Control
+joins none: WRONG on three samples.
+
+### Recommendation
+Leave the family rule in the bench script and do not wire it. Keep the stage `bridge` as it is (its fallback floor
+now has its bars). The next question worth a row is the frame call itself (annotated proteins against open frames
+of 100 amino acids), since 567 of the 815 unbridged pairs trace to it.
