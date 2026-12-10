@@ -109,3 +109,10 @@ no growth of the largest family and at most 6 % more unrelated pairs. It does no
 Keep `protein_bridge.py` as an opt-in bench tool for placing pseudogenes and other frameless loci in a gene family;
 do not make it a default and do not count it toward recall. If it is to be wired into the pipeline, first require a
 floor when no reversed protein aligns (heart) and read the attached loci of one sample by hand.
+
+### Wired as an opt-in stage (user, 2026-12-10)
+`tools/rustle_pipeline.sh bridge --bam B --fasta G --out PREFIX` (after `families` and `proteins`; never part of
+`all`) writes `PREFIX.bridge.copies.tsv` = the gene-family table plus the attached loci, cover 0.35. On level A the
+stage's table equals row 2296's. One change against the rule that was tested, NOT confirmed on the samples: when no
+reversed protein reaches the cover, the floor is the best reversed score at any cover (mouse heart: floor 0 -> 125,
+attached 82 -> 80). No default changed; no other product is written or altered.

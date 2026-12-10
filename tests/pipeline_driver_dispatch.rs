@@ -946,3 +946,18 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     assert!(rc == Some(0) && l.contains("run.gtf") && !l.contains("fam.loci"), "no layered assembly, no families: {rc:?} {l}");
     assert_eq!(run(&["gtf"]).0, Some(2), "no BAM");
 }
+
+/// Opt-in `bridge` (register 2297): refuses without the gene-family tables of `proteins`.
+#[test]
+fn bridge_needs_the_gene_family_tables() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("bridge");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let script = format!(
+        "set -euo pipefail\nOUT={}; FASTA=g.fa; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_bridge\n",
+        dir.join("run").display(),
+        function_block("stage_bridge")
+    );
+    let o = std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("bridge needs the gene-family tables"), "{:?}", o);
+}

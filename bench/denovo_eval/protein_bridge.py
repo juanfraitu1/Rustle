@@ -13,6 +13,8 @@
 Bare locus = a gene_id of PROT.gtf with no transcript holding a protein unit and no row in the stage table.
 Link = the best-scoring protein on any transcript of the bare locus (transcript strand), aligned over COVER of the
 protein or more, with a score above the floor = the best score any REVERSED protein reaches under the same rule.
+Added after row 2297 and not tested on the samples: when no reversed protein reaches COVER, the floor is the best
+reversed score at any cover (row 2297 ran mouse heart with a floor of 0).
 The bare locus gets one row in the family of that protein's unit; nothing else in the union table changes."""
 import sys, os, csv, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -61,16 +63,18 @@ def prep(gtf, pf, stage, out):
     print(f'loci {len({v[0] for v in T.values()})}, bare {len(B)} ({len(keep)} transcripts), proteins {n}')
 
 def best_links(paf_lines, T, cover):                            # -> {bare gene: (score, protein)}, floor
-    real = {}; floor = 0
+    real = {}; floor = low = 0
     for l in paf_lines:
         f = l.rstrip('\n').split('\t')
         if len(f) < 12 or f[5] not in T: continue
         g, _, strand, _ = T[f[5]]
         if strand in '+-' and f[4] != '+': continue             # transcripts are in their own orientation
+        sc = next((int(x[5:]) for x in f[12:] if x.startswith('AS:i:')), 0); rev = f[0].startswith(REV)
+        if rev: low = max(low, sc)
         if (int(f[3]) - int(f[2])) / int(f[1]) < cover: continue
-        sc = next((int(x[5:]) for x in f[12:] if x.startswith('AS:i:')), 0)
-        if f[0].startswith(REV): floor = max(floor, sc)
+        if rev: floor = max(floor, sc)
         elif sc > real.get(g, (0, ''))[0]: real[g] = (sc, f[0])
+    floor = floor or low                                        # no reversed protein over the cover: the best reversed score at any cover
     return {g: v for g, v in real.items() if v[0] > floor}, floor
 
 def table(gtf, pf, union, paf, cover, out):
@@ -139,6 +143,7 @@ def selftest():
            'rev_q\t200\t0\t120\t+\tn1\t500\t0\t360\t30\t120\t0\tAS:i:310']
     L, floor = best_links(paf, T, 0.5); assert floor == 310 and L == {'B': (400, 'q')}, (L, floor)
     assert best_links(paf, T, 0.25)[0] == {'B': (900, 'q')}
+    assert best_links(paf[:4] + ['rev_q\t200\t0\t40\t+\tn1\t500\t0\t120\t30\t40\t0\tAS:i:350'], T, 0.5) == ({'B': (400, 'q')}, 350)   # fallback floor
     R = {f's{i}': {'union': (1000, 500, 10, 50, 0, 0), 'c': (1000, 506, 11, 50, 18, 20)} for i in range(8)}
     assert bars(R, 'c')[0] == dict(B1=True, B2=True, B3=True, B4=True)
     R['s0']['c'] = (1000, 499, 12, 60, 10, 20); assert bars(R, 'c')[0] == dict(B1=False, B2=False, B3=False, B4=False)

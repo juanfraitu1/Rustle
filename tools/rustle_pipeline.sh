@@ -152,6 +152,8 @@
 #             are read again on MERGED gene models (the genes of both assemblies, overlapping spans joined), family loci
 #             of either left out -> PREFIX.hapcompare.tsv, .log, .models.gtf, .A.hap.*, .B.hap.*. Between replicates the
 #             differential test calls at most 26 per 100,000 tests. Two individuals of two tissues stay confounded.
+#   bridge    OPT-IN, named only (registers 2295-2297): PREFIX.bridge.copies.tsv = the gene-family table plus loci without a protein of their
+#             own (pseudogenes), each in the family of the best protein aligned to its transcripts (miniprot); needs `proteins`; no other product changes
 #   proteins  OPT-IN (register 2123); in `all` only with RUSTLE_STRICT_FAMILIES=1 (user 2026-12-06, rows 2170-2175): RNA to protein continuity. Every transcript keeps its id and gets its
 #             coding region as CDS lines and a `frame_source` (annotated = ORFanage from --gff; for family transcripts
 #             else sibling = miniprot of the family's annotated proteins, else open_frame, else none)
@@ -2450,6 +2452,23 @@ stage_hapcompare() {
   } > "$OUT.hapcompare.log" 2>&1 || { rm -rf "$OUT".hapcompare.[AB].hap.d "$OUT".hapcompare.[AB].hap.*.tmp; echo "[rustle_pipeline] hapcompare failed (see $OUT.hapcompare.log); no other product is affected" >&2; exit 1; }
   say "hapcompare ($mode): $(tail -1 "$OUT.hapcompare.log") -> $OUT.hapcompare.tsv"
 }
+# bridge: OPT-IN, named only (registers 2295-2297, never part of `all`). Loci with no protein of their own and no stage family join the
+# gene family of the best protein that aligns to their transcripts (miniprot -S; floor = the best reversed protein). A NEW table; no other product changes.
+stage_bridge() {
+  local B=$RP_DRIVER_DIR/../bench py=${RUSTLE_PYTHON:-python3} p=$OUT.proteins t
+  [ -s "$p.gtf" ] && [ -s "$p.pf.units.tsv" ] && [ -s "$p.pf.all.tsv" ] && [ -s "$p.pf.faa" ] && [ -s "$p.pf.union.copies.tsv" ] && [ -s "$OUT.fam.copies.tsv" ] \
+    || { echo "[rustle_pipeline] bridge needs the gene-family tables $p.gtf, $p.pf.* and $OUT.fam.copies.tsv (run families and proteins first)" >&2; exit 2; }
+  [ -s "$FASTA" ] || { echo "[rustle_pipeline] bridge needs --fasta" >&2; exit 2; }
+  for t in gffread miniprot; do command -v "$t" >/dev/null || { echo "[rustle_pipeline] bridge needs $t on PATH" >&2; exit 2; }; done
+  { "$py" "$B/denovo_eval/protein_bridge.py" prep "$p.gtf" "$p.pf" "$OUT.fam.copies.tsv" "$OUT.bridge" \
+    && gffread -w "$OUT.bridge.bare.fa" -g "$FASTA" "$OUT.bridge.bare.gtf" && miniprot -S -t "${THREADS:-4}" "$OUT.bridge.bare.fa" "$OUT.bridge.query.faa" > "$OUT.bridge.paf" \
+    && "$py" "$B/denovo_eval/protein_bridge.py" table "$p.gtf" "$p.pf" "$p.pf.union.copies.tsv" "$OUT.bridge.paf" 0.35 "$OUT.bridge.copies.tsv.tmp" \
+    && mv "$OUT.bridge.copies.tsv.tmp" "$OUT.bridge.copies.tsv"; } > "$OUT.bridge.log" 2>&1 \
+    || { rm -f "$OUT".bridge.bare.* "$OUT.bridge.query.faa" "$OUT.bridge.copies.tsv.tmp"; echo "[rustle_pipeline] bridge failed (see $OUT.bridge.log); no other product is affected" >&2; exit 1; }
+  rm -f "$OUT".bridge.bare.* "$OUT.bridge.query.faa"
+  say "bridge: $(tail -1 "$OUT.bridge.log") -> $OUT.bridge.copies.tsv"
+}
+
 stage_proteins() {
   local gtf=$OUT.o2.gtf t open=; export PF_ALIGN; PF_ALIGN=$(pf_align)
   # isoform-only layer, DEFAULT without --gff (user 2026-12-07): the longest open frame of EVERY transcript; RUSTLE_PROTEINS_OPEN_ALL=0 = family transcripts only (row 2173)
@@ -3217,7 +3236,7 @@ case "$STAGE" in
       if [ "${RP_ONELOCI_SIDE:-0}" = 1 ] && [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" = 0 ] && [ "${RUSTLE_ENDS_PARALLEL:-1}" != 0 ] && [ -s "$OUT.gtf" ] && ln -f "$OUT.gtf" "$OUT.gtf.pre" 2>/dev/null; then
         ( stage_ends ) & RP_ENDS_PID=$!; stage_oneloci; [ -z "$RP_ENDS_PID" ] || wait "$RP_ENDS_PID"; rm -f "$OUT.gtf.pre"
       else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
-  assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; proteins) stage_proteins;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
+  assign) stage_assign;; o2) stage_o2;; o2bench) stage_o2bench;; members) stage_members;; proteins) stage_proteins;; bridge) stage_bridge;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;
   # --legacy-catalog: `assign` reads the legacy catalog, so `all` builds it; --candidates: `all` runs the (opt-in) candidates stage
