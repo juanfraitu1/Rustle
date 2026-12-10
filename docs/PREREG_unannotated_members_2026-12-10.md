@@ -74,3 +74,9 @@ U1 fails: not a use. No default changes either way.
 ## Not reopened
 Silent copies, carried junctions as gene models, the five closed evidence lines for candidate rows, graph recruiting
 (rows 2103, 2198, 2221), identity thresholds for candidates.
+
+## Amendment 1 (2026-12-10, before any table of the six runs; found in the plumbing test on WTC11 r1, a sample outside the test)
+The baseline as first written was unfair in the leave-one-out test: minimap2 keeps a secondary only above 0.8 of the
+best score, so behind a gene's own transcript its relatives were dropped (761 of 14,526 loci had any other gene), and
+the other genes it did report were mostly genes lying on the same locus (read-through, shared exons), not relatives.
+Changed: `-p 0.1 -N 50`, and a gene whose span overlaps the locus is not a baseline answer. Nothing else changes.
