@@ -35,7 +35,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`copy_assignment_definition.md`](copy_assignment_definition.md) | Copy assignment (O2): definition, decision rule, abstention, certificate | 2026-11-18 | register ×1 |
 | [`seeded_family_definition.md`](seeded_family_definition.md) | The seeded multi-copy family: definition, properties, certificate | 2026-11-08 | — |
 
-## Open studies and current handoff (694)
+## Open studies and current handoff (695)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
@@ -52,6 +52,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 | [`PREREG_family_bridge_2026-12-10.md`](PREREG_family_bridge_2026-12-10.md) | Rows 2299 / 2300: a whole multi-copy family of frameless loci joins a gene family through the translated search | 2026-12-10 | register ×1, memory ×1 |
 | [`PREREG_frames_confirm_2026-12-10.md`](PREREG_frames_confirm_2026-12-10.md) | Row 2321: annotated reading frames under today's link rule, confirmation on gorilla and mouse | 2026-12-10 | register ×1, memory ×1 |
 | [`PREREG_guided_graph_2026-12-10.md`](PREREG_guided_graph_2026-12-10.md) | PREREG r2327: guided mode, read support on the guide's own paths (2026-12-10) | 2026-12-10 | register ×1, memory ×1 |
+| [`PREREG_guided_near_2026-12-10.md`](PREREG_guided_near_2026-12-10.md) | PREREG r2328: guided mode, the junction gate of StringTie -G (2026-12-10) | uncommitted | register ×1 |
 | [`PREREG_hap_graph_2026-12-10.md`](PREREG_hap_graph_2026-12-10.md) | PREREG row 2304: haplotype-aware family graphs, HG002 first (2026-12-10) | 2026-12-10 | register ×1, memory ×1 |
 | [`PREREG_hap_prize_2026-12-10.md`](PREREG_hap_prize_2026-12-10.md) | PREREG row 2305: where can haplotype information help assignment (HG002, the graphs of row 2304) (2026-12-10) | 2026-12-10 | register ×1, memory ×1 |
 | [`PREREG_junction_share_isoform_proteins_2026-12-10.md`](PREREG_junction_share_isoform_proteins_2026-12-10.md) | Rows 2280, 2281: junction share as a tier test; every isoform's protein against one per locus | 2026-12-10 | register ×1, memory ×1 |

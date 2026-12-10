@@ -25,7 +25,9 @@ duplicon source (V2 FAIL): see `docs/archive/2026-11/LEDGER_O1.md:4038 (PREREG_s
 
 **Top-level module, not a family module:** `guide` (src/guide.rs, 2026-11-10) — OPT-IN: guided mode, `utilities guide`
 (driver `assemble --guide ANNOT.gtf` or stage `guided` -> `PREFIX.guided.gtf`). A guide GTF applied to a finished de novo
-assembly (register 1622, rule G1d): guide chains with a full-chain primary alignment are added; with opt-in
+assembly (register 1622, rule G1d): guide chains with a full-chain primary alignment are added, and since 2026-12-10 (register
+2328, default; `RUSTLE_GUIDE_JUNCTIONS=0` = off) guide chains whose every intron is in a primary read and that a primary read fits
+(`guide::gated`); with opt-in
 `RUSTLE_GUIDE_PARTIAL=1` (register 2327) also guide chains that a primary read fits alone (`guide::fits`); de novo chains the guide
 explains are dropped; a chain with a new intron beside guide introns needs 10 reads, any other chain outside the guide 3
 (user-adopted floor, 2026-11-10; not tested on HG002). The de novo `PREFIX.gtf` and every later stage are unchanged.

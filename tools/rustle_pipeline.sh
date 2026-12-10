@@ -465,6 +465,9 @@
 #   RUSTLE_GUIDE_PARTIAL=1 (opt-in, register 2327 Amendment 2; unset = off): a guide transcript without a full-chain read is also
 #   added when a primary read fits it and no other path (a contiguous run of its introns, ends within 10 bases of its exons; paths =
 #   guide chains + assembled chains the guide does not explain); tagged guide "partial". Simulated mouse reads: 700 added, 646 expressed.
+#   DEFAULT since 2026-12-10 (user, register 2328 Amendment 1; RUSTLE_GUIDE_JUNCTIONS=0 = the product before): a guide transcript
+#   without a full-chain read is also added when every one of its introns is in a primary read and a primary read fits it (the gate
+#   of StringTie -G plus a fitting read); tagged guide "junctions". Human quarter sample: 18,332 added, 4,769 confirmed by held-back reads.
 #   the BAM. --contig NAME[,NAME...] (assemble) assembles those contigs only, copy_assign --region NAME:0-LEN (--regions FILE for
 #   several) with LEN from FASTA.fai, in place of --genome-wide: the products equal the genome-wide run's on that contig (docs/archive/2026-09/CONTAINER_HEADROOM_2026-09-30.md) and it
 #   makes a pool comparison on one contig a matter of minutes; the families, assign and flag stages read whatever assembly is there.

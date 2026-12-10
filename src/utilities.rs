@@ -2152,11 +2152,21 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
     // RUSTLE_GUIDE_PARTIAL=1 (register 2327, Amendment 2; unset = off): per contig the paths a read can fit = guide chains
     // and assembled chains the guide does not explain; (strand, chain, from the guide)
     let partial = rustle::env_on("RUSTLE_GUIDE_PARTIAL");
+    // DEFAULT since 2026-12-10 (user, register 2328; RUSTLE_GUIDE_JUNCTIONS=0 = the product before): a guide chain is also
+    // added when every intron of it is in a primary read and a primary read fits it (`guide::gated`); it needs the guide
+    // chains as paths, not the assembled ones
+    let junctions = match rustle::env_opt::<u8>("RUSTLE_GUIDE_JUNCTIONS") {
+        None | Some(1) => true,
+        Some(0) => false,
+        Some(v) => anyhow::bail!("RUSTLE_GUIDE_JUNCTIONS={v} must be 0 or 1"),
+    };
     let mut paths: HashMap<String, Vec<(char, Chain, bool)>> = HashMap::new();
-    if partial {
+    if partial || junctions {
         for (c, s) in sets.keys() {
             paths.entry(c.clone()).or_default().extend(sets[&(c.clone(), *s)].chains.iter().map(|ch| (*s, ch.clone(), true)));
         }
+    }
+    if partial {
         for e in tx.values() {
             let ch = chain(&e.1);
             let g = sets.get(&(e.3.to_string(), e.4));
@@ -2170,10 +2180,13 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
         }
     }
     // one reader per guide contig, through the .bai: the pass is bgzf-bound, so contigs in parallel are the speedup
-    let count = |c: &String, w: &HashMap<Chain, u32>| -> Result<(HashMap<Chain, u32>, Vec<u32>)> {
+    type Counted = (HashMap<Chain, u32>, Vec<u32>, Vec<u32>, std::collections::HashSet<(i64, i64)>);
+    let count = |c: &String, w: &HashMap<Chain, u32>| -> Result<Counted> {
         let mut w = w.clone();
         let pp: &[(char, Chain, bool)] = paths.get(c).map_or(&[], |v| v.as_slice());
         let mut uniq = vec![0u32; pp.len()]; // primary reads that fit this path and no other
+        let mut fit = vec![0u32; pp.len()]; // primary reads that fit this path
+        let mut seen = std::collections::HashSet::new(); // introns of the paths that a primary read has
         let mut by: HashMap<(i64, i64), Vec<(usize, usize)>> = HashMap::new();
         for (i, p) in pp.iter().enumerate() {
             for (j, x) in p.1.iter().enumerate() {
@@ -2183,9 +2196,9 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
         let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
         let header = reader.read_header()?;
         if header.reference_sequences().get_index_of(c.as_bytes()).is_none() {
-            return Ok((w, uniq)); // a guide contig the BAM lacks (alt, patch, chrM) has no alignments
+            return Ok((w, uniq, fit, seen)); // a guide contig the BAM lacks (alt, patch, chrM) has no alignments
         }
-        let Some(id) = rustle::bam::seek_to_contig(&mut reader, &header, bam, c)? else { return Ok((w, uniq)) };
+        let Some(id) = rustle::bam::seek_to_contig(&mut reader, &header, bam, c)? else { return Ok((w, uniq, fit, seen)) };
         for r in reader.records() {
             let r = r.with_context(|| format!("guide: read {bam}"))?;
             if r.reference_sequence_id().transpose()? != Some(id) {
@@ -2213,26 +2226,38 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
             if let Some(n) = w.get_mut(&ch) {
                 *n += 1;
             }
+            if junctions {
+                seen.extend(ch.iter().filter(|x| by.contains_key(x)));
+            }
             if let Some(cand) = ch.first().and_then(|x| by.get(x)) {
-                let mut hit = cand.iter().filter(|&&(i, j)| rustle::guide::fits(&pp[i].1, j, &ch, st0, p));
-                if let (Some(&(i, _)), None) = (hit.next(), hit.next()) {
+                let hit: Vec<usize> = cand.iter().filter(|&&(i, j)| rustle::guide::fits(&pp[i].1, j, &ch, st0, p)).map(|&(i, _)| i).collect();
+                for &i in &hit {
+                    fit[i] += 1;
+                }
+                if let [i] = hit[..] {
                     uniq[i] += 1;
                 }
             }
         }
-        Ok((w, uniq))
+        Ok((w, uniq, fit, seen))
     };
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
-    let counted: Vec<(String, Result<(HashMap<Chain, u32>, Vec<u32>)>)> = pool.install(|| {
+    let counted: Vec<(String, Result<Counted>)> = pool.install(|| {
         use rayon::prelude::*;
         want.par_iter().map(|(c, w)| (c.clone(), count(c, w))).collect()
     });
     let mut want: HashMap<String, HashMap<Chain, u32>> = HashMap::new();
     let mut fit1: HashMap<(&str, char, &Chain), u32> = HashMap::new(); // guide chain -> reads that fit it alone
+    let mut fitj: HashMap<(&str, char, &Chain), u32> = HashMap::new(); // guide chain that passes the junction gate -> reads that fit it
     for (c, w) in counted {
-        let (w, uniq) = w?;
+        let (w, uniq, fit, seen) = w?;
         if let Some((cs, pp)) = paths.get_key_value(&c) {
-            fit1.extend(pp.iter().zip(uniq).filter(|(p, n)| p.2 && *n > 0).map(|(p, n)| ((cs.as_str(), p.0, &p.1), n)));
+            if partial {
+                fit1.extend(pp.iter().zip(uniq).filter(|(p, n)| p.2 && *n > 0).map(|(p, n)| ((cs.as_str(), p.0, &p.1), n)));
+            }
+            if junctions {
+                fitj.extend(pp.iter().zip(fit).filter(|(p, n)| p.2 && rustle::guide::gated(&p.1, &seen, *n)).map(|(p, n)| ((cs.as_str(), p.0, &p.1), n)));
+            }
         }
         want.insert(c, w);
     }
@@ -2259,18 +2284,24 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
             }
         }
     }
-    let (mut added, mut added_partial) = (0u64, 0u64);
+    let (mut added, mut added_partial, mut added_junctions) = (0u64, 0u64, 0u64);
     let mut done: std::collections::HashSet<(&str, char, Chain)> = std::collections::HashSet::new();
     for (t, c, s, ex) in &gtx {
         let ch = chain(ex);
         let full = want.get(c).and_then(|m| m.get(&ch)).copied().unwrap_or(0);
-        let n = if full > 0 { full } else { fit1.get(&(c.as_str(), *s, &ch)).copied().unwrap_or(0) };
-        if n == 0 || best.contains_key(&(c.as_str(), *s, ch.clone())) || !done.insert((c.as_str(), *s, ch)) {
+        let key = (c.as_str(), *s, &ch);
+        let (n, how) = match (full, fit1.get(&key), fitj.get(&key)) {
+            (1.., _, _) => (full, "rescued"),
+            (_, Some(&n), _) => (n, "partial"),
+            (_, _, Some(&n)) => (n, "junctions"),
+            _ => continue,
+        };
+        if best.contains_key(&(c.as_str(), *s, ch.clone())) || !done.insert((c.as_str(), *s, ch)) {
             continue;
         }
         added += 1;
-        added_partial += u64::from(full == 0);
-        let how = if full > 0 { "rescued" } else { "partial" };
+        added_partial += u64::from(how == "partial");
+        added_junctions += u64::from(how == "junctions");
         let a = format!("gene_id \"{t}\"; transcript_id \"{t}\"; reads \"{n}\"; guide \"{how}\";");
         writeln!(w, "{c}\tguide\ttranscript\t{}\t{}\t.\t{s}\t.\t{a}", ex[0].0 + 1, ex[ex.len() - 1].1)?;
         for (x, y) in ex {
@@ -2278,6 +2309,13 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
         }
     }
     w.flush()?;
-    eprintln!("[guide] de novo models {}: {tally:?}; guide transcripts added {added} (full-chain primary alignments, chain not assembled{})", order.len(), if partial { format!("; {added_partial} of them by RUSTLE_GUIDE_PARTIAL=1: no full-chain read, reads that fit no other path") } else { String::new() });
+    let mut note = String::new();
+    if partial {
+        note += &format!("; {added_partial} of them by RUSTLE_GUIDE_PARTIAL=1: no full-chain read, reads that fit no other path");
+    }
+    if junctions {
+        note += &format!("; {added_junctions} of them by the junction gate (RUSTLE_GUIDE_JUNCTIONS=0 = off): no full-chain read, every intron in a read and a read that fits");
+    }
+    eprintln!("[guide] de novo models {}: {tally:?}; guide transcripts added {added} (full-chain primary alignments, chain not assembled{note})", order.len());
     Ok(())
 }
