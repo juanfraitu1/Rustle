@@ -247,6 +247,16 @@ Honest limits: pair counts grow with the square of family size, so one array can
 figure also without the largest family. HG002 was not blind in rows 2119 and 2131. Open, my call to make: which
 headline to quote, and whether the 0.99 seeding stays.
 
+### N27. "Can the tool be used for differential splicing or differential isoform usage?" (rows 2307-2310, 2323; `docs/PREREG_differential_usage_2026-12-10.md`; 2026-12-10)
+- **What Rustle supplies:** one transcript set for all samples (pooled assembly, `all --bam a.bam,b.bam --samples A,B`), a transcript x sample count table, and junction counts per sample on that set (`psi_bunches.py --introns`, with the range tied reads allow). All ran at today's defaults without a repair.
+- **What it does not supply:** the test. That comes from a replicate model. rMATS's model is called as a program; satuRn's is written out in `bench/dtu/usage_test.py` and gives the package's numbers.
+- **Junction level holds.** Four ENCODE libraries, two donors x lung / right atrium: 2,536 junction units differ between the tissues, 43 when the labels are swapped (0.0365 against 0.00062 of 69,509). A test without replicate variance (Fisher on summed counts) calls 350 on the swapped labels.
+- **Multi-copy families:** all 43 tissue calls inside families stay when tied reads are counted the other way.
+- **Transcript level is not shown.** satuRn made no call at all with two libraries a side: its empirical-null step removes them. Without that step there are 66 calls (0 on swapped labels), but that rule was chosen afterwards and it fails on one split of the WTC11 replicates. Do not quote the 66.
+- **The counts are a weak point.** Rustle splits a read evenly over the transcripts it fits; against Oarfish's EM the correlation is 0.78-0.86 and 9-14 % of transcripts differ by more than 0.1 of their gene.
+- **Limits to say:** two donors per tissue is the smallest design with a variance; no truth for the tissue calls; donor = individual, sex, batch and depth together (845 junction calls).
+- **Next, if he wants it:** more replicates per condition (the transcript level needs them), and an EM in place of the 1/k split.
+
 ### Not answered yet (say so)
 1. (answered 2026-11-25: the `ms` pool did not confirm, N2.) 2. Alleles against copies without the individual's genome. 3. The 15% of recurrent sequences in neither haplotype; X:62.25 Mb on KB3781. 4. Labels on real samples (no truth). 5. A sample that lacks or gains a copy, on planted reads. (On real data, gains: N20, HG002 only.) 6. Strongly supported non-canonical junctions (GOLGA6L2 / GOLGA8Q). 7. Member discovery on real data (0.23 pair precision).
 
