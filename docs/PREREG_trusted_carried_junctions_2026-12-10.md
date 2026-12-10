@@ -163,6 +163,20 @@ Ceilings first: gene families 0.729 / 0.686 / 0.757 (heart / cortex / adrenal), 
   NOT built. The rule is closed in the register as "holds in development on HG002, fails the hold on WTC11, not
   confirmed on mouse (too few junctions)".
 
+### Checked after the run: strain and selection (2026-12-10)
+- Strain. The goal says "mouse tissues of one strain". Checked on ENCODE after the run: heart (ENCSR938RPH),
+  cortex (ENCSR862DMK) and adrenal (ENCSR852HRM) are all B6CASTF1/J (F1 of C57BL/6J x CAST/EiJ, adult, 2 months);
+  the testis truth sample (ENCSR001WAO) is C57 (C57BL/6). So the three tissues are one strain, the truth sample is
+  NOT that strain: it shares one of their two haplotypes, and it is the strain of the reference genome. "One genome"
+  in the sentences above therefore means "truth sample and reference of one strain, tissues half that strain", closer
+  than the human set (two individuals on a third individual's genome) but not the same animal or strain. The
+  pre-registration did not check this; it was taken from the goal.
+- Selection. The goal fixes "selection and counts before any graph is built": that held (jobs 4592881 and 4592887
+  ended before commit 3972c26b; the first mouse graph was built by job 4592899 after it). Within that, the family
+  table was chosen in two steps (multi-copy, then gene families after 7 / 8 / 4 targets were seen). That second step
+  cannot be undone; both selections are scored and tabled above in full, both are under 50 targets in every tissue,
+  and both give the same verdict (description, not confirmed), so no result depends on which table is called primary.
+
 ### Predictions against the outcome
 - "R1 FAILS, precision 0.50-0.62": WRONG, it holds at 0.848 (hold 0.615, inside my 0.45-0.65). Graph on the same
   truth 0.38-0.44: right (0.392). Untrusted 0.15-0.30: right (0.211).
