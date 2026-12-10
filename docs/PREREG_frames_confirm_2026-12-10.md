@@ -70,3 +70,63 @@ are few (under 30 per sample) and mostly clustering. iso differs from row 2240's
 Estimate 1.8 node-hours (21 stage runs, three at a time, then scoring); the job is limited to 3.5 hours (twice).
 
 ## Outcome
+Run 2026-12-10 (workspace `r2321_frames_confirm`, job 4595700; about 0.7 node-hours against 1.8 estimated; all 21
+stage runs finished, the mouse GTF was read without conversion).
+
+### Current state
+**P1 HOLDS (7 of 7 samples, lower on none). P2 FAILS (mouse testis 1.47 x). P3 HOLDS.** By the rule registered
+above, a failed P2 closes the row: NO patch is prepared and no default changes.
+
+| sample | recall open frames > candidate | truth pairs found (gained / lost) | unrelated false pairs | largest family | protein units under 100 aa |
+|---|---|---|---|---|---|
+| GGO | 0.854 > 0.869 | 1,183 > 1,203 (28 / 8) | 12,452 > 12,364 | 539 > 535 | 0 > 797 |
+| or | 0.763 > 0.791 | 657 > 681 (28 / 4) | 10,087 > 10,249 | 495 > 491 | 0 > 670 |
+| kb | 0.837 > 0.862 | 401 > 413 (14 / 2) | 8,102 > 8,208 | 458 > 458 | 0 > 538 |
+| testis | 0.702 > 0.729 | 8,445 > 8,766 (321 / 0) | 8,401 > 12,363 (1.47 x) | 658 > 665 | 0 > 891 |
+| adrenal | 0.889 > 0.915 | 1,508 > 1,552 (44 / 0) | 36,767 > 38,055 (1.04 x) | 390 > 413 | 0 > 408 |
+| cortex | 0.932 > 0.968 | 1,578 > 1,639 (61 / 0) | 45,847 > 46,799 (1.02 x) | 441 > 461 | 0 > 376 |
+| heart | 0.857 > 0.916 | 1,296 > 1,386 (90 / 0) | 36,987 > 38,535 (1.04 x) | 402 > 418 | 0 > 363 |
+
+Gained pairs by cause (586 over the seven samples): protein under 100 amino acids 431; no protein before, annotated
+protein of 100 or more 78; another frame than the open frame 43; same proteins 34 (testis only).
+Lost pairs (14, gorilla only): all at the link (the annotated proteins of the two genes do not pass the link rule
+where the open frames did; LOC zinc-finger genes, ZNF487-ZNF778); none at the frame, none at clustering.
+
+Described, not judged, `--gff` as the driver runs it today (blastp, old rule): recall lower than open frames on
+three samples (GGO 0.848, or 0.748, testis 0.696), unrelated pairs 0.15 to 0.93 x. The same picture as on human.
+
+Check against row 2240's stored tables: the open-frame arm finds the same number of truth pairs on all seven; the
+pairs are identical on six and differ by 2 on GGO (under the five that call for tracing). On the three gorilla
+samples the table has a different number of rows (GGO 18,330 v 17,718; or 16,859 v 16,931; kb 14,304 v 14,374), on
+the four mouse samples the same number.
+
+### The failed bar, described (nothing changed after looking)
+Mouse testis gains 3,962 unrelated pairs. By the scorer's name classes they are zinc-finger genes: Zfp pairs 1,066 >
+2,158 and Gm / Zfp pairs 319 > 1,756 (5,535 new false pairs before the recount, 144 gone; the top genes each gain
+128). With annotated frames more zinc-finger genes get a protein and join one large zinc-finger family; the truth
+does not list those pairs as related. Whether they are relatives the truth lacks is not checked.
+
+### In plain words
+- Do annotated frames help outside human? Yes, on every sample: +0.015 to +0.059 recall, 14 to 321 pairs more.
+- From what? Three quarters of the gain are proteins shorter than 100 amino acids, which open frames cannot call.
+- At what cost? None on six samples. On mouse testis the unrelated pairs rise by half, in the zinc-finger genes, and
+  that fails the registered bar.
+- What is still missed afterwards: 0.03 to 0.27 of the truth pairs (cortex 54 of 1,693; testis 3,264 of 12,030; or
+  180 of 861). Their causes are not classed outside level A.
+
+### Three sentences for the advisor page (not put on the page by this row)
+With an annotation, reading frames taken from it find 1 to 6 % more of the related gene pairs than open frames alone,
+on human, gorilla and mouse, mostly through proteins shorter than 100 amino acids. On one mouse sample this also
+adds many zinc-finger pairs the truth does not list, so it failed its pre-set bar and is not a default. Without an
+annotation nothing changes.
+
+### Predictions
+P1 holds narrowly (5 of 7): right verdict, wrong size (7 of 7; mouse gains most). P2 holds: WRONG (testis). P3
+holds: right. Lost pairs few and mostly clustering: few is right (14), the place is WRONG (all at the link). The
+open-frame arm differs from row 2240 by a few pairs: right (2 pairs on one sample).
+
+### Recommendation
+Closed as registered: no patch, `--gff` keeps its behaviour, no default changed. What remains true and usable: with
+an annotation, `PF_ALIGN=sw RUSTLE_PROTEINS_OPEN_ALL=1` is the better opt-in setting on thirteen samples but one,
+and the driver's `--gff` path still links by the rule before 2026-12-09 (stated in the status section). Reopening
+would need a new row with a treatment of the zinc-finger family stated beforehand; that is the user's call.

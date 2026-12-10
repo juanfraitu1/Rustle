@@ -330,3 +330,10 @@ gain); it rests on a post hoc result on human samples and needs a registered con
 Two traps for anyone repeating this: `annot_dl/refseq.gff3.gz` is an older RefSeq than level A's models (NCBI's own
 file is in `r2303_spectrum/ncbi/`), and the committed `bench/pan_graph/protein_families.py` lags the working copy
 (repeat filter uncommitted by another session), so protein-tier runs must snapshot the working copy.
+
+## Row 2321 (2026-12-10): annotated frames under today's link rule on gorilla and mouse
+The post hoc candidate of rows 2301 / 2302 (`--gff` + `RUSTLE_PROTEINS_OPEN_ALL=1` + `PF_ALIGN=sw`) on the seven
+samples those rows did not use (`docs/PREREG_frames_confirm_2026-12-10.md`). Recall rises on all seven (+0.015 to
++0.059; 586 pairs gained, 431 of them through proteins under 100 amino acids; 14 lost), the largest family holds,
+but the unrelated false pairs rise 1.47 x on mouse testis (zinc-finger genes), which fails the registered bar.
+CLOSED as registered: no driver patch, `--gff` keeps its behaviour, the setting stays opt-in. No default changed.
