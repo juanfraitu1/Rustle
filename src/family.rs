@@ -35502,6 +35502,23 @@ pub mod denovo_pipeline {
         Some(out)
     }
 
+    /// `RUSTLE_FAMILY_SEED=K,W` (row 2293, opt-in) -> `-k K -w W` for the families stage's all-vs-all; unset or empty -> nothing.
+    pub(crate) fn family_seed_args(v: Option<&str>) -> anyhow::Result<Vec<String>> {
+        let v = v.unwrap_or("").trim();
+        if v.is_empty() {
+            return Ok(Vec::new());
+        }
+        let kw: Vec<u32> = v.split(',').map(|x| x.trim().parse()).collect::<Result<_, _>>().map_err(|_| anyhow::anyhow!("RUSTLE_FAMILY_SEED must be K,W (two integers), got '{v}'"))?;
+        anyhow::ensure!(kw.len() == 2 && (4..=28).contains(&kw[0]) && kw[1] >= 1, "RUSTLE_FAMILY_SEED must be K,W with 4 <= K <= 28 and W >= 1, got '{v}'");
+        Ok(vec!["-k".into(), kw[0].to_string(), "-w".into(), kw[1].to_string()])
+    }
+    #[test]
+    fn family_seed_switch_is_off_when_unset_and_refuses_nonsense() {
+        assert!(family_seed_args(None).unwrap().is_empty() && family_seed_args(Some(" ")).unwrap().is_empty());
+        assert_eq!(family_seed_args(Some("15,10")).unwrap(), ["-k", "15", "-w", "10"]);
+        assert!(family_seed_args(Some("15")).is_err() && family_seed_args(Some("k15,w10")).is_err() && family_seed_args(Some("3,10")).is_err());
+    }
+
     /// Minimap2 seeding arguments for the PRIMARY homology tier.
     ///
     /// Default `-x asm20`, which presets k=19/w=10. That seeding is the binding constraint far more often than
@@ -58259,6 +58276,8 @@ pub mod fam_from_gtf {
         .iter()
         .map(|s| s.to_string())
         .collect();
+        // row 2293 (opt-in; unset = the same command and cache key): RUSTLE_FAMILY_SEED=K,W puts -k K -w W after the preset
+        mm_args.extend(super::denovo_pipeline::family_seed_args(std::env::var("RUSTLE_FAMILY_SEED").ok().as_deref())?);
         // ⭐ The exon gate (2026-10-21): minimap2 aligns (base level) only the pairs one of whose chains, padded by the
         // margin (>= minimap2's max_gap, so no record outgrows it), holds enough exon bases of both loci to pass the
         // shared-exon fraction; every chain of such a pair is aligned, so each record the graph can use is the stock
