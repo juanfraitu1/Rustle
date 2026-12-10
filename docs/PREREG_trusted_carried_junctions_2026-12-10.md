@@ -188,7 +188,7 @@ Ceilings first: gene families 0.729 / 0.686 / 0.757 (heart / cortex / adrenal), 
 - A real confirmation needs more unexpressed copies than a mouse tissue's own family tables give (23-43 per
   tissue, 0-13 carried junctions). Candidates, each its own registered test: the human pairs not used here
   (A119b as the unexpressing sample against a cell line), or the six-ape testis runs of row 2087 across species.
-- Open: three quarters of the wrong carried junctions have intact sites on the target; whether they are unused or
+- Open: five in six of the wrong carried junctions have intact sites on the target; whether they are unused or
   only unseen in one tissue cannot be told from one truth sample.
 
 ### SUPERSEDED "Current state" (as registered, kept)
