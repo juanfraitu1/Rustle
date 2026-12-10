@@ -161,3 +161,18 @@ gene's longest GENCODE M27 protein; a gene with three or more motifs is a C2H2 z
   samples (is the rest within 1.10 x).
 Limits: a motif count is not a phylogeny; sharing the zinc-finger domain makes two genes members of one superfamily,
 it does not show they are close relatives.
+
+Result (`r2321_frames_confirm/zf.py`, self-check on a known finger sequence; 648 of 22,468 mouse genes with a protein
+are C2H2 zinc-finger genes by the motif count):
+| sample | new unrelated pairs | both genes C2H2 | one gene | neither | unrelated without C2H2-with-C2H2 pairs, iso > cand |
+|---|---|---|---|---|---|
+| testis | 4,088 | 2,852 (0.698) | 955 | 281 | 6,327 > 7,508 (1.187 x) |
+| adrenal | 1,566 | 970 (0.619) | 315 | 281 | 9,421 > 10,004 (1.062 x) |
+| cortex | 1,581 | 1,119 (0.708) | 47 | 415 | 11,452 > 11,869 (1.036 x) |
+| heart | 1,844 | 1,451 (0.787) | 80 | 313 | 9,157 > 9,523 (1.040 x) |
+- Z1 FAILS: 0.698 of the new unrelated pairs on mouse testis join two C2H2 zinc-finger genes, under the 0.80 stated.
+- Z2: with those pairs set aside mouse testis is still at 1.187 x, over 1.10; the other three are within it.
+So the zinc-finger superfamily explains most of the rise, not all of it: 955 new pairs tie a zinc-finger gene to a
+gene with fewer than three motifs, and 281 tie two genes with none. The failed bar is NOT only a limit of the truth.
+Not examined: what the 955 and the 281 are (the 955 may be zinc-finger genes with one or two motifs or short
+predicted genes; that is a guess).
