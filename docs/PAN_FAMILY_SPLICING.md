@@ -187,6 +187,7 @@ covers half of its exon bases.
   shifted site) loses 0.03-0.08. So no rule could find more than 0.65 / 0.74 of an expressed copy's introns from the sample's own
   copies (the graph finds 0.57 / 0.66) and 0.38-0.39 of an unexpressed copy's testis introns (0.27 / 0.31). Carrying from every copy
   at >= 0.95 identity adds 0.03 recall at -0.04 precision (bars fail); the nearest copy stays the rule, nothing built.
+- **Row 2292 (2026-12-10), neighbourhood in place of alignment strength: CLOSED.** A relaxed protein rule for loci within 100 kb (open frame of 50 amino acids, 40 % similar positions, half of the longer protein, score floor from reversed neighbours) links neighbours 12-100 times as often as loci on different chromosomes, so position carries information. As a family rule it fails: unrelated pairs rise above 1.10 x on eight of thirteen samples (up to 1.28), and with every gene expressed it finds 7 of the 249 nearby missed pairs (1.5 % of the ceiling's gap). `bench/pan_graph/neighbour_links.py`, `docs/PREREG_neighbour_links_2026-12-10.md`.
 
 ## What may and may not be said
 - Row 2103: "on a seven-family panel a single member sequence finds 95-98% of another ape's annotated members, and
