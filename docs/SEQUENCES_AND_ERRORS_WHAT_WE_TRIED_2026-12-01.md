@@ -128,6 +128,42 @@ individual; on KB3781's own reference 5 of 13 judged allele calls are confirmed 
 | 2010 | linked divergence of a cluster | same recall as the count at a sixth of the false calls; recall bar fails |
 | 2018-2020 | place the flagged cluster's sequence and reassign reads | reads become assignable (0.745); the HG002 judgement unreadable (too few truth cases); 2020 registered, not run |
 
+## 7. Is a recurring difference an error or a real base, and can more depth tell? (rows 2179, 2216-2218, 2026-12-08)
+The question behind it: a difference from the reference that several reads share, at good base quality, in a tied group.
+Is it a base of the individual's DNA (a copy-specific base the reference lacks) or an error that recurs? Truth is the
+individual's own assembly (KB3781, HG002); only substitutions are judged. Pre-registration with all bars:
+`PREREG_depth_and_family_background_2026-12-08.md`; script `bench/o2_truth/depth_borrow.py`.
+
+What the site table of row 2179 already says (HG002, 12,792 judged sites, 0.58 in the DNA):
+- Base quality does not separate the two; a recurring difference at good quality is in the DNA about as often as not.
+- Depth does: with two covering reads 0.40 of the sites are in the DNA, with 30 or more 0.92.
+- Recurring insertions and deletions are errors (0.06 in the DNA).
+- Of the HG002 sites not in the DNA, 0.64 are A>G-like: RNA editing, not a sequencing error and not in any DNA pileup.
+- Rule P (a reference family column, or 10 carriers and a tenth of the reads): precision 0.82, recall 0.51.
+
+| row | question | KB3781 | HG002 | ruling |
+|---|---|---|---|---|
+| 2216 | false sites observed / expected if two reads share an error by chance (bar 10) | 2.2 | 1.7 | fails |
+| 2217 | sites the other copies' reads mark as error background: in DNA (bar <= 0.25), and the rest (bar >= 0.50) | 0.25 (1 of 4) / 0.26 | 0.05 / 0.54 | holds on HG002 only, reaches too few sites |
+| 2217 | sites rule P drops that a sample-aware family column marks: in DNA (bar 0.80) | 0.37 | 0.57 | fails |
+| 2217 | rule P plus the background, precision / recall | 0.715 / 0.615 | 0.775 / 0.592 | fails (precision falls) |
+| 2218 | rule P counting every read of the locus, precision / recall (P alone 0.763 / 0.577 and 0.820 / 0.514) | 0.659 / 0.652 | 0.768 / 0.725 | fails on precision (bar -0.02) |
+| 2218 | sites with fewer than two carriers in every isoform | 0.24 | 0.49 | measured; over half are in the DNA |
+
+What may be said:
+- "Good quality and several reads" is not enough at low depth. Post hoc (not a registered claim, needs a fresh sample):
+  at 2-9 covering reads the false sites are far above chance (468 observed v 0.3 expected on KB3781, 1,024 v 2.6 on
+  HG002), so errors do recur there. At 100 or more reads the false sites are within chance (87 v 290, 467 v 1,047) and
+  sit in 0.2-0.5% of the reads; a minimum carrier share removes them.
+- A DNA pileup of the same individual is the only label used here that decides a single low-depth site. Without it the
+  RNA reads give a graded answer (depth, a reference family column), not a decision per site.
+- Borrowing across the family works as an error background where it applies (HG002: 15 of 302 such sites in the DNA)
+  but applies to too few sites to change a rule.
+- Counting the locus' other reads is the one lever that moves recall (HG002 0.51 -> 0.73); it costs 0.05-0.10 precision.
+- The per-isoform split of the sequence test leaves a quarter to a half of the sites under two carriers per isoform.
+
+Nothing of this is adopted or wired.
+
 ## What is in the tool today
 - `recurrence_test.py` (row 1926) with `--max-patterns 1000` and the cache: opt-in `RUSTLE_O2_SEQUENCES=1`.
 - Editing fold: default inside it (`RUSTLE_O2_EDITING` unset = 2).
@@ -136,7 +172,8 @@ individual; on KB3781's own reference 5 of 13 judged allele calls are confirmed 
 ## Do not re-offer
 A site classifier from pileup evidence or a variant caller on tied groups (row 2179); per-read re-placement or error-context rules; mosaic / chimera filters; another clustering objective for the candidate
 step; balance-pairing alleles into copies; base qualities; the family pileup as an explanation of the unexplained
-sequences; genomic-read checks on KB3781 (none exist).
+sequences; genomic-read checks on KB3781 (none exist). Depth levers of rows 2216-2218 (chance model as a filter, family error background, sample-aware family
+column, pooling the locus' other reads into rule P): all failed their bars.
 
 ## Open, the user's call
 - PC (row 2040) as an opt-in, and whether to write corrected reads.

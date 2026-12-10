@@ -5,6 +5,60 @@ keeps its exact text and ends with a pointer to the archive line. Thesis model: 
 model; linear alignment is the implementation, and any member-discovery step (minimap2 all-vs-all, sketch) feeds the graph,
 it does not replace it.
 
+## STATUS 2026-12-08: attained as restated, or blocked by what (rows to 2219; `PREREG_o2_o3_attainment_2026-12-08.md`)
+
+| | verdict | blocked by |
+|---|---|---|
+| **O1** | ATTAINED as restated (two tiers, user 2026-12-06) | nothing measured; three wording decisions of row 2201 and the choice of headline sample await the user |
+| **O2** | Benchmark part ATTAINED on today's defaults. The per-copy label `supported` is NOT attained on real reads | no truth covers the reads the label rests on: the 0.60 of step 2 is withdrawn (row 2219 amendment 2: all 19 + 155 "silent" supported loci are truth-blind, their carrying reads are absent from the row-1785 table, which was built from reads on annotated Compara family members only, amendment 3; `METHOD_read_assignment.md`, last section). `supported` on real reads is UNTESTED. Next step, proposed: origin of the carrying reads themselves on the parents' assemblies (about 900 reads KB3781, 22,000 HG002) |
+| **O3** | ATTAINED as restated ("detects, not specific") for the ABSORBED stratum only | the ORPHANED stratum has no figure on real reads: all 98 removed copies were absorbed (row 2219 amendment 1), its detector `candidates` is opt-in and not rerun, its only figures are simulated (2026-08-19). Recall of the default stage `flag` is not measured. Anything stronger (a call that is probably a copy) is closed: second individual of the same tissue fails (row 2194) |
+
+**O1, one de novo family definition at the RNA level.**
+- Claimed: two tiers. Multi-copy family (stage `families`: minimap2 `asm20` all-vs-all of locus spans, exon-share edge
+  `--min-exon-share 0.5`, MCL 2.0, row 1593) = recent copies, coding or not. Gene family (stage `proteins`, opt-in) =
+  coding relatives of every age.
+- Numbers: pair precision / recall against Compara (row 2104): A119b 0.848 / 0.763, HG002 0.749 / 0.425, WTC11
+  0.71-0.74 / 0.45-0.50, gorilla 0.28 / 0.44-0.52. Recent pairs: stage 0.57-0.93, protein 0.53-0.85; old pairs: stage
+  0.03-0.11, protein 0.53-0.76 (row 2201, fixed units).
+- Not claimed: that RNA families are near-identical copies (0.26 of pairs under 0.90 identity); that the reading frame
+  tells coding from pseudogene (row 2120); the protein tier as "the old tier"; the identity tier as a definition (row
+  2163). One array can carry a headline (HG002: USP17L, rows 2114 / 2119).
+
+**O2, known multi-copy families across tools, and what a read says about a copy.**
+- Claimed (planted reads, row 2219 on today's defaults = seeding on `ms` plus every exact tie, row 2204): the output of
+  `all`, read with its `o2_status` labels, finds as many copies as before and more isoforms than the other genome-based
+  tools (isoform recall 0.81 against 0.59-0.82 at 60 reads per copy, 0.68 against 0.18-0.31 at 3), with 2-3 false units
+  where half the copies are silent against 8-39 for StringTie / FLAIR / IsoQuant / Bambu. Real reads: annotated copies
+  with a spliced model 126 of 133 on A119b (StringTie 107), 36 of 49 on OR6737 (28): copies modeled, not copies shown
+  expressed.
+- Claimed with a limit: the per-copy test at distinguishing bases (`RUSTLE_O2_PSV`, row 2206): `supported` is right
+  0.98-0.99 on planted reads; an expressed copy is called `not_carried` in 0 of 75 (KB3781) and 1 of 418 (HG002).
+- NOT claimed: `supported` on real reads: untested (the 0.604 of row 2219 on KB3781 and HG002 measured the truth table's
+  reach, not the label; amendment 2). The raw `PREFIX.o2.gtf` without its labels (25 / 176 / 24 false units in the
+  half-silent sets). **Exact ties**: unresolvable, the aligner's coin toss. **Leads of one or two sites**: do not assign
+  and must not seed ungated; three or more sites assign (row 2204). "Sequences", never "copies" or "which copy", among
+  copies the reference cannot separate (row 1927). "Rustle assigns reads better than minimap2" (rows 2094-2101).
+  Read agreement at family sites (the 0.8 rule of row 2215 inside families): untested, proposal only.
+
+**O3, copies the reference lacks.**
+- Claimed: detection only. On gorilla KB3781 with copies removed from the reference, rule L (linked sites, stage `placed`,
+  opt-in) calls 52 of 125 removed copies (0.416) and 105 of 2,446 groups where nothing was removed (0.043; by depth of
+  the group 20-99 primaries 0.040, 100-499 0.024, 500+ 0.066), row 2219 on today's defaults; HG002 0.023 (row 2194).
+  A119b carries at least three CT47A sequences CHM13's array lacks (row 2210).
+- By stratum (row 2219 amendment 1): every removed copy with >= 10 reads was ABSORBED (98 of 98; rule L calls 43); none
+  ORPHANED. Default stage `flag` on KB3781 with nothing removed (upper bound of its false-flag rate): 10 of 631 loci in a
+  family (0.016), 74 of 15,562 other loci (0.005).
+- Second individual as a filter (OR6737, other animal and tissue): confirms 33 of 52 removed-copy calls and 28 of 105
+  nothing-removed calls; kept calls 157 -> 61, removed-copy share 0.33 -> 0.54, copies found 0.416 -> 0.264.
+- Opt-in, not a claim: the second-individual label (`RUSTLE_PLACED_SECOND_BAM`, rows 2186 / 2190): confirms 15 of 19
+  removed copies against 5 of 16 in another animal and tissue, FAILS in the same tissue (0.42 against 0.33, row 2194).
+- NOT claimed: **copy against divergent allele** (the mark is "a copy or an allele the reference lacks", rows 2010,
+  2083, 2183); completeness; copy number (a DNA quantity, row 1594); **non-T2T genomes** (1 of 32 / 0 of 37, row 1504);
+  **exon gains** (`copy_phasing` 2.3 %, blind detector precision 0.110, rows 1694 / 1711); the ORPHANED stratum on real reads; recall of
+  the default stage `flag`.
+
+## SUPERSEDED: status text of before 2026-12-08 (kept unchanged: "Current state (2026-11-03)" and "STATUS 2026-10-11" below; the objectives table between them stands)
+
 ## Current state (2026-11-03)
 
 - **2026-11-23, rows 1922-1927 (near ties between identical copies):** nothing inside one read overrules minimap2 (its wrong calls are exact ties; rows 1922, 1923). Evidence across reads does: IsoCon's statistical test, ported to the genome alignments of Rustle's tied groups (`recurrence_test.py`, opt-in `RUSTLE_O2_SEQUENCES=1`), counts the distinct sequences expressed among copies the reference cannot separate, exact in 0.80 of cells on unseen planted seeds against 0.48-0.57 for IsoCon itself (row 1926). Sequences, not copies (row 1927: alleles). `O2_FAMILY_BENCHMARK.md`, section "Copies the reference cannot separate".

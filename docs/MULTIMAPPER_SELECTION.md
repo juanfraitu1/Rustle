@@ -77,7 +77,7 @@ Planted copies found and isoform recall are the same in all six arms; every arm 
 | tie table, EM labels, support tier | `ms` | rival within 10 `ms` | - |
 | read classes | CIGAR | `shared` = identical alignment at the other place, `contested` = differs | `RUSTLE_O2_READ_CLASS` |
 | merged counts | read classes | only `shared` reads merge genes (user 2026-12-06: within 10 is not reliable ambiguity) | `RUSTLE_O2_MERGED_COUNTS` |
-| PSV label per locus | =/X votes | supported at >= 2 reads, one-sided | `RUSTLE_O2_PSV=1` (opt-in) |
+| PSV label per locus | =/X votes | supported at >= 2 reads, one-sided | `RUSTLE_O2_PSV` (default ON since 2026-12-07, row 2206; rule 3 = carry / fit / lack reads) |
 
 ## 5. The switches of row 2204
 
@@ -155,3 +155,36 @@ Both truth samples are seen for lead tables (row 2002); the vote columns are new
 is a difference between two places of the reference inside the read, not a site fixed across haplotypes (row 2111) and
 not confirmed by a second read. The planted sets have sample = reference, which favours precision claims. Part A's real
 samples are scored on RefSeq chains, which cannot see a correct transcript of an unannotated copy.
+
+## 8. Default since 2026-12-09 (user; row 2241, `PREREG_seed_mapq_ties_2026-12-09.md`); its mapping-quality cut was dropped the same day, see section 9
+
+The main assembly reads only (a) primaries with mapping quality >= 20 and (b) every alignment of a read whose second
+place is within 3 `ms` of its best, when the alignment is within 3 of that best. No other secondary; a primary under 20
+without such a tie is left out. `--seed-ties strict` (`RUSTLE_SEED_MIN_MAPQ` 20, `RUSTLE_SEED_TIE_GAP` 3; 0 = exact
+ties only). `--seed-ties all` is the default of sections 1-7 (arm W).
+
+Against W: real reads keep 0.997-0.999 of the exact chains at +0.001 precision (OR6737, KB3781, WTC11 r1); planted
+families find 580 v 587 of 609 copies, isoform recall 0.776 v 0.816, isoform precision 0.584 v 0.658. The user set
+the default knowing the planted cost of row 2143.
+
+## 9. Default of 2026-12-09, second change: no mapping-quality cut (rows 2242, 2243)
+
+Seeding = every primary + every alignment within 3 ms of the read's best ms (`RUSTLE_SEED_MIN_MAPQ` unset = 0). The cut at 20 of section 8 dropped primaries of low quality that lead their second place by 4+ ms, the reads that reach a differing base; copies were then assembled from their tied shorter reads as parts of a model. Without the cut, on nine planted sets beyond the development one and five real samples: copies found and isoform recall equal to `--seed-ties all`, isoform precision 0.64 v 0.68, real exact chains 0.9992-0.9999 of `--seed-ties all` at 0.0005-0.001 higher precision. See `PREREG_false_copy_causes_2026-12-09.md` and `PREREG_seed_no_cut_confirm_2026-12-09.md`.
+
+## 10. Default of 2026-12-09, third change: window 10 ms (user decision)
+
+`RUSTLE_SEED_TIE_GAP` unset = 10 (3 in sections 8-9; `RUSTLE_SEED_TIE_GAP=3` gives the rule before). The user chose it
+knowing row 2267 (`docs/PREREG_seed_gap_5_10_2026-12-09.md`): on the six planted sets the wider window finds 842 planted
+isoforms against 838, with 125 false copies against 93 and isoform precision 0.702 against 0.783. Check on mouse + SIRV:
+see the driver check of row 2268 (`docs/PREREG_one_read_cut025_2026-12-09.md`).
+
+## 11. Default of 2026-12-10: window back to 3 ms (user decision)
+
+User 2026-12-10: "10 is not useful". `RUSTLE_SEED_TIE_GAP` unset = 3 again. Every primary still seeds, whatever its
+mapping quality or `ms` (`RUSTLE_SEED_MIN_MAPQ` unset = 0, row 2243); the window only decides which other alignments
+of the same read seed too. Evidence against 10: row 2267 (no gain, more false copies) and the 12-sample comparison
+page, where the 10 ms window gave from 53 fewer to 153 more correct transcripts than primary only (3 ms: 5 to 86
+more on every sample), because the within-sample one-read score drops for the same chains (row 2276).
+Driver check with every default of 2026-12-10 (job 4594871): mouse heart 13,066 / 21,613 (0.6045), SIRV 50 / 50;
+mouse adrenal 14,324 / 23,576 (0.6076), SIRV 53 / 54 (the wrong chain is the old one). Driver tests 32 + 10 + 41 pass.
+12-sample comparison page at 3 ms (round 6): default seeding against primary only gives 18 to 610 new loci and from 28 fewer to 97 more correct RefSeq transcripts per sample (10 ms: 53 fewer to 153 more), precision higher than at 10 ms on every sample. Still fewer on PPA_PR00251 (-28) and PAB_AG06213 (-9): the one-read step keeps fewer models under default seeding than under primary only on 11 of 12 samples (within-sample score, row 2276).

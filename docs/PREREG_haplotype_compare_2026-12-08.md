@@ -103,3 +103,58 @@ End to end through the driver (job 4564486, 36 threads each, both at once):
 - WTC11 r1 v r3, `same`, 349 s: matched 4,885 of 4,986 = 0.980; all shared sites agree 0.942; calls repeat 140 of 150 and
   133 of 148; differential pooled 0 of 127,351, per haplotype 12 of 99,473.
 The driver's 29 dispatch tests pass. Not done: `hapcompare` has no test of its own; a whole `all` run was not repeated.
+
+## Amendment 1 (2026-12-08, written before any number): the three unchecked points
+
+User: check the ~5 % of genes where a shared site is phased the other way in another replicate, and whether any part 2
+or part 3 call is real biology rather than depth. Tables only, plus one alignment with base-level CIGARs (under 0.2 node-hours).
+`hap_compare.py discord | power | depth | lifted`.
+
+- **Discordant genes** (WTC11 r1, r2, r3 on r3's models, each pair, the third replicate as referee). Shape: one site,
+  a block with one switch point, or scattered. Predictions: A1 at least half are one-site cases; A2 a site phased the
+  other way lies at least twice as far from its nearest agreeing site as agreeing sites lie from each other (weak
+  linkage); A3 where the referee can say, it sides against r2 (half the reads) in at least 0.6 of the sites of pairs with r2.
+- **Part 2, depth** (gorilla, the stage's tables on merged models; WTC11 r1 v r3 as the control). B1: the differential
+  call rate of the gorilla pair does not fall with depth (rate at >= 50 spanning reads >= rate at 10-19), and the
+  replicate rate stays under 0.0005 in every depth class. B2 (no bar): allele-specific calls of one sample tested in the
+  other without a call are split into absent at adequate depth (>= 20 spanning reads per haplotype, difference < 0.1),
+  a difference >= 0.15 below the call bar, and too shallow or in between.
+  What this cannot give: tissue against individual. Only two gorillas exist here, one tissue each.
+- **Part 3, biology** : a placed call's intron, carried over base by base (`minimap2 -c`), is looked up among the used
+  junctions of the other species' sample (exact, or within 3 bp at both ends). B3: at least half of the placed calls
+  are used junctions there. Tissues differ (WTC11 stem cells, chimpanzee testis), so absence is weak evidence.
+
+### Amendment 1, result (2026-12-08, jobs 4564536 and the rerun of the alignment; `r2214_haplotype_compare/amend1*.out`)
+
+Correction during the run: `minimap2 -c -x asm20` keeps only alignments scoring 200 (a perfect 200 bp window), so the
+first lookup saw 2 calls; rerun with `-s 40`.
+
+| check | prediction | result | |
+|---|---|---|---|
+| discordant genes, of those with >= 2 shared sites | | r1-r2 68 of 2,041 (0.033); r1-r3 127 of 2,779 (0.046); r2-r3 65 of 2,034 (0.032); even splits 15, 23, 15 | |
+| A1 one-site cases | >= half | 42 of 68; 71 of 127; 32 of 65 (0.62, 0.56, 0.49) | holds twice, fails once by one gene |
+| shape of the rest | | scattered 26, 51, 31; a block with one switch point 0, 5, 2 | blocks are rare |
+| A2 distance to the nearest agreeing site, sites the other way v agreeing sites (median bp) | >= 2 x | 58 v 28; 57.5 v 40; 60 v 26 | holds twice, fails once (1.4 x) |
+| A3 referee sides against r2 | >= 0.6 | r1-r2: 71 of 126 = 0.56; r2-r3: 78 of 146 = 0.53 | FAILS: no replicate is the one at fault |
+| B1 gorilla differential rate by depth (10-19 / 20-49 / >= 50 spanning reads) | does not fall | 336 of 9,128 = 0.037; 829 of 22,540 = 0.037; 1,115 of 101,529 = 0.011 | FAILS as worded (falls at high depth) |
+| B1 replicate rate by depth (WTC11 r1 v r3) | < 0.0005 each | 0 of 7,213; 0 of 23,102; 0 of 97,036 | HOLDS |
+| size of the gorilla calls | | 2,280 calls in 1,105 genes; difference >= 0.5 in 577; on / off in 40 | |
+| B2 testis calls tested in the fibroblast without a call (107) | none | absent at adequate depth 54; a difference >= 0.15 below the bar 32; too shallow or in between 21 | |
+| B2 fibroblast calls tested in the testis without a call (195) | none | absent 74; below the bar 75; too shallow 46 | |
+| B3 human calls: intron is a used junction in chimpanzee testis | >= half of placed | 32 of 85 = 0.38; tested there 18, called there 0 | FAILS |
+| B3 chimpanzee calls: intron is a used junction in WTC11 r3 | >= half of placed | 33 of 119 = 0.28; tested there 14, called there 0 | FAILS |
+
+Reading.
+- Discordant genes: single sites or scattered sites, hardly ever a block. The haplotypes of a gene do not switch
+  half-way; single sites are placed on the wrong side. Such sites sit farther from their neighbours (fewer reads link
+  them), and the third replicate sides with either replicate about equally, so it is noise at weakly linked sites, not
+  the shallow replicate. Read assignment uses all phased sites of a gene, so one such site moves few reads (not measured).
+- Part 2: the calls are not sampling noise. The same test at the same depths calls nothing between replicates (0 of
+  127,351), while the gorilla pair is called at 1-4 % in every depth class. My prediction about the trend was wrong:
+  the rate is lower among the deepest junctions. Whether a call is tissue or animal cannot be answered with two
+  gorillas of one tissue each. Allele-specific calls that the other sample could test: 128 of 302 are absent there at
+  adequate depth (a real difference between the samples), 107 show a difference below the bar, 67 are undecided; the 535
+  not testable ones stay unknown. For the fibroblast, row 2213 judged its calls against the parents' assemblies (0.90 confirmed).
+- Part 3: about a third of the placed calls are junctions the other species' sample uses; none of the 32 tested there
+  is allele-specific there as well. That is what a variant private to one individual predicts. "Not a used junction"
+  mixes a junction that does not exist with a gene the other tissue does not express (stem cells v testis).

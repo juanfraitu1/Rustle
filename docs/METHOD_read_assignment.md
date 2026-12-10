@@ -25,7 +25,7 @@ but it failed one of its two registered bars and is harmful on CHM13 (rows 2100,
 | 2 | A read with no near-tied place elsewhere: the primary is its place (CLEAR) | default | right for 124,032 of 124,354 reads outside the contested pool = 99.7% | 2085, 2088 |
 | 3 | A read whose other place differs in no base, indel or intron position: it belongs to every such place (SHARED) | default since 2026-12-05 (`RUSTLE_O2_READ_CLASS=0` = off); shares for quantities `RUSTLE_O2_SHARES=1` | 763 of 125,509 reads (0.6%); accepting every identical place moves 0.9946 to 0.9948 | 2090, 2091 |
 | 4 | A read with a near-tied place that differs: the primary is kept and the read is marked (CONTESTED) | default since 2026-12-05 (`RUSTLE_O2_READ_CLASS=0` = off) | 1,080 reads; the primary is right for 69.4%; choosing by fewest differences 66.9%, by the individual's own alleles 66.0% | 2088, 2089, 2090 |
-| 5 | Each copy is labelled by what supports it: `expressed` / `shared` / `homology_only` from read counts; `supported` when two reads carry the copy's own base | default (counts); `RUSTLE_O2_PSV=1` (sequence) | `supported` copies are real in 111 of 112 and 130 of 138 on planted reads; on real reads 8 of 13, too few to judge | 1905-1918, 1991, 2074, 2075 |
+| 5 | Each copy is labelled by what supports it: `expressed` / `shared` / `homology_only` from read counts; `supported` when two reads carry the copy's own base | default (counts); `RUSTLE_O2_PSV` (sequence; default on since 2026-12-07) | `supported` copies are real in 111 of 112 and 130 of 138 on planted reads (0.98-0.99 with rule 3, row 2206); on real reads UNTESTED, see the last section | 1905-1918, 1991, 2074, 2075 |
 | 6 | Each family carries its contested and shared read counts and whether its copies form an array | default since 2026-12-05 (report columns) | the contested share separates the 16 families that fail on other human assemblies from the 109 that never do, AUC 0.91 | 2086, 2091 |
 | 7 | Inside a tandem array a read is assigned to the array | scoring rule; column `in_array` | units of two genomes do not correspond one to one; in 5 of 12 scorable families at least 13-26% of the reads come from units the reference lacks | 2063 (hand check), 2066 |
 | 8 | A sequence that recurs in the reads and matches no copy is reported as a candidate allele or copy the reference lacks | `RUSTLE_O2_SEQUENCES=1` | on HG002, of those that could be judged, 459 are in its own genome and 98 are not; the SMN mix in 217 reads is one of its four SMN copies | 1926-1931, 2093 |
@@ -247,3 +247,33 @@ Both need alignments with `=` / `X` and refuse a file without them. On HG002 the
 - Human gene models are used on the apes; a copy they do not mark counts as lost.
 - The copy label `supported` and the sharing figure of the read classes each rest on a narrow or after-the-fact check
   (rows 2075, 2091): say so when quoting them.
+
+## What the per-copy label `supported` has been tested against (2026-12-08, row 2219 and its amendments 2 and 3)
+
+**State: validated on planted reads only. On real reads it is untested, not failed.**
+
+| test | result | may it be quoted? |
+|---|---|---|
+| planted reads, seeds 2206-2208 (row 2206) | `supported` copies expressed 0.981-0.993; silent copies called `not_carried` 35 of 37 | yes |
+| expressed copies called `not_carried`, real reads | 0 of 75 (KB3781), 1 of 418 (HG002), row 2219 | yes, with the limit below |
+| `supported` copies expressed, real reads (`score-hg` P1) | 29 of 48 = 0.604 (KB3781, its own reference), 236 of 391 = 0.604 (HG002 on CHM13); 0.602 in row 2206 | **NO: withdrawn** |
+
+Why the 0.60 is withdrawn. The origin truth of row 1785 (`r1785_truth_repair/{kb,hg}/reads.tsv`) was built by
+`neutral_truth.py select` from reads whose primary lies on an ANNOTATED member of a Compara paralog family, then capped
+per class. The label works on the de novo loci of the tie table. Of the reads that carry a `supported` locus, 16,100 of
+17,154 (KB3781) and 52,614 of 55,575 (HG002) were never selected for the truth; the cap dropped 29 and 202. So:
+- every one of the 19 + 155 `supported` loci the truth calls "silent" was judged on other reads (its carrying reads:
+  479 of 483 and 6,381 of 6,452 never selected); none is contradicted by a carrying read;
+- the `supported` loci the truth calls expressed are judged on other reads as well (27 of 29, 204 of 236);
+- "silent" in that table means "no decidable read OF THE PANEL originates here".
+The same holds for any other statistic of `score-hg` that divides by loci "with truth": it describes the panel.
+The equal figure on the reference individual and on another individual (0.604 both) is therefore no evidence either way
+about the effect of the individual; that question is open again.
+
+Post hoc, not a registered measure: of the carrying reads the truth does decide, 345 of 383 (0.90) originate at the
+labelled locus on HG002 and 6 of 9 on KB3781, all on loci the truth already calls expressed.
+
+What would test it (proposed, not run): the origin of the carrying reads themselves on the parents' assemblies.
+`PSV_DUMP=FILE psv_labels.py label ...` writes locus and carrying read; those reads, re-aligned, go through
+`neutral_truth.py score` without `select`. Files of this check: workspace `r2219_o2_o3_attainment`
+(`{kb,hg}.psv.tsv`, `{kb,hg}.carry.tsv`, `{kb,hg}.amend2.txt`, `amend2.py`).

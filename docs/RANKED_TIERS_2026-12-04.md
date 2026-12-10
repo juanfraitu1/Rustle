@@ -15,7 +15,7 @@ reading order over transcripts that other products already hold or that the asse
 
 | tier | what it holds | order | made from |
 |---|---|---|---|
-| 1 | every transcript of `PREFIX.final.gtf` (the strict set) | most `reads` first | the default assembly and its layers |
+| 1 | every transcript of `PREFIX.final.gtf` (the strict set; since 2026-12-09 it includes the fraction-dropped chains with chain score >= 0.2, tagged `rescued "frac"`, row 2244, `RUSTLE_FRAC_RESCUE=0` off) | most `reads` first | the default assembly and its layers |
 | 2 | chains seen in ONE read that tier 1 lacks | best `oneread_score` first | `PREFIX.oneread.ranked.gtf` (the floor-1 assembly) |
 | 3 | multi-exon chains a rule removed, in neither earlier tier | most `reads` first | the tables of dropped transcripts (below) |
 
@@ -187,6 +187,8 @@ primate fit, in the rule ablation (row 1793); a depth-aware fraction, an absolut
 capped-and-polyadenylated exemption all failed (rows 873, 1063, 1719, 1724); 0.01 was about neutral and failed its check
 on mouse (row 1837). Its cost: it is the main reason annotated isoforms with two or more own reads are missed (71-76% of
 them on the gorillas, row 1966). Those chains are now tier 3 with `dropped_by "frac"`.
+Since 2026-12-09 (user, row 2244) the ones the frozen chain score rates at 0.2 or more go back into `PREFIX.final.gtf`
+(tier 1, tag `rescued "frac"`): the rule itself is unchanged, the score picks a few percent of its drops. Tables and figures above this line were made before that change.
 
 ## 6. Reproduce
 ```bash

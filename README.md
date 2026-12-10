@@ -94,7 +94,25 @@ the default products untouched:
 | `psi` | `PREFIX.psi.tsv` (PSI of each intron among the introns sharing its donor or acceptor, with the range tied reads allow); after `exonmap` also `PREFIX.fam.psi.tsv` (the same junction across the copies of a family, with added rows for copies whose junction the stage's read floors dropped or that never use it, and the columns `silent`, `n_eligible`, `range_lo`, `range_hi`, `gap`) and `PREFIX.psi.introns.tsv` | none |
 | `repeatloci` | `PREFIX.repeat_loci.tsv` | 1698, 1702 |
 | `exonmap` | `PREFIX.fam.exonmap.columns.tsv` + one GFA per family | 1595 |
+| `graphcmp` | `PREFIX.fam.graphcmp/` (per family a variation graph, copy-to-copy junction table, junctions carried to each copy) | 2249 |
 | `relatives` | `PREFIX.fam.relatives.tsv` | 1676, 1737 |
+
+Since 2026-12-09 two defaults of `assemble` differ from every earlier run (rows 2241-2244, user decisions):
+the main assembly is seeded on every primary alignment plus every alignment within 3 `ms` of the read's best
+(3 until the evening of 2026-12-09; the user widened it knowing row 2267)
+(`--seed-ties strict`, `RUSTLE_SEED_TIE_GAP`; `--seed-ties all` = the rule before; `docs/MULTIMAPPER_SELECTION.md`
+sections 8-9), and `PREFIX.final.gtf` also holds the chains the isoform-fraction rule dropped whose chain score is at least
+0.2, tagged `rescued "frac"` (`RUSTLE_FRAC_RESCUE=0` off; +0.2% to +1.4% exact annotated chains at 0.000 to 0.022 lower
+precision on five samples, SIRV set unchanged; `docs/PREREG_frac_rescue_2026-12-09.md`). A third default of the same day (row 2255, `RUSTLE_END_RESCUE=0` off): chains the
+sub-chain or retained-intron rule dropped are kept when their own reads end like an isoform of their own (an end at
+least 20 bp inside any intron of the containing chain with 5 or more reads ending together, or 8 or more reads that
+start and end together); tags `rescued "ends_ism"` / `"ends_ret"`; 3 to 5 more SIRV isoforms per library with none
+wrong, at most 0.003 lower precision (`docs/PREREG_end_rules_sirv_2026-12-09.md`); a 3' end inside the intron
+followed by 12 or more A in the next 20 genome nt is taken as internal priming and not kept (row 2262,
+`docs/PREREG_end_rescue_internal_priming_2026-12-09.md`; `RUSTLE_END_RESCUE_PRIMED=1` keeps them). A fourth default
+(row 2268, `RUSTLE_ONEREAD=0` off): one read is enough for a model that passes rule S3b with a one-read score of 0.25 or
+more (`docs/PREREG_one_read_cut025_2026-12-09.md`; +0.1% to +1.7% exact chains, precision +0.002 to -0.002). `grep -v 'rescued "'` gives the
+final GTF of before both.
 
 Since 2026-11-16 the transcript lines of `PREFIX.final.gtf` also carry `orf_len` and `ptc` (`ptc "1"` = the longest ORF
 stops more than 50 nt before the last junction; a tag, nothing is dropped; `RUSTLE_PTC=0` off; register 1766).

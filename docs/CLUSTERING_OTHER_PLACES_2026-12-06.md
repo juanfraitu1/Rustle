@@ -68,3 +68,15 @@ called removed copies confirmed 25 of 59 (0.42, bar 0.60), called null groups 70
 bar of 0.25. The rule alone calls 0.47 of the removed-copy groups and 0.023 of the null groups, so 0.17 of its calls are
 real. Detection of missing copies from RNA reads is closed as "detects, not specific"; no opt-in step was built, and the
 gorilla result of row 2186 did not carry over. With that the statement above stands without a remaining open place.
+
+## Follow-up: the two places where the clustering still fits (rows 2306, 2311, 2026-12-10)
+After rows 2304 / 2305 closed haplotype-aware assignment, the advisor's point was that IsoCon / Strainy-style
+clustering would overcome it. What such clustering does: tell recurrent, linked differences from errors and group the
+reads; it does not say PSV or allele, nor which reference copy. Two places were run (`docs/HAPLOTYPES_ON_FAMILY_GRAPHS.md`):
+- A statement per group of tied copies from the ported IsoCon test (`bench/o2_families/expressed.py`): on HG002 the
+  count agrees with the haplotypes' at 0.860 and 216 of 226 groups express at most as many sequences as copies.
+- The reads of the arrays (class `unknown` of row 2305): only 0.110 are on a kept sequence, and there 0.264 of the
+  non-reference sequences are on neither haplotype.
+- As a default (row 2311): the count is stable on mouse and gorilla; a non-reference sequence is not a variant of the
+  individual (inbred mouse 0.233 of groups). Stays opt-in.
+The statement of this document stands: for the three objectives clustering gives a count, not a placement.
