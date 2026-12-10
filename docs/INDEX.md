@@ -37,6 +37,7 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 
 | file | title | last commit | cited by |
 |---|---|---|---|
+| [`PREREG_short_proteins_strict_2026-12-10.md`](PREREG_short_proteins_strict_2026-12-10.md) | PREREG rows 2290, 2291: unrelated pairs recounted; proteins of 50-99 amino acids under a stricter rule (2026-12-10) | 2026-12-10 | register ×2 |
 | [`PREREG_ceiling_expression_2026-12-10.md`](PREREG_ceiling_expression_2026-12-10.md) | PREREG rows 2284, 2285: what the family layers find when every gene is expressed (2026-12-10) | 2026-12-10 | register ×2, memory ×1 |
 | [`PREREG_seed_gap_5_10_2026-12-09.md`](PREREG_seed_gap_5_10_2026-12-09.md) | PREREG row 2267: seeding with ties within 5 and within 10 ms (2026-12-09) | 2026-12-10 | register ×1, memory ×1 |
 | [`PREREG_ct47a_extra_copy_2026-12-08.md`](PREREG_ct47a_extra_copy_2026-12-08.md) | PREREG row 2210: do the CT47A reads that fit no reference copy come from a copy CHM13 lacks (2026-12-08) | 2026-12-08 | register ×1, memory ×1 |

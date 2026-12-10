@@ -22,6 +22,13 @@ in a million pairs of a protein with a REVERSED protein reaches (works for any m
 import sys, os, re, subprocess, collections
 IDENT = float(os.environ.get('PF_IDENT', '50'))
 COVER = float(os.environ.get('PF_COVER', '0.35'))   # row 2166: share of the longer protein the alignment must cover (0.35 = Yoo's rule)
+# row 2291 (opt-in; PF_SHORT_AA unset or 0 = off): a pair with a protein under PF_SHORT_AA residues is linked only at PF_SHORT_IDENT percent
+# over PF_SHORT_COVER of the longer protein, and its score floor is PF_SHORT_SCALE per residue of the shorter (never above PF_SW_SCORE)
+SHORT = int(os.environ.get('PF_SHORT_AA', '0')); S_IDENT = float(os.environ.get('PF_SHORT_IDENT', '60')); S_COVER = float(os.environ.get('PF_SHORT_COVER', '0.70')); S_SCALE = float(os.environ.get('PF_SHORT_SCALE', '0.8'))
+
+def linked(pid, n, ql, sl):
+    if SHORT and min(ql, sl) < SHORT: return pid >= S_IDENT and n >= S_COVER * max(ql, sl)
+    return pid >= IDENT and n >= COVER * max(ql, sl)
 
 _S = None; _LO = None
 def _mat():
@@ -38,7 +45,9 @@ def _sw(i):                                                     # one protein ag
     import parasail
     M, o, e = _mat(); q = _S[i][1]; p = parasail.profile_create_sat(q, M); out = []; sim = os.environ.get('PF_MEASURE') == 'similar'
     for name, s in _S[i + 1:]:
-        if parasail.sw_striped_profile_sat(p, s, o, e).score < _LO: continue
+        if SHORT and min(len(q), len(s)) < SHORT:
+            if parasail.sw_striped_profile_sat(p, s, o, e).score < min(_LO, S_SCALE * min(len(q), len(s))): continue
+        elif parasail.sw_striped_profile_sat(p, s, o, e).score < _LO: continue
         r = parasail.sw_stats_striped_sat(q, s, o, e, M); x = f'{100 * (r.similar if sim else r.matches) / r.length:.2f}\t{r.length}'
         out.append(f'{_S[i][0]}\t{name}\t{x}\t{len(q)}\t{len(s)}\n{name}\t{_S[i][0]}\t{x}\t{len(s)}\t{len(q)}\n')
     return ''.join(out)
@@ -129,7 +138,7 @@ def main(prefix, out, threads='8'):
     edges = set(); wt = {}
     for l in open(hits):
         q, s, pid, n, ql, sl = l.split('\t')
-        if q != s and float(pid) >= IDENT and int(n) >= COVER * max(int(ql), int(sl)): edges.add((q, s))
+        if q != s and linked(float(pid), int(n), int(ql), int(sl)): edges.add((q, s))
         if (q, s) in edges: wt[q, s] = max(wt.get((q, s), 0), float(pid) / 100 * int(n) / max(int(ql), int(sl)))
     rna = collections.defaultdict(set)
     for t, (f, loc) in fam.items(): rna[f].add(f + '|' + loc)
@@ -172,6 +181,10 @@ def main(prefix, out, threads='8'):
             for u, t in sorted(rep.items()): o.write(f'{u}\t{find(u)}\t{t}\t{len(seq[t])}\t{src[t]}\n')
 
 def selftest():
+    global SHORT
+    assert linked(55, 40, 100, 110) and not linked(45, 40, 100, 110) and not linked(55, 30, 100, 110)   # unset: the rule as before, whatever the lengths
+    assert linked(55, 30, 60, 80)
+    SHORT = 100; assert not linked(55, 60, 60, 80) and not linked(65, 50, 60, 80) and linked(65, 56, 60, 80) and linked(55, 40, 100, 110); SHORT = 0
     import tempfile
     assert every_protein('abcd', {'a': 'MKTAYI', 'b': 'KTAY', 'c': 'MKTAYL', 'd': 'MKTAYI'}, dict.fromkeys('abcd', 'u')) == {'a': 'u', 'c': 'u'}
     a = 'MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLYTHMKALRPDEDRLSPLHSVYVDQWDWERVMGDGERQFSTLKSTVEAIWAGIKATEAAVSEEFGLAPFLPDQIHFVHSQELLSRYPDLDAKGRERAIAKDLGAVFLVGIGGKLSDGHRHDVRAPDYDDWSTPSELGHAGLNGDILVWNPVLEDAFELSSMGIRVDADTLKHQLALTGDEDRLELEWHQALLRGEMPQTIGGGIGQSRLTMLLLQLPHIGQVQAGVWPAAVRESVPSLL'
