@@ -155,9 +155,47 @@ beside PRKRIP1).
 | 8-15 | 0.234 | 0.358 | 0.387 | 0.370 |
 | 16 and more | 0.057 | 0.213 | 0.229 | |
 
-An exon under 20 bases lowers the share at every intron count, most for isoforms of one intron and of sixteen or
-more; above 20 bases exon length has no steady effect. Intron count acts on its own: from eight introns on, at most
-0.39 of an isoform's introns are placed whatever its exons.
+SUPERSEDED reading of the binned table above (kept): "An exon under 20 bases lowers the share at every intron count,
+most for isoforms of one intron and of sixteen or more; above 20 bases exon length has no steady effect."
+
+CORRECTED with isoforms of exactly equal exon count (`exon_exact.txt`, same tables; cells with under 100 isoform x
+target pairs are not read; each cell = share of pairs that align / introns placed per own intron):
+
+| exons of the isoform | shortest exon < 20 | 20-49 | 50-99 | >= 100 |
+|---|---|---|---|---|
+| 2 |  | 0.490 / 0.602 | 0.564 / 0.525 | 0.589 / 0.753 |
+| 3 |  | 0.556 / 0.540 | 0.646 / 0.519 | 0.597 / 0.559 |
+| 4 | 0.573 / 0.352 | 0.482 / 0.390 | 0.787 / 0.704 | 0.456 / 0.418 |
+| 5 |  | 0.575 / 0.431 | 0.804 / 0.719 | 0.551 / 0.390 |
+| 6 |  | 0.694 / 0.471 | 0.847 / 0.790 | 0.634 / 0.515 |
+| 7 |  | 0.753 / 0.484 | 0.633 / 0.546 | 0.794 / 0.573 |
+| 8 | 0.800 / 0.543 | 0.747 / 0.423 | 0.504 / 0.404 | 0.224 / 0.172 |
+| 9 |  | 0.660 / 0.422 | 0.660 / 0.483 | 0.328 / 0.256 |
+| 10 |  | 0.640 / 0.339 | 0.704 / 0.470 | 0.302 / 0.256 |
+| 11 |  | 0.681 / 0.336 | 0.821 / 0.550 | 1.000 / 0.916 |
+| 12 | 0.676 / 0.158 | 0.595 / 0.274 | 0.750 / 0.505 |  |
+| 13 | 0.692 / 0.170 | 0.649 / 0.233 | 0.616 / 0.346 |  |
+| 14 | 0.760 / 0.308 | 0.645 / 0.375 | 0.469 / 0.218 |  |
+| 15 |  | 0.690 / 0.389 | 0.505 / 0.191 |  |
+| 16 |  | 0.669 / 0.391 | 0.563 / 0.226 |  |
+| 17 |  | 0.521 / 0.247 | 0.576 / 0.265 |  |
+| 18 |  | 0.528 / 0.257 | 0.630 / 0.317 |  |
+| 19 | 0.127 / 0.070 | 0.533 / 0.295 | 0.615 / 0.263 |  |
+| 20 |  | 0.481 / 0.240 | 0.624 / 0.248 |  |
+| 21 | 0.113 / 0.026 | 0.534 / 0.240 | 0.748 / 0.256 |  |
+| 22 |  | 0.731 / 0.307 | 0.619 / 0.197 |  |
+| 23 |  | 0.602 / 0.208 | 0.605 / 0.208 |  |
+| 24 | 0.110 / 0.027 | 0.551 / 0.087 | 0.615 / 0.173 |  |
+
+- The bin under 20 bases can be read at eight exon counts (4, 8, 12, 13, 14, 19, 21, 24). It has the lowest share of
+  introns placed in six of them (0.352 at 4 exons; 0.158, 0.170 at 12, 13; 0.070, 0.026, 0.027 at 19, 21, 24, where
+  only about 0.11-0.13 of such isoforms align at all). It is the highest at 8 exons (0.543) and in the middle at 14.
+  So: a very short exon usually lowers re-splicing at equal exon count, strongly in long isoforms; it is not a rule
+  at every exon count, and the binned table overstated it.
+- Between 20-49 and 50-99 bases there is no steady order (50-99 is higher at 4-13 exons, lower at 14-16).
+- Exon count acts on its own: no cell reaches 0.40 of the introns placed from 14 exons on, whatever the exons.
+- Precision of the placed introns against the hidden models does not fall with short exons (0.5-0.7 in every bin):
+  what is lost is introns placed, not their correctness.
 
 ### Recommendation (for the user to decide)
 - Protein re-splicing for silent copies: closed as a replacement of the graph. One use is left open and untested:
