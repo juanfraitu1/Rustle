@@ -8,7 +8,8 @@ sites (donor or acceptor) where the site has >= 2 introns with reads; inclusion 
 other introns' reads at that site; testable = >= 10 reads at the site in every library and >= 5 reads of the intron
 in >= 2 libraries (amendment 2: without it most units are single stray reads). Two tests on the same units:
 rMATS's model with the libraries of a group as replicates (rMATSexe -c 0.0001, as row 2209), and Fisher's exact test on
-the counts summed per group (no replicate variance; the test of `hapcompare`). Both Benjamini-Hochberg.
+the counts summed per group (no replicate variance; the test of `hapcompare`). Both Benjamini-Hochberg. When --rmats
+names no file the rMATS columns are nan and the units are still written (tools/diff_usage.py tests them with usage_test.py).
 Call = FDR <= 0.05 and |difference of mean PSI| >= 0.1."""
 import argparse, collections, os, re, subprocess, sys
 from scipy import stats
@@ -75,7 +76,8 @@ def main():
             n = [[sum(d.get(j, 0) for j in ks) for d in grp] for grp in libs]
             skip = [[t - i for t, i in zip(n[x], inc[x])] for x in (0, 1)]
             units.append((k, site[2], gene.get(conv(k, off), g), inc, skip)); rows.append([inc[0], skip[0], inc[1], skip[1]])
-    pr = rmats(a.rmats, rows, a.out)
+    have = os.path.exists(a.rmats)
+    pr = rmats(a.rmats, rows, a.out) if have else [float("nan")] * len(rows)
     pf = [stats.fisher_exact([[sum(r[0]), sum(r[1])], [sum(r[2]), sum(r[3])]])[1] for r in rows]
     qr, qf = bh(pr), bh(pf)
     n = collections.Counter()
@@ -89,7 +91,8 @@ def main():
             f.write("\t".join(map(str, [*k, anchor, g, *[",".join(map(str, v)) for v in (inc[0], skip[0], inc[1], skip[1])], round(d, 4), p1, q1, p2, q2])) + "\n")
     t = len(units)
     print(f"{a.out}: column {a.col}, coordinate offset {off}, units tested {t}, in a GTF gene {sum(u[2] != '.' for u in units)}")
-    for name in ("rmats", "fisher", "fisher03"):
+    if not have: print(f"    no rMATSexe at {a.rmats!r}: rMATS columns are nan")
+    for name in ("rmats", "fisher", "fisher03")[not have:]:
         print(f"    calls {name}: {n[name]} = {n[name] / max(t, 1):.5f}")
 
 

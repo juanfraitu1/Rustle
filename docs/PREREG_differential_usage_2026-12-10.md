@@ -212,3 +212,46 @@ One entry in `docs/ADVISOR_QUESTIONS.md`; memory; register outcomes.
 - Any change made after an ENCODE result has been read is a new row; WTC11 chr17 + chr19 is the only development data.
 - Cost estimate before submitting: step 0 about 0.5 node-hour, the ENCODE pooled run 2-4, steps 1-4 about 2;
   6-7 node-hours in all. Stop and ask above 12.
+
+## Row 2334, added 2026-12-10 (evening): the front-end and the standard packages on its tables
+User /goal: "polish the machinery for differential isoform usage, do we have enough modules to make analysis ourselves
+or at least have it ready for standard tools?" Written BEFORE the job ran, knowing rows 2307-2310, 2323, 2325.
+What was built: `tools/diff_usage.py` (one call: multi-sample prefix + design file -> transcript and junction tables and
+tests, by calling the scripts of `bench/dtu/`), `bench/dtu/standard_tools.R` (satuRn, DRIMSeq, DEXSeq, edgeR diffSplice,
+IsoformSwitchAnalyzeR on the same table), `tools/test_diff_usage.py` (planted counts, 3 v 3). rMATS became optional in
+`junction_test.py`. No test, filter or unit was changed.
+Run: workspace `r2334_usage_tools`, the four ENCODE libraries of row 2307, count table = `em-ends` of row 2325,
+contrasts T (lung v right atrium) and N (swapped labels). Junction dumps are made anew by the front-end with the POOLED
+run's score table (`PREFIX.molecules.tsv`) in place of the per-BAM tables of row 2309.
+- **R1, the front-end changes no number.** Junction units and rMATS calls equal row 2309's exactly (T 69,509 units,
+  2,536 calls; N 43 calls); the usage test on junction units has row 2323's 16,956 units.
+- **R2, the tables are what the packages take.** Each of satuRn 1.18.0, DRIMSeq 1.38.0, DEXSeq 1.56.0, edgeR 4.8.2
+  (diffSpliceDGE) returns a p-value for >= 0.95 of the rows of `transcripts.*.table.tsv`, and IsoformSwitchAnalyzeR
+  2.12.0 imports `PREFIX.counts.tsv` + `PREFIX.final.gtf` and returns its test table, with no edit of table or GTF
+  (rounding fractional counts where a package wants integers is done by the script and is said). A package that needs
+  an edit fails R2 for that package; the edit is reported.
+- **Read, no bar, not a result about tissue:** calls per package on T and N (FDR <= 0.05, usage difference >= 0.1).
+- **Prediction:** R1 holds. R2 holds for satuRn, DRIMSeq, DEXSeq, edgeR; IsoformSwitchAnalyzeR fails on the first try
+  at import (transcripts without a strand, or the GTF against the count table). satuRn and the port: 0 calls on both
+  contrasts. DRIMSeq and DEXSeq: hundreds of T calls and more than 0.005 of tests on N (both are known to be liberal
+  with two libraries a side); edgeR between them and satuRn.
+- Cost: under 2 node-hours. No default changed, driver untouched, nothing published or copied to the advisor share.
+
+### Result of row 2334 (jobs 4599503 + 4599506, 2026-12-10; 0.4 node-hours)
+Job 4599503 stopped its junction half at an import: the frozen copy of the scripts lacked
+`bench/denovo_eval/exonshare.py` (a fault of the copy; the repository has the file). Job 4599506 ran the front-end again
+on the completed copy; the transcript tables of the two jobs are byte-identical.
+- **R1 HOLDS.** Junction dumps of the four libraries byte-identical to row 2309's (pooled score table = per-BAM tables).
+  T: 69,509 units, rMATS 2,536 calls; N: 43 (Fisher 350); usage test on junction units 16,956, 0 calls. Without
+  `--rmats` the same units are written, rMATS columns nan.
+- **R2 HOLDS for satuRn, DEXSeq, edgeR (p-value for 8,728 of 8,728 rows) and IsoformSwitchAnalyzeR** (imports
+  `x.counts.tsv` + `x.final.gtf` unedited, tests 1,642 isoforms after its own filter). **R2 FAILS for DRIMSeq on T by
+  the registered bar: 8,210 of 8,728 = 0.941** (N: 0.994); the package returns no p-value for the rest, no edit helps.
+- **Read** (`em-ends` counts, 8,728 transcripts in 2,877 genes; calls = FDR <= 0.05 and usage difference >= 0.1; T / N):
+  own test and satuRn 0 / 0; edgeR diffSplice 71 / 0; DRIMSeq 218 / 0; DEXSeq 707 / 21 (0.0024);
+  IsoformSwitchAnalyzeR (satuRn inside) 0 on T.
+- **Predictions:** R1 right. R2 wrong twice: IsoformSwitchAnalyzeR imported at the first try, DRIMSeq missed the bar
+  on T. "DRIMSeq and DEXSeq loud on N" WRONG (0 and 0.0024, both under 0.005). Hundreds of T calls and edgeR in between: right.
+- **What it does not show:** that the T calls of edgeR, DRIMSeq or DEXSeq are real. No bar was set on them; the
+  replicate-split null that the plain-FDR rule of row 2308 failed (WTC11, two replicates v one) was not run on them.
+How to run and the module table: `docs/DIFFERENTIAL_USAGE.md`.

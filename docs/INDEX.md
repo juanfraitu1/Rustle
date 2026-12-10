@@ -2,13 +2,14 @@
 
 Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or archiving a document. Archived files keep their names; only the directory changed, so grepping a filename still finds it. Verdicts of archived studies are in the register rows that cite them; pre-registrations are kept verbatim (the commit that introduced each one is the proof it preceded the result).
 
-## Living documents (28, undated, maintained in place)
+## Living documents (29, undated, maintained in place)
 
 | file | title | last commit | cited by |
 |---|---|---|---|
 | [`ADVISOR_QUESTIONS.md`](ADVISOR_QUESTIONS.md) | The advisor's standing questions — and what the codebase can answer | 2026-12-10 | memory ×9 |
 | [`AUDIT_ROUNDS_2026-11.md`](AUDIT_ROUNDS_2026-11.md) | Audit rounds, November 2026 (ponytail-audit, goal: 100 rounds) | 2026-12-07 | memory ×5 |
 | [`DATA.md`](DATA.md) | Datasets — what they are, where they came from, how to rebuild them | 2026-12-08 | register ×1, memory ×2 |
+| [`DIFFERENTIAL_USAGE.md`](DIFFERENTIAL_USAGE.md) | Differential isoform usage with Rustle: what there is and how to run it | uncommitted | register ×1 |
 | [`ENV_SWITCHES.md`](ENV_SWITCHES.md) | RUSTLE_* names the Rust source reads | 2026-12-10 | memory ×1 |
 | [`GRAPH_COMPARISON_AND_FAMILY_FALSE_PAIRS.md`](GRAPH_COMPARISON_AND_FAMILY_FALSE_PAIRS.md) | Graph-to-graph comparison and the family stage's false pairs: what was learned (2026-12-05) | 2026-12-05 | memory ×6 |
 | [`HAPLOTYPES.md`](HAPLOTYPES.md) | Haplotypes per gene, and comparing samples on them | 2026-12-10 | memory ×1 |

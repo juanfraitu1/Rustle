@@ -5,6 +5,8 @@ STEPS 0-5 RUN AND REPORTED 2026-12-10 (rows 2307-2310 + 2323; results and limits
 `docs/PREREG_differential_usage_2026-12-10.md`, advisor answer N27). Junction level holds with a replicate model;
 transcript level made no call at 2 v 2 (not shown); the 1/k counts fail against Oarfish. Nothing committed.
 Left open (the user's call): more replicates per condition; an EM for the counts; whether the port moves out of `bench/`.
+Since then: the EM is the default (row 2325); a front-end `tools/diff_usage.py` calls the scripts where they are, in
+`bench/dtu/`, and the standard packages were run on its tables (row 2334, `docs/DIFFERENTIAL_USAGE.md`).
 
 As written before the run, read from the code and the register on 2026-12-10:
 - Shared transcript set + counts exist: `tools/rustle_pipeline.sh all --bam a.bam,b.bam --samples A,B` pools, assembles

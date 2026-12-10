@@ -147,6 +147,8 @@ def fit(x, gi, tot, A, B):
 def test(args):
     names, tx, genes, x = read_table(args.table)
     A, B = ([names.index(s) for s in v.split(",")] for v in (args.a, args.b))
+    if len(A) + len(B) < 3:
+        sys.exit("usage_test: one library against one has no replicate variance; a contrast needs >= 3 libraries")
     gi, tot = gene_sums(genes, x)
     e, se, df, t, p, diff = fit(x, gi, tot, A, B)
     reg = bh(p)

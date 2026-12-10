@@ -27,6 +27,8 @@ tools/rustle_pipeline.sh map --reads s1.fastq.gz --reads-type ont-cdna --fasta g
 tools/rustle_pipeline.sh all --bam run/s1.bam --fasta genome.fa --out run/one/s1 --threads 72
 # several samples: one pooled assembly (run/all/x.final.gtf) and the reads per transcript and sample (run/all/x.counts.tsv)
 tools/rustle_pipeline.sh all --bam run/s1.bam,run/s2.bam --samples S1,S2 --fasta genome.fa --out run/all/x --threads 72
+# isoform and junction usage between conditions (design.tsv: sample, condition, bam; see docs/DIFFERENTIAL_USAGE.md)
+tools/diff_usage.py run/all/x design.tsv run/all/usage --threads 72
 ```
 
 On a 72-core node with the human genome (CHM13): mapping 500,000 nanopore cDNA reads took 7 min, the two-sample run on
