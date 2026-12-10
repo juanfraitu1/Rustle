@@ -30,6 +30,9 @@ def last_commits():
 
 def main():
     files = sorted(DOCS.glob("*.md")) + sorted(DOCS.glob("archive/*/*.md"))
+    # only what the repository holds: working notes stay on disk untracked since 2026-12-11 (.gitignore)
+    tracked = set(subprocess.run(["git", "ls-files", "docs"], cwd=ROOT, capture_output=True, text=True).stdout.split("\n"))
+    files = [p for p in files if p.relative_to(ROOT).as_posix() in tracked]
     files = [f for f in files if f.name != "INDEX.md"]
     reg = (DOCS / "NEGATIVE_RESULTS_REGISTER.md").read_text(encoding="utf-8", errors="ignore")
     mem = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in MEM.glob("*.md")) if MEM.exists() else ""

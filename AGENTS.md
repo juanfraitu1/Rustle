@@ -51,7 +51,7 @@ tests). Plain `dev` (opt 0) is 10-30x too slow for the alignment-heavy runs; use
 
 ## 5. Machine rules (WSL2, 5 cores, crashes under load)
 One heavy process at a time, in the foreground; big outputs and `TMPDIR` under `/mnt/linuxdisk`; never `pkill -f`
-(kill by PID). Pre-register a decision rule (`docs/PREREG_*.md`) before looking at any result it decides.
+(kill by PID). Pre-register a decision rule (`docs/PREREG_*.md`) before looking at any result it decides. Since 2026-12-11 these working notes (pre-registrations, step-0 notes, goals, dated studies) are local files that git ignores: the public record of a study is its row in `docs/NEGATIVE_RESULTS_REGISTER.md` and the living document it changes; `git add -f` publishes a note that others need.
 
 ## 6. Project rules that are easy to get wrong
 - **O2 applies only to AS-tied multimapping reads** (a rival alignment within 10 AS of the best: the adapted Eichler filter, defined in `docs/copy_assignment_definition.md`; never write "Eichler's rule" for it; user

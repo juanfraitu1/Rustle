@@ -172,3 +172,7 @@ Earlier documents, run outputs and retired scripts are not deleted: tracked file
 `notebook-2026-09-19`, `notebook-2026-09-20`, `retired-modules-2026-09-20`, `notebook-2026-09-23`,
 `notebook-2026-09-23b`, `notebook-2026-09-23c` and `notebook-2026-09-24` (`git checkout <tag> -- <path>`), and
 everything moved out of the working tree sits in `~/Desktop/Rustle_attic/` with a manifest per wave.
+
+Since 2026-12-11 the repository holds the living documents only. The pre-registrations, step-0 notes, dated studies,
+archive and plans that the register rows and code comments cite by name (1,064 files) are at the tag
+`notebook-2026-12-11`: `git show notebook-2026-12-11:docs/PREREG_x.md`, or `git checkout notebook-2026-12-11 -- docs/archive`.
