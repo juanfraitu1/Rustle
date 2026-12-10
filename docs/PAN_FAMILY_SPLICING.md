@@ -166,6 +166,12 @@ covers half of its exon bases.
   when the isoform DNA or protein route from the same source agrees is only +0.020 more precise (bar +0.10 FAILS; the DNA route
   confirms 96% of them), `alone` is right one time in four; the label is closed and nothing was built. The wrong confirmed
   junctions are mostly the source copy's alternative splicing at sites the target also uses, not misplacements.
+- Rows 2286 / 2287 (2026-12-10, `docs/PREREG_trusted_carried_junctions_2026-12-10.md`, `trusted.py`): a carried junction called `trusted`
+  (source and target >= 0.95 identical, both sites canonical on the target, carried by two expressed copies or from the source's most
+  expressed isoform) is right 0.848 of the time on HG002's 83 unexpressed copies against 0.211 for the rest, holding 0.615 of the
+  correct ones (development bar holds; the identity cut was read off HG002). On WTC11 0.647 against 0.292, holding 0.482 (under the
+  bar). On mouse heart / cortex / adrenal against testis the graph carried only 25 junctions to 91 unexpressed copies (18 right), so
+  the rule is not confirmed; nothing built, rule closed. Identity does the work; five in six wrong junctions have intact sites.
 
 ## What may and may not be said
 - Row 2103: "on a seven-family panel a single member sequence finds 95-98% of another ape's annotated members, and
