@@ -147,6 +147,12 @@
 #             the parents' assemblies (reads on the right parent 0.995 / 0.999; junction calls confirmed 0.95 / 0.91).
 #             A site joins a gene's haplotypes only when >= 0.8 of the reads linking it agree (user 2026-12-08, register
 #             2215; HAP_LINK_SHARE=0 = the rule before, which phased 1-5 % of sites on the wrong side).
+#             DEFAULT with --fasta (user 2026-12-10, registers 2330-2332; RUSTLE_HAP_PHASED=0 = off): PREFIX.hap.vcf (phased
+#             substitutions, one phase set per block of linked sites; FILTER PASS = 0.98-0.99 real heterozygous sites on the
+#             individual's own assemblies, editing / dense / third / lone = flagged), PREFIX.hap.callable.bed,
+#             PREFIX.hap.transcripts.tsv, PREFIX.hap.gtf + .hap.fa (a transcript per haplotype). Substitutions only. The log
+#             warns when dense blocks hold >= 0.15 of the block sites (reads of another sample); HAP_MAX_SUBS=0.01 (opt-in,
+#             register 2335) leaves out reads with more substitutions than that. docs/HAPLOTYPES.md section 4.
 #   hapcompare  by name only (user 2026-12-08, register 2214): two samples compared on the haplotypes stage. The second
 #             sample is RUSTLE_HAPCOMPARE_WITH=PREFIX_B,BAM_B (its run prefix and BAM); RUSTLE_HAPCOMPARE_MODE=across
 #             (default: two individuals; allele-specific or not per sample, differential usage of each intron) or same
@@ -2578,6 +2584,8 @@ stage_haplotypes() {
   [ -s "$gtf" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] haplotypes needs $OUT.gtf (run assemble first) and --bam" >&2; exit 2; }
   "$py" -c 'import pysam, scipy, numpy' 2>/dev/null || { echo "[rustle_pipeline] haplotypes needs pysam, scipy and numpy in $py (RUSTLE_PYTHON)" >&2; exit 2; }
   [ -s "$OUT.fam.loci.tsv" ] && fam=("$OUT.fam.loci.tsv")   # without the families every gene is read
+  # user 2026-12-10 (registers 2330-2332, 2335): with --fasta the phased VCF and the transcripts per haplotype are a default
+  if [ "${RUSTLE_HAP_PHASED:-1}" != 0 ] && [ -s "${FASTA:-}" ]; then export HAP_FASTA=${HAP_FASTA:-$FASTA}; else unset HAP_FASTA; fi
   "$py" "$RP_DRIVER_DIR/../bench/o2_families/hap_phase.py" report "$gtf" "$BAM" "$OUT" "$THREADS" "${fam[@]}" --extra > "$OUT.hap.log" 2>&1 \
     || { rm -rf "$OUT.hap.d" "$OUT".hap.*.tmp; echo "[rustle_pipeline] haplotypes failed (see $OUT.hap.log); no other product is affected" >&2; exit 1; }
   say "haplotypes: $(tail -1 "$OUT.hap.log") -> $OUT.hap.genes.tsv, .hap.junctions.tsv, .hap.reads.tsv.gz"
@@ -3232,7 +3240,8 @@ stage_all() {
     [ "${RUSTLE_HAPLOTYPES:-1}" != 0 ] && [ -s "$OUT.gtf" ] && [ -s "${BAM:-}" ] || return 0
     "${RUSTLE_PYTHON:-python3}" -c 'import pysam, scipy, numpy' 2>/dev/null || { say "all: haplotype report skipped (no pysam / scipy / numpy in ${RUSTLE_PYTHON:-python3})"; return 0; }
     local g=$OUT.final.gtf; [ -s "$g" ] || g=$OUT.gtf
-    if [ ! -s "$OUT.hap.genes.tsv" ] || [ "$OUT.hap.genes.tsv" -ot "$g" ] || { [ -s "$OUT.fam.loci.tsv" ] && [ "$OUT.hap.genes.tsv" -ot "$OUT.fam.loci.tsv" ]; }; then
+    if [ ! -s "$OUT.hap.genes.tsv" ] || [ "$OUT.hap.genes.tsv" -ot "$g" ] || { [ -s "$OUT.fam.loci.tsv" ] && [ "$OUT.hap.genes.tsv" -ot "$OUT.fam.loci.tsv" ]; } \
+       || { [ "${RUSTLE_HAP_PHASED:-1}" != 0 ] && [ -s "${FASTA:-}" ] && [ ! -s "$OUT.hap.vcf" ]; }; then
       say "all: haplotypes"
       bash "$0" haplotypes "${args[@]}" || say "all: haplotypes FAILED (see $OUT.hap.log); every other product is complete"
     fi

@@ -7,6 +7,15 @@ report: genes overlapping a family locus of FAM_LOCI.tsv are left out. PREFIX.ha
 the numbers are per gene and say nothing across genes), PREFIX.hap.genes.tsv (reads per haplotype, phased sites, isoform use
 by haplotype: chi-square, call at Bonferroni 0.05), PREFIX.hap.junctions.tsv (per intron, reads using it of those spanning
 it, by haplotype: Fisher exact, Benjamini-Hochberg, call at q < 0.05 and a difference >= 0.3). Needs = / X in the CIGARs.
+With HAP_FASTA=genome.fa (opt-in, row 2330) report also writes the phased products: PREFIX.hap.vcf (phased substitutions,
+one phase set per block of linked sites; FILTER lone = links to no other site, editing = every site of the block A>G on the
+transcript strand, dense = 5 or more sites at 10 or more per kb, third = block inside the span of an earlier block; INFO HAP = the block that is the gene's two haplotypes),
+PREFIX.hap.callable.bed (where >= 12 used reads cover: no call there = no
+heterozygous substitution seen), PREFIX.hap.transcripts.tsv (reads per transcript by haplotype, intron chain equal),
+PREFIX.hap.gtf + PREFIX.hap.fa (a transcript per haplotype with >= 2 of its reads, in genes whose haplotypes are a PASS block; the
+sequence carries the haplotype's bases at the phased sites, nothing else: no indels, no homozygous differences).
+HAP_MAX_SUBS=0.01 (opt-in, row 2335): reads with more substitutions than that share of their aligned bases are not read
+(reads of another species in the library). With HAP_FASTA the log warns when dense blocks hold >= 0.15 of the block sites.
     hap_phase.py --selftest
 Rules: docs/PREREG_haplotype_phase_2026-12-08.md."""
 import sys, os, re, bisect, collections, hashlib
@@ -14,11 +23,15 @@ MIN_ALT, MIN_DEPTH, LO, HI, LINK, CAP, MAPQ = 5, 12, 0.2, 0.8, 3, 2000, 20
 # a site joins only with a link score >= HAP_LINK that is >= HAP_LINK_SHARE of its linking reads. DEFAULT 0.8 (user 2026-12-08,
 # row 2215: sites wrong by the parents' assemblies 348 + 421 -> 3 + 5, no reads lost); HAP_LINK_SHARE=0 = the rule before
 LINK, LINK_SHARE = int(os.environ.get('HAP_LINK', LINK)), float(os.environ.get('HAP_LINK_SHARE', 0.8))
+# opt-in (row 2335): a read with more substitutions than this share of its aligned bases is not read (reads of another species in the
+# library; 0.01 = ten times a HiFi read of the sample itself). Unset or 0 = every read, the stage as before. Not for noisy reads
+MAX_SUBS = float(os.environ.get('HAP_MAX_SUBS') or 0)
 
 
 def phase(reads):
-    """reads {name: ({pos: base}, [(start, end)] sorted blocks)} -> ({name: 0 | 1}, phased sites {pos: +1 | -1}, {pos: changed base});
-    +1 = the changed base is on haplotype 0"""
+    """reads {name: ({pos: base}, [(start, end)] sorted blocks)} -> ({name: 0 | 1}, phased sites {pos: +1 | -1}, {pos: changed base},
+    {name: {pos: +1 changed | -1 reference}}, further blocks [(phased sites, changed bases)]); +1 = the changed base is on haplotype 0.
+    The gene's haplotypes are the first block. Sites that do not link to it are grown into further blocks, used by the VCF only"""
     cnt = collections.Counter((p, b) for subs, _ in reads.values() for p, b in subs.items())
     cand = {}
     for (p, b), n in cnt.items():
@@ -34,26 +47,38 @@ def phase(reads):
             elif subs[p] == cand[p]: d[p] = 1
         al[q] = d
     sites = {p for p in pos if depth[p] >= MIN_DEPTH and LO <= cnt[(p, cand[p])] / depth[p] <= HI}
-    if not sites: return {}, {}, {}
+    if not sites: return {}, {}, {}, {}, []
     w = collections.defaultdict(lambda: collections.Counter()); wn = collections.defaultdict(lambda: collections.Counter())          # wn = reads covering both
     for d in al.values():
         k = [p for p in d if p in sites]
         for i in k:
             for j in k:
                 if i != j: w[i][j] += d[i] * d[j]; wn[i][j] += 1
-    ph = {max(sites, key=lambda p: (depth[p], -p)): 1}; score = collections.Counter(); tot = collections.Counter()
-    last = next(iter(ph))
-    while True:
-        for j, v in w[last].items():
-            if j not in ph: score[j] += ph[last] * v; tot[j] += wn[last][j]
-        rest = [(abs(v), -j) for j, v in score.items() if j not in ph and abs(v) >= LINK and abs(v) >= LINK_SHARE * tot[j]]
-        if not rest: break
-        last = -max(rest)[1]; ph[last] = 1 if score[last] > 0 else -1
+    def grow(left):          # one block: the deepest site of `left`, then the sites of `left` that link to the block
+        last = max(left, key=lambda p: (depth[p], -p)); ph = {last: 1}; score = collections.Counter(); tot = collections.Counter()
+        while True:
+            for j, v in w[last].items():
+                if j not in ph and j in left: score[j] += ph[last] * v; tot[j] += wn[last][j]
+            rest = [(abs(v), -j) for j, v in score.items() if j not in ph and abs(v) >= LINK and abs(v) >= LINK_SHARE * tot[j]]
+            if not rest: return ph
+            last = -max(rest)[1]; ph[last] = 1 if score[last] > 0 else -1
+    ph = grow(sites); left = sites - set(ph); more = []
+    while left: b = grow(left); more.append((b, {p: cand[p] for p in b})); left -= set(b)
     hap = {}
     for q, d in al.items():
         s = sum(ph[p] * a for p, a in d.items() if p in ph)
         if s: hap[q] = 0 if s > 0 else 1
-    return hap, ph, {p: cand[p] for p in ph}
+    return hap, ph, {p: cand[p] for p in ph}, al, more
+
+
+def deep(blocks, k):
+    """[(start, end)] blocks of all reads -> intervals covered by >= k of them"""
+    out = []; d = 0
+    for x, s in sorted([(a, 1) for a, _ in blocks] + [(b, -1) for _, b in blocks], key=lambda e: (e[0], -e[1])):
+        if d < k <= d + s: lo = x
+        elif d + s < k <= d and x > lo: out.append((lo, x))
+        d += s
+    return out
 
 
 def record(r):
@@ -91,16 +116,23 @@ def collect(gtf, bam, chrom, out, fam=None):
             g = re.search(r'gene_id "([^"]*)"', f[8]).group(1); s = span.get(g, (10**12, 0)); span[g] = (min(s[0], int(f[3]) - 1), max(s[1], int(f[4])))
     G = sorted((a, b, g) for g, (a, b) in span.items() if not any(x <= b and a < y for x, y in (fam or {}).get(chrom, ()))); B = pysam.AlignmentFile(bam)
     dump = open(out + '.alleles', 'w') if os.environ.get('HAP_DUMP') else None
-    with open(out + '.tmp', 'w') as w, open(out + '.sites', 'w') as sites:
+    with open(out + '.tmp', 'w') as w, open(out + '.sites', 'w') as sites, open(out + '.vars', 'w') as var, open(out + '.cov', 'w') as cov:
         for i, (a, b, g) in enumerate(G):
             n = B.count(chrom, a, b); keep = CAP / max(1, n); reads = {}; meta = {}
             for r in B.fetch(chrom, a, b):
                 if r.is_secondary or r.is_supplementary or r.mapping_quality < MAPQ or r.cigartuples is None: continue
                 if any(x < r.reference_end and r.reference_start < y for x, y, h in G[max(0, i - 50):i + 50] if h != g): continue          # overlaps another gene
                 if keep < 1 and int(hashlib.md5(r.query_name.encode()).hexdigest()[:8], 16) / 16**8 >= keep: continue
-                subs, bl, intr = record(r); reads[r.query_name] = (subs, bl); meta[r.query_name] = (r.reference_start, r.reference_end, intr)
+                subs, bl, intr = record(r)
+                if MAX_SUBS and len(subs) > MAX_SUBS * sum(y - x for x, y in bl): continue
+                reads[r.query_name] = (subs, bl); meta[r.query_name] = (r.reference_start, r.reference_end, intr)
             if len(reads) < 20: continue
-            hap, ph, alt = phase(reads); sites.writelines(f'{g}\t{chrom}\t{p + 1}\t{alt[p]}\t{0 if v > 0 else 1}\n' for p, v in sorted(ph.items()))
+            hap, ph, alt, al, more = phase(reads); sites.writelines(f'{g}\t{chrom}\t{p + 1}\t{alt[p]}\t{0 if v > 0 else 1}\n' for p, v in sorted(ph.items()))
+            for k, (b, balt) in enumerate([(ph, alt)] + more):          # per block: reads per site by the block's haplotypes and base
+                bh = hap if k == 0 else {q: s < 0 for q, d in al.items() for s in [sum(b[p] * a for p, a in d.items() if p in b)] if s}
+                cn = collections.Counter((p, bh.get(q), a) for q, d in al.items() for p, a in d.items() if p in b)
+                var.writelines(f"{g}\t{chrom}\t{p}\t{balt[p]}\t{0 if v > 0 else 1}\t{len(b)}\t" + '\t'.join(str(cn[p, h, a]) for h in (0, 1, None) for a in (-1, 1)) + f'\t{k}\n' for p, v in sorted(b.items()))
+            cov.writelines(f'{chrom}\t{x}\t{y}\t{g}\n' for x, y in deep([b for _, bl in reads.values() for b in bl], MIN_DEPTH))
             if dump:          # per read its vote at each phased site: + = haplotype 0
                 for q, (subs, bl) in reads.items():
                     v = [f'{p}:{ph[p] if subs.get(p) == alt[p] else -ph[p]}' for p in ph if (p not in subs or subs[p] == alt[p]) and any(x <= p < y for x, y in bl)]
@@ -202,6 +234,103 @@ def usage(rows, min_reads=3):
     return out
 
 
+MIN_HAP_READS = 2          # a transcript is written for a haplotype with this many of its reads on the transcript's intron chain
+COMP = str.maketrans('ACGTN', 'TGCAN')
+
+
+def transcripts(gtf):
+    """GTF -> ({gene: [(transcript, strand, [(start, end)] exons, 0-based)]}, transcripts with an intron only; {gene: strand})"""
+    ex = collections.defaultdict(list); meta = {}; out = collections.defaultdict(list)
+    for l in open(gtf):
+        f = l.rstrip('\n').split('\t')
+        if len(f) > 8 and f[2] == 'exon':
+            t = re.search(r'transcript_id "([^"]*)"', f[8]).group(1); ex[t].append((int(f[3]) - 1, int(f[4]))); meta[t] = (re.search(r'gene_id "([^"]*)"', f[8]).group(1), f[6])
+    for t, (g, strand) in meta.items():
+        if len(ex[t]) > 1: out[g].append((t, strand, sorted(ex[t])))
+    return out, {g: s for g, s in meta.values()}
+
+
+def hap_seq(exon_seqs, exons, sites, h, strand):
+    """reference sequence of the exons with haplotype h's base at each phased site (pos, changed base, haplotype of the changed base)"""
+    out = []
+    for q, (a, b) in zip(exon_seqs, exons):
+        q = list(q.upper())
+        for p, base, side in sites:
+            if a <= p < b and side == h: q[p - a] = base
+        out.append(''.join(q))
+    q = ''.join(out)
+    return q.translate(COMP)[::-1] if strand == '-' else q
+
+
+def editing(subs, strand):
+    """every substitution (REF + ALT) of a block is A>G on the transcript strand: its two read groups are edited and unedited reads"""
+    return any(all(x == e for x in subs) for e, s in (('AG', '+'), ('TC', '-')) if strand in (s, '.'))
+
+
+DENSE = (5, 10.0)          # row 2332: a block of >= 5 sites at >= 10 per kb of covered sequence is a second sequence (another copy, foreign reads), not an allele
+
+
+def dense(pos, cov):
+    """pos = the block's site positions, cov = the gene's callable intervals: >= DENSE[0] sites at >= DENSE[1] per kb between the first and the last"""
+    lo, hi = min(pos), max(pos) + 1
+    return len(pos) >= DENSE[0] and 1000 * len(pos) >= DENSE[1] * sum(max(0, min(b, hi) - max(a, lo)) for a, b in cov)
+
+
+def vcf_row(chrom, p, ref, alt, side, nsites, ps, gene, c, flt='', hap=False):
+    """c = reads: reference / changed base on haplotype 0, on haplotype 1 (of the block), on neither. A site that links to no other is not phased"""
+    gt = ('1|0' if side == 0 else '0|1', str(ps)) if nsites > 1 else ('0/1', '.')
+    return f"{chrom}\t{p + 1}\t.\t{ref}\t{alt}\t.\t{flt or ('lone' if nsites < 2 else 'PASS')}\tGENE={gene};BS={nsites}{';HAP' if hap else ''}\tGT:PS:AD:HC\t{gt[0]}:{gt[1]}:{c[0] + c[2] + c[4]},{c[1] + c[3] + c[5]}:{','.join(map(str, c[:4]))}\n"
+
+
+def phased(prefix, fa, bam, chroms, d, htx, gs):
+    """the opt-in products of HAP_FASTA (rows 2330, 2331). htx = (gene, chrom, transcript, strand, exons, reads of haplotype 0, 1, none) of genes with two haplotypes; gs = {gene: strand}"""
+    import pysam
+    F = pysam.FastaFile(fa); B = pysam.AlignmentFile(bam); sites = collections.defaultdict(list); seen = set(); nv = collections.Counter()
+    with open(prefix + '.hap.vcf.tmp', 'w') as w:
+        w.write(f'##fileformat=VCFv4.2\n##source=rustle haplotypes (hap_phase.py)\n##reference={fa}\n' + ''.join(f'##contig=<ID={c},length={B.get_reference_length(c)}>\n' for c in chroms)
+                + '##FILTER=<ID=lone,Description="A site that links to no other site: nothing confirms it; not phased">\n'
+                + '##FILTER=<ID=editing,Description="Every site of the block is A>G on the transcript strand: edited against unedited reads, not two haplotypes">\n'
+                + '##FILTER=<ID=dense,Description="A block of 5 or more sites at 10 or more per kb of covered sequence: a second sequence at the place (another copy, reads of another sample), not an allele">\n'
+                + '##FILTER=<ID=third,Description="The block lies inside the span of an earlier block of the gene: a third group of reads at one place (another copy, or editing)">\n'
+                + '##INFO=<ID=HAP,Number=0,Type=Flag,Description="The block is the gene\'s two haplotypes of PREFIX.hap.reads.tsv.gz (same numbers)">\n'
+                + '##INFO=<ID=GENE,Number=1,Type=String,Description="Gene of the assembly">\n##INFO=<ID=BS,Number=1,Type=Integer,Description="Linked sites in the block (phase set)">\n'
+                + '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype; left allele = haplotype 0 of the block">\n'
+                + '##FORMAT=<ID=PS,Number=1,Type=Integer,Description="Phase set: position of the first site of the block">\n##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Reads with the reference base, with the changed base">\n'
+                + '##FORMAT=<ID=HC,Number=4,Type=Integer,Description="Reads of haplotype 0 of the block with the reference base, with the changed base; the same for haplotype 1">\n'
+                + f'#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t{os.path.basename(prefix)}\n')
+        for i, c in enumerate(chroms):
+            rows = [l.rstrip('\n').split('\t') for l in open(f'{d}/{i}.tsv.vars')]; blk = collections.defaultdict(list)
+            for f in rows: f.append(F.fetch(c, int(f[2]), int(f[2]) + 1).upper()); blk[f[0], f[12]].append(f)
+            sp = {k: (min(int(f[2]) for f in v), max(int(f[2]) for f in v)) for k, v in blk.items() if len(v) > 1}
+            cov = collections.defaultdict(list)
+            for l in open(f'{d}/{i}.tsv.cov'): _, x, y, g = l.split(); cov[g].append((int(x), int(y)))
+            flt = {k: 'editing' if editing([f[13] + f[3] for f in v], gs.get(k[0], '.')) else 'dense' if dense([int(f[2]) for f in v], cov[k[0]]) else 'third' if k in sp and any(j[0] == k[0] and int(j[1]) < int(k[1]) and x <= sp[k][1] and sp[k][0] <= y for j, (x, y) in sp.items()) else '' for k, v in blk.items()}
+            for f in sorted(rows, key=lambda f: int(f[2])):
+                g, p, n, k = f[0], int(f[2]), int(f[5]), (f[0], f[12])
+                if n > 1 and f[12] == '0' and not flt[k]: sites[g].append((p, f[3], int(f[4])))          # the gene's own haplotypes, when they are haplotypes
+                if (c, p) in seen: continue          # two genes at one position: the first is written
+                seen.add((c, p)); nv[flt[k] or ('lone' if n < 2 else 'PASS')] += 1; w.write(vcf_row(c, p, f[13], f[3], int(f[4]), n, min(int(x[2]) for x in blk[k]) + 1, g, list(map(int, f[6:12])), flt[k], n > 1 and f[12] == '0'))
+    os.replace(prefix + '.hap.vcf.tmp', prefix + '.hap.vcf')
+    with open(prefix + '.hap.callable.bed', 'w') as w:
+        for i in range(len(chroms)): w.writelines(sorted(open(f'{d}/{i}.tsv.cov'), key=lambda l: int(l.split('\t')[1])))
+    nt = 0
+    with open(prefix + '.hap.transcripts.tsv', 'w') as tab, open(prefix + '.hap.gtf', 'w') as gt, open(prefix + '.hap.fa', 'w') as fo:
+        tab.write('gene\ttranscript\tchrom\tstrand\thaplotype0_reads\thaplotype1_reads\tunassigned_reads\tlinked_sites_in_gene\tlinked_sites_in_exons\n')
+        for g, c, t, strand, ex, *cnt in htx:
+            inx = [x for x in sites[g] if any(a <= x[0] < b for a, b in ex)]
+            tab.write(f"{g}\t{t}\t{c}\t{strand}\t{cnt[0]}\t{cnt[1]}\t{cnt[2]}\t{len(sites[g])}\t{len(inx)}\n")
+            if not sites[g]: continue
+            seqs = [F.fetch(c, a, b) for a, b in ex]
+            for h in (0, 1):
+                if cnt[h] < MIN_HAP_READS: continue
+                nt += 1; a = f'gene_id "{g}"; transcript_id "{t}.h{h}"; source_transcript "{t}"; haplotype "{h}"; haplotype_reads "{cnt[h]}"; other_haplotype_reads "{cnt[1 - h]}"; linked_sites "{len(inx)}";'
+                gt.write(f'{c}\trustle_hap\ttranscript\t{ex[0][0] + 1}\t{ex[-1][1]}\t.\t{strand}\t.\t{a}\n' + ''.join(f'{c}\trustle_hap\texon\t{x + 1}\t{y}\t.\t{strand}\t.\t{a}\n' for x, y in ex))
+                fo.write(f'>{t}.h{h} gene={g} haplotype={h} reads={cnt[h]} linked_sites={len(inx)}\n{hap_seq(seqs, ex, inx, h, strand)}\n')
+    ds = nv['dense'] / max(1, nv['dense'] + nv['PASS'])          # 0.03-0.06 in five clean libraries, 0.32 in one with reads of another species (row 2332)
+    warn = f'; WARNING: dense blocks hold {ds:.2f} of the block sites (0.03-0.06 in clean libraries): reads of another sample or species in this library? PASS is not reliable here; see HAP_MAX_SUBS' if ds >= 0.15 else ''
+    return warn + f'; phased products: {len(seen)} sites in {prefix}.hap.vcf ({', '.join(f'{k} {nv[k]}' for k in ('PASS', 'dense', 'third', 'editing', 'lone'))}), {nt} transcripts by haplotype in {prefix}.hap.gtf'
+
+
 def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
     """extra (`--extra`, passed by the pipeline since 2026-12-08): also PREFIX.hap.sites.tsv and PREFIX.hap.usage.tsv, the inputs of hap_compare.py"""
     if fam_path == '--extra': fam_path, extra = None, '--extra'
@@ -218,6 +347,7 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
     with multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(chroms) or 1))) as pool:
         pool.starmap(collect, [(gtf, bam, c, f'{d}/{i}.tsv', fam) for i, c in enumerate(chroms)], chunksize=1)
     genes = []; jun = []; nr = na = 0; ux = open(prefix + '.hap.usage.tsv', 'w') if extra else None
+    fa = os.environ.get('HAP_FASTA'); tx, gs = transcripts(gtf) if fa else ({}, {}); htx = []
     if ux: ux.write('gene\tchrom\tintron_start\tintron_end\tused\tspanning\tused0\tspanning0\tused1\tspanning1\n')
     with gzip.open(prefix + '.hap.reads.tsv.gz.tmp', 'wt') as w:
         w.write('gene\tread\thaplotype\n')
@@ -232,6 +362,9 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
                 two = hc[0] >= 5 and hc[1] >= 5
                 genes.append([g, c, len(rows), hc[0], hc[1], rows[0][5], table_p([collections.Counter(r[4] for r in rows if r[1] == h) for h in (0, 1)]) if two else None])
                 if two: jun += [(g, c, t) for t in A.junction_tests([(r[1], r[4], (r[2], r[3])) for r in rows])]
+                if two and g in tx:
+                    by = collections.Counter((r[4], r[1]) for r in rows)
+                    htx += [(g, c, t, strand, ex, *(by[tuple((a[1], b[0]) for a, b in zip(ex, ex[1:])), h] for h in (0, 1, None))) for t, strand, ex in tx[g]]
                 if ux: ux.writelines(f"{g}\t{c}\t{j[0] + 1}\t{j[1]}\t" + '\t'.join(map(str, v)) + '\n' for j, *v in usage(rows))
             os.remove(f'{d}/{i}.tsv')
     if ux:
@@ -239,7 +372,9 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
         with open(prefix + '.hap.sites.tsv', 'w') as w:
             w.write('gene\tchrom\tposition\tchanged_base\thaplotype_of_changed_base\n')
             for i in range(len(chroms)): w.write(open(f'{d}/{i}.tsv.sites').read())
-    for i in range(len(chroms)): os.remove(f'{d}/{i}.tsv.sites')
+    more = phased(prefix, fa, bam, chroms, d, htx, gs) if fa else ''
+    for i in range(len(chroms)):
+        for x in ('sites', 'vars', 'cov'): os.remove(f'{d}/{i}.tsv.{x}')
     os.rmdir(d); os.replace(prefix + '.hap.reads.tsv.gz.tmp', prefix + '.hap.reads.tsv.gz')
     nt = sum(x[6] is not None for x in genes); f = lambda v: 'NA' if v is None else format(v, '.3g'); ni = nj = 0
     with open(prefix + '.hap.genes.tsv.tmp', 'w') as w:
@@ -253,19 +388,31 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
             call = q < A.Q_MAX and abs(t['dpsi']) >= A.DPSI_MIN; nj += call
             w.write(f"{g}\t{c}\t{t['intron'][0] + 1}\t{t['intron'][1]}\t{t['u0']}\t{t['s0']}\t{t['u1']}\t{t['s1']}\t{t['p']:.3g}\t{q:.3g}\t{t['dpsi']:.3f}\t{int(call)}\n")
     os.replace(prefix + '.hap.junctions.tsv.tmp', prefix + '.hap.junctions.tsv'); os.replace(prefix + '.hap.genes.tsv.tmp', prefix + '.hap.genes.tsv')
-    print(f"{len(genes)} genes with >= 20 reads, two haplotypes in {sum(x[3] >= 5 and x[4] >= 5 for x in genes)}, {na} of {nr} reads assigned; isoform use differs in {ni} of {nt} genes; {nj} allele-specific junctions of {len(jun)} tested")
+    print(f"{len(genes)} genes with >= 20 reads, two haplotypes in {sum(x[3] >= 5 and x[4] >= 5 for x in genes)}, {na} of {nr} reads assigned; isoform use differs in {ni} of {nt} genes; {nj} allele-specific junctions of {len(jun)} tested{more}")
 
 
 def main():
     if sys.argv[1:] == ['--selftest']:
-        import random; rnd = random.Random(1); reads = {}
+        import random, tempfile; rnd = random.Random(1); reads = {}
         for i in range(60):          # two haplotypes: A carries 100 and 300, B carries 200; reads cover two of three sites; one error site
             h = i % 2; lo = rnd.choice((50, 150)); subs = {p: 'T' for p in ((100, 300) if h == 0 else (200,)) if lo <= p < lo + 200}
             if i == 7: subs[160] = 'G'
             reads[f'{"AB"[h]}{i}'] = (subs, [(lo, lo + 200)])
-        hap, ph, alt = phase(reads); assert alt == {100: 'T', 200: 'T', 300: 'T'} and set(ph) == {100, 200, 300} and ph[100] == ph[300] == -ph[200], ph
+        hap, ph, alt, al, more = phase(reads); assert more == [] and alt == {100: 'T', 200: 'T', 300: 'T'} and set(ph) == {100, 200, 300} and ph[100] == ph[300] == -ph[200], ph
         assert len({hap[q] for q in hap if q[0] == 'A'}) == 1 and len({hap[q] for q in hap if q[0] == 'B'}) == 1 and hap['A0'] != hap['B1'] and len(hap) == 60
-        assert phase({f'r{i}': ({}, [(0, 100)]) for i in range(30)}) == ({}, {}, {})
+        assert phase({f'r{i}': ({}, [(0, 100)]) for i in range(30)}) == ({}, {}, {}, {}, [])
+        assert al['A0'][100 if 100 in al['A0'] else 300] == 1 and sum(100 in d for d in al.values()) == sum(lo <= 100 < lo + 200 for _, [(lo, _)] in reads.values())
+        assert deep([(0, 10), (5, 15), (5, 8), (10, 20)], 2) == [(5, 15)] and deep([(0, 10), (10, 20)], 2) == [] and deep([(0, 5)] * 2 + [(7, 9)] * 2, 2) == [(0, 5), (7, 9)]
+        assert hap_seq(['acgt', 'ttaa'], [(10, 14), (20, 24)], [(11, 'T', 0), (21, 'G', 1), (50, 'A', 0)], 0, '+') == 'ATGTTTAA' and hap_seq(['acgt', 'ttaa'], [(10, 14), (20, 24)], [(11, 'T', 0), (21, 'G', 1)], 1, '-') == 'TTCAACGT'
+        assert vcf_row('c', 9, 'A', 'G', 1, 3, 4, 'g1', [5, 0, 1, 6, 2, 2]) == 'c\t10\t.\tA\tG\t.\tPASS\tGENE=g1;BS=3\tGT:PS:AD:HC\t0|1:4:8,8:5,0,1,6\n' and 'BS=3;HAP\t' in vcf_row('c', 9, 'A', 'G', 1, 3, 4, 'g1', [0] * 6, '', True) and '\tlone\t' in vcf_row('c', 9, 'A', 'G', 0, 1, 10, 'g1', [5, 0, 1, 6, 2, 2]) and '0/1:.:' in vcf_row('c', 9, 'A', 'G', 0, 1, 10, 'g1', [0] * 6)
+        assert dense([100, 110, 120, 130, 140], [(0, 1000)]) and not dense([100, 110, 120, 130], [(0, 1000)]) and not dense([100, 300, 500, 700, 900], [(0, 1000)]) and dense([100, 300, 500, 700, 900], [(0, 150), (850, 1000)])
+        assert editing(['AG', 'AG'], '+') and editing(['TC'], '-') and editing(['TC', 'TC'], '.') and not editing(['AG', 'TC'], '.') and not editing(['AG'], '-') and not editing(['AG', 'CT'], '+')
+        assert '\tediting\t' in vcf_row('c', 9, 'A', 'G', 0, 2, 10, 'g1', [0] * 6, 'editing') and '\tlone\t' in vcf_row('c', 9, 'A', 'G', 0, 1, 10, 'g1', [0] * 6) and '\tediting\t' in vcf_row('c', 9, 'A', 'G', 0, 1, 10, 'g1', [0] * 6, 'editing')
+        two = dict(reads); two.update({f'{"CD"[i % 2]}{i}': ({p: 'G' for p in ((5000, 5100) if i % 2 == 0 else (5050,))}, [(4990, 5200)]) for i in range(40)})          # a second gene part no read joins to the first
+        h2, ph2, alt2, al2, more2 = phase(two); assert (h2, ph2, alt2) == (hap, ph, alt) and len(more2) == 1 and set(more2[0][0]) == {5000, 5050, 5100} and more2[0][0][5000] == more2[0][0][5100] == -more2[0][0][5050]
+        with tempfile.NamedTemporaryFile('w') as t:
+            t.write('c\tx\texon\t11\t20\t.\t-\t.\tgene_id "g"; transcript_id "t1";\nc\tx\texon\t1\t5\t.\t-\t.\tgene_id "g"; transcript_id "t1";\nc\tx\texon\t1\t5\t.\t+\t.\tgene_id "g"; transcript_id "mono";\n'); t.flush()
+            assert transcripts(t.name) == ({'g': [('t1', '-', [(0, 5), (10, 20)])]}, {'g': '+'})
         import tempfile, io, contextlib
         with tempfile.TemporaryDirectory() as d:          # site 3 puts the changed base on the wrong side; it moves the two reads that only it covers
             rows = [(f'm{i}', '1:1,2:1,3:-1', 0, 5) for i in range(6)] + [(f'p{i}', '1:-1,2:-1,3:1', 5, 0) for i in range(6)] + [('x', '3:-1', 0, 5), ('y', '3:1', 5, 0)]
