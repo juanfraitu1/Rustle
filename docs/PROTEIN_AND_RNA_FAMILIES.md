@@ -276,3 +276,19 @@ pairs and the largest family stay within the bars, but too few join to measure h
 rule is not wired. Most frameless multi-copy families have no protein relative. What still separates the two tiers
 at level A (815 of 5,412 pairs) is mainly proteins under 100 amino acids (367), a frame taken from a neighbour (128)
 or lying in repeats (72), and the protein rules themselves (244).
+
+## Row 2303 (2026-12-10): how far each tier reaches, by divergence
+Level A, 5,412 truth pairs, each with a nucleotide identity (longest curated transcripts) and a protein identity
+(longest annotated proteins) taken from outside the pipeline (`docs/PREREG_spectrum_2026-12-10.md`).
+| nucleotide identity | >= 0.95 | 0.90-0.95 | 0.85-0.90 | 0.80-0.85 | 0.75-0.80 | 0.70-0.75 | 0.60-0.70 | < 0.60 |
+|---|---|---|---|---|---|---|---|---|
+| found by the stage | 0.94 | 0.71 | 0.67 | 0.34 | 0.26 | 0.25 | 0.08 | 0.04 |
+| found by the two tiers | 0.96 | 0.98 | 0.94 | 0.84 | 0.89 | 0.92 | 0.81 | 0.64 |
+
+| protein identity | >= 0.90 | 0.80-0.90 | 0.70-0.80 | 0.60-0.70 | 0.50-0.60 | 0.40-0.50 | 0.30-0.40 | < 0.30 |
+|---|---|---|---|---|---|---|---|---|
+| found by the two tiers | 0.97 | 0.91 | 0.94 | 0.93 | 0.96 | 0.82 | 0.56 | 0.09 |
+
+The stage falls with nucleotide identity in every step; the gene family holds above 0.90 down to 0.50 protein
+identity and is lost under 0.30. Of the pairs missed at 0.60 protein identity or more, 86 % are missed for the frame
+call (a protein under 100 amino acids, a neighbour's frame), not for divergence.

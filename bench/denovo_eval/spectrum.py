@@ -52,7 +52,7 @@ def table(gtf, txfa, protfa, stage, union, bridge, missed, out):
     for t, g in tg.items():
         if not g: continue
         if t in S and len(S[t]) > len(nt.get(g, '')): nt[g] = S[t]
-        p = P.get(t[4:] if t.startswith('rna-') else t, '')
+        p = P.get(t) or P.get(t[4:] if t.startswith('rna-') else t, '')   # NCBI's own file names transcripts rna-NM_..., the Liftoff file NM_...
         if '*' not in p and '.' not in p and len(p) > len(aa.get(g, '')): aa[g] = p
     U = sorted(p for p in {tuple(sorted(p)) for p in F.truth_pairs(G, F.need(F.PARALOGS, 'DENOVO_PARALOGS'), F.levels('eutheria'))[0]} if p[0] in nt and p[1] in nt)
     prim = {tuple(sorted(p)) for p in F.truth_pairs(G, F.need(F.PARALOGS, 'DENOVO_PARALOGS'), F.levels('primates'))[0]}
