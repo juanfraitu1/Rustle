@@ -149,3 +149,15 @@ Closed as registered: no patch, `--gff` keeps its behaviour, no default changed.
 an annotation, `PF_ALIGN=sw RUSTLE_PROTEINS_OPEN_ALL=1` is the better opt-in setting on thirteen samples but one,
 and the driver's `--gff` path still links by the rule before 2026-12-09 (stated in the status section). Reopening
 would need a new row with a treatment of the zinc-finger family stated beforehand; that is the user's call.
+
+### Post hoc check: are the mouse testis zinc-finger pairs relatives the truth lacks? (user 2026-12-10)
+Criterion written and pushed BEFORE computing; it changes no verdict of this row (P2 stays failed, the row closed).
+Known: "unrelated" already excludes every pair Ensembl lists as paralogues at any level, so Ensembl cannot answer.
+Evidence independent of the link rule: the C2H2 zinc-finger motif (C-x(2,4)-C-x(12)-H-x(3,5)-H) counted in each
+gene's longest GENCODE M27 protein; a gene with three or more motifs is a C2H2 zinc-finger gene.
+- Z1: of the unrelated pairs the candidate adds on mouse testis (scorer's flag 0, in cand and not in iso), at least
+  0.80 join two C2H2 zinc-finger genes. Holds: the rise is one domain superfamily that the truth does not list.
+- Z2, stated beside it: unrelated pairs with the C2H2-with-C2H2 pairs set aside, cand against iso, on all four mouse
+  samples (is the rest within 1.10 x).
+Limits: a motif count is not a phylogeny; sharing the zinc-finger domain makes two genes members of one superfamily,
+it does not show they are close relatives.
