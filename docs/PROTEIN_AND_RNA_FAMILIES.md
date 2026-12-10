@@ -257,3 +257,13 @@ already in the gene family; all four bars fail and seed size is closed (`docs/PR
 The measured line: nucleotide alignment finds copies down to about 78 % identity over the exons (0.95 of recent
 paralogues, 0.6 of pseudogene and parent pairs, under 0.01 of older paralogues); below roughly 75 to 80 % the protein
 rule has to take over, whatever the seed.
+
+## Rows 2295-2297 (2026-12-10): a translated search from the gene family to loci without a protein
+Of the 825 truth pairs both tiers miss at level A, 318 have a protein on one gene only, and 353 pseudogene and parent
+pairs share no family (`docs/PREREG_missed_bridge_2026-12-10.md`). A bridge was tested: every protein of the gene
+family, and its reverse as a decoy, aligned with miniprot to the transcripts of loci that have no protein unit and no
+stage family; a locus joins the family of its best protein above the best reversed score
+(`bench/denovo_eval/protein_bridge.py`, `docs/PREREG_protein_bridge_2026-12-10.md`). On thirteen samples it attaches
+32-406 loci, 134 of 139 judged ones to their listed parent's family, with unrelated pairs and the largest family
+within 1.06 x; recall of coding pairs rises by 0.005 on three samples only. It is an opt-in bench tool for frameless
+loci, not part of either tier and not a default.

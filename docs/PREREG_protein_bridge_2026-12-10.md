@@ -47,3 +47,65 @@ listed; the floor is one number per sample; a locus whose protein is a neighbour
 no frame and is treated by that state alone.
 
 ## Outcome
+Run 2026-12-10 (workspaces `r2296_protein_bridge`, `r2297_protein_bridge_confirm`; 0.4 node-hours against an estimate of 1).
+
+### Current state
+**Candidate cover 0.35 (by the level A rule). B1 FAILS, B2 HOLDS, B3 HOLDS, B4 HOLDS: precise but small; the user's
+call. Not wired into the pipeline, no default changed.**
+
+Development, level A (7,383 bare loci of 28,960; floor 205):
+| table | truth pairs found (of 5,412) | unrelated false pairs | largest family | attached | with their listed parent |
+|---|---|---|---|---|---|
+| two tiers | 4,587 | 75,657 | 506 | | |
+| bridge, cover 0.50 | 4,596 | 75,795 | 507 | 111 | 53 of 56 |
+| bridge, cover 0.35 | 4,597 | 75,795 | 507 | 136 | 64 of 67 |
+Row 2295's target pairs joined at 0.35: truth 7 of 309 (post hoc list 5 of 261), pseudogene 38 of 139 (15 of 57).
+
+Confirmation, thirteen samples, cover 0.35 against the two tiers of row 2240:
+| sample | recall | unrelated false pairs | largest family | attached loci | with their listed parent |
+|---|---|---|---|---|---|
+| a1 | 0.855 > 0.855 | 16,784 > 16,899 | 557 > 566 | 189 | 37 of 38 |
+| hg | 0.809 > 0.823 | 7,550 > 7,671 | 488 > 492 | 406 | 24 of 25 |
+| HSA | 0.865 > 0.866 | 20,356 > 20,478 | 602 > 636 | 227 | 41 of 43 |
+| wtc1 | 0.843 > 0.845 | 10,251 > 10,265 | 441 > 446 | 97 | 17 of 17 |
+| wtc2 | 0.834 > 0.869 | 9,034 > 9,159 | 388 > 392 | 117 | 22 of 23 |
+| wtc3 | 0.823 > 0.826 | 8,299 > 8,305 | 433 > 437 | 111 | 13 of 13 |
+| GGO | 0.854 > 0.855 | 11,680 > 11,777 | 538 > 543 | 228 | not measurable |
+| or | 0.763 > 0.764 | 10,560 > 10,623 | 499 > 503 | 171 | not measurable |
+| kb | 0.837 > 0.839 | 8,115 > 8,233 | 460 > 464 | 199 | not measurable |
+| testis | 0.702 > 0.703 | 8,401 > 8,881 | 658 > 664 | 327 | not measurable |
+| adrenal | 0.889 > 0.890 | 36,767 > 37,035 | 390 > 392 | 32 | not measurable |
+| cortex | 0.932 > 0.932 | 45,847 > 45,911 | 441 > 444 | 69 | not measurable |
+| heart | 0.857 > 0.884 | 36,987 > 37,772 | 402 > 406 | 82 | not measurable |
+- B1 (recall +0.005 on seven): on 3 of 13 (hg, wtc2, mouse heart). FAILS.
+- B2 (unrelated false pairs <= 1.10 x): largest 1.057 x (mouse testis). HOLDS.
+- B3 (largest family <= 1.10 x): largest 1.056 x (HSA). HOLDS.
+- B4 (attached genes with a listed parent in the parent's family >= 0.70, samples with 20 or more): 0.974, 0.960,
+  0.953, 0.957 (a1, hg, HSA, wtc2); 134 of 139 over the four. HOLDS.
+Cover 0.50 (description): the same four verdicts; B4 0.952-1.000.
+
+Read with care:
+- The floor is 0 on mouse heart (no reversed protein aligned), so every hit over the cover counts there; that sample
+  has one of the three B1 gains and the largest rise in unrelated pairs (+785).
+- A single attached locus adds a pair with every member of the family it joins, so the gains on hg, wtc2 and heart
+  can come from a few loci; they were not looked at one by one.
+- B4 can only be measured where a pseudogene has a listed parent that is expressed (human on CHM13); attached loci
+  without a listed parent (most of them) are unjudged.
+- The bridge does not reach what row 2295 counted as the larger part of its target: pairs where the "none" gene
+  encodes a protein under 100 amino acids (truth target pairs joined: 7 of 309).
+
+### Predictions
+Level A: 300-900 loci attached: WRONG (111 / 136); 30-90 truth pairs: WRONG (9 / 10); under a quarter of the target
+pairs joined: right; 0.35 the candidate: right. B1 fails: right. B2, B3 hold: right. B4 holds at 0.75-0.90: holds,
+higher than predicted (0.95-0.97).
+
+### In plain words
+A translated search does bridge the two tiers for the one case neither covers: a transcribed locus without a usable
+open frame (a pseudogene) is put in its parent's gene family, correctly in 19 of 20 cases that can be judged, with
+no growth of the largest family and at most 6 % more unrelated pairs. It does not raise the recall of coding pairs
+(under 0.005 on ten of thirteen samples), because those misses are short proteins, not missing frames.
+
+### Recommendation
+Keep `protein_bridge.py` as an opt-in bench tool for placing pseudogenes and other frameless loci in a gene family;
+do not make it a default and do not count it toward recall. If it is to be wired into the pipeline, first require a
+floor when no reversed protein aligns (heart) and read the attached loci of one sample by hand.
