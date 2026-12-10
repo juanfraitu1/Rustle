@@ -1,7 +1,8 @@
 # Rows 2280, 2281: junction share as a tier test; every isoform's protein against one per locus
 
 **Current state:** row 2280 RUN 2026-12-10: J1 and J3 HOLD, J2 FAILS on HG002, J4 FAILS (the junction share agrees
-with the tiers but adds nothing to plain similarity). Row 2281: see the end of this file.
+with the tiers but adds nothing to plain similarity). Row 2281 RUN 2026-12-10: K1 and K2 FAIL, every isoform's protein
+is not a candidate, CLOSED.
 
 User, 2026-12-10: "lets do the junction share and the every isoform protein vs one per locus". Both follow from the
 question whether a locus A and its copy A' can be called a multi-copy family when their graphs are similar, and
@@ -110,3 +111,33 @@ Cut taken on A119b: junction share >= 0.928 = recent copy. WTC11 panel: 60 famil
   (3) 0.44 of older relatives share at least one intron position with a relative, the others none.
 - Not a candidate as a classifier. No code is wired; `sample_graphs.py use --loci` and `tiers` stay as bench tools.
 
+### Row 2281 (job 4592788, 91 min on one node = 1.5 node-hours; `r2281_all_isoform_proteins/*.wide.txt`)
+The default arm re-run with the patched script and the switch unset is byte-identical on mouse testis.
+
+| sample | recall, default > every isoform | pairs found | pairs predicted | unrelated false pairs | largest family | proteins aligned | alignment, s |
+|---|---|---|---|---|---|---|---|
+| A119b | 0.855 > 0.858 (+0.003) | 2,177 > 2,186 | 127,867 > 174,972 | 16,784 > 45,256 (x 2.70) | 453 > 495 | 25,796 > 64,746 | 2,446 |
+| HG002 | 0.809 > 0.829 (+0.020) | 639 > 655 | 96,134 > 120,816 | 7,550 > 19,674 (x 2.61) | 415 > 445 | 16,597 > 42,586 | 5,438 |
+| WTC11 r1 | 0.843 > 0.803 (-0.040) | 538 > 512 | 93,547 > 99,469 | 10,251 > 13,009 (x 1.27) | 384 > 395 | 13,484 > 26,830 | 3,864 |
+| WTC11 r2 | 0.834 > 0.834 | 484 > 484 | 76,533 > 77,762 | 9,034 > 9,811 (x 1.09) | 338 > 348 | 12,573 > 21,166 | 1,879 |
+| WTC11 r3 | 0.823 > 0.810 (-0.013) | 545 > 536 | 93,370 > 98,506 | 8,299 > 11,134 (x 1.34) | 387 > 392 | 13,562 > 27,266 | 3,683 |
+| gorilla KB3781 | 0.837 > 0.860 (+0.023) | 401 > 412 | 94,609 > 103,368 | 8,117 > 11,495 (x 1.42) | 412 > 428 | 13,843 > 28,749 | 3,568 |
+| orangutan OR6737 | 0.763 > 0.758 (-0.005) | 657 > 653 | 105,289 > 116,572 | 10,562 > 15,086 (x 1.43) | 428 > 448 | 15,883 > 32,253 | 4,198 |
+| mouse testis | 0.702 > 0.702 | 8,445 > 8,448 | 25,246 > 27,374 | 8,401 > 10,363 (x 1.23) | 375 > 375 | 9,645 > 12,961 | 547 |
+| mouse adrenal | 0.889 > 0.889 | 1,508 > 1,508 | 55,935 > 57,825 | 36,767 > 38,323 (x 1.04) | 280 > 289 | 12,152 > 17,260 | 1,653 |
+| mouse cortex | 0.932 > 0.932 | 1,578 > 1,578 | 67,867 > 71,366 | 45,847 > 48,621 (x 1.06) | 330 > 337 | 12,738 > 21,340 | 3,572 |
+| mouse heart | 0.857 > 0.857 | 1,296 > 1,296 | 54,147 > 56,224 | 36,987 > 38,578 (x 1.04) | 294 > 298 | 11,263 > 16,371 | 1,883 |
+
+- K1 FAILS: recall rises by 0.010 or more on 2 of 11 samples (HG002, gorilla), is unchanged on five, and FALLS on
+  three (WTC11 r1 -0.040, r3 -0.013, orangutan -0.005). The extra links change how MCL cuts the families, so known
+  pairs that were together are split; the cause of the fall was not traced further.
+- K2 FAILS on seven samples: unrelated false pairs 1.23 to 2.70 times the default's (A119b and HG002 2.6-2.7 x).
+  The largest family stays within 1.10 x everywhere.
+- Predicted: recall +0.000 to +0.008 (the size was wrong both ways: -0.040 to +0.023; K1 fails as predicted);
+  unrelated false pairs +5-30 % on deep samples (WRONG in size: +161-170 %); two to seven times the time (2.4 x on
+  A119b, about right).
+- Every isoform's protein is not a candidate and is closed: one protein per locus, the longest, stays. The switch
+  `PF_UNIT_PROTEINS=all` stays in the bench script as the record of the test; it is not in the driver.
+- For the question that started it: comparing all protein isoforms does not find the diverged copies that one
+  protein per locus misses. The tier's misses are genes the sample does not express and loci without an open frame
+  (row 2239), which more isoforms of the same loci cannot supply.
