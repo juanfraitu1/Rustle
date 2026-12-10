@@ -174,5 +174,5 @@ Earlier documents, run outputs and retired scripts are not deleted: tracked file
 everything moved out of the working tree sits in `~/Desktop/Rustle_attic/` with a manifest per wave.
 
 Since 2026-12-11 the repository holds the living documents only. The pre-registrations, step-0 notes, dated studies,
-archive and plans that the register rows and code comments cite by name (1,064 files) are at the tag
+archive, plans and old result dumps that the register rows and code comments cite by name are at the tag
 `notebook-2026-12-11`: `git show notebook-2026-12-11:docs/PREREG_x.md`, or `git checkout notebook-2026-12-11 -- docs/archive`.

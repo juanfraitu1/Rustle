@@ -248,3 +248,5 @@ graphify-out/
 /figures/captions/fig8.md
 /figures/captions/fig9.md
 /figures/captions/figS_protein.md
+/docs/unmapped_rescue_results/
+/docs/*score.out.txt
