@@ -116,14 +116,14 @@ Confirmation, thirteen samples, SHARE 0.80 against today's bridge table:
   enough on its own, so the floor carries part of the rule's specificity.
 
 Description (human samples, SHARE 0.50 tables, all joined families read by name; a1 has 4, not twenty):
-- By size: 2 loci 10 families, 3-5 loci 2, 6 or more 3 (those three and three more hold no annotated gene).
+- By size: 2 loci 9 families, 3-5 loci 2, 6 or more 3; seven of the fourteen hold no annotated gene.
 - Right by name: PCDH11X / PCDH11Y into the protocadherins (a1, HSA; 8 older-paralogue pairs each), BNIP3P4 into
   BNIP3 / BNIP3L (hg; pseudogene and parent), RHEBP1 / RHEBP2 into the Ras-like GTPase family of about 100 genes
   (wtc1, wtc2; RHEB is one of them; pseudogene and parent 2 pairs, 190-198 pairs with no listed relation), the
   level A pairs LCE3D / LCE3E and TTTY23 / TTTY23B.
 - Not right by name: FGF7P3 into a family of SLC48A1 / ZNF846 (wtc2). Unjudged: IFITM1-3 and the families without
   an annotated gene.
-- New gene pairs by relation over the six human samples: no listed relation 393, older paralogue 16, pseudogene and
+- New gene pairs by relation over the six human samples: no listed relation 395, older paralogue 16, pseudogene and
   parent 6.
 - Mouse heart: one family of 3 loci joins the largest gene family (406 loci) and alone moves recall from 0.884 to
   0.944 and unrelated pairs by +682: three loci that belong to that family by the truth but have no protein unit.
@@ -139,7 +139,7 @@ Description (human samples, SHARE 0.50 tables, all joined families read by name;
   the thirteen samples 26 join (3 %); nine in ten have no locus that any protein reaches, because most are
   non-coding RNA or unannotated families with no protein relative.
 - How often is the tie right? Where it can be read by name it is mostly right (protocadherin X / Y, BNIP3P4, RHEB
-  pseudogenes, LCE3; one wrong of nine named), but only three joined families have a listed parent, so it is not
+  pseudogenes, LCE3; one wrong of eight judged by name), but only three joined families have a listed parent, so it is not
   measured, and the control joins a family on three samples when the floor is taken away.
 - What is still not bridged between nucleotides and protein: proteins under 100 amino acids (the largest class by
   far), loci whose frame is a neighbour's or lies in repeats, pairs with a protein on both genes that the protein
