@@ -7,6 +7,8 @@ use std::collections::{HashMap, HashSet};
 
 pub const NEW_INTRON_READS: u32 = 10;
 pub const NOVEL_READS: u32 = 3;
+/// Bases a read end may run into a path's neighbouring intron and still fit it (register 2327, the window of the junction snap).
+pub const END_TOL: i64 = 10;
 
 /// Introns, 0-based half-open, sorted.
 pub type Chain = Vec<(i64, i64)>;
@@ -83,6 +85,15 @@ pub fn verdict(guide: Option<&GuideSet>, ch: &Chain, reads: u32) -> Verdict {
     floor(reads)
 }
 
+/// Opt-in `RUSTLE_GUIDE_PARTIAL=1` (register 2327, Amendment 2): a read with intron chain `ch` aligned over `start..end` fits
+/// path `g` at intron `j` when the chain is a contiguous run of the path from there and neither read end runs more than
+/// END_TOL bases into the path's neighbouring intron. A guide chain no read carries whole is added when a primary read fits
+/// it and no other path (guide chains plus assembled chains the guide does not explain).
+pub fn fits(g: &Chain, j: usize, ch: &Chain, start: i64, end: i64) -> bool {
+    let k = j + ch.len();
+    k <= g.len() && g[j..k] == ch[..] && (j == 0 || start >= g[j - 1].1 - END_TOL) && (k == g.len() || end <= g[k].0 + END_TOL)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,6 +139,17 @@ mod tests {
         assert_eq!(verdict(Some(&g), &vec![(100, 200)], 2), Verdict::NovelLow);
         assert_eq!(verdict(Some(&g), &vec![(100, 200)], 3), Verdict::Keep);
         assert_eq!(verdict(None, &vec![(100, 200)], 2), Verdict::NovelLow);
+    }
+
+    #[test]
+    fn a_read_fits_a_path_as_a_run_whose_ends_stay_out_of_the_next_introns() {
+        let g: Chain = vec![(100, 200), (300, 400), (500, 600)];
+        let ch: Chain = vec![(300, 400)];
+        assert!(fits(&g, 1, &ch, 250, 450));
+        assert!(fits(&g, 1, &ch, 190, 510)); // END_TOL bases into either neighbouring intron
+        assert!(!fits(&g, 1, &ch, 189, 450) && !fits(&g, 1, &ch, 250, 511));
+        assert!(!fits(&g, 0, &ch, 250, 450) && !fits(&g, 2, &vec![(500, 600), (700, 800)], 450, 900));
+        assert!(fits(&g, 0, &g, 0, 9999)); // the whole path: no neighbouring intron on either side
     }
 
     #[test]

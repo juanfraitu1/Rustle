@@ -886,7 +886,7 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
     std::fs::create_dir_all(dir.join("bin")).expect("create scratch dir");
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
     // the stub interpreter answers `-c 'import parasail'` with $PARASAIL and logs every script with the alignment it sees
-    std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit \"$PARASAIL\"; fi\necho \"$(basename \"$1\") PF_ALIGN=${PF_ALIGN:-unset} $*\" >> \"$LOG\"\n").unwrap();
+    std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit \"$PARASAIL\"; fi\necho \"$(basename \"$1\") PF_ALIGN=${PF_ALIGN:-unset} PF_MASK_BED=${PF_MASK_BED:-unset} PF_CLUSTER=${PF_CLUSTER:-unset} PF_MEASURE=${PF_MEASURE:-unset} $*\" >> \"$LOG\"\n").unwrap();
     for p in ["gtf", "fam.clusters.tsv", "fam.copies.tsv", "fam.loci.gated.paf", "fa", "gff"] {
         std::fs::write(format!("{}.{p}", out.display()), "x\n").unwrap();
     }
@@ -913,6 +913,22 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
     assert_eq!(run("RUSTLE_PROTEINS_OPEN_ALL=0"), (false, true, false), "switched off: family transcripts only");
     assert_eq!(run(&format!("GFF={}.gff", out.display())), (false, false, true), "with an annotation nothing changes");
     assert_eq!(run("PF_ALIGN=blastp"), (true, false, true), "PF_ALIGN forces the alignment");
+    // user 2026-12-08 (register 2231): the repeat filter is on when the sidecar BED sits beside the genome
+    let mask = || std::fs::read_to_string(&log).unwrap().lines().nth(1).unwrap().split(' ').find(|w| w.starts_with("PF_MASK_BED=")).unwrap().to_string();
+    assert_eq!(mask(), "PF_MASK_BED=unset", "no sidecar: no filter");
+    let bed = format!("{}.fa.protein_repeats.bed", out.display());
+    std::fs::write(&bed, "c\t0\t9\n").unwrap();
+    run("");
+    assert_eq!(mask(), format!("PF_MASK_BED={bed}"), "sidecar beside the genome: filter on");
+    run("RUSTLE_PROTEINS_REPEATS=");
+    assert_eq!(mask(), "PF_MASK_BED=unset", "set empty: off");
+    // user 2026-12-09 (registers 2234-2237, 2240): similar positions grouped by MCL are the default; 0 = identity and components
+    let line = || std::fs::read_to_string(&log).unwrap().lines().nth(1).unwrap().to_string();
+    assert!(line().contains("PF_CLUSTER=mcl PF_MEASURE=similar"), "default: {}", line());
+    run("RUSTLE_PROTEINS_SIMILAR=0");
+    assert!(line().contains("PF_CLUSTER=unset PF_MEASURE=unset"), "switched off: {}", line());
+    run("PARASAIL=1");
+    assert!(line().contains("PF_CLUSTER=unset PF_MEASURE=unset"), "no exact alignment: the rule before, {}", line());
 }
 
 /// User 2026-12-08 (register 2213): stage `haplotypes`, a default side product of `all`. It reads the layered assembly when
@@ -945,6 +961,71 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     let (rc, l) = run(&["gtf", "bam"]);
     assert!(rc == Some(0) && l.contains("run.gtf") && !l.contains("fam.loci"), "no layered assembly, no families: {rc:?} {l}");
     assert_eq!(run(&["gtf"]).0, Some(2), "no BAM");
+}
+
+/// User 2026-12-08 (registers 2214, 2215): stage `hapcompare`, by name only. Both samples are read on merged gene models with
+/// the family loci of either left out; it refuses without the second sample or with an unknown mode.
+#[test]
+fn hapcompare_reads_both_samples_on_merged_models() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("hapcompare");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
+    std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit 0; fi\necho \"$(basename \"$1\") $*\" >> \"$LOG\"\necho summary\n").unwrap();
+    for p in ["run.gtf", "run.bam", "run.fam.loci.tsv", "b.final.gtf", "b.bam"] { std::fs::write(dir.join(p), "x\n").unwrap(); }
+    let run = |env: &str| {
+        let _ = std::fs::remove_file(&log);
+        let script = format!(
+            "set -euo pipefail\nchmod +x {py}\nexport LOG={log} RUSTLE_PYTHON={py} {env}\nOUT={out}; BAM={out}.bam; THREADS=4; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_hapcompare\n",
+            function_block("stage_hapcompare"),
+            log = log.display(),
+            py = py.display(),
+            out = out.display()
+        );
+        let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+        (o.status.code(), std::fs::read_to_string(&log).unwrap_or_default())
+    };
+    let with = format!("RUSTLE_HAPCOMPARE_WITH={d}/b,{d}/b.bam", d = dir.display());
+    let (rc, l) = run(&with);
+    let reports: Vec<&str> = l.lines().filter(|x| x.starts_with("hap_phase.py") && x.contains(" report ")).collect();
+    assert!(rc == Some(0) && reports.len() == 2 && reports.iter().all(|x| x.contains("run.hapcompare.models.gtf") && x.trim_end().ends_with("run.fam.loci.tsv --extra")), "{rc:?} {l}");
+    assert!(reports.iter().any(|x| x.contains("run.bam")) && reports.iter().any(|x| x.contains("/b.bam")), "{l}");
+    assert!(l.contains(" models ") && l.contains("run.gtf") && l.contains("b.final.gtf") && l.lines().last().unwrap().contains(" across "), "{l}");
+    let (rc, l) = run(&format!("{with} RUSTLE_HAPCOMPARE_MODE=same"));
+    assert!(rc == Some(0) && l.lines().last().unwrap().contains(" same "), "{rc:?} {l}");
+    assert_eq!(run(&format!("{with} RUSTLE_HAPCOMPARE_MODE=other")).0, Some(2), "unknown mode");
+    assert_eq!(run("X=1").0, Some(2), "no second sample");
+}
+
+/// Opt-in `graphcmp` (register 2249): refuses without the families output or an assembly, then runs the tool on the final assembly.
+#[test]
+fn graphcmp_needs_the_copies_table_and_an_assembly() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("graphcmp");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let (out, py) = (dir.join("run"), dir.join("py.sh"));
+    // stand-in for graph_compare.py stage PREFIX.fam GENOME GTF OUT_DIR: records the assembly it was given
+    std::fs::write(&py, "#!/bin/bash\nmkdir \"$6\"; echo \"$2 $5\" > \"$6/summary.tsv\"; echo done\n").unwrap();
+    let script = format!(
+        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_graphcmp\n",
+        function_block("stage_graphcmp"),
+        py = py.display(),
+        out = out.display()
+    );
+    let run = || std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+    let o = run();
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("graphcmp needs"), "{:?}", o);
+    std::fs::write(format!("{}.fam.copies.tsv", out.display()), "x\n").unwrap();
+    let o = run();
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("the assembly"), "{:?}", o);
+    std::fs::write(format!("{}.gtf", out.display()), "x\n").unwrap();
+    assert_eq!(run().status.code(), Some(0));
+    let got = std::fs::read_to_string(format!("{}.fam.graphcmp/summary.tsv", out.display())).unwrap();
+    assert_eq!(got, format!("stage {}.gtf\n", out.display()));
+    std::fs::write(format!("{}.final.gtf", out.display()), "x\n").unwrap();
+    assert_eq!(run().status.code(), Some(0));
+    let got = std::fs::read_to_string(format!("{}.fam.graphcmp/summary.tsv", out.display())).unwrap();
+    assert_eq!(got, format!("stage {}.final.gtf\n", out.display()));
 }
 
 /// Opt-in `bridge` (register 2297): refuses without the gene-family tables of `proteins`.

@@ -312,7 +312,7 @@ fn the_pool_is_named_in_the_log() {
 
 #[test]
 fn a_bad_pool_or_ratio_is_refused_with_status_2_and_nothing_runs() {
-    let cases: [(&str, Vec<&str>, Vec<(&str, &str)>, &str); 13] = [
+    let cases: [(&str, Vec<&str>, Vec<(&str, &str)>, &str); 15] = [
         ("bad_pool", vec!["--seed-pool", "secondary"], vec![], "must be primary, good, own or all"),
         ("bad_env_pool", vec![], vec![("RUSTLE_SEED_POOL", "Good")], "must be primary, good, own or all"),
         ("ratio_zero", vec!["--seed-as-ratio", "0"], vec![], "number in (0, 1]"),
@@ -325,7 +325,9 @@ fn a_bad_pool_or_ratio_is_refused_with_status_2_and_nothing_runs() {
         ("own_bad_mapq", vec!["--seed-pool", "own"], vec![("RUSTLE_SEED_OWN_MAPQ", "x")], "RUSTLE_SEED_OWN_MAPQ must be a whole number"),
         ("bad_metric", vec!["--seed-metric", "xs"], vec![], "must be as or ms"),
         ("bad_metric_env", vec![], vec![("RUSTLE_SEED_METRIC", "AS")], "must be as or ms"),
-        ("bad_ties", vec!["--seed-ties", "every"], vec![], "must be gated or all"),
+        ("bad_ties", vec!["--seed-ties", "every"], vec![], "must be strict, all or gated"),
+        ("bad_min_mapq", vec![], vec![("RUSTLE_SEED_MIN_MAPQ", "x")], "RUSTLE_SEED_MIN_MAPQ must be a whole number"),
+        ("bad_tie_gap", vec![], vec![("RUSTLE_SEED_TIE_GAP", "-1")], "RUSTLE_SEED_TIE_GAP must be a whole number"),
     ];
     for (tag, flags, env, want) in cases {
         let r = assemble(tag, &flags, &env);

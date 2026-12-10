@@ -28,7 +28,7 @@ import sys, os, re, gzip, shutil, argparse, collections, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gtf_ptc
 
-MIN_AA = 100
+MIN_AA = int(os.environ.get('RUSTLE_PROTEINS_MIN_AA', '100'))   # row 2232: shortest open frame taken
 COMP = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
 STOPS = {'TAA', 'TAG', 'TGA'}
 AAS = dict(zip((a + b + c for a in 'TCAG' for b in 'TCAG' for c in 'TCAG'), 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG'))

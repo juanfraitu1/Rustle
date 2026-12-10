@@ -42,7 +42,7 @@ def call_clusters(det, dump, min_subkb, min_reads, min_prim):
         for l in r['loci'].split(','): of[l] = r['group']; prim[l] = n
     per = collections.defaultdict(list)
     for r in dump:
-        n, sub, span = features(r['alleles'], r['sites_covered'])
+        n, sub, span = features(r['alleles'], r['sites_covered']); span = int(r['span']) if r.get('span') else span          # row 2251: a dump in graph coordinates carries its own span
         per[r['locus']].append((set(r['alleles'].split(',')) - {'reference'}, set(r['read_names'].split(',')), 1000 * sub / span))
     out = []
     for l in sorted(per):

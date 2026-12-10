@@ -36,6 +36,10 @@ enum Cmd {
         samples: String,
         #[arg(long)]
         out: String,
+        /// How a read that fits several transcripts is shared: em-ends (default since row 2325: EM with the fit of the
+        /// read's ends), em (plain EM), even (1/k each, the table before 2026-12-10).
+        #[arg(long, default_value = "em-ends")]
+        split: rustle::sample_counts::Split,
     },
     /// Guided mode (register 1622, rule G1d, src/guide.rs): the de novo GTF plus the guide transcripts that have a
     /// full-chain primary alignment, minus de novo chains the guide explains or that lack support outside it.
@@ -229,7 +233,7 @@ fn main() -> Result<()> {
     match cli.cmd {
         Cmd::GffToGtf { gff, chrom, out } => gff_to_gtf::run(&gff, &chrom, &out),
         Cmd::Guide { gtf, guide, bam, out, threads } => guide_run(&gtf, &guide, &bam, &out, threads),
-        Cmd::SampleCounts { gtf, bam, samples, out } => sample_counts_run(&gtf, &bam, &samples, &out),
+        Cmd::SampleCounts { gtf, bam, samples, out, split } => sample_counts_run(&gtf, &bam, &samples, &out, split),
         Cmd::EndArtifacts { gtf, fasta, out, mode, flags, rule } => end_artifacts_run(&gtf, &fasta, &out, &mode, flags.as_deref(), &rule),
         Cmd::LocusBed {
             pred,
@@ -421,7 +425,7 @@ fn end_artifacts_run(gtf: &str, fasta: &str, out: &str, mode: &str, flags: Optio
     Ok(())
 }
 
-fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str) -> Result<()> {
+fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rustle::sample_counts::Split) -> Result<()> {
     use anyhow::{ensure, Context};
     use noodles_sam::alignment::record::cigar::op::Kind;
     use rustle::sample_counts::{count, Tx};
@@ -483,7 +487,7 @@ fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str) -> Result<
             ex.retain(|e| e.1 > e.0);
             (!ex.is_empty()).then(|| (refs[id].clone(), ex))
         });
-        let (c, seen, comp) = count(&txs, reads);
+        let (c, seen, comp) = count(&txs, reads, split);
         eprintln!("[sample-counts] {name}: seen {seen}, compatible {comp}, unassigned {}", seen - comp);
         cols.push(c);
     }
@@ -2119,53 +2123,6 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
             sets.entry((c.clone(), *s)).or_default().insert(ch);
         }
     }
-    // one reader per guide contig, through the .bai: the pass is bgzf-bound, so contigs in parallel are the speedup
-    let count = |c: &String, w: &HashMap<Chain, u32>| -> Result<HashMap<Chain, u32>> {
-        let mut w = w.clone();
-        let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
-        let header = reader.read_header()?;
-        if header.reference_sequences().get_index_of(c.as_bytes()).is_none() {
-            return Ok(w); // a guide contig the BAM lacks (alt, patch, chrM) has no alignments
-        }
-        let Some(id) = rustle::bam::seek_to_contig(&mut reader, &header, bam, c)? else { return Ok(w) };
-        for r in reader.records() {
-            let r = r.with_context(|| format!("guide: read {bam}"))?;
-            if r.reference_sequence_id().transpose()? != Some(id) {
-                break;
-            }
-            let fl = r.flags();
-            if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
-                continue;
-            }
-            let Some(st) = r.alignment_start() else { continue };
-            let mut p = usize::from(st?) as i64 - 1;
-            let mut ch: Chain = Vec::new();
-            for op in r.cigar().iter() {
-                let op = op?;
-                match op.kind() {
-                    Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += op.len() as i64,
-                    Kind::Skip => {
-                        ch.push((p, p + op.len() as i64));
-                        p += op.len() as i64;
-                    }
-                    _ => {}
-                }
-            }
-            if let Some(n) = w.get_mut(&ch) {
-                *n += 1;
-            }
-        }
-        Ok(w)
-    };
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
-    let counted: Vec<(String, Result<HashMap<Chain, u32>>)> = pool.install(|| {
-        use rayon::prelude::*;
-        want.par_iter().map(|(c, w)| (c.clone(), count(c, w))).collect()
-    });
-    let mut want: HashMap<String, HashMap<Chain, u32>> = HashMap::new();
-    for (c, w) in counted {
-        want.insert(c, w?);
-    }
     // de novo: lines grouped by transcript, in file order
     let text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
     let mut order: Vec<&str> = Vec::new();
@@ -2189,10 +2146,99 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
             e.2 = gtf_attr(f[8], "reads").and_then(|x| x.parse().ok()).unwrap_or(0);
         }
     }
-    // one verdict per chain: the best-supported de novo model of the chain decides for all of them
-    let mut best: HashMap<(&str, char, Chain), u32> = HashMap::new();
     for e in tx.values_mut() {
         e.1.sort_unstable();
+    }
+    // RUSTLE_GUIDE_PARTIAL=1 (register 2327, Amendment 2; unset = off): per contig the paths a read can fit = guide chains
+    // and assembled chains the guide does not explain; (strand, chain, from the guide)
+    let partial = rustle::env_on("RUSTLE_GUIDE_PARTIAL");
+    let mut paths: HashMap<String, Vec<(char, Chain, bool)>> = HashMap::new();
+    if partial {
+        for (c, s) in sets.keys() {
+            paths.entry(c.clone()).or_default().extend(sets[&(c.clone(), *s)].chains.iter().map(|ch| (*s, ch.clone(), true)));
+        }
+        for e in tx.values() {
+            let ch = chain(&e.1);
+            let g = sets.get(&(e.3.to_string(), e.4));
+            if !ch.is_empty() && !g.is_some_and(|g| g.chains.contains(&ch)) && verdict(g, &ch, u32::MAX) == Verdict::Keep {
+                paths.entry(e.3.to_string()).or_default().push((e.4, ch, false));
+            }
+        }
+        for v in paths.values_mut() {
+            v.sort();
+            v.dedup();
+        }
+    }
+    // one reader per guide contig, through the .bai: the pass is bgzf-bound, so contigs in parallel are the speedup
+    let count = |c: &String, w: &HashMap<Chain, u32>| -> Result<(HashMap<Chain, u32>, Vec<u32>)> {
+        let mut w = w.clone();
+        let pp: &[(char, Chain, bool)] = paths.get(c).map_or(&[], |v| v.as_slice());
+        let mut uniq = vec![0u32; pp.len()]; // primary reads that fit this path and no other
+        let mut by: HashMap<(i64, i64), Vec<(usize, usize)>> = HashMap::new();
+        for (i, p) in pp.iter().enumerate() {
+            for (j, x) in p.1.iter().enumerate() {
+                by.entry(*x).or_default().push((i, j));
+            }
+        }
+        let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
+        let header = reader.read_header()?;
+        if header.reference_sequences().get_index_of(c.as_bytes()).is_none() {
+            return Ok((w, uniq)); // a guide contig the BAM lacks (alt, patch, chrM) has no alignments
+        }
+        let Some(id) = rustle::bam::seek_to_contig(&mut reader, &header, bam, c)? else { return Ok((w, uniq)) };
+        for r in reader.records() {
+            let r = r.with_context(|| format!("guide: read {bam}"))?;
+            if r.reference_sequence_id().transpose()? != Some(id) {
+                break;
+            }
+            let fl = r.flags();
+            if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
+                continue;
+            }
+            let Some(st) = r.alignment_start() else { continue };
+            let st0 = usize::from(st?) as i64 - 1;
+            let mut p = st0;
+            let mut ch: Chain = Vec::new();
+            for op in r.cigar().iter() {
+                let op = op?;
+                match op.kind() {
+                    Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += op.len() as i64,
+                    Kind::Skip => {
+                        ch.push((p, p + op.len() as i64));
+                        p += op.len() as i64;
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(n) = w.get_mut(&ch) {
+                *n += 1;
+            }
+            if let Some(cand) = ch.first().and_then(|x| by.get(x)) {
+                let mut hit = cand.iter().filter(|&&(i, j)| rustle::guide::fits(&pp[i].1, j, &ch, st0, p));
+                if let (Some(&(i, _)), None) = (hit.next(), hit.next()) {
+                    uniq[i] += 1;
+                }
+            }
+        }
+        Ok((w, uniq))
+    };
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let counted: Vec<(String, Result<(HashMap<Chain, u32>, Vec<u32>)>)> = pool.install(|| {
+        use rayon::prelude::*;
+        want.par_iter().map(|(c, w)| (c.clone(), count(c, w))).collect()
+    });
+    let mut want: HashMap<String, HashMap<Chain, u32>> = HashMap::new();
+    let mut fit1: HashMap<(&str, char, &Chain), u32> = HashMap::new(); // guide chain -> reads that fit it alone
+    for (c, w) in counted {
+        let (w, uniq) = w?;
+        if let Some((cs, pp)) = paths.get_key_value(&c) {
+            fit1.extend(pp.iter().zip(uniq).filter(|(p, n)| p.2 && *n > 0).map(|(p, n)| ((cs.as_str(), p.0, &p.1), n)));
+        }
+        want.insert(c, w);
+    }
+    // one verdict per chain: the best-supported de novo model of the chain decides for all of them
+    let mut best: HashMap<(&str, char, Chain), u32> = HashMap::new();
+    for e in tx.values() {
         let k = (e.3, e.4, chain(&e.1));
         let b = best.entry(k).or_insert(0);
         *b = (*b).max(e.2);
@@ -2213,22 +2259,25 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
             }
         }
     }
-    let mut added = 0u64;
+    let (mut added, mut added_partial) = (0u64, 0u64);
     let mut done: std::collections::HashSet<(&str, char, Chain)> = std::collections::HashSet::new();
     for (t, c, s, ex) in &gtx {
         let ch = chain(ex);
-        let n = want.get(c).and_then(|m| m.get(&ch)).copied().unwrap_or(0);
+        let full = want.get(c).and_then(|m| m.get(&ch)).copied().unwrap_or(0);
+        let n = if full > 0 { full } else { fit1.get(&(c.as_str(), *s, &ch)).copied().unwrap_or(0) };
         if n == 0 || best.contains_key(&(c.as_str(), *s, ch.clone())) || !done.insert((c.as_str(), *s, ch)) {
             continue;
         }
         added += 1;
-        let a = format!("gene_id \"{t}\"; transcript_id \"{t}\"; reads \"{n}\"; guide \"rescued\";");
+        added_partial += u64::from(full == 0);
+        let how = if full > 0 { "rescued" } else { "partial" };
+        let a = format!("gene_id \"{t}\"; transcript_id \"{t}\"; reads \"{n}\"; guide \"{how}\";");
         writeln!(w, "{c}\tguide\ttranscript\t{}\t{}\t.\t{s}\t.\t{a}", ex[0].0 + 1, ex[ex.len() - 1].1)?;
         for (x, y) in ex {
             writeln!(w, "{c}\tguide\texon\t{}\t{y}\t.\t{s}\t.\t{a}", x + 1)?;
         }
     }
     w.flush()?;
-    eprintln!("[guide] de novo models {}: {tally:?}; guide transcripts added {added} (full-chain primary alignments, chain not assembled)", order.len());
+    eprintln!("[guide] de novo models {}: {tally:?}; guide transcripts added {added} (full-chain primary alignments, chain not assembled{})", order.len(), if partial { format!("; {added_partial} of them by RUSTLE_GUIDE_PARTIAL=1: no full-chain read, reads that fit no other path") } else { String::new() });
     Ok(())
 }
