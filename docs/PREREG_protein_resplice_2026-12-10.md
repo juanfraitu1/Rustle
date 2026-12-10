@@ -2,8 +2,9 @@
 
 ## Current state
 Registered after the code and its self-tests and after the panel selection (counts below). No family of the panel was
-built or scored and the junction-use measure was not read on any graph with links before this file. Outcome: see the
-end of this file.
+built or scored and the junction-use measure was not read on any graph with links before this file. RUN 2026-12-10:
+P1 and P2 FAIL on recall (protein re-splicing is more precise, finds fewer introns), on every dataset; nothing built,
+route CLOSED. O1 HOLDS (0.922). Recommendation at the end.
 
 ## Why
 Row 2275: for copies without transcripts, the registered re-splice rule failed on precision, but read afterwards with
@@ -71,3 +72,96 @@ Reference: 0.82 for copies of a multi-copy family (row 2249), 0.83 for single-co
   stays within equal intron count, weaker.
 
 ## Outcome
+Run 2026-12-10 (job 4592725, 6 min on one node; workspace `r2277_protein_resplice`: `score.hg.txt`, `score.wtc1.txt`,
+`score.apes.txt`, `use.*.txt`, `ends.txt`, `exon_split.txt`).
+
+### Protein re-splicing against carrying through the graph (precision / recall, canonical share)
+| targets | carried through the graph | protein, source (a) | protein, source (b) | DNA route, source (a) |
+|---|---|---|---|---|
+| HG002, transcripts hidden: 342 loci, 151 families, 2,869 curated introns | 0.617 / 0.601 (0.974) | 0.789 / 0.440 (0.986) | 0.797 / 0.406 (0.986) | 0.531 / 0.623 (0.909) |
+| HG002, silent: 13 loci, 83 introns | 0.786 / 0.663 | 0.980 / 0.590 | 1.000 / 0.434 | 0.738 / 0.711 |
+| WTC11, transcripts hidden: 202 loci, 90 families, 1,797 introns | 0.743 / 0.599 | 0.851 / 0.432 | 0.858 / 0.425 | 0.663 / 0.622 |
+| five unused six-ape families, silent: 499 copies, 1,306 introns | 0.757 / 0.417 | 0.788 / 0.316 | 0.886 / 0.328 | 0.624 / 0.438 |
+| five unused six-ape families, transcripts hidden: 58 copies, 354 introns | 0.648 / 0.390 | 0.876 / 0.319 | 0.849 / 0.223 | 0.584 / 0.384 |
+
+- P1 FAILS: on the 342 hidden-transcript copies of HG002 precision is +0.172 over the graph (bar +0.05 holds) and
+  recall -0.161 (bar -0.02 fails). On the 13 silent copies +0.194 / -0.072. P2 FAILS the same way (+0.180 / -0.195).
+  Three of the 345 selected loci had no other spliced copy and were left out. Source (a) = source (b) for 277 of 342.
+- The same on WTC11 (+0.108 / -0.166) and on the five six-ape families never used (+0.032 / -0.100 on 499 silent
+  copies). The equal recall read off after row 2275 (0.854 / 0.439 v 0.739 / 0.438) does not repeat on any fresh set.
+- Predicted: P1 fails on recall (right), precision +0.08-0.15 (it is +0.17), recall -0.05 to -0.15 (it is -0.16);
+  "within protein-coding targets both parts hold" was WRONG (below).
+
+### Where it fails (HG002, hidden-transcript copies; precision / recall)
+| | carried through the graph | protein, source (a) | protein, source (b) |
+|---|---|---|---|
+| hidden model protein-coding (196 loci, 2,042 introns) | 0.722 / 0.585 | 0.851 / 0.487 | 0.854 / 0.461 |
+| hidden model non-coding (146 loci, 827 introns) | 0.464 / 0.640 | 0.622 / 0.324 | 0.621 / 0.270 |
+| source-target identity 0.98 and over (136 loci) | 0.670 / 0.710 | 0.870 / 0.535 | 0.885 / 0.461 |
+| 0.95-0.98 (63) | 0.599 / 0.600 | 0.777 / 0.418 | 0.757 / 0.382 |
+| 0.90-0.95 (41) | 0.506 / 0.549 | 0.711 / 0.352 | 0.671 / 0.360 |
+| under 0.90 (100) | 0.575 / 0.464 | 0.680 / 0.347 | 0.715 / 0.350 |
+
+- Protein re-splicing loses recall in every cell: by half for non-coding models (the source has no long open reading
+  frame, and untranslated introns are out of reach), by 0.10 for protein-coding models. Its precision is highest for
+  protein-coding targets (0.851; WTC11 0.921) and for sources at 0.98 identity and over (0.870; WTC11 0.958).
+- What it can be trusted for: an intron it places on a protein-coding copy from a near-identical source is right
+  about 0.87-0.96 of the time against 0.67-0.82 for a carried junction. What it cannot do: find the untranslated and
+  non-coding introns, which are 0.3 of the truth here.
+- Six-ape families, corrected label (ape model ids start `rna-XM_`; first table kept as `score.apes.first.txt`):
+  protein-coding silent copies 0.836 / 0.323 v graph 0.806 / 0.438.
+
+### Criterion 5
+P1 fails: `graph_compare.py g2s --protein` is NOT built. Protein re-splicing as the route to silent copies is CLOSED:
+it does not replace carrying through the graph. `resplice.py` and `silent_copies.py` stay as bench tools.
+
+### Older relatives: use of the junctions carried to them (selective-link graphs of row 2275, both samples)
+| loci | with a neighbour | junctions | carried to the nearest | used by it | used / carried |
+|---|---|---|---|---|---|
+| protein-tier-only (older relatives), selective links | 318 of 421 | 3,568 | 807 | 744 | 0.922 |
+| ... coding junctions | | 3,018 | 789 | 730 | 0.925 |
+| ... non-coding junctions | | 550 | 18 | 14 | 0.778 |
+| the same loci in the DNA graph | 170 | 2,031 | 74 | 57 | 0.770 |
+| multi-copy (stage) loci | 86 | 904 | 804 | 789 | 0.981 |
+| control loci | 208 of 507 | 2,685 | 26 | 26 | 1.000 |
+
+- O1 HOLDS: 0.922 (A119b 0.939, HG002 0.905; predicted 0.75-0.90). All links (`=1`) give 805 of 870 (0.925).
+- Carried at all: 807 of 3,568 junctions (0.226; predicted under 0.25), nearly all coding. For the 240 loci whose
+  nearest locus is of their pipeline family, 807 of 2,645 (0.305); the 78 whose nearest is outside it carry none.
+- Looked for the favourable explanation (`ends.txt`, post hoc): "carried" needs a gap between the two flanking bases
+  on the relative, and in a graph joined through coding bases a gap is nearly always an intron, so 0.92 is high
+  partly by construction. The fuller count for those 2,645 junctions: carried 807 (744 used); both ends found on the
+  relative side by side, i.e. the relative has no intron there, 80; one end found 728; neither end 1,006. Where both
+  ends are found (911), 0.82 are an intron the relative uses and 0.09 a place where it has none.
+- The 26 carried junctions of control loci are pairs of table loci on one gene (as PRIMA1 in row 2274).
+- What the graph is good for: it shows which introns a gene shares with an older relative, at the base, for about
+  three in ten of its junctions (coding only), and those are real shared introns. It does not transfer the rest:
+  seqwish joins identical bases only, and two thirds of the junctions have an end the relative does not share.
+
+### Loose ends of row 2275
+(i) The name is wrong, the join is not. The locus (chr7:103,681,183-103,715,073, plus strand) is the transcribed
+pseudogene LOC100289561 with its curated read-through to PRKRIP1 (NR_038967); my naming takes the curated
+protein-coding gene with the most exon overlap, and the assembled transcript's last exon reaches PRKRIP1's first.
+Its open reading frame aligns to the zinc-finger genes of its pipeline family under the protein rule. The four
+"unrelated" pairs of row 2275 are a naming artefact (my prediction was right in kind: a zinc-finger-like transcript
+beside PRKRIP1).
+(ii) Shortest exon within equal intron count (dna route, introns placed per own intron):
+
+| introns of the isoform | shortest exon < 20 | 20-49 | 50-99 | >= 100 |
+|---|---|---|---|---|
+| 1 | 0.032 | 0.602 | 0.525 | 0.753 |
+| 2-3 | 0.352 | 0.440 | 0.644 | 0.498 |
+| 4-7 | 0.433 | 0.447 | 0.596 | 0.406 |
+| 8-15 | 0.234 | 0.358 | 0.387 | 0.370 |
+| 16 and more | 0.057 | 0.213 | 0.229 | |
+
+An exon under 20 bases lowers the share at every intron count, most for isoforms of one intron and of sixteen or
+more; above 20 bases exon length has no steady effect. Intron count acts on its own: from eight introns on, at most
+0.39 of an isoform's introns are placed whatever its exons.
+
+### Recommendation (for the user to decide)
+- Protein re-splicing for silent copies: closed as a replacement of the graph. One use is left open and untested:
+  as a confirming label on carried junctions (a carried junction that the protein route also places).
+- Selective links (`PAN_CODON_LINKS=unaligned`): keep as the opt-in for graphs of a gene family's older relatives.
+  Their product is shared intron positions between a gene and its older relatives (three in ten junctions, 0.92
+  used). Not for multi-copy family graphs, not a default. `=1` gives the same answer (0.925) and could be retired.

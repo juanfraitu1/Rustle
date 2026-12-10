@@ -1,6 +1,13 @@
 # Family copies across six apes: copy ages and splicing by lineage
 
 ## Current state
+(2026-12-10) Row 2277 (`PREREG_protein_resplice_2026-12-10.md`). Protein re-splicing from one source copy against
+junctions carried through the graph, on 154 fresh HG002 families (342 copies with their transcripts hidden, curated
+RefSeq truth): 0.789 / 0.440 against 0.617 / 0.601; more precise, fewer introns, bar fails; the same on WTC11 and on
+five six-ape families never used (PRAMEF, FAM90A, FAM72, NOTCH2NL, OPN1: 0.788 / 0.316 v 0.757 / 0.417 on 499
+silent copies). Route CLOSED, nothing built. Older relatives in the selective-link graphs use 0.922 of the junctions
+carried to them (744 of 807); 0.23 of their junctions are carried at all.
+
 (2026-12-10) Row 2275 (`PREREG_selective_links_resplice_2026-12-10.md`). `PAN_CODON_LINKS=unaligned` (links only for
 pairs of loci without a DNA alignment record): on the 47 family graphs of this page junctions carried to the nearest
 copy 15,423 to 14,740 (all links: 7,657), silent-copy recall 0.438 to 0.398 (bar fails), precision 0.733; on two

@@ -104,7 +104,7 @@ def read_truth(d):                                              # -> {copy: (int
         return R
     for t, tx in C.gtf_tx(os.path.join(d, 'truth.gtf')).items():
         I = C.introns(tx)[0]
-        if I: R[t] = (I, any(re.match(r'[NX]M_', x.split('|')[-1]) for x in tx))
+        if I: R[t] = (I, any(re.match(r'(?:rna-)?[NX]M_', x.split('|')[-1]) for x in tx))
     return R
 
 def identities(d):                                              # -> {pair: (identity, matching bases)} from the locus-to-locus DNA alignments
