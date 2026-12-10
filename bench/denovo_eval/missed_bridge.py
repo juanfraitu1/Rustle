@@ -2,7 +2,7 @@
 """Row 2295: is there anything between the nucleotide stage and the protein tier for a bridge to find?
 (docs/PREREG_missed_bridge_2026-12-10.md). A measure, no rule of the pipeline is touched.
 
-    missed_bridge.py table A.gtf TRANSCRIPTS.fa PF_PREFIX UNION.hits.tsv STAGE.copies.tsv UNION.copies.tsv RELATIONS.tsv OUT_PREFIX
+    missed_bridge.py table A.gtf TRANSCRIPTS.fa PF_PREFIX UNION.hits.tsv STAGE.copies.tsv UNION.copies.tsv RELATIONS.tsv OUT_PREFIX [GAP_OPEN GAP_EXTEND]
     missed_bridge.py --selftest
 
 TRANSCRIPTS.fa: gffread -w of A.gtf on a genome with repeats hard-masked (N), so a shared Alu is not an alignment.
@@ -32,7 +32,7 @@ def fasta(path):
         else: S[n].append(l.strip().upper())
     return {k: ''.join(v) for k, v in S.items()}
 
-def table(gtf, fa, pf, hits, stage, union, relations, out):
+def table(gtf, fa, pf, hits, stage, union, relations, out, go=10, ge=1):   # go / ge other than 10 / 1: post hoc (outcome of row 2295)
     import parasail, ceiling as C, famtruth as F
     T = C.read_gtf(gtf); G, idx, tg = C.gene_map(T); S = fasta(fa)
     by = collections.defaultdict(list)
@@ -55,7 +55,7 @@ def table(gtf, fa, pf, hits, stage, union, relations, out):
         p = tuple(sorted(rnd.sample(genes, 2)))
         if p not in U and p not in rel: null.add(p)
     def sw(p):
-        r = parasail.sw_stats_striped_sat(seq[p[0]], seq[p[1]], 10, 1, parasail.dnafull); return r.score, r.matches, r.length
+        r = parasail.sw_stats_striped_sat(seq[p[0]], seq[p[1]], int(go), int(ge), parasail.dnafull); return r.score, r.matches, r.length
     ns = sorted(sw(p)[0] for p in sorted(null)); cut = ns[989]
     print(f'chance cut: score {cut} (99th percentile of {len(ns)} random pairs; median {ns[500]}, largest {ns[-1]})')
     cols = [n for _, n in BINS] + [NONE]; target = 0
@@ -83,5 +83,5 @@ def selftest():
 
 if __name__ == '__main__':
     if sys.argv[1:2] == ['--selftest']: selftest()
-    elif sys.argv[1:2] == ['table'] and len(sys.argv) == 10: table(*sys.argv[2:])
+    elif sys.argv[1:2] == ['table'] and len(sys.argv) in (10, 12): table(*sys.argv[2:])
     else: sys.exit(__doc__)

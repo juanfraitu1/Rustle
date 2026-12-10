@@ -42,3 +42,40 @@ Target under 100 (rule says NO). Truth group: "neither" and "one none" lead (sho
 One core, under half an hour, no node-hours.
 
 ## Outcome
+Run 2026-12-10 (workspace `r2295_missed_bridge`: `table.txt` registered measure, `posthoc.txt`, `*.pairs.tsv`).
+
+### Current state
+**Rule: YES, 448 target pairs (100 needed). A translated-search test is worth registering; it was not run here.**
+The registered measure has a flaw, found after the run: with gap costs 10 / 1 a local alignment of two long unrelated
+transcripts keeps growing, so the chance cut (score 3,397, about 680 matching bases) is set by transcript length and
+735 of 825 truth pairs fall under it. The table was therefore repeated POST HOC with gap costs 16 / 4 (chance cut 168);
+the rule's answer is the same (318 target pairs). Numbers below: registered measure first, post hoc second.
+
+| group | pairs | at 0.80 identity or more | 0.60-0.80 | under 0.60 | no alignment above chance |
+|---|---|---|---|---|---|
+| truth pairs missed by both tiers | 825 | 37 / 173 | 32 / 243 | 21 / 64 | 735 / 345 |
+| pseudogene and parent in no common family | 353 | 49 / 187 | 49 / 125 | 25 / 17 | 230 / 24 |
+
+Frame state (same in both measures): truth 248 both own protein, 318 one own and one none, 259 neither; pseudogene
+170 / 160 / 23. Target (one own, one none, under 0.80 or no alignment): truth 309 / 261, pseudogene 139 / 57.
+
+Read with care:
+- "None" in the truth group is mostly a protein under 100 amino acids (row 2284's leading cause), not a broken frame;
+  row 2291's relaxed rule for short proteins failed on unrelated pairs in mouse testis. A translated search has to
+  beat that, not only find the pair.
+- About one pair in five of the truth group and one in two of the pseudogene group is missed at 0.80 identity or
+  more (post hoc): those are lost to the stage's gates and the protein rules, not to divergence, and no bridge is
+  needed for them.
+- Half of the pseudogene pairs (170) have a protein unit on BOTH genes and are still apart: the protein tier's own
+  rules, not a missing frame.
+- One transcript per gene, level A only (CHM13, sample = reference); a pair's class was not checked gene by gene.
+
+### Predictions
+Target under 100: WRONG (448; 318 post hoc). Truth group led by "one none" and "neither" with no or weak alignment:
+right (577 of 825; 527 / 306 of them without alignment). Pseudogene group 200-300 pairs: WRONG (353); more than half
+at 0.80 or more: WRONG on the registered measure (0.14), right post hoc (0.53).
+
+### Recommendation
+Register a translated-search test before building anything: the protein of the gene that has one, aligned to the bare
+locus of the other (miniprot), on the 318-448 target pairs of level A as development, with a bar on unrelated pairs
+taken from reversed or shuffled proteins, then the thirteen samples. The default stays as it is.
