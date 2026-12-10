@@ -92,6 +92,25 @@ protein of 100 or more 78; another frame than the open frame 43; same proteins 3
 Lost pairs (14, gorilla only): all at the link (the annotated proteins of the two genes do not pass the link rule
 where the open frames did; LOC zinc-finger genes, ZNF487-ZNF778); none at the frame, none at clustering.
 
+Gained pairs by cause, per sample (`r2321_frames_confirm/SAMPLE.why.txt`):
+| sample | gained | protein under 100 aa | no protein before, annotated protein of 100 or more | another frame than the open frame (includes a neighbour's) | other: same proteins |
+|---|---|---|---|---|---|
+| GGO | 28 | 26 | 0 | 2 | 0 |
+| or | 28 | 26 | 0 | 2 | 0 |
+| kb | 14 | 12 | 0 | 2 | 0 |
+| testis | 321 | 219 | 44 | 24 | 34 |
+| adrenal | 44 | 32 | 0 | 12 | 0 |
+| cortex | 61 | 31 | 29 | 1 | 0 |
+| heart | 90 | 85 | 5 | 0 | 0 |
+
+Lost pairs by where they break, per sample:
+| sample | lost | frame | link | clustering | pairs |
+|---|---|---|---|---|---|
+| GGO | 8 | 0 | 8 | 0 | LOC101126415 with LOC101128712, LOC101130877, ZNF440; LOC101136480, LOC115933250, LOC115933349 with LOC129527569; two more in `GGO.why.txt` |
+| or | 4 | 0 | 4 | 0 | LOC101126415 with LOC101128712, LOC101130877, ZNF440; ZNF487-ZNF778 |
+| kb | 2 | 0 | 2 | 0 | LOC101134607-LOC109023068; ZNF487-ZNF778 |
+| testis, adrenal, cortex, heart | 0 | 0 | 0 | 0 | |
+
 Described, not judged, `--gff` as the driver runs it today (blastp, old rule): recall lower than open frames on
 three samples (GGO 0.848, or 0.748, testis 0.696), unrelated pairs 0.15 to 0.93 x. The same picture as on human.
 
