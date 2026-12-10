@@ -176,3 +176,19 @@ So the zinc-finger superfamily explains most of the rise, not all of it: 955 new
 gene with fewer than three motifs, and 281 tie two genes with none. The failed bar is NOT only a limit of the truth.
 Not examined: what the 955 and the 281 are (the 955 may be zinc-finger genes with one or two motifs or short
 predicted genes; that is a guess).
+
+What the other pairs are (user 2026-12-10; description only, `r2321_frames_confirm/zf2.py`, no criterion, no verdict):
+- The 955 pairs with one C2H2 gene run through only ELEVEN other genes, all annotated protein-coding, proteins of 64
+  to 405 amino acids (median 104). Eight of them (692 pairs: 1700020N01Rik, Gm10037, Gm14288, Gm14327, Gm14440,
+  Zfp968-ps, B230307C23Rik, Zfp993) carry the KRAB box at the start of the protein (read by eye: `DV...F[TS].EEW`
+  followed by `LY..VM.E.Y`), with no finger or two: they are KRAB zinc-finger genes cut short, most in the
+  zinc-finger cluster at chr2:175-177 Mb. Each ties to 65-118 full zinc-finger genes through the shared KRAB box.
+  The other three (263 pairs: 2210418O10Rik, Gm14296, D130040H23Rik; the first two in the same chr2 cluster) have a
+  repeated sequence without the canonical motif; what they are is not established.
+- The 281 pairs with no C2H2 gene run through 194 genes and are mixed: predicted gene with predicted gene 95 (among
+  them two chrY copies, Gm28079 / Gm33815, 48 pairs each), serine proteases (Klk / Tmprss / F10) 24, thymosin beta
+  8, beta-defensins 7, Rab7 in 29 pairs.
+- So of the 4,088 new unrelated pairs on mouse testis, 2,852 + 692 = 3,544 (0.87) are inside the KRAB zinc-finger
+  superfamily by a domain read (fingers or the KRAB box); 263 more are in the same chromosome cluster, unexplained;
+  281 are a mix of small real families the truth does not list and pairs not examined. This is a reading after the
+  fact: the registered criterion (Z1, fingers only) failed, and nothing here changes a verdict.
