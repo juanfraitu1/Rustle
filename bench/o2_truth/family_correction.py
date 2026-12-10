@@ -6,6 +6,8 @@ haplotypes judge.
     family_correction.py prep  RUN_DIR OUT           OUT/exons.fa (exons of every locus read at), OUT/reads.txt (tied reads)
     family_correction.py score RUN_DIR BAM OUT [--arms all|A0,C,P:5:0.1,...] [--threads N]
         reads OUT/ref.paf (minimap2 -c --cs of exons.fa on the reference), OUT/{mat,pat}.sam (tied reads on the haplotypes)
+    family_correction.py exons MULTICOPY.gtf GENOME.fa OUT.fa   every locus's exons, named as `prep` names them: the input of
+        minimap2 -c --cs -x asm20 -s 40 -m 20 -N 2000 -p 0.01 --secondary=yes GENOME.fa OUT.fa > REF.paf  (recurrence_test.py --family-paf REF.paf)
     family_correction.py selftest
 RUN_DIR holds the pipeline's g.multicopy.gtf and g.o2.sequences.cache (the sequence test's collection)."""
 import sys, os, re, math, collections, pickle, multiprocessing
@@ -79,7 +81,7 @@ def load(run):
 
 def exons_of(run):
     ex = collections.defaultdict(set); loc = {}
-    for l in open(run + '/g.multicopy.gtf'):
+    for l in open(run if os.path.isfile(run) else run + '/g.multicopy.gtf'):      # a GTF path: the stage's own call (recurrence_test --family-paf)
         f = l.split('\t')
         if len(f) > 8 and f[2] == 'exon':
             g = re.search(r'gene_id "([^"]+)"', f[8]).group(1); ex[g].add((int(f[3]) - 1, int(f[4]))); loc[g] = f[0]
@@ -104,10 +106,18 @@ def prep(run, od):
     print('loci', len(done), 'exons', n, 'units', len(units), 'without a locus', sum(1 for u in units if locus(u[2], ex) is None))
 
 
+def exons_fa(gtf, genome, out):
+    import pysam
+    ex, loc = exons_of(gtf); fa = pysam.FastaFile(genome)
+    with open(out, 'w') as e:
+        for g in sorted(ex):
+            for s, t in sorted(ex[g]): e.write(f'>{g}|{loc[g]}|{s}|{t}\n{fa.fetch(loc[g], s, t).upper()}\n')
+
+
 def psv_sites(od, ex, loc):
     """{locus: set of (pos0, 'S', base)} that a reference hit other than the locus itself carries"""
     out = collections.defaultdict(set)
-    for l in open(od + '/ref.paf'):
+    for l in open(od if os.path.isfile(od) else od + '/ref.paf'):
         f = l.split('\t'); g, c, s, t = f[0].split('|'); s, t = int(s), int(t)
         if f[5] == c and int(f[7]) < t and int(f[8]) > s: continue          # the locus itself
         for o, b in columns(l)[1].items():
@@ -311,6 +321,7 @@ if __name__ == '__main__':
     c = sys.argv[1]
     if c == 'selftest': selftest()
     elif c == 'prep': prep(sys.argv[2], sys.argv[3])
+    elif c == 'exons': exons_fa(*sys.argv[2:5])
     elif c == 'score':
         import argparse
         ap = argparse.ArgumentParser(); ap.add_argument('cmd'); ap.add_argument('run'); ap.add_argument('bam'); ap.add_argument('out')

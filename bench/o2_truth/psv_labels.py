@@ -163,6 +163,7 @@ def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
     for q, gs in at.items():
         for g in gs: reads_at[g].add(q)
     jobs = sorted(((bam, g, *L[g][:3], reads_at[g]) for g in reads_at), key=lambda j: -len(j[5]))
+    DUMP = open(os.environ['PSV_DUMP'], 'w') if os.environ.get('PSV_DUMP') else None   # row 2219 amendment 2: locus, read that carries it
     R = collections.defaultdict(dict)
     with Pool(threads) as P:
         for i, (g, recs) in enumerate(P.imap_unordered(fetch, jobs)):
@@ -175,6 +176,7 @@ def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
         if RULE == 3:
             o, ls = private(recs)
             if len(o) == 1: own[o[0]] += 1
+            if len(o) == 1 and DUMP: DUMP.write(f'{o[0]}\t{q}\n')
             if ls:   # a read that tells no copy from another says nothing
                 for g in o: fit[g] += 1
             for g in ls: lack[g] += 1
@@ -183,6 +185,7 @@ def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
         for v in vs: V[v] += 1
         for k in {v[:2] for v in vs}: NR[k] += 1   # reads voting for a locus in a pair
     del R
+    if DUMP: DUMP.close()
     got = base_test(own, fit, lack, {g for pr in shared for g in pr}) if RULE == 3 else labels(shared, V, NR)
     if onesided and RULE != 3: got = {g: (l if l in ('supported', 'identical') else 'unconfirmed', d) for g, (l, d) in got.items()}
     with open(out, 'w') as w:

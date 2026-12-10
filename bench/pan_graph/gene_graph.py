@@ -30,6 +30,7 @@ gene_orthologs when genes without a shared symbol are wanted.
 shortcut: `site` compares nodes, so an indel that touches the splice site reads as `absent`; add a base-level check of
 the site before quoting gains and losses of splice sites."""
 import sys, os, re, gzip, subprocess, collections
+from concurrent.futures import ThreadPoolExecutor
 PAD = 2000
 COMP = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
 
@@ -56,10 +57,13 @@ def assembled(gtf):                                             # contig -> [(st
         if len(f) > 8 and f[2] == 'exon': A[f[0]].append((f[6], int(f[3]) - 1, int(f[4]), re.search(r'transcript_id "([^"]+)"', f[8]).group(1)))
     return A
 
-def locus(genome, ex, asm=None):                                # -> (sequence on the gene's strand, {transcript: local exons})
+def frame(genome, ex):                                          # -> contig, strand, start0, end of the locus (the exons +- PAD)
     c, strand = ex[0][0], ex[0][1]
     size = int(next(l.split('\t')[1] for l in open(genome + '.fai') if l.split('\t')[0] == c))
-    a, b = max(0, min(e[2] for e in ex) - PAD), min(size, max(e[3] for e in ex) + PAD)
+    return c, strand, max(0, min(e[2] for e in ex) - PAD), min(size, max(e[3] for e in ex) + PAD)
+
+def locus(genome, ex, asm=None):                                # -> (sequence on the gene's strand, {transcript: local exons})
+    c, strand, a, b = frame(genome, ex)
     seq = ''.join(sh(['samtools', 'faidx', genome, f'{c}:{a + 1}-{b}']).split('\n')[1:]).upper()
     T = collections.defaultdict(set)
     if asm is not None:                                         # shortcut: scans the contig's exons per gene, index them for a genome-wide run
@@ -77,8 +81,9 @@ def build(out, loci, links=''):                                 # loci: {tag: (s
             for t, ex in T.items():
                 for s, e in ex: f.write(f'{tag}\tpan\texon\t{s + 1}\t{e}\t.\t+\t.\tgene_id "g"; transcript_id "{tag}|{t}";\n')
     with open(p('loci.paf'), 'w') as f:                         # pair by pair: with all loci in one run every hit beside the self hit is a secondary
-        for i, a in enumerate(tags):
-            for b in tags[i + 1:]: f.write(sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', p(a + '.fa'), p(b + '.fa')]))
+        pairs = [(a, b) for i, a in enumerate(tags) for b in tags[i + 1:]]
+        with ThreadPoolExecutor(len(os.sched_getaffinity(0))) as pool:   # same order as the serial loop; big families have tens of thousands of pairs
+            for o in pool.map(lambda ab: sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', p(ab[0] + '.fa'), p(ab[1] + '.fa')]), pairs): f.write(o)
     mode = os.environ.get('PAN_CODON_LINKS', '0')
     if not links and mode in ('1', 'unaligned'):                # opt-in (register 2274): proteins of the transcripts' open reading frames, aligned, codon by codon
         skip = {frozenset((c[0], c[5])) for c in (l.split('\t') for l in open(p('loci.paf')))} if mode == 'unaligned' else ()   # register 2275: only pairs the DNA alignment leaves apart

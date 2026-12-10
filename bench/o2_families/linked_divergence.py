@@ -74,7 +74,7 @@ def main():
         for l in r['loci'].split(','): of[l] = r['group']
     per = collections.defaultdict(list)
     for r in csv.DictReader(open(a.dump), delimiter='\t'):
-        S = r['read_names'].split(','); c = collections.Counter(origin[q] for q in S if q in origin); n, sub, span = features(r['alleles'], r['sites_covered'])
+        S = r['read_names'].split(','); c = collections.Counter(origin[q] for q in S if q in origin); n, sub, span = features(r['alleles'], r['sites_covered']); span = int(r['span']) if r.get('span') else span          # row 2251: a dump in graph coordinates carries its own span
         top, k = c.most_common(1)[0] if c else (None, 0)
         row = dict(reads=len(S), sites=n, subkb=1000 * sub / span, allkb=1000 * n / span, share=len(S) / max(1, int(r['isoform_reads'])), own=top if k >= 0.8 * len(S) else None, part=bool(c))
         if r['locus'] in of: G[of[r['locus']]]['rows'].append(row)

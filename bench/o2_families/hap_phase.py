@@ -11,6 +11,9 @@ it, by haplotype: Fisher exact, Benjamini-Hochberg, call at q < 0.05 and a diffe
 Rules: docs/PREREG_haplotype_phase_2026-12-08.md."""
 import sys, os, re, bisect, collections, hashlib
 MIN_ALT, MIN_DEPTH, LO, HI, LINK, CAP, MAPQ = 5, 12, 0.2, 0.8, 3, 2000, 20
+# a site joins only with a link score >= HAP_LINK that is >= HAP_LINK_SHARE of its linking reads. DEFAULT 0.8 (user 2026-12-08,
+# row 2215: sites wrong by the parents' assemblies 348 + 421 -> 3 + 5, no reads lost); HAP_LINK_SHARE=0 = the rule before
+LINK, LINK_SHARE = int(os.environ.get('HAP_LINK', LINK)), float(os.environ.get('HAP_LINK_SHARE', 0.8))
 
 
 def phase(reads):
@@ -32,18 +35,18 @@ def phase(reads):
         al[q] = d
     sites = {p for p in pos if depth[p] >= MIN_DEPTH and LO <= cnt[(p, cand[p])] / depth[p] <= HI}
     if not sites: return {}, {}, {}
-    w = collections.defaultdict(lambda: collections.Counter())
+    w = collections.defaultdict(lambda: collections.Counter()); wn = collections.defaultdict(lambda: collections.Counter())          # wn = reads covering both
     for d in al.values():
         k = [p for p in d if p in sites]
         for i in k:
             for j in k:
-                if i != j: w[i][j] += d[i] * d[j]
-    ph = {max(sites, key=lambda p: (depth[p], -p)): 1}; score = collections.Counter()
+                if i != j: w[i][j] += d[i] * d[j]; wn[i][j] += 1
+    ph = {max(sites, key=lambda p: (depth[p], -p)): 1}; score = collections.Counter(); tot = collections.Counter()
     last = next(iter(ph))
     while True:
         for j, v in w[last].items():
-            if j not in ph: score[j] += ph[last] * v
-        rest = [(abs(v), -j) for j, v in score.items() if j not in ph and abs(v) >= LINK]
+            if j not in ph: score[j] += ph[last] * v; tot[j] += wn[last][j]
+        rest = [(abs(v), -j) for j, v in score.items() if j not in ph and abs(v) >= LINK and abs(v) >= LINK_SHARE * tot[j]]
         if not rest: break
         last = -max(rest)[1]; ph[last] = 1 if score[last] > 0 else -1
     hap = {}
@@ -87,6 +90,7 @@ def collect(gtf, bam, chrom, out, fam=None):
         if len(f) > 8 and f[0] == chrom and f[2] == 'transcript':
             g = re.search(r'gene_id "([^"]*)"', f[8]).group(1); s = span.get(g, (10**12, 0)); span[g] = (min(s[0], int(f[3]) - 1), max(s[1], int(f[4])))
     G = sorted((a, b, g) for g, (a, b) in span.items() if not any(x <= b and a < y for x, y in (fam or {}).get(chrom, ()))); B = pysam.AlignmentFile(bam)
+    dump = open(out + '.alleles', 'w') if os.environ.get('HAP_DUMP') else None
     with open(out + '.tmp', 'w') as w, open(out + '.sites', 'w') as sites:
         for i, (a, b, g) in enumerate(G):
             n = B.count(chrom, a, b); keep = CAP / max(1, n); reads = {}; meta = {}
@@ -97,8 +101,47 @@ def collect(gtf, bam, chrom, out, fam=None):
                 subs, bl, intr = record(r); reads[r.query_name] = (subs, bl); meta[r.query_name] = (r.reference_start, r.reference_end, intr)
             if len(reads) < 20: continue
             hap, ph, alt = phase(reads); sites.writelines(f'{g}\t{chrom}\t{p + 1}\t{alt[p]}\t{0 if v > 0 else 1}\n' for p, v in sorted(ph.items()))
+            if dump:          # per read its vote at each phased site: + = haplotype 0
+                for q, (subs, bl) in reads.items():
+                    v = [f'{p}:{ph[p] if subs.get(p) == alt[p] else -ph[p]}' for p in ph if (p not in subs or subs[p] == alt[p]) and any(x <= p < y for x, y in bl)]
+                    if v: dump.write(f"{g}\t{q}\t{','.join(v)}\n")
             for q, (s, e, intr) in meta.items(): w.write(f"{g}\t{q}\t{hap.get(q, '.')}\t{s}\t{e}\t{';'.join(f'{x}-{y}' for x, y in intr) or '.'}\t{len(ph)}\n")
     os.replace(out + '.tmp', out)
+
+
+def sitecheck(alleles, mat, pat):
+    """row 2215: phased sites against the parents' assemblies, and the reads a wrongly phased site moves. ALLELES = collect with HAP_DUMP=1"""
+    import statistics
+    d = [dict(l.rstrip('\n').split('\t') for l in open(p)) for p in (mat, pat)]
+    lab = lambda q: None if q not in d[0] or q not in d[1] or d[0][q] == d[1][q] else (0 if int(d[0][q]) < int(d[1][q]) else 1)
+    per = collections.defaultdict(list); n = collections.Counter(); per_site = []
+    for l in open(alleles):
+        g, q, v = l.rstrip('\n').split('\t'); per[g].append((lab(q), {int(a): int(b) for a, b in (x.split(':') for x in v.split(','))}))
+    side = lambda s: None if s == 0 else 0 if s > 0 else 1
+    for g, rows in per.items():
+        cnt = [collections.Counter(), collections.Counter()]
+        for t, v in rows:
+            h = side(sum(v.values()))
+            if h is not None and t is not None: cnt[h][t] += 1
+        if not sum(cnt[0].values()) or not sum(cnt[1].values()): n['genes not judged'] += 1; continue
+        mj = [0 if c[0] >= c[1] else 1 for c in cnt]
+        if mj[0] == mj[1]: n['genes not judged'] += 1; continue
+        n['genes judged'] += 1; ok = collections.Counter(); bad = collections.Counter()
+        for t, v in rows:
+            if t is None: continue
+            for p, x in v.items(): (ok if mj[side(x)] == t else bad)[p] += 1
+        judged = [p for p in set(ok) | set(bad) if ok[p] + bad[p] >= 5]; W = {p for p in judged if bad[p] > ok[p]}
+        n['sites judged'] += len(judged); n['sites wrong'] += len(W); n['reads assigned'] += sum(side(sum(v.values())) is not None for _, v in rows)
+        if not W: continue
+        n['genes with a wrong site'] += 1; m = 0
+        for t, v in rows:
+            a, b = side(sum(v.values())), side(sum(x for p, x in v.items() if p not in W))
+            if a == b: continue
+            m += 1; n['reads moved'] += 1
+            if t is not None: n['moved reads with truth'] += 1; n['  right today'] += a is not None and mj[a] == t; n['  right without the wrong sites'] += b is not None and mj[b] == t
+        per_site.append(m / len(W))
+    for k in sorted(n): print(k, n[k])
+    print(f"wrong sites {n['sites wrong']} of {n['sites judged']} = {n['sites wrong'] / max(1, n['sites judged']):.4f}; reads a wrong site moves: median {statistics.median(per_site) if per_site else 'NA'}, mean {sum(per_site) / max(1, len(per_site)):.1f} per site; moved {n['reads moved']} of {n['reads assigned']} assigned = {n['reads moved'] / max(1, n['reads assigned']):.5f}")
 
 
 def table_p(tab):
@@ -223,12 +266,20 @@ def main():
         hap, ph, alt = phase(reads); assert alt == {100: 'T', 200: 'T', 300: 'T'} and set(ph) == {100, 200, 300} and ph[100] == ph[300] == -ph[200], ph
         assert len({hap[q] for q in hap if q[0] == 'A'}) == 1 and len({hap[q] for q in hap if q[0] == 'B'}) == 1 and hap['A0'] != hap['B1'] and len(hap) == 60
         assert phase({f'r{i}': ({}, [(0, 100)]) for i in range(30)}) == ({}, {}, {})
+        import tempfile, io, contextlib
+        with tempfile.TemporaryDirectory() as d:          # site 3 puts the changed base on the wrong side; it moves the two reads that only it covers
+            rows = [(f'm{i}', '1:1,2:1,3:-1', 0, 5) for i in range(6)] + [(f'p{i}', '1:-1,2:-1,3:1', 5, 0) for i in range(6)] + [('x', '3:-1', 0, 5), ('y', '3:1', 5, 0)]
+            open(d + '/a', 'w').writelines(f'G\t{q}\t{v}\n' for q, v, _, _ in rows); open(d + '/m', 'w').writelines(f'{q}\t{m}\n' for q, _, m, _ in rows); open(d + '/p', 'w').writelines(f'{q}\t{p_}\n' for q, _, _, p_ in rows)
+            b = io.StringIO()
+            with contextlib.redirect_stdout(b): sitecheck(d + '/a', d + '/m', d + '/p')
+            assert 'wrong sites 1 of 3' in b.getvalue() and 'moved 2 of 14' in b.getvalue(), b.getvalue()
         assert usage([('a', 0, 0, 100, ((10, 20),), 1), ('b', 0, 0, 100, ((10, 20),), 1), ('c', 1, 0, 100, ((10, 20),), 1), ('d', 1, 0, 100, (), 1), ('e', None, 15, 100, (), 1)]) == [((10, 20), 3, 4, 2, 2, 1, 2)]
         class R: query_sequence = 'ACGTACGTAC'; reference_start = 10; cigartuples = [(4, 1), (7, 3), (8, 1), (3, 100), (7, 2), (2, 1), (7, 3)]
         assert record(R) == ({13: 'A'}, [(10, 14), (114, 116), (117, 120)], ((14, 114),))
         import tempfile
         with tempfile.NamedTemporaryFile('w') as t: t.write('annotation\trepresentative\nc1:5-9\tc2:100-200\n'); t.flush(); assert family_spans(t.name) == {'c1': [(5, 9)], 'c2': [(100, 200)]}
         print('hap_phase selftest ok'); return
+    if sys.argv[1] == 'sitecheck': return sitecheck(*sys.argv[2:5])
     if sys.argv[1] == 'report': report(*sys.argv[2:8])
     elif sys.argv[1] == 'collect': collect(*sys.argv[2:6])
     else: judge(*sys.argv[2:5])

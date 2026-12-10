@@ -18,7 +18,8 @@ the reference and rejoins it, the difference is read through T (64 codons x 20 a
   nonsense     the member's codon is a stop              frameshift / inframe_indel   length difference mod 3
 A member is `intact` when >= 0.90 of the reference coding bases are reached, <= 0.05 of them are walked out of the
 reference phase and its own walk has no stop before 0.95 of the protein (two indels that cancel within a few bases
-are how the graph writes some substitutions, so the count of frameshift events is reported, not judged; rule set
+are how the graph writes some substitutions, so the count of frameshift events is reported, not judged; last column (row 2225) = the missense changes as
+reference residue + member residue; rule set
 after seeing CT47A). Compared with the annotation's gene_biotype; `low_quality` = the annotation itself says the
 genome sequence breaks the frame (Gnomon "LOW QUALITY PROTEIN"); own_cds = the member's annotated coding length
 over the reference's.
@@ -70,7 +71,7 @@ def chain(anch, bounds):                                        # heaviest colin
     return out[::-1]
 
 def judge(cds, bounds, seq, anch):                              # reference coding seq, exon end indexes, member locus seq, anchors -> counts
-    C = collections.Counter(); L = len(cds); ch = chain(anch, bounds)
+    C = collections.Counter(); C.changes = []; L = len(cds); ch = chain(anch, bounds)
     if not ch: return C, 0.0, 0.0
     proj, touched, shift, own = {}, set(), 0, []                # proj: coding index -> member base, where the member is in the reference phase
     exon = lambda c: next(i for i, e in enumerate(bounds) if c < e)
@@ -100,6 +101,7 @@ def judge(cds, bounds, seq, anch):                              # reference codi
         a, b = row(cds[3 * k:3 * k + 3]), row(''.join(proj.get(3 * k + x, 'N') for x in range(3)))
         if a is None or b is None: continue
         C['synonymous' if a == b else 'nonsense' if b[20] else 'missense'] += 1
+        if a != b and not b[20] and not a[20]: C.changes.append(ALPHA[a.index(1)] + ALPHA[b.index(1)])     # row 2225: the amino-acid pair of a missense change
     c0 = ch[0][1]; own = ''.join(own)[(-c0) % 3:]; first = (c0 + 2) // 3; stop = None    # the member's own walk, translated
     for k in range(len(own) // 3):
         r = row(own[3 * k:3 * k + 3])
@@ -173,7 +175,7 @@ def selftest():
     def two(mem, a):                                            # anchors given by hand: (member pos, coding index, length)
         return judge(cds, [len(cds)], mem, a)
     C, _, frac = two('ATGGCCGAAAAGCTTTGCTAA', [(0, 0, 5), (6, 6, 15)]); assert C == {'synonymous': 1} and frac == 1, C
-    C, _, _ = two('ATGGTTGAAAAGCTTTGCTAA', [(0, 0, 4), (5, 5, 16)]); assert C == {'missense': 1}, C
+    C, _, _ = two('ATGGTTGAAAAGCTTTGCTAA', [(0, 0, 4), (5, 5, 16)]); assert C == {'missense': 1} and C.changes == ['AV'], (C, C.changes)
     C, _, frac = two('ATGGCTTAAAAGCTTTGCTAA', [(0, 0, 6), (7, 7, 14)]); assert C == {'nonsense': 1} and frac < 0.5, (C, frac)
     C, _, _ = two('ATGGCTGAAAGCTTTGCTAA', [(0, 0, 9), (9, 10, 11)]); assert C['frameshift'] == 1 and C['shifted_bases'] == 11, C
     C, _, _ = two('ATGGCTGAAAAGCTTGGGTGCTAA', [(0, 0, 15), (18, 15, 6)]); assert C == {'inframe_indel': 1}, C
@@ -232,12 +234,12 @@ def main(a):
         call = 'not_comparable' if cov < 0.5 else 'intact' if cov >= 0.9 and C['shifted_bases'] <= 0.05 * len(cds) and frac >= 0.95 else 'broken'
         kind = 'coding' if I[p][0] == 'protein_coding' else 'coding_low_quality' if 'low_quality' in I[p][0] else 'pseudogene' if 'pseudo' in I[p][0] else 'other'
         tab[kind, call] += 1
-        rows.append([p, I[p][0], call, r, f'{near[0][0]:.4f}', f'{sum(e - s for s, e in I[p][1]) / len(cds):.2f}', f'{cov:.3f}', f'{frac:.3f}'] + [C[x] for x in ('synonymous', 'missense', 'nonsense', 'frameshift', 'inframe_indel', 'exon_gap', 'shifted_bases')])
+        rows.append([p, I[p][0], call, r, f'{near[0][0]:.4f}', f'{sum(e - s for s, e in I[p][1]) / len(cds):.2f}', f'{cov:.3f}', f'{frac:.3f}'] + [C[x] for x in ('synonymous', 'missense', 'nonsense', 'frameshift', 'inframe_indel', 'exon_gap', 'shifted_bases')] + [','.join(C.changes) or '.'])
     for n in os.listdir(tmpdir): os.remove(f'{tmpdir}/{n}')
     os.rmdir(tmpdir); tmp = f'{out}.tmp.{os.getpid()}'
     with open(tmp, 'w') as f:
         f.write(f'# family {fam}  reference: {ref or "the nearest other protein-coding member (copy_age distance)"}\n')
-        f.write('member\tbiotype\tcall\treference\tdistance\town_cds\tcovered\tprotein_before_stop\tsynonymous\tmissense\tnonsense\tframeshift\tinframe_indel\texon_gap\tshifted_bases\n')
+        f.write('member\tbiotype\tcall\treference\tdistance\town_cds\tcovered\tprotein_before_stop\tsynonymous\tmissense\tnonsense\tframeshift\tinframe_indel\texon_gap\tshifted_bases\tmissense_changes\n')
         for r in rows: f.write('\t'.join(map(str, r)) + '\n')
     os.replace(tmp, out)
     print(f'{fam}: {len(P)} members, {len(F)} usable references, {tab["no_reference"]} members without one')

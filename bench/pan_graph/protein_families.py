@@ -18,9 +18,13 @@ PF_IDENT = the identity floor in percent (50 = Yoo's rule).
 Row 2196, with PF_ALIGN=sw: PF_MATRIX = name,open,extend (blosum62,11,1; any matrix of parasail: blosum45, pam250, ...);
 PF_MEASURE=similar counts a position as agreeing when its substitution scores above zero in the matrix (a conservative
 change), in place of identity; PF_SW_SCORE=decoy sets the score floor from the data: the lowest score that at most one
-in a million pairs of a protein with a REVERSED protein reaches (works for any matrix, no statistics table)."""
+in a million pairs of a protein with a REVERSED protein reaches (works for any matrix, no statistics table).
+Row 2240 (opt-in): PF_SW_SCALE=x lowers the floor for short proteins to x times the shorter protein's length (never above
+PF_SW_SCORE): a pair of 100-residue proteins cannot reach a floor set for 400."""
 import sys, os, re, subprocess, collections
 IDENT = float(os.environ.get('PF_IDENT', '50'))
+MASK_BED = os.environ.get('PF_MASK_BED'); MASK = float(os.environ.get('PF_MASK', '0.5'))   # row 2231: transposable-element intervals; a coding sequence with this share of its bases inside them gets no protein unit (off without the file)
+MAX = int(os.environ.get('PF_MAX', '0'))   # row 2229: a family above this many units is split (0 = off)
 COVER = float(os.environ.get('PF_COVER', '0.35'))   # row 2166: share of the longer protein the alignment must cover (0.35 = Yoo's rule)
 # row 2291 (opt-in; PF_SHORT_AA unset or 0 = off): a pair with a protein under PF_SHORT_AA residues is linked only at PF_SHORT_IDENT percent
 # over PF_SHORT_COVER of the longer protein, and its score floor is PF_SHORT_SCALE per residue of the shorter (never above PF_SW_SCORE)
@@ -44,10 +48,11 @@ def _decoy(i):                                                  # score histogra
 def _sw(i):                                                     # one protein against all later ones, exact
     import parasail
     M, o, e = _mat(); q = _S[i][1]; p = parasail.profile_create_sat(q, M); out = []; sim = os.environ.get('PF_MEASURE') == 'similar'
+    sc = float(os.environ.get('PF_SW_SCALE', '0'))   # row 2240 (opt-in): floor = this x the shorter protein's length, never above PF_SW_SCORE
     for name, s in _S[i + 1:]:
         if SHORT and min(len(q), len(s)) < SHORT:
             if parasail.sw_striped_profile_sat(p, s, o, e).score < min(_LO, S_SCALE * min(len(q), len(s))): continue
-        elif parasail.sw_striped_profile_sat(p, s, o, e).score < _LO: continue
+        elif parasail.sw_striped_profile_sat(p, s, o, e).score < (min(_LO, sc * min(len(q), len(s))) if sc else _LO): continue
         r = parasail.sw_stats_striped_sat(q, s, o, e, M); x = f'{100 * (r.similar if sim else r.matches) / r.length:.2f}\t{r.length}'
         out.append(f'{_S[i][0]}\t{name}\t{x}\t{len(q)}\t{len(s)}\n{name}\t{_S[i][0]}\t{x}\t{len(s)}\t{len(q)}\n')
     return ''.join(out)
@@ -76,11 +81,45 @@ def sw_table(faa, table, threads):
         for chunk in pool.imap_unordered(_sw, range(len(S)), chunksize=8): o.write(chunk)
     os.replace(table + '.tmp', table)
 
+def split(U, E, th, mx, step=5):
+    """Pieces of the unit set U no larger than mx: links (E: unit pair -> identity in percent) under a rising bar th are dropped."""
+    par = {u: u for u in U}
+    def find(u):
+        while par[u] != u: par[u] = par[par[u]]; u = par[u]
+        return u
+    for (x, y), p in E.items():
+        if p >= th and x in par and y in par: par[find(x)] = find(y)
+    G = collections.defaultdict(set)
+    for u in U: G[find(u)].add(u)
+    out = []
+    for P in G.values():
+        out += [P] if len(P) <= mx else [{u} for u in P] if th >= 100 else split(P, {k: v for k, v in E.items() if k[0] in P and k[1] in P}, th + step, mx, step)
+    return out
+
+def label(ts, top, own, tc):
+    """Unit name of each transcript of one stretch of overlapping coding pieces: the stretch's commonest stage locus. A
+    transcript whose coding pieces lie outside that locus does not take its name (DEFAULT, user 2026-12-09, row 2237;
+    PF_UNIT_OWN=0 = the old naming): a neighbouring gene chained in by a read-through transcript otherwise gives the locus
+    its protein (CYP3A7 named as a zinc finger)."""
+    if not top: return {t: 'gene|' + min(ts) for t in ts}
+    if os.environ.get('PF_UNIT_OWN') == '0': return {t: top for t in ts}
+    s, e = map(int, top.rsplit(':', 1)[1].split('-')); out = [t for t in ts if not any(a <= e and b >= s for a, b in tc[t])]
+    far = [t for t in out if own.get(t, top) == top]   # shortcut: all outside transcripts without a stage locus share one unit, split by place if two genes show up there
+    return {t: top if t not in out else own[t] if t not in far else 'gene|' + min(far) for t in ts}
+
 def every_protein(ts, seq, unit):                               # row 2281: transcript -> unit for every distinct protein of a unit that is not inside a longer one of that unit
     kept = collections.defaultdict(list); more = {}
     for t in sorted(ts, key=lambda t: (-len(seq[t]), t)):
         if not any(seq[t] in s for s in kept[unit[t]]): kept[unit[t]].append(seq[t]); more[t] = unit[t]
     return more
+
+def apart(ts, tc):
+    """Of the transcripts ts (longest protein first), the first and every later one whose coding pieces share no base with
+    one already kept: two genes that a read-through transcript chained into one unit each keep their protein."""
+    keep = []
+    for t in ts:
+        if not any(a < d and c < b for k in keep for a, b in tc[t] for c, d in tc[k]): keep.append(t)
+    return keep
 
 def main(prefix, out, threads='8'):
     fam = {}; src = {}
@@ -104,23 +143,53 @@ def main(prefix, out, threads='8'):
             end = max(end, b) if a <= end else b
     comp = collections.defaultdict(list)
     for t in list(par): comp[find(t)].append(t)
+    tc = collections.defaultdict(list)
+    for v in cds.values():
+        for a, b, t in v: tc[t].append((a, b))
     for r, ts in comp.items():
         loci = collections.Counter(fam[t][0] + '|' + fam[t][1] for t in ts if t in fam)
-        for t in ts: unit[t] = loci.most_common(1)[0][0] if loci else 'gene|' + min(ts)
+        unit.update(label(ts, loci.most_common(1)[0][0] if loci else None, {t: fam[t][0] + '|' + fam[t][1] for t in ts if t in fam}, tc))
     with open(out + '.units.tsv', 'w') as o:
         for t, u in unit.items(): o.write(f'{t}\t{u}\n')
     seq, k = collections.defaultdict(str), None
     for l in open(prefix + '.faa'):
         if l[0] == '>': k = l[1:].split()[0]
         else: seq[k] += l.strip().rstrip('.*')
+    masked = set()
+    if MASK_BED:
+        import bisect
+        iv = collections.defaultdict(list); low = collections.Counter(); tot = collections.Counter()
+        for l in open(MASK_BED):
+            f = l.split('\t'); iv[f[0]].append((int(f[1]), int(f[2])))
+        for c, v in iv.items():                                 # merged, so a base counts once
+            v.sort(); m = [list(v[0])]
+            for a, b in v[1:]:
+                if a <= m[-1][1]: m[-1][1] = max(m[-1][1], b)
+                else: m.append([a, b])
+            iv[c] = m
+        st = {c: [a for a, _ in v] for c, v in iv.items()}
+        for (c, _), v in cds.items():
+            for a, b, t in v:
+                tot[t] += b - a + 1; k = max(0, bisect.bisect_right(st.get(c, []), a - 1) - 1)
+                while c in iv and k < len(iv[c]) and iv[c][k][0] < b: low[t] += max(0, min(b, iv[c][k][1]) - max(a - 1, iv[c][k][0])); k += 1
+        masked = {t for t in tot if low[t] >= MASK * tot[t]}
+        with open(out + '.masked.tsv', 'w') as o:
+            for t in sorted(tot): o.write(f'{t}\t{low[t] / max(1, tot[t]):.3f}\n')
+        print(f'coding sequences with >= {MASK:g} of their bases in transposable elements, left out: {len(masked)} of {len(tot)}')
     every = []
     best = {}                                                   # unit -> its transcript with the longest protein, per source set
     for t, s in seq.items():
-        if t not in unit: continue
+        if t not in unit or t in masked: continue
         every.append(t)
         for tag in ('all', 'no_open'):
             if tag == 'no_open' and src[t] == 'open_frame': continue
             if len(s) > len(seq.get(best.get((tag, unit[t])), '')): best[tag, unit[t]] = t
+    if os.environ.get('PF_UNIT_SPLIT') == '1':                  # row 2239 (opt-in): a unit that holds two genes keeps a protein for each
+        mem = collections.defaultdict(list)
+        for t in seq:
+            if t in unit and t not in masked: mem[unit[t]].append(t)
+        for (tag, u), t0 in list(best.items()):
+            for k, t in enumerate(apart([t0] + sorted((t for t in mem[u] if t != t0 and (tag == 'all' or src[t] != 'open_frame')), key=lambda t: (-len(seq[t]), t)), tc)[1:], 2): best[tag, f'{u}#{k}'] = t
     ts = sorted({t for t in best.values()})
     more = every_protein(every, seq, unit) if os.environ.get('PF_UNIT_PROTEINS') == 'all' else {}   # row 2281 (opt-in): every distinct protein of a unit is aligned, a pair of units takes its best pair of proteins
     ts = sorted(set(ts) | set(more))
@@ -135,10 +204,11 @@ def main(prefix, out, threads='8'):
         os.replace(out + '.blastp.tmp', out + '.blastp.tsv')
         import glob
         for f in glob.glob(out + '_db.*'): os.remove(f)      # the BLAST database is read once (speed audit 2026-12-07)
-    edges = set(); wt = {}
+    edges = set(); wt = {}; pidv = {}
     for l in open(hits):
         q, s, pid, n, ql, sl = l.split('\t')
         if q != s and linked(float(pid), int(n), int(ql), int(sl)): edges.add((q, s))
+        if (q, s) in edges: pidv[q, s] = max(pidv.get((q, s), 0), float(pid))
         if (q, s) in edges: wt[q, s] = max(wt.get((q, s), 0), float(pid) / 100 * int(n) / max(int(ql), int(sl)))
     rna = collections.defaultdict(set)
     for t, (f, loc) in fam.items(): rna[f].add(f + '|' + loc)
@@ -153,7 +223,7 @@ def main(prefix, out, threads='8'):
             E = {}
             for (q, s2), w in wt.items():
                 if q in of and s2 in of and of[q] != of[s2]: k = tuple(sorted((of[q], of[s2]))); E[k] = max(E.get(k, 0), w)
-            for cl in mcl_port.mcl(E, inflation=2.0):
+            for cl in mcl_port.mcl(E, inflation=float(os.environ.get('PF_INFLATION', '2.0'))):   # row 2236
                 for u in cl: par[u] = cl[0]
             edges_used = ()
         else: edges_used = edges
@@ -161,6 +231,17 @@ def main(prefix, out, threads='8'):
             if q in of and s in of: par[find(of[q])] = find(of[s])
         comp = collections.defaultdict(set)
         for u in rep: comp[find(u)].add(u)
+        if MAX and any(len(U) > MAX for U in comp.values()):
+            E = {}
+            for (q, s2), v in pidv.items():
+                if q in of and s2 in of and of[q] != of[s2]: k = (of[q], of[s2]); E[k] = max(E.get(k, 0), v)
+            for U in [U for U in comp.values() if len(U) > MAX]:
+                P = split(U, E, IDENT + 5, MAX); print(f'  family of {len(U)} units split into {len(P)} pieces, largest {max(map(len, P))}, {sum(len(x) > 1 for x in P)} with two or more')
+                for x in P:
+                    r = min(x)
+                    for u in x: par[u] = r
+            comp = collections.defaultdict(set)
+            for u in rep: comp[find(u)].add(u)
         c = collections.Counter(); extra = collections.Counter()
         for f, L in rna.items():
             P = [u for u in L if u in rep]
@@ -187,6 +268,10 @@ def selftest():
     SHORT = 100; assert not linked(55, 60, 60, 80) and not linked(65, 50, 60, 80) and linked(65, 56, 60, 80) and linked(55, 40, 100, 110); SHORT = 0
     import tempfile
     assert every_protein('abcd', {'a': 'MKTAYI', 'b': 'KTAY', 'c': 'MKTAYL', 'd': 'MKTAYI'}, dict.fromkeys('abcd', 'u')) == {'a': 'u', 'c': 'u'}
+    tc = {'in': [(100, 200)], 'far': [(900, 950)], 'other': [(900, 950)]}; own = {'in': 'F|c:50-300', 'other': 'G|c:800-990'}
+    assert label(['in', 'far', 'other'], 'F|c:50-300', own, tc) == {'in': 'F|c:50-300', 'far': 'gene|far', 'other': 'G|c:800-990'}
+    assert apart(['in', 'far', 'other'], {'in': [(100, 200)], 'far': [(150, 300)], 'other': [(900, 950)]}) == ['in', 'other']
+    os.environ['PF_UNIT_OWN'] = '0'; assert label(['in', 'far', 'other'], 'F|c:50-300', own, tc) == dict.fromkeys(['in', 'far', 'other'], 'F|c:50-300'); del os.environ['PF_UNIT_OWN']
     a = 'MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLYTHMKALRPDEDRLSPLHSVYVDQWDWERVMGDGERQFSTLKSTVEAIWAGIKATEAAVSEEFGLAPFLPDQIHFVHSQELLSRYPDLDAKGRERAIAKDLGAVFLVGIGGKLSDGHRHDVRAPDYDDWSTPSELGHAGLNGDILVWNPVLEDAFELSSMGIRVDADTLKHQLALTGDEDRLELEWHQALLRGEMPQTIGGGIGQSRLTMLLLQLPHIGQVQAGVWPAAVRESVPSLL'
     b = a[:150] + a[150:].replace('L', 'I').replace('E', 'D'); c = 'GSGSGSPPPPWWWWHHHHCCCC' * 12
     with tempfile.TemporaryDirectory() as d:
@@ -207,6 +292,21 @@ def selftest():
         with contextlib.redirect_stdout(io.StringIO()): main(d + '/p', d + '/o', '2')
         u = dict(l.split()[:2] for l in open(d + '/o.units.tsv')); r = [l.split('\t') for l in list(open(d + '/o.all.tsv'))[1:]]
     assert set(u) == {'t1', 't2', 't3'} and u['t2'] == u['t3'] != u['t1'] and len(r) == 2 and len({x[1] for x in r}) == 1, (u, r)
+    E = {(f'u{i}', f'u{i + 1}'): 90 for i in range(3)}; E['u3', 'u4'] = 52; E.update({(f'u{i}', f'u{i + 1}'): 80 for i in range(4, 6)})
+    P = sorted(map(sorted, split({f'u{i}' for i in range(7)}, E, 55, 4)))   # the weak link goes, both pieces fit
+    assert P == [['u0', 'u1', 'u2', 'u3'], ['u4', 'u5', 'u6']], P
+    assert max(map(len, split({f'u{i}' for i in range(7)}, E, 55, 2))) <= 2
+    with tempfile.TemporaryDirectory() as d:                    # row 2231: an open frame in masked sequence gets no unit
+        import io, contextlib
+        open(d + '/te.bed', 'w').write('c\t0\t600\tLINE\nc\t500\t1000\tLINE\n')
+        g = lambda t, s0: f'c\tx\ttranscript\t{s0}\t{s0 + 899}\t.\t+\t.\ttranscript_id "{t}"; frame_source "open_frame";\nc\tx\tCDS\t{s0}\t{s0 + 899}\t.\t+\t.\ttranscript_id "{t}";\n'
+        open(d + '/p.gtf', 'w').write(g('t1', 1) + g('t2', 3000)); open(d + '/p.tsv', 'w').write('transcript\tfamily\tlocus\n'); open(d + '/p.faa', 'w').write(f'>t1\n{a}\n>t2\n{b}\n')
+        global MASK_BED; MASK_BED = d + '/te.bed'
+        with contextlib.redirect_stdout(io.StringIO()): main(d + '/p', d + '/o', '2')
+        assert open(d + '/o.masked.tsv').read().split()[:2] == ['t1', '1.000'], open(d + '/o.masked.tsv').read()
+        MASK_BED = None; r = [l.split('\t')[2] for l in list(open(d + '/o.all.tsv'))[1:]]
+    assert r == ['t2'], r
+    assert len(split({'a', 'b', 'c'}, {('a', 'b'): 100, ('b', 'c'): 100}, 55, 2)) == 3   # identical and too many: dissolved
     print('protein_families selftest ok')
 
 if __name__ == '__main__': selftest() if sys.argv[1:] == ['--selftest'] else main(*sys.argv[1:])

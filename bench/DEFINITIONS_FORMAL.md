@@ -347,7 +347,9 @@ Crisp working definitions for the defense, a quick-reference companion to the fo
 
 | term | one-line definition |
 |---|---|
-| **Variation graph** | the family's sequence graph — a shared **backbone** (spine) + **PSV bubbles** (copy axis) + **junction branches** (isoform axis). Copies and isoforms are **paths** through it. |
+| **Splice graph** | one gene's graph in the assembler: a node is an **exon** (an interval on the genome, no letters), an edge is a **junction**, a route is a possible isoform. It holds no sequence differences. |
+| **Variation graph** | a family's sequence graph (minimap2 + seqwish): a node holds **bases**, a base shared by the copies is stored once, a base that differs is a **bubble** (one node per version). Each copy is a **path** that spells its sequence exactly. |
+| **Spliced variation graph** | a variation graph with the transcripts laid on it as paths (`vg rna`; vg also says spliced pangenome graph): **PSV bubbles** (copy axis) + **junction edges** that jump an intron (isoform axis). Copies and isoforms are **paths** through it. This is what earlier text of this repository calls "the family's variation graph" when junctions are meant. |
 | **Bubble** | a place in the variation graph where paths diverge — a PSV (copy-distinguishing) or a junction (isoform-distinguishing). |
 | **Family (O1)** | a **cohesive homology cluster** of loci — each homologous to ≥ γ of the others (a γ-quasi-clique). |
 | **Read-conflict graph** (H) | vertices = **reads**; an edge joins two reads that **disagree at a shared PSV** (they cannot come from one copy). A copy = a colour class (an independent set of mutually-compatible reads). |

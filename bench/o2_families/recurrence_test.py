@@ -193,6 +193,51 @@ def by_isoform(chains):
         else: out[one[c]].append(q)
     return out, amb
 
+def partial_pools(chains, iso):
+    """--partial-reads (register 2318): the reads by_isoform sets aside, by intron chain -> [(chain, its reads, the reads of
+    every isoform it fits)]. iso = by_isoform's first result"""
+    at = collections.defaultdict(list); by = collections.defaultdict(list)
+    for d in iso:
+        for i, x in enumerate(d): at[x].append((d, i))
+    for q, c in chains.items():
+        if c not in iso: by[c].append(q)
+    out = []
+    for c in sorted(by):
+        h = [d for d in iso if d] if not c else [d for d, i in at[c[0]] if len(d) > len(c) and d[i:i + len(c)] == c]
+        if len(h) > 1: out.append((c, by[c], [q for d in sorted(h) for q in iso[d]]))
+    return out
+
+def join_equal(cands):
+    """register 2322: candidates carrying the same alleles are one sequence (reads cut to a span cover different sites, and
+    decide keeps a pattern no other contains as its own). Equal alleles cannot disagree at a site both cover"""
+    out = {}
+    for c in cands:
+        k = frozenset(x for x, on in c['pat'].items() if on); t = out.get(k)
+        if t is None: out[k] = c
+        else: t['reads'] += c['reads']; t['cov'] = t['cov'] | c['cov']; t['pat'].update(c['pat']); t['p'] = max((x for x in (t['p'], c['p']) if x is not None), default=None)
+    return list(out.values())
+
+def join_compatible(cands):
+    """register 2324: the containment rule of decide, for reads cut to a span. Two candidates are compatible when they agree at
+    every site both cover (none shared counts). From the least supported up: a candidate whose compatible partners are all
+    compatible with each other joins the best supported of them (never a less supported one); one whose partners disagree among themselves is ambiguous
+    and set aside, as a nested pattern with several hosts is"""
+    cs = join_equal(cands); ok = lambda c, t: all(c['pat'][x] == t['pat'][x] for x in c['cov'] & t['cov']); again = True
+    one = lambda h: all(ok(u, v) for i, u in enumerate(h) for v in h[i + 1:])          # the partners agree among themselves
+    while again:
+        again = False
+        for c in sorted(cs, key=lambda c: (len(c['reads']), sorted(c['pat'].items()))):
+            h = [t for t in cs if t is not c and ok(c, t)]
+            t = max(h, key=lambda t: len(t['reads']), default=None)
+            if t is not None and len(t['reads']) >= len(c['reads']) and one(h):
+                t['reads'] += c['reads']; t['cov'] = t['cov'] | c['cov']; t['pat'].update(c['pat'])
+                t['p'] = max((x for x in (t['p'], c['p']) if x is not None), default=None); cs.remove(c); again = True; break
+    return [c for c in cs if one([t for t in cs if t is not c and ok(c, t)])]
+
+def clip(read, a, b):
+    """a read's (variants, blocks) inside [a, b)"""
+    return {x for x in read[0] if a <= x[0] < b}, [(max(s, a), min(e, b)) for s, e in read[1] if s < b and e > a]
+
 def _by_isoform_plain(chains):
     """the definition, compared read by read (selftest only)"""
     cnt = collections.Counter(chains.values()); full = []
@@ -208,6 +253,17 @@ def _by_isoform_plain(chains):
     return out, amb
 
 def selftest():
+    A, Bc = ((1, 2), (3, 4)), ((1, 2), (5, 6)); ch = {'a1': A, 'a2': A, 'b1': Bc, 'p1': ((1, 2),), 'p2': ((1, 2),), 's': (), 'o': ((3, 4),)}
+    iso, amb = by_isoform(ch); assert sorted(amb) == ['p1', 'p2', 's'] and 'o' in iso[A]
+    assert partial_pools(ch, iso) == [((), ['s'], ['a1', 'a2', 'o', 'b1']), (((1, 2),), ['p1', 'p2'], ['a1', 'a2', 'o', 'b1'])]
+    j = join_equal([{'cov': frozenset({1, 2}), 'pat': {1: False, 2: True}, 'reads': ['a'], 'p': None}, {'cov': frozenset({2, 3}), 'pat': {2: True, 3: False}, 'reads': ['b'], 'p': 0.5}, {'cov': frozenset({2}), 'pat': {2: False}, 'reads': ['c'], 'p': None}])
+    assert [(c['reads'], c['p'], sorted(c['pat'])) for c in j] == [(['a', 'b'], 0.5, [1, 2, 3]), (['c'], None, [2])]
+    K = lambda cov, on, n: {'cov': frozenset(cov), 'pat': {x: x in on for x in cov}, 'reads': [f'r{n}'] * n, 'p': None}
+    j = join_compatible([K({1, 2}, {1}, 5), K({2, 3}, set(), 2), K({1, 2, 3}, {3}, 4)])          # the middle one fits the first only
+    assert sorted((len(c['reads']), sorted(c['cov'])) for c in j) == [(4, [1, 2, 3]), (7, [1, 2, 3])]
+    j = join_compatible([K({1, 2}, {1}, 5), K({1, 2}, {2}, 4), K({3}, set(), 2)])          # fits two that disagree: set aside
+    assert sorted(len(c['reads']) for c in j) == [4, 5]
+    assert clip(({(5, 'S', 'A'), (50, 'S', 'C')}, [(0, 10), (40, 60)]), 3, 45) == ({(5, 'S', 'A')}, [(3, 10), (40, 45)])
     class _F:          # a genome with one run of six T
         def fetch(self, c, a, b): return ('ACGTTTTTTGCA' * 5)[a:b]
     assert homopolymer(_F(), 'c', 5) == 6 and homopolymer(_F(), 'c', 0) == 1 and homopolymer(_F(), 'c', 59) == 1
@@ -256,9 +312,16 @@ def main():
     ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('tab'); ap.add_argument('fasta'); ap.add_argument('out')
     ap.add_argument('--alpha', type=float, default=0.01); ap.add_argument('--min-test-ratio', type=float, default=5); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--min-reads', type=int, default=2); ap.add_argument('--cache', metavar='PATH'); ap.add_argument('--max-patterns', type=int, default=1000); ap.add_argument('--ties', metavar='FILE', help='the shared tie table (tools/tie_table.py)')
     ap.add_argument('--editing', type=int, default=0, metavar='K', help='RNA editing (register 2011, opt-in; 2 is the tested value): a sequence that differs from another of its locus and isoform only at >= K A>G sites on the transcript strand joins it; the sites go to OUT.editing.tsv'); ap.add_argument('--editing-change', default='AG', help='control only: GA, CT or TC')
+    ap.add_argument('--family-paf', metavar='REF.paf', help='family columns (register 2040, arm PC:10:0.1, opt-in): before the test a difference stays with its reads when a reference copy of the family carries that base (>= 2 reads) or >= 10 reads and >= 0.10 of the covering reads carry it, then when most of its read cluster carries it; else it is set back to an error. HG002: kept sequences in the DNA 0.66 -> 0.79, real read differences set back 0.41 -> 0.56. REF.paf: bench/o2_truth/family_correction.py exons')
+    ap.add_argument('--partial-reads', nargs='?', const='plain', choices=('plain', 'joined', 'compatible'), help='compatible (register 2324): sequences of one such cell that agree at every site both cover become one row; one that agrees with several which disagree among themselves is set aside. joined (register 2322): sequences of one such cell that carry the same alleles become one row. plain = register 2318, opt-in: a read whose intron chain fits several isoforms is not set aside; the reads of one such chain are tested on the span they cover together with the reads of every isoform the chain fits; their sequences are rows with isoform P<n>')
     a = ap.parse_args()
     units, ngroups = collect(a)
     _W['units'] = units; _W['a'] = a
+    if a.family_paf:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'o2_truth'))
+        import family_correction as FC
+        ex, loc = FC.exons_of(a.gtf); psv = FC.psv_sites(a.family_paf, ex, loc)
+        _W['FC'] = FC; _W['psv'] = lambda rep: psv.get(FC.locus(rep, ex), set())
     if a.editing:           # chromosome and strand of each locus: the cache does not keep them
         _W['loc'] = {m.group(1): (f[0], f[6]) for f in (l.split('\t') for l in open(a.gtf) if not l.startswith('#')) if len(f) > 8 and f[2] == 'transcript' for m in [re.search(r'gene_id "([^"]+)"', f[8])] if m}
     order = sorted(range(len(units)), key=lambda i: -len(units[i][3]))          # largest groups first, so the pool balances
@@ -286,11 +349,21 @@ def _decide_unit(i):
     a = _W['a']; k, loci, rep, rd, mult = _W['units'][i]
     iso, amb_iso = by_isoform({q: v[2] for q, v in rd.items()})
     reads = {q: v[:2] for q, v in rd.items()}
+    FC = _W.get('FC')
+    if FC: reads = FC.arm_p(reads, _W['psv'](rep), 10, 0.1)
     cands = []; amb = len(amb_iso); skipped = []; edited = []
-    for ci, ch in enumerate(sorted(iso), 1):           # one decision per isoform (intron chain)
-        cs, am, st = decide({q: reads[q] for q in iso[ch]}, mult, a.alpha, a.min_test_ratio, a.max_patterns)
-        if cs is None: skipped.append(f"{k}\t{loci}\t{rep}\t{ci}\t{len(iso[ch])}\t{len(st)}\t{am}\thypervariable: more than {a.max_patterns} distinct variant patterns in one isoform\n"); continue
-        amb += am
+    pools = [(ci, ch, None) for ci, ch in enumerate(sorted(iso), 1)]
+    if a.partial_reads:         # register 2318: a read fitting several isoforms is tested on the span such reads cover, with the reads of those isoforms
+        pools += [(f'P{pi}', (set(qs), hr), qs) for pi, (c, qs, hr) in enumerate(partial_pools({q: v[2] for q, v in rd.items()}, iso), 1)]
+    for ci, ch, part in pools:           # one decision per isoform (intron chain)
+        if part is None: r = {q: reads[q] for q in iso[ch]}
+        else:
+            lo = min(s for q in part for s, _ in reads[q][1]); hi = max(e for q in part for _, e in reads[q][1])
+            r = {q: clip(reads[q], lo, hi) for q in part + ch[1]}; r = {q: v for q, v in r.items() if v[1]}
+        if FC and part is None: r = FC.arm_c(r, mult)
+        cs, am, st = decide(r, mult, a.alpha, a.min_test_ratio, a.max_patterns) if r is not None else (None, a.max_patterns + 1, ())
+        if cs is None: skipped.append(f"{k}\t{loci}\t{rep}\t{ci}\t{len(r or ())}\t{len(st)}\t{am}\thypervariable: more than {a.max_patterns} distinct variant patterns in one isoform\n"); continue
+        if part is None: amb += am
         loc = a.editing and (_W['loc'].get(rep) or _W['loc'].get(re.sub(r'\.\d+$', '', rep)))          # a split locus is named GENE.N
         if loc and cs:          # RNA editing (register 2011): edited forms join the sequence they differ from only at A>G sites
             import pysam
@@ -298,6 +371,11 @@ def _decide_unit(i):
             cs, ed = fold_edited(cs, ag_keys(cs, lambda p: F.fetch(c, p, p + 1).upper(), st == '-', a.editing_change), a.editing)
             edited += [f'{k}\t{rep}\t{ci}\t{c}\t{x[0] + 1}\t{st}\t{n}\t{m}\n' for x, n, m in ed]
         for x in cs: x['iso'] = ci
+        if part is not None and a.partial_reads == 'joined': cs = join_equal(cs)
+        if part is not None and a.partial_reads == 'compatible': cs = join_compatible(cs)
+        if part is not None:            # the isoforms' reads lend the test its power; the row lists the partial reads only
+            for x in cs: x['reads'] = [q for q in x['reads'] if q in ch[0]]
+            amb -= sum(len(x['reads']) for x in cs if len(x['reads']) >= a.min_reads)
         cands += [x for x in cs if len(x['reads']) >= a.min_reads]
     out = []
     for n, cd in enumerate(sorted(cands, key=lambda x: -len(x['reads'])), 1):      # n, not i: i is this function's unit index

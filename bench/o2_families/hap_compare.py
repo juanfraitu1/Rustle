@@ -5,6 +5,12 @@
     hap_compare.py models A.gtf B.gtf [...] > MERGED.gtf  gene models for a comparison: the samples' genes, overlapping spans joined
     hap_compare.py windows JUNCTIONS.tsv REF.fa TAG > windows.fa     the two ends (200 bp each) of every junction call
     hap_compare.py placed WINDOWS.paf                   junctions with both ends on the other genome
+    hap_compare.py discord A B C                        amendment 1: genes where a shared site is phased the other way, each pair, third sample as referee
+    hap_compare.py power A B                            amendment 1: calls of one sample not called in the other: absent there, or too shallow to say
+    hap_compare.py depth A B                            amendment 1: the differential test by depth
+    hap_compare.py follow A1 A2 B1 B2                   row 2215: individuals A, B x tissues 1, 2: differential junctions that follow the tissue, the individual, neither
+    hap_compare.py crossuse WINDOWS.cigar.paf OWN_PREFIX OTHER_PREFIX OUT.tsv   row 2215: usage of the junctions two species' samples both use (windows from OWN.hap.usage.tsv)
+    hap_compare.py lifted WINDOWS.cigar.paf OTHER_PREFIX   amendment 1: placed calls whose intron is a used junction of the other species (minimap2 -c)
     hap_compare.py --selftest
 Rules and bars: docs/PREREG_haplotype_compare_2026-12-08.md."""
 import sys, re, csv, collections
@@ -34,11 +40,141 @@ def match(a, b):
     return ('no_shared' if not k else 'tie' if 2 * ag == len(k) else 'same' if 2 * ag > len(k) else 'swapped'), len(k), ag
 
 
+def informative(ua, sa, ub, sb): return sa >= MIN_SPAN and sb >= MIN_SPAN and not (ua == sa and ub == sb) and not (ua == 0 and ub == 0)
+
+
+def discordant(a, b):
+    """shared phased sites of one gene in two samples -> (b flipped?, sorted positions [(pos, base, agrees)]) or None on an even split"""
+    k = sorted(set(a) & set(b), key=lambda x: int(x[0])); ag = sum(a[x] == b[x] for x in k)
+    if 2 * ag == len(k): return None
+    flip = 2 * ag < len(k)
+    return flip, [(int(x[0]), x, (a[x] == b[x]) != flip) for x in k]
+
+
+def discord(pa, pb, pc):
+    import statistics
+    S = {n: load(p)[:2] for n, p in zip('ABC', (pa, pb, pc))}
+    for x, y, z in ('ABC', 'ACB', 'BCA'):
+        n = collections.Counter(); gmin = []; gmaj = []
+        for g in S[x][1] & S[y][1]:
+            a, b, c = S[x][0][g], S[y][0][g], S[z][0].get(g, {})
+            if len(set(a) & set(b)) < 2: continue
+            d = discordant(a, b)
+            if d is None: n['even split'] += 1; continue
+            flip, L = d; mi = [q for q in L if not q[2]]; ma = [q for q in L if q[2]]
+            if not mi: n['all agree'] += 1; continue
+            n['genes with a site the other way'] += 1; sw = sum(L[i][2] != L[i + 1][2] for i in range(len(L) - 1))
+            n['shape: one site, at an end' if len(mi) == 1 and sw == 1 else 'shape: one site, inside' if len(mi) == 1 else 'shape: a block (one switch point)' if sw == 1 else 'shape: scattered'] += 1
+            gmin += [min(abs(q[0] - m[0]) for m in ma) for q in mi]
+            if len(ma) > 1: gmaj += [min(abs(q[0] - m[0]) for m in ma if m is not q) for q in ma]
+            ref = [c[q[1]] == a[q[1]] for q in ma if q[1] in c]          # referee oriented on the sites x and y agree on
+            for q in mi:
+                if q[1] not in c or not ref or 2 * sum(ref) == len(ref): n['site: referee cannot say'] += 1
+                else: n[f'site: referee sides with {x}' if (c[q[1]] == a[q[1]]) == (2 * sum(ref) > len(ref)) else f'site: referee sides with {y}'] += 1
+        print(f'== {x} v {y}, referee {z}'); [print(k, v) for k, v in sorted(n.items())]
+        print(f'distance to the nearest agreeing site, median: sites the other way {statistics.median(gmin) if gmin else "NA"}, agreeing sites {statistics.median(gmaj) if gmaj else "NA"}')
+
+
+def power(pa, pb):
+    A, B = load(pa), load(pb)
+    for (_, _, _, ja), (_, _, ub, jb), lab in ((A, B, 'A calls in B'), (B, A, 'B calls in A')):
+        n = collections.Counter()
+        for k, (d, call) in ja.items():
+            if not call or k not in jb or jb[k][1]: continue
+            v = ub[k]; d2 = abs(jb[k][0])
+            n['absent at adequate depth (>= 20 spanning reads per haplotype, difference < 0.1)' if min(v[3], v[5]) >= 20 and d2 < 0.1 else 'a difference >= 0.15 is there, below the call bar' if d2 >= 0.15 else 'too shallow or in between'] += 1
+        print(f'== {lab}, tested without a call: {sum(n.values())}'); [print(k, v) for k, v in sorted(n.items())]
+
+
+def depth(pa, pb):
+    (_, _, ua, _), (_, _, ub, _) = load(pa), load(pb); P = {k: (ua[k][0], ua[k][1], ub[k][0], ub[k][1]) for k in set(ua) & set(ub)}
+    calls = {k for k, *_ in differential([(k, *v) for k, v in sorted(P.items())])[0]}; b = lambda v: '10-19' if min(v[1], v[3]) < 20 else '20-49' if min(v[1], v[3]) < 50 else '50+'
+    T = collections.Counter(b(v) for v in P.values() if informative(*v)); C = collections.Counter(b(P[k]) for k in calls)
+    for x in ('10-19', '20-49', '50+'): print(f'spanning reads in the shallower sample {x}: {C[x]} of {T[x]} = {C[x] / max(1, T[x]):.5f}')
+    u = [(P[k][0] / P[k][1], P[k][2] / P[k][3]) for k in calls]
+    print(f'calls {len(calls)} in {len({k[0] for k in calls})} genes; on / off (usage < 0.05 in one, > 0.5 in the other) {sum(min(x) < 0.05 and max(x) > 0.5 for x in u)}; difference >= 0.5: {sum(abs(x[0] - x[1]) >= 0.5 for x in u)}')
+
+
+def boundary(f, at=100):
+    """PAF record with cg:Z -> target coordinate of the gap before query base `at`, or None when the alignment does not cross it"""
+    ql, qs, qe, ts = int(f[1]), int(f[2]), int(f[3]), int(f[7]); cg = next(x[5:] for x in f[12:] if x.startswith('cg:Z:'))
+    q, want = (qs, at) if f[4] == '+' else (ql - qe, ql - at); t = ts
+    if not q <= want <= q + (qe - qs): return None
+    for m in re.finditer(r'(\d+)([MIDN=X])', cg):
+        l, o = int(m[1]), m[2]
+        if o in 'M=X':
+            if q + l >= want: return t + want - q
+            q += l; t += l
+        elif o == 'I':
+            if q + l >= want: return t
+            q += l
+        else: t += l
+    return t
+
+
+def lifted(paf, other, pairs=None):
+    use = collections.defaultdict(dict); _, _, u, j = load(other)
+    for k, v in u.items(): use[k[1]][(k[2], k[3])] = (v, j.get(k))
+    best = {}
+    for l in open(paf):
+        f = l.rstrip('\n').split('\t')
+        if int(f[11]) >= 20 and (f[0] not in best or int(f[9]) > int(best[f[0]][9])): best[f[0]] = f
+    n = collections.Counter(); near = {c: collections.defaultdict(list) for c in use}
+    for c, U in use.items():
+        for x, y in U: near[c][x // 8].append((x, y))
+    for q in sorted({x[:-2] for x in best}):
+        L, R = best.get(q + '|L'), best.get(q + '|R')
+        if not L or not R or L[5] != R[5] or L[4] != R[4]: continue
+        a, b = boundary(L), boundary(R)
+        if a is None or b is None: n['placed, an end not across the boundary'] += 1; continue
+        s, e = min(a, b) + 1, max(a, b); n['placed with both boundaries'] += 1; U = use.get(L[5], {})
+        hit = (s, e) if (s, e) in U else next(((x, y) for k in (s // 8 - 1, s // 8, s // 8 + 1) for x, y in near.get(L[5], {}).get(k, ()) if abs(x - s) <= 3 and abs(y - e) <= 3), None)
+        if pairs is not None and hit: pairs.append((q, L[5], hit, U[hit][0]))
+        if not hit: n['not a used junction there (or its gene has no table row)'] += 1; continue
+        n['a used junction of the other species' + (' (exact)' if hit == (s, e) else ' (within 3 bp)')] += 1; v, t = U[hit]
+        n['  of them tested for allele-specific use there'] += t is not None; n['  of them called there'] += bool(t and t[1]); n['  of them usage >= 0.1 there'] += v[0] / v[1] >= 0.1
+    [print(k, v) for k, v in sorted(n.items())]
+
+
+def crossuse(paf, own, other, out):
+    """row 2215: usage of the junctions both species' samples use. PAF = windows of OWN's usage table on the other genome (minimap2 -c)"""
+    pairs = []; print('== placement of the junctions with >= 10 spanning reads'); lifted(paf, other, pairs); ua = load(own)[2]; P = {}
+    for q, c, hit, v in pairs:
+        _, g, ch, s, e = q.split('|'); k = (g, ch, int(s) + 1, int(e))
+        if k in ua: P[(*k, c, *hit)] = (ua[k][0], ua[k][1], v[0], v[1])
+    calls = {k: d for k, p_, q_, d in differential([(k, *v) for k, v in sorted(P.items())])[0]}; b = lambda v: '10-19' if min(v[1], v[3]) < 20 else '20-49' if min(v[1], v[3]) < 50 else '50+'
+    T = collections.Counter(b(v) for v in P.values() if informative(*v)); C = collections.Counter(b(P[k]) for k in calls)
+    with open(out, 'w') as w:
+        w.write('gene\tchrom\tintron_start\tintron_end\tother_chrom\tother_intron_start\tother_intron_end\tused\tspanning\tother_used\tother_spanning\tdifferential\n')
+        for k, v in sorted(P.items()): w.write('\t'.join(map(str, (*k, *v, int(k in calls)))) + '\n')
+    print(f'== usage: junctions both use {len(P)}, tested {sum(T.values())}, differential {len(calls)} = {len(calls) / max(1, sum(T.values())):.5f} in {len({k[0] for k in calls})} genes; difference >= 0.5: {sum(abs(d) >= 0.5 for d in calls.values())}')
+    for x in ('10-19', '20-49', '50+'): print(f'spanning reads in the shallower sample {x}: {C[x]} of {T[x]} = {C[x] / max(1, T[x]):.5f}')
+
+
+def follow(a1, a2, b1, b2):
+    """row 2215 part 1: individuals a, b x tissues 1, 2 on the SAME gene models. Does a differential junction follow the tissue or the individual?"""
+    U = {n: load(p)[2] for n, p in zip(('a1', 'a2', 'b1', 'b2'), (a1, a2, b1, b2))}
+    P = {'T_a': ('a1', 'a2'), 'T_b': ('b1', 'b2'), 'I_1': ('a1', 'b1'), 'I_2': ('a2', 'b2')}; C = {}; T = {}; D = {}
+    for n, (x, y) in P.items():
+        pr = [(k, U[x][k][0], U[x][k][1], U[y][k][0], U[y][k][1]) for k in sorted(set(U[x]) & set(U[y]))]
+        C[n] = {k: d for k, _, _, d in differential(pr)[0]}; T[n] = {k for k, *v in pr if informative(*v)}; D[n] = {k: ub / sb - ua / sa for k, ua, sa, ub, sb in pr if sa and sb}
+        print(f'{n} ({x} v {y}): differential {len(C[n])} of {len(T[n])} = {len(C[n]) / max(1, len(T[n])):.5f}')
+    called = set().union(*C.values()); comp = set.intersection(*T.values()); n = collections.Counter(); m = collections.Counter()
+    both = lambda p, q, k: k in C[p] and k in C[q] and C[p][k] * C[q][k] > 0
+    for k in called:
+        if k not in comp: n['called somewhere, not testable in all four pairs'] += 1; continue
+        t, i = both('T_a', 'T_b', k), both('I_1', 'I_2', k); anyT, anyI = k in C['T_a'] or k in C['T_b'], k in C['I_1'] or k in C['I_2']
+        n['follows the tissue (both tissue pairs, no individual pair)' if t and not anyI else 'follows the individual (both individual pairs, no tissue pair)' if i and not anyT else 'both tissue pairs and both individual pairs' if t and i else 'neither (one pair only, or mixed)'] += 1
+        et, ei = abs(D['T_a'][k] + D['T_b'][k]) / 2, abs(D['I_1'][k] + D['I_2'][k]) / 2
+        m['by size: tissue (mean tissue difference >= 0.2, individual < 0.1)' if et >= 0.2 and ei < 0.1 else 'by size: individual (mean individual difference >= 0.2, tissue < 0.1)' if ei >= 0.2 and et < 0.1 else 'by size: neither'] += 1
+    print(f'junctions testable in all four pairs {len(comp)}; called in at least one pair {len(called)}')
+    for c in (n, m): [print(k, v) for k, v in sorted(c.items())]
+
+
 def differential(pairs):
     """[(key, uA, sA, uB, sB)] -> calls [(key, p, q, difference)] of the informative tests, number tested"""
     from scipy.stats import fisher_exact
-    T = [(k, fisher_exact([[ua, sa - ua], [ub, sb - ub]])[1], ub / sb - ua / sa) for k, ua, sa, ub, sb in pairs
-         if sa >= MIN_SPAN and sb >= MIN_SPAN and not (ua == sa and ub == sb) and not (ua == 0 and ub == 0)]
+    T = [(k, fisher_exact([[ua, sa - ua], [ub, sb - ub]])[1], ub / sb - ua / sa) for k, ua, sa, ub, sb in pairs if informative(ua, sa, ub, sb)]
     qs = bh([t[1] for t in T])
     return [(k, p, q, d) for (k, p, d), q in zip(T, qs) if q < Q_MAX and abs(d) >= D_MIN], len(T)
 
@@ -113,7 +249,17 @@ def main():
         assert match({('5', 'A'): 0, ('9', 'C'): 1}, {('5', 'A'): 1, ('9', 'C'): 0, ('7', 'G'): 0}) == ('swapped', 2, 0) and match({('5', 'A'): 0}, {}) == ('no_shared', 0, 0) and match({('5', 'A'): 0, ('9', 'C'): 1}, {('5', 'A'): 0, ('9', 'C'): 0})[0] == 'tie'
         c, nt = differential([('x', 2, 100, 90, 100), ('y', 50, 100, 52, 100), ('z', 100, 100, 100, 100), ('w', 1, 5, 5, 5)]); assert nt == 2 and [k for k, *_ in c] == ['x']
         assert bh([0.01, 0.04, 0.03]) == [0.03, 0.04, 0.04]
-        import tempfile
+        d = discordant({('5', 'A'): 0, ('9', 'C'): 1, ('20', 'G'): 0}, {('5', 'A'): 1, ('9', 'C'): 0, ('20', 'G'): 0}); assert d[0] and [x[2] for x in d[1]] == [True, True, False]
+        assert boundary('q 200 0 200 + t 9 1000 1200 0 0 60 cg:Z:50M5D150M'.split()) == 1105 and boundary('q 200 0 200 - t 9 1000 1200 0 0 60 cg:Z:200M'.split()) == 1100 and boundary('q 200 120 200 + t 9 0 80 0 0 60 cg:Z:80M'.split()) is None
+        import tempfile, io, contextlib
+        with tempfile.TemporaryDirectory() as d:          # junction 1 differs by tissue, junction 2 by individual
+            for name, u1, u2 in (('a1', 5, 90), ('a2', 90, 90), ('b1', 5, 5), ('b2', 90, 5)):
+                open(f'{d}/{name}.hap.sites.tsv', 'w').write('gene\tposition\tchanged_base\thaplotype_of_changed_base\n'); open(f'{d}/{name}.hap.genes.tsv', 'w').write('gene\thaplotype0_reads\thaplotype1_reads\n')
+                open(f'{d}/{name}.hap.junctions.tsv', 'w').write('gene\tchrom\tintron_start\tintron_end\tdifference\tcall\n')
+                open(f'{d}/{name}.hap.usage.tsv', 'w').write('gene\tchrom\tintron_start\tintron_end\tused\tspanning\tused0\tspanning0\tused1\tspanning1\n' + f'g\tc\t1\t9\t{u1}\t100\t0\t0\t0\t0\ng\tc\t20\t30\t{u2}\t100\t0\t0\t0\t0\n')
+            b = io.StringIO()
+            with contextlib.redirect_stdout(b): follow(*(f'{d}/{x}' for x in ('a1', 'a2', 'b1', 'b2')))
+            assert 'follows the tissue (both tissue pairs, no individual pair) 1' in b.getvalue() and 'follows the individual (both individual pairs, no tissue pair) 1' in b.getvalue(), b.getvalue()
         with tempfile.TemporaryDirectory() as d:
             open(d + '/a', 'w').write('c1\tx\ttranscript\t10\t50\t.\t+\t.\tg\nc1\tx\texon\t10\t50\t.\t+\t.\tg\nc1\tx\ttranscript\t200\t300\t.\t-\t.\tg\n'); open(d + '/b', 'w').write('c1\tx\ttranscript\t40\t90\t.\t-\t.\tg\nc2\tx\ttranscript\t5\t9\t.\t+\t.\tg\n')
             assert models([d + '/a', d + '/b']) == [('c1', 10, 90), ('c1', 200, 300), ('c2', 5, 9)]
@@ -121,13 +267,14 @@ def main():
     if a[0] == 'models':
         for c, s, e in models(a[1:]): print(f'{c}\thapcompare\ttranscript\t{s}\t{e}\t.\t.\t.\tgene_id "{c}:{s}-{e}"; transcript_id "{c}:{s}-{e}";')
         return
+    if a[0] in ('discord', 'power', 'depth', 'lifted', 'crossuse', 'follow'): return globals()[a[0]](*a[1:])
     if a[0] == 'same': same(*a[1:4])
     elif a[0] == 'across': across(*a[1:4])
     elif a[0] == 'windows':
         import pysam
         F = pysam.FastaFile(a[2])
         for r in csv.DictReader(open(a[1]), delimiter='\t'):
-            if r['call'] != '1': continue
+            if r.get('call', '1') != '1' or int(r.get('spanning', MIN_SPAN)) < MIN_SPAN: continue          # a usage table: every intron with >= 10 spanning reads
             s, e = int(r['intron_start']) - 1, int(r['intron_end'])
             for side, p in (('L', s), ('R', e)): print(f">{a[3]}|{r['gene']}|{r['chrom']}|{s}|{e}|{side}\n{F.fetch(r['chrom'], max(0, p - 100), p + 100)}")
     elif a[0] == 'placed':

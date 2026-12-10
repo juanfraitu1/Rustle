@@ -41,7 +41,7 @@ def load_gtf(path):
         tx[t.group(1)].append((int(f[3]) - 1, int(f[4]))); meta[t.group(1)] = (f[0], f[6], g.group(1) if g else '.')
     return {t: (meta[t][0], meta[t][1], sorted(e), meta[t][2]) for t, e in tx.items()}
 
-def score(truth, planted, fam, tool):
+def score(truth, planted, fam, tool, skip=()):
     """truth {tid: (chrom, strand, exons, copy)}; planted {tid: reads}; fam {copy: family}; tool as load_gtf.
     -> {family or 'ALL': Counter}"""
     cex = collections.defaultdict(list); cloc = {}
@@ -56,6 +56,7 @@ def score(truth, planted, fam, tool):
         if n > 0: iso[truth[t][3]].append(truth[t][2])
     R = collections.defaultdict(collections.Counter); called = set(); got = set()
     def add(g, k, n=1):
+        if g in skip and k in ('tx_on_copies', 'tx_exact', 'joined', 'isoforms', 'isoforms_found'): return   # --canonical
         R['ALL'][k] += n
         if g is not None: R[fam[g]][k] += n
     for t, (c, st, ex, _) in tool.items():
@@ -112,6 +113,7 @@ def selftest():
     assert (a['isoforms'], a['isoforms_found'], a['tx_on_copies'], a['tx_exact'], a['joined'], a['elsewhere']) == (2, 2, 4, 2, 1, 1), a
     assert R['G']['tx_exact'] == 1 and R['F']['silent_called'] == 1 and R['_called'] == {'A', 'B', 'M'}
     assert row('S', 't', 'ALL', a)[5] == '1.000' and row('S', 't', 'ALL', a)[8] == '0.667'
+    b = score(truth, planted, fam, tool, {'A'})['ALL']; assert (b['isoforms'], b['tx_on_copies'], b['tx_exact'], b['expressed_called']) == (1, 3, 1, 2), b   # x at A is left out; y, z (assigned to B), w stay
     print('score selftest ok')
 
 def load_plan(d, sc):
@@ -125,20 +127,36 @@ def load_plan(d, sc):
     keep = {T[t][3] for t in planted}; truth = {t: v for t, v in T.items() if v[3] in keep}
     return truth, {t: planted.get(t, 0) for t in truth}, fam
 
+def noncanonical(truth, planted, fasta):
+    """copies with a planted (read-bearing) model that has an intron other than GT-AG / GC-AG / AT-AC: lift-over models real reads
+    rarely show (planted-benchmark rule 4). --canonical GENOME.fa adds a row CANONICAL: isoform and transcript counts without
+    these copies (copy counts stay those of ALL)."""
+    import pysam
+    F = pysam.FastaFile(fasta); comp = str.maketrans('ACGT', 'TGCA'); bad = set()
+    for t, (c, st, ex, g) in truth.items():
+        if planted.get(t, 0) == 0: continue
+        for a, b in zip(ex, ex[1:]):
+            m = (F.fetch(c, a[1], a[1] + 2) + F.fetch(c, b[0] - 2, b[0])).upper()
+            if st == '-': m = m[::-1].translate(comp)
+            if m not in ('GTAG', 'GCAG', 'ATAC'): bad.add(g)
+    return bad
+
 def main():
     a = sys.argv[1:]
     if '--selftest' in a: return selftest()
-    out = None; fams = '--families' in a
+    out = None; fams = '--families' in a; fa = None
+    if '--canonical' in a: i = a.index('--canonical'); fa = a[i + 1]; del a[i:i + 2]
     if fams: a.remove('--families')
     if '--out' in a: i = a.index('--out'); out = a[i + 1]; del a[i:i + 2]
     d, sc = a[0], a[1]
     truth, planted, fam = load_plan(d, sc)
-    rows = []
+    rows = []; skip = noncanonical(truth, planted, fa) if fa else None
     for x in a[2:]:
         lab, path = x.split('=', 1)
         if not os.path.exists(path): rows.append([sc, lab, 'MISSING'] + [''] * (len(COLS) - 3)); continue
         R = score(truth, planted, fam, load_gtf(path))
         rows.append(row(sc, lab, 'ALL', R['ALL']))
+        if fa: rows.append(row(sc, lab, 'CANONICAL', score(truth, planted, fam, load_gtf(path), skip)['ALL']))
         if fams: rows += [row(sc, lab, f, R[f]) for f in sorted(R) if f not in ('ALL', '_called')]
     txt = '\t'.join(COLS) + '\n' + ''.join('\t'.join(map(str, r)) + '\n' for r in rows)
     sys.stdout.write(txt)
