@@ -203,3 +203,39 @@ target pairs are not read; each cell = share of pairs that align / introns place
 - Selective links (`PAN_CODON_LINKS=unaligned`): keep as the opt-in for graphs of a gene family's older relatives.
   Their product is shared intron positions between a gene and its older relatives (three in ten junctions, 0.92
   used). Not for multi-copy family graphs, not a default. `=1` gives the same answer (0.925) and could be retired.
+
+## Addition, row 2278: the same rule on copies the sample does not express (registered 2026-12-10, before its run)
+Registered after the outcome above was read, before any of what follows was built or scored. Workspace
+`r2278_silent_genome`.
+
+Why. The goal defines a silent copy as a family locus without an assembled spliced transcript that carries a curated
+model. A sample's family table lists transcribed loci only, so the fresh HG002 families hold 13 of them, and P1 was
+judged on expressed copies with their transcripts hidden (the goal's fill-in). Whether the result is the same on
+copies that are really unexpressed is not shown by 13 loci. The unexpressed copies exist in the genome; this
+addition finds them and scores the unchanged rules on them.
+
+Fixed before the run.
+- Families: the 154 of the HG002 panel of row 2277 (`r2277_protein_resplice/hg/panel.tsv`), no other.
+- Silent copies from the genome (`silent_copies.py genome`): every locus of a family (its window, on its strand) is
+  aligned to CHM13 (`minimap2 -x asm20 -N 100 -p 0.3`). A place is taken when one alignment covers at least half of
+  the locus aligned, it overlaps no locus of HG002's whole copy table on its strand, no assembled transcript with an
+  intron lies in its window, it is at most 100 kb, it carries a curated RefSeq intron (the truth), and it has no gene
+  or region of `seen.txt`. Overlapping places of one family are one locus. A family with more than 40 loci in all is
+  left out.
+- Rules (a) and (b), the graph arm, the DNA route, miniprot defaults, the scoring: exactly those of row 2277
+  (`silent_copies.py build` and `score`, unchanged; sources are the family's spliced copies with all their
+  transcripts, the graph is built on the family's loci plus the silent copies).
+- S1, rule (a), on these silent copies of HG002: precision >= the graph's + 0.05 and recall >= the graph's - 0.02.
+  S2, rule (b): the same, stated separately. Read as a test only with 50 targets or more; fewer = description.
+- Stated: number of places by reason for leaving them out, canonical share, the DNA route, the split by identity and
+  by protein-coding model, the same on WTC11's panel (description).
+- Consequence, fixed now: P1 keeps its verdict (failed on the copies it was registered for). If S1 holds, the goal's
+  criterion 5 applies to it (`g2s --protein` is built, opt-in) and the closure of row 2277 is withdrawn, kept as
+  superseded. If S1 fails, the closure stands on the goal's own definition.
+
+Predicted (stated to be checked): 100-300 silent copies with a truth, most of them protein-coding genes the sample
+does not express; the graph's recall is lower than on hidden-transcript copies (0.35-0.55) because unexpressed
+copies are further from the expressed ones; protein re-splicing is again more precise (+0.10 or more) and finds
+fewer introns (recall -0.05 to -0.15); S1 and S2 fail on recall.
+
+### Outcome of row 2278

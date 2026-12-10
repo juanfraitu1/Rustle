@@ -3,6 +3,7 @@
 junctions through the family graph. Families = a sample's own multi-copy families (the families stage's copy table).
 
     silent_copies.py panel FAM.copies.tsv ASSEMBLY.gtf ANNOTATION.gff OUT_DIR [SEEN]
+    silent_copies.py genome GENOME.fa FAM.copies.tsv ASSEMBLY.gtf ANNOTATION.gff PANEL_DIR OUT_DIR [SEEN] [THREADS]
     silent_copies.py build GENOME.fa ASSEMBLY.gtf OUT_DIR FAMILY [THREADS]     (pixi `graph` env, minimap2, samtools, miniprot)
     silent_copies.py score DIR...                                              (family folders, also those of family_splicing.py with truth.gtf)
     silent_copies.py --selftest
@@ -12,6 +13,12 @@ spliced = it has a transcript with an intron, silent = it has none. Truth of a l
 transcripts (NM_ / NR_) on its strand inside that window; coding = one of them is an NM_. The truth is never given to a
 method. A family is taken when it has 2-40 loci, none over 100 kb, no gene and no place of SEEN (lines `name` or
 `chrom start end`), and a locus with a truth that has a spliced copy beside it.
+genome (addition of 2026-12-10): the copies of PANEL_DIR's families that the sample does not express. Every locus of a
+family (its window, on its strand) is aligned to the genome (`minimap2 -x asm20 -N 100 -p 0.3`); a place is a silent
+copy when one alignment covers at least half of the locus aligned, it overlaps no locus of the whole copy table on its
+strand, no assembled transcript with an intron lies in its window, it is at most 100 kb, it carries a truth, and it
+has no gene or place of SEEN. Overlapping places of one family are one locus. OUT_DIR gets a panel of the same form:
+the family's loci plus its silent copies (families with at least one, at most 40 loci in all).
 build: the family's graph (`gene_graph.build`, DNA only), the truth in locus coordinates, and the re-splice table of
 every copy's isoforms on every other copy (`resplice.table(every=True)`).
 score: target = a copy with a truth and at least one OTHER spliced copy. silent targets have no spliced transcript;
@@ -72,6 +79,59 @@ def panel(fam, gtf, gff, out, seen=None):
                 for p, q in sorted(x['truth']): tw.write(f'{f}\tL{i + 1}\t{p}\t{q}\n')
     print(f"families {dict(why)}; loci {dict(n)}")
 
+def window(genome, fai, c, st, a, b):                           # the locus window on its strand: sequence, window start, window end
+    wa, wb = max(0, a - PAD), min(fai[c], b + PAD)
+    seq = ''.join(subprocess.run(['samtools', 'faidx', genome, f'{c}:{wa + 1}-{wb}'], capture_output=True, text=True, check=True).stdout.split('\n')[1:]).upper()
+    return (seq if st == '+' else seq.translate(str.maketrans('ACGTN', 'TGCAN'))[::-1]), wa, wb
+
+def merged(iv):                                                 # [(start, end)] -> overlapping ones joined
+    out = []
+    for a, b in sorted(iv):
+        if out and a < out[-1][1]: out[-1][1] = max(out[-1][1], b)
+        else: out.append([a, b])
+    return [tuple(x) for x in out]
+
+def genome_copies(genome, fam, gtf, gff, pdir, out, seen=None, threads=16):
+    rows = list(csv.DictReader(open(os.path.join(pdir, 'panel.tsv')), delimiter='\t')); asm = S.assembly(gtf); cur = curated(gff)
+    fai = {l.split('\t')[0]: int(l.split('\t')[1]) for l in open(genome + '.fai')}; lines = [l.split() for l in open(seen)] if seen else []
+    names = {l[0] for l in lines if len(l) == 1}; reg = S.Index((l[0], st, int(l[1]), int(l[2]), 1) for l in lines if len(l) == 3 for st in '+-')
+    table = S.Index((r['chrom'], r['strand'], int(r['locus_start']) - 1, int(r['locus_end']), 1) for r in csv.DictReader(open(fam), delimiter='\t') if r['strand'] in '+-')
+    os.makedirs(out, exist_ok=True); q = os.path.join(out, 'loci.query.fa'); st_of = {}
+    with open(q, 'w') as f:
+        for r in rows: k = f"{r['family']}|{r['locus']}"; st_of[k] = r['strand']; f.write(f">{k}\n{window(genome, fai, r['chrom'], r['strand'], int(r['start']), int(r['end']))[0]}\n")
+    paf = os.path.join(out, 'loci.genome.paf')
+    with open(paf, 'w') as f: subprocess.run(['minimap2', '-x', 'asm20', '-N', '100', '-p', '0.3', '-t', str(threads), genome, q], stdout=f, stderr=subprocess.DEVNULL, check=True)
+    hits = collections.defaultdict(list); why = collections.Counter()
+    for l in open(paf):
+        c = l.split('\t'); qlen, qs, qe, ts, te = int(c[1]), int(c[2]), int(c[3]), int(c[7]), int(c[8])
+        if qe - qs < 0.5 * qlen: continue
+        st = st_of[c[0]] if c[4] == '+' else '+-'[st_of[c[0]] == '+']
+        if table.hits(c[5], st, ts, te): why['a locus of the copy table'] += 1; continue
+        hits[c[0].split('|')[0], c[5], st].append((ts, te))
+    add = collections.defaultdict(list)
+    for (f, c, st), iv in sorted(hits.items()):
+        for a, b in merged(iv):
+            I, coding, genes = truth_of(cur, c, st, a, b)
+            bad = ('over 100 kb' if b - a > MAXSPAN else 'has a spliced transcript' if any(len(x) > 1 for x in tx_of(asm, c, st, a, b).values()) else
+                   'no curated intron' if not I else 'seen' if genes & names or reg.hits(c, st, a, b) else '')
+            why[bad or 'silent copy'] += 1
+            if not bad: add[f].append(dict(c=c, st=st, a=a, b=b, truth=I, coding=coding, genes=genes))
+    old = collections.defaultdict(list); T = collections.defaultdict(list)
+    for r in rows: old[r['family']].append(r)
+    for r in csv.DictReader(open(os.path.join(pdir, 'truth.tsv')), delimiter='\t'): T[r['family']].append(r)
+    n = collections.Counter()
+    with open(os.path.join(out, 'panel.tsv'), 'w') as w, open(os.path.join(out, 'truth.tsv'), 'w') as tw:
+        w.write('family\tlocus\tchrom\tstrand\tstart\tend\tclass\tspliced_transcripts\ttruth_introns\tcoding\tgenes\n'); tw.write('family\tlocus\tstart\tend\n')
+        for f, L in sorted(add.items()):
+            if len(old[f]) + len(L) > MAXLOCI: n['families over 40 loci, left out'] += 1; continue
+            n['families'] += 1; n['silent copies from the genome'] += len(L); n['of them protein-coding'] += sum(x['coding'] for x in L)
+            for r in old[f]: w.write('\t'.join(r[k] for k in ('family', 'locus', 'chrom', 'strand', 'start', 'end', 'class', 'spliced_transcripts', 'truth_introns', 'coding', 'genes')) + '\n')
+            for r in T[f]: tw.write(f"{f}\t{r['locus']}\t{r['start']}\t{r['end']}\n")
+            for i, x in enumerate(L):
+                w.write(f"{f}\tG{i + 1}\t{x['c']}\t{x['st']}\t{x['a']}\t{x['b']}\tgenome\t0\t{len(x['truth'])}\t{int(x['coding'])}\t{','.join(sorted(g for g in x['genes'] if g))}\n")
+                for p_, q_ in sorted(x['truth']): tw.write(f'{f}\tG{i + 1}\t{p_}\t{q_}\n')
+    print(f"places: {dict(why)}; {dict(n)}")
+
 def finish(d, loci, truth, threads=8):                          # loci: {tag: (sequence, {transcript: local exons})}; truth: {tag: (local introns, coding)}
     import gene_graph
     os.environ['PAN_CODON_LINKS'] = '0'; s = gene_graph.build(d, loci)
@@ -89,10 +149,8 @@ def build(genome, gtf, out, fam, threads=8):
     for r in csv.DictReader(open(os.path.join(out, 'truth.tsv')), delimiter='\t'):
         if r['family'] == fam: T[r['locus']].add((int(r['start']), int(r['end'])))
     for r in rows:
-        c, st, a, b = r['chrom'], r['strand'], int(r['start']), int(r['end']); wa, wb = max(0, a - PAD), min(fai[c], b + PAD)
-        loc = (lambda s, e: (s - wa, e - wa)) if st == '+' else (lambda s, e: (wb - e, wb - s))
-        seq = ''.join(subprocess.run(['samtools', 'faidx', genome, f'{c}:{wa + 1}-{wb}'], capture_output=True, text=True, check=True).stdout.split('\n')[1:]).upper()
-        if st == '-': seq = seq.translate(str.maketrans('ACGTN', 'TGCAN'))[::-1]
+        c, st, a, b = r['chrom'], r['strand'], int(r['start']), int(r['end']); seq, wa, wb = window(genome, fai, c, st, a, b)
+        loc = (lambda s, e, wa=wa, wb=wb, st=st: (s - wa, e - wa) if st == '+' else (wb - e, wb - s))
         tag = f"HSA.{r['locus']}"; loci[tag] = (seq, {t: sorted(loc(s, e) for s, e in x) for t, x in tx_of(asm, c, st, a, b).items()})
         if T[r['locus']]: truth[tag] = ({loc(s, e) for s, e in T[r['locus']]}, r['coding'] == '1')
     print(fam, finish(os.path.join(out, fam), loci, truth, threads), flush=True)
@@ -162,6 +220,7 @@ def selftest():
         s = R(lead) + mut(five + cds[:199]) + 'GT' + mut(intron[2:-2]) + 'AG' + mut(cds[199:] + three)
         return s, [(lead, lead + 239), (lead + 239 + len(intron), len(s))], (lead + 239, lead + 239 + len(intron))
     B, exB, inB = copy(0.02, 30); Cc, exC, inC = copy(0.04, 55)
+    assert merged([(5, 9), (1, 3), (2, 6), (20, 30)]) == [(1, 9), (20, 30)]
     assert RS.bin_of(0.951, IDB) == '0.95-0.98' and RS.bin_of(0.5, IDB) == 'under 0.90'
     with tempfile.TemporaryDirectory() as w:
         d = os.path.join(w, 'fam'); loci = {'HSA.A': (A, {'t1': [(0, 239), (239 + len(intron), len(A))]}), 'HSA.B': (B, {'t2': exB}), 'HSA.C': (Cc, {})}
@@ -179,6 +238,7 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a == ['--selftest']: selftest()
     elif len(a) in (5, 6) and a[0] == 'panel': panel(*a[1:])
+    elif len(a) in (7, 8, 9) and a[0] == 'genome': genome_copies(*a[1:7], a[7] if len(a) > 7 else None, int(a[8]) if len(a) > 8 else 16)
     elif len(a) in (5, 6) and a[0] == 'build': build(a[1], a[2], a[3], a[4], int(a[5]) if len(a) == 6 else 8)
     elif len(a) >= 2 and a[0] == 'score': score(a[1:])
     else: sys.exit(__doc__)
