@@ -337,3 +337,13 @@ samples those rows did not use (`docs/PREREG_frames_confirm_2026-12-10.md`). Rec
 +0.059; 586 pairs gained, 431 of them through proteins under 100 amino acids; 14 lost), the largest family holds,
 but the unrelated false pairs rise 1.47 x on mouse testis (zinc-finger genes), which fails the registered bar.
 CLOSED as registered: no driver patch, `--gff` keeps its behaviour, the setting stays opt-in. No default changed.
+
+## Row 2326 (2026-12-10): are the "unrelated" pairs superfamily pairs?
+Measure, registered before the domain search (`docs/PREREG_superfamily_pairs_2026-12-10.md`,
+`bench/denovo_eval/superfamily_pairs.py`): two genes sharing a Pfam domain (clan where one exists, Pfam 39.0,
+`hmmsearch --cut_ga` on the longest annotated protein) are a superfamily pair. Controls hold: truth pairs share a
+domain 0.999-1.000 of the time, random pairs 0.015-0.022. On mouse testis 3,668 of 4,088 unrelated pairs added by
+annotated frames (row 2321) are superfamily pairs (0.897; C2H2 zinc finger 2,926, KRAB 2,619): U1 HOLDS. With
+superfamily pairs set aside the unrelated count is small everywhere (mouse testis 349 of 8,401), and the bar of
+1.10 x still FAILS on mouse testis (349 > 761) and human HSA (9,009 > 9,974): U2 FAILS. On human and gorilla
+testis only a third of the new unrelated pairs are superfamily pairs. Row 2321 stays closed; no default changed.
