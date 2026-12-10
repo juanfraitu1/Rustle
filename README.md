@@ -5,6 +5,37 @@ reads and the genome, assign ambiguous reads to copies, and flag copies the refe
 Substrate: gorilla (mGorGor1) and human (CHM13) IsoSeq. This is a thesis codebase; the scientific record is
 kept next to the code and is pre-registered.
 
+## Quick start
+
+Every command below was run on 2026-12-10 from a fresh clone in a clean environment (Linux x86-64).
+
+```bash
+git clone https://github.com/juanfraitu1/Rustle && cd Rustle
+pixi install && pixi shell                 # minimap2 2.30, samtools, python3 with pysam (pixi.toml; https://pixi.sh)
+cargo build --release                      # Rust from https://rustup.rs; about 4 min on 72 cores, binaries in target/release/
+pixi run build-minimap2-gate               # optional: the gene-family stage is about 5x slower without it
+tools/rustle_pipeline.sh --help
+
+# a 15-second check on the bundled reads: three transcripts in run/test/s.final.gtf
+tools/rustle_pipeline.sh all --bam test_data/synthetic_family/reads_sorted.bam --fasta test_data/synthetic_family/ref.fa --out run/test/s
+
+# your reads -> run/s1.bam (first `samtools faidx genome.fa`); --reads-type is one of flnc, ccs, ont-cdna, ont-drna
+tools/rustle_pipeline.sh map --reads s1.fastq.gz --reads-type ont-cdna --fasta genome.fa --out run/s1
+# one sample: the transcripts are run/one/s1.final.gtf
+tools/rustle_pipeline.sh all --bam run/s1.bam --fasta genome.fa --out run/one/s1 --threads 72
+# several samples: one pooled assembly (run/all/x.final.gtf) and the reads per transcript and sample (run/all/x.counts.tsv)
+tools/rustle_pipeline.sh all --bam run/s1.bam,run/s2.bam --samples S1,S2 --fasta genome.fa --out run/all/x --threads 72
+```
+
+On a 72-core node with the human genome (CHM13): mapping 500,000 nanopore cDNA reads took 7 min, the two-sample run on
+two such libraries 10 min, a single-sample run on 400,000 direct-RNA reads 7.5 min. The first run on a genome writes a
+minimap2 index beside the FASTA (12 GB for human); the multi-sample run writes a pooled copy of the BAMs.
+
+The tool was developed and checked on PacBio reads. Nanopore cDNA and direct RNA run through every step; what was
+measured on them (one cell line: more transcripts cut short than on PacBio, and only a third of the cDNA reads could be
+oriented by their tail) is in `docs/STEP0_read_types_2026-11-26.md`. The counts table shares a read among the transcripts it
+fits (`utilities sample-counts --split`); `docs/PREREG_counts_em_2026-12-10.md` says what was and was not shown for it.
+
 ## What it does
 
 | stage | what | where |

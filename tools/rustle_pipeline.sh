@@ -559,6 +559,18 @@ fi
 # the process that made the snapshot (exec keeps its pid) removes it at exit; stage calls (other pids) leave it to their parent
 if [ "${RP_OWNER_PID:-}" = "$$" ]; then trap 'rm -f "$RP_SNAPSHOT"' EXIT; fi
 STAGE=${1:-all}; shift || true
+# A newcomer's first call (2026-12-10): --help prints what to run. A `case "$STAGE"` block at column 0, outside every stage's hash.
+case "$STAGE" in
+  -h|--help|help)
+    echo "usage: tools/rustle_pipeline.sh STAGE --bam READS.bam --fasta GENOME.fa --out PREFIX [--threads N] [options]"
+    echo "  map       reads -> PREFIX.bam:  map --reads R.fastq.gz|R.bam --reads-type flnc|ccs|ont-cdna|ont-drna --fasta G --out PREFIX"
+    echo "  assemble  the transcripts only (PREFIX.gtf)"
+    echo "  all       assemble, gene families, per-family report, missing copies; the transcripts are PREFIX.final.gtf"
+    echo "  all --bam a.bam,b.bam --samples A,B   several samples: one pooled assembly and PREFIX.counts.tsv (reads per transcript and sample)"
+    echo "Needs the binaries (cargo build --release, or --bin DIR), minimap2 2.30, samtools and python3 with pysam on PATH,"
+    echo "an indexed BAM (.bai) and a FASTA with its .fai. README.md has a quick start; the header of this file lists every stage and switch."
+    exit 0;;
+esac
 ORIG_ARGS=("$@")
 # Multi-sample runs (a comma in --bam): tools/rustle_samples.sh takes the whole call (pool, then split). A `case "$STAGE"` block
 # at column 0, so figures/samples.py's driver_stage_code leaves it out of every stage's hash; one BAM never enters it.
@@ -761,8 +773,16 @@ if [ "$STAGE" = index ]; then
 elif [ "$STAGE" = names ]; then
   [ -n "$OUT" ] || { echo "names needs --names ANNOT and --out" >&2; exit 2; }
 else
-  [ -n "$BAM" ] && [ -n "$FASTA" ] && [ -n "$OUT" ] || { echo "need --bam, --fasta, --out" >&2; exit 2; }
+  [ -n "$BAM" ] && [ -n "$FASTA" ] && [ -n "$OUT" ] || { echo "need --bam, --fasta, --out (tools/rustle_pipeline.sh --help)" >&2; exit 2; }
 fi
+# Newcomer preflight (2026-12-10): a clone without a build, or a mistyped path, ended in "as_table failed". Entry stages only
+# (later stages may run on products alone). Same `case "$STAGE"` form as the checks around it: it refuses a call, changes no product.
+case "$STAGE" in
+  all|merged|assemble)
+    [ -x "$BIN/copy_assign" ] || { echo "[rustle_pipeline] no binaries in $BIN: run \`cargo build --release\` in the repository, or name their directory with --bin" >&2; exit 2; }
+    [ -r "$BAM" ] || { echo "[rustle_pipeline] cannot read the BAM '$BAM'" >&2; exit 2; }
+    [ -r "$FASTA" ] || { echo "[rustle_pipeline] cannot read the FASTA '$FASTA'" >&2; exit 2; };;
+esac
 # One writer per PREFIX (audit 2026-11-18): two sessions running `all --out X` deleted each other's X.final.* and both wrote
 # X.gtf. Only the invocation the user started takes the lock; the stages it runs as children inherit it. A `case "$STAGE"`
 # block at column 0, so figures/samples.py's driver_stage_code leaves it out of every stage's hash.
@@ -1655,7 +1675,8 @@ final_oneread() {
     # RUSTLE_ONEREAD_MIN_SCORE=X (opt-in, register 2250; unset = no cut): with RUSTLE_ONEREAD=1 only the models whose one-read score
     # (PREFIX.oneread.ranked.gtf) is >= X are appended (tools/oneread_cut.py -> $OUT.oneread.cut.gtf)
     if [ "$on" = 1 ] && [ -n "$cut" ]; then
-      if [ -s "$OUT.oneread.ranked.gtf" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/oneread_cut.py" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$cut" "$OUT.oneread.cut.gtf" > "$OUT.oneread.cut.log" 2>&1; then
+      if [ ! -s "$OUT.oneread.ranked.gtf" ]; then :   # no one-read chain at all (tiny inputs): nothing to cut, not a failure
+      elif ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/oneread_cut.py" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$cut" "$OUT.oneread.cut.gtf" > "$OUT.oneread.cut.log" 2>&1; then
         cat "$OUT.oneread.cut.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.oneread.cut.log"), appended to $OUT.final.gtf"
       else say "assemble: WARNING the one-read score cut failed (see $OUT.oneread.cut.log); $OUT.final.gtf has no one-read models"; fi
     elif [ "$on" = 1 ]; then cat "$OUT.oneread.gtf" >> "$OUT.final.gtf"; say "assemble: one-read models appended to $OUT.final.gtf"; fi
