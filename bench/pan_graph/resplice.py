@@ -2,7 +2,8 @@
 """Register 2275: re-splice the isoforms of a family's spliced copies on the copies without transcripts, as a table,
 without the graph. Input: a family folder of `family_splicing.py` (loci.fa, tx.gtf in locus coordinates).
 
-    resplice.py table DIR [THREADS]          -> DIR/resplice.tsv.gz, DIR/resplice.isoforms.tsv   (minimap2, miniprot on PATH)
+    resplice.py table DIR [THREADS] [--every]   -> DIR/resplice.tsv.gz, DIR/resplice.isoforms.tsv   (minimap2, miniprot on PATH)
+                                                --every: each copy is a target of the other copies' isoforms (register 2277)
     resplice.py score DIR...                 (each DIR also holds truth.gtf: the hidden models of the silent copies)
     resplice.py --selftest
 
@@ -59,8 +60,9 @@ def isoforms(seq, T):                                           # -> {isoform id
     src = {v[0] for v in iso.values()}
     return iso, [c for c in seq if c not in src]
 
-def table(d, threads=8):
+def table(d, threads=8, every=False):
     seq = C.fasta(os.path.join(d, 'loci.fa')); iso, targets = isoforms(seq, C.gtf_tx(os.path.join(d, 'tx.gtf')))
+    if every: targets = list(seq)
     with open(os.path.join(d, 'resplice.isoforms.tsv'), 'w') as f:
         f.write('isoform\tsource\tlength\tintrons\tshortest_exon\tprotein_aa\n')
         for k, (c, nt, ex, pr) in iso.items(): f.write(f'{k}\t{c}\t{len(nt)}\t{len(ex) - 1}\t{min(e - s for s, e in ex)}\t{len(pr)}\n')
@@ -84,7 +86,7 @@ def table(d, threads=8):
                 if r.returncode: raise RuntimeError('miniprot failed: ' + r.stderr[-300:])
                 rows += [(k, 'protein', m, I) for i, (m, I) in paf_protein(r.stdout).items() for k in prot[P[int(i)]]]
             os.remove(ref)
-            return ''.join(f"{iso[k][0]}\t{k}\t{t}\t{route}\t{m}\t{','.join(f'{a}-{b}' for a, b in sorted(I))}\n" for k, route, m, I in sorted(rows, key=lambda r: r[:2]))
+            return ''.join(f"{iso[k][0]}\t{k}\t{t}\t{route}\t{m}\t{','.join(f'{a}-{b}' for a, b in sorted(I))}\n" for k, route, m, I in sorted(rows, key=lambda r: r[:2]) if iso[k][0] != t)
         with ThreadPool(threads) as pool, gzip.open(os.path.join(d, 'resplice.tsv.gz.tmp'), 'wt') as f:
             f.write('source\tisoform\ttarget\troute\tmatching_bases\tintrons\n')
             for s in pool.imap(one, range(len(targets))): f.write(s)
@@ -160,6 +162,6 @@ def selftest():
 if __name__ == '__main__':
     a = sys.argv[1:]
     if a == ['--selftest']: selftest()
-    elif len(a) in (2, 3) and a[0] == 'table': table(a[1], int(a[2]) if len(a) == 3 else 8)
+    elif a[:1] == ['table'] and len([x for x in a if x != '--every']) in (2, 3): e = '--every' in a; a = [x for x in a if x != '--every']; table(a[1], int(a[2]) if len(a) == 3 else 8, e)
     elif len(a) >= 2 and a[0] == 'score': score(a[1:])
     else: sys.exit(__doc__)
