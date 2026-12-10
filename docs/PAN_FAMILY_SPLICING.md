@@ -1,6 +1,15 @@
 # Family copies across six apes: copy ages and splicing by lineage
 
 ## Current state
+
+(2026-12-10) Rows 2284 / 2285 (`PREREG_ceiling_expression_2026-12-10.md`). The ceiling with every gene expressed:
+every curated RefSeq transcript as the assembly (level A) and 10 simulated reads per transcript through the assembler
+(level B). The gene-family table joins 0.848 of the known pairs at level A (within primates 0.922, before 0.621;
+bars 0.90 / 0.95 fail), level B stays within 0.044 of it (holds), A119b reaches 0.855 among its expressed genes; 0.93
+of the pairs A119b misses have an unexpressed gene. Missed at level A: proteins under 100 amino acids (0.46), a
+neighbour's protein (0.16), score floor (0.14). Graphs of 60 level A families: 0.52 of older relatives share a junction
+with a relative, 0.95 of the carried junctions are used, a locus with a carried junction always has a relative as
+nearest (153 of 153). No default changed.
 (2026-12-10) Row 2278 (same file, addition). The same rules on 124 copies of 46 fresh HG002 families that the sample
 does not express (found in the genome, curated RefSeq truth): protein re-splicing 0.574 / 0.237 against the graph's
 0.395 / 0.330; bar fails again, closure stands. Both routes are much weaker there than on expressed copies with
