@@ -292,3 +292,12 @@ Level A, 5,412 truth pairs, each with a nucleotide identity (longest curated tra
 The stage falls with nucleotide identity in every step; the gene family holds above 0.90 down to 0.50 protein
 identity and is lost under 0.30. Of the pairs missed at 0.60 protein identity or more, 86 % are missed for the frame
 call (a protein under 100 amino acids, a neighbour's frame), not for divergence.
+
+## Rows 2301 / 2302 (2026-12-10): annotated reading frames in the protein tier
+Frames from the annotation (ORFanage) plus open frames, against open frames alone
+(`docs/PREREG_annotated_frames_2026-12-10.md`). As registered the candidate FAILS its recall bar on six human
+samples, because the driver's `--gff` path links proteins by blastp and the rule before 2026-12-09; the pairs it
+loses (GAGE, PAGE, TAS2R, SIGLEC) are lost at that link, not at the frame. Post hoc, with today's link rule, the same
+frames find more on every sample (recall +0.009 to +0.039; level A 4,587 to 4,712 of 5,412 pairs, 121 of the gain
+are proteins under 100 amino acids) with unrelated pairs and the largest family unchanged. A candidate awaiting a
+registered confirmation on unseen samples; no default changed.
