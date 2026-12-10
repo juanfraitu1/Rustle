@@ -129,9 +129,9 @@ def orf_protein(seq, T, min_aa=100):                            # locus sequence
         best = (''.join(CODE.get(nt[i:i + 3], 'X') for i in range(a, b, 3)), cut, where[a:b])
     return best
 
-def orf_links(loci):                                            # gene_graph.build's loci -> PAF lines of the codon links, linked pairs (PAN_CODON_LINKS=1)
+def orf_links(loci, skip=()):                                   # gene_graph.build's loci -> PAF lines of the codon links, linked pairs (PAN_CODON_LINKS=1 | unaligned)
     P = {t: orf_protein(seq, T) for t, (seq, T) in loci.items() if T}
-    return codon_links(P, {t: len(loci[t][0]) for t in P}, prefix='')
+    return codon_links(P, {t: len(loci[t][0]) for t in P}, prefix='', skip=skip)
 
 def aligned(pa, pb):                                            # -> SW score (BLOSUM62, 11 / 1), {residue of a: residue of b}, identical residues
     import parasail
@@ -147,10 +147,11 @@ def coincide(pa, ia, pb, ib):                                   # -> SW score, i
     inside = [(c, ph) for c, ph in ia if c in M]
     return score, len(inside), sum(any(ph == p2 and abs(c2 - M[c]) <= 1 for c2, p2 in ib) for c, ph in inside)
 
-def codon_links(P, n, floor=80, prefix='HSA.'):                                # {gene: protein record}, {gene: locus length} -> PAF lines, linked pairs
+def codon_links(P, n, floor=80, prefix='HSA.', skip=()):                       # {gene: protein record}, {gene: locus length} -> PAF lines, linked pairs; skip = pairs that get none
     out, k = [], 0; G = sorted(g for g in P if P[g][0])
     for i, a in enumerate(G):
         for b in G[i + 1:]:
+            if frozenset((a, b)) in skip: continue
             (pa, _, wa), (pb, _, wb) = P[a], P[b]; sc, M, same = aligned(pa, pb)
             if not M or sc < floor or same < 0.5 * len(M) or len(M) < 0.35 * min(len(pa), len(pb)): continue
             k += 1; prs = sorted((wa[3 * x + c], wb[3 * y + c]) for x, y in M.items() for c in range(3)); s = 0
@@ -277,6 +278,7 @@ def selftest():
     pr = orf_protein(s2, {'t': [(0, 102), (117, len(s2))], 'short': [(0, 60)]})
     assert pr[0] == 'M' + 'A' * 120 and pr[1] == [(33, 1)] and pr[2][:3] == [2, 3, 4] and pr[2][99:101] == [101, 117] and len(pr[2]) == 363
     L, k = orf_links({'a': (s2, {'t': [(0, 102), (117, len(s2))]}), 'b': ('GG' + s2, {'t': [(2, 104), (119, len(s2) + 2)]}), 'c': (s2, {})})
+    assert orf_links({'a': (s2, {'t': [(0, 102), (117, len(s2))]}), 'b': ('GG' + s2, {'t': [(2, 104), (119, len(s2) + 2)]})}, skip={frozenset('ab')}) == ('', 0)
     assert k == 1 and L.split('\n')[0].split('\t')[:9] == ['a', str(len(s2)), '2', '102', '+', 'b', str(len(s2) + 2), '4', '104'], L
     rc = seq[::-1].translate(str.maketrans('ACGTN', 'TGCAN')); v = {'cds': {'t': [(len(seq) - 16, len(seq) - 10), (len(seq) - 26, len(seq) - 20)]}}
     assert protein(seq, v, 0, len(seq), '-')[:2] == ('MAF', [(2, 0)]) and rc                           # minus-strand gene on a locus already turned

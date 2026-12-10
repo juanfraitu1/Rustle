@@ -22,7 +22,8 @@ where a copy folds; the node table above is kept as junctions.node.tsv. PAN_JUNC
 default before), PAN_JUNCTIONS=near = two bases per intron end (`--near-ends`, opt-in).
 PAN_CODON_LINKS=1 (opt-in, register 2274; needs parasail): besides the DNA alignments, seqwish gets the protein alignments
 (BLOSUM62) of every two loci whose transcripts' longest open reading frames pass the family rule, written codon by codon
-(`graph_names.orf_links`). Loci without transcripts get none.
+(`graph_names.orf_links`). Loci without transcripts get none. PAN_CODON_LINKS=unaligned (register 2275): only for pairs of
+loci with no DNA alignment record between them.
 The summary's `folded` = share of the loci's bases on a node that the same locus passes more than once (register 2260).
 shortcut: an ortholog group = the same gene symbol in every annotation, on one contig and strand; use NCBI
 gene_orthologs when genes without a shared symbol are wanted.
@@ -78,8 +79,10 @@ def build(out, loci, links=''):                                 # loci: {tag: (s
     with open(p('loci.paf'), 'w') as f:                         # pair by pair: with all loci in one run every hit beside the self hit is a secondary
         for i, a in enumerate(tags):
             for b in tags[i + 1:]: f.write(sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', p(a + '.fa'), p(b + '.fa')]))
-    if not links and os.environ.get('PAN_CODON_LINKS', '0') == '1':   # opt-in (register 2274): proteins of the transcripts' open reading frames, aligned, codon by codon
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import graph_names; links = graph_names.orf_links(loci)[0]
+    mode = os.environ.get('PAN_CODON_LINKS', '0')
+    if not links and mode in ('1', 'unaligned'):                # opt-in (register 2274): proteins of the transcripts' open reading frames, aligned, codon by codon
+        skip = {frozenset((c[0], c[5])) for c in (l.split('\t') for l in open(p('loci.paf')))} if mode == 'unaligned' else ()   # register 2275: only pairs the DNA alignment leaves apart
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import graph_names; links = graph_names.orf_links(loci, skip)[0]
     if links: open(p('loci.paf'), 'a').write(links)             # e.g. protein alignments written codon by codon (graph_names.py, register 2273)
     sh(['seqwish', '-s', p('loci.fa'), '-p', p('loci.paf'), '-g', p('graph.gfa')])
     sh(['vg', 'convert', '-g', p('graph.gfa'), '-p'], p('graph.pg'))
