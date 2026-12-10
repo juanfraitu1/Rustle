@@ -239,3 +239,38 @@ copies are further from the expressed ones; protein re-splicing is again more pr
 fewer introns (recall -0.05 to -0.15); S1 and S2 fail on recall.
 
 ### Outcome of row 2278
+Run 2026-12-10 (job 4592751, 9 min on one node; `r2278_silent_genome/genome.*.txt`, `score.hg.txt`, `score.wtc1.txt`).
+
+Places found for the 154 HG002 families: 1,397 alignments covering half a locus; 759 are loci of the copy table, 473
+carry no curated intron, 24 have a spliced transcript, 26 are in `seen.txt`; 115 silent copies in 46 families are
+left (WTC11: 77 in 29 families). The score table pools them with the 9 silent loci those families already had in
+the table: 124 targets, 476 curated introns (the 13 table loci alone gave the same direction in row 2277).
+
+| copies the sample does not express (precision / recall, canonical) | carried through the graph | protein, source (a) | protein, source (b) | DNA route, source (a) |
+|---|---|---|---|---|
+| HG002: 124 loci, 46 families, 476 introns | 0.395 / 0.330 (0.917) | 0.574 / 0.237 (0.939) | 0.595 / 0.197 (0.937) | 0.371 / 0.391 (0.920) |
+| ... protein-coding model (23 loci, 104 introns) | 0.634 / 0.433 | 0.775 / 0.298 | 0.783 / 0.346 | |
+| ... non-coding model (101 loci, 372 introns) | 0.344 / 0.301 | 0.522 / 0.220 | 0.518 / 0.156 | |
+| ... source at 0.98 identity and over (19 loci) | 0.611 / 0.611 | 0.814 / 0.389 | 0.783 / 0.360 | |
+| ... 0.95-0.98 (28) | 0.563 / 0.445 | 0.795 / 0.282 | 0.794 / 0.235 | |
+| ... 0.90-0.95 (10) | 0.306 / 0.431 | 0.528 / 0.373 | 0.365 / 0.219 | |
+| ... under 0.90 (18) | 0.209 / 0.320 | 0.354 / 0.289 | 0.533 / 0.160 | |
+| WTC11 (description): 78 loci, 29 families, 426 introns | 0.399 / 0.326 | 0.494 / 0.195 | 0.565 / 0.195 | 0.369 / 0.369 |
+
+- S1 FAILS: precision +0.178 over the graph, recall -0.092 (bar -0.02). S2 FAILS: +0.199 / -0.132. The same on WTC11
+  (+0.095 / -0.131). The closure of row 2277 stands on the goal's own definition of a silent copy.
+- For 49 of the 124 targets the graph has no nearest copy (42 have no DNA alignment to any spliced copy of their
+  family in the graph's own all-against-all): nothing is placed there by any route, and their 128 introns count
+  against the recall of every arm alike. Among the 75 with a source the gap is the same (0.451 v 0.325).
+- New and not predicted in size: on copies that are really unexpressed every route is much weaker than on expressed
+  copies with hidden transcripts. A junction carried through the graph is in the curated model 0.395 of the time
+  (0.617 on hidden-transcript copies; 0.757 on the six-ape silent copies). Four in five of these loci carry only a
+  non-coding curated model (pseudogenes and non-coding relatives), where the graph is right 0.344 of the time; on
+  the 23 protein-coding ones 0.634. Looked for the favourable explanation: a curated non-coding model is often one
+  transcript, so a carried junction that is real but uncurated counts as wrong here; the number is a lower bound on
+  precision, not a measure of it. Hidden-transcript copies overstate what either route does for silent copies.
+- Predicted: 100-300 silent copies (115, right); most of them protein-coding (WRONG: 20 of 115); graph recall
+  0.35-0.55 (0.330, just under); protein +0.10 or more in precision and -0.05 to -0.15 in recall (right: +0.178,
+  -0.092); S1 and S2 fail on recall (right).
+- Recommendation unchanged. Added: a result on silent copies should be reported on copies the sample does not
+  express (`silent_copies.py genome`), not only on hidden transcripts.

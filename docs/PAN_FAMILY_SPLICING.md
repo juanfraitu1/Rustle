@@ -1,6 +1,11 @@
 # Family copies across six apes: copy ages and splicing by lineage
 
 ## Current state
+(2026-12-10) Row 2278 (same file, addition). The same rules on 124 copies of 46 fresh HG002 families that the sample
+does not express (found in the genome, curated RefSeq truth): protein re-splicing 0.574 / 0.237 against the graph's
+0.395 / 0.330; bar fails again, closure stands. Both routes are much weaker there than on expressed copies with
+hidden transcripts; four in five of these loci carry only a non-coding curated model.
+
 (2026-12-10) Row 2277 (`PREREG_protein_resplice_2026-12-10.md`). Protein re-splicing from one source copy against
 junctions carried through the graph, on 154 fresh HG002 families (342 copies with their transcripts hidden, curated
 RefSeq truth): 0.789 / 0.440 against 0.617 / 0.601; more precise, fewer introns, bar fails; the same on WTC11 and on
