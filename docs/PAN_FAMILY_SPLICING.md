@@ -181,6 +181,12 @@ covers half of its exon bases.
   correct ones (development bar holds; the identity cut was read off HG002). On WTC11 0.647 against 0.292, holding 0.482 (under the
   bar). On mouse heart / cortex / adrenal against testis the graph carried only 25 junctions to 91 unexpressed copies (18 right), so
   the rule is not confirmed; nothing built, rule closed. Identity does the work; five in six wrong junctions have intact sites.
+- Rows 2288 / 2289 (2026-12-10, `docs/PREREG_missed_introns_ledger_2026-12-10.md`, `missed_introns.py`): every intron that carrying from the
+  nearest copy misses has a cause (A1 holds, none left as "other"). Four in five (0.79-0.88) are introns no other expressed copy of the
+  family has at that place; one in eight belongs to another expressed copy than the nearest; the graph itself (an end not identical, a
+  shifted site) loses 0.03-0.08. So no rule could find more than 0.65 / 0.74 of an expressed copy's introns from the sample's own
+  copies (the graph finds 0.57 / 0.66) and 0.38-0.39 of an unexpressed copy's testis introns (0.27 / 0.31). Carrying from every copy
+  at >= 0.95 identity adds 0.03 recall at -0.04 precision (bars fail); the nearest copy stays the rule, nothing built.
 
 ## What may and may not be said
 - Row 2103: "on a seven-family panel a single member sequence finds 95-98% of another ape's annotated members, and
