@@ -197,4 +197,19 @@ Asked with the numbers above, the user chose:
 Check of the flipped default (`r2328_guided_near/default.sbatch`, job 4599213): whole test suite 1,607 passed, 0 failed
 (`tests/utilities_guide.rs` now holds a gated chain, a chain with one unseen intron, and `=0` / `=1`); on fly, gorilla
 quarter and chimp quarter the product with the switch unset is the junctions product of the port check byte for byte and
-`=0` is the product before byte for byte; `=2` stops with a message. The de novo assembly is unchanged.
+`=0` is the product before byte for byte; `=2` stops with a message. The de novo assembly is unchanged. Commit aff36f2c.
+
+## The partial-read rule stays opt-in (user's final word, 2026-12-10, about 21:35)
+
+The two sessions held different answers for half an hour: 20:40 here "gate only"; 21:15 here "gate + partial on" (asked
+because the row 2327 session reported a ruling "partial default on"); 21:25 in the row 2327 session "gate only". Asked
+once more here with all three named and the numbers of both arms (human quarter sample: gate 18,332 added / 0.260
+confirmed, gate + partial 19,888 / 0.247, StringTie -G 14,740 / 0.276), the user chose **gate only**:
+`RUSTLE_GUIDE_JUNCTIONS` is the default, `RUSTLE_GUIDE_PARTIAL` stays opt-in. The code of commit aff36f2c stands. The
+public page's guided view (round 9) is built from the gate-only products (`page12/STEM/j.gtf`).
+
+Page republished 22:03 (`artifact_merge_2026-12-09/score9.sbatch`, `build9.sbatch`; round 8 kept as `page.v8`, `score.v8`,
+`runs/STEM/pri/x.guided.v8.gtf`): given the same partial annotation, Rustle finds the most RefSeq transcripts on all 12
+samples and is the most precise on 8 (StringTie -G on 4: A119b, HG002, GGO_KB3781, PAB_AG06213). Views 1 and 3 render
+as before (96 renderings compared). That measure counts every guide transcript as right; the test of this row is the
+held-back reads and the simulations above.
