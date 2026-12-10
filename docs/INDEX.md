@@ -37,6 +37,8 @@ Regenerate with `python3 tools/docs_index.py > docs/INDEX.md` after adding or ar
 
 | file | title | last commit | cited by |
 |---|---|---|---|
+| [`PREREG_ceiling_expression_2026-12-10.md`](PREREG_ceiling_expression_2026-12-10.md) | PREREG rows 2284, 2285: what the family layers find when every gene is expressed (2026-12-10) | 2026-12-10 | register ×2, memory ×1 |
+| [`PREREG_seed_gap_5_10_2026-12-09.md`](PREREG_seed_gap_5_10_2026-12-09.md) | PREREG row 2267: seeding with ties within 5 and within 10 ms (2026-12-09) | 2026-12-10 | register ×1, memory ×1 |
 | [`PREREG_ct47a_extra_copy_2026-12-08.md`](PREREG_ct47a_extra_copy_2026-12-08.md) | PREREG row 2210: do the CT47A reads that fit no reference copy come from a copy CHM13 lacks (2026-12-08) | 2026-12-08 | register ×1, memory ×1 |
 | [`PREREG_effective_pool_2026-12-08.md`](PREREG_effective_pool_2026-12-08.md) | PREREG row 2211: the largest pool of secondaries that still helps (2026-12-08) | 2026-12-08 | register ×1 |
 | [`PREREG_haplotype_compare_2026-12-08.md`](PREREG_haplotype_compare_2026-12-08.md) | PREREG: comparison between samples on top of the haplotypes stage (2026-12-08, row 2214) | 2026-12-08 | register ×1, memory ×1 |
