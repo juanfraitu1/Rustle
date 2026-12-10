@@ -159,6 +159,13 @@ covers half of its exon bases.
   HEATR6-like, EHD4). The precisions are lower bounds.
 - With every member as query (the use case), called places on no annotated exon: isoforms 82 (27 with an assembled
   transcript of row 2087's runs), loci 30 (12), graph 322 (25; mostly fragments). `out/candidates.tsv`. Checked: see "When resumed", item 0.
+- Rows 2282 / 2283 (2026-12-10, `docs/PREREG_testis_truth_confirm_label_2026-12-10.md`, `testis_truth.py`): junctions carried through a family
+  graph to copies a cell line does not express, judged by a tissue that expresses them (testis A119b), are right 0.345 of the time on
+  HG002 (83 copies; bar 0.60 FAILS) and 0.336 on WTC11, against a ceiling of 0.72 / 0.86 for the cell line's own introns and 0.73
+  on expressed copies with hidden transcripts; with the curated model added as truth, 0.50. A carried junction labelled `confirmed`
+  when the isoform DNA or protein route from the same source agrees is only +0.020 more precise (bar +0.10 FAILS; the DNA route
+  confirms 96% of them), `alone` is right one time in four; the label is closed and nothing was built. The wrong confirmed
+  junctions are mostly the source copy's alternative splicing at sites the target also uses, not misplacements.
 
 ## What may and may not be said
 - Row 2103: "on a seven-family panel a single member sequence finds 95-98% of another ape's annotated members, and
