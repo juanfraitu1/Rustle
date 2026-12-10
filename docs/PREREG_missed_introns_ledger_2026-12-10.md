@@ -142,8 +142,8 @@ reproduces the graph's counts on all four sets (2,045 of 2,794; 1,146 of 1,449; 
 - Why are a copy's introns missed? Not because the graph loses them. Of the introns carrying does not find, four in
   five are introns that no other expressed copy of the family is seen to use at that place: about half of those lie
   in sequence the other copies have but do not splice there, the rest in sequence no expressed copy has (or only
-  one end of it). About one in eight is used by another expressed copy that is not the nearest. Only one in twenty
-  to one in twelve is lost in the graph itself (an end that is not identical, or a site shifted by a few bases).
+  one end of it). About one in eight is used by another expressed copy that is not the nearest. Only 0.03 to 0.08
+  (one in thirty to one in thirteen) is lost in the graph itself (an end that is not identical, or a site shifted by a few bases).
 - How many could any rule find from the sample's own expressed copies? At most 0.65 (HG002) to 0.74 (WTC11) of the
   introns of an expressed copy with hidden transcripts, and 0.38-0.39 of the introns testis shows on a copy the cell
   line does not express. Carrying from the nearest copy already finds 0.57 / 0.66 and 0.27 / 0.31, that is nine in
