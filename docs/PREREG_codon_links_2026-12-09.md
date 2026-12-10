@@ -39,7 +39,15 @@ relatives are under 0.7 DNA identity at a true shared site.
 J1, J4, J5, J6 hold. J2 holds at 0.95 or more (a few pairs across groups that are real paralogs are possible). J3
 holds at 0.6-0.8; the pairs still missed are those under 50 % protein identity and junctions outside the coding part.
 
-## Outcome
+## Outcome with the score floor (2026-12-10, current)
+The rule now has the protein stage's score floor (alignment score >= 80, `codon_links(..., floor=80)`), added after
+the first run below showed three links between unrelated short proteins. Rerun of the same 32 graphs (job 4592265,
+workspace `r2273_codon_links/floor`): every number of the table below is unchanged (270 pairs sharing a junction, 270
+in one HGNC group, 0 of 39,876 unrelated, 70 of the 73 spliced-alignment pairs, none lost, nearest 292 of 292, folded
+0.0034 v 0.0032); protein links written 297 instead of 300, all 297 between genes of one group. J1-J6 hold as before.
+Continued on real assemblies in row 2274 (`PREREG_codon_links_real_2026-12-10.md`).
+
+## SUPERSEDED: outcome of the first run (no score floor; kept)
 Run 2026-12-09 / 10 (job 4592208, 13 min; workspace `r2273_codon_links`: `names.txt`, `compare.txt`, `pairs.tsv`).
 
 | 32 mixed graphs, 1,633 loci, 2,166 same-group pairs, 39,876 unrelated pairs | DNA graph | graph with codon links | spliced alignment of transcripts |
