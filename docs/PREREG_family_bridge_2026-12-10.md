@@ -161,3 +161,27 @@ joins none: WRONG on three samples.
 Leave the family rule in the bench script and do not wire it. Keep the stage `bridge` as it is (its fallback floor
 now has its bars). The next question worth a row is the frame call itself (annotated proteins against open frames
 of 100 amino acids), since 567 of the 815 unbridged pairs trace to it.
+
+### Item 7, the families read by name: every joined family of the six human samples (added 2026-12-10)
+The goal asks for twenty joined families of one human sample. No sample has twenty: the most is 4 (a1, HSA), and the
+six human samples together have 14. All 14 are listed; this is every joined family there is, not a selection.
+Every joined family of the six human samples (SHARE 0.50; `r2300_family_bridge_confirm/*.f50.describe.tsv`):
+| sample | stage family | loci | attached | for the gene family | genes of the stage family | gene family (size; first names) | new gene pairs by relation |
+|---|---|---|---|---|---|---|---|
+| a1 | MCL103 | 5 | 3 | 2 | (no annotated gene) | 0;  |  |
+| a1 | MCL179 | 6 | 5 | 5 | (no annotated gene) | 0;  |  |
+| a1 | MCL559 | 2 | 2 | 2 | PCDH11X, PCDH11Y | 4; PCDH1, PCDH20, PCDH7, PCDH9 | paralog_older 8 |
+| a1 | MCL76 | 7 | 3 | 2 | (no annotated gene) | 0;  |  |
+| hg | MCL342 | 2 | 2 | 2 | BNIP3P4, BNIP3P4 | 2; BNIP3, BNIP3L | pseudogene_of 2; no listed relation 2 |
+| HSA | MCL124 | 3 | 3 | 3 | (no annotated gene) | 0;  |  |
+| HSA | MCL399 | 2 | 2 | 2 | (no annotated gene) | 0;  |  |
+| HSA | MCL665 | 2 | 2 | 2 | PCDH11X, PCDH11Y | 4; PCDH1, PCDH20, PCDH7, PCDH9 | paralog_older 8 |
+| HSA | MCL70 | 9 | 2 | 2 | (no annotated gene) | 0;  |  |
+| wtc1 | MCL81 | 2 | 2 | 2 | RHEBP1, RHEBP2 | 100; AC034102.1, CDC42, DIRAS1, DNAJC27, GEM, HRAS | no listed relation 198; pseudogene_of 2 |
+| wtc2 | MCL138 | 2 | 2 | 2 | (no annotated gene) | 3; RPL39, RPL39P3, ZNF320 |  |
+| wtc2 | MCL148 | 2 | 2 | 2 | FGF7P3 | 3; AC078993.1, SLC48A1, ZNF846 | no listed relation 3 |
+| wtc2 | MCL82 | 2 | 2 | 2 | RHEBP1, RHEBP2 | 97; CDC42, DIRAS1, GEM, HRAS, IFT27, KRAS | no listed relation 192; pseudogene_of 2 |
+| wtc3 | MCL33 | 2 | 2 | 2 | IFITM1, IFITM2, IFITM3 | 0;  |  |
+Read by name: right 4 distinct families (PCDH11X / PCDH11Y on a1 and HSA; BNIP3P4 on hg; RHEBP1 / RHEBP2 on wtc1
+and wtc2), wrong 1 (FGF7P3 on wtc2), not judgeable 8 (seven with no annotated gene in the stage family, of which six
+join a gene family without an annotated gene; IFITM1-3 on wtc3 joins a family without an annotated gene).
