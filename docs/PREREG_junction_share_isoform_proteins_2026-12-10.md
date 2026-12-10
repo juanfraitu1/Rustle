@@ -1,6 +1,7 @@
 # Rows 2280, 2281: junction share as a tier test; every isoform's protein against one per locus
 
-**Current state:** REGISTERED 2026-12-10, before either run. Outcome: see the end of this file.
+**Current state:** row 2280 RUN 2026-12-10: J1 and J3 HOLD, J2 FAILS on HG002, J4 FAILS (the junction share agrees
+with the tiers but adds nothing to plain similarity). Row 2281: see the end of this file.
 
 User, 2026-12-10: "lets do the junction share and the every isoform protein vs one per locus". Both follow from the
 question whether a locus A and its copy A' can be called a multi-copy family when their graphs are similar, and
@@ -73,3 +74,39 @@ unrelated false pairs rise by 5-30 % on the deep samples (K2 FAILS on A119b); tw
 Estimated cost: one to two node-hours.
 
 ## Outcome
+### Row 2280 (job 4592787, 3 min; `r2280_junction_share/tiers.txt`, per-locus tables `*.loci.tsv`)
+Cut taken on A119b: junction share >= 0.928 = recent copy. WTC11 panel: 60 families of 215 eligible, 488 loci.
+
+| loci with a neighbour | A119b (cut taken here) | HG002 | WTC11 (new panel) |
+|---|---|---|---|
+| multi-copy loci / older relatives | 42 / 159 | 44 / 159 | 10 / 165 |
+| separation (AUC) by junction share | 0.935 | 0.965 | 0.994 |
+| ... by shared graph bases | 0.997 | 1.000 | 1.000 |
+| ... by DNA alignment | 0.955 | 1.000 | 1.000 |
+| multi-copy loci at or above the cut | 36 of 42 (0.857) | 35 of 44 (0.795) | 10 of 10 |
+| older relatives below the cut | 156 of 159 (0.981) | 157 of 159 (0.987) | 163 of 165 (0.988) |
+| loci with a carried junction whose nearest is of their family | 132 of 134 (0.985) | 135 of 137 (0.985) | 114 of 116 (0.983) |
+| older relatives (all) with a carried junction | 92 of 209 (0.440) | 91 of 212 (0.429) | 104 of 234 (0.444) |
+| control loci with a carried junction | 2 of 251 | 2 of 256 | 2 of 244 |
+
+- J1 HOLDS: AUC 0.965 (HG002) and 0.994 (WTC11, ten multi-copy loci only: the panel selection takes families with
+  an older relative, and WTC11's have few multi-copy loci).
+- J2 FAILS: on HG002 35 of 44 multi-copy loci (0.795) reach the cut, under 0.85; the older side holds on both
+  (0.987, 0.988); WTC11 holds on both sides. One in five recent copies carries fewer than 0.93 of its junctions.
+- J3 HOLDS: a locus with a carried junction has a relative as its nearest locus in 0.985 and 0.983 of cases; the two
+  control loci per sample are split loci of one gene.
+- J4 FAILS: shared graph bases and the DNA alignment separate the tiers perfectly on both test samples (1.000); the
+  junction share is below both. Part of that is by construction: the multi-copy tier is defined by sequence
+  alignment, so a sequence measure cannot lose against its own definition. Either way the junction share is not a
+  better test of recent against old than the similarity it is read through.
+- Outside label: of named pairs that Ensembl dates before the primates, 0 to 2 % reach the cut (median share 0.33
+  to 0.38). Pairs dated within the primates with two names: 1, 3 and 2; multi-copy loci are mostly unnamed, so the
+  outside label says nothing about the recent side.
+- Predicted: J1 holds (right); J2 multi-copy side holds (WRONG on HG002, 0.795); older side holds (right); J3 holds
+  (right); about half of the older relatives have a carried junction (0.43-0.44, right); J4 fails (right).
+- What can be said: (1) a junction carried between two loci means they are relatives (0.98, three samples; the rest
+  are two halves of one gene); (2) recent copies carry nearly all their junctions and older relatives few (AUC
+  0.97-0.99), but a fixed cut misses one recent copy in five and plain similarity does the same job better;
+  (3) 0.44 of older relatives share at least one intron position with a relative, the others none.
+- Not a candidate as a classifier. No code is wired; `sample_graphs.py use --loci` and `tiers` stay as bench tools.
+
