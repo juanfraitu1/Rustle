@@ -301,3 +301,32 @@ loses (GAGE, PAGE, TAS2R, SIGLEC) are lost at that link, not at the frame. Post 
 frames find more on every sample (recall +0.009 to +0.039; level A 4,587 to 4,712 of 5,412 pairs, 121 of the gain
 are proteins under 100 amino acids) with unrelated pairs and the largest family unchanged. A candidate awaiting a
 registered confirmation on unseen samples; no default changed.
+
+## Status 2026-12-10: how far each tier reaches and what bridges them (rows 2293-2303)
+One day's rows in one place; each has its own pre-registration with the full outcome.
+
+| row | question | answer | state |
+|---|---|---|---|
+| 2293 / 2294 | smaller minimap2 seeds for the family stage | no gain (2,827 pairs at k19, 2,811-2,822 below) | CLOSED, switch removed |
+| 2295 | is there a gap between the tiers | yes: 825 missed pairs, 248 with a protein on both genes | measure |
+| 2296 / 2297 | translated search (miniprot) for loci without a frame | precise (134 of 139 in the parent's family), adds few pairs; recall bar fails | opt-in stage `bridge` |
+| 2299 / 2300 | whole frameless multi-copy families through the bridge | 26 of 767 families join; adds almost nothing | not wired |
+| 2301 / 2302 | annotated reading frames | fail as registered; post hoc under today's link rule +0.009 to +0.039 recall on six human samples at no cost | candidate, unconfirmed |
+| 2303 | is recognition a predictable function of divergence | yes on both axes; misses at low divergence are the frame call | measure, thesis tables |
+
+What can be said (level A, sample = reference):
+- Spliced nucleotides find a related pair at 0.94 when 95 % identical, about two in three from 85 to 95 %, one in
+  three to four from 70 to 85 %, hardly ever below 70 %.
+- The gene family (protein) holds above 0.90 down to 50 % protein identity, 0.82 at 40-50 %, 0.56 at 30-40 %, lost
+  under 30 %.
+- What is not predictable from divergence is the frame call: proteins under 100 amino acids (367 missed pairs) and
+  frames taken from a neighbouring gene (128).
+
+Defaults: none changed by these rows. Known inconsistency found on the way: with `--gff` the stage `proteins` links
+by blastp and the rule before 2026-12-09 (`pf_align` in `tools/rustle_pipeline.sh`), not by the default of
+2026-12-09 (exact alignment, similar positions 50, MCL 2.0, score floor 80); `PF_ALIGN=sw` with `--gff` gives
+today's rule. The one candidate for a default is that path linking by today's rule (then annotated frames are a
+gain); it rests on a post hoc result on human samples and needs a registered confirmation on gorilla and mouse.
+Two traps for anyone repeating this: `annot_dl/refseq.gff3.gz` is an older RefSeq than level A's models (NCBI's own
+file is in `r2303_spectrum/ncbi/`), and the committed `bench/pan_graph/protein_families.py` lags the working copy
+(repeat filter uncommitted by another session), so protein-tier runs must snapshot the working copy.
