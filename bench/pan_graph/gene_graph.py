@@ -34,8 +34,8 @@ from concurrent.futures import ThreadPoolExecutor
 PAD = 2000
 COMP = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
 
-def sh(cmd, out=None):
-    r = subprocess.run(cmd, stdout=open(out, 'w') if out else subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+def sh(cmd, out=None, inp=None):
+    r = subprocess.run(cmd, input=inp, stdout=open(out, 'w') if out else subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if r.returncode: sys.exit(f'{cmd[0]} failed: {r.stderr[-400:]}')
     return r.stdout
 
@@ -81,9 +81,9 @@ def build(out, loci, links=''):                                 # loci: {tag: (s
             for t, ex in T.items():
                 for s, e in ex: f.write(f'{tag}\tpan\texon\t{s + 1}\t{e}\t.\t+\t.\tgene_id "g"; transcript_id "{tag}|{t}";\n')
     with open(p('loci.paf'), 'w') as f:                         # pair by pair: with all loci in one run every hit beside the self hit is a secondary
-        pairs = [(a, b) for i, a in enumerate(tags) for b in tags[i + 1:]]
-        with ThreadPoolExecutor(len(os.sched_getaffinity(0))) as pool:   # same order as the serial loop; big families have tens of thousands of pairs
-            for o in pool.map(lambda ab: sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', p(ab[0] + '.fa'), p(ab[1] + '.fa')]), pairs): f.write(o)
+        rest = lambda i: ''.join(f'>{t}\n{loci[t][0]}\n' for t in tags[i + 1:])
+        with ThreadPoolExecutor(max(1, len(os.sched_getaffinity(0)) // 4)) as pool:   # one call per target, the later loci as its queries on stdin: a query maps alone against a one-locus index, so the output is the pair-by-pair one byte for byte (checked 2026-12-11 on 46 / 101 / 197 copies) without a process per pair
+            for o in pool.map(lambda i: sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', '-t', '4', p(tags[i] + '.fa'), '-'], inp=rest(i)), range(len(tags) - 1)): f.write(o)
     mode = os.environ.get('PAN_CODON_LINKS', '0')
     if not links and mode in ('1', 'unaligned'):                # opt-in (register 2274): proteins of the transcripts' open reading frames, aligned, codon by codon
         skip = {frozenset((c[0], c[5])) for c in (l.split('\t') for l in open(p('loci.paf')))} if mode == 'unaligned' else ()   # register 2275: only pairs the DNA alignment leaves apart
