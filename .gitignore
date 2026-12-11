@@ -289,3 +289,18 @@ graphify-out/
 /docs/SCRIPT_INVENTORY.md
 /docs/REFERENCE.md
 /docs/INDEX.md
+
+# nine Markdown files only (user 2026-12-11; tag notebook-2026-12-11d holds the rest). New notes are local.
+/docs/*.md
+!/docs/WALKTHROUGH.md
+!/docs/PIPELINE.md
+!/docs/FAMILIES.md
+!/docs/NEGATIVE_RESULTS_REGISTER.md
+!/docs/MODULE_STATUS.md
+!/docs/ENV_SWITCHES.md
+/bench/**/*.md
+!/bench/FALSE_NEGATIVES.md
+/figures/**/*.md
+/tests/**/*.md
+/test_data/**/*.md
+/REPRODUCE.md

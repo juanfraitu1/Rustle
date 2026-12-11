@@ -2,6 +2,9 @@
 # The whole path on four small libraries: reads -> alignments -> one pooled assembly + counts -> differential usage.
 # usage: test_data/usage_example/run.sh [OUT_DIR] [THREADS]     (1 to 3 min; see docs/WALKTHROUGH.md)
 # RUSTLE_BIN=DIR when the binaries are not in target/release.
+# Data: ENCODE PacBio libraries cut to the reads of CHM13v2.0 chr2:237,800,000-239,300,000 (contig chr2_part in genome.fa.gz):
+#   lung_d1 ENCSR261GOA, lung_d2 ENCSR986WKB (lower lobe of left lung), atrium_d1 ENCSR553SVP, atrium_d2 ENCSR435UUS (right
+#   cardiac atrium); donors 1 and 2; 2,941 / 909 / 1,949 / 715 reads.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); out=${1:-run/usage_example}; t=${2:-8}; tools=$here/../../tools
 libs="lung_d1 lung_d2 atrium_d1 atrium_d2"
