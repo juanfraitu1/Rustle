@@ -38,6 +38,18 @@ static int sw(const char *a, int n, const char *b, int m, int *H, int *E) {
     return best;
 }
 
+/* Library entry (bench/psv_sun/cnative.py loads this file as a shared library through ctypes): the scores of k pairs
+ * of 0-terminated sequences, pairs in parallel when built with -fopenmp. out[i] = -1 when memory ran out. */
+void swscore_batch(int k, const char **a, const char **b, int *out) {
+#pragma omp parallel for schedule(dynamic, 8)
+    for (int i = 0; i < k; i++) {
+        int n = (int)strlen(a[i]), m = (int)strlen(b[i]);
+        int *H = malloc(2 * ((size_t)m + 1) * sizeof *H);
+        out[i] = H ? sw(a[i], n, b[i], m, H, H + m + 1) : -1;
+        free(H);
+    }
+}
+
 int main(void) {
     size_t cap = 1 << 16;
     char *line = malloc(cap);

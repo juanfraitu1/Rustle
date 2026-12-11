@@ -155,8 +155,8 @@ def main(copies_tsv, copies_fa, outdir, runs):
                 sh = list(a_s)
                 rng.shuffle(sh)
                 fh.write(f"{si}:s{t}\t{''.join(sh)}\t{b_s}\n")
-    with open(f"{tmp}/sw_pairs.tsv") as fi, open(f"{tmp}/sw_scores.tsv", "w") as fo:
-        subprocess.run([SWSCORE], stdin=fi, stdout=fo, check=True)
+    import cnative      # a compiled swscore at SWSCORE is used when it exists; otherwise the C library, built on first use
+    cnative.score_file(f"{tmp}/sw_pairs.tsv", f"{tmp}/sw_scores.tsv", SWSCORE)
     obs, null = {}, collections.defaultdict(list)
     for line in open(f"{tmp}/sw_scores.tsv"):
         key, sc = line.split()

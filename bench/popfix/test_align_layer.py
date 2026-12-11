@@ -86,6 +86,12 @@ def test_site_at_contig_start_is_not_called_polymorphic_when_the_man_is_identica
 # ---- resumable, cached alignment layer (task 4 operational fix) ---------------------------------
 
 KSCAN = os.environ.get("POPFIX_KSCAN", "/mnt/linuxdisk/tmp/psv_sun/bin/kscan")
+if not os.path.exists(KSCAN):       # no compiled kscan: the Rust `seqtools` runs as kscan under that name (same output, register 2361)
+    import shutil, tempfile
+    _st = os.environ.get("RUSTLE_SEQTOOLS_BIN") or shutil.which("seqtools")
+    if _st:
+        KSCAN = os.path.join(tempfile.mkdtemp(), "kscan")
+        os.symlink(os.path.abspath(_st), KSCAN)
 needs_kscan = pytest.mark.skipif(not os.path.exists(KSCAN), reason="compiled kscan not available")
 
 PAF_LINE = ("q1\t20001\t0\t20001\t+\tchrY\t80000\t5000\t25001\t20000\t20001\t60\ttp:A:P\tcm:i:100\ts1:i:19000\t"

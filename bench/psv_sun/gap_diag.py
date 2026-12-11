@@ -11,7 +11,7 @@ For every copy X vs copy 0 of a family, in O2's frame (a flipped copy reverse-co
   no_alignment        no piece at all (the whole pair; same SW test, reported separately)
 Each O2 decisive (copy X, column) pair with an allele is counted in the class of copy 0's offset for X.
 
-    PSV_SUN_RUN=<dump prefix> python3 gap_diag.py OUTDIR      (needs bin/swscore)
+    PSV_SUN_RUN=<dump prefix> python3 gap_diag.py OUTDIR      (swscore: bin/swscore when built, else cnative.py builds the C library itself)
 """
 import collections, json, os, random, subprocess, sys
 sys.path.insert(0, os.path.dirname(__file__))
@@ -83,8 +83,8 @@ def main(outdir):
                 sh = list(a)
                 rng.shuffle(sh)
                 fh.write(f"{si}:s{k}\t{''.join(sh)}\t{b}\n")
-    with open(f"{outdir}/sw_pairs.tsv") as fi, open(f"{outdir}/sw_scores.tsv", "w") as fo:
-        subprocess.run([SWSCORE], stdin=fi, stdout=fo, check=True)
+    import cnative      # a compiled swscore at SWSCORE is used when it exists; otherwise the C library, built on first use
+    cnative.score_file(f"{outdir}/sw_pairs.tsv", f"{outdir}/sw_scores.tsv", SWSCORE)
     obs, null = {}, collections.defaultdict(list)
     for line in open(f"{outdir}/sw_scores.tsv"):
         key, sc = line.split()
