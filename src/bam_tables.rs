@@ -4,6 +4,7 @@
 //!   bam_tables cap-stage GTF BAM FASTA OUT.gtf [THREADS] [--check-only] [--ends] [--ends-out GTF]   = bench/famcmp/capg.py stage
 //!   bam_tables psv-column O2.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   = bench/o2_truth/psv_labels.py column (per-copy test, row 2206)
 //!   bam_tables provenance GTF BAM OUT_PREFIX [--fasta FA] [--ties T] [--shortexons T] [--sequences T] [--copies T] [--polish-reasons T]   = tools/read_provenance.py
+//!   bam_tables read-class ASSEMBLY.gtf BAM TIES.tsv.gz OUT_PREFIX [--threads N] [--placed PREFIX.placed]   = tools/read_class.py
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
 //! bytes differ (another gzip writer), so compare with zcat.
 //! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
@@ -89,6 +90,18 @@ enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
+    /// tools/read_class.py: per read near-tied between loci, shared (nothing in the read tells the places apart) or contested.
+    ReadClass {
+        gtf: String,
+        bam: String,
+        ties: String,
+        out: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        /// the tables of stage `placed`: mark the reads on a sequence the reference lacks
+        #[arg(long, value_name = "PREFIX.placed")]
+        placed: Option<String>,
+    },
     /// tools/end_choice.py: each end of a multi-exon transcript moves to the most extended end that enough reads reach.
     EndChoice {
         gtf: String,
@@ -112,6 +125,7 @@ fn main() -> Result<()> {
         Cmd::Provenance { gtf, bam, out, fasta, ties, shortexons, sequences, copies, polish_reasons, window, threads } => {
             provenance(&gtf, &bam, &out, fasta.as_deref(), [ties.as_deref(), shortexons.as_deref(), sequences.as_deref(), copies.as_deref(), polish_reasons.as_deref()], window, threads)
         }
+        Cmd::ReadClass { gtf, bam, ties, out, threads, placed } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref()),
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
     }
 }
@@ -1725,6 +1739,238 @@ fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, [ties, short
     Ok(())
 }
 
+/// The CIGAR as the read sees it: read orientation, intron lengths dropped. Two records of one read with the same shape
+/// differ in no matched or mismatched base, no indel, no clipped base and no intron position.
+type Shape = Vec<(Kind, usize)>;
+
+fn shape(r: &noodles_bam::Record) -> Result<Shape> {
+    let mut c = Vec::new();
+    for op in r.cigar().iter() {
+        let op = op?;
+        c.push((op.kind(), if op.kind() == Kind::Skip { 0 } else { op.len() }));
+    }
+    if r.flags().is_reverse_complemented() {
+        c.reverse();
+    }
+    Ok(c)
+}
+
+/// A read's best record per locus (ms, is the primary, shape) -> (class, primary locus, identical loci, different loci);
+/// None without a primary on a listed locus or without a rival within the band.
+fn classify<'a>(recs: &[(&'a str, i64, bool, &Shape)]) -> Option<(&'static str, &'a str, Vec<&'a str>, Vec<&'a str>)> {
+    // shortcut: with two primaries of one read name (a BAM with repeated names) the script takes the locus whose job
+    // ended first; here the first by name
+    let &(pl, pms, _, psh) = recs.iter().filter(|x| x.2).min_by_key(|x| x.0)?;
+    let side = |same: bool| {
+        let mut v: Vec<&str> = recs.iter().filter(|x| x.0 != pl && x.1 >= pms - BAND && (x.3 == psh) == same).map(|x| x.0).collect();
+        v.sort_unstable();
+        v
+    };
+    let (same, diff) = (side(true), side(false));
+    let class = match (same.is_empty(), diff.is_empty()) {
+        (true, true) => return None,
+        (false, false) => "shared_contested",
+        (true, false) => "contested",
+        (false, true) => "shared",
+    };
+    Some((class, pl, same, diff))
+}
+
+/// read_class.load_placed: {read: (contig:call, locus)} for the reads ON a placed sequence (ms lead above 0).
+fn load_placed(prefix: &str) -> Result<HashMap<String, (String, String)>> {
+    let path = format!("{prefix}.tsv");
+    let mut it = lines(&path)?.lines();
+    let head = it.next().with_context(|| format!("{path} is empty"))??;
+    let col = |name: &str| head.split('\t').position(|x| x == name).with_context(|| format!("{path} has no column {name}"));
+    let (call, locus) = (col("call")?, col("locus")?);
+    let mut info: HashMap<String, (String, String)> = HashMap::new();
+    for l in it {
+        let l = l?;
+        let x: Vec<&str> = l.split('\t').collect();
+        info.insert(x[0].to_string(), (x.get(call).context("a short line in the placed table")?.to_string(), x.get(locus).context("a short line in the placed table")?.to_string()));
+    }
+    let mut on = HashMap::new();
+    for l in lines(&format!("{prefix}.reads.tsv.gz"))?.lines().skip(1) {
+        let l = l?;
+        let f: Vec<&str> = l.split('\t').collect();
+        anyhow::ensure!(f.len() == 3, "{prefix}.reads.tsv.gz: a line without three fields: {l}");
+        if let (Some((call, locus)), Ok(lead)) = (info.get(f[1]), f[2].parse::<i64>()) {
+            if lead > 0 {
+                on.insert(f[0].to_string(), (format!("{}:{call}", f[1]), locus.clone()));
+            }
+        }
+    }
+    Ok(on)
+}
+
+fn read_class(gtf: &str, bam: &str, ties: &str, out: &str, threads: usize, placed: Option<&str>) -> Result<()> {
+    // the first 2,000 aligned records must tell match from mismatch (= / X): the file was written with --eqx
+    {
+        let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
+        reader.read_header()?;
+        let (mut rec, mut n, mut m, mut eqx) = (noodles_bam::Record::default(), 0, false, false);
+        while n < 2000 && reader.read_record(&mut rec)? > 0 {
+            if rec.flags().is_unmapped() || rec.cigar().is_empty() {
+                continue;
+            }
+            n += 1;
+            for op in rec.cigar().iter() {
+                match op?.kind() {
+                    Kind::Match => m = true,
+                    Kind::SequenceMatch | Kind::SequenceMismatch => eqx = true,
+                    _ => {}
+                }
+            }
+        }
+        if m && !eqx {
+            eprintln!("bam_tables read-class: {bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx (the pipeline stage `map` writes them). Nothing written.");
+            std::process::exit(1);
+        }
+    }
+    let loci = load_loci(gtf)?;
+    let id: HashMap<&str, u32> = loci.names.iter().enumerate().map(|(i, n)| (n.as_str(), i as u32)).collect();
+    // the loci each read is listed at within the band; a read at two or more is looked up in the BAM
+    let mut at: HashMap<Vec<u8>, Vec<u32>> = HashMap::new();
+    for l in lines(ties)?.lines() {
+        let l = l?;
+        if l.starts_with('#') || l.starts_with("read\t") {
+            continue;
+        }
+        let f: Vec<&str> = l.split('\t').collect();
+        anyhow::ensure!(f.len() >= 3, "{ties}: a line with fewer than three fields: {l}");
+        if let Some(&g) = id.get(f[1]) {
+            if int(f[2])? <= BAND {
+                let v = at.entry(f[0].as_bytes().to_vec()).or_default();
+                if !v.contains(&g) {
+                    v.push(g);
+                }
+            }
+        }
+    }
+    at.retain(|_, v| v.len() >= 2);
+    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
+    // per (read, locus) the best record there: a primary before a secondary, then the higher score, then the first in the file
+    type Best = HashMap<(Vec<u8>, u32), (i64, bool, Shape)>;
+    // the script reads every locus span on its own; a record belongs to one locus, so the joined spans of the loci that
+    // hold tied reads are read once, in pieces of 5 Mb
+    let mut wanted = vec![false; loci.names.len()];
+    at.values().flatten().for_each(|g| wanted[*g as usize] = true);
+    // whole locus spans, not their exons: a piece per exon reads the same 16 kb of file again for every exon
+    let mut span: HashMap<u32, (&str, i64, i64)> = HashMap::new();
+    for ((c, _), (ivs, _, _)) in &loci.gex {
+        for x in ivs.iter().filter(|x| wanted[x.2 as usize]) {
+            let e = span.entry(x.2).or_insert((c.as_str(), x.0 - 1, x.1));
+            (e.1, e.2) = (e.1.min(x.0 - 1), e.2.max(x.1));
+        }
+    }
+    let mut spans: indexmap::IndexMap<&str, Vec<Iv>> = Default::default();
+    span.values().for_each(|(c, a, b)| spans.entry(c).or_default().push((*a, *b)));
+    spans.sort_keys();
+    let mut pieces: Vec<(&str, i64, i64, bool)> = Vec::new(); // contig, from, to, the first piece of its region
+    for (c, iv) in spans {
+        for (a, b) in joined(iv) {
+            pieces.extend((a..b).step_by(5_000_000).map(|x| (c, x, b.min(x + 5_000_000), x == a)));
+        }
+    }
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let parts: Vec<Vec<((Vec<u8>, u32), (i64, bool, Shape))>> = pool.install(|| {
+        pieces
+            .par_iter()
+            .map(|&(c, lo, hi, head)| -> Result<Vec<((Vec<u8>, u32), (i64, bool, Shape))>> {
+                let mut best: indexmap::IndexMap<(Vec<u8>, u32), (i64, bool, Shape)> = Default::default();
+                records_before(bam, c, lo as u64, if head { 0 } else { lo as u64 }, hi as u64, |rec, _| {
+                    let name: &[u8] = rec.name().map(|n| n.as_ref()).unwrap_or(b"");
+                    let Some(want) = at.get(name) else { return Ok(()) };
+                    let Some(r) = parse(rec)? else { return Ok(()) };
+                    let g = locus_of(&loci, c, &r, by_junctions);
+                    if !want.contains(&g) {
+                        return Ok(());
+                    }
+                    // ms, else AS, else 0: the score the script ranks a read's records by
+                    let score = match (r.ms, rec.data().get(b"AS")) {
+                        (Some(m), _) => m,
+                        (None, Some(v)) => v?.as_int().context("the AS tag is not a whole number")?,
+                        (None, None) => 0,
+                    };
+                    let (pri, key) = (!r.secondary, (name.to_vec(), g));
+                    if best.get(&key).is_some_and(|b| (b.1, b.0) >= (pri, score)) {
+                        return Ok(());
+                    }
+                    best.insert(key, (score, pri, shape(rec)?));
+                    Ok(())
+                })?;
+                Ok(best.into_iter().collect())
+            })
+            .collect::<Result<_>>()
+    })?;
+    // the pieces in order: of two equal records of a (read, locus) the first in the file stays
+    let mut all = Best::new();
+    for (key, v) in parts.into_iter().flatten() {
+        if !all.get(&key).is_some_and(|b| (b.1, b.0) >= (v.1, v.0)) {
+            all.insert(key, v);
+        }
+    }
+    let parts = [all];
+    // a locus lies on one contig, so a (read, locus) key comes from one part only
+    let mut reads: HashMap<&[u8], Vec<(&str, i64, bool, &Shape)>> = HashMap::new();
+    for ((q, g), (ms, pri, sh)) in parts.iter().flatten() {
+        reads.entry(q.as_slice()).or_default().push((loci.name(*g), *ms, *pri, sh));
+    }
+    let on = match placed {
+        Some(p) => load_placed(p)?,
+        None => HashMap::new(),
+    };
+    let col = |q: &[u8]| match (placed, std::str::from_utf8(q).ok().and_then(|q| on.get(q))) {
+        (None, _) => String::new(),
+        (Some(_), Some(x)) => format!("\t{}", x.0),
+        (Some(_), None) => "\t.".to_string(),
+    };
+    let mut per: std::collections::BTreeMap<&str, [u64; 3]> = Default::default(); // locus -> shared, contested, on a placed sequence
+    on.values().for_each(|(_, g)| per.entry(g.as_str()).or_default()[2] += 1);
+    let mut names: Vec<&[u8]> = reads.keys().copied().chain(on.keys().map(|q| q.as_bytes())).collect();
+    names.sort_unstable();
+    names.dedup();
+    let (mut n, mut unclassed, mut clear_placed, mut tied_placed) = ([0u64; 3], 0u64, 0u64, 0u64);
+    let tmp = format!("{out}.read_class.tsv.gz.tmp");
+    let mut w = BufWriter::new(flate2::write::GzEncoder::new(std::fs::File::create(&tmp).with_context(|| format!("create {tmp}"))?, flate2::Compression::default()));
+    writeln!(w, "read\tclass\tprimary_locus\tidentical_loci\tdifferent_loci{}", if placed.is_some() { "\tplaced_sequence" } else { "" })?;
+    let list = |v: &[&str]| if v.is_empty() { ".".to_string() } else { v.join(",") };
+    for q in names {
+        let placed_at = std::str::from_utf8(q).ok().and_then(|q| on.get(q));
+        match reads.get(q).and_then(|r| classify(r)) {
+            None => {
+                unclassed += reads.contains_key(q) as u64;
+                if let Some((_, g)) = placed_at {
+                    clear_placed += 1;
+                    w.write_all(q)?;
+                    writeln!(w, "\tclear\t{g}\t.\t.{}", col(q))?;
+                }
+            }
+            Some((class, pl, same, diff)) => {
+                n[["shared", "contested", "shared_contested"].iter().position(|x| *x == class).unwrap()] += 1;
+                let e = per.entry(pl).or_default();
+                e[0] += !same.is_empty() as u64;
+                e[1] += !diff.is_empty() as u64;
+                tied_placed += placed_at.is_some() as u64;
+                w.write_all(q)?;
+                writeln!(w, "\t{class}\t{pl}\t{}\t{}{}", list(&same), list(&diff), col(q))?;
+            }
+        }
+    }
+    w.into_inner().map_err(|e| anyhow::anyhow!("write {tmp}: {e}"))?.finish()?;
+    let ltmp = format!("{out}.read_class.loci.tsv.tmp");
+    let mut text = format!("locus\treads_shared\treads_contested{}\n", if placed.is_some() { "\treads_on_placed" } else { "" });
+    for (g, c) in &per {
+        text += &format!("{g}\t{}\t{}{}\n", c[0], c[1], if placed.is_some() { format!("\t{}", c[2]) } else { String::new() });
+    }
+    std::fs::write(&ltmp, text).with_context(|| format!("write {ltmp}"))?;
+    std::fs::rename(&tmp, format!("{out}.read_class.tsv.gz"))?;
+    std::fs::rename(&ltmp, format!("{out}.read_class.loci.tsv"))?;
+    let on_placed = if placed.is_some() { format!("; on a placed sequence {} (clear {clear_placed}, tied {tied_placed})", on.len()) } else { String::new() };
+    println!("read_class: {} reads at two or more loci: shared {}, contested {}, shared_contested {}, not classed {unclassed}{on_placed} -> {out}.read_class.tsv.gz", reads.len(), n[0], n[1], n[2]);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1818,5 +2064,15 @@ mod tests {
         assert_eq!(most_inside(41, 140, &sp), (1.0, Some(1)));
         assert_eq!(most_inside(1, 100, &sp).1, Some(1));
         assert_eq!(most_inside(300, 400, &sp), (0.0, None));
+    }
+
+    #[test]
+    fn read_classes_follow_the_script() {
+        // the cases of tools/read_class.py --selftest
+        let (a, b): (Shape, Shape) = (vec![(Kind::SequenceMatch, 16)], vec![(Kind::SequenceMatch, 10), (Kind::SequenceMismatch, 1), (Kind::SequenceMatch, 5)]);
+        assert_eq!(classify(&[("A", 100, true, &a), ("B", 100, false, &a)]), Some(("shared", "A", vec!["B"], vec![])));
+        assert_eq!(classify(&[("A", 100, true, &a), ("B", 95, false, &b)]), Some(("contested", "A", vec![], vec!["B"])));
+        assert_eq!(classify(&[("C", 93, false, &b), ("B", 100, false, &a), ("A", 100, true, &a)]), Some(("shared_contested", "A", vec!["B"], vec!["C"])));
+        assert_eq!((classify(&[("A", 100, true, &a), ("B", 80, false, &b)]), classify(&[("B", 80, false, &b)])), (None, None)); // out of the band; no primary on a locus
     }
 }

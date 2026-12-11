@@ -174,4 +174,10 @@ def selftest():
 if __name__ == '__main__':
     if '--selftest' in sys.argv: selftest(); sys.exit(0)
     ap = argparse.ArgumentParser(); ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('ties'); ap.add_argument('out'); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--placed', metavar='PREFIX.placed', help='the tables of stage `placed`: mark the reads on a sequence the reference lacks')
-    a = ap.parse_args(); main(a.gtf, a.bam, a.ties, a.out, a.threads, a.placed)
+    a = ap.parse_args()
+    # the Rust binary writes the tables when it is found (`bam_tables read-class`, src/bam_tables.rs: same tables and summary,
+    # register 2372; $RUSTLE_BAM_TABLES_BIN, else on PATH; RUSTLE_READ_CLASS_PYTHON=1 or a failed run = the script)
+    import shutil, subprocess
+    exe = None if os.environ.get('RUSTLE_READ_CLASS_PYTHON') == '1' else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
+    if not (exe and subprocess.run([exe, 'read-class', a.gtf, a.bam, a.ties, a.out, '--threads', str(a.threads)] + (['--placed', a.placed] if a.placed else [])).returncode == 0):
+        main(a.gtf, a.bam, a.ties, a.out, a.threads, a.placed)
