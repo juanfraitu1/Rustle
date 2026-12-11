@@ -1,4 +1,4 @@
-//! Rust versions of five Python tools, output byte for byte the scripts' (the scripts stay as the readable reference):
+//! Rust versions of Python tools, output byte for byte the scripts' (the scripts stay as the readable reference):
 //!   annot_utils gtf-names ANNOT.gff3|gtf[.gz] IN.gtf OUT.gtf                 = tools/gtf_names.py
 //!   annot_utils merged-names O2.gtf ANNOTATION OUT.locus_names.tsv           = tools/merged_counts.py names
 //!   annot_utils merged-table O2.gtf TIES.tsv.gz READ_CLASS.tsv.gz OUT.tsv [ANNOTATION]   = tools/merged_counts.py table
@@ -6,6 +6,8 @@
 //!   annot_utils copy-label PREFIX OUT.tsv [--cover 0.8] [--identity 0.90] [--threads 4]   = tools/copy_label.py (minimap2 on PATH)
 //!   annot_utils locus-reps IN.families.gtf OUT.gtf [--disjoint]                           = tools/locus_reps.py
 //!   annot_utils sd-core COPIES.tsv SEDEF.bed OUT.tsv                                      = bench/denovo_eval/sdcore.py (the table; `score` stays in the script)
+//!   annot_utils exclude-bed IN.gtf ELEMENTS.bed OUT.gtf [FRAC]                            = tools/gtf_exclude_bed.py
+//!   annot_utils annotated-families COPIES.tsv GENES.gff3|ELEMENTS.bed [--majority-in] > ids.txt   = tools/annotated_families.py
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -59,6 +61,21 @@ enum Cmd {
         #[arg(long, default_value_t = 4)]
         threads: usize,
     },
+    /// tools/gtf_exclude_bed.py: drop every gene whose exon bases lie mostly inside the elements of a BED.
+    ExcludeBed {
+        gtf: String,
+        bed: String,
+        out: String,
+        #[arg(default_value_t = 0.5)]
+        frac: f64,
+    },
+    /// tools/annotated_families.py: families with no copy on a gene of a GFF3, or mostly inside the elements of a BED.
+    AnnotatedFamilies {
+        copies: String,
+        annot: String,
+        #[arg(long)]
+        majority_in: bool,
+    },
 }
 
 fn main() -> Result<()> {
@@ -80,6 +97,8 @@ fn main() -> Result<()> {
         Cmd::LocusReps { gtf_in, gtf_out, disjoint } => locus_reps(&gtf_in, &gtf_out, disjoint),
         Cmd::SdCore { copies, sedef, out } => sd_core(&copies, &sedef, &out),
         Cmd::CopyLabel { prefix, out, cover, identity, threads } => copy_label(&prefix, &out, cover, identity, threads),
+        Cmd::ExcludeBed { gtf, bed, out, frac } => exclude_bed(&gtf, &bed, &out, frac),
+        Cmd::AnnotatedFamilies { copies, annot, majority_in } => annotated_families(&copies, &annot, majority_in),
     }
 }
 
@@ -1094,6 +1113,144 @@ fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize) -> 
     Ok(())
 }
 
+fn digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
+}
+
+/// gtf_exclude_bed.load_bed: chrom -> (starts, ends) of the merged elements, 1-based closed; abutting elements are one.
+fn merged_bed(path: &str) -> Result<HashMap<String, (Vec<i64>, Vec<i64>)>> {
+    let mut raw: HashMap<String, Vec<Iv>> = HashMap::new();
+    each_line(path, false, |l, _| {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() >= 3 && digits(f[1]) && digits(f[2].trim()) {
+            raw.entry(f[0].to_string()).or_default().push((int(f[1])? + 1, int(f[2])?));
+        }
+        Ok(())
+    })?;
+    Ok(raw
+        .into_iter()
+        .map(|(c, mut v)| {
+            v.sort_unstable();
+            let m = merge_exons(&v);
+            (c, (m.iter().map(|x| x.0).collect(), m.iter().map(|x| x.1).collect()))
+        })
+        .collect())
+}
+
+/// Bases of [s, e] inside the merged elements.
+fn bed_bases(bed: &HashMap<String, (Vec<i64>, Vec<i64>)>, chrom: &str, s: i64, e: i64) -> i64 {
+    let Some((starts, ends)) = bed.get(chrom) else { return 0 };
+    let (mut i, mut n) = (starts.partition_point(|x| *x <= s).saturating_sub(1), 0);
+    while i < starts.len() && starts[i] <= e {
+        n += (e.min(ends[i]) - s.max(starts[i]) + 1).max(0);
+        i += 1;
+    }
+    n
+}
+
+fn exclude_bed(gtf: &str, bedpath: &str, out: &str, frac: f64) -> Result<()> {
+    let bed = merged_bed(bedpath)?;
+    let mut bases: HashMap<String, (i64, i64)> = HashMap::new(); // gene -> exon bases, of them inside the elements
+    each_line(gtf, false, |l, _| {
+        let f: Vec<&str> = l.splitn(10, '\t').collect();
+        if f.len() < 9 || f[2] != "exon" {
+            return Ok(());
+        }
+        let g = quoted(f[8], "gene_id \"").with_context(|| format!("{gtf}: an exon line without gene_id: {l}"))?;
+        let (s, e) = (int(f[3])?, int(f[4])?);
+        let b = bases.entry(g.to_string()).or_default();
+        b.0 += e - s + 1;
+        b.1 += bed_bases(&bed, f[0], s, e);
+        Ok(())
+    })?;
+    let mut drop: Vec<&str> = bases.iter().filter(|(_, (tot, ins))| *ins as f64 >= frac * *tot as f64).map(|(g, _)| g.as_str()).collect();
+    drop.sort_unstable();
+    let set: HashSet<&str> = drop.iter().copied().collect();
+    let mut w = BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+    each_line(gtf, false, |l, nl| {
+        if !quoted(l, "gene_id \"").is_some_and(|g| set.contains(g)) {
+            write!(w, "{l}{}", if nl { "\n" } else { "" })?;
+        }
+        Ok(())
+    })?;
+    w.flush()?;
+    std::fs::write(format!("{out}.excluded.txt"), drop.iter().map(|g| format!("{g}\n")).collect::<String>())?;
+    eprintln!("{} of {} genes dropped (>= {} of exon bases in {bedpath})", drop.len(), bases.len(), pyfloat(frac));
+    Ok(())
+}
+
+fn annotated_families(copies: &str, annot: &str, majority: bool) -> Result<()> {
+    let mut genes: HashMap<String, Vec<Iv>> = HashMap::new();
+    each_line(annot, false, |l, _| {
+        if l.starts_with('#') || l.starts_with("track") {
+            return Ok(());
+        }
+        let f: Vec<&str> = l.split('\t').collect();
+        // a BED is told by its columns (2-3 integers, not a GFF3 type in column 3), not by the file suffix
+        if f.len() >= 3 && digits(f[1]) && digits(f[2]) {
+            genes.entry(f[0].to_string()).or_default().push((int(f[1])? + 1, int(f[2])?));
+        } else if f.len() >= 5 && f[2] == "gene" {
+            genes.entry(f[0].to_string()).or_default().push((int(f[3])?, int(f[4])?));
+        }
+        Ok(())
+    })?;
+    // per contig: sorted starts and the furthest end so far
+    let index: HashMap<&str, (Vec<i64>, Vec<i64>)> = genes
+        .iter_mut()
+        .map(|(c, v)| {
+            v.sort_unstable();
+            let mut cur = 0;
+            (c.as_str(), (v.iter().map(|x| x.0).collect(), v.iter().map(|x| { cur = cur.max(x.1); cur }).collect()))
+        })
+        .collect();
+    let hit = |c: &str, a: i64, b: i64| index.get(c).is_some_and(|(starts, maxend)| { let i = starts.partition_point(|x| *x <= b); i > 0 && maxend[i - 1] >= a });
+    let mut fams: IndexMap<String, (u64, u64)> = IndexMap::new(); // family -> copies, of them with a hit
+    let mut chroms: HashSet<String> = HashSet::new();
+    let (mut first, mut width, mut col) = (true, 0, [0usize; 4]);
+    each_line(copies, false, |l, _| {
+        let f: Vec<&str> = l.split('\t').collect();
+        if first {
+            first = false;
+            width = f.len();
+            for (i, n) in ["family_id", "chrom", "start", "end"].iter().enumerate() {
+                col[i] = f.iter().rposition(|x| x == n).with_context(|| format!("{copies} has no column {n}"))?;
+            }
+            return Ok(());
+        }
+        if f.len() < width {
+            return Ok(());
+        }
+        chroms.insert(f[col[1]].to_string());
+        // copies.tsv is 0-based half-open: its first base is start + 1 in the 1-based closed intervals above
+        let h = hit(f[col[1]], int(f[col[2]])? + 1, int(f[col[3]])?);
+        let e = fams.entry(f[col[0]].to_string()).or_default();
+        e.0 += 1;
+        e.1 += h as u64;
+        Ok(())
+    })?;
+    let first3 = |mut v: Vec<&str>| { v.sort_unstable(); format!("[{}]", v.iter().take(3).map(|x| format!("'{x}'")).collect::<Vec<_>>().join(", ")) };
+    // a different contig naming, or an annotation of another genome, would list EVERY family as unannotated
+    if !chroms.is_empty() && !chroms.iter().any(|c| genes.contains_key(c)) {
+        eprintln!("[annotated_families] ERROR: no copy contig ({}) is in {annot} ({}): wrong genome or naming", first3(chroms.iter().map(|x| x.as_str()).collect()), first3(genes.keys().map(|x| x.as_str()).collect()));
+        std::process::exit(2);
+    }
+    let annotated = fams.values().filter(|x| x.1 > 0).count();
+    if !fams.is_empty() && annotated == 0 {
+        eprintln!("[annotated_families] WARNING: none of {} families overlaps an element of {annot}", fams.len());
+    }
+    let stdout = std::io::stdout();
+    let (mut w, mut listed) = (BufWriter::new(stdout.lock()), 0);
+    for (fid, (all, with)) in &fams {
+        if if majority { 2 * with > *all } else { *with == 0 } {
+            listed += 1;
+            writeln!(w, "{fid}")?;
+        }
+    }
+    w.flush()?;
+    eprintln!("[annotated_families] {} families, {annotated} with a hit, {listed} listed ({})", fams.len(), if majority { "majority-in" } else { "no hit" });
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1237,5 +1394,21 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         assert!(l[1].ends_with("transcript_id \"m1\"; ref_gene_name \"G1\"; ref_gene_id \"G1\"; ref_transcript_id \"T1\"; ref_match \"exact\"; ref_genes \"G1,G2\";"), "{}", l[1]);
         assert!(l[4].ends_with("ref_gene_name \"G2\"; ref_gene_id \"G2\"; ref_match \"overlap\"; ref_genes \"G1,G2\";"), "{}", l[4]); // '.' strand: both strands, G2 shares more
         assert!(l[5].ends_with("transcript_id \"m3\";") && l[6].ends_with("transcript_id \"m4\";") && l.len() == 7, "{l:?}"); // other strand; outside; no line end added
+    }
+
+    #[test]
+    fn exclude_bed_and_annotated_families_follow_the_scripts() {
+        // the case of tools/gtf_exclude_bed.py --selftest
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        fs::write(p("b.bed"), "c\t10\t20\nc\t15\t30\nc\t100\t110\n").unwrap();
+        let bed = merged_bed(&p("b.bed")).unwrap();
+        assert_eq!(bed["c"], (vec![11, 101], vec![30, 110]));
+        assert_eq!((bed_bases(&bed, "c", 1, 15), bed_bases(&bed, "c", 25, 105), bed_bases(&bed, "x", 1, 9)), (5, 11, 0));
+        let ex = |a: i64, b: i64, g: &str| format!("c\tr\texon\t{a}\t{b}\t.\t+\t.\tgene_id \"{g}\"; transcript_id \"t\";\n");
+        fs::write(p("g.gtf"), format!("#h\n{}{}{}{}", ex(11, 20, "in"), ex(1, 20, "half"), ex(1, 19, "out"), ex(40, 50, "out"))).unwrap();
+        exclude_bed(&p("g.gtf"), &p("b.bed"), &p("o.gtf"), 0.5).unwrap();
+        assert_eq!(fs::read_to_string(p("o.gtf")).unwrap(), format!("#h\n{}{}", ex(1, 19, "out"), ex(40, 50, "out")));
+        assert_eq!(fs::read_to_string(p("o.gtf.excluded.txt")).unwrap(), "half\nin\n");
     }
 }
