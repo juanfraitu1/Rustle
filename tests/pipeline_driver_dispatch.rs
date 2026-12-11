@@ -687,8 +687,9 @@ fn chainscore_needs_the_assembly_and_then_writes_the_chainscore_gtf() {
     std::fs::write(&py, "#!/bin/bash\necho annotated > \"$7\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\n{}\nstage_chainscore\n",
+        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools; BIN=/nonexistent\nsay() {{ :; }}\n{}\n{}\n{}\nstage_chainscore\n",
         function_block("chainscore_model"),
+        function_block("chainscore_cmd"), // no `utilities` binary at BIN: the script (here a stub) is what runs
         function_block("stage_chainscore"),
         py = py.display(),
         out = out.display(),
@@ -782,8 +783,9 @@ fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing()
     let run = |env: &str| {
         std::fs::write(&fin, "layered\n").unwrap();
         let script = format!(
-            "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}' {env}\nOUT={out}; BAM=b; FASTA=f; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ echo \"$*\"; }}\n{}\n{}\nfinal_chainscore\n",
+            "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}' {env}\nOUT={out}; BAM=b; FASTA=f; THREADS=2; RP_DRIVER_DIR=tools; BIN=/nonexistent\nsay() {{ echo \"$*\"; }}\n{}\n{}\n{}\nfinal_chainscore\n",
             function_block("chainscore_model"),
+            function_block("chainscore_cmd"),
             function_block("final_chainscore"),
             py = py.display(),
             out = out.display()

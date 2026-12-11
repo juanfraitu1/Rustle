@@ -1435,7 +1435,8 @@ chainscore_model() {
 rs_or_py() {
   if [ "${RUSTLE_ONEREAD_PYTHON:-0}" != 1 ] && "$BIN/utilities" "$1" --help > /dev/null 2>&1; then RS_CMD=("$BIN/utilities" "$1"); else RS_CMD=(${RUSTLE_PYTHON:-python3} "${@:2}"); fi
 }
-chainscore_cmd() {   # sets CS_APPLY and CS_FRAC
+# sets CS_APPLY and CS_FRAC (the header line stays bare: the driver tests find a function by `NAME() {`)
+chainscore_cmd() {
   if [ "${RUSTLE_CHAINSCORE_PYTHON:-0}" != 1 ] && grep -q '"design": *"frozen9"' "$(chainscore_model)" 2> /dev/null && "$BIN/utilities" chain-score --help > /dev/null 2>&1; then
     CS_APPLY=("$BIN/utilities" chain-score); CS_FRAC=("$BIN/utilities" frac-rescue)
   else CS_APPLY=(${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/chainscore.py" apply); CS_FRAC=(${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/frac_rescue.py"); fi
