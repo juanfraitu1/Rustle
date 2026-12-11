@@ -140,6 +140,13 @@ def run(gtf, table, out, reads=None, ties=None):
     print(f"support_tier: {n['primary']} transcripts with an uncontested primary alignment ({per['primary'][0]} stand on primaries alone, {per['tied_support'][0]} with tied support), {n['tied_only']} tied-only -> {out}.gtf")
     return n
 
+def _rust(a):
+    """the Rust binary writes the files when it is found (`annot_utils support-tier`, src/annot_utils.rs: same files and
+    summary, register 2375; $RUSTLE_ANNOT_UTILS_BIN, else on PATH); RUSTLE_ANNOT_UTILS_PYTHON=1 or a failing binary = the script"""
+    import shutil, subprocess
+    exe = None if os.environ.get('RUSTLE_ANNOT_UTILS_PYTHON') == '1' else os.environ.get('RUSTLE_ANNOT_UTILS_BIN') or shutil.which('annot_utils')
+    return bool(exe) and subprocess.run([exe, 'support-tier', *a]).returncode == 0
+
 def selftest():
     import tempfile
     d = tempfile.mkdtemp(); g = os.path.join(d, 'x.gtf'); t = os.path.join(d, 't.tsv')
@@ -167,6 +174,7 @@ def selftest():
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--selftest']: selftest()
+    elif len(sys.argv) in (4, 6, 8) and _rust(sys.argv[1:]): pass
     elif len(sys.argv) == 4: run(*sys.argv[1:])
     elif len(sys.argv) == 6 and sys.argv[4] == '--reads': run(*sys.argv[1:4], sys.argv[5])
     elif len(sys.argv) == 8 and sys.argv[4] == '--reads' and sys.argv[6] == '--ties': run(*sys.argv[1:4], sys.argv[5], sys.argv[7])

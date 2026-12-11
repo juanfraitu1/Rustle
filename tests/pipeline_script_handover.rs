@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// the commands `all` reaches on the example, as the wrappers list them (the tie table is made inside em-label)
-const HANDED: [&str; 9] = ["annot_utils locus-reps", "annot_utils merged-table", "annot_utils unspliced-members", "bam_tables cap-stage", "bam_tables em-label", "bam_tables end-choice", "bam_tables provenance", "bam_tables psv-column", "bam_tables read-class"];
+const HANDED: [&str; 10] = ["annot_utils locus-reps", "annot_utils merged-table", "annot_utils support-tier", "annot_utils unspliced-members", "bam_tables cap-stage", "bam_tables em-label", "bam_tables end-choice", "bam_tables provenance", "bam_tables psv-column", "bam_tables read-class"];
 /// the scripts of those commands: Python is asked for them in the script arm only
-const SCRIPTS: [&str; 8] = ["capg.py", "em_filter.py", "end_choice.py", "locus_reps.py", "merged_counts.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
+const SCRIPTS: [&str; 9] = ["capg.py", "support_tier.py", "em_filter.py", "end_choice.py", "locus_reps.py", "merged_counts.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
 const SWITCHES: [&str; 8] = ["RUSTLE_TIE_TABLE_PYTHON", "RUSTLE_END_CHOICE_PYTHON", "RUSTLE_ANNOT_UTILS_PYTHON", "RUSTLE_CAPSTAGE_PYTHON", "RUSTLE_PSV_COLUMN_PYTHON", "RUSTLE_PROVENANCE_PYTHON", "RUSTLE_READ_CLASS_PYTHON", "RUSTLE_EM_LABEL_PYTHON"];
 
 fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {

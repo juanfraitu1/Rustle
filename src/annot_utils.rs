@@ -61,6 +61,18 @@ enum Cmd {
         #[arg(long, default_value_t = 4)]
         threads: usize,
     },
+    /// bench/o2_families/support_tier.py: mark each transcript by whether an uncontested primary alignment carries it.
+    SupportTier {
+        gtf: String,
+        table: String,
+        out: String,
+        /// PREFIX.provenance.reads.tsv.gz: contested primaries do not count, and the near-tied reads are summarised
+        #[arg(long)]
+        reads: Option<String>,
+        /// the tie table of stage o2 (with --reads): a read no transcript carries is looked up at its tied places
+        #[arg(long, requires = "reads")]
+        ties: Option<String>,
+    },
     /// tools/gtf_exclude_bed.py: drop every gene whose exon bases lie mostly inside the elements of a BED.
     ExcludeBed {
         gtf: String,
@@ -109,6 +121,7 @@ fn main() -> Result<()> {
         Cmd::CopyLabel { prefix, out, cover, identity, threads } => copy_label(&prefix, &out, cover, identity, threads),
         Cmd::ExcludeBed { gtf, bed, out, frac } => exclude_bed(&gtf, &bed, &out, frac),
         Cmd::AnnotatedFamilies { copies, annot, majority_in } => annotated_families(&copies, &annot, majority_in),
+        Cmd::SupportTier { gtf, table, out, reads, ties } => support_tier(&gtf, &table, &out, reads.as_deref(), ties.as_deref()).map(|_| ()),
         Cmd::UnsplicedMembers { gtf, fasta, copies, out, threads } => unspliced_members(&gtf, &fasta, &copies, &out, threads),
     }
 }
@@ -1463,6 +1476,184 @@ fn unspliced_members(gtf: &str, fasta: &str, copies: &str, out: &str, threads: u
     Ok(())
 }
 
+/// Python's `re.sub(r' \(\d+ distinct alignments?\)', '', s)`
+fn without_count(s: &str) -> String {
+    let (mut out, mut rest) = (String::new(), s);
+    while let Some(p) = rest.find(" (") {
+        let after = &rest[p + 2..];
+        let d = after.bytes().take_while(u8::is_ascii_digit).count();
+        let tail = &after[d..];
+        match tail.strip_prefix(" distinct alignments)").or_else(|| tail.strip_prefix(" distinct alignment)")) {
+            Some(t) if d > 0 => (out += &rest[..p], rest = t).1,
+            _ => (out += &rest[..p + 2], rest = after).1,
+        }
+    }
+    out + rest
+}
+
+/// bench/o2_families/support_tier.py `run`: same files and summary line. -> (transcripts of tier primary, of tier tied_only)
+fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Option<&str>) -> Result<(usize, usize)> {
+    const LAYERS: [&str; 3] = ["primary", "tied_support", "tied_only"];
+    let col = |h: &[String], k: &str, path: &str| h.iter().position(|x| x == k).with_context(|| format!("{path}: no column {k}"));
+    // primary alignments that carry each transcript, from the provenance transcript table
+    let mut n_of: HashMap<String, i64> = HashMap::new();
+    let mut head: Vec<String> = Vec::new();
+    let mut at = [0; 4];
+    each_line(table, false, |l, _| {
+        let x: Vec<&str> = l.split('\t').collect();
+        if head.is_empty() {
+            head = x.iter().map(|v| v.to_string()).collect();
+            for (i, k) in ["transcript", "exact", "exact_after_replacement", "unspliced"].iter().enumerate() {
+                at[i] = col(&head, k, table)?;
+            }
+        } else {
+            let v = |i: usize| x.get(at[i]).copied().with_context(|| format!("{table}: a short line: {l}"));
+            n_of.insert(v(0)?.to_string(), int(v(1)?)? + int(v(2)?)? + int(v(3)?)?);
+        }
+        Ok(())
+    })?;
+    // the rows of the read table with a rival within 10 ms (under 1% of its rows), read once
+    let (mut rh, mut rows): (Vec<String>, Vec<Vec<String>>) = (Vec::new(), Vec::new());
+    if let Some(r) = reads {
+        let mut v = 0;
+        each_line(r, true, |l, _| {
+            if rh.is_empty() {
+                rh = l.split('\t').map(str::to_string).collect();
+                v = col(&rh, "rival_within_10ms", r)?;
+            } else if l.contains("\tyes") {
+                let x: Vec<&str> = l.split('\t').collect();
+                if x.get(v) == Some(&"yes") {
+                    rows.push(x.into_iter().map(str::to_string).collect());
+                }
+            }
+            Ok(())
+        })?;
+    }
+    let rcol = |k: &str| col(&rh, k, reads.unwrap_or(""));
+    let mut contested: HashMap<&str, i64> = HashMap::new();
+    if reads.is_some() {
+        let (r, t) = (rcol("relation")?, rcol("transcript")?);
+        for x in rows.iter().filter(|x| ["exact", "exact_after_replacement", "unspliced_model", "unspliced"].contains(&x[r].as_str())) {
+            x[t].split(',').for_each(|tid| *contested.entry(tid).or_default() += 1);
+        }
+    }
+    // SUPPORT_TIER_SCORE_FILES=0 (the driver sets it): no .primary_tier.gtf / .tied_only.gtf
+    let score = std::env::var("SUPPORT_TIER_SCORE_FILES").map_or(true, |v| v != "0");
+    let names: Vec<&str> = [".gtf", ".primary.gtf", ".tied.gtf"].into_iter().chain(if score { vec![".primary_tier.gtf", ".tied_only.gtf"] } else { vec![] }).collect();
+    let mut fh = names.iter().map(|x| Ok(BufWriter::with_capacity(1 << 20, std::fs::File::create(format!("{out}{x}.tmp")).with_context(|| format!("create {out}{x}.tmp"))?))).collect::<Result<Vec<_>>>()?;
+    let text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
+    let mut exons: HashMap<&str, Vec<(i64, i64, &str)>> = HashMap::new(); // contig -> every exon with its gene, to find the loci under a primary
+    let mut layer: HashMap<&str, &str> = HashMap::new();
+    let mut per: [(usize, HashSet<&str>, std::collections::BTreeMap<&str, usize>); 3] = Default::default(); // transcripts, loci, labels
+    let (mut n_primary, mut n_tied) = (0, 0);
+    for l in text.split_inclusive('\n') {
+        let Some(tid) = quoted(l, "transcript_id \"").filter(|_| !l.starts_with('#')) else {
+            fh[0].write_all(l.as_bytes())?;
+            continue;
+        };
+        if ties.is_some() && l.contains("\texon\t") {
+            let f: Vec<&str> = l.splitn(6, '\t').collect();
+            if let Some(g) = quoted(l, "gene_id \"") {
+                exons.entry(f[0]).or_default().push((int(f[3])?, int(f.get(4).with_context(|| format!("{gtf}: a short line: {l}"))?)?, g));
+            }
+        }
+        let cp = contested.get(tid).copied().unwrap_or(0);
+        let k = (n_of.get(tid).copied().unwrap_or(0) - cp).max(0);
+        let li = if k >= 2 { 0 } else if k == 1 { 1 } else { 2 };
+        layer.insert(tid, LAYERS[li]);
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() > 8 && f[2] == "transcript" {
+            *(if k > 0 { &mut n_primary } else { &mut n_tied }) += 1;
+            per[li].0 += 1;
+            if let Some(g) = quoted(l, "gene_id \"") {
+                per[li].1.insert(g);
+            }
+            *per[li].2.entry(quoted(l, "o2_status \"").unwrap_or("unlabelled")).or_default() += 1;
+        }
+        let line = format!("{}; support \"{}\"; primary_reads \"{k}\"; contested_primaries \"{cp}\"; layer \"{}\";\n", l.trim_end_matches('\n').trim_end().trim_end_matches(';'), if k > 0 { "primary" } else { "tied_only" }, LAYERS[li]);
+        fh[0].write_all(line.as_bytes())?;
+        fh[if li == 0 { 1 } else { 2 }].write_all(line.as_bytes())?;
+        if score {
+            fh[if k > 0 { 3 } else { 4 }].write_all(line.as_bytes())?;
+        }
+    }
+    for (w, x) in fh.iter_mut().zip(&names) {
+        w.flush()?;
+        std::fs::rename(format!("{out}{x}.tmp"), format!("{out}{x}"))?;
+    }
+    let mut t = String::from("section\titem\tvalue\n");
+    for (i, name) in LAYERS.iter().enumerate() {
+        t += &format!("layer {name}\ttranscripts\t{}\nlayer {name}\tloci\t{}\n", per[i].0, per[i].1.len());
+        per[i].2.iter().for_each(|(s, v)| t += &format!("layer {name}\ttranscripts labelled {s}\t{v}\n"));
+    }
+    t += &format!(
+        "loci\twith a transcript of layer primary\t{}\nloci\tadded by tied_support (no primary-layer transcript)\t{}\nloci\tadded by tied_only alone\t{}\n",
+        per[0].1.len(),
+        per[1].1.difference(&per[0].1).count(),
+        per[2].1.iter().filter(|g| !per[0].1.contains(*g) && !per[1].1.contains(*g)).count()
+    );
+    if let Some(r) = reads {
+        // {read: assembled loci within 10 ms of its best}
+        let mut tied: HashMap<String, HashSet<String>> = HashMap::new();
+        if let Some(p) = ties {
+            each_line(p, true, |l, _| {
+                if l.starts_with('#') || l.starts_with("read\t") {
+                    return Ok(());
+                }
+                let f: Vec<&str> = l.splitn(4, '\t').collect();
+                anyhow::ensure!(f.len() >= 3, "{p}: a short line: {l}");
+                if f[1] != "outside" && int(f[2])? <= 10 {
+                    tied.entry(f[0].to_string()).or_default().insert(f[1].to_string());
+                }
+                Ok(())
+            })?;
+            exons.values_mut().for_each(|v| v.sort_unstable());
+        }
+        let longest: HashMap<&str, i64> = exons.iter().map(|(c, v)| (*c, v.iter().map(|e| e.1 - e.0).max().unwrap_or(0))).collect();
+        // is a tied locus of the read somewhere else than under its primary?
+        let elsewhere = |x: &[String]| -> Result<bool> {
+            let (Some(loci), c, a, b) = (tied.get(&x[rcol("read")?]), x[rcol("contig")?].as_str(), int(&x[rcol("start")?])?, int(&x[rcol("end")?])?) else { return Ok(false) };
+            let v = exons.get(c).map(Vec::as_slice).unwrap_or(&[]);
+            let from = v.partition_point(|e| e.0 < a - longest.get(c).copied().unwrap_or(0));
+            let under: HashSet<&str> = v[from..].iter().take_while(|e| e.0 <= b).filter(|e| e.1 >= a).map(|e| e.2).collect();
+            Ok(loci.iter().any(|g| !under.contains(g.as_str())))
+        };
+        let (rel, tr) = (rcol("relation")?, rcol("transcript")?);
+        let mut c: IndexMap<String, i64> = IndexMap::new();
+        for x in &rows {
+            let key = match x[rel].as_str() {
+                "none" => {
+                    let why = without_count(&x[rcol("reason")?]);
+                    if ties.is_none() {
+                        format!("carried by no transcript: {why}")
+                    } else if elsewhere(x)? {
+                        format!("no transcript at the primary, a tied alignment sits at another assembled locus: {why}")
+                    } else {
+                        format!("carried at no tied locus: {why}")
+                    }
+                }
+                "unspliced_in_exon" => "unspliced, inside an exon of a spliced transcript (not counted as support)".to_string(),
+                _ => format!("carried by a transcript of layer {}", layer.get(x[tr].split(',').next().unwrap_or("")).unwrap_or(&"tied_only")),
+            };
+            *c.entry(key).or_default() += 1;
+        }
+        let tot: i64 = c.values().sum();
+        t += &format!("near-tied reads\ttotal (primary alignments with a rival within 10 ms)\t{tot}\n");
+        let mut order: Vec<(&String, &i64)> = c.iter().collect();
+        order.sort_by_key(|(k, v)| (!k.starts_with("carried by a"), k.starts_with("carried at no"), -**v));
+        order.iter().for_each(|(k, v)| t += &format!("near-tied reads\t{k}\t{v}\n"));
+        if ties.is_some() {
+            let n0: i64 = c.iter().filter(|(k, _)| k.starts_with("carried at no tied locus")).map(|(_, v)| v).sum();
+            t += &format!("near-tied reads\tUNEXPLAINED: carried at no tied locus, all reasons\t{n0}\nnear-tied reads\tunexplained share\t{:.3}\n", n0 as f64 / tot.max(1) as f64);
+        }
+        let _ = r;
+    }
+    std::fs::write(format!("{out}.layers.tsv.tmp"), t)?;
+    std::fs::rename(format!("{out}.layers.tsv.tmp"), format!("{out}.layers.tsv"))?;
+    println!("support_tier: {n_primary} transcripts with an uncontested primary alignment ({} stand on primaries alone, {} with tied support), {n_tied} tied-only -> {out}.gtf", per[0].0, per[1].0);
+    Ok((n_primary, n_tied))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1641,5 +1832,31 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         assert_eq!(spanned(0, 312, "95M12D205M", &[100, 200]), 1);
         assert_eq!(spanned(0, 309, "95M9D205M", &[100, 200]), 2);
         assert_eq!((reads_count("gene_id \"g\"; cap_reads \"3\"; reads \"7\";"), reads_count("reads \"x\"; reads \"12\""), reads_count("a \"b\";")), (3, 12, 0));
+    }
+
+    #[test]
+    fn support_tiers_follow_the_script() {
+        // the first case of support_tier.py --selftest
+        assert_eq!(without_count("under the read floor (1 distinct alignment)"), "under the read floor");
+        assert_eq!(without_count("a (12 distinct alignments) b (x) (3 distinct alignment)"), "a b (x)");
+        let d = std::env::temp_dir().join(format!("support_tier_{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let p = |n: &str| d.join(n).display().to_string();
+        let l = |f: &str, tid: &str| format!("c\tx\t{f}\t1\t9\t.\t+\t.\tgene_id \"G\"; transcript_id \"{tid}\";\n");
+        let g = format!("# h\n{}{}{}{}{}{}{}", l("transcript", "A"), l("exon", "A"), l("transcript", "B"), l("exon", "B"), l("transcript", "M"), l("transcript", "N"), l("transcript", "P").replace("transcript_id \"P\";", "transcript_id \"P\"; o2_status \"shared\";"));
+        fs::write(p("x.gtf"), g).unwrap();
+        fs::write(p("t.tsv"), "transcript\tgene\texact\texact_after_replacement\tpartial\tunspliced\nA\tG\t0\t1\t3\t0\nB\tG\t0\t0\t7\t0\nM\tG\t0\t0\t0\t2\nP\tG\t3\t0\t0\t0\n").unwrap();
+        gz(&p("r.tsv.gz"), "read\trelation\ttranscript\trival_within_10ms\treason\nr1\texact\tP\tyes\t.\nr2\texact\tA\tyes\t.\nr3\tnone\t.\tyes\tunder the read floor (1 distinct alignment)\nr4\texact\tP\tno\t.\nr5\tpartial\tB,P\tyes\t.\n");
+        // M unspliced, P (3 primaries, 1 contested); A's only primary is contested; B has only partial reads; N is not in the table
+        assert_eq!(support_tier(&p("x.gtf"), &p("t.tsv"), &p("o"), Some(&p("r.tsv.gz")), None).unwrap(), (2, 3));
+        let o = fs::read_to_string(p("o.gtf")).unwrap();
+        assert!(o.starts_with("# h") && o.matches("support \"primary\"").count() == 2 && o.matches("support \"tied_only\"").count() == 5, "{o}");
+        assert!(o.contains("transcript_id \"P\"; o2_status \"shared\"; support \"primary\"; primary_reads \"2\"; contested_primaries \"1\""), "{o}");
+        assert_eq!(fs::read_to_string(p("o.primary.gtf")).unwrap().matches("transcript_id").count(), 2);
+        let t = fs::read_to_string(p("o.layers.tsv")).unwrap();
+        for need in ["layer primary\ttranscripts\t2\n", "layer primary\ttranscripts labelled shared\t1\n", "near-tied reads\ttotal (primary alignments with a rival within 10 ms)\t4\n", "near-tied reads\tcarried by a transcript of layer primary\t1\n", "near-tied reads\tcarried by a transcript of layer tied_only\t2\n", "near-tied reads\tcarried by no transcript: under the read floor\t1\n"] {
+            assert!(t.contains(need), "{need:?} not in\n{t}");
+        }
+        let _ = fs::remove_dir_all(&d);
     }
 }

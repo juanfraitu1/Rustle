@@ -2363,7 +2363,7 @@ stage_families() {
   fi
   rm -f "$OUT.fam.copy_label.tsv"
   if [ "${RUSTLE_COPY_LABEL:-1}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$OUT.fam.copies.fa" ] && command -v ${RUSTLE_PYTHON:-python3} > /dev/null; then
-    if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/copy_label.py" "$OUT" "$OUT.fam.copy_label.tsv" --cover "${RUSTLE_COPY_COVER:-0.8}" --identity "${RUSTLE_COPY_IDENTITY:-0.90}" --threads "$MM_THREADS" > "$OUT.fam.copy_label.log" 2>&1; then
+    if { rs_run annot_utils RUSTLE_ANNOT_UTILS_PYTHON copy-label "$OUT" "$OUT.fam.copy_label.tsv" --cover "${RUSTLE_COPY_COVER:-0.8}" --identity "${RUSTLE_COPY_IDENTITY:-0.90}" --threads "$MM_THREADS" || ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/copy_label.py" "$OUT" "$OUT.fam.copy_label.tsv" --cover "${RUSTLE_COPY_COVER:-0.8}" --identity "${RUSTLE_COPY_IDENTITY:-0.90}" --threads "$MM_THREADS"; } > "$OUT.fam.copy_label.log" 2>&1; then
       say "families: $(tail -1 "$OUT.fam.copy_label.log" | sed 's/^copy_label: //')"
     else say "families: the copy labels FAILED (see $OUT.fam.copy_label.log); every other product is complete"; rm -f "$OUT.fam.copy_label.tsv" "$OUT.fam.copy_label.tsv.tmp"; fi
   fi
@@ -2573,7 +2573,7 @@ stage_o2() {
         0) ;;
         1) [ ! -s "$OUT.o2.ties.tsv.gz" ] || o2ti=(--ties "$OUT.o2.ties.tsv.gz")
            if { if [ -n "$prov_pid" ]; then wait "$prov_pid"; else ( RP_PROV_TIES=$OUT.o2.ties.tsv.gz; stage_provenance ) > "$OUT.o2.support.log" 2>&1; fi; } \
-              && SUPPORT_TIER_SCORE_FILES=0 ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/support_tier.py" "$OUT.o2.gtf" "$OUT.provenance.transcripts.tsv" "$OUT.o2.support.tmp" --reads "$OUT.provenance.reads.tsv.gz" ${o2ti[@]+"${o2ti[@]}"} >> "$OUT.o2.support.log" 2>&1; then
+              && { SUPPORT_TIER_SCORE_FILES=0 rs_run annot_utils RUSTLE_ANNOT_UTILS_PYTHON support-tier "$OUT.o2.gtf" "$OUT.provenance.transcripts.tsv" "$OUT.o2.support.tmp" --reads "$OUT.provenance.reads.tsv.gz" ${o2ti[@]+"${o2ti[@]}"} || SUPPORT_TIER_SCORE_FILES=0 ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/support_tier.py" "$OUT.o2.gtf" "$OUT.provenance.transcripts.tsv" "$OUT.o2.support.tmp" --reads "$OUT.provenance.reads.tsv.gz" ${o2ti[@]+"${o2ti[@]}"}; } >> "$OUT.o2.support.log" 2>&1; then
              mv -f "$OUT.o2.support.tmp.gtf" "$OUT.o2.gtf"; mv -f "$OUT.o2.support.tmp.primary.gtf" "$OUT.o2.primary.gtf"
              mv -f "$OUT.o2.support.tmp.tied.gtf" "$OUT.o2.tied.gtf"; mv -f "$OUT.o2.support.tmp.layers.tsv" "$OUT.o2.layers.tsv"; rm -f "$OUT.o2.support.tmp".*
              say "o2: $(tail -1 "$OUT.o2.support.log" | sed 's/ -> .*//') (attributes support, primary_reads, layer in $OUT.o2.gtf; layers $OUT.o2.primary.gtf, $OUT.o2.tied.gtf; summary $OUT.o2.layers.tsv)"
