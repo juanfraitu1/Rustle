@@ -29,7 +29,7 @@ shortcut: an ortholog group = the same gene symbol in every annotation, on one c
 gene_orthologs when genes without a shared symbol are wanted.
 shortcut: `site` compares nodes, so an indel that touches the splice site reads as `absent`; add a base-level check of
 the site before quoting gains and losses of splice sites."""
-import sys, os, re, gzip, subprocess, collections
+import sys, os, re, gzip, subprocess, collections, shutil
 from concurrent.futures import ThreadPoolExecutor
 PAD = 2000
 COMP = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
@@ -116,7 +116,12 @@ def build(out, loci, links=''):                                 # loci: {tag: (s
     if mode != 'node':                                          # default (register 2264): junctions.tsv by position on each copy's path, see graph_compare.py
         if mode not in ('position', 'near'): sys.exit(f'PAN_JUNCTIONS={mode}: node, position or near')
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import graph_compare
-        os.replace(p('junctions.tsv'), p('junctions.node.tsv')); rows = graph_compare.junction_table(out, p('junctions.tsv'), mode == 'near')
+        os.replace(p('junctions.tsv'), p('junctions.node.tsv'))
+        rust = None if os.environ.get('RUSTLE_GRAPH_COMPARE_PYTHON') == '1' else os.environ.get('RUSTLE_GRAPH_COMPARE_BIN') or shutil.which('graph_compare')
+        if rust:                                                # the same table from src/graph_compare.rs (register 2359), about 6 x faster
+            sh([rust, 'junctions', out, p('junctions.tsv')] + ['--near-ends'] * (mode == 'near'))
+            rows = [(c[0], c[1], int(c[2])) for c in (l.split('\t') for l in list(open(p('junctions.tsv')))[1:])]
+        else: rows = graph_compare.junction_table(out, p('junctions.tsv'), mode == 'near')
         J = {r[:2]: None for r in rows}; n = collections.Counter(r[2] for r in rows)
     return {'species': len(loci), 'graph_bp': bp, 'longest_locus': max(len(s) for s, _ in loci.values()),
             'transcripts': len(P) - len(loci), 'junctions': len(J), 'used_by_all': n[len(loci)], 'used_by_one': n[1], 'folded': round(folded, 4)}

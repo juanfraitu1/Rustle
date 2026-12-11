@@ -1,8 +1,11 @@
-//! Rust versions of two Python tools, output byte for byte the scripts' (the scripts stay as the readable reference):
+//! Rust versions of five Python tools, output byte for byte the scripts' (the scripts stay as the readable reference):
 //!   annot_utils gtf-names ANNOT.gff3|gtf[.gz] IN.gtf OUT.gtf                 = tools/gtf_names.py
 //!   annot_utils merged-names O2.gtf ANNOTATION OUT.locus_names.tsv           = tools/merged_counts.py names
 //!   annot_utils merged-table O2.gtf TIES.tsv.gz READ_CLASS.tsv.gz OUT.tsv [ANNOTATION]   = tools/merged_counts.py table
 //!   annot_utils merged-join OUT.tsv NAME=TABLE.tsv [NAME=TABLE.tsv ...]      = tools/merged_counts.py join
+//!   annot_utils copy-label PREFIX OUT.tsv [--cover 0.8] [--identity 0.90] [--threads 4]   = tools/copy_label.py (minimap2 on PATH)
+//!   annot_utils locus-reps IN.families.gtf OUT.gtf [--disjoint]                           = tools/locus_reps.py
+//!   annot_utils sd-core COPIES.tsv SEDEF.bed OUT.tsv                                      = bench/denovo_eval/sdcore.py (the table; `score` stays in the script)
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -35,6 +38,27 @@ enum Cmd {
         #[arg(required = true)]
         specs: Vec<String>,
     },
+    /// tools/locus_reps.py: more than one representative per de novo locus (GENE.p1 .. GENE.pk).
+    LocusReps {
+        gtf_in: String,
+        gtf_out: String,
+        /// Row 1575: drop what touches two groups, so that the groups' exon unions are disjoint.
+        #[arg(long)]
+        disjoint: bool,
+    },
+    /// bench/denovo_eval/sdcore.py: pairs of copies of one family that one SEDEF pair holds and lays exon on exon.
+    SdCore { copies: String, sedef: String, out: String },
+    /// tools/copy_label.py: which members of a multi-copy family are copies.
+    CopyLabel {
+        prefix: String,
+        out: String,
+        #[arg(long, default_value_t = 0.8)]
+        cover: f64,
+        #[arg(long, default_value_t = 0.90)]
+        identity: f64,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+    },
 }
 
 fn main() -> Result<()> {
@@ -53,6 +77,9 @@ fn main() -> Result<()> {
         }
         Cmd::MergedTable { gtf, ties, classes, out, annot } => merged_table(&gtf, &ties, &classes, &out, annot.as_deref().filter(|a| !a.is_empty())),
         Cmd::MergedJoin { out, specs } => merged_join(&out, &specs),
+        Cmd::LocusReps { gtf_in, gtf_out, disjoint } => locus_reps(&gtf_in, &gtf_out, disjoint),
+        Cmd::SdCore { copies, sedef, out } => sd_core(&copies, &sedef, &out),
+        Cmd::CopyLabel { prefix, out, cover, identity, threads } => copy_label(&prefix, &out, cover, identity, threads),
     }
 }
 
@@ -575,6 +602,498 @@ fn merged_join(out: &str, specs: &[String]) -> Result<()> {
     Ok(())
 }
 
+type Tx = IndexMap<String, (Vec<Iv>, f64)>; // transcript -> (exons (start0, end), reads)
+
+fn shared(a: &[Iv], b: &[Iv]) -> i64 {
+    a.iter().map(|&(s, e)| b.iter().map(|&(s2, e2)| (e.min(e2) - s.max(s2)).max(0)).sum::<i64>()).sum()
+}
+
+/// locus_reps.reps: the transcript with the most reads (then the longer span, then the id), then every transcript with
+/// >= 2 reads that shares no exonic base with one already chosen, in the same order.
+fn reps<'a>(tx: &'a Tx) -> Result<Vec<&'a str>> {
+    const MIN_READS: f64 = 2.0;
+    let mut order = Vec::new();
+    for (t, (ex, reads)) in tx {
+        if ex.is_empty() {
+            bail!("transcript {t} has no exon line");
+        }
+        order.push((-reads, -(ex.iter().map(|x| x.1).max().unwrap() - ex.iter().map(|x| x.0).min().unwrap()), t.as_str()));
+    }
+    order.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let mut chosen = vec![order[0].2];
+    for &(_, _, t) in &order[1..] {
+        if tx[t].1 >= MIN_READS && chosen.iter().all(|c| shared(&tx[t].0, &tx[*c].0) == 0) {
+            chosen.push(t);
+        }
+    }
+    Ok(chosen)
+}
+
+/// locus_reps.groups: every transcript joins the representative it shares the most exonic bases with (none or a tie:
+/// the earliest); with `disjoint`, what touches two groups is dropped until the groups' exon unions are disjoint.
+fn rep_groups<'a>(tx: &'a Tx, disjoint: bool) -> Result<(Vec<Vec<&'a str>>, Vec<&'a str>)> {
+    let r = reps(tx)?;
+    let (mut out, mut dropped): (Vec<Vec<&str>>, Vec<&str>) = (vec![Vec::new(); r.len()], Vec::new());
+    let mut ids: Vec<&str> = tx.keys().map(String::as_str).collect();
+    ids.sort_unstable();
+    for t in ids {
+        let sh: Vec<i64> = r.iter().map(|c| shared(&tx[t].0, &tx[*c].0)).collect();
+        if disjoint && sh.iter().filter(|x| **x > 0).count() >= 2 {
+            dropped.push(t);
+            continue;
+        }
+        let best = (0..r.len()).rev().max_by_key(|k| sh[*k]).unwrap(); // the most shared bases, the earliest on a tie
+        out[best].push(t);
+    }
+    while disjoint {
+        let un: Vec<Vec<Iv>> = out
+            .iter()
+            .map(|g| {
+                let mut e: Vec<Iv> = g.iter().flat_map(|t| tx[*t].0.iter().copied()).collect();
+                e.sort_unstable();
+                let mut m: Vec<Iv> = Vec::new();
+                for (s, e) in e {
+                    match m.last_mut() {
+                        Some(l) if s <= l.1 => l.1 = l.1.max(e),
+                        _ => m.push((s, e)),
+                    }
+                }
+                m
+            })
+            .collect();
+        let bad: Vec<&str> = out.iter().enumerate().flat_map(|(k, g)| g.iter().map(move |t| (k, *t))).filter(|(k, t)| !r.contains(t) && (0..un.len()).any(|j| j != *k && shared(&tx[*t].0, &un[j]) != 0)).map(|x| x.1).collect();
+        if bad.is_empty() {
+            break;
+        }
+        out.iter_mut().for_each(|g| g.retain(|t| !bad.contains(t)));
+        dropped.extend(bad);
+    }
+    Ok((out, dropped))
+}
+
+fn locus_reps(gtf_in: &str, gtf_out: &str, disjoint: bool) -> Result<()> {
+    let mut loci: IndexMap<String, Tx> = IndexMap::new();
+    let mut lines: HashMap<(String, String), Vec<(String, bool)>> = HashMap::new();
+    each_line(gtf_in, false, |l, nl| {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() < 9 {
+            return Ok(());
+        }
+        let after = |key: &str| -> Result<&str> {
+            let v = &f[8][f[8].find(key).with_context(|| format!("{gtf_in}: no {key} on: {l}"))? + key.len()..];
+            Ok(&v[..v.find('"').with_context(|| format!("{gtf_in}: an open quote on: {l}"))?])
+        };
+        let (gid, tid) = (after("gene_id \"")?, after("transcript_id \"")?);
+        lines.entry((gid.to_string(), tid.to_string())).or_default().push((l.to_string(), nl));
+        let t = loci.entry(gid.to_string()).or_default().entry(tid.to_string()).or_insert_with(|| (Vec::new(), 0.0));
+        if f[2] == "transcript" {
+            // \breads "VALUE": `reads` at the start of a word
+            let b = f[8].as_bytes();
+            let at = f[8].match_indices("reads \"").find(|(i, _)| *i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_' || b[i - 1] >= 128)).map(|x| x.0 + 7);
+            t.1 = match at.and_then(|i| f[8][i..].find('"').filter(|n| *n > 0).map(|n| &f[8][i..i + n])) {
+                Some(v) => v.trim().parse().with_context(|| format!("{gtf_in}: reads is not a number: {v}"))?,
+                None => 0.0,
+            };
+        } else if f[2] == "exon" {
+            t.0.push((int(f[3])? - 1, int(f[4])?));
+        }
+        Ok(())
+    })?;
+    let (mut n_multi, mut n_groups) = (0, 0);
+    let mut w = BufWriter::new(std::fs::File::create(gtf_out).with_context(|| format!("create {gtf_out}"))?);
+    let put = |w: &mut BufWriter<std::fs::File>, l: &str, nl: bool| -> Result<()> {
+        w.write_all(l.as_bytes())?;
+        Ok(if nl {
+            w.write_all(b"\n")?
+        })
+    };
+    for (gid, tx) in &loci {
+        let gs = if tx.len() >= 2 {
+            rep_groups(tx, disjoint)?.0
+        } else {
+            vec![tx.keys().map(String::as_str).collect()]
+        };
+        if gs.len() > 1 {
+            n_multi += 1;
+            n_groups += gs.len();
+        }
+        for (k, g) in gs.iter().enumerate() {
+            let (from, to) = (format!("gene_id \"{gid}\""), format!("gene_id \"{gid}.p{}\"", k + 1));
+            for t in g {
+                for (l, nl) in &lines[&(gid.clone(), t.to_string())] {
+                    if gs.len() == 1 { put(&mut w, l, *nl)? } else { put(&mut w, &l.replace(&from, &to), *nl)? }
+                }
+            }
+        }
+    }
+    w.flush()?;
+    eprintln!("[locus_reps] loci {}, {n_multi} with >= 2 representatives -> {n_groups} groups", loci.len());
+    Ok(())
+}
+
+/// Bases of the blocks inside [s, e).
+fn ov(bl: &[Iv], s: i64, e: i64) -> i64 {
+    bl.iter().map(|&(x, y)| (y.min(e) - x.max(s)).max(0)).sum()
+}
+
+/// The span rule of --sd-damp: >= half the exon bases and >= half the span inside [s, e).
+fn holds(bl: &[Iv], s: i64, e: i64) -> bool {
+    let (tot, lo, hi) = (bl.iter().map(|x| x.1 - x.0).sum::<i64>(), bl[0].0, bl[bl.len() - 1].1);
+    2 * ov(bl, s, e) >= tot && 2 * (hi.min(e) - lo.max(s)).max(0) >= hi - lo
+}
+
+/// (number, operation) for every NUMBER + one of M I D = X in the text.
+fn cigar_ops(c: &str) -> Vec<(i64, u8)> {
+    let (b, mut out, mut i) = (c.as_bytes(), Vec::new(), 0);
+    while i < b.len() {
+        let j = i + b[i..].iter().take_while(|x| x.is_ascii_digit()).count();
+        if j > i && j < b.len() && b"MID=X".contains(&b[j]) {
+            out.push((c[i..j].parse().unwrap_or(i64::MAX), b[j]));
+        }
+        i = j.max(i) + 1;
+    }
+    out
+}
+
+/// sdfit.aligned_blocks: (a_start, a_end, b_start) per aligned run; b_start = the forward coordinate of the b base facing
+/// a_start (walks down if minus). None when the CIGAR does not span the stated intervals.
+fn aligned_blocks(s1: i64, e1: i64, s2: i64, e2: i64, minus: bool, cigar: &str, prefer: u8) -> Option<Vec<(i64, i64, i64)>> {
+    let ops = cigar_ops(cigar);
+    let sum = |k: &[u8]| ops.iter().filter(|o| k.contains(&o.1)).map(|o| o.0).sum::<i64>();
+    let (m, i, d) = (sum(b"M=X"), sum(b"I"), sum(b"D"));
+    let fits: Vec<u8> = [(b'D', d, i), (b'I', i, d)].iter().filter(|(_, x, y)| m + x == e1 - s1 && m + y == e2 - s2).map(|x| x.0).collect();
+    let a_gap = if fits.contains(&prefer) { prefer } else { *fits.first()? }; // both fit when the totals are equal: the file's convention decides
+    let (mut out, mut a, mut b) = (Vec::new(), s1, 0);
+    for (n, o) in ops {
+        if b"M=X".contains(&o) {
+            out.push((a, a + n, if minus { e2 - 1 - b } else { s2 + b }));
+            a += n;
+            b += n;
+        } else if o == a_gap {
+            a += n;
+        } else {
+            b += n;
+        }
+    }
+    Some(out)
+}
+
+/// sdcore.project: the intervals on the other copy that the exon blocks align to.
+fn project(blocks: &[(i64, i64, i64)], minus: bool, ex: &[Iv]) -> Vec<Iv> {
+    let mut out = Vec::new();
+    for &(x, y) in ex {
+        let mut i = blocks.partition_point(|b| b.0 <= x).saturating_sub(1);
+        while i < blocks.len() && blocks[i].0 < y {
+            let (a0, a1, b0) = blocks[i];
+            let (lo, hi) = (x.max(a0), y.min(a1));
+            if lo < hi {
+                out.push(if minus { (b0 - (hi - 1 - a0), b0 - (lo - a0) + 1) } else { (b0 + lo - a0, b0 + hi - a0) });
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+type CopyKey = (String, String); // family, copy_idx
+struct SdRow {
+    held: bool,
+    corr: f64,
+    identity: f64,
+    core: bool,
+}
+
+/// sdcore.label: best over SEDEF pairs for same-family copy pairs -> (rows, unusable CIGARs).
+fn sd_label<'a>(copies: &'a HashMap<CopyKey, (String, String, Vec<Iv>)>, sedef: impl Iterator<Item = String>) -> Result<(HashMap<(&'a CopyKey, &'a CopyKey), SdRow>, usize)> {
+    const CORR_MIN: f64 = 0.5;
+    let mut by: HashMap<&str, Vec<(i64, i64, &CopyKey)>> = HashMap::new();
+    for (k, (_, c, ex)) in copies {
+        by.entry(c).or_default().push((ex[0].0, ex[ex.len() - 1].1, k));
+    }
+    by.values_mut().for_each(|v| v.sort_unstable());
+    let longest: HashMap<&str, i64> = by.iter().map(|(c, v)| (*c, v.iter().map(|x| x.1 - x.0).max().unwrap())).collect();
+    let inside = |c: &str, s: i64, e: i64| -> Vec<&CopyKey> {
+        let Some(v) = by.get(c) else { return Vec::new() };
+        v[v.partition_point(|x| x.0 < s - longest[c])..].iter().take_while(|x| x.0 < e).filter(|x| x.1 > s && ov(&copies[x.2].2, s, e) > 0).map(|x| x.2).collect()
+    };
+    let (mut res, mut bad): (HashMap<(&CopyKey, &CopyKey), SdRow>, usize) = (HashMap::new(), 0);
+    let (mut cols, mut prefer): (Option<(usize, usize)>, Option<u8>) = (None, None);
+    for l in sedef {
+        let f: Vec<&str> = l.split('\t').collect();
+        if l.starts_with('#') || f.len() < 33 || f[1].is_empty() || !f[1].chars().all(|c| c.is_numeric()) {
+            continue;
+        }
+        let (cig, idc) = match cols {
+            Some(c) => c,
+            None => {
+                // per file, from its first row: the CIGAR is column 33 (CHM13, gorilla) or 34 (HG002 build); fracMatch column 21 or 22
+                let Some(cig) = [32, 33].into_iter().find(|i| *i < f.len() && whole_cigar(f[*i])) else {
+                    eprintln!("sdcore: this SEDEF BED has no CIGAR column (33 or 34); the UCSC track does not carry one, use a native SEDEF final.bed");
+                    std::process::exit(1);
+                };
+                *cols.insert((cig, if f[20].contains('.') { 20 } else { 21 }))
+            }
+        };
+        if f.len() <= cig.max(idc) {
+            bail!("a SEDEF row shorter than the first one: {l}");
+        }
+        let (c1, s1, e1, c2, s2, e2, minus) = (f[0], int(f[1])?, int(f[2])?, f[3], int(f[4])?, int(f[5])?, f[8] != f[9]);
+        let (ka, kb) = (inside(c1, s1, e1), inside(c2, s2, e2));
+        let mut blocks: Option<Vec<(i64, i64, i64)>> = None;
+        for &a in &ka {
+            let mut proj: Option<Vec<Iv>> = None;
+            for &b in kb.iter().filter(|b| b.0 == a.0 && **b != a) {
+                if blocks.is_none() {
+                    if prefer.is_none() {
+                        // the file's insert / delete convention, from the first row where the two totals differ
+                        let ops = cigar_ops(f[cig]);
+                        let sum = |k: &[u8]| ops.iter().filter(|o| k.contains(&o.1)).map(|o| o.0).sum::<i64>();
+                        if sum(b"I") != sum(b"D") {
+                            prefer = Some(if sum(b"M=X") + sum(b"D") == e1 - s1 { b'D' } else { b'I' });
+                        }
+                    }
+                    let bl = aligned_blocks(s1, e1, s2, e2, minus, f[cig], prefer.unwrap_or(b'D')).unwrap_or_default();
+                    bad += bl.is_empty() as usize;
+                    blocks = Some(bl);
+                }
+                let (ea, eb) = (&copies[a].2, &copies[b].2);
+                let pr = proj.get_or_insert_with(|| project(blocks.as_ref().unwrap(), minus, ea));
+                let len = |e: &[Iv]| e.iter().map(|x| x.1 - x.0).sum::<i64>();
+                if len(ea).min(len(eb)) == 0 {
+                    bail!("a copy without exon bases: {a:?} or {b:?}");
+                }
+                let corr = pr.iter().map(|&(p, q)| ov(eb, p, q)).sum::<i64>() as f64 / len(ea).min(len(eb)) as f64;
+                let held = holds(ea, s1, e1) && holds(eb, s2, e2);
+                let r = res.entry(if a < b { (a, b) } else { (b, a) }).or_insert(SdRow { held: false, corr: 0.0, identity: 0.0, core: false });
+                r.held |= held;
+                r.corr = r.corr.max(corr);
+                if held && corr >= CORR_MIN {
+                    r.core = true;
+                    r.identity = r.identity.max(f[idc].trim().parse().with_context(|| format!("identity column is not a number: {}", f[idc]))?);
+                }
+            }
+        }
+    }
+    Ok((res, bad))
+}
+
+/// The whole text is NUMBER + operation, once or more (the script's (\d+[MID=X])+$ from the start).
+fn whole_cigar(c: &str) -> bool {
+    let b = c.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let j = i + b[i..].iter().take_while(|x| x.is_ascii_digit()).count();
+        if j == i || j == b.len() || !b"MID=X".contains(&b[j]) {
+            return false;
+        }
+        i = j + 1;
+    }
+    !b.is_empty()
+}
+
+fn sd_core(copies_path: &str, sedef: &str, out: &str) -> Result<()> {
+    let text = std::fs::read_to_string(copies_path).with_context(|| format!("read {copies_path}"))?;
+    let mut lines = text.split('\n');
+    let head: Vec<&str> = lines.next().unwrap_or("").split('\t').collect();
+    let col = |n: &str| head.iter().position(|c| *c == n).with_context(|| format!("{copies_path} has no column {n}"));
+    let (exons, family, idx, tid, chrom) = (col("exons")?, col("family_id")?, col("copy_idx")?, col("tid")?, col("chrom")?);
+    let mut copies: HashMap<CopyKey, (String, String, Vec<Iv>)> = HashMap::new();
+    for l in lines.filter(|l| !l.is_empty()) {
+        let p: Vec<&str> = l.split('\t').collect();
+        if p.len() <= [exons, family, idx, tid, chrom].into_iter().max().unwrap() {
+            bail!("{copies_path}: a short row: {l}");
+        }
+        let mut ex = Vec::new();
+        for b in p[exons].split(',').filter(|b| !b.is_empty()) {
+            let (s, e) = b.split_once('-').with_context(|| format!("{copies_path}: not START-END: {b}"))?;
+            ex.push((int(s)?, int(e)?));
+        }
+        ex.sort_unstable();
+        let mut m: Vec<Iv> = Vec::new();
+        for (s, e) in ex {
+            match m.last_mut() {
+                Some(l) if s <= l.1 => l.1 = l.1.max(e),
+                _ => m.push((s, e)),
+            }
+        }
+        if !m.is_empty() {
+            copies.insert((p[family].to_string(), p[idx].to_string()), (p[tid].to_string(), p[chrom].to_string(), m));
+        }
+    }
+    let mut rows = Vec::new();
+    each_line(sedef, false, |l, _| {
+        rows.push(l.to_string());
+        Ok(())
+    })?;
+    let (res, bad) = sd_label(&copies, rows.into_iter())?;
+    let mut keys: Vec<&(&CopyKey, &CopyKey)> = res.keys().collect();
+    keys.sort_unstable();
+    let mut w = BufWriter::new(std::fs::File::create(out).with_context(|| format!("create {out}"))?);
+    w.write_all(b"family_id\tcopy_a\tcopy_b\ttid_a\ttid_b\tsd_span_held\tsd_exon_corr\tsd_core\tsd_core_identity\n")?;
+    for k in keys {
+        let (r, (a, b)) = (&res[k], k);
+        writeln!(w, "{}\t{}\t{}\t{}\t{}\t{}\t{:.3}\t{}\t{}", a.0, a.1, b.1, copies[*a].0, copies[*b].0, r.held as u8, r.corr, r.core as u8, if r.core { pyfloat(r.identity) } else { "NA".to_string() })?;
+    }
+    w.flush()?;
+    println!(
+        "sd_core pairs {} in {} families, of {} family copy pairs sharing a SEDEF pair (unusable CIGARs {bad})",
+        res.values().filter(|r| r.core).count(),
+        res.iter().filter(|(_, r)| r.core).map(|(k, _)| &k.0 .0).collect::<HashSet<_>>().len(),
+        res.len()
+    );
+    Ok(())
+}
+
+type Pairs = HashMap<(String, String), (f64, f64)>;
+
+/// copy_label.pairs: PAF lines -> {(a, b) sorted: (coverage of the shorter sequence, identity)} over every record of the pair.
+fn paf_pairs<'a>(lines: impl Iterator<Item = &'a str>, key: impl Fn(&'a str) -> Option<&'a str>) -> Result<Pairs> {
+    let mut recs: HashMap<(&str, &str), Vec<(Iv, i64, i64)>> = HashMap::new();
+    let mut len: HashMap<&str, i64> = HashMap::new();
+    for l in lines {
+        let f: Vec<&str> = l.splitn(12, '\t').collect(); // the 11 fixed columns; the CIGAR is not split
+        if f.len() < 11 {
+            bail!("a PAF line with fewer than 11 columns: {l}");
+        }
+        let (Some(a), Some(b)) = (key(f[0]), key(f[5])) else { continue };
+        if a == b {
+            continue;
+        }
+        let n = |i: usize| int(f[i]);
+        len.insert(a, n(1)?);
+        len.insert(b, n(6)?);
+        let span = if n(1)? <= n(6)? { (n(2)?, n(3)?) } else { (n(7)?, n(8)?) };
+        recs.entry(if a <= b { (a, b) } else { (b, a) }).or_default().push((span, n(9)?, n(10)?));
+    }
+    let mut out = Pairs::new();
+    for (k, r) in recs {
+        let mut iv: Vec<Iv> = r.iter().map(|x| x.0).collect();
+        iv.sort_unstable();
+        let (mut c, mut end) = (0, -1);
+        for (s, e) in iv {
+            if e > end {
+                c += e - s.max(end);
+                end = e;
+            }
+        }
+        let (m, a) = (r.iter().map(|x| x.1).sum::<i64>(), r.iter().map(|x| x.2).sum::<i64>());
+        out.insert((k.0.to_string(), k.1.to_string()), ((c as f64 / len[k.0].min(len[k.1]) as f64).min(1.0), m as f64 / a.max(1) as f64));
+    }
+    Ok(out)
+}
+
+/// A locus's extra representatives are GENE.pK: the name without that ending.
+fn locus_base(g: &str) -> &str {
+    match g.rfind(".p") {
+        Some(i) if g.len() > i + 2 && g[i + 2..].bytes().all(|c| c.is_ascii_digit()) => &g[..i],
+        _ => g,
+    }
+}
+
+type Label = (&'static str, String, (f64, f64), (f64, f64));
+/// copy_label.label: members (gene, family) -> {gene: (label, partner, locus (cover, identity), transcript (cover, identity))}
+fn copy_labels(members: &IndexMap<String, String>, g: &Pairs, t: &Pairs, cover: f64, identity: f64) -> HashMap<String, Label> {
+    let mut fam: HashMap<&str, Vec<&str>> = HashMap::new();
+    members.iter().for_each(|(m, f)| fam.entry(f).or_default().push(m));
+    let like = |v: (f64, f64)| v.0 >= cover && v.1 >= identity;
+    let mut out = HashMap::new();
+    for m in fam.values() {
+        for &x in m {
+            let best = |d: &Pairs| {
+                let mut b: Option<((f64, f64), &str)> = None; // alike first, then cover x identity, then the name
+                for &o in m.iter().filter(|o| locus_base(o) != locus_base(x)) {
+                    let v = d.get(&if x <= o { (x.to_string(), o.to_string()) } else { (o.to_string(), x.to_string()) }).copied().unwrap_or((0.0, 0.0));
+                    if b.map_or(true, |(bv, bo)| (like(v), v.0 * v.1, o) > (like(bv), bv.0 * bv.1, bo)) {
+                        b = Some((v, o));
+                    }
+                }
+                b.unwrap_or(((0.0, 0.0), "."))
+            };
+            let (bg, bt) = (best(g), best(t));
+            let (lg, lt) = (like(bg.0), like(bt.0));
+            let label = if lg { if lt { "copy" } else { "copy_locus" } } else if lt { "copy_transcript" } else { "member" };
+            out.insert(x.to_string(), (label, (if lg { bg.1 } else if lt { bt.1 } else { "." }).to_string(), bg.0, bt.0));
+        }
+    }
+    out
+}
+
+/// Python's str() of a float, for the values a bar takes (0.8, 0.9, 1.0).
+fn pyfloat(x: f64) -> String {
+    if x.fract() == 0.0 && x.abs() < 1e16 { format!("{x:.1}") } else { format!("{x}") }
+}
+
+fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize) -> Result<()> {
+    let table = std::fs::read_to_string(format!("{p}.fam.copies.tsv")).with_context(|| format!("read {p}.fam.copies.tsv"))?;
+    let mut rows = table.split('\n').filter(|l| !l.is_empty() || false).map(|l| l.split('\t').collect::<Vec<&str>>());
+    let head = rows.next().context("an empty copy table")?;
+    let col = |n: &str| head.iter().position(|c| *c == n).with_context(|| format!("{p}.fam.copies.tsv has no column {n}"));
+    let (gene, family, chrom, start, end, idx) = (col("gene_id")?, col("family_id")?, col("chrom")?, col("locus_start")?, col("locus_end")?, col("copy_idx")?);
+    let rows: Vec<Vec<&str>> = rows.collect();
+    let width = [gene, family, chrom, start, end, idx].into_iter().max().unwrap();
+    if let Some(r) = rows.iter().find(|r| r.len() <= width) {
+        bail!("{p}.fam.copies.tsv: a short row: {}", r.join("\t"));
+    }
+    let (mut members, mut span, mut tx): (IndexMap<String, String>, HashMap<String, &str>, HashMap<String, &str>) = (IndexMap::new(), HashMap::new(), HashMap::new());
+    for r in &rows {
+        members.insert(r[gene].to_string(), r[family].to_string());
+        for s in [int(r[start])?, int(r[start])? + 1] {
+            span.entry(format!("{}:{s}-{}", r[chrom], r[end])).or_insert(r[gene]);
+        }
+        tx.insert(format!("{}|{}", r[family], r[idx]), r[gene]);
+    }
+    // minimap2 runs while the loci PAF (100 MB and more) is read
+    let fa = format!("{p}.fam.copies.fa");
+    let mm = std::process::Command::new("minimap2")
+        .args(["-x", "asm20", "-c", "-X", "--eqx", "-t", &threads.to_string(), &fa, &fa])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .context("start minimap2")?;
+    let mm = std::thread::spawn(move || mm.wait_with_output());
+    let gated = format!("{p}.fam.loci.gated.paf");
+    let loci_paf = if std::path::Path::new(&gated).exists() { std::fs::read_to_string(&gated).with_context(|| format!("read {gated}"))? } else { String::new() };
+    let g = paf_pairs(loci_paf.lines(), |n| span.get(n).copied());
+    let mm = mm.join().expect("the minimap2 thread").context("wait for minimap2")?;
+    let g = g?;
+    if !mm.status.success() {
+        let e = String::from_utf8_lossy(&mm.stderr);
+        eprintln!("copy_label: minimap2 failed: {}", &e[e.len().saturating_sub(300)..]);
+        std::process::exit(1);
+    }
+    let tx_paf = String::from_utf8(mm.stdout).context("minimap2 output is not UTF-8")?;
+    let t = paf_pairs(tx_paf.lines(), |n| {
+        let mut it = n.splitn(3, '|');
+        let (a, b) = (it.next()?, it.next());
+        tx.get(&match b { Some(b) => format!("{a}|{b}"), None => a.to_string() }).copied()
+    })?;
+    let labels = copy_labels(&members, &g, &t, cover, identity);
+    let tmp = format!("{out}.tmp");
+    let mut w = BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("create {tmp}"))?);
+    w.write_all(b"gene_id\tfamily_id\tcopy_label\tpartner\tlocus_cover\tlocus_identity\ttranscript_cover\ttranscript_identity\n")?;
+    for r in &rows {
+        let (l, o, a, b) = &labels[r[gene]];
+        writeln!(w, "{}\t{}\t{l}\t{o}\t{:.3}\t{:.4}\t{:.3}\t{:.4}", r[gene], members[r[gene]], a.0, a.1, b.0, b.1)?;
+    }
+    w.flush()?;
+    drop(w);
+    std::fs::rename(&tmp, out)?;
+    let n = |k: &str| labels.values().filter(|v| v.0 == k).count();
+    println!(
+        "copy_label: {} members of {} families: copy {}, copy_locus {}, copy_transcript {}, member {} (a partner covering >= {} of the shorter at identity >= {}){} -> {out}",
+        labels.len(),
+        members.values().collect::<HashSet<_>>().len(),
+        n("copy"),
+        n("copy_locus"),
+        n("copy_transcript"),
+        n("member"),
+        pyfloat(cover),
+        pyfloat(identity),
+        if g.is_empty() { "; no locus alignments found, transcript evidence only" } else { "" },
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -625,6 +1144,69 @@ mod tests {
         fs::write(&g, format!("c\tx\ttranscript\t100\t1249\t.\t+\t.\tgene_id \"L\";\n{}{}", (0..3).map(|i| ex(100, 199, "L", "exon", &i.to_string())).collect::<String>(), ex(1000, 1249, "L", "exon", "1"))).unwrap();
         fs::write(&a, an(&[("A", 100, 199), ("B", 1000, 1249)])).unwrap();
         assert_eq!(locus_names(&g, &a).unwrap(), IndexMap::from([("L".to_string(), "B".to_string())]));
+    }
+
+    /// The cases of `tools/locus_reps.py --selftest`: host gene H with a nested gene N in its intron and a readthrough R.
+    #[test]
+    fn locus_representatives_follow_the_script() {
+        let mk = |v: &[(&str, &[Iv], f64)]| v.iter().map(|(t, e, r)| (t.to_string(), (e.to_vec(), *r))).collect::<Tx>();
+        let mut tx = mk(&[("H1", &[(0, 100), (900, 1000)], 9.0), ("H2", &[(0, 100), (850, 1000)], 3.0), ("N1", &[(400, 500)], 4.0), ("R", &[(0, 100), (400, 500), (900, 1000)], 20.0), ("N0", &[(420, 480)], 1.0)]);
+        assert_eq!(reps(&tx).unwrap(), ["R"]); // the readthrough overlaps both: one representative
+        tx.shift_remove("R");
+        assert_eq!(reps(&tx).unwrap(), ["H1", "N1"]); // the nested gene gets its own; 1-read N0 is never one
+        assert_eq!(rep_groups(&tx, false).unwrap().0, [vec!["H1", "H2"], vec!["N0", "N1"]]);
+        tx.insert("R2".to_string(), (vec![(50, 100), (400, 450)], 1.0));
+        assert_eq!(rep_groups(&tx, false).unwrap().0[0], ["H1", "H2", "R2"]); // R2 joins H's group
+        assert_eq!(rep_groups(&tx, true).unwrap(), (vec![vec!["H1", "H2"], vec!["N0", "N1"]], vec!["R2"]));
+    }
+
+    /// The cases of `bench/denovo_eval/sdcore.py --selftest`.
+    #[test]
+    fn sd_core_follows_the_script() {
+        let k = |f: &str, i: &str| (f.to_string(), i.to_string());
+        let cop: HashMap<CopyKey, (String, String, Vec<Iv>)> = [
+            (k("F", "0"), ("a".to_string(), "c1".to_string(), vec![(100, 200), (300, 400)])),
+            (k("F", "1"), ("b".to_string(), "c2".to_string(), vec![(1100, 1200), (1300, 1400)])),
+            (k("F", "2"), ("c".to_string(), "c2".to_string(), vec![(1500, 1600)])),
+            (k("G", "0"), ("d".to_string(), "c2".to_string(), vec![(1100, 1200)])),
+        ]
+        .into_iter()
+        .collect();
+        let row = |s1: i64, e1: i64, s2: i64, e2: i64, cg: &str| {
+            let mut f: Vec<String> = ["c1", &s1.to_string(), &e1.to_string(), "c2", &s2.to_string(), &e2.to_string(), "S", "1", "+", "+"].iter().map(|x| x.to_string()).collect();
+            f.extend(vec!["x".to_string(); 10]);
+            f.push("0.99".to_string());
+            f.extend(vec!["x".to_string(); 11]);
+            f.extend([cg.to_string(), "0.9".to_string()]);
+            f.join("\t")
+        };
+        let (f0, f1, f2, g0) = (k("F", "0"), k("F", "1"), k("F", "2"), k("G", "0"));
+        let (res, bad) = sd_label(&cop, [row(0, 700, 1000, 1700, "700M")].into_iter()).unwrap();
+        let r = &res[&(&f0, &f1)];
+        assert!(bad == 0 && r.held && r.corr == 1.0 && r.identity == 0.99 && r.core); // counterpart: held and exon-matched
+        let r = &res[&(&f0, &f2)];
+        assert!(r.corr == 0.0 && r.identity == 0.0 && !r.core && !res.contains_key(&(&f0, &g0))); // same SD, other position; other family
+        let (res, _) = sd_label(&cop, [row(0, 700, 1040, 1740, "700M")].into_iter()).unwrap(); // shifted 40 bp: 60 of 100 exon bases match
+        assert_eq!(res[&(&f0, &f1)].corr, 0.6);
+        assert!(whole_cigar("12M3I4=") && !whole_cigar("12M3") && !whole_cigar("0.99") && !whole_cigar(""));
+        assert_eq!(aligned_blocks(0, 10, 100, 108, true, "4M2D4M", b'D'), Some(vec![(0, 4, 107), (6, 10, 103)]));
+    }
+
+    /// The cases of `tools/copy_label.py --selftest`.
+    #[test]
+    fn copy_labels_follow_the_script() {
+        let paf = |q: &str, ql: i64, qs: i64, qe: i64, t: &str, tl: i64, ts: i64, te: i64, m: i64, a: i64| format!("{q}\t{ql}\t{qs}\t{qe}\t+\t{t}\t{tl}\t{ts}\t{te}\t{m}\t{a}\t60");
+        let lines = [paf("A", 1000, 0, 500, "B", 2000, 0, 500, 495, 500), paf("A", 1000, 400, 1000, "B", 2000, 900, 1500, 590, 600), paf("C", 300, 0, 100, "A", 1000, 0, 100, 99, 100)];
+        let g = paf_pairs(lines.iter().map(String::as_str), Some).unwrap();
+        let k = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(g[&k("A", "B")], (1.0, 1085.0 / 1100.0)); // overlapping pieces counted once
+        assert!((g[&k("A", "C")].0 - 100.0 / 300.0).abs() < 1e-9); // the shorter is the base
+        let mem: IndexMap<String, String> = ["A", "B", "C", "D", "E.p1", "E.p2"].iter().map(|x| (x.to_string(), "f".to_string())).collect();
+        let t: Pairs = [(k("A", "B"), (0.9, 0.95)), (k("C", "D"), (0.95, 0.99)), (k("E.p1", "E.p2"), (1.0, 1.0))].into_iter().collect();
+        let l = copy_labels(&mem, &g, &t, 0.8, 0.90);
+        assert!(l["A"].0 == "copy" && l["A"].1 == "B" && l["B"].0 == "copy" && l["C"].0 == "copy_transcript" && l["C"].1 == "D" && l["E.p1"].0 == "member"); // pieces of one locus are not partners
+        assert!(copy_labels(&mem, &g, &Pairs::new(), 0.8, 0.90)["A"].0 == "copy_locus" && copy_labels(&mem, &g, &t, 0.8, 0.99)["A"].0 == "member");
+        assert_eq!((locus_base("G.p12"), locus_base("G.p"), locus_base("G.px"), pyfloat(0.9), pyfloat(1.0)), ("G", "G.p", "G.px", "0.9".to_string(), "1.0".to_string()));
     }
 
     #[test]
