@@ -23,6 +23,7 @@ from scipy import special, stats
 
 MIN_TX, MIN_TX_LIBS, MIN_GENE, FDR, MIN_DIFF = 5, 2, 10, 0.05, 0.1
 MIN_PLAIN, FALLBACK_FDR = 10, 0.01     # row 2342: the zero-call warning and rule F
+AUTO_SHARE = 0.01                      # row 2349, rule A: plain FDR when this share of the units passes it
 
 
 def read_table(path, samples=None):
@@ -190,8 +191,22 @@ def decide(h, rows):
     return cur, warn, ([r for r in rows if float(r[r_]) <= FALLBACK_FDR and big(r)] if warn else cur), len(plain)
 
 
+def decide_auto(h, rows):
+    """rule A (row 2349, a candidate, not what the result file's reader is told): -> (calls, plain FDR used?). When the
+    empirical step ran and >= AUTO_SHARE of the tested units pass plain FDR with a large enough difference, the calls are
+    plain FDR's; otherwise the current test's."""
+    d, e, r_ = h.index("usage_diff"), h.index("empirical_FDR"), h.index("regular_FDR")
+    plain = [r for r in rows if float(r[r_]) <= FDR and abs(float(r[d])) >= MIN_DIFF]
+    emp = any(r[e] != "nan" for r in rows)
+    return (plain, True) if emp and len(plain) >= AUTO_SHARE * len(rows) else (decide(h, rows)[0], False)
+
+
 def calls(args):
     h, rows = load_result(args.result)
+    if args.fdr_col == "auto":
+        c, sw = decide_auto(h, rows)
+        print(f"{args.result}: tests {len(rows)}, rule A {'plain FDR' if sw else 'current test'}, calls {len(c)} = {len(c) / max(len(rows), 1):.5f}, genes with a call {len({r[1] for r in c})}")
+        return
     if args.fdr_col == "fallback":
         cur, warn, f, plain = decide(h, rows)
         print(f"{args.result}: tests {len(rows)}, current test {len(cur)} calls, plain FDR {plain}, warning {'yes' if warn else 'no'}, rule F calls {len(f)} = {len(f) / max(len(rows), 1):.5f}, genes with a call {len({r[1] for r in f})}")
@@ -219,6 +234,8 @@ def self_check():
     assert not cur and warn and plain == 12 and len(f) == 4                       # collapsed: rule F keeps plain FDR <= 0.01
     rows[0][3] = "0.01"; cur, warn, f, _ = decide(h, rows)
     assert len(cur) == 1 and not warn and f == cur                                # one call left: no warning, the calls are the current test's
+    assert decide_auto(h, rows) == (rows[:12], True)                              # 12 of 40 pass plain FDR: rule A reports plain FDR
+    assert decide_auto(h, rows + [[f"u{i}", "g", "0.5", "0.9", "0.3"] for i in range(2000)]) == (cur, False)
 
 
 if __name__ == "__main__":

@@ -271,6 +271,9 @@ def copytable(a):
         for (u, g), v in sorted(U.items(), key=lambda kv: (kv[0][1], kv[0][0])): w.write(f"{u}\t{g}\t" + "\t".join(f"{x:g}" for x in v) + "\n")
 
 
+ONE_INDIVIDUAL = 0.80
+
+
 def haptable(a):
     """OUT.tsv [--gtf GTF] NAME=PREFIX ...   (row 2343) PREFIX.hap.{sites,usage,genes,junctions}.tsv of `hap_phase.py report --extra`,
     one per library. A gene's haplotypes are matched to the first library's by the alleles at shared phased sites
@@ -281,7 +284,17 @@ def haptable(a):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "o2_families")); import hap_compare as H
     I = sites(gtf_tx(a[a.index("--gtf") + 1]))[0] if "--gtf" in a else {}
     libs = [x.split("=") for x in a[1:] if "=" in x]; names = [n for n, _ in libs]; L = {n: H.load(p) for n, p in libs}
-    two = set.intersection(*(L[n][1] for n in names)); flips = {}
+    two = set.intersection(*(L[n][1] for n in names)); flips = {}; low = []
+    for n in names[1:]:                                          # row 2350: do the libraries look like one individual?
+        st = [H.match(L[names[0]][0][g], L[n][0][g]) for g in L[names[0]][1] & L[n][1]]
+        m = [x for x in st if x[0] in ("same", "swapped")]; sh = len(m) / max(len(st), 1)
+        print(f"haptable: {n} against {names[0]}: {len(m)} of {len(st)} genes phased in both share a phased site = {sh:.3f} (on one site only {sum(x[1] == 1 for x in m)})")
+        if st and sh < ONE_INDIVIDUAL: low.append(f"{n} ({sh:.2f})")
+    if os.path.exists(a[0] + ".warning"): os.remove(a[0] + ".warning")
+    if low:
+        msg = (f"WARNING: {', '.join(low)} share(s) a phased site with {names[0]} in fewer than {ONE_INDIVIDUAL} of the genes both phase. Libraries of one individual "
+               "reach 0.92 or more (register rows 2343, 2350). Haplotypes of different people cannot be matched: do not read this table per haplotype.")
+        print(msg); open(a[0] + ".warning", "w").write(msg + "\n")
     for g in sorted(two):
         fl = {names[0]: False}
         for n in names[1:]:
@@ -390,10 +403,11 @@ def score(a):
         name, path = m.split("="); col = None
         if ":" in path: path, col = path.rsplit(":", 1)
         lines = open(path).read().splitlines(); h = lines[0].split("\t"); called, tested = set(), set()
-        if col == "fallback":                                    # row 2342: rule F of usage_test.decide
+        if col in ("fallback", "auto"):                          # rows 2342 / 2349: rule F, rule A of usage_test
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import usage_test
             cur, warn, f_, _ = usage_test.decide(h, [l.split("\t") for l in lines[1:]])
-            called = {r[1].split("|")[0] for r in f_}; name += " [warning]" if warn else ""; col = "regular_FDR"; lines = lines[:1] + [l for l in lines[1:] if 0]
+            if col == "auto": f_, warn = usage_test.decide_auto(h, [l.split("\t") for l in lines[1:]])
+            called = {r[1].split("|")[0] for r in f_}; name += (" [plain]" if col == "auto" else " [warning]") if warn else ""; col = "regular_FDR"; lines = lines[:1] + [l for l in lines[1:] if 0]
             tested = {l.split("\t")[1].split("|")[0] for l in open(path).read().splitlines()[1:]}
         for l in lines[1:]:
             f = l.split("\t"); g = f[1].split("|")[0]; tested.add(g)

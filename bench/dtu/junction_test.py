@@ -57,7 +57,7 @@ def main():
     groups = [[x.split("=") for x in g.split(",")] for g in (a.a, a.b)]
     libs = [[{k: v[COL[a.col]] for k, v in load_introns(p).items()} for _, p in g] for g in groups]
     flat = [d for g in libs for d in g]
-    allk = set().union(*flat)
+    allk = sorted(set().union(*flat))     # sorted: the same row order every run (row 2351)
     sites = site_index(allk)
     gene = gtf_intron_genes(a.gtf)
     # the dump's coordinates against the GTF's: take whichever convention matches more introns

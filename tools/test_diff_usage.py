@@ -32,7 +32,11 @@ def test_planted_switches(tmp_path):
     design = tmp_path / "design.tsv"
     design.write_text("sample condition\n" + "".join(f"{s} {'ctrl' if s[0] == 'a' else 'treated'}\n" for s in LIBS))
     diff_usage.main([str(tmp_path / "x"), str(design), str(tmp_path / "out")])
-    lines = (tmp_path / "out" / "transcripts.treated_vs_ctrl.tsv").read_text().splitlines()
+    diff_usage.main([str(tmp_path / "x"), str(design), str(tmp_path / "quiet"), "--no-warn"])
+    res = "transcripts.treated_vs_ctrl.tsv"                # the warning (default) changes no table and is silent when calls exist
+    assert (tmp_path / "out" / res).read_bytes() == (tmp_path / "quiet" / res).read_bytes()
+    assert not (tmp_path / "out" / (res + ".warning")).exists()
+    lines = (tmp_path / "out" / res).read_text().splitlines()
     h = lines[0].split("\t"); rows = [l.split("\t") for l in lines[1:]]
     called = {r[0] for r in rows if float(r[h.index("empirical_FDR")]) <= 0.05 and abs(float(r[h.index("usage_diff")])) >= 0.1}
     assert len(called & set(truth)) >= 0.8 * len(truth), (len(called & set(truth)), len(truth))

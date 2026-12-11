@@ -157,6 +157,13 @@ contrast needs at least three libraries in total. Written to `run/all/usage/`:
 - The test is the model of satuRn (quasi-binomial per transcript, variance shrunk across transcripts), written out in
   `bench/dtu/usage_test.py`; it returns the package's numbers (row 2308). `empirical_FDR` is filled from 500 tests on.
 - The junction level does not depend on the transcript models being right: it is counted from the reads.
+- **A warning instead of silence.** When the transcript test leaves no call while ten or more transcripts pass plain
+  FDR, the log says so and `transcripts.B_vs_A.tsv.warning` is written (`--no-warn` turns it off). It means: read the
+  `regular_FDR` column before concluding there is no switch. It is not a call; it also appeared on one comparison of
+  replicates (rows 2342, 2349).
+- **Per haplotype (opt-in, one individual only).** `--haplotypes` phases each library, matches the two haplotypes
+  across libraries and tests junction usage per haplotype -> `haplotypes.B_vs_A.tsv`. It warns when the libraries do
+  not look like one individual; across different people the result has no meaning (rows 2343, 2350).
 
 ### 4.3 The standard packages on the same table
 
@@ -186,8 +193,8 @@ lists are the libraries of condition A and of condition B. On the bundled exampl
 - Not there: covariates and paired designs in the own test (the R packages take them), more than two conditions in
   one fit, plots.
 
-- **Planted switches with known truth** (rows 2337-2344): which unit and test to use, the test's zero-call hole and
-  its `--warn`, per-haplotype units (`--haplotypes`, one individual): the appendix, "Which unit and which test".
+- **Planted switches with known truth** (rows 2337-2351): which unit and test to use, the test's zero-call hole and
+  its warning, per-haplotype units (`--haplotypes`, one individual): the appendix, "Which unit and which test".
 
 Details and numbers: the appendix at the end of this page.
 
@@ -290,21 +297,25 @@ Not there: covariates or paired designs in the own test (the packages take a des
 group only), a gene-level summary beyond "genes with a call", plots, leafcutter's input format, more than two
 conditions in one fit (each contrast uses the libraries of its two conditions).
 
-**Which unit and which test (rows 2337-2344, 2026-12-11; a recommendation, no default was changed).** Use the
+**Which unit and which test (rows 2337-2351, 2026-12-11; a recommendation, no default was changed).** Use the
 transcript table with the front-end's own test (satuRn's model with its empirical-null step): on planted switches
 transcripts found more than junction sites or the branch points of the locus graph under every test, and this test
-stayed clean on planted null genes and on real replicate splits (recall 0.20-0.36 at three libraries a side, 0.01-0.15
-at two; false share at most 0.045). Its hole: when many units truly differ the empirical step returns few or no
-calls (none in 4 of 12 fresh planted cases). `--warn` (opt-in) says so in the log and in `RESULT.tsv.warning` when no
+made no call on any real replicate split or swapped-label contrast and few false calls on planted null genes
+(18 fresh planted sets: recall 0.12-0.74 at three libraries a side, 0-0.15 at two; false share at most 0.085, above
+0.05 on two sets). Its hole: when many units truly differ the empirical step returns few or no
+calls (none in 4 of 12 fresh planted cases). The front-end says so in the log and in `RESULT.tsv.warning` when no
 call is left while ten or more units pass plain FDR; then read `regular_FDR`. The warning is a pointer, not a result:
 it also fired on one real replicate split. A fixed fallback (plain FDR at 0.01 in that case) was tested and is not
 offered: it stayed clean but recovered a fraction of what plain FDR 0.05 finds and nothing in one case (row 2342).
+Switching to plain FDR automatically when 1 % of the units pass it is not offered either: it recovered the losses but
+its false share went above 0.05 on a third of the fresh cases (row 2349). Plain FDR is a column to read, not a call.
 Add the junction table when the event matters more than the isoform. Comparing the two conditions' graphs edge by
 edge is not usable on real libraries. For copies of a family the transcript table gives better counts than the
 family graph. When all libraries come from ONE individual, `--haplotypes` (opt-in) tests junction usage per phased
 haplotype: it found 0.14-0.16 of switches carried by one haplotype where the transcript table found none, stayed
 quiet on replicate splits and swapped labels, and matched haplotypes across libraries without error on planted reads
-(row 2343); across different people the matching is not meaningful. Between species, matching junctions on an
+(row 2343); across different people the matching is not meaningful, and the table step warns when the libraries do
+not look like one individual (row 2350). Between species, matching junctions on an
 ortholog graph and lifting them with sequence windows gave the same intron for all 21,409 junctions scored by both
 (row 2344): no graph is needed for single-copy genes.
 
@@ -361,11 +372,11 @@ between replicates of one condition (the check the plain-FDR rule of row 2308 fa
 The front-end changed no number: 69,509 junction units, 2,536 / 43 rMATS calls, 16,956 units in the usage test, as in
 rows 2309 and 2323; junction dumps byte-identical.
 
-### What rows 2337-2344 measured (planted switches with known truth; `bench/dtu/graph_usage.py`)
+### What rows 2337-2351 measured (planted switches with known truth; `bench/dtu/graph_usage.py`)
 Six libraries, three a side, drawn from one mapped pool of planted reads on the pooled ENCODE assembly; 300 of 1,500
 genes switched; a gene is called when one of its units is. Details and bars: `PREREG_graph_usage_2026-12-10.md`,
 `PREREG_usage_followup_2026-12-11.md`,
-`PREREG_usage_candidates_2026-12-11.md` (local notes, not in the repository).
+`PREREG_usage_candidates_2026-12-11.md`, `PREREG_usage_autonull_2026-12-11.md` (local notes, not in the repository).
 
 | Row | Question | Result |
 |---|---|---|
@@ -376,6 +387,9 @@ genes switched; a gene is called when one of its units is. Details and bars: `PR
 | 2342 | A warning and a fallback for the test's zero-call hole | Six fresh sets (5 / 20 / 33 % of genes switched, two designs), 3 v 3 and 2 v 2. The current test makes no call in 4 of 12 cases. Fallback (plain FDR 0.01 when that happens): false share <= 0.045, real nulls <= 0.0017, but recall 0.11-0.63 against 0.32-0.93 for plain FDR 0.05, and none in one case: not offered. Warning: `--warn` |
 | 2343 | Per-haplotype units from the front-end (`--haplotypes`) | A switch on one haplotype, gene total moving 2/3 -> 1/2: per haplotype 0.157 / 0.143 (false share 0.02), transcript table 0.000 / 0.003 with the same test (0.163 / 0.173 against 0.210 / 0.187 under plain FDR). Haplotypes matched across six libraries: all right. WTC11 replicate splits 2 calls of 32,464 tests at most; ENCODE swapped labels 0. One individual only |
 | 2344 | Different genomes: junctions matched on an ortholog graph or lifted by sequence windows | Six ape testis libraries, 211 single-copy ortholog graphs, 30 ordered pairs: same intron for 21,409 of 21,409 junctions, same 835 differential calls; 0.7 % scored by the graph only, 1.0 % by the windows only. One library per species: species and individual are confounded |
+| 2349 | One rule for switching to plain FDR (when >= 1 % of the units pass it) | Six more fresh sets. Recall never below the current test and the five large losses recovered, 0 calls on every real null, but false share above 0.05 in 4 of 12 cases (up to 0.093): not offered. The current test itself reached 0.085 and 0.052 on two of these sets |
+| 2350 | Is `--haplotypes` being run on one individual? | Share of genes phased in both libraries that share a phased site: 0.92-0.999 within an individual (WTC11, each ENCODE donor, planted), 0.50-0.54 across the two donors. Below 0.80 the table step prints a WARNING and writes `.warning`. Front-end end to end on three whole WTC11 libraries: 0 calls of 32,274 tests |
+| 2351 | Junction table row order | Was different every run (and the gene label of an intron shared by two genes with it: 9 of 69,509 rows). Now fixed: two runs byte-identical; all other columns unchanged |
 
 The empirical-null step made no call at all on three of the planted sets where a large share of the units differed
 (rows 2339 and 2340), with the true counts as input too. On the gene set it was a cliff at the threshold (smallest
