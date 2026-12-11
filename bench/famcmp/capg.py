@@ -242,6 +242,14 @@ def stage_work(job):
 def stage(gtf, bam, fa, out, thr, check_only, ends=False, ends_out=None):
     # ends_out (speed audit 2026-12-07): the early ends too, from the same pass over the BAM, written first (a library the
     # cap check refuses still gets them); the result equals a separate --ends run
+    # the Rust binary does this stage when it is found (`bam_tables cap-stage`, src/bam_tables.rs: same files and messages,
+    # register 2367; $RUSTLE_BAM_TABLES_BIN, else on PATH; RUSTLE_CAPSTAGE_PYTHON=1 or a failed run = the script below)
+    import os, shutil, subprocess
+    exe = None if os.environ.get('RUSTLE_CAPSTAGE_PYTHON') == '1' else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
+    if exe:
+        rc = subprocess.run([exe, 'cap-stage', gtf, bam, fa, out, str(thr)] + ['--check-only'] * bool(check_only) + ['--ends'] * bool(ends) + (['--ends-out', ends_out] if ends_out else [])).returncode
+        if rc == 0: return
+        if rc == 3: sys.exit(1)      # refused by the cap self-check: the binary has said so
     import pysam, re
     ex = collections.defaultdict(list)
     for l in open(gtf):

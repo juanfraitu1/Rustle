@@ -1,6 +1,7 @@
 //! Rust versions of the BAM passes of stage o2, tables the same as the scripts' (the scripts stay the readable reference):
 //!   bam_tables tie-table ASSEMBLY.gtf BAM AS_TABLE OUT.tsv.gz [--threads N]      = tools/tie_table.py
 //!   bam_tables end-choice IN.gtf BAM OUT.gtf [0|3|5|both] [THREADS] [GENOME.fa]   = tools/end_choice.py
+//!   bam_tables cap-stage GTF BAM FASTA OUT.gtf [THREADS] [--check-only] [--ends] [--ends-out GTF]   = bench/famcmp/capg.py stage
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
 //! bytes differ (another gzip writer), so compare with zcat.
 //! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
@@ -19,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 
 #[derive(Parser)]
-#[command(name = "bam_tables", about = "The BAM passes of stage o2 (Rust versions of tools/tie_table.py and tools/end_choice.py)")]
+#[command(name = "bam_tables", about = "The BAM passes of stage o2 (Rust versions of tools/tie_table.py, tools/end_choice.py and capg.py stage)")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -35,6 +36,24 @@ enum Cmd {
         out: String,
         #[arg(long, default_value_t = 8)]
         threads: usize,
+    },
+    /// bench/famcmp/capg.py stage: nested starts with a capped read cluster, nested early ends with a polyA signal.
+    CapStage {
+        gtf: String,
+        bam: String,
+        fasta: String,
+        out: String,
+        #[arg(default_value_t = 16)]
+        threads: usize,
+        /// only the self-check of the cap signature, nothing written
+        #[arg(long)]
+        check_only: bool,
+        /// early ends in place of capped starts
+        #[arg(long)]
+        ends: bool,
+        /// the early ends too, from the same pass, into this file (and its .log)
+        #[arg(long)]
+        ends_out: Option<String>,
     },
     /// tools/end_choice.py: each end of a multi-exon transcript moves to the most extended end that enough reads reach.
     EndChoice {
@@ -54,6 +73,7 @@ enum Cmd {
 fn main() -> Result<()> {
     match Cli::parse().cmd {
         Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads),
+        Cmd::CapStage { gtf, bam, fasta, out, threads, check_only, ends, ends_out } => cap_stage(&gtf, &bam, &fasta, &out, threads, check_only, ends, ends_out.as_deref()),
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
     }
 }
@@ -680,6 +700,269 @@ fn end_choice(gtf: &str, bam: &str, out: &str, which: &str, threads: usize, fast
     Ok(())
 }
 
+/// capg.clusters: capped / informative reads per position -> (position, capped, informative) of the capped clusters,
+/// largest first; a cluster = the positions within 10 of the commonest one left (ties: the smaller position).
+fn cap_clusters(cap: &HashMap<i64, u64>, inf: &HashMap<i64, u64>) -> Vec<(i64, u64, u64)> {
+    let mut c: std::collections::BTreeMap<i64, u64> = cap.iter().filter(|x| *x.1 > 0).map(|(p, v)| (*p, *v)).collect();
+    let mut out = Vec::new();
+    while let Some((&m, _)) = c.iter().max_by_key(|(p, v)| (**v, -**p)) {
+        let n: u64 = c.range(m - 10..=m + 10).map(|x| *x.1).sum();
+        let ni: u64 = inf.iter().filter(|(p, _)| (**p - m).abs() <= 10).map(|x| *x.1).sum();
+        c.retain(|p, _| (*p - m).abs() > 10);
+        if n >= 3 && 2 * n >= ni {
+            out.push((m, n, ni));
+        }
+    }
+    out.sort_by_key(|x| std::cmp::Reverse(x.1)); // stable: equal sizes stay in the order found
+    out
+}
+
+/// What the reads of one contig say per intron chain.
+#[derive(Default)]
+struct CapCounts {
+    cnt: HashMap<Vec<Iv>, u64>,
+    end3: HashMap<Vec<Iv>, HashMap<i64, u64>>,
+    inf: HashMap<Vec<Iv>, HashMap<i64, u64>>,
+    cap: HashMap<Vec<Iv>, HashMap<i64, u64>>,
+    /// [first exon, internal exon] x [capped, not capped]: reads starting there, for the self-check
+    chk: [[u64; 2]; 2],
+}
+
+/// Sorted intervals joined where they touch or overlap.
+fn joined(mut iv: Vec<Iv>) -> Vec<Iv> {
+    iv.sort_unstable();
+    let mut out: Vec<Iv> = Vec::new();
+    for (a, b) in iv {
+        match out.last_mut() {
+            Some(l) if a <= l.1 => l.1 = l.1.max(b),
+            _ => out.push((a, b)),
+        }
+    }
+    out
+}
+
+fn in_any(v: &[Iv], p: i64) -> bool {
+    let i = v.partition_point(|x| x.0 <= p);
+    i > 0 && p < v[i - 1].1
+}
+
+/// One model of the assembly per intron chain of a contig: strand, start, end (0-based half-open), gene id.
+type Chains = indexmap::IndexMap<Vec<Iv>, (String, i64, i64, String)>;
+
+#[allow(clippy::too_many_arguments)]
+fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check_only: bool, ends: bool, ends_out: Option<&str>) -> Result<()> {
+    let text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
+    let mut ex: indexmap::IndexMap<(&str, &str, &str, &str), Vec<Iv>> = Default::default();
+    for l in text.split_inclusive('\n') {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() > 8 && f[2] == "exon" {
+            let t = tid_of(f[8]).with_context(|| format!("{gtf}: an exon line without transcript_id: {l}"))?;
+            let g = quoted(f[8], "gene_id \"").with_context(|| format!("{gtf}: an exon line without gene_id: {l}"))?;
+            ex.entry((f[0], f[6], t, g)).or_default().push((int(f[3])? - 1, int(f[4])?));
+        }
+    }
+    let mut chains: indexmap::IndexMap<&str, Chains> = Default::default();
+    for ((c, s, _, g), mut e) in ex {
+        e.sort_unstable();
+        if e.len() > 1 {
+            anyhow::ensure!(matches!(s, "+" | "-"), "{gtf}: a multi-exon transcript of gene {g} without a strand");
+            let ch: Vec<Iv> = e.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+            let d = chains.entry(c).or_default();
+            // the same chain twice: the widest span, strand and gene of the later one, the place of the first
+            let (a, b) = d.get(&ch).map_or((e[0].0, e[e.len() - 1].1), |o| (o.1.min(e[0].0), o.2.max(e[e.len() - 1].1)));
+            d.insert(ch, (s.to_string(), a, b, g.to_string()));
+        }
+    }
+    // both = the capped starts and the early ends from one pass (--ends-out)
+    let (want_cap, want_ends) = (!ends || ends_out.is_some(), ends || ends_out.is_some());
+    let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?;
+    let lengths: HashMap<String, u64> = contigs_of(bam)?.into_iter().collect();
+    let mut names: Vec<&str> = chains.keys().copied().filter(|c| lengths.contains_key(*c)).collect();
+    names.sort_unstable();
+    let contigs: Vec<(String, u64)> = names.iter().map(|c| (c.to_string(), lengths[*c])).collect();
+    // per contig and strand: where a first exon and where an internal exon lies
+    let zones: HashMap<&str, [[Vec<Iv>; 2]; 2]> = names
+        .iter()
+        .map(|c| {
+            let (mut first, mut inner) = ([Vec::new(), Vec::new()], [Vec::new(), Vec::new()]);
+            for (k, (s, ks, ke, _)) in &chains[c] {
+                let i = (s == "-") as usize;
+                first[i].push(if i == 0 { (*ks, k[0].0) } else { (k[k.len() - 1].1, *ke) });
+                inner[i].extend(k.windows(2).map(|w| (w[0].1, w[1].0)));
+            }
+            (*c, [first.map(joined), inner.map(joined)])
+        })
+        .collect();
+    let jobs = windows(&contigs, 5_000_000);
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let parts: Vec<CapCounts> = pool.install(|| {
+        jobs.par_iter()
+            .map(|&(c, lo, hi)| -> Result<CapCounts> {
+                let mut n = CapCounts::default();
+                let zone = &zones[c];
+                // the genome under the window, one base more on each side; a read ending further on asks the file
+                let from = lo.saturating_sub(1) as i64;
+                let seq = if want_cap { fa.fetch(c, from, hi as i64 + 1).with_context(|| format!("{fasta} has no contig {c}"))? } else { Vec::new() };
+                let base = |p: i64| -> Option<u8> {
+                    if p < 0 {
+                        return None;
+                    }
+                    match seq.get((p - from) as usize).filter(|_| p >= from) {
+                        Some(b) => Some(*b),
+                        None => fa.fetch(c, p, p + 1).and_then(|v| v.first().copied()),
+                    }
+                };
+                each_record(bam, c, lo, hi, |rec, start| {
+                    let fl = rec.flags();
+                    if fl.is_secondary() || fl.is_supplementary() {
+                        return Ok(());
+                    }
+                    let (mut p, mut ch) = (start, Vec::new());
+                    let (mut first_op, mut last_op) = (None, None);
+                    for op in rec.cigar().iter() {
+                        let op = op?;
+                        let len = op.len() as i64;
+                        first_op.get_or_insert((op.kind(), op.len()));
+                        last_op = Some((op.kind(), op.len()));
+                        match op.kind() {
+                            Kind::Skip => {
+                                ch.push((p, p + len));
+                                p += len;
+                            }
+                            Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += len,
+                            _ => {}
+                        }
+                    }
+                    if ch.is_empty() {
+                        return Ok(());
+                    }
+                    let rev = fl.is_reverse_complemented();
+                    *n.cnt.entry(ch.clone()).or_default() += 1;
+                    if want_ends {
+                        *n.end3.entry(ch.clone()).or_default().entry(if rev { start } else { p }).or_default() += 1;
+                    }
+                    if !want_cap {
+                        return Ok(());
+                    }
+                    // the read's 5' end: capped = a soft clip of 1-3 bases, all G in the read's sense; uninformative when
+                    // the genome base before it is G (the extra G would align)
+                    let (p5, up) = if rev { (p - 1, base(p).map(|b| b.to_ascii_uppercase() == b'C')) } else { (start, if start > 0 { base(start - 1).map(|b| b.to_ascii_uppercase() == b'G') } else { None }) };
+                    let sq = rec.sequence();
+                    let capped = match if rev { last_op } else { first_op } {
+                        Some((Kind::SoftClip, k)) if (1..=3).contains(&k) && k <= sq.len() => {
+                            if rev { (sq.len() - k..sq.len()).all(|i| sq.get(i) == Some(b'C')) } else { (0..k).all(|i| sq.get(i) == Some(b'G')) }
+                        }
+                        _ => false,
+                    };
+                    if !capped && up == Some(true) {
+                        return Ok(());
+                    }
+                    *n.inf.entry(ch.clone()).or_default().entry(p5).or_default() += 1;
+                    *n.cap.entry(ch).or_default().entry(p5).or_default() += capped as u64;
+                    let (f, i) = (in_any(&zone[0][rev as usize], p5), in_any(&zone[1][rev as usize], p5));
+                    if f != i {
+                        n.chk[i as usize][!capped as usize] += 1;
+                    }
+                    Ok(())
+                })?;
+                Ok(n)
+            })
+            .collect::<Result<_>>()
+    })?;
+    // the windows of a contig added up
+    let mut per: HashMap<&str, CapCounts> = HashMap::new();
+    let mut chk = [[0u64; 2]; 2];
+    for ((c, _, _), part) in jobs.iter().zip(parts) {
+        let all = per.entry(c).or_default();
+        part.cnt.into_iter().for_each(|(k, v)| *all.cnt.entry(k).or_default() += v);
+        for (from, to) in [(part.end3, &mut all.end3), (part.inf, &mut all.inf), (part.cap, &mut all.cap)] {
+            for (k, m) in from {
+                let t = to.entry(k).or_default();
+                m.into_iter().for_each(|(p, v)| *t.entry(p).or_default() += v);
+            }
+        }
+        (0..4).for_each(|i| chk[i / 2][i % 2] += part.chk[i / 2][i % 2]);
+    }
+    // the nested models of one mode
+    let build = |ends: bool| -> Result<Vec<String>> {
+        let mut lines = Vec::new();
+        for c in &names {
+            let (d, empty) = (&chains[c], CapCounts::default());
+            let n = per.get(c).unwrap_or(&empty);
+            let count = |k: &[Iv]| n.cnt.get(k).copied().unwrap_or(0);
+            // a terminal sub-run of an emitted chain that is no model itself and has >= 5 reads; of several parents the
+            // one with the most reads (the later of equals)
+            let mut best: std::collections::BTreeMap<&[Iv], (u64, &(String, i64, i64, String))> = Default::default();
+            for (k, v) in d {
+                for i in 1..k.len() {
+                    let m = if (v.0 == "+") != ends { &k[i..] } else { &k[..i] };
+                    if !d.contains_key(m) && count(m) >= 5 && best.get(m).is_none_or(|b| count(k) >= b.0) {
+                        best.insert(m, (count(k), v));
+                    }
+                }
+            }
+            let mut made = 0usize;
+            for (m, (_, (strand, ks, ke, gid))) in best {
+                let plus = strand == "+";
+                let (at, reads, a, b) = if ends {
+                    // commonest read end (ties to the more extended), peaked, polyA signal upstream, no A-rich run after
+                    let e = &n.end3[m];
+                    let (&pos, &k) = e.iter().max_by_key(|(p, v)| (**v, if plus { **p } else { -**p })).unwrap();
+                    let fetch = |s: i64, t: i64| fa.fetch(c, s, t).with_context(|| format!("{fasta} has no contig {c}"));
+                    let (sig, rich) = polya_context(&fetch, pos, plus)?;
+                    if 2 * e.iter().filter(|(p, _)| (**p - pos).abs() <= 10).map(|x| *x.1).sum::<u64>() < count(m) || !sig || rich {
+                        continue;
+                    }
+                    if plus { (pos, k, *ks, pos) } else { (pos, k, pos, *ke) }
+                } else {
+                    let none = HashMap::new();
+                    let cl = cap_clusters(n.cap.get(m).unwrap_or(&none), n.inf.get(m).unwrap_or(&none));
+                    let Some(&(pos, k, _)) = cl.first() else { continue };
+                    if plus { (pos, k, pos, *ke) } else { (pos, k, *ks, pos + 1) }
+                };
+                if !(a < m[0].0 && b > m[m.len() - 1].1) {
+                    continue;
+                }
+                let (kind, tag) = if ends { ("END", "end_reads") } else { ("CAP", "cap_reads") };
+                let ids = format!("gene_id \"{gid}\"; transcript_id \"{kind}_{c}_{at}_{}_{made}\";", m.len());
+                let mut t = format!("{c}\trustle\ttranscript\t{}\t{b}\t.\t{strand}\t.\t{ids} reads \"{}\"; {tag} \"{reads}\"; {} \"true\";\n", a + 1, count(m), if ends { "earlyend" } else { "capstart" });
+                let starts = std::iter::once(a).chain(m.iter().map(|i| i.1));
+                let stops = m.iter().map(|i| i.0).chain(std::iter::once(b));
+                for (i, (x, y)) in starts.zip(stops).enumerate() {
+                    t += &format!("{c}\trustle\texon\t{}\t{y}\t.\t{strand}\t.\t{ids} exon_number \"{}\";\n", x + 1, i + 1);
+                }
+                lines.push(t);
+                made += 1;
+            }
+        }
+        Ok(lines)
+    };
+    let write = |path: &str, new: &[String]| -> Result<()> {
+        let mut w = BufWriter::new(std::fs::File::create(path).with_context(|| format!("create {path}"))?);
+        w.write_all(text.as_bytes())?;
+        new.iter().try_for_each(|l| w.write_all(l.as_bytes()))?;
+        Ok(w.flush()?)
+    };
+    const ENDS: &str = "early ends: peaked read end, polyA signal, no A-rich run";
+    if let Some(eo) = ends_out {
+        let e = build(true)?;
+        write(eo, &e)?;
+        std::fs::write(format!("{eo}.log"), format!("{ENDS}; added {} nested early ends\n", e.len()))?;
+    }
+    let share = |g: usize| chk[g][0] as f64 / 1.max(chk[g][0] + chk[g][1]) as f64;
+    let msg = if ends { ENDS.to_string() } else { format!("self-check: capped share of reads starting in a first exon {:.3} (needs >= 0.5), inside an internal exon {:.3} (needs <= 0.15)", share(0), share(1)) };
+    if !ends && !(share(0) >= 0.5 && share(1) <= 0.15) {
+        eprintln!("capstarts refused: this library has no usable cap G; {msg}");
+        std::process::exit(3); // 3 = refused, not failed: capg.py passes it on as its own exit 1 and does not run the script
+    }
+    let new = build(ends)?;
+    if !check_only {
+        write(out, &new)?;
+    }
+    println!("{msg}; added {} nested {}", new.len(), if ends { "early ends" } else { "starts with a capped cluster" });
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -725,5 +1008,18 @@ mod tests {
         let cut = |s: &[u8], a: i64, b: i64| Ok(s[(a as usize).min(s.len())..(b as usize).min(s.len())].to_vec());
         assert_eq!(polya_context(&|a, b| cut(&seq, a, b), 80, true).unwrap(), (true, false));
         assert_eq!(polya_context(&|a, b| cut(&rich, a, b), 80, true).unwrap(), (false, true));
+    }
+
+    #[test]
+    fn capped_clusters_follow_the_script() {
+        // capg.clusters: the commonest capped position takes its neighbours within 10; a cluster needs 3 capped reads
+        // and half of the informative ones there; largest first
+        let m = |v: &[(i64, u64)]| v.iter().copied().collect::<HashMap<i64, u64>>();
+        let cap = m(&[(100, 4), (105, 1), (300, 2), (500, 3), (508, 3), (700, 0)]);
+        let inf = m(&[(100, 5), (105, 2), (300, 2), (500, 3), (508, 3), (505, 20), (700, 9)]);
+        assert_eq!(cap_clusters(&cap, &inf), vec![(100, 5, 7)]); // 300: 2 reads; 500 (ties go to the smaller position): 6 capped of 26
+        assert_eq!(cap_clusters(&m(&[(10, 3), (40, 5)]), &m(&[(10, 3), (40, 5)])), vec![(40, 5, 5), (10, 3, 3)]);
+        assert_eq!(joined(vec![(5, 9), (1, 3), (3, 4), (9, 12)]), vec![(1, 4), (5, 12)]);
+        assert!(in_any(&[(1, 4), (5, 12)], 3) && !in_any(&[(1, 4), (5, 12)], 4) && !in_any(&[(1, 4)], 0));
     }
 }
