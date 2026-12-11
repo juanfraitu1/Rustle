@@ -413,8 +413,9 @@ empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table t
   haplotype where the transcript table found none; at most 2 calls in 32,464 tests on replicate splits (rows 2343, 2350).
 
 **What cannot be claimed.**
-- Recall or false calls at transcript level on real reads with a known truth: none measured here (sequin spike-ins:
-  rows 2345, 2358).
+- Recall or false calls at transcript level on real reads with a known truth: none measured in rows 2337-2351. Row
+  2345 (sequin spike-ins, three libraries a side) is that test; a deeper PacBio run was not made, because even the
+  nanopore libraries with 77,000-214,000 sequin reads each let only 11 of 28 switched genes be tested (row 2358).
 - Two libraries a side: recall 0-0.15 on planted sets; treat a result there as a screen.
 - That an empty result means no switch: the test can return nothing while hundreds of units pass plain FDR; the
   front-end warns. Plain FDR is a column to read, not a call (false share up to 0.093).
