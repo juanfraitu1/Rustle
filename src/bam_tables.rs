@@ -5,6 +5,7 @@
 //!   bam_tables psv-column O2.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   = bench/o2_truth/psv_labels.py column (per-copy test, row 2206)
 //!   bam_tables provenance GTF BAM OUT_PREFIX [--fasta FA] [--ties T] [--shortexons T] [--sequences T] [--copies T] [--polish-reasons T]   = tools/read_provenance.py
 //!   bam_tables read-class ASSEMBLY.gtf BAM TIES.tsv.gz OUT_PREFIX [--threads N] [--placed PREFIX.placed]   = tools/read_class.py
+//!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--threads N]   = bench/o2_families/em_filter.py --label --weighted
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
 //! bytes differ (another gzip writer), so compare with zcat.
 //! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
@@ -102,6 +103,22 @@ enum Cmd {
         #[arg(long, value_name = "PREFIX.placed")]
         placed: Option<String>,
     },
+    /// bench/o2_families/em_filter.py --label --weighted T: the EM over the tied reads and the o2_status of every locus.
+    EmLabel {
+        gtf: String,
+        bam: String,
+        tab: String,
+        out: String,
+        /// the tie table of the same inputs; made when it is missing or from other inputs
+        #[arg(long)]
+        ties: String,
+        #[arg(long, default_value_t = 2.0)]
+        min_em: f64,
+        #[arg(long, default_value_t = 1.0)]
+        weighted: f64,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
     /// tools/end_choice.py: each end of a multi-exon transcript moves to the most extended end that enough reads reach.
     EndChoice {
         gtf: String,
@@ -126,6 +143,7 @@ fn main() -> Result<()> {
             provenance(&gtf, &bam, &out, fasta.as_deref(), [ties.as_deref(), shortexons.as_deref(), sequences.as_deref(), copies.as_deref(), polish_reasons.as_deref()], window, threads)
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref()),
+        Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
     }
 }
@@ -1971,6 +1989,183 @@ fn read_class(gtf: &str, bam: &str, ties: &str, out: &str, threads: usize, place
     Ok(())
 }
 
+/// eq_classes.em_weighted: theta = placed + expected class reads; a read of a class is shared in proportion to
+/// theta x weight (by weight alone while every theta of the class is 0). The sums run in the order numpy's bincount adds
+/// them, so the result is the script's to the last bit. -> (theta per name, rounds, last step).
+fn em_weighted(classes: &[(Vec<(&str, f64)>, f64)], placed: &HashMap<String, i64>, rounds: usize, tol: f64) -> (HashMap<String, f64>, usize, f64) {
+    let mut names: Vec<&str> = classes.iter().flat_map(|c| c.0.iter().map(|x| x.0)).collect();
+    names.sort_unstable();
+    names.dedup();
+    if names.is_empty() {
+        return (HashMap::new(), 0, 0.0);
+    }
+    let ix: HashMap<&str, usize> = names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
+    let (mut ci, mut li, mut w, mut nc) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (k, (c, n)) in classes.iter().enumerate() {
+        for (l, x) in c {
+            ci.push(k);
+            li.push(ix[l]);
+            w.push(*x);
+            nc.push(*n);
+        }
+    }
+    let sums = |at: &[usize], v: &[f64], len: usize| {
+        let mut out = vec![0.0; len];
+        at.iter().zip(v).for_each(|(i, x)| out[*i] += x);
+        out
+    };
+    let p: Vec<f64> = names.iter().map(|l| placed.get(*l).copied().unwrap_or(0) as f64).collect();
+    let wsum = sums(&ci, &w, classes.len());
+    let flat: Vec<f64> = w.iter().zip(&ci).map(|(x, k)| x / wsum[*k]).collect();
+    let step = |share: &[f64]| -> Vec<f64> {
+        let add = sums(&li, &nc.iter().zip(share).map(|(n, s)| n * s).collect::<Vec<_>>(), names.len());
+        p.iter().zip(add).map(|(a, b)| a + b).collect()
+    };
+    let mut theta = step(&flat);
+    let (mut r, mut d) = (0, 0.0);
+    while r < rounds {
+        r += 1;
+        let x: Vec<f64> = li.iter().zip(&w).map(|(l, w)| theta[*l] * w).collect();
+        let z = sums(&ci, &x, classes.len());
+        let share: Vec<f64> = (0..x.len()).map(|i| if z[ci[i]] > 0.0 { x[i] / z[ci[i]] } else { flat[i] }).collect();
+        let new = step(&share);
+        d = new.iter().zip(&theta).map(|(a, b)| (a - b).abs()).fold(f64::MIN, f64::max);
+        theta = new;
+        if d < tol {
+            break;
+        }
+    }
+    (names.iter().map(|n| n.to_string()).zip(theta).collect(), r, d)
+}
+
+/// Python's `{x:.2g}`: two significant digits, trailing zeros dropped, an exponent below 1e-4 and from 100 on.
+fn two_digits(x: f64) -> String {
+    let sci = format!("{x:.1e}");
+    let (m, e) = sci.split_once('e').unwrap();
+    let e: i32 = e.parse().unwrap();
+    let trim = |v: String| if v.contains('.') { v.trim_end_matches('0').trim_end_matches('.').to_string() } else { v };
+    if (-4..2).contains(&e) {
+        trim(format!("{x:.*}", (1 - e) as usize))
+    } else {
+        format!("{}e{}{:02}", trim(m.to_string()), if e < 0 { '-' } else { '+' }, e.abs())
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64, t: f64, threads: usize) -> Result<()> {
+    tie_table(gtf, bam, tab, ties, threads)?; // read when it is of these inputs, made otherwise
+    // the loci of the assembly: contig and first exon start, for the order of the table
+    let mut meta: indexmap::IndexMap<String, (String, i64)> = Default::default();
+    for l in lines(gtf)?.lines() {
+        let l = l?;
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() > 8 && f[2] == "exon" {
+            let g = quoted(f[8], "gene_id \"").with_context(|| format!("{gtf}: an exon line without gene_id: {l}"))?;
+            let s = int(f[3])?;
+            let e = meta.entry(g.to_string()).or_insert_with(|| (f[0].to_string(), s));
+            *e = (f[0].to_string(), e.1.min(s));
+        }
+    }
+    let mut placed: HashMap<String, i64> = HashMap::new();
+    for l in lines(&format!("{ties}.placed.tsv"))?.lines().skip(1) {
+        let l = l?;
+        let (g, n) = l.split_once('\t').with_context(|| format!("{ties}.placed.tsv: not two columns: {l}"))?;
+        placed.insert(g.to_string(), int(n)?);
+    }
+    placed.remove("outside");
+    // per read, in the order of the table: its candidate loci with the smallest gap, and the loci it is exactly tied at
+    let mut gaps: indexmap::IndexMap<String, (indexmap::IndexMap<String, i64>, HashSet<String>)> = Default::default();
+    for l in lines(ties)?.lines().skip(2) {
+        let l = l?;
+        let f: Vec<&str> = l.split('\t').collect();
+        anyhow::ensure!(f.len() == 5, "{ties}: not five columns: {l}");
+        let gap = int(f[2])?;
+        let e = gaps.entry(f[0].to_string()).or_default();
+        let g = e.0.entry(f[1].to_string()).or_insert(gap);
+        *g = gap.min(*g);
+        if gap == 0 {
+            e.1.insert(f[1].to_string());
+        }
+    }
+    // classes of reads with the same candidates at the same gaps, in the order first seen; a candidate outside every locus
+    // is the class's own no-locus member
+    let (mut solo, mut classes): (HashMap<String, i64>, indexmap::IndexMap<Vec<(String, i64)>, f64>) = Default::default();
+    for (d, tied) in gaps.values() {
+        if d.len() == 1 {
+            d.keys().filter(|k| *k != "outside").for_each(|k| *placed.entry(k.clone()).or_default() += 1);
+            continue;
+        }
+        if tied.len() == 1 {
+            tied.iter().filter(|k| *k != "outside").for_each(|k| *solo.entry(k.clone()).or_default() += 1); // best score at one locus alone
+        }
+        let mut inside: Vec<&str> = d.keys().map(String::as_str).filter(|k| *k != "outside").collect();
+        inside.sort_unstable();
+        let mut class: Vec<(String, i64)> = d.iter().map(|(k, g)| (if k == "outside" { format!("outside#{}", inside.join(",")) } else { k.clone() }, *g)).collect();
+        class.sort_unstable();
+        class.dedup();
+        *classes.entry(class).or_default() += 1.0;
+    }
+    // as the script: two classes that differ only in gaps whose weights both underflow to 0 become one class, with the
+    // count of the later one (its dict takes the weighted class as the key)
+    let mut by_weight: indexmap::IndexMap<Vec<(&str, u64)>, f64> = Default::default();
+    for (c, n) in &classes {
+        by_weight.insert(c.iter().map(|(l, g)| (l.as_str(), (-(*g as f64) / t).exp().to_bits())).collect(), *n);
+    }
+    let weighted: Vec<(Vec<(&str, f64)>, f64)> = by_weight.into_iter().map(|(c, n)| (c.into_iter().map(|(l, x)| (l, f64::from_bits(x))).collect(), n)).collect();
+    let (theta, rounds, step) = em_weighted(&weighted, &placed, 5000, 1e-6);
+    let mut mx = placed.clone();
+    for (c, n) in &classes {
+        c.iter().for_each(|(l, _)| *mx.entry(l.clone()).or_default() += *n as i64);
+    }
+    solo.into_iter().for_each(|(l, n)| *placed.entry(l).or_default() += n); // for the `expressed` label and the placed column only
+    let here = |l: &str| placed.get(l).copied().unwrap_or(0);
+    let em = |l: &str| theta.get(l).copied().unwrap_or(here(l) as f64);
+    // kept at the precision the table prints
+    let keep = |l: &str| format!("{:.2}", em(l)).parse::<f64>().unwrap() >= min_em;
+    let status = |l: &str| if !keep(l) { "homology_only" } else if here(l) >= 1 { "expressed" } else { "shared" };
+    let mut order: Vec<&String> = meta.keys().collect();
+    order.sort_unstable_by_key(|l| (&meta[*l].0, meta[*l].1, *l));
+    let mut text = String::from("locus\tplaced\tmax\tem\tkept\tstatus\n");
+    for l in order {
+        text += &format!("{l}\t{}\t{}\t{:.2}\t{}\t{}\n", here(l), mx.get(l).copied().unwrap_or(0), em(l), keep(l) as u8, status(l));
+    }
+    std::fs::write(format!("{out}.em.tsv.tmp"), text)?;
+    std::fs::rename(format!("{out}.em.tsv.tmp"), format!("{out}.em.tsv"))?;
+    // every transcript line of a locus gets its EM count and label; labels of an earlier run are replaced
+    let gtf_text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
+    let mut w = BufWriter::new(std::fs::File::create(format!("{out}.gtf.tmp"))?);
+    for l in gtf_text.split_inclusive('\n') {
+        let f: Vec<&str> = l.trim_end_matches('\n').split('\t').collect();
+        match (f.len() > 8 && f[2] == "transcript").then(|| quoted(f[8], "gene_id \"")).flatten().filter(|g| meta.contains_key(*g)) {
+            Some(g) => {
+                let mut line = l.to_string();
+                // ` reads_em "..."; o2_status "...";` wherever it stands
+                let mut from = 0;
+                while let Some(p) = line[from..].find(" reads_em \"") {
+                    let a = from + p;
+                    let end = line[a + 11..].find('"').and_then(|q| line[a + 11 + q..].strip_prefix("\"; o2_status \"").map(|rest| (a + 11 + q + 14, rest))).and_then(|(b, rest)| rest.find("\";").map(|q| b + q + 2));
+                    match end {
+                        Some(e) => line.replace_range(a..e, ""),
+                        None => from = a + 1,
+                    }
+                }
+                writeln!(w, "{}; reads_em \"{:.1}\"; o2_status \"{}\";", line.trim_end_matches('\n').trim_end_matches(';'), em(g), status(g))?;
+            }
+            None => w.write_all(l.as_bytes())?,
+        }
+    }
+    w.flush()?;
+    std::fs::rename(format!("{out}.gtf.tmp"), format!("{out}.gtf"))?;
+    let n = |s: &str| meta.keys().filter(|l| status(l) == s).count();
+    if step < 1e-6 {
+        println!("em_filter: EM converged in {rounds} rounds");
+    } else {
+        println!("em_filter: EM NOT converged: stopped at the limit of 5000 rounds, still moving by {} reads a round (loci near the threshold can change label with more rounds; RUSTLE_EM_ROUNDS raises the limit)", two_digits(step));
+    }
+    println!("em_filter: {} loci: expressed {}, shared {}, homology_only {} (under {min_em} reads by EM; kept and labelled) -> {out}.gtf", meta.len(), n("expressed"), n("shared"), n("homology_only"));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2074,5 +2269,18 @@ mod tests {
         assert_eq!(classify(&[("A", 100, true, &a), ("B", 95, false, &b)]), Some(("contested", "A", vec![], vec!["B"])));
         assert_eq!(classify(&[("C", 93, false, &b), ("B", 100, false, &a), ("A", 100, true, &a)]), Some(("shared_contested", "A", vec!["B"], vec!["C"])));
         assert_eq!((classify(&[("A", 100, true, &a), ("B", 80, false, &b)]), classify(&[("B", 80, false, &b)])), (None, None)); // out of the band; no primary on a locus
+    }
+
+    #[test]
+    fn em_shares_tied_reads_as_the_script() {
+        // two loci, 10 reads tied at equal weight, 5 placed at A alone: the tied reads follow the placed ones
+        let placed: HashMap<String, i64> = [("A".to_string(), 5)].into_iter().collect();
+        let (theta, rounds, step) = em_weighted(&[(vec![("A", 1.0), ("B", 1.0)], 10.0)], &placed, 5000, 1e-6);
+        assert!(step < 1e-6 && rounds > 1 && (theta["A"] + theta["B"] - 15.0).abs() < 1e-9 && theta["A"] > 14.9, "{theta:?} {rounds}");
+        // nothing placed: shared by weight, exp(0) against exp(-5)
+        let (theta, _, _) = em_weighted(&[(vec![("A", 1.0), ("B", (-5.0f64).exp())], 4.0)], &HashMap::new(), 5000, 1e-6);
+        assert!(theta["A"] > 3.99 && theta["B"] < 0.01);
+        assert_eq!(em_weighted(&[], &placed, 5000, 1e-6).1, 0);
+        assert_eq!([1e-5, 0.19, 1.26e-5, 0.000123, 3.0, 12.4, 150.0, 0.00096].map(two_digits), ["1e-05", "0.19", "1.3e-05", "0.00012", "3", "12", "1.5e+02", "0.00096"]);
     }
 }
