@@ -130,10 +130,10 @@ def main():
     if a.coverage and not a.weighted: ap.error('--coverage needs --weighted T')
     # the Rust binary does the default call (--label --weighted T --ties FILE and no other option) when it is found
     # (`bam_tables em-label`, src/bam_tables.rs: same table, GTF and summary, the EM to the last bit; register 2373;
-    # $RUSTLE_BAM_TABLES_BIN, else on PATH). The script runs with RUSTLE_EM_LABEL_PYTHON=1, with RUSTLE_EM_ROUNDS set, with any
+    # $RUSTLE_BAM_TABLES_BIN, else on PATH). The script runs with RUSTLE_EM_LABEL_PYTHON=1 or RUSTLE_TIE_TABLE_PYTHON=1, with RUSTLE_EM_ROUNDS set, with any
     # other option, or when the binary fails.
     import shutil, subprocess
-    exe = None if os.environ.get('RUSTLE_EM_LABEL_PYTHON') == '1' or 'RUSTLE_EM_ROUNDS' in os.environ else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
+    exe = None if '1' in (os.environ.get('RUSTLE_EM_LABEL_PYTHON'), os.environ.get('RUSTLE_TIE_TABLE_PYTHON')) or 'RUSTLE_EM_ROUNDS' in os.environ else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
     if exe and a.label and a.weighted and a.ties and not (a.pooled or a.shares or a.bootstrap or a.coverage):
         TT.check_table(a.tab, a.bam)
         if subprocess.run([exe, 'em-label', a.gtf, a.bam, a.tab, a.out, '--ties', a.ties, '--min-em', repr(a.min_em), '--weighted', repr(a.weighted), '--threads', str(a.threads)]).returncode == 0: return

@@ -86,6 +86,9 @@ enum Cmd {
         copies: Option<String>,
         #[arg(long)]
         polish_reasons: Option<String>,
+        /// the score table of the BAM: only checked to be of this BAM (the near-tied reads come from --ties)
+        #[arg(long)]
+        as_table: Option<String>,
         #[arg(long, default_value_t = 10)]
         window: i64,
         #[arg(long, default_value_t = 8)]
@@ -139,7 +142,11 @@ fn main() -> Result<()> {
         Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads),
         Cmd::CapStage { gtf, bam, fasta, out, threads, check_only, ends, ends_out } => cap_stage(&gtf, &bam, &fasta, &out, threads, check_only, ends, ends_out.as_deref()),
         Cmd::PsvColumn { gtf, ties, bam, out, threads } => psv_column(&gtf, &ties, &bam, &out, threads),
-        Cmd::Provenance { gtf, bam, out, fasta, ties, shortexons, sequences, copies, polish_reasons, window, threads } => {
+        Cmd::Provenance { gtf, bam, out, fasta, ties, shortexons, sequences, copies, polish_reasons, as_table, window, threads } => {
+            if let Some(t) = &as_table {
+                anyhow::ensure!(ties.is_some(), "--as-table needs --ties: this command does not read the scores");
+                check_table(t, &bam)?;
+            }
             provenance(&gtf, &bam, &out, fasta.as_deref(), [ties.as_deref(), shortexons.as_deref(), sequences.as_deref(), copies.as_deref(), polish_reasons.as_deref()], window, threads)
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref()),
@@ -476,8 +483,8 @@ fn signature(paths: [&str; 3]) -> Result<String> {
     Ok(format!("[{}, \"ms\", {BAND}, \"{version}\"]", parts.join(", ")))
 }
 
-fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize) -> Result<()> {
-    // stop when the score table was made from another BAM (its header records the BAM's size)
+/// tie_table.check_table: stop when the score table was made from another BAM (its header records the BAM's size)
+fn check_table(tab: &str, bam: &str) -> Result<()> {
     let mut first = String::new();
     lines(tab)?.read_line(&mut first)?;
     if let Some(n) = first.split("\tbam_bytes=").nth(1).map(|x| x.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).filter(|n| !n.is_empty()) {
@@ -487,6 +494,11 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize) -> Resu
             std::process::exit(1);
         }
     }
+    Ok(())
+}
+
+fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize) -> Result<()> {
+    check_table(tab, bam)?;
     let sig = format!("#tie_table\t{}", signature([gtf, bam, tab])?);
     let placed_path = format!("{out}.placed.tsv");
     // a table made from the same inputs is read, not made again
@@ -2053,6 +2065,7 @@ fn two_digits(x: f64) -> String {
 
 #[allow(clippy::too_many_arguments)]
 fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64, t: f64, threads: usize) -> Result<()> {
+    anyhow::ensure!(t > 0.0, "--weighted must be above 0");
     tie_table(gtf, bam, tab, ties, threads)?; // read when it is of these inputs, made otherwise
     // the loci of the assembly: contig and first exon start, for the order of the table
     let mut meta: indexmap::IndexMap<String, (String, i64)> = Default::default();

@@ -2,6 +2,8 @@
 //! way. The driver runs `all` on the bundled example (`test_data/usage_example`) twice: once with the binaries (behind
 //! wrappers that list each subcommand asked for) and once with the switches that keep every script in Python. The products
 //! must be the same, the first arm must have called each handed-over command, the second none.
+//! Register 2374: the driver asks the binaries itself, so the first arm must also have run none of those scripts and the
+//! second each of them (a `RUSTLE_PYTHON` wrapper lists what the driver asks Python to run).
 //!
 //! Needs minimap2, samtools and a python3 with pysam + numpy on PATH. Without them the test is SKIPPED with a line on
 //! stderr; `REQUIRE_PORT_TEST=1` turns the skip into a failure.
@@ -10,6 +12,8 @@ use std::process::Command;
 
 /// the commands `all` reaches on the example, as the wrappers list them (the tie table is made inside em-label)
 const HANDED: [&str; 9] = ["annot_utils locus-reps", "annot_utils merged-table", "annot_utils unspliced-members", "bam_tables cap-stage", "bam_tables em-label", "bam_tables end-choice", "bam_tables provenance", "bam_tables psv-column", "bam_tables read-class"];
+/// the scripts of those commands: Python is asked for them in the script arm only
+const SCRIPTS: [&str; 8] = ["capg.py", "em_filter.py", "end_choice.py", "locus_reps.py", "merged_counts.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
 const SWITCHES: [&str; 8] = ["RUSTLE_TIE_TABLE_PYTHON", "RUSTLE_END_CHOICE_PYTHON", "RUSTLE_ANNOT_UTILS_PYTHON", "RUSTLE_CAPSTAGE_PYTHON", "RUSTLE_PSV_COLUMN_PYTHON", "RUSTLE_PROVENANCE_PYTHON", "RUSTLE_READ_CLASS_PYTHON", "RUSTLE_EM_LABEL_PYTHON"];
 
 fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {
@@ -43,6 +47,10 @@ fn scripts_and_their_rust_commands_give_the_same_products() {
             sh(&d, &format!("chmod +x '{}'", w.display()), &[]);
             env.push((var, w.display().to_string()));
         }
+        let py = d.join("py.sh");
+        std::fs::write(&py, format!("#!/bin/bash\necho \"${{1##*/}}\" >> '{}'\nexec python3 \"$@\"\n", d.join("python.list").display())).unwrap();
+        sh(&d, &format!("chmod +x '{}'", py.display()), &[]);
+        env.push(("RUSTLE_PYTHON", py.display().to_string())); // one word: the driver also calls it quoted
         if arm == "scripts" {
             env.extend(SWITCHES.iter().map(|s| (*s, "1".to_string())));
         }
@@ -55,6 +63,11 @@ fn scripts_and_their_rust_commands_give_the_same_products() {
     called.sort_unstable();
     assert_eq!(called, HANDED, "the Rust arm did not call exactly the handed-over commands");
     assert_eq!(list("scripts"), "", "the script arm called a Rust command");
+    let asked = |arm: &str| std::fs::read_to_string(dir.join(arm).join("python.list")).unwrap_or_default();
+    for s in SCRIPTS {
+        assert!(!asked("rust").lines().any(|l| l == s), "the Rust arm ran the script {s}");
+        assert!(asked("scripts").lines().any(|l| l == s), "the script arm did not run {s}");
+    }
     // every product, .gz as text; logs, run records and the tie table's stamp line (it names the paths) left out
     let diff = sh(
         &dir,
