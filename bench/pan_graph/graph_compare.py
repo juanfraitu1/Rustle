@@ -246,6 +246,19 @@ def write(p, head, rows):
 def to_genome(o, ex):                                           # o = (contig, strand, start0, end) of the locus; local exons -> genome exons
     return [(o[2] + s, o[2] + e) for s, e in ex] if o[1] == '+' else sorted((o[3] - e, o[3] - s) for s, e in ex)
 
+def by_rust(exe, d, flags):                                      # g2g + g2s by the Rust binary -> what `stage` reads of them (counts, rows, carried models)
+    def run(cmd):
+        r = subprocess.run([exe, cmd, d] + flags, capture_output=True, text=True)
+        if r.returncode: sys.exit(f'{exe} {cmd} failed: ' + r.stderr[-300:])
+        return r.stdout
+    num = lambda r: [int(x) if x.isdigit() else x for x in r]
+    table = lambda n: [num(l.rstrip('\n').split('\t')) for l in list(open(os.path.join(d, n)))[1:]]
+    c, s = map(int, re.search(r': (\d+) copies, (\d+) spliced', run('g2g')).groups()); run('g2s'); M = {}
+    for l in open(os.path.join(d, 'g2s.gtf')):
+        f = l.split('\t'); n, src, can = re.search(r'transcript_id "([^"]+)"; carried_from "([^"]+)"; canonical "(\d)"', f[8]).groups()
+        M.setdefault(n, (f[0], n, src, can == '1', []))[4].append((int(f[3]) - 1, int(f[4])))
+    return collections.namedtuple('Counts', 'copies spliced')(range(c), range(s)), table('g2g.tsv'), table('g2s.tsv'), list(M.values())
+
 def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=True, near=False, column=False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import csv, shutil, gene_graph
@@ -258,6 +271,9 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
         f, n, c, s, e, st = l.rstrip('\n').split('\t')[:6]
         if f in F: F[f][n] = (c, st, int(s) - 1, int(e))
     asm = gene_graph.assembled(gtf); os.makedirs(out, exist_ok=True); rows = []
+    # the comparing half in Rust when its binary is at hand (src/graph_compare.rs, register 2359: the same tables byte for byte, about 5 x faster);
+    # RUSTLE_GRAPH_COMPARE_PYTHON=1 = this script's own code
+    rust = None if os.environ.get('RUSTLE_GRAPH_COMPARE_PYTHON') == '1' else os.environ.get('RUSTLE_GRAPH_COMPARE_BIN') or shutil.which('graph_compare')
     for f in sorted(F, key=lambda x: (len(x), x)):
         if (only and f not in only) or len(F[f]) < 2: continue
         if len(F[f]) > cap: rows.append((f, len(F[f]), 'skipped: above --max-copies')); continue
@@ -266,7 +282,8 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
             ex = [(c, st, s, e, n)]; O[n] = gene_graph.frame(genome, ex); loci[n] = gene_graph.locus(genome, ex, asm)
         try: gene_graph.build(d, loci)
         except SystemExit as x: rows.append((f, len(loci), f'failed: {str(x)[:80]}')); continue
-        G = Graph(d, by_position, near, column); gg = g2g(G); write(os.path.join(d, 'g2g.tsv'), G2G, gg); gs, models = g2s(G); write(os.path.join(d, 'g2s.tsv'), G2S, gs)
+        if rust: G, gg, gs, models = by_rust(rust, d, [x for x, on in (('--node-pairs', not by_position), ('--near-ends', near), ('--by-column', column)) if on])
+        else: G = Graph(d, by_position, near, column); gg = g2g(G); write(os.path.join(d, 'g2g.tsv'), G2G, gg); gs, models = g2s(G); write(os.path.join(d, 'g2s.tsv'), G2S, gs)
         with open(os.path.join(d, 'g2s.genome.gtf'), 'w') as h:
             for t, n, src, can, ex in models:
                 for s, e in to_genome(O[t], ex): h.write(f'{O[t][0]}\tgraph_compare\texon\t{s + 1}\t{e}\t.\t{O[t][1]}\t.\ttranscript_id "{n}"; family "{f}"; carried_from "{src}"; canonical "{int(can)}";\n')
