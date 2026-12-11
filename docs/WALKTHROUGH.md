@@ -409,7 +409,7 @@ empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table t
   switched, six libraries) it found 0.12-0.74 of the switched genes on twelve sets and nothing on two, with a false
   share of at most 0.085 (above 0.05 on two sets). It made no call on three WTC11 replicate splits and on the ENCODE
   libraries with the labels swapped across donors. Large switches and absent isoforms are found far more often than
-  moderate ones (a share moving from 2/3 to 1/2: under 0.2). Six more fresh sets in row 2377: 0.15-0.86 on five,
+  moderate ones (a share moving from 2/3 to 1/2: at most 0.11 of them found on any set). Six more fresh sets in row 2377: 0.15-0.86 on five,
   nothing on one, false share at most 0.015.
 - **Junction level with rMATS's model** on four whole ENCODE libraries: 2,536 calls between tissues against 43 with
   swapped labels (row 2309).
@@ -423,7 +423,8 @@ empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table t
   switched sequin genes that pass the filters on Rustle's own transcripts (9 of 11 with the sequin annotation), no
   unchanged gene (1 with the annotation), every direction right; DEXSeq, DRIMSeq and edgeR agree (6-7 of 9). The
   junction table at its default call found 8 of the 10 switched genes it has a unit for and no unchanged one. So on
-  such a contrast: read the junction table, and `regular_FDR` in the transcript table, as columns, not as the call.
+  such a contrast: read the junction table, and `regular_FDR` in the transcript table, as columns, not as the call
+  (the reading rule below; on PacBio the junction table's default call was nearly silent as well).
   The sequin truth is small: the mixes' dose leaves 17 of 28 switched genes under the filters at 6 M reads a library
   (row 2358). The PacBio files of that study could not be used (the deep ones are raw subreads, the consensus runs
   too shallow); the PacBio test is row 2377, next.
@@ -436,8 +437,11 @@ empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table t
   of the sets where the test returns nothing stayed at zero.
 - **Reading rule when the contrast is two cell lines or tissues and the warning fires** (rows 2342, 2345, 2349,
   2377). The call is not the result there. Read two columns, as lists to check and not as calls:
-  1. `junctions.B_vs_A.tsv`, `usage_empirical_FDR` <= 0.05 and |`psi_diff`| >= 0.1. On the nanopore sequins: 8 of
-     the 10 switched genes with a unit, none of the unchanged ones (row 2345). Not scored on the PacBio run.
+  1. `junctions.B_vs_A.tsv`, `usage_FDR` <= 0.05 and |`psi_diff`| >= 0.1, beside `usage_empirical_FDR`. On the
+     nanopore sequins both columns give 8 of the 10 switched genes with a unit (row 2345). On the PacBio run the
+     empirical column gives 1 of 6 and `usage_FDR` 5 of 6 (row 2377, scored afterwards): the junction table's
+     empirical step can go silent too. No unchanged gene was called by either column in either run. The false
+     share of `usage_FDR` at junction level was not measured on planted sets.
   2. `transcripts.B_vs_A.tsv`, `regular_FDR` <= 0.05 and |`usage_diff`| >= 0.1. On sequins: 6 of 9 and 3 of 6
      testable switched genes, no unchanged gene, every direction right (rows 2345, 2377). Measured false share
      on planted sets: above 0.05 in 4 of the 12 cases of row 2349 (highest 0.093) and 0.111 (4 of 36 calls) on one
