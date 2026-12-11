@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// the commands `all` reaches on the example, as the wrappers list them
-const HANDED: [&str; 7] = ["annot_utils locus-reps", "annot_utils merged-table", "bam_tables cap-stage", "bam_tables end-choice", "bam_tables provenance", "bam_tables psv-column", "bam_tables tie-table"];
+const HANDED: [&str; 8] = ["annot_utils locus-reps", "annot_utils merged-table", "annot_utils unspliced-members", "bam_tables cap-stage", "bam_tables end-choice", "bam_tables provenance", "bam_tables psv-column", "bam_tables tie-table"];
 const SWITCHES: [&str; 6] = ["RUSTLE_TIE_TABLE_PYTHON", "RUSTLE_END_CHOICE_PYTHON", "RUSTLE_ANNOT_UTILS_PYTHON", "RUSTLE_CAPSTAGE_PYTHON", "RUSTLE_PSV_COLUMN_PYTHON", "RUSTLE_PROVENANCE_PYTHON"];
 
 fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {

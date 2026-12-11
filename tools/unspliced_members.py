@@ -34,6 +34,13 @@ def mingle(fam, edges):
 
 def main(gtf, fasta, copies, out, threads='8'):
     import shutil
+    # the Rust binary does the work when it is found (`annot_utils unspliced-members`, src/annot_utils.rs: same files and
+    # summary, register 2371; $RUSTLE_ANNOT_UTILS_BIN, else on PATH; RUSTLE_ANNOT_UTILS_PYTHON=1 or a failed run = the script).
+    # It leaves the folder of intermediates, which is removed here as below.
+    exe = None if os.environ.get('RUSTLE_ANNOT_UTILS_PYTHON') == '1' else os.environ.get('RUSTLE_ANNOT_UTILS_BIN') or shutil.which('annot_utils')
+    if exe and subprocess.run([exe, 'unspliced-members', gtf, fasta, copies, out, str(threads)]).returncode == 0:
+        if copies != '-' and os.environ.get('RUSTLE_KEEP_INTERMEDIATES', '0') != '1': shutil.rmtree(out + '.fam.unspliced.d', ignore_errors=True)
+        return
     d = out + '.fam.unspliced.d'; os.makedirs(d, exist_ok=True); pre = os.path.join(d, 'x')
     # copies '-' = only the sequences and their alignment (the driver starts this beside the families all-vs-all, speed audit
     # 2026-12-07: they need the GTF and the genome, not the copy table); the full call then takes that alignment

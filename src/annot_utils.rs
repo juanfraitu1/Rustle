@@ -76,6 +76,16 @@ enum Cmd {
         #[arg(long)]
         majority_in: bool,
     },
+    /// tools/unspliced_members.py: unspliced loci as members of the family of the spliced gene they are an intronless
+    /// copy of. COPIES `-` = only the sequences and their alignment. The folder OUT.fam.unspliced.d is left in place.
+    UnsplicedMembers {
+        gtf: String,
+        fasta: String,
+        copies: String,
+        out: String,
+        #[arg(default_value_t = 8)]
+        threads: usize,
+    },
 }
 
 fn main() -> Result<()> {
@@ -99,6 +109,7 @@ fn main() -> Result<()> {
         Cmd::CopyLabel { prefix, out, cover, identity, threads } => copy_label(&prefix, &out, cover, identity, threads),
         Cmd::ExcludeBed { gtf, bed, out, frac } => exclude_bed(&gtf, &bed, &out, frac),
         Cmd::AnnotatedFamilies { copies, annot, majority_in } => annotated_families(&copies, &annot, majority_in),
+        Cmd::UnsplicedMembers { gtf, fasta, copies, out, threads } => unspliced_members(&gtf, &fasta, &copies, &out, threads),
     }
 }
 
@@ -1251,6 +1262,207 @@ fn annotated_families(copies: &str, annot: &str, majority: bool) -> Result<()> {
     Ok(())
 }
 
+/// retro_edges.spanned: junctions of the target (offsets in its joined exons) that the alignment [ts, te) covers by 15
+/// bases on both sides with no insertion / deletion of 10 or more within 15 bases of them.
+fn spanned(ts: i64, te: i64, cigar: &str, junctions: &[i64]) -> usize {
+    const PAD: i64 = 15;
+    let (mut p, mut bad) = (ts, Vec::new());
+    for (n, op) in cigar_ops(cigar) {
+        if matches!(op, b'I' | b'D') && n >= 10 {
+            bad.push((p, p + if op == b'D' { n } else { 0 }));
+        }
+        if matches!(op, b'M' | b'D' | b'=' | b'X' | b'N') {
+            p += n;
+        }
+    }
+    junctions.iter().filter(|&&j| ts <= j - PAD && te >= j + PAD && !bad.iter().any(|(a, b)| a - PAD <= j && j <= b + PAD)).count()
+}
+
+/// The number after the first `reads "` that is followed by digits and a quote (the script's unanchored pattern).
+fn reads_count(a: &str) -> i64 {
+    let mut from = 0;
+    while let Some(p) = a[from..].find("reads \"") {
+        let v = from + p + 7;
+        let n = a[v..].bytes().take_while(u8::is_ascii_digit).count();
+        if n > 0 && a[v + n..].starts_with('"') {
+            return a[v..v + n].parse().unwrap_or(0);
+        }
+        from = v;
+    }
+    0
+}
+
+/// unspliced_members.mingle: fam {locus: family of the families stage}, edges {unspliced locus: (junctions, identity,
+/// spliced locus)} -> the rows of the unspliced table (without place) and of the mingled table.
+#[allow(clippy::type_complexity)]
+fn mingle(fam: &HashMap<String, String>, edges: &HashMap<String, (usize, f64, String)>) -> (Vec<[String; 7]>, Vec<[String; 4]>) {
+    let mut size: HashMap<&str, usize> = HashMap::new();
+    fam.values().for_each(|f| *size.entry(f).or_default() += 1);
+    let mut us: Vec<&String> = edges.keys().collect();
+    us.sort_unstable();
+    let (mut urows, mut joined): (Vec<[String; 7]>, Vec<(&String, &String, String)>) = (Vec::new(), Vec::new());
+    for u in us {
+        let (nj, idt, s) = &edges[u];
+        let f = fam.get(s).cloned().unwrap_or_else(|| format!("UM_{s}"));
+        let moved = fam.get(u).is_some_and(|fu| size[fu.as_str()] >= 2 && *fu != f);
+        urows.push([u.clone(), s.clone(), nj.to_string(), format!("{idt:.3}"), f.clone(), if moved { "moved" } else { "joined" }.to_string(), if moved { fam[u].clone() } else { ".".to_string() }]);
+        joined.push((u, s, f));
+    }
+    let mut genes: Vec<&String> = fam.keys().filter(|g| !edges.contains_key(*g)).collect();
+    genes.sort_unstable();
+    let mut rows: Vec<[String; 4]> = genes.iter().map(|g| [fam[*g].clone(), g.to_string(), "family_copy".to_string(), fam[*g].clone()]).collect();
+    let mut own: Vec<(&String, &String)> = joined.iter().filter(|j| !fam.contains_key(j.1)).map(|j| (j.1, &j.2)).collect();
+    own.sort_unstable();
+    own.dedup();
+    rows.extend(own.iter().map(|(s, f)| [f.to_string(), s.to_string(), "spliced_locus".to_string(), ".".to_string()]));
+    rows.extend(joined.iter().map(|(u, _, f)| [f.clone(), u.to_string(), "unspliced_member".to_string(), fam.get(*u).cloned().unwrap_or_else(|| ".".to_string())]));
+    (urows, rows)
+}
+
+fn unspliced_members(gtf: &str, fasta: &str, copies: &str, out: &str, threads: usize) -> Result<()> {
+    let d = format!("{out}.fam.unspliced.d");
+    std::fs::create_dir_all(&d)?;
+    let pre = format!("{d}/x");
+    let (paf, table) = (format!("{pre}.paf"), format!("{pre}.loci.tsv"));
+    let mtime = |p: &str| std::fs::metadata(p).and_then(|m| m.modified());
+    // the sequences and their alignment may be there already (the driver starts them beside the families all-vs-all)
+    let ahead = std::path::Path::new(&table).exists() && matches!((mtime(&paf), mtime(gtf)), (Ok(a), Ok(b)) if a >= b);
+    if !ahead {
+        // retro_edges.prep: per locus its unspliced model (all transcripts single-exon: the longest) or its most-reads
+        // spliced transcript, as sequence, with the junction offsets
+        let (mut tx, mut meta): (IndexMap<String, Vec<Iv>>, HashMap<String, (String, String, String, i64)>) = Default::default();
+        each_line(gtf, false, |l, _| {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.len() < 9 || !matches!(f[2], "transcript" | "exon") {
+                return Ok(());
+            }
+            let t = quoted(f[8], "transcript_id \"").with_context(|| format!("{gtf}: a line without transcript_id: {l}"))?;
+            if f[2] == "transcript" {
+                let g = quoted(f[8], GID).with_context(|| format!("{gtf}: a transcript line without gene_id: {l}"))?;
+                meta.insert(t.to_string(), (g.to_string(), f[0].to_string(), f[6].to_string(), reads_count(f[8])));
+            } else {
+                tx.entry(t.to_string()).or_default().push((int(f[3])? - 1, int(f[4])?));
+            }
+            Ok(())
+        })?;
+        let mut loci: IndexMap<&str, Vec<(&str, Vec<Iv>)>> = IndexMap::new();
+        for (t, e) in &mut tx {
+            e.sort_unstable();
+            let m = meta.get(t).with_context(|| format!("{gtf}: transcript {t} has exon lines and no transcript line"))?;
+            loci.entry(m.0.as_str()).or_default().push((t.as_str(), e.clone()));
+        }
+        let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?;
+        let create = |p: String| -> Result<BufWriter<std::fs::File>> { Ok(BufWriter::new(std::fs::File::create(&p).with_context(|| format!("create {p}"))?)) };
+        let (mut u, mut s, mut w) = (create(format!("{pre}.u.fa"))?, create(format!("{pre}.s.fa"))?, create(table.clone())?);
+        for (g, ts) in &loci {
+            let (_, c, st, _) = &meta[ts[0].0];
+            let span = (ts.iter().map(|t| t.1[0].0).min().unwrap(), ts.iter().map(|t| t.1[t.1.len() - 1].1).max().unwrap());
+            // the first of equals, as Python's max
+            let pick = |keep: &dyn Fn(&(&str, Vec<Iv>)) -> bool, key: &dyn Fn(&(&str, Vec<Iv>)) -> i64| ts.iter().filter(|t| keep(t)).fold(None::<&(&str, Vec<Iv>)>, |b, t| if b.is_none_or(|b| key(t) > key(b)) { Some(t) } else { b }).unwrap();
+            let unspliced = ts.iter().all(|t| t.1.len() == 1);
+            let e = if unspliced { &pick(&|_| true, &|t| t.1[0].1 - t.1[0].0).1 } else { &pick(&|t| t.1.len() > 1, &|t| meta[t.0].3).1 };
+            let to = if unspliced { &mut u } else { &mut s };
+            writeln!(to, ">{g}")?;
+            for &(a, b) in e {
+                to.write_all(&fa.fetch(c, a, b).with_context(|| format!("{fasta} has no contig {c}"))?)?;
+            }
+            writeln!(to)?;
+            let (mut x, mut j) = (0, Vec::new());
+            for &(a, b) in &e[..e.len() - 1] {
+                x += b - a;
+                j.push(x.to_string());
+            }
+            writeln!(w, "{g}\t{}\t{c}\t{st}\t{}\t{}\t{}\t{}", if unspliced { "U" } else { "S" }, span.0, span.1, j.join(","), e.iter().map(|(a, b)| format!("{a}-{b}")).collect::<Vec<_>>().join(","))?;
+        }
+        (u.flush()?, s.flush()?, w.flush()?);
+        let tmp = format!("{paf}.tmp");
+        let ok = std::process::Command::new("minimap2")
+            .args(["-x", "asm20", "-c", "-N", "50", "-t", &threads.to_string(), &format!("{pre}.s.fa"), &format!("{pre}.u.fa")])
+            .stdout(std::fs::File::create(&tmp)?)
+            .stderr(std::fs::File::create(format!("{pre}.mm.log"))?)
+            .status()
+            .context("start minimap2")?
+            .success();
+        if !ok {
+            bail!("minimap2 failed (see {pre}.mm.log)");
+        }
+        std::fs::rename(&tmp, &paf)?;
+        std::fs::remove_file(format!("{pre}.s.fa"))?;
+        std::fs::remove_file(format!("{pre}.u.fa"))?;
+    }
+    if copies == "-" {
+        println!("unspliced members: sequences aligned");
+        return Ok(());
+    }
+    // locus -> kind, contig, span, junction offsets
+    let mut loci: HashMap<String, (String, String, i64, i64, Vec<i64>)> = HashMap::new();
+    each_line(&table, false, |l, _| {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() != 8 {
+            bail!("{table}: not 8 columns: {l}");
+        }
+        let j = if f[6].is_empty() { Vec::new() } else { f[6].split(',').map(int).collect::<Result<_>>()? };
+        loci.insert(f[0].to_string(), (f[1].to_string(), f[2].to_string(), int(f[4])?, int(f[5])?, j));
+        Ok(())
+    })?;
+    // per unspliced locus the spliced one it runs across most junctions of (then identity, then name)
+    let mut best: HashMap<String, (usize, f64, String)> = HashMap::new();
+    each_line(&paf, false, |l, _| {
+        let f: Vec<&str> = l.splitn(13, '\t').collect();
+        if f.len() < 12 {
+            bail!("{paf}: a short line: {l}");
+        }
+        let (u, s) = (f[0], f[5]);
+        let (ul, sl) = (loci.get(u).with_context(|| format!("{paf}: {u} is not in {table}"))?, loci.get(s).with_context(|| format!("{paf}: {s} is not in {table}"))?);
+        if ul.1 == sl.1 && ul.2 < sl.3 && ul.3 > sl.2 {
+            return Ok(());
+        }
+        let tag = |k: &str| l.find(k).map(|p| l[p + k.len()..].split(['\t', ' ', '\n']).next().unwrap()).with_context(|| format!("{paf}: a line without {}: {l}", k.trim()));
+        let nm: String = tag("\tNM:i:")?.chars().take_while(char::is_ascii_digit).collect();
+        let idt = 1.0 - int(&nm)? as f64 / int(f[10])?.max(1) as f64;
+        if idt < 0.80 {
+            return Ok(());
+        }
+        let nj = spanned(int(f[7])?, int(f[8])?, tag("\tcg:Z:")?, &sl.4);
+        let old = best.get(u);
+        if nj >= 2 && old.is_none_or(|o| (nj, idt, s) > (o.0, o.1, o.2.as_str())) {
+            best.insert(u.to_string(), (nj, idt, s.to_string()));
+        }
+        Ok(())
+    })?;
+    let text = std::fs::read_to_string(copies).with_context(|| format!("read {copies}"))?;
+    let mut rows = text.lines();
+    let head: Vec<&str> = rows.next().unwrap_or("").split('\t').collect();
+    let col = |n: &str| head.iter().position(|c| *c == n).with_context(|| format!("{copies} has no column {n}"));
+    let (gi, fi) = (col("gene_id")?, col("family_id")?);
+    let mut fam: HashMap<String, String> = HashMap::new();
+    for r in rows {
+        let f: Vec<&str> = r.split('\t').collect();
+        if f.len() <= gi.max(fi) {
+            bail!("{copies}: a short row: {r}");
+        }
+        fam.insert(f[gi].to_string(), f[fi].to_string());
+    }
+    let (urows, mrows) = mingle(&fam, &best);
+    let write = |path: String, head: &str, body: Vec<String>| -> Result<()> {
+        let tmp = format!("{path}.tmp");
+        std::fs::write(&tmp, format!("{head}\n{}", body.concat())).with_context(|| format!("write {tmp}"))?;
+        Ok(std::fs::rename(&tmp, &path)?)
+    };
+    write(format!("{out}.fam.unspliced.tsv"), "unspliced_locus\tchrom\tstart\tend\tspliced_locus\tjunctions\tidentity\tfamily\tstatus\tfrom_family", urows.iter().map(|r| format!("{}\t{}\t{}\t{}\t{}\n", r[0], loci[&r[0]].1, loci[&r[0]].2, loci[&r[0]].3, r[1..].join("\t"))).collect())?;
+    write(format!("{out}.fam.mingled.tsv"), "family\tmember\tkind\tfamilies_stage_id", mrows.iter().map(|r| r.join("\t") + "\n").collect())?;
+    let spliced: HashSet<&String> = urows.iter().map(|r| &r[1]).collect();
+    println!(
+        "{} of {} unspliced loci joined to {} spliced loci ({} into a family of their own with the spliced locus, {} moved from another family)",
+        urows.len(),
+        loci.values().filter(|v| v.0 == "U").count(),
+        spliced.len(),
+        urows.iter().filter(|r| r[4].starts_with("UM_")).count(),
+        urows.iter().filter(|r| r[5] == "moved").count()
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1410,5 +1622,24 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         exclude_bed(&p("g.gtf"), &p("b.bed"), &p("o.gtf"), 0.5).unwrap();
         assert_eq!(fs::read_to_string(p("o.gtf")).unwrap(), format!("#h\n{}{}", ex(1, 19, "out"), ex(40, 50, "out")));
         assert_eq!(fs::read_to_string(p("o.gtf.excluded.txt")).unwrap(), "half\nin\n");
+    }
+
+    #[test]
+    fn unspliced_members_follow_the_script() {
+        // unspliced_members.py --selftest
+        let m = |v: &[(&str, &str)]| v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<HashMap<String, String>>();
+        let fam = m(&[("S1", "F1"), ("S2", "F1"), ("U1", "F9"), ("U3", "F2"), ("S4", "F2")]);
+        let edges: HashMap<String, (usize, f64, String)> = [("U1", 3, 0.9, "S1"), ("U2", 2, 0.95, "S3"), ("U3", 2, 0.9, "S1")].iter().map(|(u, n, i, s)| (u.to_string(), (*n, *i, s.to_string()))).collect();
+        let (u, rows) = mingle(&fam, &edges);
+        assert_eq!(u.iter().map(|r| (r[5].as_str(), r[6].as_str())).collect::<Vec<_>>(), [("joined", "."), ("joined", "."), ("moved", "F2")]);
+        let has = |a: [&str; 4]| rows.iter().any(|r| r.iter().map(String::as_str).eq(a));
+        assert!(has(["F1", "U1", "unspliced_member", "F9"]) && has(["UM_S3", "S3", "spliced_locus", "."]) && has(["UM_S3", "U2", "unspliced_member", "."]));
+        assert!(has(["F1", "U3", "unspliced_member", "F2"]) && has(["F2", "S4", "family_copy", "F2"]));
+        assert!(!rows.iter().any(|r| (r[1] == "U1" || r[1] == "U3") && r[2] == "family_copy"));
+        // a junction counts when covered by 15 bases on both sides and no long indel lies within 15 of it
+        assert_eq!(spanned(0, 300, "300M", &[100, 200, 290]), 2);
+        assert_eq!(spanned(0, 312, "95M12D205M", &[100, 200]), 1);
+        assert_eq!(spanned(0, 309, "95M9D205M", &[100, 200]), 2);
+        assert_eq!((reads_count("gene_id \"g\"; cap_reads \"3\"; reads \"7\";"), reads_count("reads \"x\"; reads \"12\""), reads_count("a \"b\";")), (3, 12, 0));
     }
 }
