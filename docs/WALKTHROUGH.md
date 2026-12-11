@@ -6,7 +6,8 @@
   nothing but `pixi` installed; sections 5-6 need extra tools, named there.
 - The path: **reads -> alignments -> transcripts -> reads per transcript and library -> usage tests.** Two commands
   do the work (`tools/rustle_pipeline.sh`, `tools/diff_usage.py`); a bundled example runs all of it in one to three minutes.
-- Developed and checked on PacBio reads. Nanopore reads run through every step; no usage result on them exists.
+- Developed and checked on PacBio reads. Nanopore reads run through every step; the one usage result on them is
+  row 2345 (appendix, closing statement).
 - What the usage tests were and were not shown to do is in section 4.4. Read it before quoting a call.
 
 | step | command | what you get |
@@ -186,8 +187,9 @@ lists are the libraries of condition A and of condition B. On the bundled exampl
 - **Transcript level, two libraries a side:** the own test (= satuRn) made no call on the whole libraries; on the same
   table edgeR made 71, DRIMSeq 218, DEXSeq 707 (21 with swapped labels) (row 2334). No truth exists for these, and
   whether they stay quiet between replicates of one condition was not run. Two a side is the smallest design with a
-  variance; **three or more a side is untested on real data** (on planted counts the planted switches are found,
-  `tools/test_diff_usage.py`).
+  variance. **Three or more a side on real data** was tested on sequin spike-ins between cell lines (rows 2345,
+  2377): the call is silent or nearly so there; read the appendix's reading rule before using it. On planted counts
+  the planted switches are found (`tools/test_diff_usage.py`).
 - Fisher's test pools the libraries of a condition: it has no replicate variance and calls too much. Read it as a
   screen, not as a result.
 - Not there: covariates and paired designs in the own test (the R packages take them), more than two conditions in
@@ -287,7 +289,8 @@ One call takes a multi-sample run and a design file to result tables at transcri
 **Can the analysis be done with Rustle alone?** The chain is complete and runs without R: tables, filter, a
 replicate-aware test, calls. Its limit is the test, not a missing module: it is satuRn's, and with two libraries a side
 it made no call on tissue data (rows 2308, 2323, 2334). On planted counts with three libraries a side it finds the
-planted switches (`tools/test_diff_usage.py`). On real data with three or more a side it is untested.
+planted switches (`tools/test_diff_usage.py`). On real data with three or more a side: rows 2345 and 2377 in the
+closing statement below (sequin spike-ins between cell lines; the call found none of 9 and 1 of 6 testable genes).
 
 **Is it ready for the standard tools?** Yes for the five packages above: each read the tables as written (row 2334).
 The junction-level result that holds on real data (2,536 tissue calls against 43 on swapped labels, row 2309) comes
@@ -396,7 +399,7 @@ The empirical-null step made no call at all on three of the planted sets where a
 empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table the fitted null swallowed the signal
 (smallest 0.71).
 
-### Closing statement (2026-12-11, rows 2307-2351)
+### Closing statement (2026-12-11, rows 2307-2377)
 **What can be claimed.**
 - One command takes a multi-sample run and a design to usage tables at transcript and junction level; the test is
   satuRn's model and returns that package's numbers (row 2308).
@@ -406,7 +409,8 @@ empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table t
   switched, six libraries) it found 0.12-0.74 of the switched genes on twelve sets and nothing on two, with a false
   share of at most 0.085 (above 0.05 on two sets). It made no call on three WTC11 replicate splits and on the ENCODE
   libraries with the labels swapped across donors. Large switches and absent isoforms are found far more often than
-  moderate ones (a share moving from 2/3 to 1/2: under 0.2).
+  moderate ones (a share moving from 2/3 to 1/2: under 0.2). Six more fresh sets in row 2377: 0.15-0.86 on five,
+  nothing on one, false share at most 0.015.
 - **Junction level with rMATS's model** on four whole ENCODE libraries: 2,536 calls between tissues against 43 with
   swapped labels (row 2309).
 - **Per phased haplotype, for libraries of one individual** (`--haplotypes`): 0.14-0.16 of switches carried by one
@@ -421,11 +425,29 @@ empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table t
   junction table at its default call found 8 of the 10 switched genes it has a unit for and no unchanged one. So on
   such a contrast: read the junction table, and `regular_FDR` in the transcript table, as columns, not as the call.
   The sequin truth is small: the mixes' dose leaves 17 of 28 switched genes under the filters at 6 M reads a library
-  (row 2358). PacBio was not tested: the deep public files are raw subreads, the circular-consensus runs too shallow.
+  (row 2358). The PacBio files of that study could not be used (the deep ones are raw subreads, the consensus runs
+  too shallow); the PacBio test is row 2377, next.
+- The same on PacBio consensus reads. Row 2377 (LongBench Kinnex, eight lung cancer cell lines, first 5 M reads
+  each; five lines with sequin mix A against three with mix B; 31,637 tests): 6 of the 28 switched sequin genes
+  pass the filters on Rustle's transcripts. The front-end's call found 1 of the 6, plain FDR 0.05 found 3; no
+  unchanged gene was called and every direction was right (2 of 2, 6 of 6). A cap on the width of the fitted null
+  (sd at most 1.1) was tested in the same row and is not a candidate: 2 of 6 here (the bar was 3); on six fresh
+  planted sets its false share was more than 0.01 above the current test's twice, and at two libraries a side two
+  of the sets where the test returns nothing stayed at zero.
+- **Reading rule when the contrast is two cell lines or tissues and the warning fires** (rows 2342, 2345, 2349,
+  2377). The call is not the result there. Read two columns, as lists to check and not as calls:
+  1. `junctions.B_vs_A.tsv`, `usage_empirical_FDR` <= 0.05 and |`psi_diff`| >= 0.1. On the nanopore sequins: 8 of
+     the 10 switched genes with a unit, none of the unchanged ones (row 2345). Not scored on the PacBio run.
+  2. `transcripts.B_vs_A.tsv`, `regular_FDR` <= 0.05 and |`usage_diff`| >= 0.1. On sequins: 6 of 9 and 3 of 6
+     testable switched genes, no unchanged gene, every direction right (rows 2345, 2377). Measured false share
+     on planted sets: above 0.05 in 4 of the 12 cases of row 2349 (highest 0.093) and 0.111 (4 of 36 calls) on one
+     of the six sets of row 2377; on one WTC11 replicate split it called 0.0064 of the tests (row 2338).
+  The warning also fired on one comparison of replicates (row 2342): it says where to look, not that a switch exists.
 - Two libraries a side: recall 0-0.15 on planted sets; treat a result there as a screen.
 - That an empty result means no switch: the test can return nothing while hundreds of units pass plain FDR; the
-  front-end warns. Plain FDR is a column to read, not a call (false share up to 0.093).
-- Per-haplotype results across different people; usage of multi-copy families between species; nanopore reads;
+  front-end warns. Plain FDR is a column to read, not a call (false share up to 0.111; rows 2349, 2377).
+- Per-haplotype results across different people; usage of multi-copy families between species; nanopore reads
+  beyond row 2345;
   covariates, paired designs, more than two conditions in one fit.
 
 **Closed: tested, not to be offered again.**
@@ -438,6 +460,7 @@ empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table t
 | Copy counts from the family graph in place of the transcript table | 2340 | larger copy-share error, lower recall |
 | A stricter plain-FDR cut when the test returns nothing | 2342 | recovers a fraction, nothing in one case |
 | Switching to plain FDR automatically when many units pass it | 2349 | false share above 0.05 in a third of the cases |
+| A cap on the width of the fitted null (sd at most 1.1) | 2377 | false share more than 0.01 above the current test on two planted sets; two sets at two libraries a side stay at zero; 2 of 6 sequin genes on PacBio (bar 3) |
 | Matching junctions between species on a graph instead of lifting them | 2344 | identical result on all 21,409 junctions of single-copy genes |
 
 ### Limits
