@@ -413,9 +413,15 @@ empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table t
   haplotype where the transcript table found none; at most 2 calls in 32,464 tests on replicate splits (rows 2343, 2350).
 
 **What cannot be claimed.**
-- Recall or false calls at transcript level on real reads with a known truth: none measured in rows 2337-2351. Row
-  2345 (sequin spike-ins, three libraries a side) is that test; a deeper PacBio run was not made, because even the
-  nanopore libraries with 77,000-214,000 sequin reads each let only 11 of 28 switched genes be tested (row 2358).
+- That the transcript-level call works on a contrast of two cell lines. Row 2345 (public nanopore cDNA reads, H1975 v
+  HCC827, three libraries a side, sequin spike-ins with 28 switched and 38 unchanged genes): the front-end's call
+  returned nothing in 23,046 tests and the warning fired. Read by plain FDR 0.05 the same table gives 6 of the 9
+  switched sequin genes that pass the filters on Rustle's own transcripts (9 of 11 with the sequin annotation), no
+  unchanged gene (1 with the annotation), every direction right; DEXSeq, DRIMSeq and edgeR agree (6-7 of 9). The
+  junction table at its default call found 8 of the 10 switched genes it has a unit for and no unchanged one. So on
+  such a contrast: read the junction table, and `regular_FDR` in the transcript table, as columns, not as the call.
+  The sequin truth is small: the mixes' dose leaves 17 of 28 switched genes under the filters at 6 M reads a library
+  (row 2358). PacBio was not tested: the deep public files are raw subreads, the circular-consensus runs too shallow.
 - Two libraries a side: recall 0-0.15 on planted sets; treat a result there as a screen.
 - That an empty result means no switch: the test can return nothing while hundreds of units pass plain FDR; the
   front-end warns. Plain FDR is a column to read, not a call (false share up to 0.093).
@@ -435,7 +441,7 @@ empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table t
 | Matching junctions between species on a graph instead of lifting them | 2344 | identical result on all 21,409 junctions of single-copy genes |
 
 ### Limits
-- Developed on PacBio reads; the multi-sample mode runs on nanopore reads (clone test of 2026-12-10), no usage result
-  on them exists.
+- Developed on PacBio reads; the multi-sample mode runs on nanopore reads (clone test of 2026-12-10). The one usage
+  result on nanopore reads is row 2345 (above).
 - The pooled assembly is less precise than a single sample's (row 1503); `--guide` gives annotated names, not tried here.
 - Inside multi-copy families the junction calls did not depend on how tied reads are counted (row 2310, `--col`).

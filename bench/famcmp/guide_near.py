@@ -7,8 +7,9 @@ row that follows 2327; docs/PREREG_guided_near_2026-12-10.md)
       per target the number of reads in each class below.
   guide_near.py junc BAM GUIDE_GTF OUT_TSV
       primary reads per guide intron (exact junction)
-  guide_near.py score SET_DIR JUNC_TSV [--decoy]
-      the registered arms of row 2328 against StringTie -G on guide chains without a full-chain read
+  guide_near.py score SET_DIR JUNC_TSV [--decoy] [NAME=PRODUCT_GTF[,PRODUCT_WITH_DECOY_GUIDE_GTF] ...]
+      the registered arms of row 2328 against StringTie -G on guide chains without a full-chain read; NAME=...: a guided
+      product of the binary scored as one more arm (row 2333)
   guide_near.py table OUT_TSV STRINGTIE_G_GTF [--truth TRUTH_GTF | --confirm FULL_SUPPORT_TSV SAMPLE_COLLECT_TSV]
       targets by their best class: how many, how many StringTie -G emits, share correct
 
@@ -123,7 +124,7 @@ elif mode == 'score':
     D = sys.argv[2].rstrip('/') + '/'; J = {}
     for l in open(sys.argv[3]):
         c, x, y, n = l.split('\t'); J[(c, int(x), int(y))] = int(n)
-    def feats(tsv, skip):   # guide chain -> features, for guide chains outside `skip` and without a full-chain primary read
+    def feats(tsv, skip, d=0):   # guide chain -> features, for guide chains outside `skip` and without a full-chain primary read
         P = {}; nfit = collections.Counter(); nuq = collections.Counter(); samp = {}
         for l in open(tsv):
             f = l.rstrip('\n').split('\t')
@@ -137,7 +138,7 @@ elif mode == 'score':
             samp[(k[0], k[2])] = full
             if extra or full or k in skip: continue
             js = [J.get((k[0], a, b), 0) for a, b in k[2]]
-            G[k] = dict(jmin=min(js), fit=nfit[q], uq=nuq[q], dec=dec)
+            G[k] = dict(jmin=min(js), fit=nfit[q], uq=nuq[q], dec=dec, k=k, d=d)
         return G, samp
     base = cs(load(D + 'base/x.guided.gtf')); st = cs(load(D + 'st_gd.gtf')); G, samp = feats(D + 'collect.a6.tsv', base)
     targ = open(D + 'truth.arg').read().split(); sim = targ[0] == '--truth'
@@ -152,7 +153,11 @@ elif mode == 'score':
             ('J+U (frozen arm)', lambda v: v['uq'] >= 1 or (v['jmin'] >= 1 and v['fit'] >= 1)),
             ('J2+U every intron in >= 2 reads', lambda v: v['uq'] >= 1 or (v['jmin'] >= 2 and v['fit'] >= 1)),
             ('J0+U every intron seen, no fitting read needed', lambda v: v['uq'] >= 1 or v['jmin'] >= 1)]
-    GD = feats(D + 'collect.a6.decoy.tsv', base)[0] if '--decoy' in sys.argv else None
+    GD = feats(D + 'collect.a6.decoy.tsv', base, 1)[0] if '--decoy' in sys.argv else None
+    for a in sys.argv[4:]:   # a product of the binary as an arm: its chains with the guide, and with the decoy guide
+        if '=' in a:
+            n, ps = a.split('=', 1); X = [cs(load(x)) for x in ps.split(',')]; assert len(X) == 2 or not GD, 'a decoy product is needed with --decoy'
+            ARMS.append((n, lambda v, X=X: v['k'] in X[v['d']]))
     sx = {k for k in G if k in st}; sc = len(sx & truth); f3 = lambda a, b: '%.3f' % (a / b) if b else 'NA'
     print(f'# {D}: correct = {"in the answer key" if sim else "full-chain primary read in the reads held back"}; guide chains without a full-chain primary read, outside today\'s guided product: {len(G)}, correct {len(set(G) & truth)}')
     print(f'StringTie -G\tadded {len(sx)}\tcorrect {sc}\tshare {f3(sc, len(sx))}' + (f'\tall chains {len(st)}, correct {len(st & truth)}, precision {f3(len(st & truth), len(st))}' if sim else ''))

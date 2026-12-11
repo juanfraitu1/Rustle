@@ -987,6 +987,7 @@ def familywise(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp
     """row 2089: among a read's alignments within 10 `ms` of the primary, choose by (N) fewest differences from the reference,
     (F) fewest differences once the individual's own alleles at each copy are not counted. Truth by place (rules 2)."""
     import pysam
+    import repick_primary as RP; RPI = RP.Index(); RPP = RP.Index()      # row 2329: arms A and J; RPP = carrying reads (amendment 4)
     P = {'A': hap_primaries(a_bam, gtf_blocks(a_gtf)), 'B': hap_primaries(b_bam, gtf_blocks(b_gtf))}
     CP = {'A': load_cp(a_cp), 'B': load_cp(b_cp)}; R = read_copies(ref_cop); by = gtf_blocks(ref_gtf)
     REC = collections.defaultdict(list); allms = collections.defaultdict(list)
@@ -994,11 +995,15 @@ def familywise(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp
         if r.is_unmapped or r.is_supplementary: continue
         ms = r.get_tag('ms') if r.has_tag('ms') else r.get_tag('AS'); allms[r.query_name].append(ms)
         xs, other, bl = record_diffs(r); c = copy_at(by, r.reference_name, bl)
-        if c or not r.is_secondary: REC[r.query_name].append((not r.is_secondary, ms, c, r.reference_name, xs, other, bl, shape(r)))
+        if c or not r.is_secondary: REC[r.query_name].append((not r.is_secondary, ms, c, r.reference_name, xs, other, bl, shape(r), RP.parts(r), RP.psv(r)))
     # own alleles from the reads placed without a rival (one alignment within 10 ms of the best)
     cnt = collections.Counter(); clear = []
     for q, recs in REC.items():
         pr = [x for x in recs if x[0]]
+        if pr and pr[0][2] and sum(1 for m in allms[q] if m >= max(allms[q]) - RP.CLEAR) <= 1: RPI.add(pr[0][3], *pr[0][8])      # row 2329: clear reads
+        band = [x for x in recs if x[1] >= max(allms[q]) - 10]      # amendment 4 of row 2329: the read carries one of its places
+        i = RP.carried([x[9] for x in band]) if len(band) > 1 else None
+        if i is not None and band[i][2]: RPP.add(band[i][3], *band[i][8])
         if not pr or not pr[0][2] or sum(1 for m in allms[q] if m >= max(allms[q]) - 10) > 1: continue
         clear.append((pr[0][3], pr[0][6]))
         for pos, b in pr[0][4]: cnt[(pr[0][3], pos, b)] += 1
@@ -1013,7 +1018,7 @@ def familywise(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp
             for i in range(bisect.bisect_left(v, s0), bisect.bisect_left(v, e0)): cov[(c, v[i])] += 1
     own = {k for k, n in cnt.items() if n >= OWN_MIN and n >= OWN_SHARE * max(1, cov[(k[0], k[1])])}
     print(f'# {name}: reads placed without a rival on a family copy {len(clear)}; own alleles {len(own)}')
-    A = {x: collections.Counter() for x in 'PNF'}; pool = collections.Counter(); moved = collections.Counter()
+    A = {x: collections.Counter() for x in ('P', 'N', 'F') + RP.ARMS}; pool = collections.Counter(); moved = collections.Counter(); HB = collections.Counter()
     SP = collections.Counter(); SH = collections.Counter()   # row 2090
     for q, recs in REC.items():
         cand, lc = candidates(P['A'].get(q), P['B'].get(q)); pr = [x for x in recs if x[0]]
@@ -1023,8 +1028,20 @@ def familywise(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp
         cs = [pr[0]] + [x for x in recs if not x[0] and x[2] and x[1] >= pr[0][1] - 10]
         ks = {id(x): cls(x[2]) for x in cs}
         inpool = (k == 'WRONG' and any(ks[id(x)] == 'RIGHT' for x in cs[1:])) or (k == 'RIGHT' and any(ks[id(x)] == 'WRONG' for x in cs[1:]))
-        for arm, o in (('P', None), ('N', None), ('F', own)):
-            ch = pr[0] if arm == 'P' else pick(cs, o) if pr[0][2] else pr[0]; kk = ks[id(ch)]
+        c3 = [x for x in cs if x[1] >= pr[0][1] - RP.WINDOW]      # row 2329: the candidates inside the seeding window
+        rp = {arm: c3[RP.choose([(x[0], x[1], RPI.count(x[3], *x[8], arm == 'J')) for x in c3])] if pr[0][2] and len(c3) > 1 else pr[0] for arm in 'AJ'}
+        for arm in 'AJ': rp[arm + '0'] = pr[0] if max(allms[q]) > pr[0][1] else rp[arm]      # amendment 1 of row 2329
+        rp['L'] = rp['A0'] if pr[0][2] and len(c3) > 1 and RP.info([RPI.count(x[3], *x[8]) for x in c3]) == 'clear reads at another place only' else pr[0]      # amendment 3
+        for arm in ('V', 'LV'):      # amendment 4 (registered as P / LP; P is the primary here)
+            n = [RPP.count(x[3], *x[8]) + (RPI.count(x[3], *x[8]) if arm == 'LV' else 0) for x in c3]
+            rp[arm] = c3[RP.pick_psv([x[1] for x in c3], [x[9] for x in c3], n, max(allms[q]) > pr[0][1])] if pr[0][2] and len(c3) > 1 else pr[0]
+        if pr[0][2] and len(c3) > 1:      # description of arm A (added after the first run): by lead and by what the clear reads say
+            ld = pr[0][1] - max(x[1] for x in c3[1:]); kA = ks[id(rp['A'])]
+            for key in ('lead ' + ('< 0' if ld < 0 else '0' if ld == 0 else '1-3'), RP.info([RPI.count(x[3], *x[8]) for x in c3])):
+                HB[(key, 'reads')] += 1; HB[(key, 'moved')] += rp['A'] is not pr[0]; HB[(key, 'fixed')] += k == 'WRONG' and kA == 'RIGHT'; HB[(key, 'broken')] += k == 'RIGHT' and kA != 'RIGHT'
+                HB[(key, 'judged')] += k in ('RIGHT', 'WRONG'); HB[(key, 'primary right')] += k == 'RIGHT'
+        for arm, o in (('P', None), ('N', None), ('F', own)) + tuple((x, None) for x in RP.ARMS):
+            ch = pr[0] if arm == 'P' else rp[arm] if arm in rp else pick(cs, o) if pr[0][2] else pr[0]; kk = ks[id(ch)]
             if arm != 'P' and ch is not pr[0]: moved[arm] += 1
             if k == 'WRONG' and kk == 'RIGHT': A[arm]['fixed'] += 1
             if k == 'RIGHT' and kk != 'RIGHT': A[arm]['broken'] += 1
@@ -1058,6 +1075,13 @@ def familywise(a_bam, b_bam, ref_bam, a_gtf, b_gtf, ref_cop, ref_gtf, a_cp, b_cp
     print(f'# F1 family-wise right on the pool {f:.3f} against the primary {p0:.3f} (bar: +0.05) -> ' + ('HOLDS' if f >= p0 + 0.05 else 'FAILS'))
     print(f'# F2 family-wise fixed {A["F"]["fixed"]} against broken {A["F"]["broken"]} (bar: fixed >= 2 x broken, and >= 20 fixed) -> ' + ('HOLDS' if A['F']['fixed'] >= 20 and A['F']['fixed'] >= 2 * A['F']['broken'] else 'FAILS'))
     print(f'# F3 family-wise against plain difference counting {f:.3f} v {nn:.3f} (bar: +0.02) -> ' + ('HOLDS' if f >= nn + 0.02 else 'FAILS'))
+    print(f'# pool on this reference: {n} reads, primary right {pool["primary right"]} = {p0:.3f}')
+    for arm, lab in (('A', 'clear reads at the place'), ('J', 'clear reads at the place that carry the introns'), ('A0', 'A, primary kept under a higher ms tag'), ('J0', 'J, primary kept under a higher ms tag'), ('L', 'A0, only off a place without clear reads'), ('V', 'reads that carry the place at distinguishing bases'), ('LV', 'V + the clear reads of L')):      # row 2329
+        x = A[arm]; r = x['pool right'] / max(1, n)
+        print(f'# arm {arm} re-picked by {lab}: right on the pool {x["pool right"]} of {n} = {r:.3f}; moved off the primary {moved[arm]}; fixed {x["fixed"]}, broken {x["broken"]}; '
+              f'R1 (bar {p0 + 0.05:.3f}) -> ' + ('HOLDS' if r >= p0 + 0.05 else 'FAILS') + '; R2 (fixed >= 2 x broken, >= 20) -> ' + ('HOLDS' if x['fixed'] >= 20 and x['fixed'] >= 2 * x['broken'] else 'FAILS'))
+    for key in sorted({k[0] for k in HB}):
+        print(f'# arm A, every read with a family-copy candidate within 3 ms, {key}: ' + ', '.join(f'{w} {HB[(key, w)]}' for w in ('reads', 'judged', 'primary right', 'moved', 'fixed', 'broken')))
 
 def relation(cm, cp_, R):
     """the two haplotype copies' places on the reference: 'undefined' (a counterpart is missing), 'compatible' (one names a

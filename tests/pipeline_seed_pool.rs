@@ -316,7 +316,7 @@ fn the_pool_is_named_in_the_log() {
 
 #[test]
 fn a_bad_pool_or_ratio_is_refused_with_status_2_and_nothing_runs() {
-    let cases: [(&str, Vec<&str>, Vec<(&str, &str)>, &str); 15] = [
+    let cases: [(&str, Vec<&str>, Vec<(&str, &str)>, &str); 17] = [
         ("bad_pool", vec!["--seed-pool", "secondary"], vec![], "must be primary, good, own or all"),
         ("bad_env_pool", vec![], vec![("RUSTLE_SEED_POOL", "Good")], "must be primary, good, own or all"),
         ("ratio_zero", vec!["--seed-as-ratio", "0"], vec![], "number in (0, 1]"),
@@ -332,6 +332,8 @@ fn a_bad_pool_or_ratio_is_refused_with_status_2_and_nothing_runs() {
         ("bad_ties", vec!["--seed-ties", "every"], vec![], "must be strict, all or gated"),
         ("bad_min_mapq", vec![], vec![("RUSTLE_SEED_MIN_MAPQ", "x")], "RUSTLE_SEED_MIN_MAPQ must be a whole number"),
         ("bad_tie_gap", vec![], vec![("RUSTLE_SEED_TIE_GAP", "-1")], "RUSTLE_SEED_TIE_GAP must be a whole number"),
+        ("bad_repick", vec![], vec![("RUSTLE_SEED_REPICK", "yes")], "RUSTLE_SEED_REPICK must be 0 or 1"),
+        ("repick_without_strict", vec!["--seed-ties", "all"], vec![("RUSTLE_SEED_REPICK", "1")], "RUSTLE_SEED_REPICK=1 needs --seed-ties strict"),
     ];
     for (tag, flags, env, want) in cases {
         let r = assemble(tag, &flags, &env);

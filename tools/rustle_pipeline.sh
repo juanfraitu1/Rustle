@@ -449,6 +449,13 @@
 #                         decides. RUSTLE_SEED_TIE_GAP=0 = exact ties only. With a cut set, a primary under it without a tie is left out
 #                         (bench/o2_families/seedrule_bam.py --mode strict). The user chose it knowing row 2143: with a
 #                         cut of 40 planted young copies were lost.
+#                         RUSTLE_SEED_REPICK=1 (OPT-IN, user 2026-12-10, row 2329; unset = 0 = no change): with strict, a tied
+#                         read whose primary lies where NO clear read lies (clear = a primary with no other alignment within
+#                         10 ms) and whose tied alignment at another place has clear reads is re-placed there: that alignment
+#                         seeds as the read's primary, its other alignments are left out (seedrule_bam.py --repick; the moved
+#                         reads are listed in PREFIX.seed_repick.tsv). About 1 % of tied reads move. Planted reads: 5 right
+#                         moves per wrong one; real reads (HG002 on nine references): 7 to 1 in total, not better than the
+#                         primary on four of eight references. One more pass over the BAM. Not a default.
 #                         all = the default of 2026-12-07 to 2026-12-09 (row 2204, arm W): every primary, secondaries the
 #                         own pool's gates admit, and every exact ms tie. gated = only what the gates admit.
 #   RUSTLE_SEED_POOL / RUSTLE_SEED_AS_RATIO set the same two as defaults (a flag wins; a malformed exported ratio is refused,
@@ -701,7 +708,10 @@ case "$STAGE" in
      case "${RUSTLE_SEED_TIES:=strict}" in gated|all|strict) ;; *) echo "[rustle_pipeline] --seed-ties (RUSTLE_SEED_TIES) must be strict, all or gated (got '$RUSTLE_SEED_TIES')" >&2; exit 2;; esac
      case "${RUSTLE_SEED_MIN_MAPQ:=0}" in ''|*[!0-9]*) echo "[rustle_pipeline] RUSTLE_SEED_MIN_MAPQ must be a whole number (got '$RUSTLE_SEED_MIN_MAPQ')" >&2; exit 2;; esac
      case "${RUSTLE_SEED_TIE_GAP:=3}" in ''|*[!0-9]*) echo "[rustle_pipeline] RUSTLE_SEED_TIE_GAP must be a whole number (got '$RUSTLE_SEED_TIE_GAP')" >&2; exit 2;; esac
-     export RUSTLE_SEED_METRIC RUSTLE_SEED_TIES RUSTLE_SEED_MIN_MAPQ RUSTLE_SEED_TIE_GAP
+     # row 2329 (OPT-IN, user 2026-12-10): 1 = a tied read is re-placed where the clear reads are (seedrule_bam.py --repick); a rule of the strict pool
+     case "${RUSTLE_SEED_REPICK:=0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_SEED_REPICK must be 0 or 1 (got '$RUSTLE_SEED_REPICK')" >&2; exit 2;; esac
+     if [ "$RUSTLE_SEED_REPICK" = 1 ] && [ "$RUSTLE_SEED_TIES" != strict ]; then echo "[rustle_pipeline] RUSTLE_SEED_REPICK=1 needs --seed-ties strict (got '$RUSTLE_SEED_TIES')" >&2; exit 2; fi
+     export RUSTLE_SEED_METRIC RUSTLE_SEED_TIES RUSTLE_SEED_MIN_MAPQ RUSTLE_SEED_TIE_GAP RUSTLE_SEED_REPICK
      if [ "$SEED_POOL" = own ]; then case "${RUSTLE_SEED_OWN_MAPQ:-0}" in ''|*[!0-9]*) echo "[rustle_pipeline] RUSTLE_SEED_OWN_MAPQ must be a whole number (got '${RUSTLE_SEED_OWN_MAPQ:-}')" >&2; exit 2;; esac; fi
      [[ "$SEED_RATIO" =~ ^(1(\.0+)?|0?\.[0-9]*[1-9][0-9]*)$ ]] || { echo "[rustle_pipeline] --seed-as-ratio (RUSTLE_SEED_AS_RATIO) must be a number in (0, 1] (got '$SEED_RATIO')" >&2; exit 2; }
      if [ "$SEED_RATIO_FLAG" = 1 ] && [ "$SEED_POOL" != good ]; then
@@ -1182,6 +1192,7 @@ stage_assemble() {
     # row 2241 (DEFAULT, user 2026-12-09): strict = primaries with mapping quality >= RUSTLE_SEED_MIN_MAPQ + every alignment of a read tied within RUSTLE_SEED_TIE_GAP ms
     local pool_cmd=("$RP_DRIVER_DIR/../bench/o2_families/pool_bam.py" "$BAM" "$table" "$od/pool.bam" --rule "$([ "$RUSTLE_SEED_TIES" = all ] && echo ownties || echo own):$RUSTLE_SEED_METRIC:$RP_OWN_RATIO:1:${RUSTLE_SEED_OWN_MAPQ:-0}")
     [ "$RUSTLE_SEED_TIES" != strict ] || pool_cmd=("$RP_DRIVER_DIR/../bench/o2_families/seedrule_bam.py" "$BAM" "$table" "$od/pool.bam" --mode strict --mapq $((RUSTLE_SEED_MIN_MAPQ - 1)) --gap "$RUSTLE_SEED_TIE_GAP")
+    [ "$RUSTLE_SEED_TIES:$RUSTLE_SEED_REPICK" != strict:1 ] || pool_cmd+=(--repick)
     # user goal 2026-12-11 (register 2348): the pool is written by `utilities seed-rule` / `pool-bam`, the scripts in Rust (same records). The scripts
     # are used with RUSTLE_SEEDPOOL_PYTHON=1, without samtools on PATH (it indexes the pool) or when the binary has no such subcommand.
     local pool_run=(${RUSTLE_PYTHON:-python3} "${pool_cmd[@]}")
@@ -1191,6 +1202,7 @@ stage_assemble() {
       pool_run=("$BIN/utilities" "$([ "$RUSTLE_SEED_TIES" = strict ] && echo seed-rule || echo pool-bam)" "${pool_cmd[@]:1}")
     fi
     if "${pool_run[@]}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1; then
+      [ ! -s "$od/pool.bam.repick.tsv" ] || cp "$od/pool.bam.repick.tsv" "$OUT.seed_repick.tsv"   # the re-placed reads (RUSTLE_SEED_REPICK=1); the pool itself is removed below
       say "assemble: seeding pool: $([ "$RUSTLE_SEED_TIES" = strict ] && echo "$([ "$RUSTLE_SEED_MIN_MAPQ" = 0 ] && echo "every primary" || echo "mapping quality >= $RUSTLE_SEED_MIN_MAPQ") + ties within $RUSTLE_SEED_TIE_GAP ms" || echo own) ($(tail -1 "$OUT.seedpool.log" | sed 's/^[a-z_]* ([^)]*): //; s/ -> .*//'))"
       # RP_LAYERS_BG=0: the layered run reads pool.bam, so it must end before the pool is removed (found 2026-11-27: under `all` it
       # was left running and failed on the missing index)
@@ -1666,6 +1678,8 @@ stage_oneread() {
   case "$om" in r1899|r1806) ;; *) echo "[rustle_pipeline] RUSTLE_ONEREAD_MODEL must be r1899 or r1806 (got '$om')" >&2; return 2 ;; esac
   # speed audit 2026-12-07: the ranking runs beside the admission (both read PREFIX.gtf, the floor-1 assembly and the BAM,
   # neither reads the other's output); a failed admission still stops the stage before any ranked product is written
+  # row 2357: `one-read-rank` adds the scores in the order of numpy's matrix product (OpenBLAS, AVX-512 kernel), so near-tied chains
+  # keep the script's order; on a CPU without AVX-512 the two may differ in the last bit (RUSTLE_ONEREAD_PYTHON=1 = the script)
   local RS_CMD; rs_or_py one-read-rank "$RP_DRIVER_DIR/../bench/famcmp/oneread_tier.py" apply
   "${RS_CMD[@]}" "$RP_DRIVER_DIR/data/oneread_$om.json" "$OUT.gtf" "$OUT.oneread.d/f1.gtf" \
        "$BAM" "$FASTA" "$OUT.oneread.ranked.gtf.tmp" "$THREADS" > "$OUT.oneread.ranked.log" 2>&1 &
@@ -1678,8 +1692,6 @@ stage_oneread() {
     mv -f "$OUT.oneread.ranked.gtf.tmp" "$OUT.oneread.ranked.gtf"; say "oneread: $(tail -1 "$OUT.oneread.ranked.log") -> $OUT.oneread.ranked.gtf"
   else rm -f "$OUT.oneread.ranked.gtf.tmp"; say "oneread: WARNING the ranked tier failed (see $OUT.oneread.ranked.log); $OUT.oneread.gtf is unaffected"; fi
   # $OUT.ranked.gtf (rows 1880 / 1884, user 2026-11-22; RUSTLE_RANKED_LIST=0 = off): ONE ranked list of the assembly, tier 1 = the
-  # row 2357: `one-read-rank` adds the scores in the order of numpy's matrix product (OpenBLAS, AVX-512 kernel), so near-tied chains
-  # keep the script's order; on a CPU without AVX-512 the two may differ in the last bit (RUSTLE_ONEREAD_PYTHON=1 = the script)
   # transcripts of $OUT.final.gtf by reads, tier 2 = the ranked one-read chains it lacks by oneread_score (tools/ranked_list.py:
   # list_tier, list_rank, list_sensitive = tier 1 + the best 10% of tier 2). No transcript changes. Cut at another assembler's
   # output size the list held at least its annotated chains on 65 of 67 comparisons (20 datasets, row 1880); tier 2 is a recall tier.
@@ -3028,7 +3040,7 @@ merged_env() {
   if [ "${RP_ASM_OWN:-0}" = 1 ]; then printf 'seed_pool_main=own mapq=%s ratio=%s\n' "${RUSTLE_SEED_OWN_MAPQ:-0}" "$RP_OWN_RATIO"; fi
   # as + gated (the rule before 2026-12-07) writes no line, so a record made before that date differs from today's default
   # (ms + all) and its assembly is redone, as it must be
-  if { [ "$SEED_POOL" = own ] || [ "${RP_ASM_OWN:-0}" = 1 ]; } && [ "$RUSTLE_SEED_METRIC:$RUSTLE_SEED_TIES" != as:gated ]; then printf 'seed_metric=%s seed_ties=%s%s\n' "$RUSTLE_SEED_METRIC" "$RUSTLE_SEED_TIES" "$([ "$RUSTLE_SEED_TIES" = strict ] && echo " min_mapq=$RUSTLE_SEED_MIN_MAPQ tie_gap=$RUSTLE_SEED_TIE_GAP")"; fi
+  if { [ "$SEED_POOL" = own ] || [ "${RP_ASM_OWN:-0}" = 1 ]; } && [ "$RUSTLE_SEED_METRIC:$RUSTLE_SEED_TIES" != as:gated ]; then printf 'seed_metric=%s seed_ties=%s%s\n' "$RUSTLE_SEED_METRIC" "$RUSTLE_SEED_TIES" "$([ "$RUSTLE_SEED_TIES" = strict ] && echo " min_mapq=$RUSTLE_SEED_MIN_MAPQ tie_gap=$RUSTLE_SEED_TIE_GAP$([ "${RUSTLE_SEED_REPICK:-0}" != 1 ] || echo " repick=1")")"; fi
   if [ "$SEED_POOL" = good ] && [ "$SEED_RATIO" != 0.98 ]; then printf 'seed_ratio=%s\n' "$SEED_RATIO"; fi
   if [ "${RUSTLE_ONE_READ_LOCI:-}" = 0 ]; then printf 'one_read_loci=0\n'; fi
   if [ "${RUSTLE_ONE_READ_CHAINS:-}" = 0 ]; then printf 'one_read_chains=0\n'; fi
