@@ -17,8 +17,10 @@ cluster of read ends (within W bp of its commonest position) lies >= 50 bp insid
 and >= half of the chain's reads, has a polyA signal (AATAAA / ATTAAA) 5-40 bp upstream and no A-rich genome after it
 (>= 12 A in 20 bp or 6 in a row = internal priming). Its id ends in .a3, its line carries alt_end "3". Held out: such ends
 are at a polyA site 0.70 (WTC11 r2) and 0.66 (HG002) against 0.80 / 0.46 for first ends; 3-5% of the chains; under 0.2% on
-simulated reads. The looser version (>= 20% of the reads, no signal) was 0.51-0.61 and is not offered."""
-import bisect, collections, multiprocessing, os, re, sys
+simulated reads. The looser version (>= 20% of the reads, no signal) was 0.51-0.61 and is not offered.
+The work is done by the Rust binary `bam_tables end-choice` (src/bam_tables.rs, same GTF and summary line, 1.2-2 x faster;
+register 2363) when it is found ($RUSTLE_BAM_TABLES_BIN, else on PATH); RUSTLE_END_CHOICE_PYTHON=1 or a failed run = this script."""
+import bisect, collections, multiprocessing, os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import oneread, one_read_loci as OL
 
@@ -72,6 +74,8 @@ def new_ends(ex, strand, starts, ends, which):
     return a, b
 
 def main(gtf, bam, out, which='both', threads=4, fasta=''):
+    exe = None if os.environ.get('RUSTLE_END_CHOICE_PYTHON') == '1' else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
+    if exe and subprocess.run([exe, 'end-choice', gtf, bam, out, which, str(threads), fasta]).returncode == 0: return
     import pysam
     which = {'both': '53', '3': '3', '5': '5', '0': ''}[which]; fa = pysam.FastaFile(fasta) if fasta else None; alt = {}
     M = oneread.models(gtf); want = collections.defaultdict(set)

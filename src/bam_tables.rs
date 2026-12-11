@@ -1,5 +1,6 @@
 //! Rust versions of the BAM passes of stage o2, tables the same as the scripts' (the scripts stay the readable reference):
 //!   bam_tables tie-table ASSEMBLY.gtf BAM AS_TABLE OUT.tsv.gz [--threads N]      = tools/tie_table.py
+//!   bam_tables end-choice IN.gtf BAM OUT.gtf [0|3|5|both] [THREADS] [GENOME.fa]   = tools/end_choice.py
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
 //! bytes differ (another gzip writer), so compare with zcat.
 //! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
@@ -17,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 
 #[derive(Parser)]
-#[command(name = "bam_tables", about = "The BAM passes of stage o2 (Rust version of tools/tie_table.py)")]
+#[command(name = "bam_tables", about = "The BAM passes of stage o2 (Rust versions of tools/tie_table.py and tools/end_choice.py)")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -34,11 +35,25 @@ enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
+    /// tools/end_choice.py: each end of a multi-exon transcript moves to the most extended end that enough reads reach.
+    EndChoice {
+        gtf: String,
+        bam: String,
+        out: String,
+        #[arg(default_value = "both")]
+        which: String,
+        #[arg(default_value_t = 4)]
+        threads: usize,
+        /// with a genome, a chain also gets a second model at its main 3' end
+        #[arg(default_value = "")]
+        fasta: String,
+    },
 }
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
         Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads),
+        Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
     }
 }
 
@@ -391,6 +406,242 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize) -> Resu
     Ok(())
 }
 
+const W: i64 = 10;
+
+/// end_choice.supported: the most extended read end that max(2, a tenth of the reads) reach within W; none such: the
+/// middle of the densest 2 W window. `up` = +1 when a larger coordinate is the more extended end.
+fn supported(v: &[i64], up: i64) -> i64 {
+    let mut a = v.to_vec();
+    a.sort_unstable();
+    let n = a.len();
+    let need = 2.max(n.div_ceil(10));
+    let within = |x: i64| a.partition_point(|y| *y <= x + W) - a.partition_point(|y| *y < x - W);
+    let hit = if up > 0 { a.iter().rev().find(|x| within(**x) >= need) } else { a.iter().find(|x| within(**x) >= need) };
+    if let Some(x) = hit {
+        return *x;
+    }
+    let right = |i: usize| a.partition_point(|y| *y <= a[i] + 2 * W);
+    let best = (0..n).fold(0, |b, i| if (right(i) - i, up * a[i]) > (right(b) - b, up * a[b]) { i } else { b }); // the first of equals
+    let win = &a[best..right(best)];
+    win[win.len() / 2]
+}
+
+/// end_choice.new_ends: (start, end) of the transcript after the rule, 0-based half-open; inward only, inside the end exons.
+fn new_ends(ex: &[Iv], strand: &str, starts: &[i64], ends: &[i64], which: &str) -> Iv {
+    let (mut a, mut b) = (ex[0].0, ex[ex.len() - 1].1);
+    if starts.len() < 2 {
+        return (a, b);
+    }
+    let (left, right) = if strand == "+" { ('5', '3') } else { ('3', '5') };
+    if which.contains(left) {
+        a = a.max(supported(starts, -1)).min(ex[0].1 - 1);
+    }
+    if which.contains(right) {
+        b = b.min(supported(ends, 1)).max(ex[ex.len() - 1].0 + 1);
+    }
+    (a, b)
+}
+
+/// end_choice.secondary: (position, reads) of the best supported cluster of read ends >= 50 bases inside `primary`.
+fn secondary(v: &[i64], up: i64, primary: i64) -> Option<(i64, usize)> {
+    let mut c: std::collections::BTreeMap<i64, usize> = Default::default();
+    v.iter().for_each(|x| *c.entry(*x).or_default() += 1);
+    let mut best: Option<(i64, usize)> = None;
+    for (&x, &cx) in &c {
+        if up * (primary - x) < 50 {
+            continue;
+        }
+        let (k, top) = c.range(x - W..=x + W).fold((0, 0), |(k, top), (_, n)| (k + n, top.max(*n)));
+        if k >= 3 && 2 * k >= v.len() && cx == top && best.is_none_or(|b| (k, up * x) > (b.1, up * b.0)) {
+            best = Some((x, k));
+        }
+    }
+    best
+}
+
+/// end_choice.polya_context: (polyA signal 5-40 bases upstream, A-rich genome after) of a 3' end, in transcript sense.
+fn polya_context(fetch: &dyn Fn(i64, i64) -> Result<Vec<u8>>, pos: i64, plus: bool) -> Result<(bool, bool)> {
+    let rc = |s: Vec<u8>| -> Vec<u8> { s.iter().rev().map(|c| match c { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', c => *c }).collect() };
+    let (up, down) = if plus {
+        (fetch((pos - 40).max(0), (pos - 5).max(0))?.to_ascii_uppercase(), fetch(pos, pos + 20)?.to_ascii_uppercase())
+    } else {
+        (rc(fetch(pos + 5, pos + 40)?.to_ascii_uppercase()), rc(fetch((pos - 20).max(0), pos)?.to_ascii_uppercase()))
+    };
+    let has = |h: &[u8], n: &[u8]| h.windows(n.len()).any(|w| w == n);
+    Ok((has(&up, b"AATAAA") || has(&up, b"ATTAAA"), down.iter().filter(|c| **c == b'A').count() >= 12 || has(&down, b"AAAAAA")))
+}
+
+/// One transcript as oneread.models reads it: contig and strand of its first line, sorted 0-based half-open exons.
+struct Model {
+    contig: String,
+    strand: String,
+    ex: Vec<Iv>,
+    one_read: bool,
+}
+
+fn tid_of(attrs: &str) -> Option<&str> {
+    quoted(attrs, "transcript_id \"")
+}
+
+fn end_choice(gtf: &str, bam: &str, out: &str, which: &str, threads: usize, fasta: &str) -> Result<()> {
+    let which = match which {
+        "both" => "53",
+        "3" => "3",
+        "5" => "5",
+        "0" => "",
+        w => anyhow::bail!("end-choice: the ends to move must be 0, 3, 5 or both (got {w})"),
+    };
+    let fa = if fasta.is_empty() { None } else { Some(rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?) };
+    let text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
+    let mut models: indexmap::IndexMap<&str, Model> = Default::default();
+    for l in text.split_inclusive('\n') {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() < 9 || !matches!(f[2], "transcript" | "exon") {
+            continue;
+        }
+        let t = tid_of(f[8]).with_context(|| format!("{gtf}: a line without transcript_id: {l}"))?;
+        let m = models.entry(t).or_insert_with(|| Model { contig: f[0].to_string(), strand: f[6].to_string(), ex: Vec::new(), one_read: l.contains("one_read_") });
+        if f[2] == "exon" {
+            m.ex.push((int(f[3])? - 1, int(f[4])?));
+        }
+    }
+    models.values_mut().for_each(|m| m.ex.sort_unstable());
+    // the rule applies to stranded multi-exon transcripts that are not one-read models ("+-" and "" pass, as Python's `s in '+-'`)
+    let applies = |m: &Model| m.ex.len() > 1 && matches!(m.strand.as_str(), "" | "+" | "-" | "+-") && !m.one_read;
+    let chain = |ex: &[Iv]| -> Vec<Iv> { ex.windows(2).map(|w| (w[0].1, w[1].0)).collect() };
+    let mut want: HashMap<&str, HashSet<Vec<Iv>>> = HashMap::new();
+    for m in models.values().filter(|m| applies(m)) {
+        want.entry(m.contig.as_str()).or_default().insert(chain(&m.ex));
+    }
+    // per contig: chain -> (starts, ends) of the primary alignments with exactly that chain
+    type Ends = HashMap<Vec<Iv>, (Vec<i64>, Vec<i64>)>;
+    let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+    let contigs: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).filter(|c| want.contains_key(c.as_str())).collect();
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let scanned: Vec<Ends> = pool.install(|| {
+        contigs
+            .par_iter()
+            .map(|c| -> Result<Ends> {
+                let (mut got, want) = (Ends::new(), &want[c.as_str()]);
+                let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
+                let header = reader.read_header()?;
+                let Some(cid) = rustle::bam::seek_to_contig(&mut reader, &header, bam, c)? else { return Ok(got) };
+                let mut rec = noodles_bam::Record::default();
+                while reader.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(cid) {
+                    if u16::from(rec.flags()) & 0x904 != 0 {
+                        continue;
+                    }
+                    let Some(st) = rec.alignment_start() else { continue };
+                    let start = usize::from(st?) as i64 - 1;
+                    let (mut p, mut ch) = (start, Vec::new());
+                    for op in rec.cigar().iter() {
+                        let op = op?;
+                        let n = op.len() as i64;
+                        match op.kind() {
+                            Kind::Skip => {
+                                ch.push((p, p + n));
+                                p += n;
+                            }
+                            Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += n,
+                            _ => {}
+                        }
+                    }
+                    if !ch.is_empty() && want.contains(&ch) {
+                        let e = got.entry(ch).or_default();
+                        e.0.push(start);
+                        e.1.push(p);
+                    }
+                }
+                Ok(got)
+            })
+            .collect::<Result<_>>()
+    })?;
+    let reads: HashMap<&str, Ends> = contigs.iter().map(|c| c.as_str()).zip(scanned).collect();
+    let none = (Vec::new(), Vec::new());
+    let mut moved: HashMap<&str, (Iv, Iv, i64, i64, String)> = HashMap::new(); // first exon, last exon, new start, new end, tag
+    let mut alt: HashMap<&str, (i64, usize, usize)> = HashMap::new(); // position, reads there, reads of the chain
+    for (t, m) in models.iter().filter(|(_, m)| applies(m)) {
+        let (st, en) = reads.get(m.contig.as_str()).and_then(|r| r.get(&chain(&m.ex))).unwrap_or(&none);
+        let (first, last, plus) = (m.ex[0], m.ex[m.ex.len() - 1], m.strand == "+");
+        let (a, b) = new_ends(&m.ex, &m.strand, st, en, which);
+        if let (Some(fa), true) = (&fa, st.len() >= 2) {
+            let (v, up, prim) = if plus { (en, 1, b) } else { (st, -1, a) };
+            if let Some((pos, k)) = secondary(v, up, prim) {
+                let fetch = |s: i64, e: i64| fa.fetch(&m.contig, s, e).with_context(|| format!("{fasta} has no contig {}", m.contig));
+                if polya_context(&fetch, pos, plus)? == (true, false) {
+                    alt.insert(t, (pos, k, v.len()));
+                }
+            }
+        }
+        if (a, b) != (first.0, last.1) {
+            let (left, right) = (a != first.0, b != last.1); // which genomic side moved; the strand says which end that is
+            let tag = [("5", if plus { left } else { right }), ("3", if plus { right } else { left })].iter().filter(|x| x.1).map(|x| x.0).collect();
+            moved.insert(t, (first, last, a, b, tag));
+        }
+    }
+    let tmp = format!("{out}.tmp");
+    let mut w = BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("create {tmp}"))?);
+    let mut extra: Vec<String> = Vec::new(); // the second model of the current transcript: written after the first model's lines
+    let mut last_t: Option<&str> = None;
+    // a field keeps its line end; `; KEY "V";` goes after the attributes with the last `;` and the line end taken off
+    let tagged = |attrs: &str, add: &str| format!("{}; {add};\n", attrs.strip_suffix('\n').unwrap_or(attrs).trim_end_matches(';'));
+    for l in text.split_inclusive('\n') {
+        let mut f: Vec<String> = l.split('\t').map(|x| x.to_string()).collect();
+        let t = if f.len() > 8 { tid_of(l.split('\t').nth(8).unwrap()) } else { None };
+        if t != last_t && last_t.is_some() {
+            extra.drain(..).try_for_each(|x| w.write_all(x.as_bytes()))?;
+        }
+        last_t = t;
+        let Some(t) = t else {
+            w.write_all(l.as_bytes())?;
+            continue;
+        };
+        if let (Some(&(pos, k, tot)), true) = (alt.get(t), matches!(f[2].as_str(), "transcript" | "exon")) {
+            let (m, mut g) = (&models[t], f.clone());
+            g[8] = g[8].replace(&format!("transcript_id \"{t}\""), &format!("transcript_id \"{t}.a3\""));
+            let lastx = if m.strand == "+" { m.ex[m.ex.len() - 1] } else { m.ex[0] };
+            if g[2] == "transcript" || (int(&g[3])? - 1, int(&g[4])?) == lastx {
+                if m.strand == "+" {
+                    g[4] = pos.to_string();
+                } else {
+                    g[3] = (pos + 1).to_string();
+                }
+            }
+            if g[2] == "transcript" {
+                g[8] = tagged(&g[8], &format!("alt_end \"3\"; alt_end_reads \"{k}/{tot}\""));
+            }
+            extra.push(g.join("\t"));
+        }
+        match moved.get(t) {
+            None => w.write_all(l.as_bytes())?,
+            Some((first, last, a, b, tag)) => {
+                if f[2] == "transcript" {
+                    f[3] = (a + 1).to_string();
+                    f[4] = b.to_string();
+                    f[8] = tagged(&f[8], &format!("ends_moved \"{tag}\""));
+                } else if f[2] == "exon" {
+                    let e = (int(&f[3])? - 1, int(&f[4])?);
+                    if e == *first {
+                        f[3] = (a + 1).to_string();
+                    }
+                    if e == *last {
+                        f[4] = b.to_string();
+                    }
+                }
+                w.write_all(f.join("\t").as_bytes())?;
+            }
+        }
+    }
+    extra.drain(..).try_for_each(|x| w.write_all(x.as_bytes()))?;
+    w.flush()?;
+    drop(w);
+    std::fs::rename(&tmp, out)?;
+    let n = |e: char| moved.values().filter(|m| m.4.contains(e)).count();
+    let second = if fa.is_some() { format!("; second models for a main 3' end {}", alt.len()) } else { String::new() };
+    println!("supported ends: {} of {} spliced chains moved (5' end {}, 3' end {}; W = {W} bp){second}", moved.len(), want.values().map(|v| v.len()).sum::<usize>(), n('5'), n('3'));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -410,5 +661,29 @@ mod tests {
         assert_eq!(loci.name(locus_of(&loci, "c", &spliced, true)), "B"); // no locus holds the intron
         assert_eq!(loci.name(locus_of(&loci, "other", &spliced, true)), "outside");
         assert_eq!(json_str("/a b/\"x\"\\é"), "\"/a b/\\\"x\\\"\\\\\\u00e9\"");
+    }
+
+    #[test]
+    fn supported_ends_follow_the_script() {
+        // the cases of tools/end_choice.py --selftest
+        let v = [100, 500, 502, 505, 505, 507, 900, 905];
+        assert_eq!((supported(&v, -1), supported(&v, 1)), (500, 905));
+        let mut many = vec![10; 30];
+        many.push(300);
+        assert_eq!((supported(&many, 1), supported(&[5, 400, 900], -1)), (10, 5)); // no supported end: densest window, most extended on ties
+        let ex = [(100, 200), (300, 400), (500, 900)];
+        assert_eq!((new_ends(&ex, "+", &[100, 150, 152], &[900, 700, 705], "53"), new_ends(&ex, "+", &[100, 150, 152], &[900, 700, 705], "3")), ((150, 705), (100, 705)));
+        assert_eq!((new_ends(&ex, "-", &[100, 150, 152], &[900, 700, 705], "5"), new_ends(&ex, "+", &[100], &[900], "53")), ((100, 705), (100, 900)));
+        assert_eq!(new_ends(&ex, "+", &[50, 60, 62], &[950, 940, 941], "53"), (100, 900)); // never outward
+        let v = [1000, 1000, 1000, 1000, 700, 700, 700, 700, 700, 702];
+        assert_eq!(secondary(&v, 1, 1000), Some((700, 6)));
+        let mut far = vec![1000; 20];
+        far.extend([700; 5]);
+        assert_eq!((secondary(&far, 1, 1000), secondary(&[100, 100, 100, 100, 400, 400, 400, 400, 400], -1, 100)), (None, Some((400, 5))));
+        let seq = [vec![b'C'; 60], b"AATAAA".to_vec(), vec![b'C'; 14], vec![b'G'; 40]].concat();
+        let rich = [vec![b'C'; 80], vec![b'A'; 20]].concat();
+        let cut = |s: &[u8], a: i64, b: i64| Ok(s[(a as usize).min(s.len())..(b as usize).min(s.len())].to_vec());
+        assert_eq!(polya_context(&|a, b| cut(&seq, a, b), 80, true).unwrap(), (true, false));
+        assert_eq!(polya_context(&|a, b| cut(&rich, a, b), 80, true).unwrap(), (false, true));
     }
 }
