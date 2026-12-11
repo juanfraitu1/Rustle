@@ -17,11 +17,12 @@ shrunk to a common prior (limma's squeezeVar: scaled F prior fitted by moments o
 a t-test on the logit difference with residual + prior degrees of freedom, and the p-values are then re-scaled against
 an empirical null (Efron's central-matching by maximum likelihood on the middle of the z-scores, as in locfdr).
 A call = FDR <= 0.05 and |difference of mean usage| >= 0.1."""
-import argparse, math, sys
+import argparse, math, os, sys
 import numpy as np
 from scipy import special, stats
 
 MIN_TX, MIN_TX_LIBS, MIN_GENE, FDR, MIN_DIFF = 5, 2, 10, 0.05, 0.1
+MIN_PLAIN, FALLBACK_FDR = 10, 0.01     # row 2342: the zero-call warning and rule F
 
 
 def read_table(path, samples=None):
@@ -162,6 +163,13 @@ def test(args):
         for i in range(len(tx)):
             f.write(f"{tx[i]}\t{genes[i]}\t" + "\t".join(f"{v:.6g}" for v in (e[i], se[i], df, t[i], p[i], reg[i], pe[i], emp[i], diff[i])) + "\n")
     calls(argparse.Namespace(result=args.out, fdr_col="empirical_FDR" if len(p) >= 500 else "regular_FDR"))
+    if getattr(args, "warn", False):
+        _, warn, _, plain = decide(*load_result(args.out))
+        if warn:
+            msg = (f"WARNING: the empirical-null step left no call, but {plain} units pass plain FDR <= {FDR} with |usage difference| >= {MIN_DIFF}. "
+                   "This happens when a large share of the units differ (register rows 2338-2340, 2342): read the regular_FDR column before concluding there is no switch.")
+            print(msg); open(args.out + ".warning", "w").write(msg + "\n")
+        elif os.path.exists(args.out + ".warning"): os.remove(args.out + ".warning")
 
 
 def load_result(path):
@@ -169,8 +177,25 @@ def load_result(path):
     return h, [l.split("\t") for l in lines[1:]]
 
 
+def decide(h, rows):
+    """a result table -> (the current test's calls, warning?, rule F's calls, units passing plain FDR). The warning (row 2342): the
+    empirical step ran and left no call while >= MIN_PLAIN units pass plain FDR. Rule F, a candidate, not the default: in exactly
+    that case the calls are plain FDR <= FALLBACK_FDR; otherwise the current test's."""
+    d, e, r_ = h.index("usage_diff"), h.index("empirical_FDR"), h.index("regular_FDR")
+    big = lambda r: abs(float(r[d])) >= MIN_DIFF
+    emp = [r for r in rows if r[e] != "nan"]
+    cur = [r for r in (emp or rows) if float(r[e if emp else r_]) <= FDR and big(r)]
+    plain = [r for r in rows if float(r[r_]) <= FDR and big(r)]
+    warn = bool(emp) and not cur and len(plain) >= MIN_PLAIN
+    return cur, warn, ([r for r in rows if float(r[r_]) <= FALLBACK_FDR and big(r)] if warn else cur), len(plain)
+
+
 def calls(args):
     h, rows = load_result(args.result)
+    if args.fdr_col == "fallback":
+        cur, warn, f, plain = decide(h, rows)
+        print(f"{args.result}: tests {len(rows)}, current test {len(cur)} calls, plain FDR {plain}, warning {'yes' if warn else 'no'}, rule F calls {len(f)} = {len(f) / max(len(rows), 1):.5f}, genes with a call {len({r[1] for r in f})}")
+        return
     q, d = h.index(args.fdr_col), h.index("usage_diff")
     ok = [r for r in rows if r[q] not in ("NA", "nan")]
     hit = [r for r in ok if float(r[q]) <= FDR and abs(float(r[d])) >= MIN_DIFF]
@@ -188,6 +213,12 @@ def self_check():
     v = 0.5 * rng.chisquare(2, 5000) / 2 * (4 * 0.5 / rng.chisquare(4, 5000)) / 0.5  # variances from a prior with df 4
     _, df0 = squeeze_var(v, 2)
     assert 3 < df0 < 5.5, df0
+    h = ["transcript_id", "gene_id", "regular_FDR", "empirical_FDR", "usage_diff"]
+    rows = [[f"t{i}", f"g{i}", "0.001" if i < 4 else "0.03" if i < 12 else "0.5", "0.06", "0.3"] for i in range(40)]
+    cur, warn, f, plain = decide(h, rows)
+    assert not cur and warn and plain == 12 and len(f) == 4                       # collapsed: rule F keeps plain FDR <= 0.01
+    rows[0][3] = "0.01"; cur, warn, f, _ = decide(h, rows)
+    assert len(cur) == 1 and not warn and f == cur                                # one call left: no warning, the calls are the current test's
 
 
 if __name__ == "__main__":
@@ -195,7 +226,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("prep"); p.add_argument("counts"); p.add_argument("table"); p.add_argument("--samples")
-    p = sub.add_parser("test"); p.add_argument("table"); p.add_argument("out"); p.add_argument("--a", required=True); p.add_argument("--b", required=True)
+    p = sub.add_parser("test"); p.add_argument("table"); p.add_argument("out"); p.add_argument("--a", required=True); p.add_argument("--b", required=True); p.add_argument("--warn", action="store_true", help="say so when the empirical step leaves no call while plain FDR passes >= 10 units (writes OUT.warning)")
     p = sub.add_parser("calls"); p.add_argument("result"); p.add_argument("--fdr-col", default="empirical_FDR")
     a = ap.parse_args()
     {"prep": prep, "test": test, "calls": calls}[a.cmd](a)

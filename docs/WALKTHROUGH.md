@@ -186,6 +186,9 @@ lists are the libraries of condition A and of condition B. On the bundled exampl
 - Not there: covariates and paired designs in the own test (the R packages take them), more than two conditions in
   one fit, plots.
 
+- **Planted switches with known truth** (rows 2337-2344): which unit and test to use, the test's zero-call hole and
+  its `--warn`, per-haplotype units (`--haplotypes`, one individual): the appendix, "Which unit and which test".
+
 Details and numbers: the appendix at the end of this page.
 
 ## 5. Comparing with other tools
@@ -287,6 +290,24 @@ Not there: covariates or paired designs in the own test (the packages take a des
 group only), a gene-level summary beyond "genes with a call", plots, leafcutter's input format, more than two
 conditions in one fit (each contrast uses the libraries of its two conditions).
 
+**Which unit and which test (rows 2337-2344, 2026-12-11; a recommendation, no default was changed).** Use the
+transcript table with the front-end's own test (satuRn's model with its empirical-null step): on planted switches
+transcripts found more than junction sites or the branch points of the locus graph under every test, and this test
+stayed clean on planted null genes and on real replicate splits (recall 0.20-0.36 at three libraries a side, 0.01-0.15
+at two; false share at most 0.045). Its hole: when many units truly differ the empirical step returns few or no
+calls (none in 4 of 12 fresh planted cases). `--warn` (opt-in) says so in the log and in `RESULT.tsv.warning` when no
+call is left while ten or more units pass plain FDR; then read `regular_FDR`. The warning is a pointer, not a result:
+it also fired on one real replicate split. A fixed fallback (plain FDR at 0.01 in that case) was tested and is not
+offered: it stayed clean but recovered a fraction of what plain FDR 0.05 finds and nothing in one case (row 2342).
+Add the junction table when the event matters more than the isoform. Comparing the two conditions' graphs edge by
+edge is not usable on real libraries. For copies of a family the transcript table gives better counts than the
+family graph. When all libraries come from ONE individual, `--haplotypes` (opt-in) tests junction usage per phased
+haplotype: it found 0.14-0.16 of switches carried by one haplotype where the transcript table found none, stayed
+quiet on replicate splits and swapped labels, and matched haplotypes across libraries without error on planted reads
+(row 2343); across different people the matching is not meaningful. Between species, matching junctions on an
+ortholog graph and lifting them with sequence windows gave the same intron for all 21,409 junctions scored by both
+(row 2344): no graph is needed for single-copy genes.
+
 ### How to run
 ```bash
 # 1. one transcript set and the count table
@@ -339,6 +360,27 @@ two donors a side is the smallest design with a variance. Whether the calls of e
 between replicates of one condition (the check the plain-FDR rule of row 2308 failed) has not been run.
 The front-end changed no number: 69,509 junction units, 2,536 / 43 rMATS calls, 16,956 units in the usage test, as in
 rows 2309 and 2323; junction dumps byte-identical.
+
+### What rows 2337-2344 measured (planted switches with known truth; `bench/dtu/graph_usage.py`)
+Six libraries, three a side, drawn from one mapped pool of planted reads on the pooled ENCODE assembly; 300 of 1,500
+genes switched; a gene is called when one of its units is. Details and bars: `PREREG_graph_usage_2026-12-10.md`,
+`PREREG_usage_followup_2026-12-11.md`,
+`PREREG_usage_candidates_2026-12-11.md` (local notes, not in the repository).
+
+| Row | Question | Result |
+|---|---|---|
+| 2337 | Is the locus graph a better unit than transcripts or junction sites? | No. Recall with the front-end's test: transcripts 0.33 / 0.20, junction sites 0.28 / 0.09, branch points of the graph 0.25 / 0.16. Graph against graph by presence: 0. On one genome the locus graph is the splice graph (20 of 20 loci checked against `vg rna`) |
+| 2338 | Which test? | Fresh sets, recall (false share) at 3 v 3: front-end's test 0.31-0.34 (<= 0.01), plain FDR 0.44-0.51 (0.04-0.06), DEXSeq 0.41-0.45 (0.05), DRIMSeq 0.49-0.50 (0.06), edgeR diffSplice 0. At 2 v 2: 0.11-0.15, 0.31-0.36 (0.05-0.09), 0.18-0.47 (0.02-0.24), 0.30-0.33 (0.05-0.07), 0. On the WTC11 replicate split r1 + r3 v r2 plain FDR, DEXSeq and DRIMSeq call 0.0054-0.0085 of the tests (bar 0.005); the front-end's test and edgeR call nothing on any real null |
+| 2339 | Isoform absent in one condition; retained intron / alternative end | Presence finds 0.95-0.96 of absent-isoform switches on planted data but calls 0.041 of the edges on ENCODE swapped labels: not usable. One-sided switches (143 genes): branch points 61, junction sites 0, transcripts 93 (plain FDR) |
+| 2340 | Conditions that differ in sequence | Copies: copy-share error 0.018 from the transcript table, 0.072-0.075 from the family graph; recall 0.86 v 0.61-0.67 (plain FDR). Haplotypes, opposite switches with the gene total unchanged: transcript table 0 of 300, units per phased haplotype 0.33-0.36 at false share <= 0.045 |
+| 2342 | A warning and a fallback for the test's zero-call hole | Six fresh sets (5 / 20 / 33 % of genes switched, two designs), 3 v 3 and 2 v 2. The current test makes no call in 4 of 12 cases. Fallback (plain FDR 0.01 when that happens): false share <= 0.045, real nulls <= 0.0017, but recall 0.11-0.63 against 0.32-0.93 for plain FDR 0.05, and none in one case: not offered. Warning: `--warn` |
+| 2343 | Per-haplotype units from the front-end (`--haplotypes`) | A switch on one haplotype, gene total moving 2/3 -> 1/2: per haplotype 0.157 / 0.143 (false share 0.02), transcript table 0.000 / 0.003 with the same test (0.163 / 0.173 against 0.210 / 0.187 under plain FDR). Haplotypes matched across six libraries: all right. WTC11 replicate splits 2 calls of 32,464 tests at most; ENCODE swapped labels 0. One individual only |
+| 2344 | Different genomes: junctions matched on an ortholog graph or lifted by sequence windows | Six ape testis libraries, 211 single-copy ortholog graphs, 30 ordered pairs: same intron for 21,409 of 21,409 junctions, same 835 differential calls; 0.7 % scored by the graph only, 1.0 % by the windows only. One library per species: species and individual are confounded |
+
+The empirical-null step made no call at all on three of the planted sets where a large share of the units differed
+(rows 2339 and 2340), with the true counts as input too. On the gene set it was a cliff at the threshold (smallest
+empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table the fitted null swallowed the signal
+(smallest 0.71).
 
 ### Limits
 - Developed on PacBio reads; the multi-sample mode runs on nanopore reads (clone test of 2026-12-10), no usage result

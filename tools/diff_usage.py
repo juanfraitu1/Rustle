@@ -18,6 +18,10 @@ Per contrast, in OUT_DIR (the tests are bench/dtu/usage_test.py = satuRn's model
     junctions.B_vs_A.tsv           per unit: counts, PSI difference, Fisher, rMATS (with --rmats) and, for sites that
                                    keep >= 2 units, the usage test (usage_pval, usage_FDR, usage_empirical_FDR)
     junctions/SAMPLE.introns.tsv   reads per intron and library (tools/psi_bunches.py; made once, then reused)
+--warn        opt-in (register row 2342): a WARNING and RESULT.tsv.warning when the empirical step leaves no call while >= 10
+              units pass plain FDR; calls unchanged.
+--haplotypes  opt-in (register row 2343): per library the haplotypes stage's phasing, haplotypes matched across libraries,
+              junction usage per haplotype -> haplotypes.B_vs_A.{counts,table}.tsv, haplotypes.B_vs_A.tsv. One individual only.
 A call = FDR <= 0.05 and |difference| >= 0.1. The usage test's FDR is the empirical one from 500 tests on, as in
 satuRn; with two libraries a side that step left no call on tissue data (register rows 2308, 2323)."""
 import argparse, itertools, os, subprocess, sys
@@ -80,6 +84,9 @@ def main(argv=None):
     ap.add_argument("--rmats", default="", help="rMATSexe of an rMATS install: adds its replicate model to the junction table")
     ap.add_argument("--col", default="placed_w", choices=("placed", "max", "placed_w", "max_w"),
                     help="how reads tied between places count at junctions (default placed_w: only where every tied place has the intron)")
+    ap.add_argument("--warn", action="store_true", help="opt-in (register row 2342): say so when the empirical step leaves no call while plain FDR passes >= 10 units")
+    ap.add_argument("--haplotypes", action="store_true",
+                    help="opt-in (register row 2343; needs the bam column and libraries of ONE individual): junction usage per phased haplotype -> haplotypes.B_vs_A.tsv")
     a = ap.parse_args(argv)
     counts = a.prefix + ".counts.tsv"
     if not os.path.exists(counts):
@@ -91,7 +98,11 @@ def main(argv=None):
             die(f"--contrast {':'.join(p)}: write B:A with two of the design's conditions ({', '.join(cond)})")
         if len(cond[p[0]]) + len(cond[p[1]]) < 3:
             die(f"contrast {p[0]}:{p[1]} has one library a side: no replicate variance, no test")
+    if a.haplotypes and not bam:
+        die("--haplotypes needs the bam column in the design")
+    warn = ["--warn"] if a.warn else []
     os.makedirs(a.out + ("/junctions" if bam else ""), exist_ok=True)
+    if a.haplotypes: os.makedirs(a.out + "/haplotypes", exist_ok=True)
     gtf = next((g for g in (a.prefix + ".final.gtf", a.prefix + ".gtf") if os.path.exists(g)), None)
     if bam:
         if gtf is None:
@@ -109,7 +120,7 @@ def main(argv=None):
         print(f"== {B} against {A}: transcripts", flush=True)
         t = f"{a.out}/transcripts.{tag}"
         run(f"{DTU}/usage_test.py", "prep", counts, t + ".table.tsv", "--samples", la + "," + lb)
-        run(f"{DTU}/usage_test.py", "test", t + ".table.tsv", t + ".tsv", "--a", la, "--b", lb)
+        run(f"{DTU}/usage_test.py", "test", t + ".table.tsv", t + ".tsv", "--a", la, "--b", lb, *warn)
         print(f"standard packages on the same tables, e.g.: Rscript {os.path.normpath(DTU)}/standard_tools.R saturn {t}.table.tsv {t}.saturn.tsv {la} {lb}")
         if not bam:
             continue
@@ -120,6 +131,17 @@ def main(argv=None):
         run(f"{DTU}/junction_table.py", j + ".tsv", j + ".table.tsv", la, lb)
         run(f"{DTU}/usage_test.py", "test", j + ".table.tsv", j + ".usage.tmp", "--a", la, "--b", lb)
         join_usage(j + ".tsv", j + ".usage.tmp"); os.remove(j + ".usage.tmp")
+        if a.haplotypes:
+            print(f"== {B} against {A}: junctions per haplotype (the libraries must be of one individual)", flush=True)
+            h = f"{a.out}/haplotypes.{tag}"; hp = lambda s: f"{a.out}/haplotypes/{s}"
+            for s in cond[A] + cond[B]:
+                if not os.path.exists(hp(s) + ".hap.usage.tsv"):     # shortcut: reused by name alone, as the junction dumps
+                    run(f"{HERE}/../bench/o2_families/hap_phase.py", "report", gtf, bam[s], hp(s), a.threads, "--extra")
+            run(f"{DTU}/graph_usage.py", "haptable", h + ".counts.tsv", "--gtf", gtf, *(f"{s}={hp(s)}" for s in cond[A] + cond[B]))
+            if sum(1 for _ in open(h + ".counts.tsv")) < 2:       # no gene with two haplotypes matched in every library
+                print("no gene has two haplotypes matched in every library: no per-haplotype test for this contrast", flush=True); continue
+            run(f"{DTU}/usage_test.py", "prep", h + ".counts.tsv", h + ".table.tsv")
+            run(f"{DTU}/usage_test.py", "test", h + ".table.tsv", h + ".tsv", "--a", la, "--b", lb, *warn)
 
 
 if __name__ == "__main__":
