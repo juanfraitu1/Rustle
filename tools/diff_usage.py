@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Differential isoform usage from a multi-sample run, in one call (docs/DIFFERENTIAL_USAGE.md).
+"""Differential isoform usage from a multi-sample run, in one call (docs/WALKTHROUGH.md).
 
     diff_usage.py PREFIX DESIGN.tsv OUT_DIR [--contrast B:A ...] [--threads N] [--rmats rMATSexe] [--col placed_w|max_w]
 

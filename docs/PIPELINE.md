@@ -1100,7 +1100,7 @@ Assign router (r1600, 2026-11-09): reading the BAM once and scheduling from exac
 
 ### Python utilities in Rust (user goal 2026-12-11, register row 2346)
 
-These scripts on the default path run as `utilities` subcommands, with the same output (checked on the bundled example, mouse testis and human WTC11; rows 2346-2348, 2352-2355):
+These scripts on the default path run as `utilities` subcommands, with the same output (checked on the bundled example, mouse testis and human WTC11; rows 2346-2348, 2352-2357):
 
 | step | Rust | script (fallback and reference) | switch back | measured |
 |---|---|---|---|---|
@@ -1108,8 +1108,8 @@ These scripts on the default path run as `utilities` subcommands, with the same 
 | read orienting in `map` for `ccs` and `ont-cdna` | `utilities orient-reads < in.fastq > out.fastq` | `tools/orient_reads.py` | `RUSTLE_ORIENT_PYTHON=1` | 400,000 nanopore cDNA reads: 10.6 -> 3.0 s |
 | chain score filter on `PREFIX.final.gtf` (`final_chainscore`, stage `chainscore`) | `utilities chain-score MODEL GTF BAM FASTA OUT [THREADS [GTF2 OUT2]]` | `bench/famcmp/chainscore.py apply` (+ `chain_rules_feat.py`, `chain_rules.py`) | `RUSTLE_CHAINSCORE_PYTHON=1` | human WTC11: 41.3 -> 15.2 s; mouse testis 21.0 -> 7.3 s |
 | fraction rescue (`final_frac_rescue`) | `utilities frac-rescue BASE REASONS BAM FASTA FINAL MODEL OUT [THREADS] --cut --trunc5` | `tools/frac_rescue.py` | `RUSTLE_CHAINSCORE_PYTHON=1` | human 21.6 -> 15.8 s |
-| strict seed pool (the default seeding rule) | `utilities seed-rule BAM TABLE OUT.bam --mode strict --mapq N --gap G` | `bench/o2_families/seedrule_bam.py` (also `--mode two`, `--repick`) | `RUSTLE_SEEDPOOL_PYTHON=1` | same records; human 27.6 -> 30.0 s, mouse 16.9 -> 13.3 s |
-| `own` / `ownties` seed pools (`--seed-ties all`, `gated`; not the default) | `utilities pool-bam BAM TABLE OUT.bam --rule own:...` | `bench/o2_families/pool_bam.py` | Rust only with `RUSTLE_SEEDPOOL_PYTHON=0` | same records, SLOWER: human 21.9 -> 41.1 s |
+| strict seed pool (the default seeding rule) | `utilities seed-rule BAM TABLE OUT.bam --mode strict --mapq N --gap G [--repick]` (also `--mode two`) | `bench/o2_families/seedrule_bam.py` | `RUSTLE_SEEDPOOL_PYTHON=1` | human 25.7 -> 12.4 s; with `--repick` 39.7 -> 19.7 s (row 2356) |
+| the other seed pools (`--seed-ties all`, `gated`; not the default) | `utilities pool-bam BAM TABLE OUT.bam --rule RULE` (every rule) | `bench/o2_families/pool_bam.py` | `RUSTLE_SEEDPOOL_PYTHON=1` | human `own` 23.8 -> 19.2 s (row 2356; 41 s before it) |
 | end rescue (`final_end_rescue`) | `utilities end-rescue BASE REASONS BAM FINAL OUT [THREADS] [--fasta FA]` | `tools/end_rescue.py` | `RUSTLE_END_RESCUE_PYTHON=1` | human 27.1 -> 15.0 s |
 | tied fragments (`RUSTLE_TIED_FRAGMENTS=1`, opt-in) | `utilities tied-fragments GTF BAM TABLE OUT --gap G` | `bench/o2_families/echo_filter.py --fragments` | `RUSTLE_TIED_FRAGMENTS_PYTHON=1` | human 40.9 -> 15.2 s |
 | echo transcripts (the echo mode of the same script; no stage calls it) | `utilities echo-filter GTF BAM TABLE OUT [--gap --min --share --threads --fragments]` | `bench/o2_families/echo_filter.py` | run the script | human 47.4 -> 15.1 s |
@@ -1117,8 +1117,11 @@ These scripts on the default path run as `utilities` subcommands, with the same 
 | one-read chains added to `PREFIX.gtf` | `utilities one-read-clean BASE FLOOR1 BAM FASTA OUT [THREADS [MIN_INTRONS [TABLE]]]` | `tools/one_read_loci.py clean` | `RUSTLE_ONEREAD_PYTHON=1` | human 33.0 -> 23.3 s |
 | one-read loci, the side file `PREFIX.oneloci.gtf` | `utilities one-read-loci BASE CAND BAM TABLE OUT [THREADS [supported]]` | `tools/one_read_loci.py` | `RUSTLE_ONEREAD_PYTHON=1` | human 13.6 -> 12.6 s |
 | admitted one-read chains `PREFIX.oneread.gtf` | `utilities one-read-admit DEFAULT FLOOR1 BAM FASTA OUT` | `tools/oneread.py` | `RUSTLE_ONEREAD_PYTHON=1` | human 25.8 -> 20.5 s |
-| ranked one-read chains `PREFIX.oneread.ranked.gtf` | `utilities one-read-rank MODEL DEFAULT FLOOR1 BAM FASTA OUT [THREADS]` | `bench/famcmp/oneread_tier.py apply` (`fit` stays there) | `RUSTLE_ONEREAD_PYTHON=1` | human 29.8 -> 18.6 s |
+| ranked one-read chains `PREFIX.oneread.ranked.gtf` | `utilities one-read-rank MODEL DEFAULT FLOOR1 BAM FASTA OUT [THREADS]` | `bench/famcmp/oneread_tier.py apply` (`fit`: `utilities one-read-fit`, not identical) | `RUSTLE_ONEREAD_PYTHON=1` | human 29.8 -> 18.6 s |
 | ranked list `PREFIX.ranked.gtf` | `utilities ranked-list FINAL RANKED OUT [--tail-tables T0[,T1] | --tail GTF]` | `tools/ranked_list.py` | `RUSTLE_ONEREAD_PYTHON=1` | human 16.5 -> 3.6 s |
+| one-read models at the score cut (`RUSTLE_ONEREAD_MIN_SCORE`) | `utilities one-read-cut ONE RANKED CUT OUT` | `tools/oneread_cut.py` | `RUSTLE_ONEREAD_PYTHON=1` | under a second |
+| candidates of the one-read loci and of stage `multicopy` | `utilities multicopy-candidates BASE FLOOR1 OUT [--mono]` | `tools/multicopy_rescue.py candidates` (`select`, `annotate` stay there) | `RUSTLE_ONEREAD_PYTHON=1` | seconds |
+| read pre-flight check at the start of `assemble` | `utilities check-reads BAM FASTA [N]` | `tools/check_reads.py` | `RUSTLE_CHECK_READS_PYTHON=1` | human 10.7 -> 6.4 s |
 
 The driver falls back to the script when the binary has no such subcommand. Which Python is left on the default path
 and what a port of each would take: the Rust chain score handles the default `frozen9` model only (another model, and fitting, use the script). The seed pool commands index their BAM with `samtools index` (it must be on PATH, else the script is used). `pool-bam` knows every rule of `pool_bam.py` (row 2354) and gives the same records, but is slower than the script on large files (human 17-25 s -> 27-40 s),
@@ -1127,9 +1130,23 @@ so the driver uses it for the non-default pools only with `RUSTLE_SEEDPOOL_PYTHO
 unless `RUSTLE_SEEDPOOL_PYTHON=1`; slower than the script on human, 40 -> 51 s). `utilities one-read-fit MODEL.json FEAT.tsv ...` is
 `oneread_tier.py fit`, but NOT identical: its weights agree with the script's to 2e-10, not to the last bit (numpy's linear algebra
 adds in another order). No stage calls the fit and the shipped model file is the script's.
-Still Python in a default run: `oneread_cut.py`, `multicopy_rescue.py candidates`, the read check (`check_reads.py`), and the stages after
-the assembly (families, haplotypes, counts, usage), which are meant to stay readable Python. None is
-on the critical path for time (table below); a port buys independence from pysam, not minutes.
+Row 2357 ran the default `all` both ways (Rust commands against every `*_PYTHON=1` switch) on SIRV, mouse testis, human WTC11 and gorilla
+testis: the assembly, the final GTF, the admitted one-read models, the one-read loci and the pre-flight lines are the same bytes on all four.
+The one-read ranking needed more than a port of the formula. The script scores with numpy's matrix product, which OpenBLAS
+computes four columns at a time with fused multiply-adds, and the last one to three rows of each thread's share in another order. A plain
+sum differs in the last bit, and on WTC11 that moved 40 of 52,097 near-tied chains in `PREFIX.oneread.ranked.gtf` (and so in
+`PREFIX.ranked.gtf`). `one-read-rank` now adds in that same order (`one_read::blas_gemv`, thread count from `OPENBLAS_NUM_THREADS` /
+`OMP_NUM_THREADS` or the cores of the process) and gives the script's bytes on all four samples. Limit: this is OpenBLAS's kernel for CPUs
+with AVX-512; on another CPU or BLAS the script itself adds in another order, so there the two can differ in near-tied chains, and so can
+the script between two machines. Still Python in a default assembly: `end_choice.py`, `capg.py`, and the stages after the
+assembly (families, o2, counts, usage), part of which another session ports into `src/annot_utils.rs` (rows 2359, 2360).
+
+**Testing the ports.** `tests/pipeline_rust_ports.rs` runs `map` + `all --to assemble` on the bundled example both ways and requires the same
+bytes, no ported script in the Rust arm and every one in the script arm; it needs minimap2, samtools and python3 with pysam + numpy and is
+skipped without them (`REQUIRE_PORT_TEST=1` makes the skip a failure; the name must not start with `RUSTLE_`, the resume-key test reads those).
+The driver tests read the driver's path at run time. A shared cargo build folder can still serve a test binary built from another clone
+(row 2355): give each session its own `--target-dir`, and before a commit run `cargo test --no-fail-fast` on `git archive` of the tree to be
+committed in a build folder of its own.
 
 ### Would any step be better as a NumPy object? (user goal 2026-12-08: no)
 
@@ -2599,3 +2616,144 @@ the native rule would not), `g9` (untouched, a single-exon transcript overlappin
 
 Regenerate: `make_fixture.py` (scratch), then the two prototype commands above. The prototype scripts live in the scratch
 directory `container_units_v2/lib/` of the 2026-09-30 units study (`docs/archive/2026-09/PREREG_container_units_v2_dev_2026-09-30.md`).
+
+
+## Stages, binaries and the record (the README's reference sections until 2026-12-11)
+
+Moved here unchanged when `README.md` became a page for new users.
+
+### What it does
+
+| stage | what | where |
+|---|---|---|
+| **family definition** | multi-copy gene families from the reads and the genome — de novo (reads only) and guided (annotation), with the goal of closing the gap between them | `docs/FAMILIES.md`, `mcl_families`, `gw_family_catalog` |
+| **copy assignment** | each AS-tied multimapping read (a rival alignment within 10 AS of its best) to one of its very similar copies, or abstention: PSVs, junctions and divergence, never a 1/k split. A read minimap2 placed clearly is not O2's | `docs/copy_assignment_definition.md`, `copy_assign --families` |
+| **missing copies** | expressed copies the reference does not contain (diverged or with rearranged exons): detect, characterise, screen, and hand copy number to DNA | `docs/archive/2026-11/O3_STATUS.md`, `docs/archive/2026-09/PREREG_o3_rna_only_2026-09-23.md`, `missing_copy_flag` |
+
+In the thesis record these are objectives O1, O2 and O3; the ledger, register and pre-registrations use those
+labels. `docs/FAMILIES.md` states them in full.
+
+### Build, test, run
+
+```bash
+cargo build --release          # binaries in target/release/, where the driver looks (real numbers always come from --release);
+                               # after `pixi run build` they are in ~/rustle_target/release: pass --bin ~/rustle_target/release to the driver
+cargo test --release           # ~1,600 tests; fixtures are in tests/fixtures and src/testdata
+cargo test --profile dev-opt   # the iteration loop: full suite in minutes (opt 2, no LTO; see AGENTS.md §4)
+```
+
+Run the whole pipeline on one sample (one run directory, every stage resumable; `--to`/`--from STAGE` stop or start part way):
+
+```bash
+tools/minimap2_gate/build.sh               # once: minimap2-gate (minimap2 2.30 + exon gate) into ~/.local/bin; without it families is ~5x slower
+tools/rustle_pipeline.sh all --bam reads.bam --fasta genome.fa --out run/s1 --threads 72
+```
+
+Needs `minimap2` (2.30) on PATH (or `RUSTLE_MINIMAP2`); the driver checks before the first stage. The BAM must be indexed,
+minimap2 `-ax splice:hq -uf --eqx -Y -N 50 -p 0.1 --secondary=yes` (`docs/PIPELINE.md`), and the FASTA must carry a `.fai`. Two
+sidecars are shared by every run when their directory takes files: `BAM.as_table.tsv` (else `--as-table PATH`) and
+`FASTA.splice.I8G.mmi` (not for a FASTA under $HOME: there each run builds `PREFIX.splice.mmi` unless `RUSTLE_INDEX_DIR` names a shared directory). A119b (96 GB BAM, CHM13) runs in 22 min from scratch on 72 cores; `docs/PIPELINE.md`.
+
+`docs/PIPELINE.md` (chapter 6) is the recipe book: every shipped number, the command that produces it, and the expected
+output. `docs/PIPELINE.md` lists the BAMs, genomes and annotations those recipes read (large inputs live outside
+the repository). `docs/MODULE_STATUS.md` says which modules are reachable at defaults, which are opt-in, and
+which only a side binary uses (a test checks that the nine modules of `src/family.rs` are listed; the status column is kept by hand).
+
+Main binaries (`src/`; five more are not pipeline stages: `copy_phasing`, `family_gfa`, `semisec`, `semifam`, `slimbam`): the pipeline stages — `copy_assign` (`--assemble-only --genome-wide`
+streams a whole BAM into loci and isoforms; `--families` is the copy assignment; `--flag-missing-copies` the
+pairwise missing-copy test), `mcl_families` (family definition; `--from-gtf` runs the de novo stage from an
+assembled GTF in one command, with the copy table the assignment consumes), `gw_family_catalog` (the LEGACY copy
+catalog, assigned only with the driver's `--legacy-catalog`), `candidate_copies` (the opt-in candidates stage: candidate
+copies absent from the reference, from each family's reads), `missing_copy_flag` (missing copies from RNA), `as_table` (one pass over a BAM → each molecule's genome-wide best alignment score; the pipeline's assemble stage seeds loci with the tied secondaries it names, `--no-seed-secondaries` to opt out) — the `utilities` binary (11 subcommands: the converters `mcl-port`, `locus-bed`, `gff-to-gtf`, `parcn`, and `guide`, `sd-scan`, `candidate-augment`, `sample-counts`, `end-artifacts`, `window-depth`, `psv-discover`), plus the standalone comparator `family_score` and filter `readthrough_filter`.
+`tools/rustle_pipeline.sh assemble|families|o2|candidates|catalog|assign|merged|flag|all` runs any stage, or all of them (`all` =
+assemble, families, o2, flag since 2026-11-22: `o2` extends the assembly to the multi-copy families with the near-tied multimappers, labels every locus and writes a per-family report, docs/FAMILIES.md; the per-read `assign` stage is legacy and runs only when called by name); `merged` is the genome-wide entry point (assemble + families + assign on the families copy table, byte-identical, resumable — bench/MERGED_PIPELINE.md), with the shipped defaults (since 2026-09-29 these include bridge-aware regrouping,
+`copy_assign --bridge-regroup f1v2`, and the containment escape `mcl_families --min-cov-shorter 0.70`; since 2026-10-02
+`assign` reads the families' copy table, the legacy catalog only with `--legacy-catalog`, and `candidates` — O3 candidate
+copies from each family's reads, `candidate_copies` — is OPT-IN, `--candidates`, because its pre-registered acceptance failed:
+`docs/archive/2026-10/O3_CANDIDATES_ACCEPTANCE_2026-10-02.md`; the re-run acceptance passed on 2026-10-03, but its no-deletion control failed
+and the default flip was reverted the same day, `docs/archive/2026-10/O3_CANDIDATES_CONTROL_A14_2026-10-03.md`; on a full BAM one batch of 50
+families did not finish in a 10-minute call, spec §9b, R23; the driver runs every family in one call, only the binary's `--families` batches, so its peak memory exceeds that batch's 10.7 GB). `RUSTLE_BRIDGE_REGROUP=off RUSTLE_MIN_COV_SHORTER=0 ... --legacy-catalog` is
+the earlier pipeline, byte for byte except `assign` on a catalog with cross-chromosome families (2026-10-02, `copy_assign
+--help`, `--families`) — `docs/PIPELINE.md` (chapter 6) §5 and its driver section, `bench/ASSEMBLY_POLISH.md` addendum 3). `bench/` holds the
+Python files behind the record's analysis commands, among them the library `lib.py`, the subcommand scripts `score.py`,
+`sim.py` and `truth.py`, `guided_pipeline.py`, `mcl_port.py`, and the `layer_order/` and `soto/` chains
+(`docs/PIPELINE.md` (chapter 7) lists each one, and maps every retired script name to its current command); `tools/` the pipeline
+driver and the cleanup-audit script.
+
+#### Stages added in November 2026
+
+`all` now also writes two side files after its last stage, each a copy of `PREFIX.gtf` with extra models and nothing
+removed: `PREFIX.earlyends.gtf` (`RUSTLE_EARLYENDS=0` turns it off) and `PREFIX.capstarts.gtf` (`RUSTLE_CAPSTARTS=0`;
+refused, and reported, on a library without a usable cap G). `families` and `assign` use extra locus representatives
+(`famreps`, `RUSTLE_FAMREPS=0` off; needs `python3`). `families` also writes `PREFIX.fam.unspliced.tsv` and
+`PREFIX.fam.mingled.tsv`: unspliced loci that are intronless copies of a spliced gene, placed in that gene's family
+(`RUSTLE_UNSPLICED_MEMBERS=0` off; the other family tables are unchanged; `docs/FAMILIES.md`). Two sidecars next to the FASTA change the defaults when present:
+`FASTA.sedef.bed` turns on SD damping in `families` and the `PREFIX.fam.sdcore.tsv` side table (`RUSTLE_SEDEF_BED=` off,
+`RUSTLE_SDCORE=0` off), and `FASTA.exclude.bed` makes `assign` skip the families inside it (`RUSTLE_EXCLUDE_BED=` off).
+Everything else below is opt-in, runs only when named, and leaves
+the default products untouched:
+
+| stage | product | register |
+|---|---|---|
+| `assemble --guide G.gtf` / `guided` | `PREFIX.guided.gtf` | 1622 |
+| `siblings` | `PREFIX.sibling.gtf` | 1628 |
+| `flairlike` | `PREFIX.flairlike.gtf` | 1640 |
+| `altends` | `PREFIX.altends.gtf` | 1660 |
+| `trunc5` | `PREFIX.trunc5.gtf` | 1677, 1692 |
+| `shiftdrop` | `PREFIX.shiftdrop.gtf` | 1728-1739 |
+| `chainscore` | `PREFIX.chainscore.gtf` (`PREFIX.gtf` without multi-exon chains below the fixed cut of the frozen chain score; default since 2026-11-16: the same chains are also removed from `PREFIX.final.gtf`, `RUSTLE_CHAINSCORE=0` = off) | 1677, 1760, 1761, 1769. Default weight file since 2026-11-18: `chainscore_r1769.json` (fitted on 11 samples of six species, cut 0.055); `RUSTLE_CHAINSCORE_MODEL=r1677` = the earlier one. |
+| `shortexons` | `PREFIX.shortexons.gtf` (its tables are `PREFIX.shortexons.side.*` since 2026-12-07: `PREFIX.shortexons.reads.tsv` means the MAIN assembly was repaired; default reassembly after reads that skip an exon of <= 15 bp are rewritten through it; needs room for a second copy of the BAM while it runs) | 1746, 1753, 1754, 1757 |
+| `oneread` (since 2026-11-20 also a last step of `all`; `RUSTLE_ONEREAD_TIER=0` = off) | side files, read by no other stage: `PREFIX.oneread.gtf` (one-read chains with every junction in another read and a clean reading frame) and `PREFIX.oneread.ranked.gtf` (every one-read chain the default lacks, scored; a ranking, not a filter), and `PREFIX.ranked.gtf` = one ranked list in three tiers (`list_tier`): the transcripts of `PREFIX.final.gtf`, the one-read chains, and since 2026-12-04 the multi-exon chains a rule removed, each with `dropped_by "RULE"`, read from the assembler's tables at no extra assembly (`RUSTLE_RANKED_TAIL=0` = two tiers; `docs/PIPELINE.md`). With `--partners A.bam,B.bam` (other libraries of the species): `PREFIX.oneread.promoted.gtf`, appended to `PREFIX.final.gtf` with `oneread_promoted "1"`. `RUSTLE_ONEREAD=1` also appends the strict tier; `RUSTLE_ONEREAD=0` keeps `final.gtf` free of one-read models. Costs a second assembly at a floor of one read (A119b: 27 min at 36 threads) | 1766, 1806, 1808 |
+| `assemble --names ANNOT` / `names` | `PREFIX.named.gtf`, `PREFIX.final.named.gtf` (the same models with the annotation's gene and transcript names as attributes; independent of `--guide`) | none |
+| `eqclasses` | `PREFIX.eq.classes.tsv`, `PREFIX.eq.loci.tsv` (sets of loci the alignment score does not separate; per locus the reads placed only there, the maximum with every tied read, an EM count between the two) | none |
+| `famwise` | `PREFIX.famwise.families.tsv`, `.tx.tsv`, `.classes.tsv`, `.reads.tsv`, `.gtf` (transcripts joined across loci by tied molecules, each molecule counted once; per transcript a count range and a status; reporting only) | none |
+| `bridge` | `PREFIX.bridge.copies.tsv` (gene-family table plus loci without a protein of their own, placed by a translated search; needs `proteins`) | 2297 |
+| `psi` | `PREFIX.psi.tsv` (PSI of each intron among the introns sharing its donor or acceptor, with the range tied reads allow); after `exonmap` also `PREFIX.fam.psi.tsv` (the same junction across the copies of a family, with added rows for copies whose junction the stage's read floors dropped or that never use it, and the columns `silent`, `n_eligible`, `range_lo`, `range_hi`, `gap`) and `PREFIX.psi.introns.tsv` | none |
+| `repeatloci` | `PREFIX.repeat_loci.tsv` | 1698, 1702 |
+| `exonmap` | `PREFIX.fam.exonmap.columns.tsv` + one GFA per family | 1595 |
+| `graphcmp` | `PREFIX.fam.graphcmp/` (per family a variation graph, copy-to-copy junction table, junctions carried to each copy) | 2249 |
+| `relatives` | `PREFIX.fam.relatives.tsv` | 1676, 1737 |
+
+Since 2026-12-09 two defaults of `assemble` differ from every earlier run (rows 2241-2244, user decisions):
+the main assembly is seeded on every primary alignment plus every alignment within 3 `ms` of the read's best
+(3 until the evening of 2026-12-09; the user widened it knowing row 2267)
+(`--seed-ties strict`, `RUSTLE_SEED_TIE_GAP`; `--seed-ties all` = the rule before; `docs/PIPELINE.md`
+sections 8-9; opt-in `RUSTLE_SEED_REPICK=1` re-places a tied read where the clear reads are, section 12, no measured gain), and `PREFIX.final.gtf` also holds the chains the isoform-fraction rule dropped whose chain score is at least
+0.2, tagged `rescued "frac"` (`RUSTLE_FRAC_RESCUE=0` off; +0.2% to +1.4% exact annotated chains at 0.000 to 0.022 lower
+precision on five samples, SIRV set unchanged; `docs/PREREG_frac_rescue_2026-12-09.md`). A third default of the same day (row 2255, `RUSTLE_END_RESCUE=0` off): chains the
+sub-chain or retained-intron rule dropped are kept when their own reads end like an isoform of their own (an end at
+least 20 bp inside any intron of the containing chain with 5 or more reads ending together, or 8 or more reads that
+start and end together); tags `rescued "ends_ism"` / `"ends_ret"`; 3 to 5 more SIRV isoforms per library with none
+wrong, at most 0.003 lower precision (`docs/PREREG_end_rules_sirv_2026-12-09.md`); a 3' end inside the intron
+followed by 12 or more A in the next 20 genome nt is taken as internal priming and not kept (row 2262,
+`docs/PREREG_end_rescue_internal_priming_2026-12-09.md`; `RUSTLE_END_RESCUE_PRIMED=1` keeps them). A fourth default
+(row 2268, `RUSTLE_ONEREAD=0` off): one read is enough for a model that passes rule S3b with a one-read score of 0.25 or
+more (`docs/PREREG_one_read_cut025_2026-12-09.md`; +0.1% to +1.7% exact chains, precision +0.002 to -0.002). `grep -v 'rescued "'` gives the
+final GTF of before both.
+
+Since 2026-11-16 the transcript lines of `PREFIX.final.gtf` also carry `orf_len` and `ptc` (`ptc "1"` = the longest ORF
+stops more than 50 nt before the last junction; a tag, nothing is dropped; `RUSTLE_PTC=0` off; register 1766).
+
+The header of `tools/rustle_pipeline.sh` has each stage's inputs and switches; `docs/LEDGER_O1.md` (update 2026-11-15)
+has the verdicts. Several of these stages run Python scripts under `bench/` and `tools/` and need `python3` with pysam.
+
+### The record
+
+- Nine Markdown files in all: `README.md` and `AGENTS.md`; `docs/WALKTHROUGH.md` (running the pipeline, differential usage);
+  `docs/PIPELINE.md` (products, haplotypes, multimappers, performance, data, reproduce, scripts); `docs/FAMILIES.md` (the
+  thesis subject); `docs/NEGATIVE_RESULTS_REGISTER.md`; and three that tests read (`docs/MODULE_STATUS.md`,
+  `docs/ENV_SWITCHES.md`, `bench/FALSE_NEGATIVES.md`).
+- `docs/NEGATIVE_RESULTS_REGISTER.md` — every study, one row each, with its bars and outcome; check it before proposing anything.
+- The living documents in `docs/` carry the current state of each topic. Ledgers, pre-registrations and other working
+  notes are not in the repository (see "Pruned material").
+
+### Pruned material
+
+Earlier documents, run outputs and retired scripts are not deleted: tracked files are at the git tags
+`notebook-2026-09-19`, `notebook-2026-09-20`, `retired-modules-2026-09-20`, `notebook-2026-09-23`,
+`notebook-2026-09-23b`, `notebook-2026-09-23c` and `notebook-2026-09-24` (`git checkout <tag> -- <path>`), and
+everything moved out of the working tree sits in `~/Desktop/Rustle_attic/` with a manifest per wave.
+
+Since 2026-12-11 the repository holds the living documents only. The pre-registrations, step-0 notes, dated studies,
+archive, plans and old result dumps that the register rows and code comments cite by name are at the tags
+`notebook-2026-12-11`, `-11b`, `-11c` and `-11d`: `git show notebook-2026-12-11:docs/PREREG_x.md`, or `git checkout notebook-2026-12-11 -- docs/archive`.

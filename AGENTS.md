@@ -16,7 +16,7 @@ Input BAMs/FASTAs and bench outputs under `/mnt/linuxdisk` (and `~/_from_wsl/win
 delete them without the user's confirmation.
 
 ## 3. Start here
-1. `README.md` — the three stages (family definition, copy assignment, missing copies) and the binaries.
+1. `README.md` — what the tool does and how to run it; the three stages (family definition, copy assignment, missing copies) and the binaries are in the last chapter of `docs/PIPELINE.md`.
 2. `docs/PIPELINE.md` (chapter 6) — every reported number with its exact command.
 3. `tools/rustle_pipeline.sh` — the whole pipeline, one command per stage (`assemble|families|candidates|catalog|assign|flag|all`;
    `assign` reads the families' copy table, the legacy catalog only with `--legacy-catalog`; `candidates` is opt-in,
@@ -25,7 +25,7 @@ delete them without the user's confirmation.
    intermediate cache in `PREFIX.cache/` and `--inspect` for analyst dumps; `merged` is the genome-wide entry point (assemble + families + assign on the families copy table, byte-identical, resumable; `bench/MERGED_PIPELINE.md`).
    Since November 2026 the driver also has opt-in stages (`guided`, `siblings`, `flairlike`, `altends`, `trunc5`, `chainscore`,
    `shiftdrop`, `shortexons`, `repeatloci`, `exonmap`, `relatives`) and three default side steps of `all` (`earlyends`, `capstarts`, `oneread`):
-   `README.md`, "Stages added in November 2026".
+   `docs/PIPELINE.md`, last chapter, "Stages added in November 2026".
 4. `docs/NEGATIVE_RESULTS_REGISTER.md` — every refuted idea; check it before proposing anything.
 5. `docs/MODULE_STATUS.md` — what each Rust module is (shipped, opt-in, other binary); a test keeps it in sync.
 6. `docs/PIPELINE.md` (chapter 7) — the analysis scripts and the old-name → new-command table.
