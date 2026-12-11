@@ -1,0 +1,414 @@
+//! Rust versions of the BAM passes of stage o2, tables the same as the scripts' (the scripts stay the readable reference):
+//!   bam_tables tie-table ASSEMBLY.gtf BAM AS_TABLE OUT.tsv.gz [--threads N]      = tools/tie_table.py
+//! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
+//! bytes differ (another gzip writer), so compare with zcat.
+//! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
+//! the script's 2-6 s, because the script reads only the loci with tied reads through the index and this file's scan reads
+//! the whole BAM (register 2361).
+//! shortcut: contigs are scanned in parallel, one reader each (the script cuts them into 20 Mb windows); the wall time
+//! is bounded by the longest contig. Window the contigs (rustle::bam::seek_to_span) if that ever matters.
+
+use anyhow::{Context, Result};
+use clap::{Parser, Subcommand};
+use noodles_sam::alignment::record::cigar::op::Kind;
+use noodles_sam::alignment::record::data::field::Value;
+use rayon::prelude::*;
+use std::collections::{HashMap, HashSet};
+use std::io::{BufRead, BufReader, BufWriter, Write};
+
+#[derive(Parser)]
+#[command(name = "bam_tables", about = "The BAM passes of stage o2 (Rust version of tools/tie_table.py)")]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// tools/tie_table.py: which loci each multimapping read can sit at.
+    TieTable {
+        gtf: String,
+        bam: String,
+        tab: String,
+        out: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+}
+
+fn main() -> Result<()> {
+    match Cli::parse().cmd {
+        Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads),
+    }
+}
+
+type Iv = (i64, i64);
+const BAND: i64 = 10;
+const OUTSIDE: u32 = u32::MAX;
+
+fn int(s: &str) -> Result<i64> {
+    s.trim().parse().with_context(|| format!("not a whole number: {s:?}"))
+}
+
+fn lines(path: &str) -> Result<Box<dyn BufRead>> {
+    let f = std::fs::File::open(path).with_context(|| format!("open {path}"))?;
+    Ok(if path.ends_with(".gz") { Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(f))) } else { Box::new(BufReader::new(f)) })
+}
+
+/// The first non-empty VALUE of `KEY "VALUE"`; `key` ends with the opening quote.
+fn quoted<'a>(s: &'a str, key: &str) -> Option<&'a str> {
+    let mut from = 0;
+    while let Some(p) = s[from..].find(key) {
+        let v = from + p + key.len();
+        match s[v..].find('"') {
+            Some(n) if n > 0 => return Some(&s[v..v + n]),
+            Some(_) => from += p + 1,
+            None => return None,
+        }
+    }
+    None
+}
+
+/// The loci of an assembly as eq_classes.load_loci reads them.
+struct Loci {
+    names: Vec<String>,
+    /// (contig, strand) -> exons sorted by (start, end, locus name) with the locus, their starts, the longest exon; 1-based closed
+    gex: HashMap<(String, String), (Vec<(i64, i64, u32)>, Vec<i64>, i64)>,
+    /// per locus: its transcripts' junctions (exon end, next exon start), 1-based
+    junc: Vec<HashSet<Iv>>,
+}
+
+impl Loci {
+    fn name(&self, g: u32) -> &str {
+        if g == OUTSIDE { "outside" } else { &self.names[g as usize] }
+    }
+}
+
+fn load_loci(gtf: &str) -> Result<Loci> {
+    let mut id: HashMap<String, u32> = HashMap::new();
+    let mut names: Vec<String> = Vec::new();
+    let mut ex: Vec<HashSet<Iv>> = Vec::new();
+    let mut loc: Vec<(String, String)> = Vec::new();
+    let mut txex: HashMap<(u32, String), Vec<Iv>> = HashMap::new();
+    for l in lines(gtf)?.lines() {
+        let l = l?;
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() < 9 || f[2] != "exon" {
+            continue; // transcript lines only give the locus its display name, which no table here prints
+        }
+        let g = quoted(f[8], "gene_id \"").with_context(|| format!("{gtf}: an exon line without gene_id: {l}"))?;
+        let g = *id.entry(g.to_string()).or_insert_with(|| {
+            names.push(g.to_string());
+            ex.push(HashSet::new());
+            loc.push(Default::default());
+            names.len() as u32 - 1
+        });
+        let e = (int(f[3])?, int(f[4])?);
+        ex[g as usize].insert(e);
+        loc[g as usize] = (f[0].to_string(), f[6].to_string());
+        if let Some(t) = quoted(f[8], "transcript_id \"") {
+            txex.entry((g, t.to_string())).or_default().push(e);
+        }
+    }
+    let mut junc = vec![HashSet::new(); names.len()];
+    for ((g, _), mut e) in txex {
+        e.sort_unstable();
+        junc[g as usize].extend(e.windows(2).map(|w| (w[0].1, w[1].0)));
+    }
+    let union = std::env::var("RUSTLE_LOCUS_EXON_UNION").map_or(true, |v| v != "0");
+    let mut by: HashMap<(String, String), Vec<(i64, i64, u32)>> = HashMap::new();
+    for (g, e) in ex.iter().enumerate() {
+        let mut e: Vec<Iv> = e.iter().copied().collect();
+        e.sort_unstable();
+        if union {
+            // the union of the locus's exons, each base once; abutting exons are one
+            let mut m: Vec<Iv> = Vec::new();
+            for (a, b) in e {
+                match m.last_mut() {
+                    Some(l) if a <= l.1 + 1 => l.1 = l.1.max(b),
+                    _ => m.push((a, b)),
+                }
+            }
+            e = m;
+        }
+        let (c, st) = &loc[g];
+        // Python's `st not in "+-"` is a substring test: "", "+", "-" and "+-" count as a strand
+        let strands: Vec<&str> = if matches!(st.as_str(), "" | "+" | "-" | "+-") { vec![st] } else { vec!["+", "-"] };
+        for s in strands {
+            by.entry((c.clone(), s.to_string())).or_default().extend(e.iter().map(|&(a, b)| (a, b, g as u32)));
+        }
+    }
+    let gex = by
+        .into_iter()
+        .map(|(k, mut v)| {
+            v.sort_unstable_by(|x, y| (x.0, x.1, &names[x.2 as usize]).cmp(&(y.0, y.1, &names[y.2 as usize])));
+            let (starts, longest) = (v.iter().map(|x| x.0).collect(), v.iter().map(|x| x.1 - x.0).max().unwrap());
+            (k, (v, starts, longest))
+        })
+        .collect();
+    Ok(Loci { names, gex, junc })
+}
+
+/// eq_classes.load_ties for `ms` and the 10-wide band: {read: best score} for the reads a second record can tie or whose
+/// primary is not their best record.
+fn load_ties(tab: &str) -> Result<HashMap<Vec<u8>, i64>> {
+    let mut out = HashMap::new();
+    for l in lines(tab)?.lines() {
+        let l = l?;
+        if l.starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() <= 8 {
+            eprintln!("eq_classes: {tab} has no ms columns ({} fields); rebuild it with as_table or pass --score AS", f.len());
+            std::process::exit(1);
+        }
+        let (b, s) = (int(f[6])?, int(f[7])?);
+        if b > 0 && (s >= b - BAND || f[8] == "NA" || int(f[8])? < b) {
+            out.insert(f[0].as_bytes().to_vec(), b); // NA: the BAM holds only secondaries of the molecule
+        }
+    }
+    Ok(out)
+}
+
+/// One record as the scan needs it.
+struct Rec {
+    blocks: Vec<Iv>, // aligned blocks, 1-based closed
+    junctions: Vec<Iv>, // (exon end, next exon start), 1-based
+    secondary: bool,
+    ms: Option<i64>,
+    strand: &'static str,
+}
+
+fn parse(r: &noodles_bam::Record) -> Result<Option<Rec>> {
+    let fl = r.flags();
+    if fl.is_unmapped() || fl.is_supplementary() {
+        return Ok(None);
+    }
+    let Some(st) = r.alignment_start() else { return Ok(None) };
+    let start = usize::from(st?) as i64 - 1;
+    let (mut p, mut blocks, mut junctions) = (start, Vec::new(), Vec::new());
+    for op in r.cigar().iter() {
+        let op = op?;
+        let n = op.len() as i64;
+        match op.kind() {
+            Kind::Match | Kind::SequenceMatch | Kind::SequenceMismatch => {
+                blocks.push((p + 1, p + n));
+                p += n;
+            }
+            Kind::Deletion => p += n,
+            Kind::Skip => {
+                junctions.push((p, p + n + 1));
+                p += n;
+            }
+            _ => {}
+        }
+    }
+    let data = r.data();
+    let ms = match data.get(b"ms") {
+        Some(v) => Some(v?.as_int().context("the ms tag is not a whole number")?),
+        None => None,
+    };
+    // minimap2's ts:A:- says the transcript runs against the read
+    let against = match data.get(b"ts") {
+        Some(v) => match v? {
+            Value::Character(c) => c == b'-',
+            Value::String(s) => { let s: &[u8] = s.as_ref(); s == b"-" },
+            _ => false,
+        },
+        None => false,
+    };
+    Ok(Some(Rec { blocks, junctions, secondary: fl.is_secondary(), ms, strand: if fl.is_reverse_complemented() != against { "-" } else { "+" } }))
+}
+
+/// The locus of a record: the most exon bases on the transcript's strand, but for a spliced read a locus whose transcripts
+/// hold EVERY intron of the read comes first (eq_classes.pick_locus; RUSTLE_LOCUS_BY_JUNCTIONS=0 = bases alone).
+fn locus_of(loci: &Loci, contig: &str, r: &Rec, by_junctions: bool) -> u32 {
+    let Some((ivs, starts, longest)) = loci.gex.get(&(contig.to_string(), r.strand.to_string())) else { return OUTSIDE };
+    let mut ov: Vec<(u32, i64)> = Vec::new();
+    for &(s, e) in &r.blocks {
+        let mut i = starts.partition_point(|x| *x < s - longest);
+        while i < ivs.len() && ivs[i].0 <= e {
+            let o = e.min(ivs[i].1) - s.max(ivs[i].0) + 1;
+            if o > 0 {
+                match ov.iter_mut().find(|x| x.0 == ivs[i].2) {
+                    Some(x) => x.1 += o,
+                    None => ov.push((ivs[i].2, o)),
+                }
+            }
+            i += 1;
+        }
+    }
+    if ov.len() > 1 && by_junctions && !r.junctions.is_empty() {
+        let full: Vec<(u32, i64)> = ov.iter().copied().filter(|(g, _)| r.junctions.iter().all(|j| loci.junc[*g as usize].contains(j))).collect();
+        if !full.is_empty() && full.len() < ov.len() {
+            ov = full;
+        }
+    }
+    ov.iter().max_by(|a, b| (a.1, loci.name(a.0)).cmp(&(b.1, loci.name(b.0)))).map_or(OUTSIDE, |x| x.0)
+}
+
+/// What one contig gives: reads placed alone per locus, the (read, locus, gap, of a primary) rows in file order.
+type Part = (HashMap<u32, u64>, Vec<(Vec<u8>, u32, i64, bool)>);
+
+fn scan(bam: &str, contig: &str, loci: &Loci, ties: &HashMap<Vec<u8>, i64>, by_junctions: bool) -> Result<Part> {
+    let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
+    let header = reader.read_header()?;
+    let (mut placed, mut pairs): Part = (HashMap::new(), Vec::new());
+    let Some(id) = rustle::bam::seek_to_contig(&mut reader, &header, bam, contig)? else { return Ok((placed, pairs)) };
+    let mut rec = noodles_bam::Record::default();
+    while reader.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(id) {
+        let Some(r) = parse(&rec)? else { continue };
+        let name: &[u8] = rec.name().map(|n| n.as_ref()).unwrap_or(b"");
+        let best = ties.get(name).copied();
+        match best {
+            None if r.secondary => continue,
+            Some(b) if r.secondary && r.ms.with_context(|| format!("a secondary record of {} has no ms tag", String::from_utf8_lossy(name)))? < b - BAND => continue,
+            _ => {}
+        }
+        let g = locus_of(loci, contig, &r, by_junctions);
+        match best {
+            None => *placed.entry(g).or_default() += 1,
+            Some(b) => pairs.push((name.to_vec(), g, r.ms.map_or(0, |m| (b - m).max(0)), !r.secondary)),
+        }
+    }
+    Ok((placed, pairs))
+}
+
+/// Python's json.dumps of a string.
+fn json_str(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => o += "\\\"",
+            '\\' => o += "\\\\",
+            '\n' => o += "\\n",
+            '\r' => o += "\\r",
+            '\t' => o += "\\t",
+            '\u{8}' => o += "\\b",
+            '\u{c}' => o += "\\f",
+            c if (c as u32) < 0x20 || (c as u32) > 0x7e => {
+                let mut b = [0u16; 2];
+                c.encode_utf16(&mut b).iter().for_each(|u| o += &format!("\\u{u:04x}"));
+            }
+            c => o.push(c),
+        }
+    }
+    o + "\""
+}
+
+/// tie_table.signature as json.dumps writes it: path, size and time of each input, the score, the band, the rule version.
+fn signature(paths: [&str; 3]) -> Result<String> {
+    let mut parts = Vec::new();
+    for p in paths {
+        let md = std::fs::metadata(p).with_context(|| format!("stat {p}"))?;
+        // os.path.abspath: joined to the working directory and normalised by its text, links not followed
+        let mut abs: Vec<String> = Vec::new();
+        let full = if p.starts_with('/') { p.to_string() } else { format!("{}/{p}", std::env::current_dir()?.display()) };
+        for c in full.split('/') {
+            match c {
+                "" | "." => {}
+                ".." => {
+                    abs.pop();
+                }
+                c => abs.push(c.to_string()),
+            }
+        }
+        let mtime = md.modified()?.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        parts.push(format!("[{}, {}, {mtime}]", json_str(&format!("/{}", abs.join("/"))), md.len()));
+    }
+    let env = |k: &str| std::env::var(k).unwrap_or_else(|_| "1".to_string());
+    let version = format!("{}{}", if env("RUSTLE_LOCUS_EXON_UNION") == "0" { "v1" } else { "v4" }, if env("RUSTLE_LOCUS_BY_JUNCTIONS") != "0" { "" } else { "-bases" });
+    Ok(format!("[{}, \"ms\", {BAND}, \"{version}\"]", parts.join(", ")))
+}
+
+fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize) -> Result<()> {
+    // stop when the score table was made from another BAM (its header records the BAM's size)
+    let mut first = String::new();
+    lines(tab)?.read_line(&mut first)?;
+    if let Some(n) = first.split("\tbam_bytes=").nth(1).map(|x| x.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).filter(|n| !n.is_empty()) {
+        let size = std::fs::metadata(bam).with_context(|| format!("stat {bam}"))?.len();
+        if n.parse::<u64>().ok() != Some(size) {
+            eprintln!("tie_table: {tab} was made from a BAM of {n} bytes; {bam} has {size}");
+            std::process::exit(1);
+        }
+    }
+    let sig = format!("#tie_table\t{}", signature([gtf, bam, tab])?);
+    let placed_path = format!("{out}.placed.tsv");
+    // a table made from the same inputs is read, not made again
+    if std::path::Path::new(out).exists() && std::path::Path::new(&placed_path).exists() {
+        let mut r = lines(out)?;
+        let mut head = String::new();
+        r.read_line(&mut head)?;
+        if head.trim_end_matches('\n') == sig {
+            let (mut reads, mut rows): (HashSet<String>, usize) = (HashSet::new(), 0);
+            for l in r.lines().skip(1) {
+                reads.insert(l?.split('\t').next().unwrap_or("").to_string());
+                rows += 1;
+            }
+            let mut alone = 0;
+            for l in lines(&placed_path)?.lines().skip(1) {
+                alone += int(l?.split('\t').nth(1).context("a short line in the placed table")?)?;
+            }
+            eprintln!("tie_table: read from {out}");
+            println!("tie_table: {} reads with a rival within 10 ms, {rows} (read, locus) rows, {alone} reads placed alone -> {out}", reads.len());
+            return Ok(());
+        }
+    }
+    let loci = load_loci(gtf)?;
+    let ties = load_ties(tab)?;
+    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
+    let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+    let contigs: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let parts: Vec<Part> = pool.install(|| contigs.par_iter().map(|c| scan(bam, c, &loci, &ties, by_junctions)).collect::<Result<_>>())?;
+    let mut placed: HashMap<u32, u64> = HashMap::new();
+    let mut prim: HashSet<(&[u8], u32)> = HashSet::new(); // (read, locus) of the primaries listed: the column `primary`
+    for (pl, pairs) in &parts {
+        pl.iter().for_each(|(g, n)| *placed.entry(*g).or_default() += n);
+        prim.extend(pairs.iter().filter(|x| x.3).map(|x| (x.0.as_slice(), x.1)));
+    }
+    let tmp = format!("{out}.tmp");
+    let mut w = BufWriter::new(flate2::write::GzEncoder::new(std::fs::File::create(&tmp).with_context(|| format!("create {tmp}"))?, flate2::Compression::new(3)));
+    writeln!(w, "{sig}\nread\tlocus\tgap\tbest_ms\tprimary")?;
+    let mut rows = 0usize;
+    for (q, g, gap, _) in parts.iter().flat_map(|p| &p.1) {
+        w.write_all(q)?;
+        writeln!(w, "\t{}\t{gap}\t{}\t{}", loci.name(*g), ties[q], prim.contains(&(q.as_slice(), *g)) as u8)?;
+        rows += 1;
+    }
+    w.into_inner().map_err(|e| anyhow::anyhow!("write {tmp}: {e}"))?.finish()?;
+    let mut by_name: Vec<(&str, u64)> = placed.iter().map(|(g, n)| (loci.name(*g), *n)).collect();
+    by_name.sort_unstable();
+    let ptmp = format!("{placed_path}.tmp");
+    let mut text = String::from("locus\treads_placed_alone\n");
+    by_name.iter().for_each(|(g, n)| text += &format!("{g}\t{n}\n"));
+    std::fs::write(&ptmp, text).with_context(|| format!("write {ptmp}"))?;
+    std::fs::rename(&ptmp, &placed_path)?;
+    std::fs::rename(&tmp, out)?;
+    eprintln!("tie_table: written to {out}");
+    println!("tie_table: {} reads with a rival within 10 ms, {rows} (read, locus) rows, {} reads placed alone -> {out}", ties.len(), placed.values().sum::<u64>());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_spliced_read_goes_to_the_locus_with_all_its_introns() {
+        // the cases of tools/tie_table.py --selftest: A shares 60 exon bases and holds the read's intron, B shares 100
+        let names = vec!["A".to_string(), "B".to_string()];
+        let ex = vec![(101, 130, 0), (101, 150, 1), (352, 381, 0), (352, 401, 1)];
+        let gex = HashMap::from([(("c".to_string(), "+".to_string()), (ex.clone(), ex.iter().map(|x| x.0).collect(), 49))]);
+        let mut loci = Loci { names, gex, junc: vec![HashSet::from([(150, 351)]), HashSet::from([(150, 400)])] };
+        let spliced = Rec { blocks: vec![(101, 150), (351, 400)], junctions: vec![(150, 351)], secondary: false, ms: None, strand: "+" };
+        let mono = Rec { blocks: vec![(101, 400)], junctions: vec![], secondary: false, ms: None, strand: "+" };
+        assert_eq!((loci.name(locus_of(&loci, "c", &spliced, true)), loci.name(locus_of(&loci, "c", &mono, true))), ("A", "B"));
+        assert_eq!(loci.name(locus_of(&loci, "c", &spliced, false)), "B"); // bases alone
+        loci.junc = vec![HashSet::new(), HashSet::new()];
+        assert_eq!(loci.name(locus_of(&loci, "c", &spliced, true)), "B"); // no locus holds the intron
+        assert_eq!(loci.name(locus_of(&loci, "other", &spliced, true)), "outside");
+        assert_eq!(json_str("/a b/\"x\"\\é"), "\"/a b/\\\"x\\\"\\\\\\u00e9\"");
+    }
+}

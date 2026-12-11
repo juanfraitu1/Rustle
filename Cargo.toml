@@ -128,3 +128,12 @@ path = "src/annot_utils.rs"
 [[bin]] # Rust version of bench/pan_graph/graph_compare.py g2g / g2s / junctions (register 2359)
 name = "graph_compare"
 path = "src/graph_compare.rs"
+path = "src/graph_compare.rs"
+
+[[bin]] # Rust versions of the BAM passes of stage o2: tools/tie_table.py (register 2361)
+name = "bam_tables"
+path = "src/bam_tables.rs"
+
+[[bin]] # Rust versions of the benchmarks' C helpers kscan, swscore, kmerhit (register 2361)
+name = "seqtools"
+path = "src/seqtools.rs"

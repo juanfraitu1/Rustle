@@ -1,3 +1,4 @@
+// Rust version: `seqtools kmerhit` (src/seqtools.rs; same output, about 1.3 x faster; a link to the binary named `kmerhit` takes this program's arguments; register 2361).
 // kmerhit: count occurrences of a small set of canonical 21-mers in a FASTA stream.
 // usage: kmerhit qset.u64 out.i32 < reads.fa      qset.u64 = sorted unique canonical 21-mers (uint64 little endian, 2 bits per base A0 C1 G2 T3)
 #include <stdio.h>

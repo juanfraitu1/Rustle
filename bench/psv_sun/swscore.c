@@ -1,3 +1,4 @@
+// Rust version: `seqtools swscore` (src/seqtools.rs; same output, but 1.7 x SLOWER: for a large job compile this file; a link to the binary named `swscore` takes this program's arguments; register 2361).
 /* swscore — best LOCAL alignment score (Smith-Waterman, Gotoh affine gaps) for each pair of sequences.
  * Diagnostic for docs/PSV_SUN_PILEUP_2026-10-12.md (are the unaligned stretches between copies homologous?).
  * BLASTN scoring: match +2, mismatch -3, gap open 5, extend 2 (a gap of length L costs 5 + 2L). Score only, O(n) memory.

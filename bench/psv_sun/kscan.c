@@ -1,3 +1,4 @@
+// Rust version: `seqtools kscan` (src/seqtools.rs; same output, about 1.8 x faster; a link to the binary named `kscan` takes this program's arguments; register 2361).
 /* kscan — count genome occurrences of a list of candidate k-mers (k <= 31), both strands (canonical).
  * docs/PREREG_psv_sun_pileup_2026-10-12.md M1. Memory ~ 2 x 16 B per candidate; the genome is streamed.
  *
