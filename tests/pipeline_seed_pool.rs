@@ -13,7 +13,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/rustle_pipeline.sh");
+/// The driver of the checkout the tests run in. Read at run time (cargo sets CARGO_MANIFEST_DIR for `cargo test`): a test binary
+/// that a shared build folder kept from another clone would otherwise test that clone's driver (register 2355).
+fn driver() -> String {
+    format!("{}/tools/rustle_pipeline.sh", std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()))
+}
 
 const COPY_ASSIGN_STUB: &str = r#"#!/bin/bash
 # the driver asks `--help` to see whether the binary has --polish-reasons: this stub has not, and the question is no run
@@ -95,7 +99,7 @@ fn assemble_with(tag: &str, flags: &[&str], env: &[(&str, &str)], fai: Option<&s
     setup(&dir);
     let stub_log = dir.join("stub.log");
     let mut cmd = Command::new("bash");
-    cmd.arg(DRIVER)
+    cmd.arg(driver())
         .arg("assemble")
         .args(["--bam", bam.to_str().unwrap(), "--fasta", fasta.to_str().unwrap(), "--out", out.to_str().unwrap()])
         .args(["--bin", bin.to_str().unwrap(), "--no-cache"])
@@ -342,7 +346,7 @@ fn a_bad_pool_or_ratio_is_refused_with_status_2_and_nothing_runs() {
 
 /// The driver's own `merged_env` function: from the line that starts `merged_env()` to the first line that ends it.
 fn merged_env_block() -> String {
-    let text = std::fs::read_to_string(DRIVER).expect("read the driver");
+    let text = std::fs::read_to_string(driver()).expect("read the driver");
     let lines: Vec<&str> = text.lines().collect();
     let start = lines.iter().position(|l| l.starts_with("merged_env()")).expect("the driver has no merged_env");
     // a one-line definition ends on its own line; a longer one at the first line that is a lone `}`
@@ -747,7 +751,7 @@ fn all_passes_its_pool_to_the_child_assemble() {
     std::fs::write(dir.join("g.fa.fai"), FAI).unwrap();
     let stub_log = dir.join("stub.log");
     let o = Command::new("bash")
-        .arg(DRIVER)
+        .arg(driver())
         .arg("all")
         .args(["--to", "assemble", "--bam", bam.to_str().unwrap(), "--fasta", fasta.to_str().unwrap(), "--out", out.to_str().unwrap()])
         .args(["--bin", bin.to_str().unwrap(), "--no-cache", "--index", fasta.to_str().unwrap()])

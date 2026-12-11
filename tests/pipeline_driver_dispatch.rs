@@ -12,12 +12,16 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-const DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/rustle_pipeline.sh");
+/// The driver of the checkout the tests run in. Read at run time (cargo sets CARGO_MANIFEST_DIR for `cargo test`): a test binary
+/// that a shared build folder kept from another clone would otherwise test that clone's driver (register 2355).
+fn driver() -> String {
+    format!("{}/tools/rustle_pipeline.sh", std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()))
+}
 const STAGES: [&str; 8] = ["assemble", "families", "candidates", "catalog", "assign", "o2", "flag", "merged"];
 
 /// The driver's final dispatch: from the last line that starts `case "$STAGE" in` to the next line that is `esac`.
 fn dispatch_block() -> String {
-    let text = std::fs::read_to_string(DRIVER).expect("read the driver");
+    let text = std::fs::read_to_string(driver()).expect("read the driver");
     let lines: Vec<&str> = text.lines().collect();
     let start = lines
         .iter()
@@ -32,7 +36,7 @@ fn dispatch_block() -> String {
 
 /// A top-level function of the driver: from the line `NAME() {` to the next line that is `}`.
 fn function_block(name: &str) -> String {
-    let text = std::fs::read_to_string(DRIVER).expect("read the driver");
+    let text = std::fs::read_to_string(driver()).expect("read the driver");
     let lines: Vec<&str> = text.lines().collect();
     let head = format!("{name}() {{");
     let start = lines.iter().position(|l| *l == head).unwrap_or_else(|| panic!("the driver has no {name}()"));
@@ -892,7 +896,7 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
     for p in ["gtf", "fam.clusters.tsv", "fam.copies.tsv", "fam.loci.gated.paf", "fa", "gff"] {
         std::fs::write(format!("{}.{p}", out.display()), "x\n").unwrap();
     }
-    let text = std::fs::read_to_string(DRIVER).expect("read the driver");
+    let text = std::fs::read_to_string(driver()).expect("read the driver");
     let pf_align = text.lines().find(|l| l.starts_with("pf_align() {")).expect("the driver has no pf_align()");
     let run = |env: &str| {
         let _ = std::fs::remove_file(&log);

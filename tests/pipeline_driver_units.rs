@@ -9,7 +9,11 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/rustle_pipeline.sh");
+/// The driver of the checkout the tests run in. Read at run time (cargo sets CARGO_MANIFEST_DIR for `cargo test`): a test binary
+/// that a shared build folder kept from another clone would otherwise test that clone's driver (register 2355).
+fn driver() -> String {
+    format!("{}/tools/rustle_pipeline.sh", std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()))
+}
 
 fn scratch(name: &str) -> PathBuf {
     let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
@@ -41,7 +45,7 @@ fn scratch(name: &str) -> PathBuf {
 /// `families` on `<dir>/run.*` with the stub, under `env` (the driver's own variables are cleared first).
 fn families(dir: &Path, env: &[(&str, &str)]) -> Output {
     let mut c = Command::new("bash");
-    c.arg(DRIVER)
+    c.arg(driver())
         .args(["families", "--bam", "x.bam", "--fasta", "g.fa", "--threads", "4", "--out"])
         .arg(dir.join("run"))
         .arg("--bin")
@@ -261,7 +265,7 @@ fn a_sedef_sidecar_turns_on_sd_damping_unless_the_variable_is_set() {
     let run_in = |env: &[(&str, &str)]| {
         let mut c = Command::new("bash");
         c.current_dir(&dir)
-            .arg(DRIVER)
+            .arg(driver())
             .args(["families", "--bam", "x.bam", "--fasta", "g.fa", "--threads", "4", "--out"])
             .arg(dir.join("run"))
             .arg("--bin")
@@ -293,7 +297,7 @@ fn low_mem_caps_family_threads_at_16() {
     gtfs(&dir, true);
     let run = |extra: &[&str]| {
         let o = Command::new("bash")
-            .arg(DRIVER)
+            .arg(driver())
             .args(["families", "--bam", "x.bam", "--fasta", "g.fa", "--threads", "72", "--out"])
             .arg(dir.join("run"))
             .arg("--bin")
@@ -363,7 +367,8 @@ sleep 1.1; echo x2 > run.gtf
 echo "stale:[$(f1_shared o 'gate=1 pool=good')]"
 rm o/f1.settings; touch o/f1.gtf
 echo "unstamped:[$(f1_shared o 'gate=1 pool=good')]""#,
-        d.display()
+        d.display(),
+        DRIVER = driver()
     );
     let o = Command::new("bash").args(["-c", &script]).output().unwrap();
     let out = String::from_utf8_lossy(&o.stdout);

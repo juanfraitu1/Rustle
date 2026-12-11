@@ -1185,7 +1185,8 @@ stage_assemble() {
     # user goal 2026-12-11 (register 2348): the pool is written by `utilities seed-rule` / `pool-bam`, the scripts in Rust (same records). The scripts
     # are used with RUSTLE_SEEDPOOL_PYTHON=1, without samtools on PATH (it indexes the pool) or when the binary has no such subcommand.
     local pool_run=(${RUSTLE_PYTHON:-python3} "${pool_cmd[@]}")
-    # row 2352: `pool-bam` (the pools of --seed-ties all / gated) writes the same records but is slower than the script: used only with RUSTLE_SEEDPOOL_PYTHON=0
+    # row 2352: `pool-bam` (the pools of --seed-ties all / gated) writes the same records and runs only with RUSTLE_SEEDPOOL_PYTHON=0. Since row 2356 it is
+    # faster than the script (human own 24 -> 19 s) and gives the same GTFs through the driver (row 2357); making it the default is the user's call
     if [ "${RUSTLE_SEEDPOOL_PYTHON:-$([ "$RUSTLE_SEED_TIES" = strict ] && echo 0 || echo 1)}" != 1 ] && command -v samtools > /dev/null 2>&1 && [[ "$("$BIN/utilities" seed-rule --help 2> /dev/null)" == *"--$([ "${RUSTLE_SEED_REPICK:-0}" = 1 ] && printf repick || printf mode)"* ]]; then   # row 2355: --repick too, with a binary that has it
       pool_run=("$BIN/utilities" "$([ "$RUSTLE_SEED_TIES" = strict ] && echo seed-rule || echo pool-bam)" "${pool_cmd[@]:1}")
     fi
@@ -1239,7 +1240,9 @@ stage_assemble() {
   say "assemble: $BAM -> $OUT.gtf"
   # Pre-flight (warnings only, never fatal): untrimmed polyA tails or unoriented reads in the first 100,000 primary reads.
   # speed audit 2026-12-07: beside the assembly, not before it (9-10 s), and not again in the floor-1 runs of the same reads
-  [ -n "${RP_NO_PREFLIGHT:-}" ] || { ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/check_reads.py" "${RP_OWNPOOL_FROM:-$BAM}" "$FASTA" >&2 || say "assemble: read pre-flight check did not run (needs python3 + pysam); continuing"; } &
+  # register 2357: `utilities check-reads` is the script in Rust, the same lines; RUSTLE_CHECK_READS_PYTHON=1 (or no such subcommand) = the script
+  local cr=(${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/check_reads.py"); [ "${RUSTLE_CHECK_READS_PYTHON:-0}" = 1 ] || ! "$BIN/utilities" check-reads --help > /dev/null 2>&1 || cr=("$BIN/utilities" check-reads)
+  [ -n "${RP_NO_PREFLIGHT:-}" ] || { "${cr[@]}" "${RP_OWNPOOL_FROM:-$BAM}" "$FASTA" >&2 || say "assemble: read pre-flight check did not run (needs python3 + pysam); continuing"; } &
   local pre_pid=$!
   # --contig NAME[,NAME...]: these contigs only (copy_assign --region NAME:0-LEN, or --regions FILE for several, LEN from the FASTA
   # index), in place of --genome-wide; the products equal the genome-wide run's on those contigs (docs/archive/2026-09/CONTAINER_HEADROOM_2026-09-30.md gates)
@@ -1431,7 +1434,7 @@ chainscore_model() {
 # user goal 2026-12-11 (register 2347): the chain score filter and the fraction rescue run as `utilities chain-score` / `frac-rescue`, the scripts in
 # Rust. The scripts are used with RUSTLE_CHAINSCORE_PYTHON=1, for a model that is not `frozen9`, or when the binary has no such subcommand.
 # user goal 2026-12-11 (register 2353): the one-read list runs as `utilities one-read-clean | one-read-loci | one-read-admit | one-read-rank | ranked-list`,
-# the scripts in Rust. rs_or_py SUBCOMMAND SCRIPT [MODE] sets RS_CMD to the Rust command, or to the script with RUSTLE_ONEREAD_PYTHON=1 or without such a subcommand.
+# the scripts in Rust (row 2357: also one-read-cut and multicopy-candidates). rs_or_py SUBCOMMAND SCRIPT [MODE] sets RS_CMD to the Rust command, or to the script with RUSTLE_ONEREAD_PYTHON=1 or without such a subcommand.
 rs_or_py() {
   if [ "${RUSTLE_ONEREAD_PYTHON:-0}" != 1 ] && "$BIN/utilities" "$1" --help > /dev/null 2>&1; then RS_CMD=("$BIN/utilities" "$1"); else RS_CMD=(${RUSTLE_PYTHON:-python3} "${@:2}"); fi
 }
@@ -1611,7 +1614,7 @@ stage_oneloci() {
   fi
   # speed audit 2026-12-07: under `all` the side file is written by the side job (all_oneloci), beside families: no stage reads it
   if [ "$loci" != 0 ] && [ "${RP_ONELOCI_SIDE:-0}" != 1 ]; then
-    if ( crc=0; $py "$RP_DRIVER_DIR/multicopy_rescue.py" candidates "$OUT.gtf" "$f1" "$d/oneloci.cand.gtf" > "$d/oneloci.cand.gtf.log" 2>&1 || crc=$?
+    if ( crc=0; rs_or_py multicopy-candidates "$RP_DRIVER_DIR/multicopy_rescue.py" candidates; "${RS_CMD[@]}" "$OUT.gtf" "$f1" "$d/oneloci.cand.gtf" > "$d/oneloci.cand.gtf.log" 2>&1 || crc=$?
          cat "$d/oneloci.cand.gtf.log"; [ "$crc" = 0 ] || { rm -f "$d/oneloci.cand.gtf.log"; exit 1; }   # its own log: the multi-copy stage takes the file and its line
          rs_or_py one-read-loci "$RP_DRIVER_DIR/one_read_loci.py"; "${RS_CMD[@]}" "$OUT.gtf" "$d/oneloci.cand.gtf" "$BAM" "$table" "$OUT.oneloci.gtf" "${JOB_THREADS:-$THREADS}" supported ) >> "$OUT.oneloci.log" 2>&1; then
       say "assemble: one-read loci (side file): $(tail -1 "$OUT.oneloci.log") -> $OUT.oneloci.gtf"
@@ -1658,6 +1661,8 @@ stage_oneread() {
     mv -f "$OUT.oneread.ranked.gtf.tmp" "$OUT.oneread.ranked.gtf"; say "oneread: $(tail -1 "$OUT.oneread.ranked.log") -> $OUT.oneread.ranked.gtf"
   else rm -f "$OUT.oneread.ranked.gtf.tmp"; say "oneread: WARNING the ranked tier failed (see $OUT.oneread.ranked.log); $OUT.oneread.gtf is unaffected"; fi
   # $OUT.ranked.gtf (rows 1880 / 1884, user 2026-11-22; RUSTLE_RANKED_LIST=0 = off): ONE ranked list of the assembly, tier 1 = the
+  # row 2357: `one-read-rank` adds the scores in the order of numpy's matrix product (OpenBLAS, AVX-512 kernel), so near-tied chains
+  # keep the script's order; on a CPU without AVX-512 the two may differ in the last bit (RUSTLE_ONEREAD_PYTHON=1 = the script)
   # transcripts of $OUT.final.gtf by reads, tier 2 = the ranked one-read chains it lacks by oneread_score (tools/ranked_list.py:
   # list_tier, list_rank, list_sensitive = tier 1 + the best 10% of tier 2). No transcript changes. Cut at another assembler's
   # output size the list held at least its annotated chains on 65 of 67 comparisons (20 datasets, row 1880); tier 2 is a recall tier.
@@ -1715,7 +1720,7 @@ final_oneread() {
     # (PREFIX.oneread.ranked.gtf) is >= X are appended (tools/oneread_cut.py -> $OUT.oneread.cut.gtf)
     if [ "$on" = 1 ] && [ -n "$cut" ]; then
       if [ ! -s "$OUT.oneread.ranked.gtf" ]; then :   # no one-read chain at all (tiny inputs): nothing to cut, not a failure
-      elif ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/oneread_cut.py" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$cut" "$OUT.oneread.cut.gtf" > "$OUT.oneread.cut.log" 2>&1; then
+      elif rs_or_py one-read-cut "$RP_DRIVER_DIR/oneread_cut.py" && "${RS_CMD[@]}" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$cut" "$OUT.oneread.cut.gtf" > "$OUT.oneread.cut.log" 2>&1; then
         cat "$OUT.oneread.cut.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.oneread.cut.log"), appended to $OUT.final.gtf"
       else say "assemble: WARNING the one-read score cut failed (see $OUT.oneread.cut.log); $OUT.final.gtf has no one-read models"; fi
     elif [ "$on" = 1 ]; then cat "$OUT.oneread.gtf" >> "$OUT.final.gtf"; say "assemble: one-read models appended to $OUT.final.gtf"; fi
@@ -1852,7 +1857,7 @@ stage_multicopy() {
   local oc="$OUT.oneread.d/oneloci.cand.gtf"   # the same command already ran for the one-read loci side file: its (finished) output is taken
   if [ "${#monoarg[@]}" = 0 ] && [ "$f1" = "$OUT.oneread.d/f1.gtf" ] && [ -s "$oc" ] && [ "$oc" -nt "$f1" ] && [ -s "$OUT.oneloci.gtf" ] && [ ! "$OUT.oneloci.gtf" -ot "$oc" ] && [ -s "$oc.log" ]; then
     ln -f "$oc" "$d/cand.gtf" 2>/dev/null || cp -f "$oc" "$d/cand.gtf"; cat "$oc.log" >> "$OUT.multicopy.log"
-  else $py "$RP_DRIVER_DIR/multicopy_rescue.py" candidates "$OUT.gtf" "$f1" "$d/cand.gtf" "${monoarg[@]}" >> "$OUT.multicopy.log" 2>&1; fi \
+  else local RS_CMD; rs_or_py multicopy-candidates "$RP_DRIVER_DIR/multicopy_rescue.py" candidates; "${RS_CMD[@]}" "$OUT.gtf" "$f1" "$d/cand.gtf" "${monoarg[@]}" >> "$OUT.multicopy.log" 2>&1; fi \
     || { echo "[rustle_pipeline] multicopy: candidates failed (see $OUT.multicopy.log)" >&2; exit 1; }
   say "multicopy: $(tail -1 "$OUT.multicopy.log")"
   # RUSTLE_ONE_READ_LOCI=1 (opt-in, row 1987): one read is enough to seed a LOCUS. PREFIX.oneloci.gtf = PREFIX.gtf + the candidates

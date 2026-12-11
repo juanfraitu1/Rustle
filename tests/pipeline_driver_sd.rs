@@ -6,7 +6,11 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/rustle_pipeline.sh");
+/// The driver of the checkout the tests run in. Read at run time (cargo sets CARGO_MANIFEST_DIR for `cargo test`): a test binary
+/// that a shared build folder kept from another clone would otherwise test that clone's driver (register 2355).
+fn driver() -> String {
+    format!("{}/tools/rustle_pipeline.sh", std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()))
+}
 
 /// The eight files `utilities sd-scan --out P` writes as `P.sd.<name>` (src/sedef/scan.rs), plus the driver's key.tsv:
 /// the nine files of a cache entry, as `genome.sd.<name>` and `key.tsv`.
@@ -53,7 +57,7 @@ fn sd(dir: &Path, env: &[(&str, &str)]) -> Output {
 /// The `sd` stage with extra driver arguments (e.g. `--no-cache`).
 fn sd_with(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> Output {
     let mut c = Command::new("bash");
-    c.arg(DRIVER)
+    c.arg(driver())
         .args(["sd", "--fasta"])
         .arg(dir.join("g.fa"))
         .arg("--out")
@@ -167,11 +171,11 @@ fn a_failed_scan_is_not_cached() {
 #[test]
 fn sd_needs_an_existing_fasta_and_takes_the_cache_dir_from_the_environment() {
     let d = scratch("args");
-    let o = Command::new("bash").arg(DRIVER).args(["sd", "--out"]).arg(d.join("run")).arg("--bin").arg(d.join("bin")).output().unwrap();
+    let o = Command::new("bash").arg(driver()).args(["sd", "--out"]).arg(d.join("run")).arg("--bin").arg(d.join("bin")).output().unwrap();
     assert_eq!(o.status.code(), Some(2));
     assert!(err(&o).contains("sd needs --fasta and --out"), "{}", err(&o));
     let o = Command::new("bash")
-        .arg(DRIVER)
+        .arg(driver())
         .args(["sd", "--fasta"])
         .arg(d.join("missing.fa"))
         .arg("--out")

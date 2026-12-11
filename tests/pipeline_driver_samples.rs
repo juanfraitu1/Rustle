@@ -4,7 +4,11 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/rustle_pipeline.sh");
+/// The driver of the checkout the tests run in. Read at run time (cargo sets CARGO_MANIFEST_DIR for `cargo test`): a test binary
+/// that a shared build folder kept from another clone would otherwise test that clone's driver (register 2355).
+fn driver() -> String {
+    format!("{}/tools/rustle_pipeline.sh", std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()))
+}
 
 fn scratch(name: &str) -> PathBuf {
     let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_samples").join(name);
@@ -30,7 +34,7 @@ const SQ: &str = "@SQ\tSN:c1\tLN:10000";
 
 fn run(stage: &str, bams: &str, extra: &[&str], out: &Path) -> Output {
     Command::new("bash")
-        .arg(DRIVER)
+        .arg(driver())
         .arg(stage)
         .args(["--bam", bams, "--fasta", "g.fa", "--out"])
         .arg(out)
@@ -156,7 +160,7 @@ fn the_copy_table_keeps_columns_when_a_sample_has_no_quant() {
     let h = "family_id\tcopy_index\tcopy_tid\tcopy_chrom\tabundance\tn_reads_hard\n";
     std::fs::write(d.join("run.samples/C.assign.quant.tsv"), format!("{h}F1\t0\tt0\tc1\t0.75\t9\n")).unwrap();
     let o = Command::new("bash")
-        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/rustle_samples.sh"))
+        .arg(driver().replace("rustle_pipeline.sh", "rustle_samples.sh"))
         .args(["copy-table", "--samples", "A,B,C", "--out"])
         .arg(d.join("run"))
         .output()
@@ -181,7 +185,7 @@ fn a_family_a_sample_skipped_is_na_not_zero_in_the_copy_table() {
     std::fs::write(d.join("run.samples/A.assign.quant.tsv"), format!("{h}F2\t0\tt1\tc1\t1\t5\n")).unwrap();
     std::fs::write(d.join("run.samples/A.assign.skipped.txt"), "F1\n").unwrap();
     let o = Command::new("bash")
-        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/rustle_samples.sh"))
+        .arg(driver().replace("rustle_pipeline.sh", "rustle_samples.sh"))
         .args(["copy-table", "--samples", "A,B", "--out"])
         .arg(d.join("run"))
         .output()
