@@ -215,8 +215,8 @@ gffcompare -r annotation.gtf -o cmp run/all/x.final.gtf run/all/other.gtf      #
 ```
 
 `stringtie` and `gffcompare` are in the `bench` environment of this repository (`pixi install -e bench`). Recorded
-comparisons of this assembler with StringTie, FLAIR, IsoQuant and bambu, and how each was run:
-`docs/PREREG_assembly_compare_2026-11-20.md`, `docs/PREREG_wtc11_compare_2026-11-21.md`.
+comparisons of this assembler with StringTie, FLAIR, IsoQuant and bambu: rows 1838 and 1862 of
+`docs/NEGATIVE_RESULTS_REGISTER.md`.
 
 ## 6. Usage by haplotype within one sample
 
@@ -248,8 +248,8 @@ Stage `hapcompare` compares two samples on these. Both, with their evidence and 
 |---|---|
 | every stage, switch and product | the header of `tools/rustle_pipeline.sh`; `tools/rustle_pipeline.sh --help` |
 | the usage tests: models, numbers, limits | `docs/DIFFERENTIAL_USAGE.md` |
-| how the counts were checked | `docs/PREREG_counts_em_2026-12-10.md` |
-| nanopore reads | `docs/STEP0_read_types_2026-11-26.md` |
+| how the counts were checked; nanopore reads | rows 2325 and 1973 of `docs/NEGATIVE_RESULTS_REGISTER.md` |
+| all documents | `docs/README.md` |
 | speed and memory | `docs/PERFORMANCE.md` |
 | haplotypes and phased variants | `docs/HAPLOTYPES.md` |
 | what the tool is for (multi-copy gene families) | `README.md`, `docs/THESIS_OBJECTIVES.md` |

@@ -41,8 +41,8 @@ minimap2 index beside the FASTA (12 GB for human); the multi-sample run writes a
 
 The tool was developed and checked on PacBio reads. Nanopore cDNA and direct RNA run through every step; what was
 measured on them (one cell line: more transcripts cut short than on PacBio, and only a third of the cDNA reads could be
-oriented by their tail) is in `docs/STEP0_read_types_2026-11-26.md`. The counts table shares a read among the transcripts it
-fits (`utilities sample-counts --split`); `docs/PREREG_counts_em_2026-12-10.md` says what was and was not shown for it.
+oriented by their tail) is in row 1973 of `docs/NEGATIVE_RESULTS_REGISTER.md`. The counts table shares a read among the
+transcripts it fits (`utilities sample-counts --split`); row 2325 says what was and was not shown for it.
 
 ## What it does
 
@@ -161,10 +161,10 @@ has the verdicts. Several of these stages run Python scripts under `bench/` and 
 
 ## The record
 
-- `docs/LEDGER_O1.md`, `docs/LEDGER_O2.md`, `docs/LEDGER_O3.md` — the running ledgers (the O1 notebook to 2026-10, §6xx, is `docs/archive/2026-11/o1_ledger.md`).
-- `docs/NEGATIVE_RESULTS_REGISTER.md` — every refuted idea, one row each; check it before proposing anything.
-- `docs/PREREG_*.md` while open, then `docs/archive/YYYY-MM/PREREG_*.md` — decision rules written before looking, with their outcomes appended.
-- `docs/REFERENCE.md` — glossary and the working set (what is live and what was pruned); open items are in each ledger's `## Current state`.
+- `docs/README.md` — the map of the documents: start there.
+- `docs/NEGATIVE_RESULTS_REGISTER.md` — every study, one row each, with its bars and outcome; check it before proposing anything.
+- The living documents in `docs/` carry the current state of each topic. Ledgers, pre-registrations and other working
+  notes are not in the repository (see "Pruned material").
 
 ## Pruned material
 
@@ -174,5 +174,5 @@ Earlier documents, run outputs and retired scripts are not deleted: tracked file
 everything moved out of the working tree sits in `~/Desktop/Rustle_attic/` with a manifest per wave.
 
 Since 2026-12-11 the repository holds the living documents only. The pre-registrations, step-0 notes, dated studies,
-archive, plans and old result dumps that the register rows and code comments cite by name are at the tag
-`notebook-2026-12-11`: `git show notebook-2026-12-11:docs/PREREG_x.md`, or `git checkout notebook-2026-12-11 -- docs/archive`.
+archive, plans and old result dumps that the register rows and code comments cite by name are at the tags
+`notebook-2026-12-11`, `-11b` and `-11c`: `git show notebook-2026-12-11:docs/PREREG_x.md`, or `git checkout notebook-2026-12-11 -- docs/archive`.
