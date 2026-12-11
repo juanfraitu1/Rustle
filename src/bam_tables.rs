@@ -3,6 +3,7 @@
 //!   bam_tables end-choice IN.gtf BAM OUT.gtf [0|3|5|both] [THREADS] [GENOME.fa]   = tools/end_choice.py
 //!   bam_tables cap-stage GTF BAM FASTA OUT.gtf [THREADS] [--check-only] [--ends] [--ends-out GTF]   = bench/famcmp/capg.py stage
 //!   bam_tables psv-column O2.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   = bench/o2_truth/psv_labels.py column (per-copy test, row 2206)
+//!   bam_tables provenance GTF BAM OUT_PREFIX [--fasta FA] [--ties T] [--shortexons T] [--sequences T] [--copies T] [--polish-reasons T]   = tools/read_provenance.py
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
 //! bytes differ (another gzip writer), so compare with zcat.
 //! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
@@ -65,6 +66,29 @@ enum Cmd {
         #[arg(default_value_t = 8)]
         threads: usize,
     },
+    /// tools/read_provenance.py: per primary alignment the transcript it supports and what was changed on the way.
+    Provenance {
+        gtf: String,
+        bam: String,
+        out: String,
+        #[arg(long)]
+        fasta: Option<String>,
+        /// PREFIX.o2.ties.tsv.gz of the same BAM: its reads have a rival within 10 ms
+        #[arg(long)]
+        ties: Option<String>,
+        #[arg(long)]
+        shortexons: Option<String>,
+        #[arg(long)]
+        sequences: Option<String>,
+        #[arg(long)]
+        copies: Option<String>,
+        #[arg(long)]
+        polish_reasons: Option<String>,
+        #[arg(long, default_value_t = 10)]
+        window: i64,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
     /// tools/end_choice.py: each end of a multi-exon transcript moves to the most extended end that enough reads reach.
     EndChoice {
         gtf: String,
@@ -85,6 +109,9 @@ fn main() -> Result<()> {
         Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads),
         Cmd::CapStage { gtf, bam, fasta, out, threads, check_only, ends, ends_out } => cap_stage(&gtf, &bam, &fasta, &out, threads, check_only, ends, ends_out.as_deref()),
         Cmd::PsvColumn { gtf, ties, bam, out, threads } => psv_column(&gtf, &ties, &bam, &out, threads),
+        Cmd::Provenance { gtf, bam, out, fasta, ties, shortexons, sequences, copies, polish_reasons, window, threads } => {
+            provenance(&gtf, &bam, &out, fasta.as_deref(), [ties.as_deref(), shortexons.as_deref(), sequences.as_deref(), copies.as_deref(), polish_reasons.as_deref()], window, threads)
+        }
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
     }
 }
@@ -1227,6 +1254,477 @@ fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Re
     Ok(())
 }
 
+/// One transcript as read_provenance.load_gtf keeps it.
+struct PTx {
+    id: String,
+    strand: String,
+    gene: String,
+    reads: String,
+    label: String,
+    exons: Vec<Iv>, // 1-based closed, sorted
+    chain: Vec<Iv>, // introns, 0-based half-open
+}
+
+/// The value of ` reads "..."` (the key at the start or after a blank or `;`), as the script's pattern finds it.
+fn reads_attr(a: &str) -> Option<&str> {
+    let mut from = 0;
+    while let Some(p) = a[from..].find("reads \"") {
+        let (k, v) = (from + p, from + p + 7);
+        if k == 0 || matches!(a.as_bytes()[k - 1], b' ' | b';') {
+            if let Some(n) = a[v..].find('"').filter(|n| *n > 0) {
+                return Some(&a[v..v + n]);
+            }
+        }
+        from = k + 1;
+    }
+    None
+}
+
+/// Transcripts per contig, in the order of their transcript lines; a transcript without exon lines is left out.
+fn provenance_gtf(gtf: &str) -> Result<HashMap<String, Vec<PTx>>> {
+    let mut tx: indexmap::IndexMap<String, (String, PTx)> = Default::default();
+    let mut ex: HashMap<String, Vec<Iv>> = HashMap::new();
+    for l in lines(gtf)?.lines() {
+        let l = l?;
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() < 9 || !matches!(f[2], "transcript" | "exon") {
+            continue;
+        }
+        let Some(t) = quoted(f[8], "transcript_id \"") else { continue };
+        if f[2] == "exon" {
+            ex.entry(t.to_string()).or_default().push((int(f[3])?, int(f[4])?));
+        } else {
+            let gene = quoted(f[8], "gene_id \"").with_context(|| format!("{gtf}: a transcript line without gene_id: {l}"))?.to_string();
+            let (reads, label) = (reads_attr(f[8]).unwrap_or(".").to_string(), quoted(f[8], "o2_status \"").unwrap_or(".").to_string());
+            tx.insert(t.to_string(), (f[0].to_string(), PTx { id: t.to_string(), strand: f[6].to_string(), gene, reads, label, exons: Vec::new(), chain: Vec::new() }));
+        }
+    }
+    let mut out: HashMap<String, Vec<PTx>> = HashMap::new();
+    for (id, (contig, mut t)) in tx {
+        let Some(mut e) = ex.remove(&id) else { continue };
+        e.sort_unstable();
+        t.chain = e.windows(2).map(|w| (w[0].1, w[1].0 - 1)).collect();
+        t.exons = e;
+        out.entry(contig).or_default().push(t);
+    }
+    Ok(out)
+}
+
+/// Spans (start, end, transcript) sorted by start, end, transcript name, with their starts and the longest span.
+type Spans = (Vec<(i64, i64, u32)>, Vec<i64>, i64);
+
+/// What one strand of a contig offers a read (read_provenance.contig_index); transcripts by their place in the contig's list.
+#[derive(Default)]
+struct StrandIndex {
+    chain: HashMap<Vec<Iv>, Vec<u32>>,
+    junctions: Vec<Iv>, // sorted
+    has: HashMap<Iv, Vec<u32>>,
+    mono: Spans,
+    exons: Spans,
+}
+
+fn strand_index(txs: &[PTx], strand: &str) -> StrandIndex {
+    let mut x = StrandIndex::default();
+    let spans = |mut v: Vec<(i64, i64, u32)>| -> Spans {
+        v.sort_unstable_by(|a, b| (a.0, a.1, &txs[a.2 as usize].id).cmp(&(b.0, b.1, &txs[b.2 as usize].id)));
+        let (starts, longest) = (v.iter().map(|s| s.0).collect(), v.iter().map(|s| s.1 - s.0).max().unwrap_or(0));
+        (v, starts, longest)
+    };
+    let (mut mono, mut exons) = (Vec::new(), Vec::new());
+    for (i, t) in txs.iter().enumerate() {
+        // a model without a strand is in both strands' index
+        if t.strand != strand && t.strand != "." {
+            continue;
+        }
+        let i = i as u32;
+        if t.chain.is_empty() {
+            mono.push((t.exons[0].0, t.exons[0].1, i));
+        } else {
+            x.chain.entry(t.chain.clone()).or_default().push(i);
+            for j in &t.chain {
+                let v = x.has.entry(*j).or_default();
+                if v.last() != Some(&i) {
+                    v.push(i);
+                }
+            }
+            exons.extend(t.exons.iter().map(|e| (e.0, e.1, i)));
+        }
+    }
+    x.junctions = x.has.keys().copied().collect();
+    x.junctions.sort_unstable();
+    (x.mono, x.exons) = (spans(mono), spans(exons));
+    x
+}
+
+/// The span that covers most of [a, b] (1-based closed) with the covered share; the first of equals.
+fn most_inside(a: i64, b: i64, (spans, starts, longest): &Spans) -> (f64, Option<u32>) {
+    let (mut best, len) = ((0.0, None), (b - a + 1) as f64);
+    for &(s, e, t) in &spans[starts.partition_point(|x| *x < a - longest)..] {
+        if s > b {
+            break;
+        }
+        if e < a {
+            continue;
+        }
+        let share = (b.min(e) - a.max(s) + 1) as f64 / len;
+        if share > best.0 {
+            best = (share, Some(t));
+        }
+    }
+    best
+}
+
+/// The junction of the index within `w` bases of `j` at both sides, the nearest (the first of equals).
+fn near_junction(j: Iv, js: &[Iv], w: i64) -> Option<Iv> {
+    let mut best: Option<(i64, Iv)> = None;
+    for &k in &js[js.partition_point(|x| x.0 < j.0 - w)..] {
+        if k.0 > j.0 + w {
+            break;
+        }
+        let d = (k.0 - j.0).abs() + (k.1 - j.1).abs();
+        if (k.1 - j.1).abs() <= w && best.is_none_or(|b| d < b.0) {
+            best = Some((d, k));
+        }
+    }
+    best.map(|b| b.1)
+}
+
+const RELATIONS: [&str; 8] = ["exact", "exact_after_replacement", "partial", "partial_after_replacement", "partial_ambiguous", "unspliced_model", "unspliced_in_exon", "none"];
+
+/// One primary alignment, placed.
+struct PRow {
+    name: String,
+    a: i64,
+    b: i64,
+    minus: bool,
+    introns: usize,
+    rel: usize,
+    tids: Vec<u32>,
+    replaced: Vec<(Iv, Iv)>,
+    /// the chain after replacement, of a spliced read
+    key: Option<Vec<Iv>>,
+    /// false: an intron of the chain is not GT-AG, GC-AG or AT-AC (looked up only when no transcript carries the chain)
+    canonical: Option<bool>,
+}
+
+#[derive(Default)]
+struct PCount {
+    rel: [u64; 8],
+    shortexon: u64,
+    rival: u64,
+    replaced: indexmap::IndexMap<String, u64>,
+}
+
+/// The first field of every line after `skip` lines; a line without a tab counts whole, its newline included (the script's
+/// `l.split('\t', 1)[0]`).
+fn first_fields(path: &str, skip: usize, gz: bool) -> Result<HashSet<String>> {
+    let mut text = String::new();
+    if gz {
+        std::io::Read::read_to_string(&mut flate2::read::MultiGzDecoder::new(std::fs::File::open(path).with_context(|| format!("open {path}"))?), &mut text)?;
+    } else {
+        text = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
+    }
+    Ok(text.split_inclusive('\n').skip(skip).filter(|l| gz && !l.starts_with('#') || !gz).map(|l| l.split('\t').next().unwrap().to_string()).collect())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, [ties, shortexons, sequences, copies, polish]: [Option<&str>; 5], w: i64, threads: usize) -> Result<()> {
+    let exists = |p: &Option<&str>| p.is_some_and(|p| std::path::Path::new(p).exists());
+    let txs = provenance_gtf(gtf)?;
+    let contigs = contigs_of(bam)?;
+    let tie: Option<HashSet<String>> = if exists(&ties) { Some(first_fields(ties.unwrap(), 0, true)?) } else { None };
+    let se: HashSet<String> = if exists(&shortexons) { first_fields(shortexons.unwrap(), 1, false)? } else { HashSet::new() };
+    let header = |text: &str, path: &str, cols: &[&str]| -> Result<Vec<usize>> {
+        let h: Vec<&str> = text.split('\n').next().unwrap_or("").split('\t').collect();
+        cols.iter().map(|c| h.iter().position(|x| x == c).with_context(|| format!("{path} has no column {c}"))).collect()
+    };
+    let mut sq: HashMap<String, String> = HashMap::new();
+    if exists(&sequences) {
+        let (p, text) = (sequences.unwrap(), std::fs::read_to_string(sequences.unwrap())?);
+        let i = header(&text, p, &["read_at", "candidate", "read_names"])?;
+        for l in text.lines().skip(1) {
+            let x: Vec<&str> = l.split('\t').collect();
+            anyhow::ensure!(x.len() > *i.iter().max().unwrap(), "{p}: a short row: {l}");
+            x[i[2]].split(',').for_each(|q| drop(sq.insert(q.to_string(), format!("{}/{}", x[i[0]], x[i[1]]))));
+        }
+    }
+    let fam: Option<HashSet<String>> = match copies {
+        Some(p) => {
+            let text = std::fs::read_to_string(p).with_context(|| format!("read {p}"))?;
+            let i = header(&text, p, &["gene_id"])?[0];
+            // as the script: the row is cut at tabs with its newline on, so a last column never matches
+            Some(text.split_inclusive('\n').skip(1).map(|l| l.split('\t').nth(i).map(str::to_string).with_context(|| format!("{p}: a short row: {l}"))).collect::<Result<_>>()?)
+        }
+        None => None,
+    };
+    // the assembler's own table: the rule that removed a chain, per contig and (strand, chain); the first row of a chain stays
+    let mut removed: HashMap<String, HashMap<(String, Vec<Iv>), String>> = HashMap::new();
+    if exists(&polish) {
+        let p = polish.unwrap();
+        for l in std::fs::read_to_string(p)?.lines().skip(1) {
+            let x: Vec<&str> = l.split('\t').collect();
+            anyhow::ensure!(x.len() > 5, "{p}: a short row: {l}");
+            let ex: Vec<Iv> = x[3].split(',').map(|e| e.split_once('-').with_context(|| format!("{p}: not START-END: {e}")).and_then(|(a, b)| Ok((int(a)?, int(b)?)))).collect::<Result<_>>()?;
+            if ex.len() > 1 {
+                removed.entry(x[1].to_string()).or_default().entry((x[2].to_string(), ex.windows(2).map(|v| (v[0].1, v[1].0 - 1)).collect())).or_insert_with(|| x[5].to_string());
+            }
+        }
+    }
+    let fa = match fasta {
+        Some(f) => Some(rustle::genome::IndexedFasta::open(f).with_context(|| format!("open {f}"))?),
+        None => None,
+    };
+    let gz = |text: &[u8]| -> Result<Vec<u8>> {
+        let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(3));
+        e.write_all(text)?;
+        Ok(e.finish()?)
+    };
+    const COLS: &str = "read\tcontig\tstart\tend\tstrand\tintrons\trelation\ttranscript\tgene\treplaced\tshortexon_rewrite\trival_within_10ms\tlabel\tsequence\treason\n";
+    let tmp = |f: &str| format!("{out}.{f}.tmp");
+    let mut reads_out = BufWriter::new(std::fs::File::create(tmp("reads.tsv.gz")).with_context(|| format!("create {}", tmp("reads.tsv.gz")))?);
+    let mut tx_out = BufWriter::new(std::fs::File::create(tmp("transcripts.tsv"))?);
+    let mut fam_out = match fam {
+        Some(_) => Some(BufWriter::new(std::fs::File::create(tmp("family_reads.tsv.gz"))?)),
+        None => None,
+    };
+    reads_out.write_all(&gz(COLS.as_bytes())?)?;
+    if let Some(o) = fam_out.as_mut() {
+        o.write_all(&gz(COLS.as_bytes())?)?;
+    }
+    writeln!(tx_out, "transcript\tgene\tcontig\tstart\tend\tstrand\tintrons\treads_in_gtf\texact\texact_after_replacement\tpartial\tpartial_ambiguous\tunspliced\tshortexon_rewritten\trival_within_10ms\treplaced_junctions\tlabel")?;
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let mut total: indexmap::IndexMap<usize, u64> = Default::default();
+    let none: Vec<PTx> = Vec::new();
+    let pair = |(j, k): &(Iv, Iv)| format!("{}-{}>{}-{}", j.0 + 1, j.1, k.0 + 1, k.1);
+    // contigs in batches of 500 Mb: the windows of a batch run together (one contig at a time leaves most threads idle),
+    // and only a batch's rows are held at once
+    let mut batches: Vec<Vec<(String, u64)>> = vec![Vec::new()];
+    for c in &contigs {
+        if batches.last().unwrap().iter().map(|x| x.1).sum::<u64>() >= 500_000_000 {
+            batches.push(Vec::new());
+        }
+        batches.last_mut().unwrap().push(c.clone());
+    }
+    for batch in &batches {
+        let of: HashMap<&str, usize> = batch.iter().enumerate().map(|(i, c)| (c.0.as_str(), i)).collect();
+        let lists: Vec<&Vec<PTx>> = batch.iter().map(|c| txs.get(&c.0).unwrap_or(&none)).collect();
+        let indexes: Vec<[StrandIndex; 2]> = lists.iter().map(|t| [strand_index(t, "+"), strand_index(t, "-")]).collect();
+        let jobs = windows(batch, 5_000_000);
+        type Ends = HashMap<(bool, Vec<Iv>), HashSet<Iv>>;
+        // pass 1: every primary alignment that starts in the window, placed
+        let parts: Vec<(Vec<PRow>, Ends)> = pool.install(|| {
+            jobs.par_iter()
+                .map(|&(c, lo, hi)| -> Result<(Vec<PRow>, Ends)> {
+                    let (t, ix) = (lists[of[c]], &indexes[of[c]]);
+                    let by_id = |v: &mut Vec<u32>| v.sort_unstable_by_key(|i| &t[*i as usize].id);
+                    let (mut rows, mut ends, mut canon): (Vec<PRow>, Ends, HashMap<(bool, Vec<Iv>), bool>) = Default::default();
+                    each_record(bam, c, lo, hi, |rec, start| {
+                        let fl = rec.flags();
+                        if fl.is_secondary() {
+                            return Ok(());
+                        }
+                        let Some(r) = parse(rec)? else { return Ok(()) };
+                        let minus = r.strand == "-";
+                        let x = &ix[minus as usize];
+                        let (mut p, mut ch) = (start, Vec::new());
+                        for op in rec.cigar().iter() {
+                            let op = op?;
+                            let n = op.len() as i64;
+                            match op.kind() {
+                                Kind::Skip => {
+                                    ch.push((p, p + n));
+                                    p += n;
+                                }
+                                Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += n,
+                                _ => {}
+                            }
+                        }
+                        let (a, b) = (start + 1, p);
+                        let name = String::from_utf8_lossy(rec.name().map(|n| n.as_ref()).unwrap_or(b"")).into_owned();
+                        let mut row = PRow { name, a, b, minus, introns: ch.len(), rel: 7, tids: Vec::new(), replaced: Vec::new(), key: None, canonical: None };
+                        if ch.is_empty() {
+                            match most_inside(a, b, &x.mono) {
+                                (sh, Some(t)) if sh >= 0.8 => (row.rel, row.tids) = (5, vec![t]),
+                                _ => {
+                                    if let (sh, Some(t)) = most_inside(a, b, &x.exons) {
+                                        if sh >= 0.8 {
+                                            (row.rel, row.tids) = (6, vec![t]);
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            // a junction no transcript has is replaced by the nearest one within the window
+                            let cc: Vec<Iv> = ch
+                                .iter()
+                                .map(|j| match x.has.contains_key(j).then_some(*j).or_else(|| near_junction(*j, &x.junctions, w).inspect(|k| row.replaced.push((*j, *k)))) {
+                                    Some(k) => k,
+                                    None => *j,
+                                })
+                                .collect();
+                            ends.entry((minus, cc.clone())).or_default().insert((a, b));
+                            let after = !row.replaced.is_empty() as usize;
+                            if let Some(v) = x.chain.get(&cc) {
+                                (row.rel, row.tids) = (after, v.clone());
+                                by_id(&mut row.tids);
+                            } else {
+                                // transcripts whose chain holds this one as a contiguous piece
+                                let mut pc: Vec<u32> = x.has.get(&cc[0]).map_or(Vec::new(), |v| v.iter().copied().filter(|i| { let full = &t[*i as usize].chain; full.len() > cc.len() && full.windows(cc.len()).any(|p| p == cc) }).collect());
+                                by_id(&mut pc);
+                                if pc.is_empty() {
+                                    if let Some(fa) = &fa {
+                                        let key = (minus, cc.clone());
+                                        row.canonical = Some(match canon.get(&key) {
+                                            Some(ok) => *ok,
+                                            None => {
+                                                let two = |s: i64| fa.fetch(c, s.max(0), s + 2).unwrap_or_default().to_ascii_uppercase();
+                                                let rc = |v: Vec<u8>| -> Vec<u8> { v.iter().rev().map(|b| match b { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', o => *o }).collect() };
+                                                let ok = cc.iter().all(|&(i0, i1)| {
+                                                    let (d, ac) = (two(i0), two(i1 - 2));
+                                                    let (d, ac) = if minus { (rc(ac), rc(d)) } else { (d, ac) };
+                                                    matches!((d.as_slice(), ac.as_slice()), (b"GT", b"AG") | (b"GC", b"AG") | (b"AT", b"AC"))
+                                                });
+                                                canon.insert(key, ok);
+                                                ok
+                                            }
+                                        });
+                                    }
+                                } else if pc.iter().all(|i| t[*i as usize].chain == t[pc[0] as usize].chain) {
+                                    (row.rel, row.tids) = (2 + after, pc);
+                                } else {
+                                    pc.truncate(5);
+                                    (row.rel, row.tids) = (4, pc);
+                                }
+                            }
+                            row.key = Some(cc);
+                        }
+                        rows.push(row);
+                        Ok(())
+                    })?;
+                    Ok((rows, ends))
+                })
+                .collect::<Result<_>>()
+        })?;
+        // distinct alignments per chain over the whole contig
+        let mut all_ends: Vec<Ends> = batch.iter().map(|_| HashMap::new()).collect();
+        let mut rows_of = Vec::new();
+        for ((c, _, _), (rows, e)) in jobs.iter().zip(parts) {
+            e.into_iter().for_each(|(k, v)| all_ends[of[c]].entry(k).or_default().extend(v));
+            rows_of.push((of[*c], rows));
+        }
+        // pass 2: the rows as text, and what they add up to per transcript
+        type Text = (Vec<u8>, Vec<u8>, HashMap<u32, PCount>, indexmap::IndexMap<usize, u64>);
+        let texts: Vec<Text> = pool.install(|| {
+            rows_of
+                .par_iter()
+                .map(|(k, rows)| -> Result<Text> {
+                    let (contig, t, ends, gone) = (&batch[*k].0, lists[*k], &all_ends[*k], removed.get(&batch[*k].0));
+                    let (mut text, mut famtext, mut agg, mut n): (String, String, HashMap<u32, PCount>, indexmap::IndexMap<usize, u64>) = Default::default();
+                    for r in rows {
+                        *n.entry(r.rel).or_default() += 1;
+                        let s = if r.minus { "-" } else { "+" };
+                        let mut genes: Vec<&str> = r.tids.iter().map(|i| t[*i as usize].gene.as_str()).collect();
+                        genes.sort_unstable();
+                        genes.dedup();
+                        let reason = match (&r.key, r.rel) {
+                            (_, rel) if rel != 7 => ".".to_string(),
+                            (None, _) => "unspliced, no model here".to_string(),
+                            (Some(cc), _) => {
+                                let k = ends[&(r.minus, cc.clone())].len();
+                                if r.canonical == Some(false) {
+                                    "non-canonical junction".to_string()
+                                } else if let Some(rule) = gone.and_then(|g| g.get(&(s.to_string(), cc.clone()))) {
+                                    format!("removed by the rule {rule}")
+                                } else if k < 2 {
+                                    "under the read floor (1 distinct alignment)".to_string()
+                                } else {
+                                    format!("removed by a later rule ({k} distinct alignments)")
+                                }
+                            }
+                        };
+                        let rival = tie.as_ref().map(|x| x.contains(&r.name));
+                        let short = se.contains(&r.name);
+                        let dot = |v: String| if v.is_empty() { ".".to_string() } else { v };
+                        let line = format!(
+                            "{}\t{contig}\t{}\t{}\t{s}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{reason}\n",
+                            r.name,
+                            r.a,
+                            r.b,
+                            r.introns,
+                            RELATIONS[r.rel],
+                            dot(r.tids.iter().map(|i| t[*i as usize].id.as_str()).collect::<Vec<_>>().join(",")),
+                            dot(genes.join(",")),
+                            dot(r.replaced.iter().map(pair).collect::<Vec<_>>().join(";")),
+                            if short { "yes" } else if shortexons.is_some() { "no" } else { "." },
+                            match rival { None => ".", Some(true) => "yes", Some(false) => "no" },
+                            r.tids.first().map_or(".", |i| t[*i as usize].label.as_str()),
+                            sq.get(&r.name).map_or(".", |x| x),
+                        );
+                        if fam.as_ref().is_some_and(|f| rival == Some(true) || genes.iter().any(|g| f.contains(*g))) {
+                            famtext += &line;
+                        }
+                        text += &line;
+                        for i in &r.tids {
+                            let c = agg.entry(*i).or_default();
+                            c.rel[r.rel] += 1;
+                            c.shortexon += short as u64;
+                            c.rival += (rival == Some(true)) as u64;
+                            if r.rel != 4 {
+                                r.replaced.iter().for_each(|x| *c.replaced.entry(pair(x)).or_default() += 1);
+                            }
+                        }
+                    }
+                    Ok((gz(text.as_bytes())?, if fam.is_some() { gz(famtext.as_bytes())? } else { Vec::new() }, agg, n))
+                })
+                .collect::<Result<_>>()
+        })?;
+        let mut agg: HashMap<u32, PCount> = HashMap::new();
+        for (j, (text, famtext, a, n)) in texts.into_iter().enumerate() {
+            reads_out.write_all(&text)?;
+            if let Some(o) = fam_out.as_mut() {
+                o.write_all(&famtext)?;
+            }
+            n.into_iter().for_each(|(k, v)| *total.entry(k).or_default() += v);
+            for (i, c) in a {
+                let to = agg.entry(i).or_default();
+                (0..8).for_each(|k| to.rel[k] += c.rel[k]);
+                to.shortexon += c.shortexon;
+                to.rival += c.rival;
+                c.replaced.into_iter().for_each(|(k, v)| *to.replaced.entry(k).or_default() += v);
+            }
+            // the contig's windows are summed first
+            let k = rows_of[j].0;
+            if rows_of.get(j + 1).is_some_and(|next| next.0 == k) {
+                continue;
+            }
+            let (contig, t, zero) = (&batch[k].0, lists[k], PCount::default());
+            for (i, x) in t.iter().enumerate() {
+            let c = agg.get(&(i as u32)).unwrap_or(&zero);
+            // the three commonest replacements, the first seen of equals
+            let mut top: Vec<(&String, &u64)> = c.replaced.iter().collect();
+            top.sort_by_key(|x| std::cmp::Reverse(*x.1));
+            let top: Vec<String> = top.iter().take(3).map(|(q, v)| format!("{q} x{v}")).collect();
+            writeln!(tx_out, "{}\t{}\t{contig}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", x.id, x.gene, x.exons[0].0, x.exons[x.exons.len() - 1].1, x.strand, x.chain.len(), x.reads, c.rel[0], c.rel[1], c.rel[2] + c.rel[3], c.rel[4], c.rel[5], c.shortexon, c.rival, if top.is_empty() { ".".to_string() } else { top.join(";") }, x.label)?;
+            }
+            agg.clear();
+        }
+    }
+    reads_out.flush()?;
+    tx_out.flush()?;
+    std::fs::rename(tmp("reads.tsv.gz"), format!("{out}.reads.tsv.gz"))?;
+    std::fs::rename(tmp("transcripts.tsv"), format!("{out}.transcripts.tsv"))?;
+    if let Some(mut o) = fam_out {
+        o.flush()?;
+        std::fs::rename(tmp("family_reads.tsv.gz"), format!("{out}.family_reads.tsv.gz"))?;
+    }
+    let n: u64 = total.values().sum();
+    let mut by: Vec<(usize, u64)> = total.into_iter().collect();
+    by.sort_by_key(|x| std::cmp::Reverse(x.1));
+    let parts: Vec<String> = by.iter().map(|(k, v)| format!("{} {v} ({:.3})", RELATIONS[*k], *v as f64 / n.max(1) as f64)).collect();
+    println!("read_provenance: {n} reads: {} -> {out}.reads.tsv.gz, {out}.transcripts.tsv", parts.join(", "));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1302,5 +1800,23 @@ mod tests {
         let lab = |o, f, l| base_label(o, f, l).0;
         assert_eq!([lab(3, 3, 0), lab(1, 1, 0), lab(0, 0, 60), lab(0, 0, 5), lab(0, 0, 0), lab(2, 2, 400), lab(0, 9, 300)], ["supported", "unconfirmed", "not_carried", "unconfirmed", "identical", "unconfirmed", "identical"]);
         assert_eq!((base_label(0, 0, 60).1.as_str(), base_label(0, 9, 300).1.as_str()), ("0.049", "."));
+    }
+
+    #[test]
+    fn provenance_helpers_follow_the_script() {
+        assert_eq!(reads_attr("gene_id \"g\"; reads \"7\";"), Some("7"));
+        assert_eq!(reads_attr("cap_reads \"3\"; x \"1\";reads \"9\""), Some("9")); // cap_reads is another key
+        assert_eq!(reads_attr("cap_reads \"3\";"), None);
+        // nearest junction within 10 at both sides; the first of equals; none when one side is further
+        let js = [(100, 200), (104, 205), (108, 200), (300, 400)];
+        assert_eq!(near_junction((106, 200), &js, 10), Some((108, 200)));
+        assert_eq!(near_junction((102, 203), &js, 10), Some((104, 205)));
+        assert_eq!(near_junction((100, 215), &js, 10), Some((104, 205)));
+        assert_eq!(near_junction((320, 400), &js, 10), None);
+        // the span covering most of the read; the first of equals
+        let sp: Spans = (vec![(1, 50, 0), (40, 200, 1), (40, 200, 2)], vec![1, 40, 40], 160);
+        assert_eq!(most_inside(41, 140, &sp), (1.0, Some(1)));
+        assert_eq!(most_inside(1, 100, &sp).1, Some(1));
+        assert_eq!(most_inside(300, 400, &sp), (0.0, None));
     }
 }
