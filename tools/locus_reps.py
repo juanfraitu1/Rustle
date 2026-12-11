@@ -114,9 +114,18 @@ def selftest():
     print('selftest ok')
 
 
+def _rust(*a):
+    """Run the Rust version (`annot_utils`, src/annot_utils.rs: same output, register 2359 / 2360) when the binary is found
+    ($RUSTLE_ANNOT_UTILS_BIN, else on PATH); False = not found, RUSTLE_ANNOT_UTILS_PYTHON=1, or it failed: the script runs."""
+    import os, shutil, subprocess
+    exe = None if os.environ.get('RUSTLE_ANNOT_UTILS_PYTHON') == '1' else os.environ.get('RUSTLE_ANNOT_UTILS_BIN') or shutil.which('annot_utils')
+    return bool(exe) and subprocess.run([exe, *a]).returncode == 0
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['--selftest']:
         selftest()
     else:
         DISJOINT = '--disjoint' in sys.argv
-        main(*[x for x in sys.argv[1:] if x != '--disjoint'][:2])
+        io = [x for x in sys.argv[1:] if x != '--disjoint'][:2]
+        _rust('locus-reps', *io, *(['--disjoint'] if DISJOINT else [])) or main(*io)

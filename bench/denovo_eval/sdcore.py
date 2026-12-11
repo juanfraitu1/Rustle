@@ -135,9 +135,17 @@ def selftest():
     print('selftest ok')
 
 
+def _rust(*a):
+    """Run the Rust version (`annot_utils`, src/annot_utils.rs: same output, register 2359 / 2360) when the binary is found
+    ($RUSTLE_ANNOT_UTILS_BIN, else on PATH); False = not found, RUSTLE_ANNOT_UTILS_PYTHON=1, or it failed: the script runs."""
+    import os, shutil, subprocess
+    exe = None if os.environ.get('RUSTLE_ANNOT_UTILS_PYTHON') == '1' else os.environ.get('RUSTLE_ANNOT_UTILS_BIN') or shutil.which('annot_utils')
+    return bool(exe) and subprocess.run([exe, *a]).returncode == 0
+
+
 if __name__ == '__main__':
     a = sys.argv[1:]
     if a == ['--selftest']: selftest()
     elif a and a[0] == 'score': score(a[1:])
-    elif len(a) == 3: run(*a)
+    elif len(a) == 3: _rust('sd-core', *a) or run(*a)
     else: sys.exit(__doc__)

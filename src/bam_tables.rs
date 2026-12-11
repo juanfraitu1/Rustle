@@ -6,8 +6,9 @@
 //! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
 //! the script's 2-6 s, because the script reads only the loci with tied reads through the index and this file's scan reads
 //! the whole BAM (register 2361).
-//! shortcut: contigs are scanned in parallel, one reader each (the script cuts them into 20 Mb windows); the wall time
-//! is bounded by the longest contig. Window the contigs (rustle::bam::seek_to_span) if that ever matters.
+//! Both scans cut the contigs into windows (20 Mb and 5 Mb, as the scripts do) and read the windows in parallel: a record
+//! belongs to the window its start is in. Reading each contig whole on one thread gave no gain in a pipeline run on 64
+//! threads (register 2365).
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -68,6 +69,44 @@ fn int(s: &str) -> Result<i64> {
 fn lines(path: &str) -> Result<Box<dyn BufRead>> {
     let f = std::fs::File::open(path).with_context(|| format!("open {path}"))?;
     Ok(if path.ends_with(".gz") { Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(f))) } else { Box::new(BufReader::new(f)) })
+}
+
+/// The windows of every contig of `contigs` (name, length): (contig, lo, hi), 0-based half-open, in header order.
+fn windows(contigs: &[(String, u64)], step: u64) -> Vec<(&str, u64, u64)> {
+    contigs.iter().flat_map(|(c, n)| (0..*n).step_by(step as usize).map(move |lo| (c.as_str(), lo, (lo + step).min(*n)))).collect()
+}
+
+/// Contig names and lengths of a BAM, in header order.
+fn contigs_of(bam: &str) -> Result<Vec<(String, u64)>> {
+    let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+    Ok(header.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()) as u64)).collect())
+}
+
+/// The records of `contig` whose alignment start lies in [lo, hi), in file order, through the index (read once per
+/// process). Records without a position are not given.
+fn each_record(bam: &str, contig: &str, lo: u64, hi: u64, mut f: impl FnMut(&noodles_bam::Record, i64) -> Result<()>) -> Result<()> {
+    use noodles_bgzf::io::Seek as _;
+    use noodles_csi::binning_index::BinningIndex as _;
+    let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
+    let header = reader.read_header()?;
+    let Some(id) = header.reference_sequences().get_index_of(contig.as_bytes()) else { return Ok(()) };
+    let index = rustle::bam::shared_bai(&format!("{bam}.bai")).with_context(|| format!("read {bam}.bai"))?;
+    let from = noodles_core::Position::try_from(lo as usize + 1)?;
+    // the smallest chunk start of the query precedes every record that overlaps the window
+    let Some(at) = index.query(id, noodles_core::region::Interval::from(from..))?.iter().map(|c| c.start()).min() else { return Ok(()) };
+    reader.get_mut().seek_to_virtual_position(at)?;
+    let mut rec = noodles_bam::Record::default();
+    while reader.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(id) {
+        let Some(st) = rec.alignment_start() else { continue };
+        let start = usize::from(st?) as u64 - 1;
+        if start >= hi {
+            break;
+        }
+        if start >= lo {
+            f(&rec, start as i64)?;
+        }
+    }
+    Ok(())
 }
 
 /// The first non-empty VALUE of `KEY "VALUE"`; `key` ends with the opening quote.
@@ -266,19 +305,15 @@ fn locus_of(loci: &Loci, contig: &str, r: &Rec, by_junctions: bool) -> u32 {
 /// What one contig gives: reads placed alone per locus, the (read, locus, gap, of a primary) rows in file order.
 type Part = (HashMap<u32, u64>, Vec<(Vec<u8>, u32, i64, bool)>);
 
-fn scan(bam: &str, contig: &str, loci: &Loci, ties: &HashMap<Vec<u8>, i64>, by_junctions: bool) -> Result<Part> {
-    let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
-    let header = reader.read_header()?;
+fn scan(bam: &str, (contig, lo, hi): (&str, u64, u64), loci: &Loci, ties: &HashMap<Vec<u8>, i64>, by_junctions: bool) -> Result<Part> {
     let (mut placed, mut pairs): Part = (HashMap::new(), Vec::new());
-    let Some(id) = rustle::bam::seek_to_contig(&mut reader, &header, bam, contig)? else { return Ok((placed, pairs)) };
-    let mut rec = noodles_bam::Record::default();
-    while reader.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(id) {
-        let Some(r) = parse(&rec)? else { continue };
+    each_record(bam, contig, lo, hi, |rec, _| {
+        let Some(r) = parse(rec)? else { return Ok(()) };
         let name: &[u8] = rec.name().map(|n| n.as_ref()).unwrap_or(b"");
         let best = ties.get(name).copied();
         match best {
-            None if r.secondary => continue,
-            Some(b) if r.secondary && r.ms.with_context(|| format!("a secondary record of {} has no ms tag", String::from_utf8_lossy(name)))? < b - BAND => continue,
+            None if r.secondary => return Ok(()),
+            Some(b) if r.secondary && r.ms.with_context(|| format!("a secondary record of {} has no ms tag", String::from_utf8_lossy(name)))? < b - BAND => return Ok(()),
             _ => {}
         }
         let g = locus_of(loci, contig, &r, by_junctions);
@@ -286,7 +321,8 @@ fn scan(bam: &str, contig: &str, loci: &Loci, ties: &HashMap<Vec<u8>, i64>, by_j
             None => *placed.entry(g).or_default() += 1,
             Some(b) => pairs.push((name.to_vec(), g, r.ms.map_or(0, |m| (b - m).max(0)), !r.secondary)),
         }
-    }
+        Ok(())
+    })?;
     Ok((placed, pairs))
 }
 
@@ -373,10 +409,9 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize) -> Resu
     let loci = load_loci(gtf)?;
     let ties = load_ties(tab)?;
     let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
-    let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
-    let contigs: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
+    let contigs = contigs_of(bam)?;
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
-    let parts: Vec<Part> = pool.install(|| contigs.par_iter().map(|c| scan(bam, c, &loci, &ties, by_junctions)).collect::<Result<_>>())?;
+    let parts: Vec<Part> = pool.install(|| windows(&contigs, 20_000_000).par_iter().map(|w| scan(bam, *w, &loci, &ties, by_junctions)).collect::<Result<_>>())?;
     let mut placed: HashMap<u32, u64> = HashMap::new();
     let mut prim: HashSet<(&[u8], u32)> = HashSet::new(); // (read, locus) of the primaries listed: the column `primary`
     for (pl, pairs) in &parts {
@@ -515,24 +550,17 @@ fn end_choice(gtf: &str, bam: &str, out: &str, which: &str, threads: usize, fast
     }
     // per contig: chain -> (starts, ends) of the primary alignments with exactly that chain
     type Ends = HashMap<Vec<Iv>, (Vec<i64>, Vec<i64>)>;
-    let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
-    let contigs: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).filter(|c| want.contains_key(c.as_str())).collect();
+    let contigs: Vec<(String, u64)> = contigs_of(bam)?.into_iter().filter(|(c, _)| want.contains_key(c.as_str())).collect();
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let jobs = windows(&contigs, 5_000_000);
     let scanned: Vec<Ends> = pool.install(|| {
-        contigs
-            .par_iter()
-            .map(|c| -> Result<Ends> {
-                let (mut got, want) = (Ends::new(), &want[c.as_str()]);
-                let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
-                let header = reader.read_header()?;
-                let Some(cid) = rustle::bam::seek_to_contig(&mut reader, &header, bam, c)? else { return Ok(got) };
-                let mut rec = noodles_bam::Record::default();
-                while reader.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(cid) {
+        jobs.par_iter()
+            .map(|&(c, lo, hi)| -> Result<Ends> {
+                let (mut got, want) = (Ends::new(), &want[c]);
+                each_record(bam, c, lo, hi, |rec, start| {
                     if u16::from(rec.flags()) & 0x904 != 0 {
-                        continue;
+                        return Ok(());
                     }
-                    let Some(st) = rec.alignment_start() else { continue };
-                    let start = usize::from(st?) as i64 - 1;
                     let (mut p, mut ch) = (start, Vec::new());
                     for op in rec.cigar().iter() {
                         let op = op?;
@@ -551,12 +579,22 @@ fn end_choice(gtf: &str, bam: &str, out: &str, which: &str, threads: usize, fast
                         e.0.push(start);
                         e.1.push(p);
                     }
-                }
+                    Ok(())
+                })?;
                 Ok(got)
             })
             .collect::<Result<_>>()
     })?;
-    let reads: HashMap<&str, Ends> = contigs.iter().map(|c| c.as_str()).zip(scanned).collect();
+    // the windows of a contig joined, in order
+    let mut reads: HashMap<&str, Ends> = HashMap::new();
+    for ((c, _, _), part) in jobs.iter().zip(scanned) {
+        let all = reads.entry(c).or_default();
+        for (ch, (st, en)) in part {
+            let e = all.entry(ch).or_default();
+            e.0.extend(st);
+            e.1.extend(en);
+        }
+    }
     let none = (Vec::new(), Vec::new());
     let mut moved: HashMap<&str, (Iv, Iv, i64, i64, String)> = HashMap::new(); // first exon, last exon, new start, new end, tag
     let mut alt: HashMap<&str, (i64, usize, usize)> = HashMap::new(); // position, reads there, reads of the chain
@@ -660,6 +698,8 @@ mod tests {
         loci.junc = vec![HashSet::new(), HashSet::new()];
         assert_eq!(loci.name(locus_of(&loci, "c", &spliced, true)), "B"); // no locus holds the intron
         assert_eq!(loci.name(locus_of(&loci, "other", &spliced, true)), "outside");
+        let two = [("a".to_string(), 45u64), ("b".to_string(), 20)];
+        assert_eq!(windows(&two, 20), vec![("a", 0, 20), ("a", 20, 40), ("a", 40, 45), ("b", 0, 20)]);
         assert_eq!(json_str("/a b/\"x\"\\é"), "\"/a b/\\\"x\\\"\\\\\\u00e9\"");
     }
 
