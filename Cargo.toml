@@ -7,6 +7,12 @@ autobins = false
 [lib]
 path = "src/lib.rs"
 
+[features]
+# Opt-in (register 2376): BAM blocks are inflated by the C library libdeflate (noodles-bgzf's binding, libdeflater) in place
+# of the Rust inflater. Single BAM scans 1.3-1.5 times faster, the same files; a whole pipeline run does not move (row 2368).
+# Needs a C compiler at build time:  cargo build --release --features libdeflate
+libdeflate = ["noodles-bgzf/libdeflate"]
+
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }
 anyhow = "1.0"
