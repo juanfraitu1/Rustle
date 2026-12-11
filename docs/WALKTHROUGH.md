@@ -301,8 +301,8 @@ conditions in one fit (each contrast uses the libraries of its two conditions).
 transcript table with the front-end's own test (satuRn's model with its empirical-null step): on planted switches
 transcripts found more than junction sites or the branch points of the locus graph under every test, and this test
 made no call on any real replicate split or swapped-label contrast and few false calls on planted null genes
-(18 fresh planted sets: recall 0.12-0.74 at three libraries a side, 0-0.15 at two; false share at most 0.085, above
-0.05 on two sets). Its hole: when many units truly differ the empirical step returns few or no
+(14 fresh planted sets of rows 2338, 2342, 2349: at three libraries a side no call at all on two sets and recall
+0.12-0.74 on the other twelve; 0-0.15 at two a side; false share at most 0.085, above 0.05 on two sets). Its hole: when many units truly differ the empirical step returns few or no
 calls (none in 4 of 12 fresh planted cases). The front-end says so in the log and in `RESULT.tsv.warning` when no
 call is left while ten or more units pass plain FDR; then read `regular_FDR`. The warning is a pointer, not a result:
 it also fired on one real replicate split. A fixed fallback (plain FDR at 0.01 in that case) was tested and is not
@@ -395,6 +395,43 @@ The empirical-null step made no call at all on three of the planted sets where a
 (rows 2339 and 2340), with the true counts as input too. On the gene set it was a cliff at the threshold (smallest
 empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table the fitted null swallowed the signal
 (smallest 0.71).
+
+### Closing statement (2026-12-11, rows 2307-2351)
+**What can be claimed.**
+- One command takes a multi-sample run and a design to usage tables at transcript and junction level; the test is
+  satuRn's model and returns that package's numbers (row 2308).
+- **Unit: the transcript table.** On planted switches it found more than junction sites, branch points of the locus
+  graph or a graph-against-graph comparison under every test tried (row 2337).
+- **Test: the front-end's own, at three or more libraries a side.** On 14 fresh planted sets (1,500 genes, 5-33 %
+  switched, six libraries) it found 0.12-0.74 of the switched genes on twelve sets and nothing on two, with a false
+  share of at most 0.085 (above 0.05 on two sets). It made no call on three WTC11 replicate splits and on the ENCODE
+  libraries with the labels swapped across donors. Large switches and absent isoforms are found far more often than
+  moderate ones (a share moving from 2/3 to 1/2: under 0.2).
+- **Junction level with rMATS's model** on four whole ENCODE libraries: 2,536 calls between tissues against 43 with
+  swapped labels (row 2309).
+- **Per phased haplotype, for libraries of one individual** (`--haplotypes`): 0.14-0.16 of switches carried by one
+  haplotype where the transcript table found none; at most 2 calls in 32,464 tests on replicate splits (rows 2343, 2350).
+
+**What cannot be claimed.**
+- Recall or false calls at transcript level on real reads with a known truth: none measured here (sequin spike-ins:
+  rows 2345, 2358).
+- Two libraries a side: recall 0-0.15 on planted sets; treat a result there as a screen.
+- That an empty result means no switch: the test can return nothing while hundreds of units pass plain FDR; the
+  front-end warns. Plain FDR is a column to read, not a call (false share up to 0.093).
+- Per-haplotype results across different people; usage of multi-copy families between species; nanopore reads;
+  covariates, paired designs, more than two conditions in one fit.
+
+**Closed: tested, not to be offered again.**
+
+| Idea | Row | Why closed |
+|---|---|---|
+| Junction sites or the locus graph's branch points as the unit in place of transcripts | 2337 | lower recall under every test; on one genome the locus variation graph is the splice graph |
+| Comparing the two conditions' graphs edge by edge (presence) | 2337, 2339 | 4 % of edges differ between swapped labels |
+| Another package as the test (DEXSeq, DRIMSeq, edgeR diffSplice, plain FDR) | 2338, 2339 | DEXSeq, DRIMSeq and plain FDR went above 0.005 calls on a real replicate split; edgeR diffSplice found only isoforms absent in one condition |
+| Copy counts from the family graph in place of the transcript table | 2340 | larger copy-share error, lower recall |
+| A stricter plain-FDR cut when the test returns nothing | 2342 | recovers a fraction, nothing in one case |
+| Switching to plain FDR automatically when many units pass it | 2349 | false share above 0.05 in a third of the cases |
+| Matching junctions between species on a graph instead of lifting them | 2344 | identical result on all 21,409 junctions of single-copy genes |
 
 ### Limits
 - Developed on PacBio reads; the multi-sample mode runs on nanopore reads (clone test of 2026-12-10), no usage result
