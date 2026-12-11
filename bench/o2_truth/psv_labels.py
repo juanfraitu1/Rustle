@@ -302,6 +302,12 @@ if __name__ == '__main__':
         assert no_eqx([((0, 50), (3, 100), (0, 20))]) and not no_eqx([((7, 50), (8, 1))]) and not no_eqx([])
         print('selftest ok')
     elif a[0] == 'column':
+        # the Rust binary writes the default column when it is found (`bam_tables psv-column`, src/bam_tables.rs: same table
+        # and summary, register 2368; $RUSTLE_BAM_TABLES_BIN, else on PATH). The script runs when RUSTLE_PSV_COLUMN_PYTHON=1,
+        # when any PSV_* setting is given (the binary knows the defaults only), or when the binary fails.
+        import shutil, subprocess
+        exe = None if os.environ.get('RUSTLE_PSV_COLUMN_PYTHON') == '1' or any(k.startswith('PSV_') for k in os.environ) else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
+        if exe and subprocess.run([exe, 'psv-column', *a[1:5], a[5] if len(a) > 5 else '8']).returncode == 0: sys.exit(0)
         if 'PSV_RULE' not in os.environ: RULE = 3   # the stage's default since row 2206
         label(a[1], a[2], a[3], a[4], int(a[5]) if len(a) > 5 else 8, None, True)
     elif a[0] == 'label': label(a[1], a[2], a[3], a[4], int(a[5]) if len(a) > 5 else 8, set(a[6].split(',')) if len(a) > 6 else None)
