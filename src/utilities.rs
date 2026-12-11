@@ -226,12 +226,196 @@ enum Cmd {
         #[arg(long)]
         masked_space: bool,
     },
+    /// Tag multi-exon transcripts whose longest ORF stops early: `orf_len` and `ptc` on every transcript line (register
+    /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it (RUSTLE_PTC_PYTHON=1 = the script).
+    GtfPtc {
+        gtf: String,
+        fasta: String,
+        out: String,
+    },
+    /// Reads in transcript orientation by their polyA tail, tail cut off: FASTQ on stdin -> FASTQ on stdout, counts on
+    /// stderr (register 1973). The port of tools/orient_reads.py, byte for byte; stage `map` runs it for ccs and ont-cdna.
+    OrientReads,
+    /// The frozen chain score as a filter: OUT = GTF without the multi-exon transcripts whose intron chain scores below
+    /// the model's cut (register 1761 / 1813). The port of `bench/famcmp/chainscore.py apply` for a `frozen9` model;
+    /// reads RUSTLE_CHAINSCORE_TAU and RUSTLE_TRUNC5_RATIO as the script does. GTF2 is filtered by the same chain list.
+    ChainScore {
+        model: String,
+        gtf: String,
+        bam: String,
+        fasta: String,
+        out: String,
+        #[arg(default_value_t = 16)]
+        threads: usize,
+        gtf2: Option<String>,
+        out2: Option<String>,
+    },
+    /// The strict seeding pool (register 2143 / 2241): OUT.bam = the primary and supplementary records with mapping
+    /// quality > --mapq and every record of a read tied within --gap of its best `ms`. The port of
+    /// `bench/o2_families/seedrule_bam.py --mode strict` (no `--repick`); same records, same stdout line.
+    SeedRule {
+        bam: String,
+        tab: String,
+        out: String,
+        #[arg(long)]
+        mode: String,
+        #[arg(long, default_value_t = 40, allow_negative_numbers = true)]
+        mapq: i32,
+        #[arg(long, default_value_t = 0)]
+        gap: i64,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        #[arg(long, default_value_t = 0.99)]
+        ratio: f64,
+        #[arg(long)]
+        repick: bool,
+    },
+    /// Fit the one-read ranking on labelled feature tables (register 1806). The port of `bench/famcmp/oneread_tier.py fit`;
+    /// the weights agree with the script's to rounding, not to the last bit (register 2355).
+    OneReadFit { model: String, tables: Vec<String> },
+    /// A seeding pool by rule (register 1942 / 1984 / 2204): the port of `bench/o2_families/pool_bam.py`, every rule
+    /// (`as`, `ms`, `msgap`, `asintron`, `anchor`, `janchor`, `own`, `ownties`); same records, same stdout line.
+    PoolBam {
+        bam: String,
+        tab: String,
+        out: String,
+        #[arg(long)]
+        rule: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// Spare chains from the sub-chain and retained-intron rules when their read ends show an isoform of its own
+    /// (register 2255). The port of tools/end_rescue.py.
+    EndRescue {
+        base: String,
+        reasons: String,
+        bam: String,
+        final_gtf: String,
+        out: String,
+        #[arg(default_value_t = 16)]
+        threads: usize,
+        #[arg(long)]
+        fasta: Option<String>,
+    },
+    /// Drop the echo transcripts of an assembly, or with --fragments its tied fragments (register 2242 / 2243).
+    /// The port of `bench/o2_families/echo_filter.py`.
+    EchoFilter {
+        gtf: String,
+        bam: String,
+        tab: String,
+        out: String,
+        #[arg(long, default_value_t = 3)]
+        gap: i64,
+        #[arg(long, default_value_t = 2)]
+        min: u64,
+        #[arg(long, default_value_t = 0.5)]
+        share: f64,
+        #[arg(long, default_value_t = 1)]
+        threads: usize,
+        #[arg(long)]
+        fragments: bool,
+    },
+    /// Ranked one-read chains that a partner library also carries (register 1808). The port of `bench/famcmp/oneread_tier.py promote`.
+    OneReadPromote { ranked: String, strict: String, out: String, bams: Vec<String> },
+    /// `echo-filter --fragments` (register 2243), the form the driver calls.
+    TiedFragments {
+        gtf: String,
+        bam: String,
+        tab: String,
+        out: String,
+        #[arg(long, default_value_t = 3)]
+        gap: i64,
+        #[arg(long, default_value_t = 1)]
+        threads: usize,
+    },
+    /// One-read chains with no conflicting read and a complete reading frame, added to the assembly (register 1990).
+    /// The port of `tools/one_read_loci.py clean`.
+    OneReadClean {
+        base: String,
+        f1: String,
+        bam: String,
+        fasta: String,
+        out: String,
+        #[arg(default_value_t = 4)]
+        threads: usize,
+        #[arg(default_value = "3")]
+        min_introns: String,
+        table: Option<String>,
+    },
+    /// One read as the seed of a locus, the side file (register 1987). The port of `tools/one_read_loci.py`.
+    OneReadLoci {
+        base: String,
+        cand: String,
+        bam: String,
+        table: String,
+        out: String,
+        #[arg(default_value_t = 4)]
+        threads: usize,
+        only: Option<String>,
+    },
+    /// One-read chains with junction support and a clean reading frame (register 1766). The port of `tools/oneread.py`.
+    OneReadAdmit { default: String, floor1: String, bam: String, fasta: String, out: String },
+    /// Every one-read chain the default lacks, ranked (register 1806). The port of `bench/famcmp/oneread_tier.py apply`.
+    OneReadRank {
+        model: String,
+        default: String,
+        floor1: String,
+        bam: String,
+        fasta: String,
+        out: String,
+        #[arg(default_value_t = 16)]
+        threads: usize,
+    },
+    /// One ranked list of an assembly (register 1880 / 2126). The port of `tools/ranked_list.py` without `--tail`.
+    RankedList {
+        final_gtf: String,
+        ranked: String,
+        out: String,
+        #[arg(long)]
+        tail_tables: Option<String>,
+        #[arg(long)]
+        tail: Option<String>,
+    },
+    /// Keep the fraction-dropped chains the chain score rates highly (register 2244). The port of tools/frac_rescue.py.
+    FracRescue {
+        base: String,
+        reasons: String,
+        bam: String,
+        fasta: String,
+        final_gtf: String,
+        model: String,
+        out: String,
+        #[arg(default_value_t = 16)]
+        threads: usize,
+        #[arg(long, default_value_t = 0.2)]
+        cut: f64,
+        #[arg(long, default_value_t = 3.22)]
+        trunc5: f64,
+    },
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
         Cmd::GffToGtf { gff, chrom, out } => gff_to_gtf::run(&gff, &chrom, &out),
+        Cmd::GtfPtc { gtf, fasta, out } => gtf_ptc::run(&gtf, &fasta, &out),
+        Cmd::OrientReads => orient_reads::run(),
+        Cmd::OneReadClean { base, f1, bam, fasta, out, threads, min_introns, table } => one_read::clean(&base, &f1, &bam, &fasta, &out, threads, &min_introns, table.as_deref()),
+        Cmd::OneReadLoci { base, cand, bam, table, out, threads, only } => one_read::loci(&base, &cand, &bam, &table, &out, threads, only.as_deref().unwrap_or("")),
+        Cmd::OneReadAdmit { default, floor1, bam, fasta, out } => one_read::admit(&default, &floor1, &bam, &fasta, &out),
+        Cmd::OneReadRank { model, default, floor1, bam, fasta, out, threads } => one_read::rank(&model, &default, &floor1, &bam, &fasta, &out, threads),
+        Cmd::RankedList { final_gtf, ranked, out, tail_tables, tail } => one_read::ranked_list(&final_gtf, &ranked, &out, tail_tables.as_deref(), tail.as_deref()),
+        Cmd::EndRescue { base, reasons, bam, final_gtf, out, threads, fasta } => final_rules::end_rescue(&base, &reasons, &bam, &final_gtf, &out, threads, fasta.as_deref()),
+        Cmd::TiedFragments { gtf, bam, tab, out, gap, threads } => final_rules::echo_filter(&gtf, &bam, &tab, &out, gap, 2, 0.5, threads, true),
+        Cmd::EchoFilter { gtf, bam, tab, out, gap, min, share, threads, fragments } => final_rules::echo_filter(&gtf, &bam, &tab, &out, gap, min, share, threads, fragments),
+        Cmd::OneReadPromote { ranked, strict, out, bams } => one_read::promote(&ranked, &strict, &out, &bams),
+        Cmd::SeedRule { bam, tab, out, mode, mapq, gap, threads, ratio, repick } => seed_pool::seed_rule(&bam, &tab, &out, &mode, mapq, gap, ratio, threads, repick),
+        Cmd::OneReadFit { model, tables } => one_read::fit(&model, &tables),
+        Cmd::PoolBam { bam, tab, out, rule, threads } => seed_pool::pool_bam(&bam, &tab, &out, &rule, threads),
+        Cmd::ChainScore { model, gtf, bam, fasta, out, threads, gtf2, out2 } => chain_score::apply(&model, &gtf, &bam, &fasta, &out, threads, gtf2.as_deref().zip(out2.as_deref())),
+        Cmd::FracRescue { base, reasons, bam, fasta, final_gtf, model, out, threads, cut, trunc5 } => {
+            chain_score::frac_rescue(&base, &reasons, &bam, &fasta, &final_gtf, &model, &out, threads, cut, trunc5)
+        }
         Cmd::Guide { gtf, guide, bam, out, threads } => guide_run(&gtf, &guide, &bam, &out, threads),
         Cmd::SampleCounts { gtf, bam, samples, out, split } => sample_counts_run(&gtf, &bam, &samples, &out, split),
         Cmd::EndArtifacts { gtf, fasta, out, mode, flags, rule } => end_artifacts_run(&gtf, &fasta, &out, &mode, flags.as_deref(), &rule),
@@ -506,6 +690,2804 @@ fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rus
 
 fn ea_open(fasta: &str) -> rustle::genome::IndexedFasta {
     rustle::genome::IndexedFasta::open(fasta).unwrap_or_else(|e| panic!("end-artifacts: open {fasta} (+ .fai): {e}"))
+}
+
+/// tools/gtf_ptc.py in Rust (user goal 2026-12-11). Same bytes out; the Python file stays the reference (tools/oneread.py imports it).
+mod gtf_ptc {
+    use anyhow::{bail, Context, Result};
+    use std::collections::HashMap;
+    use std::io::Write;
+
+    /// -> (length incl. stop, end offset) of the longest ATG..stop in s (ties: lowest frame, then first)
+    pub fn orf(s: &[u8]) -> (usize, usize) {
+        let mut start = [None::<usize>; 3];
+        let mut best = [(0usize, 0usize); 3];
+        for i in 0..s.len().saturating_sub(2) {
+            let (c, fr) = (&s[i..i + 3], i % 3);
+            if c == b"ATG" {
+                start[fr].get_or_insert(i);
+            } else if c == b"TAA" || c == b"TAG" || c == b"TGA" {
+                if let Some(st) = start[fr].take() {
+                    if i + 3 - st > best[fr].0 {
+                        best[fr] = (i + 3 - st, i + 3);
+                    }
+                }
+            }
+        }
+        let mut b = best[0];
+        for x in &best[1..] {
+            if x.0 > b.0 {
+                b = *x; // strictly greater: the first of equals stays, as Python's max
+            }
+        }
+        b
+    }
+
+    /// s = the exons' sequence, upper case, genome strand; exons 0-based half-open, sorted. -> (orf_len, ptc)
+    pub fn call(mut s: Vec<u8>, exons: &[(i64, i64)], strand: &str) -> (usize, u8) {
+        let last = if strand == "+" { exons[exons.len() - 1] } else { exons[0] };
+        if strand == "-" {
+            s.reverse();
+            for c in s.iter_mut() {
+                *c = match *c {
+                    b'A' => b'T',
+                    b'C' => b'G',
+                    b'G' => b'C',
+                    b'T' => b'A',
+                    o => o,
+                };
+            }
+        }
+        let (n, end) = orf(&s);
+        (n, (n > 0 && (end as i64) < s.len() as i64 - (last.1 - last.0) - 50) as u8)
+    }
+
+    /// `call` with the exons' sequence read from the genome
+    pub fn call_fa(fa: &rustle::genome::IndexedFasta, chrom: &str, exons: &[(i64, i64)], strand: &str) -> Result<(usize, u8)> {
+        let mut s = Vec::new();
+        for &(a, b) in exons {
+            s.extend_from_slice(&fa.fetch(chrom, a, b).with_context(|| format!("contig {chrom} is not in the genome FASTA"))?);
+        }
+        s.make_ascii_uppercase();
+        Ok(call(s, exons, strand))
+    }
+
+    /// the first `transcript_id "X"` with a non-empty X (the script's regular expression)
+    fn tid(attr: &[u8]) -> Option<&[u8]> {
+        let key = b"transcript_id \"";
+        let mut at = 0;
+        while let Some(p) = attr[at..].windows(key.len()).position(|w| w == key) {
+            let a = at + p + key.len();
+            let n = attr[a..].iter().position(|&c| c == b'"')?;
+            if n > 0 {
+                return Some(&attr[a..a + n]);
+            }
+            at += p + 1;
+        }
+        None
+    }
+
+    fn rstrip(l: &[u8]) -> &[u8] {
+        let mut e = l.len();
+        while e > 0 && matches!(l[e - 1], b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c) {
+            e -= 1;
+        }
+        &l[..e]
+    }
+
+    pub fn run(gtf: &str, fasta: &str, out: &str) -> Result<()> {
+        let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+        let text = std::fs::read(gtf).with_context(|| format!("read {gtf}"))?;
+        let lines: Vec<&[u8]> = text.split_inclusive(|&c| c == b'\n').collect();
+        let num = |x: &[u8]| -> Result<i64> { Ok(std::str::from_utf8(x)?.trim().parse::<i64>()?) };
+        let mut ex: HashMap<&[u8], Vec<(i64, i64)>> = HashMap::new();
+        for l in &lines {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            if f.len() > 8 && f[2] == b"exon" {
+                let t = tid(f[8]).with_context(|| format!("no transcript_id: {}", String::from_utf8_lossy(l)))?;
+                ex.entry(t).or_default().push((num(f[3])? - 1, num(f[4])?));
+            }
+        }
+        for v in ex.values_mut() {
+            v.sort_unstable();
+        }
+        let (mut n, mut k) = (0usize, 0usize);
+        let mut w = std::io::BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+        for l in &lines {
+            let mut e = l.len();
+            while e > 0 && l[e - 1] == b'\n' {
+                e -= 1;
+            }
+            let f: Vec<&[u8]> = l[..e].split(|&c| c == b'\t').collect();
+            // the script's `f[6] in '+-'` is a substring test: it also holds for an empty strand and for "+-"
+            if f.len() > 8 && f[2] == b"transcript" && matches!(f[6], b"" | b"+" | b"-" | b"+-") {
+                let t = tid(f[8]).with_context(|| format!("no transcript_id: {}", String::from_utf8_lossy(l)))?;
+                if let Some(exons) = ex.get(t).filter(|v| v.len() > 1) {
+                    let chrom = std::str::from_utf8(f[0])?;
+                    let mut s = Vec::new();
+                    for &(a, b) in exons {
+                        match fa.fetch(chrom, a, b) {
+                            Some(x) => s.extend_from_slice(&x),
+                            None => bail!("contig {chrom} is not in {fasta}"),
+                        }
+                    }
+                    s.make_ascii_uppercase();
+                    let (o, p) = call(s, exons, std::str::from_utf8(f[6])?);
+                    n += 1;
+                    k += p as usize;
+                    let body = rstrip(l);
+                    w.write_all(body)?;
+                    if !body.ends_with(b";") {
+                        w.write_all(b";")?;
+                    }
+                    writeln!(w, " orf_len \"{o}\"; ptc \"{p}\";")?;
+                    continue;
+                }
+            }
+            w.write_all(l)?;
+        }
+        w.flush()?;
+        println!("{k} of {n} multi-exon transcripts tagged ptc \"1\"");
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// the codon-by-codon definition (the script's `_orf_plain`)
+        fn plain(s: &[u8]) -> (usize, usize) {
+            let mut best = (0, 0);
+            for fr in 0..3 {
+                let mut start = None;
+                let mut i = fr;
+                while i + 2 < s.len() {
+                    let c = &s[i..i + 3];
+                    if start.is_none() && c == b"ATG" {
+                        start = Some(i);
+                    } else if let (Some(st), true) = (start, c == b"TAA" || c == b"TAG" || c == b"TGA") {
+                        if i + 3 - st > best.0 {
+                            best = (i + 3 - st, i + 3);
+                        }
+                        start = None;
+                    }
+                    i += 3;
+                }
+            }
+            best
+        }
+
+        #[test]
+        fn orf_and_call_follow_the_script() {
+            assert_eq!(orf(b"CCATGAAATAGCC"), (9, 11));
+            assert_eq!(orf(b"CCC"), (0, 0));
+            let mut x = 1u64;
+            for round in 0..400usize {
+                let len = if round < 40 { round } else if round % 2 == 0 { 300 } else { 3000 };
+                let alpha: &[u8] = if round % 2 == 1 { b"ATGATGN" } else { b"ACGT" };
+                let s: Vec<u8> = (0..len)
+                    .map(|_| {
+                        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                        alpha[(x >> 33) as usize % alpha.len()]
+                    })
+                    .collect();
+                assert_eq!(orf(&s), plain(&s), "{}", String::from_utf8_lossy(&s));
+            }
+            // exon 1 = ATG AAA TAG + 60 filler, exon 2 = 10 nt: the stop is 60 nt before the junction
+            let g = [&b"ATGAAATAG"[..], &[b'C'; 60], &[b'C'; 10]].concat();
+            assert_eq!(call(g.clone(), &[(0, 69), (74, 84)], "+"), (9, 1));
+            // the same transcript on the minus strand of the reverse complement
+            let mut r = g.clone();
+            r.reverse();
+            for c in r.iter_mut() {
+                *c = match *c { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', o => o };
+            }
+            assert_eq!(call(r, &[(0, 10), (15, 84)], "-"), (9, 1));
+            // stop in the last exon: no flag
+            assert_eq!(call(b"ATGAAAAAATAGCC".to_vec(), &[(0, 6), (11, 19)], "+"), (12, 0));
+            assert_eq!(tid(b"gene_id \"g\"; transcript_id \"\"; transcript_id \"t1\";"), Some(&b"t1"[..]));
+        }
+    }
+}
+
+/// The chain score in Rust (user goal 2026-12-11): `bench/famcmp/chain_rules_feat.py` (`load`, `work`), the `frozen9`
+/// design of `chain_rules.py` and the two scripts that use them on the default path (`chainscore.py apply`,
+/// `tools/frac_rescue.py`). The Python files stay the reference (fitting and the other designs live only there).
+/// shortcut: scores can differ from numpy's in the last bit (log, dot product), a chain exactly at the cut could flip;
+/// compared on real samples in register row 2346.
+mod chain_score {
+    use anyhow::{anyhow, bail, ensure, Context, Result};
+    use indexmap::IndexMap;
+    use noodles_sam::alignment::record::cigar::op::Kind;
+    use rayon::prelude::*;
+    use std::collections::{HashMap, HashSet};
+    use std::io::Write;
+
+    type Iv = (i64, i64);
+    type Chain = Vec<Iv>;
+
+    /// the first `KEY "X"` with a non-empty X; `word` = the key must not follow a word character (the scripts' `\b`)
+    pub(super) fn attr<'a>(s: &'a str, key: &str, word: bool) -> Option<&'a str> {
+        let pat = format!("{key} \"");
+        let mut at = 0;
+        while let Some(p) = s[at..].find(&pat) {
+            let a = at + p + pat.len();
+            let before = s[..at + p].chars().next_back();
+            let n = s[a..].find('"')?;
+            if n > 0 && !(word && before.is_some_and(|c| c.is_alphanumeric() || c == '_')) {
+                return Some(&s[a..a + n]);
+            }
+            at += p + 1;
+        }
+        None
+    }
+    pub(super) fn tid(s: &str) -> Result<&str> {
+        attr(s, "transcript_id", false).ok_or_else(|| anyhow!("no transcript_id: {s}"))
+    }
+    pub(super) fn int(x: &str) -> Result<i64> {
+        x.trim().parse::<i64>().with_context(|| format!("not a number: {x}"))
+    }
+    /// Python's round(x, n)
+    fn round(x: f64, n: usize) -> f64 {
+        format!("{x:.n$}").parse().unwrap()
+    }
+    /// Python's repr of a float. shortcut: exponent forms (1e-05) print as Rust does; no cut in use is that small
+    pub(super) fn pyfloat(x: f64) -> String {
+        let s = format!("{x}");
+        if s.contains(['.', 'e', 'n', 'i']) { s } else { s + ".0" }
+    }
+
+    // ---- model file: a small JSON reader (serde_json is a test-only dependency here) ----
+    #[derive(Debug)]
+    pub enum J {
+        Num(f64),
+        Str(String),
+        Arr(Vec<J>),
+        Obj(Vec<(String, J)>),
+        Other,
+    }
+    impl J {
+        pub(super) fn get(&self, k: &str) -> Option<&J> {
+            match self {
+                J::Obj(v) => v.iter().find(|x| x.0 == k).map(|x| &x.1),
+                _ => None,
+            }
+        }
+        pub(super) fn nums(&self) -> Result<Vec<f64>> {
+            match self {
+                J::Arr(v) => v.iter().map(|x| if let J::Num(n) = x { Ok(*n) } else { bail!("model: number expected") }).collect(),
+                _ => bail!("model: list expected"),
+            }
+        }
+    }
+    pub fn json(b: &[u8], i: &mut usize) -> Result<J> {
+        let ws = |i: &mut usize| while *i < b.len() && b[*i].is_ascii_whitespace() { *i += 1 };
+        ws(i);
+        ensure!(*i < b.len(), "model: unexpected end");
+        Ok(match b[*i] {
+            b'{' | b'[' => {
+                let obj = b[*i] == b'{';
+                *i += 1;
+                let (mut a, mut o) = (Vec::new(), Vec::new());
+                loop {
+                    ws(i);
+                    ensure!(*i < b.len(), "model: unexpected end");
+                    if b[*i] == b'}' || b[*i] == b']' {
+                        *i += 1;
+                        break;
+                    }
+                    if b[*i] == b',' {
+                        *i += 1;
+                        continue;
+                    }
+                    if obj {
+                        let J::Str(k) = json(b, i)? else { bail!("model: key expected") };
+                        ws(i);
+                        ensure!(b.get(*i) == Some(&b':'), "model: ':' expected");
+                        *i += 1;
+                        o.push((k, json(b, i)?));
+                    } else {
+                        a.push(json(b, i)?);
+                    }
+                }
+                if obj { J::Obj(o) } else { J::Arr(a) }
+            }
+            b'"' => {
+                let st = *i + 1;
+                *i = st;
+                while *i < b.len() && b[*i] != b'"' {
+                    *i += if b[*i] == b'\\' { 2 } else { 1 };
+                }
+                ensure!(*i < b.len(), "model: open string");
+                *i += 1;
+                J::Str(String::from_utf8_lossy(&b[st..*i - 1]).into_owned())
+            }
+            _ => {
+                let st = *i;
+                while *i < b.len() && !matches!(b[*i], b',' | b'}' | b']') && !b[*i].is_ascii_whitespace() {
+                    *i += 1;
+                }
+                std::str::from_utf8(&b[st..*i])?.parse::<f64>().map_or(J::Other, J::Num)
+            }
+        })
+    }
+    struct Model {
+        names: Vec<String>,
+        w: Vec<f64>,
+        mu: Vec<f64>,
+        sd: Vec<f64>,
+        thr: Vec<Vec<f64>>,
+        mi: Vec<f64>,
+        tau: f64,
+    }
+    fn model(path: &str) -> Result<Model> {
+        let j = json(&std::fs::read(path).with_context(|| format!("read {path}"))?, &mut 0)?;
+        let need = |k: &str| j.get(k).ok_or_else(|| anyhow!("{path}: no \"{k}\""));
+        ensure!(matches!(j.get("design"), Some(J::Str(d)) if d == "frozen9"), "{path}: not a frozen9 model; use the Python script for this model");
+        let J::Arr(names) = need("names")? else { bail!("{path}: names") };
+        let J::Arr(thr) = need("thr")? else { bail!("{path}: thr") };
+        let J::Num(tau) = need("tau")? else { bail!("{path}: tau") };
+        let m = Model {
+            names: names.iter().map(|x| if let J::Str(s) = x { Ok(s.clone()) } else { bail!("{path}: names") }).collect::<Result<_>>()?,
+            w: need("w")?.nums()?,
+            mu: need("mu")?.nums()?,
+            sd: need("sd")?.nums()?,
+            thr: thr.iter().map(J::nums).collect::<Result<_>>()?,
+            mi: need("mi")?.nums()?,
+            tau: *tau,
+        };
+        let n = m.names.len();
+        ensure!(m.mu.len() == n && m.sd.len() == n && m.thr.len() == n && m.mi.len() == 2, "{path}: lists of unequal length");
+        ensure!(m.w.len() == m.thr.iter().map(|t| t.len() + 1).sum::<usize>() + 3, "{path}: weight count");
+        Ok(m)
+    }
+
+    // ---- chain_rules_feat.py ----
+    pub(super) struct Cand {
+        reads: f64,
+        strand: String,
+        gene: String,
+        exons: Vec<Iv>,
+    }
+    /// (contig, chain) -> the best-supported model; chain = 0-based half-open introns. File order kept.
+    pub(super) fn load(path: &str) -> Result<IndexMap<(String, Chain), Cand>> {
+        let text = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
+        let mut ex: IndexMap<(&str, &str, &str), Vec<Iv>> = IndexMap::new();
+        let mut at: HashMap<(&str, &str, &str), (f64, &str)> = HashMap::new();
+        for l in text.split_inclusive('\n') {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.len() < 9 || (f[2] != "exon" && f[2] != "transcript") {
+                continue;
+            }
+            let k = (f[0], f[6], tid(f[8])?);
+            if f[2] == "exon" {
+                ex.entry(k).or_default().push((int(f[3])? - 1, int(f[4])?));
+            } else {
+                let r = attr(f[8], "reads", true).ok_or_else(|| anyhow!("no reads attribute: {l}"))?;
+                at.insert(k, (r.trim().parse::<f64>().with_context(|| format!("reads: {r}"))?, attr(f[8], "gene_id", false).ok_or_else(|| anyhow!("no gene_id: {l}"))?));
+            }
+        }
+        let mut t: IndexMap<(String, Chain), Cand> = IndexMap::new();
+        for (k, mut e) in ex {
+            if e.len() < 2 {
+                continue;
+            }
+            e.sort_unstable();
+            let c = (k.0.to_string(), e.windows(2).map(|w| (w[0].1, w[1].0)).collect::<Chain>());
+            let (r, g) = *at.get(&k).ok_or_else(|| anyhow!("{path}: transcript {} has exons but no transcript line", k.2))?;
+            if t.get(&c).is_none_or(|x| r > x.reads) {
+                t.insert(c, Cand { reads: r, strand: k.1.to_string(), gene: g.to_string(), exons: e });
+            }
+        }
+        Ok(t)
+    }
+
+    pub(super) struct Row {
+        pub(super) chrom: String,
+        pub(super) strand: String,
+        pub(super) chain: Chain,
+        pub(super) f: HashMap<&'static str, f64>,
+    }
+    pub(super) fn is_run(a: &[Iv], b: &[Iv], pos: usize) -> bool {
+        b.get(pos..pos + a.len()) == Some(a)
+    }
+    fn revcomp(mut s: Vec<u8>) -> Vec<u8> {
+        s.reverse();
+        for c in s.iter_mut() {
+            *c = match *c {
+                b'A' => b'T',
+                b'C' => b'G',
+                b'G' => b'C',
+                b'T' => b'A',
+                o => o,
+            };
+        }
+        s
+    }
+    fn has(h: &[u8], n: &[u8]) -> bool {
+        h.windows(n.len()).any(|w| w == n)
+    }
+
+    /// the features of every candidate chain of one contig (`work`)
+    fn work(bam: &str, fasta: &str, contig: &str, cand: &IndexMap<Chain, &Cand>) -> Result<Vec<Row>> {
+        let n = cand.len();
+        let mut cnt: HashMap<Chain, u64> = HashMap::new();
+        let mut isup: HashMap<Iv, u64> = HashMap::new();
+        let (mut lo, mut hi) = (vec![IndexMap::<i64, u64>::new(); n], vec![IndexMap::<i64, u64>::new(); n]);
+        let (mut mq0, mut de) = (vec![0u64; n], vec![0f64; n]);
+        let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
+        let header = reader.read_header()?;
+        let id = rustle::bam::seek_to_contig(&mut reader, &header, bam, contig)?;
+        ensure!(header.reference_sequences().get_index_of(contig.as_bytes()).is_some(), "contig {contig} is not in {bam}");
+        if let Some(id) = id {
+            for r in reader.records() {
+                let r = r.with_context(|| format!("read {bam}"))?;
+                if r.reference_sequence_id().transpose()? != Some(id) {
+                    break;
+                }
+                let fl = r.flags();
+                if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
+                    continue;
+                }
+                let Some(st) = r.alignment_start() else { continue };
+                let st0 = usize::from(st?) as i64 - 1;
+                let mut p = st0;
+                let mut ch: Chain = Vec::new();
+                for op in r.cigar().iter() {
+                    let op = op?;
+                    match op.kind() {
+                        Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += op.len() as i64,
+                        Kind::Skip => {
+                            ch.push((p, p + op.len() as i64));
+                            p += op.len() as i64;
+                        }
+                        _ => {}
+                    }
+                }
+                if ch.is_empty() {
+                    continue;
+                }
+                for i in &ch {
+                    *isup.entry(*i).or_default() += 1;
+                }
+                if let Some(x) = cand.get_index_of(&ch) {
+                    *lo[x].entry(st0).or_default() += 1;
+                    *hi[x].entry(p).or_default() += 1;
+                    mq0[x] += r.mapping_quality().is_some_and(|q| u8::from(q) < 5) as u64;
+                    de[x] += rustle::bam::record_de(&r).unwrap_or(0.0) as f64;
+                }
+                *cnt.entry(ch).or_default() += 1;
+            }
+        }
+        let mut by_first: HashMap<Iv, Vec<(usize, usize)>> = HashMap::new();
+        for (x, c) in cand.keys().enumerate() {
+            for (p, i) in c.iter().enumerate() {
+                by_first.entry(*i).or_default().push((x, p));
+            }
+        }
+        let (mut part, mut cl, mut cr) = (vec![0u64; n], vec![0u64; n], vec![0u64; n]);
+        for (rd, k) in &cnt {
+            for &(x, p) in by_first.get(&rd[0]).map_or(&[][..], |v| v) {
+                let c = cand.get_index(x).unwrap().0;
+                if rd.len() < c.len() && is_run(rd, c, p) {
+                    part[x] += k; // the read is a strict contiguous run of the candidate
+                }
+            }
+            for (p, i) in rd.iter().enumerate() {
+                for &(x, q) in by_first.get(i).map_or(&[][..], |v| v) {
+                    let c = cand.get_index(x).unwrap().0;
+                    if q == 0 && c.len() < rd.len() && is_run(c, rd, p) {
+                        cl[x] += k * (p > 0) as u64; // the candidate is a strict run of the read: the read goes on past it
+                        cr[x] += k * (p + c.len() < rd.len()) as u64;
+                    }
+                }
+            }
+        }
+        let sup = |i: &Iv| isup.get(i).copied().unwrap_or(0);
+        let (mut gtop, mut gn, mut gir): (HashMap<&str, f64>, HashMap<&str, u64>, HashMap<&str, u64>) = Default::default();
+        for (c, v) in cand {
+            *gn.entry(&v.gene).or_default() += 1;
+            let t = gtop.entry(&v.gene).or_default();
+            *t = t.max(v.reads);
+            let g = gir.entry(&v.gene).or_default();
+            *g = (*g).max(c.iter().map(sup).max().unwrap());
+        }
+        let mut starts: Vec<Iv> = isup.keys().copied().collect();
+        starts.sort_unstable();
+        let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+        let len = fa.contig_length(contig).ok_or_else(|| anyhow!("contig {contig} is not in {fasta}"))? as i64;
+        let fetch = |a: i64, b: i64| -> Vec<u8> {
+            let mut s = fa.fetch(contig, a, b).unwrap_or_default();
+            s.make_ascii_uppercase();
+            s
+        };
+        // share of full-chain reads within 10 bp of the commonest end (the first seen of equals), and that end
+        let conc = |e: &IndexMap<i64, u64>| -> (f64, i64) {
+            let Some(top) = e.values().max() else { return (0.0, -1) };
+            let m = *e.iter().find(|x| x.1 == top).unwrap().0;
+            (e.iter().filter(|x| (x.0 - m).abs() <= 10).map(|x| x.1).sum::<u64>() as f64 / e.values().sum::<u64>() as f64, m)
+        };
+        let mut rows = Vec::with_capacity(n);
+        for (x, (c, v)) in cand.iter().enumerate() {
+            let plus = v.strand == "+";
+            let (full, mi) = (cnt.get(c).copied().unwrap_or(0), c.iter().map(sup).min().unwrap());
+            let (mut wob, mut ret) = (0.0, 0.0);
+            for i in c {
+                let a = starts.partition_point(|j| j.0 < i.0 - 10);
+                for j in starts[a..].iter().take_while(|j| j.0 <= i.0 + 10) {
+                    if j != i && (j.1 - i.1).abs() <= 10 && sup(j) >= 5 * sup(i).max(1) {
+                        wob = 1.0;
+                    }
+                }
+            }
+            for &(a, b) in &v.exons {
+                for j in starts[starts.partition_point(|j| j.0 < a)..].iter().take_while(|j| j.0 < b) {
+                    if j.1 <= b && sup(j) as f64 >= 5.0 * v.reads.max(1.0) {
+                        ret = 1.0;
+                    }
+                }
+            }
+            let (c3, m3) = conc(if plus { &hi[x] } else { &lo[x] });
+            let (c5, _) = conc(if plus { &lo[x] } else { &hi[x] });
+            let (mut pas, mut arich) = (0.0, 0.0);
+            if m3 >= 0 {
+                let (up, dn) = if plus { (fetch((m3 - 40).max(0), m3), fetch(m3, len.min(m3 + 20))) } else { (revcomp(fetch(m3, len.min(m3 + 40))), revcomp(fetch((m3 - 20).max(0), m3))) };
+                let u = &up[..up.len().saturating_sub(5)];
+                pas = (has(u, b"AATAAA") || has(u, b"ATTAAA")) as u8 as f64;
+                arich = dn.iter().filter(|&&b| b == b'A').count() as f64;
+            }
+            let (c5n, c3n) = if plus { (cl[x], cr[x]) } else { (cr[x], cl[x]) };
+            let g = v.gene.as_str();
+            let f = HashMap::from([
+                ("reads", v.reads),
+                ("n_introns", c.len() as f64),
+                ("length", v.exons.iter().map(|e| e.1 - e.0).sum::<i64>() as f64),
+                ("full", full as f64),
+                ("partial", part[x] as f64),
+                ("cont5", c5n as f64),
+                ("cont3", c3n as f64),
+                ("min_isup", mi as f64),
+                ("min_isup_rel", round(mi as f64 / gir[g].max(1) as f64, 4)),
+                ("locus_frac", round(v.reads / gtop[g], 4)),
+                ("locus_chains", gn[g] as f64),
+                ("wobble", wob),
+                ("retention", ret),
+                ("end3_conc", round(c3, 3)),
+                ("end5_conc", round(c5, 3)),
+                ("pas", pas),
+                ("a_rich", arich),
+                ("mq0_share", if full > 0 { round(mq0[x] as f64 / full as f64, 3) } else { 0.0 }),
+                ("de", if full > 0 { round(de[x] / full as f64, 5) } else { 0.0 }),
+            ]);
+            rows.push(Row { chrom: contig.to_string(), strand: v.strand.clone(), chain: c.clone(), f });
+        }
+        Ok(rows)
+    }
+
+    /// features of every multi-exon chain of a GTF, contigs in parallel, the largest first (as the scripts do)
+    pub(super) fn features(gtf: &str, bam: &str, fasta: &str, threads: usize) -> Result<Vec<Row>> {
+        let d = load(gtf)?;
+        let mut per: IndexMap<&str, IndexMap<Chain, &Cand>> = IndexMap::new();
+        for ((ctg, c), v) in &d {
+            per.entry(ctg).or_default().insert(c.clone(), v);
+        }
+        let mut jobs: Vec<_> = per.iter().collect();
+        jobs.sort_by_key(|x| std::cmp::Reverse(x.1.len()));
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+        let rows: Result<Vec<Vec<Row>>> = pool.install(|| jobs.par_iter().map(|(ctg, cand)| work(bam, fasta, ctg, cand)).collect());
+        Ok(rows?.into_iter().flatten().collect())
+    }
+
+    /// one column of `design(raw=True)` for a row
+    pub(super) fn raw(name: &str, r: &Row) -> Result<f64> {
+        let d = |k: &str| r.f[k];
+        Ok(match name {
+            "l_reads" => d("reads").max(1.0).ln(),
+            "l_locus_frac" => (d("locus_frac") + 1e-3).ln(),
+            "l_min_isup_rel" => (d("min_isup_rel") + 1e-3).ln(),
+            "r_cont5" => ((d("cont5") + 1.0) / (d("full") + 1.0)).ln(),
+            "r_cont3" => ((d("cont3") + 1.0) / (d("full") + 1.0)).ln(),
+            "r_partial" => ((d("partial") + 1.0) / (d("full") + 1.0)).ln(),
+            "full0" => (d("full") == 0.0) as u8 as f64,
+            n if n.starts_with("l_") && r.f.contains_key(&n[2..]) => d(&n[2..]).ln_1p(),
+            n => *r.f.get(n).ok_or_else(|| anyhow!("the model names a feature this port lacks: {n}"))?,
+        })
+    }
+    /// `intron_extras`: introns that are not GT-AG on the model's strand, and the shortest intron
+    pub(super) fn extras(fa: &rustle::genome::IndexedFasta, r: &Row) -> (f64, i64) {
+        let (mut nc, mut mi) = (0.0, i64::MAX);
+        for &(a, b) in &r.chain {
+            mi = mi.min(b - a);
+            let mut dn = [fa.fetch(&r.chrom, a, a + 2).unwrap_or_default(), fa.fetch(&r.chrom, b - 2, b).unwrap_or_default()].concat();
+            dn.make_ascii_uppercase();
+            if r.strand == "-" {
+                dn = revcomp(dn);
+            }
+            nc += (dn != b"GTAG") as u8 as f64;
+        }
+        (nc, mi)
+    }
+
+    /// `design(raw=True)` + `design_frozen` + the logistic: the score of each row
+    fn score(rows: &[Row], m: &Model, fasta: &str) -> Result<Vec<f64>> {
+        let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+        rows.iter()
+            .map(|r| {
+                let (mut z, mut k) = (0.0, 0);
+                for (j, name) in m.names.iter().enumerate() {
+                    let raw = raw(name, r)?;
+                    let x = (raw - m.mu[j]) / m.sd[j];
+                    for t in &m.thr[j] {
+                        z += (x > *t) as u8 as f64 * m.w[k];
+                        k += 1;
+                    }
+                    z += x * m.w[k];
+                    k += 1;
+                }
+                let (nc, mi) = extras(&fa, r);
+                z += nc.min(2.0) * m.w[k] + ((mi as f64).ln() - m.mi[0]) / m.mi[1] * m.w[k + 1] + m.w[k + 2];
+                Ok(1.0 / (1.0 + (-z.clamp(-30.0, 30.0)).exp()))
+            })
+            .collect()
+    }
+    fn env(k: &str) -> Result<Option<f64>> {
+        match std::env::var(k) {
+            Ok(v) if !v.is_empty() => Ok(Some(v.trim().parse().with_context(|| format!("{k}={v}"))?)),
+            _ => Ok(None),
+        }
+    }
+
+    pub fn apply(model_p: &str, gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, second: Option<(&str, &str)>) -> Result<()> {
+        let mut m = model(model_p)?;
+        m.tau = env("RUSTLE_CHAINSCORE_TAU")?.filter(|x| *x != 0.0).unwrap_or(m.tau);
+        let rows = features(gtf, bam, fasta, threads)?;
+        let p = score(&rows, &m, fasta)?;
+        let mut bad: HashSet<(&str, &Chain)> = rows.iter().zip(&p).filter(|x| *x.1 < m.tau).map(|x| (x.0.chrom.as_str(), &x.0.chain)).collect();
+        let (t5, n_score) = (env("RUSTLE_TRUNC5_RATIO")?.unwrap_or(0.0), bad.len());
+        if t5 > 0.0 {
+            bad.extend(rows.iter().filter(|r| (r.f["cont5"] + 1.0) / (r.f["full"] + 1.0) > t5).map(|r| (r.chrom.as_str(), &r.chain)));
+        }
+        let strip = |src: &str, dst: &str| -> Result<usize> {
+            let text = std::fs::read_to_string(src).with_context(|| format!("read {src}"))?;
+            let mut ex: IndexMap<(&str, &str), Vec<Iv>> = IndexMap::new();
+            for l in text.split_inclusive('\n') {
+                let f: Vec<&str> = l.split('\t').collect();
+                if f.len() > 8 && f[2] == "exon" {
+                    ex.entry((f[0], tid(f[8])?)).or_default().push((int(f[3])? - 1, int(f[4])?));
+                }
+            }
+            let mut drop = HashSet::new();
+            for (k, mut e) in ex {
+                e.sort_unstable();
+                if e.len() > 1 && bad.contains(&(k.0, &e.windows(2).map(|w| (w[0].1, w[1].0)).collect::<Chain>())) {
+                    drop.insert(k);
+                }
+            }
+            let mut w = std::io::BufWriter::new(std::fs::File::create(dst).with_context(|| format!("write {dst}"))?);
+            for l in text.split_inclusive('\n') {
+                let f: Vec<&str> = l.split('\t').collect();
+                if !(f.len() > 8 && attr(f[8], "transcript_id", false).is_some_and(|t| drop.contains(&(f[0], t)))) {
+                    w.write_all(l.as_bytes())?;
+                }
+            }
+            w.flush()?;
+            Ok(drop.len())
+        };
+        let n = strip(gtf, out)?;
+        if let Some((g2, o2)) = second {
+            println!("{g2}: dropped {} multi-exon transcripts by the same chain list", strip(g2, o2)?);
+        }
+        let tail = if t5 > 0.0 { format!("; {} of these chains only by the 5' truncation rule (ratio > {t5})", bad.len() - n_score) } else { String::new() };
+        println!("dropped {n} multi-exon transcripts ({} of {} chains) below score {}{tail}", bad.len(), rows.len(), pyfloat(m.tau));
+        Ok(())
+    }
+
+    type Key = (String, Chain); // chain = 1-based (exon end, next exon start) introns, as frac_rescue.py keys them
+    /// cand: key -> (score, 5' truncation ratio); kept = score >= cut, ratio within t5, not in final, not a contiguous part of a longer final chain
+    fn choose(cand: &HashMap<Key, (f64, f64)>, fin: &HashSet<Key>, cut: f64, t5: f64) -> Vec<Key> {
+        let mut has: HashMap<(&str, Iv), Vec<&Chain>> = HashMap::new();
+        for (c, ch) in fin {
+            for i in ch {
+                has.entry((c, *i)).or_default().push(ch);
+            }
+        }
+        let inside = |c: &str, ch: &Chain| {
+            has.get(&(c, ch[0])).is_some_and(|v| v.iter().any(|cu| cu.len() > ch.len() && is_run(ch, cu, cu.iter().position(|i| *i == ch[0]).unwrap())))
+        };
+        let mut good: Vec<Key> = cand.iter().filter(|(k, (s, r))| *s >= cut && (t5 <= 0.0 || *r <= t5) && !fin.contains(*k) && !inside(&k.0, &k.1)).map(|x| x.0.clone()).collect();
+        good.sort();
+        good
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn frac_rescue(base: &str, reasons: &str, bam: &str, fasta: &str, final_gtf: &str, model_p: &str, out: &str, threads: usize, cut: f64, t5: f64) -> Result<()> {
+        let m = model(model_p)?;
+        // {(chrom, introns): gene} of the multi-exon transcripts, in file order; a transcript id is one transcript whatever its contig
+        let chains = |path: &str| -> Result<IndexMap<Key, String>> {
+            let text = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
+            let mut ex: IndexMap<&str, (Vec<Iv>, &str, &str)> = IndexMap::new();
+            for l in text.split_inclusive('\n') {
+                let f: Vec<&str> = l.split('\t').collect();
+                if f.len() > 8 && f[2] == "exon" {
+                    let g = attr(f[8], "gene_id", false).ok_or_else(|| anyhow!("no gene_id: {l}"))?;
+                    let e = ex.entry(tid(f[8])?).or_insert((Vec::new(), "", ""));
+                    e.0.push((int(f[3])?, int(f[4])?));
+                    (e.1, e.2) = (f[0], g);
+                }
+            }
+            let mut o = IndexMap::new();
+            for (_, (mut e, c, g)) in ex {
+                if e.len() > 1 {
+                    e.sort_unstable();
+                    o.insert((c.to_string(), e.windows(2).map(|w| (w[0].1, w[1].0)).collect()), g.to_string());
+                }
+            }
+            Ok(o)
+        };
+        let have = chains(base)?;
+        let mut gene: HashMap<(&str, Iv), &str> = HashMap::new();
+        for ((c, ch), g) in &have {
+            for i in ch {
+                gene.insert((c, *i), g);
+            }
+        }
+        let fin: HashSet<Key> = chains(final_gtf)?.into_keys().collect();
+        // the fraction-dropped chains, written after the base GTF so that both are scored on the same BAM in one pass
+        let tmp = format!("{out}.union.tmp");
+        let mut rows: IndexMap<Key, (String, Vec<Iv>, i64, String, String)> = IndexMap::new();
+        {
+            let mut w = std::io::BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("write {tmp}"))?);
+            w.write_all(&std::fs::read(base)?)?;
+            let text = std::fs::read_to_string(reasons).with_context(|| format!("read {reasons}"))?;
+            for (n, l) in text.split_inclusive('\n').skip(1).enumerate() {
+                let f: Vec<&str> = l.strip_suffix('\n').unwrap_or(l).split('\t').collect();
+                ensure!(f.len() > 5, "{reasons}: short line {l}");
+                let e: Vec<Iv> = f[3].split(',').map(|x| x.split_once('-').ok_or_else(|| anyhow!("{reasons}: exons {x}")).and_then(|(a, b)| Ok((int(a)?, int(b)?)))).collect::<Result<_>>()?;
+                if f[5] != "frac" || e.len() < 2 {
+                    continue;
+                }
+                let k: Key = (f[1].to_string(), e.windows(2).map(|w| (w[0].1, w[1].0)).collect());
+                if have.contains_key(&k) || fin.contains(&k) || rows.contains_key(&k) {
+                    continue;
+                }
+                let g = k.1.iter().find_map(|i| gene.get(&(f[1], *i))).map_or(format!("FR{n}"), |g| g.to_string());
+                let at = format!("gene_id \"{g}\"; transcript_id \"{g}.fr{n}\"; reads \"{}\";", f[4]);
+                writeln!(w, "{}\tRustle\ttranscript\t{}\t{}\t.\t{}\t.\t{at}", f[1], e[0].0, e[e.len() - 1].1, f[2])?;
+                for (x, y) in &e {
+                    writeln!(w, "{}\tRustle\texon\t{x}\t{y}\t.\t{}\t.\t{at}", f[1], f[2])?;
+                }
+                rows.insert(k, (f[2].to_string(), e, int(f[4])?, g.clone(), format!("{g}.fr{n}")));
+            }
+            w.flush()?;
+        }
+        let feat = features(&tmp, bam, fasta, threads);
+        std::fs::remove_file(&tmp)?;
+        let feat = feat?;
+        let p = score(&feat, &m, fasta)?;
+        let mut cand: HashMap<Key, (f64, f64)> = HashMap::new();
+        for (r, x) in feat.iter().zip(&p) {
+            let k: Key = (r.chrom.clone(), r.chain.iter().map(|i| (i.0, i.1 + 1)).collect()); // the score's key is 0-based half-open
+            if rows.contains_key(&k) {
+                cand.insert(k, (*x, (r.f["cont5"] + 1.0) / (r.f["full"] + 1.0)));
+            }
+        }
+        let good = choose(&cand, &fin, cut, t5);
+        let part = format!("{out}.tmp");
+        {
+            let mut w = std::io::BufWriter::new(std::fs::File::create(&part).with_context(|| format!("write {part}"))?);
+            for k in &good {
+                let (st, e, n, g, t) = &rows[k];
+                let at = format!("gene_id \"{g}\"; transcript_id \"{t}\"; reads \"{n}\"; rescued \"frac\"; chain_score \"{:.3}\";", cand[k].0);
+                writeln!(w, "{}\tRustle\ttranscript\t{}\t{}\t.\t{st}\t.\t{at}", k.0, e[0].0, e[e.len() - 1].1)?;
+                for (x, y) in e {
+                    writeln!(w, "{}\tRustle\texon\t{x}\t{y}\t.\t{st}\t.\t{at}", k.0)?;
+                }
+            }
+            w.flush()?;
+        }
+        std::fs::rename(&part, out)?;
+        println!("{} of {} fraction-dropped chains kept (chain score >= {cut})", good.len(), rows.len());
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn choose_json_and_rounding_follow_the_scripts() {
+            // frac_rescue.py --selftest
+            let k = |v: &[Iv]| ("c".to_string(), v.to_vec());
+            let fin: HashSet<Key> = [k(&[(10, 20), (30, 40), (50, 60)])].into();
+            let cand: HashMap<Key, (f64, f64)> = [
+                (k(&[(30, 40), (50, 60)]), (0.9, 1.0)), // part of a final chain
+                (k(&[(10, 20), (35, 40)]), (0.9, 1.0)), // kept
+                (k(&[(10, 20), (36, 40)]), (0.4, 1.0)), // score under the cut
+                (k(&[(10, 20), (37, 40)]), (0.9, 5.0)), // 5' truncation ratio
+            ]
+            .into();
+            assert_eq!(choose(&cand, &fin, 0.5, 3.22), vec![k(&[(10, 20), (35, 40)])]);
+            assert_eq!(choose(&cand, &fin, 0.5, 0.0).len(), 2);
+            let j = json(br#"{"design": "frozen9", "names": ["a\"b", "c"], "thr": [[0.1, -2e-3], []], "tau": 0.018, "x": null}"#, &mut 0).unwrap();
+            assert!(matches!(j.get("tau"), Some(J::Num(t)) if *t == 0.018) && matches!(j.get("x"), Some(J::Other)));
+            assert!(matches!(j.get("thr"), Some(J::Arr(v)) if v[0].nums().unwrap() == [0.1, -0.002] && v[1].nums().unwrap().is_empty()));
+            assert!(matches!(j.get("names"), Some(J::Arr(v)) if v.len() == 2));
+            assert_eq!((round(2.675, 2), round(0.12345, 4), round(1.0 / 3.0, 3)), (2.67, 0.1235, 0.333)); // as Python's round
+            assert_eq!((pyfloat(0.018), pyfloat(1.0)), ("0.018".to_string(), "1.0".to_string()));
+            assert_eq!(attr("gene_id \"g\"; oneread_reads \"7\"; reads \"3\";", "reads", true), Some("3"));
+        }
+    }
+}
+
+/// The seed pool in Rust (user goal 2026-12-11, register 2348): `seedrule_bam.py --mode strict` and the `own` / `ownties`
+/// rules of `pool_bam.py`. One pass over the BAM in file order (two for `own`), so the records come out in the order the
+/// scripts' per-contig parts are joined in. The scripts stay for `--mode two`, `--repick` and the other rules.
+mod seed_pool {
+    use anyhow::{bail, ensure, Context, Result};
+    use indexmap::IndexMap;
+    use noodles_sam::alignment::record::cigar::op::Kind;
+    use std::collections::{HashMap, HashSet};
+    use std::io::Write as _;
+
+    fn int(x: &str) -> Result<i64> {
+        x.parse::<i64>().with_context(|| format!("score table: not a number: {x}"))
+    }
+    /// the table's header names its BAM's size: another BAM's scores would filter silently wrong
+    fn same_bam(line: &str, tab: &str, bam: &str) -> Result<()> {
+        if let Some(n) = line.split("\tbam_bytes=").nth(1).and_then(|x| x.split_whitespace().next()).and_then(|x| x.parse::<u64>().ok()) {
+            ensure!(n == std::fs::metadata(bam)?.len(), "{tab} is not the table of {bam}");
+        }
+        Ok(())
+    }
+    /// seedrule_bam.py `load`: the best ms of a read that has a second place within `gap` of it, else None
+    pub fn tie_ms(f: &[&str], gap: i64) -> Result<Option<i64>> {
+        Ok(if f[3] != "1" && int(f[7])? >= int(f[6])? - gap { Some(int(f[6])?) } else { None })
+    }
+    type Reader = noodles_bam::io::Reader<noodles_bgzf::MultithreadedReader<std::io::BufReader<std::fs::File>>>;
+    fn open(bam: &str, threads: usize) -> Result<(Reader, noodles_sam::Header)> {
+        let mut r = rustle::bam::open_bam(bam, threads.max(1)).with_context(|| format!("open {bam}"))?;
+        let h = r.read_header()?;
+        Ok((r, h))
+    }
+    /// the records of one contig, in file order (through the index, as pysam's fetch(contig))
+    pub(super) fn scan(bam: &str, contig: &str, mut f: impl FnMut(&noodles_bam::Record) -> Result<()>) -> Result<()> {
+        let mut r = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
+        let header = r.read_header()?;
+        let Some(id) = rustle::bam::seek_to_contig(&mut r, &header, bam, contig)? else { return Ok(()) };
+        let mut rec = noodles_bam::Record::default();
+        while r.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(id) {
+            f(&rec)?;
+        }
+        Ok(())
+    }
+    /// put(record, as primary): `true` writes the record with its secondary flag cleared (seed-rule --repick)
+    type Put<'a> = &'a mut dyn FnMut(&noodles_bam::Record, bool) -> Result<()>;
+    /// `job(contig, put)` runs once per contig, contigs in parallel; what it hands to `put` goes to OUT in header order,
+    /// each contig's records in the order given (the scripts' per-contig parts joined). OUT is written beside itself
+    /// first, then indexed. Records without a contig are never read.
+    fn per_contig<C: Send>(bam: &str, out: &str, threads: usize, job: impl Fn(&str, usize, Put) -> Result<C> + Sync) -> Result<Vec<C>> {
+        use std::io::{Read, Seek, Write};
+        let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+        let names: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
+        // the pool is a throw-away copy unless RUSTLE_SEEDPOOL_KEEP: compressed fast, the records are the same
+        let level = if std::env::var("RUSTLE_SEEDPOOL_KEEP").is_ok_and(|v| !v.is_empty() && v != "0") { noodles_bgzf::writer::CompressionLevel::default() } else { noodles_bgzf::writer::CompressionLevel::FAST };
+        let bgzf = |path: &str| -> Result<noodles_bgzf::Writer<std::fs::File>> {
+            Ok(noodles_bgzf::writer::Builder::default().set_compression_level(level).build_from_writer(std::fs::File::create(path).with_context(|| format!("write {path}"))?))
+        };
+        let part = |i: usize| format!("{out}.part.{i:06}");
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+        use rayon::prelude::*;
+        let res: Result<Vec<C>> = pool.install(|| {
+            names
+                .par_iter()
+                .enumerate()
+                .map(|(i, c)| {
+                    let mut w = noodles_bam::io::Writer::from(bgzf(&part(i))?);
+                    let c = job(c, i, &mut |r, primary| {
+                        if !primary {
+                            return Ok(w.write_record(&header, r)?);
+                        }
+                        use noodles_sam::alignment::io::Write as _;
+                        let mut b = noodles_sam::alignment::RecordBuf::try_from_alignment_record(&header, r)?;
+                        b.flags_mut().remove(noodles_sam::alignment::record::Flags::SECONDARY);
+                        Ok(w.write_alignment_record(&header, &b)?)
+                    })?;
+                    w.into_inner().finish()?;
+                    Ok(c)
+                })
+                .collect()
+        });
+        let clean = |r: Result<Vec<C>>| r.inspect_err(|_| (0..names.len()).for_each(|i| drop(std::fs::remove_file(part(i)))));
+        let res = clean(res)?;
+        // header block + every part without its 28-byte end marker + one end marker
+        const EOF: u64 = 28;
+        let tmp = format!("{out}.tmp");
+        let mut w = noodles_bam::io::Writer::from(bgzf(&tmp)?);
+        w.write_header(&header)?;
+        drop(w.into_inner().finish()?);
+        let mut f = std::fs::OpenOptions::new().read(true).write(true).open(&tmp)?;
+        let (len, mut eof) = (f.metadata()?.len(), [0u8; EOF as usize]);
+        f.seek(std::io::SeekFrom::Start(len - EOF))?;
+        f.read_exact(&mut eof)?;
+        f.set_len(len - EOF)?;
+        f.seek(std::io::SeekFrom::End(0))?;
+        let mut f = std::io::BufWriter::with_capacity(1 << 22, f);
+        for i in 0..names.len() {
+            let p = std::fs::File::open(part(i))?;
+            let n = p.metadata()?.len();
+            ensure!(n >= EOF, "{}: short part", part(i));
+            std::io::copy(&mut p.take(n - EOF), &mut f)?;
+            std::fs::remove_file(part(i))?;
+        }
+        f.write_all(&eof)?;
+        f.flush()?;
+        drop(f);
+        std::fs::rename(&tmp, out)?;
+        // shortcut: the index is samtools' (the scripts use pysam's bundled samtools); write a .bai here if samtools must not be needed
+        let st = std::process::Command::new("samtools").args(["index", "-@", &threads.to_string(), out]).status().context("samtools index (is samtools on PATH?)")?;
+        ensure!(st.success(), "samtools index {out} failed");
+        Ok(res)
+    }
+
+    /// repick_primary.py `parts`: the alignment cut at its N operations -> exons
+    fn exons(r: &noodles_bam::Record) -> Result<Vec<(i64, i64)>> {
+        let Some(st) = r.alignment_start() else { return Ok(Vec::new()) };
+        let mut p = usize::from(st?) as i64 - 1;
+        let (mut s, mut ex) = (p, Vec::new());
+        for op in r.cigar().iter() {
+            let op = op?;
+            let n = op.len() as i64;
+            match op.kind() {
+                Kind::Skip => {
+                    ex.push((s, p));
+                    p += n;
+                    s = p;
+                }
+                Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += n,
+                _ => {}
+            }
+        }
+        ex.push((s, p));
+        Ok(ex)
+    }
+    /// repick_primary.py `choose`: (is primary, ms, clear reads) per candidate, the primary first -> index of the choice
+    pub fn choose(c: &[(bool, i64, usize)]) -> usize {
+        let top = c.iter().map(|x| x.1).max().unwrap();
+        let w: Vec<f64> = c.iter().map(|x| (x.2 as f64 + 0.5) * (-((top - x.1) as f64)).exp()).collect();
+        let p = c.iter().position(|x| x.0).unwrap();
+        let b = (0..c.len()).fold(0, |b, i| if w[i] > w[b] { i } else { b });
+        if w[b] > w[p] * (1.0 + 1e-9) { b } else { p }
+    }
+    /// candidates (key, exons) of one contig against the exons of the clear reads there -> clear reads sharing an aligned base
+    pub fn clear_counts(clear: &[Vec<(i64, i64)>], cands: &[Vec<(i64, i64)>]) -> Vec<usize> {
+        const BIN: i64 = 50_000;
+        let mut bins: HashMap<i64, Vec<usize>> = HashMap::new();
+        for (i, ex) in clear.iter().enumerate() {
+            let b: HashSet<i64> = ex.iter().flat_map(|&(s, e)| s / BIN..=(e - 1) / BIN).collect();
+            b.into_iter().for_each(|b| bins.entry(b).or_default().push(i));
+        }
+        cands
+            .iter()
+            .map(|ex| {
+                let ids: HashSet<usize> = ex.iter().flat_map(|&(s, e)| s / BIN..=(e - 1) / BIN).flat_map(|b| bins.get(&b).into_iter().flatten().copied()).collect();
+                ids.into_iter().filter(|&i| ex.iter().any(|&(s, e)| clear[i].iter().any(|&(s2, e2)| s < e2 && s2 < e))).count()
+            })
+            .collect()
+    }
+    type Best = HashMap<Vec<u8>, (i64, Option<i64>, bool)>;
+    type Move = (usize, i64, i64, usize);
+    /// seedrule_bam.py `repick`: read -> (contig, start, end, clear reads there) of the tied reads that move
+    fn repick(bam: &str, best: &Best, gap: i64, threads: usize) -> Result<IndexMap<Vec<u8>, Move>> {
+        use rayon::prelude::*;
+        let names: Vec<String> = rustle::bam::open_bam(bam, 1)?.read_header()?.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+        // pass 1: the seed records of the reads with a tie: (ms, contig, start, end, is primary, exons)
+        type Rec = (i64, usize, i64, i64, bool, Vec<(i64, i64)>);
+        let tied: Result<Vec<Vec<(Vec<u8>, Rec)>>> = pool.install(|| {
+            names
+                .par_iter()
+                .enumerate()
+                .map(|(id, c)| {
+                    let mut o = Vec::new();
+                    scan(bam, c, |r| {
+                        let Some((name, (_, Some(bm), _))) = r.name().and_then(|n| best.get_key_value(&n[..])) else { return Ok(()) };
+                        let Some(ms) = rustle::bam::record_ms(r).map(i64::from).filter(|ms| !r.flags().is_supplementary() && *ms >= bm - gap) else { return Ok(()) };
+                        let ex = exons(r)?;
+                        o.push((name.clone(), (ms, id, ex[0].0, ex[ex.len() - 1].1, !r.flags().is_secondary(), ex)));
+                        Ok(())
+                    })?;
+                    Ok(o)
+                })
+                .collect()
+        });
+        let mut recs: IndexMap<Vec<u8>, Vec<Rec>> = IndexMap::new();
+        tied?.into_iter().flatten().for_each(|(q, x)| recs.entry(q).or_default().push(x));
+        // the primary (when it has the read's best ms) and its alignments at another place: other contig or start > 5 kb away
+        let mut cont: Vec<(&Vec<u8>, Vec<&Rec>)> = Vec::new();
+        for (q, v) in &recs {
+            let Some(p) = v.iter().position(|r| r.4).filter(|&p| v[p].0 >= best[q].1.unwrap()) else { continue };
+            let riv: Vec<&Rec> = v.iter().enumerate().filter(|(i, r)| *i != p && (r.1 != v[p].1 || (r.2 - v[p].2).abs() > 5000)).map(|x| x.1).collect();
+            if !riv.is_empty() {
+                cont.push((q, std::iter::once(&v[p]).chain(riv).collect()));
+            }
+        }
+        let mut jobs: std::collections::BTreeMap<usize, Vec<((usize, usize), &Vec<(i64, i64)>)>> = Default::default();
+        for (qi, (_, cs)) in cont.iter().enumerate() {
+            cs.iter().enumerate().for_each(|(i, c)| jobs.entry(c.1).or_default().push(((qi, i), &c.5)));
+        }
+        // pass 2: the clear primaries on the contigs with candidates
+        let counts: Result<Vec<Vec<((usize, usize), usize)>>> = pool.install(|| {
+            jobs.par_iter()
+                .map(|(id, cands)| {
+                    let mut spans: Vec<(i64, i64)> = cands.iter().map(|c| (c.1[0].0, c.1[c.1.len() - 1].1)).collect();
+                    spans.sort_unstable();
+                    let mut merged: Vec<(i64, i64)> = Vec::new();
+                    for (s, e) in spans {
+                        match merged.last_mut() {
+                            Some(m) if s <= m.1 => m.1 = m.1.max(e),
+                            _ => merged.push((s, e)),
+                        }
+                    }
+                    let mut clear = Vec::new();
+                    scan(bam, &names[*id], |r| {
+                        let fl = r.flags();
+                        if fl.is_secondary() || fl.is_supplementary() || fl.is_unmapped() || !r.name().and_then(|n| best.get(&n[..])).is_some_and(|b| b.2) {
+                            return Ok(());
+                        }
+                        let ex = exons(r)?;
+                        let (s, e) = (ex[0].0, ex[ex.len() - 1].1);
+                        let i = merged.partition_point(|m| m.1 <= s); // only reads on a candidate's span can share a base with it
+                        if merged.get(i).is_some_and(|m| m.0 < e) {
+                            clear.push(ex);
+                        }
+                        Ok(())
+                    })?;
+                    let ex: Vec<Vec<(i64, i64)>> = cands.iter().map(|c| c.1.clone()).collect();
+                    Ok(cands.iter().map(|c| c.0).zip(clear_counts(&clear, &ex)).collect())
+                })
+                .collect()
+        });
+        let ab: HashMap<(usize, usize), usize> = counts?.into_iter().flatten().collect();
+        let mut moves = IndexMap::new();
+        for (qi, (q, cs)) in cont.iter().enumerate() {
+            let n: Vec<usize> = (0..cs.len()).map(|i| ab[&(qi, i)]).collect();
+            if n[0] != 0 || n[1..].iter().all(|x| *x == 0) {
+                continue; // only "clear reads at another place only" moves a read
+            }
+            let i = choose(&cs.iter().zip(&n).map(|(c, k)| (c.4, c.0, *k)).collect::<Vec<_>>());
+            if i != 0 {
+                moves.insert((*q).clone(), (cs[i].1, cs[i].2, cs[i].3, n[i]));
+            }
+        }
+        Ok(moves)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn seed_rule(bam: &str, tab: &str, out: &str, mode: &str, mapq: i32, gap: i64, ratio: f64, threads: usize, re_pick: bool) -> Result<()> {
+        ensure!(mode == "strict" || mode == "two", "seed-rule: --mode must be strict or two");
+        ensure!(!re_pick || mode == "strict", "seedrule_bam: --repick needs --mode strict");
+        let two = mode == "two";
+        // read -> (best AS, best ms when the read has a second place within `gap` of it, no other alignment within 10 ms)
+        let mut best: Best = HashMap::new();
+        let text = std::fs::read_to_string(tab).with_context(|| format!("read {tab}"))?;
+        for l in text.lines() {
+            if l.starts_with('#') {
+                same_bam(l, tab, bam)?;
+                continue;
+            }
+            let f: Vec<&str> = l.splitn(10, '\t').collect();
+            ensure!(f.len() > 7, "{tab}: short line {l}");
+            best.insert(f[0].as_bytes().to_vec(), (int(f[1])?, tie_ms(&f, gap)?, f[3] == "1" || int(f[7])? < int(f[6])? - 10));
+        }
+        let (header, mut moves) = (rustle::bam::open_bam(bam, 1)?.read_header()?, IndexMap::new());
+        let names: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
+        if re_pick {
+            moves = repick(bam, &best, gap, threads)?;
+            let mut rows: Vec<(&Vec<u8>, &Move)> = moves.iter().collect();
+            rows.sort();
+            let mut w = std::io::BufWriter::new(std::fs::File::create(format!("{out}.repick.tsv.tmp"))?);
+            writeln!(w, "read\tcontig\tstart\tend\tclear_reads")?;
+            for (q, (c, s, e, k)) in rows {
+                writeln!(w, "{}\t{}\t{s}\t{e}\t{k}", String::from_utf8_lossy(q), names[*c])?;
+            }
+            w.flush()?;
+            std::fs::rename(format!("{out}.repick.tsv.tmp"), format!("{out}.repick.tsv"))?;
+        }
+        let lens: Vec<usize> = header.reference_sequences().values().map(|s| usize::from(s.length())).collect();
+        let n = per_contig(bam, out, threads, |c, id, put| {
+            let seed = |r: &noodles_bam::Record| {
+                let strong = !r.flags().is_secondary() && r.mapping_quality().map_or(255, |q| u8::from(q) as i32) > mapq;
+                strong || r.name().and_then(|n| best.get(&n[..]).and_then(|b| b.1)).zip(rustle::bam::record_ms(r)).is_some_and(|(b, ms)| ms as i64 >= b - gap)
+            };
+            // --mode two, pass 1: where a seed lies, and the seeds' introns
+            let (mut d, mut own) = (vec![0i32; if two { lens[id] + 2 } else { 0 }], HashSet::new());
+            if two {
+                scan(bam, c, |r| {
+                    if seed(r) {
+                        let (bl, jn) = parts(r)?;
+                        for (x, y) in bl {
+                            d[x as usize] += 1;
+                            d[y as usize] -= 1;
+                        }
+                        own.extend(jn);
+                    }
+                    Ok(())
+                })?;
+            }
+            let runs = Runs::from_depth(&mut d, 1);
+            drop(d);
+            let (mut n, mut done) = ([0u64; 3], HashSet::new()); // seeds, support, dropped
+            scan(bam, c, |r| {
+                if let Some((q, m)) = r.name().and_then(|q| moves.get_key_value(&q[..])).filter(|_| !r.flags().is_supplementary()) {
+                    // --repick: the re-placed read keeps one alignment, as its primary
+                    let ex = exons(r)?;
+                    if ex.is_empty() || (id, ex[0].0, ex[ex.len() - 1].1) != (m.0, m.1, m.2) || !done.insert(q) {
+                        n[2] += 1;
+                        return Ok(());
+                    }
+                    n[0] += 1;
+                    return put(r, true);
+                }
+                if seed(r) {
+                    n[0] += 1;
+                } else if two && {
+                    let near = || r.name().and_then(|q| best.get(&q[..])).zip(rustle::bam::record_as(r)).is_some_and(|(b, a)| a as f64 >= ratio * b.0 as f64);
+                    let (bl, jn) = parts(r)?;
+                    (!r.flags().is_secondary() || near()) && bl.iter().map(|x| runs.within(x.0, x.1)).sum::<i64>() >= 50 && jn.iter().all(|j| own.contains(j))
+                } {
+                    n[1] += 1;
+                } else {
+                    n[2] += 1;
+                    return Ok(());
+                }
+                put(r, false)
+            })?;
+            Ok(n)
+        })?;
+        let n = n.iter().fold([0u64; 3], |a, x| [a[0] + x[0], a[1] + x[1], a[2] + x[2]]);
+        let moved = if re_pick { format!(", re-placed reads {}", moves.len()) } else { String::new() };
+        println!("seedrule_bam ({mode}, MAPQ > {mapq}, ms gap {gap}, ratio {}): seeds {}, support {}, dropped {}{moved} -> {out}", super::chain_score::pyfloat(ratio), n[0], n[1], n[2]);
+        Ok(())
+    }
+
+    /// the bases of a contig that at least k records cover, as sorted runs with the bases before each run
+    pub struct Runs(Vec<(i64, i64, i64)>);
+    impl Runs {
+        pub fn from_depth(d: &mut [i32], k: i32) -> Runs {
+            let (mut v, mut acc, mut total, mut st) = (Vec::new(), 0i32, 0i64, None);
+            for (i, x) in d.iter().enumerate() {
+                acc += x;
+                match (acc >= k, st) {
+                    (true, None) => st = Some(i as i64),
+                    (false, Some(s)) => {
+                        v.push((s, i as i64, total));
+                        total += i as i64 - s;
+                        st = None;
+                    }
+                    _ => {}
+                }
+            }
+            Runs(v)
+        }
+        /// covered bases before position p
+        fn before(&self, p: i64) -> i64 {
+            let i = self.0.partition_point(|r| r.0 < p);
+            if i == 0 { 0 } else { self.0[i - 1].2 + (p.min(self.0[i - 1].1) - self.0[i - 1].0) }
+        }
+        pub fn within(&self, a: i64, b: i64) -> i64 {
+            self.before(b) - self.before(a)
+        }
+    }
+    /// (aligned blocks, introns) of a record: M / = / X stretches, and N operations
+    fn parts(r: &noodles_bam::Record) -> Result<(Vec<(i64, i64)>, Vec<(i64, i64)>)> {
+        let Some(st) = r.alignment_start() else { return Ok((Vec::new(), Vec::new())) };
+        let (mut p, mut bl, mut jn) = (usize::from(st?) as i64 - 1, Vec::new(), Vec::new());
+        for op in r.cigar().iter() {
+            let op = op?;
+            let n = op.len() as i64;
+            match op.kind() {
+                Kind::Match | Kind::SequenceMatch | Kind::SequenceMismatch => {
+                    bl.push((p, p + n));
+                    p += n;
+                }
+                Kind::Deletion => p += n,
+                Kind::Skip => {
+                    jn.push((p, p + n));
+                    p += n;
+                }
+                _ => {}
+            }
+        }
+        Ok((bl, jn))
+    }
+
+    pub fn pool_bam(bam: &str, tab: &str, out: &str, rule: &str, threads: usize) -> Result<()> {
+        let f: Vec<&str> = rule.split(':').collect();
+        let kind = f[0];
+        let fl = |i: usize| -> Result<f64> { f.get(i).ok_or_else(|| anyhow::anyhow!("pool-bam: --rule {rule}: too few fields"))?.parse::<f64>().with_context(|| format!("--rule {rule}")) };
+        let placed = matches!(kind, "anchor" | "janchor" | "own" | "ownties"); // rules that look at where the sample's own primaries lie
+        ensure!(placed || matches!(kind, "as" | "ms" | "msgap" | "asintron"), "pool-bam: unknown rule {rule}");
+        // S:R:K[:Q[:GAP]] of the placed rules; R (or N) of as / ms / msgap; R:G:P of asintron
+        let (mut by_as, mut ratio, mut k, mut min_mapq, mut tiegap) = (kind == "as", 0.0, 1i32, 1i64, 0i64);
+        if placed {
+            ensure!((4..=6).contains(&f.len()) && (kind == "ownties" || f.len() < 6), "pool-bam: --rule {rule}: expected {kind}:S:R:K[:Q]");
+            by_as = match f[1] { "as" => true, "ms" => false, _ => bail!("pool-bam: --rule {rule}: the score must be as or ms") };
+            (ratio, k, min_mapq, tiegap) = (fl(2)?, int(f[3])? as i32, f.get(4).map_or(Ok(1), |x| int(x))?, f.get(5).map_or(Ok(0), |x| int(x))?);
+        } else {
+            ensure!(f.len() == if kind == "asintron" { 4 } else { 2 }, "pool-bam: --rule {rule}: wrong number of fields");
+            ratio = fl(1)?;
+        }
+        let (ai_gap, ai_pen) = if kind == "asintron" { (fl(2)?, fl(3)?) } else { (0.0, 0.0) };
+        let (ties, own_rule, need_own) = (kind == "ownties", matches!(kind, "own" | "ownties"), matches!(kind, "janchor" | "own" | "ownties"));
+        // pool_bam.py `load_best`: read -> (best AS, best ms); of the molecules whose one record is a primary only the first is kept
+        let num = |x: &str| x.strip_prefix('-').unwrap_or(x).bytes().all(|c| c.is_ascii_digit()).then(|| x.parse::<i64>().ok()).flatten().filter(|_| !x.trim_start_matches('-').is_empty());
+        let mut best: HashMap<Vec<u8>, (Option<i64>, Option<i64>)> = HashMap::new();
+        let mut one = false;
+        let text = std::fs::read_to_string(tab).with_context(|| format!("read {tab}"))?;
+        for l in text.lines() {
+            if l.starts_with('#') {
+                same_bam(l, tab, bam)?;
+                continue;
+            }
+            let f: Vec<&str> = l.split('\t').collect();
+            ensure!(f.len() > 1, "{tab}: short line {l}");
+            let single = f.len() > 4 && f[3] == "1" && f[4] != "NA";
+            if one && single {
+                continue;
+            }
+            one = one || (single && f.len() > 6 && num(f[6]).is_some());
+            best.insert(f[0].as_bytes().to_vec(), (num(f[1]), f.get(6).and_then(|x| num(x))));
+        }
+        ensure!(kind == "as" || best.values().any(|b| b.1.is_some()), "pool_bam: {tab} has no ms columns; --rule {rule} cannot be applied (rebuild the table with as_table)");
+        let lens: Vec<usize> = rustle::bam::open_bam(bam, 1)?.read_header()?.reference_sequences().values().map(|s| usize::from(s.length())).collect();
+        let n = per_contig(bam, out, threads, |c, id, put| {
+            // pass 1 (the placed rules): where at least k placed primaries lie, and their introns
+            let (mut d, mut own) = (vec![0i32; if placed { lens[id] + 2 } else { 0 }], HashSet::new());
+            if placed {
+                scan(bam, c, |r| {
+                    let fl = r.flags();
+                    if fl.is_secondary() || fl.is_supplementary() || (r.mapping_quality().map_or(255, |q| u8::from(q) as i64) < min_mapq) {
+                        return Ok(());
+                    }
+                    let (bl, jn) = parts(r)?;
+                    for (x, y) in bl {
+                        d[x as usize] += 1;
+                        d[y as usize] -= 1;
+                    }
+                    if need_own {
+                        own.extend(jn);
+                    }
+                    Ok(())
+                })?;
+            }
+            let runs = Runs::from_depth(&mut d, k);
+            drop(d);
+            let (mut seen, mut kept) = (0u64, 0u64);
+            scan(bam, c, |r| {
+                if !r.flags().is_secondary() {
+                    return put(r, false);
+                }
+                seen += 1;
+                let b = r.name().and_then(|n| best.get(&n[..]).copied());
+                let (a_s, ms) = (rustle::bam::record_as(r).map(i64::from), rustle::bam::record_ms(r).map(i64::from));
+                let (t, top) = (if by_as { a_s } else { ms }, b.and_then(|b| if by_as { b.0 } else { b.1 }));
+                let anchored = |r: &noodles_bam::Record| -> Result<(bool, bool)> {
+                    let (bl, jn) = parts(r)?;
+                    Ok((bl.iter().map(|x| runs.within(x.0, x.1)).sum::<i64>() >= 50, jn.iter().all(|j| own.contains(j))))
+                };
+                let drop_it = if own_rule {
+                    let tied = ties && b.and_then(|b| b.1).zip(ms).is_some_and(|(top, m)| m >= top - tiegap);
+                    match (tied, top.zip(t)) {
+                        (false, Some((top, t))) => {
+                            let (on, known) = anchored(r)?;
+                            (t as f64) < ratio * top as f64 || !on || !known
+                        }
+                        _ => false,
+                    }
+                } else if placed {
+                    // the good pool (AS >= 0.98 x best) is kept as it is; below it, the score and the place decide
+                    match b.and_then(|b| b.0).zip(a_s) {
+                        Some((b0, a)) if (a as f64) < 0.98 * b0 as f64 => {
+                            let (on, known) = anchored(r)?;
+                            !top.zip(t).is_some_and(|(top, t)| t as f64 >= ratio * top as f64) || !on || (need_own && !known)
+                        }
+                        _ => false,
+                    }
+                } else if kind == "asintron" {
+                    match b.and_then(|b| b.0).zip(a_s) {
+                        Some((b0, a)) if (a as f64) < ratio * b0 as f64 => {
+                            let introns = parts(r)?.1.len() as f64;
+                            !(b.and_then(|b| b.1).zip(ms).is_some_and(|(b1, m)| m as f64 >= b1 as f64 - ai_gap) && a as f64 >= ratio * b0 as f64 - ai_pen * introns)
+                        }
+                        _ => false,
+                    }
+                } else {
+                    top.zip(t).is_some_and(|(top, t)| if kind == "msgap" { (t as f64) < top as f64 - ratio } else { (t as f64) < ratio * top as f64 })
+                };
+                if drop_it {
+                    return Ok(());
+                }
+                kept += 1;
+                put(r, false)
+            })?;
+            Ok((seen, kept))
+        })?;
+        let (seen, kept) = n.iter().fold((0u64, 0u64), |a, x| (a.0 + x.0, a.1 + x.1));
+        println!("pool_bam ({rule}): {kept} of {seen} secondary alignments kept ({:.3}) -> {out}", kept as f64 / seen.max(1) as f64);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn ties_and_anchored_bases_follow_the_scripts() {
+            let row = |k: &'static str, ms2: &'static str| vec!["r", "100", "0", k, "c", "100", "100", ms2, "100", "0"];
+            assert_eq!(tie_ms(&row("1", "0"), 0).unwrap(), None); // one record: no tie
+            assert_eq!(choose(&[(true, 100, 0), (false, 100, 2)]), 1); // seedrule_bam.py --selftest: clear reads at the other place only
+            assert_eq!((choose(&[(true, 100, 1), (false, 100, 1)]), choose(&[(true, 100, 0), (false, 97, 2)])), (0, 0)); // equal: the primary stays; 3 ms behind: 2.5 x e^-3 < 0.5
+            assert_eq!(clear_counts(&[vec![(8810, 8910)], vec![(8820, 8920)], vec![(100, 200), (60_000, 60_100)]], &[vec![(1000, 1100)], vec![(8800, 8900)], vec![(150, 160), (300, 400)]]), [0, 2, 1]);
+            assert_eq!(tie_ms(&row("2", "100"), 0).unwrap(), Some(100)); // exact tie
+            assert_eq!((tie_ms(&row("2", "98"), 0).unwrap(), tie_ms(&row("2", "98"), 2).unwrap()), (None, Some(100))); // within the gap only
+            // depth: [10, 30) twice, [20, 50) once -> at least 2 on [10, 30), at least 1 on [10, 50)
+            let depth = || {
+                let mut d = vec![0i32; 62];
+                for (x, y) in [(10, 30), (10, 30), (20, 50)] {
+                    d[x] += 1;
+                    d[y] -= 1;
+                }
+                d
+            };
+            let (two, one) = (Runs::from_depth(&mut depth(), 2), Runs::from_depth(&mut depth(), 1));
+            assert_eq!((two.within(0, 60), two.within(25, 40), two.within(30, 60)), (20, 5, 0));
+            assert_eq!((one.within(0, 60), one.within(5, 15), one.within(45, 55)), (40, 5, 5));
+        }
+    }
+}
+
+/// Two more rules on the final GTF in Rust (user goal 2026-12-11, register 2352): `tools/end_rescue.py` and
+/// `bench/o2_families/echo_filter.py --fragments`. Same bytes out; the scripts stay the reference (and hold the echo mode).
+mod final_rules {
+    use super::chain_score::{attr, int, is_run, tid};
+    use super::seed_pool::scan;
+    use anyhow::{anyhow, ensure, Context, Result};
+    use indexmap::IndexMap;
+    use noodles_sam::alignment::record::cigar::op::Kind;
+    use rayon::prelude::*;
+    use std::collections::{HashMap, HashSet};
+    use std::io::Write;
+
+    type Iv = (i64, i64);
+    type Chain = Vec<Iv>;
+    const INTO: i64 = 20;
+    const WIN: i64 = 10;
+    const A_READS: usize = 5;
+    const A_TIGHT: f64 = 0.8;
+    const B_READS: usize = 8;
+    const B_TIGHT: f64 = 0.9;
+    const PA_WIN: i64 = 20;
+    const PA_MIN: usize = 12;
+
+    /// (0-based start, end, introns as 0-based half-open) of a record
+    fn span(r: &noodles_bam::Record) -> Result<Option<(i64, i64, Chain)>> {
+        let Some(st) = r.alignment_start() else { return Ok(None) };
+        let st = usize::from(st?) as i64 - 1;
+        let (mut p, mut ch) = (st, Vec::new());
+        for op in r.cigar().iter() {
+            let op = op?;
+            let n = op.len() as i64;
+            match op.kind() {
+                Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += n,
+                Kind::Skip => {
+                    ch.push((p, p + n));
+                    p += n;
+                }
+                _ => {}
+            }
+        }
+        Ok(Some((st, p, ch)))
+    }
+    fn pool(threads: usize) -> Result<rayon::ThreadPool> {
+        Ok(rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?)
+    }
+
+    // ---- end_rescue.py ----
+    fn part(a: &[Iv], b: &[Iv]) -> bool {
+        a.len() <= b.len() && b.iter().position(|x| *x == a[0]).is_some_and(|i| is_run(a, b, i))
+    }
+    /// -> (bp the left end lies inside an intron of the strongest container, same for the right end, exons before, after)
+    pub fn reach(ch: &[Iv], l: i64, r: i64, containers: &[&(i64, Chain)]) -> Option<(i64, i64, usize, usize)> {
+        let k = &containers.iter().filter(|c| c.1 != ch && part(ch, &c.1)).max()?.1;
+        let i = k.iter().position(|x| *x == ch[0]).unwrap();
+        // register 2276: any intron of the container on that side, not only the nearest
+        let inl = k[..i].iter().filter(|x| x.0 < l && l < x.1).map(|x| x.1 - l).max().unwrap_or(0);
+        let inr = k[i + ch.len()..].iter().filter(|x| x.0 < r && r < x.1).map(|x| r - x.0).max().unwrap_or(0);
+        Some((inl, inr, i, k.len() - i - ch.len()))
+    }
+    /// ends = (start, end) of the exact primary reads -> the ends to emit
+    pub fn decide(rule: &str, ch: &[Iv], ends: &[Iv], containers: &[&(i64, Chain)]) -> Option<Iv> {
+        if ends.is_empty() {
+            return None;
+        }
+        let common = |side: fn(&Iv) -> i64| {
+            let mut c: IndexMap<i64, usize> = IndexMap::new();
+            ends.iter().for_each(|x| *c.entry(side(x)).or_default() += 1);
+            let top = *c.values().max().unwrap();
+            *c.iter().find(|x| *x.1 == top).unwrap().0 // the first seen of equals, as Counter.most_common(1)
+        };
+        let (l, r) = (common(|x| x.0), common(|x| x.1));
+        let tl = ends.iter().filter(|x| (x.0 - l).abs() <= WIN).count() as f64 / ends.len() as f64;
+        let tr = ends.iter().filter(|x| (x.1 - r).abs() <= WIN).count() as f64 / ends.len() as f64;
+        if rule == "ret" {
+            return (ends.len() >= B_READS && tl.min(tr) >= B_TIGHT).then_some((l, r));
+        }
+        let (inl, inr, bef, aft) = reach(ch, l, r, containers)?;
+        if ends.len() < A_READS {
+            return None;
+        }
+        let tight = (bef == 0 || tl >= A_TIGHT) && (aft == 0 || tr >= A_TIGHT);
+        (inl.max(inr) >= INTO && (bef > 0 || aft > 0) && tight).then_some((l, r))
+    }
+    /// 3' end inside the intron and A-rich genome after it
+    fn primed(fa: &rustle::genome::IndexedFasta, c: &str, strand: &str, l: i64, r: i64, inl: i64, inr: i64) -> bool {
+        let count = |a: i64, b: i64, base: u8| fa.fetch(c, a, b).unwrap_or_default().iter().filter(|x| x.to_ascii_uppercase() == base).count() >= PA_MIN;
+        (strand == "+" && inr >= INTO && count(r, r + PA_WIN, b'A')) || (strand == "-" && inl >= INTO && count((l - 1 - PA_WIN).max(0), l - 1, b'T'))
+    }
+    /// first `reads "<digits>"` of an attribute string
+    fn reads(s: &str) -> Option<i64> {
+        s.match_indices("reads \"").find_map(|(i, m)| {
+            let t = &s[i + m.len()..];
+            let n = t.bytes().take_while(u8::is_ascii_digit).count();
+            (n > 0 && t[n..].starts_with('"')).then(|| t[..n].parse().ok()).flatten()
+        })
+    }
+    type Tx = IndexMap<(String, String), Vec<Iv>>;
+    /// multi-exon transcripts (contig, id) -> sorted 1-based exons, in file order; reads per transcript
+    fn gtf(path: &str) -> Result<(Tx, HashMap<(String, String), i64>)> {
+        let text = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
+        let (mut ex, mut rd): (Tx, HashMap<_, _>) = Default::default();
+        for l in text.split_inclusive('\n') {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.len() < 9 || (f[2] != "exon" && f[2] != "transcript") {
+                continue;
+            }
+            let t = (f[0].to_string(), tid(f[8])?.to_string());
+            if f[2] == "exon" {
+                ex.entry(t).or_default().push((int(f[3])?, int(f[4])?));
+            } else {
+                rd.insert(t, reads(f[8]).unwrap_or(0));
+            }
+        }
+        ex.retain(|_, e| e.len() > 1);
+        ex.values_mut().for_each(|e| e.sort_unstable());
+        Ok((ex, rd))
+    }
+    fn chain(e: &[Iv]) -> Chain {
+        e.windows(2).map(|w| (w[0].1, w[1].0)).collect()
+    }
+    struct Drop {
+        ch: Chain,
+        rule: String,
+        reads: i64,
+        strand: String,
+        ex: Vec<Iv>,
+    }
+
+    pub fn end_rescue(base: &str, reasons: &str, bam: &str, final_gtf: &str, out: &str, threads: usize, fasta: Option<&str>) -> Result<()> {
+        let (k, rd) = gtf(base)?;
+        let mut kept: HashMap<&str, Vec<(i64, Chain)>> = HashMap::new();
+        for (t, e) in &k {
+            kept.entry(&t.0).or_default().push((rd.get(t).copied().unwrap_or(0), chain(e)));
+        }
+        let have: HashSet<(String, Chain)> = gtf(final_gtf)?.0.iter().map(|(t, e)| (t.0.clone(), chain(e))).collect();
+        let mut drops: IndexMap<String, Vec<Drop>> = IndexMap::new();
+        let mut seen: HashSet<(String, Chain)> = HashSet::new();
+        let text = std::fs::read_to_string(reasons).with_context(|| format!("read {reasons}"))?;
+        for l in text.split_inclusive('\n').skip(1) {
+            let f: Vec<&str> = l.strip_suffix('\n').unwrap_or(l).split('\t').collect();
+            ensure!(f.len() > 5, "{reasons}: short line {l}");
+            if f[5] != "ism" && f[5] != "ret" {
+                continue;
+            }
+            let ex: Vec<Iv> = f[3].split(',').map(|x| x.split_once('-').ok_or_else(|| anyhow!("{reasons}: exons {x}")).and_then(|(a, b)| Ok((int(a)?, int(b)?)))).collect::<Result<_>>()?;
+            let key = (f[1].to_string(), chain(&ex));
+            if key.1.is_empty() || seen.contains(&key) || have.contains(&key) {
+                continue;
+            }
+            seen.insert(key.clone());
+            drops.entry(key.0).or_default().push(Drop { ch: key.1, rule: f[5].to_string(), reads: int(f[4])?, strand: f[2].to_string(), ex });
+        }
+        let mut jobs: Vec<_> = drops.iter().collect();
+        jobs.sort_by_key(|x| std::cmp::Reverse(x.1.len()));
+        let none = Vec::new();
+        let work = |c: &String, drops: &Vec<Drop>| -> Result<Vec<(Vec<Iv>, usize)>> {
+            let fa = fasta.map(|p| rustle::genome::IndexedFasta::open(p).with_context(|| format!("open {p} (+ .fai)"))).transpose()?;
+            let mut ends: HashMap<&Chain, Vec<Iv>> = drops.iter().map(|d| (&d.ch, Vec::new())).collect();
+            scan(bam, c, |r| {
+                let fl = r.flags();
+                if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
+                    return Ok(());
+                }
+                if let Some((st, en, ch)) = span(r)? {
+                    let ch: Chain = ch.iter().map(|i| (i.0, i.1 + 1)).collect(); // GTF convention: (exon end, next exon start)
+                    if let Some(v) = ends.get_mut(&ch) {
+                        v.push((st + 1, en));
+                    }
+                }
+                Ok(())
+            })?;
+            let kc = kept.get(c.as_str()).unwrap_or(&none);
+            let mut by0: HashMap<Iv, Vec<&(i64, Chain)>> = HashMap::new();
+            for x in kc {
+                x.1.iter().for_each(|j| by0.entry(*j).or_default().push(x));
+            }
+            let mut o = Vec::new();
+            for (di, d) in drops.iter().enumerate() {
+                let cont = by0.get(&d.ch[0]).map_or(&[][..], |v| v);
+                let Some(se) = decide(&d.rule, &d.ch, &ends[&d.ch], cont) else { continue };
+                if let (Some(fa), "ism") = (&fa, d.rule.as_str()) {
+                    let q = reach(&d.ch, se.0, se.1, cont).unwrap();
+                    if primed(fa, c, &d.strand, se.0, se.1, q.0, q.1) {
+                        continue;
+                    }
+                }
+                let n = d.ex.len();
+                if se.0 <= d.ex[0].1 && d.ex[n - 1].0 <= se.1 {
+                    let mut ex = d.ex.clone();
+                    (ex[0].0, ex[n - 1].1) = (se.0, se.1);
+                    o.push((ex, di));
+                }
+            }
+            Ok(o)
+        };
+        let rows: Result<Vec<_>> = pool(threads)?.install(|| jobs.par_iter().map(|(c, d)| work(c, d)).collect());
+        let (mut ism, mut ret) = (0, 0);
+        let tmp = format!("{out}.tmp");
+        let mut w = std::io::BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("write {tmp}"))?);
+        for ((c, dr), (ex, di)) in jobs.iter().zip(rows?).flat_map(|(j, r)| r.into_iter().map(move |x| (*j, x))) {
+            let d = &dr[di];
+            if d.rule == "ism" { ism += 1 } else { ret += 1 }
+            let t = format!("ER_{c}_{}_{}", ex[0].0, ism + ret);
+            let at = format!("gene_id \"{t}\"; transcript_id \"{t}\"; reads \"{}\"; rescued \"ends_{}\";", d.reads, d.rule);
+            writeln!(w, "{c}\tRustle\ttranscript\t{}\t{}\t.\t{}\t.\t{at}", ex[0].0, ex[ex.len() - 1].1, d.strand)?;
+            for (x, y) in &ex {
+                writeln!(w, "{c}\tRustle\texon\t{x}\t{y}\t.\t{}\t.\t{at}", d.strand)?;
+            }
+        }
+        w.flush()?;
+        std::fs::rename(&tmp, out)?;
+        println!("{ism} sub-chain and {ret} retained-intron drops kept by their read ends");
+        Ok(())
+    }
+
+    // ---- echo_filter.py --fragments ----
+    type Key = (String, Chain);
+    /// t: id -> (contig, chain); pc: preferring primaries with exactly this chain; tied: tied reads of the chain
+    /// -> id -> (container, tied reads): a chain that is a contiguous part of a longer one that >= minpref primaries prefer
+    pub fn fragments(t: &IndexMap<String, Key>, pc: &HashMap<Key, u64>, tied: &HashMap<Key, usize>, minpref: u64) -> IndexMap<String, (String, usize)> {
+        let mut has: HashMap<(&str, Iv), Vec<&str>> = HashMap::new();
+        for (id, k) in t {
+            if pc.get(k).copied().unwrap_or(0) >= minpref {
+                k.1.iter().for_each(|i| has.entry((&k.0, *i)).or_default().push(id));
+            }
+        }
+        let mut out = IndexMap::new();
+        for (id, k) in t {
+            let n = tied.get(k).copied().unwrap_or(0);
+            if k.1.is_empty() || pc.get(k).copied().unwrap_or(0) > 0 || n == 0 {
+                continue;
+            }
+            for u in has.get(&(k.0.as_str(), k.1[0])).map_or(&[][..], |v| v) {
+                let cu = &t[*u].1;
+                if cu.len() > k.1.len() && is_run(&k.1, cu, cu.iter().position(|i| *i == k.1[0]).unwrap()) {
+                    out.insert(id.clone(), (u.to_string(), n));
+                    break;
+                }
+            }
+        }
+        out
+    }
+
+    /// t: id -> (contig, chain, start, end); pref: preferring primaries of the chain's gene; tied: names of the chain's tied reads
+    /// -> id -> (partner, shared tied reads, tied reads): no read prefers its gene and at least `share` of its tied reads are
+    /// tied reads of ONE transcript at another place whose gene at least `minpref` reads prefer.
+    /// Equal partners: the first in file order (the script takes Python's set order there, which changes between runs).
+    pub fn echoes(t: &IndexMap<String, (Key, i64, i64)>, pref: &HashMap<Key, u64>, tied: &HashMap<Key, HashSet<Vec<u8>>>, minpref: u64, share: f64) -> IndexMap<String, (String, usize, usize)> {
+        let mut strong: HashMap<&[u8], Vec<usize>> = HashMap::new();
+        for (x, (k, _, _)) in t.values().enumerate() {
+            if !k.1.is_empty() && pref.get(k).copied().unwrap_or(0) >= minpref {
+                tied.get(k).into_iter().flatten().for_each(|n| strong.entry(n).or_default().push(x));
+            }
+        }
+        let mut out = IndexMap::new();
+        for (id, (k, a, b)) in t {
+            let Some(names) = tied.get(k).filter(|n| !n.is_empty() && !k.1.is_empty() && pref.get(k).copied().unwrap_or(0) == 0) else { continue };
+            let mut cnt: std::collections::BTreeMap<usize, usize> = Default::default();
+            for u in names.iter().flat_map(|n| strong.get(&n[..]).into_iter().flatten()) {
+                let (ku, ua, ub) = &t[*u];
+                if ku.0 != k.0 || ub <= a || b <= ua {
+                    *cnt.entry(*u).or_default() += 1;
+                }
+            }
+            let Some(top) = cnt.values().max().copied() else { continue };
+            if top as f64 >= share * names.len() as f64 {
+                let u = cnt.iter().find(|x| *x.1 == top).unwrap().0;
+                out.insert(id.clone(), (t.get_index(*u).unwrap().0.clone(), top, names.len()));
+            }
+        }
+        out
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn echo_filter(gtf: &str, bam: &str, tab: &str, out: &str, gap: i64, minpref: u64, share: f64, threads: usize, frag: bool) -> Result<()> {
+        let text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
+        let mut ex: IndexMap<&str, (Vec<Iv>, &str, &str)> = IndexMap::new();
+        for l in text.split_inclusive('\n') {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.len() > 8 && f[2] == "exon" {
+                let g = attr(f[8], "gene_id", false).ok_or_else(|| anyhow!("no gene_id: {l}"))?;
+                let e = ex.entry(tid(f[8])?).or_insert((Vec::new(), "", ""));
+                e.0.push((int(f[3])? - 1, int(f[4])?));
+                (e.1, e.2) = (f[0], g);
+            }
+        }
+        let mut gene_of: Vec<&str> = Vec::new();
+        let t: IndexMap<String, (Key, i64, i64)> = ex
+            .into_iter()
+            .map(|(id, (mut e, c, g))| {
+                e.sort_unstable();
+                gene_of.push(g);
+                (id.to_string(), ((c.to_string(), chain(&e)), e[0].0, e.iter().map(|x| x.1).max().unwrap()))
+            })
+            .collect();
+        let mut want: HashMap<&str, HashSet<&Chain>> = HashMap::new();
+        let mut imap: HashMap<&str, HashMap<Iv, Vec<&str>>> = HashMap::new(); // intron -> the genes that have it
+        for ((k, _, _), g) in t.values().zip(&gene_of).filter(|x| !x.0 .0 .1.is_empty()) {
+            want.entry(&k.0).or_default().insert(&k.1);
+            for i in &k.1 {
+                let v = imap.entry(&k.0).or_default().entry(*i).or_default();
+                if !v.contains(g) {
+                    v.push(g);
+                }
+            }
+        }
+        // read -> (best ms, second ms when the read has another place)
+        let mut best: HashMap<&[u8], (i64, Option<i64>)> = HashMap::new();
+        let table = std::fs::read_to_string(tab).with_context(|| format!("read {tab}"))?;
+        for l in table.lines().filter(|l| !l.starts_with('#')) {
+            let f: Vec<&str> = l.splitn(10, '\t').collect();
+            ensure!(f.len() > 7, "{tab}: short line {l}");
+            let digits = |x: &str| !x.trim_start_matches('-').is_empty() && x.trim_start_matches('-').bytes().all(|c| c.is_ascii_digit());
+            best.insert(f[0].as_bytes(), (int(f[6])?, if f[3] != "1" && digits(f[7]) { Some(int(f[7])?) } else { None }));
+        }
+        let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+        let contigs: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).filter(|c| imap.contains_key(c.as_str())).collect();
+        type Part<'a> = (HashMap<Chain, u64>, HashMap<Chain, HashSet<Vec<u8>>>, HashMap<&'a str, u64>);
+        let work = |c: &String| -> Result<Part> {
+            let (w, im) = (&want[c.as_str()], &imap[c.as_str()]);
+            let (mut pc, mut tied, mut gp): Part = Default::default();
+            scan(bam, c, |r| {
+                let fl = r.flags();
+                let (Some(ms), false) = (rustle::bam::record_ms(r), fl.is_unmapped() || fl.is_supplementary()) else { return Ok(()) };
+                let Some((_, _, ch)) = span(r)? else { return Ok(()) };
+                let name = r.name().map(|n| n.to_vec()).unwrap_or_default();
+                match best.get(&name[..]) {
+                    Some((b, Some(s))) if *s >= b - gap => {
+                        if w.contains(&ch) && ms as i64 >= b - gap {
+                            tied.entry(ch).or_default().insert(name);
+                        }
+                    }
+                    _ if !fl.is_secondary() => {
+                        let genes: HashSet<&str> = ch.iter().flat_map(|i| im.get(i).into_iter().flatten().copied()).collect();
+                        genes.into_iter().for_each(|g| *gp.entry(g).or_default() += 1);
+                        if w.contains(&ch) {
+                            *pc.entry(ch).or_default() += 1;
+                        }
+                    }
+                    _ => {}
+                }
+                Ok(())
+            })?;
+            Ok((pc, tied, gp))
+        };
+        let parts: Result<Vec<Part>> = pool(threads)?.install(|| contigs.par_iter().map(work).collect());
+        let (mut pc, mut tied, mut gp): (HashMap<Key, u64>, HashMap<Key, HashSet<Vec<u8>>>, HashMap<&str, u64>) = Default::default();
+        for (c, (p, td, g)) in contigs.iter().zip(parts?) {
+            pc.extend(p.into_iter().map(|(k, v)| ((c.clone(), k), v)));
+            tied.extend(td.into_iter().map(|(k, v)| ((c.clone(), k), v)));
+            g.into_iter().for_each(|(g, n)| *gp.entry(g).or_default() += n);
+        }
+        // tsv rows: (transcript, partner, shared tied reads, tied reads, the partner's preferring reads)
+        let rows: Vec<(String, String, usize, usize, u64)> = if frag {
+            let keys: IndexMap<String, Key> = t.iter().map(|(id, x)| (id.clone(), x.0.clone())).collect();
+            let n: HashMap<Key, usize> = tied.iter().map(|(k, v)| (k.clone(), v.len())).collect();
+            fragments(&keys, &pc, &n, minpref).into_iter().map(|(id, (u, n))| (id, u.clone(), n, n, pc.get(&keys[&u]).copied().unwrap_or(0))).collect()
+        } else {
+            let mut pref: HashMap<Key, u64> = HashMap::new();
+            for ((k, _, _), g) in t.values().zip(&gene_of) {
+                let e = pref.entry(k.clone()).or_default();
+                *e = (*e).max(gp.get(g).copied().unwrap_or(0));
+            }
+            echoes(&t, &pref, &tied, minpref, share).into_iter().map(|(id, (u, k, n))| (id, u.clone(), k, n, pref.get(&t[&u].0).copied().unwrap_or(0))).collect()
+        };
+        let e: HashSet<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+        let tmp = format!("{out}.tmp");
+        let mut w = std::io::BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("write {tmp}"))?);
+        for l in text.split_inclusive('\n') {
+            if !attr(l, "transcript_id", false).is_some_and(|x| e.contains(x)) {
+                w.write_all(l.as_bytes())?;
+            }
+        }
+        w.flush()?;
+        std::fs::rename(&tmp, out)?;
+        let mut w = std::io::BufWriter::new(std::fs::File::create(format!("{out}.echo.tsv"))?);
+        writeln!(w, "transcript\tpartner\tshared_tied_reads\ttied_reads\tpartner_preferring_reads")?;
+        let mut sorted: Vec<_> = rows.iter().collect();
+        sorted.sort();
+        for (id, u, k, n, p) in sorted {
+            writeln!(w, "{id}\t{u}\t{k}\t{n}\t{p}")?;
+        }
+        w.flush()?;
+        println!("echo_filter (gap {gap}, min {minpref}, share {}): {} of {} transcripts are {} -> {out}", super::chain_score::pyfloat(share), rows.len(), t.len(), if frag { "tied fragments" } else { "echoes" });
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn decide_reach_and_fragments_follow_the_scripts() {
+            // end_rescue.py --selftest
+            let big = (50i64, vec![(100, 200), (300, 400), (500, 600)]);
+            let (sub, c) = (vec![(300, 400), (500, 600)], vec![&big]);
+            assert_eq!(decide("ism", &sub, &[(150, 900); 5], &c), Some((150, 900))); // 50 bp inside the container's first intron, tight
+            assert_eq!(decide("ism", &sub, &[(195, 900); 5], &c), None); // 5 bp inside: could be a truncation
+            assert_eq!(decide("ism", &sub, &[(250, 900); 5], &c), None); // starts in the container's exon
+            assert_eq!(decide("ism", &sub, &[(150, 900); 4], &c), None); // four reads
+            assert_eq!(decide("ism", &sub, &[(150, 900), (150, 900), (150, 900), (120, 900), (110, 900)], &c), None); // ragged
+            assert_eq!((decide("ret", &sub, &[(10, 900); 8], &[]), decide("ret", &sub, &[(10, 900); 7], &[])), (Some((10, 900)), None));
+            assert_eq!(reach(&sub, 150, 900, &c), Some((50, 0, 1, 0)));
+            assert_eq!(reach(&[(100, 200)], 50, 560, &c), Some((0, 60, 0, 2))); // end inside the second next intron
+            assert_eq!((reads("gene_id \"g\"; reads \"x\"; reads \"12\";"), reads("gene_id \"g\";")), (Some(12), None));
+            // echo_filter.py --selftest, the fragments part
+            let k = |v: &[Iv]| ("c".to_string(), v.to_vec());
+            let t: IndexMap<String, Key> = [("a", k(&[(10, 20)])), ("b", k(&[(110, 120)])), ("s", k(&[])), ("f", k(&[(10, 20), (40, 50)])), ("h", k(&[(40, 50)]))].into_iter().map(|(i, x)| (i.to_string(), x)).collect();
+            let tied: HashMap<Key, usize> = [(k(&[(40, 50)]), 1), (k(&[(10, 20)]), 1)].into();
+            let e = fragments(&t, &[(k(&[(10, 20), (40, 50)]), 2)].into(), &tied, 2);
+            assert_eq!(e.iter().map(|(a, b)| (a.as_str(), b.0.as_str(), b.1)).collect::<Vec<_>>(), [("a", "f", 1), ("h", "f", 1)]);
+            assert!(fragments(&t, &[(k(&[(10, 20), (40, 50)]), 2), (k(&[(40, 50)]), 1)].into(), &[(k(&[(40, 50)]), 1)].into(), 2).is_empty());
+            let te: IndexMap<String, (Key, i64, i64)> = [("a", k(&[(10, 20)]), 0, 30), ("b", k(&[(110, 120)]), 100, 130), ("d", k(&[(210, 220)]), 200, 230), ("o", k(&[(12, 20)]), 0, 30), ("s", k(&[]), 300, 400)]
+                .into_iter()
+                .map(|(i, x, a, b)| (i.to_string(), (x, a, b)))
+                .collect();
+            let names = |v: &[&str]| v.iter().map(|n| n.as_bytes().to_vec()).collect::<HashSet<_>>();
+            let tied: HashMap<Key, HashSet<Vec<u8>>> = [(k(&[(10, 20)]), names(&["r1", "r2", "r3"])), (k(&[(110, 120)]), names(&["r1", "r2", "x"])), (k(&[(210, 220)]), names(&["r1", "r2"])), (k(&[(12, 20)]), names(&["r1", "r2"]))].into();
+            let pref: HashMap<Key, u64> = [(k(&[(10, 20)]), 2), (k(&[(210, 220)]), 1)].into();
+            let e = echoes(&te, &pref, &tied, 2, 0.5); // d has its own preferring read; o overlaps a
+            assert_eq!(e.iter().map(|(a, b)| (a.as_str(), b.0.as_str(), b.1, b.2)).collect::<Vec<_>>(), [("b", "a", 2, 3)]);
+            assert!(echoes(&te, &[(k(&[(10, 20)]), 1)].into(), &tied, 2, 0.5).is_empty() && echoes(&te, &pref, &tied, 2, 0.9).is_empty());
+        }
+    }
+}
+
+/// The one-read list in Rust (user goal 2026-12-11, register 2353): `tools/one_read_loci.py` (both modes),
+/// `tools/oneread.py`, `bench/famcmp/oneread_tier.py apply` and `tools/ranked_list.py`. The scripts stay the reference
+/// (and hold `promote`, `fit` and `--tail`).
+mod one_read {
+    use super::chain_score as cs;
+    use super::chain_score::{int, is_run};
+    use super::seed_pool::scan;
+    use anyhow::{anyhow, bail, ensure, Context, Result};
+    use indexmap::IndexMap;
+    use noodles_sam::alignment::record::cigar::op::Kind;
+    use rayon::prelude::*;
+    use std::collections::{HashMap, HashSet};
+    use std::io::Write;
+
+    type Iv = (i64, i64);
+    type Chain = Vec<Iv>;
+    const MIN_ORF: usize = 900;
+    const MIN_SHARE: f64 = 0.05;
+    const MS_BAND: i64 = 10;
+
+    struct Tx<'a> {
+        chrom: &'a str,
+        strand: &'a str,
+        ex: Vec<Iv>,
+        lines: Vec<&'a str>,
+    }
+    /// `oneread.models`: id -> transcript, in file order; exons 0-based half-open, sorted
+    fn models(text: &str) -> Result<IndexMap<&str, Tx<'_>>> {
+        let mut t: IndexMap<&str, Tx> = IndexMap::new();
+        for l in text.split_inclusive('\n') {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.len() < 9 || (f[2] != "transcript" && f[2] != "exon") {
+                continue;
+            }
+            let i = f[8].find("transcript_id \"").ok_or_else(|| anyhow!("no transcript_id: {l}"))? + 15;
+            let n = f[8][i..].find('"').ok_or_else(|| anyhow!("no transcript_id: {l}"))?;
+            let x = t.entry(&f[8][i..i + n]).or_insert(Tx { chrom: f[0], strand: f[6], ex: Vec::new(), lines: Vec::new() });
+            x.lines.push(l);
+            if f[2] == "exon" {
+                x.ex.push((int(f[3])? - 1, int(f[4])?));
+            }
+        }
+        t.values_mut().for_each(|x| x.ex.sort_unstable());
+        Ok(t)
+    }
+    fn read(path: &str) -> Result<String> {
+        std::fs::read_to_string(path).with_context(|| format!("read {path}"))
+    }
+    fn chain(ex: &[Iv]) -> Chain {
+        ex.windows(2).map(|w| (w[0].1, w[1].0)).collect()
+    }
+    /// a is a contiguous part of b
+    fn run(a: &[Iv], b: &[Iv]) -> bool {
+        a.len() <= b.len() && b.iter().position(|x| *x == a[0]).is_some_and(|k| is_run(a, b, k))
+    }
+    fn stranded(s: &str) -> bool {
+        matches!(s, "" | "+" | "-" | "+-") // the scripts' `s in '+-'`
+    }
+    fn is_tx(l: &str) -> bool {
+        l.split('\t').nth(2) == Some("transcript")
+    }
+    /// the scripts' `re.sub(r'(transcript_id "[^"]+)', r'\1SUFFIX', l, 1)`
+    fn tid_suffix(l: &str, suffix: &str) -> String {
+        let (pat, mut at) = ("transcript_id \"", 0);
+        while let Some(p) = l[at..].find(pat) {
+            let a = at + p + pat.len();
+            let n = l[a..].find('"').unwrap_or(l.len() - a);
+            if n > 0 {
+                return format!("{}{suffix}{}", &l[..a + n], &l[a + n..]);
+            }
+            at += p + 1;
+        }
+        l.to_string()
+    }
+    fn pool(threads: usize) -> Result<rayon::ThreadPool> {
+        Ok(rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?)
+    }
+    fn bam_contigs(bam: &str) -> Result<Vec<String>> {
+        let h = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+        Ok(h.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect())
+    }
+    /// the intron chain of a primary record (None for another kind of record)
+    fn primary_chain(r: &noodles_bam::Record) -> Result<Option<Chain>> {
+        let fl = r.flags();
+        if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
+            return Ok(None);
+        }
+        let Some(st) = r.alignment_start() else { return Ok(None) };
+        let (mut p, mut ch) = (usize::from(st?) as i64 - 1, Vec::new());
+        for op in r.cigar().iter() {
+            let op = op?;
+            let n = op.len() as i64;
+            match op.kind() {
+                Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += n,
+                Kind::Skip => {
+                    ch.push((p, p + n));
+                    p += n;
+                }
+                _ => {}
+            }
+        }
+        Ok(Some(ch))
+    }
+    type Names = HashMap<Chain, Vec<Vec<u8>>>;
+    /// one contig: primary reads per chain for the chains that hold an intron of `want`; with `exact`, the names of the
+    /// first two primary reads that have exactly one of those chains
+    fn prim_scan(bam: &str, contig: &str, want: &HashSet<Iv>, exact: Option<&HashSet<&Chain>>) -> Result<(HashMap<Chain, u64>, Names)> {
+        let (mut prim, mut names): (HashMap<Chain, u64>, Names) = Default::default();
+        scan(bam, contig, |r| {
+            let Some(ch) = primary_chain(r)? else { return Ok(()) };
+            if ch.is_empty() || !ch.iter().any(|i| want.contains(i)) {
+                return Ok(());
+            }
+            if exact.is_some_and(|e| e.contains(&ch)) {
+                let v = names.entry(ch.clone()).or_default();
+                if v.len() < 2 {
+                    v.push(r.name().map(|n| n.to_vec()).unwrap_or_default());
+                }
+            }
+            *prim.entry(ch).or_default() += 1;
+            Ok(())
+        })?;
+        Ok((prim, names))
+    }
+    /// {read chain: reads} of the reads sharing an intron with c
+    fn others<'a>(c: &Chain, prim: &'a HashMap<Chain, u64>, has: &HashMap<Iv, Vec<&'a Chain>>) -> HashMap<&'a Chain, u64> {
+        c.iter().flat_map(|i| has.get(i).into_iter().flatten()).map(|r| (*r, prim[*r])).collect()
+    }
+    fn by_intron(prim: &HashMap<Chain, u64>) -> HashMap<Iv, Vec<&Chain>> {
+        let mut has: HashMap<Iv, Vec<&Chain>> = HashMap::new();
+        for ch in prim.keys() {
+            ch.iter().for_each(|i| has.entry(*i).or_default().push(ch));
+        }
+        has.values_mut().for_each(|v| {
+            v.sort_unstable();
+            v.dedup(); // a chain with one intron twice is still one chain
+        });
+        has
+    }
+    /// `one_read_loci.rivals`: the names with a second alignment within MS_BAND of the best ms, or whose primary is not their best record
+    fn rivals(table: &str, names: &HashSet<&[u8]>) -> Result<HashSet<Vec<u8>>> {
+        let digits = |x: &str| !x.trim_start_matches('-').is_empty() && x.trim_start_matches('-').bytes().all(|c| c.is_ascii_digit());
+        let mut out = HashSet::new();
+        for l in read(table)?.lines().filter(|l| !l.starts_with('#')) {
+            let f: Vec<&str> = l.split('\t').collect();
+            if !names.contains(f[0].as_bytes()) || f.len() < 9 || !digits(f[6]) {
+                continue;
+            }
+            let b = int(f[6])?;
+            if (digits(f[7]) && int(f[7])? >= 0 && int(f[7])? >= b - MS_BAND) || (b > 0 && (f[8] == "NA" || int(f[8])? < b)) {
+                out.insert(f[0].as_bytes().to_vec());
+            }
+        }
+        Ok(out)
+    }
+    fn write_atomic(out: &str, f: impl FnOnce(&mut std::io::BufWriter<std::fs::File>) -> Result<()>) -> Result<()> {
+        let tmp = format!("{out}.tmp");
+        let mut w = std::io::BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("write {tmp}"))?);
+        f(&mut w)?;
+        w.flush()?;
+        Ok(std::fs::rename(&tmp, out)?)
+    }
+
+    // ---- tools/one_read_loci.py clean ----
+    /// exactly one read has c, every other read's chain is a contiguous part of c, and no assembled chain holds c
+    pub fn clean_ok(c: &Chain, others: &HashMap<&Chain, u64>, base: &[&Chain]) -> bool {
+        others.get(c) == Some(&1) && others.keys().all(|r| run(r, c)) && !base.iter().any(|b| run(c, b))
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn clean(base: &str, f1: &str, bam: &str, fasta: &str, out: &str, threads: usize, min_introns: &str, table: Option<&str>) -> Result<()> {
+        let (bt, ft) = (read(base)?, read(f1)?);
+        let min: usize = min_introns.trim().parse().with_context(|| format!("MIN_INTRONS {min_introns}"))?;
+        let (mut have, mut bhas): (HashSet<(&str, Chain)>, HashMap<(&str, Iv), Vec<Chain>>) = Default::default();
+        for x in models(&bt)?.values().filter(|x| x.ex.len() > 1) {
+            let ch = chain(&x.ex);
+            if have.insert((x.chrom, ch.clone())) {
+                ch.iter().for_each(|i| bhas.entry((x.chrom, *i)).or_default().push(ch.clone()));
+            }
+        }
+        let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+        let f1m = models(&ft)?;
+        let mut cand: IndexMap<(&str, Chain), &Vec<&str>> = IndexMap::new();
+        let mut seen = 0;
+        for x in f1m.values() {
+            let k = (x.chrom, chain(&x.ex));
+            if k.1.len() < min || !stranded(x.strand) || have.contains(&k) || cand.contains_key(&k) {
+                continue;
+            }
+            seen += 1;
+            let (o, p) = super::gtf_ptc::call_fa(&fa, x.chrom, &x.ex, x.strand)?;
+            if p == 0 && o >= MIN_ORF {
+                cand.insert(k, &x.lines);
+            }
+        }
+        let mut per: HashMap<&str, (HashSet<Iv>, HashSet<&Chain>)> = HashMap::new();
+        for (c, ch) in cand.keys() {
+            let e = per.entry(c).or_default();
+            e.0.extend(ch);
+            e.1.insert(ch);
+        }
+        let contigs: Vec<String> = bam_contigs(bam)?.into_iter().filter(|c| per.contains_key(c.as_str())).collect();
+        let scans: Result<Vec<_>> = pool(threads)?.install(|| contigs.par_iter().map(|c| prim_scan(bam, c, &per[c.as_str()].0, Some(&per[c.as_str()].1))).collect());
+        let scans: HashMap<&str, _> = contigs.iter().map(String::as_str).zip(scans?).collect();
+        let has: HashMap<&str, _> = scans.iter().map(|(c, s)| (*c, by_intron(&s.0))).collect();
+        let none = Vec::new();
+        let mut ok: Vec<&(&str, Chain)> = cand
+            .keys()
+            .filter(|k| {
+                let Some((prim, _)) = scans.get(k.0) else { return false };
+                let b: Vec<&Chain> = k.1.iter().flat_map(|i| bhas.get(&(k.0, *i)).unwrap_or(&none)).collect();
+                clean_ok(&k.1, &others(&k.1, prim, &has[k.0]), &b)
+            })
+            .collect();
+        let mut nr = 0;
+        if let (Some(table), false) = (table.filter(|t| !t.is_empty()), ok.is_empty()) {
+            let lone = |k: &(&str, Chain)| scans[k.0].1.get(&k.1).map(|v| v[0].as_slice());
+            let tied = rivals(table, &ok.iter().filter_map(|k| lone(k)).collect())?;
+            nr = ok.len();
+            ok.retain(|k| lone(k).is_some_and(|n| !tied.contains(n)));
+            nr -= ok.len();
+        }
+        write_atomic(out, |w| {
+            w.write_all(bt.as_bytes())?;
+            for k in &ok {
+                for l in cand[*k] {
+                    let l = l.replace("gene_id \"", "gene_id \"R1_").replace("transcript_id \"", "transcript_id \"R1_");
+                    if is_tx(&l) {
+                        writeln!(w, "{}; one_read_chain \"clean\";", l.trim_end_matches('\n').trim_end_matches(';'))?;
+                    } else {
+                        w.write_all(l.as_bytes())?;
+                    }
+                }
+            }
+            Ok(())
+        })?;
+        println!("{} one-read chains added (no conflicting read, complete reading frame, >= {min_introns} introns) of {seen} the assembly lacks, {} with the frame; {nr} left out for a rival placement of the read", ok.len(), cand.len());
+        Ok(())
+    }
+
+    // ---- tools/one_read_loci.py (the side file) ----
+    pub fn loci(base: &str, cand: &str, bam: &str, table: &str, out: &str, threads: usize, only: &str) -> Result<()> {
+        ensure!(only.is_empty() || only == "supported", "one-read-loci: the last argument is `supported` or nothing (got {only})");
+        let (bt, ct) = (read(base)?, read(cand)?);
+        let c = models(&ct)?;
+        let mut want: HashMap<&str, HashSet<Chain>> = HashMap::new();
+        for x in c.values() {
+            want.entry(x.chrom).or_default().insert(chain(&x.ex));
+        }
+        let contigs: Vec<String> = bam_contigs(bam)?.into_iter().filter(|c| want.contains_key(c.as_str())).collect();
+        type Part = (Names, HashMap<Iv, u64>);
+        let work = |contig: &String| -> Result<Part> {
+            let w = &want[contig.as_str()];
+            let ins: HashSet<Iv> = w.iter().flatten().copied().collect();
+            let (mut names, mut n): Part = Default::default();
+            scan(bam, contig, |r| {
+                let Some(ch) = primary_chain(r)?.filter(|ch| !ch.is_empty()) else { return Ok(()) };
+                ch.iter().filter(|i| ins.contains(i)).for_each(|i| *n.entry(*i).or_default() += 1);
+                if w.contains(&ch) {
+                    let v = names.entry(ch).or_default();
+                    if v.len() < 2 {
+                        v.push(r.name().map(|n| n.to_vec()).unwrap_or_default());
+                    }
+                }
+                Ok(())
+            })?;
+            Ok((names, n))
+        };
+        let parts: Result<Vec<Part>> = pool(threads)?.install(|| contigs.par_iter().map(work).collect());
+        let parts: HashMap<&str, Part> = contigs.iter().map(String::as_str).zip(parts?).collect();
+        let reads = |x: &Tx| parts.get(x.chrom).and_then(|p| p.0.get(&chain(&x.ex)));
+        let lone: HashSet<&[u8]> = parts.values().flat_map(|p| p.0.values()).filter(|v| v.len() == 1).map(|v| v[0].as_slice()).collect();
+        let tied = rivals(table, &lone)?;
+        let supported = |x: &Tx| chain(&x.ex).iter().all(|i| parts.get(x.chrom).and_then(|p| p.1.get(i)).copied().unwrap_or(0) >= 2);
+        let mut keep: Vec<(&Tx, bool)> = c.values().filter(|x| reads(x).is_some_and(|r| r.len() == 1 && !tied.contains(&r[0]))).map(|x| (x, supported(x))).collect();
+        let n_sup = keep.iter().filter(|k| k.1).count();
+        if !only.is_empty() {
+            keep.retain(|k| k.1);
+        }
+        write_atomic(out, |w| {
+            w.write_all(bt.as_bytes())?;
+            for (x, sup) in &keep {
+                for l in &x.lines {
+                    if is_tx(l) {
+                        writeln!(w, "{}; one_read_locus \"{}\";", l.trim_end_matches('\n').trim_end_matches(';'), if *sup { "supported" } else { "1" })?;
+                    } else {
+                        w.write_all(l.as_bytes())?;
+                    }
+                }
+            }
+            Ok(())
+        })?;
+        println!("{} of {} one-read candidates kept as loci, {n_sup} with every intron in another read (lone read {}, of them with a rival within {MS_BAND} ms {})", keep.len(), c.len(), lone.len(), tied.len());
+        Ok(())
+    }
+
+    // ---- tools/oneread.py ----
+    /// others = {read chain: reads} for the reads sharing an intron with c -> c passes the read tests
+    pub fn junction_ok(c: &Chain, others: &HashMap<&Chain, u64>) -> bool {
+        if others.get(c) != Some(&1) || others.keys().any(|r| *r != c && !run(r, c) && run(c, r)) {
+            return false; // not exactly one full read, or a longer read contains it
+        }
+        c.iter().all(|i| {
+            let on: Vec<_> = others.iter().filter(|(r, _)| r.contains(i)).collect();
+            let tot: u64 = on.iter().map(|x| x.1).sum();
+            let agree: u64 = on.iter().filter(|(r, _)| **r == c || run(r, c)).map(|x| x.1).sum();
+            tot >= 2 && agree as f64 / tot as f64 > MIN_SHARE
+        })
+    }
+    pub fn admit(default: &str, floor1: &str, bam: &str, fasta: &str, out: &str) -> Result<()> {
+        let (dt, ft) = (read(default)?, read(floor1)?);
+        let have: HashSet<(&str, Chain)> = models(&dt)?.values().filter(|x| x.ex.len() > 1).map(|x| (x.chrom, chain(&x.ex))).collect();
+        let f1m = models(&ft)?;
+        let mut cand: IndexMap<(&str, Chain), &Tx> = IndexMap::new();
+        for x in f1m.values() {
+            let k = (x.chrom, chain(&x.ex));
+            if x.ex.len() > 1 && stranded(x.strand) && !have.contains(&k) && !cand.contains_key(&k) {
+                cand.insert(k, x);
+            }
+        }
+        let mut want: HashMap<&str, HashSet<Iv>> = HashMap::new();
+        for (c, ch) in cand.keys() {
+            want.entry(c).or_default().extend(ch);
+        }
+        let contigs: Vec<String> = bam_contigs(bam)?.into_iter().filter(|c| want.contains_key(c.as_str())).collect();
+        let scans: Result<Vec<_>> = pool(16)?.install(|| contigs.par_iter().map(|c| prim_scan(bam, c, &want[c.as_str()], None)).collect());
+        let scans: HashMap<&str, _> = contigs.iter().map(String::as_str).zip(scans?).collect();
+        let has: HashMap<&str, _> = scans.iter().map(|(c, s)| (*c, by_intron(&s.0))).collect();
+        let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+        let mut n = 0;
+        let mut w = std::io::BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+        for ((c, ch), x) in &cand {
+            let Some((prim, _)) = scans.get(c) else { continue };
+            if prim.get(ch) != Some(&1) || !junction_ok(ch, &others(ch, prim, &has[c])) {
+                continue;
+            }
+            let (o, p) = super::gtf_ptc::call_fa(&fa, c, &x.ex, x.strand)?;
+            if p != 0 || o < MIN_ORF {
+                continue;
+            }
+            n += 1;
+            for l in &x.lines {
+                // the 1-read run reuses ids of other default transcripts
+                let l = tid_suffix(l, ".oneread");
+                if is_tx(&l) {
+                    let body = l.trim_end_matches('\n').trim_end();
+                    writeln!(w, "{body}{} oneread \"1\";", if l.trim_end().ends_with(';') { "" } else { ";" })?;
+                } else {
+                    w.write_all(l.as_bytes())?;
+                }
+            }
+        }
+        w.flush()?;
+        println!("{n} one-read chains admitted of {} chains the default lacks", cand.len());
+        Ok(())
+    }
+
+    // ---- bench/famcmp/oneread_tier.py apply ----
+    /// numpy's pairwise sum of a contiguous float64 array
+    pub fn psum(a: &[f64]) -> f64 {
+        let n = a.len();
+        if n < 8 {
+            return a.iter().fold(0.0, |s, x| s + x);
+        }
+        if n <= 128 {
+            let mut r = [a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
+            let m = n - n % 8;
+            for i in (8..m).step_by(8) {
+                for j in 0..8 {
+                    r[j] += a[i + j];
+                }
+            }
+            let mut s = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+            for x in &a[m..] {
+                s += x;
+            }
+            return s;
+        }
+        let mut h = n / 2;
+        h -= h % 8;
+        psum(&a[..h]) + psum(&a[h..])
+    }
+    /// (x - mean) / (standard deviation, 1 when it is 0), as numpy computes them
+    fn standardise(x: &[f64]) -> Vec<f64> {
+        let n = x.len() as f64;
+        let mean = psum(x) / n;
+        let d: Vec<f64> = x.iter().map(|v| v - mean).collect();
+        let sd = (psum(&d.iter().map(|v| v * v).collect::<Vec<_>>()) / n).sqrt();
+        d.iter().map(|v| v / if sd == 0.0 { 1.0 } else { sd }).collect()
+    }
+    /// numpy.quantile(x, [0.1 .. 0.9]) (method linear)
+    pub fn deciles(x: &[f64]) -> Vec<f64> {
+        let mut s = x.to_vec();
+        s.sort_by(|a, b| a.total_cmp(b));
+        (0..9)
+            .map(|i| {
+                let v = (s.len() - 1) as f64 * (0.1 + i as f64 * 0.1);
+                let (a, b, t) = (s[v.floor() as usize], s[(v.floor() as usize + 1).min(s.len() - 1)], v - v.floor());
+                if t >= 0.5 { b - (b - a) * (1.0 - t) } else { a + (b - a) * t }
+            })
+            .collect()
+    }
+    pub fn rank(model_p: &str, default: &str, floor1: &str, bam: &str, fasta: &str, out: &str, threads: usize) -> Result<()> {
+        let j = cs::json(&std::fs::read(model_p).with_context(|| format!("read {model_p}"))?, &mut 0)?;
+        let (Some(cs::J::Arr(names)), Some(w)) = (j.get("names"), j.get("w")) else { bail!("{model_p}: no names / w") };
+        let (names, w): (Vec<&str>, Vec<f64>) = (names.iter().map(|x| if let cs::J::Str(s) = x { Ok(s.as_str()) } else { bail!("{model_p}: names") }).collect::<Result<_>>()?, w.nums()?);
+        ensure!(w.len() == names.len() * 10 + 3, "feature set differs from the model");
+        let have: HashSet<(String, Chain)> = cs::load(default)?.into_keys().collect();
+        let rows = cs::features(floor1, bam, fasta, threads)?;
+        let one: Vec<&cs::Row> = rows.iter().filter(|r| r.f["reads"] == 1.0).collect();
+        if one.is_empty() {
+            std::fs::File::create(out)?;
+            println!("0 one-read chains");
+            return Ok(());
+        }
+        // design as chain score r1769: each column standardised over the sample's one-read chains, nine decile indicators + the column
+        let mut z = vec![0.0; one.len()];
+        let mut k = 0;
+        for name in &names {
+            let x = standardise(&one.iter().map(|r| cs::raw(name, r)).collect::<Result<Vec<_>>>()?);
+            for t in deciles(&x) {
+                z.iter_mut().zip(&x).for_each(|(z, v)| *z += (*v > t) as u8 as f64 * w[k]);
+                k += 1;
+            }
+            z.iter_mut().zip(&x).for_each(|(z, v)| *z += v * w[k]);
+            k += 1;
+        }
+        let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+        let ex: Vec<(f64, i64)> = one.iter().map(|r| cs::extras(&fa, r)).collect();
+        let mi = standardise(&ex.iter().map(|e| (e.1 as f64).ln()).collect::<Vec<_>>());
+        let mut score: HashMap<(&str, &Chain), f64> = HashMap::new();
+        for (i, r) in one.iter().enumerate() {
+            let z = z[i] + ex[i].0.min(2.0) * w[k] + mi[i] * w[k + 1] + w[k + 2];
+            if !have.contains(&(r.chrom.clone(), r.chain.clone())) {
+                score.insert((&r.chrom, &r.chain), 1.0 / (1.0 + (-z.clamp(-30.0, 30.0)).exp()));
+            }
+        }
+        // one model per chain: the first in file order with reads "1"
+        let ft = read(floor1)?;
+        let mut tx: IndexMap<(&str, &str), (Vec<Iv>, Vec<&str>)> = IndexMap::new();
+        for l in ft.split_inclusive('\n') {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.len() < 9 || (f[2] != "transcript" && f[2] != "exon") {
+                continue;
+            }
+            let t = tx.entry((f[0], cs::tid(f[8])?)).or_default();
+            t.1.push(l);
+            if f[2] == "exon" {
+                t.0.push((int(f[3])? - 1, int(f[4])?));
+            }
+        }
+        let mut best: IndexMap<(&str, Chain), (f64, &Vec<&str>)> = IndexMap::new();
+        for ((c, _), (e, lines)) in tx.iter_mut() {
+            e.sort_unstable();
+            let ch = chain(e);
+            if let (Some(s), true) = (score.get(&(*c, &ch)).copied(), lines[0].contains(" reads \"1\";")) {
+                best.entry((c, ch)).or_insert((s, lines));
+            }
+        }
+        let mut order: Vec<&(f64, &Vec<&str>)> = best.values().collect();
+        order.sort_by(|a, b| b.0.total_cmp(&a.0)); // stable: equal scores keep the file's order
+        let mut wr = std::io::BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+        for (rank, (s, lines)) in order.iter().enumerate() {
+            for l in lines.iter() {
+                let l = tid_suffix(l, ".oneread");
+                if is_tx(&l) {
+                    writeln!(wr, "{}; oneread_score \"{s:.4}\"; oneread_rank \"{}\";", l.trim_end().trim_end_matches(';'), rank + 1)?;
+                } else {
+                    wr.write_all(l.as_bytes())?;
+                }
+            }
+        }
+        wr.flush()?;
+        println!("{} one-read chains the default lacks, ranked (model {})", best.len(), std::path::Path::new(model_p).file_name().map(|x| x.to_string_lossy()).unwrap_or_default());
+        Ok(())
+    }
+
+    /// Python's repr of a float (json.dump)
+    pub fn pyrepr(x: f64) -> String {
+        let s = format!("{x:?}");
+        match s.split_once('e') {
+            Some((m, e)) => format!("{m}e{}{:02}", if e.starts_with('-') { '-' } else { '+' }, e.trim_start_matches('-').parse::<u32>().unwrap()),
+            None => s,
+        }
+    }
+    /// a x = b by elimination with partial pivoting (numpy.linalg.solve is LAPACK's: the same method, not the same order of additions)
+    pub fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Result<Vec<f64>> {
+        let n = b.len();
+        for k in 0..n {
+            let p = (k..n).fold(k, |p, i| if a[i][k].abs() > a[p][k].abs() { i } else { p });
+            ensure!(a[p][k] != 0.0, "one-read-fit: singular system");
+            a.swap(k, p);
+            b.swap(k, p);
+            for i in k + 1..n {
+                let f = a[i][k] / a[k][k];
+                if f != 0.0 {
+                    let (top, rest) = a.split_at_mut(i);
+                    rest[0][k..].iter_mut().zip(&top[k][k..]).for_each(|(x, y)| *x -= f * y);
+                    b[i] -= f * b[k];
+                }
+            }
+        }
+        for k in (0..n).rev() {
+            b[k] = (b[k] - (k + 1..n).map(|j| a[k][j] * b[j]).sum::<f64>()) / a[k][k];
+        }
+        Ok(b)
+    }
+    const FIT_NAMES: [&str; 23] = ["a_rich", "de", "end3_conc", "end5_conc", "full0", "l_cont3", "l_cont5", "l_full", "l_length", "l_locus_chains", "l_locus_frac", "l_min_isup", "l_min_isup_rel", "l_n_introns", "l_partial", "l_reads", "mq0_share", "pas", "r_cont3", "r_cont5", "r_partial", "retention", "wobble"];
+    /// `oneread_tier.py fit`: the pooled logistic fit (40 Newton steps, ridge 1e-3) on the one-read chains of labelled feature
+    /// tables (columns of chain_rules_feat.py + noncanon, min_intron, y), each table's design standardised within the table
+    pub fn fit(model: &str, tables: &[String]) -> Result<()> {
+        use rayon::prelude::*;
+        ensure!(!tables.is_empty(), "one-read-fit MODEL.json FEAT.tsv ...");
+        let (mut x, mut y): (Vec<Vec<f64>>, Vec<f64>) = Default::default();
+        for p in tables {
+            let text = read(p)?;
+            let mut lines = text.lines();
+            let cols: Vec<&'static str> = lines.next().unwrap_or("").split('\t').map(|c| &*Box::leak(c.to_string().into_boxed_str())).collect(); // a few names per table, kept for the run
+            let mut rows: Vec<cs::Row> = Vec::new();
+            for l in lines {
+                let mut f: HashMap<&'static str, f64> = HashMap::new();
+                for (c, v) in cols.iter().zip(l.split('\t')).filter(|x| !matches!(*x.0, "chrom" | "strand" | "key")) {
+                    f.insert(c, v.parse().with_context(|| format!("{p}: {c} = {v}"))?);
+                }
+                ensure!(["reads", "default_reads", "noncanon", "min_intron", "y"].iter().all(|k| f.contains_key(k)), "{p}: not a labelled feature table");
+                if f["reads"] == 1.0 {
+                    f.insert("reads", f["default_reads"]); // the script's design reads `default_reads` there
+                    rows.push(cs::Row { chrom: String::new(), strand: String::new(), chain: Vec::new(), f });
+                }
+            }
+            ensure!(!rows.is_empty(), "{p}: no one-read chain");
+            let mut d = vec![Vec::with_capacity(233); rows.len()];
+            for name in FIT_NAMES {
+                let v = standardise(&rows.iter().map(|r| cs::raw(name, r)).collect::<Result<Vec<_>>>()?);
+                for t in deciles(&v) {
+                    d.iter_mut().zip(&v).for_each(|(d, v)| d.push((*v > t) as u8 as f64));
+                }
+                d.iter_mut().zip(&v).for_each(|(d, v)| d.push(*v));
+            }
+            let mi = standardise(&rows.iter().map(|r| r.f["min_intron"].ln()).collect::<Vec<_>>());
+            for ((d, r), mi) in d.iter_mut().zip(&rows).zip(mi) {
+                d.extend([r.f["noncanon"].min(2.0), mi, 1.0]);
+            }
+            y.extend(rows.iter().map(|r| r.f["y"]));
+            x.extend(d);
+        }
+        let k = x[0].len();
+        let mut w = vec![0.0; k];
+        for _ in 0..40 {
+            let p: Vec<f64> = x.iter().map(|r| 1.0 / (1.0 + (-r.iter().zip(&w).map(|(a, b)| a * b).sum::<f64>().clamp(-30.0, 30.0)).exp())).collect();
+            // fixed blocks summed in order: the same result with any number of threads
+            let blocks: Vec<(Vec<f64>, Vec<f64>)> = (0..x.len())
+                .collect::<Vec<_>>()
+                .par_chunks(2048)
+                .map(|ids| {
+                    let (mut h, mut g) = (vec![0.0; k * k], vec![0.0; k]);
+                    for &i in ids {
+                        let (r, s) = (&x[i], p[i] * (1.0 - p[i]));
+                        for a in 0..k {
+                            g[a] += r[a] * (y[i] - p[i]);
+                            let ra = r[a] * s;
+                            if ra != 0.0 {
+                                h[a * k + a..(a + 1) * k].iter_mut().zip(&r[a..]).for_each(|(h, rb)| *h += ra * rb);
+                            }
+                        }
+                    }
+                    (h, g)
+                })
+                .collect();
+            let (mut h, mut g) = (vec![vec![0.0; k]; k], vec![0.0; k]);
+            for (bh, bg) in blocks {
+                for a in 0..k {
+                    g[a] += bg[a];
+                    for b in a..k {
+                        h[a][b] += bh[a * k + b];
+                    }
+                }
+            }
+            for a in 0..k {
+                for b in 0..a {
+                    h[a][b] = h[b][a];
+                }
+                h[a][a] += 1e-3;
+                g[a] -= 1e-3 * w[a];
+            }
+            w.iter_mut().zip(solve(h, g)?).for_each(|(w, s)| *w += s);
+        }
+        let list = |v: Vec<String>| format!("[\n{}\n ]", v.iter().map(|x| format!("  {x}")).collect::<Vec<_>>().join(",\n"));
+        let base = |p: &String| format!("\"{}\"", std::path::Path::new(p).file_name().map(|x| x.to_string_lossy()).unwrap_or_default());
+        let js = format!("{{\n \"names\": {},\n \"w\": {},\n \"fit\": {}\n}}", list(FIT_NAMES.iter().map(|n| format!("\"{n}\"")).collect()), list(w.iter().map(|x| pyrepr(*x)).collect()), list(tables.iter().map(base).collect()));
+        std::fs::write(model, js).with_context(|| format!("write {model}"))?;
+        println!("{} one-read chains, {} correct, {} weights", y.len(), y.iter().sum::<f64>() as i64, w.len());
+        Ok(())
+    }
+
+    /// `oneread_tier.py promote`: the models of RANKED in the best 20% of the ranking whose exact intron chain a primary
+    /// alignment of a partner library has; chains of STRICT are left out
+    pub fn promote(ranked: &str, strict: &str, out: &str, bams: &[String]) -> Result<()> {
+        let skip: HashSet<(String, Chain)> = cs::load(strict)?.into_keys().collect();
+        let rt = read(ranked)?;
+        let mut t: IndexMap<&str, (&str, Vec<Iv>, Vec<&str>, i64)> = IndexMap::new();
+        for l in rt.split_inclusive('\n') {
+            let f: Vec<&str> = l.split('\t').collect();
+            ensure!(f.len() > 8, "{ranked}: short line {l}");
+            let x = t.entry(cs::tid(f[8])?).or_insert((f[0], Vec::new(), Vec::new(), 0));
+            x.2.push(l);
+            if f[2] == "exon" {
+                x.1.push((int(f[3])? - 1, int(f[4])?));
+            } else {
+                let r = cs::attr(f[8], "oneread_rank", false).filter(|r| r.bytes().all(|c| c.is_ascii_digit())).ok_or_else(|| anyhow!("no oneread_rank: {l}"))?;
+                x.3 = int(r)?;
+            }
+        }
+        let top = 0.2 * t.len() as f64;
+        let mut cand: IndexMap<(&str, Chain), &Vec<&str>> = IndexMap::new();
+        for (c, e, lines, rank) in t.values_mut() {
+            e.sort_unstable();
+            let k = (*c, chain(e));
+            ensure!(!k.1.is_empty(), "{ranked}: a single-exon model");
+            if *rank as f64 <= top && !skip.contains(&(k.0.to_string(), k.1.clone())) {
+                cand.insert(k, lines);
+            }
+        }
+        let mut per: HashMap<&str, HashSet<&Chain>> = HashMap::new();
+        cand.keys().for_each(|(c, ch)| drop(per.entry(c).or_default().insert(ch)));
+        let mut seen: HashSet<(&str, &Chain)> = HashSet::new();
+        for b in bams {
+            let contigs: Vec<String> = bam_contigs(b)?.into_iter().filter(|c| per.contains_key(c.as_str())).collect();
+            let found: Result<Vec<Vec<&Chain>>> = pool(8)?.install(|| {
+                contigs
+                    .par_iter()
+                    .map(|c| {
+                        let (w, mut o) = (&per[c.as_str()], HashSet::new());
+                        scan(b, c, |r| {
+                            if let Some(x) = primary_chain(r)?.and_then(|ch| w.get(&ch).copied()) {
+                                o.insert(x);
+                            }
+                            Ok(())
+                        })?;
+                        Ok(o.into_iter().collect())
+                    })
+                    .collect()
+            });
+            for (c, v) in contigs.iter().zip(found?) {
+                let c = *per.get_key_value(c.as_str()).unwrap().0;
+                seen.extend(v.into_iter().map(|ch| (c, ch)));
+            }
+        }
+        let mut w = std::io::BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+        for (k, lines) in &cand {
+            if seen.contains(&(k.0, &k.1)) {
+                for l in lines.iter() {
+                    if is_tx(l) {
+                        writeln!(w, "{} oneread_promoted \"1\";", l.trim_end())?;
+                    } else {
+                        w.write_all(l.as_bytes())?;
+                    }
+                }
+            }
+        }
+        w.flush()?;
+        println!("{} one-read chains promoted of {} in the best 20% of the ranking ({} partner libraries)", seen.len(), cand.len(), bams.len());
+        Ok(())
+    }
+
+    // ---- tools/ranked_list.py ----
+    type Key = (String, String, Chain);
+    struct Block<'a> {
+        key: (&'a str, &'a str, &'a str),
+        head: Option<&'a str>,
+        rest: Vec<&'a str>,
+    }
+    /// transcripts of a GTF in file order, keyed (contig, strand, id); only those with a transcript line
+    fn blocks(text: &str) -> Vec<Block<'_>> {
+        let mut by: IndexMap<(&str, &str, &str), Block> = IndexMap::new();
+        for line in text.split_inclusive('\n').filter(|l| !l.starts_with('#')) {
+            let c: Vec<&str> = line.trim_end_matches('\n').split('\t').collect();
+            if c.len() < 9 {
+                continue;
+            }
+            let Some(i) = c[8].find("transcript_id \"") else { continue };
+            let Some(n) = c[8][i + 15..].find('"') else { continue };
+            let key = (c[0], c[6], &c[8][i + 15..i + 15 + n]);
+            let b = by.entry(key).or_insert(Block { key, head: None, rest: Vec::new() });
+            if c[2] == "transcript" { b.head = Some(line) } else { b.rest.push(line) }
+        }
+        by.into_values().filter(|b| b.head.is_some()).collect()
+    }
+    fn block_chain(b: &Block) -> Result<Key> {
+        let mut ex = Vec::new();
+        for l in &b.rest {
+            let c: Vec<&str> = l.split('\t').collect();
+            if c[2] == "exon" {
+                ex.push((int(c[3])?, int(c[4])?));
+            }
+        }
+        ex.sort_unstable();
+        Ok((b.key.0.to_string(), b.key.1.to_string(), ex.windows(2).map(|w| (w[0].1, w[1].0 - 1)).collect()))
+    }
+    /// the scripts' `number`: the value of `NAME "..."` as a float, 0 when absent or not a number
+    fn number(line: &str, name: &str) -> f64 {
+        let pat = format!("{name} \"");
+        let mut at = 0;
+        while let Some(p) = line[at..].find(&pat) {
+            let a = at + p + pat.len();
+            if !line[..at + p].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                return line[a..].find('"').and_then(|n| line[a..a + n].trim().parse().ok()).unwrap_or(0.0);
+            }
+            at += p + 1;
+        }
+        0.0
+    }
+    fn tag(line: &str, tier: u8, rank: usize, sensitive: bool) -> String {
+        format!("{} list_tier \"{tier}\"; list_rank \"{rank}\";{}\n", line.trim_end_matches('\n').trim_end(), if sensitive { " list_sensitive \"1\";" } else { "" })
+    }
+    /// multi-exon rows of the dropped-transcript tables: chain -> (table, reads, transcript line, exon lines); the first table wins a chain
+    fn table_tail(paths: &[&str]) -> Result<HashMap<Key, (usize, i64, String, Vec<String>)>> {
+        let mut best: HashMap<Key, (usize, i64, String, Vec<String>)> = HashMap::new();
+        for (n, path) in paths.iter().enumerate() {
+            for line in read(path)?.split_inclusive('\n') {
+                let c: Vec<&str> = line.trim_end_matches('\n').split('\t').collect();
+                if c.len() < 6 || c[0] == "transcript" || !c[3].contains(',') {
+                    continue;
+                }
+                let mut ex: Vec<Iv> = c[3].split(',').map(|x| x.split_once('-').ok_or_else(|| anyhow!("{path}: exons {x}")).and_then(|(a, b)| Ok((int(a)?, int(b)?)))).collect::<Result<_>>()?;
+                ex.sort_unstable();
+                let key: Key = (c[1].to_string(), c[2].to_string(), ex.windows(2).map(|w| (w[0].1, w[1].0 - 1)).collect());
+                let reads = int(c[4])?;
+                if best.get(&key).is_some_and(|b| b.0 < n || b.1 >= reads) {
+                    continue;
+                }
+                let tid = format!("{}{}", c[0], if n == 0 { ".tail" } else { ".tail.f1" });
+                let attr = format!("gene_id \"{tid}\"; transcript_id \"{tid}\";");
+                let head = format!("{}\trustle\ttranscript\t{}\t{}\t.\t{}\t.\t{attr} reads \"{reads}\"; dropped_by \"{}\";{}\n", c[1], ex[0].0, ex[ex.len() - 1].1, c[2], c[5], if n > 0 { " dropped_run \"floor1\";" } else { "" });
+                let body = ex.iter().enumerate().map(|(i, (a, b))| format!("{}\trustle\texon\t{a}\t{b}\t.\t{}\t.\t{attr} exon_number \"{}\";\n", c[1], c[2], i + 1)).collect();
+                best.insert(key, (n, reads, head, body));
+            }
+        }
+        Ok(best)
+    }
+    pub fn ranked_list(final_gtf: &str, ranked: &str, out: &str, tail_tables: Option<&str>, tail: Option<&str>) -> Result<()> {
+        ensure!(tail.is_none() || tail_tables.is_none(), "ranked-list: --tail and --tail-tables exclude each other");
+        let tt = tail.map(read).transpose()?.unwrap_or_default();
+        let (ft, rt) = (read(final_gtf)?, read(ranked)?);
+        let (t1, t2) = (blocks(&ft), blocks(&rt));
+        ensure!(!t1.is_empty(), "ranked_list: no transcript line in {final_gtf}");
+        let mut have: HashSet<Key> = t1.iter().map(block_chain).collect::<Result<_>>()?;
+        let by = |t: &[&Block], name: &str| {
+            let mut o: Vec<usize> = (0..t.len()).collect();
+            let v: Vec<f64> = t.iter().map(|b| number(b.head.unwrap(), name)).collect();
+            o.sort_by(|a, b| v[*b].total_cmp(&v[*a])); // stable: ties keep the file's order
+            o
+        };
+        let all1: Vec<&Block> = t1.iter().collect();
+        let first = by(&all1, "reads");
+        let mut extra: Vec<&Block> = Vec::new();
+        let mut extra_chains = Vec::new();
+        for b in &t2 {
+            let c = block_chain(b)?;
+            if !have.contains(&c) {
+                extra.push(b);
+                extra_chains.push(c);
+            }
+        }
+        let second = by(&extra, "oneread_score");
+        let n_sens = (0.1 * second.len() as f64) as usize;
+        let mut third: Vec<(Key, (usize, i64, String, Vec<String>))> = Vec::new();
+        // --tail: the multi-exon chains of one more assembly that neither earlier tier holds, most reads first
+        let (t3, mut third_gtf) = (blocks(&tt), Vec::new());
+        if tail.is_some() {
+            let mut seen: HashSet<Key> = have.iter().cloned().chain(extra_chains.iter().cloned()).collect();
+            for b in &t3 {
+                let c = block_chain(b)?;
+                if !c.2.is_empty() && seen.insert(c) {
+                    third_gtf.push(b);
+                }
+            }
+            third_gtf = by(&third_gtf, "reads").into_iter().map(|i| third_gtf[i]).collect();
+        }
+        if let Some(t) = tail_tables {
+            have.extend(extra_chains);
+            third = table_tail(&t.split(',').collect::<Vec<_>>())?.into_iter().filter(|r| !have.contains(&r.0)).collect();
+            third.sort_by(|a, b| (b.1 .1, &a.0).cmp(&(a.1 .1, &b.0)));
+        }
+        let mut w = std::io::BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+        writeln!(w, "# ranked list (tools/ranked_list.py): tier 1 = {} transcripts of the default output by reads; tier 2 = {} one-read chains by oneread_score; list_sensitive = tier 1 + the best {n_sens} of tier 2", first.len(), second.len())?;
+        let mut rank = 0;
+        for (tier, order, t) in [(1u8, &first, &all1), (2, &second, &extra)] {
+            for (j, i) in order.iter().enumerate() {
+                rank += 1;
+                w.write_all(tag(t[*i].head.unwrap(), tier, rank, tier == 1 || j < n_sens).as_bytes())?;
+                t[*i].rest.iter().try_for_each(|l| w.write_all(l.as_bytes()))?;
+            }
+        }
+        // a second assembly reuses transcript ids of the first: tier 3 gets its own (".tail")
+        let rename = |l: &str| match l.find("transcript_id \"").and_then(|i| l[i + 15..].find('"').map(|n| i + 15 + n)) {
+            Some(e) => format!("{}.tail{}", &l[..e], &l[e..]),
+            None => l.to_string(),
+        };
+        for b in &third_gtf {
+            rank += 1;
+            w.write_all(tag(&rename(b.head.unwrap()), 3, rank, false).as_bytes())?;
+            b.rest.iter().try_for_each(|l| w.write_all(rename(l).as_bytes()))?;
+        }
+        for (_, (_, _, head, body)) in &third {
+            rank += 1;
+            w.write_all(tag(head, 3, rank, false).as_bytes())?;
+            body.iter().try_for_each(|l| w.write_all(l.as_bytes()))?;
+        }
+        w.flush()?;
+        println!("{} transcripts in tier 1, {} one-read chains in tier 2 ({} already in tier 1), sensitive cut = tier 1 + {n_sens}{}", first.len(), second.len(), t2.len() - extra.len(), if tail_tables.is_some() { format!(", {} dropped chains of the tables in tier 3", third.len()) } else if tail.is_some() { format!(", {} rule-dropped chains in tier 3", third_gtf.len()) } else { String::new() });
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn the_read_tests_and_the_numpy_parts_follow_the_scripts() {
+            // oneread.py --selftest
+            let c: Chain = vec![(10, 20), (30, 40), (50, 60)];
+            let (main_iso, tail, head): (Chain, Chain, Chain) = (vec![(10, 20), (30, 60)], vec![(30, 40), (50, 60)], vec![(10, 20), (30, 40)]);
+            fn m<'a>(v: &[(&'a Chain, u64)]) -> HashMap<&'a Chain, u64> {
+                v.iter().copied().collect()
+            }
+            assert!(run(&[(30, 40)], &c) && !run(&main_iso, &c));
+            assert!(junction_ok(&c, &m(&[(&c, 1), (&tail, 1), (&head, 1), (&main_iso, 5)])));
+            assert!(!junction_ok(&c, &m(&[(&c, 2)]))); // two full reads
+            assert!(!junction_ok(&c, &m(&[(&c, 1), (&vec![(10, 20)], 3), (&vec![(30, 40)], 1)]))); // last junction only in the full read
+            let longer: Chain = [&[(5, 8)][..], &c].concat();
+            assert!(!junction_ok(&c, &m(&[(&c, 1), (&tail, 1), (&head, 1), (&main_iso, 5), (&longer, 1)]))); // a longer read contains it
+            assert!(!junction_ok(&c, &m(&[(&c, 1), (&head, 1), (&tail, 1), (&main_iso, 60)]))); // junction 1: 2 of 62 colinear
+            // one_read_loci.py --selftest
+            assert!(clean_ok(&c, &m(&[(&c, 1), (&tail, 3)]), &[]) && !clean_ok(&c, &m(&[(&c, 2)]), &[]));
+            assert!(!clean_ok(&c, &m(&[(&c, 1), (&vec![(10, 20), (30, 45)], 1)]), &[]) && !clean_ok(&c, &m(&[(&c, 1), (&longer, 1)]), &[]));
+            let over: Chain = [&c[..], &[(70, 80)]].concat();
+            assert!(!clean_ok(&c, &m(&[(&c, 1)]), &[&over]) && clean_ok(&c, &m(&[(&c, 1)]), &[&tail]));
+            // numpy: sum, quantile
+            let x: Vec<f64> = (0..300).map(|i| 0.1 * i as f64).collect();
+            assert_eq!(psum(&x), 4485.0); // numpy.sum(0.1 * numpy.arange(300))
+            assert_eq!([pyrepr(0.00005), pyrepr(1e16), pyrepr(0.0001), pyrepr(-2.5), pyrepr(1.5e-7)], ["5e-05", "1e+16", "0.0001", "-2.5", "1.5e-07"]);
+            assert_eq!(solve(vec![vec![0.0, 2.0], vec![4.0, 1.0]], vec![2.0, 6.0]).unwrap(), [1.25, 1.0]);
+            assert_eq!(deciles(&[1.0, 2.0, 3.0, 4.0]), [1.3, 1.6, 1.9000000000000001, 2.2, 2.5, 2.8, 3.1, 3.4000000000000004, 3.7]);
+            assert_eq!(tid_suffix("gene_id \"g\"; transcript_id \"t\"; x", ".oneread"), "gene_id \"g\"; transcript_id \"t.oneread\"; x");
+            assert_eq!((number("a reads \"7\"; oneread_reads \"9\";", "reads"), number("oneread_reads \"9\";", "reads")), (7.0, 0.0));
+        }
+    }
+}
+
+/// tools/orient_reads.py in Rust (user goal 2026-12-11). Same bytes out on stdout and stderr.
+/// shortcut: a FASTQ with \r\n line ends keeps its \r here (Python's text mode drops it); convert such a file first.
+mod orient_reads {
+    use anyhow::Result;
+    use std::io::{BufRead, Write};
+    const WINDOW: usize = 200;
+    const MIN_A: usize = 15;
+
+    /// -> (start of the last polyA run in the last WINDOW bases, its A count), or (None, 0).
+    /// A run is the script's `(?:A{6,}[^A]?)+`: stretches of >= 6 A with single other bases between them.
+    fn tail(seq: &[u8]) -> (Option<usize>, usize) {
+        let n = seq.len();
+        let mut best = (None, 0usize);
+        let mut p = n.saturating_sub(WINDOW);
+        while p < n {
+            let (mut q, mut count, mut matched) = (p, 0usize, false);
+            loop {
+                let mut r = q;
+                while r < n && seq[r] == b'A' {
+                    r += 1;
+                }
+                if r - q < 6 {
+                    break;
+                }
+                count += r - q;
+                matched = true;
+                q = if r < n { r + 1 } else { r }; // the optional other base
+            }
+            if matched {
+                if count >= MIN_A {
+                    best = (Some(p), count);
+                }
+                p = q;
+            } else {
+                p += 1;
+            }
+        }
+        let (mut s, mut cnt) = best;
+        while let Some(sv) = s.filter(|&v| v > 0) {
+            // a tail longer than the window, or broken by a read error: follow it leftwards
+            let mut j = sv;
+            while j > 0 && sv - j < 2 && seq[j - 1] != b'A' {
+                j -= 1; // up to two other bases inside the tail
+            }
+            let mut k = j;
+            while k > 0 && seq[k - 1] == b'A' {
+                k -= 1;
+            }
+            if j - k < 6 {
+                break;
+            }
+            cnt += j - k;
+            s = Some(k);
+        }
+        (s, cnt)
+    }
+
+    /// -> (sequence, qualities, 0 forward | 1 reversed | 2 none | 3 both)
+    pub fn orient(seq: &[u8], qual: &[u8]) -> (Vec<u8>, Vec<u8>, usize) {
+        let up = seq.to_ascii_uppercase();
+        let rc: Vec<u8> = up
+            .iter()
+            .rev()
+            .map(|&c| match c {
+                b'A' => b'T',
+                b'C' => b'G',
+                b'G' => b'C',
+                b'T' => b'A',
+                o => o,
+            })
+            .collect();
+        let ((f, fnum), (r, rnum)) = (tail(&up), tail(&rc));
+        if fnum > 0 && rnum > 0 && fnum.abs_diff(rnum) < 5 {
+            return (seq.to_vec(), qual.to_vec(), 3);
+        }
+        if fnum > rnum {
+            let f = f.unwrap_or(0);
+            return (seq[..f.min(seq.len())].to_vec(), qual[..f.min(qual.len())].to_vec(), 0);
+        }
+        if rnum > 0 {
+            let r = r.unwrap_or(0);
+            let q: Vec<u8> = qual.iter().rev().take(r).copied().collect();
+            return (rc[..r.min(rc.len())].to_vec(), q, 1);
+        }
+        (seq.to_vec(), qual.to_vec(), 2)
+    }
+
+    pub fn run() -> Result<()> {
+        let stdin = std::io::stdin();
+        let mut rd = stdin.lock();
+        let mut w = std::io::BufWriter::with_capacity(1 << 20, std::io::stdout().lock());
+        let (mut h, mut s, mut plus, mut q) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut n = [0u64; 4];
+        let strip = |v: &mut Vec<u8>| {
+            while v.last() == Some(&b'\n') {
+                v.pop();
+            }
+        };
+        loop {
+            h.clear();
+            if rd.read_until(b'\n', &mut h)? == 0 {
+                break;
+            }
+            s.clear();
+            rd.read_until(b'\n', &mut s)?;
+            plus.clear();
+            rd.read_until(b'\n', &mut plus)?;
+            q.clear();
+            rd.read_until(b'\n', &mut q)?;
+            strip(&mut s);
+            strip(&mut q);
+            let (mut s2, mut q2, k) = orient(&s, &q);
+            n[k] += 1;
+            if s2.is_empty() {
+                s2 = b"N".to_vec();
+                q2 = b"!".to_vec();
+            }
+            w.write_all(&h)?;
+            w.write_all(&s2)?;
+            w.write_all(b"\n+\n")?;
+            w.write_all(&q2)?;
+            w.write_all(b"\n")?;
+        }
+        w.flush()?;
+        eprintln!(
+            "[orient_reads] {} reads: tail cut, kept as read {}; tail cut, reverse-complemented {}; no tail found {}; tail at both ends, left alone {}",
+            n.iter().sum::<u64>(), n[0], n[1], n[2], n[3]
+        );
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn orient_follows_the_script() {
+            let mut x = 3u64;
+            let body: Vec<u8> = (0..900)
+                .map(|_| {
+                    x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    b"CGT"[(x >> 33) as usize % 3] // no A: no run of the body's own can be mistaken for a tail
+                })
+                .collect();
+            let primer = b"GTACTCTGCGTTGATACCACTGCTT";
+            let raw = [&b"AAGCAGTGGTATCAACGCAGAGTACATGGG"[..], &body, &[b'A'; 30], primer].concat();
+            let q: Vec<u8> = (0..raw.len()).map(|i| 33 + (i % 40) as u8).collect();
+            let (s, ql, k) = orient(&raw, &q);
+            assert!(k == 0 && s.ends_with(&body) && ql == q[..s.len()]);
+            // the reversed molecule gives the same read
+            let rc: Vec<u8> = raw.iter().rev().map(|&c| match c { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', o => o }).collect();
+            let qr: Vec<u8> = q.iter().rev().copied().collect();
+            assert_eq!(orient(&rc, &qr), (s.clone(), ql.clone(), 1));
+            // errors in the tail
+            let noisy = [&body[..], b"AAAAAAAGAAAAAAACAAAAAAATAAAAAA", primer].concat();
+            assert_eq!(orient(&noisy, &vec![b'I'; noisy.len()]).0, body);
+            assert_eq!(orient(&body, &[b'I'; 900]).2, 2);
+            let both = [&[b'T'; 20][..], &body, &[b'A'; 20]].concat();
+            assert_eq!(orient(&both, &vec![b'I'; both.len()]).2, 3);
+            // a run far from the end is not a tail
+            let inner = [&body[..400], &[b'A'; 25], &body[400..]].concat();
+            assert_eq!(orient(&inner, &vec![b'I'; inner.len()]).2, 2);
+            // a tail longer than the window
+            let long = [&body[..], &[b'A'; 150], b"GC", &[b'A'; 150], primer].concat();
+            assert_eq!(orient(&long, &vec![b'I'; long.len()]).0, body);
+        }
+    }
 }
 
 mod gff_to_gtf {

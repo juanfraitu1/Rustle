@@ -609,9 +609,13 @@ stage_map() {
   [ -s "$fasta" ] || { echo "[rustle_pipeline] map: $fasta is missing or empty" >&2; exit 2; }
   [ ! -e "$out.bam" ] || { echo "[rustle_pipeline] map: $out.bam exists; remove it or name another --out" >&2; exit 2; }
   mkdir -p "$(dirname "$out")"; tmp="$out.bam.tmp.$$"
+  # user goal 2026-12-11: `utilities orient-reads` is tools/orient_reads.py in Rust, the same bytes;
+  # RUSTLE_ORIENT_PYTHON=1, or no such binary in RUSTLE_BIN / target/release, = the script
+  local ori=("${RUSTLE_BIN:-$RP_DRIVER_DIR/../target/release}/utilities" orient-reads)
+  if [ "${RUSTLE_ORIENT_PYTHON:-0}" = 1 ] || ! "${ori[0]}" orient-reads --help > /dev/null 2>&1; then ori=($py "$RP_DRIVER_DIR/orient_reads.py"); fi
   echo "[rustle_pipeline] $(date +%H:%M:%S) map: $reads ($type) -> $out.bam; minimap2 $preset" >&2
   { case "$reads" in *.bam) samtools fastq -@ 4 "$reads";; *.gz) gzip -dc "$reads";; *) cat "$reads";; esac; } \
-    | { if [ "$orient" = 1 ]; then $py "$RP_DRIVER_DIR/orient_reads.py" 2> "$out.map.orient.log"
+    | { if [ "$orient" = 1 ]; then "${ori[@]}" 2> "$out.map.orient.log"
         elif [ "$type" = ont-drna ]; then awk 'NR % 4 == 2 { gsub(/U/, "T"); gsub(/u/, "t") } 1'   # direct-RNA basecallers may write U (ENCFF155CFF does)
         else cat; fi; } \
     | "$mm" -a $preset --eqx -Y -N 50 -p 0.1 --secondary=yes -t "$threads" "$fasta" - 2> "$out.map.mm2.log" \
@@ -1178,7 +1182,14 @@ stage_assemble() {
     # row 2241 (DEFAULT, user 2026-12-09): strict = primaries with mapping quality >= RUSTLE_SEED_MIN_MAPQ + every alignment of a read tied within RUSTLE_SEED_TIE_GAP ms
     local pool_cmd=("$RP_DRIVER_DIR/../bench/o2_families/pool_bam.py" "$BAM" "$table" "$od/pool.bam" --rule "$([ "$RUSTLE_SEED_TIES" = all ] && echo ownties || echo own):$RUSTLE_SEED_METRIC:$RP_OWN_RATIO:1:${RUSTLE_SEED_OWN_MAPQ:-0}")
     [ "$RUSTLE_SEED_TIES" != strict ] || pool_cmd=("$RP_DRIVER_DIR/../bench/o2_families/seedrule_bam.py" "$BAM" "$table" "$od/pool.bam" --mode strict --mapq $((RUSTLE_SEED_MIN_MAPQ - 1)) --gap "$RUSTLE_SEED_TIE_GAP")
-    if ${RUSTLE_PYTHON:-python3} "${pool_cmd[@]}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1; then
+    # user goal 2026-12-11 (register 2348): the pool is written by `utilities seed-rule` / `pool-bam`, the scripts in Rust (same records). The scripts
+    # are used with RUSTLE_SEEDPOOL_PYTHON=1, without samtools on PATH (it indexes the pool) or when the binary has no such subcommand.
+    local pool_run=(${RUSTLE_PYTHON:-python3} "${pool_cmd[@]}")
+    # row 2352: `pool-bam` (the pools of --seed-ties all / gated) writes the same records but is slower than the script: used only with RUSTLE_SEEDPOOL_PYTHON=0
+    if [ "${RUSTLE_SEEDPOOL_PYTHON:-$([ "$RUSTLE_SEED_TIES" = strict ] && echo 0 || echo 1)}" != 1 ] && command -v samtools > /dev/null 2>&1 && [[ "$("$BIN/utilities" seed-rule --help 2> /dev/null)" == *"--$([ "${RUSTLE_SEED_REPICK:-0}" = 1 ] && printf repick || printf mode)"* ]]; then   # row 2355: --repick too, with a binary that has it
+      pool_run=("$BIN/utilities" "$([ "$RUSTLE_SEED_TIES" = strict ] && echo seed-rule || echo pool-bam)" "${pool_cmd[@]:1}")
+    fi
+    if "${pool_run[@]}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1; then
       say "assemble: seeding pool: $([ "$RUSTLE_SEED_TIES" = strict ] && echo "$([ "$RUSTLE_SEED_MIN_MAPQ" = 0 ] && echo "every primary" || echo "mapping quality >= $RUSTLE_SEED_MIN_MAPQ") + ties within $RUSTLE_SEED_TIE_GAP ms" || echo own) ($(tail -1 "$OUT.seedpool.log" | sed 's/^[a-z_]* ([^)]*): //; s/ -> .*//'))"
       # RP_LAYERS_BG=0: the layered run reads pool.bam, so it must end before the pool is removed (found 2026-11-27: under `all` it
       # was left running and failed on the missing index)
@@ -1417,10 +1428,23 @@ chainscore_model() {
   local m="${RUSTLE_CHAINSCORE_MODEL:-r1813}"
   case "$m" in */*|*.json) printf '%s\n' "$m" ;; *) printf '%s\n' "$RP_DRIVER_DIR/data/chainscore_$m.json" ;; esac
 }
+# user goal 2026-12-11 (register 2347): the chain score filter and the fraction rescue run as `utilities chain-score` / `frac-rescue`, the scripts in
+# Rust. The scripts are used with RUSTLE_CHAINSCORE_PYTHON=1, for a model that is not `frozen9`, or when the binary has no such subcommand.
+# user goal 2026-12-11 (register 2353): the one-read list runs as `utilities one-read-clean | one-read-loci | one-read-admit | one-read-rank | ranked-list`,
+# the scripts in Rust. rs_or_py SUBCOMMAND SCRIPT [MODE] sets RS_CMD to the Rust command, or to the script with RUSTLE_ONEREAD_PYTHON=1 or without such a subcommand.
+rs_or_py() {
+  if [ "${RUSTLE_ONEREAD_PYTHON:-0}" != 1 ] && "$BIN/utilities" "$1" --help > /dev/null 2>&1; then RS_CMD=("$BIN/utilities" "$1"); else RS_CMD=(${RUSTLE_PYTHON:-python3} "${@:2}"); fi
+}
+chainscore_cmd() {   # sets CS_APPLY and CS_FRAC
+  if [ "${RUSTLE_CHAINSCORE_PYTHON:-0}" != 1 ] && grep -q '"design": *"frozen9"' "$(chainscore_model)" 2> /dev/null && "$BIN/utilities" chain-score --help > /dev/null 2>&1; then
+    CS_APPLY=("$BIN/utilities" chain-score); CS_FRAC=("$BIN/utilities" frac-rescue)
+  else CS_APPLY=(${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/chainscore.py" apply); CS_FRAC=(${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/frac_rescue.py"); fi
+}
 final_chainscore() {
   [ "${RUSTLE_CHAINSCORE:-1}" != 0 ] || return 0
   local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"   # the deferred report (RP_LAYERS_DEFER)
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/chainscore.py" apply "$(chainscore_model)" "$base" "$BAM" "$FASTA" \
+  local CS_APPLY CS_FRAC; chainscore_cmd
+  if "${CS_APPLY[@]}" "$(chainscore_model)" "$base" "$BAM" "$FASTA" \
        "$OUT.chainscore.gtf.tmp" "${JOB_THREADS:-$THREADS}" "$OUT.final.gtf" "$OUT.final.gtf.tmp" > "$OUT.chainscore.log" 2>&1 && [ -s "$OUT.final.gtf.tmp" ]; then
     mv -f "$OUT.chainscore.gtf.tmp" "$OUT.chainscore.gtf"; mv -f "$OUT.final.gtf.tmp" "$OUT.final.gtf"
     say "assemble: chain score filter, $(grep -m1 'by the same chain list' "$OUT.chainscore.log" | sed 's/^[^:]*: //') taken out of $OUT.final.gtf ($OUT.chainscore.gtf: $(tail -1 "$OUT.chainscore.log"))"
@@ -1574,7 +1598,8 @@ stage_oneloci() {
     # assembler's file (a hard link) and its lines are put after the ends step's output
     # RUSTLE_ENDS_PARALLEL=0 = the two steps one after the other, as before
     local cbase="$OUT.gtf"; [ -z "${RP_ENDS_PID:-}" ] || cbase="$OUT.gtf.pre"
-    if [ -s "$table" ] && $py "$RP_DRIVER_DIR/one_read_loci.py" clean "$cbase" "$f1" "$BAM" "$FASTA" "$OUT.onechains.tmp.gtf" "${JOB_THREADS:-$THREADS}" 3 "$table" >> "$OUT.oneloci.log" 2>&1 && [ -s "$OUT.onechains.tmp.gtf" ]; then
+    local RS_CMD; rs_or_py one-read-clean "$RP_DRIVER_DIR/one_read_loci.py" clean
+    if [ -s "$table" ] && "${RS_CMD[@]}" "$cbase" "$f1" "$BAM" "$FASTA" "$OUT.onechains.tmp.gtf" "${JOB_THREADS:-$THREADS}" 3 "$table" >> "$OUT.oneloci.log" 2>&1 && [ -s "$OUT.onechains.tmp.gtf" ]; then
       if [ -n "${RP_ENDS_PID:-}" ]; then
         wait "$RP_ENDS_PID" || exit $?; RP_ENDS_PID=
         { cat "$OUT.gtf"; tail -c +$(( $(stat -c %s "$cbase") + 1 )) "$OUT.onechains.tmp.gtf"; } > "$OUT.onechains.tmp2.gtf"; mv -f "$OUT.onechains.tmp2.gtf" "$OUT.onechains.tmp.gtf"
@@ -1587,7 +1612,7 @@ stage_oneloci() {
   if [ "$loci" != 0 ] && [ "${RP_ONELOCI_SIDE:-0}" != 1 ]; then
     if ( crc=0; $py "$RP_DRIVER_DIR/multicopy_rescue.py" candidates "$OUT.gtf" "$f1" "$d/oneloci.cand.gtf" > "$d/oneloci.cand.gtf.log" 2>&1 || crc=$?
          cat "$d/oneloci.cand.gtf.log"; [ "$crc" = 0 ] || { rm -f "$d/oneloci.cand.gtf.log"; exit 1; }   # its own log: the multi-copy stage takes the file and its line
-         $py "$RP_DRIVER_DIR/one_read_loci.py" "$OUT.gtf" "$d/oneloci.cand.gtf" "$BAM" "$table" "$OUT.oneloci.gtf" "${JOB_THREADS:-$THREADS}" supported ) >> "$OUT.oneloci.log" 2>&1; then
+         rs_or_py one-read-loci "$RP_DRIVER_DIR/one_read_loci.py"; "${RS_CMD[@]}" "$OUT.gtf" "$d/oneloci.cand.gtf" "$BAM" "$table" "$OUT.oneloci.gtf" "${JOB_THREADS:-$THREADS}" supported ) >> "$OUT.oneloci.log" 2>&1; then
       say "assemble: one-read loci (side file): $(tail -1 "$OUT.oneloci.log") -> $OUT.oneloci.gtf"
     else say "assemble: WARNING the one-read loci failed (see $OUT.oneloci.log); no $OUT.oneloci.gtf"; fi
   fi
@@ -1620,10 +1645,12 @@ stage_oneread() {
   case "$om" in r1899|r1806) ;; *) echo "[rustle_pipeline] RUSTLE_ONEREAD_MODEL must be r1899 or r1806 (got '$om')" >&2; return 2 ;; esac
   # speed audit 2026-12-07: the ranking runs beside the admission (both read PREFIX.gtf, the floor-1 assembly and the BAM,
   # neither reads the other's output); a failed admission still stops the stage before any ranked product is written
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/oneread_tier.py" apply "$RP_DRIVER_DIR/data/oneread_$om.json" "$OUT.gtf" "$OUT.oneread.d/f1.gtf" \
+  local RS_CMD; rs_or_py one-read-rank "$RP_DRIVER_DIR/../bench/famcmp/oneread_tier.py" apply
+  "${RS_CMD[@]}" "$RP_DRIVER_DIR/data/oneread_$om.json" "$OUT.gtf" "$OUT.oneread.d/f1.gtf" \
        "$BAM" "$FASTA" "$OUT.oneread.ranked.gtf.tmp" "$THREADS" > "$OUT.oneread.ranked.log" 2>&1 &
   local tier_pid=$!
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/oneread.py" "$OUT.gtf" "$OUT.oneread.d/f1.gtf" "$BAM" "$FASTA" "$OUT.oneread.gtf.tmp" >> "$OUT.oneread.log" 2>&1 \
+  rs_or_py one-read-admit "$RP_DRIVER_DIR/oneread.py"
+  "${RS_CMD[@]}" "$OUT.gtf" "$OUT.oneread.d/f1.gtf" "$BAM" "$FASTA" "$OUT.oneread.gtf.tmp" >> "$OUT.oneread.log" 2>&1 \
     || { kill "$tier_pid" 2>/dev/null; wait "$tier_pid" 2>/dev/null; echo "[rustle_pipeline] oneread failed (see $OUT.oneread.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.oneread.gtf.tmp" "$OUT.oneread.ranked.gtf.tmp"; return 1; }
   mv -f "$OUT.oneread.gtf.tmp" "$OUT.oneread.gtf"
   if wait "$tier_pid"; then
@@ -1655,7 +1682,8 @@ stage_oneread() {
            [ -s "$t1" ] || say "oneread: WARNING no table of the floor-1 run ($t1); the third tier holds the default run's dropped chains only"
          else say "oneread: WARNING no $t0 (RUSTLE_POLISH_REASONS=0 or an older binary); the list has two tiers"; fi ;;
       *) echo "[rustle_pipeline] RUSTLE_RANKED_TAIL must be 0, 1 or tables (got '$RUSTLE_RANKED_TAIL')" >&2; return 2 ;; esac
-    if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/ranked_list.py" "$OUT.final.gtf" "$OUT.oneread.ranked.gtf" "$OUT.ranked.gtf.tmp" "${tail[@]}" > "$OUT.ranked.log" 2>&1; then
+    rs_or_py ranked-list "$RP_DRIVER_DIR/ranked_list.py"
+    if "${RS_CMD[@]}" "$OUT.final.gtf" "$OUT.oneread.ranked.gtf" "$OUT.ranked.gtf.tmp" "${tail[@]}" > "$OUT.ranked.log" 2>&1; then
       mv -f "$OUT.ranked.gtf.tmp" "$OUT.ranked.gtf"; say "oneread: $(tail -1 "$OUT.ranked.log") -> $OUT.ranked.gtf"
     else rm -f "$OUT.ranked.gtf.tmp"; say "oneread: WARNING the ranked list failed (see $OUT.ranked.log); the other products are unaffected"; fi
     rm -f "$OUT.oneread.d"/tail.*   # the relaxed assembly is read once
@@ -1667,7 +1695,8 @@ stage_oneread() {
   rm -f "$OUT.oneread.promoted.gtf"
   if [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] && [ -s "$OUT.oneread.ranked.gtf" ]; then
     local IFS=:; local partners=($RUSTLE_ONEREAD_PARTNERS); unset IFS
-    if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/oneread_tier.py" promote "$OUT.oneread.ranked.gtf" "$OUT.oneread.gtf" "$OUT.oneread.promoted.gtf.tmp" \
+    rs_or_py one-read-promote "$RP_DRIVER_DIR/../bench/famcmp/oneread_tier.py" promote
+    if "${RS_CMD[@]}" "$OUT.oneread.ranked.gtf" "$OUT.oneread.gtf" "$OUT.oneread.promoted.gtf.tmp" \
          "${partners[@]}" > "$OUT.oneread.promoted.log" 2>&1; then
       mv -f "$OUT.oneread.promoted.gtf.tmp" "$OUT.oneread.promoted.gtf"; say "oneread: $(tail -1 "$OUT.oneread.promoted.log") -> $OUT.oneread.promoted.gtf"
     else rm -f "$OUT.oneread.promoted.gtf.tmp"; say "oneread: WARNING the promotion failed (see $OUT.oneread.promoted.log)"; fi
@@ -1696,7 +1725,10 @@ final_oneread() {
 # longest ORF stops > 50 nt before the last junction). A tag only, nothing is dropped; RUSTLE_PTC=0 = off; a failure leaves the file as it was.
 final_ptc() {
   [ "${RUSTLE_PTC:-1}" != 0 ] || return 0
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/gtf_ptc.py" "$OUT.final.gtf" "$FASTA" "$OUT.final.gtf.ptc.tmp" > "$OUT.ptc.log" 2>&1 && [ -s "$OUT.final.gtf.ptc.tmp" ]; then
+  # user goal 2026-12-11: `utilities gtf-ptc` is the script in Rust, the same bytes; RUSTLE_PTC_PYTHON=1 (or no such binary) = the script
+  local ptc=("$BIN/utilities" gtf-ptc)
+  if [ "${RUSTLE_PTC_PYTHON:-0}" = 1 ] || ! "$BIN/utilities" gtf-ptc --help > /dev/null 2>&1; then ptc=(${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/gtf_ptc.py"); fi
+  if "${ptc[@]}" "$OUT.final.gtf" "$FASTA" "$OUT.final.gtf.ptc.tmp" > "$OUT.ptc.log" 2>&1 && [ -s "$OUT.final.gtf.ptc.tmp" ]; then
     mv -f "$OUT.final.gtf.ptc.tmp" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.ptc.log") in $OUT.final.gtf"
   else
     rm -f "$OUT.final.gtf.ptc.tmp"; say "assemble: WARNING the ptc tag failed (see $OUT.ptc.log); $OUT.final.gtf has no ptc attribute"
@@ -1711,8 +1743,11 @@ final_tied_fragments() {
   [ "${RUSTLE_TIED_FRAGMENTS:-0}" = 1 ] || return 0
   rm -f "$OUT.tied_fragments.tsv"
   if [ "$RUSTLE_SEED_TIES" != strict ] || [ ! -s "${RP_SEED_TABLE:-}" ]; then say "assemble: RUSTLE_TIED_FRAGMENTS needs --seed-pool own with --seed-ties strict; skipped"; return 0; fi
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/echo_filter.py" "$OUT.final.gtf" "${RP_OWNPOOL_FROM:-$BAM}" "$RP_SEED_TABLE" "$OUT.final.gtf.frag.tmp" \
-       --fragments --gap "$RUSTLE_SEED_TIE_GAP" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.tied_fragments.log" 2>&1 && [ -s "$OUT.final.gtf.frag.tmp" ]; then
+  # user goal 2026-12-11 (register 2352): `utilities tied-fragments` is the script's --fragments mode in Rust, the same bytes; RUSTLE_TIED_FRAGMENTS_PYTHON=1 (or no such subcommand) = the script
+  local tf=(${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/o2_families/echo_filter.py" --fragments)
+  if [ "${RUSTLE_TIED_FRAGMENTS_PYTHON:-0}" != 1 ] && "$BIN/utilities" tied-fragments --help > /dev/null 2>&1; then tf=("$BIN/utilities" tied-fragments); fi
+  if "${tf[@]}" "$OUT.final.gtf" "${RP_OWNPOOL_FROM:-$BAM}" "$RP_SEED_TABLE" "$OUT.final.gtf.frag.tmp" \
+       --gap "$RUSTLE_SEED_TIE_GAP" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.tied_fragments.log" 2>&1 && [ -s "$OUT.final.gtf.frag.tmp" ]; then
     mv -f "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.tied_fragments.tsv"; mv -f "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf"
     say "assemble: $(tail -1 "$OUT.tied_fragments.log" | sed 's/^[a-z_]* ([^)]*): //; s/ -> .*//') taken out of $OUT.final.gtf ($OUT.tied_fragments.tsv)"
   else
@@ -1729,7 +1764,8 @@ final_frac_rescue() {
   rm -f "$OUT.frac_rescue.gtf"
   [ "${RUSTLE_FRAC_RESCUE:-1}" = 1 ] && [ "${RUSTLE_CHAINSCORE:-1}" != 0 ] && [ -s "$OUT.polish_reasons.tsv" ] || return 0
   local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/frac_rescue.py" "$base" "$OUT.polish_reasons.tsv" "$BAM" "$FASTA" "$OUT.final.gtf" "$(chainscore_model)" "$OUT.frac_rescue.gtf" \
+  local CS_APPLY CS_FRAC; chainscore_cmd
+  if "${CS_FRAC[@]}" "$base" "$OUT.polish_reasons.tsv" "$BAM" "$FASTA" "$OUT.final.gtf" "$(chainscore_model)" "$OUT.frac_rescue.gtf" \
        "${JOB_THREADS:-$THREADS}" --cut "${RUSTLE_FRAC_RESCUE_CUT:-0.2}" --trunc5 "${RUSTLE_TRUNC5_RATIO:-0}" > "$OUT.frac_rescue.log" 2>&1; then
     cat "$OUT.frac_rescue.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.frac_rescue.log"), appended to $OUT.final.gtf ($OUT.frac_rescue.gtf)"
   else
@@ -1746,7 +1782,10 @@ final_end_rescue() {
   [ "${RUSTLE_END_RESCUE:-1}" = 1 ] && [ -s "$OUT.polish_reasons.tsv" ] || return 0
   local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"
   local primed=(--fasta "$FASTA"); [ "${RUSTLE_END_RESCUE_PRIMED:-0}" != 1 ] || primed=()
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/end_rescue.py" "$base" "$OUT.polish_reasons.tsv" "$BAM" "$OUT.final.gtf" "$OUT.end_rescue.gtf" "${JOB_THREADS:-$THREADS}" "${primed[@]}" > "$OUT.end_rescue.log" 2>&1; then
+  # user goal 2026-12-11 (register 2352): `utilities end-rescue` is the script in Rust, the same bytes; RUSTLE_END_RESCUE_PYTHON=1 (or no such subcommand) = the script
+  local er=(${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/end_rescue.py")
+  if [ "${RUSTLE_END_RESCUE_PYTHON:-0}" != 1 ] && "$BIN/utilities" end-rescue --help > /dev/null 2>&1; then er=("$BIN/utilities" end-rescue); fi
+  if "${er[@]}" "$base" "$OUT.polish_reasons.tsv" "$BAM" "$OUT.final.gtf" "$OUT.end_rescue.gtf" "${JOB_THREADS:-$THREADS}" "${primed[@]}" > "$OUT.end_rescue.log" 2>&1; then
     cat "$OUT.end_rescue.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.end_rescue.log"), appended to $OUT.final.gtf ($OUT.end_rescue.gtf)"
   else
     rm -f "$OUT.end_rescue.gtf" "$OUT.end_rescue.gtf.tmp"; say "assemble: WARNING the end rescue failed (see $OUT.end_rescue.log); $OUT.final.gtf is without it"
@@ -1819,7 +1858,7 @@ stage_multicopy() {
   # one primary read carries and no other alignment of that read rivals (tools/one_read_loci.py). A failure leaves the rest.
   case "${RUSTLE_ONE_READ_LOCI:-0}" in 0) ;; 1|supported)   # supported = only the loci whose every intron is in another read too
       ( table="${AS_TABLE:-}"; tbam="$BAM"; seed_score_table >> "$OUT.multicopy.log" 2>&1
-        $py "$RP_DRIVER_DIR/one_read_loci.py" "$OUT.gtf" "$d/cand.gtf" "$BAM" "$table" "$OUT.oneloci.gtf" "$THREADS" $([ "$RUSTLE_ONE_READ_LOCI" = supported ] && echo supported) >> "$OUT.multicopy.log" 2>&1 ) \
+        rs_or_py one-read-loci "$RP_DRIVER_DIR/one_read_loci.py"; "${RS_CMD[@]}" "$OUT.gtf" "$d/cand.gtf" "$BAM" "$table" "$OUT.oneloci.gtf" "$THREADS" $([ "$RUSTLE_ONE_READ_LOCI" = supported ] && echo supported) >> "$OUT.multicopy.log" 2>&1 ) \
         && say "multicopy: $(tail -1 "$OUT.multicopy.log") -> $OUT.oneloci.gtf" \
         || echo "[rustle_pipeline] WARNING: multicopy: the one-read loci failed (see $OUT.multicopy.log); every other product is unaffected" >&2 ;;
     *) echo "[rustle_pipeline] RUSTLE_ONE_READ_LOCI must be 0, 1 or supported (got '$RUSTLE_ONE_READ_LOCI')" >&2; exit 2 ;; esac
@@ -1948,7 +1987,8 @@ stage_famreps() {
 # HG002 held out: keeps 0.972 of the correct chains, precision +0.026 over a read-count cut at equal correct chains.
 stage_chainscore() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] chainscore needs $OUT.gtf (run assemble first), --bam and --fasta" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/chainscore.py" apply "$(chainscore_model)" "$OUT.gtf" "$BAM" "$FASTA" "$OUT.chainscore.gtf.tmp" "$THREADS" > "$OUT.chainscore.log" 2>&1 \
+  local CS_APPLY CS_FRAC; chainscore_cmd
+  "${CS_APPLY[@]}" "$(chainscore_model)" "$OUT.gtf" "$BAM" "$FASTA" "$OUT.chainscore.gtf.tmp" "$THREADS" > "$OUT.chainscore.log" 2>&1 \
     || { echo "[rustle_pipeline] chainscore failed (see $OUT.chainscore.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.chainscore.gtf.tmp"; exit 1; }
   mv -f "$OUT.chainscore.gtf.tmp" "$OUT.chainscore.gtf"
   say "chainscore: $(tail -1 "$OUT.chainscore.log") -> $OUT.chainscore.gtf"

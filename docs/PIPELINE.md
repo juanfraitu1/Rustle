@@ -1098,6 +1098,39 @@ Assign router (r1600, 2026-11-09): reading the BAM once and scheduling from exac
      are the memory of a full read). Interval trees and rust-lapper: not a lever, the lookups that matter already use a sorted
      vector with `partition_point`.
 
+### Python utilities in Rust (user goal 2026-12-11, register row 2346)
+
+These scripts on the default path run as `utilities` subcommands, with the same output (checked on the bundled example, mouse testis and human WTC11; rows 2346-2348, 2352-2355):
+
+| step | Rust | script (fallback and reference) | switch back | measured |
+|---|---|---|---|---|
+| `orf_len` / `ptc` tags on `PREFIX.final.gtf` (`final_ptc`) | `utilities gtf-ptc IN.gtf GENOME.fa OUT.gtf` | `tools/gtf_ptc.py` | `RUSTLE_PTC_PYTHON=1` | human, 124,675 transcripts: 31.4 -> 7.2 s |
+| read orienting in `map` for `ccs` and `ont-cdna` | `utilities orient-reads < in.fastq > out.fastq` | `tools/orient_reads.py` | `RUSTLE_ORIENT_PYTHON=1` | 400,000 nanopore cDNA reads: 10.6 -> 3.0 s |
+| chain score filter on `PREFIX.final.gtf` (`final_chainscore`, stage `chainscore`) | `utilities chain-score MODEL GTF BAM FASTA OUT [THREADS [GTF2 OUT2]]` | `bench/famcmp/chainscore.py apply` (+ `chain_rules_feat.py`, `chain_rules.py`) | `RUSTLE_CHAINSCORE_PYTHON=1` | human WTC11: 41.3 -> 15.2 s; mouse testis 21.0 -> 7.3 s |
+| fraction rescue (`final_frac_rescue`) | `utilities frac-rescue BASE REASONS BAM FASTA FINAL MODEL OUT [THREADS] --cut --trunc5` | `tools/frac_rescue.py` | `RUSTLE_CHAINSCORE_PYTHON=1` | human 21.6 -> 15.8 s |
+| strict seed pool (the default seeding rule) | `utilities seed-rule BAM TABLE OUT.bam --mode strict --mapq N --gap G` | `bench/o2_families/seedrule_bam.py` (also `--mode two`, `--repick`) | `RUSTLE_SEEDPOOL_PYTHON=1` | same records; human 27.6 -> 30.0 s, mouse 16.9 -> 13.3 s |
+| `own` / `ownties` seed pools (`--seed-ties all`, `gated`; not the default) | `utilities pool-bam BAM TABLE OUT.bam --rule own:...` | `bench/o2_families/pool_bam.py` | Rust only with `RUSTLE_SEEDPOOL_PYTHON=0` | same records, SLOWER: human 21.9 -> 41.1 s |
+| end rescue (`final_end_rescue`) | `utilities end-rescue BASE REASONS BAM FINAL OUT [THREADS] [--fasta FA]` | `tools/end_rescue.py` | `RUSTLE_END_RESCUE_PYTHON=1` | human 27.1 -> 15.0 s |
+| tied fragments (`RUSTLE_TIED_FRAGMENTS=1`, opt-in) | `utilities tied-fragments GTF BAM TABLE OUT --gap G` | `bench/o2_families/echo_filter.py --fragments` | `RUSTLE_TIED_FRAGMENTS_PYTHON=1` | human 40.9 -> 15.2 s |
+| echo transcripts (the echo mode of the same script; no stage calls it) | `utilities echo-filter GTF BAM TABLE OUT [--gap --min --share --threads --fragments]` | `bench/o2_families/echo_filter.py` | run the script | human 47.4 -> 15.1 s |
+| one-read chains a partner library carries (`RUSTLE_ONEREAD_PARTNERS`, opt-in) | `utilities one-read-promote RANKED STRICT OUT BAM...` | `bench/famcmp/oneread_tier.py promote` | `RUSTLE_ONEREAD_PYTHON=1` | human 55.5 -> 18.8 s |
+| one-read chains added to `PREFIX.gtf` | `utilities one-read-clean BASE FLOOR1 BAM FASTA OUT [THREADS [MIN_INTRONS [TABLE]]]` | `tools/one_read_loci.py clean` | `RUSTLE_ONEREAD_PYTHON=1` | human 33.0 -> 23.3 s |
+| one-read loci, the side file `PREFIX.oneloci.gtf` | `utilities one-read-loci BASE CAND BAM TABLE OUT [THREADS [supported]]` | `tools/one_read_loci.py` | `RUSTLE_ONEREAD_PYTHON=1` | human 13.6 -> 12.6 s |
+| admitted one-read chains `PREFIX.oneread.gtf` | `utilities one-read-admit DEFAULT FLOOR1 BAM FASTA OUT` | `tools/oneread.py` | `RUSTLE_ONEREAD_PYTHON=1` | human 25.8 -> 20.5 s |
+| ranked one-read chains `PREFIX.oneread.ranked.gtf` | `utilities one-read-rank MODEL DEFAULT FLOOR1 BAM FASTA OUT [THREADS]` | `bench/famcmp/oneread_tier.py apply` (`fit` stays there) | `RUSTLE_ONEREAD_PYTHON=1` | human 29.8 -> 18.6 s |
+| ranked list `PREFIX.ranked.gtf` | `utilities ranked-list FINAL RANKED OUT [--tail-tables T0[,T1] | --tail GTF]` | `tools/ranked_list.py` | `RUSTLE_ONEREAD_PYTHON=1` | human 16.5 -> 3.6 s |
+
+The driver falls back to the script when the binary has no such subcommand. Which Python is left on the default path
+and what a port of each would take: the Rust chain score handles the default `frozen9` model only (another model, and fitting, use the script). The seed pool commands index their BAM with `samtools index` (it must be on PATH, else the script is used). `pool-bam` knows every rule of `pool_bam.py` (row 2354) and gives the same records, but is slower than the script on large files (human 17-25 s -> 27-40 s),
+so the driver uses it for the non-default pools only with `RUSTLE_SEEDPOOL_PYTHON=0`. The end rescue was compared on non-empty output in row 2354
+(mouse 74, human 96 rescued chains). Row 2355: `seed-rule` also has `--mode two` and `--repick` (same records, same move list; the driver uses it for `RUSTLE_SEED_REPICK=1`
+unless `RUSTLE_SEEDPOOL_PYTHON=1`; slower than the script on human, 40 -> 51 s). `utilities one-read-fit MODEL.json FEAT.tsv ...` is
+`oneread_tier.py fit`, but NOT identical: its weights agree with the script's to 2e-10, not to the last bit (numpy's linear algebra
+adds in another order). No stage calls the fit and the shipped model file is the script's.
+Still Python in a default run: `oneread_cut.py`, `multicopy_rescue.py candidates`, the read check (`check_reads.py`), and the stages after
+the assembly (families, haplotypes, counts, usage), which are meant to stay readable Python. None is
+on the critical path for time (table below); a port buys independence from pysam, not minutes.
+
 ### Would any step be better as a NumPy object? (user goal 2026-12-08: no)
 
 Measured on human WTC11 r2 `all` (449 s), every Python process timed by a `python3` wrapper on the PATH (workspace
