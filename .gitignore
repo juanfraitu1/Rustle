@@ -250,3 +250,12 @@ graphify-out/
 /figures/captions/figS_protein.md
 /docs/unmapped_rescue_results/
 /docs/*score.out.txt
+
+# result tables and text dumps stay on disk, out of the repository (user 2026-12-11; tag notebook-2026-12-11b holds them).
+# Test fixtures (tests/fixtures, src/testdata) stay tracked.
+/docs/**/*.tsv
+/docs/**/*.txt
+/bench/**/*.tsv
+/bench/**/*.txt
+/figures/**/*.tsv
+/figures/**/*.txt
