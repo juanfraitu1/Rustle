@@ -550,13 +550,6 @@ struct Args {
     #[arg(long, default_value_t = false)]
     polish_mono_shadow_spare: bool,
 
-    /// DEAD SHADOW for `--polish-mono-shadow`, opt-in (row 2378): after the last polish step, a single-exon transcript
-    /// the shadow rule dropped is kept when no multi-exon transcript that SURVIVED the polish shadows it (the one that
-    /// did was dropped by the isoform-fraction or retained-intron step). It does not pass the isoform-fraction step
-    /// again; the internal-priming rule still sees it. Off by default, byte-identical off.
-    #[arg(long, default_value_t = false)]
-    polish_mono_shadow_dead: bool,
-
     /// PAIRING TAG, opt-in (row 1897): every multi-exon transcript gets `frag3_models "N"; frag3_reads "R";` when N
     /// single-exon transcripts dropped by the polish (R reads together) lie inside its last exon with their
     /// 3' end within 50 bp of its own: the 3' fragments of that transcript. An attribute only; no transcript changes.
@@ -3798,36 +3791,6 @@ fn polish_drop_set(
     )
 }
 
-/// [`polish_drop_set_dead`] without the dead-shadow step (the polish as it was before row 2378).
-#[allow(clippy::too_many_arguments)]
-fn polish_drop_set_with(
-    lines: &[String],
-    mode: &str,
-    mono_quantile: f64,
-    isoform_fraction: f64,
-    mono_shadow: bool,
-    ism_absolute_escape: bool,
-    ism_3p_anchored: bool,
-    ism_ratio: f64,
-    fraction_exempt: bool,
-    fuzzy: i64,
-    fuzzy_ism: bool,
-    fraction_min_reads: u64,
-    retained_ratio: f64,
-    shadow_ratio: f64,
-    ratio_3p: f64,
-    shadow_spare: bool,
-) -> (
-    DetHashSet<String>,
-    DetHashMap<String, &'static str>,
-    (usize, usize, usize, u64, usize),
-) {
-    polish_drop_set_dead(
-        lines, mode, mono_quantile, isoform_fraction, mono_shadow, ism_absolute_escape, ism_3p_anchored, ism_ratio,
-        fraction_exempt, fuzzy, fuzzy_ism, fraction_min_reads, retained_ratio, shadow_ratio, ratio_3p, shadow_spare, false,
-    )
-}
-
 /// `--polish-ism-ratio-3p` (register 1843): the multi-exon transcripts whose chain is a contiguous part of a longer chain of
 /// their contig and strand ('+' or '-') while no such container has introns upstream of their first intron.
 fn ism_3p_only(
@@ -3874,7 +3837,7 @@ fn ism_3p_only(
 /// transcript whose reads reach `shadow_ratio` times those of the best-supported multi-exon transcript among the
 /// overlapping (merged) exons / spans that shadow it. 0 = the rule without a support test.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn polish_drop_set_dead(
+fn polish_drop_set_with(
     lines: &[String],
     mode: &str,
     mono_quantile: f64,
@@ -3891,7 +3854,6 @@ fn polish_drop_set_dead(
     shadow_ratio: f64,
     ratio_3p: f64,
     shadow_spare: bool,
-    shadow_dead: bool,
 ) -> (
     DetHashSet<String>,
     DetHashMap<String, &'static str>,
@@ -4200,9 +4162,7 @@ fn polish_drop_set_dead(
     mark(&drop, &mut sites, "floor");
     // §6q0 same-strand shadow: a single-exon transcript on a spliced gene's own footprint is that gene's
     // unspliced signal, not a gene. Anti-strand overlap is deliberately NOT a criterion.
-    // the single-exon transcripts of `mono` that lie in the shadow of a multi-exon transcript not in `drop`
-    let shadowed = |drop: &DetHashSet<String>, mono: Vec<&String>| -> Vec<String> {
-        let mut out_drop: Vec<String> = Vec::new();
+    if mono_shadow {
         // multi-exon EXONS keyed by contig alone (either strand), and multi-exon SPANS keyed by
         // contig+strand (same strand only)
         let mut exons_any: DetHashMap<&str, Vec<(i64, i64, u64)>> = DetHashMap::default();
@@ -4258,12 +4218,18 @@ fn polish_drop_set_dead(
         for v in exons_same.values_mut() {
             merge(v);
         }
-        // merged and disjoint (ends ascend with starts): the intervals overlapping [s, e] are the last ones starting
-        // at or before `e` that end at or after `s`; the reads of the best-supported transcript among them
+        // merged and disjoint (ends ascend with starts), all half-open: the intervals overlapping [s, e) are the last ones
+        // starting before `e` that end after `s` (audit 2026-12-12: `<=` / `>=` also took an abutting interval); the reads of the best-supported transcript among them
         let hits = |v: &Vec<(i64, i64, u64)>, s: i64, e: i64| -> Option<u64> {
-            let hi = v.partition_point(|&(a, _, _)| a <= e);
-            v[..hi].iter().rev().take_while(|x| x.1 >= s).map(|x| x.2).max()
+            let hi = v.partition_point(|&(a, _, _)| a < e);
+            v[..hi].iter().rev().take_while(|x| x.1 > s).map(|x| x.2).max()
         };
+        let mut mono: Vec<&String> = chain
+            .iter()
+            .filter(|(t, c)| c.is_empty() && !drop.contains(*t))
+            .map(|(t, _)| t)
+            .collect();
+        mono.sort();
         for t in mono {
             let Some(k) = key.get(t) else { continue };
             let (s, e) = span[t];
@@ -4280,22 +4246,11 @@ fn polish_drop_set_dead(
             };
             if let Some(top) = shadow {
                 let own = reads.get(t).copied().unwrap_or(0) as f64;
-                if !(shadow_ratio > 0.0 && own >= shadow_ratio * top as f64) {
-                    out_drop.push(t.clone());
+                if !(shadow_ratio > 0.0 && top > 0 && own >= shadow_ratio * top as f64) {
+                    drop.insert(t.clone());
                 }
             }
         }
-        out_drop
-    };
-    if mono_shadow {
-        let mut mono: Vec<&String> = chain
-            .iter()
-            .filter(|(t, c)| c.is_empty() && !drop.contains(*t))
-            .map(|(t, _)| t)
-            .collect();
-        mono.sort();
-        let d = shadowed(&drop, mono);
-        drop.extend(d);
     }
     let n_mono = drop.len() - n_ism - n_fuzzy;
     mark(&drop, &mut sites, "shadow");
@@ -4393,20 +4348,7 @@ fn polish_drop_set_dead(
         drop.extend(newly);
     }
     mark(&drop, &mut sites, "ret");
-    // --polish-mono-shadow-dead (row 2378): a multi-exon transcript that a later step dropped casts no shadow
-    let mut n_back = 0usize;
-    if shadow_dead && mono_shadow {
-        let mut mono: Vec<&String> = sites.iter().filter(|(_, s)| **s == "shadow").map(|(t, _)| t).collect();
-        mono.sort();
-        let still: DetHashSet<String> = shadowed(&drop, mono.clone()).into_iter().collect();
-        let back: Vec<String> = mono.into_iter().filter(|t| !still.contains(*t)).cloned().collect();
-        n_back = back.len();
-        for t in back {
-            drop.remove(&t);
-            sites.remove(&t);
-        }
-    }
-    (drop, sites, (n_ism + n_fuzzy, n_mono - n_back, n_frac, floor, n_ret))
+    (drop, sites, (n_ism + n_fuzzy, n_mono, n_frac, floor, n_ret))
 }
 
 /// `--polish-subchain` end tolerance (bp) on y's first-exon start and last-exon end. Declared, not derived.
@@ -7708,6 +7650,10 @@ fn main() -> Result<()> {
         );
     }
     if args.mono_model != "off" {
+        // audit 2026-12-12: an unknown word (a typo, a space after the comma) ran another rule without a message
+        if let Some(w) = std::env::var("RUSTLE_MONO_RULE").unwrap_or_default().split(',').find(|w| !["", "keep", "pas", "either", "ends3", "fallback"].contains(w)) {
+            anyhow::bail!("RUSTLE_MONO_RULE: unknown word '{w}' (keep, pas, either, ends3, fallback; comma list, no spaces)");
+        }
         anyhow::ensure!(
             args.polish_tss != "off",
             "--mono-model {} reads the --polish-tss evidence pass: pass --polish-tss tag|rescue|split",
@@ -11661,7 +11607,7 @@ fn main() -> Result<()> {
                 let unsp = tss_all.unspliced.remove(c.as_str()).unwrap_or_default();
                 // --polish-ism-end-peak (register 1840; 0: empty set, never consulted)
                 if args.polish_tss == "off" {
-                    let (drop0, sites, (a, b, d, floor, e)) = polish_drop_set_dead(
+                    let (drop0, sites, (a, b, d, floor, e)) = polish_drop_set_with(
                         &part,
                         &args.assembly_polish,
                         args.polish_mono_quantile,
@@ -11678,7 +11624,6 @@ fn main() -> Result<()> {
                         args.polish_mono_shadow_ratio,
                         args.polish_ism_ratio_3p,
                         args.polish_mono_shadow_spare,
-                        args.polish_mono_shadow_dead,
                     );
                     if want_reasons {
                         for (t, st) in sites.iter() {
@@ -11699,7 +11644,7 @@ fn main() -> Result<()> {
                 } else {
                     // --polish-tss: the unprotected polish decides everything; the proof only takes proven short forms
                     // back out of its ISM / fraction / retained drops (so the output holds every `off` transcript)
-                    let (drop0, sites, (a, b, d, floor, e)) = polish_drop_set_dead(
+                    let (drop0, sites, (a, b, d, floor, e)) = polish_drop_set_with(
                         &part,
                         &args.assembly_polish,
                         args.polish_mono_quantile,
@@ -11716,7 +11661,6 @@ fn main() -> Result<()> {
                         args.polish_mono_shadow_ratio,
                         args.polish_ism_ratio_3p,
                         args.polish_mono_shadow_spare,
-                        args.polish_mono_shadow_dead,
                     );
                     n_ism += a;
                     n_mono += b;
@@ -13625,16 +13569,14 @@ fn main() -> Result<()> {
         if args.polish_spliced_share > 0.0 {
             row("polish_spliced_share", format!("{}", args.polish_spliced_share))?;
         }
-        if args.polish_mono_shadow_ratio > 0.0 {
+        let shadow_on = args.polish_mono_shadow && args.assembly_polish != "none";
+        if shadow_on && args.polish_mono_shadow_ratio > 0.0 {
             row("polish_mono_shadow_ratio", format!("{}", args.polish_mono_shadow_ratio))?;
         }
-        if args.polish_mono_shadow_spare {
+        if shadow_on && args.polish_mono_shadow_spare {
             row("polish_mono_shadow_spare", "on".to_string())?;
         }
-        if args.polish_mono_shadow_dead {
-            row("polish_mono_shadow_dead", "on".to_string())?;
-        }
-        if args.polish_mono_pair {
+        if shadow_on && args.polish_mono_pair {
             row("polish_mono_pair", "on".to_string())?;
         }
         if args.polish_ism_ratio_3p >= 0.0 {
@@ -14726,43 +14668,6 @@ mod tests {
         let (dm, sm, _) = polish_drop_set_with(&m, "full", 0.0, 0.0, true, false, false, 1.0, false, 0, false, 0, 0.0, 0.0, -1.0, false);
         let am = mono_pair_attrs(&m, &dm, &sm);
         assert_eq!(am["mg"], " frag3_models \"1\"; frag3_reads \"2\";", "only the one that ends at the gene's 3' end");
-    }
-
-    #[test]
-    fn mono_shadow_dead_keeps_a_single_exon_transcript_whose_shadow_was_dropped_later() {
-        // gene g: MAIN (100 reads) and WEAK (2 reads, one more exon at 901-1000): the isoform-fraction step drops WEAK.
-        // LATE 880-1020 lies only on WEAK's last exon; LIVE 120-180 lies on an exon of MAIN.
-        let tx = |g: &str, id: &str, reads: u64, ex: &[(i64, i64)]| -> Vec<String> {
-            let mut v = vec![format!(
-                "chr1\tx\ttranscript\t{}\t{}\t.\t+\t.\tgene_id \"{g}\"; transcript_id \"{id}\"; reads \"{reads}\";",
-                ex[0].0,
-                ex[ex.len() - 1].1
-            )];
-            for (a, b) in ex {
-                v.push(format!("chr1\tx\texon\t{a}\t{b}\t.\t+\t.\tgene_id \"{g}\"; transcript_id \"{id}\";"));
-            }
-            v
-        };
-        let mut l = tx("g", "MAIN", 100, &[(101, 200), (301, 400)]);
-        l.extend(tx("g", "WEAK", 2, &[(101, 200), (301, 400), (901, 1000)]));
-        l.extend(tx("m1", "LATE", 50, &[(880, 1020)]));
-        l.extend(tx("m2", "LIVE", 50, &[(120, 180)]));
-        let run = |dead: bool| {
-            let (d, s, n) = polish_drop_set_dead(&l, "full", 0.0, 0.5, true, false, false, 1.0, false, 0, false, 0, 0.0, 0.0, -1.0, false, dead);
-            let mut v: Vec<String> = d.into_iter().collect();
-            v.sort();
-            (v, s, n.1)
-        };
-        let (off, s_off, n_off) = run(false);
-        assert_eq!(off, ["LATE", "LIVE", "WEAK"], "as it was: both single-exon transcripts go");
-        assert_eq!((s_off["LATE"], s_off["WEAK"]), ("shadow", "frac"));
-        let (on, s_on, n_on) = run(true);
-        assert_eq!(on, ["LIVE", "WEAK"], "the one under a dropped transcript comes back, the one under a kept exon does not");
-        assert!(!s_on.contains_key("LATE"));
-        assert_eq!(n_off - n_on, 1);
-        // the wrapper is the polish without the step
-        let w = polish_drop_set_with(&l, "full", 0.0, 0.5, true, false, false, 1.0, false, 0, false, 0, 0.0, 0.0, -1.0, false).0;
-        assert_eq!(w.len(), 3);
     }
 
     #[test]

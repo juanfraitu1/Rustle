@@ -1617,6 +1617,9 @@ fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, [ties, short
                                 by_id(&mut pc);
                                 if pc.is_empty() {
                                     if let Some(fa) = &fa {
+                                        if fa.contig_length(c).is_none() {
+                                            anyhow::bail!("{} has no contig {c}", fasta.unwrap_or_default()); // not 'non-canonical' (audit 2026-12-12)
+                                        }
                                         let key = (minus, cc.clone());
                                         row.canonical = Some(match canon.get(&key) {
                                             Some(ok) => *ok,

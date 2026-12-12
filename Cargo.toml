@@ -31,8 +31,7 @@ noodles-core = "0.15"
 # with lto=fat + codegen-units=1 it only stops compiling them.
 
 # Fast deterministic hashing (types.rs: DetHashMap / DetHashSet)
-fxhash = "0.2"
-rustc-hash = "2" # src/sedef (vendored sedef-rs): FxHashMap / FxHashSet, as in the sandbox
+rustc-hash = "2" # types.rs: DetHashMap / DetHashSet (fxhash until the audit of 2026-12-12, the same bytes); src/sedef: FxHashMap / FxHashSet
 
 # Parallel processing
 rayon = "1.10"

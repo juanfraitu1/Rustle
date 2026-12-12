@@ -2858,7 +2858,12 @@ mod one_read {
     fn rivals(table: &str, names: &HashSet<&[u8]>) -> Result<HashSet<Vec<u8>>> {
         let digits = |x: &str| !x.trim_start_matches('-').is_empty() && x.trim_start_matches('-').bytes().all(|c| c.is_ascii_digit());
         let mut out = HashSet::new();
-        for l in read(table)?.lines().filter(|l| !l.starts_with('#')) {
+        // streamed: the table has a row per molecule (audit 2026-12-12)
+        for l in std::io::BufRead::lines(std::io::BufReader::new(std::fs::File::open(table).with_context(|| format!("read {table}"))?)) {
+            let l = l?;
+            if l.starts_with('#') {
+                continue;
+            }
             let f: Vec<&str> = l.split('\t').collect();
             if !names.contains(f[0].as_bytes()) || f.len() < 9 || !digits(f[6]) {
                 continue;

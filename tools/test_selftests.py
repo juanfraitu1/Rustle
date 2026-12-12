@@ -12,7 +12,8 @@ TOOLS = ["locus_reps", "piece_merge", "piece_attach", "reps_table", "gtf_ptc", "
          # the steps of stage `o2` that live under bench/ (audit 2026-12-03: default steps of `all`, their selftests ran nowhere)
          "../bench/o2_families/em_filter", "../bench/o2_families/support_tier", "../bench/o2_families/recurrence_test",
          "../bench/o2_families/pool_bam", "../bench/o2_truth/psv_labels",
-         "../bench/o2_families/locus_sequences"]      # the detector of stage `placed`; its selftest ran nowhere (2026-12-05)
+         "../bench/o2_families/locus_sequences",
+         "frac_rescue", "end_rescue", "oneread_cut", "family_read_classes"]      # audit 2026-12-12: new helpers, selftests ran nowhere      # the detector of stage `placed`; its selftest ran nowhere (2026-12-05)
 
 @pytest.mark.parametrize("tool", TOOLS)
 def test_selftest(tool):

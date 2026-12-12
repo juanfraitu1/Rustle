@@ -1066,6 +1066,20 @@ fn pyfloat(x: f64) -> String {
     if x.fract() == 0.0 && x.abs() < 1e16 { format!("{x:.1}") } else { format!("{x}") }
 }
 
+/// copy_label's lookups: gene -> family; the locus names of the gated PAF (`chrom:start-end`, start 0- or 1-based) -> gene;
+/// the names of PREFIX.fam.copies.fa (`family|copy_idx`) -> gene.
+#[allow(clippy::type_complexity)]
+fn copy_keys<'a>(rows: &[Vec<&'a str>], [gene, family, chrom, start, end, idx]: [usize; 6]) -> Result<(IndexMap<String, String>, HashMap<String, &'a str>, HashMap<String, &'a str>)> {
+    let (mut members, mut span, mut tx): (IndexMap<String, String>, HashMap<String, &str>, HashMap<String, &str>) = (IndexMap::new(), HashMap::new(), HashMap::new());
+    for r in rows {
+        members.insert(r[gene].to_string(), r[family].to_string());
+        for s in [int(r[start])?, int(r[start])? + 1] {
+            span.entry(format!("{}:{s}-{}", r[chrom], r[end])).or_insert(r[gene]);
+        }
+        tx.insert(format!("{}|{}", r[family], r[idx]), r[gene]);
+    }
+    Ok((members, span, tx))
+}
 fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize) -> Result<()> {
     let table = std::fs::read_to_string(format!("{p}.fam.copies.tsv")).with_context(|| format!("read {p}.fam.copies.tsv"))?;
     let mut rows = table.split('\n').filter(|l| !l.is_empty() || false).map(|l| l.split('\t').collect::<Vec<&str>>());
@@ -1077,14 +1091,7 @@ fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize) -> 
     if let Some(r) = rows.iter().find(|r| r.len() <= width) {
         bail!("{p}.fam.copies.tsv: a short row: {}", r.join("\t"));
     }
-    let (mut members, mut span, mut tx): (IndexMap<String, String>, HashMap<String, &str>, HashMap<String, &str>) = (IndexMap::new(), HashMap::new(), HashMap::new());
-    for r in &rows {
-        members.insert(r[gene].to_string(), r[family].to_string());
-        for s in [int(r[start])?, int(r[start])? + 1] {
-            span.entry(format!("{}:{s}-{}", r[chrom], r[end])).or_insert(r[gene]);
-        }
-        tx.insert(format!("{}|{}", r[family], r[idx]), r[gene]);
-    }
+    let (members, span, tx) = copy_keys(&rows, [gene, family, chrom, start, end, idx])?;
     // minimap2 runs while the loci PAF (100 MB and more) is read
     let fa = format!("{p}.fam.copies.fa");
     let mm = std::process::Command::new("minimap2")
@@ -1753,6 +1760,25 @@ mod tests {
     }
 
     /// The cases of `tools/copy_label.py --selftest`.
+    /// the names the two PAFs carry must reach their genes: a drifted key format gives every pair (0, 0) and no failing run
+    #[test]
+    fn copy_keys_join_the_paf_names_to_genes() {
+        let rows = vec![vec!["g1", "F1", "chr1", "100", "200", "0"], vec!["g2", "F1", "chr2", "500", "900", "1"]];
+        let (members, span, tx) = copy_keys(&rows, [0, 1, 2, 3, 4, 5]).unwrap();
+        assert_eq!(members["g2"], "F1");
+        let paf = |q: &str, t: &str| format!("{q}\t100\t0\t100\t+\t{t}\t400\t0\t100\t100\t100\t60");
+        let loci = [paf("chr1:100-200", "chr2:501-900")]; // start 0-based or 1-based
+        let g = paf_pairs(loci.iter().map(String::as_str), |n| span.get(n).copied()).unwrap();
+        assert!(g.contains_key(&("g1".to_string(), "g2".to_string())));
+        let txp = [paf("F1|0", "F1|1|extra")];
+        let t = paf_pairs(txp.iter().map(String::as_str), |n| {
+            let mut it = n.splitn(3, '|');
+            let (a, b) = (it.next()?, it.next());
+            tx.get(&match b { Some(b) => format!("{a}|{b}"), None => a.to_string() }).copied()
+        })
+        .unwrap();
+        assert!(t.contains_key(&("g1".to_string(), "g2".to_string())));
+    }
     #[test]
     fn copy_labels_follow_the_script() {
         let paf = |q: &str, ql: i64, qs: i64, qe: i64, t: &str, tl: i64, ts: i64, te: i64, m: i64, a: i64| format!("{q}\t{ql}\t{qs}\t{qe}\t+\t{t}\t{tl}\t{ts}\t{te}\t{m}\t{a}\t60");
