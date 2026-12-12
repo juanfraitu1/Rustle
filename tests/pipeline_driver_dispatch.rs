@@ -1052,3 +1052,49 @@ fn bridge_needs_the_gene_family_tables() {
     let o = std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
     assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("bridge needs the gene-family tables"), "{:?}", o);
 }
+
+/// Audit 2026-12-12 (register 2381): settings without a `RUSTLE_` name. `PSV_` settings are in the stage record; the two side
+/// products of `all` keep their own record: `HAP_` settings rerun the haplotype report alone, `PF_` settings and a changed
+/// protein-repeat file beside the FASTA rerun the strict family table alone.
+#[test]
+fn settings_without_a_rustle_name_rerun_what_they_change() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("side_env");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("bin")).expect("create scratch dir");
+    let (out, log, stub) = (dir.join("run"), dir.join("stages.log"), dir.join("driver.sh"));
+    for f in ["run.gtf", "run.fam.clusters.tsv", "run.fam.copies.tsv", "reads.bam", "g.fa", "g.fa.protein_repeats.bed"] {
+        std::fs::write(dir.join(f), "x\n").unwrap();
+    }
+    std::fs::write(dir.join("bin/gffread"), "#!/bin/sh\n").unwrap();
+    Command::new("chmod").arg("+x").arg(dir.join("bin/gffread")).status().unwrap();
+    std::fs::write(&stub, "echo \"$1\" >> \"$LOG\"\ncase \"$1\" in proteins) echo x > \"$OUT.fam.strict.copies.tsv\";; haplotypes) echo x > \"$OUT.hap.genes.tsv\"; echo x > \"$OUT.hap.vcf\";; esac\n").unwrap();
+    let text = std::fs::read_to_string(driver()).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let a = lines.iter().position(|l| *l == "  all_proteins() {").expect("the driver has no all_proteins()");
+    let h = lines.iter().position(|l| *l == "  all_haplotypes() {").expect("the driver has no all_haplotypes()");
+    let end = h + lines[h..].iter().position(|l| *l == "  }").unwrap();
+    let script = format!(
+        "set -euo pipefail\nexport LOG={log} OUT={out} PATH={bin}:$PATH RUSTLE_PYTHON=true RUSTLE_STRICT_FAMILIES=1\n\
+         FASTA={d}/g.fa; BAM={d}/reads.bam; GFF=; args=(); say() {{ :; }}; pf_align() {{ echo sw; }}\n{}\nall_proteins; all_haplotypes\n",
+        lines[a..=end].join("\n"),
+        log = log.display(), out = out.display(), bin = dir.join("bin").display(), d = dir.display()
+    );
+    let run = |env: &[(&str, &str)]| -> Vec<String> {
+        let _ = std::fs::remove_file(&log);
+        let o = Command::new("bash").arg("-c").arg(&script).arg(&stub).envs(env.iter().copied()).output().expect("bash failed to spawn");
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        std::fs::read_to_string(&log).unwrap_or_default().lines().map(String::from).collect()
+    };
+    assert_eq!(run(&[]), ["proteins", "haplotypes"]);
+    assert_eq!(run(&[]), Vec::<String>::new(), "nothing changed");
+    assert_eq!(run(&[("HAP_MIN_READS", "9")]), ["haplotypes"], "a HAP_ setting");
+    assert_eq!(run(&[("HAP_MIN_READS", "9")]), Vec::<String>::new());
+    let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    std::fs::File::options().write(true).open(dir.join("g.fa.protein_repeats.bed")).unwrap().set_modified(earlier).unwrap();
+    assert_eq!(run(&[("HAP_MIN_READS", "9")]), ["proteins"], "the repeat file changed");
+    assert_eq!(run(&[("HAP_MIN_READS", "9"), ("PF_MAX", "5")]), ["proteins"], "a PF_ setting");
+    // the stage record of `all` holds the PSV_ settings (they were outside it: a new PSV_MINLACK replayed the old o2 products)
+    let rec = text.lines().find(|l| l.trim_start().starts_with("env | grep -E")).expect("the stage record lists the environment").to_string();
+    let o = Command::new("bash").arg("-c").arg(&rec).env("PSV_MINLACK", "30").output().unwrap();
+    assert!(String::from_utf8_lossy(&o.stdout).lines().any(|l| l == "PSV_MINLACK=30"), "{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+}
