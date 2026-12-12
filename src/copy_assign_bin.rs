@@ -7216,7 +7216,7 @@ fn tes_extend(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8]) -> (Vec<S
 /// `--mono-model cluster`'s constants (register 1489): end window and read floor of a single-exon cluster.
 const MONO_W: i64 = 50;
 const MONO_MIN_READS: usize = 3;
-/// `RUSTLE_MONO_RULE=keep`: an existing single-exon model this long or longer is never kept (the span-chained blobs).
+/// `RUSTLE_MONO_RULE=fallback`: an existing single-exon model this long or longer is never kept (the span-chained blobs).
 const MONO_KEEP_MAX_BP: i64 = 20_000;
 
 /// `--mono-model cluster` (register 1489, PREREG ASSEMBLY ENDS E5) on one contig's final lines: remove every single-exon
@@ -7237,7 +7237,7 @@ fn mono_min_reads() -> usize {
 fn mono_models_rule(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], chrom: &str, rule: &str) -> (Vec<String>, (usize, usize)) {
     mono_models_floor(lines, unsp, seq, chrom, rule, MONO_MIN_READS)
 }
-/// `mono_models_rule` with the read floor of a cluster given (the `keep` word's floor stays MONO_MIN_READS).
+/// `mono_models_rule` with the read floor of a cluster given.
 fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], chrom: &str, rule: &str, floor: usize) -> (Vec<String>, (usize, usize)) {
     let txs = tss_parse(lines);
     let single: DetHashSet<String> = txs.iter().filter(|(_, t)| t.oex.len() == 1).map(|(k, _)| k.clone()).collect();
@@ -7249,32 +7249,10 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
         }
     }
     // RUSTLE_MONO_RULE (register 1626, experimental; unset = the r1489 rule, byte-identical): comma list of
-    //   keep   an existing single-exon model with < MONO_MIN_READS primary unspliced records on its strand and a span
-    //          < MONO_KEEP_MAX_BP stays (it was built from other evidence; the clusters have nothing to say about it)
     //   pas    a cluster needs no canonical PAS (still dropped when internally primed)
     //   either a cluster is dropped only when it is BOTH internally primed and without a canonical PAS
-    //   ends3  clusters are formed on the 3' end alone; the 5' end is the 5'-most start that max(2, 10%) of the reads reach
+    // (`keep` and `ends3` were removed 2026-12-12, user: no arm of rows 1626 / 2379 / 2382 used them to a pass)
     let has = |k: &str| rule.split(',').any(|x| x == k);
-    let single: DetHashSet<String> = if has("keep") {
-        single
-            .into_iter()
-            .filter(|k| {
-                let t = &txs[k];
-                let (a, b) = if t.minus { (-t.oex[0].1, -t.oex[0].0) } else { t.oex[0] };
-                let n = unsp
-                    .iter()
-                    .filter(|r| r.0 == t.minus)
-                    .filter(|&&(m, o5, o3)| {
-                        let (x, y) = if m { (-o3, -o5) } else { (o5, o3) };
-                        x <= b && y >= a
-                    })
-                    .count();
-                n >= MONO_MIN_READS || b - a >= MONO_KEEP_MAX_BP
-            })
-            .collect()
-    } else {
-        single
-    };
     let mut res: Vec<String> = Vec::new(); // the cluster models
     let mut made: [Vec<(i64, i64)>; 2] = [Vec::new(), Vec::new()];
     let mut emitted = 0usize;
@@ -7285,13 +7263,7 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
             .filter(|r| r.0 == minus)
             .map(|&(_, o5, o3)| if minus { (-o3, -o5) } else { (o5, o3) })
             .collect();
-        let ends3 = has("ends3");
-        let k3 = |m: &(i64, i64)| if minus { m.0 } else { m.1 }; // genomic 3' end
-        if ends3 {
-            v.sort_unstable_by_key(|m| (k3(m), m.0, m.1));
-        } else {
-            v.sort_unstable();
-        }
+        v.sort_unstable();
         let mut used = vec![false; v.len()];
         let strand = if minus { "-" } else { "+" };
         for i in 0..v.len() {
@@ -7301,22 +7273,12 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
             let (a, b) = v[i];
             let mut members: Vec<(i64, i64)> = Vec::new();
             let mut j = i;
-            if ends3 {
-                while j < v.len() && k3(&v[j]) <= k3(&v[i]) + MONO_W {
-                    if !used[j] {
-                        used[j] = true;
-                        members.push(v[j]);
-                    }
-                    j += 1;
+            while j < v.len() && v[j].0 <= a + MONO_W {
+                if !used[j] && (v[j].1 - b).abs() <= MONO_W {
+                    used[j] = true;
+                    members.push(v[j]);
                 }
-            } else {
-                while j < v.len() && v[j].0 <= a + MONO_W {
-                    if !used[j] && (v[j].1 - b).abs() <= MONO_W {
-                        used[j] = true;
-                        members.push(v[j]);
-                    }
-                    j += 1;
-                }
+                j += 1;
             }
             if members.len() < floor {
                 continue;
@@ -7325,15 +7287,7 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
             let mut en: Vec<i64> = members.iter().map(|m| m.1).collect();
             st.sort_unstable();
             en.sort_unstable();
-            let (mut ms, mut me) = (st[(st.len() - 1) / 2], en[(en.len() - 1) / 2]);
-            if ends3 {
-                let r = (members.len() / 10).max(1); // the 5' end that r + 1 reads reach
-                if minus {
-                    me = en[en.len() - 1 - r];
-                } else {
-                    ms = st[r];
-                }
-            }
+            let (ms, me) = (st[(st.len() - 1) / 2], en[(en.len() - 1) / 2]);
             let o3 = if minus { -ms } else { me };
             // RUSTLE_MONO_DUMP=FILE (diagnostic, register 1626): every cluster with the verdict of each filter; no effect on output
             if let Ok(path) = std::env::var("RUSTLE_MONO_DUMP") {
@@ -7659,8 +7613,8 @@ fn main() -> Result<()> {
     }
     if args.mono_model != "off" {
         // audit 2026-12-12: an unknown word (a typo, a space after the comma) ran another rule without a message
-        if let Some(w) = std::env::var("RUSTLE_MONO_RULE").unwrap_or_default().split(',').find(|w| !["", "keep", "pas", "either", "ends3", "fallback"].contains(w)) {
-            anyhow::bail!("RUSTLE_MONO_RULE: unknown word '{w}' (keep, pas, either, ends3, fallback; comma list, no spaces)");
+        if let Some(w) = std::env::var("RUSTLE_MONO_RULE").unwrap_or_default().split(',').find(|w| !["", "pas", "either", "fallback"].contains(w)) {
+            anyhow::bail!("RUSTLE_MONO_RULE: unknown word '{w}' (pas, either, fallback; comma list, no spaces)");
         }
         anyhow::ensure!(
             args.polish_tss != "off",
@@ -16248,7 +16202,7 @@ mod tests {
     }
     /// RUSTLE_MONO_RULE arms (register 1626).
     #[test]
-    fn mono_rule_arms_keep_pas_either_ends3() {
+    fn mono_rule_arms_pas_either_fallback() {
         let l0 = sc_gtf("T", "G", "+", 5, &EXT_T);
         let u = mono_unsp(false, &[(2001, 2500), (2010, 2490), (2040, 2520)]);
         let no_pas = tes_seq(7000, &[]);
@@ -16258,26 +16212,17 @@ mod tests {
         assert_eq!(mono_models_rule(&l0, &u, &primed_pas, "c", "pas").1, (0, 0));
         assert_eq!(mono_models_rule(&l0, &u, &primed_pas, "c", "either").1, (0, 1));
         assert_eq!(mono_models_rule(&l0, &u, &primed_only, "c", "either").1, (0, 0));
-        // keep: M (3000-6000, no unspliced primary on it) stays; a model with 3 records on it is replaced
         let mut l = l0.clone();
         l.extend(sc_gtf("M", "G9", "+", 9, &[(3000, 6000)]));
         l.extend(sc_gtf("N", "G8", "+", 9, &[(1900, 2600)]));
         let pas = tes_seq(7000, &[(2470, "AATAAA")]);
-        let (out, st) = mono_models_rule(&l, &u, &pas, "c", "keep");
-        let ids: Vec<String> = mono_txs(&out).into_iter().map(|t| t.0).collect();
-        assert_eq!(st, (1, 1));
-        assert!(ids.contains(&"M".to_string()) && !ids.contains(&"N".to_string()));
         // fallback: N (3 records on it) stays when its cluster is dropped (no PAS), goes when the cluster is emitted
         let ids = |seq: &[u8]| -> Vec<String> { mono_txs(&mono_models_rule(&l, &u, seq, "c", "fallback").0).into_iter().map(|t| t.0).collect() };
         assert!(ids(&no_pas).contains(&"N".to_string()) && ids(&no_pas).contains(&"M".to_string()));
         assert!(!ids(&pas).contains(&"N".to_string()) && ids(&pas).contains(&"M".to_string()));
-        // ends3: ragged 5' ends, one 3' end -> one model from the start two reads reach to the median end
+        // ragged 5' ends, one 3' end: no model, the rule needs agreeing starts
         let rag = mono_unsp(false, &[(2001, 2500), (2150, 2495), (2300, 2505), (2400, 2500)]);
-        let (out, st) = mono_models_rule(&l0, &rag, &pas, "c", "ends3");
-        assert_eq!(st, (0, 1));
-        let m = mono_txs(&out);
-        assert_eq!((m[1].1, m[1].2), (2150, 2500));
-        assert_eq!(mono_models_rule(&l0, &rag, &pas, "c", "").1, (0, 0)); // the r1489 rule needs agreeing starts
+        assert_eq!(mono_models_rule(&l0, &rag, &pas, "c", "").1, (0, 0));
     }
     #[test]
     fn mono_model_orients_minus_strand_ends() {
