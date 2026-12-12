@@ -2108,6 +2108,8 @@ and about 1,600 reads per sample at several loci were not counted.
 (`PREFIX.o2.copies.tsv`) and `copies_alike` (`PREFIX.o2.families.tsv`). Member = any locus of a multi-copy family; copy =
 a member with another member of its family very similar as a locus or as a transcript (coverage >= 0.8 of the shorter at
 identity >= 0.90; `RUSTLE_COPY_COVER`, `RUSTLE_COPY_IDENTITY`). Labels `copy`, `copy_locus`, `copy_transcript`, `member`.
+Last column `tandem_gap` (2026-12-12, row 2385): bases from the locus to the nearest other member of its family on the
+contig (0 = they overlap, `.` = none on the contig). "Tandem" is read off this column; no model and no fixed bar.
 The bars come from a description on two samples, not from a registered test. Glossary: `docs/REFERENCE.md`.
 
 ### Coverage along the locus in the EM of the labels (opt-in tool, row 2205, 2026-12-07; NOT a candidate)

@@ -1066,6 +1066,23 @@ fn pyfloat(x: f64) -> String {
     if x.fract() == 0.0 && x.abs() < 1e16 { format!("{x:.1}") } else { format!("{x}") }
 }
 
+/// copy_label's `tandem_gap` (row 2385): bases from a locus to the nearest other member of its family on the contig (0 = they
+/// overlap), `.` = none there. Pieces of one locus (`GENE.pK`) are not each other's neighbour. Quadratic per family and contig.
+fn tandem_gaps(loci: &[(&str, &str, &str, i64, i64)]) -> HashMap<String, String> {
+    let mut by: IndexMap<(&str, &str), Vec<(i64, i64, &str)>> = IndexMap::new();
+    for &(g, f, c, s, e) in loci {
+        by.entry((f, c)).or_default().push((s, e, g));
+    }
+    let mut out = HashMap::new();
+    for m in by.values() {
+        for &(s, e, g) in m {
+            let d = m.iter().filter(|o| locus_base(o.2) != locus_base(g)).map(|&(s2, e2, _)| (s.max(s2) - e.min(e2)).max(0)).min();
+            out.insert(g.to_string(), d.map_or(".".to_string(), |d| d.to_string()));
+        }
+    }
+    out
+}
+
 /// copy_label's lookups: gene -> family; the locus names of the gated PAF (`chrom:start-end`, start 0- or 1-based) -> gene;
 /// the names of PREFIX.fam.copies.fa (`family|copy_idx`) -> gene.
 #[allow(clippy::type_complexity)]
@@ -1118,12 +1135,14 @@ fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize) -> 
         tx.get(&match b { Some(b) => format!("{a}|{b}"), None => a.to_string() }).copied()
     })?;
     let labels = copy_labels(&members, &g, &t, cover, identity);
+    let loci = rows.iter().map(|r| Ok((r[gene], r[family], r[chrom], int(r[start])?, int(r[end])?))).collect::<Result<Vec<_>>>()?;
+    let gap = tandem_gaps(&loci);
     let tmp = format!("{out}.tmp");
     let mut w = BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("create {tmp}"))?);
-    w.write_all(b"gene_id\tfamily_id\tcopy_label\tpartner\tlocus_cover\tlocus_identity\ttranscript_cover\ttranscript_identity\n")?;
+    w.write_all(b"gene_id\tfamily_id\tcopy_label\tpartner\tlocus_cover\tlocus_identity\ttranscript_cover\ttranscript_identity\ttandem_gap\n")?;
     for r in &rows {
         let (l, o, a, b) = &labels[r[gene]];
-        writeln!(w, "{}\t{}\t{l}\t{o}\t{:.3}\t{:.4}\t{:.3}\t{:.4}", r[gene], members[r[gene]], a.0, a.1, b.0, b.1)?;
+        writeln!(w, "{}\t{}\t{l}\t{o}\t{:.3}\t{:.4}\t{:.3}\t{:.4}\t{}", r[gene], members[r[gene]], a.0, a.1, b.0, b.1, gap[r[gene]])?;
     }
     w.flush()?;
     drop(w);
@@ -1793,6 +1812,10 @@ mod tests {
         assert!(l["A"].0 == "copy" && l["A"].1 == "B" && l["B"].0 == "copy" && l["C"].0 == "copy_transcript" && l["C"].1 == "D" && l["E.p1"].0 == "member"); // pieces of one locus are not partners
         assert!(copy_labels(&mem, &g, &Pairs::new(), 0.8, 0.90)["A"].0 == "copy_locus" && copy_labels(&mem, &g, &t, 0.8, 0.99)["A"].0 == "member");
         assert_eq!((locus_base("G.p12"), locus_base("G.p"), locus_base("G.px"), pyfloat(0.9), pyfloat(1.0)), ("G", "G.p", "G.px", "0.9".to_string(), "1.0".to_string()));
+        // the script's selftest case: another family or contig does not count, nor a piece of the same locus
+        let gap = tandem_gaps(&[("A", "f", "c1", 100, 200), ("B", "f", "c1", 700, 900), ("B.p1", "f", "c1", 150, 180), ("C", "f", "c2", 1, 9), ("D", "g", "c1", 201, 300), ("E.p1", "f", "c2", 5, 20), ("E.p2", "f", "c2", 30, 40)]);
+        let want = [("A", "0"), ("B", "500"), ("B.p1", "0"), ("C", "0"), ("D", "."), ("E.p1", "0"), ("E.p2", "21")];
+        assert!(want.iter().all(|(g, d)| gap[*g] == *d), "{gap:?}");
     }
 
     #[test]

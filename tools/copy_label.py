@@ -17,7 +17,9 @@ likeness from minimap2 asm20 of the representative transcripts PREFIX.fam.copies
 The bars are the description's of 2026-12-06 (workspace copy_definition_2026-12-06), not a tested rule: on WTC11 r2 and
 mouse testis 0.76 / 0.92 of the members alike as loci are alike as transcripts, and shared reads sit in that class.
 OUT.tsv: gene_id, family_id, copy_label, partner (the most similar member by the evidence of the label), locus_cover,
-locus_identity, transcript_cover, transcript_identity (of the best partner on each; 0 = no alignment)."""
+locus_identity, transcript_cover, transcript_identity (of the best partner on each; 0 = no alignment), tandem_gap (bases from
+the locus to the nearest other member of its family on the contig, 0 = they overlap, `.` = none there; row 2385: read
+"tandem" off this column, within 500 kb finds 0.92 of the annotated tandem genes; a coordinate, no model)."""
 import sys, os, re, subprocess, collections, itertools, argparse
 
 def pairs(lines, key):
@@ -51,6 +53,16 @@ def label(members, G, T, cover, identity):
             out[g] = (('copy' if lt else 'copy_locus') if lg else ('copy_transcript' if lt else 'member'), best['g'][1] if lg else best['t'][1] if lt else '.', best['g'][0], best['t'][0])
     return out
 
+def gaps(loci):
+    """loci [(gene, family, chrom, start, end)] -> {gene: bases to the nearest other member of its family on the contig, '.' = none}"""
+    base = lambda g: re.sub(r'\.p\d+$', '', g); by = collections.defaultdict(list); out = {}
+    for g, f, c, s, e in loci: by[(f, c)].append((s, e, g))
+    for m in by.values():   # shortcut: every pair of one family on one contig, quadratic; sort by start if a family ever holds 100,000 loci on a contig
+        for s, e, g in m:
+            d = [max(0, max(s, s2) - min(e, e2)) for s2, e2, o in m if base(o) != base(g)]
+            out[g] = min(d) if d else '.'
+    return out
+
 def main(p, out, cover, identity, threads):
     R = [l.rstrip('\n').split('\t') for l in open(p + '.fam.copies.tsv')]; h = {c: i for i, c in enumerate(R[0])}; R = R[1:]
     members = {r[h['gene_id']]: r[h['family_id']] for r in R}; span = {}
@@ -65,11 +77,11 @@ def main(p, out, cover, identity, threads):
     finally: th.join()
     if m.returncode or not got: sys.exit(f'copy_label: minimap2 failed: {got[0][1][-300:] if got else ""}')
     T = pairs(got[0][0].splitlines(), lambda n: tx.get('|'.join(n.split('|')[:2])))
-    L = label(members, G, T, cover, identity)
+    L = label(members, G, T, cover, identity); gap = gaps([(r[h['gene_id']], r[h['family_id']], r[h['chrom']], int(r[h['locus_start']]), int(r[h['locus_end']])) for r in R])
     with open(out + '.tmp', 'w') as w:
-        w.write('gene_id\tfamily_id\tcopy_label\tpartner\tlocus_cover\tlocus_identity\ttranscript_cover\ttranscript_identity\n')
+        w.write('gene_id\tfamily_id\tcopy_label\tpartner\tlocus_cover\tlocus_identity\ttranscript_cover\ttranscript_identity\ttandem_gap\n')
         for r in R:
-            g = r[h['gene_id']]; l, o, a, b = L[g]; w.write(f'{g}\t{members[g]}\t{l}\t{o}\t{a[0]:.3f}\t{a[1]:.4f}\t{b[0]:.3f}\t{b[1]:.4f}\n')
+            g = r[h['gene_id']]; l, o, a, b = L[g]; w.write(f'{g}\t{members[g]}\t{l}\t{o}\t{a[0]:.3f}\t{a[1]:.4f}\t{b[0]:.3f}\t{b[1]:.4f}\t{gap[g]}\n')
     os.replace(out + '.tmp', out); n = collections.Counter(v[0] for v in L.values())
     print(f'copy_label: {len(L)} members of {len(set(members.values()))} families: copy {n["copy"]}, copy_locus {n["copy_locus"]}, copy_transcript {n["copy_transcript"]}, member {n["member"]} '
           f'(a partner covering >= {cover} of the shorter at identity >= {identity})' + ('' if G else '; no locus alignments found, transcript evidence only') + f' -> {out}')
@@ -83,6 +95,8 @@ def selftest():
     L = label(mem, G, T, 0.8, 0.90)
     assert L['A'][:2] == ('copy', 'B') and L['B'][0] == 'copy' and L['C'][:2] == ('copy_transcript', 'D') and L['E.p1'][0] == 'member', L   # pieces of one locus are not partners
     assert label(mem, G, {}, 0.8, 0.90)['A'][0] == 'copy_locus' and label(mem, G, T, 0.8, 0.99)['A'][0] == 'member'
+    assert gaps([('A', 'f', 'c1', 100, 200), ('B', 'f', 'c1', 700, 900), ('B.p1', 'f', 'c1', 150, 180), ('C', 'f', 'c2', 1, 9), ('D', 'g', 'c1', 201, 300), ('E.p1', 'f', 'c2', 5, 20), ('E.p2', 'f', 'c2', 30, 40)]) == \
+        {'A': 0, 'B': 500, 'B.p1': 0, 'C': 0, 'D': '.', 'E.p1': 0, 'E.p2': 21}   # another family or contig does not count, nor a piece of the same locus
     print('copy_label selftest ok')
 
 if __name__ == '__main__':
