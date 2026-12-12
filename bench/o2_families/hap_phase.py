@@ -342,7 +342,7 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
             if any(op == 0 for op, _ in r.cigartuples): sys.exit(f'hap_phase: {bam} has M in its CIGARs; map with --eqx (= / X)')
             n += 1
             if n >= 200: break
-    chroms = sorted({l.split('\t', 1)[0] for l in open(gtf) if not l.startswith('#')} & set(B.references), key=lambda c: (-B.get_reference_length(c), c)); B.close()          # by name among contigs of one length (a set's order differs from run to run)
+    chroms = sorted({l.split('\t', 1)[0] for l in open(gtf) if not l.startswith('#')} & set(B.references), key=B.references.index); B.close()          # the BAM header's (= FASTA's) contig order (a set's order differs from run to run)
     fam = family_spans(fam_path); d = prefix + '.hap.d'; os.makedirs(d, exist_ok=True)
     with multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(chroms) or 1))) as pool:
         pool.starmap(collect, [(gtf, bam, c, f'{d}/{i}.tsv', fam) for i, c in enumerate(chroms)], chunksize=1)
