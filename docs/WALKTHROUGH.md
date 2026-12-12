@@ -99,6 +99,17 @@ With an annotation: `--guide ANNOT.gtf` also writes `PREFIX.guided.gtf` (the ass
 transcripts that the reads support in full); `--names ANNOT.gtf` writes `PREFIX.final.named.gtf` (the same models with
 the annotation's gene and transcript names as attributes). Neither was tried in the several-sample mode of 3.3.
 
+**Genes without introns.** A single-exon transcript passes three rules a spliced one does not: a support floor (the
+0.82 quantile of the run's multi-exon read support, 12 to 15 reads on a deep library), the shadow rule (dropped when it
+touches an exon of a spliced transcript on either strand, or the intron span of one on its own strand) and the
+internal-priming rule. On two human samples an annotated intronless gene or processed pseudogene with 10 or more
+unspliced reads gets a transcript in 0.18 to 0.38 of cases, a spliced gene at that depth in 0.48 to 0.96; the shadow rule
+is the cause in two thirds. Three ways of loosening it were tested and none is a candidate (register row 2378): each
+adds mostly single-exon models inside other genes (0.06 to 0.10 of the added ones lie on an annotated single-exon
+gene) and two lower whole-sample precision by up to 0.018. The switches stay opt-in:
+`RUSTLE_POLISH_MONO_SHADOW_RATIO=2`, `RUSTLE_POLISH_MONO_SPARE=1`, `RUSTLE_POLISH_MONO_SHADOW_DEAD=1`. An expressed
+intronless gene missing from `PREFIX.final.gtf` is therefore not evidence that it is silent.
+
 ### 3.3 Assemble several samples together
 
 Differential usage needs one transcript set for all libraries. Give the BAMs and a name for each:

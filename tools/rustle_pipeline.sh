@@ -1034,6 +1034,10 @@ case "${RUSTLE_POLISH_MONO_SHADOW_RATIO:-}" in ""|0) ;; *[!0-9.]*) echo "[rustle
 # frag3_reads = the dropped single-exon transcripts lying in their last exon and ending within 50 bp of their 3' end.
 case "${RUSTLE_POLISH_MONO_SPARE:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-shadow-spare" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SPARE must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SPARE')" >&2; exit 2 ;; esac
+# RUSTLE_POLISH_MONO_SHADOW_DEAD=1 (opt-in, row 2378; unset or 0 = off, the same command): a single-exon transcript the shadow
+# rule dropped is kept when the multi-exon transcript that shadowed it was itself dropped by a later polish step.
+case "${RUSTLE_POLISH_MONO_SHADOW_DEAD:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-shadow-dead" ;;
+  *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SHADOW_DEAD must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SHADOW_DEAD')" >&2; exit 2 ;; esac
 case "${RUSTLE_POLISH_MONO_PAIR:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-pair" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_PAIR must be 0 or 1 (got '$RUSTLE_POLISH_MONO_PAIR')" >&2; exit 2 ;; esac
 # RUSTLE_POLISH_ISM_RATIO_3P=R (opt-in, row 1843; unset = off, the same command): copy_assign --polish-ism-ratio-3p R, the read
