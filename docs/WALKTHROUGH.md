@@ -104,9 +104,11 @@ the annotation's gene and transcript names as attributes). Neither was tried in 
 touches an exon of a spliced transcript on either strand, or the intron span of one on its own strand) and the
 internal-priming rule. On two human samples an annotated intronless gene or processed pseudogene with 10 or more
 unspliced reads gets a transcript in 0.18 to 0.38 of cases, a spliced gene at that depth in 0.48 to 0.96; the shadow rule
-is the cause in two thirds. Three ways of loosening it were tested and none is a candidate (register row 2378): each
-adds mostly single-exon models inside other genes (0.06 to 0.10 of the added ones lie on an annotated single-exon
-gene) and two lower whole-sample precision by up to 0.018. The switches stay opt-in:
+is the cause in two thirds. Four arms that loosen it were tested and none is a candidate (register row 2378): the
+share of such genes with a transcript rose by at most 0.021 on the human samples and 0.070 on a gorilla sample (bar
+0.10); the added single-exon models lie mostly inside other genes (0.06 to 0.10 of them on an annotated single-exon
+gene on the human samples, bar 0.30); and three of the four arms lower whole-sample precision by 0.008 to 0.019 on
+the human samples (bar 0.002). Spliced transcripts and the SIRV spike-ins did not change. The switches stay opt-in:
 `RUSTLE_POLISH_MONO_SHADOW_RATIO=2`, `RUSTLE_POLISH_MONO_SPARE=1`, `RUSTLE_POLISH_MONO_SHADOW_DEAD=1`. An expressed
 intronless gene missing from `PREFIX.final.gtf` is therefore not evidence that it is silent.
 
