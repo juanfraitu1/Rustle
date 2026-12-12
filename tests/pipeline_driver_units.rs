@@ -178,6 +178,28 @@ fn unset_the_families_command_is_the_one_the_driver_always_ran_and_relations_add
     );
 }
 
+/// audit 2026-12-12 (rows 2381 / 2382): the default-on post-steps and the cluster rule refuse a value they would misread.
+#[test]
+fn the_post_step_switches_and_the_cluster_rule_refuse_other_values() {
+    let dir = scratch("post_step_values");
+    gtfs(&dir, true);
+    for (k, v, msg) in [
+        ("RUSTLE_ONEREAD", "yes", "RUSTLE_ONEREAD must be 0 or 1"),
+        ("RUSTLE_FRAC_RESCUE", "true", "RUSTLE_FRAC_RESCUE must be 0 or 1"),
+        ("RUSTLE_END_RESCUE", "on", "RUSTLE_END_RESCUE must be 0 or 1"),
+        ("RUSTLE_ONEREAD_MIN_SCORE", "0,25", "RUSTLE_ONEREAD_MIN_SCORE must be a number"),
+        ("RUSTLE_MONO_RULE", "fallback, either", "RUSTLE_MONO_RULE is a comma list"),
+        ("RUSTLE_MONO_RULE", "fallbak", "unknown word 'fallbak'"),
+        ("RUSTLE_MONO_MIN_READS", "three", "RUSTLE_MONO_MIN_READS must be a whole number"),
+    ] {
+        let o = families(&dir, &[(k, v)]);
+        assert_eq!(o.status.code(), Some(2), "{k}={v}: {}", err(&o));
+        assert!(err(&o).contains(msg), "{k}={v}: {}", err(&o));
+    }
+    let o = families(&dir, &[("RUSTLE_MONO_RULE", "fallback,either"), ("RUSTLE_ONEREAD", "0"), ("RUSTLE_MONO_MIN_READS", "5")]);
+    assert!(o.status.success(), "{}", err(&o));
+}
+
 #[test]
 fn the_units_list_belongs_to_f1units_and_to_a_file() {
     let dir = scratch("list");

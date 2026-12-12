@@ -7226,11 +7226,19 @@ const MONO_KEEP_MAX_BP: i64 = 20_000;
 /// start, lower median end], dropped when it overlaps an exon of a multi-exon transcript on its strand, when its 3' end is
 /// internally primed or carries no canonical PAS (`--polish-tes`'s tests). Returns (lines, (removed, emitted)).
 fn mono_models(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], chrom: &str) -> (Vec<String>, (usize, usize)) {
-    mono_models_rule(lines, unsp, seq, chrom, &std::env::var("RUSTLE_MONO_RULE").unwrap_or_default())
+    mono_models_floor(lines, unsp, seq, chrom, &std::env::var("RUSTLE_MONO_RULE").unwrap_or_default(), mono_min_reads())
+}
+/// RUSTLE_MONO_MIN_READS (register 2382, opt-in; unset = MONO_MIN_READS, the same output): the read floor of a cluster.
+fn mono_min_reads() -> usize {
+    rustle::env_parse("RUSTLE_MONO_MIN_READS", MONO_MIN_READS).max(1)
 }
 
 /// `mono_models` under an explicit RUSTLE_MONO_RULE value ("" = the r1489 rule).
 fn mono_models_rule(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], chrom: &str, rule: &str) -> (Vec<String>, (usize, usize)) {
+    mono_models_floor(lines, unsp, seq, chrom, rule, MONO_MIN_READS)
+}
+/// `mono_models_rule` with the read floor of a cluster given (the `keep` word's floor stays MONO_MIN_READS).
+fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], chrom: &str, rule: &str, floor: usize) -> (Vec<String>, (usize, usize)) {
     let txs = tss_parse(lines);
     let single: DetHashSet<String> = txs.iter().filter(|(_, t)| t.oex.len() == 1).map(|(k, _)| k.clone()).collect();
     // genomic exons of the multi-exon transcripts, per strand
@@ -7310,7 +7318,7 @@ fn mono_models_rule(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], chr
                     j += 1;
                 }
             }
-            if members.len() < MONO_MIN_READS {
+            if members.len() < floor {
                 continue;
             }
             let mut st: Vec<i64> = members.iter().map(|m| m.0).collect();
@@ -11857,7 +11865,7 @@ fn main() -> Result<()> {
                     plog!(log, 
                         "[copy_assign] MONO MODEL ({}) {}: {} single-exon transcripts removed, {} emitted from >= {} unspliced reads \
                          with starts and ends within {} bp (PAS, not primed, no multi-exon exon on the strand)",
-                        args.mono_model, c, removed, emitted, MONO_MIN_READS, MONO_W
+                        args.mono_model, c, removed, emitted, mono_min_reads(), MONO_W
                     );
                 }
                 // --polish-junction-ratio: on the contig's final lines, after every polish step (0: never entered)
@@ -16216,6 +16224,16 @@ mod tests {
         assert_eq!(mono_models(&l, &u, &tes_seq(7000, &[]), "c").1, (0, 0));
         let primed = tes_seq(7000, &[(2470, "AATAAA"), (2501, "AAAAAAAAAAAA")]);
         assert_eq!(mono_models(&l, &u, &primed, "c").1, (0, 0));
+    }
+    /// RUSTLE_MONO_MIN_READS (register 2382): a cluster of three reads is a model at the floor of 3, not at 4.
+    #[test]
+    fn mono_model_read_floor_is_the_cluster_size_asked() {
+        let l = sc_gtf("T", "G", "+", 5, &EXT_T);
+        let u = mono_unsp(false, &[(2001, 2500), (2010, 2490), (2040, 2520)]);
+        let pas = tes_seq(7000, &[(2470, "AATAAA")]);
+        assert_eq!(mono_models_floor(&l, &u, &pas, "c", "", 3), mono_models_rule(&l, &u, &pas, "c", ""));
+        assert_eq!(mono_models_floor(&l, &u, &pas, "c", "", 3).1, (0, 1));
+        assert_eq!(mono_models_floor(&l, &u, &pas, "c", "", 4).1, (0, 0));
     }
     #[test]
     fn mono_model_gives_clusters_with_one_start_distinct_ids() {

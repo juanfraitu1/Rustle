@@ -1036,6 +1036,12 @@ for v in RUSTLE_FRAC_RESCUE RUSTLE_END_RESCUE RUSTLE_ONEREAD RUSTLE_TIED_FRAGMEN
   case "${!v:-}" in ""|0|1) ;; *) echo "[rustle_pipeline] $v must be 0 or 1 (got '${!v}')" >&2; exit 2 ;; esac; done
 for v in RUSTLE_ONEREAD_MIN_SCORE RUSTLE_FRAC_RESCUE_CUT; do
   case "${!v:-}" in *[!0-9.-]*) echo "[rustle_pipeline] $v must be a number (got '${!v}')" >&2; exit 2 ;; esac; done
+# RUSTLE_MONO_RULE (row 1626; read by copy_assign, which also checks it): refused here too, where a bad word stops the run before
+# anything is written (the layered run's failure is only a warning). RUSTLE_MONO_MIN_READS=N (opt-in, row 2382; unset = 3): the
+# read floor of a cluster of `--mono-model cluster`.
+case "${RUSTLE_MONO_RULE:-}" in *[!a-z0-9,]*) echo "[rustle_pipeline] RUSTLE_MONO_RULE is a comma list of keep, pas, either, ends3, fallback, no spaces (got '$RUSTLE_MONO_RULE')" >&2; exit 2 ;; esac
+v=${RUSTLE_MONO_RULE:-}; for v in ${v//,/ }; do case "$v" in keep|pas|either|ends3|fallback) ;; *) echo "[rustle_pipeline] RUSTLE_MONO_RULE: unknown word '$v' (keep, pas, either, ends3, fallback)" >&2; exit 2 ;; esac; done
+case "${RUSTLE_MONO_MIN_READS:-}" in ""|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) echo "[rustle_pipeline] RUSTLE_MONO_MIN_READS must be a whole number from 1 (got '$RUSTLE_MONO_MIN_READS')" >&2; exit 2 ;; esac
 case "${RUSTLE_POLISH_MONO_SPARE:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-shadow-spare" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SPARE must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SPARE')" >&2; exit 2 ;; esac
 case "${RUSTLE_POLISH_MONO_PAIR:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-pair" ;;
