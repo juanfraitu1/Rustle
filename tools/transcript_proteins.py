@@ -24,7 +24,7 @@ Writes OUT.gtf (the assembly + CDS lines, `frame_source` on the transcript lines
 OUT.tsv (transcript, family, locus, frame_source, template, protein length, template protein length, complete).
 shortcut: the sibling frame is one frame from the hit's window; a frameshifted copy gets the part up to its first stop.
 shortcut: a sibling or open frame needs an ATG; a transcript cut at its 5' end gets a shorter protein or none."""
-import sys, os, re, gzip, shutil, argparse, collections, subprocess
+import sys, os, re, gzip, argparse, collections, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gtf_ptc
 
@@ -96,8 +96,8 @@ def main():
     import pysam
     run = lambda c, **k: subprocess.run(c, check=True, **k)
     ann = a.annotation
-    if not ann: shutil.copy(a.gtf, a.out + '.orfanage.gtf')   # row 2173: no annotation, every frame is an open frame
-    elif ann.endswith('.gz'):                                     # ORFanage reads plain text only
+    src = a.out + '.orfanage.gtf' if ann else a.gtf              # row 2173: no annotation, every frame is an open frame (the assembly is read as it is)
+    if ann and ann.endswith('.gz'):                                     # ORFanage reads plain text only
         # the plain copy (1-2 GB) goes to the node's $TMPDIR when there is one, else beside the output (speed audit 2026-12-07)
         ann = os.path.join(os.environ['TMPDIR'], f'{os.path.basename(a.out)}.{os.getpid()}.annotation.gff3') if os.path.isdir(os.environ.get('TMPDIR', '')) else a.out + '.annotation.gff3'
         with gzip.open(a.annotation, 'rb') as i, open(ann, 'wb') as o:
@@ -116,7 +116,7 @@ def main():
             if lo < e and s < hi and min(e, hi) - max(s, lo) >= 0.5 * min(e - s, hi - lo): return k, f'{c}:{lo}-{hi}'
         return None
     T, lines = {}, []                                           # transcript -> record; the ORFanage GTF as read
-    for l in open(a.out + '.orfanage.gtf'):
+    for l in open(src):
         f = l.rstrip('\n').split('\t')
         if len(f) < 9: continue
         lines.append(f); t = tid(f[8])
@@ -162,7 +162,8 @@ def main():
         for f in lines + new:
             if f[2] == 'transcript': f[8] = f[8].rstrip() + f' frame_source "{T[tid(f[8])]["src"]}";'
             o.write('\t'.join(f) + '\n')
-    os.replace(a.out + '.gtf.tmp', a.out + '.gtf'); os.remove(a.out + '.orfanage.gtf')
+    os.replace(a.out + '.gtf.tmp', a.out + '.gtf')
+    if ann: os.remove(src)
     run(['gffread', a.out + '.gtf', '-g', a.genome, '-y', a.out + '.faa'])
     plen = {}
     for l in open(a.out + '.faa'):

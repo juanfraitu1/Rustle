@@ -19,6 +19,7 @@
 //! classic-Mac file ever shows up.
 
 use anyhow::{bail, Context, Result};
+use rustle::{int, quoted};
 use clap::{Parser, Subcommand};
 use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
@@ -193,9 +194,6 @@ fn each_line(path: &str, gz: bool, mut f: impl FnMut(&str, bool) -> Result<()>) 
     }
 }
 
-fn int(s: &str) -> Result<i64> {
-    s.trim().parse().with_context(|| format!("not a whole number: {s:?}"))
-}
 
 /// The value of the last `key` (a dict keeps the last one).
 fn get<'a>(a: &[(&'a str, &'a str)], key: &str) -> Option<&'a str> {
@@ -371,19 +369,6 @@ fn strands(st: &str) -> Vec<&str> {
     if matches!(st, "" | "+" | "-" | "+-") { vec![st] } else { vec!["+", "-"] }
 }
 
-/// The first non-empty VALUE of `KEY "VALUE"` (re.search(r'KEY "([^"]+)"')); `key` ends with the opening quote.
-fn quoted<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-    let mut from = 0;
-    while let Some(p) = s[from..].find(key) {
-        let v = from + p + key.len();
-        match s[v..].find('"') {
-            Some(n) if n > 0 => return Some(&s[v..v + n]),
-            Some(_) => from += p + 1,
-            None => return None,
-        }
-    }
-    None
-}
 
 fn gtf_names(annot: &str, src: &str, dst: &str) -> Result<()> {
     const TID: &str = "transcript_id \"";

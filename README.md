@@ -86,7 +86,7 @@ All files start with the prefix given to `--out`.
 | `PREFIX.final.gtf` | **the transcripts.** Each carries its read count, coverage, TPM and longest open reading frame as attributes |
 | `PREFIX.counts.tsv` | several samples: `transcript_id`, `gene_id`, one column of reads per sample |
 | `PREFIX.fam.copies.tsv` | the gene families: one row per copy |
-| `PREFIX.o2.families.tsv` | per family: its copies, their reads, and how the shared reads were resolved |
+| `PREFIX.copies.families.tsv` | per family: its copies, their reads, and how the shared reads were resolved |
 | `PREFIX.hap.genes.tsv`, `PREFIX.hap.junctions.tsv` | one sample: isoform and junction usage by haplotype, with tests |
 | `PREFIX.hap.vcf` | the phased variants behind the haplotypes (trust the rows with FILTER `PASS`) |
 | `PREFIX.*.log` | one log per stage; a failed stage names its log |

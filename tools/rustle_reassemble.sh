@@ -17,8 +17,9 @@
 #        [--arm S|P] [--home HOME.tsv] [--tag NAME] [--threads N] [--bin DIR] [--python PY]
 #
 # Inputs from the pipeline driver (tools/rustle_pipeline.sh, same PREFIX): PREFIX.molecules.tsv (the genome-wide
-# best-AS table of `assemble`) and the families' units PREFIX.fam.units.tsv/.fa (the `families` stage run with --bam,
-# which writes units in the copy_assign --families contract). --units/--units-fa name another roster (the legacy
+# best-AS table of `assemble`) and the families' units PREFIX.fam.units.tsv/.fa (written by `mcl_families` in its guided
+# mode with --bam, in the copy_assign --families contract; the driver's `families` stage does NOT write them, so after a
+# plain driver run name a roster with --units / --units-fa). --units/--units-fa name another roster (the legacy
 # catalog PREFIX.cat.copies.tsv/.fa is for development mechanics only; the prereg forbids a verdict on it).
 # --home replaces the union table (e.g. the ORACLE table of a simulation, bench/loop_home.py oracle); --tag names the
 # pass-2 product (default pass2 / pass2p). The families are frozen from pass 1: nothing here recomputes them.
@@ -28,7 +29,7 @@ set -euo pipefail
 STAGE=${1:-all}; shift || true
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BAM=""; FASTA=""; OUT=""; UNITS=""; UNITS_FA=""; ARM=S; HOME_TSV=""; TAG=""; THREADS=4
-BIN="$HERE/../target/release"; PY=python3
+BIN="${RUSTLE_BIN:-$HERE/../target/release}"; PY=python3
 while [ $# -gt 0 ]; do
   case "$1" in
     --bam) BAM=$2; shift 2;; --fasta) FASTA=$2; shift 2;; --out) OUT=$2; shift 2;;

@@ -672,10 +672,9 @@ fn main() -> Result<()> {
         anyhow::bail!(
             "--refine/--refine-introns cannot be used with the families homology catalog: refine clusters by \
              connected components over its own substrates, which is NOT the γ-quasi-clique(E_r) object \
-             docs/seeded_family_definition.md §1 defines. The families catalog has ONE path and emits ONE \
+             the families catalog is defined as. The families catalog has ONE path and emits ONE \
              object. Refine remains available on the legacy conflict catalogs (--window-catalog / \
-             --cross-chrom), where it is on by default. See docs/families_catalog_provenance.md for why the \
-             opt-in was removed."
+             --cross-chrom), where it is on by default."
         );
     }
     if args.joint_dna_rna && !families_homology {

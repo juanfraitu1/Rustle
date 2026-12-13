@@ -13,7 +13,7 @@ use std::process::Command;
 /// the commands `all` reaches on the example, as the wrappers list them (the tie table is made inside em-label)
 const HANDED: [&str; 10] = ["annot_utils locus-reps", "annot_utils merged-table", "annot_utils support-tier", "annot_utils unspliced-members", "bam_tables cap-stage", "bam_tables em-label", "bam_tables end-choice", "bam_tables provenance", "bam_tables psv-column", "bam_tables read-class"];
 /// the scripts of those commands: Python is asked for them in the script arm only
-const SCRIPTS: [&str; 9] = ["capg.py", "support_tier.py", "em_filter.py", "end_choice.py", "locus_reps.py", "merged_counts.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
+const SCRIPTS: [&str; 10] = ["unspliced_members.py", "capg.py", "support_tier.py", "em_filter.py", "end_choice.py", "locus_reps.py", "merged_counts.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
 const SWITCHES: [&str; 9] = ["RUSTLE_HAP_COLLECT_PYTHON", "RUSTLE_TIE_TABLE_PYTHON", "RUSTLE_END_CHOICE_PYTHON", "RUSTLE_ANNOT_UTILS_PYTHON", "RUSTLE_CAPSTAGE_PYTHON", "RUSTLE_PSV_COLUMN_PYTHON", "RUSTLE_PROVENANCE_PYTHON", "RUSTLE_READ_CLASS_PYTHON", "RUSTLE_EM_LABEL_PYTHON"];
 
 fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {
@@ -81,4 +81,26 @@ fn scripts_and_their_rust_commands_give_the_same_products() {
     assert!(!diff.contains("DIFFERS"), "{diff}");
     let n: usize = diff.trim().rsplit(' ').next().unwrap().parse().unwrap();
     assert!(n >= 60, "only {n} products compared");
+}
+
+/// Audit 2026-12-13: the README's install check (`test_data/synthetic_family`, a two-copy family) had no test. `all` must end
+/// with exit 0 and the three transcripts the README promises.
+#[test]
+fn the_readme_install_check_gives_three_transcripts() {
+    let have = |c: &str| Command::new("bash").args(["-c", c]).output().is_ok_and(|o| o.status.success());
+    if !(have("command -v minimap2 samtools") && have("python3 -c 'import pysam, numpy'")) {
+        assert!(std::env::var("REQUIRE_PORT_TEST").is_err(), "REQUIRE_PORT_TEST is set and minimap2 / samtools / python3 with pysam + numpy are not on PATH");
+        eprintln!("SKIPPED the_readme_install_check: needs minimap2, samtools and python3 with pysam + numpy");
+        return;
+    }
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("readme_install_check");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (driver, x) = (root.join("tools/rustle_pipeline.sh").display().to_string(), root.join("test_data/synthetic_family").display().to_string());
+    let bin = Path::new(env!("CARGO_BIN_EXE_bam_tables")).parent().unwrap().display().to_string();
+    // the inputs are copied: a run writes sidecars beside its BAM and genome
+    sh(&dir, &format!("cp '{x}'/reads_sorted.bam* '{x}'/ref.fa* . && bash '{driver}' all --bam reads_sorted.bam --fasta ref.fa --out s --bin '{bin}' --threads 4 > all.log 2>&1 || {{ tail -30 all.log; exit 1; }}"), &[]);
+    let gtf = std::fs::read_to_string(dir.join("s.final.gtf")).unwrap();
+    assert_eq!(gtf.lines().filter(|l| l.split('\t').nth(2) == Some("transcript")).count(), 3, "{gtf}");
 }

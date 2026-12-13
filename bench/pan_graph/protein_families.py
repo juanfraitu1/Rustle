@@ -78,7 +78,7 @@ def sw_table(faa, table, threads):
             above += h[sc]; lo = sc
         print(f'decoy floor: score >= {lo} ({sum(h.values())} reversed pairs, {above} at or above it)')
     with multiprocessing.Pool(int(threads), _init, (S, int(lo))) as pool, open(table + '.tmp', 'w') as o:
-        for chunk in pool.imap_unordered(_sw, range(len(S)), chunksize=8): o.write(chunk)
+        for chunk in pool.imap(_sw, range(len(S)), chunksize=8): o.write(chunk)   # in order: the kept table is the same from run to run
     os.replace(table + '.tmp', table)
 
 def split(U, E, th, mx, step=5):

@@ -44,6 +44,20 @@ fn function_block(name: &str) -> String {
     lines[start..=start + len].join("\n")
 }
 
+/// `stage_all` with the file-scope `kill_tree` it stops its background jobs with.
+fn stage_all_block() -> String {
+    let text = std::fs::read_to_string(driver()).expect("read the driver");
+    let kill_tree = text.lines().find(|l| l.starts_with("kill_tree() {")).expect("the driver has no kill_tree()");
+    format!("{kill_tree}\n{}", function_block("stage_all"))
+}
+
+/// `rs_run` and `rs_py` of the driver: a stage function cut out with `function_block` calls them (and reads `$BIN`).
+fn rs_helpers() -> String {
+    let text = std::fs::read_to_string(driver()).expect("read the driver");
+    let rs_py = text.lines().find(|l| l.starts_with("rs_py() {")).expect("the driver has no rs_py()");
+    format!("{}\n{rs_py}", function_block("rs_run"))
+}
+
 /// The stages the dispatch ran for `stage` (in order) and its exit status. `tag` names the log, so tests do not share one.
 /// `all` runs the driver's real `stage_all`, which re-invokes the driver once per stage (`bash "$0" STAGE ..`): `$0` is a stub
 /// that logs the stage, so the plan and its order are what is checked. An `--index` is given, so no index stage is planned.
@@ -75,7 +89,7 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
          {}\n\
          {}\n",
         stubs.join("\n"),
-        function_block("stage_all"),
+        stage_all_block(),
         dispatch_block(),
         out = dir.join(tag).display()
     );
@@ -229,7 +243,7 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
          stage_all_env() {{ echo \"env $SETTING\"; }}\n\
          {}\n\
          {}\n",
-        function_block("stage_all"),
+        stage_all_block(),
         dispatch_block(),
         out = out.display()
     );
@@ -299,7 +313,7 @@ fn a_failed_stage_stops_the_background_flag_scan() {
          stage_all_env() {{ echo env; }}\n\
          {}\n\
          {}\n",
-        function_block("stage_all"),
+        stage_all_block(),
         dispatch_block(),
         out = dir.join("run").display()
     );
@@ -338,7 +352,7 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
          stage_all_env() {{ echo env; }}\n\
          {}\n\
          {}\n",
-        function_block("stage_all"),
+        stage_all_block(),
         dispatch_block(),
         out = out.display(),
         guide = guide.display()
@@ -427,7 +441,7 @@ fn all_lets_the_layered_assembly_finish_under_families() {
              stage_all_env() {{ echo env; }}\n\
              {}\n\
              {}\n",
-            function_block("stage_all"),
+            stage_all_block(),
             dispatch_block(),
             out = out.display()
         );
@@ -577,7 +591,8 @@ fn sdcore_needs_the_copies_table_and_a_sedef_bed() {
     // stand-in for sdcore.py COPIES SEDEF OUT
     std::fs::write(&py, "#!/bin/bash\necho labels > \"$4\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_sdcore\n",
+        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; BIN={out}.nobin\nsay() {{ :; }}\n{}\n{}\nstage_sdcore\n",
+        rs_helpers(),
         function_block("stage_sdcore"),
         py = py.display(),
         out = out.display(),
@@ -901,7 +916,8 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
     let run = |env: &str| {
         let _ = std::fs::remove_file(&log);
         let script = format!(
-            "set -euo pipefail\nfor t in gffread orfanage miniprot blastp; do printf '#!/bin/sh\\n' > {bin}/$t; chmod +x {bin}/$t; done\nchmod +x {py}\nexport PATH={bin}:$PATH LOG={log} RUSTLE_PYTHON={py} PARASAIL=0 {env}\nOUT={out}; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{pf_align}\n{}\nstage_proteins\n",
+            "set -euo pipefail\nfor t in gffread orfanage miniprot blastp; do printf '#!/bin/sh\\n' > {bin}/$t; chmod +x {bin}/$t; done\nchmod +x {py}\nexport PATH={bin}:$PATH LOG={log} RUSTLE_PYTHON={py} PARASAIL=0 {env}\nOUT={out}; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools; BIN={bin}\nprintf '#!/bin/sh\\necho \"annot_utils $*\" >> \"$LOG\"\\n' > {bin}/annot_utils; chmod +x {bin}/annot_utils\nsay() {{ :; }}\n{pf_align}\n{}\n{}\nstage_proteins\n",
+            rs_helpers(),
             function_block("stage_proteins"),
             bin = dir.join("bin").display(),
             log = log.display(),
@@ -912,6 +928,9 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
         assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
         let l: Vec<String> = std::fs::read_to_string(&log).unwrap().lines().map(String::from).collect();
         assert!(l[0].starts_with("transcript_proteins.py") && l[1].starts_with("protein_families.py"), "{l:?}");
+        // the strict family table: the three Rust commands, in order, and no script (audit 2026-12-13: this step was dead in the test)
+        let cmds: Vec<&str> = l[2..].iter().map(|x| x.split(' ').take(2).last().unwrap_or("")).collect();
+        assert_eq!(cmds, ["family-tiers", "protein-tier", "veto-two-lines"], "{l:?}");
         (l[0].contains("--open-all"), l[1].contains("PF_ALIGN=sw"), l[1].contains("PF_ALIGN=blastp"))
     };
     assert_eq!(run(""), (true, true, false), "no annotation, parasail there");
@@ -1097,4 +1116,31 @@ fn settings_without_a_rustle_name_rerun_what_they_change() {
     let rec = text.lines().find(|l| l.trim_start().starts_with("env | grep -E")).expect("the stage record lists the environment").to_string();
     let o = Command::new("bash").arg("-c").arg(&rec).env("PSV_MINLACK", "30").output().unwrap();
     assert!(String::from_utf8_lossy(&o.stdout).lines().any(|l| l == "PSV_MINLACK=30"), "{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+}
+
+/// Audit 2026-12-13: `rs_py`, the "Rust command, else the script it ports" call. The script runs on the same arguments with its
+/// switch set when the binary fails or is switched off, and not at all when the binary succeeds.
+#[test]
+fn rs_py_runs_the_script_only_when_the_rust_command_does_not() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("rs_py");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("bin")).expect("create scratch dir");
+    let (log, py) = (dir.join("log"), dir.join("py.sh"));
+    std::fs::write(&py, "#!/bin/bash\necho \"script $* switch=${RUSTLE_ANNOT_UTILS_PYTHON:-unset}\" >> \"$LOG\"\n").unwrap();
+    let run = |rc: i32, env: &str| {
+        let _ = std::fs::remove_file(&log);
+        let script = format!(
+            "set -euo pipefail\nprintf '#!/bin/sh\\necho \"binary $*\" >> \"$LOG\"; exit {rc}\\n' > {bin}/annot_utils; chmod +x {bin}/annot_utils {py}\nexport LOG={log} RUSTLE_PYTHON={py} {env}\nBIN={bin}\n{}\nrs_py annot_utils RUSTLE_ANNOT_UTILS_PYTHON some-command the_script.py a 'b c'\n",
+            rs_helpers(),
+            bin = dir.join("bin").display(),
+            py = py.display(),
+            log = log.display()
+        );
+        let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+        assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+        std::fs::read_to_string(&log).unwrap().lines().map(String::from).collect::<Vec<_>>()
+    };
+    assert_eq!(run(0, ""), ["binary some-command a b c"], "the command worked: no script");
+    assert_eq!(run(1, ""), ["binary some-command a b c", "script the_script.py a b c switch=1"], "the command failed: the script, same arguments");
+    assert_eq!(run(0, "RUSTLE_ANNOT_UTILS_PYTHON=1"), ["script the_script.py a b c switch=1"], "switched off: the script alone");
 }

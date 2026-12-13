@@ -19,7 +19,7 @@ if [ "${RS_OWNER_PID:-}" = "$$" ]; then trap 'rm -f "$RS_SNAPSHOT"' EXIT; fi
 STAGE=${1:?stage}; shift
 say() { echo "[rustle_samples] $*" >&2; [ -n "${OUT:-}" ] && echo "$(date '+%F %T') $*" >> "$OUT.samples.log"; return 0; }
 die() { echo "[rustle_samples] $*" >&2; exit 2; }
-BAMS=""; NAMES=""; OUT=""; BIN="$RS_DIR/../target/release"; THREADS=4; REST=()
+BAMS=""; NAMES=""; OUT=""; BIN="${RUSTLE_BIN:-$RS_DIR/../target/release}"; THREADS=4; REST=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --bam) BAMS=$2; shift 2;; --samples) NAMES=$2; shift 2;; --out) OUT=$2; shift 2;;
@@ -103,6 +103,7 @@ else
   say "pool: $POOLED from ${S[*]}"
 fi
 [ "$STAGE" = pool ] && exit 0
+[ -x "$BIN/utilities" ] || die "no utilities in $BIN: run \`cargo build --release\`, or name the binaries with --bin or RUSTLE_BIN"
 
 P=$RS_DIR/rustle_pipeline.sh
 say "all: assemble + families on the pooled reads"
@@ -111,6 +112,12 @@ say "all: assemble + families on the pooled reads"
 POOL=(); case " ${REST[*]} " in *" --seed-pool "*|*" --seed-secondaries "*|*" --no-seed-secondaries "*) ;; *) POOL=(--seed-pool "${RUSTLE_SEED_POOL:-good}");; esac
 # audit 2026-12-07: as inside single-sample `all`, the short-exon repair is off unless asked for (the named stage alone defaults to on)
 for st in assemble families; do RUSTLE_SHORTEXONS=${RUSTLE_SHORTEXONS:-0} bash "$P" "$st" --bam "$POOLED" --out "$OUT" "${REST[@]}" ${POOL[@]+"${POOL[@]}"}; done
+# audit 2026-12-13: the count table needs only the assembly and the BAMs, so it is written before the per-sample assign
+# runs: one failed sample no longer costs it
+GTF=$OUT.final.gtf; [ -s "$GTF" ] && [ ! "$GTF" -ot "$OUT.gtf" ] || GTF=$OUT.gtf
+say "counts: per-sample reads on $GTF"
+"$BIN/utilities" sample-counts --gtf "$GTF" --bam "$(IFS=,; echo "${B[*]}")" --samples "$(IFS=,; echo "${S[*]}")" \
+  --out "$OUT.counts.tsv" 2>> "$OUT.samples.log"
 SD=$OUT.samples; mkdir -p "$SD"
 for i in "${!B[@]}"; do
   n=${S[$i]}
@@ -122,9 +129,5 @@ for i in "${!B[@]}"; do
   # the catalog comes from the pooled reads: a copy silent in this sample is expected (copy_assign RUSTLE_SHARED_CATALOG)
   RUSTLE_SHARED_CATALOG=1 bash "$P" assign --bam "${B[$i]}" --out "$SD/$n" "${REST[@]}"
 done
-GTF=$OUT.final.gtf; [ -s "$GTF" ] && [ ! "$GTF" -ot "$OUT.gtf" ] || GTF=$OUT.gtf
-say "counts: per-sample reads on $GTF"
-"$BIN/utilities" sample-counts --gtf "$GTF" --bam "$(IFS=,; echo "${B[*]}")" --samples "$(IFS=,; echo "${S[*]}")" \
-  --out "$OUT.counts.tsv" 2>> "$OUT.samples.log"
 copy_table "$(IFS=,; echo "${S[*]}")"
 say "done: $OUT.counts.tsv, $OUT.copy_counts.tsv, per-sample assign in $SD/ (flag stage not run in multi-sample mode)"

@@ -16,6 +16,7 @@
 //! threads (register 2365).
 
 use anyhow::{Context, Result};
+use rustle::{int, quoted};
 use clap::{Parser, Subcommand};
 use noodles_sam::alignment::record::cigar::op::Kind;
 use noodles_sam::alignment::record::data::field::Value;
@@ -180,9 +181,6 @@ type Iv = (i64, i64);
 const BAND: i64 = 10;
 const OUTSIDE: u32 = u32::MAX;
 
-fn int(s: &str) -> Result<i64> {
-    s.trim().parse().with_context(|| format!("not a whole number: {s:?}"))
-}
 
 fn lines(path: &str) -> Result<Box<dyn BufRead>> {
     let f = std::fs::File::open(path).with_context(|| format!("open {path}"))?;
@@ -240,19 +238,6 @@ fn records_before(bam: &str, contig: &str, lo: u64, first: u64, hi: u64, mut f: 
     Ok(())
 }
 
-/// The first non-empty VALUE of `KEY "VALUE"`; `key` ends with the opening quote.
-fn quoted<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-    let mut from = 0;
-    while let Some(p) = s[from..].find(key) {
-        let v = from + p + key.len();
-        match s[v..].find('"') {
-            Some(n) if n > 0 => return Some(&s[v..v + n]),
-            Some(_) => from += p + 1,
-            None => return None,
-        }
-    }
-    None
-}
 
 /// The loci of an assembly as eq_classes.load_loci reads them.
 struct Loci {
@@ -1145,27 +1130,29 @@ fn carried(recs: &[(u32, Marks)]) -> (Vec<u32>, Vec<u32>) {
     (pick(false), pick(true))
 }
 
-fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
-    // needs = / X in the CIGARs (psv_labels.check_eqx: the first 2,000 mapped records)
-    {
-        let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
-        reader.read_header()?;
-        let (mut rec, mut seen, mut m, mut eqx) = (noodles_bam::Record::default(), 0, false, false);
-        while seen < 2000 && reader.read_record(&mut rec)? > 0 {
-            if rec.flags().is_unmapped() || rec.cigar().is_empty() {
-                continue;
-            }
-            seen += 1;
-            for op in rec.cigar().iter() {
-                match op?.kind() {
-                    Kind::Match => m = true,
-                    Kind::SequenceMatch | Kind::SequenceMismatch => eqx = true,
-                    _ => {}
-                }
+/// The first 2,000 aligned records have M and no = / X in their CIGARs: the file was not written with --eqx
+/// (psv_labels.check_eqx, read_class.py).
+fn lacks_eqx(bam: &str) -> Result<bool> {
+    let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
+    reader.read_header()?;
+    let (mut rec, mut seen, mut m, mut eqx) = (noodles_bam::Record::default(), 0, false, false);
+    while seen < 2000 && reader.read_record(&mut rec)? > 0 {
+        if rec.flags().is_unmapped() || rec.cigar().is_empty() {
+            continue;
+        }
+        seen += 1;
+        for op in rec.cigar().iter() {
+            match op?.kind() {
+                Kind::Match => m = true,
+                Kind::SequenceMatch | Kind::SequenceMismatch => eqx = true,
+                _ => {}
             }
         }
-        anyhow::ensure!(!(m && !eqx), "{bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx. Nothing written.");
     }
+    Ok(m && !eqx)
+}
+fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
+    anyhow::ensure!(!lacks_eqx(bam)?, "{bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx. Nothing written.");
     let loci = load_loci(gtf)?;
     let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     let id: HashMap<&str, u32> = loci.names.iter().enumerate().map(|(i, n)| (n.as_str(), i as u32)).collect();
@@ -1858,28 +1845,9 @@ fn load_placed(prefix: &str) -> Result<HashMap<String, (String, String)>> {
 }
 
 fn read_class(gtf: &str, bam: &str, ties: &str, out: &str, threads: usize, placed: Option<&str>) -> Result<()> {
-    // the first 2,000 aligned records must tell match from mismatch (= / X): the file was written with --eqx
-    {
-        let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
-        reader.read_header()?;
-        let (mut rec, mut n, mut m, mut eqx) = (noodles_bam::Record::default(), 0, false, false);
-        while n < 2000 && reader.read_record(&mut rec)? > 0 {
-            if rec.flags().is_unmapped() || rec.cigar().is_empty() {
-                continue;
-            }
-            n += 1;
-            for op in rec.cigar().iter() {
-                match op?.kind() {
-                    Kind::Match => m = true,
-                    Kind::SequenceMatch | Kind::SequenceMismatch => eqx = true,
-                    _ => {}
-                }
-            }
-        }
-        if m && !eqx {
-            eprintln!("bam_tables read-class: {bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx (the pipeline stage `map` writes them). Nothing written.");
-            std::process::exit(1);
-        }
+    if lacks_eqx(bam)? {
+        eprintln!("bam_tables read-class: {bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx (the pipeline stage `map` writes them). Nothing written.");
+        std::process::exit(1);
     }
     let loci = load_loci(gtf)?;
     let id: HashMap<&str, u32> = loci.names.iter().enumerate().map(|(i, n)| (n.as_str(), i as u32)).collect();
@@ -2088,6 +2056,19 @@ fn two_digits(x: f64) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Remove every ` reads_em "..."; copies_status "...";` an earlier run left on a line (em_filter.py's `old` pattern).
+fn strip_em_pair(line: &mut String) {
+    const MID: &str = "\"; copies_status \"";
+    let mut from = 0;
+    while let Some(p) = line[from..].find(" reads_em \"") {
+        let a = from + p;
+        let end = line[a + 11..].find('"').and_then(|q| line[a + 11 + q..].strip_prefix(MID).map(|rest| (a + 11 + q + MID.len(), rest))).and_then(|(b, rest)| rest.find("\";").map(|q| b + q + 2));
+        match end {
+            Some(e) => line.replace_range(a..e, ""),
+            None => from = a + 1,
+        }
+    }
+}
 fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64, t: f64, threads: usize) -> Result<()> {
     anyhow::ensure!(t > 0.0, "--weighted must be above 0");
     tie_table(gtf, bam, tab, ties, threads)?; // read when it is of these inputs, made otherwise
@@ -2176,16 +2157,7 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
         match (f.len() > 8 && f[2] == "transcript").then(|| quoted(f[8], "gene_id \"")).flatten().filter(|g| meta.contains_key(*g)) {
             Some(g) => {
                 let mut line = l.to_string();
-                // ` reads_em "..."; copies_status "...";` wherever it stands
-                let mut from = 0;
-                while let Some(p) = line[from..].find(" reads_em \"") {
-                    let a = from + p;
-                    let end = line[a + 11..].find('"').and_then(|q| line[a + 11 + q..].strip_prefix("\"; copies_status \"").map(|rest| (a + 11 + q + 14, rest))).and_then(|(b, rest)| rest.find("\";").map(|q| b + q + 2));
-                    match end {
-                        Some(e) => line.replace_range(a..e, ""),
-                        None => from = a + 1,
-                    }
-                }
+                strip_em_pair(&mut line);
                 writeln!(w, "{}; reads_em \"{:.1}\"; copies_status \"{}\";", line.trim_end_matches('\n').trim_end_matches(';'), em(g), status(g))?;
             }
             None => w.write_all(l.as_bytes())?,
@@ -2318,6 +2290,10 @@ mod tests {
         let (theta, _, _) = em_weighted(&[(vec![("A", 1.0), ("B", (-5.0f64).exp())], 4.0)], &HashMap::new(), 5000, 1e-6);
         assert!(theta["A"] > 3.99 && theta["B"] < 0.01);
         assert_eq!(em_weighted(&[], &placed, 5000, 1e-6).1, 0);
+        // an earlier run's pair goes whole (audit 2026-12-13: the cut stopped 4 bytes early and left `ed";`)
+        let mut l = "gene_id \"g\"; reads_em \"12.0\"; copies_status \"expressed\"; x \"1\"; reads_em \"3\"; y \"2\";".to_string();
+        strip_em_pair(&mut l);
+        assert_eq!(l, "gene_id \"g\"; x \"1\"; reads_em \"3\"; y \"2\";");
         assert_eq!([1e-5, 0.19, 1.26e-5, 0.000123, 3.0, 12.4, 150.0, 0.00096].map(two_digits), ["1e-05", "0.19", "1.3e-05", "0.00012", "3", "12", "1.5e+02", "0.00096"]);
     }
 }

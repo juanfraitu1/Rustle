@@ -27,6 +27,8 @@ satuRn; with two libraries a side that step left no call on tissue data (registe
 import argparse, itertools, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+_b = os.path.join(HERE, "..", "target", "release", "bam_tables")   # the repo's own build: the scripts started here find their Rust read pass
+if os.path.exists(_b): os.environ.setdefault("RUSTLE_BAM_TABLES_BIN", _b)
 DTU = os.path.join(HERE, "..", "bench", "dtu")
 
 

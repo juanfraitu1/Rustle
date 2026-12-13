@@ -714,6 +714,11 @@ fn ea_open(fasta: &str) -> rustle::genome::IndexedFasta {
 }
 
 /// tools/gtf_ptc.py in Rust (user goal 2026-12-11). Same bytes out; the Python file stays the reference (tools/oneread.py imports it).
+/// A rayon pool of `threads` workers (at least one).
+fn pool(threads: usize) -> anyhow::Result<rayon::ThreadPool> {
+    Ok(rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?)
+}
+
 mod gtf_ptc {
     use anyhow::{bail, Context, Result};
     use std::collections::HashMap;
@@ -2204,9 +2209,7 @@ mod final_rules {
         }
         Ok(Some((st, p, ch)))
     }
-    fn pool(threads: usize) -> Result<rayon::ThreadPool> {
-        Ok(rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?)
-    }
+    use super::pool;
 
     // ---- end_rescue.py ----
     fn part(a: &[Iv], b: &[Iv]) -> bool {
@@ -2279,9 +2282,7 @@ mod final_rules {
         ex.values_mut().for_each(|e| e.sort_unstable());
         Ok((ex, rd))
     }
-    fn chain(e: &[Iv]) -> Chain {
-        e.windows(2).map(|w| (w[0].1, w[1].0)).collect()
-    }
+    use rustle::guide::chain;
     struct Drop {
         ch: Chain,
         rule: String,
@@ -2763,9 +2764,7 @@ mod one_read {
     fn read(path: &str) -> Result<String> {
         std::fs::read_to_string(path).with_context(|| format!("read {path}"))
     }
-    fn chain(ex: &[Iv]) -> Chain {
-        ex.windows(2).map(|w| (w[0].1, w[1].0)).collect()
-    }
+    use rustle::guide::chain;
     /// a is a contiguous part of b
     fn run(a: &[Iv], b: &[Iv]) -> bool {
         a.len() <= b.len() && b.iter().position(|x| *x == a[0]).is_some_and(|k| is_run(a, b, k))
@@ -2789,9 +2788,7 @@ mod one_read {
         }
         l.to_string()
     }
-    fn pool(threads: usize) -> Result<rayon::ThreadPool> {
-        Ok(rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?)
-    }
+    use super::pool;
     fn bam_contigs(bam: &str) -> Result<Vec<String>> {
         let h = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
         Ok(h.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect())

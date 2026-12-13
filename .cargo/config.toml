@@ -1,8 +1,6 @@
 [build]
 pipelining = true
 
-# Use all available cores (48 on this system)
-jobs = 48
 
 [profile.release]
 strip = "debuginfo"

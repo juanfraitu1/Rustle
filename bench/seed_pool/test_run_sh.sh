@@ -5,9 +5,9 @@
 #   bash bench/seed_pool/test_run_sh.sh        (about 20 seconds; one rlock heavy slot per driver call)
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
-T=$(mktemp -d /mnt/linuxdisk/tmp/test_run_sh.XXXXXX); trap 'rm -rf "$T"' EXIT
+T=$(mktemp -d "${TMPDIR:-/tmp}/test_run_sh.XXXXXX"); trap 'rm -rf "$T"' EXIT
 BIN=$T/bin; W=$T/work; mkdir -p "$BIN" "$W/mol"
-BAM=/mnt/linuxdisk/home/juanfraitu/winloci_data/A119b.t2t.bam
+BAM=${TEST_RUN_SH_BAM:-$T/A119b.t2t.bam}   # only its name is used: the binaries are stubs
 printf '#as_table\tbam=%s\tbam_bytes=%s\trecords=1\tmolecules=1\n' "$(readlink -f "$BAM")" "$(stat -Lc %s "$BAM")" > "$W/mol/mol.tsv"      # a table the driver accepts without building one
 cat > "$BIN/copy_assign" <<'EOS'
 #!/bin/bash

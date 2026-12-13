@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 
 _BIN = os.environ.get('RUSTLE_MCL_PORT_BIN',
-                      '/mnt/linuxdisk/home/juanfraitu/rustle_target/release/utilities')
+                      os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'target', 'release', 'utilities'))   # the repo's own build
 _MCL_PORT_SUBCOMMAND = os.environ.get('RUSTLE_MCL_PORT_CMD', 'mcl-port')
 
 

@@ -343,7 +343,7 @@ def cmd_score_sim(a):
     spans = collections.defaultdict(list)
     for u in copies:
         spans[u['chrom']].append((u['start'], u['end']))
-    gffc = a.gffcompare or shutil.which('gffcompare') or '/home/juanfra/miniforge3/bin/gffcompare'
+    gffc = a.gffcompare or shutil.which('gffcompare') or sys.exit('gffcompare not on PATH (pixi environment bench), or name it with --gffcompare')
     rows = []
     for spec in a.arm:
         name, _, gtf = spec.partition('=')

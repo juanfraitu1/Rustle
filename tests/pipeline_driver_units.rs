@@ -349,9 +349,14 @@ fn families_keeps_the_first_table_as_base_unless_famreps_is_off() {
         .iter()
         .map(|(i, s, e)| row.replace("{i}", &i.to_string()).replace("{s}", &s.to_string()).replace("{e}", &e.to_string()))
         .collect();
-    for (name, off) in [("famreps_on", false), ("famreps_off", true)] {
+    // audit 2026-12-13: a third arm with the real `annot_utils` in the bin folder, so the driver's calls of piece-merge,
+    // piece-attach, reps-table and copy-table-check are run and give the script arm's table
+    for (name, off, rust) in [("famreps_on", false, false), ("famreps_off", true, false), ("famreps_rust", false, true)] {
         let d = scratch(name);
         gtfs(&d, true);
+        if rust {
+            std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_annot_utils"), d.join("bin/annot_utils")).unwrap();
+        }
         let stub = d.join("bin/mcl_families");
         let mut sh = std::fs::read_to_string(&stub).unwrap();
         sh.push_str(&format!(
@@ -369,6 +374,14 @@ fn families_keeps_the_first_table_as_base_unless_famreps_is_off() {
             let (a, b) = (d.join("run.fam.base.copies.tsv"), d.join("run.fam.copies.tsv"));
             // nothing to add in a two-locus stub: the installed table has the same copies
             assert_eq!(std::fs::read_to_string(a).unwrap().lines().count(), std::fs::read_to_string(b).unwrap().lines().count());
+        }
+        if rust {
+            let log = std::fs::read_to_string(d.join("run.famreps.log")).unwrap_or_default();
+            assert!(log.contains("[reps_table]") && !log.contains("error:"), "the Rust table steps did not run cleanly: {log}");
+            let py = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_units").join("famreps_on");
+            for e in ["tsv", "fa", "regions"] {
+                assert_eq!(std::fs::read(d.join(format!("run.fam.copies.{e}"))).unwrap(), std::fs::read(py.join(format!("run.fam.copies.{e}"))).unwrap(), "run.fam.copies.{e}: Rust commands v scripts");
+            }
         }
     }
 }

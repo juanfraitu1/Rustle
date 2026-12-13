@@ -175,6 +175,27 @@ mod module_status_tests {
     }
 }
 
+/// A whole number of a table column, with the text in the error (the helper binaries' `int`).
+pub fn int(s: &str) -> anyhow::Result<i64> {
+    use anyhow::Context;
+    s.trim().parse().with_context(|| format!("not a whole number: {s:?}"))
+}
+
+/// The first non-empty VALUE of `KEY "VALUE"` in a GTF attribute column (re.search(r'KEY "([^"]+)"')); `key` ends with the
+/// opening quote.
+pub fn quoted<'a>(s: &'a str, key: &str) -> Option<&'a str> {
+    let mut from = 0;
+    while let Some(p) = s[from..].find(key) {
+        let v = from + p + key.len();
+        match s[v..].find('"') {
+            Some(n) if n > 0 => return Some(&s[v..v + n]),
+            Some(_) => from += p + 1,
+            None => return None,
+        }
+    }
+    None
+}
+
 /// An environment setting that is unset (or empty) gives `None`; one that is set must parse, or the run stops with a message
 /// naming it. Audit 2026-11-19: `.parse().ok()` let a typo (`0,98`, `1e-3 `, `3_000_000`) silently become the default, so an
 /// experiment arm could be recorded as "no effect" when it never ran. Surrounding whitespace is ignored.

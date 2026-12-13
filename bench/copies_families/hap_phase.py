@@ -397,7 +397,7 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
     fa = os.environ.get('HAP_FASTA'); tx, gs = transcripts(gtf) if fa else ({}, {}); htx = []
     if ux: ux.write('gene\tchrom\tintron_start\tintron_end\tused\tspanning\tused0\tspanning0\tused1\tspanning1\n')
     global STATS; STATS = (d, tx, bool(ux), A)          # the workers are forked after this line
-    with gzip.open(prefix + '.hap.reads.tsv.gz.tmp', 'wt') as w, mp() as pool:
+    with gzip.open(prefix + '.hap.reads.tsv.gz.tmp', 'wt') as w, multiprocessing.get_context('fork').Pool(max(1, int(threads))) as pool:   # pieces, not contigs: every thread
         w.write('gene\tread\thaplotype\n')
         size = [os.path.getsize(f'{d}/{i}.tsv') for i in range(len(chroms))]; step = int(os.environ.get('HAP_STATS_BYTES') or 4 << 20)          # pieces of 4 MB of a contig's table, in order
         for rd, g_, j_, h_, u_, r_, a_ in pool.imap(contig_stats, [(i, c, lo, min(lo + step, size[i])) for i, c in enumerate(chroms) for lo in range(0, size[i], step)], chunksize=1):
