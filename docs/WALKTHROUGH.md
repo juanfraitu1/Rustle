@@ -169,7 +169,7 @@ contrast needs at least three libraries in total. Written to `run/all/usage/`:
   reads per library.
 - **A call** = FDR <= 0.05 and |difference| >= 0.1. The last line of each test prints tests, calls and genes with a call.
 - The test is the model of satuRn (quasi-binomial per transcript, variance shrunk across transcripts), written out in
-  `bench/dtu/usage_test.py`; it returns the package's numbers (row 2308). `empirical_FDR` is filled from 500 tests on.
+  `tools/usage_test.py`; it returns the package's numbers (row 2308). `empirical_FDR` is filled from 500 tests on.
 - The junction level does not depend on the transcript models being right: it is counted from the reads.
 - **A warning instead of silence.** When the transcript test leaves no call while ten or more transcripts pass plain
   FDR, the log says so and `transcripts.B_vs_A.tsv.warning` is written (`--no-warn` turns it off). It means: read the
@@ -186,7 +186,7 @@ bioconductor-drimseq bioconductor-dexseq bioconductor-edger bioconductor-isoform
 
 ```bash
 Rscript bench/dtu/standard_tools.R dexseq run/all/usage/transcripts.treated_vs_control.table.tsv out.dexseq.tsv S1,S2 S3,S4
-python3 bench/dtu/usage_test.py calls out.dexseq.tsv --fdr-col FDR
+python3 tools/usage_test.py calls out.dexseq.tsv --fdr-col FDR
 ```
 
 The first word is the package: `saturn`, `drimseq`, `dexseq`, `edger`, or `isoformswitch` (that one takes the whole
@@ -231,7 +231,7 @@ tools/diff_usage.py run/all/other design.tsv run/all/usage_other --threads 72
 same for every transcript set (they come from the reads); only the gene a junction is listed under changes.
 
 **Another tool's own counts** (Oarfish, bambu, IsoQuant): bring them to the shape of `transcripts.*.table.tsv`
-(`transcript_id`, `gene_id`, one column per library) and run `bench/dtu/usage_test.py` or `standard_tools.R` on it.
+(`transcript_id`, `gene_id`, one column per library) and run `tools/usage_test.py` or `standard_tools.R` on it.
 
 **The transcript sets against each other, or against an annotation:**
 
@@ -294,9 +294,9 @@ One call takes a multi-sample run and a design file to result tables at transcri
 | Reads per transcript and sample | `utilities sample-counts` -> `PREFIX.counts.tsv` (EM with the fit of the read's ends, row 2325) | default product |
 | Reads per junction and sample | `tools/psi_bunches.py --introns`, with the range tied reads allow | run by the front-end, once per library |
 | Design, contrasts, the chain | `tools/diff_usage.py` | new, row 2334 |
-| Which units are tested | `bench/dtu/usage_test.py prep` (>= 5 reads in >= 2 libraries, >= 2 transcripts, >= 10 reads per library) | there |
-| Test with replicate variance | `bench/dtu/usage_test.py test`: satuRn's model written out, the package's numbers (row 2308); on transcripts and on junction units | there, two conditions per contrast |
-| rMATS's model at junctions | `bench/dtu/junction_test.py`, calls the rMATS program when `--rmats` names it | optional; the model is not written out here |
+| Which units are tested | `tools/usage_test.py prep` (>= 5 reads in >= 2 libraries, >= 2 transcripts, >= 10 reads per library) | there |
+| Test with replicate variance | `tools/usage_test.py test`: satuRn's model written out, the package's numbers (row 2308); on transcripts and on junction units | there, two conditions per contrast |
+| rMATS's model at junctions | `tools/junction_test.py`, calls the rMATS program when `--rmats` names it | optional; the model is not written out here |
 | The standard packages | `bench/dtu/standard_tools.R`: satuRn, DRIMSeq, DEXSeq, edgeR diffSplice, IsoformSwitchAnalyzeR on the same table | checked, row 2334 |
 
 **Can the analysis be done with Rustle alone?** The chain is complete and runs without R: tables, filter, a
@@ -369,7 +369,7 @@ bioconductor-drimseq bioconductor-dexseq bioconductor-isoformswitchanalyzer` in 
 Rscript bench/dtu/standard_tools.R dexseq  run/usage/transcripts.B_vs_A.table.tsv out.dexseq.tsv S1,S2 S3,S4
 Rscript bench/dtu/standard_tools.R saturn  run/usage/junctions.B_vs_A.table.tsv   out.jx.tsv     S1,S2 S3,S4
 Rscript bench/dtu/standard_tools.R isoformswitch run/x.counts.tsv out.isa.tsv S1,S2 S3,S4 run/x.final.gtf
-python3 bench/dtu/usage_test.py calls out.dexseq.tsv --fdr-col FDR
+python3 tools/usage_test.py calls out.dexseq.tsv --fdr-col FDR
 ```
 The counts are fractional (EM); the script rounds them for DEXSeq.
 
@@ -388,7 +388,7 @@ between replicates of one condition (the check the plain-FDR rule of row 2308 fa
 The front-end changed no number: 69,509 junction units, 2,536 / 43 rMATS calls, 16,956 units in the usage test, as in
 rows 2309 and 2323; junction dumps byte-identical.
 
-### What rows 2337-2351 measured (planted switches with known truth; `bench/dtu/graph_usage.py`)
+### What rows 2337-2351 measured (planted switches with known truth; `tools/graph_usage.py`)
 Six libraries, three a side, drawn from one mapped pool of planted reads on the pooled ENCODE assembly; 300 of 1,500
 genes switched; a gene is called when one of its units is. Details and bars: `PREREG_graph_usage_2026-12-10.md`,
 `PREREG_usage_followup_2026-12-11.md`,

@@ -4,7 +4,7 @@
     oneread_cut.py PREFIX.oneread.gtf PREFIX.oneread.ranked.gtf CUT OUT.gtf   |   oneread_cut.py --selftest
 
 PREFIX.oneread.gtf = models of rule S3b (tools/oneread.py); PREFIX.oneread.ranked.gtf carries oneread_score per one-read chain
-(bench/famcmp/oneread_tier.py). A model is kept when the ranked file has its intron chain (contig + introns, strand ignored as
+(tools/oneread_tier.py). A model is kept when the ranked file has its intron chain (contig + introns, strand ignored as
 in oneread.py) with a score >= CUT; a model without a score is dropped. Kept transcript lines get oneread_score. Last stdout line = summary."""
 import sys, re, os
 

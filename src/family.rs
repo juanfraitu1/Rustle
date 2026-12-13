@@ -15488,7 +15488,7 @@ pub mod bridge_regroup {
     }
 
     /// `--bridge-units-list FILE`: the transcripts to cut into units and where, for any detector (annotation overlap in
-    /// GUIDED mode: `bench/units_from_annotation.py`). A tab-separated file in `RUSTLE_READTHROUGH_JUNCTIONS=list:`'s
+    /// GUIDED mode: `tools/units_from_annotation.py`). A tab-separated file in `RUSTLE_READTHROUGH_JUNCTIONS=list:`'s
     /// style: `#` lines and blank lines are skipped, the first other line is the header and must name a `tid` (or
     /// `transcript_id`) column and a `junctions` (or `junction`) column; other columns are ignored. A row is a transcript id
     /// and its introns to cut, as `S-E` (1-based closed, genomic) or `CONTIG:S-E:STRAND` (the `fusion_junction` form,
@@ -49148,7 +49148,7 @@ pub mod denovo_pipeline {
         /// `docs/archive/2026-09/PREREG_tied_read_loop_2026-09-25.md` §1.4.
         ///
         /// A copy assignment (the union certificate, `copy_assign --families ... --union-certificate`) gives some molecules
-        /// ONE home copy; `bench/loop_home.py` lists them with the home span. With the table set, the assembler's read pool
+        /// ONE home copy; `tools/loop_home.py` lists them with the home span. With the table set, the assembler's read pool
         /// (the pass-1 skeleton input -- never the reads a copy assignment sees) takes, for a LISTED molecule, exactly its
         /// mapped non-supplementary records with an aligned block (M/=/X) overlapping a home span by >= 1 bp, primary or
         /// secondary and whatever its AS, and drops every other record of that molecule, THE PRIMARY INCLUDED. Unlisted
@@ -49238,7 +49238,7 @@ pub mod denovo_pipeline {
         }
 
         /// Does any aligned block (M/=/X run; `D` and `N` advance the reference without aligning) of a record starting at
-        /// 0-based `ref_start` overlap `[s, e)`? The rule `bench/loop_home.py` checks with pysam's `get_blocks()`.
+        /// 0-based `ref_start` overlap `[s, e)`? The rule `tools/loop_home.py` checks with pysam's `get_blocks()`.
         pub fn aligned_blocks_overlap(
             ref_start: u64,
             ops: &[noodles_sam::alignment::record::cigar::Op],
@@ -49317,7 +49317,7 @@ pub mod denovo_pipeline {
         ];
 
         /// One log line per region the filter touched, with the running process totals (the last line is the run's G0
-        /// counts; `bench/loop_home.py g0` reads it).
+        /// counts; `tools/loop_home.py g0` reads it).
         fn home_report(chrom: &str, lo: u64, hi: u64, c: &HomeCounts) {
             if !c.any() {
                 return;

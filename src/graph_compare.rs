@@ -1,4 +1,4 @@
-//! Rust version of the comparing half of bench/pan_graph/graph_compare.py, tables byte for byte the script's
+//! Rust version of the comparing half of tools/graph_compare.py, tables byte for byte the script's
 //! (the script stays the readable reference and keeps `stage`, which builds the graphs):
 //!   graph_compare g2g DIR [--node-pairs | --near-ends | --by-column]                          -> DIR/g2g.tsv
 //!   graph_compare g2s DIR [--truth T.gtf] [--direct] [--node-pairs | --near-ends | --by-column] -> DIR/g2s.tsv, DIR/g2s.gtf
@@ -28,7 +28,7 @@ struct Mode {
 }
 
 #[derive(Parser)]
-#[command(name = "graph_compare", about = "Compare the splice graphs of a family's copies (Rust version of bench/pan_graph/graph_compare.py g2g / g2s / junctions)")]
+#[command(name = "graph_compare", about = "Compare the splice graphs of a family's copies (Rust version of tools/graph_compare.py g2g / g2s / junctions)")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,

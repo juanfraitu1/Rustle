@@ -10,7 +10,7 @@ DESIGN.tsv  first line `sample condition` or `sample condition bam`, then one li
 --contrast  B:A = condition B against A (usage difference = B - A). Default: every pair, later condition against
             earlier. Only the libraries of the two conditions enter a contrast; it needs >= 3 of them.
 
-Per contrast, in OUT_DIR (the tests are bench/dtu/usage_test.py = satuRn's model, and bench/dtu/junction_test.py):
+Per contrast, in OUT_DIR (the tests are tools/usage_test.py = satuRn's model, and tools/junction_test.py):
     transcripts.B_vs_A.table.tsv   the tested transcripts x libraries: the table the standard packages take
                                    (bench/dtu/standard_tools.R runs satuRn, DRIMSeq, DEXSeq, edgeR on it)
     transcripts.B_vs_A.tsv         p-values, FDR and usage difference per transcript
@@ -139,7 +139,7 @@ def main(argv=None):
             fam = [a.prefix + ".fam.loci.tsv"] if os.path.exists(a.prefix + ".fam.loci.tsv") else []     # as the haplotypes stage calls it
             for s in cond[A] + cond[B]:
                 if not os.path.exists(hp(s) + ".hap.usage.tsv"):     # shortcut: reused by name alone, as the junction dumps
-                    run(f"{HERE}/../bench/copies_families/hap_phase.py", "report", gtf, bam[s], hp(s), a.threads, *fam, "--extra")
+                    run(f"{HERE}/hap_phase.py", "report", gtf, bam[s], hp(s), a.threads, *fam, "--extra")
             run(f"{DTU}/graph_usage.py", "haptable", h + ".counts.tsv", "--gtf", gtf, *(f"{s}={hp(s)}" for s in cond[A] + cond[B]))
             if sum(1 for _ in open(h + ".counts.tsv")) < 2:       # no gene with two haplotypes matched in every library
                 print("no gene has two haplotypes matched in every library: no per-haplotype test for this contrast", flush=True); continue

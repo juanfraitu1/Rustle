@@ -1102,7 +1102,7 @@ merge), miniprot member recovery, 1442 (CDS seeds).
 | `tools/transcript_proteins.py` | CDS lines + protein + `frame_source` per transcript | orfanage, miniprot, gffread, pysam |
 | `tools/rustle_pipeline.sh proteins` | the same as a driver stage -> `PREFIX.proteins.{gtf,faa,tsv}` | `--bam --fasta --gff`, `PREFIX.fam.clusters.tsv` |
 | `bench/pan_graph/yoo_proteins.py` | best protein per copy of Yoo Table VIII.38 | the tool's output for PTR, PPA, GGO |
-| `bench/pan_graph/protein_families.py` | Yoo's blastp rule on our proteins, against the RNA families | blastp |
+| `tools/protein_families.py` | Yoo's blastp rule on our proteins, against the RNA families | blastp |
 | `bench/pan_graph/rule_ages.py` | DNA identity of member pairs by group | minimap2, pysam |
 
 ORFanage 1.2.0 is not in `pixi.toml`: `pixi global install -c conda-forge -c bioconda orfanage` puts it in
@@ -1113,7 +1113,7 @@ pysam is in `default` only: put `default/bin` FIRST on PATH (the first job of ro
 export PATH=$HOME/.pixi/bin:$HOME/Rustle/.pixi/envs/default/bin:$HOME/Rustle/.pixi/envs/bench/bin:$PATH
 python3 tools/transcript_proteins.py --gtf RUN.gtf --clusters RUN.fam.clusters.tsv --genome G.fa \
         --annotation ANNOT.gff3[.gz] --out OUT --threads 72            # OUT.gtf OUT.faa OUT.tsv
-python3 bench/pan_graph/protein_families.py OUT PF 72                  # PF.{all,no_open}.tsv PF.units.tsv PF.blastp.tsv
+python3 tools/protein_families.py OUT PF 72                  # PF.{all,no_open}.tsv PF.units.tsv PF.blastp.tsv
 python3 bench/pan_graph/rule_ages.py OUT PF.no_open.tsv G.fa ANNOT.gff3[.gz] AGES 72     # AGES.pairs.tsv
 ```
 `frame_source`, first that applies: `annotated` = ORFanage carries the CDS of an overlapping annotated gene;
@@ -1326,7 +1326,7 @@ Of the 825 truth pairs both tiers miss at level A, 318 have a protein on one gen
 pairs share no family (`docs/PREREG_missed_bridge_2026-12-10.md`). A bridge was tested: every protein of the gene
 family, and its reverse as a decoy, aligned with miniprot to the transcripts of loci that have no protein unit and no
 stage family; a locus joins the family of its best protein above the best reversed score
-(`bench/denovo_eval/protein_bridge.py`, `docs/PREREG_protein_bridge_2026-12-10.md`). On thirteen samples it attaches
+(`tools/protein_bridge.py`, `docs/PREREG_protein_bridge_2026-12-10.md`). On thirteen samples it attaches
 32-406 loci, 134 of 139 judged ones to their listed parent's family, with unrelated pairs and the largest family
 within 1.06 x; recall of coding pairs rises by 0.005 on three samples only. It is an opt-in bench tool for frameless
 loci, not part of either tier and not a default.
@@ -1391,7 +1391,7 @@ by blastp and the rule before 2026-12-09 (`pf_align` in `tools/rustle_pipeline.s
 today's rule. The one candidate for a default is that path linking by today's rule (then annotated frames are a
 gain); it rests on a post hoc result on human samples and needs a registered confirmation on gorilla and mouse.
 Two traps for anyone repeating this: `annot_dl/refseq.gff3.gz` is an older RefSeq than level A's models (NCBI's own
-file is in `r2303_spectrum/ncbi/`), and the committed `bench/pan_graph/protein_families.py` lags the working copy
+file is in `r2303_spectrum/ncbi/`), and the committed `tools/protein_families.py` lags the working copy
 (repeat filter uncommitted by another session), so protein-tier runs must snapshot the working copy.
 
 ### Row 2321 (2026-12-10): annotated frames under today's link rule on gorilla and mouse
@@ -1853,7 +1853,7 @@ locus with exactly two reads and a similar relative one substitution away is whe
 `PREREG_weighted_em_2026-11-23.md`.
 
 ### Sequences among copies the reference cannot separate (row 1926, opt-in)
-`RUSTLE_COPIES_SEQUENCES=1` runs `bench/copies_families/recurrence_test.py` on the stage's assembly, BAM and score table:
+`RUSTLE_COPIES_SEQUENCES=1` runs `tools/recurrence_test.py` on the stage's assembly, BAM and score table:
 loci joined by exactly tied reads form a group; its tied reads are read at loci of the group, split by intron chain;
 differences from the reference that recur are candidate sequences; IsoCon's statistical test (reads carrying every
 separating variant, per-read error probabilities, Raghavan's bound, iterative merge at 0.01) decides which are real.
@@ -1893,7 +1893,7 @@ sequence test 6 s / 11 s reading it, against 157 s / 282 s when it made its own 
 Stage `copies` tags every transcript line of `PREFIX.copies.gtf` with `support "primary"` (at least one primary alignment has its
 intron chain; for a single-exon transcript, lies inside it) or `support "tied_only"` (none: the transcript rests on
 near-tied secondary alignments alone). Nothing is dropped. `RUSTLE_COPIES_SUPPORT=0` switches it off. It costs the provenance
-pass over the BAM and writes that stage's tables (`PREFIX.provenance.*`); tool `bench/copies_families/support_tier.py`.
+pass over the BAM and writes that stage's tables (`PREFIX.provenance.*`); tool `tools/support_tier.py`.
 Why (row 1952, three fresh planted seeds): at 60 reads per copy the `tied_only` transcripts are 0% exact (0 of 364) and
 the `primary` ones have isoform precision 0.80-0.82 at the same recall (whole mode 0.65; FLAIR 0.73-0.77); at 3 reads the
 `primary` ones keep 0.59-0.61 isoform recall at 0.81-0.84 precision and the `tied_only` ones add 13-15% of the exact
@@ -2074,7 +2074,7 @@ as primary support: `primary_reads "N"` is the number of UNCONTESTED primaries t
 `contested_primaries "M"` holds the ones set aside, and the layers follow N as before (`primary` N >= 2, `tied_support`
 N = 1, `tied_only` N = 0). A transcript that only contested primaries carry is now `tied_only` and is written to
 `PREFIX.copies.tied.gtf`. The assembly itself is unchanged: same transcripts, other tags. Tool
-`bench/copies_families/support_tier.py` (with `--reads`, as the stage calls it); check in workspace
+`tools/support_tier.py` (with `--reads`, as the stage calls it); check in workspace
 `contested_primaries_2026-11-26` (job 4509358; self-tests and `cargo test` pass).
 
 | | layer `primary` before | layer `primary` now |
@@ -2113,7 +2113,7 @@ contig (0 = they overlap, `.` = none on the contig). "Tandem" is read off this c
 The bars come from a description on two samples, not from a registered test. Glossary: `docs/REFERENCE.md`.
 
 ### Coverage along the locus in the EM of the labels (opt-in tool, row 2205, 2026-12-07; NOT a candidate)
-`bench/copies_families/em_filter.py --coverage 2` (with `--weighted`; model in `coverage_term.py`, oarfish's coverage term on
+`tools/em_filter.py --coverage 2` (with `--weighted`; model in `coverage_term.py`, oarfish's coverage term on
 loci): a tied read's candidate at a locus whose reads pile on one part of it is down-weighted. Not wired into the driver.
 Tested on 18 planted sets against today's labels (`docs/PREREG_coverage_term_2026-12-07.md`): shadow labels on silent
 units fall 36 -> 27, but expressed units called `homology_only` rise 28 -> 59. A silent copy that tied reads reach is

@@ -4,7 +4,7 @@ PREFIX.hap.genes.tsv, .hap.vcf and .hap.callable.bed. The order is built inside 
 import os, re
 
 def test_contigs_keep_the_header_order():
-    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bench", "copies_families", "hap_phase.py")).read()
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "hap_phase.py")).read()
     line = [l for l in src.split("\n") if re.match(r"\s*chroms = sorted\(", l)]
     assert len(line) == 1 and "key=B.references.index)" in line[0], line
     refs = ("chr2", "chr1", "SIRV2", "SIRV10")

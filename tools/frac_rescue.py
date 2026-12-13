@@ -4,7 +4,7 @@
     frac_rescue.py PREFIX.gtf PREFIX.polish_reasons.tsv BAM GENOME.fa PREFIX.final.gtf MODEL.json OUT.gtf [THREADS] [--cut 0.2] [--trunc5 3.22]
 
 The isoform-fraction rule (a chain under 2% of the reads of its locus's main chain) is the step that removes the most
-annotated chains. Every multi-exon chain it dropped is scored with the frozen chain score (bench/famcmp/chainscore.py, the
+annotated chains. Every multi-exon chain it dropped is scored with the frozen chain score (tools/chainscore.py, the
 model the final GTF is already filtered with), together with the kept chains of PREFIX.gtf, on the same BAM. A dropped chain
 is written to OUT.gtf (attributes rescued "frac", chain_score) when its score >= --cut, its 5' truncation ratio is within
 --trunc5 (the rule of register 1815) and it is not a contiguous part of a longer chain of PREFIX.final.gtf (the layered

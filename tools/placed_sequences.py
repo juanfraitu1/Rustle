@@ -5,7 +5,7 @@
     placed_sequences.py reps  CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX GENOME.fa | --read     -> OUT_PREFIX.fa, .tsv, .names
     placed_sequences.py table CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX.tsv NEW.bam OUT [--max-pull 0.01]
 
-DET.tsv / DUMP.tsv = bench/copies_families/locus_sequences.py LOCI.gtf BAM AS_TABLE GENOME.fa OUT --names --count conflicts --dump DUMP
+DET.tsv / DUMP.tsv = tools/locus_sequences.py LOCI.gtf BAM AS_TABLE GENOME.fa OUT --names --count conflicts --dump DUMP
 with the sample's WHOLE alignment file and its own score table: no collection of the loci's reads first (HG002: 11 min
 with 32 threads against 2 h for collecting, a new table and the serial detector; the collected file had also missed 8% of
 the loci's primaries, those outside the regions it was cut from).

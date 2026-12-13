@@ -4,7 +4,7 @@
 #   union   copy assignment of tied reads with ONE test per read over every candidate copy (the union certificate),
 #           on the default families' units            copy_assign --families UNITS --union-certificate -> PREFIX.loop.*
 #   home    each ASSIGNED read's home copy (tied / ambiguous reads are never moved; a read with no alignment at its
-#           home is left out and counted)             bench/loop_home.py union               -> PREFIX.loop.home.tsv
+#           home is left out and counted)             tools/loop_home.py union               -> PREFIX.loop.home.tsv
 #   pass2   the assemble stage again, each listed read taken only at its home copy (all its other alignments
 #           dropped, the primary included; every other read as in pass 1)
 #                                                     copy_assign --assemble-only ... with RUSTLE_READ_HOME_TABLE
@@ -21,7 +21,7 @@
 # mode with --bam, in the copy_assign --families contract; the driver's `families` stage does NOT write them, so after a
 # plain driver run name a roster with --units / --units-fa). --units/--units-fa name another roster (the legacy
 # catalog PREFIX.cat.copies.tsv/.fa is for development mechanics only; the prereg forbids a verdict on it).
-# --home replaces the union table (e.g. the ORACLE table of a simulation, bench/loop_home.py oracle); --tag names the
+# --home replaces the union table (e.g. the ORACLE table of a simulation, tools/loop_home.py oracle); --tag names the
 # pass-2 product (default pass2 / pass2p). The families are frozen from pass 1: nothing here recomputes them.
 # Heavy steps: `union` is one copy_assign over every contig (the driver's `assign` cost: est. minutes to hours per
 # sample); `pass2` costs about one pass-1 assembly. Run each under the machine lock, foreground.
@@ -80,7 +80,7 @@ stage_union() {
 stage_home() {
   [ -s "$OUT.loop.union_certificate.tsv" ] || { echo "missing $OUT.loop.union_certificate.tsv: run the union step" >&2; exit 2; }
   say "home: assigned reads -> home copies"
-  "$PY" "$HERE/../bench/loop_home.py" union --union "$OUT.loop.union_certificate.tsv" --families "$UNITS" \
+  "$PY" "$HERE/loop_home.py" union --union "$OUT.loop.union_certificate.tsv" --families "$UNITS" \
     --bam "$BAM" --out "$OUT.loop.home.tsv" --summary "$OUT.loop.home.summary.tsv" 2> "$OUT.loop.home.log"
   say "home: $(awk -F'\t' '$1=="A_assigned"||$1=="H_no_record_at_home"||$1=="home_table_molecules"{printf "%s=%s ", $1, $2}' "$OUT.loop.home.summary.tsv")"
 }
@@ -102,7 +102,7 @@ stage_pass2() {
   say "pass2: $(awk -F'\t' '$3=="transcript"' "$OUT.$TAG.gtf" | wc -l) transcripts"
 }
 stage_g0() {
-  "$PY" "$HERE/../bench/loop_home.py" g0 --log "$OUT.$TAG.assemble.log" --home "${HOME_TSV:-$OUT.loop.home.tsv}" > "$OUT.$TAG.g0.tsv"
+  "$PY" "$HERE/loop_home.py" g0 --log "$OUT.$TAG.assemble.log" --home "${HOME_TSV:-$OUT.loop.home.tsv}" > "$OUT.$TAG.g0.tsv"
   say "g0: $(tr '\n' ' ' < "$OUT.$TAG.g0.tsv")"
 }
 case "$STAGE" in

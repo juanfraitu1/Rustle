@@ -5,12 +5,12 @@
 //!   annot_utils merged-join OUT.tsv NAME=TABLE.tsv [NAME=TABLE.tsv ...]      = tools/merged_counts.py join
 //!   annot_utils copy-label PREFIX OUT.tsv [--cover 0.8] [--identity 0.90] [--threads 4]   = tools/copy_label.py (minimap2 on PATH)
 //!   annot_utils locus-reps IN.families.gtf OUT.gtf [--disjoint]                           = tools/locus_reps.py
-//!   annot_utils sd-core COPIES.tsv SEDEF.bed OUT.tsv                                      = bench/denovo_eval/sdcore.py (the table; `score` stays in the script)
+//!   annot_utils sd-core COPIES.tsv SEDEF.bed OUT.tsv                                      = tools/sdcore.py (the table; `score` stays in the script)
 //!   annot_utils exclude-bed IN.gtf ELEMENTS.bed OUT.gtf [FRAC]                            = tools/gtf_exclude_bed.py
 //!   annot_utils annotated-families COPIES.tsv GENES.gff3|ELEMENTS.bed [--majority-in] > ids.txt   = tools/annotated_families.py
-//!   annot_utils family-tiers COPIES.tsv GATED.paf[,GATED2.paf] THRESHOLD OUT.tsv         = bench/denovo_eval/family_tiers.py
-//!   annot_utils protein-tier PROT.gtf PROT_FAMILIES.all.tsv STAGE.copies.tsv OUT_PREFIX  = bench/denovo_eval/protein_tier.py
-//!   annot_utils veto-two-lines STAGE.copies.tsv VETO.copies.tsv TIER.copies.tsv OUT.tsv  = bench/denovo_eval/veto_two_lines.py
+//!   annot_utils family-tiers COPIES.tsv GATED.paf[,GATED2.paf] THRESHOLD OUT.tsv         = tools/family_tiers.py
+//!   annot_utils protein-tier PROT.gtf PROT_FAMILIES.all.tsv STAGE.copies.tsv OUT_PREFIX  = tools/protein_tier.py
+//!   annot_utils veto-two-lines STAGE.copies.tsv VETO.copies.tsv TIER.copies.tsv OUT.tsv  = tools/veto_two_lines.py
 //!   annot_utils piece-merge PREFIX OUT.tsv | piece-attach A.tsv C_PREFIX CM.tsv OUT.tsv [--keep-all] [--direct] |
 //!     reps-table A_PREFIX C_PREFIX CM.tsv ATTACHED.tsv OUT_PREFIX | copy-table-check PREFIX   = tools/piece_merge.py, piece_attach.py, reps_table.py, copy_table_check.py
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
@@ -54,7 +54,7 @@ enum Cmd {
         #[arg(long)]
         disjoint: bool,
     },
-    /// bench/denovo_eval/sdcore.py: pairs of copies of one family that one SEDEF pair holds and lays exon on exon.
+    /// tools/sdcore.py: pairs of copies of one family that one SEDEF pair holds and lays exon on exon.
     SdCore { copies: String, sedef: String, out: String },
     /// tools/copy_label.py: which members of a multi-copy family are copies.
     CopyLabel {
@@ -67,7 +67,7 @@ enum Cmd {
         #[arg(long, default_value_t = 4)]
         threads: usize,
     },
-    /// bench/copies_families/support_tier.py: mark each transcript by whether an uncontested primary alignment carries it.
+    /// tools/support_tier.py: mark each transcript by whether an uncontested primary alignment carries it.
     SupportTier {
         gtf: String,
         table: String,
@@ -104,11 +104,11 @@ enum Cmd {
         #[arg(default_value_t = 8)]
         threads: usize,
     },
-    /// bench/denovo_eval/family_tiers.py: the multi-copy tier of each stage family (loci joined at identity >= THRESHOLD).
+    /// tools/family_tiers.py: the multi-copy tier of each stage family (loci joined at identity >= THRESHOLD).
     FamilyTiers { copies: String, pafs: String, threshold: f64, out: String },
-    /// bench/denovo_eval/protein_tier.py: family tables of the protein tier (OUT.protein / both / union / veto .copies.tsv).
+    /// tools/protein_tier.py: family tables of the protein tier (OUT.protein / both / union / veto .copies.tsv).
     ProteinTier { gtf: String, units: String, stage: String, out: String },
-    /// bench/denovo_eval/veto_two_lines.py: undo a veto for a locus in an identity group with a locus that stays.
+    /// tools/veto_two_lines.py: undo a veto for a locus in an identity group with a locus that stays.
     VetoTwoLines { stage: String, veto: String, tier: String, out: String },
     /// tools/piece_merge.py: rejoin the pieces of a gene that the family stage gives no sequence reason to keep apart.
     PieceMerge { prefix: String, out: String },
@@ -1544,7 +1544,7 @@ fn without_count(s: &str) -> String {
     out + rest
 }
 
-/// bench/copies_families/support_tier.py `run`: same files and summary line. -> (transcripts of tier primary, of tier tied_only)
+/// tools/support_tier.py `run`: same files and summary line. -> (transcripts of tier primary, of tier tied_only)
 fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Option<&str>) -> Result<(usize, usize)> {
     const LAYERS: [&str; 3] = ["primary", "tied_support", "tied_only"];
     let col = |h: &[String], k: &str, path: &str| h.iter().position(|x| x == k).with_context(|| format!("{path}: no column {k}"));
@@ -1723,7 +1723,7 @@ fn root(p: &mut [usize], mut x: usize) -> usize {
     x
 }
 
-/// bench/denovo_eval/family_tiers.py: inside each family of COPIES, loci joined by a stored alignment record of identity
+/// tools/family_tiers.py: inside each family of COPIES, loci joined by a stored alignment record of identity
 /// >= `thr` (>= 300 columns); the table with family_id = FAMILY.k for every group of two or more, other rows dropped.
 fn family_tiers(copies: &str, pafs: &str, thr: f64, out: &str) -> Result<()> {
     let text = std::fs::read_to_string(copies).with_context(|| format!("read {copies}"))?;
@@ -1807,7 +1807,7 @@ fn family_tiers(copies: &str, pafs: &str, thr: f64, out: &str) -> Result<()> {
     Ok(())
 }
 
-/// bench/denovo_eval/protein_tier.py: the protein tier's family tables (OUT.protein / .both / .union / .veto .copies.tsv).
+/// tools/protein_tier.py: the protein tier's family tables (OUT.protein / .both / .union / .veto .copies.tsv).
 fn protein_tier(gtf: &str, units: &str, stage: &str, out: &str) -> Result<()> {
     let gtf_text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
     let mut ex: HashMap<&str, Vec<(i64, i64)>> = HashMap::new();
@@ -1948,7 +1948,7 @@ fn protein_tier(gtf: &str, units: &str, stage: &str, out: &str) -> Result<()> {
     Ok(())
 }
 
-/// bench/denovo_eval/veto_two_lines.py: a veto is undone for a locus that shares an identity group with a locus that stays.
+/// tools/veto_two_lines.py: a veto is undone for a locus that shares an identity group with a locus that stays.
 fn veto_two_lines(stage: &str, veto: &str, tier: &str, out: &str) -> Result<()> {
     type Key = (String, String, String, String);
     #[allow(clippy::type_complexity)]
@@ -2394,7 +2394,7 @@ mod tests {
         assert_eq!(rep_groups(&tx, true).unwrap(), (vec![vec!["H1", "H2"], vec!["N0", "N1"]], vec!["R2"]));
     }
 
-    /// The cases of `bench/denovo_eval/sdcore.py --selftest`.
+    /// The cases of `tools/sdcore.py --selftest`.
     #[test]
     fn sd_core_follows_the_script() {
         let k = |f: &str, i: &str| (f.to_string(), i.to_string());

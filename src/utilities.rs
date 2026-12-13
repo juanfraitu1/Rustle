@@ -237,7 +237,7 @@ enum Cmd {
     /// stderr (register 1973). The port of tools/orient_reads.py, byte for byte; stage `map` runs it for ccs and ont-cdna.
     OrientReads,
     /// The frozen chain score as a filter: OUT = GTF without the multi-exon transcripts whose intron chain scores below
-    /// the model's cut (register 1761 / 1813). The port of `bench/famcmp/chainscore.py apply` for a `frozen9` model;
+    /// the model's cut (register 1761 / 1813). The port of `tools/chainscore.py apply` for a `frozen9` model;
     /// reads RUSTLE_CHAINSCORE_TAU and RUSTLE_TRUNC5_RATIO as the script does. GTF2 is filtered by the same chain list.
     ChainScore {
         model: String,
@@ -252,7 +252,7 @@ enum Cmd {
     },
     /// The strict seeding pool (register 2143 / 2241): OUT.bam = the primary and supplementary records with mapping
     /// quality > --mapq and every record of a read tied within --gap of its best `ms`. The port of
-    /// `bench/copies_families/seedrule_bam.py --mode strict` (no `--repick`); same records, same stdout line.
+    /// `tools/seedrule_bam.py --mode strict` (no `--repick`); same records, same stdout line.
     SeedRule {
         bam: String,
         tab: String,
@@ -270,7 +270,7 @@ enum Cmd {
         #[arg(long)]
         repick: bool,
     },
-    /// Fit the one-read ranking on labelled feature tables (register 1806). The port of `bench/famcmp/oneread_tier.py fit`;
+    /// Fit the one-read ranking on labelled feature tables (register 1806). The port of `tools/oneread_tier.py fit`;
     /// the weights agree with the script's to rounding, not to the last bit (register 2355).
     OneReadFit { model: String, tables: Vec<String> },
     /// Keep the admitted one-read models whose one-read score reaches a cut (register 2250). The port of `tools/oneread_cut.py`.
@@ -291,7 +291,7 @@ enum Cmd {
         #[arg(default_value_t = 100000)]
         n: usize,
     },
-    /// A seeding pool by rule (register 1942 / 1984 / 2204): the port of `bench/copies_families/pool_bam.py`, every rule
+    /// A seeding pool by rule (register 1942 / 1984 / 2204): the port of `tools/pool_bam.py`, every rule
     /// (`as`, `ms`, `msgap`, `asintron`, `anchor`, `janchor`, `own`, `ownties`); same records, same stdout line.
     PoolBam {
         bam: String,
@@ -316,7 +316,7 @@ enum Cmd {
         fasta: Option<String>,
     },
     /// Drop the echo transcripts of an assembly, or with --fragments its tied fragments (register 2242 / 2243).
-    /// The port of `bench/copies_families/echo_filter.py`.
+    /// The port of `tools/echo_filter.py`.
     EchoFilter {
         gtf: String,
         bam: String,
@@ -333,7 +333,7 @@ enum Cmd {
         #[arg(long)]
         fragments: bool,
     },
-    /// Ranked one-read chains that a partner library also carries (register 1808). The port of `bench/famcmp/oneread_tier.py promote`.
+    /// Ranked one-read chains that a partner library also carries (register 1808). The port of `tools/oneread_tier.py promote`.
     OneReadPromote { ranked: String, strict: String, out: String, bams: Vec<String> },
     /// `echo-filter --fragments` (register 2243), the form the driver calls.
     TiedFragments {
@@ -373,7 +373,7 @@ enum Cmd {
     },
     /// One-read chains with junction support and a clean reading frame (register 1766). The port of `tools/oneread.py`.
     OneReadAdmit { default: String, floor1: String, bam: String, fasta: String, out: String },
-    /// Every one-read chain the default lacks, ranked (register 1806). The port of `bench/famcmp/oneread_tier.py apply`.
+    /// Every one-read chain the default lacks, ranked (register 1806). The port of `tools/oneread_tier.py apply`.
     OneReadRank {
         model: String,
         default: String,
@@ -2169,7 +2169,7 @@ mod seed_pool {
 }
 
 /// Two more rules on the final GTF in Rust (user goal 2026-12-11, register 2352): `tools/end_rescue.py` and
-/// `bench/copies_families/echo_filter.py --fragments`. Same bytes out; the scripts stay the reference (and hold the echo mode).
+/// `tools/echo_filter.py --fragments`. Same bytes out; the scripts stay the reference (and hold the echo mode).
 mod final_rules {
     use super::chain_score::{attr, int, is_run, tid};
     use super::seed_pool::scan;
@@ -2591,7 +2591,7 @@ mod final_rules {
 }
 
 /// The one-read list in Rust (user goal 2026-12-11, register 2353): `tools/one_read_loci.py` (both modes),
-/// `tools/oneread.py`, `bench/famcmp/oneread_tier.py apply` and `tools/ranked_list.py`. The scripts stay the reference
+/// `tools/oneread.py`, `tools/oneread_tier.py apply` and `tools/ranked_list.py`. The scripts stay the reference
 /// (and hold `promote`, `fit` and `--tail`).
 mod check_reads {
     use anyhow::{Context, Result};
@@ -3074,7 +3074,7 @@ mod one_read {
         Ok(())
     }
 
-    // ---- bench/famcmp/oneread_tier.py apply ----
+    // ---- tools/oneread_tier.py apply ----
     /// numpy's pairwise sum of a contiguous float64 array
     pub fn psum(a: &[f64]) -> f64 {
         let n = a.len();

@@ -8,10 +8,10 @@ transcripts, distinct intron chains (isoforms) and reads. With --eq (stage `eqcl
 PREFIX.multicopy.eq.loci.tsv) also the reads placed on one copy alone, the tie groups and the range of copies the reads
 can show expressed (copies with >= 2 placed reads .. copies with any read). No read is assigned to a copy.
 Writes OUT_PREFIX.families.tsv (one row per family) and OUT_PREFIX.copies.tsv (one row per copy).
---sequences PREFIX.copies.sequences.tsv (register 1926, bench/copies_families/recurrence_test.py): adds the column tied_sequences =
+--sequences PREFIX.copies.sequences.tsv (register 1926, tools/recurrence_test.py): adds the column tied_sequences =
 the distinct sequences (per isoform) the reads show among copies they are exactly tied between, counted at the copy the
 tied reads were read at; in the family row their sum. A count of sequences, not of copies: two alleles of one copy are two.
---psv PREFIX.copies.psv.tsv (row 2206, bench/copies_truth/psv_labels.py column): adds psv_label per copy (supported = >= 2 reads
+--psv PREFIX.copies.psv.tsv (row 2206, tools/psv_labels.py column): adds psv_label per copy (supported = >= 2 reads
 carry this copy's bases where the copies differ, beyond read errors; not_carried = no read fits it and >= 59 lack it;
 identical = the reads that fit it fit another copy as well; unconfirmed = too few reads, NOT evidence of silence;
 . = shares no tied read) and psv_supported per family.

@@ -2,7 +2,7 @@
 
 Pre-registration: docs/archive/2026-09/PREREG_tied_read_loop_2026-09-25.md (user decision 2026-09-25 16:00, item 3). Pipeline:
 tools/rustle_reassemble.sh (union -> home -> pass2 -> g0) after the driver's assemble and families stages; the home
-table is bench/loop_home.py, the pass-2 read filter is RUSTLE_READ_HOME_TABLE (src/rustle/vg_family/denovo_assemble.rs).
+table is tools/loop_home.py, the pass-2 read filter is RUSTLE_READ_HOME_TABLE (src/rustle/vg_family/denovo_assemble.rs).
 
   (a) G0, per sample: records the loop moves (removed away from home, R_drop; admitted at home beyond the default
       read pool, R_add) against the pre-registered floor of 20 records (below it the sample is bounded, not scored).

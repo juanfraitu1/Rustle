@@ -1,11 +1,11 @@
 //! Rust versions of the BAM passes of stage copies, tables the same as the scripts' (the scripts stay the readable reference):
 //!   bam_tables tie-table ASSEMBLY.gtf BAM AS_TABLE OUT.tsv.gz [--threads N]      = tools/tie_table.py
 //!   bam_tables end-choice IN.gtf BAM OUT.gtf [0|3|5|both] [THREADS] [GENOME.fa]   = tools/end_choice.py
-//!   bam_tables cap-stage GTF BAM FASTA OUT.gtf [THREADS] [--check-only] [--ends] [--ends-out GTF]   = bench/famcmp/capg.py stage
-//!   bam_tables psv-column copies.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   = bench/copies_truth/psv_labels.py column (per-copy test, row 2206)
+//!   bam_tables cap-stage GTF BAM FASTA OUT.gtf [THREADS] [--check-only] [--ends] [--ends-out GTF]   = tools/capg.py stage
+//!   bam_tables psv-column copies.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   = tools/psv_labels.py column (per-copy test, row 2206)
 //!   bam_tables provenance GTF BAM OUT_PREFIX [--fasta FA] [--ties T] [--shortexons T] [--sequences T] [--copies T] [--polish-reasons T]   = tools/read_provenance.py
 //!   bam_tables read-class ASSEMBLY.gtf BAM TIES.tsv.gz OUT_PREFIX [--threads N] [--placed PREFIX.placed]   = tools/read_class.py
-//!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--threads N]   = bench/copies_families/em_filter.py --label --weighted
+//!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--threads N]   = tools/em_filter.py --label --weighted
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
 //! bytes differ (another gzip writer), so compare with zcat.
 //! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
@@ -42,7 +42,7 @@ enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
-    /// bench/famcmp/capg.py stage: nested starts with a capped read cluster, nested early ends with a polyA signal.
+    /// tools/capg.py stage: nested starts with a capped read cluster, nested early ends with a polyA signal.
     CapStage {
         gtf: String,
         bam: String,
@@ -60,7 +60,7 @@ enum Cmd {
         #[arg(long)]
         ends_out: Option<String>,
     },
-    /// bench/copies_truth/psv_labels.py column: per locus, do tied reads carry its own bases where the copies differ.
+    /// tools/psv_labels.py column: per locus, do tied reads carry its own bases where the copies differ.
     PsvColumn {
         gtf: String,
         ties: String,
@@ -107,7 +107,7 @@ enum Cmd {
         #[arg(long, value_name = "PREFIX.placed")]
         placed: Option<String>,
     },
-    /// bench/copies_families/em_filter.py --label --weighted T: the EM over the tied reads and the copies_status of every locus.
+    /// tools/em_filter.py --label --weighted T: the EM over the tied reads and the copies_status of every locus.
     EmLabel {
         gtf: String,
         bam: String,
@@ -123,7 +123,7 @@ enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
-    /// bench/copies_families/hap_phase.py collect, every contig of CONTIGS (one per line) in one call: DIR/I.tsv, .sites, .vars, .cov.
+    /// tools/hap_phase.py collect, every contig of CONTIGS (one per line) in one call: DIR/I.tsv, .sites, .vars, .cov.
     HapCollect {
         gtf: String,
         bam: String,
