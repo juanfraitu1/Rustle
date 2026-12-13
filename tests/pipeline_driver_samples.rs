@@ -197,7 +197,7 @@ fn a_family_a_sample_skipped_is_na_not_zero_in_the_copy_table() {
     );
 }
 
-/// `all` with a stub driver and a stub `utilities` beside a copy of the script: the pooled stages, then the count table,
+/// `all` with a stub driver and a stub `utilities` beside a copy of the script: `all --to families` on the pool, then the count table,
 /// then one assign per sample; a failed sample ends the run but the count table is already there (audit 2026-12-13).
 #[test]
 fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
@@ -210,7 +210,7 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
     std::fs::write(
         tools.join("rustle_pipeline.sh"),
         "st=$1; shift; while [ $# -gt 0 ]; do [ \"$1\" = --out ] && o=$2; shift; done\n\
-         echo \"$st $(basename \"$o\")\" >> \"$STUB_LOG\"; [ \"$st\" != assemble ] || echo x > \"$o.gtf\"\n\
+         echo \"$st $(basename \"$o\")\" >> \"$STUB_LOG\"; [ \"$st\" != all ] || echo x > \"$o.gtf\"\n\
          [ \"$st $(basename \"$o\")\" != \"${STUB_FAIL:-}\" ]\n",
     )
     .unwrap();
@@ -234,7 +234,7 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
     };
     let (o, log) = go("", &d.join("ok"));
     assert!(o.status.success(), "{}", err(&o));
-    assert_eq!(log.lines().collect::<Vec<_>>(), ["assemble ok", "families ok", "sample-counts", "assign A", "assign B"]);
+    assert_eq!(log.lines().collect::<Vec<_>>(), ["all ok", "sample-counts", "assign A", "assign B"]);
     assert!(d.join("ok.copy_counts.tsv").exists());
     let (o, log) = go("assign A", &d.join("bad"));
     assert!(!o.status.success());

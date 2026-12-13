@@ -4,7 +4,7 @@
 #   tools/rustle_pipeline.sh all  --bam a.bam,b.bam [--samples A,B] --fasta G --out PREFIX [options]
 #   tools/rustle_pipeline.sh pool --bam a.bam,b.bam [--samples A,B] --out PREFIX            (the pooled BAM only)
 # copy-table --samples A,B --out PREFIX rebuilds PREFIX.copy_counts.tsv from PREFIX.samples/.
-# all = pool -> assemble + families on PREFIX.pooled.bam -> assign once per sample on the shared catalog
+# all = pool -> `all --to families` on PREFIX.pooled.bam (seeded as one sample is) -> assign once per sample on the shared catalog
 # (PREFIX.samples/<S>.assign.*) -> PREFIX.counts.tsv (utilities sample-counts on PREFIX.final.gtf, else PREFIX.gtf) ->
 # PREFIX.copy_counts.tsv. BAMs must share the genome (@SQ lines), be indexed, hold mapped reads and share no read name.
 # v1 limits: no --candidates, --legacy-catalog, --as-table, --to / --from; the flag stage is not run.
@@ -107,11 +107,10 @@ fi
 
 P=$RS_DIR/rustle_pipeline.sh
 say "all: assemble + families on the pooled reads"
-# the stages one by one, not `all --to families`: run_all times each stage with /usr/bin/time, absent on some compute nodes
-# the pool `all` uses (audit 2026-11-19): `assemble` alone defaults to primary (register 1812), so it is named unless given
-POOL=(); case " ${REST[*]} " in *" --seed-pool "*|*" --seed-secondaries "*|*" --no-seed-secondaries "*) ;; *) POOL=(--seed-pool "${RUSTLE_SEED_POOL:-good}");; esac
-# audit 2026-12-07: as inside single-sample `all`, the short-exon repair is off unless asked for (the named stage alone defaults to on)
-for st in assemble families; do RUSTLE_SHORTEXONS=${RUSTLE_SHORTEXONS:-0} bash "$P" "$st" --bam "$POOLED" --out "$OUT" "${REST[@]}" ${POOL[@]+"${POOL[@]}"}; done
+# user 2026-12-13 (audit round 5): the pooled reads go through `all --to families`, so they are seeded and layered exactly as
+# one sample's reads are (own pool, one-read loci, side products). Until then the two stages were called by name with the pool
+# `good`, because `all` needed /usr/bin/time; it has not since 2026-11-06.
+bash "$P" all --to families --no-flag --bam "$POOLED" --out "$OUT" "${REST[@]}"
 # audit 2026-12-13: the count table needs only the assembly and the BAMs, so it is written before the per-sample assign
 # runs: one failed sample no longer costs it
 GTF=$OUT.final.gtf; [ -s "$GTF" ] && [ ! "$GTF" -ot "$OUT.gtf" ] || GTF=$OUT.gtf
