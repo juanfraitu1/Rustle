@@ -7,7 +7,7 @@ CLASSED.tsv has columns class, gene_a, gene_b (gene NAMES of the scorer's annota
 exons joined, on its strand. All against all, `minimap2 -c -x asm20 -N 500 -p 0.05` (pairscore's setting for non-coding
 pairs). A pair HOLDS when one record covers >= 0.50 of the shorter sequence; a name with several ids holds by its best id pair."""
 import sys, csv, collections, subprocess, tempfile, os
-sys.path.insert(0, '.'); import famtruth as F
+sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', 'denovo_eval')); import famtruth as F
 COMP = str.maketrans('ACGTN', 'TGCAN')
 
 def main(classed, genome, out):

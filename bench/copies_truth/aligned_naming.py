@@ -11,7 +11,7 @@ pairs set aside, default level):
   aligned_max as aligned, but the gene with most shared bases whatever its biotype (no coding-first)
 A copy whose locus has no alignment to a family member in the stage's PAF, or under 50 exon bases in it, keeps base."""
 import sys, csv, collections, itertools, bisect
-sys.path.insert(0, '.'); import famtruth as F
+sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', 'denovo_eval')); import famtruth as F
 
 def cut(blocks, ivs): return [(max(a, x), min(b, y)) for a, b in blocks for x, y in ivs if x < b and a < y]
 

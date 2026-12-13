@@ -114,7 +114,7 @@ def gff_attrs(col):
 
 def gtf_attr(s, k):
     """GTF attribute value `k "value"` (identity_spectrum.attr); None when absent."""
-    m = re.search(k + r' "([^"]+)"', s)
+    m = re.search(r'(?:^|[ ;])' + k + r' "([^"]+)"', s)   # anchored: `reads` is not `cap_reads`, `gene_name` not `ref_gene_name`
     return m.group(1) if m else None
 
 

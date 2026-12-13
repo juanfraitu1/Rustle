@@ -857,7 +857,7 @@ assign_parallel_defaults() {
 # 16 / 40M, 212 s at 25 / 80M; the three GTFs identical; 9 / 11 / 13 GB per process, two processes), else 8 / 20M.
 assemble_parallel_defaults() {
   # CORES MEM_KB LOW_MEM
-  if [ "$1" -ge 48 ] && [ "$2" -ge 134217728 ] && [ "$3" != 1 ]; then echo "24 80000000"; else echo "8 20000000"; fi
+  if [ "$1" -ge 48 ] && [ "$2" -ge 134217728 ] && [ "$3" != 1 ]; then echo "24 80000000"; else echo "$(( $1 < 8 ? ($1 > 0 ? $1 : 1) : 8 )) 20000000"; fi   # audit 2026-12-13: not 8 region threads on fewer than 8 cores
 }
 # Round 60: the binaries size a reader's inflate workers from the machine's cores (bam::bgzf_workers); under a smaller
 # --threads / Slurm allocation the job's threads are the measure. Same rule: a quarter, at least min(4, threads), at most 16.
@@ -1219,7 +1219,9 @@ stage_assemble() {
       # was left running and failed on the missing index)
       # RP_LAYERS_DEFER (speed audit 2026-12-07): under `all` the layered run is still waited for here, but its report (chain
       # score, ptc tag: 15-27 s) is left to all_layers_wait, which runs it beside families
-      ( export RP_OWNPOOL_FROM="$BAM"; BAM="$od/pool.bam"; SEED_POOL=all; AS_TABLE=""; RP_LAYERS_DEFER=${RP_LAYERS_BG:-0}; RP_LAYERS_BG=0; RP_F1_BG=
+      ( export RP_OWNPOOL_FROM="$BAM"; RP_F1_EARLY_PID=; [ "$SEED_POOL" != own ] || RP_F1_EARLY_PID=${RP_F1_BG:-}   # other pools: the early job assembles other reads than this pool
+         RP_F1_EARLY_SET=$(SEED_RATIO=$RP_FAMILY_RATIO; f1_settings "${RUSTLE_ONEREAD_GATE:-1}" 0)
+        BAM="$od/pool.bam"; SEED_POOL=all; AS_TABLE=""; RP_LAYERS_DEFER=${RP_LAYERS_BG:-0}; RP_LAYERS_BG=0; RP_F1_BG=
         # not deferred where the report must see this subshell's reads: the short-exon repair (chain score on the repaired BAM) and the opt-in one-read append
         if [ "${RUSTLE_SHORTEXONS:-0}" = 1 ] || [ "${RUSTLE_ONEREAD:-1}" = 1 ] || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] \
            || [ "${RUSTLE_SEED_MIN_MAPQ:-0}" != 0 ] || [ "${RUSTLE_SEED_REPICK:-0}" = 1 ]; then RP_LAYERS_DEFER=0; fi   # audit 2026-12-12: with a quality cut or re-picked primaries the pool is not the BAM
@@ -1385,7 +1387,8 @@ stage_assemble() {
   local fin_pid=""
   # the side products of the previous assembly go too: a failed or switched-off step must not leave them beside the new GTF
   rm -f "$OUT.final.gtf" "$OUT.final.pid" "$OUT.final.rc" "$OUT.final.base.gtf" "$OUT.final.raw.gtf" "$OUT.final.raw.gtf.tmp" "$OUT".final_run.* "$OUT.final.named.gtf" "$OUT.named.gtf" "$OUT.chainscore.gtf" "$OUT.earlyends.gtf" "$OUT.capstarts.gtf" \
-        "$OUT.oneloci.gtf" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$OUT.oneread.promoted.gtf" "$OUT.ranked.gtf" "$OUT.guided.gtf"
+        "$OUT.oneloci.gtf" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$OUT.oneread.promoted.gtf" "$OUT.ranked.gtf" "$OUT.guided.gtf" \
+        "$OUT.gtf" "$OUT.families.gtf"   # audit 2026-12-13: and the GTFs themselves, else a failed run left the old ones beside this run's settings records
   if [ "${#layers[@]}" -gt 0 ]; then
     # one subshell = the run, then its product under its final name (a rename, so PREFIX.final.gtf is whole or absent)
     ( env "${seed_env[@]}" RUSTLE_REGION_READ_BUDGET="$ASM_BUDGET" "$BIN/copy_assign" --assemble-only --region-threads "${RUSTLE_REGION_THREADS:-$ASM_REGIONS}" "${scope[@]}" --assembly-junctions strict $POLISH "${layers[@]}" --gtf-tpm \
@@ -1527,10 +1530,13 @@ f1_bam() {  # prints the main run's kept repaired reads when a floor-1 run would
      && [ "$kept" -nt "$BAM" ]; then echo "$kept"; fi
   return 0
 }
+# child_threads: the --threads flag of a child assembly, only when the user gave one. Passing the default 4 made the child take 4 as
+# the whole job (8 regions) while the main assembly swept the allocation (audit 2026-12-13)
+child_threads() { [ "$THREADS_SET" = 0 ] || printf -- '--threads %s' "$THREADS"; }
 f1_run() {  # f1_run OUT_PREFIX [ENV=VALUE...]: the floor-1 assembly of the one-read stages
   local o=$1 fb; shift; fb=$(f1_bam); [ -z "$fb" ] || say "floor-1 assembly on the repaired reads the main run kept ($fb)" >&2
   env "$@" ${fb:+"RP_SHORTEXONS_FROM=$BAM"} RUSTLE_SHORTEXONS_KEEP=0 RUSTLE_DUP_COUNT="${RP_DUP_COUNT_USER:-0}" RUSTLE_MIN_CHAIN_READS=1 RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RP_NO_PREFLIGHT=1 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" bash "$0" assemble --bam "${fb:-$BAM}" --fasta "$FASTA" \
-    --out "$o" --threads "$THREADS" ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"} || return
+    --out "$o" $(child_threads) ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"} || return
   # nothing reads the floor-1 run's families input (84-151 MB) or its small side tables
   rm -f "$o.families.gtf" "$o.bridge_junctions.tsv" "$o.bridges.tsv" "$o.params.tsv" "$o".assemble.{polish,scope,seed_env,ownpool} "$o.molecules.tsv" "$o.molecules.tsv.asbin"
 }
@@ -1614,9 +1620,9 @@ oneloci_f1_early() {
   [ "${RP_F1_EARLY:-0}" = 1 ] && [ "${RUSTLE_F1_EARLY:-1}" != 0 ] && [ "$LOW_MEM" != 1 ] && [ "${RUSTLE_F1_SHARE:-1}" != 0 ] || return 0
   [ "${RUSTLE_ONE_READ_CHAINS:-1}" != 0 ] || [ "${RUSTLE_ONE_READ_LOCI:-supported}" != 0 ] || return 0
   [ -n "${RP_ALL:-}" ] && [ "${RUSTLE_SHORTEXONS:-0}" = 0 ] && [ -z "$(f1_bam)" ] || return 0   # under `all` the repair is off unless asked for
-  local d="$OUT.oneread.d"; mkdir -p "$d"; rm -f "$d/f1.gtf" "$d/f1.settings"
+  local d="$OUT.oneread.d"; mkdir -p "$d"; rm -f "$d/f1.gtf" "$d/f1.settings" "$d/f1.done"
   ( SEED_RATIO=$RP_FAMILY_RATIO; gate1=(); [ "${RUSTLE_ONEREAD_GATE:-1}" = 0 ] || gate1=(RUSTLE_GATE_MIN_READS=1)
-    f1_run "$d/f1" "${gate1[@]}" > "$OUT.oneloci.log" 2>&1 && printf '%s\n' "$(f1_settings "${RUSTLE_ONEREAD_GATE:-1}" 0)" > "$d/f1.settings" ) &
+    f1_run "$d/f1" "${gate1[@]}" > "$OUT.oneloci.log" 2>&1 && printf '%s\n' "$(f1_settings "${RUSTLE_ONEREAD_GATE:-1}" 0)" > "$d/f1.settings"; : > "$d/f1.done" ) &
   RP_F1_BG=$!
 }
 stage_oneloci() {
@@ -1679,6 +1685,16 @@ stage_oneread() {
   local gate1=(); case "${RUSTLE_ONEREAD_GATE:-1}" in 0) ;; 1) gate1=(RUSTLE_GATE_MIN_READS=1) ;;
     *) echo "[rustle_pipeline] RUSTLE_ONEREAD_GATE must be 0 or 1 (got '$RUSTLE_ONEREAD_GATE')" >&2; return 2 ;; esac
   local f1set f1have; f1set=$(f1_settings "${RUSTLE_ONEREAD_GATE:-1}" 0); f1have=$(f1_shared "$OUT.multicopy.d" "$f1set")
+  # audit 2026-12-13: under the default seeding rule the early floor-1 run of the main assembly (own pool, built by the same
+  # command as this pool) is this run's assembly, byte for byte (checked on a human sample with --seed-pool own, the only pool it is taken for): it is waited for and taken
+  # instead of being made a second time (28 s of a 48-thread assembly). It is not this subshell's child, hence tail --pid.
+  if [ -n "${RP_OWNPOOL_FROM:-}" ] && [ -n "${RP_F1_EARLY_PID:-}" ] && [ "${RUSTLE_F1_SHARE:-1}" != 0 ] \
+     && [ "$RUSTLE_SEED_TIES:${RUSTLE_SEED_MIN_MAPQ:-0}:${RUSTLE_SEED_REPICK:-0}" = strict:0:0 ]; then
+    while [ ! -e "$OUT.oneread.d/f1.done" ] && kill -0 "$RP_F1_EARLY_PID" 2> /dev/null; do sleep 1; done
+    if [ -s "$OUT.oneread.d/f1.gtf" ] && [ "$(cat "$OUT.oneread.d/f1.settings" 2> /dev/null)" = "${RP_F1_EARLY_SET:-}" ]; then
+      touch "$OUT.oneread.d/f1.gtf"; ln -sf "$(cd "$(dirname "$OUT.oneread.d/f1.gtf")" && pwd)/f1.gtf" "$d1/f1.gtf"; printf '%s\n' "$f1set" > "$d1/f1.settings"
+    fi
+  fi
   { if [ -n "$(f1_shared "$d1" "$f1set")" ]; then
       echo "[rustle_pipeline] oneread: floor-1 assembly $d1/f1.gtf reused (the one-read loci of assemble made it with the same settings)"
     elif [ -n "$f1have" ]; then
@@ -1726,7 +1742,7 @@ stage_oneread() {
     case "${RUSTLE_RANKED_TAIL:-tables}" in 0) ;;
       1) if env ${fb:+"RP_SHORTEXONS_FROM=$BAM"} RUSTLE_SHORTEXONS_KEEP=0 RUSTLE_MIN_CHAIN_READS=1 RUSTLE_GATE_MIN_READS=1 RUSTLE_POLISH_ISOFORM_FRACTION=0 RUSTLE_POLISH_ISM_RATIO=0 RUSTLE_POLISH_RETAINED_RATIO=0 RUSTLE_POLISH_SPLICED_SHARE=0 \
               RUSTLE_ASSEMBLY_LAYERS=off RUSTLE_ONEREAD=0 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" bash "$0" assemble --bam "${fb:-$BAM}" --fasta "$FASTA" \
-              --out "$d1/tail" --threads "$THREADS" ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"} > "$OUT.ranked.tail.log" 2>&1 \
+              --out "$d1/tail" $(child_threads) ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"} > "$OUT.ranked.tail.log" 2>&1 \
             && [ -s "$d1/tail.gtf" ]; then tail=(--tail "$d1/tail.gtf")
          else say "oneread: WARNING the relaxed assembly for the third tier failed (see $OUT.ranked.tail.log); the list has two tiers"; fi ;;
       # RUSTLE_RANKED_TAIL=tables (THE DEFAULT since 2026-12-04, user, rows 2126 / 2129; 0 = two tiers, the list before): the third tier WITHOUT that assembly, read from the tables of
@@ -2072,7 +2088,7 @@ stage_shortexons() {
   [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] shortexons needs --bam and --fasta" >&2; exit 2; }
   local d="$OUT.shortexons.d"; mkdir -p "$d"
   ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/../bench/famcmp/short_exons.py" "$BAM" "$FASTA" "$d/reads.bam" "$OUT.shortexons.side" "$THREADS" > "$OUT.shortexons.log" 2>&1 \
-    && RUSTLE_SHORTEXONS=0 RUSTLE_ONEREAD=0 bash "$0" assemble --bam "$d/reads.bam" --fasta "$FASTA" --out "$d/run" --threads "$THREADS" --bin "$BIN" > "$OUT.shortexons.assemble.log" 2>&1 \
+    && RUSTLE_SHORTEXONS=0 RUSTLE_ONEREAD=0 bash "$0" assemble --bam "$d/reads.bam" --fasta "$FASTA" --out "$d/run" $(child_threads) --bin "$BIN" > "$OUT.shortexons.assemble.log" 2>&1 \
     && [ -s "$d/run.gtf" ] \
     || { [ -n "${RUSTLE_SHORTEXONS_KEEP:-}" ] || rm -rf "${d:?}"; echo "[rustle_pipeline] shortexons failed (see $OUT.shortexons.log, $OUT.shortexons.assemble.log); $OUT.gtf is unaffected" >&2; exit 1; }
   rm -f "$OUT.shortexons.final.gtf"; mv -f "$d/run.gtf" "$OUT.shortexons.gtf"; [ ! -s "$d/run.final.gtf" ] || mv -f "$d/run.final.gtf" "$OUT.shortexons.final.gtf"

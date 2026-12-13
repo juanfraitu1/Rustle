@@ -7739,7 +7739,7 @@ fn main() -> Result<()> {
         );
     }
     if args.igv {
-        args.dump_psv = true; // --igv is a bundle: the PSV matrix feeds bench/igv_tracks.py -> tagged BAM + PSV VCF
+        args.dump_psv = true; // --igv is a bundle: it also dumps the PSV matrix
     }
     // --gff: parsed ONCE before the sweep into the annotation axis intervals (None => every in-genome copy in
     // the --phase copy graph stays AnnotationUnknown, byte-identical to the no-flag path).
@@ -8153,6 +8153,13 @@ fn main() -> Result<()> {
     let timing = std::env::var_os("RUSTLE_TIMING").is_some();
     // Parse the BAM index + header ONCE and reuse across every region (the per-region path re-parses the
     // multi-MB `.bai` otherwise). None => no usable index; fall back to the per-region open (which scans).
+    let mtime = |p: &str| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    if let (Some(b), Some(i)) = (mtime(&args.bam), mtime(&format!("{}.bai", args.bam))) {
+        if i < b {
+            // a warning only: copied files often have unordered times
+            eprintln!("[copy_assign] WARNING: {0}.bai is older than {0}: if the BAM was rewritten, rerun `samtools index`", args.bam);
+        }
+    }
     let bam_cache = match BamIndexCache::open(&args.bam) {
         Ok(c) => Some(c),
         Err(e) => {
@@ -13009,8 +13016,7 @@ fn main() -> Result<()> {
         );
         if args.igv {
             eprintln!(
-                "[copy_assign] --igv: now run  python bench/igv_tracks.py --assignments {0}.assignments.tsv \
---bam <bam> --regions <regions> --out {0}  -> {0}.tagged.bam + {0}.copies.bed + {0}.psv.vcf (load in IGV)",
+                "[copy_assign] --igv: wrote {0}.assignments.tsv and the PSV matrix (the script that turned them into IGV tracks is no longer in the repository)",
                 args.out
             );
         }

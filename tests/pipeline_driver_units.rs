@@ -50,6 +50,7 @@ fn families(dir: &Path, env: &[(&str, &str)]) -> Output {
         .arg(dir.join("run"))
         .arg("--bin")
         .arg(dir.join("bin"))
+        .env_remove("RUSTLE_ANNOT_UTILS_PYTHON")
         .env_remove("RUSTLE_BRIDGE_REGROUP")
         .env_remove("RUSTLE_BRIDGE_UNITS_LIST")
         .env_remove("RUSTLE_FAMILY_RELATIONS")
@@ -377,7 +378,7 @@ fn families_keeps_the_first_table_as_base_unless_famreps_is_off() {
         }
         if rust {
             let log = std::fs::read_to_string(d.join("run.famreps.log")).unwrap_or_default();
-            assert!(log.contains("[reps_table]") && !log.contains("error:"), "the Rust table steps did not run cleanly: {log}");
+            assert!(log.contains("[reps_table]") && !log.to_lowercase().contains("error"), "the Rust table steps did not run cleanly: {log}");
             let py = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_units").join("famreps_on");
             for e in ["tsv", "fa", "regions"] {
                 assert_eq!(std::fs::read(d.join(format!("run.fam.copies.{e}"))).unwrap(), std::fs::read(py.join(format!("run.fam.copies.{e}"))).unwrap(), "run.fam.copies.{e}: Rust commands v scripts");
@@ -394,11 +395,11 @@ fn a_floor_one_assembly_is_shared_only_with_equal_settings_and_a_newer_file() {
     let d = scratch("f1_shared");
     let script = format!(
         r#"set -u; eval "$(sed -n '/^f1_shared() {{/,/^}}/p' '{DRIVER}')"; cd '{}'
-OUT=run; mkdir -p o; echo x > run.gtf; sleep 1.1; echo y > o/f1.gtf; echo 'gate=1 pool=good' > o/f1.settings
+OUT=run; mkdir -p o; echo x > run.gtf; touch -d '10 seconds ago' run.gtf; echo y > o/f1.gtf; echo 'gate=1 pool=good' > o/f1.settings
 echo "same:[$(f1_shared o 'gate=1 pool=good')]"
 echo "other:[$(f1_shared o 'gate=0 pool=good')]"
 echo "off:[$(RUSTLE_F1_SHARE=0 f1_shared o 'gate=1 pool=good')]"
-sleep 1.1; echo x2 > run.gtf
+echo x2 > run.gtf; touch -d 'now + 10 seconds' run.gtf
 echo "stale:[$(f1_shared o 'gate=1 pool=good')]"
 rm o/f1.settings; touch o/f1.gtf
 echo "unstamped:[$(f1_shared o 'gate=1 pool=good')]""#,

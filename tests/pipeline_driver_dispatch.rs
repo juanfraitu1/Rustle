@@ -81,7 +81,7 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
     let script = format!(
         "set -euo pipefail\n\
          export LOG=$1; STAGE=$2; LEGACY_CATALOG=$3; CANDIDATES=$4\n\
-         export RUSTLE_MINIMAP2=true  # stage_all checks for minimap2 up front
+         export RUSTLE_MINIMAP2=true RUSTLE_PYTHON=${{RUSTLE_PYTHON:-true}}  # stage_all checks for minimap2 and for pysam up front
          OUT={out}; RESUME=0; NO_FLAG=0; INDEX=given.mmi; LOW_MEM=0; FASTA=genome.fa; ORIG_ARGS=(); FROM_STAGE=; TO_STAGE=\n\
          say() {{ :; }}\n\
          stage_all_env() {{ echo env; }}\n\
@@ -237,7 +237,7 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
     .unwrap();
     let script = format!(
         "set -euo pipefail\n\
-         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
+         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true RUSTLE_PYTHON=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
          RESUME=1; NO_FLAG=0; INDEX=given.mmi; LOW_MEM=0; FASTA=genome.fa; ORIG_ARGS=(); FROM_STAGE=; TO_STAGE=\n\
          say() {{ :; }}\n\
          stage_all_env() {{ echo \"env $SETTING\"; }}\n\
@@ -307,7 +307,7 @@ fn a_failed_stage_stops_the_background_flag_scan() {
     .unwrap();
     let script = format!(
         "set -euo pipefail\n\
-         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
+         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true RUSTLE_PYTHON=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
          RESUME=0; NO_FLAG=0; INDEX=given.mmi; LOW_MEM=0; FASTA=genome.fa; ORIG_ARGS=(); FROM_STAGE=; TO_STAGE=\n\
          say() {{ :; }}\n\
          stage_all_env() {{ echo env; }}\n\
@@ -346,7 +346,7 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
     .unwrap();
     let script = format!(
         "set -euo pipefail\n\
-         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0; GUIDE={guide}\n\
+         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true RUSTLE_PYTHON=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0; GUIDE={guide}\n\
          RESUME=1; NO_FLAG=0; INDEX=given.mmi; LOW_MEM=0; FASTA=genome.fa; ORIG_ARGS=(); FROM_STAGE=; TO_STAGE=\n\
          say() {{ :; }}\n\
          stage_all_env() {{ echo env; }}\n\
@@ -408,6 +408,8 @@ fn assemble_sweeps_more_contigs_at_once_only_on_a_large_node() {
     assert_eq!(run("32 527502548 0"), "8 20000000");
     assert_eq!(run("72 65000000 0"), "8 20000000");
     assert_eq!(run("72 527502548 1"), "8 20000000");
+    // audit 2026-12-13: never more region threads than cores
+    assert_eq!((run("2 8000000 0"), run("8 8000000 0")), ("2 20000000".to_string(), "8 20000000".to_string()));
 }
 
 /// Audit round 66: families needs PREFIX.families.gtf, not the layered PREFIX.final.gtf, whose run ends about 25 s after the
@@ -434,7 +436,7 @@ fn all_lets_the_layered_assembly_finish_under_families() {
         .unwrap();
         let script = format!(
             "set -euo pipefail\n\
-             export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true FAIL={fail}; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
+             export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true RUSTLE_PYTHON=true FAIL={fail}; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
              RESUME=0; NO_FLAG=0; INDEX=given.mmi; LOW_MEM={low_mem}; FASTA=genome.fa; ORIG_ARGS=(); FROM_STAGE=; TO_STAGE=\n\
              say() {{ :; }}\n\
              layered_report() {{ :; }}\n\

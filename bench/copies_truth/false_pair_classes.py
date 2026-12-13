@@ -15,7 +15,7 @@ paralogues at the default level. A false pair gets the FIRST class that applies:
   6 unrelated                none of the above
 `related` is pairscore's own notion. OUT.pairs.tsv lists every false pair; OUT.table.tsv the counts per sample."""
 import sys, os, csv, collections, itertools, subprocess, tempfile
-sys.path.insert(0, '.'); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)))); import famtruth as F, repeat_families as RF
+sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', 'denovo_eval')); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)))); import famtruth as F, repeat_families as RF
 COMP = str.maketrans('ACGTN', 'TGCAN')
 CLASSES = ['repeat family', 'stranger partner gene', 'related partner gene', 'real paralogue outside the truth level', 'shared segment', 'unrelated']
 

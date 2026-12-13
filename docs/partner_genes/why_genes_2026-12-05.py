@@ -1,6 +1,6 @@
 # description: annotated genes under the aligned part of each partner locus, and look-alike / pseudogene names under the family's loci
 import sys, re, collections
-sys.path.insert(0, '.'); import famtruth as F
+sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', '..', 'bench', 'denovo_eval')); import famtruth as F
 G = F.load_genes('human'); by = collections.defaultdict(list)
 for g, r in G.items(): by[r['chrom']].append((min(a for a, _ in r['exons']), max(b for _, b in r['exons']), r['name'], r['biotype']))
 ov = lambda c, a, b: sorted({f"{n}[{t.replace('transcribed_', '').replace('unprocessed_', '')[:12]}]" for x, y, n, t in by[c] if x < b and a < y})

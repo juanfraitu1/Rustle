@@ -8,7 +8,7 @@ level (as pairscore.py). A PARTNER GENE of a family = a gene in at least MIN_FAL
 family, while the family has true pairs among its other genes. `related` = false pairs of the gene that are Compara
 paralogues at any level or share an HGNC group (older relatives, not strangers)."""
 import sys, os, csv, collections, itertools
-sys.path.insert(0, '.'); import famtruth as F
+sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', 'denovo_eval')); import famtruth as F
 MIN_FALSE = 2
 
 def main(out, *runs):

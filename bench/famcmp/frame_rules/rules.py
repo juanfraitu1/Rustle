@@ -3,7 +3,7 @@ P1 drop default chains whose longest ORF stops > 50 nt before the last junction.
 S1 admit a 1-read-floor chain: no such stop, ORF >= 900 nt, one read with exactly the chain, no longer read containing it, locus = none | extends.
 S2 as S1 with ORF >= 300 nt and any locus class but 'inside', plus >= 1 sister-species read with exactly the lifted chain."""
 import sys, collections
-sys.path.insert(0, '/home/hpc/v138da/v138da13/Rustle/bench/famcmp'); from allmiss import chains
+sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..')); from allmiss import chains
 n, ref_p, def_p, fin_p = sys.argv[1:5]; key = lambda c, ch: (c, ','.join('%d-%d' % i for i in ch))
 ref = {key(c, ch) for c, s, ch in chains(ref_p)}; fin = {key(c, ch) for c, s, ch in chains(fin_p)}
 D = {}  # default chain -> (reads, ptc)

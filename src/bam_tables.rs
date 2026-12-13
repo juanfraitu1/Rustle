@@ -2055,7 +2055,6 @@ fn two_digits(x: f64) -> String {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 /// Remove every ` reads_em "..."; copies_status "...";` an earlier run left on a line (em_filter.py's `old` pattern).
 fn strip_em_pair(line: &mut String) {
     const MID: &str = "\"; copies_status \"";
@@ -2069,6 +2068,7 @@ fn strip_em_pair(line: &mut String) {
         }
     }
 }
+#[allow(clippy::too_many_arguments)]
 fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64, t: f64, threads: usize) -> Result<()> {
     anyhow::ensure!(t > 0.0, "--weighted must be above 0");
     tie_table(gtf, bam, tab, ties, threads)?; // read when it is of these inputs, made otherwise

@@ -199,3 +199,48 @@ fn a_family_a_sample_skipped_is_na_not_zero_in_the_copy_table() {
          F1\t0\tt0\tNA\tNA\t9\t0.75\n"
     );
 }
+
+/// `all` with a stub driver and a stub `utilities` beside a copy of the script: the pooled stages, then the count table,
+/// then one assign per sample; a failed sample ends the run but the count table is already there (audit 2026-12-13).
+#[test]
+fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
+    let d = scratch("all_stub");
+    let b = two(&d);
+    let tools = d.join("tools");
+    std::fs::create_dir_all(d.join("bin")).unwrap();
+    std::fs::create_dir_all(&tools).unwrap();
+    std::fs::copy(driver().replace("rustle_pipeline.sh", "rustle_samples.sh"), tools.join("rustle_samples.sh")).unwrap();
+    std::fs::write(
+        tools.join("rustle_pipeline.sh"),
+        "st=$1; shift; while [ $# -gt 0 ]; do [ \"$1\" = --out ] && o=$2; shift; done\n\
+         echo \"$st $(basename \"$o\")\" >> \"$STUB_LOG\"; [ \"$st\" != assemble ] || echo x > \"$o.gtf\"\n\
+         [ \"$st $(basename \"$o\")\" != \"${STUB_FAIL:-}\" ]\n",
+    )
+    .unwrap();
+    let util = d.join("bin/utilities");
+    std::fs::write(&util, "#!/bin/bash\necho \"$1\" >> \"$STUB_LOG\"; while [ $# -gt 0 ]; do [ \"$1\" = --out ] && echo n > \"$2\"; shift; done\n").unwrap();
+    assert!(Command::new("chmod").arg("+x").arg(&util).status().unwrap().success());
+    let go = |fail: &str, out: &Path| {
+        let log = d.join(format!("{}.log", out.file_name().unwrap().to_string_lossy()));
+        let o = Command::new("bash")
+            .arg(tools.join("rustle_samples.sh"))
+            .args(["all", "--bam", &b, "--samples", "A,B", "--fasta", "g.fa", "--out"])
+            .arg(out)
+            .arg("--bin")
+            .arg(d.join("bin"))
+            .env("TMPDIR", &d)
+            .env("STUB_LOG", &log)
+            .env("STUB_FAIL", fail)
+            .output()
+            .unwrap();
+        (o, std::fs::read_to_string(&log).unwrap_or_default())
+    };
+    let (o, log) = go("", &d.join("ok"));
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(log.lines().collect::<Vec<_>>(), ["assemble ok", "families ok", "sample-counts", "assign A", "assign B"]);
+    assert!(d.join("ok.copy_counts.tsv").exists());
+    let (o, log) = go("assign A", &d.join("bad"));
+    assert!(!o.status.success());
+    assert_eq!(log.lines().last(), Some("assign A"), "{log}");
+    assert!(d.join("bad.counts.tsv").exists() && !d.join("bad.copy_counts.tsv").exists());
+}

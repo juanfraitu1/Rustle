@@ -7,7 +7,7 @@ A copy row is matched to a hierarchy member by chrom:(locus_start + 1)-locus_end
 rows in the family is a member with fusion_kind fusion or foreign_only. Pairs = protein-coding gene pairs of one family,
 same-symbol pairs set aside, true = Compara paralogues at the default level (as pairscore.py). Also prints N1 of row 2140."""
 import sys, csv, collections, itertools
-sys.path.insert(0, '.'); import famtruth as F
+sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', 'denovo_eval')); import famtruth as F
 
 def main(copies, members):
     H = {r['member']: r for r in csv.DictReader(open(members), delimiter='\t')}

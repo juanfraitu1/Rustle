@@ -1338,6 +1338,25 @@ fn check_gated_paf(a: &Args) -> Result<()> {
 /// minimap2's max_gap under -x asm*: base-level alignment never extends a chain further, so the gate's margin must reach it.
 const ASM_MAX_GAP: u64 = 10_000;
 
+/// `OUT.loci.tsv`: every annotation folded into another locus, with its representative.
+fn write_fold_table<'a, A, B, C, I>(out: &str, rep_of: I) -> Result<()>
+where
+    A: std::fmt::Display + PartialEq + 'a,
+    B: std::fmt::Display + PartialEq + 'a,
+    C: std::fmt::Display + PartialEq + 'a,
+    I: IntoIterator<Item = (&'a (A, B, C), &'a (A, B, C))>,
+{
+    let mut lf = std::io::BufWriter::new(std::fs::File::create(format!("{out}.loci.tsv"))?);
+    writeln!(lf, "annotation\trepresentative")?;
+    for (k, r) in rep_of {
+        if k != r {
+            writeln!(lf, "{}:{}-{}\t{}:{}-{}", k.0, k.1, k.2, r.0, r.1, r.2)?;
+        }
+    }
+    lf.flush()?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut args = Args::parse();
     anyhow::ensure!(
@@ -1363,9 +1382,21 @@ fn main() -> Result<()> {
     let mut gtf_genome: Option<rustle::genome::GenomeIndex> = None;
     // before the all-vs-all, not after it: a refused margin used to run (and cache) a non-exact gated PAF first
     validate_exon_gate_margin(&args)?;
+    // audit 2026-12-13: so are these, which read only the arguments (a refused value used to cost the whole alignment first)
+    anyhow::ensure!((0.0..=1.0).contains(&args.min_exon_share), "--min-exon-share {} must be in [0, 1]", args.min_exon_share);
+    anyhow::ensure!(args.sd_damp() > 0.0 && args.sd_damp() <= 1.0, "--sd-damp {} must be in (0, 1]", args.sd_damp());
+    anyhow::ensure!(args.sd_damp() == 1.0 || args.sd_damp_bed.is_some(), "--sd-damp {} needs --sd-damp-bed", args.sd_damp());
+    if let Some(w) = args.sd_add_edges {
+        anyhow::ensure!(w > 0.0 && w <= 1.0, "--sd-add-edges {w} must be in (0, 1]");
+    }
+    // inflation 1 is plain power iteration (every component one family) and NaN prunes every entry: both ended with exit 0
+    anyhow::ensure!(args.inflation.is_finite() && args.inflation > 1.0, "--inflation {} must be > 1", args.inflation);
     if let Some(gtf) = args.from_gtf.clone() {
         // the gated PAF is rewritten below but params.tsv only at the end: an old one must not vouch for a failed run's PAF
         let _ = std::fs::remove_file(format!("{}.params.tsv", args.out));
+        // nor may an old run's families stay beside the new loci and PAF when this run fails after the alignment
+        let _ = std::fs::remove_file(format!("{}.clusters.tsv", args.out));
+        let _ = std::fs::remove_file(format!("{}.loci.tsv", args.out));
         let fasta = args
             .fasta
             .clone()
@@ -1429,7 +1460,6 @@ fn main() -> Result<()> {
     if args.bam.is_some() && args.fasta.is_some() && !args.no_emit_units {
         args.emit_units = true;
     }
-    anyhow::ensure!((0.0..=1.0).contains(&args.min_exon_share), "--min-exon-share {} must be in [0, 1]", args.min_exon_share);
     anyhow::ensure!(
         args.min_exon_share == 0.0 || args.min_exonic_bp >= 1,
         "--min-exon-share needs --min-exonic-bp 1 (the exon-to-exon pass that reads each record's CIGAR)"
@@ -1483,14 +1513,7 @@ fn main() -> Result<()> {
             m.n_multi,
             blocks.len()
         );
-        let mut lf = std::io::BufWriter::new(std::fs::File::create(format!("{}.loci.tsv", args.out))?);
-        writeln!(lf, "annotation\trepresentative")?;
-        for (k, r) in &m.rep_of {
-            if k != r {
-                writeln!(lf, "{}:{}-{}\t{}:{}-{}", k.0, k.1, k.2, r.0, r.1, r.2)?;
-            }
-        }
-        lf.flush()?;
+        write_fold_table(&args.out, &m.rep_of)?;
         Some(m)
     } else {
         None
@@ -1541,11 +1564,6 @@ fn main() -> Result<()> {
         );
     }
     let sd_damp = args.sd_damp();
-    anyhow::ensure!(sd_damp > 0.0 && sd_damp <= 1.0, "--sd-damp {sd_damp} must be in (0, 1]");
-    anyhow::ensure!(sd_damp == 1.0 || args.sd_damp_bed.is_some(), "--sd-damp {sd_damp} needs --sd-damp-bed");
-    if let Some(w) = args.sd_add_edges {
-        anyhow::ensure!(w > 0.0 && w <= 1.0, "--sd-add-edges {w} must be in (0, 1]");
-    }
     // (linked edges, damped edges, SD-only edges added)
     let sd_damp_counts = match &args.sd_damp_bed {
         Some(bed) if sd_damp < 1.0 || args.sd_add_edges.is_some() => {
@@ -1689,14 +1707,7 @@ fn main() -> Result<()> {
             m.n_merged(),
             m.n_multi
         );
-        let mut lf = std::io::BufWriter::new(std::fs::File::create(format!("{}.loci.tsv", args.out))?);
-        writeln!(lf, "annotation\trepresentative")?;
-        for (k, r) in &m.rep_of {
-            if k != r {
-                writeln!(lf, "{}:{}-{}\t{}:{}-{}", k.0, k.1, k.2, r.0, r.1, r.2)?;
-            }
-        }
-        lf.flush()?;
+        write_fold_table(&args.out, &m.rep_of)?;
         (folded, Some(m))
     } else {
         (parts, loci)

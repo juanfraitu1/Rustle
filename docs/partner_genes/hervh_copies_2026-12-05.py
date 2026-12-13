@@ -3,7 +3,7 @@
 `aligned`. Per copy: introns shared with the named gene, and per exon (5' to 3') gene-exon bases and HERV-H / LTR7 bases.
     read_copies.py SLIM.gff3.gz RM.bed NAME=PREFIX ...   (run from bench/denovo_eval, env as pairscore)"""
 import sys, csv, gzip, collections
-sys.path.insert(0, '.'); import famtruth as F
+sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', '..', 'bench', 'denovo_eval')); import famtruth as F
 gff, rm, *runs = sys.argv[1:]
 G = F.load_genes('human'); idx = F.exon_index(G)
 tg, tex = {}, collections.defaultdict(list)

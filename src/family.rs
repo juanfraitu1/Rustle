@@ -51109,7 +51109,7 @@ pub mod denovo_pipeline {
                     .filter_map(|r| r.metadata())
                     .map(|m| m.mapped_record_count() + m.unmapped_record_count())
                     .sum();
-                anyhow::ensure!(total > 0, "{bam_path}.bai carries no record counts");
+                anyhow::ensure!(total > 0, "{bam_path}.bai carries no record counts: the BAM is empty, or the index was not written by `samtools index` (rerun it)");
                 let bytes_per_record = std::fs::metadata(bam_path)?.len() as f64 / total as f64;
                 let mut bytes = 0u64;
                 for (chrom, a, b) in windows {
@@ -57797,7 +57797,8 @@ pub mod fam_from_gtf {
                     reads: attr(r[8], "reads \"").and_then(|v| v.parse().ok()).unwrap_or(0),
                 })
             } else if r[2] == "exon" {
-                let (s, e): (u64, u64) = (r[3].parse()?, r[4].parse()?);
+                let bad = || format!("GTF exon of transcript {t}: {}:{}-{} is not a pair of whole numbers", r[0], r[3], r[4]);
+                let (s, e): (u64, u64) = (r[3].parse().with_context(bad)?, r[4].parse().with_context(bad)?);
                 anyhow::ensure!(s >= 1 && e >= s, "exon {}:{s}-{e} of transcript {t}: start must be >= 1 and end >= start", r[0]);
                 Some(Line::Exon { t, chrom: r[0], s, e })
             } else {
@@ -63498,6 +63499,7 @@ pub mod fam_from_gtf {
             let mut col: Vec<Vec<(usize, f64)>> = cols.into_iter().map(|c| c.into_iter().collect()).collect();
             normalize(&mut col);
 
+            let mut done = false;
             for _ in 0..max_iter {
                 let mut next = expand(&col, n);
                 {
@@ -63510,11 +63512,14 @@ pub mod fam_from_gtf {
                     });
                 }
                 normalize(&mut next);
-                let done = converged(&col, &next);
+                done = converged(&col, &next);
                 col = next;
                 if done {
                     break;
                 }
+            }
+            if !done && max_iter > 0 {
+                eprintln!("[mcl] WARNING: no convergence after {max_iter} rounds (inflation {inflation}); the clusters are those of the last round");
             }
             join_two_node_components(&g.edges, attractors(&col, n), rule, inflation)
         }

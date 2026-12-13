@@ -1,6 +1,6 @@
 # description: for each stranger partner gene, the alignments that join its locus to the family (read by hand afterwards)
 import sys, os, csv, collections, re
-sys.path.insert(0, '.'); import famtruth as F
+sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', '..', 'bench', 'denovo_eval')); import famtruth as F
 G = F.load_genes('human'); idx = F.exon_index(G); byname = collections.defaultdict(list)
 for g, r in G.items(): byname[r['name']].append(g)
 SD = collections.defaultdict(list)

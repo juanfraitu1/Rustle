@@ -713,11 +713,12 @@ fn ea_open(fasta: &str) -> rustle::genome::IndexedFasta {
     rustle::genome::IndexedFasta::open(fasta).unwrap_or_else(|e| panic!("end-artifacts: open {fasta} (+ .fai): {e}"))
 }
 
-/// tools/gtf_ptc.py in Rust (user goal 2026-12-11). Same bytes out; the Python file stays the reference (tools/oneread.py imports it).
 /// A rayon pool of `threads` workers (at least one).
 fn pool(threads: usize) -> anyhow::Result<rayon::ThreadPool> {
     Ok(rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?)
 }
+
+/// tools/gtf_ptc.py in Rust (user goal 2026-12-11). Same bytes out; the Python file stays the reference (tools/oneread.py imports it).
 
 mod gtf_ptc {
     use anyhow::{bail, Context, Result};

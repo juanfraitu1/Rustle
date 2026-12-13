@@ -104,3 +104,14 @@ fn the_readme_install_check_gives_three_transcripts() {
     let gtf = std::fs::read_to_string(dir.join("s.final.gtf")).unwrap();
     assert_eq!(gtf.lines().filter(|l| l.split('\t').nth(2) == Some("transcript")).count(), 3, "{gtf}");
 }
+
+/// Audit 2026-12-13: the drivers run scripts of the experiments folder by path. A cleanup of `bench/` that removes one
+/// must fail here, not in the middle of a run.
+#[test]
+fn every_bench_script_the_drivers_name_is_in_the_checkout() {
+    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()));
+    let named = sh(&root, r"grep -ohE 'bench/[A-Za-z0-9_/.-]+\.(py|sh)' tools/*.sh | sort -u", &[]);
+    assert!(named.lines().count() >= 20, "the search no longer finds the paths:\n{named}");
+    let missing: Vec<&str> = named.lines().filter(|f| !root.join(f).is_file()).collect();
+    assert!(missing.is_empty(), "named by a driver in tools/ but not in the checkout: {missing:?}");
+}

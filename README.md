@@ -244,6 +244,10 @@ Details: [docs/FAMILIES.md](docs/FAMILIES.md).
 | every study behind a default, with its outcome | [docs/NEGATIVE_RESULTS_REGISTER.md](docs/NEGATIVE_RESULTS_REGISTER.md) |
 | developing: build profiles, tests, conventions | [AGENTS.md](AGENTS.md) |
 
+Comments in the code cite working notes (`docs/LEDGER_*.md`, `docs/PREREG_*.md`, `docs/archive/...`) that are not part of
+this repository. Since 2026-12-13 the code names the three subjects `families`, `copies` and `missing`; the notes were
+written under the labels O1, O2 and O3, so a cited `LEDGER_COPIES.md` is the note `LEDGER_O2.md`.
+
 Rustle is the software of a doctoral thesis on multi-copy gene families in great-ape long-read RNA. Questions and bug
 reports: the [issue tracker](https://github.com/juanfraitu1/Rustle/issues).
 
