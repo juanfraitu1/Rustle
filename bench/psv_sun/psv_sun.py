@@ -30,8 +30,7 @@ COMP = str.maketrans("ACGTNacgtn", "TGCANtgcan")
 CS = re.compile(r"(:\d+|\*[a-z]{2}|\+[a-z]+|-[a-z]+|~[a-z]{2}\d+[a-z]{2})")
 
 
-def rc(s):
-    return s.translate(COMP)[::-1]
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from lib import rc  # noqa: E402
 
 
 def comp(b):

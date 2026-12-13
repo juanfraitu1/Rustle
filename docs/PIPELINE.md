@@ -1021,7 +1021,7 @@ sum differs in the last bit, and on WTC11 that moved 40 of 52,097 near-tied chai
 with AVX-512; on another CPU or BLAS the script itself adds in another order, so there the two can differ in near-tied chains, and so can
 the script between two machines. Still Python after the assembly: parts of the stages families, proteins (`protein_families.py`, `transcript_proteins.py`), copies, counts and usage; `end_choice.py` and `capg.py` now hand their work to `bam_tables`, and `src/annot_utils.rs` holds the ports of rows 2359, 2360, 2389 and 2391.
 
-**Testing the ports.** `tests/pipeline_rust_ports.rs` runs `map` + `all --to assemble` on the bundled example both ways and requires the same
+**Testing the ports.** `tests/pipeline_ports.rs` runs `map` + `all --to assemble` on the bundled example both ways and requires the same
 bytes, no ported script in the Rust arm and every one in the script arm; it needs minimap2, samtools and python3 with pysam + numpy and is
 skipped without them (`REQUIRE_PORT_TEST=1` makes the skip a failure; the name must not start with `RUSTLE_`, the resume-key test reads those).
 The driver tests read the driver's path at run time. A shared cargo build folder can still serve a test binary built from another clone

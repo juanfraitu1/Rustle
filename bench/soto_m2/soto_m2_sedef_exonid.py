@@ -27,11 +27,9 @@ import soto_replication as sr  # noqa: E402
 from soto_m2_families import COMBOS, classify, is_pseudo  # noqa: E402
 
 SOTO = os.path.join(HERE, "..", "soto")
-COMP = str.maketrans("ACGTNacgtn", "TGCANtgcan")
 
 
-def revcomp(s):
-    return s.translate(COMP)[::-1]
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from lib import rc as revcomp  # noqa: E402
 
 
 def exon_identity(fa, c_e, e_lo, e_hi, c_p, p_lo, p_hi, flip, cache):

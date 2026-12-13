@@ -146,8 +146,7 @@ def iv_inter(a, b) -> int:
     return tot
 
 
-def ov(a0, a1, b0, b1) -> int:
-    return max(0, min(a1, b1) - max(a0, b0))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench')); from lib import ov  # noqa: E402
 
 
 # ---------------------------------------------------------------- species and targets
