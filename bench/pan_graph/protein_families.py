@@ -259,7 +259,8 @@ def main(prefix, out, threads='8'):
         for k, v in list(c.items()) + list(extra.items()): print(f'  {v:7d}  {k}')
         with open(f'{out}.{tag}.tsv', 'w') as o:
             o.write('unit\tprotein_family\ttranscript\tprotein_aa\tframe_source\n')
-            for u, t in sorted(rep.items()): o.write(f'{u}\t{find(u)}\t{t}\t{len(seq[t])}\t{src[t]}\n')
+            name = {r: min(U) for r, U in comp.items()}   # row 2392: a family is named by its first unit, not by the union-find root (which changed from run to run)
+            for u, t in sorted(rep.items()): o.write(f'{u}\t{name[find(u)]}\t{t}\t{len(seq[t])}\t{src[t]}\n')
 
 def selftest():
     global SHORT
