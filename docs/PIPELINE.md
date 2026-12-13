@@ -1122,6 +1122,7 @@ These scripts on the default path run as `utilities` subcommands, with the same 
 | one-read models at the score cut (`RUSTLE_ONEREAD_MIN_SCORE`) | `utilities one-read-cut ONE RANKED CUT OUT` | `tools/oneread_cut.py` | `RUSTLE_ONEREAD_PYTHON=1` | under a second |
 | candidates of the one-read loci and of stage `multicopy` | `utilities multicopy-candidates BASE FLOOR1 OUT [--mono]` | `tools/multicopy_rescue.py candidates` (`select`, `annotate` stay there) | `RUSTLE_ONEREAD_PYTHON=1` | seconds |
 | read pre-flight check at the start of `assemble` | `utilities check-reads BAM FASTA [N]` | `tools/check_reads.py` | `RUSTLE_CHECK_READS_PYTHON=1` | human 10.7 -> 6.4 s |
+| strict family table of stage `proteins`: identity groups, protein-tier tables, veto (row 2389) | `annot_utils family-tiers`, `protein-tier`, `veto-two-lines` (arguments of the scripts) | `bench/denovo_eval/family_tiers.py`, `protein_tier.py`, `veto_two_lines.py` | `RUSTLE_ANNOT_UTILS_PYTHON=1` | seconds either way; same files and log lines on human, mouse testis, gorilla |
 
 The driver falls back to the script when the binary has no such subcommand. Which Python is left on the default path
 and what a port of each would take: the Rust chain score handles the default `frozen9` model only (another model, and fitting, use the script). The seed pool commands index their BAM with `samtools index` (it must be on PATH, else the script is used). `pool-bam` knows every rule of `pool_bam.py` (row 2354) and gives the same records, but is slower than the script on large files (human 17-25 s -> 27-40 s),
@@ -1138,8 +1139,7 @@ sum differs in the last bit, and on WTC11 that moved 40 of 52,097 near-tied chai
 `PREFIX.ranked.gtf`). `one-read-rank` now adds in that same order (`one_read::blas_gemv`, thread count from `OPENBLAS_NUM_THREADS` /
 `OMP_NUM_THREADS` or the cores of the process) and gives the script's bytes on all four samples. Limit: this is OpenBLAS's kernel for CPUs
 with AVX-512; on another CPU or BLAS the script itself adds in another order, so there the two can differ in near-tied chains, and so can
-the script between two machines. Still Python in a default assembly: `end_choice.py`, `capg.py`, and the stages after the
-assembly (families, o2, counts, usage), part of which another session ports into `src/annot_utils.rs` (rows 2359, 2360).
+the script between two machines. Still Python after the assembly: parts of the stages families, proteins (`protein_families.py`, `transcript_proteins.py`), o2, counts and usage; `end_choice.py` and `capg.py` now hand their work to `bam_tables`, and `src/annot_utils.rs` holds the ports of rows 2359, 2360 and 2389.
 
 **Testing the ports.** `tests/pipeline_rust_ports.rs` runs `map` + `all --to assemble` on the bundled example both ways and requires the same
 bytes, no ported script in the Rust arm and every one in the script arm; it needs minimap2, samtools and python3 with pysam + numpy and is

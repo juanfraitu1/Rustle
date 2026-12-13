@@ -2745,10 +2745,12 @@ stage_proteins() {
   if [ -n "$prep" ] && [ -s "$prep" ]; then export PF_MASK_BED=$prep; else unset PF_MASK_BED; say "proteins: repeat filter off (${RUSTLE_PROTEINS_REPEATS+switched off by RUSTLE_PROTEINS_REPEATS; }no $FASTA.protein_repeats.bed), open frames inside repeats keep their protein units"; fi
   { { [ "$PF_ALIGN" = sw ] || command -v blastp >/dev/null; } && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$paf" ]; } || { say "proteins: strict family table skipped (needs blastp or parasail, $OUT.fam.copies.tsv and $paf)"; return 0; }
   [ -s "$OUT.famreps.fam.loci.gated.paf" ] && paf=$paf,$OUT.famreps.fam.loci.gated.paf
+  # the three table steps run in `annot_utils` (same files and log lines); RUSTLE_ANNOT_UTILS_PYTHON=1 or no binary = the scripts
+  tier() { local c=$1 s=$2; shift 2; rs_run annot_utils RUSTLE_ANNOT_UTILS_PYTHON "$c" "$@" || RUSTLE_ANNOT_UTILS_PYTHON=1 "$py" "$B/denovo_eval/$s" "$@"; }
   { "$py" "$B/pan_graph/protein_families.py" "$OUT.proteins" "$OUT.proteins.pf" "$THREADS" \
-    && "$py" "$B/denovo_eval/family_tiers.py" "$OUT.fam.copies.tsv" "$paf" 0.97 "$OUT.fam.tier97.copies.tsv" \
-    && "$py" "$B/denovo_eval/protein_tier.py" "$OUT.proteins.gtf" "$OUT.proteins.pf.all.tsv" "$OUT.fam.copies.tsv" "$OUT.proteins.pf" \
-    && "$py" "$B/denovo_eval/veto_two_lines.py" "$OUT.fam.copies.tsv" "$OUT.proteins.pf.veto.copies.tsv" "$OUT.fam.tier97.copies.tsv" "$OUT.fam.strict.copies.tsv"; } > "$OUT.fam.strict.log" 2>&1 \
+    && tier family-tiers family_tiers.py "$OUT.fam.copies.tsv" "$paf" 0.97 "$OUT.fam.tier97.copies.tsv" \
+    && tier protein-tier protein_tier.py "$OUT.proteins.gtf" "$OUT.proteins.pf.all.tsv" "$OUT.fam.copies.tsv" "$OUT.proteins.pf" \
+    && tier veto-two-lines veto_two_lines.py "$OUT.fam.copies.tsv" "$OUT.proteins.pf.veto.copies.tsv" "$OUT.fam.tier97.copies.tsv" "$OUT.fam.strict.copies.tsv"; } > "$OUT.fam.strict.log" 2>&1 \
     || { rm -f "${pf_tmp[@]}" "$OUT".proteins.pf_db.*; echo "[rustle_pipeline] strict family table failed (see $OUT.fam.strict.log); $OUT.fam.copies.tsv is unchanged" >&2; return 0; }
   say "proteins: strict family table: $(tail -1 "$OUT.fam.strict.log") -> $OUT.fam.strict.copies.tsv; gene-family tier -> $OUT.proteins.pf.union.copies.tsv"
 }

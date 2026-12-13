@@ -8,6 +8,9 @@
 //!   annot_utils sd-core COPIES.tsv SEDEF.bed OUT.tsv                                      = bench/denovo_eval/sdcore.py (the table; `score` stays in the script)
 //!   annot_utils exclude-bed IN.gtf ELEMENTS.bed OUT.gtf [FRAC]                            = tools/gtf_exclude_bed.py
 //!   annot_utils annotated-families COPIES.tsv GENES.gff3|ELEMENTS.bed [--majority-in] > ids.txt   = tools/annotated_families.py
+//!   annot_utils family-tiers COPIES.tsv GATED.paf[,GATED2.paf] THRESHOLD OUT.tsv         = bench/denovo_eval/family_tiers.py
+//!   annot_utils protein-tier PROT.gtf PROT_FAMILIES.all.tsv STAGE.copies.tsv OUT_PREFIX  = bench/denovo_eval/protein_tier.py
+//!   annot_utils veto-two-lines STAGE.copies.tsv VETO.copies.tsv TIER.copies.tsv OUT.tsv  = bench/denovo_eval/veto_two_lines.py
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -98,6 +101,12 @@ enum Cmd {
         #[arg(default_value_t = 8)]
         threads: usize,
     },
+    /// bench/denovo_eval/family_tiers.py: the multi-copy tier of each stage family (loci joined at identity >= THRESHOLD).
+    FamilyTiers { copies: String, pafs: String, threshold: f64, out: String },
+    /// bench/denovo_eval/protein_tier.py: family tables of the protein tier (OUT.protein / both / union / veto .copies.tsv).
+    ProteinTier { gtf: String, units: String, stage: String, out: String },
+    /// bench/denovo_eval/veto_two_lines.py: undo a veto for a locus in an identity group with a locus that stays.
+    VetoTwoLines { stage: String, veto: String, tier: String, out: String },
 }
 
 fn main() -> Result<()> {
@@ -123,6 +132,9 @@ fn main() -> Result<()> {
         Cmd::AnnotatedFamilies { copies, annot, majority_in } => annotated_families(&copies, &annot, majority_in),
         Cmd::SupportTier { gtf, table, out, reads, ties } => support_tier(&gtf, &table, &out, reads.as_deref(), ties.as_deref()).map(|_| ()),
         Cmd::UnsplicedMembers { gtf, fasta, copies, out, threads } => unspliced_members(&gtf, &fasta, &copies, &out, threads),
+        Cmd::FamilyTiers { copies, pafs, threshold, out } => family_tiers(&copies, &pafs, threshold, &out),
+        Cmd::ProteinTier { gtf, units, stage, out } => protein_tier(&gtf, &units, &stage, &out),
+        Cmd::VetoTwoLines { stage, veto, tier, out } => veto_two_lines(&stage, &veto, &tier, &out),
     }
 }
 
@@ -1680,6 +1692,290 @@ fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Op
     Ok((n_primary, n_tied))
 }
 
+// ---------------------------------------------------------------- the strict family table (stage `proteins`)
+
+/// Python's lines of a text file: each without its `\n` (a carriage return stays).
+fn py_lines(text: &str) -> Vec<&str> {
+    text.split_inclusive('\n').map(|l| l.strip_suffix('\n').unwrap_or(l)).collect()
+}
+
+/// Union-find root with path halving.
+fn root(p: &mut [usize], mut x: usize) -> usize {
+    while p[x] != x {
+        p[x] = p[p[x]];
+        x = p[x];
+    }
+    x
+}
+
+/// bench/denovo_eval/family_tiers.py: inside each family of COPIES, loci joined by a stored alignment record of identity
+/// >= `thr` (>= 300 columns); the table with family_id = FAMILY.k for every group of two or more, other rows dropped.
+fn family_tiers(copies: &str, pafs: &str, thr: f64, out: &str) -> Result<()> {
+    let text = std::fs::read_to_string(copies).with_context(|| format!("read {copies}"))?;
+    let header = text.split_inclusive('\n').next().with_context(|| format!("{copies} is empty"))?;
+    let ls = py_lines(&text);
+    let rows: Vec<Vec<&str>> = ls[1..].iter().map(|l| l.split('\t').collect()).collect();
+    let mut keys = Vec::with_capacity(rows.len());
+    for r in &rows {
+        anyhow::ensure!(r.len() > 19, "{copies}: a row with {} columns", r.len());
+        keys.push(format!("{}:{}-{}", r[3], r[18].parse::<i64>().with_context(|| format!("locus_start {}", r[18]))? + 1, r[19]));
+    }
+    let mut fam: IndexMap<&str, &str> = IndexMap::new(); // locus -> family: the place of its first row, the family of its last
+    for (k, r) in keys.iter().zip(&rows) {
+        fam.insert(k, r[0]);
+    }
+    let (mut seen, mut edges): (HashSet<usize>, Vec<(usize, usize)>) = (HashSet::new(), Vec::new());
+    let paf_texts: Vec<String> = pafs.split(',').map(|p| std::fs::read_to_string(p).with_context(|| format!("read {p}"))).collect::<Result<_>>()?;
+    for t in &paf_texts {
+        for l in t.split_inclusive('\n') {
+            let c: Vec<&str> = l.split('\t').collect();
+            anyhow::ensure!(c.len() > 5, "a PAF line with {} columns", c.len());
+            let (Some(a), Some(b)) = (fam.get_index_of(c[0]), fam.get_index_of(c[5])) else { continue };
+            if a == b {
+                continue;
+            }
+            seen.insert(a);
+            seen.insert(b);
+            anyhow::ensure!(c.len() > 10, "a PAF line with {} columns", c.len());
+            if fam[a] != fam[b] || c[10].trim().parse::<i64>().with_context(|| format!("PAF block length {}", c[10]))? < 300 {
+                continue;
+            }
+            if let Some(x) = c[12..].iter().find(|x| x.starts_with("de:f:")) {
+                if 1.0 - x[5..].trim().parse::<f64>().with_context(|| format!("PAF tag {x}"))? >= thr {
+                    edges.push((a, b));
+                }
+            }
+        }
+    }
+    let mut byf: IndexMap<&str, Vec<usize>> = IndexMap::new();
+    for (i, f) in fam.values().enumerate() {
+        byf.entry(*f).or_default().push(i);
+    }
+    let mut p: Vec<usize> = (0..fam.len()).collect();
+    for &(a, b) in &edges {
+        let (x, y) = (root(&mut p, a), root(&mut p, b));
+        p[x] = y;
+    }
+    let mut new: HashMap<usize, String> = HashMap::new();
+    let mut parts = 0;
+    for (f, ks) in &byf {
+        let mut groups: IndexMap<usize, Vec<usize>> = IndexMap::new(); // in the order of each group's first locus
+        for &k in ks {
+            groups.entry(root(&mut p, k)).or_default().push(k);
+        }
+        let multi: Vec<&Vec<usize>> = groups.values().filter(|g| g.len() > 1).collect();
+        parts += usize::from(!multi.is_empty());
+        for (i, g) in multi.iter().enumerate() {
+            for &k in g.iter() {
+                new.insert(k, format!("{f}.{i}"));
+            }
+        }
+    }
+    let mut o = BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+    o.write_all(header.as_bytes())?;
+    for (k, r) in keys.iter().zip(&rows) {
+        if let Some(n) = new.get(&fam.get_index_of(k.as_str()).expect("every key is in fam")) {
+            writeln!(o, "{n}\t{}", r[1..].join("\t"))?;
+        }
+    }
+    o.flush()?;
+    let names: HashSet<&String> = new.values().collect();
+    println!(
+        "tier {}: loci {} in {} families; without a stored record {}; joined {} in {} multi-copy families; families with a multi-copy part {parts}",
+        pyfloat(thr),
+        fam.len(),
+        byf.len(),
+        fam.len() - seen.len(),
+        new.len(),
+        names.len()
+    );
+    Ok(())
+}
+
+/// bench/denovo_eval/protein_tier.py: the protein tier's family tables (OUT.protein / .both / .union / .veto .copies.tsv).
+fn protein_tier(gtf: &str, units: &str, stage: &str, out: &str) -> Result<()> {
+    let gtf_text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
+    let mut ex: HashMap<&str, Vec<(i64, i64)>> = HashMap::new();
+    let mut pos: HashMap<&str, (&str, &str)> = HashMap::new();
+    for l in gtf_text.split_inclusive('\n') {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() > 8 && f[2] == "exon" {
+            let t = f[8].split("transcript_id \"").nth(1).and_then(|x| x.split('"').next()).with_context(|| format!("{gtf}: an exon without transcript_id"))?;
+            ex.entry(t).or_default().push((f[3].parse::<i64>()? - 1, f[4].parse()?));
+            pos.insert(t, (f[0], f[6]));
+        }
+    }
+    for v in ex.values_mut() {
+        v.sort_unstable();
+    }
+    let units_text = std::fs::read_to_string(units).with_context(|| format!("read {units}"))?;
+    let ul = py_lines(&units_text);
+    let u: Vec<Vec<&str>> = ul.iter().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).filter(|u| u.len() > 2 && ex.contains_key(u[2])).collect();
+    let row = |fam: &str, t: &str| {
+        let e: Vec<String> = ex[t].iter().map(|(s, e)| format!("{s}-{e}")).collect();
+        format!("{fam}\t{}\t{}\t{}\n", pos[t].0, pos[t].1, e.join(","))
+    };
+    let hd = "family_id\tchrom\tstrand\texons\n";
+    fn mcl<'a>(u: &Vec<&'a str>) -> Option<&'a str> {
+        let n: &'a str = u[0];
+        n.starts_with("MCL").then(|| n.split('|').next().expect("split yields one piece"))
+    }
+    let mut n: IndexMap<&str, usize> = IndexMap::new();
+    for x in &u {
+        *n.entry(x[1]).or_default() += 1;
+    }
+    let create = |ext: &str| -> Result<BufWriter<std::fs::File>> {
+        let p = format!("{out}.{ext}.copies.tsv");
+        Ok(BufWriter::new(std::fs::File::create(&p).with_context(|| format!("write {p}"))?))
+    };
+    let mut o = create("protein")?;
+    o.write_all(hd.as_bytes())?;
+    for x in u.iter().filter(|x| n[x[1]] > 1) {
+        o.write_all(row(&format!("P{}", x[1]), x[2]).as_bytes())?;
+    }
+    o.flush()?;
+    let mut o = create("both")?;
+    o.write_all(hd.as_bytes())?;
+    for x in &u {
+        if let Some(m) = mcl(x) {
+            o.write_all(row(&format!("{m}&{}", x[1]), x[2]).as_bytes())?;
+        }
+    }
+    o.flush()?;
+    let stage_text = std::fs::read_to_string(stage).with_context(|| format!("read {stage}"))?;
+    let header = stage_text.split_inclusive('\n').next().with_context(|| format!("{stage} is empty"))?;
+    let sl = py_lines(&stage_text);
+    let h: HashMap<&str, usize> = sl[0].split('\t').enumerate().map(|(i, k)| (k, i)).collect();
+    let col = |k: &str| h.get(k).copied().with_context(|| format!("{stage}: no column {k}"));
+    let (cf, cc, cs, ce, c0, c1) = (col("family_id")?, col("chrom")?, col("strand")?, col("exons")?, col("locus_start")?, col("locus_end")?);
+    let s: Vec<Vec<&str>> = sl[1..].iter().map(|l| l.split('\t').collect()).collect();
+    for r in &s {
+        anyhow::ensure!(r.len() > cf.max(cc).max(cs).max(ce).max(c0).max(c1), "{stage}: a short row");
+    }
+    // union: rows joined through a protein family ('P') or a stage family ('S'); ids in the order of first appearance
+    let mut links: Vec<(usize, (char, &str))> = Vec::new(); // (row, group key)
+    for (i, x) in u.iter().enumerate() {
+        links.push((i, ('P', x[1])));
+        if let Some(m) = mcl(x) {
+            links.push((i, ('S', m)));
+        }
+    }
+    links.extend(s.iter().enumerate().map(|(j, r)| (u.len() + j, ('S', r[cf]))));
+    let mut node: HashMap<(char, &str), usize> = HashMap::new();
+    let mut p: Vec<usize> = (0..u.len() + s.len()).collect();
+    for (i, k) in links {
+        let j = *node.entry(k).or_insert_with(|| {
+            p.push(p.len());
+            p.len() - 1
+        });
+        let (x, y) = (root(&mut p, i), root(&mut p, j));
+        p[x] = y;
+    }
+    let mut ids: HashMap<usize, usize> = HashMap::new();
+    let mut o = create("union")?;
+    o.write_all(hd.as_bytes())?;
+    for (i, x) in u.iter().enumerate() {
+        let (r, k) = (root(&mut p, i), ids.len());
+        o.write_all(row(&format!("U{}", ids.entry(r).or_insert(k)), x[2]).as_bytes())?;
+    }
+    for (j, r) in s.iter().enumerate() {
+        let (c, k) = (root(&mut p, u.len() + j), ids.len());
+        writeln!(o, "U{}\t{}\t{}\t{}", ids.entry(c).or_insert(k), r[cc], r[cs], r[ce])?;
+    }
+    o.flush()?;
+    // row 2168, veto: a locus whose protein is in another protein family than most of its stage family's leaves it
+    let vs = std::env::var("PT_VETO_SOURCE").ok().filter(|v| !v.is_empty());
+    let mut pf: HashMap<&str, &str> = HashMap::new();
+    for x in &u {
+        if mcl(x).is_some() && vs.as_deref().map_or(true, |v| x.get(4) == Some(&v)) {
+            pf.insert(x[0], x[1]);
+        }
+    }
+    let mut skeys = Vec::with_capacity(s.len());
+    for r in &s {
+        skeys.push(format!("{}|{}:{}-{}", r[cf], r[cc], r[c0].parse::<i64>().with_context(|| format!("locus_start {}", r[c0]))? + 1, r[c1]));
+    }
+    let mut own: HashMap<&str, IndexMap<&str, usize>> = HashMap::new();
+    for (r, k) in s.iter().zip(&skeys) {
+        if let Some(f) = pf.get(k.as_str()) {
+            *own.entry(r[cf]).or_default().entry(f).or_default() += 1;
+        }
+    }
+    let (mut left, mut with) = (0, 0);
+    let mut o = create("veto")?;
+    o.write_all(header.as_bytes())?;
+    for (r, k) in s.iter().zip(&skeys) {
+        let k = pf.get(k.as_str());
+        with += usize::from(k.is_some());
+        let mut fam = r[cf].to_string();
+        if let (Some(c), Some(k)) = (own.get(r[cf]), k) {
+            // Counter.most_common(1): the first of the most frequent
+            let top = c.iter().fold(None, |b: Option<(&str, usize)>, (f, &v)| if b.map_or(true, |b| v > b.1) { Some((f, v)) } else { b });
+            if c.values().sum::<usize>() > 1 && top.map(|t| t.0) != Some(*k) {
+                fam = format!("{fam}&{k}");
+                left += 1;
+            }
+        }
+        let mut r2: Vec<&str> = r.clone();
+        r2[cf] = &fam;
+        writeln!(o, "{}", r2.join("\t"))?;
+    }
+    o.flush()?;
+    println!("veto: stage loci {}, with a protein {with}, leaving their family {left}", s.len());
+    println!(
+        "units with a protein and exons {}; protein families of two or more {} (largest {}); units on a stage locus {}; union families {}",
+        u.len(),
+        n.values().filter(|&&v| v > 1).count(),
+        n.values().max().copied().unwrap_or(0),
+        u.iter().filter(|x| mcl(x).is_some()).count(),
+        ids.len()
+    );
+    Ok(())
+}
+
+/// bench/denovo_eval/veto_two_lines.py: a veto is undone for a locus that shares an identity group with a locus that stays.
+fn veto_two_lines(stage: &str, veto: &str, tier: &str, out: &str) -> Result<()> {
+    type Key = (String, String, String, String);
+    #[allow(clippy::type_complexity)]
+    let load = |p: &str| -> Result<(Vec<Vec<String>>, [usize; 5], HashMap<Key, String>)> {
+        let text = std::fs::read_to_string(p).with_context(|| format!("read {p}"))?;
+        let l: Vec<Vec<String>> = py_lines(&text).iter().map(|l| l.split('\t').map(str::to_string).collect()).collect();
+        anyhow::ensure!(!l.is_empty(), "{p} is empty");
+        let col = |k: &str| l[0].iter().position(|x| x == k).with_context(|| format!("{p}: no column {k}"));
+        let h = [col("chrom")?, col("locus_start")?, col("locus_end")?, col("tid")?, col("family_id")?];
+        let mut d = HashMap::new();
+        for r in &l[1..] {
+            anyhow::ensure!(r.len() > *h.iter().max().expect("five columns"), "{p}: a short row");
+            d.insert((r[h[0]].clone(), r[h[1]].clone(), r[h[2]].clone(), r[h[3]].clone()), r[h[4]].clone());
+        }
+        Ok((l, h, d))
+    };
+    let (l, h, st) = load(stage)?;
+    let (_, _, ve) = load(veto)?;
+    let (_, _, ti) = load(tier)?;
+    let keys: Vec<Key> = l[1..].iter().map(|r| (r[h[0]].clone(), r[h[1]].clone(), r[h[2]].clone(), r[h[3]].clone())).collect();
+    let s: Vec<&String> = keys.iter().map(|k| &st[k]).collect();
+    let v: Vec<&String> = keys.iter().zip(&s).map(|(k, s)| ve.get(k).unwrap_or(s)).collect();
+    let t: Vec<&String> = keys.iter().zip(&s).map(|(k, s)| ti.get(k).unwrap_or(s)).collect();
+    let stay: HashSet<&String> = (0..s.len()).filter(|&i| v[i] == s[i] && t[i] != s[i]).map(|i| t[i]).collect(); // identity groups holding a staying locus
+    let fin: Vec<&String> = (0..s.len()).map(|i| if v[i] == s[i] || stay.contains(t[i]) { s[i] } else { v[i] }).collect();
+    let mut o = BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+    writeln!(o, "{}", l[0].join("\t"))?;
+    for (r, f) in l[1..].iter().zip(&fin) {
+        let mut r: Vec<&str> = r.iter().map(String::as_str).collect();
+        r[h[4]] = f;
+        writeln!(o, "{}", r.join("\t"))?;
+    }
+    o.flush()?;
+    println!(
+        "loci {}; flagged by the veto {}; still leaving {}",
+        keys.len(),
+        (0..s.len()).filter(|&i| v[i] != s[i]).count(),
+        (0..s.len()).filter(|&i| fin[i] != s[i]).count()
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1906,6 +2202,43 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         for need in ["layer primary\ttranscripts\t2\n", "layer primary\ttranscripts labelled shared\t1\n", "near-tied reads\ttotal (primary alignments with a rival within 10 ms)\t4\n", "near-tied reads\tcarried by a transcript of layer primary\t1\n", "near-tied reads\tcarried by a transcript of layer tied_only\t2\n", "near-tied reads\tcarried by no transcript: under the read floor\t1\n"] {
             assert!(t.contains(need), "{need:?} not in\n{t}");
         }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// The strict family table on one fixture, against what the three scripts write for it: identity groups, the four
+    /// protein-tier tables, a veto, and the veto undone because the locus shares an identity group with one that stays.
+    #[test]
+    fn strict_family_table_follows_the_scripts() {
+        let d = std::env::temp_dir().join(format!("annot_utils_strict_{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let p = |n: &str| d.join(n).to_str().unwrap().to_string();
+        let loci = [("MCL0", "a", "c1", 0, 500), ("MCL0", "b", "c1", 1000, 1500), ("MCL0", "c", "c2", 0, 500), ("MCL1", "d", "c2", 1000, 1500), ("MCL1", "e", "c3", 0, 400), ("MCL0", "f", "c3", 900, 1400)];
+        let mut t = format!("family_id\ttid\tgene_id\tchrom\tstrand\texons{}\tlocus_start\tlocus_end\n", (6..18).map(|i| format!("\tc{i}")).collect::<String>());
+        for (f, n, c, s, e) in loci {
+            t += &format!("{f}\t{n}\tg{n}\t{c}\t+\t{s}-{e}{}\t{s}\t{e}\n", "\t.".repeat(12));
+        }
+        fs::write(p("copies.tsv"), t).unwrap();
+        let k = |i: usize| format!("{}:{}-{}", loci[i].2, loci[i].3 + 1, loci[i].4);
+        let paf = |a: usize, b: usize, n: i64, de: &str| format!("{}\t500\t0\t500\t+\t{}\t500\t0\t500\t{}\t{n}\t60\ttp:A:P\tde:f:{de}\n", k(a), k(b), n - 5);
+        fs::write(p("g.paf"), paf(0, 1, 400, "0.01") + &paf(1, 2, 400, "0.05") + &paf(3, 4, 200, "0.0") + &paf(0, 3, 400, "0.0") + &paf(2, 5, 400, "0.03")).unwrap();
+        fs::write(p("g2.paf"), paf(3, 4, 300, "0.03")).unwrap();
+        let ex = |t: &str, c: &str, s: i64, e: i64| format!("{c}\tx\texon\t{}\t{e}\t.\t+\t.\ttranscript_id \"{t}\";\n", s + 1);
+        fs::write(p("prot.gtf"), ex("a", "c1", 300, 500) + &ex("a", "c1", 0, 200) + &ex("b", "c1", 1000, 1500) + &ex("c", "c2", 0, 500) + &ex("f", "c3", 900, 1400) + &ex("z", "c4", 0, 90) + &ex("y", "c4", 200, 290)).unwrap();
+        let mut u = "unit\tprotein_family\ttranscript\tprotein_aa\tframe_source\n".to_string();
+        for (unit, pf, t) in [(format!("MCL0|{}", k(0)), "p1", "a"), (format!("MCL0|{}", k(1)), "p1", "b"), (format!("MCL0|{}", k(2)), "p2", "c"), (format!("MCL0|{}", k(5)), "p1", "f"), ("free1".into(), "p2", "z"), ("free2".into(), "p9", "y"), ("gone".into(), "p9", "nope")] {
+            u += &format!("{unit}\t{pf}\t{t}\t100\topen\n");
+        }
+        fs::write(p("units.tsv"), u).unwrap();
+        family_tiers(&p("copies.tsv"), &format!("{},{}", p("g.paf"), p("g2.paf")), 0.97, &p("tier.tsv")).unwrap();
+        protein_tier(&p("prot.gtf"), &p("units.tsv"), &p("copies.tsv"), &p("pf")).unwrap();
+        veto_two_lines(&p("copies.tsv"), &p("pf.veto.copies.tsv"), &p("tier.tsv"), &p("strict.tsv")).unwrap();
+        let ids = |n: &str| fs::read_to_string(p(n)).unwrap().lines().skip(1).map(|l| l.split('\t').next().unwrap().to_string()).collect::<Vec<_>>().join(" ");
+        assert_eq!(ids("tier.tsv"), "MCL0.0 MCL0.0 MCL0.1 MCL1.0 MCL1.0 MCL0.1");
+        assert_eq!(fs::read_to_string(p("pf.protein.copies.tsv")).unwrap(), "family_id\tchrom\tstrand\texons\nPp1\tc1\t+\t0-200,300-500\nPp1\tc1\t+\t1000-1500\nPp2\tc2\t+\t0-500\nPp1\tc3\t+\t900-1400\nPp2\tc4\t+\t0-90\n");
+        assert_eq!(ids("pf.both.copies.tsv"), "MCL0&p1 MCL0&p1 MCL0&p2 MCL0&p1");
+        assert_eq!(ids("pf.union.copies.tsv"), "U0 U0 U0 U0 U0 U1 U0 U0 U0 U2 U2 U0");
+        assert_eq!(ids("pf.veto.copies.tsv"), "MCL0 MCL0 MCL0&p2 MCL1 MCL1 MCL0");
+        assert_eq!(fs::read_to_string(p("strict.tsv")).unwrap(), fs::read_to_string(p("copies.tsv")).unwrap());
         let _ = fs::remove_dir_all(&d);
     }
 }
