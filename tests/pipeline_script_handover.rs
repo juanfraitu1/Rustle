@@ -14,7 +14,7 @@ use std::process::Command;
 const HANDED: [&str; 10] = ["annot_utils locus-reps", "annot_utils merged-table", "annot_utils support-tier", "annot_utils unspliced-members", "bam_tables cap-stage", "bam_tables em-label", "bam_tables end-choice", "bam_tables provenance", "bam_tables psv-column", "bam_tables read-class"];
 /// the scripts of those commands: Python is asked for them in the script arm only
 const SCRIPTS: [&str; 9] = ["capg.py", "support_tier.py", "em_filter.py", "end_choice.py", "locus_reps.py", "merged_counts.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
-const SWITCHES: [&str; 8] = ["RUSTLE_TIE_TABLE_PYTHON", "RUSTLE_END_CHOICE_PYTHON", "RUSTLE_ANNOT_UTILS_PYTHON", "RUSTLE_CAPSTAGE_PYTHON", "RUSTLE_PSV_COLUMN_PYTHON", "RUSTLE_PROVENANCE_PYTHON", "RUSTLE_READ_CLASS_PYTHON", "RUSTLE_EM_LABEL_PYTHON"];
+const SWITCHES: [&str; 9] = ["RUSTLE_HAP_COLLECT_PYTHON", "RUSTLE_TIE_TABLE_PYTHON", "RUSTLE_END_CHOICE_PYTHON", "RUSTLE_ANNOT_UTILS_PYTHON", "RUSTLE_CAPSTAGE_PYTHON", "RUSTLE_PSV_COLUMN_PYTHON", "RUSTLE_PROVENANCE_PYTHON", "RUSTLE_READ_CLASS_PYTHON", "RUSTLE_EM_LABEL_PYTHON"];
 
 fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {
     let o = Command::new("bash").args(["-c", cmd]).current_dir(dir).envs(env.iter().map(|(k, v)| (*k, v.as_str()))).output().expect("run bash");
@@ -61,6 +61,9 @@ fn scripts_and_their_rust_commands_give_the_same_products() {
     let rust = list("rust");
     rust.lines().for_each(|l| if !called.contains(&l) { called.push(l) });
     called.sort_unstable();
+    // the haplotype report runs only where python3 has scipy: there its read pass is handed over too (register 2380)
+    let hap = called.iter().position(|c| *c == "bam_tables hap-collect").map(|i| called.remove(i)).is_some();
+    assert_eq!(hap, have("python3 -c 'import scipy'"), "bam_tables hap-collect is called exactly when the haplotype report runs");
     assert_eq!(called, HANDED, "the Rust arm did not call exactly the handed-over commands");
     assert_eq!(list("scripts"), "", "the script arm called a Rust command");
     let asked = |arm: &str| std::fs::read_to_string(dir.join(arm).join("python.list")).unwrap_or_default();

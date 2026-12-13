@@ -17,8 +17,10 @@ sequence carries the haplotype's bases at the phased sites, nothing else: no ind
 HAP_MAX_SUBS=0.01 (opt-in, row 2335): reads with more substitutions than that share of their aligned bases are not read
 (reads of another species in the library). With HAP_FASTA the log warns when dense blocks hold >= 0.15 of the block sites.
     hap_phase.py --selftest
-Rules: docs/PREREG_haplotype_phase_2026-12-08.md."""
-import sys, os, re, bisect, collections, hashlib
+Rules: docs/PREREG_haplotype_phase_2026-12-08.md.
+report's read pass (collect) is run by the Rust binary `bam_tables hap-collect` (src/hap_collect.rs, same tables; register 2380)
+when the binary is found ($RUSTLE_BAM_TABLES_BIN, else on PATH); RUSTLE_HAP_COLLECT_PYTHON=1, HAP_DUMP or a failed run = collect below."""
+import sys, os, re, bisect, collections, hashlib, shutil, subprocess
 MIN_ALT, MIN_DEPTH, LO, HI, LINK, CAP, MAPQ = 5, 12, 0.2, 0.8, 3, 2000, 20
 # a site joins only with a link score >= HAP_LINK that is >= HAP_LINK_SHARE of its linking reads. DEFAULT 0.8 (user 2026-12-08,
 # row 2215: sites wrong by the parents' assemblies 348 + 421 -> 3 + 5, no reads lost); HAP_LINK_SHARE=0 = the rule before
@@ -282,10 +284,28 @@ def vcf_row(chrom, p, ref, alt, side, nsites, ps, gene, c, flt='', hap=False):
     return f"{chrom}\t{p + 1}\t.\t{ref}\t{alt}\t.\t{flt or ('lone' if nsites < 2 else 'PASS')}\tGENE={gene};BS={nsites}{';HAP' if hap else ''}\tGT:PS:AD:HC\t{gt[0]}:{gt[1]}:{c[0] + c[2] + c[4]},{c[1] + c[3] + c[5]}:{','.join(map(str, c[:4]))}\n"
 
 
-def phased(prefix, fa, bam, chroms, d, htx, gs):
+def vcf_contig(ic):
+    """one contig's rows of the VCF: (text, {gene: [(position, changed base, its haplotype)] of the gene's own haplotypes}, rows by FILTER, sites)"""
+    import pysam
+    (i, c), (d, fa, gs) = ic, PHASED; F = pysam.FastaFile(fa); sites = collections.defaultdict(list); seen = set(); nv = collections.Counter(); w = []
+    rows = [l.rstrip('\n').split('\t') for l in open(f'{d}/{i}.tsv.vars')]; blk = collections.defaultdict(list)
+    for f in rows: f.append(F.fetch(c, int(f[2]), int(f[2]) + 1).upper()); blk[f[0], f[12]].append(f)
+    sp = {k: (min(int(f[2]) for f in v), max(int(f[2]) for f in v)) for k, v in blk.items() if len(v) > 1}
+    cov = collections.defaultdict(list)
+    for l in open(f'{d}/{i}.tsv.cov'): _, x, y, g = l.split(); cov[g].append((int(x), int(y)))
+    flt = {k: 'editing' if editing([f[13] + f[3] for f in v], gs.get(k[0], '.')) else 'dense' if dense([int(f[2]) for f in v], cov[k[0]]) else 'third' if k in sp and any(j[0] == k[0] and int(j[1]) < int(k[1]) and x <= sp[k][1] and sp[k][0] <= y for j, (x, y) in sp.items()) else '' for k, v in blk.items()}
+    for f in sorted(rows, key=lambda f: int(f[2])):
+        g, p, n, k = f[0], int(f[2]), int(f[5]), (f[0], f[12])
+        if n > 1 and f[12] == '0' and not flt[k]: sites[g].append((p, f[3], int(f[4])))          # the gene's own haplotypes, when they are haplotypes
+        if (c, p) in seen: continue          # two genes at one position: the first is written
+        seen.add((c, p)); nv[flt[k] or ('lone' if n < 2 else 'PASS')] += 1; w.append(vcf_row(c, p, f[13], f[3], int(f[4]), n, min(int(x[2]) for x in blk[k]) + 1, g, list(map(int, f[6:12])), flt[k], n > 1 and f[12] == '0'))
+    return ''.join(w), dict(sites), nv, len(seen)
+
+
+def phased(prefix, fa, bam, chroms, d, htx, gs, mp):
     """the opt-in products of HAP_FASTA (rows 2330, 2331). htx = (gene, chrom, transcript, strand, exons, reads of haplotype 0, 1, none) of genes with two haplotypes; gs = {gene: strand}"""
     import pysam
-    F = pysam.FastaFile(fa); B = pysam.AlignmentFile(bam); sites = collections.defaultdict(list); seen = set(); nv = collections.Counter()
+    F = pysam.FastaFile(fa); B = pysam.AlignmentFile(bam); sites = collections.defaultdict(list); seen = 0; nv = collections.Counter()
     with open(prefix + '.hap.vcf.tmp', 'w') as w:
         w.write(f'##fileformat=VCFv4.2\n##source=rustle haplotypes (hap_phase.py)\n##reference={fa}\n' + ''.join(f'##contig=<ID={c},length={B.get_reference_length(c)}>\n' for c in chroms)
                 + '##FILTER=<ID=lone,Description="A site that links to no other site: nothing confirms it; not phased">\n'
@@ -298,18 +318,9 @@ def phased(prefix, fa, bam, chroms, d, htx, gs):
                 + '##FORMAT=<ID=PS,Number=1,Type=Integer,Description="Phase set: position of the first site of the block">\n##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Reads with the reference base, with the changed base">\n'
                 + '##FORMAT=<ID=HC,Number=4,Type=Integer,Description="Reads of haplotype 0 of the block with the reference base, with the changed base; the same for haplotype 1">\n'
                 + f'#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t{os.path.basename(prefix)}\n')
-        for i, c in enumerate(chroms):
-            rows = [l.rstrip('\n').split('\t') for l in open(f'{d}/{i}.tsv.vars')]; blk = collections.defaultdict(list)
-            for f in rows: f.append(F.fetch(c, int(f[2]), int(f[2]) + 1).upper()); blk[f[0], f[12]].append(f)
-            sp = {k: (min(int(f[2]) for f in v), max(int(f[2]) for f in v)) for k, v in blk.items() if len(v) > 1}
-            cov = collections.defaultdict(list)
-            for l in open(f'{d}/{i}.tsv.cov'): _, x, y, g = l.split(); cov[g].append((int(x), int(y)))
-            flt = {k: 'editing' if editing([f[13] + f[3] for f in v], gs.get(k[0], '.')) else 'dense' if dense([int(f[2]) for f in v], cov[k[0]]) else 'third' if k in sp and any(j[0] == k[0] and int(j[1]) < int(k[1]) and x <= sp[k][1] and sp[k][0] <= y for j, (x, y) in sp.items()) else '' for k, v in blk.items()}
-            for f in sorted(rows, key=lambda f: int(f[2])):
-                g, p, n, k = f[0], int(f[2]), int(f[5]), (f[0], f[12])
-                if n > 1 and f[12] == '0' and not flt[k]: sites[g].append((p, f[3], int(f[4])))          # the gene's own haplotypes, when they are haplotypes
-                if (c, p) in seen: continue          # two genes at one position: the first is written
-                seen.add((c, p)); nv[flt[k] or ('lone' if n < 2 else 'PASS')] += 1; w.write(vcf_row(c, p, f[13], f[3], int(f[4]), n, min(int(x[2]) for x in blk[k]) + 1, g, list(map(int, f[6:12])), flt[k], n > 1 and f[12] == '0'))
+        global PHASED; PHASED = (d, fa, gs)          # the workers are forked after this line
+        with mp() as pool:
+            for text, st, n_, ns in pool.imap(vcf_contig, list(enumerate(chroms)), chunksize=1): w.write(text); sites.update(st); nv += n_; seen += ns
     os.replace(prefix + '.hap.vcf.tmp', prefix + '.hap.vcf')
     with open(prefix + '.hap.callable.bed', 'w') as w:
         for i in range(len(chroms)): w.writelines(sorted(open(f'{d}/{i}.tsv.cov'), key=lambda l: int(l.split('\t')[1])))
@@ -328,7 +339,37 @@ def phased(prefix, fa, bam, chroms, d, htx, gs):
                 fo.write(f'>{t}.h{h} gene={g} haplotype={h} reads={cnt[h]} linked_sites={len(inx)}\n{hap_seq(seqs, ex, inx, h, strand)}\n')
     ds = nv['dense'] / max(1, nv['dense'] + nv['PASS'])          # 0.03-0.06 in five clean libraries, 0.32 in one with reads of another species (row 2332)
     warn = f'; WARNING: dense blocks hold {ds:.2f} of the block sites (0.03-0.06 in clean libraries): reads of another sample or species in this library? PASS is not reliable here; see HAP_MAX_SUBS' if ds >= 0.15 and nv['dense'] + nv['PASS'] >= 200 else ''   # fewer sites: a share means nothing (bundled example: 17 sites)
-    return warn + f'; phased products: {len(seen)} sites in {prefix}.hap.vcf ({', '.join(f'{k} {nv[k]}' for k in ('PASS', 'dense', 'third', 'editing', 'lone'))}), {nt} transcripts by haplotype in {prefix}.hap.gtf'
+    return warn + f'; phased products: {seen} sites in {prefix}.hap.vcf ({', '.join(f'{k} {nv[k]}' for k in ('PASS', 'dense', 'third', 'editing', 'lone'))}), {nt} transcripts by haplotype in {prefix}.hap.gtf'
+
+
+def contig_stats(ic):
+    """the genes whose first row starts in bytes [lo, hi) of a contig's collect table (a gene's rows are together): (rows of hap.reads,
+    rows of hap.genes, junction tests, transcripts by haplotype, rows of hap.usage, reads, reads assigned)"""
+    (i, c, lo, hi), (d, tx, ux, A) = ic, STATS; per = collections.defaultdict(list); rd = []; genes = []; jun = []; htx = []; us = []; nr = na = 0
+    f = open(f'{d}/{i}.tsv', 'rb'); before = None
+    if lo:          # the gene of the last row that starts before lo belongs to the piece before
+        f.seek(max(0, lo - (1 << 20)))
+        if f.tell(): f.readline()
+        while f.tell() < lo: before = f.readline().split(b'\t', 1)[0].decode()
+    while True:
+        at = f.tell(); l = f.readline().decode()
+        if not l: break
+        g, q, h, s, e, intr, ns = l.rstrip('\n').split('\t')
+        if g == before: continue
+        before = None
+        if at >= hi and g not in per: break
+        per[g].append((q, None if h == '.' else int(h), int(s), int(e), tuple(tuple(map(int, x.split('-'))) for x in intr.split(';')) if intr != '.' else (), int(ns)))
+    for g, rows in per.items():
+        hc = collections.Counter(r[1] for r in rows); nr += len(rows); na += hc[0] + hc[1]
+        rd += [f'{g}\t{r[0]}\t{r[1]}\n' for r in rows if r[1] is not None]
+        two = hc[0] >= 5 and hc[1] >= 5
+        genes.append([g, c, len(rows), hc[0], hc[1], rows[0][5], table_p([collections.Counter(r[4] for r in rows if r[1] == h) for h in (0, 1)]) if two else None])
+        if two: jun += [(g, c, t) for t in A.junction_tests([(r[1], r[4], (r[2], r[3])) for r in rows])]
+        if two and g in tx:
+            by = collections.Counter((r[4], r[1]) for r in rows)
+            htx += [(g, c, t, strand, ex, *(by[tuple((a[1], b[0]) for a, b in zip(ex, ex[1:])), h] for h in (0, 1, None))) for t, strand, ex in tx[g]]
+        if ux: us += [f"{g}\t{c}\t{j[0] + 1}\t{j[1]}\t" + '\t'.join(map(str, v)) + '\n' for j, *v in usage(rows)]
+    return ''.join(rd), genes, jun, htx, ''.join(us), nr, na
 
 
 def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
@@ -344,35 +385,31 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
             if n >= 200: break
     chroms = sorted({l.split('\t', 1)[0] for l in open(gtf) if not l.startswith('#')} & set(B.references), key=B.references.index); B.close()          # the BAM header's (= FASTA's) contig order (a set's order differs from run to run)
     fam = family_spans(fam_path); d = prefix + '.hap.d'; os.makedirs(d, exist_ok=True)
-    with multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(chroms) or 1))) as pool:
-        pool.starmap(collect, [(gtf, bam, c, f'{d}/{i}.tsv', fam) for i, c in enumerate(chroms)], chunksize=1)
+    exe = None if os.environ.get('HAP_DUMP') or os.environ.get('RUSTLE_HAP_COLLECT_PYTHON') == '1' else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
+    if exe:
+        with open(f'{d}/contigs', 'w') as w: w.writelines(c + '\n' for c in chroms)
+        done = subprocess.run([exe, 'hap-collect', gtf, bam, f'{d}/contigs', d, '--fam', fam_path or '', '--link', str(LINK), '--link-share', repr(LINK_SHARE), '--max-subs', repr(MAX_SUBS), '--threads', str(threads)]).returncode == 0
+        os.remove(f'{d}/contigs')
+    mp = lambda: multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(chroms) or 1)))
+    if not (exe and done):
+        with mp() as pool: pool.starmap(collect, [(gtf, bam, c, f'{d}/{i}.tsv', fam) for i, c in enumerate(chroms)], chunksize=1)
     genes = []; jun = []; nr = na = 0; ux = open(prefix + '.hap.usage.tsv', 'w') if extra else None
     fa = os.environ.get('HAP_FASTA'); tx, gs = transcripts(gtf) if fa else ({}, {}); htx = []
     if ux: ux.write('gene\tchrom\tintron_start\tintron_end\tused\tspanning\tused0\tspanning0\tused1\tspanning1\n')
-    with gzip.open(prefix + '.hap.reads.tsv.gz.tmp', 'wt') as w:
+    global STATS; STATS = (d, tx, bool(ux), A)          # the workers are forked after this line
+    with gzip.open(prefix + '.hap.reads.tsv.gz.tmp', 'wt') as w, mp() as pool:
         w.write('gene\tread\thaplotype\n')
-        for i, c in enumerate(chroms):
-            per = collections.defaultdict(list)
-            for l in open(f'{d}/{i}.tsv'):
-                g, q, h, s, e, intr, ns = l.rstrip('\n').split('\t')
-                per[g].append((q, None if h == '.' else int(h), int(s), int(e), tuple(tuple(map(int, x.split('-'))) for x in intr.split(';')) if intr != '.' else (), int(ns)))
-            for g, rows in per.items():
-                hc = collections.Counter(r[1] for r in rows); nr += len(rows); na += hc[0] + hc[1]
-                w.writelines(f'{g}\t{r[0]}\t{r[1]}\n' for r in rows if r[1] is not None)
-                two = hc[0] >= 5 and hc[1] >= 5
-                genes.append([g, c, len(rows), hc[0], hc[1], rows[0][5], table_p([collections.Counter(r[4] for r in rows if r[1] == h) for h in (0, 1)]) if two else None])
-                if two: jun += [(g, c, t) for t in A.junction_tests([(r[1], r[4], (r[2], r[3])) for r in rows])]
-                if two and g in tx:
-                    by = collections.Counter((r[4], r[1]) for r in rows)
-                    htx += [(g, c, t, strand, ex, *(by[tuple((a[1], b[0]) for a, b in zip(ex, ex[1:])), h] for h in (0, 1, None))) for t, strand, ex in tx[g]]
-                if ux: ux.writelines(f"{g}\t{c}\t{j[0] + 1}\t{j[1]}\t" + '\t'.join(map(str, v)) + '\n' for j, *v in usage(rows))
-            os.remove(f'{d}/{i}.tsv')
+        size = [os.path.getsize(f'{d}/{i}.tsv') for i in range(len(chroms))]; step = int(os.environ.get('HAP_STATS_BYTES') or 4 << 20)          # pieces of 4 MB of a contig's table, in order
+        for rd, g_, j_, h_, u_, r_, a_ in pool.imap(contig_stats, [(i, c, lo, min(lo + step, size[i])) for i, c in enumerate(chroms) for lo in range(0, size[i], step)], chunksize=1):
+            w.write(rd); genes += g_; jun += j_; htx += h_; nr += r_; na += a_
+            if ux: ux.write(u_)
+        for i in range(len(chroms)): os.remove(f'{d}/{i}.tsv')
     if ux:
         ux.close()
         with open(prefix + '.hap.sites.tsv', 'w') as w:
             w.write('gene\tchrom\tposition\tchanged_base\thaplotype_of_changed_base\n')
             for i in range(len(chroms)): w.write(open(f'{d}/{i}.tsv.sites').read())
-    more = phased(prefix, fa, bam, chroms, d, htx, gs) if fa else ''
+    more = phased(prefix, fa, bam, chroms, d, htx, gs, mp) if fa else ''
     for i in range(len(chroms)):
         for x in ('sites', 'vars', 'cov'): os.remove(f'{d}/{i}.tsv.{x}')
     os.rmdir(d); os.replace(prefix + '.hap.reads.tsv.gz.tmp', prefix + '.hap.reads.tsv.gz')

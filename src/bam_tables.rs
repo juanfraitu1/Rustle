@@ -122,6 +122,24 @@ enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
+    /// bench/o2_families/hap_phase.py collect, every contig of CONTIGS (one per line) in one call: DIR/I.tsv, .sites, .vars, .cov.
+    HapCollect {
+        gtf: String,
+        bam: String,
+        contigs: String,
+        dir: String,
+        /// family tables (comma-separated): genes on their `chr:from-to` spans are left out
+        #[arg(long, default_value = "")]
+        fam: String,
+        #[arg(long, default_value_t = 3)]
+        link: i64,
+        #[arg(long, default_value_t = 0.8)]
+        link_share: f64,
+        #[arg(long, default_value_t = 0.0)]
+        max_subs: f64,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
     /// tools/end_choice.py: each end of a multi-exon transcript moves to the most extended end that enough reads reach.
     EndChoice {
         gtf: String,
@@ -151,9 +169,12 @@ fn main() -> Result<()> {
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref()),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
+        Cmd::HapCollect { gtf, bam, contigs, dir, fam, link, link_share, max_subs, threads } => hap_collect::hap_collect(&gtf, &bam, &contigs, &dir, &fam, &hap_collect::Rules { link, link_share, max_subs }, threads),
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
     }
 }
+
+mod hap_collect;
 
 type Iv = (i64, i64);
 const BAND: i64 = 10;
