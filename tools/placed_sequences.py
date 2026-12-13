@@ -30,7 +30,7 @@ table: OUT.placed.tsv, one row per contig: cluster reads, how many now have thei
 A contig is a sequence the reference lacks at that locus: a copy or an allele. `apart` is not a proof of a copy.
 --selftest runs the pure parts."""
 import sys, os, csv, gzip, collections
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'copies_families'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 csv.field_size_limit(1 << 40)
 
 def call_clusters(det, dump, min_subkb, min_reads, min_prim):

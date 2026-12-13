@@ -27,9 +27,8 @@ const PORTED: [&str; 14] = [
 ];
 const SWITCHES: [&str; 7] = ["RUSTLE_ORIENT_PYTHON", "RUSTLE_CHECK_READS_PYTHON", "RUSTLE_SEEDPOOL_PYTHON", "RUSTLE_PTC_PYTHON", "RUSTLE_CHAINSCORE_PYTHON", "RUSTLE_END_RESCUE_PYTHON", "RUSTLE_ONEREAD_PYTHON"];
 
-fn root() -> PathBuf {
-    PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()))
-}
+mod common;
+use common::root;
 fn ok(cmd: &str) -> bool {
     Command::new("bash").args(["-c", cmd]).output().is_ok_and(|o| o.status.success())
 }

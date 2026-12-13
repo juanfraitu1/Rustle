@@ -9,11 +9,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// The driver of the checkout the tests run in. Read at run time (cargo sets CARGO_MANIFEST_DIR for `cargo test`): a test binary
-/// that a shared build folder kept from another clone would otherwise test that clone's driver (register 2355).
-fn driver() -> String {
-    format!("{}/tools/rustle_pipeline.sh", std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()))
-}
+mod common;
+use common::driver;
 
 fn scratch(name: &str) -> PathBuf {
     let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))

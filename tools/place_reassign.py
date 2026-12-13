@@ -63,7 +63,7 @@ assert window([100] * 39 + [5], [900] * 39 + [5000], [400, 500], 10) == (90, 910
 
 def loci_spans(gtf, want):
     """{locus: (chrom, start0, end)} of the wanted loci: read_class.loci_of, the one reader of locus spans (2026-12-05)"""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools')); from read_class import loci_of
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from read_class import loci_of
     return {g: v for g, v in loci_of(gtf).items() if g in want}
 
 def locus_reads(bam, sp, names=False):

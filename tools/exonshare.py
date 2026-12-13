@@ -14,7 +14,7 @@ Scores per PAF record (CIGAR cg:Z walked; locus sequences are forward-strand gen
 env: as pairscore.py (DENOVO_CAT_GFF, DENOVO_CAT_TSV, DENOVO_PARALOGS; hg002: DENOVO_HG002_GFF, DENOVO_HG002_XREF).
 """
 import sys, os, re, collections, bisect
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'denovo_eval'))   # famtruth, protedge (its own command line only)
 
 SLACK = 5
 

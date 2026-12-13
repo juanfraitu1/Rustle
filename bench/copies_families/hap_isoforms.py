@@ -6,6 +6,7 @@
 import sys, os, csv, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 csv.field_size_limit(1 << 40)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))   # shared with the pipeline's own scripts
 from linked_divergence import merge
 
 

@@ -8,6 +8,7 @@ loci, their PAF records and an optional SEDEF BED; truth and linked are labels, 
 """
 import sys, os, collections, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))   # shared with the pipeline's own scripts
 import exonshare as X, edgemiss as E
 
 FEATS = ('share share_union identity aln_bp n_records exon_bp exon_frac span_cov_min span_cov_max nonexon_frac exons_min exons_max '

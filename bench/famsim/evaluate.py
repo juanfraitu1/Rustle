@@ -16,7 +16,7 @@ import collections
 import os
 import re
 
-from lib import bipartite_families, merge, pairwise  # noqa: E402
+from lib import bipartite_families, merge, ov as _ov, pairwise  # noqa: E402
 
 from .chromosome import load_planted
 from .reads import load_truth
@@ -41,10 +41,6 @@ class Score:
             if r[1] == objective and r[2] == metric and r[3] == copy:
                 return r[4]
         return ""
-
-
-def _ov(a0, a1, b0, b1):
-    return max(0, min(a1, b1) - max(a0, b0))
 
 
 # ---------------------------------------------------------------- alignment

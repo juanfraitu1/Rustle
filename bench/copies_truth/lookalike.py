@@ -11,6 +11,7 @@ shorter sequence's non-N bases and >= 200 bases. Relative = any relation of RELA
 Pairs overlapping on the genome or on one annotated gene are set aside."""
 import sys, os, re, json, random, bisect, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))   # shared with the pipeline's own scripts
 import retro_edges as RE
 from pair_similarity import similar, union_len
 BINS = [0.1, 0.3, 0.5, 0.8]; RECENT = ('paralog_recent', 'pseudogene_of', 'same_source')

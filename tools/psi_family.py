@@ -34,7 +34,7 @@ come from the dump over ALL introns at that site; locus `.`, in_gtf 0, n_copies 
                     one of them); NA when the copy is not eligible or has no eligible partner.
 `placed` is where reads align best, not origin (see psi_bunches.py)."""
 import argparse, bisect, collections, os, re, sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bench", "denovo_eval"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from exonshare import blocks_from_cigar, seg_map, pos as project_point
 from psi_bunches import psi
 

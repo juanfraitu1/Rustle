@@ -13,6 +13,7 @@ Writes OUT.columns.tsv (one row per column), OUT.map.tsv (one row per family), O
 """
 import sys, os, csv, collections, itertools
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))   # shared with the pipeline's own scripts
 from exonshare import blocks_from_cigar, seg_map, project, inter
 
 

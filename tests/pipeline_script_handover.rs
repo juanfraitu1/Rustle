@@ -8,6 +8,7 @@
 //! Needs minimap2, samtools and a python3 with pysam + numpy on PATH. Without them the test is SKIPPED with a line on
 //! stderr; `REQUIRE_PORT_TEST=1` turns the skip into a failure.
 use std::path::{Path, PathBuf};
+mod common;
 use std::process::Command;
 
 /// the commands `all` reaches on the example, as the wrappers list them (the tie table is made inside em-label)
@@ -30,7 +31,7 @@ fn scripts_and_their_rust_commands_give_the_same_products() {
         eprintln!("SKIPPED pipeline_script_handover: needs minimap2, samtools and python3 with pysam + numpy");
         return;
     }
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = common::root();
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_script_handover");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -93,7 +94,7 @@ fn the_readme_install_check_gives_three_transcripts() {
         eprintln!("SKIPPED the_readme_install_check: needs minimap2, samtools and python3 with pysam + numpy");
         return;
     }
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = common::root();
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("readme_install_check");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -109,7 +110,7 @@ fn the_readme_install_check_gives_three_transcripts() {
 /// must fail here, not in the middle of a run.
 #[test]
 fn every_bench_script_the_drivers_name_is_in_the_checkout() {
-    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()));
+    let root = common::root();
     let named = sh(&root, r"grep -ohE 'bench/[A-Za-z0-9_/.-]+\.(py|sh)' tools/*.sh | sort -u", &[]);
     assert!(named.lines().count() >= 20, "the search no longer finds the paths:\n{named}");
     let missing: Vec<&str> = named.lines().filter(|f| !root.join(f).is_file()).collect();

@@ -36,7 +36,7 @@ assert best({('a', 't'): (0.99, 2.0), ('b', 't'): (0.97, 1.0), ('c', 't'): (0.5,
 
 def main():
     import pysam
-    from place_reassign import owner
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools')); from place_reassign import owner
     calls, reps, hidden, orig, models, contigs, full, genome, out = sys.argv[1:]
     C = list(csv.DictReader(open(calls), delimiter='\t')); R = {r['contig']: r for r in csv.DictReader(open(reps), delimiter='\t')}
     spans = collections.defaultdict(list)

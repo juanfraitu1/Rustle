@@ -6,11 +6,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// The driver of the checkout the tests run in. Read at run time (cargo sets CARGO_MANIFEST_DIR for `cargo test`): a test binary
-/// that a shared build folder kept from another clone would otherwise test that clone's driver (register 2355).
-fn driver() -> String {
-    format!("{}/tools/rustle_pipeline.sh", std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()))
-}
+mod common;
+use common::driver;
 
 /// The eight files `utilities sd-scan --out P` writes as `P.sd.<name>` (src/sedef/scan.rs), plus the driver's key.tsv:
 /// the nine files of a cache entry, as `genome.sd.<name>` and `key.tsv`.

@@ -917,7 +917,7 @@ mod gtf_ptc {
     }
 }
 
-/// The chain score in Rust (user goal 2026-12-11): `bench/famcmp/chain_rules_feat.py` (`load`, `work`), the `frozen9`
+/// The chain score in Rust (user goal 2026-12-11): `tools/chain_rules_feat.py` (`load`, `work`), the `frozen9`
 /// design of `chain_rules.py` and the two scripts that use them on the default path (`chainscore.py apply`,
 /// `tools/frac_rescue.py`). The Python files stay the reference (fitting and the other designs live only there).
 /// shortcut: scores can differ from numpy's in the last bit (log, dot product), a chain exactly at the cut could flip;

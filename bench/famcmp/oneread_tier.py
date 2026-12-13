@@ -17,6 +17,7 @@ cut at which these chains are as precise as the chains with two reads (AUC 0.59-
 import sys, os, re, json, collections
 import numpy as np
 B = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, B)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))   # shared with the pipeline's own scripts
 import chain_rules as R
 intron_extras = R.intron_extras
 

@@ -12,11 +12,8 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-/// The driver of the checkout the tests run in. Read at run time (cargo sets CARGO_MANIFEST_DIR for `cargo test`): a test binary
-/// that a shared build folder kept from another clone would otherwise test that clone's driver (register 2355).
-fn driver() -> String {
-    format!("{}/tools/rustle_pipeline.sh", std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()))
-}
+mod common;
+use common::driver;
 const STAGES: [&str; 8] = ["assemble", "families", "candidates", "catalog", "assign", "copies", "flag", "merged"];
 
 /// The driver's final dispatch: from the last line that starts `case "$STAGE" in` to the next line that is `esac`.

@@ -12,6 +12,7 @@ chains, other ends) is filtered by the same chain list into OUT_GTF2. Last stdou
 import sys, os, re, json, collections
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))   # shared with the pipeline's own scripts
 import chain_rules as R
 
 intron_extras = R.intron_extras   # in chain_rules.py: the one-read ranking uses it too

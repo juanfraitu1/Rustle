@@ -58999,14 +58999,14 @@ pub mod fam_from_gtf {
 
         /// `clusters.tsv`: the family of each member key, the members per family in file order (families in
         /// first-appearance order), and the member keys in first-appearance order.
-        struct Clusters {
-            fam_of: HashMap<Key, usize>,
-            fam_ids: Vec<String>,
-            members: Vec<Vec<Key>>,
-            keys: Vec<Key>,
+        pub struct Clusters {
+            pub fam_of: HashMap<Key, usize>,
+            pub fam_ids: Vec<String>,
+            pub members: Vec<Vec<Key>>,
+            pub keys: Vec<Key>,
         }
 
-        fn read_clusters(r: &mut dyn BufRead, path: &str) -> Result<Clusters> {
+        pub fn read_clusters(r: &mut dyn BufRead, path: &str) -> Result<Clusters> {
             let mut lines = r.lines();
             let header_line = lines.next().transpose()?.unwrap_or_default();
             let header: Vec<&str> = header_line.split('\t').collect();
@@ -59068,23 +59068,9 @@ pub mod fam_from_gtf {
         /// `loci.tsv` (`annotation representative`) -> the folds `annotation -> representative` (a != b), in first-insertion
         /// order with the last value (a Python dict's semantics).
         fn read_folds(r: &mut dyn BufRead, path: &str) -> Result<Vec<(Key, Key)>> {
-            let mut lines = r.lines();
-            let header_line = lines.next().transpose()?.unwrap_or_default();
-            let header: Vec<&str> = header_line.split('\t').collect();
-            if header.len() < 2 || header[0] != "annotation" || header[1] != "representative" {
-                bail!("{path}: header {header:?} is not `annotation representative`");
-            }
             let mut folds: Vec<(Key, Key)> = Vec::new();
             let mut at: HashMap<Key, usize> = HashMap::new();
-            for line in lines {
-                let line = line?;
-                let r: Vec<&str> = line.split('\t').collect();
-                if r.len() < 2 {
-                    continue;
-                }
-                let (Some(a), Some(b)) = (parse_key(r[0]), parse_key(r[1])) else {
-                    bail!("{path}: malformed keys {:?}", &r[..2]);
-                };
+            for (a, b) in read_fold_rows(r, path)? {
                 if a != b {
                     match at.get(&a) {
                         Some(&i) => folds[i].1 = b,
@@ -59096,6 +59082,29 @@ pub mod fam_from_gtf {
                 }
             }
             Ok(folds)
+        }
+
+        /// Every row of `loci.tsv` in file order, self-folds included (the one reader of the table; audit 2026-12-13).
+        pub fn read_fold_rows(r: &mut dyn BufRead, path: &str) -> Result<Vec<(Key, Key)>> {
+            let mut lines = r.lines();
+            let header_line = lines.next().transpose()?.unwrap_or_default();
+            let header: Vec<&str> = header_line.split('\t').collect();
+            if header.len() < 2 || header[0] != "annotation" || header[1] != "representative" {
+                bail!("{path}: header {header:?} is not `annotation representative`");
+            }
+            let mut rows = Vec::new();
+            for line in lines {
+                let line = line?;
+                let r: Vec<&str> = line.split('\t').collect();
+                if r.len() < 2 {
+                    continue;
+                }
+                let (Some(a), Some(b)) = (parse_key(r[0]), parse_key(r[1])) else {
+                    bail!("{path}: malformed keys {:?}", &r[..2]);
+                };
+                rows.push((a, b));
+            }
+            Ok(rows)
         }
 
         /// `loci.gff3` `gene` lines -> ({key: [gene_id, ...]}, {key: strand of its first gene line}).
@@ -60474,83 +60483,13 @@ pub mod fam_from_gtf {
         }
 
         fn read_clusters(r: &mut dyn BufRead, path: &str) -> Result<Clusters> {
-            let mut lines = r.lines();
-            let header_line = lines.next().transpose()?.unwrap_or_default();
-            let header: Vec<&str> = header_line.split('\t').collect();
-            let col = |name: &str| {
-                header
-                    .iter()
-                    .position(|h| *h == name)
-                    .with_context(|| format!("{path}: no {name} column (header {header:?})"))
-            };
-            let (ci, cc, cs, ce) = (
-                col("cluster_id")?,
-                col("chrom")?,
-                col("start")?,
-                col("end")?,
-            );
-            let mut out = Clusters {
-                of: HashMap::new(),
-                ids: Vec::new(),
-                size: Vec::new(),
-                keys: Vec::new(),
-            };
-            let mut index: HashMap<String, usize> = HashMap::new();
-            for line in lines {
-                let line = line?;
-                let r: Vec<&str> = line.split('\t').collect();
-                if r.len() < header.len() {
-                    continue;
-                }
-                let key: Key = (
-                    r[cc].to_string(),
-                    py_int(r[cs]).with_context(|| format!("{path}: start {:?}", r[cs]))?,
-                    py_int(r[ce]).with_context(|| format!("{path}: end {:?}", r[ce]))?,
-                );
-                let c = *index.entry(r[ci].to_string()).or_insert_with(|| {
-                    out.ids.push(r[ci].to_string());
-                    out.size.push(0);
-                    out.ids.len() - 1
-                });
-                if let Some(&prev) = out.of.get(&key) {
-                    ensure!(
-                        prev == c,
-                        "{path}: {} is in {} and {} (not a strict partition)",
-                        key_str(&key),
-                        out.ids[prev],
-                        r[ci]
-                    );
-                    continue;
-                }
-                out.of.insert(key.clone(), c);
-                out.size[c] += 1;
-                out.keys.push(key);
-            }
-            Ok(out)
+            let c = crate::fam_from_gtf::family_container::read_clusters(r, path)?;
+            Ok(Clusters { of: c.fam_of, ids: c.fam_ids, size: c.members.iter().map(Vec::len).collect(), keys: c.keys })
         }
 
         /// `loci.tsv` (`annotation representative`): the last value per annotation key.
         fn read_folds(r: &mut dyn BufRead, path: &str) -> Result<HashMap<Key, Key>> {
-            let mut lines = r.lines();
-            let header_line = lines.next().transpose()?.unwrap_or_default();
-            let header: Vec<&str> = header_line.split('\t').collect();
-            ensure!(
-                header.len() >= 2 && header[0] == "annotation" && header[1] == "representative",
-                "{path}: header {header:?} is not `annotation representative`"
-            );
-            let mut folds = HashMap::new();
-            for line in lines {
-                let line = line?;
-                let r: Vec<&str> = line.split('\t').collect();
-                if r.len() < 2 {
-                    continue;
-                }
-                let (Some(a), Some(b)) = (parse_key(r[0]), parse_key(r[1])) else {
-                    bail!("{path}: malformed keys {:?}", &r[..2])
-                };
-                folds.insert(a, b);
-            }
-            Ok(folds)
+            Ok(crate::fam_from_gtf::family_container::read_fold_rows(r, path)?.into_iter().collect())
         }
 
         /// SAME / DIFF / ONE_UNCL / ALL_UNCL of the units' families (`None` = unclustered).
@@ -61769,7 +61708,7 @@ pub mod fam_from_gtf {
             pub shared_exon_columns: bool,
             /// Row 1593 (PASS on HG002 held-out, opt-in): an edge also needs SHARE >= this on one of the pair's records —
             /// the share of the fewer-exon locus's exons whose projection through the record's CIGAR overlaps one exon of
-            /// the other locus by >= 50% of both lengths (`exon_share`, = `bench/denovo_eval/exonshare.py` SHARE).
+            /// the other locus by >= 50% of both lengths (`exon_share`, = `tools/exonshare.py` SHARE).
             /// 0.0 = off (byte-identical).
             pub min_exon_share: f64,
         }
@@ -63295,7 +63234,7 @@ pub mod fam_from_gtf {
             line.split('\t').skip(12).find_map(|f| f.strip_prefix("cg:Z:"))
         }
 
-        /// Row 1593 SHARE of one PAF record, a port of `bench/denovo_eval/exonshare.py record_scores(...)[1]`: exons of
+        /// Row 1593 SHARE of one PAF record, a port of `tools/exonshare.py record_scores(...)[1]`: exons of
         /// the member with fewer exons (ties: the smaller exonic length, then the query) projected through the CIGAR onto
         /// the other member; an exon is shared when its projection overlaps one exon there by >= 50% of both lengths.
         /// `qx` / `tx`: each locus's exon blocks relative to its own span (0-based half-open, sorted); `minus`: strand `-`
@@ -64628,7 +64567,7 @@ pub mod fam_from_gtf {
                 assert_eq!(h.n_nodes(), 3);
             }
 
-            /// Row 1593: `exon_share` reproduces `bench/denovo_eval/exonshare.py` SHARE on its selftest cases, and the graph
+            /// Row 1593: `exon_share` reproduces `tools/exonshare.py` SHARE on its selftest cases, and the graph
             /// gate keeps an exon-matched pair and drops a pair whose exons miss each other.
             #[test]
             fn exon_share_matches_the_python_and_gates_edges() {

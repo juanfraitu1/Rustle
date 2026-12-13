@@ -5209,10 +5209,8 @@ impl SnapBam {
 
     fn open(bam: &str) -> Result<Self> {
         // the assembler's own reader settings (`reads_in_region`): 1 MiB buffer, min(4, cores) inflate workers
-        let workers = std::thread::available_parallelism()
-            .map(|n| n.get().min(4))
-            .unwrap_or(1)
-            .max(1);
+        // audit 2026-12-13: through bgzf_workers, so RUSTLE_BAM_THREADS (the driver sets it from the job's threads) bounds it
+        let workers = rustle::bam::bgzf_workers().min(4);
         let file = std::fs::File::open(bam).with_context(|| format!("opening {bam}"))?;
         let bgzf = noodles_bgzf::MultithreadedReader::with_worker_count(
             NonZeroUsize::new(workers).unwrap_or(NonZeroUsize::MIN),

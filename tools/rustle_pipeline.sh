@@ -1385,13 +1385,16 @@ stage_assemble() {
   # 2,588 -> 1,685 s, six products byte-identical, RSS 16 GB. The read budget is 20M records here (80M on a large node, round 58), not assign's 4M:
   # at 4M chr1/chr2/chr13 (5-6M records each) run alone and the sweep stays near serial.
   local fin_pid=""
+  # audit 2026-12-13: the binary's polish pool and per-region readers default to 4 whatever the job has; an eighth of the job's
+  # threads, at most that 4 (so nothing changes from 32 threads up), keeps a 2- or 8-thread job inside its allocation
+  local ASM_POLISH=$(( ${JOB_THREADS:-$THREADS} / 8 )); [ "$ASM_POLISH" -ge 1 ] || ASM_POLISH=1; [ "$ASM_POLISH" -le 4 ] || ASM_POLISH=4
   # the side products of the previous assembly go too: a failed or switched-off step must not leave them beside the new GTF
   rm -f "$OUT.final.gtf" "$OUT.final.pid" "$OUT.final.rc" "$OUT.final.base.gtf" "$OUT.final.raw.gtf" "$OUT.final.raw.gtf.tmp" "$OUT".final_run.* "$OUT.final.named.gtf" "$OUT.named.gtf" "$OUT.chainscore.gtf" "$OUT.earlyends.gtf" "$OUT.capstarts.gtf" \
         "$OUT.oneloci.gtf" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$OUT.oneread.promoted.gtf" "$OUT.ranked.gtf" "$OUT.guided.gtf" \
         "$OUT.gtf" "$OUT.families.gtf"   # audit 2026-12-13: and the GTFs themselves, else a failed run left the old ones beside this run's settings records
   if [ "${#layers[@]}" -gt 0 ]; then
     # one subshell = the run, then its product under its final name (a rename, so PREFIX.final.gtf is whole or absent)
-    ( env "${seed_env[@]}" RUSTLE_REGION_READ_BUDGET="$ASM_BUDGET" "$BIN/copy_assign" --assemble-only --region-threads "${RUSTLE_REGION_THREADS:-$ASM_REGIONS}" "${scope[@]}" --assembly-junctions strict $POLISH "${layers[@]}" --gtf-tpm \
+    ( env "${seed_env[@]}" RUSTLE_REGION_READ_BUDGET="$ASM_BUDGET" "$BIN/copy_assign" --assemble-only --threads "$ASM_POLISH" --region-threads "${RUSTLE_REGION_THREADS:-$ASM_REGIONS}" "${scope[@]}" --assembly-junctions strict $POLISH "${layers[@]}" --gtf-tpm \
       --bam "$BAM" --fasta "$FASTA" --out "$OUT.final_run" > "$OUT.final.log" 2>&1 \
         && [ -s "$OUT.final_run.gtf" ] && mv -f "$OUT.final_run.gtf" "$OUT.final.gtf"; rc=$?; rm -f "$OUT".final_run.*; echo "$rc" > "$OUT.final.rc" ) &
     fin_pid=$!
@@ -1404,7 +1407,7 @@ stage_assemble() {
   local reasons=(); rm -f "$OUT.polish_reasons.tsv"
   if [ "${RUSTLE_POLISH_REASONS:-1}" != 0 ] && [ "${RUSTLE_ASSEMBLY_POLISH:-full}" = full ] && [[ "$("$BIN/copy_assign" --help 2>/dev/null)" == *--polish-reasons* ]]; then   # not `| grep -q`: under pipefail an early-closed pipe (the help is 100 kB) reads as "no such option"
     reasons=(--polish-reasons "$OUT.polish_reasons.tsv"); fi
-  env "${seed_env[@]}" RUSTLE_REGION_READ_BUDGET="$ASM_BUDGET" "$BIN/copy_assign" --assemble-only --region-threads "${RUSTLE_REGION_THREADS:-$ASM_REGIONS}" "${scope[@]}" --assembly-junctions strict $POLISH "${reasons[@]}" --gtf-tpm \
+  env "${seed_env[@]}" RUSTLE_REGION_READ_BUDGET="$ASM_BUDGET" "$BIN/copy_assign" --assemble-only --threads "$ASM_POLISH" --region-threads "${RUSTLE_REGION_THREADS:-$ASM_REGIONS}" "${scope[@]}" --assembly-junctions strict $POLISH "${reasons[@]}" --gtf-tpm \
     --bam "$BAM" --fasta "$FASTA" --out "$OUT" > "$OUT.assemble.log" 2>&1 || rc=$?
   if [ "$rc" != 0 ]; then
     if [ -n "$fin_pid" ]; then pkill -P "$fin_pid" 2>/dev/null || true; kill "$fin_pid" 2>/dev/null || true; wait "$fin_pid" 2>/dev/null || true; rm -f "$OUT".final_run.*; fi
@@ -3322,6 +3325,7 @@ stage_all() {
   all_bg_stop() {
     if [ -n "$scan_pid" ]; then kill_tree "$scan_pid"; fi
     rm -f "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp" "$OUT.end_rescue.gtf.tmp" "$OUT.oneread.cut.gtf.tmp" "$OUT.final.raw.gtf.tmp"
+    if [ -n "${hap_pid:-}" ]; then kill_tree "$hap_pid"; rm -f "$OUT.hap.bg.err"; fi
     if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".earlyends.gtf.tmp.log "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.final.gtf.ptc.tmp" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
     # only a layered run that is still going is stopped, and then assemble must run again (its record goes); a finished one
     # keeps its pid file, so the rerun's all_layers_wait still applies the chain score and ptc steps to PREFIX.final.gtf
@@ -3420,7 +3424,7 @@ stage_all() {
   # the one-read tiers: also PREFIX.final.gtf, so they wait for the layered assembly and its report first) start once
   # assemble is behind us and run beside families and copies, whose all-vs-all leaves cores idle (the shortcut noted above
   # all_earlyends). all_side_wait comes before every later call of them, which then find the files up to date. Not under --low-mem.
-  local side_pid=""
+  local side_pid="" hap_pid=""
   all_side_start() {
     [ -z "$side_pid" ] && [ "$LOW_MEM" = 0 ] && [ -s "$OUT.gtf" ] || return 0
     ( all_oneloci; all_ends_caps; all_earlyends; all_capstarts; all_layers_wait; all_names; all_oneread ) 2> "$OUT.side.bg.err" & side_pid=$!
@@ -3466,6 +3470,11 @@ stage_all() {
       continue
     fi
     ran=1; [ "$st" != families ] || fam_ran=1
+    # audit 2026-12-13: the haplotype report reads the layered GTF, the fold table and the BAM, none of which the copies stage
+    # writes, so it runs beside that stage (26 s on a human sample) once the side job, which waits for the layered GTF, has ended
+    if [ "$st" = copies ] && [ -z "${TO_STAGE:-}" ] && [ "$LOW_MEM" = 0 ] && [ -z "$hap_pid" ] && [ -n "$side_pid" ] && ! kill -0 "$side_pid" 2> /dev/null; then
+      ( all_haplotypes ) 2> "$OUT.hap.bg.err" & hap_pid=$!
+    fi
     rm -f "$OUT.$st.env" "$OUT.all.env"   # all.env: the single record of builds before 2026-11-07
     say "all: $st"
     local rc=0
@@ -3509,7 +3518,8 @@ stage_all() {
   all_oneloci
   all_earlyends
   all_proteins
-  all_haplotypes
+  if [ -n "$hap_pid" ]; then wait "$hap_pid" || true; hap_pid=""; cat "$OUT.hap.bg.err" >&2; rm -f "$OUT.hap.bg.err"; fi
+  all_haplotypes   # a no-op when the background run wrote the report
   all_capstarts
   all_oneread
   if [ -n "$cache_stamp" ]; then

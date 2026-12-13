@@ -17,6 +17,7 @@ env: as pairscore.py.
 """
 import sys, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))   # shared with the pipeline's own scripts
 import exonshare as X
 
 STAGES = ('no_record', 'short', 'low_id', 'no_exon', 'low_share', 'low_cov', 'edge')

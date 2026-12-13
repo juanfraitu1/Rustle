@@ -37,7 +37,7 @@ def main():
     if '--trunc5' in a: i = a.index('--trunc5'); t5 = float(a[i + 1]); del a[i:i + 2]
     base, reasons, bam, fa, final, model, out = a[:7]; thr = int(a[7]) if len(a) > 7 else 16
     import multiprocessing, numpy as np
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'famcmp')); import chain_rules as R, chain_rules_feat as F
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import chain_rules as R, chain_rules_feat as F
     m = json.load(open(model))
     if m.get('design') != 'frozen9': sys.exit('frac_rescue: needs a frozen chain score model (design frozen9)')
     def chains(path):                                           # {(chrom, 1-based (exon end, next exon start) introns): gene}

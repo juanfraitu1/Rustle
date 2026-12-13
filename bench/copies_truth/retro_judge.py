@@ -10,6 +10,7 @@ most exon overlap with U's spliced locus. RIGHT = gS is B or scores >= 0.98 of B
 the transcript. `orphan` = U lies on a pseudogene with no `pseudogene_parent` (annotations that carry the attribute)."""
 import sys, os, re, bisect, subprocess, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))   # shared with the pipeline's own scripts
 import retro_edges as R
 TIE = 0.98
 

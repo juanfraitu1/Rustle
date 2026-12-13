@@ -6,6 +6,7 @@ feat.tsv = chain_rules_feat.py table with the key column and the real 1-read-flo
 dropped_keys.txt = chrom<TAB>key of the chains a stage removed (shiftdrop). fit: samples = the frozen score's fit set."""
 import sys, re, csv, collections
 import numpy as np
+import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))   # shared with the pipeline's own scripts
 from chain_rules import load, design, fit, prec_at
 
 NB = ((1, 1), (2, 3), (4, 7), (8, 10**9)); RB = ((1, 1), (2, 2), (3, 5), (6, 20), (21, 10**9))

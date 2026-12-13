@@ -222,7 +222,7 @@ struct Args {
     sd_add_edges: Option<f64>,
     /// Opt-in (row 1593, PASS on HG002 held-out at `--min-shared-exon-frac 0.0 --inflation 2.0`): an edge also needs one
     /// record with SHARE >= this: the share of the fewer-exon locus's exons whose projection through the record overlaps
-    /// one exon of the other locus by >= 50% of both lengths (`bench/denovo_eval/exonshare.py`). 0 = off. Needs
+    /// one exon of the other locus by >= 50% of both lengths (`tools/exonshare.py`). 0 = off. Needs
     /// `--min-exonic-bp 1`.
     #[arg(long, default_value_t = 0.0)]
     min_exon_share: f64,

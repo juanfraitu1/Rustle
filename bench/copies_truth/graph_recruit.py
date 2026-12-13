@@ -22,6 +22,7 @@ shortcut: a locus reaching the seed only through another non-seed locus is not a
 iterating the candidate step if such loci matter."""
 import sys, os, re, json, subprocess, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))   # shared with the pipeline's own scripts
 import retro_edges as RE
 from graph_similarity import walk
 from pair_similarity import union_len
