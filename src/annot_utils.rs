@@ -11,6 +11,8 @@
 //!   annot_utils family-tiers COPIES.tsv GATED.paf[,GATED2.paf] THRESHOLD OUT.tsv         = bench/denovo_eval/family_tiers.py
 //!   annot_utils protein-tier PROT.gtf PROT_FAMILIES.all.tsv STAGE.copies.tsv OUT_PREFIX  = bench/denovo_eval/protein_tier.py
 //!   annot_utils veto-two-lines STAGE.copies.tsv VETO.copies.tsv TIER.copies.tsv OUT.tsv  = bench/denovo_eval/veto_two_lines.py
+//!   annot_utils piece-merge PREFIX OUT.tsv | piece-attach A.tsv C_PREFIX CM.tsv OUT.tsv [--keep-all] [--direct] |
+//!     reps-table A_PREFIX C_PREFIX CM.tsv ATTACHED.tsv OUT_PREFIX | copy-table-check PREFIX   = tools/piece_merge.py, piece_attach.py, reps_table.py, copy_table_check.py
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -107,6 +109,23 @@ enum Cmd {
     ProteinTier { gtf: String, units: String, stage: String, out: String },
     /// bench/denovo_eval/veto_two_lines.py: undo a veto for a locus in an identity group with a locus that stays.
     VetoTwoLines { stage: String, veto: String, tier: String, out: String },
+    /// tools/piece_merge.py: rejoin the pieces of a gene that the family stage gives no sequence reason to keep apart.
+    PieceMerge { prefix: String, out: String },
+    /// tools/piece_attach.py: attach the pieces of the second families run to the unchanged families of the first.
+    PieceAttach {
+        a_copies: String,
+        c_prefix: String,
+        cm_copies: String,
+        out: String,
+        #[arg(long)]
+        keep_all: bool,
+        #[arg(long)]
+        direct: bool,
+    },
+    /// tools/reps_table.py: the complete copy table (tsv, fa, regions) with the attached representatives.
+    RepsTable { a_prefix: String, c_prefix: String, cm_copies: String, attached: String, out: String },
+    /// tools/copy_table_check.py: exit 1 with the first problems when PREFIX.tsv / PREFIX.fa break the rules of a copy table.
+    CopyTableCheck { prefix: String },
 }
 
 fn main() -> Result<()> {
@@ -135,6 +154,17 @@ fn main() -> Result<()> {
         Cmd::FamilyTiers { copies, pafs, threshold, out } => family_tiers(&copies, &pafs, threshold, &out),
         Cmd::ProteinTier { gtf, units, stage, out } => protein_tier(&gtf, &units, &stage, &out),
         Cmd::VetoTwoLines { stage, veto, tier, out } => veto_two_lines(&stage, &veto, &tier, &out),
+        Cmd::PieceMerge { prefix, out } => piece_merge(&prefix, &out),
+        Cmd::PieceAttach { a_copies, c_prefix, cm_copies, out, keep_all, direct } => piece_attach(&a_copies, &c_prefix, &cm_copies, &out, keep_all, direct),
+        Cmd::RepsTable { a_prefix, c_prefix, cm_copies, attached, out } => reps_table(&a_prefix, &c_prefix, &cm_copies, &attached, &out),
+        Cmd::CopyTableCheck { prefix } => {
+            let bad = copy_table_problems(&prefix)?;
+            bad.iter().for_each(|x| eprintln!("[copy_table_check] {x}"));
+            if !bad.is_empty() {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
     }
 }
 
@@ -1976,6 +2006,343 @@ fn veto_two_lines(stage: &str, veto: &str, tier: &str, out: &str) -> Result<()> 
     Ok(())
 }
 
+// ---------------------------------------------------------------- the copy table with extra locus representatives (famreps)
+
+/// A gene id without its piece suffix `.pK`, and whether it had one (the scripts' `re.sub(r'\.p\d+$', '', g)`).
+fn piece_parent(g: &str) -> (&str, bool) {
+    match g.rfind(".p") {
+        Some(i) if g.len() > i + 2 && g[i + 2..].bytes().all(|b| b.is_ascii_digit()) => (&g[..i], true),
+        _ => (g, false),
+    }
+}
+
+/// One row of a copy table for the piece steps: its raw line (with `\n`) and the columns they read.
+struct PieceRow<'a> {
+    line: &'a str,
+    fam: &'a str,
+    gene: &'a str,
+    key: String,
+    reads: f64,
+}
+
+/// (header line, rows) of a copy table.
+fn piece_rows(text: &str) -> Result<(&str, Vec<PieceRow<'_>>)> {
+    let mut it = text.split_inclusive('\n');
+    let hdr = it.next().context("an empty copy table")?;
+    let cols: Vec<&str> = hdr.strip_suffix('\n').unwrap_or(hdr).split('\t').collect();
+    let col = |k: &str| cols.iter().position(|c| *c == k).with_context(|| format!("the copy table has no column {k}"));
+    let (cf, cg, cc, cs, ce, cn) = (col("family_id")?, col("gene_id")?, col("chrom")?, col("locus_start")?, col("locus_end")?, col("n_reads")?);
+    let mut rows = Vec::new();
+    for line in it {
+        let f: Vec<&str> = line.strip_suffix('\n').unwrap_or(line).split('\t').collect();
+        anyhow::ensure!(f.len() > cf.max(cg).max(cc).max(cs).max(ce).max(cn), "a short row in the copy table");
+        rows.push(PieceRow {
+            line,
+            fam: f[cf],
+            gene: f[cg],
+            key: format!("{}:{}-{}", f[cc], f[cs].parse::<i64>().with_context(|| format!("locus_start {}", f[cs]))? + 1, f[ce]),
+            reads: f[cn].trim().parse().with_context(|| format!("n_reads {}", f[cn]))?,
+        });
+    }
+    Ok((hdr, rows))
+}
+
+/// piece_merge.merge: `rows` = (family, parent locus, key, reads) by index; linked pieces are separate copies and all stay,
+/// the unlinked ones of a (family, parent) are one gene and its most-read piece stays. Returns the indices kept.
+fn piece_keep(rows: &[(&str, &str, &str, f64)], linked: &dyn Fn(&str, &str) -> bool) -> std::collections::BTreeSet<usize> {
+    let mut groups: IndexMap<(&str, &str), Vec<usize>> = IndexMap::new();
+    for (i, r) in rows.iter().enumerate() {
+        groups.entry((r.0, r.1)).or_default().push(i);
+    }
+    let mut keep = std::collections::BTreeSet::new();
+    for g in groups.values() {
+        let mut p: Vec<usize> = (0..g.len()).collect();
+        for a in 0..g.len() {
+            for b in a + 1..g.len() {
+                if linked(rows[g[a]].2, rows[g[b]].2) {
+                    let (x, y) = (root(&mut p, a), root(&mut p, b));
+                    p[x] = y;
+                }
+            }
+        }
+        let mut size = vec![0; g.len()];
+        for a in 0..g.len() {
+            size[root(&mut p, a)] += 1;
+        }
+        let mut lone: Option<usize> = None; // the most reads, then the first row
+        for a in 0..g.len() {
+            let r = root(&mut p, a);
+            if size[r] > 1 {
+                keep.insert(g[a]);
+            } else if lone.map_or(true, |l| rows[g[a]].3 > rows[l].3) {
+                lone = Some(g[a]);
+            }
+        }
+        keep.extend(lone);
+    }
+    keep
+}
+
+/// The pairs of `keys` that a gated-PAF record of >= 300 columns at >= 0.70 identity joins.
+fn piece_pairs(paf: &str, keys: &HashSet<&str>) -> Result<HashSet<(String, String)>> {
+    let text = std::fs::read_to_string(paf).with_context(|| format!("read {paf}"))?;
+    let mut pairs = HashSet::new();
+    for line in text.split_inclusive('\n') {
+        let f: Vec<&str> = line.splitn(13, '\t').collect();
+        anyhow::ensure!(f.len() > 5, "{paf}: a line with {} columns", f.len());
+        if !keys.contains(f[0]) || !keys.contains(f[5]) || f[0] == f[5] {
+            continue;
+        }
+        anyhow::ensure!(f.len() > 10, "{paf}: a line with {} columns", f.len());
+        let (m, n): (i64, i64) = (f[9].trim().parse()?, f[10].trim().parse()?);
+        if n >= 300 && m as f64 / n as f64 >= 0.70 {
+            pairs.insert((f[0].min(f[5]).to_string(), f[0].max(f[5]).to_string()));
+        }
+    }
+    Ok(pairs)
+}
+
+/// tools/piece_merge.py: pieces of one gene in one family stay separate copies only when their loci align to each other.
+fn piece_merge(prefix: &str, out: &str) -> Result<()> {
+    let p = format!("{prefix}.fam.copies.tsv");
+    let text = std::fs::read_to_string(&p).with_context(|| format!("read {p}"))?;
+    let (hdr, rows) = piece_rows(&text)?;
+    let r: Vec<(&str, &str, &str, f64)> = rows.iter().map(|x| (x.fam, piece_parent(x.gene).0, x.key.as_str(), x.reads)).collect();
+    let mut need: HashMap<(&str, &str), usize> = HashMap::new();
+    for x in &r {
+        *need.entry((x.0, x.1)).or_default() += 1;
+    }
+    let keys: HashSet<&str> = r.iter().filter(|x| need[&(x.0, x.1)] > 1).map(|x| x.2).collect();
+    let pairs = piece_pairs(&format!("{prefix}.fam.loci.gated.paf"), &keys)?;
+    let keep = piece_keep(&r, &|a, b| pairs.contains(&(a.min(b).to_string(), a.max(b).to_string())));
+    let mut o = BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+    o.write_all(hdr.as_bytes())?;
+    for &i in &keep {
+        o.write_all(rows[i].line.as_bytes())?;
+    }
+    o.flush()?;
+    eprintln!("[piece_merge] copies {} -> {}; family x locus groups with >= 2 pieces {}", rows.len(), keep.len(), need.values().filter(|&&n| n > 1).count());
+    Ok(())
+}
+
+/// tools/piece_attach.py: the pieces of the second run attached to the unchanged families of the first.
+fn piece_attach(a_copies: &str, c_prefix: &str, cm_copies: &str, out: &str, keep_all: bool, direct: bool) -> Result<()> {
+    let a_text = std::fs::read_to_string(a_copies).with_context(|| format!("read {a_copies}"))?;
+    let c_text = std::fs::read_to_string(cm_copies).with_context(|| format!("read {cm_copies}"))?;
+    let (hdr, a_rows) = piece_rows(&a_text)?;
+    let (_, mut c_rows) = piece_rows(&c_text)?;
+    if direct {
+        // row 1662: a piece counts only beside an unsplit member of a family of the first run
+        let a_ids: HashSet<&str> = a_rows.iter().filter(|r| !r.fam.is_empty()).map(|r| r.gene).collect();
+        let anchored: HashSet<&str> = c_rows.iter().filter(|r| !piece_parent(r.gene).1 && a_ids.contains(r.gene)).map(|r| r.fam).collect();
+        c_rows.retain(|r| !piece_parent(r.gene).1 || anchored.contains(r.fam));
+    }
+    let pairs = if keep_all {
+        HashSet::new()
+    } else {
+        let keys: HashSet<&str> = c_rows.iter().filter(|r| piece_parent(r.gene).1).map(|r| r.key.as_str()).collect();
+        piece_pairs(&format!("{c_prefix}.fam.loci.gated.paf"), &keys)?
+    };
+    let linked = |a: &str, b: &str| keep_all || pairs.contains(&(a.min(b).to_string(), a.max(b).to_string()));
+    let mut fams_of: HashMap<&str, HashSet<&str>> = HashMap::new(); // locus -> the families of the first run holding it
+    for r in &a_rows {
+        fams_of.entry(piece_parent(r.gene).0).or_default().insert(r.fam);
+    }
+    let mut c_members: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for r in &c_rows {
+        c_members.entry(r.fam).or_default().insert(piece_parent(r.gene).0);
+    }
+    let mut placed: IndexMap<(&str, &str), Vec<usize>> = IndexMap::new(); // (family, parent locus) -> its pieces, in the order met
+    for (i, r) in c_rows.iter().enumerate() {
+        let (parent, is_piece) = piece_parent(r.gene);
+        if !is_piece {
+            continue;
+        }
+        let mut n: HashMap<&str, usize> = HashMap::new();
+        for g in c_members[r.fam].iter().filter(|g| **g != parent) {
+            for f in fams_of.get(g).into_iter().flatten() {
+                *n.entry(f).or_default() += 1;
+            }
+        }
+        // most shared mates; ties: the first family by name
+        if let Some((best, _)) = n.iter().min_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0))) {
+            placed.entry((best, parent)).or_default().push(i);
+        }
+    }
+    let mut lines: Vec<String> = a_rows.iter().filter(|r| !placed.contains_key(&(r.fam, piece_parent(r.gene).0))).map(|r| r.line.to_string()).collect();
+    for ((fam, parent), ps) in &placed {
+        let rows: Vec<(&str, &str, &str, f64)> = ps.iter().map(|&i| (*fam, *parent, c_rows[i].key.as_str(), c_rows[i].reads)).collect();
+        for i in piece_keep(&rows, &linked) {
+            let r = &c_rows[ps[i]];
+            match r.line.strip_prefix(r.fam).filter(|rest| rest.starts_with('\t')) {
+                Some(rest) => lines.push(format!("{fam}{rest}")),
+                None => lines.push(r.line.to_string()),
+            }
+        }
+    }
+    let mut o = BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+    o.write_all(hdr.as_bytes())?;
+    for l in &lines {
+        o.write_all(l.as_bytes())?;
+    }
+    o.flush()?;
+    eprintln!("[piece_attach] A copies {} -> {}", a_rows.len(), lines.len());
+    Ok(())
+}
+
+/// reps_table.read_fa: (family, copy_idx) -> the lines under its header (a repeated header: the last record).
+fn copy_fasta(path: &str) -> Result<HashMap<(String, String), String>> {
+    let text = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
+    let mut out: HashMap<(String, String), String> = HashMap::new();
+    let mut k = None;
+    for l in text.split_inclusive('\n') {
+        if let Some(h) = l.strip_prefix('>') {
+            let mut p = h.split('|');
+            let key = (p.next().unwrap_or("").to_string(), p.next().unwrap_or("").to_string());
+            out.insert(key.clone(), String::new());
+            k = Some(key);
+        } else {
+            out.get_mut(k.as_ref().with_context(|| format!("{path}: sequence before a header"))?).expect("inserted at its header").push_str(l);
+        }
+    }
+    Ok(out)
+}
+
+/// tools/reps_table.py: the complete copy table (tsv + fa + regions) of the families with their attached representatives.
+fn reps_table(a_prefix: &str, c_prefix: &str, cm: &str, att: &str, out: &str) -> Result<()> {
+    let read = |p: String| std::fs::read_to_string(&p).with_context(|| format!("read {p}"));
+    let (a_text, cm_text, att_text) = (read(format!("{a_prefix}.tsv"))?, read(cm.to_string())?, read(att.to_string())?);
+    let a: Vec<&str> = a_text.split_inclusive('\n').collect();
+    anyhow::ensure!(!a.is_empty(), "{a_prefix}.tsv is empty");
+    let f = |l: &'_ str| -> Vec<String> { l.strip_suffix('\n').unwrap_or(l).split('\t').map(str::to_string).collect() };
+    let hdr = f(a[0]);
+    let col = |k: &str| hdr.iter().position(|c| c == k).with_context(|| format!("{a_prefix}.tsv: no column {k}"));
+    let (ct, cc, cs, ce, cx, cn) = (col("tid")?, col("chrom")?, col("start")?, col("end")?, col("strand")?, col("n_exon")?);
+    let width = ct.max(cc).max(cs).max(ce).max(cx).max(cn).max(1);
+    let a_set: HashSet<&str> = a[1..].iter().copied().collect();
+    let mut c_of: HashMap<String, (String, String)> = HashMap::new();
+    for l in cm_text.split_inclusive('\n').skip(1) {
+        let r = f(l);
+        anyhow::ensure!(r.len() > width, "{cm}: a short row");
+        c_of.insert(r[ct].clone(), (r[0].clone(), r[1].clone()));
+    }
+    let mut n_a: IndexMap<String, usize> = IndexMap::new(); // the families of the first run, in their order
+    for l in &a[1..] {
+        *n_a.entry(f(l).swap_remove(0)).or_default() += 1;
+    }
+    let (mut kept, mut added): (HashMap<String, Vec<Vec<String>>>, HashMap<String, Vec<Vec<String>>>) = (HashMap::new(), HashMap::new());
+    let mut n_att = 0;
+    for l in att_text.split_inclusive('\n').skip(1) {
+        let r = f(l);
+        anyhow::ensure!(r.len() > width, "{att}: a short row");
+        n_att += 1;
+        if a_set.contains(l) { &mut kept } else { &mut added }.entry(r[0].clone()).or_default().push(r);
+    }
+    let have: HashSet<String> = kept.values().flatten().map(|r| r[ct].clone()).collect();
+    let mut rows: Vec<(Vec<String>, (char, String, String))> = Vec::new();
+    for (fam, &n) in &n_a {
+        let k = kept.remove(fam).unwrap_or_default();
+        let mut ad: Vec<Vec<String>> = added.remove(fam).unwrap_or_default().into_iter().filter(|r| !have.contains(&r[ct])).collect();
+        let changed = !ad.is_empty() || k.len() != n;
+        let mut start = Vec::with_capacity(ad.len());
+        for r in &ad {
+            start.push(r[cs].parse::<i64>().with_context(|| format!("start {}", r[cs]))?);
+        }
+        let mut order: Vec<usize> = (0..ad.len()).collect();
+        order.sort_by(|&x, &y| (&ad[x][cc], start[x], &ad[x][ct]).cmp(&(&ad[y][cc], start[y], &ad[y][ct])));
+        let mut fam_rows: Vec<(Vec<String>, (char, String, String))> = k.into_iter().map(|r| { let i = r[1].clone(); (r, ('A', fam.clone(), i)) }).collect();
+        for i in order {
+            let r = std::mem::take(&mut ad[i]);
+            let (cf, ci) = c_of.get(&r[ct]).with_context(|| format!("{} is in no row of {cm}", r[ct]))?.clone();
+            fam_rows.push((r, ('C', cf, ci)));
+        }
+        for (i, (mut r, src)) in fam_rows.into_iter().enumerate() {
+            if changed {
+                r[1] = i.to_string();
+            }
+            rows.push((r, src));
+        }
+    }
+    let tids: HashSet<&String> = rows.iter().map(|(r, _)| &r[ct]).collect();
+    anyhow::ensure!(rows.len() <= n_att && tids.len() == rows.len(), "a transcript is a copy of two families");
+    let fa = [copy_fasta(&format!("{a_prefix}.fa"))?, copy_fasta(&format!("{c_prefix}.fa"))?];
+    let create = |ext: &str| -> Result<BufWriter<std::fs::File>> { Ok(BufWriter::new(std::fs::File::create(format!("{out}.{ext}")).with_context(|| format!("write {out}.{ext}"))?)) };
+    let (mut t, mut q) = (create("tsv")?, create("fa")?);
+    t.write_all(a[0].as_bytes())?;
+    let mut hull: IndexMap<(&str, &str), (i64, i64)> = IndexMap::new();
+    for (r, (run, fam, idx)) in &rows {
+        writeln!(t, "{}", r.join("\t"))?;
+        let seq = fa[usize::from(*run == 'C')].get(&(fam.clone(), idx.clone())).with_context(|| format!("no FASTA record {fam}|{idx} in run {run}"))?;
+        write!(q, ">{}|{}|{}:{}-{}|{}|nexon={}\n{seq}", r[0], r[1], r[cc], r[cs], r[ce], r[cx], r[cn])?;
+        let (s, e): (i64, i64) = (r[cs].parse()?, r[ce].parse()?);
+        let h = hull.entry((&r[0], &r[cc])).or_insert((s, e));
+        *h = (h.0.min(s), h.1.max(e));
+    }
+    t.flush()?;
+    q.flush()?;
+    let mut g = create("regions")?;
+    for ((fam, c), (s, e)) in &hull {
+        writeln!(g, "{fam}\t{c}:{}-{}", (s - 5000).max(0), e + 5000)?;
+    }
+    g.flush()?;
+    println!("[reps_table] {} -> {} copies, {} attached representatives -> {out}.tsv/.fa/.regions", a.len() - 1, rows.len(), rows.iter().filter(|(_, s)| s.0 == 'C').count());
+    Ok(())
+}
+
+/// tools/copy_table_check.py: the first problems of PREFIX.tsv / PREFIX.fa against the rules `assign` relies on (none = ok).
+fn copy_table_problems(prefix: &str) -> Result<Vec<String>> {
+    let text = std::fs::read_to_string(format!("{prefix}.tsv")).with_context(|| format!("read {prefix}.tsv"))?;
+    let ls = py_lines(&text);
+    let head: Vec<&str> = ls.first().copied().unwrap_or("").split('\t').collect();
+    let col = |k: &str| head.iter().position(|c| *c == k).with_context(|| format!("{prefix}.tsv: no column {k}"));
+    let (fi, ci) = (col("family_id")?, col("copy_idx")?);
+    let mut out = Vec::new();
+    let mut rows: IndexMap<&str, Vec<i64>> = IndexMap::new();
+    for (n, l) in ls.iter().enumerate().skip(1) {
+        let f: Vec<&str> = l.split('\t').collect();
+        match (f.get(fi), f.get(ci).and_then(|x| x.trim().parse::<i64>().ok())) {
+            (Some(fam), Some(i)) => rows.entry(fam).or_default().push(i),
+            _ => out.push(format!("{prefix}.tsv line {}: no integer copy_idx", n + 1)),
+        }
+    }
+    let quote = |s: &str| format!("'{}'", s.replace('\\', "\\\\").replace('\n', "\\n").replace('\'', "\\'"));
+    let mut keys: std::collections::BTreeSet<(&str, i64)> = std::collections::BTreeSet::new();
+    for (fam, idx) in &rows {
+        let mut s = idx.clone();
+        s.sort_unstable();
+        if s.iter().enumerate().any(|(i, &v)| v != i as i64) {
+            out.push(format!("{fam}: copy_idx [{}] is not 0..{}", s.iter().take(8).map(i64::to_string).collect::<Vec<_>>().join(", "), s.len() as i64 - 1));
+        }
+        keys.extend(idx.iter().map(|&i| (*fam, i)));
+    }
+    let fa = std::fs::read_to_string(format!("{prefix}.fa")).with_context(|| format!("read {prefix}.fa"))?;
+    let mut seen: IndexMap<(&str, i64), usize> = IndexMap::new();
+    for l in fa.split_inclusive('\n') {
+        if let Some(h) = l.strip_prefix('>') {
+            let mut p = h.split('|');
+            let (a, b) = (p.next().unwrap_or(""), p.next());
+            let i = b.filter(|b| !b.is_empty() && b.bytes().all(|c| c.is_ascii_digit())).and_then(|b| b.parse().ok()).unwrap_or(-1);
+            *seen.entry((a, i)).or_default() += 1;
+        }
+    }
+    let show = |k: &(&str, i64)| format!("({}, {})", quote(k.0), k.1);
+    let dup: Vec<&(&str, i64)> = seen.iter().filter(|(_, &c)| c > 1).map(|(k, _)| k).collect();
+    if let Some(d) = dup.first() {
+        out.push(format!("{} FASTA record(s) repeated, first {}", dup.len(), show(d)));
+    }
+    let in_fa: std::collections::BTreeSet<(&str, i64)> = seen.keys().copied().collect();
+    let extra: Vec<&(&str, i64)> = in_fa.difference(&keys).collect();
+    if let Some(x) = extra.first() {
+        out.push(format!("{} FASTA record(s) with no table row, first {}", extra.len(), show(x)));
+    }
+    let missing: Vec<&(&str, i64)> = keys.difference(&in_fa).collect();
+    if let Some(x) = missing.first() {
+        out.push(format!("{} table row(s) with no FASTA record, first {}", missing.len(), show(x)));
+    }
+    out.truncate(10);
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2239,6 +2606,42 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         assert_eq!(ids("pf.union.copies.tsv"), "U0 U0 U0 U0 U0 U1 U0 U0 U0 U2 U2 U0");
         assert_eq!(ids("pf.veto.copies.tsv"), "MCL0 MCL0 MCL0&p2 MCL1 MCL1 MCL0");
         assert_eq!(fs::read_to_string(p("strict.tsv")).unwrap(), fs::read_to_string(p("copies.tsv")).unwrap());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// The cases of the `--selftest` of `tools/piece_merge.py`, `piece_attach.py`, `reps_table.py` and `copy_table_check.py`.
+    #[test]
+    fn famreps_table_steps_follow_the_scripts() {
+        let rows = [("F", "G", "a", 5.0), ("F", "G", "b", 9.0), ("F", "H", "c", 3.0), ("F", "H", "d", 4.0), ("E", "G", "e", 1.0)];
+        let keep = piece_keep(&rows, &|x, y| (x == "c" && y == "d") || (x == "d" && y == "c"));
+        assert_eq!(keep.into_iter().collect::<Vec<_>>(), [1, 2, 3, 4]);
+        assert_eq!((piece_parent("G.p12"), piece_parent("G.p"), piece_parent("G.px1"), piece_parent("G")), (("G", true), ("G.p", false), ("G.px1", false), ("G", false)));
+        let d = std::env::temp_dir().join(format!("annot_utils_famreps_{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let p = |n: &str| d.join(n).to_str().unwrap().to_string();
+        let hdr = "family_id\tcopy_idx\ttid\tgene_id\tchrom\tstart\tend\tn_exon\tstrand\tlocus_start\tlocus_end\tn_reads\n";
+        let mk = |fam: &str, i: usize, g: &str, s: i64, reads: i64| format!("{fam}\t{i}\tT{g}\t{g}\tchr1\t{s}\t{}\t1\t+\t{s}\t{}\t{reads}\n", s + 10, s + 10);
+        let fa = |rows: &[(&str, usize)]| rows.iter().map(|(f, i)| format!(">{f}|{i}|x\nSEQ{f}{i}\n")).collect::<String>();
+        // A: families A1 (L, M, N) and A2 (Q). C: L is cut into two pieces; p2 sits with M, N (-> A1, replacing L), p1 with Q
+        // (-> A2); the piece Z.p1 has no mate in A and is dropped
+        fs::write(p("a.tsv"), hdr.to_string() + &mk("A1", 0, "L", 0, 5) + &mk("A1", 1, "M", 100, 5) + &mk("A1", 2, "N", 200, 5) + &mk("A2", 0, "Q", 300, 5)).unwrap();
+        fs::write(p("a.fa"), fa(&[("A1", 0), ("A1", 1), ("A1", 2), ("A2", 0)])).unwrap();
+        fs::write(p("c.fam.copies.tsv"), hdr.to_string() + &mk("C1", 0, "L.p2", 20, 5) + &mk("C1", 1, "M", 100, 5) + &mk("C1", 2, "N", 200, 5) + &mk("C2", 0, "L.p1", 0, 5) + &mk("C2", 1, "Q", 300, 5) + &mk("C3", 0, "Z.p1", 900, 5) + &mk("C3", 1, "Y", 950, 5)).unwrap();
+        fs::write(p("c.fam.copies.fa"), fa(&[("C1", 0), ("C1", 1), ("C1", 2), ("C2", 0), ("C2", 1), ("C3", 0), ("C3", 1)])).unwrap();
+        fs::write(p("c.fam.loci.gated.paf"), "").unwrap();
+        piece_merge(&p("c"), &p("cm.tsv")).unwrap();
+        assert_eq!(fs::read_to_string(p("cm.tsv")).unwrap(), fs::read_to_string(p("c.fam.copies.tsv")).unwrap());
+        piece_attach(&p("a.tsv"), &p("c"), &p("cm.tsv"), &p("att.tsv"), true, true).unwrap();
+        let col = |n: &str, i: usize| fs::read_to_string(p(n)).unwrap().lines().skip(1).map(|l| l.split('\t').nth(i).unwrap().to_string()).collect::<Vec<_>>().join(" ");
+        assert_eq!((col("att.tsv", 0), col("att.tsv", 3)), ("A1 A1 A2 A1 A2".to_string(), "M N Q L.p2 L.p1".to_string()));
+        reps_table(&p("a"), &p("c.fam.copies"), &p("cm.tsv"), &p("att.tsv"), &p("t")).unwrap();
+        assert_eq!((col("t.tsv", 0), col("t.tsv", 1), col("t.tsv", 3)), ("A1 A1 A1 A2 A2".to_string(), "0 1 2 0 1".to_string(), "M N L.p2 Q L.p1".to_string()));
+        assert_eq!(fs::read_to_string(p("t.fa")).unwrap().lines().filter(|l| !l.starts_with('>')).collect::<Vec<_>>().join(" "), "SEQA11 SEQA12 SEQC10 SEQA20 SEQC20");
+        assert_eq!(fs::read_to_string(p("t.regions")).unwrap(), "A1\tchr1:0-5210\nA2\tchr1:0-5310\n");
+        assert_eq!(copy_table_problems(&p("t")).unwrap(), Vec::<String>::new());
+        fs::write(p("t.tsv"), "family_id\tcopy_idx\nA1\t0\nA1\t2\nA2\t0\nA3\t0\n").unwrap();
+        let bad = copy_table_problems(&p("t")).unwrap();
+        assert_eq!(bad, ["A1: copy_idx [0, 2] is not 0..1", "2 FASTA record(s) with no table row, first ('A1', 1)", "1 table row(s) with no FASTA record, first ('A3', 0)"]);
         let _ = fs::remove_dir_all(&d);
     }
 }

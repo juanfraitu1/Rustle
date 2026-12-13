@@ -1122,6 +1122,7 @@ These scripts on the default path run as `utilities` subcommands, with the same 
 | one-read models at the score cut (`RUSTLE_ONEREAD_MIN_SCORE`) | `utilities one-read-cut ONE RANKED CUT OUT` | `tools/oneread_cut.py` | `RUSTLE_ONEREAD_PYTHON=1` | under a second |
 | candidates of the one-read loci and of stage `multicopy` | `utilities multicopy-candidates BASE FLOOR1 OUT [--mono]` | `tools/multicopy_rescue.py candidates` (`select`, `annotate` stay there) | `RUSTLE_ONEREAD_PYTHON=1` | seconds |
 | read pre-flight check at the start of `assemble` | `utilities check-reads BAM FASTA [N]` | `tools/check_reads.py` | `RUSTLE_CHECK_READS_PYTHON=1` | human 10.7 -> 6.4 s |
+| the copy table with extra locus representatives, end of stage `families` (row 2391) | `annot_utils piece-merge`, `piece-attach`, `reps-table`, `copy-table-check` (arguments of the scripts) | `tools/piece_merge.py`, `piece_attach.py`, `reps_table.py`, `copy_table_check.py` | `RUSTLE_ANNOT_UTILS_PYTHON=1` | seconds either way; same files inside three human runs |
 | strict family table of stage `proteins`: identity groups, protein-tier tables, veto (row 2389) | `annot_utils family-tiers`, `protein-tier`, `veto-two-lines` (arguments of the scripts) | `bench/denovo_eval/family_tiers.py`, `protein_tier.py`, `veto_two_lines.py` | `RUSTLE_ANNOT_UTILS_PYTHON=1` | seconds either way; same files and log lines on human, mouse testis, gorilla |
 
 The driver falls back to the script when the binary has no such subcommand. Which Python is left on the default path
@@ -1139,7 +1140,7 @@ sum differs in the last bit, and on WTC11 that moved 40 of 52,097 near-tied chai
 `PREFIX.ranked.gtf`). `one-read-rank` now adds in that same order (`one_read::blas_gemv`, thread count from `OPENBLAS_NUM_THREADS` /
 `OMP_NUM_THREADS` or the cores of the process) and gives the script's bytes on all four samples. Limit: this is OpenBLAS's kernel for CPUs
 with AVX-512; on another CPU or BLAS the script itself adds in another order, so there the two can differ in near-tied chains, and so can
-the script between two machines. Still Python after the assembly: parts of the stages families, proteins (`protein_families.py`, `transcript_proteins.py`), o2, counts and usage; `end_choice.py` and `capg.py` now hand their work to `bam_tables`, and `src/annot_utils.rs` holds the ports of rows 2359, 2360 and 2389.
+the script between two machines. Still Python after the assembly: parts of the stages families, proteins (`protein_families.py`, `transcript_proteins.py`), o2, counts and usage; `end_choice.py` and `capg.py` now hand their work to `bam_tables`, and `src/annot_utils.rs` holds the ports of rows 2359, 2360, 2389 and 2391.
 
 **Testing the ports.** `tests/pipeline_rust_ports.rs` runs `map` + `all --to assemble` on the bundled example both ways and requires the same
 bytes, no ported script in the Rust arm and every one in the script arm; it needs minimap2, samtools and python3 with pysam + numpy and is

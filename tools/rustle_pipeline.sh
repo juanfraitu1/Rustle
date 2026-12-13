@@ -2018,10 +2018,12 @@ stage_famreps() {
     local rc=0; wait "$RP_FAMREPS_BG" || rc=$?; RP_FAMREPS_BG=; cat "$r.sub.log" 2> /dev/null || true
     [ "$rc" = 0 ] || { echo "[rustle_pipeline] famreps failed (see $OUT.famreps.log and $r.sub.log); $A.tsv is unaffected" >&2; exit 1; }
   else famreps_run "$r" "$MM_THREADS"; fi
-  { $py "$d/piece_merge.py" "$r" "$r.merged.copies.tsv" \
-      && $py "$d/piece_attach.py" "$A.tsv" "$r" "$r.merged.copies.tsv" "$r.attached.tsv" --keep-all --direct \
-      && $py "$d/reps_table.py" "$A" "$r.fam.copies" "$r.merged.copies.tsv" "$r.attached.tsv" "$r.table" \
-      && $py "$d/copy_table_check.py" "$r.table"; } >> "$OUT.famreps.log" 2>&1 \
+  # the four steps run in `annot_utils` (row 2391; same files and log lines); RUSTLE_ANNOT_UTILS_PYTHON=1 or no binary = the scripts
+  fr() { local c=$1 s=$2; shift 2; rs_run annot_utils RUSTLE_ANNOT_UTILS_PYTHON "$c" "$@" || RUSTLE_ANNOT_UTILS_PYTHON=1 $py "$d/$s" "$@"; }
+  { fr piece-merge piece_merge.py "$r" "$r.merged.copies.tsv" \
+      && fr piece-attach piece_attach.py "$A.tsv" "$r" "$r.merged.copies.tsv" "$r.attached.tsv" --keep-all --direct \
+      && fr reps-table reps_table.py "$A" "$r.fam.copies" "$r.merged.copies.tsv" "$r.attached.tsv" "$r.table" \
+      && fr copy-table-check copy_table_check.py "$r.table"; } >> "$OUT.famreps.log" 2>&1 \
     || { echo "[rustle_pipeline] famreps failed (see $OUT.famreps.log); $A.tsv is unaffected" >&2; exit 1; }
   if [ "$A" = "$OUT.fam.copies" ]; then for e in tsv fa regions; do mv -f "$OUT.fam.copies.$e" "$OUT.fam.base.copies.$e"; done; fi
   for e in tsv fa regions; do mv -f "$r.table.$e" "$OUT.fam.copies.$e"; done
