@@ -86,10 +86,12 @@ against StringTie on 12 of 12 real samples and 6 of 6 simulated sets, against Is
 FLAIR (ranked by its reads per isoform) on 12 of 12; and on two truths taken from the sample's own assembly (HG002:
 215 v 596, 62 v 150, 276 v 968; gorilla KB3781 with CAT: 33 v 117, 15 v 48, 51 v 111). It finds at least as many
 family genes as StringTie (a tie on RefSeq truth, ahead on the gorilla's second annotation) but fewer exact chains
-than FLAIR on most samples; FLAIR's extra chains are mostly isoforms under 2 % of their locus, which Rustle's isoform-
-fraction rule removes together with about 18 other chains for each exact one. Not claimed: more family genes than
-StringTie in general, more exact chains than FLAIR, or fewer errors than IsoQuant without the equal-recall condition.
-Workspace `r2394_family_claim_tests/REPORT.md`.
+than FLAIR on most samples. FLAIR's extra chains with 10 or more of its reads have two causes: Rustle's isoform-
+fraction rule removes them as isoforms under 2 % of their locus (51 % over 12 real samples, 15-69 % per sample; about
+18 other chains go with each exact one), or only one read carries the full chain (33 %, 18-77 %; FLAIR also counts
+partial reads). Not claimed: more family genes than StringTie in general, more exact chains than FLAIR, the fraction
+rule as the one main cause, or fewer errors than IsoQuant without the equal-recall condition. Workspace
+`r2394_family_claim_tests/REPORT.md`.
 
 ### SUPERSEDED: status text of before 2026-12-08 (kept unchanged: "Current state (2026-11-03)" and "STATUS 2026-10-11" below; the objectives table between them stands)
 
