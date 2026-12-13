@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Counts per gene and per MERGED gene, comparable between samples (mmquant's table, Zytnicki 2017; user 2026-12-06).
 
-    merged_counts.py table O2.gtf TIES.tsv.gz READ_CLASS.tsv.gz OUT.tsv [ANNOTATION.gff|gtf]
+    merged_counts.py table copies.gtf TIES.tsv.gz READ_CLASS.tsv.gz OUT.tsv [ANNOTATION.gff|gtf]
     merged_counts.py join OUT.tsv NAME=TABLE.tsv [NAME=TABLE.tsv ...]
-    merged_counts.py names O2.gtf ANNOTATION OUT.locus_names.tsv      (the naming step alone; `table` takes that file as ANNOTATION)
+    merged_counts.py names copies.gtf ANNOTATION OUT.locus_names.tsv      (the naming step alone; `table` takes that file as ANNOTATION)
     merged_counts.py --selftest
 
 A read counts for the gene of its primary alignment. Only a SHARED read is merged: one whose alignment at another locus
@@ -11,7 +11,7 @@ differs from the primary in no base, indel or intron position (tools/read_class.
 the read tells the places apart; it counts for the merged gene `A--B` of those places, not split and not dropped.
 A score band is NOT the criterion (user 2026-12-06: a place within 10 of the best score is no reliable sign of ambiguity;
 rows 1786, 2043, 2089-2091): a read with a near-tied place that DIFFERS (contested) stays with its primary and is
-tallied in reads_contested, as stage o2 treats it.
+tallied in reads_contested, as stage copies treats it.
 With ANNOTATION a locus takes the name of the annotated gene sharing most exon bases on its strand, so the same row exists
 in every sample; two loci of one gene are one gene. A locus on no annotated gene keeps its own id and named = no: those
 rows are this run's only. Without ANNOTATION every row is this run's only.

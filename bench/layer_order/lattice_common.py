@@ -90,7 +90,7 @@ if BENCH not in sys.path:
 from lib import merge  # noqa: E402,F401  (the canonical interval union; lattice_edges and guided_pipeline had copies)
 
 DEFAULT_ROOT = "/mnt/linuxdisk/home/juanfraitu/layer_order/npip_tbc1d3"
-H = "/mnt/linuxdisk/home/juanfraitu/o1_falsemerge"
+H = "/mnt/linuxdisk/home/juanfraitu/families_falsemerge"
 PAF = {"c15_17_22": f"{H}/human2/genes.asm20.paf", "c16_19_20": f"{H}/lit/aj_ho/refseq/all.paf"}
 NODES_C16 = f"{H}/lit/aj_ho/refseq/nodes.tsv"
 CAT_CHROMS = {"c15_17_22": {"chr15", "chr17", "chr22"}, "c16_19_20": {"chr16", "chr19", "chr20"}}

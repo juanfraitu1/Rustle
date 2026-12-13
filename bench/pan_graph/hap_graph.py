@@ -8,12 +8,12 @@ psv_colors.py). A path is named SAMPLE#HAPLOTYPE#PLACE; a bubble is labelled fro
   hap_graph.py sites  OUT FAMILY                -> OUT/FAMILY/sites.tsv (one line per bubble and reference place) + counts
   hap_graph.py truth  OUT CHAIN.gz CALLS.vcf.gz REGIONS.bed FAMILY...   heterozygous sites against published calls of the individual
   hap_graph.py phase  OUT READS.bam FAMILY...                           do reads carry one haplotype's alleles along the read
-  hap_graph.py labels O2.gtf TIES.tsv.gz READS.bam OUT.tsv THREADS [MASK.tsv]   the per-copy test of psv_labels.py (rule 3);
+  hap_graph.py labels copies.gtf TIES.tsv.gz READS.bam OUT.tsv THREADS [MASK.tsv]   the per-copy test of psv_labels.py (rule 3);
                       a mismatch at a MASK position (contig, 0-based position) is not read. PSV_DUMP=FILE: locus, carrying read
   hap_graph.py mask   OUT FAMILY...             -> stdout: contig, position of every base where a place varies among its paths
   hap_graph.py carry  LABELS.tsv OUT TRUTH.tsv[,TRUTH.tsv] BASE.carry.tsv MASKED.carry.tsv FAMILY...
-  hap_graph.py tied   LABELS.tsv O2.gtf TIES.tsv.gz READS.bam OUT TRUTH.tsv[,TRUTH.tsv] OUT.tsv THREADS FAMILY...   row 2305, part 1
-  hap_graph.py causes LABELS.tsv O2.gtf TIES.tsv.gz READS.bam OUT TRUTH.tsv[,..] CARRY.tsv HITS.tsv OUT.tsv THREADS SPEC... -- FAMILY...   row 2305, part 2
+  hap_graph.py tied   LABELS.tsv copies.gtf TIES.tsv.gz READS.bam OUT TRUTH.tsv[,TRUTH.tsv] OUT.tsv THREADS FAMILY...   row 2305, part 1
+  hap_graph.py causes LABELS.tsv copies.gtf TIES.tsv.gz READS.bam OUT TRUTH.tsv[,..] CARRY.tsv HITS.tsv OUT.tsv THREADS SPEC... -- FAMILY...   row 2305, part 2
   hap_graph.py hits   READS.fa LABEL=INDEX.mmi ...   -> stdout: read, label, contig, start, end of its best haplotype hits (neutral_truth.hap_hits)
   hap_graph.py --selftest
 
@@ -40,7 +40,7 @@ align to the graph itself when unspliced reads or sites off the reference path a
 shortcut: `truth` trusts that the chain file covers each source base once (UCSC *.over.chain)."""
 import sys, os, re, gzip, bisect, hashlib, collections
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'o2_truth'))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'copies_truth'))
 RC = str.maketrans('ACGTNacgtn', 'TGCANtgcan'); FLIP = {'+': '-', '-': '+'}
 MAXSPAN, MINCOPIES, MAXCOPIES = 200_000, 2, 30
 

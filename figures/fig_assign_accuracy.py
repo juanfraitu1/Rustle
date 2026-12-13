@@ -8,15 +8,15 @@ a, b  Per sample, over the simulated reads whose primary alignment has MAPQ 0, p
       the default output read as a user would (any assigned result), the union test (`--union-certificate`), and the
       aligner's primary alignment (the pre-registered baseline). Behind the fraction-assigned points, the share of
       the band's MAPQ-0 reads with >= 1 decisive site in their source family (what the test can use). Data:
-      figures/_o2.py (same runs as Figure 4). Genome-wide on every sample (docs/PREREG_genome_wide_copy_assignment_
-      2026-09-25.md, experiment A), or the development tables (cfg `o2_scope dev`).
+      figures/_copies.py (same runs as Figure 4). Genome-wide on every sample (docs/PREREG_genome_wide_copy_assignment_
+      2026-09-25.md, experiment A), or the development tables (cfg `copies_scope dev`).
 c     The hard-locus benchmark: real reads, the lab's StringTie 3.0.1, FLAIR 3.0.1 and IsoSeq collapse on the same
       BAMs, and Rustle's arm = ONE `copy_assign --families --gtf` run (its own transcripts AND the hard set), not the
       assembler of Figures 1-3. For each method, the fraction of the hard molecules whose exact intron chain one of
       its transcripts overlapping a catalog copy carries (`score.py bakeoff-calls` -> `bakeoff-compare`), on all hard
       molecules, the contested stratum and the molecules whose chain is carried by >= 2 reads.
       Genome-wide (experiment B of the pre-registration; human A119b and gorilla OR6737, the samples with lab
-      baselines): every multi-copy family of the sample's genome-wide catalog, in shards (figures/_o2.plan_shards);
+      baselines): every multi-copy family of the sample's genome-wide catalog, in shards (figures/_copies.plan_shards);
       one point per family with >= 20 hard molecules plus the pooled fraction. Inset: the chr16 NPIP benchmark
       (docs/archive/2026-09/PREREG_hard_locus_bakeoff_2026-09-09.md), development.
 """
@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 
 import figlib
-import _o2
+import _copies
 
 META = {
     "id": "fig5",
@@ -68,7 +68,7 @@ MR_REAL_TABLE = "fig5s_margin_rule_real"
 for _t in (MR_STRATA_TABLE, MR_ACC_TABLE, MR_REAL_TABLE):
     if (figlib.DATA_DIR / f"{_t}.tsv").exists():
         META["tables"].append(_t)
-PROVISIONAL = ("provisional: from the recorded 2026-09-23/24 run (o2sim h16*/g44*, hash-seeded simulation); "
+PROVISIONAL = ("provisional: from the recorded 2026-09-23/24 run (copies_sim h16*/g44*, hash-seeded simulation); "
                "make.py data regenerates with the stable seed and current defaults")
 PROVISIONAL_HARD = ("provisional: our arm is TWO recorded runs, not the current copy_assign: the transcripts are "
                     "ours.gtf (run `ours`, 2026-09-08 21:46, --gtf, no AS-tied gate) and the hard set is "
@@ -160,7 +160,7 @@ def ensure_our_arm(cfg: dict, work: Path, *, force=False) -> dict:
     stamp = d / "ours.cmd"
     gtf, assign, params = Path(f"{out}.gtf"), Path(f"{out}.assignments.tsv"), Path(f"{out}.params.tsv")
     srcs = (bam, copies, copies_fa, binary)
-    if force or not (all(figlib.fresh(p, *srcs) for p in (gtf, assign, params)) and _o2._stamp_ok(stamp, " ".join(cmd))):
+    if force or not (all(figlib.fresh(p, *srcs) for p in (gtf, assign, params)) and _copies._stamp_ok(stamp, " ".join(cmd))):
         # the binary's own defaults only: no RUSTLE_* override from the calling shell leaks into the run
         unset = [x for k in sorted(os.environ) if k.startswith("RUSTLE_") for x in ("-u", k)]
         timer = ["/usr/bin/time", "-f", "TIME elapsed=%e rss_kb=%M"] if os.path.exists("/usr/bin/time") else []
@@ -186,9 +186,9 @@ def ensure_our_arm(cfg: dict, work: Path, *, force=False) -> dict:
 def _calls(gtf: Path, bam: Path, copies: Path, tool: str, fuzz: int, work: Path) -> tuple[Path, Path, Path]:
     out = work / f"{tool}_f{fuzz}"
     calls, tx, log = Path(f"{out}.calls.tsv"), Path(f"{out}.tx.tsv"), work / f"{tool}_f{fuzz}.log"
-    if not (figlib.fresh(calls, gtf, bam, copies, _o2.SCORE) and figlib.fresh(tx, gtf, bam, copies, _o2.SCORE)
-            and figlib.fresh(log, gtf, bam, copies, _o2.SCORE)):
-        figlib.run([sys.executable, str(_o2.SCORE), "bakeoff-calls", str(gtf), str(bam), str(copies), "--label", tool,
+    if not (figlib.fresh(calls, gtf, bam, copies, _copies.SCORE) and figlib.fresh(tx, gtf, bam, copies, _copies.SCORE)
+            and figlib.fresh(log, gtf, bam, copies, _copies.SCORE)):
+        figlib.run([sys.executable, str(_copies.SCORE), "bakeoff-calls", str(gtf), str(bam), str(copies), "--label", tool,
                     "--fuzz", str(fuzz), "--out", str(out), "--tx-out", str(tx)], log=log)
     return calls, tx, log
 
@@ -226,9 +226,9 @@ def _hard_locus(cfg: dict, work: Path, *, recorded: bool, force=False):
     for mset, extra in (("all_molecules", []), ("chain_ge2_molecules", ["--min-mult", "2", "--bam", str(bam)])):
         log = work / f"compare_{mset}.txt"
         srcs = (arm["assign"], *[c.split("=", 1)[1] for c in calls], *[t.split("=", 1)[1] for t in txs[1::2]],
-                _o2.SCORE)
+                _copies.SCORE)
         if not figlib.fresh(log, *srcs):
-            figlib.run([sys.executable, str(_o2.SCORE), "bakeoff-compare", "--assign", str(arm["assign"]), *extra,
+            figlib.run([sys.executable, str(_copies.SCORE), "bakeoff-compare", "--assign", str(arm["assign"]), *extra,
                         *txs, *calls], log=log)
         inputs[f"hard_compare_{mset}"] = log
         rows += [["human_A119b", "human", "npip_chr16"] + r[1:] + [arm["label"]] for r in _parse_compare(log, mset)]
@@ -331,10 +331,10 @@ def _multi_copy_catalog(cat_tsv, cat_fa, out_prefix: Path) -> tuple[Path, Path]:
     n = collections.Counter(l.split("\t", 1)[0] for l in rows)
     keep = [l for l in rows if n[l.split("\t", 1)[0]] >= 2]
     fams = {l.split("\t", 1)[0] for l in keep}
-    recs, order = _o2._fa_records(cat_fa)
+    recs, order = _copies._fa_records(cat_fa)
     out_prefix.parent.mkdir(parents=True, exist_ok=True)
-    _o2._write_if_changed(tsv, header + "".join(keep))
-    _o2._write_if_changed(fa, "".join("".join(recs[k]) for k in order if k[0] in fams))
+    _copies._write_if_changed(tsv, header + "".join(keep))
+    _copies._write_if_changed(fa, "".join("".join(recs[k]) for k in order if k[0] in fams))
     return tsv, fa
 
 
@@ -370,8 +370,8 @@ def _bakeoff_copies(shard_tsv: Path, out_tsv: Path) -> dict:
         g = list(f)
         g[ci] = str(i)
         body.append("\t".join(g) + "\n")
-    _o2._write_if_changed(out_tsv, header + "".join(body))
-    _o2._write_if_changed(Path(f"{out_tsv}.map.tsv"), "copy_idx\tfamily_id\tcatalog_copy_idx\n"
+    _copies._write_if_changed(out_tsv, header + "".join(body))
+    _copies._write_if_changed(Path(f"{out_tsv}.map.tsv"), "copy_idx\tfamily_id\tcatalog_copy_idx\n"
                           + "".join(f"{k}\t{a}\t{b}\n" for k, (a, b) in mapping.items()))
     return mapping
 
@@ -439,7 +439,7 @@ def _tally_shard(sd: Path, tools: list, calls_paths: dict, assign_p: Path, sub_b
     chain_ge2 = the molecule's exact chain (-F 2308, chrom + introns) is carried by >= 2 reads of the subset BAM.
     A molecule's family = the family of its row with primary_local = 1 (its primary overlaps a copy of that family);
     failing that, the family of the last row."""
-    import score as sc   # bench/score.py (on sys.path through _o2)
+    import score as sc   # bench/score.py (on sys.path through _copies)
     import lib
     calls = {t: sc.load_calls(p) for t, p in calls_paths.items()}
     allm = set()
@@ -483,24 +483,24 @@ def _hard_gw_plan(cfg: dict, sid: str):
     import samples
     row = samples.get(cfg, sid)
     bam, fasta = row["bam"], row["fasta"]
-    cat_tsv, cat_fa = _o2.catalog_paths(cfg, sid)
+    cat_tsv, cat_fa = _copies.catalog_paths(cfg, sid)
     d = figlib.work_dir(cfg, "fig5") / "hard_gw" / sid
     d.mkdir(parents=True, exist_ok=True)
     mc_tsv, mc_fa = _multi_copy_catalog(cat_tsv, cat_fa, d / "cat.multi")
-    header = _o2.bam_contigs(bam)
+    header = _copies.bam_contigs(bam)
     lengths = dict(header)
     carrying = {r["chrom"] for r in csv.DictReader(open(mc_tsv), delimiter="\t")}
     contigs = [(c, n) for c, n in header if c in carrying]
-    plan = _o2.plan_shards(bam, mc_tsv, mc_fa, contigs, d / "shards", kind="real",
-                           budget_s=float(cfg.get("o2_shard_budget_s", _o2.SHARD_BUDGET_S)),
+    plan = _copies.plan_shards(bam, mc_tsv, mc_fa, contigs, d / "shards", kind="real",
+                           budget_s=float(cfg.get("copies_shard_budget_s", _copies.SHARD_BUDGET_S)),
                            deadline=time.time() + float(cfg.get("hard_pass_budget_s", "420")),
                            sample_frac=float(cfg["hard_gw_sample_frac"]) if cfg.get("hard_gw_sample_frac") else None)
     return d, mc_tsv, mc_fa, plan, bam, fasta, lengths
 
 
-def ensure_hard_gw(cfg: dict, sid: str, budget: _o2.Budget, *, force=False) -> dict:
+def ensure_hard_gw(cfg: dict, sid: str, budget: _copies.Budget, *, force=False) -> dict:
     """Experiment B on one sample (HEAVY; bounded per call): plan shards of the multi-copy families over the real BAM
-    (_o2.plan_shards kind 'real'; the record pass is cached per contig), then per shard: copy_assign --gtf, a subset
+    (_copies.plan_shards kind 'real'; the record pass is cached per contig), then per shard: copy_assign --gtf, a subset
     BAM (copy spans +/- 100 kb), the lab GTFs split per shard, bakeoff-calls per method, bakeoff-compare (all and
     --min-mult 2) as a cross-check, and the per-family tallies. Returns pooled / per-family / transcript rows."""
     import samples
@@ -517,7 +517,7 @@ def ensure_hard_gw(cfg: dict, sid: str, budget: _o2.Budget, *, force=False) -> d
     for tool, gtf in tools_lab.items():
         key = f"{gtf}|{os.path.getsize(gtf)}|{int(os.path.getmtime(gtf))}|{plan['summary']}"
         name = f"{tool}.gtf"
-        if force or not all(_o2._stamp_ok(Path(sd) / f"{name}.key", key) for sd in shard_spans):
+        if force or not all(_copies._stamp_ok(Path(sd) / f"{name}.key", key) for sd in shard_spans):
             budget.take(f"{sid}: split the {tool} GTF over {len(shard_spans)} shards")
             _split_gtf(gtf, shard_spans, name, key)
     pooled = collections.defaultdict(lambda: [0, collections.Counter()])
@@ -529,12 +529,12 @@ def ensure_hard_gw(cfg: dict, sid: str, budget: _o2.Budget, *, force=False) -> d
         out = sd / "ours"
         cmd = [str(binary), "--bam", bam, "--fasta", fasta, "--regions", s["regions"], "--families", s["tsv"],
                "--copies-fa", s["fa"], *OUR_FLAGS, "--threads", threads, "--out", str(out)]
-        _o2._run_copy_assign(cmd, out, [bam, s["tsv"], s["fa"], s["regions"], binary], budget,
+        _copies._run_copy_assign(cmd, out, [bam, s["tsv"], s["fa"], s["regions"], binary], budget,
                              f"{sid}: copy_assign --gtf shard {s['name']}", force=force)
         sub = sd / "sub.bam"
         bed = sd / "copyregions.bed"
         spans = _merged_spans(s["tsv"], SUBSET_PAD, lengths)
-        _o2._write_if_changed(bed, "".join(f"{c}\t{lo}\t{hi}\n" for c in sorted(spans) for lo, hi in spans[c]))
+        _copies._write_if_changed(bed, "".join(f"{c}\t{lo}\t{hi}\n" for c in sorted(spans) for lo, hi in spans[c]))
         if force or not (figlib.fresh(sub, bam, bed) and Path(f"{sub}.bai").exists()):
             budget.take(f"{sid}: subset BAM of shard {s['name']}")
             figlib.run(f"samtools view -b -M -L {bed} -o {sub}.tmp {bam} && mv {sub}.tmp {sub} && samtools index {sub}",
@@ -552,8 +552,8 @@ def ensure_hard_gw(cfg: dict, sid: str, budget: _o2.Budget, *, force=False) -> d
         # cross-check against bakeoff-compare on this shard (n exact, fraction to its printed 3 decimals)
         for mset, extra in (("all_molecules", []), ("chain_ge2_molecules", ["--min-mult", "2", "--bam", str(sub)])):
             log = sd / f"compare_{mset}.txt"
-            if not figlib.fresh(log, Path(f"{out}.assignments.tsv"), *calls.values(), _o2.SCORE):
-                figlib.run([sys.executable, str(_o2.SCORE), "bakeoff-compare", "--assign",
+            if not figlib.fresh(log, Path(f"{out}.assignments.tsv"), *calls.values(), _copies.SCORE):
+                figlib.run([sys.executable, str(_copies.SCORE), "bakeoff-compare", "--assign",
                             str(out) + ".assignments.tsv", *extra, *txs, *[f"{t}={calls[t]}" for t in tools]], log=log)
             for r in _parse_compare(log, mset):
                 key = (mset, "contested" if r[2] == "contested" else r[2])
@@ -568,7 +568,7 @@ def ensure_hard_gw(cfg: dict, sid: str, budget: _o2.Budget, *, force=False) -> d
             pooled[key][1].update(k)
         for f, c in fam_sh.items():
             for t in tools:
-                fam_rows.append([sid, _o2.species_of(cfg, sid), f, n_copies.get(f, 0), c["n_hard"], c["n_contested"],
+                fam_rows.append([sid, _copies.species_of(cfg, sid), f, n_copies.get(f, 0), c["n_hard"], c["n_contested"],
                                  t, c[f"{t}_hard"], c[f"{t}_contested"]])
         for t in tools:
             tot, inc, multi = _parse_calls_log(logs[t])
@@ -586,13 +586,13 @@ def ensure_hard_gw(cfg: dict, sid: str, budget: _o2.Budget, *, force=False) -> d
     hard_rows = []
     for (mset, stratum), (n, k) in sorted(pooled.items()):
         for t in tools:
-            hard_rows.append([sid, _o2.species_of(cfg, sid), "genome", mset, stratum, n, t,
+            hard_rows.append([sid, _copies.species_of(cfg, sid), "genome", mset, stratum, n, t,
                               k[t] / n if n else float("nan"), label])
     tx_rows = []
     for t in tools:
         a = tx_acc[t]
         inc = len(a["in_copy"])
-        tx_rows.append([sid, _o2.species_of(cfg, sid), "genome", t, TOOL_FUZZ[t], None, inc, a["multi"], len(a["any"]),
+        tx_rows.append([sid, _copies.species_of(cfg, sid), "genome", t, TOOL_FUZZ[t], None, inc, a["multi"], len(a["any"]),
                         len(a["hard"]), len(a["any"]) / inc if inc else None, len(a["hard"]) / inc if inc else None,
                         label if t == "rustle" else "recorded (lab)"])
     if plan.get("sampled"):
@@ -606,7 +606,7 @@ def ensure_hard_gw(cfg: dict, sid: str, budget: _o2.Budget, *, force=False) -> d
 MR_REAL_HEADER = ["sample", "species", "identity_band", "threshold", "stratum", "n_reads", "n_mapq0", "n_margin0"]
 
 
-def ensure_margin_real(cfg: dict, sid: str, budget: _o2.Budget, *, force=False) -> dict:
+def ensure_margin_real(cfg: dict, sid: str, budget: _copies.Budget, *, force=False) -> dict:
     """Experiment C on real reads (Amendment 2, C.3; HEAVY, bounded per call): on experiment B's shards, one
     `copy_assign --union-certificate` run per shard (current defaults, RUSTLE_* unset), then `score.py eichler --real`
     over the reads whose primary alignment overlaps a copy of the shards' families: the margin rule from the sample's
@@ -622,7 +622,7 @@ def ensure_margin_real(cfg: dict, sid: str, budget: _o2.Budget, *, force=False) 
         out = sd / "u2"
         cmd = [str(binary), "--bam", bam, "--fasta", fasta, "--regions", s["regions"], "--families", s["tsv"],
                "--copies-fa", s["fa"], "--union-certificate", "--threads", threads, "--out", str(out)]
-        _o2._run_copy_assign(cmd, out, [bam, s["tsv"], s["fa"], s["regions"], binary], budget,
+        _copies._run_copy_assign(cmd, out, [bam, s["tsv"], s["fa"], s["regions"], binary], budget,
                              f"{sid}: copy_assign --union-certificate shard {s['name']}", force=force)
         prefixes.append(str(out))
     md = d / "margin_rule"
@@ -635,20 +635,20 @@ def ensure_margin_real(cfg: dict, sid: str, budget: _o2.Budget, *, force=False) 
             h = fh.readline()
             header = header or h
             body += [l for l in fh if l.strip()]
-    _o2._write_if_changed(cat, header + "".join(body))
+    _copies._write_if_changed(cat, header + "".join(body))
     molecules = samples.product(cfg, sid, "assemble", "molecules")
     if not molecules.exists():
         raise SystemExit(f"[fig5] {sid}: no as_table ({molecules}); run `make.py runs --sample {sid} --stage assemble`")
     per, log = md / "per_read.tsv", md / "eichler_real.txt"
-    srcs = [cat, molecules, bam, _o2.SCORE, *[f"{p}.assignments.tsv" for p in prefixes]]
+    srcs = [cat, molecules, bam, _copies.SCORE, *[f"{p}.assignments.tsv" for p in prefixes]]
     if force or not (figlib.fresh(per, *srcs) and figlib.fresh(log, *srcs)):
         budget.take(f"{sid}: margin-rule pass (BAM over the copies + as_table)")
-        rc = figlib.run([sys.executable, str(_o2.SCORE), "eichler", "--real", "--bam", bam, "--catalog", str(cat),
+        rc = figlib.run([sys.executable, str(_copies.SCORE), "eichler", "--real", "--bam", bam, "--catalog", str(cat),
                          "--as-table", str(molecules), "--union", *prefixes, "--cache", str(md / "cache"),
                          "--budget-s", str(cfg.get("margin_real_budget_s", "420")), "--per-read", str(per)],
                         log=log, check=False)
         if rc == 75:
-            raise _o2.Pending(f"{sid}: the margin-rule pass over the BAM has contigs left ({md / 'cache'})")
+            raise _copies.Pending(f"{sid}: the margin-rule pass over the BAM has contigs left ({md / 'cache'})")
         if rc != 0:
             raise RuntimeError(f"score.py eichler --real failed ({rc}); see {log}")
     notes = [f"{sid}: {plan['summary']}; union test = {len(prefixes)} copy_assign --union-certificate runs, one per "
@@ -665,8 +665,8 @@ def margin_rule_real_rows(per_read, sid: str, species: str) -> list[list]:
     c = collections.defaultdict(lambda: [0, 0, 0])
     with open(per_read) as fh:
         for r in csv.DictReader(fh, delimiter="\t"):
-            b = figlib.identity_band(_o2.fnum(r["identity"])) or "unknown"
-            for T in _o2.MR_THRESHOLDS:
+            b = figlib.identity_band(_copies.fnum(r["identity"])) or "unknown"
+            for T in _copies.MR_THRESHOLDS:
                 s = sc.mr_stratum(r, T, "u")
                 for bb in ("all", b):
                     x = c[(bb, T, s)]
@@ -677,7 +677,7 @@ def margin_rule_real_rows(per_read, sid: str, species: str) -> list[list]:
     for b in ["all"] + figlib.IDENTITY_BANDS + ["unknown"]:
         if not any(k[0] == b for k in c):
             continue
-        for T in _o2.MR_THRESHOLDS:
+        for T in _copies.MR_THRESHOLDS:
             for s in sc.MR_STRATA:
                 n, z, m0 = c.get((b, T, s), [0, 0, 0])
                 out.append([sid, species, b, T, s, n, z, m0])
@@ -702,10 +702,10 @@ MR_NOTES = [
     "rule discards, Rustle keeps the aligner's primary (MAPQ > 0); rustle_test = the margin rule discards, the "
     "copy-assignment test assigns (MAPQ 0); neither; n_margin0 = reads whose best and second AS are equal",
     "fraction_assigned = assigned / all simulated reads of the row (identity_band 'all' = every band); fraction_correct = "
-    "correct / assigned; acc_lo / acc_hi / acc_ci = _o2.copy_level_ci (resampling source copies); rustle_only_* rows: "
+    "correct / assigned; acc_lo / acc_hi / acc_ci = _copies.copy_level_ci (resampling source copies); rustle_only_* rows: "
     "the reads of that stratum (fraction_assigned = their share of the row's reads); every MAPQ-0 verdict and every "
     "aligner placement was checked read by read against Figs 4-5's own records (score.py reads --per-read, "
-    "_o2.per_read)",
+    "_copies.per_read)",
 ]
 MR_REAL_NOTES = [
     "real reads (no truth: agreement and coverage, not correctness): the reads whose primary alignment (-F 2308) "
@@ -719,28 +719,28 @@ MR_REAL_NOTES = [
 
 
 def build_margin_rule_sim(collected: list, data_dir: Path) -> tuple:
-    """fig5s_margin_rule_sim + fig5s_margin_rule_accuracy from _o2.collect()'s runs (light: one score.py eichler --sim
+    """fig5s_margin_rule_sim + fig5s_margin_rule_accuracy from _copies.collect()'s runs (light: one score.py eichler --sim
     pass over each sample's sim.bam, cached)."""
     srows, arows, notes, inputs = [], [], [], {}
     for runs, logs, reads in collected:
         sid = runs["sample"]
-        per, log = _o2.margin_rule_per_read(runs, Path(logs["o2"]).parent)
-        rows = _o2.margin_rule_join(per, reads)
-        s, a = _o2.margin_rule_tables(rows, sid, runs["species"], runs["catalog_scope"])
+        per, log = _copies.margin_rule_per_read(runs, Path(logs["copies"]).parent)
+        rows = _copies.margin_rule_join(per, reads)
+        s, a = _copies.margin_rule_tables(rows, sid, runs["species"], runs["catalog_scope"])
         srows += s
         arows += a
-        notes += _o2.margin_rule_notes(sid, rows)
+        notes += _copies.margin_rule_notes(sid, rows)
         notes += [f"{sid}: {runs['source']}"] + [f"{sid}: {n}" for n in runs.get("notes", [])]
-        notes.append(f"{sid}: per-read join checked against _o2.per_read and score.py reads --per-read "
+        notes.append(f"{sid}: per-read join checked against _copies.per_read and score.py reads --per-read "
                      f"({len(rows)} simulated reads, {sum(r['mapq'] == '0' for r in rows)} with MAPQ 0)")
         inputs.update({f"{sid}_sim_bam": f"{runs['sim']}.bam", f"{sid}_catalog": runs["catalog"],
-                       f"{sid}_assignments_default": f"{runs['o2']}.assignments.tsv",
+                       f"{sid}_assignments_default": f"{runs['copies']}.assignments.tsv",
                        f"{sid}_assignments_union": f"{runs['u2']}.assignments.tsv", f"{sid}_margin_rule": per,
                        f"{sid}_margin_rule_log": log})
     gen = "figures/fig_assign_accuracy.py build_margin_rule_sim()"
-    p1 = figlib.write_table(MR_STRATA_TABLE, _o2.MR_STRATA_HEADER, srows, generator=gen, inputs=inputs,
+    p1 = figlib.write_table(MR_STRATA_TABLE, _copies.MR_STRATA_HEADER, srows, generator=gen, inputs=inputs,
                             notes=MR_NOTES + notes, data_dir=data_dir)
-    p2 = figlib.write_table(MR_ACC_TABLE, _o2.MR_ACC_HEADER, arows, generator=gen, inputs=inputs,
+    p2 = figlib.write_table(MR_ACC_TABLE, _copies.MR_ACC_HEADER, arows, generator=gen, inputs=inputs,
                             notes=MR_NOTES + notes, data_dir=data_dir)
     return p1, p2
 
@@ -760,15 +760,15 @@ def margin_rule_cli(argv=None):
         k, _, v = kv.partition("=")
         cfg[k] = v
     collected = []
-    for sid in _o2.sample_ids(cfg):
+    for sid in _copies.sample_ids(cfg):
         try:
-            runs = _o2.runs_as_built(cfg, sid)
+            runs = _copies.runs_as_built(cfg, sid)
         except SystemExit as e:
             print(f"[fig5s] {sid}: skipped ({e})", file=sys.stderr)
             continue
-        log_dir = figlib.work_dir(cfg, "o2sim") / (runs["species"] if _o2.o2_scope(cfg) == "dev" else sid) / "score"
-        logs = _o2.score_logs(runs, log_dir)
-        collected.append((runs, logs, _o2.per_read(runs, logs)))
+        log_dir = figlib.work_dir(cfg, "copies_sim") / (runs["species"] if _copies.copies_scope(cfg) == "dev" else sid) / "score"
+        logs = _copies.score_logs(runs, log_dir)
+        collected.append((runs, logs, _copies.per_read(runs, logs)))
     for p in build_margin_rule_sim(collected, Path(a.data)):
         print(p)
 
@@ -786,46 +786,46 @@ BANDS_NOTES = [
     "assigned = correct / (correct + wrong + conflict); abstain = a result with no copy assigned; not_scored = no "
     "result (or, for the aligner, a primary outside every catalog copy); verdicts from score.py reads --per-read",
     f"acc_lo / acc_hi: 95% interval with the SOURCE COPY as the unit (reads from one copy are not independent): "
-    f"none when fewer than {_o2.MIN_CI_COPIES} copies are assigned (acc_ci too_few_copies); else a bootstrap resampling "
-    f"source copies ({_o2.BOOT_B} resamples, seed {_o2.BOOT_SEED}, percentile), or, when every copy has the same ratio "
+    f"none when fewer than {_copies.MIN_CI_COPIES} copies are assigned (acc_ci too_few_copies); else a bootstrap resampling "
+    f"source copies ({_copies.BOOT_B} resamples, seed {_copies.BOOT_SEED}, percentile), or, when every copy has the same ratio "
     f"(e.g. every assigned read correct) and the bootstrap is degenerate, the Wilson interval at the pooled ratio "
     f"with the n_copies_assigned copies as the sample size (acc_ci says which); n_copies = distinct source copies of "
     f"the band's MAPQ-0 reads",
     "n_family_psv (family_certificate rows only) = MAPQ-0 reads whose source family's result has >= 1 decisive site "
     "(a PSV or splice junction covered by the read at which the candidate copies differ; score.py reads --per-read "
     "own_n_decisive >= 1); n_nm_twin (union_certificate rows only) = MAPQ-0 reads with an NM-identical twin "
-    "(_o2.twin_state nm_twin: an alignment not overlapping the source copy with the best alignment score and the "
+    "(_copies.twin_state nm_twin: an alignment not overlapping the source copy with the best alignment score and the "
     "source-copy alignment's NM)",
 ]
 
 
 def build(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False):
     """Regenerate the tables. Default (make.py data fig5): the simulation and both copy_assign runs of every sample
-    (_o2.collect, HEAVY unless cached; bounded per call), the NPIP hard-locus arm rebuilt in one current copy_assign
+    (_copies.collect, HEAVY unless cached; bounded per call), the NPIP hard-locus arm rebuilt in one current copy_assign
     run (ensure_our_arm), and — genome scope — experiment B on the samples with lab baselines (ensure_hard_gw,
     HEAVY, bounded per call; cfg `fig5c_samples` narrows it, `none` skips it). Re-run until it completes.
 
-    recorded=True tabulates the recorded runs instead (development / provisional tables): cfg['o2sim_dir'] for
+    recorded=True tabulates the recorded runs instead (development / provisional tables): cfg['copies_sim_dir'] for
     a/b, and the recorded 2026-09-08/09 products in cfg['hard_locus_dir'] for c."""
-    budget = _o2.budget_from(cfg)
+    budget = _copies.budget_from(cfg)
     rows, notes, inputs = [], [], {}
-    collected = _o2.collect(cfg, force=force, recorded=recorded, budget=budget)
+    collected = _copies.collect(cfg, force=force, recorded=recorded, budget=budget)
     for runs, logs, reads in collected:
         sid = runs["sample"]
-        notes += _o2.run_notes(runs, reads, logs)
-        rows += _o2.band_rows(reads, runs["catalog_scope"])
+        notes += _copies.run_notes(runs, reads, logs)
+        rows += _copies.band_rows(reads, runs["catalog_scope"])
         inputs.update({f"{sid}_sim_bam": f"{runs['sim']}.bam", f"{sid}_catalog": runs["catalog"],
-                       f"{sid}_assignments_default": f"{runs['o2']}.assignments.tsv",
+                       f"{sid}_assignments_default": f"{runs['copies']}.assignments.tsv",
                        f"{sid}_assignments_union": f"{runs['u2']}.assignments.tsv",
-                       f"{sid}_score_reads_o2": logs["o2"], f"{sid}_score_reads_u2": logs["u2"],
-                       f"{sid}_per_read_o2": logs["o2_per_read"], f"{sid}_per_read_u2": logs["u2_per_read"]})
+                       f"{sid}_score_reads_copies": logs["copies"], f"{sid}_score_reads_u2": logs["u2"],
+                       f"{sid}_per_read_copies": logs["copies_per_read"], f"{sid}_per_read_u2": logs["u2_per_read"]})
     notes += BANDS_NOTES
     if recorded:
         notes.insert(0, PROVISIONAL)
     hrows, txrows, hinputs, hnotes, txnotes = _hard_locus(cfg, figlib.work_dir(cfg, "fig5") / "hard_locus",
                                                           recorded=recorded, force=force)
     fam_rows = None
-    gw = [] if recorded or _o2.o2_scope(cfg) == "dev" else [
+    gw = [] if recorded or _copies.copies_scope(cfg) == "dev" else [
         x.strip() for x in cfg.get("fig5c_samples", ",".join(HARD_GW_SAMPLES)).split(",") if x.strip() not in ("", "none")]
     mr_real, mr_notes, mr_inputs = [], [], {}
     if gw:
@@ -836,7 +836,7 @@ def build(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False
                 # Fig. 5s real reads (experiment C): the union test on the same shards (cfg margin_rule_real=0 skips)
                 m = (ensure_margin_real(cfg, sid, budget, force=force)
                      if cfg.get("margin_rule_real", "1") != "0" else None)
-            except _o2.Pending as e:
+            except _copies.Pending as e:
                 raise SystemExit(f"[fig5] not finished — {e}. Re-run the same command (under flock) to continue.")
             hrows += r["hard"]
             txrows += r["tx"]
@@ -844,7 +844,7 @@ def build(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False
             hnotes += r["notes"]
             hinputs.update(r["inputs"])
             if m:
-                mr_real += margin_rule_real_rows(m["per_read"], sid, _o2.species_of(cfg, sid))
+                mr_real += margin_rule_real_rows(m["per_read"], sid, _copies.species_of(cfg, sid))
                 mr_notes += m["notes"]
                 mr_inputs.update(m["inputs"], **{f"{sid}_margin_rule_real": m["per_read"],
                                                  f"{sid}_margin_rule_real_log": m["log"]})
@@ -854,7 +854,7 @@ def build(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False
                       "on a per-shard subset BAM (copy spans +/- 100 kb) with copy ids renumbered across families; "
                       "fractions pooled over every hard molecule, cross-checked shard by shard against "
                       "bakeoff-compare")
-    p1 = figlib.write_table(BANDS_TABLE, _o2.BAND_HEADER, rows, generator="figures/fig_assign_accuracy.py build()",
+    p1 = figlib.write_table(BANDS_TABLE, _copies.BAND_HEADER, rows, generator="figures/fig_assign_accuracy.py build()",
                             inputs=inputs, notes=notes, data_dir=data_dir)
     p2 = figlib.write_table(HARD_TABLE, ["sample", "species", "scope", "molecule_set", "stratum", "n_molecules",
                                          "tool", "fraction_carried", "rustle_arm"], hrows,

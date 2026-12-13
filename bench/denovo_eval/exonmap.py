@@ -247,7 +247,7 @@ def gfa_lines(fam, rows, strand):
         p = [c for _, c in sorted(walk[k], reverse=strand[k] == '-')]
         links.update(zip(p, p[1:]))
         paths.append(f"P\t{k}\t{','.join(c + '+' for c in p)}\t*")
-    head = ['H\tVN:Z:1.0', f'# graph view of O1 family {fam}, built by exonmap.py from the families stage output; not used to define families']
+    head = ['H\tVN:Z:1.0', f'# graph view of families family {fam}, built by exonmap.py from the families stage output; not used to define families']
     return head + segs + [f'L\t{a}\t+\t{b}\t+\t0M' for a, b in sorted(links)] + paths, cols
 
 

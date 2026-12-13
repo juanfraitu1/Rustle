@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A provenance verdict per locus from the reads that distinguish two copies (register 1904; O2 extension).
+"""A provenance verdict per locus from the reads that distinguish two copies (register 1904; copies extension).
 
     copy_verdicts.py ASSEMBLY.gtf BAM OUT_PREFIX [--own 2] [--decisive 3] [--drop] [--threads N]
 

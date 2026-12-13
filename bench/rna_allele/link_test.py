@@ -24,7 +24,7 @@ import subprocess
 
 import pysam
 
-SRC = "/home/juanfra/winloci_scratch/o3_collapse/method/intervals/data/intervals.tsv"
+SRC = "/home/juanfra/winloci_scratch/missing_collapse/method/intervals/data/intervals.tsv"
 PRI = "/mnt/linuxdisk/home/juanfraitu/_from_wsl/winloci_scratch/GGO.fasta"
 BAM = "/mnt/linuxdisk/home/juanfraitu/fibroblasts/GCA_029281585.2_flnc_mm.bam"
 DELTA = 0.00958

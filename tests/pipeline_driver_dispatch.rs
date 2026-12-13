@@ -17,7 +17,7 @@ use std::process::Command;
 fn driver() -> String {
     format!("{}/tools/rustle_pipeline.sh", std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()))
 }
-const STAGES: [&str; 8] = ["assemble", "families", "candidates", "catalog", "assign", "o2", "flag", "merged"];
+const STAGES: [&str; 8] = ["assemble", "families", "candidates", "catalog", "assign", "copies", "flag", "merged"];
 
 /// The driver's final dispatch: from the last line that starts `case "$STAGE" in` to the next line that is `esac`.
 fn dispatch_block() -> String {
@@ -104,7 +104,7 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
 /// Audit round 52 (2026-11-11): assign's skip lists (RUSTLE_EXCLUDE_BED, RUSTLE_ANNOTATED_ONLY) are built by a Python
 /// helper. Without python3 `all` used to run assemble and families (13 min on A119b) and then stop in assign with a bare
 /// exit 2. It now refuses at the start and names what is missing; without a skip list python3 is not needed at all.
-// 2026-12-06: earlyends, capstarts and oneread start in the background once assemble is done (beside families and o2), so
+// 2026-12-06: earlyends, capstarts and oneread start in the background once assemble is done (beside families and copies), so
 // their place among the later stages is not fixed: each runs once, in that order, after assemble; the other stages keep theirs.
 // The main stages are returned with "oneread" put back at the end, where the assertions written before the change expect it.
 fn split_side(ran: &[String]) -> (Vec<String>, bool) {
@@ -136,19 +136,19 @@ fn all_refuses_at_the_start_when_a_skip_list_needs_a_python_that_is_not_there() 
 }
 
 #[test]
-fn all_runs_assemble_families_o2_flag_and_neither_catalog_nor_candidates() {
+fn all_runs_assemble_families_copies_flag_and_neither_catalog_nor_candidates() {
     let (ran, code) = dispatch("all_default", "all", false, false);
     assert_eq!(code, 0);
     // round 55: flag (scan, align, verdict) runs in the background from the end of assemble, as `flag_bg`
-    // register 1903 (2026-11-22): the O2 stage of `all` is the family report `o2`; `assign` is the legacy O2
-    assert_eq!(ran, ["assemble", "families", "o2"]);
+    // register 1903 (2026-11-22): the copies stage of `all` is the family report `copies`; `assign` is the legacy copies
+    assert_eq!(ran, ["assemble", "families", "copies"]);
 }
 
 /// Register 1903: the legacy `assign` is in no plan of `all`; no environment switch brings it back.
 #[test]
 fn all_never_runs_the_legacy_assign_stage() {
-    let (ran, code, _) = dispatch_env("all_o2_legacy", "all", false, false, &[("RUSTLE_O2_LEGACY", "1")]);
-    assert_eq!((ran, code), (vec!["assemble".to_string(), "families".into(), "o2".into()], 0));
+    let (ran, code, _) = dispatch_env("all_copies_legacy", "all", false, false, &[("RUSTLE_COPIES_LEGACY", "1")]);
+    assert_eq!((ran, code), (vec!["assemble".to_string(), "families".into(), "copies".into()], 0));
 }
 
 #[test]
@@ -171,17 +171,17 @@ fn all_runs_the_flag_scan_once_in_the_background_after_assemble() {
 }
 
 #[test]
-fn all_with_candidates_runs_the_candidates_stage_between_families_and_o2() {
+fn all_with_candidates_runs_the_candidates_stage_between_families_and_copies() {
     let (ran, code) = dispatch("all_candidates", "all", false, true);
     assert_eq!(code, 0);
-    assert_eq!(ran, ["assemble", "families", "candidates", "o2", "flag"]);
+    assert_eq!(ran, ["assemble", "families", "candidates", "copies", "flag"]);
 }
 
 #[test]
-fn all_with_legacy_catalog_runs_the_catalog_stage_between_families_and_o2() {
+fn all_with_legacy_catalog_runs_the_catalog_stage_between_families_and_copies() {
     let (ran, code) = dispatch("all_legacy", "all", true, false);
     assert_eq!(code, 0);
-    assert_eq!(ran, ["assemble", "families", "catalog", "o2"]);
+    assert_eq!(ran, ["assemble", "families", "catalog", "copies"]);
 }
 
 #[test]
@@ -216,9 +216,9 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
         &stub_driver,
         "echo \"$1\" >> \"$LOG\"\n\
          [ \"${FAIL_STAGE:-}\" = \"$1\" ] && exit 3\n\
-         case \"$1\" in assemble) p=gtf;; earlyends) p=earlyends.gtf;; capstarts) p=capstarts.gtf;; oneread) p=oneread.ranked.gtf;; families) p=fam.copies.tsv;; assign) p=assign.assignments.tsv;; o2) p=o2.families.tsv;; flag|flag_bg) p=flag.missing_copy.tsv;; esac\n\
+         case \"$1\" in assemble) p=gtf;; earlyends) p=earlyends.gtf;; capstarts) p=capstarts.gtf;; oneread) p=oneread.ranked.gtf;; families) p=fam.copies.tsv;; assign) p=assign.assignments.tsv;; copies) p=copies.families.tsv;; flag|flag_bg) p=flag.missing_copy.tsv;; esac\n\
          echo x > \"$OUT.$p\"\n\
-         if [ \"$1\" = o2 ]; then if [ \"${FAIL_STAGE:-}\" = o2:degraded ]; then rm -f \"$OUT.o2.gtf\"; else echo x > \"$OUT.o2.gtf\"; fi; fi\n",
+         if [ \"$1\" = copies ]; then if [ \"${FAIL_STAGE:-}\" = copies:degraded ]; then rm -f \"$OUT.copies.gtf\"; else echo x > \"$OUT.copies.gtf\"; fi; fi\n",
     )
     .unwrap();
     let script = format!(
@@ -248,29 +248,29 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
         (ran, o.status.code().unwrap_or(-1))
     };
     let (ran, code) = run("a", ""); let (main, side_ok) = split_side(&ran);
-    assert_eq!((main, code), (vec!["assemble".to_string(), "families".into(), "o2".into(), "oneread".into()], 0), "flag ran in the background; the one-read tiers (default side product, rows 1766 / 1806) are written last");
+    assert_eq!((main, code), (vec!["assemble".to_string(), "families".into(), "copies".into(), "oneread".into()], 0), "flag ran in the background; the one-read tiers (default side product, rows 1766 / 1806) are written last");
     assert!(side_ok, "the early-end and cap-start assemblies (rows 1717-1722) run once, after assemble and before oneread: {ran:?}");
     assert_eq!(run("a", ""), (vec![], 0), "nothing changed: every stage is skipped");
     // a direct `families` call rewrote its product after the recorded run: its time record is older than the product
     let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
     std::fs::File::options().write(true).open(format!("{}.families.time", out.display())).unwrap().set_modified(earlier).unwrap();
-    assert_eq!(run("a", ""), (vec!["families".into(), "o2".into(), "flag".into()], 0));
-    // new settings, o2 fails: then the same settings again resume AT o2
-    let (ran, code) = run("b", "o2");   // the background side products may have started before o2 failed
+    assert_eq!(run("a", ""), (vec!["families".into(), "copies".into(), "flag".into()], 0));
+    // new settings, copies fails: then the same settings again resume AT copies
+    let (ran, code) = run("b", "copies");   // the background side products may have started before copies failed
     let main: Vec<String> = ran.into_iter().filter(|l| !["earlyends", "capstarts", "oneread"].contains(&l.as_str())).collect();
-    assert_eq!((main, code), (vec!["assemble".to_string(), "families".into(), "o2".into()], 3));
+    assert_eq!((main, code), (vec!["assemble".to_string(), "families".into(), "copies".into()], 3));
     // the early-end assembly of the first run is older than the assembly just rewritten (set by hand: the runs here share a second)
     for side in ["earlyends", "capstarts", "oneread.ranked"] {
         std::fs::File::options().write(true).open(format!("{}.{side}.gtf", out.display())).unwrap().set_modified(earlier).unwrap();
     }
     let (ran, code) = run("b", ""); let (main, side_ok) = split_side(&ran);
-    assert_eq!((main, code), (vec!["o2".to_string(), "flag".into(), "oneread".into()], 0), "assemble and families are not redone; the side assemblies follow the new assembly");
+    assert_eq!((main, code), (vec!["copies".to_string(), "flag".into(), "oneread".into()], 0), "assemble and families are not redone; the side assemblies follow the new assembly");
     assert!(side_ok, "{ran:?}");
-    // audit 2026-12-03: o2 ended on its fallback (exit 0, the report written, no PREFIX.o2.gtf): it is not recorded as done
-    let (_, code) = run("c", "o2:degraded");
+    // audit 2026-12-03: copies ended on its fallback (exit 0, the report written, no PREFIX.copies.gtf): it is not recorded as done
+    let (_, code) = run("c", "copies:degraded");
     assert_eq!(code, 0);
     let (ran, code) = run("c", "");
-    assert_eq!((ran.first().map(String::as_str), code), (Some("o2"), 0), "o2 runs again: {ran:?}");
+    assert_eq!((ran.first().map(String::as_str), code), (Some("copies"), 0), "copies runs again: {ran:?}");
     assert_eq!(run("c", "").0, Vec::<String>::new(), "and is skipped once it has its product");
 }
 
@@ -287,7 +287,7 @@ fn a_failed_stage_stops_the_background_flag_scan() {
         &stub_driver,
         "echo \"$1\" >> \"$LOG\"\n\
          [ \"$1\" = flag_bg ] && { ( ( sleep 3; echo grand_end >> \"$LOG\" ) & wait ); sleep 3; echo scan_end >> \"$LOG\"; }\n\
-         [ \"$1\" = o2 ] && exit 3\n\
+         [ \"$1\" = copies ] && exit 3\n\
          exit 0\n",
     )
     .unwrap();
@@ -304,7 +304,7 @@ fn a_failed_stage_stops_the_background_flag_scan() {
         out = dir.join("run").display()
     );
     let o = Command::new("bash").arg("-c").arg(&script).arg(&stub_driver).arg(&log).output().expect("bash failed to spawn");
-    assert_eq!(o.status.code(), Some(3), "o2's exit status");
+    assert_eq!(o.status.code(), Some(3), "copies's exit status");
     std::thread::sleep(std::time::Duration::from_secs(5));
     let ran = std::fs::read_to_string(&log).unwrap();
     assert!(ran.lines().any(|l| l == "flag_bg"), "the scan started: {ran}");
@@ -325,9 +325,9 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
     std::fs::write(
         &stub_driver,
         "echo \"$1\" >> \"$LOG\"\n\
-         case \"$1\" in assemble) p=gtf;; earlyends) p=earlyends.gtf;; capstarts) p=capstarts.gtf;; oneread) p=oneread.ranked.gtf;; guided) p=guided.gtf;; families) p=fam.copies.tsv;; assign) p=assign.assignments.tsv;; o2) p=o2.families.tsv;; flag|flag_bg) p=flag.missing_copy.tsv;; esac\n\
+         case \"$1\" in assemble) p=gtf;; earlyends) p=earlyends.gtf;; capstarts) p=capstarts.gtf;; oneread) p=oneread.ranked.gtf;; guided) p=guided.gtf;; families) p=fam.copies.tsv;; assign) p=assign.assignments.tsv;; copies) p=copies.families.tsv;; flag|flag_bg) p=flag.missing_copy.tsv;; esac\n\
          echo x > \"$OUT.$p\"\n\
-         if [ \"$1\" = o2 ]; then if [ \"${FAIL_STAGE:-}\" = o2:degraded ]; then rm -f \"$OUT.o2.gtf\"; else echo x > \"$OUT.o2.gtf\"; fi; fi\n",
+         if [ \"$1\" = copies ]; then if [ \"${FAIL_STAGE:-}\" = copies:degraded ]; then rm -f \"$OUT.copies.gtf\"; else echo x > \"$OUT.copies.gtf\"; fi; fi\n",
     )
     .unwrap();
     let script = format!(
@@ -349,7 +349,7 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
         let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg").map(String::from).collect();
         (ran, o.status.code().unwrap_or(-1))
     };
-    let all: Vec<String> = ["assemble", "guided", "families", "o2", "oneread"].iter().map(|s| s.to_string()).collect();
+    let all: Vec<String> = ["assemble", "guided", "families", "copies", "oneread"].iter().map(|s| s.to_string()).collect();
     let (ran, code) = run(); let (main, side_ok) = split_side(&ran);
     assert_eq!((main, code), (all, 0)); assert!(side_ok, "{ran:?}");
     assert_eq!(run(), (vec![], 0), "nothing changed: the guided assembly is not rewritten");
@@ -1093,7 +1093,7 @@ fn settings_without_a_rustle_name_rerun_what_they_change() {
     std::fs::File::options().write(true).open(dir.join("g.fa.protein_repeats.bed")).unwrap().set_modified(earlier).unwrap();
     assert_eq!(run(&[("HAP_MIN_READS", "9")]), ["proteins"], "the repeat file changed");
     assert_eq!(run(&[("HAP_MIN_READS", "9"), ("PF_MAX", "5")]), ["proteins"], "a PF_ setting");
-    // the stage record of `all` holds the PSV_ settings (they were outside it: a new PSV_MINLACK replayed the old o2 products)
+    // the stage record of `all` holds the PSV_ settings (they were outside it: a new PSV_MINLACK replayed the old copies products)
     let rec = text.lines().find(|l| l.trim_start().starts_with("env | grep -E")).expect("the stage record lists the environment").to_string();
     let o = Command::new("bash").arg("-c").arg(&rec).env("PSV_MINLACK", "30").output().unwrap();
     assert!(String::from_utf8_lossy(&o.stdout).lines().any(|l| l == "PSV_MINLACK=30"), "{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));

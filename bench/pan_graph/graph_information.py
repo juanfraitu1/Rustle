@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What a seqwish family graph keeps of its inputs (2026-12-09, advisor: "the graph loses information").
+"""What a seqwish family graph keeps of its inputs (2026-12-09, reviewer: "the graph loses information").
 
     graph_information.py GRAPH_DIR [GRAPH_DIR...]     (each holds loci.fa, loci.paf, graph.gfa of gene_graph.build)
     graph_information.py --selftest

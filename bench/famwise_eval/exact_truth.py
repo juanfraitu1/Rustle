@@ -1,5 +1,5 @@
 """PREREG r1797 / r1798 (docs/PREREG_famwise_sim_2026-11-18.md): the exact read-origin truth of simulated reads, in the
-reads.tsv format of bench/o2_truth/neutral_truth.py, so records.load_truth and origin_bam.py read it unchanged.
+reads.tsv format of bench/copies_truth/neutral_truth.py, so records.load_truth and origin_bam.py read it unchanged.
 
   exact_truth.py BAM OUT.tsv --origins ORIGIN.tsv [--null] [--cf CF_READS.tsv]
   exact_truth.py BAM OUT.tsv --gtf TRUTH.gtf [--name-re REGEX] [--null] [--cf CF_READS.tsv]
@@ -20,7 +20,7 @@ Known limit: loci_of lets a locus grow over a later one; records.locus_index the
 and origin_bam.py calls such a decidable read no_home (primary only): 93 of 42,137 on the fly near-tied reads."""
 import argparse, collections, csv, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "o2_truth")]
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "copies_truth")]
 import neutral_truth as NT
 import records as R
 

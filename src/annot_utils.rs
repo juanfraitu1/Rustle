@@ -1,7 +1,7 @@
 //! Rust versions of Python tools, output byte for byte the scripts' (the scripts stay as the readable reference):
 //!   annot_utils gtf-names ANNOT.gff3|gtf[.gz] IN.gtf OUT.gtf                 = tools/gtf_names.py
-//!   annot_utils merged-names O2.gtf ANNOTATION OUT.locus_names.tsv           = tools/merged_counts.py names
-//!   annot_utils merged-table O2.gtf TIES.tsv.gz READ_CLASS.tsv.gz OUT.tsv [ANNOTATION]   = tools/merged_counts.py table
+//!   annot_utils merged-names copies.gtf ANNOTATION OUT.locus_names.tsv           = tools/merged_counts.py names
+//!   annot_utils merged-table copies.gtf TIES.tsv.gz READ_CLASS.tsv.gz OUT.tsv [ANNOTATION]   = tools/merged_counts.py table
 //!   annot_utils merged-join OUT.tsv NAME=TABLE.tsv [NAME=TABLE.tsv ...]      = tools/merged_counts.py join
 //!   annot_utils copy-label PREFIX OUT.tsv [--cover 0.8] [--identity 0.90] [--threads 4]   = tools/copy_label.py (minimap2 on PATH)
 //!   annot_utils locus-reps IN.families.gtf OUT.gtf [--disjoint]                           = tools/locus_reps.py
@@ -66,7 +66,7 @@ enum Cmd {
         #[arg(long, default_value_t = 4)]
         threads: usize,
     },
-    /// bench/o2_families/support_tier.py: mark each transcript by whether an uncontested primary alignment carries it.
+    /// bench/copies_families/support_tier.py: mark each transcript by whether an uncontested primary alignment carries it.
     SupportTier {
         gtf: String,
         table: String,
@@ -74,7 +74,7 @@ enum Cmd {
         /// PREFIX.provenance.reads.tsv.gz: contested primaries do not count, and the near-tied reads are summarised
         #[arg(long)]
         reads: Option<String>,
-        /// the tie table of stage o2 (with --reads): a read no transcript carries is looked up at its tied places
+        /// the tie table of stage copies (with --reads): a read no transcript carries is looked up at its tied places
         #[arg(long, requires = "reads")]
         ties: Option<String>,
     },
@@ -1559,7 +1559,7 @@ fn without_count(s: &str) -> String {
     out + rest
 }
 
-/// bench/o2_families/support_tier.py `run`: same files and summary line. -> (transcripts of tier primary, of tier tied_only)
+/// bench/copies_families/support_tier.py `run`: same files and summary line. -> (transcripts of tier primary, of tier tied_only)
 fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Option<&str>) -> Result<(usize, usize)> {
     const LAYERS: [&str; 3] = ["primary", "tied_support", "tied_only"];
     let col = |h: &[String], k: &str, path: &str| h.iter().position(|x| x == k).with_context(|| format!("{path}: no column {k}"));
@@ -1636,7 +1636,7 @@ fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Op
             if let Some(g) = quoted(l, "gene_id \"") {
                 per[li].1.insert(g);
             }
-            *per[li].2.entry(quoted(l, "o2_status \"").unwrap_or("unlabelled")).or_default() += 1;
+            *per[li].2.entry(quoted(l, "copies_status \"").unwrap_or("unlabelled")).or_default() += 1;
         }
         let line = format!("{}; support \"{}\"; primary_reads \"{k}\"; contested_primaries \"{cp}\"; layer \"{}\";\n", l.trim_end_matches('\n').trim_end().trim_end_matches(';'), if k > 0 { "primary" } else { "tied_only" }, LAYERS[li]);
         fh[0].write_all(line.as_bytes())?;
@@ -2378,16 +2378,16 @@ mod tests {
         assert_eq!(r["A--B"], ["2", "1", "0", "L1,L2", "yes"]);
         assert_eq!(r["B"], ["1", "3", "0", "L2,L3", "yes"]); // two loci of one gene
         assert_eq!(r["L4"], ["1", "2", "0", "L4", "no"]); // unnamed locus
-        merged_table(&g, &t, &c, &p("o2"), None).unwrap();
-        let s = fs::read_to_string(p("o2")).unwrap();
+        merged_table(&g, &t, &c, &p("copies"), None).unwrap();
+        let s = fs::read_to_string(p("copies")).unwrap();
         assert!(s.contains("L1--L2\t2\t1\t0") && !s.contains("\tyes\n"));
         merged_join(&p("j"), &[format!("x={o}"), format!("y={o}")]).unwrap();
         assert_eq!(fs::read_to_string(p("j")).unwrap(), "feature\tx\ty\nA\t6\t6\nA--B\t1\t1\nB\t3\t3\n");
         // a table with the column `primary`: rX's primary is on no locus (counted nowhere), rY's primary is on L1
         gz(&t, "#x\nread\tlocus\tgap\tbest_ms\tprimary\nrX\toutside\t0\t9\t1\nrX\tL4\t7\t9\t0\nrY\tL1\t15\t9\t1\nrY\tL4\t0\t9\t0\n");
         gz(&c, "read\tclass\tprimary_locus\tidentical_loci\tdifferent_loci\n");
-        merged_table(&g, &t, &c, &p("o3"), None).unwrap();
-        let r = rows(&p("o3"));
+        merged_table(&g, &t, &c, &p("missing"), None).unwrap();
+        let r = rows(&p("missing"));
         assert_eq!((r["L1"][1].as_str(), r["L4"][1].as_str()), ("6", "1"));
         // a locus is named by its exon union: a 100-base exon in three transcripts (A) does not outweigh one 250-base exon (B)
         fs::write(&g, format!("c\tx\ttranscript\t100\t1249\t.\t+\t.\tgene_id \"L\";\n{}{}", (0..3).map(|i| ex(100, 199, "L", "exon", &i.to_string())).collect::<String>(), ex(1000, 1249, "L", "exon", "1"))).unwrap();
@@ -2555,7 +2555,7 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         fs::create_dir_all(&d).unwrap();
         let p = |n: &str| d.join(n).display().to_string();
         let l = |f: &str, tid: &str| format!("c\tx\t{f}\t1\t9\t.\t+\t.\tgene_id \"G\"; transcript_id \"{tid}\";\n");
-        let g = format!("# h\n{}{}{}{}{}{}{}", l("transcript", "A"), l("exon", "A"), l("transcript", "B"), l("exon", "B"), l("transcript", "M"), l("transcript", "N"), l("transcript", "P").replace("transcript_id \"P\";", "transcript_id \"P\"; o2_status \"shared\";"));
+        let g = format!("# h\n{}{}{}{}{}{}{}", l("transcript", "A"), l("exon", "A"), l("transcript", "B"), l("exon", "B"), l("transcript", "M"), l("transcript", "N"), l("transcript", "P").replace("transcript_id \"P\";", "transcript_id \"P\"; copies_status \"shared\";"));
         fs::write(p("x.gtf"), g).unwrap();
         fs::write(p("t.tsv"), "transcript\tgene\texact\texact_after_replacement\tpartial\tunspliced\nA\tG\t0\t1\t3\t0\nB\tG\t0\t0\t7\t0\nM\tG\t0\t0\t0\t2\nP\tG\t3\t0\t0\t0\n").unwrap();
         gz(&p("r.tsv.gz"), "read\trelation\ttranscript\trival_within_10ms\treason\nr1\texact\tP\tyes\t.\nr2\texact\tA\tyes\t.\nr3\tnone\t.\tyes\tunder the read floor (1 distinct alignment)\nr4\texact\tP\tno\t.\nr5\tpartial\tB,P\tyes\t.\n");
@@ -2563,7 +2563,7 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         assert_eq!(support_tier(&p("x.gtf"), &p("t.tsv"), &p("o"), Some(&p("r.tsv.gz")), None).unwrap(), (2, 3));
         let o = fs::read_to_string(p("o.gtf")).unwrap();
         assert!(o.starts_with("# h") && o.matches("support \"primary\"").count() == 2 && o.matches("support \"tied_only\"").count() == 5, "{o}");
-        assert!(o.contains("transcript_id \"P\"; o2_status \"shared\"; support \"primary\"; primary_reads \"2\"; contested_primaries \"1\""), "{o}");
+        assert!(o.contains("transcript_id \"P\"; copies_status \"shared\"; support \"primary\"; primary_reads \"2\"; contested_primaries \"1\""), "{o}");
         assert_eq!(fs::read_to_string(p("o.primary.gtf")).unwrap().matches("transcript_id").count(), 2);
         let t = fs::read_to_string(p("o.layers.tsv")).unwrap();
         for need in ["layer primary\ttranscripts\t2\n", "layer primary\ttranscripts labelled shared\t1\n", "near-tied reads\ttotal (primary alignments with a rival within 10 ms)\t4\n", "near-tied reads\tcarried by a transcript of layer primary\t1\n", "near-tied reads\tcarried by a transcript of layer tied_only\t2\n", "near-tied reads\tcarried by no transcript: under the read floor\t1\n"] {

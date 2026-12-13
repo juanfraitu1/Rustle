@@ -30,7 +30,7 @@ operators below (containment, verdict, tournament, join_P_over_D*, refine, expr_
 --root DIR (or $LO_ROOT) is the directory that holds light/, heavy/, integrate_slim/ and lattice/. It may be given
 before or after the subcommand. The default is /mnt/linuxdisk/home/juanfraitu/layer_order/npip_tbc1d3, the FROZEN
 2026-09-16 results. Every stage OVERWRITES its outputs under ROOT, so to rerun, copy the four directories and point
---root at the copy. Read-only inputs outside ROOT: o1_falsemerge/ (E1 catalog PAFs, regions, nodes, E0/E1),
+--root at the copy. Read-only inputs outside ROOT: families_falsemerge/ (E1 catalog PAFs, regions, nodes, E0/E1),
 winloci_data/{hgnc, soto_replication, Reference/chm13v2.0_RefSeq_full.gff.gz} and human_testis.t2t.bam. Tools:
 samtools (PATH), numpy and scipy (the scorers), and the mcl_port Rust bin through bench/lib.py (layer-order REFINE;
 $RUSTLE_MCL_PORT_BIN). docs/DATA.md lists the substrate.
@@ -346,7 +346,7 @@ def cmd_corrected_tables(args):
             continue
         l1, ev1, pos, note = o["clade_L1"], o["evidence_L1"], "", ""
         if r["family"] == "TBC1D3" and not l1.startswith("CL1|singleton"):
-            pos = f"{l1[4:]} (intron tree {ev1.split('SH-aLRT/UFBoot ')[-1]}; POSITIONAL, not a clade: o1_ledger §6jp/§6jr/§6js, L14917-14923)"
+            pos = f"{l1[4:]} (intron tree {ev1.split('SH-aLRT/UFBoot ')[-1]}; POSITIONAL, not a clade: families_ledger §6jp/§6jr/§6js, L14917-14923)"
             l1, ev1, note = f"CL1|singleton:{gid}", "", "clade_L1 cleared: TBC1D3 cluster1/2 are positional"
         crows.append({"gene_id": gid, "name": r["name"], "family": r["family"], "in_reference_trees": "yes",
                       "C_fine": o["clade_id"], "C_mid": o["clade_mid"], "C_L1": l1, "positional_cluster": pos,
@@ -479,7 +479,7 @@ def cmd_corrected_tables(args):
         lrows.append({"gene_id": gid, "name": r["name"], "family": r["family"], "in_literature_truth": "yes" if t else "no",
                       "level1": t["level1"] if t else "", "level2": t["level2"] if t else "",
                       "level1_kind": ("" if not t else "phylogenetic subfamily (Dishuck 2025)" if r["family"] == "NPIP"
-                                      else "POSITIONAL genomic cluster (Guitart 2024; o1_ledger L14917-14923)"),
+                                      else "POSITIONAL genomic cluster (Guitart 2024; families_ledger L14917-14923)"),
                       "npipb_named_subfamily": ("yes" if r["name"] in {"NPIPB3", "NPIPB4", "NPIPB5", "NPIPB11", "NPIPB12",
                                                                         "NPIPB13"} else "no") if r["family"] == "NPIP" and t else ""})
     write_str(f"{LIGHT}/truth_literature_subfamilies.corrected.tsv", lrows, list(lrows[0].keys()))
@@ -1329,7 +1329,7 @@ def cmd_lattice_edges(args):
             direction); used only for a closure row, not by any level.
       d_*   DNA, the two E1 catalogs' all-vs-all gene-body PAFs (minimap2 -x asm20 -c -X -N 50 -p 0.1; -X = one direction per
             pair). Keys = gene-body spans (1-based inclusive). Exon unions: c15_17_22 light/work/refseq/exons.tsv, c16_19_20
-            o1_falsemerge/lit/aj_ho/refseq/nodes.tsv; a record without exons is one span exon (mcl_families --exonless-span).
+            families_falsemerge/lit/aj_ho/refseq/nodes.tsv; a record without exons is one span exon (mcl_families --exonless-span).
             d_e1_*: src/rustle/vg_family/annotation_families.rs graph_from_paf_loci re-implemented (records >= 300 bp and
             identity >= 0.70; pooled identity; cov_longer = merged aligned span on the gene with the longer exon union / that
             exon-union length, capped at 1; gates: >= 1 exonic bp covered on the longer gene and >= 1 exon-to-exon bp on one

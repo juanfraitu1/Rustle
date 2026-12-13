@@ -174,12 +174,12 @@ class GeneLabeler:
 
 def compara_relation(cfg: dict, level: str, wdir: Path) -> tuple[set, dict]:
     """(universe, {gene: group}) of Compara at `level` (components of the pairs at or below it), over protein-coding
-    CHM13 genes (the construction of _o1_recovery.compara_families; universe = protein-coding genes in the table)."""
-    import _o1
-    import _o1_recovery as rec
-    compara = _o1.compara_gw(cfg)
-    ann = _o1.annotation_cache(cfg, "human")["genes"]
-    pc = {(c, n) for (c, n), v in _o1.read_genes(ann).items() if v[4] == "protein_coding"}
+    CHM13 genes (the construction of _families_recovery.compara_families; universe = protein-coding genes in the table)."""
+    import _families
+    import _families_recovery as rec
+    compara = _families.compara_gw(cfg)
+    ann = _families.annotation_cache(cfg, "human")["genes"]
+    pc = {(c, n) for (c, n), v in _families.read_genes(ann).items() if v[4] == "protein_coding"}
     lim = rec.COMPARA_LEVELS.index(level)
     par: dict = {}
 
@@ -356,8 +356,8 @@ def load_step(s: dict) -> dict:
 
 
 def gene_labels(cfg: dict, species: str, loci: list[dict], contigs) -> dict:
-    import _o1
-    genes = read_genes(_o1.annotation_cache(cfg, species)["genes"], contigs)
+    import _families
+    genes = read_genes(_families.annotation_cache(cfg, species)["genes"], contigs)
     lab = GeneLabeler(genes)
     return {d["idx"]: g for d in loci if (g := lab.label(d)) is not None}
 
@@ -386,9 +386,9 @@ def ref_labels(cfg: dict, s: dict, ref: str, glab: dict, loci: list[dict], cache
             p = fam_dir / f"{s['species']}_{s['substrate']}_ref.families.tsv"
             contig = s["substrate"]
         else:
-            import _o1
+            import _families
             try:
-                p, contig = _o1.protein_homology_families(cfg, s["species"]), None
+                p, contig = _families.protein_homology_families(cfg, s["species"]), None
             except Exception as e:  # noqa: BLE001
                 return None, f"not available ({str(e).split(':')[0]})"
         if not p.exists():

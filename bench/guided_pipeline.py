@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guided O1 pipeline with the Addendum T fixes, on a leave-out of an annotated truth table.
+"""Guided families pipeline with the Addendum T fixes, on a leave-out of an annotated truth table.
 
 From an annotation (the seeds) it finds new candidate loci with two finders — the seed TRANSCRIPT (spliced alignment)
 and the seed GENE BODY (F2: CDS envelope, asm20 chains) — builds candidates from both without fusing neighbouring
@@ -11,7 +11,7 @@ usage: guided_pipeline.py --workdir DIR --gff refseq.gff --genes-gff-gz full.gff
                           --mmi genome.mmi --iqtree iqtree3 [--expected-units units.fa] [--reps 5] [--threads 4]
 DIR/truth.tsv columns: family name chrom start0 end strand biotype level1 level2 (width = start0..end).
 Outputs in DIR: units.fa/.paf, envelope.fa/.paf, t.candidates.tsv, t.out (report), tree_t/ (alignments, trees).
-Evaluated in docs/o1_ledger.md §6js (prereg Addenda T and U).
+Evaluated in docs/families_ledger.md §6js (prereg Addenda T and U).
 """
 import argparse
 import collections

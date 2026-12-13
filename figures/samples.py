@@ -352,7 +352,7 @@ STAGES = {
                          "bins": ["copy_assign"], "mm2": False, "products": {"gtf": ".gtf"}, "needs": []},
     # THE default de novo family definition (user decision 2026-09-25): the families AND their copy table (one copy
     # per member locus = its representative transcript; the gw_family_catalog copies contract), which copy
-    # assignment consumes (figures/_o2.py); `catalog` below is the legacy copy catalog
+    # assignment consumes (figures/_copies.py); `catalog` below is the legacy copy catalog
     "families": {"driver": "families", "suffix": "", "extra": [], "bins": ["mcl_families"], "mm2": True,
                  "products": {"clusters": ".fam.clusters.tsv", "loci": ".fam.loci.tsv", "params": ".fam.params.tsv",
                               "copies": ".fam.copies.tsv", "copies_fa": ".fam.copies.fa"},
@@ -362,8 +362,8 @@ STAGES = {
                          "products": {"clusters": ".fam.clusters.tsv", "loci": ".fam.loci.tsv",
                                       "params": ".fam.params.tsv"},
                          "needs": ["assemble_primary"]},
-    # LEGACY copy catalog (gw_family_catalog; kept, not the default definition; _o2 reads it only when asked:
-    # cfg o2_copy_table=catalog). --piecewise: the representatives are built one contig per call (cached in PREFIX.cache/reps/), then merged
+    # LEGACY copy catalog (gw_family_catalog; kept, not the default definition; _copies reads it only when asked:
+    # cfg copies_copy_table=catalog). --piecewise: the representatives are built one contig per call (cached in PREFIX.cache/reps/), then merged
     # and the catalog continues as one run — the same products (cmp-checked, rust agent 2026-09-25). The per-call
     # budget is added by `ensure` (CATALOG_BUDGET_S), not here, so changing it does not invalidate the stamp.
     "catalog": {"driver": "catalog", "suffix": "", "extra": ["--piecewise"], "bins": ["gw_family_catalog"], "mm2": True,
@@ -660,7 +660,7 @@ def _write_stamp(cfg, key, stage, k: dict, adopted: bool, extra: dict | None = N
                                **(extra or {})},
                               indent=1, sort_keys=True) + "\n")
     tmp.replace(p)
-    if STAGES[stage]["driver"]:  # the per-product driver-code stamp assembly.py and _o1.py have always read
+    if STAGES[stage]["driver"]:  # the per-product driver-code stamp assembly.py and _families.py have always read
         Path(str(prefix(cfg, key, stage)) + ".driver_code").write_text(k["driver_code"] + "\n")
 
 
@@ -1121,12 +1121,12 @@ def _migrate_legacy(cfg, key, verbose=False) -> list:
 #                     spliced exon sum per member: human chr16 +0.1 s / +30 MB (2026-09-25).
 #   catalog           current binary: human chr16 slice 1.79 M records 294 s / 7 GB (fig6, 2026-09-25). Genome-wide only
 #                     with the pre-wave-7 binary: GGO 26 min, PTR 38, PPY 20, HSA 41 (winloci_data/*_gwcat.log, 07-17),
-#                     peak 25.5 GB (o1_replicate/fibro_gwcat.time) and 25.7 GB (o1_gw/ggo_gw.time).
+#                     peak 25.5 GB (families_replicate/fibro_gwcat.time) and 25.7 GB (families_gw/ggo_gw.time).
 #   assign            gorilla NC_073244.2 slice (tes44, 473 K records, 2026-09-24, pre-wave-7) 83 s -> 175 s per M records;
 #                     peak never recorded per stage (whole tes44 driver run 15.7 GB, the flag stage's index).
 #   index             CHM13 splice index 403 s / 19.2 GB (memory note 09-17).
 #   flag              KB3781 genome-wide scan ~8 min, testis ~25 min (r1090/r1094 notes); align + verdict with three
-#                     13 GB indexes 3:46 / 17.5 GB (gw22/o3/fib_align.log); tes44 whole run 15.7 GB with one index.
+#                     13 GB indexes 3:46 / 17.5 GB (gw22/missing/fib_align.log); tes44 whole run 15.7 GB with one index.
 # genome-wide de novo locus FASTA (sum of gene spans of the assembled GTF), measured 2026-09-25 on human_A119b (1,980 MB)
 # and gorilla_OR6737 (1,010 MB); a sample whose GTF is not assembled yet borrows its species' (apes: the gorilla's)
 LOCUS_FASTA_MB = {"human": 1980, "gorilla": 1010, "chimpanzee": 1010, "orangutan": 1010}

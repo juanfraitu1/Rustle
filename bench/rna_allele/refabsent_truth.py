@@ -28,7 +28,7 @@ import pysam
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import truth_lift  # noqa: E402
 
-SRC = "/home/juanfra/winloci_scratch/o3_collapse/method/intervals/data/intervals.tsv"
+SRC = "/home/juanfra/winloci_scratch/missing_collapse/method/intervals/data/intervals.tsv"
 PRI = "/mnt/linuxdisk/home/juanfraitu/_from_wsl/winloci_scratch/GGO.fasta"
 BAM = "/mnt/linuxdisk/home/juanfraitu/fibroblasts/GCA_029281585.2_flnc_mm.bam"
 TRUTH = "/mnt/linuxdisk/tmp/rna_allele"

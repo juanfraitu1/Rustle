@@ -6,12 +6,12 @@ Old -> new (every old command keeps its arguments):
                                          -> sim.py chromosome (same flags)
   missing_copy_sim.py MODE REF.gtf REF.fa CHROM K DIV OUT SEED
                                          -> sim.py missing-copy MODE REF.gtf REF.fa CHROM K DIV OUT SEED [--threads 4]
-  /mnt/linuxdisk/tmp/gw22/o3/simB.py REF.gtf FA K DIV OUT SEED   (out of repo; chr20 hard-coded)
+  /mnt/linuxdisk/tmp/gw22/missing/simB.py REF.gtf FA K DIV OUT SEED   (out of repo; chr20 hard-coded)
                                          -> sim.py missing-copy genomic REF.gtf FA chr20 K DIV OUT SEED
   tandem_copy_sim.py --fasta ... [flags] -> sim.py tandem (same flags)
   copy_assign_read_truth.py sim COPIES.tsv COPIES.fa INDEX.mmi OUT SEED
                                          -> sim.py copies COPIES.tsv COPIES.fa INDEX.mmi OUT SEED [--threads 4]
-  copy_assign_excision.py FAM_DIR X OUT  (usage line said o2_excision.py; BAM/FASTA/BIN hard-coded)
+  copy_assign_excision.py FAM_DIR X OUT  (usage line said copies_excision.py; BAM/FASTA/BIN hard-coded)
                                          -> sim.py excise FAM_DIR X OUT [--bam ... --fasta ... --bin ... --threads 4]
   from sim_reads import simulate_reads   -> from sim import simulate_reads   (sim_reads.write_fastq -> sim.write_fastq)
   copy_assign_read_truth.py score ...    -> score.py reads (not here)
@@ -20,7 +20,7 @@ Old -> new (every old command keeps its arguments):
 salted per process (PYTHONHASHSEED unset), so no two runs produced the same reads and no earlier run can be
 reproduced. They now use `stable_seed()` (zlib.crc32 of the parts joined by an unambiguous separator; the old `fam + ci`
 concatenation also collided: "FAM1"+"12" == "FAM11"+"2"). **Their reads therefore differ from every earlier run**;
-numbers measured on those runs (REPRODUCE.md O2 read-truth "Expected", the O3 40/40 positive control) must be
+numbers measured on those runs (REPRODUCE.md copies read-truth "Expected", the missing 40/40 positive control) must be
 re-measured, not compared read for read. `chromosome` and `tandem` never used hash() and are unchanged.
 
 Only the standard library is imported at module top; pysam is imported inside the subcommands.
@@ -211,8 +211,8 @@ def cmd_chromosome(a):
 
 # ================================================================ missing-copy (was missing_copy_sim.py)
 def cmd_missing_copy(a):
-    """Missing-copy simulations with truth (thesis objective O3; docs/archive/2026-09/PREREG_o3_reference_bias_2026-09-23.md arm A,
-    docs/archive/2026-09/PREREG_o3_rna_only_2026-09-23.md control + addendum 2): reads from K annotated genes of CHROM plus an EXTRA
+    """Missing-copy simulations with truth (objective missing; docs/archive/2026-09/PREREG_missing_reference_bias_2026-09-23.md arm A,
+    docs/archive/2026-09/PREREG_missing_rna_only_2026-09-23.md control + addendum 2): reads from K annotated genes of CHROM plus an EXTRA
     COPY that is absent from the reference, mapped to the unmodified reference with the shipped minimap2 settings.
 
     modes
@@ -424,15 +424,15 @@ def tandem_pipeline(a, prefix, bam, fasta, contig_len, copies, truth_src, placed
     if ncop >= 2:
         with open(f"{prefix}.regions.txt", 'w') as f:
             f.write(f"sim:1-{contig_len}\n")
-        rc_ = _run(f"{B}/copy_assign --bam {bam} --fasta {fasta} --regions {prefix}.regions.txt --families {prefix}.cat.copies.tsv --copies-fa {prefix}.cat.copies.fa --out {prefix}.o2", f"{prefix}.o2.log")
-        if rc_ == 0 and os.path.exists(f"{prefix}.o2.assignments.tsv"):
+        rc_ = _run(f"{B}/copy_assign --bam {bam} --fasta {fasta} --regions {prefix}.regions.txt --families {prefix}.cat.copies.tsv --copies-fa {prefix}.cat.copies.fa --out {prefix}.copies", f"{prefix}.copies.log")
+        if rc_ == 0 and os.path.exists(f"{prefix}.copies.assignments.tsv"):
             cat = {}
             for l in open(f"{prefix}.cat.copies.tsv"):
                 f = l.rstrip('\n').split('\t')
                 if f[0] != 'family_id':
                     cat[(f[0], f[1])] = (int(f[4]), int(f[5]))
             by = collections.defaultdict(list)
-            for l in open(f"{prefix}.o2.assignments.tsv"):
+            for l in open(f"{prefix}.copies.assignments.tsv"):
                 f = l.rstrip('\n').split('\t')
                 if f[0] == 'read_name':
                     hdr = f; continue
@@ -445,8 +445,8 @@ def tandem_pipeline(a, prefix, bam, fasta, contig_len, copies, truth_src, placed
                     acc['abstain'] += 1; continue
                 ok = any(which_copy(copies, *cat.get((r['family_id'], r['catalog_copy_idx']), (0, 0))) == src for r in rows)
                 acc['correct' if ok else 'wrong'] += 1
-        out['o2_rc'] = rc_
-    out.update(o2_tied_correct=acc['correct'], o2_tied_wrong=acc['wrong'], o2_tied_abstain=acc['abstain'], o2_unique_correct=acc.get('unique_correct', 0), o2_unique_wrong=acc.get('unique_wrong', 0))
+        out['copies_rc'] = rc_
+    out.update(copies_tied_correct=acc['correct'], copies_tied_wrong=acc['wrong'], copies_tied_abstain=acc['abstain'], copies_unique_correct=acc.get('unique_correct', 0), copies_unique_wrong=acc.get('unique_wrong', 0))
     return out
 
 
@@ -698,7 +698,7 @@ def copies_selection(tsv, fa):
     (positional: family_id copy_idx tid chrom start end n_exon strand n_reads ...), nfam = copies per family, seqs =
     {(family, copy): spliced sequence} from copies.fa, selected = [(row, k, length)] for every copy that gets reads (a
     family of >= 2 copies and a spliced sequence of >= 300 bp), k = min(100, max(10, n_reads)) reads, in file order.
-    figures/_o2.py sizes the mapping parts from sum(k) before the simulation runs."""
+    figures/_copies.py sizes the mapping parts from sum(k) before the simulation runs."""
     rows = [l.rstrip('\n').split('\t') for l in open(tsv)][1:]
     nfam = collections.Counter(r[0] for r in rows)
     seqs = {}
@@ -739,7 +739,7 @@ def _fastq_key(a):
 
 
 def cmd_copies(a):
-    """O2 read-level truth simulation (docs/archive/2026-09/PREREG_o2_read_truth_2026-09-23.md): every copy of every multi-copy family
+    """copies read-level truth simulation (docs/archive/2026-09/PREREG_copies_read_truth_2026-09-23.md): every copy of every multi-copy family
     (copies.tsv; >= 2 copies, spliced sequence >= 300 bp) gets min(100, max(10, n_reads)) HiFi-model reads (jittered,
     <= 10% trimmed) named `family|copy|i`, mapped with the shipped minimap2 settings against INDEX (genome-wide for the
     real experiment); also writes OUT.copies_used.tsv and per-copy closest-sibling identity (OUT.sibling.tsv).
@@ -867,9 +867,9 @@ def cmd_excise(a):
     for n in xreads:
         r = A.get(n)
         if r is None:
-            fate['O3 orphan (touches no remaining candidate; not in O2\'s output — the admission prototype\'s class)'] += 1; continue
+            fate['missing orphan (touches no remaining candidate; not in copies\'s output — the admission prototype\'s class)'] += 1; continue
         if r.get('n_candidates') == '0':
-            fate['O2 orphan row (overlaps a copy, no locus aligns it)'] += 1
+            fate['copies orphan row (overlaps a copy, no locus aligns it)'] += 1
         elif r['status'] == 'assigned':
             fate['SILENT misassignment'] += 1
         elif r.get('origin_rejected') == '1':
@@ -971,7 +971,7 @@ def main(argv=None):
     p.add_argument('--rt-rate', type=float, default=0.0751, help='MEASURED on real chr16 reads')
     p.add_argument('--seed', type=int, default=17)
 
-    p = add('missing-copy', cmd_missing_copy, 'O3 missing-copy simulations (was missing_copy_sim.py)')
+    p = add('missing-copy', cmd_missing_copy, 'missing missing-copy simulations (was missing_copy_sim.py)')
     p.add_argument('mode', choices=('transcript', 'genomic', 'shuffled'))
     p.add_argument('gtf'); p.add_argument('fasta'); p.add_argument('chrom')
     p.add_argument('k', type=int); p.add_argument('divergence', type=float); p.add_argument('out'); p.add_argument('seed', type=int)
@@ -987,7 +987,7 @@ def main(argv=None):
     p.add_argument('--seed', type=int, default=1); p.add_argument('--pipeline', action='store_true'); p.add_argument('--bin', default=os.environ.get('RUSTLE_BIN', 'target/release'))
     p.add_argument('--threads', type=int, default=3)
 
-    p = add('copies', cmd_copies, 'O2 read-truth simulation from a catalog (was copy_assign_read_truth.py sim)')
+    p = add('copies', cmd_copies, 'copies read-truth simulation from a catalog (was copy_assign_read_truth.py sim)')
     p.add_argument('copies_tsv'); p.add_argument('copies_fa'); p.add_argument('index', help='minimap2 index (.mmi) or FASTA to map to')
     p.add_argument('out'); p.add_argument('seed', type=int)
     p.add_argument('--threads', type=int, default=4, help='minimap2 threads (the old script hard-coded 4)')

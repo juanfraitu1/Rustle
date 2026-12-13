@@ -130,7 +130,7 @@ enum Cmd {
         #[arg(long, default_value_t = 4)]
         threads: usize,
     },
-    /// Families whose copy windows hold more than --max records (docs/archive/2026-11/LEDGER_O1.md:3502 (GENOMEWIDE_FAST_2026-10-12.md)): writes OUT as
+    /// Families whose copy windows hold more than --max records (docs/archive/2026-11/LEDGER_FAMILIES.md:3502 (GENOMEWIDE_FAST_2026-10-12.md)): writes OUT as
     /// `family<TAB>records` (records = the count reached, max + 1 when it stopped early), one row per deep family, sorted.
     WindowDepth {
         #[arg(long)]
@@ -157,7 +157,7 @@ enum Cmd {
         #[arg(long)]
         out: String,
     },
-    /// PSV columns of every family of a copy catalog, WITHOUT reads (docs/archive/2026-11/LEDGER_O2.md:731 (PREREG_psv_semiglobal_engine_2026-10-12.md)):
+    /// PSV columns of every family of a copy catalog, WITHOUT reads (docs/archive/2026-11/LEDGER_COPIES.md:731 (PREREG_psv_semiglobal_engine_2026-10-12.md)):
     /// `discover_psvs_oriented` per family -> OUT.psv_cols.tsv / OUT.psv_copies.tsv (the `copy_assign --dump-psv`
     /// formats), OUT.psv_pos.tsv (each copy's genome position and base per column), OUT.time.tsv (seconds per family).
     PsvDiscover {
@@ -196,11 +196,11 @@ enum Cmd {
         out: String,
     },
     /// Segmental duplications of a genome with the vendored sedef-rs (`src/sedef/`;
-    /// docs/superpowers/specs/2026-10-13-o1-layered-hierarchy-design.md): seed -> chain -> refine -> decompose, written as
+    /// docs/superpowers/specs/2026-10-13-families-layered-hierarchy-design.md): seed -> chain -> refine -> decompose, written as
     /// OUT.sd.{candidates,blocks,pairs,segments,families,duplicons,params}.tsv + OUT.sd.anchors.bin, with the sandbox
     /// CLI's default parameters. `--version-key` prints the line the driver's `sd` stage keys its cache on, and exits.
     ///
-    /// Gates in docs/archive/2026-11/LEDGER_O1.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md) (register 1278-1280): sd-scan's SD calls failed V1/V1b (recall
+    /// Gates in docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md) (register 1278-1280): sd-scan's SD calls failed V1/V1b (recall
     /// about 0.40 against SEDEF) and its duplicons failed V2 (held-out family score 0.5153 against DupMasker), so its
     /// tables feed `mcl_families --sd-cache` as an opt-in, unvalidated alternative to `--hierarchy-sd` /
     /// `--hierarchy-duplicons`; the SD layer built from them uses every `ok` pair (no identity or length floor). Measured
@@ -252,7 +252,7 @@ enum Cmd {
     },
     /// The strict seeding pool (register 2143 / 2241): OUT.bam = the primary and supplementary records with mapping
     /// quality > --mapq and every record of a read tied within --gap of its best `ms`. The port of
-    /// `bench/o2_families/seedrule_bam.py --mode strict` (no `--repick`); same records, same stdout line.
+    /// `bench/copies_families/seedrule_bam.py --mode strict` (no `--repick`); same records, same stdout line.
     SeedRule {
         bam: String,
         tab: String,
@@ -291,7 +291,7 @@ enum Cmd {
         #[arg(default_value_t = 100000)]
         n: usize,
     },
-    /// A seeding pool by rule (register 1942 / 1984 / 2204): the port of `bench/o2_families/pool_bam.py`, every rule
+    /// A seeding pool by rule (register 1942 / 1984 / 2204): the port of `bench/copies_families/pool_bam.py`, every rule
     /// (`as`, `ms`, `msgap`, `asintron`, `anchor`, `janchor`, `own`, `ownties`); same records, same stdout line.
     PoolBam {
         bam: String,
@@ -316,7 +316,7 @@ enum Cmd {
         fasta: Option<String>,
     },
     /// Drop the echo transcripts of an assembly, or with --fragments its tied fragments (register 2242 / 2243).
-    /// The port of `bench/o2_families/echo_filter.py`.
+    /// The port of `bench/copies_families/echo_filter.py`.
     EchoFilter {
         gtf: String,
         bam: String,
@@ -2163,7 +2163,7 @@ mod seed_pool {
 }
 
 /// Two more rules on the final GTF in Rust (user goal 2026-12-11, register 2352): `tools/end_rescue.py` and
-/// `bench/o2_families/echo_filter.py --fragments`. Same bytes out; the scripts stay the reference (and hold the echo mode).
+/// `bench/copies_families/echo_filter.py --fragments`. Same bytes out; the scripts stay the reference (and hold the echo mode).
 mod final_rules {
     use super::chain_score::{attr, int, is_run, tid};
     use super::seed_pool::scan;
@@ -4774,8 +4774,8 @@ mod parcn {
     }
 }
 
-/// Augment the genome, copies table, copies FASTA and regions with flagged o3 candidates
-/// (spec `docs/superpowers/specs/2026-10-02-o3-candidates-design.md` §4, §7).
+/// Augment the genome, copies table, copies FASTA and regions with flagged missing candidates
+/// (spec `docs/superpowers/specs/2026-10-02-missing-candidates-design.md` §4, §7).
 mod candidate_augment {
     use anyhow::{anyhow, bail, Context, Result};
     use std::collections::{HashMap, HashSet};
@@ -4887,7 +4887,7 @@ mod candidate_augment {
             val.insert("n_reads".to_string(), "0".to_string());
             val.insert("exons".to_string(), format!("0-{n}"));
             val.insert("max_family_identity".to_string(), "0".to_string());
-            val.insert("source".to_string(), "o3_candidate".to_string());
+            val.insert("source".to_string(), "missing_candidate".to_string());
             val.insert("gene_id".to_string(), ".".to_string());
             val.insert("core_hull".to_string(), "NA".to_string());
             val.insert("sd_depth".to_string(), "0".to_string());
@@ -5260,7 +5260,7 @@ mod candidate_augment {
     }
 }
 
-/// `utilities psv-discover` (docs/archive/2026-11/LEDGER_O2.md:731 (PREREG_psv_semiglobal_engine_2026-10-12.md)): copy_assign's PSV column discovery on a
+/// `utilities psv-discover` (docs/archive/2026-11/LEDGER_COPIES.md:731 (PREREG_psv_semiglobal_engine_2026-10-12.md)): copy_assign's PSV column discovery on a
 /// catalog, no reads, families in parallel. Each family's copies are its catalog rows in file order (as `copy_assign
 /// --families` hands them to `build_family_profiles`), each a transcript of its exon blocks and `--copies-fa` sequence.
 fn psv_discover(

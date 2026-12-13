@@ -1,4 +1,4 @@
-//! Statistics and columns (o3port.py `poisson_tail`, `_small_tail`, `err`, `informative`, `patterns`, `compatible`), with the two
+//! Statistics and columns (missing_port.py `poisson_tail`, `_small_tail`, `err`, `informative`, `patterns`, `compatible`), with the two
 //! CPython numerics they depend on: `math.lgamma` (CPython's own Lanczos, not libm) and `sum()` of floats (Neumaier since 3.12).
 
 use super::{Cols, Obs, ObsX, Pattern, ReadId, ALPHA, MIN_Q, MIN_READS};

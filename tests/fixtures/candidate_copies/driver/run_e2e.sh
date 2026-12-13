@@ -1,6 +1,6 @@
 #!/bin/bash
 # run_e2e.sh — end-to-end check of the pipeline's candidates stage on the candidate_copies fixture (spec 2026-10-02 §7,
-# ruling R13: O2's scope is AS-tied molecules, so a read that realigns uniquely to a candidate is PLACED there by the
+# ruling R13: copies's scope is AS-tied molecules, so a read that realigns uniquely to a candidate is PLACED there by the
 # aligner and never enters the certificate; the candidate family is assigned as a 2-copy family with the gate unchanged).
 #
 # usage: bash tests/fixtures/candidate_copies/driver/run_e2e.sh --bin DIR --out SCRATCH_DIR [--threads N]
@@ -10,7 +10,7 @@
 #   bash tools/rlock.sh heavy bash tests/fixtures/candidate_copies/driver/run_e2e.sh --bin <target>/release --out <scratch>
 # Needs minimap2, samtools and python3 on PATH (as the driver does).
 #
-# INPUTS. The fixture has no O1 products (its one locus gives the families stage no family), so the families stage's
+# INPUTS. The fixture has no families products (its one locus gives the families stage no family), so the families stage's
 # three products are built here, at OUT/fx and identically at OUT/ctl/fx:
 #   fx.fam.copies.tsv / .fa   the fixture's copy table: family MCL0 = copy A (DN_chrT_10000_A); copy B, 3% from A, is the
 #                             copy deleted from genome.fa. Plus a CONTROL family MCL1 without a candidate: one copy at

@@ -109,7 +109,7 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 | `RUSTLE_MONO_DUMP` | `src/copy_assign_bin.rs:7339` | NOWHERE |
 | `RUSTLE_MONO_MIN_READS` | `src/copy_assign_bin.rs:7233` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_MONO_RULE` | `src/copy_assign_bin.rs:7229` | `tools/rustle_pipeline.sh` |
-| `RUSTLE_O3_KEEP_DUMP` | `src/family.rs:39968` | NOWHERE |
+| `RUSTLE_MISSING_KEEP_DUMP` | `src/family.rs:39968` | NOWHERE |
 | `RUSTLE_ORACLE_DIR` | `src/family.rs:67793` | NOWHERE |
 | `RUSTLE_PAIRS_FASTA` | `src/family.rs:67866` | NOWHERE |
 | `RUSTLE_PAIRS_MANIFEST` | `src/family.rs:67864` | NOWHERE |

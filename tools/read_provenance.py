@@ -2,7 +2,7 @@
 """Where each read went: from its alignment to the transcript it supports, with what was changed on the way.
 
     read_provenance.py ASSEMBLY.gtf BAM OUT_PREFIX [--fasta GENOME.fa] [--as-table TAB] [--shortexons PREFIX.shortexons.reads.tsv]
-                       [--sequences PREFIX.o2.sequences.tsv] [--copies PREFIX.fam.copies.tsv] [--window 10] [--threads N]
+                       [--sequences PREFIX.copies.sequences.tsv] [--copies PREFIX.fam.copies.tsv] [--window 10] [--threads N]
 
 RECONSTRUCTED after the run from the alignments and the assembly; the assembler itself keeps no per-read record. What is
 read off exactly and what is inferred is said per column. One row per PRIMARY alignment.
@@ -22,8 +22,8 @@ OUT_PREFIX.reads.tsv.gz
                  the outcome, it does not read the assembler's decision                                               [inferred]
   shortexon_rewrite   yes when the short-exon repair rewrote this read's alignment before assembly (--shortexons)     [exact]
   rival_within_10ms   yes when another alignment of the read is within 10 ms of its best (--as-table): a near-tied multimapper [exact]
-  label          o2_status of the gene (expressed / shared / homology_only), when the assembly carries it            [exact]
-  sequence       for a tied read, the sequence it supports in PREFIX.o2.sequences.tsv: locus read at / number (--sequences) [exact]
+  label          copies_status of the gene (expressed / shared / homology_only), when the assembly carries it            [exact]
+  sequence       for a tied read, the sequence it supports in PREFIX.copies.sequences.tsv: locus read at / number (--sequences) [exact]
   reason         for relation none, why no transcript carries the chain:                                              [inferred]
                  non-canonical junction   an intron that is not GT-AG, GC-AG or AT-AC (the assembler's strict gate; --fasta)
                  under the read floor     fewer than 2 distinct alignments (start, end) share this chain on the contig
@@ -34,7 +34,7 @@ OUT_PREFIX.reads.tsv.gz
                  removed by a later rule  the chain had N distinct alignments and passed the floor: isoform fraction,
                                           retained intron, spliced share or the final filter removed it (not resolved)
                  unspliced, no model here
-  A tied read is not given a copy of origin: `sequence` and `label` are all that can be said (docs/O2_FAMILY_BENCHMARK.md).
+  A tied read is not given a copy of origin: `sequence` and `label` are all that can be said (docs/COPIES_FAMILY_BENCHMARK.md).
 OUT_PREFIX.transcripts.tsv   one row per transcript: the reads behind it by relation, the reads the assembler counted
   (attribute `reads`), reads rewritten by the short-exon repair, near-tied reads, the three most frequent junction replacements.
 OUT_PREFIX.family_reads.tsv.gz (with --copies)   the rows of reads on a gene of a multi-copy family, or with a rival within 10 ms."""
@@ -58,7 +58,7 @@ def load_gtf(path):
         t = t.group(1)
         if f[2] == 'exon': ex[t].append((int(f[3]), int(f[4])))
         else:
-            g = re.search(r'gene_id "([^"]+)"', f[8]).group(1); rd = re.search(r'(?:^|[ ;])reads "([^"]+)"', f[8]); st = re.search(r'o2_status "([^"]+)"', f[8])
+            g = re.search(r'gene_id "([^"]+)"', f[8]).group(1); rd = re.search(r'(?:^|[ ;])reads "([^"]+)"', f[8]); st = re.search(r'copies_status "([^"]+)"', f[8])
             tx[t] = [f[0], f[6], g, rd.group(1) if rd else '.', st.group(1) if st else '.']
     out = collections.defaultdict(list)
     for t, (c, s, g, rd, lab) in tx.items():
@@ -302,7 +302,7 @@ def selftest():
     def tr(t, g, ex, extra=''):
         s = f'c\tx\ttranscript\t{ex[0][0]}\t{ex[-1][1]}\t.\t+\t.\tgene_id "{g}"; transcript_id "{t}"; reads "4";{extra}\n'
         return s + ''.join(f'c\tx\texon\t{a}\t{b}\t.\t+\t.\tgene_id "{g}"; transcript_id "{t}";\n' for a, b in ex)
-    open(gtf, 'w').write(tr('T1', 'G1', [(101, 200), (301, 400), (501, 600)], ' o2_status "expressed";') + tr('T2', 'G1', [(101, 200), (501, 600)]) + tr('M1', 'G2', [(2001, 2500)]))
+    open(gtf, 'w').write(tr('T1', 'G1', [(101, 200), (301, 400), (501, 600)], ' copies_status "expressed";') + tr('T2', 'G1', [(101, 200), (501, 600)]) + tr('M1', 'G2', [(2001, 2500)]))
     hdr = {'HD': {'VN': '1.6', 'SO': 'coordinate'}, 'SQ': [{'SN': 'c', 'LN': 5000}]}
     def rd(name, pos, cigar):
         r = pysam.AlignedSegment(); r.query_name = name; r.reference_id = 0; r.reference_start = pos; r.cigarstring = cigar; r.flag = 0; r.mapping_quality = 60
@@ -339,7 +339,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('gtf'); ap.add_argument('bam'); ap.add_argument('out')
     ap.add_argument('--fasta'); ap.add_argument('--as-table'); ap.add_argument('--shortexons'); ap.add_argument('--sequences'); ap.add_argument('--copies')
-    ap.add_argument('--ties', help='PREFIX.o2.ties.tsv.gz of the same BAM, read in place of the score table'); ap.add_argument('--window', type=int, default=10); ap.add_argument('--threads', type=int, default=8)
+    ap.add_argument('--ties', help='PREFIX.copies.ties.tsv.gz of the same BAM, read in place of the score table'); ap.add_argument('--window', type=int, default=10); ap.add_argument('--threads', type=int, default=8)
     ap.add_argument('--unpolished', help='the same run assembled with RUSTLE_ASSEMBLY_POLISH=none'); ap.add_argument('--reasons', help='polish_rules.py reasons table of --unpolished')
     ap.add_argument('--polish-reasons', help='PREFIX.polish_reasons.tsv, written by the assembler: the exact rule per removed transcript')
     a = ap.parse_args()

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""o3_augment.py — the augmentation step of the pipeline's `candidates` stage (spec 2026-10-02-o3-candidates-design.md §4, §7).
+"""missing_augment.py — the augmentation step of the pipeline's `candidates` stage (spec 2026-10-02-missing-candidates-design.md §4, §7).
 
-usage: o3_augment.py --fasta G.fa --copies P.fam.copies.tsv --copies-fa P.fam.copies.fa --regions P.fam.copies.regions
+usage: missing_augment.py --fasta G.fa --copies P.fam.copies.tsv --copies-fa P.fam.copies.fa --regions P.fam.copies.regions
                      --cand P.cand --out P.aug
 
-Reads the FLAGGED rows of P.cand.candidates.tsv (o3_candidates) and their exon-union sequences in P.cand.contigs.fa, and
+Reads the FLAGGED rows of P.cand.candidates.tsv (missing_candidates) and their exon-union sequences in P.cand.contigs.fa, and
 writes, each candidate `cand_<family>_<k>` becoming a contig of its own:
   P.aug.fa            G.fa followed by one record per flagged candidate (its union sequence, one line)
   P.aug.copies.tsv    P.fam.copies.tsv followed by one row per flagged candidate, in the table's own column order:
                       copy_idx after the family's last, tid = chrom = cand_<f>_<k>, start 0, end = locus_end = <len>, one exon
-                      0-<len> on +, n_reads 0, max_family_identity 0, source o3_candidate, gene_id ., core_hull NA (the
+                      0-<len> on +, n_reads 0, max_family_identity 0, source missing_candidate, gene_id ., core_hull NA (the
                       copy_assign parser reads `.` as a malformed hull), sd_depth/core_bp/rep_frac 0, member_status
                       candidate, locus_start 0; any other column NA
   P.aug.copies.fa     P.fam.copies.fa followed by `>{family}|{idx}|cand_<f>_<k>:0-<len>|+|nexon=1` + the union sequence
@@ -35,7 +35,7 @@ CAND_REQUIRED = ["family", "candidate", "flagged", "union_len"]
 
 
 def die(msg):
-    print(f"o3_augment: {msg}", file=sys.stderr)
+    print(f"missing_augment: {msg}", file=sys.stderr)
     sys.exit(2)
 
 
@@ -172,7 +172,7 @@ def main():
         idx = next_idx[fid]
         next_idx[fid] += 1
         val = {"family_id": fid, "copy_idx": str(idx), "tid": cid, "chrom": cid, "start": "0", "end": str(n), "n_exon": "1",
-               "strand": "+", "n_reads": "0", "exons": f"0-{n}", "max_family_identity": "0", "source": "o3_candidate",
+               "strand": "+", "n_reads": "0", "exons": f"0-{n}", "max_family_identity": "0", "source": "missing_candidate",
                "gene_id": ".", "core_hull": "NA", "sd_depth": "0", "core_bp": "0", "rep_frac": "0",
                "member_status": "candidate", "locus_start": "0", "locus_end": str(n)}
         new_rows.append("\t".join(val.get(c, "NA") for c in head))
@@ -237,7 +237,7 @@ def main():
             except OSError:
                 pass
         die(f"cannot make {a.out}.*: {e} (nothing written)")
-    print(f"o3_augment: {len(flagged)} candidate contig(s) of {len(families)} famil{'y' if len(families) == 1 else 'ies'} "
+    print(f"missing_augment: {len(flagged)} candidate contig(s) of {len(families)} famil{'y' if len(families) == 1 else 'ies'} "
           f"-> {a.out}.{{fa,copies.tsv,copies.fa,regions.txt,families.txt}}", file=sys.stderr)
 
 

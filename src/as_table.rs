@@ -9,7 +9,7 @@
 //!   rival_as<TAB>rival_ms<TAB>rival_spliced<TAB>rival_chrom<TAB>primary_pos<TAB>rival_pos
 //! ```
 //!
-//! Columns 7-15 (2026-11-03) size the O2 contested populations: `ms:i` is minimap2's max-scoring-segment score,
+//! Columns 7-15 (2026-11-03) size the copies contested populations: `ms:i` is minimap2's max-scoring-segment score,
 //! the one it ranks primaries and secondaries on, so a near tie must be read on AS AND on ms; `*_spliced` is 1
 //! when the CIGAR has an N (intron) op; the rival is the best-AS non-primary record (`NA` columns when the
 //! molecule has a single placement); `primary_pos` / `rival_pos` are the records' 1-based leftmost positions (`NA` when

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Representative per candidate component (design for the `candidates` stage): on Amendment 8's 53 families (linktest work dir), where
 every read is aligned to every member contig of every component (RIL.bam), measure what each rule loses when only the representative
-is kept as the O2 copy.
+is kept as the copies copy.
 
 Rules: LONGEST member; SUPPORT = member with the most IsoCon read support; FIRST = IsoCon's first output (its own ordering); UNION =
 ceiling (a read keeps its best AS over all members, i.e. an exon-union representative at best).

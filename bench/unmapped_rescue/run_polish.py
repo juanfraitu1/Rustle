@@ -18,9 +18,9 @@ import polish as P  # noqa: E402
 import score as S  # noqa: E402
 import seeds as SD  # noqa: E402
 
-W = "/mnt/linuxdisk/tmp/o3_rescue"
+W = "/mnt/linuxdisk/tmp/missing_rescue"
 GENOME_IDX = "/mnt/linuxdisk/home/juanfraitu/winloci_data/GGO.splice.mmi"
-PANELS = {"bedA": "/home/juanfra/winloci_scratch/o3_excise/panel.json", "bedH": "/mnt/linuxdisk/tmp/rna_allele/linktest/panel.json"}
+PANELS = {"bedA": "/home/juanfra/winloci_scratch/missing_excise/panel.json", "bedH": "/mnt/linuxdisk/tmp/rna_allele/linktest/panel.json"}
 BATCH_SECONDS = 420
 
 

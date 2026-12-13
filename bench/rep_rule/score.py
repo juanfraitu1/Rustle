@@ -8,10 +8,10 @@ the de novo locus representative R_M (most-reads, the shipped rule) vs R_J (most
     score.py score --species S --contig C                    H1 + H2 + H3 + the two-gene representative count -> W/<S>_<C>/score.json
     score.py decide [--md PATH]                              per-contig tables + the decision of the prereg -> W/decision.json (+ markdown)
 
-H1 reuses Figure 7's own scorers and references (no re-implementation): figures/_o1_recovery.py `family_score` (the family_score
+H1 reuses Figure 7's own scorers and references (no re-implementation): figures/_families_recovery.py `family_score` (the family_score
 binary of the run's bin dir), `score_arm` (its Python re-derivation, per-family rows) and `check_against_family_score`, against
 Compara families at Primates restricted to the contig (the genome-wide table cached by `compara_families`, restricted by
-`_o1.filter_rows` as `compara_contig_truth` does: the raw Compara download that function checks first is no longer on disk), Soto 2025,
+`_families.filter_rows` as `compara_contig_truth` does: the raw Compara download that function checks first is no longer on disk), Soto 2025,
 the NPIP reference set (`npip_u2_truth`, chr16) and the contig's protein-homology families (the Figure 7 cache); figures/_liftoff.py
 `support_if_ready` / `copy_pairs(loci, 0.95, support, both loci on the contig)` / `pair_families` / `catalog_loci` on each arm's copy
 table (Figure 7's Liftoff rows, per contig). The family_score GFF is the Figure 7 GFF slice of the contig.
@@ -171,15 +171,15 @@ def h3_inputs(species: str, contig: str, out: str):
 
 # ================================================================ H1
 def compara_truth(cfg: dict, contig: str, d: Path) -> tuple[Path, str]:
-    """Compara families at Primates restricted to the contig, as `_o1_recovery.compara_contig_truth` builds them: the cached
-    genome-wide table (`compara_families`' product) filtered by `_o1.filter_rows`. `compara_contig_truth` itself refuses today
+    """Compara families at Primates restricted to the contig, as `_families_recovery.compara_contig_truth` builds them: the cached
+    genome-wide table (`compara_families`' product) filtered by `_families.filter_rows`. `compara_contig_truth` itself refuses today
     (NotBuilt: the raw Compara download `compara_gw` is gone from disk); the cached table is used read-only, never rebuilt."""
-    import _o1
-    import _o1_recovery as R
-    fams = _o1.species_dir(cfg, "human") / f"compara.{R.COMPARA_HEADLINE}.families.tsv"
+    import _families
+    import _families_recovery as R
+    fams = _families.species_dir(cfg, "human") / f"compara.{R.COMPARA_HEADLINE}.families.tsv"
     if not fams.exists():
         raise FileNotFoundError(f"Compara families table {fams} absent (not rebuilt here)")
-    dst = _o1.filter_rows(fams, d / f"human_{contig}_compara.tsv", "Contig", keep={contig})
+    dst = _families.filter_rows(fams, d / f"human_{contig}_compara.tsv", "Contig", keep={contig})
     fig = FIG7 / f"human_{contig}_compara.tsv"
     note = (f"restricted from {fams} ({_sha1(fams)[:12]}); identical to Figure 7's cached {fig.name}: "
             f"{fig.exists() and _sha1(fig) == _sha1(dst)}")
@@ -188,7 +188,7 @@ def compara_truth(cfg: dict, contig: str, d: Path) -> tuple[Path, str]:
 
 def h1(cfg: dict, species: str, contig: str, d: Path) -> dict:
     import _liftoff as L
-    import _o1_recovery as R
+    import _families_recovery as R
     genes = _copy_ro(FIG7 / "gff" / f"{species}_{contig}.gff", d / f"{species}_{contig}.gff")
     truths, notes = {}, {}
     if species == "human":

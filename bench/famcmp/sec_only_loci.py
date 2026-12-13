@@ -7,7 +7,7 @@
 Locus = merged same-strand overlapping transcripts of GTF. Population = loci where no primary record has an aligned block
 on a locus exon (either strand; supplementary records ignored) and >= 1 molecule has a secondary record there inside the
 default seeding pool (AS >= 0.98 x its primary's AS).
-Truth (the animal's own haplotypes, as bench/o2_truth/haplotype_truth.py): up to CAP molecules per locus, plus the longest
+Truth (the animal's own haplotypes, as bench/copies_truth/haplotype_truth.py): up to CAP molecules per locus, plus the longest
 transcript of the locus L and of every assembly locus P that holds those molecules' primaries, are aligned to both
 haplotypes. A molecule with a near-perfect best hit is `L` (its near hits fall on L's haplotype loci and not on its own
 P's), `P` (the reverse), `both`, or `other`. A locus with >= MINJ judged molecules takes the class holding >= half of
@@ -15,7 +15,7 @@ them (else `mixed`); fewer = `thin`.
 Writes OUTDIR/loci.tsv (one row per population locus: annotation class, features, truth class) and prints the tables.
 """
 import bisect, collections, hashlib, os, re, statistics, subprocess, sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "o2_truth"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "copies_truth"))
 from haplotype_truth import parse_sam, near_hits, copy_loci, truth_copies, COMP  # noqa: E402
 
 CAP, MINJ = 30, 3

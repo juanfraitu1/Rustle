@@ -8,7 +8,7 @@
 #SBATCH --export=NONE
 unset SLURM_EXPORT_ENV
 set -euo pipefail
-# PREREG U1-FRESH-HG002-INTRON (docs/LEDGER_O1.md, 2026-10-29). STAGES env selects stages.
+# PREREG U1-FRESH-HG002-INTRON (docs/LEDGER_FAMILIES.md, 2026-10-29). STAGES env selects stages.
 export PATH=$HOME/.pixi/detached-envs/rustle-7434162673922408322/envs/default/bin:$PATH
 RUN=$HOME/runs/hg002_kinnex; BIN=$HOME/rustle_target/release; REPO=$HOME/Rustle
 FASTA=$HOME/data/hg002/hg002.pat.fa; SRC_BAM=$HOME/work/jfim/rustle_data/reads/HG002_kinnex.t2t.bam

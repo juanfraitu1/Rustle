@@ -119,7 +119,7 @@ struct Args {
     #[arg(long, default_value_t = 1e-9)]
     prune: f64,
 
-    /// How a connected TWO-NODE component is decided after MCL (`docs/archive/2026-11/LEDGER_O1.md:3625 (PREREG_mcl_two_node_2026-10-13.md)`,
+    /// How a connected TWO-NODE component is decided after MCL (`docs/archive/2026-11/LEDGER_FAMILIES.md:3625 (PREREG_mcl_two_node_2026-10-13.md)`,
     /// Amendment 1(a)). On a lone pair MCL's own answer above the boundary `w*` (0.456885 at inflation 2.8) was
     /// float residue. `exact-mcl` (default; user decision 2026-10-13): a pair is joined only at weight >= `w*`
     /// (exact-arithmetic MCL), otherwise MCL's split stands; on the four shipped default catalogs it reproduces
@@ -141,7 +141,7 @@ struct Args {
     #[arg(long, default_value_t = false)]
     reject_overlapping: bool,
 
-    /// ⭐ Drop PAF records that map genomic bases onto themselves (PREREG_o1_self_hits_2026-10-21): two overlapping loci
+    /// ⭐ Drop PAF records that map genomic bases onto themselves (PREREG_families_self_hits_2026-10-21): two overlapping loci
     /// share DNA (the records are genomic spans), so the all-vs-all aligns it on the main diagonal at identity ~1.0 and
     /// joins a gene with its antisense or nested neighbour as a "family". Only the diagonal record is dropped; a tandem
     /// shift between overlapping loci is kept (the span-level guard was refuted, register 1010), and so is a self-hit
@@ -182,7 +182,7 @@ struct Args {
     /// locus's edge; records between two annotations of one locus are skipped. Represented
     /// by the record with the greatest exon-union length; PAF records of the folded-away annotations are
     /// skipped. Writes `<out>.loci.tsv` (annotation -> representative). Measured on NPIP: 13 overlapping
-    /// copy pairs, 607/1,221 O2 ties were the same locus twice. Default OFF ⟹ byte-identical
+    /// copy pairs, 607/1,221 copies ties were the same locus twice. Default OFF ⟹ byte-identical
     #[arg(long, default_value_t = true)]
     merge_overlapping_loci: bool,
     /// Escape hatch: annotation RECORDS as nodes (every catalog before §6er was built this way).
@@ -195,7 +195,7 @@ struct Args {
     /// SEDEF pairs (BED: chr1 s1 e1 chr2 s2 e2 …, 0-based half-open) for `--core-refine`.
     #[arg(long)]
     sedef: Option<String>,
-    /// Measurement scaffolding (§6iz proposal #4, `docs/o1_ledger.md`): dump the PRE-MCL homology graph
+    /// Measurement scaffolding (§6iz proposal #4, `docs/families_ledger.md`): dump the PRE-MCL homology graph
     /// (`u<TAB>v<TAB>weight` per edge, nodes as
     /// `chrom:start-end`) to this path before partitioning, so a controlled ablation can feed the SAME
     /// graph into a different partitioner (e.g. `gamma_refine`) instead of re-deriving it. Not consumed by
@@ -259,7 +259,7 @@ struct Args {
     /// a SEDEF bed is supplied).
     #[arg(long, default_value_t = false)]
     no_core_refine: bool,
-    /// ⭐ O1-10b (§6el): emit per-locus UNITS in the `copy_assign --families/--copies-fa` contract:
+    /// ⭐ families-10b (§6el): emit per-locus UNITS in the `copy_assign --families/--copies-fa` contract:
     /// `<out>.units.tsv` / `<out>.units.fa` / `<out>.units.regions`. A unit = the member's locus (its core hull
     /// under `--core-refine`, else its span) with the READ-SUPPORTED exon chain: primaries with an aligned block
     /// inside the locus, cut at introns >50 kb whose junction has <3 reads (the shipped mis-chain rule), exon
@@ -267,8 +267,8 @@ struct Args {
     /// flag) — a base is exonic iff covered by >= `--min-reads` aligned blocks AND by more blocks than reads
     /// that splice over it (§6en: pre-mRNA reads must not glue exons across an intron the majority splices);
     /// a locus with < `--min-reads` reads keeps its GFF exons (reported). Needs `--bam` and `--fasta`.
-    /// Measured (§6el): with these units O2's junction-anchored agreement went 7/11 -> 5/5 and the control
-    /// 52/52 -> 57/57 — the GFF model was the cause of O2's confident wrong calls. Default OFF
+    /// Measured (§6el): with these units copies's junction-anchored agreement went 7/11 -> 5/5 and the control
+    /// 52/52 -> 57/57 — the GFF model was the cause of copies's confident wrong calls. Default OFF
     ///
     /// ⭐ WITH `--from-gtf` (the de novo families stage; user decision 2026-09-25: copy assignment consumes the
     /// SAME families) the unit is the LOCUS REPRESENTATIVE and no `--bam` is needed: `<out>.copies.tsv` /
@@ -310,7 +310,7 @@ struct Args {
     #[arg(long, default_value_t = false)]
     emit_relations: bool,
     /// Default OFF (every product byte-identical without it). The FAMILY HIERARCHY of the partition just written
-    /// (`rustle::family_hierarchy`, `docs/archive/2026-11/LEDGER_O1.md:2850 (PREREG_family_hierarchy_flag_2026-10-09.md)`): SD components (`--hierarchy-sd`)
+    /// (`rustle::family_hierarchy`, `docs/archive/2026-11/LEDGER_FAMILIES.md:2850 (PREREG_family_hierarchy_flag_2026-10-09.md)`): SD components (`--hierarchy-sd`)
     /// above the families, EXPANSIONS inside them (copies of one duplicated block = the family's maximal duplicon
     /// signatures; a member's signature = the dominant duplicons of its exons that its family owns), DUPLICONS below,
     /// FUSION LOCI across them (members with exons dominated by duplicons another family owns: `fusion_of`), and external
@@ -328,8 +328,8 @@ struct Args {
     /// `utilities sd-scan` output prefix for `--emit-hierarchy` (the driver's `sd` stage writes it to `PREFIX.sd.prefix`):
     /// duplicons from `<PREFIX>.sd.duplicons.tsv` (sedef-rs duplication families) and the SD layer from
     /// `<PREFIX>.sd.pairs.tsv` (its `ok` rows). It takes the place of `--hierarchy-duplicons` and `--hierarchy-sd`, which it
-    /// excludes (docs/superpowers/specs/2026-10-13-o1-layered-hierarchy-design.md). Gates in
-    /// `docs/archive/2026-11/LEDGER_O1.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md)` (register 1278-1280): sd-scan's SD calls failed V1/V1b (recall about 0.40
+    /// excludes (docs/superpowers/specs/2026-10-13-families-layered-hierarchy-design.md). Gates in
+    /// `docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md)` (register 1278-1280): sd-scan's SD calls failed V1/V1b (recall about 0.40
     /// against SEDEF) and its duplicons failed V2 (held-out family score 0.5153 against DupMasker), so `--sd-cache` is an
     /// opt-in, unvalidated alternative to `--hierarchy-sd` / `--hierarchy-duplicons`; its SD layer uses every `ok` pair (no
     /// identity or length floor).
@@ -475,15 +475,15 @@ struct Args {
     /// block supported by the reads that overlap the hull, WITHIN the member's annotated locus span — the same
     /// `>= --min-reads` rule and the same giant-intron cut, only the hull is no longer a clip. OFF, the
     /// chain is clipped to the window: that emitted the ZNF569-like unit as an 809-bp 5' fragment without the
-    /// gene's annotated 3.3-kb 3' exon, and O2 then assigned 190 MAPQ-60 reads of that locus to ZNF875 at
+    /// gene's annotated 3.3-kb 3' exon, and copies then assigned 190 MAPQ-60 reads of that locus to ZNF875 at
     /// p <= 1e-133 (adj/worst2). **Default ON (user decision 2026-09-05)**; `--no-units-follow-reads` clips to the hull.
     #[arg(long, default_value_t = true)]
     units_follow_reads: bool,
     /// Escape hatch: the behaviour before 2026-09-05 (`--units-follow-reads` off).
     #[arg(long, default_value_t = false)]
     no_units_follow_reads: bool,
-    /// ⭐ L1 (`docs/archive/2026-09/O1_O2_LOOSE_ENDS.md`): emit cluster members DROPPED by the core rule (core = 0) as units too,
-    /// with `member_status = dropped`. Family membership is the flag; O2's candidate set is every locus of the
+    /// ⭐ L1 (`docs/archive/2026-09/FAMILIES_COPIES_LOOSE_ENDS.md`): emit cluster members DROPPED by the core rule (core = 0) as units too,
+    /// with `member_status = dropped`. Family membership is the flag; copies's candidate set is every locus of the
     /// cluster — MCL clustered the locus by homology, so it competes for the family's reads whatever its core
     /// status (NPIP's ABCC1-region records: 332 reads with no candidate, surfacing as a false "missing copy"
     /// signal, §6fg). Default ON (2026-09-05).
@@ -501,9 +501,9 @@ struct Args {
     /// contig when ≥ `--min-reads` distinct primaries have a block in A's chain and share ONE intron whose far
     /// end lands in B's chain, and that intron is canonical (`GT..AG`, `GC..AG`, `AT..AC` on the unit's strand).
     /// `member_status = readthrough`, `source = readthrough`, chain = A's ∪ B's. It is a UNIT, not a member:
-    /// `bench/o1_eval.py` counts it with the candidates. Default OFF ⟹ byte-identical.
+    /// `bench/families_eval.py` counts it with the candidates. Default OFF ⟹ byte-identical.
     /// ⛔ The rejected alternative was `minimap2 --junc-bed` from the annotation: it puts the annotation inside
-    /// the read layer, tilts near-ties toward better-annotated copies, and suppresses what O3 looks for.
+    /// the read layer, tilts near-ties toward better-annotated copies, and suppresses what missing looks for.
     #[arg(long, default_value_t = false)]
     emit_readthrough_units: bool,
     /// Escape hatch: emit read-through units WITHOUT the §6fw guard (the unguarded set: 46 units on the three
@@ -576,8 +576,8 @@ fn kept_segment(
 /// mis-chain rule above. Two definitions were refuted on the way (3-contig, unit median 21 kb): every record's
 /// reference span gave a median extent of 548 kb (records spliced over the locus through giant introns), and
 /// every record's kept segment 142 kb (MAPQ-0 secondaries with 400–800 blocks hopping through a ZNF array).
-/// Primaries with a block in the chain are the molecules O2 aligns for this copy. This is O2's alignment
-/// target (`copies.tsv` `locus_start`/`locus_end`), replacing the padding rule O2 invented in §6fd. `None`
+/// Primaries with a block in the chain are the molecules copies aligns for this copy. This is copies's alignment
+/// target (`copies.tsv` `locus_start`/`locus_end`), replacing the padding rule copies invented in §6fd. `None`
 /// when no primary record has a block in the chain.
 fn read_extent(
     reads: &[rustle::denovo_assemble::BamRead],
@@ -1495,7 +1495,7 @@ fn main() -> Result<()> {
     } else {
         None
     };
-    // Amendment 1 of PREREG_o1_self_hits: the self-hit rule needs the loci strands to keep one transcription unit's models together
+    // Amendment 1 of PREREG_families_self_hits: the self-hit rule needs the loci strands to keep one transcription unit's models together
     let self_hit_strands = match (&args.gff, args.reject_self_hits) {
         (Some(g), true) => Some(gene_strands(g)?),
         _ => None,
@@ -2019,7 +2019,7 @@ fn main() -> Result<()> {
         );
     }
 
-    // ⭐ O1-10b: per-locus units = locus (core hull if refined) + read-supported exon chain (§6el).
+    // ⭐ families-10b: per-locus units = locus (core hull if refined) + read-supported exon chain (§6el).
     let mut unit_stats = (0usize, 0usize, 0usize, 0usize); // read-chain, gff-fallback, skipped (dropped / no exons), merged into another unit
     struct PendingUnit {
         member: GeneKey,
@@ -2036,7 +2036,7 @@ fn main() -> Result<()> {
         /// L1: `kept_full` / `kept_trimmed` / `dropped` / `ungated` (the core rule's verdict on the member).
         status: &'static str,
         /// L2: the read-supported locus extent (0-based half-open) — the chain's extent unioned with the
-        /// reference span of every BAM record overlapping the locus region. O2's alignment target.
+        /// reference span of every BAM record overlapping the locus region. copies's alignment target.
         locus: (u64, u64),
         /// `--coding-core`: longest ORF of `seq`, in bases. 0 when the flag is off.
         orf: usize,
@@ -3170,7 +3170,7 @@ mod tests {
         );
     }
 
-    /// `--reject-self-hits` ships ON (user decision 2026-10-21, after PREREG_o1_self_hits Amendment 3: held-out
+    /// `--reject-self-hits` ships ON (user decision 2026-10-21, after PREREG_families_self_hits Amendment 3: held-out
     /// gorilla_OR6737 PASS); `--no-reject-self-hits` restores the graph of every catalog built before the flip, and the
     /// old flag still parses. The library default stays off.
     #[test]
@@ -3749,7 +3749,7 @@ mod tests {
         assert!(parse(&["--representative", "longest-span"]).is_err());
     }
 
-    /// `--pair-rule` (`docs/archive/2026-11/LEDGER_O1.md:3625 (PREREG_mcl_two_node_2026-10-13.md)` Amendment 1(a); user decision 2026-10-13): `exact-mcl`
+    /// `--pair-rule` (`docs/archive/2026-11/LEDGER_FAMILIES.md:3625 (PREREG_mcl_two_node_2026-10-13.md)` Amendment 1(a); user decision 2026-10-13): `exact-mcl`
     /// is the default, `weight-blind` the switch; anything else is refused at parse time. The names are the ones
     /// `params.tsv` and the log print.
     #[test]

@@ -328,9 +328,9 @@ Planted copies found and isoform recall are the same in all six arms; every arm 
 | main assembly (`all`): own pool | `ms` (default) or AS | ratio 0.99 + a placed primary + its introns | `--seed-metric as\|ms`, `--seed-ties gated\|all` |
 | family stages: `good` pool | AS | AS >= 0.98 x best | `--seed-as-ratio` |
 | tie table, EM labels, support tier | `ms` | rival within 10 `ms` | - |
-| read classes | CIGAR | `shared` = identical alignment at the other place, `contested` = differs | `RUSTLE_O2_READ_CLASS` |
-| merged counts | read classes | only `shared` reads merge genes (user 2026-12-06: within 10 is not reliable ambiguity) | `RUSTLE_O2_MERGED_COUNTS` |
-| PSV label per locus | =/X votes | supported at >= 2 reads, one-sided | `RUSTLE_O2_PSV` (default ON since 2026-12-07, row 2206; rule 3 = carry / fit / lack reads) |
+| read classes | CIGAR | `shared` = identical alignment at the other place, `contested` = differs | `RUSTLE_COPIES_READ_CLASS` |
+| merged counts | read classes | only `shared` reads merge genes (user 2026-12-06: within 10 is not reliable ambiguity) | `RUSTLE_COPIES_MERGED_COUNTS` |
+| PSV label per locus | =/X votes | supported at >= 2 reads, one-sided | `RUSTLE_COPIES_PSV` (default ON since 2026-12-07, row 2206; rule 3 = carry / fit / lack reads) |
 
 ### 5. The switches of row 2204
 
@@ -360,7 +360,7 @@ Open:
 `docs/PREREG_effective_pool_2026-12-08.md`, workspace `r2211_effective_pool`. The BAMs hold secondaries down to 0.1 x the
 best chain score (`minimap2 -N 50 -p 0.1`).
 
-**Truth by gap** (`bench/o2_truth/pool_truth.py`): share of secondary places the molecule can come from, and the error of
+**Truth by gap** (`bench/copies_truth/pool_truth.py`): share of secondary places the molecule can come from, and the error of
 counting a read equally at the primary and every place within G (total variation against its origin loci).
 
 | ms gap to the primary | true place, HG002 | true place, KB3781 | counting rule | error HG002 (tied reads) | error KB3781 |
@@ -463,9 +463,9 @@ mouse adrenal 14,324 / 23,576 (0.6076), SIRV 53 / 54 (the wrong chain is the old
   31,000-51,000, and hold 0.68-0.83 of the heterozygous substitutions in the callable regions. Substitutions only.
   The stage's five other products are unchanged by it.
 - **Stage `hapcompare`** (by name only, not part of `all`) compares two samples on merged gene models.
-- **Not part of the thesis objectives** (O1-O3 are about multi-copy families; this is about single-copy genes). The
+- **Not part of the thesis objectives** (families-missing are about multi-copy families; this is about single-copy genes). The
   user wants it kept for later comparisons between tissues and species.
-- Code: `bench/o2_families/hap_phase.py`, `bench/o2_families/hap_compare.py`, `bench/o2_families/hap_truth.py` (judging
+- Code: `bench/copies_families/hap_phase.py`, `bench/copies_families/hap_compare.py`, `bench/copies_families/hap_truth.py` (judging
   against the parents' assemblies), driver functions `stage_haplotypes`,
   `all_haplotypes`, `stage_hapcompare` in `tools/rustle_pipeline.sh`; tests
   `haplotypes_reads_the_final_assembly_and_the_family_loci` and `hapcompare_reads_both_samples_on_merged_models` in
@@ -497,7 +497,7 @@ another gene are left out):
 6. **Tests**, only where both haplotypes have at least 5 reads. Isoform use: chi-square on the reads per intron chain
    by haplotype, call at Bonferroni 0.05. Junction use: per intron, the reads using it of those spanning it, by
    haplotype, Fisher exact test, Benjamini-Hochberg, call at q < 0.05 and a difference in usage >= 0.3 (the test of
-   longcallR, through `bench/asj_o2/asj_o2.py`).
+   longcallR, through `bench/asj_copies/asj_copies.py`).
 
 The haplotype numbers 0 and 1 are per gene. They say nothing across genes and nothing about which parent is which.
 
@@ -818,7 +818,7 @@ or primary / alternate). A site is judged where both assemblies cover it. Autoso
 | sample | BAM (workspace `reads/`) | used for |
 |---|---|---|
 | HG002 | `HSA/HG002_kinnex.t2t.bam` (chr16-19) | truth, parents `r1776_hg002_room/{mat,pat}.mmi` |
-| gorilla KB3781 fibroblast | `GGO/GGO_KB3781_fib_mm.bam` | truth, parents `o2contested/haps/KB3781.{mat,pat}.mmi`; comparison |
+| gorilla KB3781 fibroblast | `GGO/GGO_KB3781_fib_mm.bam` | truth, parents `copies_contested/haps/KB3781.{mat,pat}.mmi`; comparison |
 | gorilla OR6737 testis | `GGO/GGO_mm.bam` | comparison |
 | WTC11 r1, r2, r3 | `HSA/WTC11_r{1,2,3}_mm.bam` | replicate control |
 | A119b testis, chimpanzee testis | `HSA/A119b.t2t.bam`, `PTR/PTR_mm.bam` | between species |
@@ -832,7 +832,7 @@ oriented (GT-AG on the read strand 0.97-0.99). Run directories: `r2212_haplotype
 
 Rows 2330-2332: run directories `r2330_phased_variants`, `r2331_phased_blocks` (`foreign/` = the species check),
 `r2332_phased_dense`; ape gene models and family loci from `r2054_ape_t2t_individuals`; assemblies
-`genomes/TAG/haps/`, `r1776_hg002_room`, `o2contested/haps`.
+`genomes/TAG/haps/`, `r1776_hg002_room`, `copies_contested/haps`.
 
 ### 6. Open
 
@@ -919,26 +919,26 @@ Threads multiply: region threads x family threads x star threads should not exce
 8 x 8 x 8 was slower than 8 x 1 x 8). Memory genome-wide (250 GB node): eight heavy cross-chromosome fetches at once ~280 GB
 (~64 KB per record live); the chr13 hotspot's detect alone climbs ~150 GB.
 
-### `all` with the o2 stage, 2026-12-06 (mouse testis ENCFF211PZS, 1.3 M reads, 64 threads; workspace `r2178_pipeline_speed`)
+### `all` with the copies stage, 2026-12-06 (mouse testis ENCFF211PZS, 1.3 M reads, 64 threads; workspace `r2178_pipeline_speed`)
 
 Where the time goes (about 480 s before): three all-vs-all minimap2 runs over locus spans (families 54 s, its extra
-representatives 57 s, o2's multi-copy step 103 s on 30 k loci), the floor-1 assembly of the one-read stage (63 s), the
+representatives 57 s, copies's multi-copy step 103 s on 30 k loci), the floor-1 assembly of the one-read stage (63 s), the
 seeding-pool pass (25 s), the main assembly (18 s), the one-read tiers (35 s). Our own Python and Rust around them is small
 (the supported-ends scan was 7.6 s, not the 63 s a first reading of the log gave it).
 
 | change | wall | products |
 |---|---|---|
 | the two families runs side by side at half the threads each (`RUSTLE_FAMREPS_PARALLEL=0` or `--low-mem` = serial). minimap2 here: 54 s at 64 threads, 63 s at 32, 81 s at 21; PAF the same at any `-t` | families 124 -> 85 s | **identical** (70 files; four gzip tables by content) |
-| earlyends, capstarts and the one-read tiers start once assemble is done, beside families and o2 (not under `--low-mem`; the one-read tiers wait for the layered assembly's report first) | about -52 s after the last stage | **identical** |
+| earlyends, capstarts and the one-read tiers start once assemble is done, beside families and copies (not under `--low-mem`; the one-read tiers wait for the layered assembly's report first) | about -52 s after the last stage | **identical** |
 | supported-ends scan on 5 Mb windows instead of whole contigs | 7.6 -> 6.4 s | **identical** |
 | `all` end to end | about 480 -> 381 s; 363 s with the windowed one-read scans and the ORF search below; **333 s** with the early floor-1 assembly | **identical** (70 files, each time) |
 
 Human check (WTC11 r2 on CHM13, `--gff` RefSeq, 64 threads, old driver of commit dd1fe485 against the new one on one node):
 `all` 864 -> **666 s**, families 261 -> 181 s, 71 products **identical**.
 
-Not a lever (measured the same day): making o2's third all-vs-all beside the two of families, through the PAF cache. Three
-runs at a third of the threads take as long as the two saved (families 85 -> 183 s for about 100 s off o2), and the
-warmed PAF was not even replayed (o2's loci FASTA had another key; cause not looked for once the arithmetic was known).
+Not a lever (measured the same day): making copies's third all-vs-all beside the two of families, through the PAF cache. Three
+runs at a third of the threads take as long as the two saved (families 85 -> 183 s for about 100 s off copies), and the
+warmed PAF was not even replayed (copies's loci FASTA had another key; cause not looked for once the arithmetic was known).
 
 Python steps, profiled the same day (cProfile on the five largest: seeding pool, one-read chains, one-read tiers, ranked
 tier, read classes; about 150 s of wall together). Their wall is the worker pools decoding the BAM, one task per contig;
@@ -968,13 +968,13 @@ chain tuples costs what the scan saved), so the cache buys nothing and leaves a 
 
 The floor-1 assembly of the one-read step starts beside the main assembly (`oneloci_f1_early`; default path of `all`
 only, `RUSTLE_F1_EARLY=0` = off): assemble 135 -> **101 s**, `all` on mouse testis **333 s**, 70 products **identical**;
-o2 and the one-read tiers still take that floor-1 assembly as theirs.
+copies and the one-read tiers still take that floor-1 assembly as theirs.
 Human WTC11 r2 with it: `all` 864 -> **570 s** (assemble 269 -> 177 s, families 261 -> 175 s), 71 products **identical**,
 node memory peak 47 GB.
 
-Not a lever (row 2185, `docs/PREREG_o2_alignment_reuse_2026-12-06.md`): o2's families run aligning only the loci the
+Not a lever (row 2185, `docs/PREREG_copies_alignment_reuse_2026-12-06.md`): copies's families run aligning only the loci the
 families stage lacked and taking that stage's records for the rest (a wrapper around minimap2, opt-in). Products nearly the
-same (one more rescued locus on each sample, o2 transcripts and labels equal), but o2 only 158 -> 152 s on mouse testis and
+same (one more rescued locus on each sample, copies transcripts and labels equal), but copies only 158 -> 152 s on mouse testis and
 232 -> 187 s on human WTC11 r2 against a registered bar of -0.20: the union's index is built either way and the new loci
 are aligned in both directions. Removed.
 
@@ -984,13 +984,13 @@ after. The pass is the table load (3 s) plus two reads of the largest contig and
 
 ### Speed and temporary-file audit, 2026-12-07 (ten rounds; workspace `audit_speed_2026-12-07`)
 
-Ten read-only audit rounds on speed and on files left beside the prefix (driver assemble half, driver families / o2 half,
-Rust, bench scripts and helper drivers, side stages, o2 tools, families timing, a census of every file a run leaves, the
+Ten read-only audit rounds on speed and on files left beside the prefix (driver assemble half, driver families / copies half,
+Rust, bench scripts and helper drivers, side stages, copies tools, families timing, a census of every file a run leaves, the
 gated all-vs-all, a review of the changes), every finding applied unless listed under "not applied" in
 `docs/AUDIT_ROUNDS_2026-11.md`. Checked by `v.sbatch` (mouse testis, 64 threads) and `h.sbatch` (human WTC11 r2 on CHM13,
 `--gff` RefSeq): the run of the committed driver against the changed one, every file beside the prefix compared byte for byte.
 
-| sample | `all` wall | assemble | families | o2 | files left | size left | products |
+| sample | `all` wall | assemble | families | copies | files left | size left | products |
 |---|---|---|---|---|---|---|---|
 | mouse testis | 374 -> **253 s** | 101 -> 46 s | 89 -> 77 s | 183 -> 129 s | 161 -> 100 | 2.4 -> 0.96 GB | **identical** (72 compared, the 22 others are the removed intermediates) |
 | human WTC11 r2 | 600 -> **449 s** | 171 -> 89 s | 179 -> 167 s | 249 -> 192 s | 163 -> 102 | 4.3 -> 1.7 GB | **identical** (73 compared, same 22 removed) |
@@ -1007,10 +1007,10 @@ What moved off the critical path (all default, none under `--low-mem`):
 | the seeding pool is written at compression level 1 and indexed on all threads (it is removed after the assembly) | assemble | 5-6 s |
 | `clean` looks up the lone read of its few hundred chains at each chain's first donor, not by a pass over every contig | assemble | 3-4 s |
 | the unspliced members' own alignment starts beside the families all-vs-all; their join runs beside the copy labels | families | 4-8 s |
-| no unspliced-member tables in the two side runs (nothing read them) | families, o2 | about 14 s of CPU, 6 files |
-| the naming step of the merged counts (annotation parse) starts when `PREFIX.o2.gtf` exists; the annotation's attributes are split, not matched by a regex | o2 | about 20 s with `--gff` / `--names` |
-| the provenance pass of the support tag runs beside the read classes and takes its reads with a rival from the tie table, not from the 168 MB score table | o2 | 9-11 s |
-| the multi-copy step takes the candidates the one-read step already computed (a hard link) | o2 | 3-4 s |
+| no unspliced-member tables in the two side runs (nothing read them) | families, copies | about 14 s of CPU, 6 files |
+| the naming step of the merged counts (annotation parse) starts when `PREFIX.copies.gtf` exists; the annotation's attributes are split, not matched by a regex | copies | about 20 s with `--gff` / `--names` |
+| the provenance pass of the support tag runs beside the read classes and takes its reads with a rival from the tie table, not from the 168 MB score table | copies | 9-11 s |
+| the multi-copy step takes the candidates the one-read step already computed (a hard link) | copies | 3-4 s |
 | `--guide`: guided runs before the side job starts, so it waits for the layered report only; `--names`: named GTFs are written by the side job | options | about 53 s and 30 s (estimated, not run) |
 
 Files no longer left: the loci FASTA and gate table of all three families runs (mouse 0.9 GB, human 1.6 GB together),
@@ -1025,7 +1025,7 @@ contig and per polish chunk, about 230 times a human run); `candidate_copies` ke
 
 Second pass of the same day (nine more rounds, the left-out items applied; list in `docs/AUDIT_ROUNDS_2026-11.md`): the
 table above holds its numbers. What moved the wall time: the gene-naming step of the merged counts starts beside the EM
-filter (o2 138 -> 130 s on mouse, 212 -> 198 s on human), earlyends and capstarts share one pass over the BAM, the
+filter (copies 138 -> 130 s on mouse, 212 -> 198 s on human), earlyends and capstarts share one pass over the BAM, the
 one-read ranking runs beside the admission. The run before it: mouse 269 s, human 484 s.
 
 Later passes of the same day (third pass, closing round, a fresh series of ten explicit rounds; the table above holds the
@@ -1034,7 +1034,7 @@ final numbers, the second pass stood at 257 / 466 s):
 | change | where | measured | products |
 |---|---|---|---|
 | the seeding pool works on 20 Mb windows of long contigs, cut where no record crosses (`POOL_BAM_WINDOW`) | assemble | pool pass mouse 11.4 -> 7.3 s, human 26.7 -> 12.6 s | identical records |
-| the provenance pass works on 20 Mb windows, cut where no primary alignment covers (`READ_PROVENANCE_WINDOW`) | o2 | mouse 8.0 -> 3.6 s (beside the read classes, so little wall) | identical |
+| the provenance pass works on 20 Mb windows, cut where no primary alignment covers (`READ_PROVENANCE_WINDOW`) | copies | mouse 8.0 -> 3.6 s (beside the read classes, so little wall) | identical |
 | legacy `catalog`: projection alignments against the driver's splice index when a current one is on disk (`RUSTLE_PROJECT_MMI`; not under `--low-mem`) | catalog | 104 -> 28 s per call of 400 queries; the stage 63 -> 43 s on mouse | identical (PAF and the four tables) |
 | a stopped `all` (signal to the process group) removes its time records, half-written alignments and `PREFIX.fam.unspliced.d` | driver | stop at 10, 25, 60, 150 s: no process, no temp file | — |
 | `PREFIX.cache/paf` entries of earlier settings are pruned at the end of a whole `all` (`RUSTLE_CACHE_PRUNE=0` off) | driver | stale entry removed, live ones replayed; nothing pruned when every stage is skipped | identical |
@@ -1045,7 +1045,7 @@ minus the load), under its 15 s bar; the reference table was 2.6 GB against a 1.
 Left by the user's decision of 2026-12-07: one all-vs-all shared by the three families runs (row 2185), one assembly
 writing both GTFs. What remains on the wall time is minimap2 (about 170 of 253 s on mouse) and the assembler.
 
-Measured and left alone: the gated all-vs-all of o2 (90 s of its 130 s on mouse): at 64 threads 90 s wall for 3,317 CPU-s
+Measured and left alone: the gated all-vs-all of copies (90 s of its 130 s on mouse): at 64 threads 90 s wall for 3,317 CPU-s
 (37 of 64 threads busy on average, 87 s system time), at 32 threads 124 s for 2,869 CPU-s (23 of 32), PAF identical at both. System time is
 3%, so the global memo lock of the gate patch is not what holds it; the rest is minimap2's single-threaded parts and the
 batch waiting for its longest query (the note of audit round 22). No change.
@@ -1108,11 +1108,11 @@ These scripts on the default path run as `utilities` subcommands, with the same 
 | read orienting in `map` for `ccs` and `ont-cdna` | `utilities orient-reads < in.fastq > out.fastq` | `tools/orient_reads.py` | `RUSTLE_ORIENT_PYTHON=1` | 400,000 nanopore cDNA reads: 10.6 -> 3.0 s |
 | chain score filter on `PREFIX.final.gtf` (`final_chainscore`, stage `chainscore`) | `utilities chain-score MODEL GTF BAM FASTA OUT [THREADS [GTF2 OUT2]]` | `bench/famcmp/chainscore.py apply` (+ `chain_rules_feat.py`, `chain_rules.py`) | `RUSTLE_CHAINSCORE_PYTHON=1` | human WTC11: 41.3 -> 15.2 s; mouse testis 21.0 -> 7.3 s |
 | fraction rescue (`final_frac_rescue`) | `utilities frac-rescue BASE REASONS BAM FASTA FINAL MODEL OUT [THREADS] --cut --trunc5` | `tools/frac_rescue.py` | `RUSTLE_CHAINSCORE_PYTHON=1` | human 21.6 -> 15.8 s |
-| strict seed pool (the default seeding rule) | `utilities seed-rule BAM TABLE OUT.bam --mode strict --mapq N --gap G [--repick]` (also `--mode two`) | `bench/o2_families/seedrule_bam.py` | `RUSTLE_SEEDPOOL_PYTHON=1` | human 25.7 -> 12.4 s; with `--repick` 39.7 -> 19.7 s (row 2356) |
-| the other seed pools (`--seed-ties all`, `gated`; not the default) | `utilities pool-bam BAM TABLE OUT.bam --rule RULE` (every rule) | `bench/o2_families/pool_bam.py` | Rust only with `RUSTLE_SEEDPOOL_PYTHON=0` (the script is the default; a switch is the user's call) | human `own` 23.8 -> 19.2 s (row 2356; 41 s before it) |
+| strict seed pool (the default seeding rule) | `utilities seed-rule BAM TABLE OUT.bam --mode strict --mapq N --gap G [--repick]` (also `--mode two`) | `bench/copies_families/seedrule_bam.py` | `RUSTLE_SEEDPOOL_PYTHON=1` | human 25.7 -> 12.4 s; with `--repick` 39.7 -> 19.7 s (row 2356) |
+| the other seed pools (`--seed-ties all`, `gated`; not the default) | `utilities pool-bam BAM TABLE OUT.bam --rule RULE` (every rule) | `bench/copies_families/pool_bam.py` | Rust only with `RUSTLE_SEEDPOOL_PYTHON=0` (the script is the default; a switch is the user's call) | human `own` 23.8 -> 19.2 s (row 2356; 41 s before it) |
 | end rescue (`final_end_rescue`) | `utilities end-rescue BASE REASONS BAM FINAL OUT [THREADS] [--fasta FA]` | `tools/end_rescue.py` | `RUSTLE_END_RESCUE_PYTHON=1` | human 27.1 -> 15.0 s |
-| tied fragments (`RUSTLE_TIED_FRAGMENTS=1`, opt-in) | `utilities tied-fragments GTF BAM TABLE OUT --gap G` | `bench/o2_families/echo_filter.py --fragments` | `RUSTLE_TIED_FRAGMENTS_PYTHON=1` | human 40.9 -> 15.2 s |
-| echo transcripts (the echo mode of the same script; no stage calls it) | `utilities echo-filter GTF BAM TABLE OUT [--gap --min --share --threads --fragments]` | `bench/o2_families/echo_filter.py` | run the script | human 47.4 -> 15.1 s |
+| tied fragments (`RUSTLE_TIED_FRAGMENTS=1`, opt-in) | `utilities tied-fragments GTF BAM TABLE OUT --gap G` | `bench/copies_families/echo_filter.py --fragments` | `RUSTLE_TIED_FRAGMENTS_PYTHON=1` | human 40.9 -> 15.2 s |
+| echo transcripts (the echo mode of the same script; no stage calls it) | `utilities echo-filter GTF BAM TABLE OUT [--gap --min --share --threads --fragments]` | `bench/copies_families/echo_filter.py` | run the script | human 47.4 -> 15.1 s |
 | one-read chains a partner library carries (`RUSTLE_ONEREAD_PARTNERS`, opt-in) | `utilities one-read-promote RANKED STRICT OUT BAM...` | `bench/famcmp/oneread_tier.py promote` | `RUSTLE_ONEREAD_PYTHON=1` | human 55.5 -> 18.8 s |
 | one-read chains added to `PREFIX.gtf` | `utilities one-read-clean BASE FLOOR1 BAM FASTA OUT [THREADS [MIN_INTRONS [TABLE]]]` | `tools/one_read_loci.py clean` | `RUSTLE_ONEREAD_PYTHON=1` | human 33.0 -> 23.3 s |
 | one-read loci, the side file `PREFIX.oneloci.gtf` | `utilities one-read-loci BASE CAND BAM TABLE OUT [THREADS [supported]]` | `tools/one_read_loci.py` | `RUSTLE_ONEREAD_PYTHON=1` | human 13.6 -> 12.6 s |
@@ -1140,7 +1140,7 @@ sum differs in the last bit, and on WTC11 that moved 40 of 52,097 near-tied chai
 `PREFIX.ranked.gtf`). `one-read-rank` now adds in that same order (`one_read::blas_gemv`, thread count from `OPENBLAS_NUM_THREADS` /
 `OMP_NUM_THREADS` or the cores of the process) and gives the script's bytes on all four samples. Limit: this is OpenBLAS's kernel for CPUs
 with AVX-512; on another CPU or BLAS the script itself adds in another order, so there the two can differ in near-tied chains, and so can
-the script between two machines. Still Python after the assembly: parts of the stages families, proteins (`protein_families.py`, `transcript_proteins.py`), o2, counts and usage; `end_choice.py` and `capg.py` now hand their work to `bam_tables`, and `src/annot_utils.rs` holds the ports of rows 2359, 2360, 2389 and 2391.
+the script between two machines. Still Python after the assembly: parts of the stages families, proteins (`protein_families.py`, `transcript_proteins.py`), copies, counts and usage; `end_choice.py` and `capg.py` now hand their work to `bam_tables`, and `src/annot_utils.rs` holds the ports of rows 2359, 2360, 2389 and 2391.
 
 **Testing the ports.** `tests/pipeline_rust_ports.rs` runs `map` + `all --to assemble` on the bundled example both ways and requires the same
 bytes, no ported script in the Rust arm and every one in the script arm; it needs minimap2, samtools and python3 with pysam + numpy and is
@@ -1183,7 +1183,7 @@ attribute of every annotation line; it finishes before its result is needed, so 
 ## Datasets — what they are, where they came from, how to rebuild them
 
 **No sequencing data is in this repository.** The aligned BAMs are 4–96 GB each. This file records the
-provenance of every substrate a result in `docs/archive/2026-11/o1_ledger.md` (the O1 ledger to 2026-10) depends on, precisely enough to rebuild it.
+provenance of every substrate a result in `docs/archive/2026-11/families_ledger.md` (the families ledger to 2026-10) depends on, precisely enough to rebuild it.
 Paths under `/mnt/linuxdisk/...` are local to the laptop the early work was done on; treat them as labels. Since 2026-10 the work runs on the Fritz cluster: see the next section.
 
 ⚠ Two human Iso-Seq libraries are used and **they are not interchangeable** (register row 867). A result
@@ -1205,7 +1205,7 @@ quoted on one cannot be compared with a tool arm run on the other.
 | HG002 truth | `~/data/hg002/genes.gff3`, `~/data/hg002/xref.tsv` (`DENOVO_HG002_GFF`, `DENOVO_HG002_XREF`; Ensembl 2022_07) |
 | family truth | `~/data/denovo_eval/` (next-to-last section), CAT TSV `~/work/jfim/rustle_data/annotation/chm13v2.0_CAT_Liftoff.genes.tsv` |
 | base runs | `~/runs/human_A119b/a1.*`, `~/runs/gorilla_KB3781/kb.*`, `~/runs/gorilla_OR6737/or.*`, `~/runs/hg002_kinnex/hg.*` (first three symlink into `~/work/jfim/runs/`); driver `tools/rustle_pipeline.sh` |
-| PSV VCF report (register 1484) | `~/o2ties_real/psv/or.psv60.*` |
+| PSV VCF report (register 1484) | `~/copies_ties_real/psv/or.psv60.*` |
 | storage | big outputs under `$WORK` (`~/work`; group FILE quota full since 2026-10-31, so few big files), intermediates in node-local `$TMPDIR`, kept data on `$HPCVAULT`; `$HOME` 200 GB hard |
 
 Bringing a file from another server (run on Fritz, inside `tmux`; big files go to the workspace, not home):
@@ -1276,10 +1276,10 @@ samtools sort -o GGO_mm.bam GGO_mm.sam ; samtools index GGO_mm.bam
 ### BAM tags and what the binaries read (2026-11-01)
 All three working BAMs (`A119b.t2t.bam`, `GGO_mm.bam`, `hg002.pat.bam`) were made with the command above: `--eqx` (CIGAR `=`/`X`, so every
 mismatch position and base is in the alignment; the MD and `--cs` tags would repeat it and are NOT added), `-Y` (soft clips, full query
-in secondaries), `-N 50 -p 0.1 --secondary=yes` (the secondaries O2 needs). Tags present on every record: `NM`, `ms`, `AS`, `de`, `tp`,
+in secondaries), `-N 50 -p 0.1 --secondary=yes` (the secondaries copies needs). Tags present on every record: `NM`, `ms`, `AS`, `de`, `tp`,
 `s1`, `cm`, `nn`, `rl`, `ts`; `s2` where a secondary chain existed. What reads what:
 - `copy_assign` (assign stage): AS, CIGAR (and the 10-AS margin, `as_margin`).
-- `copy_phasing` (O2 bench binary): AS, NM, CIGAR, and since register 1483 `ms` (`--tie-ms W`).
+- `copy_phasing` (copies bench binary): AS, NM, CIGAR, and since register 1483 `ms` (`--tie-ms W`).
 - `bench/stgaps/stratify.py`: `de` (minimap2 `-c` PAF has no `dv`).
 - Unused, more informative than MD for tie decisions: `de` (gap-compressed divergence of the aligned part; equal-`ms` records can differ),
   `s1` / `s2` (chaining score of the record and of the best rival chain, minimap2's own pre-alignment confidence, what sets MAPQ; independent
@@ -1310,7 +1310,7 @@ The code reads the following.
 | `ROOT/heavy/` | `EXPR.counts.tsv`, `S2.genes.tsv`, `S2.edges.tsv` | expr-recount, corrected-tables, lattice-edges |
 | `ROOT/integrate_slim/` | `P_N2_clusters.tsv`: a **frozen input**, written by the archived `lo_p_variants.py` (tag `notebook-2026-09-20`) with the off-repo `light/scripts/layer_protein_bounded.py` | layer-order |
 | `ROOT/lattice/pre_correction_1712/` | `nodes.tsv` (optional; only for the "V identical to the 17:03 build" log line) | lattice-edges |
-| `/mnt/linuxdisk/home/juanfraitu/o1_falsemerge/` | `human2/genes.asm20.paf`, `human2/genes.regions`, `human2/guided.*`; `lit/aj_dev/refseq_e1.*`; `lit/aj_ho/refseq/{all.paf, nodes.tsv, nodes.tsv.names.tsv, e0.*, e1.*}` (the two E1 catalogs: gene-body PAFs, keys, E0/E1 loci and clusters) | corrected-tables, layer-order, lattice-edges, lattice-check-c2 |
+| `/mnt/linuxdisk/home/juanfraitu/families_falsemerge/` | `human2/genes.asm20.paf`, `human2/genes.regions`, `human2/guided.*`; `lit/aj_dev/refseq_e1.*`; `lit/aj_ho/refseq/{all.paf, nodes.tsv, nodes.tsv.names.tsv, e0.*, e1.*}` (the two E1 catalogs: gene-body PAFs, keys, E0/E1 loci and clusters) | corrected-tables, layer-order, lattice-edges, lattice-check-c2 |
 | `winloci_data/` | `hgnc/hgnc_complete_set.txt`; `soto_replication/soto_gene_to_families.tsv`; `Reference/chm13v2.0_RefSeq_full.gff.gz` | truths, Soto mapping, expression |
 | `_from_wsl/human_val/human_testis.t2t.bam` | the testis Iso-Seq library above (library 1) | expr-recount, lattice-expr |
 | repo | `docs/lit_subclusters_npip_tbc1d3_truth.tsv`, `bench/soto/soto_famCN_S1C.tsv` | corrected-tables, Soto mapping |
@@ -1382,7 +1382,7 @@ and `DENOVO_GGO_GFF` are set (plus `DENOVO_HGNC` for the HGNC gene groups). On F
 
 ### Docs archive
 
-Closed studies: `docs/archive/2026-09/`, `docs/archive/2026-10/` (`merged/` removed 2026-11-08, see `MERGED_REMOVED.md`). `docs/archive/2026-11/` holds the verbatim pre-compaction copies (2026-11-01) of the ledgers, the register and the definition docs (`LEDGER_*.md`, `o1_ledger.md`, `NEGATIVE_RESULTS_REGISTER.md`, `seeded_family_definition.md`, `copy_assignment_definition.md`, and the living docs); every ledger citation of a dataset above resolves there in full.
+Closed studies: `docs/archive/2026-09/`, `docs/archive/2026-10/` (`merged/` removed 2026-11-08, see `MERGED_REMOVED.md`). `docs/archive/2026-11/` holds the verbatim pre-compaction copies (2026-11-01) of the ledgers, the register and the definition docs (`LEDGER_*.md`, `families_ledger.md`, `NEGATIVE_RESULTS_REGISTER.md`, `seeded_family_definition.md`, `copy_assignment_definition.md`, and the living docs); every ledger citation of a dataset above resolves there in full.
 
 ### Assembly products (2026-11-02)
 `PREFIX.gtf` is the assembly the later stages read (families, assign); `PREFIX.families.gtf` is it without bridge transcripts (the
@@ -1397,9 +1397,9 @@ Side files of `all` since 2026-11-14, read by no stage: `PREFIX.earlyends.gtf` (
 for untrimmed polyA tails and unoriented reads. Summary: `ASSEMBLY_ENDS_2026-11-14.md`.
 Ambiguity report (2026-11-15, descriptive): `tools/family_ambiguity.py BAM.as_table.tsv PREFIX.fam.copies.tsv OUT [SKIP.txt]` writes
 `OUT.ambiguity.{families,copies}.tsv` (molecules with primary MAPQ < 10, exact AS tie, rival within 10 AS; `dark` = >= 10 molecules
-and >= 0.9 MAPQ < 10). The same question on the read classes of stage `o2` (2026-12-07, descriptive, called by no stage):
-`tools/family_read_classes.py PREFIX.o2.copies.tsv PREFIX.o2.merged_counts.tsv OUT.tsv` (reads, shared, contested, ambiguous share,
-shared reads tied with a locus outside the family); to be folded into `tools/o2_family_report.py` as columns later (user). A119b tables: workspace `ambiguity/a1.ambiguity.*` (`a1.nosat.*` there was made with the full censat
+and >= 0.9 MAPQ < 10). The same question on the read classes of stage `copies` (2026-12-07, descriptive, called by no stage):
+`tools/family_read_classes.py PREFIX.copies.copies.tsv PREFIX.copies.merged_counts.tsv OUT.tsv` (reads, shared, contested, ambiguous share,
+shared reads tied with a locus outside the family); to be folded into `tools/copies_family_report.py` as columns later (user). A119b tables: workspace `ambiguity/a1.ambiguity.*` (`a1.nosat.*` there was made with the full censat
 list and is stale). `tools/gtf_exclude_bed.py IN.gtf BED OUT.gtf` drops genes with >= half their exon bases in the BED; the
 families stage calls it when `RUSTLE_FAMILIES_EXCLUDE_BED` is set (opt-in, row 1749).
 
@@ -1410,7 +1410,7 @@ when that pair holds both and aligns exon onto exon. Enriched for true pairs, no
 Opt-in family graph view (2026-11-14): `tools/rustle_pipeline.sh exonmap --out PREFIX` after `families` writes
 `PREFIX.fam.exonmap.{columns,map}.tsv` and `PREFIX.fam.exonmap.gfa/<family>.gfa` + `<family>.colours.csv` (one GFA 1.0 per
 family: segment = exon column tagged `CL:Z:core|accessory|private` and `NC:i:` loci, one path per member locus; no sequence).
-It is a view of the families, read by no stage (row 1595, `LEDGER_O1.md` last section).
+It is a view of the families, read by no stage (row 1595, `LEDGER_FAMILIES.md` last section).
 
 ### Scoring any species (2026-11-02)
 Scorer default since 2026-11-14: pairs of two annotation ids of one gene (same symbol, row 1530) are set aside
@@ -1433,8 +1433,8 @@ compatible with k transcripts adds 1/k; `utilities sample-counts`), `PREFIX.copy
 --legacy-catalog, --as-table, --to, --from and runs no flag stage. r1503 (A119b + HG002, chr17+chr19): pooled finds 29% more
 exact RefSeq chains, chain precision 20.2 vs 22.0-25.9 alone: more sensitive, not more precise.
 
-### O2 contested tables and haplotype truth (2026-11-03)
-Workspace `/anvme/workspace/v138da13-rustle/` (expires 2027-01-31; `ws_extend`): `o2contested/{A119b.t2t,HG002_kinnex.t2t,GGO_mm,KB3781}.molecules.tsv` (`as_table` with columns 7-17: best/second/primary ms, MAPQ, splice shape, best-AS rival, positions; one `#as_table` line, no column row), `o2contested/KB3781.records.tsv` (every primary and secondary record: name, secondary, chrom, pos, end, AS, ms, spliced; 34.8M records, 2.2 GB) and its by-name sort, `o2contested/haps/KB3781.{mat,pat}.mmi` (Jim's haplotypes for `haplotype_truth.py`), runs `o2mstie/` (r1509/1510/1514 assignments, `truth_all10/hits.tsv`, `*.strict_dump.tsv`), `o2contested/r1511/`, `o2pool/` (r1513 arms, `GGO.splice.mmi`). KB3781 fibroblast reads are Jim's (the mGorGor1 individual), so his haplotype assemblies are the read-level truth. Sbatch files and logs: `~/o2contested/`.
+### copies contested tables and haplotype truth (2026-11-03)
+Workspace `/anvme/workspace/v138da13-rustle/` (expires 2027-01-31; `ws_extend`): `copies_contested/{A119b.t2t,HG002_kinnex.t2t,GGO_mm,KB3781}.molecules.tsv` (`as_table` with columns 7-17: best/second/primary ms, MAPQ, splice shape, best-AS rival, positions; one `#as_table` line, no column row), `copies_contested/KB3781.records.tsv` (every primary and secondary record: name, secondary, chrom, pos, end, AS, ms, spliced; 34.8M records, 2.2 GB) and its by-name sort, `copies_contested/haps/KB3781.{mat,pat}.mmi` (Jim's haplotypes for `haplotype_truth.py`), runs `copies_mstie/` (r1509/1510/1514 assignments, `truth_all10/hits.tsv`, `*.strict_dump.tsv`), `copies_contested/r1511/`, `copies_pool/` (r1513 arms, `GGO.splice.mmi`). KB3781 fibroblast reads are Jim's (the mGorGor1 individual), so his haplotype assemblies are the read-level truth. Sbatch files and logs: `~/copies_contested/`.
 
 ### SEDEF SD calls on Fritz (2026-11-08; register 1580-1581, `--sd-damp-bed`)
 
@@ -1474,7 +1474,7 @@ Run directories: `r1603/` (A119b arms, `recs.bam` 26.6 GB, `recs.slim.tsv`), `r1
   `copy_assign --tie-ms 10` panel), `truth/hits.tsv`, `dump.tsv` (slack-0 verdicts incl. OUTSIDE rows), `job.sbatch`
   (the whole recipe, 56 min on one node). About 31 GB.
 - **KB3781 set as molecules**: `r1642_exonplace/{pof_panel,pof_heldout}.dump.tsv` (r1514 dumps + OUTSIDE rows; the
-  decidable part is byte-identical to `o2mstie/pof_*.strict3_dump.tsv`), `reads.fa` (2,989 reads).
+  decidable part is byte-identical to `copies_mstie/pof_*.strict3_dump.tsv`), `reads.fa` (2,989 reads).
 - **References**: `r1643_multiiso/ref.fa` (per copy: catalog model, assembled transcripts on that locus, unspliced
   span); `r1647_kallisto/{kb,hg}.ref.fa` (the same + all other assembly transcripts named OTHER) with `{kb,hg}.idx`
   (kallisto k 63).
@@ -1500,7 +1500,7 @@ What to install, what to run, and what number should come back. Substrate proven
 objectives stand on, not the contribution — see `README.md` and `docs/METHOD_PSEUDOCODE.md`.
 
 ⚠⚠ **`RUSTLE_JUNCTION_MAJORITY` default flipped to ON 2026-09-21** (register row 960;
-`docs/archive/2026-11/LEDGER_O1.md:200 (IDEAL_CHROMOSOME_SIM_2026-09-21.md)` §10–11; `bench/CHR16_JUNCTION_MAJORITY_ARM.md`). A non-canonical
+`docs/archive/2026-11/LEDGER_FAMILIES.md:200 (IDEAL_CHROMOSOME_SIM_2026-09-21.md)` §10–11; `bench/CHR16_JUNCTION_MAJORITY_ARM.md`). A non-canonical
 splice junction no longer discards an otherwise-canonical, well-supported transcript outright. Every
 number quoted below that does NOT explicitly set `RUSTLE_JUNCTION_MAJORITY=1` in its own command (i.e.
 most of §4's "Expected numbers") was measured under the OLD strict default and has not been re-run under
@@ -1756,7 +1756,7 @@ per genome → `edit-depth`) is heavy (a whole-genome meryl DB per assembly) and
 ### 6. Before proposing anything
 
 `docs/NEGATIVE_RESULTS_REGISTER.md` (870 rows) records what has already been refuted, with the reason.
-`docs/archive/2026-11/o1_ledger.md` (to 2026-10) and `docs/LEDGER_O1.md` are the running measurement record. Several claims in older sections are explicitly
+`docs/archive/2026-11/families_ledger.md` (to 2026-10) and `docs/LEDGER_FAMILIES.md` are the running measurement record. Several claims in older sections are explicitly
 retracted in later ones — the ledger is append-only, so **the latest section wins**.
 
 ### Known reproducibility caveats
@@ -1769,9 +1769,9 @@ retracted in later ones — the ledger is append-only, so **the latest section w
   SRA-style names it silently skips every read (register row 865, itself a retraction).
 - Two datasets (`A119b`, `GGO_OR6737`) still need public accessions filled into `docs/DATA.md`.
 
-### Missing copies from RNA alone: flag, characterise, screen, hand to DNA (thesis O3; §6ze, 2026-09-23)
+### Missing copies from RNA alone: flag, characterise, screen, hand to DNA (thesis missing; §6ze, 2026-09-23)
 
-`docs/archive/2026-09/PREREG_o3_rna_only_2026-09-23.md`. One BAM (primaries with `de:f` and `--eqx`), a locus set, the primary
+`docs/archive/2026-09/PREREG_missing_rna_only_2026-09-23.md`. One BAM (primaries with `de:f` and `--eqx`), a locus set, the primary
 genome and its minimap2 splice index; optional annotation GFF (IG/TR screen), `--confirm` genomes (a
 haplotype assembly: DNA confirmation) and `--foreign` genomes (another species: contamination screen).
 
@@ -1790,22 +1790,22 @@ contamination / foreign_species / hypermutation / rna_editing / scattered / unan
 reference_absent_candidate, plus
 `expected_dna_depth_ratio` and per-genome confirmation) and `run.consensus.fa` (the hidden copy's spliced
 consensus — the probe for a DNA k-mer/depth check). Positive control:
-`bash bench/o3_posctl.sh REF_DIR OUT_DIR` (`sim.py missing-copy genomic ... chr20 40 d` at d = 0.02 and 0.01, seeds
+`bash bench/missing_posctl.sh REF_DIR OUT_DIR` (`sim.py missing-copy genomic ... chr20 40 d` at d = 0.02 and 0.01, seeds
 1-5, CHM13 chr20 + RefSeq from NCBI, scored by `score.py missing-copy-control`; re-measured 2026-10-14 with stable seeds,
-`docs/archive/2026-11/LEDGER_O3.md:1851 (PREREG_missing_copy_posctl_2026-10-14.md)`): **2%: 199/200 fired, 198 `reference_absent_candidate`, 197 confirmed;
+`docs/archive/2026-11/LEDGER_MISSING.md:1851 (PREREG_missing_copy_posctl_2026-10-14.md)`): **2%: 199/200 fired, 198 `reference_absent_candidate`, 197 confirmed;
 1%: 91/200 fired, 88/90 confirmed; negative control (the extra copy's reads removed): 0/200 fired.** The earlier "40/40"
 (one hash()-seeded run of the out-of-repo `simB.py`) is superseded by these numbers.
 
 ---
 
-> **Moved documents (wave 4, 2026-09-23).** Files this document cites that were pruned from the working tree — `docs/o1_investigations.md`, `docs/OBJECTIVES_AND_VERIFICATION.md`, `docs/o3_missing_copy_evidence.md`, `docs/NUMBERS.md`, `docs/ONE_METHOD.md`, `docs/METHOD_PSEUDOCODE.md`, `docs/OPEN_ITEMS_2026-09-09.md`, `docs/superpowers/` — are at git tag `notebook-2026-09-23` (`git checkout notebook-2026-09-23 -- <path>`) and in `~/Desktop/Rustle_attic/2026-09-23/` (see its `MANIFEST.tsv`). The citations above are provenance and were left as written.
+> **Moved documents (wave 4, 2026-09-23).** Files this document cites that were pruned from the working tree — `docs/families_investigations.md`, `docs/OBJECTIVES_AND_VERIFICATION.md`, `docs/missing_missing_copy_evidence.md`, `docs/NUMBERS.md`, `docs/ONE_METHOD.md`, `docs/METHOD_PSEUDOCODE.md`, `docs/OPEN_ITEMS_2026-09-09.md`, `docs/superpowers/` — are at git tag `notebook-2026-09-23` (`git checkout notebook-2026-09-23 -- <path>`) and in `~/Desktop/Rustle_attic/2026-09-23/` (see its `MANIFEST.tsv`). The citations above are provenance and were left as written.
 
 > **Renamed bench scripts (wave 7, 2026-09-24).** The 21 top-level `bench/*.py` scripts became `bench/lib.py`
 > (shared helpers) and three subcommand scripts: `bench/score.py` (scorers), `bench/sim.py` (simulators) and
 > `bench/truth.py` (truth builders); `bench/guided_pipeline.py` and `bench/mcl_port.py` stay. Each new module's
 > docstring maps old command -> new command, and the old files are at git tag `notebook-2026-09-24`
 > (`git show notebook-2026-09-24:bench/<old>.py`). Every replaced scorer and the two hash-free simulators were checked
-> byte-identical on recorded inputs; the O2/O3 simulators (`sim.py copies`, `sim.py missing-copy`) now use stable
+> byte-identical on recorded inputs; the copies/missing simulators (`sim.py copies`, `sim.py missing-copy`) now use stable
 > seeds, so their reads differ from every earlier run.
 > The 8 `bench/soto/*.py` Soto-replication scripts became `bench/soto/soto_replication.py` (subcommands `genesets`,
 > `edges`, `cluster`, `dennislab`, `famcn`, `score`; §5a), checked byte-identical on the recorded inputs, and
@@ -1814,14 +1814,14 @@ consensus — the probe for a DNA k-mer/depth check). Positive control:
 > stage; recipes in `bench/LAYER_ORDER_NPIP_TBC1D3.md` and `bench/NESTED_LATTICE_NPIP_TBC1D3.md` §11).
 > `bench/README.md` has the full old-name → new-command table, including the names these scripts had before 2026-09-24.
 
-### O3 (advisor's definition): PSV clusters of the reads O2 places on a family (2026-10-15)
+### missing (advisor's definition): PSV clusters of the reads copies places on a family (2026-10-15)
 
 `copy_assign --families F.copies.tsv --copies-fa F.copies.fa --no-as-tied-only --psv-clusters --out P` writes `P.psv_clusters.tsv`
 (per host copy: each read cluster, `explained` by a copy / `unexplained` / `unlinked` / `unresolved`, its estimated divergence, linkage and
-A->G fraction) and `P.psv_cluster_reads.tsv`. Held-out simulation (`docs/archive/2026-11/LEDGER_O3.md:4012 (PREREG_o3_psv_clusters_v2_2026-10-15.md)`):
+A->G fraction) and `P.psv_cluster_reads.tsv`. Held-out simulation (`docs/archive/2026-11/LEDGER_MISSING.md:4012 (PREREG_missing_psv_clusters_v2_2026-10-15.md)`):
 
 ```bash
-pixi run bash bench/o3_unexplained/heldout_v2.sh OUT_DIR    # base seeds 61-63 + hard seeds 71-75, E0 / E2, the Rust product scored
+pixi run bash bench/missing_unexplained/heldout_v2.sh OUT_DIR    # base seeds 61-63 + hard seeds 71-75, E0 / E2, the Rust product scored
 ```
 
 Expected (`OUT_DIR/summary.txt`): absent copies >= 0.6% recovered **425/426**; control families with an unexplained cluster **0/152**;
@@ -1830,14 +1830,14 @@ labelled `copy` 262/262; Rust = prototype on 16/16 runs.
 
 ---
 
-### O3 structure projection on simulated reference-absent copies (2026-10-14)
+### missing structure projection on simulated reference-absent copies (2026-10-14)
 
 `candidate_copies` writes `<out>.structure.tsv` / `<out>.contigs.gtf`: each flagged candidate's exons, projected from its union's genome
-alignment (spec `docs/superpowers/specs/2026-10-14-o3-structure-projection-design.md`). Held-out test
-(`docs/archive/2026-11/LEDGER_O3.md:2173 (PREREG_o3_structure_projection_2026-10-14.md)`):
+alignment (spec `docs/superpowers/specs/2026-10-14-missing-structure-projection-design.md`). Held-out test
+(`docs/archive/2026-11/LEDGER_MISSING.md:2173 (PREREG_missing_structure_projection_2026-10-14.md)`):
 
 ```bash
-pixi run bash bench/o3_structure/heldout.sh OUT_DIR      # seeds 21-25 --strands, reads E0 / E2, Rust product scored, IsoCon beside
+pixi run bash bench/missing_structure/heldout.sh OUT_DIR      # seeds 21-25 --strands, reads E0 / E2, Rust product scored, IsoCon beside
 ```
 
 Expected (`OUT_DIR/summary.txt`): **S1 210/222 = 0.946 structure-correct (±5 bp)**, per scenario LOSS 30/30, GAIN 30/30, DUP 17/20,
@@ -1846,17 +1846,17 @@ SHUFFLE 16/20, TRUNC5 20/20, INTRON 19/20; **boundary recall / precision 0.995 /
 
 ---
 
-### Copy-assignment accuracy with read-level truth (thesis O2; §6zf, 2026-09-23)
+### Copy-assignment accuracy with read-level truth (thesis copies; §6zf, 2026-09-23)
 
 ```bash
 python3 bench/sim.py copies CAT.copies.tsv CAT.copies.fa GENOME.splice.mmi run 20260923   # reads from every copy, mapped genome-wide
-copy_assign --bam run.bam --fasta GENOME.fa --regions whole_chromosomes.txt --families CAT.copies.tsv --copies-fa CAT.copies.fa --out run_o2
-python3 bench/score.py reads --catalog CAT.copies.tsv run run_o2      # OWN / PRIMARY / ANY readings, per divergence bin
+copy_assign --bam run.bam --fasta GENOME.fa --regions whole_chromosomes.txt --families CAT.copies.tsv --copies-fa CAT.copies.fa --out run_copies
+python3 bench/score.py reads --catalog CAT.copies.tsv run run_copies      # OWN / PRIMARY / ANY readings, per divergence bin
 ```
 Expected (human chr16 catalog `chr16_arm/on`, copies < 300 bp dropped): OWN 157/157 correct, 0 wrong, 1,088 abstain of 1,259 MAPQ-0 reads.
 ⚠ That run's per-copy read seeds came from Python's per-process `hash()` (wave-7 defect B2), so it cannot be regenerated
-read for read; `score.py reads` reproduces the numbers exactly on the recorded run (`/mnt/linuxdisk/tmp/gw22/o2sim/h16`,
-`h16_o2`). `sim.py copies` now seeds with `stable_seed()`, so a fresh simulation draws different reads.
+read for read; `score.py reads` reproduces the numbers exactly on the recorded run (`/mnt/linuxdisk/tmp/gw22/copies_sim/h16`,
+`h16_copies`). `sim.py copies` now seeds with `stable_seed()`, so a fresh simulation draws different reads.
 **Re-measured 2026-09-25 with the stable seed 20260925** (`python3 figures/make.py data fig4`, which runs exactly the
 three commands above, mapping in 8 read-disjoint parts — `sim.py copies --parts 8`, identical records): human 28,453
 reads, 1,263 MAPQ-0; OWN 163 correct, 0 wrong, 0 conflict, 1,084 abstain, 16 not scored; ANY 60 correct / 432 wrong /
@@ -1872,8 +1872,8 @@ tools/rustle_pipeline.sh all --bam READS.bam --fasta GENOME.fa --out run --index
 # stages, each also runnable alone: assemble -> families (mcl_families --from-gtf; its copy table run.fam.copies.* is what
 #   assign reads since 2026-10-02) -> assign (copy_assign --families) -> flag (missing_copy_flag scan + align). OPT-IN:
 #   candidates (candidate_copies + augmentation + patch realignment, between families and assign; `--candidates` runs it in
-#   `all` and makes assign and flag use it; ruling R14: its first acceptance failed, docs/archive/2026-10/O3_CANDIDATES_ACCEPTANCE_2026-10-02.md (the re-run passed: A13, docs/archive/2026-10/O3_CANDIDATES_ACCEPTANCE_A13_2026-10-03.md), and
-#   Amendment 14's no-deletion control failed, docs/archive/2026-10/O3_CANDIDATES_CONTROL_A14_2026-10-03.md).
+#   `all` and makes assign and flag use it; ruling R14: its first acceptance failed, docs/archive/2026-10/MISSING_CANDIDATES_ACCEPTANCE_2026-10-02.md (the re-run passed: A13, docs/archive/2026-10/MISSING_CANDIDATES_ACCEPTANCE_A13_2026-10-03.md), and
+#   Amendment 14's no-deletion control failed, docs/archive/2026-10/MISSING_CANDIDATES_CONTROL_A14_2026-10-03.md).
 #   LEGACY: catalog (gw_family_catalog), which `--legacy-catalog` builds in `all` and assign then reads (refused together
 #   with --candidates). Products all carry the --out prefix.
 # Intermediates are cached in run.cache/ (default; --no-cache off): the catalog's collapsed representatives and every
@@ -1961,7 +1961,7 @@ RUSTLE_GTF_SECONDARY=1 RUSTLE_GTF_SECONDARY_AS_RATIO=0.98 RUSTLE_GTF_SECONDARY_A
 # copy assignment with ONE certificate per tied read over every placement it touches (catalog copies across
 # families + outside loci built from the genome); opt-in — on the chr16 truth sim it removes every foreign claim
 # (844 -> 0) and every wrong row, and ties the reads whose tied partner is an identical genomic twin (row 1103)
-copy_assign --families cat.copies.tsv --copies-fa cat.copies.fa --union-certificate --bam reads.bam --fasta ref.fa --out o2
+copy_assign --families cat.copies.tsv --copies-fa cat.copies.fa --union-certificate --bam reads.bam --fasta ref.fa --out copies
 # deep human libraries whose node set is dominated by unspliced Alu stubs (chr16: 85% single-exon copies, all-pair
 # precision 0.27): RUSTLE_ER_COVERAGE_LONGER_FLOOR=0.30 doubles precision (0.53) for 8/103 pairs, but costs 24% of
 # referee pairs on gorilla — opt-in, never the default (§6zj, row 1099)
@@ -2018,13 +2018,13 @@ representative-rule scorer). The same collision exists for `make_bam.py` (two in
 
 ### Tier 3 — study scripts (run only to reproduce their study)
 
-#### `bench/rna_allele/` (26) — the RNA-only allele-count study and the O3 candidates chain
+#### `bench/rna_allele/` (26) — the RNA-only allele-count study and the missing candidates chain
 Owning docs: `docs/archive/2026-10/PREREG_rna_allele_haplotype_count_2026-10-01.md`, `docs/RNA_ALLELE_*_2026-10-01.md`,
-`docs/O3_CANDIDATES_*`, `docs/YAG_CHAIN_*`.
+`docs/MISSING_CANDIDATES_*`, `docs/YAG_CHAIN_*`.
 
 | file | role |
 |---|---|
-| `accept_o3_candidates.sh` / `.py` | the `o3_candidates` acceptance harness (ACC=a12\|a13\|a14\|a15h modes; the A13/A14/H re-runs of 2026-10-03/05) |
+| `accept_missing_candidates.sh` / `.py` | the `missing_candidates` acceptance harness (ACC=a12\|a13\|a14\|a15h modes; the A13/A14/H re-runs of 2026-10-03/05) |
 | `panel_to_copies.py` | `panel.json` → the copies table/FASTA the stage consumes (A12/A14/H inputs) |
 | `merge_test.py` | Amendment 8's merge-rule test; also the A12/A13/A14/H arm-M scorer |
 | `control_test.py` | Amendment 9's no-deletion control (candidate classification + arm-C score) |
@@ -2129,7 +2129,7 @@ inside the subcommands that use them.
 | `sim.py` | CLI, 5 subcommands | `chromosome`, `missing-copy`, `tandem`, `copies`, `excise`; library `simulate_reads`, `write_fastq`, `stable_seed` | Read simulators, with the truth in the read names. |
 | `famsim/` | package + CLI (`python3 bench/famsim`), 8 subcommands | `spec`, `make`, `verify`, `align`, `run`, `score`, `all`, `ladder`; modules `model`, `ops`, `template`, `chromosome`, `reads`, `verify`, `pipeline`, `evaluate`, `scenarios` | Controlled gene-family simulations that PROVE the condition they test (2026-10-02, `docs/archive/2026-10/FAMSIM_DESIGN_2026-10-02.md`, `bench/FAMSIM.md`): any gene from any annotated genome (or synthetic) planted as copies into an artificial chromosome with SNPs, indels, exon loss/gain/duplication/shuffle, inversions (exon, intron, whole), truncation, gene conversion, reference-absent and unexpressed copies, plus decoys; IsoSeq-like reads with the truth in the names; `verify.tsv` re-derives every planted condition from the products; `run` = the shipped minimap2 + driver stages (assemble, de novo and guided families, assign, flag); `score.tsv` per objective; `ladder` = the 22-rung identical → SNP sweep → structural progression. `famsim/test_famsim.py` = 16 stdlib unit tests. |
 | `truth.py` | CLI, 4 subcommands | `nodes`, `adjudicated`, `protein`, `protein-referee`; library `excluded`, `pair_hsps`, `edges_from`, `load_genes`, `protein_edges`, `blastp_all_vs_all` | Truth builders. |
-| `guided_pipeline.py` | CLI, flags only | `--workdir --gff --genes-gff-gz --genome --mmi --iqtree [--expected-units --reps --threads]`; library `gene_body_chains` (plus `merge`, `ov`, `rc`, `pairwise`, `bipartite`, re-exported from `lib`) | The guided O1 pipeline with the Addendum T fixes, on a leave-out of an annotated truth table. |
+| `guided_pipeline.py` | CLI, flags only | `--workdir --gff --genes-gff-gz --genome --mmi --iqtree [--expected-units --reps --threads]`; library `gene_body_chains` (plus `merge`, `ov`, `rc`, `pairwise`, `bipartite`, re-exported from `lib`) | The guided families pipeline with the Addendum T fixes, on a leave-out of an annotated truth table. |
 | `mcl_port.py` | library | `mcl(edges, inflation, prune, max_iter)` | Python MCL comparator. It is a thin shim over the bit-faithful Rust bin `mcl_port` (§6z3, r1047; `RUSTLE_MCL_PORT_BIN`). Since wave 7 its only importer is `lib.mcl` (its docstring's "eight bench scripts" is the wave-6 count). |
 | `units_from_annotation.py` | CLI, flags only | `ANNOT.gff GTF [--contigs --replace-genes --label-prefix --report --out]`; library `read_genes`, `read_transcripts`, `cuts_of`, `run` | The GUIDED detector of `copy_assign --bridge-regroup f1units --bridge-units-list` (2026-09-30): every spliced transcript of an assembled GTF over >= 2 annotated same-strand genes is cut at the WIDEST intron between the genes (RefSeq `readthrough` records excluded; shared-exon and nested-gene transcripts go to a side report). On human A119b chr16 it writes exactly the annotation-overlap oracle list of `docs/archive/2026-09/PREREG_container_units_mechanism_2026-09-30.md` (253 transcripts, 256 cuts), byte for byte. Reads `.gz` annotation and GTF; with nothing to cut it writes a header-only list, notes it on stderr and exits 0 (`copy_assign` refuses that list: run without it). `test_units_from_annotation.py` = 10 stdlib unit tests (`python3 bench/test_units_from_annotation.py`). |
 | `layer_order/lattice_common.py` | library | paths (`--root` / `LO_ROOT`), THE LEVEL TESTS (`tests`), `UF` / `components` / `truss3`, E1 catalogs (`catalog_context`, `catalog_keys`, `membership`), Soto mapping (`soto_load`, `soto_map_gene`), the EXPR read count (`count_reads`, `IntervalIndex`), clause-5 `c_tree`, scorers (`score_counts`, `score_lo`, `bip_jaccard`) | Library of the 2026-09-16 NPIP/TBC1D3 layer-order and nested edge-test lattice study. It keeps its name and old exports because the off-repo `LAT/corrections_pass2/*.py` import it by path. |
@@ -2162,16 +2162,16 @@ inside the subcommands that use them.
 | `score.py adjudicated` | `adjudicated_truth.py score` | Catalogs vs the AK adjudicated two-annotation truth. | `PREREG_core_definition_2026-09-12` Addendum AK |
 | `score.py protein` | `protein_families.py score` | Cross-annotation protein-family scoring by CDS overlap. | Addendum AN; ledger §6ko |
 | `score.py eichler` | `eichler_compare.py` | The AS-margin assignment adapted from the Eichler lab's filter, compared with ours. | register 935-936; `EICHLER_COMPARISON_2026-09-21` |
-| `score.py reads` | `copy_assign_read_truth.py score` | Copy assignment against per-read truth: OWN / PRIMARY / ANY readings, per divergence bin. Opt-in `--per-read OUT.tsv`: one row per scored read with its verdict under each reading (stdout unchanged). | §6zf; `PREREG_o2_read_truth_2026-09-23`; REPRODUCE |
+| `score.py reads` | `copy_assign_read_truth.py score` | Copy assignment against per-read truth: OWN / PRIMARY / ANY readings, per divergence bin. Opt-in `--per-read OUT.tsv`: one row per scored read with its verdict under each reading (stdout unchanged). | §6zf; `PREREG_copies_read_truth_2026-09-23`; REPRODUCE |
 | `score.py bakeoff-calls` | `copy_assign_tool_bakeoff.py calls` | Per-molecule copy calls derived from a tool's GTF. Opt-in `--tx-out OUT.tsv`: per in-copy transcript, the molecules whose chain it carries. | §6hz; `PREREG_tool_bakeoff_2026-09-08` |
 | `score.py bakeoff-compare` | `copy_assign_tool_bakeoff.py compare` | Compares the per-tool calls on the hard (AS-tied) vs easy molecules. Opt-in `--tx-support LABEL=TX.tsv` (repeatable): the precision-side section (in-copy transcripts carrying >= 1 molecule / >= 1 hard molecule). | PREREG hard_locus_bakeoff (5ca5c7e4) |
 | `score.py locus-reads` | `locus_reads.py` | The correct read count at a locus: reads with an aligned block inside it, not reads that splice over it. | THESIS_OBJECTIVES rules 12-13 (§6cm) |
-| `score.py missing-copy-control` | (new, 2026-10-14) | `missing_copy_flag` on `sim.py missing-copy` reads, per planted gene: fired / `reference_absent_candidate` / confirmed and the funnel; driven by `bench/o3_posctl.sh` (five seeds at 2% and 1%, plus the template-only negative control). | `PREREG_missing_copy_posctl_2026-10-14`; REPRODUCE |
-| `o3_fewread/world.py`, `o3_fewread/score.py` | (new, 2026-10-14) | `candidate_copies` on synthetic no-deletion / allele / erased-copy worlds (famsim via `unmapped_rescue/synth_world.build_world`): `world.py build OUT --seed S`, `world.py run OUT --variant E0|E3`, `score.py OUT VARIANT` classifies every flag by its reads' true sources (true / allele / M1 mixed / M2 pure-present). | `PREREG_o3_fewread_flags_2026-10-14` |
-| `o3_structure/world.py`, `proto.py`, `score.py`, `isocon_cmp.py`, `heldout.sh` | (new, 2026-10-14) | O3 structure projection: worlds with an absent copy (divergence ladder, exon loss / gain / dup / shuffle, truncation, resized intron, low expression; `--strands`), the frozen reference implementation (`proto.py`), Rust parity and scoring (`score.py parity|score|summary`), IsoCon 0.3.3 as the reconstruction comparator (`pixi run -e isocon`). | `PREREG_o3_structure_projection_2026-10-14` |
-| `o3_unexplained/world.py`, `psvclust.py`, `score.py`, `parity.py`, `heldout.sh`, `heldout_v2.sh` | (new, 2026-10-15) | O3 in the advisor's definition: worlds where an expressed copy or allele is absent from the GENOME (twins, unique hosts, 4-copy families, low expression, copy + allele, two absent copies, add-back, decoy); `copy_assign --families --flag-missing-copies [--no-as-tied-only]`; `psvclust.py` clusters each copy's reads by read-derived variant sites and calls the clusters no copy explains (v2: + the linkage test; the reference implementation of `copy_assign --psv-clusters`, `parity.py` checks the Rust product cluster for cluster); `world.py --design hard`: allele background, editing, conversion, 8-copy families, imbalance, isoforms, 5x error. | `PREREG_o3_unexplained_2026-10-15`, `PREREG_o3_psv_clusters_v2_2026-10-15` |
+| `score.py missing-copy-control` | (new, 2026-10-14) | `missing_copy_flag` on `sim.py missing-copy` reads, per planted gene: fired / `reference_absent_candidate` / confirmed and the funnel; driven by `bench/missing_posctl.sh` (five seeds at 2% and 1%, plus the template-only negative control). | `PREREG_missing_copy_posctl_2026-10-14`; REPRODUCE |
+| `missing_fewread/world.py`, `missing_fewread/score.py` | (new, 2026-10-14) | `candidate_copies` on synthetic no-deletion / allele / erased-copy worlds (famsim via `unmapped_rescue/synth_world.build_world`): `world.py build OUT --seed S`, `world.py run OUT --variant E0|E3`, `score.py OUT VARIANT` classifies every flag by its reads' true sources (true / allele / M1 mixed / M2 pure-present). | `PREREG_missing_fewread_flags_2026-10-14` |
+| `missing_structure/world.py`, `proto.py`, `score.py`, `isocon_cmp.py`, `heldout.sh` | (new, 2026-10-14) | missing structure projection: worlds with an absent copy (divergence ladder, exon loss / gain / dup / shuffle, truncation, resized intron, low expression; `--strands`), the frozen reference implementation (`proto.py`), Rust parity and scoring (`score.py parity|score|summary`), IsoCon 0.3.3 as the reconstruction comparator (`pixi run -e isocon`). | `PREREG_missing_structure_projection_2026-10-14` |
+| `missing_unexplained/world.py`, `psvclust.py`, `score.py`, `parity.py`, `heldout.sh`, `heldout_v2.sh` | (new, 2026-10-15) | missing in the advisor's definition: worlds where an expressed copy or allele is absent from the GENOME (twins, unique hosts, 4-copy families, low expression, copy + allele, two absent copies, add-back, decoy); `copy_assign --families --flag-missing-copies [--no-as-tied-only]`; `psvclust.py` clusters each copy's reads by read-derived variant sites and calls the clusters no copy explains (v2: + the linkage test; the reference implementation of `copy_assign --psv-clusters`, `parity.py` checks the Rust product cluster for cluster); `world.py --design hard`: allele background, editing, conversion, 8-copy families, imbalance, isoforms, 5x error. | `PREREG_missing_unexplained_2026-10-15`, `PREREG_missing_psv_clusters_v2_2026-10-15` |
 | `sim.py chromosome` | `ideal_chromosome_sim.py` | Ideal-chromosome read simulation (arms `ideal` / `trunc` / `rt`). | `PREREG_ideal_chromosome_sim_2026-09-21`; register 950 |
-| `sim.py missing-copy` | `missing_copy_sim.py` | Missing-copy simulations with truth; modes `transcript` / `genomic` / `shuffled`. | `PREREG_o3_reference_bias_2026-09-23` (r1089), `PREREG_o3_rna_only_2026-09-23`; REPRODUCE positive control |
+| `sim.py missing-copy` | `missing_copy_sim.py` | Missing-copy simulations with truth; modes `transcript` / `genomic` / `shuffled`. | `PREREG_missing_reference_bias_2026-09-23` (r1089), `PREREG_missing_rna_only_2026-09-23`; REPRODUCE positive control |
 | `sim.py tandem` | `tandem_copy_sim.py` | Tandem / interleaved copy simulation; `--pipeline` also runs assembler, catalog and assignment. | §6zg, register 1095; REPRODUCE |
 | `sim.py copies` | `copy_assign_read_truth.py sim` | Read-truth simulation from every copy of a catalog, mapped genome-wide. `--parts K [--max-parts-per-call M]` maps in K read-disjoint parts (identical records), resumable, so one call stays short. | §6zf; REPRODUCE |
 | `sim.py excise` | `copy_assign_excision.py` | Removes copy X from a family, reruns `copy_assign`, and looks for the missing-copy signature. | PREREG adj/excise |
@@ -2257,14 +2257,14 @@ used the code at its own commit, so check out that commit to reproduce it exactl
 
 | cited as | became | now |
 |---|---|---|
-| `bench/o2_read_truth_sim.py`, `bench/o2_read_truth_score.py` (tag `notebook-2026-09-23c`) | `o2_read_truth.py sim` / `score` (wave 6), then `copy_assign_read_truth.py` (publishing names, 2026-09-24) | `sim.py copies` / `score.py reads` |
-| `bench/o2_read_truth.py` (commit 8db314c7) | `copy_assign_read_truth.py` | `sim.py copies` / `score.py reads` |
-| `bench/tool_bakeoff.py` (`notebook-2026-09-23c`) | `o2_tool_bakeoff.py calls` (wave 6), then `copy_assign_tool_bakeoff.py calls` | `score.py bakeoff-calls` |
-| `bench/hard_locus_bakeoff.py` (`notebook-2026-09-23c`) | `o2_tool_bakeoff.py compare`, then `copy_assign_tool_bakeoff.py compare` | `score.py bakeoff-compare` |
-| `bench/o2_tool_bakeoff.py` (commit 8db314c7) | `copy_assign_tool_bakeoff.py` | `score.py bakeoff-calls` / `bakeoff-compare` |
-| `bench/o2_excision.py` (`notebook-2026-09-23c`) | `copy_assign_excision.py` (a pure rename) | `sim.py excise` |
-| `bench/o3_sim_copies.py` (commit 8db314c7) | `missing_copy_sim.py` | `sim.py missing-copy` |
-| `/mnt/linuxdisk/tmp/gw22/o3/simB.py GTF FA K DIV OUT SEED` (out of repo; chr20 hard-coded) | — | `sim.py missing-copy genomic GTF FA chr20 K DIV OUT SEED` |
+| `bench/copies_read_truth_sim.py`, `bench/copies_read_truth_score.py` (tag `notebook-2026-09-23c`) | `copies_read_truth.py sim` / `score` (wave 6), then `copy_assign_read_truth.py` (publishing names, 2026-09-24) | `sim.py copies` / `score.py reads` |
+| `bench/copies_read_truth.py` (commit 8db314c7) | `copy_assign_read_truth.py` | `sim.py copies` / `score.py reads` |
+| `bench/tool_bakeoff.py` (`notebook-2026-09-23c`) | `copies_tool_bakeoff.py calls` (wave 6), then `copy_assign_tool_bakeoff.py calls` | `score.py bakeoff-calls` |
+| `bench/hard_locus_bakeoff.py` (`notebook-2026-09-23c`) | `copies_tool_bakeoff.py compare`, then `copy_assign_tool_bakeoff.py compare` | `score.py bakeoff-compare` |
+| `bench/copies_tool_bakeoff.py` (commit 8db314c7) | `copy_assign_tool_bakeoff.py` | `score.py bakeoff-calls` / `bakeoff-compare` |
+| `bench/copies_excision.py` (`notebook-2026-09-23c`) | `copy_assign_excision.py` (a pure rename) | `sim.py excise` |
+| `bench/missing_sim_copies.py` (commit 8db314c7) | `missing_copy_sim.py` | `sim.py missing-copy` |
+| `/mnt/linuxdisk/tmp/gw22/missing/simB.py GTF FA K DIV OUT SEED` (out of repo; chr20 hard-coded) | — | `sim.py missing-copy genomic GTF FA chr20 K DIV OUT SEED` |
 | `bench/neighbourhood_jaccard.py` (`notebook-2026-09-23c`) | retired in wave 6; its `gene_names` was inlined into `soto_vs_us_referee.py` | `lib.gene_key_names` (the analysis itself is only at the tag) |
 | `bench/guided_min.py` (`notebook-2026-09-23c`) | retired in wave 6; its `load_genes` was inlined into `annotation_nodes.py` | `truth.nodes_load_genes` (the pipeline itself is only at the tag) |
 
@@ -2275,7 +2275,7 @@ used the code at its own commit, so check out that commit to reproduce it exactl
   could be reproduced read for read (PYTHONHASHSEED 0 and 1 gave different reads). They now seed with
   `sim.stable_seed()`. Two runs give the same output, and with the old seeding restored under a fixed
   PYTHONHASHSEED the new code equals the old code byte for byte. The numbers measured on the old runs (REPRODUCE's
-  O2 read-truth "Expected" line, the missing-copy 40/40 positive control) must be re-measured, not compared read for read.
+  copies read-truth "Expected" line, the missing-copy 40/40 positive control) must be re-measured, not compared read for read.
 - **`npip_tbc1d3.py` pins `PYTHONHASHSEED=0`.** Seven layer-order outputs break ties by set iteration order (N1). The
   pinned rerun equals the old code under seed 0; the frozen 2026-09-16 files carry an unrecorded seed's tie order (the
   same rows and numbers, some in a different order).
@@ -2363,13 +2363,13 @@ They describe outputs, or exporter scripts, that earlier waves archived; the fil
 | `V5_RETIRE_PLACEHOLDER.md` | Verification (independent recompute) — agent 2 of 2 | 2026-09-18 |
 | `VALIDATION_AND_STATUS.md` | Validation, Reviews & Objective Status (consolidated) | 2026-09-01 |
 | `mechanism/consolidation_divergences.md` | Consolidation divergences (deliverable B) | 2026-07-21 |
-| `o1_expanded_family_audit/README.md` | Expanded O1 known-family purity audit | 2026-08-19 |
-| `o1_fresh_emission_validation/README.md` | O1 fresh-emission validation | 2026-08-19 |
-| `o1_gene_family_audit/README.md` | O1 typed gene-family audit | 2026-08-19 |
-| `o1_golga2_subfamily_audit.md` | GOLGA2 versus GOLGA6/8: family or false merge? | 2026-08-26 |
-| `o1_outgroup_rooting_poc/README.md` | O1 single-outgroup rooting proof of concept | 2026-08-19 |
-| `o1_provenance_witness_prototype/README.md` | O1 duplication-provenance witness prototype | 2026-08-19 |
-| `soto/MEETING_2026_08_04.md` | O1 status: what is established, what was refuted | 2026-08-04 |
+| `families_expanded_family_audit/README.md` | Expanded families known-family purity audit | 2026-08-19 |
+| `families_fresh_emission_validation/README.md` | families fresh-emission validation | 2026-08-19 |
+| `families_gene_family_audit/README.md` | families typed gene-family audit | 2026-08-19 |
+| `families_golga2_subfamily_audit.md` | GOLGA2 versus GOLGA6/8: family or false merge? | 2026-08-26 |
+| `families_outgroup_rooting_poc/README.md` | families single-outgroup rooting proof of concept | 2026-08-19 |
+| `families_provenance_witness_prototype/README.md` | families duplication-provenance witness prototype | 2026-08-19 |
+| `soto/MEETING_2026_08_04.md` | families status: what is established, what was refuted | 2026-08-04 |
 | `soto/bam_tie_signals.md` | BAM signals for multimapper ties: what AS can't do, what `de` fixes, and what's still unused | 2026-08-14 |
 | `soto/candidate18_classification.md` | SD classification of the 18 "no-Soto-homology" RNA candidates | 2026-08-22 |
 | `soto/coordinate_version_check.md` | Coordinate-version check: Soto BED vs the A119b BAM (CHM13 v1 vs v2) | 2026-07-23 |
@@ -2423,7 +2423,7 @@ that writes the copy table, `--help` naming `<out>.copies.tsv`).
 | `figlib.py` | style (7 pt sans, 89/183 mm widths, editable PDF text), the validated tool palette, tidy-table IO with provenance, the UpSet helper, `run`/`fresh`/`work_dir` for cached heavy steps |
 | `samples.tsv`, `samples.py` | the sample registry (6 samples, 4 species; cells name keys of the inputs file) and the genome-wide run cache (`make.py samples`, `make.py runs`; see below) |
 | `assembly.py` | shared provisioning for the assembly figures (and the transcript-mode wording, `MODE_DENOVO_METHODS`, `GUIDED_NA`): our assembler in both seeding configurations from the run cache (`${work}/runs/<sample>/<sample>.gtf`, `<sample>.primary.gtf`), every arm and the annotation restricted to the evaluation contigs, gffcompare runs and parsers (`${work}/assembly/<species>/eval_<contigs>/`) |
-| `_sqanti.py`, `_o2.py`, `_o1.py`, `_o1_recovery.py`, `_liftoff.py` | helpers of figures 2, 4-5, 6, 7 and 8 (`_liftoff.copy_pairs` / `pair_families`: the Liftoff copy-pair family reference of figs 6s, 7 and 8) |
+| `_sqanti.py`, `_copies.py`, `_families.py`, `_families_recovery.py`, `_liftoff.py` | helpers of figures 2, 4-5, 6, 7 and 8 (`_liftoff.copy_pairs` / `pair_families`: the Liftoff copy-pair family reference of figs 6s, 7 and 8) |
 | `_lrc.py`, `test_lrc.py` | %LRC (LRGASP long-read coverage: the share of each model's exonic length under primary aligned read bases), a reporting metric only, no figure reads it: `python3 figures/_lrc.py union|score|tables --sample ID` (cached under `${work}/lrc/`; docs/archive/2026-09/PREREG_lrc_metric_2026-09-29.md); `python3 figures/test_lrc.py` |
 | `fig_*.py` | one module per figure: `META`, `build(cfg, data_dir, force)`, `plot(data_dir, out_dir)` |
 | `captions/<fig>.md` | caption, claim, provenance and caveats of each figure |
@@ -2573,7 +2573,7 @@ has run.
 | fig1 | `make.py data fig1 --set figs_budget_s=360`, repeat | 30-55 min in 5-9 calls: gffcompare of every method (human IsoSeq collapse 107 s / 5.1 GB measured), exact-chain read support per contig (human 11-23 min) |
 | fig2 | `make.py data fig2 --set fig2_part=samples --set figs_budget_s=300`, repeat; then without `fig2_part` | 573 SQANTI3 calls, 12.7-25.2 h in total (< 3 GB per call); the Rustle-on-every-sample part first (3-5 h) |
 | fig3 | `make.py data fig3 --set figs_budget_s=360`, repeat | 20-45 min: human per-transcript counts 17-40 min (67.6 M records, I/O-bound) |
-| fig4, fig5 | `make.py data fig4 --set o2_samples=S`, repeat, one sample at a time; then `data fig5` | needs the sample's catalog. Simulation ~5 min (human), then one mapping part per call (~8 min; human 35-57 parts at 15-16 GB; ape and gorilla parts 19-21 GB, run alone), then one copy_assign shard per call. Experiment B (fig. 5c, A119b and OR6737): A119b 4-10 h, OR6737 1-2 h in family shards. The margin-rule supplement (fig5s) reuses these runs |
+| fig4, fig5 | `make.py data fig4 --set copies_samples=S`, repeat, one sample at a time; then `data fig5` | needs the sample's catalog. Simulation ~5 min (human), then one mapping part per call (~8 min; human 35-57 parts at 15-16 GB; ape and gorilla parts 19-21 GB, run alone), then one copy_assign shard per call. Experiment B (fig. 5c, A119b and OR6737): A119b 4-10 h, OR6737 1-2 h in family shards. The margin-rule supplement (fig5s) reuses these runs |
 | fig6 | `make.py data fig6`, repeat | Compara (done, release 116); the human samples' spectrum T1/T2 all-vs-all through the wrapper (0.3-5 h, T3 never run genome-wide); needs `families` (human samples). Supplement fig6s-seeding: `primary_counts_gw` (one BAM pass per human sample over every gene record, est. 5-40 min), `families_primary` if run, the Liftoff tables of fig8; protein-homology families only with `--set fig6s_protein_homology=1` (not built by default) |
 | fig7 | `make.py data fig7`, repeat | de novo families from the `families` stage; guided families per species through the wrapper (human 3-45 h, each ape 1-20 h, est.); Compara shared with fig6; Liftoff rows after fig8's self-lift and read support; protein-homology families only with `--set fig7_protein_homology=1` (supplement) |
 | fig8 | `make.py data fig8 --set fig8_budget_s=540`, repeat | Liftoff self-lift per genome, one call per block of records (human 36 calls first); reads the runs' `assemble`, `families` (copy table), `flag` and, when present, the legacy `catalog` products (captions/fig8.md). Run it before `data fig7` / `data fig6` so their Liftoff rows exist |
@@ -2628,10 +2628,10 @@ Moved here unchanged when `README.md` became a page for new users.
 | stage | what | where |
 |---|---|---|
 | **family definition** | multi-copy gene families from the reads and the genome — de novo (reads only) and guided (annotation), with the goal of closing the gap between them | `docs/FAMILIES.md`, `mcl_families`, `gw_family_catalog` |
-| **copy assignment** | each AS-tied multimapping read (a rival alignment within 10 AS of its best) to one of its very similar copies, or abstention: PSVs, junctions and divergence, never a 1/k split. A read minimap2 placed clearly is not O2's | `docs/copy_assignment_definition.md`, `copy_assign --families` |
-| **missing copies** | expressed copies the reference does not contain (diverged or with rearranged exons): detect, characterise, screen, and hand copy number to DNA | `docs/archive/2026-11/O3_STATUS.md`, `docs/archive/2026-09/PREREG_o3_rna_only_2026-09-23.md`, `missing_copy_flag` |
+| **copy assignment** | each AS-tied multimapping read (a rival alignment within 10 AS of its best) to one of its very similar copies, or abstention: PSVs, junctions and divergence, never a 1/k split. A read minimap2 placed clearly is not copies's | `docs/copy_assignment_definition.md`, `copy_assign --families` |
+| **missing copies** | expressed copies the reference does not contain (diverged or with rearranged exons): detect, characterise, screen, and hand copy number to DNA | `docs/archive/2026-11/MISSING_STATUS.md`, `docs/archive/2026-09/PREREG_missing_rna_only_2026-09-23.md`, `missing_copy_flag` |
 
-In the thesis record these are objectives O1, O2 and O3; the ledger, register and pre-registrations use those
+In the thesis record these are objectives families, copies and missing; the ledger, register and pre-registrations use those
 labels. `docs/FAMILIES.md` states them in full.
 
 ### Build, test, run
@@ -2666,13 +2666,13 @@ pairwise missing-copy test), `mcl_families` (family definition; `--from-gtf` run
 assembled GTF in one command, with the copy table the assignment consumes), `gw_family_catalog` (the LEGACY copy
 catalog, assigned only with the driver's `--legacy-catalog`), `candidate_copies` (the opt-in candidates stage: candidate
 copies absent from the reference, from each family's reads), `missing_copy_flag` (missing copies from RNA), `as_table` (one pass over a BAM → each molecule's genome-wide best alignment score; the pipeline's assemble stage seeds loci with the tied secondaries it names, `--no-seed-secondaries` to opt out) — the `utilities` binary (11 subcommands: the converters `mcl-port`, `locus-bed`, `gff-to-gtf`, `parcn`, and `guide`, `sd-scan`, `candidate-augment`, `sample-counts`, `end-artifacts`, `window-depth`, `psv-discover`), plus the standalone comparator `family_score` and filter `readthrough_filter`.
-`tools/rustle_pipeline.sh assemble|families|o2|candidates|catalog|assign|merged|flag|all` runs any stage, or all of them (`all` =
-assemble, families, o2, flag since 2026-11-22: `o2` extends the assembly to the multi-copy families with the near-tied multimappers, labels every locus and writes a per-family report, docs/FAMILIES.md; the per-read `assign` stage is legacy and runs only when called by name); `merged` is the genome-wide entry point (assemble + families + assign on the families copy table, byte-identical, resumable — bench/MERGED_PIPELINE.md), with the shipped defaults (since 2026-09-29 these include bridge-aware regrouping,
+`tools/rustle_pipeline.sh assemble|families|copies|candidates|catalog|assign|merged|flag|all` runs any stage, or all of them (`all` =
+assemble, families, copies, flag since 2026-11-22: `copies` extends the assembly to the multi-copy families with the near-tied multimappers, labels every locus and writes a per-family report, docs/FAMILIES.md; the per-read `assign` stage is legacy and runs only when called by name); `merged` is the genome-wide entry point (assemble + families + assign on the families copy table, byte-identical, resumable — bench/MERGED_PIPELINE.md), with the shipped defaults (since 2026-09-29 these include bridge-aware regrouping,
 `copy_assign --bridge-regroup f1v2`, and the containment escape `mcl_families --min-cov-shorter 0.70`; since 2026-10-02
-`assign` reads the families' copy table, the legacy catalog only with `--legacy-catalog`, and `candidates` — O3 candidate
+`assign` reads the families' copy table, the legacy catalog only with `--legacy-catalog`, and `candidates` — missing candidate
 copies from each family's reads, `candidate_copies` — is OPT-IN, `--candidates`, because its pre-registered acceptance failed:
-`docs/archive/2026-10/O3_CANDIDATES_ACCEPTANCE_2026-10-02.md`; the re-run acceptance passed on 2026-10-03, but its no-deletion control failed
-and the default flip was reverted the same day, `docs/archive/2026-10/O3_CANDIDATES_CONTROL_A14_2026-10-03.md`; on a full BAM one batch of 50
+`docs/archive/2026-10/MISSING_CANDIDATES_ACCEPTANCE_2026-10-02.md`; the re-run acceptance passed on 2026-10-03, but its no-deletion control failed
+and the default flip was reverted the same day, `docs/archive/2026-10/MISSING_CANDIDATES_CONTROL_A14_2026-10-03.md`; on a full BAM one batch of 50
 families did not finish in a 10-minute call, spec §9b, R23; the driver runs every family in one call, only the binary's `--families` batches, so its peak memory exceeds that batch's 10.7 GB). `RUSTLE_BRIDGE_REGROUP=off RUSTLE_MIN_COV_SHORTER=0 ... --legacy-catalog` is
 the earlier pipeline, byte for byte except `assign` on a catalog with cross-chromosome families (2026-10-02, `copy_assign
 --help`, `--families`) — `docs/PIPELINE.md` (chapter 6) §5 and its driver section, `bench/ASSEMBLY_POLISH.md` addendum 3). `bench/` holds the
@@ -2735,7 +2735,7 @@ final GTF of before both.
 Since 2026-11-16 the transcript lines of `PREFIX.final.gtf` also carry `orf_len` and `ptc` (`ptc "1"` = the longest ORF
 stops more than 50 nt before the last junction; a tag, nothing is dropped; `RUSTLE_PTC=0` off; register 1766).
 
-The header of `tools/rustle_pipeline.sh` has each stage's inputs and switches; `docs/LEDGER_O1.md` (update 2026-11-15)
+The header of `tools/rustle_pipeline.sh` has each stage's inputs and switches; `docs/LEDGER_FAMILIES.md` (update 2026-11-15)
 has the verdicts. Several of these stages run Python scripts under `bench/` and `tools/` and need `python3` with pysam.
 
 ### The record

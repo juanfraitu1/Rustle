@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Sequences the reference lacks, placed and re-assigned (registers 2010, 2018; O3, opt-in).
+"""Sequences the reference lacks, placed and re-assigned (registers 2010, 2018; missing, opt-in).
 
     placed_sequences.py calls DET.tsv DUMP.tsv OUT.calls.tsv [--min-subkb 1] [--min-reads 20] [--min-primaries 20]
     placed_sequences.py reps  CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX GENOME.fa | --read     -> OUT_PREFIX.fa, .tsv, .names
     placed_sequences.py table CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX.tsv NEW.bam OUT [--max-pull 0.01]
 
-DET.tsv / DUMP.tsv = bench/o2_families/locus_sequences.py LOCI.gtf BAM AS_TABLE GENOME.fa OUT --names --count conflicts --dump DUMP
+DET.tsv / DUMP.tsv = bench/copies_families/locus_sequences.py LOCI.gtf BAM AS_TABLE GENOME.fa OUT --names --count conflicts --dump DUMP
 with the sample's WHOLE alignment file and its own score table: no collection of the loci's reads first (HG002: 11 min
 with 32 threads against 2 h for collecting, a new table and the serial detector; the collected file had also missed 8% of
 the loci's primaries, those outside the regions it was cut from).
@@ -30,7 +30,7 @@ table: OUT.placed.tsv, one row per contig: cluster reads, how many now have thei
 A contig is a sequence the reference lacks at that locus: a copy or an allele. `apart` is not a proof of a copy.
 --selftest runs the pure parts."""
 import sys, os, csv, gzip, collections
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'o2_families'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'copies_families'))
 csv.field_size_limit(1 << 40)
 
 def call_clusters(det, dump, min_subkb, min_reads, min_prim):

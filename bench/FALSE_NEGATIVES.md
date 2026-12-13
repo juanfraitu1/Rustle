@@ -83,7 +83,7 @@ enough to map uniquely.
 
 ## Closed FN classes (were misses, now fixed)
 - **Inverted duplicates** — `colocated_families` used to split on strand, dropping every inverted pair; the
-  chrom-only fix recovered MAGEA (0 → 2) (`o2_strand_fix`).
+  chrom-only fix recovered MAGEA (0 → 2) (`copies_strand_fix`).
 - **DAZ2** — a 5′-truncated collapsed copy the assembly gate lost; `locus_support` + chimeric-bridge exclusion
   recovered DAZ (0 → 2 copies) (`daz2_locus_support`).
 
@@ -116,8 +116,8 @@ Two call sites ship OPPOSITE defaults for "does `E_r` see the genomic span as we
 
 | site | what it does | default |
 |---|---|---|
-| `homology_edges_all_reps_pooled` (O1 definition) | **SWAPS** substrate, globally, over the whole pooled rep graph; γ-quasi-clique on top | `homology_genomic_span` **OFF** |
-| `refine_families_exon_sum` (O2 / legacy catalogs) | **UNIONS** a genomic-span tier in, **gated** on `!edges_connect_all`, per input family; connected components on top | additive tier **ON** |
+| `homology_edges_all_reps_pooled` (families definition) | **SWAPS** substrate, globally, over the whole pooled rep graph; γ-quasi-clique on top | `homology_genomic_span` **OFF** |
+| `refine_families_exon_sum` (copies / legacy catalogs) | **UNIONS** a genomic-span tier in, **gated** on `!edges_connect_all`, per input family; connected components on top | additive tier **ON** |
 
 ### Decision: KEEP BOTH. They are not the same operation.
 A **gated, family-local ADDITION** can only ever connect copies *inside* a copyset the upstream stage
@@ -132,7 +132,7 @@ that refine examined on the `--cross-chrom` human panel run.
 * tier fired **and moved a partition: 11/26 = 0.4231** Wilson95 [0.2554, 0.6105]
 * **block sets differing, SHIPPED(`E_x ∪ E_g`) vs DNA-only(`E_g`): 0/26 = 0.0000** [0.0000, 0.1287]
 * emitted catalogs **IDENTICAL**: 26 families / 143 copies both ways, **ARI 1.0000**, forbidden pairs 0 and 0
-* O2 `copy_assign`, 25 control regions, denominator **7** families examined: gate-false 3/7, 1 edge added,
+* copies `copy_assign`, 25 control regions, denominator **7** families examined: gate-false 3/7, 1 edge added,
   1 partition moved. **SHARP `CAFAM0`** (`NC_086017.1:207204670-207210179`, 2 copies, 339 reads, 114
   resolvable PSVs, 89 assigned reads) exists **solely** because of this leg: exon-sum 2148/2323 bp at
   identity **1.0000** but coverage **0.0480** → 0 edges; genomic span 5509/33521 bp at identity 0.9811,
@@ -144,10 +144,10 @@ that refine examined on the `--cross-chrom` human panel run.
 * This restores the original justification above: **+14 refined families genome-wide (86 → 100), 8 of 13
   measured FNs recovered, 0 giant-span / 0 cross-shared, no FP regression.**
 
-### O1 site — `homology_genomic_span` stays OFF, on **unresolved sign**, NOT on measured harm
+### families site — `homology_genomic_span` stays OFF, on **unresolved sign**, NOT on measured harm
 Denominator fixed before the run: **U = 18,528** annotation-labelled pairs among the **244** emitted reps
 (193 labelled; 6,241 same-family / 12,287 different-family), from the 7-family panel roster
-(`o1_closure/nodes/*.tsv`), which predates the run. **The node set is identical in both arms**, so only
+(`families_closure/nodes/*.tsv`), which predates the run. **The node set is identical in both arms**, so only
 the partition moves.
 
 | | OFF (shipped) | ON | Δ |
@@ -189,12 +189,12 @@ was **identical**. It does not adjudicate this question in either direction.
    half: **+176 true edges, CI [+67, +312], P(Δ>0) = 1.0000.** Quote it as *"a large recall gain at
    neutral precision"*, never as *"precision goes up"*.
 3. ⚠ **NOT RESOLVED, and stated plainly**: whether genomic span improves or degrades **catalog-level**
-   precision at the O1 site. Three independent measurements — the 540-rep A/B (P = 0.628), the 244-rep
+   precision at the families site. Three independent measurements — the 540-rep A/B (P = 0.628), the 244-rep
    panel pairs (0.407 up / 0.394 down), the frozen metric under RefSeq-coarse truth (down) — give a coin
    flip, a coin flip, and a negative. **The sign is truth-definition-dependent and the available
    substrates cannot settle it.** That is a measurement limit, not a preference.
 
-⚠ **Open, and NOT closed by this decision**: `docs/o1_investigations.md#the-joint-dna-rna-family-definition-retracted` §1 states *"`E_r` is
-computed on `seq_g` only"* and §1.2 rejects exon-sum edges as *"strictly weaker"*. **The shipped O1
+⚠ **Open, and NOT closed by this decision**: `docs/families_investigations.md#the-joint-dna-rna-family-definition-retracted` §1 states *"`E_r` is
+computed on `seq_g` only"* and §1.2 rejects exon-sum edges as *"strictly weaker"*. **The shipped families
 default is exon-sum.** The binary contradicts its own spec on this axis; O-4 keeps the binary's default
 and records the contradiction rather than silently resolving it in either direction.

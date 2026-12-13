@@ -87,7 +87,7 @@ tools/rustle_pipeline.sh all --bam run/s1.bam --fasta genome.fa --out run/one/s1
 |---|---|
 | `PREFIX.final.gtf` | **the transcripts.** Use this one |
 | `PREFIX.gtf` | the assembly before the last layers (one-read models, rescued chains, extension to gene families) |
-| `PREFIX.fam.copies.tsv`, `PREFIX.o2.families.tsv` | gene families and the per-family report (the tool's own subject; not needed for usage) |
+| `PREFIX.fam.copies.tsv`, `PREFIX.copies.families.tsv` | gene families and the per-family report (the tool's own subject; not needed for usage) |
 | `PREFIX.hap.*` | haplotypes per gene, phased variants, usage by haplotype (section 6) |
 | `PREFIX.*.log` | one log per stage; a failed stage names its log |
 

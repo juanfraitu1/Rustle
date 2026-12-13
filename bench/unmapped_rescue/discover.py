@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Discovery of reference-absent sequence from reads that do not align to the reference (docs/archive/2026-11/LEDGER_O3.md:487 (PREREG_unmapped_rescue_2026-10-08.md) Amendment 28). Miniforge python.
+"""Discovery of reference-absent sequence from reads that do not align to the reference (docs/archive/2026-11/LEDGER_MISSING.md:487 (PREREG_unmapped_rescue_2026-10-08.md) Amendment 28). Miniforge python.
 
     discover.py <name> <reads.fa>      resumable (exit 75 = run again); writes W/discover_<name>/{clusters.tsv, cons.fa, classes.json}
 Cluster (adopted rule: --proper edge, star step), abPOA consensus, align each consensus to the primary (R) and to the mother's (Tm) and the father's (Tp) assembly,
@@ -27,10 +27,10 @@ import partition as PT  # noqa: E402
 import rescue as RS  # noqa: E402
 import run_polish as RP  # noqa: E402
 import seeds as SD  # noqa: E402
-from o3_maternal import common as C  # noqa: E402
+from missing_maternal import common as C  # noqa: E402
 
-W = "/mnt/linuxdisk/tmp/o3_rescue"
-M = "/mnt/linuxdisk/tmp/o3_mat"
+W = "/mnt/linuxdisk/tmp/missing_rescue"
+M = "/mnt/linuxdisk/tmp/missing_mat"
 DELTA = 0.00958
 RCT = str.maketrans("ACGTacgt", "TGCAtgca")
 PRIMARY_FA = "/mnt/linuxdisk/tmp/rustle_figures/liftoff/gorilla/genome.fa"
@@ -233,7 +233,7 @@ def classify(name, confirmable=(), animal=None, variant=""):
     d = f"{W}/discover_{name}"
     t0 = time.time()
     if animal is None:
-        gate = json.load(open(f"{W}/o3hap_mat/gate.json"))["gate"]
+        gate = json.load(open(f"{W}/missing_hap_mat/gate.json"))["gate"]
         al = C.alias()
         assemblies = {"R": (RP.GENOME_IDX, PRIMARY_FA, lambda n: n), "Tm": (C.HAP_IDX.format("mat"), HAP_FA.format("mat"), lambda n: C.accession(n, al)),
                       "Tp": (C.HAP_IDX.format("pat"), HAP_FA.format("pat"), lambda n: C.accession(n, al))}

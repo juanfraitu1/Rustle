@@ -45,7 +45,7 @@ def sample_every(names, cap):
     return [names[int(i * step)] for i in range(cap)]
 
 
-O = "/mnt/linuxdisk/tmp/o3_rescue/mattruth"
+O = "/mnt/linuxdisk/tmp/missing_rescue/mattruth"
 BAM = "/mnt/linuxdisk/home/juanfraitu/fibroblasts/GCA_029281585.2_flnc_mm.bam"
 RCT = str.maketrans("ACGTNacgtn", "TGCANtgcan")
 

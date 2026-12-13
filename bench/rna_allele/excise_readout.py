@@ -6,7 +6,7 @@ R1 fate of NPIPA2's reads (baseline primary on its exons): landing copy, concent
 R2 allele sites at the landing copy, baseline vs masked: the registered site test on its primaries of reads that are not AS-tied within
    this BAM (second AS < 0.98 x best over the read's records); PSV filter over the paralog hits that remain in the reference (hits on the
    masked span dropped). A site only in the masked arm whose minor base equals NPIPA2's base at that column = a fake allele.
-   (O2-assigned tied reads are not added: O2 was not re-run on the subset; disclosed.)
+   (copies-assigned tied reads are not added: copies was not re-run on the subset; disclosed.)
 R3 no-reference-match groups at the landing copy (the caller's novel-haplotype rule, NPIPA2 removed from the paralog list).
 
     python3 excise_readout.py --work /mnt/linuxdisk/tmp/rna_allele --x /mnt/linuxdisk/tmp/rna_allele/excise

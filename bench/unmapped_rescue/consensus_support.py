@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Flag Q (docs/archive/2026-11/LEDGER_O3.md:487 (PREREG_unmapped_rescue_2026-10-08.md) Amendment 21): is a cluster's consensus supported by its own reads?
+"""Flag Q (docs/archive/2026-11/LEDGER_MISSING.md:487 (PREREG_unmapped_rescue_2026-10-08.md) Amendment 21): is a cluster's consensus supported by its own reads?
     consensus_support.py <bedA|bedH>      (miniforge python; needs registered/{cons.fa,clusters.tsv} and polish/score.json)
 A consensus is UNSUPPORTED if the median divergence of its reads (<= 100, splice:hq -uf) aligned to it exceeds 0.00958."""
 import json
@@ -14,7 +14,7 @@ import run_augment as RA  # noqa: E402
 import run_polish as RP  # noqa: E402
 import seeds as SD  # noqa: E402
 
-W = "/mnt/linuxdisk/tmp/o3_rescue"
+W = "/mnt/linuxdisk/tmp/missing_rescue"
 DELTA = 0.00958
 
 

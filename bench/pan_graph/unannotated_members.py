@@ -7,7 +7,7 @@ strand, which the family layers put in a family with a named member, is reported
     unannotated_members.py report OUT.stats.tsv [...]        pooled counts and the registered shares
     unannotated_members.py --selftest
 
-PREFIX = a pipeline run after `all` and `proteins` (PREFIX.o2.gtf, PREFIX.fam.copies.tsv,
+PREFIX = a pipeline run after `all` and `proteins` (PREFIX.copies.gtf, PREFIX.fam.copies.tsv,
 PREFIX.proteins.pf.union.copies.tsv). An annotation is a GFF3 with gene / pseudogene lines and exon lines carrying
 `gene=` (RefSeq, Liftoff), or `cat:BED:MAP.tsv` (CAT consensus as 13-column bed, gene name in column 13; MAP = bed
 contig <tab> genome contig). minimap2 on PATH, pysam and numpy in the Python.
@@ -130,7 +130,7 @@ def read_loci(gtf):                                             # -> {gene_id: l
         if len(f) < 9 or f[2] not in ('transcript', 'exon'): continue
         t = re.search(r'transcript_id "([^"]+)"', f[8]).group(1)
         if f[2] == 'exon': E[t].append((int(f[3]) - 1, int(f[4]))); continue
-        st = re.search(r'o2_status "([^"]+)"', f[8]); r = re.search(r'(?:^|; )reads "([0-9.]+)"', f[8])
+        st = re.search(r'copies_status "([^"]+)"', f[8]); r = re.search(r'(?:^|; )reads "([0-9.]+)"', f[8])
         if st and st.group(1) == 'homology_only': continue
         T[t] = (re.search(r'gene_id "([^"]+)"', f[8]).group(1), f[0], f[6], float(r.group(1)) if r else 0.0)
     L = {}
@@ -202,7 +202,7 @@ def run(a):
     vx = exon_index(V); span = Index()
     for g in V: span.add(g.chrom, g.start, g.end, g)
     hx = exon_index(H) if H else None
-    L = read_loci(prefix + '.o2.gtf')
+    L = read_loci(prefix + '.copies.gtf')
     rows, rx = family_rows(prefix); size = collections.Counter(r[0] for r in rows); fam_rows = collections.defaultdict(list)
     for k, r in enumerate(rows):
         g = best_gene(vx, r[1], r[2], r[3])

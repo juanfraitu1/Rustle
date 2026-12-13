@@ -1,11 +1,11 @@
-//! `copy_assign --families` — the O1 → O2 FILE CONTRACT.
+//! `copy_assign --families` — the families → copies FILE CONTRACT.
 //!
-//! O1 (`gw_family_catalog`) and O2 (`copy_assign`) already shared one node type, one edge engine and one
+//! families (`gw_family_catalog`) and copies (`copy_assign`) already shared one node type, one edge engine and one
 //! admission primitive BY FUNCTION CALL, and nothing BY FILE: each binary re-derived its own families from
 //! the BAM, and their family ids (`GWFAM{i}` vs `CAFAM{i}`) were assigned independently, so the two tables
 //! had no join key. These tests pin the three things that fixes:
 //!
-//! 1. the FLAG — `--families` makes O2 consume the catalog instead of detecting;
+//! 1. the FLAG — `--families` makes copies consume the catalog instead of detecting;
 //! 2. the JOIN KEY — the emitted rows carry the catalog's own `family_id`/`tid`;
 //! 3. the LOUD-FAILURE contract — every way a supplied copy could go missing is an error, never a filter.
 //!
@@ -668,7 +668,7 @@ fn copies_fa_without_families_is_an_error() {
     );
 }
 
-/// `--only-families` / `--skip-families` (spec 2026-10-02 §7, the driver's two-run O2 split over the families with an O3
+/// `--only-families` / `--skip-families` (spec 2026-10-02 §7, the driver's two-run copies split over the families with an missing
 /// candidate copy): each run assigns exactly its selection of the supplied table and the two runs cover the full run's
 /// families; an unknown id or a selection that keeps nothing aborts, and so does a list without `--families`.
 #[test]
@@ -761,7 +761,7 @@ fn only_and_skip_families_split_the_supplied_roster() {
 }
 
 /// Task 9 review (spec 2026-10-02 §7): a family made cross-chromosome by a zero-read copy on another contig, which is
-/// what the driver's augmentation does to every family with an O3 candidate, is bound to its `~xchrom~` key, so the real
+/// what the driver's augmentation does to every family with an missing candidate, is bound to its `~xchrom~` key, so the real
 /// regions holding it are swept with NO family bound. The §6gz tie-outside test there had no unit to be inside of: it
 /// registered every AS-tied molecule as tied outside (a process-wide registry), and the family's own verdicts on those
 /// molecules then read `tie_outside_catalog 1` and could never be `assigned`. With the extra copy, the rows of the
@@ -886,7 +886,7 @@ fn a_zero_read_copy_on_another_contig_does_not_mark_the_family_tied_outside() {
 /// Ruling R15 (final review C2, 2026-10-02): the tie-outside skip that keeps a cross-chromosome family's verdicts (the test
 /// above) applies ONLY to a family-less sweep whose region holds a read window of a cross-chromosome (`~xchrom~`) family.
 /// Any other family-less sweep registers its AS-tied molecules as tied outside the catalog, as every build before
-/// 2026-10-02 did (a3564999 had skipped them all, and the whole-genome human O2 run then lost 20 of its 163 §6gz flags).
+/// 2026-10-02 did (a3564999 had skipped them all, and the whole-genome human copies run then lost 20 of its 163 §6gz flags).
 /// Here `--only-families` keeps GWFAM2, a family on c2 alone (GWFAM0's c2 copy), so the region `c1:0-600` holds no family
 /// and no cross-chromosome window (GWFAM0 is not selected): its 3 `read_same_*` molecules, AS-tied between c1:251 and
 /// c1:381, must be registered. 3 is what a b9c412f9 build prints for the same catalog (that build has no

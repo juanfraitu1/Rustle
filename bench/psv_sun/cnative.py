@@ -23,7 +23,7 @@ def lib():
         so = os.path.join(d, f'libswscore.{st.st_size}.{st.st_mtime_ns}.so')
         if not os.path.exists(so):
             tmp = f'{so}.{os.getpid()}.tmp'       # built beside itself, then renamed: two processes may build at once
-            subprocess.run(['gcc', '-O2', '-fopenmp', '-shared', '-fPIC', '-o', tmp, src], check=True); os.replace(tmp, so)
+            subprocess.run(['gcc', '-copies', '-fopenmp', '-shared', '-fPIC', '-o', tmp, src], check=True); os.replace(tmp, so)
         _LIB = ctypes.CDLL(so)
         _LIB.swscore_batch.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_char_p), ctypes.POINTER(ctypes.c_char_p), ctypes.POINTER(ctypes.c_int)]
         _LIB.swscore_batch.restype = None
@@ -57,7 +57,7 @@ def selftest():
             a = ''.join(rnd.choice('ACGT') for _ in range(rnd.randrange(1, 400))); b = a[rnd.randrange(len(a)):] + ''.join(rnd.choice('acgt') for _ in range(rnd.randrange(1, 300)))
             w.write(f'p{i}\t{a}\t{b}\n' if i % 40 else f'p{i}\t\t{a}\t{b}\r\n')
         w.write('short\tACGT\n\n')
-    exe = os.path.join(d, 'swscore'); subprocess.run(['gcc', '-O2', '-o', exe, os.path.join(HERE, 'swscore.c')], check=True)
+    exe = os.path.join(d, 'swscore'); subprocess.run(['gcc', '-copies', '-o', exe, os.path.join(HERE, 'swscore.c')], check=True)
     score_file(p, p + '.lib'); score_file(p, p + '.exe', exe)
     assert open(p + '.lib').read() == open(p + '.exe').read() and len(open(p + '.lib').readlines()) == 300      # the library and the program agree
     print('cnative selftest ok')

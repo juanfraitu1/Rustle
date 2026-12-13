@@ -5,17 +5,17 @@ Reads are simulated from every catalog copy with a spliced sequence of >= 300 bp
 own spliced sequence; the read name records the source copy), mapped to the whole genome with the shipped minimap2
 settings, and assigned by `copy_assign --families` (default output: one result per read and family) and
 `--union-certificate` (the union test). Genome-wide on every sample (docs/archive/2026-09/PREREG_genome_wide_copy_assignment_2026-09-25.md;
-cfg `o2_scope genome`), or the development tables (`o2_scope dev`: human A119b chr16 catalog, gorilla OR6737 chr20
+cfg `copies_scope genome`), or the development tables (`copies_scope dev`: human A119b chr16 catalog, gorilla OR6737 chr20
 (NC_073244.2) catalog). Samples and species are never pooled.
 
-Main figure (fig4_assignability): per sample, the MAPQ-0 reads split into five fates (_o2.FATES, fixed in the
+Main figure (fig4_assignability): per sample, the MAPQ-0 reads split into five fates (_copies.FATES, fixed in the
 pre-registration), scored within the read's source family, which only the simulation knows; beside the bar, the
 counts a user can apply (default output, union test) and the NM-identical twins.
 
 Supplement (fig4s_assignability_upset): one UpSet per sample over ALL simulated reads; each read sits in exactly one
 column (its exact combination of sets); bars are stacked by the identity band of the read's source copy to its most
 similar directly aligned copy (figlib.IDENTITY_BANDS; the top band, "100%*", is identity over the aligned segment,
-which covers >= 50% of the shorter copy, not full-length identity). Sets (_o2.SET_LABEL; verdicts from
+which covers >= 50% of the shorter copy, not full-length identity). Sets (_copies.SET_LABEL; verdicts from
 `bench/score.py reads --per-read`):
   unique      the aligner's primary has MAPQ > 0 (copy_assign's gate leaves these to the aligner)
   mapq0       the primary has MAPQ 0: the aligner could not choose a placement
@@ -31,7 +31,7 @@ import collections
 from pathlib import Path
 
 import figlib
-import _o2
+import _copies
 
 META = {
     "id": "fig4",
@@ -48,26 +48,26 @@ META = {
     "tables": ["fig4_assignability_upset"],
 }
 TABLE = "fig4_assignability_upset"
-PROVISIONAL = ("provisional: from the recorded 2026-09-23/24 run (o2sim h16*/g44*, hash-seeded simulation); "
+PROVISIONAL = ("provisional: from the recorded 2026-09-23/24 run (copies_sim h16*/g44*, hash-seeded simulation); "
                "make.py data regenerates with the stable seed and current defaults")
 
 # ================================================================ data
 def build(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False):
-    """Regenerate `fig4_assignability_upset` (HEAVY unless cached: _o2.collect; genome scope = every sample's
+    """Regenerate `fig4_assignability_upset` (HEAVY unless cached: _copies.collect; genome scope = every sample's
     genome-wide simulation and sharded copy_assign runs, bounded per call — re-run until it finishes).
 
-    recorded=True tabulates the recorded runs in cfg['o2sim_dir'] instead (development / provisional tables)."""
+    recorded=True tabulates the recorded runs in cfg['copies_sim_dir'] instead (development / provisional tables)."""
     rows, notes, inputs = [], [], {}
-    for runs, logs, reads in _o2.collect(cfg, force=force, recorded=recorded):
+    for runs, logs, reads in _copies.collect(cfg, force=force, recorded=recorded):
         sid, scope = runs["sample"], runs["catalog_scope"]
-        notes += _o2.run_notes(runs, reads, logs)
+        notes += _copies.run_notes(runs, reads, logs)
         notes += _summary_notes(runs, reads)
-        rows += _o2.upset_rows(reads, scope)
+        rows += _copies.upset_rows(reads, scope)
         inputs.update({f"{sid}_sim_bam": f"{runs['sim']}.bam", f"{sid}_catalog": runs["catalog"],
-                       f"{sid}_assignments_default": f"{runs['o2']}.assignments.tsv",
+                       f"{sid}_assignments_default": f"{runs['copies']}.assignments.tsv",
                        f"{sid}_assignments_union": f"{runs['u2']}.assignments.tsv",
-                       f"{sid}_score_reads_o2": logs["o2"], f"{sid}_score_reads_u2": logs["u2"],
-                       f"{sid}_per_read_o2": logs["o2_per_read"], f"{sid}_per_read_u2": logs["u2_per_read"]})
+                       f"{sid}_score_reads_copies": logs["copies"], f"{sid}_score_reads_u2": logs["u2"],
+                       f"{sid}_per_read_copies": logs["copies_per_read"], f"{sid}_per_read_u2": logs["u2_per_read"]})
     notes += [
         "one row per (sample, exact set combination, outcomes, twin state, aligner outcome, identity band); n_reads "
         "counts simulated reads; catalog_scope = genome (the sample's genome-wide copy catalog) or the one contig of "
@@ -85,7 +85,7 @@ def build(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False
         "any_outcome / union_outcome (MAPQ-0 reads; 'na' otherwise) = the verdict a user can apply: any assigned "
         "result of the default output / of the union run (score.py reads ANY: correct, wrong, conflict = two loci "
         "claimed, abstain, not_scored = no result)",
-        "twin (MAPQ-0 reads; 'na' otherwise) = _o2.twin_state over every alignment of the read (-F 2052): nm_twin = an "
+        "twin (MAPQ-0 reads; 'na' otherwise) = _copies.twin_state over every alignment of the read (-F 2052): nm_twin = an "
         "alignment not overlapping the source copy has the best alignment score and the NM of the source-copy "
         "alignment; as_tie_nm_differs = alignments elsewhere reach the best score, none with that NM; "
         "no_equal_as_elsewhere = the source copy holds the best score alone; true_below_best = the best score is "
@@ -98,7 +98,7 @@ def build(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False
     ]
     if recorded:
         notes.insert(0, PROVISIONAL)
-    return figlib.write_table(TABLE, _o2.UPSET_HEADER, rows, generator="figures/fig_assignability.py build()",
+    return figlib.write_table(TABLE, _copies.UPSET_HEADER, rows, generator="figures/fig_assignability.py build()",
                               inputs=inputs, notes=notes, data_dir=data_dir)
 
 
@@ -116,7 +116,7 @@ def _summary_notes(runs: dict, reads: list[dict]) -> list[str]:
     if runs.get("source_catalog"):
         src = rows(runs["source_catalog"])
         s += (f"; source catalog {runs['source_catalog']}: {len(src)} copies in {len({r[0] for r in src})} families, "
-              f"{len(src) - len(cat)} dropped (_o2.derive_catalog: not simulated and no simulated primary over the "
+              f"{len(src) - len(cat)} dropped (_copies.derive_catalog: not simulated and no simulated primary over the "
               f"span)")
     z = [r for r in reads if r["mapq"] == 0]
     asg = [r for r in z if r["assigned"]]
@@ -129,7 +129,7 @@ def _summary_notes(runs: dict, reads: list[dict]) -> list[str]:
             f"candidate copy): {len(sole)} reads from {len(sole_copies)} source "
             f"{'copy' if len(sole_copies) == 1 else 'copies'} ({', '.join(sole_copies[:20]) or 'none'}"
             f"{' ...' if len(sole_copies) > 20 else ''})",
-            f"{sid}: twin state of the {len(z)} MAPQ-0 reads: " + "; ".join(f"{k} {tw[k]}" for k in _o2.TWIN_STATES)]
+            f"{sid}: twin state of the {len(z)} MAPQ-0 reads: " + "; ".join(f"{k} {tw[k]}" for k in _copies.TWIN_STATES)]
 
 
 # ================================================================ per-sample tallies (both figures)

@@ -139,7 +139,7 @@ def citer_tier(path, memory=False):
     if memory:
         return "memory"
     base = path.rsplit("/", 1)[-1]
-    if path == "docs/o1_ledger.md":
+    if path == "docs/families_ledger.md":
         return "ledger"
     if path == "docs/NEGATIVE_RESULTS_REGISTER.md":
         return "register"
@@ -380,7 +380,7 @@ def main():
         section = None
         n_refs = n_dead = 0
         for line in text.splitlines():
-            if citer.endswith("o1_ledger.md") and line.startswith("#"):
+            if citer.endswith("families_ledger.md") and line.startswith("#"):
                 m = LEDGER_SECTION_RE.search(line)
                 section = m.group(0) if m else line.strip("# ")[:25]
             if citer.endswith(".py"):
@@ -602,7 +602,7 @@ def write_md(path, rows, a, branch, head, stale_cut):
     L.append("A file is **anchored** if a path-like token naming it (full path, unique path suffix, "
              "unique basename, output prefix, a glob matching exactly 1 file, an enclosing directory of ≤40 files, "
              "or a Python `import` resolved against the importing script's directory and its parents) appears in "
-             "an anchor source: `docs/o1_ledger.md`, `docs/NEGATIVE_RESULTS_REGISTER.md`, "
+             "an anchor source: `docs/families_ledger.md`, `docs/NEGATIVE_RESULTS_REGISTER.md`, "
              "`docs/PREREG_*.md`, top-level `docs/*.md`, `docs/experiments/*.md`, `README.md`, the "
              "auto-memory directory, Rust `src/`/`tests/`, or `Cargo.toml`. Anchoring then propagates: "
              "a file named by an anchored script or anchored markdown write-up is anchored, index sidecars "

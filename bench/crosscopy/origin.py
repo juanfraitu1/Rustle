@@ -8,7 +8,7 @@ do the reads behind a call come from the copy they are counted at?
 SITES = site_cause.py's table of the sample: its MISKEYED calls are left out. DEV.sites.tsv = that table of the development
 sample, when it sits on the same genome: calls that are units there are left out.
 
-TRUTH / TIE_SPLIT = bench/o2_truth/neutral_truth.py `score` and tie_split.py on the reads of SEL.bam (every record of each).
+TRUTH / TIE_SPLIT = bench/copies_truth/neutral_truth.py `score` and tie_split.py on the reads of SEL.bam (every record of each).
 A call's bunch at copy X = the introns of >= 3 reads sharing the anchor site of X's key junction, plus that junction.
 A read counts at X when every record of its wide band (primary + records within 10 `ms` of its best) carries one intron
 of the bunch: the `placed_w` of tools/psi_bunches.py. Its verdict, from the truth:

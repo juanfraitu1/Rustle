@@ -8,8 +8,8 @@ A report over two files the pipeline already writes, no BAM pass:
 A molecule belongs to the copy whose locus window holds its PRIMARY record's leftmost position. Per copy and per
 family it counts three populations:
   dark_mapq   primary MAPQ < 10            (the Dark Region Finder read rule, Ebbert 2019 / Wadsworth 2026)
-  as_tie      rival AS >= primary AS       (the O2 gate: exact alignment-score tie)
-  as_near     rival AS >= primary AS - 10  (the O2 near-tie band)
+  as_tie      rival AS >= primary AS       (the copies gate: exact alignment-score tie)
+  as_near     rival AS >= primary AS - 10  (the copies near-tie band)
 A family or copy is flagged `dark` when it has >= MIN_READS molecules and >= 0.9 of them are dark_mapq (DRF's 90%).
 
 Not comparable 1:1 with DRF: DRF is per reference base on DNA with secondaries off; this is per molecule on RNA.

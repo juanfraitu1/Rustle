@@ -1,6 +1,6 @@
 #!/bin/bash
 # resumable: IsoCon per locus until the deadline; skips loci with final_candidates.fa or a .failed marker
-H=/mnt/linuxdisk/tmp/o3_rescue/mattruth/isocon_leak; ISO=/home/juanfra/miniforge3/envs/isocon/bin/IsoCon
+H=/mnt/linuxdisk/tmp/missing_rescue/mattruth/isocon_leak; ISO=/home/juanfra/miniforge3/envs/isocon/bin/IsoCon
 DEADLINE=$(( $(date +%s) + ${BUDGET:-540} ))
 mkdir -p $H/iso
 for fa in $(ls -S -r $H/reads/*.fa); do

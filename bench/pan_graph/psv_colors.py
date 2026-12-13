@@ -4,7 +4,7 @@
   psv_colors.py sites GRAPH.gfa [PLACES.tsv]              -> one line per fixed bubble: flank nodes, allele sequence = places
   psv_colors.py calls GRAPH.gfa READS.gaf [PLACES.tsv]    -> read, called place, places it beats
   psv_colors.py --selftest
-  (the test of row 2133 runs through bench/o2_truth/fixed_sites.py with FS_GRAPH=1; seqwish, minimap2, GraphAligner on PATH)
+  (the test of row 2133 runs through bench/copies_truth/fixed_sites.py with FS_GRAPH=1; seqwish, minimap2, GraphAligner on PATH)
 
 GRAPH.gfa: one path per copy (seqwish output, the graphs of gene_graph.py / family_splicing.py / blocks_units.py famgraph).
 PLACES.tsv: path <tab> place; several paths of one place are its haplotypes. Without it every path is its own place.
@@ -42,7 +42,7 @@ shortcut: an insertion or deletion is keyed where the walk meets it, so the two 
 reads of a group walk their locus one way. Turn the key to the node's strand if both ways are ever mixed.
 shortcut: deletions of >= 20 bases (a skipped exon of the joined path) are left uncovered, never a variant."""
 import sys, os, re, subprocess, collections
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'o2_truth'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'copies_truth'))
 FLIP = {'+': '-', '-': '+', '>': '<', '<': '>'}
 
 def gfa(path):                                                  # -> {node: sequence}, {path: [(node, '+' or '-')]}
@@ -261,7 +261,7 @@ def novel(g, gaf, reads, exons, group, sites=None, threads=1):
     and skipped cells. exons {path: [exon lengths] or [exon (start, end) on the path]} gives the exon chain of a read on its
     place; only the paths named there are places (row 2259: the whole loci, not their joined exons)"""
     import bisect, statistics
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'o2_families')); import recurrence_test as R
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'copies_families')); import recurrence_test as R
     seq, paths = gfa(g)
     if sites is None: sites = site_colors(seq, paths, snarls=ultrabubbles(g))
     lin, canon, alts = coords(seq, sites); on = collections.defaultdict(dict)

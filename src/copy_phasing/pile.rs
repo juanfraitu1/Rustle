@@ -1,4 +1,4 @@
-//! The BAM side (o3port.py `read_primaries`, `oriented`, `pile_records`, `walk`, `observations`): records carry what the Python
+//! The BAM side (missing_port.py `read_primaries`, `oriented`, `pile_records`, `walk`, `observations`): records carry what the Python
 //! reads off a pysam record; piles keep pysam's fetch order (Python dict insertion order: a better record replaces a read's
 //! record in place).
 
@@ -61,7 +61,7 @@ impl Prim {
         Prim { seq, qual, reverse, best_as, best_ms: None, primary: None, seq_rc, qual_rev }
     }
 
-    /// O2's tie window for one record of the read (AS, intron count, ms): within AS_TIE of the read's best AS; under `--tie-structure`
+    /// copies's tie window for one record of the read (AS, intron count, ms): within AS_TIE of the read's best AS; under `--tie-structure`
     /// (register 1404) the primary's intron count and AS within AS_TIE of the primary's (splice-mode AS charges each intron, so by best
     /// AS an unspliced processed-copy alignment can tie or outscore the read's own spliced one); under `--tie-ms W` (register 1472)
     /// ms within W of the read's best ms, minimap2's own ranking score, a record without the tag being outside.
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn walk_matches_python() {
-        // list(o3port.walk(r)) for reference_start 100, cigartuples [(5,5),(4,3),(0,4),(1,2),(0,3),(2,1),(3,2),(0,4)]
+        // list(missing_port.walk(r)) for reference_start 100, cigartuples [(5,5),(4,3),(0,4),(1,2),(0,3),(2,1),(3,2),(0,4)]
         let r = rec(100, &[(OP_H, 5), (OP_S, 3), (OP_M, 4), (OP_I, 2), (OP_M, 3), (OP_D, 1), (OP_N, 2), (OP_M, 4)], false);
         use Step::*;
         assert_eq!(
@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn tie_window_by_ms_uses_the_reads_best_ms_and_needs_the_tag() {
-        // --tie-ms W (o3port.py TIE_MS, register 1472): ms within W of the read's best ms; a record without ms is outside the window
+        // --tie-ms W (missing_port.py TIE_MS, register 1472): ms within W of the read's best ms; a record without ms is outside the window
         let mut p = Prim::new(b"ACGT".to_vec(), None, false, 1000);
         p.primary = Some((1000, 2));
         p.best_ms = Some(1200);

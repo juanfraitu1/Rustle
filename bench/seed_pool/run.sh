@@ -1,7 +1,7 @@
 #!/bin/bash
-# bench/seed_pool/run.sh — the runner of docs/archive/2026-11/LEDGER_O1.md:2581 (PREREG_seed_pool_real_reads_2026-10-07.md): which alignments seed the assembly (primary / good / all)
+# bench/seed_pool/run.sh — the runner of docs/archive/2026-11/LEDGER_FAMILIES.md:2581 (PREREG_seed_pool_real_reads_2026-10-07.md): which alignments seed the assembly (primary / good / all)
 # and which transcript represents a locus (most reads / primary-first), on real reads, one substrate at a time. Every arm is the pipeline driver
-# (tools/rustle_pipeline.sh assemble, then families) with one --seed-pool setting, so the comparison is the switch the advisor can flip.
+# (tools/rustle_pipeline.sh assemble, then families) with one --seed-pool setting, so the comparison is the switch the reviewer can flip.
 #
 #   run.sh arm SUB ARM        assemble + families of one POOL arm (P, G100, ..., A; an unknown name or an *_R1 name is refused). Resumable: a step is skipped only
 #                             when its DONE marker (PREFIX.assemble.done / PREFIX.families.done: the arm, its flags and the substrate) matches

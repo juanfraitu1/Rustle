@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""What are the PSV columns that no local alignment supports? (docs/archive/2026-11/LEDGER_O2.md:1182 (PSV_SUN_PILEUP_2026-10-12.md), "different exon content")
+"""What are the PSV columns that no local alignment supports? (docs/archive/2026-11/LEDGER_COPIES.md:1182 (PSV_SUN_PILEUP_2026-10-12.md), "different exon content")
 
-For every copy X vs copy 0 of a family, in O2's frame (a flipped copy reverse-complemented), the colinear chain of
+For every copy X vs copy 0 of a family, in copies's frame (a flipped copy reverse-complemented), the colinear chain of
 `minimap2 -cx asm20` pieces splits copy 0 into ALIGNED blocks and unaligned stretches. Each unaligned stretch of copy 0 is
   terminal_overhang   before the first / after the last block, X has <= SHORT bases there (UTR / extent difference)
   ref_only_insertion  between blocks, X has <= SHORT bases (an exon or exon part present in copy 0 only)
@@ -9,7 +9,7 @@ For every copy X vs copy 0 of a family, in O2's frame (a flipped copy reverse-co
                       that asm20 missed)
   both_unrelated      both have sequence, SW does not beat the shuffles (alternative / non-homologous exons)
   no_alignment        no piece at all (the whole pair; same SW test, reported separately)
-Each O2 decisive (copy X, column) pair with an allele is counted in the class of copy 0's offset for X.
+Each copies decisive (copy X, column) pair with an allele is counted in the class of copy 0's offset for X.
 
     PSV_SUN_RUN=<dump prefix> python3 gap_diag.py OUTDIR      (swscore: bin/swscore when built, else cnative.py builds the C library itself)
 """
@@ -98,7 +98,7 @@ def main(outdir):
         else:
             cls = "no_alignment_homologous" if hom else "no_alignment_unrelated"
         segs[si] = (fam, i, cls, a0, a1)
-    # count O2's decisive (copy X, column) pairs by the class of copy 0's offset
+    # count copies's decisive (copy X, column) pairs by the class of copy 0's offset
     index = collections.defaultdict(list)
     for fam, i, cls, a0, a1 in segs:
         index[(fam, i)].append((a0, a1, cls))

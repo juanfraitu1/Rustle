@@ -1,11 +1,11 @@
-//! Rust versions of the BAM passes of stage o2, tables the same as the scripts' (the scripts stay the readable reference):
+//! Rust versions of the BAM passes of stage copies, tables the same as the scripts' (the scripts stay the readable reference):
 //!   bam_tables tie-table ASSEMBLY.gtf BAM AS_TABLE OUT.tsv.gz [--threads N]      = tools/tie_table.py
 //!   bam_tables end-choice IN.gtf BAM OUT.gtf [0|3|5|both] [THREADS] [GENOME.fa]   = tools/end_choice.py
 //!   bam_tables cap-stage GTF BAM FASTA OUT.gtf [THREADS] [--check-only] [--ends] [--ends-out GTF]   = bench/famcmp/capg.py stage
-//!   bam_tables psv-column O2.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   = bench/o2_truth/psv_labels.py column (per-copy test, row 2206)
+//!   bam_tables psv-column copies.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   = bench/copies_truth/psv_labels.py column (per-copy test, row 2206)
 //!   bam_tables provenance GTF BAM OUT_PREFIX [--fasta FA] [--ties T] [--shortexons T] [--sequences T] [--copies T] [--polish-reasons T]   = tools/read_provenance.py
 //!   bam_tables read-class ASSEMBLY.gtf BAM TIES.tsv.gz OUT_PREFIX [--threads N] [--placed PREFIX.placed]   = tools/read_class.py
-//!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--threads N]   = bench/o2_families/em_filter.py --label --weighted
+//!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--threads N]   = bench/copies_families/em_filter.py --label --weighted
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
 //! bytes differ (another gzip writer), so compare with zcat.
 //! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
@@ -24,7 +24,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 
 #[derive(Parser)]
-#[command(name = "bam_tables", about = "The BAM passes of stage o2 (Rust versions of tools/tie_table.py, tools/end_choice.py and capg.py stage)")]
+#[command(name = "bam_tables", about = "The BAM passes of stage copies (Rust versions of tools/tie_table.py, tools/end_choice.py and capg.py stage)")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -59,7 +59,7 @@ enum Cmd {
         #[arg(long)]
         ends_out: Option<String>,
     },
-    /// bench/o2_truth/psv_labels.py column: per locus, do tied reads carry its own bases where the copies differ.
+    /// bench/copies_truth/psv_labels.py column: per locus, do tied reads carry its own bases where the copies differ.
     PsvColumn {
         gtf: String,
         ties: String,
@@ -75,7 +75,7 @@ enum Cmd {
         out: String,
         #[arg(long)]
         fasta: Option<String>,
-        /// PREFIX.o2.ties.tsv.gz of the same BAM: its reads have a rival within 10 ms
+        /// PREFIX.copies.ties.tsv.gz of the same BAM: its reads have a rival within 10 ms
         #[arg(long)]
         ties: Option<String>,
         #[arg(long)]
@@ -106,7 +106,7 @@ enum Cmd {
         #[arg(long, value_name = "PREFIX.placed")]
         placed: Option<String>,
     },
-    /// bench/o2_families/em_filter.py --label --weighted T: the EM over the tied reads and the o2_status of every locus.
+    /// bench/copies_families/em_filter.py --label --weighted T: the EM over the tied reads and the copies_status of every locus.
     EmLabel {
         gtf: String,
         bam: String,
@@ -122,7 +122,7 @@ enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
-    /// bench/o2_families/hap_phase.py collect, every contig of CONTIGS (one per line) in one call: DIR/I.tsv, .sites, .vars, .cov.
+    /// bench/copies_families/hap_phase.py collect, every contig of CONTIGS (one per line) in one call: DIR/I.tsv, .sites, .vars, .cov.
     HapCollect {
         gtf: String,
         bam: String,
@@ -1179,7 +1179,7 @@ fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Re
             continue;
         }
         let Some(&g) = quoted(f[8], "gene_id \"").and_then(|g| id.get(g)) else { continue };
-        if let Some(v) = quoted(f[8], "o2_status \"") {
+        if let Some(v) = quoted(f[8], "copies_status \"") {
             status[g as usize] = Some(v.to_string());
         }
         if f[2] == "exon" {
@@ -1360,7 +1360,7 @@ fn provenance_gtf(gtf: &str) -> Result<HashMap<String, Vec<PTx>>> {
             ex.entry(t.to_string()).or_default().push((int(f[3])?, int(f[4])?));
         } else {
             let gene = quoted(f[8], "gene_id \"").with_context(|| format!("{gtf}: a transcript line without gene_id: {l}"))?.to_string();
-            let (reads, label) = (reads_attr(f[8]).unwrap_or(".").to_string(), quoted(f[8], "o2_status \"").unwrap_or(".").to_string());
+            let (reads, label) = (reads_attr(f[8]).unwrap_or(".").to_string(), quoted(f[8], "copies_status \"").unwrap_or(".").to_string());
             tx.insert(t.to_string(), (f[0].to_string(), PTx { id: t.to_string(), strand: f[6].to_string(), gene, reads, label, exons: Vec::new(), chain: Vec::new() }));
         }
     }
@@ -2176,17 +2176,17 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
         match (f.len() > 8 && f[2] == "transcript").then(|| quoted(f[8], "gene_id \"")).flatten().filter(|g| meta.contains_key(*g)) {
             Some(g) => {
                 let mut line = l.to_string();
-                // ` reads_em "..."; o2_status "...";` wherever it stands
+                // ` reads_em "..."; copies_status "...";` wherever it stands
                 let mut from = 0;
                 while let Some(p) = line[from..].find(" reads_em \"") {
                     let a = from + p;
-                    let end = line[a + 11..].find('"').and_then(|q| line[a + 11 + q..].strip_prefix("\"; o2_status \"").map(|rest| (a + 11 + q + 14, rest))).and_then(|(b, rest)| rest.find("\";").map(|q| b + q + 2));
+                    let end = line[a + 11..].find('"').and_then(|q| line[a + 11 + q..].strip_prefix("\"; copies_status \"").map(|rest| (a + 11 + q + 14, rest))).and_then(|(b, rest)| rest.find("\";").map(|q| b + q + 2));
                     match end {
                         Some(e) => line.replace_range(a..e, ""),
                         None => from = a + 1,
                     }
                 }
-                writeln!(w, "{}; reads_em \"{:.1}\"; o2_status \"{}\";", line.trim_end_matches('\n').trim_end_matches(';'), em(g), status(g))?;
+                writeln!(w, "{}; reads_em \"{:.1}\"; copies_status \"{}\";", line.trim_end_matches('\n').trim_end_matches(';'), em(g), status(g))?;
             }
             None => w.write_all(l.as_bytes())?,
         }

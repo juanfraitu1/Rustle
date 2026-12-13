@@ -347,7 +347,7 @@ mod tests {
     /// A contig the BAM does not know is zero counts (samtools parity); a .bai that is not this BAM's index is an error.
     #[test]
     fn unknown_contig_is_zero_and_a_bad_index_is_an_error() {
-        let bam = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/o2_origin_resolve/reads.bam");
+        let bam = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/copies_origin_resolve/reads.bam");
         assert_eq!(junction_counts(bam, "no_such_contig", 1, 100, (10, 20)).unwrap(), (0, 0, 0));
         assert!(junction_counts(bam, "c1", 1, 3000, (10, 20)).is_ok());
         let dir = tempfile::tempdir().unwrap();

@@ -52,8 +52,8 @@ MODULES = [
     "fig_secondary",         # 3  transcripts built with secondary alignments in multi-mapping loci
     "fig_assignability",     # 4  UpSet: which reads can be assigned to a copy, by copy identity
     "fig_assign_accuracy",   # 5  copy assignment accuracy / coverage by divergence, vs aligner and tools
-    "fig_family_spectrum",   # 6  family definition across the identity spectrum (O1)
-    "fig_family_recovery",   # 7  family recovery, de novo vs guided: sensitivity, precision, bipartite matching (O1)
+    "fig_family_spectrum",   # 6  family definition across the identity spectrum (families)
+    "fig_family_recovery",   # 7  family recovery, de novo vs guided: sensitivity, precision, bipartite matching (families)
     "fig_loci",              # 8  loci in the Liftoff framework: self-lift baseline, guided search, de novo loci
 ]
 

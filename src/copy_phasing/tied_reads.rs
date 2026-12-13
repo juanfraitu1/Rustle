@@ -1,4 +1,4 @@
-//! Assignment of tied reads by distinguishing sites, and copy-to-copy homology (o3port.py `site_bases`, `column_bases`,
+//! Assignment of tied reads by distinguishing sites, and copy-to-copy homology (missing_port.py `site_bases`, `column_bases`,
 //! `semi_tied`, `anchor_bases`, `fixed_site`, `site_votes`, `homologous`, `one_site`, `disfavoured`, `rec_strand_base`, `homology`).
 
 use super::pile::{aligned_pairs, cmp_base, oriented, Piles, Prim, Rec};
@@ -141,7 +141,7 @@ fn counts(piles: &Piles, c: &str, prim: &HashMap<ReadId, Prim>, keep: impl Fn(Re
 
 /// The read's piles ordered as `sorted(((AS, -NM, copy) ...), reverse=True)`.
 /// The read's pile records ranked by (AS, fewest edits), or under `--tie-ms` (`by_ms`) by (ms, fewest edits) when every one of them
-/// carries ms (o3port.py `semi_tied`).
+/// carries ms (missing_port.py `semi_tied`).
 fn ranked(r: ReadId, piles: &Piles, by_ms: bool) -> Vec<(i32, i32, &str)> {
     let recs: Vec<(&str, &Rec)> = piles.iter().filter_map(|(c, p)| p.get(&r).map(|rec| (c.as_str(), rec))).collect();
     let by_ms = by_ms && recs.iter().all(|(_, rec)| rec.ms.is_some());
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn ranked_by_ms_under_the_ms_window_when_every_record_has_it() {
-        // o3port.py semi_tied: under --tie-ms the two best copies are ranked by (ms, fewest edits) when every pile record of the read
+        // missing_port.py semi_tied: under --tie-ms the two best copies are ranked by (ms, fewest edits) when every pile record of the read
         // carries ms, else by (AS, fewest edits) as today
         let (mut ra, mut rb) = (rec(0, "a", 30), rec(0, "b", 30));
         (ra.as_, ra.ms, rb.as_, rb.ms) = (Some(50), Some(100), Some(40), Some(110));

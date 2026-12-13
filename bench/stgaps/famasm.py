@@ -8,7 +8,7 @@ plan docs/superpowers/plans/2026-10-31-multicopy-assembly.md). Family assembly, 
   famasm.py gtf   OUT_DIR BASE.gtf COPIES.tsv OUT.gtf                 -> FAMASM GTF (BASE verbatim + admitted), gtf.stats.tsv
   famasm.py score OUT_DIR                                             -> verdict.txt
 Pool = primary records + secondary records with AS >= 0.98 x the molecule's genome-wide best (as_table). One molecule once per
-family. Nothing is emitted at a copy without reads O2 certified to it (status `assigned`)."""
+family. Nothing is emitted at a copy without reads copies certified to it (status `assigned`)."""
 import os
 import sys
 from collections import defaultdict

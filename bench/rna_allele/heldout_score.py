@@ -5,11 +5,11 @@ Steps (subcommands):
   contigs   collect every family's IsoCon outputs (iso/<fam>/final_candidates.fa) as `<fam>|<id>`; given their PAFs against the masked
             genome and the unmasked genome, flag outputs with no hit at identity x coverage >= 0.999 in the masked genome and write them as
             contigs `iso_<fam>_<k>` (+ a table with is_D / is_K from the unmasked hits).
-  score     final call per scored read in arm R (o3_excise/masked.bam) and arm R+I (realigned BAM): primary locus, or "abstain" when the
+  score     final call per scored read in arm R (missing_excise/masked.bam) and arm R+I (realigned BAM): primary locus, or "abstain" when the
             read's best and second-best AS over its records tie (second >= 0.98 x best); then the registered readouts and rule.
 
     heldout_score.py contigs --h heldout --panel panel.json --paf-masked outs.masked.paf --paf-base outs.base.paf
-    heldout_score.py score --h heldout --panel panel.json --r-bam o3_excise/masked.bam --ri-bam heldout/ri.bam
+    heldout_score.py score --h heldout --panel panel.json --r-bam missing_excise/masked.bam --ri-bam heldout/ri.bam
 """
 import argparse
 import collections

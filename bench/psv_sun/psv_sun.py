@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SUNs vs our PSVs (M1) and a per-copy pileup check of PSVs (M2) — docs/archive/2026-11/LEDGER_O2.md:932 (PREREG_psv_sun_pileup_2026-10-12.md).
+"""SUNs vs our PSVs (M1) and a per-copy pileup check of PSVs (M2) — docs/archive/2026-11/LEDGER_COPIES.md:932 (PREREG_psv_sun_pileup_2026-10-12.md).
 
     psv_sun.py prep            # subset S, its copy table / copies FASTA / regions -> OUT/run/
     (copy_assign --dump-psv on OUT/run/, see the prereg)
@@ -414,7 +414,7 @@ def cmd_m1():
                     fam_stat[fam]["cols_with_private"] += 1
                 if any((fam, j, i) in sun for i in range(len(crs))):
                     fam_stat[fam]["cols_with_sun"] += 1
-    # R: O2-assigned rows carrying >= 1 SUN allele of their assigned copy
+    # R: copies-assigned rows carrying >= 1 SUN allele of their assigned copy
     alle = {(fam, i): c["alleles"] for fam, crs in copies.items() for i, c in enumerate(crs)}
     for r in tsv(RUN + ".psv_reads.tsv"):
         if r["status"] != "assigned":
@@ -503,12 +503,12 @@ def cmd_flags():
         for r in tsv(p):
             pile[(r["chrom"], int(r["gpos"]))] = {b: int(r[b]) for b in "ACGT"}
     _, copies = dump()
-    o2 = collections.defaultdict(collections.Counter)  # (fam, copy, col) -> allele counts (genome orientation later)
+    placed = collections.defaultdict(collections.Counter)  # (fam, copy, col) -> allele counts (genome orientation later)
     for r in tsv(RUN + ".psv_reads.tsv"):
         if r["status"] == "assigned":
             for j, b in enumerate(r["alleles"]):
                 if b != ".":
-                    o2[(r["family_id"], int(r["assigned_copy"]), j)][b] += 1
+                    placed[(r["family_id"], int(r["assigned_copy"]), j)][b] += 1
     rows = []
     for r in verified():
         fam, j, x, g = r["family_id"], int(r["col"]), int(r["copy"]), int(r["gpos"])
@@ -516,7 +516,7 @@ def cmd_flags():
         ref_g = comp(r["allele"]) if minus else r["allele"]
         c = collections.Counter(pile.get((r["chrom"], g), {}))
         n_unique = sum(c.values())
-        for b, n in o2.get((fam, x, j), {}).items():
+        for b, n in placed.get((fam, x, j), {}).items():
             c[comp(b) if minus else b] += n
         n = sum(c.values())
         alts = [(v, b) for b, v in c.items() if b != ref_g]
@@ -528,9 +528,9 @@ def cmd_flags():
             cls = "control"
         rows.append({"family_id": fam, "col": j, "copy": x, "tid": r["tid"], "chrom": r["chrom"], "gpos": g,
                      "strand": r["strand"], "ref_g": ref_g, "alt_g": alt or "-", "n": n, "n_unique": n_unique,
-                     "n_o2": n - n_unique, "n_ref": c[ref_g], "n_alt": n_alt, "cls": cls or "-"})
+                     "n_copies": n - n_unique, "n_ref": c[ref_g], "n_alt": n_alt, "cls": cls or "-"})
     write_tsv(f"{RES}/m2_pairs.tsv", rows, ["family_id", "col", "copy", "tid", "chrom", "gpos", "strand", "ref_g", "alt_g",
-                                            "n", "n_unique", "n_o2", "n_ref", "n_alt", "cls"])
+                                            "n", "n_unique", "n_copies", "n_ref", "n_alt", "cls"])
     cnt = collections.Counter(r["cls"] for r in rows)
     print(json.dumps({"pairs": len(rows), "covered_ge10": sum(r["n"] >= MIN_READS for r in rows), **cnt}))
 
@@ -613,7 +613,7 @@ def cmd_m2():
     ts = {("A", "G"), ("G", "A"), ("C", "T"), ("T", "C")}
     fl = [r for r in rows if r["cls"] == "flag"]
     res["flag_transitions_frac"] = round(sum((r["ref_g"], r["alt_g"]) in ts for r in fl) / max(len(fl), 1), 4)
-    res["flags_with_o2_reads"] = sum(int(r["n_o2"]) > 0 for r in fl)
+    res["flags_with_copies_reads"] = sum(int(r["n_copies"]) > 0 for r in fl)
     json.dump(res, open(f"{RES}/m2.json", "w"), indent=1)
     print(json.dumps(res, indent=1))
 

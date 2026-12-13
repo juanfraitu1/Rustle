@@ -2,10 +2,10 @@
 """Per family: the share of its reads that the reads themselves cannot give to one place (user 2026-12-07; the "dark"
 list of Ebbert 2019 / Wadsworth 2026 and the multimapping ratio of Nolte 2026, read from RNA).
 
-    family_read_classes.py PREFIX.o2.copies.tsv PREFIX.o2.merged_counts.tsv OUT.tsv
+    family_read_classes.py PREFIX.copies.copies.tsv PREFIX.copies.merged_counts.tsv OUT.tsv
     family_read_classes.py --selftest
 
-Both inputs are default products of stage `o2`; no BAM pass. A read is in exactly one row of the merged counts
+Both inputs are default products of stage `copies`; no BAM pass. A read is in exactly one row of the merged counts
 (tools/merged_counts.py), so the rows add up:
   reads                  reads whose primary (or a place identical to it) is at a member of the family
   shared                 reads on a merged row: another place fits them with no difference at all
@@ -18,10 +18,10 @@ Both inputs are default products of stage `o2`; no BAM pass. A read is in exactl
   loci                   members with a read
 Limit: with an annotation the merged counts put two loci of one gene NAME in one row; a read shared between two
 such loci is then not counted as shared (the row is read as one gene). Without an annotation nothing is hidden.
-The `reads` column of PREFIX.o2.families.tsv is NOT this total (it counts reads in assembled transcripts), so the
+The `reads` column of PREFIX.copies.families.tsv is NOT this total (it counts reads in assembled transcripts), so the
 report's own reads_shared / reads is not a share.
 shortcut: a separate table by the user's choice (the report is under a byte-identity check); join it into
-tools/o2_family_report.py as columns once that check is over, and drop this file."""
+tools/copies_family_report.py as columns once that check is over, and drop this file."""
 import sys, csv, re, collections
 
 def table(copies, counts):

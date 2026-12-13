@@ -3,7 +3,7 @@
 
     tie_table.py ASSEMBLY.gtf BAM AS_TABLE OUT.tsv.gz [--threads N]
 
-The provenance labels (bench/o2_families/em_filter.py) and the sequence test (bench/o2_families/recurrence_test.py) both
+The provenance labels (bench/copies_families/em_filter.py) and the sequence test (bench/copies_families/recurrence_test.py) both
 need, for every read with a second alignment within 10 `ms` of its best, the loci of ASSEMBLY.gtf its alignments fall on.
 Each used to make that pass itself; this writes it once, readable, and both read it (their `--ties FILE`).
 

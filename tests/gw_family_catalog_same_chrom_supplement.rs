@@ -1,6 +1,6 @@
 use std::process::Command;
 
-/// Same-chromosome multi-copy families must appear in the `--cross-chrom` O1 catalog directly (via the
+/// Same-chromosome multi-copy families must appear in the `--cross-chrom` families catalog directly (via the
 /// chrom/strand-agnostic Louvain emission), NOT through a separate lossy `colocated_families` supplement.
 /// The fixture carries a same-chrom pair (c1:B + c1:C) and a cross-chrom pair (c1:A + c2:X); plain
 /// `--cross-chrom` must emit the same-chrom family. (The removed `--same-chrom-supplement-win` path routed

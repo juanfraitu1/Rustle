@@ -3,7 +3,7 @@
  * Diagnostic for docs/PSV_SUN_PILEUP_2026-10-12.md (are the unaligned stretches between copies homologous?).
  * BLASTN scoring: match +2, mismatch -3, gap open 5, extend 2 (a gap of length L costs 5 + 2L). Score only, O(n) memory.
  *
- *   gcc -O2 -o swscore swscore.c && ./swscore < pairs.tsv > scores.tsv   (pairs.tsv: id <TAB> seqA <TAB> seqB)
+ *   gcc -copies -o swscore swscore.c && ./swscore < pairs.tsv > scores.tsv   (pairs.tsv: id <TAB> seqA <TAB> seqB)
  * Output: id <TAB> score
  */
 #include <stdio.h>

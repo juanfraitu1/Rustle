@@ -2,7 +2,7 @@
 //! review, controller ruling R30). Its own test binary: the population table is a process-wide `OnceLock` in the
 //! library (each run here is a separate `copy_assign` process anyway).
 //!
-//! FIXTURE. `tests/fixtures/o2_origin_resolve` (the one `tests/o2_origin_resolve.rs` uses): one family `FAM1`, two
+//! FIXTURE. `tests/fixtures/copies_origin_resolve` (the one `tests/copies_origin_resolve.rs` uses): one family `FAM1`, two
 //! two-exon copies on `c1` that differ at 24 PSV positions, and the molecule `MOL_PRIMARY_WRONG` (AS-tied between
 //! them) that the read-star certificate ASSIGNS to copy 1 on 15 columns. The brief's first choice,
 //! `same_chrom_supplement` with the GWFAM1 catalog of `tests/copy_assign_families.rs`, makes no certificate-decided
@@ -25,7 +25,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-const FIX: &str = "tests/fixtures/o2_origin_resolve";
+const FIX: &str = "tests/fixtures/copies_origin_resolve";
 const POP_HEADER: &str = "chrom\tpos\tfamily_id\tcol_index\tstatus\tmethod\tn_men\tn_cover\tn_carry\tn_mismatch\n";
 
 fn scratch(name: &str) -> PathBuf {
@@ -61,7 +61,7 @@ fn run_raw(dir: &PathBuf, name: &str, extra: &[&str]) -> (Output, String) {
     (o, out_s)
 }
 
-/// `run_raw` with the fixture's catalog (`--families` + `--copies-fa`, as `tests/o2_origin_resolve.rs`) and `--dump-star`.
+/// `run_raw` with the fixture's catalog (`--families` + `--copies-fa`, as `tests/copies_origin_resolve.rs`) and `--dump-star`.
 fn run(dir: &PathBuf, name: &str, extra: &[&str]) -> (Output, String) {
     let mut a: Vec<&str> = Vec::new();
     let fam = format!("{FIX}/copies.tsv");

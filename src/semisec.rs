@@ -1,4 +1,4 @@
-//! `semisec` — SEMISEC steps 1-4 (docs/LEDGER_O1.md, PREREG SEMISEC): silent copies of expressed genes found through
+//! `semisec` — SEMISEC steps 1-4 (docs/LEDGER_FAMILIES.md, PREREG SEMISEC): silent copies of expressed genes found through
 //! their reads' secondary alignments, classed from sequence only. The Rust port of `bench/semisec.py`'s `run`, with
 //! identical output; `semisec.py report` scores it against the annotation.
 //!
@@ -305,7 +305,7 @@ fn candidate_events(cig: &[(Kind, u32)], rpos: u32, reverse: bool, qlen: usize, 
     ev
 }
 
-/// DISRUPTED on a frameshift or a premature in-frame stop of the read's ORF [o0, o1) on the copy.
+/// DISRUPTED on a frameshift or a premature in-frame stop of the read's ORF [o0, families) on the copy.
 fn orf_status(ev: &[(i64, Vec<u8>)], o0: usize, o1: usize) -> (&'static str, f64) {
     let (lo, hi) = (2 * o0 as i64, 2 * o1 as i64);
     let seg: Vec<&(i64, Vec<u8>)> = ev.iter().filter(|(p, _)| lo <= *p && *p < hi).collect();

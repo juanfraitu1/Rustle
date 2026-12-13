@@ -14,10 +14,10 @@ without strand (FLAIR and StringTie may orient a chain differently). Per missing
                    strands: Rustle's strict junction gate; `detail` says what the chain without those introns is
   junction snap    a chain with every junction within 10 bp is in a Rustle product (--polish-junction-snap moves a junction
                    onto a better-supported neighbour BEFORE the tables are written, so the moved chain has no row)
-  reads:CLASS      never a candidate: what the alignment records show (classes of bench/o2_truth/missed_evidence.py)"""
+  reads:CLASS      never a candidate: what the alignment records show (classes of bench/copies_truth/missed_evidence.py)"""
 import sys, os, re, collections
 here = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(here, '..', 'famcmp')); sys.path.insert(0, os.path.join(here, '..', 'o2_truth'))
+sys.path.insert(0, os.path.join(here, '..', 'famcmp')); sys.path.insert(0, os.path.join(here, '..', 'copies_truth'))
 from curve import load
 
 UNEXPLAINED = {'reads:exact', 'reads:exact_mapq0', 'reads:part', 'reads:none', 'reads:contig not in the BAM', 'reads:not asked'}

@@ -3,7 +3,7 @@
 
   mimic_stats.py LABEL READS.tsv S0 S1 S2 [READ_FAMILY.tsv [TIE_SPLIT.tsv]]
 
-READS.tsv = the per-read table of bench/o2_truth/neutral_truth.py; S0 S1 S2 = reads per stratum in the whole population
+READS.tsv = the per-read table of bench/copies_truth/neutral_truth.py; S0 S1 S2 = reads per stratum in the whole population
 (the table samples S0 and S1 and must hold every S2 read); READ_FAMILY.tsv = read, family for every read of the
 population; TIE_SPLIT.tsv = the tie split. Runs unchanged on a simulated truth run (same file formats).
 LABEL.stats.tsv  stat, value, k, n, lo, hi: Wilson 95% for a proportion; for the fam_ rows the 2.5% and 97.5% points of

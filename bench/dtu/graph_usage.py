@@ -206,7 +206,7 @@ def sim(a):
 
 def _fam(job):
     import pysam
-    sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", x) for x in ("pan_graph", "o2_truth")]
+    sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", x) for x in ("pan_graph", "copies_truth")]
     import psv_colors as P, fixed_sites as FS
     f, genes, loci, genome, bam, d = job
     os.makedirs(d, exist_ok=True)
@@ -281,7 +281,7 @@ def haptable(a):
     haplotype two units: reads using it, spanning reads that do not. Group = GENE|chrom|start|end|hH (GENE = the GTF's gene
     of the intron with --gtf). Writes OUT.tsv.flips.tsv (gene, library, swapped).
     Haplotypes of different individuals are different sequences: use it for libraries of ONE individual."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "o2_families")); import hap_compare as H
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "copies_families")); import hap_compare as H
     I = sites(gtf_tx(a[a.index("--gtf") + 1]))[0] if "--gtf" in a else {}
     libs = [x.split("=") for x in a[1:] if "=" in x]; names = [n for n, _ in libs]; L = {n: H.load(p) for n, p in libs}
     two = set.intersection(*(L[n][1] for n in names)); flips = {}; low = []
@@ -322,7 +322,7 @@ def crossg(a):
     intron (within 3 bases, as hap_compare.lifted) is in B's usage table. Writes OUT_DIR/G.A.B.tsv in the columns of
     hap_compare.py crossuse and OUT_DIR/sub.A.usage.tsv (A's junctions inside graph loci, the input of the windows)."""
     import glob
-    sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", x) for x in ("pan_graph", "o2_families")]
+    sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", x) for x in ("pan_graph", "copies_families")]
     import splice_depth as S, hap_compare as H
     pre = dict(x.split("=") for x in a[3:]); U = {t: H.load(p)[2] for t, p in pre.items()}; os.makedirs(a[2], exist_ok=True)
     byc = {t: {(k[1], k[2], k[3]): k for k in U[t]} for t in U}
@@ -359,7 +359,7 @@ def crossg(a):
 
 def crossagree(a):
     """OUT_DIR TAG ...: route G (G.A.B.tsv) against route L (L.A.B.tsv of hap_compare.py crossuse) over every ordered pair"""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "o2_families")); import hap_compare as H
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "copies_families")); import hap_compare as H
     def load(p):
         if not os.path.exists(p): return {}
         return {tuple(f[:4]): (tuple(f[4:7]), tuple(map(int, f[7:11]))) for f in (l.rstrip("\n").split("\t") for l in open(p).read().splitlines()[1:])}

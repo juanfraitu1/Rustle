@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Member discovery: the places every expressed locus's reads also align to (register 1910; O2, the `available` layer).
+"""Member discovery: the places every expressed locus's reads also align to (register 1910; copies, the `available` layer).
 
     member_discovery.py ASSEMBLY.gtf BAM OUT_PREFIX [--min-reads 5] [--min-bases 100] [--min-ratio 0.3] [--as-table TSV]
                         [--exclude BED] [--merge 0] [--repeats BED [--max-repeat 0.5] [--neighbour-bp 1000000]] [--threads N]
@@ -12,7 +12,7 @@ merged by span chained neighbouring genes, median 21.5 kb on a human sample). A 
 when >= --min-reads reads of S hit it.
 Writes OUT.members.tsv (place, chrom, start, end, strand, source, reads, best_ratio, median_ratio, max_bases, locus = the
 assembled locus most of its hits lie on, else `.`, footprint_bp, footprint = its merged blocks) and OUT.members.gtf (one
-model per place that is no assembled locus: the blocks of its best hit; o2_status "member_candidate").
+model per place that is no assembled locus: the blocks of its best hit; copies_status "member_candidate").
 It says where relatives are, nothing about their expression.
 --repeats BED (opt-in; register 1956 / 1957): the table gains a last column `repeat_share` = the share of the place's footprint
 inside the BED's intervals, and rows with a share >= --max-repeat (0.5) are left out of both files (2 = keep all, only the
@@ -218,7 +218,7 @@ def main():
             k = (r[0], r[1], r[3])
             if r[9] != '.' or k in done: continue
             done.add(k); nnew += 1; srcs = sorted(sources[k])
-            at = f'gene_id "M_{r[0]}_{r[1]}_{r[3]}"; transcript_id "M_{r[0]}_{r[1]}_{r[3]}.1"; o2_status "member_candidate"; sources "{",".join(srcs)}"; reads "{r[5]}"; best_ratio "{r[6]:.3f}";'
+            at = f'gene_id "M_{r[0]}_{r[1]}_{r[3]}"; transcript_id "M_{r[0]}_{r[1]}_{r[3]}.1"; copies_status "member_candidate"; sources "{",".join(srcs)}"; reads "{r[5]}"; best_ratio "{r[6]:.3f}";'
             w.write(f'{r[0]}\tmember_discovery\ttranscript\t{bl[0][0] + 1}\t{bl[-1][1]}\t.\t{r[3]}\t.\t{at}\n')
             for x, y in bl: w.write(f'{r[0]}\tmember_discovery\texon\t{x + 1}\t{y}\t.\t{r[3]}\t.\t{at}\n')
     if a.repeats: print(f'member_discovery: {nrep} rows left out, repeat share >= {a.max_repeat} and not within {a.neighbour_bp} bp of their source ({a.repeats})')

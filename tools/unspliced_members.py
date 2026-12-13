@@ -17,7 +17,7 @@ Writes
                                 only an unspliced member names, unspliced_member), families_stage_id
 The tables of the families stage are not changed (PREFIX.fam.copies.tsv pairs row by row with PREFIX.fam.copies.fa)."""
 import sys, os, re, csv, subprocess, collections
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'o2_truth'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'copies_truth'))
 import retro_edges as R
 J = 2
 

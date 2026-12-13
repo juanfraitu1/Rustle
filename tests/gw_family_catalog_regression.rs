@@ -75,17 +75,17 @@ fn default_cross_chrom_output_is_unchanged() {
     );
 }
 
-/// ⭐ 2026-08-20: THE O1 CATALOG HAS EXACTLY ONE PATH.
+/// ⭐ 2026-08-20: THE families CATALOG HAS EXACTLY ONE PATH.
 ///
 /// `--refine` used to be an opt-in on the homology catalog so the pre-2026-08-09 object stayed
 /// reproducible. That option is what allowed the shipped 494-family catalog to be built as
 /// `refine(γ-QC(E_r))` while the default emitted `γ-QC(E_r)`, and for nobody to notice for six weeks —
-/// see `docs/o1_catalog_provenance.md`. A flag that changes what the catalog *is* is a provenance
+/// see `docs/families_catalog_provenance.md`. A flag that changes what the catalog *is* is a provenance
 /// hazard, so it is now REJECTED rather than honoured or (worse) silently ignored.
 ///
 /// The unit test on `refine_enabled` cannot reach this: the rejection lives in `main`.
 #[test]
-fn refine_is_rejected_on_the_o1_catalog() {
+fn refine_is_rejected_on_the_families_catalog() {
     let bin = env!("CARGO_BIN_EXE_gw_family_catalog");
     let scratch = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("gwcat_one_path_{}", std::process::id())); // per process: two test runs sharing one build folder deleted each other's files (audit 2026-12-05)
     let out = scratch
@@ -106,7 +106,7 @@ fn refine_is_rejected_on_the_o1_catalog() {
             .expect("gw_family_catalog failed to run");
         assert!(
             !res.status.success(),
-            "{flag} must be REJECTED on the O1 homology catalog, not accepted"
+            "{flag} must be REJECTED on the families homology catalog, not accepted"
         );
         let err = String::from_utf8_lossy(&res.stderr);
         assert!(

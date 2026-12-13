@@ -12,14 +12,14 @@ gene's strand, within 1000 bases of its span. Per gene a seeded sample of at mos
 individual's allele, not an error, when >= 3 reads and >= 20% of the coverage carry it among ALL the gene's reads.
 OUT.json   classes (bounds of the transcript length classes), end_pairs (per class: the fractions of the transcript missing
            at 5' and 3', one pair per read), rates (per read: substitution, insertion and deletion events per aligned base),
-           ins_len / del_len / ins_hp_frac / del_hp_frac and kept_intron_per_intron as bench/o3_graph/realworld.py reads
+           ins_len / del_len / ins_hp_frac / del_hp_frac and kept_intron_per_intron as bench/missing_graph/realworld.py reads
            them; pooled sub_error / ins_event / del_event, read_length, full5_frac and class_reads for the record."""
 import argparse, bisect, collections, csv, importlib.util, json, os, random
 import pysam
 
 CLASSES = [1000, 2000, 3000, 5000]
 MIN_MAPQ, FLANK, FULL = 60, 1000, 50
-_spec = importlib.util.spec_from_file_location("o3_graph_calibrate", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "o3_graph", "calibrate.py"))
+_spec = importlib.util.spec_from_file_location("missing_graph_calibrate", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "missing_graph", "calibrate.py"))
 C = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(C)
 
 def klass(tx_len):

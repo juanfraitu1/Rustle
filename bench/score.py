@@ -25,8 +25,8 @@ Old -> new:
   adjudicated_truth.py score ...      -> score.py adjudicated (same args)
   protein_families.py score ...       -> score.py protein (same args)
   eichler_compare.py ...              -> score.py eichler (same flags)
-  CATALOG_TSV=CAT copy_assign_read_truth.py score PREFIX O2PREFIX
-      -> score.py reads --catalog CAT PREFIX O2PREFIX   (CATALOG_TSV is still honoured when --catalog is absent)
+  CATALOG_TSV=CAT copy_assign_read_truth.py score PREFIX COPIES_PREFIX
+      -> score.py reads --catalog CAT PREFIX COPIES_PREFIX   (CATALOG_TSV is still honoured when --catalog is absent)
   copy_assign_tool_bakeoff.py calls ...   -> score.py bakeoff-calls (same args)
   copy_assign_tool_bakeoff.py compare ... -> score.py bakeoff-compare (same args; samtools output streamed, B6)
   locus_reads.py BAM CHROM START END      -> score.py locus-reads BAM CHROM START END
@@ -1204,7 +1204,7 @@ def cmd_eichler(a):
 def _eichler_legacy(a):
     """AS-margin assignment adapted from the Eichler lab's filter, computed alongside ours and compared.
 
-    The method the advisor cites: a multi-mapping read is assigned to its best alignment iff no other alignment scores
+    The method the reviewer cites: a multi-mapping read is assigned to its best alignment iff no other alignment scores
     within T units of it (T = 10 by convention); otherwise the read is discarded as ambiguous. It is a MARGIN rule on
     the aligner's own score. `copy_assign` already emits `as_best`, `as_second` and `as_margin` per read alongside our
     `status`, so both calls come from one file (the margin is always recomputed from `as_margin`).
@@ -1300,7 +1300,7 @@ _ASSIGNED = ('correct', 'wrong', 'conflict', 'assigned')
 
 class CopyIndex:
     """The catalog copy a reference span falls on: the copy with the LARGEST RAW OVERLAP (strict >, ties -> the first
-    copy in catalog order), i.e. exactly the rule of the Fig. 5 aligner baseline (figures/_o2.per_read), with a
+    copy in catalog order), i.e. exactly the rule of the Fig. 5 aligner baseline (figures/_copies.per_read), with a
     per-contig sorted index instead of a scan of every copy of the contig (quadratic genome-wide)."""
 
     def __init__(self, cat):
@@ -1693,7 +1693,7 @@ def _eichler_real(a):
 def same_locus(x, y):
     """The locus rule of `reads`: two catalog spans (chrom, start, end) are ONE locus when they share a chromosome and
     overlap by >= 50% of the shorter span, so a call to a copy admitted twice at the same place is not a wrong call.
-    Module level so the figure layer (figures/_o2.py) applies the same rule to the aligner baseline."""
+    Module level so the figure layer (figures/_copies.py) applies the same rule to the aligner baseline."""
     if x is None or y is None or x[0] != y[0]:
         return False
     o = min(x[2], y[2]) - max(x[1], y[1]); return o >= 0.5 * min(x[2] - x[1], y[2] - y[1])
@@ -1709,7 +1709,7 @@ def cmd_reads(a):
     `family|copy|i`): per MAPQ-0 primary read, correct / wrong / conflict / abstain / lost under three readings of the
     per-family table (OWN = the read's true family's row, PRIMARY = rows with primary_local=1, ANY = any assigned row),
     by divergence bin of the source copy (1 - max_family_identity from the catalog).
-    docs/archive/2026-09/PREREG_o2_read_truth_2026-09-23.md.
+    docs/archive/2026-09/PREREG_copies_read_truth_2026-09-23.md.
 
     --per-read OUT.tsv also writes one row per scored (MAPQ-0) read, in BAM order: its truth, how many rows the table
     gives it (and how many are assigned, not origin-rejected), the status(es) of its true family's row(s) (sorted,
@@ -1717,7 +1717,7 @@ def cmd_reads(a):
     ANY exactly as tallied above (`lost` = no row at all; `no_own_row` / `no_primary_row` = no row of that kind), and
     how many assigned rows name a locus other than the source copy's (all families / other families only). stdout is
     unchanged by it."""
-    P, O = a.prefix, a.o2prefix
+    P, O = a.prefix, a.copies_prefix
     CAT = a.catalog or os.environ.get('CATALOG_TSV')
     if not CAT:
         sys.exit('score.py reads: give --catalog CAT.copies.tsv (or set CATALOG_TSV)')
@@ -2124,13 +2124,13 @@ def cmd_bakeoff_compare(a):
     for l, _ in tools[1:]:
         print(f"   {l:10s} copies {len(cov[l]):2d}; ours-only {sorted(cov[ours_l]-cov[l])}  {l}-only {sorted(cov[l]-cov[ours_l])}")
     print(f"   {ours_l:10s} copies {len(cov[ours_l])}: {sorted(cov[ours_l])}")
-    # P6 copy attribution of the O2-assigned
+    # P6 copy attribution of the copies-assigned
     asg = strata["    assigned"]
-    print(f"\nP6 the {len(asg)} O2-assigned molecules (report):")
+    print(f"\nP6 the {len(asg)} copies-assigned molecules (report):")
     for l, c in tools:
         one = [m for m in asg if c.get(m, ("derived_none", []))[0] == "derived_one"]
         agree = sum(1 for m in one if str(c[m][1][0]) == assign[m]["catalog_copy_idx"])
-        print(f"   {l:10s} carried {sum(1 for m in asg if carried(c, m)):3d}/{len(asg)}; derived_one {len(one):3d}, of which derived copy == O2 copy: {agree} ({100*agree/max(1,len(one)):.0f}%)")
+        print(f"   {l:10s} carried {sum(1 for m in asg if carried(c, m)):3d}/{len(asg)}; derived_one {len(one):3d}, of which derived copy == copies copy: {agree} ({100*agree/max(1,len(one)):.0f}%)")
     # precision-side counterpart (--tx-support label=bakeoff-calls --tx-out file): how much of each tool's in-copy
     # output carries the chain of at least one molecule of the scored universe, and of the hard set
     if a.tx_support:
@@ -2189,7 +2189,7 @@ def missing_copy_control(genes, rows):
 
 
 def cmd_missing_copy_control(a):
-    """missing_copy_flag positive / negative control on sim.py missing-copy reads (docs/archive/2026-11/LEDGER_O3.md:1851 (PREREG_missing_copy_posctl_2026-10-14.md)):
+    """missing_copy_flag positive / negative control on sim.py missing-copy reads (docs/archive/2026-11/LEDGER_MISSING.md:1851 (PREREG_missing_copy_posctl_2026-10-14.md)):
     per planted gene fired / reference_absent_candidate / confirmed, and the funnel. --per-gene writes one row per gene."""
     genes = [ln.strip() for ln in open(a.sim + '.genes.txt') if ln.strip()]
     with open(a.run + '.missing_copy.tsv') as fh:
@@ -2309,10 +2309,10 @@ def main(argv=None):
     p.add_argument('--thresholds', default=','.join(map(str, EICHLER_THRESHOLDS)))
     p.add_argument('--per-read', help='--sim / --real: write one row per read')
 
-    p = _sub(sub, 'reads', cmd_reads, 'O2 per-read truth scoring (was copy_assign_read_truth.py score)')
+    p = _sub(sub, 'reads', cmd_reads, 'copies per-read truth scoring (was copy_assign_read_truth.py score)')
     p.add_argument('--catalog', help='the catalog copies.tsv (default: $CATALOG_TSV)')
     p.add_argument('prefix', help='the sim.py copies OUT prefix (reads PREFIX.bam)')
-    p.add_argument('o2prefix', help='the copy_assign --out prefix (reads O2PREFIX.assignments.tsv)')
+    p.add_argument('copies_prefix', help='the copy_assign --out prefix (reads COPIES_PREFIX.assignments.tsv)')
     p.add_argument('--per-read', metavar='OUT.tsv', help='also write one row per scored (MAPQ-0) read with its verdict '
                    'under OWN / PRIMARY / ANY (stdout unchanged)')
 

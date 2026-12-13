@@ -121,10 +121,10 @@ struct RegionWork {
     /// `--gtf-copy-set`: the primaries the AS-tied gate dropped (unique / clear-best mappers) as
     /// (chrom, start, end, intron chain) — the EVIDENCE that places an isoform at a copy (§6hn)
     uniq_reads: Vec<(String, u64, u64, Vec<(u64, u64)>)>,
-    /// O3: this family's raw (uncorrected) missing-copy pair statistics. Empty unless `--flag-missing-copies`.
-    o3_raw_pairs: Vec<rustle::missing_copy::missing_copy_flag_pass::RawPair>,
-    /// O3: candidate orphan-read loci outside every unit of this family. Empty unless `--flag-missing-copies`.
-    o3_orphan_loci: Vec<rustle::missing_copy::missing_copy_flag_pass::OrphanLocus>,
+    /// missing: this family's raw (uncorrected) missing-copy pair statistics. Empty unless `--flag-missing-copies`.
+    missing_raw_pairs: Vec<rustle::missing_copy::missing_copy_flag_pass::RawPair>,
+    /// missing: candidate orphan-read loci outside every unit of this family. Empty unless `--flag-missing-copies`.
+    missing_orphan_loci: Vec<rustle::missing_copy::missing_copy_flag_pass::OrphanLocus>,
     /// Read-seeded copy discovery: candidate new copies clustered from AS-tied reads' out-of-catalog
     /// placements. Empty unless `--discover-copies`. Report only (Task 4 drains this to
     /// `<out>.discovered_copies.tsv`) -- never feeds back into this run's own catalog or assignments.
@@ -166,8 +166,8 @@ struct Args {
     #[arg(long, default_value_t = false)]
     genome_wide: bool,
     /// §6zb: force the historical read-materialising path under `--assemble-only` (every record kept as
-    /// `PrimaryRead` + `BamRead`, the O2 AS-tied gate run). Same transcripts; the only output difference is
-    /// the O2-only `matched_reads` attribute (tied reads per transcript), which the streaming path reports as
+    /// `PrimaryRead` + `BamRead`, the copies AS-tied gate run). Same transcripts; the only output difference is
+    /// the copies-only `matched_reads` attribute (tied reads per transcript), which the streaming path reports as
     /// 0 because it never evaluates ties. Costs ~2.4 GB per million records and ~4× the wall time.
     #[arg(long, default_value_t = false)]
     materialize_reads: bool,
@@ -186,7 +186,7 @@ struct Args {
     read_isoform_k: u32,
 
     /// COMPATIBLE-READ SUPPORT for the `--gtf` / `--assemble-only` assembly
-    /// (`docs/archive/2026-11/LEDGER_O1.md:3055 (PREREG_assembler_compatible_support_2026-10-11.md)`). Reads are grouped by EXACT intron chain and a chain is
+    /// (`docs/archive/2026-11/LEDGER_FAMILIES.md:3055 (PREREG_assembler_compatible_support_2026-10-11.md)`). Reads are grouped by EXACT intron chain and a chain is
     /// admitted at `>= 2` reads, so the truncated reads of one isoform (each its own sub-chain) never pool. With this flag a
     /// chain short of the floor is also admitted when every one of its junctions is carried by enough reads COMPATIBLE
     /// with it: reads whose chain is a contiguous sub-chain of it and that stay inside its exons around that sub-chain.
@@ -194,14 +194,14 @@ struct Args {
     #[arg(long, default_value_t = false)]
     compat_support: bool,
 
-    /// DIRECT TRANSFRAGS, no network flow (`docs/archive/2026-11/LEDGER_O1.md:3131 (PREREG_direct_transfrags_2026-10-11.md)`). Each exact intron-chain group is
+    /// DIRECT TRANSFRAGS, no network flow (`docs/archive/2026-11/LEDGER_FAMILIES.md:3131 (PREREG_direct_transfrags_2026-10-11.md)`). Each exact intron-chain group is
     /// a transfrag; a transfrag contained in a longer one (contiguous sub-chain, reads inside its exons) transfers its reads
     /// to the maximal transfrags containing it, split by their own reads, and only maximal transfrags whose abundance reaches
     /// the read floor become transcripts. Exclusive with `--compat-support`. **Default off = byte-identical.**
     #[arg(long, default_value_t = false, conflicts_with = "compat_support")]
     direct_transfrags: bool,
 
-    /// DIRECT TRANSFRAGS + EXACT CHAINS (`docs/archive/2026-11/LEDGER_O1.md:3196 (PREREG_direct_transfrags_union_2026-10-11.md)`): every chain the default admits
+    /// DIRECT TRANSFRAGS + EXACT CHAINS (`docs/archive/2026-11/LEDGER_FAMILIES.md:3196 (PREREG_direct_transfrags_union_2026-10-11.md)`): every chain the default admits
     /// (identical reads at the floor) plus every maximal transfrag `--direct-transfrags` admits; a contained chain with its own
     /// reads is kept. Exclusive with `--compat-support` and `--direct-transfrags`. **Default off = byte-identical.**
     #[arg(long, default_value_t = false, conflicts_with_all = ["compat_support", "direct_transfrags"])]
@@ -431,7 +431,7 @@ struct Args {
     /// (every structural junction with its evidence), `<out>.bridges.tsv` (f1v2: each bridge's reads and decision)
     /// and `params.tsv` rows. Needs `--assemble-only` and one region per contig.
     /// **Default `f1v2` under `--assemble-only`** (2026-09-29, the user's decision on the F1v2 held-out Outcome and
-    /// its family-level side result, `docs/archive/2026-09/PREREG_o1_cover_growth_2026-09-29.md` Outcome); `--bridge-regroup off`
+    /// its family-level side result, `docs/archive/2026-09/PREREG_families_cover_growth_2026-09-29.md` Outcome); `--bridge-regroup off`
     /// restores the 2026-09-25 products byte for byte (no families GTF, no side tables, no `params.tsv` rows).
     /// Outside `--assemble-only`, or with `--families`, the default is off and an explicit arm is refused.
     /// `f1units` (OPT-IN, `docs/archive/2026-09/PREREG_container_units_v2_dev_2026-09-30.md` Part C): F1's bridge junctions with NO
@@ -776,9 +776,9 @@ struct Args {
     /// unset is byte-identical to before it existed.
     #[arg(long, default_value_t = 20_000)]
     poa_cap: usize,
-    /// Per-family multimapper read-pool cap (`o2_materialize::READ_CAP`, `MaterializeConfig::read_cap`).
-    /// EXPOSED HERE FOR AUDITABILITY ONLY: `o2_materialize` is a Rust byte-parity port of the Python
-    /// genome-wide-catalog materializer (`bench/o2_vg_visualization.py::materialize_family`) that no
+    /// Per-family multimapper read-pool cap (`copies_materialize::READ_CAP`, `MaterializeConfig::read_cap`).
+    /// EXPOSED HERE FOR AUDITABILITY ONLY: `copies_materialize` is a Rust byte-parity port of the Python
+    /// genome-wide-catalog materializer (`bench/copies_vg_visualization.py::materialize_family`) that no
     /// `src/*.rs` binary — including this one — imports, so this flag is currently a NO-OP in
     /// `copy_assign` (parses so `RUSTLE_READ_CAP`/CLI usage never hard-errors; a non-default value warns at
     /// startup rather than silently doing nothing). Default 6000 matches the constant.
@@ -810,7 +810,7 @@ struct Args {
     /// default off. Pair with `bench/igv_tracks.py` for the copy-coloured reads.
     #[arg(long, default_value_t = false)]
     gtf: bool,
-    /// ⭐ §6hn/§6ho (PREREG 95409846): with `--gtf`, emit the GTF O2 BELIEVES. Family isoforms are grouped
+    /// ⭐ §6hn/§6ho (PREREG 95409846): with `--gtf`, emit the GTF copies BELIEVES. Family isoforms are grouped
     /// across copies by lifting their intron chains through copy-to-copy alignments (minimap2 asm20 on the
     /// copy spans); a group's addresses are the copies with EVIDENCE (a unique mapper whose primary lies
     /// there, or a certificate-assigned read); transcripts at copies without evidence are dropped (phantoms),
@@ -827,7 +827,7 @@ struct Args {
     /// `<out>.read_provenance.tsv` — one row per AS-tied alignment record, naming exactly which transcript
     /// it contributed to (gate-passed or rescued) or exactly why it did not (excluded_ambiguous,
     /// excluded_tied, excluded_chain_at_unassigned_locus, excluded_supplementary, ...). "Complete, not
-    /// necessarily good": every record this region's O2 saw gets exactly one row. Default off.
+    /// necessarily good": every record this region's copies saw gets exactly one row. Default off.
     #[arg(long, default_value_t = false)]
     read_provenance: bool,
     /// ⭐ B2 (`docs/OPEN_ITEMS_2026-09-09.md`, 09-10): with `--gtf`, emit a low-support (`support "N"`,
@@ -837,28 +837,28 @@ struct Args {
     /// Default off, byte-identical when unset.
     #[arg(long, default_value_t = false)]
     rescue_singletons: bool,
-    /// O3 (`docs/superpowers/specs/2026-09-10-o3-flag-pass-integration-design.md`): port of
+    /// missing (`docs/superpowers/specs/2026-09-10-missing-flag-pass-integration-design.md`): port of
     /// `bench/missing_copy_flag_pass.py`'s missing-copy detector. Requires `--families`. Adds `missing_copy_flag`/`missing_copy_class`/
     /// `missing_copy_rate_per_kb`/`missing_copy_p`/`missing_copy_n_rejected` columns to `<out>.family_join.tsv` and writes
     /// `<out>.missing_copy_loci.tsv`. Default off, byte-identical when unset.
     #[arg(long, default_value_t = false)]
     flag_missing_copies: bool,
-    /// O3 in the advisor's definition (`docs/superpowers/specs/2026-10-15-o3-unexplained-multimappers-design.md`): after the run, cluster the
-    /// reads O2 placed on each copy (every row of `<out>.assignments.tsv`) by read-derived variant sites and call the clusters no copy explains
+    /// missing in the reviewer's definition (`docs/superpowers/specs/2026-10-15-missing-unexplained-multimappers-design.md`): after the run, cluster the
+    /// reads copies placed on each copy (every row of `<out>.assignments.tsv`) by read-derived variant sites and call the clusters no copy explains
     /// (`rustle::missing_copy::psv_clusters`). Requires `--families` and `--copies-fa`; use with `--no-as-tied-only` so the absorbed unique
     /// mappers are placed too. Writes `<out>.psv_clusters.tsv` and `<out>.psv_cluster_reads.tsv`. Default off, byte-identical when unset.
     #[arg(long, default_value_t = false)]
     psv_clusters: bool,
-    /// O3, with `--psv-clusters`: a read enters a family's clustering only when the family holds one of its BEST alignments — a
+    /// missing, with `--psv-clusters`: a read enters a family's clustering only when the family holds one of its BEST alignments — a
     /// primary or secondary record with the read's highest AS (ties count wherever the primary went) and an aligned base in a copy of
     /// the family. A read the genome explains better at another locus is not evidence of a copy missing from this family. Reads
     /// the hosts' secondary records too. Default off, byte-identical when unset.
     #[arg(long, default_value_t = false)]
     psv_family_best: bool,
-    /// O3: Bonferroni alpha for the genome-wide missing-copy threshold (`alpha / n_pairs`).
+    /// missing: Bonferroni alpha for the genome-wide missing-copy threshold (`alpha / n_pairs`).
     #[arg(long, default_value_t = 0.001)]
     missing_copy_alpha: f64,
-    /// O3: cap on reads realigned per side (test/control) per candidate copy, for wall-clock control.
+    /// missing: cap on reads realigned per side (test/control) per candidate copy, for wall-clock control.
     #[arg(long, default_value_t = 500)]
     missing_copy_max_reads: usize,
     /// ⭐ A3 (`docs/OPEN_ITEMS_2026-09-09.md`, 09-10): append `sibling_identity` and `n_cols_vs_sibling` to
@@ -867,7 +867,7 @@ struct Args {
     /// only; changes no decision. Default off, byte-identical schema when unset.
     #[arg(long, default_value_t = false)]
     sibling_report: bool,
-    /// ⭐ §6u6: append the EICHLER-STYLE AS-margin call beside ours, for the head-to-head the advisor
+    /// ⭐ §6u6: append the EICHLER-STYLE AS-margin call beside ours, for the head-to-head the reviewer
     /// asks for. The rule he cites: assign a multi-mapper to its best alignment iff no rival scores
     /// within T units of it, else discard as ambiguous. Two columns are appended:
     /// `eichler_call` (`assign`/`discard`) and `eichler_same_copy` (1/0/NA — whether OUR assigned copy
@@ -877,7 +877,7 @@ struct Args {
     /// under the default AS-tied gate every surviving read has margin 0, so the margin rule discards 100% of
     /// them by construction. Run with `--no-as-tied-only` for the honest comparison — measured on the
     /// Y ampliconic genes, 69.8% of reads have margin 0 and his rule discards 83.7% of the
-    /// multi-mapping population, which is precisely O2's subject (`docs/archive/2026-09/EICHLER_COMPARISON_2026-09-21.md`).
+    /// multi-mapping population, which is precisely copies's subject (`docs/archive/2026-09/EICHLER_COMPARISON_2026-09-21.md`).
     ///
     /// ⚠ T is a convention, not a constant: 4,687 assignments at T=1 vs 1,588 at T=20 on that substrate.
     /// Reporting only; changes no decision. Default off, byte-identical schema when unset.
@@ -941,16 +941,16 @@ struct Args {
     #[arg(long, default_value_t = 0.98)]
     as_ratio: f64,
 
-    /// ⭐ O2 SCOPE (user, 2026-09-09; DEFAULT ON by user decision the same day): copy assignment runs on
+    /// ⭐ copies SCOPE (user, 2026-09-09; DEFAULT ON by user decision the same day): copy assignment runs on
     /// **AS-TIED MULTIMAPPERS ONLY** — the molecules the aligner could not place (≥2 placements in the region
     /// with runner-up AS ≥ `--as-tie-ratio` × best). Everything else is dropped **before the certificate**:
-    /// no read-star, no assignment, no row. The advisor's definition: "O2 takes all the ambiguous reads —
+    /// no read-star, no assignment, no row. The reviewer's definition: "copies takes all the ambiguous reads —
     /// same AS, a coin toss which is best — and infers their copy; uniquely mapped transcripts are
-    /// irrelevant to O2." Measured before the gate existed, 4,969 of gorilla MCL1's 6,142 "assigned"
+    /// irrelevant to copies." Measured before the gate existed, 4,969 of gorilla MCL1's 6,142 "assigned"
     /// molecules were single-placement uncontested reads (§6gv, PREREG_as_tied_only_2026-09-09.md).
     ///
     /// The `--families` contract check and the `--gtf` assembly still see every read: a GTF is judged on the
-    /// hard transcripts but is not forbidden the easy ones (ADVISOR_QUESTIONS Part 0h). ⚠ Region-local:
+    /// hard transcripts but is not forbidden the easy ones (the question notes Part 0h). ⚠ Region-local:
     /// placements on other contigs are invisible, so a molecule tied only across contigs is (conservatively)
     /// dropped. This flag is the ESCAPE: it restores the pre-2026-09-09 behaviour byte-for-byte.
     #[arg(long)]
@@ -980,7 +980,7 @@ struct Args {
     /// ⭐ §6hd (user 2026-09-09): widen the gate to ALIGNER SELF-DISAGREEMENT — admit a molecule whose PRIMARY
     /// record sits in one supplied-family unit while its best-AS record sits in a DIFFERENT one, even with no
     /// AS tie. minimap2's chaining stage (which picks the primary) and its base-level scoring (AS) disagree
-    /// about the copy: by construction the aligner cannot reliably tell, the "coin toss" of O2's definition
+    /// about the copy: by construction the aligner cannot reliably tell, the "coin toss" of copies's definition
     /// in a stronger form. Found while auditing the origin-drop-indels assignments: a real 58 bp insertion
     /// costs ~50–70 AS in gap penalties, so the TRUE copy (the primary) scores below a wrong copy; when the
     /// wrong copy's AS is unique there is no tie and the gate skipped the read as a "clear best". Human MCL0:
@@ -1024,7 +1024,7 @@ struct Args {
     /// best copy), `uniq`/`uniq_agree`, `--dump-star` proofs and `readthrough_into` (registered by the
     /// per-family pass). Read `n_soft` and the statuses under this flag, not those columns.
     ///
-    /// ⚠ 2026-10-02 behaviour change (spec docs/superpowers/specs/2026-10-02-o3-candidates-design.md §6, §9b): the
+    /// ⚠ 2026-10-02 behaviour change (spec docs/superpowers/specs/2026-10-02-missing-candidates-design.md §6, §9b): the
     /// union certificate matches each tied record only to the candidates on its OWN chromosome (`read_chroms`).
     /// Before, it compared coordinates alone, so a record could overlap a copy or an outside pseudo-copy on another
     /// chromosome at the same numbers; its tables can differ from earlier runs of the same inputs. The `--families`
@@ -1063,7 +1063,7 @@ struct Args {
     /// observations take no editing columns (audit round 66), and `params.tsv` records `false` there.
     #[arg(long, default_value_t = false)]
     no_editing_filter: bool,
-    /// ⭐ O2-8a (§6ej): abstain on junction/PSV CONFLICT — a read whose own splice junctions fit another copy
+    /// ⭐ copies-8a (§6ej): abstain on junction/PSV CONFLICT — a read whose own splice junctions fit another copy
     /// strictly better than its PSV-best copy is `ambiguous`, never `assigned` (on NPIP's LCR16a cores 4 of 11
     /// junction-anchored assignments contradicted the junction at min_p 1e-16..1e-35). Writes
     /// `<out>.conflicts.tsv`. Likelihoods untouched; default OFF ⟹ byte-identical
@@ -1079,7 +1079,7 @@ struct Args {
     #[arg(long, default_value_t = false)]
     psv_read_filter: bool,
 
-    /// ⭐ O2-9 / D3 (PREREG adj/d3, register 691): pool every BAM record of a molecule into ONE observation
+    /// ⭐ copies-9 / D3 (PREREG adj/d3, register 691): pool every BAM record of a molecule into ONE observation
     /// vector — "the read is the star" (§6fa): the molecule's sequence aligned to every copy's unit, its own
     /// columns, an origin certificate — instead of scoring each BAM record and abstaining on contradiction
     /// (which masked wrong column positions, rows 700–702). **Default ON (user decision 2026-09-05)**;
@@ -1249,7 +1249,7 @@ struct Args {
     /// Escape hatch (§6ft): no read-through certificate — every unaligned base counts against the candidate.
     #[arg(long, default_value_t = false)]
     no_readthrough_certificate: bool,
-    /// ⭐ O2-8c (§6eo): discover PSV columns on the GENOMIC alignment of the copies' spans (exons + introns,
+    /// ⭐ copies-8c (§6eo): discover PSV columns on the GENOMIC alignment of the copies' spans (exons + introns,
     /// reverse-complement retry for inverted duplications) instead of their spliced sequences. Read-chain units
     /// of unequal exon composition sent the spliced star projection to min_p 3e-270 on a wrong call (register
     /// 683); SEDEF core hulls are collinear genomic segments. Default OFF ⟹ byte-identical
@@ -1276,7 +1276,7 @@ struct Args {
     /// `n_decisive` and `margin` = the assignment's log-LR margin), and `<out>.phase.gfa`.
     /// Block ≙ PS tag, haplotype ≙ HP tag, so downstream phasing tooling can consume it.
     /// ⚠ HISTORICAL NOTE: this help previously claimed a "min-path-cover over the PSV graph". No such
-    /// computation exists in the O2 path — see `docs/copy_assignment_definition.md` §9.4.
+    /// computation exists in the copies path — see `docs/copy_assignment_definition.md` §9.4.
     #[arg(long, default_value_t = false)]
     phase: bool,
 
@@ -1295,7 +1295,7 @@ struct Args {
     skip_poa_diagnostic: bool,
 
 
-    /// GENOME-WIDE MEMORY (`docs/archive/2026-11/LEDGER_O1.md:3502 (GENOMEWIDE_FAST_2026-10-12.md)`): read each region twice — first every record LIGHT (name,
+    /// GENOME-WIDE MEMORY (`docs/archive/2026-11/LEDGER_FAMILIES.md:3502 (GENOMEWIDE_FAST_2026-10-12.md)`): read each region twice — first every record LIGHT (name,
     /// scores, span; no sequence), decide the AS-tied molecules exactly as the AS-tied gate does, then load FULL records for
     /// those molecules only. The gate keeps exactly those records anyway, so families, assignments and abundance are unchanged;
     /// peak memory follows the tied reads instead of every read in the copy windows. Refused with the options that read every
@@ -1419,7 +1419,7 @@ struct Args {
     /// ⚠ This is NOT "the same criterion `gw_family_catalog` refines by" and the two paths do NOT
     /// automatically agree — that claim was false from D1 (2026-08-09) onward and is corrected here
     /// (O-4). `gw_family_catalog`'s DEFAULT homology catalog does not call refine at all
-    /// (`refine_enabled` = `refine_flag || !o1_homology`), so it applies no such gate; and where refine
+    /// (`refine_enabled` = `refine_flag || !families_homology`), so it applies no such gate; and where refine
     /// DOES run it additionally UNIONS a genomic-span tier in (see `additive_genomic_tier`), which the
     /// catalog's own E_r site never does. Both facts are certified per run: `additive_genomic_tier` in
     /// `<prefix>.rule.tsv` and `n_edges_genomic_tier_added` in `<prefix>.refine.params.tsv`.
@@ -1487,12 +1487,12 @@ struct Args {
     #[arg(long, default_value_t = false)]
     tied_seed: bool,
 
-    /// CONSUME the O1 catalog: a `gw_family_catalog` `<out>.copies.tsv`. Those rows ARE the copy set for the
+    /// CONSUME the families catalog: a `gw_family_catalog` `<out>.copies.tsv`. Those rows ARE the copy set for the
     /// swept regions — this binary then detects NOTHING. Reads still come from `--bam`; only the copy set is
     /// supplied.
     ///
     /// # Why
-    /// O1 and O2 share one node type, one edge engine and one admission primitive BY FUNCTION CALL and
+    /// families and copies share one node type, one edge engine and one admission primitive BY FUNCTION CALL and
     /// nothing BY FILE, so each binary re-derived its own families and the two tables had no join key
     /// (`GWFAM{i}` vs `CAFAM{i}`, assigned independently). Measured at defaults, they built different
     /// objects: the GSTM catalog has 4 copies where `copy_assign` found 0 families on 6031 reads. With
@@ -1513,7 +1513,7 @@ struct Args {
     /// Every supplied copy must (a) be named by the `copies.tsv` header columns, (b) fall inside some
     /// `--region`/`--regions` entry on its OWN chromosome (c) have a sequence (see `--copies-fa`), and
     /// (d) have at least one overlapping read in the BAM, unless its row says `n_reads` 0 or `member_status`
-    /// `partner` or `candidate` (an O3 candidate copy, spec 2026-10-02 §7). A violation aborts the run.
+    /// `partner` or `candidate` (an missing candidate copy, spec 2026-10-02 §7). A violation aborts the run.
     ///
     /// A CROSS-CHROMOSOME family (RABL2's 5 contigs) is not truncated to whichever copies happen to fall
     /// in one region (2026-09-15): its reads are gathered directly from every one of its copies' own
@@ -1524,7 +1524,7 @@ struct Args {
     /// cross-attribute. Still chromosome-blind for such a family: the read-through cut, the mosaic breakpoint
     /// stamp, and `in_copy`/`primary_local` (compared with the sweep key, so they read false).
     ///
-    /// ⚠ 2026-10-02 behaviour changes (spec docs/superpowers/specs/2026-10-02-o3-candidates-design.md §9b): (R3) a
+    /// ⚠ 2026-10-02 behaviour changes (spec docs/superpowers/specs/2026-10-02-missing-candidates-design.md §9b): (R3) a
     /// cross-chromosome family is assigned the reads on EVERY chromosome carrying one of its copies, each matched only
     /// to the copies of its own chromosome (before: the reads of its first chromosome only), so its rows differ from
     /// earlier runs; (R15) a sweep bound to no family whose region holds a read window of a cross-chromosome family
@@ -1535,7 +1535,7 @@ struct Args {
 
     /// The `gw_family_catalog` `<out>.copies.fa` beside `--families`. When given, each copy's spliced
     /// sequence is the catalog's OWN emitted bytes (checked against its `copies.tsv` row: chrom, span,
-    /// strand, exon count) — so O2 assigns against exactly the sequence O1 defined the family with, with no
+    /// strand, exon count) — so copies assigns against exactly the sequence families defined the family with, with no
     /// reconstruction step that could differ. Without it the sequence is rebuilt from `--fasta` at the
     /// catalog's exon coordinates through the SAME `build_spliced_seq` the catalog used, and the strand it
     /// derives from the junction motifs must match the strand the catalog recorded (a mismatch means the
@@ -1547,7 +1547,7 @@ struct Args {
     /// are selected right after the table is parsed and BEFORE every contract check, so the checks (regions, sequences,
     /// reads) apply to exactly the families assigned. An id the table does not hold aborts the run, as does a selection
     /// that keeps no family. With `--skip-families` too, a family must be listed here and not there. For the driver's
-    /// two-run O2 split (spec 2026-10-02 §7): the families with an O3 candidate copy on the augmented genome and BAM,
+    /// two-run copies split (spec 2026-10-02 §7): the families with an missing candidate copy on the augmented genome and BAM,
     /// the others on the originals. Unset: the table as given, byte-identical.
     #[arg(long)]
     only_families: Option<String>,
@@ -1891,11 +1891,11 @@ fn tier_line(
 // THE RULE, in three strata, and only the third one abstains:
 //
 //   `shared_locus`             the two claimed copy intervals OVERLAP. Two nominally different families
-//                              claim one locus. That is an O1 PARTITION artifact (the same thing
-//                              `catalog_overlaps` already warns about, below), not an O2 assignment
+//                              claim one locus. That is an families PARTITION artifact (the same thing
+//                              `catalog_overlaps` already warns about, below), not an copies assignment
 //                              error: the molecule really does come from that one interval, and both
 //                              families name it. Reported, never demoted — demoting it would charge an
-//                              O1 defect to O2's abstention rate and gut real copies of their support
+//                              families defect to copies's abstention rate and gut real copies of their support
 //                              (MEASURED on `mec`, double-claimed/assigned: GWFAM113 copy0 141/141,
 //                              GWFAM111 copy1 168/179, GWFAM112 copy12 141/153, GWFAM96 copy11
 //                              168/234 — the same two flagged copy pairs `catalog_overlaps` reports).
@@ -1906,7 +1906,7 @@ fn tier_line(
 //   `cross_family_contradiction`  the two copies are disjoint AND the two claims rest on DIFFERENT
 //                              alignment records. Two independent placements naming disjoint loci: the
 //                              molecule has one origin, so at least one claim is false and there is no
-//                              admissible way to tell which. This is exactly O2's assign-or-abstain
+//                              admissible way to tell which. This is exactly copies's assign-or-abstain
 //                              contract at cross-family scope, so under `abstain` the molecule is
 //                              demoted to `Ambiguous` in EVERY family it is assigned in.
 //
@@ -2525,8 +2525,8 @@ fn unit_under(units: &[(String, u64, u64)], br: &rustle::denovo_assemble::BamRea
     units.iter().position(|(c, a, b)| *c == br.chrom && block_overlap(&br.read, *a, *b) > 0)
 }
 
-/// The O3 detector's "truth" table: for every primary-aligned read, the family's own candidate copy
-/// whose span the read's PRIMARY alignment overlaps MOST (by [`block_overlap`]), independent of O2's own
+/// The missing detector's "truth" table: for every primary-aligned read, the family's own candidate copy
+/// whose span the read's PRIMARY alignment overlaps MOST (by [`block_overlap`]), independent of copies's own
 /// (possibly MAPQ-0-ambiguous) `catalog_copy_idx` call -- mirrors `bench/missing_copy_flag_pass.py`'s `truth` dict
 /// (lines 84-90: `for a in BAM.fetch(...): ... if o > 0 and (name not in truth or o > truth[name][1]):
 /// truth[name] = (i, o)`). Ties keep the FIRST-seen candidate (Python's strict `>` compare over
@@ -2538,7 +2538,7 @@ fn unit_under(units: &[(String, u64, u64)], br: &rustle::denovo_assemble::BamRea
 /// copy set, which can span more than one true catalog family (Fix 1's own finding). Bare `cidx` is not
 /// unique across that whole set -- two copies from DIFFERENT catalog families sharing a bare index would
 /// make the caller's `*truth_cidx == cidx` comparison succeed for the wrong reason whenever a read's true
-/// best-overlap copy is one of that colliding pair and O2's own `assignment.best_copy` names the other.
+/// best-overlap copy is one of that colliding pair and copies's own `assignment.best_copy` names the other.
 /// Confirmed live: Task 8's real data has 3 local families/arm with exactly this bare-cidx collision.
 ///
 /// Extracted out of `main()`'s per-family loop so the tie-break is directly unit-testable.
@@ -2591,7 +2591,7 @@ fn best_overlap_truth_copy<'a>(
 /// ⚠ Second half of the same fix: `existing_copies` used to come from a `colocated.iter().find(|cf|
 /// cf.family_id == fa.family_id)` join, which silently yielded an EMPTY exclusion list (`unwrap_or_default`)
 /// whenever no `ColocatedFamily` carried that id -- and `fa` can bundle more than one true catalog family
-/// (see the O3 block's own Fix 1 comment in `main`), so the join can and does fail on real input, making
+/// (see the missing block's own Fix 1 comment in `main`), so the join can and does fail on real input, making
 /// every catalog copy invisible to `inside_any_copy`. `fa.copy_spans` / `fa.copy_tids` are parallel arrays
 /// already assembled on `FamilyAssignment` -- the copies THIS family was assigned against, no join needed.
 ///
@@ -2640,7 +2640,7 @@ fn discover_copies_for_family(
 /// Returns `(None, None, None)` when `--families` was not given — the historical path, untouched.
 ///
 /// Everything here is a hard error. The one thing this function must never do is drop a supplied copy:
-/// a copy silently missing from O2's roster is indistinguishable, downstream, from a copy O2 legitimately
+/// a copy silently missing from copies's roster is indistinguishable, downstream, from a copy copies legitimately
 /// found no evidence for, and that ambiguity is the exact defect class this contract exists to remove.
 fn load_supplied_families(
     args: &Args,
@@ -3001,11 +3001,11 @@ fn as_evidence_per_read(bam_reads: &[BamRead], exclude_supplementary: bool) -> V
         .collect()
 }
 
-/// ⭐ O2 SCOPE (user, 2026-09-09). An **AS-TIED MULTIMAPPER**: ≥2 placements in the region whose runner-up
+/// ⭐ copies SCOPE (user, 2026-09-09). An **AS-TIED MULTIMAPPER**: ≥2 placements in the region whose runner-up
 /// alignment score reaches `ratio` × the best. This is the population copy assignment exists for — the reads
 /// where the aligner's primary/secondary label is a coin toss. A single-placement read, or one with a clear
-/// best, had nothing for O2 to decide. ⚠ Region-local: placements on other contigs are not counted, so this
-/// means "tied among the placements O2 was handed", not genome-wide multi-mapping.
+/// best, had nothing for copies to decide. ⚠ Region-local: placements on other contigs are not counted, so this
+/// means "tied among the placements copies was handed", not genome-wide multi-mapping.
 static GATE_MOL_ALL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static GATE_MOL_TIED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static GATE_REC_ALL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -3282,7 +3282,7 @@ struct AssignRow {
     origin_rejected: bool,
     n_candidates: usize,
     /// The read has an aligned BASE inside a copy of its family (§6es hygiene): rows with `false` are reads
-    /// gathered from the copies' neighbourhoods that overlap no copy; report O2 on `in_copy == true`.
+    /// gathered from the copies' neighbourhoods that overlap no copy; report copies on `in_copy == true`.
     in_copy: bool,
     /// ⭐ register 734: the molecule has a PRIMARY alignment overlapping a copy of this family. `in_copy`
     /// fires on any aligned block, so a genome-wide multimapper that only visits as a SECONDARY satisfies it
@@ -7001,7 +7001,7 @@ fn tss_tag(lines: &mut [String], attrs: &DetHashMap<String, String>) {
 // ============================================================================================ --polish-tes
 // The read + genome proven TES (`--polish-tes`, docs in the flag's help; design tesfus_design.md §1, measurements
 // tesfus_measure.md §2). It reads the FINAL lines of one contig (after `--polish-tss`), the contig's end evidence (the
-// same `TssEvidence`, its `o3`) and the contig's sequence. Coordinates are ORIENTED as in `--polish-tss`.
+// same `TssEvidence`, its `missing`) and the contig's sequence. Coordinates are ORIENTED as in `--polish-tss`.
 
 /// The canonical poly(A) signals (Proudfoot 2011; Beaudoing et al. 2000). Canonical-only was chosen label-free
 /// (tesfus_measure §2.1: at internal-exon 3' piles the pair occurs .056 / .125 / .079 vs .211 / .250 / .247 for any of
@@ -7435,7 +7435,7 @@ fn tes_decide(
     out
 }
 
-/// Move one transcript block's 3' end (the oriented last exon's end) to oriented `o3`: the transcript line and the
+/// Move one transcript block's 3' end (the oriented last exon's end) to oriented `missing`: the transcript line and the
 /// 3'-most exon line (the largest end on `+`, the smallest start on `-`).
 fn tes_rewrite_block(block: &[String], minus: bool, o3: i64) -> Vec<String> {
     let mut target: Option<(usize, i64)> = None;
@@ -7574,7 +7574,7 @@ fn main() -> Result<()> {
     // existing `if args.gtf` gate fires unchanged rather than each one needing a second condition.
     if args.assemble_only {
         args.gtf = true;
-        // §6r8: assembly never reads a read's bases or qualities (only its CIGAR/introns), and O2 — the
+        // §6r8: assembly never reads a read's bases or qualities (only its CIGAR/introns), and copies — the
         // only consumer — is skipped in this mode. Dropping them at parse time is where the memory is:
         // peak RSS was 8.4-11.8 GB for one chromosome, which capped concurrency at 2 and OOM-killed 4.
         rustle::denovo_assemble::SKIP_READ_SEQUENCE
@@ -7867,7 +7867,7 @@ fn main() -> Result<()> {
         by_contig.len()
     );
 
-    // ---- O1 -> O2 FILE CONTRACT (`--families`) -------------------------------------------------------
+    // ---- families -> copies FILE CONTRACT (`--families`) -------------------------------------------------------
     // The catalog is loaded, validated and BOUND TO REGIONS here, before a single read is touched, so a
     // malformed or unassignable roster fails in the first second rather than after an hour of alignment.
     // `region_families` is keyed by the exact `(contig, lo, hi)` triple the sweep iterates, so each region's
@@ -7876,9 +7876,9 @@ fn main() -> Result<()> {
         load_supplied_families(&args, &by_contig)?;
     let catalog_index: Option<CatalogIndex> = region_families.as_ref().map(build_catalog_index);
 
-    // O3: built ONCE, read-only across every parallel region worker (same pattern as genome_cache/
+    // missing: built ONCE, read-only across every parallel region worker (same pattern as genome_cache/
     // bam_cache below) -- only when the flag is set, so the unset path pays nothing.
-    let o3_all_units_by_chrom: std::collections::BTreeMap<String, Vec<(u64, u64, String, String)>> =
+    let missing_all_units_by_chrom: std::collections::BTreeMap<String, Vec<(u64, u64, String, String)>> =
         if args.flag_missing_copies {
             let mut m: std::collections::BTreeMap<String, Vec<(u64, u64, String, String)>> =
                 std::collections::BTreeMap::new();
@@ -7901,9 +7901,9 @@ fn main() -> Result<()> {
             std::collections::BTreeMap::new()
         };
     // Reuses `annotation` (parsed once above, unconditionally, for the AnnotationUnknown axis) instead of
-    // re-reading/re-parsing --gff a second time -- same (chrom, start, end) rows the O3 orphan-locus
+    // re-reading/re-parsing --gff a second time -- same (chrom, start, end) rows the missing orphan-locus
     // classifier needs, just bucketed by chrom. `annotation` is borrowed, not consumed, here.
-    let o3_genes_by_chrom: std::collections::BTreeMap<String, Vec<(u64, u64)>> =
+    let missing_genes_by_chrom: std::collections::BTreeMap<String, Vec<(u64, u64)>> =
         if args.flag_missing_copies {
             let mut m: std::collections::BTreeMap<String, Vec<(u64, u64)>> =
                 std::collections::BTreeMap::new();
@@ -7917,17 +7917,17 @@ fn main() -> Result<()> {
             std::collections::BTreeMap::new()
         };
     // Fix 2 (Task 6, carried forward from Task 5's review): gated behind the same flag as its sibling
-    // indices `o3_all_units_by_chrom`/`o3_genes_by_chrom` above, for literal consistency with the stated
+    // indices `missing_all_units_by_chrom`/`missing_genes_by_chrom` above, for literal consistency with the stated
     // design constraint ("no allocation happens on the unset path") -- a 3-field POD with no side effect,
     // so this changes nothing observable, just tidiness.
-    let o3_params = if args.flag_missing_copies {
-        rustle::missing_copy::missing_copy_flag_pass::O3Params {
+    let missing_params = if args.flag_missing_copies {
+        rustle::missing_copy::missing_copy_flag_pass::MissingParams {
             alpha: args.missing_copy_alpha,
             max_reads: args.missing_copy_max_reads,
             min_reads: 3,
         }
     } else {
-        rustle::missing_copy::missing_copy_flag_pass::O3Params::default()
+        rustle::missing_copy::missing_copy_flag_pass::MissingParams::default()
     };
 
     let lambda = resolve_lambda(
@@ -8039,15 +8039,15 @@ fn main() -> Result<()> {
         );
     }
     let mut quant_rows: Vec<QuantRow> = Vec::new();
-    // O3 Phase 2 (Task 6): accumulated across the WHOLE serial drain (every region, every family) -- the
+    // missing Phase 2 (Task 6): accumulated across the WHOLE serial drain (every region, every family) -- the
     // genome-wide Bonferroni flag threshold in `finalize_flags` can only be computed once every region has
     // drained, so nothing downstream of `compute()` can act on these until the loop below finishes.
-    let mut o3_all_raw_pairs: Vec<rustle::missing_copy::missing_copy_flag_pass::RawPair> =
+    let mut missing_all_raw_pairs: Vec<rustle::missing_copy::missing_copy_flag_pass::RawPair> =
         Vec::new();
-    let mut o3_all_orphan_loci: Vec<rustle::missing_copy::missing_copy_flag_pass::OrphanLocus> =
+    let mut missing_all_orphan_loci: Vec<rustle::missing_copy::missing_copy_flag_pass::OrphanLocus> =
         Vec::new();
     // `--discover-copies`: read-seeded candidate copies found while scanning each region, accumulated the
-    // same way as the O3 vectors above -- `RegionWork.discovered` is already gated on `args.discover_copies`
+    // same way as the missing vectors above -- `RegionWork.discovered` is already gated on `args.discover_copies`
     // at the `compute()` call site, so this just drains whatever each region produced.
     let mut all_discovered: Vec<rustle::copy_graph::copy_discovery::DiscoveredCopy> = Vec::new();
     // `--union-certificate`: every region's union rows + counts, drained in region order (side file + summary).
@@ -8059,11 +8059,11 @@ fn main() -> Result<()> {
     // `--bridge-regroup`: every region's read evidence, per chromosome (empty unless the option is on).
     let mut bridge_all = rustle::bridge_regroup::BridgeEvidence::default();
     // `--families`: one row per ASSIGNED copy, naming the catalog row it came from. The explicit join
-    // between `<out>.quant.tsv` and the O1 `copies.tsv`, and the place a copy that failed to survive
+    // between `<out>.quant.tsv` and the families `copies.tsv`, and the place a copy that failed to survive
     // assignment would be visible as a missing row.
     //
-    // O3 (Task 6): carries its own join key (`family_id`/`copy_idx`) alongside the pre-formatted `line`,
-    // so the 5 `o3_*` columns can be appended at write time -- the genome-wide flag threshold is only known
+    // missing (Task 6): carries its own join key (`family_id`/`copy_idx`) alongside the pre-formatted `line`,
+    // so the 5 `missing_*` columns can be appended at write time -- the genome-wide flag threshold is only known
     // AFTER every region has drained, long after each row's `line` string was built.
     struct JoinRow {
         line: String,
@@ -8140,11 +8140,11 @@ fn main() -> Result<()> {
             );
         }
     }
-    // `--read-cap` is a NO-OP in copy_assign (see the flag's help): `o2_materialize::READ_CAP` has no
+    // `--read-cap` is a NO-OP in copy_assign (see the flag's help): `copies_materialize::READ_CAP` has no
     // consumer in any `src/*.rs` binary. Warn rather than silently ignore a non-default value.
     if args.read_cap != 6_000 {
         eprintln!(
-            "[copy_assign] WARNING: --read-cap={} has no consumer in this binary (o2_materialize's READ_CAP \
+            "[copy_assign] WARNING: --read-cap={} has no consumer in this binary (copies_materialize's READ_CAP \
              is not on copy_assign's execution path — it backs a Rust byte-parity port of the Python \
              genome-wide-catalog materializer that no shipped binary imports); the value is ignored.",
             args.read_cap
@@ -8623,7 +8623,7 @@ fn main() -> Result<()> {
                         };
                         // §6ft: a catalog copy the catalog itself marks unexpressed (`n_reads 0`, an annotated model
                         // kept as the unit) or a partner may legitimately have no read here — it stays a target
-                        // (and, spec 2026-10-02 §7, an O3 candidate: `CatalogCopy::may_have_no_reads`)
+                        // (and, spec 2026-10-02 §7, an missing candidate: `CatalogCopy::may_have_no_reads`)
                         let catalog_zero = f
                             .copies
                             .iter()
@@ -8648,7 +8648,7 @@ fn main() -> Result<()> {
         };
         // ⭐ THE AS-TIED GATE (default on). AS evidence needs every placement of a molecule, so it is
         // computed on the full record set; then non-tied molecules leave BEFORE the certificate. A unique
-        // mapper is not O2's business and is never assigned. `--no-as-tied-only` skips this block.
+        // mapper is not copies's business and is never assigned. `--no-as-tied-only` skips this block.
         let mut uniq_reads: Vec<(String, u64, u64, Vec<(u64, u64)>)> = Vec::new();
         if !args.no_as_tied_only && !streaming {
             let ev = as_evidence_per_read(&bam_reads, !args.no_as_tied_only);
@@ -8669,11 +8669,11 @@ fn main() -> Result<()> {
             // padded read-star locus: the locus is exactly what swallowed EIF3C into NPIP copy 16 (its locus
             // 28,982,252–29,053,456 contains EIF3C; its unit starts at 29,016,080), and a first form of this
             // detector that used the locus flagged 541 of the 4,706 leaks — it defined "inside" by the
-            // swallowing target. A tied record overlapping no unit is a competitor O2 will never score ⟹ the
+            // swallowing target. A tied record overlapping no unit is a competitor copies will never score ⟹ the
             // molecule is registered and can never be `Assigned`. Only meaningful with --families.
             // ⚠ Ruling R15 (2026-10-02): ONE kind of sweep skips this block, a region bound to no family (`supplied`
             // empty) that holds a read window of a cross-chromosome family (`xchrom_windows`). Such a family binds to
-            // its `~xchrom~` key (every O3 candidate family does, spec 2026-10-02 §7), so its real regions are swept
+            // its `~xchrom~` key (every missing candidate family does, spec 2026-10-02 §7), so its real regions are swept
             // with no unit to be outside of: registering every tied molecule there (a process-wide registry, read when
             // the `~xchrom~` keys are swept, last) demoted the family's own `Assigned` verdicts to `Tied`. The price:
             // the family's own sweep reads only its copy windows, so a tied placement elsewhere in such a region is
@@ -8898,7 +8898,7 @@ fn main() -> Result<()> {
             }
             _ => rustle::denovo_pipeline::UnionSummary::default(),
         };
-        // ⭐ Part A: route each molecule's GTF assembly contribution through its O2 PSV-resolved origin
+        // ⭐ Part A: route each molecule's GTF assembly contribution through its copies PSV-resolved origin
         // instead of the aligner's primary flag. Under --assemble-only (or when no family was detected) the
         // historical primary pool is used byte-identically.
         let resolved_primary: Vec<PrimaryRead> = if args.assemble_only || fams.is_empty() {
@@ -9082,10 +9082,10 @@ fn main() -> Result<()> {
         } else {
             bam_reads.len()
         };
-        // O3 (Task 5, Phase 1 of the flag-pass wiring): per-family raw pair statistics + orphan-locus scan.
+        // missing (Task 5, Phase 1 of the flag-pass wiring): per-family raw pair statistics + orphan-locus scan.
         // Only runs when the flag is set -- the `if` guards every allocation and every minimap2 realign
         // call, so the unset path is untouched (byte-identical `RegionWork` in every other field).
-        let (o3_raw_pairs, o3_orphan_loci): (Vec<_>, Vec<_>) = if args.flag_missing_copies {
+        let (missing_raw_pairs, missing_orphan_loci): (Vec<_>, Vec<_>) = if args.flag_missing_copies {
             let mut pairs = Vec::new();
             let mut loci = Vec::new();
             // Fix 1 (Task 6, revised per review): `bench/missing_copy_flag_pass.py`'s outer loop (lines 76-82)
@@ -9131,7 +9131,7 @@ fn main() -> Result<()> {
                 // overwrote each other's window/read-pool entry (pool-mixing corruption), and (b) the pair
                 // detector was called with `&fa.family_id` (the LOCAL id) as `RawPair.family_id`, a
                 // different namespace than `JoinRow.family_id` (always the TRUE `cf`, read at that row's
-                // own construction site further down) -- so the later `o3_flags.get(&(r.family_id,
+                // own construction site further down) -- so the later `missing_flags.get(&(r.family_id,
                 // r.copy_idx))` lookup silently missed for every such row, indistinguishable from "never
                 // tested". Fixed by partitioning `fa`'s own copies by their TRUE `cf` BEFORE building any
                 // lookup map: within one `cf`'s own partition a bare `cidx` is safe (catalog copy indices
@@ -9157,7 +9157,7 @@ fn main() -> Result<()> {
                 // EVERY read entering the detector on its PRIMARY alignment record physically overlapping
                 // at least one of this family's own copy spans (lines 83-96: `for i, r in cp.items(): for a
                 // in BAM.fetch(c, s, e): ... if a.flag & 2308: continue ...`). `catalog_copy_idx`
-                // (`assignment.best_copy` here) is O2's INFERRED origin call, which for a MAPQ-0
+                // (`assignment.best_copy` here) is copies's INFERRED origin call, which for a MAPQ-0
                 // multimapper can point to a copy the read's primary never physically touched -- Python
                 // only trusts a read as "this copy's own abandoned reads" evidence when the primary
                 // actually landed there. Measured without this gate: MCL106 copy 0 tested 25 origin-rejected
@@ -9205,7 +9205,7 @@ fn main() -> Result<()> {
                     };
                     let cidx = cidx.to_string();
                     // Python's `n in truth` gate: rejected reads need a primary overlapping ANY of this
-                    // family's copies (grouped by O2's own best-copy call, which may differ from the
+                    // family's copies (grouped by copies's own best-copy call, which may differ from the
                     // truth-copy); control/accepted reads need the primary's OWN best-overlap copy to BE
                     // the candidate under test (`truth[n][0] == y` in the Python) AND not be rejected --
                     // that is `ctl_names`'s full condition (`bench/missing_copy_flag_pass.py:109`): `truth[n][0] ==
@@ -9215,7 +9215,7 @@ fn main() -> Result<()> {
                     // additionally required `assignment.status == AssignStatus::Assigned`, which is NOT in
                     // Python and is stricter: on `sweep_v13` it collapsed MCL1_073242 copy 15's true
                     // 31-read control pool to 1 read (forcing `Untestable` instead of Python's real
-                    // verdict) and affected 8 (family, copy) groups genome-wide (docs/o1_ledger.md §6ib).
+                    // verdict) and affected 8 (family, copy) groups genome-wide (docs/families_ledger.md §6ib).
                     // Follow-up fix (final whole-branch review, round 2): compare BOTH `truth_cf` and
                     // `truth_cidx` against this assignment's own `(cf, cidx)` -- bare `cidx` equality alone
                     // (the pre-fix comparison) can succeed for the WRONG reason when two catalog copies from
@@ -9255,7 +9255,7 @@ fn main() -> Result<()> {
                     let rej = rejected_by_cf.get(cf).unwrap_or(&empty_rej);
                     let acc = accepted_by_cf.get(cf).unwrap_or(&empty_acc);
                     // Fix 3 (Task 6, carried forward from Task 5's review): iterating a DetHashMap's `.keys()`
-                    // is nondeterministic order -- sort by `copy_idx` so `o3_raw_pairs` (and therefore its
+                    // is nondeterministic order -- sort by `copy_idx` so `missing_raw_pairs` (and therefore its
                     // `family_join.tsv`/`missing_copy_loci.tsv` row order) is stable run-to-run.
                     let mut inputs: Vec<rustle::missing_copy::missing_copy_flag_pass::PairInput> =
                         spans
@@ -9274,7 +9274,7 @@ fn main() -> Result<()> {
                     inputs.sort_by(|a, b| a.copy_idx.cmp(&b.copy_idx));
                     pairs.extend(
                         rustle::missing_copy::missing_copy_flag_pass::detect_missing_copy_pairs(
-                            cf, spans, &genome, &inputs, &o3_params,
+                            cf, spans, &genome, &inputs, &missing_params,
                         ),
                     );
                 }
@@ -9359,8 +9359,8 @@ fn main() -> Result<()> {
                             start,
                             end,
                             &own_family_ids,
-                            &o3_all_units_by_chrom,
-                            &o3_genes_by_chrom,
+                            &missing_all_units_by_chrom,
+                            &missing_genes_by_chrom,
                         );
                     loci.push(rustle::missing_copy::missing_copy_flag_pass::OrphanLocus {
                         chrom,
@@ -9379,7 +9379,7 @@ fn main() -> Result<()> {
             (Vec::new(), Vec::new())
         };
         // Read-seeded copy discovery (opt-in, --discover-copies): cluster AS-tied reads' out-of-catalog
-        // placements into candidate new copies. Gated the same way as the O3 block above -- empty Vec, no
+        // placements into candidate new copies. Gated the same way as the missing block above -- empty Vec, no
         // allocation, when the flag is unset.
         let discovered: Vec<rustle::copy_graph::copy_discovery::DiscoveredCopy> =
             if args.discover_copies {
@@ -9412,8 +9412,8 @@ fn main() -> Result<()> {
             linearize_certs,
             transcripts,
             uniq_reads,
-            o3_raw_pairs,
-            o3_orphan_loci,
+            missing_raw_pairs,
+            missing_orphan_loci,
             discovered,
             union,
             readthrough,
@@ -9554,7 +9554,7 @@ fn main() -> Result<()> {
         };
         works.append(&mut w);
     }
-    // ⭐ PREREG_o2_tie_outside_gate_2026-10-13: the §6gz gate once more, now that EVERY region has registered its
+    // ⭐ PREREG_copies_tie_outside_gate_2026-10-13: the §6gz gate once more, now that EVERY region has registered its
     // outside ties. Inside a worker the gate reads a registry the other regions are still filling, so a molecule whose
     // outside placement lies in a region swept later stayed `Assigned` (which ones depended on region order and
     // `--region-threads` timing). Applied here, before the cross-family pass and the drain, every emitted status sees
@@ -9643,20 +9643,20 @@ fn main() -> Result<()> {
                 linearize_certs,
                 transcripts,
                 uniq_reads,
-                o3_raw_pairs,
-                o3_orphan_loci,
+                missing_raw_pairs,
+                missing_orphan_loci,
                 discovered,
                 union,
                 readthrough,
                 tss,
                 bridge,
             } = work;
-            // O3 Phase 2 (Task 6): fold this region's raw pair stats + orphan loci into the genome-wide
+            // missing Phase 2 (Task 6): fold this region's raw pair stats + orphan loci into the genome-wide
             // vectors. Nothing is written here -- the Bonferroni threshold in `finalize_flags` needs every
             // region's pairs first, so `family_join.tsv`/`missing_copy_loci.tsv` are written once, after
             // this whole drain loop finishes.
-            o3_all_raw_pairs.extend(o3_raw_pairs);
-            o3_all_orphan_loci.extend(o3_orphan_loci);
+            missing_all_raw_pairs.extend(missing_raw_pairs);
+            missing_all_orphan_loci.extend(missing_orphan_loci);
             all_discovered.extend(discovered);
             union_all.absorb(union);
             readthrough_all.absorb(readthrough);
@@ -9725,7 +9725,7 @@ fn main() -> Result<()> {
                                 &bam_reads[*ri],
                             )
                         {
-                            continue; // §6gz: a competitor O2 never scored forbids placement too
+                            continue; // §6gz: a competitor copies never scored forbids placement too
                         }
                         // certified first: a molecule the machinery already assigned keeps that call (it can
                         // correct a placement: 4 % of MAPQ-60 simulated reads sit at the wrong copy, §6fq);
@@ -9797,7 +9797,7 @@ fn main() -> Result<()> {
             };
             for (fwork, fa) in fams.iter().enumerate() {
                 // JOIN KEY. Without `--families` this binary invents its own id (`CAFAM{i}`), which is
-                // precisely why the O1 and O2 tables could not be joined. With `--families` the family
+                // precisely why the families and copies tables could not be joined. With `--families` the family
                 // KEEPS the catalog's own `GWFAM{i}` — no id is minted, so `family_id` means the same
                 // thing in both tables. `gfam` still advances so the two modes cannot alias.
                 let fid = if region_families.is_some() {
@@ -10004,7 +10004,7 @@ fn main() -> Result<()> {
                         let (cf, cidx) = match ix.get(tid) {
                             Some((f, i)) => (f.clone(), i.to_string()),
                             // Unreachable while the roster-changing legs are refused; reported rather than
-                            // hidden, because a copy O2 invented is exactly what --families must never do.
+                            // hidden, because a copy copies invented is exactly what --families must never do.
                             None => ("NOT_IN_CATALOG".to_string(), "NA".to_string()),
                         };
                         join_rows.push(JoinRow {
@@ -10856,7 +10856,7 @@ fn main() -> Result<()> {
                     (0usize, 0usize, 0usize, 0usize, 0usize);
                 // ⭐ B1 (`docs/OPEN_ITEMS_2026-09-09.md`): a lift failure used to be an anonymous count — a
                 // certificate-assigned read's evidence at a copy silently had no transcript anywhere, which
-                // contradicts "the GTF O2 believes". Named here (source transcript, source copy, target
+                // contradicts "the GTF copies believes". Named here (source transcript, source copy, target
                 // copy) and printed explicitly below, so it is auditable instead of a bare "N lifts failed".
                 let mut lift_fail_detail: Vec<(String, String, String)> = Vec::new();
                 let fmt_map = |m: &std::collections::BTreeMap<String, usize>| -> String {
@@ -11099,7 +11099,7 @@ fn main() -> Result<()> {
             // EVIDENCE-BACKED SINGLETON rescue, now paired with a COMPLETE per-record accounting.
             // `assemble_gate` drops any exon chain with < GATE_MIN_READS (3) reads, so a certificate-
             // assigned read whose own chain never reaches that floor has NO transcript in the emitted GTF
-            // at all — measured: 220 of 290 contested molecules O2 assigned but the GTF does not carry are
+            // at all — measured: 220 of 290 contested molecules copies assigned but the GTF does not carry are
             // singletons (row 798, §6hh), and the flagship case is copy 22's SV-carrying isoform. The
             // certificate is a STRONGER claim than "3 reads agree" (a per-read significance test against
             // every other candidate copy), so a read that clears it deserves a transcript even at support
@@ -11113,7 +11113,7 @@ fn main() -> Result<()> {
             // is excluded with an explicit `chain_at_unassigned_locus` reason rather than silently mislabelled.
             //
             // `--read-provenance`: emit ONE row per AS-tied alignment record covering EVERY exclusion, not
-            // only the rescued ones — "complete, not necessarily good": every record this region's O2 saw
+            // only the rescued ones — "complete, not necessarily good": every record this region's copies saw
             // gets exactly one row saying which transcript it became, or exactly why it did not.
             if args.gtf && (args.rescue_singletons || args.read_provenance) {
                 // Gate-passed lookup, position-aware for the empty (unspliced) chain — see the comment at
@@ -12128,8 +12128,8 @@ fn main() -> Result<()> {
     if args.read_provenance {
         let mut pvh = std::io::BufWriter::new(std::fs::File::create(format!("{}.read_provenance.tsv", args.out))?);
         // Scope note (read before quoting): covers every alignment RECORD of every AS-TIED molecule this
-        // region's O2 saw (`--no-as-tied-only` disables the AS-tied gate entirely, and this file with it —
-        // an uncontested unique mapper is not O2's business and gets its transcript the ordinary way). This
+        // region's copies saw (`--no-as-tied-only` disables the AS-tied gate entirely, and this file with it —
+        // an uncontested unique mapper is not copies's business and gets its transcript the ordinary way). This
         // is deliberately the secondary-alignment-heavy population, not literally every FLNC read in the BAM.
         writeln!(pvh, "read_name\tchrom\tchain\ttranscript_id\treason")?;
         for r in &prov_rows {
@@ -12273,7 +12273,7 @@ fn main() -> Result<()> {
                 mo
             );
         }
-        // ⭐⭐ O2 SCOPE (user, 2026-09-09): the population copy assignment EXISTS for — AS-tied multimappers,
+        // ⭐⭐ copies SCOPE (user, 2026-09-09): the population copy assignment EXISTS for — AS-tied multimappers,
         // where the aligner's primary/secondary pick was a coin toss. Reported at BOTH tie widths, always,
         // with or without `--as-tied-only`, because the rates above are otherwise read as if every molecule
         // posed a question. One row per MOLECULE (a molecule's records share their AS evidence).
@@ -12296,8 +12296,8 @@ fn main() -> Result<()> {
                     .iter()
                     .filter(|r| gate_tied(&r.as_ev, ratio, args.tie_ms, guard_on(args.primary_on_family, args.tie_ms, args.no_primary_on_family)) || is_disagreement(&r.read_name))
                     .collect();
-                // ⚠⚠ The AS-tied set is NOT yet O2's subject: it still holds molecules the catalog cannot
-                // explain (origin-rejected — O3's material) and molecules with a single candidate locus
+                // ⚠⚠ The AS-tied set is NOT yet copies's subject: it still holds molecules the catalog cannot
+                // explain (origin-rejected — missing's material) and molecules with a single candidate locus
                 // (nothing to choose). The two arms fail this in OPPOSITE ways — gorilla MCL1 is 95.6 %
                 // origin-rejected with 0 single-candidate, human MCL0 is 62.0 % single-candidate (§6gv) —
                 // so the decomposition is printed, never a single pooled rate.
@@ -12319,12 +12319,12 @@ fn main() -> Result<()> {
                     }
                 };
                 eprintln!(
-                    "[copy_assign] AS-TIED @ratio {:.2}: {} of {} molecules — origin-rejected {} (O3's) / \
+                    "[copy_assign] AS-TIED @ratio {:.2}: {} of {} molecules — origin-rejected {} (missing's) / \
                      single-candidate {} (nothing to choose) / CONTESTED {}",
                     ratio, el.len(), mols.len(), rej, one, con.len()
                 );
                 eprintln!(
-                    "[copy_assign]   ⭐ over the CONTESTED set (O2's actual subject): \
+                    "[copy_assign]   ⭐ over the CONTESTED set (copies's actual subject): \
                      assigned {} ({:.1}%) / tied {} ({:.1}%) / ambiguous {} ({:.1}%)",
                     c("assigned"),
                     pc(c("assigned")),
@@ -12504,21 +12504,21 @@ fn main() -> Result<()> {
         n_inv, quant_rows.len(), GATE_MIN_READS
     );
 
-    // `--families`: the explicit O1<->O2 JOIN, plus the closing half of the no-silent-drop contract. The
+    // `--families`: the explicit families<->copies JOIN, plus the closing half of the no-silent-drop contract. The
     // input side was validated before any read was touched; this checks the OUTPUT side — that every
     // supplied catalog copy actually came back out as an assigned copy. It is the only place a copy lost
     // inside the assignment stage could be seen, so it is an ERROR, not a log line.
     if let Some(ix) = &catalog_index {
-        // O3 Phase 2 (Task 6): the genome-wide Bonferroni flag pass runs exactly ONCE, here, only after
-        // every region has drained into `o3_all_raw_pairs` -- `finalize_flags`'s threshold is
+        // missing Phase 2 (Task 6): the genome-wide Bonferroni flag pass runs exactly ONCE, here, only after
+        // every region has drained into `missing_all_raw_pairs` -- `finalize_flags`'s threshold is
         // `alpha / n_pairs_with_a_p_value` over the WHOLE run, so it cannot be computed per-region or
         // per-family. Keyed by `(family_id, copy_idx)`, the same join key `JoinRow` now carries.
-        let o3_flags: DetHashMap<
+        let missing_flags: DetHashMap<
             (String, String),
             rustle::missing_copy::missing_copy_flag_pass::FlaggedPair,
         > = if args.flag_missing_copies {
             rustle::missing_copy::missing_copy_flag_pass::finalize_flags(
-                &o3_all_raw_pairs,
+                &missing_all_raw_pairs,
                 args.missing_copy_alpha,
             )
             .into_iter()
@@ -12539,7 +12539,7 @@ fn main() -> Result<()> {
         }
         for r in &join_rows {
             if args.flag_missing_copies {
-                match o3_flags.get(&(r.family_id.clone(), r.copy_idx.clone())) {
+                match missing_flags.get(&(r.family_id.clone(), r.copy_idx.clone())) {
                     Some(fp) => {
                         let flag_str = match fp.flag {
                             rustle::missing_copy::missing_copy_flag_pass::Flag::MissingCopy => {
@@ -12573,11 +12573,11 @@ fn main() -> Result<()> {
                             r.line, fp.pair.n_rejected
                         )?;
                     }
-                    // Fix 2 (final whole-branch review): a genuine `o3_flags` lookup miss (never reached
+                    // Fix 2 (final whole-branch review): a genuine `missing_flags` lookup miss (never reached
                     // `detect_missing_copy_pairs` at all -- skipped for <3 rejected reads, or, before Fix 1,
                     // lost to the namespace mismatch) is NOT the same thing as "tested and found clean"
                     // (`none`). Writing the same `none` literal for both conflated them; `not_tested` is a
-                    // distinct token so a reader (and `bench/o3_cross_individual_diff.py`) can tell "we have
+                    // distinct token so a reader (and `bench/missing_cross_individual_diff.py`) can tell "we have
                     // no information" from "we looked and it was negative".
                     None => writeln!(jh, "{}\tnot_tested\tNA\t0.00\tNA\t0", r.line)?,
                 }
@@ -12609,7 +12609,7 @@ fn main() -> Result<()> {
             ix.len()
         );
     }
-    // O3 Phase 2 (Task 6): candidate unannotated/reference-absent loci found while scanning for orphan
+    // missing Phase 2 (Task 6): candidate unannotated/reference-absent loci found while scanning for orphan
     // read clusters outside every family's own units. Independent of `--families`/`catalog_index` -- an
     // orphan locus is about reads with nowhere to go, not about the catalog join -- so this sits OUTSIDE
     // the `if let Some(ix) = &catalog_index` block above, gated only on the flag itself.
@@ -12619,7 +12619,7 @@ fn main() -> Result<()> {
             lh,
             "chrom\tstart\tend\tn_reads\tn_orphans\tclass\tn_genes_overlapping\tother_family_units"
         )?;
-        for l in &o3_all_orphan_loci {
+        for l in &missing_all_orphan_loci {
             let class_str = match l.class {
                 rustle::missing_copy::missing_copy_flag_pass::LocusClass::OtherFamily => {
                     "other_family"
@@ -12650,13 +12650,13 @@ fn main() -> Result<()> {
         eprintln!(
             "[copy_assign] wrote {}.missing_copy_loci.tsv ({} loci)",
             args.out,
-            o3_all_orphan_loci.len()
+            missing_all_orphan_loci.len()
         );
     }
 
     // `--discover-copies`: read-seeded candidate copies accumulated across every region above. Report only
     // -- never mutates the input catalog or this run's own assignment output. Independent of `--families`/
-    // `catalog_index`, same as the O3 orphan-loci block above.
+    // `catalog_index`, same as the missing orphan-loci block above.
     if args.discover_copies {
         let mut dh = std::fs::File::create(format!("{}.discovered_copies.tsv", args.out))?;
         writeln!(dh, "family_id\tchrom\tstart\tend\tstrand\tn_supporting_reads\tread_names\tnearest_copy_tid\tnearest_copy_distance")?;
@@ -12872,7 +12872,7 @@ fn main() -> Result<()> {
         let mut n = 0usize;
         let mut written: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
         for r in &assign_rows {
-            // this row's OWN family proof (PREREG_yag_o2_2026-10-12), once per (molecule, family)
+            // this row's OWN family proof (PREREG_yag_copies_2026-10-12), once per (molecule, family)
             let Some(pf) = proofs.get(&r.read_name).and_then(|v| {
                 v.iter().find(|pf| pf.cand_tids.first().and_then(|t| tid_family.get(t)) == Some(&r.family_id))
             }) else {
@@ -13786,7 +13786,7 @@ fn main() -> Result<()> {
                     && args.no_as_tied_only // the condition the drain applies (it read `true` on every gated run)
             ),
         )?;
-        // the O2 gate, so the arms that differ only here (r1509 / r1514 / r1542) leave different params.tsv files
+        // the copies gate, so the arms that differ only here (r1509 / r1514 / r1542) leave different params.tsv files
         row("as_tied_only", format!("{}", !args.no_as_tied_only))?;
         row("as_tie_ratio", format!("{}", args.as_tie_ratio))?;
         row("tie_ms", args.tie_ms.map_or("off".to_string(), |m| m.to_string()))?;
@@ -13927,7 +13927,7 @@ fn main() -> Result<()> {
             // sequence"); what makes it consequential is how many MOLECULES it actually double-claims —
             // the same molecules the cross-family reconciliation's `shared_locus` stratum sees, and the
             // reason that stratum is reported rather than demoted (demoting it would strip these copies
-            // of most of their hard support and charge an O1 partition defect to O2's abstention rate).
+            // of most of their hard support and charge an families partition defect to copies's abstention rate).
             // `catalog` is built from `quant_rows` in order, so index i IS quant row i.
             let mut qidx: std::collections::BTreeMap<(&str, usize), usize> =
                 std::collections::BTreeMap::new();
@@ -15274,7 +15274,7 @@ mod tests {
         assert_eq!(
             (r[0].o3, r[1].o3),
             (1300, -100),
-            "o3 = end on +, -(start + 1) on - (1-based, oriented)"
+            "missing = end on +, -(start + 1) on - (1-based, oriented)"
         );
         let mut other = TssEvidence::default();
         other.push("c", false, 99, 1300, &[(200, 1000)], false);
@@ -16014,7 +16014,7 @@ mod tests {
         }
     }
 
-    /// `--polish-tes-extend` (register 1488) fixtures: `k` unspliced reads on `+` over [a, b] (1-based) as oriented (minus, o5, o3).
+    /// `--polish-tes-extend` (register 1488) fixtures: `k` unspliced reads on `+` over [a, b] (1-based) as oriented (minus, o5, missing).
     fn ext_reads(minus: bool, a: i64, b: i64, k: usize) -> Vec<(bool, i64, i64)> {
         let (o5, o3) = if minus { (-b, -a) } else { (a, b) };
         (0..k).map(|_| (minus, o5, o3)).collect()
@@ -16121,7 +16121,7 @@ mod tests {
         ev.push_unspliced("c", false, 99, 500); // coordinate duplicate
         ev.push_unspliced("c", true, 99, 500);
         let u = ev.unspliced.get("c").cloned().unwrap_or_default();
-        // + : (o5 = start + 1, o3 = end); - : (o5 = -end, o3 = -(start + 1))
+        // + : (o5 = start + 1, missing = end); - : (o5 = -end, missing = -(start + 1))
         assert_eq!(u, vec![(false, 100, 500), (true, -500, -100)]);
         // absorb keeps the dedup across regions
         let mut other = TssEvidence::default();

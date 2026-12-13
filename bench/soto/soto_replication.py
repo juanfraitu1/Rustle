@@ -579,7 +579,7 @@ def build_liftover(s1e_path, extra_anchors=None):
     realignment of a specific gene's own sequence against both assemblies, used where Soto's own SD98-
     paralog anchors happen to be sparse enough that a real, single-breakpoint acrocentric region gets
     treated as one wide "uncertain span" spanning both sides of the true (and already correctly known)
-    breakpoint (docs/o1_ledger.md §6il). Omit for the original behaviour, byte-identical to before this
+    breakpoint (docs/families_ledger.md §6il). Omit for the original behaviour, byte-identical to before this
     parameter existed -- this is validated per-locus evidence, not a blanket relaxation of the guard.
 
     Returns {chrom: [(v2_from, offset), ...]} sorted by v2_from, plus the anchor count per chromosome.
@@ -637,7 +637,7 @@ def cn_for_interval(bb, chrom, start, end, tool):
     just with chrom/start/end already split out; the CN value is the LAST tab field either way (column 10
     of bigBedToBed's 1-based output == `rest.split("\t")[-1]` here). Verified to reproduce
     `bigBedToBed`-derived famCN (via the pre-existing famcn_ours_all.tsv, same 10 samples) within
-    floating-point rounding before being trusted for anything new (docs/o1_ledger.md, follow-up to §6in).
+    floating-point rounding before being trusted for anything new (docs/families_ledger.md, follow-up to §6in).
     """
     if tool == "pybigwig":
         import pyBigWig
@@ -1118,7 +1118,7 @@ def step5_step6(shared, genes, biotype, famcn, mad_threshold, out_path, mad_fn=m
 
 
 def single_seed_islands(shared, full_adj, genes):
-    """SINGLE-ELIGIBLE-SEED ISLANDS (docs/o1_ledger.md §6im): every raw (full, unfiltered) connected
+    """SINGLE-ELIGIBLE-SEED ISLANDS (docs/families_ledger.md §6im): every raw (full, unfiltered) connected
     component of `full_adj` that touches EXACTLY ONE gene of `genes` has all its edges admitted into
     `shared` (mutated in place) before clustering. Returns (n_islands, n_island_genes)."""
     n_islands, n_island_genes = 0, 0
@@ -1921,9 +1921,9 @@ def cmd_cluster(a):
     Add --full-geneset (+ build --shared over that same full universe, see `edges --geneset`) to ALSO admit
     non-family-eligible genes (lncRNA, processed_pseudogene, etc.) as MEMBERS of an already-formed family --
     Soto's own definition includes them ("SD98 genes associated with other gene features... were also
-    assigned a gene family ID [when they join one]"), and the advisor's own framing is specifically
+    assigned a gene family ID [when they join one]"), and the reviewer's own framing is specifically
     "replicate Soto, whose definition includes pseudogenes/lncRNAs". Opt-in, off by default: the
-    --full-geneset omitted case is BYTE-IDENTICAL to before this flag existed (docs/o1_ledger.md §6ih).
+    --full-geneset omitted case is BYTE-IDENTICAL to before this flag existed (docs/families_ledger.md §6ih).
 
     This does NOT add those genes as full graph nodes able to bridge two families together -- that was
     tried and rejected (§6ih: precision 0.925->0.730, the same promiscuous-bridge-gene failure as §6ie's own
@@ -1934,7 +1934,7 @@ def cmd_cluster(a):
     in a family, and scoring only over the 1,793 eligible genes is the shrinking-denominator metric trap
     retracted on 2026-08-02; letting those genes act as graph nodes instead collapses precision (§6ih).
 
-    SINGLE-ELIGIBLE-SEED ISLANDS (docs/o1_ledger.md §6im), also gated by --full-geneset: a raw (full,
+    SINGLE-ELIGIBLE-SEED ISLANDS (docs/families_ledger.md §6im), also gated by --full-geneset: a raw (full,
     unfiltered) connected component that touches EXACTLY ONE eligible-biotype gene cannot be a promiscuous
     bridge between two eligible families -- bridging requires the component to reach >=2 eligible genes, and
     if it did, it would (by definition of "connected component") already be ONE component containing both,
@@ -2013,7 +2013,7 @@ def cmd_cluster(a):
 
     # the BACKBONE clustering step must only ever see eligible-eligible edges -- an edge touching a
     # --full-geneset-only gene must NOT let step5_step6 treat that gene as a graph node (that is exactly
-    # the naive, rejected approach: docs/o1_ledger.md §6ih measured it collapsing precision 0.925->0.730
+    # the naive, rejected approach: docs/families_ledger.md §6ih measured it collapsing precision 0.925->0.730
     # by letting non-eligible genes bridge two components together). The unfiltered edge list is still
     # used as-is for the attach() call below, which needs the extra genes' own edges.
     edges = read_edges(a.shared)
@@ -2405,14 +2405,14 @@ def cmd_score(a):
     """Score a predicted gene->family_id assignment against Soto's own published truth (S1C).
 
     `--only pairs` (was soto_score_against_truth.py): the FIXED-UNIVERSE methodology this project settled on
-    after retracting an earlier shrinking-set version of this exact metric (docs/o1_ledger.md,
+    after retracting an earlier shrinking-set version of this exact metric (docs/families_ledger.md,
     project_soto_full_replication.md 2026-08-02 section): every gene in the truth universe is scored,
     including ones the prediction never placed (given a unique singleton label rather than being silently
     dropped from the comparison). Prints ARI, exact family matches and pair precision/recall/F1.
 
     Genes with MORE THAN ONE distinct Family ID across their S1C rows (their own table has 149 such genes,
     mostly among the ~541 non-eligible-biotype "extra" genes outside their 1,793-gene family-eligible set --
-    docs/o1_ledger.md §6ih) are EXCLUDED from scoring: a partition-comparison metric needs one ground-truth
+    docs/families_ledger.md §6ih) are EXCLUDED from scoring: a partition-comparison metric needs one ground-truth
     label per gene, and picking one of several real, simultaneously-true Family IDs for such a gene would be
     arbitrary. This is a disclosed exclusion (reported in the output), not a silent one.
 
@@ -2536,7 +2536,7 @@ def main(argv=None):
     p.add_argument("--extra-anchors",
                    help="OPT-IN: TSV (chrom, v2_pos, offset columns) of extra, individually-validated "
                         "liftover anchors -- e.g. from directly aligning a specific gene's own sequence "
-                        "against both genome versions (docs/o1_ledger.md §6il) -- merged into the S1E "
+                        "against both genome versions (docs/families_ledger.md §6il) -- merged into the S1E "
                         "anchor table before fitting regimes. The headline passes "
                         "bench/soto/acro_extra_anchors.tsv. Omit for the original behaviour "
                         "(byte-identical to before this flag existed).")
@@ -2619,7 +2619,7 @@ def main(argv=None):
     p.add_argument("--extra-anchors",
                    help="OPT-IN: TSV (chrom, v2_pos, offset columns) merged into the S1E anchor table, "
                         "same mechanism/file format as `edges --extra-anchors` "
-                        "(docs/o1_ledger.md §6il/§6in). Omit for the original behaviour.")
+                        "(docs/families_ledger.md §6il/§6in). Omit for the original behaviour.")
     p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_famcn)
 

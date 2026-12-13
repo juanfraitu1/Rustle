@@ -2,7 +2,7 @@ Driver end-to-end on this fixture: tools/rustle_pipeline.sh's candidates and ass
 
   bash tools/rlock.sh heavy bash tests/fixtures/candidate_copies/driver/run_e2e.sh --bin <CARGO_TARGET_DIR>/release --out <scratch>
 
-run_e2e.sh builds the families stage's three products from the fixture (the fixture has no O1 products: its one locus
+run_e2e.sh builds the families stage's three products from the fixture (the fixture has no families products: its one locus
 gives the families stage no family): fx.fam.copies.tsv/.fa = the fixture's copy table (MCL0, copy A) plus a control family
 MCL1 without a candidate (one copy at chrT:30000-30500, n_reads 0), and fx.fam.copies.regions in mcl_families' layout
 (hull +- 5 kb). It runs the driver's candidates stage and `assign --candidates` (both opt-in since ruling R14: the stage's
@@ -17,7 +17,7 @@ products, then checks, exiting non-zero at the first failure it names:
   (d) opt-in: a plain `assign` where the candidates products are present does not use them (one driver line says so; no
       split; MCL0 is assigned as its 1-copy self)
 
-Ruling R13 (2026-10-02): O2's scope is AS-tied molecules (assign-or-abstain). A read that the realignment places uniquely
+Ruling R13 (2026-10-02): copies's scope is AS-tied molecules (assign-or-abstain). A read that the realignment places uniquely
 on a candidate is placed by the aligner and never enters the certificate. So fx.assign.assignments.tsv holds no MCL0 row
 on this fixture, with or without the candidate: every molecule is a clear-best mapper. That is the intended behaviour, not
 a gap. The candidate's reads are the 60 copy-B primaries on cand_MCL0_0 in fx.aug.bam.
@@ -25,4 +25,4 @@ a gap. The candidate's reads are the 60 copy-B primaries on cand_MCL0_0 in fx.au
 Seen 2026-10-02 and again 2026-10-03 after the opt-in flip (minimap2 2.30-r1287, samtools 1.22.1): all assertions hold,
 (d) included. The driver reports 1 flagged candidate; fx.aug.bam has 120 primary records, 60 of them on cand_MCL0_0;
 `assign --candidates` gives 0 rows. The flag stage with --candidates, run with a one-gene GFF (chrT 10001-13100 geneA), gives
-geneA o3_candidate = cand_MCL0_0; without --candidates the column is absent.
+geneA missing_candidate = cand_MCL0_0; without --candidates the column is absent.

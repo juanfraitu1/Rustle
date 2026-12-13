@@ -171,7 +171,7 @@ def selftest():
         r = link(w + '/t.tsv', w + '/x.gtf', w + '/g.fa', w + '/o', 100000, show=False)
         assert (r['with_protein'], r['with_protein_on_no_row'], r['neighbour_pairs'], r['links'], r['rows_added'], r['largest_before'], r['largest_after'], r['links_opposite_strands']) == (5, 3, 2, 1, 1, 1, 2, 0), r
         T = [l.split('\t')[:2] for l in open(w + '/o.union.copies.tsv')][1:]; assert T == [['U0', 'c1'], ['U1', 'c2'], ['U0', 'c1']] and len(open(w + '/o.links.tsv').readlines()) == 2, T
-        r = link(w + '/t.tsv', w + '/x.gtf', w + '/g.fa', w + '/o2', 1000000, show=False); assert r['links'] == 3 and r['largest_after'] == 3 and r['neighbour_pairs'] == 6, r   # a-b, a-c, b-c; the unrelated e stays out
+        r = link(w + '/t.tsv', w + '/x.gtf', w + '/g.fa', w + '/copies', 1000000, show=False); assert r['links'] == 3 and r['largest_after'] == 3 and r['neighbour_pairs'] == 6, r   # a-b, a-c, b-c; the unrelated e stays out
     print('selftest ok')
 
 if __name__ == '__main__':

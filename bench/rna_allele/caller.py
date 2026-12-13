@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The RNA-only allele caller of docs/archive/2026-10/PREREG_rna_allele_haplotype_count_2026-10-01.md (reads `_pri`, the BAM, the annotation-derived
-gene table, the paralog PAF, the genome-wide AS table and the O2 assignments; never the haplotype assemblies).
+gene table, the paralog PAF, the genome-wide AS table and the copies assignments; never the haplotype assemblies).
 
 Per gene G (sets S_fam, S_multi, S_single, S_X):
   reads   single-copy sets: primary records (not unmapped/secondary/supplementary) with MAPQ >= 20;
           family sets: primary records of reads not AS-tied genome-wide (second AS < 0.98 x best) + the record at G of AS-tied reads the
-          shipped O2 assigned to G (status "assigned"); everything else is dropped.
+          shipped copies assigned to G (status "assigned"); everything else is dropped.
   pass 1  per-position A/C/G/T counts from those reads over G's exons (pysam count_coverage, C speed). Expressed = some exonic position
           with >= 10 reads.
   sites   >= 10 reads; second base >= 3 reads and >= 0.20 of the covering reads; not a PSV (every paralog hit of G's exon sum at
@@ -19,7 +19,7 @@ Per gene G (sets S_fam, S_multi, S_single, S_X):
 
 Resumable per chromosome: writes <out-dir>/<chrom>.calls.tsv (+ .novel.tsv) and skips chromosomes already done; stops at --deadline.
 
-    python3 caller.py --genes genes.tsv --sets sets.tsv --paf para.paf --molecules fibro.molecules.tsv --assign 'o2_*.assignments.tsv' \
+    python3 caller.py --genes genes.tsv --sets sets.tsv --paf para.paf --molecules fibro.molecules.tsv --assign 'copies_*.assignments.tsv' \
         --catalog-glob 'cat*.copies.tsv' --bam BAM --fasta GGO.fasta --out-dir calls --deadline EPOCH
 """
 import argparse
@@ -169,7 +169,7 @@ def main(argv=None):
             b, s2 = int(b), int(s2)
             if s2 > 0 and s2 >= 0.98 * b:
                 tied.add(n)
-    # O2 assignments -> gene id via the batch catalogs
+    # copies assignments -> gene id via the batch catalogs
     tid = {}
     for path in glob.glob(a.catalog_glob):
         for r in csv.DictReader(open(path), delimiter="\t"):
@@ -179,7 +179,7 @@ def main(argv=None):
         for r in csv.DictReader(open(path), delimiter="\t"):
             if r["status"] == "assigned" and (r["family_id"], r["catalog_copy_idx"]) in tid:
                 assigned[tid[(r["family_id"], r["catalog_copy_idx"])]].add(r["read_name"])
-    print(f"[caller] tied {len(tied):,}; O2-assigned reads {sum(len(v) for v in assigned.values()):,}; load {time.time() - t0:.0f}s",
+    print(f"[caller] tied {len(tied):,}; copies-assigned reads {sum(len(v) for v in assigned.values()):,}; load {time.time() - t0:.0f}s",
           flush=True)
     bam = pysam.AlignmentFile(a.bam)
     fa = pysam.FastaFile(a.fasta)

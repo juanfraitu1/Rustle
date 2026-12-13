@@ -6,7 +6,7 @@
       (identity x coverage >= 0.999) overlaps the locus; the 6-13-read and 2-read loci reported.
   D2  no expressed within-delta locus gets a new-copy flag.
   D3  families (of the 34) with a >= 2-transcript candidate of class b / c <= 20%.
-  O2 side: reads of each expressed beyond-delta locus in arm R0 (`_pri` placement, median de) and in arm C (candidate), when C.bam exists.
+  copies side: reads of each expressed beyond-delta locus in arm R0 (`_pri` placement, median de) and in arm C (candidate), when C.bam exists.
 
     refabsent_score.py --w /mnt/linuxdisk/tmp/rna_allele/refabsent
 """
@@ -99,7 +99,7 @@ def main(argv=None):
     false_f = {cand[c]["family"] for c in flags if cand[c]["class"] in ("b_allele", "c_unmatched", "pri")}
     print(f"D3: families with a false flag {len(false_f)}/{len(fams)} = {len(false_f) / len(fams):.1%} (bar 20%) -> "
           f"{'HOLDS' if len(false_f) / len(fams) <= 0.20 else 'FAILS'}; {sorted(false_f)}")
-    # O2 side
+    # copies side
     P = {p["fam"]: [p["mask"]] + p["keep"] for p in json.load(open(f"{W}/panel.json"))}
 
     def place(bam, want):
@@ -128,7 +128,7 @@ def main(argv=None):
             pl = place(f"{W}/{arm}.bam", want)
             c = collections.Counter(f"{st}:{loc[0]}:{loc[1]}" for st, loc, de in pl.values())
             des = [de for st, loc, de in pl.values() if de is not None and loc[0] != "cand"]
-            print(f"  O2 {L} ({len(want)} reads) [{arm}]: {dict(c.most_common(4))}; median de on reference {statistics.median(des) if des else float('nan'):.4f}")
+            print(f"  copies {L} ({len(want)} reads) [{arm}]: {dict(c.most_common(4))}; median de on reference {statistics.median(des) if des else float('nan'):.4f}")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The registered identity x coverage and its gate-aware version (docs/archive/2026-11/LEDGER_O3.md:487 (PREREG_unmapped_rescue_2026-10-08.md) Amendment 17).
+"""The registered identity x coverage and its gate-aware version (docs/archive/2026-11/LEDGER_MISSING.md:487 (PREREG_unmapped_rescue_2026-10-08.md) Amendment 17).
 
 ident x (aligned query bases) / (consensus length). Gate-aware: when the library gate is open and the consensus' unaligned 5' end is 1 to 3 bases, all G, those bases
 leave the denominator. Nothing else changes."""
@@ -22,7 +22,7 @@ DELTA = 0.00958
 BAR = 0.999
 
 
-def o3_class(ref_best, truth_best, delta=DELTA, bar=BAR):
+def missing_class(ref_best, truth_best, delta=DELTA, bar=BAR):
     """Amendment 25. R = identity x coverage of the consensus' best hit on the reference genome (None if no hit), T = the same on the truth genome (the other haplotype's
     assembly, or the genome that holds every copy). COPY: T >= bar and R more than the allele cutoff below 1; ALLELE: T >= bar and R within the cutoff but under the bar;
     PRESENT: R >= bar; None: the consensus is not reconstructed on the truth genome (T < bar) and not present either."""
@@ -36,7 +36,7 @@ def o3_class(ref_best, truth_best, delta=DELTA, bar=BAR):
 
 
 def registered_flag(ref_best, truth_best, bar=BAR):
-    """the registered O3 flag: reconstructed on the truth genome, not present on the reference"""
+    """the registered missing flag: reconstructed on the truth genome, not present on the reference"""
     return truth_best is not None and truth_best >= bar and (ref_best is None or ref_best < bar)
 
 

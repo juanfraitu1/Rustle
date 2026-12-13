@@ -1,4 +1,4 @@
-//! `bam_tables hap-collect`: the read-collecting half of bench/o2_families/hap_phase.py (`collect`, one call per contig
+//! `bam_tables hap-collect`: the read-collecting half of bench/copies_families/hap_phase.py (`collect`, one call per contig
 //! there), register 2380. Per gene of the assembly: its primary reads, two haplotypes from linked substitutions (`phase`),
 //! and the four tables the script's report reads (DIR/I.tsv, .sites, .vars, .cov; I = the contig's line in CONTIGS).
 //! Same bytes as the script; genes are read in pieces of about 2 Mb across all contigs, not one process per contig.

@@ -1,5 +1,5 @@
 //! `as_table` reports, beside the best/second AS, the ms (max-scoring segment) scores, the primary's MAPQ and
-//! splice shape, and the best-AS rival's AS, ms, splice shape and chromosome: the columns that size the O2
+//! splice shape, and the best-AS rival's AS, ms, splice shape and chromosome: the columns that size the copies
 //! contested populations (near-tie on AS or on ms, spliced-vs-unspliced) without a second BAM pass.
 use std::path::PathBuf;
 use std::process::Command;

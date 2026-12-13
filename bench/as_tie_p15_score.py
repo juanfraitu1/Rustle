@@ -1,4 +1,4 @@
-# P15 (LEDGER_O2, register 1404): score sim.bam against truth.tsv for windows A / B / C and the advisor rule R; run in /mnt/linuxdisk/tmp/p15
+# P15 (LEDGER_COPIES, register 1404): score sim.bam against truth.tsv for windows A / B / C and the reviewer rule R; run in /mnt/linuxdisk/tmp/p15
 import collections, re, subprocess, json
 PEN = 32
 truth = {r[0]: (r[3], int(r[4]), int(r[5])) for r in (l.rstrip("\n").split("\t") for l in list(open("truth.tsv"))[1:])}

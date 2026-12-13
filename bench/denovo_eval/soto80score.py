@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Score family catalogs against a Soto 2025 family panel BED (chrom start end GENE|ID_n ...; e.g. 80_fams.chr.bed, the
-eligible members of 83 Soto S1C families, CHM13 v2.0). Descriptive, advisor-facing (register 1580 amendment 1).
+eligible members of 83 Soto S1C families, CHM13 v2.0). Descriptive, reviewer-facing (register 1580 amendment 1).
 
 A copy (PREFIX.fam.copies.tsv row) is placed on the panel gene whose interval holds >= half of its exon bases (BED has no
 strand, so strand is ignored; ties -> the larger overlap, then the gene name). Truth pairs = panel genes sharing a Soto ID.

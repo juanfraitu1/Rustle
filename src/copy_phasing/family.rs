@@ -1,4 +1,4 @@
-//! One family, start to end (o3port.py `run_family`, `isocon_side`, `isocon_keep`): piles -> clusters -> haplotypes -> merged
+//! One family, start to end (missing_port.py `run_family`, `isocon_side`, `isocon_keep`): piles -> clusters -> haplotypes -> merged
 //! haplotypes -> DADA2 explanation -> allele slots -> certified copies, putative copies, and the assignment of tied reads.
 
 use super::cluster::{absorb, cluster_pile, conflicting_set, haplotype, Cluster};
@@ -27,7 +27,7 @@ pub struct FamilyOut {
     /// (slot copy, reads, contig, multi fraction, the other holders' multi fractions) of each putative copy.
     pub looks: Vec<(String, BTreeSet<ReadId>, Vec<u8>, f64, Vec<f64>)>,
     /// (read, assigned, piles holding it) of every tied read.
-    pub o2: Vec<(ReadId, String, usize)>,
+    pub placed: Vec<(ReadId, String, usize)>,
     /// The dump object (family, copies, clusters, merged), when asked for.
     pub dump: Option<Vec<(String, Json)>>,
 }
@@ -407,7 +407,7 @@ pub fn run_family(
     for &i in &look_of {
         unsure.extend(options[&i].iter().cloned());
     }
-    let (mut o2, mut semi_cache, mut hap_cache) = (Vec::new(), SiteCache::default(), HashMap::new());
+    let (mut placed, mut semi_cache, mut hap_cache) = (Vec::new(), SiteCache::default(), HashMap::new());
     for (&r, &k) in &n_piles {
         if k < 2 {
             continue;
@@ -430,7 +430,7 @@ pub fn run_family(
         } else {
             "ABSTAIN".into()
         };
-        o2.push((r, a, k));
+        placed.push((r, a, k));
     }
     let dump = dumping.then(|| {
         vec![
@@ -440,7 +440,7 @@ pub fn run_family(
             ("merged".into(), Json::List(d_merged)),
         ]
     });
-    Ok(FamilyOut { certified, per_copy, n_h: merged.len(), why, piled, looks, o2, dump })
+    Ok(FamilyOut { certified, per_copy, n_h: merged.len(), why, piled, looks, placed, dump })
 }
 
 /// One flagged candidate of the shipped stage: (candidate, member read names, contig, members that joined by attribution).
@@ -531,7 +531,7 @@ mod tests {
         let copies = vec![Copy { tid: "F:0".into(), chrom: "c".into(), start: 0, end: 4 }];
         let piles: Piles = [("F:0".to_string(), Default::default())].into_iter().collect();
         let out = run_family("F", &copies, &piles, &HashMap::new(), &g, &Params::default(), &dir, Some(&[]), &HashMap::new()).unwrap();
-        assert!(out.certified.is_empty() && out.looks.is_empty() && out.o2.is_empty() && out.per_copy.is_empty());
+        assert!(out.certified.is_empty() && out.looks.is_empty() && out.placed.is_empty() && out.per_copy.is_empty());
         assert_eq!(out.n_h, 0);
         assert!(out.why.is_empty());
         assert_eq!(

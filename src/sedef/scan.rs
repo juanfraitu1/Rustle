@@ -1,5 +1,5 @@
 //! `utilities sd-scan`: the four sedef-rs stages in one call, through files, on a thread pool of its own
-//! (docs/superpowers/specs/2026-10-13-o1-layered-hierarchy-design.md, section 1). For `--out PREFIX`:
+//! (docs/superpowers/specs/2026-10-13-families-layered-hierarchy-design.md, section 1). For `--out PREFIX`:
 //!
 //! - `PREFIX.sd.candidates.tsv`  stage 1 (seed): candidate window pairs
 //! - `PREFIX.sd.blocks.tsv`      stage 2 (chain): SD blocks
@@ -29,7 +29,7 @@ use crate::sedef::{anchors, chain, decompose, fasta, refine, seed};
 pub const SCAN_VERSION: u32 = 3;
 
 /// The sandbox CLI's default parameters (`sedef_rs seed|chain|refine|decompose --help`), plus the output-neutral
-/// shard count of the seed stage's pair counting. Scan v2 (2026-10-25, LEDGER_O1 SDSCAN2): seeding windows every
+/// shard count of the seed stage's pair counting. Scan v2 (2026-10-25, LEDGER_FAMILIES SDSCAN2): seeding windows every
 /// `seed_stride` = half a window, and `max_postings` doubled with it (a k-mer of one copy now sits in two windows).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScanParams {

@@ -31,8 +31,8 @@ Planted molecules (one per stratum):
                    the molecule really does span both loci, so the contradiction argument does
                    not apply and it must NOT abstain.
   MOL_SHARED       ONE record inside x1:15000-15600, carrying P2 — the interval XFA copy2 and
-                   XFB copy2 BOTH claim => shared_locus: an O1 partition artifact (one locus in
-                   two families), not an O2 assignment error, so it must NOT abstain either.
+                   XFB copy2 BOTH claim => shared_locus: an families partition artifact (one locus in
+                   two families), not an copies assignment error, so it must NOT abstain either.
 
 Support reads: 8 primary reads per locus (>= PSV_MIN_ALLELE_READS=2 per allele and
 >= PSV_MIN_JUDGE_COV=4 judgeable coverage), and the `--families` contract requires every

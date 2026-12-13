@@ -1,4 +1,4 @@
-//! gw_family_catalog — the GENOME-WIDE multi-copy-gene-family catalog (interest I / O1).
+//! gw_family_catalog — the GENOME-WIDE multi-copy-gene-family catalog (interest I / families).
 //!
 //! DEFINITION: a family is a HOMOLOGY component — a γ-quasi-clique of the transcribed-homology graph E_r
 //! spanning ≥2 physically-distinct loci — enforced by `refine_families_exon_sum` (the shared E_r primary
@@ -64,7 +64,7 @@ struct Args {
     /// duplication call file) via `from_genome::windows_from_sd_bed` -- every interval on either side of
     /// every SD pair becomes a candidate window (annotation-free; no tile-size/overlap constant to invent,
     /// since the SD calls already mark genome-wide self-similarity). Mutually exclusive with
-    /// `--from-genome` and `--bam`. proposal #2, docs/o1_ledger.md §6j5.
+    /// `--from-genome` and `--bam`. proposal #2, docs/families_ledger.md §6j5.
     #[arg(long)]
     from_genome_sd: Option<String>,
     /// Genome FASTA (with a `.fai`).
@@ -82,7 +82,7 @@ struct Args {
     /// BAM-reading threads.
     #[arg(long, default_value_t = 4)]
     threads: usize,
-    /// DEPRECATED — build the O1 catalog from the READ-CONFLICT graph (E_c) instead of sequence homology.
+    /// DEPRECATED — build the families catalog from the READ-CONFLICT graph (E_c) instead of sequence homology.
     ///
     /// The name is misleading and is kept only to reproduce historical catalogs. This flag never was a
     /// "chromosome setting": the DEFAULT homology mode has no chromosome restriction either, and reports
@@ -91,8 +91,8 @@ struct Args {
     ///
     /// Two reasons not to use it. It loses on every measurement: 65.5% against homology's 81.8% overall,
     /// and 14% against 57% on DISPERSED paralogs — the very case the name promises — where it fails
-    /// silently. And it makes E_c participate in O1, so "a family is E_r, and O1 is independent of O2" is
-    /// false of this mode alone. E_c remains correct and necessary for O2 (copy assignment); that path is
+    /// silently. And it makes E_c participate in families, so "a family is E_r, and families is independent of copies" is
+    /// false of this mode alone. E_c remains correct and necessary for copies (copy assignment); that path is
     /// untouched by this flag.
     #[arg(long, default_value_t = false)]
     cross_chrom: bool,
@@ -111,7 +111,7 @@ struct Args {
     /// pre-2026-08-09 default catalog. At shipped defaults it is a measured no-op (0/50 files change on
     /// the 25-region panel); under `--homology-genomic-span` it is not (7f/28c on vs 6f/29c off).
     ///
-    /// ⚠ **REJECTED on the O1 homology catalog since 2026-08-20** — that path has ONE object and refine
+    /// ⚠ **REJECTED on the families homology catalog since 2026-08-20** — that path has ONE object and refine
     /// is not it. Meaningful only on `--window-catalog` / `--cross-chrom`, where it is already the
     /// default (so this flag is a no-op there too, and `--no-refine` is the lever).
     #[arg(long, default_value_t = false)]
@@ -159,7 +159,7 @@ struct Args {
     /// an output, not an input. This is now the default, so passing this flag is a no-op.
     #[arg(long, default_value_t = false)]
     homology_primary: bool,
-    /// Build the O1 catalog from the read-conflict graph restricted to a `--win`-bounded window on ONE
+    /// Build the families catalog from the read-conflict graph restricted to a `--win`-bounded window on ONE
     /// chromosome (the historical pre-2026-07 default). Superseded by the homology mode; kept addressable
     /// so the old behaviour can still be reproduced.
     #[arg(long, default_value_t = false)]
@@ -611,12 +611,12 @@ fn emit_catalog(
 /// without, refine having split two recovered MAGEA copies into a spurious 2-copy family and dropped
 /// GSTM4 from the GSTM family.
 ///
-/// ⭐ **2026-08-20: refine can no longer be opted INTO on the O1 path — there is ONE default path.**
+/// ⭐ **2026-08-20: refine can no longer be opted INTO on the families path — there is ONE default path.**
 /// It was opt-in from 2026-08-09 so the pre-fix catalog stayed reproducible. That option is what let the
 /// shipped 494-family catalog be built with `refine(γ-QC(E_r))` while the default moved to `γ-QC(E_r)`,
-/// and for the discrepancy to go unnoticed for six weeks (`docs/o1_catalog_provenance.md`). A flag that
+/// and for the discrepancy to go unnoticed for six weeks (`docs/families_catalog_provenance.md`). A flag that
 /// changes what the catalog *is* is not a convenience, it is a provenance hazard: the emitted object
-/// must not depend on an invocation detail. Passing `--refine` on the O1 path is now an ERROR that says
+/// must not depend on an invocation detail. Passing `--refine` on the families path is now an ERROR that says
 /// so, rather than silently producing a non-definitional object.
 ///
 /// Refine keeps its real home: the legacy conflict catalogs, where it was written to run and where it
@@ -637,13 +637,13 @@ fn repeat_gate_on() -> Result<bool> {
     Ok(env_num::<u32>("RUSTLE_ER_REPEAT_GATE", 0)? > 0)
 }
 
-fn refine_enabled(o1_homology: bool, no_refine_flag: bool) -> bool {
+fn refine_enabled(families_homology: bool, no_refine_flag: bool) -> bool {
     if no_refine_flag {
         return false;
     }
-    // The O1 homology catalog emits γ-quasi-clique(E_r) and nothing else. Refine is for the legacy
+    // The families homology catalog emits γ-quasi-clique(E_r) and nothing else. Refine is for the legacy
     // conflict catalogs only — there is no argument that turns it on here.
-    !o1_homology
+    !families_homology
 }
 
 fn main() -> Result<()> {
@@ -655,10 +655,10 @@ fn main() -> Result<()> {
         .num_threads(args.threads.max(1))
         .build_global()
         .ok();
-    // O1 mode. Homology (E_r) is THE mode and the default; the two conflict-graph catalogs are legacy and
+    // families mode. Homology (E_r) is THE mode and the default; the two conflict-graph catalogs are legacy and
     // must now be asked for by name. Derived once here rather than read off `args.homology_primary`, which
     // is a no-op compatibility flag and would be true even when a legacy catalog was requested.
-    let o1_homology = !args.cross_chrom && !args.window_catalog;
+    let families_homology = !args.cross_chrom && !args.window_catalog;
     if args.cross_chrom && args.window_catalog {
         anyhow::bail!(
             "--cross-chrom and --window-catalog select different legacy catalogs; pass at most one"
@@ -666,19 +666,19 @@ fn main() -> Result<()> {
     }
     // ONE DEFAULT PATH (2026-08-20). Refine re-clusters by CONNECTED COMPONENTS over its own substrates,
     // which is not the γ-quasi-clique(E_r) object the definition names, so it cannot be requested on the
-    // O1 catalog at all. Erroring beats ignoring: a silently-ignored flag is how the shipped catalog's
+    // families catalog at all. Erroring beats ignoring: a silently-ignored flag is how the shipped catalog's
     // provenance was lost in the first place.
-    if o1_homology && (args.refine || args.refine_introns) {
+    if families_homology && (args.refine || args.refine_introns) {
         anyhow::bail!(
-            "--refine/--refine-introns cannot be used with the O1 homology catalog: refine clusters by \
+            "--refine/--refine-introns cannot be used with the families homology catalog: refine clusters by \
              connected components over its own substrates, which is NOT the γ-quasi-clique(E_r) object \
-             docs/seeded_family_definition.md §1 defines. The O1 catalog has ONE path and emits ONE \
+             docs/seeded_family_definition.md §1 defines. The families catalog has ONE path and emits ONE \
              object. Refine remains available on the legacy conflict catalogs (--window-catalog / \
-             --cross-chrom), where it is on by default. See docs/o1_catalog_provenance.md for why the \
+             --cross-chrom), where it is on by default. See docs/families_catalog_provenance.md for why the \
              opt-in was removed."
         );
     }
-    if args.joint_dna_rna && !o1_homology {
+    if args.joint_dna_rna && !families_homology {
         anyhow::bail!(
             "--joint-dna-rna is a certificate for the default RNA homology catalog; it is not defined for legacy read-conflict catalogs"
         );
@@ -702,7 +702,7 @@ fn main() -> Result<()> {
         anyhow::bail!("--max-pieces / --budget-s / --piece-records / --piece shape a --piecewise run; pass --piecewise");
     }
     if args.piecewise
-        && (!o1_homology
+        && (!families_homology
             || args.from_genome.is_some()
             || args.from_genome_sd.is_some()
             || args.single_copy_baseline
@@ -715,12 +715,12 @@ fn main() -> Result<()> {
     }
     if args.cross_chrom {
         eprintln!(
-            "[gw-catalog] WARNING: --cross-chrom builds O1 from the READ-CONFLICT graph (E_c), not sequence\n\
+            "[gw-catalog] WARNING: --cross-chrom builds families from the READ-CONFLICT graph (E_c), not sequence\n\
              [gw-catalog]          homology. It is retained only to reproduce historical catalogs.\n\
              [gw-catalog]          * it is NOT what makes families cross-chromosome — the default homology\n\
              [gw-catalog]            mode has no chromosome restriction either, and finds dispersed families\n\
              [gw-catalog]            BETTER (57% vs 14% on dispersed paralogs; 81.8% vs 65.5% overall);\n\
-             [gw-catalog]          * it makes E_c participate in O1, so O1 is no longer independent of O2.\n\
+             [gw-catalog]          * it makes E_c participate in families, so families is no longer independent of copies.\n\
              [gw-catalog]          Drop the flag to use the homology (E_r) catalog."
         );
     }
@@ -732,7 +732,7 @@ fn main() -> Result<()> {
     }
     let project_all = (args.project_all_families
         || std::env::var("RUSTLE_PROJECT_ALL_FAMILIES").ok().as_deref() == Some("1"))
-        && o1_homology;
+        && families_homology;
     let mut cfg = DenovoConfig::from_env();
     cfg.complete_poa_core = args.complete_core;
     cfg.collapse_enumerate = args.collapse_enumerate || cfg.collapse_enumerate;
@@ -884,7 +884,7 @@ fn main() -> Result<()> {
     refine_params.homology_genomic_span = args.homology_genomic_span;
     if args.homology_genomic_span {
         refine_params.intron_fasta = Some(args.fasta.clone());
-        if !o1_homology {
+        if !families_homology {
             eprintln!("[gw-catalog] note: --homology-genomic-span affects the E_r edge, which drives family membership only in the (default) homology catalog — it is inert for the legacy conflict catalogs");
         }
     }
@@ -919,7 +919,7 @@ fn main() -> Result<()> {
         Vec<rustle::collapse_enumerate::CollapsedFamily>,
         Vec<rustle::collapse_enumerate::ExpressedCollapsedFamily>,
         Vec<rustle::collapse_enumerate::ExpressedCollapsedFamily>,
-    ) = if o1_homology && args.piecewise {
+    ) = if families_homology && args.piecewise {
         let budget = PieceBudget {
             max_pieces: args.max_pieces,
             budget_s: args.budget_s,
@@ -952,7 +952,7 @@ fn main() -> Result<()> {
                 std::process::exit(PIECES_PENDING_EXIT);
             }
         }
-    } else if o1_homology {
+    } else if families_homology {
         resumable(detect_homology_catalog_genome_wide(
             bam,
             &args.fasta,
@@ -1003,7 +1003,7 @@ fn main() -> Result<()> {
     // large-gene mis-chain FPs that this stage removes. OPT-IN (`--refine`) on the default HOMOLOGY catalog:
     // there the definition is already γ-quasi-clique(E_r), and refine would append a second, undocumented
     // clustering stage over a different edge set. See `refine_enabled` for the measurements.
-    let refine = refine_enabled(o1_homology, args.no_refine);
+    let refine = refine_enabled(families_homology, args.no_refine);
     // The λ certificate describes the γ-quasi-clique(E_r) families. `--refine` re-clusters them over a
     // DIFFERENT edge set, so the pre-refine certificates would no longer describe the emitted rows and
     // are never carried across — a wrong λ is worse than an absent one. Since 2026-08-19 they are
@@ -1160,7 +1160,7 @@ fn main() -> Result<()> {
     // cov>=0.70), while cov>=0.90 is too strict and drops divergent full-length copies (GSTM 4 vs 19
     // truth); cov>=0.80 is the sweet spot (verified: GSTM 20 vs 19, RABL2 6 vs 5, GWFAM18 12 vs 11,
     // GWFAM21 22 vs 22).
-    let enumerate = (args.enumerate_copies || args.min_identity == Some(0.98)) && o1_homology;
+    let enumerate = (args.enumerate_copies || args.min_identity == Some(0.98)) && families_homology;
     if enumerate {
         use std::collections::HashMap;
         let consensuses: Vec<(String, Vec<u8>)> = fams
@@ -1388,14 +1388,14 @@ mod tests {
     // spurious family and dropped GSTM4.
 
     #[test]
-    fn the_o1_catalog_has_exactly_one_path() {
-        // ⭐ 2026-08-20. The O1 homology catalog emits γ-QC(E_r) and NOTHING else. There is no argument
+    fn the_families_catalog_has_exactly_one_path() {
+        // ⭐ 2026-08-20. The families homology catalog emits γ-QC(E_r) and NOTHING else. There is no argument
         // that turns refine on here — the opt-in was removed because it is what let the shipped
         // 494-family catalog be built with a different object than the default produced, unnoticed for
-        // six weeks (docs/o1_catalog_provenance.md). `--refine` on this path is rejected in main().
+        // six weeks (docs/families_catalog_provenance.md). `--refine` on this path is rejected in main().
         assert!(
             !refine_enabled(true, false),
-            "default O1 run must be γ-QC(E_r) alone"
+            "default families run must be γ-QC(E_r) alone"
         );
         assert!(
             !refine_enabled(true, true),
@@ -1407,7 +1407,7 @@ mod tests {
     fn refine_stays_on_by_default_on_the_conflict_catalogs() {
         // --window-catalog / --cross-chrom: refine is the documented FP filter for the raw conflict
         // graph (repeat-bridge + large-gene mis-chain), and is what it was written for. Removing the
-        // O1 opt-in must not disturb its real home.
+        // families opt-in must not disturb its real home.
         assert!(refine_enabled(false, false));
     }
 

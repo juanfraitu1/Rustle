@@ -1,5 +1,5 @@
-//! `candidate_copies` — O3 candidate copies from each family's read net (spec `docs/superpowers/specs/2026-10-02-o3-candidates-design.md`
-//! §5; plan `docs/superpowers/plans/2026-10-02-o3-candidates.md` task 8): the reads of a family -> clusters at delta -> one consensus per
+//! `candidate_copies` — missing candidate copies from each family's read net (spec `docs/superpowers/specs/2026-10-02-missing-candidates-design.md`
+//! §5; plan `docs/superpowers/plans/2026-10-02-missing-candidates.md` task 8): the reads of a family -> clusters at delta -> one consensus per
 //! cluster -> one refinement pass -> the significance merge -> flag / link against the genome -> components of the new-copy clusters
 //! (candidate copies), each represented by the exon union of its clusters. The algorithm is `rustle::candidate_copies::detect`; this file is
 //! the glue: arguments, the two BAM passes, the batched minimap2 calls, the per-family loop, the outputs and the stage cache.
@@ -11,13 +11,13 @@
 //! ones are counted in `families.tsv`, not listed), `contigs.fa` and `nets.fa` (the whole net of each family with a flagged candidate, each
 //! read once: R9); `families.tsv` (one row per family, ruling R8); `reads.tsv` (read -> cluster, spec §4, for the clusters of `clusters.tsv`
 //! only) and `clusters.fa` (the consensus of every cluster in `clusters.tsv`; with `reads.tsv` the input of Amendment 12's A12-2 measure).
-//! Phase 4 (2026-10-14, `docs/superpowers/specs/2026-10-14-o3-structure-projection-design.md`): `structure.tsv` and `contigs.gtf`, the exon
+//! Phase 4 (2026-10-14, `docs/superpowers/specs/2026-10-14-missing-structure-projection-design.md`): `structure.tsv` and `contigs.gtf`, the exon
 //! structure of every flagged candidate projected from its union's genome alignment (`rustle::candidates::structure`).
 //! `--all-clusters PATH` (2026-11-03, register 1515, `docs/PREREG_isocon_only_2026-11-03.md`): every consensus of every family after
 //! phase 1 (clusters -> refinement -> significance merge), BEFORE the genome fates drop the in-reference ones: `>family:cK n_reads=N`.
 //! An extra product like `--net-reads`; a run that asks for it never replays from the cache (the cache entry has no such file).
-//! `--net-reads PATH` (2026-10-24, plan `docs/superpowers/plans/2026-10-24-o3port-rust.md` task 9): every read of every family's net
-//! (`write_net_reads`), the table `accept_o3_candidates.py nets` writes as `net_reads.tsv` with `role` NA (truth labels stay in the harness).
+//! `--net-reads PATH` (2026-10-24, plan `docs/superpowers/plans/2026-10-24-missing_port-rust.md` task 9): every read of every family's net
+//! (`write_net_reads`), the table `accept_missing_candidates.py nets` writes as `net_reads.tsv` with `role` NA (truth labels stay in the harness).
 //! Temporary files live in `<out>.tmp/` and are removed on success.
 //!
 //! Environment: `RUSTLE_MINIMAP2` (the minimap2 binary, default `minimap2`), `RUSTLE_CACHE_DIR` (run_cache: the whole result is one `cand`
@@ -525,11 +525,11 @@ fn run(raw: &[String]) -> Result<()> {
         counts.push(fc);
     }
 
-    // phase 4 (spec 2026-10-14-o3-structure-projection): the exon structure of every flagged candidate, from its union's genome alignment
+    // phase 4 (spec 2026-10-14-missing-structure-projection): the exon structure of every flagged candidate, from its union's genome alignment
     let structures = project_structures(&cands, &families, &args, &tmp.join("structure"), &mm)?;
     let t_structure = t0.elapsed().as_secs_f64();
 
-    // the nets of the families with a flagged candidate, whole (before the cap: the patch realignment and O2 need every read), each read once
+    // the nets of the families with a flagged candidate, whole (before the cap: the patch realignment and copies need every read), each read once
     // (R9: the first family in --copies order keeps a read two nets share)
     let mut written: DetHashSet<&str> = DetHashSet::default();
     let nets_for_patch: Vec<(String, Vec<(String, Vec<u8>)>)> = flagged_families
@@ -727,7 +727,7 @@ struct Nets {
     joined: DetHashMap<String, AttribClass>,
 }
 
-/// `name_key` of `accept_o3_candidates.py` (`name_order` of `o3_candidates.rs`): the text before the trailing digits, the number (digit
+/// `name_key` of `accept_missing_candidates.py` (`name_order` of `missing_candidates.rs`): the text before the trailing digits, the number (digit
 /// count, digits without leading zeros), the whole name.
 fn name_key(s: &str) -> (&str, usize, &str, &str) {
     let stem = s.trim_end_matches(|c: char| c.is_ascii_digit());
@@ -735,7 +735,7 @@ fn name_key(s: &str) -> (&str, usize, &str, &str) {
     (stem, digits.len(), digits, s)
 }
 
-/// The `--net-reads` table, as `accept_o3_candidates.py nets` writes `net_reads.tsv`: `family read used role via class in_reads_tsv`, the
+/// The `--net-reads` table, as `accept_missing_candidates.py nets` writes `net_reads.tsv`: `family read used role via class in_reads_tsv`, the
 /// families in `name_key` order, each net's reads in sorted order; `used` = under the `--max-reads` cap (`sample_net`), `role` NA, `via` A
 /// (pass A) or B (attributed in pass B) with `class` pass_A / unmapped / poorly_placed, `in_reads_tsv` = the read is in a cluster of
 /// `reads.tsv` of its family (`in_reads_tsv` holds those (family, read) pairs).
@@ -1763,8 +1763,8 @@ fn union_hit(member: &[u8], union: &[u8], dir: &Path, mm: &Mm2) -> Result<Option
 /// when its union has no genome record.
 type Structure = Option<(st::Outer, Vec<(usize, st::Kind)>)>;
 
-/// Phase 4 (spec `docs/superpowers/specs/2026-10-14-o3-structure-projection-design.md` §3, prereg
-/// `docs/archive/2026-11/LEDGER_O3.md:2173 (PREREG_o3_structure_projection_2026-10-14.md)`): every flagged candidate's union against the genome (`MM2_GENOME`, one call), the
+/// Phase 4 (spec `docs/superpowers/specs/2026-10-14-missing-structure-projection-design.md` §3, prereg
+/// `docs/archive/2026-11/LEDGER_MISSING.md:2173 (PREREG_missing_structure_projection_2026-10-14.md)`): every flagged candidate's union against the genome (`MM2_GENOME`, one call), the
 /// outer pass per candidate, every candidate's segments re-aligned in one more call, then `finish`. In `cands` order, one entry per flagged
 /// candidate. The family's copies are its own rows of `--copies` (partner and candidate rows are no copy of it).
 fn project_structures(
@@ -2043,7 +2043,7 @@ mod tests {
 
     #[test]
     fn name_key_orders_like_the_python_harness() {
-        // sorted(["F10", "F2", "F02", "G1", "F", "F1x"], key=name_key) in accept_o3_candidates.py
+        // sorted(["F10", "F2", "F02", "G1", "F", "F1x"], key=name_key) in accept_missing_candidates.py
         let mut v = ["F10", "F2", "F02", "G1", "F", "F1x"];
         v.sort_by(|a, b| name_key(a).cmp(&name_key(b)));
         assert_eq!(v, ["F", "F02", "F2", "F10", "F1x", "G1"]);

@@ -1,4 +1,4 @@
-//! Clustering (o3port.py `label_propagation`, `correlation_clustering`, `correct_patterns`, `cluster_pile`, `haplotype`,
+//! Clustering (missing_port.py `label_propagation`, `correlation_clustering`, `correct_patterns`, `cluster_pile`, `haplotype`,
 //! `conflicting_set`, `absorb`).
 
 use super::stats::{compatible, counter, informative, most_common, patterns};

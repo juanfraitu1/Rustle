@@ -134,7 +134,7 @@ path = "src/annot_utils.rs"
 name = "graph_compare"
 path = "src/graph_compare.rs"
 
-[[bin]] # Rust versions of the BAM passes of stage o2: tools/tie_table.py (register 2361)
+[[bin]] # Rust versions of the BAM passes of stage copies: tools/tie_table.py (register 2361)
 name = "bam_tables"
 path = "src/bam_tables.rs"
 

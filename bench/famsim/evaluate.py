@@ -6,11 +6,11 @@ in (copies never overlap here, so interval = exon attribution).
 
 Objectives
   alignment  what minimap2 did with the reads (reported, not judged)
-  o1_loci    assembled loci vs copies: found / split / merged / missed; junction P/R of the best transcript; exact chain
-  o1_family  de novo (run.fam.clusters.tsv) and guided (guided.clusters.tsv) families: pairwise S/P/F, bipartite F,
+  families_loci    assembled loci vs copies: found / split / merged / missed; junction P/R of the best transcript; exact chain
+  families_family  de novo (run.fam.clusters.tsv) and guided (guided.clusters.tsv) families: pairwise S/P/F, bipartite F,
              family_intact, guided_minus_denovo
-  o2         run.assign.assignments.tsv: correct / wrong / abstain per read, tied vs unique, per copy
-  o3         run.flag.missing_copy.tsv: verdict at the locus that absorbed each reference-absent copy's reads
+  copies         run.assign.assignments.tsv: correct / wrong / abstain per read, tied vs unique, per copy
+  missing         run.flag.missing_copy.tsv: verdict at the locus that absorbed each reference-absent copy's reads
 """
 import collections
 import os
@@ -130,7 +130,7 @@ def alignment_report(out_dir, planted, truth, S):
     return per
 
 
-# ---------------------------------------------------------------- O1 loci
+# ---------------------------------------------------------------- families loci
 def gtf_loci(path):
     """{gene_id: {"contig", "strand", "exons": {(s0,e1)}, "transcripts": {tid: [(s0,e1)]}, "reads": {tid: n}}}"""
     loci = {}
@@ -181,7 +181,7 @@ def match_loci(loci, planted):
     return c2l, l2c, ovl
 
 
-def o1_loci(out_dir, planted, S):
+def families_loci(out_dir, planted, S):
     gtf = os.path.join(out_dir, "run.gtf")
     if not os.path.exists(gtf):
         return None
@@ -207,15 +207,15 @@ def o1_loci(out_dir, planted, S):
             else:
                 st = "found"
         status[p.id] = st
-        S.add("o1_loci", "status", p.id, st)
-        S.add("o1_loci", "n_loci_touching", p.id, len(touching))
+        S.add("families_loci", "status", p.id, st)
+        S.add("families_loci", "n_loci_touching", p.id, len(touching))
         if l is not None:
             L = loci[l]
-            S.add("o1_loci", "locus", p.id, l)
-            S.add("o1_loci", "transcripts", p.id, len(L["transcripts"]))
+            S.add("families_loci", "locus", p.id, l)
+            S.add("families_loci", "transcripts", p.id, len(L["transcripts"]))
             lex = sum(e - s for s, e in merge(sorted(L["exons"])))
-            S.add("o1_loci", "exonic_recall", p.id, ovl[(p.id, l)] / exbp if exbp else 0.0, "shared exonic bp / copy's DNA exonic bp")
-            S.add("o1_loci", "exonic_precision", p.id, ovl[(p.id, l)] / lex if lex else 0.0, "shared exonic bp / locus exonic bp")
+            S.add("families_loci", "exonic_recall", p.id, ovl[(p.id, l)] / exbp if exbp else 0.0, "shared exonic bp / copy's DNA exonic bp")
+            S.add("families_loci", "exonic_precision", p.id, ovl[(p.id, l)] / lex if lex else 0.0, "shared exonic bp / locus exonic bp")
             truth_j = p.junctions()
             best = None
             for tid, ex in L["transcripts"].items():
@@ -226,15 +226,15 @@ def o1_loci(out_dir, planted, S):
                 f = 2 * pr * rc_ / (pr + rc_) if pr + rc_ else 0.0
                 if best is None or (f, tp) > (best[0], best[1]):
                     best = (f, tp, pr, rc_, j == truth_j, tid)
-            S.add("o1_loci", "junction_precision", p.id, best[2]); S.add("o1_loci", "junction_recall", p.id, best[3])
-            S.add("o1_loci", "exact_chain", p.id, int(best[4]), best[5])
+            S.add("families_loci", "junction_precision", p.id, best[2]); S.add("families_loci", "junction_recall", p.id, best[3])
+            S.add("families_loci", "exact_chain", p.id, int(best[4]), best[5])
     n_exp = sum(1 for p in planted if p.in_reference and p.expression != 0)
-    S.add("o1_loci", "found_frac", "ALL", sum(1 for s in status.values() if s == "found") / n_exp if n_exp else 0.0)
-    S.add("o1_loci", "n_loci", "ALL", len(loci))
+    S.add("families_loci", "found_frac", "ALL", sum(1 for s in status.values() if s == "found") / n_exp if n_exp else 0.0)
+    S.add("families_loci", "n_loci", "ALL", len(loci))
     return c2l, l2c, loci
 
 
-# ---------------------------------------------------------------- O1 families
+# ---------------------------------------------------------------- families families
 def read_clusters(path):
     """[(cluster_id, chrom, start1, end1)] from mcl_families clusters.tsv."""
     out = []
@@ -246,7 +246,7 @@ def read_clusters(path):
     return out
 
 
-def o1_family(out_dir, planted, S, mode, c2l=None, loci=None):
+def families_family(out_dir, planted, S, mode, c2l=None, loci=None):
     path = os.path.join(out_dir, "run.fam.clusters.tsv" if mode == "denovo" else "guided.clusters.tsv")
     if not os.path.exists(path):
         return None
@@ -263,20 +263,20 @@ def o1_family(out_dir, planted, S, mode, c2l=None, loci=None):
             if o > 0 and (best is None or o > best[1]):
                 best = (p, o)
         if best is None:
-            S.add(f"o1_family_{mode}", "member_unmatched", f"{chrom}:{s}-{e}", cid, "a cluster member overlapping no planted copy")
+            S.add(f"families_family_{mode}", "member_unmatched", f"{chrom}:{s}-{e}", cid, "a cluster member overlapping no planted copy")
             continue
         p = best[0]
         if p.id in label and label[p.id] != cid:
-            S.add(f"o1_family_{mode}", "copy_in_two_clusters", p.id, f"{label[p.id]},{cid}")
+            S.add(f"families_family_{mode}", "copy_in_two_clusters", p.id, f"{label[p.id]},{cid}")
         label[p.id] = cid
     pred = [label.get(p.id, f"single:{p.id}") for p in uni]
     true = [p.family for p in uni]
     for p in uni:
-        S.add(f"o1_family_{mode}", "cluster", p.id, label.get(p.id, "singleton"))
+        S.add(f"families_family_{mode}", "cluster", p.id, label.get(p.id, "singleton"))
     sens, prec = pairwise(pred, true)
     f = 2 * sens * prec / (sens + prec) if sens == sens and prec == prec and sens + prec else 0.0
-    S.add(f"o1_family_{mode}", "pair_sensitivity", "ALL", sens); S.add(f"o1_family_{mode}", "pair_precision", "ALL", prec)
-    S.add(f"o1_family_{mode}", "pair_F", "ALL", f)
+    S.add(f"families_family_{mode}", "pair_sensitivity", "ALL", sens); S.add(f"families_family_{mode}", "pair_precision", "ALL", prec)
+    S.add(f"families_family_{mode}", "pair_F", "ALL", f)
     truth_fams = collections.defaultdict(list); pred_fams = collections.defaultdict(list)
     for p, t, pr in zip(uni, true, pred):
         truth_fams[t].append(p.id)
@@ -286,18 +286,18 @@ def o1_family(out_dir, planted, S, mode, c2l=None, loci=None):
     bp = bipartite_families(tf, dict(pred_fams)) if tf else None
     if bp:
         for k, v in bp.items():
-            S.add(f"o1_family_{mode}", "bipartite_F", k, v["f"], f"sens {v['sens']} prec {v['prec']} cluster {v['cluster']}")
+            S.add(f"families_family_{mode}", "bipartite_F", k, v["f"], f"sens {v['sens']} prec {v['prec']} cluster {v['cluster']}")
     a_copies = [p for p in uni if p.family == "A"]
     cl = {label.get(p.id) for p in a_copies}
     intact = len(a_copies) >= 2 and len(cl) == 1 and None not in cl and all(label.get(d.id) not in cl for d in uni if d.kind == "decoy")
-    S.add(f"o1_family_{mode}", "family_intact", "ALL", "n/a" if len(a_copies) < 2 else int(intact),
+    S.add(f"families_family_{mode}", "family_intact", "ALL", "n/a" if len(a_copies) < 2 else int(intact),
           f"{len(a_copies)} copies of A in {len(cl)} cluster(s)" + ("" if len(a_copies) >= 2 else " (fewer than 2 scoreable copies in this mode)"))
-    S.add(f"o1_family_{mode}", "n_clusters", "ALL", len({m[0] for m in members}))
+    S.add(f"families_family_{mode}", "n_clusters", "ALL", len({m[0] for m in members}))
     return f
 
 
-# ---------------------------------------------------------------- O2
-def o2(out_dir, planted, truth, placement, S):
+# ---------------------------------------------------------------- copies
+def copies(out_dir, planted, truth, placement, S):
     path = os.path.join(out_dir, "run.assign.assignments.tsv")
     if not os.path.exists(path):
         return None
@@ -368,21 +368,21 @@ def o2(out_dir, planted, truth, placement, S):
             continue
         c = per[p.id]
         for k in sorted(c):
-            S.add("o2", k, p.id, c[k] / n); tot[k] += c[k]
+            S.add("copies", k, p.id, c[k] / n); tot[k] += c[k]
         tot["n"] += n
     n = tot["n"] or 1
     for k in ("tied_correct", "tied_wrong", "tied_abstain", "tied_absent_assigned", "unique_placed_correct", "unique_placed_wrong",
               "unique_placed_absent", "unique_correct", "unique_wrong"):
-        S.add("o2", k, "ALL", tot[k] / n)
-    S.add("o2", "tied_frac", "ALL", sum(v for k, v in tot.items() if k.startswith("tied_")) / n)
+        S.add("copies", k, "ALL", tot[k] / n)
+    S.add("copies", "tied_frac", "ALL", sum(v for k, v in tot.items() if k.startswith("tied_")) / n)
     ass = sum(v for k, v in tot.items() if k.endswith("_correct") or k.endswith("_wrong") or k.endswith("_absent_assigned"))
     wrong = sum(v for k, v in tot.items() if k.endswith("_wrong") or k.endswith("_absent_assigned"))
-    S.add("o2", "wrong_among_assigned", "ALL", wrong / ass if ass else 0.0, "assigned = certificate assignments + unique placements")
+    S.add("copies", "wrong_among_assigned", "ALL", wrong / ass if ass else 0.0, "assigned = certificate assignments + unique placements")
     return tot
 
 
-# ---------------------------------------------------------------- O3
-def o3(out_dir, planted, placement, S):
+# ---------------------------------------------------------------- missing
+def missing(out_dir, planted, placement, S):
     path = os.path.join(out_dir, "run.flag.missing_copy.tsv")
     if not os.path.exists(path):
         return None
@@ -403,23 +403,23 @@ def o3(out_dir, planted, placement, S):
             if f[0] != "read" and f[1] == p.id and f[2].startswith("absorbed_by:"):
                 absorb[f[2].split(":")[1]] += 1
         hosts[p.id] = absorb.most_common(1)[0][0] if absorb else None
-        S.add("o3", "absorbing_copy", p.id, hosts[p.id] or "none")
+        S.add("missing", "absorbing_copy", p.id, hosts[p.id] or "none")
     for p in planted:
         if p.expression == 0:
             continue
         target = byid[hosts[p.id]] if (not p.in_reference and hosts.get(p.id)) else (p if p.in_reference else None)
         if target is None:
-            S.add("o3", "verdict", p.id, "no_host"); continue
+            S.add("missing", "verdict", p.id, "no_host"); continue
         expect_flag = (not p.in_reference) or (p.id in hosts.values())
         hit = [f for f in flags if f["chrom"] == target.contig and _ov(int(f["start"]), int(f["end"]), target.pos, target.end) > 0]
         v = hit[0]["verdict"] if hit else "not_flagged"
-        S.add("o3", "verdict", p.id, v, f"at {target.id}'s locus; expected {'reference_absent_candidate' if expect_flag else 'not_flagged'}"
+        S.add("missing", "verdict", p.id, v, f"at {target.id}'s locus; expected {'reference_absent_candidate' if expect_flag else 'not_flagged'}"
               + (" (hosts an absent copy's reads)" if p.in_reference and expect_flag else ""))
-        S.add("o3", "flag_correct", p.id, int((v == "reference_absent_candidate") == expect_flag))
+        S.add("missing", "flag_correct", p.id, int((v == "reference_absent_candidate") == expect_flag))
         if hit:
             for k in ("class", "m", "delta", "n_psv", "shared_frac", "conf_truth_identity", "conf_truth"):
                 if k in hit[0]:
-                    S.add("o3", k, p.id, hit[0][k])
+                    S.add("missing", k, p.id, hit[0][k])
     return flags
 
 
@@ -429,15 +429,15 @@ def run(out_dir, log=print):
     truth = load_truth(out_dir)
     S = Score(man["spec"].get("name", os.path.basename(out_dir.rstrip("/"))))
     placement = alignment_report(out_dir, planted, truth, S) if os.path.exists(os.path.join(out_dir, "reads.bam")) else None
-    res = o1_loci(out_dir, planted, S)
+    res = families_loci(out_dir, planted, S)
     c2l, loci = (res[0], res[2]) if res else (None, None)
-    fd = o1_family(out_dir, planted, S, "denovo", c2l, loci)
-    fg = o1_family(out_dir, planted, S, "guided")
+    fd = families_family(out_dir, planted, S, "denovo", c2l, loci)
+    fg = families_family(out_dir, planted, S, "guided")
     if fd is not None and fg is not None:
-        S.add("o1_family", "guided_minus_denovo_F", "ALL", fg - fd)
+        S.add("families_family", "guided_minus_denovo_F", "ALL", fg - fd)
     if placement is not None:
-        o2(out_dir, planted, truth, placement, S)
-        o3(out_dir, planted, placement, S)
+        copies(out_dir, planted, truth, placement, S)
+        missing(out_dir, planted, placement, S)
     S.write(os.path.join(out_dir, "score.tsv"))
     write_summary(out_dir, planted, S)
     log(f"score: {len(S.rows)} rows -> score.tsv, summary.md")
@@ -447,11 +447,11 @@ def run(out_dir, log=print):
 def headline(S):
     """The ladder's one-row view of a scenario."""
     return {
-        "denovo_intact": S.get("o1_family_denovo", "family_intact"), "guided_intact": S.get("o1_family_guided", "family_intact"),
-        "denovo_F": S.get("o1_family_denovo", "pair_F"), "guided_F": S.get("o1_family_guided", "pair_F"),
-        "loci_found": S.get("o1_loci", "found_frac"),
-        "o2_wrong": S.get("o2", "wrong_among_assigned"), "o2_tied_correct": S.get("o2", "tied_correct"), "o2_tied_abstain": S.get("o2", "tied_abstain"),
-        "o3": ";".join(r[4] for r in S.rows if r[1] == "o3" and r[2] == "verdict") or "",
+        "denovo_intact": S.get("families_family_denovo", "family_intact"), "guided_intact": S.get("families_family_guided", "family_intact"),
+        "denovo_F": S.get("families_family_denovo", "pair_F"), "guided_F": S.get("families_family_guided", "pair_F"),
+        "loci_found": S.get("families_loci", "found_frac"),
+        "copies_wrong": S.get("copies", "wrong_among_assigned"), "copies_tied_correct": S.get("copies", "tied_correct"), "copies_tied_abstain": S.get("copies", "tied_abstain"),
+        "missing": ";".join(r[4] for r in S.rows if r[1] == "missing" and r[2] == "verdict") or "",
     }
 
 

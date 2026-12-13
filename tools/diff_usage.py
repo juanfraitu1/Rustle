@@ -137,7 +137,7 @@ def main(argv=None):
             fam = [a.prefix + ".fam.loci.tsv"] if os.path.exists(a.prefix + ".fam.loci.tsv") else []     # as the haplotypes stage calls it
             for s in cond[A] + cond[B]:
                 if not os.path.exists(hp(s) + ".hap.usage.tsv"):     # shortcut: reused by name alone, as the junction dumps
-                    run(f"{HERE}/../bench/o2_families/hap_phase.py", "report", gtf, bam[s], hp(s), a.threads, *fam, "--extra")
+                    run(f"{HERE}/../bench/copies_families/hap_phase.py", "report", gtf, bam[s], hp(s), a.threads, *fam, "--extra")
             run(f"{DTU}/graph_usage.py", "haptable", h + ".counts.tsv", "--gtf", gtf, *(f"{s}={hp(s)}" for s in cond[A] + cond[B]))
             if sum(1 for _ in open(h + ".counts.tsv")) < 2:       # no gene with two haplotypes matched in every library
                 print("no gene has two haplotypes matched in every library: no per-haplotype test for this contrast", flush=True); continue

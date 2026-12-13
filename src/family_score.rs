@@ -30,7 +30,7 @@
 //!
 //! OPT-IN OUTPUTS (the default output is unchanged): `--per-family OUT.tsv` writes one row per truth family (its
 //! matched cluster, sizes, recall / precision / F / Jaccard, its truth and recovered pairs, its members), with
-//! the same definitions as `figures/_o1_recovery.py::score_arm`; `--pairwise` prints a second line with the
+//! the same definitions as `figures/_families_recovery.py::score_arm`; `--pairwise` prints a second line with the
 //! pairwise counts over the truth universe (truth pairs, predicted pairs, true-positive pairs, and the pairwise
 //! sensitivity / precision / F, which unlike the bipartite precision do not depend on how ties are broken).
 //!

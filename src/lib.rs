@@ -1,7 +1,7 @@
 //! Rustle — multi-copy gene-family analysis over long-read RNA (great-ape pan-transcriptomics).
 //!
-//! The thesis lives in the family-analysis modules: O1 family definition, O2 copy assignment under
-//! MAPQ-0 ambiguity, O3 reference-absent / missing copies (detect and flag) — over `genome` plus two
+//! The project lives in the family-analysis modules: families family definition, copies copy assignment under
+//! MAPQ-0 ambiguity, missing reference-absent / missing copies (detect and flag) — over `genome` plus two
 //! small foundational modules (`types` for the deterministic hash aliases, `bam` for BAM opening and
 //! CIGAR exon blocks). Every binary imports only these.
 //!
@@ -21,7 +21,7 @@ pub mod types;
 
 pub mod family;
 
-/// Copy phasing (bench/o3_graph/o3port.py in Rust, 2026-10-24): reads of a family phased into haplotypes per copy, allele slots, copies the reference lacks, tied-read assignment.
+/// Copy phasing (bench/missing_graph/missing_port.py in Rust, 2026-10-24): reads of a family phased into haplotypes per copy, allele slots, copies the reference lacks, tied-read assignment.
 pub mod copy_phasing;
 
 /// Vendored sedef-rs (segmental duplications): `utilities sd-scan`, the driver's `sd` stage.

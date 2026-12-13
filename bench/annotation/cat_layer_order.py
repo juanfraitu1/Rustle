@@ -522,7 +522,7 @@ def cmd_expr_extra(a):
 
 
 # ------------------------------------------------------------------------------------------------ catalogs
-CAT_CATALOGS = {"c15_17_22": f"{W}/o1_falsemerge/lit/annot_gencode", "c16_19_20": f"{W}/o1_falsemerge/lit/aj_ho/gencode"}
+CAT_CATALOGS = {"c15_17_22": f"{W}/families_falsemerge/lit/annot_gencode", "c16_19_20": f"{W}/families_falsemerge/lit/aj_ho/gencode"}
 
 
 def cmd_catalogs(a):

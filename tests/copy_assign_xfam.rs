@@ -16,7 +16,7 @@
 //! * `MOL_READTHROUGH` — ONE record, `x1:3000` `600M4400N600M`, whose N-gap spans `XFA` copy1 to
 //!   `XFB` copy0. Disjoint copies, SAME record ⇒ `readthrough_span`.
 //! * `MOL_SHARED` — ONE record inside `x1:15000-15600`, the interval `XFA` copy2 and `XFB` copy2 BOTH
-//!   claim ⇒ `shared_locus` (an O1 partition artifact, shared with the 8 support reads at that locus).
+//!   claim ⇒ `shared_locus` (an families partition artifact, shared with the 8 support reads at that locus).
 //!
 //! Only the first abstains. The other two are reported and left assigned, on purpose.
 
@@ -41,7 +41,7 @@ fn run_mode(dir: &PathBuf, mode: Option<&str>) -> (Output, String) {
     let out_s = out.to_str().expect("utf-8 path").to_string();
     // The reconcile clauses are pinned on the WHOLE read population of the fixture (52 assigned / 2
     // ambiguous / 54 rows). Since 2026-09-09 copy_assign gates to AS-tied multimappers before the
-    // certificate (the advisor's definition of O2); `--no-as-tied-only` is the byte-identical escape and
+    // certificate (the reviewer's definition of copies); `--no-as-tied-only` is the byte-identical escape and
     // keeps these tests exercising what they were written to exercise. The gate itself is covered by
     // `as_tied_gate_keeps_only_exact_ties` below.
     let mut c = Command::new(env!("CARGO_BIN_EXE_copy_assign"));
@@ -162,8 +162,8 @@ fn abstain_demotes_only_the_two_record_contradiction() {
         assert_eq!(
             g("MOL_SHARED", fam),
             "assigned",
-            "two families claiming ONE overlapping interval is an O1 partition artifact, not an O2 \
-             assignment error; demoting it would charge that defect to O2's abstention rate \
+            "two families claiming ONE overlapping interval is an families partition artifact, not an copies \
+             assignment error; demoting it would charge that defect to copies's abstention rate \
              (MOL_SHARED in {fam})"
         );
     }

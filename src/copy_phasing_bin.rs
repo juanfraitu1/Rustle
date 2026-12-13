@@ -1,5 +1,5 @@
-//! copy_phasing — `bench/o3_graph/o3port.py run` in Rust, byte-identical products (plan
-//! docs/superpowers/plans/2026-10-24-o3port-rust.md; the algorithm is documented in `rustle::copy_phasing` and in the Python).
+//! copy_phasing — `bench/missing_graph/missing_port.py run` in Rust, byte-identical products (plan
+//! docs/superpowers/plans/2026-10-24-missing_port-rust.md; the algorithm is documented in `rustle::copy_phasing` and in the Python).
 //!
 //! usage: copy_phasing run --bam B --copies COPIES.tsv --genome G.fa --net net_reads.tsv --out PREFIX [--families F1,F2]
 //!        [--slot-order divergence|support] [--isocon PREFIX] [--clusterer cc|lp] [--coverage] [--semi] [--anchor] [--one-site]
@@ -89,7 +89,7 @@ fn parse_args(raw: &[String]) -> Result<Args> {
     }
     let need = |k: &str| kv.get(k).cloned().with_context(|| format!("copy_phasing: {k} is required\n{USAGE}"));
     if let Some(w) = kv.get("--tie-ms") {
-        // --tie-ms takes precedence over --tie-structure, as in o3port.py
+        // --tie-ms takes precedence over --tie-structure, as in missing_port.py
         p.window = TieWindow::Ms(w.parse().with_context(|| format!("copy_phasing: --tie-ms {w:?} (an integer ms margin)\n{USAGE}"))?);
     }
     p.clusterer = match kv.get("--clusterer").map(String::as_str) {
@@ -222,7 +222,7 @@ fn run(a: &Args) -> Result<()> {
         Ok(std::io::BufWriter::new(std::fs::File::create(&path).with_context(|| format!("creating {path}"))?))
     };
     let (mut ct, mut cf, mut cl, mut rd, mut ft) = (open("candidates.tsv")?, open("contigs.fa")?, open("clusters.tsv")?, open("reads.tsv")?, open("families.tsv")?);
-    let (mut lh, mut lf, mut lo, mut o2f) = (open("putative.tsv")?, open("putative.fa")?, open("loci.tsv")?, open("o2.tsv")?);
+    let (mut lh, mut lf, mut lo, mut copies_f) = (open("putative.tsv")?, open("putative.fa")?, open("loci.tsv")?, open("copies.tsv")?);
     let mut dump_fh = match &a.dump {
         Some(d) => Some(std::io::BufWriter::new(std::fs::File::create(d).with_context(|| format!("creating {d}"))?)),
         None => None,
@@ -233,13 +233,13 @@ fn run(a: &Args) -> Result<()> {
     writeln!(ft, "family\tn_net\tn_used\tpiles\tpile_reads\tclusters\tconflicting\thaplotypes\tcertified")?;
     writeln!(lh, "family\tcandidate\tcopy\tn_reads\tmulti\tother_holders_multi\tconsensus_len")?;
     writeln!(lo, "family\tlocus\tn_reads\tnear_best\tweaker_only")?;
-    writeln!(o2f, "family\tread\tassigned\tn_piles")?;
+    writeln!(copies_f, "family\tread\tassigned\tn_piles")?;
     let nm = |r: ReadId| table[r as usize].as_str();
     let dumping = dump_fh.is_some();
     // one family's products as text (families run in parallel; the text is written in family order)
     let family_text = |fam: &String, reads: &BTreeSet<String>| -> Result<[String; 11]> {
         use std::fmt::Write as _;
-        let mut t: [String; 11] = Default::default(); // ct cf cl rd ft lh lf lo o2 dump log
+        let mut t: [String; 11] = Default::default(); // ct cf cl rd ft lh lf lo placed dump log
         let ids: BTreeSet<ReadId> = reads.iter().map(|r| names[r.as_bytes()]).collect();
         // a --net family the --copies table lacks used to run with no copies and write an all-zero row
         let copies = by_fam
@@ -250,9 +250,9 @@ fn run(a: &Args) -> Result<()> {
         std::fs::create_dir_all(&ftmp)?;
         let out = run_family(fam, copies, &piles, &prim, &genome, &a.params, &ftmp, dumping.then_some(&table[..]), &records)?;
         let _ = std::fs::remove_dir_all(&ftmp);
-        let mut o2: Vec<(&str, &str, usize)> = out.o2.iter().map(|(r, c, k)| (nm(*r), c.as_str(), *k)).collect();
-        o2.sort();
-        for (r, c, k) in o2 {
+        let mut placed: Vec<(&str, &str, usize)> = out.placed.iter().map(|(r, c, k)| (nm(*r), c.as_str(), *k)).collect();
+        placed.sort();
+        for (r, c, k) in placed {
             writeln!(t[8], "{fam}\t{r}\t{c}\t{k}")?;
         }
         for (k, (x, rs, seq, mi, mc)) in out.looks.iter().enumerate() {
@@ -332,7 +332,7 @@ fn run(a: &Args) -> Result<()> {
         fams.par_iter().map(|(f, r)| family_text(f, r).with_context(|| format!("family {f}"))).collect::<Result<Vec<_>>>()
     })?;
     for t in &texts {
-        for (w, x) in [&mut ct, &mut cf, &mut cl, &mut rd, &mut ft, &mut lh, &mut lf, &mut lo, &mut o2f].into_iter().zip(t.iter()) {
+        for (w, x) in [&mut ct, &mut cf, &mut cl, &mut rd, &mut ft, &mut lh, &mut lf, &mut lo, &mut copies_f].into_iter().zip(t.iter()) {
             w.write_all(x.as_bytes())?;
         }
         if let Some(fh) = dump_fh.as_mut() {
@@ -340,7 +340,7 @@ fn run(a: &Args) -> Result<()> {
         }
         eprint!("{}", t[10]);
     }
-    for w in [&mut ct, &mut cf, &mut cl, &mut rd, &mut ft, &mut lh, &mut lf, &mut lo, &mut o2f] {
+    for w in [&mut ct, &mut cf, &mut cl, &mut rd, &mut ft, &mut lh, &mut lf, &mut lo, &mut copies_f] {
         w.flush()?;
     }
     if let Some(fh) = dump_fh.as_mut() {

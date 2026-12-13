@@ -29,7 +29,7 @@ Supplementary figures (same module; none is needed by the main figure):
   fig6s_protein   the translated protein search (T3) as a comparator of the direct alignment, human chr16
                   (development spectrum): not part of Rustle's rule, never run genome-wide (table fig6s_protein_tiers).
 
-Scorers: `bench/score.py spectrum` and `bench/score.py pairs` (commands in figures/_o1.py). Species are never pooled.
+Scorers: `bench/score.py spectrum` and `bench/score.py pairs` (commands in figures/_families.py). Species are never pooled.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 import figlib
-import _o1
+import _families
 
 GW_TABLES = ["fig6_gw_recall", "fig6_gw_groups", "fig6_gw_precision"]
 DEV_TABLES = ["fig6_chr16_recall", "fig6_chr16_groups", "fig6_chr16_precision"]
@@ -92,7 +92,7 @@ def build(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False
     supplementary development tables from the recorded runs (no recorded run of the default families exists)."""
     if recorded:
         return build_recorded(cfg, data_dir)
-    if _o1.scope(cfg) == "dev":
+    if _families.scope(cfg) == "dev":
         return build_dev(cfg, data_dir, force)
     return build_genome(cfg, data_dir, force)
 
@@ -110,7 +110,7 @@ def _unit(w: Path, name: str, key, fn, budget, est_s: float):
         j = json.loads(p.read_text())
         if j.get("key") == k:
             return j["value"]
-    _o1.need(budget, est_s, name)
+    _families.need(budget, est_s, name)
     v = fn()
     tmp = p.with_suffix(".json.tmp"); tmp.write_text(json.dumps({"key": k, "value": v})); tmp.replace(p)   # whole or absent
     return v
@@ -121,10 +121,10 @@ def _fp(*paths) -> list:
 
 
 def build_genome(cfg: dict, data_dir: Path, force: bool = False):
-    budget = _o1.gw_budget(cfg, "fig6")
-    w = figlib.work_dir(cfg, _o1.FIG) / "gw_score"
+    budget = _families.gw_budget(cfg, "fig6")
+    w = figlib.work_dir(cfg, _families.FIG) / "gw_score"
     w.mkdir(parents=True, exist_ok=True)
-    by_sp = _o1.samples_by_species(cfg)
+    by_sp = _families.samples_by_species(cfg)
     missing: list = []
     score_py, lib_py = Path(cfg["repo"]) / "bench" / "score.py", Path(cfg["repo"]) / "bench" / "lib.py"
 
@@ -136,23 +136,23 @@ def build_genome(cfg: dict, data_dir: Path, force: bool = False):
     # ---- heavy units first: a call that runs out of budget stops (exit 75) before any table is written
     compara = None
     try:
-        compara = _o1.compara_gw(cfg)
-    except _o1.NotBuilt as e:
+        compara = _families.compara_gw(cfg)
+    except _families.NotBuilt as e:
         miss(e)
     human_src = {}
     for sid in by_sp.get("human", []) if compara else []:
         try:
-            copies = _o1.families_copies(cfg, sid, "families")
-            human_src[sid] = (_o1.spectrum_gw(cfg, sid, budget), copies)
-        except (_o1.NotBuilt, RuntimeError) as e:
-            if isinstance(e, RuntimeError) and not isinstance(e, _o1.NotBuilt) and "make.py runs" not in str(e):
+            copies = _families.families_copies(cfg, sid, "families")
+            human_src[sid] = (_families.spectrum_gw(cfg, sid, budget), copies)
+        except (_families.NotBuilt, RuntimeError) as e:
+            if isinstance(e, RuntimeError) and not isinstance(e, _families.NotBuilt) and "make.py runs" not in str(e):
                 raise
             miss(e)
 
     # ---- main figure, panels a-c: human samples (cached per sample)
     rec_rows, grp_rows, prec_rows, inputs = [], [], [], {"score_py": score_py, "lib_py": lib_py}
     for sid, (prefix, copies) in human_src.items():
-        ann = _o1.annotation_cache(cfg, "human")
+        ann = _families.annotation_cache(cfg, "human")
         inputs.update({f"spectrum_{sid}": f"{prefix}.spectrum.tsv", f"truth_pairs_{sid}": f"{prefix}.truth_pairs.tsv",
                        f"families_copies_{sid}": copies})
         rows = _unit(w, f"compara_{sid}", _fp(f"{prefix}.spectrum.tsv", f"{prefix}.truth_pairs.tsv", copies, compara,
@@ -225,18 +225,18 @@ def build_genome(cfg: dict, data_dir: Path, force: bool = False):
 
 def _compara_rows(cfg, sid, prefix, copies, compara, w) -> dict:
     """Main panels a-c rows of one human sample (whole genome, S0; and S1 = pairs without a chr16 gene)."""
-    ann = _o1.annotation_cache(cfg, "human")
-    label = _o1.sample_label(cfg, sid)
-    spec = _o1.parse_spectrum(prefix)
+    ann = _families.annotation_cache(cfg, "human")
+    label = _families.sample_label(cfg, sid)
+    spec = _families.parse_spectrum(prefix)
     universe = Path(f"{prefix}.truth_pairs.tsv")
-    scored = _o1.score_members(cfg, copies, universe, ann["exons_gtf"], w / f"{sid}.families.score.txt",
+    scored = _families.score_members(cfg, copies, universe, ann["exons_gtf"], w / f"{sid}.families.score.txt",
                                chrom="ALL", compara=str(compara))
-    n_uni = _o1.universe_pairs(prefix)
+    n_uni = _families.universe_pairs(prefix)
     if scored["universe_pairs"] != n_uni:
         raise RuntimeError(f"{sid}: universe mismatch, families scorer {scored['universe_pairs']} vs spectrum {n_uni}")
-    att = _o1.compara_attribution(cfg, copies, prefix, ann["exons_gtf"], spec, scored, chrom="ALL",
-                                  compara=str(compara), dev_contigs=_o1.substrate_drop("human", "S1"))
-    n_cp, n_single = _o1.copy_exon_profile(copies, None)
+    att = _families.compara_attribution(cfg, copies, prefix, ann["exons_gtf"], spec, scored, chrom="ALL",
+                                  compara=str(compara), dev_contigs=_families.substrate_drop("human", "S1"))
+    n_cp, n_single = _families.copy_exon_profile(copies, None)
     return _panel_rows([sid, label], spec, att, scored, n_cp, n_single, with_substrates=True)
 
 
@@ -244,7 +244,7 @@ def _panel_rows(base, spec, att, scored, n_cp, n_single, with_substrates: bool) 
     """Rows of the recall / groups / precision tables from one attribution (genome scope: `base` = [sample, label]
     and substrates S0/S1; dev scope: `base` = [species, chrom, truth] and one substrate)."""
     rec, grp, prec = [], [], []
-    for band in _o1.COMPARA_BANDS:
+    for band in _families.COMPARA_BANDS:
         if band not in spec["recall"]:
             continue
         n, fr = spec["recall"][band]
@@ -256,7 +256,7 @@ def _panel_rows(base, spec, att, scored, n_cp, n_single, with_substrates: bool) 
                 continue
             views = []
             if sub in ("S0", ""):
-                for tier, view in _o1.SPECTRUM_VIEWS.items():
+                for tier, view in _families.SPECTRUM_VIEWS.items():
                     if tier in fr and tier != "T1+T2+T3":
                         views.append((view, round(fr[tier] * n)))
                 hits, n2 = scored["recall_universe"].get(band, (0, n))
@@ -271,11 +271,11 @@ def _panel_rows(base, spec, att, scored, n_cp, n_single, with_substrates: bool) 
                       ("families_both_members", sum(1 for p in sp_ if p["in_families"]))]
             for view, k in views:
                 if with_substrates:
-                    rec.append([*base, "human", sub, "compara", band, nn, view, k, k / nn, *_o1.wilson(k, nn)])
+                    rec.append([*base, "human", sub, "compara", band, nn, view, k, k / nn, *_families.wilson(k, nn)])
                 else:
-                    rec.append([*base, band, nn, view, k, k / nn, *_o1.wilson(k, nn)])
-    band_sets = ([(b, [b]) for b in _o1.COMPARA_BANDS if b in spec["recall"]] + [_o1.POOLED]
-                 + [("all", list(_o1.COMPARA_BANDS))])
+                    rec.append([*base, band, nn, view, k, k / nn, *_families.wilson(k, nn)])
+    band_sets = ([(b, [b]) for b in _families.COMPARA_BANDS if b in spec["recall"]] + [_families.POOLED]
+                 + [("all", list(_families.COMPARA_BANDS))])
     for blabel, bands in band_sets:
         ps = [p for p in att["pairs"] if p["band"] in bands]
         if not ps:
@@ -285,7 +285,7 @@ def _panel_rows(base, spec, att, scored, n_cp, n_single, with_substrates: bool) 
             per_group[p["group"]] = per_group.get(p["group"], 0) + 1
         top = max(per_group, key=lambda g: (per_group[g], g))
         strata = [("all", "all groups", ps),
-                  ("top_group", _o1._group_label(att["members"][top]), [p for p in ps if p["group"] == top]),
+                  ("top_group", _families._group_label(att["members"][top]), [p for p in ps if p["group"] == top]),
                   ("other_groups", "", [p for p in ps if p["group"] != top])]
         if with_substrates:
             strata += [("same_chromosome", "both genes on one chromosome", [p for p in ps if not p["cross"]]),
@@ -310,20 +310,20 @@ def _panel_rows(base, spec, att, scored, n_cp, n_single, with_substrates: bool) 
                     fams = None
                 k = len(hit)
                 grp.append([*base, blabel, stratum, glabel, n, len(groups), view, k, len({p["group"] for p in hit}),
-                            "" if fams is None else len(fams), k / n, *_o1.wilson(k, n)])
+                            "" if fams is None else len(fams), k / n, *_families.wilson(k, n)])
     pooled: dict = {}
     for measure, band, n, frac in spec["precision"]:
         k = round(frac * n)
         pooled.setdefault(measure, [0, 0])
         pooled[measure][0] += k
         pooled[measure][1] += n
-        prec.append([*base, measure, "edge", band, k, n, k / n, *_o1.wilson(k, n), "", "", "", "", "", "", ""])
+        prec.append([*base, measure, "edge", band, k, n, k / n, *_families.wilson(k, n), "", "", "", "", "", "", ""])
     for measure, (k, n) in pooled.items():
-        prec.append([*base, measure, "edge", "all", k, n, k / n, *_o1.wilson(k, n), "", "", "", "", "", "", ""])
+        prec.append([*base, measure, "edge", "all", k, n, k / n, *_families.wilson(k, n), "", "", "", "", "", "", ""])
     for measure in ("families_all_copies", "families_multi_exon"):
         a = att["precision"][measure]
         k, n = a["k"], a["n"]
-        prec.append([*base, measure, "family", "all", k, n, k / n if n else None, *_o1.wilson(k, n), a["families"],
+        prec.append([*base, measure, "family", "all", k, n, k / n if n else None, *_families.wilson(k, n), a["families"],
                      f"{a['top']} {a['top_label']}", a["top_pairs"], a["loo_k"], a["loo_n"], n_cp, n_single])
     return {"recall": rec, "groups": grp, "precision": prec}
 
@@ -344,13 +344,13 @@ def _seeding_gw(cfg, by_sp, compara, budget, w, miss) -> tuple[list, dict]:
     score_py, lib_py = Path(cfg["repo"]) / "bench" / "score.py", Path(cfg["repo"]) / "bench" / "lib.py"
     for sp, sids in by_sp.items():
         for sid in sids:
-            label = _o1.sample_label(cfg, sid)
+            label = _families.sample_label(cfg, sid)
             copies = {}
             for config, stage in SEED_CONFIGS:
                 try:
-                    copies[config] = _o1.families_copies(cfg, sid, stage)
+                    copies[config] = _families.families_copies(cfg, sid, stage)
                     inputs[f"copies_{sid}_{config}"] = copies[config]
-                except _o1.NotBuilt as e:
+                except _families.NotBuilt as e:
                     miss(e)
                     rows.append([sid, label, sp, "-", "-", config, "-", "-", "", "", "", "", "", "", "", "", "", "",
                                  "", f"{stage}: not built ({str(e).split(':')[0]})"])
@@ -359,9 +359,9 @@ def _seeding_gw(cfg, by_sp, compara, budget, w, miss) -> tuple[list, dict]:
             # Compara (human samples)
             if sp == "human" and compara:
                 try:
-                    counts = _o1.primary_counts_gw(cfg, sid, budget)
+                    counts = _families.primary_counts_gw(cfg, sid, budget)
                     inputs[f"primary_counts_{sid}"] = counts
-                    ann = _o1.annotation_cache(cfg, "human")
+                    ann = _families.annotation_cache(cfg, "human")
                     for config, cp in copies.items():
                         for sub in ("S1", "S0"):
                             rows += _unit(w, f"seed_compara_{sid}_{config}_{sub}",
@@ -369,7 +369,7 @@ def _seeding_gw(cfg, by_sp, compara, budget, w, miss) -> tuple[list, dict]:
                                           lambda sid=sid, config=config, cp=cp, sub=sub, counts=counts:
                                           _seed_compara(cfg, sid, label, config, cp, sub, counts, compara, w),
                                           budget, 150)
-                except _o1.NotBuilt as e:
+                except _families.NotBuilt as e:
                     miss(e)
             # Liftoff copy pairs (every sample)
             loci, sup, why = L.support_if_ready(cfg, sid, sp)
@@ -390,28 +390,28 @@ def _seeding_gw(cfg, by_sp, compara, budget, w, miss) -> tuple[list, dict]:
             if _flag(cfg, "fig6s_protein_homology"):
                 try:
                     rows += _seed_protein_homology(cfg, sid, label, sp, budget, w, inputs, miss)
-                except _o1.NotBuilt as e:
+                except _families.NotBuilt as e:
                     miss(e)
     return rows, inputs
 
 
 def _seed_compara(cfg, sid, label, config, copies, sub, counts, compara, w) -> list:
-    drop = _o1.substrate_drop("human", sub)
+    drop = _families.substrate_drop("human", sub)
     d = w / sid
     d.mkdir(exist_ok=True)
-    uni, n_pairs, n_genes = _o1.compara_universe(cfg, sid, counts, drop)
-    cp = _o1.filter_rows(copies, d / f"{config}.{sub}.copies.tsv", "chrom", drop) if drop else copies
-    ann = _o1.annotation_cache(cfg, "human")
-    scored = _o1.score_members(cfg, cp, uni, ann["exons_gtf"], d / f"seed_{config}.{sub}.compara.score.txt",
+    uni, n_pairs, n_genes = _families.compara_universe(cfg, sid, counts, drop)
+    cp = _families.filter_rows(copies, d / f"{config}.{sub}.copies.tsv", "chrom", drop) if drop else copies
+    ann = _families.annotation_cache(cfg, "human")
+    scored = _families.score_members(cfg, cp, uni, ann["exons_gtf"], d / f"seed_{config}.{sub}.compara.score.txt",
                                chrom="ALL", compara=str(compara))
-    at = _o1.compara_universe_attribution(cfg, cp, uni, ann["exons_gtf"], str(compara), scored)
+    at = _families.compara_universe_attribution(cfg, cp, uni, ann["exons_gtf"], str(compara), scored)
     out = []
     for q in (">=90", "80-90", "precision"):
         a = at[q]
         k, n = a["k"], a["n"]
         metric = "precision" if q == "precision" else "sensitivity"
         out.append([sid, label, "human", sub, "compara", config, metric, "all" if q == "precision" else q, k, n,
-                    k / n if n else None, *_o1.wilson(k, n), a["top"], a["top_pairs"], a["loo_k"],
+                    k / n if n else None, *_families.wilson(k, n), a["top"], a["top_pairs"], a["loo_k"],
                     a["loo_n"] if q == "precision" else n, "", n_genes, "ok"])
     return out
 
@@ -423,7 +423,7 @@ def _seed_liftoff(sid, label, sp, config, copies, loci, sup) -> list:
     fam_loci = L.catalog_loci(copies)
     out = []
     for sub in ("S1", "S0"):
-        drop = _o1.substrate_drop(sp, sub)
+        drop = _families.substrate_drop(sp, sub)
         keep = (lambda c: c not in drop) if drop else None
         for sc in L.SC_ROWS:
             res = L.pair_families(L.copy_pairs(loci, sc, sup, keep), fam_loci)
@@ -442,31 +442,31 @@ def _seed_liftoff(sid, label, sp, config, copies, loci, sup) -> list:
 def _seed_protein_homology(cfg, sid, label, sp, budget, w, inputs, miss) -> list:
     """Secondary reference (supplement only): the species' protein-homology families at >= 90% annotated-mRNA identity,
     the families-stage CLUSTERS of both configurations (score.py pairs --bands paf:), genes with >= 2 primary reads."""
-    ph = _o1.protein_homology_families(cfg, sp)
-    ann = _o1.annotation_cache(cfg, sp)
-    ppaf = _o1.mrna_pairs_paf(cfg, sp, budget)
-    counts = _o1.primary_counts_gw(cfg, sid, budget)
-    ph_genes = {(c, n) for c, n, _ in _o1.read_ph(ph)}
+    ph = _families.protein_homology_families(cfg, sp)
+    ann = _families.annotation_cache(cfg, sp)
+    ppaf = _families.mrna_pairs_paf(cfg, sp, budget)
+    counts = _families.primary_counts_gw(cfg, sid, budget)
+    ph_genes = {(c, n) for c, n, _ in _families.read_ph(ph)}
     rows = []
     inputs.update({f"protein_homology_{sp}": ph, f"mrna_pairs_paf_{sp}": ppaf})
     for config, stage in SEED_CONFIGS:
         try:
-            clusters = _o1.stage_product(cfg, sid, stage, "clusters")
-        except _o1.NotBuilt as e:
+            clusters = _families.stage_product(cfg, sid, stage, "clusters")
+        except _families.NotBuilt as e:
             miss(e)
             continue
         for sub in ("S1", "S0"):
-            drop = _o1.substrate_drop(sp, sub)
+            drop = _families.substrate_drop(sp, sub)
             d = w / sid
             d.mkdir(exist_ok=True)
-            expr, n_expr, _n_fam = _o1.expressed_gw(cfg, sid, counts, drop, restrict=ph_genes)
-            truth = _o1.filter_rows(ph, d / f"ph.{sub}.tsv", "Contig", drop) if drop else ph
-            cl = _o1.filter_rows(clusters, d / f"{config}.{sub}.clusters.tsv", "chrom", drop) if drop else clusters
-            if _o1.clusters_rows(cl) == 0:
+            expr, n_expr, _n_fam = _families.expressed_gw(cfg, sid, counts, drop, restrict=ph_genes)
+            truth = _families.filter_rows(ph, d / f"ph.{sub}.tsv", "Contig", drop) if drop else ph
+            cl = _families.filter_rows(clusters, d / f"{config}.{sub}.clusters.tsv", "chrom", drop) if drop else clusters
+            if _families.clusters_rows(cl) == 0:
                 continue
             kw = dict(genes=ann["genes_gff"], truth=truth, paf=ppaf, chrom="ALL")
-            r = _o1.score_referee(cfg, cl, f"{sid}_{config}_{sub}", d / f"{config}.{sub}.ph.score.txt", expr, **kw)
-            at = _o1.referee_attribution(cfg, cl, r, expr, **kw)
+            r = _families.score_referee(cfg, cl, f"{sid}_{config}_{sub}", d / f"{config}.{sub}.ph.score.txt", expr, **kw)
+            at = _families.referee_attribution(cfg, cl, r, expr, **kw)
             for q in (">=90", "precision"):
                 if q not in at:
                     continue
@@ -474,7 +474,7 @@ def _seed_protein_homology(cfg, sid, label, sp, budget, w, inputs, miss) -> list
                 k, n = a["k"], a["n"]
                 rows.append([sid, label, sp, sub, "protein_homology", config,
                              "precision" if q == "precision" else "sensitivity", "all" if q == "precision" else q, k,
-                             n, k / n if n else None, *_o1.wilson(k, n), a["top"] or "", a["top_pairs"], a["loo_k"],
+                             n, k / n if n else None, *_families.wilson(k, n), a["top"] or "", a["top_pairs"], a["loo_k"],
                              a["loo_n"] if q == "precision" else n, "", n_expr, "ok"])
     return rows
 
@@ -491,7 +491,7 @@ def _write_seeding(rows, inputs, data_dir, notes):
             "through the same families stage (the default families of each assembly; copy tables)",
             "reference compara (human samples): Ensembl Compara release 116 pairs, cross-chromosome kept, whose two "
             "genes both have a record with >= 2 reads whose PRIMARY alignment (not 0x100/0x800/0x4) has an aligned "
-            "block (M/=/X) on its annotated exons, neither gene on a dropped contig (_o1.compara_universe; the same "
+            "block (M/=/X) on its annotated exons, neither gene on a dropped contig (_families.compara_universe; the same "
             "universe for both configurations); sensitivity = pairs with copies in one family (score.py pairs "
             "--universe), band = Compara protein identity; precision over judgeable within-family pairs (both genes "
             "have Compara data; an upper bound)",
@@ -513,30 +513,30 @@ def _write_seeding(rows, inputs, data_dir, notes):
 def _write_protein_tiers(cfg, data_dir, prefix: Path | None = None, notes=()) -> bool:
     """Supplement fig6s_protein: the chr16 development spectrum WITH the translated tier (T3), tiers T1 / T1+T2 /
     T1+T2+T3 by Compara band, and each tier's precision. Written whenever that spectrum exists."""
-    prefix = prefix or _o1.chr16_t3_example(cfg)
+    prefix = prefix or _families.chr16_t3_example(cfg)
     if prefix is None or not Path(f"{prefix}.spectrum.tsv").exists():
         return False
-    spec = _o1.parse_spectrum(prefix)
-    if _o1.widest_tier(spec) != "T1+T2+T3":
+    spec = _families.parse_spectrum(prefix)
+    if _families.widest_tier(spec) != "T1+T2+T3":
         return False
     rows = []
-    for band in _o1.COMPARA_BANDS:
+    for band in _families.COMPARA_BANDS:
         if band not in spec["recall"]:
             continue
         n, fr = spec["recall"][band]
-        for tier, view in _o1.SPECTRUM_VIEWS.items():
+        for tier, view in _families.SPECTRUM_VIEWS.items():
             if tier in fr:
                 k = round(fr[tier] * n)
-                rows.append(["human", _o1.HUMAN_CHROM, "recall", view, band, k, n, k / n, *_o1.wilson(k, n)])
+                rows.append(["human", _families.HUMAN_CHROM, "recall", view, band, k, n, k / n, *_families.wilson(k, n)])
     pooled: dict = {}
     for measure, band, n, frac in spec["precision"]:
         k = round(frac * n)
         pooled.setdefault(measure, [0, 0])
         pooled[measure][0] += k
         pooled[measure][1] += n
-        rows.append(["human", _o1.HUMAN_CHROM, "precision", measure, band, k, n, k / n, *_o1.wilson(k, n)])
+        rows.append(["human", _families.HUMAN_CHROM, "precision", measure, band, k, n, k / n, *_families.wilson(k, n)])
     for measure, (k, n) in pooled.items():
-        rows.append(["human", _o1.HUMAN_CHROM, "precision", measure, "all", k, n, k / n, *_o1.wilson(k, n)])
+        rows.append(["human", _families.HUMAN_CHROM, "precision", measure, "all", k, n, k / n, *_families.wilson(k, n)])
     figlib.write_table(
         "fig6s_protein_tiers", ["species", "chrom", "metric", "view", "band", "k", "n", "value", "ci_lo", "ci_hi"],
         rows, generator=GEN, inputs={"spectrum_tsv": f"{prefix}.spectrum.tsv",
@@ -560,33 +560,33 @@ def build_recorded(cfg: dict, data_dir: Path):
     """The recorded development runs: the supplementary tables only (T3 comparator on the recorded chr16 spectrum;
     gorilla seeding configurations against the contig's protein-homology families). No recorded run of the default
     families' copy table exists: the main development tables need `make.py data fig6 --set fig6_scope=dev`."""
-    src = _o1.recorded_sources(cfg)
+    src = _families.recorded_sources(cfg)
     _write_protein_tiers(cfg, data_dir, src["spectrum_t3"], notes=[PROVISIONAL, src["source"]])
     _write_gorilla(cfg, data_dir, src, [PROVISIONAL, src["source"]],
-                   figlib.work_dir(cfg, _o1.FIG) / "recorded", force=False)
+                   figlib.work_dir(cfg, _families.FIG) / "recorded", force=False)
     print("[fig6] --recorded: supplementary development tables only (fig6s_protein_tiers, fig6_gorilla_*); the main "
           "development tables need `make.py data fig6 --set fig6_scope=dev`", file=sys.stderr)
 
 
 def build_dev(cfg: dict, data_dir: Path, force: bool = False):
-    """Regenerate the development tables (HEAVY unless cached: see _o1.ensure_sources): main (human chr16, the default
+    """Regenerate the development tables (HEAVY unless cached: see _families.ensure_sources): main (human chr16, the default
     families) and the development supplements (chr16 T3 comparator; gorilla seeding vs protein-homology families)."""
-    src = _o1.ensure_sources(cfg, force=force)
-    w = figlib.work_dir(cfg, _o1.FIG) / "score"
+    src = _families.ensure_sources(cfg, force=force)
+    w = figlib.work_dir(cfg, _families.FIG) / "score"
     w.mkdir(parents=True, exist_ok=True)
     notes = [src["source"]]
-    ref16 = _o1.chr16_ref_gtf(cfg)
+    ref16 = _families.chr16_ref_gtf(cfg)
 
-    spec = _o1.parse_spectrum(src["spectrum"])
+    spec = _families.parse_spectrum(src["spectrum"])
     universe = Path(f"{src['spectrum']}.truth_pairs.tsv")
     fams = src["families"]
-    scored = _o1.score_members(cfg, fams, universe, ref16, w / "chr16_families.score.txt")
-    n_uni = _o1.universe_pairs(src["spectrum"])
+    scored = _families.score_members(cfg, fams, universe, ref16, w / "chr16_families.score.txt")
+    n_uni = _families.universe_pairs(src["spectrum"])
     if scored["universe_pairs"] != n_uni:
         raise RuntimeError(f"universe mismatch: families scorer {scored['universe_pairs']} vs spectrum {n_uni} pairs")
-    att = _o1.compara_attribution(cfg, fams, src["spectrum"], ref16, spec, scored)
-    n_cp, n_single = _o1.copy_exon_profile(fams, _o1.HUMAN_CHROM)
-    rows = _panel_rows(["human", _o1.HUMAN_CHROM, "compara"], spec, att, scored, n_cp, n_single,
+    att = _families.compara_attribution(cfg, fams, src["spectrum"], ref16, spec, scored)
+    n_cp, n_single = _families.copy_exon_profile(fams, _families.HUMAN_CHROM)
+    rows = _panel_rows(["human", _families.HUMAN_CHROM, "compara"], spec, att, scored, n_cp, n_single,
                        with_substrates=False)
     inputs = {"spectrum_tsv": f"{src['spectrum']}.spectrum.tsv", "spectrum_truth_pairs": universe,
               "chr16_families_copies": fams, "mcl_families": src["families_bin"],
@@ -661,15 +661,15 @@ def _write_gorilla(cfg, data_dir, src, notes, w, force):
     reference, supplementary only), by annotated-mRNA identity band. Genes scored: >= 2 primary reads on their exons."""
     w.mkdir(parents=True, exist_ok=True)
     notes = list(notes)
-    ref = _o1.referee_paths(cfg)
-    contig = _o1.gorilla_contig(cfg)
-    counts = _o1.primary_counts(cfg, force=force)
-    expr = _o1.expressed_list(cfg, "exon", force=force)
-    expr_span = _o1.expressed_list(cfg, "span", force=force)
-    pc = _o1.read_primary_counts(counts)
-    n_exon = sum(1 for v in pc.values() if v["exon"] >= _o1.EXPRESSED_MIN_PRIMARY)
-    n_span = sum(1 for v in pc.values() if v["span"] >= _o1.EXPRESSED_MIN_PRIMARY)
-    span_set = {g for g, v in pc.items() if v["span"] >= _o1.EXPRESSED_MIN_PRIMARY}
+    ref = _families.referee_paths(cfg)
+    contig = _families.gorilla_contig(cfg)
+    counts = _families.primary_counts(cfg, force=force)
+    expr = _families.expressed_list(cfg, "exon", force=force)
+    expr_span = _families.expressed_list(cfg, "span", force=force)
+    pc = _families.read_primary_counts(counts)
+    n_exon = sum(1 for v in pc.values() if v["exon"] >= _families.EXPRESSED_MIN_PRIMARY)
+    n_span = sum(1 for v in pc.values() if v["span"] >= _families.EXPRESSED_MIN_PRIMARY)
+    span_set = {g for g, v in pc.items() if v["span"] >= _families.EXPRESSED_MIN_PRIMARY}
     rec_path = ref["expressed_recorded"]
     if Path(rec_path).exists():
         recorded_set = {ln.split("\t")[0] for ln in open(rec_path) if not ln.startswith("Gene")}
@@ -689,16 +689,16 @@ def _write_gorilla(cfg, data_dir, src, notes, w, force):
         "genome-wide supplement uses Ensembl Compara and Liftoff copy pairs; protein is not part of Rustle's default "
         "family definition)",
         f"genes scored (plotted, metric recall = sensitivity): protein-homology genes with >= "
-        f"{_o1.EXPRESSED_MIN_PRIMARY} reads whose PRIMARY record has an aligned block (M/=/X; not N, not D) on one of "
-        f"the gene's annotated exons (_o1.primary_counts; fig. 3's n_mol_primary rule): {n_exon} of {len(pc)} genes",
-        f"metric recall_span_universe: the same scorer over the recorded list's rule, >= {_o1.EXPRESSED_MIN_PRIMARY} "
+        f"{_families.EXPRESSED_MIN_PRIMARY} reads whose PRIMARY record has an aligned block (M/=/X; not N, not D) on one of "
+        f"the gene's annotated exons (_families.primary_counts; fig. 3's n_mol_primary rule): {n_exon} of {len(pc)} genes",
+        f"metric recall_span_universe: the same scorer over the recorded list's rule, >= {_families.EXPRESSED_MIN_PRIMARY} "
         f"primary records overlapping the gene SPAN (spliced-over reads included): {n_span} of {len(pc)} genes; "
         + rec_note,
     ]
     for arm in ("rustle_primary", "rustle"):
         log = w / f"gorilla_{arm}.score.txt"
-        r = _o1.score_referee(cfg, src["clusters"][arm], f"ggo_{arm}", log, expr)
-        r_span = _o1.score_referee(cfg, src["clusters"][arm], f"ggo_{arm}_span", w / f"gorilla_{arm}.span.score.txt",
+        r = _families.score_referee(cfg, src["clusters"][arm], f"ggo_{arm}", log, expr)
+        r_span = _families.score_referee(cfg, src["clusters"][arm], f"ggo_{arm}_span", w / f"gorilla_{arm}.span.score.txt",
                                    expr_span)
         g_inputs[f"clusters_{arm}"] = src["clusters"][arm]
         if src.get("arm_gtf", {}).get(arm):
@@ -706,29 +706,29 @@ def _write_gorilla(cfg, data_dir, src, notes, w, force):
         g_inputs[f"score_pairs_log_{arm}"] = log
         g_inputs[f"score_pairs_log_{arm}_span"] = w / f"gorilla_{arm}.span.score.txt"
         for metric, res in (("recall", r), ("recall_span_universe", r_span)):
-            for band in _o1.MRNA_BANDS:
+            for band in _families.MRNA_BANDS:
                 if band in res["recall"]:
                     k, n = res["recall"][band]
                     g_rows.append(["gorilla", contig, "protein_referee", arm, metric, band, k, n, k / n,
-                                   *_o1.wilson(k, n)])
+                                   *_families.wilson(k, n)])
         if tuple(r_span["precision"]) != tuple(r["precision"]):
             raise RuntimeError(f"gorilla {arm}: precision depends on the genes scored ({r['precision']} vs "
                                f"{r_span['precision']})")
         k, n = r["precision"]
         g_rows.append(["gorilla", contig, "protein_referee", arm, "precision", "all", k, n,
-                       k / n if n else None, *_o1.wilson(k, n)])
+                       k / n if n else None, *_families.wilson(k, n)])
         comp = ", ".join(f"{f}:{c}" for f, c in r["largest_composition"].items())
         g_rows.append(["gorilla", contig, "protein_referee", arm, "largest_cluster_genes", "all",
                        r["largest"], "", r["largest"], "", ""])
         g_notes.append(f"{arm}: largest predicted family {r['largest']} genes (protein-homology families {comp})")
-        at = _o1.gorilla_attribution(cfg, src["clusters"][arm], r, expr)
-        for q in [b for b in _o1.MRNA_BANDS if b in at] + ["precision"]:
+        at = _families.gorilla_attribution(cfg, src["clusters"][arm], r, expr)
+        for q in [b for b in _families.MRNA_BANDS if b in at] + ["precision"]:
             a = at[q]
             top = a["top"]
             loo_src = "attribution"
             if top and q in (">=90", "precision"):
-                loo_file = _o1.drop_cluster(src["clusters"][arm], top, w / f"gorilla_{arm}.without_{top}.clusters.tsv")
-                r2 = _o1.score_referee(cfg, loo_file, f"ggo_{arm}-{top}", w / f"gorilla_{arm}.without_{top}.score.txt",
+                loo_file = _families.drop_cluster(src["clusters"][arm], top, w / f"gorilla_{arm}.without_{top}.clusters.tsv")
+                r2 = _families.score_referee(cfg, loo_file, f"ggo_{arm}-{top}", w / f"gorilla_{arm}.without_{top}.score.txt",
                                        expr)
                 got = r2["recall"][q] if q != "precision" else r2["precision"]
                 want = (a["loo_k"], a["n"]) if q != "precision" else (a["loo_k"], a["loo_n"])
@@ -825,7 +825,7 @@ def _summary_dev(data_dir: Path):
     prec = figlib.read_table("fig6_chr16_precision", data_dir)
     print("== development: human A119b chr16, default families vs Compara")
     by = {(r["compara_band"], r["view"]): r for r in rec}
-    for b in _o1.COMPARA_BANDS:
+    for b in _families.COMPARA_BANDS:
         f = by.get((b, "families"))
         if f:
             print(f"  {b:6s} n={f['n_pairs']:>4s} edge {by[(b, 'edge_nt')]['hits']:>3s} families {f['hits']:>3s} "
@@ -858,7 +858,7 @@ def _summary_genome(data_dir: Path):
         print(f"== {sid}")
         for sub in ("S0", "S1"):
             by = {(r["compara_band"], r["view"]): r for r in rec if r["sample"] == sid and r["substrate"] == sub}
-            for b in _o1.COMPARA_BANDS:
+            for b in _families.COMPARA_BANDS:
                 f = by.get((b, "families"))
                 if not f:
                     continue

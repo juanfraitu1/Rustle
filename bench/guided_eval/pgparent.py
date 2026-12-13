@@ -1,4 +1,4 @@
-"""Independent pseudogene -> parent table for the guided search truth (PREREG GUIDED-S4, docs/LEDGER_O1.md).
+"""Independent pseudogene -> parent table for the guided search truth (PREREG GUIDED-S4, docs/LEDGER_FAMILIES.md).
 
   pgparent.py human   TWOWAY_GTF_GZ V50_GENES_GTF OUT_TSV   GENCODE 2-way consensus pseudogenes (Yale PseudoPipe + UCSC RetroFinder,
                                                             parent_id) -> the GENCODE pseudogene gene they overlap (same strand, >= 0.5 of

@@ -20,8 +20,8 @@ delete them without the user's confirmation.
 2. `docs/PIPELINE.md` (chapter 6) — every reported number with its exact command.
 3. `tools/rustle_pipeline.sh` — the whole pipeline, one command per stage (`assemble|families|candidates|catalog|assign|flag|all`;
    `assign` reads the families' copy table, the legacy catalog only with `--legacy-catalog`; `candidates` is opt-in,
-   `--candidates`, since its first acceptance failed (`docs/archive/2026-10/O3_CANDIDATES_ACCEPTANCE_2026-10-02.md`; the re-run passed: A13, `docs/archive/2026-10/O3_CANDIDATES_ACCEPTANCE_A13_2026-10-03.md`) and Amendment 14's no-deletion
-   control failed: `docs/archive/2026-10/O3_CANDIDATES_CONTROL_A14_2026-10-03.md`), with a default-on
+   `--candidates`, since its first acceptance failed (`docs/archive/2026-10/MISSING_CANDIDATES_ACCEPTANCE_2026-10-02.md`; the re-run passed: A13, `docs/archive/2026-10/MISSING_CANDIDATES_ACCEPTANCE_A13_2026-10-03.md`) and Amendment 14's no-deletion
+   control failed: `docs/archive/2026-10/MISSING_CANDIDATES_CONTROL_A14_2026-10-03.md`), with a default-on
    intermediate cache in `PREFIX.cache/` and `--inspect` for analyst dumps; `merged` is the genome-wide entry point (assemble + families + assign on the families copy table, byte-identical, resumable; `bench/MERGED_PIPELINE.md`).
    Since November 2026 the driver also has opt-in stages (`guided`, `siblings`, `flairlike`, `altends`, `trunc5`, `chainscore`,
    `shiftdrop`, `shortexons`, `repeatloci`, `exonmap`, `relatives`) and three default side steps of `all` (`earlyends`, `capstarts`, `oneread`):
@@ -54,9 +54,9 @@ One heavy process at a time, in the foreground; big outputs and `TMPDIR` under `
 (kill by PID). Pre-register a decision rule (`docs/PREREG_*.md`) before looking at any result it decides. Since 2026-12-11 these working notes (pre-registrations, step-0 notes, goals, dated studies) are local files that git ignores: the public record of a study is its row in `docs/NEGATIVE_RESULTS_REGISTER.md` and the living document it changes; `git add -f` publishes a note that others need. Since the consolidation of 2026-12-11 the repository has nine Markdown files (`docs/WALKTHROUGH.md`, `docs/PIPELINE.md`, `docs/FAMILIES.md`, the register, three that tests read, `README.md`, this file): add to a chapter of those instead of creating a document. Every earlier note (pre-registrations, ledgers, archive, the former living documents) was moved to `~/ws/Rustle_attic_2026-12-11/` with the same relative paths (`MANIFEST.txt` there); write new working notes there or in the run's workspace folder, not under `docs/`.
 
 ## 6. Project rules that are easy to get wrong
-- **O2 applies only to AS-tied multimapping reads** (a rival alignment within 10 AS of the best: the adapted Eichler filter, defined in `docs/copy_assignment_definition.md`; never write "Eichler's rule" for it; user
-  2026-10-19). A read with a clear best placement is minimap2's; applying O2 to it is tautological. O2 exists to go beyond
-  minimap2's coin toss: assign ambiguous reads to very similar copies (PSVs, junctions, divergence) or abstain. O3 flags
+- **copies applies only to AS-tied multimapping reads** (a rival alignment within 10 AS of the best: the adapted Eichler filter, defined in `docs/copy_assignment_definition.md`; never write "Eichler's rule" for it; user
+  2026-10-19). A read with a clear best placement is minimap2's; applying copies to it is tautological. copies exists to go beyond
+  minimap2's coin toss: assign ambiguous reads to very similar copies (PSVs, junctions, divergence) or abstain. missing flags
   reads whose PSVs nothing in the genome explains (`docs/FAMILIES.md`).
 
 ## 7. Style

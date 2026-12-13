@@ -1,4 +1,4 @@
-"""LIFTMODE prototype (PENDING_2026-10-27 item: Liftoff-style de novo family mode; template rule from ASMTPL-3, docs/LEDGER_O1.md).
+"""LIFTMODE prototype (PENDING_2026-10-27 item: Liftoff-style de novo family mode; template rule from ASMTPL-3, docs/LEDGER_FAMILIES.md).
 
   liftmode.py templates GTF FASTA OUTDIR      every unique intron chain of the assembled GTF (mono-exonic: unique span) -> templates.fa + meta
   liftmode.py families OUTDIR PAF...          Liftoff chaining of each template (coverage >= 0.5, identity >= 0.5), hit judged on the target

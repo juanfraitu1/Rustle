@@ -2,7 +2,7 @@
 /* kscan — count genome occurrences of a list of candidate k-mers (k <= 31), both strands (canonical).
  * docs/PREREG_psv_sun_pileup_2026-10-12.md M1. Memory ~ 2 x 16 B per candidate; the genome is streamed.
  *
- *   gcc -O2 -o kscan kscan.c && ./kscan K kmers.txt genome.fa > counts.tsv   (kmers.txt: one ACGT k-mer per line)
+ *   gcc -copies -o kscan kscan.c && ./kscan K kmers.txt genome.fa > counts.tsv   (kmers.txt: one ACGT k-mer per line)
  * Output: kmer <TAB> count (canonical form as given, count saturates at 65535). Non-ACGT bases break k-mers.
  */
 #include <stdint.h>

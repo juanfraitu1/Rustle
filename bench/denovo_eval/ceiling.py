@@ -18,7 +18,7 @@ similar positions under 50 %, single exon (a gene with only single-exon transcri
 linked by the rule and apart after clustering."""
 import sys, os, re, csv, collections, bisect
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'o2_families'))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'copies_families'))
 
 
 def read_gtf(path, keep=None):                                  # -> {tid: [chrom, strand, [(s, e) 1-based closed], gene_id]}

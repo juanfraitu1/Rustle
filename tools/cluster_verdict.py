@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tied reads decided for a CLUSTER of near-identical loci (register 1974 / 1975; stage o2, RUSTLE_O2_CLUSTERS=1).
+"""Tied reads decided for a CLUSTER of near-identical loci (register 1974 / 1975; stage copies, RUSTLE_COPIES_CLUSTERS=1).
 
     cluster_verdict.py ASSEMBLY.gtf GENOME.fa TIES.tsv.gz OUT_PREFIX [--identity 0.99] [--lead 10] [--threads N]
                        [--sequence transcript|genomic] [--linkage single|complete] [--snv] [--paper]

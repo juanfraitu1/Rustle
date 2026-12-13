@@ -994,7 +994,7 @@ def metrics_e(cfg: dict, fs_bin: Path, sub: Substrate, arm: str, fam: dict, n_lo
     m["e.largest_family"] = (big, None, None, "hub check (loci on the substrate)")
     m["e.loci_in_families"] = (inf, None, None, "")
     m["e.loci_entering_graph"] = (n_loci, None, None, "loci of the arm GTF on the substrate (gtf_loci)")
-    import _o1_recovery as R
+    import _families_recovery as R
     cfg_fs = dict(cfg, bin=str(fs_bin))
     if sub.species == HUMAN:
         refs = []
@@ -1006,7 +1006,7 @@ def metrics_e(cfg: dict, fs_bin: Path, sub: Substrate, arm: str, fam: dict, n_lo
             refs.append(("soto", R.soto_gw(cfg)))
         except Exception as e:  # noqa: BLE001
             m["e.soto_status"] = (None, None, None, f"not measured: Soto: {e}")
-        genes_gff = R._o1.annotation_cache(cfg, HUMAN)["genes_gff"]
+        genes_gff = R._families.annotation_cache(cfg, HUMAN)["genes_gff"]
         for ref, tpath in refs:
             r = R.fs_score(cfg_fs, fam["clusters"], genes_gff, tpath, f"{arm}_{ref}", wdir / "family_score",
                            keep=sub.cset)

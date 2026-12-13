@@ -4,7 +4,7 @@ A Rustle-internal comparison: the two MODES of Rustle, both grouped by the same 
 1 --min-shared-exon-frac 0.60`). De novo IS Rustle's one default de novo family definition (user decision 2026-09-25:
 reads -> seeded assembly loci -> one representative per locus, its "positional exon sum" -> families; the families
 copy assignment consumes); guided = the same rule on the annotated gene and pseudogene bodies. It is not a comparison
-with other tools. The thesis goal is to reduce the difference between the modes.
+with other tools. The project goal is to reduce the difference between the modes.
 
 References are EXTERNAL (docs/archive/2026-09/PREREG_genome_wide_families_2026-09-25.md, Amendment 1): Ensembl Compara families
 (duplications within primates; human; the headline), Soto et al. 2025 (human; not independent of the exon threshold),
@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 import figlib
-import _o1_recovery as R
+import _families_recovery as R
 
 GW_TABLES = ["fig7_gw_summary", "fig7_gw_contigs", "fig7_gw_per_family"]
 GW_SUPPLEMENTARY = ["fig7_gw_compara_levels", "fig7_gw_bridge"]
@@ -88,7 +88,7 @@ def build(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False
 def build_dev(cfg: dict, data_dir: Path, force: bool = False, recorded: bool = False):
     """Write fig7_summary and fig7_per_family (per-chromosome development tables).
 
-    recorded=False (make.py data fig7): regenerate both modes on every substrate (HEAVY; _o1_recovery.ensure_sources,
+    recorded=False (make.py data fig7): regenerate both modes on every substrate (HEAVY; _families_recovery.ensure_sources,
     cached under ${work}/fig7/). recorded=True (make.py data fig7 --recorded): score the recorded runs (seconds)."""
     w = figlib.work_dir(cfg, R.FIG) / ("recorded" if recorded else "current")
     w.mkdir(parents=True, exist_ok=True)
@@ -213,7 +213,7 @@ def _unit(w: Path, name: str, key, fn, budget, est_s: float):
         j = json.loads(p.read_text())
         if j.get("key") == k:
             return j["value"]
-    R._o1.need(budget, est_s, name)
+    R._families.need(budget, est_s, name)
     v = fn()
     tmp = p.with_suffix(".json.tmp"); tmp.write_text(json.dumps({"key": k, "value": v})); tmp.replace(p)   # whole or absent
     return v
@@ -226,9 +226,9 @@ def _names(members: str) -> list:
 def _arm_rows(cfg, arm, ref, tpath, w) -> dict:
     """Every scoring of one arm (de novo sample or guided species) against one reference: S0 / S1 / S2 (S1 with
     per-family rows), the per-contig breakdown, or the chr16 inset for the NPIP set."""
-    o1 = R._o1
+    families = R._families
     sp = arm["species"]
-    genes_gff = o1.annotation_cache(cfg, sp)["genes_gff"]
+    genes_gff = families.annotation_cache(cfg, sp)["genes_gff"]
     n_cl, n_loci = R.clusters_profile(Path(arm["clusters"]))
     wd = w / arm["arm"].replace(":", "_") / ref
     base = [arm["arm"], arm["mode"], arm["sample"], arm["label"], sp, ref, R.GW_TRUTH_LABEL[ref]]
@@ -247,11 +247,11 @@ def _arm_rows(cfg, arm, ref, tpath, w) -> dict:
         subs = []
         for sub in ("S0", "S1", "S2"):
             r = R.fs_score(cfg, arm["clusters"], genes_gff, tpath, f"{arm['arm']}_{ref}_{sub}", wd,
-                           drop=o1.substrate_drop(sp, sub))
+                           drop=families.substrate_drop(sp, sub))
             out["summary"].append(srow(sub, r))
             if sub == "S1":
                 subs.append((sub, r))
-        names = o1.contig_names(cfg, sp)
+        names = families.contig_names(cfg, sp)
         by_contig = _split_truth_contigs(tpath)
         for c in R.annotation_contigs(cfg, sp):
             if len(by_contig.get(c, ())) < 2:
@@ -261,7 +261,7 @@ def _arm_rows(cfg, arm, ref, tpath, w) -> dict:
             if not r["truth_families"]:
                 continue
             out["contigs"].append([arm["arm"], arm["mode"], arm["sample"], arm["label"], sp, ref, c, names.get(c, c),
-                                   o1.exposure(sp, c), r["truth_families"], r["truth_genes"], r["sens"], r["prec"],
+                                   families.exposure(sp, c), r["truth_families"], r["truth_genes"], r["sens"], r["prec"],
                                    r["f"], r["pair_sens"], r["pair_prec"], r["exact"], r["partial"], r["missed"]])
     for sub, r in subs:
         for p in r["per_family"]:
@@ -298,7 +298,7 @@ def _liftoff_rows(cfg, arm, n_cl, n_loci) -> list:
     certifies pairs; it is not a partition). S0 / S1 / S2 of the de novo arm (the guided arm is not scored: its loci
     are the annotation, and an extra copy is unannotated by construction)."""
     import _liftoff as L
-    o1 = R._o1
+    families = R._families
     sp, sid = arm["species"], arm["sample"]
     base = [arm["arm"], arm["mode"], sid, arm["label"], sp, "liftoff", R.GW_TRUTH_LABEL["liftoff"]]
     loci, sup, why = L.support_if_ready(cfg, sid, sp)
@@ -308,7 +308,7 @@ def _liftoff_rows(cfg, arm, n_cl, n_loci) -> list:
     fam_loci = L.catalog_loci(Path(arm["copies"]))
     out = []
     for sub in ("S0", "S1", "S2"):
-        drop = o1.substrate_drop(sp, sub)
+        drop = families.substrate_drop(sp, sub)
         res = L.pair_families(L.copy_pairs(loci, 0.95, sup, (lambda c: c not in drop) if drop else None), fam_loci)
         k, n = sum(1 for _, _, shared in res if shared), len(res)
         out.append(base + [sub, "", "", n_cl, n_loci, "", "", "", "", "", "", n, "", k, k / n if n else None, "",
@@ -329,20 +329,20 @@ def _bridge_rows(cfg, budget, missing) -> list:
     rows = []
     for sp, contig in BRIDGE_CONTIGS:
         try:
-            full = R._o1.annotation_gff(cfg, sp)
+            full = R._families.annotation_gff(cfg, sp)
             fasta_key = f"{sp}_fasta"
             if fasta_key not in cfg:
-                raise R._o1.NotBuilt(f"inputs key {fasta_key} absent")
-        except R._o1.NotBuilt as e:
+                raise R._families.NotBuilt(f"inputs key {fasta_key} absent")
+        except R._families.NotBuilt as e:
             missing.append(f"bridge {sp}: {e}")
             continue
         genes = R.gff_slices(full, {contig: gdir / f"{sp}_{contig}.gff"})[contig]
-        R._o1.need(budget, 200, f"bridge {sp} {contig}")
+        R._families.need(budget, 200, f"bridge {sp} {contig}")
         truths = {"referee": R.referee_build(cfg, sp, contig, genes, wdir)}
         if sp == "human":
             truths["soto"] = R.bench(cfg) / "soto" / "soto_famCN_S1C.tsv"
         for flags in ("recipe", "denovo"):
-            R._o1.need(budget, 200, f"bridge {sp} {contig} {flags}")
+            R._families.need(budget, 200, f"bridge {sp} {contig} {flags}")
             clusters, how = R.guided_families(cfg, sp, contig, genes, full, wdir, flags=flags)
             n_cl, n_loci = R.clusters_profile(clusters)
             for ref, tpath in truths.items():
@@ -357,11 +357,11 @@ def _bridge_rows(cfg, budget, missing) -> list:
 
 
 def build_genome(cfg: dict, data_dir: Path, force: bool = False):
-    o1 = R._o1
-    budget = o1.gw_budget(cfg, "fig7")
+    families = R._families
+    budget = families.gw_budget(cfg, "fig7")
     w = figlib.work_dir(cfg, R.FIG) / "gw"
     w.mkdir(parents=True, exist_ok=True)
-    by_sp = o1.samples_by_species(cfg)
+    by_sp = families.samples_by_species(cfg)
     missing: list = []
     fs_bin = Path(cfg["bin"]) / "family_score"
 
@@ -375,21 +375,21 @@ def build_genome(cfg: dict, data_dir: Path, force: bool = False):
     for sp, sids in by_sp.items():
         for sid in sids:
             try:
-                arm = {"arm": f"denovo:{sid}", "mode": "denovo", "sample": sid, "label": o1.sample_label(cfg, sid),
-                       "species": sp, "clusters": str(o1.stage_product(cfg, sid, "families", "clusters"))}
-            except o1.NotBuilt as e:
+                arm = {"arm": f"denovo:{sid}", "mode": "denovo", "sample": sid, "label": families.sample_label(cfg, sid),
+                       "species": sp, "clusters": str(families.stage_product(cfg, sid, "families", "clusters"))}
+            except families.NotBuilt as e:
                 miss(e)
                 continue
             try:
-                arm["copies"] = str(o1.families_copies(cfg, sid, "families"))   # the default families' copy table
-            except o1.NotBuilt as e:
+                arm["copies"] = str(families.families_copies(cfg, sid, "families"))   # the default families' copy table
+            except families.NotBuilt as e:
                 arm["copies_missing"] = str(e)
                 miss(e)
             arms.append(arm)
         try:
             arms.append({"arm": f"guided:{sp}", "mode": "guided", "sample": "", "label": f"{sp} annotation (guided)",
                          "species": sp, "clusters": str(R.guided_gw(cfg, sp, budget))})
-        except o1.NotBuilt as e:
+        except families.NotBuilt as e:
             miss(e)
     # ---- references
     truths = {}
@@ -400,19 +400,19 @@ def build_genome(cfg: dict, data_dir: Path, force: bool = False):
                 p = R.gw_truth_table(cfg, sp, t)
                 if p:
                     truths[(sp, t)] = p
-            except o1.NotBuilt as e:
+            except families.NotBuilt as e:
                 miss(e)
     bridge_key = [figlib.file_fingerprint(p) for p in (fs_bin, Path(cfg["bin"]) / "mcl_families")]
     for sp in ("human", "gorilla"):
         try:
-            bridge_key.append(figlib.file_fingerprint(o1.annotation_gff(cfg, sp)))
-        except o1.NotBuilt:
+            bridge_key.append(figlib.file_fingerprint(families.annotation_gff(cfg, sp)))
+        except families.NotBuilt:
             pass
         bridge_key.append(str(cfg.get(f"{sp}_fasta", "")))   # rows cached without this genome must not hide it later
     bridge = _unit(w, "bridge", bridge_key,
                    lambda: _bridge_rows(cfg, budget, missing), budget, 400)
     if not arms:
-        raise o1.NotBuilt("fig7 genome scope: nothing to score yet:\n  " + "\n  ".join(missing))
+        raise families.NotBuilt("fig7 genome scope: nothing to score yet:\n  " + "\n  ".join(missing))
 
     # ---- scoring units (cached per arm x reference)
     summary, contigs, perfam, levels, inputs = [], [], [], [], {"family_score": fs_bin}
@@ -437,7 +437,7 @@ def build_genome(cfg: dict, data_dir: Path, force: bool = False):
             if sp != arm["species"]:
                 continue
             inputs[f"reference_{sp}_{ref}"] = tpath
-            genes_gff = o1.annotation_cache(cfg, sp)["genes_gff"]
+            genes_gff = families.annotation_cache(cfg, sp)["genes_gff"]
             rows = _unit(w, f"score_{arm['arm'].replace(':', '_')}_{ref}",
                          [figlib.file_fingerprint(p) for p in (arm["clusters"], tpath, genes_gff, fs_bin)],
                          lambda arm=arm, ref=ref, tpath=tpath: _arm_rows(cfg, arm, ref, tpath, w), budget, 150)
@@ -449,21 +449,21 @@ def build_genome(cfg: dict, data_dir: Path, force: bool = False):
                 out = []
                 for level in R.COMPARA_SWEEP:
                     tp, st = R.compara_families(cfg, level)
-                    r = R.fs_score(cfg, arm["clusters"], o1.annotation_cache(cfg, "human")["genes_gff"], tp,
+                    r = R.fs_score(cfg, arm["clusters"], families.annotation_cache(cfg, "human")["genes_gff"], tp,
                                    f"{arm['arm']}_compara_{level}", w / arm["arm"].replace(":", "_") / "levels",
-                                   drop=o1.substrate_drop("human", "S1"))
+                                   drop=families.substrate_drop("human", "S1"))
                     out.append([arm["arm"], arm["mode"], arm["sample"], arm["label"], level, "S1", st["families"],
                                 st["genes"], r["truth_families"], r["truth_genes"], r["sens"], r["prec"], r["f"],
                                 r["pair_sens"], r["pair_prec"], r["exact"], r["partial"], r["missed"]])
                 return out
             levels += _unit(w, f"levels_{arm['arm'].replace(':', '_')}",
-                            [figlib.file_fingerprint(p) for p in (arm["clusters"], o1.compara_gw(cfg), fs_bin)],
+                            [figlib.file_fingerprint(p) for p in (arm["clusters"], families.compara_gw(cfg), fs_bin)],
                             sweep, budget, 120)
     # per-family rows: keep the families that at least one arm of their species recovers (F > 0) — the scatters;
     # the exact / partial / missed counts of every family are in fig7_gw_summary
     hit = {(r[3], r[4], r[6]) for r in perfam if r[15] > 0}
     if not summary:
-        raise o1.NotBuilt("fig7 genome scope: nothing scored yet:\n  " + "\n  ".join(missing))
+        raise families.NotBuilt("fig7 genome scope: nothing scored yet:\n  " + "\n  ".join(missing))
     perfam = [r for r in perfam if (r[3], r[4], r[6]) in hit]
 
     notes = ["genome-wide, pre-registered in docs/archive/2026-09/PREREG_genome_wide_families_2026-09-25.md; a Rustle-internal "

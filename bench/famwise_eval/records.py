@@ -1,5 +1,5 @@
 """PREREG r1796 (docs/PREREG_famwise_origin_2026-11-18.md): the shared reader of bench/famwise_eval.
-A truth table of bench/o2_truth/neutral_truth.py (optionally with the tie split) and a selected-reads BAM become
+A truth table of bench/copies_truth/neutral_truth.py (optionally with the tie split) and a selected-reads BAM become
 per-molecule records carrying both scores (ms and AS). No path is fixed here; the scripts beside this one take them."""
 import collections, csv, os, sys
 import pysam

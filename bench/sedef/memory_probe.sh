@@ -1,9 +1,9 @@
 #!/bin/bash
 # Peak memory of `utilities sd-scan` on chimp chr1 and chr1-3, and its power-law projection to the whole genomes
-# (plan docs/superpowers/plans/2026-10-13-o1-layers-phase-1-2.md, Task 4 gate: <= 20 GB to go on).
+# (plan docs/superpowers/plans/2026-10-13-families-layers-phase-1-2.md, Task 4 gate: <= 20 GB to go on).
 #   memory_probe.sh UTILITIES_BIN [OUT_DIR]
 set -euo pipefail
-BIN=$1; O=${2:-/mnt/linuxdisk/tmp/o1_layers/memprobe}; D=/mnt/c/Users/jfris/Desktop/sd/sedef-rs/data
+BIN=$1; O=${2:-/mnt/linuxdisk/tmp/families_layers/memprobe}; D=/mnt/c/Users/jfris/Desktop/sd/sedef-rs/data
 mkdir -p "$O"
 if [ ! -s "$O/chimp3.fa" ]; then
   # awk stops after the third record, so zcat ends on SIGPIPE: pipefail is off for this one pipeline

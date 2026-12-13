@@ -1,14 +1,14 @@
-//! family_gfa: a graph view of O1 families.
+//! family_gfa: a graph view of families families.
 //!
 //! Re-encodes what the families stage (`mcl_families`) already computed. Every exonic base of every member locus is a
-//! vertex; every aligned column of O1's own all-vs-all locus PAF (`<prefix>.loci.paf`, minimap2 `-c`) whose two bases
+//! vertex; every aligned column of families's own all-vs-all locus PAF (`<prefix>.loci.paf`, minimap2 `-c`) whose two bases
 //! are both exonic joins two vertices; the joined sets (their transitive closure, as in seqwish) are the graph's
 //! columns. Columns traversed together are compacted into nodes, cut at every exon boundary so nodes line up with
 //! exons, and each copy is a path spelling its spliced transcript. Fusions between families (`--relations`, from
 //! `mcl_families --emit-relations`) get joint graphs.
 //!
-//! ⚠ Representation only: built FROM O1's output, never used to define or detect families (register L472, L1086).
-//! Say "a graph view of an O1 family", never "a family is one VG" (docs/O1_O2_COMPOSITION.md).
+//! ⚠ Representation only: built FROM families's output, never used to define or detect families (register L472, L1086).
+//! Say "a graph view of an families family", never "a family is one VG" (docs/FAMILIES_COPIES_COMPOSITION.md).
 //!
 //! usage: family_gfa --prefix <out>.fam --outdir DIR [--families MCL1,MCL4]
 //!
@@ -386,7 +386,7 @@ fn load(prefix: &str, select: &[String], extra: &[Key]) -> Result<Inputs> {
 // ------------------------------------------------------------------------------------------------------------------
 
 #[derive(Parser, Debug)]
-#[command(about = "STUB (loads and checks inputs only, writes nothing yet): graph view of O1 families, an exon-block GFA per family")]
+#[command(about = "STUB (loads and checks inputs only, writes nothing yet): graph view of families families, an exon-block GFA per family")]
 struct Args {
     /// Families-stage prefix: reads PREFIX.clusters.tsv, .loci.gff3, .loci.fa and .loci.paf.
     #[arg(long)]

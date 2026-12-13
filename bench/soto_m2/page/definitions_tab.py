@@ -1,5 +1,5 @@
-"""The "Two definitions" tab: what "gene family" means in Soto 2025 and in the evolutionary sense used by the thesis.
-Neutral, advisor-facing: Soto's definition is operational and stated explicitly; the two differ in scope. Prints the
+"""The "Two definitions" tab: what "gene family" means in Soto 2025 and in the evolutionary sense used by the project.
+Neutral, reviewer-facing: Soto's definition is operational and stated explicitly; the two differ in scope. Prints the
 pane HTML."""
 
 
@@ -41,7 +41,7 @@ def axis():
     s.append(f'<path d="M{x0} 52 V44 H{x1} V52" fill="none" stroke="var(--s2)" stroke-width="2"/>')
     s.append(f'<text x="{(x0 + x1) / 2}" y="36" font-size="12" font-weight="650" fill="var(--fg)" text-anchor="middle">Soto 2025</text>')
     s.append(f'<path d="M{x0} 24 V16 H{x3} V24" fill="none" stroke="var(--fg)" stroke-width="1.5"/>')
-    s.append(f'<text x="{(x1 + x3) / 2 + 60}" y="11" font-size="12" font-weight="650" fill="var(--fg)" text-anchor="middle">evolutionary definition (this thesis)</text>')
+    s.append(f'<text x="{(x1 + x3) / 2 + 60}" y="11" font-size="12" font-weight="650" fill="var(--fg)" text-anchor="middle">evolutionary definition (this project)</text>')
     # time axis
     s.append(f'<line x1="{x0}" y1="118" x2="{x3}" y2="118" stroke="var(--muted)" stroke-width="1.5"/>')
     s.append(f'<path d="M{x3} 118 l-8 -4 v8 z" fill="var(--muted)"/>')
@@ -207,7 +207,7 @@ def pane():
 <section>
   <h2>Side by side</h2>
   <div class="tbl"><table class="deftbl">
-    <thead><tr><th></th><th>Soto 2025 (operational)</th><th>Evolutionary (this thesis)</th></tr></thead>
+    <thead><tr><th></th><th>Soto 2025 (operational)</th><th>Evolutionary (this project)</th></tr></thead>
     <tbody>{rows}</tbody>
   </table></div>
 </section>

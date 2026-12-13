@@ -1,4 +1,4 @@
-"""PREREG GUIDED-S (docs/LEDGER_O1.md): spliced seeds for the guided family search.
+"""PREREG GUIDED-S (docs/LEDGER_FAMILIES.md): spliced seeds for the guided family search.
 
   cdsseed.py prep OUTDIR [--level simiiformes] [--seed 1|2]   truth families, proxy pseudogenes, seeds (cds.fa, prot.fa, body.regions)
   cdsseed.py score OUTDIR ARM HITS [--level ...] [--seed 1|2]  ARM in A (PAF, gene body) / B (PAF, CDS) / C (miniprot GFF)

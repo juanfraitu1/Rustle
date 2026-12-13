@@ -1,4 +1,4 @@
-# P15 (LEDGER_O2, register 1404): simulate reads from 300 gorilla genes drawn from the real window-A reads; run in /mnt/linuxdisk/tmp/p15 (needs a_primaries.tsv)
+# P15 (LEDGER_COPIES, register 1404): simulate reads from 300 gorilla genes drawn from the real window-A reads; run in /mnt/linuxdisk/tmp/p15 (needs a_primaries.tsv)
 import collections, random, bisect, subprocess
 GFF = "/mnt/linuxdisk/home/juanfraitu/winloci_data/GGO_genomic.gff"
 FA = "/mnt/linuxdisk/home/juanfraitu/_from_wsl/winloci_scratch/GGO.fasta"

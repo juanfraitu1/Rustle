@@ -19,7 +19,7 @@ Library names that moved here (old -> new):
   identity_spectrum.attr                                  -> lib.gtf_attr
   identity_spectrum Compara loader (twice in that file)   -> lib.load_compara
   locus_reads.aligned_blocks / reads_with_block_in /
-    reads_overlapping_span / spanning_genes               -> lib.* (docstrings kept verbatim; THESIS_OBJECTIVES rules)
+    reads_overlapping_span / spanning_genes               -> lib.* (docstrings kept verbatim; OBJECTIVES rules)
   copy_assign_tool_bakeoff introns() (twice)              -> lib.cigar_introns
   sim_reads.simulate_reads / write_fastq                  -> sim.simulate_reads / sim.write_fastq (not here)
   protein_families.excluded / pair_hsps / edges_from      -> truth.* (not here)

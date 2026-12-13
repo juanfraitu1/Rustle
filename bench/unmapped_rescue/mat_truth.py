@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Amendment 41: maternal-assembly truth for the real-read recall test (docs/archive/2026-11/LEDGER_O3.md:487 (PREREG_unmapped_rescue_2026-10-08.md)). Miniforge python.
+"""Amendment 41: maternal-assembly truth for the real-read recall test (docs/archive/2026-11/LEDGER_MISSING.md:487 (PREREG_unmapped_rescue_2026-10-08.md)). Miniforge python.
 
 Pure helpers (tested in test_mat_truth.py): cs_divergence, mask, assembly_version, group_loci, verdict.
 Steps (resumable, each one call): see main()."""
@@ -102,7 +102,7 @@ RA = "/mnt/linuxdisk/tmp/rna_allele"
 HAPS = "/mnt/linuxdisk/home/juanfraitu/gorilla_haps"
 PRI = "/mnt/linuxdisk/home/juanfraitu/_from_wsl/winloci_scratch/GGO.fasta"
 FIB = "/mnt/linuxdisk/home/juanfraitu/fibroblasts/GCA_029281585.2_flnc_mm.bam"
-OUT = "/mnt/linuxdisk/tmp/o3_rescue/mattruth"
+OUT = "/mnt/linuxdisk/tmp/missing_rescue/mattruth"
 
 
 def chrmap():
@@ -174,7 +174,7 @@ def step_versions(which, hap="mat"):
     import glob
     import pysam
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from o3_maternal import common as C
+    from missing_maternal import common as C
     al = C.alias()
     best = load_best(sorted(glob.glob(f"{OUT}/{which}_{hap}/chunk*.paf")))
     for f in best.values():

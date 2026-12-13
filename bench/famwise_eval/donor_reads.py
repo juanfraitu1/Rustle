@@ -16,14 +16,14 @@ truth-family genes, each with its member, haplotype and isoform of origin.
 r1809: a read copies the aligned blocks of one real read's record at its member (templates), lifted onto a haplotype.
 PAF: minimap2 -x asm20 -c --secondary=no of QUERIES.fa on a haplotype. SEL.bam: every record of the real reads the
 expression is taken from. SCENARIO: observed | to-major | to-minor. OUT_DIR gets reads.fa, origin.tsv and build.json.
-Borrowed, not edited: bench/o3_graph/donorsim.py (read_paf, lift_exons) and realworld.py (splice, retain, draw_edits)."""
+Borrowed, not edited: bench/missing_graph/donorsim.py (read_paf, lift_exons) and realworld.py (splice, retain, draw_edits)."""
 import collections, csv, importlib.util, json, os, random, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import records as R
 
 def _load(name):
-    spec = importlib.util.spec_from_file_location(f"fwsim_{name}", os.path.join(HERE, "..", "o3_graph", f"{name}.py"))
+    spec = importlib.util.spec_from_file_location(f"fwsim_{name}", os.path.join(HERE, "..", "missing_graph", f"{name}.py"))
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     return mod
 
@@ -42,7 +42,7 @@ def merge_abutting(exons):
     return [tuple(x) for x in out]
 
 def canonical(tx):
-    """most exons, then the longest span, then the first id (bench/o3_graph/families.py canonical)"""
+    """most exons, then the longest span, then the first id (bench/missing_graph/families.py canonical)"""
     return min(tx, key=lambda t: (-len(tx[t]), -(tx[t][-1][1] - tx[t][0][0]), t))
 
 def family_json(members, transcripts):

@@ -1,4 +1,4 @@
-//! `semifam` — SEMI-GUIDED FAMILIES (docs/LEDGER_O1.md PREREG SEMIGUIDED, register 1472): the Rust port of
+//! `semifam` — SEMI-GUIDED FAMILIES (docs/LEDGER_FAMILIES.md PREREG SEMIGUIDED, register 1472): the Rust port of
 //! `bench/denovo_eval/semifam.py`, byte-identical output. De novo families (`mcl_families` copies.tsv + loci.gff3) plus the
 //! copies that the reads' secondary alignments reveal (`semisec` cands.tsv): every candidate that overlaps no copy of the run is
 //! kept when the SEED LOCUS's own spliced sequence (the de novo locus holding the best read's seed pile) aligns onto the candidate

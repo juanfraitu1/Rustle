@@ -1,5 +1,5 @@
 //! `missing_copy_flag` — flag expressed copies the reference does not contain, from RNA alone
-//! (thesis objective O3; §6ze, `docs/archive/2026-09/PREREG_o3_rna_only_2026-09-23.md`).
+//! (objective missing; §6ze, `docs/archive/2026-09/PREREG_missing_rna_only_2026-09-23.md`).
 //!
 //! For every locus: the per-read `de` divergence mixture (S2 statistic), PSV consistency of the divergent
 //! sub-pile, a spliced patched consensus, a whole-genome home search, the hypermutation / contamination /
@@ -15,8 +15,8 @@
 //!
 //! Outputs `<PREFIX>.missing_copy.tsv` (one row per locus with >= --min-reads reads) and `<PREFIX>.consensus.fa`.
 //! With `--candidates` (the `candidate_copies` stage's table, spec 2026-10-02 §7) the table gains a last column
-//! `o3_candidate`: the flagged candidate copies whose nearest reference locus (`nearest_locus`, the consensus's best
-//! genome hit) lies on the row's chromosome and overlaps its span, comma-separated, else `-` — the two O3 sources
+//! `missing_candidate`: the flagged candidate copies whose nearest reference locus (`nearest_locus`, the consensus's best
+//! genome hit) lies on the row's chromosome and overlaps its span, comma-separated, else `-` — the two missing sources
 //! corroborating each other. Without it the table is unchanged.
 //! With `--assignments` (a `copy_assign` `<prefix>.assignments.tsv`) AS-tied multimappers are not trusted to
 //! their primary overlap. Instead, reads with status `assigned` or `tied` and `in_copy == 1` are attributed only
@@ -196,9 +196,9 @@ fn parse_flagged_candidates(text: &str) -> Result<Vec<FlaggedCandidate>> {
     Ok(out)
 }
 
-/// The `o3_candidate` cell of a verdict row: the flagged candidates whose nearest locus lies on the row's chromosome and
+/// The `missing_candidate` cell of a verdict row: the flagged candidates whose nearest locus lies on the row's chromosome and
 /// overlaps its (0-based half-open) span, comma-separated in table order, else `-`.
-fn o3_candidate_column(cands: &[FlaggedCandidate], r: &Row) -> String {
+fn missing_candidate_column(cands: &[FlaggedCandidate], r: &Row) -> String {
     let on: Vec<&str> = cands
         .iter()
         .filter(|c| c.chrom == r.chrom && c.start < r.end && r.start < c.end)
@@ -334,7 +334,7 @@ fn read_may_attribute_to_locus(
 /// should be attributed to a locus under `--assignments`.
 ///
 /// For primary records this is exactly [`read_may_attribute_to_locus`].
-/// Non-primary records are normally ignored by the pile-up, but when O2 has
+/// Non-primary records are normally ignored by the pile-up, but when copies has
 /// resolved their molecule to a specific copy we trust that resolution over
 /// the aligner's primary flag: a secondary/supplementary record is included
 /// only if the read has a usable assignment and the locus label encodes the
@@ -433,7 +433,7 @@ fn cap_key(name: &str) -> u64 {
 }
 
 /// minimap2's arguments for one home-search batch. `--split-prefix` is always passed: on a one-part index the output is
-/// unchanged, and it lets a MULTI-PART index (`minimap2 -I`, the low-memory profile of `docs/archive/2026-11/LEDGER_O1.md:3502 (GENOMEWIDE_FAST_2026-10-12.md)`)
+/// unchanged, and it lets a MULTI-PART index (`minimap2 -I`, the low-memory profile of `docs/archive/2026-11/LEDGER_FAMILIES.md:3502 (GENOMEWIDE_FAST_2026-10-12.md)`)
 /// be used, one part in memory at a time, with the parts' hits merged (approximately equal to one part, not byte-identical).
 /// `index_gb` (`--index-gb N`): pass `-I NG`, so a FASTA target is indexed on the fly in N-Gbp parts (no index file on disk, one
 /// part in memory at a time; ignored by minimap2 for a prebuilt `.mmi`).
@@ -699,7 +699,7 @@ fn scan(args: &Args) -> Result<Vec<Row>> {
                 continue;
             }
             // Without --assignments we keep the historical primary-only behaviour.  With --assignments
-            // we also admit secondary/supplementary records whose O2-resolved copy matches a locus,
+            // we also admit secondary/supplementary records whose copies-resolved copy matches a locus,
             // because the primary overlap alone can contradict the assignment.
             let admit_non_primary = assignments.is_some();
             if !admit_non_primary && (flags.is_secondary() || flags.is_supplementary()) {
@@ -1252,7 +1252,7 @@ fn main() -> Result<()> {
     }
     let n_extra = head.len() - SCAN_HEAD.split('\t').count();
     if cands.is_some() {
-        head.push("o3_candidate".to_string());
+        head.push("missing_candidate".to_string());
     }
     writeln!(tsv, "{}", head.join("\t"))?;
     let mut counts: HashMap<&'static str, usize> = HashMap::new();
@@ -1368,7 +1368,7 @@ fn main() -> Result<()> {
             f.extend(std::iter::repeat("NA".to_string()).take(n_extra));
         }
         if let Some(c) = &cands {
-            let cell = o3_candidate_column(c, r);
+            let cell = missing_candidate_column(c, r);
             n_corroborated += (cell != "-") as usize;
             f.push(cell);
         }
@@ -1382,7 +1382,7 @@ fn main() -> Result<()> {
         eprintln!("[missing_copy_flag] reference_absent_candidate {n_candidates}, confirmed by a confirm genome {n_confirmed}");
     }
     if let (Some(c), Some(p)) = (&cands, &args.candidates) {
-        eprintln!("[missing_copy_flag] --candidates {p}: {} flagged candidates with a nearest locus; {n_corroborated} rows name one (o3_candidate)", c.len());
+        eprintln!("[missing_copy_flag] --candidates {p}: {} flagged candidates with a nearest locus; {n_corroborated} rows name one (missing_candidate)", c.len());
     }
     eprintln!("[missing_copy_flag] wrote {tsv_path}");
     Ok(())
@@ -1409,7 +1409,7 @@ mod tests {
 
     const CAND_HEAD: &str = "family\tcandidate\tn_clusters\tn_reads\tflagged\tunion_len\tnearest_locus\td\tn_net\tn_used";
 
-    /// `--candidates P.cand.candidates.tsv` (spec 2026-10-02 §7): the `o3_candidate` column names the FLAGGED candidates
+    /// `--candidates P.cand.candidates.tsv` (spec 2026-10-02 §7): the `missing_candidate` column names the FLAGGED candidates
     /// whose nearest locus (0-based half-open, the consensus's best genome hit) lies on the row's chromosome and overlaps
     /// its span, else `-`; an unflagged candidate, one with no genome hit (`none`) and a span that only touches the
     /// locus do not corroborate.
@@ -1431,7 +1431,7 @@ mod tests {
     }
 
     #[test]
-    fn the_o3_candidate_column_names_a_flagged_candidate_whose_nearest_locus_overlaps_the_row() {
+    fn the_missing_candidate_column_names_a_flagged_candidate_whose_nearest_locus_overlaps_the_row() {
         let text = format!(
             "{CAND_HEAD}\n\
              MCL0\tcand_MCL0_0\t1\t60\t1\t895\tchrT:10005-13100\t0.03017\t120\t120\n\
@@ -1446,20 +1446,20 @@ mod tests {
         );
         // the two synthetic rows: the deleted copy's surviving sibling, and a locus elsewhere on the chromosome
         assert_eq!(
-            o3_candidate_column(&cands, &row("geneA", "chrT", 10000, 13100)),
+            missing_candidate_column(&cands, &row("geneA", "chrT", 10000, 13100)),
             "cand_MCL0_0"
         );
         assert_eq!(
-            o3_candidate_column(&cands, &row("geneB", "chrT", 20000, 21000)),
+            missing_candidate_column(&cands, &row("geneB", "chrT", 20000, 21000)),
             "-"
         );
         // same coordinates on another chromosome, and a span that only touches the hit (half-open), do not corroborate
         assert_eq!(
-            o3_candidate_column(&cands, &row("geneC", "chrU", 10000, 13100)),
+            missing_candidate_column(&cands, &row("geneC", "chrU", 10000, 13100)),
             "-"
         );
         assert_eq!(
-            o3_candidate_column(&cands, &row("geneD", "chrT", 13100, 14000)),
+            missing_candidate_column(&cands, &row("geneD", "chrT", 13100, 14000)),
             "-"
         );
         // two flagged candidates on one locus: both, in table order
@@ -1467,7 +1467,7 @@ mod tests {
             format!("{text}MCL2\tcand_MCL2_0\t1\t7\t1\t500\tchrT:12000-12500\t0.02000\t10\t10\n");
         let cands = parse_flagged_candidates(&two).unwrap();
         assert_eq!(
-            o3_candidate_column(&cands, &row("geneA", "chrT", 10000, 13100)),
+            missing_candidate_column(&cands, &row("geneA", "chrT", 10000, 13100)),
             "cand_MCL0_0,cand_MCL2_0"
         );
     }

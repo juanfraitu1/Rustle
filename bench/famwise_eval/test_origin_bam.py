@@ -47,8 +47,8 @@ def test_regions_are_the_tied_or_moved_reads(tmp_path):
     """PREREG r1794: regions come from reads that are tied or whose primary is off its origin. A one-origin read at home
     with a secondary elsewhere adds none (O = P for it); a tie whose records all lie on its origin copies adds both."""
     X, Y, Z, W = "c2:2000-2250:+", "c2:3000-3250:+", "c2:4000-4250:+", "c1:3000-3250:+"
-    rows = [("o1", "decidable", "0", loci(X, W)), ("t2", "tie", "0,1", loci(Y, Z))]
-    sel = bam(tmp_path, [("o1", "c2", 2000, 0, 200, 200), ("o1", "c1", 3000, 256, 190, 190),
+    rows = [("families", "decidable", "0", loci(X, W)), ("t2", "tie", "0,1", loci(Y, Z))]
+    sel = bam(tmp_path, [("families", "c2", 2000, 0, 200, 200), ("families", "c1", 3000, 256, 190, 190),
                          ("t2", "c2", 3000, 0, 200, 200), ("t2", "c2", 4000, 256, 200, 200)])
     out = tmp_path / "o"
     run(tmp_path, "origin_bam.py", "--truth", truth(tmp_path, rows), "--bam", sel, "--out", out)

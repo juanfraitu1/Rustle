@@ -1,4 +1,4 @@
-"""LIFTMODE-GW3 asymmetric pair judge (docs/LEDGER_O1.md): recall at Compara Simiiformes (famtruth), precision against Compara at ANY level
+"""LIFTMODE-GW3 asymmetric pair judge (docs/LEDGER_FAMILIES.md): recall at Compara Simiiformes (famtruth), precision against Compara at ANY level
 + HGNC gene groups + same symbol (PAR).
 
   pairjudge.py COPIES_TSV [COPIES_TSV...]   one line per catalog: true (Simiiformes) / older-or-HGNC / wrong pairs among judged genes

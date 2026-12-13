@@ -1,4 +1,4 @@
-//! `tools/rustle_pipeline.sh sd` (plan docs/superpowers/plans/2026-10-13-o1-layers-phase-1-2.md, Task 5; the cache
+//! `tools/rustle_pipeline.sh sd` (plan docs/superpowers/plans/2026-10-13-families-layers-phase-1-2.md, Task 5; the cache
 //! marker is the final-review fix I2) against a STUB `utilities` that records each sd-scan call and writes the eight
 //! files the real `utilities sd-scan --out P` writes (`P.sd.*`): what is tested is what the driver decides (the cache
 //! key, reuse, the DONE marker, the prefix file, the arguments the stage needs).

@@ -192,7 +192,7 @@ fn without_role(text: &str) -> Vec<String> {
 
 #[test]
 fn net_reads_matches_nets_step() {
-    // `net_reads_variant.tsv` is what `accept_o3_candidates.py nets` wrote for this stage run on `bam_with_unmapped_copy_b` (60 pass-A
+    // `net_reads_variant.tsv` is what `accept_missing_candidates.py nets` wrote for this stage run on `bam_with_unmapped_copy_b` (60 pass-A
     // reads, 60 unmapped copy-B reads attributed in pass B; all 120 under the cap, the 60 B reads in reads.tsv)
     let dir = tempfile::tempdir().unwrap();
     let bam = bam_with_unmapped_copy_b(dir.path());

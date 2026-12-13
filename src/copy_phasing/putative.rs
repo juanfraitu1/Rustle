@@ -1,4 +1,4 @@
-//! Putative copies: slot holders whose reads behave like another copy's (o3port.py `junction_usage`, `foreign_splicing`,
+//! Putative copies: slot holders whose reads behave like another copy's (missing_port.py `junction_usage`, `foreign_splicing`,
 //! `foreign_clipping`, `foreign_coverage`, `putative_copies`).
 
 use super::pile::{Pile, OP_D, OP_EQ, OP_M, OP_N, OP_S, OP_X};

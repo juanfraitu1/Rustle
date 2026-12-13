@@ -130,7 +130,7 @@ def test_end_to_end(tmp_path):
     assert (prof["genes"], prof["reads"], len(prof["rates"])) == (2, 3, 3)               # chrX is not in the default --chroms
     assert set(prof["end_pairs"]) == set(prof["class_reads"]) == {"0", "1", "2", "3", "4"} and prof["class_reads"]["0"] == 3
     assert "genes 2" in run.stdout and "reads 3" in run.stdout
-    spec = importlib.util.spec_from_file_location("realworld", os.path.join(HERE, "..", "o3_graph", "realworld.py"))
+    spec = importlib.util.spec_from_file_location("realworld", os.path.join(HERE, "..", "missing_graph", "realworld.py"))
     W = importlib.util.module_from_spec(spec); spec.loader.exec_module(W)
     seq, kinds = "".join(random.Random(3).choice("ACGT") for _ in range(6000)), set()
     for r in prof["rates"]:

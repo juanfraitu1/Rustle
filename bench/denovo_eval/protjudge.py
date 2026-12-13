@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LIFTMODE-GW3-RBH protein judge (docs/LEDGER_O1.md r1456), re-implemented for the cluster (2026-10-29): protein = translation of each
+"""LIFTMODE-GW3-RBH protein judge (docs/LEDGER_FAMILIES.md r1456), re-implemented for the cluster (2026-10-29): protein = translation of each
 gene's longest annotated CDS (RefSeq GFF for gorilla via DENOVO_GGO_GFF; CAT GFF for human via DENOVO_CAT_GFF); `mmseqs easy-search`
 all-vs-all (-s 7.5, --max-seqs 2000, e-value 1e-3); for a gene pair (A,B): MUTUAL HIT = A's hit list has B and B's has A.
 

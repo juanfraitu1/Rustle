@@ -1,4 +1,4 @@
-"""PREREG GUIDED-S3 (docs/LEDGER_O1.md): Liftoff-chained spliced seeds for the guided family search, human dev, gorilla held-out.
+"""PREREG GUIDED-S3 (docs/LEDGER_FAMILIES.md): Liftoff-chained spliced seeds for the guided family search, human dev, gorilla held-out.
 
   guided3.py prep SPECIES OUTDIR [--seed 1|2]          truth (strict HGNC most-specific group; Compara Simiiformes for group-less genes),
                                                         seeds (cds.fa, body.fa, body CDS intervals)
