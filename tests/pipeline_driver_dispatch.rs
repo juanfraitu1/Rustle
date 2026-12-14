@@ -835,7 +835,7 @@ fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing()
     assert!(said.contains("WARNING the chain score filter failed"), "{said}");
 }
 
-/// Opt-in `famwise` (2026-11-18): `eqclasses` with its `--famwise` switch, then tools/famwise.py on the tables it wrote; refuses
+/// Opt-in `famwise` (2026-11-18): `bam_tables eq-classes` with its `--famwise` switch, then `bam_tables famwise` on the tables it wrote; refuses
 /// the ratio band; plain `eqclasses` is called exactly as before.
 #[test]
 fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
@@ -843,10 +843,10 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, inp) = (dir.join("run"), dir.join("py.sh"), dir.join("in"));
-    // stand-in for both tools: logs its arguments and writes the files each would write
+    // stand-in for the binary: logs its arguments and writes the files each command would write
     std::fs::write(
         &py,
-        "#!/bin/bash\necho \"$*\" >> \"$(dirname \"$0\")/calls.txt\"\ncase \"$1\" in\n  *eq_classes.py) echo exact; echo wide; : > \"$5.loci.tsv\"; : > \"$5.classes.tsv\"\n    while [ $# -gt 1 ]; do if [ \"$1\" = --famwise ]; then : > \"$2.reads.tsv\"; : > \"$2.placed.tsv\"; fi; shift; done;;\n  *famwise.py) [ -z \"${FAIL_LAYER:-}\" ] || exit 3; for x in tx.tsv classes.tsv families.tsv gtf; do : > \"$3.$x\"; done; echo layer;;\nesac\n",
+        "#!/bin/bash\necho \"$*\" >> \"$(dirname \"$0\")/calls.txt\"\ncase \"$1\" in\n  eq-classes) echo exact; echo wide; : > \"$5.loci.tsv\"; : > \"$5.classes.tsv\"\n    while [ $# -gt 1 ]; do if [ \"$1\" = --famwise ]; then : > \"$2.reads.tsv\"; : > \"$2.placed.tsv\"; fi; shift; done;;\n  famwise) [ -z \"${FAIL_LAYER:-}\" ] || exit 3; for x in tx.tsv classes.tsv families.tsv gtf; do : > \"$3.$x\"; done; echo layer;;\nesac\n",
     )
     .unwrap();
     std::fs::write(&inp, "x\n").unwrap();
@@ -854,7 +854,7 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
     std::fs::write(format!("{}.molecules.tsv", out.display()), "scores\n").unwrap();
     let script = |call: &str| {
         format!(
-            "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={inp}; FASTA={inp}; FAM_GTF=$OUT.families.gtf; BRIDGE_MODE=f1v2; JOB_THREADS=2; NAMES=; RP_DRIVER_DIR=tools; RUSTLE_EXCLUDE_BED=\nsay() {{ :; }}\n{}\n{}\n{}\n{call}\n",
+            "set -euo pipefail\nchmod +x {py}\nexport RUSTLE_BAM_TABLES_BIN={py}\nOUT={out}; BAM={inp}; FASTA={inp}; FAM_GTF=$OUT.families.gtf; BRIDGE_MODE=f1v2; JOB_THREADS=2; NAMES=; RP_DRIVER_DIR=tools; RUSTLE_EXCLUDE_BED=\nsay() {{ :; }}\n{}\n{}\n{}\n{call}\n",
             function_block("fam_gtf_guard"),
             function_block("stage_eqclasses"),
             function_block("stage_famwise"),
@@ -882,8 +882,8 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
     let c = calls();
     let lines: Vec<&str> = c.lines().collect();
     assert_eq!(lines.len(), 2, "{c}");
-    assert!(lines[0].contains("eq_classes.py") && lines[0].contains("--famwise"), "{c}");
-    assert!(lines[1].contains("famwise.py") && lines[1].contains("--eq-loci") && lines[1].contains("--min-link 1"), "{c}");
+    assert!(lines[0].starts_with("eq-classes ") && lines[0].contains("--famwise"), "{c}");
+    assert!(lines[1].starts_with("famwise ") && lines[1].contains("--eq-loci") && lines[1].contains("--min-link 1"), "{c}");
     for f in ["famwise.reads.tsv", "famwise.placed.tsv", "famwise.tx.tsv", "famwise.classes.tsv", "famwise.families.tsv", "famwise.gtf", "eq.loci.tsv", "eq.classes.tsv"] {
         assert!(std::path::Path::new(&format!("{}.{f}", out.display())).exists(), "{f} missing");
     }

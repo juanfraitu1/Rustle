@@ -1658,7 +1658,7 @@ Switches: `RUSTLE_MULTICOPY_F1=FILE` reuses a floor-1 GTF of the same BAM and se
 
 ### Counts and tie groups (row 1871)
 Identical copies each get the same transcripts, and the assembler's `reads` counts the same molecules at each of them
-(72 at each of three TSPY10 copies). The stage therefore runs `tools/eq_classes.py` on its GTF (ties on minimap2's `ms`,
+(72 at each of three TSPY10 copies). The stage therefore runs `bam_tables eq-classes` (= `tools/eq_classes.py`) on its GTF (ties on minimap2's `ms`,
 exact band; `RUSTLE_EQ_WINDOW` for the wide band; `RUSTLE_MULTICOPY_EQ=0` skips the step) and adds per transcript:
 
 | attribute | meaning |
