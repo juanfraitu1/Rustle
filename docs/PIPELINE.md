@@ -1863,7 +1863,7 @@ Every number in `figures/captions/*.md` is read from `figures/data/*.tsv`.
 
 ## bench/ — the analysis scripts and per-topic reports
 
-> 2026-12-14 (row 2407): 140 bench scripts that no stage, test or other script reached were removed. Lines below and in
+> 2026-12-14 (row 2407): 133 bench scripts that no stage, test or other script reached were removed. Lines below and in
 > `docs/FAMILIES.md` may still name them; the files are at tag `python-2026-12-14` (`git show python-2026-12-14:PATH`).
 
 **Script index 2026-10-05 (read this first).** bench/ + tools/ hold **93 scripts** (86 .py, 7 .sh; the wave-7 header
