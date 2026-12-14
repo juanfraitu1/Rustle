@@ -2087,7 +2087,11 @@ The primary alignment of a read with a rival within 10 `ms` was placed by the al
 as primary support: `primary_reads "N"` is the number of UNCONTESTED primaries that carry the chain, the new attribute
 `contested_primaries "M"` holds the ones set aside, and the layers follow N as before (`primary` N >= 2, `tied_support`
 N = 1, `tied_only` N = 0). A transcript that only contested primaries carry is now `tied_only` and is written to
-`PREFIX.copies.tied.gtf`. The assembly itself is unchanged: same transcripts, other tags. Tool
+`PREFIX.copies.tied.gtf`. Since 2026-12-14 (user, row 2402) every transcript also carries `own_chain_reads "N + M"`: the primary
+alignments at the copy that show exactly its intron chain, contested or not. At thinly covered copies (reads thinned to 3
+per copy, gorilla OR6737 / KB3781, truth = the copy's full-depth assembly) transcripts with `own_chain_reads` >= 1 are the
+copy's own 0.64 / 0.68 of the time and keep 0.94 / 0.90 of the true chains the mode finds; with 0 they are a relative's
+about six times in seven. A tag, nothing is dropped; gorilla and one depth only. The assembly itself is unchanged: same transcripts, other tags. Tool
 `tools/support_tier.py` (with `--reads`, as the stage calls it); check in workspace
 `contested_primaries_2026-11-26` (job 4509358; self-tests and `cargo test` pass).
 

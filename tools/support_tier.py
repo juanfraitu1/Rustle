@@ -22,7 +22,8 @@ reads"). The primary of a read with a rival within 10 ms was placed by the align
 number of UNCONTESTED primary alignments that carry the chain: the table's count minus the carrying reads marked
 rival_within_10ms = yes (attribute contested_primaries). A contested primary is treated like a tied secondary: a
 transcript that only contested primaries carry is `tied_only`. Without --reads every primary counts, as before.
-Writes OUT_PREFIX.gtf (every transcript, tagged support, primary_reads, contested_primaries and layer; nothing is dropped),
+Writes OUT_PREFIX.gtf (every transcript, tagged support, primary_reads, contested_primaries, own_chain_reads and layer; nothing is dropped;
+own_chain_reads = primary_reads + contested_primaries, register 2402: at a thinly covered copy a chain with 0 is a relative's about six times in seven),
 OUT_PREFIX.primary.gtf (layer primary), OUT_PREFIX.tied.gtf (layers tied_support and tied_only),
 OUT_PREFIX.tied_only.gtf and OUT_PREFIX.primary_tier.gtf (the two tiers of register 1952, for scoring), and
 OUT_PREFIX.layers.tsv: per layer the transcripts, loci and copies_status labels; with --reads, of the reads that have a
@@ -109,7 +110,7 @@ def run(gtf, table, out, reads=None, ties=None):
             n[tier] += 1; per[L][0] += 1; g = re.search(r'gene_id "([^"]+)"', l); st = re.search(r'copies_status "([^"]+)"', l)
             if g: per[L][1].add(g.group(1))
             per[L][2][st.group(1) if st else 'unlabelled'] += 1
-        l = l.rstrip('\n').rstrip().rstrip(';') + f'; support "{tier}"; primary_reads "{k}"; contested_primaries "{cp}"; layer "{L}";\n'
+        l = l.rstrip('\n').rstrip().rstrip(';') + f'; support "{tier}"; primary_reads "{k}"; contested_primaries "{cp}"; own_chain_reads "{k + cp}"; layer "{L}";\n'
         fh['.gtf'].write(l); fh['.primary.gtf' if L == 'primary' else '.tied.gtf'].write(l)
         if score: fh['.primary_tier.gtf' if k else '.tied_only.gtf'].write(l)
     for x in names: fh[x].close(); os.replace(out + x + '.tmp', out + x)
@@ -157,7 +158,7 @@ def selftest():
     rd = os.path.join(d, 'r.tsv.gz')
     with gzip.open(rd, 'wt') as w: w.write('read\trelation\ttranscript\trival_within_10ms\treason\nr1\texact\tP\tyes\t.\nr2\texact\tA\tyes\t.\nr3\tnone\t.\tyes\tunder the read floor (1 distinct alignment)\nr4\texact\tP\tno\t.\nr5\tpartial\tB,P\tyes\t.\n')
     assert run(g, t, os.path.join(d, 'o'), rd) == {'primary': 2, 'tied_only': 3}       # M unspliced, P (3 primaries, 1 contested); A's only primary is contested; B has only partial reads; N is not in the table
-    o = open(os.path.join(d, 'o.gtf')).read(); assert o.count('support "primary"') == 2 and o.count('support "tied_only"') == 5 and o.startswith('# h') and 'transcript_id "P"; copies_status "shared"; support "primary"; primary_reads "2"; contested_primaries "1"' in o
+    o = open(os.path.join(d, 'o.gtf')).read(); assert o.count('support "primary"') == 2 and o.count('support "tied_only"') == 5 and o.startswith('# h') and 'transcript_id "P"; copies_status "shared"; support "primary"; primary_reads "2"; contested_primaries "1"; own_chain_reads "3"' in o
     assert 'transcript_id "B"' in open(os.path.join(d, 'o.tied_only.gtf')).read() and 'transcript_id "B"' not in open(os.path.join(d, 'o.primary_tier.gtf')).read()
     assert 'layer "tied_only"' in [l for l in o.splitlines() if 'transcript_id "A"' in l][0] and 'transcript_id "A"' in open(os.path.join(d, 'o.tied.gtf')).read() and open(os.path.join(d, 'o.primary.gtf')).read().count('transcript_id') == 2      # M (two unspliced primaries) and P
     T = dict((l.split('\t')[0] + '|' + l.split('\t')[1], l.rstrip('\n').split('\t')[2]) for l in open(os.path.join(d, 'o.layers.tsv')))

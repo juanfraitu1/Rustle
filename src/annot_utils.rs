@@ -1623,7 +1623,7 @@ fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Op
             }
             *per[li].2.entry(quoted(l, "copies_status \"").unwrap_or("unlabelled")).or_default() += 1;
         }
-        let line = format!("{}; support \"{}\"; primary_reads \"{k}\"; contested_primaries \"{cp}\"; layer \"{}\";\n", l.trim_end_matches('\n').trim_end().trim_end_matches(';'), if k > 0 { "primary" } else { "tied_only" }, LAYERS[li]);
+        let line = format!("{}; support \"{}\"; primary_reads \"{k}\"; contested_primaries \"{cp}\"; own_chain_reads \"{}\"; layer \"{}\";\n", l.trim_end_matches('\n').trim_end().trim_end_matches(';'), if k > 0 { "primary" } else { "tied_only" }, k + cp, LAYERS[li]);  // own_chain_reads: register 2402
         fh[0].write_all(line.as_bytes())?;
         fh[if li == 0 { 1 } else { 2 }].write_all(line.as_bytes())?;
         if score {
@@ -2548,7 +2548,7 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         assert_eq!(support_tier(&p("x.gtf"), &p("t.tsv"), &p("o"), Some(&p("r.tsv.gz")), None).unwrap(), (2, 3));
         let o = fs::read_to_string(p("o.gtf")).unwrap();
         assert!(o.starts_with("# h") && o.matches("support \"primary\"").count() == 2 && o.matches("support \"tied_only\"").count() == 5, "{o}");
-        assert!(o.contains("transcript_id \"P\"; copies_status \"shared\"; support \"primary\"; primary_reads \"2\"; contested_primaries \"1\""), "{o}");
+        assert!(o.contains("transcript_id \"P\"; copies_status \"shared\"; support \"primary\"; primary_reads \"2\"; contested_primaries \"1\"; own_chain_reads \"3\""), "{o}");
         assert_eq!(fs::read_to_string(p("o.primary.gtf")).unwrap().matches("transcript_id").count(), 2);
         let t = fs::read_to_string(p("o.layers.tsv")).unwrap();
         for need in ["layer primary\ttranscripts\t2\n", "layer primary\ttranscripts labelled shared\t1\n", "near-tied reads\ttotal (primary alignments with a rival within 10 ms)\t4\n", "near-tied reads\tcarried by a transcript of layer primary\t1\n", "near-tied reads\tcarried by a transcript of layer tied_only\t2\n", "near-tied reads\tcarried by no transcript: under the read floor\t1\n"] {
