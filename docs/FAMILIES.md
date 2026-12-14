@@ -1613,6 +1613,24 @@ Pre-registrations: `PREREG_retro_edges_2026-11-30.md`, `PREREG_containment_edges
 
 <!-- chapter 6: formerly docs/MULTICOPY_MODE.md -->
 
+### Pseudogenes without reads (opt-in stage `pseudogenes`)
+The rule above needs reads at the pseudogene. `tools/rustle_pipeline.sh pseudogenes --fasta G --out PREFIX` points it at
+the genome instead (register rows 2418 / 2419): the joined exons of each spliced locus's five most-read transcripts are
+aligned unspliced (`minimap2 -x asm20`), a place crosses >= 2 exon junctions cleanly at identity >= 0.80, overlapping
+places are one cluster named for the best-matching transcript. Products: `PREFIX.pseudogene_places.tsv` (every place,
+`expressed` or `silent`, with its parent locus) and `PREFIX.pseudogene_places.gtf` (zero-read models of the silent ones;
+a separate layer, never the assembly).
+
+| | A119b | WTC11 r2 | HG002 |
+|---|---|---|---|
+| parent right | 0.914 | 0.946 | 0.925 |
+| places on an annotated pseudogene | 0.927 | 0.940 | 0.934 |
+| silent annotated processed pseudogenes of expressed parents found | 0.418 | 0.420 | 0.361 |
+
+Limits: human samples only; about six in ten annotated processed pseudogenes are not reached (cause not examined);
+unprocessed pseudogenes are members of the ordinary families. Transcripts of the whole family find no more than the
+parent's own (row 2418), so no family graph is used. 2-3 minutes per sample on 68 threads, 20 GB.
+
 ## Multi-copy mode: assembling the copies of known gene families
 
 ### Current state
@@ -1718,8 +1736,11 @@ family pairs with 8% of the secondaries (BAM 5.8 GB). Two-pass alignment (`--wri
 and cannot be combined with `--eqx`. `-Y` already puts the sequence in secondary records. The mapping recipe is unchanged (the user's call; one sample).
 
 **Slim mapping mode** (row 1902, opt-in): `sbatch --export=ALL,MAP_MODE=slim -J TAG genomes/map_reads.sbatch READS` maps with
-`-p 0.8` instead of `-p 0.1` and writes `reads/TAG/TAG_slim.bam`: 8% of the secondaries, 98.5% of the near-tie ones, half the
-BAM, the same named copies, family pairs and transcripts on OR6737. `--eqx` is kept: assembly, families and this mode do not
+`-p 0.7 -G 400k` instead of `-p 0.1` (since 2026-12-14, user after row 2415; before: `-p 0.8`, 200k) and writes `reads/TAG/TAG_slim.bam`.
+At `-p 0.8`: 8% of the secondaries, 98.5% of the near-tie ones, half the BAM, the same named copies, family pairs and transcripts
+on OR6737; `-p 0.7` keeps at least those records. `-G 400k` (longest intron 400 kb; minimap2's default 200k) gains exact
+annotated chains +82 / +219 / +95 on WTC11 r2 / OR6737 / PTR_mm and reaches annotated introns > 200 kb (5 -> 129, 9 -> 308,
+5 -> 194) at 1.05 x the mapping time; of the long introns in `final.gtf` 0.85 / 0.57 / 0.74 are annotated (row 2415). `--eqx` is kept: assembly, families and this mode do not
 read =/X, but stage `flag` (PSV tallies of the missing-copy test) and the base-level copy test do. Do not use a slim BAM for
 work that needs low-scoring secondaries: the join census of row 1881, and finding silent family members (row 1909: with
 `-p 0.1` an expressed gene's reads reach 292 of 417 silent processed pseudogenes, with `-p 0.8` 20).
@@ -2335,8 +2356,8 @@ by name, copies of one source gene 19,006). No public GTF carries this. NCBI has
 (gorilla 7). The two largest groups are snRNA copies, not families.
 
 ### Aligner settings (rows 1885, 1888, 1894, 1902)
-Only 1.8% of the secondaries of a `-p 0.1` BAM are near ties. `-N 50 -p 0.8` (the slim mapping mode,
-`MAP_MODE=slim` of the workspace's `genomes/map_reads.sbatch`) gives the same named copies, family pairs and
+Only 1.8% of the secondaries of a `-p 0.1` BAM are near ties. `-N 50 -p 0.8` (the slim mapping mode until 2026-12-14, now
+`-p 0.7 -G 400k`, `MAP_MODE=slim` of the workspace's `genomes/map_reads.sbatch`) gives the same named copies, family pairs and
 transcripts on gorilla OR6737 with 8% of the secondaries and half the BAM. It is NOT equivalent for silent relatives
 (table above). `-N 25` would cut near ties of families with more than 25 copies. Two-pass alignment changes nothing and
 cannot be combined with `--eqx`; `--eqx` stays (stage `flag` and the base-level copy test read =/X); `-Y` already
