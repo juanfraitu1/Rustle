@@ -353,12 +353,12 @@ STAGES = {
     # THE default de novo family definition (user decision 2026-09-25): the families AND their copy table (one copy
     # per member locus = its representative transcript; the gw_family_catalog copies contract), which copy
     # assignment consumes (figures/_copies.py); `catalog` below is the legacy copy catalog
-    "families": {"driver": "families", "suffix": "", "extra": [], "bins": ["mcl_families"], "mm2": True,
+    "families": {"driver": "families", "suffix": "", "extra": [], "bins": ["mcl_families", "annot_utils"], "mm2": True,
                  "products": {"clusters": ".fam.clusters.tsv", "loci": ".fam.loci.tsv", "params": ".fam.params.tsv",
                               "copies": ".fam.copies.tsv", "copies_fa": ".fam.copies.fa"},
                  "needs": ["assemble"]},
     # the same de novo family run on the primaries-only assembly (fig. 6d compares the two seeding configurations)
-    "families_primary": {"driver": "families", "suffix": ".primary", "extra": [], "bins": ["mcl_families"], "mm2": True,
+    "families_primary": {"driver": "families", "suffix": ".primary", "extra": [], "bins": ["mcl_families", "annot_utils"], "mm2": True,
                          "products": {"clusters": ".fam.clusters.tsv", "loci": ".fam.loci.tsv",
                                       "params": ".fam.params.tsv"},
                          "needs": ["assemble_primary"]},
@@ -531,7 +531,6 @@ _ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\+?=")
 
 # stage_* functions a stage calls and whose products it owns: an edit of stage_famreps used to leave `families` fresh
 SUBSTAGES = {"families": ("famreps", "sdcore"), "flag": ("flag_scan",)}
-FAMILIES_PY = ("locus_reps.py", "piece_merge.py", "piece_attach.py", "reps_table.py")   # run by stage_famreps
 
 
 def driver_stage_code(path, stage: str) -> str:
@@ -627,8 +626,6 @@ def _key(cfg, row, stage, inputs, extra, upstream: dict) -> dict:
          "upstream": upstream}
     if spec["driver"]:
         k["driver_code"] = driver_stage_code(cfg["driver"], spec["driver"])
-    if stage.startswith("families"):
-        k["py"] = {p: _sha1(figlib.REPO / "tools" / p) for p in FAMILIES_PY}
     if spec["mm2"]:
         k["minimap2"] = _minimap2_version(cfg)
     return k
