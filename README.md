@@ -33,7 +33,8 @@ cargo build --release                          # about 4 minutes on 72 cores
 pixi run -e full build-minimap2-gate           # optional: makes the gene-family stage about 5x faster
 ```
 
-Check the installation (15 seconds; expect three transcripts in `run/test/s.final.gtf`):
+Check the installation (15 seconds; expect three transcripts in `run/test/s.final.gtf`; this small BAM has no `=` / `X`
+CIGARs, so three `FAILED` lines about family labels and haplotypes are expected):
 
 ```bash
 tools/rustle_pipeline.sh all --bam test_data/synthetic_family/reads_sorted.bam \
@@ -42,40 +43,118 @@ tools/rustle_pipeline.sh all --bam test_data/synthetic_family/reads_sorted.bam \
 
 ## Quick start
 
+You need a genome FASTA and long RNA reads, either as FASTQ or as a BAM you already aligned. No annotation is needed.
+Every command below writes the transcripts to `PREFIX.final.gtf`.
+
+### A. From reads
+
 ```bash
 samtools faidx genome.fa
 
-# 1. map the reads                                                  -> run/s1.bam
+# map                                                     -> run/s1.bam
 tools/rustle_pipeline.sh map --reads s1.fastq.gz --reads-type flnc --fasta genome.fa --out run/s1 --threads 32
 
-# 2a. one sample                                                    -> run/one/s1.final.gtf
+# assemble                                                -> run/s1.final.gtf
+tools/rustle_pipeline.sh assemble --bam run/s1.bam --fasta genome.fa --out run/s1 --threads 32
+```
+
+`--reads-type` is `flnc` (PacBio after `isoseq refine`), `ccs` (PacBio CCS, not refined), `ont-cdna` or `ont-drna`.
+
+### B. From your own BAM
+
+Any sorted, indexed minimap2 BAM of spliced long-read alignments gives the transcripts:
+
+```bash
+tools/rustle_pipeline.sh assemble --bam my.bam --fasta genome.fa --out run/my --threads 32     # -> run/my.final.gtf
+```
+
+`genome.fa` must be the FASTA the reads were aligned to, with its `.fai`. The reads must be in transcript orientation
+(PacBio FLNC and nanopore direct RNA are; for other reads use `map`, which orients them).
+
+To make the BAM yourself the way `map` does (minimap2 2.30, PacBio FLNC):
+
+```bash
+minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.1 --secondary=yes -t 32 genome.fa s1.fastq.gz \
+  | samtools sort -@ 8 -o my.bam && samtools index my.bam
+```
+
+For nanopore direct RNA replace `-ax splice:hq -uf` with `-ax splice -uf -k14`. The options `--eqx -N 50 -p 0.1
+--secondary=yes` matter for the gene-family and haplotype stages of `all` only: on a BAM without `=` / `X` CIGARs those
+stages print `FAILED` lines and the transcripts are still complete. On the bundled library below, a BAM from plain
+`minimap2 -ax splice:hq -uf` gave the same transcripts as the full option set.
+
+### C. With a guide annotation
+
+```bash
+tools/rustle_pipeline.sh assemble --bam my.bam --fasta genome.fa --out run/my --guide annotation.gtf --threads 32
+```
+
+This writes two files, so one run gives both answers:
+
+| file | what it is |
+|---|---|
+| `run/my.final.gtf` | the assembly **without** the annotation (identical to the run without `--guide`) |
+| `run/my.guided.gtf` | the assembly **with** it: annotated transcripts the reads support are added (column 2 = `guide`), and assembled transcripts that are fragments or weakly supported variants of annotated ones are removed |
+
+`--names annotation.gtf` is different: it changes no transcript and only copies the annotation's gene and transcript
+names onto `run/my.final.gtf`, as `run/my.final.named.gtf`.
+
+### D. Compare with another assembler
+
+Run the other tool on the same BAM, then score both against an annotation with
+[gffcompare](https://github.com/gpertea/gffcompare). StringTie and gffcompare come with `pixi install -e bench`.
+
+```bash
+stringtie -L -p 32 -o run/stringtie.gtf my.bam                            # without annotation
+stringtie -L -p 32 -G annotation.gtf -o run/stringtie.guided.gtf my.bam   # with annotation
+
+gffcompare -r annotation.gtf -o run/cmp        run/my.final.gtf  run/stringtie.gtf
+gffcompare -r annotation.gtf -o run/cmp_guided run/my.guided.gtf run/stringtie.guided.gtf
+```
+
+`run/cmp.stats` has, per GTF, sensitivity and precision at the intron-chain and transcript level. Compare like with
+like: `final.gtf` against StringTie without `-G`, `guided.gtf` against StringTie with `-G`.
+
+### E. More than transcripts
+
+```bash
+# gene families, haplotypes, missing copies as well          -> run/one/s1.final.gtf + the tables under Output
 tools/rustle_pipeline.sh all --bam run/s1.bam --fasta genome.fa --out run/one/s1 --threads 32
 
-# 2b. several samples, one shared transcript set and a count table  -> run/all/x.final.gtf, run/all/x.counts.tsv
+# several samples: one shared transcript set and a count table -> run/all/x.final.gtf, run/all/x.counts.tsv
 tools/rustle_pipeline.sh all --bam run/s1.bam,run/s2.bam,run/s3.bam,run/s4.bam --samples S1,S2,S3,S4 \
   --fasta genome.fa --out run/all/x --threads 32
 
-# 3. differential isoform usage between conditions                  -> run/all/usage/
+# differential isoform usage between conditions              -> run/all/usage/
 tools/diff_usage.py run/all/x design.tsv run/all/usage --contrast treated:control --threads 32
 ```
 
 A run is resumable: the same command again continues after the last finished stage.
 
 On a 72-core node with the human genome, mapping 500,000 reads takes about 7 minutes and assembling two such libraries
-together about 10 minutes. The first run on a genome writes a minimap2 index beside the FASTA (12 GB for human).
+together about 10 minutes. The first `all` run on a genome writes a minimap2 index beside the FASTA (12 GB for human).
+
+### Try it on the bundled reads (under a minute)
+
+```bash
+mkdir -p run/try && gunzip -c test_data/usage_example/genome.fa.gz > run/try/genome.fa && samtools faidx run/try/genome.fa
+tools/rustle_pipeline.sh map --reads test_data/usage_example/lung_d1.fq.gz --reads-type flnc \
+  --fasta run/try/genome.fa --out run/try/s1
+tools/rustle_pipeline.sh assemble --bam run/try/s1.bam --fasta run/try/genome.fa --out run/try/s1
+grep -c -P '\ttranscript\t' run/try/s1.final.gtf     # 63
+```
+
+2,941 PacBio reads of a 1.5 Mb region of human chromosome 2 give 63 transcripts. StringTie 3.0.3 `-L` on the same BAM
+also writes 63; 43 intron chains are shared.
 
 ## Input
 
 | input | notes |
 |---|---|
-| reads | FASTQ (gzipped or not) or unaligned BAM, given to the `map` stage |
+| reads | FASTQ (gzipped or not) or unaligned BAM, given to the `map` stage; or your own aligned BAM (Quick start B) |
 | `--reads-type` | `flnc` (PacBio after `isoseq refine`), `ccs` (PacBio CCS, not refined), `ont-cdna`, `ont-drna` |
-| genome | FASTA with its `.fai` (`samtools faidx`) |
-| annotation | optional, GTF: see `--guide` and `--names` below |
-
-Use the `map` stage rather than your own minimap2 call: later stages read the secondary alignments and the `=` / `X`
-CIGAR operations it asks for. A BAM you already have works if it was made with minimap2 2.30 and
-`-ax splice:hq -uf --eqx -Y -N 50 -p 0.1 --secondary=yes`, then sorted and indexed.
+| genome | FASTA with its `.fai` (`samtools faidx`), not gzipped |
+| annotation | optional, GTF: see `--guide` and `--names` |
 
 ## Output
 
@@ -84,6 +163,8 @@ All files start with the prefix given to `--out`.
 | file | content |
 |---|---|
 | `PREFIX.final.gtf` | **the transcripts.** Each carries its read count, coverage, TPM and longest open reading frame as attributes |
+| `PREFIX.guided.gtf` | with `--guide`: the transcripts with the annotation taken into account |
+| `PREFIX.gtf` and other `PREFIX.*.gtf` | intermediate layers; use `final.gtf` |
 | `PREFIX.counts.tsv` | several samples: `transcript_id`, `gene_id`, one column of reads per sample |
 | `PREFIX.fam.copies.tsv` | the gene families: one row per copy |
 | `PREFIX.copies.families.tsv` | per family: its copies, their reads, and how the shared reads were resolved |
@@ -103,7 +184,7 @@ tools/rustle_pipeline.sh STAGE --bam READS.bam --fasta GENOME.fa --out PREFIX [o
 | stage | does |
 |---|---|
 | `map` | reads to a sorted, indexed BAM |
-| `assemble` | the transcripts only |
+| `assemble` | the transcripts only (`PREFIX.final.gtf`) |
 | `all` | transcripts, gene families, per-family report, haplotypes, missing copies |
 
 | option | meaning |
