@@ -617,13 +617,14 @@ fn exonmap_needs_the_families_output_and_then_writes_table_and_graphs() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("exonmap");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, py) = (dir.join("run"), dir.join("py.sh"));
-    // stand-in for exonmap.py: `gfa PREFIX COLUMNS DIR` makes DIR, the table call writes OUT_PREFIX.columns.tsv
-    std::fs::write(&py, "#!/bin/bash\nif [ \"$2\" = gfa ]; then mkdir \"$5\"; echo graphs; else echo table > \"$5.columns.tsv\"; fi\n").unwrap();
+    let (out, bin) = (dir.join("run"), dir.join("annot_utils"));
+    // stand-in for annot_utils: `exon-map-gfa PREFIX COLUMNS DIR` makes DIR, `exon-map --threads N PREFIX OUT_PREFIX` writes OUT_PREFIX.columns.tsv
+    std::fs::write(&bin, "#!/bin/bash\nif [ \"$1\" = exon-map-gfa ]; then mkdir \"$4\"; echo graphs; else echo table > \"$5.columns.tsv\"; fi\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_exonmap\n",
+        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; THREADS=2; BIN={dir}\nsay() {{ :; }}\n{}\nstage_exonmap\n",
         function_block("stage_exonmap"),
-        py = py.display(),
+        bin = bin.display(),
+        dir = dir.display(),
         out = out.display()
     );
     let run = || std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");

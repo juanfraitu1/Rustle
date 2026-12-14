@@ -306,7 +306,7 @@
 #     assembly loci that are soft-masked repeats or rDNA (a table; nothing is dropped). Needs python3 + pysam + minimap2.
 #   tools/rustle_pipeline.sh exonmap --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1595): PREFIX.fam.exonmap.columns.tsv =
 #     the exon columns of each family, each core (every member), accessory (some) or private (one); PREFIX.fam.exonmap.gfa/ = a graph
-#     view per family (segments tagged with the class, one path per member, Bandage colours). Reads the families output only.
+#     view per family (segments tagged with the class, one path per member, Bandage colours). Reads the families output only. `annot_utils exon-map` / `exon-map-gfa`.
 #   tools/rustle_pipeline.sh graphcmp --bam B --fasta G --out PREFIX   OPT-IN (register 2249): PREFIX.fam.graphcmp/ = per family one
 #     variation graph of its copies' loci with the assembled transcripts as paths, g2g.tsv (which junctions and intron chains of one
 #     copy another copy has the sites for, and uses), g2s.tsv + g2s.genome.gtf (the nearest spliced copy's junctions written in each
@@ -881,7 +881,7 @@ fi
 # RUSTLE_POLISH_ISOFORM_FRACTION (unset = 0.02, the value this command always had): the isoform fraction of the polish. A switch only so
 # that the relaxed assembly of RUSTLE_RANKED_TAIL=1 can turn the rule off (0); no other value has been judged as a default (rows 1837, 1876).
 case "${RUSTLE_POLISH_ISOFORM_FRACTION:-0.02}" in ""|*[!0-9.]*|*.*.*) echo "[rustle_pipeline] RUSTLE_POLISH_ISOFORM_FRACTION must be a number >= 0 (got '${RUSTLE_POLISH_ISOFORM_FRACTION:-}')" >&2; exit 2 ;; esac
-# RUSTLE_ASSEMBLY_POLISH=none (default full): the transcripts before the polishing rules, the input of tools/polish_rules.py
+# RUSTLE_ASSEMBLY_POLISH=none (default full): the transcripts before the polishing rules
 # (the Python version of those rules, for reading and for the reasons in the provenance tables); never for a real run.
 # The assembler refuses junction snapping, the 5' rescue and junction replacement without its polishing (they run around
 # it), so `none` switches those three off: the file is the transcripts BEFORE snapping, not the exact input of the rules in a
@@ -1402,7 +1402,7 @@ stage_assemble() {
   # set -e ends the stage when the base run fails: the background layered run must not outlive it holding memory and threads
   local rc=0
   # PREFIX.polish_reasons.tsv (2026-11-24, user): every transcript the polishing removed, with the rule that removed it, written
-  # by the assembler itself (exact, unlike tools/polish_rules.py on a file made with polishing off). Read by stage `provenance`.
+  # by the assembler itself. Read by stage `provenance`.
   # RUSTLE_POLISH_REASONS=0 = no table; a binary built before the option is detected and simply gets no such argument.
   local reasons=(); rm -f "$OUT.polish_reasons.tsv"
   if [ "${RUSTLE_POLISH_REASONS:-1}" != 0 ] && [ "${RUSTLE_ASSEMBLY_POLISH:-full}" = full ] && [[ "$("$BIN/copy_assign" --help 2>/dev/null)" == *--polish-reasons* ]]; then   # not `| grep -q`: under pipefail an early-closed pipe (the help is 100 kB) reads as "no such option"
@@ -2155,13 +2155,13 @@ stage_sdcore() {
 }
 # exonmap: OPT-IN, named only (register 1595, never part of `all`). A view of the families stage output; changes none of it.
 stage_exonmap() {
-  local f s="$RP_DRIVER_DIR/exonmap.py"
+  local f v=${RUSTLE_ANNOT_UTILS_BIN:-$BIN/annot_utils}   # src/exon_map.rs; the binary rs_run uses, called directly: no script route
   for f in clusters.tsv loci.gff3 loci.gated.paf; do
     [ -s "$OUT.fam.$f" ] || { echo "[rustle_pipeline] exonmap needs $OUT.fam.$f (run families first)" >&2; exit 2; }
   done
   rm -rf "$OUT.fam.exonmap.gfa"
-  { ${RUSTLE_PYTHON:-python3} "$s" --threads "$THREADS" "$OUT.fam" "$OUT.fam.exonmap" \
-      && ${RUSTLE_PYTHON:-python3} "$s" gfa "$OUT.fam" "$OUT.fam.exonmap.columns.tsv" "$OUT.fam.exonmap.gfa"; } > "$OUT.fam.exonmap.log" 2>&1 \
+  { "$v" exon-map --threads "$THREADS" "$OUT.fam" "$OUT.fam.exonmap" \
+      && "$v" exon-map-gfa "$OUT.fam" "$OUT.fam.exonmap.columns.tsv" "$OUT.fam.exonmap.gfa"; } > "$OUT.fam.exonmap.log" 2>&1 \
     || { echo "[rustle_pipeline] exonmap failed (see $OUT.fam.exonmap.log); the families output is unaffected" >&2; exit 1; }
   say "exonmap: $(tail -1 "$OUT.fam.exonmap.log") (table $OUT.fam.exonmap.columns.tsv)"
 }
