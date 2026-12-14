@@ -108,7 +108,7 @@ fn assemble_with(tag: &str, flags: &[&str], env: &[(&str, &str)], fai: Option<&s
         // the layered PREFIX.final.gtf run is a second, parallel copy_assign that writes the same stub log: these tests
         // read the first run's record, so it is off unless a test asks for it (pipeline_driver_dispatch covers it)
         .env("RUSTLE_ASSEMBLY_LAYERS", "off")
-        // the short-exon repair (row 1878, default of `assemble` named alone) needs python3 with pysam and a real BAM:
+        // the short-exon repair (row 1878, default of `assemble` named alone) needs `utilities` and a real BAM:
         // off here unless a test asks for it
         .env("RUSTLE_SHORTEXONS", "0");
     for (k, v) in env {
@@ -137,35 +137,32 @@ const ALL: &str = "copy_assign sec=1 ratio=unset table=unset";
 
 // ---- the short-exon repair is part of `assemble` (row 1878, user 2026-11-22) ----
 
-/// Stands in for python3: `short_exons.py BAM FASTA OUT.bam PREFIX THREADS` writes the rewritten BAM; every other script fails.
-const PY_STUB: &str = r#"#!/bin/bash
-case "$1" in
-  *short_exons.py) [ "${STUB_REPAIR_FAILS:-}" = 1 ] && exit 3; echo rewritten > "$4"; echo "3 short-exon units, 7 reads rewritten" ;;
-  *) exit 1 ;;
-esac
+/// Stands in for `utilities`: `short-exons BAM FASTA OUT.bam PREFIX THREADS` writes the rewritten BAM; every other command fails.
+const REPAIR_STUB: &str = r#"#!/bin/bash
+[ "$1" = short-exons ] || exit 1
+[ "${2:-}" != --help ] || exit 0
+[ "${STUB_REPAIR_FAILS:-}" = 1 ] && exit 3; echo rewritten > "$4"; echo "3 short-exon units, 7 reads rewritten"
 "#;
 
 #[test]
 fn assemble_repairs_short_exons_first_and_assembles_the_rewritten_reads_once() {
-    let py = format!("bash {}", case_dir("shortexons_on").join("py.sh").display());
-    let env = [("RUSTLE_SHORTEXONS", "1"), ("RUSTLE_PYTHON", py.as_str()), ("RUSTLE_PTC", "0")];
-    let r = assemble_with("shortexons_on", &[], &env, Some(FAI), &|d| write_exec(&d.join("py.sh"), PY_STUB));
+    let env = [("RUSTLE_SHORTEXONS", "1"), ("RUSTLE_PTC", "0")];
+    let r = assemble_with("shortexons_on", &[], &env, Some(FAI), &|d| write_exec(&d.join("bin/utilities"), REPAIR_STUB));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(r.argv.contains("--bam <dir>/run.shortexons.d/reads.bam"), "copy_assign reads the rewritten BAM: {}", r.argv);
     assert_eq!(r.log.iter().filter(|l| l.starts_with("argv ")).count(), 1, "one assembly, not two: {:?}", r.log);
     assert!(!case_dir("shortexons_on").join("run.shortexons.d").exists(), "the BAM copy is removed at the end");
     assert!(r.stderr.contains("3 short-exon units"), "{}", r.stderr);
-    let env = [("RUSTLE_SHORTEXONS", "1"), ("RUSTLE_PYTHON", py.as_str()), ("RUSTLE_PTC", "0"), ("RUSTLE_SHORTEXONS_KEEP", "1")];
-    let r = assemble_with("shortexons_on", &[], &env, Some(FAI), &|d| write_exec(&d.join("py.sh"), PY_STUB));
+    let env = [("RUSTLE_SHORTEXONS", "1"), ("RUSTLE_PTC", "0"), ("RUSTLE_SHORTEXONS_KEEP", "1")];
+    let r = assemble_with("shortexons_on", &[], &env, Some(FAI), &|d| write_exec(&d.join("bin/utilities"), REPAIR_STUB));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(case_dir("shortexons_on").join("run.shortexons.d/reads.bam").exists(), "RUSTLE_SHORTEXONS_KEEP=1 keeps the BAM copy for the floor-1 runs");
 }
 
 #[test]
 fn a_failed_repair_stops_assemble_and_names_the_switch_and_a_bad_value_is_refused() {
-    let py = format!("bash {}", case_dir("shortexons_fail").join("py.sh").display());
-    let env = [("RUSTLE_SHORTEXONS", "1"), ("RUSTLE_PYTHON", py.as_str()), ("RUSTLE_PTC", "0"), ("STUB_REPAIR_FAILS", "1")];
-    let r = assemble_with("shortexons_fail", &[], &env, Some(FAI), &|d| write_exec(&d.join("py.sh"), PY_STUB));
+    let env = [("RUSTLE_SHORTEXONS", "1"), ("RUSTLE_PTC", "0"), ("STUB_REPAIR_FAILS", "1")];
+    let r = assemble_with("shortexons_fail", &[], &env, Some(FAI), &|d| write_exec(&d.join("bin/utilities"), REPAIR_STUB));
     assert_eq!(r.code, 1, "{}", r.stderr);
     assert!(r.stderr.contains("RUSTLE_SHORTEXONS=0 assembles without it"), "{}", r.stderr);
     assert!(r.argv.is_empty(), "nothing is assembled after a failed repair: {}", r.argv);

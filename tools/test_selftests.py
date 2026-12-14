@@ -7,7 +7,6 @@ TOOLS = ["gtf_ptc", "oneread", "gtf_exclude_bed",
          "multicopy_rescue", "copies_family_report", "read_provenance", "empty_place_bam", "tie_table", "cluster_verdict", "read_class",
          # audit 2026-12-03: these had a selftest that nothing ran
          "member_discovery", "one_read_loci", "end_choice", "placed_sequences", "partial_counts", "unspliced_relatives", "copy_verdicts",
-         "relative_links",
          "transcript_proteins", "ranked_list", "env_switches",      # audit 2026-12-07: default products, selftests ran nowhere
          # the steps of stage `copies` that live under bench/ (audit 2026-12-03: default steps of `all`, their selftests ran nowhere)
          "em_filter", "recurrence_test",

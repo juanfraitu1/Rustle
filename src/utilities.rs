@@ -8,6 +8,7 @@
 //!   utilities candidate-augment --fasta G.fa --copies P.fam.copies.tsv --copies-fa P.fam.copies.fa
 //!                        --regions P.fam.copies.regions --cand P.cand --out P.aug
 //!   utilities sd-scan --genome FA --out PREFIX [--threads 4]     (or --version-key)
+//!   utilities short-exons BAM FASTA OUT_BAM OUT_PREFIX [THREADS] [MIN_READS]     (src/short_exons.rs)
 //!   utilities sample-counts --gtf FINAL.gtf --bam A.bam,B.bam --samples A,B --out COUNTS.tsv
 //!   utilities guide --gtf DENOVO.gtf --guide GUIDE.gtf[.gz] --bam BAM --out GUIDED.gtf
 //!   utilities end-artifacts --gtf FINAL.gtf --fasta G.fa --out OUT.gtf [--mode drop|tag] [--flags FLAGS.tsv]
@@ -284,6 +285,18 @@ enum Cmd {
         #[arg(long)]
         mono: bool,
     },
+    /// The short-exon repair (register 1753 / 1754 / 1757): reads that skip an exon of <= 15 bp are rewritten through it ->
+    /// OUT_BAM, PREFIX.units.tsv, PREFIX.reads.tsv (src/short_exons.rs; no script).
+    ShortExons {
+        bam: String,
+        fasta: String,
+        out: String,
+        prefix: String,
+        #[arg(default_value_t = 16)]
+        threads: usize,
+        #[arg(default_value_t = 2)]
+        min_reads: u32,
+    },
     /// Pre-flight check of the reads: warnings on stderr, exit status 0. The port of `tools/check_reads.py`.
     CheckReads {
         bam: String,
@@ -412,9 +425,12 @@ enum Cmd {
     },
 }
 
+mod short_exons;
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
+        Cmd::ShortExons { bam, fasta, out, prefix, threads, min_reads } => short_exons::run(&bam, &fasta, &out, &prefix, threads, min_reads),
         Cmd::GffToGtf { gff, chrom, out } => gff_to_gtf::run(&gff, &chrom, &out),
         Cmd::GtfPtc { gtf, fasta, out } => gtf_ptc::run(&gtf, &fasta, &out),
         Cmd::OrientReads => orient_reads::run(),
@@ -1617,12 +1633,32 @@ mod seed_pool {
         prep: impl Fn(&str, usize) -> Result<S> + Sync,
         job: impl Fn(&S, &str, usize, (i64, i64), Put) -> Result<C> + Sync,
     ) -> Result<Vec<C>> {
+        per_piece_edit(bam, out, threads, "RUSTLE_SEEDPOOL_KEEP", prep, |s, c, id, win, w| {
+            job(s, c, id, win, &mut |r, primary| {
+                if !primary {
+                    return w(r, None);
+                }
+                w(r, Some(&|b| b.flags_mut().remove(noodles_sam::alignment::record::Flags::SECONDARY)))
+            })
+        })
+    }
+    /// put(record, edit): `None` writes the record as it is, `Some(edit)` the record after `edit` changed it
+    pub(super) type PutEdit<'a> = &'a mut dyn FnMut(&noodles_bam::Record, Option<&dyn Fn(&mut noodles_sam::alignment::RecordBuf)>) -> Result<()>;
+    /// [`per_piece`] with edited records; `keep` names the switch that asks for a normally compressed OUT.
+    pub(super) fn per_piece_edit<S: Send + Sync, C: Send>(
+        bam: &str,
+        out: &str,
+        threads: usize,
+        keep: &str,
+        prep: impl Fn(&str, usize) -> Result<S> + Sync,
+        job: impl Fn(&S, &str, usize, (i64, i64), PutEdit) -> Result<C> + Sync,
+    ) -> Result<Vec<C>> {
         use std::io::{Read, Seek};
         let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
         let names: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
         let pieces: Vec<(usize, (i64, i64))> = header.reference_sequences().values().enumerate().flat_map(|(id, s)| windows(usize::from(s.length())).into_iter().map(move |w| (id, w))).collect();
-        // the pool is a throw-away copy unless RUSTLE_SEEDPOOL_KEEP: compressed fast, the records are the same
-        let level = if std::env::var("RUSTLE_SEEDPOOL_KEEP").is_ok_and(|v| !v.is_empty() && v != "0") { noodles_bgzf::writer::CompressionLevel::default() } else { noodles_bgzf::writer::CompressionLevel::FAST };
+        // OUT is a throw-away copy unless `keep` is set (RUSTLE_SEEDPOOL_KEEP for the pools): compressed fast, the records are the same
+        let level = if std::env::var(keep).is_ok_and(|v| !v.is_empty() && v != "0") { noodles_bgzf::writer::CompressionLevel::default() } else { noodles_bgzf::writer::CompressionLevel::FAST };
         let bgzf = |path: &str| -> Result<noodles_bgzf::Writer<std::fs::File>> {
             Ok(noodles_bgzf::writer::Builder::default().set_compression_level(level).build_from_writer(std::fs::File::create(path).with_context(|| format!("write {path}"))?))
         };
@@ -1635,13 +1671,11 @@ mod seed_pool {
                 .enumerate()
                 .map(|(i, &(id, win))| {
                     let mut w = noodles_bam::io::Writer::from(bgzf(&part(i))?);
-                    let c = job(&states[id], &names[id], id, win, &mut |r, primary| {
-                        if !primary {
-                            return Ok(w.write_record(&header, r)?);
-                        }
+                    let c = job(&states[id], &names[id], id, win, &mut |r, edit| {
+                        let Some(edit) = edit else { return Ok(w.write_record(&header, r)?) };
                         use noodles_sam::alignment::io::Write as _;
                         let mut b = noodles_sam::alignment::RecordBuf::try_from_alignment_record(&header, r)?;
-                        b.flags_mut().remove(noodles_sam::alignment::record::Flags::SECONDARY);
+                        edit(&mut b);
                         Ok(w.write_alignment_record(&header, &b)?)
                     })?;
                     w.into_inner().finish()?;
