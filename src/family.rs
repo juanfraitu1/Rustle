@@ -58246,9 +58246,18 @@ pub mod fam_from_gtf {
         let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| {
             if exon_gate.is_some() && on_path("minimap2-gate") { "minimap2-gate" } else { "minimap2" }.to_string()
         });
+        // row 2408: asm20 (default) reaches copies about 20 % apart; asm10 / asm5 keep to the recent ones. In the cache key below.
+        let preset = crate::env_opt::<String>("RUSTLE_FAMILIES_PRESET").unwrap_or_else(|| "asm20".to_string());
+        anyhow::ensure!(
+            matches!(preset.as_str(), "asm5" | "asm10" | "asm20"),
+            "RUSTLE_FAMILIES_PRESET must be asm5, asm10 or asm20 (got {preset:?})"
+        );
+        if preset != "asm20" {
+            eprintln!("[mcl_families] all-vs-all preset {preset} (RUSTLE_FAMILIES_PRESET)");
+        }
         let mut mm_args: Vec<String> = [
             "-x",
-            "asm20",
+            preset.as_str(),
             "-c",
             "-X",
             "-N",

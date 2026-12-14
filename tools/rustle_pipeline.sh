@@ -162,7 +162,7 @@
 #             differential test calls at most 26 per 100,000 tests. Two individuals of two tissues stay confounded.
 #   bridge    OPT-IN, named only (registers 2295-2297): PREFIX.bridge.copies.tsv = the gene-family table plus loci without a protein of their
 #             own (pseudogenes), each in the family of the best protein aligned to its transcripts (miniprot); needs `proteins`; no other product changes
-#   proteins  OPT-IN (register 2123); in `all` only with RUSTLE_STRICT_FAMILIES=1 (user 2026-12-06, rows 2170-2175): RNA to protein continuity. Every transcript keeps its id and gets its
+#   proteins  OPT-IN (register 2123); in `all` only with --divergent (= RUSTLE_STRICT_FAMILIES=1; user 2026-12-06, rows 2170-2175): RNA to protein continuity. Every transcript keeps its id and gets its
 #             coding region as CDS lines and a `frame_source` (annotated = ORFanage from --gff; for family transcripts
 #             else sibling = miniprot of the family's annotated proteins, else open_frame, else none)
 #             (tools/transcript_proteins.py) -> PREFIX.proteins.gtf, PREFIX.proteins.faa (same ids), PREFIX.proteins.tsv
@@ -236,7 +236,7 @@
 #        [--seed-pool primary|good|all [--seed-as-ratio R]] [--as-table FILE] [--contig NAME[,NAME...]] [--no-seed-secondaries]
 #        [--no-cache] [--inspect] [--piecewise [--max-pieces N] [--budget-s S] [--piece-records R] [--piece LABEL]]
 #        [--candidates | --no-candidates] [--delta D] [--cand-max-reads N] [--legacy-catalog]
-#        [--to STAGE] [--from STAGE] [--low-mem] [--index-gb N] [--max-window-records N] [--no-flag] [--no-resume] [--cache]
+#        [--divergent] [--to STAGE] [--from STAGE] [--low-mem] [--index-gb N] [--max-window-records N] [--no-flag] [--no-resume] [--cache]
 #        (stage `index` = the shared splice index alone, needs --fasta and --out; `flag_scan` / `flag_bg` are internal to `all`;
 #         RUSTLE_EXTEND_TRANSFRAGS=1 adds --extend-transfrags to assemble, default off since register 1812)
 #        [--guide ANNOT.gtf]   assemble / all also write PREFIX.guided.gtf (stage `guided` alone rewrites it from PREFIX.final.gtf;
@@ -550,6 +550,8 @@
 #     FAILED, Compara F 0.444 -> 0.372, on pre-f1v2 GTFs (docs/archive/2026-10/LOCUS_REPRESENTATIVE_RULE_2026-10-04.md); an mcl_families
 #     without the flag is refused;
 #   RUSTLE_FAMILY_CONTAINER=1 adds `--emit-container` to `families` (PREFIX.fam.container*.tsv; default unset = off).
+#   RUSTLE_FAMILIES_PRESET=asm5|asm10|asm20 (unset = asm20, row 2408): the minimap2 preset of the `families` all-vs-all of locus
+#     spans, i.e. how far apart two copies may be and still align (about 5, 10 or 20 %). In the alignment cache key.
 #   RUSTLE_FAMILY_EDGE_RULE=share|coverage (default share since 2026-11-09, row 1593): `families` builds edges by exon sharing
 #     (`--min-shared-exon-frac 0.0 --min-exon-share ${RUSTLE_MIN_EXON_SHARE:-0.5} --inflation ${RUSTLE_INFLATION:-2.0}`);
 #     coverage = the earlier rule (`--min-shared-exon-frac ${RUSTLE_MIN_SHARED_EXON_FRAC:-0.60}`, inflation 2.8), also chosen when
@@ -658,6 +660,7 @@ while [ $# -gt 0 ]; do
     --partners) # BAMs of OTHER libraries of the same species, comma-separated (= RUSTLE_ONEREAD_PARTNERS, colon-separated; row 1808)
       for _p in ${2//,/ }; do [ -s "$_p" ] || { echo "[rustle_pipeline] --partners: no such BAM '$_p'" >&2; exit 2; }; done
       export RUSTLE_ONEREAD_PARTNERS=${2//,/:}; shift 2;;
+    --divergent) export RUSTLE_STRICT_FAMILIES=1; shift;;   # row 2408: `all` also runs stage `proteins` (the gene-family tier)
     --gff) GFF=$2; shift 2;; --threads) THREADS=$2; THREADS_SET=1; shift 2;; --bin) BIN=$2; shift 2;;
     --confirm) CONFIRM+=(--confirm "$2"); shift 2;; --foreign) FOREIGN+=(--foreign "$2"); shift 2;;
     --seed-pool) SEED_POOL=$2; shift 2;; --seed-metric) RUSTLE_SEED_METRIC=$2; shift 2;; --seed-ties) RUSTLE_SEED_TIES=$2; shift 2;; --seed-as-ratio) SEED_RATIO=$2; SEED_RATIO_FLAG=1; shift 2;; --as-table) AS_TABLE=$2; shift 2;;
