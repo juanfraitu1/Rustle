@@ -14,6 +14,7 @@
 //!   annot_utils piece-merge PREFIX OUT.tsv | piece-attach A.tsv C_PREFIX CM.tsv OUT.tsv [--keep-all] [--direct] |
 //!     reps-table A_PREFIX C_PREFIX CM.tsv ATTACHED.tsv OUT_PREFIX | copy-table-check PREFIX   = tools/piece_merge.py, piece_attach.py, reps_table.py, copy_table_check.py
 //!   annot_utils exon-map [--threads N] FAM_PREFIX OUT_PREFIX | exon-map-gfa FAM_PREFIX COLUMNS.tsv OUTDIR   stage `exonmap` (src/exon_map.rs; no script)
+//!   annot_utils family-report GTF FAM.copies.tsv OUT_PREFIX [--eq T] [--sequences T] [--psv T] [--read-class T] [--copy-label T]   = tools/copies_family_report.py (src/family_report.rs; the script is gone)
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -137,9 +138,18 @@ enum Cmd {
     },
     /// Stage `exonmap`: one GFA 1.0 + Bandage colour table per family from the columns table.
     ExonMapGfa { prefix: String, columns: String, outdir: String },
+    /// The family report of stage `copies` (OUT.families.tsv, OUT.copies.tsv). The port of `tools/copies_family_report.py`.
+    FamilyReport {
+        gtf: String,
+        copies: String,
+        out: String,
+        #[command(flatten)]
+        tables: family_report::Tables,
+    },
 }
 
 mod exon_map;
+mod family_report;
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
@@ -172,6 +182,7 @@ fn main() -> Result<()> {
         Cmd::RepsTable { a_prefix, c_prefix, cm_copies, attached, out } => reps_table(&a_prefix, &c_prefix, &cm_copies, &attached, &out),
         Cmd::ExonMap { prefix, out, threads } => exon_map::exon_map(&prefix, &out, threads),
         Cmd::ExonMapGfa { prefix, columns, outdir } => exon_map::exon_map_gfa(&prefix, &columns, &outdir),
+        Cmd::FamilyReport { gtf, copies, out, tables } => family_report::run(&gtf, &copies, &out, &tables),
         Cmd::CopyTableCheck { prefix } => {
             let bad = copy_table_problems(&prefix)?;
             bad.iter().for_each(|x| eprintln!("[copy_table_check] {x}"));

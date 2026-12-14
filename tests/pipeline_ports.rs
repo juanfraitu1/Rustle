@@ -77,9 +77,9 @@ mod script_handover {
     use std::process::Command;
 
     /// the commands `all` reaches on the example, as the wrappers list them (the tie table is made inside em-label)
-    const HANDED: [&str; 10] = ["annot_utils locus-reps", "annot_utils merged-table", "annot_utils support-tier", "annot_utils unspliced-members", "bam_tables cap-stage", "bam_tables em-label", "bam_tables end-choice", "bam_tables provenance", "bam_tables psv-column", "bam_tables read-class"];
+    const HANDED: [&str; 11] = ["annot_utils family-report", "annot_utils locus-reps", "annot_utils merged-table", "annot_utils support-tier", "annot_utils unspliced-members", "bam_tables cap-stage", "bam_tables em-label", "bam_tables end-choice", "bam_tables provenance", "bam_tables psv-column", "bam_tables read-class"];
     /// the scripts of those commands that are still files: Python must not be asked for them
-    const SCRIPTS: [&str; 6] = ["capg.py", "em_filter.py", "end_choice.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
+    const SCRIPTS: [&str; 7] = ["capg.py", "em_filter.py", "end_choice.py", "multicopy_rescue.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
 
     fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {
         let o = Command::new("bash").args(["-c", cmd]).current_dir(dir).envs(env.iter().map(|(k, v)| (*k, v.as_str()))).output().expect("run bash");

@@ -58,7 +58,7 @@
 # 2026-11-22 (user, register 1903): copies is the family benchmark across tools on planted and real reads
 # (bench/copies_families/, docs/COPIES_FAMILY_BENCHMARK.md). In `all` the stage `copies` REPLACES `assign`:
 #   copies        what this run reports per gene family: copies, copies with a spliced transcript, transcripts, isoforms,
-#             reads -> PREFIX.copies.families.tsv, PREFIX.copies.copies.tsv (tools/copies_family_report.py; seconds, no BAM pass);
+#             reads -> PREFIX.copies.families.tsv, PREFIX.copies.copies.tsv (`annot_utils family-report`, src/family_report.rs; seconds, no BAM pass);
 #             with PREFIX.eq.loci.tsv (stage eqclasses) or PREFIX.multicopy.eq.loci.tsv present, also reads placed on
 #             one copy, tie groups and the range of expressed copies. No read is assigned.
 #             First, by DEFAULT since 2026-11-22 (user; RUSTLE_COPIES_EXTEND=0 turns it off): the assembly is extended to the
@@ -275,7 +275,7 @@
 #   tools/rustle_pipeline.sh multicopy --bam B --fasta G --out PREFIX   OPT-IN (registers 1858-1867, user 2026-11-21), the
 #                              multi-copy mode; run after `assemble --seed-pool good` (near-tie secondaries seed the copies primaries
 #                              miss). PREFIX.multicopy.gtf = PREFIX.gtf + spliced one-read transcripts at places PREFIX.gtf leaves
-#                              empty, kept only when their locus is a copy of a gene family (tools/multicopy_rescue.py);
+#                              empty, kept only when their locus is a copy of a gene family (`utilities multicopy-select`);
 #                              PREFIX.multicopy.tsv lists them. Transcripts also carry counts that do not multiply over
 #                              indistinguishable copies (reads_em, reads_tieadj, tie_group); PREFIX.multicopy.groups.tsv = the tie
 #                              groups with the range of expressed copies (row 1871). No other product changes.
@@ -1871,7 +1871,7 @@ layered_report() {
 # untouched; a seeding pool other than `good` is allowed and said.
 stage_multicopy() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] multicopy needs $OUT.gtf (run assemble --seed-pool good first), --bam and --fasta" >&2; exit 2; }
-  local py=${RUSTLE_PYTHON:-python3} d="$OUT.multicopy.d" f1; mkdir -p "$d"; f1="$d/f1.gtf"
+  local d="$OUT.multicopy.d" f1; mkdir -p "$d"; f1="$d/f1.gtf"
   # RUSTLE_MULTICOPY_MONO=1 (opt-in, row 1919): single-exon models are rescued the same way. The floor-1 run is made without the
   # single-exon support floor (RUSTLE_POLISH_MONO_QUANTILE=0; the shadow and internal-priming rules stay), its single-exon
   # transcripts at places the assembly leaves empty are candidates, and one is kept only as a copy of a family of >= 2 loci
@@ -1922,7 +1922,7 @@ stage_multicopy() {
   if [ "$FAM_GTF" != "$OUT.gtf" ]; then cat "$FAM_GTF" "$d/cand.gtf" > "$d/u.families.gtf"; ufam="$d/u.families.gtf"; else cat "$OUT.gtf" "$d/cand.gtf" > "$d/u.gtf"; fi
   ( RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; RUSTLE_UNSPLICED_MEMBERS=0; FAM_GTF=$ufam; OUT=$d/u; stage_families ) >> "$OUT.multicopy.log" 2>&1   # no `|| exit 1`: it switches set -e off inside
   [ -s "$d/u.fam.copies.tsv" ] || { echo "[rustle_pipeline] multicopy: the families run on the candidates failed (see $OUT.multicopy.log); $OUT.gtf is unaffected" >&2; exit 1; }
-  $py "$RP_DRIVER_DIR/multicopy_rescue.py" select "$OUT.gtf" "$d/cand.gtf" "$d/u.fam.copies.tsv" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp" >> "$OUT.multicopy.log" 2>&1 \
+  rs_run utilities multicopy-select "$OUT.gtf" "$d/cand.gtf" "$d/u.fam.copies.tsv" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp" >> "$OUT.multicopy.log" 2>&1 \
     || { echo "[rustle_pipeline] multicopy: select failed (see $OUT.multicopy.log)" >&2; rm -f "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; exit 1; }
   mv -f "$OUT.multicopy.tsv.tmp" "$OUT.multicopy.tsv"
   rm -rf "$d"/u.fam.* "$d/u.families.gtf" "$d/u.gtf" "$d/cand.gtf"   # the side run's working files (88 MB on mouse testis): read by `select` above, by nothing after it
@@ -1940,7 +1940,7 @@ stage_multicopy() {
   [ -s "$tab" ] || { say "multicopy: no score table ($OUT.molecules.tsv or $BAM.as_table.tsv): tie-adjusted counts skipped"; return 0; }
   local excl=(); [ ! -s "$bed" ] || excl=(--exclude "$bed")
   { "${RUSTLE_BAM_TABLES_BIN:-$BIN/bam_tables}" eq-classes "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.multicopy.eq.tmp" --window "${RUSTLE_EQ_WINDOW:-10}" --threads "$JOB_THREADS" "${excl[@]}" \
-      && $py "$RP_DRIVER_DIR/multicopy_rescue.py" annotate "$OUT.multicopy.gtf" "$OUT.multicopy.eq.tmp.loci.tsv" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.groups.tsv.tmp"; } >> "$OUT.multicopy.log" 2>&1 \
+      && rs_run utilities multicopy-annotate "$OUT.multicopy.gtf" "$OUT.multicopy.eq.tmp.loci.tsv" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.groups.tsv.tmp"; } >> "$OUT.multicopy.log" 2>&1 \
     || { echo "[rustle_pipeline] multicopy: tie-adjusted counts failed (see $OUT.multicopy.log); $OUT.multicopy.gtf is kept without them" >&2; rm -f "$OUT.multicopy.eq.tmp".* "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.groups.tsv.tmp"; exit 1; }
   mv -f "$OUT.multicopy.eq.tmp.loci.tsv" "$OUT.multicopy.eq.loci.tsv"; mv -f "$OUT.multicopy.eq.tmp.classes.tsv" "$OUT.multicopy.eq.classes.tsv"
   mv -f "$OUT.multicopy.groups.tsv.tmp" "$OUT.multicopy.groups.tsv"; mv -f "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.gtf"
@@ -2639,7 +2639,7 @@ stage_copies() {
   if [ -s "$OUT.fam.copy_label.tsv" ] && [ ! "$OUT.fam.copy_label.tsv" -ot "$OUT.fam.copies.tsv" ]; then sqa+=(--copy-label "$OUT.fam.copy_label.tsv"); fi
   local eq=(); local e; for e in "${eqs[@]}"; do
     if [ -s "$e" ] && [ ! "$e" -ot "$OUT.fam.copies.tsv" ]; then eq=(--eq "$e"); break; fi; done
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/copies_family_report.py" "$gtf" "$OUT.fam.copies.tsv" "$OUT.copies" "${eq[@]}" "${sqa[@]}" > "$OUT.copies.log" 2>&1 \
+  rs_run annot_utils family-report "$gtf" "$OUT.fam.copies.tsv" "$OUT.copies" "${eq[@]}" "${sqa[@]}" > "$OUT.copies.log" 2>&1 \
     || { echo "[rustle_pipeline] copies failed (see $OUT.copies.log)" >&2; exit 1; }
   say "$(tail -1 "$OUT.copies.log") -> $OUT.copies.families.tsv, $OUT.copies.copies.tsv${eq:+ (with tie groups from ${eq[1]})}"
 }
