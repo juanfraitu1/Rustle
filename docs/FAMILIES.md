@@ -1647,7 +1647,7 @@ Goal this serves: `GOAL_multicopy_families_2026-11-19.md`. Pre-registrations wit
 ### What the mode does
 1. **Near-tie secondaries seed loci** (`assemble --seed-pool good`): besides primaries, a secondary alignment within 2% of
    the molecule's best alignment score (AS) can start a locus. `assemble` on its own seeds from primaries only (row 1812).
-2. **Rescue of copies no two reads agree on** (stage `multicopy`, `tools/multicopy_rescue.py`):
+2. **Rescue of copies no two reads agree on** (stage `multicopy`: `utilities multicopy-candidates`, `multicopy-select`, `multicopy-annotate`; `tools/multicopy_rescue.py` is the readable reference):
    - assemble again with the read floor at 1 (`PREFIX.multicopy.d/f1.gtf`);
    - take its spliced transcripts at places `PREFIX.gtf` leaves empty on that strand;
    - run the families stage on `PREFIX.gtf` + those candidates;
@@ -2211,7 +2211,7 @@ isocon_arm.sh DIR SC GENOME.fa OUT ; tied_share.py LOCI.gtf BAM AS_TABLE TRUTH.t
 ```
 Scenarios: E every copy `--reads`; D one copy 10 x, the others a third; S half the copies of a family silent.
 `run_tools.sh` runs FLAIR, IsoQuant, bambu when `COPIES_FLAIR_PATH`, `COPIES_ISOQUANT_MANIFEST`, `COPIES_BAMBU_MANIFEST` are set
-(Fritz values in any `r19xx/*.sbatch`). Self-tests: `plant.py`, `score.py`, `tools/copies_family_report.py`,
+(Fritz values in any `r19xx/*.sbatch`). Self-tests: `plant.py`, `score.py`, the unit tests of `src/family_report.rs` (the family report, `annot_utils family-report`),
 `tools/member_discovery.py`, `tools/copy_verdicts.py --selftest`.
 
 ### Rules for reading a planted result (each learned the hard way)

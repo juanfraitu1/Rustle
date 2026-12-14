@@ -284,6 +284,12 @@ enum Cmd {
         #[arg(long)]
         mono: bool,
     },
+    /// Stage `multicopy`: BASE + the candidates whose locus is a copy of a family of >= 2 loci (register 1869). The port
+    /// of `tools/multicopy_rescue.py select` (src/multicopy_rescue.rs).
+    MulticopySelect { base: String, cand: String, copies: String, out: String, table: String },
+    /// Stage `multicopy`: tie-adjusted read counts on the transcript lines and the tie groups (register 1871). The port
+    /// of `tools/multicopy_rescue.py annotate` (src/multicopy_rescue.rs).
+    MulticopyAnnotate { gtf: String, eq: String, out: String, groups: String },
     /// Pre-flight check of the reads: warnings on stderr, exit status 0. The port of `tools/check_reads.py`.
     CheckReads {
         bam: String,
@@ -412,6 +418,8 @@ enum Cmd {
     },
 }
 
+mod multicopy_rescue;
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
@@ -431,6 +439,16 @@ fn main() -> Result<()> {
         Cmd::OneReadFit { model, tables } => one_read::fit(&model, &tables),
         Cmd::OneReadCut { one, ranked, cut, out } => one_read::cut(&one, &ranked, cut, &out),
         Cmd::MulticopyCandidates { base, floor1, out, mono } => one_read::candidates(&base, &floor1, &out, mono),
+        Cmd::MulticopySelect { base, cand, copies, out, table } => {
+            let (loci, n) = multicopy_rescue::select(&base, &cand, &copies, &out, &table)?;
+            println!("{loci} rescued loci ({n} transcripts) are copies of a family of >= 2 loci");
+            Ok(())
+        }
+        Cmd::MulticopyAnnotate { gtf, eq, out, groups } => {
+            let (n, g) = multicopy_rescue::annotate(&gtf, &eq, &out, &groups)?;
+            println!("{n} transcripts annotated with tie-adjusted counts; {g} tie groups");
+            Ok(())
+        }
         Cmd::CheckReads { bam, fasta, n } => check_reads::run(&bam, &fasta, n),
         Cmd::PoolBam { bam, tab, out, rule, threads } => seed_pool::pool_bam(&bam, &tab, &out, &rule, threads),
         Cmd::ChainScore { model, gtf, bam, fasta, out, threads, gtf2, out2 } => chain_score::apply(&model, &gtf, &bam, &fasta, &out, threads, gtf2.as_deref().zip(out2.as_deref())),
