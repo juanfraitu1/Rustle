@@ -20,6 +20,7 @@ from two or more source copies, canonical introns, and per isoform by length and
 import sys, os, re, gzip, subprocess, collections, tempfile
 from multiprocessing.pool import ThreadPool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 import graph_compare as C, graph_names as N
 MIN_AA = 100
 

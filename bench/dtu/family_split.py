@@ -5,6 +5,7 @@ allow (transcripts: dtu = every primary, dtulo = without tied reads; junctions: 
 at transcript level that also hold a junction call.     family_split.py DIR "tag:A:B ..." """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 from usage_test import load_result, FDR, MIN_DIFF
 
 def table(path, key, fdr, diff):

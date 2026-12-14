@@ -3,7 +3,7 @@
 
     planted_primary_truth.py OUT.tsv LABEL=SET_DIR/SCENARIO ...     e.g. s2243.E=/.../s2243/E
 
-SET_DIR holds plant/{SC.truth.tsv,units.tsv} (bench/copies_families/plant.py) and SC/x.bam (minimap2 --secondary=yes, ms tags).
+SET_DIR holds plant/{SC.truth.tsv,units.tsv} (tools/plant.py) and SC/x.bam (minimap2 --secondary=yes, ms tags).
 Per read: primary P; rival = its best-ms other record that is not P's place (other contig, or start > 5 kb away);
 lead = ms(P) - ms(rival). P is right at the copy level when it overlaps the planted copy's span, at the unit level when
 it overlaps any copy of the planted copy's unit (reference-identical copies share a unit: no read separates them).

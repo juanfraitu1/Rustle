@@ -22,7 +22,7 @@ cat /dev/null > "$O/cand.fa"; for f in "$O"/isocon/*/final_candidates.fa; do [ -
 minimap2 -ax splice:hq -uf --eqx -t "$T" "$FA" "$O/cand.fa" 2> "$O/mm.err" | samtools view -F 0x904 - > "$O/cand.sam"
 python3 - "$P" "$SC" "$O" "$FA" "$H" <<'PY'
 import sys, re, collections
-p, sc, o, fa, h = sys.argv[1:]; sys.path.insert(0, h); import plant
+p, sc, o, fa, h = sys.argv[1:]; sys.path.insert(0, h); sys.path.append(h + "/../../tools"); import plant
 with open(f'{o}/isocon.gtf', 'w') as w:
     for l in open(f'{o}/cand.sam'):
         f = l.split('\t'); pos = int(f[3]); ex = []; s = pos

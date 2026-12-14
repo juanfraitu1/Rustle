@@ -60,6 +60,7 @@ def info(ab):
 
 def psv(r):
     """pysam record -> (= runs, X positions, reverse): what psv_labels.private reads (amendment 4)"""
+    import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
     import psv_labels as PL
     return (*PL.compact(r.cigartuples, r.reference_start, r.is_reverse, r.infer_read_length()), r.is_reverse)
 

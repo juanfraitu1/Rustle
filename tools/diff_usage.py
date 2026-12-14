@@ -121,17 +121,17 @@ def main(argv=None):
         tag, la, lb = f"{B}_vs_{A}", ",".join(cond[A]), ",".join(cond[B])
         print(f"== {B} against {A}: transcripts", flush=True)
         t = f"{a.out}/transcripts.{tag}"
-        run(f"{DTU}/usage_test.py", "prep", counts, t + ".table.tsv", "--samples", la + "," + lb)
-        run(f"{DTU}/usage_test.py", "test", t + ".table.tsv", t + ".tsv", "--a", la, "--b", lb, *warn)
+        run(f"{HERE}/usage_test.py", "prep", counts, t + ".table.tsv", "--samples", la + "," + lb)
+        run(f"{HERE}/usage_test.py", "test", t + ".table.tsv", t + ".tsv", "--a", la, "--b", lb, *warn)
         print(f"standard packages on the same tables, e.g.: Rscript {os.path.normpath(DTU)}/standard_tools.R saturn {t}.table.tsv {t}.saturn.tsv {la} {lb}")
         if not bam:
             continue
         print(f"== {B} against {A}: junctions", flush=True)
         j = f"{a.out}/junctions.{tag}"
         grp = lambda c: ",".join(f"{s}={a.out}/junctions/{s}.introns.tsv" for s in cond[c])
-        run(f"{DTU}/junction_test.py", gtf, j + ".tsv", "--a", grp(A), "--b", grp(B), "--col", a.col, "--rmats", a.rmats)
-        run(f"{DTU}/junction_table.py", j + ".tsv", j + ".table.tsv", la, lb)
-        run(f"{DTU}/usage_test.py", "test", j + ".table.tsv", j + ".usage.tmp", "--a", la, "--b", lb)
+        run(f"{HERE}/junction_test.py", gtf, j + ".tsv", "--a", grp(A), "--b", grp(B), "--col", a.col, "--rmats", a.rmats)
+        run(f"{HERE}/junction_table.py", j + ".tsv", j + ".table.tsv", la, lb)
+        run(f"{HERE}/usage_test.py", "test", j + ".table.tsv", j + ".usage.tmp", "--a", la, "--b", lb)
         join_usage(j + ".tsv", j + ".usage.tmp"); os.remove(j + ".usage.tmp")
         if a.haplotypes:
             print(f"== {B} against {A}: junctions per haplotype (the libraries must be of one individual)", flush=True)
@@ -140,11 +140,11 @@ def main(argv=None):
             for s in cond[A] + cond[B]:
                 if not os.path.exists(hp(s) + ".hap.usage.tsv"):     # shortcut: reused by name alone, as the junction dumps
                     run(f"{HERE}/hap_phase.py", "report", gtf, bam[s], hp(s), a.threads, *fam, "--extra")
-            run(f"{DTU}/graph_usage.py", "haptable", h + ".counts.tsv", "--gtf", gtf, *(f"{s}={hp(s)}" for s in cond[A] + cond[B]))
+            run(f"{HERE}/graph_usage.py", "haptable", h + ".counts.tsv", "--gtf", gtf, *(f"{s}={hp(s)}" for s in cond[A] + cond[B]))
             if sum(1 for _ in open(h + ".counts.tsv")) < 2:       # no gene with two haplotypes matched in every library
                 print("no gene has two haplotypes matched in every library: no per-haplotype test for this contrast", flush=True); continue
-            run(f"{DTU}/usage_test.py", "prep", h + ".counts.tsv", h + ".table.tsv")
-            run(f"{DTU}/usage_test.py", "test", h + ".table.tsv", h + ".tsv", "--a", la, "--b", lb, *warn)
+            run(f"{HERE}/usage_test.py", "prep", h + ".counts.tsv", h + ".table.tsv")
+            run(f"{HERE}/usage_test.py", "test", h + ".table.tsv", h + ".tsv", "--a", la, "--b", lb, *warn)
 
 
 if __name__ == "__main__":

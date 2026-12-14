@@ -5,6 +5,7 @@
 Supported = a site on the strand within 25 bp of the model's 3' end; background = 200 bp upstream in transcript sense.
 Signature = peaked end (id field), polyA signal upstream, no A-rich run after (alt_ends.flags)."""
 import sys, re, bisect, collections, pysam
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 from alt_ends import flags
 S = collections.defaultdict(list)
 for l in open(sys.argv[2]):

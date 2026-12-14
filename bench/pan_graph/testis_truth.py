@@ -27,6 +27,7 @@ transcripts (read by no arm), curated. WRONG.tsv = the confirmed junctions outsi
 genome place and whether each named assembly has that intron."""
 import sys, os, re, csv, gzip, hashlib, collections, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 import graph_compare as C, silent_copies as SC, sample_graphs as S
 HEAD = 'family\tlocus\tchrom\tstrand\tstart\tend\tclass\tspliced_transcripts\ttruth_introns\tcoding\tgenes\n'
 chain = lambda ex: {(p[1], q[0]) for p, q in zip(ex, ex[1:])}

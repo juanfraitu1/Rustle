@@ -130,7 +130,7 @@ path = "src/slimbam.rs"
 name = "annot_utils"
 path = "src/annot_utils.rs"
 
-[[bin]] # Rust version of bench/pan_graph/graph_compare.py g2g / g2s / junctions (register 2359)
+[[bin]] # Rust version of tools/graph_compare.py g2g / g2s / junctions (register 2359)
 name = "graph_compare"
 path = "src/graph_compare.rs"
 

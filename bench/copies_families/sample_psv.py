@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import eq_classes as E
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 from recurrence_test import variants   # the shipped tool owns it; this failed arm (row 1924) borrows
 
 def haplotypes(reads, min_reads, min_share):

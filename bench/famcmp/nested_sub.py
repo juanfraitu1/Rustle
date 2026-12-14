@@ -4,6 +4,7 @@
   nested_sub.py REF_GTF DEFAULT_GTF FLOOR1_GTF BAM FASTA OUT_TSV [THREADS] [CONTIG,...] [--models GTF (row 1716)]   |   nested_sub.py --selftest"""
 import sys, collections, multiprocessing
 from alt_events import load, count
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 from alt_ends import flags
 MIN = 5
 

@@ -24,6 +24,7 @@ score: targets = loci G* of OUT_DIR; truths: testis, curated, testis or curated 
 curated model has its testis introns). With CEILING the mouse bars R2 / R3 are printed, without it the human bar R1."""
 import sys, os, re, csv, collections, subprocess, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 import graph_compare as C, silent_copies as SC, sample_graphs as S, testis_truth as TT
 CUT = 0.95
 ARMS = ('graph', 'trusted', 'untrusted', '(i) identity >= 0.95', '(ii) canonical sites', '(iii) two copies or top isoform', '(iii) two copies', '(iii) top isoform', '(i) and (iii)')

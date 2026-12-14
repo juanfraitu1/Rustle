@@ -43,6 +43,7 @@ def band_records(bam, best):                                    # read -> [(ms, 
     return R, {q for q, v in rivals.items() if v >= 2}
 
 def unique(bam, tab, out):
+    import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
     import pysam, pool_bam as PB
     best = PB.load_best(tab, bam); _, tied = band_records(bam, best); B = pysam.AlignmentFile(bam); n = 0
     with pysam.AlignmentFile(out, 'wb', template=B) as w:

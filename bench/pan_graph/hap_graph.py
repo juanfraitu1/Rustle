@@ -241,6 +241,7 @@ def masked_fetch(job):                                          # module level: 
     return g, {q: (runs, {k: p for k, p in xs.items() if (c, p) not in MASKED}, rv) for q, (runs, xs, rv) in recs.items()}
 
 def labels(gtf, ties, bam, outp, threads, maskp=None):
+    import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
     import psv_labels as PL
     global MASKED, PLAIN
     MASKED = {(f[0], int(f[1])) for f in (l.split('\t') for l in open(maskp))} if maskp else set(); PLAIN = PL.fetch

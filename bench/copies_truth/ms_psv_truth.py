@@ -11,6 +11,7 @@ more votes. Truth for the pair, from the table's origin loci: only P fits, only 
 Counts are weighted to the sample like row 2002's (as_ms_grid.py); [n] = sampled reads."""
 import sys, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 from psv_labels import compact, votes
 BINS = ('below a rival', '0', '1-5', '6-10', '> 10'); MARG = ('0', '1', '2', '>= 3')
 def lb(d): return BINS[0] if d < 0 else BINS[1] if d == 0 else BINS[2] if d <= 5 else BINS[3] if d <= 10 else BINS[4]

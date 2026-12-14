@@ -13,6 +13,7 @@ RUN_DIR holds the pipeline's g.multicopy.gtf and g.copies.sequences.cache (the s
 import sys, os, re, math, collections, pickle, multiprocessing
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(H, '..', 'copies_families')); sys.path.insert(0, H)
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 from recurrence_test import decide, by_isoform
 from family_columns import columns
 

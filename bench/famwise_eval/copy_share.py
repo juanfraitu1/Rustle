@@ -6,7 +6,7 @@
     copy_share.py --selftest
 
 The table has the columns of `utilities sample-counts` (transcript_id = locus, gene_id = family), so
-`bench/dtu/usage_test.py prep` and `bench/dtu/saturn_run.R` read it as they read transcripts of a gene.
+`tools/usage_test.py prep` and `bench/dtu/saturn_run.R` read it as they read transcripts of a gene.
 Family = loci in one wide group in any library (as copy_usage.py). Call = regular_FDR <= 0.05 and a share
 difference >= 0.20; a family is called when one of its loci is."""
 import sys, csv, collections, re

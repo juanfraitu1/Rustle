@@ -27,6 +27,7 @@ coding = inside the coding span of one of its NM_ models, untranslated = the res
 import sys, os, re, csv, gzip, shutil, collections, subprocess, tempfile
 from multiprocessing.pool import ThreadPool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 import graph_compare as C, silent_copies as SC, resplice as RS, graph_names as N
 ARMS = ('graph', 'iso_dna', 'iso_protein', 'ann_dna_a', 'ann_protein_a', 'ann_dna_b', 'ann_protein_b', 'liftoff_a', 'liftoff_b')
 ANN = ARMS[3:]

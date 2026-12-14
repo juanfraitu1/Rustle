@@ -9,6 +9,7 @@ import unittest
 from contextlib import redirect_stdout, redirect_stderr
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))  # the module lives in tools/
 import units_from_annotation as U  # noqa: E402
 
 

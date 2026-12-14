@@ -3,6 +3,7 @@
 import sys
 from scipy import stats
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 from usage_test import load_result, FDR, MIN_DIFF
 (ha, a), (hb, b) = load_result(sys.argv[1]), load_result(sys.argv[2])
 assert [r[0] for r in a] == [r[0] for r in b]

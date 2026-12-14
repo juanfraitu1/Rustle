@@ -10,6 +10,7 @@ bases where >= K primary alignments with mapping quality >= 1 are stacked (pool_
 (at least one) are all introns of one isoform that is expressed at the landing copy."""
 import sys, os, re, collections
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'copies_families'))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 import pool_bam as PB
 BANDS = ('>= 0.98', '0.9-0.98', '< 0.9')
 def band(x, top): return BANDS[0] if x >= 0.98 * top else BANDS[1] if x >= 0.9 * top else BANDS[2]

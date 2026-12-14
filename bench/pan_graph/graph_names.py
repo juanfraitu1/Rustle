@@ -176,6 +176,7 @@ def column_direct(d, own):                                      # -> {(a, b): in
     return {k: sum(1 for s, e in own[k[0]] if s - 1 in m and e in m and (m[s - 1] + 1, m[e]) in own[k[1]]) for k, m in M.items()}
 
 def build(genome, gff, out, batch, links=False, orfs=False):
+    import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
     import gene_graph, graph_compare
     genes = [r['gene'] for r in csv.DictReader(open(os.path.join(out, 'panel.tsv')), delimiter='\t') if r['batch'] == batch]
     A = annotation(gff, set(genes)); loci, P = {}, {}

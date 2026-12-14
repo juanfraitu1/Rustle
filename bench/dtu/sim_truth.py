@@ -3,7 +3,7 @@
 
     sim_truth.py pick GTF OUT.copies.tsv [--genes 3000] [--seed 1]
         genes with >= 3 multi-exon transcripts of distinct intron chains, drawn by a hash of seed + gene id, written in
-        groups of ten as the "families" bench/copies_families/plant.py --from-run wants (the grouping only sets read depth:
+        groups of ten as the "families" tools/plant.py --from-run wants (the grouping only sets read depth:
         scenario D gives one gene of a group ten times the reads, the others a third). plant.py then gives reads to
         TWO isoforms per gene, 2 : 1; the gene's other transcripts in GTF stay without reads.
     sim_truth.py score SC.truth.tsv GTF NAME=COUNTS.tsv[:COLUMN] ...

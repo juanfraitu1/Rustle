@@ -102,6 +102,7 @@ def panel(union, stage, gtf, gff, hg, out, seen=None, n_fam=60, per_batch=5):
     print(f"{len(chosen)} families of {len(good)} eligible ({len(fam)} in the table); units: {dict(n)}")
 
 def build(genome, gtf, out, batch, arm):
+    import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
     import gene_graph, graph_compare
     if arm not in ARMS: sys.exit('ARM: dna, links or unaligned')
     U = [r for r in csv.DictReader(open(os.path.join(out, 'panel.tsv')), delimiter='\t') if r['batch'] == batch]; asm = assembly(gtf); loci = {}

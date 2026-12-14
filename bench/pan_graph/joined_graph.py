@@ -6,7 +6,7 @@
     joined_graph.py --selftest             (minimap2, seqwish, samtools, vg on PATH; python with parasail)
 
 Members of a gene family = the stage's copies (loci of a multi-copy family) and the protein units outside any stage
-locus, joined as bench/denovo_eval/protein_tier.py joins them (one stage family or one protein family). Per family of
+locus, joined as tools/protein_tier.py joins them (one stage family or one protein family). Per family of
 2 to --max members, each member's locus (on its strand) is one path of ONE graph, built by seqwish from two kinds of
 alignment:
   DNA      minimap2 asm20 between every two loci (what builds the family graphs now): recent copies align whole

@@ -9,7 +9,7 @@
     matrix_graph.py coding  CODON.tsv [CODON.tsv ...]           (row 2225; tables of codon_graph.py, a member once)
     matrix_graph.py --selftest                                   (python with pyabpoa, parasail, numpy)
 
-PF.* = bench/pan_graph/protein_families.py. The graph is the one of protein_graph.py: the members' proteins aligned by
+PF.* = tools/protein_families.py. The graph is the one of protein_graph.py: the members' proteins aligned by
 partial order alignment, a node = one residue in one alignment column, a member = a path.
 expand: each column kept as a profile column (weighted non-gap share >= 0.5) gets four score rows over the 20 residues:
   pssm   2 * log2(Q / p): Q = member frequencies (Henikoff position weights) mixed with BLOSUM62 pseudocounts

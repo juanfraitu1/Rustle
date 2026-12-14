@@ -102,6 +102,7 @@ def cmd_assembly(src, out, depth):
 
 
 def cmd_reads(gtf, fa, out, depth, seed):
+    import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
     import random, plant
     T = read_gtf(gtf); G = plant.Fai(fa); rng = random.Random(seed); n = 0
     with open(out + '.tmp', 'w') as o:

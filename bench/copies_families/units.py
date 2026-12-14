@@ -11,6 +11,7 @@ PLANT_DIR/families.tsv: per family copies, units, the smallest and the median pa
 Needs GENOME.fa.fai and minimap2."""
 import sys, os, re, subprocess, collections, statistics, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 import plant
 d, fa = sys.argv[1:3]; thr = sys.argv[3] if len(sys.argv) > 3 else '8'
 FA = plant.Fai(fa); tx = collections.defaultdict(list); meta = {}

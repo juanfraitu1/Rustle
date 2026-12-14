@@ -24,6 +24,7 @@ def linkage(R, carried, covers):
 
 def sites(gtf, ties, bam, chrom, start, end, out):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
     import psv_labels as P, pysam, bisect
     RC = P.RC; _, RC.GEX = RC.E.load_loci(gtf); RC.IDX = {k: ([x for x, _, _ in v], max(b - x for x, b, _ in v)) for k, v in RC.GEX.items()}
     L = P.loci_of(gtf); ct = [g for g, v in L.items() if v[0] == chrom and v[1] < end and v[2] > start]

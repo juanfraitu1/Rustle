@@ -61,6 +61,7 @@ def build_fam(table, cao, out, fams):
 
 class Depth:                                                    # a graph directory with the reads of its transcripts
     def __init__(self, d, R):
+        import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
         import graph_compare
         self.G = G = graph_compare.Graph(d); T = graph_compare.gtf_tx(os.path.join(d, 'tx.gtf'))
         self.tx = {t: [(R[sp(t)].get(n.split('|', 1)[1], 0.0), ex) for n, ex in T.get(t, {}).items()] for t in G.copies}

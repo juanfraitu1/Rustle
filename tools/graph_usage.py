@@ -404,7 +404,7 @@ def score(a):
         if ":" in path: path, col = path.rsplit(":", 1)
         lines = open(path).read().splitlines(); h = lines[0].split("\t"); called, tested = set(), set()
         if col in ("fallback", "auto"):                          # rows 2342 / 2349: rule F, rule A of usage_test
-            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'dtu')); import usage_test
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import usage_test
             cur, warn, f_, _ = usage_test.decide(h, [l.split("\t") for l in lines[1:]])
             if col == "auto": f_, warn = usage_test.decide_auto(h, [l.split("\t") for l in lines[1:]])
             called = {r[1].split("|")[0] for r in f_}; name += (" [plain]" if col == "auto" else " [warning]") if warn else ""; col = "regular_FDR"; lines = lines[:1] + [l for l in lines[1:] if 0]

@@ -26,6 +26,7 @@ Fix (2289): `fix` = carried from the nearest and from every other spliced copy w
 (`silent_copies.identities`). Beside it: `only >= 0.95` (the nearest too must pass) and `every copy` (no cut)."""
 import sys, os, csv, bisect, collections, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 import graph_compare as C, silent_copies as SC
 TOL, CUT = 10, 0.95
 CAUSES = ('1 no source copy in the graph', '2 no expressed copy has it (nothing to carry)', '3 another copy has it, the nearest does not', '4 an end has no identical base in the graph',

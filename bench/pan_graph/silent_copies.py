@@ -30,6 +30,7 @@ The target's introns: carried through the graph by position from source a (`grap
 proteins of the source's isoforms (`a_protein`, `b_protein`); placed by spliced DNA alignment of them (`a_dna`, `b_dna`)."""
 import sys, os, re, csv, gzip, collections, subprocess, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))  # the module lives in tools/
 import graph_compare as C, sample_graphs as S, resplice as RS
 PAD, MAXSPAN, MAXLOCI = 2000, 100000, 40
 ARMS = ('graph', 'a_protein', 'a_dna', 'b_protein', 'b_dna')
