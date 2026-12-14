@@ -550,8 +550,10 @@
 #     FAILED, Compara F 0.444 -> 0.372, on pre-f1v2 GTFs (docs/archive/2026-10/LOCUS_REPRESENTATIVE_RULE_2026-10-04.md); an mcl_families
 #     without the flag is refused;
 #   RUSTLE_FAMILY_CONTAINER=1 adds `--emit-container` to `families` (PREFIX.fam.container*.tsv; default unset = off).
-#   RUSTLE_FAMILIES_PRESET=asm5|asm10|asm20 (unset = asm20, row 2408): the minimap2 preset of the `families` all-vs-all of locus
-#     spans, i.e. how far apart two copies may be and still align (about 5, 10 or 20 %). In the alignment cache key.
+#   RUSTLE_FAMILIES_PRESET=asm5|asm10|asm20 (unset = asm10: DEFAULT since 2026-12-14, user, row 2408; asm20 = the stage before):
+#     the minimap2 preset of the `families` all-vs-all of locus spans, i.e. how far apart two copies may be and still align
+#     (about 5, 10 or 20 %). asm10 against asm20: `all` 12-26 % faster, the reads tied between copies stay in one family,
+#     pair precision +0.01 to +0.09, pair recall -0.01 to -0.08, 7-15 % fewer copies. In the alignment cache key.
 #   RUSTLE_FAMILY_EDGE_RULE=share|coverage (default share since 2026-11-09, row 1593): `families` builds edges by exon sharing
 #     (`--min-shared-exon-frac 0.0 --min-exon-share ${RUSTLE_MIN_EXON_SHARE:-0.5} --inflation ${RUSTLE_INFLATION:-2.0}`);
 #     coverage = the earlier rule (`--min-shared-exon-frac ${RUSTLE_MIN_SHARED_EXON_FRAC:-0.60}`, inflation 2.8), also chosen when
