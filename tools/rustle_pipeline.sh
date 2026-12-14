@@ -248,10 +248,10 @@
 #                              models are unchanged. Stage `names --names ANNOT --out PREFIX` alone rewrites them.
 #   tools/rustle_pipeline.sh psi --bam B --fasta G --out PREFIX [--threads N]   OPT-IN, named only: PREFIX.psi.tsv = PSI of each
 #     intron within its bunches (introns sharing a donor, or an acceptor; MntJULiP's unit) counted from the alignments, with the
-#     range [psi_lo, psi_hi] that reads tied between placements allow, in eqclasses' two bands (tools/psi_bunches.py; needs
+#     range [psi_lo, psi_hi] that reads tied between placements allow, in eqclasses' two bands (`bam_tables psi-bunches`, = tools/psi_bunches.py; needs
 #     PREFIX.gtf and the score table). A report of one sample: no test between samples, intron retention not seen, nothing reads it.
 #     After stage `exonmap` it also writes PREFIX.fam.psi.tsv: the psi rows keyed by exon columns, so one junction is read across
-#     the copies of a family (tools/psi_family.py; `differs` = copies whose tie ranges do not overlap, a count, not a test).
+#     the copies of a family (`bam_tables psi-family`, = tools/psi_family.py; `differs` = copies whose tie ranges do not overlap, a count, not a test).
 #     With PREFIX.fam.loci.gated.paf it also adds rows for each copy that has the junction's two exons and reads at its anchor
 #     but no row: its own junctions between those exons that the read floors dropped, else the junction carried over from the
 #     most-read copy (`silent`: no read carries it), and the columns n_eligible, range_lo, range_hi, gap;
@@ -260,7 +260,7 @@
 #     PREFIX.eq.classes.tsv (sets of loci minimap2's ms score does not separate, with their read count) and PREFIX.eq.loci.tsv (per
 #     locus of the assembly: reads placed only there, the maximum with every tied read, a counts-only EM estimate between the
 #     two, and its tie group). Quantification and reporting only: no read is assigned and no other product changes
-#     (tools/eq_classes.py). Two bands side by side: exact score ties, and (columns _w) scores within RUSTLE_EQ_WINDOW of the
+#     (`bam_tables eq-classes`, = tools/eq_classes.py). Two bands side by side: exact score ties, and (columns _w) scores within RUSTLE_EQ_WINDOW of the
 #     best (default 10 ms; or >= RUSTLE_EQ_RATIO x the best when that is set); neither is validated, so read where they disagree. Loci mostly
 #     inside the exclude BED (RUSTLE_EXCLUDE_BED or FASTA.exclude.bed) are labelled repeat and join no group.
 #   tools/rustle_pipeline.sh famwise --bam B --fasta G --out PREFIX [--names ANNOT] [--threads N]   OPT-IN, named only:
@@ -268,7 +268,7 @@
 #     family transcripts (families.tsv: copy set, each molecule once); per transcript the molecules placed only there and
 #     the maximum with every tied one (tx.tsv), and a status: certified, best_only, tied_only, near_only, no_band_record.
 #     Bands on minimap2's ms (exact, and within RUSTLE_EQ_WINDOW); every record row also carries AS (reads.tsv, within 20).
-#     Reporting only: no read is assigned, no transcript added or dropped, no other product changes (tools/famwise.py).
+#     Reporting only: no read is assigned, no transcript added or dropped, no other product changes (`bam_tables famwise`, = tools/famwise.py).
 #     RUSTLE_FW_MIN_LINK (default 1) = tied molecules needed to join two transcripts; RUSTLE_EQ_RATIO is refused.
 #   tools/rustle_pipeline.sh siblings --bam B --fasta G --out PREFIX   OPT-IN (register 1628): PREFIX.sibling.gtf = PREFIX.gtf +
 #                              one-read chains a family sibling's model confirms; after assemble and families
@@ -1956,14 +1956,14 @@ stage_multicopy() {
   say "multicopy: $(tail -1 "$OUT.multicopy.log") -> $OUT.multicopy.gtf"
   # Counts that do not multiply over indistinguishable copies (row 1871; RUSTLE_MULTICOPY_EQ=0 skips it). A secondary puts one
   # molecule on every near-identical copy, so `reads` is the same molecules at each (three identical TSPY10 copies: 72, 72, 72).
-  # eq_classes.py on the mode's GTF (ties on minimap2's ms, exact band) -> $OUT.multicopy.eq.loci.tsv / .classes.tsv; the
+  # `bam_tables eq-classes` on the mode's GTF (ties on minimap2's ms, exact band) -> $OUT.multicopy.eq.loci.tsv / .classes.tsv; the
   # transcript lines of $OUT.multicopy.gtf get reads_placed / reads_em / reads_max / tie_group / reads_tieadj, and
   # $OUT.multicopy.groups.tsv lists the tie groups with the copies the scores allow (min_expressed .. max_expressed).
   [ "${RUSTLE_MULTICOPY_EQ:-1}" != 0 ] || return 0
   local tab=$OUT.molecules.tsv bed=${RUSTLE_EXCLUDE_BED-$FASTA.exclude.bed}; [ -s "$tab" ] || tab=$BAM.as_table.tsv
   [ -s "$tab" ] || { say "multicopy: no score table ($OUT.molecules.tsv or $BAM.as_table.tsv): tie-adjusted counts skipped"; return 0; }
   local excl=(); [ ! -s "$bed" ] || excl=(--exclude "$bed")
-  { $py "$RP_DRIVER_DIR/eq_classes.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.multicopy.eq.tmp" --window "${RUSTLE_EQ_WINDOW:-10}" --threads "$JOB_THREADS" "${excl[@]}" \
+  { "${RUSTLE_BAM_TABLES_BIN:-$BIN/bam_tables}" eq-classes "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.multicopy.eq.tmp" --window "${RUSTLE_EQ_WINDOW:-10}" --threads "$JOB_THREADS" "${excl[@]}" \
       && $py "$RP_DRIVER_DIR/multicopy_rescue.py" annotate "$OUT.multicopy.gtf" "$OUT.multicopy.eq.tmp.loci.tsv" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.groups.tsv.tmp"; } >> "$OUT.multicopy.log" 2>&1 \
     || { echo "[rustle_pipeline] multicopy: tie-adjusted counts failed (see $OUT.multicopy.log); $OUT.multicopy.gtf is kept without them" >&2; rm -f "$OUT.multicopy.eq.tmp".* "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.groups.tsv.tmp"; exit 1; }
   mv -f "$OUT.multicopy.eq.tmp.loci.tsv" "$OUT.multicopy.eq.loci.tsv"; mv -f "$OUT.multicopy.eq.tmp.classes.tsv" "$OUT.multicopy.eq.classes.tsv"
@@ -2209,14 +2209,14 @@ stage_psi() {
   if [ -s "$OUT.fam.exonmap.columns.tsv" ] && [ -s "$OUT.fam.loci.gff3" ] && [ ! "$OUT.fam.exonmap.columns.tsv" -ot "$OUT.fam.loci.gff3" ]; then
     famview=1; dump=(--introns "$OUT.psi.introns.tsv")
   fi
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/psi_bunches.py" "$OUT.gtf" "$BAM" "$tab" "$OUT.psi.tsv" --window "${RUSTLE_EQ_WINDOW:-10}" ${RUSTLE_EQ_RATIO:+--ratio "$RUSTLE_EQ_RATIO"} --threads "$JOB_THREADS" ${dump[@]+"${dump[@]}"} > "$OUT.psi.log" 2>&1 \
-    || { echo "[rustle_pipeline] psi failed (see $OUT.psi.log); no other product is affected" >&2; rm -f "$OUT.psi.tsv.tmp"; exit 1; }
+  "${RUSTLE_BAM_TABLES_BIN:-$BIN/bam_tables}" psi-bunches "$OUT.gtf" "$BAM" "$tab" "$OUT.psi.tsv" --window "${RUSTLE_EQ_WINDOW:-10}" ${RUSTLE_EQ_RATIO:+--ratio "$RUSTLE_EQ_RATIO"} --threads "$JOB_THREADS" ${dump[@]+"${dump[@]}"} > "$OUT.psi.log" 2>&1 \
+    || { echo "[rustle_pipeline] psi failed (see $OUT.psi.log); no other product is affected" >&2; rm -f "$OUT.psi.tsv.tmp" "$OUT.psi.introns.tsv.tmp"; exit 1; }
   say "psi: $(tr '\n' ' ' < "$OUT.psi.log")-> $OUT.psi.tsv"
   # the same junction across the copies of a family, when stage `exonmap` has written its columns (else skipped)
   if [ -n "$famview" ]; then
     if [ -s "$OUT.fam.loci.gated.paf" ]; then extra=(--introns "$OUT.psi.introns.tsv" --paf "$OUT.fam.loci.gated.paf")
     else say "psi: no $OUT.fam.loci.gated.paf (the families stage writes it): no added rows for copies under the read floor"; fi
-    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/psi_family.py" "$OUT.psi.tsv" "$OUT.fam.exonmap.columns.tsv" "$OUT.fam.loci.gff3" "$OUT.fam.psi.tsv" ${extra[@]+"${extra[@]}"} > "$OUT.fam.psi.log" 2>&1 \
+    "${RUSTLE_BAM_TABLES_BIN:-$BIN/bam_tables}" psi-family "$OUT.psi.tsv" "$OUT.fam.exonmap.columns.tsv" "$OUT.fam.loci.gff3" "$OUT.fam.psi.tsv" ${extra[@]+"${extra[@]}"} > "$OUT.fam.psi.log" 2>&1 \
       || { echo "[rustle_pipeline] psi: the family view failed (see $OUT.fam.psi.log); $OUT.psi.tsv is complete" >&2; rm -f "$OUT.fam.psi.tsv.tmp"; exit 1; }
     say "psi: $(tr '\n' ' ' < "$OUT.fam.psi.log")-> $OUT.fam.psi.tsv"
   else
@@ -2238,14 +2238,14 @@ stage_eqclasses() {
       || { echo "[rustle_pipeline] eqclasses: naming failed (see $OUT.eq.log)" >&2; exit 1; }
     gtf=$OUT.eq.named.gtf
   fi
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/eq_classes.py" "$gtf" "$BAM" "$tab" "$OUT.eq.tmp" --window "${RUSTLE_EQ_WINDOW:-10}" ${RUSTLE_EQ_RATIO:+--ratio "$RUSTLE_EQ_RATIO"} --threads "$JOB_THREADS" \
+  "${RUSTLE_BAM_TABLES_BIN:-$BIN/bam_tables}" eq-classes "$gtf" "$BAM" "$tab" "$OUT.eq.tmp" --window "${RUSTLE_EQ_WINDOW:-10}" ${RUSTLE_EQ_RATIO:+--ratio "$RUSTLE_EQ_RATIO"} --threads "$JOB_THREADS" \
     "${excl[@]}" "${fw[@]}" >> "$OUT.eq.log" 2>&1 \
     || { echo "[rustle_pipeline] eqclasses failed (see $OUT.eq.log); no other product is affected" >&2; rm -f "$OUT.eq.tmp".*; exit 1; }
   mv -f "$OUT.eq.tmp.loci.tsv" "$OUT.eq.loci.tsv"; mv -f "$OUT.eq.tmp.classes.tsv" "$OUT.eq.classes.tsv"
   say "eqclasses: $(tail -2 "$OUT.eq.log" | tr '\n' ' ')-> $OUT.eq.loci.tsv, $OUT.eq.classes.tsv"
 }
 # famwise: OPT-IN, named only (2026-11-18; docs/superpowers/specs/2026-11-18-family-wise-assembly-design.md). `eqclasses` with its
-# --famwise switch (one BAM pass; the eq tables are byte-identical), then tools/famwise.py on the tables. Nothing reads its products.
+# --famwise switch (one BAM pass; the eq tables are byte-identical), then `bam_tables famwise` on the tables. Nothing reads its products.
 stage_famwise() {
   [ -z "${RUSTLE_EQ_RATIO:-}" ] || { echo "[rustle_pipeline] famwise needs the window band: unset RUSTLE_EQ_RATIO (RUSTLE_EQ_WINDOW sets the band)" >&2; exit 2; }
   RP_FAMWISE=1 stage_eqclasses
@@ -2254,8 +2254,8 @@ stage_famwise() {
   # the two tables of the BAM pass are kept whatever the layer does; its own four are never left stale or partial
   mv -f "$OUT.eq.tmp.fw.reads.tsv" "$fw.reads.tsv"; mv -f "$OUT.eq.tmp.fw.placed.tsv" "$fw.placed.tsv"
   rm -f "$fw.tx.tsv" "$fw.classes.tsv" "$fw.families.tsv" "$fw.gtf"
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/famwise.py" "$gtf" "$fw" --eq-loci "$OUT.eq.loci.tsv" --window "${RUSTLE_EQ_WINDOW:-10}" --min-link "${RUSTLE_FW_MIN_LINK:-1}" > "$OUT.famwise.log" 2>&1 \
-    || { echo "[rustle_pipeline] famwise failed (see $OUT.famwise.log); $fw.reads.tsv and .placed.tsv are kept, no other product is affected" >&2; rm -f "$fw.tx.tsv" "$fw.classes.tsv" "$fw.families.tsv" "$fw.gtf"; exit 1; }
+  "${RUSTLE_BAM_TABLES_BIN:-$BIN/bam_tables}" famwise "$gtf" "$fw" --eq-loci "$OUT.eq.loci.tsv" --window "${RUSTLE_EQ_WINDOW:-10}" --min-link "${RUSTLE_FW_MIN_LINK:-1}" > "$OUT.famwise.log" 2>&1 \
+    || { echo "[rustle_pipeline] famwise failed (see $OUT.famwise.log); $fw.reads.tsv and .placed.tsv are kept, no other product is affected" >&2; rm -f "$fw.tx.tsv" "$fw.classes.tsv" "$fw.families.tsv" "$fw.gtf" "$fw".*.tmp; exit 1; }
   say "famwise: $(tail -3 "$OUT.famwise.log" | tr '\n' ' ')-> $OUT.famwise.families.tsv, .tx.tsv, .classes.tsv, .reads.tsv, .gtf"
 }
 # names: --names ANNOT (opt-in). Copies of the assemblies with the annotation's names as extra attributes; nothing reads them.

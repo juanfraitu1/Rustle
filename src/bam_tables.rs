@@ -6,6 +6,10 @@
 //!   bam_tables provenance GTF BAM OUT_PREFIX [--fasta FA] [--ties T] [--shortexons T] [--sequences T] [--copies T] [--polish-reasons T]   = tools/read_provenance.py
 //!   bam_tables read-class ASSEMBLY.gtf BAM TIES.tsv.gz OUT_PREFIX [--threads N] [--placed PREFIX.placed]   = tools/read_class.py
 //!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--threads N]   = tools/em_filter.py --label --weighted
+//!   bam_tables eq-classes GTF BAM AS_TABLE OUT_PREFIX [--window W | --ratio R] [--exclude BED] [--famwise FW_PREFIX]   = tools/eq_classes.py (src/eq_classes.rs)
+//!   bam_tables famwise GTF FW_PREFIX [--eq-loci T] [--window W] [--min-link N]   = tools/famwise.py (src/eq_classes.rs)
+//!   bam_tables psi-bunches GTF BAM AS_TABLE OUT.tsv [--window W | --ratio R] [--min-reads N] [--introns T]   = tools/psi_bunches.py (src/psi.rs)
+//!   bam_tables psi-family PSI.tsv COLUMNS.tsv LOCI.gff3 OUT.tsv [--min-bunch N] [--introns T --paf P]   = tools/psi_family.py (src/psi.rs)
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
 //! bytes differ (another gzip writer), so compare with zcat.
 //! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
@@ -141,6 +145,75 @@ enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
+    /// tools/eq_classes.py: reads tied between loci (two bands on ms), per-locus count ranges, tie groups.
+    EqClasses {
+        gtf: String,
+        bam: String,
+        tab: String,
+        out: String,
+        /// the wide band: scores within this of the read's best
+        #[arg(long, default_value_t = 10.0)]
+        window: f64,
+        /// the wide band as scores >= this x the best, in place of --window
+        #[arg(long)]
+        ratio: Option<f64>,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        /// loci mostly inside this BED are `repeat` and link nothing
+        #[arg(long)]
+        exclude: Option<String>,
+        /// only these contigs (comma-separated)
+        #[arg(long)]
+        contigs: Option<String>,
+        /// also FW_PREFIX.reads.tsv and .placed.tsv, the input of `famwise`
+        #[arg(long, value_name = "FW_PREFIX")]
+        famwise: Option<String>,
+    },
+    /// tools/famwise.py: transcripts joined across loci by tied molecules, from the tables of `eq-classes --famwise`.
+    Famwise {
+        gtf: String,
+        prefix: String,
+        #[arg(long)]
+        eq_loci: Option<String>,
+        #[arg(long, default_value_t = 10.0)]
+        window: f64,
+        #[arg(long, default_value_t = 1)]
+        min_link: i64,
+    },
+    /// tools/psi_bunches.py: PSI of introns within bunches, with the range placement ties allow.
+    PsiBunches {
+        gtf: String,
+        bam: String,
+        tab: String,
+        out: String,
+        #[arg(long, default_value_t = 10.0)]
+        window: f64,
+        #[arg(long)]
+        ratio: Option<f64>,
+        #[arg(long, default_value_t = 3)]
+        min_reads: i64,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        #[arg(long)]
+        contigs: Option<String>,
+        /// also the four counts of every intron, those OUT.tsv drops too
+        #[arg(long)]
+        introns: Option<String>,
+    },
+    /// tools/psi_family.py: the psi rows keyed by the exon columns of a family.
+    PsiFamily {
+        psi: String,
+        columns: String,
+        gff: String,
+        out: String,
+        #[arg(long, default_value_t = 20)]
+        min_bunch: i64,
+        /// psi-bunches' --introns dump: with --paf, adds the rows of copies under the read floor
+        #[arg(long)]
+        introns: Option<String>,
+        #[arg(long)]
+        paf: Option<String>,
+    },
     /// tools/end_choice.py: each end of a multi-exon transcript moves to the most extended end that enough reads reach.
     EndChoice {
         gtf: String,
@@ -171,11 +244,23 @@ fn main() -> Result<()> {
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref()),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
         Cmd::HapCollect { gtf, bam, contigs, dir, fam, link, link_share, max_subs, threads } => hap_collect::hap_collect(&gtf, &bam, &contigs, &dir, &fam, &hap_collect::Rules { link, link_share, max_subs }, threads),
+        Cmd::EqClasses { gtf, bam, tab, out, window, ratio, threads, exclude, contigs, famwise } => {
+            if famwise.is_some() && ratio.is_some() {
+                eprintln!("bam_tables eq-classes: --famwise needs the window band (no --ratio)");
+                std::process::exit(2);
+            }
+            eq_classes::eq_classes(&gtf, &bam, &tab, &out, eq_classes::Band { window, ratio }, threads, exclude.as_deref(), contigs.as_deref(), famwise.as_deref())
+        }
+        Cmd::Famwise { gtf, prefix, eq_loci, window, min_link } => eq_classes::famwise(&gtf, &prefix, eq_loci.as_deref(), window, min_link),
+        Cmd::PsiBunches { gtf, bam, tab, out, window, ratio, min_reads, threads, contigs, introns } => psi::psi_bunches(&gtf, &bam, &tab, &out, eq_classes::Band { window, ratio }, min_reads, threads, contigs.as_deref(), introns.as_deref()),
+        Cmd::PsiFamily { psi, columns, gff, out, min_bunch, introns, paf } => psi::psi_family(&psi, &columns, &gff, &out, min_bunch, introns.as_deref(), paf.as_deref()),
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
     }
 }
 
+mod eq_classes;
 mod hap_collect;
+mod psi;
 
 type Iv = (i64, i64);
 const BAND: i64 = 10;
