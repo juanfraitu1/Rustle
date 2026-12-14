@@ -1558,6 +1558,7 @@ pairs, 0.04 (A119b) to 0.11 (WTC11 r2) shared a family.
 |---|---|
 | `PREFIX.fam.unspliced.tsv` | one row per joined unspliced locus: place, spliced locus, junctions, identity, family, `joined` / `moved`, `from_family` |
 | `PREFIX.fam.mingled.tsv` | family, member, kind (`family_copy`, `spliced_locus`, `unspliced_member`), `families_stage_id`; new families are named `UM_<spliced locus>` |
+| `PREFIX.fam.copies.mingled.tsv` | `PREFIX.fam.copies.tsv` with the unspliced members: a row takes its family of the mingled table, a member the stage table lacks gets a row (its locus as one exon). The copies report reads it since 2026-12-14 (row 2409; `RUSTLE_COPIES_UNSPLICED=0` = the stage table alone) |
 | `PREFIX.fam.unspliced.d/` | the loci table and the alignments, kept |
 | `PREFIX.fam.unspliced.log` | the one-line count |
 
@@ -1602,7 +1603,7 @@ Pseudogenes with no parent in the truth: 126 of 138 right (0.913, the three rule
 - Not explained: 55 loci join on HG002's own genome against 112 on CHM13.
 
 ### Open (user)
-Whether `assign`, `copies` and the family scoring should read `PREFIX.fam.mingled.tsv`. A driver test for the switch.
+Whether `assign` and the family scoring should read `PREFIX.fam.mingled.tsv` (the copies report does, row 2409). A driver test for the switch.
 
 Pre-registrations: `PREREG_retro_edges_2026-11-30.md`, `PREREG_containment_edges_2026-11-30.md`,
 `PREREG_unspliced_members_judge_2026-11-30.md`. Workspaces `r2008_retro_edges`, `r2009_containment_edges`,

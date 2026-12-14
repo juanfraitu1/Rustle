@@ -1399,6 +1399,43 @@ fn mingle(fam: &HashMap<String, String>, edges: &HashMap<String, (usize, f64, St
     (urows, rows)
 }
 
+/// The family copy table as the copies report reads it, with the unspliced members (row 2409): a row of the table takes
+/// its family of the mingled table; a member the table lacks gets a row of its own, its locus as one exon.
+fn copies_with_members(copies: &str, mrows: &[[String; 4]], place: impl Fn(&str) -> Option<(String, String, i64, i64)>) -> Vec<String> {
+    let mut rows = copies.lines();
+    let head: Vec<&str> = rows.next().unwrap_or("").split('\t').collect();
+    let col = |n: &str| head.iter().position(|c| *c == n);
+    let (Some(gi), Some(fi)) = (col("gene_id"), col("family_id")) else { return Vec::new() };
+    let fam: HashMap<&str, &str> = mrows.iter().map(|r| (r[1].as_str(), r[0].as_str())).collect();
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut out: Vec<String> = Vec::new();
+    for r in rows {
+        let mut f: Vec<&str> = r.split('\t').collect();
+        seen.insert(f[gi]);
+        if let Some(m) = fam.get(f[gi]) {
+            f[fi] = m;
+        }
+        out.push(f.join("\t") + "\n");
+    }
+    for m in mrows.iter().filter(|m| !seen.contains(m[1].as_str())) {
+        let Some((c, st, a, b)) = place(&m[1]) else { continue };
+        let (a, b, span) = (a.to_string(), b.to_string(), format!("{a}-{b}"));
+        let v = |n: &str| match n {
+            "family_id" => m[0].as_str(),
+            "gene_id" | "tid" => m[1].as_str(),
+            "chrom" => c.as_str(),
+            "strand" => st.as_str(),
+            "start" | "locus_start" => a.as_str(),
+            "end" | "locus_end" => b.as_str(),
+            "exons" => span.as_str(),
+            "n_exon" => "1",
+            _ => ".",
+        };
+        out.push(head.iter().map(|n| v(n)).collect::<Vec<_>>().join("\t") + "\n");
+    }
+    out
+}
+
 fn unspliced_members(gtf: &str, fasta: &str, copies: &str, out: &str, threads: usize) -> Result<()> {
     let d = format!("{out}.fam.unspliced.d");
     std::fs::create_dir_all(&d)?;
@@ -1474,15 +1511,15 @@ fn unspliced_members(gtf: &str, fasta: &str, copies: &str, out: &str, threads: u
         println!("unspliced members: sequences aligned");
         return Ok(());
     }
-    // locus -> kind, contig, span, junction offsets
-    let mut loci: HashMap<String, (String, String, i64, i64, Vec<i64>)> = HashMap::new();
+    // locus -> kind, contig, span, junction offsets, strand
+    let mut loci: HashMap<String, (String, String, i64, i64, Vec<i64>, String)> = HashMap::new();
     each_line(&table, false, |l, _| {
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() != 8 {
             bail!("{table}: not 8 columns: {l}");
         }
         let j = if f[6].is_empty() { Vec::new() } else { f[6].split(',').map(int).collect::<Result<_>>()? };
-        loci.insert(f[0].to_string(), (f[1].to_string(), f[2].to_string(), int(f[4])?, int(f[5])?, j));
+        loci.insert(f[0].to_string(), (f[1].to_string(), f[2].to_string(), int(f[4])?, int(f[5])?, j, f[3].to_string()));
         Ok(())
     })?;
     // per unspliced locus the spliced one it runs across most junctions of (then identity, then name)
@@ -1531,6 +1568,8 @@ fn unspliced_members(gtf: &str, fasta: &str, copies: &str, out: &str, threads: u
     };
     write(format!("{out}.fam.unspliced.tsv"), "unspliced_locus\tchrom\tstart\tend\tspliced_locus\tjunctions\tidentity\tfamily\tstatus\tfrom_family", urows.iter().map(|r| format!("{}\t{}\t{}\t{}\t{}\n", r[0], loci[&r[0]].1, loci[&r[0]].2, loci[&r[0]].3, r[1..].join("\t"))).collect())?;
     write(format!("{out}.fam.mingled.tsv"), "family\tmember\tkind\tfamilies_stage_id", mrows.iter().map(|r| r.join("\t") + "\n").collect())?;
+    let place = |g: &str| loci.get(g).map(|l| (l.1.clone(), l.5.clone(), l.2, l.3));
+    write(format!("{out}.fam.copies.mingled.tsv"), &head.join("\t"), copies_with_members(&text, &mrows, place))?;
     let spliced: HashSet<&String> = urows.iter().map(|r| &r[1]).collect();
     println!(
         "{} of {} unspliced loci joined to {} spliced loci ({} into a family of their own with the spliced locus, {} moved from another family)",
@@ -2538,6 +2577,10 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         assert!(has(["F1", "U1", "unspliced_member", "F9"]) && has(["UM_S3", "S3", "spliced_locus", "."]) && has(["UM_S3", "U2", "unspliced_member", "."]));
         assert!(has(["F1", "U3", "unspliced_member", "F2"]) && has(["F2", "S4", "family_copy", "F2"]));
         assert!(!rows.iter().any(|r| (r[1] == "U1" || r[1] == "U3") && r[2] == "family_copy"));
+        // the copy table of the report: U1 moves to F1, S3 and U2 (not in the table) get rows, a member with no locus gets none
+        let t = copies_with_members("family_id\tgene_id\tchrom\tstart\tend\tstrand\tx\nF1\tS1\tc\t0\t9\t+\tk\nF9\tU1\tc\t20\t30\t-\tk\n", &rows, |g| (g != "S3").then(|| ("c2".to_string(), "-".to_string(), 5, 50)));
+        assert_eq!(t[..2], ["F1\tS1\tc\t0\t9\t+\tk\n", "F1\tU1\tc\t20\t30\t-\tk\n"]);
+        assert!(t.len() == 6 && t.contains(&"UM_S3\tU2\tc2\t5\t50\t-\t.\n".to_string()) && !t.iter().any(|r| r.contains("\tS3\t")), "{t:?}");
         // a junction counts when covered by 15 bases on both sides and no long indel lies within 15 of it
         assert_eq!(spanned(0, 300, "300M", &[100, 200, 290]), 2);
         assert_eq!(spanned(0, 312, "95M12D205M", &[100, 200]), 1);

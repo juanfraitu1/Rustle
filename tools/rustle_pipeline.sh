@@ -332,6 +332,10 @@
 #   tools/rustle_pipeline.sh shiftdrop --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1728-1730 / 1732 / 1734 / 1738 / 1739): PREFIX.shiftdrop.gtf = PREFIX.gtf without
 #                              weaker copies of a stronger chain with one internal exon end moved whose reads carry an indel beside the moved
 #                              intron (>= half of them); 0.3-0.9% of chains, 2-4% of them annotated; no other stage reads this file
+#   RUSTLE_COPIES_UNSPLICED (row 2409; unset = 1 since 2026-12-14, user; 0 = the report as before): the copies report reads
+#   PREFIX.fam.copies.mingled.tsv (the family copy table + the unspliced members of PREFIX.fam.mingled.tsv, written by `families`), so a
+#   spliced gene and its single-exon retrocopy share a report family. Contested reads with every place in one report family 0.54 -> 0.96
+#   (mouse testis), 0.37 -> 0.86 (WTC11 r2); planted: `supported` members expressed 29 of 29 / 8 of 8, no silent member `supported`.
 #   RUSTLE_UNSPLICED_MEMBERS (rows 2008 / 2009; unset = 1 since 2026-11-30, user; 0 = off): `families` also writes PREFIX.fam.unspliced.tsv and
 #   PREFIX.fam.mingled.tsv: single-exon loci that are an intronless copy of a spliced locus (>= 2 of its exon junctions spanned), each
 #   a leaf of that locus's family. The family tables themselves are not changed.
@@ -2641,7 +2645,11 @@ stage_copies() {
   if [ -s "$OUT.fam.copy_label.tsv" ] && [ ! "$OUT.fam.copy_label.tsv" -ot "$OUT.fam.copies.tsv" ]; then sqa+=(--copy-label "$OUT.fam.copy_label.tsv"); fi
   local eq=(); local e; for e in "${eqs[@]}"; do
     if [ -s "$e" ] && [ ! "$e" -ot "$OUT.fam.copies.tsv" ]; then eq=(--eq "$e"); break; fi; done
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/copies_family_report.py" "$gtf" "$OUT.fam.copies.tsv" "$OUT.copies" "${eq[@]}" "${sqa[@]}" > "$OUT.copies.log" 2>&1 \
+  # row 2409 (DEFAULT, user 2026-12-14; RUSTLE_COPIES_UNSPLICED=0 = the stage table alone): the report reads the copy table with the unspliced members
+  case "${RUSTLE_COPIES_UNSPLICED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_COPIES_UNSPLICED must be 0 or 1 (got '$RUSTLE_COPIES_UNSPLICED')" >&2; exit 2 ;; esac
+  local ctab=$OUT.fam.copies.tsv
+  if [ "${RUSTLE_COPIES_UNSPLICED:-1}" = 1 ] && [ -s "$OUT.fam.copies.mingled.tsv" ] && [ ! "$OUT.fam.copies.mingled.tsv" -ot "$OUT.fam.copies.tsv" ]; then ctab=$OUT.fam.copies.mingled.tsv; fi
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/copies_family_report.py" "$gtf" "$ctab" "$OUT.copies" "${eq[@]}" "${sqa[@]}" > "$OUT.copies.log" 2>&1 \
     || { echo "[rustle_pipeline] copies failed (see $OUT.copies.log)" >&2; exit 1; }
   say "$(tail -1 "$OUT.copies.log") -> $OUT.copies.families.tsv, $OUT.copies.copies.tsv${eq:+ (with tie groups from ${eq[1]})}"
 }
