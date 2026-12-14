@@ -1545,7 +1545,7 @@ The families stage aligns locus spans. A processed pseudogene or retrogene meets
 the parent's introns between, so the two rarely end up in one family: of the annotated related single-exon / spliced
 pairs, 0.04 (A119b) to 0.11 (WTC11 r2) shared a family.
 
-### The rule (`tools/unspliced_members.py`)
+### The rule (`annot_utils unspliced-members`)
 - A locus whose transcripts are all single-exon is aligned (`minimap2 -x asm20 -c -N 50`) to the joined exons of the
   most-reads transcript of every spliced locus.
 - It becomes a member when one alignment runs across >= 2 exon junctions with the intron absent (no insertion or
@@ -1907,7 +1907,7 @@ sequence test 6 s / 11 s reading it, against 157 s / 282 s when it made its own 
 Stage `copies` tags every transcript line of `PREFIX.copies.gtf` with `support "primary"` (at least one primary alignment has its
 intron chain; for a single-exon transcript, lies inside it) or `support "tied_only"` (none: the transcript rests on
 near-tied secondary alignments alone). Nothing is dropped. `RUSTLE_COPIES_SUPPORT=0` switches it off. It costs the provenance
-pass over the BAM and writes that stage's tables (`PREFIX.provenance.*`); tool `tools/support_tier.py`.
+pass over the BAM and writes that stage's tables (`PREFIX.provenance.*`); tool `annot_utils support-tier`.
 Why (row 1952, three fresh planted seeds): at 60 reads per copy the `tied_only` transcripts are 0% exact (0 of 364) and
 the `primary` ones have isoform precision 0.80-0.82 at the same recall (whole mode 0.65; FLAIR 0.73-0.77); at 3 reads the
 `primary` ones keep 0.59-0.61 isoform recall at 0.81-0.84 precision and the `tied_only` ones add 13-15% of the exact
@@ -2092,7 +2092,7 @@ alignments at the copy that show exactly its intron chain, contested or not. At 
 per copy, gorilla OR6737 / KB3781, truth = the copy's full-depth assembly) transcripts with `own_chain_reads` >= 1 are the
 copy's own 0.64 / 0.68 of the time and keep 0.94 / 0.90 of the true chains the mode finds; with 0 they are a relative's
 about six times in seven. A tag, nothing is dropped; gorilla and one depth only. The assembly itself is unchanged: same transcripts, other tags. Tool
-`tools/support_tier.py` (with `--reads`, as the stage calls it); check in workspace
+`annot_utils support-tier` (with `--reads`, as the stage calls it); check in workspace
 `contested_primaries_2026-11-26` (job 4509358; self-tests and `cargo test` pass).
 
 | | layer `primary` before | layer `primary` now |
@@ -2112,17 +2112,17 @@ reads `tied_only` held 0 exact isoforms of 58 before and holds 130 of 224 now (s
 copies with an identical twin sit there. Row 1952's sentences about the tied layers describe the definition before.
 
 ### Counts per gene and per merged gene (default product of `copies`, 2026-12-06; user)
-`PREFIX.copies.merged_counts.tsv` (`tools/merged_counts.py`, mmquant's table; `RUSTLE_COPIES_MERGED_COUNTS=0` = off). A read counts
+`PREFIX.copies.merged_counts.tsv` (`annot_utils merged-table`, mmquant's table; `RUSTLE_COPIES_MERGED_COUNTS=0` = off). A read counts
 for the gene of its primary alignment. Only a SHARED read (an identical alignment at another locus, `read_class.py`) is
 counted for the merged gene `A--B`; a contested read stays with its primary and is tallied in `reads_contested`. A score
 band is not the criterion (user 2026-12-06: a place within 10 of the best score is no reliable sign of ambiguity). With
 an annotation (`--gff` or names) a locus takes the name of the annotated gene sharing most of its exon UNION, so rows are
-comparable between samples (`merged_counts.py join`). Since 2026-12-07 a read of the tie table without a class counts at
+comparable between samples (`annot_utils merged-join`). Since 2026-12-07 a read of the tie table without a class counts at
 the locus of its primary (column `primary`); before, a read whose primary is on no locus was counted at its secondary's,
 and about 1,600 reads per sample at several loci were not counted.
 
 ### Copy label (default side table of `families`, 2026-12-06; user)
-`PREFIX.fam.copy_label.tsv` (`tools/copy_label.py`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
+`PREFIX.fam.copy_label.tsv` (`annot_utils copy-label`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
 (`PREFIX.copies.copies.tsv`) and `copies_alike` (`PREFIX.copies.families.tsv`). Member = any locus of a multi-copy family; copy =
 a member with another member of its family very similar as a locus or as a transcript (coverage >= 0.8 of the shorter at
 identity >= 0.90; `RUSTLE_COPY_COVER`, `RUSTLE_COPY_IDENTITY`). Labels `copy`, `copy_locus`, `copy_transcript`, `member`.

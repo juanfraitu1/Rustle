@@ -979,39 +979,38 @@ Assign router (r1600, 2026-11-09): reading the BAM once and scheduling from exac
 
 ### Python utilities in Rust (user goal 2026-12-11, register row 2346)
 
-These scripts on the default path run as `utilities` subcommands, with the same output (checked on the bundled example, mouse testis and human WTC11; rows 2346-2348, 2352-2357):
+These steps were scripts and run as `utilities` / `annot_utils` subcommands, with the same output (checked on the bundled example, mouse testis and human WTC11; rows 2346-2348, 2352-2357). Since 2026-12-14 (user) the Rust command is the only route: the `RUSTLE_*_PYTHON` switches are gone, a script nothing else runs or imports is removed, and a binary without the command is an error (`rs_run` in the driver), not a fallback:
 
-| step | Rust | script (fallback and reference) | switch back | measured |
+| step | Rust | script it replaced | the script today | measured |
 |---|---|---|---|---|
-| `orf_len` / `ptc` tags on `PREFIX.final.gtf` (`final_ptc`) | `utilities gtf-ptc IN.gtf GENOME.fa OUT.gtf` | `tools/gtf_ptc.py` | `RUSTLE_PTC_PYTHON=1` | human, 124,675 transcripts: 31.4 -> 7.2 s |
-| read orienting in `map` for `ccs` and `ont-cdna` | `utilities orient-reads < in.fastq > out.fastq` | `tools/orient_reads.py` | `RUSTLE_ORIENT_PYTHON=1` | 400,000 nanopore cDNA reads: 10.6 -> 3.0 s |
-| chain score filter on `PREFIX.final.gtf` (`final_chainscore`, stage `chainscore`) | `utilities chain-score MODEL GTF BAM FASTA OUT [THREADS [GTF2 OUT2]]` | `tools/chainscore.py apply` (+ `chain_rules_feat.py`, `chain_rules.py`) | `RUSTLE_CHAINSCORE_PYTHON=1` | human WTC11: 41.3 -> 15.2 s; mouse testis 21.0 -> 7.3 s |
-| fraction rescue (`final_frac_rescue`) | `utilities frac-rescue BASE REASONS BAM FASTA FINAL MODEL OUT [THREADS] --cut --trunc5` | `tools/frac_rescue.py` | `RUSTLE_CHAINSCORE_PYTHON=1` | human 21.6 -> 15.8 s |
-| strict seed pool (the default seeding rule) | `utilities seed-rule BAM TABLE OUT.bam --mode strict --mapq N --gap G [--repick]` (also `--mode two`) | `tools/seedrule_bam.py` | `RUSTLE_SEEDPOOL_PYTHON=1` | human 25.7 -> 12.4 s; with `--repick` 39.7 -> 19.7 s (row 2356) |
-| the other seed pools (`--seed-ties all`, `gated`; not the default) | `utilities pool-bam BAM TABLE OUT.bam --rule RULE` (every rule) | `tools/pool_bam.py` | Rust only with `RUSTLE_SEEDPOOL_PYTHON=0` (the script is the default; a switch is the user's call) | human `own` 23.8 -> 19.2 s (row 2356; 41 s before it) |
-| end rescue (`final_end_rescue`) | `utilities end-rescue BASE REASONS BAM FINAL OUT [THREADS] [--fasta FA]` | `tools/end_rescue.py` | `RUSTLE_END_RESCUE_PYTHON=1` | human 27.1 -> 15.0 s |
-| tied fragments (`RUSTLE_TIED_FRAGMENTS=1`, opt-in) | `utilities tied-fragments GTF BAM TABLE OUT --gap G` | `tools/echo_filter.py --fragments` | `RUSTLE_TIED_FRAGMENTS_PYTHON=1` | human 40.9 -> 15.2 s |
-| echo transcripts (the echo mode of the same script; no stage calls it) | `utilities echo-filter GTF BAM TABLE OUT [--gap --min --share --threads --fragments]` | `tools/echo_filter.py` | run the script | human 47.4 -> 15.1 s |
-| one-read chains a partner library carries (`RUSTLE_ONEREAD_PARTNERS`, opt-in) | `utilities one-read-promote RANKED STRICT OUT BAM...` | `tools/oneread_tier.py promote` | `RUSTLE_ONEREAD_PYTHON=1` | human 55.5 -> 18.8 s |
-| one-read chains added to `PREFIX.gtf` | `utilities one-read-clean BASE FLOOR1 BAM FASTA OUT [THREADS [MIN_INTRONS [TABLE]]]` | `tools/one_read_loci.py clean` | `RUSTLE_ONEREAD_PYTHON=1` | human 33.0 -> 23.3 s |
-| one-read loci, the side file `PREFIX.oneloci.gtf` | `utilities one-read-loci BASE CAND BAM TABLE OUT [THREADS [supported]]` | `tools/one_read_loci.py` | `RUSTLE_ONEREAD_PYTHON=1` | human 13.6 -> 12.6 s |
-| admitted one-read chains `PREFIX.oneread.gtf` | `utilities one-read-admit DEFAULT FLOOR1 BAM FASTA OUT` | `tools/oneread.py` | `RUSTLE_ONEREAD_PYTHON=1` | human 25.8 -> 20.5 s |
-| ranked one-read chains `PREFIX.oneread.ranked.gtf` | `utilities one-read-rank MODEL DEFAULT FLOOR1 BAM FASTA OUT [THREADS]` | `tools/oneread_tier.py apply` (`fit`: `utilities one-read-fit`, not identical) | `RUSTLE_ONEREAD_PYTHON=1` | human 29.8 -> 18.6 s |
-| ranked list `PREFIX.ranked.gtf` | `utilities ranked-list FINAL RANKED OUT [--tail-tables T0[,T1] | --tail GTF]` | `tools/ranked_list.py` | `RUSTLE_ONEREAD_PYTHON=1` | human 16.5 -> 3.6 s |
-| one-read models at the score cut (`RUSTLE_ONEREAD_MIN_SCORE`) | `utilities one-read-cut ONE RANKED CUT OUT` | `tools/oneread_cut.py` | `RUSTLE_ONEREAD_PYTHON=1` | under a second |
-| candidates of the one-read loci and of stage `multicopy` | `utilities multicopy-candidates BASE FLOOR1 OUT [--mono]` | `tools/multicopy_rescue.py candidates` (`select`, `annotate` stay there) | `RUSTLE_ONEREAD_PYTHON=1` | seconds |
-| read pre-flight check at the start of `assemble` | `utilities check-reads BAM FASTA [N]` | `tools/check_reads.py` | `RUSTLE_CHECK_READS_PYTHON=1` | human 10.7 -> 6.4 s |
-| the copy table with extra locus representatives, end of stage `families` (row 2391) | `annot_utils piece-merge`, `piece-attach`, `reps-table`, `copy-table-check` (arguments of the scripts) | `tools/piece_merge.py`, `piece_attach.py`, `reps_table.py`, `copy_table_check.py` | `RUSTLE_ANNOT_UTILS_PYTHON=1` | seconds either way; same files inside three human runs |
-| strict family table of stage `proteins`: identity groups, protein-tier tables, veto (row 2389) | `annot_utils family-tiers`, `protein-tier`, `veto-two-lines` (arguments of the scripts) | `tools/family_tiers.py`, `protein_tier.py`, `veto_two_lines.py` | `RUSTLE_ANNOT_UTILS_PYTHON=1` | seconds either way; same files and log lines on human, mouse testis, gorilla |
+| `orf_len` / `ptc` tags on `PREFIX.final.gtf` (`final_ptc`) | `utilities gtf-ptc IN.gtf GENOME.fa OUT.gtf` | `tools/gtf_ptc.py` | kept: a library of `oneread.py`, `one_read_loci.py` | human, 124,675 transcripts: 31.4 -> 7.2 s |
+| read orienting in `map` for `ccs` and `ont-cdna` | `utilities orient-reads < in.fastq > out.fastq` | `tools/orient_reads.py` | removed | 400,000 nanopore cDNA reads: 10.6 -> 3.0 s |
+| chain score filter on `PREFIX.final.gtf` (`final_chainscore`, stage `chainscore`) | `utilities chain-score MODEL GTF BAM FASTA OUT [THREADS [GTF2 OUT2]]` | `tools/chainscore.py apply` (+ `chain_rules_feat.py`, `chain_rules.py`) | kept: runs for a model that is not `frozen9` | human WTC11: 41.3 -> 15.2 s; mouse testis 21.0 -> 7.3 s |
+| fraction rescue (`final_frac_rescue`) | `utilities frac-rescue BASE REASONS BAM FASTA FINAL MODEL OUT [THREADS] --cut --trunc5` | `tools/frac_rescue.py` | kept: runs for a model that is not `frozen9` | human 21.6 -> 15.8 s |
+| strict seed pool (the default seeding rule) | `utilities seed-rule BAM TABLE OUT.bam --mode strict --mapq N --gap G [--repick]` (also `--mode two`) | `tools/seedrule_bam.py` | removed | human 25.7 -> 12.4 s; with `--repick` 39.7 -> 19.7 s (row 2356) |
+| the other seed pools (`--seed-ties all`, `gated`; not the default) | `utilities pool-bam BAM TABLE OUT.bam --rule RULE` (every rule) | `tools/pool_bam.py` | kept: the default for these pools; Rust only with `RUSTLE_SEEDPOOL_PYTHON=0` | human `own` 23.8 -> 19.2 s (row 2356; 41 s before it) |
+| end rescue (`final_end_rescue`) | `utilities end-rescue BASE REASONS BAM FINAL OUT [THREADS] [--fasta FA]` | `tools/end_rescue.py` | removed | human 27.1 -> 15.0 s |
+| tied fragments (`RUSTLE_TIED_FRAGMENTS=1`, opt-in) | `utilities tied-fragments GTF BAM TABLE OUT --gap G` | `tools/echo_filter.py --fragments` | removed | human 40.9 -> 15.2 s |
+| echo transcripts (the echo mode of the same script; no stage calls it) | `utilities echo-filter GTF BAM TABLE OUT [--gap --min --share --threads --fragments]` | `tools/echo_filter.py` | removed | human 47.4 -> 15.1 s |
+| one-read chains a partner library carries (`RUSTLE_ONEREAD_PARTNERS`, opt-in) | `utilities one-read-promote RANKED STRICT OUT BAM...` | `tools/oneread_tier.py promote` | kept: `fit` | human 55.5 -> 18.8 s |
+| one-read chains added to `PREFIX.gtf` | `utilities one-read-clean BASE FLOOR1 BAM FASTA OUT [THREADS [MIN_INTRONS [TABLE]]]` | `tools/one_read_loci.py clean` | kept: a library (`end_choice.py`, bench) | human 33.0 -> 23.3 s |
+| one-read loci, the side file `PREFIX.oneloci.gtf` | `utilities one-read-loci BASE CAND BAM TABLE OUT [THREADS [supported]]` | `tools/one_read_loci.py` | kept: a library (`end_choice.py`, bench) | human 13.6 -> 12.6 s |
+| admitted one-read chains `PREFIX.oneread.gtf` | `utilities one-read-admit DEFAULT FLOOR1 BAM FASTA OUT` | `tools/oneread.py` | kept: a library | human 25.8 -> 20.5 s |
+| ranked one-read chains `PREFIX.oneread.ranked.gtf` | `utilities one-read-rank MODEL DEFAULT FLOOR1 BAM FASTA OUT [THREADS]` | `tools/oneread_tier.py apply` (`fit`: `utilities one-read-fit`, not identical) | kept: `fit` (the shipped model is its fit) | human 29.8 -> 18.6 s |
+| ranked list `PREFIX.ranked.gtf` | `utilities ranked-list FINAL RANKED OUT [--tail-tables T0[,T1] | --tail GTF]` | `tools/ranked_list.py` | kept: a library (bench) | human 16.5 -> 3.6 s |
+| one-read models at the score cut (`RUSTLE_ONEREAD_MIN_SCORE`) | `utilities one-read-cut ONE RANKED CUT OUT` | `tools/oneread_cut.py` | removed | under a second |
+| candidates of the one-read loci and of stage `multicopy` | `utilities multicopy-candidates BASE FLOOR1 OUT [--mono]` | `tools/multicopy_rescue.py candidates` (`select`, `annotate` stay there) | kept: `select`, `annotate` | seconds |
+| read pre-flight check at the start of `assemble` | `utilities check-reads BAM FASTA [N]` | `tools/check_reads.py` | removed | human 10.7 -> 6.4 s |
+| the copy table with extra locus representatives, end of stage `families` (row 2391) | `annot_utils piece-merge`, `piece-attach`, `reps-table`, `copy-table-check` (arguments of the scripts) | `tools/piece_merge.py`, `piece_attach.py`, `reps_table.py`, `copy_table_check.py` | removed | seconds either way; same files inside three human runs |
+| strict family table of stage `proteins`: identity groups, protein-tier tables, veto (row 2389) | `annot_utils family-tiers`, `protein-tier`, `veto-two-lines` (arguments of the scripts) | `tools/family_tiers.py`, `protein_tier.py`, `veto_two_lines.py` | removed | seconds either way; same files and log lines on human, mouse testis, gorilla |
 
-The driver falls back to the script when the binary has no such subcommand. Which Python is left on the default path
-and what a port of each would take: the Rust chain score handles the default `frozen9` model only (another model, and fitting, use the script). The seed pool commands index their BAM with `samtools index` (it must be on PATH, else the script is used). `pool-bam` knows every rule of `pool_bam.py` (row 2354) and gives the same records, but is slower than the script on large files (human 17-25 s -> 27-40 s),
+Which Python is left on these steps: the Rust chain score handles the default `frozen9` model only (another model, and fitting, use the script). The seed pool commands index their BAM with `samtools index` (it must be on PATH). `pool-bam` knows every rule of `pool_bam.py` (row 2354) and gives the same records, but is slower than the script on large files (human 17-25 s -> 27-40 s),
 so the driver uses it for the non-default pools only with `RUSTLE_SEEDPOOL_PYTHON=0`. The end rescue was compared on non-empty output in row 2354
-(mouse 74, human 96 rescued chains). Row 2355: `seed-rule` also has `--mode two` and `--repick` (same records, same move list; the driver uses it for `RUSTLE_SEED_REPICK=1`
-unless `RUSTLE_SEEDPOOL_PYTHON=1`; slower than the script on human, 40 -> 51 s). `utilities one-read-fit MODEL.json FEAT.tsv ...` is
+(mouse 74, human 96 rescued chains). Row 2355: `seed-rule` also has `--mode two` and `--repick` (same records, same move list; the driver uses it for `RUSTLE_SEED_REPICK=1`;
+slower than the script was on human, 40 -> 51 s). `utilities one-read-fit MODEL.json FEAT.tsv ...` is
 `oneread_tier.py fit`, but NOT identical: its weights agree with the script's to 2e-10, not to the last bit (numpy's linear algebra
 adds in another order). No stage calls the fit and the shipped model file is the script's.
-Row 2357 ran the default `all` both ways (Rust commands against every `*_PYTHON=1` switch) on SIRV, mouse testis, human WTC11 and gorilla
+Row 2357 ran the default `all` both ways (Rust commands against every `*_PYTHON=1` switch, which existed then) on SIRV, mouse testis, human WTC11 and gorilla
 testis: the assembly, the final GTF, the admitted one-read models, the one-read loci and the pre-flight lines are the same bytes on all four.
 The one-read ranking needed more than a port of the formula. The script scores with numpy's matrix product, which OpenBLAS
 computes four columns at a time with fused multiply-adds, and the last one to three rows of each thread's share in another order. A plain
@@ -1019,10 +1018,10 @@ sum differs in the last bit, and on WTC11 that moved 40 of 52,097 near-tied chai
 `PREFIX.ranked.gtf`). `one-read-rank` now adds in that same order (`one_read::blas_gemv`, thread count from `OPENBLAS_NUM_THREADS` /
 `OMP_NUM_THREADS` or the cores of the process) and gives the script's bytes on all four samples. Limit: this is OpenBLAS's kernel for CPUs
 with AVX-512; on another CPU or BLAS the script itself adds in another order, so there the two can differ in near-tied chains, and so can
-the script between two machines. Still Python after the assembly: parts of the stages families, proteins (`protein_families.py`, `transcript_proteins.py`), copies, counts and usage; `end_choice.py` and `capg.py` now hand their work to `bam_tables`, and `src/annot_utils.rs` holds the ports of rows 2359, 2360, 2389 and 2391.
+the script between two machines. Still Python after the assembly: parts of the stages families, proteins (`protein_families.py`, `transcript_proteins.py`), copies, counts and usage; the driver calls `bam_tables` and `annot_utils` itself (rows 2358-2375, 2389, 2391). Of their scripts these still run from the driver: `em_filter.py` (with `RUSTLE_COPIES_DROP=1`, `RUSTLE_COPIES_EM_WEIGHT=0`, `RUSTLE_COPIES_SHARES=1` or `RUSTLE_EM_ROUNDS`), `psv_labels.py column` (with a `PSV_*` setting) and `read_provenance.py` (when the near-tied reads must come from the score table).
 
-**Testing the ports.** `tests/pipeline_ports.rs` runs `map` + `all --to assemble` on the bundled example both ways and requires the same
-bytes, no ported script in the Rust arm and every one in the script arm; it needs minimap2, samtools and python3 with pysam + numpy and is
+**Testing the ports.** `tests/pipeline_ports.rs` runs `map` + `all --to assemble` (and `all`) on the bundled example and requires the products, each
+Rust command called and no script of a ported step asked of Python (until 2026-12-14 a second arm with the switches gave the same bytes); it needs minimap2, samtools and python3 with pysam + numpy and is
 skipped without them (`REQUIRE_PORT_TEST=1` makes the skip a failure; the name must not start with `RUSTLE_`, the resume-key test reads those).
 The driver tests read the driver's path at run time. A shared cargo build folder can still serve a test binary built from another clone
 (row 2355): give each session its own `--target-dir`, and before a commit run `cargo test --no-fail-fast` on `git archive` of the tree to be
@@ -1272,7 +1271,7 @@ A fourth layer drops models whose intron chain is a strict sub-chain of another 
 contained share 10.1% -> 5.4% vs RefSeq, complete matches -0.44%); `RUSTLE_FINAL_SUBCHAIN=off` keeps them.
 Side files of `all` since 2026-11-14, read by no stage: `PREFIX.earlyends.gtf` (`PREFIX.gtf` plus nested early polyA ends, rows 1721 / 1722,
 `RUSTLE_EARLYENDS=0` off) and `PREFIX.capstarts.gtf` (`PREFIX.gtf` plus nested starts with a capped read cluster, rows 1717 / 1720,
-`RUSTLE_CAPSTARTS=0` off; not written for a library without cap G). `assemble` also runs `tools/check_reads.py`, a warnings-only check
+`RUSTLE_CAPSTARTS=0` off; not written for a library without cap G). `assemble` also runs `utilities check-reads`, a warnings-only check
 for untrimmed polyA tails and unoriented reads. Summary: `ASSEMBLY_ENDS_2026-11-14.md`.
 Ambiguity report (2026-11-15, descriptive): `tools/family_ambiguity.py BAM.as_table.tsv PREFIX.fam.copies.tsv OUT [SKIP.txt]` writes
 `OUT.ambiguity.{families,copies}.tsv` (molecules with primary MAPQ < 10, exact AS tie, rival within 10 AS; `dark` = >= 10 molecules
