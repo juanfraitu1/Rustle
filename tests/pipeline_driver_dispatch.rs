@@ -998,6 +998,43 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     assert!(rc == Some(0) && l.trim_end().ends_with("run.fa"), "genome given: {rc:?} {l}");
 }
 
+/// Register 2424 (user 2026-12-14): `RUSTLE_HAP_HOM=1` adds `utilities hom-rows` after the report, on the family loci and
+/// the genome; off by default, refused with any other value or without the genome or the family loci.
+#[test]
+fn haplotypes_writes_homozygous_rows_only_when_asked() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("haplotypes_hom");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
+    std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit 0; fi\necho \"$(basename \"$1\") $*\" >> \"$LOG\"\necho summary\n").unwrap();
+    let run = |env: &str, files: &[&str]| {
+        let _ = std::fs::remove_file(&log);
+        for p in ["final.gtf", "fam.loci.tsv", "bam", "fa"] {
+            let f = format!("{}.{p}", out.display());
+            if files.contains(&p) { std::fs::write(&f, "x\n").unwrap() } else { let _ = std::fs::remove_file(&f); }
+        }
+        let script = format!(
+            "set -euo pipefail\nchmod +x {py}\nexport LOG={log} RUSTLE_PYTHON={py} {env}\nOUT={out}; BAM={out}.bam; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ echo \"rs_run $*\" >> \"$LOG\"; echo rows; }}\n{}\nstage_haplotypes\n",
+            function_block("stage_haplotypes"),
+            log = log.display(),
+            py = py.display(),
+            out = out.display()
+        );
+        let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+        (o.status.code(), std::fs::read_to_string(&log).unwrap_or_default())
+    };
+    let all = ["final.gtf", "fam.loci.tsv", "bam", "fa"];
+    let (rc, l) = run("X=1", &all);
+    assert!(rc == Some(0) && l.contains("hap_phase.py") && !l.contains("rs_run"), "off by default: {rc:?} {l}");
+    assert!(!run("RUSTLE_HAP_HOM=0", &all).1.contains("rs_run"));
+    let (rc, l) = run("RUSTLE_HAP_HOM=1", &all);
+    let o = out.display();
+    assert!(rc == Some(0) && l.lines().last() == Some(format!("rs_run utilities hom-rows {o}.final.gtf {o}.fam.loci.tsv {o}.bam {o}.fa {o} 2").as_str()), "{rc:?} {l}");
+    assert_eq!(run("RUSTLE_HAP_HOM=yes", &all).0, Some(2), "a bad value");
+    assert_eq!(run("RUSTLE_HAP_HOM=1", &["final.gtf", "fam.loci.tsv", "bam"]).0, Some(2), "no genome");
+    assert_eq!(run("RUSTLE_HAP_HOM=1", &["final.gtf", "bam", "fa"]).0, Some(2), "no family loci");
+}
+
 /// User 2026-12-08 (registers 2214, 2215): stage `hapcompare`, by name only. Both samples are read on merged gene models with
 /// the family loci of either left out; it refuses without the second sample or with an unknown mode.
 #[test]

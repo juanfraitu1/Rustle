@@ -153,6 +153,8 @@
 #             PREFIX.hap.transcripts.tsv, PREFIX.hap.gtf + .hap.fa (a transcript per haplotype). Substitutions only. The log
 #             warns when dense blocks hold >= 0.15 of the block sites (reads of another sample); HAP_MAX_SUBS=0.01 (opt-in,
 #             register 2335) leaves out reads with more substitutions than that. docs/HAPLOTYPES.md section 4.
+#             OPT-IN RUSTLE_HAP_HOM=1 (register 2424, user 2026-12-14; needs --fasta and PREFIX.fam.loci.tsv): PREFIX.hom.tsv
+#             (homozygous non-reference substitutions, FILTER PASS / diverged) + PREFIX.hom.callable.bed; see stage_haplotypes.
 #   hapcompare  by name only (user 2026-12-08, register 2214): two samples compared on the haplotypes stage. The second
 #             sample is RUSTLE_HAPCOMPARE_WITH=PREFIX_B,BAM_B (its run prefix and BAM); RUSTLE_HAPCOMPARE_MODE=across
 #             (default: two individuals; allele-specific or not per sample, differential usage of each intron) or same
@@ -2689,6 +2691,17 @@ stage_haplotypes() {
   [ -s "$gtf" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] haplotypes needs $OUT.gtf (run assemble first) and --bam" >&2; exit 2; }
   "$py" -c 'import pysam, scipy, numpy' 2>/dev/null || { echo "[rustle_pipeline] haplotypes needs pysam, scipy and numpy in $py (RUSTLE_PYTHON)" >&2; exit 2; }
   [ -s "$OUT.fam.loci.tsv" ] && fam=("$OUT.fam.loci.tsv")   # without the families every gene is read
+  # RUSTLE_HAP_HOM=1 (OPT-IN, register 2424, user 2026-12-14): `utilities hom-rows` (src/hom_rows.rs) after the report writes
+  # PREFIX.hom.tsv (homozygous non-reference substitutions: exonic positions of genes outside the family loci with >= 10 bases
+  # of primaries, one non-reference base on >= 0.9 of them; FILTER `diverged` when the reads carrying it have median `de`
+  # >= 0.015, else PASS) and PREFIX.hom.callable.bed (the positions that could be called). Limits: on a library's own genome
+  # PASS rows are mostly heterozygous sites expressing only the non-reference allele (9-19 per callable Mb, RNA cannot tell
+  # them apart); substitutions only; family genes are left out (needs the families' loci); nothing about the sex chromosomes.
+  case "${RUSTLE_HAP_HOM:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_HAP_HOM must be 0 or 1 (got '$RUSTLE_HAP_HOM')" >&2; exit 2 ;; esac
+  if [ "${RUSTLE_HAP_HOM:-0}" = 1 ]; then
+    [ -s "${FASTA:-}" ] || { echo "[rustle_pipeline] RUSTLE_HAP_HOM=1 needs --fasta" >&2; exit 2; }
+    [ ${#fam[@]} = 1 ] || { echo "[rustle_pipeline] RUSTLE_HAP_HOM=1 needs $OUT.fam.loci.tsv (run families first): family genes are left out" >&2; exit 2; }
+  fi
   # user 2026-12-10 (registers 2330-2332, 2335): with --fasta the phased VCF and the transcripts per haplotype are a default
   if [ "${RUSTLE_HAP_PHASED:-1}" != 0 ] && [ -s "${FASTA:-}" ]; then export HAP_FASTA=${HAP_FASTA:-$FASTA}; else unset HAP_FASTA; fi
   # hap_phase.py finds its Rust read pass through RUSTLE_BAM_TABLES_BIN or PATH only: name the run's own binary (audit 2026-12-13)
@@ -2696,6 +2709,11 @@ stage_haplotypes() {
   "$py" "$RP_DRIVER_DIR/hap_phase.py" report "$gtf" "$BAM" "$OUT" "$THREADS" "${fam[@]}" --extra > "$OUT.hap.log" 2>&1 \
     || { rm -rf "$OUT.hap.d" "$OUT".hap.*.tmp; echo "[rustle_pipeline] haplotypes failed (see $OUT.hap.log); no other product is affected" >&2; exit 1; }
   say "haplotypes: $(tail -1 "$OUT.hap.log") -> $OUT.hap.genes.tsv, .hap.junctions.tsv, .hap.reads.tsv.gz"
+  if [ "${RUSTLE_HAP_HOM:-0}" = 1 ]; then
+    rs_run utilities hom-rows "$gtf" "${fam[0]}" "$BAM" "$FASTA" "$OUT" "$THREADS" > "$OUT.hom.log" 2>&1 \
+      || { rm -f "$OUT".hom.*.tmp; echo "[rustle_pipeline] haplotypes: homozygous rows failed (see $OUT.hom.log); the haplotype report is complete" >&2; exit 1; }
+    say "haplotypes: $(tail -1 "$OUT.hom.log") -> $OUT.hom.tsv, $OUT.hom.callable.bed"
+  fi
 }
 stage_hapcompare() {
   local py=${RUSTLE_PYTHON:-python3} with=${RUSTLE_HAPCOMPARE_WITH:-} mode=${RUSTLE_HAPCOMPARE_MODE:-across} b bbam ga gb fam= f pa rb
@@ -3364,6 +3382,7 @@ stage_all() {
     local g=$OUT.final.gtf; [ -s "$g" ] || g=$OUT.gtf
     if [ ! -s "$OUT.hap.genes.tsv" ] || [ "$OUT.hap.genes.tsv" -ot "$g" ] || { [ -s "$OUT.fam.loci.tsv" ] && [ "$OUT.hap.genes.tsv" -ot "$OUT.fam.loci.tsv" ]; } \
        || { [ "${RUSTLE_HAP_PHASED:-1}" != 0 ] && [ -s "${FASTA:-}" ] && [ ! -s "$OUT.hap.vcf" ]; } \
+       || { [ "${RUSTLE_HAP_HOM:-0}" = 1 ] && [ ! -s "$OUT.hom.tsv" ]; } \
        || [ "$(cat "$OUT.hap.side.env" 2>/dev/null)" != "$(env | grep '^HAP_' | LC_ALL=C sort)" ]; then   # HAP_ settings (audit 2026-12-12)
       say "all: haplotypes"
       bash "$0" haplotypes "${args[@]}" && { env | grep '^HAP_' | LC_ALL=C sort > "$OUT.hap.side.env" || true; } || say "all: haplotypes FAILED (see $OUT.hap.log); every other product is complete"

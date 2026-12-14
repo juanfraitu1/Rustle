@@ -462,6 +462,11 @@ mouse adrenal 14,324 / 23,576 (0.6076), SIRV 53 / 54 (the wrong chain is the old
   the cases (six individuals of six species, judged on their own two assemblies), on the wrong haplotype in 0-16 of
   31,000-51,000, and hold 0.68-0.83 of the heterozygous substitutions in the callable regions. Substitutions only.
   The stage's five other products are unchanged by it.
+- **Homozygous rows (row 2424; OPT-IN `RUSTLE_HAP_HOM=1`, user 2026-12-14; needs `--fasta` and the family loci):**
+  `utilities hom-rows` writes `PREFIX.hom.tsv` (substitutions on >= 0.9 of >= 10 primary bases in genes outside the families;
+  FILTER `diverged` when the carrying reads' median `de` is >= 0.015, else `PASS`) and `PREFIX.hom.callable.bed`. Reads
+  of another individual on this genome: `PASS` 0.995-0.996 real, recall 0.96-0.97; on the library's own genome the 9-19
+  `PASS` rows per callable Mb are mostly heterozygous sites expressing one allele. Substitutions only; no other product changes.
 - **Stage `hapcompare`** (by name only, not part of `all`) compares two samples on merged gene models.
 - **Not part of the thesis objectives** (families-missing are about multi-copy families; this is about single-copy genes). The
   user wants it kept for later comparisons between tissues and species.

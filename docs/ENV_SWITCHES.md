@@ -13,7 +13,7 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 | `RUSTLE_BUDGET_SHRINK` | `src/copy_assign_bin.rs:8587` | NOWHERE |
 | `RUSTLE_CACHE_DIR` | `src/family.rs:13543` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_CACHE_VERIFY` | `src/family.rs:13551` | `tools/rustle_pipeline.sh` |
-| `RUSTLE_CHAINSCORE_TAU` | `src/utilities.rs:1402` | `tools/rustle_pipeline.sh` |
+| `RUSTLE_CHAINSCORE_TAU` | `src/utilities.rs:1416` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_COLLAPSE_ENUMERATE` | `src/family.rs:28128` | NOWHERE |
 | `RUSTLE_COLLAPSE_EXONIC` | `src/family.rs:35872` | NOWHERE |
 | `RUSTLE_COLLAPSE_EXPRESSED` | `src/family.rs:28129` | NOWHERE |
@@ -84,8 +84,8 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 | `RUSTLE_GTF_SECONDARY` | `src/family.rs:48497` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_GTF_SECONDARY_AS_RATIO` | `src/family.rs:48511` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_GTF_SECONDARY_AS_TABLE` | `src/family.rs:48584` | `tools/rustle_pipeline.sh` |
-| `RUSTLE_GUIDE_JUNCTIONS` | `src/utilities.rs:5617` | `tools/rustle_pipeline.sh` |
-| `RUSTLE_GUIDE_PARTIAL` | `src/utilities.rs:5613` | `tools/rustle_pipeline.sh` |
+| `RUSTLE_GUIDE_JUNCTIONS` | `src/utilities.rs:5631` | `tools/rustle_pipeline.sh` |
+| `RUSTLE_GUIDE_PARTIAL` | `src/utilities.rs:5627` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_INTRON_PSV` | `src/family.rs:23294` | NOWHERE |
 | `RUSTLE_JUNCTION_MAJORITY` | `src/copy_assign_bin.rs:7589` | `docs/PIPELINE.md` |
 | `RUSTLE_JUNCTION_NC_MAX_BP` | `src/family.rs:35847` | NOWHERE |
@@ -139,7 +139,7 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 | `RUSTLE_SD_READ_ISOFORM` | `src/family.rs:11186` | NOWHERE |
 | `RUSTLE_SD_READ_LOCUS_SPLIT` | `src/family.rs:11176` | NOWHERE |
 | `RUSTLE_SD_TARGET_ORDER` | `src/family.rs:12111` | NOWHERE |
-| `RUSTLE_SEEDPOOL_KEEP` | `src/utilities.rs:1653` | `tools/rustle_pipeline.sh` |
+| `RUSTLE_SEEDPOOL_KEEP` | `src/utilities.rs:1667` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_SEED_SPLICED` | `src/family.rs:46282` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_SEED_UNSPLICED` | `src/family.rs:46597` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_SEED_UNSPLICED_PRIMARY` | `src/family.rs:50591` | NOWHERE |
@@ -169,7 +169,7 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 | `RUSTLE_TIED_SEED_DEBUG` | `src/family.rs:30291` | NOWHERE |
 | `RUSTLE_TIER2_ADMIT` | `src/family.rs:32846` | NOWHERE |
 | `RUSTLE_TIMING` | `src/copy_assign_bin.rs:8151` | `docs/PIPELINE.md` |
-| `RUSTLE_TRUNC5_RATIO` | `src/utilities.rs:1406` | `tools/rustle_pipeline.sh` |
+| `RUSTLE_TRUNC5_RATIO` | `src/utilities.rs:1420` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_TSS_SNAP` | `src/family.rs:46127` | NOWHERE |
 | `RUSTLE_TSS_SNAP_FRAC` | `src/family.rs:46131` | NOWHERE |
 | `RUSTLE_TSS_SNAP_WINDOW` | `src/family.rs:46129` | NOWHERE |
