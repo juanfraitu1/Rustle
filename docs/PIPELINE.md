@@ -1288,7 +1288,7 @@ when that pair holds both and aligns exon onto exon. Enriched for true pairs, no
 Opt-in family graph view (2026-11-14): `tools/rustle_pipeline.sh exonmap --out PREFIX` after `families` writes
 `PREFIX.fam.exonmap.{columns,map}.tsv` and `PREFIX.fam.exonmap.gfa/<family>.gfa` + `<family>.colours.csv` (one GFA 1.0 per
 family: segment = exon column tagged `CL:Z:core|accessory|private` and `NC:i:` loci, one path per member locus; no sequence).
-It is a view of the families, read by no stage (row 1595, `LEDGER_FAMILIES.md` last section).
+It is a view of the families (row 1595, `LEDGER_FAMILIES.md` last section); since 2026-12-14 the stage runs `annot_utils exon-map` and `exon-map-gfa` (`src/exon_map.rs`, byte-identical to the removed `tools/exonmap.py`).
 
 ### Scoring any species (2026-11-02)
 Scorer default since 2026-11-14: pairs of two annotation ids of one gene (same symbol, row 1530) are set aside

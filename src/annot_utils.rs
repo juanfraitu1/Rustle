@@ -13,6 +13,7 @@
 //!   annot_utils veto-two-lines STAGE.copies.tsv VETO.copies.tsv TIER.copies.tsv OUT.tsv  = tools/veto_two_lines.py
 //!   annot_utils piece-merge PREFIX OUT.tsv | piece-attach A.tsv C_PREFIX CM.tsv OUT.tsv [--keep-all] [--direct] |
 //!     reps-table A_PREFIX C_PREFIX CM.tsv ATTACHED.tsv OUT_PREFIX | copy-table-check PREFIX   = tools/piece_merge.py, piece_attach.py, reps_table.py, copy_table_check.py
+//!   annot_utils exon-map [--threads N] FAM_PREFIX OUT_PREFIX | exon-map-gfa FAM_PREFIX COLUMNS.tsv OUTDIR   stage `exonmap` (src/exon_map.rs; no script)
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -127,7 +128,18 @@ enum Cmd {
     RepsTable { a_prefix: String, c_prefix: String, cm_copies: String, attached: String, out: String },
     /// tools/copy_table_check.py: exit 1 with the first problems when PREFIX.tsv / PREFIX.fa break the rules of a copy table.
     CopyTableCheck { prefix: String },
+    /// Stage `exonmap`: the exon columns of each family (OUT.columns.tsv, OUT.map.tsv, OUT.summary.tsv).
+    ExonMap {
+        prefix: String,
+        out: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// Stage `exonmap`: one GFA 1.0 + Bandage colour table per family from the columns table.
+    ExonMapGfa { prefix: String, columns: String, outdir: String },
 }
+
+mod exon_map;
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
@@ -158,6 +170,8 @@ fn main() -> Result<()> {
         Cmd::PieceMerge { prefix, out } => piece_merge(&prefix, &out),
         Cmd::PieceAttach { a_copies, c_prefix, cm_copies, out, keep_all, direct } => piece_attach(&a_copies, &c_prefix, &cm_copies, &out, keep_all, direct),
         Cmd::RepsTable { a_prefix, c_prefix, cm_copies, attached, out } => reps_table(&a_prefix, &c_prefix, &cm_copies, &attached, &out),
+        Cmd::ExonMap { prefix, out, threads } => exon_map::exon_map(&prefix, &out, threads),
+        Cmd::ExonMapGfa { prefix, columns, outdir } => exon_map::exon_map_gfa(&prefix, &columns, &outdir),
         Cmd::CopyTableCheck { prefix } => {
             let bad = copy_table_problems(&prefix)?;
             bad.iter().for_each(|x| eprintln!("[copy_table_check] {x}"));

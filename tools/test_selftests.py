@@ -4,7 +4,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = ["gtf_ptc", "oneread", "gtf_exclude_bed",
-         "multicopy_rescue", "copies_family_report", "read_provenance", "empty_place_bam", "polish_rules", "tie_table", "cluster_verdict", "read_class",
+         "multicopy_rescue", "copies_family_report", "read_provenance", "empty_place_bam", "tie_table", "cluster_verdict", "read_class",
          # audit 2026-12-03: these had a selftest that nothing ran
          "member_discovery", "one_read_loci", "end_choice", "placed_sequences", "partial_counts", "unspliced_relatives", "copy_verdicts",
          "relative_links",

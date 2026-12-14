@@ -1963,7 +1963,7 @@ planted human families 260 of 267 transcripts equal, all within 10%; gorilla OR6
 replacement, 0.035 a shorter read of one transcript, 0.062 a piece of several, 0.055 unspliced, 0.145 none. About one
 minute on 72 threads.
 
-### The polishing rules in Python (`tools/polish_rules.py`, 2026-11-24)
+### The polishing rules in Python (`tools/polish_rules.py`, 2026-11-24; removed 2026-12-14: the assembler's own `PREFIX.polish_reasons.tsv` below is the exact table, the script is in git history)
 A line-by-line port of the assembler's polishing routine (`polish_drop_set_with`, `src/copy_assign_bin.rs`), written to
 be read: one short block per rule, in the assembler's order (sub-chain collapse `ism`, single exon inside a spliced span
 `ism_mono`, single-exon read floor `floor`, `shadow`, isoform fraction `frac`, retained intron `ret`), and a table naming
