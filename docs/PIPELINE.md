@@ -524,7 +524,10 @@ assembly or the family loci, so **a run made before 2026-12-08 keeps tables of t
 `PREFIX.hap.genes.tsv` is removed.**
 
 Switches read by `hap_phase.py` only (none of them is a pipeline default other than as stated): `HAP_LINK` (link score,
-3), `HAP_LINK_SHARE` (0.8), `HAP_DUMP=1` (with `collect`: per read its vote at each phased site, the input of `sitecheck`).
+3), `HAP_LINK_SHARE` (0.8), `HAP_DUMP=1` (with `collect`: per read its vote at each phased site, the input of `sitecheck`), `HAP_INDELS=1`
+(opt-in, register row 2407; needs the genome): insertions and deletions linked to a gene's haplotypes are added to
+`PREFIX.hap.vcf` as `PASS` rows with INFO `INDEL`, phased in the gene's phase set (0.96-0.98 real on five individuals,
+3-6 per 100 `PASS` substitutions; one more pass over the reads, no other product changes).
 
 ### 2. Evidence
 
