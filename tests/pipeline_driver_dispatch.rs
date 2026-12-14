@@ -48,11 +48,9 @@ fn stage_all_block() -> String {
     format!("{kill_tree}\n{}", function_block("stage_all"))
 }
 
-/// `rs_run` and `rs_py` of the driver: a stage function cut out with `function_block` calls them (and reads `$BIN`).
+/// `rs_run` of the driver: a stage function cut out with `function_block` calls it (and reads `$BIN`).
 fn rs_helpers() -> String {
-    let text = std::fs::read_to_string(driver()).expect("read the driver");
-    let rs_py = text.lines().find(|l| l.starts_with("rs_py() {")).expect("the driver has no rs_py()");
-    format!("{}\n{rs_py}", function_block("rs_run"))
+    function_block("rs_run")
 }
 
 /// The stages the dispatch ran for `stage` (in order) and its exit status. `tag` names the log, so tests do not share one.
@@ -586,14 +584,15 @@ fn sdcore_needs_the_copies_table_and_a_sedef_bed() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("sdcore");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, py, fa) = (dir.join("run"), dir.join("py.sh"), dir.join("g.fa"));
-    // stand-in for sdcore.py COPIES SEDEF OUT
-    std::fs::write(&py, "#!/bin/bash\necho labels > \"$4\"; echo done\n").unwrap();
+    let (out, bin, fa) = (dir.join("run"), dir.join("annot_utils"), dir.join("g.fa"));
+    // stand-in for `annot_utils sd-core COPIES SEDEF OUT`
+    std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" = --help ] && exit 0\necho labels > \"$4\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; BIN={out}.nobin\nsay() {{ :; }}\n{}\n{}\nstage_sdcore\n",
+        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ :; }}\n{}\n{}\nstage_sdcore\n",
         rs_helpers(),
         function_block("stage_sdcore"),
-        py = py.display(),
+        bin = bin.display(),
+        dir = dir.display(),
         out = out.display(),
         fa = fa.display()
     );
@@ -701,15 +700,18 @@ fn chainscore_needs_the_assembly_and_then_writes_the_chainscore_gtf() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("chainscore");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, py, inp) = (dir.join("run"), dir.join("py.sh"), dir.join("in"));
-    std::fs::write(&py, "#!/bin/bash\necho annotated > \"$7\"\necho done\n").unwrap();
+    let (out, bin, inp) = (dir.join("run"), dir.join("utilities"), dir.join("in"));
+    // stand-in for `utilities chain-score MODEL GTF BAM FASTA OUT THREADS` (the default model is `frozen9`: the Rust command)
+    std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" = --help ] && exit 0\necho annotated > \"$6\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools; BIN=/nonexistent\nsay() {{ :; }}\n{}\n{}\n{}\nstage_chainscore\n",
+        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ :; }}\n{}\n{}\n{}\n{}\nstage_chainscore\n",
+        rs_helpers(),
         function_block("chainscore_model"),
-        function_block("chainscore_cmd"), // no `utilities` binary at BIN: the script (here a stub) is what runs
+        function_block("chainscore_cmd"),
         function_block("stage_chainscore"),
-        py = py.display(),
+        bin = bin.display(),
+        dir = dir.display(),
         out = out.display(),
         inp = inp.display()
     );
@@ -794,17 +796,22 @@ fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing()
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("final_chainscore");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, py) = (dir.join("run"), dir.join("py.sh"));
-    // stand-in for chainscore.py apply MODEL GTF BAM FASTA OUT THREADS GTF2 OUT2
+    let (out, py, bin) = (dir.join("run"), dir.join("py.sh"), dir.join("utilities"));
+    // stand-in for chainscore.py apply MODEL GTF BAM FASTA OUT THREADS GTF2 OUT2 (a model that is not `frozen9`)
     std::fs::write(&py, "#!/bin/bash\n[ -z \"${FAIL:-}\" ] || exit 1\necho \"$3\" > \"$7.model\"; echo scored > \"$7\"; echo filtered > \"${10}\"; echo 'x: dropped 1'\n").unwrap();
+    // and for `utilities chain-score` with the same arguments (the default model, `frozen9`)
+    std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" = --help ] && exit 0\n[ -z \"${FAIL:-}\" ] || exit 1\necho \"$2\" > \"$6.model\"; echo scored > \"$6\"; echo filtered > \"$9\"; echo 'x: dropped 1'\n").unwrap();
     let fin = format!("{}.final.gtf", out.display());
     let run = |env: &str| {
         std::fs::write(&fin, "layered\n").unwrap();
         let script = format!(
-            "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}' {env}\nOUT={out}; BAM=b; FASTA=f; THREADS=2; RP_DRIVER_DIR=tools; BIN=/nonexistent\nsay() {{ echo \"$*\"; }}\n{}\n{}\n{}\nfinal_chainscore\n",
+            "set -euo pipefail\nchmod +x {bin}\nexport RUSTLE_PYTHON='bash {py}' {env}\nOUT={out}; BAM=b; FASTA=f; THREADS=2; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ echo \"$*\"; }}\n{}\n{}\n{}\n{}\nfinal_chainscore\n",
+            rs_helpers(),
             function_block("chainscore_model"),
             function_block("chainscore_cmd"),
             function_block("final_chainscore"),
+            bin = bin.display(),
+            dir = dir.display(),
             py = py.display(),
             out = out.display()
         );
@@ -915,7 +922,7 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
     let run = |env: &str| {
         let _ = std::fs::remove_file(&log);
         let script = format!(
-            "set -euo pipefail\nfor t in gffread orfanage miniprot blastp; do printf '#!/bin/sh\\n' > {bin}/$t; chmod +x {bin}/$t; done\nchmod +x {py}\nexport PATH={bin}:$PATH LOG={log} RUSTLE_PYTHON={py} PARASAIL=0 {env}\nOUT={out}; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools; BIN={bin}\nprintf '#!/bin/sh\\necho \"annot_utils $*\" >> \"$LOG\"\\n' > {bin}/annot_utils; chmod +x {bin}/annot_utils\nsay() {{ :; }}\n{pf_align}\n{}\n{}\nstage_proteins\n",
+            "set -euo pipefail\nfor t in gffread orfanage miniprot blastp; do printf '#!/bin/sh\\n' > {bin}/$t; chmod +x {bin}/$t; done\nchmod +x {py}\nexport PATH={bin}:$PATH LOG={log} RUSTLE_PYTHON={py} PARASAIL=0 {env}\nOUT={out}; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools; BIN={bin}\nprintf '#!/bin/sh\\n[ \"$2\" = --help ] && exit 0\\necho \"annot_utils $*\" >> \"$LOG\"\\n' > {bin}/annot_utils; chmod +x {bin}/annot_utils\nsay() {{ :; }}\n{pf_align}\n{}\n{}\nstage_proteins\n",
             rs_helpers(),
             function_block("stage_proteins"),
             bin = dir.join("bin").display(),
@@ -1117,29 +1124,38 @@ fn settings_without_a_rustle_name_rerun_what_they_change() {
     assert!(String::from_utf8_lossy(&o.stdout).lines().any(|l| l == "PSV_MINLACK=30"), "{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
 }
 
-/// Audit 2026-12-13: `rs_py`, the "Rust command, else the script it ports" call. The script runs on the same arguments with its
-/// switch set when the binary fails or is switched off, and not at all when the binary succeeds.
+/// 2026-12-14 (user): `rs_run` is the only route of the ported steps. It runs the binary's command on the arguments given and
+/// passes its status on; a binary that is missing (or has no such command) is an error that names it, and no script runs.
 #[test]
-fn rs_py_runs_the_script_only_when_the_rust_command_does_not() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("rs_py");
+fn rs_run_runs_the_rust_command_and_a_missing_one_is_an_error() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("rs_run");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("bin")).expect("create scratch dir");
     let (log, py) = (dir.join("log"), dir.join("py.sh"));
-    std::fs::write(&py, "#!/bin/bash\necho \"script $* switch=${RUSTLE_ANNOT_UTILS_PYTHON:-unset}\" >> \"$LOG\"\n").unwrap();
-    let run = |rc: i32, env: &str| {
+    std::fs::write(&py, "#!/bin/bash\necho \"script $*\" >> \"$LOG\"\n").unwrap();
+    let run = |stub: &str, call: &str| {
         let _ = std::fs::remove_file(&log);
         let script = format!(
-            "set -euo pipefail\nprintf '#!/bin/sh\\necho \"binary $*\" >> \"$LOG\"; exit {rc}\\n' > {bin}/annot_utils; chmod +x {bin}/annot_utils {py}\nexport LOG={log} RUSTLE_PYTHON={py} {env}\nBIN={bin}\n{}\nrs_py annot_utils RUSTLE_ANNOT_UTILS_PYTHON some-command the_script.py a 'b c'\n",
+            "set -uo pipefail\nprintf '#!/bin/sh\\n{stub}\\n' > {bin}/annot_utils; chmod +x {bin}/annot_utils {py}\nexport LOG={log} RUSTLE_PYTHON={py}\nBIN={bin}\n{}\n{call}\n",
             rs_helpers(),
             bin = dir.join("bin").display(),
             py = py.display(),
             log = log.display()
         );
         let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
-        assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-        std::fs::read_to_string(&log).unwrap().lines().map(String::from).collect::<Vec<_>>()
+        (o.status.code(), std::fs::read_to_string(&log).unwrap_or_default().lines().map(String::from).collect::<Vec<_>>(), String::from_utf8_lossy(&o.stderr).into_owned())
     };
-    assert_eq!(run(0, ""), ["binary some-command a b c"], "the command worked: no script");
-    assert_eq!(run(1, ""), ["binary some-command a b c", "script the_script.py a b c switch=1"], "the command failed: the script, same arguments");
-    assert_eq!(run(0, "RUSTLE_ANNOT_UTILS_PYTHON=1"), ["script the_script.py a b c switch=1"], "switched off: the script alone");
+    let stub = |rc: i32| format!("[ \"$2\" = --help ] && exit 0; echo \"binary $*\" >> \"$LOG\"; exit {rc}");
+    let (code, ran, _) = run(&stub(0), "rs_run annot_utils some-command a 'b c'");
+    assert_eq!((code, ran), (Some(0), vec!["binary some-command a b c".to_string()]), "the command, on the same arguments");
+    let (code, ran, _) = run(&stub(3), "rs_run annot_utils some-command a");
+    assert_eq!((code, ran), (Some(3), vec!["binary some-command a".to_string()]), "a failing command: its status, and no script");
+    let (code, ran, err) = run("exit 2", "rs_run annot_utils some-command a");
+    assert_eq!((code, ran.len()), (Some(2), 0), "a binary without the command: nothing runs");
+    assert!(err.contains("has no command `some-command`") && err.contains("cargo build --release --bins"), "{err}");
+    let (code, _, err) = run(&stub(0), "rs_run bam_tables some-command a");
+    assert_eq!(code, Some(2), "no such binary");
+    assert!(err.contains("bin/bam_tables has no command"), "{err}");
+    let (code, ran, _) = run(&stub(0), &format!("RUSTLE_BAM_TABLES_BIN={}/annot_utils rs_run bam_tables other a", dir.join("bin").display()));
+    assert_eq!((code, ran), (Some(0), vec!["binary other a".to_string()]), "RUSTLE_BAM_TABLES_BIN names the binary");
 }

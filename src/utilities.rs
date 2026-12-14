@@ -227,7 +227,7 @@ enum Cmd {
         masked_space: bool,
     },
     /// Tag multi-exon transcripts whose longest ORF stops early: `orf_len` and `ptc` on every transcript line (register
-    /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it (RUSTLE_PTC_PYTHON=1 = the script).
+    /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it.
     GtfPtc {
         gtf: String,
         fasta: String,

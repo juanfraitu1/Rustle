@@ -20,8 +20,7 @@ OUT.tsv.gz.placed.tsv: per locus, the reads with NO second alignment in the band
 The first line of OUT.tsv.gz is a comment naming the three inputs with size and time; a table whose inputs changed is
 not used. Only reads with a rival in the band are listed: the others are in the `placed` counts.
 The scan is run by the Rust binary `bam_tables tie-table` (src/bam_tables.rs, same table, about 4 x faster; register 2361)
-when a table path is given and the binary is found ($RUSTLE_BAM_TABLES_BIN, else on PATH); RUSTLE_TIE_TABLE_PYTHON=1 or a
-failed run = the scan below."""
+when a table path is given and the binary is found ($RUSTLE_BAM_TABLES_BIN, else on PATH); a failed run = the scan below."""
 import sys, os, re, gzip, json, argparse, collections, multiprocessing, shutil, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eq_classes as E
@@ -112,7 +111,7 @@ def get(gtf, bam, tab, threads=8, ties=None):
     -> meta, placed, pairs, best; also leaves eq_classes' globals set as the scan would."""
     check_table(tab, bam); sig = signature(gtf, bam, tab)
     got = read(ties, sig) if ties else None
-    exe = None if os.environ.get('RUSTLE_TIE_TABLE_PYTHON') == '1' else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
+    exe = os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
     if ties and got is None and exe and subprocess.run([exe, 'tie-table', gtf, bam, tab, ties, '--threads', str(threads)], stdout=subprocess.DEVNULL).returncode == 0:
         got = read(ties, sig)
     if got is not None:

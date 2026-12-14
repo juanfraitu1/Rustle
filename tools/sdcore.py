@@ -137,9 +137,9 @@ def selftest():
 
 def _rust(*a):
     """Run the Rust version (`annot_utils`, src/annot_utils.rs: same output, register 2359 / 2360) when the binary is found
-    ($RUSTLE_ANNOT_UTILS_BIN, else on PATH); False = not found, RUSTLE_ANNOT_UTILS_PYTHON=1, or it failed: the script runs."""
+    ($RUSTLE_ANNOT_UTILS_BIN, else on PATH); False = not found, or it failed: the script runs."""
     import os, shutil, subprocess
-    exe = None if os.environ.get('RUSTLE_ANNOT_UTILS_PYTHON') == '1' else os.environ.get('RUSTLE_ANNOT_UTILS_BIN') or shutil.which('annot_utils')
+    exe = os.environ.get('RUSTLE_ANNOT_UTILS_BIN') or shutil.which('annot_utils')
     return bool(exe) and subprocess.run([exe, *a]).returncode == 0
 
 

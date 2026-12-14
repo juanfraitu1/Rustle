@@ -344,10 +344,10 @@ def main():
     ap.add_argument('--polish-reasons', help='PREFIX.polish_reasons.tsv, written by the assembler: the exact rule per removed transcript')
     a = ap.parse_args()
     # the Rust binary writes the tables when it is found (`bam_tables provenance`, src/bam_tables.rs: same rows and summary,
-    # register 2369; $RUSTLE_BAM_TABLES_BIN, else on PATH). The script runs with RUSTLE_PROVENANCE_PYTHON=1, with --unpolished /
+    # register 2369; $RUSTLE_BAM_TABLES_BIN, else on PATH). The script runs with --unpolished /
     # --reasons, when the near-tied reads must come from the score table (no --ties file), or when the binary fails.
     import shutil, subprocess
-    exe = None if os.environ.get('RUSTLE_PROVENANCE_PYTHON') == '1' else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
+    exe = os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
     if exe and not (a.unpolished or a.reasons) and (not a.as_table or (a.ties and os.path.exists(a.ties))):
         if a.as_table: TT.check_table(a.as_table, a.bam)
         opt = [x for k, v in (('--fasta', a.fasta), ('--ties', a.ties), ('--shortexons', a.shortexons), ('--sequences', a.sequences), ('--copies', a.copies),

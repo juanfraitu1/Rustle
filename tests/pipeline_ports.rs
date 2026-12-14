@@ -1,11 +1,11 @@
-//! The driver run both ways on the bundled example: Rust commands against the scripts they replace (one file since the
-//! audit of 2026-12-13; before it `pipeline_rust_ports.rs` and `pipeline_script_handover.rs`).
+//! The driver on the bundled example: the steps that were scripts run as Rust commands and ask Python for nothing (one file
+//! since the audit of 2026-12-13; before it `pipeline_rust_ports.rs` and `pipeline_script_handover.rs`). Until 2026-12-14 each
+//! test ran a second arm with the RUSTLE_*_PYTHON switches and compared the bytes; the switches and most scripts are gone.
 mod common;
 
-// Register 2357: every Python step that has a Rust port in `utilities` runs both ways through the driver, on the bundled
-// example (`test_data/usage_example`): `map` + `all --to assemble`, once with the Rust commands and once with the switches
-// that give the scripts back. The products must be the same bytes, the Rust arm must call none of the ported scripts and the
-// script arm must call each of them (a `RUSTLE_PYTHON` wrapper lists what the driver asks Python to run).
+// Register 2357: the steps of `map` + `all --to assemble` that `utilities` took over, through the driver on the bundled
+// example (`test_data/usage_example`). The run must write its products and must not ask Python for any script of a ported
+// step that still exists as a file (a `RUSTLE_PYTHON` wrapper lists what the driver asks Python to run).
 //
 // Needs minimap2, samtools and a python3 with pysam + numpy on PATH. Without them the test is SKIPPED with a line on
 // stderr; `REQUIRE_PORT_TEST=1` turns the skip into a failure (set it where the tools are known to be there).
@@ -13,24 +13,9 @@ mod rust_ports {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    /// script name, then the mode the driver passes ("" = none): a line of the wrapper's list starts with it
-    const PORTED: [&str; 14] = [
-        "orient_reads.py",
-        "check_reads.py",
-        "seedrule_bam.py",
-        "gtf_ptc.py",
-        "chainscore.py apply",
-        "frac_rescue.py",
-        "end_rescue.py",
-        "one_read_loci.py clean",
-        "one_read_loci.py x.gtf",
-        "multicopy_rescue.py candidates",
-        "oneread_tier.py apply",
-        "oneread.py",
-        "oneread_cut.py",
-        "ranked_list.py",
-    ];
-    const SWITCHES: [&str; 7] = ["RUSTLE_ORIENT_PYTHON", "RUSTLE_CHECK_READS_PYTHON", "RUSTLE_SEEDPOOL_PYTHON", "RUSTLE_PTC_PYTHON", "RUSTLE_CHAINSCORE_PYTHON", "RUSTLE_END_RESCUE_PYTHON", "RUSTLE_ONEREAD_PYTHON"];
+    /// the scripts of ported steps that are still files (libraries, or modes without a port), with the mode the driver
+    /// used to pass ("" = none): a line of the wrapper's list starts with it
+    const PORTED: [&str; 8] = ["gtf_ptc.py", "chainscore.py apply", "frac_rescue.py", "one_read_loci.py", "multicopy_rescue.py candidates", "oneread_tier.py", "oneread.py", "ranked_list.py"];
 
     use super::common::root;
     fn ok(cmd: &str) -> bool {
@@ -42,17 +27,14 @@ mod rust_ports {
         String::from_utf8_lossy(&o.stdout).into_owned()
     }
 
-    /// One arm: its folder, the list of scripts Python was asked to run, and its pre-flight lines.
-    fn arm(name: &str, scripts: bool) -> (PathBuf, String, String) {
+    /// The run: its folder, the list of scripts Python was asked to run, and its pre-flight lines.
+    fn arm(name: &str) -> (PathBuf, String, String) {
         let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_rust_ports").join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (root, bin) = (root(), Path::new(env!("CARGO_BIN_EXE_utilities")).parent().unwrap().display().to_string());
         std::fs::write(dir.join("py.sh"), format!("#!/bin/bash\necho \"$(basename \"$1\") ${{2:-}}\" >> '{}'\nexec python3 \"$@\"\n", dir.join("python.list").display())).unwrap();
-        let mut env = vec![("RUSTLE_PYTHON", format!("bash {}", dir.join("py.sh").display())), ("RUSTLE_BIN", bin.clone())];
-        if scripts {
-            env.extend(SWITCHES.iter().map(|s| (*s, "1".to_string())));
-        }
+        let env = vec![("RUSTLE_PYTHON", format!("bash {}", dir.join("py.sh").display())), ("RUSTLE_BIN", bin.clone())];
         let (driver, x) = (root.join("tools/rustle_pipeline.sh"), root.join("test_data/usage_example"));
         sh(&dir, &format!("gunzip -c '{}/genome.fa.gz' > genome.fa && samtools faidx genome.fa", x.display()), &[]);
         sh(&dir, &format!("bash '{}' map --reads '{}/lung_d1.fq.gz' --reads-type ccs --fasta genome.fa --out s --threads 8 > map.log 2>&1", driver.display(), x.display()), &env);
@@ -63,38 +45,29 @@ mod rust_ports {
     }
 
     #[test]
-    fn every_ported_step_gives_the_same_bytes_as_its_script_through_the_driver() {
+    fn every_ported_step_runs_in_rust_through_the_driver() {
         if !(ok("minimap2 --version") && ok("samtools --version") && ok("python3 -c 'import pysam, numpy'")) {
             assert!(std::env::var("REQUIRE_PORT_TEST").is_err(), "REQUIRE_PORT_TEST is set but minimap2, samtools or python3 with pysam + numpy is missing");
             eprintln!("SKIPPED: pipeline_rust_ports needs minimap2, samtools and python3 with pysam + numpy on PATH");
             return;
         }
-        let ((rs, rs_list, rs_pre), (py, py_list, py_pre)) = (arm("rust", false), arm("scripts", true));
+        let (rs, rs_list, rs_pre) = arm("rust");
         for p in PORTED {
-            assert!(!rs_list.lines().any(|l| l.starts_with(p)), "the Rust arm ran the script `{p}`:\n{rs_list}");
-            assert!(py_list.lines().any(|l| l.starts_with(p)), "the script arm did not run `{p}` (the example no longer reaches that step, or its switch is not wired):\n{py_list}");
+            assert!(!rs_list.lines().any(|l| l.starts_with(p)), "the driver ran the script `{p}`:\n{rs_list}");
         }
-        assert!(!rs_pre.is_empty() && rs_pre == py_pre, "pre-flight lines differ:\n{rs_pre}\n{py_pre}");
-        let view = |d: &Path| sh(d, "samtools view s.bam", &[]);
-        assert!(view(&rs) == view(&py), "the mapped BAMs differ (orient-reads)");
-        let mut gtfs: Vec<String> = std::fs::read_dir(&py).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|f| f.starts_with("x.") && f.ends_with(".gtf")).collect();
-        gtfs.sort();
+        assert!(!rs_pre.is_empty(), "no pre-flight lines (check-reads)");
+        assert!(sh(&rs, "cat s.map.orient.log", &[]).contains("[orient_reads]"), "orient-reads did not run in `map`");
+        assert!(sh(&rs, "samtools view -c s.bam", &[]).trim() != "0", "the mapped BAM is empty");
         for need in ["x.gtf", "x.final.gtf", "x.ranked.gtf", "x.oneread.gtf", "x.oneread.ranked.gtf", "x.oneloci.gtf", "x.chainscore.gtf"] {
-            assert!(gtfs.iter().any(|g| g == need), "the script arm wrote no {need}: {gtfs:?}");
+            assert!(rs.join(need).is_file(), "the run wrote no {need}");
         }
-        for g in &gtfs {
-            assert!(std::fs::read(rs.join(g)).ok() == std::fs::read(py.join(g)).ok(), "{g} differs between the Rust arm and the script arm ({} v {})", rs.display(), py.display());
-        }
-        eprintln!("pipeline_rust_ports: {} GTFs byte-identical both ways, {} ported steps checked", gtfs.len(), PORTED.len());
+        assert!(std::fs::read_to_string(rs.join("x.final.gtf")).unwrap().contains("orf_len \""), "gtf-ptc did not tag x.final.gtf");
     }
 }
 
-// Registers 2361-2369: the scripts that hand their work to `bam_tables` / `annot_utils` give the same products either
-// way. The driver runs `all` on the bundled example (`test_data/usage_example`) twice: once with the binaries (behind
-// wrappers that list each subcommand asked for) and once with the switches that keep every script in Python. The products
-// must be the same, the first arm must have called each handed-over command, the second none.
-// Register 2374: the driver asks the binaries itself, so the first arm must also have run none of those scripts and the
-// second each of them (a `RUSTLE_PYTHON` wrapper lists what the driver asks Python to run).
+// Registers 2361-2374: the steps `bam_tables` / `annot_utils` took over. The driver runs `all` on the bundled example
+// (`test_data/usage_example`) with the binaries behind wrappers that list each subcommand asked for: each command the example
+// reaches must have been called, and Python must not have been asked for the script of any of them that is still a file.
 //
 // Needs minimap2, samtools and a python3 with pysam + numpy on PATH. Without them the test is SKIPPED with a line on
 // stderr; `REQUIRE_PORT_TEST=1` turns the skip into a failure.
@@ -105,9 +78,8 @@ mod script_handover {
 
     /// the commands `all` reaches on the example, as the wrappers list them (the tie table is made inside em-label)
     const HANDED: [&str; 10] = ["annot_utils locus-reps", "annot_utils merged-table", "annot_utils support-tier", "annot_utils unspliced-members", "bam_tables cap-stage", "bam_tables em-label", "bam_tables end-choice", "bam_tables provenance", "bam_tables psv-column", "bam_tables read-class"];
-    /// the scripts of those commands: Python is asked for them in the script arm only
-    const SCRIPTS: [&str; 10] = ["unspliced_members.py", "capg.py", "support_tier.py", "em_filter.py", "end_choice.py", "locus_reps.py", "merged_counts.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
-    const SWITCHES: [&str; 9] = ["RUSTLE_HAP_COLLECT_PYTHON", "RUSTLE_TIE_TABLE_PYTHON", "RUSTLE_END_CHOICE_PYTHON", "RUSTLE_ANNOT_UTILS_PYTHON", "RUSTLE_CAPSTAGE_PYTHON", "RUSTLE_PSV_COLUMN_PYTHON", "RUSTLE_PROVENANCE_PYTHON", "RUSTLE_READ_CLASS_PYTHON", "RUSTLE_EM_LABEL_PYTHON"];
+    /// the scripts of those commands that are still files: Python must not be asked for them
+    const SCRIPTS: [&str; 6] = ["capg.py", "em_filter.py", "end_choice.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
 
     fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {
         let o = Command::new("bash").args(["-c", cmd]).current_dir(dir).envs(env.iter().map(|(k, v)| (*k, v.as_str()))).output().expect("run bash");
@@ -116,7 +88,7 @@ mod script_handover {
     }
 
     #[test]
-    fn scripts_and_their_rust_commands_give_the_same_products() {
+    fn the_handed_over_steps_run_in_rust_through_the_driver() {
         let have = |c: &str| Command::new("bash").args(["-c", c]).output().is_ok_and(|o| o.status.success());
         if !(have("command -v minimap2 samtools") && have("python3 -c 'import pysam, numpy'")) {
             assert!(std::env::var("REQUIRE_PORT_TEST").is_err(), "REQUIRE_PORT_TEST is set and minimap2 / samtools / python3 with pysam + numpy are not on PATH");
@@ -129,8 +101,8 @@ mod script_handover {
         std::fs::create_dir_all(&dir).unwrap();
         let (driver, x) = (root.join("tools/rustle_pipeline.sh").display().to_string(), root.join("test_data/usage_example").display().to_string());
         let bin = Path::new(env!("CARGO_BIN_EXE_bam_tables")).parent().unwrap().display().to_string();
-        sh(&dir, &format!("gunzip -c '{x}/genome.fa.gz' > genome.fa && samtools faidx genome.fa && bash '{driver}' map --reads '{x}/lung_d1.fq.gz' --reads-type ccs --fasta genome.fa --out s --threads 8 > map.log 2>&1"), &[]);
-        for arm in ["rust", "scripts"] {
+        sh(&dir, &format!("gunzip -c '{x}/genome.fa.gz' > genome.fa && samtools faidx genome.fa && bash '{driver}' map --reads '{x}/lung_d1.fq.gz' --reads-type ccs --fasta genome.fa --out s --threads 8 --bin '{bin}' > map.log 2>&1"), &[]);
+        for arm in ["rust"] {
             let d = dir.join(arm);
             std::fs::create_dir_all(&d).unwrap();
             let mut env = Vec::new();
@@ -144,9 +116,6 @@ mod script_handover {
             std::fs::write(&py, format!("#!/bin/bash\necho \"${{1##*/}}\" >> '{}'\nexec python3 \"$@\"\n", d.join("python.list").display())).unwrap();
             sh(&d, &format!("chmod +x '{}'", py.display()), &[]);
             env.push(("RUSTLE_PYTHON", py.display().to_string())); // one word: the driver also calls it quoted
-            if arm == "scripts" {
-                env.extend(SWITCHES.iter().map(|s| (*s, "1".to_string())));
-            }
             sh(&dir, &format!("bash '{driver}' all --no-flag --bam s.bam --fasta genome.fa --out {arm}/x --bin '{bin}' --threads 8 > {arm}/all.log 2>&1"), &env);
         }
         let list = |arm: &str| std::fs::read_to_string(dir.join(arm).join("rust.list")).unwrap_or_default();
@@ -157,23 +126,17 @@ mod script_handover {
         // the haplotype report runs only where python3 has scipy: there its read pass is handed over too (register 2380)
         let hap = called.iter().position(|c| *c == "bam_tables hap-collect").map(|i| called.remove(i)).is_some();
         assert_eq!(hap, have("python3 -c 'import scipy'"), "bam_tables hap-collect is called exactly when the haplotype report runs");
-        assert_eq!(called, HANDED, "the Rust arm did not call exactly the handed-over commands");
-        assert_eq!(list("scripts"), "", "the script arm called a Rust command");
+        assert_eq!(called, HANDED, "the run did not call exactly the handed-over commands");
         let asked = |arm: &str| std::fs::read_to_string(dir.join(arm).join("python.list")).unwrap_or_default();
         for s in SCRIPTS {
-            assert!(!asked("rust").lines().any(|l| l == s), "the Rust arm ran the script {s}");
-            assert!(asked("scripts").lines().any(|l| l == s), "the script arm did not run {s}");
+            assert!(!asked("rust").lines().any(|l| l == s), "the driver ran the script {s}");
         }
-        // every product, .gz as text; logs, run records and the tie table's stamp line (it names the paths) left out
-        let diff = sh(
-            &dir,
-            "n=0; for f in scripts/x*; do b=$(basename $f); [ -f $f ] || continue; case $b in *.log|*.time|*.env|*.lock|*.seed_env|*.scope|*.asbin|*.ownpool|*.polish|*.params.tsv) continue;; esac; n=$((n+1)); \
-             cmp -s <(zcat -f $f | grep -av '^#tie_table' | sed 's#scripts/#V/#g') <(zcat -f rust/$b | grep -av '^#tie_table' | sed 's#rust/#V/#g') || echo \"DIFFERS $b\"; done; echo \"compared $n\"",
-            &[],
-        );
-        assert!(!diff.contains("DIFFERS"), "{diff}");
-        let n: usize = diff.trim().rsplit(' ').next().unwrap().parse().unwrap();
-        assert!(n >= 60, "only {n} products compared");
+        // the products are there (their bytes are checked on real data against the run before the scripts went, and by the unit tests of the commands)
+        let n = sh(&dir, "ls rust/x* | grep -vcE '\\.(log|time|env|lock)$'", &[]).trim().parse::<usize>().unwrap();
+        assert!(n >= 60, "only {n} products");
+        for need in ["x.final.gtf", "x.copies.gtf", "x.copies.merged_counts.tsv", "x.copies.read_class.tsv.gz", "x.provenance.transcripts.tsv", "x.fam.copies.tsv"] {
+            assert!(std::fs::metadata(dir.join("rust").join(need)).is_ok_and(|m| m.len() > 0), "no {need}");
+        }
     }
 
     /// Audit 2026-12-13: the README's install check (`test_data/synthetic_family`, a two-copy family) had no test. `all` must end
@@ -196,6 +159,29 @@ mod script_handover {
         sh(&dir, &format!("cp '{x}'/reads_sorted.bam* '{x}'/ref.fa* . && bash '{driver}' all --bam reads_sorted.bam --fasta ref.fa --out s --bin '{bin}' --threads 4 > all.log 2>&1 || {{ tail -30 all.log; exit 1; }}"), &[]);
         let gtf = std::fs::read_to_string(dir.join("s.final.gtf")).unwrap();
         assert_eq!(gtf.lines().filter(|l| l.split('\t').nth(2) == Some("transcript")).count(), 3, "{gtf}");
+    }
+
+    /// The cases of tools/test_annotated_families.py (removed with the script, 2026-12-14): copies.tsv is 0-based half-open,
+    /// a BED element 0-based, a GFF3 gene 1-based closed.
+    #[test]
+    fn annotated_families_reads_the_three_coordinate_systems() {
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("annotated_families");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let run = |copies: &str, elements: &str, flags: &[&str]| {
+            std::fs::write(dir.join("c.tsv"), format!("family_id\tcopy_idx\ttid\tchrom\tstart\tend\n{copies}")).unwrap();
+            std::fs::write(dir.join("e"), elements).unwrap();
+            let o = Command::new(env!("CARGO_BIN_EXE_annot_utils")).arg("annotated-families").arg(dir.join("c.tsv")).arg(dir.join("e")).args(flags).output().expect("run annot_utils");
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8_lossy(&o.stdout).split_whitespace().map(String::from).collect::<Vec<_>>()
+        };
+        // copy bases 1001-2000; BED element bases 901-1000: adjacent, no shared base
+        assert!(run("F\t0\tt\tc1\t1000\t2000\n", "c1\t900\t1000\n", &["--majority-in"]).is_empty());
+        assert_eq!(run("F\t0\tt\tc1\t1000\t2000\n", "c1\t900\t1001\n", &["--majority-in"]), ["F"]);
+        // a copy right after a gene is unannotated
+        let gff = "c1\tx\tgene\t901\t1000\t.\t+\t.\tID=g\n";
+        assert_eq!(run("F\t0\tt\tc1\t1000\t2000\n", gff, &[]), ["F"]);
+        assert!(run("F\t0\tt\tc1\t999\t2000\n", gff, &[]).is_empty());
     }
 
     /// 2026-12-13 (user): every script the drivers run lives in `tools/`. A driver line that reaches into `bench/` again,
