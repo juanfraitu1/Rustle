@@ -15,6 +15,7 @@
 //!     reps-table A_PREFIX C_PREFIX CM.tsv ATTACHED.tsv OUT_PREFIX | copy-table-check PREFIX   = tools/piece_merge.py, piece_attach.py, reps_table.py, copy_table_check.py
 //!   annot_utils exon-map [--threads N] FAM_PREFIX OUT_PREFIX | exon-map-gfa FAM_PREFIX COLUMNS.tsv OUTDIR   stage `exonmap` (src/exon_map.rs; no script)
 //!   annot_utils family-report GTF FAM.copies.tsv OUT_PREFIX [--eq T] [--sequences T] [--psv T] [--read-class T] [--copy-label T]   = tools/copies_family_report.py (src/family_report.rs; the script is gone)
+//!   annot_utils relative-links PREFIX.gtf PREFIX.fam.copies.tsv OUT_PREFIX      end of stage `families` (src/relative_links.rs; no script)
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -146,9 +147,12 @@ enum Cmd {
         #[command(flatten)]
         tables: family_report::Tables,
     },
+    /// End of stage `families`: unspliced relatives joined to the family of their spliced gene (OUT.fam.links.tsv, OUT.fam.linked.tsv).
+    RelativeLinks { gtf: String, copies: String, out: String },
 }
 
 mod exon_map;
+mod relative_links;
 mod family_report;
 
 fn main() -> Result<()> {
@@ -183,6 +187,7 @@ fn main() -> Result<()> {
         Cmd::ExonMap { prefix, out, threads } => exon_map::exon_map(&prefix, &out, threads),
         Cmd::ExonMapGfa { prefix, columns, outdir } => exon_map::exon_map_gfa(&prefix, &columns, &outdir),
         Cmd::FamilyReport { gtf, copies, out, tables } => family_report::run(&gtf, &copies, &out, &tables),
+        Cmd::RelativeLinks { gtf, copies, out } => relative_links::relative_links(&gtf, &copies, &out),
         Cmd::CopyTableCheck { prefix } => {
             let bad = copy_table_problems(&prefix)?;
             bad.iter().for_each(|x| eprintln!("[copy_table_check] {x}"));

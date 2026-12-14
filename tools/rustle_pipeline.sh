@@ -1245,10 +1245,10 @@ stage_assemble() {
     say "assemble: WARNING own-evidence seeding did not run (see $OUT.seedpool.log; needs python3 with pysam and numpy): the main assembly is seeded with the good pool"
   fi
   # RUSTLE_SHORTEXONS (row 1878, user 2026-11-22): the short-exon repair is part of this stage. minimap2 drops exons of <= 15 bp
-  # (row 1746); the reads that skip one are rewritten through it (tools/short_exons.py, no annotation) and the assembly
+  # (row 1746); the reads that skip one are rewritten through it (`utilities short-exons`, src/short_exons.rs; no annotation) and the assembly
   # runs once, on the rewritten reads. Unset = 1 when `assemble` is named, 0 inside `all` (families / assign read the original
   # BAM and were not measured on repaired models); 1 / 0 force it. Row 1878: correct chains and precision both up on 9 of 11
-  # datasets (3 simulated, 4 mouse, chimpanzee, human), the two gorillas within 4 chains. Needs python3 with pysam and room
+  # datasets (3 simulated, 4 mouse, chimpanzee, human), the two gorillas within 4 chains. Needs samtools (the index) and room
   # for a second copy of the BAM in $OUT.shortexons.d while the stage runs (RUSTLE_SHORTEXONS_KEEP=1 keeps it, and the floor-1 runs then reuse it); side files
   # $OUT.shortexons.units.tsv / .reads.tsv / .log. A failed repair stops the stage: RUSTLE_SHORTEXONS=0 assembles without it.
   local se="${RUSTLE_SHORTEXONS:-}"; if [ -z "$se" ]; then if [ -n "${RP_ALL:-}" ]; then se=0; else se=1; fi; fi
@@ -1259,7 +1259,7 @@ stage_assemble() {
   if [ "$se" = 1 ] && [ -z "${RP_SHORTEXONS_FROM:-}" ]; then
     local sd="$OUT.shortexons.d" rc=0; mkdir -p "$sd"
     say "assemble: short-exon repair of $BAM (RUSTLE_SHORTEXONS=0 = off)"
-    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/short_exons.py" "$BAM" "$FASTA" "$sd/reads.bam" "$OUT.shortexons" "$THREADS" > "$OUT.shortexons.log" 2>&1 \
+    rs_run utilities short-exons "$BAM" "$FASTA" "$sd/reads.bam" "$OUT.shortexons" "$THREADS" > "$OUT.shortexons.log" 2>&1 \
       || { [ "${RUSTLE_SHORTEXONS_KEEP:-0}" != 0 ] || rm -rf "${sd:?}"; echo "[rustle_pipeline] assemble: the short-exon repair failed (see $OUT.shortexons.log); RUSTLE_SHORTEXONS=0 assembles without it" >&2; exit 1; }
     say "assemble: $(tail -1 "$OUT.shortexons.log")"
     ( export RP_SHORTEXONS_FROM="$BAM"; [ "${RUSTLE_SHORTEXONS_KEEP:-0}" != 0 ] || RP_LAYERS_BG=0; BAM="$sd/reads.bam"; stage_assemble ) || rc=$?
@@ -2057,7 +2057,7 @@ stage_trunc5() {
   say "trunc5: $(tail -1 "$OUT.trunc5.log") -> $OUT.trunc5.gtf"
 }
 # shortexons: OPT-IN, named only (register 1753 / 1754 / 1757, never part of `all`). minimap2 drops exons of <= 15 bp (row 1746); the
-# reads that skip one are rewritten through it (tools/short_exons.py) and assembled with the default command into
+# reads that skip one are rewritten through it (`utilities short-exons`) and assembled with the default command into
 # $OUT.shortexons.gtf (+ .final.gtf). Measured on eight samples: false skip chains at the reached exons nearly vanish, chains with the
 # exon double to triple, panel precision -0.0016 to +0.0049 with no consistent sign (the rewrite also adds new unannotated chains).
 # Not a default until a rule removes those. $OUT.gtf is never changed. RUSTLE_SHORTEXONS_KEEP=1 keeps the rewritten BAM.
@@ -2065,7 +2065,7 @@ stage_shortexons() {
   # tables under PREFIX.shortexons.side.*: PREFIX.shortexons.reads.tsv means "PREFIX.gtf was assembled with the repair" (audit 2026-12-07)
   [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] shortexons needs --bam and --fasta" >&2; exit 2; }
   local d="$OUT.shortexons.d"; mkdir -p "$d"
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/short_exons.py" "$BAM" "$FASTA" "$d/reads.bam" "$OUT.shortexons.side" "$THREADS" > "$OUT.shortexons.log" 2>&1 \
+  rs_run utilities short-exons "$BAM" "$FASTA" "$d/reads.bam" "$OUT.shortexons.side" "$THREADS" > "$OUT.shortexons.log" 2>&1 \
     && RUSTLE_SHORTEXONS=0 RUSTLE_ONEREAD=0 bash "$0" assemble --bam "$d/reads.bam" --fasta "$FASTA" --out "$d/run" $(child_threads) --bin "$BIN" > "$OUT.shortexons.assemble.log" 2>&1 \
     && [ -s "$d/run.gtf" ] \
     || { [ -n "${RUSTLE_SHORTEXONS_KEEP:-}" ] || rm -rf "${d:?}"; echo "[rustle_pipeline] shortexons failed (see $OUT.shortexons.log, $OUT.shortexons.assemble.log); $OUT.gtf is unaffected" >&2; exit 1; }
@@ -2405,9 +2405,9 @@ stage_families() {
     ( stage_sdcore ) || say "families: sdcore wrote no $OUT.fam.sdcore.tsv (see $OUT.fam.sdcore.log); every other product is complete"
   fi
   # unspliced relatives (row 1995, with RUSTLE_UNSPLICED_RELATIVES=1): each is joined to the family of the gene its reads are spliced
-  # like -> $OUT.fam.links.tsv, $OUT.fam.linked.tsv (tools/relative_links.py). The tables above are not changed.
+  # like -> $OUT.fam.links.tsv, $OUT.fam.linked.tsv (`annot_utils relative-links`). The tables above are not changed.
   if [ "$FAM_GTF" != "$OUT.fam.input.gtf" ] && [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.copies.tsv" ] && grep -q 'relative_of "' "$OUT.gtf"; then
-    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/relative_links.py" "$OUT.gtf" "$OUT.fam.copies.tsv" "$OUT" > "$OUT.fam.links.log" 2>&1 \
+    rs_run annot_utils relative-links "$OUT.gtf" "$OUT.fam.copies.tsv" "$OUT" > "$OUT.fam.links.log" 2>&1 \
       && say "families: $(tail -1 "$OUT.fam.links.log") -> $OUT.fam.linked.tsv" \
       || say "families: WARNING the relative links failed (see $OUT.fam.links.log); every other product is complete"
   fi
