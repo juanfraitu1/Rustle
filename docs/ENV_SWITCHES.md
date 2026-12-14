@@ -6,8 +6,8 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 
 | name | first read at | described in |
 |---|---|---|
-| `RUSTLE_ABSENT_MIN_CLUSTERS` | `src/family.rs:75917` | NOWHERE |
-| `RUSTLE_ABSENT_MMI` | `src/family.rs:76218` | NOWHERE |
+| `RUSTLE_ABSENT_MIN_CLUSTERS` | `src/family.rs:75915` | NOWHERE |
+| `RUSTLE_ABSENT_MMI` | `src/family.rs:76216` | NOWHERE |
 | `RUSTLE_AS_TABLE_SIDECAR` | `src/as_table.rs:267` | NOWHERE |
 | `RUSTLE_BAM_THREADS` | `src/bam.rs:105` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_BUDGET_SHRINK` | `src/copy_assign_bin.rs:8587` | NOWHERE |
@@ -17,14 +17,14 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 | `RUSTLE_COLLAPSE_ENUMERATE` | `src/family.rs:28128` | NOWHERE |
 | `RUSTLE_COLLAPSE_EXONIC` | `src/family.rs:35872` | NOWHERE |
 | `RUSTLE_COLLAPSE_EXPRESSED` | `src/family.rs:28129` | NOWHERE |
-| `RUSTLE_COLLAPSE_STATS` | `src/family.rs:66302` | `tools/rustle_pipeline.sh` |
+| `RUSTLE_COLLAPSE_STATS` | `src/family.rs:66300` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_COLLAPSE_UNSTRANDED` | `src/family.rs:35878` | NOWHERE |
-| `RUSTLE_CONFLICT_ALPHA` | `src/family.rs:70889` | NOWHERE |
-| `RUSTLE_CONFLICT_DE_DELTA` | `src/family.rs:70893` | NOWHERE |
-| `RUSTLE_CONFLICT_DE_MAX` | `src/family.rs:70894` | NOWHERE |
-| `RUSTLE_CONFLICT_EPS` | `src/family.rs:70888` | NOWHERE |
-| `RUSTLE_CONFLICT_MIN_READS` | `src/family.rs:70895` | NOWHERE |
-| `RUSTLE_CONFLICT_SIG` | `src/family.rs:70884` | NOWHERE |
+| `RUSTLE_CONFLICT_ALPHA` | `src/family.rs:70887` | NOWHERE |
+| `RUSTLE_CONFLICT_DE_DELTA` | `src/family.rs:70891` | NOWHERE |
+| `RUSTLE_CONFLICT_DE_MAX` | `src/family.rs:70892` | NOWHERE |
+| `RUSTLE_CONFLICT_EPS` | `src/family.rs:70886` | NOWHERE |
+| `RUSTLE_CONFLICT_MIN_READS` | `src/family.rs:70893` | NOWHERE |
+| `RUSTLE_CONFLICT_SIG` | `src/family.rs:70882` | NOWHERE |
 | `RUSTLE_COPYSET_DEBUG` | `src/copy_assign_bin.rs:10887` | NOWHERE |
 | `RUSTLE_COPYSET_DEBUG_TID` | `src/copy_assign_bin.rs:10818` | NOWHERE |
 | `RUSTLE_COTHREAD_REP` | `src/family.rs:36778` | `docs/FAMILIES.md` |
@@ -98,7 +98,7 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 | `RUSTLE_LOCUS_GROWTH_EXTENT` | `src/family.rs:28724` | NOWHERE |
 | `RUSTLE_LOCUS_GROWTH_K` | `src/family.rs:28731` | NOWHERE |
 | `RUSTLE_LOCUS_GROWTH_MIN_FRAC` | `src/family.rs:28739` | NOWHERE |
-| `RUSTLE_LOCUS_JUNCTION_ONLY` | `src/family.rs:66144` | NOWHERE |
+| `RUSTLE_LOCUS_JUNCTION_ONLY` | `src/family.rs:66142` | NOWHERE |
 | `RUSTLE_LOCUS_MERGE_MIN_COVER` | `src/family.rs:38433` | NOWHERE |
 | `RUSTLE_LOCUS_UNION_MIN_READS` | `src/family.rs:32443` | NOWHERE |
 | `RUSTLE_LOCUS_UNION_MIN_TX` | `src/family.rs:36891` | `docs/FAMILIES.md` |
@@ -112,10 +112,10 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 | `RUSTLE_MONO_DUMP` | `src/copy_assign_bin.rs:7291` | NOWHERE |
 | `RUSTLE_MONO_MIN_READS` | `src/copy_assign_bin.rs:7231` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_MONO_RULE` | `src/copy_assign_bin.rs:7227` | `tools/rustle_pipeline.sh` |
-| `RUSTLE_ORACLE_DIR` | `src/family.rs:67746` | NOWHERE |
-| `RUSTLE_PAIRS_FASTA` | `src/family.rs:67819` | NOWHERE |
-| `RUSTLE_PAIRS_MANIFEST` | `src/family.rs:67817` | NOWHERE |
-| `RUSTLE_POA_ASTAR` | `src/family.rs:68049` | NOWHERE |
+| `RUSTLE_ORACLE_DIR` | `src/family.rs:67744` | NOWHERE |
+| `RUSTLE_PAIRS_FASTA` | `src/family.rs:67817` | NOWHERE |
+| `RUSTLE_PAIRS_MANIFEST` | `src/family.rs:67815` | NOWHERE |
+| `RUSTLE_POA_ASTAR` | `src/family.rs:68047` | NOWHERE |
 | `RUSTLE_POA_CAP` | `src/copy_assign_bin.rs:8124` | NOWHERE |
 | `RUSTLE_POA_MEMO` | `src/family.rs:13550` | NOWHERE |
 | `RUSTLE_POSTERIOR_PRIOR` | `src/copy_assign_bin.rs:8029` | NOWHERE |
@@ -180,10 +180,10 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 | `RUSTLE_VG_HIDDEN_MIN_DEPTH` | `src/family.rs:5984` | NOWHERE |
 | `RUSTLE_VG_HIDDEN_MIN_POSITIONS` | `src/family.rs:5987` | NOWHERE |
 | `RUSTLE_VG_HIDDEN_MIN_READS` | `src/family.rs:5990` | NOWHERE |
-| `RUSTLE_VG_MOSAIC_ALPHA` | `src/family.rs:70153` | NOWHERE |
-| `RUSTLE_VG_MOSAIC_MIN_DECISIVE` | `src/family.rs:70141` | NOWHERE |
-| `RUSTLE_VG_MOSAIC_MIN_IMPROVEMENT` | `src/family.rs:70147` | NOWHERE |
-| `RUSTLE_VG_MOSAIC_MIN_PURITY` | `src/family.rs:70150` | NOWHERE |
-| `RUSTLE_VG_MOSAIC_MIN_READS` | `src/family.rs:70156` | NOWHERE |
-| `RUSTLE_VG_MOSAIC_MIN_TRACT` | `src/family.rs:70144` | NOWHERE |
+| `RUSTLE_VG_MOSAIC_ALPHA` | `src/family.rs:70151` | NOWHERE |
+| `RUSTLE_VG_MOSAIC_MIN_DECISIVE` | `src/family.rs:70139` | NOWHERE |
+| `RUSTLE_VG_MOSAIC_MIN_IMPROVEMENT` | `src/family.rs:70145` | NOWHERE |
+| `RUSTLE_VG_MOSAIC_MIN_PURITY` | `src/family.rs:70148` | NOWHERE |
+| `RUSTLE_VG_MOSAIC_MIN_READS` | `src/family.rs:70154` | NOWHERE |
+| `RUSTLE_VG_MOSAIC_MIN_TRACT` | `src/family.rs:70142` | NOWHERE |
 | `RUSTLE_XFAM_RECONCILE` | `src/copy_assign_bin.rs:1950` | `tools/rustle_pipeline.sh` |

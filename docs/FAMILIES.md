@@ -36,7 +36,7 @@ it does not replace it.
 | **missing** | ATTAINED as restated ("detects, not specific") for the ABSORBED stratum only | the ORPHANED stratum has no figure on real reads: all 98 removed copies were absorbed (row 2219 amendment 1), its detector `candidates` is opt-in and not rerun, its only figures are simulated (2026-08-19). Recall of the default stage `flag` is not measured. Anything stronger (a call that is probably a copy) is closed: second individual of the same tissue fails (row 2194) |
 
 **families, one de novo family definition at the RNA level.**
-- Claimed: two tiers. Multi-copy family (stage `families`: minimap2 `asm20` all-vs-all of locus spans, exon-share edge
+- Claimed: two tiers. Multi-copy family (stage `families`: minimap2 `asm10` all-vs-all of locus spans since 2026-12-14, row 2408; `RUSTLE_FAMILIES_PRESET=asm20` = before; the numbers below are asm20, exon-share edge
   `--min-exon-share 0.5`, MCL 2.0, row 1593) = recent copies, coding or not. Gene family (stage `proteins`, opt-in) =
   coding relatives of every age.
 - Numbers: pair precision / recall against Compara (row 2104): A119b 0.848 / 0.763, HG002 0.749 / 0.425, WTC11
