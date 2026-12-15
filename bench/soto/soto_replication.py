@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Soto 2025 gene-family replication: one module, one subcommand per step.
 
+RUST VERSION (2026-12-15): `soto` (src/soto.rs) and driver stage `soto` run the reconciled recipe below with byte-identical
+products (docs/FAMILIES.md, "Soto replication in Rust"); this module keeps the arms the port leaves out.
+
 WHAT THIS MEASURES (register T15 / row 1085 / row 858). The chain uses Soto's own famCN (Table S1C), Soto's
 CAT v4 genes and Soto's gene universe. It measures CONCORDANCE with Soto et al. 2025 (Cell 188:5363), not an
 independent replication. The famCN leg is circular: Soto built their families with famCN, so any score that

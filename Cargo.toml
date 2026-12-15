@@ -150,3 +150,7 @@ path = "src/minilift.rs"
 [[bin]] # Rust version of tools/usage_extra.py: glm / gene / leafcutter (2026-12-15)
 name = "usage_stats"
 path = "src/usage_stats.rs"
+
+[[bin]] # Rust version of bench/soto/soto_replication.py, the reconciled Soto 2025 recipe (2026-12-15)
+name = "soto"
+path = "src/soto.rs"

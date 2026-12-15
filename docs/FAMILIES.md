@@ -3032,3 +3032,48 @@ agree at every site both cover become one row; one that fits several disagreeing
 
 **"Sequence test for the arrays" is CLOSED** (the goal's stop rule: reach failed). Reach and count agreement trade
 against each other; no design meets both. The switch keeps its three modes in the tool, unwired.
+
+## Soto replication in Rust (2026-12-15): driver stage `soto`, binary `soto`, SEDEF runner
+
+**What it is.** Soto et al. 2025's SD98 gene families (Cell 188:5363; the reconciled recipe of
+`bench/soto/soto_replication.py`) as a Rust binary (`src/soto.rs`) and a no-BAM driver stage that runs on any annotated
+genome: SD98 regions (SEDEF identity >= 0.98, both sides, merged) -> SD98 genes (>= 1 exon fully inside a region) +
+the explicit curation rule -> Soto's exon map-back (`minimap2 -c --end-bonus 5 --eqx -N 50 -p 0.5`, same-strand >= 99 %
+cover) -> per-pair famCN MAD < 1 families grown through coding / unprocessed genes (a cover, collapsed for the table).
+Concordance with Soto, not an independent replication (register T15 / 858: famCN is part of their definition).
+
+**Parity with the Python (checked 2026-12-15, CRLF aside).** Byte-identical: `genesets`; `curate` (5,154 SD98 genes,
+1,864 eligible, 72 dropped -> 1,792; eligible / full / dropped tables, both `--full-source`); `edges` (12,231 edges =
+`bench/soto/shared_exons_5154_exon_mapback.tsv`, 103 s on 32 threads, minimap2 2.30); `cluster` with S1C famCN and
+`--no-cn-gate`, both cover tables; `famcn --interval sd98|exons` on 10 WSSD tracks (pyBigWig Python against
+bigBedToBed Rust; numpy's pairwise summation copied); `score` (ARI, exact, pair P/R/F1; four variants). Not ported (Python
+only): the SEDEF-CIGAR edges path, the component-split `cluster`, `dennislab`, `ladder`, `nesting`, the bipartite matching
+of `score` (family results are pair precision / recall), `famcn --intervals` with the v2.0 -> v1.0 liftover,
+`curate --out-features`.
+
+**Inputs of the human replication:** `bench/soto/fetch_inputs.sh DIR` (login node): CHM13 v1.0, CAT v4 as BED, Soto's SD98
+regions from the hub's SEDEF track (reproduces their 817 regions / 97,797,568 bp exactly), the 271 WSSD tracks,
+bigBedToBed. On Fritz: workspace `soto_inputs/`.
+
+**Runs** (workspace `soto_rust/`, `tools/rustle_pipeline.sh soto --fasta t2t-chm13-v1.0.fa --gff cat_v4.bed --out P`;
+`RUSTLE_SOTO_SD98_BED=sd98_v1.bed` and `RUSTLE_SOTO_TRUTH=bench/soto/soto_famCN_S1C.tsv` in all three):
+
+| run | genes | famCN | ARI | exact | pair P / R |
+|---|---|---|---|---|---|
+| A headline (`RUSTLE_SOTO_GENESETS=s1c RUSTLE_SOTO_FAMCN=S1C`) | S1C | S1C | 0.9698 | 479 / 491 | 1.000 / 0.942 |
+| B (`GENESETS=s1c RUSTLE_SOTO_WSSD_DIR=wssd`) | S1C | ours, Soto's interval, 268 SGDP | 0.9277 | 411 / 491 | 0.976 / 0.884 |
+| C fully native (`RUSTLE_SOTO_WSSD_DIR=wssd`) | curation rule, every SD98 gene | ours | 0.9241 | 398 / 491 | 0.975 / 0.879 |
+
+A = the Python headline; B = the Python ladder's rung "our famCN, 268 samples, Soto's interval" to four decimals (so `famcn`
+holds on all tracks, not only the 10 of the byte check); C uses S1C only to score. Wall: A 2 min, B 6 min (famCN 4 min,
+cached in `PREFIX.soto.famcn.matrix`), C 2 min with that cache, 32 threads.
+
+**Other genomes.** Without `RUSTLE_SOTO_SD98_BED` the regions come from the genome's SEDEF table (`RUSTLE_SEDEF_BED` or
+`FASTA.sedef.bed`). No ape genome on Fritz has one (2026-12-15); make it with `tools/sedef/run_sedef.sh GENOME.fa OUTDIR`
+(upstream SEDEF at a pinned commit + `tools/sedef/sedef_sh.patch`, the align-bucket retry with the > 5 Mb guard; writes
+`GENOME.fa.sedef.bed`; set `SEDEF_SRC` to a clone made on a login node). Not `utilities sd-scan` (failed V1 / V1b, recall
+about 0.40 against SEDEF). Smoke test on yeast (SCE): SEDEF 43 s, 1,635 SD rows; stage `soto` with the SCE GTF
+(`RUSTLE_SOTO_X=none RUSTLE_SOTO_SKIP=Mito`): 221 SD98 regions, 553 SD98 genes, 739 edges, 74 families (sequence only).
+Without WSSD tracks for a species the famCN gate is off (`--no-cn-gate`): Soto's copy-number split then needs a famCN table
+(`RUSTLE_SOTO_FAMCN`). Name the X chromosome (`RUSTLE_SOTO_X`) and the skipped ones (`RUSTLE_SOTO_SKIP`) on RefSeq-named
+genomes, whose chromosomes are not called chrX / chrY / chrM.

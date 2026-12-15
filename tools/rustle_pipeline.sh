@@ -53,6 +53,19 @@
 #             `--hierarchy-duplicons`; its SD layer uses every `ok` pair (no identity or length floor). Cost with
 #             --threads 4: about 18 min and 10 GiB peak per human genome, about 55 min and 19 GiB for gorilla. The stage
 #             sets no memory cap (bench/sedef/run_genome.sh runs it under `ulimit -v`, 23 GiB).
+#   soto      Soto 2025's SD98 gene families on any annotated genome (no BAM)   soto (src/soto.rs; Python original
+#             bench/soto/soto_replication.py, byte-identical products): SD98 regions -> SD98 genes + the curation rule ->
+#             exon map-back (minimap2) -> per-pair famCN MAD families. Needs --fasta (with .fai), --gff ANNOT (CAT BED, GTF or
+#             GFF3) and --out. Regions: RUSTLE_SOTO_SD98_BED (merged BED), else the genome's SEDEF table (RUSTLE_SEDEF_BED or
+#             FASTA.sedef.bed; identity >= 0.98 in column RUSTLE_SOTO_IDENTITY_COL, default 21). Genes: RUSTLE_SOTO_GENESETS=
+#             curate (default: every SD98 gene, eligible = coding / unprocessed minus the curation rule) or s1c (Soto's Table
+#             S1C, human CHM13 v1.0 only). famCN: RUSTLE_SOTO_FAMCN (a table; RUSTLE_SOTO_FAMCN_COL picks the column) or
+#             RUSTLE_SOTO_WSSD_DIR (WSSD bigBeds, read with RUSTLE_SOTO_BIGBEDTOBED, default bigBedToBed; values cached in
+#             PREFIX.soto.famcn.matrix); with neither, every pair is kept (sequence only). RUSTLE_SOTO_TRUTH=S1C scores the
+#             families (PREFIX.soto.score.txt). RUSTLE_SOTO_X (default chrX) / RUSTLE_SOTO_SKIP (default chrY,chrM) name the
+#             chromosomes Soto leaves out. Products PREFIX.soto.{sd98.bed,eligible.tsv,full.tsv,edges.tsv,famcn.tsv,
+#             families.tsv,cover.tsv,log} (+ dropped.tsv with curate). Inputs of the human replication: bench/soto/fetch_inputs.sh;
+#             recipe and expected numbers in docs/FAMILIES.md ("Soto replication in Rust").
 # (project record: families/catalog = families, candidates = missing, assign = copies, flag = missing; in order families families -> missing candidates ->
 #  copies assign -> missing flag)
 # 2026-11-22 (user, register 1903): copies is the family benchmark across tools on planted and real reads
@@ -370,6 +383,7 @@
 #                              nested early ends whose reads end at one position with a polyA signal and no A-rich run
 #   tools/rustle_pipeline.sh cache-ls --out PREFIX      list what PREFIX.cache holds (cache-clear: delete it)
 #   tools/rustle_pipeline.sh sd --fasta G --out PREFIX [--threads N] [--bin DIR] [--no-cache]   the genome's SDs, cached (stage sd)
+#   tools/rustle_pipeline.sh soto --fasta G --gff ANNOT --out PREFIX [--threads N] [--bin DIR]   Soto 2025's SD98 gene families (stage soto)
 # --piecewise (catalog only; needs the cache): the catalog's representatives (both BAM passes + the span-overlap
 #   collapse and its POA, none of which compares two contigs) are built one CONTIG per piece, each cached in
 #   PREFIX.cache/reps/; when all are cached they are merged into the one-run order and the catalog continues as one
@@ -830,8 +844,54 @@ stage_sd() {
   printf '%s\n' "$dir/genome" > "$OUT.sd.prefix"
   echo "[rustle_pipeline] $(date +%H:%M:%S) sd: $(awk -F'\t' '!/^#/ && $11=="ok"' "$dir/genome.sd.pairs.tsv" | wc -l) SD pairs (ok), $(awk '!/^#/' "$dir/genome.sd.families.tsv" | wc -l) duplication families; --sd-cache $dir/genome ($OUT.sd.prefix)" >&2
 }
+# soto: Soto 2025's SD98 gene families (header entry `soto`). No BAM, so like sd a stage function plus a `case "$STAGE"` block
+# that exits before the shared --bam check. Every step's output goes to PREFIX.soto.log; a failing step stops the stage.
+stage_soto() {
+  [ -n "$FASTA" ] && [ -n "$OUT" ] && [ -n "$GFF" ] || { echo "[rustle_pipeline] soto needs --fasta, --gff ANNOT (CAT BED, GTF or GFF3) and --out" >&2; exit 2; }
+  [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] soto: $FASTA has no .fai (samtools faidx $FASTA)" >&2; exit 2; }
+  [ -s "$GFF" ] || { echo "[rustle_pipeline] soto: $GFF is missing or empty" >&2; exit 2; }
+  [ -x "$BIN/soto" ] || { echo "[rustle_pipeline] soto: no $BIN/soto; build it (cargo build --release --bin soto)" >&2; exit 2; }
+  local P=$OUT.soto sedef=${RUSTLE_SEDEF_BED:-$FASTA.sedef.bed} cn=()
+  local ch=(--x-chrom "${RUSTLE_SOTO_X:-chrX}" --skip-chroms "${RUSTLE_SOTO_SKIP-chrY,chrM}")
+  : > "$P.log"
+  soto_step() { echo "[soto] $*" >> "$P.log"; "$BIN/soto" "$@" >> "$P.log" 2>&1 || { echo "[rustle_pipeline] soto: step '$1' failed; see $P.log" >&2; exit 1; }; }
+  if [ -n "${RUSTLE_SOTO_SD98_BED:-}" ]; then
+    [ -s "$RUSTLE_SOTO_SD98_BED" ] || { echo "[rustle_pipeline] soto: RUSTLE_SOTO_SD98_BED=$RUSTLE_SOTO_SD98_BED is missing or empty" >&2; exit 2; }
+    cp "$RUSTLE_SOTO_SD98_BED" "$P.sd98.bed"
+  elif [ -s "$sedef" ]; then
+    "$BIN/soto" regions --sedef "$sedef" --identity-col "${RUSTLE_SOTO_IDENTITY_COL:-21}" > "$P.sd98.bed.tmp.$$" 2>> "$P.log" && mv "$P.sd98.bed.tmp.$$" "$P.sd98.bed" \
+      || { echo "[rustle_pipeline] soto: regions from $sedef failed; see $P.log" >&2; exit 1; }
+  else
+    echo "[rustle_pipeline] soto needs SD98 regions: RUSTLE_SOTO_SD98_BED, or a SEDEF table (RUSTLE_SEDEF_BED or $FASTA.sedef.bed)" >&2; exit 2
+  fi
+  [ -s "$P.sd98.bed" ] || { echo "[rustle_pipeline] soto: no SD98 region (no SD at >= 0.98 identity)" >&2; exit 1; }
+  local g=(--annot "$GFF" --sd98-bed "$P.sd98.bed" "${ch[@]}")
+  case "${RUSTLE_SOTO_GENESETS:-curate}" in
+    curate) soto_step curate "${g[@]}" --full-source sd98 --out-eligible "$P.eligible.tsv" --out-full "$P.full.tsv" --out-dropped "$P.dropped.tsv";;
+    s1c) soto_step genesets --out-eligible "$P.eligible.tsv" --out-full "$P.full.tsv";;
+    *) echo "[rustle_pipeline] soto: RUSTLE_SOTO_GENESETS=$RUSTLE_SOTO_GENESETS: curate or s1c" >&2; exit 2;;
+  esac
+  echo "[rustle_pipeline] $(date +%H:%M:%S) soto: $(($(wc -l < "$P.eligible.tsv") - 1)) eligible SD98 genes; exon map-back" >&2
+  soto_step edges "${g[@]}" --genome "$FASTA" --threads "$THREADS" --work "$P.edges.d" --out-shared "$P.edges.tsv"
+  if [ -n "${RUSTLE_SOTO_FAMCN:-}" ]; then
+    cn=(--famcn "$RUSTLE_SOTO_FAMCN" ${RUSTLE_SOTO_FAMCN_COL:+--famcn-col "$RUSTLE_SOTO_FAMCN_COL"})
+  elif [ -n "${RUSTLE_SOTO_WSSD_DIR:-}" ]; then
+    soto_step famcn "${g[@]}" --wssd-dir "$RUSTLE_SOTO_WSSD_DIR" --bigbedtobed "${RUSTLE_SOTO_BIGBEDTOBED:-bigBedToBed}" --jobs "$THREADS" \
+      --matrix "$P.famcn.matrix" --out "$P.famcn.tsv"
+    cn=(--famcn "$P.famcn.tsv")
+  else
+    cn=(--no-cn-gate)
+  fi
+  soto_step cluster --shared "$P.edges.tsv" --geneset "$P.eligible.tsv" --full-geneset "$P.full.tsv" "${cn[@]}" --out "$P.families.tsv" --out-cover "$P.cover.tsv"
+  if [ -n "${RUSTLE_SOTO_TRUTH:-}" ]; then
+    "$BIN/soto" score --predicted "$P.families.tsv" --truth "$RUSTLE_SOTO_TRUTH" > "$P.score.txt" 2>> "$P.log" || { echo "[rustle_pipeline] soto: score failed; see $P.log" >&2; exit 1; }
+    sed 's/^/[rustle_pipeline] soto: /' "$P.score.txt" >&2
+  fi
+  echo "[rustle_pipeline] $(date +%H:%M:%S) soto: $(awk -F'\t' 'NR > 1 && $3 != "" {print $3}' "$P.families.tsv" | sort -u | wc -l) families ($([ "${cn[0]}" = --no-cn-gate ] && echo "sequence only" || echo "famCN gate")) -> $P.families.tsv" >&2
+}
 case "$STAGE" in
   sd) stage_sd; exit 0;;
+  soto) stage_soto; exit 0;;
 esac
 if [ "$STAGE" = index ]; then
   [ -n "$FASTA" ] && [ -n "$OUT" ] || { echo "index needs --fasta and --out" >&2; exit 2; }
