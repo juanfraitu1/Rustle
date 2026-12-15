@@ -234,6 +234,10 @@ enum Cmd {
         /// to v3: a long gap between anchors is aligned, not counted as mismatches.
         #[arg(long)]
         v3_refine: bool,
+        /// Seed: a sketch hash in more windows than this pairs nothing (default 200: a duplication with more than ~100
+        /// near-identical copies is not seeded). Changes the version key.
+        #[arg(long)]
+        max_postings: Option<usize>,
     },
     /// Tag multi-exon transcripts whose longest ORF stops early: `orf_len` and `ptc` on every transcript line (register
     /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it.
@@ -536,8 +540,11 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine } => {
+        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine, max_postings } => {
             let mut p = rustle::sedef::scan::ScanParams::default();
+            if let Some(m) = max_postings {
+                p.max_postings = m;
+            }
             if v3_refine {
                 (p.long_joins, p.genome_groups) = (false, false);
             }
