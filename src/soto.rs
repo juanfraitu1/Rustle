@@ -59,9 +59,10 @@ enum Cmd {
         sedef: String,
         #[arg(long, default_value_t = 0.98)]
         min_identity: f64,
-        /// 1-based identity column (21 = SEDEF's fracMatch; 24 on the UCSC sedefSegDups track)
-        #[arg(long, default_value_t = 21)]
-        identity_col: usize,
+        /// 1-based identity column (24 on the UCSC sedefSegDups track); default: SEDEF's fracMatch, column 21 in the
+        /// published layout, 22 in upstream SEDEF's own (an align_length column 14), told from the first row
+        #[arg(long)]
+        identity_col: Option<usize>,
     },
     /// SD98 gene set (>= 1 exon fully inside a region) + the explicit curation rule -> eligible + full genesets
     Curate {
@@ -235,8 +236,9 @@ struct GenomeArgs {
     sedef: Option<String>,
     #[arg(long, default_value_t = 0.98)]
     min_identity: f64,
-    #[arg(long, default_value_t = 21)]
-    identity_col: usize,
+    /// default: SEDEF's fracMatch, column 21 or 22 told from the first row (see `regions`)
+    #[arg(long)]
+    identity_col: Option<usize>,
     /// the X chromosome: kept out of the gene set (a curation partner only), its exons never map back
     #[arg(long, default_value = "chrX")]
     x_chrom: String,
@@ -414,12 +416,23 @@ fn load_regions_bed(path: &str) -> Result<Regions> {
     Ok(per.into_iter().map(|(c, v)| (c, merge(v))).collect())
 }
 
-/// SEDEF rows with identity >= min_identity (1-based column `col`): both sides, merged per chromosome.
-fn sd98_regions_from_sedef(path: &str, min_identity: f64, col: usize) -> Result<Regions> {
+/// SEDEF rows with identity >= min_identity (1-based column `col`): both sides, merged per chromosome. Without `col`,
+/// fracMatch: column 21 when the first data row's field 21 is a fraction (published layout, CHM13 / gorilla tables),
+/// else 22 (upstream SEDEF's own layout, tools/sedef/run_sedef.sh), as annot_utils sd-core and tools/sdcore.py decide.
+fn sd98_regions_from_sedef(path: &str, min_identity: f64, col: Option<usize>) -> Result<Regions> {
     let mut per: HashMap<String, Vec<Iv>> = HashMap::new();
+    let mut col = col;
     for l in open_text(path)?.lines() {
         let l = l?;
         let f: Vec<&str> = l.trim_end_matches(['\r', '\n']).split('\t').collect();
+        if l.starts_with('#') || (f.len() < 22 && col.is_none()) {
+            continue;
+        }
+        let col = *col.get_or_insert_with(|| {
+            let c = if f[20].contains('.') { 21 } else { 22 };
+            eprintln!("[regions] identity = column {c} of {path}");
+            c
+        });
         if f.len() < col.max(6) {
             continue;
         }

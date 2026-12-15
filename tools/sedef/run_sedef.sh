@@ -54,5 +54,5 @@ fi
 grep -v '^#' "$O/final.bed" > "$O/genome.sedef.bed.tmp.$$" && mv "$O/genome.sedef.bed.tmp.$$" "$O/genome.sedef.bed"
 # not installed as FASTA.sedef.bed here: the driver reads that sidecar by default (SD damping in families, ...), so
 # installing it changes every later run on this genome
-echo "$(wc -l < "$O/genome.sedef.bed") SD rows -> $O/genome.sedef.bed (identity column 21); to make it the genome's default:"
+echo "$(wc -l < "$O/genome.sedef.bed") SD rows -> $O/genome.sedef.bed (upstream SEDEF layout: fracMatch column 22, CIGAR 34; the readers in this repo detect it); to make it the genome's default:"
 echo "  ln -s $O/genome.sedef.bed $FA.sedef.bed   (or pass RUSTLE_SEDEF_BED=$O/genome.sedef.bed per run)"

@@ -57,7 +57,8 @@
 #             bench/soto/soto_replication.py, byte-identical products): SD98 regions -> SD98 genes + the curation rule ->
 #             exon map-back (minimap2) -> per-pair famCN MAD families. Needs --fasta (with .fai), --gff ANNOT (CAT BED, GTF or
 #             GFF3) and --out. Regions: RUSTLE_SOTO_SD98_BED (merged BED), else the genome's SEDEF table (RUSTLE_SEDEF_BED or
-#             FASTA.sedef.bed; identity >= 0.98 in column RUSTLE_SOTO_IDENTITY_COL, default 21). Genes: RUSTLE_SOTO_GENESETS=
+#             FASTA.sedef.bed; identity >= 0.98 in column RUSTLE_SOTO_IDENTITY_COL, default fracMatch: 21, or 22 in upstream
+#             SEDEF's layout (tools/sedef/run_sedef.sh), told from the first row). Genes: RUSTLE_SOTO_GENESETS=
 #             curate (default: every SD98 gene, eligible = coding / unprocessed minus the curation rule) or s1c (Soto's Table
 #             S1C, human CHM13 v1.0 only). famCN: RUSTLE_SOTO_FAMCN (a table; RUSTLE_SOTO_FAMCN_COL picks the column) or
 #             RUSTLE_SOTO_WSSD_DIR (WSSD bigBeds, read with RUSTLE_SOTO_BIGBEDTOBED, default bigBedToBed; values cached in
@@ -859,7 +860,7 @@ stage_soto() {
     [ -s "$RUSTLE_SOTO_SD98_BED" ] || { echo "[rustle_pipeline] soto: RUSTLE_SOTO_SD98_BED=$RUSTLE_SOTO_SD98_BED is missing or empty" >&2; exit 2; }
     cp "$RUSTLE_SOTO_SD98_BED" "$P.sd98.bed"
   elif [ -s "$sedef" ]; then
-    "$BIN/soto" regions --sedef "$sedef" --identity-col "${RUSTLE_SOTO_IDENTITY_COL:-21}" > "$P.sd98.bed.tmp.$$" 2>> "$P.log" && mv "$P.sd98.bed.tmp.$$" "$P.sd98.bed" \
+    "$BIN/soto" regions --sedef "$sedef" ${RUSTLE_SOTO_IDENTITY_COL:+--identity-col "$RUSTLE_SOTO_IDENTITY_COL"} > "$P.sd98.bed.tmp.$$" 2>> "$P.log" && mv "$P.sd98.bed.tmp.$$" "$P.sd98.bed" \
       || { echo "[rustle_pipeline] soto: regions from $sedef failed; see $P.log" >&2; exit 1; }
   else
     echo "[rustle_pipeline] soto needs SD98 regions: RUSTLE_SOTO_SD98_BED, or a SEDEF table (RUSTLE_SEDEF_BED or $FASTA.sedef.bed)" >&2; exit 2

@@ -3076,8 +3076,14 @@ cached in `PREFIX.soto.famcn.matrix`), C 2 min with that cache, 32 threads.
 (upstream SEDEF at a pinned commit + `tools/sedef/sedef_sh.patch`, the align-bucket retry with the > 5 Mb guard; writes
 `OUTDIR/genome.sedef.bed`, NOT the `GENOME.fa.sedef.bed` sidecar: the driver reads that by default, so linking it there
 changes every later run on the genome; set `SEDEF_SRC` to a clone made on a login node). Not `utilities sd-scan` (failed V1 / V1b, recall
-about 0.40 against SEDEF). Smoke test on yeast (SCE): SEDEF 43 s, 1,635 SD rows; stage `soto` with the SCE GTF
-(`RUSTLE_SOTO_X=none RUSTLE_SOTO_SKIP=Mito`): 221 SD98 regions, 553 SD98 genes, 739 edges, 74 families (sequence only).
+about 0.40 against SEDEF). Upstream SEDEF at this commit writes its own layout (align_length in column 14, so fracMatch
+is column 22 and the CIGAR 34, no filter_score); the published tables (CHM13, `sedef_dl/gorilla`) have fracMatch in 21.
+`soto regions`, `annot_utils sd-core` and `tools/sdcore.py` tell the two apart from the first row. Full-size check
+(gorilla KB3781, 72 cores, 1 h 26 min, 5 align buckets OOM-killed and retried by the runner): 252,784 SD rows, every one
+at the coordinates of a row of the published `sedef_dl/gorilla/final.bed` (253,029 rows); SD98 regions 1,591 / 194.2 Mb
+against 1,583 / 196.3 Mb; stage `soto` gives the same 301 families from either table. Yeast (SCE): SEDEF 43 s, 1,635
+SD rows; stage `soto` with the SCE GTF (`RUSTLE_SOTO_X=none RUSTLE_SOTO_SKIP=Mito`): 84 SD98 regions, 233 SD98 genes,
+489 edges, 29 families (sequence only).
 Gorilla (KB3781 genome, RefSeq GFF3, SEDEF `sedef_dl/gorilla/final.bed`, `RUSTLE_SOTO_X=NC_073247.2
 RUSTLE_SOTO_SKIP=NC_073248.2,NC_011120.1`; workspace `soto_rust/ggo/`, 2 min on 32 threads): 1,583 SD98 regions (165.8 Mb),
 3,457 SD98 genes, 1,687 eligible, 10,906 edges, 301 families sequence only; the largest joins 236 genes (ARHGEF7, FOXD4L1,
