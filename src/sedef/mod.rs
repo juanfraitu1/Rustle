@@ -46,8 +46,9 @@
 //!   pipeline's SEDEF BED readers parse (`bench/sedef/bed_compat.py`). Held-out CHM13 v2.0 chr1/9/15/16 against native
 //!   SEDEF: recall 0.8073, precision 0.9787 (v3 0.8011 / 0.9804); dev gorilla 0.7968 / 0.9341; whole CHM13 0.654 / 0.962,
 //!   whole gorilla 0.674 / 0.959. Not a substitute for SEDEF in SD damping (283 vs 10,169 SD-linked edges on a CHM13
-//!   family run, `bench/sedef/damp_links.py`): duplications with more than ~100 near-identical copies seed nothing under
-//!   `max_postings` 200. `--v3-refine` restores
+//!   family run, 40 small families lost): long SDs come out as several pieces, none holding the locus (merging collinear
+//!   pieces restores 19 of the 40); separately, duplications with more than ~100 near-identical copies seed nothing
+//!   under `max_postings` 200. `--v3-refine` restores
 //!   v3's joins and per-block filter (a long gap between anchors is still aligned, not counted as mismatches).
 
 pub mod anchors;
