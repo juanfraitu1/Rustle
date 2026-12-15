@@ -3078,6 +3078,11 @@ cached in `PREFIX.soto.famcn.matrix`), C 2 min with that cache, 32 threads.
 changes every later run on the genome; set `SEDEF_SRC` to a clone made on a login node). Not `utilities sd-scan` (failed V1 / V1b, recall
 about 0.40 against SEDEF). Smoke test on yeast (SCE): SEDEF 43 s, 1,635 SD rows; stage `soto` with the SCE GTF
 (`RUSTLE_SOTO_X=none RUSTLE_SOTO_SKIP=Mito`): 221 SD98 regions, 553 SD98 genes, 739 edges, 74 families (sequence only).
-Without WSSD tracks for a species the famCN gate is off (`--no-cn-gate`): Soto's copy-number split then needs a famCN table
+Gorilla (KB3781 genome, RefSeq GFF3, SEDEF `sedef_dl/gorilla/final.bed`, `RUSTLE_SOTO_X=NC_073247.2
+RUSTLE_SOTO_SKIP=NC_073248.2,NC_011120.1`; workspace `soto_rust/ggo/`, 2 min on 32 threads): 1,583 SD98 regions (165.8 Mb),
+3,457 SD98 genes, 1,687 eligible, 10,906 edges, 301 families sequence only; the largest joins 236 genes (ARHGEF7, FOXD4L1,
+KANK1, ...), the over-merge the human sequence-only rung shows (ARI 0.73). RefSeq names pseudogenes `pseudogene`, which
+Soto's eligibility grep (`protein_coding|unprocessed_pseudogene`, GENCODE terms) does not match: on RefSeq only coding genes
+are eligible. Without WSSD tracks for a species the famCN gate is off (`--no-cn-gate`): Soto's copy-number split then needs a famCN table
 (`RUSTLE_SOTO_FAMCN`). Name the X chromosome (`RUSTLE_SOTO_X`) and the skipped ones (`RUSTLE_SOTO_SKIP`) on RefSeq-named
 genomes, whose chromosomes are not called chrX / chrY / chrM.
