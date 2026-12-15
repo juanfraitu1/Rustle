@@ -205,7 +205,7 @@ enum Cmd {
     /// OUT.sd.bed (scan v4) holds the ok pairs (>= 90%) in SEDEF's final.bed format (34 columns, CIGAR in column 33); the
     /// pipeline's SEDEF BED readers parse it (tools/sdcore.py, bench/denovo_eval/sdfit.py, --sd-damp-bed), but it is NOT
     /// a substitute for SEDEF's BED in SD damping: on a CHM13 family run it links 283 edges where SEDEF links 10,169, and
-    /// 40 small families (2-3 copies, e.g. PAR, 1q21) are lost (151 with no damping at all); mostly because a long SD
+    /// 40 small families (2-3 copies, e.g. PAR, 1q21) are lost (5 with no damping at all); mostly because a long SD
     /// comes out as several pieces, none holding the locus (SDSCAN4).
     ///
     /// Gates: scan v1 failed V1/V1b (recall about 0.40 against SEDEF) and V2 (duplicons, held-out family score 0.5153
