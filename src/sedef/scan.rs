@@ -86,7 +86,8 @@ impl Default for ScanParams {
             merge_rows: true,
             sketch: 256,
             min_kmers: 32,
-            max_postings: 200,
+            // scan v5: 1000 (was 200), so duplications with up to ~500 near-identical copies seed (SDSCAN5)
+            max_postings: 1000,
             max_postings_upper: 0,
             min_shared: 40,
             chain_gap: 2,

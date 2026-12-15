@@ -202,19 +202,17 @@ enum Cmd {
     /// OUT.sd.{candidates,blocks,pairs,segments,families,duplicons,params}.tsv + OUT.sd.anchors.bin, with the sandbox
     /// CLI's default parameters. `--version-key` prints the line the driver's `sd` stage keys its cache on, and exits.
     ///
-    /// OUT.sd.bed (scan v4) holds the ok pairs (>= 90%) in SEDEF's final.bed format (34 columns, CIGAR in column 33); the
-    /// pipeline's SEDEF BED readers parse it (tools/sdcore.py, bench/denovo_eval/sdfit.py, --sd-damp-bed), but it is NOT
-    /// a substitute for SEDEF's BED in SD damping: on a CHM13 family run it links 283 edges where SEDEF links 10,169, and
-    /// 40 small families (2-3 copies, e.g. PAR, 1q21) are lost (5 with no damping at all); mostly because a long SD
-    /// comes out as several pieces, none holding the locus (SDSCAN4).
+    /// OUT.sd.bed holds the ok pairs (>= 90%) in SEDEF's final.bed format (34 columns, CIGAR in column 33), parsed by
+    /// the pipeline's SEDEF BED readers (tools/sdcore.py, bench/denovo_eval/sdfit.py, --sd-damp-bed). Scan v5 writes one
+    /// row per collinear run of a duplication's pieces (the stretches between aligned), seeds sketch values in up to
+    /// 1000 windows, and keeps a tandem array's 8 largest pairs per block; see SDSCAN5 for its held-out results in SD
+    /// damping. Scan v4's BED was not a damping substitute (CHM13 family run: 283 vs SEDEF's 10,169 SD-linked edges).
     ///
     /// Gates: scan v1 failed V1/V1b (recall about 0.40 against SEDEF) and V2 (duplicons, held-out family score 0.5153
     /// against DupMasker; docs/archive/2026-11/LEDGER_FAMILIES.md:4038, register 1278-1280). Scan v4 (SDSCAN4,
     /// 2026-12-15) against SEDEF (pairs >= 90%, >= 1 kb): held-out CHM13 v2.0 chr1/9/15/16 recall 0.807, precision 0.979;
-    /// whole CHM13 0.654 / 0.962, whole gorilla 0.674 / 0.959. Duplications with more than ~100 near-identical copies
-    /// (acrocentric arms, chrY) are not seeded (`--max-postings`). Cost with 8 threads and --pairs-only: CHM13
-    /// 17 min and 23 GB peak, gorilla 31 min and 26 GB; decompose (duplicons, still unvalidated) adds ~1.4x the refine
-    /// time.
+    /// whole CHM13 0.654 / 0.962, whole gorilla 0.674 / 0.959. Scan v5 on whole gorilla (dev): 0.746 / 0.925, 63 min and
+    /// 37 GB with 8 threads and --pairs-only. Decompose (duplicons, still unvalidated) adds ~1.4x the refine time.
     SdScan {
         /// Genome FASTA (plain, gzip or bgzip); sequences are named by the first word of their header.
         #[arg(long, required_unless_present = "version_key")]
@@ -240,8 +238,8 @@ enum Cmd {
         /// to v3: a long gap between anchors is aligned, not counted as mismatches.
         #[arg(long)]
         v3_refine: bool,
-        /// Seed: a sketch hash in more windows than this pairs nothing (default 200: a duplication with more than ~100
-        /// near-identical copies is not seeded). Changes the version key.
+        /// Seed: a sketch hash in more windows than this pairs nothing (default 1000, scan v5; v4: 200, which left
+        /// duplications with more than ~100 near-identical copies unseeded). Changes the version key.
         #[arg(long)]
         max_postings: Option<usize>,
         /// Seed: a hash past --max-postings still pairs its unmasked occurrences when they are at most this many
