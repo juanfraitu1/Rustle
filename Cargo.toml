@@ -141,3 +141,7 @@ path = "src/bam_tables.rs"
 [[bin]] # Rust versions of the benchmarks' C helpers kscan, swscore, kmerhit (register 2361)
 name = "seqtools"
 path = "src/seqtools.rs"
+
+[[bin]] # Rust version of tools/minilift.py (Liftoff core, 2026-12-15)
+name = "minilift"
+path = "src/minilift.rs"
