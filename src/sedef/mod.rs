@@ -1,8 +1,8 @@
 //! **STATUS:** OTHER-BINARY — `utilities sd-scan` and the driver's `sd` stage; opt-in input of
 //! `mcl_families --emit-hierarchy --sd-cache`. Scan v1 failed as the SD source (V1 FAIL), the SD98 source (V1b FAIL) and
 //! the duplicon source (V2 FAIL): see `docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md)`.
-//! Scan v4 passes SDSCAN2's held-out bar against SEDEF (below) but does not reproduce SEDEF's SD damping; adopting
-//! `PREFIX.sd.bed` as a genome's SEDEF BED is the user's decision.
+//! Scan v5 (SDSCAN5) keeps v4's held-out pass against SEDEF and damps close to SEDEF's BED, at 4.3x v4's whole-genome
+//! time; adopting `PREFIX.sd.bed` as a genome's SEDEF BED is the user's decision.
 //!
 //! Segmental duplications (SDs) of a genome with sedef-rs, a pure-Rust re-implementation of the SEDEF/BISER cascade
 //! (seed -> chain -> refine -> decompose), vendored on 2026-10-13 from the user's sandbox
@@ -50,6 +50,13 @@
 //!   pieces restores 19 of the 40); separately, duplications with more than ~100 near-identical copies seed nothing
 //!   under `max_postings` 200. `--v3-refine` restores
 //!   v3's joins and per-block filter (a long gap between anchors is still aligned, not counted as mismatches).
+//! - scan v5 (2026-12-15, SDSCAN5; log ws/sdscan_2026-12-15/SDSCAN5.md): `PREFIX.sd.bed` has one row per collinear run
+//!   of a `genome_filter` group's pieces, the stretches between aligned (`refine::merge_rows`); seeds pair in up to
+//!   1000 windows (`max_postings`, was 200); a block whose sides overlap (a tandem array against itself) keeps its 8
+//!   largest pairs; `genome_filter` runs per (chromosomes, strand) in parallel. Held-out (CHM13 v2.0): chr1/9/15/16
+//!   0.8122 / 0.9784; SD damping on the r2008 family run 7,970 of SEDEF's 10,169 SD-linked edges, 23 families lost
+//!   (SEDEF cut to >= 90% rows: 20); whole CHM13 0.6987 / 0.9613 in 4,325 s, 31.5 GB (v4 1,008 s). Bars missed: edges
+//!   (8,135), whole-genome recall (0.80), time (2,016 s). `--max-postings 200` restores v4's seeding.
 
 pub mod anchors;
 pub mod chain;

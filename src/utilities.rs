@@ -205,14 +205,17 @@ enum Cmd {
     /// OUT.sd.bed holds the ok pairs (>= 90%) in SEDEF's final.bed format (34 columns, CIGAR in column 33), parsed by
     /// the pipeline's SEDEF BED readers (tools/sdcore.py, bench/denovo_eval/sdfit.py, --sd-damp-bed). Scan v5 writes one
     /// row per collinear run of a duplication's pieces (the stretches between aligned), seeds sketch values in up to
-    /// 1000 windows, and keeps a tandem array's 8 largest pairs per block; see SDSCAN5 for its held-out results in SD
-    /// damping. Scan v4's BED was not a damping substitute (CHM13 family run: 283 vs SEDEF's 10,169 SD-linked edges).
+    /// 1000 windows, and keeps a tandem array's 8 largest pairs per block. In SD damping (CHM13 family run, held-out)
+    /// it links 7,970 of the edges SEDEF's BED links (10,169; v4 283) and loses 23 of SEDEF's 176 families (SEDEF's BED
+    /// cut to >= 90% rows loses 20; v4 40): close to, not the same as, SEDEF's (SDSCAN5).
     ///
     /// Gates: scan v1 failed V1/V1b (recall about 0.40 against SEDEF) and V2 (duplicons, held-out family score 0.5153
     /// against DupMasker; docs/archive/2026-11/LEDGER_FAMILIES.md:4038, register 1278-1280). Scan v4 (SDSCAN4,
     /// 2026-12-15) against SEDEF (pairs >= 90%, >= 1 kb): held-out CHM13 v2.0 chr1/9/15/16 recall 0.807, precision 0.979;
-    /// whole CHM13 0.654 / 0.962, whole gorilla 0.674 / 0.959. Scan v5 on whole gorilla (dev): 0.746 / 0.925, 63 min and
-    /// 37 GB with 8 threads and --pairs-only. Decompose (duplicons, still unvalidated) adds ~1.4x the refine time.
+    /// whole CHM13 0.654 / 0.962, whole gorilla 0.674 / 0.959. Scan v5 (SDSCAN5): chr1/9/15/16 0.812 / 0.978; whole
+    /// CHM13 0.699 / 0.961 in 72 min and 31.5 GB (v4 17 min), whole gorilla 0.746 / 0.925 in 63 min, 8 threads,
+    /// --pairs-only; `--max-postings 200` gives v4's seeding and speed. Decompose (duplicons, still unvalidated) adds
+    /// ~1.4x the refine time.
     SdScan {
         /// Genome FASTA (plain, gzip or bgzip); sequences are named by the first word of their header.
         #[arg(long, required_unless_present = "version_key")]

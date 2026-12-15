@@ -23,10 +23,10 @@ the user's sandbox) — OTHER-BINARY: `utilities sd-scan` and the driver's `sd` 
 `mcl_families --emit-hierarchy --sd-cache`. Scan v1 failed as the SD source (V1 FAIL), the SD98 source (V1b FAIL) and
 the duplicon source (V2 FAIL): see `docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md)`.
 Scan v4 (2026-12-15, SDSCAN4) passes SDSCAN2's held-out bar against SEDEF on CHM13 v2.0 chr1/9/15/16 (recall 0.807,
-precision 0.979; whole genome 0.654 / 0.962) and writes `PREFIX.sd.bed` in SEDEF's final.bed format. It is NOT a
-substitute for SEDEF's BED in SD damping (283 vs 10,169 SD-linked edges on a CHM13 run, 40 small families lost):
-long SDs come out in pieces that do not hold a locus (merging pieces restores 19 of the 40), and SDs with > ~100
-near-identical copies are not seeded.
+precision 0.979) but its `PREFIX.sd.bed` was no SD damping substitute. Scan v5 (SDSCAN5: merged rows, max_postings
+1000, tandem cap) held-out: chr1/9/15/16 0.812 / 0.978 (pass); damping 7,970 of SEDEF's 10,169 SD-linked edges (bar
+8,135: fail, narrow), 23 families lost (bar 25: pass); whole CHM13 recall 0.699 (bar 0.80: fail); 72 min (bar 34 min:
+fail). Not adopted.
 
 **Top-level module, not a family module:** `guide` (src/guide.rs, 2026-11-10) — OPT-IN: guided mode, `utilities guide`
 (driver `assemble --guide ANNOT.gtf` or stage `guided` -> `PREFIX.guided.gtf`). A guide GTF applied to a finished de novo
