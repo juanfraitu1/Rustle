@@ -1184,14 +1184,64 @@ fn gap_homologous(x: &[u8], y: &[u8], k: usize, min_identity: f64) -> bool {
 /// unrelated spacers between them). A failing piece becomes `repeat` (status 3, no anchors,
 /// no BED row).
 fn genome_filter(recs: &mut [(Refined, BlockAnchors)], seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) {
-    let mg = p.max_gap as i64;
     let mut by: HashMap<(String, String, char), Vec<usize>> = HashMap::new();
     for (i, (r, _)) in recs.iter().enumerate() {
         if r.ok && !r.self_pair {
             by.entry((r.chr_a.clone(), r.chr_b.clone(), r.strand)).or_default().push(i);
         }
     }
-    let mut group: Vec<usize> = (0..recs.len()).collect();
+    // a group never spans two (chromosomes, strand) keys: the keys are grouped in parallel
+    let keys: Vec<Vec<usize>> = by.into_values().collect();
+    let diag = std::env::var("RUSTLE_SDSCAN_SLOW_BLOCK").is_ok();
+    let t = std::time::Instant::now();
+    if diag {
+        eprintln!("[sd-scan] genome_filter: {} keys, largest {} pieces", keys.len(), keys.iter().map(|k| k.len()).max().unwrap_or(0));
+    }
+    let view: &[(Refined, BlockAnchors)] = recs;
+    let groups: Vec<Vec<usize>> = keys.into_par_iter().flat_map_iter(|ids| link_pieces(view, ids, seqs, p)).collect();
+    if diag {
+        eprintln!("[sd-scan] genome_filter: linking {:.1} s, {} groups, largest {}", t.elapsed().as_secs_f64(), groups.len(), groups.iter().map(|g| g.len()).max().unwrap_or(0));
+    }
+    let t = std::time::Instant::now();
+    let mut merge: Vec<Vec<usize>> = Vec::new();
+    for g in groups {
+        let (m, a, b) = g.iter().fold((0, 0, 0), |s, &i| {
+            let u = recs[i].0.up;
+            (s.0 + u.0, s.1 + u.1, s.2 + u.2)
+        });
+        if m < p.min_uppercase || a < p.min_uppercase || b < p.min_uppercase {
+            for &i in &g {
+                let (r, ba) = &mut recs[i];
+                r.repeat = true;
+                r.bed = None;
+                ba.status = 3;
+                ba.anchors.clear();
+            }
+        } else if p.merge_rows {
+            let with_bed: Vec<usize> = g.into_iter().filter(|&i| recs[i].0.bed.is_some()).collect();
+            if with_bed.len() > 1 {
+                merge.push(with_bed);
+            }
+        }
+    }
+    let merged: Vec<Vec<(Vec<usize>, (u64, u64, u64, u64, String))>> =
+        { let view: &[(Refined, BlockAnchors)] = recs; merge.par_iter().map(|ids| merge_rows(view, ids, seqs, p)).collect() };
+    if diag {
+        eprintln!("[sd-scan] genome_filter: merging {:.1} s over {} groups", t.elapsed().as_secs_f64(), merge.len());
+    }
+    for (members, row) in merged.into_iter().flatten() {
+        for &i in &members {
+            recs[i].0.bed = None;
+        }
+        recs[members[0]].0.bed = Some(row);
+    }
+}
+
+/// The pieces of one (chromosomes, strand) key linked into duplications (union-find): see `genome_filter`.
+fn link_pieces(recs: &[(Refined, BlockAnchors)], mut ids: Vec<usize>, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) -> Vec<Vec<usize>> {
+    let mg = p.max_gap as i64;
+    ids.sort_by_key(|&i| (recs[i].0.ra0, recs[i].0.rb0));
+    let mut group: Vec<usize> = (0..ids.len()).collect();
     fn root(g: &mut [usize], mut x: usize) -> usize {
         while g[x] != x {
             g[x] = g[g[x]];
@@ -1199,79 +1249,47 @@ fn genome_filter(recs: &mut [(Refined, BlockAnchors)], seqs: &HashMap<String, Ve
         }
         x
     }
-    for ids in by.values_mut() {
-        ids.sort_by_key(|&i| (recs[i].0.ra0, recs[i].0.rb0));
-        for (n, &i) in ids.iter().enumerate() {
-            let x = &recs[i].0;
-            for &j in &ids[n + 1..] {
-                let y = &recs[j].0;
-                let ga = y.ra0 as i64 - x.ra1 as i64;
-                if ga > GROUP_MAX_GAP {
-                    break; // later pieces start even further on A
-                }
-                if y.ra0 == x.ra0 {
+    for n in 0..ids.len() {
+        let x = &recs[ids[n]].0;
+        for m in n + 1..ids.len() {
+            let y = &recs[ids[m]].0;
+            let ga = y.ra0 as i64 - x.ra1 as i64;
+            if ga > GROUP_MAX_GAP {
+                break; // later pieces start even further on A
+            }
+            if y.ra0 == x.ra0 {
+                continue;
+            }
+            let gb = if x.strand == '-' { x.rb0 as i64 - y.rb1 as i64 } else { y.rb0 as i64 - x.rb1 as i64 };
+            if !(ga >= -mg && gb >= -mg && gb <= GROUP_MAX_GAP && (ga.min(gb) <= mg || (ga - gb).abs() <= GROUP_MAX_INDEL)) {
+                continue;
+            }
+            let (rn, rm) = (root(&mut group, n), root(&mut group, m));
+            if rn == rm {
+                continue;
+            }
+            if ga.min(gb) > mg {
+                let (Some(sa), Some(sb)) = (get_seq(seqs, &x.chr_a), get_seq(seqs, &x.chr_b)) else { continue };
+                let cut = |s: &[u8], lo: u64, hi: u64| s[(lo as usize).min(s.len())..(hi as usize).min(s.len())].to_vec();
+                let gap_b = if x.strand == '-' { revcomp(&cut(sb, y.rb1, x.rb0)) } else { cut(sb, x.rb1, y.rb0) };
+                if !gap_homologous(&cut(sa, x.ra1, y.ra0), &gap_b, p.k, p.min_identity) {
                     continue;
                 }
-                let gb = if x.strand == '-' { x.rb0 as i64 - y.rb1 as i64 } else { y.rb0 as i64 - x.rb1 as i64 };
-                if !(ga >= -mg && gb >= -mg && gb <= GROUP_MAX_GAP && (ga.min(gb) <= mg || (ga - gb).abs() <= GROUP_MAX_INDEL)) {
-                    continue;
-                }
-                let (ri, rj) = (root(&mut group, i), root(&mut group, j));
-                if ri == rj {
-                    continue;
-                }
-                if ga.min(gb) > mg {
-                    let (Some(sa), Some(sb)) = (get_seq(seqs, &x.chr_a), get_seq(seqs, &x.chr_b)) else { continue };
-                    let cut = |s: &[u8], lo: u64, hi: u64| s[(lo as usize).min(s.len())..(hi as usize).min(s.len())].to_vec();
-                    let gap_b = if x.strand == '-' { revcomp(&cut(sb, y.rb1, x.rb0)) } else { cut(sb, x.rb1, y.rb0) };
-                    if !gap_homologous(&cut(sa, x.ra1, y.ra0), &gap_b, p.k, p.min_identity) {
-                        continue;
-                    }
-                }
-                group[ri] = rj;
             }
+            group[rn] = rm;
         }
     }
-    let mut sums: HashMap<usize, (u64, u64, u64)> = HashMap::new();
-    for ids in by.values() {
-        for &i in ids {
-            let (m, a, b) = recs[i].0.up;
-            let e = sums.entry(root(&mut group, i)).or_default();
-            *e = (e.0 + m, e.1 + a, e.2 + b);
-        }
+    let mut out: HashMap<usize, Vec<usize>> = HashMap::new();
+    for n in 0..ids.len() {
+        out.entry(root(&mut group, n)).or_default().push(ids[n]);
     }
-    for ids in by.values() {
-        for &i in ids {
-            let (m, a, b) = sums[&root(&mut group, i)];
-            if m < p.min_uppercase || a < p.min_uppercase || b < p.min_uppercase {
-                let (r, ba) = &mut recs[i];
-                r.repeat = true;
-                r.bed = None;
-                ba.status = 3;
-                ba.anchors.clear();
-            }
-        }
-    }
-    if p.merge_rows {
-        let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
-        for ids in by.values() {
-            for &i in ids {
-                if recs[i].0.bed.is_some() {
-                    groups.entry(root(&mut group, i)).or_default().push(i);
-                }
-            }
-        }
-        let groups: Vec<Vec<usize>> = groups.into_values().filter(|v| v.len() > 1).collect();
-        let merged: Vec<Vec<(Vec<usize>, (u64, u64, u64, u64, String))>> =
-            groups.par_iter().map(|ids| merge_rows(recs, ids, seqs, p)).collect();
-        for (members, row) in merged.into_iter().flatten() {
-            for &i in &members {
-                recs[i].0.bed = None;
-            }
-            recs[members[0]].0.bed = Some(row);
-        }
-    }
+    out.into_values().collect()
 }
+
+/// Candidates `merge_rows` tries for one extension of a run.
+const MERGE_TRIES: usize = 8;
+/// The largest banded alignment (cells) `merge_rows` makes of the stretch between two pieces.
+const MERGE_MAX_CELLS: u64 = 20_000_000;
 
 /// The ops of a SEDEF BED row's CIGAR (column 33).
 fn cigar_ops(cols: &str) -> Vec<u8> {
@@ -1324,13 +1342,19 @@ fn merge_rows(
         let (a_start, mut ea, s_start, mut es, first) = order[start];
         let mut ops = cigar_ops(&recs[first].0.bed.as_ref().unwrap().4);
         let mut members = vec![first];
+        let mut tries = 0;
         for n in start + 1..order.len() {
             let (a0, a1, s0, s1, i) = order[n];
-            if used[n] || a1 <= ea || s1 <= es || a0 < a_start || s0 < s_start {
+            if a0 as i64 - ea as i64 > GROUP_MAX_GAP {
+                break; // sorted by A start: the rest start further still
+            }
+            if used[n] || a1 <= ea || s1 <= es || a0 < a_start || s0 < s_start || s0 as i64 - es as i64 > GROUP_MAX_GAP {
                 continue;
             }
-            if a0 as i64 - ea as i64 > GROUP_MAX_GAP || s0 as i64 - es as i64 > GROUP_MAX_GAP {
-                continue;
+            // a tandem array's group holds hundreds of consistent pieces: a run tries a few per extension
+            tries += 1;
+            if tries > MERGE_TRIES {
+                break;
             }
             // trim the piece's start until it is past the run's end on both sides
             let q = cigar_ops(&recs[i].0.bed.as_ref().unwrap().4);
@@ -1347,10 +1371,22 @@ fn merge_rows(
             let (short, diff) = (gx.len().min(gy.len()), gx.len().abs_diff(gy.len()));
             let gap = if (gx.len() as u64) * (gy.len() as u64) <= p.max_gap * p.max_gap {
                 align_ops(gx, &gy, diff + 16, usize::MAX)
+            } else if short as u64 > p.max_gap && !gap_homologous(gx, &gy, p.k, p.min_identity) {
+                None // the k-mer test first: unrelated stretches never reach the banded alignment
             } else {
-                align_ops(gx, &gy, 16, diff + (LONG_GAP_MAX_ERROR * short as f64) as usize + 16)
+                let t_max = diff + (LONG_GAP_MAX_ERROR * short as f64) as usize + 16;
+                if gx.len().max(gy.len()) as u64 * (2 * t_max as u64 + 1) <= MERGE_MAX_CELLS {
+                    align_ops(gx, &gy, 16, t_max)
+                } else {
+                    // a long indel's band is too wide: the shorter stretch (homologous, tested above, when longer than
+                    // max_gap) paired base to base, the excess one indel (gap_ops' fallback; the counts are the bases')
+                    let mut o = vec![OP_DIAG; short];
+                    o.resize(short + diff, if gx.len() > gy.len() { OP_A } else { OP_B });
+                    Some(o)
+                }
             };
             let Some(gap) = gap else { continue };
+            tries = 0;
             used[n] = true;
             ops.extend_from_slice(&gap);
             ops.extend_from_slice(&q[t..]);
