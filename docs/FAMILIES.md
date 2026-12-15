@@ -3092,3 +3092,21 @@ Soto's eligibility grep (`protein_coding|unprocessed_pseudogene`, GENCODE terms)
 are eligible. Without WSSD tracks for a species the famCN gate is off (`--no-cn-gate`): Soto's copy-number split then needs a famCN table
 (`RUSTLE_SOTO_FAMCN`). Name the X chromosome (`RUSTLE_SOTO_X`) and the skipped ones (`RUSTLE_SOTO_SKIP`) on RefSeq-named
 genomes, whose chromosomes are not called chrX / chrY / chrM.
+
+### Why `utilities sd-scan` misses SEDEF's SDs (diagnosis 2026-12-16, gorilla, no fix yet)
+
+`bench/sedef/stage_recall.py` measures, pair by pair, the share of SEDEF's SD bases (`sedef_dl/gorilla/final.bed`,
+>= 1 kb) that each sd-scan stage still links to the partner copy. Default sd-scan (scan v3), identity >= 0.90 / >= 0.98:
+candidates 0.711 / 0.854, blocks 0.673 / 0.838, pairs 0.635 / 0.796, ok pairs 0.580 / 0.761, segments 0.536 / 0.741.
+The first stage loses most. Two seeding rules cause it:
+- `min_shared` 40 of a 256-value sketch sits near identity 0.92 at k = 16 (expected shared ~ 256 c/(2-c), c = id^16):
+  candidate recall 0.58 for identity 0.90-0.95, 0.85-0.87 above 0.98.
+- `max_postings` 200: in repeat-rich windows the bottom-256 sketch fills with repeat k-mers that the cap discards. SD98
+  candidate recall by soft-masked share: < 0.5 masked 0.974, 0.5-0.9 0.769, >= 0.9 0.550; copy number has no effect
+  (0.84-0.86 in every bin).
+
+Seeding arms (scratch build `sdscan_diag/build`, environment overrides, seed stage only; SD98 / all >= 0.90 candidate
+recall; candidates): default 0.854 / 0.711, 3.1 M; `max_postings` 2,000 0.983 / 0.909, 79 M; `min_shared` 20 0.902 /
+0.822, 6.2 M; both 0.993 / 0.961, 145 M (>= 0.9 masked 0.986, 1-5 kb 0.971). Both rules together explain the seed loss;
+the cost is 25-47 times the candidates for the chain and refine stages, whose own losses (another 0.11-0.18) are not yet
+diagnosed. sd-scan's defaults and status are unchanged.
