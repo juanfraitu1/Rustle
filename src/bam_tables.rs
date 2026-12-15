@@ -142,6 +142,9 @@ enum Cmd {
         link_share: f64,
         #[arg(long, default_value_t = 0.0)]
         max_subs: f64,
+        /// also DIR/I.tsv.indels: insertions and deletions linked to a gene's haplotypes (HAP_INDELS=1 of the script)
+        #[arg(long)]
+        indels: bool,
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
@@ -243,7 +246,7 @@ fn main() -> Result<()> {
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref()),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
-        Cmd::HapCollect { gtf, bam, contigs, dir, fam, link, link_share, max_subs, threads } => hap_collect::hap_collect(&gtf, &bam, &contigs, &dir, &fam, &hap_collect::Rules { link, link_share, max_subs }, threads),
+        Cmd::HapCollect { gtf, bam, contigs, dir, fam, link, link_share, max_subs, indels, threads } => hap_collect::hap_collect(&gtf, &bam, &contigs, &dir, &fam, &hap_collect::Rules { link, link_share, max_subs, indels }, threads),
         Cmd::EqClasses { gtf, bam, tab, out, window, ratio, threads, exclude, contigs, famwise } => {
             if famwise.is_some() && ratio.is_some() {
                 eprintln!("bam_tables eq-classes: --famwise needs the window band (no --ratio)");

@@ -18,7 +18,9 @@ HAP_MAX_SUBS=0.01 (opt-in, row 2335): reads with more substitutions than that sh
 (reads of another species in the library). With HAP_FASTA the log warns when dense blocks hold >= 0.15 of the block sites.
 HAP_INDELS=1 (opt-in, row 2407; with HAP_FASTA): insertions and deletions linked to the gene's haplotypes are added to the VCF as
 PASS rows with INFO INDEL (genes whose own block is PASS; >= 5 reads, 0.2-0.8 of >= 12 covering, 0.9 of the carriers on one
-haplotype and 0.9 of the covering non-carriers on the other). One more pass over the reads; no other product changes.
+haplotype and 0.9 of the covering non-carriers on the other), and PREFIX.hap.fa carries them inside the transcripts' exons
+(PREFIX.hap.gtf: attribute linked_indels; coordinates stay the reference's). The read pass of bam_tables hap-collect --indels
+gives them (row 2412); with the Python read pass, one more pass over the reads. Without the switch no product changes.
     hap_phase.py --selftest
 Rules: docs/PREREG_haplotype_phase_2026-12-08.md.
 report's read pass (collect) is run by the Rust binary `bam_tables hap-collect` (src/hap_collect.rs, same tables; register 2380)
@@ -255,13 +257,18 @@ def transcripts(gtf):
     return out, {g: s for g, s in meta.values()}
 
 
-def hap_seq(exon_seqs, exons, sites, h, strand):
-    """reference sequence of the exons with haplotype h's base at each phased site (pos, changed base, haplotype of the changed base)"""
+def hap_seq(exon_seqs, exons, sites, h, strand, indels=()):
+    """reference sequence of the exons with haplotype h's base at each phased site (pos, changed base, haplotype of the changed base) and, with
+    HAP_INDELS=1, its linked indels (pos, D | I, length, inserted bases, haplotype): a deletion is cut at the exon's ends, an insertion needs a base of the exon on both sides"""
     out = []
     for q, (a, b) in zip(exon_seqs, exons):
         q = list(q.upper())
         for p, base, side in sites:
             if a <= p < b and side == h: q[p - a] = base
+        for p, kind, n, ins, side in sorted(indels, reverse=True):          # from the right: the positions before stay valid
+            if side != h: continue
+            if kind == 'I' and a < p < b: q[p - a:p - a] = [ins]
+            elif kind == 'D' and max(p, a) < min(p + n, b): del q[max(p, a) - a:min(p + n, b) - a]
         out.append(''.join(q))
     q = ''.join(out)
     return q.translate(COMP)[::-1] if strand == '-' else q
@@ -320,14 +327,20 @@ def indel_row(chrom, p, kind, anchor, ins, car, cov, ps, bs, gene):
     return f"{chrom}\t{p}\t.\t{ref}\t{alt}\t.\tPASS\tGENE={gene};BS={bs};HAP;INDEL\tGT:PS:AD:HC\t{'1|0' if car[0] >= car[1] else '0|1'}:{ps}:{sum(cov) - sum(car)},{sum(car)}:{cov[0] - car[0]},{car[0]},{cov[1] - car[1]},{car[1]}\n"
 
 
-def indel_contig(ic):
-    """HAP_INDELS=1: one contig's linked indels, [(position, VCF row)], in genes whose own block is PASS"""
-    import pysam
-    (i, c), (d, fa, bam, hap, own) = ic, INDELS; F = pysam.FastaFile(fa); B = pysam.AlignmentFile(bam); span = {}; out = []
-    for l in open(f'{d}/{i}.tsv.cov'):
+def indel_spans(path, own):
+    """{gene: (first, last covered base)} of the genes in `own`, in the order of the contig's .cov table"""
+    span = {}
+    for l in open(path):
         _, x, y, g = l.split()
         if g in own: s = span.get(g, (10**12, 0)); span[g] = (min(s[0], int(x)), max(s[1], int(y)))
-    for g, (a, b) in sorted(span.items(), key=lambda x: x[1]):
+    return span
+
+
+def indel_contig(ic):
+    """HAP_INDELS=1 without the Rust table: one contig's linked indels from the reads, [(gene, position, D | I, length, inserted bases, carriers, covering)]"""
+    import pysam
+    (i, c), (d, bam, hap, own) = ic, INDELS; B = pysam.AlignmentFile(bam); out = []
+    for g, (a, b) in sorted(indel_spans(f'{d}/{i}.tsv.cov', own).items(), key=lambda x: x[1]):
         rows = []
         for r in B.fetch(c, a, b):
             if r.is_secondary or r.is_supplementary or r.mapping_quality < MAPQ or r.cigartuples is None or r.query_name not in hap[g]: continue
@@ -346,35 +359,47 @@ def indel_contig(ic):
             for h, bl, ev in rows:
                 if any(x <= p and end <= y for x, y in bl): cov[h] += 1; car[h] += (kind, p, n) in ev
             if sum(cov) < MIN_DEPTH or not LO * sum(cov) <= sum(car) <= HI * sum(cov) or not indel_linked(car, cov): continue
-            ins = collections.Counter(ev[kind, p, n] for _, _, ev in rows if (kind, p, n) in ev).most_common(1)[0][0]
-            out.append((p - 1, indel_row(c, p, kind, F.fetch(c, p - 1, p + (n if kind == 'D' else 0)).upper(), ins, car, cov, *own[g], g)))
+            out.append((g, p, kind, n, collections.Counter(ev[kind, p, n] for _, _, ev in rows if (kind, p, n) in ev).most_common(1)[0][0], car, cov))
     return out
 
 
+def indel_table(d, i, own):
+    """the same rows from DIR/I.tsv.indels of `bam_tables hap-collect --indels` (register 2412), genes in the order of indel_contig"""
+    per = collections.defaultdict(list)
+    for l in open(f'{d}/{i}.tsv.indels'):
+        g, _, p, kind, n, ins, c0, c1, v0, v1 = l.rstrip('\n').split('\t')
+        if g in own: per[g].append((g, int(p), kind, int(n), '' if ins == '.' else ins, [int(c0), int(c1)], [int(v0), int(v1)]))
+    return [r for g, _ in sorted(indel_spans(f'{d}/{i}.tsv.cov', own).items(), key=lambda x: x[1]) for r in per[g]]
+
+
 def add_indels(vcf, reads_gz, fa, bam, chroms, d, mp):
-    """HAP_INDELS=1 (opt-in, row 2407): linked indels merged into the VCF just written; returns their number. The substitution rows are untouched"""
-    import gzip
-    head = []; body = []; own = {}; ci = {c: i for i, c in enumerate(chroms)}
+    """HAP_INDELS=1 (opt-in, rows 2407 / 2412): linked indels merged into the VCF just written, in genes whose own block is PASS. The substitution rows
+    are untouched. Returns (rows written, {gene: [(position, D | I, length, inserted bases, haplotype)]})"""
+    import gzip, pysam
+    head = []; body = []; own = {}; ci = {c: i for i, c in enumerate(chroms)}; F = pysam.FastaFile(fa)
     for l in open(vcf):
         if l[0] == '#': head.append(l); continue
         f = l.split('\t'); body.append((ci[f[0]], int(f[1]) - 1, 0, l))
         if f[6] == 'PASS' and f[7].endswith(';HAP'): own.setdefault(f[7].split('GENE=')[1].split(';')[0], (f[9].split(':')[1], f[7].split('BS=')[1].split(';')[0]))
-    hap = collections.defaultdict(dict)
-    with gzip.open(reads_gz, 'rt') as f:
-        next(f)
-        for l in f:
-            g, q, h = l.rstrip('\n').split('\t')
-            if g in own and h in ('0', '1'): hap[g][q] = int(h)
-    global INDELS; INDELS = (d, fa, bam, hap, own)          # the workers are forked after this line
-    seen = set(); n = 0
-    with mp() as pool:
-        for i, rows in enumerate(pool.imap(indel_contig, list(enumerate(chroms)), chunksize=1)):
-            for p, l in rows:
-                k = tuple(l.split('\t', 5)[:5])
-                if k not in seen: seen.add(k); n += 1; body.append((i, p, 1, l))          # two genes at one place: the first is written
+    if all(os.path.exists(f'{d}/{i}.tsv.indels') for i in range(len(chroms))): per = (indel_table(d, i, own) for i in range(len(chroms)))
+    else:          # the Python read pass, or a binary without --indels: one more pass over the reads
+        hap = collections.defaultdict(dict)
+        with gzip.open(reads_gz, 'rt') as f:
+            next(f)
+            for l in f:
+                g, q, h = l.rstrip('\n').split('\t')
+                if g in own and h in ('0', '1'): hap[g][q] = int(h)
+        global INDELS; INDELS = (d, bam, hap, own)          # the workers are forked after this line
+        with mp() as pool: per = pool.map(indel_contig, list(enumerate(chroms)), chunksize=1)
+    seen = set(); n = 0; by = collections.defaultdict(list)
+    for i, rows in enumerate(per):
+        for g, p, kind, ln, ins, car, cov in rows:
+            l = indel_row(chroms[i], p, kind, F.fetch(chroms[i], p - 1, p + (ln if kind == 'D' else 0)).upper(), ins, car, cov, *own[g], g); k = tuple(l.split('\t', 5)[:5])
+            by[g].append((p, kind, ln, ins, 0 if car[0] >= car[1] else 1))
+            if k not in seen: seen.add(k); n += 1; body.append((i, p - 1, 1, l))          # two genes at one place: the first is written
     head.insert(-1, '##INFO=<ID=INDEL,Number=0,Type=Flag,Description="Insertion or deletion linked to the gene\'s haplotypes: 0.9 of its reads on one, 0.9 of the covering reads without it on the other (HAP_INDELS=1)">\n')
     with open(vcf, 'w') as w: w.writelines(head); w.writelines(l for *_, l in sorted(body))
-    return n
+    return n, dict(by)
 
 
 def phased(prefix, fa, bam, chroms, d, htx, gs, mp):
@@ -396,7 +421,7 @@ def phased(prefix, fa, bam, chroms, d, htx, gs, mp):
         global PHASED; PHASED = (d, fa, gs)          # the workers are forked after this line
         with mp() as pool:
             for text, st, n_, ns in pool.imap(vcf_contig, list(enumerate(chroms)), chunksize=1): w.write(text); sites.update(st); nv += n_; seen += ns
-    ni = add_indels(prefix + '.hap.vcf.tmp', prefix + '.hap.reads.tsv.gz.tmp', fa, bam, chroms, d, mp) if os.environ.get('HAP_INDELS') == '1' else None
+    ni, ind = add_indels(prefix + '.hap.vcf.tmp', prefix + '.hap.reads.tsv.gz.tmp', fa, bam, chroms, d, mp) if os.environ.get('HAP_INDELS') == '1' else (None, {})
     os.replace(prefix + '.hap.vcf.tmp', prefix + '.hap.vcf')
     with open(prefix + '.hap.callable.bed', 'w') as w:
         for i in range(len(chroms)): w.writelines(sorted(open(f'{d}/{i}.tsv.cov'), key=lambda l: int(l.split('\t')[1])))
@@ -404,15 +429,15 @@ def phased(prefix, fa, bam, chroms, d, htx, gs, mp):
     with open(prefix + '.hap.transcripts.tsv', 'w') as tab, open(prefix + '.hap.gtf', 'w') as gt, open(prefix + '.hap.fa', 'w') as fo:
         tab.write('gene\ttranscript\tchrom\tstrand\thaplotype0_reads\thaplotype1_reads\tunassigned_reads\tlinked_sites_in_gene\tlinked_sites_in_exons\n')
         for g, c, t, strand, ex, *cnt in htx:
-            inx = [x for x in sites[g] if any(a <= x[0] < b for a, b in ex)]
+            inx = [x for x in sites[g] if any(a <= x[0] < b for a, b in ex)]; idx = [x for x in ind.get(g, ()) if any(a < x[0] < b if x[1] == 'I' else a < x[0] + x[2] and x[0] < b for a, b in ex)]
             tab.write(f"{g}\t{t}\t{c}\t{strand}\t{cnt[0]}\t{cnt[1]}\t{cnt[2]}\t{len(sites[g])}\t{len(inx)}\n")
             if not sites[g]: continue
             seqs = [F.fetch(c, a, b) for a, b in ex]
             for h in (0, 1):
                 if cnt[h] < MIN_HAP_READS: continue
-                nt += 1; a = f'gene_id "{g}"; transcript_id "{t}.h{h}"; source_transcript "{t}"; haplotype "{h}"; haplotype_reads "{cnt[h]}"; other_haplotype_reads "{cnt[1 - h]}"; linked_sites "{len(inx)}";'
+                nt += 1; a = f'gene_id "{g}"; transcript_id "{t}.h{h}"; source_transcript "{t}"; haplotype "{h}"; haplotype_reads "{cnt[h]}"; other_haplotype_reads "{cnt[1 - h]}"; linked_sites "{len(inx)}";' + ('' if ni is None else f' linked_indels "{sum(x[4] == h for x in idx)}";')
                 gt.write(f'{c}\trustle_hap\ttranscript\t{ex[0][0] + 1}\t{ex[-1][1]}\t.\t{strand}\t.\t{a}\n' + ''.join(f'{c}\trustle_hap\texon\t{x + 1}\t{y}\t.\t{strand}\t.\t{a}\n' for x, y in ex))
-                fo.write(f'>{t}.h{h} gene={g} haplotype={h} reads={cnt[h]} linked_sites={len(inx)}\n{hap_seq(seqs, ex, inx, h, strand)}\n')
+                fo.write(f'>{t}.h{h} gene={g} haplotype={h} reads={cnt[h]} linked_sites={len(inx)}{'' if ni is None else f' linked_indels={sum(x[4] == h for x in idx)}'}\n{hap_seq(seqs, ex, inx, h, strand, idx)}\n')
     ds = nv['dense'] / max(1, nv['dense'] + nv['PASS'])          # 0.03-0.06 in five clean libraries, 0.32 in one with reads of another species (row 2332)
     warn = f'; WARNING: dense blocks hold {ds:.2f} of the block sites (0.03-0.06 in clean libraries): reads of another sample or species in this library? PASS is not reliable here; see HAP_MAX_SUBS' if ds >= 0.15 and nv['dense'] + nv['PASS'] >= 200 else ''   # fewer sites: a share means nothing (bundled example: 17 sites)
     return warn + f'; phased products: {seen} sites in {prefix}.hap.vcf ({', '.join(f'{k} {nv[k]}' for k in ('PASS', 'dense', 'third', 'editing', 'lone'))}{'' if ni is None else f'; {ni} linked indels'}), {nt} transcripts by haplotype in {prefix}.hap.gtf'
@@ -461,10 +486,11 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
             if n >= 200: break
     chroms = sorted({l.split('\t', 1)[0] for l in open(gtf) if not l.startswith('#')} & set(B.references), key=B.references.index); B.close()          # the BAM header's (= FASTA's) contig order (a set's order differs from run to run)
     fam = family_spans(fam_path); d = prefix + '.hap.d'; os.makedirs(d, exist_ok=True)
+    WANT_INDELS = os.environ.get('HAP_INDELS') == '1' and bool(os.environ.get('HAP_FASTA'))          # the binary's fifth table; a binary without --indels fails and the Python read pass runs
     exe = None if os.environ.get('HAP_DUMP') or os.environ.get('RUSTLE_HAP_COLLECT_PYTHON') == '1' else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
     if exe:
         with open(f'{d}/contigs', 'w') as w: w.writelines(c + '\n' for c in chroms)
-        done = subprocess.run([exe, 'hap-collect', gtf, bam, f'{d}/contigs', d, '--fam', fam_path or '', '--link', str(LINK), '--link-share', repr(LINK_SHARE), '--max-subs', repr(MAX_SUBS), '--threads', str(threads)]).returncode == 0
+        done = subprocess.run([exe, 'hap-collect', gtf, bam, f'{d}/contigs', d, '--fam', fam_path or '', '--link', str(LINK), '--link-share', repr(LINK_SHARE), '--max-subs', repr(MAX_SUBS), '--threads', str(threads)] + ['--indels'] * WANT_INDELS).returncode == 0
         os.remove(f'{d}/contigs')
     mp = lambda: multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(chroms) or 1)))
     if not (exe and done):
@@ -487,7 +513,8 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
             for i in range(len(chroms)): w.write(open(f'{d}/{i}.tsv.sites').read())
     more = phased(prefix, fa, bam, chroms, d, htx, gs, mp) if fa else ''
     for i in range(len(chroms)):
-        for x in ('sites', 'vars', 'cov'): os.remove(f'{d}/{i}.tsv.{x}')
+        for x in ('sites', 'vars', 'cov', 'indels'):
+            if x != 'indels' or os.path.exists(f'{d}/{i}.tsv.indels'): os.remove(f'{d}/{i}.tsv.{x}')
     os.rmdir(d); os.replace(prefix + '.hap.reads.tsv.gz.tmp', prefix + '.hap.reads.tsv.gz')
     nt = sum(x[6] is not None for x in genes); f = lambda v: 'NA' if v is None else format(v, '.3g'); ni = nj = 0
     with open(prefix + '.hap.genes.tsv.tmp', 'w') as w:
@@ -541,6 +568,8 @@ def main():
         assert indel_linked([9, 0], [10, 10]) and not indel_linked([5, 4], [10, 10]) and not indel_linked([9, 0], [18, 1])
         assert indel_row('c', 10, 'D', 'ACG', '', [0, 6], [7, 6], 4, 3, 'g1') == 'c\t10\t.\tACG\tA\t.\tPASS\tGENE=g1;BS=3;HAP;INDEL\tGT:PS:AD:HC\t0|1:4:7,6:7,0,0,6\n'
         assert indel_row('c', 10, 'I', 'A', 'TT', [6, 0], [6, 7], 4, 3, 'g1').split('\t')[3:5] == ['A', 'ATT'] and '\t1|0:4:7,6:0,6,7,0\n' in indel_row('c', 10, 'I', 'A', 'TT', [6, 0], [6, 7], 4, 3, 'g1')
+        assert hap_seq(['acgtacgt', 'ttaa'], [(10, 18), (20, 24)], [(11, 'T', 0)], 0, '+', [(12, 'D', 2, '', 0), (16, 'I', 2, 'GG', 0), (17, 'D', 5, '', 0), (22, 'I', 1, 'C', 1), (20, 'I', 1, 'C', 0)]) == 'ATACGGGAA'          # the deletion at 17 runs into the second exon
+        assert hap_seq(['acgtacgt', 'ttaa'], [(10, 18), (20, 24)], [], 1, '+', [(12, 'D', 2, '', 0), (22, 'I', 1, 'C', 1)]) == 'ACGTACGTTTCAA'
         print('hap_phase selftest ok'); return
     if sys.argv[1] == 'sitecheck': return sitecheck(*sys.argv[2:5])
     if sys.argv[1] == 'report': report(*sys.argv[2:8])

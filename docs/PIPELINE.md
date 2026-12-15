@@ -532,7 +532,9 @@ Switches read by `hap_phase.py` only (none of them is a pipeline default other t
 3), `HAP_LINK_SHARE` (0.8), `HAP_DUMP=1` (with `collect`: per read its vote at each phased site, the input of `sitecheck`), `HAP_INDELS=1`
 (opt-in, register row 2407; needs the genome): insertions and deletions linked to a gene's haplotypes are added to
 `PREFIX.hap.vcf` as `PASS` rows with INFO `INDEL`, phased in the gene's phase set (0.96-0.98 real on five individuals,
-3-6 per 100 `PASS` substitutions; one more pass over the reads, no other product changes).
+3-6 per 100 `PASS` substitutions), and `PREFIX.hap.fa` carries them inside the transcripts' exons (`PREFIX.hap.gtf`: attribute
+`linked_indels`, reference coordinates). They come from the stage's own read pass (`bam_tables hap-collect --indels`,
+register row 2412: no measurable cost); without the switch no product changes.
 
 ### 2. Evidence
 
@@ -2621,6 +2623,11 @@ followed by 12 or more A in the next 20 genome nt is taken as internal priming a
 (row 2268, `RUSTLE_ONEREAD=0` off): one read is enough for a model that passes rule S3b with a one-read score of 0.25 or
 more (`docs/PREREG_one_read_cut025_2026-12-09.md`; +0.1% to +1.7% exact chains, precision +0.002 to -0.002). `grep -v 'rescued "'` gives the
 final GTF of before both.
+A fifth default (2026-12-15, user, row 2427; `RUSTLE_FINAL_ENDS=0` off, `3` or `5` one end only): each end of a spliced
+model of `PREFIX.final.gtf` moves to the most extended end that enough reads with its chain reach, instead of the most
+extended read (tag `ends_moved`; chains unchanged). LRGASP cDNA-PacBio: full matches with both ends at the annotated ends
+0.26 -> 0.45 (WTC11) and 0.29 -> 0.45 (mouse ES), known models with a 5' end at an annotated start or CAGE peak 0.78 -> 0.94,
+spliced SIRV precision 0.95 -> 0.98; simulated reads: wrong ends 377 -> 324 (human, bar not met), 190 -> 62 (mouse).
 
 Since 2026-11-16 the transcript lines of `PREFIX.final.gtf` also carry `orf_len` and `ptc` (`ptc "1"` = the longest ORF
 stops more than 50 nt before the last junction; a tag, nothing is dropped; `RUSTLE_PTC=0` off; register 1766).

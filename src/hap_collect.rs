@@ -1,6 +1,7 @@
 //! `bam_tables hap-collect`: the read-collecting half of tools/hap_phase.py (`collect`, one call per contig
 //! there), register 2380. Per gene of the assembly: its primary reads, two haplotypes from linked substitutions (`phase`),
 //! and the four tables the script's report reads (DIR/I.tsv, .sites, .vars, .cov; I = the contig's line in CONTIGS).
+//! `--indels` (register 2412): a fifth table, DIR/I.tsv.indels, the insertions and deletions linked to a gene's haplotypes.
 //! Same bytes as the script; genes are read in pieces of about 2 Mb across all contigs, not one process per contig.
 use super::{int, lines, records_before, Iv};
 use anyhow::{Context, Result};
@@ -20,6 +21,7 @@ pub struct Rules {
     pub link: i64,
     pub link_share: f64,
     pub max_subs: f64,
+    pub indels: bool,
 }
 
 #[derive(Clone, Default)]
@@ -27,6 +29,8 @@ struct Read {
     subs: Vec<(i64, u8)>, // substitutions by position (ascending)
     bl: Vec<Iv>,          // aligned blocks, 0-based half-open
     intr: Vec<Iv>,
+    seg: Vec<Iv>,                      // --indels: aligned stretches between introns (a deletion does not end one)
+    ind: Vec<(u8, i64, i64, Vec<u8>)>, // --indels: D | I, first deleted base or the base an insertion precedes, length, inserted bases
     start: i64,
     end: i64,
 }
@@ -212,6 +216,53 @@ fn family_spans(path: &str) -> Result<HashMap<String, Vec<Iv>>> {
 
 type Gene = (i64, i64, String);
 
+/// tools/hap_phase.py `indel_linked`: 0.9 of an indel's carriers on one haplotype, 0.9 of the covering non-carriers on the other.
+fn indel_linked(car: [i64; 2], cov: [i64; 2]) -> bool {
+    let h = usize::from(car[0] < car[1]);
+    let rest = cov[0] + cov[1] - car[0] - car[1];
+    car[h] as f64 >= 0.9 * (car[0] + car[1]) as f64 && rest > 0 && (cov[1 - h] - car[1 - h]) as f64 >= 0.9 * rest as f64
+}
+
+/// Rows of DIR/I.tsv.indels for one gene (the script's `indel_contig`, same order): an indel on >= MIN_ALT assigned reads
+/// and 0.2-0.8 of >= MIN_DEPTH assigned reads covering it, linked to the haplotypes. `lo..hi` = the gene's covered span.
+fn linked_indels(out: &mut String, g: &str, contig: &str, lo: i64, hi: i64, reads: &[&Read], hap: &[Option<u8>]) -> Result<()> {
+    let rows: Vec<(usize, &Read)> = reads.iter().zip(hap).filter_map(|(r, h)| h.map(|h| (usize::from(h), *r))).collect();
+    let mut cnt: IndexMap<(u8, i64, i64), u32> = IndexMap::new();
+    for (_, r) in &rows {
+        for e in &r.ind {
+            *cnt.entry((e.0, e.1, e.2)).or_default() += 1;
+        }
+    }
+    let mut ev: Vec<((u8, i64, i64), u32)> = cnt.into_iter().collect();
+    ev.sort_by_key(|e| e.0 .1); // stable: the script's order among indels at one position
+    for ((kind, p, n), k) in ev {
+        if k < MIN_ALT || p < lo || p >= hi {
+            continue;
+        }
+        let end = if kind == b'D' { p + n } else { p + 1 };
+        let (mut car, mut cov) = ([0i64; 2], [0i64; 2]);
+        let mut seqs: IndexMap<&[u8], u32> = IndexMap::new();
+        for (h, r) in &rows {
+            let has = r.ind.iter().find(|e| (e.0, e.1, e.2) == (kind, p, n));
+            if r.seg.iter().any(|s| s.0 <= p && end <= s.1) {
+                cov[*h] += 1;
+                car[*h] += i64::from(has.is_some());
+            }
+            if let Some(e) = has {
+                *seqs.entry(e.3.as_slice()).or_default() += 1;
+            }
+        }
+        let (sc, sv) = ((car[0] + car[1]) as f64, cov[0] + cov[1]);
+        if sv < MIN_DEPTH || 0.2 * sv as f64 > sc || sc > 0.8 * sv as f64 || !indel_linked(car, cov) {
+            continue;
+        }
+        let top = seqs.values().copied().max().unwrap_or(0);
+        let ins = seqs.iter().find(|(_, c)| **c == top).map_or("", |(s, _)| std::str::from_utf8(s).unwrap_or(""));
+        writeln!(out, "{g}\t{contig}\t{p}\t{}\t{n}\t{}\t{}\t{}\t{}\t{}", kind as char, if ins.is_empty() { "." } else { ins }, car[0], car[1], cov[0], cov[1])?;
+    }
+    Ok(())
+}
+
 /// Genes of every contig (transcript spans by gene_id, 0-based half-open), sorted, without those on a family span.
 fn load_genes(gtf: &str, fam: &HashMap<String, Vec<Iv>>) -> Result<HashMap<String, Vec<Gene>>> {
     let mut span: HashMap<String, HashMap<String, Iv>> = HashMap::new();
@@ -237,7 +288,7 @@ fn load_genes(gtf: &str, fam: &HashMap<String, Vec<Iv>>) -> Result<HashMap<Strin
 }
 
 /// The genes `from..to` of a contig: one pass over their records, then the four tables' text.
-fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: &Rules) -> Result<[String; 4]> {
+fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: &Rules) -> Result<[String; 5]> {
     let mine = &genes[from..to];
     let (lo, hi) = (mine[0].0, mine.iter().map(|g| g.1).max().unwrap());
     let maxb: Vec<i64> = mine.iter().scan(0, |m, g| { *m = (*m).max(g.1); Some(*m) }).collect();
@@ -247,6 +298,8 @@ fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: 
         let (mut p, mut q, mut a, mut ops) = (start, 0usize, start, 0);
         let mut read = Read { start, ..Default::default() };
         let mut xs: Vec<(i64, usize, usize)> = Vec::new(); // X runs: reference position, read position, length
+        let mut ins: Vec<(usize, usize, usize)> = Vec::new(); // insertions: index in read.ind, read position, length
+        let mut sa = start;
         for op in rec.cigar().iter() {
             let op = op?;
             let n = op.len() as i64;
@@ -254,8 +307,21 @@ fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: 
             match op.kind() {
                 Kind::Match | Kind::SequenceMatch => { p += n; q += op.len() }
                 Kind::SequenceMismatch => { xs.push((p, q, op.len())); p += n; q += op.len() }
-                Kind::Insertion | Kind::SoftClip => q += op.len(),
+                Kind::Insertion => {
+                    if rules.indels {
+                        ins.push((read.ind.len(), q, op.len()));
+                        read.ind.push((b'I', p, n, Vec::new()));
+                    }
+                    q += op.len()
+                }
+                Kind::SoftClip => q += op.len(),
                 Kind::Deletion | Kind::Skip => {
+                    if rules.indels && op.kind() == Kind::Deletion {
+                        read.ind.push((b'D', p, n, Vec::new()));
+                    } else if rules.indels {
+                        read.seg.push((sa, p));
+                        sa = p + n;
+                    }
                     if p > a {
                         read.bl.push((a, p));
                     }
@@ -272,6 +338,9 @@ fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: 
             read.bl.push((a, p));
         }
         read.end = p;
+        if rules.indels {
+            read.seg.push((sa, p));
+        }
         // htslib's overlap test: a record without reference bases ends one after its start
         let reach = if fl.is_unmapped() || p == start { start + 1 } else { p };
         if reach <= lo {
@@ -300,6 +369,9 @@ fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: 
                         read.subs.push((rp + k as i64, sq.get(qp + k).with_context(|| format!("{} has no base for an X of its CIGAR", String::from_utf8_lossy(name)))?));
                     }
                 }
+                for &(i, qp, n) in &ins {
+                    read.ind[i].3 = (0..n).map(|k| sq.get(qp + k).map(|b| b.to_ascii_uppercase())).collect::<Option<_>>().with_context(|| format!("{} has no base for an I of its CIGAR", String::from_utf8_lossy(name)))?;
+                }
                 parsed = true;
             }
             if rules.max_subs > 0.0 && read.subs.len() as f64 > rules.max_subs * read.bl.iter().map(|b| b.1 - b.0).sum::<i64>() as f64 {
@@ -310,8 +382,8 @@ fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: 
         Ok(())
     })?;
     // the genes of a piece side by side: one deep group of genes would hold its piece's thread for the whole phasing
-    let per_gene = |((_, _, g), (n, mut reads)): (&Gene, (u64, IndexMap<Vec<u8>, Read>))| -> Result<[String; 4]> {
-        let mut out: [String; 4] = Default::default(); // reads, sites, vars, cov
+    let per_gene = |((_, _, g), (n, mut reads)): (&Gene, (u64, IndexMap<Vec<u8>, Read>))| -> Result<[String; 5]> {
+        let mut out: [String; 5] = Default::default(); // reads, sites, vars, cov, indels
         reads.retain(|name, _| !sampled_out(name, n));
         if reads.len() < 20 {
             return Ok(out);
@@ -334,8 +406,12 @@ fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: 
                 writeln!(out[2], "{g}\t{contig}\t{p}\t{}\t{}\t{}\t{c}\t{k}", ph.cand[p] as char, if *v > 0 { 0 } else { 1 }, b.len())?;
             }
         }
-        for (x, y) in deep(rs.iter().flat_map(|r| r.bl.iter().copied()), MIN_DEPTH) {
+        let cov = deep(rs.iter().flat_map(|r| r.bl.iter().copied()), MIN_DEPTH);
+        for (x, y) in &cov {
             writeln!(out[3], "{contig}\t{x}\t{y}\t{g}")?;
+        }
+        if let (true, Some(a), Some(b)) = (rules.indels, cov.iter().map(|c| c.0).min(), cov.iter().map(|c| c.1).max()) {
+            linked_indels(&mut out[4], g, contig, a.max(1), b, &rs, &ph.hap)?;
         }
         for ((name, r), h) in reads.iter().zip(&ph.hap) {
             let intr = if r.intr.is_empty() { ".".to_string() } else { r.intr.iter().map(|(x, y)| format!("{x}-{y}")).collect::<Vec<_>>().join(";") };
@@ -343,7 +419,7 @@ fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: 
         }
         Ok(out)
     };
-    let parts: Vec<[String; 4]> = mine.par_iter().zip(st.into_par_iter()).map(per_gene).collect::<Result<_>>()?;
+    let parts: Vec<[String; 5]> = mine.par_iter().zip(st.into_par_iter()).map(per_gene).collect::<Result<_>>()?;
     Ok(std::array::from_fn(|k| parts.iter().map(|p| p[k].as_str()).collect()))
 }
 
@@ -369,9 +445,9 @@ pub fn hap_collect(gtf: &str, bam: &str, contigs: &str, dir: &str, fam: &str, ru
         }
     }
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
-    let parts: Vec<[String; 4]> = pool.install(|| jobs.par_iter().map(|&(ci, a, b)| unit(bam, &contigs[ci], &genes[&contigs[ci]], a, b, rules)).collect::<Result<_>>())?;
+    let parts: Vec<[String; 5]> = pool.install(|| jobs.par_iter().map(|&(ci, a, b)| unit(bam, &contigs[ci], &genes[&contigs[ci]], a, b, rules)).collect::<Result<_>>())?;
     for ci in 0..contigs.len() {
-        for (k, ext) in ["", ".sites", ".vars", ".cov"].iter().enumerate() {
+        for (k, ext) in ["", ".sites", ".vars", ".cov", ".indels"].iter().enumerate().take(if rules.indels { 5 } else { 4 }) {
             let text: String = jobs.iter().zip(&parts).filter(|(j, _)| j.0 == ci).map(|(_, p)| p[k].as_str()).collect();
             let path = format!("{dir}/{ci}.tsv{ext}");
             std::fs::write(&path, text).with_context(|| format!("write {path}"))?;
@@ -395,7 +471,7 @@ mod tests {
     /// hap_phase.py --selftest: two haplotypes (A carries 100 and 300, B carries 200), reads cover two of three sites
     #[test]
     fn two_haplotypes() {
-        let rules = Rules { link: 3, link_share: 0.8, max_subs: 0.0 };
+        let rules = Rules { link: 3, link_share: 0.8, max_subs: 0.0, indels: false };
         let mut reads = Vec::new();
         for i in 0..60i64 {
             let lo = if (i / 2) % 2 == 0 { 50 } else { 150 };
@@ -413,6 +489,18 @@ mod tests {
         let flat: Vec<Read> = (0..30).map(|_| Read { bl: vec![(0, 100)], ..Default::default() }).collect();
         let none = phase(&flat.iter().collect::<Vec<_>>(), &rules);
         assert!(none.ph.is_empty() && none.hap.iter().all(|h| h.is_none()));
+    }
+
+    /// tools/hap_phase.py --selftest (indel_linked), and one gene: a deletion on every read of haplotype 0, an insertion on both
+    #[test]
+    fn linked_indel_rows() {
+        assert!(indel_linked([9, 0], [10, 10]) && !indel_linked([5, 4], [10, 10]) && !indel_linked([9, 0], [18, 1]));
+        let read = |h: usize| Read { seg: vec![(0, 100)], ind: if h == 0 { vec![(b'D', 40, 2, Vec::new()), (b'I', 60, 1, b"T".to_vec())] } else if h == 2 { vec![(b'I', 60, 1, b"T".to_vec())] } else { Vec::new() }, ..Default::default() };
+        let reads: Vec<Read> = (0..20).map(|i| read(if i < 8 { 0 } else if i < 12 { 2 } else { 1 })).collect();
+        let hap: Vec<Option<u8>> = (0..20).map(|i| Some(u8::from(i >= 8))).collect();
+        let mut out = String::new();
+        linked_indels(&mut out, "g", "c", 1, 100, &reads.iter().collect::<Vec<_>>(), &hap).unwrap();
+        assert_eq!(out, "g\tc\t40\tD\t2\t.\t8\t0\t8\t12\n"); // the insertion is on both haplotypes: not linked
     }
 
     #[test]

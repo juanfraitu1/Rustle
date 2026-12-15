@@ -1115,6 +1115,42 @@ fn bridge_needs_the_gene_family_tables() {
     assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("bridge needs the gene-family tables"), "{:?}", o);
 }
 
+/// Opt-in `pseudogenes` (register 2419): refuses without the assembly.
+#[test]
+fn pseudogenes_needs_the_assembly() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("pseudogenes");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let script = format!(
+        "set -euo pipefail\nOUT={}; FASTA=g.fa; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_pseudogenes\n",
+        dir.join("run").display(),
+        function_block("stage_pseudogenes")
+    );
+    let o = std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("pseudogenes needs"), "{:?}", o);
+}
+
+/// Opt-in read places of `pseudogenes` (register 2430): the switch needs --bam and takes only 0 or 1.
+#[test]
+fn pseudogenes_reads_needs_a_bam_and_a_valid_switch() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("pseudogenes_reads");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let out = dir.join("run");
+    std::fs::write(format!("{}.gtf", out.display()), "x\n").unwrap();
+    std::fs::write(dir.join("g.fa"), ">c\nA\n").unwrap();
+    for (val, want) in [("1", "needs --bam"), ("2", "must be 0 or 1")] {
+        let script = format!(
+            "set -euo pipefail\nOUT={}; FASTA={}; BAM=; RP_DRIVER_DIR=tools; RUSTLE_PSEUDOGENES_READS={val}\nsay() {{ :; }}\nminimap2() {{ :; }}\n{}\nstage_pseudogenes\n",
+            out.display(),
+            dir.join("g.fa").display(),
+            function_block("stage_pseudogenes")
+        );
+        let o = std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+        assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains(want), "{val}: {:?}", o);
+    }
+}
+
 /// Audit 2026-12-12 (register 2381): settings without a `RUSTLE_` name. `PSV_` settings are in the stage record; the two side
 /// products of `all` keep their own record: `HAP_` settings rerun the haplotype report alone, `PF_` settings and a changed
 /// protein-repeat file beside the FASTA rerun the strict family table alone.

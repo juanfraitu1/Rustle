@@ -1631,6 +1631,22 @@ Limits: human samples only; about six in ten annotated processed pseudogenes are
 unprocessed pseudogenes are members of the ordinary families. Transcripts of the whole family find no more than the
 parent's own (row 2418), so no family graph is used. 2-3 minutes per sample on 68 threads, 20 GB.
 
+With `RUSTLE_PSEUDOGENES_READS=1` and `--bam` (opt-in, register rows 2423 / 2430) the stage also reads the BAM: a
+secondary that runs straight through >= 2 of its read's primary introns points at a retrocopy; such places are kept with
+>= 10 reads and every secondary under 0.7 of its primary's `ms` (near-tie hits name the wrong parent: right parent 0.05
+at >= 0.8). `PREFIX.pseudogene_places.reads.tsv` lists them; silent ones the transcript layer lacks join the GTF
+(evidence `pseudogene_reads`). The rule was chosen on A119b and judged on four other samples:
+
+| | WTC11 r1 | WTC11 r3 | WTC11 r2 | HG002 |
+|---|---|---|---|---|
+| silent processed pseudogenes found, layer -> layer + reads | 0.418 -> 0.636 | 0.408 -> 0.631 | 0.420 -> 0.646 | 0.361 -> 0.569 |
+| added places on an annotated pseudogene | 0.926 | 0.910 | 0.927 | 0.917 |
+| added places, parent right | 0.927 | 0.924 | 0.927 | 0.889 |
+
+It needs every secondary (`-N 50 -p 0.1`): 0.93-0.97 of these places come from records more than 10 `ms` under the
+primary, which a slim BAM drops. The same reading of secondaries does NOT find silent parents of an expressed
+pseudogene or silent spliced copies (row 2423: 0.001-0.37 of such places on an annotated gene).
+
 ## Multi-copy mode: assembling the copies of known gene families
 
 ### Current state
