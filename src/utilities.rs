@@ -202,13 +202,18 @@ enum Cmd {
     /// OUT.sd.{candidates,blocks,pairs,segments,families,duplicons,params}.tsv + OUT.sd.anchors.bin, with the sandbox
     /// CLI's default parameters. `--version-key` prints the line the driver's `sd` stage keys its cache on, and exits.
     ///
-    /// OUT.sd.bed (scan v4) holds the ok pairs in SEDEF's final.bed format (34 columns, CIGAR in column 33), readable
-    /// wherever the pipeline takes a SEDEF BED (RUSTLE_SEDEF_BED, --sd-damp-bed, tools/sdcore.py).
+    /// OUT.sd.bed (scan v4) holds the ok pairs (>= 90%) in SEDEF's final.bed format (34 columns, CIGAR in column 33); the
+    /// pipeline's SEDEF BED readers parse it (tools/sdcore.py, bench/denovo_eval/sdfit.py, --sd-damp-bed), but it is NOT
+    /// a substitute for SEDEF's BED in SD damping: on a CHM13 family run it links 283 edges where SEDEF links 10,169, and
+    /// 40 small families (2-3 copies, e.g. PAR, 1q21) are lost (SDSCAN4).
     ///
     /// Gates: scan v1 failed V1/V1b (recall about 0.40 against SEDEF) and V2 (duplicons, held-out family score 0.5153
     /// against DupMasker; docs/archive/2026-11/LEDGER_FAMILIES.md:4038, register 1278-1280). Scan v4 (SDSCAN4,
-    /// 2026-12-15): held-out CHM13 v2.0 chr1/9/15/16 recall 0.807, precision 0.979 against SEDEF (pairs >= 90%, >= 1 kb);
-    /// 595 Mb in 5.5 min and 4.9 GB with 8 threads. The duplicon tables are still unvalidated.
+    /// 2026-12-15) against SEDEF (pairs >= 90%, >= 1 kb): held-out CHM13 v2.0 chr1/9/15/16 recall 0.807, precision 0.979;
+    /// whole CHM13 0.654 / 0.962, whole gorilla 0.674 / 0.959. Duplications with more than ~100 near-identical copies
+    /// (acrocentric arms, chrY, 1q21) are not seeded (`--max-postings`). Cost with 8 threads and --pairs-only: CHM13
+    /// 17 min and 23 GB peak, gorilla 31 min and 26 GB; decompose (duplicons, still unvalidated) adds ~1.4x the refine
+    /// time.
     SdScan {
         /// Genome FASTA (plain, gzip or bgzip); sequences are named by the first word of their header.
         #[arg(long, required_unless_present = "version_key")]

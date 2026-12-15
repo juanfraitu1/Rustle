@@ -818,8 +818,9 @@ stage_sd() {
     sync "$dir/DONE.tmp" && mv "$dir/DONE.tmp" "$dir/DONE" || { echo "[rustle_pipeline] sd: could not write $dir/DONE" >&2; exit 1; }
   fi
   printf '%s\n' "$dir/genome" > "$OUT.sd.prefix"
-  # genome.sd.bed (scan v4) is in SEDEF's final.bed format: for a genome without SEDEF, RUSTLE_SEDEF_BED=$dir/genome.sd.bed
-  # gives the families stage SD damping (and sdcore / relatives their SD links); not a default, the user decides
+  # genome.sd.bed (scan v4) is in SEDEF's final.bed format and parses wherever a SEDEF BED is read (RUSTLE_SEDEF_BED), but
+  # it does NOT reproduce SEDEF's SD damping: on a CHM13 run it links 283 edges where SEDEF links 10,169 and 40 small
+  # families are lost (SDSCAN4, ws/sdscan_2026-12-15); not a default
   echo "[rustle_pipeline] $(date +%H:%M:%S) sd: $(awk -F'\t' '!/^#/ && $11=="ok"' "$dir/genome.sd.pairs.tsv" | wc -l) SD pairs (ok), $(awk '!/^#/' "$dir/genome.sd.families.tsv" | wc -l) duplication families; --sd-cache $dir/genome ($OUT.sd.prefix)" >&2
 }
 case "$STAGE" in
