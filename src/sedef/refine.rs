@@ -825,6 +825,9 @@ pub fn chain_identity(pts: &[(u32, i64)], a: &[u8], b: &[u8], k: usize, max_gap:
 /// Scan v2: every chain of the block (`chain_runs` in both strand spaces) whose two spans reach `min_span` is a pair,
 /// in ascending A start; a block with none gives its best chain (or, without any run, the block itself) as one weak
 /// record, as scan v1 did.
+/// Scan v5: pairs kept from a block whose two sides overlap (most A coverage first).
+const TANDEM_BLOCK_MAX_PAIRS: usize = 8;
+
 fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) -> Vec<(Refined, BlockAnchors)> {
     let (Some(sa_full), Some(sb_full)) = (get_seq(seqs, &b.chr_a), get_seq(seqs, &b.chr_b)) else {
         return Vec::new();
@@ -943,8 +946,11 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
     // Identities of the next few unshadowed candidates are computed in parallel, then the selection is replayed in
     // order, so the kept chains are the sequential selection's (a candidate shadowed within its batch costs only work).
     const BATCH: usize = 8;
+    // scan v5: a block whose two sides overlap is a tandem array against itself, its shifted diagonals a pair each;
+    // its largest few pieces only (the rest cost most of a high-copy scan's refine and are mostly not SEDEF's)
+    let tandem = b.chr_a == b.chr_b && b.a0 < b.b1 && b.b0 < b.a1;
     let mut next = 0;
-    while next < cands.len() {
+    while next < cands.len() && !(tandem && chosen.len() >= TANDEM_BLOCK_MAX_PAIRS) {
         let mut batch = Vec::with_capacity(BATCH);
         while next < cands.len() && batch.len() < BATCH {
             if is_ok(&cands[next]) && !meets(&chosen, next) {
@@ -954,7 +960,7 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
         }
         let ids: Vec<(f64, u64)> = batch.par_iter().map(|&i| ident(i, p.min_identity)).collect();
         for (&i, &(id, up)) in batch.iter().zip(&ids) {
-            if id >= p.min_identity && !meets(&chosen, i) {
+            if id >= p.min_identity && !meets(&chosen, i) && !(tandem && chosen.len() >= TANDEM_BLOCK_MAX_PAIRS) {
                 chosen.push((i, id, up));
             }
         }
@@ -1100,6 +1106,7 @@ pub fn refine_blocks(
 ) -> Vec<(Refined, BlockAnchors)> {
     // diagnostics only: RUSTLE_SDSCAN_SLOW_BLOCK=SECONDS logs each block whose refine takes longer
     let slow: Option<f64> = std::env::var("RUSTLE_SDSCAN_SLOW_BLOCK").ok().and_then(|v| v.parse().ok());
+    let t_all = std::time::Instant::now();
     let mut out: Vec<(Refined, BlockAnchors)> = blocks
         .par_iter()
         .flat_map_iter(|b| {
@@ -1117,6 +1124,7 @@ pub fn refine_blocks(
         .collect();
     if p.genome_groups && p.min_uppercase > 0 {
         if slow.is_some() {
+            eprintln!("[sd-scan] blocks refined in {:.1} s wall", t_all.elapsed().as_secs_f64());
             eprintln!("[sd-scan] refine_block total {:.1} s (summed over threads)", BLOCK_US.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e6);
         }
         let t = std::time::Instant::now();

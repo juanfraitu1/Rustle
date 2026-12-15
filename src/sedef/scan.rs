@@ -408,6 +408,9 @@ fn refine_stage(
     p: &ScanParams,
     proj: &Projection,
 ) -> Result<(usize, usize)> {
+    let diag = std::env::var("RUSTLE_SDSCAN_SLOW_BLOCK").is_ok();
+    let t0 = std::time::Instant::now();
+    let lap = |what: &str| if diag { eprintln!("[sd-scan] refine stage: {what} at {:.1} s", t0.elapsed().as_secs_f64()) };
     let blocks = chain::load_blocks(Path::new(blocks_path)).map_err(|e| anyhow!("reading {blocks_path}: {e}"))?;
     let mut genome_seqs = read_genome(genome)?;
     project_genome(&mut genome_seqs, p.masked_space);
@@ -424,11 +427,14 @@ fn refine_stage(
         genome_groups: p.genome_groups,
         merge_rows: p.merge_rows,
     };
+    lap("genome read");
     let refined_pairs = refine::refine_blocks(&blocks, &seqs, &rp);
+    lap("refined");
     drop(seqs);
     let (refined, anchored): (Vec<refine::Refined>, Vec<anchors::BlockAnchors>) = refined_pairs.into_iter().unzip();
     anchors::write(Path::new(anchors_out), p.k, &anchored).map_err(|e| anyhow!("writing {anchors_out}: {e}"))?;
     drop(anchored);
+    lap("anchors written");
     let mut w = create(out)?;
     writeln!(w, "#chr_a\tstart_a\tend_a\tchr_b\tstart_b\tend_b\tstrand\tanchors\test_id\tstage2_id\tstatus")?;
     let mut ok = 0;
@@ -472,6 +478,7 @@ fn refine_stage(
         }
         w.flush()?;
     }
+    lap("pairs and bed written");
     Ok((refined.len(), ok))
 }
 
