@@ -13,9 +13,11 @@
 //! `cluster` = `cluster --pair-mad`, `famcn` = `famcn --interval`, `score` = `score --only pairs`); TSVs are written
 //! with LF line ends where Python's csv module writes CRLF. `--annot` takes the CAT v4 BED (gene id column 19) or a GTF
 //! (name ending .gtf / .gtf.gz), so the recipe runs on any annotated genome.
+//!   soto famcn-intervals --intervals v2.tsv --wssd-dir wssd --out cn.tsv   (= famcn --intervals, the S1E v2.0 -> v1.0 liftover)
+//!   soto ladder --shared edges.tsv --geneset E --full-geneset F [--famcn-ours T] [--split S] [--drop-family ID_356]
 //! Not ported (Python only): the SEDEF-CIGAR edges path, the component split `cluster` without --pair-mad, `dennislab`,
-//! `ladder`, `nesting`, the bipartite family matching of `score` (family results are pair precision and recall here),
-//! `famcn --intervals` with the v2.0 -> v1.0 liftover, and `curate --out-features`.
+//! `nesting`, the bipartite family matching of `score` (family results are pair precision and recall here), streaming the
+//! WSSD tracks from UCSC (famcn-intervals needs a local --wssd-dir), and `curate --out-features`.
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
@@ -26,6 +28,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 
 const S1C: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/bench/soto/soto_famCN_S1C.tsv");
+const S1E: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/bench/soto/soto_parCN_S1E.tsv");
+const GAP_GUARD: i64 = 50_000; // v2 bp around a regime switch treated as unmappable
 const ELIGIBLE: [&str; 4] =
     ["protein_coding", "unprocessed_pseudogene", "transcribed_unprocessed_pseudogene", "translated_unprocessed_pseudogene"];
 const MM2_EXON_ARGS: [&str; 8] = ["-c", "--end-bonus", "5", "--eqx", "-N", "50", "-p", "0.5"]; // Soto's A_SD98_regions.md
@@ -150,6 +154,56 @@ enum Cmd {
         jobs: usize,
         #[arg(long)]
         out: String,
+    },
+    /// WSSD famCN at arbitrary CHM13 v2.0 intervals, lifted to v1.0 with the piecewise map fitted on S1E's dual coordinates
+    FamcnIntervals {
+        /// TSV with chrom / start / end (v2.0) and any id columns
+        #[arg(long)]
+        intervals: String,
+        #[arg(long)]
+        wssd_dir: String,
+        /// N = the first N sorted *_wssd.bb tracks; all = every track
+        #[arg(long, default_value = "8")]
+        samples: String,
+        #[arg(long, default_value = S1E)]
+        s1e: String,
+        /// extra (chrom, v2_pos, offset) anchors, e.g. bench/soto/acro_extra_anchors.tsv
+        #[arg(long)]
+        extra_anchors: Option<String>,
+        #[arg(long, default_value = "family_id")]
+        id_col: String,
+        #[arg(long, default_value = "bigBedToBed")]
+        bigbedtobed: String,
+        #[arg(long, default_value_t = 8)]
+        jobs: usize,
+        #[arg(long)]
+        out: String,
+    },
+    /// the copy-number ladder: sequence only -> our famCN tables -> S1C famCN, on the same edges and per-pair rule
+    Ladder {
+        #[arg(long)]
+        shared: String,
+        #[arg(long)]
+        geneset: String,
+        #[arg(long)]
+        full_geneset: Option<String>,
+        /// table with columns famCN (merged exons) and famCN_sotoiv (Soto's interval), 268 samples
+        #[arg(long)]
+        famcn_ours: Option<String>,
+        /// the 10-sample table (column famCN)
+        #[arg(long)]
+        famcn_ours10: Option<String>,
+        /// an extra rung LABEL=TABLE[:COLUMN] (repeatable)
+        #[arg(long)]
+        arm: Vec<String>,
+        #[arg(long, default_value = S1C)]
+        truth: String,
+        #[arg(long)]
+        split: Option<String>,
+        #[arg(long)]
+        drop_family: Vec<String>,
+        #[arg(long, default_value_t = 1.0)]
+        mad: f64,
     },
     /// fixed-universe ARI, exact families and pair precision / recall / F1 against S1C
     Score {
@@ -1250,6 +1304,137 @@ fn cmd_famcn(a: &GenomeArgs, wssd_dir: &str, interval: &str, samples_arg: &str, 
     Ok(())
 }
 
+/// `chrN:start-end` at the start of a field (Python `re.match(r"(chr[\w]+):(\d+)-(\d+)")`).
+fn parse_region(s: &str) -> Option<(&str, i64)> {
+    let rest = s.strip_prefix("chr")?;
+    let n = rest.bytes().take_while(|c| c.is_ascii_alphanumeric() || *c == b'_').count();
+    if n == 0 || rest.as_bytes().get(n) != Some(&b':') {
+        return None;
+    }
+    let tail = &rest[n + 1..];
+    let d = tail.bytes().take_while(u8::is_ascii_digit).count();
+    let e = tail[d..].strip_prefix('-')?;
+    if d == 0 || !e.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    Some((&s[..3 + n], tail[..d].parse().ok()?))
+}
+
+type Liftover = (HashMap<String, Vec<(i64, i64)>>, HashMap<String, Vec<(i64, i64)>>);
+
+/// Piecewise-constant v2.0 -> v1.0 map from S1E's dual SD98 coordinates (+ extra anchors): per chromosome the regimes
+/// (v2_from, offset) and the uncertain spans between the last anchor of one regime and the first of the next.
+fn build_liftover(s1e: &str, extra: Option<&str>) -> Result<Liftover> {
+    let t = Tsv::read(s1e)?;
+    let mut anchors: HashMap<String, Vec<(i64, i64)>> = HashMap::new();
+    for r in &t.rows {
+        let (Some((c1, p1)), Some((c2, p2))) = (t.get(r, "SD98_v1.0").and_then(parse_region), t.get(r, "SD98_v2.0").and_then(parse_region)) else { continue };
+        if c1 == c2 {
+            anchors.entry(c1.into()).or_default().push((p2, p1 - p2));
+        }
+    }
+    if let Some(p) = extra {
+        let e = Tsv::read(p)?;
+        for r in &e.rows {
+            let g = |c: &str| e.get(r, c).unwrap_or("").to_string();
+            anchors.entry(g("chrom")).or_default().push((g("v2_pos").parse()?, g("offset").parse()?));
+        }
+    }
+    let (mut table, mut spans) = (HashMap::new(), HashMap::new());
+    for (c, mut pts) in anchors {
+        pts.sort_unstable();
+        let mut regimes: Vec<(i64, i64)> = vec![];
+        for &(v2, off) in &pts {
+            if regimes.last().map(|r| r.1) != Some(off) {
+                regimes.push((v2, off));
+            }
+        }
+        let bounds = (1..regimes.len()).map(|i| (pts.iter().filter(|p| p.1 == regimes[i - 1].1).map(|p| p.0).max().unwrap(), regimes[i].0)).collect();
+        table.insert(c.clone(), regimes);
+        spans.insert(c, bounds);
+    }
+    Ok((table, spans))
+}
+
+/// v2.0 interval -> v1.0, None near a regime switch or on a chromosome without anchors.
+fn lift(lo: &Liftover, chrom: &str, start: i64, end: i64) -> Option<(i64, i64)> {
+    let regimes = lo.0.get(chrom).filter(|r| !r.is_empty())?;
+    if lo.1.get(chrom).into_iter().flatten().any(|&(a, b)| start < b + GAP_GUARD && end > a - GAP_GUARD) {
+        return None;
+    }
+    let off = regimes.iter().filter(|r| start >= r.0).last().map_or(regimes[0].1, |r| r.1);
+    Some((start + off, end + off))
+}
+
+/// Length-weighted mean CN of the WSSD windows over [start, end) (bigBedToBed column 10), None without a window.
+fn cn_for_interval(bb: &str, tool: &str, chrom: &str, start: i64, end: i64) -> Option<f64> {
+    let out = std::process::Command::new(tool).args([&format!("-chrom={chrom}"), &format!("-start={start}"), &format!("-end={end}"), bb, "/dev/stdout"]).output().ok()?;
+    let (mut tot, mut n) = (0.0, 0.0);
+    for l in String::from_utf8_lossy(&out.stdout).lines() {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() < 10 {
+            continue;
+        }
+        let (Ok(s), Ok(e), Ok(cn)) = (f[1].parse::<i64>(), f[2].parse::<i64>(), f[9].parse::<f64>()) else { continue };
+        let w = e.min(end) - s.max(start);
+        if w > 0 {
+            tot += cn * w as f64;
+            n += w as f64;
+        }
+    }
+    (n > 0.0).then(|| tot / n)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_famcn_intervals(intervals: &str, wssd_dir: &str, samples: &str, s1e: &str, extra: Option<&str>, id_col: &str, tool: &str, jobs: usize, out: &str) -> Result<()> {
+    let lo = build_liftover(s1e, extra)?;
+    eprintln!("[liftover] fitted over {} chromosomes; {} regime switches guarded", lo.0.len(), lo.1.values().map(Vec::len).sum::<usize>());
+    let mut bbs: Vec<String> = std::fs::read_dir(wssd_dir)?.filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|f| f.ends_with("_wssd.bb")).map(|f| format!("{wssd_dir}/{f}")).collect();
+    bbs.sort();
+    if bbs.is_empty() {
+        bail!("no *_wssd.bb in {wssd_dir}");
+    }
+    if samples != "all" {
+        bbs.truncate(samples.parse().context("--samples: all or a number")?);
+    }
+    eprintln!("[wssd] {} sample track(s)", bbs.len());
+    let t = Tsv::read(intervals)?;
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(jobs).build()?;
+    let mut w = writer(out)?;
+    writeln!(w, "{id_col}\tchrom\tstart\tend\tv1_start\tv1_end\tfamCN_median\tfamCN_mad\tn_samples\tstatus")?;
+    let (mut done, mut unmapped) = (0, 0);
+    let smed = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        let n = v.len();
+        if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
+    };
+    for r in &t.rows {
+        let chrom = t.get(r, "chrom").unwrap_or("");
+        if chrom.is_empty() {
+            continue;
+        }
+        let (s, e): (i64, i64) = (t.get(r, "start").unwrap_or("").parse()?, t.get(r, "end").unwrap_or("").parse()?);
+        let id = t.get(r, id_col).unwrap_or("");
+        let Some((v1s, v1e)) = lift(&lo, chrom, s, e) else {
+            writeln!(w, "{id}\t{chrom}\t{s}\t{e}\t\t\t\t\t0\tUNMAPPED_v1")?;
+            unmapped += 1;
+            continue;
+        };
+        let vals: Vec<f64> = pool.install(|| bbs.par_iter().map(|bb| cn_for_interval(bb, tool, chrom, v1s, v1e)).collect::<Vec<_>>()).into_iter().flatten().collect();
+        if vals.is_empty() {
+            writeln!(w, "{id}\t{chrom}\t{s}\t{e}\t{v1s}\t{v1e}\t\t\t0\tNO_CN")?;
+            continue;
+        }
+        let med = smed(vals.clone());
+        let mad = smed(vals.iter().map(|v| (v - med).abs()).collect());
+        writeln!(w, "{id}\t{chrom}\t{s}\t{e}\t{v1s}\t{v1e}\t{}\t{}\t{}\tOK", fmt(med, 3), fmt(mad, 3), vals.len())?;
+        done += 1;
+    }
+    w.flush()?;
+    eprintln!("[done] {done} with CN, {unmapped} unmappable -> {out}");
+    Ok(())
+}
+
 // ------------------------------------------------------------------------------------------------- score
 
 /// Adjusted Rand index (Hubert & Arabie), the stdlib formula of the Python module.
@@ -1270,7 +1455,8 @@ fn ari(t: &[String], p: &[String]) -> f64 {
     (sij - exp) / ((sa + sb) / 2.0 - exp)
 }
 
-fn cmd_score(predicted: &str, truth: &str, eligible_only: Option<&str>, split: Option<&str>, half: Option<&str>, drop: &[String]) -> Result<()> {
+/// S1C -> (gene -> its one Family ID, for genes with exactly one; number of genes with several).
+fn load_truth(truth: &str) -> Result<(BTreeMap<String, String>, usize)> {
     let t = Tsv::read(truth)?;
     t.need("Gene ID")?;
     t.need("Family ID")?;
@@ -1282,31 +1468,28 @@ fn cmd_score(predicted: &str, truth: &str, eligible_only: Option<&str>, split: O
         }
     }
     let n_amb = fams.values().filter(|f| f.len() > 1).count();
-    let clean: BTreeMap<String, String> = fams.into_iter().filter(|(_, f)| f.len() == 1).map(|(g, f)| (g, f.into_iter().next().unwrap())).collect();
-    let p = Tsv::read(predicted)?;
-    p.need("gene_id")?;
-    let pred: HashMap<String, String> = p.rows.iter().filter_map(|r| {
-        let f = p.get(r, "family_id").filter(|s| !s.is_empty())?;
-        Some((p.get(r, "gene_id").unwrap().to_string(), f.to_string()))
-    }).collect();
-    let mut universe: BTreeSet<&String> = clean.keys().collect();
-    if let Some(e) = eligible_only {
-        let keep = load_geneset(e)?;
-        universe.retain(|g| keep.contains_key(*g));
-    }
-    if let (Some(s), Some(h)) = (split, half) {
-        let st = Tsv::read(s)?;
-        let halves: HashMap<&str, &str> = st.rows.iter().map(|r| (st.get(r, "gene_id").unwrap_or(""), st.get(r, "half").unwrap_or(""))).collect();
-        universe.retain(|g| halves.get(g.as_str()) == Some(&h));
-    }
-    universe.retain(|g| !drop.contains(&clean[*g]));
+    Ok((fams.into_iter().filter(|(_, f)| f.len() == 1).map(|(g, f)| (g, f.into_iter().next().unwrap())).collect(), n_amb))
+}
+
+struct Stats {
+    n: usize,
+    ari: f64,
+    exact: usize,
+    n_truth: usize,
+    n_pred: usize,
+    prec: f64,
+    rec: f64,
+    f1: f64,
+}
+
+/// The Python score(): fixed universe, unplaced genes as singletons, ARI / exact families / pair P-R-F1.
+fn score_stats(clean: &BTreeMap<String, String>, pred: &HashMap<String, String>, universe: &BTreeSet<&String>) -> Stats {
     let (mut tl, mut pl) = (vec![], vec![]);
     for (i, g) in universe.iter().enumerate() {
         let x = &clean[*g];
         tl.push(if !x.is_empty() && !x.starts_with("Unassigned") { x.clone() } else { format!("__s{i}") });
         pl.push(pred.get(*g).cloned().unwrap_or_else(|| format!("__o{i}")));
     }
-    let r = ari(&tl, &pl);
     fn group<'a>(universe: &BTreeSet<&'a String>, labels: &'a [String], skip: &str) -> BTreeMap<&'a str, BTreeSet<&'a str>> {
         let mut m: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         for (g, l) in universe.iter().zip(labels) {
@@ -1316,9 +1499,9 @@ fn cmd_score(predicted: &str, truth: &str, eligible_only: Option<&str>, split: O
         }
         m
     }
-    let (tf, pf) = (group(&universe, &tl, "__s"), group(&universe, &pl, "__o"));
+    let (tf, pf) = (group(universe, &tl, "__s"), group(universe, &pl, "__o"));
     let psets: HashSet<&BTreeSet<&str>> = pf.values().collect();
-    let n_exact = tf.values().filter(|v| psets.contains(v)).count();
+    let exact = tf.values().filter(|v| psets.contains(v)).count();
     let pairs = |m: &BTreeMap<&str, BTreeSet<&str>>| m.values().map(|v| v.len() * (v.len() - 1) / 2).sum::<usize>();
     let mut cont: HashMap<(&str, &str), usize> = HashMap::new();
     for (x, y) in tl.iter().zip(&pl) {
@@ -1331,12 +1514,101 @@ fn cmd_score(predicted: &str, truth: &str, eligible_only: Option<&str>, split: O
     let prec = if np > 0 { tp as f64 / np as f64 } else { 0.0 };
     let rec = if nt > 0 { tp as f64 / nt as f64 } else { 0.0 };
     let f1 = if prec + rec > 0.0 { 2.0 * prec * rec / (prec + rec) } else { 0.0 };
-    println!("scored universe: {} genes ({n_amb} ambiguous multi-family genes excluded from all scoring, {})", universe.len(),
+    Stats { n: universe.len(), ari: ari(&tl, &pl), exact, n_truth: tf.len(), n_pred: pf.len(), prec, rec, f1 }
+}
+
+fn load_halves(split: &str) -> Result<HashMap<String, String>> {
+    let st = Tsv::read(split)?;
+    Ok(st.rows.iter().map(|r| (st.get(r, "gene_id").unwrap_or("").to_string(), st.get(r, "half").unwrap_or("").to_string())).collect())
+}
+
+fn cmd_score(predicted: &str, truth: &str, eligible_only: Option<&str>, split: Option<&str>, half: Option<&str>, drop: &[String]) -> Result<()> {
+    let (clean, n_amb) = load_truth(truth)?;
+    let p = Tsv::read(predicted)?;
+    p.need("gene_id")?;
+    let pred: HashMap<String, String> = p.rows.iter().filter_map(|r| {
+        let f = p.get(r, "family_id").filter(|s| !s.is_empty())?;
+        Some((p.get(r, "gene_id").unwrap().to_string(), f.to_string()))
+    }).collect();
+    let mut universe: BTreeSet<&String> = clean.keys().collect();
+    if let Some(e) = eligible_only {
+        let keep = load_geneset(e)?;
+        universe.retain(|g| keep.contains_key(*g));
+    }
+    if let (Some(s), Some(h)) = (split, half) {
+        let halves = load_halves(s)?;
+        universe.retain(|g| halves.get(*g).map(String::as_str) == Some(h));
+    }
+    universe.retain(|g| !drop.contains(&clean[*g]));
+    let r = score_stats(&clean, &pred, &universe);
+    println!("scored universe: {} genes ({n_amb} ambiguous multi-family genes excluded from all scoring, {})", r.n,
         if eligible_only.is_some() { "restricted to --eligible-only-universe" } else { "full truth universe" });
-    println!("ARI: {r:.4}");
-    println!("exact family match: {n_exact}/{} = {:.1}%", tf.len(), 100.0 * n_exact as f64 / tf.len() as f64);
-    println!("pair precision/recall/F1: {prec:.3}/{rec:.3}/{f1:.3}");
-    println!("predicted families: {}", pf.len());
+    println!("ARI: {:.4}", r.ari);
+    println!("exact family match: {}/{} = {:.1}%", r.exact, r.n_truth, 100.0 * r.exact as f64 / r.n_truth as f64);
+    println!("pair precision/recall/F1: {:.3}/{:.3}/{:.3}", r.prec, r.rec, r.f1);
+    println!("predicted families: {}", r.n_pred);
+    Ok(())
+}
+
+/// The copy-number ladder: the same edges and per-pair rule with no famCN gate, with each --famcn-ours / --arm table,
+/// and with S1C's famCN; one markdown row per rung (ALL, + DEV / HELD-OUT with --split, + ALL without --drop-family).
+#[allow(clippy::too_many_arguments)]
+fn cmd_ladder(shared: &str, geneset: &str, full_geneset: Option<&str>, ours: Option<&str>, ours10: Option<&str>, arm: &[String], truth: &str, split: Option<&str>, drop: &[String], thr: f64) -> Result<()> {
+    let genes = load_geneset(geneset)?;
+    let full: HashSet<String> = match full_geneset {
+        Some(p) => load_geneset(p)?.into_keys().collect(),
+        None => genes.keys().cloned().collect(),
+    };
+    let t = Tsv::read(shared)?;
+    let edges: Vec<(String, String)> = t.rows.iter().map(|r| (t.get(r, "gene_a").unwrap_or("").to_string(), t.get(r, "gene_b").unwrap_or("").to_string())).collect();
+    let (clean, _) = load_truth(truth)?;
+    let all: BTreeSet<&String> = clean.keys().collect();
+    let mut halves: Vec<(&str, BTreeSet<&String>)> = vec![("ALL", all.clone())];
+    if let Some(s) = split {
+        let h = load_halves(s)?;
+        for (name, key) in [("DEV", "dev"), ("HELD-OUT", "heldout")] {
+            halves.push((name, all.iter().filter(|g| h.get(**g).map(String::as_str) == Some(key)).copied().collect()));
+        }
+    }
+    let mut arms: Vec<(String, Option<String>, Option<String>)> = vec![("sequence only (no copy-number gate)".into(), None, None)];
+    if let Some(p) = ours10 {
+        arms.push(("our famCN, 10 samples, exons".into(), Some(p.into()), Some("famCN".into())));
+    }
+    if let Some(p) = ours {
+        arms.push(("our famCN, 268 samples, exons".into(), Some(p.into()), Some("famCN".into())));
+        arms.push(("our famCN, 268 samples, Soto's interval (gene body ∩ SD98)".into(), Some(p.into()), Some("famCN_sotoiv".into())));
+    }
+    for spec in arm {
+        let (label, rest) = spec.split_once('=').unwrap_or((spec, ""));
+        let (path, col) = rest.split_once(':').unwrap_or((rest, ""));
+        arms.push((label.into(), Some(path.into()), (!col.is_empty()).then(|| col.into())));
+    }
+    arms.push(("S1C famCN (Soto's published values)".into(), Some(truth.into()), Some("Median famCN".into())));
+    let mut drop_sorted = drop.to_vec();
+    drop_sorted.sort();
+    let mut cols: Vec<String> = halves.iter().map(|(h, _)| format!("{h} ARI / exact")).collect();
+    if !drop.is_empty() {
+        cols.push(format!("ALL ARI without {}", drop_sorted.join(",")));
+    }
+    println!("| rung | {} |", cols.join(" | "));
+    println!("|---|{}", "---|".repeat(cols.len()));
+    for (label, path, col) in &arms {
+        let famcn: HashMap<String, f64> = match path {
+            None => HashMap::new(),
+            Some(p) => load_famcn(p, col.as_deref())?.into_iter().filter(|(g, _)| genes.contains_key(g)).collect(),
+        };
+        let (cover, _, leaf_of) = pair_families(&edges, &genes, &full, &famcn, path.is_some(), thr);
+        let pred: HashMap<String, String> = collapse_cover(&cover, &leaf_of, &genes).into_iter().map(|(g, i)| (g.to_string(), format!("P{i}"))).collect();
+        let mut cells: Vec<String> = halves.iter().map(|(_, u)| {
+            let r = score_stats(&clean, &pred, u);
+            format!("{:.4} / {}/{}", r.ari, r.exact, r.n_truth)
+        }).collect();
+        if !drop.is_empty() {
+            let u: BTreeSet<&String> = all.iter().filter(|g| !drop.contains(&clean[**g])).copied().collect();
+            cells.push(format!("{:.4}", score_stats(&clean, &pred, &u).ari));
+        }
+        println!("| {label} | {} |", cells.join(" | "));
+    }
     Ok(())
 }
 
@@ -1374,6 +1646,12 @@ fn main() -> Result<()> {
         }
         Cmd::Famcn { g, wssd_dir, interval, samples, outlier, geneset, matrix, bigbedtobed, jobs, out } => {
             cmd_famcn(&g, &wssd_dir, &interval, &samples, &outlier, geneset.as_deref(), matrix.as_deref(), &bigbedtobed, jobs, &out)
+        }
+        Cmd::FamcnIntervals { intervals, wssd_dir, samples, s1e, extra_anchors, id_col, bigbedtobed, jobs, out } => {
+            cmd_famcn_intervals(&intervals, &wssd_dir, &samples, &s1e, extra_anchors.as_deref(), &id_col, &bigbedtobed, jobs, &out)
+        }
+        Cmd::Ladder { shared, geneset, full_geneset, famcn_ours, famcn_ours10, arm, truth, split, drop_family, mad } => {
+            cmd_ladder(&shared, &geneset, full_geneset.as_deref(), famcn_ours.as_deref(), famcn_ours10.as_deref(), &arm, &truth, split.as_deref(), &drop_family, mad)
         }
         Cmd::Score { predicted, truth, eligible_only_universe, split, half, drop_family } => {
             cmd_score(&predicted, &truth, eligible_only_universe.as_deref(), split.as_deref(), half.as_deref(), &drop_family)
@@ -1414,6 +1692,18 @@ mod tests {
         assert_eq!(kept, 2);
         assert_eq!(cover, vec![["A", "B", "X"].into_iter().collect::<BTreeSet<_>>()]);
         assert_eq!(collapse_cover(&cover, &leaf, &elig).get("X"), Some(&0));
+    }
+
+    #[test]
+    fn liftover_guard() {
+        assert_eq!(parse_region("chr13:1000-2000 x"), Some(("chr13", 1000)));
+        assert_eq!(parse_region("chrX:5-"), None);
+        // chr1: offset -100 up to v2 50,000, then +300 from 200,000; switch zone 50,000-200,000 widened by GAP_GUARD
+        let lo: Liftover = ([("chr1".to_string(), vec![(10, -100), (200_000, 300)])].into_iter().collect(),
+            [("chr1".to_string(), vec![(50_000, 200_000)])].into_iter().collect());
+        assert_eq!(lift(&lo, "chr1", 20, 30), None); // < 50,000 bp before the zone
+        assert_eq!(lift(&lo, "chr1", 300_000, 300_100), Some((300_300, 300_400)));
+        assert_eq!(lift(&lo, "chr2", 1, 2), None);
     }
 
     #[test]

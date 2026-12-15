@@ -3046,9 +3046,12 @@ Concordance with Soto, not an independent replication (register T15 / 858: famCN
 1,864 eligible, 72 dropped -> 1,792; eligible / full / dropped tables, both `--full-source`); `edges` (12,231 edges =
 `bench/soto/shared_exons_5154_exon_mapback.tsv`, 103 s on 32 threads, minimap2 2.30); `cluster` with S1C famCN and
 `--no-cn-gate`, both cover tables; `famcn --interval sd98|exons` on 10 WSSD tracks (pyBigWig Python against
-bigBedToBed Rust; numpy's pairwise summation copied); `score` (ARI, exact, pair P/R/F1; four variants). Not ported (Python
-only): the SEDEF-CIGAR edges path, the component-split `cluster`, `dennislab`, `ladder`, `nesting`, the bipartite matching
-of `score` (family results are pair precision / recall), `famcn --intervals` with the v2.0 -> v1.0 liftover,
+bigBedToBed Rust; numpy's pairwise summation copied); `score` (ARI, exact, pair P/R/F1; four variants); `ladder` (with
+`--split` and `--drop-family ID_356`; our 268-track table: sequence only 0.7307 / 345, exons 0.8855 / 375, Soto's interval
+0.9277 / 411, S1C 0.9698 / 479); `famcn-intervals` = `famcn --intervals` with the S1E v2.0 -> v1.0 liftover (61 lifted
+intervals with the acrocentric anchors; 6 refused near a regime switch). Not ported (Python only): the SEDEF-CIGAR edges
+path, the component-split `cluster`, `dennislab` (a misreading of Soto's notebook, register 1165), `nesting`, the
+bipartite matching of `score` (family results are pair precision / recall), streaming WSSD tracks from UCSC,
 `curate --out-features`.
 
 **Inputs of the human replication:** `bench/soto/fetch_inputs.sh DIR` (login node): CHM13 v1.0, CAT v4 as BED, Soto's SD98
@@ -3071,7 +3074,8 @@ cached in `PREFIX.soto.famcn.matrix`), C 2 min with that cache, 32 threads.
 **Other genomes.** Without `RUSTLE_SOTO_SD98_BED` the regions come from the genome's SEDEF table (`RUSTLE_SEDEF_BED` or
 `FASTA.sedef.bed`). No ape genome on Fritz has one (2026-12-15); make it with `tools/sedef/run_sedef.sh GENOME.fa OUTDIR`
 (upstream SEDEF at a pinned commit + `tools/sedef/sedef_sh.patch`, the align-bucket retry with the > 5 Mb guard; writes
-`GENOME.fa.sedef.bed`; set `SEDEF_SRC` to a clone made on a login node). Not `utilities sd-scan` (failed V1 / V1b, recall
+`OUTDIR/genome.sedef.bed`, NOT the `GENOME.fa.sedef.bed` sidecar: the driver reads that by default, so linking it there
+changes every later run on the genome; set `SEDEF_SRC` to a clone made on a login node). Not `utilities sd-scan` (failed V1 / V1b, recall
 about 0.40 against SEDEF). Smoke test on yeast (SCE): SEDEF 43 s, 1,635 SD rows; stage `soto` with the SCE GTF
 (`RUSTLE_SOTO_X=none RUSTLE_SOTO_SKIP=Mito`): 221 SD98 regions, 553 SD98 genes, 739 edges, 74 families (sequence only).
 Without WSSD tracks for a species the famCN gate is off (`--no-cn-gate`): Soto's copy-number split then needs a famCN table
