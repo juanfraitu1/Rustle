@@ -7,7 +7,7 @@
 //! MIN_READS reads. OUT_BAM = every placed record of BAM in its order, those reads' CIGARs rewritten (NM / MD / cs
 //! removed from them); OUT_PREFIX.units.tsv and OUT_PREFIX.reads.tsv say what was changed.
 use super::seed_pool::{per_piece_edit, scan_span, windows};
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 use noodles_sam::alignment::record::cigar::op::Kind;
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -235,12 +235,152 @@ fn text(cig: &[Op]) -> String {
     cig.iter().map(|&(o, n)| format!("{n}{}", b"MIDNSHP=X"[o as usize] as char)).collect()
 }
 
-/// (0-based start, cigar) of a primary alignment with an intron
-fn primary_spliced(r: &noodles_bam::Record) -> Result<Option<(i64, Vec<Op>)>> {
+/// (0-based start, cigar) of a placed primary alignment
+fn primary(r: &noodles_bam::Record) -> Result<Option<(i64, Vec<Op>)>> {
     let f = r.flags();
     let Some(start) = r.alignment_start().transpose()?.filter(|_| !(f.is_secondary() || f.is_supplementary() || f.is_unmapped())) else { return Ok(None) };
     let cig: Vec<Op> = r.cigar().iter().map(|o| o.map(|o| (code(o.kind()), o.len() as i64))).collect::<std::io::Result<_>>()?;
-    Ok(cig.iter().any(|o| o.0 == 3).then_some((usize::from(start) as i64 - 1, cig)))
+    Ok(Some((usize::from(start) as i64 - 1, cig)))
+}
+
+/// (0-based start, cigar) of a primary alignment with an intron
+fn primary_spliced(r: &noodles_bam::Record) -> Result<Option<(i64, Vec<Op>)>> {
+    Ok(primary(r)?.filter(|(_, cig)| cig.iter().any(|o| o.0 == 3)))
+}
+
+// Rows 2420 / 2431 (RUSTLE_END_EXONS, default 2): end exons < 35 bp that minimap2 clips or runs into the intron.
+const END_MIN: usize = 6;
+const END_MAX: usize = 34;
+const END_OVER: usize = 20; // reference bases inward from the alignment end a cut may lie
+const END_IN: (i64, i64) = (40, 20_000); // intron length searched
+const END_LONG: i64 = 5_000; // row 2431 (RUSTLE_END_EXONS=2): introns this long need END_LONG_READS
+const END_LONG_READS: u32 = 3;
+/// a placed end exon: side (0 = left, 1 = right), intron, exon length, aligned bases replaced (k)
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct EndHit {
+    side: u8,
+    intron: Iv,
+    len: usize,
+    k: usize,
+}
+
+/// RUSTLE_END_EXONS: 2 (DEFAULT, user 2026-12-15) = row 2420 rule with END_LONG_READS for long introns (row 2431),
+/// 1 = row 2420 rule, 0 = off
+fn end_mode() -> u8 {
+    match std::env::var("RUSTLE_END_EXONS").as_deref() {
+        Ok("0") => 0,
+        Ok("1") => 1,
+        _ => 2,
+    }
+}
+
+/// reads an end unit needs: the floor, raised for long introns in mode 2
+fn end_need(mode: u8, iv: Iv, floor: u32) -> u32 {
+    if mode == 2 && iv.1 - iv.0 >= END_LONG { floor.max(END_LONG_READS) } else { floor }
+}
+
+/// the one splice-flanked place within END_IN of a cut that the read's clipped (or badly aligned) end bases spell exactly
+fn end_fix(side: u8, start: i64, cig: &[Op], seq: &[u8], fetch: Fetch) -> Option<EndHit> {
+    if seq.is_empty() || cig.iter().any(|o| o.0 == 5) {
+        return None;
+    }
+    let ex = expand(cig);
+    let n = ex.len();
+    let at = |i: usize| if side == 0 { ex[i] } else { ex[n - 1 - i] }; // entries from this end inward
+    let rd = |i: usize| (if side == 0 { seq[i] } else { seq[seq.len() - 1 - i] }).to_ascii_uppercase();
+    let clip = (0..n).take_while(|&i| at(i).0 == 4).count();
+    let end = introns(start, cig).1;
+    let (mut found, mut mism) = (Vec::new(), 0usize);
+    for k in 0..=END_OVER {
+        if k > 0 {
+            if clip + k > n || !matches!(at(clip + k - 1).0, 0 | 7 | 8) {
+                break;
+            }
+            let p = if side == 0 { start + k as i64 - 1 } else { end - k as i64 };
+            mism += usize::from(fetch(p, p + 1).first() != Some(&rd(clip + k - 1)));
+        }
+        let l = clip + k;
+        if l > END_MAX {
+            break;
+        }
+        let old = clip + mism;
+        if l < END_MIN || old < 3 || 2 * old < l {
+            continue;
+        }
+        let p: Vec<u8> = if side == 0 { seq[..l].to_ascii_uppercase() } else { seq[seq.len() - l..].to_ascii_uppercase() };
+        if side == 0 {
+            let t = start + k as i64;
+            let donor: &[u8] = match &fetch(t - 2, t)[..] {
+                b"AG" => b"GT",
+                b"AC" => b"CT",
+                _ => continue,
+            };
+            let lo = (t - END_IN.1 - l as i64).max(0);
+            let g = fetch(lo, t - END_IN.0 + 2); // x in [lo + l, t - END_IN.0]
+            let sites: Vec<usize> = (l..g.len().saturating_sub(1)).filter(|&i| &g[i..i + 2] == donor).collect();
+            if sites.len() as f64 * 4f64.powi(-(l as i32)) > EMAX {
+                continue;
+            }
+            found.extend(sites.into_iter().filter(|&i| g[i - l..i] == p[..]).map(|i| EndHit { side, intron: (lo + i as i64, t), len: l, k }));
+        } else {
+            let t = end - k as i64;
+            let acc: &[u8] = match &fetch(t, t + 2)[..] {
+                b"GT" => b"AG",
+                b"CT" => b"AC",
+                _ => continue,
+            };
+            let base = t + END_IN.0 - 2;
+            let g = fetch(base, t + END_IN.1 + l as i64); // acceptor signal at g[i..i + 2], exon at g[i + 2..]
+            let sites: Vec<usize> = (0..g.len().saturating_sub(l + 1)).filter(|&i| &g[i..i + 2] == acc).collect();
+            if sites.len() as f64 * 4f64.powi(-(l as i32)) > EMAX {
+                continue;
+            }
+            found.extend(sites.into_iter().filter(|&i| g[i + 2..i + 2 + l] == p[..]).map(|i| EndHit { side, intron: (t, base + i as i64 + 2), len: l, k }));
+        }
+        if found.len() > 1 {
+            return None;
+        }
+    }
+    (found.len() == 1).then(|| found[0])
+}
+
+/// the cigar with the end hits applied (the hits were found on this cigar's ends): (new start, new cigar)
+fn apply_ends(start: i64, cig: &[Op], hits: &[EndHit]) -> (i64, Vec<Op>) {
+    let (mut ex, mut start) = (expand(cig), start);
+    for h in hits.iter().filter(|h| h.side == 1) {
+        ex.truncate(ex.len() - h.len); // clip + k entries
+        ex.push((3, h.intron.1 - h.intron.0));
+        ex.extend(std::iter::repeat_n((7, 1), h.len));
+    }
+    for h in hits.iter().filter(|h| h.side == 0) {
+        let mut head: Vec<Op> = std::iter::repeat_n((7, 1), h.len).collect();
+        head.push((3, h.intron.1 - h.intron.0));
+        ex.splice(..h.len, head);
+        start = h.intron.0 - h.len as i64;
+    }
+    (start, compress(&ex))
+}
+
+type EndCounts = HashMap<(u8, Iv), u32>;
+type EndReads = HashMap<(Vec<u8>, i64), Vec<EndHit>>; // (read name, start) -> its hits
+
+/// the end hits of the placed primary reads of one window of a contig
+fn scan_ends(bam: &str, contig: &str, win: Iv, fetch: Fetch) -> Result<(EndCounts, EndReads)> {
+    let (mut n, mut reads) = (EndCounts::new(), EndReads::new());
+    scan_span(bam, contig, win, |r| {
+        let Some((start, cig)) = primary(r)? else { return Ok(()) };
+        let seq: Vec<u8> = r.sequence().iter().collect();
+        let hits: Vec<EndHit> = (0..2).filter_map(|s| end_fix(s, start, &cig, &seq, fetch)).collect();
+        if hits.len() == 2 && hits[0].len + hits[1].len > seq.len() {
+            return Ok(()); // both ends claim the same bases
+        }
+        hits.iter().for_each(|h| *n.entry((h.side, h.intron)).or_default() += 1);
+        if !hits.is_empty() {
+            reads.insert((r.name().context("a read without a name")?.to_vec(), start), hits);
+        }
+        Ok(())
+    })?;
+    Ok((n, reads))
 }
 
 type Counts = (HashMap<Iv, u32>, HashMap<Unit, u32>, HashMap<Unit, u32>); // reads per intron, per spelled exon, placed by the search
@@ -327,14 +467,28 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
     let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
     let lens: HashMap<String, usize> = header.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()))).collect();
     let units = std::sync::Mutex::new(Vec::new());
+    let (mode, end_units) = (end_mode(), std::sync::Mutex::new(Vec::new()));
     // the units of a contig come from all of its reads: found first (its windows in parallel), then the contig is rewritten
-    let prep = |c: &str, _: usize| -> Result<Cands> {
+    let prep = |c: &str, _: usize| -> Result<(Cands, EndReads)> {
         let seq = std::sync::OnceLock::new(); // the contig, read when its first read needs it
         let fetch = |s: i64, e: i64| {
             let all: &Vec<u8> = seq.get_or_init(|| upper(c, 0, i64::MAX).unwrap_or_else(|e| panic!("{e:#}")));
             part(all, s.max(0) as usize, e.max(0) as usize).to_vec()
         };
         let parts: Vec<Counts> = windows(lens[c]).par_iter().map(|&w| scan(bam, c, w, &fetch)).collect::<Result<_>>()?;
+        let mut end_reads = EndReads::new();
+        if mode > 0 {
+            let mut n = EndCounts::new();
+            for (cn, rd) in windows(lens[c]).par_iter().map(|&w| scan_ends(bam, c, w, &fetch)).collect::<Result<Vec<_>>>()? {
+                cn.into_iter().for_each(|(k, v)| *n.entry(k).or_default() += v);
+                end_reads.extend(rd);
+            }
+            end_reads.retain(|_, hits| {
+                hits.retain(|h| n[&(h.side, h.intron)] >= end_need(mode, h.intron, floor));
+                !hits.is_empty()
+            });
+            end_units.lock().unwrap().extend(n.into_iter().filter(|((_, iv), v)| *v >= end_need(mode, *iv, floor)).map(|((side, iv), v)| (c.to_string(), side, iv.0, iv.1, v)));
+        }
         let mut all = Counts::default();
         for (n, pair, found) in parts {
             n.into_iter().for_each(|(k, v)| *all.0.entry(k).or_default() += v);
@@ -345,29 +499,58 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
         let mut cands = Cands::new();
         rows.iter().for_each(|r| cands.entry((r.1, r.4)).or_default().push((r.2, r.3)));
         units.lock().unwrap().extend(rows);
-        Ok(cands)
+        Ok((cands, end_reads))
     };
-    let logs = per_piece_edit(bam, out, threads, "RUSTLE_SHORTEXONS_KEEP", prep, |cands, c, _, win, put| {
+    let logs = per_piece_edit(bam, out, threads, "RUSTLE_SHORTEXONS_KEEP", prep, |(cands, end_reads), c, _, win, put| {
         let fetch = |s: i64, e: i64| upper(c, s, e).unwrap_or_else(|e| panic!("{e:#}"));
         let mut log = Vec::new();
-        scan_span(bam, c, win, |r| {
-            let Some((start, cig)) = primary_spliced(r)?.filter(|(start, cig)| introns(*start, cig).0.iter().any(|iv| cands.contains_key(iv))) else { return put(r, None) };
-            let seq: Vec<u8> = r.sequence().iter().collect();
-            let (new, done) = fix_all(&cig, start, &seq, cands, &fetch); // an empty sequence fits nothing: the script skips such a read
-            if done.is_empty() {
-                return put(r, None);
+        // a left end exon moves a read's start back by up to SHIFT: records wait in start order until the reads pass them (row 2420)
+        const SHIFT: i64 = END_IN.1 + END_MAX as i64 + 2;
+        type Wait = std::collections::BTreeMap<(i64, u64), (noodles_bam::Record, Option<(i64, Vec<Op>)>)>;
+        let (mut wait, mut seq_no) = (Wait::new(), 0u64);
+        let flush = |wait: &mut Wait, upto: i64, put: &mut dyn FnMut(&noodles_bam::Record, Option<&dyn Fn(&mut noodles_sam::alignment::RecordBuf)>) -> Result<()>| -> Result<()> {
+            while let Some(e) = wait.first_entry().filter(|e| e.key().0 < upto) {
+                let (r, edit) = e.remove();
+                let Some((start, new)) = edit else { put(&r, None)?; continue };
+                put(
+                    &r,
+                    Some(&|b| {
+                        *b.alignment_start_mut() = noodles_core::Position::new(start as usize + 1);
+                        *b.cigar_mut() = new.iter().map(|&(o, n)| noodles_sam::alignment::record::cigar::Op::new(KINDS[o as usize], n as usize)).collect::<Vec<_>>().into();
+                        // stale after the rewrite (the assembler reads AS only); filtered, not removed one by one: the other tags keep their order
+                        *b.data_mut() = b.data().iter().filter(|(t, _)| !matches!(t.as_ref(), b"NM" | b"MD" | b"cs")).map(|(t, v)| (t, v.clone())).collect();
+                    }),
+                )?;
             }
-            let exons: Vec<String> = done.iter().map(|u| format!("{}-{}", u.1, u.2)).collect();
-            log.push(format!("{}\t{c}\t{start}\t{}\t{}\t{}", String::from_utf8_lossy(r.name().context("a read without a name")?), text(&cig), text(&new), exons.join(";")));
-            put(
-                r,
-                Some(&|b| {
-                    *b.cigar_mut() = new.iter().map(|&(o, n)| noodles_sam::alignment::record::cigar::Op::new(KINDS[o as usize], n as usize)).collect::<Vec<_>>().into();
-                    // stale after the rewrite (the assembler reads AS only); filtered, not removed one by one: the other tags keep their order
-                    *b.data_mut() = b.data().iter().filter(|(t, _)| !matches!(t.as_ref(), b"NM" | b"MD" | b"cs")).map(|(t, v)| (t, v.clone())).collect();
-                }),
-            )
+            Ok(())
+        };
+        scan_span(bam, c, win, |r| {
+            let at = r.alignment_start().transpose()?.map_or(i64::MAX, |p| usize::from(p) as i64 - 1);
+            flush(&mut wait, at.saturating_sub(SHIFT), put)?;
+            seq_no += 1;
+            let mut keep = |key: i64, edit| {
+                wait.insert((key, seq_no), (r.clone(), edit));
+                Ok(())
+            };
+            let Some((start0, cig0)) = primary(r)? else { return keep(at, None) };
+            let (mut start, mut cig, mut ends_done) = (start0, cig0.clone(), Vec::new());
+            if let Some(hits) = end_reads.get(&(r.name().context("a read without a name")?.to_vec(), start0)) {
+                let hits: Vec<EndHit> = hits.iter().copied().filter(|h| h.side == 1 || h.intron.0 - h.len as i64 >= win.0).collect(); // shortcut: a left move out of its 8 Mb window is skipped (the parts are joined in order)
+                (start, cig) = apply_ends(start0, &cig0, &hits);
+                ends_done = hits.iter().map(|h| format!("{}:{}-{}", ["L", "R"][h.side as usize], h.intron.0, h.intron.1)).collect();
+            }
+            let seq: Vec<u8> = r.sequence().iter().collect();
+            let (new, done) = if introns(start, &cig).0.iter().any(|iv| cands.contains_key(iv)) { fix_all(&cig, start, &seq, cands, &fetch) } else { (cig.clone(), Vec::new()) }; // an empty sequence fits nothing: the script skips such a read
+            if done.is_empty() && ends_done.is_empty() {
+                return keep(at, None);
+            }
+            let read: i64 = new.iter().filter(|o| matches!(o.0, 0 | 1 | 4 | 7 | 8)).map(|o| o.1).sum();
+            ensure!(read == seq.len() as i64, "short-exons: an end rewrite changed the read's length");
+            let exons: Vec<String> = done.iter().map(|u| format!("{}-{}", u.1, u.2)).chain(ends_done).collect();
+            log.push(format!("{}\t{c}\t{start0}\t{}\t{}\t{}", String::from_utf8_lossy(r.name().context("a read without a name")?), text(&cig0), text(&new), exons.join(";")));
+            keep(start, Some((start, new)))
         })?;
+        flush(&mut wait, i64::MAX, put)?;
         Ok(log)
     })?;
     let mut units = units.into_inner().unwrap();
@@ -379,6 +562,12 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
     )?;
     let n = logs.iter().map(Vec::len).sum::<usize>();
     write(&format!("{pre}.reads.tsv"), "read\tcontig\tstart\told_cigar\tnew_cigar\texons", logs.into_iter().flatten())?;
+    if mode > 0 {
+        let mut e = end_units.into_inner().unwrap();
+        e.sort();
+        write(&format!("{pre}.ends.tsv"), "contig\tside\tintron_start\tintron_end\treads", e.iter().map(|u| format!("{}\t{}\t{}\t{}\t{}", u.0, ["left", "right"][u.1 as usize], u.2, u.3, u.4)))?;
+        println!("{} end-exon units (RUSTLE_END_EXONS={mode})", e.len());
+    }
     let s = units.iter().filter(|u| u.5 == "search").count();
     println!("{} short-exon units ({s} by intron search, {} by another read's junctions), {n} reads rewritten", units.len(), units.len() - s);
     Ok(())
@@ -484,6 +673,44 @@ mod tests {
         assert_eq!(counts(2).iter().map(|u| u.5).collect::<Vec<_>>(), ["search", "junction", "search"]); // one read: under the floor
         assert_eq!(counts(1).len(), 4);
         assert_eq!(counts(2)[1], ("c".to_string(), 1, 5, 6, 9, "junction", 3, 7, 0));
+    }
+
+    /// row 2420: a clipped (or into-intron) short end exon is placed at its one splice-flanked site and the read rewritten
+    #[test]
+    fn long_end_introns_need_three_reads_in_mode_two() {
+        assert_eq!(end_need(1, (0, 9_000), 2), 2);
+        assert_eq!(end_need(2, (0, 4_999), 2), 2);
+        assert_eq!(end_need(2, (0, 5_000), 2), 3);
+        assert_eq!(end_need(2, (0, 9_000), 4), 4);
+    }
+
+    #[test]
+    fn short_end_exons_are_placed_from_the_read_ends() {
+        let mut g = genome(3000);
+        g[1010..1012].copy_from_slice(b"GT");
+        g[1494..1500].copy_from_slice(b"CCCCAG"); // no acceptor signal at the cuts k = 0..2 of the into-intron read
+        g[2100..2102].copy_from_slice(b"GT");
+        g[2398..2400].copy_from_slice(b"AG");
+        let fetch = |s: i64, e: i64| part(&g, s.max(0) as usize, e.max(0) as usize).to_vec();
+        // left: the 10 bp first exon soft-clipped
+        let seq = cat(&[&g[1000..1010], &g[1500..1560]]);
+        let hit = end_fix(0, 1500, &[(4, 10), (7, 60)], &seq, &fetch).expect("left clip placed");
+        assert_eq!(hit, EndHit { side: 0, intron: (1010, 1500), len: 10, k: 0 });
+        assert_eq!(apply_ends(1500, &[(4, 10), (7, 60)], &[hit]), (1000, vec![(7, 10), (3, 490), (7, 60)]));
+        // left: 7 bases clipped, 3 run into the intron
+        let hit = end_fix(0, 1497, &[(4, 7), (8, 3), (7, 60)], &seq, &fetch).expect("into-intron placed");
+        assert_eq!((hit.intron, hit.k), ((1010, 1500), 3));
+        assert_eq!(apply_ends(1497, &[(4, 7), (8, 3), (7, 60)], &[hit]).1, vec![(7, 10), (3, 490), (7, 60)]);
+        // right: the 12 bp last exon soft-clipped
+        let seq = cat(&[&g[2040..2100], &g[2400..2412]]);
+        let hit = end_fix(1, 2040, &[(7, 60), (4, 12)], &seq, &fetch).expect("right clip placed");
+        assert_eq!(hit, EndHit { side: 1, intron: (2100, 2400), len: 12, k: 0 });
+        assert_eq!(apply_ends(2040, &[(7, 60), (4, 12)], &[hit]), (2040, vec![(7, 60), (3, 300), (7, 12)]));
+        // no call: a well aligned end, a clip too short, other bases
+        assert_eq!(end_fix(0, 1500, &[(7, 60)], &g[1500..1560], &fetch), None);
+        assert_eq!(end_fix(0, 1500, &[(4, 4), (7, 60)], &cat(&[&g[1006..1010], &g[1500..1560]]), &fetch), None);
+        let other: Vec<u8> = g[1000..1010].iter().map(|b| match b { b'A' => b'T', b'C' => b'G', b'G' => b'C', _ => b'A' }).collect();
+        assert_eq!(end_fix(0, 1500, &[(4, 10), (7, 60)], &cat(&[&other, &g[1500..1560]]), &fetch), None);
     }
 
     #[test]
