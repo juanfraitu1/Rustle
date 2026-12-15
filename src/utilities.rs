@@ -202,11 +202,13 @@ enum Cmd {
     /// OUT.sd.{candidates,blocks,pairs,segments,families,duplicons,params}.tsv + OUT.sd.anchors.bin, with the sandbox
     /// CLI's default parameters. `--version-key` prints the line the driver's `sd` stage keys its cache on, and exits.
     ///
-    /// Gates in docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md) (register 1278-1280): sd-scan's SD calls failed V1/V1b (recall
-    /// about 0.40 against SEDEF) and its duplicons failed V2 (held-out family score 0.5153 against DupMasker), so its
-    /// tables feed `mcl_families --sd-cache` as an opt-in, unvalidated alternative to `--hierarchy-sd` /
-    /// `--hierarchy-duplicons`; the SD layer built from them uses every `ok` pair (no identity or length floor). Measured
-    /// cost with 4 threads: about 18 min and 10 GiB peak per human genome, about 55 min and 19 GiB for gorilla.
+    /// OUT.sd.bed (scan v4) holds the ok pairs in SEDEF's final.bed format (34 columns, CIGAR in column 33), readable
+    /// wherever the pipeline takes a SEDEF BED (RUSTLE_SEDEF_BED, --sd-damp-bed, tools/sdcore.py).
+    ///
+    /// Gates: scan v1 failed V1/V1b (recall about 0.40 against SEDEF) and V2 (duplicons, held-out family score 0.5153
+    /// against DupMasker; docs/archive/2026-11/LEDGER_FAMILIES.md:4038, register 1278-1280). Scan v4 (SDSCAN4,
+    /// 2026-12-15): held-out CHM13 v2.0 chr1/9/15/16 recall 0.807, precision 0.979 against SEDEF (pairs >= 90%, >= 1 kb);
+    /// 595 Mb in 5.5 min and 4.9 GB with 8 threads. The duplicon tables are still unvalidated.
     SdScan {
         /// Genome FASTA (plain, gzip or bgzip); sequences are named by the first word of their header.
         #[arg(long, required_unless_present = "version_key")]
@@ -227,8 +229,9 @@ enum Cmd {
         /// unmasked-base filter).
         #[arg(long)]
         masked_space: bool,
-        /// Scan v3's refine: joins whose shorter gap is at most 400 bp (v4: SEDEF's, any gap under 10 kb, aligned) and
-        /// the unmasked filter within one block (v4: over a duplication's pieces anywhere in the genome).
+        /// Scan v3's joins in refine (the shorter gap at most 400 bp; v4: SEDEF's, any gap under 10 kb, aligned) and its
+        /// unmasked filter within one block (v4: over a duplication's pieces anywhere in the genome). Not byte-identical
+        /// to v3: a long gap between anchors is aligned, not counted as mismatches.
         #[arg(long)]
         v3_refine: bool,
     },

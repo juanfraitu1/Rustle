@@ -818,6 +818,8 @@ stage_sd() {
     sync "$dir/DONE.tmp" && mv "$dir/DONE.tmp" "$dir/DONE" || { echo "[rustle_pipeline] sd: could not write $dir/DONE" >&2; exit 1; }
   fi
   printf '%s\n' "$dir/genome" > "$OUT.sd.prefix"
+  # genome.sd.bed (scan v4) is in SEDEF's final.bed format: for a genome without SEDEF, RUSTLE_SEDEF_BED=$dir/genome.sd.bed
+  # gives the families stage SD damping (and sdcore / relatives their SD links); not a default, the user decides
   echo "[rustle_pipeline] $(date +%H:%M:%S) sd: $(awk -F'\t' '!/^#/ && $11=="ok"' "$dir/genome.sd.pairs.tsv" | wc -l) SD pairs (ok), $(awk '!/^#/' "$dir/genome.sd.families.tsv" | wc -l) duplication families; --sd-cache $dir/genome ($OUT.sd.prefix)" >&2
 }
 case "$STAGE" in

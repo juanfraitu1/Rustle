@@ -1,6 +1,8 @@
 //! **STATUS:** OTHER-BINARY — `utilities sd-scan` and the driver's `sd` stage; opt-in input of
-//! `mcl_families --emit-hierarchy --sd-cache`. Not adopted as the SD source (V1 FAIL), the SD98 source (V1b FAIL) or
+//! `mcl_families --emit-hierarchy --sd-cache`. Scan v1 failed as the SD source (V1 FAIL), the SD98 source (V1b FAIL) and
 //! the duplicon source (V2 FAIL): see `docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md)`.
+//! Scan v4 passes SDSCAN2's held-out bar against SEDEF (below); adopting `PREFIX.sd.bed` as a genome's SEDEF BED is the
+//! user's decision.
 //!
 //! Segmental duplications (SDs) of a genome with sedef-rs, a pure-Rust re-implementation of the SEDEF/BISER cascade
 //! (seed -> chain -> refine -> decompose), vendored on 2026-10-13 from the user's sandbox
@@ -37,6 +39,13 @@
 //!   first-word sequence names, candidates ordered with window b's sequence as the last key, and the duplicon table
 //!   `PREFIX.sd.duplicons.tsv` (tests in `scan` and tests/sd_scan.rs; chimp chr1 equality:
 //!   bench/sedef/equivalence_chr1.sh).
+//! - scan v4 (2026-12-15, SDSCAN4; log ws/sdscan_2026-12-15/SDSCAN4.md): refine joins chains across any gap under 10 kb
+//!   and aligns it (SEDEF refine.cc), v3's chains kept as fallback; the 100-unmasked filter sums a duplication's pieces
+//!   anywhere in the genome when the stretch between them is homologous window by window (`refine::genome_filter`,
+//!   `gap_homologous`); `PREFIX.sd.bed` writes the ok pairs as SEDEF's final.bed (34 columns, CIGAR), which the
+//!   pipeline's SEDEF BED readers take (`bench/sedef/bed_compat.py`). Held-out CHM13 v2.0 chr1/9/15/16 against native
+//!   SEDEF: recall 0.8073, precision 0.9787 (v3 0.8011 / 0.9804); dev gorilla 0.7968 / 0.9341. `--v3-refine` restores
+//!   v3's joins and per-block filter (a long gap between anchors is still aligned, not counted as mismatches).
 
 pub mod anchors;
 pub mod chain;

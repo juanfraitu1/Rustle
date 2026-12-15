@@ -20,8 +20,11 @@ Enforced by `module_status_tests` for the nine top-level modules of `src/family.
 
 **Vendored crate, not a family module:** `src/sedef/` (sedef-rs, segmental duplications; vendored 2026-10-13 from
 the user's sandbox) — OTHER-BINARY: `utilities sd-scan` and the driver's `sd` stage; an opt-in input of
-`mcl_families --emit-hierarchy --sd-cache`. Not adopted as the SD source (V1 FAIL), the SD98 source (V1b FAIL) or the
-duplicon source (V2 FAIL): see `docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md)`.
+`mcl_families --emit-hierarchy --sd-cache`. Scan v1 failed as the SD source (V1 FAIL), the SD98 source (V1b FAIL) and
+the duplicon source (V2 FAIL): see `docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md)`.
+Scan v4 (2026-12-15, SDSCAN4) passes SDSCAN2's held-out bar against SEDEF (CHM13 v2.0 chr1/9/15/16: recall 0.807,
+precision 0.979) and writes `PREFIX.sd.bed` in SEDEF's final.bed format; using it as a genome's SEDEF BED is opt-in
+(`RUSTLE_SEDEF_BED`).
 
 **Top-level module, not a family module:** `guide` (src/guide.rs, 2026-11-10) — OPT-IN: guided mode, `utilities guide`
 (driver `assemble --guide ANNOT.gtf` or stage `guided` -> `PREFIX.guided.gtf`). A guide GTF applied to a finished de novo
