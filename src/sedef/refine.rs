@@ -52,6 +52,9 @@ pub struct RefineParams {
     /// Scan v4: the unmasked filter sums the pieces of one duplication across the whole genome (`genome_filter`), not
     /// within one block.
     pub genome_groups: bool,
+    /// Scan v5: one SEDEF BED row per collinear run of a duplication's pieces (`merge_rows`), with the stretches between
+    /// them aligned; needs `genome_groups`.
+    pub merge_rows: bool,
 }
 
 pub struct Refined {
@@ -1088,14 +1091,39 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
         .collect()
 }
 
+static BLOCK_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub fn refine_blocks(
     blocks: &[Block],
     seqs: &HashMap<String, Vec<u8>>,
     p: &RefineParams,
 ) -> Vec<(Refined, BlockAnchors)> {
-    let mut out: Vec<(Refined, BlockAnchors)> = blocks.par_iter().flat_map_iter(|b| refine_block(b, seqs, p)).collect();
+    // diagnostics only: RUSTLE_SDSCAN_SLOW_BLOCK=SECONDS logs each block whose refine takes longer
+    let slow: Option<f64> = std::env::var("RUSTLE_SDSCAN_SLOW_BLOCK").ok().and_then(|v| v.parse().ok());
+    let mut out: Vec<(Refined, BlockAnchors)> = blocks
+        .par_iter()
+        .flat_map_iter(|b| {
+            let t = std::time::Instant::now();
+            let r = refine_block(b, seqs, p);
+            if let Some(s) = slow {
+                let dt = t.elapsed().as_secs_f64();
+                BLOCK_US.fetch_add((dt * 1e6) as u64, std::sync::atomic::Ordering::Relaxed);
+                if dt >= s {
+                    eprintln!("[sd-scan] slow block {:.1} s: {}:{}-{} {}:{}-{} -> {} records", dt, b.chr_a, b.a0, b.a1, b.chr_b, b.b0, b.b1, r.len());
+                }
+            }
+            r
+        })
+        .collect();
     if p.genome_groups && p.min_uppercase > 0 {
+        if slow.is_some() {
+            eprintln!("[sd-scan] refine_block total {:.1} s (summed over threads)", BLOCK_US.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e6);
+        }
+        let t = std::time::Instant::now();
         genome_filter(&mut out, seqs, p);
+        if slow.is_some() {
+            eprintln!("[sd-scan] genome_filter {:.1} s over {} records", t.elapsed().as_secs_f64(), out.len());
+        }
     }
     out
 }
@@ -1224,6 +1252,118 @@ fn genome_filter(recs: &mut [(Refined, BlockAnchors)], seqs: &HashMap<String, Ve
             }
         }
     }
+    if p.merge_rows {
+        let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
+        for ids in by.values() {
+            for &i in ids {
+                if recs[i].0.bed.is_some() {
+                    groups.entry(root(&mut group, i)).or_default().push(i);
+                }
+            }
+        }
+        let groups: Vec<Vec<usize>> = groups.into_values().filter(|v| v.len() > 1).collect();
+        let merged: Vec<Vec<(Vec<usize>, (u64, u64, u64, u64, String))>> =
+            groups.par_iter().map(|ids| merge_rows(recs, ids, seqs, p)).collect();
+        for (members, row) in merged.into_iter().flatten() {
+            for &i in &members {
+                recs[i].0.bed = None;
+            }
+            recs[members[0]].0.bed = Some(row);
+        }
+    }
+}
+
+/// The ops of a SEDEF BED row's CIGAR (column 33).
+fn cigar_ops(cols: &str) -> Vec<u8> {
+    let cigar = cols.split('\t').nth(26).expect("SEDEF columns 7-34");
+    let mut ops = Vec::new();
+    let mut n = 0usize;
+    for c in cigar.bytes() {
+        if c.is_ascii_digit() {
+            n = n * 10 + (c - b'0') as usize;
+            continue;
+        }
+        ops.resize(ops.len() + n, match c { b'M' => OP_DIAG, b'D' => OP_A, _ => OP_B });
+        n = 0;
+    }
+    ops
+}
+
+/// Scan v5: the BED rows of one `genome_filter` group (same chromosomes and strand), walked in A order; a piece that
+/// starts after the run's end on both A and B (in B's strand space) extends the run, its overlap with the run trimmed off
+/// and the stretch between aligned (banded at LONG_GAP_MAX_ERROR when longer than `max_gap`^2 cells; a stretch that does
+/// not align ends the run). Returns (members, merged row) for each run of two or more pieces; other rows are unchanged.
+fn merge_rows(
+    recs: &[(Refined, BlockAnchors)],
+    ids: &[usize],
+    seqs: &HashMap<String, Vec<u8>>,
+    p: &RefineParams,
+) -> Vec<(Vec<usize>, (u64, u64, u64, u64, String))> {
+    let r0 = &recs[ids[0]].0;
+    let (Some(sa), Some(sb)) = (get_seq(seqs, &r0.chr_a), get_seq(seqs, &r0.chr_b)) else { return Vec::new() };
+    let (minus, len_b) = (r0.strand == '-', sb.len() as u64);
+    // B in the strand space: position s is forward base len_b - 1 - s, complemented, on '-'
+    let sspan = |b0: u64, b1: u64| if minus { (len_b - b1, len_b - b0) } else { (b0, b1) };
+    let sslice = |s0: u64, s1: u64| if minus { revcomp(&sb[(len_b - s1) as usize..(len_b - s0) as usize]) } else { sb[s0 as usize..s1 as usize].to_vec() };
+    let mut order: Vec<(u64, u64, u64, u64, usize)> = ids
+        .iter()
+        .map(|&i| {
+            let (a0, a1, b0, b1, _) = recs[i].0.bed.as_ref().unwrap();
+            let (s0, s1) = sspan(*b0, *b1);
+            (*a0, *a1, s0, s1, i)
+        })
+        .collect();
+    order.sort();
+    let mut out = Vec::new();
+    let mut used = vec![false; order.len()];
+    for start in 0..order.len() {
+        if used[start] {
+            continue;
+        }
+        used[start] = true;
+        let (a_start, mut ea, s_start, mut es, first) = order[start];
+        let mut ops = cigar_ops(&recs[first].0.bed.as_ref().unwrap().4);
+        let mut members = vec![first];
+        for n in start + 1..order.len() {
+            let (a0, a1, s0, s1, i) = order[n];
+            if used[n] || a1 <= ea || s1 <= es || a0 < a_start || s0 < s_start {
+                continue;
+            }
+            if a0 as i64 - ea as i64 > GROUP_MAX_GAP || s0 as i64 - es as i64 > GROUP_MAX_GAP {
+                continue;
+            }
+            // trim the piece's start until it is past the run's end on both sides
+            let q = cigar_ops(&recs[i].0.bed.as_ref().unwrap().4);
+            let (mut x, mut y, mut t) = (a0, s0, 0usize);
+            while t < q.len() && (x < ea || y < es) {
+                x += (q[t] != OP_B) as u64;
+                y += (q[t] != OP_A) as u64;
+                t += 1;
+            }
+            if t == q.len() || x < ea || y < es {
+                continue;
+            }
+            let (gx, gy) = (&sa[ea as usize..x as usize], sslice(es, y));
+            let (short, diff) = (gx.len().min(gy.len()), gx.len().abs_diff(gy.len()));
+            let gap = if (gx.len() as u64) * (gy.len() as u64) <= p.max_gap * p.max_gap {
+                align_ops(gx, &gy, diff + 16, usize::MAX)
+            } else {
+                align_ops(gx, &gy, 16, diff + (LONG_GAP_MAX_ERROR * short as f64) as usize + 16)
+            };
+            let Some(gap) = gap else { continue };
+            used[n] = true;
+            ops.extend_from_slice(&gap);
+            ops.extend_from_slice(&q[t..]);
+            (ea, es) = (a1, s1);
+            members.push(i);
+        }
+        if members.len() > 1 {
+            let cols = sedef_bed_columns(&ops, &sa[a_start as usize..ea as usize], &sslice(s_start, es), r0.strand);
+            let (b0, b1) = if minus { (len_b - es, len_b - s_start) } else { (s_start, es) };
+            out.push((members, (a_start, ea, b0, b1, cols)));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -1271,6 +1411,7 @@ mod tests {
             min_identity: 90.0,
             long_joins: false,
             genome_groups: false,
+            merge_rows: false,
         }
     }
 
@@ -1641,6 +1782,35 @@ mod tests {
         }
         genome_filter(&mut recs, &seqs, &p);
         assert!(!recs[0].0.repeat && !recs[1].0.repeat);
+    }
+
+    #[test]
+    fn merge_rows_makes_one_bed_row_of_a_duplications_pieces() {
+        // a 40 kb duplication refined as two blocks with 4 kb between them: one row over both pieces and the stretch
+        // between, its CIGAR consistent with the genome, on both strands
+        let src = synth(41, 40_000);
+        for minus in [false, true] {
+            let mut seq = synth(1, 300_000);
+            seq[10_000..50_000].copy_from_slice(&src);
+            let copy = mutate(&src, 3, 5);
+            seq[200_000..240_000].copy_from_slice(&if minus { revcomp(&copy) } else { copy });
+            let seqs: HashMap<String, Vec<u8>> = [("c".to_string(), seq.clone())].into();
+            let (b1, b2) = if minus { ((222_000, 240_000), (200_000, 218_000)) } else { ((200_000, 218_000), (222_000, 240_000)) };
+            let p = RefineParams { min_uppercase: 100, genome_groups: true, merge_rows: true, ..params() };
+            let mut recs: Vec<(Refined, BlockAnchors)> = [block(10_000, 28_000, b1.0, b1.1), block(32_000, 50_000, b2.0, b2.1)]
+                .iter()
+                .flat_map(|b| refine_block(b, &seqs, &p))
+                .filter(|(r, _)| r.ok && !r.self_pair)
+                .collect();
+            assert_eq!(recs.len(), 2, "two pieces");
+            genome_filter(&mut recs, &seqs, &p);
+            let rows: Vec<&Refined> = recs.iter().map(|(r, _)| r).filter(|r| r.bed.is_some()).collect();
+            assert_eq!(rows.len(), 1, "minus={minus}: one merged row");
+            let (a0, a1, b0, b1, _) = rows[0].bed.as_ref().unwrap();
+            assert!(*a0 < 10_100 && *a1 > 49_900 && *b0 < 200_100 && *b1 > 239_900, "{:?}", (a0, a1, b0, b1));
+            let (ca, la, cb, lb) = cigar_check(&seq, rows[0]);
+            assert_eq!((ca, cb), (la, lb), "the CIGAR spans the row");
+        }
     }
 
     #[test]

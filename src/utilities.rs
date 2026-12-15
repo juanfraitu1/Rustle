@@ -244,6 +244,9 @@ enum Cmd {
         /// near-identical copies is not seeded). Changes the version key.
         #[arg(long)]
         max_postings: Option<usize>,
+        /// Seed: a hash past --max-postings still pairs its unmasked occurrences when they are at most this many
+        #[arg(long)]
+        max_postings_upper: Option<usize>,
     },
     /// Tag multi-exon transcripts whose longest ORF stops early: `orf_len` and `ptc` on every transcript line (register
     /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it.
@@ -546,13 +549,16 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine, max_postings } => {
+        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine, max_postings, max_postings_upper } => {
             let mut p = rustle::sedef::scan::ScanParams::default();
             if let Some(m) = max_postings {
                 p.max_postings = m;
             }
+            if let Some(m) = max_postings_upper {
+                p.max_postings_upper = m;
+            }
             if v3_refine {
-                (p.long_joins, p.genome_groups) = (false, false);
+                (p.long_joins, p.genome_groups, p.merge_rows) = (false, false, false);
             }
             if masked_space {
                 (p.masked_space, p.seed_uppercase, p.min_uppercase) = (true, false, 0);

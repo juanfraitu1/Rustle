@@ -27,7 +27,7 @@ use std::time::Instant;
 use crate::sedef::{anchors, chain, decompose, fasta, refine, seed};
 
 /// Bumped whenever an output of `run` can change for the same genome and parameters; part of the version key.
-pub const SCAN_VERSION: u32 = 4;
+pub const SCAN_VERSION: u32 = 5;
 
 /// The sandbox CLI's default parameters (`sedef_rs seed|chain|refine|decompose --help`), plus the output-neutral
 /// shard count of the seed stage's pair counting. Scan v2 (2026-10-25, LEDGER_FAMILIES SDSCAN2): seeding windows every
@@ -49,9 +49,13 @@ pub struct ScanParams {
     pub long_joins: bool,
     /// Scan v4: the unmasked filter over a duplication's pieces anywhere in the genome (v3: within one block).
     pub genome_groups: bool,
+    /// Scan v5: one PREFIX.sd.bed row per collinear run of a duplication's pieces (refine::merge_rows).
+    pub merge_rows: bool,
     pub sketch: usize,
     pub min_kmers: usize,
     pub max_postings: usize,
+    /// Scan v5: seed::SeedParams::max_postings_upper.
+    pub max_postings_upper: usize,
     pub min_shared: usize,
     pub chain_gap: u32,
     pub chain_min_score: u32,
@@ -79,9 +83,11 @@ impl Default for ScanParams {
             min_uppercase: 100,
             long_joins: true,
             genome_groups: true,
+            merge_rows: true,
             sketch: 256,
             min_kmers: 32,
             max_postings: 200,
+            max_postings_upper: 0,
             min_shared: 40,
             chain_gap: 2,
             chain_min_score: 20,
@@ -105,8 +111,8 @@ impl ScanParams {
     /// `count_shards` is left out: it changes no output.
     pub fn version_key(&self) -> String {
         format!(
-            "sedef-rs 0.1.0 vendored 2026-10-13 scan v{SCAN_VERSION}; masked={} upper_seeds={} min_upper={} long_joins={} genome_groups={}; seed k={} window={} stride={} sketch={} min_kmers={} \
-             max_postings={} min_shared={}; chain gap={} min_score={} merge_frac={} min_cell_id={} min_block_id={}; \
+            "sedef-rs 0.1.0 vendored 2026-10-13 scan v{SCAN_VERSION}; masked={} upper_seeds={} min_upper={} long_joins={} genome_groups={} merge_rows={}; seed k={} window={} stride={} sketch={} min_kmers={} \
+             max_postings={} max_postings_upper={} min_shared={}; chain gap={} min_score={} merge_frac={} min_cell_id={} min_block_id={}; \
              refine max_gap={} diag_bin={} min_span={}; decompose max_gap={} diag_bin={} min_seg={}; max_pairs={}; \
              names=first-word",
             self.masked_space as u8,
@@ -114,12 +120,14 @@ impl ScanParams {
             self.min_uppercase,
             self.long_joins as u8,
             self.genome_groups as u8,
+            self.merge_rows as u8,
             self.k,
             self.window,
             self.seed_stride,
             self.sketch,
             self.min_kmers,
             self.max_postings,
+            self.max_postings_upper,
             self.min_shared,
             self.chain_gap,
             self.chain_min_score,
@@ -313,6 +321,7 @@ fn seed_stage(genome: &Path, out: &str, p: &ScanParams) -> Result<(usize, u64, u
         sketch: p.sketch,
         min_kmers: p.min_kmers,
         max_postings: p.max_postings,
+        max_postings_upper: p.max_postings_upper,
         min_shared: p.min_shared,
         count_shards: p.count_shards,
     };
@@ -413,6 +422,7 @@ fn refine_stage(
         min_identity: p.min_block_id,
         long_joins: p.long_joins,
         genome_groups: p.genome_groups,
+        merge_rows: p.merge_rows,
     };
     let refined_pairs = refine::refine_blocks(&blocks, &seqs, &rp);
     drop(seqs);
@@ -828,10 +838,11 @@ chrB\t170000\t174999\tF1\n";
     fn the_version_key_names_every_parameter_but_the_shard_count() {
         let p = ScanParams::default();
         let k = p.version_key();
-        assert!(k.starts_with("sedef-rs 0.1.0 vendored 2026-10-13 scan v4;"), "{k}");
+        assert!(k.starts_with("sedef-rs 0.1.0 vendored 2026-10-13 scan v5;"), "{k}");
         assert_eq!(ScanParams { count_shards: 7, ..p.clone() }.version_key(), k);
         assert_ne!(ScanParams { long_joins: false, ..p.clone() }.version_key(), k);
         assert_ne!(ScanParams { genome_groups: false, ..p.clone() }.version_key(), k);
+        assert_ne!(ScanParams { merge_rows: false, ..p.clone() }.version_key(), k);
         assert_ne!(ScanParams { min_seg: 999, ..p }.version_key(), k);
     }
 }
