@@ -1139,9 +1139,6 @@ pub fn refine_blocks(
 /// Scan v4: a duplication's pieces may join across up to twice SEDEF's MAX_EXTEND (15 kb: every hit is extended by
 /// up to 15 kb on each side before it is aligned) ...
 const GROUP_MAX_GAP: i64 = 30_000;
-/// ... with gaps on the two copies differing by at most SEDEF's refine MAX_GAP (10 kb), unless the shorter gap is an
-/// indel (at most `max_gap`, scan v3's rule).
-const GROUP_MAX_INDEL: i64 = 10_000;
 
 /// Scan v4: whether two stretches (B in the strand space) are homologous all along, as an alignment through them would
 /// need: the shorter is cut into GAP_WINDOW windows, each compared only with its proportional place in the longer
@@ -1186,9 +1183,9 @@ fn gap_homologous(x: &[u8], y: &[u8], k: usize, min_identity: f64) -> bool {
 /// over the pieces of one duplication anywhere in the genome. SEDEF judges one long alignment, which reaches across
 /// blocks: a 300 kb SD that is 99% soft-masked passes on its few hundred unmasked bases, while each of our 30-90 kb pieces
 /// of it falls short (dev: 11.7% of SEDEF's bases were only in such pieces). Pieces = ok records of one chromosome pair
-/// and strand, in order on both copies, linked when both gaps are in [-max_gap, GROUP_MAX_GAP] and the shorter is at most
-/// max_gap or the two differ by at most GROUP_MAX_INDEL; when both gaps are longer than max_gap, the stretch between the
-/// pieces must be one SEDEF would align through (`gap_homologous` at min_identity; a tandem array's copies have
+/// and strand, in order on both copies, linked when both gaps are in [-max_gap, GROUP_MAX_GAP] (scan v5: whatever their
+/// difference -- a gene against its retrocopy has its introns' total as one; v4 capped it at 10 kb); when both gaps are
+/// longer than max_gap, the stretch between the pieces must be one SEDEF would align through (`gap_homologous` at min_identity; a tandem array's copies have
 /// unrelated spacers between them). A failing piece becomes `repeat` (status 3, no anchors,
 /// no BED row).
 fn genome_filter(recs: &mut [(Refined, BlockAnchors)], seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) {
@@ -1269,7 +1266,7 @@ fn link_pieces(recs: &[(Refined, BlockAnchors)], mut ids: Vec<usize>, seqs: &Has
                 continue;
             }
             let gb = if x.strand == '-' { x.rb0 as i64 - y.rb1 as i64 } else { y.rb0 as i64 - x.rb1 as i64 };
-            if !(ga >= -mg && gb >= -mg && gb <= GROUP_MAX_GAP && (ga.min(gb) <= mg || (ga - gb).abs() <= GROUP_MAX_INDEL)) {
+            if !(ga >= -mg && gb >= -mg && gb <= GROUP_MAX_GAP) {
                 continue;
             }
             let (rn, rm) = (root(&mut group, n), root(&mut group, m));
@@ -1855,6 +1852,38 @@ mod tests {
             let (ca, la, cb, lb) = cigar_check(&seq, rows[0]);
             assert_eq!((ca, cb), (la, lb), "the CIGAR spans the row");
         }
+    }
+
+    #[test]
+    fn a_gene_and_its_retrocopy_make_one_bed_row() {
+        // the gene: 2 kb exon, 5 kb intron, 300 bp exon, 5 kb intron, 300 bp exon, 5 kb intron, 2 kb exon; its retrocopy
+        // has the four exons back to back. Pieces over the end exons: the stretch between them is 15.6 kb on the gene and
+        // 600 bp on the copy (a 15 kb difference, past v4's 10 kb), the copy's 600 bp found in the gene's: one row.
+        let ex: Vec<Vec<u8>> = [(51, 2_000), (52, 300), (53, 300), (54, 2_000)].iter().map(|&(s, n)| synth(s, n)).collect();
+        let mut seq = synth(1, 200_000);
+        let mut at = 10_000;
+        for (i, e) in ex.iter().enumerate() {
+            seq[at..at + e.len()].copy_from_slice(e);
+            at += e.len() + if i < 3 { 5_000 } else { 0 };
+        }
+        let copy = mutate(&ex.concat(), 2, 7);
+        seq[100_000..100_000 + copy.len()].copy_from_slice(&copy);
+        let seqs: HashMap<String, Vec<u8>> = [("c".to_string(), seq.clone())].into();
+        let p = RefineParams { min_uppercase: 100, genome_groups: true, merge_rows: true, ..params() };
+        let gene_end = 10_000 + 2_000 + 300 + 300 + 2_000 + 15_000;
+        let mut recs: Vec<(Refined, BlockAnchors)> = [block(10_000, 12_000, 100_000, 102_000), block(gene_end - 2_000, gene_end, 102_600, 104_600)]
+            .iter()
+            .flat_map(|b| refine_block(b, &seqs, &p))
+            .filter(|(r, _)| r.ok && !r.self_pair)
+            .collect();
+        assert_eq!(recs.len(), 2, "two pieces");
+        genome_filter(&mut recs, &seqs, &p);
+        let rows: Vec<&Refined> = recs.iter().map(|(r, _)| r).filter(|r| r.bed.is_some()).collect();
+        assert_eq!(rows.len(), 1, "one row over gene and copy");
+        let (a0, a1, b0, b1, _) = rows[0].bed.as_ref().unwrap();
+        assert!(*a0 < 10_100 && *a1 > gene_end as u64 - 100 && *b0 < 100_100 && *b1 > 104_500, "{:?}", (a0, a1, b0, b1));
+        let (ca, la, cb, lb) = cigar_check(&seq, rows[0]);
+        assert_eq!((ca, cb), (la, lb));
     }
 
     #[test]
