@@ -609,6 +609,8 @@ case "$STAGE" in
     echo "  assemble  the transcripts only (PREFIX.gtf)"
     echo "  all       assemble, gene families, per-family report, missing copies; the transcripts are PREFIX.final.gtf"
     echo "  all --bam a.bam,b.bam --samples A,B   several samples: one pooled assembly and PREFIX.counts.tsv (reads per transcript and sample)"
+    echo "  usage     differential isoform usage and splicing after a multi-sample all:  usage PREFIX DESIGN.tsv OUT_DIR [--contrast B:A] [--threads N]"
+    echo "            (tools/diff_usage.py --help; the tests run in the usage_stats binary when it is built)"
     echo "Needs the binaries (cargo build --release, or --bin DIR), minimap2 2.30, samtools and python3 with pysam on PATH,"
     echo "an indexed BAM (.bai) and a FASTA with its .fai. README.md has a quick start; the header of this file lists every stage and switch."
     exit 0;;
@@ -665,8 +667,16 @@ stage_map() {
   [ "$orient" = 0 ] || cat "$out.map.orient.log" >&2
   echo "[rustle_pipeline] $(date +%H:%M:%S) map: $n reads aligned -> $out.bam (next: STAGE --bam $out.bam --fasta $fasta --out PREFIX)" >&2
 }
+# usage (2026-12-15): tools/diff_usage.py on a multi-sample run; RUSTLE_BIN = --bin / the driver's binaries, so its tests run in
+# usage_stats (src/usage_stats.rs) and its BAM pass in bam_tables. Arguments go to the script unchanged.
+stage_usage() {
+  local a=() b=${RUSTLE_BIN:-$RP_DRIVER_DIR/../target/release}
+  while [ $# -gt 0 ]; do case "$1" in --bin) b=$2; shift 2;; *) a+=("$1"); shift;; esac; done
+  RUSTLE_BIN=$b ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/diff_usage.py" "${a[@]}"
+}
 case "$STAGE" in
   map) stage_map "${ORIG_ARGS[@]}"; exit 0;;
+  usage) stage_usage "${ORIG_ARGS[@]}"; exit $?;;
 esac
 BAM=""; FASTA=""; OUT=""; INDEX=""; GFF=""; GUIDE=""; NAMES=""; THREADS=4; THREADS_SET=0; BIN="${RUSTLE_BIN:-$RP_DRIVER_DIR/../target/release}"; CONFIRM=(); FOREIGN=(); SEED_POOL=${RUSTLE_SEED_POOL:-}; SEED_RATIO=${RUSTLE_SEED_AS_RATIO:-0.98}; SEED_RATIO_FLAG=0; AS_TABLE=""; CONTIG=""; CONTIG_FLAG=0; CACHE=1; INSPECT=0
 PIECEWISE=0; MAX_PIECES=0; BUDGET_S=0; PIECE_RECORDS=0; PIECE=""

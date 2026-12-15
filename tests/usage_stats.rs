@@ -103,3 +103,18 @@ fn rust_and_script_write_the_same_files() {
     let called = joint.lines().skip(1).filter(|l| l.starts_with('t') && l.split('\t').nth(7).unwrap().parse::<f64>().unwrap() <= 0.05).count();
     assert!(called > 0, "the joint test found nothing");
 }
+
+/// `rustle_pipeline.sh usage ...` hands its arguments to tools/diff_usage.py unchanged and points it at the driver's
+/// binaries (`--bin DIR` -> RUSTLE_BIN), so the tests run in usage_stats. Python is a stub that records what it got.
+#[test]
+fn driver_usage_stage_calls_diff_usage_with_the_binaries() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("usage_stage");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("py.sh"), format!("#!/bin/bash\necho \"BIN=$RUSTLE_BIN\" > '{0}/got'\nprintf '%s\\n' \"$@\" >> '{0}/got'\n", dir.display())).unwrap();
+    let py = format!("bash {}/py.sh", dir.display());
+    sh(&dir, &format!("bash '{}' usage P d.tsv OUT --contrast 'b:a' --bin /x/bin --threads 3", common::driver()), &[("RUSTLE_PYTHON", py.as_str())]);
+    let got = std::fs::read_to_string(dir.join("got")).unwrap();
+    let want = format!("BIN=/x/bin\n{}/tools/diff_usage.py\nP\nd.tsv\nOUT\n--contrast\nb:a\n--threads\n3\n", common::root().display());
+    assert_eq!(got, want);
+}
