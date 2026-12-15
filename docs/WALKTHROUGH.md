@@ -138,7 +138,8 @@ tools/rustle_pipeline.sh all --bam run/s1.bam,run/s2.bam,run/s3.bam,run/s4.bam -
 
 ### 4.1 Design file
 
-Tab or space separated. `sample` = a column of the count table. The `bam` column turns the junction level on.
+Tab or space separated. `sample` = a column of the count table. The `bam` column turns the junction level on. More
+columns after it are covariates (e.g. `donor` for a paired design; section 4.5).
 
 ```
 sample  condition   bam
@@ -205,8 +206,48 @@ lists are the libraries of condition A and of condition B. On the bundled exampl
   the planted switches are found (`tools/test_diff_usage.py`).
 - Fisher's test pools the libraries of a condition: it has no replicate variance and calls too much. Read it as a
   screen, not as a result.
-- Not there: covariates and paired designs in the own test (the R packages take them), more than two conditions in
-  one fit, plots.
+- Covariates and paired designs, more than two conditions in one fit, a gene-level summary, leafcutter input and
+  plots: since 2026-12-15 in `diff_usage.py` (section 4.5); nothing of them is checked against truth.
+
+### 4.5 Covariates, paired designs, > 2 conditions, gene level, leafcutter, plots (2026-12-15)
+
+`tools/diff_usage.py` does these by itself; nothing it wrote before changes (checked file by file on the bundled example):
+
+- **Covariates / paired designs:** add columns to the design, after `bam` when there is one:
+  `sample condition bam donor`. Numbers enter as numbers, anything else as categories. Every usage test of the run
+  (transcripts, junction sites, haplotypes) is then `usage_extra.py glm` on `OUT_DIR/design.model.tsv`, same columns.
+- **More than two conditions:** besides the pairwise contrasts, `transcripts.joint.tsv` tests every condition at once
+  (F-test on all libraries; no empirical null there, read `regular_FDR`; `usage_diff` = largest minus smallest mean
+  usage).
+- **Gene level:** `transcripts.B_vs_A.genes.tsv` (Simes over a gene's transcripts, BH over genes, the top transcript).
+- **leafcutter:** with the bam column, `leafcutter_perind_numers.counts.gz` + `leafcutter_groups.txt` for `leafcutter_ds.R`.
+- **Plots:** `transcripts.B_vs_A.volcano.png` (`--no-plots` = none; skipped without matplotlib). One gene's usage per
+  library: `tools/usage_plot.py gene TABLE design.tsv GENE_ID out.png`.
+
+The tests are in Rust: binary `usage_stats` (`src/usage_stats.rs`, built with the others). `tools/usage_extra.py` is the
+readable reference and hands over to the binary when it finds it (`$RUSTLE_USAGE_STATS_BIN`, `$RUSTLE_BIN` or
+`target/release`, then PATH); `RUSTLE_USAGE_STATS_PYTHON=1` runs the script. Both write the same bytes: whole ENCODE
+and planted tables (16 of 16 files, every printed line) and `tests/usage_stats.rs`. The binary takes 0.09 s where the
+script takes about 3 s on 8,728 transcripts. The scripts can also be run by hand:
+
+```bash
+X=OUT_DIR/transcripts.atrium_vs_lung
+python3 tools/usage_extra.py glm   $X.table.tsv design.tsv $X.glm.tsv --contrast atrium:lung --warn
+python3 tools/usage_extra.py glm   $X.table.tsv design.tsv $X.joint.tsv --joint
+python3 tools/usage_extra.py gene  $X.glm.tsv $X.genes.tsv [--p-col empirical_pval]
+python3 tools/usage_extra.py leafcutter OUT_DIR/lc A=OUT_DIR/junctions/A.introns.tsv B=... --design design.tsv
+python3 tools/usage_plot.py  volcano $X.glm.tsv volcano.png
+```
+
+What is known about them:
+- `glm` is the own test (section 4.2) with a design matrix: on two conditions with no covariate it gives the same
+  numbers as `usage_test.py test`, byte for byte on the four ENCODE libraries (8,728 transcripts).
+- Paired by donor on those four libraries (2 v 2, one residual df): no call from the empirical null, 470 units at plain
+  FDR, 0 with the labels swapped across donors. This is a read with no bar set beforehand, not a result. Nothing here
+  was checked against truth on real data.
+- `leafcutter` clusters introns that share a donor or an acceptor on one strand and rounds counts split between tied
+  places. Row names use the first and last intron base (1-based); leafcutter's own clustering uses different offsets,
+  so check them before you join to its exon files.
 
 - **Planted switches with known truth** (rows 2337-2351): which unit and test to use, the test's zero-call hole and
   its warning, per-haplotype units (`--haplotypes`, one individual): the appendix, "Which unit and which test".

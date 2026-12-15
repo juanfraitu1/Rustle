@@ -40,6 +40,7 @@ indexmap = "2" # src/copy_phasing: Python dict insertion order
 
 lru = "0.12" # src/copy_assign_bin.rs contig cache
 
+libm = "0.2" # src/usage_stats.rs: erfc, lgamma (scipy's special functions)
 flate2 = "1.1" # src/utilities.rs gff-to-gtf — plain .gz GFF3 input (bgzf is noodles' job)
 poasta = "0.1.0"
 
@@ -145,3 +146,7 @@ path = "src/seqtools.rs"
 [[bin]] # Rust version of tools/minilift.py (Liftoff core, 2026-12-15)
 name = "minilift"
 path = "src/minilift.rs"
+
+[[bin]] # Rust version of tools/usage_extra.py: glm / gene / leafcutter (2026-12-15)
+name = "usage_stats"
+path = "src/usage_stats.rs"

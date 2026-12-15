@@ -5,8 +5,10 @@
 
 PREFIX      of `rustle_pipeline.sh all --bam a.bam,b.bam,... --samples A,B,... --out PREFIX`: reads PREFIX.counts.tsv,
             PREFIX.final.gtf (else PREFIX.gtf) and, for the junction level, PREFIX.molecules.tsv (the score table).
-DESIGN.tsv  first line `sample condition` or `sample condition bam`, then one line per library; sample = a column of
-            PREFIX.counts.tsv. With the bam column the junction level runs too.
+DESIGN.tsv  first line `sample condition [bam] [covariate ...]`, then one line per library; sample = a column of
+            PREFIX.counts.tsv. With the bam column the junction level runs too. With covariate columns (e.g. donor for a
+            paired design; numbers enter as numbers, anything else as categories) every usage test below is
+            tools/usage_extra.py glm with that design in place of usage_test.py (2026-12-15; same columns).
 --contrast  B:A = condition B against A (usage difference = B - A). Default: every pair, later condition against
             earlier. Only the libraries of the two conditions enter a contrast; it needs >= 3 of them.
 
@@ -18,6 +20,11 @@ Per contrast, in OUT_DIR (the tests are tools/usage_test.py = satuRn's model, an
     junctions.B_vs_A.tsv           per unit: counts, PSI difference, Fisher, rMATS (with --rmats) and, for sites that
                                    keep >= 2 units, the usage test (usage_pval, usage_FDR, usage_empirical_FDR)
     junctions/SAMPLE.introns.tsv   reads per intron and library (tools/psi_bunches.py; made once, then reused)
+Added 2026-12-15 (tools/usage_extra.py, Rust `usage_stats` when built; tools/usage_plot.py), nothing above changes:
+    transcripts.B_vs_A.genes.tsv   per gene: Simes over its transcripts, BH over genes (gene_FDR), top transcript
+    transcripts.B_vs_A.volcano.png usage difference against the FDR of the calls (--no-plots = none)
+    transcripts.joint.{table,tsv,genes.tsv}   with >= 3 conditions: every condition at once, F-test (read regular_FDR)
+    leafcutter_perind_numers.counts.gz, leafcutter_groups.txt   with the bam column: leafcutter_ds input, all libraries
 Warning (default since 2026-12-11, register rows 2342 / 2349; --no-warn = off): when the empirical step leaves no call
               while >= 10 units pass plain FDR, the log says so and RESULT.tsv.warning is written. Calls and tables unchanged.
 --haplotypes  opt-in (register row 2343): per library the haplotypes stage's phasing, haplotypes matched across libraries,
@@ -43,11 +50,13 @@ def run(*cmd):
 
 
 def read_design(path, columns):
-    """-> {condition: [samples]} in file order, {sample: bam}"""
+    """-> {condition: [samples]} in file order, {sample: bam}, covariate names, {sample: [covariate values]}"""
     rows = [l.split() for l in open(path) if l.strip() and not l.startswith("#")]
-    if not rows or rows[0][:2] != ["sample", "condition"] or rows[0][2:] not in ([], ["bam"]):
-        die(f"{path}: the first line must be `sample condition` or `sample condition bam`")
-    cond, bam = {}, {}
+    if not rows or rows[0][:2] != ["sample", "condition"] or "bam" in rows[0][3:] or len(set(rows[0])) != len(rows[0]):
+        die(f"{path}: the first line must be `sample condition [bam] [covariate ...]` (bam, when there, third; names once)")
+    hb = rows[0][2:3] == ["bam"]
+    covn = rows[0][2 + hb:]
+    cond, bam, cov = {}, {}, {}
     for r in rows[1:]:
         if len(r) != len(rows[0]):
             die(f"{path}: line `{' '.join(r)}` has {len(r)} fields, the header {len(rows[0])}")
@@ -56,11 +65,12 @@ def read_design(path, columns):
         if any(r[0] in v for v in cond.values()):
             die(f"{path}: sample {r[0]} is listed twice")
         cond.setdefault(r[1], []).append(r[0])
-        if len(r) > 2:
+        cov[r[0]] = r[2 + hb:]
+        if hb:
             if not os.path.exists(r[2] + ".bai"):
                 die(f"{path}: no {r[2]}.bai (the BAM of {r[0]} must exist and be indexed)")
             bam[r[0]] = r[2]
-    return cond, bam
+    return cond, bam, covn, cov
 
 
 def join_usage(units, result):
@@ -87,13 +97,14 @@ def main(argv=None):
     ap.add_argument("--col", default="placed_w", choices=("placed", "max", "placed_w", "max_w"),
                     help="how reads tied between places count at junctions (default placed_w: only where every tied place has the intron)")
     ap.add_argument("--no-warn", action="store_true", help="no warning when the empirical step leaves no call while plain FDR passes >= 10 units (register row 2342)")
+    ap.add_argument("--no-plots", action="store_true", help="no volcano plot per contrast (tools/usage_plot.py)")
     ap.add_argument("--haplotypes", action="store_true",
                     help="opt-in (register row 2343; needs the bam column and libraries of ONE individual): junction usage per phased haplotype -> haplotypes.B_vs_A.tsv")
     a = ap.parse_args(argv)
     counts = a.prefix + ".counts.tsv"
     if not os.path.exists(counts):
         die(f"no {counts}: run `rustle_pipeline.sh all --bam a.bam,b.bam --samples A,B --out {a.prefix}` first")
-    cond, bam = read_design(a.design, open(counts).readline().rstrip("\n").split("\t")[2:])
+    cond, bam, covn, cov = read_design(a.design, open(counts).readline().rstrip("\n").split("\t")[2:])
     pairs = [tuple(c.split(":")) for c in a.contrast] if a.contrast else [(y, x) for x, y in itertools.combinations(cond, 2)]
     for p in pairs:
         if len(p) != 2 or p[0] == p[1] or not set(p) <= set(cond):
@@ -105,6 +116,26 @@ def main(argv=None):
     warn = [] if a.no_warn else ["--warn"]
     os.makedirs(a.out + ("/junctions" if bam else ""), exist_ok=True)
     if a.haplotypes: os.makedirs(a.out + "/haplotypes", exist_ok=True)
+    model = None
+    if covn:      # the design the glm reads: sample, condition, covariates (no bam column)
+        model = f"{a.out}/design.model.tsv"
+        with open(model, "w") as f:
+            f.write("sample condition " + " ".join(covn) + "\n")
+            f.writelines(f"{s} {c} " + " ".join(cov[s]) + "\n" for c, ss in cond.items() for s in ss)
+        print(f"design with covariates ({', '.join(covn)}): the usage tests are tools/usage_extra.py glm on {model}", flush=True)
+
+    def usage(table, result, la, lb, B, A, *extra):
+        """the usage test of one contrast: usage_test.py (two groups) or, with covariates, usage_extra.py glm (same columns)"""
+        if model:
+            run(f"{HERE}/usage_extra.py", "glm", table, model, result, "--contrast", f"{B}:{A}", *extra)
+        else:
+            run(f"{HERE}/usage_test.py", "test", table, result, "--a", la, "--b", lb, *extra)
+
+    def extras(t):
+        """gene summary and volcano of a transcript result (2026-12-15)"""
+        run(f"{HERE}/usage_extra.py", "gene", t + ".tsv", t + ".genes.tsv")
+        if not a.no_plots and subprocess.run([sys.executable, "-c", "import matplotlib"], capture_output=True).returncode == 0:
+            run(f"{HERE}/usage_plot.py", "volcano", t + ".tsv", t + ".volcano.png", "--fdr-col", "auto")
     gtf = next((g for g in (a.prefix + ".final.gtf", a.prefix + ".gtf") if os.path.exists(g)), None)
     if bam:
         if gtf is None:
@@ -122,7 +153,8 @@ def main(argv=None):
         print(f"== {B} against {A}: transcripts", flush=True)
         t = f"{a.out}/transcripts.{tag}"
         run(f"{HERE}/usage_test.py", "prep", counts, t + ".table.tsv", "--samples", la + "," + lb)
-        run(f"{HERE}/usage_test.py", "test", t + ".table.tsv", t + ".tsv", "--a", la, "--b", lb, *warn)
+        usage(t + ".table.tsv", t + ".tsv", la, lb, B, A, *warn)
+        extras(t)
         print(f"standard packages on the same tables, e.g.: Rscript {os.path.normpath(DTU)}/standard_tools.R saturn {t}.table.tsv {t}.saturn.tsv {la} {lb}")
         if not bam:
             continue
@@ -131,7 +163,7 @@ def main(argv=None):
         grp = lambda c: ",".join(f"{s}={a.out}/junctions/{s}.introns.tsv" for s in cond[c])
         run(f"{HERE}/junction_test.py", gtf, j + ".tsv", "--a", grp(A), "--b", grp(B), "--col", a.col, "--rmats", a.rmats)
         run(f"{HERE}/junction_table.py", j + ".tsv", j + ".table.tsv", la, lb)
-        run(f"{HERE}/usage_test.py", "test", j + ".table.tsv", j + ".usage.tmp", "--a", la, "--b", lb)
+        usage(j + ".table.tsv", j + ".usage.tmp", la, lb, B, A)
         join_usage(j + ".tsv", j + ".usage.tmp"); os.remove(j + ".usage.tmp")
         if a.haplotypes:
             print(f"== {B} against {A}: junctions per haplotype (the libraries must be of one individual)", flush=True)
@@ -144,7 +176,24 @@ def main(argv=None):
             if sum(1 for _ in open(h + ".counts.tsv")) < 2:       # no gene with two haplotypes matched in every library
                 print("no gene has two haplotypes matched in every library: no per-haplotype test for this contrast", flush=True); continue
             run(f"{HERE}/usage_test.py", "prep", h + ".counts.tsv", h + ".table.tsv")
-            run(f"{HERE}/usage_test.py", "test", h + ".table.tsv", h + ".tsv", "--a", la, "--b", lb, *warn)
+            usage(h + ".table.tsv", h + ".tsv", la, lb, B, A, *warn)
+    if len(cond) >= 3:
+        print(f"== all {len(cond)} conditions at once: transcripts (F-test, read regular_FDR)", flush=True)
+        t, everyone = f"{a.out}/transcripts.joint", ",".join(s for ss in cond.values() for s in ss)
+        if model is None:
+            model = f"{a.out}/design.model.tsv"
+            with open(model, "w") as f:
+                f.write("sample condition\n"); f.writelines(f"{s} {c}\n" for c, ss in cond.items() for s in ss)
+        run(f"{HERE}/usage_test.py", "prep", counts, t + ".table.tsv", "--samples", everyone)
+        run(f"{HERE}/usage_extra.py", "glm", t + ".table.tsv", model, t + ".tsv", "--joint")
+        run(f"{HERE}/usage_extra.py", "gene", t + ".tsv", t + ".genes.tsv")
+    if bam:
+        print("== leafcutter input (all libraries)", flush=True)
+        groups = f"{a.out}/leafcutter.design.tsv"
+        with open(groups, "w") as f:
+            f.write("sample condition\n"); f.writelines(f"{s} {c}\n" for c, ss in cond.items() for s in ss)
+        run(f"{HERE}/usage_extra.py", "leafcutter", f"{a.out}/leafcutter", *(f"{s}={a.out}/junctions/{s}.introns.tsv" for ss in cond.values() for s in ss),
+            "--col", a.col, "--design", groups)
 
 
 if __name__ == "__main__":
