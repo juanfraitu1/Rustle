@@ -227,6 +227,10 @@ enum Cmd {
         /// unmasked-base filter).
         #[arg(long)]
         masked_space: bool,
+        /// Scan v3's refine: joins whose shorter gap is at most 400 bp (v4: SEDEF's, any gap under 10 kb, aligned) and
+        /// the unmasked filter within one block (v4: over a duplication's pieces anywhere in the genome).
+        #[arg(long)]
+        v3_refine: bool,
     },
     /// Tag multi-exon transcripts whose longest ORF stops early: `orf_len` and `ptc` on every transcript line (register
     /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it.
@@ -529,8 +533,11 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space } => {
+        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine } => {
             let mut p = rustle::sedef::scan::ScanParams::default();
+            if v3_refine {
+                (p.long_joins, p.genome_groups) = (false, false);
+            }
             if masked_space {
                 (p.masked_space, p.seed_uppercase, p.min_uppercase) = (true, false, 0);
             }

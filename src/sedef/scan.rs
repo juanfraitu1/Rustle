@@ -4,6 +4,7 @@
 //! - `PREFIX.sd.candidates.tsv`  stage 1 (seed): candidate window pairs
 //! - `PREFIX.sd.blocks.tsv`      stage 2 (chain): SD blocks
 //! - `PREFIX.sd.pairs.tsv`       stage 3 (refine): bp-resolution SD pairs, strand, identity (percent), status ok/self/weak
+//! - `PREFIX.sd.bed`             stage 3 (scan v4): the ok pairs in SEDEF's final.bed format (34 columns, CIGAR column 33)
 //! - `PREFIX.sd.anchors.bin`     stage 3: the anchors stage 4 reads
 //! - `PREFIX.sd.segments.tsv`    stage 4 (decompose): elementary segment pairs
 //! - `PREFIX.sd.families.tsv`    stage 4: duplication families; `n_copies` counts segment endpoints before duplicates are
@@ -26,7 +27,7 @@ use std::time::Instant;
 use crate::sedef::{anchors, chain, decompose, fasta, refine, seed};
 
 /// Bumped whenever an output of `run` can change for the same genome and parameters; part of the version key.
-pub const SCAN_VERSION: u32 = 3;
+pub const SCAN_VERSION: u32 = 4;
 
 /// The sandbox CLI's default parameters (`sedef_rs seed|chain|refine|decompose --help`), plus the output-neutral
 /// shard count of the seed stage's pair counting. Scan v2 (2026-10-25, LEDGER_FAMILIES SDSCAN2): seeding windows every
@@ -44,6 +45,10 @@ pub struct ScanParams {
     pub seed_uppercase: bool,
     /// Scan v2 (SEDEF's `--uppercase`, default 100): unmasked bases per side and unmasked matches an ok pair needs.
     pub min_uppercase: u64,
+    /// Scan v4 (SEDEF refine.cc): refine joins chains across any gap under 10 kb and aligns it (v3: shorter gap <= refine_max_gap).
+    pub long_joins: bool,
+    /// Scan v4: the unmasked filter over a duplication's pieces anywhere in the genome (v3: within one block).
+    pub genome_groups: bool,
     pub sketch: usize,
     pub min_kmers: usize,
     pub max_postings: usize,
@@ -72,6 +77,8 @@ impl Default for ScanParams {
             masked_space: false,
             seed_uppercase: true,
             min_uppercase: 100,
+            long_joins: true,
+            genome_groups: true,
             sketch: 256,
             min_kmers: 32,
             max_postings: 200,
@@ -98,13 +105,15 @@ impl ScanParams {
     /// `count_shards` is left out: it changes no output.
     pub fn version_key(&self) -> String {
         format!(
-            "sedef-rs 0.1.0 vendored 2026-10-13 scan v{SCAN_VERSION}; masked={} upper_seeds={} min_upper={}; seed k={} window={} stride={} sketch={} min_kmers={} \
+            "sedef-rs 0.1.0 vendored 2026-10-13 scan v{SCAN_VERSION}; masked={} upper_seeds={} min_upper={} long_joins={} genome_groups={}; seed k={} window={} stride={} sketch={} min_kmers={} \
              max_postings={} min_shared={}; chain gap={} min_score={} merge_frac={} min_cell_id={} min_block_id={}; \
              refine max_gap={} diag_bin={} min_span={}; decompose max_gap={} diag_bin={} min_seg={}; max_pairs={}; \
              names=first-word",
             self.masked_space as u8,
             self.seed_uppercase as u8,
             self.min_uppercase,
+            self.long_joins as u8,
+            self.genome_groups as u8,
             self.k,
             self.window,
             self.seed_stride,
@@ -402,6 +411,8 @@ fn refine_stage(
         max_pairs: p.max_pairs,
         min_uppercase: p.min_uppercase,
         min_identity: p.min_block_id,
+        long_joins: p.long_joins,
+        genome_groups: p.genome_groups,
     };
     let refined_pairs = refine::refine_blocks(&blocks, &seqs, &rp);
     drop(seqs);
@@ -439,6 +450,18 @@ fn refine_stage(
         )?;
     }
     w.flush()?;
+    // scan v4: the ok pairs as SEDEF's final.bed (34 columns, CIGAR), for every reader of a SEDEF BED; in BISER's masked
+    // space the alignments are of the projected genome, so none is written
+    if proj.runs.is_empty() {
+        let bed_out = out.strip_suffix("pairs.tsv").map(|x| format!("{x}bed")).expect("pairs.tsv path");
+        let mut w = create(&bed_out)?;
+        for r in &refined {
+            if let (Some((a0, a1, b0, b1, cols)), true) = (&r.bed, r.ok && !r.self_pair && !r.repeat) {
+                writeln!(w, "{}\t{a0}\t{a1}\t{}\t{b0}\t{b1}\t{cols}", r.chr_a, r.chr_b)?;
+            }
+        }
+        w.flush()?;
+    }
     Ok((refined.len(), ok))
 }
 
@@ -805,8 +828,10 @@ chrB\t170000\t174999\tF1\n";
     fn the_version_key_names_every_parameter_but_the_shard_count() {
         let p = ScanParams::default();
         let k = p.version_key();
-        assert!(k.starts_with("sedef-rs 0.1.0 vendored 2026-10-13 scan v3;"), "{k}");
+        assert!(k.starts_with("sedef-rs 0.1.0 vendored 2026-10-13 scan v4;"), "{k}");
         assert_eq!(ScanParams { count_shards: 7, ..p.clone() }.version_key(), k);
+        assert_ne!(ScanParams { long_joins: false, ..p.clone() }.version_key(), k);
+        assert_ne!(ScanParams { genome_groups: false, ..p.clone() }.version_key(), k);
         assert_ne!(ScanParams { min_seg: 999, ..p }.version_key(), k);
     }
 }
