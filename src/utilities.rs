@@ -260,7 +260,7 @@ enum Cmd {
         /// Chain: keep a block with no unmasked seed when one with is within this many bp on both copies (default 15000; 0 = SEDEF's rule).
         #[arg(long)]
         upper_reach: Option<u64>,
-        /// Refine (dev): pairs kept from a block whose sides overlap (a tandem array against itself; default 8).
+        /// Refine: pairs kept from a block whose sides overlap (a tandem array against itself; default 128, was 8).
         #[arg(long)]
         tandem_pairs: Option<usize>,
     },

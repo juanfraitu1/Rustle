@@ -52,8 +52,8 @@
 //!   v3's joins and per-block filter (a long gap between anchors is still aligned, not counted as mismatches).
 //! - scan v5 (2026-12-15, SDSCAN5; log ws/sdscan_2026-12-15/SDSCAN5.md): `PREFIX.sd.bed` has one row per collinear run
 //!   of a `genome_filter` group's pieces, the stretches between aligned (`refine::merge_rows`); seeds pair in up to
-//!   1000 windows (`max_postings`, was 200); a block whose sides overlap (a tandem array against itself) keeps its 8
-//!   largest pairs; `genome_filter` runs per (chromosomes, strand) in parallel. Held-out (CHM13 v2.0): chr1/9/15/16
+//!   1000 windows (`max_postings`, was 200); a block whose sides overlap (a tandem array against itself) keeps its 8 (128 since
+//!   the r2087 pair round: a chr15 tandem array lost links at 8) largest pairs; `genome_filter` runs per (chromosomes, strand) in parallel. Held-out (CHM13 v2.0): chr1/9/15/16
 //!   0.8122 / 0.9784; SD damping on the r2008 family run 7,970 of SEDEF's 10,169 SD-linked edges, 23 families lost
 //!   (SEDEF cut to >= 90% rows: 20); whole CHM13 0.6987 / 0.9613 in 4,325 s, 31.5 GB (v4 1,008 s). Bars missed: edges
 //!   (8,135), whole-genome recall (0.80), time (2,016 s). `--max-postings 200` restores v4's seeding.
