@@ -55,8 +55,8 @@ pub struct RefineParams {
     /// Scan v5: one SEDEF BED row per collinear run of a duplication's pieces (`merge_rows`), with the stretches between
     /// them aligned; needs `genome_groups`.
     pub merge_rows: bool,
-    /// Bases refined around each block on every side (0 = the block only). Tried at SEDEF's MAX_EXTEND (15 kb) on gorilla
-    /// dev (SDSCAN5): flanks reaching satellite arrays made single blocks take 45 min; off.
+    /// Scan v5.2: bases refined around each block on every side (SEDEF's MAX_EXTEND, 15 kb; 0 = the block only), seeding
+    /// in the flanks through unmasked bases only (unmasked flanks made satellite-flanked blocks take 45 min, SDSCAN5).
     pub block_pad: usize,
 }
 
@@ -855,7 +855,20 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
     let sb_len = sb.len() as i64;
 
     // ---- anchors: shared canonical k-mers (strand-agnostic) -------------
-    let anchors = extract_anchors(sa, sb, k, p.max_pairs);
+    let anchors = if pad == 0 {
+        extract_anchors(sa, sb, k, p.max_pairs)
+    } else {
+        // the padded flanks seed only through unmasked bases: a flank reaching a satellite array adds no anchors there
+        let flank_masked = |s: &[u8], lo: usize, core: (usize, usize)| -> Vec<u8> {
+            s.iter()
+                .enumerate()
+                .map(|(i, &c)| if (lo + i < core.0 || lo + i >= core.1) && c.is_ascii_lowercase() { b'N' } else { c })
+                .collect()
+        };
+        let ma = flank_masked(sa, a0, (b.a0 as usize, b.a1 as usize));
+        let mb = flank_masked(sb, b0, (b.b0 as usize, b.b1 as usize));
+        extract_anchors(&ma, &mb, k, p.max_pairs)
+    };
 
     // ---- chains in both strand spaces -----------------------------------
     let mut chains: Vec<(char, Vec<(u32, i64)>)> = Vec::new();

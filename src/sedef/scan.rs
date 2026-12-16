@@ -86,7 +86,7 @@ impl Default for ScanParams {
             long_joins: true,
             genome_groups: true,
             merge_rows: true,
-            block_pad: 0,
+            block_pad: 15_000,
             sketch: 256,
             min_kmers: 32,
             // scan v5: 1000 (was 200), so duplications with up to ~500 near-identical copies seed (SDSCAN5)
