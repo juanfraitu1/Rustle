@@ -15,9 +15,13 @@
 //! (name ending .gtf / .gtf.gz), so the recipe runs on any annotated genome.
 //!   soto famcn-intervals --intervals v2.tsv --wssd-dir wssd --out cn.tsv   (= famcn --intervals, the S1E v2.0 -> v1.0 liftover)
 //!   soto ladder --shared edges.tsv --geneset E --full-geneset F [--famcn-ours T] [--split S] [--drop-family ID_356]
-//! Not ported (Python only): the SEDEF-CIGAR edges path, the component split `cluster` without --pair-mad, `dennislab`,
-//! `nesting`, the bipartite family matching of `score` (family results are pair precision and recall here), streaming the
-//! WSSD tracks from UCSC (famcn-intervals needs a local --wssd-dir), and `curate --out-features`.
+//!   soto nesting --shared edges.tsv --geneset E --full-geneset F [--famcn-ours T]   (Soto families inside our clusters)
+//!   soto dennislab --shared edges.tsv --geneset E --famcn S1C --out dl.tsv          (the notebook algorithm, parked arm)
+//!   soto score --only all|pairs|bipartite                                            (bipartite = Hungarian matching)
+//! `score` prints the pairs block by default (the driver's score.txt); `--only all` = Python's default. The bipartite
+//! matching is scipy's linear_sum_assignment (shortest augmenting path, Crouse 2016) step for step, so ties pick the
+//! same partners. Not ported (Python only): the SEDEF-CIGAR edges path, the component split `cluster` without
+//! --pair-mad, streaming the WSSD tracks from UCSC (famcn-intervals needs a local --wssd-dir), `curate --out-features`.
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
@@ -220,6 +224,43 @@ enum Cmd {
         half: Option<String>,
         #[arg(long)]
         drop_family: Vec<String>,
+        /// pairs (default: ARI, exact, pair P/R/F1), bipartite (Hungarian 1:1 family matching) or all (both)
+        #[arg(long, default_value = "pairs", value_parser = ["all", "pairs", "bipartite"])]
+        only: String,
+        /// bipartite: this many largest undetected true families
+        #[arg(long, default_value_t = 5)]
+        show_worst: usize,
+    },
+    /// Soto families inside our clusters / our clusters as unions of Soto families, per copy-number rung
+    Nesting {
+        #[arg(long)]
+        shared: String,
+        #[arg(long)]
+        geneset: String,
+        #[arg(long)]
+        full_geneset: Option<String>,
+        /// table with column famCN_sotoiv (268 samples)
+        #[arg(long)]
+        famcn_ours: Option<String>,
+        #[arg(long, default_value = S1C)]
+        truth: String,
+        #[arg(long, default_value = "1,2,4,8,16")]
+        mad_grid: String,
+    },
+    /// the Dennis-lab notebook algorithm (MAD gate on raw shared-exon components, coding bridges); parked arm
+    Dennislab {
+        #[arg(long)]
+        shared: String,
+        #[arg(long)]
+        geneset: String,
+        #[arg(long)]
+        famcn: String,
+        #[arg(long, default_value_t = 1.0)]
+        mad: f64,
+        #[arg(long, default_value = "median", value_parser = ["mean", "median"])]
+        mad_statistic: String,
+        #[arg(long)]
+        out: String,
     },
 }
 
@@ -1468,8 +1509,8 @@ fn ari(t: &[String], p: &[String]) -> f64 {
     (sij - exp) / ((sa + sb) / 2.0 - exp)
 }
 
-/// S1C -> (gene -> its one Family ID, for genes with exactly one; number of genes with several).
-fn load_truth(truth: &str) -> Result<(BTreeMap<String, String>, usize)> {
+/// S1C -> (gene -> its one Family ID, for genes with exactly one; the genes with several).
+fn load_truth(truth: &str) -> Result<(BTreeMap<String, String>, BTreeSet<String>)> {
     let t = Tsv::read(truth)?;
     t.need("Gene ID")?;
     t.need("Family ID")?;
@@ -1480,8 +1521,8 @@ fn load_truth(truth: &str) -> Result<(BTreeMap<String, String>, usize)> {
             fams.entry(t.get(r, "Gene ID").unwrap().to_string()).or_default().insert(f.to_string());
         }
     }
-    let n_amb = fams.values().filter(|f| f.len() > 1).count();
-    Ok((fams.into_iter().filter(|(_, f)| f.len() == 1).map(|(g, f)| (g, f.into_iter().next().unwrap())).collect(), n_amb))
+    let amb = fams.iter().filter(|(_, f)| f.len() > 1).map(|(g, _)| g.clone()).collect();
+    Ok((fams.into_iter().filter(|(_, f)| f.len() == 1).map(|(g, f)| (g, f.into_iter().next().unwrap())).collect(), amb))
 }
 
 struct Stats {
@@ -1535,8 +1576,10 @@ fn load_halves(split: &str) -> Result<HashMap<String, String>> {
     Ok(st.rows.iter().map(|r| (st.get(r, "gene_id").unwrap_or("").to_string(), st.get(r, "half").unwrap_or("").to_string())).collect())
 }
 
-fn cmd_score(predicted: &str, truth: &str, eligible_only: Option<&str>, split: Option<&str>, half: Option<&str>, drop: &[String]) -> Result<()> {
-    let (clean, n_amb) = load_truth(truth)?;
+#[allow(clippy::too_many_arguments)]
+fn cmd_score(predicted: &str, truth: &str, eligible_only: Option<&str>, split: Option<&str>, half: Option<&str>, drop: &[String], only: &str, show_worst: usize) -> Result<()> {
+    let (clean, amb) = load_truth(truth)?;
+    let n_amb = amb.len();
     let p = Tsv::read(predicted)?;
     p.need("gene_id")?;
     let pred: HashMap<String, String> = p.rows.iter().filter_map(|r| {
@@ -1553,6 +1596,9 @@ fn cmd_score(predicted: &str, truth: &str, eligible_only: Option<&str>, split: O
         universe.retain(|g| halves.get(*g).map(String::as_str) == Some(h));
     }
     universe.retain(|g| !drop.contains(&clean[*g]));
+    if only != "pairs" && only != "all" {
+        return bipartite_score(&clean, n_amb, &pred, &universe, show_worst);
+    }
     let r = score_stats(&clean, &pred, &universe);
     println!("scored universe: {} genes ({n_amb} ambiguous multi-family genes excluded from all scoring, {})", r.n,
         if eligible_only.is_some() { "restricted to --eligible-only-universe" } else { "full truth universe" });
@@ -1560,6 +1606,152 @@ fn cmd_score(predicted: &str, truth: &str, eligible_only: Option<&str>, split: O
     println!("exact family match: {}/{} = {:.1}%", r.exact, r.n_truth, 100.0 * r.exact as f64 / r.n_truth as f64);
     println!("pair precision/recall/F1: {:.3}/{:.3}/{:.3}", r.prec, r.rec, r.f1);
     println!("predicted families: {}", r.n_pred);
+    if only == "all" {
+        bipartite_score(&clean, n_amb, &pred, &universe, show_worst)?;
+    }
+    Ok(())
+}
+
+/// scipy.optimize.linear_sum_assignment (scipy/optimize/rectangular_lsap/rectangular_lsap.cpp, nr <= nc, minimize),
+/// step for step so tied optima resolve to the same assignment: column of each row.
+fn linear_sum_assignment(cost: &[Vec<f64>]) -> Vec<usize> {
+    let (nr, nc) = (cost.len(), cost.first().map_or(0, Vec::len));
+    assert!(nr <= nc, "linear_sum_assignment: more rows than columns");
+    let (mut u, mut v) = (vec![0.0f64; nr], vec![0.0f64; nc]);
+    let (mut spc, mut path) = (vec![f64::INFINITY; nc], vec![usize::MAX; nc]);
+    let (mut col4row, mut row4col) = (vec![usize::MAX; nr], vec![usize::MAX; nc]);
+    let (mut sr, mut sc, mut remaining) = (vec![false; nr], vec![false; nc], vec![0usize; nc]);
+    for cur in 0..nr {
+        // augmenting_path
+        let mut min_val = 0.0f64;
+        let mut i = cur;
+        let mut n_rem = nc;
+        for (it, r) in remaining.iter_mut().enumerate() {
+            *r = nc - it - 1;
+        }
+        sr.iter_mut().for_each(|x| *x = false);
+        sc.iter_mut().for_each(|x| *x = false);
+        spc.iter_mut().for_each(|x| *x = f64::INFINITY);
+        let mut sink = usize::MAX;
+        while sink == usize::MAX {
+            let (mut index, mut lowest) = (usize::MAX, f64::INFINITY);
+            sr[i] = true;
+            for (it, &j) in remaining.iter().enumerate().take(n_rem) {
+                let r = min_val + cost[i][j] - u[i] - v[j];
+                if r < spc[j] {
+                    path[j] = i;
+                    spc[j] = r;
+                }
+                if spc[j] < lowest || (spc[j] == lowest && row4col[j] == usize::MAX) {
+                    lowest = spc[j];
+                    index = it;
+                }
+            }
+            min_val = lowest;
+            assert!(min_val.is_finite(), "linear_sum_assignment: infeasible cost matrix");
+            let j = remaining[index];
+            if row4col[j] == usize::MAX {
+                sink = j;
+            } else {
+                i = row4col[j];
+            }
+            sc[j] = true;
+            n_rem -= 1;
+            remaining[index] = remaining[n_rem];
+        }
+        // update the dual variables, then augment along the path
+        u[cur] += min_val;
+        for i in 0..nr {
+            if sr[i] && i != cur {
+                u[i] += min_val - spc[col4row[i]];
+            }
+        }
+        for j in 0..nc {
+            if sc[j] {
+                v[j] -= min_val - spc[j];
+            }
+        }
+        let mut j = sink;
+        loop {
+            let i = path[j];
+            row4col[j] = i;
+            std::mem::swap(&mut col4row[i], &mut j);
+            if i == cur {
+                break;
+            }
+        }
+    }
+    col4row
+}
+
+/// The Python bipartite_score(): predicted and true families (Soto's `Unassigned*` singletons are not families) matched
+/// 1:1 for the largest total gene overlap; MICRO / MACRO precision-recall and the undetected true families.
+fn bipartite_score(clean: &BTreeMap<String, String>, n_amb: usize, pred: &HashMap<String, String>, universe: &BTreeSet<&String>, show_worst: usize) -> Result<()> {
+    let (mut tf, mut pf): (BTreeMap<&str, BTreeSet<&str>>, BTreeMap<&str, BTreeSet<&str>>) = Default::default();
+    for g in universe {
+        let t = &clean[*g];
+        if !t.is_empty() && !t.starts_with("Unassigned") {
+            tf.entry(t).or_default().insert(g);
+        }
+        if let Some(p) = pred.get(*g).filter(|p| !p.is_empty()) {
+            pf.entry(p).or_default().insert(g);
+        }
+    }
+    let (tids, pids): (Vec<&str>, Vec<&str>) = (tf.keys().copied().collect(), pf.keys().copied().collect());
+    let (nt, np) = (tids.len(), pids.len());
+    println!("scored universe: {} genes ({n_amb} ambiguous multi-family genes excluded)", universe.len());
+    println!("true families: {nt}   predicted families: {np}");
+    let n = nt.max(np);
+    let mut ov = vec![vec![0usize; n]; n];
+    for (i, p) in pids.iter().enumerate() {
+        for (j, t) in tids.iter().enumerate() {
+            ov[i][j] = pf[p].intersection(&tf[t]).count();
+        }
+    }
+    let cost: Vec<Vec<f64>> = ov.iter().map(|r| r.iter().map(|&x| -(x as f64)).collect()).collect();
+    let col = linear_sum_assignment(&cost);
+    let (mut np_num, mut np_den, mut nr_num, mut nr_den) = (0usize, 0usize, 0usize, 0usize);
+    let (mut mp, mut mr, mut zero): (Vec<f64>, Vec<f64>, Vec<(&str, usize, Option<&str>)>) = Default::default();
+    for (i, &j) in col.iter().enumerate() {
+        if j >= nt {
+            continue;
+        }
+        let (t, o) = (tids[j], ov[i][j]);
+        let p = (i < np).then(|| pids[i]);
+        let ts = tf[t].len();
+        nr_num += o;
+        nr_den += ts;
+        match p {
+            Some(p) => {
+                let ps = pf[p].len();
+                np_num += o;
+                np_den += ps;
+                mp.push(if ps > 0 { o as f64 / ps as f64 } else { 0.0 });
+            }
+            None => mp.push(0.0),
+        }
+        mr.push(if ts > 0 { o as f64 / ts as f64 } else { 0.0 });
+        if o == 0 {
+            zero.push((t, ts, p));
+        }
+    }
+    let ratio = |a: usize, b: usize| if b > 0 { a as f64 / b as f64 } else { 0.0 };
+    let mean = |v: &[f64]| if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 };
+    println!();
+    println!("=== bipartite-matched (Hungarian algorithm, max total overlap) ===");
+    println!("MICRO (gene-weighted)  precision={}  recall/sensitivity={}", fmt(ratio(np_num, np_den), 3), fmt(ratio(nr_num, nr_den), 3));
+    println!("MACRO (family-weighted) precision={}  recall/sensitivity={}", fmt(mean(&mp), 3), fmt(mean(&mr), 3));
+    println!("true families with ZERO overlap in their matched predicted partner (structurally undetected): {}/{nt} ({}%)",
+        zero.len(), fmt(100.0 * zero.len() as f64 / nt as f64, 1));
+    if show_worst > 0 && !zero.is_empty() {
+        let mut by = zero.clone();
+        by.sort_by_key(|z| std::cmp::Reverse(z.1)); // stable, as Python's sorted
+        println!("\nlargest undetected true families (up to {show_worst}):");
+        for (t, size, p) in by.into_iter().take(show_worst) {
+            let pr = p.map_or("None".to_string(), |p| format!("'{p}'"));
+            println!("  {t}: {size} members, matched to predicted family {pr} (0 shared genes)");
+        }
+    }
     Ok(())
 }
 
@@ -1625,6 +1817,193 @@ fn cmd_ladder(shared: &str, geneset: &str, full_geneset: Option<&str>, ours: Opt
     Ok(())
 }
 
+fn read_edges(shared: &str) -> Result<Vec<(String, String)>> {
+    let t = Tsv::read(shared)?;
+    t.need("gene_a")?;
+    t.need("gene_b")?;
+    Ok(t.rows.iter().map(|r| (t.get(r, "gene_a").unwrap().to_string(), t.get(r, "gene_b").unwrap().to_string())).collect())
+}
+
+/// The Python cmd_nesting(): per copy-number rung, Soto's multi-gene families wholly inside one of our clusters and our
+/// clusters that are unions of whole Soto families; the sequence-only rung's exceptions and its clusters Soto splits.
+fn cmd_nesting(shared: &str, geneset: &str, full_geneset: Option<&str>, ours: Option<&str>, truth: &str, grid: &str) -> Result<()> {
+    let genes = load_geneset(geneset)?;
+    let full: HashSet<String> = match full_geneset {
+        Some(p) => load_geneset(p)?.into_keys().collect(),
+        None => genes.keys().cloned().collect(),
+    };
+    let edges = read_edges(shared)?;
+    let (clean, amb) = load_truth(truth)?;
+    let t = Tsv::read(truth)?;
+    let mut names: HashMap<String, String> = HashMap::new();
+    for r in &t.rows {
+        let g = t.get(r, "Gene ID").unwrap_or("");
+        let nm = t.get(r, "Gene Name").filter(|s| !s.is_empty()).unwrap_or(g);
+        names.insert(g.to_string(), nm.to_string());
+    }
+    let name = |g: &str| names.get(g).cloned().unwrap_or_else(|| g.to_string());
+    let mut soto: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (g, f) in &clean {
+        if !f.is_empty() && !f.starts_with("Unassigned") {
+            soto.entry(f).or_default().insert(g);
+        }
+    }
+    soto.retain(|_, m| m.len() >= 2);
+    let g2f: HashMap<&str, &str> = soto.iter().flat_map(|(f, m)| m.iter().map(move |g| (*g, *f))).collect();
+    let universe: BTreeSet<&str> = full.iter().map(String::as_str).chain(genes.keys().map(String::as_str)).filter(|g| !amb.contains(*g)).collect();
+    let grid: Vec<f64> = grid.split(',').map(|x| x.trim().parse()).collect::<std::result::Result<_, _>>().context("--mad-grid")?;
+    let mut arms: Vec<(String, Option<(&str, &str)>, f64)> = vec![("sequence only (no copy-number gate)".into(), None, 1.0)];
+    let mut tables: Vec<(&str, &str, &str)> = vec![];
+    if let Some(p) = ours {
+        tables.push(("our famCN, 268 samples, Soto's interval", p, "famCN_sotoiv"));
+    }
+    tables.push(("S1C famCN (Soto's published values)", truth, "Median famCN"));
+    for (label, path, col) in tables {
+        for &m in &grid {
+            arms.push((format!("{label}, MAD < {m}"), Some((path, col)), m));
+        }
+    }
+    println!("Soto families with >= 2 clean members: {}", soto.len());
+    println!("| rung | Soto families inside one of our clusters | our clusters that are unions of whole Soto families |");
+    println!("|---|---|---|");
+    let pct = |x: usize, n: usize| if n > 0 { format!("{x}/{n} ({}%)", fmt(100.0 * x as f64 / n as f64, 1)) } else { "0/0".into() };
+    let (mut exceptions, mut split): (Vec<String>, Vec<(usize, usize, Vec<&str>, BTreeSet<&str>)>) = Default::default();
+    for (label, table, m) in &arms {
+        let famcn: HashMap<String, f64> = match table {
+            None => HashMap::new(),
+            Some((p, c)) => load_famcn(p, Some(c))?.into_iter().filter(|(g, _)| genes.contains_key(g)).collect(),
+        };
+        let (cover, _, leaf_of) = pair_families(&edges, &genes, &full, &famcn, table.is_some(), *m);
+        let pred = collapse_cover(&cover, &leaf_of, &genes);
+        let lab = |g: &str| pred.get(g).map_or(format!("__o{g}"), |i| format!("P{i}"));
+        let inside: BTreeSet<&str> = soto.iter()
+            .filter(|(_, mem)| mem.iter().map(|g| lab(g)).collect::<HashSet<_>>().len() == 1 && pred.contains_key(*mem.first().unwrap()))
+            .map(|(f, _)| *f).collect();
+        let mut clusters: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
+        for g in &universe {
+            if let Some(&i) = pred.get(*g) {
+                clusters.entry(i).or_default().insert(g);
+            }
+        }
+        let clusters: Vec<BTreeSet<&str>> = clusters.into_values().filter(|v| v.len() >= 2).collect();
+        let touched = |v: &BTreeSet<&str>| v.iter().filter_map(|g| g2f.get(g).copied()).collect::<BTreeSet<&str>>();
+        let union = clusters.iter().filter(|v| touched(v).iter().all(|f| soto[f].is_subset(v))).count();
+        println!("| {label} | {} | {} |", pct(inside.len(), soto.len()), pct(union, clusters.len()));
+        if table.is_none() {
+            for v in &clusters {
+                let mut tf: Vec<&str> = touched(v).into_iter().collect();
+                if tf.len() >= 2 {
+                    tf.sort_by_key(|f| (std::cmp::Reverse(soto[f].len()), *f));
+                    split.push((tf.len(), v.len(), tf, v.clone()));
+                }
+            }
+            split.sort_by_key(|t| (std::cmp::Reverse(t.0), std::cmp::Reverse(t.1), *t.3.first().unwrap()));
+            for (f, mem) in &soto {
+                if inside.contains(f) {
+                    continue;
+                }
+                let mut pieces: BTreeMap<String, Vec<String>> = BTreeMap::new();
+                for g in mem {
+                    pieces.entry(lab(g)).or_default().push(name(g));
+                }
+                let mut pv: Vec<Vec<String>> = pieces.into_values().map(|mut v| { v.sort(); v }).collect();
+                pv.sort();
+                let shown: Vec<String> = pv.iter().map(|v| v.iter().take(5).cloned().collect::<Vec<_>>().join(",") + if v.len() > 5 { "..." } else { "" }).collect();
+                exceptions.push(format!("  {f} ({} genes, {} pieces): {}", mem.len(), pv.len(), shown.join(" / ")));
+            }
+        }
+    }
+    println!();
+    println!("Exceptions of the sequence-only rung (Soto families NOT inside one of our clusters):");
+    println!("{}", if exceptions.is_empty() { "  none".to_string() } else { exceptions.join("\n") });
+    println!();
+    println!("Sequence-only clusters that Soto splits into >= 2 of its families: {} (holding {} Soto families; the rest of our clusters hold <= 1)",
+        split.len(), split.iter().map(|t| t.0).sum::<usize>());
+    println!("Largest (Soto families in the cluster, genes in the cluster, the Soto families by size, example genes):");
+    for (k, n, fams, v) in split.iter().take(10) {
+        let mut ex: Vec<String> = v.iter().map(|g| name(g)).collect();
+        ex.sort();
+        println!("  {k} Soto families / {n} genes: {}{}  e.g. {}", fams.iter().take(6).copied().collect::<Vec<_>>().join(","),
+            if fams.len() > 6 { "..." } else { "" }, ex.into_iter().take(4).collect::<Vec<_>>().join(","));
+    }
+    Ok(())
+}
+
+/// Mean absolute deviation about the mean (the paper's prose; `--mad-statistic mean`).
+fn mad_mean(vals: &[f64]) -> f64 {
+    if vals.len() < 2 {
+        return 0.0;
+    }
+    let m = vals.iter().sum::<f64>() / vals.len() as f64;
+    vals.iter().map(|v| (v - m).abs()).sum::<f64>() / vals.len() as f64
+}
+
+/// The Python cmd_dennislab(): raw components of the UNFILTERED shared-exon graph pass a MAD < thr gate (high-dispersion
+/// ones are dropped, never split); a family grows from each coding seed through low-dispersion components joined by
+/// coding genes. Components are disjoint, so each family is one low-dispersion component holding an eligible gene.
+fn cmd_dennislab(shared: &str, geneset: &str, famcn_path: &str, thr: f64, stat: &str, out: &str) -> Result<()> {
+    let mad = if stat == "mean" { mad_mean } else { mad_median };
+    let genes = load_geneset(geneset)?;
+    let famcn = load_famcn(famcn_path, None)?;
+    let mut adj: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let edges = read_edges(shared)?;
+    for (a, b) in &edges {
+        adj.entry(a).or_default().insert(b);
+        adj.entry(b).or_default().insert(a);
+    }
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut comps: Vec<BTreeSet<&str>> = vec![];
+    for g in adj.keys() {
+        if !seen.insert(g) {
+            continue;
+        }
+        let (mut stack, mut comp) = (vec![*g], BTreeSet::new());
+        while let Some(x) = stack.pop() {
+            comp.insert(x);
+            for y in &adj[x] {
+                if seen.insert(y) {
+                    stack.push(y);
+                }
+            }
+        }
+        comps.push(comp);
+    }
+    let eligible = |g: &str| genes.get(g).is_some_and(|b| ELIGIBLE.contains(&b.as_str()));
+    let (mut low, mut high): (Vec<&BTreeSet<&str>>, BTreeSet<&str>) = Default::default();
+    for c in &comps {
+        let vals: Vec<f64> = c.iter().filter_map(|g| famcn.get(*g).copied()).collect();
+        if vals.len() < 2 || mad(&vals) < thr {
+            low.push(c);
+        } else {
+            high.extend(c.iter().copied());
+        }
+    }
+    let mut families: Vec<&BTreeSet<&str>> = low.iter().copied().filter(|c| c.iter().any(|g| eligible(g))).collect();
+    families.sort(); // Python sorts the families by their sorted member lists
+    let in_family: HashSet<&str> = families.iter().flat_map(|f| f.iter().copied()).collect();
+    let low_genes: HashSet<&str> = low.iter().flat_map(|c| c.iter().copied()).collect();
+    let mut w = writer(out)?;
+    writeln!(w, "gene_id\tbiotype\tfamily_id\tn_members\tfamCN\tstatus")?;
+    let cn = |g: &str| famcn.get(g).map_or(String::new(), |v| fmt(*v, 2));
+    let bt = |g: &str| genes.get(g).cloned().unwrap_or_default();
+    for (i, f) in families.iter().enumerate() {
+        for g in f.iter() {
+            writeln!(w, "{g}\t{}\tDENNISFAM{i}\t{}\t{}\tfamily", bt(g), f.len(), cn(g))?;
+        }
+    }
+    for g in genes.keys().filter(|g| !in_family.contains(g.as_str())) {
+        let st = if low_genes.contains(g.as_str()) { "low_dispersion_no_coding_bridge" } else if high.contains(g.as_str()) { "high_dispersion_discarded" } else { "singleton" };
+        writeln!(w, "{g}\t{}\t\t1\t{}\t{st}", bt(g), cn(g))?;
+    }
+    w.flush()?;
+    let n_low = low.len();
+    eprintln!("[step4-input] {} SD98 genes, {} genes with >=1 shared exon, {} raw components ({n_low} low-dispersion, {} high-dispersion)",
+        genes.len(), adj.len(), comps.len(), comps.len() - n_low);
+    eprintln!("[done] {} families (mad-statistic={stat}), {} low-dispersion-but-no-coding-bridge, {} high-dispersion-discarded -> {out}",
+        families.len(), low_genes.difference(&in_family).count(), high.iter().filter(|g| !in_family.contains(*g)).count());
+    Ok(())
+}
+
 fn main() -> Result<()> {
     match Cli::parse().cmd {
         Cmd::Genesets { truth, out_full, out_eligible } => {
@@ -1666,9 +2045,13 @@ fn main() -> Result<()> {
         Cmd::Ladder { shared, geneset, full_geneset, famcn_ours, famcn_ours10, arm, truth, split, drop_family, mad } => {
             cmd_ladder(&shared, &geneset, full_geneset.as_deref(), famcn_ours.as_deref(), famcn_ours10.as_deref(), &arm, &truth, split.as_deref(), &drop_family, mad)
         }
-        Cmd::Score { predicted, truth, eligible_only_universe, split, half, drop_family } => {
-            cmd_score(&predicted, &truth, eligible_only_universe.as_deref(), split.as_deref(), half.as_deref(), &drop_family)
+        Cmd::Score { predicted, truth, eligible_only_universe, split, half, drop_family, only, show_worst } => {
+            cmd_score(&predicted, &truth, eligible_only_universe.as_deref(), split.as_deref(), half.as_deref(), &drop_family, &only, show_worst)
         }
+        Cmd::Nesting { shared, geneset, full_geneset, famcn_ours, truth, mad_grid } => {
+            cmd_nesting(&shared, &geneset, full_geneset.as_deref(), famcn_ours.as_deref(), &truth, &mad_grid)
+        }
+        Cmd::Dennislab { shared, geneset, famcn, mad, mad_statistic, out } => cmd_dennislab(&shared, &geneset, &famcn, mad, &mad_statistic, &out),
     }
 }
 
@@ -1705,6 +2088,22 @@ mod tests {
         assert_eq!(kept, 2);
         assert_eq!(cover, vec![["A", "B", "X"].into_iter().collect::<BTreeSet<_>>()]);
         assert_eq!(collapse_cover(&cover, &leaf, &elig).get("X"), Some(&0));
+    }
+
+    #[test]
+    /// Tie-heavy matrices: the assignments scipy 1.18.1's linear_sum_assignment returns (rng seed 7, values 0..2).
+    fn lsap_matches_scipy_on_ties() {
+        let cases: Vec<(Vec<Vec<f64>>, Vec<usize>)> = vec![
+            (vec![vec![-1.0, -2.0, -2.0, -1.0, -2.0, -2.0, 0.0], vec![0.0, 0.0, 0.0, -2.0, -2.0, 0.0, -1.0], vec![-2.0, 0.0, -2.0, 0.0, -1.0, -2.0, 0.0], vec![-1.0, 0.0, -2.0, 0.0, -2.0, -1.0, -1.0], vec![-1.0, -1.0, -1.0, -1.0, -2.0, -2.0, -2.0], vec![-2.0, -1.0, -1.0, -2.0, -1.0, 0.0, -2.0], vec![0.0, -2.0, -1.0, 0.0, 0.0, -1.0, 0.0]], vec![5, 3, 0, 2, 4, 6, 1]),
+            (vec![vec![-1.0, -2.0, -1.0], vec![-2.0, -2.0, -2.0], vec![-1.0, -1.0, -1.0]], vec![1, 0, 2]),
+            (vec![vec![-1.0, -1.0, 0.0, -2.0], vec![0.0, 0.0, 0.0, -2.0], vec![-2.0, -2.0, 0.0, -2.0], vec![-1.0, -1.0, 0.0, -1.0]], vec![1, 3, 0, 2]),
+            (vec![vec![-1.0, 0.0, -1.0, 0.0, -2.0, -2.0, 0.0], vec![-1.0, -2.0, -2.0, -2.0, -1.0, 0.0, -2.0], vec![-1.0, 0.0, 0.0, -1.0, -2.0, -1.0, -1.0], vec![-2.0, -2.0, -1.0, -1.0, -1.0, 0.0, 0.0], vec![-1.0, -1.0, -1.0, 0.0, 0.0, 0.0, -1.0], vec![-2.0, -1.0, -1.0, -1.0, -2.0, -1.0, -1.0], vec![-1.0, -1.0, -1.0, -1.0, -1.0, -2.0, -2.0]], vec![5, 3, 4, 1, 2, 0, 6]),
+            (vec![vec![-1.0, -1.0, -1.0], vec![0.0, 0.0, -1.0], vec![-2.0, 0.0, -1.0]], vec![1, 2, 0]),
+            (vec![vec![-2.0, 0.0, 0.0, -2.0, 0.0, 0.0, -1.0], vec![-2.0, 0.0, -1.0, -1.0, 0.0, -2.0, -2.0], vec![-1.0, -2.0, -1.0, -2.0, -2.0, -1.0, 0.0], vec![0.0, -1.0, 0.0, -2.0, -2.0, 0.0, -1.0], vec![0.0, 0.0, -1.0, -2.0, -2.0, -1.0, -1.0], vec![-1.0, 0.0, -1.0, -2.0, -1.0, 0.0, 0.0], vec![-2.0, 0.0, -2.0, -2.0, -1.0, -1.0, -2.0]], vec![0, 5, 1, 3, 4, 2, 6]),
+        ];
+        for (m, want) in cases {
+            assert_eq!(linear_sum_assignment(&m), want);
+        }
     }
 
     #[test]

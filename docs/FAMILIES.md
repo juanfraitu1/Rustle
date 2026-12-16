@@ -3049,9 +3049,14 @@ Concordance with Soto, not an independent replication (register T15 / 858: famCN
 bigBedToBed Rust; numpy's pairwise summation copied); `score` (ARI, exact, pair P/R/F1; four variants); `ladder` (with
 `--split` and `--drop-family ID_356`; our 268-track table: sequence only 0.7307 / 345, exons 0.8855 / 375, Soto's interval
 0.9277 / 411, S1C 0.9698 / 479); `famcn-intervals` = `famcn --intervals` with the S1E v2.0 -> v1.0 liftover (61 lifted
-intervals with the acrocentric anchors; 6 refused near a regime switch). Not ported (Python only): the SEDEF-CIGAR edges
-path, the component-split `cluster`, `dennislab` (a misreading of Soto's notebook, register 1165), `nesting`, the
-bipartite matching of `score` (family results are pair precision / recall), streaming WSSD tracks from UCSC,
+intervals with the acrocentric anchors; 6 refused near a regime switch). Ported 2026-12-16 (user): `nesting` (with our
+268-track table, and without the full geneset at grid 0.5,1,3), `dennislab` (median and mean, TSV and log), and the
+bipartite matching of `score` (`--only bipartite|all`; Rust's default stays `pairs`, so the stage's score.txt is
+unchanged): byte-identical on runs A, B, C, a held-out `--drop-family ID_356 --show-worst 20` variant and the dennislab
+families on the eligible-only universe. The matching is scipy's linear_sum_assignment step for step (a unit test pins
+scipy 1.18.1's choices on tie-heavy matrices). The Python `nesting` printed set order in two places (pieces of an
+exception, ties of the split table), which changed with PYTHONHASHSEED; both are now sorted, in Python and Rust alike.
+Not ported (Python only): the SEDEF-CIGAR edges path, the component-split `cluster`, streaming WSSD tracks from UCSC,
 `curate --out-features`.
 
 **Inputs of the human replication:** `bench/soto/fetch_inputs.sh DIR` (login node): CHM13 v1.0, CAT v4 as BED, Soto's SD98
