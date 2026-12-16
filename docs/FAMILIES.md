@@ -3132,3 +3132,11 @@ SEDEF tables for the T2T apes (`tools/sedef/run_sedef.sh`, one 72-core node each
 
 Every bucket finished after the retry; the orangutans lose their > 5 Mb candidates (`align.dropped_over_max.log`),
 which SEDEF cannot align at that size (row 1580); a larger node or SEDEF_MAX_SIDE would be needed to keep them.
+
+Orangutan retry (user 2026-12-16, `tools/sedef/sedef_bigmem.sh` on a 2 TB `spr2tb` node, 16 at a time): PPY 130 of 132
+dropped candidates aligned (2 h 5 min), PAB 109 of 111 (1 h 44 min); the 2 + 2 failures (sides 14-17 Mb) stop inside
+SEDEF with `vector::_M_default_append`, not from memory. Second tables `sedef_<SP>/out_big/genome.sedef.bed` (the first
+ones untouched, every old row kept): PPY 251,173 -> 271,373 rows, SD98 152.2 -> 233.5 Mb in 1,404 regions; PAB
+256,882 -> 275,903 rows, SD98 154.9 -> 236.2 Mb in 1,344 regions. The added PPY SD98 (81.3 Mb, 137 pieces, largest
+8.3 Mb) is 79% soft-masked: mostly long repeat arrays, not gene-bearing SDs (repeat classes not checked). Neither table
+is installed as a default.
