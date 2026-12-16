@@ -3112,7 +3112,11 @@ the cost is 25-47 times the candidates for the chain and refine stages, whose ow
 diagnosed. sd-scan's defaults and status are unchanged. After seeding, SD98 loses 1.6 points at chaining, 4.2 at
 refinement (same-chromosome same-strand copies worst), 3.5 at the ok filter and 2.0 at decomposition; keeping the
 refined pairs marked `repeat` (< 100 unmasked bases per joined group, SEDEF's own `--uppercase` rule) would recover
-2.7 of the 3.5 (0.761 -> 0.788), precision not measured.
+2.7 of the 3.5 (0.761 -> 0.788), precision not measured. The refinement loss follows the largest indel in SEDEF's
+alignment, not the 400 bp `refine_max_gap` cut: SD98 points lost blocks -> pairs by largest indel < 100 bp 1.3,
+100-400 6.0, 400-2,000 5.8, >= 2,000 3.8; pairs with a >= 2 kb indel (63% of SD98 bases) already reach the blocks at
+only 0.773. sd-scan's refinement and chaining handle gapped SDs worse than SEDEF's alignment; which rule does it is
+not yet isolated (`sdscan_diag/gap.py`).
 
 SEDEF tables for the T2T apes (`tools/sedef/run_sedef.sh`, one 72-core node each, 2026-12-15/16; workspace
 `sedef_<SP>/out/genome.sedef.bed`, upstream layout; NOT installed as `FASTA.sedef.bed`, opt-in through
