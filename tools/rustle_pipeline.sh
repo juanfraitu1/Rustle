@@ -818,9 +818,9 @@ stage_sd() {
     sync "$dir/DONE.tmp" && mv "$dir/DONE.tmp" "$dir/DONE" || { echo "[rustle_pipeline] sd: could not write $dir/DONE" >&2; exit 1; }
   fi
   printf '%s\n' "$dir/genome" > "$OUT.sd.prefix"
-  # genome.sd.bed is in SEDEF's final.bed format and parses wherever a SEDEF BED is read (RUSTLE_SEDEF_BED). Scan v5's
-  # damps close to SEDEF's (CHM13 run: 7,970 of SEDEF's 10,169 SD-linked edges, 23 of 176 families lost; v4 283 / 40)
-  # but scans whole CHM13 in 72 min (SDSCAN5, ws/sdscan_2026-12-15); not a default
+  # genome.sd.bed is in SEDEF's final.bed format and parses wherever a SEDEF BED is read (RUSTLE_SEDEF_BED). Scan v5.2's
+  # damps like SEDEF's (four CHM13 family runs: 15 / 61 / 56 / 12 families lost; SEDEF's >= 90% rows 20 / 58 / 61 / 15)
+  # but scans whole CHM13 in 112 min on 8 threads (SDSCAN5 Amendment 3, ws/sdscan_2026-12-15); not a default
   echo "[rustle_pipeline] $(date +%H:%M:%S) sd: $(awk -F'\t' '!/^#/ && $11=="ok"' "$dir/genome.sd.pairs.tsv" | wc -l) SD pairs (ok), $(awk '!/^#/' "$dir/genome.sd.families.tsv" | wc -l) duplication families; --sd-cache $dir/genome ($OUT.sd.prefix)" >&2
 }
 case "$STAGE" in

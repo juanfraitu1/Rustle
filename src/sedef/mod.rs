@@ -57,6 +57,11 @@
 //!   0.8122 / 0.9784; SD damping on the r2008 family run 7,970 of SEDEF's 10,169 SD-linked edges, 23 families lost
 //!   (SEDEF cut to >= 90% rows: 20); whole CHM13 0.6987 / 0.9613 in 4,325 s, 31.5 GB (v4 1,008 s). Bars missed: edges
 //!   (8,135), whole-genome recall (0.80), time (2,016 s). `--max-postings 200` restores v4's seeding.
+//! - scan v5.2 (2026-12-16, SDSCAN5 Amendment 3): `genome_filter` links pieces whatever their gap difference (a gene
+//!   against its retrocopy); blocks are refined with 15 kb flanks (SEDEF's MAX_EXTEND, `block_pad`) seeded through
+//!   unmasked bases only, the pad at most half the space between same-chromosome sides. Held-out: chr1/9/15/16
+//!   0.8333 / 0.9695; families lost on CHM13 family runs r2008 15, r2087 61, r2316 56, r2357 12 (SEDEF >= 90% rows 20 /
+//!   58 / 61 / 15; all within bar); whole CHM13 0.7326 / 0.9383 in 6,691 s, 54.6 GB (recall and time bars missed).
 
 pub mod anchors;
 pub mod chain;
