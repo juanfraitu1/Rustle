@@ -470,7 +470,9 @@
 #                         oneread "1" (see final_oneread; costs the floor-1 assembly and two BAM passes); 0 = off.
 #   RUSTLE_NONCANON       unset = off (strict canonical junctions); u12 = opt-in (register 2449, HUMAN-ONLY claim: mouse and gorilla fail precision, rows 2447 / 2449):
 #                         stage assemble runs a second assembly in majority-junction mode ($OUT.noncanon.d) and adds to $OUT.final.gtf its transcripts
-#                         whose every non-canonical intron has a U12 donor + branch point, clean strand-voted reads and an ORF across it (`bam_tables noncanon-admit`)
+#                         whose every non-canonical intron has a U12 donor + branch point, clean strand-voted reads and an ORF across it (`bam_tables noncanon-admit`);
+#                         track = the same step, but $OUT.final.gtf is left as it is and only the junction track $OUT.noncanon.introns.bed is written
+#                         (register 2452: holds in mouse, human and gorilla as introns, 0.52-1.00 annotated); u12 writes the track too
 #   RUSTLE_FINAL_ENDS     unset = both (DEFAULT since 2026-12-15, user, row 2427; 0 = off, PREFIX.final.gtf keeps the most extended read at both ends): 3 | 5 | both
 #                         moves those ends of the spliced transcripts of PREFIX.final.gtf by the supported-end rule of row 1992 (see
 #                         final_ends; tag ends_moved). Chains do not change. 5' gains on human and loses against gorilla RefSeq starts; LRGASP
@@ -1126,7 +1128,7 @@ case "${RUSTLE_POLISH_JUNCTION_SNAP:=reads}" in
   off|equiv|reads) POLISH="$POLISH --polish-junction-snap $RUSTLE_POLISH_JUNCTION_SNAP" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_JUNCTION_SNAP must be off, equiv or reads (got '$RUSTLE_POLISH_JUNCTION_SNAP')" >&2; exit 2 ;;
 esac
-case "${RUSTLE_NONCANON:-}" in ""|u12) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12 or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac   # refused before any work (see final_noncanon)
+case "${RUSTLE_NONCANON:-}" in ""|u12|track) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12, track or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac   # refused before any work (see final_noncanon)
 case "${RUSTLE_FINAL_ENDS:-both}" in 0|3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_FINAL_ENDS must be 0, 3, 5 or both (got '$RUSTLE_FINAL_ENDS')" >&2; exit 2 ;; esac   # refused before any work (see final_ends)
 # RUSTLE_POLISH_SPLICED_SHARE / RUSTLE_POLISH_MONO_SHADOW_RATIO (opt-in, r1801; unset or 0 = off, the same command)
 # RUSTLE_POLISH_SPLICED_SHARE: unset = 0.05, the default since row 1848 (user 2026-11-21, after row 1847); 0 = off, the command before
@@ -1957,7 +1959,7 @@ final_ends() {
 # `bam_tables noncanon-admit` adds its transcripts the strict output lacks whose every non-canonical intron passes the U12 + ORF
 # rule (src/noncanon.rs). A failure leaves $OUT.final.gtf as it was. Costs a second assembly (about 2x the stage's wall time).
 final_noncanon() {
-  case "${RUSTLE_NONCANON:-}" in "") return 0 ;; u12) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12 or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac
+  case "${RUSTLE_NONCANON:-}" in "") return 0 ;; u12|track) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12, track or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac
   # shortcut: only a direct `assemble` call re-runs itself with the same arguments; under `all` / `merged` say so and skip
   if [ "$STAGE" != assemble ] || [ -z "$FASTA" ]; then say "assemble: WARNING RUSTLE_NONCANON=u12 needs a direct 'assemble' call with --fasta; skipped"; return 0; fi
   local d="$OUT.noncanon.d" a=() i
@@ -1968,8 +1970,10 @@ final_noncanon() {
   if RUSTLE_NONCANON= RP_ASM_JUNCTIONS=majority bash "$0" assemble "${a[@]}" > "$OUT.noncanon.log" 2>&1 && [ -s "$d/x.final.gtf" ] \
      && rs_run bam_tables noncanon-admit "$OUT.final.gtf" "$d/x.final.gtf" "${RP_SHORTEXONS_FROM:-$BAM}" "$FASTA" "$OUT.final.noncanon.tmp.gtf" "${JOB_THREADS:-$THREADS}" >> "$OUT.noncanon.log" 2>&1 \
      && [ -s "$OUT.final.noncanon.tmp.gtf" ]; then
-    mv -f "$OUT.final.noncanon.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.noncanon.log") (RUSTLE_NONCANON=u12)"
-  else rm -f "$OUT.final.noncanon.tmp.gtf"; say "assemble: WARNING the non-canonical step failed (see $OUT.noncanon.log); $OUT.final.gtf keeps strict junctions"; fi
+    mv -f "$OUT.final.noncanon.tmp.gtf.introns.bed" "$OUT.noncanon.introns.bed"
+    if [ "$RUSTLE_NONCANON" = u12 ]; then mv -f "$OUT.final.noncanon.tmp.gtf" "$OUT.final.gtf"; else rm -f "$OUT.final.noncanon.tmp.gtf"; fi
+    say "assemble: $(tail -1 "$OUT.noncanon.log") (RUSTLE_NONCANON=$RUSTLE_NONCANON; junction track $OUT.noncanon.introns.bed)"
+  else rm -f "$OUT.final.noncanon.tmp.gtf" "$OUT.final.noncanon.tmp.gtf.introns.bed"; say "assemble: WARNING the non-canonical step failed (see $OUT.noncanon.log); $OUT.final.gtf keeps strict junctions"; fi
 }
 layered_report() {
   if [ -s "$OUT.final.gtf" ]; then

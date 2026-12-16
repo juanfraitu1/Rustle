@@ -11,6 +11,8 @@
 //! Same definitions as the readable reference r2446_noncanonical_rules/work/{junctions2,arms}.py (`--arms=C+F`). The base
 //! lines are written unchanged; an added transcript keeps its lines with `nc.` before its transcript_id / gene_id and the
 //! attribute `noncanonical "u12_orf"`. Rows 2447 / 2449: holds on human samples only (mouse and gorilla fail precision).
+//! OUT.introns.bed lists the admitted non-canonical introns: as a junction track (register 2452) it holds in every species
+//! tested (0.52-1.00 annotated, mouse / human / gorilla).
 
 use anyhow::{Context, Result};
 use noodles_sam::alignment::record::cigar::op::Kind;
@@ -257,6 +259,8 @@ pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &
         }
     }
     let (mut judged, mut added) = (0usize, 0usize);
+    // the admitted non-canonical introns, for the junction track (register 2452): (contig, start, end) -> (strand, primaries)
+    let mut track: std::collections::BTreeMap<(String, i64, i64), (String, u32)> = Default::default();
     for (_, t, nc) in &cand {
         let g = Genome { fa: &fa, contig: &t.contig };
         let present: Vec<(Iv, &Stat)> = nc.iter().filter_map(|&iv| stat.get(&(t.contig.as_str(), iv)).filter(|s| s.reads > 0 && iv.1 - iv.0 >= 4).map(|s| (iv, s))).collect();
@@ -293,6 +297,9 @@ pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &
             continue;
         }
         added += 1;
+        for &((s, e), st) in &present {
+            track.entry((t.contig.clone(), s, e)).or_insert_with(|| (if st.minus > st.plus { "-" } else { "+" }.to_string(), st.reads));
+        }
         for l in &t.lines {
             let l = l.replacen("transcript_id \"", "transcript_id \"nc.", 1).replacen("gene_id \"", "gene_id \"nc.", 1);
             let l = if l.split('\t').nth(2) == Some("transcript") { format!("{} noncanonical \"u12_orf\";", l.trim_end()) } else { l };
@@ -302,7 +309,17 @@ pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &
     o.flush()?;
     drop(o);
     std::fs::rename(format!("{out}.tmp"), out).with_context(|| format!("rename {out}.tmp"))?;
-    eprintln!("[noncanon-admit] {} candidate transcripts with a non-canonical intron, {} judged, {} added (U12 + ORF) -> {}", cand.len(), judged, added, out);
+    // OUT.introns.bed: BED6, 0-based introns, name = donor-acceptor motif on the strand, score = primaries carrying it
+    let bed = format!("{out}.introns.bed");
+    let mut ob = std::io::BufWriter::new(std::fs::File::create(format!("{bed}.tmp")).with_context(|| format!("write {bed}.tmp"))?);
+    for ((c, s, e), (st, n)) in &track {
+        let m = Genome { fa: &fa, contig: c }.motif(*s, *e, st == "-");
+        writeln!(ob, "{c}\t{s}\t{e}\t{}\t{n}\t{st}", String::from_utf8_lossy(&m))?;
+    }
+    ob.flush()?;
+    drop(ob);
+    std::fs::rename(format!("{bed}.tmp"), &bed).with_context(|| format!("rename {bed}.tmp"))?;
+    eprintln!("[noncanon-admit] {} candidate transcripts with a non-canonical intron, {} judged, {} added (U12 + ORF), {} non-canonical introns -> {} + {}", cand.len(), judged, added, track.len(), out, bed);
     Ok(())
 }
 
