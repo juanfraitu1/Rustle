@@ -1335,8 +1335,69 @@ const MERGE_TRIES: usize = 8;
 /// The largest banded alignment (cells) `merge_rows` makes of the stretch between two pieces.
 const MERGE_MAX_CELLS: u64 = 20_000_000;
 
+/// Masked pass: a BED row of the projected genome (soft-masked bases removed, scan::project) as a row of the genome.
+/// `map_a` / `map_b` give the genome position of a projected one; the masked stretches the projection removed before a
+/// base are put back and aligned to each other (banded; a stretch pair too large for MERGE_MAX_CELLS paired base to base,
+/// the excess one indel). `ga` / `gb` are the genome sequences of the row's chromosomes.
+pub fn unproject_row(
+    row: &(u64, u64, u64, u64, String),
+    strand: char,
+    ga: &[u8],
+    gb: &[u8],
+    map_a: impl Fn(u64) -> u64,
+    map_b: impl Fn(u64) -> u64,
+    max_gap: u64,
+) -> (u64, u64, u64, u64, String) {
+    let (pa0, pa1, pb0, pb1, cols) = row;
+    let ops = cigar_ops(cols);
+    let (ga0, ga1) = (map_a(*pa0), map_a(pa1 - 1) + 1);
+    let (gb0, gb1) = (map_b(*pb0), map_b(pb1 - 1) + 1);
+    let x = &ga[ga0 as usize..ga1 as usize];
+    let y: Vec<u8> = if strand == '-' { revcomp(&gb[gb0 as usize..gb1 as usize]) } else { gb[gb0 as usize..gb1 as usize].to_vec() };
+    // genome offsets (in x, and in y's strand space) of the i-th / j-th projected base of the row
+    let off_a = |i: u64| (map_a(pa0 + i) - ga0) as usize;
+    let off_b = |j: u64| if strand == '-' { (gb1 - 1 - map_b(pb1 - 1 - j)) as usize } else { (map_b(pb0 + j) - gb0) as usize };
+    let gap = |s: &[u8], t: &[u8]| -> Vec<u8> {
+        if s.is_empty() || t.is_empty() {
+            return vec![if s.is_empty() { OP_B } else { OP_A }; s.len() + t.len()];
+        }
+        let (short, diff) = (s.len().min(t.len()), s.len().abs_diff(t.len()));
+        if (s.len() as u64) * (t.len() as u64) <= max_gap * max_gap {
+            return align_ops(s, t, diff + 16, usize::MAX).expect("no band cap");
+        }
+        let t_max = diff + (LONG_GAP_MAX_ERROR * short as f64) as usize + 16;
+        if s.len().max(t.len()) as u64 * (2 * t_max as u64 + 1) <= MERGE_MAX_CELLS {
+            if let Some(o) = align_ops(s, t, 16, t_max) {
+                return o;
+            }
+        }
+        let mut o = vec![OP_DIAG; short];
+        o.resize(short + diff, if s.len() > t.len() { OP_A } else { OP_B });
+        o
+    };
+    let (mut i, mut j, mut xa, mut xb) = (0u64, 0u64, 0usize, 0usize);
+    let mut out = Vec::with_capacity(ops.len());
+    for &o in &ops {
+        let ta = if o != OP_B { off_a(i) } else { xa };
+        let tb = if o != OP_A { off_b(j) } else { xb };
+        if ta > xa || tb > xb {
+            out.extend(gap(&x[xa..ta], &y[xb..tb]));
+            (xa, xb) = (ta, tb);
+        }
+        out.push(o);
+        if o != OP_B {
+            (i, xa) = (i + 1, xa + 1);
+        }
+        if o != OP_A {
+            (j, xb) = (j + 1, xb + 1);
+        }
+    }
+    debug_assert_eq!((xa, xb), (x.len(), y.len()));
+    (ga0, ga1, gb0, gb1, sedef_bed_columns(&out, x, &y, strand))
+}
+
 /// The ops of a SEDEF BED row's CIGAR (column 33).
-fn cigar_ops(cols: &str) -> Vec<u8> {
+pub fn cigar_ops(cols: &str) -> Vec<u8> {
     let cigar = cols.split('\t').nth(26).expect("SEDEF columns 7-34");
     let mut ops = Vec::new();
     let mut n = 0usize;
