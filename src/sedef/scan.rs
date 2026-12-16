@@ -87,7 +87,7 @@ impl Default for ScanParams {
             masked_space: false,
             seed_uppercase: true,
             block_upper_seed: true,
-            upper_reach: 0,
+            upper_reach: 15_000,
             min_uppercase: 100,
             long_joins: true,
             genome_groups: true,

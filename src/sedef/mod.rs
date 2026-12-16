@@ -61,7 +61,8 @@
 //!   against its retrocopy); blocks are refined with 15 kb flanks (SEDEF's MAX_EXTEND, `block_pad`) seeded through
 //!   unmasked bases only, the pad at most half the space between same-chromosome sides. Held-out: chr1/9/15/16
 //!   0.8333 / 0.9695; families lost on CHM13 family runs r2008 15, r2087 61, r2316 56, r2357 12 (SEDEF >= 90% rows 20 /
-//!   58 / 61 / 15; all within bar); whole CHM13 0.7326 / 0.9383 in 6,691 s, 54.6 GB (recall and time bars missed);
+//!   58 / 61 / 15; all within bar); whole CHM13 0.7326 / 0.9383 in 6,691 s, 54.6 GB (recall and time bars missed); with the 15 kb upper reach (default,
+//!   Amendment 5) 0.7482 / 0.9341 in 3,384 s, 58 GB, families lost 15 / 55 / 53 / 12;
 //!   refining the largest blocks first: 2,789 s, 56.4 GB, outputs identical (Amendment 4; bar 2,016 s).
 
 pub mod anchors;

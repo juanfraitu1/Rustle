@@ -217,7 +217,7 @@ enum Cmd {
     /// whole CHM13 0.654 / 0.962, whole gorilla 0.674 / 0.959. Scan v5 (SDSCAN5): chr1/9/15/16 0.812 / 0.978; whole
     /// CHM13 0.699 / 0.961 in 72 min and 31.5 GB (v4 17 min), whole gorilla 0.746 / 0.925 in 63 min, 8 threads,
     /// --pairs-only; `--max-postings 200` gives v4's seeding and speed. Scan v5.2: chr1/9/15/16 0.833 / 0.970; whole
-    /// CHM13 0.733 / 0.938 in 47 min and 56 GB (largest blocks first; 112 min before); whole gorilla 0.785 / 0.903 in 38 min. Decompose (duplicons, still unvalidated) adds
+    /// CHM13 0.748 / 0.934 in 56 min and 58 GB (upper reach 15 kb; 0.733 / 0.938 in 47 min without); whole gorilla 0.825 / 0.886 in 55 min. Decompose (duplicons, still unvalidated) adds
     /// ~1.4x the refine time.
     SdScan {
         /// Genome FASTA (plain, gzip or bgzip); sequences are named by the first word of their header.
@@ -257,7 +257,7 @@ enum Cmd {
         /// Chain (dev): keep blocks with no unmasked seed (SEDEF's rule off).
         #[arg(long)]
         no_block_upper_seed: bool,
-        /// Chain (dev): keep a block with no unmasked seed when one with is within this many bp on both copies.
+        /// Chain: keep a block with no unmasked seed when one with is within this many bp on both copies (default 15000; 0 = SEDEF's rule).
         #[arg(long)]
         upper_reach: Option<u64>,
     },
