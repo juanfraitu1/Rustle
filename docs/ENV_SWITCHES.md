@@ -93,9 +93,9 @@ switch without documentation: describe it in `docs/PIPELINE.md` or the driver he
 | `RUSTLE_KEEP_READTHROUGH` | `src/family.rs:28134` | NOWHERE |
 | `RUSTLE_LOCUS_AUDIT` | `src/family.rs:34514` | `docs/FAMILIES.md` |
 | `RUSTLE_LOCUS_BRIDGE_CUT` | `src/family.rs:29418` | NOWHERE |
-| `RUSTLE_LOCUS_BY_JUNCTIONS` | `src/bam_tables.rs:576` | `tools/rustle_pipeline.sh` |
+| `RUSTLE_LOCUS_BY_JUNCTIONS` | `src/bam_tables.rs:591` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_LOCUS_DE_EXTENT` | `src/family.rs:28642` | NOWHERE |
-| `RUSTLE_LOCUS_EXON_UNION` | `src/bam_tables.rs:376` | `tools/rustle_pipeline.sh` |
+| `RUSTLE_LOCUS_EXON_UNION` | `src/bam_tables.rs:391` | `tools/rustle_pipeline.sh` |
 | `RUSTLE_LOCUS_GROWTH_EXTENT` | `src/family.rs:28724` | NOWHERE |
 | `RUSTLE_LOCUS_GROWTH_K` | `src/family.rs:28731` | NOWHERE |
 | `RUSTLE_LOCUS_GROWTH_MIN_FRAC` | `src/family.rs:28739` | NOWHERE |

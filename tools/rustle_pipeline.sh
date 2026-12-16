@@ -468,6 +468,9 @@
 #   RUSTLE_ONEREAD        unset = 1 (DEFAULT since 2026-12-09, user, row 2268): PREFIX.final.gtf also holds the one-read models of
 #                         rule S3b whose one-read score is >= RUSTLE_ONEREAD_MIN_SCORE (unset = 0.25; empty = no cut), tagged
 #                         oneread "1" (see final_oneread; costs the floor-1 assembly and two BAM passes); 0 = off.
+#   RUSTLE_NONCANON       unset = off (strict canonical junctions); u12 = opt-in (register 2449, HUMAN-ONLY claim: mouse and gorilla fail precision, rows 2447 / 2449):
+#                         stage assemble runs a second assembly in majority-junction mode ($OUT.noncanon.d) and adds to $OUT.final.gtf its transcripts
+#                         whose every non-canonical intron has a U12 donor + branch point, clean strand-voted reads and an ORF across it (`bam_tables noncanon-admit`)
 #   RUSTLE_FINAL_ENDS     unset = both (DEFAULT since 2026-12-15, user, row 2427; 0 = off, PREFIX.final.gtf keeps the most extended read at both ends): 3 | 5 | both
 #                         moves those ends of the spliced transcripts of PREFIX.final.gtf by the supported-end rule of row 1992 (see
 #                         final_ends; tag ends_moved). Chains do not change. 5' gains on human and loses against gorilla RefSeq starts; LRGASP
@@ -1123,6 +1126,7 @@ case "${RUSTLE_POLISH_JUNCTION_SNAP:=reads}" in
   off|equiv|reads) POLISH="$POLISH --polish-junction-snap $RUSTLE_POLISH_JUNCTION_SNAP" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_JUNCTION_SNAP must be off, equiv or reads (got '$RUSTLE_POLISH_JUNCTION_SNAP')" >&2; exit 2 ;;
 esac
+case "${RUSTLE_NONCANON:-}" in ""|u12) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12 or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac   # refused before any work (see final_noncanon)
 case "${RUSTLE_FINAL_ENDS:-both}" in 0|3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_FINAL_ENDS must be 0, 3, 5 or both (got '$RUSTLE_FINAL_ENDS')" >&2; exit 2 ;; esac   # refused before any work (see final_ends)
 # RUSTLE_POLISH_SPLICED_SHARE / RUSTLE_POLISH_MONO_SHADOW_RATIO (opt-in, r1801; unset or 0 = off, the same command)
 # RUSTLE_POLISH_SPLICED_SHARE: unset = 0.05, the default since row 1848 (user 2026-11-21, after row 1847); 0 = off, the command before
@@ -1496,7 +1500,7 @@ stage_assemble() {
         "$OUT.gtf" "$OUT.families.gtf"   # audit 2026-12-13: and the GTFs themselves, else a failed run left the old ones beside this run's settings records
   if [ "${#layers[@]}" -gt 0 ]; then
     # one subshell = the run, then its product under its final name (a rename, so PREFIX.final.gtf is whole or absent)
-    ( env "${seed_env[@]}" RUSTLE_REGION_READ_BUDGET="$ASM_BUDGET" "$BIN/copy_assign" --assemble-only --threads "$ASM_POLISH" --region-threads "${RUSTLE_REGION_THREADS:-$ASM_REGIONS}" "${scope[@]}" --assembly-junctions strict $POLISH "${layers[@]}" --gtf-tpm \
+    ( env "${seed_env[@]}" RUSTLE_REGION_READ_BUDGET="$ASM_BUDGET" "$BIN/copy_assign" --assemble-only --threads "$ASM_POLISH" --region-threads "${RUSTLE_REGION_THREADS:-$ASM_REGIONS}" "${scope[@]}" --assembly-junctions "${RP_ASM_JUNCTIONS:-strict}" $POLISH "${layers[@]}" --gtf-tpm \
       --bam "$BAM" --fasta "$FASTA" --out "$OUT.final_run" > "$OUT.final.log" 2>&1 \
         && [ -s "$OUT.final_run.gtf" ] && mv -f "$OUT.final_run.gtf" "$OUT.final.gtf"; rc=$?; rm -f "$OUT".final_run.*; echo "$rc" > "$OUT.final.rc" ) &
     fin_pid=$!
@@ -1509,7 +1513,7 @@ stage_assemble() {
   local reasons=(); rm -f "$OUT.polish_reasons.tsv"
   if [ "${RUSTLE_POLISH_REASONS:-1}" != 0 ] && [ "${RUSTLE_ASSEMBLY_POLISH:-full}" = full ] && [[ "$("$BIN/copy_assign" --help 2>/dev/null)" == *--polish-reasons* ]]; then   # not `| grep -q`: under pipefail an early-closed pipe (the help is 100 kB) reads as "no such option"
     reasons=(--polish-reasons "$OUT.polish_reasons.tsv"); fi
-  env "${seed_env[@]}" RUSTLE_REGION_READ_BUDGET="$ASM_BUDGET" "$BIN/copy_assign" --assemble-only --threads "$ASM_POLISH" --region-threads "${RUSTLE_REGION_THREADS:-$ASM_REGIONS}" "${scope[@]}" --assembly-junctions strict $POLISH "${reasons[@]}" --gtf-tpm \
+  env "${seed_env[@]}" RUSTLE_REGION_READ_BUDGET="$ASM_BUDGET" "$BIN/copy_assign" --assemble-only --threads "$ASM_POLISH" --region-threads "${RUSTLE_REGION_THREADS:-$ASM_REGIONS}" "${scope[@]}" --assembly-junctions "${RP_ASM_JUNCTIONS:-strict}" $POLISH "${reasons[@]}" --gtf-tpm \
     --bam "$BAM" --fasta "$FASTA" --out "$OUT" > "$OUT.assemble.log" 2>&1 || rc=$?
   if [ "$rc" != 0 ]; then
     if [ -n "$fin_pid" ]; then pkill -P "$fin_pid" 2>/dev/null || true; kill "$fin_pid" 2>/dev/null || true; wait "$fin_pid" 2>/dev/null || true; rm -f "$OUT".final_run.*; fi
@@ -1948,6 +1952,25 @@ final_ends() {
     mv -f "$OUT.final.ends.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.final.ends.log") -> $OUT.final.gtf (RUSTLE_FINAL_ENDS=$which)"
   else rm -f "$OUT.final.ends.tmp.gtf"; say "assemble: WARNING the supported ends of the layered assembly failed (see $OUT.final.ends.log); $OUT.final.gtf keeps its ends"; fi
 }
+# RUSTLE_NONCANON=u12 (opt-in, register 2449; human-only claim): non-canonical introns with independent evidence. A second
+# `assemble` with --assembly-junctions majority (RP_ASM_JUNCTIONS, internal) on the same arguments into $OUT.noncanon.d; then
+# `bam_tables noncanon-admit` adds its transcripts the strict output lacks whose every non-canonical intron passes the U12 + ORF
+# rule (src/noncanon.rs). A failure leaves $OUT.final.gtf as it was. Costs a second assembly (about 2x the stage's wall time).
+final_noncanon() {
+  case "${RUSTLE_NONCANON:-}" in "") return 0 ;; u12) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12 or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac
+  # shortcut: only a direct `assemble` call re-runs itself with the same arguments; under `all` / `merged` say so and skip
+  if [ "$STAGE" != assemble ] || [ -z "$FASTA" ]; then say "assemble: WARNING RUSTLE_NONCANON=u12 needs a direct 'assemble' call with --fasta; skipped"; return 0; fi
+  local d="$OUT.noncanon.d" a=() i
+  mkdir -p "$d"
+  for ((i = 0; i < ${#ORIG_ARGS[@]}; i++)); do
+    if [ "${ORIG_ARGS[i]}" = --out ]; then a+=(--out "$d/x"); i=$((i + 1)); else a+=("${ORIG_ARGS[i]}"); fi
+  done
+  if RUSTLE_NONCANON= RP_ASM_JUNCTIONS=majority bash "$0" assemble "${a[@]}" > "$OUT.noncanon.log" 2>&1 && [ -s "$d/x.final.gtf" ] \
+     && rs_run bam_tables noncanon-admit "$OUT.final.gtf" "$d/x.final.gtf" "${RP_SHORTEXONS_FROM:-$BAM}" "$FASTA" "$OUT.final.noncanon.tmp.gtf" "${JOB_THREADS:-$THREADS}" >> "$OUT.noncanon.log" 2>&1 \
+     && [ -s "$OUT.final.noncanon.tmp.gtf" ]; then
+    mv -f "$OUT.final.noncanon.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.noncanon.log") (RUSTLE_NONCANON=u12)"
+  else rm -f "$OUT.final.noncanon.tmp.gtf"; say "assemble: WARNING the non-canonical step failed (see $OUT.noncanon.log); $OUT.final.gtf keeps strict junctions"; fi
+}
 layered_report() {
   if [ -s "$OUT.final.gtf" ]; then
     say "assemble: $(awk -F'\t' '$3=="transcript"' "$OUT.final.gtf" | wc -l) transcripts in the layered assembly $OUT.final.gtf (log $OUT.final.log)"
@@ -1958,6 +1981,7 @@ layered_report() {
     final_oneread
     final_ptc
     final_ends
+    final_noncanon
   else
     say "assemble: WARNING the layered assembly failed (see $OUT.final.log); $OUT.gtf and the families input are unaffected"
   fi
@@ -3215,6 +3239,8 @@ merged_env() {
   if [ "${RUSTLE_SUPPORTED_ENDS:-3}" != 3 ]; then printf 'supported_ends=%s\n' "$RUSTLE_SUPPORTED_ENDS"; fi
   if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
   if [ "${RUSTLE_FINAL_ENDS:-both}" != both ]; then printf 'final_ends=%s\n' "$RUSTLE_FINAL_ENDS"; fi
+  if [ -n "${RUSTLE_NONCANON:-}" ]; then printf 'noncanon=%s\n' "$RUSTLE_NONCANON"; fi
+  if [ "${RP_ASM_JUNCTIONS:-strict}" != strict ]; then printf 'asm_junctions=%s\n' "$RP_ASM_JUNCTIONS"; fi
   if [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" != 0 ]; then printf 'unspliced_relatives=%s\n' "$RUSTLE_UNSPLICED_RELATIVES"; fi
   if [ "${RUSTLE_UNSPLICED_MEMBERS:-1}" != 1 ]; then printf 'unspliced_members=%s\n' "$RUSTLE_UNSPLICED_MEMBERS"; fi
   if [ "${RUSTLE_FAMILIES_ADDITIONS:-1}" != 1 ]; then printf 'families_additions=%s\n' "$RUSTLE_FAMILIES_ADDITIONS"; fi
