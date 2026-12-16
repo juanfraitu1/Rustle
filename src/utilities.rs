@@ -263,10 +263,11 @@ enum Cmd {
         /// Refine: pairs kept from a block whose sides overlap (a tandem array against itself; default 128, was 8).
         #[arg(long)]
         tandem_pairs: Option<usize>,
-        /// Masked pass (dev): also search the genome without its soft-masked bases (BISER's projection) and add the SDs it
-        /// finds under 1 Mb with copies within 2x in length to PREFIX.sd.bed (SDs through nearly fully masked sequence).
+        /// Skip the masked pass (on by default since SDSCAN5 Amendment 8): the genome searched without its soft-masked bases
+        /// (BISER's projection), the SDs found under 1 Mb with copies within 2x in length added to PREFIX.sd.bed (SDs
+        /// through nearly fully masked sequence, as satellites, which unmasked seeds cannot start).
         #[arg(long)]
-        masked_pass: bool,
+        no_masked_pass: bool,
     },
     /// Tag multi-exon transcripts whose longest ORF stops early: `orf_len` and `ptc` on every transcript line (register
     /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it.
@@ -569,7 +570,7 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine, max_postings, max_postings_upper, chain_gap, no_block_upper_seed, upper_reach, tandem_pairs, masked_pass } => {
+        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine, max_postings, max_postings_upper, chain_gap, no_block_upper_seed, upper_reach, tandem_pairs, no_masked_pass } => {
             let mut p = rustle::sedef::scan::ScanParams::default();
             if let Some(m) = max_postings {
                 p.max_postings = m;
@@ -587,7 +588,7 @@ fn main() -> Result<()> {
             if let Some(t) = tandem_pairs {
                 p.tandem_pairs = t;
             }
-            p.masked_pass = masked_pass;
+            p.masked_pass = !no_masked_pass;
             if v3_refine {
                 (p.long_joins, p.genome_groups, p.merge_rows, p.block_pad) = (false, false, false, 0);
             }

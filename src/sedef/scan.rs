@@ -102,7 +102,7 @@ impl Default for ScanParams {
             merge_rows: true,
             block_pad: 15_000,
             tandem_pairs: 128,
-            masked_pass: false,
+            masked_pass: true,
             sketch: 256,
             min_kmers: 32,
             // scan v5: 1000 (was 200), so duplications with up to ~500 near-identical copies seed (SDSCAN5)
