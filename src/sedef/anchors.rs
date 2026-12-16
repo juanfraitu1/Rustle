@@ -86,16 +86,22 @@ pub fn write(path: &Path, k: usize, blocks: &[BlockAnchors]) -> Result<(), Box<d
         enc.write_all(raw)?;
         enc.finish()
     };
-    let mut raws = vec![head];
-    raws.par_extend(blocks.par_chunks(2048).map(|chunk| {
-        let mut rec = Vec::new();
-        chunk.iter().for_each(|b| encode_block(&mut rec, b));
-        rec
-    }));
-    let members: Vec<Vec<u8>> = raws.par_iter().map(|raw| gz(raw)).collect::<std::io::Result<_>>()?;
     let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
-    for m in &members {
-        f.write_all(m)?;
+    f.write_all(&gz(&head)?)?;
+    // bounded: 64 chunks encoded and compressed at a time, written, dropped
+    let chunks: Vec<&[BlockAnchors]> = blocks.chunks(2048).collect();
+    for window in chunks.chunks(64) {
+        let members: Vec<Vec<u8>> = window
+            .par_iter()
+            .map(|chunk| {
+                let mut rec = Vec::new();
+                chunk.iter().for_each(|b| encode_block(&mut rec, b));
+                gz(&rec)
+            })
+            .collect::<std::io::Result<_>>()?;
+        for m in &members {
+            f.write_all(m)?;
+        }
     }
     f.flush()?; // drop would swallow a write error (quota, full disk)
     Ok(())
