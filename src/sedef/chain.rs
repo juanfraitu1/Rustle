@@ -79,6 +79,10 @@ pub struct ChainParams {
     pub min_shared_cell: u32,
     /// Scan v2 (SEDEF's seed rule): keep only blocks with an `upper_seed` cell.
     pub require_upper_seed: bool,
+    /// With require_upper_seed: a block without an unmasked seed is still kept when a block with one, on the same
+    /// chromosome pair, is within this many bp on both copies (SEDEF reaches masked stretches by extending from an
+    /// unmasked seed). 0 = SEDEF's rule alone.
+    pub upper_reach: u64,
 }
 
 pub fn load_pairs(
@@ -148,6 +152,30 @@ pub fn load_blocks(path: &std::path::Path) -> Result<Vec<Block>, Box<dyn Error>>
 
 /// Invert est_identity: the `shared` count that corresponds to a given
 /// per-base identity for full-coverage 2 kb windows.
+/// For each block: is a block with an unmasked seed, on the same chromosome pair, within `reach` bp on both copies?
+fn near_upper_seed(blocks: &[Block], reach: u64) -> Vec<bool> {
+    if reach == 0 {
+        return vec![false; blocks.len()];
+    }
+    let mut up: HashMap<(&str, &str), Vec<(u64, u64, u64, u64)>> = HashMap::new();
+    for b in blocks.iter().filter(|b| b.upper_seed) {
+        up.entry((b.chr_a.as_str(), b.chr_b.as_str())).or_default().push((b.a0, b.a1, b.b0, b.b1));
+    }
+    for v in up.values_mut() {
+        v.sort_unstable();
+    }
+    let near = |x0: u64, x1: u64, y0: u64, y1: u64| x0 <= y1 + reach && y0 <= x1 + reach;
+    blocks
+        .iter()
+        .map(|b| {
+            let Some(v) = up.get(&(b.chr_a.as_str(), b.chr_b.as_str())) else { return false };
+            // upper blocks starting before b.a1 + reach; their A end must reach b.a0 - reach
+            let hi = v.partition_point(|u| u.0 <= b.a1 + reach);
+            v[..hi].iter().rev().any(|u| near(u.0, u.1, b.a0, b.a1) && near(u.2, u.3, b.b0, b.b1))
+        })
+        .collect()
+}
+
 pub fn shared_for_identity(p: f64, sketch: usize, k: usize) -> u32 {
     let j = p.powi(k as i32) / (2.0 - p.powi(k as i32));
     let s = sketch as f64;
@@ -365,7 +393,12 @@ pub fn chain_and_merge(pairs: &[PairRec], p: &ChainParams) -> (Vec<Block>, Chain
     let blocks = merge_blocks(blocks, p.merge_frac, p.sketch, p.k);
     let blocks = {
         let mut b = blocks;
-        b.retain(|x| x.est_id >= p.min_block_id && (!p.require_upper_seed || x.upper_seed));
+        let near_upper = near_upper_seed(&b, p.upper_reach);
+        let mut i = 0;
+        b.retain(|x| {
+            i += 1;
+            x.est_id >= p.min_block_id && (!p.require_upper_seed || x.upper_seed || near_upper[i - 1])
+        });
         b.sort_by(|x, y| y.score.cmp(&x.score));
         b
     };
@@ -451,6 +484,7 @@ mod tests {
             min_block_id: 0.0,
             min_shared_cell: 1,
             require_upper_seed: false,
+            upper_reach: 0,
         }
     }
 
@@ -576,4 +610,19 @@ mod tests {
         assert_eq!(stats.n_chains, 2);
         assert_eq!(got, vec![block("a", "b"), block("x", "b")]);
     }
+
+    #[test]
+    fn a_masked_block_is_kept_next_to_an_unmasked_seeded_one() {
+        let blk = |a0: u64, b0: u64, up: bool, cb: &str| Block { chr_a: "c".into(), a0, a1: a0 + 10_000, chr_b: cb.into(), b0, b1: b0 + 10_000, cells: 5, score: 200, est_id: 95.0, upper_seed: up };
+        let bs = vec![
+            blk(0, 100_000, true, "c"),
+            blk(20_000, 120_000, false, "c"), // 10 kb past it on both copies: kept
+            blk(60_000, 160_000, false, "c"), // 50 kb away: not
+            blk(20_000, 300_000, false, "c"), // near on A only: not
+            blk(20_000, 120_000, false, "d"), // other chromosome: not
+        ];
+        assert_eq!(near_upper_seed(&bs, 15_000), vec![true, true, false, false, false]);
+        assert_eq!(near_upper_seed(&bs, 0), vec![false; 5]);
+    }
+
 }

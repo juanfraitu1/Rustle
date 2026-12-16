@@ -251,6 +251,15 @@ enum Cmd {
         /// Seed: a hash past --max-postings still pairs its unmasked occurrences when they are at most this many
         #[arg(long)]
         max_postings_upper: Option<usize>,
+        /// Chain (dev): windows a chain may skip (default 2).
+        #[arg(long)]
+        chain_gap: Option<u32>,
+        /// Chain (dev): keep blocks with no unmasked seed (SEDEF's rule off).
+        #[arg(long)]
+        no_block_upper_seed: bool,
+        /// Chain (dev): keep a block with no unmasked seed when one with is within this many bp on both copies.
+        #[arg(long)]
+        upper_reach: Option<u64>,
     },
     /// Tag multi-exon transcripts whose longest ORF stops early: `orf_len` and `ptc` on every transcript line (register
     /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it.
@@ -553,13 +562,20 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine, max_postings, max_postings_upper } => {
+        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine, max_postings, max_postings_upper, chain_gap, no_block_upper_seed, upper_reach } => {
             let mut p = rustle::sedef::scan::ScanParams::default();
             if let Some(m) = max_postings {
                 p.max_postings = m;
             }
             if let Some(m) = max_postings_upper {
                 p.max_postings_upper = m;
+            }
+            if let Some(g) = chain_gap {
+                p.chain_gap = g;
+            }
+            p.block_upper_seed = !no_block_upper_seed;
+            if let Some(r) = upper_reach {
+                p.upper_reach = r;
             }
             if v3_refine {
                 (p.long_joins, p.genome_groups, p.merge_rows, p.block_pad) = (false, false, false, 0);

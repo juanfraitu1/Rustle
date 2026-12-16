@@ -43,6 +43,10 @@ pub struct ScanParams {
     pub masked_space: bool,
     /// Scan v2 (SEDEF): a candidate needs a shared all-unmasked seed k-mer (`seed::SeedParams::uppercase_seed`).
     pub seed_uppercase: bool,
+    /// Chain: a block needs a cell with an unmasked seed (SEDEF's rule; with seed_uppercase). Dev switch.
+    pub block_upper_seed: bool,
+    /// Chain: chain::ChainParams::upper_reach (bp).
+    pub upper_reach: u64,
     /// Scan v2 (SEDEF's `--uppercase`, default 100): unmasked bases per side and unmasked matches an ok pair needs.
     pub min_uppercase: u64,
     /// Scan v4 (SEDEF refine.cc): refine joins chains across any gap under 10 kb and aligns it (v3: shorter gap <= refine_max_gap).
@@ -82,6 +86,8 @@ impl Default for ScanParams {
             seed_stride: 1000,
             masked_space: false,
             seed_uppercase: true,
+            block_upper_seed: true,
+            upper_reach: 0,
             min_uppercase: 100,
             long_joins: true,
             genome_groups: true,
@@ -116,7 +122,7 @@ impl ScanParams {
     pub fn version_key(&self) -> String {
         format!(
             "sedef-rs 0.1.0 vendored 2026-10-13 scan v{SCAN_VERSION}; masked={} upper_seeds={} min_upper={} long_joins={} genome_groups={} merge_rows={} block_pad={}; seed k={} window={} stride={} sketch={} min_kmers={} \
-             max_postings={} max_postings_upper={} min_shared={}; chain gap={} min_score={} merge_frac={} min_cell_id={} min_block_id={}; \
+             max_postings={} max_postings_upper={} min_shared={}; chain gap={} block_upper={} upper_reach={} min_score={} merge_frac={} min_cell_id={} min_block_id={}; \
              refine max_gap={} diag_bin={} min_span={}; decompose max_gap={} diag_bin={} min_seg={}; max_pairs={}; \
              names=first-word",
             self.masked_space as u8,
@@ -135,6 +141,8 @@ impl ScanParams {
             self.max_postings_upper,
             self.min_shared,
             self.chain_gap,
+            self.block_upper_seed as u8,
+            self.upper_reach,
             self.chain_min_score,
             self.chain_merge_frac,
             self.min_cell_id,
@@ -383,7 +391,8 @@ fn chain_stage(cands: &str, out: &str, p: &ScanParams) -> Result<usize> {
         min_cell_id: p.min_cell_id,
         min_block_id: p.min_block_id,
         min_shared_cell,
-        require_upper_seed: p.seed_uppercase,
+        require_upper_seed: p.seed_uppercase && p.block_upper_seed,
+        upper_reach: p.upper_reach,
     };
     let (mut blocks, _) = chain::chain_and_merge(&pairs, &cp);
     blocks.sort_by(|x, y| {
