@@ -146,32 +146,16 @@ struct Stat {
     minus: u32,
 }
 
-pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &str, threads: usize) -> Result<()> {
-    let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?;
-    let (b, m) = (load(base)?, load(majority)?);
-    let have: HashSet<(&str, Vec<Iv>)> = b.values().filter(|t| t.ex.len() > 1).map(|t| (t.contig.as_str(), chain(&t.ex))).collect();
-    // candidates: majority transcripts with a chain the base lacks and >= 1 non-canonical intron
-    let mut cand: Vec<(&String, &Tx, Vec<Iv>)> = Vec::new();
-    let mut want: HashMap<&str, HashSet<Iv>> = HashMap::new();
-    for (id, t) in &m {
-        if t.ex.len() < 2 || have.contains(&(t.contig.as_str(), chain(&t.ex))) {
-            continue;
-        }
-        let g = Genome { fa: &fa, contig: &t.contig };
-        let nc: Vec<Iv> = chain(&t.ex).into_iter().filter(|&(s, e)| g.canon(s, e).is_none()).collect();
-        if !nc.is_empty() {
-            want.entry(t.contig.as_str()).or_default().extend(nc.iter().copied());
-            cand.push((id, t, nc));
-        }
-    }
-    // one BAM pass over the contigs with candidates: per wanted intron, primaries / clean / strand votes
-    let contigs: Vec<(String, u64)> = crate::contigs_of(bam)?.into_iter().filter(|(c, _)| want.contains_key(c.as_str())).collect();
+/// One BAM pass (primaries only): per intron, primaries / clean / strand votes. `want` = the introns to tally (their contigs
+/// only); None = every non-canonical intron of >= 4 bases on every contig (`noncanon-regions`).
+fn scan(bam: &str, fa: &rustle::genome::IndexedFasta, threads: usize, want: Option<&HashMap<&str, HashSet<Iv>>>) -> Result<HashMap<(String, Iv), Stat>> {
+    let contigs: Vec<(String, u64)> = crate::contigs_of(bam)?.into_iter().filter(|(c, _)| want.map_or(true, |w| w.contains_key(c.as_str()))).collect();
     let jobs = crate::windows(&contigs, 5_000_000);
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
     let parts: Vec<HashMap<Iv, Stat>> = pool.install(|| {
         jobs.par_iter()
             .map(|&(c, lo, hi)| -> Result<HashMap<Iv, Stat>> {
-                let (w, g) = (&want[c], Genome { fa: &fa, contig: c });
+                let (w, g) = (want.map(|w| &w[c]), Genome { fa, contig: c });
                 let mut got: HashMap<Iv, Stat> = HashMap::new();
                 let mut cache: HashMap<Iv, Option<char>> = HashMap::new();
                 crate::each_record(bam, c, lo, hi, |rec, start| {
@@ -191,7 +175,7 @@ pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &
                             p += n;
                         }
                     }
-                    if !ints.iter().any(|&(s, e, _)| w.contains(&(s, e))) {
+                    if ints.is_empty() || w.is_some_and(|w| !ints.iter().any(|&(s, e, _)| w.contains(&(s, e)))) {
                         return Ok(());
                     }
                     let (mut vp, mut vm) = (false, false);
@@ -203,7 +187,11 @@ pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &
                         }
                     }
                     for &(s, e, k) in &ints {
-                        if !w.contains(&(s, e)) {
+                        let keep = match w {
+                            Some(w) => w.contains(&(s, e)),
+                            None => e - s >= 4 && cache[&(s, e)].is_none(),
+                        };
+                        if !keep {
                             continue;
                         }
                         let (mut left, mut right, mut indel) = (0i64, 0i64, false);
@@ -241,16 +229,115 @@ pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &
             })
             .collect::<Result<_>>()
     })?;
-    let mut stat: HashMap<(&str, Iv), Stat> = HashMap::new();
+    let mut stat: HashMap<(String, Iv), Stat> = HashMap::new();
     for ((c, _, _), part) in jobs.iter().zip(parts) {
         for (k, v) in part {
-            let e = stat.entry((c, k)).or_default();
+            let e = stat.entry((c.to_string(), k)).or_default();
             e.reads += v.reads;
             e.clean += v.clean;
             e.plus += v.plus;
             e.minus += v.minus;
         }
     }
+    Ok(stat)
+}
+
+/// Q + C for one non-canonical intron (strand = the vote: minus when minus > plus).
+fn q_u12(g: &Genome, (s, e): Iv, st: &Stat) -> bool {
+    let minus = st.minus > st.plus;
+    let (back, fwd) = g.repeat(s, e);
+    let slide = (-back..=fwd).any(|d| d != 0 && g.canon(s + d, e + d).is_some());
+    let q = !slide && 2 * st.plus.max(st.minus) >= st.reads && st.clean as f64 >= 0.9 * st.reads as f64;
+    q && u12(&if minus { rc(&g.get(s, e)) } else { g.get(s, e) })
+}
+
+/// `bam_tables noncanon-regions BAM FASTA OUT [THREADS] [PAD]`: the loci where `noncanon-admit` can add anything. Every
+/// non-canonical intron in the primaries that passes Q + C (the read and U12 parts of the rule; the ORF needs a transcript),
+/// padded by PAD bases (default 200 kb) each side and merged, one `NAME:START-END` (0-based, half-open) per line, for
+/// `copy_assign --regions`. An empty file = nothing can be admitted (the driver then skips the second assembly).
+pub fn noncanon_regions(bam: &str, fasta: &str, out: &str, threads: usize, pad: i64) -> Result<()> {
+    let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?;
+    let lens: HashMap<String, i64> = crate::contigs_of(bam)?.into_iter().map(|(c, l)| (c, l as i64)).collect();
+    let stat = scan(bam, &fa, threads, None)?;
+    let mut iv: Vec<(String, i64, i64)> = Vec::new();
+    for ((c, (s, e)), st) in &stat {
+        if q_u12(&Genome { fa: &fa, contig: c }, (*s, *e), st) {
+            iv.push((c.clone(), (s - pad).max(0), (e + pad).min(lens[c])));
+        }
+    }
+    let n = iv.len();
+    let merged = merge(iv);
+    let mut o = std::io::BufWriter::new(std::fs::File::create(format!("{out}.tmp")).with_context(|| format!("write {out}.tmp"))?);
+    for (c, s, e) in &merged {
+        writeln!(o, "{c}:{s}-{e}")?;
+    }
+    o.flush()?;
+    drop(o);
+    std::fs::rename(format!("{out}.tmp"), out).with_context(|| format!("rename {out}.tmp"))?;
+    let bases: i64 = merged.iter().map(|(_, s, e)| e - s).sum();
+    eprintln!("[noncanon-regions] {} non-canonical introns judged, {} pass reads + U12 -> {} regions, {} bases ({:.2} % of the genome) -> {}", stat.len(), n, merged.len(), bases, 100.0 * bases as f64 / lens.values().sum::<i64>().max(1) as f64, out);
+    Ok(())
+}
+
+/// Sorted, overlapping or touching intervals on one contig joined (copy_assign refuses overlapping regions).
+fn merge(mut iv: Vec<(String, i64, i64)>) -> Vec<(String, i64, i64)> {
+    iv.sort();
+    let mut out: Vec<(String, i64, i64)> = Vec::new();
+    for (c, s, e) in iv {
+        match out.last_mut() {
+            Some(l) if l.0 == c && s <= l.2 => l.2 = l.2.max(e),
+            _ => out.push((c, s, e)),
+        }
+    }
+    out
+}
+
+fn tpm_of(t: &Tx) -> Option<f64> {
+    let l = t.lines.iter().find(|l| l.split('\t').nth(2) == Some("transcript"))?;
+    rustle::quoted(l.split('\t').nth(8)?, "TPM \"")?.parse().ok()
+}
+
+/// Median TPM ratio base / second over the transcripts with the same contig and exons in both (1 when none).
+fn tpm_scale(b: &indexmap::IndexMap<String, Tx>, m: &indexmap::IndexMap<String, Tx>) -> f64 {
+    let base: HashMap<(&str, &[Iv]), f64> = b.values().filter_map(|t| Some(((t.contig.as_str(), t.ex.as_slice()), tpm_of(t)?))).collect();
+    let mut r: Vec<f64> = m.values().filter_map(|t| Some((base.get(&(t.contig.as_str(), t.ex.as_slice()))?, tpm_of(t)?))).filter(|(_, y)| *y > 0.0).map(|(x, y)| x / y).collect();
+    if r.is_empty() {
+        return 1.0;
+    }
+    r.sort_by(|x, y| x.total_cmp(y));
+    r[r.len() / 2]
+}
+
+/// The line with its TPM value times k (6 decimals, as the assembler writes it); unchanged when it has none.
+fn scale_tpm(l: &str, k: f64) -> String {
+    let Some(i) = l.find("TPM \"") else { return l.to_string() };
+    let a = i + 5;
+    let Some(j) = l[a..].find('"') else { return l.to_string() };
+    match l[a..a + j].parse::<f64>() {
+        Ok(v) => format!("{}{:.6}{}", &l[..a], v * k, &l[a + j..]),
+        Err(_) => l.to_string(),
+    }
+}
+
+pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &str, threads: usize) -> Result<()> {
+    let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?;
+    let (b, m) = (load(base)?, load(majority)?);
+    let have: HashSet<(&str, Vec<Iv>)> = b.values().filter(|t| t.ex.len() > 1).map(|t| (t.contig.as_str(), chain(&t.ex))).collect();
+    // candidates: majority transcripts with a chain the base lacks and >= 1 non-canonical intron
+    let mut cand: Vec<(&String, &Tx, Vec<Iv>)> = Vec::new();
+    let mut want: HashMap<&str, HashSet<Iv>> = HashMap::new();
+    for (id, t) in &m {
+        if t.ex.len() < 2 || have.contains(&(t.contig.as_str(), chain(&t.ex))) {
+            continue;
+        }
+        let g = Genome { fa: &fa, contig: &t.contig };
+        let nc: Vec<Iv> = chain(&t.ex).into_iter().filter(|&(s, e)| g.canon(s, e).is_none()).collect();
+        if !nc.is_empty() {
+            want.entry(t.contig.as_str()).or_default().extend(nc.iter().copied());
+            cand.push((id, t, nc));
+        }
+    }
+    let stat = scan(bam, &fa, threads, Some(&want))?;
     // the rule per intron (introns with no primary or shorter than 4 bases are not judged, as the reference)
     let mut o = std::io::BufWriter::new(std::fs::File::create(format!("{out}.tmp")).with_context(|| format!("write {out}.tmp"))?);
     for t in b.values() {
@@ -259,23 +346,19 @@ pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &
         }
     }
     let (mut judged, mut added) = (0usize, 0usize);
+    // TPM of an added transcript on the default output's scale: the second run normalises over its own reads (a sub-BAM of the
+    // candidate loci, register 2455), so its TPM times the median base / second ratio over transcripts both runs hold (exact exons)
+    let k = tpm_scale(&b, &m);
     // the admitted non-canonical introns, for the junction track (register 2452): (contig, start, end) -> (strand, primaries)
     let mut track: std::collections::BTreeMap<(String, i64, i64), (String, u32)> = Default::default();
     for (_, t, nc) in &cand {
         let g = Genome { fa: &fa, contig: &t.contig };
-        let present: Vec<(Iv, &Stat)> = nc.iter().filter_map(|&iv| stat.get(&(t.contig.as_str(), iv)).filter(|s| s.reads > 0 && iv.1 - iv.0 >= 4).map(|s| (iv, s))).collect();
+        let present: Vec<(Iv, &Stat)> = nc.iter().filter_map(|&iv| stat.get(&(t.contig.clone(), iv)).filter(|s| s.reads > 0 && iv.1 - iv.0 >= 4).map(|s| (iv, s))).collect();
         if present.is_empty() {
             continue;
         }
         judged += 1;
-        let ok = present.iter().all(|&((s, e), st)| {
-            let minus = st.minus > st.plus;
-            let (back, fwd) = g.repeat(s, e);
-            let slide = (-back..=fwd).any(|d| d != 0 && g.canon(s + d, e + d).is_some());
-            let q = !slide && 2 * st.plus.max(st.minus) >= st.reads && st.clean as f64 >= 0.9 * st.reads as f64;
-            let intron = if minus { rc(&g.get(s, e)) } else { g.get(s, e) };
-            q && u12(&intron)
-        });
+        let ok = present.iter().all(|&(iv, st)| q_u12(&g, iv, st));
         if !ok {
             continue;
         }
@@ -302,7 +385,7 @@ pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &
         }
         for l in &t.lines {
             let l = l.replacen("transcript_id \"", "transcript_id \"nc.", 1).replacen("gene_id \"", "gene_id \"nc.", 1);
-            let l = if l.split('\t').nth(2) == Some("transcript") { format!("{} noncanonical \"u12_orf\";", l.trim_end()) } else { l };
+            let l = if l.split('\t').nth(2) == Some("transcript") { format!("{} noncanonical \"u12_orf\";", scale_tpm(l.trim_end(), k)) } else { l };
             writeln!(o, "{l}")?;
         }
     }
@@ -319,7 +402,7 @@ pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &
     ob.flush()?;
     drop(ob);
     std::fs::rename(format!("{bed}.tmp"), &bed).with_context(|| format!("rename {bed}.tmp"))?;
-    eprintln!("[noncanon-admit] {} candidate transcripts with a non-canonical intron, {} judged, {} added (U12 + ORF), {} non-canonical introns -> {} + {}", cand.len(), judged, added, track.len(), out, bed);
+    eprintln!("[noncanon-admit] {} candidate transcripts with a non-canonical intron, {} judged, {} added (U12 + ORF; TPM x {:.4}), {} non-canonical introns -> {} + {}", cand.len(), judged, added, k, track.len(), out, bed);
     Ok(())
 }
 
@@ -352,6 +435,18 @@ mod tests {
         assert!(!orf_spans(&s, &[400]), "junction after the stop");
         let short: Vec<u8> = [b"ATG".as_slice(), &[b'G'; 30], b"TAA"].concat();
         assert!(!orf_spans(&short, &[10]), "ORF under 100 codons");
+    }
+
+    #[test]
+    fn scale_tpm_rewrites_only_the_value() {
+        assert_eq!(scale_tpm("a; cov \"3.0\"; TPM \"467.570637\"; x \"1\";", 0.0334), "a; cov \"3.0\"; TPM \"15.616859\"; x \"1\";");
+        assert_eq!(scale_tpm("no tpm here", 2.0), "no tpm here");
+    }
+
+    #[test]
+    fn merge_joins_overlapping_and_touching() {
+        let m = merge(vec![("b".into(), 5, 9), ("a".into(), 10, 20), ("a".into(), 0, 10), ("a".into(), 30, 40), ("a".into(), 15, 25)]);
+        assert_eq!(m, vec![("a".into(), 0, 25), ("a".into(), 30, 40), ("b".into(), 5, 9)]);
     }
 
     #[test]

@@ -469,7 +469,8 @@
 #                         rule S3b whose one-read score is >= RUSTLE_ONEREAD_MIN_SCORE (unset = 0.25; empty = no cut), tagged
 #                         oneread "1" (see final_oneread; costs the floor-1 assembly and two BAM passes); 0 = off.
 #   RUSTLE_NONCANON       unset = off (strict canonical junctions); u12 = opt-in (register 2449, HUMAN-ONLY claim: mouse and gorilla fail precision, rows 2447 / 2449):
-#                         stage assemble runs a second assembly in majority-junction mode ($OUT.noncanon.d) and adds to $OUT.final.gtf its transcripts
+#                         every stage that assembles runs a second assembly in majority-junction mode ($OUT.noncanon.d), on the loci with a candidate
+#                         non-canonical intron only (`bam_tables noncanon-regions`, register 2455), and adds to $OUT.final.gtf its transcripts
 #                         whose every non-canonical intron has a U12 donor + branch point, clean strand-voted reads and an ORF across it (`bam_tables noncanon-admit`);
 #                         track = the same step, but $OUT.final.gtf is left as it is and only the junction track $OUT.noncanon.introns.bed is written
 #                         (register 2452: holds in mouse, human and gorilla as introns, 0.52-1.00 annotated); u12 writes the track too
@@ -1955,24 +1956,51 @@ final_ends() {
   else rm -f "$OUT.final.ends.tmp.gtf"; say "assemble: WARNING the supported ends of the layered assembly failed (see $OUT.final.ends.log); $OUT.final.gtf keeps its ends"; fi
 }
 # RUSTLE_NONCANON=u12 (opt-in, register 2449; human-only claim): non-canonical introns with independent evidence. A second
-# `assemble` with --assembly-junctions majority (RP_ASM_JUNCTIONS, internal) on the same arguments into $OUT.noncanon.d; then
+# First `bam_tables noncanon-regions` lists the loci where anything can be admitted (non-canonical introns of the primaries passing
+# the read + U12 parts of the rule, padded 200 kb, merged; register 2455); none = nothing to add, no second assembly. Their reads
+# (samtools view -M -L: each record once) go to $OUT.noncanon.d/reads.bam, assembled genome-wide (copy_assign's bridge regroup
+# takes one region per contig, so --regions cannot stand in) with --assembly-junctions majority (RP_ASM_JUNCTIONS, internal) into
+# $OUT.noncanon.d: a direct `assemble` call re-runs its own arguments, other stages (`all`) the floor-1 sub-run's argument list.
 # `bam_tables noncanon-admit` adds its transcripts the strict output lacks whose every non-canonical intron passes the U12 + ORF
-# rule (src/noncanon.rs). A failure leaves $OUT.final.gtf as it was. Costs a second assembly (about 2x the stage's wall time).
+# rule (src/noncanon.rs). A failure leaves $OUT.final.gtf as it was.
 final_noncanon() {
   case "${RUSTLE_NONCANON:-}" in "") return 0 ;; u12|track) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12, track or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac
-  # shortcut: only a direct `assemble` call re-runs itself with the same arguments; under `all` / `merged` say so and skip
-  if [ "$STAGE" != assemble ] || [ -z "$FASTA" ]; then say "assemble: WARNING RUSTLE_NONCANON=u12 needs a direct 'assemble' call with --fasta; skipped"; return 0; fi
-  local d="$OUT.noncanon.d" a=() i
-  mkdir -p "$d"
-  for ((i = 0; i < ${#ORIG_ARGS[@]}; i++)); do
-    if [ "${ORIG_ARGS[i]}" = --out ]; then a+=(--out "$d/x"); i=$((i + 1)); else a+=("${ORIG_ARGS[i]}"); fi
-  done
-  if RUSTLE_NONCANON= RP_ASM_JUNCTIONS=majority bash "$0" assemble "${a[@]}" > "$OUT.noncanon.log" 2>&1 && [ -s "$d/x.final.gtf" ] \
-     && rs_run bam_tables noncanon-admit "$OUT.final.gtf" "$d/x.final.gtf" "${RP_SHORTEXONS_FROM:-$BAM}" "$FASTA" "$OUT.final.noncanon.tmp.gtf" "${JOB_THREADS:-$THREADS}" >> "$OUT.noncanon.log" 2>&1 \
+  [ -n "$FASTA" ] || { say "assemble: WARNING RUSTLE_NONCANON needs --fasta; skipped"; return 0; }
+  local d="$OUT.noncanon.d" a=() i reads="${RP_SHORTEXONS_FROM:-$BAM}" thr="${JOB_THREADS:-$THREADS}"
+  mkdir -p "$d"; rm -f "$d/x.final.gtf"
+  if ! rs_run bam_tables noncanon-regions "$reads" "$FASTA" "$d/regions.txt" "$thr" > "$OUT.noncanon.log" 2>&1; then
+    say "assemble: WARNING the non-canonical step failed (see $OUT.noncanon.log); $OUT.final.gtf keeps strict junctions"; return 0
+  fi
+  if [ -n "$CONTIG" ]; then  # --contig: the regions of those contigs only
+    awk -v l=",$CONTIG," '{ c = $0; sub(/:[0-9]+-[0-9]+$/, "", c); if (index(l, "," c ",")) print }' "$d/regions.txt" > "$d/regions.tmp" && mv -f "$d/regions.tmp" "$d/regions.txt"
+  fi
+  if [ ! -s "$d/regions.txt" ]; then
+    : > "$OUT.noncanon.introns.bed"
+    say "assemble: $(tail -1 "$OUT.noncanon.log"): no locus can add a non-canonical intron (RUSTLE_NONCANON=$RUSTLE_NONCANON; empty junction track $OUT.noncanon.introns.bed)"
+    return 0
+  fi
+  if ! { awk -F'[:-]' -v OFS='\t' '{ e = $NF; s = $(NF - 1); c = $0; sub(/:[0-9]+-[0-9]+$/, "", c); print c, s, e }' "$d/regions.txt" > "$d/regions.bed" \
+         && samtools view -@ "$thr" -b -M -L "$d/regions.bed" -o "$d/reads.bam" "$BAM" && samtools index -@ "$thr" "$d/reads.bam"; } >> "$OUT.noncanon.log" 2>&1; then
+    say "assemble: WARNING the non-canonical step failed (see $OUT.noncanon.log); $OUT.final.gtf keeps strict junctions"; return 0
+  fi
+  if [ "$STAGE" = assemble ]; then
+    for ((i = 0; i < ${#ORIG_ARGS[@]}; i++)); do
+      case "${ORIG_ARGS[i]}" in
+        --out) a+=(--out "$d/x"); i=$((i + 1)) ;;
+        --bam) a+=(--bam "$d/reads.bam"); i=$((i + 1)) ;;
+        *) a+=("${ORIG_ARGS[i]}") ;;
+      esac
+    done
+  else
+    a=(--bam "$d/reads.bam" --fasta "$FASTA" --out "$d/x" $(child_threads) ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"} ${AS_TABLE:+--as-table "$AS_TABLE"})
+  fi
+  if RUSTLE_NONCANON= RP_ASM_JUNCTIONS=majority RP_NO_PREFLIGHT=1 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" \
+       bash "$0" assemble "${a[@]}" >> "$OUT.noncanon.log" 2>&1 && [ -s "$d/x.final.gtf" ] \
+     && rs_run bam_tables noncanon-admit "$OUT.final.gtf" "$d/x.final.gtf" "$reads" "$FASTA" "$OUT.final.noncanon.tmp.gtf" "$thr" >> "$OUT.noncanon.log" 2>&1 \
      && [ -s "$OUT.final.noncanon.tmp.gtf" ]; then
     mv -f "$OUT.final.noncanon.tmp.gtf.introns.bed" "$OUT.noncanon.introns.bed"
     if [ "$RUSTLE_NONCANON" = u12 ]; then mv -f "$OUT.final.noncanon.tmp.gtf" "$OUT.final.gtf"; else rm -f "$OUT.final.noncanon.tmp.gtf"; fi
-    say "assemble: $(tail -1 "$OUT.noncanon.log") (RUSTLE_NONCANON=$RUSTLE_NONCANON; junction track $OUT.noncanon.introns.bed)"
+    say "assemble: $(grep -h '^\[noncanon-regions\]' "$OUT.noncanon.log" | tail -1 | cut -d' ' -f2-); $(tail -1 "$OUT.noncanon.log") (RUSTLE_NONCANON=$RUSTLE_NONCANON; junction track $OUT.noncanon.introns.bed)"
   else rm -f "$OUT.final.noncanon.tmp.gtf" "$OUT.final.noncanon.tmp.gtf.introns.bed"; say "assemble: WARNING the non-canonical step failed (see $OUT.noncanon.log); $OUT.final.gtf keeps strict junctions"; fi
 }
 layered_report() {

@@ -10,6 +10,7 @@
 //!   bam_tables famwise GTF FW_PREFIX [--eq-loci T] [--window W] [--min-link N]   = tools/famwise.py (src/eq_classes.rs)
 //!   bam_tables psi-bunches GTF BAM AS_TABLE OUT.tsv [--window W | --ratio R] [--min-reads N] [--introns T]   = tools/psi_bunches.py (src/psi.rs)
 //!   bam_tables psi-family PSI.tsv COLUMNS.tsv LOCI.gff3 OUT.tsv [--min-bunch N] [--introns T --paf P]   = tools/psi_family.py (src/psi.rs)
+//!   bam_tables noncanon-regions BAM FASTA OUT [THREADS] [PAD]   = loci for the RUSTLE_NONCANON second assembly (register 2455)
 //!   bam_tables noncanon-admit BASE.gtf MAJORITY.gtf BAM FASTA OUT.gtf [THREADS]   = U12 + ORF non-canonical introns (src/noncanon.rs, register 2449)
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
 //! bytes differ (another gzip writer), so compare with zcat.
@@ -221,6 +222,17 @@ enum Cmd {
     /// Register 2449 (opt-in, human-only claim): BASE.gtf plus the MAJORITY.gtf transcripts whose chain BASE lacks and whose
     /// every non-canonical intron has a clean, strand-voted, non-sliding read support, a U12 donor + branch point, and an ORF
     /// across it (src/noncanon.rs).
+    /// The loci where noncanon-admit can add anything (non-canonical introns passing the read + U12 parts), padded and merged,
+    /// as `NAME:START-END` lines for copy_assign --regions (src/noncanon.rs; the driver's RUSTLE_NONCANON second assembly).
+    NoncanonRegions {
+        bam: String,
+        fasta: String,
+        out: String,
+        #[arg(default_value_t = 4)]
+        threads: usize,
+        #[arg(default_value_t = 200_000)]
+        pad: i64,
+    },
     NoncanonAdmit {
         base: String,
         majority: String,
@@ -271,6 +283,7 @@ fn main() -> Result<()> {
         Cmd::PsiBunches { gtf, bam, tab, out, window, ratio, min_reads, threads, contigs, introns } => psi::psi_bunches(&gtf, &bam, &tab, &out, eq_classes::Band { window, ratio }, min_reads, threads, contigs.as_deref(), introns.as_deref()),
         Cmd::PsiFamily { psi, columns, gff, out, min_bunch, introns, paf } => psi::psi_family(&psi, &columns, &gff, &out, min_bunch, introns.as_deref(), paf.as_deref()),
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
+        Cmd::NoncanonRegions { bam, fasta, out, threads, pad } => noncanon::noncanon_regions(&bam, &fasta, &out, threads, pad),
         Cmd::NoncanonAdmit { base, majority, bam, fasta, out, threads } => noncanon::noncanon_admit(&base, &majority, &bam, &fasta, &out, threads),
     }
 }
