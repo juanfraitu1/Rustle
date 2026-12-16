@@ -3109,4 +3109,22 @@ Seeding arms (scratch build `sdscan_diag/build`, environment overrides, seed sta
 recall; candidates): default 0.854 / 0.711, 3.1 M; `max_postings` 2,000 0.983 / 0.909, 79 M; `min_shared` 20 0.902 /
 0.822, 6.2 M; both 0.993 / 0.961, 145 M (>= 0.9 masked 0.986, 1-5 kb 0.971). Both rules together explain the seed loss;
 the cost is 25-47 times the candidates for the chain and refine stages, whose own losses (another 0.11-0.18) are not yet
-diagnosed. sd-scan's defaults and status are unchanged.
+diagnosed. sd-scan's defaults and status are unchanged. After seeding, SD98 loses 1.6 points at chaining, 4.2 at
+refinement (same-chromosome same-strand copies worst), 3.5 at the ok filter and 2.0 at decomposition; keeping the
+refined pairs marked `repeat` (< 100 unmasked bases per joined group, SEDEF's own `--uppercase` rule) would recover
+2.7 of the 3.5 (0.761 -> 0.788), precision not measured.
+
+SEDEF tables for the T2T apes (`tools/sedef/run_sedef.sh`, one 72-core node each, 2026-12-15/16; workspace
+`sedef_<SP>/out/genome.sedef.bed`, upstream layout; NOT installed as `FASTA.sedef.bed`, opt-in through
+`RUSTLE_SEDEF_BED` by the user's decision):
+
+| genome | wall | SD rows | SD98 regions | SD98 bp | align buckets retried after OOM | candidates dropped > 5 Mb side |
+|---|---|---|---|---|---|---|
+| GGO | 1 h 26 min | 252,784 | 1,591 | 194.2 Mb | 5 | 3 |
+| PTR | 1 h 42 min | 249,503 | 1,596 | 140.5 Mb | 0 | 2 |
+| PPA | 2 h 54 min | 259,272 | 1,737 | 167.1 Mb | 110 | 14 |
+| PPY | 7 h 52 min | 251,173 | 1,432 | 152.2 Mb | 587 | 132 |
+| PAB | 6 h 27 min | 256,882 | 1,410 | 154.9 Mb | 477 | 111 |
+
+Every bucket finished after the retry; the orangutans lose their > 5 Mb candidates (`align.dropped_over_max.log`),
+which SEDEF cannot align at that size (row 1580); a larger node or SEDEF_MAX_SIDE would be needed to keep them.
