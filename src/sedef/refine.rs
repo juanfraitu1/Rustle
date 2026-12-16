@@ -55,6 +55,9 @@ pub struct RefineParams {
     /// Scan v5: one SEDEF BED row per collinear run of a duplication's pieces (`merge_rows`), with the stretches between
     /// them aligned; needs `genome_groups`.
     pub merge_rows: bool,
+    /// Bases refined around each block on every side (0 = the block only). Tried at SEDEF's MAX_EXTEND (15 kb) on gorilla
+    /// dev (SDSCAN5): flanks reaching satellite arrays made single blocks take 45 min; off.
+    pub block_pad: usize,
 }
 
 pub struct Refined {
@@ -832,13 +835,16 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
     let (Some(sa_full), Some(sb_full)) = (get_seq(seqs, &b.chr_a), get_seq(seqs, &b.chr_b)) else {
         return Vec::new();
     };
+    // scan v5.2: SEDEF extends a hit up to MAX_EXTEND (15 kb) each way; a block is refined with that much around it, so a
+    // gene's exons beyond the seeded window join its retrocopy's piece
+    let pad = p.block_pad;
     let (a0, a1) = (
-        (b.a0 as usize).min(sa_full.len()),
-        (b.a1 as usize).min(sa_full.len()),
+        (b.a0 as usize).saturating_sub(pad).min(sa_full.len()),
+        (b.a1 as usize + pad).min(sa_full.len()),
     );
     let (b0, b1) = (
-        (b.b0 as usize).min(sb_full.len()),
-        (b.b1 as usize).min(sb_full.len()),
+        (b.b0 as usize).saturating_sub(pad).min(sb_full.len()),
+        (b.b1 as usize + pad).min(sb_full.len()),
     );
     if a1 <= a0 || b1 <= b0 {
         return Vec::new();
@@ -1122,6 +1128,9 @@ pub fn refine_blocks(
             r
         })
         .collect();
+    // padded blocks overlap: a piece two of them refine is kept once
+    let mut seen = rustc_hash::FxHashSet::default();
+    out.retain(|(r, _)| !r.ok || seen.insert((r.chr_a.clone(), r.ra0, r.ra1, r.chr_b.clone(), r.rb0, r.rb1, r.strand)));
     if p.genome_groups && p.min_uppercase > 0 {
         if slow.is_some() {
             eprintln!("[sd-scan] blocks refined in {:.1} s wall", t_all.elapsed().as_secs_f64());
@@ -1453,6 +1462,7 @@ mod tests {
             long_joins: false,
             genome_groups: false,
             merge_rows: false,
+            block_pad: 0,
         }
     }
 

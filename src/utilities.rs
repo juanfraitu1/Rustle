@@ -559,7 +559,7 @@ fn main() -> Result<()> {
                 p.max_postings_upper = m;
             }
             if v3_refine {
-                (p.long_joins, p.genome_groups, p.merge_rows) = (false, false, false);
+                (p.long_joins, p.genome_groups, p.merge_rows, p.block_pad) = (false, false, false, 0);
             }
             if masked_space {
                 (p.masked_space, p.seed_uppercase, p.min_uppercase) = (true, false, 0);
