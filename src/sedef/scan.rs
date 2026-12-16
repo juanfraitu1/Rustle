@@ -57,6 +57,8 @@ pub struct ScanParams {
     pub merge_rows: bool,
     /// Scan v5.2: refine::RefineParams::block_pad.
     pub block_pad: usize,
+    /// Scan v5: refine::RefineParams::tandem_pairs.
+    pub tandem_pairs: usize,
     pub sketch: usize,
     pub min_kmers: usize,
     pub max_postings: usize,
@@ -93,6 +95,7 @@ impl Default for ScanParams {
             genome_groups: true,
             merge_rows: true,
             block_pad: 15_000,
+            tandem_pairs: 8,
             sketch: 256,
             min_kmers: 32,
             // scan v5: 1000 (was 200), so duplications with up to ~500 near-identical copies seed (SDSCAN5)
@@ -121,7 +124,7 @@ impl ScanParams {
     /// `count_shards` is left out: it changes no output.
     pub fn version_key(&self) -> String {
         format!(
-            "sedef-rs 0.1.0 vendored 2026-10-13 scan v{SCAN_VERSION}; masked={} upper_seeds={} min_upper={} long_joins={} genome_groups={} merge_rows={} block_pad={}; seed k={} window={} stride={} sketch={} min_kmers={} \
+            "sedef-rs 0.1.0 vendored 2026-10-13 scan v{SCAN_VERSION}; masked={} upper_seeds={} min_upper={} long_joins={} genome_groups={} merge_rows={} block_pad={} tandem_pairs={}; seed k={} window={} stride={} sketch={} min_kmers={} \
              max_postings={} max_postings_upper={} min_shared={}; chain gap={} block_upper={} upper_reach={} min_score={} merge_frac={} min_cell_id={} min_block_id={}; \
              refine max_gap={} diag_bin={} min_span={}; decompose max_gap={} diag_bin={} min_seg={}; max_pairs={}; \
              names=first-word",
@@ -132,6 +135,7 @@ impl ScanParams {
             self.genome_groups as u8,
             self.merge_rows as u8,
             self.block_pad,
+            self.tandem_pairs,
             self.k,
             self.window,
             self.seed_stride,
@@ -441,6 +445,7 @@ fn refine_stage(
         genome_groups: p.genome_groups,
         merge_rows: p.merge_rows,
         block_pad: p.block_pad,
+        tandem_pairs: p.tandem_pairs,
     };
     lap("genome read");
     let refined_pairs = refine::refine_blocks(&blocks, &seqs, &rp);

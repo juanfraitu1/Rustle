@@ -58,6 +58,8 @@ pub struct RefineParams {
     /// Scan v5.2: bases refined around each block on every side (SEDEF's MAX_EXTEND, 15 kb; 0 = the block only), seeding
     /// in the flanks through unmasked bases only (unmasked flanks made satellite-flanked blocks take 45 min, SDSCAN5).
     pub block_pad: usize,
+    /// Scan v5: pairs kept from a block whose two sides overlap (a tandem array against itself), most A coverage first.
+    pub tandem_pairs: usize,
 }
 
 pub struct Refined {
@@ -828,8 +830,6 @@ pub fn chain_identity(pts: &[(u32, i64)], a: &[u8], b: &[u8], k: usize, max_gap:
 /// Scan v2: every chain of the block (`chain_runs` in both strand spaces) whose two spans reach `min_span` is a pair,
 /// in ascending A start; a block with none gives its best chain (or, without any run, the block itself) as one weak
 /// record, as scan v1 did.
-/// Scan v5: pairs kept from a block whose two sides overlap (most A coverage first).
-const TANDEM_BLOCK_MAX_PAIRS: usize = 8;
 
 fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) -> Vec<(Refined, BlockAnchors)> {
     let (Some(sa_full), Some(sb_full)) = (get_seq(seqs, &b.chr_a), get_seq(seqs, &b.chr_b)) else {
@@ -976,7 +976,7 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
     // its largest few pieces only (the rest cost most of a high-copy scan's refine and are mostly not SEDEF's)
     let tandem = b.chr_a == b.chr_b && b.a0 < b.b1 && b.b0 < b.a1;
     let mut next = 0;
-    while next < cands.len() && !(tandem && chosen.len() >= TANDEM_BLOCK_MAX_PAIRS) {
+    while next < cands.len() && !(tandem && chosen.len() >= p.tandem_pairs) {
         let mut batch = Vec::with_capacity(BATCH);
         while next < cands.len() && batch.len() < BATCH {
             if is_ok(&cands[next]) && !meets(&chosen, next) {
@@ -986,7 +986,7 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
         }
         let ids: Vec<(f64, u64)> = batch.par_iter().map(|&i| ident(i, p.min_identity)).collect();
         for (&i, &(id, up)) in batch.iter().zip(&ids) {
-            if id >= p.min_identity && !meets(&chosen, i) && !(tandem && chosen.len() >= TANDEM_BLOCK_MAX_PAIRS) {
+            if id >= p.min_identity && !meets(&chosen, i) && !(tandem && chosen.len() >= p.tandem_pairs) {
                 chosen.push((i, id, up));
             }
         }
@@ -1493,6 +1493,7 @@ mod tests {
             genome_groups: false,
             merge_rows: false,
             block_pad: 0,
+            tandem_pairs: 8,
         }
     }
 
