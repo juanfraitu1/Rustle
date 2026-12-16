@@ -1302,7 +1302,10 @@ fn link_pieces(recs: &[(Refined, BlockAnchors)], mut ids: Vec<usize>, seqs: &Has
                 continue;
             }
             let gb = if x.strand == '-' { x.rb0 as i64 - y.rb1 as i64 } else { y.rb0 as i64 - x.rb1 as i64 };
-            if !(ga >= -mg && gb >= -mg && gb <= GROUP_MAX_GAP) {
+            // pieces overlapping by about as much on both copies share a diagonal (adjacent blocks grown into each other
+            // by their flanks): merge_rows trims the overlap
+            let same_diag = ga < 0 && gb < 0 && (ga - gb).abs() <= mg && y.ra1 > x.ra1;
+            if !(same_diag || (ga >= -mg && gb >= -mg && gb <= GROUP_MAX_GAP)) {
                 continue;
             }
             let (rn, rm) = (root(&mut group, n), root(&mut group, m));
@@ -1919,6 +1922,31 @@ mod tests {
         assert_eq!(rows.len(), 1, "one row over gene and copy");
         let (a0, a1, b0, b1, _) = rows[0].bed.as_ref().unwrap();
         assert!(*a0 < 10_100 && *a1 > gene_end as u64 - 100 && *b0 < 100_100 && *b1 > 104_500, "{:?}", (a0, a1, b0, b1));
+        let (ca, la, cb, lb) = cigar_check(&seq, rows[0]);
+        assert_eq!((ca, cb), (la, lb));
+    }
+
+    #[test]
+    fn pieces_overlapping_on_one_diagonal_make_one_bed_row() {
+        // a 20 kb duplication (copies 100 kb apart) refined as two blocks that overlap by 6 kb on both copies (adjacent
+        // blocks grown into each other by their flanks): the pieces share a diagonal and must merge into one row
+        let dup = mutate(&synth(71, 20_000), 2, 9);
+        let mut seq = synth(1, 200_000);
+        seq[20_000..40_000].copy_from_slice(&synth(71, 20_000));
+        seq[120_000..140_000].copy_from_slice(&dup);
+        let seqs: HashMap<String, Vec<u8>> = [("c".to_string(), seq.clone())].into();
+        let p = RefineParams { min_uppercase: 100, genome_groups: true, merge_rows: true, ..params() };
+        let mut recs: Vec<(Refined, BlockAnchors)> = [block(20_000, 33_000, 120_000, 133_000), block(27_000, 40_000, 127_000, 140_000)]
+            .iter()
+            .flat_map(|b| refine_block(b, &seqs, &p))
+            .filter(|(r, _)| r.ok && !r.self_pair)
+            .collect();
+        assert_eq!(recs.len(), 2, "two pieces");
+        genome_filter(&mut recs, &seqs, &p);
+        let rows: Vec<&Refined> = recs.iter().map(|(r, _)| r).filter(|r| r.bed.is_some()).collect();
+        assert_eq!(rows.len(), 1, "one row {:?}", rows.iter().map(|r| r.bed.as_ref().map(|b| (b.0, b.1, b.2, b.3))).collect::<Vec<_>>());
+        let (a0, a1, b0, b1, _) = rows[0].bed.as_ref().unwrap();
+        assert!(*a0 < 20_100 && *a1 > 39_900 && *b0 < 120_100 && *b1 > 139_900, "{:?}", (a0, a1, b0, b1));
         let (ca, la, cb, lb) = cigar_check(&seq, rows[0]);
         assert_eq!((ca, cb), (la, lb));
     }
