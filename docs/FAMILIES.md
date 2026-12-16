@@ -39,6 +39,10 @@ it does not replace it.
 - Claimed: two tiers. Multi-copy family (stage `families`: minimap2 `asm10` all-vs-all of locus spans since 2026-12-14, row 2408; `RUSTLE_FAMILIES_PRESET=asm20` = before; the numbers below are asm20, exon-share edge
   `--min-exon-share 0.5`, MCL 2.0, row 1593) = recent copies, coding or not. Gene family (stage `proteins`, opt-in) =
   coding relatives of every age.
+- Opt-in, variation-graph alignments (rows 2445 / 2448): `RUSTLE_FAMILY_EXTRA_PAF=PATH` adds PAF records to the stage's own minimap2
+  records, `=only:PATH` uses them instead; every gate and MCL unchanged. Records read out of the seqwish family graph
+  (`bench/pan_graph/graph_paf.py`, then `paf_rescore`) for minimap2's own pairs MATCH the default over MCL inflation 1.2-6.0
+  (HG002 mixed, A119b within 0.02), do not beat it, and stop short at the high-recall end; not a default.
 - Numbers: pair precision / recall against Compara (row 2104): A119b 0.848 / 0.763, HG002 0.749 / 0.425, WTC11
   0.71-0.74 / 0.45-0.50, gorilla 0.28 / 0.44-0.52. Recent pairs: stage 0.57-0.93, protein 0.53-0.85; old pairs: stage
   0.03-0.11, protein 0.53-0.76 (row 2201, fixed units).

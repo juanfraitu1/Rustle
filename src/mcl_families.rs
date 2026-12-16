@@ -1500,8 +1500,24 @@ fn main() -> Result<()> {
     );
     clock.lap("exon blocks");
 
-    let paf =
+    let mut paf =
         std::fs::read_to_string(&args.paf).with_context(|| format!("reading {}", args.paf))?;
+    // register 2448 (opt-in, unset = unchanged): extra records after the stage's own, e.g. alignments read out of the
+    // family graph (bench/pan_graph/graph_paf.py); every gate and the clustering treat them as the stage's own records.
+    // `only:PATH` uses those records INSTEAD of the stage's own (does the graph alone give the stage's families?)
+    if let Ok(extra) = std::env::var("RUSTLE_FAMILY_EXTRA_PAF") {
+        if !extra.is_empty() {
+            let (only, path) = match extra.strip_prefix("only:") { Some(p) => (true, p), None => (false, extra.as_str()) };
+            let x = std::fs::read_to_string(path).with_context(|| format!("RUSTLE_FAMILY_EXTRA_PAF={extra}"))?;
+            if only {
+                paf.clear();
+            } else if !paf.is_empty() && !paf.ends_with('\n') {
+                paf.push('\n');
+            }
+            eprintln!("[mcl_families] RUSTLE_FAMILY_EXTRA_PAF: {} record(s) from {path}{}", x.lines().count(), if only { ", the stage's own dropped" } else { " added" });
+            paf.push_str(&x);
+        }
+    }
     clock.lap("read PAF");
     let loci = if args.merge_overlapping_loci && !args.fold_within_clusters {
         let mut m = loci_from_exon_blocks(&blocks);
