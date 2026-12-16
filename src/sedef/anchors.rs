@@ -28,7 +28,7 @@ use std::error::Error;
 use std::io::{Read, Write};
 use std::path::Path;
 
-use flate2::read::GzDecoder;
+use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression;
 
@@ -74,46 +74,58 @@ fn r_u64(buf: &[u8], pos: &mut usize) -> Result<u64, Box<dyn Error>> {
 }
 
 pub fn write(path: &Path, k: usize, blocks: &[BlockAnchors]) -> Result<(), Box<dyn Error>> {
-    let f = std::fs::File::create(path)?;
-    let mut enc = GzEncoder::new(std::io::BufWriter::new(f), Compression::default());
-
+    use rayon::prelude::*;
     let mut head = Vec::with_capacity(24);
     head.extend_from_slice(MAGIC);
     w_u32(&mut head, k as u32);
     w_u64(&mut head, blocks.len() as u64);
-    enc.write_all(&head)?;
-
-    for b in blocks {
-        let mut rec = Vec::with_capacity(64 + b.anchors.len() * 8);
-        rec.push(b.status);
-        w_u32(&mut rec, b.chr_a.len() as u32);
-        rec.extend_from_slice(b.chr_a.as_bytes());
-        w_u64(&mut rec, b.a0);
-        w_u64(&mut rec, b.a1);
-        w_u32(&mut rec, b.chr_b.len() as u32);
-        rec.extend_from_slice(b.chr_b.as_bytes());
-        w_u64(&mut rec, b.b0);
-        w_u64(&mut rec, b.b1);
-
-        let mut sorted = b.anchors.clone();
-        sorted.sort_unstable();
-        w_u64(&mut rec, sorted.len() as u64);
-        let (mut pb_prev, mut pa_prev) = (0u32, 0u32);
-        for &(pa, pb) in &sorted {
-            w_u32(&mut rec, pb.wrapping_sub(pb_prev));
-            w_u32(&mut rec, pa.wrapping_sub(pa_prev));
-            pb_prev = pb;
-            pa_prev = pa;
-        }
-        enc.write_all(&rec)?;
+    // one gzip member per chunk, compressed in parallel (a single stream took 245 s on CHM13); members concatenate into
+    // one valid gzip file, read back with MultiGzDecoder
+    let gz = |raw: &[u8]| -> std::io::Result<Vec<u8>> {
+        let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(raw)?;
+        enc.finish()
+    };
+    let mut raws = vec![head];
+    raws.par_extend(blocks.par_chunks(2048).map(|chunk| {
+        let mut rec = Vec::new();
+        chunk.iter().for_each(|b| encode_block(&mut rec, b));
+        rec
+    }));
+    let members: Vec<Vec<u8>> = raws.par_iter().map(|raw| gz(raw)).collect::<std::io::Result<_>>()?;
+    let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
+    for m in &members {
+        f.write_all(m)?;
     }
-    enc.finish()?.flush()?; // drop would swallow a write error (quota, full disk)
+    f.flush()?; // drop would swallow a write error (quota, full disk)
     Ok(())
+}
+
+fn encode_block(rec: &mut Vec<u8>, b: &BlockAnchors) {
+    rec.push(b.status);
+    w_u32(rec, b.chr_a.len() as u32);
+    rec.extend_from_slice(b.chr_a.as_bytes());
+    w_u64(rec, b.a0);
+    w_u64(rec, b.a1);
+    w_u32(rec, b.chr_b.len() as u32);
+    rec.extend_from_slice(b.chr_b.as_bytes());
+    w_u64(rec, b.b0);
+    w_u64(rec, b.b1);
+    let mut sorted = b.anchors.clone();
+    sorted.sort_unstable();
+    w_u64(rec, sorted.len() as u64);
+    let (mut pb_prev, mut pa_prev) = (0u32, 0u32);
+    for &(pa, pb) in &sorted {
+        w_u32(rec, pb.wrapping_sub(pb_prev));
+        w_u32(rec, pa.wrapping_sub(pa_prev));
+        pb_prev = pb;
+        pa_prev = pa;
+    }
 }
 
 pub fn read(path: &Path) -> Result<(usize, Vec<BlockAnchors>), Box<dyn Error>> {
     let f = std::fs::File::open(path)?;
-    let mut dec = GzDecoder::new(f);
+    let mut dec = MultiGzDecoder::new(f);
     let mut buf = Vec::new();
     dec.read_to_end(&mut buf)?;
     let mut pos = 0usize;
@@ -175,7 +187,7 @@ mod tests {
 
     #[test]
     fn roundtrip() {
-        let blocks = vec![
+        let mut blocks = vec![
             BlockAnchors {
                 chr_a: "chr1 test".into(),
                 a0: 100,
@@ -197,6 +209,8 @@ mod tests {
                 anchors: vec![],
             },
         ];
+        // past one 2048-block gzip member: the reader must go on through the next members
+        blocks.extend((0..5000u64).map(|i| BlockAnchors { chr_a: format!("m{i}"), a0: i, a1: i + 9, chr_b: "c".into(), b0: 0, b1: 9, status: 1, anchors: vec![(i as u32, 1)] }));
         let path = std::env::temp_dir().join(format!(
             "sedef-anchors-test-{}-{}.bin",
             std::process::id(),

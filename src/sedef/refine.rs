@@ -1133,9 +1133,14 @@ pub fn refine_blocks(
     // diagnostics only: RUSTLE_SDSCAN_SLOW_BLOCK=SECONDS logs each block whose refine takes longer
     let slow: Option<f64> = std::env::var("RUSTLE_SDSCAN_SLOW_BLOCK").ok().and_then(|v| v.parse().ok());
     let t_all = std::time::Instant::now();
-    let mut out: Vec<(Refined, BlockAnchors)> = blocks
-        .par_iter()
-        .flat_map_iter(|b| {
+    // largest blocks first, one per task (a tail of big blocks left 1-2 of 8 threads busy on CHM13); output in block order
+    let mut order: Vec<usize> = (0..blocks.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse((blocks[i].a1 - blocks[i].a0).max(blocks[i].b1 - blocks[i].b0)));
+    let mut done: Vec<(usize, Vec<(Refined, BlockAnchors)>)> = order
+        .into_par_iter()
+        .with_max_len(1)
+        .map(|i| {
+            let b = &blocks[i];
             let t = std::time::Instant::now();
             let r = refine_block(b, seqs, p);
             if let Some(s) = slow {
@@ -1145,9 +1150,11 @@ pub fn refine_blocks(
                     eprintln!("[sd-scan] slow block {:.1} s: {}:{}-{} {}:{}-{} -> {} records", dt, b.chr_a, b.a0, b.a1, b.chr_b, b.b0, b.b1, r.len());
                 }
             }
-            r
+            (i, r)
         })
         .collect();
+    done.sort_unstable_by_key(|(i, _)| *i);
+    let mut out: Vec<(Refined, BlockAnchors)> = done.into_iter().flat_map(|(_, r)| r).collect();
     // padded blocks overlap: a piece two of them refine is kept once
     let mut seen = rustc_hash::FxHashSet::default();
     out.retain(|(r, _)| !r.ok || seen.insert((r.chr_a.clone(), r.ra0, r.ra1, r.chr_b.clone(), r.rb0, r.rb1, r.strand)));
