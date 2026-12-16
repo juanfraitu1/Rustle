@@ -837,7 +837,14 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
     };
     // scan v5.2: SEDEF extends a hit up to MAX_EXTEND (15 kb) each way; a block is refined with that much around it, so a
     // gene's exons beyond the seeded window join its retrocopy's piece
-    let pad = p.block_pad;
+    // on one chromosome the padded sides stay apart: overlapping windows align a stretch with itself (the self diagonal
+    // beats the duplication's anchors), so the pad is at most half the space between the sides
+    let pad = if b.chr_a == b.chr_b {
+        let space = (b.b0 as i64 - b.a1 as i64).max(b.a0 as i64 - b.b1 as i64).max(0) as usize;
+        p.block_pad.min(space / 2)
+    } else {
+        p.block_pad
+    };
     let (a0, a1) = (
         (b.a0 as usize).saturating_sub(pad).min(sa_full.len()),
         (b.a1 as usize + pad).min(sa_full.len()),
@@ -1907,6 +1914,37 @@ mod tests {
         assert!(*a0 < 10_100 && *a1 > gene_end as u64 - 100 && *b0 < 100_100 && *b1 > 104_500, "{:?}", (a0, a1, b0, b1));
         let (ca, la, cb, lb) = cigar_check(&seq, rows[0]);
         assert_eq!((ca, cb), (la, lb));
+    }
+
+    #[test]
+    fn a_padded_block_reaches_flanking_exons_but_not_masked_flanks() {
+        // a duplication 4 kb long with only its first 1 kb seeded; the copies are 40 kb apart on one chromosome, and a
+        // masked repeat shared by both flanks beyond the duplication must add no anchors (the row stops at its end)
+        let dup = synth(61, 4_000);
+        let rep: Vec<u8> = synth(62, 3_000).to_ascii_lowercase();
+        let mut seq = synth(1, 120_000);
+        for at in [20_000usize, 60_000] {
+            seq[at..at + 4_000].copy_from_slice(&dup);
+            seq[at + 4_000..at + 7_000].copy_from_slice(&rep);
+        }
+        let seqs: HashMap<String, Vec<u8>> = [("c".to_string(), seq.clone())].into();
+        let refine = |pad: usize| -> Vec<Refined> {
+            let p = RefineParams { block_pad: pad, ..params() };
+            refine_block(&block(20_000, 21_000, 60_000, 61_000), &seqs, &p).into_iter().map(|(r, _)| r).filter(|r| r.ok && !r.self_pair).collect()
+        };
+        let span = |rs: &[Refined]| rs.iter().map(|r| r.ra1 - r.ra0).max().unwrap_or(0);
+        assert!(span(&refine(0)) < 1_500, "unpadded: the seeded kb");
+        let padded = refine(15_000);
+        assert!(span(&padded) > 3_800, "padded: the whole duplication {:?}", padded.iter().map(|r| (r.ra0, r.ra1)).collect::<Vec<_>>());
+        assert!(padded.iter().all(|r| r.ra1 <= 24_100), "masked flank not aligned");
+        // copies 6 kb apart (blocks 8 kb): the pad shrinks to 4 kb and no self-aligned record replaces the duplication
+        let mut near = synth(1, 60_000);
+        near[20_000..24_000].copy_from_slice(&dup);
+        near[30_000..34_000].copy_from_slice(&dup);
+        let seqs: HashMap<String, Vec<u8>> = [("c".to_string(), near)].into();
+        let p = RefineParams { block_pad: 15_000, ..params() };
+        let rs: Vec<Refined> = refine_block(&block(21_000, 23_000, 31_000, 33_000), &seqs, &p).into_iter().map(|(r, _)| r).filter(|r| r.ok && !r.self_pair).collect();
+        assert!(rs.iter().any(|r| r.ra1 - r.ra0 > 3_800 && r.rb0 >= 29_900), "{:?}", rs.iter().map(|r| (r.ra0, r.ra1, r.rb0, r.rb1)).collect::<Vec<_>>());
     }
 
     #[test]
