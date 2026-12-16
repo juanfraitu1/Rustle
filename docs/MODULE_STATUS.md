@@ -29,7 +29,7 @@ precision 0.979) but its `PREFIX.sd.bed` was no SD damping substitute. Scan v5 (
 fail). Not adopted. Scan v5.2 (SDSCAN5 Amendment 3: pieces linked whatever their gap difference, 15 kb flanks seeded
 through unmasked bases) held-out: chr1/9/15/16 0.833 / 0.970 (pass); families lost on four CHM13 family runs 15 / 61 /
 56 / 12 (bars 25 / 68 / 71 / 25: pass; SEDEF >= 90% rows 20 / 58 / 61 / 15); whole CHM13 recall 0.733 (fail), 112 min
-and 54.6 GB (fail). Adoption as RUSTLE_SEDEF_BED: the user's decision.
+and 54.6 GB (fail); refining the largest blocks first: 47 min, 56.4 GB, identical output (bar 34 min / 48 GB: fail). Adoption as RUSTLE_SEDEF_BED: the user's decision.
 
 **Top-level module, not a family module:** `guide` (src/guide.rs, 2026-11-10) — OPT-IN: guided mode, `utilities guide`
 (driver `assemble --guide ANNOT.gtf` or stage `guided` -> `PREFIX.guided.gtf`). A guide GTF applied to a finished de novo
