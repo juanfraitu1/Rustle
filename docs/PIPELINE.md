@@ -1336,7 +1336,7 @@ pair coordinates in 1-6, identity (`fracMatch`) in 21, CIGAR in 33, and a traili
 `tools/rustle_pipeline.sh` with `RUSTLE_SEDEF_BED=<file below>` (factor `RUSTLE_SD_DAMP`, default 0.25; 1 = off), or with
 the file linked as the sidecar `<FASTA>.sedef.bed`, used when the variable is unset (`RUSTLE_SEDEF_BED=` turns it off;
 CHM13's is linked at `~/data/chm13/chm13v2.0.fa.sedef.bed`), or
-`mcl_families --sd-damp-bed <file>` directly (`--sd-damp` defaults to 0.25 with a BED). Human CHM13 runs use
+`mcl_families --sd-damp-bed <file>` directly (`--sd-damp` defaults to 0.25 with a BED). `RUSTLE_SEDEF_BED=sdscan` (opt-in, 2026-12-16) uses the genome's own `utilities sd-scan` BED instead, for genomes with no SEDEF build (section below). Human CHM13 runs use
 `final_human.bed`, gorilla runs `gorilla/final.bed`, HG002 runs `hg002pat/final.bed`.
 
 | genome | file | provenance |
@@ -1345,6 +1345,27 @@ CHM13's is linked at `~/data/chm13/chm13v2.0.fa.sedef.bed`), or
 | CHM13 v2.0 (UCSC) | `sedef_dl/chm13v2.sedef.bed` (83,516 rows; identity col 24, partner cols 10-12) | UCSC hub bigBedToBed; NOT the same call set as above (the native file is the one used) |
 | gorilla mGorGor1 v2.0 (GCF_029281585.2, KB3781) | `sedef_dl/gorilla/final.bed` (253,029 pairs, md5 991ed343...) | user-supplied, SEDEF v1.1 on GGO.fasta; contigs match `~/work/jfim/rustle_data/genomes/GGO.fa` |
 | HG002 paternal (`~/data/hg002/hg002.pat.fa`) | `sedef_build/hg002pat/final.bed` | built here 2026-11-08: SEDEF 1.1 (github vpc-ccg/sedef tag 1.1) rebuilt per node in `$TMPDIR`, `sedef_build/sedef_notime.sh` (= `sedef.sh` with `/usr/bin/time`, `--bar` and the awk command generation removed, and `grep -r`/`find` instead of globs over 264,714 seed logs); seeding 56 min on 72 cores; 41 align buckets OOM-killed at 72-way and rerun 8-way (`job_retry_killed.sh`, `job_resume.sh`). HG002 is soft-masked less than CHM13 (50 Mb slice 37% vs 59% lowercase). This build's rows carry one extra field and no header line: identity (`fracMatch`) is column **22**, CIGAR 34 (pair coordinates still 1-6). 714,007 pairs; 4 chr9-satellite candidates > 1-5 Mb dropped (row 1580 amendments 2-3) |
+
+### sd-scan: the Rust SEDEF/BISER port (2026-12-16; branch `sdscan-v5`, built on Roar)
+`utilities sd-scan --genome G.fa --out PREFIX --threads 8` -> `PREFIX.sd.bed` in SEDEF's 34-column format (CIGAR), plus
+pairs / blocks / anchors / segments / families / duplicons; pipeline stage `sd` caches it per FASTA md5 + version key.
+Stages: 2 kb window sketches (k 16, 256 hashes, >= 40 shared, k-mers > 1,000 copies skipped) -> chain per diagonal
+(masked-only blocks within 15 kb kept) -> refine (SEDEF-like extension, same-diagonal piece merge, tandem cap 128,
+pairs < 100 unmasked bases = `repeat`) -> **masked pass** (BISER's masked-space search; pairs < 1 Mb apart, copy-length
+ratio < 2, mapped back to genome coordinates and appended; `--no-masked-pass` off) -> decompose.
+
+| version | whole CHM13 BED vs SEDEF recall / precision | wall / peak (8 threads) | held-out damping (`mcl_families --sd-damp-bed`) |
+|---|---|---|---|
+| v5.2 | 0.733 / -- | 47 min after a byte-identical speed round | families lost 15/61/56/12 PASS |
+| v5v (upper reach 15 kb) | 0.748 / 0.934 | 56 min / 58 GB | 15/55/53/12 PASS |
+| **v6 masked pass (124a312a, default)** | **0.880 / 0.908** (gorilla 0.813 / 0.883) | **~60 min / 60 GB** | r2316 pairs together 0.9905; lost r2008 12, r2316 43, r2357 9 (bars 13/52/10) PASS |
+
+User decisions 2026-12-16: masked pass default; `RUSTLE_SEDEF_BED=sdscan` opt-in (a4e277fe; checked on chrY only:
+stage-sd BED identical to the direct run, cache hit on rerun); speed target 34 min / 48 GB closed at ~60 min / 60 GB.
+Not run yet: `families` end to end with the switch. Logs `ws/sdscan_2026-12-15/SDSCAN5.md` (Roar; copy in group storage
+`/storage/group/kdm16/default/jxi21/fritz/ws/sdscan_2026-12-15_roar/`, with HANDOFF.md, BEDs and frozen binaries).
+Negative, step 0 of a genome-only k-mer copy-number repeat mask (`ws/kmask_2026-12-16/PREREG.md`): STOP on gorilla dev,
+no setting passed (coding exons labelled dispersed >= 6% vs 2%, SD sequence >= 26% vs 5%, precision <= 0.70).
 
 ### Repeat and protein annotation for tie groups (2026-11-10; register 1607, 1611)
 Under `/anvme/workspace/v138da13-rustle/annot/`:
