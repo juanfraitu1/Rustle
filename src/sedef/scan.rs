@@ -4,12 +4,15 @@
 //! - `PREFIX.sd.candidates.tsv`  stage 1 (seed): candidate window pairs
 //! - `PREFIX.sd.blocks.tsv`      stage 2 (chain): SD blocks
 //! - `PREFIX.sd.pairs.tsv`       stage 3 (refine): bp-resolution SD pairs, strand, identity (percent), status ok/self/weak
+//! - `PREFIX.sd.bed`             stage 3 (scan v4): the ok pairs in SEDEF's final.bed format (34 columns, CIGAR column 33)
 //! - `PREFIX.sd.anchors.bin`     stage 3: the anchors stage 4 reads
 //! - `PREFIX.sd.segments.tsv`    stage 4 (decompose): elementary segment pairs
 //! - `PREFIX.sd.families.tsv`    stage 4: duplication families; `n_copies` counts segment endpoints before duplicates are
 //!   removed (two segments sharing an endpoint count it twice), so it can exceed the family's rows in duplicons.tsv
 //! - `PREFIX.sd.duplicons.tsv`   one row per distinct family copy, `chrom start end F<id>`: the `--hierarchy-duplicons`
 //!   format (`family_hierarchy::DupIndex::from_text`)
+//! - `PREFIX.sd.masked.*`       with `masked_pass`: the masked pass's candidates, blocks and kept pairs (genome
+//!   coordinates); its rows are appended to PREFIX.sd.bed
 //! - `PREFIX.sd.params.tsv`      the version key, the inputs, the counts and the seconds per stage
 //!
 //! With the default parameters (the sandbox CLI's) on a genome of ONE sequence, the candidates, blocks, pairs and
@@ -26,7 +29,7 @@ use std::time::Instant;
 use crate::sedef::{anchors, chain, decompose, fasta, refine, seed};
 
 /// Bumped whenever an output of `run` can change for the same genome and parameters; part of the version key.
-pub const SCAN_VERSION: u32 = 3;
+pub const SCAN_VERSION: u32 = 5;
 
 /// The sandbox CLI's default parameters (`sedef_rs seed|chain|refine|decompose --help`), plus the output-neutral
 /// shard count of the seed stage's pair counting. Scan v2 (2026-10-25, LEDGER_FAMILIES SDSCAN2): seeding windows every
@@ -42,11 +45,31 @@ pub struct ScanParams {
     pub masked_space: bool,
     /// Scan v2 (SEDEF): a candidate needs a shared all-unmasked seed k-mer (`seed::SeedParams::uppercase_seed`).
     pub seed_uppercase: bool,
+    /// Chain: a block needs a cell with an unmasked seed (SEDEF's rule; with seed_uppercase). Dev switch.
+    pub block_upper_seed: bool,
+    /// Chain: chain::ChainParams::upper_reach (bp).
+    pub upper_reach: u64,
     /// Scan v2 (SEDEF's `--uppercase`, default 100): unmasked bases per side and unmasked matches an ok pair needs.
     pub min_uppercase: u64,
+    /// Scan v4 (SEDEF refine.cc): refine joins chains across any gap under 10 kb and aligns it (v3: shorter gap <= refine_max_gap).
+    pub long_joins: bool,
+    /// Scan v4: the unmasked filter over a duplication's pieces anywhere in the genome (v3: within one block).
+    pub genome_groups: bool,
+    /// Scan v5: one PREFIX.sd.bed row per collinear run of a duplication's pieces (refine::merge_rows).
+    pub merge_rows: bool,
+    /// Scan v5.2: refine::RefineParams::block_pad.
+    pub block_pad: usize,
+    /// Scan v5: refine::RefineParams::tandem_pairs.
+    pub tandem_pairs: usize,
+    /// Masked pass: after the run, BISER's masked-space search (soft-masked bases removed) adds the SDs it finds under
+    /// MASKED_MAX_SPAN with copies within MASKED_MAX_RATIO in length to PREFIX.sd.bed (SDs through nearly fully masked
+    /// sequence, which unmasked seeds cannot start; SDSCAN5 masked-SD prototype).
+    pub masked_pass: bool,
     pub sketch: usize,
     pub min_kmers: usize,
     pub max_postings: usize,
+    /// Scan v5: seed::SeedParams::max_postings_upper.
+    pub max_postings_upper: usize,
     pub min_shared: usize,
     pub chain_gap: u32,
     pub chain_min_score: u32,
@@ -71,10 +94,20 @@ impl Default for ScanParams {
             seed_stride: 1000,
             masked_space: false,
             seed_uppercase: true,
+            block_upper_seed: true,
+            upper_reach: 15_000,
             min_uppercase: 100,
+            long_joins: true,
+            genome_groups: true,
+            merge_rows: true,
+            block_pad: 15_000,
+            tandem_pairs: 128,
+            masked_pass: true,
             sketch: 256,
             min_kmers: 32,
-            max_postings: 200,
+            // scan v5: 1000 (was 200), so duplications with up to ~500 near-identical copies seed (SDSCAN5)
+            max_postings: 1000,
+            max_postings_upper: 0,
             min_shared: 40,
             chain_gap: 2,
             chain_min_score: 20,
@@ -98,21 +131,30 @@ impl ScanParams {
     /// `count_shards` is left out: it changes no output.
     pub fn version_key(&self) -> String {
         format!(
-            "sedef-rs 0.1.0 vendored 2026-10-13 scan v{SCAN_VERSION}; masked={} upper_seeds={} min_upper={}; seed k={} window={} stride={} sketch={} min_kmers={} \
-             max_postings={} min_shared={}; chain gap={} min_score={} merge_frac={} min_cell_id={} min_block_id={}; \
+            "sedef-rs 0.1.0 vendored 2026-10-13 scan v{SCAN_VERSION}; masked={} upper_seeds={} min_upper={} long_joins={} genome_groups={} merge_rows={} block_pad={} tandem_pairs={} masked_pass={}; seed k={} window={} stride={} sketch={} min_kmers={} \
+             max_postings={} max_postings_upper={} min_shared={}; chain gap={} block_upper={} upper_reach={} min_score={} merge_frac={} min_cell_id={} min_block_id={}; \
              refine max_gap={} diag_bin={} min_span={}; decompose max_gap={} diag_bin={} min_seg={}; max_pairs={}; \
              names=first-word",
             self.masked_space as u8,
             self.seed_uppercase as u8,
             self.min_uppercase,
+            self.long_joins as u8,
+            self.genome_groups as u8,
+            self.merge_rows as u8,
+            self.block_pad,
+            self.tandem_pairs,
+            self.masked_pass as u8,
             self.k,
             self.window,
             self.seed_stride,
             self.sketch,
             self.min_kmers,
             self.max_postings,
+            self.max_postings_upper,
             self.min_shared,
             self.chain_gap,
+            self.block_upper_seed as u8,
+            self.upper_reach,
             self.chain_min_score,
             self.chain_merge_frac,
             self.min_cell_id,
@@ -267,6 +309,12 @@ fn run_stages(genome: &Path, out: &str, threads: usize, p: &ScanParams, decompos
     let (pairs, pairs_ok) = refine_stage(genome, &f("blocks.tsv"), &f("pairs.tsv"), &f("anchors.bin"), p, &proj)?;
     secs.push(("refine", t.elapsed().as_secs_f64()));
     eprintln!("[sd-scan] refine: {pairs} pairs, {pairs_ok} ok ({:.1} s)", secs[2].1);
+    if p.masked_pass && !p.masked_space {
+        let t = Instant::now();
+        let (n, rows) = masked_pass(genome, out, &f("bed"), p)?;
+        secs.push(("masked_pass", t.elapsed().as_secs_f64()));
+        eprintln!("[sd-scan] masked pass: {n} pairs, {rows} rows added to the BED ({:.1} s)", t.elapsed().as_secs_f64());
+    }
 
     let (mut segments, mut families, mut duplicon_rows) = (0, 0, 0);
     if decompose {
@@ -276,7 +324,7 @@ fn run_stages(genome: &Path, out: &str, threads: usize, p: &ScanParams, decompos
         secs.push(("decompose", t.elapsed().as_secs_f64()));
         eprintln!(
             "[sd-scan] decompose: {segments} segments, {families} families, {duplicon_rows} duplicon rows ({:.1} s)",
-            secs[3].1
+            secs[secs.len() - 1].1
         );
     }
 
@@ -304,6 +352,7 @@ fn seed_stage(genome: &Path, out: &str, p: &ScanParams) -> Result<(usize, u64, u
         sketch: p.sketch,
         min_kmers: p.min_kmers,
         max_postings: p.max_postings,
+        max_postings_upper: p.max_postings_upper,
         min_shared: p.min_shared,
         count_shards: p.count_shards,
     };
@@ -360,7 +409,8 @@ fn chain_stage(cands: &str, out: &str, p: &ScanParams) -> Result<usize> {
         min_cell_id: p.min_cell_id,
         min_block_id: p.min_block_id,
         min_shared_cell,
-        require_upper_seed: p.seed_uppercase,
+        require_upper_seed: p.seed_uppercase && p.block_upper_seed,
+        upper_reach: p.upper_reach,
     };
     let (mut blocks, _) = chain::chain_and_merge(&pairs, &cp);
     blocks.sort_by(|x, y| {
@@ -381,6 +431,81 @@ fn chain_stage(cands: &str, out: &str, p: &ScanParams) -> Result<usize> {
     Ok(blocks.len())
 }
 
+fn refine_params(p: &ScanParams) -> refine::RefineParams {
+    refine::RefineParams {
+        k: p.k,
+        max_gap: p.refine_max_gap,
+        diag_bin: p.refine_diag_bin,
+        min_span: p.refine_min_span,
+        max_pairs: p.max_pairs,
+        min_uppercase: p.min_uppercase,
+        min_identity: p.min_block_id,
+        long_joins: p.long_joins,
+        genome_groups: p.genome_groups,
+        merge_rows: p.merge_rows,
+        block_pad: p.block_pad,
+        tandem_pairs: p.tandem_pairs,
+    }
+}
+
+/// Masked pass: masked-space pairs of a span at least this long are dropped (dev: >= 1 Mb, 26% in SEDEF rows).
+const MASKED_MAX_SPAN: u64 = 1_000_000;
+/// Masked pass: pairs whose longer copy is this many times the shorter are dropped (the projection joined across a
+/// masked insertion on one copy: dev gorilla >= 3x 16% in SEDEF rows, < 1.5x 81%; SEDEF's chrY satellite rows 1.2x).
+const MASKED_MAX_RATIO: f64 = 2.0;
+
+/// The masked pass (`ScanParams::masked_pass`): seed, chain and refine in masked space, the kept pairs' rows put back
+/// in genome coordinates (`refine::unproject_row`) and appended to `bed_out`. Returns (pairs refined, rows added).
+fn masked_pass(genome: &Path, out: &str, bed_out: &str, p: &ScanParams) -> Result<(usize, usize)> {
+    use rayon::prelude::*;
+    let f = |ext: &str| format!("{out}.sd.masked.{ext}");
+    let mp = ScanParams { masked_space: true, seed_uppercase: false, min_uppercase: 0, masked_pass: false, ..p.clone() };
+    let (.., proj) = seed_stage(genome, &f("candidates.tsv"), &mp)?;
+    chain_stage(&f("candidates.tsv"), &f("blocks.tsv"), &mp)?;
+    let blocks = chain::load_blocks(Path::new(&f("blocks.tsv"))).map_err(|e| anyhow!("reading {}: {e}", f("blocks.tsv")))?;
+    let genome_seqs: HashMap<String, Vec<u8>> = read_genome(genome)?.into_iter().collect();
+    let projected: HashMap<String, Vec<u8>> = genome_seqs.iter().map(|(n, s)| (n.clone(), project(s).0)).collect();
+    let refined = refine::refine_blocks(&blocks, &projected, &refine_params(&mp));
+    drop(projected);
+    let rows: Vec<(String, String)> = refined
+        .par_iter()
+        .filter_map(|(r, _)| {
+            let row = r.bed.as_ref().filter(|_| r.ok && !r.self_pair && !r.repeat)?;
+            let (a0, a1) = (proj.start(&r.chr_a, row.0), proj.end(&r.chr_a, row.1));
+            let (b0, b1) = (proj.start(&r.chr_b, row.2), proj.end(&r.chr_b, row.3));
+            let (long, short) = ((a1 - a0).max(b1 - b0), (a1 - a0).min(b1 - b0));
+            if long >= MASKED_MAX_SPAN || long as f64 >= MASKED_MAX_RATIO * short as f64 {
+                return None;
+            }
+            let (ga0, ga1, gb0, gb1, cols) = refine::unproject_row(
+                row,
+                r.strand,
+                &genome_seqs[&r.chr_a],
+                &genome_seqs[&r.chr_b],
+                |x| proj.start(&r.chr_a, x),
+                |x| proj.start(&r.chr_b, x),
+                mp.refine_max_gap,
+            );
+            Some((
+                format!("{}\t{ga0}\t{ga1}\t{}\t{gb0}\t{gb1}\t{cols}", r.chr_a, r.chr_b),
+                format!("{}\t{a0}\t{a1}\t{}\t{b0}\t{b1}\t{}\t{}\t{:.1}\t{:.1}\tok", r.chr_a, r.chr_b, r.strand, r.anchors, r.est_id, r.stage2_id),
+            ))
+        })
+        .collect();
+    let mut w = std::io::BufWriter::new(std::fs::OpenOptions::new().append(true).open(bed_out).with_context(|| format!("appending to {bed_out}"))?);
+    for (bed, _) in &rows {
+        writeln!(w, "{bed}")?;
+    }
+    w.flush()?;
+    let mut w = create(&f("pairs.tsv"))?;
+    writeln!(w, "#chr_a\tstart_a\tend_a\tchr_b\tstart_b\tend_b\tstrand\tanchors\test_id\tstage2_id\tstatus")?;
+    for (_, pair) in &rows {
+        writeln!(w, "{pair}")?;
+    }
+    w.flush()?;
+    Ok((refined.len(), rows.len()))
+}
+
 /// Stage 3, as the sandbox's `run_refine --anchors-out`. Returns (pairs, ok pairs).
 fn refine_stage(
     genome: &Path,
@@ -390,24 +515,22 @@ fn refine_stage(
     p: &ScanParams,
     proj: &Projection,
 ) -> Result<(usize, usize)> {
+    let diag = std::env::var("RUSTLE_SDSCAN_SLOW_BLOCK").is_ok();
+    let t0 = std::time::Instant::now();
+    let lap = |what: &str| if diag { eprintln!("[sd-scan] refine stage: {what} at {:.1} s", t0.elapsed().as_secs_f64()) };
     let blocks = chain::load_blocks(Path::new(blocks_path)).map_err(|e| anyhow!("reading {blocks_path}: {e}"))?;
     let mut genome_seqs = read_genome(genome)?;
     project_genome(&mut genome_seqs, p.masked_space);
     let seqs: HashMap<String, Vec<u8>> = genome_seqs.into_iter().collect();
-    let rp = refine::RefineParams {
-        k: p.k,
-        max_gap: p.refine_max_gap,
-        diag_bin: p.refine_diag_bin,
-        min_span: p.refine_min_span,
-        max_pairs: p.max_pairs,
-        min_uppercase: p.min_uppercase,
-        min_identity: p.min_block_id,
-    };
+    let rp = refine_params(p);
+    lap("genome read");
     let refined_pairs = refine::refine_blocks(&blocks, &seqs, &rp);
+    lap("refined");
     drop(seqs);
     let (refined, anchored): (Vec<refine::Refined>, Vec<anchors::BlockAnchors>) = refined_pairs.into_iter().unzip();
     anchors::write(Path::new(anchors_out), p.k, &anchored).map_err(|e| anyhow!("writing {anchors_out}: {e}"))?;
     drop(anchored);
+    lap("anchors written");
     let mut w = create(out)?;
     writeln!(w, "#chr_a\tstart_a\tend_a\tchr_b\tstart_b\tend_b\tstrand\tanchors\test_id\tstage2_id\tstatus")?;
     let mut ok = 0;
@@ -439,6 +562,19 @@ fn refine_stage(
         )?;
     }
     w.flush()?;
+    // scan v4: the ok pairs as SEDEF's final.bed (34 columns, CIGAR), for every reader of a SEDEF BED; in BISER's masked
+    // space the alignments are of the projected genome, so none is written
+    if proj.runs.is_empty() {
+        let bed_out = out.strip_suffix("pairs.tsv").map(|x| format!("{x}bed")).expect("pairs.tsv path");
+        let mut w = create(&bed_out)?;
+        for r in &refined {
+            if let (Some((a0, a1, b0, b1, cols)), true) = (&r.bed, r.ok && !r.self_pair && !r.repeat) {
+                writeln!(w, "{}\t{a0}\t{a1}\t{}\t{b0}\t{b1}\t{cols}", r.chr_a, r.chr_b)?;
+            }
+        }
+        w.flush()?;
+    }
+    lap("pairs and bed written");
     Ok((refined.len(), ok))
 }
 
@@ -601,6 +737,48 @@ mod tests {
     use super::*;
     use std::io::Write;
     use std::path::Path;
+
+    #[test]
+    fn a_masked_space_row_maps_back_to_a_genome_row_with_its_masked_stretches_aligned() {
+        // two copies of a 3 kb unit, each with soft-masked stretches of different lengths between its pieces (the second
+        // copy's masked sequence a mutated, longer copy of the first's); the projected alignment, put back in genome
+        // coordinates, must span both copies whole on either strand and its CIGAR must spell the two sequences
+        let mut x = 7u64;
+        let mut rnd = |n: usize| -> Vec<u8> {
+            (0..n).map(|_| { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); b"ACGT"[(x >> 62) as usize] }).collect()
+        };
+        let (unit, m1, m2) = (rnd(3_000), rnd(800).to_ascii_lowercase(), rnd(600).to_ascii_lowercase());
+        let mut m1b = m1.clone();
+        m1b.extend(rnd(150).to_ascii_lowercase());
+        let a: Vec<u8> = [&unit[..1000], &m1[..], &unit[1000..2000], &m2[..], &unit[2000..]].concat();
+        let b: Vec<u8> = [&unit[..1000], &m1b[..], &unit[1000..2000], &m2[..], &unit[2000..]].concat();
+        for strand in ['+', '-'] {
+            let bg = if strand == '-' { refine::revcomp(&b) } else { b.clone() };
+            let (pa, ra) = project(&a);
+            let (pb, rb) = project(&bg);
+            let mut m = Projection::default();
+            m.runs.insert("a".into(), ra);
+            m.runs.insert("b".into(), rb);
+            let pbs = if strand == '-' { refine::revcomp(&pb) } else { pb.clone() };
+            let ops = refine::align_ops(&pa, &pbs, 16, usize::MAX).unwrap();
+            let row = (0, pa.len() as u64, 0, pb.len() as u64, refine::sedef_bed_columns(&ops, &pa, &pbs, strand));
+            let (a0, a1, b0, b1, cols) = refine::unproject_row(&row, strand, &a, &bg, |p| m.start("a", p), |p| m.start("b", p), 400);
+            assert_eq!((a0, a1, b0, b1), (0, a.len() as u64, 0, b.len() as u64), "{strand}");
+            let ops = refine::cigar_ops(&cols);
+            let y = if strand == '-' { refine::revcomp(&bg) } else { bg.clone() };
+            let (mut i, mut j, mut same, mut diag) = (0, 0, 0, 0);
+            for o in ops {
+                if o == refine::OP_DIAG {
+                    diag += 1;
+                    same += a[i].eq_ignore_ascii_case(&y[j]) as usize;
+                }
+                i += (o != refine::OP_B) as usize;
+                j += (o != refine::OP_A) as usize;
+            }
+            assert_eq!((i, j), (a.len(), b.len()), "{strand}: the CIGAR spells both copies");
+            assert!(same as f64 >= 0.99 * diag as f64, "{strand}: masked stretches aligned, {same} of {diag}");
+        }
+    }
 
     // The golden output of SCAN_VERSION 2 and 3 on the toy genome (v1 split the inverted 8 kb copy into four 2 kb pairs); tests/sd_scan.rs reads the same tables back through the
     // hierarchy's readers. Change these constants only together with a SCAN_VERSION bump: a change here means sd-scan's
@@ -805,8 +983,11 @@ chrB\t170000\t174999\tF1\n";
     fn the_version_key_names_every_parameter_but_the_shard_count() {
         let p = ScanParams::default();
         let k = p.version_key();
-        assert!(k.starts_with("sedef-rs 0.1.0 vendored 2026-10-13 scan v3;"), "{k}");
+        assert!(k.starts_with("sedef-rs 0.1.0 vendored 2026-10-13 scan v5;"), "{k}");
         assert_eq!(ScanParams { count_shards: 7, ..p.clone() }.version_key(), k);
+        assert_ne!(ScanParams { long_joins: false, ..p.clone() }.version_key(), k);
+        assert_ne!(ScanParams { genome_groups: false, ..p.clone() }.version_key(), k);
+        assert_ne!(ScanParams { merge_rows: false, ..p.clone() }.version_key(), k);
         assert_ne!(ScanParams { min_seg: 999, ..p }.version_key(), k);
     }
 }

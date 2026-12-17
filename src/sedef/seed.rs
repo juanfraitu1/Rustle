@@ -27,6 +27,10 @@ pub struct SeedParams {
     /// Sketch values occurring in more windows than this are discarded
     /// (they carry no pairing signal -- classic too-common filter).
     pub max_postings: usize,
+    /// Scan v5: a sketch value in more than `max_postings` windows still pairs the windows where its k-mer has an
+    /// uppercase (unmasked) base, when those are at most this many (needs `uppercase_seed`; 0 = off): high-copy
+    /// duplications of genes seed, masked satellite arrays do not.
+    pub max_postings_upper: usize,
     pub min_shared: usize,
     /// Scan v2 (SEDEF's seed rule, `--uppercase` = k): every k-mer counts toward the shared mass, and a candidate is
     /// marked `upper_seed` when a shared sketch k-mer has an uppercase (unmasked) base in both windows (SEDEF's
@@ -165,6 +169,7 @@ fn count_shard(entries: &[(u64, u32, bool)], at: &[(u32, u64)], shard: u32, shar
     let mut counts: FxHashMap<(u32, u32), u32> =
         FxHashMap::with_capacity_and_hasher(entries.len() / 64 / shards as usize, Default::default());
     let n = entries.len();
+    let mut buf: Vec<usize> = Vec::new();
     let mut i = 0;
     while i < n {
         let h = entries[i].0;
@@ -173,13 +178,23 @@ fn count_shard(entries: &[(u64, u32, bool)], at: &[(u32, u64)], shard: u32, shar
             j += 1;
         }
         let m = j - i;
+        buf.clear();
         if m >= 2 && m <= p.max_postings {
-            for x in i..j {
+            buf.extend(i..j);
+        } else if m > p.max_postings && p.max_postings_upper > 0 {
+            buf.extend((i..j).filter(|&x| entries[x].2));
+            if buf.len() > p.max_postings_upper {
+                buf.clear();
+            }
+        }
+        let members: &[usize] = &buf;
+        {
+            for (xi, &x) in members.iter().enumerate() {
                 let a = entries[x].1;
                 if a % shards != shard {
                     continue;
                 }
-                for y in (x + 1)..j {
+                for &y in &members[xi + 1..] {
                     let b = entries[y].1;
                     debug_assert!(a < b);
                     let ((sa, xa), (sb, xb)) = (at[a as usize], at[b as usize]);
@@ -212,7 +227,7 @@ mod tests {
     use super::*;
 
     fn params(shards: usize) -> SeedParams {
-        SeedParams { k: 16, window: 2000, sketch: 8, min_kmers: 1, max_postings: 3, min_shared: 2, count_shards: shards, stride: 2000, uppercase_seed: false }
+        SeedParams { k: 16, window: 2000, sketch: 8, min_kmers: 1, max_postings: 3, max_postings_upper: 0, min_shared: 2, count_shards: shards, stride: 2000, uppercase_seed: false }
     }
 
     fn win(id: u64, sketch: &[u64]) -> WindowSketch {
@@ -241,6 +256,26 @@ mod tests {
     }
 
     #[test]
+    fn a_hash_past_max_postings_pairs_only_its_unmasked_windows() {
+        // hash 9 is in windows 0-3 (> max_postings 3), unmasked in windows 1 and 2 only. With max_postings_upper 2 it
+        // pairs those two: (1,2) share {3, 4, 9} = 3, an upper seed; (0,1) gains nothing. With max_postings_upper 1 the
+        // two unmasked windows are too many.
+        let run = |mu: usize| {
+            let mut w = windows();
+            for x in w.iter_mut() {
+                x.upper = x.sketch.iter().map(|&h| h == 9 && (x.start == 2000 || x.start == 4000)).collect();
+            }
+            let p = SeedParams { max_postings_upper: mu, ..params(2) };
+            let mut c: Vec<_> = find_candidates(&mut w, &p).into_iter().map(|c| (c.a, c.b, c.shared, c.upper_seed)).collect();
+            c.sort();
+            c
+        };
+        assert_eq!(run(0), vec![(0, 1, 3, false), (1, 2, 2, false)]);
+        assert_eq!(run(2), vec![(0, 1, 3, false), (1, 2, 3, true)]);
+        assert_eq!(run(1), run(0));
+    }
+
+    #[test]
     fn counting_releases_every_sketch() {
         let mut w = windows();
         find_candidates(&mut w, &params(4));
@@ -258,7 +293,7 @@ mod tests {
                 b"ACGT"[(x >> 62) as usize]
             })
             .collect();
-        let p = SeedParams { k: 16, window: 2000, sketch: 256, min_kmers: 32, max_postings: 100, min_shared: 40, count_shards: 1, stride: 2000, uppercase_seed: false };
+        let p = SeedParams { k: 16, window: 2000, sketch: 256, min_kmers: 32, max_postings: 100, max_postings_upper: 0, min_shared: 40, count_shards: 1, stride: 2000, uppercase_seed: false };
         let (wins, _) = build_windows(&[("s".to_string(), seq)], &p);
         assert_eq!(wins.len(), 10);
         assert!(wins.iter().all(|w| w.sketch.len() == 256 && w.sketch.capacity() == 256));
@@ -291,7 +326,7 @@ mod tests {
         seq[41_000..45_000].copy_from_slice(&copy);
         let seqs = [("s".to_string(), seq)];
         let pairs_copy = |stride: usize, max_postings: usize| {
-            let p = SeedParams { k: 16, window: 2000, stride, sketch: 256, min_kmers: 32, max_postings, min_shared: 40, count_shards: 1, uppercase_seed: false };
+            let p = SeedParams { k: 16, window: 2000, stride, sketch: 256, min_kmers: 32, max_postings, max_postings_upper: 0, min_shared: 40, count_shards: 1, uppercase_seed: false };
             let (mut wins, _) = build_windows(&seqs, &p);
             let c = find_candidates(&mut wins, &p);
             c.iter()
@@ -304,7 +339,7 @@ mod tests {
 
     #[test]
     fn overlapping_windows_of_one_locus_are_not_candidates() {
-        let p = SeedParams { k: 16, window: 2000, stride: 1000, sketch: 256, min_kmers: 32, max_postings: 200, min_shared: 40, count_shards: 1, uppercase_seed: false };
+        let p = SeedParams { k: 16, window: 2000, stride: 1000, sketch: 256, min_kmers: 32, max_postings: 200, max_postings_upper: 0, min_shared: 40, count_shards: 1, uppercase_seed: false };
         let (mut wins, _) = build_windows(&[("s".to_string(), synth(3, 20_000))], &p);
         assert_eq!(wins.len(), 19);
         assert!(find_candidates(&mut wins, &p).is_empty());
@@ -329,7 +364,7 @@ mod tests {
         seq[40_000..42_000].copy_from_slice(&sparse);
         seq[50_000..52_000].copy_from_slice(&sparse);
         for (upper, want) in [(false, vec![]), (true, vec![(20_000u64, 30_000u64), (40_000, 50_000)])] {
-            let p = SeedParams { k: 16, window: 2000, stride: 2000, sketch: 256, min_kmers: 32, max_postings: 100, min_shared: 40, count_shards: 1, uppercase_seed: upper };
+            let p = SeedParams { k: 16, window: 2000, stride: 2000, sketch: 256, min_kmers: 32, max_postings: 100, max_postings_upper: 0, min_shared: 40, count_shards: 1, uppercase_seed: upper };
             let (mut wins, _) = build_windows(&[("s".to_string(), seq.clone())], &p);
             let cands = find_candidates(&mut wins, &p);
             let mut all: Vec<(u64, u64)> = cands.iter().map(|c| (wins[c.a].start, wins[c.b].start)).collect();

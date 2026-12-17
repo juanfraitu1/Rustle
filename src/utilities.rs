@@ -202,11 +202,23 @@ enum Cmd {
     /// OUT.sd.{candidates,blocks,pairs,segments,families,duplicons,params}.tsv + OUT.sd.anchors.bin, with the sandbox
     /// CLI's default parameters. `--version-key` prints the line the driver's `sd` stage keys its cache on, and exits.
     ///
-    /// Gates in docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md) (register 1278-1280): sd-scan's SD calls failed V1/V1b (recall
-    /// about 0.40 against SEDEF) and its duplicons failed V2 (held-out family score 0.5153 against DupMasker), so its
-    /// tables feed `mcl_families --sd-cache` as an opt-in, unvalidated alternative to `--hierarchy-sd` /
-    /// `--hierarchy-duplicons`; the SD layer built from them uses every `ok` pair (no identity or length floor). Measured
-    /// cost with 4 threads: about 18 min and 10 GiB peak per human genome, about 55 min and 19 GiB for gorilla.
+    /// OUT.sd.bed holds the ok pairs (>= 90%) in SEDEF's final.bed format (34 columns, CIGAR in column 33), parsed by
+    /// the pipeline's SEDEF BED readers (tools/sdcore.py, bench/denovo_eval/sdfit.py, --sd-damp-bed). Scan v5 writes one
+    /// row per collinear run of a duplication's pieces (the stretches between aligned), seeds sketch values in up to
+    /// 1000 windows, and keeps a tandem array's 8 largest pairs per block. In SD damping (CHM13 family run, held-out)
+    /// it links 7,970 of the edges SEDEF's BED links (10,169; v4 283) and loses 23 of SEDEF's 176 families (SEDEF's BED
+    /// cut to >= 90% rows loses 20; v4 40): close to, not the same as, SEDEF's (SDSCAN5). Scan v5.2 also links a gene's
+    /// pieces to its retrocopy's and refines each block with 15 kb flanks (unmasked seeds only): on four held-out CHM13
+    /// family runs it loses 15 / 61 / 56 / 12 families (SEDEF's >= 90% rows 20 / 58 / 61 / 15).
+    ///
+    /// Gates: scan v1 failed V1/V1b (recall about 0.40 against SEDEF) and V2 (duplicons, held-out family score 0.5153
+    /// against DupMasker; docs/archive/2026-11/LEDGER_FAMILIES.md:4038, register 1278-1280). Scan v4 (SDSCAN4,
+    /// 2026-12-15) against SEDEF (pairs >= 90%, >= 1 kb): held-out CHM13 v2.0 chr1/9/15/16 recall 0.807, precision 0.979;
+    /// whole CHM13 0.654 / 0.962, whole gorilla 0.674 / 0.959. Scan v5 (SDSCAN5): chr1/9/15/16 0.812 / 0.978; whole
+    /// CHM13 0.699 / 0.961 in 72 min and 31.5 GB (v4 17 min), whole gorilla 0.746 / 0.925 in 63 min, 8 threads,
+    /// --pairs-only; `--max-postings 200` gives v4's seeding and speed. Scan v5.2: chr1/9/15/16 0.833 / 0.970; whole
+    /// CHM13 BED 0.880 / 0.908 in about 60 min and 60 GB with the masked pass (0.743 / 0.928 without it); whole gorilla 0.813 / 0.883. Decompose (duplicons, still unvalidated) adds
+    /// ~1.4x the refine time.
     SdScan {
         /// Genome FASTA (plain, gzip or bgzip); sequences are named by the first word of their header.
         #[arg(long, required_unless_present = "version_key")]
@@ -227,6 +239,35 @@ enum Cmd {
         /// unmasked-base filter).
         #[arg(long)]
         masked_space: bool,
+        /// Scan v3's joins in refine (the shorter gap at most 400 bp; v4: SEDEF's, any gap under 10 kb, aligned) and its
+        /// unmasked filter within one block (v4: over a duplication's pieces anywhere in the genome). Not byte-identical
+        /// to v3: a long gap between anchors is aligned, not counted as mismatches.
+        #[arg(long)]
+        v3_refine: bool,
+        /// Seed: a sketch hash in more windows than this pairs nothing (default 1000, scan v5; v4: 200, which left
+        /// duplications with more than ~100 near-identical copies unseeded). Changes the version key.
+        #[arg(long)]
+        max_postings: Option<usize>,
+        /// Seed: a hash past --max-postings still pairs its unmasked occurrences when they are at most this many
+        #[arg(long)]
+        max_postings_upper: Option<usize>,
+        /// Chain (dev): windows a chain may skip (default 2).
+        #[arg(long)]
+        chain_gap: Option<u32>,
+        /// Chain (dev): keep blocks with no unmasked seed (SEDEF's rule off).
+        #[arg(long)]
+        no_block_upper_seed: bool,
+        /// Chain: keep a block with no unmasked seed when one with is within this many bp on both copies (default 15000; 0 = SEDEF's rule).
+        #[arg(long)]
+        upper_reach: Option<u64>,
+        /// Refine: pairs kept from a block whose sides overlap (a tandem array against itself; default 128, was 8).
+        #[arg(long)]
+        tandem_pairs: Option<usize>,
+        /// Skip the masked pass (on by default since SDSCAN5 Amendment 8): the genome searched without its soft-masked bases
+        /// (BISER's projection), the SDs found under 1 Mb with copies within 2x in length added to PREFIX.sd.bed (SDs
+        /// through nearly fully masked sequence, as satellites, which unmasked seeds cannot start).
+        #[arg(long)]
+        no_masked_pass: bool,
     },
     /// Tag multi-exon transcripts whose longest ORF stops early: `orf_len` and `ptc` on every transcript line (register
     /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it.
@@ -529,8 +570,28 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space } => {
+        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine, max_postings, max_postings_upper, chain_gap, no_block_upper_seed, upper_reach, tandem_pairs, no_masked_pass } => {
             let mut p = rustle::sedef::scan::ScanParams::default();
+            if let Some(m) = max_postings {
+                p.max_postings = m;
+            }
+            if let Some(m) = max_postings_upper {
+                p.max_postings_upper = m;
+            }
+            if let Some(g) = chain_gap {
+                p.chain_gap = g;
+            }
+            p.block_upper_seed = !no_block_upper_seed;
+            if let Some(r) = upper_reach {
+                p.upper_reach = r;
+            }
+            if let Some(t) = tandem_pairs {
+                p.tandem_pairs = t;
+            }
+            p.masked_pass = !no_masked_pass;
+            if v3_refine {
+                (p.long_joins, p.genome_groups, p.merge_rows, p.block_pad) = (false, false, false, 0);
+            }
             if masked_space {
                 (p.masked_space, p.seed_uppercase, p.min_uppercase) = (true, false, 0);
             }
