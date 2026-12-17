@@ -1663,7 +1663,10 @@ the missed pseudogenes are mostly old copies with no nucleotide alignment to the
 Limits. The protein search needs TRUSTED proteins: with the longest open frame (>= 100 residues) of each spliced de novo
 locus (A119b) only 0.40 of the judged joins are supported, the bad ones from short frames of non-coding transcripts;
 `--min-protein 250` lifts that to 0.79 (held-out half of the loci 0.774, bar 0.80: fails) and keeps +0.030 recall.
-On the same run the `--retro` links hold: 72 of 79 members follow >= 2 junctions of one parent transcript. miniprot prints only hits within 0.99 of a protein's best score; lifting that
+On the same run the `--retro` links hold: 72 of 79 members follow >= 2 junctions of one parent transcript.
+On HG002, never looked at before, the floored search fails outright (22 of 32 judged joins supported, recall +0.011):
+closed for open-frame proteins. There the `--retro` links hold again (25 of 27) and the relation GTF passes its check
+(every line a line of the assembly, family loci = the table, parent links mutual). miniprot prints only hits within 0.99 of a protein's best score; lifting that
 (`RUSTLE_PROTEIN_MEMBERS_ARGS="--outs 0.2 --max-hits 1000"`) raised held-out recall to 0.474 but a quarter of the new
 joins on the development panel are unsupported. Tried and failed their bar: smaller seeds for the unspliced step, one
 junction with a cover condition, cover alone (+0.028 on held-out, bar 0.03, 0.95 of its joins supported). No default changed.
