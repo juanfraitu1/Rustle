@@ -1647,6 +1647,27 @@ It needs every secondary (`-N 50 -p 0.1`): 0.93-0.97 of these places come from r
 primary, which a slim BAM drops. The same reading of secondaries does NOT find silent parents of an expressed
 pseudogene or silent spliced copies (row 2423: 0.001-0.37 of such places on an annotated gene).
 
+### Relations in one GTF, protein members, retrocopy links in the graph (opt-in, 2026-12-16; no register row yet)
+Test bed without reads: the RefSeq annotation of CHM13 as the assembly, with NCBI's pseudogene -> parent table, Compara
+pairs, Liftoff copies and an MMseqs2 sequence standard for pairs with no curated truth (the first recall truth for
+non-coding pairs); a development and a held-out tenth by relation component. At the defaults the mingled table holds
+lncRNA pairs at 0.83-0.95 and pseudogene -> parent pairs (pseudogene >= 300 bases, parent not a small RNA) at 0.33-0.43;
+the missed pseudogenes are mostly old copies with no nucleotide alignment to the parent, not copies spanning too few junctions.
+
+| opt-in piece | what it does | evidence |
+|---|---|---|
+| `tools/rustle_pipeline.sh famgtf` | `PREFIX.relations.gtf`: family_id, family_size, member_kind, parent_locus, retrocopies on every transcript of a family locus (`RUSTLE_FAMGTF_MEMBERS_ONLY=1`: family loci only) | driver test |
+| `RUSTLE_PROTEIN_MEMBERS=PROTEINS.faa` with `famgtf` | unspliced loci that joined nothing take the gene of their best protein (`miniprot -S`, above the best reversed protein, cover >= 0.35) -> `PREFIX.fam.protein_members.tsv` | annotated proteins: held-out 0.326 -> 0.429, whole annotation 0.408 -> 0.510, pseudogene pairs supported 0.941 -> 0.936 |
+| `graph_compare.py stage --retro PREFIX.fam.unspliced.tsv` | an unspliced member is tied to its parent exon by exon, so its path follows the parent's junctions (`retro.tsv`) | members following >= 2 junctions: held-out 101 of 107, A119b de novo 72 of 79; without it 0 |
+
+Limits. The protein search needs TRUSTED proteins: with the longest open frame (>= 100 residues) of each spliced de novo
+locus (A119b) only 0.40 of the judged joins are supported, the bad ones from short frames of non-coding transcripts;
+`--min-protein 250` lifts that to 0.79 (held-out half of the loci 0.774, bar 0.80: fails) and keeps +0.030 recall.
+On the same run the `--retro` links hold: 72 of 79 members follow >= 2 junctions of one parent transcript. miniprot prints only hits within 0.99 of a protein's best score; lifting that
+(`RUSTLE_PROTEIN_MEMBERS_ARGS="--outs 0.2 --max-hits 1000"`) raised held-out recall to 0.474 but a quarter of the new
+joins on the development panel are unsupported. Tried and failed their bar: smaller seeds for the unspliced step, one
+junction with a cover condition, cover alone (+0.028 on held-out, bar 0.03, 0.95 of its joins supported). No default changed.
+
 ## Multi-copy mode: assembling the copies of known gene families
 
 ### Current state

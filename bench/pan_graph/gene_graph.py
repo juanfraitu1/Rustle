@@ -72,7 +72,7 @@ def locus(genome, ex, asm=None):                                # -> (sequence o
     for _, _, s, e, t in ex: T[t].add((s - a, e - a) if strand == '+' else (b - e, b - s))
     return (seq if strand == '+' else seq.translate(COMP)[::-1]), {t: sorted(v) for t, v in T.items()}
 
-def build(out, loci, links=''):                                 # loci: {tag: (sequence, {transcript: local exons})}; links: more PAF lines for seqwish
+def build(out, loci, links='', drop=()):                        # loci: {tag: (sequence, {transcript: local exons})}; links: more PAF lines for seqwish; drop: frozenset pairs of tags whose DNA alignment is left out (their links replace it)
     os.makedirs(out, exist_ok=True); p = lambda x: os.path.join(out, x)
     for tag, (seq, _) in loci.items(): open(p(tag + '.fa'), 'w').write(f'>{tag}\n{seq}\n')
     tags = list(loci); sh(['cat'] + [p(t + '.fa') for t in tags], p('loci.fa'))
@@ -83,7 +83,7 @@ def build(out, loci, links=''):                                 # loci: {tag: (s
     with open(p('loci.paf'), 'w') as f:                         # pair by pair: with all loci in one run every hit beside the self hit is a secondary
         rest = lambda i: ''.join(f'>{t}\n{loci[t][0]}\n' for t in tags[i + 1:])
         with ThreadPoolExecutor(max(1, len(os.sched_getaffinity(0)) // 4)) as pool:   # one call per target, the later loci as its queries on stdin: a query maps alone against a one-locus index, so the output is the pair-by-pair one byte for byte (checked 2026-12-11 on 46 / 101 / 197 copies) without a process per pair
-            for o in pool.map(lambda i: sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', '-t', '4', p(tags[i] + '.fa'), '-'], inp=rest(i)), range(len(tags) - 1)): f.write(o)
+            for o in pool.map(lambda i: sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', '-t', '4', p(tags[i] + '.fa'), '-'], inp=rest(i)), range(len(tags) - 1)): f.write(o if not drop else ''.join(l + '\n' for l in o.splitlines() if frozenset((l.split('\t')[0], l.split('\t')[5])) not in drop))
     mode = os.environ.get('PAN_CODON_LINKS', '0')
     if not links and mode in ('1', 'unaligned'):                # opt-in (register 2274): proteins of the transcripts' open reading frames, aligned, codon by codon
         skip = {frozenset((c[0], c[5])) for c in (l.split('\t') for l in open(p('loci.paf')))} if mode == 'unaligned' else ()   # register 2275: only pairs the DNA alignment leaves apart

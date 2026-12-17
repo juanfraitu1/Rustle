@@ -1115,6 +1115,38 @@ fn bridge_needs_the_gene_family_tables() {
     assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("bridge needs the gene-family tables"), "{:?}", o);
 }
 
+/// Opt-in `famgtf` (workspace r_annotfam_2026-12-16): refuses without the families tables, refuses a bad switch, and with
+/// them writes the relation GTF (family loci only under RUSTLE_FAMGTF_MEMBERS_ONLY=1) without touching the assembly.
+#[test]
+fn famgtf_needs_the_family_tables_and_writes_only_the_relation_gtf() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("famgtf");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let out = dir.join("run");
+    let run = |env: &str| {
+        let script = format!(
+            "set -euo pipefail\nOUT={}; FASTA=g.fa; THREADS=1; RP_DRIVER_DIR={}/tools; {env}\nsay() {{ echo \"$*\"; }}\n{}\nstage_famgtf\n",
+            out.display(),
+            env!("CARGO_MANIFEST_DIR"),
+            function_block("stage_famgtf")
+        );
+        std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash")
+    };
+    let o = run("");
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("famgtf needs"), "{:?}", o);
+    let gtf = "c\tx\ttranscript\t1\t9\t.\t+\t.\tgene_id \"A\"; transcript_id \"A.1\";\nc\tx\ttranscript\t20\t30\t.\t+\t.\tgene_id \"P\"; transcript_id \"P.1\";\nc\tx\ttranscript\t40\t50\t.\t+\t.\tgene_id \"S\"; transcript_id \"S.1\";\n";
+    std::fs::write(format!("{}.gtf", out.display()), gtf).unwrap();
+    std::fs::write(format!("{}.fam.mingled.tsv", out.display()), "family\tmember\tkind\tfamilies_stage_id\nF1\tA\tspliced_locus\t.\nF1\tP\tunspliced_member\t.\n").unwrap();
+    std::fs::write(format!("{}.fam.unspliced.tsv", out.display()), "unspliced_locus\tchrom\tstart\tend\tspliced_locus\tjunctions\tidentity\tfamily\tstatus\tfrom_family\nP\tc\t20\t30\tA\t3\t0.950\tF1\tjoined\t.\n").unwrap();
+    let o = run("RUSTLE_FAMGTF_MEMBERS_ONLY=2");
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("must be 0 or 1"), "{:?}", o);
+    let o = run("RUSTLE_FAMGTF_MEMBERS_ONLY=1");
+    assert!(o.status.success(), "{:?}", o);
+    let rel = std::fs::read_to_string(format!("{}.relations.gtf", out.display())).unwrap();
+    assert!(rel.contains("gene_id \"P\"; transcript_id \"P.1\"; family_id \"F1\"; family_size \"2\"; member_kind \"unspliced_member\"; parent_locus \"A\"") && rel.contains("retrocopies \"P\"") && !rel.contains("S.1"), "{rel}");
+    assert_eq!(std::fs::read_to_string(format!("{}.gtf", out.display())).unwrap(), gtf);
+}
+
 /// Opt-in `pseudogenes` (register 2419): refuses without the assembly.
 #[test]
 fn pseudogenes_needs_the_assembly() {

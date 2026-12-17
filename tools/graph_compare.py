@@ -4,7 +4,7 @@ transcripts in another copy's own coordinates (graph to sequence), on any direct
 
     graph_compare.py g2g DIR [--node-pairs | --near-ends | --by-column]      -> DIR/g2g.tsv
     graph_compare.py g2s DIR [--truth T.gtf] [--direct] [--node-pairs | --near-ends | --by-column]   -> DIR/g2s.tsv, DIR/g2s.gtf
-    graph_compare.py stage PREFIX.fam GENOME.fa ASSEMBLY.gtf OUT_DIR [--extra LOCI.tsv] [--only FAM,...] [--max-copies N] [--node-pairs | --near-ends | --by-column]
+    graph_compare.py stage PREFIX.fam GENOME.fa ASSEMBLY.gtf OUT_DIR [--extra LOCI.tsv] [--retro PREFIX.fam.unspliced.tsv] [--only FAM,...] [--max-copies N] [--node-pairs | --near-ends | --by-column]
     graph_compare.py junctions DIR OUT.tsv [--node-pairs | --near-ends | --by-column]   -> the table of gene_graph.py's junctions.tsv, by position
     graph_compare.py --selftest
 
@@ -259,7 +259,62 @@ def by_rust(exe, d, flags):                                      # g2g + g2s by 
         M.setdefault(n, (f[0], n, src, can == '1', []))[4].append((int(f[3]) - 1, int(f[4])))
     return collections.namedtuple('Counts', 'copies spliced')(range(c), range(s)), table('g2g.tsv'), table('g2s.tsv'), list(M.values())
 
-def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=True, near=False, column=False):
+def retro_links(loci, parent, members):
+    """PAF lines for seqwish: each unspliced member against the JOINED EXONS of the parent transcript it spans most junctions of
+    (minimap2 asm20), written exon by exon in the parent locus's coordinates, so the member's path follows the parent's junctions."""
+    import subprocess, tempfile
+    seq, T = loci[parent]; lines = []; T = {t: ex for t, ex in T.items() if len(ex) > 1}
+    if not T or not members: return ''
+    with tempfile.TemporaryDirectory() as d:
+        open(d + '/t.fa', 'w').writelines(f'>{t}\n' + ''.join(seq[a:b] for a, b in ex) + '\n' for t, ex in T.items())
+        open(d + '/q.fa', 'w').writelines(f'>{m}\n{loci[m][0]}\n' for m in members)
+        paf = subprocess.run(['minimap2', '-c', '-x', 'asm20', '-N', '50', d + '/t.fa', d + '/q.fa'], capture_output=True, text=True, check=True).stdout
+    best = {}
+    for l in paf.splitlines():
+        f = l.split('\t'); ts, te = int(f[7]), int(f[8]); x, J = 0, []
+        for a, b in T[f[5]][:-1]: x += b - a; J.append(x)
+        key = (sum(1 for j in J if ts <= j - 15 and te >= j + 15), int(f[9]))
+        if f[0] not in best or key > best[f[0]][0]: best[f[0]] = (key, f)
+    for m, (_, f) in best.items():
+        qlen, qs, qe, minus, t, q = int(f[1]), int(f[2]), int(f[3]), f[4] == '-', int(f[7]), 0   # q = offset in the aligned query, in alignment order
+        bounds = []; x = 0
+        for a, b in T[f[5]]: bounds.append((x, x + b - a, a)); x += b - a
+        pieces = collections.defaultdict(list)                  # exon -> [(op, n, offset in the joined exons, q offset)]
+        for n, op in re.findall(r'(\d+)([MID=X])', next(c for c in f if c.startswith('cg:Z:'))[5:]):
+            n = int(n)
+            while n:
+                i = next((k for k, (a, b, _) in enumerate(bounds) if a <= t < b), len(bounds) - 1)
+                step = n if op == 'I' else min(n, bounds[i][1] - t)
+                pieces[i].append((op, step, t, q)); n -= step
+                if op != 'I': t += step
+                if op != 'D': q += step
+        for i, ops in sorted(pieces.items()):
+            while ops and ops[0][0] in 'ID': ops.pop(0)
+            while ops and ops[-1][0] in 'ID': ops.pop()
+            nm = sum(n for op, n, _, _ in ops if op in 'M=')
+            if nm < 20: continue
+            t0, t1, q0, q1 = ops[0][2], ops[-1][2] + ops[-1][1], ops[0][3], ops[-1][3] + ops[-1][1]
+            a, b = (qs + q0, qs + q1) if not minus else (qe - q1, qe - q0); lt = bounds[i][2] + t0 - bounds[i][0]
+            lines.append('\t'.join(map(str, (m, qlen, a, b, f[4], parent, len(seq), lt, lt + t1 - t0, nm, sum(n for _, n, _, _ in ops), 60, 'cg:Z:' + ''.join(f'{n}{op}' for op, n, _, _ in ops)))) + '\n')
+    return ''.join(lines)
+
+def retro_followed(d, parent, members):
+    """Per member: parent junction edges (edges of a parent transcript path that the parent's own path lacks) on the member's path."""
+    P = {}
+    for l in open(os.path.join(d, 'spliced.gfa')):
+        c = l.rstrip('\n').split('\t')
+        if c[0] == 'P': P[c[1]] = c[2].split(',')
+    flip = lambda e: (e[1][:-1] + '+-'[e[1][-1] == '+'], e[0][:-1] + '+-'[e[0][-1] == '+'])
+    own = set(zip(P[parent], P[parent][1:])); J = {t: set(zip(st, st[1:])) - own for t, st in P.items() if t.startswith(parent + '|')}
+    rows = []
+    for m in members:
+        E = set(zip(P[m], P[m][1:])); E |= {flip(e) for e in E}
+        n = {t: len(j & E) for t, j in J.items() if j}; top = max(n.values(), default=0)
+        bt = sorted(t.split('|', 1)[1] for t, k in n.items() if k == top) if top else []
+        rows.append((m, parent, top, max((len(J[parent + '|' + t]) for t in bt), default=0), ','.join(bt[:5]) or '.', len(bt)))
+    return rows
+
+def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=True, near=False, column=False, retro=None):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'pan_graph'))
     import csv, shutil, gene_graph
     miss = [x for x in ('minimap2', 'seqwish', 'vg', 'samtools') if not shutil.which(x)]
@@ -270,6 +325,23 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
     for l in open(extra) if extra else ():
         f, n, c, s, e, st = l.rstrip('\n').split('\t')[:6]
         if f in F: F[f][n] = (c, st, int(s) - 1, int(e))
+    # --retro (opt-in, workspace r_annotfam_2026-12-16 lever V): the unspliced members of PREFIX.fam.unspliced.tsv join their parent's
+    # graph through exon-by-exon links instead of the DNA alignment to the parent's genome (which runs past each exon end into the intron)
+    R, name_of = collections.defaultdict(list), {}
+    if retro:
+        for r in csv.DictReader(open(fam + '.copies.tsv'), delimiter='\t'): name_of[r['gene_id']] = (r['family_id'], f"{r['family_id']}.{r['copy_idx']}")
+        span = {}
+        for l in open(gtf):
+            c = l.split('\t')
+            if len(c) > 8 and c[2] == 'exon':
+                g = re.search(r'gene_id "([^"]+)"', c[8]).group(1); o = span.get(g); s, e = int(c[3]) - 1, int(c[4])
+                span[g] = (c[0], c[6], min(s, o[2]), max(e, o[3])) if o else (c[0], c[6], s, e)
+        for r in csv.DictReader(open(retro), delimiter='\t'):
+            u, s = r['unspliced_locus'], r['spliced_locus']
+            if u not in span or s not in span: continue
+            f, pn = name_of.get(s, ('UM_' + s, s))
+            F[f].setdefault(pn, span[s]); un = name_of[u][1] if name_of.get(u, ('',))[0] == f else u
+            F[f].setdefault(un, span[u]); R[f].append((un, pn))
     asm = gene_graph.assembled(gtf); os.makedirs(out, exist_ok=True); rows = []
     # the comparing half in Rust when its binary is at hand (src/graph_compare.rs, register 2359: the same tables byte for byte, about 5 x faster);
     # RUSTLE_GRAPH_COMPARE_PYTHON=1 = this script's own code
@@ -280,7 +352,13 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
         d = os.path.join(out, f); loci, O = {}, {}
         for n, (c, st, s, e) in F[f].items():
             ex = [(c, st, s, e, n)]; O[n] = gene_graph.frame(genome, ex); loci[n] = gene_graph.locus(genome, ex, asm)
-        try: gene_graph.build(d, loci)
+        try:
+            if R.get(f):
+                kids = collections.defaultdict(list)
+                for un, pn in R[f]: kids[pn].append(un)
+                gene_graph.build(d, loci, ''.join(retro_links(loci, pn, v) for pn, v in sorted(kids.items())), {frozenset(x) for x in R[f]})
+                write(os.path.join(d, 'retro.tsv'), 'member\tparent\tjunctions_followed\tjunctions_of_that_transcript\tbest_transcripts\tn_best', [x for pn, v in sorted(kids.items()) for x in retro_followed(d, pn, v)])
+            else: gene_graph.build(d, loci)
         except SystemExit as x: rows.append((f, len(loci), f'failed: {str(x)[:80]}')); continue
         if rust: G, gg, gs, models = by_rust(rust, d, [x for x, on in (('--node-pairs', not by_position), ('--near-ends', near), ('--by-column', column)) if on])
         else: G = Graph(d, by_position, near, column); gg = g2g(G); write(os.path.join(d, 'g2g.tsv'), G2G, gg); gs, models = g2s(G); write(os.path.join(d, 'g2s.tsv'), G2S, gs)
@@ -376,5 +454,5 @@ if __name__ == '__main__':
     elif len(a) >= 3 and a[0] == 'junctions': print(f"{a[1]}: {len(junction_table(a[1], a[2], '--near-ends' in a))} junctions -> {a[2]}")
     elif len(a) >= 5 and a[0] == 'stage':
         opt = lambda k, d=None: a[a.index(k) + 1] if k in a else d
-        stage(a[1], a[2], a[3], a[4], opt('--extra'), set(opt('--only').split(',')) if opt('--only') else None, int(opt('--max-copies', 200)), '--node-pairs' not in a, '--near-ends' in a, '--by-column' in a)
+        stage(a[1], a[2], a[3], a[4], opt('--extra'), set(opt('--only').split(',')) if opt('--only') else None, int(opt('--max-copies', 200)), '--node-pairs' not in a, '--near-ends' in a, '--by-column' in a, opt('--retro'))
     else: sys.exit(__doc__)
