@@ -1860,6 +1860,10 @@ python3 bench/score.py pairs --members chr16.copies.tsv --genes chr16_ref.gtf --
     --truth compara:compara_chr16.tsv --universe chr16.truth_pairs.tsv     # numbers unchanged (byte-identical, wave 7)
 # seeding loci with GOOD secondaries (rows 1060/1100): one pass over the BAM, then the assembler reads the table
 as_table --bam reads.bam --out reads.molecules.tsv --threads 4          # 66 s / 0.8 GB on an 11.7 GB gorilla BAM
+# opt-in near-tie report (2026-12-16), same pass, default outputs unchanged: per molecule d_as, d_ms (best - second),
+# primary/rival identity (=/X of minimap2 --eqx, else NM), class exact|near (<= 10 AS or ms)|clear|single.
+# Map with -N large (e.g. -N 10000 --eqx) so high-copy families keep their whole rival set; n_records shows a cap.
+as_table --bam reads.bam --out reads.molecules.tsv --ties reads.ties.tsv
 RUSTLE_GTF_SECONDARY=1 RUSTLE_GTF_SECONDARY_AS_RATIO=0.98 RUSTLE_GTF_SECONDARY_AS_TABLE=reads.molecules.tsv \
     copy_assign --assemble-only ...                 # the pipeline driver does this by default; --seed-pool primary|good|all picks the pool
                                                     # (primary = --no-seed-secondaries; all = RUSTLE_GTF_SECONDARY=1 with no ratio and no table)

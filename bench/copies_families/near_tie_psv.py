@@ -17,7 +17,7 @@ OUT.tsv: read, candidates, primary, ref_pick, pileup_pick, ref_reason, pileup_re
 import collections, gzip, multiprocessing, os, sys
 
 COMP = str.maketrans('ACGTN', 'TGCAN')
-MARGIN, MINREAD, AGREE, MAXDEPTH, BAND = 2, 2, 0.90, 300, 10
+MARGIN, MINREAD, AGREE, MAXDEPTH, BAND = 2, 2, 0.90, 300, int(os.environ.get('NEAR_TIE_BAND_WIDTH', 10))   # row 2444 step 15: wider band for separated reads
 BAND_BY = os.environ.get('NEAR_TIE_BAND', 'AS')   # row 2444: 'ms' = the tie table's band (row 2440 ran AS)
 POST, EFLOOR = 0.99, 0.0005
 HET_VCF = os.environ.get('HET_VCF')                 # row 2444 goal 3 M5h: the sample's own phased calls; their heterozygous sites do not vote                          # row 2444 M5: posterior to assign, floor of the read's error rate

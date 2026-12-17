@@ -66,18 +66,26 @@ def votes(recs):
                     s, e, r = runs[i]; out.append(((a, b), w, r - (qp - s) if rev else r + (qp - s)))
     return out
 
-def private(recs):
-    """recs {locus: (runs, xs, rev)} of one read -> (loci with the fewest mismatches: one = the read carries it, set of loci it lacks)"""
+SITES = None   # row 2439 (PSV_SITES=FILE, opt-in): {(contig, 0-based position)} of `minilift psv` copy sites; None = every position
+
+def private(recs, chrom=None):
+    """recs {locus: (runs, xs, rev)} of one read -> (loci with the fewest mismatches: one = the read carries it, set of loci it lacks).
+    With SITES: a read position counts only when the reference base of at least one tied record there is a site (chrom {locus: contig})"""
     if len(recs) < 2: return [], set()
     def at(g, qp):  # '=' | 'X' | None
         runs, xs, rev = recs[g]
         if qp in xs: return 'X'
         i = bisect.bisect_right(runs, (qp, float('inf'), 0)) - 1
         return '=' if i >= 0 and runs[i][0] <= qp < runs[i][1] else None
+    def ref(g, qp):  # reference position of a covered read position
+        runs, xs, rev = recs[g]
+        if qp in xs: return xs[qp]
+        s, e, r = runs[bisect.bisect_right(runs, (qp, float('inf'), 0)) - 1]; return r - (qp - s) if rev else r + (qp - s)
     mm = dict.fromkeys(recs, 0)
     for qp in {q for g in recs for q in recs[g][1]}:
         st = {g: at(g, qp) for g in recs}
         if None in st.values() or '=' not in st.values(): continue
+        if SITES is not None and not any((chrom[g], ref(g, qp)) in SITES for g in recs): continue
         for g, v in st.items(): mm[g] += v == 'X'
     lo = min(mm.values()); best = [g for g in mm if mm[g] == lo]
     return best, {g for g in mm if mm[g] > lo}
@@ -148,6 +156,8 @@ def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
     check_eqx(bam)
     _, RC.GEX = RC.E.load_loci(gtf); RC.IDX = {k: ([x for x, _, _ in v], max(b - x for x, b, _ in v)) for k, v in RC.GEX.items()}   # as read_class.main; the workers inherit it
     L = loci_of(gtf); at = collections.defaultdict(set)
+    global SITES
+    if os.environ.get('PSV_SITES'): SITES = {(f[0], int(f[1])) for f in (l.split('\t') for l in open(os.environ['PSV_SITES']))}
     with gzip.open(ties, 'rt') as f:
         for l in f:
             if l[0] == '#' or l.startswith('read\t'): continue
@@ -174,7 +184,7 @@ def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
     for q, recs in R.items():
         for pr in itertools.combinations(sorted(recs), 2): shared.add(pr)
         if RULE == 3:
-            o, ls = private(recs)
+            o, ls = private(recs, {g: L[g][0] for g in recs})
             if len(o) == 1: own[o[0]] += 1
             if len(o) == 1 and DUMP: DUMP.write(f'{o[0]}\t{q}\n')
             if ls:   # a read that tells no copy from another says nothing
@@ -294,6 +304,14 @@ if __name__ == '__main__':
         rr['A'] = ([(0, 10, 50)], {}, False); assert private(rr) == (['A'], {'B', 'C'})          # A fits alone
         rr['B'] = ([(0, 10, 90)], {}, False); assert private(rr) == (['A', 'B'], {'C'})          # A and B tie, C lacks
         assert private({'A': rr['A'], 'C': ([(4, 10, 14)], {}, False)}) == (['A', 'C'], set())   # no position with a difference
+        # row 2439 PSV_SITES: A = at read 3 (ref 53), B X at read 3 (ref 93), C X at read 3 (ref 13); sites given per contig
+        s3 = {'A': ([(0, 10, 50)], {}, False), 'B': ([(0, 3, 90), (4, 10, 94)], {3: 93}, False), 'C': ([(0, 3, 10), (4, 10, 14)], {3: 13}, False)}
+        ch = {'A': 'c1', 'B': 'c2', 'C': 'c3'}
+        globals()['SITES'] = {('c1', 53)}; assert private(s3, ch) == (['A'], {'B', 'C'})     # the = record is at a site: counted
+        globals()['SITES'] = {('c2', 93)}; assert private(s3, ch) == (['A'], {'B', 'C'})     # one X record at a site is enough
+        globals()['SITES'] = {('c1', 54), ('c2', 92)}; assert private(s3, ch) == (['A', 'B', 'C'], set())   # no record at a site: dropped
+        globals()['SITES'] = {('c1', 56)}; assert private({'A': ([(0, 10, 59)], {}, True), 'B': ([(0, 3, 90), (4, 10, 94)], {3: 93}, False)}, {'A': 'c1', 'B': 'c2'}) == (['A'], {'B'})   # reverse record: read 3 = ref 56
+        globals()['SITES'] = None; assert private(s3, ch) == (['A'], {'B', 'C'})              # unset: as before
         assert abs(sf(2, 2, 0.5) - 0.25) < 1e-9 and sf(0, 5, 0.1) == 1.0 and sf(900, 5000, 0.002) < 1e-9 and sf(2, 5000, 0.002) > 0.99
         bt = base_test({'A': 3, 'B': 1, 'F': 2}, {'A': 3, 'B': 1, 'F': 2, 'G': 9}, {'C': 60, 'D': 5, 'F': 400, 'G': 300}, 'ABCDEFG')
         # G: 300 reads lack it but 9 fit it together with another copy -> identical, never not_carried (the CT47A2-6 case)

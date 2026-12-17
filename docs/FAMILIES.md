@@ -1533,6 +1533,15 @@ as a container (trivial: 93.5%, 89.6%); own duplicon units from self-alignment (
 - Track note: DupMasker in CHM13 v1.1 coordinates (Zenodo 5501711), usable on v2.0 for chr1 - 22 and X; now at
   `r2140_nesting_on_stage/track/`.
 
+**SD fit of the RNA families (2026-12-16, pre-registered, five samples, three species; register 2456-2460).** With no SD input to
+the family step, 61-87 % of family members lie in a SEDEF SD, against at most 30 % for randomly shifted SDs and
+4-6 % for other loci of matched expression (11-20x). In the typical family every pair is the two sides of one SD
+row, but pooled over pairs this fell below the 0.80 bar on WTC11 (0.63) and A119b (0.69): a few large families are
+not SDs (dispersed many-copy families; the chr13 HSat1A satellite array). RNA finds 41-66 % of expressed SD loci.
+Tie groups (loci joined by exactly tied reads) lie in SDs for 0.74-0.97, mostly at >= 99 % identity: they mark
+recent duplications, but their size follows expression, not copy number. Read-supported non-reference sequences
+are no more SD-prone than other tied loci.
+
 ---
 
 <!-- chapter 5: formerly docs/UNSPLICED_MEMBERS_2026-11-30.md -->

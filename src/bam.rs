@@ -442,6 +442,11 @@ pub fn record_ms<R: noodles_sam::alignment::Record + ?Sized>(record: &R) -> Opti
     aux_first(record, MS_TAG, value_as_i32).ok().flatten()
 }
 
+/// `NM:i` edit distance. `None` if absent, non-integer, or behind a malformed field.
+pub fn record_nm<R: noodles_sam::alignment::Record + ?Sized>(record: &R) -> Option<i32> {
+    aux_first(record, Tag::EDIT_DISTANCE, value_as_i32).ok().flatten()
+}
+
 /// `de:f` divergence (the conflict-criterion signal). `None` if absent, non-float, or behind a malformed field.
 pub fn record_de<R: noodles_sam::alignment::Record + ?Sized>(record: &R) -> Option<f32> {
     aux_first(record, DE_TAG, value_as_f32).ok().flatten()
