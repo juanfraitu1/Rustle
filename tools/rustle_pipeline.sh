@@ -178,6 +178,13 @@
 #             differential test calls at most 26 per 100,000 tests. Two individuals of two tissues stay confounded.
 #   bridge    OPT-IN, named only (registers 2295-2297): PREFIX.bridge.copies.tsv = the gene-family table plus loci without a protein of their
 #             own (pseudogenes), each in the family of the best protein aligned to its transcripts (miniprot); needs `proteins`; no other product changes
+#   famgtf    OPT-IN, named only (workspace r_annotfam_2026-12-16; no register row yet): PREFIX.relations.gtf, the assembly with each
+#             family locus's transcripts carrying family_id, family_size, member_kind, parent_locus (unspliced members) and
+#             retrocopies (their parent); RUSTLE_FAMGTF_MEMBERS_ONLY=1 writes the family loci alone (the small file). With
+#             RUSTLE_PROTEIN_MEMBERS=PROTEINS.faa (names = gene_id or transcript_id of PREFIX.gtf) the unspliced loci that joined
+#             nothing are first searched with those proteins (miniprot -S, reversed-protein floor) -> PREFIX.fam.protein_members.tsv,
+#             and enter the GTF as member_kind protein_member. TRUSTED proteins only (an annotation's): with open frames of the assembly
+#             0.21 of the joins are supported (docs/FAMILIES.md). (RUSTLE_PROTEIN_MEMBERS_ARGS = more arguments for tools/protein_members.py). Needs PREFIX.gtf, PREFIX.fam.mingled.tsv (families). No other product changes.
 #   pseudogenes  OPT-IN, named only (registers 2418 / 2419): processed pseudogenes of the assembled genes, with reads or without.
 #             The joined exons of each spliced locus's five most-read transcripts are aligned to the genome unspliced; a place
 #             crosses >= 2 exon junctions cleanly at identity >= 0.80 (tools/pseudogene_places.py) -> PREFIX.pseudogene_places.tsv
@@ -2904,6 +2911,24 @@ stage_pseudogenes() {
   say "pseudogenes: $(tail -1 "$OUT.pseudogene_places.log" | sed 's/^pseudogene_places: //; s/ -> .*//') -> $OUT.pseudogene_places.tsv, $OUT.pseudogene_places.gtf"
   [ ${#pgr[@]} = 0 ] || say "pseudogenes: $(grep '^pseudogene_places: read places' "$OUT.pseudogene_places.log" | sed 's/^pseudogene_places: //; s/ -> .*//') -> $OUT.pseudogene_places.reads.tsv"
 }
+# famgtf: OPT-IN, named only (never part of `all`). Two NEW files; no other product changes.
+stage_famgtf() {
+  local py=${RUSTLE_PYTHON:-python3} extra=()
+  [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.mingled.tsv" ] || { echo "[rustle_pipeline] famgtf needs $OUT.gtf and $OUT.fam.mingled.tsv (run assemble and families first)" >&2; exit 2; }
+  case "${RUSTLE_FAMGTF_MEMBERS_ONLY:-0}" in 0) ;; 1) extra+=(--members-only);; *) echo "[rustle_pipeline] RUSTLE_FAMGTF_MEMBERS_ONLY must be 0 or 1, not '$RUSTLE_FAMGTF_MEMBERS_ONLY'" >&2; exit 2;; esac
+  rm -f "$OUT.fam.protein_members.tsv"
+  if [ -n "${RUSTLE_PROTEIN_MEMBERS:-}" ]; then
+    [ -s "$RUSTLE_PROTEIN_MEMBERS" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] famgtf: RUSTLE_PROTEIN_MEMBERS=$RUSTLE_PROTEIN_MEMBERS needs that protein FASTA and --fasta" >&2; exit 2; }
+    local t; for t in miniprot samtools; do command -v "$t" >/dev/null || { echo "[rustle_pipeline] famgtf with RUSTLE_PROTEIN_MEMBERS needs $t on PATH" >&2; exit 2; }; done
+    "$py" "$RP_DRIVER_DIR/protein_members.py" "$OUT" "$FASTA" "$RUSTLE_PROTEIN_MEMBERS" --threads "${THREADS:-4}" ${RUSTLE_PROTEIN_MEMBERS_ARGS:-} > "$OUT.fam.protein_members.log" 2>&1 \
+      || { rm -f "$OUT.fam.protein_members.tsv.tmp"; echo "[rustle_pipeline] famgtf: the protein members failed (see $OUT.fam.protein_members.log); no other product is affected" >&2; exit 1; }
+    say "famgtf: $(tail -1 "$OUT.fam.protein_members.log" | sed 's/^protein_members: //; s/ -> .*//') -> $OUT.fam.protein_members.tsv"
+    extra+=(--joins "$OUT.fam.protein_members.tsv")
+  fi
+  "$py" "$RP_DRIVER_DIR/family_relations_gtf.py" "$OUT" ${extra[@]+"${extra[@]}"} > "$OUT.relations.log" 2>&1 \
+    || { rm -f "$OUT.relations.gtf.tmp"; echo "[rustle_pipeline] famgtf failed (see $OUT.relations.log); no other product is affected" >&2; exit 1; }
+  say "famgtf: $(tail -1 "$OUT.relations.log" | sed 's/^family_relations_gtf: //; s/ -> .*//') -> $OUT.relations.gtf"
+}
 # bridge: OPT-IN, named only (registers 2295-2297, never part of `all`). Loci with no protein of their own and no stage family join the
 # gene family of the best protein that aligns to their transcripts (miniprot -S; floor = the best reversed protein). A NEW table; no other product changes.
 stage_bridge() {
@@ -3724,7 +3749,7 @@ case "$STAGE" in
       if [ "${RP_ONELOCI_SIDE:-0}" = 1 ] && [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" = 0 ] && [ "${RUSTLE_ENDS_PARALLEL:-1}" != 0 ] && [ -s "$OUT.gtf" ] && ln -f "$OUT.gtf" "$OUT.gtf.pre" 2>/dev/null; then
         ( stage_ends ) & RP_ENDS_PID=$!; stage_oneloci; [ -z "$RP_ENDS_PID" ] || wait "$RP_ENDS_PID"; rm -f "$OUT.gtf.pre"
       else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
-  assign) stage_assign;; copies) stage_copies;; copies_bench) stage_copies_bench;; members) stage_members;; proteins) stage_proteins;; bridge) stage_bridge;; pseudogenes) stage_pseudogenes;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
+  assign) stage_assign;; copies) stage_copies;; copies_bench) stage_copies_bench;; members) stage_members;; proteins) stage_proteins;; bridge) stage_bridge;; famgtf) stage_famgtf;; pseudogenes) stage_pseudogenes;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;
   # --legacy-catalog: `assign` reads the legacy catalog, so `all` builds it; --candidates: `all` runs the (opt-in) candidates stage
