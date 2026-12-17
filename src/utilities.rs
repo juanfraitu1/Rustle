@@ -217,7 +217,7 @@ enum Cmd {
     /// whole CHM13 0.654 / 0.962, whole gorilla 0.674 / 0.959. Scan v5 (SDSCAN5): chr1/9/15/16 0.812 / 0.978; whole
     /// CHM13 0.699 / 0.961 in 72 min and 31.5 GB (v4 17 min), whole gorilla 0.746 / 0.925 in 63 min, 8 threads,
     /// --pairs-only; `--max-postings 200` gives v4's seeding and speed. Scan v5.2: chr1/9/15/16 0.833 / 0.970; whole
-    /// CHM13 0.748 / 0.934 in 56 min and 58 GB (upper reach 15 kb; 0.733 / 0.938 in 47 min without); whole gorilla 0.825 / 0.886 in 55 min. Decompose (duplicons, still unvalidated) adds
+    /// CHM13 BED 0.880 / 0.908 in about 60 min and 60 GB with the masked pass (0.743 / 0.928 without it); whole gorilla 0.813 / 0.883. Decompose (duplicons, still unvalidated) adds
     /// ~1.4x the refine time.
     SdScan {
         /// Genome FASTA (plain, gzip or bgzip); sequences are named by the first word of their header.

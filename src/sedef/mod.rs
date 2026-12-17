@@ -64,6 +64,10 @@
 //!   58 / 61 / 15; all within bar); whole CHM13 0.7326 / 0.9383 in 6,691 s, 54.6 GB (recall and time bars missed); with the 15 kb upper reach (default,
 //!   Amendment 5) 0.7482 / 0.9341 in 3,384 s, 58 GB, families lost 15 / 55 / 53 / 12;
 //!   refining the largest blocks first: 2,789 s, 56.4 GB, outputs identical (Amendment 4; bar 2,016 s).
+//!   Pair round (Amendments 6-7): pieces on one diagonal merged, tandem blocks keep 128 pairs (held-out r2316 pairs
+//!   together 0.984 -> 0.990). Masked pass (Amendment 8, default; `refine::unproject_row`): BISER's masked-space search
+//!   adds SDs through nearly fully masked sequence (satellites; recall 0.09 on such SEDEF rows before): whole CHM13 BED
+//!   0.880 / 0.908, about 60 min, 60 GB; r2316 0.9905, families lost 12 / 43 / 9 (r2008 / r2316 / r2357).
 
 pub mod anchors;
 pub mod chain;

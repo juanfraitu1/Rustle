@@ -820,7 +820,7 @@ stage_sd() {
   printf '%s\n' "$dir/genome" > "$OUT.sd.prefix"
   # genome.sd.bed is in SEDEF's final.bed format and parses wherever a SEDEF BED is read (RUSTLE_SEDEF_BED). Scan v5.2's
   # loses about as many families as SEDEF's >= 90% rows in damping (CHM13 runs: 15 / 61 / 56 / 12 vs 20 / 58 / 61 / 15;
-  # on the large runs it still splits ~3x the SEDEF pairs those rows split) but scans whole CHM13 in 56 min on 8 threads (SDSCAN5 Amendments 3-5, ws/sdscan_2026-12-15); not a default
+  # on the large runs it still splits ~3x the SEDEF pairs those rows split) but scans whole CHM13 in about 60 min on 8 threads with recall 0.88 / precision 0.91 against SEDEF (SDSCAN5 Amendments 3-8, ws/sdscan_2026-12-15); not a default
   echo "[rustle_pipeline] $(date +%H:%M:%S) sd: $(awk -F'\t' '!/^#/ && $11=="ok"' "$dir/genome.sd.pairs.tsv" | wc -l) SD pairs (ok), $(awk '!/^#/' "$dir/genome.sd.families.tsv" | wc -l) duplication families; --sd-cache $dir/genome ($OUT.sd.prefix)" >&2
 }
 case "$STAGE" in
