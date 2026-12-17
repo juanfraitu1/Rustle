@@ -583,6 +583,9 @@
 #     between loci no SEDEF pair links are down-weighted before MCL (row 1580: HG002 held-out +0.160 precision at equal
 #     recall; A119b .802/.740 -> .925/.718). Set it whenever the genome has a SEDEF build (human CHM13, gorilla; paths in
 #     docs/DATA.md); RUSTLE_SD_DAMP=1 keeps the BED but turns damping off. Unset with no FASTA.sedef.bed sidecar, or set empty = off, the earlier products.
+#     RUSTLE_SEDEF_BED=sdscan (OPT-IN, user 2026-12-16): the genome's own sd-scan BED in place of SEDEF's (stage `sd` runs first,
+#     cached; PREFIX.sd.prefix -> PREFIX.sd.bed), for families, sdcore and relatives; for genomes with no SEDEF build.
+#     sd-scan v6 vs SEDEF: recall 0.88 / precision 0.91 on CHM13, damping within the held-out bars (SDSCAN5 Amendment 8).
 # `families` is the DE NOVO mode (loci from the assembled GTF). The GUIDED mode (loci = the annotation's gene and
 # pseudogene bodies, PREREG_heldout_families_2026-09-20 §2) is not a driver stage: figures/_families_recovery.py
 # (guided_families) runs its recipe step by step. Every product carries the PREFIX.
@@ -822,6 +825,14 @@ stage_sd() {
   # loses about as many families as SEDEF's >= 90% rows in damping (CHM13 runs: 15 / 61 / 56 / 12 vs 20 / 58 / 61 / 15;
   # on the large runs it still splits ~3x the SEDEF pairs those rows split) but scans whole CHM13 in about 60 min on 8 threads with recall 0.88 / precision 0.91 against SEDEF (SDSCAN5 Amendments 3-8, ws/sdscan_2026-12-15); not a default
   echo "[rustle_pipeline] $(date +%H:%M:%S) sd: $(awk -F'\t' '!/^#/ && $11=="ok"' "$dir/genome.sd.pairs.tsv" | wc -l) SD pairs (ok), $(awk '!/^#/' "$dir/genome.sd.families.tsv" | wc -l) duplication families; --sd-cache $dir/genome ($OUT.sd.prefix)" >&2
+}
+# RUSTLE_SEDEF_BED=sdscan -> the cached sd-scan BED of this genome (scanned once if missing)
+sdscan_bed() {
+  [ "${RUSTLE_SEDEF_BED:-}" = sdscan ] || return 0
+  stage_sd
+  RUSTLE_SEDEF_BED=$(cat "$OUT.sd.prefix").sd.bed
+  [ -s "$RUSTLE_SEDEF_BED" ] || { echo "[rustle_pipeline] RUSTLE_SEDEF_BED=sdscan: $RUSTLE_SEDEF_BED missing; rerun stage sd with --no-cache" >&2; exit 1; }
+  say "SD BED from sd-scan: $RUSTLE_SEDEF_BED"
 }
 case "$STAGE" in
   sd) stage_sd; exit 0;;
@@ -2146,6 +2157,7 @@ stage_earlyends() {
 }
 # relatives: OPT-IN, named only (register 1676 / 1737, never part of `all`). Reads the families stage output; changes none of it.
 stage_relatives() {
+  sdscan_bed
   local f s="$RP_DRIVER_DIR/relative_link_rule.py" bed=${RUSTLE_SEDEF_BED:-$FASTA.sedef.bed}
   for f in loci.gff3 loci.gated.paf copies.tsv; do
     [ -s "$OUT.fam.$f" ] || { echo "[rustle_pipeline] relatives needs $OUT.fam.$f (run families first)" >&2; exit 2; }
@@ -2158,6 +2170,7 @@ stage_relatives() {
 # sdcore: register 1755 / 1756; `families` runs it last when a SEDEF BED is set (default since 2026-11-15, user; RUSTLE_SDCORE=0 = off).
 # Reads PREFIX.fam.copies.tsv; changes nothing.
 stage_sdcore() {
+  sdscan_bed
   local bed=${RUSTLE_SEDEF_BED:-$FASTA.sedef.bed}
   [ -s "$OUT.fam.copies.tsv" ] || { echo "[rustle_pipeline] sdcore needs $OUT.fam.copies.tsv (run families first)" >&2; exit 2; }
   [ -s "$bed" ] || { echo "[rustle_pipeline] sdcore needs a SEDEF BED of this genome (RUSTLE_SEDEF_BED or $FASTA.sedef.bed)" >&2; exit 2; }
@@ -2303,6 +2316,7 @@ stage_guided() {
 # docs/archive/2026-09/PREREG_families_copy_table_2026-09-25.md); the copy table is a new product. A binary older than the copy table
 # (its --help does not name <out>.copies.tsv) still writes the families, with a warning and no copy table.
 stage_families() {
+  sdscan_bed
   fam_gtf_guard families
   famreps_py_guard
   # RUSTLE_FAMILIES_EXCLUDE_BED=BED (OPT-IN, register 1749; unset = the same command as before): loci whose exon bases lie mostly
