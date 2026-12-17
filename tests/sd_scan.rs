@@ -1,5 +1,6 @@
 //! `utilities sd-scan` (src/sedef/scan.rs) from the command line: the toy genome's tables, `--version-key`, and the
 //! arguments a scan needs (plan docs/superpowers/plans/2026-10-13-families-layers-phase-1-2.md, Task 4).
+mod common;
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -7,7 +8,7 @@ use std::process::Command;
 const BIN: &str = env!("CARGO_BIN_EXE_utilities");
 
 fn scratch(name: &str) -> PathBuf {
-    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("sd_scan").join(name);
+    let d = common::scratch().join("sd_scan").join(name);
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

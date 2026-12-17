@@ -262,13 +262,13 @@ def by_rust(exe, d, flags):                                      # g2g + g2s by 
 def retro_links(loci, parent, members):
     """PAF lines for seqwish: each unspliced member against the JOINED EXONS of the parent transcript it spans most junctions of
     (minimap2 asm20), written exon by exon in the parent locus's coordinates, so the member's path follows the parent's junctions."""
-    import subprocess, tempfile
+    import tempfile, gene_graph   # on sys.path once stage() has set it
     seq, T = loci[parent]; lines = []; T = {t: ex for t, ex in T.items() if len(ex) > 1}
     if not T or not members: return ''
     with tempfile.TemporaryDirectory() as d:
         open(d + '/t.fa', 'w').writelines(f'>{t}\n' + ''.join(seq[a:b] for a, b in ex) + '\n' for t, ex in T.items())
         open(d + '/q.fa', 'w').writelines(f'>{m}\n{loci[m][0]}\n' for m in members)
-        paf = subprocess.run(['minimap2', '-c', '-x', 'asm20', '-N', '50', d + '/t.fa', d + '/q.fa'], capture_output=True, text=True, check=True).stdout
+        paf = gene_graph.sh(['minimap2', '-c', '-x', 'asm20', '-N', '50', d + '/t.fa', d + '/q.fa'])   # a failure = SystemExit = the family's `failed:` row
     best = {}
     for l in paf.splitlines():
         f = l.split('\t'); ts, te = int(f[7]), int(f[8]); x, J = 0, []
@@ -330,6 +330,8 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
     R, name_of = collections.defaultdict(list), {}
     if retro:
         for r in csv.DictReader(open(fam + '.copies.tsv'), delimiter='\t'): name_of[r['gene_id']] = (r['family_id'], f"{r['family_id']}.{r['copy_idx']}")
+        for g in sorted(name_of):   # a locus split into GENE.pK pieces keeps no row of its own: its first piece names its family
+            name_of.setdefault(re.sub(r'\.p\d+$', '', g), name_of[g])
         span = {}
         for l in open(gtf):
             c = l.split('\t')
@@ -356,7 +358,9 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
             if R.get(f):
                 kids = collections.defaultdict(list)
                 for un, pn in R[f]: kids[pn].append(un)
-                gene_graph.build(d, loci, ''.join(retro_links(loci, pn, v) for pn, v in sorted(kids.items())), {frozenset(x) for x in R[f]})
+                links = ''.join(retro_links(loci, pn, v) for pn, v in sorted(kids.items()))
+                # only pairs whose links were written lose their DNA alignment (a member minimap2 cannot place keeps it)
+                gene_graph.build(d, loci, links, {frozenset(l.split('\t')[i] for i in (0, 5)) for l in links.splitlines()})
                 write(os.path.join(d, 'retro.tsv'), 'member\tparent\tjunctions_followed\tjunctions_of_that_transcript\tbest_transcripts\tn_best', [x for pn, v in sorted(kids.items()) for x in retro_followed(d, pn, v)])
             else: gene_graph.build(d, loci)
         except SystemExit as x: rows.append((f, len(loci), f'failed: {str(x)[:80]}')); continue

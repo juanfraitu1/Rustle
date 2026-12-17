@@ -235,28 +235,10 @@ enum Cmd {
         /// Stop after refine: write the candidates, blocks, pairs, anchors and params tables only (for scoring pairs).
         #[arg(long)]
         pairs_only: bool,
-        /// BISER's mode instead of SEDEF's: search the genome without its soft-masked bases (no unmasked-seed rule, no
-        /// unmasked-base filter).
-        #[arg(long)]
-        masked_space: bool,
-        /// Scan v3's joins in refine (the shorter gap at most 400 bp; v4: SEDEF's, any gap under 10 kb, aligned) and its
-        /// unmasked filter within one block (v4: over a duplication's pieces anywhere in the genome). Not byte-identical
-        /// to v3: a long gap between anchors is aligned, not counted as mismatches.
-        #[arg(long)]
-        v3_refine: bool,
         /// Seed: a sketch hash in more windows than this pairs nothing (default 1000, scan v5; v4: 200, which left
         /// duplications with more than ~100 near-identical copies unseeded). Changes the version key.
         #[arg(long)]
         max_postings: Option<usize>,
-        /// Seed: a hash past --max-postings still pairs its unmasked occurrences when they are at most this many
-        #[arg(long)]
-        max_postings_upper: Option<usize>,
-        /// Chain (dev): windows a chain may skip (default 2).
-        #[arg(long)]
-        chain_gap: Option<u32>,
-        /// Chain (dev): keep blocks with no unmasked seed (SEDEF's rule off).
-        #[arg(long)]
-        no_block_upper_seed: bool,
         /// Chain: keep a block with no unmasked seed when one with is within this many bp on both copies (default 15000; 0 = SEDEF's rule).
         #[arg(long)]
         upper_reach: Option<u64>,
@@ -444,7 +426,15 @@ enum Cmd {
         only: Option<String>,
     },
     /// One-read chains with junction support and a clean reading frame (register 1766). The port of `tools/oneread.py`.
-    OneReadAdmit { default: String, floor1: String, bam: String, fasta: String, out: String },
+    OneReadAdmit {
+        default: String,
+        floor1: String,
+        bam: String,
+        fasta: String,
+        out: String,
+        #[arg(default_value_t = 16)]
+        threads: usize,
+    },
     /// Every one-read chain the default lacks, ranked (register 1806). The port of `tools/oneread_tier.py apply`.
     OneReadRank {
         model: String,
@@ -498,7 +488,7 @@ fn main() -> Result<()> {
         Cmd::OrientReads => orient_reads::run(),
         Cmd::OneReadClean { base, f1, bam, fasta, out, threads, min_introns, table } => one_read::clean(&base, &f1, &bam, &fasta, &out, threads, &min_introns, table.as_deref()),
         Cmd::OneReadLoci { base, cand, bam, table, out, threads, only } => one_read::loci(&base, &cand, &bam, &table, &out, threads, only.as_deref().unwrap_or("")),
-        Cmd::OneReadAdmit { default, floor1, bam, fasta, out } => one_read::admit(&default, &floor1, &bam, &fasta, &out),
+        Cmd::OneReadAdmit { default, floor1, bam, fasta, out, threads } => one_read::admit(&default, &floor1, &bam, &fasta, &out, threads),
         Cmd::OneReadRank { model, default, floor1, bam, fasta, out, threads } => one_read::rank(&model, &default, &floor1, &bam, &fasta, &out, threads),
         Cmd::RankedList { final_gtf, ranked, out, tail_tables, tail } => one_read::ranked_list(&final_gtf, &ranked, &out, tail_tables.as_deref(), tail.as_deref()),
         Cmd::EndRescue { base, reasons, bam, final_gtf, out, threads, fasta } => final_rules::end_rescue(&base, &reasons, &bam, &final_gtf, &out, threads, fasta.as_deref()),
@@ -570,18 +560,11 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Cmd::SdScan { genome, out, threads, version_key, pairs_only, masked_space, v3_refine, max_postings, max_postings_upper, chain_gap, no_block_upper_seed, upper_reach, tandem_pairs, no_masked_pass } => {
+        Cmd::SdScan { genome, out, threads, version_key, pairs_only, max_postings, upper_reach, tandem_pairs, no_masked_pass } => {
             let mut p = rustle::sedef::scan::ScanParams::default();
             if let Some(m) = max_postings {
                 p.max_postings = m;
             }
-            if let Some(m) = max_postings_upper {
-                p.max_postings_upper = m;
-            }
-            if let Some(g) = chain_gap {
-                p.chain_gap = g;
-            }
-            p.block_upper_seed = !no_block_upper_seed;
             if let Some(r) = upper_reach {
                 p.upper_reach = r;
             }
@@ -589,12 +572,6 @@ fn main() -> Result<()> {
                 p.tandem_pairs = t;
             }
             p.masked_pass = !no_masked_pass;
-            if v3_refine {
-                (p.long_joins, p.genome_groups, p.merge_rows, p.block_pad) = (false, false, false, 0);
-            }
-            if masked_space {
-                (p.masked_space, p.seed_uppercase, p.min_uppercase) = (true, false, 0);
-            }
             if version_key {
                 println!("{}", p.version_key());
                 return Ok(());
@@ -1968,15 +1945,21 @@ mod seed_pool {
         let two = mode == "two";
         // read -> (best AS, best ms when the read has a second place within `gap` of it, no other alignment within 10 ms)
         let mut best: Best = HashMap::new();
-        let text = std::fs::read_to_string(tab).with_context(|| format!("read {tab}"))?;
-        for l in text.lines() {
+        // streamed (a human table is 4 GB); strict without --repick reads only the tied reads' entry, so only those are kept
+        let keep_all = re_pick || two;
+        for l in std::io::BufRead::lines(std::io::BufReader::new(std::fs::File::open(tab).with_context(|| format!("read {tab}"))?)) {
+            let l = l.with_context(|| format!("read {tab}"))?;
             if l.starts_with('#') {
-                same_bam(l, tab, bam)?;
+                same_bam(&l, tab, bam)?;
                 continue;
             }
             let f: Vec<&str> = l.splitn(10, '\t').collect();
             ensure!(f.len() > 7, "{tab}: short line {l}");
-            best.insert(f[0].as_bytes().to_vec(), (int(f[1])?, tie_ms(&f, gap)?, f[3] == "1" || int(f[7])? < int(f[6])? - 10));
+            let tie = tie_ms(&f, gap)?;
+            if !keep_all && tie.is_none() {
+                continue;
+            }
+            best.insert(f[0].as_bytes().to_vec(), (int(f[1])?, tie, f[3] == "1" || int(f[7])? < int(f[6])? - 10));
         }
         let (header, mut moves) = (rustle::bam::open_bam(bam, 1)?.read_header()?, IndexMap::new());
         let names: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
@@ -3152,7 +3135,7 @@ mod one_read {
             tot >= 2 && agree as f64 / tot as f64 > MIN_SHARE
         })
     }
-    pub fn admit(default: &str, floor1: &str, bam: &str, fasta: &str, out: &str) -> Result<()> {
+    pub fn admit(default: &str, floor1: &str, bam: &str, fasta: &str, out: &str, threads: usize) -> Result<()> {
         let (dt, ft) = (read(default)?, read(floor1)?);
         let have: HashSet<(&str, Chain)> = models(&dt)?.values().filter(|x| x.ex.len() > 1).map(|x| (x.chrom, chain(&x.ex))).collect();
         let f1m = models(&ft)?;
@@ -3168,7 +3151,7 @@ mod one_read {
             want.entry(c).or_default().extend(ch);
         }
         let contigs: Vec<String> = bam_contigs(bam)?.into_iter().filter(|c| want.contains_key(c.as_str())).collect();
-        let scans: Result<Vec<_>> = pool(16)?.install(|| contigs.par_iter().map(|c| prim_scan(bam, c, &want[c.as_str()], None)).collect());
+        let scans: Result<Vec<_>> = pool(threads.max(1))?.install(|| contigs.par_iter().map(|c| prim_scan(bam, c, &want[c.as_str()], None)).collect());
         let scans: HashMap<&str, _> = contigs.iter().map(String::as_str).zip(scans?).collect();
         let has: HashMap<&str, _> = scans.iter().map(|(c, s)| (*c, by_intron(&s.0))).collect();
         let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
@@ -4799,7 +4782,7 @@ mod parcn {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let dir = std::env::temp_dir();
             let tag = std::process::id();

@@ -69,8 +69,7 @@ const FAI: &str = "chr1\t248387328\t7\t80\t81\nchr16\t96330374\t252000000\t80\t8
 /// The scratch directory of a case (the helper empties it first).
 fn case_dir(tag: &str) -> PathBuf {
     // the driver records resolved paths (readlink -f), so resolve a symlinked target directory here too
-    let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    std::fs::canonicalize(&tmp).unwrap_or(tmp).join("pipeline_seed_pool").join(tag)
+    common::scratch().join("pipeline_seed_pool").join(tag)   // resolved there
 }
 
 /// Run `assemble` with `flags`. `env` is added to an otherwise empty environment (PATH only), so an exported

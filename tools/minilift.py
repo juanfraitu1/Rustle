@@ -26,7 +26,7 @@ Not ported: --copies, polishing, CDS frame checks, -chroms / -unplaced, flanks.
 shortcut: the out-of-order neighbour test of Liftoff's overlap tie-break is skipped (identity, then length decide);
 upgrade if compare shows the two tools disagree mostly on overlapping genes.
 """
-import bisect, collections, os, re, subprocess, sys, tempfile
+import bisect, collections, os, re, shutil, subprocess, sys, tempfile
 
 MISMATCH, GAP_OPEN, GAP_EXTEND, DIST, MAX_OVERLAP = 2, 2, 1, 2.0, 0.1
 MM2 = ['-c', '--eqx', '--end-bonus', '5', '-N', '50', '-p', '0.5']
@@ -250,8 +250,9 @@ def lift_leaves(g, path):
 
 # ---------- whole run ----------
 def run(cmd, **kw):
+    if kw.get('stderr') is subprocess.DEVNULL: kw['stderr'] = subprocess.PIPE   # kept for the failure message
     r = subprocess.run(cmd, **kw)
-    if r.returncode: sys.exit(f'minilift: failed: {" ".join(cmd)}')
+    if r.returncode: sys.exit(f'minilift: failed: {" ".join(cmd)}' + (''.join('\n' + l for l in r.stderr.decode(errors='replace').splitlines()[-5:]) if r.stderr else ''))
     return r
 
 
@@ -354,7 +355,8 @@ def lift(src_fa, gff, tgt_fa, out_gff, threads=4, min_cov=0.5, min_id=0.5, keep=
                 fh.write('\t'.join([p['chrom'], 'minilift_tm' if wga else 'minilift', x['type'], str(span[x['i']][0]), str(span[x['i']][1]), '.',
                                     p['strand'], x['phase'], a]) + '\n')
     with open(out_gff + '.unmapped.txt', 'w') as fh: fh.write(''.join(u + '\n' for u in unmapped))
-    print(f'minilift: {len(res)} of {len(genes)} genes lifted, {len(unmapped)} unmapped; intermediates in {d}', file=sys.stderr)
+    if keep is None: shutil.rmtree(d, ignore_errors=True)   # gene spans + PAF of the whole annotation: not left in $TMPDIR
+    print(f'minilift: {len(res)} of {len(genes)} genes lifted, {len(unmapped)} unmapped' + (f'; intermediates in {d}' if keep else ''), file=sys.stderr)
     return res
 
 
@@ -439,6 +441,7 @@ def selftest():
     want_rc = sorted((T + 1 - e, T + 1 - s, '-') for s, e in want)
     assert exons(f'{d}/tm.gff3') == want_rc, ('transmap, reverse', exons(f'{d}/tm.gff3'), want_rc)
     assert exons(f'{d}/out.gff3') == want_rc, ('lift, reverse', exons(f'{d}/out.gff3'), want_rc)
+    shutil.rmtree(d, ignore_errors=True)
     print('minilift selftest: OK (lift and transmap)', got)
 
 

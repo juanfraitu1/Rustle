@@ -8414,11 +8414,7 @@ fn main() -> Result<()> {
                     *whi,
                     rustle::denovo_assemble::gtf_secondary_enabled(),
                     !args.keep_coordinate_duplicates,
-                    if args.keep_coordinate_duplicates {
-                        &fetched
-                    } else {
-                        &[]
-                    },
+                    &fetched, // a record an earlier window of this region offered is not pooled again (pool_windows does the same)
                     &mut acc,
                 )
                 .with_context(|| format!("streaming {wchrom}:{wlo}-{whi}"))?;

@@ -83,10 +83,6 @@ name = "gw_family_catalog"
 path = "src/gw_family_catalog.rs"
 
 [[bin]]
-name = "readthrough_filter"
-path = "src/readthrough_filter.rs"
-
-[[bin]]
 name = "family_score"
 path = "src/family_score.rs"
 
@@ -114,18 +110,6 @@ path = "src/utilities.rs"
 name = "family_gfa"
 path = "src/family_gfa.rs"
 
-
-[[bin]]
-name = "semisec"
-path = "src/semisec.rs"
-
-[[bin]]
-name = "semifam"
-path = "src/semifam.rs"
-
-[[bin]]
-name = "slimbam"
-path = "src/slimbam.rs"
 
 [[bin]] # Rust versions of tools/gtf_names.py and tools/merged_counts.py (register 2359)
 name = "annot_utils"

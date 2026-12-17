@@ -24,9 +24,11 @@ trap 'rm -rf "$WORK"' EXIT
 git clone -q https://github.com/lh3/minimap2 "$WORK/minimap2"
 git -C "$WORK/minimap2" checkout -q "$COMMIT"
 git -C "$WORK/minimap2" apply "$HERE/gate.patch"
-make -C "$WORK/minimap2" -j"${JOBS:-4}" minimap2 > "$WORK/build.log" 2>&1 || { tail -20 "$WORK/build.log" >&2; exit 1; }
+# minimap2's Makefile sets INCLUDES / LIBS itself and its link line has no LDFLAGS: a pixi / conda zlib is named here
+ZF=(); [ -z "${CONDA_PREFIX:-}" ] || ZF=(INCLUDES="-I$CONDA_PREFIX/include" LIBS="-L$CONDA_PREFIX/lib -Wl,-rpath,$CONDA_PREFIX/lib -lm -lz -lpthread")
+make -C "$WORK/minimap2" -j"${JOBS:-4}" "${ZF[@]}" minimap2 > "$WORK/build.log" 2>&1 || { tail -20 "$WORK/build.log" >&2; exit 1; }
 if grep -qw avx2 /proc/cpuinfo 2>/dev/null; then   # the AVX2 DP kernel must return exactly what the SSE4.1 kernel returns
-	make -C "$WORK/minimap2" ksw2_avx2_test >> "$WORK/build.log" 2>&1 || { tail -20 "$WORK/build.log" >&2; exit 1; }
+	make -C "$WORK/minimap2" "${ZF[@]}" ksw2_avx2_test >> "$WORK/build.log" 2>&1 || { tail -20 "$WORK/build.log" >&2; exit 1; }
 	"$WORK/minimap2/ksw2_avx2_test" 20000 11 || { echo "AVX2 DP kernel differs from the SSE4.1 kernel; not installed" >&2; exit 1; }
 fi
 mkdir -p "$BIN"

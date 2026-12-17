@@ -63,7 +63,7 @@ fn dispatch(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool) -> (
 
 /// `dispatch` with extra environment variables; also returns the driver's stderr.
 fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, env: &[(&str, &str)]) -> (Vec<String>, i32, String) {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch");
+    let dir = common::scratch().join("pipeline_driver_dispatch");
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let log = dir.join(format!("{tag}.log"));
     let _ = std::fs::remove_file(&log);
@@ -133,10 +133,14 @@ fn all_refuses_at_the_start_when_a_skip_list_needs_a_python_that_is_not_there() 
     let none = [("RUSTLE_PYTHON", "no-such-python-xyz")];
     let (ran, code, _) = dispatch_env("py_unneeded", "all", false, false, &[none[0], ("RUSTLE_FAMREPS", "0")]);
     assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "no skip list, no famreps: python is not needed");
-    // row 1662: families' extra representatives (default) are built by Python helpers
-    let (ran, code, err) = dispatch_env("py_famreps", "all", false, false, &none);
-    assert!(code == 2 && ran.is_empty() && err.contains("RUSTLE_FAMREPS"), "{code} {ran:?} {err}");
-    for var in ["RUSTLE_EXCLUDE_BED", "RUSTLE_EXCLUDE_SOFTMASK", "RUSTLE_EXCLUDE_FASTA", "RUSTLE_ANNOTATED_ONLY"] {
+    // audit 2026-12-17: famreps and the BED / annotated-only skip lists are annot_utils now: no python needed for them
+    let (ran, code, _) = dispatch_env("py_famreps", "all", false, false, &none);
+    assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "famreps runs without python");
+    for var in ["RUSTLE_EXCLUDE_BED", "RUSTLE_ANNOTATED_ONLY"] {
+        let (ran, code, _) = dispatch_env(&format!("py_{var}"), "all", false, false, &[none[0], ("RUSTLE_FAMREPS", "0"), (var, "x.bed")]);
+        assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "{var} needs no python");
+    }
+    for var in ["RUSTLE_EXCLUDE_SOFTMASK", "RUSTLE_EXCLUDE_FASTA"] {
         let (ran, code, err) = dispatch_env(&format!("py_{var}"), "all", false, false, &[none[0], ("RUSTLE_FAMREPS", "0"), (var, "x.bed")]);
         assert_eq!(code, 2, "{var}: {err}");
         assert!(ran.is_empty(), "{var}: ran {ran:?}");
@@ -164,7 +168,7 @@ fn all_never_runs_the_legacy_assign_stage() {
 fn all_runs_the_flag_scan_once_in_the_background_after_assemble() {
     let (_, code) = dispatch("all_scan", "all", false, false);
     assert_eq!(code, 0);
-    let log = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("all_scan.log");
+    let log = common::scratch().join("pipeline_driver_dispatch").join("all_scan.log");
     let ran: Vec<String> = std::fs::read_to_string(log).unwrap().lines().map(String::from).collect();
     // round 55: the whole flag stage is that background job (`flag_bg` = scan, then align + verdict); no second scan or flag
     assert_eq!(ran.iter().filter(|l| *l == "flag_bg").count(), 1, "{ran:?}");
@@ -174,7 +178,7 @@ fn all_runs_the_flag_scan_once_in_the_background_after_assemble() {
     // with --candidates the verdict reads the candidates table: only the scan runs early, flag stays last
     let (ran, code) = dispatch("all_scan_cand", "all", false, true);
     assert_eq!((code, ran.last().map(String::as_str)), (0, Some("flag")), "{ran:?}");
-    let log = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("all_scan_cand.log");
+    let log = common::scratch().join("pipeline_driver_dispatch").join("all_scan_cand.log");
     let all = std::fs::read_to_string(log).unwrap();
     assert!(all.lines().any(|l| l == "flag_scan") && !all.lines().any(|l| l == "flag_bg"), "{all}");
 }
@@ -215,7 +219,7 @@ fn an_unknown_stage_is_refused_with_status_2_and_runs_nothing() {
 /// rewrote it) is redone. A settings change redoes everything.
 #[test]
 fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("resume");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("resume");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let out = dir.join("run");
@@ -287,7 +291,7 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
 /// rerun's own scan would race it). The stub scan sleeps, then logs `scan_end`: after the failed run it must never get there.
 #[test]
 fn a_failed_stage_stops_the_background_flag_scan() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch_bg_kill");
+    let dir = common::scratch().join("pipeline_driver_dispatch_bg_kill");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let log = dir.join("stages.log");
@@ -326,7 +330,7 @@ fn a_failed_stage_stops_the_background_flag_scan() {
 /// must still write a missing one, and writing it must not make the later stages rerun.
 #[test]
 fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("guided");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("guided");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, log, stub_driver, guide) = (dir.join("run"), dir.join("stages.log"), dir.join("driver.sh"), dir.join("guide.gtf"));
@@ -358,8 +362,12 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
         let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg").map(String::from).collect();
         (ran, o.status.code().unwrap_or(-1))
     };
-    let all: Vec<String> = ["assemble", "guided", "families", "copies", "oneread"].iter().map(|s| s.to_string()).collect();
+    // guided runs in the side job (after assemble, beside families): its place among the later stages is not fixed
+    let all: Vec<String> = ["assemble", "families", "copies", "oneread"].iter().map(|s| s.to_string()).collect();
     let (ran, code) = run(); let (main, side_ok) = split_side(&ran);
+    let gi = ran.iter().position(|l| l == "guided");
+    assert!(ran.iter().filter(|l| *l == "guided").count() == 1 && gi > ran.iter().position(|l| l == "assemble"), "guided once, after assemble: {ran:?}");
+    let main: Vec<String> = main.into_iter().filter(|l| l != "guided").collect();
     assert_eq!((main, code), (all, 0)); assert!(side_ok, "{ran:?}");
     assert_eq!(run(), (vec![], 0), "nothing changed: the guided assembly is not rewritten");
     std::fs::remove_file(format!("{}.guided.gtf", out.display())).unwrap();
@@ -413,7 +421,7 @@ fn assemble_sweeps_more_contigs_at_once_only_on_a_large_node() {
 #[test]
 fn all_lets_the_layered_assembly_finish_under_families() {
     let run = |tag: &str, low_mem: u8, fail: &str| -> (String, i32, PathBuf) {
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch_layers").join(tag);
+        let dir = common::scratch().join("pipeline_driver_dispatch_layers").join(tag);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create scratch dir");
         let (log, stub_driver, out) = (dir.join("stages.log"), dir.join("driver.sh"), dir.join("run"));
@@ -464,7 +472,7 @@ fn all_lets_the_layered_assembly_finish_under_families() {
 /// table and the best-AS table; it refuses before running anything when one of them is missing.
 #[test]
 fn siblings_needs_the_assembly_and_the_families_and_then_writes_the_sibling_gtf() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("siblings");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("siblings");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
@@ -494,7 +502,7 @@ fn siblings_needs_the_assembly_and_the_families_and_then_writes_the_sibling_gtf(
 /// and the realignment and writes PREFIX.flairlike.gtf.
 #[test]
 fn flairlike_needs_the_bam_and_genome_and_then_writes_the_flairlike_gtf() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("flairlike");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("flairlike");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
@@ -521,7 +529,7 @@ fn flairlike_needs_the_bam_and_genome_and_then_writes_the_flairlike_gtf() {
 /// Opt-in `altends` (2026-11-12): refuses without the assembly, then writes PREFIX.altends.gtf and leaves PREFIX.gtf alone.
 #[test]
 fn altends_needs_the_assembly_and_then_writes_the_altends_gtf() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("altends");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("altends");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, inp) = (dir.join("run"), dir.join("py.sh"), dir.join("in"));
@@ -549,7 +557,7 @@ fn altends_needs_the_assembly_and_then_writes_the_altends_gtf() {
 /// Opt-in `relatives` (register 1676 / 1737): refuses without the families output or without a SEDEF BED, then writes the table.
 #[test]
 fn relatives_needs_the_families_output_and_a_sedef_bed() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("relatives");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("relatives");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, fa) = (dir.join("run"), dir.join("py.sh"), dir.join("g.fa"));
@@ -582,7 +590,7 @@ fn relatives_needs_the_families_output_and_a_sedef_bed() {
 /// Opt-in `sdcore` (register 1756): refuses without the copies table or without a SEDEF BED, then writes the label table.
 #[test]
 fn sdcore_needs_the_copies_table_and_a_sedef_bed() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("sdcore");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("sdcore");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, bin, fa) = (dir.join("run"), dir.join("annot_utils"), dir.join("g.fa"));
@@ -615,7 +623,7 @@ fn sdcore_needs_the_copies_table_and_a_sedef_bed() {
 /// Opt-in `exonmap` (register 1595): refuses without the families output, then runs the table and the graph view.
 #[test]
 fn exonmap_needs_the_families_output_and_then_writes_table_and_graphs() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("exonmap");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("exonmap");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, bin) = (dir.join("run"), dir.join("annot_utils"));
@@ -644,7 +652,7 @@ fn exonmap_needs_the_families_output_and_then_writes_table_and_graphs() {
 /// Opt-in `repeatloci` (registers 1698 / 1702): refuses without the assembly, then writes PREFIX.repeat_loci.tsv only.
 #[test]
 fn repeatloci_needs_the_assembly_and_then_writes_the_table() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("repeatloci");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("repeatloci");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, inp) = (dir.join("run"), dir.join("py.sh"), dir.join("in"));
@@ -672,7 +680,7 @@ fn repeatloci_needs_the_assembly_and_then_writes_the_table() {
 /// Opt-in `trunc5` (register 1677): refuses without the assembly, then writes PREFIX.trunc5.gtf and leaves PREFIX.gtf alone.
 #[test]
 fn trunc5_needs_the_assembly_and_then_writes_the_trunc5_gtf() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("trunc5");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("trunc5");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, inp) = (dir.join("run"), dir.join("py.sh"), dir.join("in"));
@@ -700,7 +708,7 @@ fn trunc5_needs_the_assembly_and_then_writes_the_trunc5_gtf() {
 /// Opt-in `chainscore` (register 1761): refuses without the assembly, then writes PREFIX.chainscore.gtf and leaves PREFIX.gtf alone.
 #[test]
 fn chainscore_needs_the_assembly_and_then_writes_the_chainscore_gtf() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("chainscore");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("chainscore");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, bin, inp) = (dir.join("run"), dir.join("utilities"), dir.join("in"));
@@ -734,7 +742,7 @@ fn chainscore_needs_the_assembly_and_then_writes_the_chainscore_gtf() {
 /// driver itself and leaves PREFIX.gtf alone; the rewritten BAM is removed.
 #[test]
 fn shortexons_needs_the_reads_and_then_writes_the_shortexons_gtf() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("shortexons");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("shortexons");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, me, inp) = (dir.join("run"), dir.join("driver.sh"), dir.join("in"));
@@ -766,7 +774,7 @@ fn shortexons_needs_the_reads_and_then_writes_the_shortexons_gtf() {
 /// Opt-in `shiftdrop` (register 1727 / 1730 / 1732): refuses without the assembly, then writes PREFIX.shiftdrop.gtf and leaves PREFIX.gtf alone.
 #[test]
 fn shiftdrop_needs_the_assembly_and_then_writes_the_shiftdrop_gtf() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("shiftdrop");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("shiftdrop");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, inp) = (dir.join("run"), dir.join("py.sh"), dir.join("in"));
@@ -795,7 +803,7 @@ fn shiftdrop_needs_the_assembly_and_then_writes_the_shiftdrop_gtf() {
 /// off, and a failing filter leaves PREFIX.final.gtf as the layered run wrote it.
 #[test]
 fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("final_chainscore");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("final_chainscore");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, bin) = (dir.join("run"), dir.join("py.sh"), dir.join("utilities"));
@@ -840,7 +848,7 @@ fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing()
 /// the ratio band; plain `eqclasses` is called exactly as before.
 #[test]
 fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("famwise");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("famwise");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, inp) = (dir.join("run"), dir.join("py.sh"), dir.join("in"));
@@ -910,7 +918,7 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
 /// else by blastp. RUSTLE_PROTEINS_OPEN_ALL=0 and `--gff` keep the earlier forms.
 #[test]
 fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("proteins");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("proteins");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("bin")).expect("create scratch dir");
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
@@ -968,7 +976,7 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
 /// there is one, passes the family loci when the families ran, and refuses without the BAM.
 #[test]
 fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("haplotypes");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("haplotypes");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
@@ -1004,7 +1012,7 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
 /// the genome; off by default, refused with any other value or without the genome or the family loci.
 #[test]
 fn haplotypes_writes_homozygous_rows_only_when_asked() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("haplotypes_hom");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("haplotypes_hom");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
@@ -1041,7 +1049,7 @@ fn haplotypes_writes_homozygous_rows_only_when_asked() {
 /// the family loci of either left out; it refuses without the second sample or with an unknown mode.
 #[test]
 fn hapcompare_reads_both_samples_on_merged_models() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("hapcompare");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("hapcompare");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
@@ -1074,7 +1082,7 @@ fn hapcompare_reads_both_samples_on_merged_models() {
 /// Opt-in `graphcmp` (register 2249): refuses without the families output or an assembly, then runs the tool on the final assembly.
 #[test]
 fn graphcmp_needs_the_copies_table_and_an_assembly() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("graphcmp");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("graphcmp");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py) = (dir.join("run"), dir.join("py.sh"));
@@ -1105,7 +1113,7 @@ fn graphcmp_needs_the_copies_table_and_an_assembly() {
 /// Opt-in `bridge` (register 2297): refuses without the gene-family tables of `proteins`.
 #[test]
 fn bridge_needs_the_gene_family_tables() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("bridge");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("bridge");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let script = format!(
@@ -1121,7 +1129,7 @@ fn bridge_needs_the_gene_family_tables() {
 /// them writes the relation GTF (family loci only under RUSTLE_FAMGTF_MEMBERS_ONLY=1) without touching the assembly.
 #[test]
 fn famgtf_needs_the_family_tables_and_writes_only_the_relation_gtf() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("famgtf");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("famgtf");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let out = dir.join("run");
@@ -1152,7 +1160,7 @@ fn famgtf_needs_the_family_tables_and_writes_only_the_relation_gtf() {
 /// Opt-in `pseudogenes` (register 2419): refuses without the assembly.
 #[test]
 fn pseudogenes_needs_the_assembly() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("pseudogenes");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("pseudogenes");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let script = format!(
@@ -1167,7 +1175,7 @@ fn pseudogenes_needs_the_assembly() {
 /// Opt-in read places of `pseudogenes` (register 2430): the switch needs --bam and takes only 0 or 1.
 #[test]
 fn pseudogenes_reads_needs_a_bam_and_a_valid_switch() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("pseudogenes_reads");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("pseudogenes_reads");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let out = dir.join("run");
@@ -1190,7 +1198,7 @@ fn pseudogenes_reads_needs_a_bam_and_a_valid_switch() {
 /// protein-repeat file beside the FASTA rerun the strict family table alone.
 #[test]
 fn settings_without_a_rustle_name_rerun_what_they_change() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("side_env");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("side_env");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("bin")).expect("create scratch dir");
     let (out, log, stub) = (dir.join("run"), dir.join("stages.log"), dir.join("driver.sh"));
@@ -1235,7 +1243,7 @@ fn settings_without_a_rustle_name_rerun_what_they_change() {
 /// passes its status on; a binary that is missing (or has no such command) is an error that names it, and no script runs.
 #[test]
 fn rs_run_runs_the_rust_command_and_a_missing_one_is_an_error() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_dispatch").join("rs_run");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("rs_run");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("bin")).expect("create scratch dir");
     let (log, py) = (dir.join("log"), dir.join("py.sh"));
@@ -1265,4 +1273,32 @@ fn rs_run_runs_the_rust_command_and_a_missing_one_is_an_error() {
     assert!(err.contains("bin/bam_tables has no command"), "{err}");
     let (code, ran, _) = run(&stub(0), &format!("RUSTLE_BAM_TABLES_BIN={}/annot_utils rs_run bam_tables other a", dir.join("bin").display()));
     assert_eq!((code, ran), (Some(0), vec!["binary other a".to_string()]), "RUSTLE_BAM_TABLES_BIN names the binary");
+}
+
+/// `RUSTLE_SEDEF_BED=sdscan` in the famreps side run (audit 2026-12-17): resolved once under the real prefix, so the side
+/// run (OUT=PREFIX.famreps) gets the BED path and never looks up a cold sd cache of its own.
+#[test]
+fn famreps_resolves_sdscan_under_the_real_prefix() {
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("famreps_sdscan");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let out = dir.join("run");
+    let log = dir.join("calls.log");
+    let script = format!(
+        "set -euo pipefail\nOUT={out}; FAM_GTF={out}.gtf\nsay() {{ :; }}\nrs_run() {{ :; }}\n\
+         stage_sd() {{ echo \"sd $OUT\" >> {log}; printf '%s\\n' \"$OUT.cache/sd/x/genome\" > \"$OUT.sd.prefix\"; }}\n\
+         stage_families() {{ sdscan_bed; echo \"families $OUT $RUSTLE_SEDEF_BED\" >> {log}; }}\n{}\n{}\nfamreps_run {out}.famreps 4\n",
+        function_block("sdscan_bed"),
+        function_block("famreps_run"),
+        out = out.display(),
+        log = log.display()
+    );
+    // the stub BED must exist where sdscan_bed looks: $(cat PREFIX.sd.prefix).sd.bed
+    std::fs::create_dir_all(dir.join("run.cache/sd/x")).unwrap();
+    std::fs::write(dir.join("run.cache/sd/x/genome.sd.bed"), "x\n").unwrap();
+    let o = Command::new("bash").arg("-c").arg(&script).env("RUSTLE_SEDEF_BED", "sdscan").output().expect("run bash");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    let calls = std::fs::read_to_string(&log).unwrap();
+    let o = out.display();
+    assert_eq!(calls, format!("sd {o}\nfamilies {o}.famreps {o}.cache/sd/x/genome.sd.bed\n"));
 }

@@ -67,27 +67,32 @@ if __name__ == '__main__':
     prefix, genome, prot = a[:3]; gtf = opt('--gtf', prefix + '.gtf')
     L, of = loci(gtf); of.update({g: g for g in L})
     joined = {r['unspliced_locus'] for r in csv.DictReader(open(prefix + '.fam.unspliced.tsv'), delimiter='\t')} if os.path.exists(prefix + '.fam.unspliced.tsv') else set()
+    # loci already in a family of >= 2 (pieces GENE.pK as GENE): family_relations_gtf.py drops their joins, so they are not searched
+    mg = list(csv.DictReader(open(prefix + '.fam.mingled.tsv'), delimiter='\t')) if os.path.exists(prefix + '.fam.mingled.tsv') else []
+    size = collections.Counter(r['family'] for r in mg)
+    joined |= {re.sub(r'\.p\d+$', '', r['member']) for r in mg if size[r['family']] >= 2}
     U = sorted(g for g, v in L.items() if v[3] and g not in joined)
-    if not U: sys.exit(f'{gtf}: no unjoined single-exon locus')
-    with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(prefix))) as d:
-        open(d + '/r.txt', 'w').writelines(f'{L[g][0]}:{L[g][1] + 1}-{L[g][2]}\n' for g in U)
-        fa = subprocess.run(['samtools', 'faidx', '-r', d + '/r.txt', genome], capture_output=True, text=True, check=True).stdout.split('>')[1:]
-        assert len(fa) == len(U), 'samtools faidx returned another number of sequences'
-        open(d + '/u.fa', 'w').writelines(f'>{g}\n' + ''.join(s.split('\n')[1:]) + '\n' for g, s in zip(U, fa))
-        n = 0
-        with open(d + '/q.faa', 'w') as w:
-            name = None; seq = []
-            def flush():
-                global n
-                s = ''.join(seq).rstrip('*.')
-                if name in of and len(s) >= int(opt('--min-protein', 30)): w.write(f'>{name}\n{s}\n>rev_{name}\n{s[::-1]}\n'); n += 1
-            for l in open(prot):
-                if l[0] == '>': flush(); name = l[1:].split()[0]; seq = []
-                else: seq.append(l.strip())
-            flush()
-        if not n: sys.exit(f'{prot}: no protein is named by a gene_id or transcript_id of {gtf}')
-        paf = subprocess.run(['miniprot', '-S', '-t', opt('--threads', '4')] + (['--outs=' + opt('--outs', '')] if '--outs' in a else []) + (['-N', opt('--max-hits', '')] if '--max-hits' in a else []) + [d + '/u.fa', d + '/q.faa'], capture_output=True, text=True, check=True).stdout
-    new = choose(paf.splitlines(True), of, L, float(opt('--cover', 0.35)))
+    new, n, paf = {}, 0, ''   # no unjoined single-exon locus: a valid state, an empty table
+    if U:
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(prefix))) as d:
+            open(d + '/r.txt', 'w').writelines(f'{L[g][0]}:{L[g][1] + 1}-{L[g][2]}\n' for g in U)
+            fa = subprocess.run(['samtools', 'faidx', '-r', d + '/r.txt', genome], stdout=subprocess.PIPE, text=True, check=True).stdout.split('>')[1:]
+            assert len(fa) == len(U), 'samtools faidx returned another number of sequences'
+            open(d + '/u.fa', 'w').writelines(f'>{g}\n' + ''.join(s.split('\n')[1:]) + '\n' for g, s in zip(U, fa))
+            n = 0
+            with open(d + '/q.faa', 'w') as w:
+                name = None; seq = []
+                def flush():
+                    global n
+                    s = ''.join(seq).rstrip('*.')
+                    if name in of and len(s) >= int(opt('--min-protein', 30)): w.write(f'>{name}\n{s}\n>rev_{name}\n{s[::-1]}\n'); n += 1
+                for l in open(prot):
+                    if l[0] == '>': flush(); name = l[1:].split()[0]; seq = []
+                    else: seq.append(l.strip())
+                flush()
+            if not n: sys.exit(f'{prot}: no protein is named by a gene_id or transcript_id of {gtf}')
+            paf = subprocess.run(['miniprot', '-S', '-t', opt('--threads', '4')] + (['--outs=' + opt('--outs', '')] if '--outs' in a else []) + (['-N', opt('--max-hits', '')] if '--max-hits' in a else []) + [d + '/u.fa', d + '/q.faa'], stdout=subprocess.PIPE, text=True, check=True).stdout
+        new = choose(paf.splitlines(True), of, L, float(opt('--cover', 0.35)))
     out = prefix + '.fam.protein_members.tsv'
     with open(out + '.tmp', 'w') as w:
         w.write('unspliced_locus\tjoined_to\tevidence\n'); w.writelines(f'{u}\t{g}\tcover {c:.3f}, score {sc}\n' for u, (g, c, sc) in sorted(new.items()))

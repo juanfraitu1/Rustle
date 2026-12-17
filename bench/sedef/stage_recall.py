@@ -14,18 +14,21 @@ from collections import defaultdict
 
 
 def load_stage(path, ok_only=False):
-    """(chr_a, chr_b) -> sorted [(start_a, end_a, start_b, end_b)], both orientations."""
+    """(chr_a, chr_b) -> sorted [(start_a, end_a, start_b, end_b)], both orientations. The pairs stage also reads the masked
+    pass's kept pairs (PREFIX.sd.masked.pairs.tsv, sd-scan v6) when they are there."""
     by = defaultdict(list)
-    with open(path) as fh:
-        for l in fh:
-            if l.startswith('#'):
-                continue
-            f = l.rstrip('\n').split('\t')
-            if ok_only and f[-1] != 'ok':
-                continue
-            ca, sa, ea, cb, sb, eb = f[0], int(f[1]), int(f[2]), f[3], int(f[4]), int(f[5])
-            by[(ca, cb)].append((sa, ea, sb, eb))
-            by[(cb, ca)].append((sb, eb, sa, ea))
+    extra = path.replace('.sd.pairs.tsv', '.sd.masked.pairs.tsv') if path.endswith('.sd.pairs.tsv') else None
+    for p in [path] + ([extra] if extra and os.path.exists(extra) else []):
+        with open(p) as fh:
+            for l in fh:
+                if l.startswith('#'):
+                    continue
+                f = l.rstrip('\n').split('\t')
+                if ok_only and f[-1] != 'ok':
+                    continue
+                ca, sa, ea, cb, sb, eb = f[0], int(f[1]), int(f[2]), f[3], int(f[4]), int(f[5])
+                by[(ca, cb)].append((sa, ea, sb, eb))
+                by[(cb, ca)].append((sb, eb, sa, ea))
     idx = {}
     for k, v in by.items():
         v.sort()

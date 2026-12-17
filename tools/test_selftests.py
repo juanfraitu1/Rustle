@@ -12,7 +12,10 @@ TOOLS = ["gtf_ptc", "oneread", "gtf_exclude_bed",
          "em_filter", "recurrence_test",
          "pool_bam", "psv_labels",
          "locus_sequences",
-         "frac_rescue", "family_read_classes"]      # audit 2026-12-12: new helpers, selftests ran nowhere      # the detector of stage `placed`; its selftest ran nowhere (2026-12-05)
+         "frac_rescue", "family_read_classes",
+         # audit 2026-12-17: driver steps whose selftests ran nowhere
+         "capg", "family_relations_gtf", "graph_compare", "plant", "protein_bridge", "protein_families", "protein_members",
+         "pseudogene_places", "relative_link_rule", "hap_phase", "second_individual"]      # audit 2026-12-12: new helpers, selftests ran nowhere      # the detector of stage `placed`; its selftest ran nowhere (2026-12-05)
 
 @pytest.mark.parametrize("tool", TOOLS)
 def test_selftest(tool):

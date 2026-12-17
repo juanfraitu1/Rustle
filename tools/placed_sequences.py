@@ -106,11 +106,13 @@ def main():
             if k not in R: continue
             names = set(r['read_names'].split(',')); s = summarise(sorted(names), [q for q in LR[r['locus']] if q not in names], MS, k, sibs[r['locus']], R[k]['read'], a.max_pull, a.min_other)
             w.write('\t'.join(str(x) for x in (k, r['group'], r['locus'], R[k]['read'], R[k]['length'], r['sites'].count(',') + 1 if r['sites'] else 0, r['subkb'], *(s[c] for c in head[7:]))) + '\n')
-    os.replace(out + '.placed.tsv.tmp', out + '.placed.tsv')
-    with gzip.open(out + '.placed.reads.tsv.gz', 'wt') as w:
+    with gzip.open(out + '.placed.reads.tsv.gz.tmp', 'wt') as w:
         w.write('read\tcontig\tms_lead\n')
         for q, c in sorted(prim.items()):
             if c in R: w.write(f'{q}\t{c}\t{P.lead_on(MS[q], c, sibs[R[c]["locus"]])}\n')
+    # the reads table first, the contig table last: a stopped run leaves no new placed.tsv beside a truncated reads table
+    os.replace(out + '.placed.reads.tsv.gz.tmp', out + '.placed.reads.tsv.gz')
+    os.replace(out + '.placed.tsv.tmp', out + '.placed.tsv')
     print(f'placed_sequences: {len(R)} contigs -> {out}.placed.tsv')
 
 if __name__ == '__main__': main()

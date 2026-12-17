@@ -11,6 +11,7 @@
 //!
 //! All of these use the committed `same_chrom_supplement` fixture, whose `out_default.copies.tsv` /
 //! `.copies.fa` are a real `gw_family_catalog` output (see `tests/gw_family_catalog_regression.rs`).
+mod common;
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -23,7 +24,7 @@ GWFAM1\t0\tDN_c1_250_2\tc1\t250\t460\t2\t+\t6\t250-299,371-460\n\
 GWFAM1\t1\tDN_c1_380_2\tc1\t380\t550\t2\t+\t3\t380-419,451-550\n";
 
 fn scratch(name: &str) -> PathBuf {
-    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+    let d = common::scratch()
         .join("copy_assign_families")
         .join(name);
     std::fs::create_dir_all(&d).expect("create scratch dir");

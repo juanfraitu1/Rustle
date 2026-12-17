@@ -303,7 +303,7 @@ pub mod arms {
                     .output()
                     .is_err()
                 {
-                    return;
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
 
                 // The 31-locus NPIP oracle (families_oracle/npip31.regions), "chrom:1based_start-1based_end" per line,
@@ -410,7 +410,7 @@ pub mod arms {
                     .output()
                     .is_err()
                 {
-                    return;
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
                 let win_bed =
                     "/mnt/linuxdisk/home/juanfraitu/families_fromgenome_sd/npip_seeded_windows2.bed";
@@ -515,7 +515,7 @@ pub mod arms {
                     .output()
                     .is_err()
                 {
-                    return;
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
 
                 let copies_tsv = "/mnt/linuxdisk/home/juanfraitu/families_bundle6/ggo_off.copies.tsv";
@@ -1727,7 +1727,7 @@ pub mod arms {
                     .output()
                     .is_err()
                 {
-                    return;
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
                 let fa = "tests/fixtures/from_genome/subset.fa";
                 if std::fs::metadata(fa).is_err() {
@@ -2746,7 +2746,7 @@ pub mod arms {
                     .output()
                     .is_err()
                 {
-                    return;
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
                 // Build a tiny 2-contig genome file with the SAME 1kb sequence at two loci = 2 genomic copies.
                 let dir = std::env::temp_dir().join(format!("rustle_proj_{}", std::process::id()));
@@ -2797,7 +2797,7 @@ pub mod arms {
                     .output()
                     .is_err()
                 {
-                    return;
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
 
                 // Deterministic splitmix64-based non-degenerate sequence generator (see note on the test above:
@@ -2892,7 +2892,7 @@ pub mod arms {
                     .output()
                     .is_err()
                 {
-                    return;
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
 
                 let splitmix = |i: u64| -> u64 {
@@ -3116,7 +3116,7 @@ pub mod arms {
                     .output()
                     .is_err()
                 {
-                    return;
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
 
                 let splitmix = |i: u64| -> u64 {
@@ -3225,7 +3225,7 @@ pub mod arms {
                     .output()
                     .is_err()
                 {
-                    return;
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
                 // Build a tiny "genome" with two near-identical copies of a query, one carrying a SNV.
                 let dir = std::env::temp_dir();
@@ -26666,8 +26666,7 @@ pub mod copy_assign {
             #[test]
             fn many_queries_in_one_call_equal_the_pair_calls() {
                 if std::process::Command::new(std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into())).arg("--version").output().is_err() {
-                    eprintln!("minimap2 not on PATH: skipped");
-                    return;
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
                 let mut x = 0x2545_f491_4f6c_dd1du64;
                 let mut rnd = || {
@@ -27450,7 +27449,7 @@ pub mod copy_assign {
                     .output()
                     .map(|o| o.status.success());
                 if !matches!(ok, Ok(true)) {
-                    return; // minimap2 not runnable -> skip (discover_intron_psvs aligns the genomic spans with it)
+                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
                 // deterministic pseudo-random ACGT (non-repetitive, so minimap2 seeds the 200 bp spans cleanly)
                 let rseq = |n: usize, seed: u64| -> Vec<u8> {
@@ -39096,7 +39095,7 @@ pub mod denovo_pipeline {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let mut rng: u64 = 0x0a11_ce55_2026;
             let seq: Vec<u8> = (0..5000)
@@ -39224,8 +39223,7 @@ pub mod denovo_pipeline {
             };
             let certs = match certificates_for_families(&fams, &params) {
                 Ok(c) => c,
-                // minimap2 absent in this environment -> the wiring is what matters, skip silently
-                Err(_) => return,
+                Err(e) => panic!("certificates_for_families: {e:#}"),
             };
             assert_eq!(
                 certs.len(),
@@ -39302,7 +39300,7 @@ pub mod denovo_pipeline {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let mut rng: u64 = 0xd1a0_1a57;
             let seq: Vec<u8> = (0..5000)
@@ -39399,7 +39397,7 @@ pub mod denovo_pipeline {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let mut rng: u64 = 0xd1a0_2026;
             let genomic: Vec<u8> = (0..5000)
@@ -40137,7 +40135,7 @@ pub mod denovo_pipeline {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let fa = "tests/fixtures/from_genome/subset.fa";
             if std::fs::metadata(fa).is_err() {
@@ -40211,7 +40209,7 @@ pub mod denovo_pipeline {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let mk = |tid: &str, seq: &[u8]| DenovoTranscript {
                 tid: tid.into(),
@@ -40274,7 +40272,7 @@ pub mod denovo_pipeline {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let mk = |tid: &str, seq: &[u8]| DenovoTranscript {
                 tid: tid.into(),
@@ -40324,7 +40322,7 @@ pub mod denovo_pipeline {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let ex = rand_seq(400, 0xC0FFEE);
             // `end - start` MUST equal `seq.len()` here: `exon_seqs_of` derives exon LENGTHS from the genomic
@@ -40374,7 +40372,7 @@ pub mod denovo_pipeline {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let mk =
                 |tid: &str, start: u64, introns: Vec<(u64, u64)>, seq: Vec<u8>| DenovoTranscript {
@@ -40666,7 +40664,7 @@ pub mod denovo_pipeline {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let mk = |tid: &str, chrom: &str, start: u64, seq: &[u8]| DenovoTranscript {
                 tid: tid.into(),
@@ -44839,7 +44837,7 @@ pub mod denovo_pipeline {
                 .output()
                 .is_err()
             {
-                return;
+                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
             }
             let (fams, certs, _collapsed, _expressed, _dna) = detect_homology_catalog_genome_wide(
                 "tests/fixtures/same_chrom_supplement/reads.bam",
@@ -51109,7 +51107,12 @@ pub mod denovo_pipeline {
                     .filter_map(|r| r.metadata())
                     .map(|m| m.mapped_record_count() + m.unmapped_record_count())
                     .sum();
-                anyhow::ensure!(total > 0, "{bam_path}.bai carries no record counts: the BAM is empty, or the index was not written by `samtools index` (rerun it)");
+                if total == 0 {
+                    // an index without the samtools metadata pseudo-bin (the region listing accepts it): one permit per region
+                    static WARN: std::sync::Once = std::sync::Once::new();
+                    WARN.call_once(|| eprintln!("[rustle] {bam_path}.bai carries no record counts (not written by `samtools index`?): read budgets are not sized, each region takes one permit"));
+                    return Ok(0);
+                }
                 let bytes_per_record = std::fs::metadata(bam_path)?.len() as f64 / total as f64;
                 let mut bytes = 0u64;
                 for (chrom, a, b) in windows {

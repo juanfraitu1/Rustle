@@ -6,6 +6,7 @@
 //! and `f1v2.py` (b4e788ad), run on the `--bridge-regroup off` GTF of this fixture, write exactly the files asserted
 //! here (checked 2026-09-29). `f1v2` is the default since 2026-09-29: `off` is passed explicitly wherever the fused
 //! locus is wanted, and the default run is asserted equal to the explicit `f1v2` run.
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -29,7 +30,7 @@ const Y: &str = "DN_c1_1997_3";
 const Z: &str = "DN_c1_2600_3";
 
 fn scratch(name: &str) -> PathBuf {
-    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+    let d = common::scratch()
         .join("copy_assign_bridge_regroup")
         .join(name);
     let _ = std::fs::remove_dir_all(&d);

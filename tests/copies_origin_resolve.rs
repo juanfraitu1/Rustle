@@ -14,6 +14,7 @@
 //!   3. `missing_copy_flag --assignments` attributes `MOL_PRIMARY_WRONG` to copy B: the copy B locus
 //!     has more reads than the unambiguous copy B support set, while the copy A locus does NOT
 //!     count the molecule.
+mod common;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -28,7 +29,7 @@ const B_END: u64 = 3300;
 const N_SUPPORT: usize = 4;
 
 fn scratch(name: &str) -> PathBuf {
-    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+    let d = common::scratch()
         .join("copies_origin_resolve")
         .join(name);
     let _ = std::fs::remove_dir_all(&d);

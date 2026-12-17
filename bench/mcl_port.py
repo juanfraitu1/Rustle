@@ -36,7 +36,7 @@ def mcl(edges, inflation=2.8, prune=1e-9, max_iter=100):
                 fh.write(f'{a}\t{b}\t{float(w)!r}\n')   # repr round-trips the f64 exactly
         out = subprocess.run([_BIN, _MCL_PORT_SUBCOMMAND, '--graph', path, '--inflation', repr(float(inflation)),
                               '--prune', repr(float(prune)), '--max-iter', str(int(max_iter))],
-                             capture_output=True, text=True, check=True).stdout
+                             stdout=subprocess.PIPE, text=True, check=True).stdout   # stderr to the stage log
     finally:
         os.unlink(path)
     return [line.split('\t') for line in out.split('\n') if line]

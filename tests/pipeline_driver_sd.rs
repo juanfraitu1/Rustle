@@ -37,7 +37,7 @@ printf '#h\nF0\t2\t4000\tchr1;chr2\n' > "$OUT.sd.families.tsv"
 "##;
 
 fn scratch(name: &str) -> PathBuf {
-    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_driver_sd").join(name);
+    let d = common::scratch().join("pipeline_driver_sd").join(name);
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("bin")).unwrap();
     let stub = d.join("bin/utilities");

@@ -1010,13 +1010,15 @@ fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check
             (*c, [first.map(joined), inner.map(joined)])
         })
         .collect();
+    // the only chains `build` looks up: every model chain and each of its prefixes / suffixes (other read chains are not held)
+    let want: HashMap<&str, HashSet<&[Iv]>> = names.iter().map(|c| (*c, chains[c].keys().flat_map(|k| (0..k.len()).flat_map(move |i| [&k[i..], &k[..=i]])).collect())).collect();
     let jobs = windows(&contigs, 5_000_000);
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
     let parts: Vec<CapCounts> = pool.install(|| {
         jobs.par_iter()
             .map(|&(c, lo, hi)| -> Result<CapCounts> {
                 let mut n = CapCounts::default();
-                let zone = &zones[c];
+                let (zone, want) = (&zones[c], &want[c]);
                 // the genome under the window, one base more on each side; a read ending further on asks the file
                 let from = lo.saturating_sub(1) as i64;
                 let seq = if want_cap { fa.fetch(c, from, hi as i64 + 1).with_context(|| format!("{fasta} has no contig {c}"))? } else { Vec::new() };
@@ -1054,8 +1056,11 @@ fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check
                         return Ok(());
                     }
                     let rev = fl.is_reverse_complemented();
-                    *n.cnt.entry(ch.clone()).or_default() += 1;
-                    if want_ends {
+                    let kept = want.contains(&ch[..]);
+                    if kept {
+                        *n.cnt.entry(ch.clone()).or_default() += 1;
+                    }
+                    if want_ends && kept {
                         *n.end3.entry(ch.clone()).or_default().entry(if rev { start } else { p }).or_default() += 1;
                     }
                     if !want_cap {
@@ -1074,8 +1079,10 @@ fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check
                     if !capped && up == Some(true) {
                         return Ok(());
                     }
-                    *n.inf.entry(ch.clone()).or_default().entry(p5).or_default() += 1;
-                    *n.cap.entry(ch).or_default().entry(p5).or_default() += capped as u64;
+                    if kept {
+                        *n.inf.entry(ch.clone()).or_default().entry(p5).or_default() += 1;
+                        *n.cap.entry(ch).or_default().entry(p5).or_default() += capped as u64;
+                    }
                     let (f, i) = (in_any(&zone[0][rev as usize], p5), in_any(&zone[1][rev as usize], p5));
                     if f != i {
                         n.chk[i as usize][!capped as usize] += 1;

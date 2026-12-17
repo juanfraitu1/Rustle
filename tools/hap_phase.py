@@ -422,11 +422,10 @@ def phased(prefix, fa, bam, chroms, d, htx, gs, mp):
         with mp() as pool:
             for text, st, n_, ns in pool.imap(vcf_contig, list(enumerate(chroms)), chunksize=1): w.write(text); sites.update(st); nv += n_; seen += ns
     ni, ind = add_indels(prefix + '.hap.vcf.tmp', prefix + '.hap.reads.tsv.gz.tmp', fa, bam, chroms, d, mp) if os.environ.get('HAP_INDELS') == '1' else (None, {})
-    os.replace(prefix + '.hap.vcf.tmp', prefix + '.hap.vcf')
-    with open(prefix + '.hap.callable.bed', 'w') as w:
+    with open(prefix + '.hap.callable.bed.tmp', 'w') as w:
         for i in range(len(chroms)): w.writelines(sorted(open(f'{d}/{i}.tsv.cov'), key=lambda l: int(l.split('\t')[1])))
     nt = 0
-    with open(prefix + '.hap.transcripts.tsv', 'w') as tab, open(prefix + '.hap.gtf', 'w') as gt, open(prefix + '.hap.fa', 'w') as fo:
+    with open(prefix + '.hap.transcripts.tsv.tmp', 'w') as tab, open(prefix + '.hap.gtf.tmp', 'w') as gt, open(prefix + '.hap.fa.tmp', 'w') as fo:
         tab.write('gene\ttranscript\tchrom\tstrand\thaplotype0_reads\thaplotype1_reads\tunassigned_reads\tlinked_sites_in_gene\tlinked_sites_in_exons\n')
         for g, c, t, strand, ex, *cnt in htx:
             inx = [x for x in sites[g] if any(a <= x[0] < b for a, b in ex)]; idx = [x for x in ind.get(g, ()) if any(a < x[0] < b if x[1] == 'I' else a < x[0] + x[2] and x[0] < b for a, b in ex)]
@@ -437,10 +436,10 @@ def phased(prefix, fa, bam, chroms, d, htx, gs, mp):
                 if cnt[h] < MIN_HAP_READS: continue
                 nt += 1; a = f'gene_id "{g}"; transcript_id "{t}.h{h}"; source_transcript "{t}"; haplotype "{h}"; haplotype_reads "{cnt[h]}"; other_haplotype_reads "{cnt[1 - h]}"; linked_sites "{len(inx)}";' + ('' if ni is None else f' linked_indels "{sum(x[4] == h for x in idx)}";')
                 gt.write(f'{c}\trustle_hap\ttranscript\t{ex[0][0] + 1}\t{ex[-1][1]}\t.\t{strand}\t.\t{a}\n' + ''.join(f'{c}\trustle_hap\texon\t{x + 1}\t{y}\t.\t{strand}\t.\t{a}\n' for x, y in ex))
-                fo.write(f'>{t}.h{h} gene={g} haplotype={h} reads={cnt[h]} linked_sites={len(inx)}{'' if ni is None else f' linked_indels={sum(x[4] == h for x in idx)}'}\n{hap_seq(seqs, ex, inx, h, strand, idx)}\n')
+                fo.write(f'>{t}.h{h} gene={g} haplotype={h} reads={cnt[h]} linked_sites={len(inx)}{"" if ni is None else f" linked_indels={sum(x[4] == h for x in idx)}"}\n{hap_seq(seqs, ex, inx, h, strand, idx)}\n')
     ds = nv['dense'] / max(1, nv['dense'] + nv['PASS'])          # 0.03-0.06 in five clean libraries, 0.32 in one with reads of another species (row 2332)
     warn = f'; WARNING: dense blocks hold {ds:.2f} of the block sites (0.03-0.06 in clean libraries): reads of another sample or species in this library? PASS is not reliable here; see HAP_MAX_SUBS' if ds >= 0.15 and nv['dense'] + nv['PASS'] >= 200 else ''   # fewer sites: a share means nothing (bundled example: 17 sites)
-    return warn + f'; phased products: {seen} sites in {prefix}.hap.vcf ({', '.join(f'{k} {nv[k]}' for k in ('PASS', 'dense', 'third', 'editing', 'lone'))}{'' if ni is None else f'; {ni} linked indels'}), {nt} transcripts by haplotype in {prefix}.hap.gtf'
+    return warn + f'; phased products: {seen} sites in {prefix}.hap.vcf ({", ".join(f"{k} {nv[k]}" for k in ("PASS", "dense", "third", "editing", "lone"))}{"" if ni is None else f"; {ni} linked indels"}), {nt} transcripts by haplotype in {prefix}.hap.gtf'
 
 
 def contig_stats(ic):
@@ -495,7 +494,7 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
     mp = lambda: multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(chroms) or 1)))
     if not (exe and done):
         with mp() as pool: pool.starmap(collect, [(gtf, bam, c, f'{d}/{i}.tsv', fam) for i, c in enumerate(chroms)], chunksize=1)
-    genes = []; jun = []; nr = na = 0; ux = open(prefix + '.hap.usage.tsv', 'w') if extra else None
+    genes = []; jun = []; nr = na = 0; ux = open(prefix + '.hap.usage.tsv.tmp', 'w') if extra else None
     fa = os.environ.get('HAP_FASTA'); tx, gs = transcripts(gtf) if fa else ({}, {}); htx = []
     if ux: ux.write('gene\tchrom\tintron_start\tintron_end\tused\tspanning\tused0\tspanning0\tused1\tspanning1\n')
     global STATS; STATS = (d, tx, bool(ux), A)          # the workers are forked after this line
@@ -508,14 +507,14 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
         for i in range(len(chroms)): os.remove(f'{d}/{i}.tsv')
     if ux:
         ux.close()
-        with open(prefix + '.hap.sites.tsv', 'w') as w:
+        with open(prefix + '.hap.sites.tsv.tmp', 'w') as w:
             w.write('gene\tchrom\tposition\tchanged_base\thaplotype_of_changed_base\n')
             for i in range(len(chroms)): w.write(open(f'{d}/{i}.tsv.sites').read())
     more = phased(prefix, fa, bam, chroms, d, htx, gs, mp) if fa else ''
     for i in range(len(chroms)):
         for x in ('sites', 'vars', 'cov', 'indels'):
             if x != 'indels' or os.path.exists(f'{d}/{i}.tsv.indels'): os.remove(f'{d}/{i}.tsv.{x}')
-    os.rmdir(d); os.replace(prefix + '.hap.reads.tsv.gz.tmp', prefix + '.hap.reads.tsv.gz')
+    os.rmdir(d)
     nt = sum(x[6] is not None for x in genes); f = lambda v: 'NA' if v is None else format(v, '.3g'); ni = nj = 0
     with open(prefix + '.hap.genes.tsv.tmp', 'w') as w:
         w.write('gene\tchrom\treads\thaplotype0_reads\thaplotype1_reads\tphased_sites\tisoform_use_p\tisoform_use_call\n')
@@ -527,7 +526,10 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
         for (g, c, t), q in zip(jun, qs):
             call = q < A.Q_MAX and abs(t['dpsi']) >= A.DPSI_MIN; nj += call
             w.write(f"{g}\t{c}\t{t['intron'][0] + 1}\t{t['intron'][1]}\t{t['u0']}\t{t['s0']}\t{t['u1']}\t{t['s1']}\t{t['p']:.3g}\t{q:.3g}\t{t['dpsi']:.3f}\t{int(call)}\n")
-    os.replace(prefix + '.hap.junctions.tsv.tmp', prefix + '.hap.junctions.tsv'); os.replace(prefix + '.hap.genes.tsv.tmp', prefix + '.hap.genes.tsv')
+    # every product under its final name only now, hap.genes.tsv last: a killed run leaves .tmp files (the driver removes
+    # them) and no mix of this run's and an earlier run's tables that `all` would take as done
+    for x in ('usage.tsv', 'sites.tsv', 'vcf', 'callable.bed', 'transcripts.tsv', 'gtf', 'fa', 'reads.tsv.gz', 'junctions.tsv', 'genes.tsv'):
+        if os.path.exists(f'{prefix}.hap.{x}.tmp'): os.replace(f'{prefix}.hap.{x}.tmp', f'{prefix}.hap.{x}')
     print(f"{len(genes)} genes with >= 20 reads, two haplotypes in {sum(x[3] >= 5 and x[4] >= 5 for x in genes)}, {na} of {nr} reads assigned; isoform use differs in {ni} of {nt} genes; {nj} allele-specific junctions of {len(jun)} tested{more}")
 
 

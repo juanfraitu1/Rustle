@@ -20,10 +20,12 @@ environments:
       - conda: https://conda.anaconda.org/bioconda/linux-64/hmmer-3.4-h7d74f8d_5.conda
       - conda: https://conda.anaconda.org/bioconda/linux-64/htslib-1.24-ha79157c_0.conda
       - conda: https://conda.anaconda.org/bioconda/linux-64/k8-1.2-he8db53b_6.tar.bz2
+      - conda: https://conda.anaconda.org/bioconda/linux-64/libbigwig-0.4.11-he9f63f3_0.conda
       - conda: https://conda.anaconda.org/bioconda/linux-64/minimap2-2.30-h577a1d6_0.tar.bz2
       - conda: https://conda.anaconda.org/bioconda/linux-64/miniprot-0.18-h577a1d6_0.tar.bz2
       - conda: https://conda.anaconda.org/bioconda/linux-64/mmseqs2-18.8cc5c-hd6d6fdc_0.tar.bz2
       - conda: https://conda.anaconda.org/bioconda/linux-64/ncbi-vdb-3.4.1-hd63eeec_0.conda
+      - conda: https://conda.anaconda.org/bioconda/linux-64/orfanage-1.2.0-heaafb18_2.tar.bz2
       - conda: https://conda.anaconda.org/bioconda/linux-64/parasail-python-1.3.4-py312hdf7dc61_6.conda
       - conda: https://conda.anaconda.org/bioconda/linux-64/perl-io-compress-2.216-pl5321h503566f_0.conda
       - conda: https://conda.anaconda.org/bioconda/linux-64/perl-json-xs-4.04-pl5321h9948957_0.conda
@@ -2180,6 +2182,21 @@ packages:
     - kallisto >=0.52.0,<0.53.0a0
   size: 1043479
   timestamp: 1774132298438
+- conda: https://conda.anaconda.org/bioconda/linux-64/libbigwig-0.4.11-he9f63f3_0.conda
+  sha256: bfad67a01a7dd7ea6dda2f93368522139337022a3dc10130b3592ddb7757b527
+  md5: 451853d423a06bfc6e3603a644c80906
+  depends:
+  - __glibc >=2.17,<3.0.a0
+  - libcurl >=8.23.0,<9.0a0
+  - libgcc >=14
+  - libzlib >=1.3.2,<2.0a0
+  - zlib
+  license: MIT
+  run_exports:
+    weak:
+    - libbigwig >=0.4.11,<0.5.0a0
+  size: 252787
+  timestamp: 1794675959778
 - conda: https://conda.anaconda.org/bioconda/linux-64/libdivsufsort-2.0.2-h7b50bb2_10.tar.bz2
   sha256: e5d03f85efe4dce84b2a22671ca6968d9b326a1e7bab41e35e1c7368c0da0e83
   md5: ba714b54b44960838de9ad346377818e
@@ -2341,6 +2358,23 @@ packages:
     - odgi >=0.9.4,<0.10.0a0
   size: 8692320
   timestamp: 1767468571860
+- conda: https://conda.anaconda.org/bioconda/linux-64/orfanage-1.2.0-heaafb18_2.tar.bz2
+  sha256: df163332fe0d42571789d5c46cb08dc76882035efc6d129f3ed1cbd9a692a878
+  md5: 95412889a6bf5d395b6dc67a12af9795
+  depends:
+  - _openmp_mutex >=4.5
+  - gsl >=2.7,<2.8.0a0
+  - libbigwig >=0.4.7,<0.5.0a0
+  - libcblas >=3.9.0,<4.0a0
+  - libgcc >=13
+  - libstdcxx >=13
+  - libzlib >=1.3.1,<2.0a0
+  license: GPL-3.0-or-later
+  run_exports:
+    weak:
+    - orfanage >=1.2.0,<2.0a0
+  size: 282305
+  timestamp: 1734158680358
 - conda: https://conda.anaconda.org/bioconda/linux-64/parasail-2.6.2-h5ca1c30_1.tar.bz2
   sha256: fef4d5261876e3557b54be5897c786df1ad35618aa5bf393d02bd6b45002b226
   md5: 2ed064c3111361a39984284385980819

@@ -28,8 +28,10 @@ use std::time::Instant;
 
 use crate::sedef::{anchors, chain, decompose, fasta, refine, seed};
 
-/// Bumped whenever an output of `run` can change for the same genome and parameters; part of the version key.
-pub const SCAN_VERSION: u32 = 5;
+/// Bumped whenever an output of `run` can change for the same genome and parameters (ANY change of a default path, not only
+/// one that moves the PLANTED_* golden tables: ed47ff01 / 0369a721 / b66d1a7f changed the BED under v5); part of the version
+/// key. v6 (2026-12-17): masked pass on by default, its rows that repeat a main-pass row dropped.
+pub const SCAN_VERSION: u32 = 6;
 
 /// The sandbox CLI's default parameters (`sedef_rs seed|chain|refine|decompose --help`), plus the output-neutral
 /// shard count of the seed stage's pair counting. Scan v2 (2026-10-25, LEDGER_FAMILIES SDSCAN2): seeding windows every
@@ -340,7 +342,11 @@ fn create(path: &str) -> Result<std::io::BufWriter<std::fs::File>> {
 /// Stage 1, as the sandbox's `run_seed`; the genome is released before the pairs are counted.
 /// Returns (sequences, bases, candidates).
 fn seed_stage(genome: &Path, out: &str, p: &ScanParams) -> Result<(usize, u64, usize, Projection)> {
-    let mut seqs = read_genome(genome)?;
+    seed_seqs(read_genome(genome)?, out, p)
+}
+
+/// `seed_stage` on a genome already in memory.
+fn seed_seqs(mut seqs: Vec<(String, Vec<u8>)>, out: &str, p: &ScanParams) -> Result<(usize, u64, usize, Projection)> {
     let sequences = seqs.len();
     let bases: u64 = seqs.iter().map(|(_, s)| s.len() as u64).sum();
     let proj = project_genome(&mut seqs, p.masked_space);
@@ -460,6 +466,7 @@ fn masked_pass(genome: &Path, out: &str, bed_out: &str, p: &ScanParams) -> Resul
     use rayon::prelude::*;
     let f = |ext: &str| format!("{out}.sd.masked.{ext}");
     let mp = ScanParams { masked_space: true, seed_uppercase: false, min_uppercase: 0, masked_pass: false, ..p.clone() };
+    // the FASTA is read twice: holding it through seeding and chaining costs a whole genome at their peak (human 3 GB)
     let (.., proj) = seed_stage(genome, &f("candidates.tsv"), &mp)?;
     chain_stage(&f("candidates.tsv"), &f("blocks.tsv"), &mp)?;
     let blocks = chain::load_blocks(Path::new(&f("blocks.tsv"))).map_err(|e| anyhow!("reading {}: {e}", f("blocks.tsv")))?;
@@ -492,6 +499,15 @@ fn masked_pass(genome: &Path, out: &str, bed_out: &str, p: &ScanParams) -> Resul
             ))
         })
         .collect();
+    // a row the main pass already wrote (same two sides) is not written twice: on a genome without soft-masking the
+    // projection is the identity and every row under MASKED_MAX_SPAN would repeat
+    let main: HashSet<String> = std::fs::read_to_string(bed_out)
+        .with_context(|| format!("reading {bed_out}"))?
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|l| l.splitn(7, '\t').take(6).collect::<Vec<_>>().join("\t"))
+        .collect();
+    let rows: Vec<(String, String)> = rows.into_iter().filter(|(bed, _)| !main.contains(&bed.splitn(7, '\t').take(6).collect::<Vec<_>>().join("\t"))).collect();
     let mut w = std::io::BufWriter::new(std::fs::OpenOptions::new().append(true).open(bed_out).with_context(|| format!("appending to {bed_out}"))?);
     for (bed, _) in &rows {
         writeln!(w, "{bed}")?;
@@ -983,7 +999,7 @@ chrB\t170000\t174999\tF1\n";
     fn the_version_key_names_every_parameter_but_the_shard_count() {
         let p = ScanParams::default();
         let k = p.version_key();
-        assert!(k.starts_with("sedef-rs 0.1.0 vendored 2026-10-13 scan v5;"), "{k}");
+        assert!(k.starts_with(&format!("sedef-rs 0.1.0 vendored 2026-10-13 scan v{SCAN_VERSION};")), "{k}");
         assert_eq!(ScanParams { count_shards: 7, ..p.clone() }.version_key(), k);
         assert_ne!(ScanParams { long_joins: false, ..p.clone() }.version_key(), k);
         assert_ne!(ScanParams { genome_groups: false, ..p.clone() }.version_key(), k);

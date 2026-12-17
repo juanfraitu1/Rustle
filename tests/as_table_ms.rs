@@ -89,6 +89,9 @@ fn as_table_ties_report_classes_and_identity() {
         rec("tie", 0, "c1", 3000, 0, "100M", 200, 200),
         rec("tie", 256, "c2", 3000, 0, "100M", 200, 200),
         rec("one", 0, "c1", 5000, 60, "100=", 200, 200),
+        // no ms:i on one record: distances and class unknown, not a tie of defaults
+        rec("notag", 0, "c1", 7000, 60, "100=", 200, 200),
+        rec("notag", 256, "c2", 7000, 0, "100=", 100, 100).replace("\tms:i:100", ""),
     ] {
         s.push_str(&r);
         s.push('\n');
@@ -106,6 +109,7 @@ fn as_table_ties_report_classes_and_identity() {
     let want = "name\tn_records\td_as\td_ms\tprimary_idy\trival_idy\td_idy\tidy_src\tclass\n\
 eq\t2\t5\t5\t0.9000\t0.8500\t0.0500\teqx\tnear\n\
 nm\t2\t200\t200\t0.9500\t0.7000\t0.2500\tnm\tclear\n\
+notag\t2\tNA\tNA\t1.0000\t1.0000\t0.0000\teqx\tNA\n\
 one\t1\tNA\tNA\t1.0000\tNA\tNA\teqx\tsingle\n\
 tie\t2\t0\t0\tNA\tNA\tNA\tNA\texact\n";
     assert_eq!(std::fs::read_to_string(&ties).unwrap(), want);

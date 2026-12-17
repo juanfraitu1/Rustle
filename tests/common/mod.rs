@@ -12,3 +12,22 @@ pub fn root() -> PathBuf {
 pub fn driver() -> String {
     format!("{}/tools/rustle_pipeline.sh", root().display())
 }
+
+/// This test process's scratch root, `CARGO_TARGET_TMPDIR/p<pid>` (resolved: the driver records `readlink -f` paths). Two runs
+/// sharing a target folder do not delete each other's folders; the folders of processes that are gone are removed once per run.
+pub fn scratch() -> PathBuf {
+    let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let tmp = std::fs::canonicalize(&tmp).unwrap_or(tmp);
+    static CLEAN: std::sync::Once = std::sync::Once::new();
+    CLEAN.call_once(|| {
+        for e in std::fs::read_dir(&tmp).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if let Some(pid) = n.strip_prefix('p').and_then(|x| x.parse::<u32>().ok()) {
+                if pid != std::process::id() && !std::path::Path::new(&format!("/proc/{pid}")).exists() {
+                    let _ = std::fs::remove_dir_all(e.path());
+                }
+            }
+        }
+    });
+    tmp.join(format!("p{}", std::process::id()))
+}

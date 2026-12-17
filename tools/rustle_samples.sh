@@ -105,7 +105,14 @@ fi
 [ "$STAGE" = pool ] && exit 0
 [ -x "$BIN/utilities" ] || die "no utilities in $BIN: run \`cargo build --release\`, or name the binaries with --bin or RUSTLE_BIN"
 
-P=$RS_DIR/rustle_pipeline.sh
+# one snapshot of the driver for every call below (the pooled `all` and each sample's `assign`): a `git pull` during the run
+# cannot give them different driver code. The driver sees $0 = RP_SNAPSHOT and runs it as it is; this script removes it.
+export RP_DRIVER_DIR=$RS_DIR RP_SNAPSHOT RP_OWNER_PID=$$
+RP_SNAPSHOT=$(mktemp "${TMPDIR:-/tmp}/rustle_pipeline.XXXXXX") && cp -p "$RS_DIR/rustle_pipeline.sh" "$RP_SNAPSHOT"
+trap 'rm -f "${RS_SNAPSHOT:-}" "$RP_SNAPSHOT"' EXIT
+P=$RP_SNAPSHOT
+# the driver locks PREFIX.lock only as the snapshot's owner, which its calls here are not: one lock for the whole run, inherited
+mkdir -p "$(dirname "$OUT")"; exec 7>> "$OUT.lock"; flock -n 7 || die "another run is writing $OUT.* (lock $OUT.lock)"
 say "all: assemble + families on the pooled reads"
 # user 2026-12-13 (audit round 5): the pooled reads go through `all --to families`, so they are seeded and layered exactly as
 # one sample's reads are (own pool, one-read loci, side products). Until then the two stages were called by name with the pool

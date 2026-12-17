@@ -19,6 +19,7 @@
 //!   claim ⇒ `shared_locus` (an families partition artifact, shared with the 8 support reads at that locus).
 //!
 //! Only the first abstains. The other two are reported and left assigned, on purpose.
+mod common;
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -26,7 +27,7 @@ use std::process::{Command, Output};
 const FIX: &str = "tests/fixtures/xfam_conflict";
 
 fn scratch(name: &str) -> PathBuf {
-    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+    let d = common::scratch()
         .join("copy_assign_xfam")
         .join(name);
     let _ = std::fs::remove_dir_all(&d);

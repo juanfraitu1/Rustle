@@ -48,8 +48,7 @@
 //!   whole gorilla 0.674 / 0.959. Not a substitute for SEDEF in SD damping (283 vs 10,169 SD-linked edges on a CHM13
 //!   family run, 40 small families lost): long SDs come out as several pieces, none holding the locus (merging collinear
 //!   pieces restores 19 of the 40); separately, duplications with more than ~100 near-identical copies seed nothing
-//!   under `max_postings` 200. `--v3-refine` restores
-//!   v3's joins and per-block filter (a long gap between anchors is still aligned, not counted as mismatches).
+//!   under `max_postings` 200.
 //! - scan v5 (2026-12-15, SDSCAN5; log ws/sdscan_2026-12-15/SDSCAN5.md): `PREFIX.sd.bed` has one row per collinear run
 //!   of a `genome_filter` group's pieces, the stretches between aligned (`refine::merge_rows`); seeds pair in up to
 //!   1000 windows (`max_postings`, was 200); a block whose sides overlap (a tandem array against itself) keeps its 8 (128 since

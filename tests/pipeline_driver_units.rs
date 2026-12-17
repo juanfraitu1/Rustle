@@ -13,7 +13,7 @@ mod common;
 use common::driver;
 
 fn scratch(name: &str) -> PathBuf {
-    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+    let d = common::scratch()
         .join("pipeline_driver_units")
         .join(name);
     let _ = std::fs::remove_dir_all(&d);

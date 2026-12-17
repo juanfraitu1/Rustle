@@ -4,7 +4,8 @@
 Usage (repo root):  python3 tools/env_switches.py > docs/ENV_SWITCHES.md
 The test `env_switch_tests` in src/lib.rs fails when the source reads a name the table lacks (audit 2026-12-07: 65 names
 were described nowhere, and every RUSTLE_* variable in the environment goes into the cache key and the stage records)."""
-import glob, re, sys
+import glob, os, re, sys
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # every path below is the repository's
 
 def names():
     out = {}

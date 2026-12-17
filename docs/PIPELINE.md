@@ -1418,14 +1418,9 @@ the new one — set `RUSTLE_JUNCTION_MAJORITY=0` to reproduce those numbers exac
 
 ### 1. Build
 
-Rust 1.93.1, edition 2021, no submodules.
-
-```sh
-git clone <this repo> && cd Rustle
-cargo build --release            # binaries land in target/release/
-cargo test  --release --lib --bins
-```
-Expected: 0 failed (about 1,400 lib and bin tests, about 15 ignored, on 2026-11-18; read the totals from the `test result:` lines).
+Follow README.md "Install": pixi is the only thing to install, the `full` environment brings Rust, the C compiler, minimap2,
+samtools and the rest. `pixi run -e full build` puts the binaries in target/release/, where the driver looks;
+`pixi run -e full test` runs the whole suite (outside pixi, tests that need minimap2 fail instead of passing silently).
 
 On a WSL2 machine with a small VHDX, build onto the big disk instead:
 ```sh
@@ -1434,13 +1429,8 @@ export CARGO_TARGET_DIR=/mnt/<bigdisk>/rustle_target TMPDIR=/mnt/<bigdisk>/tmp
 
 ### 2. Third-party tools
 
-None are vendored. Only what you actually want to compare against:
-
-```sh
-conda install -c bioconda stringtie gffcompare samtools minimap2
-conda create -n flair -c bioconda flair          # optional, FLAIR 3.0.0
-conda install -c bioconda isoseq                 # optional
-```
+None are vendored. The comparators (StringTie, gffcompare, BLAST, ...) are in the `bench` environment (`pixi shell -e bench`), FLAIR,
+IsoCon and SQANTI3 in their own (`-e flair`, `-e isocon`, `-e sqanti3`).
 ⚠ `gffread` is not required — the `utilities gff-to-gtf` subcommand builds the per-chromosome reference GTFs.
 
 ### 3. Data
@@ -2555,7 +2545,7 @@ labels. `docs/FAMILIES.md` states them in full.
 
 ```bash
 cargo build --release          # binaries in target/release/, where the driver looks (real numbers always come from --release);
-                               # after `pixi run build` they are in ~/rustle_target/release: pass --bin ~/rustle_target/release to the driver
+                               # `pixi run -e full build` does the same (a CARGO_TARGET_DIR elsewhere: pass --bin DIR/release to the driver)
 cargo test --release           # ~1,600 tests; fixtures are in tests/fixtures and src/testdata
 cargo test --profile dev-opt   # the iteration loop: full suite in minutes (opt 2, no LTO; see AGENTS.md §4)
 ```
@@ -2577,12 +2567,12 @@ output. `docs/PIPELINE.md` lists the BAMs, genomes and annotations those recipes
 the repository). `docs/MODULE_STATUS.md` says which modules are reachable at defaults, which are opt-in, and
 which only a side binary uses (a test checks that the nine modules of `src/family.rs` are listed; the status column is kept by hand).
 
-Main binaries (`src/`; five more are not pipeline stages: `copy_phasing`, `family_gfa`, `semisec`, `semifam`, `slimbam`): the pipeline stages — `copy_assign` (`--assemble-only --genome-wide`
+Main binaries (`src/`; two more are not pipeline stages: `copy_phasing`, `family_gfa`; `semisec`, `semifam`, `slimbam` and `readthrough_filter` were removed 2026-12-17, nothing ran them): the pipeline stages — `copy_assign` (`--assemble-only --genome-wide`
 streams a whole BAM into loci and isoforms; `--families` is the copy assignment; `--flag-missing-copies` the
 pairwise missing-copy test), `mcl_families` (family definition; `--from-gtf` runs the de novo stage from an
 assembled GTF in one command, with the copy table the assignment consumes), `gw_family_catalog` (the LEGACY copy
 catalog, assigned only with the driver's `--legacy-catalog`), `candidate_copies` (the opt-in candidates stage: candidate
-copies absent from the reference, from each family's reads), `missing_copy_flag` (missing copies from RNA), `as_table` (one pass over a BAM → each molecule's genome-wide best alignment score; the pipeline's assemble stage seeds loci with the tied secondaries it names, `--no-seed-secondaries` to opt out) — the `utilities` binary (11 subcommands: the converters `mcl-port`, `locus-bed`, `gff-to-gtf`, `parcn`, and `guide`, `sd-scan`, `candidate-augment`, `sample-counts`, `end-artifacts`, `window-depth`, `psv-discover`), plus the standalone comparator `family_score` and filter `readthrough_filter`.
+copies absent from the reference, from each family's reads), `missing_copy_flag` (missing copies from RNA), `as_table` (one pass over a BAM → each molecule's genome-wide best alignment score; the pipeline's assemble stage seeds loci with the tied secondaries it names, `--no-seed-secondaries` to opt out) — the `utilities` binary (11 subcommands: the converters `mcl-port`, `locus-bed`, `gff-to-gtf`, `parcn`, and `guide`, `sd-scan`, `candidate-augment`, `sample-counts`, `end-artifacts`, `window-depth`, `psv-discover`), plus the standalone comparator `family_score`.
 `tools/rustle_pipeline.sh assemble|families|copies|candidates|catalog|assign|merged|flag|all` runs any stage, or all of them (`all` =
 assemble, families, copies, flag since 2026-11-22: `copies` extends the assembly to the multi-copy families with the near-tied multimappers, labels every locus and writes a per-family report, docs/FAMILIES.md; the per-read `assign` stage is legacy and runs only when called by name); `merged` is the genome-wide entry point (assemble + families + assign on the families copy table, byte-identical, resumable — bench/MERGED_PIPELINE.md), with the shipped defaults (since 2026-09-29 these include bridge-aware regrouping,
 `copy_assign --bridge-regroup f1v2`, and the containment escape `mcl_families --min-cov-shorter 0.70`; since 2026-10-02

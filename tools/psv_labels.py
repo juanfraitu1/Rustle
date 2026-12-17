@@ -66,7 +66,7 @@ def votes(recs):
                     s, e, r = runs[i]; out.append(((a, b), w, r - (qp - s) if rev else r + (qp - s)))
     return out
 
-SITES = None   # row 2439 (PSV_SITES=FILE, opt-in): {(contig, 0-based position)} of `minilift psv` copy sites; None = every position
+SITES = None   # row 2439 (PSV_SITES=FILE, opt-in, PSV_RULE=3 only): lines `contig<TAB>0-based position` (a `minilift psv` copy pos - 1); header / comment lines skipped; None = every position
 
 def private(recs, chrom=None):
     """recs {locus: (runs, xs, rev)} of one read -> (loci with the fewest mismatches: one = the read carries it, set of loci it lacks).
@@ -157,7 +157,7 @@ def label(gtf, ties, bam, out, threads=8, chroms=None, onesided=False):
     _, RC.GEX = RC.E.load_loci(gtf); RC.IDX = {k: ([x for x, _, _ in v], max(b - x for x, b, _ in v)) for k, v in RC.GEX.items()}   # as read_class.main; the workers inherit it
     L = loci_of(gtf); at = collections.defaultdict(set)
     global SITES
-    if os.environ.get('PSV_SITES'): SITES = {(f[0], int(f[1])) for f in (l.split('\t') for l in open(os.environ['PSV_SITES']))}
+    if os.environ.get('PSV_SITES'): SITES = {(f[0], int(f[1])) for f in (l.rstrip('\n').split('\t') for l in open(os.environ['PSV_SITES'])) if len(f) > 1 and f[1].isdigit()}
     with gzip.open(ties, 'rt') as f:
         for l in f:
             if l[0] == '#' or l.startswith('read\t'): continue

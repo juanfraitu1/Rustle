@@ -20,21 +20,24 @@ def rows(path):
     return list(csv.DictReader(open(path), delimiter='\t')) if os.path.exists(path) else []
 
 
-def relations(prefix, joins=None):
-    """locus -> ordered {attribute: value}."""
+def relations(prefix, joins=None, genes=None):
+    """(locus -> ordered {attribute: value}, members that are no gene of `genes`). GENE.pK pieces fold onto GENE (when `genes`
+    is given) BEFORE the joins and the family sizes, so a join to a split locus lands in its family and a family whose only
+    members are pieces of one locus is no family."""
     fam = {r['member']: (r['family'], r['kind']) for r in rows(prefix + '.fam.mingled.tsv')}
-    size = collections.Counter(f for f, _ in fam.values())
     label = {r.get('gene_id', r.get('copy', '')): r.get('copy_label', '') for r in rows(prefix + '.fam.copy_label.tsv')}
     out = {}
     for g, (f, k) in fam.items():
-        if size[f] < 2: continue
-        out[g] = {'family_id': f, 'family_size': str(size[f]), 'member_kind': k}
+        out[g] = {'family_id': f, 'family_size': '', 'member_kind': k}
         if label.get(g): out[g]['copy_label'] = label[g]
     kids = collections.defaultdict(list)
     for r in rows(prefix + '.fam.unspliced.tsv'):
         u, s = r['unspliced_locus'], r['spliced_locus']
         if u in out:
             out[u].update(parent_locus=s, parent_junctions=r['junctions'], parent_identity=r['identity']); kids[s].append(u)
+    lost = fold(out, genes) if genes is not None else []
+    n = collections.Counter(r['family_id'] for r in out.values())
+    out = {g: r for g, r in out.items() if n[r['family_id']] >= 2}
     for r in rows(joins) if joins else ():
         u, s = r['unspliced_locus'], r['joined_to']
         if u in out: continue
@@ -43,8 +46,8 @@ def relations(prefix, joins=None):
     n = collections.Counter(r['family_id'] for r in out.values())
     for r in out.values(): r['family_size'] = str(n[r['family_id']])
     for s, v in kids.items():
-        if s in out: out[s]['retrocopies'] = ','.join(sorted(v))
-    return out
+        if s in out: out[s]['retrocopies'] = ','.join(sorted(x for x in v if x in out))
+    return out, [g for g in lost if g in out]
 
 
 def fold(rel, genes):
@@ -86,13 +89,18 @@ def selftest():
         open(p + '.fam.unspliced.tsv', 'w').write('unspliced_locus\tchrom\tstart\tend\tspliced_locus\tjunctions\tidentity\tfamily\tstatus\tfrom_family\nP\tc\t1\t9\tA\t3\t0.950\tF1\tjoined\t.\n')
         gtf = ['c\tx\ttranscript\t1\t9\t.\t+\t.\tgene_id "A"; transcript_id "A.1"; gene_biotype "protein_coding";\n', 'c\tx\texon\t1\t9\t.\t+\t.\tgene_id "A"; transcript_id "A.1";\n',
                'c\tx\ttranscript\t20\t30\t.\t+\t.\tgene_id "P"; transcript_id "P.1";\n', 'c\tx\ttranscript\t40\t50\t.\t+\t.\tgene_id "S"; transcript_id "S.1";\n']
-        rel = relations(p); out = list(annotate(gtf, rel)); small = list(annotate(gtf, rel, True))
+        rel, _ = relations(p); out = list(annotate(gtf, rel)); small = list(annotate(gtf, rel, True))
         assert 'family_id "F1"; family_size "2"; member_kind "family_copy"; retrocopies "P";' in out[0] and 'gene_biotype "protein_coding";' in out[0], out[0]
         assert out[1] == gtf[1] and 'parent_locus "A"; parent_junctions "3"; parent_identity "0.950";' in out[2], out[2]
         open(p + '.j.tsv', 'w').write('unspliced_locus\tjoined_to\tevidence\nS\tQ\tcover 0.9, score 300\nP\tQ\tx\n')
-        j = relations(p, p + '.j.tsv')
+        j, _ = relations(p, p + '.j.tsv')
         assert j['S'] == {'family_id': 'PM_Q', 'family_size': '2', 'member_kind': 'protein_member', 'parent_locus': 'Q', 'parent_evidence': 'cover 0.9, score 300'} and j['Q']['retrocopies'] == 'S' and j['P']['parent_locus'] == 'A', j
         assert out[3] == gtf[3] and len(small) == 3 and 'S.1' not in ''.join(small)      # a family of one locus is no family
+        # pieces fold first: a join to split G lands in G's family F1, H counts 2 loci, K (pieces of one locus only) is no family
+        open(p + '.fam.mingled.tsv', 'w').write('family\tmember\tkind\tfamilies_stage_id\nF1\tG.p1\tfamily_copy\tF1\nF1\tG.p2\tfamily_copy\tF1\nF1\tH\tfamily_copy\tF1\nF2\tK.p1\tfamily_copy\tF2\nF2\tK.p2\tfamily_copy\tF2\n')
+        os.remove(p + '.fam.unspliced.tsv'); open(p + '.j.tsv', 'w').write('unspliced_locus\tjoined_to\tevidence\nU\tG\tx\n')
+        k, lost = relations(p, p + '.j.tsv', {'G', 'H', 'K', 'U'})
+        assert k['U']['family_id'] == 'F1' and k['G']['family_id'] == 'F1' and k['H']['family_size'] == '3' and 'K' not in k and lost == [], k
     print('selftest ok')
 
 
@@ -102,14 +110,13 @@ if __name__ == '__main__':
     if not a or a[0].startswith('--'): sys.exit(__doc__)
     opt = lambda k, d: a[a.index(k) + 1] if k in a else d
     prefix = a[0]; out = opt('--out', prefix + '.relations.gtf')
-    rel = relations(prefix, opt('--joins', None))
+    gtf = opt('--gtf', prefix + '.gtf')
+    rel, lost = relations(prefix, opt('--joins', None), {m.group(1) for l in open(gtf) for m in [re.search(r'gene_id "([^"]+)"', l)] if m})
     if not rel: sys.exit(f'{prefix}.fam.mingled.tsv: no family of two or more loci (run stage families first)')
-    gtf = opt('--gtf', prefix + '.gtf'); n_tab = len(rel)
-    lost = fold(rel, {m.group(1) for l in open(gtf) for m in [re.search(r'gene_id "([^"]+)"', l)] if m})
     if lost: print(f'family_relations_gtf: WARNING {len(lost)} family members are no gene_id of {gtf} (first: {lost[0]}); was the table made from another assembly?', file=sys.stderr)
     with open(gtf) as fh, open(out + '.tmp', 'w') as w:
         n = 0
         for l in annotate(fh, rel, '--members-only' in a):
             w.write(l); n += '\ttranscript\t' in l
     os.replace(out + '.tmp', out)
-    print(f'family_relations_gtf: {len(rel) - len(lost)} loci ({n_tab} family members) in {len({r["family_id"] for r in rel.values()})} families, {n} transcripts written -> {out}')
+    print(f'family_relations_gtf: {len(rel) - len(lost)} loci in {len({r["family_id"] for r in rel.values()})} families, {n} transcripts written -> {out}')

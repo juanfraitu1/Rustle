@@ -72,7 +72,7 @@ def sw_table(faa, table, threads):
         h = collections.Counter()
         with multiprocessing.Pool(int(threads), _init, (S, 0)) as pool:
             for c in pool.imap_unordered(_decoy, range(len(S)), chunksize=8): h.update(c)
-        allow = sum(h.values()) / 1e6; above = 0; lo = max(h) + 1
+        allow = sum(h.values()) / 1e6; above = 0; lo = max(h, default=0) + 1
         for sc in sorted(h, reverse=True):                      # the lowest floor that at most one decoy pair in a million reaches
             if above + h[sc] > allow: break
             above += h[sc]; lo = sc

@@ -35,7 +35,7 @@
 //! `name n_records d_as d_ms primary_idy rival_idy d_idy idy_src class`. `d_as`/`d_ms` = best - second (NA for a single
 //! placement); identity = matches / (= X I D columns, introns and clips left out) from `=`/`X` (minimap2 `--eqx`, src `eqx`),
 //! else from `NM:i` (src `nm`), else NA; class `exact` (d_as = d_ms = 0), `near` (d_as or d_ms <= 10, the copies tie band
-//! of AGENTS.md section 6), `clear`, `single`. With a capped `-N`, `n_records` - 1 = the cap means the rival set was cut.
+//! of AGENTS.md section 6), `clear`, `single`; `d_as` / `d_ms` / class NA when a record of the molecule lacks `AS:i` or `ms:i`. With a capped `-N`, `n_records` - 1 = the cap means the rival set was cut.
 use noodles_sam::alignment::Record as _;
 use anyhow::Result;
 use clap::Parser;
@@ -92,6 +92,8 @@ struct Mol {
     primary_idy: f32,
     rival_idy: f32,
     eqx: bool,
+    /// every record carried both `AS:i` and `ms:i` (else the `--ties` distances would compare defaults of 0)
+    tags: bool,
 }
 
 /// Alignment identity: matches / (= X I D) columns, from `=`/`X` ops or else `NM:i`; `(None, _)` when neither applies.
@@ -157,8 +159,8 @@ fn main() -> Result<()> {
             continue;
         }
         n_records += 1;
-        let as_ = rustle::bam::record_as(&record).unwrap_or(0);
-        let ms = rustle::bam::record_ms(&record).unwrap_or(0);
+        let (as_o, ms_o) = (rustle::bam::record_as(&record), rustle::bam::record_ms(&record));
+        let (as_, ms) = (as_o.unwrap_or(0), ms_o.unwrap_or(0));
         let is_spliced = spliced(&record);
         let pos = record.alignment_start().and_then(|p| p.ok()).map_or(0, |p| p.get() as u64);
         let ref_id = record
@@ -203,7 +205,9 @@ fn main() -> Result<()> {
             primary_idy: -1.0,
             rival_idy: -1.0,
             eqx: true,
+            tags: true,
         });
+        m.tags &= as_o.is_some() && ms_o.is_some();
         let idy = if args.ties.is_some() { identity(&record) } else { (None, false) };
         m.n += 1;
         if as_ > m.best {
@@ -359,6 +363,8 @@ fn write_ties(path: &str, names: &[&String], mols: &std::collections::HashMap<St
         let m = &mols[name];
         let (d_as, d_ms, class) = if m.n < 2 {
             ("NA".to_string(), "NA".to_string(), "single")
+        } else if !m.tags {
+            ("NA".to_string(), "NA".to_string(), "NA")
         } else {
             let (a, s) = (m.best - m.second, m.best_ms - m.second_ms);
             let c = if a == 0 && s == 0 { "exact" } else if a <= TIE_BAND || s <= TIE_BAND { "near" } else { "clear" };

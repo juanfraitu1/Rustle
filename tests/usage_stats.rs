@@ -64,7 +64,7 @@ fn rust_and_script_write_the_same_files() {
         eprintln!("SKIPPED: usage_stats needs python3 with numpy + scipy on PATH");
         return;
     }
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("usage_stats");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("usage_stats_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     write_inputs(&dir);
@@ -108,7 +108,7 @@ fn rust_and_script_write_the_same_files() {
 /// binaries (`--bin DIR` -> RUSTLE_BIN), so the tests run in usage_stats. Python is a stub that records what it got.
 #[test]
 fn driver_usage_stage_calls_diff_usage_with_the_binaries() {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("usage_stage");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("usage_stage_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("py.sh"), format!("#!/bin/bash\necho \"BIN=$RUSTLE_BIN\" > '{0}/got'\nprintf '%s\\n' \"$@\" >> '{0}/got'\n", dir.display())).unwrap();

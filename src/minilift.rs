@@ -543,13 +543,14 @@ fn minimap2() -> String {
 }
 
 fn run_mm2(args: &[&str]) -> Result<()> {
-    let st = std::process::Command::new(minimap2())
+    let o = std::process::Command::new(minimap2())
         .args(args)
-        .stderr(std::process::Stdio::null())
-        .status()
+        .output()
         .with_context(|| format!("start {} (set RUSTLE_MINIMAP2)", minimap2()))?;
-    if !st.success() {
-        bail!("minilift: failed: {} {}", minimap2(), args.join(" "));
+    if !o.status.success() {
+        let err = String::from_utf8_lossy(&o.stderr);
+        let tail: Vec<&str> = err.lines().rev().take(5).collect();
+        bail!("minilift: failed: {} {}\n{}", minimap2(), args.join(" "), tail.into_iter().rev().collect::<Vec<_>>().join("\n"));
     }
     Ok(())
 }
@@ -847,7 +848,12 @@ fn lift(a: LiftArgs) -> Result<usize> {
     for g in &unmapped {
         writeln!(u, "{g}")?;
     }
-    eprintln!("minilift: {} of {} genes lifted, {} unmapped; intermediates in {d}", res.len(), gff.genes.len(), unmapped.len());
+    if a.keep.is_none() {
+        std::fs::remove_dir_all(&d).ok(); // gene spans + PAF of the whole annotation: not left in $TMPDIR
+        eprintln!("minilift: {} of {} genes lifted, {} unmapped", res.len(), gff.genes.len(), unmapped.len());
+    } else {
+        eprintln!("minilift: {} of {} genes lifted, {} unmapped; intermediates in {d}", res.len(), gff.genes.len(), unmapped.len());
+    }
     Ok(res.len())
 }
 
@@ -1123,6 +1129,7 @@ fn selftest() -> Result<()> {
     if copies_txt.lines().count() != 4 {
         bail!("selftest psv: expected three copies, got\n{copies_txt}");
     }
+    std::fs::remove_dir_all(&d).ok();
     println!("minilift selftest: OK (lift and transmap, both strands; psv: 4 planted PSVs of 3 copies found, none extra)");
     Ok(())
 }

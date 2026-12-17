@@ -29,7 +29,7 @@ mod rust_ports {
 
     /// The run: its folder, the list of scripts Python was asked to run, and its pre-flight lines.
     fn arm(name: &str) -> (PathBuf, String, String) {
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_rust_ports").join(name);
+        let dir = super::common::scratch().join("pipeline_rust_ports").join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (root, bin) = (root(), Path::new(env!("CARGO_BIN_EXE_utilities")).parent().unwrap().display().to_string());
@@ -96,7 +96,7 @@ mod script_handover {
             return;
         }
         let root = common::root();
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("pipeline_script_handover");
+        let dir = common::scratch().join("pipeline_script_handover");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (driver, x) = (root.join("tools/rustle_pipeline.sh").display().to_string(), root.join("test_data/usage_example").display().to_string());
@@ -150,7 +150,7 @@ mod script_handover {
             return;
         }
         let root = common::root();
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("readme_install_check");
+        let dir = common::scratch().join("readme_install_check");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (driver, x) = (root.join("tools/rustle_pipeline.sh").display().to_string(), root.join("test_data/synthetic_family").display().to_string());
@@ -165,7 +165,7 @@ mod script_handover {
     /// a BED element 0-based, a GFF3 gene 1-based closed.
     #[test]
     fn annotated_families_reads_the_three_coordinate_systems() {
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("annotated_families");
+        let dir = common::scratch().join("annotated_families");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let run = |copies: &str, elements: &str, flags: &[&str]| {

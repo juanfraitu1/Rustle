@@ -1140,11 +1140,55 @@ fn tandem_gaps(loci: &[(&str, &str, &str, i64, i64)]) -> HashMap<String, String>
     out
 }
 
+/// The loci alignments of a families run: the gated PAF when minimap2-gate wrote one, else the stock minimap2 one
+/// (`loci_from_gtf` writes one of the two and removes the other).
+fn loci_paf(prefix: &str) -> String {
+    let gated = format!("{prefix}.fam.loci.gated.paf");
+    if std::path::Path::new(&gated).exists() { gated } else { format!("{prefix}.fam.loci.paf") }
+}
+
+/// gene -> its record name in the loci PAF: `chrom:start-end` of its `gene` line in PREFIX.fam.loci.gff3 (the span the
+/// alignments were made on; the copy table's locus_start / locus_end can be clipped at a neighbour's chain ends). Empty
+/// when the file is not there; first line of a name wins.
+fn loci_keys(prefix: &str) -> Result<HashMap<String, String>> {
+    let p = format!("{prefix}.fam.loci.gff3");
+    let mut out = HashMap::new();
+    if !std::path::Path::new(&p).exists() {
+        return Ok(out);
+    }
+    for l in std::fs::read_to_string(&p).with_context(|| format!("read {p}"))?.lines() {
+        let f: Vec<&str> = l.splitn(9, '\t').collect();
+        if f.len() == 9 && f[2] == "gene" {
+            if let Some(n) = f[8].split(';').find_map(|a| a.strip_prefix("Name=")) {
+                out.entry(n.to_string()).or_insert_with(|| format!("{}:{}-{}", f[0], f[3], f[4]));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// loci_keys of a copy table's run and of its famreps run (PREFIX.famreps, whose alignments the strict tables read too);
+/// the main run's name wins. PREFIX = the table path without `.fam.copies.tsv`.
+fn table_keys(table: &str) -> Result<HashMap<String, String>> {
+    let prefix = table.strip_suffix(".fam.copies.tsv").unwrap_or(table);
+    let mut k = loci_keys(prefix)?;
+    for (g, v) in loci_keys(&format!("{prefix}.famreps"))? {
+        k.entry(g).or_insert(v);
+    }
+    Ok(k)
+}
+
 /// copy_label's lookups: gene -> family; the locus names of the gated PAF (`chrom:start-end`, start 0- or 1-based) -> gene;
 /// the names of PREFIX.fam.copies.fa (`family|copy_idx`) -> gene.
 #[allow(clippy::type_complexity)]
-fn copy_keys<'a>(rows: &[Vec<&'a str>], [gene, family, chrom, start, end, idx]: [usize; 6]) -> Result<(IndexMap<String, String>, HashMap<String, &'a str>, HashMap<String, &'a str>)> {
+fn copy_keys<'a>(rows: &[Vec<&'a str>], [gene, family, chrom, start, end, idx]: [usize; 6], keys: &HashMap<String, String>) -> Result<(IndexMap<String, String>, HashMap<String, &'a str>, HashMap<String, &'a str>)> {
     let (mut members, mut span, mut tx): (IndexMap<String, String>, HashMap<String, &str>, HashMap<String, &str>) = (IndexMap::new(), HashMap::new(), HashMap::new());
+    // the loci GFF's names first (a clipped locus's own span names no record); the table's spans for the rest (GENE.pK pieces)
+    for r in rows {
+        if let Some(k) = keys.get(r[gene]) {
+            span.entry(k.clone()).or_insert(r[gene]);
+        }
+    }
     for r in rows {
         members.insert(r[gene].to_string(), r[family].to_string());
         for s in [int(r[start])?, int(r[start])? + 1] {
@@ -1165,19 +1209,23 @@ fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize) -> 
     if let Some(r) = rows.iter().find(|r| r.len() <= width) {
         bail!("{p}.fam.copies.tsv: a short row: {}", r.join("\t"));
     }
-    let (members, span, tx) = copy_keys(&rows, [gene, family, chrom, start, end, idx])?;
+    let lk = table_keys(&format!("{p}.fam.copies.tsv"))?; // the famreps run's GFF names the GENE.pK pieces
+    let (members, span, tx) = copy_keys(&rows, [gene, family, chrom, start, end, idx], &lk)?;
     // minimap2 runs while the loci PAF (100 MB and more) is read
     let fa = format!("{p}.fam.copies.fa");
-    let mm = std::process::Command::new("minimap2")
+    let mm = std::process::Command::new(std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into()))
         .args(["-x", "asm20", "-c", "-X", "--eqx", "-t", &threads.to_string(), &fa, &fa])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .context("start minimap2")?;
     let mm = std::thread::spawn(move || mm.wait_with_output());
-    let gated = format!("{p}.fam.loci.gated.paf");
-    let loci_paf = if std::path::Path::new(&gated).exists() { std::fs::read_to_string(&gated).with_context(|| format!("read {gated}"))? } else { String::new() };
-    let g = paf_pairs(loci_paf.lines(), |n| span.get(n).copied());
+    let lp = loci_paf(p);
+    let main_paf = std::fs::read_to_string(&lp).with_context(|| format!("read {lp} (the families run's loci alignments)"))?;
+    // the pieces famreps added to the table were aligned in its own run only
+    let rp = loci_paf(&format!("{p}.famreps"));
+    let reps_paf = if std::path::Path::new(&rp).exists() { std::fs::read_to_string(&rp).with_context(|| format!("read {rp}"))? } else { String::new() };
+    let g = paf_pairs(main_paf.lines().chain(reps_paf.lines()), |n| span.get(n).copied());
     let mm = mm.join().expect("the minimap2 thread").context("wait for minimap2")?;
     let g = g?;
     if !mm.status.success() {
@@ -1394,12 +1442,20 @@ fn reads_count(a: &str) -> i64 {
 fn mingle(fam: &HashMap<String, String>, edges: &HashMap<String, (usize, f64, String)>) -> (Vec<[String; 7]>, Vec<[String; 4]>) {
     let mut size: HashMap<&str, usize> = HashMap::new();
     fam.values().for_each(|f| *size.entry(f).or_default() += 1);
+    // a locus split into GENE.pK pieces keeps no row of its own (piece_attach): its first piece by name gives its family
+    let mut keys: Vec<&String> = fam.keys().collect();
+    keys.sort_unstable();
+    let mut base: HashMap<&str, &String> = HashMap::new();
+    for k in keys {
+        base.entry(locus_base(k)).or_insert(&fam[k]);
+    }
+    let fam_of = |s: &str| fam.get(s).or_else(|| base.get(s).copied());
     let mut us: Vec<&String> = edges.keys().collect();
     us.sort_unstable();
     let (mut urows, mut joined): (Vec<[String; 7]>, Vec<(&String, &String, String)>) = (Vec::new(), Vec::new());
     for u in us {
         let (nj, idt, s) = &edges[u];
-        let f = fam.get(s).cloned().unwrap_or_else(|| format!("UM_{s}"));
+        let f = fam_of(s).cloned().unwrap_or_else(|| format!("UM_{s}"));
         let moved = fam.get(u).is_some_and(|fu| size[fu.as_str()] >= 2 && *fu != f);
         urows.push([u.clone(), s.clone(), nj.to_string(), format!("{idt:.3}"), f.clone(), if moved { "moved" } else { "joined" }.to_string(), if moved { fam[u].clone() } else { ".".to_string() }]);
         joined.push((u, s, f));
@@ -1407,7 +1463,7 @@ fn mingle(fam: &HashMap<String, String>, edges: &HashMap<String, (usize, f64, St
     let mut genes: Vec<&String> = fam.keys().filter(|g| !edges.contains_key(*g)).collect();
     genes.sort_unstable();
     let mut rows: Vec<[String; 4]> = genes.iter().map(|g| [fam[*g].clone(), g.to_string(), "family_copy".to_string(), fam[*g].clone()]).collect();
-    let mut own: Vec<(&String, &String)> = joined.iter().filter(|j| !fam.contains_key(j.1)).map(|j| (j.1, &j.2)).collect();
+    let mut own: Vec<(&String, &String)> = joined.iter().filter(|j| fam_of(j.1).is_none()).map(|j| (j.1, &j.2)).collect();
     own.sort_unstable();
     own.dedup();
     rows.extend(own.iter().map(|(s, f)| [f.to_string(), s.to_string(), "spliced_locus".to_string(), ".".to_string()]));
@@ -1509,7 +1565,7 @@ fn unspliced_members(gtf: &str, fasta: &str, copies: &str, out: &str, threads: u
         }
         (u.flush()?, s.flush()?, w.flush()?);
         let tmp = format!("{paf}.tmp");
-        let ok = std::process::Command::new("minimap2")
+        let ok = std::process::Command::new(std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into()))
             .args(["-x", "asm20", "-c", "-N", "50", "-t", &threads.to_string(), &format!("{pre}.s.fa"), &format!("{pre}.u.fa")])
             .stdout(std::fs::File::create(&tmp)?)
             .stderr(std::fs::File::create(format!("{pre}.mm.log"))?)
@@ -1799,10 +1855,15 @@ fn family_tiers(copies: &str, pafs: &str, thr: f64, out: &str) -> Result<()> {
     let header = text.split_inclusive('\n').next().with_context(|| format!("{copies} is empty"))?;
     let ls = py_lines(&text);
     let rows: Vec<Vec<&str>> = ls[1..].iter().map(|l| l.split('\t').collect()).collect();
-    let mut keys = Vec::with_capacity(rows.len());
+    let (mut keys, names) = (Vec::with_capacity(rows.len()), table_keys(copies)?);
+    let cg = ls[0].split('\t').position(|h| h == "gene_id").unwrap_or(12);
     for r in &rows {
-        anyhow::ensure!(r.len() > 19, "{copies}: a row with {} columns", r.len());
-        keys.push(format!("{}:{}-{}", r[3], r[18].parse::<i64>().with_context(|| format!("locus_start {}", r[18]))? + 1, r[19]));
+        anyhow::ensure!(r.len() > 19.max(cg), "{copies}: a row with {} columns", r.len());
+        // the loci GFF's span names the PAF record; the table's locus_start / locus_end can be clipped (audit 2026-12-17)
+        keys.push(match names.get(r[cg]) {
+            Some(k) => k.clone(),
+            None => format!("{}:{}-{}", r[3], r[18].parse::<i64>().with_context(|| format!("locus_start {}", r[18]))? + 1, r[19]),
+        });
     }
     let mut fam: IndexMap<&str, &str> = IndexMap::new(); // locus -> family: the place of its first row, the family of its last
     for (k, r) in keys.iter().zip(&rows) {
@@ -1975,9 +2036,14 @@ fn protein_tier(gtf: &str, units: &str, stage: &str, out: &str) -> Result<()> {
             pf.insert(x[0], x[1]);
         }
     }
-    let mut skeys = Vec::with_capacity(s.len());
+    let (mut skeys, names, cg) = (Vec::with_capacity(s.len()), table_keys(stage)?, col("gene_id")?);
     for r in &s {
-        skeys.push(format!("{}|{}:{}-{}", r[cf], r[cc], r[c0].parse::<i64>().with_context(|| format!("locus_start {}", r[c0]))? + 1, r[c1]));
+        anyhow::ensure!(r.len() > cg, "{stage}: a short row");
+        let span = match names.get(r[cg]) {
+            Some(k) => k.clone(), // the protein units carry the loci GFF's span, not a clipped one
+            None => format!("{}:{}-{}", r[cc], r[c0].parse::<i64>().with_context(|| format!("locus_start {}", r[c0]))? + 1, r[c1]),
+        };
+        skeys.push(format!("{}|{span}", r[cf]));
     }
     let mut own: HashMap<&str, IndexMap<&str, usize>> = HashMap::new();
     for (r, k) in s.iter().zip(&skeys) {
@@ -2064,10 +2130,8 @@ fn veto_two_lines(stage: &str, veto: &str, tier: &str, out: &str) -> Result<()> 
 
 /// A gene id without its piece suffix `.pK`, and whether it had one (the scripts' `re.sub(r'\.p\d+$', '', g)`).
 fn piece_parent(g: &str) -> (&str, bool) {
-    match g.rfind(".p") {
-        Some(i) if g.len() > i + 2 && g[i + 2..].bytes().all(|b| b.is_ascii_digit()) => (&g[..i], true),
-        _ => (g, false),
-    }
+    let b = locus_base(g);
+    (b, b.len() != g.len())
 }
 
 /// One row of a copy table for the piece steps: its raw line (with `\n`) and the columns they read.
@@ -2080,7 +2144,7 @@ struct PieceRow<'a> {
 }
 
 /// (header line, rows) of a copy table.
-fn piece_rows(text: &str) -> Result<(&str, Vec<PieceRow<'_>>)> {
+fn piece_rows<'a>(text: &'a str, keys: &HashMap<String, String>) -> Result<(&'a str, Vec<PieceRow<'a>>)> {
     let mut it = text.split_inclusive('\n');
     let hdr = it.next().context("an empty copy table")?;
     let cols: Vec<&str> = hdr.strip_suffix('\n').unwrap_or(hdr).split('\t').collect();
@@ -2094,7 +2158,10 @@ fn piece_rows(text: &str) -> Result<(&str, Vec<PieceRow<'_>>)> {
             line,
             fam: f[cf],
             gene: f[cg],
-            key: format!("{}:{}-{}", f[cc], f[cs].parse::<i64>().with_context(|| format!("locus_start {}", f[cs]))? + 1, f[ce]),
+            key: match keys.get(f[cg]) {
+                Some(k) => k.clone(), // the loci GFF's span: a clipped locus_start / locus_end names no PAF record
+                None => format!("{}:{}-{}", f[cc], f[cs].parse::<i64>().with_context(|| format!("locus_start {}", f[cs]))? + 1, f[ce]),
+            },
             reads: f[cn].trim().parse().with_context(|| format!("n_reads {}", f[cn]))?,
         });
     }
@@ -2160,14 +2227,15 @@ fn piece_pairs(paf: &str, keys: &HashSet<&str>) -> Result<HashSet<(String, Strin
 fn piece_merge(prefix: &str, out: &str) -> Result<()> {
     let p = format!("{prefix}.fam.copies.tsv");
     let text = std::fs::read_to_string(&p).with_context(|| format!("read {p}"))?;
-    let (hdr, rows) = piece_rows(&text)?;
+    let lk = loci_keys(prefix)?;
+    let (hdr, rows) = piece_rows(&text, &lk)?;
     let r: Vec<(&str, &str, &str, f64)> = rows.iter().map(|x| (x.fam, piece_parent(x.gene).0, x.key.as_str(), x.reads)).collect();
     let mut need: HashMap<(&str, &str), usize> = HashMap::new();
     for x in &r {
         *need.entry((x.0, x.1)).or_default() += 1;
     }
     let keys: HashSet<&str> = r.iter().filter(|x| need[&(x.0, x.1)] > 1).map(|x| x.2).collect();
-    let pairs = piece_pairs(&format!("{prefix}.fam.loci.gated.paf"), &keys)?;
+    let pairs = piece_pairs(&loci_paf(prefix), &keys)?;
     let keep = piece_keep(&r, &|a, b| pairs.contains(&(a.min(b).to_string(), a.max(b).to_string())));
     let mut o = BufWriter::new(std::fs::File::create(out).with_context(|| format!("write {out}"))?);
     o.write_all(hdr.as_bytes())?;
@@ -2183,8 +2251,9 @@ fn piece_merge(prefix: &str, out: &str) -> Result<()> {
 fn piece_attach(a_copies: &str, c_prefix: &str, cm_copies: &str, out: &str, keep_all: bool, direct: bool) -> Result<()> {
     let a_text = std::fs::read_to_string(a_copies).with_context(|| format!("read {a_copies}"))?;
     let c_text = std::fs::read_to_string(cm_copies).with_context(|| format!("read {cm_copies}"))?;
-    let (hdr, a_rows) = piece_rows(&a_text)?;
-    let (_, mut c_rows) = piece_rows(&c_text)?;
+    let (hdr, a_rows) = piece_rows(&a_text, &HashMap::new())?; // the first run's keys are not looked up
+    let ck = loci_keys(c_prefix)?;
+    let (_, mut c_rows) = piece_rows(&c_text, &ck)?;
     if direct {
         // row 1662: a piece counts only beside an unsplit member of a family of the first run
         let a_ids: HashSet<&str> = a_rows.iter().filter(|r| !r.fam.is_empty()).map(|r| r.gene).collect();
@@ -2195,7 +2264,7 @@ fn piece_attach(a_copies: &str, c_prefix: &str, cm_copies: &str, out: &str, keep
         HashSet::new()
     } else {
         let keys: HashSet<&str> = c_rows.iter().filter(|r| piece_parent(r.gene).1).map(|r| r.key.as_str()).collect();
-        piece_pairs(&format!("{c_prefix}.fam.loci.gated.paf"), &keys)?
+        piece_pairs(&loci_paf(c_prefix), &keys)?
     };
     let linked = |a: &str, b: &str| keep_all || pairs.contains(&(a.min(b).to_string(), a.max(b).to_string()));
     let mut fams_of: HashMap<&str, HashSet<&str>> = HashMap::new(); // locus -> the families of the first run holding it
@@ -2499,8 +2568,11 @@ mod tests {
     /// the names the two PAFs carry must reach their genes: a drifted key format gives every pair (0, 0) and no failing run
     #[test]
     fn copy_keys_join_the_paf_names_to_genes() {
-        let rows = vec![vec!["g1", "F1", "chr1", "100", "200", "0"], vec!["g2", "F1", "chr2", "500", "900", "1"]];
-        let (members, span, tx) = copy_keys(&rows, [0, 1, 2, 3, 4, 5]).unwrap();
+        // g3's locus was clipped in the table (chr3 300-350) but its alignments carry the loci GFF's span chr3:251-400
+        let rows = vec![vec!["g1", "F1", "chr1", "100", "200", "0"], vec!["g2", "F1", "chr2", "500", "900", "1"], vec!["g3", "F1", "chr3", "300", "350", "2"]];
+        let keys: HashMap<String, String> = [("g3".to_string(), "chr3:251-400".to_string())].into_iter().collect();
+        let (members, span, tx) = copy_keys(&rows, [0, 1, 2, 3, 4, 5], &keys).unwrap();
+        assert_eq!(span.get("chr3:251-400"), Some(&"g3"));
         assert_eq!(members["g2"], "F1");
         let paf = |q: &str, t: &str| format!("{q}\t100\t0\t100\t+\t{t}\t400\t0\t100\t100\t100\t60");
         let loci = [paf("chr1:100-200", "chr2:501-900")]; // start 0-based or 1-based
@@ -2585,18 +2657,22 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
     fn unspliced_members_follow_the_script() {
         // unspliced_members.py --selftest
         let m = |v: &[(&str, &str)]| v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<HashMap<String, String>>();
-        let fam = m(&[("S1", "F1"), ("S2", "F1"), ("U1", "F9"), ("U3", "F2"), ("S4", "F2")]);
-        let edges: HashMap<String, (usize, f64, String)> = [("U1", 3, 0.9, "S1"), ("U2", 2, 0.95, "S3"), ("U3", 2, 0.9, "S1")].iter().map(|(u, n, i, s)| (u.to_string(), (*n, *i, s.to_string()))).collect();
+        let fam = m(&[("S1", "F1"), ("S2", "F1"), ("U1", "F9"), ("U3", "F2"), ("S4", "F2"), ("S5.p2", "F3"), ("S5.p1", "F3"), ("S6", "F3")]);
+        let edges: HashMap<String, (usize, f64, String)> = [("U1", 3, 0.9, "S1"), ("U2", 2, 0.95, "S3"), ("U3", 2, 0.9, "S1"), ("U5", 2, 0.9, "S5")].iter().map(|(u, n, i, s)| (u.to_string(), (*n, *i, s.to_string()))).collect();
         let (u, rows) = mingle(&fam, &edges);
-        assert_eq!(u.iter().map(|r| (r[5].as_str(), r[6].as_str())).collect::<Vec<_>>(), [("joined", "."), ("joined", "."), ("moved", "F2")]);
+        assert_eq!(u.iter().map(|r| (r[5].as_str(), r[6].as_str())).collect::<Vec<_>>(), [("joined", "."), ("joined", "."), ("moved", "F2"), ("joined", ".")]);
+        assert_eq!(u[3][4], "F3"); // the member of a locus split into pieces joins the pieces' family, not UM_S5
         let has = |a: [&str; 4]| rows.iter().any(|r| r.iter().map(String::as_str).eq(a));
         assert!(has(["F1", "U1", "unspliced_member", "F9"]) && has(["UM_S3", "S3", "spliced_locus", "."]) && has(["UM_S3", "U2", "unspliced_member", "."]));
         assert!(has(["F1", "U3", "unspliced_member", "F2"]) && has(["F2", "S4", "family_copy", "F2"]));
+        assert!(has(["F3", "U5", "unspliced_member", "."]) && !rows.iter().any(|r| r[1] == "S5"));
         assert!(!rows.iter().any(|r| (r[1] == "U1" || r[1] == "U3") && r[2] == "family_copy"));
         // the copy table of the report: U1 moves to F1, S3 and U2 (not in the table) get rows, a member with no locus gets none
         let t = copies_with_members("family_id\tgene_id\tchrom\tstart\tend\tstrand\tx\nF1\tS1\tc\t0\t9\t+\tk\nF9\tU1\tc\t20\t30\t-\tk\n", &rows, |g| (g != "S3").then(|| ("c2".to_string(), "-".to_string(), 5, 50)));
         assert_eq!(t[..2], ["F1\tS1\tc\t0\t9\t+\tk\n", "F1\tU1\tc\t20\t30\t-\tk\n"]);
-        assert!(t.len() == 6 && t.contains(&"UM_S3\tU2\tc2\t5\t50\t-\t.\n".to_string()) && !t.iter().any(|r| r.contains("\tS3\t")), "{t:?}");
+        // + the F3 rows of the split locus S5 (S5.p1, S5.p2, S6) and its unspliced member U5
+        assert!(t.len() == 10 && t.contains(&"UM_S3\tU2\tc2\t5\t50\t-\t.\n".to_string()) && !t.iter().any(|r| r.contains("\tS3\t")), "{t:?}");
+        assert!(t.contains(&"F3\tU5\tc2\t5\t50\t-\t.\n".to_string()), "{t:?}");
         // a junction counts when covered by 15 bases on both sides and no long indel lies within 15 of it
         assert_eq!(spanned(0, 300, "300M", &[100, 200, 290]), 2);
         assert_eq!(spanned(0, 312, "95M12D205M", &[100, 200]), 1);
@@ -2664,6 +2740,26 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         assert_eq!(ids("pf.union.copies.tsv"), "U0 U0 U0 U0 U0 U1 U0 U0 U0 U2 U2 U0");
         assert_eq!(ids("pf.veto.copies.tsv"), "MCL0 MCL0 MCL0&p2 MCL1 MCL1 MCL0");
         assert_eq!(fs::read_to_string(p("strict.tsv")).unwrap(), fs::read_to_string(p("copies.tsv")).unwrap());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// A locus whose copy-table span was clipped is found under its loci-GFF span (the name of its PAF records and protein unit).
+    #[test]
+    fn strict_tables_find_a_clipped_locus_by_its_gff_span() {
+        let d = std::env::temp_dir().join(format!("annot_utils_clipped_{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let p = |n: &str| d.join(n).to_str().unwrap().to_string();
+        let mut t = format!("family_id\ttid\tgene_id\tchrom\tstrand\texons{}\tlocus_start\tlocus_end\n", (6..18).map(|i| format!("\tc{i}")).collect::<String>());
+        // gb's locus is clipped to 1100-1400 in the table; its GFF gene line (and so its PAF name) is c1:1001-1500
+        for (n, s, e) in [("a", 0, 500), ("b", 1100, 1400)] {
+            t += &format!("MCL0\t{n}\tg{n}\tc1\t+\t{s}-{e}{}\t{s}\t{e}\n", "\t.".repeat(12));
+        }
+        fs::write(p("r.fam.copies.tsv"), t).unwrap();
+        fs::write(p("r.fam.loci.gff3"), "c1\t.\tgene\t1\t500\t.\t+\t.\tID=gene-ga;Name=ga\nc1\t.\tgene\t1001\t1500\t.\t+\t.\tID=gene-gb;Name=gb\n").unwrap();
+        fs::write(p("g.paf"), "c1:1-500\t500\t0\t500\t+\tc1:1001-1500\t500\t0\t500\t395\t400\t60\ttp:A:P\tde:f:0.0\n").unwrap();
+        family_tiers(&p("r.fam.copies.tsv"), &p("g.paf"), 0.97, &p("tier.tsv")).unwrap();
+        let ids = fs::read_to_string(p("tier.tsv")).unwrap().lines().skip(1).map(|l| l.split('\t').next().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(ids, ["MCL0.0", "MCL0.0"]);
         let _ = fs::remove_dir_all(&d);
     }
 

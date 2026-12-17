@@ -170,7 +170,7 @@ def main(argv=None):
             h = f"{a.out}/haplotypes.{tag}"; hp = lambda s: f"{a.out}/haplotypes/{s}"
             fam = [a.prefix + ".fam.loci.tsv"] if os.path.exists(a.prefix + ".fam.loci.tsv") else []     # as the haplotypes stage calls it
             for s in cond[A] + cond[B]:
-                if not os.path.exists(hp(s) + ".hap.usage.tsv"):     # shortcut: reused by name alone, as the junction dumps
+                if not (os.path.exists(hp(s) + ".hap.usage.tsv") and os.path.exists(hp(s) + ".hap.genes.tsv")):     # shortcut: reused by name alone, as the junction dumps; genes.tsv is written last
                     run(f"{HERE}/hap_phase.py", "report", gtf, bam[s], hp(s), a.threads, *fam, "--extra")
             run(f"{HERE}/graph_usage.py", "haptable", h + ".counts.tsv", "--gtf", gtf, *(f"{s}={hp(s)}" for s in cond[A] + cond[B]))
             if sum(1 for _ in open(h + ".counts.tsv")) < 2:       # no gene with two haplotypes matched in every library

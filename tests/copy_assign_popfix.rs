@@ -20,6 +20,7 @@
 //! 4. table sanity: no FIXED row at all is an error; FIXED sites on no catalog copy's span warn (non-strict) / abort
 //!    (strict);
 //! 5. guards: `--psv-population` without `--families`, or with `--absent-copies`, exits non-zero naming the flag.
+mod common;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -29,7 +30,7 @@ const FIX: &str = "tests/fixtures/copies_origin_resolve";
 const POP_HEADER: &str = "chrom\tpos\tfamily_id\tcol_index\tstatus\tmethod\tn_men\tn_cover\tn_carry\tn_mismatch\n";
 
 fn scratch(name: &str) -> PathBuf {
-    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+    let d = common::scratch()
         .join("copy_assign_popfix")
         .join(name);
     let _ = std::fs::remove_dir_all(&d);
