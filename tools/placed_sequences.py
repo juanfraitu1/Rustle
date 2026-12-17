@@ -3,7 +3,7 @@
 
     placed_sequences.py calls DET.tsv DUMP.tsv OUT.calls.tsv [--min-subkb 1] [--min-reads 20] [--min-primaries 20]
     placed_sequences.py reps  CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX GENOME.fa | --read     -> OUT_PREFIX.fa, .tsv, .names
-    placed_sequences.py table CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX.tsv NEW.bam OUT [--max-pull 0.01]
+    placed_sequences.py table CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX.tsv NEW.bam OUT [ORIG.bam] [--max-pull 0.01]
 
 DET.tsv / DUMP.tsv = tools/locus_sequences.py LOCI.gtf BAM AS_TABLE GENOME.fa OUT --names --count conflicts --dump DUMP
 with the sample's WHOLE alignment file and its own score table: no collection of the loci's reads first (HG002: 11 min
@@ -27,6 +27,9 @@ table: OUT.placed.tsv, one row per contig: cluster reads, how many now have thei
   `alone` when the locus has fewer than --min-other other reads: every read of the locus differs from the reference
   there, which on an individual that is not the reference is an ordinary difference between genomes; not judged.
   OUT.placed.reads.tsv.gz: read, contig, ms lead, for every read whose primary is on a contig.
+  Hallmarks (registers 2471, 2475, 2478), read from ORIG.bam = every record of the called loci's reads in the run's own BAM
+  (NEW.bam drops the read's place at its relative once a contig fits it, row 2478): equidistance, clip_excess,
+  junction_novelty, hallmarks = how many of rule C's three signs, rule_c = yes when >= 2. See docs/FAMILIES.md, chapter "Missing copies: stage `placed`".
 A contig is a sequence the reference lacks at that locus: a copy or an allele. `apart` is not a proof of a copy.
 --selftest runs the pure parts."""
 import sys, os, csv, gzip, collections
@@ -63,6 +66,51 @@ def summarise(cluster, others, MS, contig, sib, rep, max_pull, min_other=20):
     return dict(cluster_reads=len(S), on_contig=len(on), lead_gt10=sum(lead(q) > 10 for q in on),
                 locus_other_reads=len(oth), other_on_contig=took, pull=f'{pull:.4f}', call='alone' if len(oth) < min_other else 'apart' if pull < max_pull else 'pulls_locus')
 
+# Hallmarks (registers 2471, 2475): read from NEW.bam with the extra contigs left out, i.e. the reads as they sit when the copy
+# is absent. equidistance = median NM here / NM at the read's best place outside the locus (0 when it has none); clip =
+# median soft-clipped share of the cluster's reads minus that of the locus's other reads; junction novelty = share of
+# cluster reads with a junction under 2 % of the other reads (needs >= 10 of them). Rule C (2471, frozen on KB3781
+# development): rule L (every call here) and >= 2 of clip >= 0.00127, junction novelty >= 1, equidistance >= 0.562.
+RULE_C = (('clip', 0.00127), ('jnovel', 1.0), ('equi', 0.562))
+
+def rec_feats(r):
+    """pysam record -> (clipped share, junctions, NM)"""
+    cl = sum(n for op, n in r.cigartuples if op in (4, 5)); ql = sum(n for op, n in r.cigartuples if op in (0, 1, 4, 5, 7, 8))
+    j = []; p = r.reference_start
+    for op, n in r.cigartuples:
+        if op == 3: j.append((p, p + n))
+        if op in (0, 2, 3, 7, 8): p += n
+    return cl / max(1, ql), tuple(j), r.get_tag('NM')
+
+def cluster_feats(C, R):
+    """C, R = [(at, other_NM)] of the cluster's / the locus's other reads; at = rec_feats at the locus or None"""
+    import statistics; med = statistics.median
+    c = [x for x in C if x[0]]; r = [x[0] for x in R if x[0]]
+    if not c: return dict(equi=None, clip=None, jnovel=None)
+    o = dict(clip=med(x[0][0] for x in c) - (med(x[0] for x in r) if r else 0.0), jnovel=None)
+    if len(r) >= 10:
+        use = collections.Counter(j for x in r for j in set(x[1]))
+        o['jnovel'] = sum(any(use[j] < 0.02 * len(r) for j in x[0][1]) for x in c) / len(c)
+    o['equi'] = med(x[0][2] / max(1, x[1]) if x[1] is not None else 0.0 for x in c)
+    return o
+
+def hallmark_reads(new, span, want, extra):
+    """NEW.bam -> {read: (at, other_NM)} for the reads `want` {read: locus}; contigs in `extra` are left out"""
+    import pysam
+    out = {}
+    for r in pysam.AlignmentFile(new):
+        g = want.get(r.query_name)
+        if g is None or r.is_unmapped or r.is_supplementary or r.reference_name in extra: continue
+        c, a, b = span[g]; at, oth = out.get(r.query_name, (None, None)); x = (r.get_tag('ms'), not r.is_secondary)
+        if r.reference_name == c and r.reference_start < b and a < r.reference_end:
+            if at is None or x > at[0]: at = (x, rec_feats(r))
+        elif oth is None or x[0] > oth[0]: oth = (x[0], r.get_tag('NM'))
+        out[r.query_name] = (at, oth)
+    return {q: (at[1] if at else None, oth[1] if oth else None) for q, (at, oth) in out.items()}
+
+def rule_c(o):
+    k = sum(o[f] is not None and o[f] >= c for f, c in RULE_C); return k, 'yes' if k >= 2 else 'no'
+
 def selftest():
     det = [dict(group='G', loci='L', primary_names=','.join(f'p{i}' for i in range(30)))]
     dump = [dict(locus='L', alleles='100SA,200SC', sites_covered='100SA,200SC,900ST', read_names=','.join(f'a{i}' for i in range(15))),
@@ -75,6 +123,11 @@ def selftest():
     assert (s['cluster_reads'], s['on_contig'], s['lead_gt10'], s['locus_other_reads'], s['other_on_contig'], s['call']) == (3, 2, 1, 2, 1, 'pulls_locus'), s
     assert summarise(['a0', 'a1'], [], {'a1': {'K': 9, 'chr1': 9}}, 'K', {'K'}, 'a0', 0.01)['on_contig'] == 0          # a tie is not a move
     assert summarise(['a0', 'a1'], ['r1', 'r2'], MS, 'K', {'K'}, 'a0', 0.01)['call'] == 'alone' and summarise(['a0', 'a1'], ['r1'], MS, 'K', {'K'}, 'a0', 0.01, 1)['call'] == 'apart'
+    rest = [((0.0, ((200, 300),), 1), None) for _ in range(20)]
+    o = cluster_feats([((0.3, ((200, 300), (400, 500)), 10), 20)] * 5, rest)
+    assert abs(o['clip'] - 0.3) < 1e-9 and o['jnovel'] == 1.0 and o['equi'] == 0.5 and rule_c(o) == (2, 'yes'), o
+    o = cluster_feats(rest[:5], rest); assert (o['clip'], o['jnovel'], o['equi']) == (0, 0, 0) and rule_c(o) == (0, 'no'), o
+    assert cluster_feats(rest[:5], rest[:3])['jnovel'] is None and cluster_feats([(None, 3)], rest)['equi'] is None
     print('placed_sequences selftest ok')
 
 def main():
@@ -94,18 +147,21 @@ def main():
         else: sys.exit('placed_sequences reps: CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX GENOME.fa, or the first four with --read')
         sys.argv = ['place_reassign.py', 'reps', calls, gtf, bam, os.devnull, out] + genome; import place_reassign; place_reassign.main(); return
     import pysam, place_reassign as P
-    calls, gtf, bam, reps, new, out = a.args
+    calls, gtf, bam, reps, new, out = a.args[:6]; orig = a.args[6] if len(a.args) > 6 else new        # ORIG.bam: the reads' records in the run's BAM (hallmarks)
     C = list(csv.DictReader(open(calls), delimiter='\t')); sp = P.loci_spans(gtf, {r['locus'] for r in C}); LR = P.locus_reads(bam, sp, names=True)
     R = {r['contig']: r for r in csv.DictReader(open(reps), delimiter='\t')}; MS, prim = P.read_places(new); sibs = collections.defaultdict(set)
     for k, r in R.items(): sibs[r['locus']].add(k)
-    head = ('contig', 'group', 'locus', 'representative', 'length', 'linked_sites', 'subkb', 'cluster_reads', 'on_contig', 'lead_gt10', 'locus_other_reads', 'other_on_contig', 'pull', 'call')
+    head = ('contig', 'group', 'locus', 'representative', 'length', 'linked_sites', 'subkb', 'cluster_reads', 'on_contig', 'lead_gt10', 'locus_other_reads', 'other_on_contig', 'pull', 'call', 'equidistance', 'clip_excess', 'junction_novelty', 'hallmarks', 'rule_c')
+    want = {q: r['locus'] for r in C for q in LR[r['locus']]}; want.update((q, r['locus']) for r in C for q in r['read_names'].split(','))
+    H = hallmark_reads(orig, sp, want, set(R)); f4 = lambda v: '.' if v is None else f'{v:.4g}'
     with open(out + '.placed.tsv.tmp', 'w') as w:
         w.write('\t'.join(head) + '\n')
         for i, r in enumerate(C):
             k = f'PLACED_{i}'
             if k not in R: continue
             names = set(r['read_names'].split(',')); s = summarise(sorted(names), [q for q in LR[r['locus']] if q not in names], MS, k, sibs[r['locus']], R[k]['read'], a.max_pull, a.min_other)
-            w.write('\t'.join(str(x) for x in (k, r['group'], r['locus'], R[k]['read'], R[k]['length'], r['sites'].count(',') + 1 if r['sites'] else 0, r['subkb'], *(s[c] for c in head[7:]))) + '\n')
+            o = cluster_feats([H[q] for q in names if q in H], [H[q] for q in LR[r['locus']] if q not in names and q in H]); n, rc = rule_c(o)
+            w.write('\t'.join(str(x) for x in (k, r['group'], r['locus'], R[k]['read'], R[k]['length'], r['sites'].count(',') + 1 if r['sites'] else 0, r['subkb'], *(s[c] for c in head[7:14]), f4(o['equi']), f4(o['clip']), f4(o['jnovel']), n, rc)) + '\n')
     with gzip.open(out + '.placed.reads.tsv.gz.tmp', 'wt') as w:
         w.write('read\tcontig\tms_lead\n')
         for q, c in sorted(prim.items()):

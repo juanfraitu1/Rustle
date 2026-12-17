@@ -245,6 +245,9 @@
 #             rule calls 4 in 10 removed copies, and the transcripts of a missing copy are not modelled (a model on
 #             PLACED_i follows the nearest known copy). Needs PREFIX.fam.copies.tsv, --fasta, the run's score table,
 #             minimap2, samtools, python3 + pysam. RUSTLE_PLACED_PRESET = the minimap2 preset of the reads (-x splice:hq -uf).
+#             Hallmark columns of PREFIX.placed.tsv (rows 2471, 2475, 2478; read from the run's BAM, before placing):
+#             equidistance, clip_excess, junction_novelty, hallmarks, rule_c: they rank, they do not decide. When it works
+#             and when not, with worked examples (test_data/missing_copy_example/run.sh): docs/FAMILIES.md, chapter "Missing copies: stage `placed`".
 #             RUSTLE_PLACED_SECOND_BAM = a second individual's alignment file on the SAME reference (with its
 #             BAM.as_table.tsv), unset by default (register 2186): PREFIX.placed.second.tsv = the calls with
 #             `second_individual` confirmed / not_confirmed / not_judged (fewer than 10 of its reads at the locus). On
@@ -3094,7 +3097,9 @@ stage_placed() {
   # shellcheck disable=SC2086
   { "${RUSTLE_MINIMAP2:-minimap2}" -a ${RUSTLE_PLACED_PRESET:--x splice:hq -uf} --eqx -Y -N 50 -p 0.1 --secondary=yes -t "$JOB_THREADS" "$d/ref.fa" "$d/reads.fq" 2>> "$p.log" | samtools sort -@ 4 -o "$p.bam.tmp" - 2>> "$p.log" && samtools index "$p.bam.tmp"; } || { rm -f "$d/ref.fa" "$d/reads.fq" "$p.bam.tmp" "$p.bam.tmp.bai"; eval "$fail"; }   # a failed alignment left a copy of the genome (speed audit 2026-12-07)
   rm -f "$d/ref.fa" "$d/reads.fq"; mv -f "$p.bam.tmp" "$p.bam"; mv -f "$p.bam.tmp.bai" "$p.bam.bai"; mv -f "$d/contigs.fa" "$p.fa"
-  $py "$RP_DRIVER_DIR/placed_sequences.py" table "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs.tsv" "$p.bam" "$OUT" >> "$p.log" 2>&1 || eval "$fail"
+  # the same reads with every record of the run's BAM (one scan by name): the hallmarks are read as the reads sit without the extra sequences (row 2478)
+  samtools view -@ "$JOB_THREADS" -b -N "$d/contigs.names" -o "$d/orig.bam" "$BAM" 2>> "$p.log" || eval "$fail"
+  $py "$RP_DRIVER_DIR/placed_sequences.py" table "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs.tsv" "$p.bam" "$OUT" "$d/orig.bam" >> "$p.log" 2>&1 || eval "$fail"
   say "placed: $(grep -c '>' "$p.fa") sequences -> $p.fa; calls $(awk -F'\t' 'NR>1 {n[$14]++} END {for (k in n) printf "%s %d ", k, n[k]}' "$p.tsv")-> $p.tsv, $p.reads.tsv.gz, $p.bam (a sequence the reference lacks is a copy OR an allele)"
 }
 # provenance (opt-in, never in `all`; reviewer's request 2026-11-23): where each read went. Reconstructed after the run from

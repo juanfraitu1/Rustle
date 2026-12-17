@@ -186,6 +186,7 @@ tools/rustle_pipeline.sh STAGE --bam READS.bam --fasta GENOME.fa --out PREFIX [o
 | `map` | reads to a sorted, indexed BAM |
 | `assemble` | the transcripts only (`PREFIX.final.gtf`) |
 | `all` | transcripts, gene families, per-family report, haplotypes, missing copies |
+| `placed` | opt-in, after `all`: sequences the reference lacks at family loci, placed as extra sequences with their reads realigned; a copy or an allele, see [docs/FAMILIES.md](docs/FAMILIES.md), chapter "Missing copies" |
 
 | option | meaning |
 |---|---|
@@ -300,7 +301,8 @@ three steps:
 2. **Resolve the shared reads.** A read tied between copies is assigned by the bases and junctions that tell the copies
    apart, or left unassigned when nothing does. It is never split evenly.
 3. **Flag missing copies.** Reads that fit no copy of their family well point to an expressed copy the reference does
-   not contain.
+   not contain. The opt-in stage `placed` gives such reads a sequence of their own; when that works and when it does
+   not, with a runnable example: [docs/FAMILIES.md](docs/FAMILIES.md), chapter "Missing copies".
 
 Details: [docs/FAMILIES.md](docs/FAMILIES.md).
 

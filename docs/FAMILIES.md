@@ -67,6 +67,9 @@ it does not replace it.
   Read agreement at family sites (the 0.8 rule of row 2215 inside families): untested, proposal only.
 
 **missing, copies the reference lacks.**
+- Stage `placed`, conditions and worked examples in one place: chapter "Missing copies: stage `placed`" below (row 2478). Synthetic families: an absent
+  copy >= 1 % away with >= 20 reads called 8 of 9, its reads all moved, nothing called with the copy present; PPY cell
+  line against its alt haplotype: 2 of 10 missing copies found, 3 of 35 placed sequences are missing copies.
 - Claimed: detection only. On gorilla KB3781 with copies removed from the reference, rule L (linked sites, stage `placed`,
   opt-in) calls 52 of 125 removed copies (0.416) and 105 of 2,446 groups where nothing was removed (0.043; by depth of
   the group 20-99 primaries 0.040, 100-499 0.024, 500+ 0.066), row 2219 on today's defaults; HG002 0.023 (row 2194).
@@ -3182,3 +3185,106 @@ ones untouched, every old row kept): PPY 251,173 -> 271,373 rows, SD98 152.2 -> 
 256,882 -> 275,903 rows, SD98 154.9 -> 236.2 Mb in 1,344 regions. The added PPY SD98 (81.3 Mb, 137 pieces, largest
 8.3 Mb) is 79% soft-masked: mostly long repeat arrays, not gene-bearing SDs (repeat classes not checked). Neither table
 is installed as a default.
+
+## Missing copies: stage `placed`, when it works, worked examples (register 2478)
+Copies the reads carry and the reference lacks.
+
+### Current state (2026-12-17, register 2478)
+Stage `placed` is the pipeline's missing-copy step. It is **opt-in** and never part of `all`. It finds clusters of reads at a
+family locus that agree with each other and differ from the reference, writes each one into a placed sequence of its own,
+and realigns the locus's reads. It gives the reads of a missing copy a place: on every test with a known missing copy,
+0.89-1.00 of that copy's reads went to its placed sequence. It does **not** tell a missing copy from a second allele. On a
+real individual most placed sequences are alleles. Read every row of `PREFIX.placed.tsv` as "a sequence this reference
+lacks": a copy **or** an allele.
+
+### Running it
+```
+tools/rustle_pipeline.sh all --bam S.bam --fasta G.fa --out run/x          # or at least assemble + families
+tools/rustle_pipeline.sh placed --bam S.bam --fasta G.fa --out run/x
+```
+Needs `PREFIX.fam.copies.tsv`, the run's score table, minimap2, samtools, python3 + pysam. Cost: OR6737 4 min (87 GB peak:
+the whole-genome index), PPY cell line 8 min on 72 threads, HG002 on CHM13 21 min.
+
+Products: `PREFIX.placed.fa` (the placed sequences `PLACED_i`), `PREFIX.placed.bam` (the called loci's reads realigned to
+genome + placed sequences), `PREFIX.placed.reads.tsv.gz` (read, placed sequence, lead in ms), and `PREFIX.placed.tsv`, one
+row per placed sequence:
+
+| column | meaning |
+|---|---|
+| `subkb`, `linked_sites`, `cluster_reads` | the cluster: substitutions per kb its reads carry together, how many sites, how many reads |
+| `on_contig`, `lead_gt10` | of its reads, how many now sit on the placed sequence, and how many of those lead every other place by > 10 |
+| `pull`, `call` | share of the locus's OTHER reads that move there; `apart` (< 0.01), `pulls_locus`, `alone` (< 20 other reads) |
+| `equidistance` | median over the cluster's reads, before placing: differences where the read sits / differences at its best other place. A missing copy's reads sit about as far from where they landed as from the next place (rows 2471, 2475). `0` = no other place (the relative is beyond aligner reach) |
+| `clip_excess` | the cluster reads' median clipped share minus the locus's other reads': a copy >= 5 % away, or one whose ends differ |
+| `junction_novelty` | share of cluster reads using a junction under 2 % of the other reads use: a copy with a different structure |
+| `hallmarks`, `rule_c` | how many of the three signs pass row 2471's cuts (clip >= 0.00127, novelty >= 1, equidistance >= 0.562); `rule_c` yes = 2 or 3 |
+
+The copies stage marks such reads too: after `placed`, `PREFIX.copies.read_class.tsv.gz` has a `placed_sequence` column
+and the copies report has `reads_on_placed` (register 2154).
+
+### When it works and when it does not
+| condition | what happens | evidence |
+|---|---|---|
+| copy >= 1 % from its nearest relative in the reference, >= 20 reads, HiFi-grade reads, copy in a family | found most of the time; its reads move to the placed sequence | synthetic 8 of 9 (row 2478); planted gorilla 0.96 at >= 5 % (row 2471) |
+| copy 0.5 % from its relative | found about a third of the time; looks like an allele | synthetic 1 of 3; planted 12 of 34 (row 2471) |
+| copy with fewer than 20 reads | not called (rule L's read floor) | synthetic LOW 0 of 3; planted 20-read copies 2-11 of 34 (row 2471) |
+| reads of the missing copy split into many small sequences (real reads, several isoforms, partial reads) | each piece is under 20 reads; not called | PPY: 6 of 8 searched missing copies (row 2478) |
+| copy outside every family (no relative assembled as a family member) | never searched | PPY: 2 of 10 (row 2478) |
+| copy present in the reference | nothing called | synthetic 0 of 21 families (row 2478) |
+| a second allele the reference lacks (0.4 % or more) | called like a copy | synthetic 1 of 3 (row 2478); real individuals: most calls (below) |
+| a copy whose differences span the whole transcript (tens of sites) | can be merged back into its relative by the sequence test (support must match at every site) | synthetic f10 (row 2478) |
+| noisy reads (1.6 % errors, LRGASP simulation) | one sequence per locus; nothing found | row 2471, part 2 development |
+| no relative in the genome at all (whole sex chromosome) | reads unmapped or clipped; not this stage's case | row 2475 |
+| mitochondrial reads | placed sequences on the mitochondrial contig (heteroplasmy, NUMTs): ignore them | PPY 4 of 35 (row 2478) |
+
+Once a sequence is placed, its reads are assignable on any reference: 0.89 on HG002's own assembly (row 2020), 0.925 on
+CHM13 (row 2083), 1.00 synthetic, 0.97 planted (2471). Contigs cut wider than the missing part also pull resident
+reads of shared sequence (real add-back 0.105, row 2476).
+
+### Examples
+**1. Synthetic, runnable here (`test_data/missing_copy_example/run.sh OUT 8`, under a minute on 16 threads).**
+21 families from `bench/famsim`. In each, copies A and B are in the reference and a third sequence is expressed but left
+out. One read set is aligned twice: to the reference without the copy, and to the one with it (the control).
+`score.py` writes one row per family and a summary (seed 2478):
+
+| scenario | absent copy called | its reads on the placed sequence | calls with the copy in the reference |
+|---|---|---|---|
+| copy 0.5 % from A | 1 of 3 | 1.00 where called | 0 |
+| copy 1 % | 3 of 3 | 1.00 | 0 |
+| copy 2 % | 3 of 3 | 1.00 | 0 |
+| copy 5 % | 2 of 3 (f10 missed: see below) | 1.00 where called | 0 |
+| copy 5 %, 15 reads | 0 of 3 | - | 0 |
+| second allele 0.4 % | 1 of 3 | 1.00 | 0 |
+| nothing missing | 0 calls | - | 0 |
+
+Why f10 was missed: the sequence test merged the copy (69 reads) into A's sequence at 75 differences with p = 1.0: of the 18 reads covering all 75 sites only 1 matches the copy at every one (the others miss one or two), and IsoCon's placement factor for 75 positions (~1e167) outweighs the read bound (1e-135). The test assumes close neighbours; the more diverged a copy, the less exact support it keeps (also row 1986's unexplained 'most diverged copies missed most'). A fix (support by most sites rather than all) would change the detector: not made, not judged.
+
+**2. Copies removed by hand, real reads (rows 2020, 2083, 2471).** Here the truth is exact. On HG002, with 98 copies of its
+own paternal assembly removed, 0.89 of a removed copy's reads went to its placed sequence. On CHM13 (a foreign reference)
+the share was 0.925. On the own assembly 38 of 45 removed copies' sequences were `apart` (24 of 184 null clusters); on
+CHM13 only 33 of 78 `apart` sequences were removed copies. On
+gorilla KB3781, rule L calls 0.42 of removed copies, at a null rate of 0.04 of untouched groups (row 2219). Rule C raises the
+share of calls that are real copies from 0.28 to 0.63, and keeps 0.61 of them (row 2471).
+
+**3. A real individual against its other haplotype (row 2478, PPY_AG05252_fib on its pri assembly).** The truth is the 10
+loci whose sequence the pri haplotype lacks and the alt haplotype holds (row 2475). The stage placed 35 sequences in
+8 min. Two of the 10 missing copies were among them: U1640 (twice; equidistance 1.03 and 1.15, `rule_c` yes once) and U4578
+(0.48). The other 33 placed sequences are 15 alleles, 7 ambiguous haplotype differences and 10 with no haplotype unit
+(4 mitochondrial). At equidistance >= 0.9, 2 of 6 placed sequences are missing copies
+(post hoc); the other four are artefacts or an allele.
+
+**4. What the reads of a missing copy look like (row 2475).** The same reads, aligned to a genome with and without the
+copy, on 396 planted gorilla copies and 16 real orangutan loci (pri against alt):
+- Without the copy, its reads stay mapped, land on the nearest relative and keep their mapping quality. They carry the
+  copy's divergence as linked substitutions (AUC 1.00 planted, 0.91 real). They are equidistant (0.84 / 0.99).
+- Adding the copy moves 100 % of its reads and 0 % of the resident ones.
+- Clipping marks only copies >= 5 % away. Junction novelty marks only a different structure.
+
+### What may be said
+- Claimed: a sequence the reference lacks is found when it is distinguishable (>= 1 %, >= 20 reads, in a family). Its reads
+  then get a place of their own, on the individual's own reference and on another's.
+- Not claimed: that a placed sequence is a copy rather than an allele (closed: second individual row 2194, graph forms
+  2251-2266, frozen hallmark detector row 2476); completeness (2 of 10 on PPY); copy number (a DNA quantity, row 1594);
+  the missing copy's own transcript models (a model on `PLACED_i` follows the nearest known copy, row 2073).
+- The hallmark columns rank; they do not decide. Equidistance >= 0.9 is the strongest sign seen on real reads (2 of 2 found
+  copies at the top on PPY; post hoc, one individual).

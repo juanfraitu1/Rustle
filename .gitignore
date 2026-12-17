@@ -77,6 +77,8 @@
 !/test_data/synthetic_family/
 !/test_data/usage_example/
 !/test_data/usage_example/**
+!/test_data/missing_copy_example/
+!/test_data/missing_copy_example/**
 !/test_data/synthetic_family/**
 !/test_data/vg_hmm/
 !/test_data/vg_hmm/**
