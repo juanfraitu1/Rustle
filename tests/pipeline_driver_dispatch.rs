@@ -556,7 +556,8 @@ fn relatives_needs_the_families_output_and_a_sedef_bed() {
     // stand-in for relative_links.py: `--sedef BED PREFIX OUT`
     std::fs::write(&py, "#!/bin/bash\necho links > \"$5\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_relatives\n",
+        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\n{}\nstage_relatives\n",
+        function_block("sdscan_bed"),
         function_block("stage_relatives"),
         py = py.display(),
         out = out.display(),
@@ -588,8 +589,9 @@ fn sdcore_needs_the_copies_table_and_a_sedef_bed() {
     // stand-in for `annot_utils sd-core COPIES SEDEF OUT`
     std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" = --help ] && exit 0\necho labels > \"$4\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ :; }}\n{}\n{}\nstage_sdcore\n",
+        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ :; }}\n{}\n{}\n{}\nstage_sdcore\n",
         rs_helpers(),
+        function_block("sdscan_bed"),
         function_block("stage_sdcore"),
         bin = bin.display(),
         dir = dir.display(),
