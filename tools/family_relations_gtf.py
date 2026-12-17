@@ -13,7 +13,7 @@ Attributes the input already has (gene_biotype, pseudogene_of, ...) are kept as 
 --joins TABLE (unspliced_locus, joined_to, evidence: tools/protein_members.py; the driver's stage `famgtf` passes it when it
 exists) adds the loci joined by the translated search: member_kind "protein_member", parent_locus, parent_evidence; a locus the tables above already place is left as it is.
 --members-only writes only the loci that are in a family: the small file. Nothing else is changed or read."""
-import sys, os, csv, collections
+import re, sys, os, csv, collections
 
 
 def rows(path):
@@ -47,6 +47,21 @@ def relations(prefix, joins=None):
     return out
 
 
+def fold(rel, genes):
+    """The families stage names a locus's extra representatives GENE.pK (annot_utils locus_base): they are not genes of the
+    GTF, so they fold onto GENE; a second family reached that way is kept as other_families. Returns the names left over."""
+    to = {g: re.sub(r'\.p\d+$', '', g) for g in rel if g not in genes and re.sub(r'\.p\d+$', '', g) in genes}
+    for g in sorted(to, key=lambda g: (to[g], int(g.rsplit('.p', 1)[1]))):
+        r, b = rel.pop(g), to[g]
+        if b not in rel: rel[b] = r
+        elif r['family_id'] != rel[b]['family_id'] and r['family_id'] not in rel[b].get('other_families', '').split(','):
+            rel[b]['other_families'] = ','.join(filter(None, [rel[b].get('other_families'), r['family_id']]))
+    for r in rel.values():
+        if 'parent_locus' in r: r['parent_locus'] = to.get(r['parent_locus'], r['parent_locus'])
+        if 'retrocopies' in r: r['retrocopies'] = ','.join(sorted({to.get(x, x) for x in r['retrocopies'].split(',')}))
+    return sorted(g for g in rel if g not in genes)
+
+
 def annotate(lines, rel, members_only=False):
     for l in lines:
         f = l.rstrip('\n').split('\t')
@@ -62,6 +77,8 @@ def annotate(lines, rel, members_only=False):
 
 
 def selftest():
+    r = {'G.p1': {'family_id': 'F1'}, 'G.p2': {'family_id': 'F2', 'parent_locus': 'H.p1'}, 'H.p1': {'family_id': 'F1', 'retrocopies': 'G.p2'}, 'X.p1': {'family_id': 'F3'}, 'Q': {'family_id': 'F3'}}
+    assert fold(r, {'G', 'H', 'X.p1'}) == ['Q'] and r['G'] == {'family_id': 'F1', 'other_families': 'F2'} and r['H']['retrocopies'] == 'G' and 'X.p1' in r, r
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         p = d + '/x'
@@ -87,9 +104,12 @@ if __name__ == '__main__':
     prefix = a[0]; out = opt('--out', prefix + '.relations.gtf')
     rel = relations(prefix, opt('--joins', None))
     if not rel: sys.exit(f'{prefix}.fam.mingled.tsv: no family of two or more loci (run stage families first)')
-    with open(opt('--gtf', prefix + '.gtf')) as fh, open(out + '.tmp', 'w') as w:
+    gtf = opt('--gtf', prefix + '.gtf'); n_tab = len(rel)
+    lost = fold(rel, {m.group(1) for l in open(gtf) for m in [re.search(r'gene_id "([^"]+)"', l)] if m})
+    if lost: print(f'family_relations_gtf: WARNING {len(lost)} family members are no gene_id of {gtf} (first: {lost[0]}); was the table made from another assembly?', file=sys.stderr)
+    with open(gtf) as fh, open(out + '.tmp', 'w') as w:
         n = 0
         for l in annotate(fh, rel, '--members-only' in a):
             w.write(l); n += '\ttranscript\t' in l
     os.replace(out + '.tmp', out)
-    print(f'family_relations_gtf: {len(rel)} loci in {len({r["family_id"] for r in rel.values()})} families, {n} transcripts written -> {out}')
+    print(f'family_relations_gtf: {len(rel) - len(lost)} loci ({n_tab} family members) in {len({r["family_id"] for r in rel.values()})} families, {n} transcripts written -> {out}')
