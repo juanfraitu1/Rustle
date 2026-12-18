@@ -10,6 +10,7 @@
 //!   bam_tables famwise GTF FW_PREFIX [--eq-loci T] [--window W] [--min-link N]   = tools/famwise.py (src/eq_classes.rs)
 //!   bam_tables psi-bunches GTF BAM AS_TABLE OUT.tsv [--window W | --ratio R] [--min-reads N] [--introns T]   = tools/psi_bunches.py (src/psi.rs)
 //!   bam_tables psi-family PSI.tsv COLUMNS.tsv LOCI.gff3 OUT.tsv [--min-bunch N] [--introns T --paf P]   = tools/psi_family.py (src/psi.rs)
+//!   bam_tables hap-report GTF BAM PREFIX THREADS [--fam T] [--extra] [--fasta FA] = tools/hap_phase.py report (src/hap_report.rs)
 //!   bam_tables noncanon-regions BAM FASTA OUT [THREADS] [PAD]   = loci for the RUSTLE_NONCANON second assembly (register 2455)
 //!   bam_tables noncanon-admit BASE.gtf MAJORITY.gtf BAM FASTA OUT.gtf [THREADS]   = U12 + ORF non-canonical introns (src/noncanon.rs, register 2449)
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
@@ -128,6 +129,27 @@ enum Cmd {
         weighted: f64,
         #[arg(long, default_value_t = 8)]
         threads: usize,
+    },
+    /// tools/hap_phase.py report (without HAP_INDELS / HAP_DUMP): the read pass, the statistics and every PREFIX.hap.* product
+    HapReport {
+        gtf: String,
+        bam: String,
+        prefix: String,
+        threads: usize,
+        #[arg(long, default_value = "")]
+        fam: String,
+        /// also PREFIX.hap.sites.tsv and PREFIX.hap.usage.tsv
+        #[arg(long)]
+        extra: bool,
+        /// HAP_FASTA: the phased products (VCF, callable BED, transcripts by haplotype)
+        #[arg(long, default_value = "")]
+        fasta: String,
+        #[arg(long, default_value_t = 3)]
+        link: i64,
+        #[arg(long, default_value_t = 0.8)]
+        link_share: f64,
+        #[arg(long, default_value_t = 0.0)]
+        max_subs: f64,
     },
     /// tools/hap_phase.py collect, every contig of CONTIGS (one per line) in one call: DIR/I.tsv, .sites, .vars, .cov.
     HapCollect {
@@ -271,6 +293,16 @@ fn main() -> Result<()> {
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref()),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
+        Cmd::HapReport { gtf, bam, prefix, threads, fam, extra, fasta, link, link_share, max_subs } => hap_report::hap_report(&hap_report::Args {
+            gtf: &gtf,
+            bam: &bam,
+            prefix: &prefix,
+            threads,
+            fam: &fam,
+            extra,
+            fasta: &fasta,
+            rules: hap_collect::Rules { link, link_share, max_subs, indels: false },
+        }),
         Cmd::HapCollect { gtf, bam, contigs, dir, fam, link, link_share, max_subs, indels, threads } => hap_collect::hap_collect(&gtf, &bam, &contigs, &dir, &fam, &hap_collect::Rules { link, link_share, max_subs, indels }, threads),
         Cmd::EqClasses { gtf, bam, tab, out, window, ratio, threads, exclude, contigs, famwise } => {
             if famwise.is_some() && ratio.is_some() {
@@ -290,6 +322,7 @@ fn main() -> Result<()> {
 
 mod eq_classes;
 mod hap_collect;
+mod hap_report;
 mod noncanon;
 mod psi;
 

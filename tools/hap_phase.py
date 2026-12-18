@@ -23,8 +23,10 @@ haplotype and 0.9 of the covering non-carriers on the other), and PREFIX.hap.fa 
 gives them (row 2412); with the Python read pass, one more pass over the reads. Without the switch no product changes.
     hap_phase.py --selftest
 Rules: docs/PREREG_haplotype_phase_2026-12-08.md.
-report's read pass (collect) is run by the Rust binary `bam_tables hap-collect` (src/hap_collect.rs, same tables; register 2380)
-when the binary is found ($RUSTLE_BAM_TABLES_BIN, else on PATH); RUSTLE_HAP_COLLECT_PYTHON=1, HAP_DUMP or a failed run = collect below."""
+report as a whole is run by the Rust binary `bam_tables hap-report` (src/hap_report.rs, same products; 2026-12-18) when the binary is
+found ($RUSTLE_BAM_TABLES_BIN, else on PATH); RUSTLE_HAP_COLLECT_PYTHON=1, HAP_DUMP, HAP_INDELS=1 with HAP_FASTA or a failed run = report
+below, whose read pass (collect) is again `bam_tables hap-collect` (src/hap_collect.rs, same tables; register 2380) unless
+RUSTLE_HAP_COLLECT_PYTHON=1, HAP_DUMP or a failed run."""
 import sys, os, re, bisect, collections, hashlib, shutil, subprocess
 MIN_ALT, MIN_DEPTH, LO, HI, LINK, CAP, MAPQ = 5, 12, 0.2, 0.8, 3, 2000, 20
 # a site joins only with a link score >= HAP_LINK that is >= HAP_LINK_SHARE of its linking reads. DEFAULT 0.8 (user 2026-12-08,
@@ -480,6 +482,15 @@ def contig_stats(ic):
 def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
     """extra (`--extra`, passed by the pipeline since 2026-12-08): also PREFIX.hap.sites.tsv and PREFIX.hap.usage.tsv, the inputs of hap_compare.py"""
     if fam_path == '--extra': fam_path, extra = None, '--extra'
+    # 2026-12-18: the whole report in Rust (`bam_tables hap-report`, src/hap_report.rs, same products) unless a switch needs this script
+    py = os.environ.get('HAP_DUMP') or os.environ.get('RUSTLE_HAP_COLLECT_PYTHON') == '1' or (os.environ.get('HAP_INDELS') == '1' and os.environ.get('HAP_FASTA'))
+    exe = None if py else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
+    if exe:
+        if subprocess.run([exe, 'hap-report', gtf, bam, prefix, str(threads), '--fam', fam_path or '', '--fasta', os.environ.get('HAP_FASTA') or '', '--link', str(LINK),
+                           '--link-share', repr(LINK_SHARE), '--max-subs', repr(MAX_SUBS)] + ['--extra'] * bool(extra)).returncode == 0: return
+        import glob
+        for f in glob.glob(glob.escape(prefix) + '.hap.*.tmp'): os.remove(f)
+        print('hap_phase: bam_tables hap-report failed; the script runs the report', file=sys.stderr)
     import pysam, gzip, multiprocessing, threading, queue
     sp = threading.Thread(target=__import__, args=('scipy.stats',)); sp.start()          # speed 2026-12-18: 3.5 s of import while the reads are collected
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'asj_copies')); import asj_copies as A

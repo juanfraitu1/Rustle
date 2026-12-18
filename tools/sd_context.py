@@ -18,6 +18,7 @@ Writes PREFIX.fam.sd_context.tsv; with --report, adds the column sd_context to t
 Known limits: the 100 kb test failed one pre-registered bar (row 2489: bonobo TSPY, copies spread over ~13 Mb of chrY,
 reads mixed) and row 2488's check on ENC_b1 rDNA (phase-blind check, 0.72); adopted by the user anyway. Pairs left `none`
 still often share sequence the SEDEF rows do not cover (apes, no repeat BED).
+The pipeline runs `annot_utils sd-context` (src/sd_context.rs, same bytes, 2026-12-18); this script is the readable reference.
 """
 import sys, os, re, hashlib, itertools, collections, bisect
 from concurrent.futures import ProcessPoolExecutor

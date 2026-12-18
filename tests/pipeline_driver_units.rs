@@ -324,6 +324,9 @@ fn low_mem_caps_family_threads_at_16() {
             .args(extra)
             .env_remove("RUSTLE_BRIDGE_REGROUP")
             .env_remove("RUSTLE_SEDEF_BED")
+            // speed 2026-12-18: with a gate10 minimap2 on PATH famreps runs after the first run with all threads; pinned
+            // to the side-by-side order so the split below does not depend on the installed minimap2
+            .env("RUSTLE_FAMREPS_MEMO", "0")
             .env("TMPDIR", &dir)
             .output()
             .unwrap();

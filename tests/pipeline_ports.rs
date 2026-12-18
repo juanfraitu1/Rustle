@@ -124,9 +124,10 @@ mod script_handover {
         let rust = list("rust");
         rust.lines().for_each(|l| if !called.contains(&l) { called.push(l) });
         called.sort_unstable();
-        // the haplotype report runs only where python3 has scipy: there its read pass is handed over too (register 2380)
-        let hap = called.iter().position(|c| *c == "bam_tables hap-collect").map(|i| called.remove(i)).is_some();
-        assert_eq!(hap, have("python3 -c 'import scipy'"), "bam_tables hap-collect is called exactly when the haplotype report runs");
+        // the haplotype report runs only where python3 has scipy: there the whole report is handed over (register 2380; 2026-12-18 hap-report)
+        let hap = called.iter().position(|c| *c == "bam_tables hap-report").map(|i| called.remove(i)).is_some();
+        assert_eq!(hap, have("python3 -c 'import scipy'"), "bam_tables hap-report is called exactly when the haplotype report runs");
+        assert!(!called.contains(&"bam_tables hap-collect"), "the report fell back to the script");
         assert_eq!(called, HANDED, "the run did not call exactly the handed-over commands");
         let asked = |arm: &str| std::fs::read_to_string(dir.join(arm).join("python.list")).unwrap_or_default();
         for s in SCRIPTS {

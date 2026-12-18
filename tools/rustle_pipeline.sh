@@ -2381,11 +2381,12 @@ stage_sdcontext() {
   [ -s "$OUT.copies.families.tsv" ] && r=(--report "$OUT.copies.families.tsv")
   # speed 2026-12-18: under `all` the labels are made beside copies (RP_SDCONTEXT_BG, no report yet) and only the column is added after it
   if [ "${RP_SDCONTEXT_BG:-0}" = 1 ]; then r=(); elif [ "${RP_SDCONTEXT_DONE:-0}" = 1 ] && [ ${#r[@]} -gt 0 ] && [ -s "$OUT.fam.sd_context.tsv" ]; then
-    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/sd_context.py" "$OUT" --from-table "${r[@]}" > "$OUT.sd_context.col.log" 2>&1 \
+    rs_run annot_utils sd-context "$OUT" --from-table "${r[@]}" > "$OUT.sd_context.col.log" 2>&1 \
       || { echo "[rustle_pipeline] sdcontext failed (see $OUT.sd_context.col.log); the families are unaffected" >&2; exit 1; }
     say "$(tail -1 "$OUT.sd_context.log")"; rm -f "$OUT.sd_context.col.log"; return 0
   fi
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/sd_context.py" "$OUT" "$FASTA" "$bed" "${rep[@]}" "${r[@]}" --threads "$JOB_THREADS" > "$OUT.sd_context.log" 2>&1 \
+  # Rust since 2026-12-18 (annot_utils sd-context = tools/sd_context.py, same bytes; human 20 -> 3 s); the script stays the reference
+  rs_run annot_utils sd-context "$OUT" "$FASTA" "$bed" "${rep[@]}" "${r[@]}" --threads "$JOB_THREADS" > "$OUT.sd_context.log" 2>&1 \
     || { echo "[rustle_pipeline] sdcontext failed (see $OUT.sd_context.log); the families are unaffected" >&2; exit 1; }
   say "$(tail -1 "$OUT.sd_context.log")"
 }

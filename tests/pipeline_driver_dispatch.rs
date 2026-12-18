@@ -195,10 +195,11 @@ fn sdcontext_needs_the_families_output_and_a_sedef_bed() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, fa) = (dir.join("run"), dir.join("py.sh"), dir.join("g.fa"));
-    // stand-in for sd_context.py: PREFIX FASTA BED [--report R] --threads N -> PREFIX.fam.sd_context.tsv; echoes its arguments
+    // stand-in for `annot_utils sd-context` (rs_run; the Rust port of sd_context.py since 2026-12-18): sd-context PREFIX FASTA BED
+    // [--report R] --threads N -> PREFIX.fam.sd_context.tsv; echoes its arguments
     std::fs::write(&py, "#!/bin/bash\necho \"$@\" > \"$2.fam.sd_context.tsv\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; JOB_THREADS=3\nsay() {{ :; }}\n{}\n{}\nstage_sdcontext\n",
+        "set -euo pipefail\nrs_run() {{ shift; bash {py} \"$@\"; }}\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; JOB_THREADS=3\nsay() {{ :; }}\n{}\n{}\nstage_sdcontext\n",
         function_block("sdscan_bed"),
         function_block("stage_sdcontext"),
         py = py.display(),

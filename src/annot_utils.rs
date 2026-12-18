@@ -16,6 +16,8 @@
 //!   annot_utils exon-map [--threads N] FAM_PREFIX OUT_PREFIX | exon-map-gfa FAM_PREFIX COLUMNS.tsv OUTDIR   stage `exonmap` (src/exon_map.rs; no script)
 //!   annot_utils family-report GTF FAM.copies.tsv OUT_PREFIX [--eq T] [--sequences T] [--psv T] [--read-class T] [--copy-label T]   = tools/copies_family_report.py (src/family_report.rs; the script is gone)
 //!   annot_utils relative-links PREFIX.gtf PREFIX.fam.copies.tsv OUT_PREFIX      end of stage `families` (src/relative_links.rs; no script)
+//!   annot_utils sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | sd-context PREFIX --from-table --report T
+//!                                                                                  = tools/sd_context.py (src/sd_context.rs), stage `sdcontext`
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -59,6 +61,20 @@ enum Cmd {
     },
     /// tools/sdcore.py: pairs of copies of one family that one SEDEF pair holds and lays exon on exon.
     SdCore { copies: String, sedef: String, out: String },
+    /// = tools/sd_context.py: the SD context label of each family (PREFIX.fam.sd_context.tsv; with --report, its column)
+    SdContext {
+        prefix: String,
+        fasta: Option<String>,
+        sedef: Option<String>,
+        repeats: Option<String>,
+        #[arg(long)]
+        report: Option<String>,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        /// only the column, from the labels of an existing PREFIX.fam.sd_context.tsv
+        #[arg(long)]
+        from_table: bool,
+    },
     /// tools/copy_label.py: which members of a multi-copy family are copies.
     CopyLabel {
         prefix: String,
@@ -154,6 +170,7 @@ enum Cmd {
 mod exon_map;
 mod relative_links;
 mod family_report;
+mod sd_context;
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
@@ -173,6 +190,11 @@ fn main() -> Result<()> {
         Cmd::MergedJoin { out, specs } => merged_join(&out, &specs),
         Cmd::LocusReps { gtf_in, gtf_out, disjoint } => locus_reps(&gtf_in, &gtf_out, disjoint),
         Cmd::SdCore { copies, sedef, out } => sd_core(&copies, &sedef, &out),
+        Cmd::SdContext { prefix, fasta, sedef, repeats, report, threads, from_table } => match (from_table, report, fasta, sedef) {
+            (true, Some(r), _, _) => sd_context::from_table(&prefix, &r),
+            (false, r, Some(fa), Some(sd)) => sd_context::run(&prefix, &fa, &sd, repeats.as_deref(), r.as_deref(), threads),
+            _ => bail!("usage: annot_utils sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | PREFIX --from-table --report T"),
+        },
         Cmd::CopyLabel { prefix, out, cover, identity, threads } => copy_label(&prefix, &out, cover, identity, threads),
         Cmd::ExcludeBed { gtf, bed, out, frac } => exclude_bed(&gtf, &bed, &out, frac),
         Cmd::AnnotatedFamilies { copies, annot, majority_in } => annotated_families(&copies, &annot, majority_in),
