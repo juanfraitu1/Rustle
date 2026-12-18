@@ -82,6 +82,10 @@ for i in "${!B[@]}"; do
   [ -z "$sq0" ] || [ "$sq" = "$sq0" ] || die "BAM '$b' (${S[$i]}) has other @SQ lines than '${B[0]}': samples must share the genome"
   sq0=$sq
   [ "$(samtools idxstats "$b" | awk '{m += $3} END {print m + 0}')" -gt 0 ] || die "BAM '$b' (${S[$i]}) holds no mapped reads"
+  # long reads only (user 2026-12-19): short reads refused, missing multimappers warned (the driver's check, per sample)
+  rc=0; [ ! -x "$BIN/utilities" ] || "$BIN/utilities" check-bam "$b" > /dev/null || rc=$?
+  [ "$rc" != 3 ] || die "refused: Rustle works on long reads only and '$b' (${S[$i]}) holds short reads"
+  [ "$rc" != 4 ] || say "WARNING: '$b' (${S[$i]}) lacks multimappers or =/X CIGARs (above); realign it Rustle's way with: $RS_DIR/rustle_pipeline.sh map --reads $b --reads-type TYPE --fasta FASTA --out NEW"
 done
 key=$(for b in "${B[@]}"; do printf '%s\t%s\t%s\n' "$(readlink -f "$b")" "$(stat -Lc %s "$b")" "$(stat -Lc %Y "$b")"; done)
 POOLED=$OUT.pooled.bam

@@ -234,7 +234,7 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
     };
     let (o, log) = go("", &d.join("ok"));
     assert!(o.status.success(), "{}", err(&o));
-    assert_eq!(log.lines().collect::<Vec<_>>(), ["all ok", "sample-counts", "assign A", "assign B"]);
+    assert_eq!(log.lines().collect::<Vec<_>>(), ["check-bam", "check-bam", "all ok", "sample-counts", "assign A", "assign B"]); // the long-read check runs once per sample BAM
     assert!(d.join("ok.copy_counts.tsv").exists());
     let (o, log) = go("assign A", &d.join("bad"));
     assert!(!o.status.success());

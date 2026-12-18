@@ -78,6 +78,12 @@ minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.1 --secondary=yes -t 32 genome.fa
   | samtools sort -@ 8 -o my.bam && samtools index my.bam
 ```
 
+**Long reads only.** `assemble`, `all` and `merged` first read the BAM's first 20,000 records (`utilities check-bam`,
+0.1 s). A BAM of short reads (95 % of reads under 700 bp, or mostly paired) is refused. A BAM without minimap2's
+secondary alignments (`--secondary=no`, fewer than `-N 50`, or another aligner) or without `=` / `X` CIGARs (`--eqx`)
+gets a warning and the `map` command that realigns its reads Rustle's way. Started at a terminal, the run asks whether
+to do that now and then continues with the realigned BAM.
+
 For nanopore direct RNA replace `-ax splice:hq -uf` with `-ax splice -uf -k14`. The options `--eqx -N 50 -p 0.1
 --secondary=yes` matter for the gene-family and haplotype stages of `all` only: on a BAM without `=` / `X` CIGARs those
 stages print `FAILED` lines and the transcripts are still complete. On the bundled library below, a BAM from plain

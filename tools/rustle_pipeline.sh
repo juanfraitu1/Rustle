@@ -948,6 +948,24 @@ case "$STAGE" in
     [ -r "$BAM" ] || { echo "[rustle_pipeline] cannot read the BAM '$BAM'" >&2; exit 2; }
     [ -r "$FASTA" ] || { echo "[rustle_pipeline] cannot read the FASTA '$FASTA'" >&2; exit 2; };;
 esac
+# Long reads only (user 2026-12-19, before publishing): `utilities check-bam` reads the first 20,000 records (0.1 s). Short reads
+# (exit 3) are refused; a BAM without minimap2's multimappers or =/X CIGARs (exit 4) gets the `map` command that realigns it
+# Rustle's way, run here and continued on when a person answers yes at a terminal. Top-level call only, before the lock (a refusal leaves no file); a binary
+# without the command, or a BAM it cannot read, lets the run go on. A `case "$STAGE"` block at column 0: outside every stage's hash.
+case "$STAGE" in
+  all|merged|assemble) if [ "${RP_OWNER_PID:-}" = "$$" ] && [ -z "${RP_NO_PREFLIGHT:-}" ]; then
+      _rc=0; _rt=$(rs_run utilities check-bam "$BAM") || _rc=$?
+      if [ "$_rc" = 3 ]; then
+        echo "[rustle_pipeline] refused: Rustle works on long reads only and $BAM holds short reads" >&2; exit 2
+      elif [ "$_rc" = 4 ]; then
+        _new="$OUT.realigned"
+        echo "[rustle_pipeline] WARNING: $BAM lacks what Rustle's copy and family steps read (above). The transcripts are still made; to realign the reads Rustle's way (minimap2 --eqx -Y -N 50 -p 0.1 --secondary=yes):" >&2
+        echo "  $RP_DRIVER_DIR/rustle_pipeline.sh map --reads $BAM --reads-type ${_rt:-TYPE} --fasta $FASTA --out $_new   # TYPE: flnc, ccs, ont-cdna or ont-drna" >&2
+        echo "  then rerun with --bam $_new.bam" >&2
+        if [ -t 0 ] && [ -t 2 ] && [ ! -e "$_new.bam" ]; then
+          _a=; read -rp "Realign now and continue with $_new.bam? [y/N] " _a || _a=
+          if [[ "$_a" == [yY]* ]]; then
+            case "$_rt" in flnc|ccs|ont-cdna|ont-drna) ;; *) read -rp "Read type (flnc, ccs, ont-cdna, ont-drna): " _rt || _rt=;; esac
 # One writer per PREFIX (audit 2026-11-18): two sessions running `all --out X` deleted each other's X.final.* and both wrote
 # X.gtf. Only the invocation the user started takes the lock; the stages it runs as children inherit it. A `case "$STAGE"`
 # block at column 0, so figures/samples.py's driver_stage_code leaves it out of every stage's hash.
@@ -956,6 +974,16 @@ case "$STAGE" in
   all|merged|assemble|families|assign) if [ "${RP_OWNER_PID:-}" = "$$" ]; then
       mkdir -p "$(dirname "$OUT")"
       exec 7>> "$OUT.lock"; flock -n 7 || { echo "[rustle_pipeline] another run is writing $OUT.* (lock $OUT.lock)" >&2; exit 2; }
+    fi;;
+esac
+            ( stage_map --reads "$BAM" --reads-type "$_rt" --fasta "$FASTA" --out "$_new" --threads "$JOB_THREADS" ) || exit $?
+            for ((_i = 0; _i + 1 < ${#ORIG_ARGS[@]}; _i++)); do [ "${ORIG_ARGS[$_i]}" != --bam ] || ORIG_ARGS[_i + 1]=$_new.bam; done
+            BAM=$_new.bam
+          fi
+        fi
+      elif [ "$_rc" != 0 ]; then
+        echo "[rustle_pipeline] the long-read check of $BAM did not run (exit $_rc); continuing" >&2
+      fi
     fi;;
 esac
 # --low-mem (docs/archive/2026-11/LEDGER_FAMILIES.md:3502 (GENOMEWIDE_FAST_2026-10-12.md)): the splice index in 1-Gbp parts (flag holds one part at a time) and one

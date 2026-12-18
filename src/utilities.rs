@@ -345,6 +345,14 @@ enum Cmd {
         #[arg(default_value_t = 100000)]
         n: usize,
     },
+    /// Does the BAM hold long reads, with the multimappers Rustle reads? First N records; warnings on stderr, the read type
+    /// minimap2's preset points to (flnc, ccs, ont-cdna, ont-drna or nothing) on stdout. Exit 3 = short reads (the driver
+    /// refuses them), 4 = too few multimappers or no =/X CIGARs (the driver offers to realign), 0 = fine.
+    CheckBam {
+        bam: String,
+        #[arg(default_value_t = 20000)]
+        n: usize,
+    },
     /// A seeding pool by rule (register 1942 / 1984 / 2204): the port of `tools/pool_bam.py`, every rule
     /// (`as`, `ms`, `msgap`, `asintron`, `anchor`, `janchor`, `own`, `ownties`); same records, same stdout line.
     PoolBam {
@@ -510,6 +518,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         Cmd::CheckReads { bam, fasta, n } => check_reads::run(&bam, &fasta, n),
+        Cmd::CheckBam { bam, n } => check_bam::run(&bam, n),
         Cmd::PoolBam { bam, tab, out, rule, threads } => seed_pool::pool_bam(&bam, &tab, &out, &rule, threads),
         Cmd::ChainScore { model, gtf, bam, fasta, out, threads, gtf2, out2 } => chain_score::apply(&model, &gtf, &bam, &fasta, &out, threads, gtf2.as_deref().zip(out2.as_deref())),
         Cmd::FracRescue { base, reasons, bam, fasta, final_gtf, model, out, threads, cut, trunc5 } => {
@@ -2856,6 +2865,129 @@ mod check_reads {
             let w = warnings(&[5, 0, 900, 30, 0, 0, 0], 1000);
             assert!(w.len() == 1 && w[0].starts_with("30 of 900 (3.3%) spliced reads have mostly antisense"));
             assert!(warnings(&[1, 1, 900, 1, 0, 0, 0], 1000).is_empty());
+        }
+    }
+}
+
+/// Long reads only (user 2026-12-19, before publishing): Rustle's rules are built for whole-molecule reads, and its copy,
+/// family and haplotype steps read minimap2's secondary alignments, ms scores and =/X CIGARs. Short reads are refused at
+/// the start of a run; a BAM made without the multimappers gets a warning and the driver offers stage `map` to realign.
+mod check_bam {
+    use anyhow::{Context, Result};
+    use noodles_sam::alignment::record::cigar::op::Kind;
+    use noodles_sam::header::record::value::map::program::tag as pg;
+
+    /// The longest 5 % of short-read libraries stay under this (Illumina <= 300 bp, Ion Torrent ~600); the shortest long-read
+    /// library on Fritz (ONT cDNA after pychopper, r1977 P1) has 1,681 bp there, PacBio FLNC 3.5-4.8 kb.
+    pub const P95_MIN: usize = 700;
+    /// Rustle's own `map` setting.
+    pub const N_MIN: u32 = 50;
+
+    #[derive(Default, Debug)]
+    pub struct Seen {
+        pub lens: Vec<usize>, // primary records with a sequence
+        pub paired: u64,
+        pub secondary: u64,
+        pub records: u64,
+        pub eqx: bool,
+        pub ms: bool,
+    }
+    /// minimap2's command line -> (-N, --secondary=no, read type its preset points to)
+    pub fn mm2_opts(cl: &str) -> (u32, bool, &'static str) {
+        let t: Vec<&str> = cl.split_whitespace().collect();
+        let mut n = 5; // minimap2's default
+        for (i, x) in t.iter().enumerate() {
+            let v = if *x == "-N" { t.get(i + 1).copied() } else { x.strip_prefix("-N") };
+            if let Some(v) = v.and_then(|v| v.parse().ok()) {
+                n = v;
+            }
+        }
+        let has = |w: &str| t.iter().any(|x| x.contains(w));
+        let uf = t.iter().any(|x| x.starts_with('-') && !x.starts_with("--") && x.contains("uf"));
+        let kind = if has("splice:hq") { if uf { "flnc" } else { "ccs" } } else if has("splice") { if has("-k14") { "ont-drna" } else { "ont-cdna" } } else { "" };
+        (n, t.contains(&"--secondary=no"), kind)
+    }
+    /// (short reads?, multimapper warnings). mm2 = minimap2's (-N, --secondary=no) when its @PG line is there.
+    pub fn verdict(s: &Seen, mm2: Option<(u32, bool)>) -> (Option<String>, Vec<String>) {
+        let n = s.lens.len();
+        let mut l = s.lens.clone();
+        l.sort_unstable();
+        let p95 = if n > 0 { l[(n * 95 / 100).min(n - 1)] } else { 0 };
+        let short = (n >= 50 && (p95 < P95_MIN || 2 * s.paired > n as u64)).then(|| {
+            format!("these look like short reads (of the first {n} reads, 95 % are at most {p95} bp and {} are paired): Rustle assembles long reads only (PacBio Iso-Seq / Kinnex, ONT cDNA or direct RNA); for short reads use a short-read assembler such as StringTie", s.paired)
+        });
+        let mut w = Vec::new();
+        if mm2.is_none() && !s.ms {
+            w.push("the BAM was not made by minimap2 (no minimap2 @PG line, no ms tags): Rustle's copy and family steps read minimap2's secondary alignments and ms / AS scores".to_string());
+        }
+        if s.records >= 50 && (s.secondary == 0 || mm2.is_some_and(|m| m.1)) {
+            w.push(format!("no secondary alignments in the first {} records: reads that fit several gene copies are seen at one copy only, so copies and families are missed (minimap2 -N {N_MIN} -p 0.1 --secondary=yes keeps them)", s.records));
+        } else if let Some((k, _)) = mm2.filter(|m| m.0 < N_MIN) {
+            w.push(format!("minimap2 kept at most {k} secondary alignments per read (-N {k}): reads of large gene families lose places (Rustle maps with -N {N_MIN} -p 0.1)"));
+        }
+        if s.records >= 50 && !s.eqx {
+            w.push("no =/X CIGAR operations (minimap2 --eqx): the copy-difference (PSV) and haplotype steps of `all` need them".to_string());
+        }
+        (short, w)
+    }
+    pub fn run(bam: &str, limit: usize) -> Result<()> {
+        let mut r = rustle::bam::open_bam(bam, 2).with_context(|| format!("open {bam}"))?;
+        let header = r.read_header()?;
+        // the last minimap2 @PG line: the run that made these alignments
+        let cl = header.programs().as_ref().values().filter(|m| m.other_fields().get(&pg::NAME).is_some_and(|v| v.as_slice() == b"minimap2"))
+            .filter_map(|m| m.other_fields().get(&pg::COMMAND_LINE).map(|v| v.to_string())).last();
+        let mm = cl.as_deref().map(mm2_opts);
+        let (mut s, mut rec) = (Seen::default(), noodles_bam::Record::default());
+        while (s.records as usize) < limit && r.read_record(&mut rec)? > 0 {
+            s.records += 1;
+            let fl = rec.flags();
+            if fl.is_secondary() {
+                s.secondary += 1;
+            }
+            if !s.eqx {
+                s.eqx = rec.cigar().iter().any(|o| o.is_ok_and(|o| matches!(o.kind(), Kind::SequenceMatch | Kind::SequenceMismatch)));
+            }
+            if fl.is_secondary() || fl.is_supplementary() || rec.sequence().is_empty() {
+                continue;
+            }
+            s.lens.push(rec.sequence().len());
+            s.paired += fl.is_segmented() as u64;
+            s.ms |= rustle::bam::record_ms(&rec).is_some();
+        }
+        let (short, w) = verdict(&s, mm.map(|m| (m.0, m.1)));
+        println!("{}", mm.map_or("", |m| m.2));
+        if let Some(e) = short {
+            eprintln!("[check_bam] ERROR: {e}");
+            std::process::exit(3);
+        }
+        w.iter().for_each(|x| eprintln!("[check_bam] WARNING: {x}"));
+        if !w.is_empty() {
+            std::process::exit(4);
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn long_short_and_multimappers() {
+            assert_eq!(mm2_opts("minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.1 --secondary=yes g.fa -"), (50, false, "flnc"));
+            assert_eq!(mm2_opts("minimap2 -a -x splice -uf -k14 g.fa r.fq"), (5, false, "ont-drna"));
+            assert_eq!(mm2_opts("minimap2 -ax splice:hq -N10 --secondary=no g.fa r.fq"), (10, true, "ccs"));
+            assert_eq!(mm2_opts("minimap2 -a -x splice g.fa r.fq").2, "ont-cdna");
+            let good = Seen { lens: (0..1000).map(|i| 200 + i * 3).collect(), secondary: 500, records: 1500, eqx: true, ms: true, ..Default::default() };
+            assert_eq!(verdict(&good, Some((50, false))), (None, vec![])); // pychopper-like: median ~1.7 kb, many short
+            let ill = Seen { lens: vec![150; 1000], paired: 1000, records: 1000, ..Default::default() };
+            assert!(verdict(&ill, None).0.is_some());
+            let ion = Seen { lens: (0..1000).map(|i| 100 + i % 500).collect(), records: 1000, ..Default::default() };
+            assert!(verdict(&ion, None).0.is_some());
+            assert!(verdict(&Seen { lens: vec![150; 10], records: 10, ..Default::default() }, None).0.is_none()); // too few to judge
+            let w = verdict(&Seen { records: 1500, ..good }, Some((5, false))).1;
+            assert!(w.len() == 1 && w[0].contains("-N 5"));
+            let bare = Seen { lens: vec![2000; 1000], records: 1000, ..Default::default() }; // minimap2 defaults, no --eqx, PG lost
+            assert_eq!(verdict(&bare, None).1.len(), 3);
         }
     }
 }
