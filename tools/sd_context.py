@@ -97,12 +97,18 @@ def clip(blk, rev, wa, wb):
     return (a1, a2, b1, b2) if a2 > a1 and b2 > b1 else None
 
 
+CIGAR = re.compile(r'(\d+[MID=X])+$')
+
+
 def load_rows(path):
-    co, ex = collections.defaultdict(list), collections.defaultdict(list)
+    co, ex = collections.defaultdict(list), collections.defaultdict(list); cig = idc = None
     for l in open(path):
         f = l.rstrip('\n').split('\t')
         if not f[0] or f[0][0] == '#' or len(f) < 33: continue
-        k = (f[0], f[3]); co[k].append((int(f[1]), int(f[2]), int(f[4]), int(f[5]))); ex[k].append((f[8] != f[9], f[32], 100 * float(f[20])))
+        if cig is None:   # as tools/sdcore.py: CIGAR col 33 (CHM13, gorilla) or 34 (HG002 build, own run_sedef.sh); fracMatch col 21 or 22
+            cig = next((i for i in (32, 33) if i < len(f) and CIGAR.match(f[i])), None); idc = 20 if cig == 32 else 21
+            if cig is None: sys.exit(f'sd_context: {path} has no CIGAR column (33 or 34); use a native SEDEF final.bed')
+        k = (f[0], f[3]); co[k].append((int(f[1]), int(f[2]), int(f[4]), int(f[5]))); ex[k].append((f[8] != f[9], f[cig], 100 * float(f[idc])))
     return {k: (np.array(v), ex[k]) for k, v in co.items()}
 
 
@@ -253,6 +259,13 @@ def run(pre, fasta, sedef, reps, report, threads):
 
 
 def selftest():
+    import tempfile
+    base = ['c1', '100', '400', 'c2', '1000', '1300', 'S', '1', '+', '+', '300', '300', 'm=1;g=1'] + ['0'] * 7
+    for extra in ([], ['7']):   # the CIGAR / identity columns of both SEDEF layouts
+        row = base[:13] + extra + base[13:20] + ['0.95'] + ['0'] * 11 + ['300M', '0.95']
+        with tempfile.NamedTemporaryFile('w', suffix='.bed', delete=False) as fh: fh.write('\t'.join(row) + '\n')
+        r = load_rows(fh.name); os.unlink(fh.name)
+        assert r[('c1', 'c2')][1] == [(False, '300M', 95.0)], (extra, r)
     import random
     rnd = random.Random(1); seq = lambda n: ''.join(rnd.choice('ACGT') for _ in range(n))
     mut = lambda s: ''.join(c if rnd.random() > 0.03 else rnd.choice('ACGT') for c in s)
