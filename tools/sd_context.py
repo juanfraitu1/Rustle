@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SD context of each gene family (row 2480; rules of row 2461 = Roar `r_sddiag_2026-12-16`, Amendments 2 (SD rows as the
 alignment source, C3: 0.865 / 0.873 agreement with nucmer) and 5-7 (tandem_array as a fill-in label, KEPT)). A label, the families
-are unchanged. Opt-in stage `sdcontext` (RUSTLE_SD_CONTEXT=1).
+are unchanged. Stage `sdcontext`, default in `all` when the genome has a SEDEF BED (RUSTLE_SD_CONTEXT=0 off). Long-unit arrays: row 2489.
 
 usage: sd_context.py PREFIX FASTA SEDEF_BED [REPEATS_BED] [--report PREFIX.copies.families.tsv] [--threads N]
        sd_context.py --selftest
@@ -10,19 +10,20 @@ of "a|b"; per pair (A = the locus with more exons): both loci +- 50 kb (neighbou
 set to N, alignments = the blocks of the SEDEF rows with one side in each window, then the diagonal class:
   long (a 0-5 kb flank covered >= 50 %) -> sd_borne; gene / exon / partial -> own_diagonal; none, or A with < 200 unmasked exon
   bases -> no_unique_match; tandem_array (fill-in) where the rows give none and both loci sit in a tandem array (15-mer share
-  >= 0.23 in 12 kb centred on the locus, repeats not masked); overlapping loci or a locus > 500 kb: skipped.
+  >= 0.23 in 12 kb centred on the locus, repeats not masked), then the same test in 100 kb (long-unit arrays: rDNA ~43 kb, TSPY
+  ~20 kb units; row 2489, adopted by the user 2026-12-18); overlapping loci or a locus > 500 kb: skipped.
 Family label = the label of >= half of its judged pairs, else mixed; NA without a judged pair.
 Writes PREFIX.fam.sd_context.tsv; with --report, adds the column sd_context to that table (written atomically).
-Known limit (row 2480, WTC11 r1): arrays with units longer than the 12 kb tandem window (rDNA-flank arrays on the acrocentric
-short arms, chr13/14/15/21/22) sit inside multi-Mb SEDEF rows whose one diagonal pairs other units, so their pairs come out
-`none` -> no_unique_match although one SD row holds both loci. Read no_unique_match on an acrocentric p-arm family that way.
+Known limits: the 100 kb test failed one pre-registered bar (row 2489: bonobo TSPY, copies spread over ~13 Mb of chrY,
+reads mixed) and row 2488's check on ENC_b1 rDNA (phase-blind check, 0.72); adopted by the user anyway. Pairs left `none`
+still often share sequence the SEDEF rows do not cover (apes, no repeat BED).
 """
 import sys, os, re, hashlib, itertools, collections, bisect
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 F, NEAR, DIAG_TOL, GAP = 50000, 5000, 1000, 10000     # flank cut, flank zone that decides long, diagonal tolerance, chain gap
-PAIRS, SAT_W, SAT_K, SAT_OCC, SAT_T = 60, 12000, 15, 3, 0.23
+PAIRS, SAT_W, SAT_K, SAT_OCC, SAT_T, LONG_W = 60, 12000, 15, 3, 0.23, 100000
 LABEL = dict(long='sd_borne', gene='own_diagonal', exon='own_diagonal', partial='own_diagonal', none='no_unique_match',
              skip_te='no_unique_match', satellite='tandem_array')
 KINDS = ('sd_borne', 'own_diagonal', 'tandem_array', 'no_unique_match')
@@ -182,11 +183,11 @@ def windows(A, B):
     return wa, wb
 
 
-def in_array(g):
-    k = (g['chrom'], g['s'], g['e'])
+def in_array(g, W=SAT_W):
+    k = (g['chrom'], g['s'], g['e'], W)
     if k not in _st.setdefault('sat', {}):
-        L = _st['fa'].get_reference_length(g['chrom']); m = (g['s'] + g['e']) // 2; a = max(0, min(m - SAT_W // 2, L - SAT_W))
-        _st['sat'][k] = kmer_share(_st['fa'].fetch(g['chrom'], a, a + SAT_W)) >= SAT_T
+        L = _st['fa'].get_reference_length(g['chrom']); m = (g['s'] + g['e']) // 2; a = max(0, min(m - W // 2, L - W))
+        _st['sat'][k] = kmer_share(_st['fa'].fetch(g['chrom'], a, a + W)) >= SAT_T
     return _st['sat'][k]
 
 
@@ -199,7 +200,9 @@ def pair_class(job):
     ex = [(s - wa[0], e - wa[0]) for s, e in A['exons']]
     if int((cover(len(sa), ex) & (np.frombuffer(sa.encode(), 'S1') != b'N')).sum()) < 200: return 'skip_te'
     c = measure(sa, sb, (A['s'] - wa[0], A['e'] - wa[0]), (B['s'] - wb[0], B['e'] - wb[0]), ex, bed_alns(_st['rows'], A, wa, B, wb))
-    return 'satellite' if c == 'none' and in_array(A) and in_array(B) else c
+    if c != 'none': return c
+    if in_array(A) and in_array(B): return 'satellite'
+    return 'satellite' if in_array(A, LONG_W) and in_array(B, LONG_W) else c   # long-unit arrays (row 2489)
 
 
 def family_label(classes):
@@ -259,6 +262,8 @@ def run(pre, fasta, sedef, reps, report, threads):
 
 
 def selftest():
+    rng = np.random.default_rng(7); unit = ''.join(rng.choice(list('ACGT'), 20000))
+    assert kmer_share(unit[:SAT_W]) < SAT_T <= kmer_share((unit * 5)[:LONG_W])   # a 20 kb-unit array: only the 100 kb window sees it
     import tempfile
     base = ['c1', '100', '400', 'c2', '1000', '1300', 'S', '1', '+', '+', '300', '300', 'm=1;g=1'] + ['0'] * 7
     for extra in ([], ['7']):   # the CIGAR / identity columns of both SEDEF layouts

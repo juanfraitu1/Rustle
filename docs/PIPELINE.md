@@ -1343,6 +1343,8 @@ CHM13's is linked at `~/data/chm13/chm13v2.0.fa.sedef.bed`), or
 (`tools/sd_context.py`): each family gets `sd_borne` / `own_diagonal` / `tandem_array` / `no_unique_match` / `mixed` / `NA`
 in `PREFIX.fam.sd_context.tsv` and as the last column `sd_context` of `PREFIX.copies.families.tsv`. A label only; no family
 changes. No BED = the stage is skipped. `RUSTLE_SD_CONTEXT=0` turns it off, `=1` makes a missing BED an error.
+Long-unit arrays (rDNA, the chrY TSPY array) are read as `tandem_array` by a second, 100 kb tandem window (row 2489, adopted
+by the user 2026-12-18 although it failed one bar: bonobo TSPY, spread over ~13 Mb, reads `mixed`).
 
 | genome | file | provenance |
 |---|---|---|
