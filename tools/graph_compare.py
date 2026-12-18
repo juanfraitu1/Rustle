@@ -89,7 +89,7 @@ class Graph:
             self.pos[t], edges[t] = m, set(zip(P[t], P[t][1:])); self.bp[t] = {s[:-1]: L[s[:-1]] for s in P[t]}
         self.chains = {t: set() for t in self.copies}           # copy -> intron chains as tuples of edges
         for name, steps in P.items():
-            if name in self.seq: continue
+            if name in self.seq or '#' in name: continue       # '#' = a vgstore path (HAP1#tag ...), not a transcript
             ch = tuple(e for e in zip(steps, steps[1:]) if e not in edges[own[name]])
             if ch: self.chains[own[name]].add(ch)
         if by_position:
@@ -345,6 +345,12 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
             F[f].setdefault(pn, span[s]); un = name_of[u][1] if name_of.get(u, ('',))[0] == f else u
             F[f].setdefault(un, span[u]); R[f].append((un, pn))
     asm = gene_graph.assembled(gtf); os.makedirs(out, exist_ok=True); rows = []
+    # RUSTLE_GRAPHCMP_VCF=PREFIX.hap.vcf (opt-in, register 2497 follow-up): each copy's two haplotypes (phased substitutions of the
+    # haplotypes stage) ride on the same graph as paths HAP1#copy / HAP2#copy, and FAMILY/sites.tsv labels every site PSV / ALLELE /
+    # MIXED (bench/pan_graph/vgstore.py). g2g / g2s / summary / g2s.genome.gtf stay byte-identical (store paths are skipped by name);
+    # junctions.tsv keeps every call but its node ids and offsets move where a haplotype base splits a node.
+    hv = os.environ.get('RUSTLE_GRAPHCMP_VCF')
+    if hv: import vgstore; V = vgstore.vcf_index(hv); hets = 0
     # the comparing half in Rust when its binary is at hand (src/graph_compare.rs, register 2359: the same tables byte for byte, about 5 x faster);
     # RUSTLE_GRAPH_COMPARE_PYTHON=1 = this script's own code
     rust = None if os.environ.get('RUSTLE_GRAPH_COMPARE_PYTHON') == '1' else os.environ.get('RUSTLE_GRAPH_COMPARE_BIN') or shutil.which('graph_compare')
@@ -354,15 +360,21 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
         d = os.path.join(out, f); loci, O = {}, {}
         for n, (c, st, s, e) in F[f].items():
             ex = [(c, st, s, e, n)]; O[n] = gene_graph.frame(genome, ex); loci[n] = gene_graph.locus(genome, ex, asm)
+        store = None
+        if hv:
+            store = ({}, [])
+            for n in loci:
+                e, t, k = vgstore.hap_locus(n, *O[n], loci[n][0], V); store[0].update(e); store[1].extend(t); hets += k
         try:
             if R.get(f):
                 kids = collections.defaultdict(list)
                 for un, pn in R[f]: kids[pn].append(un)
                 links = ''.join(retro_links(loci, pn, v) for pn, v in sorted(kids.items()))
                 # only pairs whose links were written lose their DNA alignment (a member minimap2 cannot place keeps it)
-                gene_graph.build(d, loci, links, {frozenset(l.split('\t')[i] for i in (0, 5)) for l in links.splitlines()})
+                gene_graph.build(d, loci, links, {frozenset(l.split('\t')[i] for i in (0, 5)) for l in links.splitlines()}, store)
                 write(os.path.join(d, 'retro.tsv'), 'member\tparent\tjunctions_followed\tjunctions_of_that_transcript\tbest_transcripts\tn_best', [x for pn, v in sorted(kids.items()) for x in retro_followed(d, pn, v)])
-            else: gene_graph.build(d, loci)
+            else: gene_graph.build(d, loci, store=store)
+            if hv: vgstore.sites(d, os.path.join(d, 'graph.gfa'), set(loci))   # vg rna -r keeps only copies + transcripts: HAP paths live in graph.gfa (same bases, node ids of graph.gfa)
         except SystemExit as x: rows.append((f, len(loci), f'failed: {str(x)[:80]}')); continue
         if rust: G, gg, gs, models = by_rust(rust, d, [x for x, on in (('--node-pairs', not by_position), ('--near-ends', near), ('--by-column', column)) if on])
         else: G = Graph(d, by_position, near, column); gg = g2g(G); write(os.path.join(d, 'g2g.tsv'), G2G, gg); gs, models = g2s(G); write(os.path.join(d, 'g2s.tsv'), G2S, gs)

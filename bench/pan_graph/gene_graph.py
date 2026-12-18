@@ -72,7 +72,7 @@ def locus(genome, ex, asm=None):                                # -> (sequence o
     for _, _, s, e, t in ex: T[t].add((s - a, e - a) if strand == '+' else (b - e, b - s))
     return (seq if strand == '+' else seq.translate(COMP)[::-1]), {t: sorted(v) for t, v in T.items()}
 
-def build(out, loci, links='', drop=()):                        # loci: {tag: (sequence, {transcript: local exons})}; links: more PAF lines for seqwish; drop: frozenset pairs of tags whose DNA alignment is left out (their links replace it)
+def build(out, loci, links='', drop=(), store=None):           # loci: {tag: (sequence, {transcript: local exons})}; links: more PAF lines for seqwish; drop: frozenset pairs of tags whose DNA alignment is left out (their links replace it); store: ({name: sequence}, [PAF lines]) = vgstore paths (e.g. HAP1#tag) tied exactly, kept out of loci.fa / loci.paf so no reader of those sees them
     os.makedirs(out, exist_ok=True); p = lambda x: os.path.join(out, x)
     for tag, (seq, _) in loci.items(): open(p(tag + '.fa'), 'w').write(f'>{tag}\n{seq}\n')
     tags = list(loci); sh(['cat'] + [p(t + '.fa') for t in tags], p('loci.fa'))
@@ -89,7 +89,11 @@ def build(out, loci, links='', drop=()):                        # loci: {tag: (s
         skip = {frozenset((c[0], c[5])) for c in (l.split('\t') for l in open(p('loci.paf')))} if mode == 'unaligned' else ()   # register 2275: only pairs the DNA alignment leaves apart
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import graph_names; links = graph_names.orf_links(loci, skip)[0]
     if links: open(p('loci.paf'), 'a').write(links)             # e.g. protein alignments written codon by codon (graph_names.py, register 2273)
-    sh(['seqwish', '-s', p('loci.fa'), '-p', p('loci.paf'), '-g', p('graph.gfa')])
+    if store and store[0]:
+        open(p('store.fa'), 'w').write(open(p('loci.fa')).read() + ''.join(f'>{n}\n{q}\n' for n, q in store[0].items()))
+        open(p('store.paf'), 'w').write(open(p('loci.paf')).read() + ''.join(l + '\n' for l in store[1]))
+        sh(['seqwish', '-s', p('store.fa'), '-p', p('store.paf'), '-g', p('graph.gfa')])
+    else: sh(['seqwish', '-s', p('loci.fa'), '-p', p('loci.paf'), '-g', p('graph.gfa')])
     sh(['vg', 'convert', '-g', p('graph.gfa'), '-p'], p('graph.pg'))
     sh(['vg', 'rna', '-n', p('tx.gtf'), '-r', '-c', 'no', '-i', p('tx.info.tsv'), p('graph.pg')], p('spliced.pg'))
     sh(['vg', 'convert', '-f', p('spliced.pg')], p('spliced.gfa'))
@@ -104,7 +108,7 @@ def build(out, loci, links='', drop=()):                        # loci: {tag: (s
     edges = {t: set(zip(P[t], P[t][1:])) for t in loci}; nodes = {t: {x[:-1] for x in P[t]} for t in loci}
     J = collections.defaultdict(collections.Counter)            # junction edge -> species -> transcripts using it
     for name, steps in P.items():
-        if name in loci: continue
+        if name in loci or '#' in name: continue                  # '#' = a vgstore path (HAP1#tag ...), no transcript
         for e in set(zip(steps, steps[1:])) - edges[of[name]]: J[e][of[name]] += 1
     with open(p('junctions.tsv'), 'w') as f:
         f.write('from\tto\tspecies_using\t' + '\t'.join(loci) + '\n')

@@ -114,31 +114,44 @@ def path_private_mask(d, path):
     for n, _ in w: m.extend([not any(p.startswith('REF#') for p in N[n][1])] * N[n][0])
     return m
 
-def hap_paths(seqs, vcf):
-    """{REF#chrom:s-e: sequence} + phased VCF -> extra {HAP1#.., HAP2#..: sequence}, exact PAF ties, phased hets per REF path"""
-    import bisect
+def vcf_index(vcf):                                            # -> {chrom: sorted [(pos0, ref, alt, (gt1, gt2))]} of phased substitutions
     by = collections.defaultdict(list)
     for l in open(vcf):
         if l[0] == '#': continue
         f = l.split('\t', 10)
         if len(f[3]) != 1 or len(f[4]) != 1 or '|' not in f[9].split(':')[0]: continue
-        gt = f[9].split(':')[0].split('|'); by[f[0]].append((int(f[1]) - 1, f[3], f[4], gt))
+        by[f[0]].append((int(f[1]) - 1, f[3], f[4], tuple(f[9].split(':')[0].split('|'))))
     for v in by.values(): v.sort()
-    extra, ties, nhet = {}, [], {}
+    return by
+
+def hap_locus(name, c, strand, a, b, seq, V):
+    """a locus (contig c, a..b, sequence on its strand) -> ({HAP1#name, HAP2#name: sequence}, exact PAF ties to path
+    `name`, phased hets); nothing when the locus holds no phased site"""
+    import bisect
+    v = V.get(c, []); hits = v[bisect.bisect_left(v, (a,)):bisect.bisect_left(v, (b,))]
+    if not hits: return {}, [], 0
+    L = len(seq); extra, ties = {}, []
+    loc = (lambda pos: pos - a) if strand != '-' else (lambda pos: b - 1 - pos)
+    comp = (lambda x: x) if strand != '-' else (lambda x: x.translate(psv_colors.COMP))
+    for h in (0, 1):
+        q = list(seq); diff = []
+        for pos, ref, alt, g in hits:
+            i = loc(pos)
+            if q[i] != comp(ref): sys.exit(f'vgstore: VCF REF {ref} at {c}:{pos + 1} is not the genome base')
+            if g[h] == '1': q[i] = comp(alt); diff.append(i)
+        n = f'HAP{h + 1}#{name}'; extra[n] = ''.join(q); cg, t = [], 0
+        for x in sorted(diff): cg += ([f'{x - t}='] if x > t else []) + ['1X']; t = x + 1
+        if t < L: cg.append(f'{L - t}=')
+        ties.append(f'{n}\t{L}\t0\t{L}\t+\t{name}\t{L}\t0\t{L}\t{L - len(diff)}\t{L}\t60\tcg:Z:{"".join(cg)}')
+    return extra, ties, sum(g[0] != g[1] for *_, g in hits)
+
+def hap_paths(seqs, vcf):
+    """{REF#chrom:s-e: sequence (+ strand)} + phased VCF -> extra {HAP1#.., HAP2#..}, exact PAF ties, phased hets per REF path"""
+    V = vcf_index(vcf); extra, ties, nhet = {}, [], {}
     for p, s in seqs.items():
-        c, r = p.split('#', 1)[1].rsplit(':', 1); a, b = map(int, r.split('-')); v = by.get(c, [])
-        hits = v[bisect.bisect_left(v, (a,)):bisect.bisect_left(v, (b,))]
-        if not hits: continue
-        nhet[p] = sum(g[0] != g[1] for *_, g in hits)
-        for h in (0, 1):
-            q = list(s); diff = []
-            for pos, ref, alt, g in hits:
-                if q[pos - a] != ref: sys.exit(f'vgstore: VCF REF {ref} at {c}:{pos + 1} is not the genome base {q[pos - a]}')
-                if g[h] == '1': q[pos - a] = alt; diff.append(pos - a)
-            n = f'HAP{h + 1}#{p.split("#", 1)[1]}'; extra[n] = ''.join(q); cg, t = [], 0
-            for x in diff: cg += ([f'{x - t}='] if x > t else []) + ['1X']; t = x + 1
-            if t < len(s): cg.append(f'{len(s) - t}=')
-            ties.append(f'{n}\t{len(s)}\t0\t{len(s)}\t+\t{p}\t{len(s)}\t0\t{len(s)}\t{len(s) - len(diff)}\t{len(s)}\t60\tcg:Z:{"".join(cg)}')
+        c, r = p.split('#', 1)[1].rsplit(':', 1); a, b = map(int, r.split('-'))
+        e, t, n = hap_locus(p, c, '+', a, b, s, V)
+        if e: extra.update({k.replace('#REF#', '#'): x for k, x in e.items()}); ties += [l.replace('#REF#', '#', 1) for l in t]; nhet[p] = n
     return extra, ties, nhet
 
 def tx_paths(seqs, gtf):
@@ -183,14 +196,15 @@ def family(d, copies, fam, genome, vcf=None, threads='8', gtf=None):
     print(f'{fam}: {len(seqs)} copies, {sum(k.startswith("HAP") for k in extra)} haplotype paths, {sum(k.startswith("TX#") for k in extra)} transcript paths, sites ' + ' '.join(f'{k} {n}' for k, n in sorted(collections.Counter(x[2] for x in S).items()))
           + f'; phased hets {sum(nhet.values())}, haplotype bubbles found {sum(got.values())}')
 
-def sites(d):
+def sites(d, gfa=None, refs=None):
     """-> [(left, right, class, REF alleles, REF paths whose haplotypes differ there)] and DIR/sites.tsv.
     PSV: bubbles where REF paths take different allele nodes (psv_colors.site_colors on the REF paths). ALLELE: every
     base where a copy's HAP path is on another node than the copy (same coordinates by construction, so read position
     by position: folded repeats and bubbles next to a PSV are kept). MIXED: an ALLELE base whose REF node is a PSV allele
     or whose HAP node another REF path carries (the haplotype takes another copy's base)."""
-    seq, P = psv_colors.gfa(f'{d}/graph.gfa'); P = {k: v for k, v in P.items() if not k.startswith('J#')}
-    R = {k: v for k, v in P.items() if k.startswith('REF#')}; out = []; psv_nodes = set()
+    seq, P = psv_colors.gfa(gfa or f'{d}/graph.gfa'); P = {k: v for k, v in P.items() if not k.startswith('J#')}
+    R = {k: v for k, v in P.items() if (k in refs if refs is not None else k.startswith('REF#'))}; out = []; psv_nodes = set()
+    key = lambda r: r.split('#', 1)[1] if r.startswith('REF#') else r
     for (a, b), pb in psv_colors.site_colors(seq, R, unfolded=True).items():
         al = {p: next(iter(c)) for p, c in pb.items() if len(c) == 1}
         if len(set(al.values())) > 1: psv_nodes |= {x[0] for x in al.values()}; out.append([a, b, 'PSV', len(set(al.values())), set()])
@@ -202,7 +216,7 @@ def sites(d):
     for r, w in R.items():
         o = offs(w); rs = spell(w)
         for h in ('HAP1', 'HAP2'):
-            hp = P.get(f'{h}#{r.split("#", 1)[1]}')
+            hp = P.get(f'{h}#{key(r)}')
             if hp is None: continue
             hs = spell(hp)
             for i, (x, y) in enumerate(zip(o, offs(hp))):
