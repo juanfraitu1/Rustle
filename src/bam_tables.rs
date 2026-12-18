@@ -241,9 +241,6 @@ enum Cmd {
         #[arg(long)]
         paf: Option<String>,
     },
-    /// Register 2449 (opt-in, human-only claim): BASE.gtf plus the MAJORITY.gtf transcripts whose chain BASE lacks and whose
-    /// every non-canonical intron has a clean, strand-voted, non-sliding read support, a U12 donor + branch point, and an ORF
-    /// across it (src/noncanon.rs).
     /// The loci where noncanon-admit can add anything (non-canonical introns passing the read + U12 parts), padded and merged,
     /// as `NAME:START-END` lines for copy_assign --regions (src/noncanon.rs; the driver's RUSTLE_NONCANON second assembly).
     NoncanonRegions {
@@ -255,6 +252,9 @@ enum Cmd {
         #[arg(default_value_t = 200_000)]
         pad: i64,
     },
+    /// Register 2449 (opt-in, human-only claim): BASE.gtf plus the MAJORITY.gtf transcripts whose chain BASE lacks and whose
+    /// every non-canonical intron has a clean, strand-voted, non-sliding read support, a U12 donor + branch point, and an ORF
+    /// across it (src/noncanon.rs).
     NoncanonAdmit {
         base: String,
         majority: String,

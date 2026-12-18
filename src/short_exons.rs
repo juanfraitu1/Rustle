@@ -296,6 +296,9 @@ fn end_fix(side: u8, start: i64, cig: &[Op], seq: &[u8], fetch: Fetch) -> Option
             if clip + k > n || !matches!(at(clip + k - 1).0, 0 | 7 | 8) {
                 break;
             }
+            if clip + k < n && at(clip + k).0 == 3 {
+                break; // the cut would sit on the read's own intron: two introns back to back, a zero-length exon between
+            }
             let p = if side == 0 { start + k as i64 - 1 } else { end - k as i64 };
             mism += usize::from(fetch(p, p + 1).first() != Some(&rd(clip + k - 1)));
         }
@@ -504,8 +507,9 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
     let logs = per_piece_edit(bam, out, threads, "RUSTLE_SHORTEXONS_KEEP", prep, |(cands, end_reads), c, _, win, put| {
         let fetch = |s: i64, e: i64| upper(c, s, e).unwrap_or_else(|e| panic!("{e:#}"));
         let mut log = Vec::new();
-        // a left end exon moves a read's start back by up to SHIFT: records wait in start order until the reads pass them (row 2420)
-        const SHIFT: i64 = END_IN.1 + END_MAX as i64 + 2;
+        // a left end exon moves a read's start back: records wait in start order until the reads pass them (row 2420)
+        // as far as this piece's largest left move, at most END_IN.1 + END_MAX + 2: a piece without one streams (chrM held whole before)
+        let shift: i64 = end_reads.values().flatten().filter(|h| h.side == 0).map(|h| h.intron.1 - h.intron.0 + h.len as i64 + 1).max().unwrap_or(0);
         type Wait = std::collections::BTreeMap<(i64, u64), (noodles_bam::Record, Option<(i64, Vec<Op>)>)>;
         let (mut wait, mut seq_no) = (Wait::new(), 0u64);
         let flush = |wait: &mut Wait, upto: i64, put: &mut dyn FnMut(&noodles_bam::Record, Option<&dyn Fn(&mut noodles_sam::alignment::RecordBuf)>) -> Result<()>| -> Result<()> {
@@ -526,7 +530,7 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
         };
         scan_span(bam, c, win, |r| {
             let at = r.alignment_start().transpose()?.map_or(i64::MAX, |p| usize::from(p) as i64 - 1);
-            flush(&mut wait, at.saturating_sub(SHIFT), put)?;
+            flush(&mut wait, at.saturating_sub(shift), put)?;
             seq_no += 1;
             let mut keep = |key: i64, edit| {
                 wait.insert((key, seq_no), (r.clone(), edit));
@@ -701,6 +705,9 @@ mod tests {
         let hit = end_fix(0, 1497, &[(4, 7), (8, 3), (7, 60)], &seq, &fetch).expect("into-intron placed");
         assert_eq!((hit.intron, hit.k), ((1010, 1500), 3));
         assert_eq!(apply_ends(1497, &[(4, 7), (8, 3), (7, 60)], &[hit]).1, vec![(7, 10), (3, 490), (7, 60)]);
+        // the same 3 bases as a whole first block before the read's own intron: no cut on that intron (was 10=490N200N60M)
+        let spliced = cat(&[&g[1000..1010], &g[1700..1760]]);
+        assert_eq!(end_fix(0, 1497, &[(4, 7), (8, 3), (3, 200), (7, 60)], &spliced, &fetch), None);
         // right: the 12 bp last exon soft-clipped
         let seq = cat(&[&g[2040..2100], &g[2400..2412]]);
         let hit = end_fix(1, 2040, &[(7, 60), (4, 12)], &seq, &fetch).expect("right clip placed");

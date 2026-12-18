@@ -181,6 +181,21 @@ pub fn int(s: &str) -> anyhow::Result<i64> {
     s.trim().parse().with_context(|| format!("not a whole number: {s:?}"))
 }
 
+/// A text file with Python's line ends (text mode turns `\r\n` and a lone `\r` into `\n`).
+pub fn read_text(path: &str) -> anyhow::Result<String> {
+    use anyhow::Context as _;
+    let t = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
+    Ok(if t.contains('\r') { t.replace("\r\n", "\n").replace('\r', "\n") } else { t })
+}
+
+/// A whole file, through a temporary name beside it.
+pub fn put_file(path: &str, text: &str) -> anyhow::Result<()> {
+    use anyhow::Context as _;
+    let tmp = format!("{path}.tmp");
+    std::fs::write(&tmp, text).with_context(|| format!("write {tmp}"))?;
+    std::fs::rename(&tmp, path).with_context(|| format!("rename {tmp} to {path}"))
+}
+
 /// The first non-empty VALUE of `KEY "VALUE"` in a GTF attribute column (re.search(r'KEY "([^"]+)"')); `key` ends with the
 /// opening quote.
 pub fn quoted<'a>(s: &'a str, key: &str) -> Option<&'a str> {

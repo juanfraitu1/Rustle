@@ -7,18 +7,11 @@ use super::{contigs_of, each_record, em_weighted, int, lines, load_loci, locus_o
 use anyhow::{bail, ensure, Context, Result};
 use indexmap::IndexMap;
 use rayon::prelude::*;
-use rustle::quoted;
+use rustle::{put_file as put, quoted};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufRead as _, Read as _};
 
 const FW_WINDOW: f64 = 20.0; // the reads table keeps records this close to the molecule's best
-
-/// A whole file, through a temporary name beside it.
-pub fn put(path: &str, text: &str) -> Result<()> {
-    let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, text).with_context(|| format!("write {tmp}"))?;
-    std::fs::rename(&tmp, path).with_context(|| format!("rename {tmp} to {path}"))
-}
 
 /// The wide band: scores within `window` of the best, or >= `ratio` x the best.
 #[derive(Clone, Copy)]

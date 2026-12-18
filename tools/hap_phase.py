@@ -502,6 +502,8 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
             if n >= 200: break
     chroms = sorted({l.split('\t', 1)[0] for l in open(gtf) if not l.startswith('#')} & set(B.references), key=B.references.index); B.close()          # the BAM header's (= FASTA's) contig order (a set's order differs from run to run)
     fam = family_spans(fam_path); d = prefix + '.hap.d'; os.makedirs(d, exist_ok=True)
+    for f in os.listdir(d):          # a crashed earlier run's indel tables: add_indels would take them as this run's
+        if f.endswith('.tsv.indels'): os.remove(f'{d}/{f}')
     WANT_INDELS = os.environ.get('HAP_INDELS') == '1' and bool(os.environ.get('HAP_FASTA'))          # the binary's fifth table; a binary without --indels fails and the Python read pass runs
     exe = None if os.environ.get('HAP_DUMP') or os.environ.get('RUSTLE_HAP_COLLECT_PYTHON') == '1' else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
     if exe:

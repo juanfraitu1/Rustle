@@ -2617,7 +2617,7 @@ stage_families() {
   fi
   # an earlier run's copy table must not survive a run that writes none (a binary older than the copy table): assign would read it
   rm -f "$OUT".fam.copies.{tsv,fa,regions,merged.tsv} "$OUT".fam.base.copies.{tsv,fa,regions} "$OUT.fam.sdcore.tsv" \
-        "$OUT.fam.strict.copies.tsv" "$OUT.fam.tier97.copies.tsv" "$OUT".proteins.pf.*
+        "$OUT.fam.strict.copies.tsv" "$OUT.fam.tier97.copies.tsv" "$OUT".proteins.pf.* "$OUT".fam.{links,linked}.tsv{,.tmp}
   # threads: JOB_THREADS (the all-vs-all is ~98% of this stage; A119b 72 threads 410 s, the same families as 12 threads, 2026-11-09)
   local fth=$MM_THREADS
   case "${RUSTLE_UNSPLICED_MEMBERS:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_UNSPLICED_MEMBERS must be 0 or 1 (got '$RUSTLE_UNSPLICED_MEMBERS')" >&2; exit 2 ;; esac

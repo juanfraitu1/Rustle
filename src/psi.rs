@@ -2,12 +2,12 @@
 //! the placement ties allow. `bam_tables psi-family` = tools/psi_family.py: those rows keyed by the exon columns of a
 //! family, so one junction is read across the copies. Same bytes as the scripts, which stay as the libraries other scripts
 //! import; what the columns mean is written there.
-use super::eq_classes::{load_ties, put, Band, Ties};
+use super::eq_classes::{load_ties, Band, Ties};
 use super::{contigs_of, each_record, int, lines, parse, windows, Iv};
 use anyhow::{ensure, Context, Result};
 use indexmap::IndexMap;
 use rayon::prelude::*;
-use rustle::quoted;
+use rustle::{put_file as put, quoted};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::BufRead as _;
 

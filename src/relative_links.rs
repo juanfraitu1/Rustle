@@ -61,6 +61,20 @@ fn linked(fam: &IndexMap<String, Vec<String>>, links: &[Link]) -> BTreeMap<Strin
     members.into_iter().zip(roots).map(|(m, r)| (m, names[r].clone())).collect()
 }
 
+/// the value of attribute KEY: matched at the start of a name, so `reads` is not found inside `signature_reads` / `relative_reads`
+fn attr<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let pat = format!("{key} \"");
+    let mut from = 0;
+    while let Some(p) = line[from..].find(&pat) {
+        let i = from + p;
+        if i == 0 || line[..i].ends_with([' ', ';', '\t']) {
+            return quoted(&line[i..], &pat);
+        }
+        from = i + 1;
+    }
+    None
+}
+
 fn create(path: &str) -> Result<std::io::BufWriter<std::fs::File>> {
     Ok(std::io::BufWriter::new(std::fs::File::create(path).with_context(|| format!("write {path}"))?))
 }
@@ -108,7 +122,7 @@ pub fn relative_links(gtf: &str, copies: &str, out: &str) -> Result<()> {
     writeln!(o, "relative\tchrom\tstart\tend\treads\tsignature_reads\tspliced_gene\trelative_reads\tgene_chrom\tgene_start\tgene_end\trelative_family\tgene_family")?;
     for (t, (c, ex, line)) in &models {
         let Some((p, (pc, pa, pb))) = quoted(line, "relative_of \"").and_then(|p| span.get(p).map(|s| (p, *s))) else { continue };
-        let a = |k: &str| quoted(line, &format!("{k} \"")).with_context(|| format!("{t}: no {k}"));
+        let a = |k: &str| attr(line, k).with_context(|| format!("{t}: no {k}"));
         let (fc, fp) = (lookup(t, (*c, ex[0].0, ex[0].1), &by, &iv), lookup(p, (pc, pa, pb), &by, &iv));
         let dot = |f: &Option<String>| f.clone().unwrap_or_else(|| ".".into());
         writeln!(o, "{t}\t{c}\t{}\t{}\t{}\t{}\t{p}\t{}\t{pc}\t{}\t{pb}\t{}\t{}", ex[0].0 + 1, ex[0].1, a("reads")?, a("signature_reads")?, a("relative_reads")?, pa + 1, dot(&fc), dot(&fp))?;
@@ -179,10 +193,10 @@ mod tests {
         std::fs::write(p("r.gtf"), gtf).unwrap();
         std::fs::write(p("r.fam.copies.tsv"), "family_id\ttid\tchrom\tgene_id\tlocus_start\tlocus_end\nMCL0\tt1\tc\tg1\t100\t900\nMCL0\tt9\tc\tg9\t9000\t9900\nMCL1\tt8\tc\tg8\t20000\t20900\n").unwrap();
         relative_links(&p("r.gtf"), &p("r.fam.copies.tsv"), &p("r")).unwrap();
-        // `reads "` is first met inside signature_reads: the script's regular expression reads 3 there too
+        // `reads` is read as its own attribute, not inside signature_reads (the deleted script's regular expression gave 3)
         assert_eq!(
             std::fs::read_to_string(p("r.fam.links.tsv")).unwrap(),
-            "relative\tchrom\tstart\tend\treads\tsignature_reads\tspliced_gene\trelative_reads\tgene_chrom\tgene_start\tgene_end\trelative_family\tgene_family\nUR_1.1\tc\t5001\t5400\t3\t3\tg1\t4\tc\t101\t900\t.\tMCL0\n"
+            "relative\tchrom\tstart\tend\treads\tsignature_reads\tspliced_gene\trelative_reads\tgene_chrom\tgene_start\tgene_end\trelative_family\tgene_family\nUR_1.1\tc\t5001\t5400\t7\t3\tg1\t4\tc\t101\t900\t.\tMCL0\n"
         );
         assert_eq!(
             std::fs::read_to_string(p("r.fam.linked.tsv")).unwrap(),

@@ -11,20 +11,8 @@
 //!     placed in it, tied molecules, min_expressed = max(1, loci with >= 2 placed molecules) .. max_expressed = its loci.
 use anyhow::{anyhow, bail, Context, Result};
 use indexmap::IndexMap;
-use rustle::quoted;
+use rustle::{put_file as put, quoted, read_text as read};
 use std::collections::{BTreeSet, HashMap, HashSet};
-
-/// A text file with Python's line ends (text mode turns `\r\n` and a lone `\r` into `\n`).
-fn read(path: &str) -> Result<String> {
-    let t = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
-    Ok(if t.contains('\r') { t.replace("\r\n", "\n").replace('\r', "\n") } else { t })
-}
-
-fn put(path: &str, text: &str) -> Result<()> {
-    let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, text).with_context(|| format!("write {tmp}"))?;
-    std::fs::rename(&tmp, path).with_context(|| format!("rename {tmp} to {path}"))
-}
 
 /// (column -> index, rows) of a tab-separated table with a header line.
 fn table<'a>(text: &'a str, path: &str) -> Result<(HashMap<&'a str, usize>, Vec<Vec<&'a str>>)> {

@@ -18,24 +18,12 @@
 use super::piece_parent;
 use anyhow::{anyhow, bail, Context, Result};
 use indexmap::IndexMap;
-use rustle::{int, quoted};
+use rustle::{int, put_file as put, quoted, read_text as read};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 type Iv = (i64, i64);
 type Tx = (Vec<Iv>, f64, Option<String>); // sorted exons (1-based, closed), reads, reference gene name
 const ARRAY: i64 = 2_000_000; // copies of a family on one contig within this distance = a tandem array (register 2066)
-
-/// A text file with Python's line ends (text mode turns `\r\n` and a lone `\r` into `\n`).
-fn read(path: &str) -> Result<String> {
-    let t = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
-    Ok(if t.contains('\r') { t.replace("\r\n", "\n").replace('\r', "\n") } else { t })
-}
-
-fn put(path: &str, text: &str) -> Result<()> {
-    let tmp = format!("{path}.tmp");
-    std::fs::write(&tmp, text).with_context(|| format!("write {tmp}"))?;
-    std::fs::rename(&tmp, path).with_context(|| format!("rename {tmp} to {path}"))
-}
 
 /// Python's `{:g}`: six significant digits, trailing zeros dropped, exponent form outside 1e-4 .. 1e6.
 pub fn g(x: f64) -> String {
