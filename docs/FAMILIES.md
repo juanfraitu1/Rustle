@@ -1124,7 +1124,7 @@ merge), miniprot member recovery, 1442 (CDS seeds).
 | `tools/rustle_pipeline.sh proteins` | the same as a driver stage -> `PREFIX.proteins.{gtf,faa,tsv}` | `--bam --fasta --gff`, `PREFIX.fam.clusters.tsv` |
 | `bench/pan_graph/yoo_proteins.py` | best protein per copy of Yoo Table VIII.38 | the tool's output for PTR, PPA, GGO |
 | `tools/protein_families.py` | Yoo's blastp rule on our proteins, against the RNA families | blastp |
-| `bench/pan_graph/rule_ages.py` | DNA identity of member pairs by group | minimap2, pysam |
+| `bench/pan_graph/rule_ages.py` (removed 2026-12-14, nothing in the pipeline reached it; recover with `git checkout python-2026-12-14 -- bench/pan_graph/rule_ages.py`) | DNA identity of member pairs by group | minimap2, pysam |
 
 ORFanage 1.2.0 is not in `pixi.toml`: `pixi global install -c conda-forge -c bioconda orfanage` puts it in
 `~/.pixi/bin`. blastp is in the `bench` environment, miniprot and gffread in `default`, minimap2 in `graph`.
@@ -1135,7 +1135,7 @@ export PATH=$HOME/.pixi/bin:$HOME/Rustle/.pixi/envs/default/bin:$HOME/Rustle/.pi
 python3 tools/transcript_proteins.py --gtf RUN.gtf --clusters RUN.fam.clusters.tsv --genome G.fa \
         --annotation ANNOT.gff3[.gz] --out OUT --threads 72            # OUT.gtf OUT.faa OUT.tsv
 python3 tools/protein_families.py OUT PF 72                  # PF.{all,no_open}.tsv PF.units.tsv PF.blastp.tsv
-python3 bench/pan_graph/rule_ages.py OUT PF.no_open.tsv G.fa ANNOT.gff3[.gz] AGES 72     # AGES.pairs.tsv
+python3 bench/pan_graph/rule_ages.py OUT PF.no_open.tsv G.fa ANNOT.gff3[.gz] AGES 72     # AGES.pairs.tsv (script removed, see the table)
 ```
 `frame_source`, first that applies: `annotated` = ORFanage carries the CDS of an overlapping annotated gene;
 `sibling` (family transcripts only) = miniprot `-S` of the family's annotated proteins on the transcript, first

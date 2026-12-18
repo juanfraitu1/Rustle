@@ -306,3 +306,9 @@ graphify-out/
 /tests/**/*.md
 /test_data/**/*.md
 /REPRODUCE.md
+
+# written next to the inputs by the README installation check
+test_data/**/*.mmi
+test_data/**/*.mmi.key
+test_data/**/*.as_table.tsv
+test_data/**/*.as_table.tsv.asbin

@@ -30,7 +30,7 @@ minimap2 2.30, samtools and Python with pysam / numpy / scipy at pinned versions
 git clone https://github.com/juanfraitu1/Rustle && cd Rustle
 pixi install -e full && pixi shell -e full     # stay in this shell for everything below
 cargo build --release                          # about 4 minutes on 72 cores
-pixi run -e full build-minimap2-gate           # optional: makes the gene-family stage about 5x faster
+pixi run -e full build-minimap2-gate           # optional: makes the gene-family stage about 5x faster (downloads minimap2: needs internet)
 ```
 
 Check the installation (15 seconds; expect three transcripts in `run/test/s.final.gtf`; this small BAM has no `=` / `X`
