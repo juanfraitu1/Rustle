@@ -1227,48 +1227,59 @@ mod chain_score {
         let mut isup: HashMap<Iv, u64> = HashMap::new();
         let (mut lo, mut hi) = (vec![IndexMap::<i64, u64>::new(); n], vec![IndexMap::<i64, u64>::new(); n]);
         let (mut mq0, mut de) = (vec![0u64; n], vec![0f64; n]);
-        let mut reader = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
-        let header = reader.read_header()?;
-        let id = rustle::bam::seek_to_contig(&mut reader, &header, bam, contig)?;
-        ensure!(header.reference_sequences().get_index_of(contig.as_bytes()).is_some(), "contig {contig} is not in {bam}");
-        if let Some(id) = id {
-            for r in reader.records() {
-                let r = r.with_context(|| format!("read {bam}"))?;
-                if r.reference_sequence_id().transpose()? != Some(id) {
-                    break;
-                }
-                let fl = r.flags();
-                if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
-                    continue;
-                }
-                let Some(st) = r.alignment_start() else { continue };
-                let st0 = usize::from(st?) as i64 - 1;
-                let mut p = st0;
-                let mut ch: Chain = Vec::new();
-                for op in r.cigar().iter() {
-                    let op = op?;
-                    match op.kind() {
-                        Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += op.len() as i64,
-                        Kind::Skip => {
-                            ch.push((p, p + op.len() as i64));
-                            p += op.len() as i64;
-                        }
-                        _ => {}
+        let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+        let Some(len) = header.reference_sequences().get(contig.as_bytes()).map(|s| usize::from(s.length())) else { anyhow::bail!("contig {contig} is not in {bam}") };
+        // speed 2026-12-18: the contig in windows of record starts, read in parallel (one thread per contig left the stage
+        // waiting for chr1); each window's hits are kept in read order and replayed window by window, so the float sums and
+        // the IndexMaps' key order are those of one pass over the contig
+        type Hits = (HashMap<Chain, u64>, HashMap<Iv, u64>, Vec<(usize, i64, i64, bool, f64)>);
+        let parts: Vec<Hits> = super::seed_pool::windows(len)
+            .into_par_iter()
+            .map(|w| {
+                let (mut cnt, mut isup, mut hit): Hits = Default::default();
+                super::seed_pool::scan_span(bam, contig, w, |r| {
+                    let fl = r.flags();
+                    if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
+                        return Ok(());
                     }
-                }
-                if ch.is_empty() {
-                    continue;
-                }
-                for i in &ch {
-                    *isup.entry(*i).or_default() += 1;
-                }
-                if let Some(x) = cand.get_index_of(&ch) {
-                    *lo[x].entry(st0).or_default() += 1;
-                    *hi[x].entry(p).or_default() += 1;
-                    mq0[x] += r.mapping_quality().is_some_and(|q| u8::from(q) < 5) as u64;
-                    de[x] += rustle::bam::record_de(&r).unwrap_or(0.0) as f64;
-                }
-                *cnt.entry(ch).or_default() += 1;
+                    let Some(st) = r.alignment_start() else { return Ok(()) };
+                    let st0 = usize::from(st?) as i64 - 1;
+                    let mut p = st0;
+                    let mut ch: Chain = Vec::new();
+                    for op in r.cigar().iter() {
+                        let op = op?;
+                        match op.kind() {
+                            Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += op.len() as i64,
+                            Kind::Skip => {
+                                ch.push((p, p + op.len() as i64));
+                                p += op.len() as i64;
+                            }
+                            _ => {}
+                        }
+                    }
+                    if ch.is_empty() {
+                        return Ok(());
+                    }
+                    for i in &ch {
+                        *isup.entry(*i).or_default() += 1;
+                    }
+                    if let Some(x) = cand.get_index_of(&ch) {
+                        hit.push((x, st0, p, r.mapping_quality().is_some_and(|q| u8::from(q) < 5), rustle::bam::record_de(r).unwrap_or(0.0) as f64));
+                    }
+                    *cnt.entry(ch).or_default() += 1;
+                    Ok(())
+                })?;
+                Ok((cnt, isup, hit))
+            })
+            .collect::<Result<_>>()?;
+        for (c, i, hit) in parts {
+            c.into_iter().for_each(|(k, v)| *cnt.entry(k).or_default() += v);
+            i.into_iter().for_each(|(k, v)| *isup.entry(k).or_default() += v);
+            for (x, st0, p, q0, d) in hit {
+                *lo[x].entry(st0).or_default() += 1;
+                *hi[x].entry(p).or_default() += 1;
+                mq0[x] += q0 as u64;
+                de[x] += d;
             }
         }
         let mut by_first: HashMap<Iv, Vec<(usize, usize)>> = HashMap::new();
@@ -2430,20 +2441,40 @@ mod final_rules {
         let none = Vec::new();
         let work = |c: &String, drops: &Vec<Drop>| -> Result<Vec<(Vec<Iv>, usize)>> {
             let fa = fasta.map(|p| rustle::genome::IndexedFasta::open(p).with_context(|| format!("open {p} (+ .fai)"))).transpose()?;
-            let mut ends: HashMap<&Chain, Vec<Iv>> = drops.iter().map(|d| (&d.ch, Vec::new())).collect();
-            scan(bam, c, |r| {
-                let fl = r.flags();
-                if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
-                    return Ok(());
-                }
-                if let Some((st, en, ch)) = span(r)? {
-                    let ch: Chain = ch.iter().map(|i| (i.0, i.1 + 1)).collect(); // GTF convention: (exon end, next exon start)
-                    if let Some(v) = ends.get_mut(&ch) {
-                        v.push((st + 1, en));
-                    }
-                }
-                Ok(())
-            })?;
+            // speed 2026-12-18: the contig in windows of record starts, read in parallel (chr1 alone set the step's wall);
+            // each window's ends are kept in read order and appended window by window: the lists of one pass over the contig
+            let mut idx: HashMap<&Chain, usize> = HashMap::new();
+            for d in drops {
+                let n = idx.len();
+                idx.entry(&d.ch).or_insert(n);
+            }
+            let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+            let Some(len) = header.reference_sequences().get(c.as_bytes()).map(|s| usize::from(s.length())) else { anyhow::bail!("contig {c} is not in {bam}") };
+            let parts: Vec<Vec<(usize, Iv)>> = super::seed_pool::windows(len)
+                .into_par_iter()
+                .map(|w| {
+                    let mut hit = Vec::new();
+                    super::seed_pool::scan_span(bam, c, w, |r| {
+                        let fl = r.flags();
+                        if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
+                            return Ok(());
+                        }
+                        if let Some((st, en, ch)) = span(r)? {
+                            let ch: Chain = ch.iter().map(|i| (i.0, i.1 + 1)).collect(); // GTF convention: (exon end, next exon start)
+                            if let Some(&i) = idx.get(&ch) {
+                                hit.push((i, (st + 1, en)));
+                            }
+                        }
+                        Ok(())
+                    })?;
+                    Ok(hit)
+                })
+                .collect::<Result<_>>()?;
+            let mut lists = vec![Vec::new(); idx.len()];
+            for (i, iv) in parts.into_iter().flatten() {
+                lists[i].push(iv);
+            }
+            let ends: HashMap<&Chain, Vec<Iv>> = idx.iter().map(|(k, &i)| (*k, std::mem::take(&mut lists[i]))).collect();
             let kc = kept.get(c.as_str()).unwrap_or(&none);
             let mut by0: HashMap<Iv, Vec<&(i64, Chain)>> = HashMap::new();
             for x in kc {
@@ -3075,16 +3106,21 @@ mod one_read {
         let scans = prim_scans(bam, &contigs, threads, |c| (&per[c].0, Some(&per[c].1)))?;
         let scans: HashMap<&str, _> = contigs.iter().map(String::as_str).zip(scans).collect();
         lap("BAM scan");
-        let has: HashMap<&str, _> = scans.iter().map(|(c, s)| (*c, by_intron(&s.0))).collect();
+        // speed 2026-12-18: per contig and per candidate in parallel; `ok` keeps the candidates' order
+        let tp = pool(threads)?;
+        let has: HashMap<&str, _> = tp.install(|| scans.par_iter().map(|(c, s)| (*c, by_intron(&s.0))).collect());
         let none = Vec::new();
-        let mut ok: Vec<&(&str, Chain)> = cand
-            .keys()
-            .filter(|k| {
-                let Some((prim, _)) = scans.get(k.0) else { return false };
-                let b: Vec<&Chain> = k.1.iter().flat_map(|i| bhas.get(&(k.0, *i)).unwrap_or(&none)).collect();
-                clean_ok(&k.1, &others(&k.1, prim, &has[k.0]), &b)
-            })
-            .collect();
+        let keys: Vec<&(&str, Chain)> = cand.keys().collect();
+        let keep: Vec<bool> = tp.install(|| {
+            keys.par_iter()
+                .map(|k| {
+                    let Some((prim, _)) = scans.get(k.0) else { return false };
+                    let b: Vec<&Chain> = k.1.iter().flat_map(|i| bhas.get(&(k.0, *i)).unwrap_or(&none)).collect();
+                    clean_ok(&k.1, &others(&k.1, prim, &has[k.0]), &b)
+                })
+                .collect()
+        });
+        let mut ok: Vec<&(&str, Chain)> = keys.into_iter().zip(keep).filter_map(|(k, y)| y.then_some(k)).collect();
         let mut nr = 0;
         if let (Some(table), false) = (table.filter(|t| !t.is_empty()), ok.is_empty()) {
             let lone = |k: &(&str, Chain)| scans[k.0].1.get(&k.1).map(|v| v[0].as_slice());

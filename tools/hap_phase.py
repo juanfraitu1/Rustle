@@ -235,9 +235,10 @@ def usage(rows, min_reads=3):
     car = collections.Counter(j for r in rows for j in set(r[4])); keep = sorted(j for j, n in car.items() if n >= min_reads)
     if not keep: return []
     st = np.array([r[2] for r in rows]); en = np.array([r[3] for r in rows]); grp = np.array([-1 if r[1] is None else r[1] for r in rows]); out = []
+    c0, c1 = (collections.Counter(j for r in rows if r[1] == h for j in set(r[4])) for h in (0, 1))          # speed 2026-12-18: reads using j, per haplotype
     for j in keep:
-        sp = (st <= j[0]) & (en >= j[1]); us = np.array([j in r[4] for r in rows])
-        out.append((j, int(us.sum()), int(sp.sum()), int((us & (grp == 0)).sum()), int((sp & (grp == 0)).sum()), int((us & (grp == 1)).sum()), int((sp & (grp == 1)).sum())))
+        sp = (st <= j[0]) & (en >= j[1])
+        out.append((j, car[j], int(sp.sum()), c0[j], int((sp & (grp == 0)).sum()), c1[j], int((sp & (grp == 1)).sum())))
     return out
 
 
@@ -248,10 +249,12 @@ COMP = str.maketrans('ACGTN', 'TGCAN')
 def transcripts(gtf):
     """GTF -> ({gene: [(transcript, strand, [(start, end)] exons, 0-based)]}, transcripts with an intron only; {gene: strand})"""
     ex = collections.defaultdict(list); meta = {}; out = collections.defaultdict(list)
+    def attr(s, k):          # = re.search(k + ' "([^"]*)"', s).group(1): the first occurrence, an error when absent (speed 2026-12-18)
+        i = s.index(k + ' "') + len(k) + 2; return s[i:s.index('"', i)]
     for l in open(gtf):
         f = l.rstrip('\n').split('\t')
         if len(f) > 8 and f[2] == 'exon':
-            t = re.search(r'transcript_id "([^"]*)"', f[8]).group(1); ex[t].append((int(f[3]) - 1, int(f[4]))); meta[t] = (re.search(r'gene_id "([^"]*)"', f[8]).group(1), f[6])
+            t = attr(f[8], 'transcript_id'); ex[t].append((int(f[3]) - 1, int(f[4]))); meta[t] = (attr(f[8], 'gene_id'), f[6])
     for t, (g, strand) in meta.items():
         if len(ex[t]) > 1: out[g].append((t, strand, sorted(ex[t])))
     return out, {g: s for g, s in meta.values()}
@@ -446,7 +449,7 @@ def contig_stats(ic):
     """the genes whose first row starts in bytes [lo, hi) of a contig's collect table (a gene's rows are together): (rows of hap.reads,
     rows of hap.genes, junction tests, transcripts by haplotype, rows of hap.usage, reads, reads assigned)"""
     (i, c, lo, hi), (d, tx, ux, A) = ic, STATS; per = collections.defaultdict(list); rd = []; genes = []; jun = []; htx = []; us = []; nr = na = 0
-    f = open(f'{d}/{i}.tsv', 'rb'); before = None
+    f = open(f'{d}/{i}.tsv', 'rb'); before = None; chains = {}
     if lo:          # the gene of the last row that starts before lo belongs to the piece before
         f.seek(max(0, lo - (1 << 20)))
         if f.tell(): f.readline()
@@ -458,7 +461,9 @@ def contig_stats(ic):
         if g == before: continue
         before = None
         if at >= hi and g not in per: break
-        per[g].append((q, None if h == '.' else int(h), int(s), int(e), tuple(tuple(map(int, x.split('-'))) for x in intr.split(';')) if intr != '.' else (), int(ns)))
+        ch = chains.get(intr)          # speed 2026-12-18: reads share their chains; each chain's text is parsed once a piece
+        if ch is None: ch = chains[intr] = tuple(tuple(map(int, x.split('-'))) for x in intr.split(';')) if intr != '.' else ()
+        per[g].append((q, None if h == '.' else int(h), int(s), int(e), ch, int(ns)))
     for g, rows in per.items():
         hc = collections.Counter(r[1] for r in rows); nr += len(rows); na += hc[0] + hc[1]
         rd += [f'{g}\t{r[0]}\t{r[1]}\n' for r in rows if r[1] is not None]
@@ -475,7 +480,8 @@ def contig_stats(ic):
 def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
     """extra (`--extra`, passed by the pipeline since 2026-12-08): also PREFIX.hap.sites.tsv and PREFIX.hap.usage.tsv, the inputs of hap_compare.py"""
     if fam_path == '--extra': fam_path, extra = None, '--extra'
-    import pysam, gzip, multiprocessing
+    import pysam, gzip, multiprocessing, threading, queue
+    sp = threading.Thread(target=__import__, args=('scipy.stats',)); sp.start()          # speed 2026-12-18: 3.5 s of import while the reads are collected
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'asj_copies')); import asj_copies as A
     B = pysam.AlignmentFile(bam); n = 0
     for r in B.fetch(until_eof=True):          # the sites are the X operations: a BAM written without --eqx has none
@@ -489,21 +495,41 @@ def report(gtf, bam, prefix, threads, fam_path=None, extra=None):
     exe = None if os.environ.get('HAP_DUMP') or os.environ.get('RUSTLE_HAP_COLLECT_PYTHON') == '1' else os.environ.get('RUSTLE_BAM_TABLES_BIN') or shutil.which('bam_tables')
     if exe:
         with open(f'{d}/contigs', 'w') as w: w.writelines(c + '\n' for c in chroms)
-        done = subprocess.run([exe, 'hap-collect', gtf, bam, f'{d}/contigs', d, '--fam', fam_path or '', '--link', str(LINK), '--link-share', repr(LINK_SHARE), '--max-subs', repr(MAX_SUBS), '--threads', str(threads)] + ['--indels'] * WANT_INDELS).returncode == 0
+        proc = subprocess.Popen([exe, 'hap-collect', gtf, bam, f'{d}/contigs', d, '--fam', fam_path or '', '--link', str(LINK), '--link-share', repr(LINK_SHARE), '--max-subs', repr(MAX_SUBS), '--threads', str(threads)] + ['--indels'] * WANT_INDELS)
+    fa = os.environ.get('HAP_FASTA')
+    try: tx, gs = transcripts(gtf) if fa else ({}, {})          # speed 2026-12-18: parsed while the binary reads the BAM
+    except BaseException:
+        if exe: proc.kill(); proc.wait()
+        raise
+    if exe:
+        done = proc.wait() == 0
         os.remove(f'{d}/contigs')
     mp = lambda: multiprocessing.get_context('fork').Pool(max(1, min(int(threads), len(chroms) or 1)))
     if not (exe and done):
         with mp() as pool: pool.starmap(collect, [(gtf, bam, c, f'{d}/{i}.tsv', fam) for i, c in enumerate(chroms)], chunksize=1)
     genes = []; jun = []; nr = na = 0; ux = open(prefix + '.hap.usage.tsv.tmp', 'w') if extra else None
-    fa = os.environ.get('HAP_FASTA'); tx, gs = transcripts(gtf) if fa else ({}, {}); htx = []
+    htx = []
     if ux: ux.write('gene\tchrom\tintron_start\tintron_end\tused\tspanning\tused0\tspanning0\tused1\tspanning1\n')
+    sp.join()          # scipy.stats loaded before the fork: each worker imported it on first use (3.4 s CPU each, 64 workers)
     global STATS; STATS = (d, tx, bool(ux), A)          # the workers are forked after this line
     with gzip.open(prefix + '.hap.reads.tsv.gz.tmp', 'wt') as w, multiprocessing.get_context('fork').Pool(max(1, int(threads))) as pool:   # pieces, not contigs: every thread
         w.write('gene\tread\thaplotype\n')
         size = [os.path.getsize(f'{d}/{i}.tsv') for i in range(len(chroms))]; step = int(os.environ.get('HAP_STATS_BYTES') or 4 << 20)          # pieces of 4 MB of a contig's table, in order
-        for rd, g_, j_, h_, u_, r_, a_ in pool.imap(contig_stats, [(i, c, lo, min(lo + step, size[i])) for i, c in enumerate(chroms) for lo in range(0, size[i], step)], chunksize=1):
-            w.write(rd); genes += g_; jun += j_; htx += h_; nr += r_; na += a_
-            if ux: ux.write(u_)
+        # speed 2026-12-18: the reads table is compressed on its own thread (zlib lets go of the GIL); 4.7 s of the main
+        # thread's time between results before. Same bytes, same order; a failed write is raised here, not lost.
+        q, err = queue.Queue(8), []
+        def put_rows():
+            try:
+                for x in iter(q.get, None): w.write(x)
+            except BaseException as e: err.append(e); [None for _ in iter(q.get, None)]          # drain, so the producer never blocks
+        wr = threading.Thread(target=put_rows); wr.start()
+        try:
+            for rd, g_, j_, h_, u_, r_, a_ in pool.imap(contig_stats, [(i, c, lo, min(lo + step, size[i])) for i, c in enumerate(chroms) for lo in range(0, size[i], step)], chunksize=1):
+                q.put(rd); genes += g_; jun += j_; htx += h_; nr += r_; na += a_
+                if ux: ux.write(u_)
+        finally:
+            q.put(None); wr.join()
+        if err: raise err[0]
         for i in range(len(chroms)): os.remove(f'{d}/{i}.tsv')
     if ux:
         ux.close()

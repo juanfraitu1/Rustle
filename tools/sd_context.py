@@ -150,8 +150,47 @@ def kmer_share(seq):
 _st = {}
 
 
+def merged_bed(path):
+    """{contig: int64 [n, 2] of merged [start, end)}, as the loop in `load` makes it, read with NumPy (speed 2026-12-18: the
+    loop took 6 s on the 4.6 M lines of CHM13's repeats); None when a line is not plain `contig TAB digits TAB digits`"""
+    b = np.fromfile(path, np.uint8)
+    if not len(b): return {}
+    if b[-1] != 10: b = np.append(b, np.uint8(10))
+    end = np.flatnonzero(b == 10); start = np.r_[0, end[:-1] + 1]
+    keep = (end > start) & (b[start] != 35)          # empty lines and '#' lines are skipped
+    start, end = start[keep], end[keep]; tab = np.r_[np.flatnonzero(b == 9), len(b)]
+    k = np.searchsorted(tab, start); t1 = tab[k]; t2 = tab[np.minimum(k + 1, len(tab) - 1)]
+    if (t2 >= end).any(): return None                # fewer than three fields: the loop skips it, rare enough to leave to it
+    t3 = np.minimum(tab[np.minimum(k + 2, len(tab) - 1)], end)
+    def num(lo, hi):
+        n = hi - lo
+        if not len(n) or n.min() < 1 or n.max() > 18: return None
+        v = np.zeros(len(n), np.int64)
+        for j in range(int(n.max())):
+            m = j < n; d = b[np.minimum(lo + j, len(b) - 1)].astype(np.int64) - 48
+            if ((d < 0) | (d > 9))[m].any(): return None
+            v = np.where(m, v * 10 + d, v)
+        return v
+    s, e = num(t1 + 1, t2), num(t2 + 1, t3)
+    if s is None or e is None or (e < s).any(): return None
+    w = int((t1 - start).max()); M = np.zeros((len(start), max(w, 1)), np.uint8)
+    for j in range(w):
+        m = j < t1 - start; M[m, j] = b[start[m] + j]
+    cut = np.r_[0, np.flatnonzero((M[1:] != M[:-1]).any(1)) + 1, len(start)]
+    rows = collections.defaultdict(list)
+    for x, y in zip(cut[:-1], cut[1:]): rows[bytes(M[x][M[x] != 0]).decode()].append(np.arange(x, y))
+    out = {}
+    for c, ix in rows.items():
+        ix = np.concatenate(ix); o = np.lexsort((e[ix], s[ix])); cs, ce = s[ix][o], e[ix][o]
+        new = np.r_[True, cs[1:] > np.maximum.accumulate(ce)[:-1]]; at = np.flatnonzero(new)
+        out[c] = np.stack([cs[at], np.maximum.reduceat(ce, at)], 1)
+    return out
+
+
 def load(sedef, reps):
     _st['rows'] = load_rows(sedef); te = collections.defaultdict(list)
+    fast = merged_bed(reps) if reps else None
+    if fast is not None: _st['te'] = fast; return
     if reps:
         for l in open(reps):
             f = l.split('\t', 3)
@@ -245,7 +284,7 @@ def run(pre, fasta, sedef, reps, report, threads):
         ps = sorted(itertools.combinations(m, 2), key=lambda p: hashlib.md5(f"{p[0]['name']}|{p[1]['name']}".encode()).hexdigest())[:PAIRS]
         jobs += ps; owner += [k] * len(ps)
     # speed 2026-12-18: the tables are read once here and the forked workers share them (each worker parsed them: 18 s on CHM13)
-    load(sedef, reps)
+    load(sedef, reps); import pysam   # pysam: imported before the fork, not in each worker
     with ProcessPoolExecutor(threads, mp_context=multiprocessing.get_context('fork'), initializer=init, initargs=(fasta,)) as ex:
         cls = list(ex.map(pair_class, jobs, chunksize=16))
     by = collections.defaultdict(list)
@@ -322,6 +361,22 @@ def selftest():
         def fetch(self, c, x, y): return 'a' * (y - x)
     _st.update(fa=FakeFa(), te={'x': np.array([[5, 10], [20, 30]])})
     assert window(dict(chrom='x'), 8, 25) == 'NN' + 'A' * 10 + 'NNNNN'
+    import tempfile as _t   # the NumPy reader of the repeats = the loop, on unsorted, nested, touching and interleaved rows
+    rr = random.Random(3); lines = ['# header', 'chrB\t5\t9', '']
+    for _ in range(3000):
+        c = rr.choice(['chr1', 'chrB', 'chrUn_x']); a0 = rr.randrange(0, 5000); lines.append(f'{c}\t{a0}\t{a0 + rr.randrange(0, 60)}' + rr.choice(['', '\tname\t0\t+']))
+    with _t.NamedTemporaryFile('w', suffix='.bed', delete=False) as fh: fh.write('\n'.join(lines))
+    fast = merged_bed(fh.name); te = collections.defaultdict(list)
+    for l in open(fh.name):
+        f = l.split('\t', 3)
+        if len(f) >= 3 and not f[0].startswith('#'): te[f[0]].append((int(f[1]), int(f[2])))
+    for c, v in te.items():
+        v.sort(); m = [list(v[0])]
+        for s0, e0 in v[1:]:
+            if s0 <= m[-1][1]: m[-1][1] = max(m[-1][1], e0)
+            else: m.append([s0, e0])
+        assert np.array_equal(fast[c], np.array(m)) and fast[c].dtype == np.array(m).dtype, c
+    assert set(fast) == set(te); os.unlink(fh.name)
     print('selftest ok')
 
 

@@ -12531,6 +12531,42 @@ pub mod arms {
         /// mode="HW", task="distance")["editDistance"]`. Two rolling DP rows over `t` columns
         /// (`dp[0][*]=0`, `dp[i][0]=i`, answer `= min_j dp[|q|][j]`).
         pub fn hw_distance(q: &[u8], t: &[u8]) -> usize {
+            // speed 2026-12-18: Myers' bit-parallel column update (the same distance) when q fits one word
+            if !q.is_empty() && q.len() <= 64 {
+                return hw_distance_myers(q, t);
+            }
+            hw_distance_dp(q, t)
+        }
+
+        /// Myers (1999) for |q| <= 64, free start and end in `t`: the minimum over columns of the last row, as below.
+        fn hw_distance_myers(q: &[u8], t: &[u8]) -> usize {
+            let m = q.len();
+            let mut peq = [0u64; 256];
+            for (i, &c) in q.iter().enumerate() {
+                peq[c as usize] |= 1u64 << i;
+            }
+            let (mut pv, mut mv, hb) = (if m == 64 { !0u64 } else { (1u64 << m) - 1 }, 0u64, 1u64 << (m - 1));
+            let (mut score, mut best) = (m, m);
+            for &c in t {
+                let eq = peq[c as usize];
+                let xv = eq | mv;
+                let xh = ((eq & pv).wrapping_add(pv) ^ pv) | eq;
+                let ph = mv | !(xh | pv);
+                let mh = pv & xh;
+                if ph & hb != 0 {
+                    score += 1;
+                } else if mh & hb != 0 {
+                    score -= 1;
+                }
+                let (ph, mh) = (ph << 1, mh << 1); // row 0 is 0 in every column: no carry in
+                pv = mh | !(xv | ph);
+                mv = ph & xv;
+                best = best.min(score);
+            }
+            best
+        }
+
+        pub fn hw_distance_dp(q: &[u8], t: &[u8]) -> usize {
             let lq = q.len();
             let lt = t.len();
             // dp row 0 = 0 across all t columns (a free start position in t).
@@ -12590,6 +12626,25 @@ pub mod arms {
                 assert_eq!(revcomp_keep_case(b""), Vec::<u8>::new());
                 // unmapped byte passes through unchanged (Python str.translate leaves it)
                 assert_eq!(revcomp_keep_case(b"AXT"), b"AXT".to_vec()); // T->A, X->X, A->T ; reversed = A X T
+            }
+
+            #[test]
+            fn hw_distance_myers_equals_dp() {
+                let mut x: u64 = 7;
+                let mut rnd = || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x };
+                for _ in 0..20000 {
+                    let alpha: &[u8] = if rnd() % 3 == 0 { b"ACGTNacgt" } else { b"ACGT" };
+                    let lq = 1 + (rnd() % 64) as usize;
+                    let lt = (rnd() % 120) as usize;
+                    let q: Vec<u8> = (0..lq).map(|_| alpha[(rnd() % alpha.len() as u64) as usize]).collect();
+                    let mut t: Vec<u8> = (0..lt).map(|_| alpha[(rnd() % alpha.len() as u64) as usize]).collect();
+                    if lt > lq && rnd() % 2 == 0 { // a near copy of q inside t
+                        let at = (rnd() % (lt - lq + 1) as u64) as usize;
+                        t[at..at + lq].copy_from_slice(&q);
+                        for _ in 0..rnd() % 4 { let k = (rnd() % lt as u64) as usize; t[k] = b'A' + (rnd() % 26) as u8; }
+                    }
+                    assert_eq!(hw_distance(&q, &t), hw_distance_dp(&q, &t), "{:?} {:?}", std::str::from_utf8(&q), std::str::from_utf8(&t));
+                }
             }
 
             #[test]

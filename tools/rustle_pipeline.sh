@@ -964,6 +964,7 @@ esac
 [[ "$MAX_WINDOW_RECORDS" =~ ^[0-9]+$ ]] || { echo "[rustle_pipeline] --max-window-records must be a whole number (got '$MAX_WINDOW_RECORDS')" >&2; exit 2; }
 if [ "$LOW_MEM" = 1 ]; then INDEX_GB=1; export RUSTLE_REGION_THREADS=1; [ "$MAX_WINDOW_RECORDS" -gt 0 ] || MAX_WINDOW_RECORDS=500000; fi
 MM_THREADS=$JOB_THREADS; [ "$LOW_MEM" = 1 ] && [ "$MM_THREADS" -gt 16 ] && MM_THREADS=16
+[ -z "${RP_MM_THREADS:-}" ] || MM_THREADS=$RP_MM_THREADS   # internal: set by `all` for families and multicopy_bg when they run side by side
 [[ "$INDEX_GB" =~ ^[1-9][0-9]*$ ]] || { echo "[rustle_pipeline] --index-gb must be a positive integer (got '$INDEX_GB')" >&2; exit 2; }
 # skip lists that `merged` and the --candidates assign do not apply: refused here, before assemble and families run (round-23 audit);
 # the stage functions refuse them again. Same `case "$STAGE"` form as the checks above.
@@ -1549,9 +1550,11 @@ stage_assemble() {
   # 2,588 -> 1,685 s, six products byte-identical, RSS 16 GB. The read budget is 20M records here (80M on a large node, round 58), not assign's 4M:
   # at 4M chr1/chr2/chr13 (5-6M records each) run alone and the sweep stays near serial.
   local fin_pid=""
-  # audit 2026-12-13: the binary's polish pool and per-region readers default to 4 whatever the job has; an eighth of the job's
-  # threads, at most that 4 (so nothing changes from 32 threads up), keeps a 2- or 8-thread job inside its allocation
-  local ASM_POLISH=$(( ${JOB_THREADS:-$THREADS} / 8 )); [ "$ASM_POLISH" -ge 1 ] || ASM_POLISH=1; [ "$ASM_POLISH" -le 4 ] || ASM_POLISH=4
+  # audit 2026-12-13: the binary's polish pool and per-region readers default to 4 whatever the job has; a share of the job's
+  # threads keeps a 2- or 8-thread job inside its allocation. Speed 2026-12-18: a quarter, at most 16 (was an eighth, at most 4):
+  # the pool is also every region's inner rayon pool, and the floor-1 run's chr1, alone at the end, held human assemble
+  # (77 -> 55 s, products identical at 16 and 64)
+  local ASM_POLISH=$(( ${JOB_THREADS:-$THREADS} / 4 )); [ "$ASM_POLISH" -ge 1 ] || ASM_POLISH=1; [ "$ASM_POLISH" -le 16 ] || ASM_POLISH=16
   # the side products of the previous assembly go too: a failed or switched-off step must not leave them beside the new GTF
   rm -f "$OUT.final.gtf" "$OUT.final.pid" "$OUT.final.rc" "$OUT.final.async" "$OUT.final.reported" "$OUT.final.base.gtf" "$OUT.final.raw.gtf" "$OUT.final.raw.gtf.tmp" "$OUT".final_run.* "$OUT.final.named.gtf" "$OUT.named.gtf" "$OUT.chainscore.gtf" "$OUT.earlyends.gtf" "$OUT.capstarts.gtf" \
         "$OUT.oneloci.gtf" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$OUT.oneread.promoted.gtf" "$OUT.ranked.gtf" "$OUT.guided.gtf" \
@@ -2171,6 +2174,13 @@ stage_multicopy() {
   # rerun that rewrote identical bytes made both be rebuilt (found by a real second run, 2026-11-25)
   if cmp -s "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.gtf"; then rm -f "$OUT.multicopy.gtf.tmp"; else mv -f "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.gtf"; fi
   say "multicopy: $(tail -1 "$OUT.multicopy.log") -> $OUT.multicopy.gtf"
+  # speed 2026-12-18: beside families (multicopy_bg), the tie table of stage copies is made here from the same three inputs;
+  # copies reads it when its signature (paths, sizes, times) still matches, and makes it otherwise. A failure costs nothing.
+  if [ "${RP_MC_TIES:-0}" = 1 ]; then
+    local tt=$OUT.molecules.tsv; [ -s "$tt" ] || tt=$BAM.as_table.tsv
+    [ ! -s "$tt" ] || rs_run bam_tables tie-table "$OUT.multicopy.gtf" "$BAM" "$tt" "$OUT.copies.ties.tsv.gz" --threads "$JOB_THREADS" >> "$OUT.multicopy.log" 2>&1 \
+      || rm -f "$OUT.copies.ties.tsv.gz" "$OUT.copies.ties.tsv.gz.placed.tsv"
+  fi
   # Counts that do not multiply over indistinguishable copies (row 1871; RUSTLE_MULTICOPY_EQ=0 skips it). A secondary puts one
   # molecule on every near-identical copy, so `reads` is the same molecules at each (three identical TSPY10 copies: 72, 72, 72).
   # `bam_tables eq-classes` on the mode's GTF (ties on minimap2's ms, exact band) -> $OUT.multicopy.eq.loci.tsv / .classes.tsv; the
@@ -2243,12 +2253,16 @@ famreps_run() {
 # the PAF does not depend on -t: every product identical. RUSTLE_FAMREPS_PARALLEL=0 or --low-mem = one after the other.
 # Not a lever (measured the same day): also making copies's third all-vs-all beside these two. Three at a third of the threads
 # take as long as the two saved (families 85 -> 183 s for ~100 s off copies): minimap2's CPU is the bound, not idle cores.
+famreps_can() { [ "${RUSTLE_FAMREPS:-1}" != 0 ] && [ "${RUSTLE_FAMREPS_PARALLEL:-1}" != 0 ] && [ "$LOW_MEM" != 1 ] && [ "$MM_THREADS" -ge 8 ]; }
+# famreps_start THREADS [MEMO]: MEMO = the first families run's DP call table (gate10), loaded by famreps' alignment, removed after it
 famreps_start() {
   RP_FAMREPS_BG=
-  [ "${RUSTLE_FAMREPS:-1}" != 0 ] && [ "${RUSTLE_FAMREPS_PARALLEL:-1}" != 0 ] && [ "$LOW_MEM" != 1 ] && [ "$MM_THREADS" -ge 8 ] || return 0
-  ( famreps_run "$OUT.famreps" "$1" ) > "$OUT.famreps.sub.log" 2>&1 &
+  famreps_can || return 0
+  ( if [ -n "${2:-}" ]; then export MM_DPM_LOAD=$2; trap 'rm -f "$MM_DPM_LOAD"' EXIT; fi; famreps_run "$OUT.famreps" "$1" ) > "$OUT.famreps.sub.log" 2>&1 &
   RP_FAMREPS_BG=$!
 }
+# speed 2026-12-18: the gate build's level (2.30-r1287-gate10 -> 10); nothing for another minimap2
+mm_gate_n() { local v; v=$("${RUSTLE_MINIMAP2:-minimap2-gate}" --version 2> /dev/null) || return 0; v=${v##*-gate}; [[ "$v" =~ ^[0-9]+$ ]] && echo "$v" || true; }
 stage_famreps() {
   # the table the first families run wrote: PREFIX.fam.base.copies.* once this stage has installed its own as PREFIX.fam.copies.*
   local A="$OUT.fam.copies"; [ -s "$OUT.fam.base.copies.tsv" ] && A="$OUT.fam.base.copies"
@@ -2608,16 +2622,22 @@ stage_families() {
   case "${RUSTLE_UNSPLICED_MEMBERS:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_UNSPLICED_MEMBERS must be 0 or 1 (got '$RUSTLE_UNSPLICED_MEMBERS')" >&2; exit 2 ;; esac
   # the family tables of the steps after MCL: a run that skips or fails one must not leave the earlier run's ids for famgtf / members
   rm -f "$OUT".fam.{unspliced,mingled,copies.mingled,links,linked}.tsv
-  famreps_start $((fth / 2)); [ -z "$RP_FAMREPS_BG" ] || fth=$((fth - fth / 2))
+  # speed 2026-12-18 (gate10): famreps aligns largely the windows this run aligns. With a gate build that keeps its DP calls
+  # (MM_DPM_SAVE / MM_DPM_LOAD) famreps starts after this run's alignment, with all of its threads and the calls loaded
+  # (human: its CPU about halves, same PAF; the three all-vs-alls end 102 -> 88 s on the captures). RUSTLE_FAMREPS_MEMO=0 = side by side, as before.
+  local dpm=() n; rm -f "$OUT".fam.dpm*
+  n=$(mm_gate_n); if [ "${RUSTLE_FAMREPS_MEMO:-1}" != 0 ] && famreps_can && [ "${n:-0}" -ge 10 ]; then dpm=(env "MM_DPM_SAVE=$OUT.fam.dpm"); RP_FAMREPS_BG=
+  else famreps_start $((fth / 2)); [ -z "$RP_FAMREPS_BG" ] || fth=$((fth - fth / 2)); fi
   # the unspliced members' own alignment needs the GTF and the genome only: it starts here, the join waits for the copy table
   local ump_pid=""; rm -rf "$OUT.fam.unspliced.d"
   if [ "${RUSTLE_UNSPLICED_MEMBERS:-1}" = 1 ] && [ -s "$FAM_GTF" ] && [ "$LOW_MEM" != 1 ]; then
     rs_run annot_utils unspliced-members "$FAM_GTF" "$FASTA" - "$OUT" "$THREADS" > "$OUT.fam.unspliced.prep.log" 2>&1 & ump_pid=$!
   fi
   say "families: $fth threads"
-  "$BIN/mcl_families" --from-gtf "$FAM_GTF" --fasta "$FASTA" --threads "$fth" \
+  ${dpm[@]+"${dpm[@]}"} "$BIN/mcl_families" --from-gtf "$FAM_GTF" --fasta "$FASTA" --threads "$fth" \
     --min-exonic-bp 1 "${edge[@]}" "${copies[@]}" "${FAM_EXTRA[@]}" "${FAM_REL[@]}" "${FAM_COV[@]}" "${rep[@]}" "${sd[@]}" --out "$OUT.fam" > "$OUT.families.log" 2>&1 \
-    || { local rc=$?; [ -z "$ump_pid" ] || kill_tree "$ump_pid"; [ -z "${RP_FAMREPS_BG:-}" ] || kill_tree "$RP_FAMREPS_BG"; echo "[rustle_pipeline] families: mcl_families failed (exit $rc, see $OUT.families.log)" >&2; exit "$rc"; }   # said here: under set -e the stage ended without a word, and inside `if ! ( ... )` it did not end at all
+    || { local rc=$?; rm -f "$OUT".fam.dpm*; [ -z "$ump_pid" ] || kill_tree "$ump_pid"; [ -z "${RP_FAMREPS_BG:-}" ] || kill_tree "$RP_FAMREPS_BG"; echo "[rustle_pipeline] families: mcl_families failed (exit $rc, see $OUT.families.log)" >&2; exit "$rc"; }   # said here: under set -e the stage ended without a word, and inside `if ! ( ... )` it did not end at all
+  [ ${#dpm[@]} = 0 ] || famreps_start "$fth" "$OUT.fam.dpm"   # no table (an alignment taken from the cache): famreps aligns as before
   # without minimap2-gate on PATH (or RUSTLE_MINIMAP2) every locus pair is aligned: same families, ~5x the wall (audit round 1)
   if grep -q 'has no --gate' "$OUT.families.log"; then
     say "families: WARNING no minimap2-gate on PATH: every pair was aligned (~5x slower); build it with tools/minimap2_gate/build.sh"
@@ -3645,7 +3665,7 @@ stage_all() {
   }
   # round 9 of the speed audit (2026-12-07): a stopped `all` (scancel, Ctrl-C, timeout) ends its background jobs and removes
   # their unfinished files, as a failed stage does; bash runs this once the stage in the foreground has ended
-  trap 'all_bg_stop; rm -f "${cache_stamp:-}" "$OUT".*.time.tmp "$OUT".fam.*.tmp "$OUT".famreps.fam.*.tmp "$OUT".multicopy.d/u.fam.*.tmp; rm -rf "$OUT.fam.unspliced.d"; exit 143' TERM INT HUP   # the stage's time record and a half-written alignment (stop test of 2026-12-07)
+  trap 'all_bg_stop; rm -f "${cache_stamp:-}" "$OUT".*.time.tmp "$OUT".fam.*.tmp "$OUT".famreps.fam.*.tmp "$OUT".multicopy.d/u.fam.*.tmp "$OUT".copies.ties.tsv.gz*.tmp "$OUT".fam.dpm*; rm -rf "$OUT.fam.unspliced.d"; exit 143' TERM INT HUP   # the stage's time record and a half-written alignment (stop test of 2026-12-07)
   all_guided() {
     guided_due=0
     all_layers_wait   # register 1934: the guided rule reads $OUT.final.gtf, so the layered assembly has to be whole first
@@ -3736,7 +3756,7 @@ stage_all() {
   # assemble is behind us and run beside families and copies, whose all-vs-all leaves cores idle (the shortcut noted above
   # all_earlyends). all_side_wait comes before every later call of them, which then find the files up to date. Not under --low-mem.
   # side_ran: the side job ran these steps; a step that failed there is not run a second time below (its warning is in the log)
-  local side_pid="" hap_pid="" mc_pid="" sdc_pid="" side_ran=0
+  local side_pid="" hap_pid="" mc_pid="" sdc_pid="" side_ran=0 mc_mm="" fam_mm=""
   all_side_start() {
     [ -z "$side_pid" ] && [ "$side_ran" = 0 ] && [ "$LOW_MEM" = 0 ] && [ -s "$OUT.gtf" ] || return 0
     # --guide runs here after the layered run (audit 2026-12-17: in the foreground, families waited for the whole layered tail)
@@ -3789,7 +3809,11 @@ stage_all() {
     # RUSTLE_MULTICOPY_EARLY=0 = in copies, as before. Not under --low-mem (a third all-vs-all beside the two of families).
     if [ "$st" = families ] && [ -z "$mc_pid" ] && [ "$LOW_MEM" = 0 ] && [ "${RUSTLE_MULTICOPY_EARLY:-1}" != 0 ] && [ "${RUSTLE_COPIES_EXTEND:-1}" = 1 ] \
        && [[ " ${plan[*]} " == *" copies:"* ]] && [ "${TO_STAGE:-}" != families ]; then
-      RP_ASM_MAIN=0 RP_ONELOCI=0 RUSTLE_MULTICOPY_EQ=${RUSTLE_MULTICOPY_EQ:-0} bash "$0" multicopy_bg "${args[@]}" 2> "$OUT.multicopy.bg.err" & mc_pid=$!
+      # speed 2026-12-18: three all-vs-alls side by side (families, famreps, multicopy) had 2 x MM_THREADS threads; 5/8 for
+      # families (split with famreps) and 1/2 for multicopy end together (human: end of the three 122 -> 111 s, products identical;
+      # 11/16 + 7/16, 12/16 + 7/16, 13/16 + 6/16 and 11/16 + 1/2 measured no better)
+      [ "${MM_THREADS:-0}" -lt 16 ] || { mc_mm=$((MM_THREADS / 2)); fam_mm=$((MM_THREADS * 5 / 8)); }
+      RP_MM_THREADS=$mc_mm RP_ASM_MAIN=0 RP_ONELOCI=0 RUSTLE_MULTICOPY_EQ=${RUSTLE_MULTICOPY_EQ:-0} bash "$0" multicopy_bg "${args[@]}" 2> "$OUT.multicopy.bg.err" & mc_pid=$!
     fi
     local mc_done=0 sdc_done=0
     if [ "$st" = copies ] && [ -z "$sdc_pid" ] && [ "$LOW_MEM" = 0 ] && [[ " ${plan[*]} " == *" sdcontext:"* ]] && [ "${TO_STAGE:-}" != copies ]; then
@@ -3810,10 +3834,10 @@ stage_all() {
     say "all: $st"
     local rc=0
     if [ -n "$gtime" ]; then
-      "$gtime" -f $'wall_s\t%e\npeak_rss_kb\t%M' -o "$OUT.$st.time.tmp" env "RP_MULTICOPY_DONE=$mc_done" "RP_SDCONTEXT_DONE=$sdc_done" "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?
+      "$gtime" -f $'wall_s\t%e\npeak_rss_kb\t%M' -o "$OUT.$st.time.tmp" env "RP_MULTICOPY_DONE=$mc_done" "RP_SDCONTEXT_DONE=$sdc_done" "RP_MM_THREADS=$([ "$st" = families ] && [ -n "$mc_pid" ] && echo "$fam_mm")" "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?
     else
       # compute nodes without GNU time (r1543 e2e, 2026-11-06): wall only, no peak RSS
-      local st0=$SECONDS; env "RP_MULTICOPY_DONE=$mc_done" "RP_SDCONTEXT_DONE=$sdc_done" "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?; printf 'wall_s\t%s\n' "$(( SECONDS - st0 ))" > "$OUT.$st.time.tmp"
+      local st0=$SECONDS; env "RP_MULTICOPY_DONE=$mc_done" "RP_SDCONTEXT_DONE=$sdc_done" "RP_MM_THREADS=$([ "$st" = families ] && [ -n "$mc_pid" ] && echo "$fam_mm")" "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?; printf 'wall_s\t%s\n' "$(( SECONDS - st0 ))" > "$OUT.$st.time.tmp"
     fi
     time_record "$st" "$rc"
     if [ "$rc" != 0 ]; then
@@ -3877,7 +3901,7 @@ case "$STAGE" in
       else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; relatives) stage_relatives;; sdcontext) stage_sdcontext;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
   assign) stage_assign;; copies) stage_copies;; copies_bench) stage_copies_bench;; members) stage_members;; proteins) stage_proteins;; bridge) stage_bridge;; famgtf) stage_famgtf;; pseudogenes) stage_pseudogenes;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background runs beside families / copies (speed 2026-12-18): their own names, so the dispatch tests can tell them apart
-  multicopy_bg) stage_multicopy;; sdcontext_bg) RP_SDCONTEXT_BG=1 stage_sdcontext;;
+  multicopy_bg) RP_MC_TIES=1 stage_multicopy;; sdcontext_bg) RP_SDCONTEXT_BG=1 stage_sdcontext;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;
   # --legacy-catalog: `assign` reads the legacy catalog, so `all` builds it; --candidates: `all` runs the (opt-in) candidates stage

@@ -1,5 +1,5 @@
 diff --git a/Makefile b/Makefile
-index d2d30e1..9f27b93 100644
+index d2d30e1..92f868d 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -3,7 +3,7 @@ CPPFLAGS=	-DHAVE_KALLOC
@@ -16,11 +16,11 @@ index d2d30e1..9f27b93 100644
  ifeq ($(arm_neon),) # if arm_neon is not defined
  ifeq ($(sse2only),) # if sse2only is not defined
 -	OBJS+=ksw2_extz2_sse41.o ksw2_extd2_sse41.o ksw2_exts2_sse41.o ksw2_extz2_sse2.o ksw2_extd2_sse2.o ksw2_exts2_sse2.o ksw2_dispatch.o
-+	OBJS+=ksw2_extz2_sse41.o ksw2_extd2_sse41.o ksw2_exts2_sse41.o ksw2_extz2_sse2.o ksw2_extd2_sse2.o ksw2_exts2_sse2.o ksw2_dispatch.o ksw2_extd2_avx2.o
++	OBJS+=ksw2_extz2_sse41.o ksw2_extd2_sse41.o ksw2_exts2_sse41.o ksw2_extz2_sse2.o ksw2_extd2_sse2.o ksw2_exts2_sse2.o ksw2_dispatch.o ksw2_extd2_avx2.o ksw2_extd2_avx512.o
  else                # if sse2only is defined
  	OBJS+=ksw2_extz2_sse.o ksw2_extd2_sse.o ksw2_exts2_sse.o
  endif
-@@ -79,6 +79,12 @@ ksw2_extd2_sse41.o:ksw2_extd2_sse.c ksw2.h kalloc.h
+@@ -79,6 +79,18 @@ ksw2_extd2_sse41.o:ksw2_extd2_sse.c ksw2.h kalloc.h
  ksw2_extd2_sse2.o:ksw2_extd2_sse.c ksw2.h kalloc.h
  		$(CC) -c $(CFLAGS) -msse2 -mno-sse4.1 $(CPPFLAGS) -DKSW_CPU_DISPATCH -DKSW_SSE2_ONLY $(INCLUDES) $< -o $@
  
@@ -30,15 +30,21 @@ index d2d30e1..9f27b93 100644
 +ksw2_avx2_test:ksw2_avx2_test.c ksw2_extd2_sse41.o ksw2_extd2_avx2.o kalloc.o
 +		$(CC) $(CFLAGS) $(CPPFLAGS) $(INCLUDES) $^ -o $@
 +
++ksw2_extd2_avx512.o:ksw2_extd2_avx512.c ksw2.h kalloc.h
++		$(CC) -c $(CFLAGS) -mavx2 -mavx512f -mavx512bw $(CPPFLAGS) $(INCLUDES) $< -o $@
++
++ksw2_avx512_test:ksw2_avx2_test.c ksw2_extd2_sse41.o ksw2_extd2_avx512.o kalloc.o
++		$(CC) $(CFLAGS) $(CPPFLAGS) -DKSW_TEST_AVX512 $(INCLUDES) $^ -o $@
++
  ksw2_exts2_sse41.o:ksw2_exts2_sse.c ksw2.h kalloc.h
  		$(CC) -c $(CFLAGS) -msse4.1 $(CPPFLAGS) -DKSW_CPU_DISPATCH $(INCLUDES) $< -o $@
  
-@@ -102,7 +108,7 @@ ksw2_exts2_neon.o:ksw2_exts2_sse.c ksw2.h kalloc.h
+@@ -102,7 +114,7 @@ ksw2_exts2_neon.o:ksw2_exts2_sse.c ksw2.h kalloc.h
  # other non-file targets
  
  clean:
 -		rm -fr gmon.out *.o a.out $(PROG) $(PROG_EXTRA) *~ *.a *.dSYM build dist mappy*.so mappy.c python/mappy.c mappy.egg*
-+		rm -fr gmon.out *.o a.out $(PROG) $(PROG_EXTRA) ksw2_avx2_test *~ *.a *.dSYM build dist mappy*.so mappy.c python/mappy.c mappy.egg*
++		rm -fr gmon.out *.o a.out $(PROG) $(PROG_EXTRA) ksw2_avx2_test ksw2_avx512_test *~ *.a *.dSYM build dist mappy*.so mappy.c python/mappy.c mappy.egg*
  
  depend:
  		(LC_ALL=C; export LC_ALL; makedepend -Y -- $(CFLAGS) $(CPPFLAGS) -- *.c)
@@ -300,16 +306,17 @@ index 963cd29..b124f5a 100644
  			mm_reg1_t s[2], s2[2], *r;
 diff --git a/dpmemo.c b/dpmemo.c
 new file mode 100644
-index 0000000..b665d15
+index 0000000..2f9878a
 --- /dev/null
 +++ b/dpmemo.c
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,286 @@
 +/* Rustle patch (DP memo), see dpmemo.h. A chained hash table under one mutex; the whole table is dropped when it exceeds
 + * its byte cap (overlapping loci are adjacent in the input, so reuse is local). Keys are compared in full. */
 +#include <stdlib.h>
 +#include <string.h>
 +#include <stdio.h>
 +#include <pthread.h>
++#include <unistd.h>
 +#include "dpmemo.h"
 +#include "kalloc.h"
 +
@@ -329,11 +336,14 @@ index 0000000..b665d15
 +
 +int mm_dpm_active(void) { return g_b != 0; }
 +
++static void kswm_load(const char *fn);
++
 +void mm_dpm_init(uint64_t cap_bytes)
 +{
 +	g_b = (ent_t**)calloc(NB, sizeof(ent_t*));
 +	g_cap = cap_bytes;
 +	g_verify = getenv("MM_DPM_VERIFY") != 0;
++	if (getenv("MM_DPM_LOAD")) kswm_load(getenv("MM_DPM_LOAD"));
 +}
 +
 +static inline uint64_t mix(uint64_t a, uint64_t w, uint64_t m, int r)
@@ -510,6 +520,64 @@ index 0000000..b665d15
 +	pthread_mutex_unlock(&g_klock);
 +}
 +
++/* gate10: the call level outlives the process. MM_DPM_LOAD=F reads a table MM_DPM_SAVE=F wrote (same minimap2 build,
++ * checked by the header): the all-vs-alls of one pipeline run align largely the same windows. A call's result depends
++ * only on its key (every DP setting + both sequences), so a loaded entry is what the DP would return. */
++static const char *kswm_magic(void) { return "KSWM1 " MM_VERSION "\n"; }
++
++static void kswm_load(const char *fn)
++{
++	FILE *fp = fopen(fn, "rb");
++	char hdr[64];
++	size_t lm = strlen(kswm_magic());
++	uint32_t kl, n = 0;
++	if (fp == 0) return;
++	if (fread(hdr, 1, lm, fp) != lm || memcmp(hdr, kswm_magic(), lm) != 0) {
++		if (mm_verbose >= 2) fprintf(stderr, "[W::dp-memo] %s: not a DP call table of this build; not loaded\n", fn);
++		fclose(fp);
++		return;
++	}
++	if (g_kb == 0) g_kb = (kent_t**)calloc(NB, sizeof(kent_t*));
++	while (fread(&kl, 4, 1, fp) == 1 && kl > 0 && kl < (1u<<20)) {
++		kent_t *e = (kent_t*)malloc(sizeof(kent_t));
++		e->key_len = kl, e->key = (uint32_t*)malloc(kl * 4);
++		if (fread(e->key, 4, kl, fp) != kl || fread(&e->ez, sizeof(ksw_extz_t), 1, fp) != 1 || e->ez.n_cigar < 0) { free(e->key); free(e); break; }
++		e->ez.m_cigar = e->ez.n_cigar;
++		e->ez.cigar = e->ez.n_cigar > 0? (uint32_t*)malloc(e->ez.n_cigar * 4) : 0;
++		if (e->ez.n_cigar > 0 && fread(e->ez.cigar, 4, e->ez.n_cigar, fp) != (size_t)e->ez.n_cigar) { free(e->ez.cigar); free(e->key); free(e); break; }
++		e->h = key_hash(e->key, kl);
++		e->next = g_kb[e->h & (NB - 1)];
++		g_kb[e->h & (NB - 1)] = e;
++		g_kbytes += sizeof(kent_t) + kl * 4 + e->ez.n_cigar * 4;
++		++n;
++	}
++	fclose(fp);
++	if (mm_verbose >= 3) fprintf(stderr, "[M::dp-memo] %u DP call(s) loaded from %s\n", n, fn);
++}
++
++static void kswm_save(const char *fn)
++{
++	char *tmp = (char*)malloc(strlen(fn) + 16);
++	FILE *fp;
++	uint32_t i, n = 0;
++	int ok;
++	if (g_kb == 0) { free(tmp); return; }
++	sprintf(tmp, "%s.tmp%d", fn, (int)getpid());
++	if ((fp = fopen(tmp, "wb")) == 0) { free(tmp); return; }
++	ok = fwrite(kswm_magic(), 1, strlen(kswm_magic()), fp) == strlen(kswm_magic());
++	for (i = 0; i < NB && ok; ++i) {
++		kent_t *e;
++		for (e = g_kb[i]; e && ok; e = e->next, ++n)
++			ok = fwrite(&e->key_len, 4, 1, fp) == 1 && fwrite(e->key, 4, e->key_len, fp) == e->key_len
++				&& fwrite(&e->ez, sizeof(ksw_extz_t), 1, fp) == 1
++				&& (e->ez.n_cigar <= 0 || fwrite(e->ez.cigar, 4, e->ez.n_cigar, fp) == (size_t)e->ez.n_cigar);
++	}
++	ok = (fclose(fp) == 0) && ok;
++	if (ok && rename(tmp, fn) == 0) { if (mm_verbose >= 3) fprintf(stderr, "[M::dp-memo] %u DP call(s) saved to %s\n", n, fn); }
++	else { unlink(tmp); if (mm_verbose >= 2) fprintf(stderr, "[W::dp-memo] could not save %s\n", fn); }
++	free(tmp);
++}
++
 +void mm_kswm_verified(int bad)
 +{
 +	if (bad) __sync_fetch_and_add(&g_kvbad, 1);
@@ -517,6 +585,7 @@ index 0000000..b665d15
 +
 +void mm_dpm_report(void)
 +{
++	if (g_b && getenv("MM_DPM_SAVE")) kswm_save(getenv("MM_DPM_SAVE"));
 +	if (g_b == 0 || mm_verbose < 3) return;
 +	fprintf(stderr, "[M::dp-memo] %lu chain alignment(s) reused, %lu computed, %lu flush(es)", (unsigned long)g_hits,
 +			(unsigned long)g_miss, (unsigned long)g_flush);
@@ -771,10 +840,97 @@ index 0000000..72182e6
 +#endif
 +#endif
 diff --git a/index.c b/index.c
-index 9685006..cf40701 100644
+index 9685006..ded4f5a 100644
 --- a/index.c
 +++ b/index.c
-@@ -291,12 +291,28 @@ static void mm_idx_post(mm_idx_t *mi, int n_threads)
+@@ -109,26 +109,54 @@ const uint64_t *mm_idx_get(const mm_idx_t *mi, uint64_t minier, int *n)
+ 	}
+ }
+ 
++/* gate9: the bucket passes below (mm_idx_stat, mm_idx_cal_max_occ) run on the threads mm_idx_gen was given; each
++ * bucket's figures are summed (or its keys placed at the bucket's offset) exactly as the serial loop does */
++static int idx_par_threads = 1;
++typedef struct { const mm_idx_t *mi; uint64_t *sum, *n1; size_t *off; uint32_t *a; } bucket_par_t;
++
++static void worker_bucket_stat(void *data, long i, int tid)
++{
++	bucket_par_t *d = (bucket_par_t*)data;
++	idxhash_t *h = (idxhash_t*)d->mi->B[i].h;
++	uint64_t sum = 0, n1 = 0;
++	khint_t k;
++	if (h)
++		for (k = 0; k < kh_end(h); ++k)
++			if (kh_exist(h, k)) {
++				sum += kh_key(h, k)&1? 1 : (uint32_t)kh_val(h, k);
++				if (kh_key(h, k)&1) ++n1;
++			}
++	d->sum[i] = sum, d->n1[i] = n1;
++}
++
++static void worker_bucket_occ(void *data, long i, int tid)
++{
++	bucket_par_t *d = (bucket_par_t*)data;
++	idxhash_t *h = (idxhash_t*)d->mi->B[i].h;
++	size_t n = d->off[i];
++	khint_t k;
++	if (h == 0) return;
++	for (k = 0; k < kh_end(h); ++k) {
++		if (!kh_exist(h, k)) continue;
++		d->a[n++] = kh_key(h, k)&1? 1 : (uint32_t)kh_val(h, k);
++	}
++}
++
+ void mm_idx_stat(const mm_idx_t *mi)
+ {
+ 	int64_t n = 0, n1 = 0;
+ 	uint32_t i;
+ 	uint64_t sum = 0, len = 0;
++	bucket_par_t d;
+ 	fprintf(stderr, "[M::%s] kmer size: %d; skip: %d; is_hpc: %d; #seq: %d\n", __func__, mi->k, mi->w, mi->flag&MM_I_HPC, mi->n_seq);
+ 	for (i = 0; i < mi->n_seq; ++i)
+ 		len += mi->seq[i].len;
+ 	for (i = 0; i < 1U<<mi->b; ++i)
+ 		if (mi->B[i].h) n += kh_size((idxhash_t*)mi->B[i].h);
+-	for (i = 0; i < 1U<<mi->b; ++i) {
+-		idxhash_t *h = (idxhash_t*)mi->B[i].h;
+-		khint_t k;
+-		if (h == 0) continue;
+-		for (k = 0; k < kh_end(h); ++k)
+-			if (kh_exist(h, k)) {
+-				sum += kh_key(h, k)&1? 1 : (uint32_t)kh_val(h, k);
+-				if (kh_key(h, k)&1) ++n1;
+-			}
+-	}
++	d.mi = mi, d.sum = (uint64_t*)calloc(1U<<mi->b, 8), d.n1 = (uint64_t*)calloc(1U<<mi->b, 8);
++	kt_for(idx_par_threads, worker_bucket_stat, &d, 1L<<mi->b);
++	for (i = 0; i < 1U<<mi->b; ++i) sum += d.sum[i], n1 += d.n1[i];
++	free(d.sum); free(d.n1);
+ 	fprintf(stderr, "[M::%s::%.3f*%.2f] distinct minimizers: %ld (%.2f%% are singletons); average occurrences: %.3lf; average spacing: %.3lf; total length: %ld\n",
+ 			__func__, realtime() - mm_realtime0, cputime() / (realtime() - mm_realtime0), (long)n, 100.0*n1/n, (double)sum / n, (double)len / sum, (long)len);
+ }
+@@ -206,14 +234,14 @@ int32_t mm_idx_cal_max_occ(const mm_idx_t *mi, float f)
+ 		if (mi->B[i].h) n += kh_size((idxhash_t*)mi->B[i].h);
+ 	if (n == 0) return INT32_MAX;
+ 	a = (uint32_t*)malloc(n * 4);
+-	for (i = n = 0; i < 1<<mi->b; ++i) {
+-		idxhash_t *h = (idxhash_t*)mi->B[i].h;
+-		if (h == 0) continue;
+-		for (k = 0; k < kh_end(h); ++k) {
+-			if (!kh_exist(h, k)) continue;
+-			a[n++] = kh_key(h, k)&1? 1 : (uint32_t)kh_val(h, k);
+-		}
++	{ // gate9: each bucket's keys at its offset, the serial loop's array
++		bucket_par_t d;
++		d.mi = mi, d.a = a, d.off = (size_t*)malloc(sizeof(size_t) << mi->b);
++		for (i = 0, n = 0; i < 1<<mi->b; ++i) d.off[i] = n, n += mi->B[i].h? kh_size((idxhash_t*)mi->B[i].h) : 0;
++		kt_for(idx_par_threads, worker_bucket_occ, &d, 1L<<mi->b);
++		free(d.off);
+ 	}
++	(void)k;
+ 	thres = ks_ksmall_uint32_t(n, a, (uint32_t)((1. - f) * n)) + 1;
+ 	free(a);
+ 	return thres;
+@@ -291,12 +319,28 @@ static void mm_idx_post(mm_idx_t *mi, int n_threads)
  #include "bseq.h"
  
  typedef struct {
@@ -804,7 +960,83 @@ index 9685006..cf40701 100644
  typedef struct {
      int n_seq;
  	mm_bseq1_t *seq;
-@@ -368,11 +384,27 @@ static void *worker_pipeline(void *shared, int step, void *in)
+@@ -312,6 +356,47 @@ static void mm_idx_add(mm_idx_t *mi, int n, const mm128_t *a)
+ 	}
+ }
+ 
++/* gate9: step 2 on the threads, by bucket range; each worker scans the batch in order and pushes its own buckets' minimizers,
++ * so every bucket receives what the serial loop gives it, in the same order */
++typedef struct { mm_idx_t *mi; int n, n_part; const mm128_t *a; } add_par_t;
++
++static void worker_add(void *data, long t, int tid)
++{
++	add_par_t *d = (add_par_t*)data;
++	int i, mask = (1<<d->mi->b) - 1, nb = 1<<d->mi->b;
++	int lo = (int)((int64_t)nb * t / d->n_part), hi = (int)((int64_t)nb * (t + 1) / d->n_part);
++	for (i = 0; i < d->n; ++i) {
++		int j = d->a[i].x>>8&mask;
++		if (j >= lo && j < hi) kv_push(mm128_t, 0, d->mi->B[j].a, d->a[i]);
++	}
++}
++
++/* gate9: step 0's 4-bit packing on the threads, by chunks of whole 32-bit words of S (8 bases), so no two workers touch
++ * one word; a word shared with the previous batch only gets this batch's bits, as in the serial loop */
++typedef struct { mm_idx_t *mi; const mm_bseq1_t *seq; int n_seq; uint32_t rid0; uint64_t start, end; } pack_par_t;
++#define PACK_CHUNK (1ULL<<20)
++
++static void worker_pack(void *data, long c, int tid)
++{
++	pack_par_t *d = (pack_par_t*)data;
++	uint64_t g0 = (d->start >> 3 << 3) + (uint64_t)c * PACK_CHUNK, g1 = g0 + PACK_CHUNK, o;
++	int lo = 0, hi = d->n_seq - 1;
++	if (g0 < d->start) g0 = d->start;
++	if (g1 > d->end) g1 = d->end;
++	if (g0 >= g1) return;
++	while (lo < hi) { // the last sequence starting at or before g0
++		int mid = (lo + hi + 1) >> 1;
++		if (d->mi->seq[d->rid0 + mid].offset <= g0) lo = mid; else hi = mid - 1;
++	}
++	for (o = g0; o < g1; ) {
++		const mm_idx_seq_t *q = &d->mi->seq[d->rid0 + lo];
++		uint64_t e = q->offset + q->len < g1? q->offset + q->len : g1;
++		const char *b = d->seq[lo].seq;
++		for (; o < e; ++o) mm_seq4_set(d->mi->S, o, seq_nt4_table[(uint8_t)b[o - q->offset]]);
++		++lo;
++	}
++}
++
+ static void *worker_pipeline(void *shared, int step, void *in)
+ {
+ 	int i;
+@@ -342,6 +427,9 @@ static void *worker_pipeline(void *shared, int step, void *in)
+ 				}
+ 			}
+ 			// populate p->mi->seq
++			uint64_t pack_start = p->sum_len;
++			uint32_t pack_rid0 = p->mi->n_seq;
++			int pack_par = p->n_threads > 1 && !(p->mi->flag & MM_I_NO_SEQ);
+ 			for (i = 0; i < s->n_seq; ++i) {
+ 				mm_idx_seq_t *seq = &p->mi->seq[p->mi->n_seq];
+ 				uint32_t j;
+@@ -353,7 +441,7 @@ static void *worker_pipeline(void *shared, int step, void *in)
+ 				seq->offset = p->sum_len;
+ 				seq->is_alt = 0;
+ 				// copy the sequence
+-				if (!(p->mi->flag & MM_I_NO_SEQ)) {
++				if (!pack_par && !(p->mi->flag & MM_I_NO_SEQ)) {
+ 					for (j = 0; j < seq->len; ++j) { // TODO: this is not the fastest way, but let's first see if speed matters here
+ 						uint64_t o = p->sum_len + j;
+ 						int c = seq_nt4_table[(uint8_t)s->seq[i].seq[j]];
+@@ -364,15 +452,36 @@ static void *worker_pipeline(void *shared, int step, void *in)
+ 				p->sum_len += seq->len;
+ 				s->seq[i].rid = p->mi->n_seq++;
+ 			}
++			if (pack_par && p->sum_len > pack_start) {
++				pack_par_t d;
++				d.mi = p->mi, d.seq = s->seq, d.n_seq = s->n_seq, d.rid0 = pack_rid0, d.start = pack_start, d.end = p->sum_len;
++				kt_for(p->n_threads, worker_pack, &d, (long)((p->sum_len - (pack_start >> 3 << 3) + PACK_CHUNK - 1) / PACK_CHUNK));
++			}
+ 			return s;
  		} else free(s);
      } else if (step == 1) { // step 1: compute sketch
          step_t *s = (step_t*)in;
@@ -835,21 +1067,36 @@ index 9685006..cf40701 100644
  				fprintf(stderr, "[WARNING] the length database sequence '%s' is 0\n", t->name);
  			free(t->seq); free(t->name);
  		}
-@@ -394,6 +426,7 @@ mm_idx_t *mm_idx_gen(mm_bseq_file_t *fp, int w, int k, int b, int flag, int mini
+@@ -380,7 +489,11 @@ static void *worker_pipeline(void *shared, int step, void *in)
+ 		return s;
+     } else if (step == 2) { // dispatch sketch to buckets
+         step_t *s = (step_t*)in;
+-		mm_idx_add(p->mi, s->a.n, s->a.a);
++		if (p->n_threads > 1) {
++			add_par_t d;
++			d.mi = p->mi, d.n = s->a.n, d.a = s->a.a, d.n_part = p->n_threads < 16? p->n_threads : 16;
++			kt_for(p->n_threads, worker_add, &d, d.n_part);
++		} else mm_idx_add(p->mi, s->a.n, s->a.a);
+ 		kfree(0, s->a.a); free(s);
+ 	}
+     return 0;
+@@ -394,6 +507,8 @@ mm_idx_t *mm_idx_gen(mm_bseq_file_t *fp, int w, int k, int b, int flag, int mini
  	pl.mini_batch_size = (uint64_t)mini_batch_size < batch_size? mini_batch_size : batch_size;
  	pl.batch_size = batch_size;
  	pl.fp = fp;
 +	pl.n_threads = n_threads;
++	idx_par_threads = n_threads > 1? n_threads : 1;
  	pl.mi = mm_idx_init(w, k, b, flag);
  
  	kt_pipeline(n_threads < 3? n_threads : 3, worker_pipeline, &pl, 3);
 diff --git a/ksw2_avx2_test.c b/ksw2_avx2_test.c
 new file mode 100644
-index 0000000..37b680e
+index 0000000..3159258
 --- /dev/null
 +++ b/ksw2_avx2_test.c
-@@ -0,0 +1,90 @@
-+/* Differential test: ksw_extd2_avx2() must return exactly what ksw_extd2_sse41() returns.
+@@ -0,0 +1,97 @@
++/* Differential test: ksw_extd2_avx2() (and ksw_extd2_avx512() when built with -DKSW_TEST_AVX512) must return exactly what
++ * ksw_extd2_sse41() returns.
 + * Random related sequence pairs (substitutions, indels, N, tandem copies), minimap2's scoring presets, bands from
 + * 0 to unbanded, every flag combination minimap2 uses. Usage: ksw2_avx2_test [n_cases] [seed] */
 +#include <stdio.h>
@@ -863,6 +1110,12 @@ index 0000000..37b680e
 +					 int8_t q, int8_t e, int8_t q2, int8_t e2, int w, int zdrop, int end_bonus, int flag, ksw_extz_t *ez);
 +void ksw_extd2_avx2(void *km, int qlen, const uint8_t *query, int tlen, const uint8_t *target, int8_t m, const int8_t *mat,
 +					int8_t q, int8_t e, int8_t q2, int8_t e2, int w, int zdrop, int end_bonus, int flag, ksw_extz_t *ez);
++
++#ifdef KSW_TEST_AVX512
++void ksw_extd2_avx512(void *km, int qlen, const uint8_t *query, int tlen, const uint8_t *target, int8_t m, const int8_t *mat,
++					  int8_t q, int8_t e, int8_t q2, int8_t e2, int w, int zdrop, int end_bonus, int flag, ksw_extz_t *ez);
++#define ksw_extd2_avx2 ksw_extd2_avx512
++#endif
 +
 +static uint64_t rng_s;
 +static uint32_t rnd(void) { rng_s ^= rng_s << 13; rng_s ^= rng_s >> 7; rng_s ^= rng_s << 17; return (uint32_t)rng_s; }
@@ -940,7 +1193,7 @@ index 0000000..37b680e
 +	return n_diff != 0;
 +}
 diff --git a/ksw2_dispatch.c b/ksw2_dispatch.c
-index 5f5c905..5c27a6d 100644
+index 5f5c905..e1d875f 100644
 --- a/ksw2_dispatch.c
 +++ b/ksw2_dispatch.c
 @@ -1,5 +1,6 @@
@@ -950,9 +1203,19 @@ index 5f5c905..5c27a6d 100644
  #include "ksw2.h"
  
  #define SIMD_SSE     0x1
-@@ -49,6 +50,16 @@ static int x86_simd(void)
+@@ -11,6 +12,7 @@
+ #define SIMD_AVX     0x40
+ #define SIMD_AVX2    0x80
+ #define SIMD_AVX512F 0x100
++#define SIMD_AVX512BW 0x200
+ 
+ #ifndef _MSC_VER
+ // adapted from https://github.com/01org/linux-sgx/blob/master/common/inc/internal/linux/cpuid_gnu.h
+@@ -48,7 +50,20 @@ static int x86_simd(void)
+ 		__cpuidex(cpuid, 7, 0);
  		if (cpuid[1]>>5 &1) flag |= SIMD_AVX2;
  		if (cpuid[1]>>16&1) flag |= SIMD_AVX512F;
++		if (cpuid[1]>>30&1) flag |= SIMD_AVX512BW;
  	}
 +	if (flag & SIMD_AVX2) { // the OS must save the YMM registers; MM_KSW_NO_AVX2 forces the SSE kernels
 +		int os_ymm = 0;
@@ -961,21 +1224,27 @@ index 5f5c905..5c27a6d 100644
 +			uint32_t xcr0_lo, xcr0_hi;
 +			__asm__ volatile ("xgetbv" : "=a" (xcr0_lo), "=d" (xcr0_hi) : "c" (0));
 +			os_ymm = (xcr0_lo & 6) == 6;
-+		}
-+		if (!os_ymm || getenv("MM_KSW_NO_AVX2")) flag &= ~SIMD_AVX2;
-+	}
++			if ((xcr0_lo & 0xe6) != 0xe6) flag &= ~(SIMD_AVX512F|SIMD_AVX512BW); // the OS must save the ZMM state too
++		} else flag &= ~(SIMD_AVX512F|SIMD_AVX512BW);
++		if (!os_ymm || getenv("MM_KSW_NO_AVX2")) flag &= ~(SIMD_AVX2|SIMD_AVX512F|SIMD_AVX512BW);
++	} else flag &= ~(SIMD_AVX512F|SIMD_AVX512BW);
++	if (getenv("MM_KSW_NO_AVX512")) flag &= ~(SIMD_AVX512F|SIMD_AVX512BW); // MM_KSW_NO_AVX512 forces the AVX2 kernel
  	return flag;
  }
  
-@@ -71,8 +82,12 @@ void ksw_extd2_sse(void *km, int qlen, const uint8_t *query, int tlen, const uin
+@@ -71,8 +86,16 @@ void ksw_extd2_sse(void *km, int qlen, const uint8_t *query, int tlen, const uin
  				   int8_t q, int8_t e, int8_t q2, int8_t e2, int w, int zdrop, int end_bonus, int flag, ksw_extz_t *ez);
  	extern void ksw_extd2_sse41(void *km, int qlen, const uint8_t *query, int tlen, const uint8_t *target, int8_t m, const int8_t *mat,
  				   int8_t q, int8_t e, int8_t q2, int8_t e2, int w, int zdrop, int end_bonus, int flag, ksw_extz_t *ez);
++	extern void ksw_extd2_avx512(void *km, int qlen, const uint8_t *query, int tlen, const uint8_t *target, int8_t m, const int8_t *mat,
++				   int8_t q, int8_t e, int8_t q2, int8_t e2, int w, int zdrop, int end_bonus, int flag, ksw_extz_t *ez);
 +	extern void ksw_extd2_avx2(void *km, int qlen, const uint8_t *query, int tlen, const uint8_t *target, int8_t m, const int8_t *mat,
 +				   int8_t q, int8_t e, int8_t q2, int8_t e2, int w, int zdrop, int end_bonus, int flag, ksw_extz_t *ez);
  	if (ksw_simd < 0) ksw_simd = x86_simd();
 -	if (ksw_simd & SIMD_SSE4_1)
-+	if (ksw_simd & SIMD_AVX2)
++	if ((ksw_simd & (SIMD_AVX512F|SIMD_AVX512BW)) == (SIMD_AVX512F|SIMD_AVX512BW))
++		ksw_extd2_avx512(km, qlen, query, tlen, target, m, mat, q, e, q2, e2, w, zdrop, end_bonus, flag, ez);
++	else if (ksw_simd & SIMD_AVX2)
 +		ksw_extd2_avx2(km, qlen, query, tlen, target, m, mat, q, e, q2, e2, w, zdrop, end_bonus, flag, ez);
 +	else if (ksw_simd & SIMD_SSE4_1)
  		ksw_extd2_sse41(km, qlen, query, tlen, target, m, mat, q, e, q2, e2, w, zdrop, end_bonus, flag, ez);
@@ -1445,8 +1714,625 @@ index 0000000..4140004
 +	}
 +}
 +#endif // __AVX2__
+diff --git a/ksw2_extd2_avx512.c b/ksw2_extd2_avx512.c
+new file mode 100644
+index 0000000..7194bca
+--- /dev/null
++++ b/ksw2_extd2_avx512.c
+@@ -0,0 +1,611 @@
++#include <string.h>
++#include <stdio.h>
++#include <assert.h>
++#include "ksw2.h"
++
++/* AVX-512BW build of ksw_extd2_sse41() (ksw2_extd2_sse.c) with identical results; generated from ksw2_extd2_avx2.c.
++ *
++ * Four adjacent 16-cell blocks share one 512-bit register (the one-byte carry crosses the 128-bit lanes through
++ * valignq + alignr); two or three blocks left at the end of a row run the AVX2 pair code, one block the SSE4.1 code,
++ * so every cell sees the same operations in the same order. Notes of the AVX2 build follow.
++ *
++ * AVX2 build of ksw_extd2_sse41() (ksw2_extd2_sse.c) with identical results.
++ *
++ * The DP still runs over the SSE kernel's 16-cell blocks: the same band, the same cells in the same order, the same
++ * per-lane operations. Two adjacent blocks share one 256-bit register; the one-byte shift that carries a value from
++ * block t-1 into block t crosses the 128-bit lane boundary through permute2x128 + alignr. A single block left over
++ * at the end of a row runs the SSE4.1 code unchanged. The exact-max scan runs 8 lanes and folds them back into the
++ * SSE kernel's 4 residue classes (larger value first, then the smaller position, which is the one the 4-lane scan
++ * meets first), so max_t and every Z-drop decision tie-break as before. */
++
++#if defined(__AVX512BW__) && defined(__AVX2__)
++#include <immintrin.h>
++
++/* [byte 31 of prev, X bytes 0..30]: X shifted up by one byte with prev's top byte carried in */
++#define ksw_shift1_256(prev, X) _mm256_alignr_epi8((X), _mm256_permute2x128_si256((prev), (X), 0x21), 15)
++/* [byte 63 of prev, X bytes 0..62]: valignq puts lane k-1 (lane 3 of prev for k = 0) under lane k, alignr takes its top byte */
++#define ksw_shift1_512(prev, X) _mm512_alignr_epi8((X), _mm512_alignr_epi64((X), (prev), 6), 15)
++
++void ksw_extd2_avx512(void *km, int qlen, const uint8_t *query, int tlen, const uint8_t *target, int8_t m, const int8_t *mat,
++					int8_t q, int8_t e, int8_t q2, int8_t e2, int w, int zdrop, int end_bonus, int flag, ksw_extz_t *ez)
++{
++#define __dp_code_block1 \
++	z = _mm_load_si128(&s[t]); \
++	xt1 = _mm_load_si128(&x[t]);                     /* xt1 <- x[r-1][t..t+15] */ \
++	tmp = _mm_srli_si128(xt1, 15);                   /* tmp <- x[r-1][t+15] */ \
++	xt1 = _mm_or_si128(_mm_slli_si128(xt1, 1), x1_); /* xt1 <- x[r-1][t-1..t+14] */ \
++	x1_ = tmp; \
++	vt1 = _mm_load_si128(&v[t]);                     /* vt1 <- v[r-1][t..t+15] */ \
++	tmp = _mm_srli_si128(vt1, 15);                   /* tmp <- v[r-1][t+15] */ \
++	vt1 = _mm_or_si128(_mm_slli_si128(vt1, 1), v1_); /* vt1 <- v[r-1][t-1..t+14] */ \
++	v1_ = tmp; \
++	a = _mm_add_epi8(xt1, vt1);                      /* a <- x[r-1][t-1..t+14] + v[r-1][t-1..t+14] */ \
++	ut = _mm_load_si128(&u[t]);                      /* ut <- u[t..t+15] */ \
++	b = _mm_add_epi8(_mm_load_si128(&y[t]), ut);     /* b <- y[r-1][t..t+15] + u[r-1][t..t+15] */ \
++	x2t1= _mm_load_si128(&x2[t]); \
++	tmp = _mm_srli_si128(x2t1, 15); \
++	x2t1= _mm_or_si128(_mm_slli_si128(x2t1, 1), x21_); \
++	x21_= tmp; \
++	a2= _mm_add_epi8(x2t1, vt1); \
++	b2= _mm_add_epi8(_mm_load_si128(&y2[t]), ut);
++
++#define __dp_code_block2 \
++	_mm_store_si128(&u[t], _mm_sub_epi8(z, vt1));    /* u[r][t..t+15] <- z - v[r-1][t-1..t+14] */ \
++	_mm_store_si128(&v[t], _mm_sub_epi8(z, ut));     /* v[r][t..t+15] <- z - u[r-1][t..t+15] */ \
++	tmp = _mm_sub_epi8(z, q_); \
++	a = _mm_sub_epi8(a, tmp); \
++	b = _mm_sub_epi8(b, tmp); \
++	tmp = _mm_sub_epi8(z, q2_); \
++	a2= _mm_sub_epi8(a2, tmp); \
++	b2= _mm_sub_epi8(b2, tmp);
++
++/* the same two blocks over the 16-cell blocks t .. t+3 */
++#define __dp_code_block1_512 \
++	z = _mm512_loadu_si512((void*)&s[t]); \
++	xt = _mm512_loadu_si512((void*)&x[t]); \
++	xt1 = ksw_shift1_512(px, xt), px = xt; \
++	vt = _mm512_loadu_si512((void*)&v[t]); \
++	vt1 = ksw_shift1_512(pv, vt), pv = vt; \
++	a = _mm512_add_epi8(xt1, vt1); \
++	ut = _mm512_loadu_si512((void*)&u[t]); \
++	b = _mm512_add_epi8(_mm512_loadu_si512((void*)&y[t]), ut); \
++	x2t = _mm512_loadu_si512((void*)&x2[t]); \
++	x2t1 = ksw_shift1_512(px2, x2t), px2 = x2t; \
++	a2 = _mm512_add_epi8(x2t1, vt1); \
++	b2 = _mm512_add_epi8(_mm512_loadu_si512((void*)&y2[t]), ut);
++
++#define __dp_code_block2_512 \
++	_mm512_storeu_si512((void*)&u[t], _mm512_sub_epi8(z, vt1)); \
++	_mm512_storeu_si512((void*)&v[t], _mm512_sub_epi8(z, ut)); \
++	tmp = _mm512_sub_epi8(z, Q5_); \
++	a = _mm512_sub_epi8(a, tmp); \
++	b = _mm512_sub_epi8(b, tmp); \
++	tmp = _mm512_sub_epi8(z, Q25_); \
++	a2 = _mm512_sub_epi8(a2, tmp); \
++	b2 = _mm512_sub_epi8(b2, tmp);
++
++/* the same two blocks over the 16-cell blocks t and t+1 */
++#define __dp_code_block1_256 \
++	z = _mm256_loadu_si256((__m256i*)&s[t]); \
++	xt = _mm256_loadu_si256((__m256i*)&x[t]); \
++	xt1 = ksw_shift1_256(px, xt), px = xt;           /* xt1 <- x[r-1][t-1..t+30] */ \
++	vt = _mm256_loadu_si256((__m256i*)&v[t]); \
++	vt1 = ksw_shift1_256(pv, vt), pv = vt;           /* vt1 <- v[r-1][t-1..t+30] */ \
++	a = _mm256_add_epi8(xt1, vt1); \
++	ut = _mm256_loadu_si256((__m256i*)&u[t]); \
++	b = _mm256_add_epi8(_mm256_loadu_si256((__m256i*)&y[t]), ut); \
++	x2t = _mm256_loadu_si256((__m256i*)&x2[t]); \
++	x2t1 = ksw_shift1_256(px2, x2t), px2 = x2t; \
++	a2 = _mm256_add_epi8(x2t1, vt1); \
++	b2 = _mm256_add_epi8(_mm256_loadu_si256((__m256i*)&y2[t]), ut);
++
++#define __dp_code_block2_256 \
++	_mm256_storeu_si256((__m256i*)&u[t], _mm256_sub_epi8(z, vt1)); \
++	_mm256_storeu_si256((__m256i*)&v[t], _mm256_sub_epi8(z, ut)); \
++	tmp = _mm256_sub_epi8(z, Q_); \
++	a = _mm256_sub_epi8(a, tmp); \
++	b = _mm256_sub_epi8(b, tmp); \
++	tmp = _mm256_sub_epi8(z, Q2_); \
++	a2 = _mm256_sub_epi8(a2, tmp); \
++	b2 = _mm256_sub_epi8(b2, tmp);
++
++	int r, t, qe = q + e, n_col_, *off = 0, *off_end = 0, tlen_, qlen_, last_st, last_en, wl, wr, max_sc, min_sc, long_thres, long_diff;
++	int with_cigar = !(flag&KSW_EZ_SCORE_ONLY), approx_max = !!(flag&KSW_EZ_APPROX_MAX);
++	int32_t *H = 0, H0 = 0, last_H0_t = 0;
++	uint8_t *qr, *sf, *mem, *mem2 = 0;
++	__m128i q_, q2_, qe_, qe2_, zero_, sc_mch_, sc_mis_, m1_, sc_N_;
++	__m256i Q_, Q2_, QE_, QE2_, ZERO_, SC_MCH_, SC_MIS_, M1_, SC_N_;
++	__m512i Q5_, Q25_, QE5_, QE25_, ZERO5_, SC_MCH5_, SC_MIS5_, M15_, SC_N5_, C1_, C2_, C3_, C4_, C8_, C10_, C20_, C40_;
++	__m128i *u, *v, *x, *y, *x2, *y2, *s, *p = 0;
++
++	ksw_reset_extz(ez);
++	if (m <= 1 || qlen <= 0 || tlen <= 0) return;
++
++	if (q2 + e2 < q + e) t = q, q = q2, q2 = t, t = e, e = e2, e2 = t; // make sure q+e no larger than q2+e2
++
++	zero_   = _mm_set1_epi8(0);
++	q_      = _mm_set1_epi8(q);
++	q2_     = _mm_set1_epi8(q2);
++	qe_     = _mm_set1_epi8(q + e);
++	qe2_    = _mm_set1_epi8(q2 + e2);
++	sc_mch_ = _mm_set1_epi8(mat[0]);
++	sc_mis_ = _mm_set1_epi8(mat[1]);
++	sc_N_   = mat[m*m-1] == 0? _mm_set1_epi8(-e2) : _mm_set1_epi8(mat[m*m-1]);
++	m1_     = _mm_set1_epi8(m - 1); // wildcard
++	ZERO_   = _mm256_broadcastsi128_si256(zero_);
++	Q_      = _mm256_broadcastsi128_si256(q_);
++	Q2_     = _mm256_broadcastsi128_si256(q2_);
++	QE_     = _mm256_broadcastsi128_si256(qe_);
++	QE2_    = _mm256_broadcastsi128_si256(qe2_);
++	SC_MCH_ = _mm256_broadcastsi128_si256(sc_mch_);
++	SC_MIS_ = _mm256_broadcastsi128_si256(sc_mis_);
++	SC_N_   = _mm256_broadcastsi128_si256(sc_N_);
++	M1_     = _mm256_broadcastsi128_si256(m1_);
++	Q5_ = _mm512_broadcast_i32x4(q_), Q25_ = _mm512_broadcast_i32x4(q2_), QE5_ = _mm512_broadcast_i32x4(qe_);
++	QE25_ = _mm512_broadcast_i32x4(qe2_), ZERO5_ = _mm512_setzero_si512(), SC_MCH5_ = _mm512_broadcast_i32x4(sc_mch_);
++	SC_MIS5_ = _mm512_broadcast_i32x4(sc_mis_), M15_ = _mm512_broadcast_i32x4(m1_), SC_N5_ = _mm512_broadcast_i32x4(sc_N_);
++	C1_ = _mm512_set1_epi8(1), C2_ = _mm512_set1_epi8(2), C3_ = _mm512_set1_epi8(3), C4_ = _mm512_set1_epi8(4);
++	C8_ = _mm512_set1_epi8(0x08), C10_ = _mm512_set1_epi8(0x10), C20_ = _mm512_set1_epi8(0x20), C40_ = _mm512_set1_epi8(0x40);
++
++	if (w < 0) w = tlen > qlen? tlen : qlen;
++	wl = wr = w;
++	tlen_ = (tlen + 15) / 16;
++	n_col_ = qlen < tlen? qlen : tlen;
++	n_col_ = ((n_col_ < w + 1? n_col_ : w + 1) + 15) / 16 + 1;
++	qlen_ = (qlen + 15) / 16;
++	for (t = 1, max_sc = mat[0], min_sc = mat[1]; t < m * m; ++t) {
++		max_sc = max_sc > mat[t]? max_sc : mat[t];
++		min_sc = min_sc < mat[t]? min_sc : mat[t];
++	}
++	if (-min_sc > 2 * (q + e)) return; // otherwise, we won't see any mismatches
++
++	long_thres = e != e2? (q2 - q) / (e - e2) - 1 : 0;
++	if (q2 + e2 + long_thres * e2 > q + e + long_thres * e)
++		++long_thres;
++	long_diff = long_thres * (e - e2) - (q2 - q) - e2;
++
++	// the SSE kernel's layout, byte for byte relative to u; one more block so that u can start 32-byte aligned
++	mem = (uint8_t*)kcalloc(km, tlen_ * 8 + qlen_ + 2, 16);
++	u = (__m128i*)(((size_t)mem + 31) >> 5 << 5); // 32-byte aligned
++	v = u + tlen_, x = v + tlen_, y = x + tlen_, x2 = y + tlen_, y2 = x2 + tlen_;
++	s = y2 + tlen_, sf = (uint8_t*)(s + tlen_), qr = sf + tlen_ * 16;
++	memset(u,  -q  - e,  tlen_ * 16);
++	memset(v,  -q  - e,  tlen_ * 16);
++	memset(x,  -q  - e,  tlen_ * 16);
++	memset(y,  -q  - e,  tlen_ * 16);
++	memset(x2, -q2 - e2, tlen_ * 16);
++	memset(y2, -q2 - e2, tlen_ * 16);
++	if (!approx_max) {
++		H = (int32_t*)kmalloc(km, tlen_ * 16 * 4);
++		for (t = 0; t < tlen_ * 16; ++t) H[t] = KSW_NEG_INF;
++	}
++	if (with_cigar) {
++		mem2 = (uint8_t*)kmalloc(km, ((size_t)(qlen + tlen - 1) * n_col_ + 1) * 16);
++		p = (__m128i*)(((size_t)mem2 + 15) >> 4 << 4);
++		off = (int*)kmalloc(km, (qlen + tlen - 1) * sizeof(int) * 2);
++		off_end = off + qlen + tlen - 1;
++	}
++
++	for (t = 0; t < qlen; ++t) qr[t] = query[qlen - 1 - t];
++	memcpy(sf, target, tlen);
++
++	for (r = 0, last_st = last_en = -1; r < qlen + tlen - 1; ++r) {
++		int st = 0, en = tlen - 1, st0, en0, st_, en_;
++		int8_t x1, x21, v1;
++		uint8_t *qrr = qr + (qlen - 1 - r);
++		int8_t *u8 = (int8_t*)u, *v8 = (int8_t*)v, *x8 = (int8_t*)x, *x28 = (int8_t*)x2;
++		__m128i x1_, x21_, v1_;
++		// find the boundaries
++		if (st < r - qlen + 1) st = r - qlen + 1;
++		if (en > r) en = r;
++		if (st < (r-wr+1)>>1) st = (r-wr+1)>>1; // take the ceil
++		if (en > (r+wl)>>1) en = (r+wl)>>1; // take the floor
++		if (st > en) {
++			ez->zdropped = 1;
++			break;
++		}
++		st0 = st, en0 = en;
++		st = st / 16 * 16, en = (en + 16) / 16 * 16 - 1;
++		// set boundary conditions
++		if (st > 0) {
++			if (st - 1 >= last_st && st - 1 <= last_en) {
++				x1 = x8[st - 1], x21 = x28[st - 1], v1 = v8[st - 1]; // (r-1,s-1) calculated in the last round
++			} else {
++				x1 = -q - e, x21 = -q2 - e2;
++				v1 = -q - e;
++			}
++		} else {
++			x1 = -q - e, x21 = -q2 - e2;
++			v1 = r == 0? -q - e : r < long_thres? -e : r == long_thres? long_diff : -e2;
++		}
++		if (en >= r) {
++			((int8_t*)y)[r] = -q - e, ((int8_t*)y2)[r] = -q2 - e2;
++			u8[r] = r == 0? -q - e : r < long_thres? -e : r == long_thres? long_diff : -e2;
++		}
++		// loop fission: set scores first
++		if (!(flag & KSW_EZ_GENERIC_SC)) {
++			for (t = st0; t + 48 <= en0; t += 64) { // the SSE kernel's chunks t .. t+48
++				__m512i sq = _mm512_loadu_si512((void*)&sf[t]), sr = _mm512_loadu_si512((void*)&qrr[t]), tmp;
++				__mmask64 n = _mm512_cmpeq_epi8_mask(sq, M15_) | _mm512_cmpeq_epi8_mask(sr, M15_);
++				tmp = _mm512_mask_mov_epi8(SC_MIS5_, _mm512_cmpeq_epi8_mask(sq, sr), SC_MCH5_);
++				tmp = _mm512_mask_mov_epi8(tmp, n, SC_N5_);
++				_mm512_storeu_si512((void*)((int8_t*)s + t), tmp);
++			}
++			for (; t + 16 <= en0; t += 32) { // the SSE kernel's chunks t and t+16
++				__m256i sq, st, tmp, mask;
++				sq = _mm256_loadu_si256((__m256i*)&sf[t]);
++				st = _mm256_loadu_si256((__m256i*)&qrr[t]);
++				mask = _mm256_or_si256(_mm256_cmpeq_epi8(sq, M1_), _mm256_cmpeq_epi8(st, M1_));
++				tmp = _mm256_cmpeq_epi8(sq, st);
++				tmp = _mm256_blendv_epi8(SC_MIS_, SC_MCH_, tmp);
++				tmp = _mm256_blendv_epi8(tmp,     SC_N_,   mask);
++				_mm256_storeu_si256((__m256i*)((int8_t*)s + t), tmp);
++			}
++			for (; t <= en0; t += 16) {
++				__m128i sq, st, tmp, mask;
++				sq = _mm_loadu_si128((__m128i*)&sf[t]);
++				st = _mm_loadu_si128((__m128i*)&qrr[t]);
++				mask = _mm_or_si128(_mm_cmpeq_epi8(sq, m1_), _mm_cmpeq_epi8(st, m1_));
++				tmp = _mm_cmpeq_epi8(sq, st);
++				tmp = _mm_blendv_epi8(sc_mis_, sc_mch_, tmp);
++				tmp = _mm_blendv_epi8(tmp,     sc_N_,   mask);
++				_mm_storeu_si128((__m128i*)((int8_t*)s + t), tmp);
++			}
++		} else {
++			for (t = st0; t <= en0; ++t)
++				((uint8_t*)s)[t] = mat[sf[t] * m + qrr[t]];
++		}
++		// core loop
++		x1_  = _mm_cvtsi32_si128((uint8_t)x1);
++		x21_ = _mm_cvtsi32_si128((uint8_t)x21);
++		v1_  = _mm_cvtsi32_si128((uint8_t)v1);
++		st_ = st / 16, en_ = en / 16;
++		assert(en_ - st_ + 1 <= n_col_);
++		t = st_;
++		if (t + 3 <= en_) { // quads of blocks; the carried byte sits in byte 63 of px/pv/px2
++			__m512i px, pv, px2;
++			px  = _mm512_inserti32x4(_mm512_setzero_si512(), _mm_slli_si128(x1_,  15), 3);
++			pv  = _mm512_inserti32x4(_mm512_setzero_si512(), _mm_slli_si128(v1_,  15), 3);
++			px2 = _mm512_inserti32x4(_mm512_setzero_si512(), _mm_slli_si128(x21_, 15), 3);
++			if (!with_cigar) { // score only
++				for (; t + 3 <= en_; t += 4) {
++					__m512i z, a, b, a2, b2, xt, xt1, x2t, x2t1, vt, vt1, ut, tmp;
++					__dp_code_block1_512;
++					z = _mm512_max_epi8(z, a);
++					z = _mm512_max_epi8(z, b);
++					z = _mm512_max_epi8(z, a2);
++					z = _mm512_max_epi8(z, b2);
++					z = _mm512_min_epi8(z, SC_MCH5_);
++					__dp_code_block2_512;
++					_mm512_storeu_si512((void*)&x[t],  _mm512_sub_epi8(_mm512_max_epi8(a,  ZERO5_), QE5_));
++					_mm512_storeu_si512((void*)&y[t],  _mm512_sub_epi8(_mm512_max_epi8(b,  ZERO5_), QE5_));
++					_mm512_storeu_si512((void*)&x2[t], _mm512_sub_epi8(_mm512_max_epi8(a2, ZERO5_), QE25_));
++					_mm512_storeu_si512((void*)&y2[t], _mm512_sub_epi8(_mm512_max_epi8(b2, ZERO5_), QE25_));
++				}
++			} else if (!(flag&KSW_EZ_RIGHT)) { // gap left-alignment: blendv(d, c, m) = mask_mov(d, m, c)
++				__m128i *pr = p + (size_t)r * n_col_ - st_;
++				for (; t + 3 <= en_; t += 4) {
++					__m512i d, z, a, b, a2, b2, xt, xt1, x2t, x2t1, vt, vt1, ut, tmp;
++					__mmask64 k;
++					__dp_code_block1_512;
++					d = _mm512_maskz_mov_epi8(_mm512_cmpgt_epi8_mask(a, z), C1_);   // d = a  > z? 1 : 0
++					z = _mm512_max_epi8(z, a);
++					d = _mm512_mask_mov_epi8(d, _mm512_cmpgt_epi8_mask(b,  z), C2_); // d = b  > z? 2 : d
++					z = _mm512_max_epi8(z, b);
++					d = _mm512_mask_mov_epi8(d, _mm512_cmpgt_epi8_mask(a2, z), C3_); // d = a2 > z? 3 : d
++					z = _mm512_max_epi8(z, a2);
++					d = _mm512_mask_mov_epi8(d, _mm512_cmpgt_epi8_mask(b2, z), C4_); // d = b2 > z? 4 : d
++					z = _mm512_max_epi8(z, b2);
++					z = _mm512_min_epi8(z, SC_MCH5_);
++					__dp_code_block2_512;
++					k = _mm512_cmpgt_epi8_mask(a, ZERO5_);
++					_mm512_storeu_si512((void*)&x[t],  _mm512_sub_epi8(_mm512_maskz_mov_epi8(k, a),  QE5_));
++					d = _mm512_or_si512(d, _mm512_maskz_mov_epi8(k, C8_));
++					k = _mm512_cmpgt_epi8_mask(b, ZERO5_);
++					_mm512_storeu_si512((void*)&y[t],  _mm512_sub_epi8(_mm512_maskz_mov_epi8(k, b),  QE5_));
++					d = _mm512_or_si512(d, _mm512_maskz_mov_epi8(k, C10_));
++					k = _mm512_cmpgt_epi8_mask(a2, ZERO5_);
++					_mm512_storeu_si512((void*)&x2[t], _mm512_sub_epi8(_mm512_maskz_mov_epi8(k, a2), QE25_));
++					d = _mm512_or_si512(d, _mm512_maskz_mov_epi8(k, C20_));
++					k = _mm512_cmpgt_epi8_mask(b2, ZERO5_);
++					_mm512_storeu_si512((void*)&y2[t], _mm512_sub_epi8(_mm512_maskz_mov_epi8(k, b2), QE25_));
++					d = _mm512_or_si512(d, _mm512_maskz_mov_epi8(k, C40_));
++					_mm512_storeu_si512((void*)&pr[t], d);
++				}
++			} else { // gap right-alignment: !(z > a) = a >= z, andnot(0 > a, .) = maskz(a >= 0, .)
++				__m128i *pr = p + (size_t)r * n_col_ - st_;
++				for (; t + 3 <= en_; t += 4) {
++					__m512i d, z, a, b, a2, b2, xt, xt1, x2t, x2t1, vt, vt1, ut, tmp;
++					__mmask64 k;
++					__dp_code_block1_512;
++					d = _mm512_maskz_mov_epi8(_mm512_cmpge_epi8_mask(a, z), C1_);   // d = z > a?  0 : 1
++					z = _mm512_max_epi8(z, a);
++					d = _mm512_mask_mov_epi8(d, _mm512_cmpge_epi8_mask(b,  z), C2_); // d = z > b?  d : 2
++					z = _mm512_max_epi8(z, b);
++					d = _mm512_mask_mov_epi8(d, _mm512_cmpge_epi8_mask(a2, z), C3_); // d = z > a2? d : 3
++					z = _mm512_max_epi8(z, a2);
++					d = _mm512_mask_mov_epi8(d, _mm512_cmpge_epi8_mask(b2, z), C4_); // d = z > b2? d : 4
++					z = _mm512_max_epi8(z, b2);
++					z = _mm512_min_epi8(z, SC_MCH5_);
++					__dp_code_block2_512;
++					k = _mm512_cmpge_epi8_mask(a, ZERO5_);
++					_mm512_storeu_si512((void*)&x[t],  _mm512_sub_epi8(_mm512_maskz_mov_epi8(k, a),  QE5_));
++					d = _mm512_or_si512(d, _mm512_maskz_mov_epi8(k, C8_));
++					k = _mm512_cmpge_epi8_mask(b, ZERO5_);
++					_mm512_storeu_si512((void*)&y[t],  _mm512_sub_epi8(_mm512_maskz_mov_epi8(k, b),  QE5_));
++					d = _mm512_or_si512(d, _mm512_maskz_mov_epi8(k, C10_));
++					k = _mm512_cmpge_epi8_mask(a2, ZERO5_);
++					_mm512_storeu_si512((void*)&x2[t], _mm512_sub_epi8(_mm512_maskz_mov_epi8(k, a2), QE25_));
++					d = _mm512_or_si512(d, _mm512_maskz_mov_epi8(k, C20_));
++					k = _mm512_cmpge_epi8_mask(b2, ZERO5_);
++					_mm512_storeu_si512((void*)&y2[t], _mm512_sub_epi8(_mm512_maskz_mov_epi8(k, b2), QE25_));
++					d = _mm512_or_si512(d, _mm512_maskz_mov_epi8(k, C40_));
++					_mm512_storeu_si512((void*)&pr[t], d);
++				}
++			}
++			// hand the carried bytes to the pair / single-block code
++			x1_  = _mm_srli_si128(_mm512_extracti32x4_epi32(px,  3), 15);
++			v1_  = _mm_srli_si128(_mm512_extracti32x4_epi32(pv,  3), 15);
++			x21_ = _mm_srli_si128(_mm512_extracti32x4_epi32(px2, 3), 15);
++		}
++		if (t < en_) { // pairs of blocks; the carried byte sits in byte 31 of px/pv/px2
++			__m256i px, pv, px2;
++			px  = _mm256_inserti128_si256(_mm256_setzero_si256(), _mm_slli_si128(x1_,  15), 1);
++			pv  = _mm256_inserti128_si256(_mm256_setzero_si256(), _mm_slli_si128(v1_,  15), 1);
++			px2 = _mm256_inserti128_si256(_mm256_setzero_si256(), _mm_slli_si128(x21_, 15), 1);
++			if (!with_cigar) { // score only
++				for (; t < en_; t += 2) {
++					__m256i z, a, b, a2, b2, xt, xt1, x2t, x2t1, vt, vt1, ut, tmp;
++					__dp_code_block1_256;
++					z = _mm256_max_epi8(z, a);
++					z = _mm256_max_epi8(z, b);
++					z = _mm256_max_epi8(z, a2);
++					z = _mm256_max_epi8(z, b2);
++					z = _mm256_min_epi8(z, SC_MCH_);
++					__dp_code_block2_256;
++					_mm256_storeu_si256((__m256i*)&x[t],  _mm256_sub_epi8(_mm256_max_epi8(a,  ZERO_), QE_));
++					_mm256_storeu_si256((__m256i*)&y[t],  _mm256_sub_epi8(_mm256_max_epi8(b,  ZERO_), QE_));
++					_mm256_storeu_si256((__m256i*)&x2[t], _mm256_sub_epi8(_mm256_max_epi8(a2, ZERO_), QE2_));
++					_mm256_storeu_si256((__m256i*)&y2[t], _mm256_sub_epi8(_mm256_max_epi8(b2, ZERO_), QE2_));
++				}
++			} else if (!(flag&KSW_EZ_RIGHT)) { // gap left-alignment
++				__m128i *pr = p + (size_t)r * n_col_ - st_;
++				for (; t < en_; t += 2) {
++					__m256i d, z, a, b, a2, b2, xt, xt1, x2t, x2t1, vt, vt1, ut, tmp;
++					__dp_code_block1_256;
++					d = _mm256_and_si256(_mm256_cmpgt_epi8(a, z), _mm256_set1_epi8(1));       // d = a  > z? 1 : 0
++					z = _mm256_max_epi8(z, a);
++					d = _mm256_blendv_epi8(d, _mm256_set1_epi8(2), _mm256_cmpgt_epi8(b,  z)); // d = b  > z? 2 : d
++					z = _mm256_max_epi8(z, b);
++					d = _mm256_blendv_epi8(d, _mm256_set1_epi8(3), _mm256_cmpgt_epi8(a2, z)); // d = a2 > z? 3 : d
++					z = _mm256_max_epi8(z, a2);
++					d = _mm256_blendv_epi8(d, _mm256_set1_epi8(4), _mm256_cmpgt_epi8(b2, z)); // d = b2 > z? 4 : d
++					z = _mm256_max_epi8(z, b2);
++					z = _mm256_min_epi8(z, SC_MCH_);
++					__dp_code_block2_256;
++					tmp = _mm256_cmpgt_epi8(a, ZERO_);
++					_mm256_storeu_si256((__m256i*)&x[t],  _mm256_sub_epi8(_mm256_and_si256(tmp, a),  QE_));
++					d = _mm256_or_si256(d, _mm256_and_si256(tmp, _mm256_set1_epi8(0x08)));
++					tmp = _mm256_cmpgt_epi8(b, ZERO_);
++					_mm256_storeu_si256((__m256i*)&y[t],  _mm256_sub_epi8(_mm256_and_si256(tmp, b),  QE_));
++					d = _mm256_or_si256(d, _mm256_and_si256(tmp, _mm256_set1_epi8(0x10)));
++					tmp = _mm256_cmpgt_epi8(a2, ZERO_);
++					_mm256_storeu_si256((__m256i*)&x2[t], _mm256_sub_epi8(_mm256_and_si256(tmp, a2), QE2_));
++					d = _mm256_or_si256(d, _mm256_and_si256(tmp, _mm256_set1_epi8(0x20)));
++					tmp = _mm256_cmpgt_epi8(b2, ZERO_);
++					_mm256_storeu_si256((__m256i*)&y2[t], _mm256_sub_epi8(_mm256_and_si256(tmp, b2), QE2_));
++					d = _mm256_or_si256(d, _mm256_and_si256(tmp, _mm256_set1_epi8(0x40)));
++					_mm256_storeu_si256((__m256i*)&pr[t], d);
++				}
++			} else { // gap right-alignment
++				__m128i *pr = p + (size_t)r * n_col_ - st_;
++				for (; t < en_; t += 2) {
++					__m256i d, z, a, b, a2, b2, xt, xt1, x2t, x2t1, vt, vt1, ut, tmp;
++					__dp_code_block1_256;
++					d = _mm256_andnot_si256(_mm256_cmpgt_epi8(z, a), _mm256_set1_epi8(1));    // d = z > a?  0 : 1
++					z = _mm256_max_epi8(z, a);
++					d = _mm256_blendv_epi8(_mm256_set1_epi8(2), d, _mm256_cmpgt_epi8(z, b));  // d = z > b?  d : 2
++					z = _mm256_max_epi8(z, b);
++					d = _mm256_blendv_epi8(_mm256_set1_epi8(3), d, _mm256_cmpgt_epi8(z, a2)); // d = z > a2? d : 3
++					z = _mm256_max_epi8(z, a2);
++					d = _mm256_blendv_epi8(_mm256_set1_epi8(4), d, _mm256_cmpgt_epi8(z, b2)); // d = z > b2? d : 4
++					z = _mm256_max_epi8(z, b2);
++					z = _mm256_min_epi8(z, SC_MCH_);
++					__dp_code_block2_256;
++					tmp = _mm256_cmpgt_epi8(ZERO_, a);
++					_mm256_storeu_si256((__m256i*)&x[t],  _mm256_sub_epi8(_mm256_andnot_si256(tmp, a),  QE_));
++					d = _mm256_or_si256(d, _mm256_andnot_si256(tmp, _mm256_set1_epi8(0x08)));
++					tmp = _mm256_cmpgt_epi8(ZERO_, b);
++					_mm256_storeu_si256((__m256i*)&y[t],  _mm256_sub_epi8(_mm256_andnot_si256(tmp, b),  QE_));
++					d = _mm256_or_si256(d, _mm256_andnot_si256(tmp, _mm256_set1_epi8(0x10)));
++					tmp = _mm256_cmpgt_epi8(ZERO_, a2);
++					_mm256_storeu_si256((__m256i*)&x2[t], _mm256_sub_epi8(_mm256_andnot_si256(tmp, a2), QE2_));
++					d = _mm256_or_si256(d, _mm256_andnot_si256(tmp, _mm256_set1_epi8(0x20)));
++					tmp = _mm256_cmpgt_epi8(ZERO_, b2);
++					_mm256_storeu_si256((__m256i*)&y2[t], _mm256_sub_epi8(_mm256_andnot_si256(tmp, b2), QE2_));
++					d = _mm256_or_si256(d, _mm256_andnot_si256(tmp, _mm256_set1_epi8(0x40)));
++					_mm256_storeu_si256((__m256i*)&pr[t], d);
++				}
++			}
++			// hand the carried bytes to the SSE code for a last single block
++			x1_  = _mm_srli_si128(_mm256_extracti128_si256(px,  1), 15);
++			v1_  = _mm_srli_si128(_mm256_extracti128_si256(pv,  1), 15);
++			x21_ = _mm_srli_si128(_mm256_extracti128_si256(px2, 1), 15);
++		}
++		if (t == en_) { // a single block left: the SSE4.1 code
++			if (!with_cigar) { // score only
++				__m128i z, a, b, a2, b2, xt1, x2t1, vt1, ut, tmp;
++				__dp_code_block1;
++				z = _mm_max_epi8(z, a);
++				z = _mm_max_epi8(z, b);
++				z = _mm_max_epi8(z, a2);
++				z = _mm_max_epi8(z, b2);
++				z = _mm_min_epi8(z, sc_mch_);
++				__dp_code_block2; // save u[] and v[]; update a, b, a2 and b2
++				_mm_store_si128(&x[t],  _mm_sub_epi8(_mm_max_epi8(a,  zero_), qe_));
++				_mm_store_si128(&y[t],  _mm_sub_epi8(_mm_max_epi8(b,  zero_), qe_));
++				_mm_store_si128(&x2[t], _mm_sub_epi8(_mm_max_epi8(a2, zero_), qe2_));
++				_mm_store_si128(&y2[t], _mm_sub_epi8(_mm_max_epi8(b2, zero_), qe2_));
++			} else if (!(flag&KSW_EZ_RIGHT)) { // gap left-alignment
++				__m128i *pr = p + (size_t)r * n_col_ - st_;
++				__m128i d, z, a, b, a2, b2, xt1, x2t1, vt1, ut, tmp;
++				__dp_code_block1;
++				d = _mm_and_si128(_mm_cmpgt_epi8(a, z), _mm_set1_epi8(1));       // d = a  > z? 1 : 0
++				z = _mm_max_epi8(z, a);
++				d = _mm_blendv_epi8(d, _mm_set1_epi8(2), _mm_cmpgt_epi8(b,  z)); // d = b  > z? 2 : d
++				z = _mm_max_epi8(z, b);
++				d = _mm_blendv_epi8(d, _mm_set1_epi8(3), _mm_cmpgt_epi8(a2, z)); // d = a2 > z? 3 : d
++				z = _mm_max_epi8(z, a2);
++				d = _mm_blendv_epi8(d, _mm_set1_epi8(4), _mm_cmpgt_epi8(b2, z)); // d = a2 > z? 3 : d
++				z = _mm_max_epi8(z, b2);
++				z = _mm_min_epi8(z, sc_mch_);
++				__dp_code_block2;
++				tmp = _mm_cmpgt_epi8(a, zero_);
++				_mm_store_si128(&x[t],  _mm_sub_epi8(_mm_and_si128(tmp, a),  qe_));
++				d = _mm_or_si128(d, _mm_and_si128(tmp, _mm_set1_epi8(0x08))); // d = a > 0? 1<<3 : 0
++				tmp = _mm_cmpgt_epi8(b, zero_);
++				_mm_store_si128(&y[t],  _mm_sub_epi8(_mm_and_si128(tmp, b),  qe_));
++				d = _mm_or_si128(d, _mm_and_si128(tmp, _mm_set1_epi8(0x10))); // d = b > 0? 1<<4 : 0
++				tmp = _mm_cmpgt_epi8(a2, zero_);
++				_mm_store_si128(&x2[t], _mm_sub_epi8(_mm_and_si128(tmp, a2), qe2_));
++				d = _mm_or_si128(d, _mm_and_si128(tmp, _mm_set1_epi8(0x20))); // d = a > 0? 1<<5 : 0
++				tmp = _mm_cmpgt_epi8(b2, zero_);
++				_mm_store_si128(&y2[t], _mm_sub_epi8(_mm_and_si128(tmp, b2), qe2_));
++				d = _mm_or_si128(d, _mm_and_si128(tmp, _mm_set1_epi8(0x40))); // d = b > 0? 1<<6 : 0
++				_mm_store_si128(&pr[t], d);
++			} else { // gap right-alignment
++				__m128i *pr = p + (size_t)r * n_col_ - st_;
++				__m128i d, z, a, b, a2, b2, xt1, x2t1, vt1, ut, tmp;
++				__dp_code_block1;
++				d = _mm_andnot_si128(_mm_cmpgt_epi8(z, a), _mm_set1_epi8(1));    // d = z > a?  0 : 1
++				z = _mm_max_epi8(z, a);
++				d = _mm_blendv_epi8(_mm_set1_epi8(2), d, _mm_cmpgt_epi8(z, b));  // d = z > b?  d : 2
++				z = _mm_max_epi8(z, b);
++				d = _mm_blendv_epi8(_mm_set1_epi8(3), d, _mm_cmpgt_epi8(z, a2)); // d = z > a2? d : 3
++				z = _mm_max_epi8(z, a2);
++				d = _mm_blendv_epi8(_mm_set1_epi8(4), d, _mm_cmpgt_epi8(z, b2)); // d = z > b2? d : 4
++				z = _mm_max_epi8(z, b2);
++				z = _mm_min_epi8(z, sc_mch_);
++				__dp_code_block2;
++				tmp = _mm_cmpgt_epi8(zero_, a);
++				_mm_store_si128(&x[t],  _mm_sub_epi8(_mm_andnot_si128(tmp, a),  qe_));
++				d = _mm_or_si128(d, _mm_andnot_si128(tmp, _mm_set1_epi8(0x08))); // d = a > 0? 1<<3 : 0
++				tmp = _mm_cmpgt_epi8(zero_, b);
++				_mm_store_si128(&y[t],  _mm_sub_epi8(_mm_andnot_si128(tmp, b),  qe_));
++				d = _mm_or_si128(d, _mm_andnot_si128(tmp, _mm_set1_epi8(0x10))); // d = b > 0? 1<<4 : 0
++				tmp = _mm_cmpgt_epi8(zero_, a2);
++				_mm_store_si128(&x2[t], _mm_sub_epi8(_mm_andnot_si128(tmp, a2), qe2_));
++				d = _mm_or_si128(d, _mm_andnot_si128(tmp, _mm_set1_epi8(0x20))); // d = a > 0? 1<<5 : 0
++				tmp = _mm_cmpgt_epi8(zero_, b2);
++				_mm_store_si128(&y2[t], _mm_sub_epi8(_mm_andnot_si128(tmp, b2), qe2_));
++				d = _mm_or_si128(d, _mm_andnot_si128(tmp, _mm_set1_epi8(0x40))); // d = b > 0? 1<<6 : 0
++				_mm_store_si128(&pr[t], d);
++			}
++		}
++		if (with_cigar) off[r] = st, off_end[r] = en;
++		if (!approx_max) { // find the exact max with a 32-bit score array
++			int32_t max_H, max_t;
++			// compute H[], max_H and max_t
++			if (r > 0) {
++				int32_t HH[4], tt[4], h8[8], p8[8], en1 = st0 + (en0 - st0) / 4 * 4, en8 = st0 + (en0 - st0) / 8 * 8, i;
++				__m256i max_H_, max_p_, pos_, eight_;
++				max_H = H[en0] = en0 > 0? H[en0-1] + u8[en0] : H[en0] + v8[en0]; // special casing the last element
++				max_t = en0;
++				// lane j scans the positions st0+j (mod 8); the SSE kernel's lane i is our lanes i and i+4
++				max_H_ = _mm256_set1_epi32(max_H);
++				max_p_ = _mm256_set1_epi32(max_t);
++				pos_   = _mm256_add_epi32(_mm256_set1_epi32(st0), _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7));
++				eight_ = _mm256_set1_epi32(8);
++				t = st0;
++				if (st0 + 16 <= en8) { // 16 lanes first (lane j: positions st0+j mod 16), folded to the 8 lanes below
++					int en16 = st0 + (en0 - st0) / 16 * 16;
++					__m512i mH = _mm512_set1_epi32(max_H), mP = _mm512_set1_epi32(max_t), P = _mm512_add_epi32(_mm512_set1_epi32(st0),
++						_mm512_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)), sixteen = _mm512_set1_epi32(16);
++					__m256i hl, hh, pl, ph, gt;
++					for (; t < en16; t += 16) {
++						__m512i H1 = _mm512_add_epi32(_mm512_loadu_si512((void*)&H[t]), _mm512_cvtepi8_epi32(_mm_loadu_si128((__m128i*)&v8[t])));
++						__mmask16 g = _mm512_cmpgt_epi32_mask(H1, mH);
++						_mm512_storeu_si512((void*)&H[t], H1);
++						mH = _mm512_max_epi32(mH, H1);
++						mP = _mm512_mask_mov_epi32(mP, g, P);
++						P = _mm512_add_epi32(P, sixteen);
++					}
++					hl = _mm512_castsi512_si256(mH), hh = _mm512_extracti64x4_epi64(mH, 1);
++					pl = _mm512_castsi512_si256(mP), ph = _mm512_extracti64x4_epi64(mP, 1);
++					gt = _mm256_or_si256(_mm256_cmpgt_epi32(hh, hl), _mm256_and_si256(_mm256_cmpeq_epi32(hh, hl), _mm256_cmpgt_epi32(pl, ph)));
++					max_H_ = _mm256_blendv_epi8(hl, hh, gt); // lanes j and j+8 scan the same class mod 8: larger, then earlier
++					max_p_ = _mm256_blendv_epi8(pl, ph, gt);
++					pos_ = _mm256_add_epi32(_mm256_set1_epi32(t), _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7));
++				}
++				for (; t < en8; t += 8) { // H[t]+=v8[t]; if(H[t]>max_H) max_H=H[t],max_t=t; per lane
++					__m256i H1, gt;
++					H1 = _mm256_loadu_si256((__m256i*)&H[t]);
++					H1 = _mm256_add_epi32(H1, _mm256_cvtepi8_epi32(_mm_loadl_epi64((__m128i*)&v8[t])));
++					_mm256_storeu_si256((__m256i*)&H[t], H1);
++					gt = _mm256_cmpgt_epi32(H1, max_H_);
++					max_H_ = _mm256_max_epi32(max_H_, H1); // = gt? H1 : max_H_
++					max_p_ = _mm256_blendv_epi8(max_p_, pos_, gt);
++					pos_ = _mm256_add_epi32(pos_, eight_);
++				}
++				_mm256_storeu_si256((__m256i*)h8, max_H_);
++				_mm256_storeu_si256((__m256i*)p8, max_p_);
++				for (i = 0; i < 4; ++i) { // fold back to 4 lanes: the larger score, then the earlier position
++					if (h8[i+4] > h8[i] || (h8[i+4] == h8[i] && p8[i+4] < p8[i])) HH[i] = h8[i+4], tt[i] = p8[i+4];
++					else HH[i] = h8[i], tt[i] = p8[i];
++				}
++				for (; t < en1; t += 4) // at most one block of 4 left
++					for (i = 0; i < 4; ++i) {
++						H[t+i] += (int32_t)v8[t+i];
++						if (H[t+i] > HH[i]) HH[i] = H[t+i], tt[i] = t + i;
++					}
++				for (i = 0; i < 4; ++i)
++					if (max_H < HH[i]) max_H = HH[i], max_t = tt[i];
++				for (; t < en0; ++t) { // for the rest of values that haven't been computed with SSE
++					H[t] += (int32_t)v8[t];
++					if (H[t] > max_H)
++						max_H = H[t], max_t = t;
++				}
++			} else H[0] = v8[0] - qe, max_H = H[0], max_t = 0; // special casing r==0
++			// update ez
++			if (en0 == tlen - 1 && H[en0] > ez->mte)
++				ez->mte = H[en0], ez->mte_q = r - en0;
++			if (r - st0 == qlen - 1 && H[st0] > ez->mqe)
++				ez->mqe = H[st0], ez->mqe_t = st0;
++			if (ksw_apply_zdrop(ez, 1, max_H, r, max_t, zdrop, e2)) break;
++			if (r == qlen + tlen - 2 && en0 == tlen - 1)
++				ez->score = H[tlen - 1];
++		} else { // find approximate max; Z-drop might be inaccurate, too.
++			if (r > 0) {
++				if (last_H0_t >= st0 && last_H0_t <= en0 && last_H0_t + 1 >= st0 && last_H0_t + 1 <= en0) {
++					int32_t d0 = v8[last_H0_t];
++					int32_t d1 = u8[last_H0_t + 1];
++					if (d0 > d1) H0 += d0;
++					else H0 += d1, ++last_H0_t;
++				} else if (last_H0_t >= st0 && last_H0_t <= en0) {
++					H0 += v8[last_H0_t];
++				} else {
++					++last_H0_t, H0 += u8[last_H0_t];
++				}
++			} else H0 = v8[0] - qe, last_H0_t = 0;
++			if ((flag & KSW_EZ_APPROX_DROP) && ksw_apply_zdrop(ez, 1, H0, r, last_H0_t, zdrop, e2)) break;
++			if (r == qlen + tlen - 2 && en0 == tlen - 1)
++				ez->score = H0;
++		}
++		last_st = st, last_en = en;
++	}
++	kfree(km, mem);
++	if (!approx_max) kfree(km, H);
++	if (with_cigar) { // backtrack
++		int rev_cigar = !!(flag & KSW_EZ_REV_CIGAR);
++		if (!ez->zdropped && !(flag&KSW_EZ_EXTZ_ONLY)) {
++			ksw_backtrack(km, 1, rev_cigar, 0, (uint8_t*)p, off, off_end, n_col_*16, tlen-1, qlen-1, &ez->m_cigar, &ez->n_cigar, &ez->cigar);
++		} else if (!ez->zdropped && (flag&KSW_EZ_EXTZ_ONLY) && ez->mqe + end_bonus > (int)ez->max) {
++			ez->reach_end = 1;
++			ksw_backtrack(km, 1, rev_cigar, 0, (uint8_t*)p, off, off_end, n_col_*16, ez->mqe_t, qlen-1, &ez->m_cigar, &ez->n_cigar, &ez->cigar);
++		} else if (ez->max_t >= 0 && ez->max_q >= 0) {
++			ksw_backtrack(km, 1, rev_cigar, 0, (uint8_t*)p, off, off_end, n_col_*16, ez->max_t, ez->max_q, &ez->m_cigar, &ez->n_cigar, &ez->cigar);
++		}
++		kfree(km, mem2); kfree(km, off);
++	}
++}
++#endif // __AVX512BW__
 diff --git a/main.c b/main.c
-index 3db0ade..189d446 100644
+index 3db0ade..f9e0923 100644
 --- a/main.c
 +++ b/main.c
 @@ -5,6 +5,8 @@
@@ -1484,7 +2370,7 @@ index 3db0ade..189d446 100644
  		else if (c == 363) spsc_scale = atof(o.arg); // --spsc-scale
  		else if (c == 358 || c == 364) opt.junc_pen = atoi(o.arg); // --junc-pen or --spsc0
  		else if (c == 330) {
-@@ -432,8 +446,16 @@ int main(int argc, char *argv[])
+@@ -432,8 +446,20 @@ int main(int argc, char *argv[])
  		mm_idx_reader_close(idx_rdr);
  		return 1;
  	}
@@ -1498,10 +2384,14 @@ index 3db0ade..189d446 100644
 +		mm_align_threads = n_threads;
 +		if (getenv("MM_ALIGN_PAR_MIN_SPAN")) mm_align_par_min_span = atoll(getenv("MM_ALIGN_PAR_MIN_SPAN")); // tests
 +	}
++	if (mm_gate_active() && argc - (o.ind + 1) == 1 && n_threads > 1 && !opt.split_prefix) { // gate9: the queries load beside the index
++		extern void mm_map_prefetch(const char *fn, const mm_mapopt_t *opt);
++		mm_map_prefetch(argv[o.ind + 1], &opt);
++	}
  	while ((mi = mm_idx_reader_read(idx_rdr, n_threads)) != 0) {
  		int ret;
  		if ((opt.flag & MM_F_CIGAR) && (mi->flag & MM_I_NO_SEQ)) {
-@@ -515,6 +537,8 @@ int main(int argc, char *argv[])
+@@ -515,6 +541,8 @@ int main(int argc, char *argv[])
  		exit(EXIT_FAILURE);
  	}
  
@@ -1511,10 +2401,15 @@ index 3db0ade..189d446 100644
  		fprintf(stderr, "[M::%s] Version: %s\n", __func__, MM_VERSION);
  		fprintf(stderr, "[M::%s] CMD:", __func__);
 diff --git a/map.c b/map.c
-index 54f78a4..e68f6f2 100644
+index 54f78a4..134b824 100644
 --- a/map.c
 +++ b/map.c
-@@ -6,6 +6,7 @@
+@@ -2,10 +2,12 @@
+ #include <string.h>
+ #include <assert.h>
+ #include <errno.h>
++#include <pthread.h>
+ #include "kthread.h"
  #include "kvec.h"
  #include "kalloc.h"
  #include "sdust.h"
@@ -1522,7 +2417,7 @@ index 54f78a4..e68f6f2 100644
  #include "mmpriv.h"
  #include "bseq.h"
  #include "khash.h"
-@@ -212,9 +213,10 @@ static void chain_post(const mm_mapopt_t *opt, int max_chain_gap_ref, const mm_i
+@@ -212,9 +214,10 @@ static void chain_post(const mm_mapopt_t *opt, int max_chain_gap_ref, const mm_i
  	}
  }
  
@@ -1534,7 +2429,7 @@ index 54f78a4..e68f6f2 100644
  	regs = mm_align_skeleton(km, opt, mi, qlen, seq, n_regs, regs, a); // this calls mm_filter_regs()
  	if (!(opt->flag & MM_F_ALL_CHAINS)) { // don't choose primary mapping(s)
  		mm_set_parent(km, opt->mask_level, opt->mask_len, *n_regs, regs, opt->a * 2 + opt->b, opt->flag&MM_F_HARD_MLEVEL, opt->alt_drop);
-@@ -336,7 +338,7 @@ void mm_map_frag_core(const mm_idx_t *mi, int n_segs, const int *qlens, const ch
+@@ -336,7 +339,7 @@ void mm_map_frag_core(const mm_idx_t *mi, int n_segs, const int *qlens, const ch
  	}
  
  	if (n_segs == 1) { // uni-segment
@@ -1543,7 +2438,7 @@ index 54f78a4..e68f6f2 100644
  		regs0 = (mm_reg1_t*)realloc(regs0, sizeof(*regs0) * n_regs0);
  		mm_set_mapq2(b->km, n_regs0, regs0, opt->min_chain_score, opt->a, rep_len, is_sr || is_sr_rna, is_splice);
  		n_regs[0] = n_regs0, regs[0] = regs0;
-@@ -346,7 +348,7 @@ void mm_map_frag_core(const mm_idx_t *mi, int n_segs, const int *qlens, const ch
+@@ -346,7 +349,7 @@ void mm_map_frag_core(const mm_idx_t *mi, int n_segs, const int *qlens, const ch
  		free(regs0);
  		for (i = 0; i < n_segs; ++i) {
  			mm_set_parent(b->km, opt->mask_level, opt->mask_len, n_regs[i], regs[i], opt->a * 2 + opt->b, opt->flag&MM_F_HARD_MLEVEL, opt->alt_drop); // update mm_reg1_t::parent
@@ -1552,7 +2447,59 @@ index 54f78a4..e68f6f2 100644
  			mm_set_mapq2(b->km, n_regs[i], regs[i], opt->min_chain_score, opt->a, rep_len, is_sr || is_sr_rna, is_splice);
  		}
  		mm_seg_free(b->km, n_segs, seg);
-@@ -420,6 +422,7 @@ typedef struct {
+@@ -411,8 +414,51 @@ typedef struct {
+ 	int n_parts;
+ 	uint32_t *rid_shift;
+ 	FILE *fp_split, **fp_parts;
++	int pre_n, pre_on; // gate9: the first batch, read while the index was built
++	mm_bseq1_t *pre_seq;
+ } pipeline_t;
+ 
++/* gate9 (Rustle patch): mm_map_prefetch() reads a query file's first batch on its own thread while the index is built;
++ * the first mm_map_file_frag() on that file takes the batch (and the file, positioned after it) instead of reading it,
++ * if the settings that shape a batch are still those of the prefetch. The batch is what step 0 would have read. */
++static struct { pthread_t th; int on, wq, wc, fm, n_seq; int64_t mbs; char *fn; mm_bseq_file_t *fp; mm_bseq1_t *seq; } pf;
++
++static void *pf_read(void *x) { pf.seq = mm_bseq_read3(pf.fp, pf.mbs, pf.wq, pf.wc, pf.fm, &pf.n_seq); return 0; }
++
++static void pf_shape(const mm_mapopt_t *opt, int *wq, int *wc, int *fm)
++{
++	*wq = (!!(opt->flag & MM_F_OUT_SAM) && !(opt->flag & MM_F_NO_QUAL));
++	*wc = !!(opt->flag & MM_F_COPY_COMMENT);
++	*fm = !!(opt->flag & MM_F_FRAG_MODE);
++}
++
++void mm_map_prefetch(const char *fn, const mm_mapopt_t *opt)
++{
++	if (pf.on || (pf.fp = mm_bseq_open(fn)) == 0) return;
++	pf_shape(opt, &pf.wq, &pf.wc, &pf.fm);
++	pf.mbs = opt->mini_batch_size, pf.fn = strdup(fn), pf.seq = 0, pf.n_seq = 0;
++	if (pthread_create(&pf.th, 0, pf_read, 0) != 0) { mm_bseq_close(pf.fp); free(pf.fn); return; }
++	pf.on = 1;
++}
++
++static mm_bseq_file_t **pf_take(pipeline_t *pl, const char *fn, const mm_mapopt_t *opt)
++{
++	mm_bseq_file_t **fp;
++	int wq, wc, fm, i;
++	pthread_join(pf.th, 0);
++	pf.on = 0;
++	pf_shape(opt, &wq, &wc, &fm);
++	if (strcmp(fn, pf.fn) != 0 || pf.mbs != opt->mini_batch_size || pf.wq != wq || pf.wc != wc || pf.fm != fm) { // not that batch
++		for (i = 0; i < pf.n_seq; ++i) free(pf.seq[i].seq), free(pf.seq[i].name), free(pf.seq[i].qual), free(pf.seq[i].comment);
++		free(pf.seq), free(pf.fn), mm_bseq_close(pf.fp);
++		return 0;
++	}
++	fp = (mm_bseq_file_t**)calloc(1, sizeof(mm_bseq_file_t*));
++	fp[0] = pf.fp, pl->pre_seq = pf.seq, pl->pre_n = pf.n_seq, pl->pre_on = 1;
++	free(pf.fn);
++	return fp;
++}
++
+ typedef struct {
+ 	const pipeline_t *p;
+     int n_seq, n_frag;
+@@ -420,6 +466,7 @@ typedef struct {
  	int *n_reg, *seg_off, *n_seg, *rep_len, *frag_gap;
  	mm_reg1_t **reg;
  	mm_tbuf_t **buf;
@@ -1560,7 +2507,7 @@ index 54f78a4..e68f6f2 100644
  } step_t;
  
  static void worker_for(void *_data, long i, int tid) // kt_for() callback
-@@ -538,6 +541,11 @@ static void merge_hits(step_t *s)
+@@ -538,6 +585,11 @@ static void merge_hits(step_t *s)
  	km_destroy(km);
  }
  
@@ -1572,7 +2519,17 @@ index 54f78a4..e68f6f2 100644
  static void *worker_pipeline(void *shared, int step, void *in)
  {
  	int i, j, k;
-@@ -573,7 +581,23 @@ static void *worker_pipeline(void *shared, int step, void *in)
+@@ -548,7 +600,8 @@ static void *worker_pipeline(void *shared, int step, void *in)
+ 		int frag_mode = (p->n_fp > 1 || !!(p->opt->flag & MM_F_FRAG_MODE));
+         step_t *s;
+         s = (step_t*)calloc(1, sizeof(step_t));
+-		if (p->n_fp > 1) s->seq = mm_bseq_read_frag2(p->n_fp, p->fp, p->mini_batch_size, with_qual, with_comment, &s->n_seq);
++		if (p->pre_on) s->seq = p->pre_seq, s->n_seq = p->pre_n, p->pre_on = 0; // gate9
++		else if (p->n_fp > 1) s->seq = mm_bseq_read_frag2(p->n_fp, p->fp, p->mini_batch_size, with_qual, with_comment, &s->n_seq);
+ 		else s->seq = mm_bseq_read3(p->fp[0], p->mini_batch_size, with_qual, with_comment, frag_mode, &s->n_seq);
+ 		if (s->seq) {
+ 			s->p = p;
+@@ -573,7 +626,23 @@ static void *worker_pipeline(void *shared, int step, void *in)
  		} else free(s);
      } else if (step == 1) { // step 1: map
  		if (p->n_parts > 0) merge_hits((step_t*)in);
@@ -1597,8 +2554,18 @@ index 54f78a4..e68f6f2 100644
  		return in;
      } else if (step == 2) { // step 2: output
  		void *km = 0;
+@@ -667,7 +736,8 @@ int mm_map_file_frag(const mm_idx_t *idx, int n_segs, const char **fn, const mm_
+ 	if (n_segs < 1) return -1;
+ 	memset(&pl, 0, sizeof(pipeline_t));
+ 	pl.n_fp = n_segs;
+-	pl.fp = open_bseqs(pl.n_fp, fn);
++	pl.fp = pf.on && n_segs == 1? pf_take(&pl, fn[0], opt) : 0; // gate9
++	if (pl.fp == 0) pl.fp = open_bseqs(pl.n_fp, fn);
+ 	if (pl.fp == 0) return -1;
+ 	pl.opt = opt, pl.mi = idx;
+ 	pl.n_threads = n_threads > 1? n_threads : 1;
 diff --git a/minimap.h b/minimap.h
-index 41fe462..b71e6ec 100644
+index 41fe462..c80d2a2 100644
 --- a/minimap.h
 +++ b/minimap.h
 @@ -5,7 +5,7 @@
@@ -1606,7 +2573,7 @@ index 41fe462..b71e6ec 100644
  #include <sys/types.h>
  
 -#define MM_VERSION "2.30-r1287"
-+#define MM_VERSION "2.30-r1287-gate7"
++#define MM_VERSION "2.30-r1287-gate10"
  
  #define MM_F_NO_DIAG       (0x001LL) // no exact diagonal hit
  #define MM_F_NO_DUAL       (0x002LL) // skip pairs where query name is lexicographically larger than target name
