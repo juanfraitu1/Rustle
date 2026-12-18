@@ -14,7 +14,7 @@ use std::process::Command;
 
 mod common;
 use common::driver;
-const STAGES: [&str; 8] = ["assemble", "families", "candidates", "catalog", "assign", "copies", "flag", "merged"];
+const STAGES: [&str; 9] = ["assemble", "families", "candidates", "catalog", "assign", "copies", "flag", "merged", "sdcontext"];
 
 /// The driver's final dispatch: from the last line that starts `case "$STAGE" in` to the next line that is `esac`.
 fn dispatch_block() -> String {
@@ -96,6 +96,8 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
         .arg(stage)
         .arg(if legacy_catalog { "1" } else { "0" })
         .arg(if candidates { "1" } else { "0" })
+        .env_remove("RUSTLE_SEDEF_BED") // the caller's shell must not switch the SD context stage on
+        .env_remove("RUSTLE_SD_CONTEXT")
         .envs(env.iter().copied())
         .output()
         .expect("bash failed to spawn");
@@ -155,6 +157,69 @@ fn all_runs_assemble_families_copies_flag_and_neither_catalog_nor_candidates() {
     // round 55: flag (scan, align, verdict) runs in the background from the end of assemble, as `flag_bg`
     // register 1903 (2026-11-22): the copies stage of `all` is the family report `copies`; `assign` is the legacy copies
     assert_eq!(ran, ["assemble", "families", "copies"]);
+}
+
+/// Row 2480: the SD context label is default when a SEDEF BED is given (empty RUSTLE_SEDEF_BED = none), 1 forces it,
+/// 0 turns it off, a bad value is refused.
+#[test]
+fn all_runs_sdcontext_after_copies_only_when_switched_on() {
+    let bed = common::scratch().join("pipeline_driver_dispatch").join("sd.bed");
+    std::fs::create_dir_all(bed.parent().unwrap()).unwrap();
+    std::fs::write(&bed, "x\n").unwrap();
+    let bed = bed.display().to_string();
+    let (ran, code, _) = dispatch_env("all_sdcontext_auto", "all", false, false, &[("RUSTLE_SEDEF_BED", &bed)]);
+    assert_eq!(code, 0);
+    assert_eq!(ran, ["assemble", "families", "copies", "sdcontext"]);
+    let (ran, code, _) = dispatch_env("all_sdcontext_nobed", "all", false, false, &[("RUSTLE_SEDEF_BED", "")]);
+    assert_eq!(code, 0);
+    assert_eq!(ran, ["assemble", "families", "copies"]);
+    let (ran, code, _) = dispatch_env("all_sdcontext_off", "all", false, false, &[("RUSTLE_SEDEF_BED", &bed), ("RUSTLE_SD_CONTEXT", "0")]);
+    assert_eq!(code, 0);
+    assert_eq!(ran, ["assemble", "families", "copies"]);
+    let (ran, code, _) = dispatch_env("all_sdcontext", "all", false, false, &[("RUSTLE_SD_CONTEXT", "1")]);
+    assert_eq!(code, 0);
+    assert_eq!(ran, ["assemble", "families", "copies", "sdcontext"]);
+    let (ran, code, _) = dispatch_env("all_sdcontext0", "all", false, false, &[("RUSTLE_SD_CONTEXT", "0")]);
+    assert_eq!(code, 0);
+    assert_eq!(ran, ["assemble", "families", "copies"]);
+    let (ran, code, err) = dispatch_env("all_sdcontext_bad", "all", false, false, &[("RUSTLE_SD_CONTEXT", "yes")]);
+    assert_eq!((ran.len(), code), (0, 2));
+    assert!(err.contains("RUSTLE_SD_CONTEXT must be 0 or 1"), "{err}");
+}
+
+/// Row 2480: `sdcontext` refuses without the families output or a SEDEF BED, then passes the report to sd_context.py.
+#[test]
+fn sdcontext_needs_the_families_output_and_a_sedef_bed() {
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("sdcontext");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let (out, py, fa) = (dir.join("run"), dir.join("py.sh"), dir.join("g.fa"));
+    // stand-in for sd_context.py: PREFIX FASTA BED [--report R] --threads N -> PREFIX.fam.sd_context.tsv; echoes its arguments
+    std::fs::write(&py, "#!/bin/bash\necho \"$@\" > \"$2.fam.sd_context.tsv\"; echo done\n").unwrap();
+    let script = format!(
+        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; JOB_THREADS=3\nsay() {{ :; }}\n{}\n{}\nstage_sdcontext\n",
+        function_block("sdscan_bed"),
+        function_block("stage_sdcontext"),
+        py = py.display(),
+        out = out.display(),
+        fa = fa.display()
+    );
+    let run = || std::process::Command::new("bash").arg("-c").arg(&script).env_remove("RUSTLE_SEDEF_BED").output().expect("run bash");
+    let o = run();
+    assert_eq!(o.status.code(), Some(2), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("sdcontext needs"));
+    for f in ["loci.gff3", "clusters.tsv"] {
+        std::fs::write(format!("{}.fam.{f}", out.display()), "x\n").unwrap();
+    }
+    let o = run();
+    assert_eq!(o.status.code(), Some(2), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("SEDEF BED"));
+    std::fs::write(format!("{}.sedef.bed", fa.display()), "x\n").unwrap();
+    std::fs::write(format!("{}.copies.families.tsv", out.display()), "family_id\n").unwrap();
+    let o = run();
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    let args = std::fs::read_to_string(format!("{}.fam.sd_context.tsv", out.display())).unwrap();
+    assert!(args.contains(&format!("--report {}.copies.families.tsv", out.display())) && args.ends_with("--threads 3\n"), "{args}");
 }
 
 /// Register 1903: the legacy `assign` is in no plan of `all`; no environment switch brings it back.

@@ -349,6 +349,10 @@
 #     copy another copy has the sites for, and uses), g2s.tsv + g2s.genome.gtf (the nearest spliced copy's junctions written in each
 #     copy's own coordinates, no aligner), summary.tsv. Needs minimap2, seqwish, vg, samtools on PATH (pixi environment `graph`).
 #     Copies without transcripts are added with `tools/graph_compare.py stage ... --extra LOCI.tsv`. Reads the families output only.
+#   tools/rustle_pipeline.sh sdcontext --fasta G --out PREFIX   DEFAULT in `all` after copies when the genome has a SEDEF BED (row 2480, user 2026-12-18; RUSTLE_SD_CONTEXT=0 off, =1 required): SD context of
+#     each family (tools/sd_context.py; row 2461 rules, SD rows as the alignment source, tandem_array as fill-in): sd_borne / own_diagonal /
+#     tandem_array / no_unique_match / mixed -> PREFIX.fam.sd_context.tsv and the column sd_context in PREFIX.copies.families.tsv. A label;
+#     families unchanged. Needs a SEDEF BED with CIGARs (RUSTLE_SEDEF_BED or FASTA.sedef.bed); repeats from FASTA.repeats.bed when present.
 #   tools/rustle_pipeline.sh relatives --bam B --fasta G --out PREFIX   OPT-IN (register 1676 / 1737): PREFIX.fam.relatives.tsv = locus pairs
 #     the family edge rule refused that the row-1676 score calls related. Links, NOT family members; the families are unchanged.
 #     Set RUSTLE_EXCLUDE_BED (the satellite BED assign uses): without it 3 of 4 links on A119b are satellite loci.
@@ -2341,6 +2345,20 @@ stage_relatives() {
     || { echo "[rustle_pipeline] relatives failed (see $OUT.fam.relatives.log); the families output is unaffected" >&2; exit 1; }
   say "relatives: $(tail -1 "$OUT.fam.relatives.log") (table $OUT.fam.relatives.tsv; links, not members)"
 }
+# sdcontext: row 2480, DEFAULT under `all` when a SEDEF BED is there (RUSTLE_SD_CONTEXT=0 off), or called by name. Changes no family.
+stage_sdcontext() {
+  sdscan_bed
+  local bed=${RUSTLE_SEDEF_BED:-$FASTA.sedef.bed} rep=() r=() f
+  for f in loci.gff3 clusters.tsv; do
+    [ -s "$OUT.fam.$f" ] || { echo "[rustle_pipeline] sdcontext needs $OUT.fam.$f (run families first)" >&2; exit 2; }
+  done
+  [ -s "$bed" ] || { echo "[rustle_pipeline] sdcontext needs a SEDEF BED of this genome (RUSTLE_SEDEF_BED or $FASTA.sedef.bed)" >&2; exit 2; }
+  [ -s "$FASTA.repeats.bed" ] && rep=("$FASTA.repeats.bed")
+  [ -s "$OUT.copies.families.tsv" ] && r=(--report "$OUT.copies.families.tsv")
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/sd_context.py" "$OUT" "$FASTA" "$bed" "${rep[@]}" "${r[@]}" --threads "$JOB_THREADS" > "$OUT.sd_context.log" 2>&1 \
+    || { echo "[rustle_pipeline] sdcontext failed (see $OUT.sd_context.log); the families are unaffected" >&2; exit 1; }
+  say "$(tail -1 "$OUT.sd_context.log")"
+}
 # sdcore: register 1755 / 1756; `families` runs it last when a SEDEF BED is set (default since 2026-11-15, user; RUSTLE_SDCORE=0 = off).
 # Reads PREFIX.fam.copies.tsv; changes nothing.
 stage_sdcore() {
@@ -3497,6 +3515,14 @@ stage_all() {
   # register 1903 (user, 2026-11-22): the copies stage of `all` is the family report; assign only on request or where its inputs are asked for
   # `all` never runs the legacy `assign` (no switch brings it back): after --candidates or --legacy-catalog it is called by name
   plan+=(copies:"$OUT.copies.families.tsv")
+  # row 2480, DEFAULT (user 2026-12-18): unset = on when the genome has the SD BED the families stage damps with; 0 off, 1 required
+  local sdb=${RUSTLE_SEDEF_BED-$FASTA.sedef.bed}
+  case "${RUSTLE_SD_CONTEXT-}" in
+    0) ;;
+    1) plan+=(sdcontext:"$OUT.fam.sd_context.tsv") ;;
+    "") if [ "$sdb" = sdscan ] || { [ -n "$sdb" ] && [ -s "$sdb" ]; }; then plan+=(sdcontext:"$OUT.fam.sd_context.tsv"); fi ;;
+    *) echo "[rustle_pipeline] RUSTLE_SD_CONTEXT must be 0 or 1 (got '$RUSTLE_SD_CONTEXT')" >&2; exit 2 ;;
+  esac
   local env_now ran=0 st prod args=("${ORIG_ARGS[@]}")
   # audit 2026-11-19: the child stages get this run's pool explicitly; without it a child `assemble` took the assemble-alone
   # default (primary, register 1812) while PREFIX.assemble.env recorded good
@@ -3806,7 +3832,7 @@ case "$STAGE" in
   assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; RP_F1_EARLY=$rp_oneloci; stage_assemble; if [ "$rp_oneloci" = 1 ]; then
       if [ "${RP_ONELOCI_SIDE:-0}" = 1 ] && [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" = 0 ] && [ "${RUSTLE_ENDS_PARALLEL:-1}" != 0 ] && [ -s "$OUT.gtf" ] && ln -f "$OUT.gtf" "$OUT.gtf.pre" 2>/dev/null; then
         ( stage_ends ) & RP_ENDS_PID=$!; stage_oneloci; [ -z "$RP_ENDS_PID" ] || wait "$RP_ENDS_PID"; rm -f "$OUT.gtf.pre"
-      else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; relatives) stage_relatives;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
+      else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; relatives) stage_relatives;; sdcontext) stage_sdcontext;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
   assign) stage_assign;; copies) stage_copies;; copies_bench) stage_copies_bench;; members) stage_members;; proteins) stage_proteins;; bridge) stage_bridge;; famgtf) stage_famgtf;; pseudogenes) stage_pseudogenes;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;

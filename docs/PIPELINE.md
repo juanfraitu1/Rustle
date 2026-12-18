@@ -1339,6 +1339,11 @@ CHM13's is linked at `~/data/chm13/chm13v2.0.fa.sedef.bed`), or
 `mcl_families --sd-damp-bed <file>` directly (`--sd-damp` defaults to 0.25 with a BED). `RUSTLE_SEDEF_BED=sdscan` (opt-in, 2026-12-16) uses the genome's own `utilities sd-scan` BED instead, for genomes with no SEDEF build (section below). Human CHM13 runs use
 `final_human.bed`, gorilla runs `gorilla/final.bed`, HG002 runs `hg002pat/final.bed`.
 
+**SD context label (row 2480, default 2026-12-18, user):** with the same BED, `all` runs stage `sdcontext` after `copies`
+(`tools/sd_context.py`): each family gets `sd_borne` / `own_diagonal` / `tandem_array` / `no_unique_match` / `mixed` / `NA`
+in `PREFIX.fam.sd_context.tsv` and as the last column `sd_context` of `PREFIX.copies.families.tsv`. A label only; no family
+changes. No BED = the stage is skipped. `RUSTLE_SD_CONTEXT=0` turns it off, `=1` makes a missing BED an error.
+
 | genome | file | provenance |
 |---|---|---|
 | CHM13 v2.0 | `sedef_dl/incoming/sedef_send/final_human.bed` (88,756 pairs, md5 2cd7d079...) | user-supplied (croc 2026-11-07), SEDEF v1.1 `sedef.sh` defaults on soft-masked chm13v2.0.fa (Penn State Roar); `sedef_send/sedef_provenance.txt` |
