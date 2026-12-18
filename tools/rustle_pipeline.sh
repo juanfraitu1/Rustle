@@ -274,7 +274,7 @@
 #        [--no-cache] [--inspect] [--piecewise [--max-pieces N] [--budget-s S] [--piece-records R] [--piece LABEL]]
 #        [--candidates | --no-candidates] [--delta D] [--cand-max-reads N] [--legacy-catalog]
 #        [--divergent] [--to STAGE] [--from STAGE] [--low-mem] [--index-gb N] [--max-window-records N] [--no-flag] [--no-resume] [--cache]
-#        (stage `index` = the shared splice index alone, needs --fasta and --out; `flag_scan` / `flag_bg` are internal to `all`;
+#        (stage `index` = the shared splice index alone, needs --fasta and --out; `flag_scan` / `flag_bg` / `multicopy_bg` / `sdcontext_bg` are internal to `all`;
 #         RUSTLE_EXTEND_TRANSFRAGS=1 adds --extend-transfrags to assemble, default off since register 1812)
 #        [--guide ANNOT.gtf]   assemble / all also write PREFIX.guided.gtf (stage `guided` alone rewrites it from PREFIX.final.gtf;
 #                              the de novo PREFIX.gtf and every later stage are unchanged; register 1622)
@@ -1383,11 +1383,15 @@ stage_assemble() {
       ( export RP_OWNPOOL_FROM="$BAM"; RP_F1_EARLY_PID=; [ "$SEED_POOL" != own ] || RP_F1_EARLY_PID=${RP_F1_BG:-}   # other pools: the early job assembles other reads than this pool
          RP_F1_EARLY_SET=$(SEED_RATIO=$RP_FAMILY_RATIO; f1_settings "${RUSTLE_ONEREAD_GATE:-1}" 0)
         BAM="$od/pool.bam"; SEED_POOL=all; AS_TABLE=""; RP_LAYERS_DEFER=${RP_LAYERS_BG:-0}; RP_LAYERS_BG=0; RP_F1_BG=
+        # speed 2026-12-18: where the report must read the pool (below) it still runs in this subshell's context, but in the
+        # background (RP_LAYERS_ASYNC): it owns the pool and removes it when done, and `all` waits for it in all_layers_wait.
+        # The short-exon repair keeps the old path. RUSTLE_ASYNC_REPORT=0 = the report before the stage ends, as before.
+        RP_LAYERS_ASYNC=0; [ "$RP_LAYERS_DEFER" = 1 ] && [ "${RUSTLE_SHORTEXONS:-0}" != 1 ] && [ "${RUSTLE_ASYNC_REPORT:-1}" != 0 ] && RP_LAYERS_ASYNC=1 RP_POOL_DIR=$od
         # not deferred where the report must see this subshell's reads: the short-exon repair (chain score on the repaired BAM) and the opt-in one-read append
         if [ "${RUSTLE_SHORTEXONS:-0}" = 1 ] || [ "${RUSTLE_ONEREAD:-1}" = 1 ] || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] \
            || [ "${RUSTLE_SEED_MIN_MAPQ:-0}" != 0 ] || [ "${RUSTLE_SEED_REPICK:-0}" = 1 ]; then RP_LAYERS_DEFER=0; fi   # audit 2026-12-12: with a quality cut or re-picked primaries the pool is not the BAM
         stage_assemble ) || orc=$?
-      [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "${od:?}"; trap - TERM INT HUP
+      [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || { [ "$orc" = 0 ] && [ -e "$OUT.final.async" ]; } || rm -rf "${od:?}"; trap - TERM INT HUP   # an async report removes it itself
       [ "$orc" = 0 ] || { [ -z "${RP_F1_BG:-}" ] || kill_tree "$RP_F1_BG"; exit "$orc"; }
       return 0
     fi
@@ -1549,7 +1553,7 @@ stage_assemble() {
   # threads, at most that 4 (so nothing changes from 32 threads up), keeps a 2- or 8-thread job inside its allocation
   local ASM_POLISH=$(( ${JOB_THREADS:-$THREADS} / 8 )); [ "$ASM_POLISH" -ge 1 ] || ASM_POLISH=1; [ "$ASM_POLISH" -le 4 ] || ASM_POLISH=4
   # the side products of the previous assembly go too: a failed or switched-off step must not leave them beside the new GTF
-  rm -f "$OUT.final.gtf" "$OUT.final.pid" "$OUT.final.rc" "$OUT.final.base.gtf" "$OUT.final.raw.gtf" "$OUT.final.raw.gtf.tmp" "$OUT".final_run.* "$OUT.final.named.gtf" "$OUT.named.gtf" "$OUT.chainscore.gtf" "$OUT.earlyends.gtf" "$OUT.capstarts.gtf" \
+  rm -f "$OUT.final.gtf" "$OUT.final.pid" "$OUT.final.rc" "$OUT.final.async" "$OUT.final.reported" "$OUT.final.base.gtf" "$OUT.final.raw.gtf" "$OUT.final.raw.gtf.tmp" "$OUT".final_run.* "$OUT.final.named.gtf" "$OUT.named.gtf" "$OUT.chainscore.gtf" "$OUT.earlyends.gtf" "$OUT.capstarts.gtf" \
         "$OUT.oneloci.gtf" "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$OUT.oneread.promoted.gtf" "$OUT.ranked.gtf" "$OUT.guided.gtf" \
         "$OUT.gtf" "$OUT.families.gtf"   # audit 2026-12-13: and the GTFs themselves, else a failed run left the old ones beside this run's settings records
   if [ "${#layers[@]}" -gt 0 ]; then
@@ -1586,6 +1590,12 @@ stage_assemble() {
   elif [ -n "$fin_pid" ] && [ "${RP_LAYERS_DEFER:-0}" = 1 ]; then
     # the chain score reads this assembly, before the ends and one-read steps change PREFIX.gtf: a hard link keeps it
     wait "$fin_pid" || true; ln -f "$OUT.gtf" "$OUT.final.base.gtf" 2>/dev/null || cp -p "$OUT.gtf" "$OUT.final.base.gtf"; echo "0 $(hostname) ended" > "$OUT.final.pid"
+  elif [ -n "$fin_pid" ] && [ "${RP_LAYERS_ASYNC:-0}" = 1 ]; then
+    # the report reads the assembler's PREFIX.gtf (the ends and one-read steps after this stage replace it): a hard link keeps it
+    wait "$fin_pid" || true; ln -f "$OUT.gtf" "$OUT.final.base.gtf" 2>/dev/null || cp -p "$OUT.gtf" "$OUT.final.base.gtf"; : > "$OUT.final.async"
+    ( RP_REPORT_GTF=$OUT.final.base.gtf; layered_report; [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "${RP_POOL_DIR:?}"; : > "$OUT.final.reported" ) &
+    echo "$! $(hostname) $(ps -o lstart= -p "$!" 2>/dev/null | tr -s ' ' '_')" > "$OUT.final.pid"
+    say "assemble: the report of the layered assembly $OUT.final.gtf is running in the background"
   elif [ -n "$fin_pid" ]; then
     wait "$fin_pid" || true; layered_report; rm -f "$OUT.final.rc"   # nothing reads the code on this path
   fi
@@ -1860,10 +1870,10 @@ stage_oneread() {
   # neither reads the other's output); a failed admission still stops the stage before any ranked product is written
   # row 2357: `one-read-rank` adds the scores in the order of numpy's matrix product (OpenBLAS, AVX-512 kernel), so near-tied chains
   # keep the script's order; on a CPU without AVX-512 the two may differ in the last bit
-  rs_run utilities one-read-rank "$RP_DRIVER_DIR/data/oneread_$om.json" "$OUT.gtf" "$d1/f1.gtf" \
+  rs_run utilities one-read-rank "$RP_DRIVER_DIR/data/oneread_$om.json" "${RP_REPORT_GTF:-$OUT.gtf}" "$d1/f1.gtf" \
        "$BAM" "$FASTA" "$OUT.oneread.ranked.gtf.tmp" "$THREADS" > "$OUT.oneread.ranked.log" 2>&1 &
   local tier_pid=$!
-  rs_run utilities one-read-admit "$OUT.gtf" "$d1/f1.gtf" "$BAM" "$FASTA" "$OUT.oneread.gtf.tmp" "${JOB_THREADS:-$THREADS}" >> "$OUT.oneread.log" 2>&1 \
+  rs_run utilities one-read-admit "${RP_REPORT_GTF:-$OUT.gtf}" "$d1/f1.gtf" "$BAM" "$FASTA" "$OUT.oneread.gtf.tmp" "${JOB_THREADS:-$THREADS}" >> "$OUT.oneread.log" 2>&1 \
     || { kill "$tier_pid" 2>/dev/null; wait "$tier_pid" 2>/dev/null; echo "[rustle_pipeline] oneread failed (see $OUT.oneread.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.oneread.gtf.tmp" "$OUT.oneread.ranked.gtf.tmp"; return 1; }
   mv -f "$OUT.oneread.gtf.tmp" "$OUT.oneread.gtf"
   if wait "$tier_pid"; then
@@ -2355,6 +2365,12 @@ stage_sdcontext() {
   [ -s "$bed" ] || { echo "[rustle_pipeline] sdcontext needs a SEDEF BED of this genome (RUSTLE_SEDEF_BED or $FASTA.sedef.bed)" >&2; exit 2; }
   [ -s "$FASTA.repeats.bed" ] && rep=("$FASTA.repeats.bed")
   [ -s "$OUT.copies.families.tsv" ] && r=(--report "$OUT.copies.families.tsv")
+  # speed 2026-12-18: under `all` the labels are made beside copies (RP_SDCONTEXT_BG, no report yet) and only the column is added after it
+  if [ "${RP_SDCONTEXT_BG:-0}" = 1 ]; then r=(); elif [ "${RP_SDCONTEXT_DONE:-0}" = 1 ] && [ ${#r[@]} -gt 0 ] && [ -s "$OUT.fam.sd_context.tsv" ]; then
+    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/sd_context.py" "$OUT" --from-table "${r[@]}" > "$OUT.sd_context.col.log" 2>&1 \
+      || { echo "[rustle_pipeline] sdcontext failed (see $OUT.sd_context.col.log); the families are unaffected" >&2; exit 1; }
+    say "$(tail -1 "$OUT.sd_context.log")"; rm -f "$OUT.sd_context.col.log"; return 0
+  fi
   ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/sd_context.py" "$OUT" "$FASTA" "$bed" "${rep[@]}" "${r[@]}" --threads "$JOB_THREADS" > "$OUT.sd_context.log" 2>&1 \
     || { echo "[rustle_pipeline] sdcontext failed (see $OUT.sd_context.log); the families are unaffected" >&2; exit 1; }
   say "$(tail -1 "$OUT.sd_context.log")"
@@ -2767,7 +2783,8 @@ stage_copies() {
       rs_run annot_utils merged-names "$1" "${NAMES:-${GFF:-}}" "$mc_names" > "$OUT.copies.merged_counts.names.log" 2>&1 & mcn_pid=$!
     }
     mcn_stop() { [ -z "$mcn_pid" ] || { kill_tree "$mcn_pid"; wait "$mcn_pid" 2>/dev/null; mcn_pid=""; rm -f "$mc_names" "$mc_names.tmp" "$OUT.copies.merged_counts.names.log"; }; }
-    if ! ( RUSTLE_MULTICOPY_EQ=${RUSTLE_MULTICOPY_EQ:-0} stage_multicopy ); then
+    if [ "${RP_MULTICOPY_DONE:-0}" = 1 ]; then say "copies: multi-copy extension taken from the run beside families ($OUT.multicopy.gtf)"; fi
+    if [ "${RP_MULTICOPY_DONE:-0}" != 1 ] && ! ( RUSTLE_MULTICOPY_EQ=${RUSTLE_MULTICOPY_EQ:-0} stage_multicopy ); then
       say "copies: the multi-copy extension FAILED (see $OUT.multicopy.log); the report is on $OUT.gtf"; ext=0
     elif [ "${RUSTLE_COPIES_DROP:-0}" = 1 ] || mcn_start "$OUT.multicopy.gtf"; ! { if [ "${RUSTLE_COPIES_DROP:-0}" != 1 ] && [ "${RUSTLE_COPIES_EM_WEIGHT:-1}" != 0 ] && [ ${#copies_sh[@]} = 0 ] && [ -z "${RUSTLE_EM_ROUNDS+x}" ]; then rs_run bam_tables em-label "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.copies.tmp" --min-em "${RUSTLE_COPIES_MIN_EM:-1}" --weighted "${RUSTLE_COPIES_EM_WEIGHT:-1}" --ties "$OUT.copies.ties.tsv.gz" --threads "$JOB_THREADS"; else ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/em_filter.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.copies.tmp" --min-em "${RUSTLE_COPIES_MIN_EM:-1}" $([ "${RUSTLE_COPIES_DROP:-0}" = 1 ] || echo --label) $([ "${RUSTLE_COPIES_EM_WEIGHT:-1}" = 0 ] || echo --weighted "${RUSTLE_COPIES_EM_WEIGHT:-1}") ${copies_sh[@]+"${copies_sh[@]}"} --ties "$OUT.copies.ties.tsv.gz" --threads "$JOB_THREADS"; fi; } > "$OUT.copies.em.log" 2>&1; then
       say "copies: the provenance test FAILED (see $OUT.copies.em.log); the report is on $OUT.gtf"; rm -f "$OUT.copies.tmp".*; ext=0; mcn_stop
@@ -3595,6 +3612,11 @@ stage_all() {
     if [ -n "${side_pid:-}" ]; then all_side_wait; fi
     [ -s "$OUT.final.pid" ] || return 0
     while final_alive; do sleep 0.2; done
+    if [ -e "$OUT.final.async" ]; then   # the report ran in the background beside the stages (RP_LAYERS_ASYNC)
+      if [ -e "$OUT.final.reported" ]; then rm -f "$OUT.final.async" "$OUT.final.reported" "$OUT.final.base.gtf" "$OUT.final.rc" "$OUT.final.pid"; return 0; fi
+      rm -f "$OUT.final.pid" "$OUT.final.async" "$OUT.assemble.env"; rm -rf "$OUT.seedpool.d"
+      echo "[rustle_pipeline] the report of the layered assembly of $OUT stopped before finishing: rerun to redo assemble" >&2; exit 1
+    fi
     if [ ! -s "$OUT.final.rc" ]; then
       # it ended without writing its code (killed): the assembly has to run again
       rm -f "$OUT.final.pid" "$OUT.assemble.env" "$OUT.final.raw.gtf"
@@ -3611,11 +3633,14 @@ stage_all() {
     if [ -n "$scan_pid" ]; then kill_tree "$scan_pid"; fi
     rm -f "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp" "$OUT.end_rescue.gtf.tmp" "$OUT.oneread.cut.gtf.tmp" "$OUT.final.raw.gtf.tmp"
     if [ -n "${hap_pid:-}" ]; then kill_tree "$hap_pid"; rm -f "$OUT.hap.bg.err"; fi
+    if [ -n "${sdc_pid:-}" ]; then kill_tree "$sdc_pid"; rm -f "$OUT.sdcontext.bg.err" "$OUT.fam.sd_context.tsv.tmp"; fi
+    if [ -n "${mc_pid:-}" ]; then kill_tree "$mc_pid"; rm -f "$OUT.multicopy.bg.err" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; fi
     if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".earlyends.gtf.tmp.log "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.final.gtf.ptc.tmp" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
     # only a layered run that is still going is stopped, and then assemble must run again (its record goes); a finished one
     # keeps its pid file, so the rerun's all_layers_wait still applies the chain score and ptc steps to PREFIX.final.gtf
     if [ -s "$OUT.final.pid" ] && final_alive; then
-      kill_tree "$(cut -d' ' -f1 "$OUT.final.pid")"; rm -f "$OUT.final.pid" "$OUT".final_run.* "$OUT.assemble.env" "$OUT.final.raw.gtf"
+      kill_tree "$(cut -d' ' -f1 "$OUT.final.pid")"; rm -f "$OUT.final.pid" "$OUT".final_run.* "$OUT.assemble.env" "$OUT.final.raw.gtf" "$OUT.final.async"
+      [ -n "${RUSTLE_SEEDPOOL_KEEP:-}" ] || rm -rf "$OUT.seedpool.d"
     fi
   }
   # round 9 of the speed audit (2026-12-07): a stopped `all` (scancel, Ctrl-C, timeout) ends its background jobs and removes
@@ -3711,7 +3736,7 @@ stage_all() {
   # assemble is behind us and run beside families and copies, whose all-vs-all leaves cores idle (the shortcut noted above
   # all_earlyends). all_side_wait comes before every later call of them, which then find the files up to date. Not under --low-mem.
   # side_ran: the side job ran these steps; a step that failed there is not run a second time below (its warning is in the log)
-  local side_pid="" hap_pid="" side_ran=0
+  local side_pid="" hap_pid="" mc_pid="" sdc_pid="" side_ran=0
   all_side_start() {
     [ -z "$side_pid" ] && [ "$side_ran" = 0 ] && [ "$LOW_MEM" = 0 ] && [ -s "$OUT.gtf" ] || return 0
     # --guide runs here after the layered run (audit 2026-12-17: in the foreground, families waited for the whole layered tail)
@@ -3759,6 +3784,23 @@ stage_all() {
       continue
     fi
     ran=1; [ "$st" != families ] || fam_ran=1
+    # speed 2026-12-18: the multi-copy extension at the head of copies reads PREFIX.gtf, the families GTF, the floor-1 run and the
+    # BAM, nothing families writes, so it runs beside families; copies takes its product (a failed one is run there again).
+    # RUSTLE_MULTICOPY_EARLY=0 = in copies, as before. Not under --low-mem (a third all-vs-all beside the two of families).
+    if [ "$st" = families ] && [ -z "$mc_pid" ] && [ "$LOW_MEM" = 0 ] && [ "${RUSTLE_MULTICOPY_EARLY:-1}" != 0 ] && [ "${RUSTLE_COPIES_EXTEND:-1}" = 1 ] \
+       && [[ " ${plan[*]} " == *" copies:"* ]] && [ "${TO_STAGE:-}" != families ]; then
+      RP_ASM_MAIN=0 RP_ONELOCI=0 RUSTLE_MULTICOPY_EQ=${RUSTLE_MULTICOPY_EQ:-0} bash "$0" multicopy_bg "${args[@]}" 2> "$OUT.multicopy.bg.err" & mc_pid=$!
+    fi
+    local mc_done=0 sdc_done=0
+    if [ "$st" = copies ] && [ -z "$sdc_pid" ] && [ "$LOW_MEM" = 0 ] && [[ " ${plan[*]} " == *" sdcontext:"* ]] && [ "${TO_STAGE:-}" != copies ]; then
+      bash "$0" sdcontext_bg "${args[@]}" 2> "$OUT.sdcontext.bg.err" & sdc_pid=$!
+    fi
+    if [ "$st" = sdcontext ] && [ -n "$sdc_pid" ]; then
+      wait "$sdc_pid" && [ -s "$OUT.fam.sd_context.tsv" ] && sdc_done=1; sdc_pid=""; cat "$OUT.sdcontext.bg.err" >&2; rm -f "$OUT.sdcontext.bg.err"
+    fi
+    if [ "$st" = copies ] && [ -n "$mc_pid" ]; then
+      wait "$mc_pid" && [ -s "$OUT.multicopy.gtf" ] && [ -s "$OUT.multicopy.tsv" ] && mc_done=1; mc_pid=""; cat "$OUT.multicopy.bg.err" >&2; rm -f "$OUT.multicopy.bg.err"
+    fi
     # audit 2026-12-13: the haplotype report reads the layered GTF, the fold table and the BAM, none of which the copies stage
     # writes, so it runs beside that stage (26 s on a human sample) once the side job, which waits for the layered GTF, has ended
     if [ "$st" = copies ] && [ -z "${TO_STAGE:-}" ] && [ "$LOW_MEM" = 0 ] && [ -z "$hap_pid" ] && [ -n "$side_pid" ] && ! kill -0 "$side_pid" 2> /dev/null; then
@@ -3768,10 +3810,10 @@ stage_all() {
     say "all: $st"
     local rc=0
     if [ -n "$gtime" ]; then
-      "$gtime" -f $'wall_s\t%e\npeak_rss_kb\t%M' -o "$OUT.$st.time.tmp" env "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?
+      "$gtime" -f $'wall_s\t%e\npeak_rss_kb\t%M' -o "$OUT.$st.time.tmp" env "RP_MULTICOPY_DONE=$mc_done" "RP_SDCONTEXT_DONE=$sdc_done" "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?
     else
       # compute nodes without GNU time (r1543 e2e, 2026-11-06): wall only, no peak RSS
-      local st0=$SECONDS; env "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?; printf 'wall_s\t%s\n' "$(( SECONDS - st0 ))" > "$OUT.$st.time.tmp"
+      local st0=$SECONDS; env "RP_MULTICOPY_DONE=$mc_done" "RP_SDCONTEXT_DONE=$sdc_done" "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?; printf 'wall_s\t%s\n' "$(( SECONDS - st0 ))" > "$OUT.$st.time.tmp"
     fi
     time_record "$st" "$rc"
     if [ "$rc" != 0 ]; then
@@ -3834,6 +3876,8 @@ case "$STAGE" in
         ( stage_ends ) & RP_ENDS_PID=$!; stage_oneloci; [ -z "$RP_ENDS_PID" ] || wait "$RP_ENDS_PID"; rm -f "$OUT.gtf.pre"
       else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; relatives) stage_relatives;; sdcontext) stage_sdcontext;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
   assign) stage_assign;; copies) stage_copies;; copies_bench) stage_copies_bench;; members) stage_members;; proteins) stage_proteins;; bridge) stage_bridge;; famgtf) stage_famgtf;; pseudogenes) stage_pseudogenes;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
+  # `all`'s background runs beside families / copies (speed 2026-12-18): their own names, so the dispatch tests can tell them apart
+  multicopy_bg) stage_multicopy;; sdcontext_bg) RP_SDCONTEXT_BG=1 stage_sdcontext;;
   # `all`'s background flag stage: the scan, then align + verdict, whose wall goes to PREFIX.flag.time
   flag_bg) stage_flag_scan; export RP_FLAG_SCAN_DONE=1; fb0=$SECONDS; stage_flag; printf 'wall_s\t%s\n' "$(( SECONDS - fb0 ))" > "$OUT.flag.time.tmp";;
   # --legacy-catalog: `assign` reads the legacy catalog, so `all` builds it; --candidates: `all` runs the (opt-in) candidates stage

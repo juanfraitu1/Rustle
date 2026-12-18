@@ -13,7 +13,7 @@
 # kernels against each other on 20,000 random cases. With --gate, each batch's longest queries are mapped first and a
 # query whose chains span >= 10 Mb has its chains aligned on all threads (results identical, written in input order).
 # Without the Rustle options the binary writes the stock output byte
-# for byte; its version is 2.30-r1287-gate6. mcl_families finds it as `minimap2-gate` on PATH (or RUSTLE_MINIMAP2), and
+# for byte; its version is 2.30-r1287-gate7 (gate7: the index sketches each batch on all threads, same index). mcl_families finds it as `minimap2-gate` on PATH (or RUSTLE_MINIMAP2), and
 # tools/mm2_shard.sh runs it for any command line carrying --gate.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

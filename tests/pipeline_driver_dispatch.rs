@@ -102,11 +102,12 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
         .output()
         .expect("bash failed to spawn");
     // `flag_scan` runs in the background from the end of assemble (round-39 audit), so its line may land anywhere after
-    // assemble's: the plan's order is checked without it, and its single run by `all_runs_..._flag_scan_once`
+    // assemble's: the plan's order is checked without it, and its single run by `all_runs_..._flag_scan_once`. So do
+    // `multicopy_bg` (beside families) and `sdcontext_bg` (beside copies), speed 2026-12-18: their runs by `all_starts_...`
     let ran = std::fs::read_to_string(&log)
         .unwrap_or_default()
         .lines()
-        .filter(|l| *l != "flag_scan" && *l != "flag_bg")
+        .filter(|l| *l != "flag_scan" && *l != "flag_bg" && *l != "multicopy_bg" && *l != "sdcontext_bg")
         .map(String::from)
         .collect();
     (ran, out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stderr).into_owned())
@@ -229,6 +230,25 @@ fn all_never_runs_the_legacy_assign_stage() {
     assert_eq!((ran, code), (vec!["assemble".to_string(), "families".into(), "copies".into()], 0));
 }
 
+/// Speed 2026-12-18: the multi-copy extension starts beside families (multicopy_bg, after assemble, before copies) and the
+/// SD context labels beside copies (sdcontext_bg, before the sdcontext stage, which then only adds the column); each once.
+#[test]
+fn all_starts_multicopy_beside_families_and_sdcontext_beside_copies() {
+    let bed = common::scratch().join("pipeline_driver_dispatch").join("sd_bg.bed");
+    std::fs::create_dir_all(bed.parent().unwrap()).unwrap();
+    std::fs::write(&bed, "x\n").unwrap();
+    let bed = bed.display().to_string();
+    let (_, code, _) = dispatch_env("all_bg", "all", false, false, &[("RUSTLE_SEDEF_BED", &bed)]);
+    assert_eq!(code, 0);
+    let log = common::scratch().join("pipeline_driver_dispatch").join("all_bg.log");
+    let ran: Vec<String> = std::fs::read_to_string(log).unwrap().lines().map(String::from).collect();
+    let n = |s: &str| ran.iter().filter(|l| *l == s).count();
+    assert_eq!((n("multicopy_bg"), n("sdcontext_bg"), n("sdcontext")), (1, 1, 1), "{ran:?}");
+    let pos = |s: &str| ran.iter().position(|l| l == s).unwrap();
+    assert!(pos("assemble") < pos("multicopy_bg") && pos("multicopy_bg") < pos("copies"), "{ran:?}");
+    assert!(pos("families") < pos("sdcontext_bg") && pos("sdcontext_bg") < pos("sdcontext"), "{ran:?}");
+}
+
 #[test]
 fn all_runs_the_flag_scan_once_in_the_background_after_assemble() {
     let (_, code) = dispatch("all_scan", "all", false, false);
@@ -322,7 +342,7 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
             .env("FAIL_STAGE", fail)
             .output()
             .expect("bash failed to spawn");
-        let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg").map(String::from).collect();
+        let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg" && *l != "multicopy_bg" && *l != "sdcontext_bg").map(String::from).collect();
         (ran, o.status.code().unwrap_or(-1))
     };
     let (ran, code) = run("a", ""); let (main, side_ok) = split_side(&ran);
@@ -424,7 +444,7 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
     let run = || -> (Vec<String>, i32) {
         let _ = std::fs::remove_file(&log);
         let o = Command::new("bash").arg("-c").arg(&script).arg(&stub_driver).arg(&log).output().expect("bash failed to spawn");
-        let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg").map(String::from).collect();
+        let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg" && *l != "multicopy_bg" && *l != "sdcontext_bg").map(String::from).collect();
         (ran, o.status.code().unwrap_or(-1))
     };
     // guided runs in the side job (after assemble, beside families): its place among the later stages is not fixed

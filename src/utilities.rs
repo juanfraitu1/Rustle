@@ -2928,9 +2928,35 @@ mod one_read {
     type Names = HashMap<Chain, Vec<Vec<u8>>>;
     /// one contig: primary reads per chain for the chains that hold an intron of `want`; with `exact`, the names of the
     /// first two primary reads that have exactly one of those chains
-    fn prim_scan(bam: &str, contig: &str, want: &HashSet<Iv>, exact: Option<&HashSet<&Chain>>) -> Result<(HashMap<Chain, u64>, Names)> {
+    /// prim_scan of every contig of `contigs`, each read in windows of record starts (seed_pool::windows) so that threads
+    /// share a long chromosome (speed 2026-12-18: one thread per contig left the step waiting for chr1). A contig's windows
+    /// are joined in order, so the counts and the first two names of each chain are those of one pass over the contig.
+    fn prim_scans<'a>(
+        bam: &str,
+        contigs: &[String],
+        threads: usize,
+        arg: impl Fn(&str) -> (&'a HashSet<Iv>, Option<&'a HashSet<&'a Chain>>) + Sync,
+    ) -> Result<Vec<(HashMap<Chain, u64>, Names)>> {
+        let h = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+        let len: HashMap<String, usize> = h.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()))).collect();
+        let pieces: Vec<(usize, (i64, i64))> = contigs.iter().enumerate().flat_map(|(i, c)| super::seed_pool::windows(len[c]).into_iter().map(move |w| (i, w))).collect();
+        let parts: Vec<_> = pool(threads.max(1))?.install(|| {
+            pieces.par_iter().map(|(i, w)| { let (want, exact) = arg(&contigs[*i]); prim_scan(bam, &contigs[*i], *w, want, exact) }).collect::<Result<Vec<_>>>()
+        })?;
+        let mut out: Vec<(HashMap<Chain, u64>, Names)> = contigs.iter().map(|_| Default::default()).collect();
+        for ((i, _), (prim, names)) in pieces.iter().zip(parts) {
+            let (p, n) = &mut out[*i];
+            prim.into_iter().for_each(|(ch, k)| *p.entry(ch).or_default() += k);
+            for (ch, v) in names {
+                let e = n.entry(ch).or_default();
+                e.extend(v.into_iter().take(2 - e.len().min(2)));
+            }
+        }
+        Ok(out)
+    }
+    fn prim_scan(bam: &str, contig: &str, span: (i64, i64), want: &HashSet<Iv>, exact: Option<&HashSet<&Chain>>) -> Result<(HashMap<Chain, u64>, Names)> {
         let (mut prim, mut names): (HashMap<Chain, u64>, Names) = Default::default();
-        scan(bam, contig, |r| {
+        super::seed_pool::scan_span(bam, contig, span, |r| {
             let Some(ch) = primary_chain(r)? else { return Ok(()) };
             if ch.is_empty() || !ch.iter().any(|i| want.contains(i)) {
                 return Ok(());
@@ -2968,7 +2994,8 @@ mod one_read {
         // streamed: the table has a row per molecule (audit 2026-12-12)
         for l in std::io::BufRead::lines(std::io::BufReader::new(std::fs::File::open(table).with_context(|| format!("read {table}"))?)) {
             let l = l?;
-            if l.starts_with('#') {
+            // the name first: few rows are wanted, and splitting every row of the table was most of this step
+            if l.starts_with('#') || !names.contains(l.split('\t').next().unwrap_or("").as_bytes()) {
                 continue;
             }
             let f: Vec<&str> = l.split('\t').collect();
@@ -2997,6 +3024,8 @@ mod one_read {
     }
     #[allow(clippy::too_many_arguments)]
     pub fn clean(base: &str, f1: &str, bam: &str, fasta: &str, out: &str, threads: usize, min_introns: &str, table: Option<&str>) -> Result<()> {
+        let t0 = std::time::Instant::now(); let tm = std::env::var_os("RUSTLE_TIMING").is_some();
+        let lap = |w: &str| if tm { eprintln!("[timing] one-read-clean {w}: {:.1}s", t0.elapsed().as_secs_f64()) };
         let (bt, ft) = (read(base)?, read(f1)?);
         let min: usize = min_introns.trim().parse().with_context(|| format!("MIN_INTRONS {min_introns}"))?;
         let (mut have, mut bhas): (HashSet<(&str, Chain)>, HashMap<(&str, Iv), Vec<Chain>>) = Default::default();
@@ -3008,19 +3037,34 @@ mod one_read {
         }
         let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
         let f1m = models(&ft)?;
+        lap("models");
         let mut cand: IndexMap<(&str, Chain), &Vec<&str>> = IndexMap::new();
         let mut seen = 0;
-        for x in f1m.values() {
+        // speed 2026-12-18: the reading frames in parallel (the genome is read with pread); the walk below stays in file order
+        let f1v: Vec<_> = f1m.values().collect();
+        let frames: Vec<Option<(usize, u8)>> = pool(threads)?.install(|| {
+            f1v.par_iter()
+                .map(|x| {
+                    let ch = chain(&x.ex);
+                    if ch.len() < min || !stranded(x.strand) || have.contains(&(x.chrom, ch)) {
+                        return Ok(None);
+                    }
+                    super::gtf_ptc::call_fa(&fa, x.chrom, &x.ex, x.strand).map(Some)
+                })
+                .collect::<Result<Vec<_>>>()
+        })?;
+        for (x, f) in f1v.iter().zip(frames) {
+            let Some((o, p)) = f else { continue };
             let k = (x.chrom, chain(&x.ex));
-            if k.1.len() < min || !stranded(x.strand) || have.contains(&k) || cand.contains_key(&k) {
+            if cand.contains_key(&k) {
                 continue;
             }
             seen += 1;
-            let (o, p) = super::gtf_ptc::call_fa(&fa, x.chrom, &x.ex, x.strand)?;
             if p == 0 && o >= MIN_ORF {
                 cand.insert(k, &x.lines);
             }
         }
+        lap("models + ORF");
         let mut per: HashMap<&str, (HashSet<Iv>, HashSet<&Chain>)> = HashMap::new();
         for (c, ch) in cand.keys() {
             let e = per.entry(c).or_default();
@@ -3028,8 +3072,9 @@ mod one_read {
             e.1.insert(ch);
         }
         let contigs: Vec<String> = bam_contigs(bam)?.into_iter().filter(|c| per.contains_key(c.as_str())).collect();
-        let scans: Result<Vec<_>> = pool(threads)?.install(|| contigs.par_iter().map(|c| prim_scan(bam, c, &per[c.as_str()].0, Some(&per[c.as_str()].1))).collect());
-        let scans: HashMap<&str, _> = contigs.iter().map(String::as_str).zip(scans?).collect();
+        let scans = prim_scans(bam, &contigs, threads, |c| (&per[c].0, Some(&per[c].1)))?;
+        let scans: HashMap<&str, _> = contigs.iter().map(String::as_str).zip(scans).collect();
+        lap("BAM scan");
         let has: HashMap<&str, _> = scans.iter().map(|(c, s)| (*c, by_intron(&s.0))).collect();
         let none = Vec::new();
         let mut ok: Vec<&(&str, Chain)> = cand
@@ -3048,6 +3093,7 @@ mod one_read {
             ok.retain(|k| lone(k).is_some_and(|n| !tied.contains(n)));
             nr -= ok.len();
         }
+        lap("filter + rivals");
         write_atomic(out, |w| {
             w.write_all(bt.as_bytes())?;
             for k in &ok {
@@ -3151,8 +3197,8 @@ mod one_read {
             want.entry(c).or_default().extend(ch);
         }
         let contigs: Vec<String> = bam_contigs(bam)?.into_iter().filter(|c| want.contains_key(c.as_str())).collect();
-        let scans: Result<Vec<_>> = pool(threads.max(1))?.install(|| contigs.par_iter().map(|c| prim_scan(bam, c, &want[c.as_str()], None)).collect());
-        let scans: HashMap<&str, _> = contigs.iter().map(String::as_str).zip(scans?).collect();
+        let scans = prim_scans(bam, &contigs, threads, |c| (&want[c], None))?;
+        let scans: HashMap<&str, _> = contigs.iter().map(String::as_str).zip(scans).collect();
         let has: HashMap<&str, _> = scans.iter().map(|(c, s)| (*c, by_intron(&s.0))).collect();
         let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
         let mut n = 0;

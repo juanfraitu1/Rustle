@@ -770,6 +770,79 @@ index 0000000..72182e6
 +}
 +#endif
 +#endif
+diff --git a/index.c b/index.c
+index 9685006..cf40701 100644
+--- a/index.c
++++ b/index.c
+@@ -291,12 +291,28 @@ static void mm_idx_post(mm_idx_t *mi, int n_threads)
+ #include "bseq.h"
+ 
+ typedef struct {
+-	int mini_batch_size;
++	int mini_batch_size, n_threads;
+ 	uint64_t batch_size, sum_len;
+ 	mm_bseq_file_t *fp;
+ 	mm_idx_t *mi;
+ } pipeline_t;
+ 
++// gate7: the sequences of a batch are sketched on n_threads; each into its own vector, joined in input order,
++// so the batch's minimizer array (and the index) is the serial loop's byte for byte
++typedef struct {
++	mm_bseq1_t *seq;
++	mm128_v *a;
++	const mm_idx_t *mi;
++} sketch_par_t;
++
++static void worker_sketch(void *data, long i, int tid)
++{
++	sketch_par_t *d = (sketch_par_t*)data;
++	mm_bseq1_t *t = &d->seq[i];
++	if (t->l_seq > 0)
++		mm_sketch(0, t->seq, t->l_seq, d->mi->w, d->mi->k, t->rid, d->mi->flag&MM_I_HPC, &d->a[i]);
++}
++
+ typedef struct {
+     int n_seq;
+ 	mm_bseq1_t *seq;
+@@ -368,11 +384,27 @@ static void *worker_pipeline(void *shared, int step, void *in)
+ 		} else free(s);
+     } else if (step == 1) { // step 1: compute sketch
+         step_t *s = (step_t*)in;
++		if (p->n_threads > 1 && s->n_seq > 1) {
++			sketch_par_t d;
++			size_t n = 0;
++			d.seq = s->seq, d.mi = p->mi;
++			d.a = (mm128_v*)calloc(s->n_seq, sizeof(mm128_v));
++			kt_for(p->n_threads, worker_sketch, &d, s->n_seq);
++			for (i = 0; i < s->n_seq; ++i) n += d.a[i].n;
++			kv_resize(mm128_t, 0, s->a, s->a.n + n);
++			for (i = 0; i < s->n_seq; ++i) {
++				if (d.a[i].n) memcpy(s->a.a + s->a.n, d.a[i].a, d.a[i].n * sizeof(mm128_t));
++				s->a.n += d.a[i].n;
++				kfree(0, d.a[i].a);
++			}
++			free(d.a);
++		}
+ 		for (i = 0; i < s->n_seq; ++i) {
+ 			mm_bseq1_t *t = &s->seq[i];
+-			if (t->l_seq > 0)
+-				mm_sketch(0, t->seq, t->l_seq, p->mi->w, p->mi->k, t->rid, p->mi->flag&MM_I_HPC, &s->a);
+-			else if (mm_verbose >= 2)
++			if (t->l_seq > 0) {
++				if (!(p->n_threads > 1 && s->n_seq > 1))
++					mm_sketch(0, t->seq, t->l_seq, p->mi->w, p->mi->k, t->rid, p->mi->flag&MM_I_HPC, &s->a);
++			} else if (mm_verbose >= 2)
+ 				fprintf(stderr, "[WARNING] the length database sequence '%s' is 0\n", t->name);
+ 			free(t->seq); free(t->name);
+ 		}
+@@ -394,6 +426,7 @@ mm_idx_t *mm_idx_gen(mm_bseq_file_t *fp, int w, int k, int b, int flag, int mini
+ 	pl.mini_batch_size = (uint64_t)mini_batch_size < batch_size? mini_batch_size : batch_size;
+ 	pl.batch_size = batch_size;
+ 	pl.fp = fp;
++	pl.n_threads = n_threads;
+ 	pl.mi = mm_idx_init(w, k, b, flag);
+ 
+ 	kt_pipeline(n_threads < 3? n_threads : 3, worker_pipeline, &pl, 3);
 diff --git a/ksw2_avx2_test.c b/ksw2_avx2_test.c
 new file mode 100644
 index 0000000..37b680e
@@ -1525,7 +1598,7 @@ index 54f78a4..e68f6f2 100644
      } else if (step == 2) { // step 2: output
  		void *km = 0;
 diff --git a/minimap.h b/minimap.h
-index 41fe462..6ccb3dc 100644
+index 41fe462..b71e6ec 100644
 --- a/minimap.h
 +++ b/minimap.h
 @@ -5,7 +5,7 @@
@@ -1533,7 +1606,7 @@ index 41fe462..6ccb3dc 100644
  #include <sys/types.h>
  
 -#define MM_VERSION "2.30-r1287"
-+#define MM_VERSION "2.30-r1287-gate6"
++#define MM_VERSION "2.30-r1287-gate7"
  
  #define MM_F_NO_DIAG       (0x001LL) // no exact diagonal hit
  #define MM_F_NO_DUAL       (0x002LL) // skip pairs where query name is lexicographically larger than target name

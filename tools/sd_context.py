@@ -14,12 +14,14 @@ set to N, alignments = the blocks of the SEDEF rows with one side in each window
   ~20 kb units; row 2489, adopted by the user 2026-12-18); overlapping loci or a locus > 500 kb: skipped.
 Family label = the label of >= half of its judged pairs, else mixed; NA without a judged pair.
 Writes PREFIX.fam.sd_context.tsv; with --report, adds the column sd_context to that table (written atomically).
+--from-table PREFIX --report R: only the column, from the labels of an existing PREFIX.fam.sd_context.tsv.
 Known limits: the 100 kb test failed one pre-registered bar (row 2489: bonobo TSPY, copies spread over ~13 Mb of chrY,
 reads mixed) and row 2488's check on ENC_b1 rDNA (phase-blind check, 0.72); adopted by the user anyway. Pairs left `none`
 still often share sequence the SEDEF rows do not cover (apes, no repeat BED).
 """
 import sys, os, re, hashlib, itertools, collections, bisect
 from concurrent.futures import ProcessPoolExecutor
+import multiprocessing
 import numpy as np
 
 F, NEAR, DIAG_TOL, GAP = 50000, 5000, 1000, 10000     # flank cut, flank zone that decides long, diagonal tolerance, chain gap
@@ -148,9 +150,8 @@ def kmer_share(seq):
 _st = {}
 
 
-def init(fasta, sedef, reps):
-    import pysam
-    _st['fa'] = pysam.FastaFile(fasta); _st['rows'] = load_rows(sedef); te = collections.defaultdict(list)
+def load(sedef, reps):
+    _st['rows'] = load_rows(sedef); te = collections.defaultdict(list)
     if reps:
         for l in open(reps):
             f = l.split('\t', 3)
@@ -162,6 +163,11 @@ def init(fasta, sedef, reps):
             if s <= m[-1][1]: m[-1][1] = max(m[-1][1], e)
             else: m.append([s, e])
         _st['te'][c] = np.array(m)
+
+
+def init(fasta):
+    import pysam
+    _st['fa'] = pysam.FastaFile(fasta)
 
 
 def window(g, lo, hi):
@@ -238,7 +244,9 @@ def run(pre, fasta, sedef, reps, report, threads):
     for k, m in fams.items():
         ps = sorted(itertools.combinations(m, 2), key=lambda p: hashlib.md5(f"{p[0]['name']}|{p[1]['name']}".encode()).hexdigest())[:PAIRS]
         jobs += ps; owner += [k] * len(ps)
-    with ProcessPoolExecutor(threads, initializer=init, initargs=(fasta, sedef, reps)) as ex:
+    # speed 2026-12-18: the tables are read once here and the forked workers share them (each worker parsed them: 18 s on CHM13)
+    load(sedef, reps)
+    with ProcessPoolExecutor(threads, mp_context=multiprocessing.get_context('fork'), initializer=init, initargs=(fasta,)) as ex:
         cls = list(ex.map(pair_class, jobs, chunksize=16))
     by = collections.defaultdict(list)
     for k, c in zip(owner, cls): by[k].append(c)
@@ -249,16 +257,27 @@ def run(pre, fasta, sedef, reps, report, threads):
             lab[k], c = family_label(by[k]); j = sum(c.values())
             print(k, len(fams[k]), len(by[k]), j, *(f'{c[x] / j:.2f}' if j else 'NA' for x in KINDS), lab[k], sep='\t', file=fh)
     os.replace(out + '.tmp', out)
-    if report:
-        rows = [r.split('\t') for r in open(report).read().split('\n')]
-        assert rows[0][0] == 'family_id', f'{report}: no family_id header'
-        j = rows[0].index('sd_context') if 'sd_context' in rows[0] else None     # a rerun replaces its own column
-        if j is not None: rows = [r[:j] + r[j + 1:] if len(r) > j else r for r in rows]
-        new = ['\t'.join(rows[0] + ['sd_context'])] + ['\t'.join(r + [lab.get(r[0], 'NA')]) if r != [''] else '' for r in rows[1:]]
-        with open(report + '.tmp', 'w') as fh: fh.write('\n'.join(new))
-        os.replace(report + '.tmp', report)
+    if report: add_column(report, lab)
     n = collections.Counter(lab.values())
     print(f'sd_context: {len(fams)} families, {len(jobs)} pairs -> {out}; families by label: {dict(n)}')
+
+
+def add_column(report, lab):
+    rows = [r.split('\t') for r in open(report).read().split('\n')]
+    assert rows[0][0] == 'family_id', f'{report}: no family_id header'
+    j = rows[0].index('sd_context') if 'sd_context' in rows[0] else None     # a rerun replaces its own column
+    if j is not None: rows = [r[:j] + r[j + 1:] if len(r) > j else r for r in rows]
+    new = ['\t'.join(rows[0] + ['sd_context'])] + ['\t'.join(r + [lab.get(r[0], 'NA')]) if r != [''] else '' for r in rows[1:]]
+    with open(report + '.tmp', 'w') as fh: fh.write('\n'.join(new))
+    os.replace(report + '.tmp', report)
+
+
+def from_table(pre, report):
+    """--from-table: the labels of an existing PREFIX.fam.sd_context.tsv (a run before the report existed) into the report"""
+    rows = [l.rstrip('\n').split('\t') for l in open(pre + '.fam.sd_context.tsv')]
+    assert rows[0][0] == 'family_id' and rows[0][-1] == 'sd_context', f'{pre}.fam.sd_context.tsv: unexpected header'
+    add_column(report, {r[0]: r[-1] for r in rows[1:]})
+    print(f'sd_context: {len(rows) - 1} families, labels of {pre}.fam.sd_context.tsv -> column sd_context of {report}')
 
 
 def selftest():
@@ -312,5 +331,6 @@ if __name__ == '__main__':
     rep = a[a.index('--report') + 1] if '--report' in a else None
     th = int(a[a.index('--threads') + 1]) if '--threads' in a else 4
     pos = [x for i, x in enumerate(a) if not x.startswith('--') and (i == 0 or a[i - 1] not in ('--report', '--threads'))]
+    if '--from-table' in a and rep and pos: from_table(pos[0], rep); sys.exit()
     if len(pos) < 3: sys.exit(__doc__)
     run(pos[0], pos[1], pos[2], pos[3] if len(pos) > 3 else None, rep, th)
