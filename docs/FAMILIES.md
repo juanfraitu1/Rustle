@@ -1549,6 +1549,28 @@ are no more SD-prone than other tied loci.
 
 <!-- chapter 5: formerly docs/UNSPLICED_MEMBERS_2026-11-30.md -->
 
+### 8. Does Rustle find expansions? (row 2495, 2026-12-18; rows 2459, 2110)
+**No as a count, yes as the expressed copies.** An expansion is a genome event; RNA sees only the copies that are
+expressed. Tested on gorilla against Yoo 2025's own catalogue (Table XXI.82 lineage-specific SDs, Table VIII.38 expanded
+copies), KB3781 fibroblast and OR6737 testis, descriptive:
+
+| | KB3781 | OR6737 |
+|---|---|---|
+| assembled family loci in gorilla-specific SDs (2 % of the genome) | 0.25 (12x) | 0.31 (15x) |
+| families with >= 2 assembled loci in gorilla-specific SDs | 39 | 85 |
+| Yoo LRPAP1 copies with a family locus | 8 of 10 | 9 of 10 |
+| Yoo MAPKBP1 / JMJD7-PLA2G4B / SPTBN5 copies with a family locus | 12 of 27 | 8 of 27 |
+| loci with only tied reads; share in gorilla-specific SDs (v loci with clear reads) | 41; 0.17 (0.26) | 110; 0.21 (0.32) |
+
+- **Loci held only by exactly tied reads do not count expansions.** They sit less often in lineage-specific SDs than other
+  family loci at every depth, none of Yoo's 37 copies is held by ties alone (PSVs place their reads), the number moves 2.7x
+  with tissue, and the largest groups are rDNA units (as on HG002: 326 of 343) and X / Y ampliconic copies. Row 2459: tie-group
+  size follows expression, not copy number. Ties mark recent identity, not lineage.
+- **Yoo copies without a family locus are mostly silent:** in fibroblast 16 of 17 have fewer than 3 primary reads.
+- **What may be said:** "Rustle recovers the expressed copies of lineage-specific expansions from RNA alone, and its gene
+  families are 12-15x enriched in them; the expansion itself is defined in the genome." Not "Rustle counts / detects
+  expansions". Limits: one genome, two tissues, no bar; the other apes of Table XXI.82 not run.
+
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 
 ### Current state
