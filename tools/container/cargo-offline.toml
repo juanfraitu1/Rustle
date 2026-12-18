@@ -1,0 +1,9 @@
+# cargo inside the container: crates come from the vendored copy made by bundle.sh (no crates.io)
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "/opt/cargo-vendor"
+
+[net]
+offline = true

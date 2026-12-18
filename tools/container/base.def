@@ -1,0 +1,14 @@
+# Base OS layer of the Rustle container: AlmaLinux 9, the OS the pipeline was developed and validated on (Fritz),
+# with the system commands the scripts call (gawk as awk, flock, ps / pkill / free, column, /usr/bin/time).
+# Built ONCE with network by bundle.sh into BUNDLE/base.sif; every later build starts from that file, offline.
+Bootstrap: docker
+From: almalinux:9
+
+%post
+    dnf -y install --setopt=install_weak_deps=False gawk procps-ng util-linux time findutils which diffutils \
+        hostname file less tar gzip bzip2 xz patch glibc-langpack-en
+    dnf clean all
+    rm -rf /var/cache/dnf
+
+%labels
+    Purpose rustle-base

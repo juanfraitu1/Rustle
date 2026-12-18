@@ -1,0 +1,44 @@
+# Rustle container, layer 3: the repository snapshot + its binaries, compiled offline from the vendored crates.
+# Rebuilt every time the code changes (build.sh app: a few minutes). Run:
+#   apptainer run rustle.sif all --bam X.bam --fasta G.fa --out OUT/x --threads 16     (= tools/rustle_pipeline.sh ...)
+#   apptainer exec rustle.sif <any tool: minimap2, samtools, python3, rustle-dev ...>
+Bootstrap: localimage
+From: {{ DEPS }}
+
+%files
+    {{ SRC }} /opt/rustle-src.tar
+    {{ BUNDLE }}/cargo-vendor /opt/cargo-vendor
+    {{ BUNDLE }}/Cargo.lock.sha256 /opt/cargo-vendor.Cargo.lock.sha256
+    {{ REPO }}/tools/container/rustle-dev /usr/local/bin/rustle-dev
+    {{ REPO }}/tools/container/cargo-offline.toml /opt/cargo-home/config.toml
+
+%post
+    set -eu
+    mkdir -p /opt/rustle && tar -xf /opt/rustle-src.tar -C /opt/rustle && rm /opt/rustle-src.tar
+    . /opt/envs/full/activate.sh
+    export CARGO_HOME=/opt/cargo-home
+    cd /opt/rustle
+    cargo build --release --offline --locked --bins -j {{ JOBS }} > /opt/rustle/BUILD.log 2>&1 || { tail -40 /opt/rustle/BUILD.log; exit 1; }
+    rm -rf target/release/build target/release/deps target/release/incremental target/release/.fingerprint
+    chmod 755 /usr/local/bin/rustle-dev
+    chmod -R a+rX /opt
+
+%environment
+    . /opt/envs/full/activate.sh
+    export PATH=/opt/rustle/tools:$PATH:/opt/envs/bench/env/bin:/opt/envs/graph/env/bin
+    export RUSTLE_DIR=/opt/rustle CARGO_HOME=/opt/cargo-home SEDEF_SRC=/opt/bundle/git/sedef.git
+    export PYTHONNOUSERSITE=1 LC_ALL=C.UTF-8
+    unset PYTHONPATH PYTHONHOME
+
+%runscript
+    exec /opt/rustle/tools/rustle_pipeline.sh "$@"
+
+%test
+    set -e
+    for t in minimap2 minimap2-gate samtools mmseqs gffread miniprot python3 blastp orfanage seqwish; do command -v $t > /dev/null || { echo "missing $t"; exit 1; }; done
+    python3 -c 'import pysam, numpy, scipy, parasail'
+    /opt/rustle/target/release/copy_assign --help > /dev/null
+    echo "rustle container test: ok ($(cat /opt/rustle/VERSION))"
+
+%labels
+    Purpose rustle

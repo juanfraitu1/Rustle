@@ -1,0 +1,17 @@
+#!/bin/bash
+# rustle-dev: use the container's frozen tools on a LIVE Rustle checkout (your edits, no image rebuild).
+#   apptainer exec --bind /path/to/Rustle rustle.sif rustle-dev /path/to/Rustle build
+#   apptainer exec --bind /path/to/Rustle,/data rustle.sif rustle-dev /path/to/Rustle all --bam ... --out ...
+# build: cargo build --release, offline, into REPO/target-container (never the host's target/, which other runs use).
+# Anything else: that checkout's tools/rustle_pipeline.sh with those binaries (RUSTLE_BIN).
+# Offline build works while Cargo.lock matches the bundle; after adding a crate, rerun bundle.sh cargo + build.sh app.
+set -euo pipefail
+R=$(readlink -f "${1:?usage: rustle-dev REPO build | rustle-dev REPO <pipeline args>}"); shift
+T=${RUSTLE_DEV_TARGET:-$R/target-container}
+if [ "${1:-}" = build ]; then
+  cmp -s <(sha256sum < "$R/Cargo.lock" | cut -d' ' -f1) /opt/cargo-vendor.Cargo.lock.sha256 ||
+    echo "rustle-dev: Cargo.lock differs from the vendored one; the offline build fails if a crate is new (bundle.sh cargo)" >&2
+  cd "$R" && exec cargo build --release --offline --bins -j "${JOBS:-$(nproc)}" --target-dir "$T"
+fi
+[ -x "$T/release/copy_assign" ] || { echo "rustle-dev: no binaries in $T/release: run 'rustle-dev $R build' first" >&2; exit 2; }
+RUSTLE_BIN=$T/release exec "$R/tools/rustle_pipeline.sh" "$@"

@@ -1,0 +1,32 @@
+# Rustle container, layer 2: every tool the pipeline calls, from the frozen bundle only (no network).
+# Rebuilt only when pixi.lock or the minimap2-gate patch changes (build.sh decides). Envs (from pixi.toml):
+#   full  = default tools + the Rust / C toolchain (the pipeline, and rebuilding Rustle inside the container)
+#   bench = orfanage, blastp, liftoff, gffcompare ... (opt-in steps: proteins --gff, RUSTLE_STRICT_FAMILIES)
+#   graph = seqwish, odgi, vg, minigraph ... (opt-in family graph)
+# Comparator envs (flair, sqanti3, isocon) are left out on purpose: they are not the pipeline.
+Bootstrap: localimage
+From: {{ BUNDLE }}/base.sif
+
+%files
+    {{ BUNDLE }}/env-full.sh /opt/bundle/env-full.sh
+    {{ BUNDLE }}/env-bench.sh /opt/bundle/env-bench.sh
+    {{ BUNDLE }}/env-graph.sh /opt/bundle/env-graph.sh
+    {{ BUNDLE }}/git /opt/bundle/git
+    {{ REPO }}/tools/minimap2_gate /opt/bundle/minimap2_gate
+
+%post
+    set -eu
+    for e in full bench graph; do
+        bash /opt/bundle/env-$e.sh -o /opt/envs/$e -q
+        rm /opt/bundle/env-$e.sh
+    done
+    # minimap2-gate (minimap2 2.30 + Rustle's exon gate): its build script clones GitHub; point that at the bundled mirror
+    export CONDA_PREFIX=/opt/envs/full/env PATH=/opt/envs/full/env/bin:$PATH
+    # (git config in the environment, not ~/.gitconfig: some Apptainer setups cannot write /root during a build)
+    export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.file:///opt/bundle/git/minimap2.git.insteadOf GIT_CONFIG_VALUE_0=https://github.com/lh3/minimap2
+    JOBS={{ JOBS }} bash /opt/bundle/minimap2_gate/build.sh /opt/envs/full/env/bin
+    rm -rf /opt/bundle/minimap2_gate
+    # the SEDEF mirror stays in /opt/bundle/git for tools/sedef/run_sedef.sh (SEDEF_SRC)
+
+%labels
+    Purpose rustle-deps
