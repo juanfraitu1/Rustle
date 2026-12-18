@@ -3257,7 +3257,7 @@ out. One read set is aligned twice: to the reference without the copy, and to th
 | second allele 0.4 % | 1 of 3 | 1.00 | 0 |
 | nothing missing | 0 calls | - | 0 |
 
-Why f10 was missed: the sequence test merged the copy (69 reads) into A's sequence at 75 differences with p = 1.0: of the 18 reads covering all 75 sites only 1 matches the copy at every one (the others miss one or two), and IsoCon's placement factor for 75 positions (~1e167) outweighs the read bound (1e-135). The test assumes close neighbours; the more diverged a copy, the less exact support it keeps (also row 1986's unexplained 'most diverged copies missed most'). Row 2483 tested support by 90 % of the sites: no change (synthetic 5 of 6 both, KB3781 37 of 79 both): the test also needs reads that cover every differing site, and few do when the sites span the transcript. Stated limit.
+Why f10 was missed: the sequence test merged the copy (69 reads) into A's sequence at 75 differences with p = 1.0: of the 18 reads covering all 75 sites only 1 matches the copy at every one (the others miss one or two), and IsoCon's placement factor for 75 positions (~1e167) outweighs the read bound (1e-135). The test assumes close neighbours; the more diverged a copy, the less exact support it keeps (also row 1986's unexplained 'most diverged copies missed most'). Row 2483 tested support by 90 % of the sites: no change (synthetic 5 of 6 both, KB3781 37 of 79 both): the test also needs reads that cover every differing site, and few do when the sites span the transcript. Row 2484 let reads count that cover 90 % of the sites: diverged synthetic copies split off (10 -> 11 of 12) but no call changes on KB3781 (37 of 79 both). Stated limit, with one more: a read chain that is a piece of two longer chains is dropped as ambiguous, so two one-read chains can remove a whole isoform from the test (row 2484, synthetic f20).
 
 **2. Copies removed by hand, real reads (rows 2020, 2083, 2471).** Here the truth is exact. On HG002, with 98 copies of its
 own paternal assembly removed, 0.89 of a removed copy's reads went to its placed sequence. On CHM13 (a foreign reference)
@@ -3284,7 +3284,7 @@ copy, on 396 planted gorilla copies and 16 real orangutan loci (pri against alt)
 - Claimed: a sequence the reference lacks is found when it is distinguishable (>= 1 %, >= 20 reads, in a family). Its reads
   then get a place of their own, on the individual's own reference and on another's.
 - Not claimed: that a placed sequence is a copy rather than an allele (closed: second individual row 2194, graph forms
-  2251-2266, frozen hallmark detector row 2476); completeness (2 of 10 on PPY); copy number (a DNA quantity, row 1594);
+  2251-2266, frozen hallmark detector row 2476: on the T2T orangutans' own haplotypes, PPY + PAB pooled, it finds 9 of 20 missing copies and 9 of 126 calls are copies; most other calls are reads that fit the other haplotype better, i.e. real haplotype differences); completeness (2 of 10 on PPY); copy number (a DNA quantity, row 1594);
   the missing copy's own transcript models (a model on `PLACED_i` follows the nearest known copy, row 2073).
 - The hallmark columns rank; they do not decide. Equidistance >= 0.9 is the strongest sign seen on real reads (2 of 2 found
   copies at the top on PPY; post hoc, one individual).
