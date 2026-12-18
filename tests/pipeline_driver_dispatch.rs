@@ -1166,6 +1166,8 @@ fn graphcmp_needs_the_copies_table_and_an_assembly() {
     let o = run();
     assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("the assembly"), "{:?}", o);
     std::fs::write(format!("{}.gtf", out.display()), "x\n").unwrap();
+    // families after the assembly, as in a run (on filesystems with sub-second times the copies table was older and refused)
+    std::fs::write(format!("{}.fam.copies.tsv", out.display()), "x\n").unwrap();
     assert_eq!(run().status.code(), Some(0));
     let got = std::fs::read_to_string(format!("{}.fam.graphcmp/summary.tsv", out.display())).unwrap();
     assert_eq!(got, format!("stage {}.gtf\n", out.display()));
