@@ -1583,6 +1583,12 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   Ren clusters, precision 0.959 -> 0.912; `RUSTLE_EXPANSIONS_P=0.3` = Ren's setting, which drops small partial copies).
   A 0.80 identity floor finds more (held out +0.17 / +0.04 recall) but costs precision, also with a cover + exon rule
   (row 2510: TEST precision 0.923 -> 0.727, mostly DUX4 D4Z4 array units); it stays a switch, nothing ships for it.
+  Rows 2514 / 2515 / 2518: since 2026-12-19 a record under the identity floor is no longer dropped whole. Its stretches
+  whose 1 kb windows all reach the floor count as hits, and a copy that needs such a stretch must carry >= 1/3 of the
+  gene's exon bases (Ren 2026's one third). On Ren's held-out half recall 0.778 -> 0.843, precision 0.923 -> 0.915, +10 s;
+  on the ape genomes against Yoo's table recall 0.881 -> 0.990, precision 0.831 -> 0.840. `RUSTLE_EXPANSIONS_SEGMENTS=0`
+  = before. Using found copies as new queries (3 rounds) fails precision and time with or without the guard: it follows
+  duplicons shared between unrelated genes (ARL17B, LRRC37B, NBPF); not in the tool.
 
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 
