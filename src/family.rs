@@ -50,12 +50,6 @@ pub mod arms {
         impl GenomeRepParams {
             pub fn from_env() -> Self {
                 let mut p = Self::default();
-                if let Some(x) = crate::env_opt("RUSTLE_GENOME_MIN_IDENTITY") {
-                    p.min_identity = x;
-                }
-                if let Some(x) = crate::env_opt("RUSTLE_GENOME_MIN_BLOCK") {
-                    p.min_block = x;
-                }
                 if let Ok(v) = std::env::var("RUSTLE_MINIMAP2") {
                     p.minimap2 = v;
                 }
@@ -9583,11 +9577,6 @@ pub mod arms {
             !matches!(std::env::var("RUSTLE_SD_READ_ISOFORM"), Ok(v) if v == "0")
         }
 
-        /// `RUSTLE_SD_ISOFORM_K`: junction-support floor k, default [`ISOFORM_MIN_READS`].
-        pub fn isoform_k() -> u64 {
-            crate::env_opt("RUSTLE_SD_ISOFORM_K")
-                .unwrap_or(ISOFORM_MIN_READS)
-        }
 
         /// One node of the copy graph: a gene-level locus with its exons and the exons of its representative transcript.
         #[derive(Clone, Debug, PartialEq, Eq)]
@@ -10467,7 +10456,7 @@ pub mod arms {
             nodes.len()
         );
             let nodes = if isoform_enabled() {
-                let k = isoform_k();
+                let k = ISOFORM_MIN_READS;
                 let (w, n_widened) = widen_with_read_isoforms(&nodes, reads, k);
                 let queries: usize = w.iter().map(|n| n.tx_chains.len()).sum();
                 eprintln!(
@@ -10676,10 +10665,7 @@ pub mod arms {
                 if std::env::var("RUSTLE_SD_READ_ISOFORM").is_err() {
                     assert!(isoform_enabled());
                 }
-                if std::env::var("RUSTLE_SD_ISOFORM_K").is_err() {
-                    assert_eq!(isoform_k(), 5);
-                    assert_eq!(ISOFORM_MIN_READS, 5);
-                }
+                assert_eq!(ISOFORM_MIN_READS, 5);
             }
 
             #[test]
@@ -20327,9 +20313,6 @@ pub mod copy_assign {
                 }
                 best_match[ci] = nmatch;
                 let unaligned = qlen.saturating_sub(qe.saturating_sub(qs)) as u64; // read bases the hit leaves unexplained
-                if std::env::var_os("RUSTLE_STAR_DEBUG").is_some() {
-                    eprintln!("[star]   hit read {ri} copy {ci} {} q{qs}-{qe}/{qlen} t{ts} match={nmatch} blk={blk} nm={nm} x={n_x} i={n_i} d={n_d} aligned={n_aligned} unaligned={unaligned}", f[4]);
-                }
                 edits[ci] = Some((n_x, n_aligned, nm, blk, n_i, n_d, unaligned));
                 per_copy[ci] = Some(v);
                 per_pos[ci] = Some(vp);
@@ -22796,7 +22779,7 @@ pub mod copy_assign {
                     col_canon[col].get_or_insert(g);
                 }
             }
-            let mparams = MosaicParams::from_env();
+            let mparams = MosaicParams::default();
             // RNA-editing filter (Clair3-RNA): a pre-pass flags A↔G columns with within-copy heterogeneity so the
             // significance certificate downweights them. Reuses the per-read PSV observations built above.
             let editing_cols: Vec<bool> = if p.rna_editing_filter && need_obs {
@@ -23107,9 +23090,6 @@ pub mod copy_assign {
                             result: Some(ReadResult { read_index: ri, mapped_copy: mc, psv: a.clone(), combined: a, psv_obs: vec![None; fp.n_cols], junctions: Vec::new() }),
                         },
                     );
-                }
-                if std::env::var_os("RUSTLE_STAR_DEBUG").is_some() {
-                    eprintln!("[star] read {ri} len={} candidates={:?} cols={}", read.seq.len(), cand, obs.len());
                 }
                 // the read's own splice junctions as READ positions (the first base after each intron), from the
                 // record whose sequence was aligned — the same coordinate system as the candidates' junctions
@@ -23447,13 +23427,6 @@ pub mod copy_assign {
                     let sd = (n * r0 * (1.0 - r0)).sqrt().max(1e-9);
                     let z = (nm as f64 - mean) / sd; // normal approximation of the binomial tail
                     let p_tail = 0.5 * (1.0 - erf_approx(z / std::f64::consts::SQRT_2));
-                    if std::env::var_os("RUSTLE_STAR_DEBUG").is_some() {
-                        // §6hc: break the edit count out by kind (X/I/D/unaligned) so an origin-certificate
-                        // rejection can be diagnosed as substitution-driven (real divergence at the columns
-                        // that matter) vs indel/unaligned-driven (structure, or a soft-clip/gap artifact the
-                        // PSV-column comparison never saw) without re-instrumenting from scratch each time.
-                        eprintln!("[star]   certificate read {ri} {} best={} X={n_x} I={n_i} D={n_d} unaligned={unaligned} explained_unaligned={n_explained_unaligned} aligned={n_aligned} edits={nm} n={blk} mean={mean:.1} z={z:.1} p={p_tail:.2e} -> {}", names[ri], a.best_copy, if nm as f64 > mean && p_tail < p.alpha { "REJECT" } else { "pass" });
-                    }
                     if nm as f64 > mean && p_tail < p.alpha {
                         a.status = AssignStatus::Ambiguous;
                         a.resolvable = false;
@@ -23562,10 +23535,6 @@ pub mod copy_assign {
                             gpos: gpos.clone(),
                         },
                     );
-                }
-                if std::env::var_os("RUSTLE_STAR_DEBUG").is_some() && !feats.psv_obs.is_empty() {
-                    let match_counts: Vec<usize> = profiles.iter().map(|pr| pr.alleles.iter().zip(feats.psv_obs.iter()).filter(|(x, o)| x.is_some() && *x == *o).count()).collect();
-                    eprintln!("[star]   verdict best={} status={:?} n_dec={} margin={:.2} min_p={:.2e} p={:.2e} matches={:?}", a.best_copy, a.status, a.n_decisive, a.log_lr_margin, a.min_p_value, a.p_value, match_counts);
                 }
                 (
                     ri,
@@ -26873,20 +26842,11 @@ pub mod denovo_pipeline {
             .unwrap_or(false)
     }
 
-    /// Gap multiplier `k` for `locus_growth_extent` (`RUSTLE_LOCUS_GROWTH_K`, default 3.0).
-    fn growth_k() -> f64 {
-        crate::env_opt("RUSTLE_LOCUS_GROWTH_K")
-            .filter(|x: &f64| *x > 0.0)
-            .unwrap_or(3.0)
-    }
-
-    /// Minimum crossing-read fraction for `locus_growth_extent` (`RUSTLE_LOCUS_GROWTH_MIN_FRAC`, default 0.10,
-    /// reused unchanged from the already-calibrated `--min-boundary-fraction`, copy_assign.rs §6hs).
-    fn growth_min_frac() -> f64 {
-        crate::env_opt("RUSTLE_LOCUS_GROWTH_MIN_FRAC")
-            .filter(|x: &f64| *x > 0.0)
-            .unwrap_or(0.10)
-    }
+    /// Gap multiplier `k` for `locus_growth_extent`.
+    const GROWTH_K: f64 = 3.0;
+    /// Minimum crossing-read fraction for `locus_growth_extent` (reused unchanged from the already-calibrated
+    /// `--min-boundary-fraction`, copy_assign.rs §6hs).
+    const GROWTH_MIN_FRAC: f64 = 0.10;
 
     /// Locus extent grown outward from the union of its junction-collapsed isoforms' own spans (`seeds[i]`,
     /// from `collapse_loci_span_aware_with_members` — NEVER from a single picked representative, which is
@@ -30541,8 +30501,7 @@ pub mod denovo_pipeline {
         let union_reps = std::env::var("RUSTLE_LOCUS_EXON_UNION")
             .map(|v| v != "0" && !v.is_empty())
             .unwrap_or(false);
-        let union_floor: u32 = crate::env_opt("RUSTLE_LOCUS_UNION_MIN_READS")
-            .unwrap_or(3);
+        let union_floor: u32 = 3;
         let mut reps: Vec<DenovoTranscript> = if union_reps {
             union_locus_reps(&transcripts, &cfg.detect, &genome, union_floor)
         } else if let Some(fl) = cothread_rep_floor() {
@@ -32371,8 +32330,7 @@ pub mod denovo_pipeline {
         let union_reps = std::env::var("RUSTLE_LOCUS_EXON_UNION")
             .map(|v| v != "0" && !v.is_empty())
             .unwrap_or(false);
-        let union_floor: u32 = crate::env_opt("RUSTLE_LOCUS_UNION_MIN_READS")
-            .unwrap_or(3);
+        let union_floor: u32 = 3;
         // Pooled per-locus exon sequences for `RUSTLE_SHARED_EXON_ISOFORMS` (default off). Captured HERE because
         // `transcripts` is dropped immediately below and the non-representative isoforms carry exon sequence the
         // representative may lack -- 46% of representatives covering a known member are single-exon stubs while
@@ -32510,7 +32468,7 @@ pub mod denovo_pipeline {
         // instead roughly doubles it on a multimapper-rich BAM. `None` when the flag is unset, so the
         // default path pays nothing.
         let growth_result = growth_seeds.as_ref().map(|seeds| {
-            locus_growth_extent(&mapq_reads, &reps, seeds, growth_k(), growth_min_frac())
+            locus_growth_extent(&mapq_reads, &reps, seeds, GROWTH_K, GROWTH_MIN_FRAC)
         });
         drop(mapq_reads);
         let uniq_counts = locus_unique_mapper_counts(&placements_for_uniq, reps.len());
@@ -32550,8 +32508,8 @@ pub mod denovo_pipeline {
             eprintln!(
                 "[locus-extent] growth boundaries applied to {} reps (k={}, min_frac={})",
                 grown.len(),
-                growth_k(),
-                growth_min_frac()
+                GROWTH_K,
+                GROWTH_MIN_FRAC
             );
         }
         // AUDIT ONLY (`RUSTLE_LOCUS_AUDIT=1`, default silent → catalogs byte-identical): dump the rep table
@@ -33301,7 +33259,7 @@ pub mod denovo_pipeline {
                     let _ = writeln!(
                         f,
                         "#call\t{call}\tlabel\t{}",
-                        std::env::var("RUSTLE_UNION_AUDIT_LABEL").unwrap_or_else(|_| "NA".into())
+                        "NA"
                     );
                     let _ = writeln!(
                     f,
@@ -33890,8 +33848,7 @@ pub mod denovo_pipeline {
             ),
             (
                 "junction_nc_max_bp".into(),
-                std::env::var("RUSTLE_JUNCTION_NC_MAX_BP")
-                    .unwrap_or_else(|_| "10000 (default)".into()),
+                "10000 (default)".into(),
             ),
             (
                 "footprint_nodes".into(),
@@ -33899,7 +33856,7 @@ pub mod denovo_pipeline {
             ),
             (
                 "footprint_min_cov".into(),
-                std::env::var("RUSTLE_FOOTPRINT_MIN_COV").unwrap_or_else(|_| "2 (default)".into()),
+                "2 (default)".into(),
             ),
             (
                 "footprint_windows".into(),
@@ -35218,8 +35175,7 @@ pub mod denovo_pipeline {
         //    MIN_COUNT there measures ISOFORM MULTIPLICITY, not exon independence. Every MIN_COUNT figure ever
         //    quoted under ISOFORMS=1 is void as a statement about independent exons (it remains valid as the
         //    partition COST above, which is what actually kills the axis).
-        let min_shared: usize = crate::env_opt("RUSTLE_SHARED_EXON_MIN_COUNT")
-            .unwrap_or(1);
+        let min_shared: usize = 1;
         let mut support: std::collections::BTreeMap<(usize, usize), usize> =
             std::collections::BTreeMap::new();
         let pairs =
@@ -35577,10 +35533,7 @@ pub mod denovo_pipeline {
             .map(|v| v != "0" && !v.is_empty())
             .unwrap_or(false)
         {
-            let se_id: f64 = crate::env_opt("RUSTLE_SHARED_EXON_IDENTITY")
-                .unwrap_or(0.98);
-            let se_bp: u64 = crate::env_opt("RUSTLE_SHARED_EXON_MIN_BP")
-                .unwrap_or(100);
+            let (se_id, se_bp): (f64, u64) = (0.98, 100);
             eprintln!(
             "[shared-exon] MODE ACTIVE: replacing the exon-sum rule (id >= {se_id}, >= {se_bp} bp)"
         );
@@ -36466,12 +36419,6 @@ pub mod denovo_pipeline {
         let audit = std::env::var("RUSTLE_LOCUS_AUDIT")
             .map(|v| v != "0" && !v.is_empty())
             .unwrap_or(false);
-        // A/B KNOB (`RUSTLE_LOCUS_MERGE_MIN_COVER`, default 0.0 = today's "any overlap"): additionally require
-        // the overlap to cover >= this fraction of the SHORTER copy before the co-located merge may fire — i.e.
-        // the same containment bar `collapse_parent` (the candidate->locus merge) uses. Exists to MEASURE the
-        // reviewer's proposed harmonisation of the two overlap rules; not a shipped default.
-        let merge_min_cover: f64 = crate::env_opt("RUSTLE_LOCUS_MERGE_MIN_COVER")
-            .unwrap_or(0.0);
         let mut parent: Vec<usize> = (0..n).collect();
         // Counts pairs whose MERGE/KEEP verdict came from `reads_distinguish` — copies's χ(H) predicate — i.e.
         // the sole place families's node set consults read evidence. Reported unconditionally below so the
@@ -36482,22 +36429,6 @@ pub mod denovo_pipeline {
                 let (a, b) = (&copies[i], &copies[j]);
                 let same_pos = a.chrom == b.chrom && a.end.min(b.end) > a.start.max(b.start);
                 if !same_pos {
-                    continue;
-                }
-                let cover = {
-                    let ov = a.end.min(b.end) - a.start.max(b.start);
-                    let minlen = (a.end - a.start).min(b.end - b.start).max(1);
-                    ov as f64 / minlen as f64
-                };
-                if cover < merge_min_cover {
-                    if audit {
-                        eprintln!(
-                        "[locus-audit]\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\tBELOW_COVER",
-                        a.chrom, a.start, a.end, a.strand, a.n_reads, a.distinguishing_uniq,
-                        b.start, b.end, b.strand, b.n_reads, b.distinguishing_uniq,
-                        a.end.min(b.end) - a.start.max(b.start), cover
-                    );
-                    }
                     continue;
                 }
                 // A JUNCTION-LESS rep carries no strand evidence and no independent splice structure:
@@ -45205,18 +45136,14 @@ pub mod denovo_pipeline {
             min_reads: u32,
         ) -> Vec<Skeleton> {
             use DetHashMap;
-            let min_cov: u32 = crate::env_opt("RUSTLE_FOOTPRINT_MIN_COV")
-                .unwrap_or(2);
+            let min_cov: u32 = 2;
             // ⚠ 5 kb, not 100 kb. This grouping runs GENOME-WIDE, and at 100 kb it chains every covered region
             // on a contig into a handful of giant nodes: measured on NC_073244.2, 100 kb gives 73 islands with a
             // max span of 4.6 Mb, which is why the first ON arm added only 14 nodes and moved nothing. Chosen so
             // the median island span (7,050 bp) matches a typical gene, NOT to maximise any recovery number:
             // gap 2 kb -> 3,245 islands / median 2.4 kb; 5 kb -> 1,443 / 7.1 kb; 10 kb -> 721 / 20 kb;
             // 20 kb -> 353 / 47 kb. The shipped catalog holds ~950 reps per contig, so 5 kb is the right scale.
-            let max_gap: u64 = crate::env_opt("RUSTLE_FOOTPRINT_MAX_GAP")
-                .unwrap_or(5_000);
-            let min_bp: u64 = crate::env_opt("RUSTLE_FOOTPRINT_MIN_BP")
-                .unwrap_or(300);
+            let (max_gap, min_bp): (u64, u64) = (5_000, 300);
             const BIN: u64 = 50;
             let mut by_chrom: DetHashMap<&str, Vec<&PrimaryRead>> = DetHashMap::default();
             for r in reads {
@@ -49104,8 +49031,7 @@ pub mod denovo_pipeline {
             // Majority is now the default; `RUSTLE_JUNCTION_MAJORITY=0` is the only way back to the old STRICT
             // behaviour for byte-for-byte reproduction of any pre-2026-09-21 catalog.
             let majority = !matches!(std::env::var("RUSTLE_JUNCTION_MAJORITY"), Ok(v) if v == "0");
-            let nc_max: u64 = crate::env_opt("RUSTLE_JUNCTION_NC_MAX_BP")
-                .unwrap_or(10_000);
+            let nc_max: u64 = 10_000;
             build_spliced_seq_with(
                 genome,
                 chrom,
@@ -67094,34 +67020,6 @@ pub mod family_detect {
                     breakpoint_tol: 50,
                     max_breakpoint_dispersion: 50,
                 }
-            }
-        }
-
-        impl MosaicParams {
-            /// Build from RUSTLE_VG_MOSAIC_* env overrides, falling back to defaults.
-            pub fn from_env() -> Self {
-                let mut p = MosaicParams::default();
-                let getf = |k: &str| crate::env_opt::<f64>(k);
-                let getu = |k: &str| crate::env_opt::<usize>(k);
-                if let Some(v) = getu("RUSTLE_VG_MOSAIC_MIN_DECISIVE") {
-                    p.min_decisive_sites = v;
-                }
-                if let Some(v) = getu("RUSTLE_VG_MOSAIC_MIN_TRACT") {
-                    p.min_tract_sites = v;
-                }
-                if let Some(v) = getu("RUSTLE_VG_MOSAIC_MIN_IMPROVEMENT") {
-                    p.min_improvement = v as i32;
-                }
-                if let Some(v) = getf("RUSTLE_VG_MOSAIC_MIN_PURITY") {
-                    p.min_seg_purity = v;
-                }
-                if let Some(v) = getf("RUSTLE_VG_MOSAIC_ALPHA") {
-                    p.alpha_target = v;
-                }
-                if let Some(v) = getu("RUSTLE_VG_MOSAIC_MIN_READS") {
-                    p.family_min_supporting_reads = v;
-                }
-                p
             }
         }
 

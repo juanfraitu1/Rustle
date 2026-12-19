@@ -9699,10 +9699,6 @@ fn main() -> Result<()> {
                             }
                         }
                         let Some((pc, _)) = best else { continue };
-                        if std::env::var_os("RUSTLE_STAR_DEBUG").is_some() && placement_assigned < 5
-                        {
-                            eprintln!("[placement] read {} mapq {mq} blocks {:?} -> copy {pc} span {:?} (was best_copy {} status {:?}); spans {:?}", bam_reads[*ri], &bl[..bl.len().min(3)], fa.copy_spans.get(pc), a.best_copy, a.status, &fa.copy_spans[..fa.copy_spans.len().min(3)]);
-                        }
                         a.status = rustle::copy_assign::AssignStatus::Assigned;
                         a.best_copy = pc;
                         a.resolvable = true;
@@ -10743,36 +10739,6 @@ fn main() -> Result<()> {
                         let ok = p.t.introns.iter().zip(q.t.introns.iter()).all(|(&(x0, x1), &(y0, y1))| {
                             matches!((lift_pos(p.fw, x0, a, b), lift_pos(p.fw, x1, a, b)), (Some((l0, _)), Some((l1, _))) if l0.abs_diff(y0) <= tol && l1.abs_diff(y1) <= tol)
                         });
-                        if let Some(dbg) = std::env::var_os("RUSTLE_COPYSET_DEBUG_TID") {
-                            if p.uniq_tid == dbg.to_string_lossy()
-                                || q.uniq_tid == dbg.to_string_lossy()
-                            {
-                                let detail: Vec<String> =
-                                    p.t.introns
-                                        .iter()
-                                        .zip(q.t.introns.iter())
-                                        .map(|(&(x0, x1), &(y0, y1))| {
-                                            format!(
-                                                "{}-{}=>{:?}/{:?} vs {}-{}",
-                                                x0,
-                                                x1,
-                                                lift_pos(p.fw, x0, a, b),
-                                                lift_pos(p.fw, x1, a, b),
-                                                y0,
-                                                y1
-                                            )
-                                        })
-                                        .collect();
-                                eprintln!(
-                                    "[copyset] pair {}@{} vs {}@{}: ok={ok} {}",
-                                    p.uniq_tid,
-                                    p.cidx,
-                                    q.uniq_tid,
-                                    q.cidx,
-                                    detail.join(" | ")
-                                );
-                            }
-                        }
                         if ok {
                             let (ri, rj) = (find(&mut parent, i), find(&mut parent, j));
                             parent[ri] = rj;
@@ -10812,26 +10778,8 @@ fn main() -> Result<()> {
                     });
                     v.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(",")
                 };
-                let copyset_debug = std::env::var_os("RUSTLE_COPYSET_DEBUG").is_some();
-                if copyset_debug {
-                    for &fw in &fam_ids {
-                        let l = &lifts_by_fam[&fw];
-                        eprintln!("[copyset] family {fw}: {} copy spans, {} lift pairs ({} fragments); spans: {}", fams[fw].copy_spans.len(), l.len(), l.values().map(|v| v.len()).sum::<usize>(),
-                            fams[fw].copy_spans.iter().enumerate().map(|(ci, (c, s0, e0))| format!("{}={}:{}-{}", sweep_to_catalog(fw, ci), c, s0, e0)).collect::<Vec<_>>().join(" "));
-                    }
-                }
                 for (_, members) in groups {
                     let fw = pending[members[0]].fw;
-                    if copyset_debug {
-                        eprintln!(
-                            "[copyset] group: {}",
-                            members
-                                .iter()
-                                .map(|&i| format!("{}@{}", pending[i].uniq_tid, pending[i].cidx))
-                                .collect::<Vec<_>>()
-                                .join(" ")
-                        );
-                    }
                     let (mut uniq, mut asg) = (
                         std::collections::BTreeMap::<String, usize>::new(),
                         std::collections::BTreeMap::<String, usize>::new(),
