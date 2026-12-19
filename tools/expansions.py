@@ -11,9 +11,11 @@ Register row 2506.
   -> PREFIX.expansions.tsv (one row per copy), PREFIX.expansions.summary.tsv (one row per gene)
 """
 import argparse, os, re, subprocess, sys, tempfile
+import numpy as np
 
 MIN_ID, MIN_LEN, MIN_FRAC = 0.90, 1000, 0.10      # Ren 2026 (0.10 of the gene) + SD minimum 1 kbp
 GAP, QOV, FULL, EXON_ON = 5000, 0.5, 0.90, 0.5
+SEG_W, GUARD = 1000, 1 / 3                       # rows 2514 / 2515: segment window; share of exon bases a segment copy must carry
 ARRAY_UNITS = 3
 MM2 = ['-x', 'asm20', '-c', '--secondary=yes', '-N', '10000', '--eqx', '-r', '500']  # Ren's command, -p from --secondary-ratio
 
@@ -91,9 +93,58 @@ def parse_paf(lines):
             ops[op] += int(n)
         den = sum(ops.values())
         hits.append(dict(q=c[0], ql=int(c[1]), qs=int(c[2]), qe=int(c[3]), st=c[4], t=c[5], ts=int(c[7]),
-                         te=int(c[8]), ident=ops['='] / den if den else 0.0,
+                         te=int(c[8]), ident=ops['='] / den if den else 0.0, cg=cg,
                          qcov=aligned_query_bases(int(c[2]), int(c[3]), c[4], cg)))
     return hits
+
+
+def columns(h):
+    """Alignment columns of a hit: match flag, query and target base of each column (-1 where the column has none)."""
+    if 'cols' in h:
+        return h['cols']
+    ops = re.findall(r'(\d+)([=XID])', h['cg'])
+    op = np.repeat(np.array([o for _, o in ops]), [int(n) for n, _ in ops]) if ops else np.array([], dtype='<U1')
+    m, qa, ta = op == '=', np.isin(op, ['=', 'X', 'I']), np.isin(op, ['=', 'X', 'D'])
+    qo = np.cumsum(qa) - qa
+    q = np.where(qa, h['qs'] + qo if h['st'] == '+' else h['qe'] - 1 - qo, -1)
+    t = np.where(ta, h['ts'] + np.cumsum(ta) - ta, -1)
+    h['cols'] = (m, q, t)
+    return h['cols']
+
+
+def runs(q):
+    """Sorted positions -> merged [a, b) intervals."""
+    q = np.sort(q)
+    if not len(q):
+        return []
+    br = np.nonzero(np.diff(q) != 1)[0]
+    return [[int(a), int(b) + 1] for a, b in zip(np.r_[q[0], q[br + 1]], np.r_[q[br], q[-1]])]
+
+
+def segments(h, min_id):
+    """Rows 2514 / 2515: a hit under min_id split into its stretches where every SEG_W-column window reaches min_id
+    (Ren 2026 joins genes by identity over part of a gene, not the whole body)."""
+    if h['ident'] >= min_id:
+        return [h]
+    m, q, t = columns(h)
+    n = len(m)
+    if n < SEG_W:
+        return []
+    cs = np.r_[0, np.cumsum(m)]
+    ok = np.nonzero(cs[SEG_W:] - cs[:-SEG_W] >= min_id * SEG_W)[0]
+    d = np.zeros(n + 1, int)
+    np.add.at(d, ok, 1); np.add.at(d, ok + SEG_W, -1)
+    cov = np.cumsum(d)[:n] > 0
+    edges = np.flatnonzero(np.diff(np.r_[0, cov.astype(int), 0]))
+    out = []
+    for i, j in zip(edges[::2], edges[1::2]):
+        mm, qq, tt = m[i:j], q[i:j], t[i:j]
+        al = (qq >= 0) & (tt >= 0)
+        if mm.sum() < min_id * (j - i) or not al.any():
+            continue
+        out.append(dict(seg=True, q=h['q'], st=h['st'], t=h['t'], ts=int(tt[al].min()), te=int(tt[al].max()) + 1,
+                        ident=float(mm.sum() / (j - i)), qcov=runs(qq[al]), cols=(mm, qq, tt)))
+    return out
 
 
 def copies_of(hits, glen, min_id=MIN_ID):
@@ -111,8 +162,10 @@ def copies_of(hits, glen, min_id=MIN_ID):
             c['qcov'] = merge(c['qcov'] + h['qcov'])
             c['ident'] = min(c['ident'], h['ident'])
             c['n'] += 1
+            c['hs'].append(h)
         else:
-            copies.append(dict(t=h['t'], st=h['st'], ts=h['ts'], te=h['te'], qcov=list(h['qcov']), ident=h['ident'], n=1))
+            copies.append(dict(t=h['t'], st=h['st'], ts=h['ts'], te=h['te'], qcov=list(h['qcov']), ident=h['ident'], n=1,
+                               hs=[h]))
     return copies
 
 
@@ -180,6 +233,16 @@ def selftest():
     assert classify(dict(t='g', ts=49000, te=61000, qcov=[[0, 10000]]), gene, ex, 10000)[0] == 'self'
     assert classify(dict(t='c', ts=0, te=900, qcov=[[1000, 4000]]), gene, ex, 10000)[0] == 'no_exon'
     assert ranges([1, 2, 3, 5, 7, 8]) == '1-3,5,7-8'
+    # rows 2514 / 2515: a 0.80 hit = two 0.92 stretches around a diverged middle; a hit above the floor is kept whole
+    h = dict(q='q', st='+', qs=0, qe=3000, t='c', ts=100, te=3100, ident=0.8, cg='1200=600X1200=')
+    sg = segments(h, 0.90)
+    assert [(x['ts'], x['te'], x['qcov'], x['seg']) for x in sg] == [(100, 1400, [[0, 1300]], True), (1800, 3100, [[1700, 3000]], True)], sg
+    hr = dict(q='q', st='-', qs=0, qe=1000, t='c', ts=0, te=1000, ident=1.0, cg='1000=')
+    assert segments(hr, 0.9) == [hr] and segments(dict(q='q', st='+', qs=0, qe=500, t='c', ts=0, te=500, ident=0.5, cg='250=250X'), 0.9) == []
+    m, qq, tt = columns(hr); assert qq[0] == 999 and tt[0] == 0
+    two = [dict(q='q', st='+', t='c', ts=0, te=2000, ident=0.95, qcov=[[0, 2000]]),
+           dict(seg=True, q='q', st='+', t='c', ts=2500, te=4500, ident=0.92, qcov=[[2500, 4500]])]
+    assert [len(c['hs']) for c in copies_of(two, 10000, 0.9)] == [2]     # the guard must see a segment merged in second
     u = lambda ts: (dict(t='c', st='+', ts=ts, te=ts + 3000, ident=0.95, n=1), 'full', 1.0, [1], 1)
     ar = collapse_arrays([u(0), u(4000), u(8000), u(30000), u(100000), u(103500)])
     assert [(x[1], x[4], x[0]['ts'], x[0]['te']) for x in ar] == [('array', 3, 0, 11000), ('full', 1, 30000, 33000),
@@ -193,6 +256,8 @@ def main():
     ap.add_argument('--out'); ap.add_argument('--threads', default='4')
     ap.add_argument('--secondary-ratio', default='0.001', help='minimap2 -p (default 0.001 = Ma 2026, keeps small partial copies; user 2026-12-19, row 2509; 0.3 = Ren 2026)')
     ap.add_argument('--arrays', action='store_true', help='>= 3 tandem copies of one gene = one array entry with a unit count (row 2512)')
+    ap.add_argument('--no-segments', action='store_true',
+                    help='old behaviour (before row 2515): drop records under the identity floor whole')
     ap.add_argument('--min-identity', type=float, default=MIN_ID, help='hit identity floor (default 0.90; 0.80 reaches older copies)'); ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args()
     if a.selftest:
@@ -227,12 +292,17 @@ def main():
     with open(a.out + '.expansions.paf', 'w') as f:      # kept: the decision step can be rerun without minimap2
         f.write(paf)
     hits = parse_paf(paf.splitlines())
+    if not a.no_segments:   # rows 2514 / 2515: sub-floor records contribute their >= floor stretches
+        hits = [x for h in hits for x in segments(h, a.min_identity)]
     gl = [(g[0], g[1], g[2], g[4]) for g in genes.values()]
     rows, summ = [], []
     for qid, (g, ex) in q.items():
         glen = g[2] - g[1]
         cs = copies_of([h for h in hits if h['q'] == qid], glen, a.min_identity)
         cl = [(c, *classify(c, g, ex, glen), 1) for c in cs]
+        share = lambda pres: sum(ex[i - 1][1] - ex[i - 1][0] for i in pres) / sum(y - x for x, y in ex)
+        cl = [e for e in cl if not (e[1] in ('full', 'partial') and any(h.get('seg') for h in e[0]['hs'])
+                                    and share(e[3]) < GUARD)]   # row 2515: Ren 2026's one third
         if a.arrays:
             cl = collapse_arrays(cl)
         n = {'self': 0, 'full': 0, 'partial': 0, 'array': 0, 'no_exon': 0, 'unannotated': 0}

@@ -73,6 +73,9 @@
 #             merged into copies; each copy lists the gene's exons it carries: class self / full (>= 0.90 of the gene) /
 #             partial / no_exon (not counted)). Needs --fasta (.fai), --gff ANNOT (GFF3 or GTF), --out and the gene names in
 #             RUSTLE_EXPANSIONS_GENES (comma list, e.g. MAPKBP1,TBC1D3). Products PREFIX.expansions.{tsv,summary.tsv,paf}.
+#             RUSTLE_EXPANSIONS_SEGMENTS=0 = before row 2515 (user 2026-12-19): a record under the identity floor is dropped
+#             whole. Default: its stretches whose 1 kb windows all reach the floor count, and a copy that needs one must
+#             carry >= 1/3 of the gene's exon bases (Ren 2026's one third).
 #             RUSTLE_EXPANSIONS_P = minimap2 -p of the gene-body search (default 0.001 since row 2509, user 2026-12-19; 0.3 =
 #             Ren 2026, misses small partial copies). Not the -p of read mapping.
 #             Opt-in: named only, never in `all`.
@@ -896,7 +899,7 @@ stage_expansions() {
   [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] expansions: $FASTA has no .fai (samtools faidx $FASTA)" >&2; exit 2; }
   [ -s "$GFF" ] || { echo "[rustle_pipeline] expansions: $GFF is missing or empty" >&2; exit 2; }
   ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/expansions.py" --fasta "$FASTA" --annot "$GFF" --genes "$RUSTLE_EXPANSIONS_GENES" \
-    --out "$OUT" --threads "$JOB_THREADS" --min-identity "${RUSTLE_EXPANSIONS_MIN_ID:-0.90}" --secondary-ratio "${RUSTLE_EXPANSIONS_P:-0.001}" || { echo "[rustle_pipeline] expansions failed" >&2; exit 1; }
+    --out "$OUT" --threads "$JOB_THREADS" --min-identity "${RUSTLE_EXPANSIONS_MIN_ID:-0.90}" --secondary-ratio "${RUSTLE_EXPANSIONS_P:-0.001}" $([ "${RUSTLE_EXPANSIONS_SEGMENTS:-1}" = 0 ] && echo --no-segments) || { echo "[rustle_pipeline] expansions failed" >&2; exit 1; }
 }
 
 stage_soto() {
