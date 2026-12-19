@@ -457,8 +457,7 @@ type Tx = (String, String, Vec<Iv>);
 fn transcripts(gtf: &str) -> Result<(HashMap<String, Vec<Tx>>, HashMap<String, String>)> {
     // = re.search(k + ' "([^"]*)"', s).group(1): the first occurrence
     fn attr<'a>(s: &'a str, k: &str) -> Result<&'a str> {
-        let i = s.find(&format!("{k} \"")).with_context(|| format!("no {k} in {s:?}"))? + k.len() + 2;
-        Ok(&s[i..i + s[i..].find('"').with_context(|| format!("unclosed {k} in {s:?}"))?])
+        rustle::gtf_attr(s, k).with_context(|| format!("no {k} in {s:?}"))
     }
     let mut ex: HashMap<String, Vec<Iv>> = HashMap::new();
     let mut meta: IndexMap<String, (String, String)> = IndexMap::new();

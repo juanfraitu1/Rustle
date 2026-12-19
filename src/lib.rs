@@ -234,6 +234,15 @@ pub fn put_file(path: &str, text: &str) -> anyhow::Result<()> {
     std::fs::rename(&tmp, path).with_context(|| format!("rename {tmp} to {path}"))
 }
 
+/// The value of `key "..."` in a GTF attribute column: the FIRST occurrence of `key "` (the same substring rule as
+/// `mcl_families::gtf_loci` and the scripts' `re.search(k + ' "([^"]*)"')`), up to the next `"`; may be empty.
+pub fn gtf_attr<'a>(s: &'a str, key: &str) -> Option<&'a str> {
+    let pat = format!("{key} \"");
+    let i = s.find(&pat)? + pat.len();
+    let j = s[i..].find('"')? + i;
+    Some(&s[i..j])
+}
+
 /// The first non-empty VALUE of `KEY "VALUE"` in a GTF attribute column (re.search(r'KEY "([^"]+)"')); `key` ends with the
 /// opening quote.
 pub fn quoted<'a>(s: &'a str, key: &str) -> Option<&'a str> {
@@ -278,6 +287,43 @@ pub fn env_on(key: &str) -> bool {
         },
         Err(_) => false,
     }
+}
+
+/// exonshare.blocks_from_cigar (psi, exon_map): aligned blocks (q0, t0, n); on the minus strand the query runs backwards from `qe`.
+pub fn cigar_blocks(cg: &str, qs: i64, qe: i64, ts: i64, plus: bool) -> Vec<(i64, i64, i64)> {
+    let (mut out, mut q, mut t, mut n, mut digits) = (Vec::new(), if plus { qs } else { qe }, ts, 0i64, false);
+    let dir = if plus { 1 } else { -1 };
+    for c in cg.bytes() {
+        if c.is_ascii_digit() {
+            (n, digits) = (n * 10 + (c - b'0') as i64, true);
+            continue;
+        }
+        match c {
+            b'M' | b'=' | b'X' if digits => {
+                out.push((if plus { q } else { q - n }, t, n));
+                q += dir * n;
+                t += n;
+            }
+            b'I' if digits => q += dir * n,
+            b'D' | b'N' if digits => t += n,
+            _ => {}
+        }
+        (n, digits) = (0, false);
+    }
+    out
+}
+
+/// exonshare.seg_map: aligned segments (src0, src1, dst at src0, direction), sorted; `from_q`: the query is the source
+pub fn seg_map(blocks: &[(i64, i64, i64)], plus: bool, from_q: bool) -> Vec<(i64, i64, i64, i64)> {
+    let mut out: Vec<(i64, i64, i64, i64)> = blocks
+        .iter()
+        .map(|&(q0, t0, n)| {
+            let (s, d) = if from_q { (q0, t0) } else { (t0, q0) };
+            if plus { (s, s + n, d, 1) } else { (s, s + n, d + n - 1, -1) }
+        })
+        .collect();
+    out.sort_unstable();
+    out
 }
 
 #[cfg(test)]
@@ -349,3 +395,4 @@ mod env_parse_tests {
         assert!(line(&k1).contains("envfile"), "{k1}");
     }
 }
+

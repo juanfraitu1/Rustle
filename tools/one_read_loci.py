@@ -24,12 +24,7 @@ import oneread
 MS_BAND = 10
 _G = {}
 
-def read_chain(a):
-    p = a.reference_start; ch = []
-    for op, n in a.cigartuples:
-        if op == 3: ch.append((p, p + n))
-        if op in (0, 2, 3, 7, 8): p += n
-    return tuple(ch)
+from eq_classes import read_chain
 
 def _scan(contig):
     import pysam

@@ -13,7 +13,7 @@ use std::path::Path;
 /// skipped, and the final block is closed only when the read does not end in an intron.
 ///
 /// Coordinates are 0-based half-open.
-fn cigar_exons(ref_start: u64, cigar: &Cigar) -> Vec<(u64, u64)> {
+pub fn exons_from_cigar(ref_start: u64, cigar: &Cigar) -> Vec<(u64, u64)> {
     let mut exons = Vec::new();
     let mut l = 0u64;
     let mut exstart = ref_start;
@@ -93,10 +93,6 @@ pub fn cigar_introns(start: i64, rec: &noodles_bam::Record) -> io::Result<(Vec<(
         }
     }
     Ok((ch, p))
-}
-
-pub fn exons_from_cigar(ref_start: u64, cigar: &Cigar) -> Result<Vec<(u64, u64)>> {
-    Ok(cigar_exons(ref_start, cigar))
 }
 
 /// The parsed `.bai` of a BAM, read once per process and file state (speed audit 2026-12-07: assemble parsed the same
@@ -534,7 +530,7 @@ mod tests {
             (Kind::HardClip, 4),
         ]);
         assert_eq!(
-            exons_from_cigar(1000, &c).unwrap(),
+            exons_from_cigar(1000, &c),
             vec![(1000, 1015), (1115, 1135)]
         );
     }
@@ -542,7 +538,7 @@ mod tests {
     #[test]
     fn leading_intron_is_skipped_and_trailing_intron_leaves_the_last_block_open() {
         let c = cig(&[(Kind::Skip, 50), (Kind::Match, 10), (Kind::Skip, 30)]);
-        assert_eq!(exons_from_cigar(0, &c).unwrap(), vec![(0, 10)]);
+        assert_eq!(exons_from_cigar(0, &c), vec![(0, 10)]);
     }
 
     #[test]
@@ -555,6 +551,6 @@ mod tests {
             (Kind::Skip, 5),
             (Kind::Match, 10),
         ]);
-        assert_eq!(exons_from_cigar(0, &c).unwrap(), vec![(0, 10), (20, 30)]);
+        assert_eq!(exons_from_cigar(0, &c), vec![(0, 10), (20, 30)]);
     }
 }

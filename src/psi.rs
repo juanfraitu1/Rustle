@@ -249,42 +249,7 @@ type Seg = (i64, i64, i64, i64);
 /// "SRC\tDST" -> the records of the pair, most matching bases first: segments, 1-based start of SRC and of DST.
 type Pairs = HashMap<String, Vec<(Vec<Seg>, i64, i64)>>;
 
-/// exonshare.blocks_from_cigar: aligned blocks (q0, t0, n); on the minus strand the query runs backwards from `qe`.
-fn blocks_from_cigar(cg: &str, qs: i64, qe: i64, ts: i64, plus: bool) -> Vec<(i64, i64, i64)> {
-    let (mut out, mut q, mut t, mut n, mut digits) = (Vec::new(), if plus { qs } else { qe }, ts, 0i64, false);
-    let dir = if plus { 1 } else { -1 };
-    for c in cg.bytes() {
-        if c.is_ascii_digit() {
-            (n, digits) = (n * 10 + (c - b'0') as i64, true);
-            continue;
-        }
-        match c {
-            b'M' | b'=' | b'X' if digits => {
-                out.push((if plus { q } else { q - n }, t, n));
-                q += dir * n;
-                t += n;
-            }
-            b'I' if digits => q += dir * n,
-            b'D' | b'N' if digits => t += n,
-            _ => {}
-        }
-        (n, digits) = (0, false);
-    }
-    out
-}
 
-/// exonshare.seg_map
-fn seg_map(blocks: &[(i64, i64, i64)], plus: bool, from_q: bool) -> Vec<Seg> {
-    let mut out: Vec<Seg> = blocks
-        .iter()
-        .map(|&(q0, t0, n)| {
-            let (s, d) = if from_q { (q0, t0) } else { (t0, q0) };
-            if plus { (s, s + n, d, 1) } else { (s, s + n, d + n - 1, -1) }
-        })
-        .collect();
-    out.sort_unstable();
-    out
-}
 
 /// exonshare.pos: the image of base `p`, when a segment holds it.
 fn point(segs: &[Seg], p: i64) -> Option<i64> {
@@ -307,9 +272,9 @@ fn load_pair_records(paf: &str, members: &HashMap<&str, &str>) -> Result<Pairs> 
         if stranded(sa) && stranded(sb) && plus != (sa == sb) {
             continue;
         }
-        let bl = blocks_from_cigar(cg, int(f[2])?, int(f[3])?, int(f[7])?, plus);
-        out.entry(format!("{a}\t{b}")).or_default().push((int(f[9])?, seg_map(&bl, plus, true), start(a)?, start(b)?));
-        out.entry(format!("{b}\t{a}")).or_default().push((int(f[9])?, seg_map(&bl, plus, false), start(b)?, start(a)?));
+        let bl = rustle::cigar_blocks(cg, int(f[2])?, int(f[3])?, int(f[7])?, plus);
+        out.entry(format!("{a}\t{b}")).or_default().push((int(f[9])?, rustle::seg_map(&bl, plus, true), start(a)?, start(b)?));
+        out.entry(format!("{b}\t{a}")).or_default().push((int(f[9])?, rustle::seg_map(&bl, plus, false), start(b)?, start(a)?));
     }
     Ok(out
         .into_iter()

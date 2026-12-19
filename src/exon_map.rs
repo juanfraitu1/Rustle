@@ -16,41 +16,7 @@ type Seg = (i64, i64, i64, i64);
 type Node = (usize, usize);
 type Pairs = Vec<(Node, Node)>;
 
-/// aligned blocks (q0, t0, n) of a CIGAR in locus coordinates; on the minus strand the query runs backwards from `qe`
-fn blocks(cg: &str, qs: i64, qe: i64, ts: i64, minus: bool) -> Vec<(i64, i64, i64)> {
-    let (mut out, mut q, mut t, mut n) = (Vec::new(), if minus { qe } else { qs }, ts, 0i64);
-    for c in cg.bytes() {
-        if c.is_ascii_digit() {
-            n = n * 10 + (c - b'0') as i64;
-            continue;
-        }
-        match c {
-            b'M' | b'=' | b'X' => {
-                out.push((if minus { q - n } else { q }, t, n));
-                q += if minus { -n } else { n };
-                t += n;
-            }
-            b'I' => q += if minus { -n } else { n },
-            b'D' | b'N' => t += n,
-            _ => {}
-        }
-        n = 0;
-    }
-    out
-}
 
-/// segments (src0, src1, dst at src0, direction), sorted; `from_q`: the query is the source
-fn seg_map(bl: &[(i64, i64, i64)], minus: bool, from_q: bool) -> Vec<Seg> {
-    let mut v: Vec<Seg> = bl
-        .iter()
-        .map(|&(q0, t0, n)| {
-            let (s, d) = if from_q { (q0, t0) } else { (t0, q0) };
-            if minus { (s, s + n, d + n - 1, -1) } else { (s, s + n, d, 1) }
-        })
-        .collect();
-    v.sort();
-    v
-}
 
 /// destination intervals that the aligned bases of source [a, b) map to
 fn project(segs: &[Seg], a: i64, b: i64) -> Vec<Iv> {
@@ -73,8 +39,8 @@ fn inter(ivs: &[Iv], c: i64, d: i64) -> i64 {
 /// (share, matched (exon of a, exon of b), exons of a / of b with any aligned base on an exon of the other locus).
 /// The source of the projection is the member with fewer exons (ties: the smaller exonic length, then the query).
 fn matches(ea: &[Iv], eb: &[Iv], cg: &str, qs: i64, qe: i64, ts: i64, minus: bool) -> (f64, Vec<(usize, usize)>, Vec<usize>, Vec<usize>) {
-    let bl = blocks(cg, qs, qe, ts, minus);
-    let (sq, st) = (seg_map(&bl, minus, true), seg_map(&bl, minus, false));
+    let bl = rustle::cigar_blocks(cg, qs, qe, ts, !minus);
+    let (sq, st) = (rustle::seg_map(&bl, !minus, true), rustle::seg_map(&bl, !minus, false));
     let len = |x: &[Iv]| x.iter().map(|&(a, b)| b - a).sum::<i64>();
     let a_src = (ea.len(), len(ea)) <= (eb.len(), len(eb));
     let (src, dst, segs) = if a_src { (ea, eb, &sq) } else { (eb, ea, &st) };

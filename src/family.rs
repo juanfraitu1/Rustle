@@ -38435,7 +38435,7 @@ pub mod denovo_pipeline {
             // locus 1: representative is an unspliced STUB carrying only filler; a spliced isoform at the same
             // locus carries ex_a + ex_b.
             let stub = mk("stub", 0, vec![], rand_seq(600, 0xF11E));
-            let spliced: Vec<u8> = ex_a.iter().chain(ex_b.iter()).copied().collect();
+            let _spliced: Vec<u8> = ex_a.iter().chain(ex_b.iter()).copied().collect();
             // locus 2: a full transcript sharing exon A with locus 1's discarded isoform.
             let other: Vec<u8> = ex_a
                 .iter()
@@ -39257,7 +39257,7 @@ pub mod denovo_pipeline {
         fn two_paralogs() -> (GenomeIndex, Vec<PrimaryRead>) {
             let core = rand_seq(300, 0xC0FE_CAFE);
             let mut g = vec![b'A'; 1500];
-            let mut place = |g: &mut Vec<u8>, base: usize, f1: u64, f2: u64| {
+            let place = |g: &mut Vec<u8>, base: usize, f1: u64, f2: u64| {
                 g[base..base + 50].copy_from_slice(&rand_seq(50, f1));
                 g[base + 50..base + 200].copy_from_slice(&core[0..150]);
                 // intron [base+200, base+220): GT..AG
@@ -39334,7 +39334,7 @@ pub mod denovo_pipeline {
             let (fa1, fa2) = (rand_seq(50, 0xA1), rand_seq(50, 0xA2));
             let (fb1, fb2) = (rand_seq(50, 0xB1), rand_seq(50, 0xB2));
             let mut g = vec![b'A'; 1500];
-            let mut put =
+            let put =
                 |g: &mut Vec<u8>, at: usize, s: &[u8]| g[at..at + s.len()].copy_from_slice(s);
             // copyA at 0, copyB at 1000: exon1 = flank(50)+core[0:150], intron GT..AG, exon2 = core[150:300]+flank(50)
             for (base_off, f1, core, f2) in
@@ -40312,7 +40312,7 @@ pub mod denovo_pipeline {
             // Build a family with 2 same-chrom copies (via the detect chain), assert it is co-located.
             let core = rand_seq(400, 0xCAFE_01);
             let mut g = vec![b'A'; 2000];
-            let mut put =
+            let put =
                 |g: &mut Vec<u8>, at: usize, s: &[u8]| g[at..at + s.len()].copy_from_slice(s);
             for base_off in [0usize, 1000] {
                 put(&mut g, base_off, &rand_seq(80, 0xF0 + base_off as u64));
@@ -45124,9 +45124,7 @@ pub mod denovo_pipeline {
                     ops.push(op?);
                 }
                 let cigar = noodles_sam::alignment::record_buf::Cigar::from(ops.clone());
-                let Ok(exons) = crate::bam::exons_from_cigar(ref_start, &cigar) else {
-                    continue;
-                };
+                let exons = crate::bam::exons_from_cigar(ref_start, &cigar);
                 if exons.is_empty() {
                     continue;
                 }
@@ -45572,7 +45570,7 @@ pub mod denovo_pipeline {
                 return None;
             }
             let ref_start = (record.alignment_start()?.get() as u64).saturating_sub(1); // 1-based -> 0-based
-            let exons = crate::bam::exons_from_cigar(ref_start, record.cigar()).ok()?;
+            let exons = crate::bam::exons_from_cigar(ref_start, record.cigar());
             if exons.is_empty() {
                 return None;
             }
@@ -45650,7 +45648,7 @@ pub mod denovo_pipeline {
                 return None;
             }
             let ref_start = (record.alignment_start()?.get() as u64).saturating_sub(1);
-            let exons = crate::bam::exons_from_cigar(ref_start, record.cigar()).ok()?;
+            let exons = crate::bam::exons_from_cigar(ref_start, record.cigar());
             if exons.is_empty() {
                 return None;
             }
@@ -47449,9 +47447,7 @@ pub mod denovo_pipeline {
                     })
                     .collect();
                 let cigar = noodles_sam::alignment::record_buf::Cigar::from(ops);
-                let Ok(exons) = crate::bam::exons_from_cigar(br.read.ref_start, &cigar) else {
-                    return;
-                };
+                let exons = crate::bam::exons_from_cigar(br.read.ref_start, &cigar);
                 let minus = (br.ts.unwrap_or('+') == '+') == br.reverse;
                 self.push(&br.chrom, br.read.ref_start, &exons, minus);
             }
@@ -48250,9 +48246,7 @@ pub mod denovo_pipeline {
                     }
                 }
                 let cigar = noodles_sam::alignment::record_buf::Cigar::from(ops.clone());
-                let Ok(exons) = crate::bam::exons_from_cigar(ref_start, &cigar) else {
-                    continue;
-                };
+                let exons = crate::bam::exons_from_cigar(ref_start, &cigar);
                 if exons.is_empty() {
                     continue;
                 }
@@ -48572,7 +48566,7 @@ pub mod denovo_pipeline {
             let mut primary = None;
             if !flags.is_supplementary() && (allow_secondary || !flags.is_secondary()) {
                 let cigar = noodles_sam::alignment::record_buf::Cigar::from(ops.clone());
-                if let Some(exons) = crate::bam::exons_from_cigar(ref_start, &cigar).ok().filter(|e| !e.is_empty()) {
+                if let Some(exons) = Some(crate::bam::exons_from_cigar(ref_start, &cigar)).filter(|e| !e.is_empty()) {
                     primary = Some(PrimaryRead {
                         chrom: chrom.to_string(),
                         ref_start,
@@ -56331,14 +56325,7 @@ pub mod fam_from_gtf {
             Some((c.to_string(), py_int(a)?, py_int(b)?))
         }
 
-        /// The value of `key "..."` in a GTF attribute column: the FIRST occurrence of `key "` (the same substring rule as
-        /// `mcl_families::gtf_loci`), up to the next `"`.
-        pub(crate) fn gtf_attr<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-            let pat = format!("{key} \"");
-            let i = s.find(&pat)? + pat.len();
-            let j = s[i..].find('"')? + i;
-            Some(&s[i..j])
-        }
+        pub(crate) use crate::gtf_attr;
 
         /// Merge 0-based half-open intervals that OVERLAP (share >= 1 base); abutting intervals stay separate.
         pub fn merge_blocks(mut iv: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
@@ -63004,55 +62991,15 @@ pub mod family_detect {
     /// `(chrom, donor, acceptor)`). Returns the rep INDEX (into `transcripts`) for each locus, sorted
     /// ascending. Rep = most reads, tie-break longest span, then earliest index. Deterministic.
     pub fn collapse_loci(transcripts: &[DenovoTranscript]) -> Vec<usize> {
-        let n = transcripts.len();
-        let mut parent: Vec<usize> = (0..n).collect();
-        // (chrom, donor, acceptor) -> first transcript index that used it.
-        let mut junc_owner: BTreeMap<(&str, u64, u64), usize> = BTreeMap::new();
-        for (i, t) in transcripts.iter().enumerate() {
-            for &(d, a) in &t.introns {
-                match junc_owner.get(&(t.chrom.as_str(), d, a)) {
-                    Some(&owner) => uf_union(&mut parent, i, owner),
-                    None => {
-                        junc_owner.insert((t.chrom.as_str(), d, a), i);
-                    }
-                }
-            }
-        }
-        // group indices by component root (members in ascending index order).
-        let mut comp: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for i in 0..n {
-            let r = uf_find(&mut parent, i);
-            comp.entry(r).or_default().push(i);
-        }
-        // rep = max by (n_reads, span); on a tie the EARLIEST index (python `max` keeps the first maximal).
-        let mut reps: Vec<usize> = comp
-            .into_values()
-            .map(|members| {
-                *members
-                    .iter()
-                    .max_by(|&&a, &&b| {
-                        let ka = (
-                            transcripts[a].n_reads,
-                            transcripts[a].end - transcripts[a].start,
-                        );
-                        let kb = (
-                            transcripts[b].n_reads,
-                            transcripts[b].end - transcripts[b].start,
-                        );
-                        // break key ties by preferring the smaller index (so it is the "maximum").
-                        ka.cmp(&kb).then_with(|| b.cmp(&a))
-                    })
-                    .unwrap()
-            })
-            .collect();
+        let mut reps = collapse_loci_groups(transcripts);
         reps.sort_unstable();
+        reps.dedup();
         reps
     }
 
     /// Like `collapse_loci`, but returns the GENE rep index for EVERY transcript (transcript i belongs to the
     /// gene whose representative is `groups[i]`) — so a FLAIR-style emitter can group isoforms under one
-    /// `gene_id`. Same union-find on shared `(chrom, donor, acceptor)` junctions and the same rep tie-break as
-    /// `collapse_loci`, so the chosen reps are identical; this just also reports the membership.
+    /// `gene_id`. `collapse_loci` is the set of these reps.
     pub fn collapse_loci_groups(transcripts: &[DenovoTranscript]) -> Vec<usize> {
         let n = transcripts.len();
         let mut parent: Vec<usize> = (0..n).collect();
@@ -72639,7 +72586,7 @@ pub mod missing_copy {
                         let ops: Vec<noodles_sam::alignment::record::cigar::Op> =
                             record.cigar().iter().collect::<std::io::Result<_>>().with_context(|| format!("reading {bam}"))?;
                         let cigar = noodles_sam::alignment::record_buf::Cigar::from(ops);
-                        let blocks = crate::bam::exons_from_cigar((usize::from(start) as u64).saturating_sub(1), &cigar)?;
+                        let blocks = crate::bam::exons_from_cigar((usize::from(start) as u64).saturating_sub(1), &cigar);
                         best.entry(name.to_string()).or_default().add(
                             !flags.is_secondary(),
                             crate::bam::record_as(&record),

@@ -169,12 +169,7 @@ def variants(r):
         elif op == 4: qp += n
     return out, r.get_blocks()
 
-def introns(r):
-    out = []; pos = r.reference_start
-    for op, n in r.cigartuples:
-        if op == 3: out.append((pos, pos + n)); pos += n
-        elif op in (0, 2, 7, 8): pos += n
-    return tuple(out)
+introns = E.read_chain
 
 def by_isoform(chains):
     """chains {read: intron chain} -> {full chain: [reads]}, ambiguous reads. A chain that is a contiguous piece of exactly

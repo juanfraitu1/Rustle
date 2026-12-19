@@ -46,10 +46,7 @@ use rustle::readonly_copy_number::{chi_h_with_junctions, depth_cn};
 /// Read one GTF attribute out of an attribute string (`key "value";`). Used by `--productivity` to recover
 /// the family and copy it already wrote, rather than threading them separately.
 fn re_attr(attrs: &str, key: &str) -> Option<String> {
-    let pat = format!("{key} \"");
-    let i = attrs.find(&pat)? + pat.len();
-    let j = attrs[i..].find('"')? + i;
-    Some(attrs[i..j].to_string())
+    rustle::gtf_attr(attrs, key).map(String::from)
 }
 
 /// One assembled isoform (FLAIR-style intron-chain collapse), kept for the optional `--gtf` emit. `gene_tid`

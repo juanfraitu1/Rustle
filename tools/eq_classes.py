@@ -42,6 +42,14 @@ OUTSIDE = "outside"
 G_NODES = None  # {locus: {intron chain: node}} with --famwise
 G_JUNC = {}     # {locus: its transcripts' junctions (exon end, next exon start), 1-based}; filled by load_loci
 
+def read_chain(r):
+    """the read's intron chain, 0-based half-open: a tuple of (start, end) per N; M / D / N / = / X move along the reference"""
+    pos = r.reference_start; out = []
+    for op, n in r.cigartuples:
+        if op == 3: out.append((pos, pos + n))
+        if op in (0, 2, 3, 7, 8): pos += n
+    return tuple(out)
+
 def read_junctions(r):
     """the read's introns as (exon end, next exon start), 1-based, from the N operations of its CIGAR"""
     pos, out = r.reference_start, []

@@ -51,12 +51,7 @@ def em(exact, groups, rounds=50):
         theta = {t: exact.get(t, 0.0) + 0.01 + part[t] for t in theta}
     return part
 
-def read_chain(r):
-    out = []; pos = r.reference_start
-    for op, n in r.cigartuples:
-        if op == 3: out.append((pos, pos + n))
-        if op in (0, 2, 3, 7, 8): pos += n
-    return tuple(out)
+from eq_classes import read_chain
 
 def scan(contig):
     import pysam

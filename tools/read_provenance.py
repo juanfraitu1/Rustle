@@ -67,12 +67,7 @@ def load_gtf(path):
         out[c].append((t, s, g, rd, lab, e, tuple((a[1], b[0] - 1) for a, b in zip(e, e[1:]))))
     return out
 
-def introns(r):
-    out = []; pos = r.reference_start
-    for op, n in r.cigartuples:
-        if op == 3: out.append((pos, pos + n)); pos += n
-        elif op in (0, 2, 7, 8): pos += n
-    return tuple(out)
+introns = E.read_chain
 
 def spans(v):
     """(start, end, id) sorted, with the starts and the longest span: so `inside` starts at the first span that can reach"""

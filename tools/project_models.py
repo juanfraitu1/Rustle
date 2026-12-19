@@ -26,12 +26,7 @@ def read_gtf(path):
         tx[t] = dict(chrom=c, strand=s, exons=e, reads=r, gene=g, introns=tuple((a[1], b[0]) for a, b in zip(e, e[1:])))
     return tx
 
-def chain_of(rec):
-    pos = rec.reference_start; ints = []
-    for op, l in rec.cigartuples:
-        if op == 3: ints.append((pos, pos + l))
-        if op in (0, 2, 3, 7, 8): pos += l
-    return tuple(ints)
+from eq_classes import read_chain as chain_of
 
 def tier_target(gn):
     g = _gmeta[gn]; m = g['m']; want = _want.get(gn, ()); d = {}; T = 0
