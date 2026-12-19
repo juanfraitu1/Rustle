@@ -162,7 +162,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--fasta'); ap.add_argument('--annot'); ap.add_argument('--genes')
     ap.add_argument('--out'); ap.add_argument('--threads', default='4')
-    ap.add_argument('--secondary-ratio', default='0.3', help='minimap2 -p (default 0.3 = Ren 2026; 0.001 = Ma 2026, keeps small partial copies)')
+    ap.add_argument('--secondary-ratio', default='0.001', help='minimap2 -p (default 0.001 = Ma 2026, keeps small partial copies; user 2026-12-19, row 2509; 0.3 = Ren 2026)')
     ap.add_argument('--min-identity', type=float, default=MIN_ID, help='hit identity floor (default 0.90; 0.80 reaches older copies)'); ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args()
     if a.selftest:

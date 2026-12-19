@@ -1579,6 +1579,10 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   partial-class bar failed as registered (the truth length of HGFAC; see `r2506_dna_expansions/RESULT.md`). Gorilla
   MAPKBP1 = the ancestral gene + 7 partial copies on chr1; CHM13 NPIPA1 = 2 full + 21 partial copies (exons 19-28, the
   shared NPIPA / NPIPB half). Misses: copies under 0.90 identity (DOK7, one MAPKBP1).
+  Rows 2508-2510: minimap2 `-p 0.001` (Ma 2026) is the stage default since row 2509 (recall 0.649 -> 0.758 on 486 unseen
+  Ren clusters, precision 0.959 -> 0.912; `RUSTLE_EXPANSIONS_P=0.3` = Ren's setting, which drops small partial copies).
+  A 0.80 identity floor finds more (held out +0.17 / +0.04 recall) but costs precision, also with a cover + exon rule
+  (row 2510: TEST precision 0.923 -> 0.727, mostly DUX4 D4Z4 array units); it stays a switch, nothing ships for it.
 
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 
