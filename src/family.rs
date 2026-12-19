@@ -10491,26 +10491,9 @@ pub mod arms {
                 dir.join("body.fa"),
             );
             {
-                // Target contig order: `RUSTLE_SD_TARGET_ORDER` (comma list) when set, otherwise sorted names.
+                // Target contig order: sorted names.
                 let mut names: Vec<String> = genome.chroms().map(|(c, _)| c.to_string()).collect();
                 names.sort();
-                if let Ok(v) = std::env::var("RUSTLE_SD_TARGET_ORDER") {
-                    let want: Vec<String> = v
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    let mut rest: Vec<String> = names
-                        .iter()
-                        .filter(|n| !want.contains(n))
-                        .cloned()
-                        .collect();
-                    names = want
-                        .into_iter()
-                        .filter(|w| genome.chrom_len(w) > 0)
-                        .collect();
-                    names.append(&mut rest);
-                }
                 let mut fh = std::io::BufWriter::new(std::fs::File::create(&target)?);
                 for c in &names {
                     if let Some(seq) = genome.fetch_sequence(c, 0, genome.chrom_len(c)) {
@@ -20091,9 +20074,8 @@ pub mod copy_assign {
                     let _ = std::fs::remove_file(&self.0);
                 }
             }
-            let keep = std::env::var_os("RUSTLE_STAR_KEEP").is_some();
-            let _c1 = (!keep).then(|| Cleanup(refp.clone()));
-            let _c2 = (!keep).then(|| Cleanup(qp.clone()));
+            let _c1 = Cleanup(refp.clone());
+            let _c2 = Cleanup(qp.clone());
             let write_fa = |path: &std::path::Path, seqs: &[&[u8]]| -> std::io::Result<()> {
                 let mut fh = std::io::BufWriter::new(std::fs::File::create(path)?);
                 for (i, s) in seqs.iter().enumerate() {
@@ -20109,9 +20091,6 @@ pub mod copy_assign {
                 if let Err(e) = write_fa(path, seqs) {
                     panic!("[star] cannot write {} (TMPDIR full?): {e}", path.display());
                 }
-            }
-            if keep {
-                eprintln!("[star] kept {} and {}", refp.display(), qp.display());
             }
             let n_arg = nc.to_string();
             // reporting floor for a copy's hit relative to the read's best hit (minimap2 -p). 0.3 by default; a copy
@@ -26198,7 +26177,7 @@ pub mod denovo_pipeline {
     use super::denovo_pipeline::denovo_assemble::pass1_skeletons;
     use super::denovo_pipeline::denovo_assemble::{
         assemble_gate, pass1_skeletons_robust, primary_reads_from_bam, reads_in_region,
-        split_mischained_reads, tied_seed_skeletons, BamRead, GateParams, PrimaryRead,
+        tied_seed_skeletons, BamRead, GateParams, PrimaryRead,
         GATE_MIN_READS, PASS1_MIN_READS,
     };
     use super::family_detect::family_rescue::rescue_pipeline::{
@@ -26255,8 +26234,6 @@ pub mod denovo_pipeline {
         /// Drop single-exon reps that engulf >= `READTHROUGH_MIN_DISTINCT` distinct junctions: unspliced
         /// pre-mRNA, never a copy. Default ON — see `is_unspliced_readthrough` for the validation.
         pub filter_readthrough: bool,
-        /// Split mis-chained reads at spurious giant introns before seeding (opt-in). Default off = byte-identical.
-        pub mischain_salvage: bool,
         /// Gate each co-located family by MUTUAL HOMOLOGY (`refine_families_exon_sum`, on the SHARED E_r
         /// primary tier since X.4 -- `-k 11 -w 5` @ 0.60 by default,
         /// cov-of-shorter>=0.50, + sensitive tier) across >= 2 distinct loci — the SAME criterion
@@ -26317,7 +26294,6 @@ pub mod denovo_pipeline {
                 vg_realign_admit: false,
                 homology_primary: false,
                 filter_readthrough: true,
-                mischain_salvage: false,
                 refine: true,
                 collapse_gate: false,
                 collapse_enumerate: false,
@@ -26347,7 +26323,7 @@ pub mod denovo_pipeline {
 
         /// Read overrides from `RUSTLE_*` env vars on top of `Default`: `RUSTLE_COLLAPSE_ENUMERATE`,
         /// `RUSTLE_COLLAPSE_EXPRESSED`, `RUSTLE_DNA_FAMILY_FALLBACK`, `RUSTLE_DNA_FAMILY_MAX_SOFTMASK`,
-        /// `RUSTLE_KEEP_READTHROUGH`, `RUSTLE_MISCHAIN_SALVAGE`.
+        /// `RUSTLE_KEEP_READTHROUGH`.
         ///
         /// ⚠ `tied_seed` has NO env var here, on purpose (register row 980: an old tied-seed A/B measured "no
         /// effect" because it assumed one existed and this function silently left it `false` — a plumbing gap,
@@ -26364,7 +26340,6 @@ pub mod denovo_pipeline {
                 // Readthrough/mis-chain gate SENSITIVITY toggle: RUSTLE_KEEP_READTHROUGH=1 disables both gates
                 // (readthroughs that connect copies are then NOT filtered). Default (unset) = gates ON = today.
                 filter_readthrough: !crate::env_on("RUSTLE_KEEP_READTHROUGH"),
-                mischain_salvage: crate::env_on("RUSTLE_MISCHAIN_SALVAGE"),
                 // Edge-core definition (docs/families_ledger.md §6jd): LCS by default; RUSTLE_EDGE_CORE=poa restores poasta.
                 detect: DetectParams {
                     edge_core: crate::family_detect::edge_core_from_env_value(
@@ -26866,87 +26841,6 @@ pub mod denovo_pipeline {
             return None;
         }
         v.parse::<f64>().ok().filter(|x| *x > 0.0)
-    }
-
-    /// Maximum `de` (gap-compressed divergence) for a read to define a locus BOUNDARY
-    /// (`RUSTLE_LOCUS_DE_EXTENT`, unset = off = byte-identical). Measured optimum 0.0005.
-    fn locus_de_extent() -> Option<f32> {
-        let v = std::env::var("RUSTLE_LOCUS_DE_EXTENT").ok()?;
-        if v.is_empty() || v == "0" {
-            return None;
-        }
-        v.parse::<f32>().ok().filter(|x| *x > 0.0)
-    }
-
-    /// Locus extent defined by only the reads that CANNOT have come from a paralog.
-    ///
-    /// The span of an emitted copy is inherited from whichever transcript became its representative, and that
-    /// span is what the E_r coverage test divides by and what every size comparison scores. Measured against
-    /// RefSeq gene spans (per copy, chr1+chr15): the shipped representative is in-band 0.5-2x only 25% of the
-    /// time with a median of 0.18 -- overwhelmingly TRUNCATED. Taking the extent of ALL primary reads instead
-    /// gives 36% and median 3.53 -- now overwhelmingly OVER-extended, because reads that bled in from a
-    /// paralog drag the boundary outward.
-    ///
-    /// Filtering those out by divergence fixes both ends at once, and the effect is monotone until it turns:
-    ///
-    ///   primary reads, de <= 0.005    in-band 42%   median 2.05
-    ///   primary reads, de <= 0.002    in-band 49%   median 1.29
-    ///   primary reads, de <= 0.0005   in-band 58%   median 1.00   <- optimum
-    ///   primary reads, de <= 0.0      in-band 49%   median 0.91   (turns over; too few reads survive)
-    ///
-    /// de <= 0.0005 is roughly one mismatch per 2 kb: a read that can only have come from THIS copy. Absolute
-    /// thresholds beat per-locus relative trimming (58% vs 46% for dropping the most divergent half), which is
-    /// worth recording because relative is the more obvious design.
-    ///
-    /// Returns `None` for a locus with no qualifying read (56 of 340 in the measurement) so the caller keeps
-    /// the representative's own span -- the change can only sharpen a boundary, never delete a locus.
-    ///
-    /// The result is CLAMPED to contain the representative's own intron chain: the flanks are where
-    /// over-extension lives, but a junction is asserted evidence and shrinking past one would invalidate the
-    /// model rather than improve it.
-    pub(super) fn locus_confident_extent(
-        bam_reads: &[BamRead],
-        reps: &[DenovoTranscript],
-        max_de: f32,
-    ) -> Vec<Option<(u64, u64)>> {
-        use std::collections::BTreeMap;
-        let mut by_chrom: BTreeMap<&str, Vec<(u64, u64)>> = BTreeMap::new();
-        for br in bam_reads {
-            if br.is_supplementary || br.de > max_de {
-                continue;
-            }
-            by_chrom
-                .entry(br.chrom.as_str())
-                .or_default()
-                .push((br.read.ref_start, read_ref_end(&br.read)));
-        }
-        for v in by_chrom.values_mut() {
-            v.sort_unstable();
-        }
-        reps.iter()
-            .map(|r| {
-                let v = by_chrom.get(r.chrom.as_str())?;
-                let (mut lo, mut hi) = (u64::MAX, 0u64);
-                for &(s, e) in v.iter() {
-                    if s >= r.end {
-                        break;
-                    }
-                    if e > r.start {
-                        lo = lo.min(s);
-                        hi = hi.max(e);
-                    }
-                }
-                if lo == u64::MAX || hi <= lo {
-                    return None;
-                }
-                // never cut into the transcript's own asserted structure
-                if let (Some(first), Some(last)) = (r.introns.first(), r.introns.last()) {
-                    lo = lo.min(first.0);
-                    hi = hi.max(last.1);
-                }
-                Some((lo, hi))
-            })
-            .collect()
     }
 
     /// Enable junction-aware greedy locus growth in place of the shipped representative span
@@ -27745,21 +27639,6 @@ pub mod denovo_pipeline {
     );
     }
 
-    /// Mis-chain salvage (opt-in). `Some(split reads)` when `cfg.mischain_salvage`, else `None` (caller keeps the
-    /// originals — byte-identical). Reuses the gate thresholds so it splits exactly the introns the gate would drop.
-    fn maybe_salvage_mischain(
-        reads: &[PrimaryRead],
-        cfg: &DenovoConfig,
-    ) -> Option<Vec<PrimaryRead>> {
-        if !cfg.mischain_salvage {
-            return None;
-        }
-        let giant = env_num("RUSTLE_MISCHAIN_GIANT_BP", MISCHAIN_GIANT_INTRON_BP);
-        let min_reads = env_num("RUSTLE_MISCHAIN_MIN_READS", MISCHAIN_MIN_JUNCTION_READS);
-        let support = read_junction_support(reads);
-        Some(split_mischained_reads(reads, &support, giant, min_reads))
-    }
-
     /// How two copies in an emitted catalog can wrongly share genomic sequence.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum OverlapKind {
@@ -28445,16 +28324,10 @@ pub mod denovo_pipeline {
         // than as five separate `if supplied` guards that could drift apart.
         let supplied = supplied_families.is_some();
         // Same `k` as the families catalogs: one canonical extent per locus across objectives (see `detect_families`).
-        let salvaged = if supplied {
-            None
-        } else {
-            maybe_salvage_mischain(primary_reads, cfg)
-        };
-        let seed_reads: &[PrimaryRead] = salvaged.as_deref().unwrap_or(primary_reads);
         let skeletons = if supplied {
             Vec::new()
         } else {
-            pass1_skeletons_robust(seed_reads, cfg.pass1_min_reads, cfg.min_terminal_support)
+            pass1_skeletons_robust(primary_reads, cfg.pass1_min_reads, cfg.min_terminal_support)
         };
         // TIED-SEED (opt-in): assemble the tied-seed skeletons into their OWN reps, kept ENTIRELY OUT of the
         // primary `reps` / conflict / refine / assignment pipeline. K=0 tied reps mixed into `reps` add spurious
@@ -30291,7 +30164,6 @@ pub mod denovo_pipeline {
         let reads = primary_reads_from_bam(bam_path, threads)?;
         let contigs: DetHashSet<String> = reads.iter().map(|r| r.chrom.clone()).collect();
         let genome = GenomeIndex::from_fasta_contigs_present(fasta_path, &contigs, true)?;
-        let reads = maybe_salvage_mischain(&reads, cfg).unwrap_or(reads);
         let skeletons =
             pass1_skeletons_robust(&reads, cfg.pass1_min_reads, cfg.min_terminal_support);
         let rt_support = if cfg.filter_readthrough {
@@ -30541,7 +30413,6 @@ pub mod denovo_pipeline {
         let reads = primary_reads_from_bam(bam_path, threads)?;
         let contigs: DetHashSet<String> = reads.iter().map(|r| r.chrom.clone()).collect();
         let genome = GenomeIndex::from_fasta_contigs_present(fasta_path, &contigs, true)?;
-        let reads = maybe_salvage_mischain(&reads, cfg).unwrap_or(reads);
         let skeletons =
             pass1_skeletons_robust(&reads, cfg.pass1_min_reads, cfg.min_terminal_support);
         // `RUSTLE_DEBUG_LOCUS=chr:start-end` traces one locus through every stage, so a member that vanishes can
@@ -30658,10 +30529,6 @@ pub mod denovo_pipeline {
 
         // --- GLOBAL placement accumulation: a read's placements (across chroms) keyed by name, GLOBAL idx ---
         let mut name_map: DetHashMap<String, Vec<Placement>> = DetHashMap::default();
-        // Per-rep read 3' ends, collected only when the TES extension is enabled (O(reads) extra memory).
-        let tes_wanted =
-            matches!(std::env::var("RUSTLE_TES_EXTEND"), Ok(v) if v != "0" && !v.is_empty());
-        let mut tes_ends: DetHashMap<usize, Vec<u64>> = DetHashMap::default();
         for (chrom, glob) in &by_chrom {
             let clen = genome.chrom_len(chrom);
             let (_primary, bam_reads) = match reads_in_region(bam_path, chrom, 0, clen, threads) {
@@ -30683,17 +30550,6 @@ pub mod denovo_pipeline {
                         rep.end.min(read_end) - rep.start.max(br.read.ref_start)
                     });
                 if let Some((gi, _)) = best {
-                    // 3'-end evidence for the TES extension (see `extend_exon_sum_to_tes`). Strand-aware, taken
-                    // from the REP's transcription strand rather than the read flag, since a read's own strand
-                    // reflects library orientation and the rep is what the exon-sum is built in.
-                    if tes_wanted {
-                        let three = if reps[*gi].strand == '-' {
-                            br.read.ref_start
-                        } else {
-                            read_end
-                        };
-                        tes_ends.entry(*gi).or_insert_with(Vec::new).push(three);
-                    }
                     let aln_len = br
                         .read
                         .cigar
@@ -30723,37 +30579,6 @@ pub mod denovo_pipeline {
         //
         // Counted over the UNFILTERED name_map: the `v.len() >= 2` filter below keeps only multi-placement
         // (ambiguous) reads, which is precisely the complement of the unique mappers that are the evidence here.
-        if tes_wanted {
-            let win: u64 = crate::env_opt("RUSTLE_TES_WINDOW")
-                .unwrap_or(400);
-            let frac: f64 = crate::env_opt("RUSTLE_TES_FRAC")
-                .unwrap_or(0.30);
-            let mut n_set = 0usize;
-            for (gi, ends) in &tes_ends {
-                let fwd = reps[*gi].strand != '-';
-                if let Some(t) = crate::denovo_assemble::sharp_tes(ends, win, frac, fwd) {
-                    reps[*gi].tes = Some(t);
-                    n_set += 1;
-                }
-            }
-            // Apply the extension HERE, where the genome is in scope. `refine_families_exon_sum` is called with
-            // `None` on this path (it works from the exon-sum, not genomic spans), so it has no genome to fetch
-            // the extension with — an earlier version put the call there and it silently never fired.
-            let mut n_ext = 0usize;
-            let mut ext_bp = 0usize;
-            for i in 0..reps.len() {
-                if let Some(newseq) = extend_exon_sum_to_tes(&reps[i], &genome) {
-                    ext_bp += newseq.len().saturating_sub(reps[i].seq.len());
-                    reps[i].seq = newseq;
-                    n_ext += 1;
-                }
-            }
-            eprintln!(
-                "[gw-catalog-xchrom] TES extension: sharp 3' terminus on {n_set}/{} reps; \
-                   extended {n_ext} exon-sums by {ext_bp} bp total",
-                reps.len()
-            );
-        }
         let all_placements: Vec<ReadPlacements> = name_map.values().cloned().collect();
         let uniq_counts = locus_unique_mapper_counts(&all_placements, reps.len());
         drop(all_placements);
@@ -31352,23 +31177,22 @@ pub mod denovo_pipeline {
         )
     }
 
-    /// The `E_r` homology blocks, optionally pooling every isoform's exons into the shared-exon rule, together
+    /// The `E_r` homology blocks, together
     /// with the edge set they were cut from and each edge's identity and coverage. The weights are already
-    /// computed here (see the note below); they reach the caller so a REPORTED certificate can carry them. This does NOT re-weight the partition — see the `RUSTLE_ER_WEIGHTED_PARTITION`
+    /// computed here (see the note below); they reach the caller so a REPORTED certificate can carry them. This does NOT re-weight the partition — see the
     /// note below and ledger §5q/§6r: `induced_density` discards weights, γ is inert on 79% of families, and
     /// identity weights < 1 lower every density, so weighting the TEST would split MORE.
     #[cfg(test)]
     pub(crate) fn homology_blocks(reps: &[DenovoTranscript], refine: &RefineParams, gamma: f64) -> Result<Vec<Vec<usize>>> {
-        Ok(homology_blocks_pooled_with_edges_weighted(reps, None, refine, gamma)?.0)
+        Ok(homology_blocks_pooled_with_edges_weighted(reps, refine, gamma)?.0)
     }
 
     pub(crate) fn homology_blocks_pooled_with_edges_weighted(
         reps: &[DenovoTranscript],
-        pooled: Option<&[Vec<Vec<u8>>]>,
         refine: &RefineParams,
         gamma: f64,
     ) -> Result<(Vec<Vec<usize>>, Vec<(usize, usize, f64, f64)>)> {
-        let edges_w = homology_edges_all_reps_pooled_weighted(reps, pooled, refine)?;
+        let edges_w = homology_edges_all_reps_pooled_weighted(reps, refine)?;
         let edges_w = if er_union_lcs_enabled() {
             let n_er = edges_w.len();
             let before: std::collections::BTreeSet<(usize, usize)> =
@@ -31405,7 +31229,7 @@ pub mod denovo_pipeline {
             if refine.intron_fasta.is_some() {
                 let mut span_params = refine.clone();
                 span_params.homology_genomic_span = true;
-                let span_edges = homology_edges_all_reps_pooled_weighted(reps, None, &span_params)?;
+                let span_edges = homology_edges_all_reps_pooled_weighted(reps, &span_params)?;
                 let n_base = edges_w.len();
                 let before: std::collections::BTreeSet<(usize, usize)> =
                     edges_w.iter().map(|&(a, b, _, _)| (a, b)).collect();
@@ -31481,35 +31305,8 @@ pub mod denovo_pipeline {
         // The lever that does move the result is WHICH edges exist (the floors, and the shared-exon rule),
         // not how strongly they are weighted. Revisit only if the edge rule is ever relaxed enough to admit
         // a genuinely graded population.
-        // EDGE WEIGHTS (`RUSTLE_ER_WEIGHTED_PARTITION`, unset = OFF = every weight 1.0 = byte-identical).
-        //
-        // The partition currently discards identity and coverage: they decide whether an edge EXISTS and are
-        // then flattened to 1.0, even though Louvain underneath is a WEIGHTED-modularity algorithm. Measured
-        // on the 3-contig NPIP catalog (unit = E_r edge): NPIP<->NPIP edges have median identity 0.9878
-        // against 0.8281 for NPIP<->non-NPIP, an AUC of 0.9491. Coverage is weaker at AUC 0.6418.
-        //
-        // ⚠ This is EDGE-LEVEL evidence, and this project has had three definitional changes pass edge or
-        // node metrics and fail end-to-end (§4x, §5b, §5c). It must be judged on the PARTITION.
-        // ⚠ P1 (seed-invariance) survives because weighting changes only the SCORE inside `split_once`; the
-        // operation stays split-only from `all_components`, which is what the proof rests on.
-        let w_mode = std::env::var("RUSTLE_ER_WEIGHTED_PARTITION").unwrap_or_default();
-        let edges3: Vec<(usize, usize, f64)> = if w_mode.is_empty() || w_mode == "0" {
-            edges2.iter().map(|&(a, b)| (a, b, 1.0)).collect()
-        } else {
-            eprintln!(
-                "[partition] WEIGHTED by {} over {} edges",
-                if w_mode == "coverage" {
-                    "coverage"
-                } else {
-                    "identity"
-                },
-                edges_w.len()
-            );
-            edges_w
-                .iter()
-                .map(|&(a, b, i, c)| (a, b, if w_mode == "coverage" { c } else { i }))
-                .collect()
-        };
+        // (An opt-in identity / coverage weighting of the partition was removed 2026-12-19: nothing turned it on.)
+        let edges3: Vec<(usize, usize, f64)> = edges2.iter().map(|&(a, b)| (a, b, 1.0)).collect();
         let blocks = crate::family_detect::family_split::gamma_quasi_clique_partition(
             reps.len(),
             &edges3,
@@ -31626,7 +31423,7 @@ pub mod denovo_pipeline {
         min_reads: usize,
     ) -> Result<(Vec<Vec<DenovoTranscript>>, Vec<FamilyCertificate>)> {
         let (blocks, er_edges) =
-            homology_blocks_pooled_with_edges_weighted(&reps, None, refine, gamma)?;
+            homology_blocks_pooled_with_edges_weighted(&reps, refine, gamma)?;
         let cov_split = coverage_split_floor();
         let cov_edges = coverage_edges_all_reps(&reps, cov_split, refine)?;
         let mut out = Vec::new();
@@ -31677,7 +31474,7 @@ pub mod denovo_pipeline {
         let mut out = Vec::with_capacity(fams.len());
         for fam in fams {
             let groups: Vec<Vec<usize>> = (0..fam.len()).map(|i| vec![i]).collect();
-            let edges = homology_edges_all_reps_pooled_weighted(fam, None, params)?;
+            let edges = homology_edges_all_reps_pooled_weighted(fam, params)?;
             out.push(certificate_for_weighted(&groups, &edges));
         }
         Ok(out)
@@ -31758,21 +31555,17 @@ pub mod denovo_pipeline {
     );
 
     /// The representatives boundary: the reps, the genome (loaded downstream only for the opt-in K=0 re-admissions),
-    /// the pooled isoform exons (`RUSTLE_SHARED_EXON_ISOFORMS`) and the shared-definition read blocks.
+    /// and the shared-definition read blocks.
     type CatalogReps = (
         Vec<DenovoTranscript>,
         GenomeIndex,
-        Vec<Vec<Vec<u8>>>,
         Option<Vec<crate::shared_definition::ReadBlocks>>,
     );
 
     /// Can the representatives be cached (and built piecewise)? Opt-ins that carry OTHER state across the boundary
-    /// (shared definition, pooled isoform exons, tier-2 rescue) cannot.
+    /// (shared definition, tier-2 rescue) cannot.
     fn catalog_reps_cacheable() -> bool {
         !crate::shared_definition::enabled()
-            && !std::env::var("RUSTLE_SHARED_EXON_ISOFORMS")
-                .map(|v| v != "0" && !v.is_empty())
-                .unwrap_or(false)
             && !tier2_enabled()
     }
 
@@ -31875,7 +31668,7 @@ pub mod denovo_pipeline {
         };
         if !catalog_reps_cacheable() {
             return Some(
-            "RUSTLE_SHARED_DEFINITION / RUSTLE_SHARED_EXON_ISOFORMS / RUSTLE_TIER2_ADMIT carry state across the \
+            "RUSTLE_SHARED_DEFINITION / RUSTLE_TIER2_ADMIT carry state across the \
              representatives boundary (tier-2 re-reads the whole BAM and compares across contigs)"
                 .into(),
         );
@@ -32188,7 +31981,7 @@ pub mod denovo_pipeline {
                     continue;
                 }
                 let t0 = std::time::Instant::now();
-                let (r, _, _, _) =
+                let (r, _, _) =
                     build_catalog_reps(bam_path, fasta_path, threads, cfg, refine, Some(sp))?;
                 let st = e.staging()?;
                 rc::write_reps(&st, &r)?;
@@ -32253,7 +32046,7 @@ pub mod denovo_pipeline {
         };
         let genome = genome_for_loaded_reps(&reps, fasta_path, cfg)?;
         Ok(Piecewise::Done(homology_catalog_from_reps(
-            (reps, genome, Vec::new(), None),
+            (reps, genome, None),
             bam_path,
             fasta_path,
             threads,
@@ -32287,7 +32080,7 @@ pub mod denovo_pipeline {
         // (both BAM passes, the gate, the filters and the locus collapse) reduces to `reps`; downstream reads only
         // `reps` (plus `genome` for the opt-in re-admission paths). With the cache on and a matching key, `reps`
         // is loaded instead of recomputed. Opt-ins that carry OTHER state across the boundary (shared definition,
-        // pooled isoform exons, read linkage, tier-2 rescue) are not cached.
+        // read linkage, tier-2 rescue) are not cached.
         let t_phase = std::time::Instant::now();
         let cacheable = catalog_reps_cacheable();
         let reps_entry = crate::run_cache::cache_root()
@@ -32318,7 +32111,7 @@ pub mod denovo_pipeline {
     });
         let state = if let Some(reps) = cached_reps {
             let genome = genome_for_loaded_reps(&reps, fasta_path, cfg)?;
-            (reps, genome, Vec::new(), None)
+            (reps, genome, None)
         } else {
             let built = build_catalog_reps(bam_path, fasta_path, threads, cfg, refine, None)?;
             if let Some(e) = reps_entry.as_ref() {
@@ -32366,11 +32159,10 @@ pub mod denovo_pipeline {
         // a contig piece with no primary read has no representative (and an EMPTY contig set would make
         // `from_fasta_contigs` load the whole genome)
         if span.is_some() && reads.is_empty() {
-            return Ok((Vec::new(), GenomeIndex::empty(), Vec::new(), None));
+            return Ok((Vec::new(), GenomeIndex::empty(), None));
         }
         let contigs: DetHashSet<String> = reads.iter().map(|r| r.chrom.clone()).collect();
         let genome = GenomeIndex::from_fasta_contigs_present(fasta_path, &contigs, span.is_none())?;
-        let reads = maybe_salvage_mischain(&reads, cfg).unwrap_or(reads);
         let skeletons =
             pass1_skeletons_robust(&reads, cfg.pass1_min_reads, cfg.min_terminal_support);
         // Support map before the free; see the same-chrom catalog for why.
@@ -32447,44 +32239,14 @@ pub mod denovo_pipeline {
             .map(|v| v != "0" && !v.is_empty())
             .unwrap_or(false);
         let union_floor: u32 = 3;
-        // Pooled per-locus exon sequences for `RUSTLE_SHARED_EXON_ISOFORMS` (default off). Captured HERE because
-        // `transcripts` is dropped immediately below and the non-representative isoforms carry exon sequence the
-        // representative may lack -- 46% of representatives covering a known member are single-exon stubs while
-        // 53% of those loci have a gate-passing spliced chain. Min-bp is applied later, so slice with 0 here.
-        let pool_isoforms = std::env::var("RUSTLE_SHARED_EXON_ISOFORMS")
-            .map(|v| v != "0" && !v.is_empty())
-            .unwrap_or(false);
-        let mut pooled_exons: Vec<Vec<Vec<u8>>> = Vec::new();
         // Per-locus seed span for `RUSTLE_LOCUS_GROWTH_EXTENT` (default off): the union of every isoform
-        // `collapse_loci_span_aware_with_members` collapsed into a locus, captured HERE for the same reason as
-        // `pooled_exons` above — `transcripts` is dropped immediately below.
+        // `collapse_loci_span_aware_with_members` collapsed into a locus, captured HERE because `transcripts` is
+        // dropped immediately below.
         let mut growth_seeds: Option<Vec<(u64, u64)>> = None;
         let mut reps: Vec<DenovoTranscript> = if union_reps {
             union_locus_reps(&transcripts, &cfg.detect, &genome, union_floor)
         } else if let Some(fl) = cothread_rep_floor() {
             cothread_locus_reps(&transcripts, &cfg.detect, &genome, fl)
-        } else if pool_isoforms {
-            let (rep_idx, members) = crate::family_detect::collapse_loci_span_aware_with_members(
-                &transcripts,
-                &cfg.detect,
-            );
-            pooled_exons = members
-                .iter()
-                .map(|ms| {
-                    ms.iter()
-                        .flat_map(|&i| exon_seqs_of(&transcripts[i], 0))
-                        .collect()
-                })
-                .collect();
-            let n_ex: usize = pooled_exons.iter().map(|v| v.len()).sum();
-            eprintln!(
-            "[shared-exon-isoforms] pooled {} exons over {} loci from {} isoforms (rep-only would give {})",
-            n_ex,
-            rep_idx.len(),
-            members.iter().map(|m| m.len()).sum::<usize>(),
-            rep_idx.iter().map(|&i| exon_seqs_of(&transcripts[i], 0).len()).sum::<usize>()
-        );
-            rep_idx.iter().map(|&i| transcripts[i].clone()).collect()
         } else if growth_extent_enabled() {
             let (rep_idx, members) = crate::family_detect::collapse_loci_span_aware_with_members(
                 &transcripts,
@@ -32577,10 +32339,7 @@ pub mod denovo_pipeline {
         // Boundaries are derived from the SAME borrow, before the reads are dropped. Cloning them instead
         // roughly doubles peak RSS on a multimapper-rich BAM (94% of alignments secondary here) and made an
         // 18-minute arm thrash for an hour at 15.5 GB.
-        let de_extent =
-            locus_de_extent().map(|max_de| locus_confident_extent(&mapq_reads, &reps, max_de));
-        // OPT-IN linked-locus merge (§6cj) — computed from the SAME borrow, for the same reason as
-        // `de_extent` above: the reads are dropped on the next line to keep peak RSS down, and cloning them
+        // OPT-IN linked-locus merge (§6cj) — computed from the SAME borrow: the reads are dropped on the next line to keep peak RSS down, and cloning them
         // instead roughly doubles it on a multimapper-rich BAM. `None` when the flag is unset, so the
         // default path pays nothing.
         let growth_result = growth_seeds.as_ref().map(|seeds| {
@@ -32594,29 +32353,7 @@ pub mod denovo_pipeline {
             c.core_bp = cores[i];
             c.stub = c.introns.is_empty() && spliced_ev[i];
         }
-        let had_de_extent = de_extent.is_some();
-        if let Some(ext) = de_extent {
-            let (mut set, mut kept) = (0usize, 0usize);
-            for (i, c) in reps.iter_mut().enumerate() {
-                match ext[i] {
-                    Some((lo, hi)) => {
-                        c.start = lo;
-                        c.end = hi;
-                        set += 1;
-                    }
-                    None => kept += 1,
-                }
-            }
-            eprintln!(
-                "[locus-extent] confident-read boundaries: {set} reps re-bounded, \
-                   {kept} kept (no qualifying read)"
-            );
-        }
         if let Some(grown) = growth_result {
-            if had_de_extent {
-                eprintln!("[locus-extent] WARNING: RUSTLE_LOCUS_GROWTH_EXTENT and RUSTLE_LOCUS_DE_EXTENT both \
-                       set; growth takes precedence, confident-read boundaries above are overwritten");
-            }
             for (i, c) in reps.iter_mut().enumerate() {
                 c.start = grown[i].0;
                 c.end = grown[i].1;
@@ -32649,7 +32386,7 @@ pub mod denovo_pipeline {
                 );
             }
         }
-        Ok((reps, genome, pooled_exons, sd_reads))
+        Ok((reps, genome, sd_reads))
     }
 
     /// The catalog DOWNSTREAM of the representatives boundary: E_r edges, γ-quasi-clique blocks, the coverage
@@ -32667,7 +32404,7 @@ pub mod denovo_pipeline {
         gamma: f64,
         t_phase: std::time::Instant,
     ) -> Result<HomologyCatalog> {
-        let (reps, genome, pooled_exons, sd_reads) = state;
+        let (reps, genome, sd_reads) = state;
         let t_reps = t_phase.elapsed().as_secs_f64();
         // --- OPT-IN: the shared family definition replaces E_r / γ-QC / coverage split / distinct-locus stage ---
         // (`shared_definition` module docs; prereg Addendum AF-1 requires family-for-family parity with
@@ -32706,11 +32443,6 @@ pub mod denovo_pipeline {
         // `er_edges` is kept (not discarded as before) solely to compute each emitted family's λ certificate.
         let (blocks, er_edges) = homology_blocks_pooled_with_edges_weighted(
             &reps,
-            if pooled_exons.is_empty() {
-                None
-            } else {
-                Some(pooled_exons.as_slice())
-            },
             refine,
             gamma,
         )?;
@@ -33510,7 +33242,7 @@ pub mod denovo_pipeline {
                 }
                 s
             }
-            None => copy.seq.clone(), // already carries the TES extension when RUSTLE_TES_EXTEND is on
+            None => copy.seq.clone(),
         }
     }
 
@@ -33522,8 +33254,7 @@ pub mod denovo_pipeline {
     /// REVERSED, not reverse-complemented.
     ///
     /// ⚠ ABSTAINS GLOBALLY on any length mismatch rather than masking some reps and not others: a partial mask
-    /// would be unfalsifiable from the outputs. `RUSTLE_TES_EXTEND` appends past `end` without updating
-    /// `start`/`end`/`introns` (see `extend_exon_sum_to_tes`), which is exactly such a case.
+    /// would be unfalsifiable from the outputs.
     fn hard_mask_repeats(
         seqs: &mut [Vec<u8>],
         reps: &[DenovoTranscript],
@@ -33577,49 +33308,6 @@ pub mod denovo_pipeline {
             }
         }
         Ok((n_reps, n_bases))
-    }
-
-    /// Append the terminal-exon extension (copy `end`/`start` → observed TES) to the exon-sum. Opt-in via
-    /// `RUSTLE_TES_EXTEND`; without it this returns the exon-sum unchanged, so every existing catalog is
-    /// byte-identical.
-    ///
-    /// WHY the 3' end specifically. The exon-sum ends at the k-th-read boundary quantile, which is deliberately
-    /// conservative. For a TRUNCATED duplicate that is exactly the wrong place to stop: NOTCH2NLB's transcript
-    /// terminates ~58 kb from NOTCH2's, ANAPC1P2's ~59 kb from ANAPC1's, and that difference is the clearest
-    /// signal separating the parent from the copy. Measured over the Soto benchmark, 14/42 sibling pairs have
-    /// genuinely distinct 3' termini against only 3/40 for 5' termini, at a median 4.9 kb
-    /// (`bench/soto/bam_tie_signals.md` §9), so this adds real discriminating sequence rather than noise.
-    ///
-    /// Fires only where `copy.tes` is set, i.e. where the 3'-end distribution was SHARP (`sharp_tes`); a broad
-    /// distribution is differential coverage and extending to it would just absorb the furthest stray read.
-    pub(crate) fn extend_exon_sum_to_tes(
-        copy: &DenovoTranscript,
-        g: &GenomeIndex,
-    ) -> Option<Vec<u8>> {
-        let tes = copy.tes?;
-        // Extension window in genomic coordinates, in the 3' direction for this strand. An inward or flush TES
-        // yields no window — this may only ever ADD sequence, never trim.
-        let (lo, hi) = if copy.strand == '-' {
-            if tes >= copy.start {
-                return None;
-            }
-            (tes, copy.start)
-        } else {
-            if tes <= copy.end {
-                return None;
-            }
-            (copy.end, tes)
-        };
-        let mut ext = g.fetch_sequence(&copy.chrom, lo, hi)?;
-        if ext.is_empty() {
-            return None;
-        }
-        if copy.strand == '-' {
-            ext = crate::seq_utils::reverse_complement(&ext);
-        }
-        let mut out = copy.seq.clone();
-        out.extend_from_slice(&ext); // exon-sum is in transcription orientation, so the 3' extension appends
-        Some(out)
     }
 
     /// Minimap2 seeding arguments for the PRIMARY homology tier.
@@ -33980,7 +33668,7 @@ pub mod denovo_pipeline {
             ),
             (
                 "weighted_partition".into(),
-                std::env::var("RUSTLE_ER_WEIGHTED_PARTITION").unwrap_or_else(|_| "<unset>".into()),
+                "<unset>".into(), // switch removed 2026-12-19; row kept so params.tsv is unchanged
             ),
             (
                 "tier2_admit".into(),
@@ -33988,7 +33676,7 @@ pub mod denovo_pipeline {
             ),
             (
                 "collapse_exonic".into(),
-                std::env::var("RUSTLE_COLLAPSE_EXONIC").unwrap_or_else(|_| "<unset>".into()),
+                "<unset>".into(), // switch removed 2026-12-19; row kept so params.tsv is unchanged
             ),
             // Changes WHICH TRANSCRIPTS COLLAPSE INTO ONE LOCUS -- i.e. what a NODE IS -- so an ON and an OFF
             // catalog must not have byte-identical params.tsv (the M2 defect).
@@ -35209,53 +34897,7 @@ pub mod denovo_pipeline {
         out
     }
 
-    /// Shared-exon edges where each locus contributes the exons of EVERY isoform collapsed into it, not only
-    /// those of its chosen representative (`RUSTLE_SHARED_EXON_ISOFORMS`).
-    ///
-    /// WHY. The pipeline keeps one representative per locus and discards the rest, and 46% of the
-    /// representatives that cover a known family member are single-exon stubs. Measured at those stub loci:
-    /// 95% still have spliced reads, and 53% have a spliced chain carried by >= 3 reads -- i.e. a gate-passing
-    /// spliced model exists and we threw it away. NOTCH2NLA, SRGAP2C and LIMS1 are represented by unspliced
-    /// stubs while 92, 65 and 124 reads respectively support a proper spliced model at the same locus. A stub
-    /// cannot cover half of a full transcript, so the pair never gets an edge even though both loci were found.
-    ///
-    /// WHY THIS IS NOT `RUSTLE_LOCUS_EXON_UNION`, which lost 20 recall points: that concatenated the isoforms
-    /// into ONE LONGER sequence, and coverage is aligned-span / shorter-length, so a longer representative
-    /// inflated its own denominator and edges vanished. Here the exons stay SEPARATE and are matched
-    /// any-to-any, so no sequence gets longer and no denominator moves. It also does not touch representative
-    /// selection, so it cannot regress the way `RUSTLE_SPLICED_REP` did.
-    ///
-    /// ⚠ Judge it on PRECISION: more exons per locus means more chances to match, including on shared repeats
-    /// and common domains. The question is whether the NEW edges are true co-family pairs.
-    pub fn shared_exon_edges_pooled(
-        reps: &[DenovoTranscript],
-        pooled: &[Vec<Vec<u8>>],
-        min_identity: f64,
-        min_bp: u64,
-        params: &RefineParams,
-    ) -> Result<Vec<(usize, usize)>> {
-        let mut seqs: Vec<Vec<u8>> = Vec::new();
-        let mut owner: Vec<usize> = Vec::new();
-        for (ri, exs) in pooled.iter().enumerate() {
-            for e in exs {
-                if e.len() as u64 >= min_bp {
-                    seqs.push(e.clone());
-                    owner.push(ri);
-                }
-            }
-        }
-        edges_from_exon_pool(
-            seqs,
-            owner,
-            reps,
-            min_identity,
-            min_bp,
-            params,
-            "shared-exon-pooled",
-        )
-    }
-
-    /// Shared engine for both shared-exon variants: one all-vs-all over every exon, then lift exon pairs to
+    /// Shared-exon engine: one all-vs-all over every exon, then lift exon pairs to
     /// locus pairs.
     fn edges_from_exon_pool(
         seqs: Vec<Vec<u8>>,
@@ -35379,11 +35021,9 @@ pub mod denovo_pipeline {
         reps: &[DenovoTranscript],
         params: &RefineParams,
     ) -> Result<Vec<(usize, usize)>> {
-        homology_edges_all_reps_pooled(reps, None, params)
+        homology_edges_all_reps_pooled(reps, params)
     }
 
-    /// As `homology_edges_all_reps`, but when `pooled` is supplied the shared-exon rule draws on EVERY isoform's
-    /// exons for each locus instead of only the representative's. See `shared_exon_edges_pooled`.
     /// Threshold for the genome-anchored repeat-hub veto. `RUSTLE_ER_REPEAT_GATE=<M>`; unset or 0 = OFF.
     fn repeat_gate_threshold() -> Option<u32> {
         crate::env_opt::<u32>("RUSTLE_ER_REPEAT_GATE")
@@ -35509,15 +35149,14 @@ pub mod denovo_pipeline {
     /// Added because the partition DISCARDED those numbers: it flattened every edge to weight 1.0 before
     /// handing them to Louvain, which is a WEIGHTED-modularity algorithm. Measured on the 3-contig NPIP
     /// catalog, identity separates NPIP<->NPIP edges from NPIP<->non-NPIP at AUC 0.9491 (median 0.9878 vs
-    /// 0.8281), so the flattening throws away a strong signal. Consumed only under
-    /// `RUSTLE_ER_WEIGHTED_PARTITION`; the unweighted wrapper below keeps every existing caller byte-identical.
+    /// 0.8281), so the flattening throws away a strong signal. The weights feed the reported family certificate only;
+    /// the unweighted wrapper below serves every other caller.
     pub(crate) fn homology_edges_all_reps_pooled(
         reps: &[DenovoTranscript],
-        pooled: Option<&[Vec<Vec<u8>>]>,
         params: &RefineParams,
     ) -> Result<Vec<(usize, usize)>> {
         Ok(
-            homology_edges_all_reps_pooled_weighted(reps, pooled, params)?
+            homology_edges_all_reps_pooled_weighted(reps, params)?
                 .into_iter()
                 .map(|(a, b, _, _)| (a, b))
                 .collect(),
@@ -35526,7 +35165,6 @@ pub mod denovo_pipeline {
 
     pub(crate) fn homology_edges_all_reps_pooled_weighted(
         reps: &[DenovoTranscript],
-        pooled: Option<&[Vec<Vec<u8>>]>,
         params: &RefineParams,
     ) -> Result<Vec<(usize, usize, f64, f64)>> {
         // EDGE SUBSTRATE. By default the E_r edge is computed on the ASSEMBLED exon-sum (`rep.seq`). That makes
@@ -35653,10 +35291,7 @@ pub mod denovo_pipeline {
             eprintln!(
             "[shared-exon] MODE ACTIVE: replacing the exon-sum rule (id >= {se_id}, >= {se_bp} bp)"
         );
-            let se = match pooled {
-                Some(p) => shared_exon_edges_pooled(reps, p, se_id, se_bp, params)?,
-                None => shared_exon_edges(reps, se_id, se_bp, params)?,
-            };
+            let se = shared_exon_edges(reps, se_id, se_bp, params)?;
             // shared-exon mode reports no per-edge exemplar, so every weight defaults to 1.0
             return Ok(se.into_iter().map(|(a, b)| (a, b, 1.0, 1.0)).collect());
         }
@@ -35783,29 +35418,6 @@ pub mod denovo_pipeline {
             fmt.join(" "),
             prov.len()
         );
-        if let Ok(path) = std::env::var("RUSTLE_EDGE_PROVENANCE") {
-            use std::io::Write;
-            if let Ok(mut fh) = std::fs::File::create(&path) {
-                let _ = writeln!(
-                    fh,
-                    "rep_i\trep_j\tchrom_i\tstart_i\tchrom_j\tstart_j\ttiers"
-                );
-                for (&(i, j), &m) in prov.iter() {
-                    let _ = writeln!(
-                        fh,
-                        "{}\t{}\t{}\t{}\t{}\t{}\t{}",
-                        i,
-                        j,
-                        reps[i].chrom,
-                        reps[i].start,
-                        reps[j].chrom,
-                        reps[j].start,
-                        tier_names(m)
-                    );
-                }
-                eprintln!("[provenance] wrote per-edge tiers to {path}");
-            }
-        }
         if drop_stub_edges {
             let before = set.len();
             set.retain(|&(i, j)| !reps[i].stub && !reps[j].stub);
@@ -35860,8 +35472,7 @@ pub mod denovo_pipeline {
             }
         }
         // Opt-in parity dump. Placed HERE, after the stub guard, so what it writes is exactly what this
-        // function RETURNS -- the pre-existing `RUSTLE_EDGE_PROVENANCE` writer above dumps `prov`, which
-        // `set.retain` never filters, so under `RUSTLE_ER_NO_STUB_EDGES=1` that file is a strict superset.
+        // function RETURNS.
         if let Ok(prefix) = std::env::var("RUSTLE_ER_EDGE_DUMP") {
             if !prefix.is_empty() {
                 write_er_edge_dump(
@@ -38083,100 +37694,8 @@ pub mod denovo_pipeline {
         }
 
         #[test]
-        fn tes_extension_appends_only_outward_and_never_trims() {
-            use crate::family_detect::DenovoTranscript;
-            // Exon-sum "ACGT" for a copy at chr1:100-104; a sharp TES at 110 should append the 6 genomic bases
-            // 104..110 in transcription orientation. With the env knob OFF nothing may change -- that is what
-            // keeps every existing catalog byte-identical.
-            let base = DenovoTranscript {
-                chrom: "c1".into(),
-                start: 100,
-                end: 104,
-                strand: '+',
-                seq: b"ACGT".to_vec(),
-                ..Default::default()
-            };
-            // A real genome so the extension can actually be fetched. An earlier version of this test passed
-            // `None` for the genome, which made every case a trivial no-op and hid that the production call site
-            // ALSO passed None -- the extension silently never fired on a full Soto run.
-            let dir = std::env::temp_dir().join(format!("tes_ext_{}", std::process::id()));
-            std::fs::create_dir_all(&dir).unwrap();
-            let fa = dir.join("g.fa");
-            // c1: 100 A's, then 10 C's at 100..110, then T's
-            let seq: String = "A".repeat(100) + &"C".repeat(10) + &"T".repeat(50);
-            std::fs::write(&fa, format!(">c1\n{seq}\n")).unwrap();
-            let contigs: DetHashSet<String> = ["c1".to_string()].into_iter().collect();
-            let g = GenomeIndex::from_fasta_contigs(fa.to_str().unwrap(), &contigs).unwrap();
-
-            // '+' strand, exon-sum ends at 104, sharp TES at 110 -> append genome[104..110] = "CCCCCC".
-            let fwd = DenovoTranscript {
-                tes: Some(110),
-                ..base.clone()
-            };
-            assert_eq!(
-                extend_exon_sum_to_tes(&fwd, &g),
-                Some(b"ACGTCCCCCC".to_vec())
-            );
-
-            // An INWARD tes must never trim: extension may only ADD sequence.
-            assert_eq!(
-                extend_exon_sum_to_tes(
-                    &DenovoTranscript {
-                        tes: Some(102),
-                        ..base.clone()
-                    },
-                    &g
-                ),
-                None
-            );
-            // tes == end is a no-op, not a zero-length fetch.
-            assert_eq!(
-                extend_exon_sum_to_tes(
-                    &DenovoTranscript {
-                        tes: Some(104),
-                        ..base.clone()
-                    },
-                    &g
-                ),
-                None
-            );
-            // no tes at all -> nothing to do
-            assert_eq!(extend_exon_sum_to_tes(&base, &g), None);
-
-            // '-' strand extends from `start` DOWNWARD, reverse-complemented. start=100, tes=90 -> genome[90..100]
-            // is "AAAAAAAAAA", revcomp "TTTTTTTTTT", appended in transcription orientation.
-            let rev = DenovoTranscript {
-                strand: '-',
-                tes: Some(90),
-                ..base.clone()
-            };
-            assert_eq!(
-                extend_exon_sum_to_tes(&rev, &g),
-                Some(b"ACGTTTTTTTTTTT".to_vec())
-            );
-            // a '-' tes ABOVE start is inward -> no-op
-            assert_eq!(
-                extend_exon_sum_to_tes(
-                    &DenovoTranscript {
-                        strand: '-',
-                        tes: Some(200),
-                        ..base.clone()
-                    },
-                    &g
-                ),
-                None
-            );
-            let _ = std::fs::remove_dir_all(&dir);
-        }
-
-        #[test]
         fn denovo_config_tied_seed_defaults_off() {
             assert!(!DenovoConfig::default().tied_seed);
-        }
-
-        #[test]
-        fn mischain_salvage_defaults_off() {
-            assert!(!DenovoConfig::default().mischain_salvage);
         }
 
         #[test]
@@ -38451,62 +37970,6 @@ pub mod denovo_pipeline {
                     .contains(&(0, 1)),
                 "control: the same exon at two DISJOINT loci must still form an edge"
             );
-        }
-
-        #[test]
-        fn pooled_isoform_exons_recover_what_a_stub_representative_lacks() {
-            if std::process::Command::new("minimap2")
-                .arg("--version")
-                .output()
-                .is_err()
-            {
-                panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
-            }
-            let mk =
-                |tid: &str, start: u64, introns: Vec<(u64, u64)>, seq: Vec<u8>| DenovoTranscript {
-                    tid: tid.into(),
-                    chrom: "chr1".into(),
-                    start,
-                    end: start + 1200,
-                    n_reads: 9,
-                    strand: '+',
-                    introns,
-                    seq,
-                    distinguishing_uniq: 0,
-                    core_bp: 0,
-                    stub: false,
-                    tes: None,
-                };
-            let ex_a = rand_seq(400, 0x5EED1);
-            let ex_b = rand_seq(400, 0x5EED2);
-            // locus 1: representative is an unspliced STUB carrying only filler; a spliced isoform at the same
-            // locus carries ex_a + ex_b.
-            let stub = mk("stub", 0, vec![], rand_seq(600, 0xF11E));
-            let _spliced: Vec<u8> = ex_a.iter().chain(ex_b.iter()).copied().collect();
-            // locus 2: a full transcript sharing exon A with locus 1's discarded isoform.
-            let other: Vec<u8> = ex_a
-                .iter()
-                .chain(rand_seq(400, 0xBEEF).iter())
-                .copied()
-                .collect();
-            let reps = vec![
-                stub.clone(),
-                mk("other", 50_000, vec![(50_400, 50_500)], other),
-            ];
-
-            let params = homology_refine_params(Some(0.90), 2);
-            let rep_only = shared_exon_edges(&reps, 0.90, 200, &params).unwrap();
-            assert!(
-                rep_only.is_empty(),
-                "control: with only the stub representative there is no shared exon, so no edge"
-            );
-
-            let pooled = vec![vec![ex_a.clone(), ex_b.clone()], vec![ex_a.clone()]];
-            let with_pool = shared_exon_edges_pooled(&reps, &pooled, 0.90, 200, &params).unwrap();
-            assert!(
-            with_pool.contains(&(0, 1)),
-            "pooling the discarded spliced isoform's exons must recover the edge the stub could not form"
-        );
         }
 
         #[test]
@@ -40467,42 +39930,6 @@ pub mod denovo_pipeline {
             );
         }
 
-        #[test]
-        fn confident_extent_ignores_divergent_reads_and_never_cuts_a_junction() {
-            // Two clean reads define the locus; a divergent read (paralog bleed) runs 3 kb further out and
-            // must NOT move the boundary.
-            let mut clean_a = bam_read("c1", 1_000, 2_000, "clean_a", 0.0002, false);
-            let mut clean_b = bam_read("c1", 1_100, 2_100, "clean_b", 0.0003, false);
-            let bleed = bam_read("c1", 1_000, 5_000, "paralog_bleed", 0.02, false);
-            clean_a.de = 0.0002;
-            clean_b.de = 0.0003;
-            let reads = vec![clean_a, clean_b, bleed];
-            let r = rep("c1", 900, 5_200);
-            let got = locus_confident_extent(&reads, std::slice::from_ref(&r), 0.0005);
-            assert_eq!(
-                got,
-                vec![Some((1_000, 2_100))],
-                "the 0.02-divergence read must not set the boundary"
-            );
-
-            // A locus whose reads are ALL divergent yields None, so the caller keeps today's span.
-            let only_bleed = vec![bam_read("c1", 1_000, 5_000, "b", 0.02, false)];
-            assert_eq!(
-                locus_confident_extent(&only_bleed, std::slice::from_ref(&r), 0.0005),
-                vec![None]
-            );
-
-            // Clamping: a junction outside the confident-read extent still has to be contained.
-            let mut spliced = rep("c1", 900, 5_200);
-            spliced.introns = vec![(2_500, 3_000)];
-            let got = locus_confident_extent(&reads, std::slice::from_ref(&spliced), 0.0005);
-            assert_eq!(
-                got,
-                vec![Some((1_000, 3_000))],
-                "must not shrink past an asserted junction"
-            );
-        }
-
         fn rep(chrom: &str, start: u64, end: u64) -> DenovoTranscript {
             DenovoTranscript {
                 tid: format!("{chrom}:{start}-{end}"),
@@ -41636,127 +41063,6 @@ pub mod denovo_pipeline {
             assert_eq!(
                 MISCHAIN_GIANT_INTRON_BP, 50_000,
                 "the parsed-by-Python literal changed value"
-            );
-        }
-
-        /// Integration: `maybe_salvage_mischain` before `pass1_skeletons_robust` recovers LOCAL seeding at both
-        /// ends of a spurious cross-locus bridge.
-        ///
-        /// Locus A (chr1:1000-1100) and locus B (chr1:900_000-900_100) each have 3 native unspliced reads — on
-        /// their own already enough to seed a bounded skeleton (`min_reads = 3`). Two EXTRA reads mis-chain A to
-        /// B across a 898.9 kb spurious intron, an exact copy of the giant/junction shape `is_giant_intron_mischain`
-        /// flags: > `MISCHAIN_GIANT_INTRON_BP` (50 kb) and carried by only 2 reads — BELOW `MISCHAIN_MIN_JUNCTION_READS`
-        /// (= `GATE_MIN_READS` = 3), so it is spurious by the same criterion the assembled-transcript gate uses.
-        ///
-        /// OFF (measured): `pass1_skeletons_robust`'s own `(chrom, intron-chain)` grouping requires `>= min_reads`
-        /// (3) reads sharing the EXACT chain; the 2 bridge reads share one chain but only number 2, so that group
-        /// is silently dropped by the min-reads filter (no giant/unbounded skeleton is even produced — the bridge
-        /// reads simply vanish uncounted). Locus A and B skeletons are seeded ONLY by their 3 native reads each
-        /// (`n_reads == 3`).
-        ///
-        /// ON (measured): `split_mischained_reads` cuts each bridge read at the spurious intron into two local,
-        /// intron-free segments — one at A's coordinates, one at B's — BEFORE Pass-1 groups by position
-        /// (`cluster_unspliced`). Those 2+2 salvaged segments join their native locus's cluster (identical span),
-        /// so both A's and B's skeleton gain real read support: `n_reads` goes from 3 to 5 at EACH locus. This is
-        /// the load-bearing ON-vs-OFF distinction (not merely "a skeleton exists", which is already true OFF) —
-        /// the test fails if the split is a no-op.
-        #[test]
-        fn salvage_seeds_local_locus_that_a_mischain_bridge_would_lose() {
-            use crate::denovo_assemble::{pass1_skeletons_robust, PrimaryRead, Skeleton};
-            let mk = |s: u64, e: u64, introns: Vec<(u64, u64)>| PrimaryRead {
-                chrom: "chr1".into(),
-                ref_start: s,
-                ref_end: e,
-                introns,
-                reverse: false,
-            };
-            let mut reads = vec![];
-            for _ in 0..3 {
-                reads.push(mk(1000, 1100, vec![]));
-            } // locus A natives
-            for _ in 0..3 {
-                reads.push(mk(900_000, 900_100, vec![]));
-            } // locus B natives
-              // 2 (not 3!) spurious bridge reads: their shared junction (1100, 900_000) is then supported by
-              // exactly 2 reads -- BELOW MISCHAIN_MIN_JUNCTION_READS (3), so `is_giant_intron_mischain`'s own
-              // criterion (and split_mischained_reads', which reuses it) flags it as spurious. At 3 reads it would
-              // sit AT the gate (not "fewer than") and never be cut -- see `mischain_keeps_real_large_gene_with_well_supported_intron`.
-            for _ in 0..2 {
-                reads.push(mk(1000, 900_100, vec![(1100, 900_000)]));
-            }
-
-            let cfg_off = DenovoConfig::default();
-            let cfg_on = DenovoConfig {
-                mischain_salvage: true,
-                ..DenovoConfig::default()
-            };
-
-            // OFF must not transform reads at all.
-            assert!(
-                maybe_salvage_mischain(&reads, &cfg_off).is_none(),
-                "OFF must not transform reads"
-            );
-
-            let reads_off =
-                maybe_salvage_mischain(&reads, &cfg_off).unwrap_or_else(|| reads.clone());
-            let reads_on = maybe_salvage_mischain(&reads, &cfg_on).unwrap_or_else(|| reads.clone());
-            let sk_off = pass1_skeletons_robust(&reads_off, 3, 1);
-            let sk_on = pass1_skeletons_robust(&reads_on, 3, 1);
-
-            let bounded_at = |sk: &[Skeleton], lo: u64, hi: u64| -> Option<u32> {
-                sk.iter()
-                    .find(|s| {
-                        s.chrom == "chr1"
-                            && s.start <= hi
-                            && s.end >= lo
-                            && s.end - s.start < 300_000
-                    })
-                    .map(|s| s.n_reads)
-            };
-
-            // OFF: each locus seeded by its 3 native reads only; the bridge reads contribute nothing (their
-            // 2-read chain never reaches the skeleton min-reads gate).
-            assert_eq!(
-                bounded_at(&sk_off, 1000, 1100),
-                Some(3),
-                "OFF: locus A seeded only by native reads"
-            );
-            assert_eq!(
-                bounded_at(&sk_off, 900_000, 900_100),
-                Some(3),
-                "OFF: locus B seeded only by native reads"
-            );
-            assert_eq!(
-                sk_off.len(),
-                2,
-                "OFF: no phantom/giant skeleton from the sub-gate bridge chain"
-            );
-
-            // ON: the salvaged local segments join each locus's native cluster -- strictly MORE read support at
-            // BOTH ends, the real invariant (not just "a skeleton exists", which is already true OFF).
-            assert!(bounded_at(&sk_on, 900_000, 900_100).unwrap_or(0) >= 1);
-            assert_eq!(
-                bounded_at(&sk_on, 1000, 1100),
-                Some(5),
-                "ON: locus A gains the 2 salvaged local segments"
-            );
-            assert_eq!(
-                bounded_at(&sk_on, 900_000, 900_100),
-                Some(5),
-                "ON: locus B gains the 2 salvaged local segments"
-            );
-            assert!(
-            bounded_at(&sk_on, 1000, 1100).unwrap() > bounded_at(&sk_off, 1000, 1100).unwrap(),
-            "salvage must add strictly more bounded local support at A, not merely re-derive OFF's count"
-        );
-            assert!(
-            bounded_at(&sk_on, 900_000, 900_100).unwrap() > bounded_at(&sk_off, 900_000, 900_100).unwrap(),
-            "salvage must add strictly more bounded local support at B, not merely re-derive OFF's count"
-        );
-            assert_eq!(
-                sk_on.len(),
-                2,
-                "ON: still exactly the two real loci, no phantom bridge skeleton"
             );
         }
 
@@ -43667,151 +42973,15 @@ pub mod denovo_pipeline {
         /// outermost `k-1` outlier reads at each end. For FLNC IsoSeq (full-length reads), the true ends are reached
         /// by many reads, so a small `k` trims only runaways and leaves real boundaries intact. If a group has fewer
         /// than `k` reads the boundary falls back to the outermost available read.
-        /// Observed 3' terminus (TES) from a copy's read 3'-ends, or `None` when the distribution is BROAD.
-        ///
-        /// Unlike `snap_boundary` (which relocates an existing boundary), this reports the OUTERMOST position of the
-        /// dominant 3'-end peak, because the terminal exon should be extended to cover the whole peak, not to its
-        /// middle. `is_forward` selects the direction: on a `+`-strand transcript the 3' terminus is the maximum
-        /// coordinate, on `-` the minimum.
-        ///
-        /// The sharpness gate is the one validated in `bench/soto/bam_tie_signals.md` §8 (>= `min_frac` of ends in a
-        /// `window`-wide bin, default 30% in 400 bp): a broad 3'-end scatter is differential coverage, not a
-        /// polyadenylation site, and extending to it would just absorb whatever coverage happened to reach furthest.
-        /// IsoSeq reads are polyA-anchored, so where the peak IS sharp it is the best-observed boundary in the data.
-        pub fn sharp_tes(
-            ends: &[u64],
-            window: u64,
-            min_frac: f64,
-            is_forward: bool,
-        ) -> Option<u64> {
-            if ends.len() < 10 {
-                return None; // too few reads to tell a peak from noise
-            }
-            let mut v = ends.to_vec();
-            v.sort_unstable();
-            let (mut best_n, mut best_lo) = (0usize, 0usize);
-            for i in 0..v.len() {
-                let hi = v[i].saturating_add(window);
-                let j = v.partition_point(|&x| x <= hi);
-                if j - i > best_n {
-                    best_n = j - i;
-                    best_lo = i;
-                }
-            }
-            if (best_n as f64) / (v.len() as f64) < min_frac {
-                return None; // broad scatter -> no TES call
-            }
-            Some(if is_forward {
-                v[best_lo + best_n - 1]
-            } else {
-                v[best_lo]
-            })
-        }
-
-        /// Sharp-boundary refinement (opt-in; `RUSTLE_TSS_SNAP`).
-        ///
-        /// The default transcript boundary is the k-th most extreme read start/end (`min_terminal_support`) — a
-        /// robustness QUANTILE, chosen to absorb 5'-degradation noise. That is the right default: measured on the
-        /// Soto benchmark (`bench/soto/bam_tie_signals.md` §8), only ~3/40 sibling copy pairs have a genuinely
-        /// SHARP 5' peak; in the other ~92% the read ends are broad scatter reflecting differential coverage, where
-        /// a quantile is exactly right and a "TSS" would be noise.
-        ///
-        /// But where the ends ARE sharply peaked, the quantile is inferior: with k=2 a couple of outlier reads drag
-        /// the boundary outside the true peak, giving the copy the wrong SIZE. This snaps such a boundary to the
-        /// peak instead — deliberately rare by design (see `min_frac`), fixing the handful of copies whose size is
-        /// genuinely determined rather than perturbing the ragged majority.
-        ///
-        /// Returns `fallback` unless >= `min_frac` of positions fall inside one `window`-wide bin; otherwise the
-        /// bin's OUTER EDGE in the direction the boundary faces -- its minimum for a start, its maximum for an end.
-        /// The edge, not the bin's median: snapping a start to the peak's median discards every read starting in the
-        /// peak's first half, truncating by ~half a window on EVERY snap. Measured on chr1 the median rule changed 8
-        /// of 43 copies' boundaries; the edge rule changes 2, all by <= 20 bp.
-        ///
-        /// Pure + deterministic so it is unit-testable without reads.
-        pub fn snap_boundary(
-            positions: &[u64],
-            fallback: u64,
-            window: u64,
-            min_frac: f64,
-            is_start: bool,
-        ) -> u64 {
-            if positions.len() < 10 {
-                return fallback; // too few reads to distinguish a peak from noise
-            }
-            let mut v = positions.to_vec();
-            v.sort_unstable();
-            let (mut best_n, mut best_lo) = (0usize, 0usize);
-            for i in 0..v.len() {
-                let hi = v[i].saturating_add(window);
-                let j = v.partition_point(|&x| x <= hi);
-                if j - i > best_n {
-                    best_n = j - i;
-                    best_lo = i;
-                }
-            }
-            if (best_n as f64) / (v.len() as f64) < min_frac {
-                return fallback; // broad scatter: the robust quantile is the right answer
-            }
-            let peak = if is_start {
-                v[best_lo]
-            } else {
-                v[best_lo + best_n - 1]
-            };
-            // The snap moves the boundary to the peak's outer edge, which may LENGTHEN or SHORTEN the transcript --
-            // measured over chr1/7/15/16 it lengthens 12 copies and shortens 15. (Two earlier versions of this
-            // comment claimed "never shortens" and then "necessarily shortens"; both were wrong, see
-            // bench/soto/merge_quality_analysis.md section 9.) The cost of the shortening half is real: a smaller
-            // exon-sum means less coverage against a sibling, and --refine drops the edge below cov 0.50, which on
-            // chr7 loses a 10-exon/105-read copy. Net effect on size agreement is undetectable (paired p = 0.69),
-            // so this stays opt-in for absence of benefit rather than demonstrated harm.
-            if is_start {
-                if fallback < peak.saturating_sub(window) {
-                    peak
-                } else {
-                    fallback.min(peak)
-                }
-            } else if fallback > peak.saturating_add(window) {
-                peak
-            } else {
-                fallback.max(peak)
-            }
-        }
-
         pub fn pass1_skeletons_robust(
             reads: &[PrimaryRead],
             min_reads: u32,
             min_terminal_support: u32,
         ) -> Vec<Skeleton> {
-            // Opt-in sharp-boundary refinement (see `snap_boundary`). OFF by default so every existing catalog stays
-            // byte-identical; when on, all starts/ends are retained per group (O(reads) extra memory) so the peak
-            // can be located, which is why it is not simply always on.
-            let snap: Option<(u64, f64)> = match std::env::var("RUSTLE_TSS_SNAP") {
-                Ok(v) if v != "0" && !v.is_empty() => {
-                    let win = crate::env_opt("RUSTLE_TSS_SNAP_WINDOW")
-                        .unwrap_or(400u64);
-                    let frac = crate::env_opt("RUSTLE_TSS_SNAP_FRAC")
-                        .unwrap_or(0.30f64);
-                    Some((win, frac))
-                }
-                _ => None,
-            };
-            pass1_skeletons_robust_with(reads, min_reads, min_terminal_support, snap)
+            pass1_skeletons_widened(reads, min_reads, min_terminal_support, 0)
         }
 
-        /// `pass1_skeletons_robust` with the snap parameters passed explicitly instead of read from the environment.
-        /// Exists so the snap WIRING -- the two call sites and their `is_start` flags -- is reachable from tests
-        /// without mutating process env (which races under the parallel test harness). Without this split, swapping
-        /// the two `is_start` arguments still passed all 638 tests.
-        pub fn pass1_skeletons_robust_with(
-            reads: &[PrimaryRead],
-            min_reads: u32,
-            min_terminal_support: u32,
-            snap: Option<(u64, f64)>,
-        ) -> Vec<Skeleton> {
-            pass1_skeletons_widened(reads, min_reads, min_terminal_support, snap, 0)
-        }
-
-        /// `pass1_skeletons_robust_with` plus READ-ISOFORM WIDENING (§6m5, port of
+        /// `pass1_skeletons_robust` plus READ-ISOFORM WIDENING (§6m5, port of
         /// `shared_definition::widen_with_read_isoforms`).
         ///
         /// The defect it fixes: skeletons are grouped by EXACT intron chain and then filtered on that chain's own
@@ -43831,10 +43001,9 @@ pub mod denovo_pipeline {
             reads: &[PrimaryRead],
             min_reads: u32,
             min_terminal_support: u32,
-            snap: Option<(u64, f64)>,
             isoform_k: u32,
         ) -> Vec<Skeleton> {
-            pass1_skeletons_widened_compat(reads, min_reads, min_terminal_support, snap, isoform_k, ChainAdmission::Exact)
+            pass1_skeletons_widened_compat(reads, min_reads, min_terminal_support, isoform_k, ChainAdmission::Exact)
         }
 
         /// [`pass1_skeletons_widened`] with COMPATIBLE-READ SUPPORT ([`Pass1Acc::finish_with`]); `compat == false` is
@@ -43843,7 +43012,6 @@ pub mod denovo_pipeline {
             reads: &[PrimaryRead],
             min_reads: u32,
             min_terminal_support: u32,
-            snap: Option<(u64, f64)>,
             isoform_k: u32,
             opts: impl Into<AdmitOpts>,
         ) -> Vec<Skeleton> {
@@ -43851,7 +43019,7 @@ pub mod denovo_pipeline {
             // §6zb: push-all-then-finish over the accumulator below — byte-identical to the former single-pass
             // body (the accumulator IS that body, split so a streaming reader can feed it one record at a time
             // without materialising the reads; see `docs/archive/2026-09/PREREG_streaming_assembly_2026-09-23.md`).
-            let mut acc = Pass1Acc::new(min_terminal_support, snap);
+            let mut acc = Pass1Acc::new(min_terminal_support);
             let jsup = if isoform_k > 0 {
                 Some(junction_support(reads))
             } else {
@@ -43896,15 +43064,11 @@ pub mod denovo_pipeline {
         /// seeded by position in `cluster_unspliced`, which needs their spans). State is O(distinct chains).
         pub struct Pass1Acc {
             k: usize,
-            keep_all: bool,
-            snap: Option<(u64, f64)>,
             // key = (chrom, intron-chain); val = (n_reads, k-smallest starts asc, k-largest ends desc, n_reverse).
             groups: std::collections::BTreeMap<
                 (String, Vec<(u64, u64)>),
                 (u32, Vec<u64>, Vec<u64>, u32),
             >,
-            // all starts/ends per group, populated only when `snap` needs them
-            allpos: std::collections::BTreeMap<(String, Vec<(u64, u64)>), (Vec<u64>, Vec<u64>)>,
             // coordinate-duplicate spliced records per chain (r1524): they count only for chains that would otherwise
             // fall under the floor, so the polish thresholds fitted on de-duplicated counts are untouched
             dups: std::collections::BTreeMap<(String, Vec<(u64, u64)>), u32>,
@@ -43961,19 +43125,14 @@ pub mod denovo_pipeline {
         }
 
         impl Pass1Acc {
-            pub fn new(min_terminal_support: u32, snap: Option<(u64, f64)>) -> Self {
+            pub fn new(min_terminal_support: u32) -> Self {
                 // The boundary is the k-th most extreme terminal, k = `min_terminal_support`. A depth-adaptive rank
                 // (`RUSTLE_TERMINAL_QUANTILE`, with its `RUSTLE_TERMINAL_K` control arms) was measured WORSE at every
                 // quantile (register r979-r982, `docs/archive/2026-09/PREREG_depth_adaptive_k_2026-09-22.md`) and removed 2026-09-24.
                 let k = min_terminal_support.max(1) as usize;
-                // the snap needs every terminal, not the k-most-extreme the fixed rank retains
-                let keep_all = snap.is_some();
                 Pass1Acc {
                     k,
-                    keep_all,
-                    snap,
                     groups: std::collections::BTreeMap::new(),
-                    allpos: std::collections::BTreeMap::new(),
                     dups: std::collections::BTreeMap::new(),
                     dup_count: dup_count_enabled(),
                     unspliced: Vec::new(),
@@ -44029,14 +43188,6 @@ pub mod denovo_pipeline {
                     .or_insert((0, Vec::new(), Vec::new(), 0));
                 e.0 += 1;
                 e.3 += u32::from(reverse);
-                if self.keep_all {
-                    let a = self
-                        .allpos
-                        .entry((chrom.to_string(), introns.to_vec()))
-                        .or_insert((Vec::new(), Vec::new()));
-                    a.0.push(ref_start);
-                    a.1.push(ref_end);
-                }
                 // keep the k smallest starts (ascending)
                 let pos = e.1.partition_point(|&x| x <= ref_start);
                 if pos < k {
@@ -44068,8 +43219,6 @@ pub mod denovo_pipeline {
                     }
                     !hit
                 });
-                self.allpos
-                    .retain(|(chrom, introns), _| !flags.carries(chrom, introns));
                 (groups, reads)
             }
 
@@ -44098,13 +43247,13 @@ pub mod denovo_pipeline {
             ) -> Vec<Skeleton> {
                 let opts: AdmitOpts = opts.into();
                 let mode = opts.mode;
-                let (k, snap, unspliced, unspliced_sec) = (self.k, self.snap, self.unspliced, self.unspliced_sec);
+                let (k, unspliced, unspliced_sec) = (self.k, self.unspliced, self.unspliced_sec);
                 let primary_chains = self.primary_chains;
                 let dup_count = self.dup_count;
-                let (groups, allpos, dups) = if opts.snap_w > 0 {
-                    snap_read_junctions(self.groups, self.allpos, self.dups, opts.snap_w, k)
+                let (groups, dups) = if opts.snap_w > 0 {
+                    snap_read_junctions(self.groups, self.dups, opts.snap_w, k)
                 } else {
-                    (self.groups, self.allpos, self.dups)
+                    (self.groups, self.dups)
                 };
                 // the floor for spliced chains (`--min-chain-reads`); unspliced reads keep `min_reads`
                 let smin = if opts.spliced_min_reads > 0 { opts.spliced_min_reads } else { min_reads };
@@ -44178,20 +43327,7 @@ pub mod denovo_pipeline {
                         // smaller).
                         let si = k.min(starts.len()).saturating_sub(1);
                         let ei = k.min(ends.len()).saturating_sub(1);
-                        let (mut start, mut end) = (starts[si], ends[ei]);
-                        if let Some((win, frac)) = snap {
-                            if let Some((all_s, all_e)) =
-                                allpos.get(&(chrom.clone(), introns.clone()))
-                            {
-                                start = snap_boundary(all_s, start, win, frac, true);
-                                end = snap_boundary(all_e, end, win, frac, false);
-                                if end <= start {
-                                    // a snap must never invert or empty the skeleton; fall back to the quantile pair
-                                    start = starts[si];
-                                    end = ends[ei];
-                                }
-                            }
-                        }
+                        let (start, end) = (starts[si], ends[ei]);
                         // a chain admitted by compatible support carries that bottleneck count; its strand vote stays
                         // over its own reads (`read_rev` / `read_tot`)
                         let n_reads = if (direct || union || n < smin) && !extra.is_empty() {
@@ -44607,7 +43743,6 @@ pub mod denovo_pipeline {
         }
 
         type Pass1Groups = std::collections::BTreeMap<(String, Vec<(u64, u64)>), (u32, Vec<u64>, Vec<u64>, u32)>;
-        type Pass1AllPos = std::collections::BTreeMap<(String, Vec<(u64, u64)>), (Vec<u64>, Vec<u64>)>;
         type Pass1Dups = std::collections::BTreeMap<(String, Vec<(u64, u64)>), u32>;
 
         /// READ-LEVEL JUNCTION SNAP (`--read-junction-snap W`, opt-in). Junction support = reads carrying it, summed over
@@ -44617,7 +43752,7 @@ pub mod denovo_pipeline {
         /// and largest ends kept); a chain whose snapped junctions would no longer be strictly ordered keeps its own.
         /// `dups` (the duplicate counts of [`Pass1Acc::push_dup`]) follow their chain to its snapped key (audit 2026-12-03:
         /// they kept the raw key, so a snapped chain lost its duplicates under `RUSTLE_DUP_COUNT=1`).
-        pub fn snap_read_junctions(groups: Pass1Groups, allpos: Pass1AllPos, mut dups: Pass1Dups, w: u64, k: usize) -> (Pass1Groups, Pass1AllPos, Pass1Dups) {
+        pub fn snap_read_junctions(groups: Pass1Groups, mut dups: Pass1Dups, w: u64, k: usize) -> (Pass1Groups, Pass1Dups) {
             let mut sup: std::collections::BTreeMap<(String, (u64, u64)), u32> = std::collections::BTreeMap::new();
             for ((chrom, chain), v) in &groups {
                 for &j in chain {
@@ -44658,7 +43793,6 @@ pub mod denovo_pipeline {
                 cur
             };
             let mut out: Pass1Groups = std::collections::BTreeMap::new();
-            let mut out_pos: Pass1AllPos = std::collections::BTreeMap::new();
             let mut out_dups: Pass1Dups = std::collections::BTreeMap::new();
             for ((chrom, chain), (n, starts, ends, n_rev)) in groups {
                 let snapped: Vec<(u64, u64)> = chain.iter().map(|&j| resolve(&chrom, j)).collect();
@@ -44667,7 +43801,7 @@ pub mod denovo_pipeline {
                 let key = (chrom, if ok { snapped } else { chain });
                 let e = out.entry(key.clone()).or_insert((0, Vec::new(), Vec::new(), 0));
                 if let Some(d) = dups.remove(&key_old) {
-                    *out_dups.entry(key.clone()).or_insert(0) += d;
+                    *out_dups.entry(key).or_insert(0) += d;
                 }
                 e.0 += n;
                 e.3 += n_rev;
@@ -44677,13 +43811,8 @@ pub mod denovo_pipeline {
                 e.2.extend(ends);
                 e.2.sort_unstable_by(|a, b| b.cmp(a));
                 e.2.truncate(k);
-                if let Some((a, b)) = allpos.get(&key_old) {
-                    let p = out_pos.entry(key).or_insert((Vec::new(), Vec::new()));
-                    p.0.extend(a);
-                    p.1.extend(b);
-                }
             }
-            (out, out_pos, out_dups)
+            (out, out_dups)
         }
 
         /// `direct_transfrag_abundance_impl` with the split rule of [`TransferCredit`].
@@ -49203,7 +48332,7 @@ pub mod denovo_pipeline {
         /// `build_spliced_seq` with the junction-mode switches passed explicitly instead of read from the
         /// environment. Exists so the strand resolution is testable in BOTH modes without mutating process env
         /// (which races under the parallel test harness) -- the same split, for the same reason, as
-        /// `pass1_skeletons_robust_with`. It matters specifically here because the two modes arrive at the
+        /// `assemble_gate_with`. It matters specifically here because the two modes arrive at the
         /// resolution in DIFFERENT states for an unspliced model: strict leaves `strand` as `None`, majority sets
         /// it to `Some('+')` from a vacuous count.
         #[allow(clippy::too_many_arguments)]
@@ -49321,8 +48450,8 @@ pub mod denovo_pipeline {
             // read quality) and re-measured the recall effect on REAL chr16 through the family-DEFINITION scoring
             // pipeline: +1 truth gene recovered, 0 lost, pooled family F essentially unchanged.
             //
-            // ⚠ ONE SUBSTRATE. Both validating arms are chr16 -- the `family_detect.rs` `RUSTLE_COLLAPSE_EXONIC`
-            // pairing warning (a relaxed junction gate can admit longer models that bridge loci through the
+            // ⚠ ONE SUBSTRATE. Both validating arms are chr16 -- the former `family_detect.rs` exonic-collapse
+            // pairing warning (switch removed 2026-12-19) (a relaxed junction gate can admit longer models that bridge loci through the
             // SPAN-based collapse rule specifically) was not independently tested here, since the validated arms
             // left it at its own default (off) throughout and the feared harm did not manifest at that scale, but
             // the underlying concern remains logically live for other chromosomes/substrates. The standing
@@ -49820,72 +48949,6 @@ pub mod denovo_pipeline {
             out
         }
 
-        /// Split reads at SPURIOUS giant introns (mis-chain salvage, Approach A). A read whose intron-chain contains an
-        /// intron `(d,a)` with `a - d > giant_bp` AND junction `(chrom,d,a)` carried by `< min_reads` reads is cut at
-        /// that intron into local sub-reads (the giant bridge is removed); both flanking segments are kept (each was a
-        /// real local alignment). Reads with no such intron pass through UNCHANGED. `support` is measured on the
-        /// ORIGINAL read set. Deterministic; sub-reads replace their parent in 5'→3' order.
-        pub fn split_mischained_reads(
-            reads: &[PrimaryRead],
-            support: &DetHashMap<(String, u64, u64), usize>,
-            giant_bp: u64,
-            min_reads: usize,
-        ) -> Vec<PrimaryRead> {
-            let mut out = Vec::with_capacity(reads.len());
-            for r in reads {
-                // introns[i] joins exon i and exon i+1. Mark spurious giant introns as cuts.
-                let is_cut: Vec<bool> = r
-                    .introns
-                    .iter()
-                    .map(|&(d, a)| {
-                        a.saturating_sub(d) > giant_bp
-                            && support.get(&(r.chrom.clone(), d, a)).copied().unwrap_or(0)
-                                < min_reads
-                    })
-                    .collect();
-                if !is_cut.iter().any(|&c| c) {
-                    out.push(r.clone());
-                    continue;
-                }
-                // reconstruct exon boundaries: exon 0 = [ref_start, introns[0].0], exon k = [introns[k-1].1, introns[k].0],
-                // last exon = [introns[last].1, ref_end].
-                let mut exons: Vec<(u64, u64)> = Vec::with_capacity(r.introns.len() + 1);
-                let mut s = r.ref_start;
-                for &(d, a) in &r.introns {
-                    exons.push((s, d));
-                    s = a;
-                }
-                exons.push((s, r.ref_end));
-                // walk exons; close a segment after exon i when introns[i] is a cut, else carry introns[i] inside.
-                let mut seg_start = exons[0].0;
-                let mut seg_introns: Vec<(u64, u64)> = Vec::new();
-                for i in 0..exons.len() {
-                    if i + 1 < exons.len() {
-                        if is_cut[i] {
-                            out.push(PrimaryRead {
-                                chrom: r.chrom.clone(),
-                                ref_start: seg_start,
-                                ref_end: exons[i].1,
-                                introns: std::mem::take(&mut seg_introns),
-                                reverse: r.reverse, // a cut splits one molecule; every piece kept its orientation
-                            });
-                            seg_start = exons[i + 1].0;
-                        } else {
-                            seg_introns.push(r.introns[i]);
-                        }
-                    }
-                }
-                out.push(PrimaryRead {
-                    chrom: r.chrom.clone(),
-                    ref_start: seg_start,
-                    ref_end: exons.last().unwrap().1,
-                    introns: seg_introns,
-                    reverse: r.reverse,
-                });
-            }
-            out
-        }
-
         #[cfg(test)]
         mod locus_support_tests {
             use super::*;
@@ -50004,112 +49067,6 @@ pub mod denovo_pipeline {
                 );
                 std::env::remove_var("RUSTLE_JUNCTION_MAJORITY");
                 let _ = std::fs::remove_dir_all(&dir);
-            }
-
-            #[test]
-            fn sharp_tes_reports_the_peak_edge_and_abstains_on_broad_scatter() {
-                // SHARP: 18 ends packed in 40bp plus 2 stragglers far beyond. The TES is the peak's OUTER edge --
-                // extending only to the peak's middle would truncate half the reads that define the site.
-                let mut sharp: Vec<u64> = (0..18).map(|i| 5_000 + i * 2).collect();
-                sharp.push(90_000);
-                sharp.push(95_000);
-                assert_eq!(
-                    sharp_tes(&sharp, 400, 0.30, true),
-                    Some(5_034),
-                    "forward: outermost of the peak"
-                );
-                assert_eq!(
-                    sharp_tes(&sharp, 400, 0.30, false),
-                    Some(5_000),
-                    "reverse: innermost of the peak"
-                );
-
-                // BROAD: uniform scatter is differential coverage, not a polyA site -> abstain.
-                let broad: Vec<u64> = (0..40).map(|i| i * 5_000).collect();
-                assert_eq!(sharp_tes(&broad, 400, 0.30, true), None);
-
-                // too few reads -> abstain rather than guess
-                assert_eq!(sharp_tes(&[10, 11, 12], 400, 0.30, true), None);
-            }
-
-            #[test]
-            fn snap_wiring_applies_the_right_end_to_the_right_boundary() {
-                // Covers the WIRING, not just snap_boundary: builds one intron-chain group whose read STARTS are
-                // sharply peaked but whose ENDS are broadly scattered, so the correct result is asymmetric --
-                // the start snaps, the end keeps its quantile. Swapping the two `is_start` arguments at the call
-                // sites, or crossing the start/end vectors, breaks this test; nothing else in the suite does.
-                let mut reads: Vec<PrimaryRead> = Vec::new();
-                for i in 0..20u64 {
-                    reads.push(PrimaryRead {
-                        chrom: "c1".into(),
-                        ref_start: 10_000 + i % 5, // tight peak: 10000..10004
-                        ref_end: 30_000 + i * 500, // broad scatter: 30000..39500
-                        introns: vec![(12_000, 20_000)],
-                        reverse: false,
-                    });
-                }
-                // one 5' outlier that drags the k-th-read start quantile away from the peak
-                reads.push(PrimaryRead {
-                    chrom: "c1".into(),
-                    ref_start: 1_000,
-                    ref_end: 30_000,
-                    introns: vec![(12_000, 20_000)],
-                    reverse: false,
-                });
-
-                let off = pass1_skeletons_robust_with(&reads, 3, 2, None);
-                let on = pass1_skeletons_robust_with(&reads, 3, 2, Some((400, 0.30)));
-                assert_eq!(off.len(), 1);
-                assert_eq!(on.len(), 1);
-
-                // OFF: the k=2 quantile takes the 2nd-smallest start, i.e. the peak's low edge is NOT used and the
-                // outlier is only partly absorbed.
-                assert_eq!(off[0].start, 10_000);
-                // ON: the start snaps to the peak's lower edge. (Both agree here; what matters is the END.)
-                assert_eq!(on[0].start, 10_000);
-
-                // The END distribution is broad, so it must NOT snap -- it keeps the quantile value. If the
-                // `is_start` flags were swapped, the end would be pulled to the low end of the scatter instead.
-                assert_eq!(
-                    on[0].end, off[0].end,
-                    "a broadly-scattered end must keep its quantile, not snap"
-                );
-                assert!(on[0].end > on[0].start);
-            }
-
-            #[test]
-            fn snap_boundary_uses_peak_when_sharp_and_falls_back_when_broad() {
-                // SHARP: 18 reads within a 40bp window + 2 far outliers -> snap to the peak, not the outlier-driven
-                // quantile. This is the case the k-th-quantile rule gets wrong.
-                let mut sharp: Vec<u64> = (0..18).map(|i| 1000 + i * 2).collect();
-                sharp.push(1);
-                sharp.push(50_000);
-                // The fallback (1) sits far outside the peak, so it is pulled in to the peak's LOWER edge (1000) --
-                // the edge, not the median, so no read in the peak is orphaned outside the boundary.
-                assert_eq!(snap_boundary(&sharp, 1, 400, 0.30, true), 1000);
-
-                // BROAD: uniformly scattered ends (differential coverage, not a TSS) -> keep the fallback.
-                let broad: Vec<u64> = (0..40).map(|i| i * 5_000).collect();
-                assert_eq!(
-                    snap_boundary(&broad, 777, 400, 0.30, true),
-                    777,
-                    "broad scatter must not snap"
-                );
-                assert_eq!(snap_boundary(&broad, 777, 400, 0.30, false), 777);
-
-                // too few reads to judge -> fallback
-                assert_eq!(snap_boundary(&[10, 11, 12], 5, 400, 0.30, true), 5);
-
-                // A fallback already inside the peak is pulled OUT to the peak's edge (lengthening); a fallback far
-                // outside is pulled IN to it (shortening). Both directions are intended. Start 1010 -> edge 1000.
-                assert_eq!(snap_boundary(&sharp, 1010, 400, 0.30, true), 1000);
-                // End boundary: peak upper edge is 1034; a fallback beyond peak+window is pulled back to it.
-                let mut e_sharp: Vec<u64> = (0..18).map(|i| 1000 + i * 2).collect();
-                e_sharp.push(60_000);
-                e_sharp.push(70_000);
-                assert_eq!(snap_boundary(&e_sharp, 90_000, 400, 0.30, false), 1034);
-                // ...but an end inside the peak is never pulled backwards past it.
-                assert_eq!(snap_boundary(&e_sharp, 1020, 400, 0.30, false), 1034);
             }
 
             #[test]
@@ -50649,7 +49606,7 @@ pub mod denovo_pipeline {
             // ---- compatible-read support (`--compat-support`, docs/archive/2026-11/LEDGER_FAMILIES.md:3055 (PREREG_assembler_compatible_support_2026-10-11.md)) ----
 
             fn finish_opts(reads: &[PrimaryRead], min_reads: u32, opts: AdmitOpts) -> Vec<Skeleton> {
-                let mut acc = Pass1Acc::new(1, None);
+                let mut acc = Pass1Acc::new(1);
                 for r in reads {
                     acc.push_read(r);
                 }
@@ -50725,12 +49682,12 @@ pub mod denovo_pipeline {
                 reads.push(pr("c1", 100, 600, &[J1, J2]));
                 let table = junction_support(&reads);
                 let from_table = {
-                    let mut acc = Pass1Acc::new(1, None);
+                    let mut acc = Pass1Acc::new(1);
                     reads.iter().for_each(|r| acc.push_read(r));
                     acc.finish_with(2, 2, Some(&table), ChainAdmission::Exact)
                 };
                 let streamed = {
-                    let mut acc = Pass1Acc::new(1, None);
+                    let mut acc = Pass1Acc::new(1);
                     reads.iter().for_each(|r| acc.push_read(r));
                     acc.finish_with(2, 2, None, ChainAdmission::Exact)
                 };
@@ -50948,7 +49905,7 @@ pub mod denovo_pipeline {
                     pr("c9", 100, 500, &[(200, 300)]),
                     pr("c9", 110, 520, &[(200, 300)]),
                 ];
-                let mut acc = Pass1Acc::new(1, None);
+                let mut acc = Pass1Acc::new(1);
                 for r in &reads {
                     acc.push_read(r);
                 }
@@ -51090,12 +50047,12 @@ pub mod denovo_pipeline {
                     pr("c1", 100, 500, &[(200, 300), (380, 430)]),
                 ];
                 // OFF (k=0) = today: every group has 1 read, none reaches 3.
-                assert!(pass1_skeletons_widened(&reads, 3, 1, None, 0).is_empty());
+                assert!(pass1_skeletons_widened(&reads, 3, 1, 0).is_empty());
                 // k=4: (200,300) has 4 reads but each second junction has only 1, so NOTHING is admitted --
                 // support is judged per junction, and EVERY junction of a chain must clear the bar.
-                assert!(pass1_skeletons_widened(&reads, 3, 1, None, 4).is_empty());
+                assert!(pass1_skeletons_widened(&reads, 3, 1, 4).is_empty());
                 // k=1: now every junction clears, so all four chains are admitted -- and the junction survives.
-                let sk = pass1_skeletons_widened(&reads, 3, 1, None, 1);
+                let sk = pass1_skeletons_widened(&reads, 3, 1, 1);
                 assert_eq!(sk.len(), 4);
                 assert!(sk.iter().all(|s| s.introns.contains(&(200, 300))));
             }
@@ -51109,12 +50066,12 @@ pub mod denovo_pipeline {
                 ];
                 // k=0 must reproduce the un-widened call exactly.
                 assert_eq!(
-                    pass1_skeletons_widened(&reads, 2, 1, None, 0),
+                    pass1_skeletons_widened(&reads, 2, 1, 0),
                     pass1_skeletons_robust(&reads, 2, 1)
                 );
                 // widening can only ADD: every skeleton present at k=0 is still present at k=2, unchanged.
-                let off = pass1_skeletons_widened(&reads, 2, 1, None, 0);
-                let on = pass1_skeletons_widened(&reads, 2, 1, None, 2);
+                let off = pass1_skeletons_widened(&reads, 2, 1, 0);
+                let on = pass1_skeletons_widened(&reads, 2, 1, 2);
                 assert!(off.iter().all(|s| on.contains(s)));
                 assert!(on.len() >= off.len());
             }
@@ -51124,7 +50081,7 @@ pub mod denovo_pipeline {
                 // Unspliced reads have an empty chain; the widening clause requires a non-empty chain, so it can
                 // never resurrect the chromosome-wide pooling `cluster_unspliced` exists to prevent.
                 let reads = [pr("c1", 100, 500, &[]), pr("c1", 120, 520, &[])];
-                let on = pass1_skeletons_widened(&reads, 9, 1, None, 1);
+                let on = pass1_skeletons_widened(&reads, 9, 1, 1);
                 assert!(on.iter().all(|s| !s.introns.is_empty() || s.n_reads >= 1));
                 assert!(
                     on.iter().all(|s| s.introns.is_empty()),
@@ -51660,11 +50617,11 @@ pub mod denovo_pipeline {
                 let g1 = vec![sp(100, true), sp(101, true), sp(102, false)];
                 let g2 = vec![sp(102, false), sp(101, true), sp(100, true)];
                 assert_eq!(
-                    pass1_skeletons_robust_with(&g1, 2, 1, None),
-                    pass1_skeletons_robust_with(&g2, 2, 1, None)
+                    pass1_skeletons_robust(&g1, 2, 1),
+                    pass1_skeletons_robust(&g2, 2, 1)
                 );
                 assert_eq!(
-                    pass1_skeletons_robust_with(&g1, 2, 1, None)[0].read_strand,
+                    pass1_skeletons_robust(&g1, 2, 1)[0].read_strand,
                     Some('-')
                 );
             }
@@ -51769,134 +50726,6 @@ pub mod denovo_pipeline {
                     read_tot: 0,
                 }];
                 assert_eq!(tied_seed_skeletons(&tied, &primaries, 3).len(), 0);
-            }
-
-            #[test]
-            fn split_cuts_spurious_giant_intron_keeping_both_segments() {
-                use DetHashMap;
-                let reads = vec![PrimaryRead {
-                    chrom: "chr1".into(),
-                    ref_start: 100,
-                    ref_end: 80_100,
-                    introns: vec![(200, 210), (300, 80_000)], // small internal intron, then a giant bridge
-                    reverse: false,
-                }];
-                let mut support = DetHashMap::default();
-                support.insert(("chr1".to_string(), 300, 80_000), 1); // giant, sub-threshold -> CUT
-                let out = split_mischained_reads(&reads, &support, 50_000, 3);
-                assert_eq!(
-                    out,
-                    vec![
-                        PrimaryRead {
-                            chrom: "chr1".into(),
-                            ref_start: 100,
-                            ref_end: 300,
-                            introns: vec![(200, 210)],
-                            reverse: false
-                        },
-                        PrimaryRead {
-                            chrom: "chr1".into(),
-                            ref_start: 80_000,
-                            ref_end: 80_100,
-                            introns: vec![],
-                            reverse: false
-                        },
-                    ]
-                );
-            }
-
-            #[test]
-            fn split_does_not_cut_well_supported_large_intron() {
-                use DetHashMap;
-                let reads = vec![PrimaryRead {
-                    chrom: "chr1".into(),
-                    ref_start: 100,
-                    ref_end: 80_100,
-                    introns: vec![(300, 80_000)],
-                    reverse: false,
-                }];
-                let mut support = DetHashMap::default();
-                support.insert(("chr1".to_string(), 300, 80_000), 3); // >= min_reads -> real large-gene intron, NOT a mis-chain
-                let out = split_mischained_reads(&reads, &support, 50_000, 3);
-                assert_eq!(out, reads); // unchanged
-            }
-
-            #[test]
-            fn split_ignores_sub_giant_introns() {
-                use DetHashMap;
-                let reads = vec![PrimaryRead {
-                    chrom: "chr1".into(),
-                    ref_start: 100,
-                    ref_end: 500,
-                    introns: vec![(200, 210), (300, 320)],
-                    reverse: false,
-                }];
-                let out = split_mischained_reads(&reads, &DetHashMap::default(), 50_000, 3); // no intron exceeds giant_bp
-                assert_eq!(out, reads);
-            }
-
-            #[test]
-            fn split_handles_two_giant_introns_into_three_segments() {
-                use DetHashMap;
-                let reads = vec![PrimaryRead {
-                    chrom: "chr1".into(),
-                    ref_start: 0,
-                    ref_end: 160_050,
-                    introns: vec![(50, 80_000), (80_050, 160_000)], // two giant sub-threshold bridges
-                    reverse: false,
-                }];
-                let out = split_mischained_reads(&reads, &DetHashMap::default(), 50_000, 3); // absent support => 0 < 3 => both cut
-                assert_eq!(
-                    out,
-                    vec![
-                        PrimaryRead {
-                            chrom: "chr1".into(),
-                            ref_start: 0,
-                            ref_end: 50,
-                            introns: vec![],
-                            reverse: false
-                        },
-                        PrimaryRead {
-                            chrom: "chr1".into(),
-                            ref_start: 80_000,
-                            ref_end: 80_050,
-                            introns: vec![],
-                            reverse: false
-                        },
-                        PrimaryRead {
-                            chrom: "chr1".into(),
-                            ref_start: 160_000,
-                            ref_end: 160_050,
-                            introns: vec![],
-                            reverse: false
-                        },
-                    ]
-                );
-            }
-
-            #[test]
-            fn split_passes_reads_through_unchanged_when_no_cut() {
-                use DetHashMap;
-                let reads = vec![
-                    PrimaryRead {
-                        chrom: "chr1".into(),
-                        ref_start: 0,
-                        ref_end: 100,
-                        introns: vec![],
-                        reverse: false,
-                    },
-                    PrimaryRead {
-                        chrom: "chr2".into(),
-                        ref_start: 5,
-                        ref_end: 400,
-                        introns: vec![(100, 200)],
-                        reverse: false,
-                    },
-                ];
-                assert_eq!(
-                    split_mischained_reads(&reads, &DetHashMap::default(), 50_000, 3),
-                    reads
-                );
             }
         }
 
@@ -52457,7 +51286,7 @@ pub mod denovo_pipeline {
                 ];
                 let bam = write_indexed_bam(dir.path(), "filt.bam", &recs);
                 let run = |f: Option<ReadSupportFilter>| {
-                    let mut acc = Pass1Acc::new(1, None);
+                    let mut acc = Pass1Acc::new(1);
                     acc.read_filter = f;
                     stream_pass1_region_with(&bam, "c1", 0, 1_000_000, false, false, &[], &mut acc, None, UnsplicedSecondary::Seed).unwrap();
                     (acc.n_pushed, acc.n_read_filtered)
@@ -52476,7 +51305,7 @@ pub mod denovo_pipeline {
             /// The streaming reader's pool: every pushed read (the fixture's only spliced read is m4, which the table
             /// drops, so `unspliced` is the whole pool when `n_pushed` equals its length).
             fn streamed(bam: &str, home: Option<&ReadHomeTable>) -> (usize, Vec<PrimaryRead>) {
-                let mut acc = Pass1Acc::new(1, None);
+                let mut acc = Pass1Acc::new(1);
                 stream_pass1_region_with(
                     bam,
                     "c1",
@@ -52504,7 +51333,7 @@ pub mod denovo_pipeline {
                 ];
                 let bam = write_indexed_bam(dir.path(), "usp.bam", &recs);
                 let run = |mode: UnsplicedSecondary| {
-                    let mut acc = Pass1Acc::new(1, None);
+                    let mut acc = Pass1Acc::new(1);
                     stream_pass1_region_with(&bam, "c1", 0, 1_000_000, true, false, &[], &mut acc, None, mode).unwrap();
                     (acc.n_pushed, acc.unspliced.len(), acc.unspliced_sec.len())
                 };
@@ -52528,7 +51357,7 @@ pub mod denovo_pipeline {
                 ];
                 let bam = write_indexed_bam(dir.path(), "ssp.bam", &recs);
                 let run = |on: bool| {
-                    let mut acc = Pass1Acc::new(1, None);
+                    let mut acc = Pass1Acc::new(1);
                     if on {
                         acc.primary_chains = Some(std::collections::HashSet::new());
                     }
@@ -52554,7 +51383,7 @@ pub mod denovo_pipeline {
                 ];
                 let bam = write_indexed_bam(dir.path(), "dup.bam", &recs);
                 let run = |dedupe: bool, admit: bool| {
-                    let mut acc = Pass1Acc::new(1, None);
+                    let mut acc = Pass1Acc::new(1);
                     stream_pass1_region_with(&bam, "c1", 0, 1_000_000, false, dedupe, &[], &mut acc, None, UnsplicedSecondary::Seed).unwrap();
                     if admit {
                         acc.push_dup("c1", &[(1_100, 1_600)]); // what the stream pushes under RUSTLE_DUP_ADMIT=1
@@ -52571,7 +51400,7 @@ pub mod denovo_pipeline {
             #[test]
             fn duplicates_follow_a_chain_the_junction_snap_moves() {
                 // audit 2026-12-03: chain K (1 record + 3 duplicates) snaps onto J (5 records): J carries 5 + 1 + 3
-                let mut acc = Pass1Acc::new(1, None);
+                let mut acc = Pass1Acc::new(1);
                 acc.dup_count = true;
                 for i in 0..5 {
                     acc.push("c1", 1_000 + i, 1_700, &[(1_100, 1_600)], false);
@@ -52580,7 +51409,7 @@ pub mod denovo_pipeline {
                 for _ in 0..3 {
                     acc.push_dup("c1", &[(1_100, 1_603)]);
                 }
-                let (g, _, d) = snap_read_junctions(acc.groups, acc.allpos, acc.dups, 10, 5);
+                let (g, d) = snap_read_junctions(acc.groups, acc.dups, 10, 5);
                 let j = ("c1".to_string(), vec![(1_100u64, 1_600u64)]);
                 assert_eq!(g.len(), 1);
                 assert_eq!((g[&j].0, d.get(&j).copied()), (6, Some(3)));
@@ -52591,7 +51420,7 @@ pub mod denovo_pipeline {
                 // register 1836: a chain that exists only as identical copies stays under the floor; a chain with two
                 // distinct records carries all its records in `reads`
                 let acc_of = |dup_count: bool| {
-                    let mut acc = Pass1Acc::new(1, None);
+                    let mut acc = Pass1Acc::new(1);
                     acc.dup_count = dup_count;
                     // chain X: one distinct record + 3 copies; chain Y: two distinct records + 5 copies
                     acc.push("c1", 1_000, 1_700, &[(1_100, 1_600)], false);
@@ -53004,7 +51833,7 @@ pub mod denovo_pipeline {
 
             #[test]
             fn drop_chains_removes_only_chains_holding_a_flagged_junction() {
-                let mut acc = Pass1Acc::new(1, Some((400, 0.30))); // snap on: `allpos` is populated and must follow
+                let mut acc = Pass1Acc::new(1);
                 for ex in [
                     a_read(0),
                     a_read(1),
@@ -53031,7 +51860,6 @@ pub mod denovo_pipeline {
                     .or_default()
                     .insert((1100, 2000)); // another contig: must not match c1's A
                 assert_eq!(acc.drop_chains_with(&f), (1, 2));
-                assert_eq!(acc.allpos.len(), 2);
                 assert_eq!(
                     acc.unspliced.len(),
                     2,
@@ -53221,7 +52049,7 @@ pub mod denovo_pipeline {
                 allow_secondary: bool,
                 g: &GenomeIndex,
             ) -> (Vec<Skeleton>, ReadthroughFlags) {
-                let mut acc = Pass1Acc::new(1, None);
+                let mut acc = Pass1Acc::new(1);
                 acc.readthrough = stats;
                 stream_pass1_region_with(
                     bam,
@@ -53286,7 +52114,7 @@ pub mod denovo_pipeline {
                     None => pool,
                 };
                 (
-                    pass1_skeletons_widened(&pool, PASS1_MIN_READS, 1, None, 0),
+                    pass1_skeletons_widened(&pool, PASS1_MIN_READS, 1, 0),
                     fl,
                 )
             }
@@ -53567,7 +52395,7 @@ pub mod denovo_pipeline {
                 );
                 assert_eq!(tsv.lines().count(), 3);
                 // the streaming drop: J's chain leaves; A, B and the unspliced reads stay
-                let mut acc = Pass1Acc::new(1, None);
+                let mut acc = Pass1Acc::new(1);
                 for ex in [
                     a_read(0),
                     a_read(1),
@@ -62954,9 +61782,8 @@ pub mod family_detect {
         ///
         /// Exists because the 3' end carries ~5x more copy-discriminating signal than the 5' end
         /// (`bench/soto/bam_tie_signals.md` §9: 14/42 sibling pairs have distinct TES vs 3/40 for TSS, median
-        /// shift 4.9 kb, up to 58 kb for truncated paralogs like NOTCH2 vs NOTCH2NLB). `refine_copy_seq` extends
-        /// the terminal exon of the exon-sum to here, which is exactly the sequence that distinguishes a
-        /// truncated duplicate from its parent and that the quantile boundary discards.
+        /// shift 4.9 kb, up to 58 kb for truncated paralogs like NOTCH2 vs NOTCH2NLB). Nothing sets it any more
+        /// (the opt-in TES extension was removed 2026-12-19); kept because the rep table still carries the column.
         pub tes: Option<u64>,
     }
 
@@ -63439,29 +62266,6 @@ pub mod family_detect {
         out
     }
 
-    /// Overlap between two transcripts' EXONS, plus each one's exonic length.
-    ///
-    /// The span-based alternative counts INTRONIC space as shared, which is how a mis-chained model whose giant
-    /// intron happens to cross a locus absorbs that locus during collapse. At NPIPB12 the surviving rep spans
-    /// 152 kb while carrying only 2,540 bp of exon — 98% of its "overlap" with the true 23 kb locus is intron,
-    /// i.e. sequence the model itself asserts is spliced OUT. Measuring on exons makes containment mean what it
-    /// is supposed to: the two models describe the same transcribed sequence.
-    fn exonic_overlap(a: &DenovoTranscript, b: &DenovoTranscript) -> (u64, u64, u64) {
-        let (ea, eb) = (exons_of(a), exons_of(b));
-        let la: u64 = ea.iter().map(|(s, e)| e - s).sum();
-        let lb: u64 = eb.iter().map(|(s, e)| e - s).sum();
-        let mut ov = 0u64;
-        for &(s1, e1) in &ea {
-            for &(s2, e2) in &eb {
-                let (lo, hi) = (s1.max(s2), e1.min(e2));
-                if hi > lo {
-                    ov += hi - lo;
-                }
-            }
-        }
-        (ov, la, lb)
-    }
-
     /// Span-aware isoform-to-gene-locus collapse.
     ///
     /// First performs the standard junction-based collapse (`collapse_loci`). Then, if
@@ -63536,14 +62340,11 @@ pub mod family_detect {
         // `is_chimeric_bridge` sense: it asks whether the strand field was MEASURED, not how large a number is.
         // Unset, the `else` branch below is reached unchanged, so the OFF arm is byte-identical by construction.
         let unstranded_unspliced = matches!(std::env::var("RUSTLE_COLLAPSE_UNSTRANDED"), Ok(v) if v != "0" && !v.is_empty());
-        let exonic_collapse =
-            matches!(std::env::var("RUSTLE_COLLAPSE_EXONIC"), Ok(v) if v != "0" && !v.is_empty());
         // SPEED (2026-09-24, byte-identical): the merge decisions of one round depend only on that round's
         // representatives, never on unions made earlier in the same round, so the round's union SET — and hence
         // the partition `locus_reps` reads — is independent of pair order. Two consequences are exploited:
         //   - only SPAN-OVERLAPPING same-contig pairs are visited (a sweep over reps sorted by (chrom, start)):
-        //     a pair with no span overlap has `ov == 0` under both the span and the exonic measure, so it can
-        //     never merge; the old all-pairs loop visited n^2/2 pairs per round (chr16: ~25k reps);
+        //     a pair with no span overlap has `ov == 0`, so it can never merge; the old all-pairs loop visited n^2/2 pairs per round (chr16: ~25k reps);
         //   - the POA core-coverage calls (the expensive step: 257 of 292 s on a gorilla contig, ~3,300 of
         //     3,495 s on human chr16) run in parallel via rayon, exactly as `confirm_edge` already does, and
         //     their verdicts are applied afterwards. Each pair keeps its original (lower rep index, higher)
@@ -63582,24 +62383,8 @@ pub mod family_detect {
                     if a.chrom != b.chrom || strand_conflict {
                         continue;
                     }
-                    // `RUSTLE_COLLAPSE_EXONIC`: measure containment on EXONS rather than the genomic span, so a
-                    // model whose giant intron crosses a locus cannot absorb it. This must accompany
-                    // RUSTLE_JUNCTION_MAJORITY: relaxing the junction gate alone admits longer models that then
-                    // BRIDGE separate loci through exactly this span-based rule (chr16 66 -> 34 copies).
-                    // ⚠ RUSTLE_JUNCTION_MAJORITY's default flipped to ON 2026-09-21 WITHOUT also flipping this
-                    // flag: the validated full chr16 arm (`bench/CHR16_JUNCTION_MAJORITY_ARM.md`, §6n4) ran
-                    // `gw_family_catalog` with junction-majority alone (this flag at its own default, off,
-                    // in both arms) and the feared fusion did not occur there (families 282->290, max size
-                    // unchanged at 71). That test used `gw_family_catalog`, not this exact code path's every
-                    // caller, so the concern this comment states remains logically live beyond chr16 --
-                    // re-test before trusting this pairing is unnecessary on a new substrate.
-                    let (ov, minlen) = if exonic_collapse {
-                        let (eov, la, lb) = exonic_overlap(a, b);
-                        (eov, la.min(lb).max(1))
-                    } else {
-                        let ov = a.end.min(b.end).saturating_sub(a.start.max(b.start));
-                        (ov, (a.end - a.start).min(b.end - b.start).max(1))
-                    };
+                    let ov = a.end.min(b.end).saturating_sub(a.start.max(b.start));
+                    let minlen = (a.end - a.start).min(b.end - b.start).max(1);
                     if ov == 0 {
                         continue;
                     }
@@ -64289,66 +63074,6 @@ pub mod family_detect {
         }
 
         #[test]
-        fn exonic_containment_refuses_to_merge_a_locus_swallowed_by_a_giant_intron() {
-            // The NPIPB12 shape: a 10 kb model whose single intron spans a separate 1 kb locus. By SPAN the small
-            // one is 100% contained; by EXONS they share nothing, because the "overlap" is sequence the long
-            // model asserts is spliced out.
-            let long = DenovoTranscript {
-                chrom: "c1".into(),
-                start: 0,
-                end: 10_000,
-                strand: '+',
-                introns: vec![(500, 9_500)],
-                seq: b"AC".to_vec(),
-                ..Default::default()
-            };
-            let inner = DenovoTranscript {
-                chrom: "c1".into(),
-                start: 4_000,
-                end: 5_000,
-                strand: '+',
-                introns: vec![],
-                seq: b"AC".to_vec(),
-                ..Default::default()
-            };
-            // span containment: the inner locus is fully inside the long model's span
-            let span_ov = long
-                .end
-                .min(inner.end)
-                .saturating_sub(long.start.max(inner.start));
-            assert_eq!(span_ov, 1_000);
-            let span_minlen = (long.end - long.start).min(inner.end - inner.start);
-            assert_eq!(
-                span_ov as f64 / span_minlen as f64,
-                1.0,
-                "span rule says fully contained -> would merge"
-            );
-
-            // exonic containment: zero shared exonic sequence
-            let (eov, la, lb) = exonic_overlap(&long, &inner);
-            assert_eq!(eov, 0, "no shared EXONIC sequence");
-            assert_eq!(la, 1_000, "long model's exons are 0-500 and 9500-10000");
-            assert_eq!(lb, 1_000);
-
-            // and it still merges genuine isoforms that share exonic sequence
-            let iso = DenovoTranscript {
-                chrom: "c1".into(),
-                start: 0,
-                end: 400,
-                strand: '+',
-                introns: vec![],
-                seq: b"AC".to_vec(),
-                ..Default::default()
-            };
-            let (eov2, _, lb2) = exonic_overlap(&long, &iso);
-            assert_eq!(eov2, 400);
-            assert!(
-                eov2 as f64 / lb2 as f64 >= COLLAPSE_CONTAIN_FRAC,
-                "real isoform still merges"
-            );
-        }
-
-        #[test]
         fn collapse_loci_groups_maps_isoforms_to_their_gene_rep() {
             // two isoforms of gene A share the junction (100,200); a third transcript at a disjoint locus is its
             // own gene. groups[i] must be the rep index of i's gene (rep = most reads, here A_iso1 with 10).
@@ -64627,13 +63352,13 @@ pub mod family_detect {
         /// equivalent, so none of them can be perturbed by what these two set.
         static COLLAPSE_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-        /// Save-and-restore for the three variables `collapse_parent` reads, so an ambient value in the
+        /// Save-and-restore for the variable `collapse_parent` reads here, so an ambient value in the
         /// caller's shell cannot decide the result and neither test leaks into the other.
         fn with_collapse_env<T>(set: &[(&str, &str)], f: impl FnOnce() -> T) -> T {
             // Held across the whole set/run/restore window. (The lock was declared but never taken, so the two
             // tests below raced each other under the multi-threaded harness; fixed 2026-09-24.)
             let _g = COLLAPSE_ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-            const VARS: [&str; 2] = ["RUSTLE_COLLAPSE_UNSTRANDED", "RUSTLE_COLLAPSE_EXONIC"];
+            const VARS: [&str; 1] = ["RUSTLE_COLLAPSE_UNSTRANDED"];
             let prior: Vec<(&str, Option<String>)> =
                 VARS.iter().map(|k| (*k, std::env::var(k).ok())).collect();
             for k in VARS {
@@ -80814,19 +79539,6 @@ impl Permits {
 pub struct PermitGuard {
     pool: &'static Permits,
     n: usize,
-}
-impl PermitGuard {
-    /// r1558: give back permits above `n` once the real record count is known (the estimate stays an upper bound).
-    pub fn shrink_to(&mut self, n: usize) -> usize {
-        let n = n.max(1).min(self.n);
-        let back = self.n - n;
-        if back > 0 {
-            self.n = n;
-            *self.pool.free.lock().unwrap() += back;
-            self.pool.cv.notify_all();
-        }
-        back
-    }
 }
 impl Drop for PermitGuard {
     fn drop(&mut self) {

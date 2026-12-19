@@ -8269,7 +8269,6 @@ fn main() -> Result<()> {
             }
             _ => None,
         };
-        let mut _budget = _budget;
         if timing && _budget.is_some() {
             eprintln!("[timing] budget held {contig}:{lo}-{hi}");
         }
@@ -8323,7 +8322,7 @@ fn main() -> Result<()> {
         // `--bridge-regroup`: its read evidence (streaming: fed by the pass-1 reader; buffered: one lazy pass below)
         let mut bridge_ev: Option<rustle::bridge_regroup::BridgeEvidence> = None;
         if streaming {
-            let mut acc = rustle::denovo_assemble::Pass1Acc::new(1, None);
+            let mut acc = rustle::denovo_assemble::Pass1Acc::new(1);
             acc.readthrough = rt_switch.as_ref().map(|s| s.stats());
             if args.polish_tss != "off" || args.polish_tes != "off" {
                 let mut ev = rustle::denovo_assemble::TssEvidence::default();
@@ -8517,12 +8516,6 @@ fn main() -> Result<()> {
                 bam_reads.len(),
                 t_read.elapsed().as_secs_f64()
             );
-        }
-        if let Some(g) = _budget.as_mut().filter(|_| std::env::var("RUSTLE_BUDGET_SHRINK").as_deref() == Ok("1")) {
-            let back = g.shrink_to(bam_reads.len());
-            if timing && back > 0 {
-                eprintln!("[timing] budget shrink {contig}:{lo}-{hi}: released {back} records");
-            }
         }
         let extra = if args.recover_copies || args.tied_seed {
             tied_secondary_reads_in_region(&args.bam, contig, lo, hi, args.as_ratio)
@@ -8933,7 +8926,6 @@ fn main() -> Result<()> {
                     &resolved_primary,
                     cfg.pass1_min_reads,
                     1,
-                    None,
                     args.read_isoform_k,
                     rustle::denovo_assemble::AdmitOpts { mode: if args.direct_transfrags_union { rustle::denovo_assemble::ChainAdmission::DirectUnion } else if args.direct_transfrags { rustle::denovo_assemble::ChainAdmission::Direct } else if args.compat_support { rustle::denovo_assemble::ChainAdmission::Compat } else { rustle::denovo_assemble::ChainAdmission::Exact }, credit: match args.transfer_credit.as_str() { "full" => rustle::denovo_assemble::TransferCredit::Full, "best" => rustle::denovo_assemble::TransferCredit::Best, _ => rustle::denovo_assemble::TransferCredit::Split }, snap_w: args.read_junction_snap, spliced_min_reads: args.min_chain_reads, extend: args.extend_transfrags, transfer_ends: args.transfer_ends },
                 ),
@@ -15812,7 +15804,7 @@ mod tests {
 
     #[test]
     fn tss_off_collects_nothing() {
-        let acc = rustle::denovo_assemble::Pass1Acc::new(1, None);
+        let acc = rustle::denovo_assemble::Pass1Acc::new(1);
         assert!(acc.tss.is_none(), "Pass1Acc::new leaves the evidence off");
     }
 
