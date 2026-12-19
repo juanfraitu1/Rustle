@@ -14,7 +14,7 @@ import argparse, os, re, subprocess, sys, tempfile
 
 MIN_ID, MIN_LEN, MIN_FRAC = 0.90, 1000, 0.10      # Ren 2026 (0.10 of the gene) + SD minimum 1 kbp
 GAP, QOV, FULL, EXON_ON = 5000, 0.5, 0.90, 0.5
-MM2 = ['-x', 'asm20', '-c', '--secondary=yes', '-p', '0.3', '-N', '10000', '--eqx', '-r', '500']  # Ren's command
+MM2 = ['-x', 'asm20', '-c', '--secondary=yes', '-N', '10000', '--eqx', '-r', '500']  # Ren's command, -p from --secondary-ratio
 
 
 def attrs(s):
@@ -162,6 +162,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--fasta'); ap.add_argument('--annot'); ap.add_argument('--genes')
     ap.add_argument('--out'); ap.add_argument('--threads', default='4')
+    ap.add_argument('--secondary-ratio', default='0.3', help='minimap2 -p (default 0.3 = Ren 2026; 0.001 = Ma 2026, keeps small partial copies)')
     ap.add_argument('--min-identity', type=float, default=MIN_ID, help='hit identity floor (default 0.90; 0.80 reaches older copies)'); ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args()
     if a.selftest:
@@ -191,7 +192,7 @@ def main():
                 seq = subprocess.run(['samtools', 'faidx', a.fasta, f'{g[0]}:{g[1] + 1}-{g[2]}'] +
                                      (['-i'] if g[3] == '-' else []), check=True, capture_output=True, text=True).stdout
                 f.write(f'>{qid}\n' + ''.join(seq.split('\n')[1:]) + '\n')
-        paf = subprocess.run(['minimap2', *MM2, '-t', a.threads, a.fasta, fa], check=True,
+        paf = subprocess.run(['minimap2', *MM2, '-p', a.secondary_ratio, '-t', a.threads, a.fasta, fa], check=True,
                              capture_output=True, text=True).stdout
     with open(a.out + '.expansions.paf', 'w') as f:      # kept: the decision step can be rerun without minimap2
         f.write(paf)
