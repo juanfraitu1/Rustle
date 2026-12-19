@@ -72,7 +72,7 @@ mod rust_ports {
 // Needs minimap2, samtools and a python3 with pysam + numpy on PATH. Without them the test is SKIPPED with a line on
 // stderr; `REQUIRE_PORT_TEST=1` turns the skip into a failure.
 mod script_handover {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use super::common;
     use std::process::Command;
 

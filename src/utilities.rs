@@ -1027,7 +1027,6 @@ mod gtf_ptc {
 mod chain_score {
     use anyhow::{anyhow, bail, ensure, Context, Result};
     use indexmap::IndexMap;
-    use noodles_sam::alignment::record::cigar::op::Kind;
     use rayon::prelude::*;
     use std::collections::{HashMap, HashSet};
     use std::io::Write;
@@ -1220,19 +1219,8 @@ mod chain_score {
     pub(super) fn is_run(a: &[Iv], b: &[Iv], pos: usize) -> bool {
         b.get(pos..pos + a.len()) == Some(a)
     }
-    fn revcomp(mut s: Vec<u8>) -> Vec<u8> {
-        s.reverse();
-        for c in s.iter_mut() {
-            *c = match *c {
-                b'A' => b'T',
-                b'C' => b'G',
-                b'G' => b'C',
-                b'T' => b'A',
-                o => o,
-            };
-        }
-        s
-    }
+    // callers upper-case first, so keeping case changes nothing
+    use rustle::seq_utils::revcomp_keep_case as revcomp;
     fn has(h: &[u8], n: &[u8]) -> bool {
         h.windows(n.len()).any(|w| w == n)
     }
@@ -1261,19 +1249,7 @@ mod chain_score {
                     }
                     let Some(st) = r.alignment_start() else { return Ok(()) };
                     let st0 = usize::from(st?) as i64 - 1;
-                    let mut p = st0;
-                    let mut ch: Chain = Vec::new();
-                    for op in r.cigar().iter() {
-                        let op = op?;
-                        match op.kind() {
-                            Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += op.len() as i64,
-                            Kind::Skip => {
-                                ch.push((p, p + op.len() as i64));
-                                p += op.len() as i64;
-                            }
-                            _ => {}
-                        }
-                    }
+                    let (ch, p): (Chain, i64) = rustle::bam::cigar_introns(st0, r)?;
                     if ch.is_empty() {
                         return Ok(());
                     }
@@ -1371,7 +1347,7 @@ mod chain_score {
             let (c5, _) = conc(if plus { &lo[x] } else { &hi[x] });
             let (mut pas, mut arich) = (0.0, 0.0);
             if m3 >= 0 {
-                let (up, dn) = if plus { (fetch((m3 - 40).max(0), m3), fetch(m3, len.min(m3 + 20))) } else { (revcomp(fetch(m3, len.min(m3 + 40))), revcomp(fetch((m3 - 20).max(0), m3))) };
+                let (up, dn) = if plus { (fetch((m3 - 40).max(0), m3), fetch(m3, len.min(m3 + 20))) } else { (revcomp(&fetch(m3, len.min(m3 + 40))), revcomp(&fetch((m3 - 20).max(0), m3))) };
                 let u = &up[..up.len().saturating_sub(5)];
                 pas = (has(u, b"AATAAA") || has(u, b"ATTAAA")) as u8 as f64;
                 arich = dn.iter().filter(|&&b| b == b'A').count() as f64;
@@ -1441,7 +1417,7 @@ mod chain_score {
             let mut dn = [fa.fetch(&r.chrom, a, a + 2).unwrap_or_default(), fa.fetch(&r.chrom, b - 2, b).unwrap_or_default()].concat();
             dn.make_ascii_uppercase();
             if r.strand == "-" {
-                dn = revcomp(dn);
+                dn = revcomp(&dn);
             }
             nc += (dn != b"GTAG") as u8 as f64;
         }
@@ -1683,12 +1659,6 @@ mod seed_pool {
     /// seedrule_bam.py `load`: the best ms of a read that has a second place within `gap` of it, else None
     pub fn tie_ms(f: &[&str], gap: i64) -> Result<Option<i64>> {
         Ok(if f[3] != "1" && int(f[7])? >= int(f[6])? - gap { Some(int(f[6])?) } else { None })
-    }
-    type Reader = noodles_bam::io::Reader<noodles_bgzf::MultithreadedReader<std::io::BufReader<std::fs::File>>>;
-    fn open(bam: &str, threads: usize) -> Result<(Reader, noodles_sam::Header)> {
-        let mut r = rustle::bam::open_bam(bam, threads.max(1)).with_context(|| format!("open {bam}"))?;
-        let h = r.read_header()?;
-        Ok((r, h))
     }
     /// the records of one contig, in file order (through the index, as pysam's fetch(contig))
     pub(super) fn scan(bam: &str, contig: &str, f: impl FnMut(&noodles_bam::Record) -> Result<()>) -> Result<()> {
@@ -2071,6 +2041,7 @@ mod seed_pool {
     /// the bases of a contig that at least k records cover, as sorted runs with the bases before each run
     pub struct Runs(Vec<(i64, i64, i64)>);
     impl Runs {
+        #[cfg(test)]
         pub fn from_depth(d: &mut [i32], k: i32) -> Runs {
             let (mut v, mut acc, mut total, mut st) = (Vec::new(), 0i32, 0i64, None);
             for (i, x) in d.iter().enumerate() {
@@ -2312,7 +2283,6 @@ mod final_rules {
     use super::seed_pool::scan;
     use anyhow::{anyhow, ensure, Context, Result};
     use indexmap::IndexMap;
-    use noodles_sam::alignment::record::cigar::op::Kind;
     use rayon::prelude::*;
     use std::collections::{HashMap, HashSet};
     use std::io::Write;
@@ -2332,19 +2302,7 @@ mod final_rules {
     fn span(r: &noodles_bam::Record) -> Result<Option<(i64, i64, Chain)>> {
         let Some(st) = r.alignment_start() else { return Ok(None) };
         let st = usize::from(st?) as i64 - 1;
-        let (mut p, mut ch) = (st, Vec::new());
-        for op in r.cigar().iter() {
-            let op = op?;
-            let n = op.len() as i64;
-            match op.kind() {
-                Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += n,
-                Kind::Skip => {
-                    ch.push((p, p + n));
-                    p += n;
-                }
-                _ => {}
-            }
-        }
+        let (ch, p) = rustle::bam::cigar_introns(st, r)?;
         Ok(Some((st, p, ch)))
     }
     use super::pool;
@@ -3006,7 +2964,6 @@ mod one_read {
     use super::seed_pool::scan;
     use anyhow::{anyhow, bail, ensure, Context, Result};
     use indexmap::IndexMap;
-    use noodles_sam::alignment::record::cigar::op::Kind;
     use rayon::prelude::*;
     use std::collections::{HashMap, HashSet};
     use std::io::Write;
@@ -3081,20 +3038,7 @@ mod one_read {
             return Ok(None);
         }
         let Some(st) = r.alignment_start() else { return Ok(None) };
-        let (mut p, mut ch) = (usize::from(st?) as i64 - 1, Vec::new());
-        for op in r.cigar().iter() {
-            let op = op?;
-            let n = op.len() as i64;
-            match op.kind() {
-                Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += n,
-                Kind::Skip => {
-                    ch.push((p, p + n));
-                    p += n;
-                }
-                _ => {}
-            }
-        }
-        Ok(Some(ch))
+        Ok(Some(rustle::bam::cigar_introns(usize::from(st?) as i64 - 1, r)?.0))
     }
     type Names = HashMap<Chain, Vec<Vec<u8>>>;
     /// one contig: primary reads per chain for the chains that hold an intron of `want`; with `exact`, the names of the
@@ -3831,7 +3775,9 @@ mod one_read {
             }
         }
         let mut per: HashMap<&str, HashSet<&Chain>> = HashMap::new();
-        cand.keys().for_each(|(c, ch)| drop(per.entry(c).or_default().insert(ch)));
+        cand.keys().for_each(|(c, ch)| {
+            per.entry(c).or_default().insert(ch);
+        });
         let mut seen: HashSet<(&str, &Chain)> = HashSet::new();
         for b in bams {
             let contigs: Vec<String> = bam_contigs(b)?.into_iter().filter(|c| per.contains_key(c.as_str())).collect();
@@ -4764,13 +4710,7 @@ mod mcl_port {
             }
         }
         let mut parent: Vec<usize> = (0..n).collect();
-        fn find(p: &mut [usize], mut x: usize) -> usize {
-            while p[x] != x {
-                p[x] = p[p[x]];
-                x = p[x];
-            }
-            x
-        }
+        use rustle::uf_find as find;
         for j in 0..n {
             let (s, e) = (m.indptr[j], m.indptr[j + 1]);
             if s == e {
@@ -5826,7 +5766,6 @@ mod window_depth_tests {
 
 fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
     use anyhow::{ensure, Context};
-    use noodles_sam::alignment::record::cigar::op::Kind;
     use rustle::guide::{chain, verdict, Chain, GuideSet, Verdict};
     use std::collections::{BTreeMap, HashMap};
     use std::io::{BufRead, Write};
@@ -5949,19 +5888,7 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
             }
             let Some(st) = r.alignment_start() else { continue };
             let st0 = usize::from(st?) as i64 - 1;
-            let mut p = st0;
-            let mut ch: Chain = Vec::new();
-            for op in r.cigar().iter() {
-                let op = op?;
-                match op.kind() {
-                    Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += op.len() as i64,
-                    Kind::Skip => {
-                        ch.push((p, p + op.len() as i64));
-                        p += op.len() as i64;
-                    }
-                    _ => {}
-                }
-            }
+            let (ch, p): (Chain, i64) = rustle::bam::cigar_introns(st0, &r)?;
             if let Some(n) = w.get_mut(&ch) {
                 *n += 1;
             }

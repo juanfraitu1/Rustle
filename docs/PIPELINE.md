@@ -2574,7 +2574,7 @@ output. `docs/PIPELINE.md` lists the BAMs, genomes and annotations those recipes
 the repository). `docs/MODULE_STATUS.md` says which modules are reachable at defaults, which are opt-in, and
 which only a side binary uses (a test checks that the nine modules of `src/family.rs` are listed; the status column is kept by hand).
 
-Main binaries (`src/`; two more are not pipeline stages: `copy_phasing`, `family_gfa`; `semisec`, `semifam`, `slimbam` and `readthrough_filter` were removed 2026-12-17, nothing ran them): the pipeline stages — `copy_assign` (`--assemble-only --genome-wide`
+Main binaries (`src/`; one more is not a pipeline stage: `copy_phasing`; `semisec`, `semifam`, `slimbam` and `readthrough_filter` were removed 2026-12-17 and the `family_gfa` stub 2026-12-19, nothing ran them; `annot_utils exon-map-gfa` writes the family GFA): the pipeline stages — `copy_assign` (`--assemble-only --genome-wide`
 streams a whole BAM into loci and isoforms; `--families` is the copy assignment; `--flag-missing-copies` the
 pairwise missing-copy test), `mcl_families` (family definition; `--from-gtf` runs the de novo stage from an
 assembled GTF in one command, with the copy table the assignment consumes), `gw_family_catalog` (the LEGACY copy

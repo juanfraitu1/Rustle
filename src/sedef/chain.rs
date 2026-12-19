@@ -210,7 +210,7 @@ fn overlap_frac(x0: u32, x1: u32, y0: u32, y1: u32) -> f64 {
 }
 
 /// Half-open u64 variant for genomic coordinates.
-fn overlap_frac64(x0: u64, x1: u64, y0: u64, y1: u64) -> f64 {
+pub(super) fn overlap_frac64(x0: u64, x1: u64, y0: u64, y1: u64) -> f64 {
     let hi = x1.min(y1);
     let lo = x0.max(y0);
     if hi <= lo {
@@ -220,17 +220,17 @@ fn overlap_frac64(x0: u64, x1: u64, y0: u64, y1: u64) -> f64 {
     ov / ((x1 - x0).min(y1 - y0)) as f64
 }
 
-struct Dsu {
+pub(super) struct Dsu {
     parent: Vec<usize>,
 }
 
 impl Dsu {
-    fn new(n: usize) -> Self {
+    pub(super) fn new(n: usize) -> Self {
         Dsu {
             parent: (0..n).collect(),
         }
     }
-    fn find(&mut self, x: usize) -> usize {
+    pub(super) fn find(&mut self, x: usize) -> usize {
         let mut r = x;
         while self.parent[r] != r {
             r = self.parent[r];
@@ -243,7 +243,7 @@ impl Dsu {
         }
         r
     }
-    fn union(&mut self, a: usize, b: usize) {
+    pub(super) fn union(&mut self, a: usize, b: usize) {
         let (ra, rb) = (self.find(a), self.find(b));
         if ra != rb {
             self.parent[ra] = rb;

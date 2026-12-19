@@ -22,6 +22,7 @@
 use rayon::prelude::*;
 use std::collections::HashMap;
 
+use crate::sedef::chain::{overlap_frac64 as overlap_frac, Dsu};
 use crate::sedef::anchors::BlockAnchors;
 use crate::sedef::refine::best_run;
 
@@ -70,46 +71,6 @@ fn normalize(mut s: Segment) -> Segment {
         std::mem::swap(&mut s.a1, &mut s.b1);
     }
     s
-}
-
-fn overlap_frac(x0: u64, x1: u64, y0: u64, y1: u64) -> f64 {
-    let hi = x1.min(y1);
-    let lo = x0.max(y0);
-    if hi <= lo {
-        return 0.0;
-    }
-    (hi - lo) as f64 / (x1 - x0).min(y1 - y0) as f64
-}
-
-struct Dsu {
-    parent: Vec<usize>,
-}
-
-impl Dsu {
-    fn new(n: usize) -> Self {
-        Dsu {
-            parent: (0..n).collect(),
-        }
-    }
-    fn find(&mut self, x: usize) -> usize {
-        let mut r = x;
-        while self.parent[r] != r {
-            r = self.parent[r];
-        }
-        let mut c = x;
-        while self.parent[c] != r {
-            let n = self.parent[c];
-            self.parent[c] = r;
-            c = n;
-        }
-        r
-    }
-    fn union(&mut self, a: usize, b: usize) {
-        let (ra, rb) = (self.find(a), self.find(b));
-        if ra != rb {
-            self.parent[ra] = rb;
-        }
-    }
 }
 
 /// Split one block into elementary segment pairs via repeated best-run

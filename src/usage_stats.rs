@@ -964,13 +964,7 @@ type Intron = (String, String, i64, i64);
 /// usage_extra.clusters: shared donor or acceptor on one strand, union-find in the script's order
 fn clusters(introns: &[Intron]) -> Vec<usize> {
     let mut up: Vec<usize> = (0..introns.len()).collect();
-    fn find(up: &mut [usize], mut a: usize) -> usize {
-        while up[a] != a {
-            up[a] = up[up[a]];
-            a = up[a];
-        }
-        a
-    }
+    use rustle::uf_find as find;
     let mut seen: HashMap<(String, String, bool, i64), usize> = HashMap::new();
     for (i, (c, s, a, b)) in introns.iter().enumerate() {
         for key in [(c.clone(), s.clone(), true, *a), (c.clone(), s.clone(), false, *b)] {

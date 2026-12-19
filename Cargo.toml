@@ -105,10 +105,6 @@ path = "src/copy_phasing_bin.rs"
 name = "utilities"
 path = "src/utilities.rs"
 
-[[bin]]
-name = "family_gfa"
-path = "src/family_gfa.rs"
-
 
 [[bin]] # Rust versions of tools/gtf_names.py and tools/merged_counts.py (register 2359)
 name = "annot_utils"

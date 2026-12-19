@@ -19,8 +19,6 @@ use rustle::annotation_families::{
     build_clusters, fold_graph, fold_parts_into_loci_opt, graph_from_paf_loci_stranded, loci_from_exon_blocks, parse_gene_key,
     mcl_pair_rule_counted, sd_blocks, damp_non_sd_edges, add_sd_edges, sd_linked_pairs, Cluster, CoreStatus, GeneKey, GraphParams, PairRule, SdPairs,
 };
-#[cfg(test)]
-use rustle::annotation_families::fold_parts_into_loci;
 use rustle::fam_from_gtf::{
     clip_extents_to_neighbours, exonic_blocks, gene_strands,
     lengths_from_blocks, loci_from_gtf, relation_loci, rep_frac_in, write_locus_rep_copies,
@@ -2343,13 +2341,7 @@ fn main() -> Result<()> {
                 if args.merge_overlapping_units && !args.no_merge_overlapping_units {
                     let n = pending.len();
                     let mut parent: Vec<usize> = (0..n).collect();
-                    fn find(p: &mut Vec<usize>, mut x: usize) -> usize {
-                        while p[x] != x {
-                            p[x] = p[p[x]];
-                            x = p[x];
-                        }
-                        x
-                    }
+                    use rustle::uf_find as find;
                     for a in 0..n {
                         for b in (a + 1)..n {
                             if pending[a].member.0 != pending[b].member.0 {

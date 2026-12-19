@@ -5159,12 +5159,7 @@ impl SnapBam {
         // the assembler's own reader settings (`reads_in_region`): 1 MiB buffer, min(4, cores) inflate workers
         // audit 2026-12-13: through bgzf_workers, so RUSTLE_BAM_THREADS (the driver sets it from the job's threads) bounds it
         let workers = rustle::bam::bgzf_workers().min(4);
-        let file = std::fs::File::open(bam).with_context(|| format!("opening {bam}"))?;
-        let bgzf = noodles_bgzf::MultithreadedReader::with_worker_count(
-            NonZeroUsize::new(workers).unwrap_or(NonZeroUsize::MIN),
-            std::io::BufReader::with_capacity(1 << 20, file),
-        );
-        let mut reader = noodles_bam::io::Reader::from(bgzf);
+        let mut reader = rustle::bam::open_bam(bam, workers).with_context(|| format!("opening {bam}"))?;
         let header = reader.read_header()?;
         let index = rustle::bam::shared_bai(&format!("{bam}.bai")).with_context(|| format!("reading {bam}.bai"))?;
         Ok(Self {
@@ -6789,10 +6784,7 @@ fn tss_apply(
 /// Write `text` to `path` through `path.tmp` + rename, or remove `path` when `None` (a stale table from an earlier run).
 fn write_or_remove(path: &str, text: Option<&str>) -> Result<()> {
     match text {
-        Some(t) => {
-            std::fs::write(format!("{path}.tmp"), t)?;
-            std::fs::rename(format!("{path}.tmp"), path)?;
-        }
+        Some(t) => rustle::put_file(path, t)?,
         None => match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
@@ -7180,6 +7172,7 @@ fn mono_min_reads() -> usize {
 }
 
 /// `mono_models` under an explicit RUSTLE_MONO_RULE value ("" = the r1489 rule).
+#[cfg(test)]
 fn mono_models_rule(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], chrom: &str, rule: &str) -> (Vec<String>, (usize, usize)) {
     mono_models_floor(lines, unsp, seq, chrom, rule, MONO_MIN_READS)
 }
@@ -10729,13 +10722,7 @@ fn main() -> Result<()> {
                         .min_by_key(|&(_, d)| d)
                         .map(|(t, d)| (t + sb, d))
                 };
-                fn find(p: &mut Vec<usize>, mut x: usize) -> usize {
-                    while p[x] != x {
-                        p[x] = p[p[x]];
-                        x = p[x];
-                    }
-                    x
-                }
+                use rustle::uf_find as find;
                 let n = pending.len();
                 let mut parent: Vec<usize> = (0..n).collect();
                 for i in 0..n {

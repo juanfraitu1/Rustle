@@ -11,7 +11,6 @@ use anyhow::{ensure, Context, Result};
 use noodles_sam::alignment::record::cigar::op::Kind;
 use rayon::prelude::*;
 use std::collections::HashMap;
-use std::io::Write as _;
 
 const W: i64 = 25; // junction window on each side
 const MARGIN: i64 = 2; // edits the sequence with the exon must fit better by
@@ -450,14 +449,7 @@ fn pick(contig: &str, (n, pair, found): &Counts, floor: u32) -> Vec<Row> {
 }
 
 fn write(path: &str, header: &str, lines: impl Iterator<Item = String>) -> Result<()> {
-    let tmp = format!("{path}.tmp");
-    let mut w = std::io::BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("write {tmp}"))?);
-    writeln!(w, "{header}")?;
-    for l in lines {
-        writeln!(w, "{l}")?;
-    }
-    w.flush()?;
-    Ok(std::fs::rename(&tmp, path)?)
+    super::hom_rows::write(path, Some(header), lines)
 }
 
 pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: u32) -> Result<()> {

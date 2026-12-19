@@ -177,6 +177,15 @@ mod module_status_tests {
     }
 }
 
+/// Union-find root with path halving (the halving moves links only, never the root returned).
+pub fn uf_find(p: &mut [usize], mut x: usize) -> usize {
+    while p[x] != x {
+        p[x] = p[p[x]];
+        x = p[x];
+    }
+    x
+}
+
 /// A whole number of a table column, with the text in the error (the helper binaries' `int`).
 pub fn int(s: &str) -> anyhow::Result<i64> {
     use anyhow::Context;
@@ -188,6 +197,33 @@ pub fn read_text(path: &str) -> anyhow::Result<String> {
     use anyhow::Context as _;
     let t = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
     Ok(if t.contains('\r') { t.replace("\r\n", "\n").replace('\r', "\n") } else { t })
+}
+
+/// Intervals sorted and joined where they overlap or touch (`a <= last end`).
+pub fn merge_ivs(mut iv: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+    iv.sort_unstable();
+    let mut out: Vec<(i64, i64)> = Vec::with_capacity(iv.len());
+    for (a, b) in iv {
+        match out.last_mut() {
+            Some(l) if a <= l.1 => l.1 = l.1.max(b),
+            _ => out.push((a, b)),
+        }
+    }
+    out
+}
+
+/// A text file, inflated when the name ends in `.gz`.
+pub fn open_text(path: &str) -> anyhow::Result<Box<dyn std::io::BufRead>> {
+    use anyhow::Context as _;
+    use std::io::BufReader;
+    let f = std::fs::File::open(path).with_context(|| format!("open {path}"))?;
+    Ok(if path.ends_with(".gz") { Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(f))) } else { Box::new(BufReader::new(f)) })
+}
+
+/// A buffered new file, the path in the error.
+pub fn create(path: &str) -> anyhow::Result<std::io::BufWriter<std::fs::File>> {
+    use anyhow::Context as _;
+    Ok(std::io::BufWriter::new(std::fs::File::create(path).with_context(|| format!("create {path}"))?))
 }
 
 /// A whole file, through a temporary name beside it.

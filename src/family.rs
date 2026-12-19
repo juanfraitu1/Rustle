@@ -25,8 +25,6 @@ pub mod arms {
         use crate::genome_projection::project_families_batch;
         use anyhow::Result;
         use std::collections::HashMap;
-        #[cfg(test)]
-        use std::collections::HashSet;
 
         /// Parameters for the DNA-mode SD detector. `min_identity` is the LOCUS-DISCOVERY floor ("is this segment
         /// duplicated enough to be a candidate locus"); it is distinct from the family-GROUPING identity floor
@@ -222,7 +220,6 @@ pub mod arms {
         #[cfg(test)]
         mod tests {
             use super::*;
-            use crate::types::{DetHashMap, DetHashSet};
 
             #[test]
             fn windows_from_sd_bed_extracts_both_sides_and_merges_overlaps() {
@@ -277,1444 +274,6 @@ pub mod arms {
                         ("chr1".to_string(), 500, 600),
                         ("chr2".to_string(), 0, 50),
                     ]
-                );
-            }
-
-            /// Proposal #2 Stage A ceiling test (docs/families_ledger.md §6j5): if we already know where all 31 true
-            /// gorilla NPIP loci are (the oracle, not the annotation -- this uses ONLY genomic coordinates and
-            /// self-alignment, no gene model), does raw DNA self-alignment alone (the exact `project_families_batch`
-            /// primitive `genome_reps` calls) recover the true NPIP family structure -- i.e. does each locus's own
-            /// self-alignment hit set include at least one OTHER oracle locus? This bounds the achievable ceiling for
-            /// proposal #2 before any window-generation-without-prior-knowledge design work (Stage B) is attempted:
-            /// if DNA self-alignment can't even connect these loci when told exactly where they are, no amount of
-            /// clever window generation will make the downstream signal appear.
-            /// `#[ignore]`d: needs the real ~3.6GB gorilla genome FASTA on disk, not a checked-in fixture.
-            #[test]
-            #[ignore]
-            fn stage_a_ceiling_dna_self_alignment_recovers_npip_structure_from_true_coords() {
-                use crate::genome_projection::project_families_batch;
-                let fa = "/mnt/linuxdisk/home/juanfraitu/_from_wsl/winloci_scratch/GGO.fasta";
-                if std::fs::metadata(fa).is_err() {
-                    eprintln!("gorilla genome fasta absent; skip");
-                    return;
-                }
-                if std::process::Command::new("minimap2")
-                    .arg("--version")
-                    .output()
-                    .is_err()
-                {
-                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
-                }
-
-                // The 31-locus NPIP oracle (families_oracle/npip31.regions), "chrom:1based_start-1based_end" per line,
-                // converted to 0-based half-open.
-                let oracle_txt = std::fs::read_to_string(
-                    "/mnt/linuxdisk/home/juanfraitu/families_oracle/npip31.regions",
-                )
-                .expect("oracle regions file");
-                let mut windows: Vec<(String, u64, u64)> = Vec::new();
-                for line in oracle_txt.lines() {
-                    let line = line.trim();
-                    if line.is_empty() {
-                        continue;
-                    }
-                    let (chrom, rest) = line.split_once(':').expect("chrom:start-end");
-                    let (s, e) = rest.split_once('-').expect("start-end");
-                    let s1: u64 = s.parse().unwrap();
-                    let e1: u64 = e.parse().unwrap();
-                    windows.push((chrom.to_string(), s1 - 1, e1)); // 1-based inclusive -> 0-based half-open
-                }
-                assert_eq!(windows.len(), 31, "expected all 31 oracle loci");
-
-                let contigs: crate::types::DetHashSet<String> =
-                    windows.iter().map(|(c, _, _)| c.clone()).collect();
-                let genome = GenomeIndex::from_fasta_contigs(fa, &contigs).expect("genome index");
-                let consensuses: Vec<(String, Vec<u8>)> = windows
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, (c, s, e))| {
-                        genome
-                            .fetch_sequence(c, *s, *e)
-                            .map(|seq| (format!("w{i}"), seq))
-                    })
-                    .collect();
-                assert_eq!(
-                    consensuses.len(),
-                    31,
-                    "every oracle window must fetch real sequence"
-                );
-
-                let known: HashMap<String, Vec<(String, u64, u64)>> = HashMap::new();
-                let p = GenomeRepParams::default(); // min_identity 0.90, the same floor genome_reps() uses
-                let hits = project_families_batch(
-                    &consensuses,
-                    fa,
-                    &known,
-                    p.min_identity,
-                    0.0,
-                    &p.minimap2,
-                    p.threads,
-                )
-                .expect("project_families_batch");
-
-                let mut connected_to_another_locus = 0usize;
-                let mut connected_absent_only = 0usize; // connects, and the query window is one of the 26 "absent" ones
-                                                        // (absent = has zero de novo RNA node today; computed once, offline, against ggo.nodes.tsv --
-                                                        // hardcoded here since this is a one-shot ceiling measurement, not a maintained pipeline path)
-                let absent_idx: HashSet<usize> = [
-                    0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 15, 18, 19, 20, 21, 22, 23, 24, 26,
-                    27, 28, 29, 30,
-                ]
-                .into_iter()
-                .collect();
-                for (i, _) in windows.iter().enumerate() {
-                    let qid = format!("w{i}");
-                    let Some(hs) = hits.get(&qid) else { continue };
-                    let hit_other_locus = hs.iter().any(|h| {
-                        windows.iter().enumerate().any(|(j, (oc, os, oe))| {
-                            j != i && &h.chrom == oc && h.end > *os && h.start < *oe
-                        })
-                    });
-                    if hit_other_locus {
-                        connected_to_another_locus += 1;
-                        if absent_idx.contains(&i) {
-                            connected_absent_only += 1;
-                        }
-                    }
-                }
-                eprintln!(
-                "[stage_a] {}/31 oracle loci have a self-alignment hit landing on >=1 OTHER oracle locus \
-                 ({}/{} of the 26 currently-RNA-absent ones)",
-                connected_to_another_locus, connected_absent_only, absent_idx.len()
-            );
-            }
-
-            /// Proposal #2 Stage B test (docs/families_ledger.md §6j5): unlike Stage A (which used the oracle's OWN true
-            /// coordinates as windows -- a ceiling test, not a real mechanism), this feeds `genome_reps` windows
-            /// derived ONLY from real SD-pair evidence (`windows_from_sd_bed`-style extraction, restricted here to
-            /// SD pairs touching the 31-locus NPIP oracle region, to keep the batch small and safe -- a genome-wide
-            /// run of the same mechanism triggered a real, disclosed memory blow-up, see the ledger) -- no oracle
-            /// coordinates are used as INPUT, only as the scoring truth afterward. Tests whether SD-derived (not
-            /// hand-known) windows recover the same NPIP structure Stage A showed is theoretically reachable.
-            /// `#[ignore]`d: needs the real gorilla genome FASTA + SD file on disk.
-            #[test]
-            #[ignore]
-            fn stage_b_sd_derived_windows_recover_npip_structure() {
-                let fa = "/mnt/linuxdisk/home/juanfraitu/_from_wsl/winloci_scratch/GGO.fasta";
-                if std::fs::metadata(fa).is_err() {
-                    eprintln!("gorilla genome fasta absent; skip");
-                    return;
-                }
-                if std::process::Command::new("minimap2")
-                    .arg("--version")
-                    .output()
-                    .is_err()
-                {
-                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
-                }
-                let win_bed =
-                    "/mnt/linuxdisk/home/juanfraitu/families_fromgenome_sd/npip_seeded_windows2.bed";
-                if std::fs::metadata(win_bed).is_err() {
-                    eprintln!("seeded windows file absent; skip");
-                    return;
-                }
-
-                let mut windows: Vec<(String, u64, u64)> = Vec::new();
-                for line in std::fs::read_to_string(win_bed).unwrap().lines() {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    if f.len() >= 3 {
-                        windows.push((
-                            f[0].to_string(),
-                            f[1].parse().unwrap(),
-                            f[2].parse().unwrap(),
-                        ));
-                    }
-                }
-                eprintln!(
-                    "[stage_b] {} SD-derived windows (no oracle coordinates used as input)",
-                    windows.len()
-                );
-
-                let p = GenomeRepParams::default();
-                let reps = genome_reps(fa, &windows, &p).expect("genome_reps");
-                eprintln!("[stage_b] {} reps produced", reps.len());
-
-                // Score AFTER the fact against the 31-locus oracle -- truth used only for scoring, never as input.
-                let oracle_txt = std::fs::read_to_string(
-                    "/mnt/linuxdisk/home/juanfraitu/families_oracle/npip31.regions",
-                )
-                .expect("oracle regions file");
-                let mut oracle: Vec<(String, u64, u64)> = Vec::new();
-                for line in oracle_txt.lines() {
-                    let line = line.trim();
-                    if line.is_empty() {
-                        continue;
-                    }
-                    let (chrom, rest) = line.split_once(':').unwrap();
-                    let (s, e) = rest.split_once('-').unwrap();
-                    let s1: u64 = s.parse().unwrap();
-                    let e1: u64 = e.parse().unwrap();
-                    oracle.push((chrom.to_string(), s1 - 1, e1));
-                }
-                let absent_idx: HashSet<usize> = [
-                    0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 15, 18, 19, 20, 21, 22, 23, 24, 26,
-                    27, 28, 29, 30,
-                ]
-                .into_iter()
-                .collect();
-                let mut covered = 0usize;
-                let mut covered_absent = 0usize;
-                for (i, (oc, os_, oe)) in oracle.iter().enumerate() {
-                    let hit = reps
-                        .iter()
-                        .any(|r| &r.chrom == oc && r.end > *os_ && r.start < *oe);
-                    if hit {
-                        covered += 1;
-                        if absent_idx.contains(&i) {
-                            covered_absent += 1;
-                        }
-                    }
-                }
-                eprintln!(
-                "[stage_b] {}/31 oracle loci covered by an SD-derived genome_reps rep ({}/{} of the 26 \
-                 currently-RNA-absent ones)",
-                covered, covered_absent, absent_idx.len()
-            );
-            }
-
-            /// Proposal #1 + #2 COMBINED (docs/families_ledger.md §6j6): wires both shipped-but-unconnected
-            /// primitives -- `SdPairs::single_span_core` (§6j4, corrects an existing RNA rep's span) and
-            /// `genome_reps`/`windows_from_sd_bed` (§6j5, adds DNA-only reps for RNA-absent loci) -- into ONE
-            /// combined rep set, then runs it through the REAL, UNCHANGED downstream pipeline
-            /// (`family_detect::detect_edges`, `T_CORE=0.13` untouched, then `family_split::decompose_families`,
-            /// the shipped gamma-quasi-clique partition) to measure whether this actually changes real family
-            /// recovery on the 31-locus NPIP oracle, AND at what real precision cost (does any oracle-containing
-            /// family also swallow a non-oracle gene from the same real 392-copy corpus). Baseline reps are the
-            /// REAL, already-computed footprint-off run (§6j3's control) on the real 3-contig NPIP-bearing BAM
-            /// subset -- not synthetic, not re-derived. `#[ignore]`d: needs real gorilla data on disk.
-            ///
-            /// Uses the default edge core (LCS since docs/families_ledger.md §6jd; under the old POA default this hung, §6j6).
-            #[test]
-            #[ignore]
-            fn stage_c_combining_proposals_1_and_2_measures_real_family_recovery() {
-                stage_c_body("default edge core");
-            }
-
-            fn stage_c_body(label_suffix: &str) {
-                use crate::annotation_families::SdPairs;
-                use crate::family_detect::family_split::{decompose_families, SplitParams};
-                use crate::family_detect::{detect_edges, DetectParams};
-
-                let fa = "/mnt/linuxdisk/home/juanfraitu/_from_wsl/winloci_scratch/GGO.fasta";
-                if std::fs::metadata(fa).is_err() {
-                    eprintln!("gorilla genome fasta absent; skip");
-                    return;
-                }
-                if std::process::Command::new("minimap2")
-                    .arg("--version")
-                    .output()
-                    .is_err()
-                {
-                    panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
-                }
-
-                let copies_tsv = "/mnt/linuxdisk/home/juanfraitu/families_bundle6/ggo_off.copies.tsv";
-                let copies_fa = "/mnt/linuxdisk/home/juanfraitu/families_bundle6/ggo_off.copies.fa";
-                let sedef_bed = "/mnt/linuxdisk/home/juanfraitu/winloci_data/GGO_sedef_final.bed";
-                let sd_windows_bed =
-                    "/mnt/linuxdisk/home/juanfraitu/families_fromgenome_sd/npip_seeded_windows2.bed";
-                for p in [copies_tsv, copies_fa, sedef_bed, sd_windows_bed] {
-                    if std::fs::metadata(p).is_err() {
-                        eprintln!("required real-data file {p} absent; skip");
-                        return;
-                    }
-                }
-
-                // --- load the real, already-computed baseline RNA reps (footprint OFF, the shipped default) ---
-                let tsv_text = std::fs::read_to_string(copies_tsv).unwrap();
-                let fa_text = std::fs::read_to_string(copies_fa).unwrap();
-                // FASTA records are in the SAME row order as the TSV (both written by the same run, one pass).
-                let seqs: Vec<Vec<u8>> = fa_text
-                    .lines()
-                    .filter(|l| !l.starts_with('>'))
-                    .map(|l| l.as_bytes().to_vec())
-                    .collect();
-                let mut baseline: Vec<DenovoTranscript> = Vec::new();
-                for (i, line) in tsv_text.lines().skip(1).enumerate() {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    if f.len() < 11 {
-                        continue;
-                    }
-                    let chrom = f[3].to_string();
-                    let start: u64 = f[4].parse().unwrap();
-                    let end: u64 = f[5].parse().unwrap();
-                    let strand = f[7].chars().next().unwrap_or('+');
-                    let n_reads: u32 = f[8].parse().unwrap_or(1);
-                    let exons: Vec<(u64, u64)> = f[9]
-                        .split(',')
-                        .filter_map(|e| {
-                            let (s, en) = e.split_once('-')?;
-                            Some((s.parse().ok()?, en.parse().ok()?))
-                        })
-                        .collect();
-                    let introns: Vec<(u64, u64)> =
-                        exons.windows(2).map(|w| (w[0].1, w[1].0)).collect();
-                    baseline.push(DenovoTranscript {
-                        tid: f[2].to_string(),
-                        chrom,
-                        start,
-                        end,
-                        n_reads,
-                        strand,
-                        introns,
-                        seq: seqs.get(i).cloned().unwrap_or_default(),
-                        distinguishing_uniq: 0,
-                        core_bp: 0,
-                        stub: false,
-                        tes: None,
-                    });
-                }
-                eprintln!(
-                    "[stage_c] {} baseline RNA reps loaded from the real footprint-OFF run",
-                    baseline.len()
-                );
-
-                // Bound the compute: the full 391-rep corpus's real pairwise POA edge-confirmation is UNTRACTABLE
-                // (a live run on the unfiltered set was killed after ~5+ min CPU-heavy with no result -- an
-                // independent, real reconfirmation of proposal #3's own finding, §6j0, that `confirm_edge` has
-                // severe, uncapped per-pair cost variance on real production-scale sequences). Restrict to reps
-                // overlapping the SAME SD-seeded window region proposal #2 already validated as safe (62 windows,
-                // 5.44Mb) -- this is not a shortcut around the precision question: it is the single densest real
-                // multi-copy neighborhood on this substrate (all 31 oracle loci plus their real genomic neighbors),
-                // so it is if anything a HARDER, more relevant false-merge test than the full corpus, not a weaker one.
-                let mut sd_windows: Vec<(String, u64, u64)> = Vec::new();
-                for line in std::fs::read_to_string(sd_windows_bed).unwrap().lines() {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    if f.len() >= 3 {
-                        sd_windows.push((
-                            f[0].to_string(),
-                            f[1].parse().unwrap(),
-                            f[2].parse().unwrap(),
-                        ));
-                    }
-                }
-                let n_before_bound = baseline.len();
-                baseline.retain(|r| {
-                    sd_windows
-                        .iter()
-                        .any(|(c, s, e)| &r.chrom == c && r.end > *s && r.start < *e)
-                });
-                eprintln!(
-                "[stage_c] bounded baseline to the SD-seeded-window region for tractable real edge-confirmation: \
-                 {n_before_bound} -> {} reps",
-                baseline.len()
-            );
-
-                // --- oracle ---
-                let oracle_txt = std::fs::read_to_string(
-                    "/mnt/linuxdisk/home/juanfraitu/families_oracle/npip31.regions",
-                )
-                .unwrap();
-                let oracle: Vec<(String, u64, u64)> = oracle_txt
-                    .lines()
-                    .filter(|l| !l.trim().is_empty())
-                    .map(|l| {
-                        let (c, rest) = l.trim().split_once(':').unwrap();
-                        let (s, e) = rest.split_once('-').unwrap();
-                        (
-                            c.to_string(),
-                            s.parse::<u64>().unwrap() - 1,
-                            e.parse::<u64>().unwrap(),
-                        )
-                    })
-                    .collect();
-                assert_eq!(oracle.len(), 31);
-
-                // --- score helper: real detect_edges + decompose_families, unchanged; report how many distinct
-                //     families the 31 oracle loci fall into, and whether any oracle-containing family also
-                //     contains a non-oracle rep (a real, on-substrate false-merge check, not a synthetic one). ---
-                let score = |reps: &[DenovoTranscript], label: &str| -> (usize, usize, usize) {
-                    let dp = DetectParams::default();
-                    let t0 = std::time::Instant::now();
-                    let edges = detect_edges(reps, &dp);
-                    eprintln!("[stage_c/e:{label}] detect_edges took {:?}", t0.elapsed());
-                    let families = decompose_families(&edges, &SplitParams::default());
-                    let mut rep_family: Vec<Option<usize>> = vec![None; reps.len()];
-                    for (fi, fam) in families.iter().enumerate() {
-                        for &m in &fam.members {
-                            rep_family[m] = Some(fi);
-                        }
-                    }
-                    let mut oracle_families: std::collections::BTreeSet<usize> =
-                        std::collections::BTreeSet::new();
-                    let mut oracle_covered = 0usize;
-                    for (oc, os_, oe) in &oracle {
-                        if let Some((ri, _)) = reps
-                            .iter()
-                            .enumerate()
-                            .find(|(_, r)| &r.chrom == oc && r.end > *os_ && r.start < *oe)
-                        {
-                            oracle_covered += 1;
-                            if let Some(fi) = rep_family[ri] {
-                                oracle_families.insert(fi);
-                            }
-                        }
-                    }
-                    let mut false_merge_families = 0usize;
-                    for &fi in &oracle_families {
-                        let has_foreign = families[fi].members.iter().any(|&m| {
-                            !oracle.iter().any(|(oc, os_, oe)| {
-                                &reps[m].chrom == oc && reps[m].end > *os_ && reps[m].start < *oe
-                            })
-                        });
-                        if has_foreign {
-                            false_merge_families += 1;
-                        }
-                    }
-                    eprintln!(
-                    "[stage_c:{label}] {} reps, {} edges, {} families total; oracle: {}/31 covered, spread \
-                     across {} families; {}/{} oracle-containing families also contain a non-oracle member",
-                    reps.len(), edges.len(), families.len(), oracle_covered, oracle_families.len(),
-                    false_merge_families, oracle_families.len()
-                );
-                    (oracle_covered, oracle_families.len(), false_merge_families)
-                };
-
-                // --- BASELINE: the real, unmodified footprint-off RNA reps alone ---
-                let baseline_result = score(&baseline, "baseline (RNA only, uncorrected)");
-
-                // --- PROPOSAL #1: correct spans of baseline reps overlapping an oracle locus ---
-                let sedef_text = std::fs::read_to_string(sedef_bed).unwrap();
-                let sd_pairs = SdPairs::from_bed_str(&sedef_text);
-                let contigs: DetHashSet<String> = baseline
-                    .iter()
-                    .map(|r| r.chrom.clone())
-                    .chain(oracle.iter().map(|(c, _, _)| c.clone()))
-                    .collect();
-                let genome = GenomeIndex::from_fasta_contigs(fa, &contigs).expect("genome index");
-                let mut corrected = baseline.clone();
-                let mut n_corrected = 0usize;
-                for r in corrected.iter_mut() {
-                    let overlaps_oracle = oracle
-                        .iter()
-                        .any(|(oc, os_, oe)| &r.chrom == oc && r.end > *os_ && r.start < *oe);
-                    if !overlaps_oracle {
-                        continue;
-                    }
-                    if let Some((cs, ce)) =
-                        sd_pairs.single_span_core(&r.chrom, r.start, r.end, 15_000, 2)
-                    {
-                        if let Some(seq) = genome.fetch_sequence(&r.chrom, cs, ce) {
-                            r.start = cs;
-                            r.end = ce;
-                            r.introns = vec![];
-                            r.seq = seq;
-                            n_corrected += 1;
-                        }
-                    }
-                }
-                eprintln!("[stage_c] proposal #1: corrected {n_corrected} of the baseline reps overlapping an oracle locus");
-                let p1_result = score(&corrected, "proposal #1 only (spans corrected)");
-
-                // --- PROPOSAL #2: add SD-seeded DNA-only reps (already-validated §6j5 Stage B windows, reused
-                //     from `sd_windows` loaded above -- same file, same region used to bound the baseline) ---
-                let t_genome_reps = std::time::Instant::now();
-                let dna_reps =
-                    genome_reps(fa, &sd_windows, &GenomeRepParams::default()).expect("genome_reps");
-                eprintln!("[stage_c/e] genome_reps took {:?}", t_genome_reps.elapsed());
-                eprintln!(
-                    "[stage_c] proposal #2: {} SD-seeded DNA-only reps generated",
-                    dna_reps.len()
-                );
-
-                // --- COMBINED: corrected RNA reps + DNA-only reps, deduped where they land on the same locus ---
-                let mut combined = corrected.clone();
-                let mut n_dup_skipped = 0usize;
-                for d in dna_reps {
-                    let dup = combined.iter().any(|r| {
-                        r.chrom == d.chrom
-                            && r.start.max(d.start) < r.end.min(d.end)
-                            && (r.end.min(d.end) - r.start.max(d.start)) as f64
-                                / (d.end - d.start).max(1) as f64
-                                > 0.8
-                    });
-                    if dup {
-                        n_dup_skipped += 1;
-                        continue;
-                    }
-                    combined.push(d);
-                }
-                eprintln!(
-                "[stage_c] combined: {} total reps ({} DNA-only reps skipped as >80% overlap-duplicates)",
-                combined.len(), n_dup_skipped
-            );
-                let combined_result = score(&combined, "COMBINED (proposal #1 + #2)");
-
-                eprintln!(
-                "[stage_c/e] SUMMARY [{label_suffix}] (oracle_covered/oracle_families/false_merge_families): \
-                 baseline {:?}, prop#1-only {:?}, COMBINED {:?}",
-                baseline_result, p1_result, combined_result
-            );
-            }
-
-            /// DIAGNOSTIC (false-merge evidence dump for §6j8's "false merge" families, docs/families_ledger.md §6j9). Runs
-            /// ONLY the `baseline` and `proposal #1` cells of `stage_c_body` (same loading, bounding and proposal-#1
-            /// correction; `genome_reps` is never called), scoring each with the real `detect_edges` (default edge core)
-            /// + `decompose_families`, and writes `$RUSTLE_FM_OUT/<cell>/` (reps.tsv, reps.fa, candidates.tsv, edges.tsv,
-            /// families.tsv, summary.tsv). Other phases (`RUSTLE_FM_PHASE`): `bridge` computes the exact POA core for a
-            /// pair list (`$RUSTLE_FM_PAIRS`, one process per pair recommended), `pairs` runs `candidate_pairs` + LCS on
-            /// an arbitrary rep set, `decompose` partitions an edge list. No threads are spawned by any phase.
-            /// `#[ignore]`d: needs real data; run under a shell `timeout`.
-            #[test]
-            #[ignore]
-            fn stage_f_falsemerge_evidence_dump() {
-                let phase = std::env::var("RUSTLE_FM_PHASE").unwrap_or_else(|_| "dump".into());
-                let root = std::env::var("RUSTLE_FM_OUT")
-                    .unwrap_or_else(|_| "/mnt/linuxdisk/home/juanfraitu/families_falsemerge".into());
-                match phase.as_str() {
-                    "dump" => fm_dump(&root),
-                    "bridge" => fm_bridge(&root),
-                    "pairs" => fm_pairs(&root),
-                    "decompose" => fm_decompose(),
-                    "sd_partition" => fm_sd_partition(),
-                    other => panic!("unknown RUSTLE_FM_PHASE {other}"),
-                }
-            }
-
-            /// SD-atom phase (prereg Addendum J2): `families_from_edges` on atoms (`$RUSTLE_FM_NODES`: `idx chrom start end`,
-            /// header) and weighted edges (`$RUSTLE_FM_EDGES`: `i j identity coverage`, header), floors 0.80 / 0.50,
-            /// gamma 0.20, min_copies 2, min_reads 0. Writes a `copies.tsv`-shaped table to `$RUSTLE_FM_FAMILIES_OUT`.
-            fn fm_sd_partition() {
-                use crate::denovo_pipeline::families_from_edges;
-                use std::fmt::Write as _;
-                let nodes_path = std::env::var("RUSTLE_FM_NODES").expect("RUSTLE_FM_NODES");
-                let edges_path = std::env::var("RUSTLE_FM_EDGES").expect("RUSTLE_FM_EDGES");
-                let out_path =
-                    std::env::var("RUSTLE_FM_FAMILIES_OUT").expect("RUSTLE_FM_FAMILIES_OUT");
-                let mut reps = Vec::new();
-                for line in std::fs::read_to_string(&nodes_path)
-                    .unwrap()
-                    .lines()
-                    .skip(1)
-                {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    let (Ok(s), Ok(e)) = (f[2].parse::<u64>(), f[3].parse::<u64>()) else {
-                        panic!("bad node row {line}")
-                    };
-                    assert_eq!(
-                        f[0].parse::<usize>().unwrap(),
-                        reps.len(),
-                        "node indices must be 0..n in order"
-                    );
-                    reps.push(DenovoTranscript {
-                        tid: format!("DNA_{}_{s}_{e}", f[1]),
-                        chrom: f[1].to_string(),
-                        start: s,
-                        end: e,
-                        n_reads: 1,
-                        strand: '+',
-                        introns: vec![],
-                        seq: vec![],
-                        distinguishing_uniq: 0,
-                        core_bp: 0,
-                        stub: false,
-                        tes: None,
-                    });
-                }
-                let mut edges = Vec::new();
-                for line in std::fs::read_to_string(&edges_path)
-                    .unwrap()
-                    .lines()
-                    .skip(1)
-                {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    edges.push((
-                        f[0].parse::<usize>().unwrap(),
-                        f[1].parse::<usize>().unwrap(),
-                        f[2].parse::<f64>().unwrap(),
-                        f[3].parse::<f64>().unwrap(),
-                    ));
-                }
-                let n_nodes = reps.len();
-                let mut fams = families_from_edges(reps, &edges, 0.80, 0.50, 0.20, 2, 0);
-                fams.sort_by(|a, b| {
-                    b.len()
-                        .cmp(&a.len())
-                        .then((&a[0].chrom, a[0].start).cmp(&(&b[0].chrom, b[0].start)))
-                });
-                let mut out = String::from("family_id\tcopy_idx\ttid\tchrom\tstart\tend\tn_exon\tstrand\tn_reads\texons\tmax_family_identity\n");
-                for (fi, fam) in fams.iter().enumerate() {
-                    for (ci, t) in fam.iter().enumerate() {
-                        writeln!(
-                            out,
-                            "SDFAM{fi}\t{ci}\t{}\t{}\t{}\t{}\t1\t+\t1\t{}-{}\tNA",
-                            t.tid, t.chrom, t.start, t.end, t.start, t.end
-                        )
-                        .unwrap();
-                    }
-                }
-                std::fs::write(&out_path, out).unwrap();
-                eprintln!(
-                    "[stage_f:sd_partition] {n_nodes} atoms, {} edges -> {} families",
-                    edges.len(),
-                    fams.len()
-                );
-            }
-
-            fn fm_dump(root: &str) {
-                use crate::annotation_families::SdPairs;
-                use crate::family_detect::{detect_edges, DetectParams};
-
-                let fa = "/mnt/linuxdisk/home/juanfraitu/_from_wsl/winloci_scratch/GGO.fasta";
-                let copies_tsv = "/mnt/linuxdisk/home/juanfraitu/families_bundle6/ggo_off.copies.tsv";
-                let copies_fa = "/mnt/linuxdisk/home/juanfraitu/families_bundle6/ggo_off.copies.fa";
-                let sedef_bed = "/mnt/linuxdisk/home/juanfraitu/winloci_data/GGO_sedef_final.bed";
-                let sd_windows_bed =
-                    "/mnt/linuxdisk/home/juanfraitu/families_fromgenome_sd/npip_seeded_windows2.bed";
-                let oracle_path = "/mnt/linuxdisk/home/juanfraitu/families_oracle/npip31.regions";
-                for p in [
-                    fa,
-                    copies_tsv,
-                    copies_fa,
-                    sedef_bed,
-                    sd_windows_bed,
-                    oracle_path,
-                ] {
-                    if std::fs::metadata(p).is_err() {
-                        eprintln!("required real-data file {p} absent; skip");
-                        return;
-                    }
-                }
-                eprintln!("[stage_f] root={root}");
-
-                // --- loading: identical to stage_c_body (exon strings kept alongside for the dump) ---
-                let tsv_text = std::fs::read_to_string(copies_tsv).unwrap();
-                let fa_text = std::fs::read_to_string(copies_fa).unwrap();
-                let seqs: Vec<Vec<u8>> = fa_text
-                    .lines()
-                    .filter(|l| !l.starts_with('>'))
-                    .map(|l| l.as_bytes().to_vec())
-                    .collect();
-                let mut loaded: Vec<(DenovoTranscript, String, usize)> = Vec::new();
-                for (i, line) in tsv_text.lines().skip(1).enumerate() {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    if f.len() < 11 {
-                        continue;
-                    }
-                    let chrom = f[3].to_string();
-                    let start: u64 = f[4].parse().unwrap();
-                    let end: u64 = f[5].parse().unwrap();
-                    let strand = f[7].chars().next().unwrap_or('+');
-                    let n_reads: u32 = f[8].parse().unwrap_or(1);
-                    let exons: Vec<(u64, u64)> = f[9]
-                        .split(',')
-                        .filter_map(|e| {
-                            let (s, en) = e.split_once('-')?;
-                            Some((s.parse().ok()?, en.parse().ok()?))
-                        })
-                        .collect();
-                    let introns: Vec<(u64, u64)> =
-                        exons.windows(2).map(|w| (w[0].1, w[1].0)).collect();
-                    loaded.push((
-                        DenovoTranscript {
-                            tid: f[2].to_string(),
-                            chrom,
-                            start,
-                            end,
-                            n_reads,
-                            strand,
-                            introns,
-                            seq: seqs.get(i).cloned().unwrap_or_default(),
-                            distinguishing_uniq: 0,
-                            core_bp: 0,
-                            stub: false,
-                            tes: None,
-                        },
-                        f[9].to_string(),
-                        exons.len(),
-                    ));
-                }
-                let mut sd_windows: Vec<(String, u64, u64)> = Vec::new();
-                for line in std::fs::read_to_string(sd_windows_bed).unwrap().lines() {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    if f.len() >= 3 {
-                        sd_windows.push((
-                            f[0].to_string(),
-                            f[1].parse().unwrap(),
-                            f[2].parse().unwrap(),
-                        ));
-                    }
-                }
-                let n_before_bound = loaded.len();
-                loaded.retain(|(r, _, _)| {
-                    sd_windows
-                        .iter()
-                        .any(|(c, s, e)| &r.chrom == c && r.end > *s && r.start < *e)
-                });
-                let exon_strs: Vec<String> = loaded.iter().map(|x| x.1.clone()).collect();
-                let n_exons: Vec<usize> = loaded.iter().map(|x| x.2).collect();
-                let baseline: Vec<DenovoTranscript> = loaded.into_iter().map(|x| x.0).collect();
-                eprintln!(
-                    "[stage_f] bounded {n_before_bound} -> {} baseline reps",
-                    baseline.len()
-                );
-
-                let oracle_txt = std::fs::read_to_string(oracle_path).unwrap();
-                let oracle: Vec<(String, u64, u64)> = oracle_txt
-                    .lines()
-                    .filter(|l| !l.trim().is_empty())
-                    .map(|l| {
-                        let (c, rest) = l.trim().split_once(':').unwrap();
-                        let (s, e) = rest.split_once('-').unwrap();
-                        (
-                            c.to_string(),
-                            s.parse::<u64>().unwrap() - 1,
-                            e.parse::<u64>().unwrap(),
-                        )
-                    })
-                    .collect();
-                assert_eq!(oracle.len(), 31);
-
-                let dp = DetectParams::default();
-                let base_edges = detect_edges(&baseline, &dp);
-                eprintln!(
-                    "[stage_f:baseline] detect_edges ({:?} core): {} edges",
-                    dp.edge_core,
-                    base_edges.len()
-                );
-
-                // --- PROPOSAL #1: identical to stage_c_body ---
-                let sedef_text = std::fs::read_to_string(sedef_bed).unwrap();
-                let sd_pairs = SdPairs::from_bed_str(&sedef_text);
-                let contigs: DetHashSet<String> = baseline
-                    .iter()
-                    .map(|r| r.chrom.clone())
-                    .chain(oracle.iter().map(|(c, _, _)| c.clone()))
-                    .collect();
-                let genome = GenomeIndex::from_fasta_contigs(fa, &contigs).expect("genome index");
-                let mut corrected = baseline.clone();
-                let mut is_corrected = vec![false; corrected.len()];
-                for (ri, r) in corrected.iter_mut().enumerate() {
-                    let overlaps_oracle = oracle
-                        .iter()
-                        .any(|(oc, os_, oe)| &r.chrom == oc && r.end > *os_ && r.start < *oe);
-                    if !overlaps_oracle {
-                        continue;
-                    }
-                    if let Some((cs, ce)) =
-                        sd_pairs.single_span_core(&r.chrom, r.start, r.end, 15_000, 2)
-                    {
-                        if let Some(seq) = genome.fetch_sequence(&r.chrom, cs, ce) {
-                            r.start = cs;
-                            r.end = ce;
-                            r.introns = vec![];
-                            r.seq = seq;
-                            is_corrected[ri] = true;
-                        }
-                    }
-                }
-                eprintln!(
-                    "[stage_f] proposal #1: corrected {} reps",
-                    is_corrected.iter().filter(|x| **x).count()
-                );
-                let p1_edges = detect_edges(&corrected, &dp);
-                eprintln!(
-                    "[stage_f:proposal1] detect_edges ({:?} core): {} edges",
-                    dp.edge_core,
-                    p1_edges.len()
-                );
-                let base_kinds: Vec<&'static str> = n_exons
-                    .iter()
-                    .map(|&n| {
-                        if n > 1 {
-                            "rna_spliced"
-                        } else {
-                            "rna_single_exon"
-                        }
-                    })
-                    .collect();
-                let p1_kinds: Vec<&'static str> = (0..corrected.len())
-                    .map(|i| {
-                        if is_corrected[i] {
-                            "genomic_span_p1corrected"
-                        } else {
-                            base_kinds[i]
-                        }
-                    })
-                    .collect();
-                fm_write_cell(
-                    root,
-                    "baseline",
-                    &baseline,
-                    &baseline,
-                    &exon_strs,
-                    &base_kinds,
-                    &is_corrected.iter().map(|_| false).collect::<Vec<_>>(),
-                    &oracle,
-                    base_edges,
-                    &dp,
-                );
-                fm_write_cell(
-                    root,
-                    "proposal1",
-                    &corrected,
-                    &baseline,
-                    &exon_strs,
-                    &p1_kinds,
-                    &is_corrected,
-                    &oracle,
-                    p1_edges,
-                    &dp,
-                );
-            }
-
-            #[allow(clippy::too_many_arguments)]
-            fn fm_write_cell(
-                root: &str,
-                cell: &str,
-                reps: &[DenovoTranscript],
-                orig: &[DenovoTranscript],
-                exon_strs: &[String],
-                kinds: &[&'static str],
-                is_corrected: &[bool],
-                oracle: &[(String, u64, u64)],
-                edges: Vec<(usize, usize, f64)>,
-                dp: &crate::family_detect::DetectParams,
-            ) {
-                use crate::family_detect::candidate_pairs;
-                use crate::family_detect::family_graph::{longest_common_substring, upper_cow};
-                use crate::family_detect::family_split::{
-                    connected_components, decompose_families, SplitParams,
-                };
-                use crate::seq_utils::reverse_complement;
-                use std::fmt::Write as _;
-
-                let dir = format!("{root}/{cell}");
-                std::fs::create_dir_all(&dir).unwrap();
-                let n = reps.len();
-                let pairs = candidate_pairs(reps, dp);
-
-                // exact-substring (LCS) values for both orientations of every candidate pair (cheap, deterministic).
-                let lcs: Vec<(usize, usize)> = pairs
-                    .iter()
-                    .map(|&(a, b)| {
-                        let au = upper_cow(&reps[a].seq);
-                        let bu = upper_cow(&reps[b].seq);
-                        (
-                            longest_common_substring(&au, &bu),
-                            longest_common_substring(&au, &reverse_complement(&bu)),
-                        )
-                    })
-                    .collect();
-
-                let edges_source = "real_detect_edges";
-                let edge_val: HashMap<(usize, usize), f64> =
-                    edges.iter().map(|&(a, b, v)| ((a, b), v)).collect();
-
-                let families = decompose_families(&edges, &SplitParams::default());
-                let comps = connected_components(&edges, 2);
-                let mut rep_comp: Vec<Option<usize>> = vec![None; n];
-                for (ci, c) in comps.iter().enumerate() {
-                    for &m in c {
-                        rep_comp[m] = Some(ci);
-                    }
-                }
-                let mut rep_family: Vec<Option<usize>> = vec![None; n];
-                for (fi, fam) in families.iter().enumerate() {
-                    for &m in &fam.members {
-                        rep_family[m] = Some(fi);
-                    }
-                }
-                let overlaps = |r: &DenovoTranscript| -> Vec<usize> {
-                    oracle
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, (oc, os_, oe))| {
-                            &r.chrom == oc && r.end > *os_ && r.start < *oe
-                        })
-                        .map(|(oi, _)| oi)
-                        .collect()
-                };
-                let rep_oracle: Vec<Vec<usize>> = reps.iter().map(|r| overlaps(r)).collect();
-                // stage_c's oracle-family rule: for each oracle locus, the FIRST rep (by index) overlapping it.
-                let mut first_for: Vec<Vec<usize>> = vec![Vec::new(); n];
-                let mut oracle_families: std::collections::BTreeSet<usize> =
-                    std::collections::BTreeSet::new();
-                let mut oracle_covered = 0usize;
-                for (oi, (oc, os_, oe)) in oracle.iter().enumerate() {
-                    if let Some((ri, _)) = reps
-                        .iter()
-                        .enumerate()
-                        .find(|(_, r)| &r.chrom == oc && r.end > *os_ && r.start < *oe)
-                    {
-                        oracle_covered += 1;
-                        first_for[ri].push(oi);
-                        if let Some(fi) = rep_family[ri] {
-                            oracle_families.insert(fi);
-                        }
-                    }
-                }
-                let join = |v: &[usize]| {
-                    v.iter()
-                        .map(|x| x.to_string())
-                        .collect::<Vec<_>>()
-                        .join(",")
-                };
-
-                // reps.tsv + reps.fa
-                let mut rt = String::from("idx\ttid\tchrom\tstart\tend\tstrand\tn_reads\tseq_len\tkind\tcorrected\torig_start\torig_end\tn_exons_orig\texons_orig\toracle_idx\toracle_first_rep_for\tfamily_id\tfamily_class\tcomponent_id\n");
-                let mut rf = String::new();
-                for (i, r) in reps.iter().enumerate() {
-                    let fam = rep_family[i];
-                    writeln!(
-                    rt,
-                    "{i}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
-                    r.tid,
-                    r.chrom,
-                    r.start,
-                    r.end,
-                    r.strand,
-                    r.n_reads,
-                    r.seq.len(),
-                    kinds[i],
-                    is_corrected[i] as u8,
-                    orig[i].start,
-                    orig[i].end,
-                    exon_strs[i].split(',').count(),
-                    exon_strs[i],
-                    join(&rep_oracle[i]),
-                    join(&first_for[i]),
-                    fam.map(|f| f.to_string()).unwrap_or_default(),
-                    fam.map(|f| format!("{:?}", families[f].class))
-                        .unwrap_or_default(),
-                    rep_comp[i].map(|c| c.to_string()).unwrap_or_default()
-                )
-                    .unwrap();
-                    writeln!(
-                        rf,
-                        ">{i}|{}|{}:{}-{}|{}\n{}",
-                        r.tid,
-                        r.chrom,
-                        r.start,
-                        r.end,
-                        kinds[i],
-                        String::from_utf8_lossy(&r.seq)
-                    )
-                    .unwrap();
-                }
-                std::fs::write(format!("{dir}/reps.tsv"), rt).unwrap();
-                std::fs::write(format!("{dir}/reps.fa"), rf).unwrap();
-
-                // candidates.tsv (every candidate pair) and edges.tsv (confirmed subset), same columns.
-                let header = "i\tj\ttid_i\ttid_j\tkind_i\tkind_j\tlen_i\tlen_j\tmin_len\tmax_len\tover_len_cap\tconfirmed\tcore_frac_run\tlcs_fwd_bp\tlcs_rc_bp\tlcs_orientation_emulated\tlcs_bp_emulated\tlcs_over_min_len\tlcs_over_max_len\tlcs_emulated_core_frac\tlcs_emulated_pass\trun_value_equals_lcs_emulation\tfamily_i\tfamily_j\tsame_family\tcomponent_i\tcomponent_j\n";
-                let mut ct = String::from(header);
-                let mut et = String::from(header);
-                let mut n_eq_lcs = 0usize;
-                for (k, &(a, b)) in pairs.iter().enumerate() {
-                    let (la, lb) = (reps[a].seq.len(), reps[b].seq.len());
-                    let (mn, mx) = (la.min(lb), la.max(lb));
-                    let (lf, lr) = lcs[k];
-                    let fwd_frac = lf as f64 / mn as f64;
-                    let (orient, lbp) =
-                        if fwd_frac < dp.t_core && (lr as f64 / mn as f64) > fwd_frac {
-                            ("rc", lr)
-                        } else {
-                            ("fwd", lf)
-                        };
-                    let emu = lbp as f64 / mn as f64;
-                    let conf = edge_val.get(&(a, b)).copied();
-                    let eq = conf.map(|v| (v - emu).abs() < 1e-12);
-                    if eq == Some(true) {
-                        n_eq_lcs += 1;
-                    }
-                    let (fa_, fb_) = (rep_family[a], rep_family[b]);
-                    let row = format!("{a}\t{b}\t{}\t{}\t{}\t{}\t{la}\t{lb}\t{mn}\t{mx}\t{}\t{}\t{}\t{lf}\t{lr}\t{orient}\t{lbp}\t{:.6}\t{:.6}\t{:.6}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
-                    reps[a].tid, reps[b].tid, kinds[a], kinds[b], (mx > dp.len_cap) as u8, conf.is_some() as u8,
-                    conf.map(|v| format!("{v:.6}")).unwrap_or_default(),
-                    lbp as f64 / mn as f64, lbp as f64 / mx as f64, emu, (emu >= dp.t_core) as u8,
-                    eq.map(|x| (x as u8).to_string()).unwrap_or_default(),
-                    fa_.map(|f| f.to_string()).unwrap_or_default(), fb_.map(|f| f.to_string()).unwrap_or_default(),
-                    (fa_.is_some() && fa_ == fb_) as u8,
-                    rep_comp[a].map(|c| c.to_string()).unwrap_or_default(), rep_comp[b].map(|c| c.to_string()).unwrap_or_default());
-                    ct.push_str(&row);
-                    if conf.is_some() {
-                        et.push_str(&row);
-                    }
-                }
-                std::fs::write(format!("{dir}/candidates.tsv"), ct).unwrap();
-                std::fs::write(format!("{dir}/edges.tsv"), et).unwrap();
-
-                // families.tsv
-                let mut ft = String::from("family_id\tclass\tn_members\tn_edges_induced\tdensity\tavg_core_recip\tcomponent_id\tcomponent_size\tmembers\tmember_tids\toracle_overlapping_members\toracle_first_rep_members\toracle_loci\tforeign_members\tis_oracle_family_stage_c\tfalse_merge_flag_stage_c\n");
-                let mut false_merge_families = 0usize;
-                for (fi, fam) in families.iter().enumerate() {
-                    let ovl: Vec<usize> = fam
-                        .members
-                        .iter()
-                        .copied()
-                        .filter(|&m| !rep_oracle[m].is_empty())
-                        .collect();
-                    let firsts: Vec<usize> = fam
-                        .members
-                        .iter()
-                        .copied()
-                        .filter(|&m| !first_for[m].is_empty())
-                        .collect();
-                    let foreign: Vec<usize> = fam
-                        .members
-                        .iter()
-                        .copied()
-                        .filter(|&m| rep_oracle[m].is_empty())
-                        .collect();
-                    let mut loci: Vec<usize> = fam
-                        .members
-                        .iter()
-                        .flat_map(|&m| rep_oracle[m].iter().copied())
-                        .collect();
-                    loci.sort_unstable();
-                    loci.dedup();
-                    let is_of = oracle_families.contains(&fi);
-                    let fm = is_of && !foreign.is_empty();
-                    if fm {
-                        false_merge_families += 1;
-                    }
-                    let ci = rep_comp[fam.members[0]];
-                    writeln!(
-                        ft,
-                        "{fi}\t{:?}\t{}\t{}\t{:.4}\t{:.4}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
-                        fam.class,
-                        fam.members.len(),
-                        fam.stats.n_edges,
-                        fam.stats.density,
-                        fam.stats.avg_core_recip,
-                        ci.map(|c| c.to_string()).unwrap_or_default(),
-                        ci.map(|c| comps[c].len().to_string()).unwrap_or_default(),
-                        join(&fam.members),
-                        fam.members
-                            .iter()
-                            .map(|&m| reps[m].tid.as_str())
-                            .collect::<Vec<_>>()
-                            .join(","),
-                        join(&ovl),
-                        join(&firsts),
-                        join(&loci),
-                        join(&foreign),
-                        is_of as u8,
-                        fm as u8
-                    )
-                    .unwrap();
-                }
-                std::fs::write(format!("{dir}/families.tsv"), ft).unwrap();
-
-                let mut st = String::new();
-                writeln!(st, "key\tvalue").unwrap();
-                writeln!(st, "cell\t{cell}").unwrap();
-                writeln!(st, "edge_core\t{:?}", dp.edge_core).unwrap();
-                writeln!(st, "edges_source\t{edges_source}").unwrap();
-                writeln!(st, "n_reps\t{n}").unwrap();
-                writeln!(st, "n_candidate_pairs\t{}", pairs.len()).unwrap();
-                writeln!(
-                    st,
-                    "n_candidate_pairs_over_len_cap\t{}",
-                    pairs
-                        .iter()
-                        .filter(|&&(a, b)| reps[a].seq.len().max(reps[b].seq.len()) > dp.len_cap)
-                        .count()
-                )
-                .unwrap();
-                writeln!(st, "n_edges\t{}", edges.len()).unwrap();
-                writeln!(st, "n_families\t{}", families.len()).unwrap();
-                writeln!(st, "oracle_covered\t{oracle_covered}/31").unwrap();
-                writeln!(st, "oracle_families\t{}", oracle_families.len()).unwrap();
-                writeln!(
-                    st,
-                    "false_merge_families\t{false_merge_families}/{}",
-                    oracle_families.len()
-                )
-                .unwrap();
-                writeln!(st, "n_edges_value_equal_lcs_emulation\t{n_eq_lcs}").unwrap();
-                writeln!(
-                    st,
-                    "n_candidates_lcs_emulated_pass\t{}",
-                    pairs
-                        .iter()
-                        .enumerate()
-                        .filter(|(k, &(a, b))| {
-                            let mn = reps[a].seq.len().min(reps[b].seq.len()) as f64;
-                            let (lf, lr) = lcs[*k];
-                            (lf.max(lr) as f64 / mn) >= dp.t_core
-                        })
-                        .count()
-                )
-                .unwrap();
-                std::fs::write(format!("{dir}/summary.tsv"), &st).unwrap();
-                eprintln!("[stage_f:{cell}] {} reps, {} candidates, {} edges ({edges_source}), {} families; oracle {}/31 in {} families; false-merge {}/{}",
-                n, pairs.len(), edges.len(), families.len(), oracle_covered, oracle_families.len(), false_merge_families, oracle_families.len());
-            }
-
-            /// Pairs phase: production `candidate_pairs` over an arbitrary rep set (copies.tsv columns + FASTA in the
-            /// same row order, `$RUSTLE_FM_REPS_TSV` / `$RUSTLE_FM_REPS_FA`), with serial LCS for both orientations.
-            /// Writes `<root>/<$RUSTLE_FM_CELL>/{reps.fa,candidates.tsv}` so the `bridge` phase can run on it. No threads.
-            fn fm_pairs(root: &str) {
-                use crate::family_detect::family_graph::{longest_common_substring, upper_cow};
-                use crate::family_detect::{candidate_pairs, DetectParams};
-                use crate::seq_utils::reverse_complement;
-                use std::fmt::Write as _;
-                let tsv = std::env::var("RUSTLE_FM_REPS_TSV").expect("RUSTLE_FM_REPS_TSV");
-                let fa = std::env::var("RUSTLE_FM_REPS_FA").expect("RUSTLE_FM_REPS_FA");
-                let cell = std::env::var("RUSTLE_FM_CELL").expect("RUSTLE_FM_CELL");
-                let seqs: Vec<Vec<u8>> = std::fs::read_to_string(&fa)
-                    .unwrap()
-                    .lines()
-                    .filter(|l| !l.starts_with('>'))
-                    .map(|l| l.as_bytes().to_vec())
-                    .collect();
-                let mut reps: Vec<DenovoTranscript> = Vec::new();
-                for (i, line) in std::fs::read_to_string(&tsv)
-                    .unwrap()
-                    .lines()
-                    .skip(1)
-                    .enumerate()
-                {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    let exons: Vec<(u64, u64)> = f[9]
-                        .split(',')
-                        .filter_map(|e| {
-                            let (s, en) = e.split_once('-')?;
-                            Some((s.parse().ok()?, en.parse().ok()?))
-                        })
-                        .collect();
-                    reps.push(DenovoTranscript {
-                        tid: f[2].to_string(),
-                        chrom: f[3].to_string(),
-                        start: f[4].parse().unwrap(),
-                        end: f[5].parse().unwrap(),
-                        n_reads: f[8].parse().unwrap_or(1),
-                        strand: f[7].chars().next().unwrap_or('+'),
-                        introns: exons.windows(2).map(|w| (w[0].1, w[1].0)).collect(),
-                        seq: seqs[i].clone(),
-                        distinguishing_uniq: 0,
-                        core_bp: 0,
-                        stub: false,
-                        tes: None,
-                    });
-                }
-                let dp = DetectParams::default();
-                let pairs = candidate_pairs(&reps, &dp);
-                eprintln!(
-                    "[stage_f:pairs] {} reps -> {} candidate pairs",
-                    reps.len(),
-                    pairs.len()
-                );
-                let dir = format!("{root}/{cell}");
-                std::fs::create_dir_all(&dir).unwrap();
-                let mut rf = String::new();
-                for (i, r) in reps.iter().enumerate() {
-                    writeln!(rf, ">{i}|{}\n{}", r.tid, String::from_utf8_lossy(&r.seq)).unwrap();
-                }
-                std::fs::write(format!("{dir}/reps.fa"), rf).unwrap();
-                let mut ct = String::from(
-                    "i\tj\ttid_i\ttid_j\tlen_i\tlen_j\tmin_len\tmax_len\tlcs_fwd_bp\tlcs_rc_bp\n",
-                );
-                for &(a, b) in &pairs {
-                    let au = upper_cow(&reps[a].seq);
-                    let bu = upper_cow(&reps[b].seq);
-                    let (la, lb) = (reps[a].seq.len(), reps[b].seq.len());
-                    let lf = longest_common_substring(&au, &bu);
-                    let lr = longest_common_substring(&au, &reverse_complement(&bu));
-                    writeln!(
-                        ct,
-                        "{a}\t{b}\t{}\t{}\t{la}\t{lb}\t{}\t{}\t{lf}\t{lr}",
-                        reps[a].tid,
-                        reps[b].tid,
-                        la.min(lb),
-                        la.max(lb)
-                    )
-                    .unwrap();
-                }
-                std::fs::write(format!("{dir}/candidates.tsv"), ct).unwrap();
-            }
-
-            /// Decompose phase: the shipped `decompose_families(edges, SplitParams::default())` on an edge list
-            /// (`$RUSTLE_FM_EDGES`: `i<TAB>j<TAB>core` rows, header optional), writing `family_id<TAB>class<TAB>members`
-            /// to `$RUSTLE_FM_FAMILIES_OUT`. Lets two edge definitions be partitioned by the identical code.
-            fn fm_decompose() {
-                use crate::family_detect::family_split::{decompose_families, SplitParams};
-                use std::fmt::Write as _;
-                let edges_path = std::env::var("RUSTLE_FM_EDGES").expect("RUSTLE_FM_EDGES");
-                let out_path =
-                    std::env::var("RUSTLE_FM_FAMILIES_OUT").expect("RUSTLE_FM_FAMILIES_OUT");
-                let mut edges: Vec<(usize, usize, f64)> = Vec::new();
-                for line in std::fs::read_to_string(&edges_path).unwrap().lines() {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    if f.len() < 3 {
-                        continue;
-                    }
-                    let (Ok(i), Ok(j), Ok(v)) = (
-                        f[0].parse::<usize>(),
-                        f[1].parse::<usize>(),
-                        f[2].parse::<f64>(),
-                    ) else {
-                        continue;
-                    };
-                    edges.push((i.min(j), i.max(j), v));
-                }
-                edges.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
-                let families = decompose_families(&edges, &SplitParams::default());
-                let mut out = String::from("family_id\tclass\tmembers\n");
-                for (fi, fam) in families.iter().enumerate() {
-                    writeln!(
-                        out,
-                        "{fi}\t{:?}\t{}",
-                        fam.class,
-                        fam.members
-                            .iter()
-                            .map(|m| m.to_string())
-                            .collect::<Vec<_>>()
-                            .join(",")
-                    )
-                    .unwrap();
-                }
-                std::fs::write(&out_path, out).unwrap();
-                eprintln!(
-                    "[stage_f:decompose] {} edges -> {} families",
-                    edges.len(),
-                    families.len()
-                );
-            }
-
-            /// Bridge phase: exact POA-core `confirm_edge` values (EdgeCore::Poa, no budget) for a list of pairs, serial.
-            fn fm_bridge(root: &str) {
-                use crate::family_detect::family_graph::{
-                    contiguous_core_coverage_bounded_with, longest_common_substring, upper_cow,
-                    EDGE_CONFIRM_ASTAR,
-                };
-                use crate::family_detect::{confirm_edge, DetectParams, LEN_CAP, T_CORE};
-                use crate::seq_utils::reverse_complement;
-                use std::io::Write;
-                let pairs_path = std::env::var("RUSTLE_FM_PAIRS")
-                    .unwrap_or_else(|_| format!("{root}/bridging_pairs.list"));
-                let out_path = std::env::var("RUSTLE_FM_BRIDGE_OUT")
-                    .unwrap_or_else(|_| format!("{root}/bridging_production.tsv"));
-                let mut cache: HashMap<String, Vec<Vec<u8>>> = HashMap::new();
-                let mut out = std::fs::File::create(&out_path).unwrap();
-                writeln!(out, "cell\ti\tj\tlen_i\tlen_j\tmin_len\tmax_len\tproduction_path\tfwd_value\tfwd_secs\trc_value\trc_secs\tproduction_core_frac\tproduction_core_bp\tcore_over_max_len\tpasses_tcore\tconfirm_edge_agrees\tlcs_fwd_bp\tlcs_rc_bp").unwrap();
-                let dp = DetectParams {
-                    edge_core: crate::family_detect::EdgeCore::Poa,
-                    ..DetectParams::default()
-                };
-                for line in std::fs::read_to_string(&pairs_path).unwrap().lines() {
-                    if line.trim().is_empty() || line.starts_with('#') {
-                        continue;
-                    }
-                    let f: Vec<&str> = line.split('\t').collect();
-                    let (cell, i, j): (&str, usize, usize) =
-                        (f[0], f[1].parse().unwrap(), f[2].parse().unwrap());
-                    let seqs = cache.entry(cell.to_string()).or_insert_with(|| {
-                        let txt =
-                            std::fs::read_to_string(format!("{root}/{cell}/reps.fa")).unwrap();
-                        txt.lines()
-                            .filter(|l| !l.starts_with('>'))
-                            .map(|l| l.as_bytes().to_vec())
-                            .collect()
-                    });
-                    let (a, b) = (seqs[i].clone(), seqs[j].clone());
-                    let (mn, mx) = (a.len().min(b.len()), a.len().max(b.len()));
-                    let au = upper_cow(&a).into_owned();
-                    let bu = upper_cow(&b).into_owned();
-                    let path = if mx > LEN_CAP {
-                        "LCS (len_cap)"
-                    } else {
-                        "exact DP"
-                    };
-                    eprintln!(
-                        "[stage_f:bridge] START {cell} {i} {j} len {} x {} path={path}",
-                        a.len(),
-                        b.len()
-                    );
-                    let t = std::time::Instant::now();
-                    let fwd = contiguous_core_coverage_bounded_with(
-                        &au,
-                        &bu,
-                        LEN_CAP,
-                        EDGE_CONFIRM_ASTAR,
-                    );
-                    let fwd_secs = t.elapsed().as_secs_f64();
-                    let mut cr = fwd;
-                    let (mut rcv, mut rcs) = (String::from("not_run"), String::new());
-                    if fwd < T_CORE {
-                        let t2 = std::time::Instant::now();
-                        let rc = contiguous_core_coverage_bounded_with(
-                            &au,
-                            &reverse_complement(&bu),
-                            LEN_CAP,
-                            EDGE_CONFIRM_ASTAR,
-                        );
-                        rcs = format!("{:.3}", t2.elapsed().as_secs_f64());
-                        rcv = format!("{rc:.6}");
-                        if rc > cr {
-                            cr = rc;
-                        }
-                    }
-                    let ce = confirm_edge(&a, &b, &dp);
-                    let agrees = match ce {
-                        Some(v) => (v - cr).abs() < 1e-12 && cr >= T_CORE,
-                        None => cr < T_CORE,
-                    };
-                    let core_bp = (cr * mn as f64).round() as usize;
-                    let lf = longest_common_substring(&au, &bu);
-                    let lr = longest_common_substring(&au, &reverse_complement(&bu));
-                    writeln!(out, "{cell}\t{i}\t{j}\t{}\t{}\t{mn}\t{mx}\t{path}\t{fwd:.6}\t{fwd_secs:.3}\t{rcv}\t{rcs}\t{cr:.6}\t{core_bp}\t{:.6}\t{}\t{}\t{lf}\t{lr}",
-                    a.len(), b.len(), core_bp as f64 / mx as f64, (cr >= T_CORE) as u8, agrees as u8).unwrap();
-                    out.flush().unwrap();
-                    eprintln!(
-                    "[stage_f:bridge] DONE  {cell} {i} {j} cr={cr:.4} in {:.1}s agrees={agrees}",
-                    t.elapsed().as_secs_f64()
-                );
-                }
-            }
-
-            /// DIAGNOSTIC (docs/families_ledger.md §6j7): §6j6's stage_c hung on the SAME bounded (391->42) rep set this
-            /// re-loads. Instead of running `detect_edges`'s rayon-parallel batch (which hides WHICH pair is slow
-            /// behind aggregate CPU%), this calls `candidate_pairs` once then `confirm_edge` SEQUENTIALLY, one pair
-            /// at a time, printing a start-line BEFORE and a finish-line AFTER each call so a hang is visible as an
-            /// unmatched start-line in the log even if the whole process is later killed by an external `timeout`.
-            /// `#[ignore]`d: needs real gorilla data; run under a shell `timeout`, never bare.
-            #[test]
-            #[ignore]
-            fn stage_d_profile_confirm_edge_per_pair_sequentially() {
-                use crate::family_detect::{candidate_pairs, confirm_edge, DetectParams};
-                use std::io::Write;
-                use std::time::Instant;
-
-                let copies_tsv = "/mnt/linuxdisk/home/juanfraitu/families_bundle6/ggo_off.copies.tsv";
-                let copies_fa = "/mnt/linuxdisk/home/juanfraitu/families_bundle6/ggo_off.copies.fa";
-                let sd_windows_bed =
-                    "/mnt/linuxdisk/home/juanfraitu/families_fromgenome_sd/npip_seeded_windows2.bed";
-                for p in [copies_tsv, copies_fa, sd_windows_bed] {
-                    if std::fs::metadata(p).is_err() {
-                        eprintln!("required real-data file {p} absent; skip");
-                        return;
-                    }
-                }
-
-                // --- identical loading + bounding to §6j6's stage_c, so this reproduces the EXACT same hang ---
-                let tsv_text = std::fs::read_to_string(copies_tsv).unwrap();
-                let fa_text = std::fs::read_to_string(copies_fa).unwrap();
-                let seqs: Vec<Vec<u8>> = fa_text
-                    .lines()
-                    .filter(|l| !l.starts_with('>'))
-                    .map(|l| l.as_bytes().to_vec())
-                    .collect();
-                let mut baseline: Vec<DenovoTranscript> = Vec::new();
-                for (i, line) in tsv_text.lines().skip(1).enumerate() {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    if f.len() < 11 {
-                        continue;
-                    }
-                    let chrom = f[3].to_string();
-                    let start: u64 = f[4].parse().unwrap();
-                    let end: u64 = f[5].parse().unwrap();
-                    let strand = f[7].chars().next().unwrap_or('+');
-                    let n_reads: u32 = f[8].parse().unwrap_or(1);
-                    let exons: Vec<(u64, u64)> = f[9]
-                        .split(',')
-                        .filter_map(|e| {
-                            let (s, en) = e.split_once('-')?;
-                            Some((s.parse().ok()?, en.parse().ok()?))
-                        })
-                        .collect();
-                    let introns: Vec<(u64, u64)> =
-                        exons.windows(2).map(|w| (w[0].1, w[1].0)).collect();
-                    baseline.push(DenovoTranscript {
-                        tid: f[2].to_string(),
-                        chrom,
-                        start,
-                        end,
-                        n_reads,
-                        strand,
-                        introns,
-                        seq: seqs.get(i).cloned().unwrap_or_default(),
-                        distinguishing_uniq: 0,
-                        core_bp: 0,
-                        stub: false,
-                        tes: None,
-                    });
-                }
-                let mut sd_windows: Vec<(String, u64, u64)> = Vec::new();
-                for line in std::fs::read_to_string(sd_windows_bed).unwrap().lines() {
-                    let f: Vec<&str> = line.split('\t').collect();
-                    if f.len() >= 3 {
-                        sd_windows.push((
-                            f[0].to_string(),
-                            f[1].parse().unwrap(),
-                            f[2].parse().unwrap(),
-                        ));
-                    }
-                }
-                baseline.retain(|r| {
-                    sd_windows
-                        .iter()
-                        .any(|(c, s, e)| &r.chrom == c && r.end > *s && r.start < *e)
-                });
-                eprintln!(
-                    "[stage_d] {} bounded reps (should match §6j6's 42)",
-                    baseline.len()
-                );
-                for (i, r) in baseline.iter().enumerate() {
-                    eprintln!(
-                        "[stage_d]   rep[{i}] {}:{}-{} len={} n_reads={}",
-                        r.chrom,
-                        r.start,
-                        r.end,
-                        r.seq.len(),
-                        r.n_reads
-                    );
-                }
-                std::io::stderr().flush().ok();
-
-                let dp = DetectParams {
-                    edge_core: crate::family_detect::EdgeCore::Poa,
-                    ..DetectParams::default()
-                };
-                let t0 = Instant::now();
-                let pairs = candidate_pairs(&baseline, &dp);
-                eprintln!(
-                    "[stage_d] candidate_pairs: {} pairs in {:?}",
-                    pairs.len(),
-                    t0.elapsed()
-                );
-                std::io::stderr().flush().ok();
-
-                let mut n_confirmed = 0usize;
-                for (k, &(a, b)) in pairs.iter().enumerate() {
-                    let la = baseline[a].seq.len();
-                    let lb = baseline[b].seq.len();
-                    eprintln!(
-                    "[stage_d] START pair {k}/{} : rep[{a}] len={la} x rep[{b}] len={lb} (max={})",
-                    pairs.len(),
-                    la.max(lb)
-                );
-                    std::io::stderr().flush().ok();
-                    let t1 = Instant::now();
-                    let cr = confirm_edge(&baseline[a].seq, &baseline[b].seq, &dp);
-                    let dt = t1.elapsed();
-                    if cr.is_some() {
-                        n_confirmed += 1;
-                    }
-                    eprintln!(
-                        "[stage_d] DONE  pair {k}/{} in {:?} -> {:?}",
-                        pairs.len(),
-                        dt,
-                        cr
-                    );
-                    std::io::stderr().flush().ok();
-                }
-                eprintln!(
-                    "[stage_d] ALL {} pairs done, {} confirmed, total {:?}",
-                    pairs.len(),
-                    n_confirmed,
-                    t0.elapsed()
                 );
             }
 
@@ -1881,7 +440,6 @@ pub mod arms {
             #[cfg(test)]
             mod tests {
                 use super::*;
-                use crate::types::{DetHashMap, DetHashSet};
 
                 #[test]
                 fn dedup_overlap_and_row_format() {
@@ -2172,7 +730,6 @@ pub mod arms {
             #[cfg(test)]
             mod tests {
                 use super::*;
-                use crate::types::{DetHashMap, DetHashSet};
 
                 fn fams() -> Vec<Vec<(String, u64, u64)>> {
                     vec![
@@ -5970,30 +4527,6 @@ pub mod arms {
                 }
             }
 
-            impl HiddenCopyParams {
-                pub fn from_env() -> Self {
-                    let mut p = HiddenCopyParams::default();
-                    let getf = |k: &str| crate::env_opt::<f64>(k);
-                    let getu = |k: &str| crate::env_opt::<usize>(k);
-                    if let Some(v) = getf("RUSTLE_VG_HIDDEN_ALT_LO") {
-                        p.balanced_lo = v;
-                    }
-                    if let Some(v) = getf("RUSTLE_VG_HIDDEN_ALT_HI") {
-                        p.balanced_hi = v;
-                    }
-                    if let Some(v) = getu("RUSTLE_VG_HIDDEN_MIN_DEPTH") {
-                        p.min_depth = v;
-                    }
-                    if let Some(v) = getu("RUSTLE_VG_HIDDEN_MIN_POSITIONS") {
-                        p.min_alt_positions = v;
-                    }
-                    if let Some(v) = getu("RUSTLE_VG_HIDDEN_MIN_READS") {
-                        p.min_alt_reads = v;
-                    }
-                    p
-                }
-            }
-
             /// Evidence for a copy not in the reference. DETECT + FLAG only — no placement, no sequence.
             #[derive(Debug, Clone, PartialEq)]
             pub struct HiddenCopyEvidence {
@@ -8002,34 +6535,6 @@ pub mod arms {
             })
         }
 
-        /// Public wrapper: fetch the host's spliced sequence from the genome (using the COPY's intron chain), then
-        /// overlay the discovered alleles. Returns None if the host sequence can't be built or any allele can't be placed.
-        pub fn collapsed_copy_to_transcript(
-            iso: &CopyIsoform,
-            psv_pos: &[u64],
-            host: &crate::family_detect::DenovoTranscript,
-            genome: &crate::genome::GenomeIndex,
-        ) -> Option<crate::family_detect::DenovoTranscript> {
-            use crate::denovo_assemble::build_spliced_seq;
-            let (seq, strand) = build_spliced_seq(
-                genome,
-                &host.chrom,
-                host.start,
-                host.end,
-                &iso.intron_chain,
-                Some(host.strand),
-            )?;
-            // `seq` follows the COPY's intron chain, so `host_spliced.introns` MUST be that same chain for
-            // `exon_map`/`gen2off` to agree with the seq bytes (the host's own chain may differ — private junction).
-            let host_spliced = crate::family_detect::DenovoTranscript {
-                seq,
-                strand,
-                introns: iso.intron_chain.clone(),
-                ..host.clone()
-            };
-            collapsed_copy_to_transcript_from_host_seq(iso, psv_pos, &host_spliced)
-        }
-
         /// Per-column majority allele over a merged chain-group; None where no read observes the column
         /// or no strict majority exists. Deterministic (BTreeMap tally, lowest base wins ties).
         fn consensus_haplotype(group: &[&ReadObs], n_psv_columns: usize) -> Vec<Option<u8>> {
@@ -8159,114 +6664,6 @@ pub mod arms {
                 let iso = CopyIsoform {
                     intron_chain: vec![],
                     allele_vector: vec![Some(b'C')],
-                    read_count: 5,
-                    identifiable: true,
-                };
-                assert!(
-                    collapsed_copy_to_transcript_from_host_seq(&iso, &psv_pos, &host).is_none()
-                );
-            }
-
-            /// REGRESSION: the public wrapper must compute `exon_map` from the COPY's intron chain (the chain that
-            /// built the spliced seq), NOT the host's. When the collapsed copy carries a PRIVATE junction differing
-            /// from the host's, a PSV exonic under the copy chain falls inside the host's intron — placing it via the
-            /// host chain would wrongly return None (or misplace the base). Host intron [105,115); copy intron
-            /// [108,112); PSV at genome 106 is exonic (offset 6) under the copy chain but inside the host intron.
-            #[test]
-            fn collapsed_copy_to_transcript_uses_copy_intron_chain_for_exon_map() {
-                use crate::genome::GenomeIndex;
-                // Genome c1: all 'A' except the COPY intron [108,112) carrying a canonical GT..AG '+'-junction.
-                let mut s = vec![b'A'; 130];
-                s[108] = b'G';
-                s[109] = b'T'; // donor GT
-                s[110] = b'A';
-                s[111] = b'G'; // acceptor AG
-                let genome = GenomeIndex::from_seqs(&[("c1", &s)]);
-                // Host's own chain differs from the collapsed copy's (private-junction case).
-                let host = DenovoTranscript {
-                    tid: "H".into(),
-                    chrom: "c1".into(),
-                    start: 100,
-                    end: 120,
-                    n_reads: 9,
-                    strand: '+',
-                    introns: vec![(105, 115)],
-                    seq: vec![],
-                    ..Default::default()
-                };
-                // Copy chain: exon1 [100,108), exon2 [112,120). PSV genome 106 -> copy offset 6.
-                let iso = CopyIsoform {
-                    intron_chain: vec![(108, 112)],
-                    allele_vector: vec![Some(b'C')],
-                    read_count: 5,
-                    identifiable: true,
-                };
-                let psv_pos = vec![106u64];
-                let t = collapsed_copy_to_transcript(&iso, &psv_pos, &host, &genome)
-                    .expect("copy-chain exon_map places the exonic PSV");
-                assert_eq!(
-                    t.seq.len(),
-                    exon_map(&t).len(),
-                    "seq/exon_map length invariant"
-                );
-                let mut expect = vec![b'A'; 16]; // 8 + 8 exon bases
-                expect[6] = b'C'; // overlaid allele at the COPY-chain offset
-                assert_eq!(
-                    t.seq, expect,
-                    "C placed at the copy-chain offset 6, rest = reference"
-                );
-                assert_eq!(
-                    t.introns,
-                    vec![(108, 112)],
-                    "emitted transcript carries the copy intron chain"
-                );
-                assert_eq!(t.strand, '+');
-            }
-
-            /// The length-mismatch invariant branch: `allele_vector` and `psv_pos` of unequal length -> None.
-            #[test]
-            fn collapsed_copy_to_transcript_none_on_length_mismatch() {
-                let host = DenovoTranscript {
-                    tid: "H".into(),
-                    chrom: "c1".into(),
-                    start: 100,
-                    end: 105,
-                    n_reads: 9,
-                    strand: '+',
-                    introns: vec![],
-                    seq: b"AAAAA".to_vec(),
-                    ..Default::default()
-                };
-                let iso = CopyIsoform {
-                    intron_chain: vec![],
-                    allele_vector: vec![Some(b'C'), Some(b'G')],
-                    read_count: 5,
-                    identifiable: true,
-                };
-                let psv_pos = vec![102u64]; // 1 position vs 2 alleles
-                assert!(
-                    collapsed_copy_to_transcript_from_host_seq(&iso, &psv_pos, &host).is_none()
-                );
-            }
-
-            /// The all-None branch: every allele is unobserved -> nothing placed -> not a usable copy -> None.
-            #[test]
-            fn collapsed_copy_to_transcript_none_when_all_alleles_none() {
-                let host = DenovoTranscript {
-                    tid: "H".into(),
-                    chrom: "c1".into(),
-                    start: 100,
-                    end: 105,
-                    n_reads: 9,
-                    strand: '+',
-                    introns: vec![],
-                    seq: b"AAAAA".to_vec(),
-                    ..Default::default()
-                };
-                let psv_pos = vec![102u64, 103u64];
-                let iso = CopyIsoform {
-                    intron_chain: vec![],
-                    allele_vector: vec![None, None],
                     read_count: 5,
                     identifiable: true,
                 };
@@ -12876,79 +11273,6 @@ pub mod arms {
             Ok(fams)
         }
 
-        /// Walk a minimap2 `cs:Z:` short string and return, per requested QUERY offset, the aligned TARGET
-        /// (assembly) base. cs ops: `:N` = N matches (target base == query base); `*xy` = substitution, x = target
-        /// base, y = query base (advance query 1); `+seq` = insertion, query-only (target base None); `-seq` =
-        /// deletion, target-only (no query advance); `~` splice = target-only. Bases are returned upper-cased.
-        pub fn cs_bases_at(cs: &str, query: &[u8], positions: &[usize]) -> Vec<Option<u8>> {
-            let want: std::collections::HashSet<usize> = positions.iter().copied().collect();
-            let mut base_at: std::collections::HashMap<usize, Option<u8>> =
-                std::collections::HashMap::new();
-            let bytes = cs.as_bytes();
-            let (mut k, mut qoff) = (0usize, 0usize);
-            while k < bytes.len() {
-                match bytes[k] {
-                    b':' => {
-                        let mut j = k + 1;
-                        let mut n = 0usize;
-                        while j < bytes.len() && bytes[j].is_ascii_digit() {
-                            n = n * 10 + (bytes[j] - b'0') as usize;
-                            j += 1;
-                        }
-                        for _ in 0..n {
-                            if want.contains(&qoff) {
-                                base_at
-                                    .insert(qoff, query.get(qoff).map(|b| b.to_ascii_uppercase()));
-                            }
-                            qoff += 1;
-                        }
-                        k = j;
-                    }
-                    b'*' => {
-                        // *<target><query>
-                        let tgt = bytes.get(k + 1).map(|b| b.to_ascii_uppercase());
-                        if want.contains(&qoff) {
-                            base_at.insert(qoff, tgt);
-                        }
-                        qoff += 1;
-                        k += 3;
-                    }
-                    b'+' => {
-                        let mut j = k + 1;
-                        while j < bytes.len() && bytes[j].is_ascii_alphabetic() {
-                            if want.contains(&qoff) {
-                                base_at.insert(qoff, None);
-                            }
-                            qoff += 1;
-                            j += 1;
-                        }
-                        k = j;
-                    }
-                    b'-' | b'~' => {
-                        // target-only: skip the following letters/coords, no query advance
-                        let mut j = k + 1;
-                        while j < bytes.len()
-                            && bytes[j] != b':'
-                            && bytes[j] != b'*'
-                            && bytes[j] != b'+'
-                            && bytes[j] != b'-'
-                            && bytes[j] != b'~'
-                        {
-                            j += 1;
-                        }
-                        k = j;
-                    }
-                    _ => {
-                        k += 1;
-                    }
-                }
-            }
-            positions
-                .iter()
-                .map(|p| base_at.get(p).copied().flatten())
-                .collect()
-        }
-
         #[derive(Clone, Debug, PartialEq)]
         pub enum Method {
             Sun,
@@ -13293,18 +11617,6 @@ pub mod arms {
                 }];
                 let suns = sun_positions(&copies, 8);
                 assert_eq!(suns[0].tier, Tier::NA);
-            }
-
-            #[test]
-            fn cs_bases_reads_match_and_substitution_and_insertion() {
-                // query ACGTACGT (len 8). cs: 3 matches, sub (target g / query t) at q=3, 2 matches,
-                // insertion of "AA" at q=6..8, tail is target-only del (does not advance query).
-                // cs grammar: :N match run; *<tgt><qry> substitution; +<seq> insertion (query-only); -<seq> deletion (target-only).
-                let cs = ":3*gt:2+aa-cc";
-                let q = b"ACGTACGT";
-                // q0 match -> assembly base 'A'(=query); q3 substitution -> assembly base 'G'(target, upper); q5 match 'C'; q6 insertion -> None.
-                let got = cs_bases_at(cs, q, &[0, 3, 5, 6]);
-                assert_eq!(got, vec![Some(b'A'), Some(b'G'), Some(b'C'), None]);
             }
 
             #[test]
@@ -14871,18 +13183,8 @@ pub mod bridge_regroup {
         }
     }
 
-    /// The value of attribute `key` (the first `key "` in `attrs`, up to the next `"`), as the scripts' `attr`.
-    fn attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
-        let mut from = 0;
-        while let Some(i) = attrs[from..].find(key) {
-            let k = from + i;
-            if let Some(v) = attrs[k + key.len()..].strip_prefix(" \"") {
-                return v.find('"').map(|j| &v[..j]);
-            }
-            from = k + 1;
-        }
-        None
-    }
+    // the value of attribute `key` (the first `key "` in the column, up to the next `"`), as the scripts' `attr`
+    use crate::fam_from_gtf::family_container::gtf_attr as attr;
 
     /// The scripts' (and `rg3.py`'s) `parse`: every `transcript` line (index = its order among them) and its `exon`
     /// lines. Errors, prefixed by `flag` (the caller's flag name): a duplicate `transcript` line, an `exon` line before
@@ -14977,13 +13279,7 @@ pub mod bridge_regroup {
         Ok(txs)
     }
 
-    fn find(p: &mut [usize], mut x: usize) -> usize {
-        while p[x] != x {
-            p[x] = p[p[x]];
-            x = p[x];
-        }
-        x
-    }
+    use crate::uf_find as find;
 
     /// The scripts' `components`: the same-strand exon-overlap components of `ts` (indices into `txs`), by a per-strand
     /// start-sorted sweep; components in the order of their first member, members in `ts` order. The contig is NOT part
@@ -19112,7 +17408,6 @@ pub mod copy_assign {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::types::{DetHashMap, DetHashSet};
 
         fn cp(copy_id: usize, alleles: &[Option<u8>], junctions: &[i64]) -> CopyProfile {
             CopyProfile {
@@ -20484,7 +18779,7 @@ pub mod copy_assign {
                 read_copy_evidence, AssignParams, BubbleGraph, CopyProfile, ReadFeatures,
             };
             use super::{em_assign, EmLabel};
-            use crate::types::{DetHashMap, DetHashSet};
+            use crate::types::DetHashMap;
 
             /// Seeded 64-bit LCG (Knuth MMIX constants) -- deterministic stand-in for `rand`. Returns the
             /// top 31 bits of the updated state (avoids the low-bit periodicity LCGs are known for).
@@ -20749,7 +19044,6 @@ pub mod copy_assign {
         #[cfg(test)]
         mod tests {
             use super::{e_step, loglik, m_step};
-            use crate::types::{DetHashMap, DetHashSet};
 
             #[test]
             fn e_step_rows_are_normalized_posteriors() {
@@ -25639,7 +23933,6 @@ pub mod copy_assign {
 
         #[cfg(test)]
         mod tests {
-            use crate::types::{DetHashMap, DetHashSet};
             #[test]
             fn maximin_best_prefers_the_condorcet_winner_over_the_column_count() {
                 // three candidates; 0 beats 1 and 2 pairwise (min +6.9) but carries fewer columns; 2 carries many
@@ -26751,43 +25044,6 @@ pub mod copy_assign {
                 assert_eq!(diff, 0, "clipped divergent ends produce NO spurious PSV");
             }
 
-            /// minimap2 PSV-discovery must find the SAME columns as poasta. Needs the minimap2 binary + long
-            /// enough seqs to seed (asm20), so it is ignored by default; run with `--ignored` where minimap2 is on
-            /// PATH (or RUSTLE_MINIMAP2 set). Validates the gapped-MSA reconstruction from the minimap2 CIGAR.
-            #[test]
-            #[ignore = "needs the minimap2 binary"]
-            fn minimap2_psv_discovery_matches_poasta() {
-                // ~3 kb near-identical copies with 4 planted substitutions (asm20 seeds on this length).
-                let sa = rand_seq(3000, 0x9E1);
-                let mut sb = sa.clone();
-                let flips = [300usize, 1100, 1900, 2600];
-                for &p in &flips {
-                    sb[p] = match sa[p] {
-                        b'A' => b'C',
-                        b'C' => b'A',
-                        b'G' => b'T',
-                        _ => b'G',
-                    };
-                }
-                let ca = copy_tx("A", 0, 3000, '+', &[], sa);
-                let cb = copy_tx("B", 10000, 13000, '+', &[], sb);
-                let copies = [&ca, &cb];
-                let maps = [exon_map(&ca), exon_map(&cb)];
-                let poasta = discover_psvs(&copies, &maps);
-                std::env::set_var("RUSTLE_PSV_MINIMAP2", "1");
-                let mm2 = discover_psvs(&copies, &maps);
-                std::env::remove_var("RUSTLE_PSV_MINIMAP2");
-                let off = |cols: &[PsvColumn]| -> Vec<u64> {
-                    cols.iter().filter_map(|c| c[0].map(|(g, _)| g)).collect()
-                };
-                assert_eq!(
-                    off(&poasta),
-                    off(&mm2),
-                    "minimap2 finds the SAME PSV ref-genome positions as poasta"
-                );
-                assert_eq!(mm2.len(), flips.len(), "all 4 planted substitutions found");
-            }
-
             // ---- assign_family (end to end) ----
 
             #[test]
@@ -27024,122 +25280,6 @@ pub mod copy_assign {
                     "unidentifiable (no decisive reads) -> CI = 0.5 full-simplex, got {:?}",
                     detail.copy_abundance_ci
                 );
-            }
-
-            /// Ground-truth validation on the sim5x 5-copy synthetic dataset (the python `copy_assign.py sim5x`
-            /// oracle): each read name encodes its TRUE copy, so we can report assignment accuracy. K = PSVs per
-            /// copy (the identifiability ladder): K=0 has no PSVs → all tied; K>=2 → ~100% accurate. Ignored by
-            /// default; run in release with RUSTLE_SIM5X_DIR set.
-            // PINNED in CI (P3): runs in the normal suite. Early-returns (passes) when RUSTLE_SIM5X_DIR is unset, so
-            // it is a no-op without the data; when the sim5x dir IS present it ASSERTS the identifiability ladder
-            // invariants (K=0 -> 100% tied; K>=2 -> acc|assigned >= 0.99). This is the non-circular accuracy point.
-            #[test]
-            fn smoke_sim5x_ground_truth() {
-                use crate::denovo_assemble::aligned_reads_from_bam;
-                use crate::genome::GenomeIndex;
-                let dir = match std::env::var("RUSTLE_SIM5X_DIR") {
-                    Ok(d) => d,
-                    Err(_) => return,
-                };
-                fn true_copy(name: &str) -> Option<usize> {
-                    name.split("_c").nth(1)?.split('_').next()?.parse().ok()
-                }
-                eprintln!(
-                    "{:>2} {:>7} {:>8} {:>11} {:>13} {:>11} {:>6}",
-                    "K", "reads", "PSVcols", "resolvable%", "acc|assigned", "acc|argmax", "tied%"
-                );
-                for k in [0u32, 1, 2, 4] {
-                    let ref_fa = format!("{dir}/sim5x_K{k}.ref.fa");
-                    let bam = format!("{dir}/sim5x_K{k}.bam");
-                    if !std::path::Path::new(&bam).exists() {
-                        continue;
-                    }
-                    let genome = GenomeIndex::from_fasta(&ref_fa).expect("ref");
-                    let contig = format!("SIM5X_K{k}");
-                    let clen = genome.chrom_len(&contig);
-                    let len_g = (clen - 4 * 2000) / 5;
-                    let unit = len_g + 2000;
-                    let copies_owned: Vec<DenovoTranscript> = (0..5)
-                        .map(|c| {
-                            let start = c as u64 * unit;
-                            let end = start + len_g;
-                            let seq = genome.fetch_sequence(&contig, start, end).unwrap();
-                            DenovoTranscript {
-                                tid: format!("copy{c}"),
-                                chrom: contig.clone(),
-                                start,
-                                end,
-                                n_reads: 0,
-                                strand: '+',
-                                introns: vec![],
-                                seq,
-                                ..Default::default()
-                            }
-                        })
-                        .collect();
-                    let copies: Vec<&DenovoTranscript> = copies_owned.iter().collect();
-                    let fp = build_family_profiles(&copies, None);
-                    let reads = aligned_reads_from_bam(&bam, 4).expect("bam");
-                    let names: Vec<String> = reads.iter().map(|br| br.name.clone()).collect();
-                    let ars: Vec<AlignedRead> = reads.into_iter().map(|br| br.read).collect();
-                    let assigns = assign_family(&copies, &ars, &AssignParams::default(), None);
-                    let (mut n, mut resolvable, mut assigned, mut tied) =
-                        (0usize, 0usize, 0usize, 0usize);
-                    let (mut corr_assigned, mut corr_argmax) = (0usize, 0usize);
-                    for (ri, a) in &assigns {
-                        let true_c = match true_copy(&names[*ri]) {
-                            Some(t) => t,
-                            None => continue,
-                        };
-                        n += 1;
-                        match a.status {
-                            AssignStatus::Tied => tied += 1,
-                            _ => {
-                                resolvable += 1;
-                                corr_argmax += (a.best_copy == true_c) as usize;
-                                if a.status == AssignStatus::Assigned {
-                                    assigned += 1;
-                                    corr_assigned += (a.best_copy == true_c) as usize;
-                                }
-                            }
-                        }
-                    }
-                    let pct = |x: usize| {
-                        if n > 0 {
-                            100.0 * x as f64 / n as f64
-                        } else {
-                            0.0
-                        }
-                    };
-                    let acc =
-                        |c: usize, d: usize| if d > 0 { c as f64 / d as f64 } else { f64::NAN };
-                    eprintln!(
-                        "{k:>2} {n:>7} {:>8} {:>10.1}% {:>13.3} {:>11.3} {:>5.1}%",
-                        fp.n_cols,
-                        pct(resolvable),
-                        acc(corr_assigned, assigned),
-                        acc(corr_argmax, resolvable),
-                        pct(tied),
-                    );
-                    // PINNED INVARIANTS (the identifiability ladder; assert when sim5x data is present):
-                    //   K=0  -> exonically identical, no PSVs => 100% Tied, 0 assigned.
-                    //   K>=2 -> reads span >=2 distinguishing PSVs => near-perfect accuracy on the ASSIGNED reads.
-                    if n > 0 {
-                        if k == 0 {
-                            assert_eq!(resolvable, 0, "sim5x K=0 must be 100% tied (no PSVs); got {resolvable} resolvable / {n}");
-                            assert_eq!(
-                                assigned, 0,
-                                "sim5x K=0 must assign 0 reads; got {assigned}"
-                            );
-                        } else if k >= 2 && assigned > 0 {
-                            let acc_assigned = corr_assigned as f64 / assigned as f64;
-                            assert!(
-                        acc_assigned >= 0.99,
-                        "sim5x K={k}: acc|assigned {acc_assigned:.4} < 0.99 ({corr_assigned}/{assigned} correct)"
-                    );
-                        }
-                    }
-                }
             }
 
             #[test]
@@ -29447,13 +27587,7 @@ pub mod denovo_pipeline {
         let mut id: DetHashMap<(&str, u64, u64), usize> = DetHashMap::default();
         let mut parent: Vec<usize> = Vec::new();
         let mut support: Vec<u64> = Vec::new();
-        fn find(parent: &mut [usize], mut x: usize) -> usize {
-            while parent[x] != x {
-                parent[x] = parent[parent[x]];
-                x = parent[x];
-            }
-            x
-        }
+        use crate::uf_find as find;
         let mut bridges = Vec::new();
         for i in order {
             let t = &transcripts[i];
@@ -29533,46 +27667,6 @@ pub mod denovo_pipeline {
         drop.len(),
         transcripts.len()
     );
-    }
-
-    /// Is this READ mis-chained — does its alignment leave the locus through a giant gap?
-    ///
-    /// True iff any of the read's OWN introns exceeds `giant_bp`. **There is deliberately no support clause**,
-    /// and that is the entire difference from [`is_giant_intron_mischain`]:
-    ///
-    /// * [`is_giant_intron_mischain`] asks *is this TRANSCRIPT MODEL spurious?* A giant intron carried by many
-    ///   reads may be a real deep large gene, so it is kept — the documented scope limit.
-    /// * This asks *do THIS READ's bases belong at THIS locus?* A read chained across a giant gap lays its
-    ///   far-end bases into a pileup that is hundreds of kb away, and it does that whether one read or a
-    ///   hundred make the same chaining mistake. **A popular mis-chain is evidence of systematic mis-chaining,
-    ///   not of truth.** So for any per-read statistic scoped to a locus — identity, divergence, clipping, a
-    ///   PSV column — the support clause is not merely unhelpful, it is the wrong question.
-    ///
-    /// Measured on the matched-individual substrate (`missing_mischain/fix/red/`, denominators printed there):
-    /// at the locus `GWFAM244:2` **150 of 150** primary reads carry an intron > `MISCHAIN_GIANT_INTRON_BP`,
-    /// the dominant mis-chain is **827,011 bp** and is carried by **97** primary reads — **32×**
-    /// [`MISCHAIN_MIN_JUNCTION_READS`] — so [`is_giant_intron_mischain`] returns `false` for every dominant
-    /// mis-chain at that locus while this predicate returns `true` for every one of its reads.
-    pub fn is_mischained_read(r: &PrimaryRead, giant_bp: u64) -> bool {
-        r.introns
-            .iter()
-            .any(|&(d, a)| a.saturating_sub(d) > giant_bp)
-    }
-
-    /// Drop mis-chained reads ([`is_mischained_read`]) before any locus-scoped per-read statistic. Returns the
-    /// number dropped so the caller can print the denominator. Threshold from the single source of truth
-    /// [`MISCHAIN_GIANT_INTRON_BP`], env-overridable exactly like the transcript-level filter, so a sweep moves
-    /// both rules together and neither can silently disagree about what "giant" means.
-    ///
-    /// This is NOT [`split_mischained_reads`]: that one SALVAGES (cuts a read into its local pieces and keeps
-    /// both) and is the right tool when the reads are being assembled. This one REMOVES, which is the right
-    /// tool when the reads are being measured — a salvaged half-read is still a read whose mate half sits at
-    /// another copy, and a locus statistic must not average over the two.
-    pub fn retain_local_reads(reads: &mut Vec<PrimaryRead>) -> usize {
-        let giant = env_num("RUSTLE_MISCHAIN_GIANT_BP", MISCHAIN_GIANT_INTRON_BP);
-        let before = reads.len();
-        reads.retain(|r| !is_mischained_read(r, giant));
-        before - reads.len()
     }
 
     /// Mis-chain salvage (opt-in). `Some(split reads)` when `cfg.mischain_salvage`, else `None` (caller keeps the
@@ -32823,14 +30917,6 @@ pub mod denovo_pipeline {
         groups.into_values().collect()
     }
 
-    pub(crate) fn homology_blocks(
-        reps: &[DenovoTranscript],
-        refine: &RefineParams,
-        gamma: f64,
-    ) -> Result<Vec<Vec<usize>>> {
-        Ok(homology_blocks_pooled_with_edges_weighted(reps, None, refine, gamma)?.0)
-    }
-
     /// TIER-2 ADMISSION (`RUSTLE_TIER2_ADMIT=1`, unset = OFF = byte-identical).
     ///
     /// WHAT IT DOES. After reps are built, find read clusters that NO rep covers, build each one's
@@ -33196,6 +31282,11 @@ pub mod denovo_pipeline {
     /// computed here (see the note below); they reach the caller so a REPORTED certificate can carry them. This does NOT re-weight the partition — see the `RUSTLE_ER_WEIGHTED_PARTITION`
     /// note below and ledger §5q/§6r: `induced_density` discards weights, γ is inert on 79% of families, and
     /// identity weights < 1 lower every density, so weighting the TEST would split MORE.
+    #[cfg(test)]
+    pub(crate) fn homology_blocks(reps: &[DenovoTranscript], refine: &RefineParams, gamma: f64) -> Result<Vec<Vec<usize>>> {
+        Ok(homology_blocks_pooled_with_edges_weighted(reps, None, refine, gamma)?.0)
+    }
+
     pub(crate) fn homology_blocks_pooled_with_edges_weighted(
         reps: &[DenovoTranscript],
         pooled: Option<&[Vec<Vec<u8>>]>,
@@ -33351,53 +31442,6 @@ pub mod denovo_pipeline {
         );
         let _ = &edges2;
         Ok((blocks, edges_w))
-    }
-
-    /// The grouping of [`families_from_reps_certified`] on an edge list the caller already has, instead of aligning `reps`.
-    ///
-    /// `edges` are `(i, j, identity, coverage)` over `reps` indices. An edge is kept iff `i != j`, identity >=
-    /// `min_identity` and coverage >= `min_coverage`; kept edges carry weight 1.0 into `gamma_quasi_clique_partition`,
-    /// and each block goes through `distinct_locus_reps_grouped(min_reads)` and the >= `min_copies` rule — the path
-    /// `families_from_reps_certified` takes with its defaults (no coverage split, unweighted partition). Lets a DNA
-    /// front end use segmental-duplication alignments it already has as `E_r` (prereg Addendum J2).
-    pub fn families_from_edges(
-        reps: Vec<DenovoTranscript>,
-        edges: &[(usize, usize, f64, f64)],
-        min_identity: f64,
-        min_coverage: f64,
-        gamma: f64,
-        min_copies: usize,
-        min_reads: usize,
-    ) -> Vec<Vec<DenovoTranscript>> {
-        let kept: BTreeSet<(usize, usize)> = edges
-            .iter()
-            .filter(|&&(i, j, id, cov)| {
-                i != j
-                    && i < reps.len()
-                    && j < reps.len()
-                    && id >= min_identity
-                    && cov >= min_coverage
-            })
-            .map(|&(i, j, _, _)| (i.min(j), i.max(j)))
-            .collect();
-        let weighted: Vec<(usize, usize, f64)> = kept.iter().map(|&(i, j)| (i, j, 1.0)).collect();
-        let blocks = crate::family_detect::family_split::gamma_quasi_clique_partition(
-            reps.len(),
-            &weighted,
-            gamma,
-        );
-        let mut out = Vec::new();
-        for block in blocks {
-            let copies: Vec<DenovoTranscript> = block.iter().map(|&i| reps[i].clone()).collect();
-            let loci: Vec<DenovoTranscript> = distinct_locus_reps_grouped(copies, min_reads)
-                .into_iter()
-                .map(|(t, _)| t)
-                .collect();
-            if block.len() >= min_copies && loci.len() >= min_copies {
-                out.push(loci);
-            }
-        }
-        out
     }
 
     /// THE STRUCTURAL CERTIFICATE of ONE emitted family, computed on the graph whose nodes are the family's
@@ -33564,14 +31608,9 @@ pub mod denovo_pipeline {
         Ok(out)
     }
 
-    pub(crate) fn certificate_for(
-        groups: &[Vec<usize>],
-        er_edges: &[(usize, usize)],
-    ) -> FamilyCertificate {
-        let w: Vec<(usize, usize, f64, f64)> = er_edges
-            .iter()
-            .map(|&(a, b)| (a, b, f64::NAN, f64::NAN))
-            .collect();
+    #[cfg(test)]
+    pub(crate) fn certificate_for(groups: &[Vec<usize>], er_edges: &[(usize, usize)]) -> FamilyCertificate {
+        let w: Vec<(usize, usize, f64, f64)> = er_edges.iter().map(|&(a, b)| (a, b, f64::NAN, f64::NAN)).collect();
         certificate_for_weighted(groups, &w)
     }
 
@@ -38371,13 +36410,7 @@ pub mod denovo_pipeline {
     }
 
     /// Iterative union-find (mirrors `family_detect`'s, kept local to avoid widening that module's API).
-    fn uf_find(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        x
-    }
+    use crate::uf_find;
     fn uf_union(parent: &mut [usize], a: usize, b: usize) {
         let (ra, rb) = (uf_find(parent, a), uf_find(parent, b));
         if ra != rb {
@@ -41388,84 +39421,6 @@ pub mod denovo_pipeline {
             (genome, primary, bam)
         }
 
-        /// Real-data END-TO-END run: detect families + assign reads over a co-located family region. Ignored;
-        /// run in RELEASE with a co-located cluster region (e.g. MAGEA on GGO):
-        ///   RUSTLE_DENOVO_SMOKE_BAM=GGO.bam RUSTLE_DENOVO_SMOKE_FASTA=GGO.fasta \
-        ///   RUSTLE_DENOVO_SMOKE_REGION=NC_073247.2:161251228-164865959 \
-        ///     cargo test --release --lib -- --ignored smoke_detect_and_assign_real --nocapture
-        #[test]
-        #[ignore = "needs a real BAM + FASTA + REGION"]
-        fn smoke_detect_and_assign_real() {
-            use crate::denovo_assemble::reads_in_region;
-            let (bam, fasta, region) = match (
-                std::env::var("RUSTLE_DENOVO_SMOKE_BAM"),
-                std::env::var("RUSTLE_DENOVO_SMOKE_FASTA"),
-                std::env::var("RUSTLE_DENOVO_SMOKE_REGION"),
-            ) {
-                (Ok(b), Ok(f), Ok(r)) => (b, f, r),
-                _ => return,
-            };
-            let (chrom, range) = region.split_once(':').unwrap();
-            let (lo, hi) = range.split_once('-').unwrap();
-            let (lo, hi): (u64, u64) = (lo.parse().unwrap(), hi.parse().unwrap());
-            let (primary, bam_reads) =
-                reads_in_region(&bam, chrom, lo, hi, 4).expect("read region");
-            let mut contigs = DetHashSet::default();
-            contigs.insert(chrom.to_string());
-            let genome = GenomeIndex::from_fasta_contigs(&fasta, &contigs).expect("fasta");
-            eprintln!(
-                "region {chrom}:{lo}-{hi}: {} primary reads, {} mapped reads",
-                primary.len(),
-                bam_reads.len()
-            );
-            let (fas, fallback, _dna_needs, _linearize_certs) = detect_and_assign(
-                &primary,
-                &bam_reads,
-                &genome,
-                &DenovoConfig::default(),
-                5_000_000,
-                2,
-                &super::super::copy_assign::AssignParams::default(),
-                &[],
-                false,
-                false,
-                false,
-                &fasta,
-                None,
-            );
-            if !fallback.is_empty() {
-                eprintln!(
-                    "family edges via large-seq fallback (auditable): {}",
-                    fallback.len()
-                );
-            }
-            eprintln!("co-located families with assignments: {}", fas.len());
-            for fa in &fas {
-                let pct = |x: usize| {
-                    if fa.n_reads > 0 {
-                        100.0 * x as f64 / fa.n_reads as f64
-                    } else {
-                        0.0
-                    }
-                };
-                eprintln!(
-                "  {} {} copies={} reads={} PSVcols={} resolv_PSV={:.0}% resolv_+J={:.0}% J_only={} assign_+J={:.0}% uniq_agree={}/{}",
-                fa.family_id, fa.chrom, fa.n_copies, fa.n_reads, fa.psv_cols,
-                pct(fa.resolvable_psv), pct(fa.resolvable_j), fa.junction_only,
-                pct(fa.assigned_j), fa.uniq_agree, fa.uniq,
-            );
-            }
-            let (tot_uniq, tot_agree): (usize, usize) = fas
-                .iter()
-                .fold((0, 0), |(u, a), f| (u + f.uniq, a + f.uniq_agree));
-            if tot_uniq > 0 {
-                eprintln!(
-                    "AGGREGATE unique-mapper agreement: {tot_agree}/{tot_uniq} ({:.1}%)",
-                    100.0 * tot_agree as f64 / tot_uniq as f64
-                );
-            }
-        }
-
         #[test]
         fn detect_and_assign_resolves_multimapper_end_to_end() {
             let (genome, primary, aligned) = two_paralogs_with_psvs();
@@ -42410,240 +40365,6 @@ pub mod denovo_pipeline {
             assert_eq!(r.n_transcripts, 1);
             assert_eq!(r.n_edges, 0);
             assert!(r.families.is_empty());
-        }
-
-        /// Real-data end-to-end run. Ignored by default. Run in RELEASE (POA is heavy), optionally scoped to a
-        /// locus to keep the POA-pair count small:
-        ///   RUSTLE_DENOVO_SMOKE_BAM=...bam RUSTLE_DENOVO_SMOKE_FASTA=...fasta \
-        ///   RUSTLE_DENOVO_SMOKE_REGION=NC_073243.2:104789647-104877901 \
-        ///     cargo test --release --lib -- --ignored smoke_detect_families --nocapture
-        #[test]
-        #[ignore = "needs a real BAM + FASTA via RUSTLE_DENOVO_SMOKE_{BAM,FASTA}"]
-        fn smoke_detect_families_on_real_data() {
-            use DetHashSet as Set;
-            let (bam, fasta) = match (
-                std::env::var("RUSTLE_DENOVO_SMOKE_BAM"),
-                std::env::var("RUSTLE_DENOVO_SMOKE_FASTA"),
-            ) {
-                (Ok(b), Ok(f)) => (b, f),
-                _ => return,
-            };
-            let mut reads = primary_reads_from_bam(&bam, 4).expect("read BAM");
-            // optional region scope: chrom:start-end (keep reads overlapping the window).
-            if let Ok(region) = std::env::var("RUSTLE_DENOVO_SMOKE_REGION") {
-                let (chrom, range) = region.split_once(':').expect("chrom:start-end");
-                let (s, e) = range.split_once('-').expect("start-end");
-                let (s, e): (u64, u64) = (s.parse().unwrap(), e.parse().unwrap());
-                reads.retain(|r| r.chrom == chrom && r.ref_start < e && r.ref_end > s);
-            }
-            let cfg = DenovoConfig::default();
-            let contigs: Set<String> = reads.iter().map(|r| r.chrom.clone()).collect();
-            let genome =
-                GenomeIndex::from_fasta_contigs(&fasta, &contigs).expect("load FASTA contigs");
-
-            // instrument the cost driver: how many POA pairs survive the k-mer + contiguous-span pre-filter.
-            let skeletons = pass1_skeletons(&reads, cfg.pass1_min_reads);
-            let transcripts = assemble_gate(&skeletons, &genome, &cfg.gate);
-            let rep_idx = collapse_loci(&transcripts);
-            let reps: Vec<_> = rep_idx.iter().map(|&i| transcripts[i].clone()).collect();
-            let maxlen = reps.iter().map(|r| r.seq.len()).max().unwrap_or(0);
-            let big = reps.iter().filter(|r| r.seq.len() > 5000).count();
-            let pairs = crate::family_detect::candidate_pairs(&reps, &cfg.detect);
-            eprintln!(
-            "STAGED: reads={} skeletons={} transcripts={} loci={} maxlen={} big(>5kb)={} POA_pairs={}",
-            reads.len(),
-            skeletons.len(),
-            transcripts.len(),
-            reps.len(),
-            maxlen,
-            big,
-            pairs.len()
-        );
-            // diagnostic: pairwise k-mer overlap + POA core coverage of the loci (why a pair did/didn't survive).
-            for i in 0..reps.len().min(6) {
-                for j in (i + 1)..reps.len().min(6) {
-                    let ki = crate::family_detect::canonical_kmer_first_pos(&reps[i].seq);
-                    let kj = crate::family_detect::canonical_kmer_first_pos(&reps[j].seq);
-                    let shared = ki.keys().filter(|c| kj.contains_key(*c)).count();
-                    if shared == 0 {
-                        continue;
-                    }
-                    let cov = crate::family_detect::family_graph::contiguous_core_coverage(
-                        &reps[i].seq,
-                        &reps[j].seq,
-                    );
-                    eprintln!(
-                        "  DIAG {}({}bp) <-> {}({}bp): shared_kmers={} core_cov={:.3}",
-                        reps[i].tid,
-                        reps[i].seq.len(),
-                        reps[j].tid,
-                        reps[j].seq.len(),
-                        shared,
-                        cov
-                    );
-                }
-            }
-
-            let r = detect_families(&reads, &genome, &cfg);
-            let webs = r
-                .families
-                .iter()
-                .filter(|f| f.class == FamilyClass::Web)
-                .count();
-            eprintln!(
-                "DETECT: {} loci -> {} edges -> {} families ({} discrete + {} webs)",
-                r.n_loci,
-                r.n_edges,
-                r.families.len(),
-                r.families.len() - webs,
-                webs,
-            );
-            for fam in r.families.iter().take(12) {
-                eprintln!(
-                    "  family n={} chroms={} density={:.3} avg_core_recip={:.3} {:?}: {}",
-                    fam.members.len(),
-                    fam.n_chroms,
-                    fam.density,
-                    fam.avg_core_recip,
-                    fam.class,
-                    fam.members.join(",")
-                );
-            }
-        }
-
-        /// DIAGNOSTIC: dump the homology prefilter internals for a region so we can see WHY a copy-copy pair did
-        /// or didn't become a candidate. Prints, per rep pair: raw shared k-mers, shared INFORMATIVE k-mers,
-        /// the contiguous span (the prefilter's `core`) vs the `t_core*minlen` bar, and the GROUND-TRUTH
-        /// contiguous-core coverage (bounded, so the 228 kb hub cannot OOM). Compares to candidate_pairs output.
-        ///   RUSTLE_DENOVO_SMOKE_BAM=...bam RUSTLE_DENOVO_SMOKE_FASTA=...fasta \
-        ///   RUSTLE_DIAG_REGION=NC_073234.2:48446103-49179309 \
-        ///     cargo test --release --lib -- --ignored diag_prefilter_homology --nocapture
-        #[test]
-        #[ignore = "diagnostic: needs RUSTLE_DENOVO_SMOKE_{BAM,FASTA} + RUSTLE_DIAG_REGION"]
-        fn diag_prefilter_homology() {
-            use crate::family_detect::canonical_kmer_first_pos;
-            use crate::family_detect::family_graph::contiguous_core_coverage_bounded;
-            use std::collections::{BTreeMap, BTreeSet};
-            let (bam, fasta, region) = match (
-                std::env::var("RUSTLE_DENOVO_SMOKE_BAM"),
-                std::env::var("RUSTLE_DENOVO_SMOKE_FASTA"),
-                std::env::var("RUSTLE_DIAG_REGION"),
-            ) {
-                (Ok(b), Ok(f), Ok(r)) => (b, f, r),
-                _ => return,
-            };
-            let (chrom, range) = region.split_once(':').expect("chrom:start-end");
-            let (s, e) = range.split_once('-').expect("start-end");
-            let (lo, hi): (u64, u64) = (s.parse().unwrap(), e.parse().unwrap());
-            let mut reads = primary_reads_from_bam(&bam, 4).expect("read BAM");
-            reads.retain(|r| r.chrom == chrom && r.ref_start < hi && r.ref_end > lo);
-            let cfg = DenovoConfig::default();
-            let p = &cfg.detect;
-            let contigs: DetHashSet<String> = std::iter::once(chrom.to_string()).collect();
-            let genome = GenomeIndex::from_fasta_contigs(&fasta, &contigs).expect("fasta");
-            let skeletons = pass1_skeletons(&reads, cfg.pass1_min_reads);
-            let transcripts = assemble_gate(&skeletons, &genome, &cfg.gate);
-            let reps: Vec<DenovoTranscript> = collapse_loci(&transcripts)
-                .iter()
-                .map(|&i| transcripts[i].clone())
-                .collect();
-            eprintln!(
-                "=== {} reps (cnt_min={} cnt_max={} k_share={} t_core={}) ===",
-                reps.len(),
-                p.cnt_min,
-                p.cnt_max,
-                p.k_share,
-                p.t_core
-            );
-            for (i, r) in reps.iter().enumerate() {
-                eprintln!(
-                    "  [{i}] {} len={} exons={}",
-                    r.tid,
-                    r.seq.len(),
-                    r.introns.len() + 1
-                );
-            }
-            // replicate candidate_pairs internals: per-rep k-mers, ownership, informative set, informative sig.
-            let rep_kmers: Vec<BTreeMap<u64, u32>> = reps
-                .iter()
-                .map(|r| canonical_kmer_first_pos(&r.seq))
-                .collect();
-            let mut owner: BTreeMap<u64, usize> = BTreeMap::new();
-            for km in &rep_kmers {
-                for c in km.keys() {
-                    *owner.entry(*c).or_insert(0) += 1;
-                }
-            }
-            let info: BTreeSet<u64> = owner
-                .iter()
-                .filter(|(_, &c)| c >= p.cnt_min && c <= p.cnt_max)
-                .map(|(&c, _)| c)
-                .collect();
-            let sig: Vec<BTreeMap<u64, u32>> = rep_kmers
-                .iter()
-                .map(|km| {
-                    km.iter()
-                        .filter(|(c, _)| info.contains(*c))
-                        .map(|(&c, &x)| (c, x))
-                        .collect::<BTreeMap<u64, u32>>()
-                })
-                .collect();
-            eprintln!("=== pairwise (raw=all shared k-mers, info=shared INFORMATIVE, span=prefilter core, bar=t_core*minlen, cov=ground-truth homology) ===");
-            for i in 0..reps.len() {
-                for j in (i + 1)..reps.len() {
-                    let raw = rep_kmers[i]
-                        .keys()
-                        .filter(|c| rep_kmers[j].contains_key(*c))
-                        .count();
-                    let (mut amin, mut amax, mut bmin, mut bmax, mut common) =
-                        (u32::MAX, 0u32, u32::MAX, 0u32, 0usize);
-                    for (c, &pa) in &sig[i] {
-                        if let Some(&pb) = sig[j].get(c) {
-                            common += 1;
-                            amin = amin.min(pa);
-                            amax = amax.max(pa);
-                            bmin = bmin.min(pb);
-                            bmax = bmax.max(pb);
-                        }
-                    }
-                    let span = if common > 0 {
-                        (amax - amin).min(bmax - bmin) as usize
-                    } else {
-                        0
-                    };
-                    let minlen = reps[i].seq.len().min(reps[j].seq.len());
-                    let bar = p.t_core * minlen as f64;
-                    let au = crate::family_detect::family_graph::upper_cow(&reps[i].seq);
-                    let bu = crate::family_detect::family_graph::upper_cow(&reps[j].seq);
-                    let bru = crate::seq_utils::reverse_complement(&bu);
-                    let cov = contiguous_core_coverage_bounded(&au, &bu, p.len_cap)
-                        .max(contiguous_core_coverage_bounded(&au, &bru, p.len_cap));
-                    // forced LCS (robust to poasta's flank-threading collapse): if lcs >> poasta cov on a small
-                    // pair, poasta UNDER-counts a real shared core (false family split).
-                    let minl = au.len().min(bu.len());
-                    let lcs =
-                        (crate::family_detect::family_graph::longest_common_substring(&au, &bu)
-                            .max(
-                                crate::family_detect::family_graph::longest_common_substring(
-                                    &au, &bru,
-                                ),
-                            )) as f64
-                            / minl as f64;
-                    let why = if common < p.k_share {
-                        "FAIL:k_share"
-                    } else if (span as f64) < bar {
-                        "FAIL:span"
-                    } else {
-                        "PASS"
-                    };
-                    eprintln!(
-                    "  [{i}]x[{j}] raw={raw} info={common} span={span} bar={bar:.0} poasta={cov:.3} lcs={lcs:.3} {why}{}",
-                    if cov.max(lcs) >= p.t_core { "  <-HOMOLOG" } else { "" }
-                );
-                }
-            }
-            let cps = crate::family_detect::candidate_pairs(&reps, p);
-            eprintln!("candidate_pairs accepts: {cps:?}");
         }
 
         fn bam_read(
@@ -43747,59 +41468,6 @@ pub mod denovo_pipeline {
             );
         }
 
-        fn locus_at(chrom: &str, start: u64, end: u64) -> DenovoTranscript {
-            DenovoTranscript {
-                tid: format!("DNA_{chrom}_{start}_{end}"),
-                chrom: chrom.into(),
-                start,
-                end,
-                n_reads: 1,
-                strand: '+',
-                ..Default::default()
-            }
-        }
-
-        /// Two dense groups joined by nothing come out as two families; an edge under either floor, a self-edge and
-        /// an out-of-range index are ignored; a lone pair still makes a 2-copy family.
-        #[test]
-        fn families_from_edges_applies_both_floors_and_groups_by_the_partition() {
-            let reps: Vec<DenovoTranscript> = (0..6)
-                .map(|k| locus_at("c1", k * 100_000, k * 100_000 + 20_000))
-                .collect();
-            let edges = vec![
-                (0, 1, 0.95, 0.90),
-                (1, 2, 0.95, 0.90),
-                (0, 2, 0.95, 0.90), // family {0,1,2}
-                (3, 4, 0.99, 0.60), // family {3,4}
-                (2, 3, 0.79, 0.90), // identity below floor
-                (4, 5, 0.95, 0.49), // coverage below floor
-                (5, 5, 1.00, 1.00), // self-edge
-                (5, 9, 1.00, 1.00), // out of range
-            ];
-            let mut fams = families_from_edges(reps, &edges, 0.80, 0.50, 0.20, 2, 0);
-            fams.sort_by_key(|f| std::cmp::Reverse(f.len()));
-            let starts: Vec<Vec<u64>> = fams
-                .iter()
-                .map(|f| {
-                    let mut s: Vec<u64> = f.iter().map(|t| t.start).collect();
-                    s.sort_unstable();
-                    s
-                })
-                .collect();
-            assert_eq!(
-                starts,
-                vec![vec![0, 100_000, 200_000], vec![300_000, 400_000]]
-            );
-        }
-
-        /// Overlapping nodes are one locus, so a block of two overlapping nodes is not a family (< 2 distinct loci).
-        #[test]
-        fn families_from_edges_requires_two_distinct_loci() {
-            let reps = vec![locus_at("c1", 0, 20_000), locus_at("c1", 10_000, 30_000)];
-            let fams = families_from_edges(reps, &[(0, 1, 0.99, 0.90)], 0.80, 0.50, 0.20, 2, 0);
-            assert!(fams.is_empty());
-        }
-
         #[test]
         fn locus_bridge_cut_is_off_by_default() {
             std::env::remove_var("RUSTLE_LOCUS_BRIDGE_CUT");
@@ -43856,66 +41524,6 @@ pub mod denovo_pipeline {
         // ---------------------------------------------------------------------------------------------
         // READ-LEVEL mis-chain: the gap the transcript-level rule leaves open, and the guard that keeps it shut.
         // ---------------------------------------------------------------------------------------------
-
-        fn pread(s: u64, e: u64, introns: Vec<(u64, u64)>) -> PrimaryRead {
-            PrimaryRead {
-                chrom: "c1".into(),
-                ref_start: s,
-                ref_end: e,
-                introns,
-                reverse: false,
-            }
-        }
-
-        /// THE REGRESSION. The real `GWFAM244:2` shape, measured on the matched-individual BAM
-        /// (`missing_mischain/fix/red/FAMILIES_SIDE.txt`): an 827,011 bp mis-chain carried by **97** primary reads.
-        ///
-        /// The transcript-level rule must return FALSE on it — 97 >= `MISCHAIN_MIN_JUNCTION_READS` (3), and
-        /// that is by design, not a bug. Therefore a locus-scoped PER-READ statistic that reuses the
-        /// transcript rule sees **nothing**, which is exactly how 150/150 mis-chained reads reached the missing
-        /// divergence statistic and manufactured two of its three surviving candidates. The read-level rule
-        /// must return TRUE on the very same object. If these two ever agree here, the read-level rule has
-        /// silently acquired a support clause and this test fails.
-        #[test]
-        fn read_level_mischain_catches_what_the_transcript_rule_is_designed_to_miss() {
-            let giant = (122_919_265u64, 123_746_276u64); // 827,011 bp, the measured mis-chain
-            assert_eq!(giant.1 - giant.0, 827_011);
-
-            let tx = rep_s(122_741_457, 123_746_276, vec![giant], 97);
-            let j = junc(&[(giant.0, giant.1, 97)]); // 97 reads = 32x MISCHAIN_MIN_JUNCTION_READS
-            assert!(
-            !is_giant_intron_mischain(&tx, &j, MISCHAIN_GIANT_INTRON_BP, MISCHAIN_MIN_JUNCTION_READS),
-            "the transcript rule is SUPPOSED to keep a well-supported giant intron; if this ever flips, \
-             the read-level rule below is no longer the thing standing between mis-chains and the statistic"
-        );
-
-            let r = pread(122_741_457, 123_746_276, vec![giant]);
-            assert!(
-            is_mischained_read(&r, MISCHAIN_GIANT_INTRON_BP),
-            "READ-LEVEL rule must fire on the same 827 kb chain regardless of how many reads share it"
-        );
-        }
-
-        /// `retain_local_reads` removes exactly the reads that leave the locus, keeps ordinary transcript
-        /// structure, and reports the count so a caller can print its denominator. The kept read carries the
-        /// largest intron measured in a surviving missing candidate (2,137 bp at GWFAM382:2) and a 48 kb POTE-scale
-        /// intron — both under the giant threshold, both untouched.
-        #[test]
-        fn retain_local_reads_drops_only_the_escaping_reads_and_counts_them() {
-            let mut reads = vec![
-                pread(122_741_457, 122_743_192, vec![(122_741_900, 122_744_037)]), // 2,137 bp — a real intron
-                pread(0, 200_000, vec![(20_000, 68_000)]), // 48 kb POTE — under giant
-                pread(122_741_457, 123_746_276, vec![(122_919_265, 123_746_276)]), // 827 kb — escapes
-                pread(19_611_985, 20_383_478, vec![(19_611_985, 20_383_478)]), // 771 kb — escapes
-                pread(1_000, 4_000, vec![]),                                   // unspliced local
-            ];
-            let dropped = retain_local_reads(&mut reads);
-            assert_eq!(dropped, 2, "exactly the two giant-gap reads");
-            assert_eq!(reads.len(), 3);
-            assert!(reads
-                .iter()
-                .all(|r| !is_mischained_read(r, MISCHAIN_GIANT_INTRON_BP)));
-        }
 
         /// GUARD — ONE SOURCE OF TRUTH FOR THE THRESHOLD.
         ///
@@ -48348,45 +45956,6 @@ pub mod denovo_pipeline {
             ))
         }
 
-        /// Scan every mapped alignment in a BAM into `BamRead`s (the copy-assignment read input). I/O driver,
-        /// mirroring `primary_reads_from_bam`. Includes secondary/supplementary (multimappers are exactly what
-        /// assignment resolves); the chrom resolves from the header.
-        pub fn aligned_reads_from_bam(bam_path: &str, threads: usize) -> Result<Vec<BamRead>> {
-            let mut reader = crate::bam::open_bam(bam_path, threads.max(1))?;
-            let header = reader.read_header()?;
-            let mut record = RecordBuf::default();
-            let mut out = Vec::new();
-            while reader.read_record_buf(&header, &mut record)? > 0 {
-                let chrom = match record
-                    .reference_sequence_id()
-                    .and_then(|id| header.reference_sequences().get_index(id))
-                {
-                    Some((name, _)) => format!("{name}"),
-                    None => continue,
-                };
-                if let Some((read, mapq, name, as_score, de, is_supplementary, is_secondary)) =
-                    aligned_read_from_record(&record)
-                {
-                    let (reverse, ts) =
-                        (record.flags().is_reverse_complemented(), record_ts(&record));
-                    out.push(BamRead {
-                        chrom,
-                        read,
-                        mapq,
-                        name,
-                        as_score,
-                        ms: 0,
-                        de,
-                        is_supplementary,
-                        is_secondary,
-                        reverse,
-                        ts,
-                    });
-                }
-            }
-            Ok(out)
-        }
-
         /// [`aligned_reads_from_bam`] WITHOUT read sequence and quality, decoded from LAZY records (no `RecordBuf`).
         ///
         /// Every `BamRead` field except `read.seq`/`read.qual` (left empty) is identical to what
@@ -51846,13 +49415,7 @@ pub mod denovo_pipeline {
                 .collect();
 
             let mut parent: Vec<usize> = (0..skeletons.len()).collect();
-            fn find(parent: &mut [usize], mut x: usize) -> usize {
-                while parent[x] != x {
-                    parent[x] = parent[parent[x]];
-                    x = parent[x];
-                }
-                x
-            }
+            use crate::uf_find as find;
             // a chimera joins nothing (it is its own locus); every other member of a junction joins its first one
             for members in by_junction.values() {
                 let mut ok = members.iter().copied().filter(|&m| !chimeric[m]);
@@ -52958,32 +50521,6 @@ pub mod denovo_pipeline {
                 let p = primary_read_from_record(&r, "c1").expect("primary mapped read");
                 assert_eq!((p.ref_start, p.ref_end), (100, 200));
                 assert!(p.introns.is_empty());
-            }
-
-            /// Real-data smoke check for the BAM adapter + Pass-1 (no FASTA needed). Ignored by default; run with:
-            ///   RUSTLE_DENOVO_SMOKE_BAM=/path/to.bam cargo test --lib -- --ignored smoke_pass1
-            #[test]
-            #[ignore = "needs a real BAM via RUSTLE_DENOVO_SMOKE_BAM"]
-            fn smoke_pass1_on_real_bam() {
-                let bam = match std::env::var("RUSTLE_DENOVO_SMOKE_BAM") {
-                    Ok(p) => p,
-                    Err(_) => return,
-                };
-                let reads = primary_reads_from_bam(&bam, 4).expect("read the BAM");
-                assert!(!reads.is_empty(), "a real BAM should yield primary reads");
-                let sk = pass1_skeletons(&reads, PASS1_MIN_READS);
-                let multi = sk.iter().filter(|s| !s.introns.is_empty()).count();
-                assert!(
-                    !sk.is_empty(),
-                    "primary reads should form read-coherence skeletons"
-                );
-                eprintln!(
-                    "smoke: {} primary reads -> {} skeletons (>= {} reads); {} multi-exon",
-                    reads.len(),
-                    sk.len(),
-                    PASS1_MIN_READS,
-                    multi
-                );
             }
 
             #[test]
@@ -57402,13 +54939,7 @@ pub mod fam_from_gtf {
             let mut merged_into: Vec<Option<usize>> = vec![None; n];
             if merge_overlapping {
                 let mut parent: Vec<usize> = (0..n).collect();
-                fn find(p: &mut [usize], mut x: usize) -> usize {
-                    while p[x] != x {
-                        p[x] = p[p[x]];
-                        x = p[x];
-                    }
-                    x
-                }
+                use crate::uf_find as find;
                 for a in 0..n {
                     for b in (a + 1)..n {
                         if pending[a].member.0 != pending[b].member.0 {
@@ -61848,13 +59379,7 @@ pub mod fam_from_gtf {
             let idx: BTreeMap<&GeneKey, usize> =
                 genes.iter().enumerate().map(|(i, g)| (*g, i)).collect();
             let mut parent: Vec<usize> = (0..genes.len()).collect();
-            fn find(p: &mut Vec<usize>, mut x: usize) -> usize {
-                while p[x] != x {
-                    p[x] = p[p[x]];
-                    x = p[x];
-                }
-                x
-            }
+            use crate::uf_find as find;
             // Sweep every exon block per contig; a block starting before the running max end overlaps the
             // block that set it, so the two genes are joined.
             let mut by_contig: BTreeMap<&str, Vec<(u64, u64, usize)>> = BTreeMap::new();
@@ -61957,13 +59482,7 @@ pub mod fam_from_gtf {
                 })
                 .collect();
             let mut parent: Vec<usize> = (0..n).collect();
-            fn find(p: &mut Vec<usize>, mut x: usize) -> usize {
-                while p[x] != x {
-                    p[x] = p[p[x]];
-                    x = p[x];
-                }
-                x
-            }
+            use crate::uf_find as find;
             for &(a, b) in &ov {
                 if !bridge[a] && !bridge[b] {
                     let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
@@ -62806,95 +60325,6 @@ pub mod fam_from_gtf {
                     .any(|(_, _, oc, os, oe)| oc == contig && *oe > b.0 && *os < b.1)
             }
 
-            /// ⭐ §6iz proposal #1 (families_ledger §6j4): a family-free generalization of `refine_cluster_cores_with`'s
-            /// core rule for a SINGLE genomic interval with no known co-member set — de novo mode's fresh
-            /// boundary-discovery case. `refine_cluster_cores_with`'s depth floor is `(n-1)/2` OTHER KNOWN
-            /// members, which is meaningless with n=1. Here the floor is `min_partners`, an ABSOLUTE minimum of
-            /// DISTINCT partner loci corroborating the same position — the same "one hit proves nothing, two+
-            /// agreeing sources do" principle already used by `family_detect::CNT_MIN` (a k-mer must be owned by
-            /// `>= CNT_MIN` distinct reps to be family-informative). `window_slop` widens the query around
-            /// `[s, e)` before looking for SD evidence, since a truncated/fragmentary de novo node's own span can
-            /// sit well inside the true duplicated block without any SD pair touching its exact, too-small
-            /// boundaries. Returns the merged hull of the depth-passing segments, or `None` when no segment
-            /// clears `min_partners` (including when there is no SD evidence at all near this locus).
-            pub fn single_span_core(
-                &self,
-                contig: &str,
-                s: u64,
-                e: u64,
-                window_slop: u64,
-                min_partners: usize,
-            ) -> Option<(u64, u64)> {
-                let qs = s.saturating_sub(window_slop);
-                let qe = e.saturating_add(window_slop);
-                let mut hits: Vec<(u64, u64, String, u64, u64)> = self
-                    .overlapping(contig, qs, qe)
-                    .map(|(ss, se, oc, os, oe)| (qs.max(*ss), qe.min(*se), oc.clone(), *os, *oe))
-                    .collect();
-                if hits.is_empty() {
-                    return None;
-                }
-                // Distinct partner clusters: merge overlapping partner intervals on the SAME partner contig so
-                // several SD rows hitting the same sibling copy corroborate as ONE source, not one per row.
-                hits.sort_by(|a, b| (a.2.clone(), a.3, a.4).cmp(&(b.2.clone(), b.3, b.4)));
-                let mut cluster_id: Vec<usize> = Vec::with_capacity(hits.len());
-                let mut next_id = 0usize;
-                let mut open: Option<(String, u64, u64, usize)> = None;
-                for h in &hits {
-                    match &mut open {
-                        Some((oc, _os, oe, id)) if *oc == h.2 && h.3 <= *oe => {
-                            *oe = (*oe).max(h.4);
-                            cluster_id.push(*id);
-                        }
-                        _ => {
-                            let id = next_id;
-                            next_id += 1;
-                            cluster_id.push(id);
-                            open = Some((h.2.clone(), h.3, h.4, id));
-                        }
-                    }
-                }
-                // Depth sweep over the QUERY window: count DISTINCT partner-cluster ids covering each position.
-                let mut events: Vec<(u64, i32, usize)> = Vec::with_capacity(hits.len() * 2);
-                for (h, &cid) in hits.iter().zip(cluster_id.iter()) {
-                    events.push((h.0, 1, cid));
-                    events.push((h.1, -1, cid));
-                }
-                events.sort_unstable_by_key(|x| x.0);
-                let mut count: BTreeMap<usize, i32> = BTreeMap::new();
-                let mut depth = 0usize;
-                let mut last: Option<u64> = None;
-                let mut segs: Vec<(u64, u64)> = Vec::new();
-                for (pos, d, cid) in events {
-                    if let Some(l) = last {
-                        if pos > l && depth >= min_partners {
-                            if let Some(t) = segs.last_mut().filter(|t| t.1 == l) {
-                                t.1 = pos;
-                            } else {
-                                segs.push((l, pos));
-                            }
-                        }
-                    }
-                    let c = count.entry(cid).or_insert(0);
-                    if d > 0 {
-                        if *c == 0 {
-                            depth += 1;
-                        }
-                        *c += 1;
-                    } else {
-                        *c -= 1;
-                        if *c == 0 {
-                            depth -= 1;
-                        }
-                    }
-                    last = Some(pos);
-                }
-                if segs.is_empty() {
-                    return None;
-                }
-                Some((segs[0].0, segs.last().unwrap().1))
-            }
-
             /// `--sd-damp`'s link rule for one node in one SD copy `[s, e)`: the copy holds >= half of the node's exon
             /// bases AND >= half of its span (first to last exon base). The span half keeps long sparse-exon loci that
             /// only dip into a duplication (pericentromeric hubs) from being linked (r1571/clu/spanrule.py).
@@ -63042,13 +60472,7 @@ pub mod fam_from_gtf {
         ) -> (Vec<usize>, Vec<(usize, usize)>) {
             let n = hulls.len();
             let mut parent: Vec<usize> = (0..n).collect();
-            fn find(p: &mut Vec<usize>, mut x: usize) -> usize {
-                while p[x] != x {
-                    p[x] = p[p[x]];
-                    x = p[x];
-                }
-                x
-            }
+            use crate::uf_find as find;
             // per contig, hull indices sorted by start
             let mut by_contig: BTreeMap<&str, Vec<(u64, u64, usize)>> = BTreeMap::new();
             for (i, (c, s, e)) in hulls.iter().enumerate() {
@@ -63537,13 +60961,7 @@ pub mod fam_from_gtf {
         /// sharing an attractor (transitively) are one cluster. Ties keep the lowest index.
         fn attractors(col: &[Vec<(usize, f64)>], n: usize) -> Vec<Vec<usize>> {
             let mut parent: Vec<usize> = (0..n).collect();
-            fn find(p: &mut Vec<usize>, mut x: usize) -> usize {
-                while p[x] != x {
-                    p[x] = p[p[x]];
-                    x = p[x];
-                }
-                x
-            }
+            use crate::uf_find as find;
             for (j, c) in col.iter().enumerate() {
                 let Some(&(r, _)) = c.iter().max_by(|a, b| {
                     a.1.partial_cmp(&b.1)
@@ -63912,81 +61330,7 @@ pub mod fam_from_gtf {
                 assert!(!sd.links("c1", (300000, 300100), (400000, 400100)));
             }
 
-            /// §6iz proposal #1 / §6j4: two distinct partner clusters overlapping the widened query window agree
-            /// on [9900,10600) — the segment where depth>=2 — and disagree (depth 1 only) outside it.
             #[test]
-            fn single_span_core_admits_the_segment_two_distinct_partners_agree_on() {
-                let bed = "c1\t9800\t10600\tc2\t50000\t50800\nc1\t9900\t10700\tc3\t70000\t70800\n";
-                let sd = SdPairs::from_bed_str(bed);
-                let core = sd.single_span_core("c1", 10000, 10500, 1000, 2);
-                assert_eq!(core, Some((9900, 10600)));
-            }
-
-            /// A single corroborating partner never clears an `min_partners=2` floor -- one hit proves nothing.
-            #[test]
-            fn single_span_core_none_when_only_one_partner_backs_the_locus() {
-                let bed = "c1\t9800\t10600\tc2\t50000\t50800\n";
-                let sd = SdPairs::from_bed_str(bed);
-                assert_eq!(sd.single_span_core("c1", 10000, 10500, 1000, 2), None);
-            }
-
-            /// No SD evidence anywhere near the locus at all.
-            #[test]
-            fn single_span_core_none_when_no_sd_evidence_nearby() {
-                let sd = SdPairs::from_bed_str("");
-                assert_eq!(sd.single_span_core("c1", 10000, 10500, 1000, 2), None);
-            }
-
-            /// Several SD rows hitting the SAME sibling copy (overlapping partner intervals on one partner
-            /// contig) corroborate as ONE source, not one per row -- they must NOT by themselves clear a
-            /// `min_partners=2` floor.
-            #[test]
-            fn single_span_core_merges_overlapping_same_partner_rows_into_one_source() {
-                let bed = "c1\t9800\t10600\tc2\t50000\t50800\nc1\t9850\t10550\tc2\t50050\t50850\n";
-                let sd = SdPairs::from_bed_str(bed);
-                assert_eq!(sd.single_span_core("c1", 10000, 10500, 1000, 2), None);
-            }
-
-            /// §6j4 real-data check (ignored: reads a real, machine-local file; not part of the CI suite). Verifies
-            /// `single_span_core` against the REAL gorilla SD file on the 5 real, currently-wrong-sized NPIP de
-            /// novo nodes measured in the ledger, reproducing (not just asserting-in-the-abstract) the real
-            /// coverage/ratio improvement reported there.
-            #[test]
-            #[ignore]
-            fn single_span_core_real_gorilla_npip_wrong_sized_nodes() {
-                let text = std::fs::read_to_string(
-                    "/mnt/linuxdisk/home/juanfraitu/winloci_data/GGO_sedef_final.bed",
-                )
-                .expect("real gorilla SD file must exist for this ad-hoc check");
-                let sd = SdPairs::from_bed_str(&text);
-                // (truth_start, truth_end, node_start, node_end) on their real contigs, from the real ggo.nodes.tsv
-                // dump / npip31.regions oracle (families_ledger §6j4).
-                let cases: &[(&str, u64, u64, u64, u64)] = &[
-                    ("NC_073242.2", 35184502, 35267752, 35228011, 35230492),
-                    ("NC_073244.2", 21077140, 21105296, 21075545, 21078820),
-                    ("NC_073242.2", 28995101, 29024611, 28995202, 28996824),
-                    ("NC_073242.2", 28300720, 28325984, 28319700, 28337466),
-                ];
-                for &(contig, ts, te, ns, ne) in cases {
-                    let node_cov =
-                        (ne.min(te) as i64 - ns.max(ts) as i64).max(0) as f64 / (te - ts) as f64;
-                    let node_ratio = (ne - ns) as f64 / (te - ts) as f64;
-                    match sd.single_span_core(contig, ns, ne, 15_000, 2) {
-                    Some((cs, ce)) => {
-                        let cov = (ce.min(te) as i64 - cs.max(ts) as i64).max(0) as f64 / (te - ts) as f64;
-                        let ratio = (ce - cs) as f64 / (te - ts) as f64;
-                        println!(
-                            "{contig}:{ts}-{te}  raw_node cov={node_cov:.3} ratio={node_ratio:.3}  -> sd_core {cs}-{ce} cov={cov:.3} ratio={ratio:.3}"
-                        );
-                        assert!(cov > node_cov, "SD-core span should improve coverage vs the raw node span");
-                    }
-                    None => println!(
-                        "{contig}:{ts}-{te}  raw_node cov={node_cov:.3} ratio={node_ratio:.3}  -> sd_core: NONE (no SD evidence)"
-                    ),
-                }
-                }
-            }
-
             fn paf_records_become_pairs_in_genomic_coordinates() {
                 let paf =
                 "c1:1001-2000\t1000\t100\t600\t+\tc2:5001-7000\t2000\t1500\t2000\t480\t500\t60\n\
@@ -65647,13 +62991,7 @@ pub mod family_detect {
     }
 
     /// Iterative path-halving union-find (matches `annotation_families::find`).
-    fn uf_find(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        x
-    }
+    use crate::uf_find;
     fn uf_union(parent: &mut [usize], a: usize, b: usize) {
         let ra = uf_find(parent, a);
         let rb = uf_find(parent, b);
@@ -65796,11 +63134,8 @@ pub mod family_detect {
     /// The returned `introns` are the gaps BETWEEN merged exons, so they are not necessarily any single
     /// transcript's junctions and may be chimeric — the caller must therefore build the sequence directly and
     /// must NOT re-apply the canonical-junction gate, whose job was already done per-chain upstream.
-    pub(crate) fn union_locus_geometry(
-        transcripts: &[DenovoTranscript],
-        members: &[usize],
-        min_chain_reads: u32,
-    ) -> Option<(u64, u64, Vec<(u64, u64)>)> {
+    #[cfg(test)]
+    pub(crate) fn union_locus_geometry(transcripts: &[DenovoTranscript], members: &[usize], min_chain_reads: u32) -> Option<(u64, u64, Vec<(u64, u64)>)> {
         union_locus_geometry_corroborated(transcripts, members, min_chain_reads, 0)
     }
 
@@ -67718,152 +65053,6 @@ pub mod family_detect {
             );
         }
 
-        /// AD-HOC MEASUREMENT (not CI, needs external fixture files) -- families_ledger.md §6iz/§6j0: dump real
-        /// `confirm_edge` (T_CORE=0.13 POA core-coverage) output over the 31 real curated-NPIP genomic loci
-        /// (`§5e` rung-1 oracle nodes) and the 5 real spliced exon-sum reps (`§5g` rung-1b), to check the
-        /// derived `d_max(L) = 1 - exp(-ln(L)/(0.13*L))` formula against the ACTUAL production mechanism
-        /// (poasta POA / its bounded fallback) instead of the minimap2 proxy the original 20/20 validation used.
-        /// Run with: `RUSTLE_ORACLE_DIR=/mnt/linuxdisk/home/juanfraitu/families_oracle cargo test --release
-        /// --lib family::family_detect::tests::dump_oracle_npip_core_recip -- --ignored --nocapture
-        /// > /tmp/oracle_core_recip.tsv`
-        #[test]
-        #[ignore = "ad-hoc measurement against external NPIP oracle fixtures, not a CI assertion"]
-        fn dump_oracle_npip_core_recip() {
-            fn read_fasta(path: &str) -> Vec<(String, Vec<u8>)> {
-                let content =
-                    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path}: {e}"));
-                let mut out = Vec::new();
-                let mut name = String::new();
-                let mut seq = Vec::new();
-                for line in content.lines() {
-                    if let Some(rest) = line.strip_prefix('>') {
-                        if !name.is_empty() {
-                            out.push((name.clone(), seq.clone()));
-                        }
-                        name = rest.split_whitespace().next().unwrap_or("").to_string();
-                        seq.clear();
-                    } else {
-                        seq.extend(line.trim().bytes());
-                    }
-                }
-                if !name.is_empty() {
-                    out.push((name, seq));
-                }
-                out
-            }
-
-            let dir = std::env::var("RUSTLE_ORACLE_DIR")
-                .unwrap_or_else(|_| "/mnt/linuxdisk/home/juanfraitu/families_oracle".to_string());
-            let p = DetectParams {
-                edge_core: EdgeCore::Poa,
-                ..DetectParams::default()
-            };
-            println!("dataset\tname_a\tname_b\tlen_a\tlen_b\tlen_min\tcore_recip\tt_core_pass");
-            for (dataset, file) in [
-                ("genomic31", "oracle_nodes.fa"),
-                ("exonsum5", "oracle_exonsum.fa"),
-            ] {
-                let path = format!("{dir}/{file}");
-                let seqs = read_fasta(&path);
-                for i in 0..seqs.len() {
-                    for j in (i + 1)..seqs.len() {
-                        let (na, a) = &seqs[i];
-                        let (nb, b) = &seqs[j];
-                        let core = confirm_edge(a, b, &p);
-                        let len_min = a.len().min(b.len());
-                        let (core_str, pass) = match core {
-                            Some(v) => (format!("{v:.6}"), v >= p.t_core),
-                            None => ("NA".to_string(), false),
-                        };
-                        println!(
-                            "{dataset}\t{na}\t{nb}\t{}\t{}\t{len_min}\t{core_str}\t{pass}",
-                            a.len(),
-                            b.len()
-                        );
-                    }
-                }
-            }
-        }
-
-        /// AD-HOC MEASUREMENT (not CI) -- families_ledger.md §6iz/§6j0, part 2: the genomic-scale NPIP oracle above
-        /// (25.7 kb mean) is far larger than what `confirm_edge` actually sees in production (spliced
-        /// `DenovoTranscript` reps, real median ~3.1 kb per a real gorilla `gw_family_catalog` run) and some
-        /// pairs there are pathologically slow for the bounded core-coverage fallback. This measurement instead
-        /// uses a MANIFEST of real rep pairs at the REAL production length scale: same-family pairs from a real
-        /// catalog run (`ggo_reps.copies.fa`/`.tsv`, size-2..8 families) as a same-family signal, plus an
-        /// equal-sized random cross-family sample as a contrast population.
-        /// Run with: `RUSTLE_PAIRS_MANIFEST=<tsv with key_a,key_b,ground_truth_same_family>
-        /// RUSTLE_PAIRS_FASTA=<fasta with '>family_id|copy_idx' headers> cargo test --release --lib
-        /// family::family_detect::tests::dump_real_catalog_core_recip -- --ignored --nocapture`
-        #[test]
-        #[ignore = "ad-hoc measurement against an external real-catalog pairs manifest, not a CI assertion"]
-        fn dump_real_catalog_core_recip() {
-            use DetHashMap;
-
-            fn read_fasta_map(path: &str) -> DetHashMap<String, Vec<u8>> {
-                let content =
-                    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path}: {e}"));
-                let mut out = DetHashMap::default();
-                let mut name = String::new();
-                let mut seq = Vec::new();
-                for line in content.lines() {
-                    if let Some(rest) = line.strip_prefix('>') {
-                        if !name.is_empty() {
-                            out.insert(name.clone(), seq.clone());
-                        }
-                        name = rest.split_whitespace().next().unwrap_or("").to_string();
-                        seq.clear();
-                    } else {
-                        seq.extend(line.trim().bytes());
-                    }
-                }
-                if !name.is_empty() {
-                    out.insert(name, seq);
-                }
-                out
-            }
-
-            let manifest_path = std::env::var("RUSTLE_PAIRS_MANIFEST")
-                .unwrap_or_else(|_| "/tmp/pairs_manifest.tsv".to_string());
-            let fasta_path = std::env::var("RUSTLE_PAIRS_FASTA")
-                .unwrap_or_else(|_| "/tmp/reps_subset.fa".to_string());
-            let seqs = read_fasta_map(&fasta_path);
-            let p = DetectParams::default();
-
-            let manifest = std::fs::read_to_string(&manifest_path)
-                .unwrap_or_else(|e| panic!("read {manifest_path}: {e}"));
-            println!("key_a\tkey_b\tground_truth_same_family\tlen_a\tlen_b\tlen_min\tcore_recip\tt_core_pass");
-            for line in manifest.lines().skip(1) {
-                let f: Vec<&str> = line.split('\t').collect();
-                if f.len() < 3 {
-                    continue;
-                }
-                let (ka, kb, gt) = (f[0].to_string(), f[1].to_string(), f[2].to_string());
-                let a = seqs
-                    .get(&ka)
-                    .unwrap_or_else(|| panic!("missing seq for {ka}"))
-                    .clone();
-                let b = seqs
-                    .get(&kb)
-                    .unwrap_or_else(|| panic!("missing seq for {kb}"))
-                    .clone();
-                let len_a = a.len();
-                let len_b = b.len();
-                let len_min = len_a.min(len_b);
-                // Default edge core (LCS) is linear-time, so no per-pair guard is needed. The old thread +
-                // recv_timeout guard leaked uncancellable poasta threads (docs/families_ledger.md §6j9); for exact POA
-                // values use `from_genome`'s `bridge` phase, one killable process per pair.
-                let core_str_pass = match confirm_edge(&a, &b, &p) {
-                    Some(v) => (format!("{v:.6}"), v >= p.t_core),
-                    None => ("NA".to_string(), false),
-                };
-                println!(
-                    "{ka}\t{kb}\t{gt}\t{len_a}\t{len_b}\t{len_min}\t{}\t{}",
-                    core_str_pass.0, core_str_pass.1
-                );
-            }
-        }
-
         #[test]
         fn poa_edge_core_escape_hatch_confirms_homologous_and_rc_and_rejects_disjoint() {
             let p = DetectParams {
@@ -68932,13 +66121,7 @@ pub mod family_detect {
 
         /// Connected components (each a sorted node list) of the edge graph, keeping components of `>= min_size`.
         /// Nodes are the ids appearing in `edges`; isolated nodes (no edge) are not represented.
-        fn uf_find(parent: &mut [usize], mut x: usize) -> usize {
-            while parent[x] != x {
-                parent[x] = parent[parent[x]];
-                x = parent[x];
-            }
-            x
-        }
+        use crate::uf_find;
         fn uf_union(parent: &mut [usize], a: usize, b: usize) {
             let ra = uf_find(parent, a);
             let rb = uf_find(parent, b);
@@ -73484,12 +70667,7 @@ pub mod missing_copy {
         Ok(loci)
     }
 
-    fn gtf_attr<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-        let pat = format!("{key} \"");
-        let i = s.find(&pat)? + pat.len();
-        let j = s[i..].find('"')? + i;
-        Some(&s[i..j])
-    }
+    use crate::fam_from_gtf::family_container::gtf_attr;
 
     /// Annotation genes for the hypermutation screen: per chrom, `(start0, end, is_ig_tr)`.
     pub fn load_ig_tr(gff: &str) -> anyhow::Result<DetHashMap<String, Vec<(u64, u64)>>> {
@@ -73546,7 +70724,6 @@ pub mod missing_copy {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::types::{DetHashMap, DetHashSet};
 
         fn read(name: &str, de: f64, start: u64, cigar: &str, seq: &str) -> PileRead {
             let mut ops = Vec::new();
@@ -74349,7 +71526,6 @@ pub mod missing_copy {
         #[cfg(test)]
         mod tests {
             use super::*;
-            use crate::types::{DetHashMap, DetHashSet};
 
             fn pair(p: Option<f64>) -> RawPair {
                 RawPair {
@@ -77013,13 +74189,7 @@ pub mod candidates {
                     best.insert(key, h);
                 }
             }
-            fn find(p: &mut [usize], mut x: usize) -> usize {
-                while p[x] != x {
-                    p[x] = p[p[x]];
-                    x = p[x];
-                }
-                x
-            }
+            use crate::uf_find as find;
             let mut par: Vec<usize> = (0..names.len()).collect();
             for (&(a, b), h) in &best {
                 if shorter_cov(h) >= 0.5 && h.de <= delta {
@@ -82427,22 +79597,7 @@ pub mod candidates {
             k
         }
 
-        fn rc(s: &[u8]) -> Vec<u8> {
-            s.iter()
-                .rev()
-                .map(|&b| match b {
-                    b'A' => b'T',
-                    b'C' => b'G',
-                    b'G' => b'C',
-                    b'T' => b'A',
-                    b'a' => b't',
-                    b'c' => b'g',
-                    b'g' => b'c',
-                    b't' => b'a',
-                    x => x,
-                })
-                .collect()
-        }
+        use crate::seq_utils::revcomp_keep_case as rc;
 
         /// Genome access: `fetch(contig, start, end)` -> the bases of [start, end), UPPERCASE (soft-masked assemblies must not mismatch).
         pub type Fetch<'a> = &'a dyn Fn(&str, u64, u64) -> Vec<u8>;

@@ -775,9 +775,7 @@ const VCF_HEAD: &str = concat!(
     "##FORMAT=<ID=HC,Number=4,Type=Integer,Description=\"Reads of haplotype 0 of the block with the reference base, with the changed base; the same for haplotype 1\">\n",
 );
 
-fn create(path: &str) -> Result<std::io::BufWriter<std::fs::File>> {
-    Ok(std::io::BufWriter::new(std::fs::File::create(path).with_context(|| format!("create {path}"))?))
-}
+use rustle::create;
 
 /// hap_phase.phased: the products of HAP_FASTA; returns the log's tail
 fn phased(a: &Args, chroms: &[String], d: &str, htx: &[Htx], gs: &HashMap<String, String>, pool: &rayon::ThreadPool) -> Result<String> {

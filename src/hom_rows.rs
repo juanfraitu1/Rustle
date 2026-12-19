@@ -232,7 +232,7 @@ fn call_gene(bam: &mut Bam, index: &noodles_bam::bai::Index, fa: &rustle::genome
     Ok((rows, bed))
 }
 
-fn write(path: &str, header: Option<&str>, lines: impl Iterator<Item = String>) -> Result<()> {
+pub(crate) fn write(path: &str, header: Option<&str>, lines: impl Iterator<Item = String>) -> Result<()> {
     let tmp = format!("{path}.tmp");
     let mut w = std::io::BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("write {tmp}"))?);
     if let Some(h) = header {

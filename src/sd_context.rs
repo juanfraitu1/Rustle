@@ -317,19 +317,7 @@ fn merged(path: &str) -> Result<HashMap<String, Vec<(i64, i64)>>> {
     }
     Ok(te
         .into_iter()
-        .map(|(c, mut v)| {
-            v.sort();
-            let mut m = vec![v[0]];
-            for (s, e) in v.into_iter().skip(1) {
-                let last = m.last_mut().unwrap();
-                if s <= last.1 {
-                    last.1 = last.1.max(e);
-                } else {
-                    m.push((s, e));
-                }
-            }
-            (c, m)
-        })
+        .map(|(c, v)| (c, rustle::merge_ivs(v)))
         .collect())
 }
 

@@ -331,10 +331,7 @@ const BAND: i64 = 10;
 const OUTSIDE: u32 = u32::MAX;
 
 
-fn lines(path: &str) -> Result<Box<dyn BufRead>> {
-    let f = std::fs::File::open(path).with_context(|| format!("open {path}"))?;
-    Ok(if path.ends_with(".gz") { Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(f))) } else { Box::new(BufReader::new(f)) })
-}
+use rustle::open_text as lines;
 
 /// The windows of every contig of `contigs` (name, length): (contig, lo, hi), 0-based half-open, in header order.
 fn windows(contigs: &[(String, u64)], step: u64) -> Vec<(&str, u64, u64)> {
@@ -831,19 +828,7 @@ fn end_choice(gtf: &str, bam: &str, out: &str, which: &str, threads: usize, fast
                     if u16::from(rec.flags()) & 0x904 != 0 {
                         return Ok(());
                     }
-                    let (mut p, mut ch) = (start, Vec::new());
-                    for op in rec.cigar().iter() {
-                        let op = op?;
-                        let n = op.len() as i64;
-                        match op.kind() {
-                            Kind::Skip => {
-                                ch.push((p, p + n));
-                                p += n;
-                            }
-                            Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += n,
-                            _ => {}
-                        }
-                    }
+                    let (ch, p) = rustle::bam::cigar_introns(start, rec)?;
                     if !ch.is_empty() && want.contains(&ch) {
                         let e = got.entry(ch).or_default();
                         e.0.push(start);
@@ -1734,19 +1719,7 @@ fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, [ties, short
                         let Some(r) = parse(rec)? else { return Ok(()) };
                         let minus = r.strand == "-";
                         let x = &ix[minus as usize];
-                        let (mut p, mut ch) = (start, Vec::new());
-                        for op in rec.cigar().iter() {
-                            let op = op?;
-                            let n = op.len() as i64;
-                            match op.kind() {
-                                Kind::Skip => {
-                                    ch.push((p, p + n));
-                                    p += n;
-                                }
-                                Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += n,
-                                _ => {}
-                            }
-                        }
+                        let (ch, p) = rustle::bam::cigar_introns(start, rec)?;
                         let (a, b) = (start + 1, p);
                         let name = String::from_utf8_lossy(rec.name().map(|n| n.as_ref()).unwrap_or(b"")).into_owned();
                         let mut row = PRow { name, a, b, minus, introns: ch.len(), rel: 7, tids: Vec::new(), replaced: Vec::new(), key: None, canonical: None };

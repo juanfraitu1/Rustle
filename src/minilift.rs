@@ -183,18 +183,7 @@ fn read_gff3(path: &str) -> Result<Gff> {
 }
 
 fn merged(feats: &[Feat], leaves: &[usize]) -> Vec<(i64, i64)> {
-    let mut iv: Vec<(i64, i64)> = leaves.iter().map(|&l| (feats[l].start, feats[l].end)).collect();
-    iv.sort();
-    let mut out = vec![iv[0]];
-    for &(s, e) in &iv[1..] {
-        let last = out.last_mut().unwrap();
-        if s <= last.1 {
-            last.1 = last.1.max(e);
-        } else {
-            out.push((s, e));
-        }
-    }
-    out
+    rustle::merge_ivs(leaves.iter().map(|&l| (feats[l].start, feats[l].end)).collect())
 }
 
 /// Liftoff get_relative_child_coord: query position in the alignment's orientation

@@ -76,6 +76,25 @@ fn cigar_exons(ref_start: u64, cigar: &Cigar) -> Vec<(u64, u64)> {
 }
 
 /// Exons = alignment blocks (N = intron splits). 0-based [start, end).
+/// The introns (0-based half-open) of a BAM record whose 0-based start is `start`, and its end: M, D, =, X and N move the
+/// position, each N adds an intron.
+pub fn cigar_introns(start: i64, rec: &noodles_bam::Record) -> io::Result<(Vec<(i64, i64)>, i64)> {
+    let (mut p, mut ch) = (start, Vec::new());
+    for op in rec.cigar().iter() {
+        let op = op?;
+        let n = op.len() as i64;
+        match op.kind() {
+            Kind::Skip => {
+                ch.push((p, p + n));
+                p += n;
+            }
+            Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => p += n,
+            _ => {}
+        }
+    }
+    Ok((ch, p))
+}
+
 pub fn exons_from_cigar(ref_start: u64, cigar: &Cigar) -> Result<Vec<(u64, u64)>> {
     Ok(cigar_exons(ref_start, cigar))
 }
@@ -210,7 +229,7 @@ pub fn seek_to_span(
         .get_index_of(contig.as_bytes())
         .ok_or_else(|| anyhow::anyhow!("contig {contig} is not in the header of {bam_path}"))?;
     let bai = format!("{bam_path}.bai");
-    let index = noodles_bam::bai::read(&bai).map_err(|e| anyhow::anyhow!("reading {bai}: {e}"))?;
+    let index = shared_bai(&bai).map_err(|e| anyhow::anyhow!("reading {bai}: {e}"))?;
     let meta = index
         .reference_sequences()
         .get(id)

@@ -75,9 +75,7 @@ fn attr<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     None
 }
 
-fn create(path: &str) -> Result<std::io::BufWriter<std::fs::File>> {
-    Ok(std::io::BufWriter::new(std::fs::File::create(path).with_context(|| format!("write {path}"))?))
-}
+use rustle::create;
 
 pub fn relative_links(gtf: &str, copies: &str, out: &str) -> Result<()> {
     // oneread.py `models`: transcript -> (contig, sorted 0-based exons, its first line), in file order

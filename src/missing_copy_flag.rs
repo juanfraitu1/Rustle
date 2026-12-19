@@ -613,14 +613,7 @@ fn scan(args: &Args) -> Result<Vec<Row>> {
     let contigs: rustle::types::DetHashSet<String> = loci.iter().map(|l| l.1.clone()).collect();
     let genome = rustle::genome::GenomeIndex::from_fasta_contigs(&args.fasta, &contigs)?;
     let bai = format!("{}.bai", args.bam);
-    let open_reader = |workers: usize| -> Result<noodles_bam::io::Reader<noodles_bgzf::MultithreadedReader<std::io::BufReader<std::fs::File>>>> {
-        let file = std::fs::File::open(&args.bam)?;
-        let bgzf = noodles_bgzf::MultithreadedReader::with_worker_count(
-            std::num::NonZeroUsize::new(workers.max(1)).unwrap(),
-            std::io::BufReader::with_capacity(1 << 20, file),
-        );
-        Ok(noodles_bam::io::Reader::from(bgzf))
-    };
+    let open_reader = |workers: usize| rustle::bam::open_bam(&args.bam, workers);
     let header = open_reader(1)?.read_header()?;
     let index = noodles_bam::bai::read(&bai)?;
     let cons_path = format!("{}.consensus.fa", args.out);

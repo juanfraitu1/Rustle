@@ -1655,11 +1655,7 @@ fn unspliced_members(gtf: &str, fasta: &str, copies: &str, out: &str, threads: u
         fam.insert(f[gi].to_string(), f[fi].to_string());
     }
     let (urows, mrows) = mingle(&fam, &best);
-    let write = |path: String, head: &str, body: Vec<String>| -> Result<()> {
-        let tmp = format!("{path}.tmp");
-        std::fs::write(&tmp, format!("{head}\n{}", body.concat())).with_context(|| format!("write {tmp}"))?;
-        Ok(std::fs::rename(&tmp, &path)?)
-    };
+    let write = |path: String, head: &str, body: Vec<String>| rustle::put_file(&path, &format!("{head}\n{}", body.concat()));
     write(format!("{out}.fam.unspliced.tsv"), "unspliced_locus\tchrom\tstart\tend\tspliced_locus\tjunctions\tidentity\tfamily\tstatus\tfrom_family", urows.iter().map(|r| format!("{}\t{}\t{}\t{}\t{}\n", r[0], loci[&r[0]].1, loci[&r[0]].2, loci[&r[0]].3, r[1..].join("\t"))).collect())?;
     write(format!("{out}.fam.mingled.tsv"), "family\tmember\tkind\tfamilies_stage_id", mrows.iter().map(|r| r.join("\t") + "\n").collect())?;
     let place = |g: &str| loci.get(g).map(|l| (l.1.clone(), l.5.clone(), l.2, l.3));
@@ -1848,8 +1844,7 @@ fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Op
         }
         let _ = r;
     }
-    std::fs::write(format!("{out}.layers.tsv.tmp"), t)?;
-    std::fs::rename(format!("{out}.layers.tsv.tmp"), format!("{out}.layers.tsv"))?;
+    rustle::put_file(&format!("{out}.layers.tsv"), &t)?;
     println!("support_tier: {n_primary} transcripts with an uncontested primary alignment ({} stand on primaries alone, {} with tied support), {n_tied} tied-only -> {out}.gtf", per[0].0, per[1].0);
     Ok((n_primary, n_tied))
 }

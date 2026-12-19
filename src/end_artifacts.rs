@@ -15,18 +15,8 @@ pub const POLYA_WINDOW: i64 = 20;
 pub const POLYA_MAX_PCT: f64 = 60.0;
 pub const MAX_READS: u64 = 2;
 
-fn revcomp(s: &[u8]) -> Vec<u8> {
-    s.iter()
-        .rev()
-        .map(|&b| match b {
-            b'A' => b'T',
-            b'T' => b'A',
-            b'C' => b'G',
-            b'G' => b'C',
-            x => x,
-        })
-        .collect()
-}
+// callers upper-case first (`slice`), so keeping case changes nothing
+use crate::seq_utils::revcomp_keep_case as revcomp;
 
 fn upper(v: Vec<u8>) -> Vec<u8> {
     v.into_iter().map(|b| b.to_ascii_uppercase()).collect()

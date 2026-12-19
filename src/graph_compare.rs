@@ -101,9 +101,7 @@ fn read(p: &str) -> Result<String> {
     std::fs::read_to_string(p).with_context(|| format!("read {p}"))
 }
 
-fn int(s: &str) -> Result<i64> {
-    s.trim().parse().with_context(|| format!("not a whole number: {s:?}"))
-}
+use rustle::int;
 
 fn fasta(p: &str) -> Result<IndexMap<String, String>> {
     let mut s: IndexMap<String, String> = IndexMap::new();
@@ -451,14 +449,12 @@ impl Graph {
 }
 
 fn write(p: &str, head: &str, rows: &[Vec<String>]) -> Result<()> {
-    let tmp = format!("{p}.tmp");
     let mut s = format!("{head}\n");
     rows.iter().for_each(|r| {
         s += &r.join("\t");
         s.push('\n')
     });
-    std::fs::write(&tmp, s).with_context(|| format!("write {tmp}"))?;
-    Ok(std::fs::rename(&tmp, p)?)
+    rustle::put_file(p, &s)
 }
 
 const G2G: &str = "copy\tother\tshared_bases\tjunctions\tcarried\tother_uses\tchains\tchains_carried\tother_has_chain";

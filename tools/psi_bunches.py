@@ -23,17 +23,9 @@ whether an emitted transcript has the intron. With --contigs, tied records on ot
 primary is there is skipped; one whose primary is here counts as if its other records did not exist)."""
 import argparse, collections, multiprocessing, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from eq_classes import load_ties, floor_fn
+from eq_classes import load_ties, floor_fn, tx_strand
 from gtf_names import opn
 
-
-def tx_strand(r):
-    """The transcript's strand of a read: minimap2's ts:A tag says whether the transcript runs against the read (ts:A:-), so a
-    reverse-complemented cDNA read counts on its gene's strand (audit 2026-11-19). Without the tag: the alignment strand."""
-    rev = r.is_reverse
-    if r.has_tag("ts") and r.get_tag("ts") == "-":
-        rev = not rev
-    return "-" if rev else "+"
 
 def gtf_introns(gtf):
     """{(chrom, strand, start, end): gene_id} for the introns of the GTF's transcripts (1-based, first / last intron base)."""

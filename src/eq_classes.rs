@@ -195,13 +195,7 @@ fn scan<'a>(s: &Scan<'a>, (contig, lo, hi): (&str, u64, u64)) -> Result<Part<'a>
     Ok((placed, hits, members))
 }
 
-fn find(p: &mut [usize], mut x: usize) -> usize {
-    while p[x] != x {
-        p[x] = p[p[x]];
-        x = p[x];
-    }
-    x
-}
+use rustle::uf_find as find;
 
 /// Loci whose exon bases lie mostly (>= half) inside the BED's elements (gtf_exclude_bed.load_bed / covered).
 fn repeat_loci(loci: &Loci, bed: &str) -> Result<HashSet<String>> {

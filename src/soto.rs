@@ -29,7 +29,7 @@ use indexmap::IndexMap;
 use rayon::prelude::*;
 use rustle::genome::IndexedFasta;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::io::{BufRead, BufReader, BufWriter, Read, Write};
+use std::io::{BufRead, BufWriter, Read, Write};
 
 const S1C: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/bench/soto/soto_famCN_S1C.tsv");
 const S1E: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/bench/soto/soto_parCN_S1E.tsv");
@@ -292,14 +292,7 @@ type Iv = (i64, i64);
 
 // ------------------------------------------------------------------------------------------------- files
 
-fn open_text(path: &str) -> Result<Box<dyn BufRead>> {
-    let f = std::fs::File::open(path).with_context(|| format!("open {path}"))?;
-    Ok(if path.ends_with(".gz") {
-        Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(f)))
-    } else {
-        Box::new(BufReader::new(f))
-    })
-}
+use rustle::open_text;
 
 /// A header TSV as (column index, rows); CR stripped, short rows padded (csv.DictReader gives None, here "").
 struct Tsv {
@@ -332,9 +325,7 @@ impl Tsv {
     }
 }
 
-fn writer(path: &str) -> Result<BufWriter<std::fs::File>> {
-    Ok(BufWriter::new(std::fs::File::create(path).with_context(|| format!("create {path}"))?))
-}
+use rustle::create as writer;
 
 /// Python's float(): surrounding whitespace allowed, nan / inf accepted.
 fn pyfloat(s: &str) -> Option<f64> {
@@ -412,17 +403,7 @@ fn soto_genesets(truth: &str) -> Result<(Vec<(String, String)>, Vec<(String, Str
 
 // ------------------------------------------------------------------------------------------------- intervals
 
-fn merge(mut iv: Vec<Iv>) -> Vec<Iv> {
-    iv.sort_unstable();
-    let mut out: Vec<Iv> = Vec::with_capacity(iv.len());
-    for (a, b) in iv {
-        match out.last_mut() {
-            Some(l) if a <= l.1 => l.1 = l.1.max(b),
-            _ => out.push((a, b)),
-        }
-    }
-    out
-}
+use rustle::merge_ivs as merge;
 
 fn overlap_bp(u1: &[Iv], u2: &[Iv]) -> i64 {
     let (mut i, mut j, mut t) = (0, 0, 0);
@@ -857,13 +838,7 @@ fn cmd_curate(a: &GenomeArgs, truth: &str, rule: &str, contain: f64, full_source
 
 type Exon = (String, i64, i64, String, String); // chrom, start, end, strand, gene
 
-fn revcomp(s: &[u8]) -> Vec<u8> {
-    s.iter().rev().map(|c| match c {
-        b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A',
-        b'a' => b't', b'c' => b'g', b'g' => b'c', b't' => b'a',
-        x => *x,
-    }).collect()
-}
+use rustle::seq_utils::revcomp_keep_case as revcomp;
 
 /// Every annotated exon fully inside one merged SD98 region (X and the skip chromosomes never), sorted, deduplicated.
 fn sd98_exons(genes: &Genes, regions: &Regions, a: &GenomeArgs) -> Vec<Exon> {

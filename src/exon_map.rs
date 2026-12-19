@@ -155,13 +155,7 @@ fn build(mem: &[usize], rel: &[Vec<Iv>], best: &HashMap<(usize, usize), Pairs>) 
         }
     }
     let mut p: Vec<usize> = (0..ix.len()).collect();
-    fn find(p: &mut [usize], mut x: usize) -> usize {
-        while p[x] != x {
-            p[x] = p[p[x]];
-            x = p[x];
-        }
-        x
-    }
+    use rustle::uf_find as find;
     let mut uniq = mem.to_vec();
     uniq.sort();
     uniq.dedup();

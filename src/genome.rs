@@ -1180,40 +1180,4 @@ mod tests {
         let _ = std::fs::remove_file(format!("{fa_path}.fai"));
     }
 
-    /// If the real genome is present, prove the case-carrying reader matches pysam by
-    /// re-fetching 12 loci's exon sequences and comparing to the pysam bytes recorded in
-    /// `vg_family/testdata/indexed_fasta_pysam_fixture.json` (trimmed from the retired
-    /// `repeat_catalog_fixture.json`). Skipped (passes) when the 3.4G genome is unavailable (e.g. CI).
-    #[test]
-    #[ignore = "needs /home/juanfra/winloci_scratch/GGO.fasta (an old machine): it used to skip and count as passed"]
-    fn indexed_fasta_matches_pysam_on_real_genome() {
-        let genome = "/home/juanfra/winloci_scratch/GGO.fasta"; // test-only; not a shipped default
-        if !std::path::Path::new(&format!("{genome}.fai")).exists() {
-            eprintln!("real genome absent -> skipping pysam cross-check");
-            return;
-        }
-        let fx: serde_json::Value =
-            serde_json::from_str(include_str!("testdata/indexed_fasta_pysam_fixture.json"))
-                .expect("parse indexed_fasta fixture json");
-        let fa = match IndexedFasta::open(genome) {
-            Ok(f) => f,
-            Err(_) => return,
-        };
-        let mut n = 0usize;
-        for locus in fx["loci"].as_array().unwrap() {
-            let chrom = locus["chrom"].as_str().unwrap();
-            let want = locus["seq"].as_str().unwrap().as_bytes();
-            let mut got = Vec::new();
-            for p in locus["exons"].as_array().unwrap() {
-                let a = p.as_array().unwrap();
-                got.extend(
-                    fa.fetch(chrom, a[0].as_i64().unwrap(), a[1].as_i64().unwrap())
-                        .unwrap(),
-                );
-            }
-            assert_eq!(got, want, "pysam vs IndexedFasta MISMATCH at {chrom}");
-            n += 1;
-        }
-        assert!(n >= 12, "fixture holds 12 loci, read {n}");
-    }
 }

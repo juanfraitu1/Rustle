@@ -335,9 +335,7 @@ fn run_stages(genome: &Path, out: &str, threads: usize, p: &ScanParams, decompos
     Ok(s)
 }
 
-fn create(path: &str) -> Result<std::io::BufWriter<std::fs::File>> {
-    Ok(std::io::BufWriter::new(std::fs::File::create(path).with_context(|| format!("creating {path}"))?))
-}
+use crate::create;
 
 /// Stage 1, as the sandbox's `run_seed`; the genome is released before the pairs are counted.
 /// Returns (sequences, bases, candidates).
