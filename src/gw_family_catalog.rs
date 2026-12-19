@@ -800,7 +800,7 @@ fn main() -> Result<()> {
         gp.threads = args.threads;
         gp.minimap2 = refine_params.minimap2.clone();
         // `--min-identity` sets BOTH floors: the SD locus-discovery floor here AND the family-grouping floor
-        // (via refine_params above). Env RUSTLE_GENOME_MIN_IDENTITY (already applied by from_env) is overridden
+        // (via refine_params above). The default min_identity is overridden
         // only when the flag is given, so `--from-genome --min-identity 0.98` = SD98 discovery + grouping.
         if let Some(mi) = args.min_identity {
             gp.min_identity = mi;

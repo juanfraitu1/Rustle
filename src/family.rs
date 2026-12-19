@@ -25251,6 +25251,122 @@ pub mod copy_assign {
                 );
             }
 
+            /// Ground-truth validation on the sim5x 5-copy synthetic dataset (the python `copy_assign.py sim5x`
+            /// oracle): each read name encodes its TRUE copy, so we can report assignment accuracy. K = PSVs per
+            /// copy (the identifiability ladder): K=0 has no PSVs → all tied; K>=2 → ~100% accurate. Ignored by
+            /// default; run in release with RUSTLE_SIM5X_DIR set.
+            // PINNED in CI (P3): runs in the normal suite. Early-returns (passes) when RUSTLE_SIM5X_DIR is unset, so
+            // it is a no-op without the data; when the sim5x dir IS present it ASSERTS the identifiability ladder
+            // invariants (K=0 -> 100% tied; K>=2 -> acc|assigned >= 0.99). This is the non-circular accuracy point.
+            #[test]
+            fn smoke_sim5x_ground_truth() {
+                use crate::denovo_assemble::aligned_reads_from_bam;
+                use crate::genome::GenomeIndex;
+                let dir = match std::env::var("RUSTLE_SIM5X_DIR") {
+                    Ok(d) => d,
+                    Err(_) => return,
+                };
+                fn true_copy(name: &str) -> Option<usize> {
+                    name.split("_c").nth(1)?.split('_').next()?.parse().ok()
+                }
+                eprintln!(
+                    "{:>2} {:>7} {:>8} {:>11} {:>13} {:>11} {:>6}",
+                    "K", "reads", "PSVcols", "resolvable%", "acc|assigned", "acc|argmax", "tied%"
+                );
+                for k in [0u32, 1, 2, 4] {
+                    let ref_fa = format!("{dir}/sim5x_K{k}.ref.fa");
+                    let bam = format!("{dir}/sim5x_K{k}.bam");
+                    if !std::path::Path::new(&bam).exists() {
+                        continue;
+                    }
+                    let genome = GenomeIndex::from_fasta(&ref_fa).expect("ref");
+                    let contig = format!("SIM5X_K{k}");
+                    let clen = genome.chrom_len(&contig);
+                    let len_g = (clen - 4 * 2000) / 5;
+                    let unit = len_g + 2000;
+                    let copies_owned: Vec<DenovoTranscript> = (0..5)
+                        .map(|c| {
+                            let start = c as u64 * unit;
+                            let end = start + len_g;
+                            let seq = genome.fetch_sequence(&contig, start, end).unwrap();
+                            DenovoTranscript {
+                                tid: format!("copy{c}"),
+                                chrom: contig.clone(),
+                                start,
+                                end,
+                                n_reads: 0,
+                                strand: '+',
+                                introns: vec![],
+                                seq,
+                                ..Default::default()
+                            }
+                        })
+                        .collect();
+                    let copies: Vec<&DenovoTranscript> = copies_owned.iter().collect();
+                    let fp = build_family_profiles(&copies, None);
+                    let reads = aligned_reads_from_bam(&bam, 4).expect("bam");
+                    let names: Vec<String> = reads.iter().map(|br| br.name.clone()).collect();
+                    let ars: Vec<AlignedRead> = reads.into_iter().map(|br| br.read).collect();
+                    let assigns = assign_family(&copies, &ars, &AssignParams::default(), None);
+                    let (mut n, mut resolvable, mut assigned, mut tied) =
+                        (0usize, 0usize, 0usize, 0usize);
+                    let (mut corr_assigned, mut corr_argmax) = (0usize, 0usize);
+                    for (ri, a) in &assigns {
+                        let true_c = match true_copy(&names[*ri]) {
+                            Some(t) => t,
+                            None => continue,
+                        };
+                        n += 1;
+                        match a.status {
+                            AssignStatus::Tied => tied += 1,
+                            _ => {
+                                resolvable += 1;
+                                corr_argmax += (a.best_copy == true_c) as usize;
+                                if a.status == AssignStatus::Assigned {
+                                    assigned += 1;
+                                    corr_assigned += (a.best_copy == true_c) as usize;
+                                }
+                            }
+                        }
+                    }
+                    let pct = |x: usize| {
+                        if n > 0 {
+                            100.0 * x as f64 / n as f64
+                        } else {
+                            0.0
+                        }
+                    };
+                    let acc =
+                        |c: usize, d: usize| if d > 0 { c as f64 / d as f64 } else { f64::NAN };
+                    eprintln!(
+                        "{k:>2} {n:>7} {:>8} {:>10.1}% {:>13.3} {:>11.3} {:>5.1}%",
+                        fp.n_cols,
+                        pct(resolvable),
+                        acc(corr_assigned, assigned),
+                        acc(corr_argmax, resolvable),
+                        pct(tied),
+                    );
+                    // PINNED INVARIANTS (the identifiability ladder; assert when sim5x data is present):
+                    //   K=0  -> exonically identical, no PSVs => 100% Tied, 0 assigned.
+                    //   K>=2 -> reads span >=2 distinguishing PSVs => near-perfect accuracy on the ASSIGNED reads.
+                    if n > 0 {
+                        if k == 0 {
+                            assert_eq!(resolvable, 0, "sim5x K=0 must be 100% tied (no PSVs); got {resolvable} resolvable / {n}");
+                            assert_eq!(
+                                assigned, 0,
+                                "sim5x K=0 must assign 0 reads; got {assigned}"
+                            );
+                        } else if k >= 2 && assigned > 0 {
+                            let acc_assigned = corr_assigned as f64 / assigned as f64;
+                            assert!(
+                        acc_assigned >= 0.99,
+                        "sim5x K={k}: acc|assigned {acc_assigned:.4} < 0.99 ({corr_assigned}/{assigned} correct)"
+                    );
+                        }
+                    }
+                }
+            }
+
             #[test]
             fn assign_minus_strand_copy_reverse_complements_read_base() {
                 // copyB is on the '-' strand: its allele vector is in transcription space, so the read's
@@ -35154,7 +35270,7 @@ pub mod denovo_pipeline {
             return Ok(Vec::new());
         }
         // How many DISTINCT exon pairs must support a locus pair before it becomes an edge
-        // (`RUSTLE_SHARED_EXON_MIN_COUNT`, default 1 = the original any-one-exon rule).
+        // (1 = the original any-one-exon rule).
         //
         // One shared exon is weak evidence: a single conserved domain or an exonised repeat links two loci that
         // are not paralogs. Measured on chr1+chr15 (HUMAN) with every isoform's exons pooled, the any-one-exon
@@ -45881,6 +45997,46 @@ pub mod denovo_pipeline {
             ))
         }
 
+        /// Scan every mapped alignment in a BAM into `BamRead`s (the copy-assignment read input). I/O driver,
+        /// mirroring `primary_reads_from_bam`. Includes secondary/supplementary (multimappers are exactly what
+        /// assignment resolves); the chrom resolves from the header.
+        #[cfg(test)] // the reader of the sim5x accuracy test only (row 2500)
+        pub fn aligned_reads_from_bam(bam_path: &str, threads: usize) -> Result<Vec<BamRead>> {
+            let mut reader = crate::bam::open_bam(bam_path, threads.max(1))?;
+            let header = reader.read_header()?;
+            let mut record = RecordBuf::default();
+            let mut out = Vec::new();
+            while reader.read_record_buf(&header, &mut record)? > 0 {
+                let chrom = match record
+                    .reference_sequence_id()
+                    .and_then(|id| header.reference_sequences().get_index(id))
+                {
+                    Some((name, _)) => format!("{name}"),
+                    None => continue,
+                };
+                if let Some((read, mapq, name, as_score, de, is_supplementary, is_secondary)) =
+                    aligned_read_from_record(&record)
+                {
+                    let (reverse, ts) =
+                        (record.flags().is_reverse_complemented(), record_ts(&record));
+                    out.push(BamRead {
+                        chrom,
+                        read,
+                        mapq,
+                        name,
+                        as_score,
+                        ms: 0,
+                        de,
+                        is_supplementary,
+                        is_secondary,
+                        reverse,
+                        ts,
+                    });
+                }
+            }
+            Ok(out)
+        }
+
         /// [`aligned_reads_from_bam`] WITHOUT read sequence and quality, decoded from LAZY records (no `RecordBuf`).
         ///
         /// Every `BamRead` field except `read.seq`/`read.qual` (left empty) is identical to what
@@ -49128,7 +49284,7 @@ pub mod denovo_pipeline {
             // the all-canonical rule was doing DOUBLE DUTY -- it drops NPIPB12 (bad) but also drops MIS-CHAINS (good),
             // since a spuriously chained junction is usually non-canonical. So tolerance is granted only to SMALL
             // introns: a 252 bp non-canonical junction (NPIPB12's) is a plausible real splice variant, a 104 kb one
-            // is a mis-chain. Above `RUSTLE_JUNCTION_NC_MAX_BP` (default 10 kb) canonical is still required.
+            // is a mis-chain. Above 10 kb canonical is still required.
             //
             // ── MEASURED 2026-09-01 (docs/families_ledger.md §6au-§6aw). READ THIS BEFORE FLIPPING THE DEFAULT. ──
             // The reviewer's objection ("do not attend only to canonical junctions") is CORRECT, and there are
