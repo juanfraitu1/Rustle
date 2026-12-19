@@ -14,6 +14,7 @@ import argparse, os, re, subprocess, sys, tempfile
 
 MIN_ID, MIN_LEN, MIN_FRAC = 0.90, 1000, 0.10      # Ren 2026 (0.10 of the gene) + SD minimum 1 kbp
 GAP, QOV, FULL, EXON_ON = 5000, 0.5, 0.90, 0.5
+ARRAY_UNITS = 3
 MM2 = ['-x', 'asm20', '-c', '--secondary=yes', '-N', '10000', '--eqx', '-r', '500']  # Ren's command, -p from --secondary-ratio
 
 
@@ -128,6 +129,30 @@ def classify(copy, gene, exons_q, glen):
     return k, cover, present
 
 
+def collapse_arrays(cl, min_units=ARRAY_UNITS):
+    """Row 2512: >= min_units copies of one query in tandem (same contig, each next copy starts within
+    max(GAP, previous copy length) of the previous end) become ONE array entry with a unit count. cl: classified copies
+    [(copy, class, cover, exons_present, units)]; no_exon copies are left as they are and do not join arrays."""
+    out, run = [], []
+    def flush():
+        if len(run) >= min_units:
+            cs = [x[0] for x in run]
+            k = 'self' if any(x[1] == 'self' for x in run) else 'array'
+            out.append((dict(t=cs[0]['t'], st=cs[0]['st'], ts=min(c['ts'] for c in cs), te=max(c['te'] for c in cs),
+                             ident=min(c['ident'] for c in cs), n=sum(c['n'] for c in cs)),
+                        k, max(x[2] for x in run), sorted(set().union(*[x[3] for x in run])), len(run)))
+        else:
+            out.extend(run)
+    for x in sorted((x for x in cl if x[1] != 'no_exon'), key=lambda x: (x[0]['t'], x[0]['ts'])):
+        p = run[-1][0] if run else None
+        if p and p['t'] == x[0]['t'] and x[0]['ts'] - p['te'] <= max(GAP, p['te'] - p['ts']):
+            run.append(x)
+        else:
+            flush(); run = [x]
+    flush()
+    return out + [x for x in cl if x[1] == 'no_exon']
+
+
 def ranges(nums):
     out, i = [], 0
     while i < len(nums):
@@ -155,6 +180,10 @@ def selftest():
     assert classify(dict(t='g', ts=49000, te=61000, qcov=[[0, 10000]]), gene, ex, 10000)[0] == 'self'
     assert classify(dict(t='c', ts=0, te=900, qcov=[[1000, 4000]]), gene, ex, 10000)[0] == 'no_exon'
     assert ranges([1, 2, 3, 5, 7, 8]) == '1-3,5,7-8'
+    u = lambda ts: (dict(t='c', st='+', ts=ts, te=ts + 3000, ident=0.95, n=1), 'full', 1.0, [1], 1)
+    ar = collapse_arrays([u(0), u(4000), u(8000), u(30000), u(100000), u(103500)])
+    assert [(x[1], x[4], x[0]['ts'], x[0]['te']) for x in ar] == [('array', 3, 0, 11000), ('full', 1, 30000, 33000),
+                                                              ('full', 1, 100000, 103000), ('full', 1, 103500, 106500)], ar
     print('selftest ok')
 
 
@@ -163,6 +192,7 @@ def main():
     ap.add_argument('--fasta'); ap.add_argument('--annot'); ap.add_argument('--genes')
     ap.add_argument('--out'); ap.add_argument('--threads', default='4')
     ap.add_argument('--secondary-ratio', default='0.001', help='minimap2 -p (default 0.001 = Ma 2026, keeps small partial copies; user 2026-12-19, row 2509; 0.3 = Ren 2026)')
+    ap.add_argument('--arrays', action='store_true', help='>= 3 tandem copies of one gene = one array entry with a unit count (row 2512)')
     ap.add_argument('--min-identity', type=float, default=MIN_ID, help='hit identity floor (default 0.90; 0.80 reaches older copies)'); ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args()
     if a.selftest:
@@ -202,22 +232,24 @@ def main():
     for qid, (g, ex) in q.items():
         glen = g[2] - g[1]
         cs = copies_of([h for h in hits if h['q'] == qid], glen, a.min_identity)
-        n = {'self': 0, 'full': 0, 'partial': 0, 'no_exon': 0, 'unannotated': 0}
-        for c in cs:
-            k, cover, present = classify(c, g, ex, glen)
+        cl = [(c, *classify(c, g, ex, glen), 1) for c in cs]
+        if a.arrays:
+            cl = collapse_arrays(cl)
+        n = {'self': 0, 'full': 0, 'partial': 0, 'array': 0, 'no_exon': 0, 'unannotated': 0}
+        for c, k, cover, present, units in cl:
             over = sorted({nm for t, s, e, nm in gl if t == c['t'] and s < c['te'] and e > c['ts']})
             n[k] += 1
-            n['unannotated'] += (k in ('full', 'partial') and not over)
+            n['unannotated'] += (k in ('full', 'partial', 'array') and not over)
             rows.append([g[4], qid, c['t'], c['ts'], c['te'], c['st'], k, f'{cover:.3f}', f'{c["ident"]:.4f}',
-                         f'{len(present)}/{len(ex)}', ranges(present), c['n'], ','.join(over) or 'unannotated'])
-        summ.append([g[4], qid, glen, len(ex), n['self'], n['full'], n['partial'], n['unannotated'], n['no_exon']])
+                         f'{len(present)}/{len(ex)}', ranges(present), c['n'], ','.join(over) or 'unannotated', units])
+        summ.append([g[4], qid, glen, len(ex), n['self'], n['full'], n['partial'], n['unannotated'], n['no_exon'], n['array']])
     with open(a.out + '.expansions.tsv', 'w') as f:
         f.write('gene\tquery\tcontig\tstart\tend\tstrand\tclass\tquery_cover\tmin_identity\texons_present\texons'
-                '\thits\tannotated_genes\n')
+                '\thits\tannotated_genes\tunits\n')
         for r in sorted(rows, key=lambda r: (r[0], r[1], r[2], r[3])):
             f.write('\t'.join(map(str, r)) + '\n')
     with open(a.out + '.expansions.summary.tsv', 'w') as f:
-        f.write('gene\tquery\tgene_bp\texons\tself\tfull_copies\tpartial_copies\tunannotated_copies\tno_exon_fragments\n')
+        f.write('gene\tquery\tgene_bp\texons\tself\tfull_copies\tpartial_copies\tunannotated_copies\tno_exon_fragments\tarrays\n')
         for r in summ:
             f.write('\t'.join(map(str, r)) + '\n')
     print(f'[expansions] {len(q)} queries, {len(rows)} copies -> {a.out}.expansions.tsv', file=sys.stderr)
