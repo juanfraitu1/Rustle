@@ -24247,45 +24247,6 @@ pub mod copy_assign {
                 assert_eq!(out.copy_gpos[0], vec![(0, 100), (1, 300)]); // col 2 re-indexed to 1
             }
 
-            // exploration harness: compare our direct DP vs poasta on a controlled indel+SNV pair.
-            fn aln_summary(tag: &str, msa: &[Vec<u8>]) -> (Vec<usize>, Vec<(usize, usize)>) {
-                // returns (ref-offset diff columns, gap runs as (ref_off, len)). Prints a compact view.
-                let (r0, r1) = (&msa[0], &msa[1]);
-                let (mut ro, mut diffs, mut gaps) = (0usize, Vec::new(), Vec::new());
-                let (mut gap_start, mut gap_len) = (0usize, 0usize);
-                for c in 0..r0.len() {
-                    let (ca, cb) = (r0[c], r1[c]);
-                    if cb == b'-' {
-                        if gap_len == 0 {
-                            gap_start = ro;
-                        }
-                        gap_len += 1;
-                    } else {
-                        if gap_len > 0 {
-                            gaps.push((gap_start, gap_len));
-                            gap_len = 0;
-                        }
-                        if ca != b'-' && ca != cb {
-                            diffs.push(ro);
-                        }
-                    }
-                    if ca != b'-' {
-                        ro += 1;
-                    }
-                }
-                if gap_len > 0 {
-                    gaps.push((gap_start, gap_len));
-                }
-                eprintln!(
-                    "[{tag}] cols={} diffs={} gap_runs={:?} first10diffs={:?}",
-                    r0.len(),
-                    diffs.len(),
-                    gaps,
-                    &diffs[..diffs.len().min(10)]
-                );
-                (diffs, gaps)
-            }
-
             // cost of a 2-row MSA under GapAffine(mismatch=1, gap_extend=1, gap_open=32): gap run = 32 + L, mismatch = 1.
             fn msa_pair_cost(msa: &[Vec<u8>]) -> u64 {
                 let (a, b) = (&msa[0], &msa[1]);
