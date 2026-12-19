@@ -18,6 +18,11 @@ use std::process::Command;
 /// fields; both families (GWFAM0 cross-chrom, GWFAM1 same-chrom) survived; and every new field is `NA`,
 /// which is correct on this path — `--cross-chrom` is the CONFLICT catalog, it builds no `E_r` graph, so
 /// it has no λ to certify. `NA` and not `0`: a missing certificate must not read as a disconnected family.
+/// ⚠ FIXTURE REBUILT 2026-12-19 (poasta removed): the old genome was one 40-bp block repeated, so every
+/// "copy" was the same sequence; poasta under-aligned c1:250-460 v c1:380-550 (core 0.05), the exact DP
+/// scored 1.0 and rightly merged them. The genome is now seeded random with c1:C a ~92 % copy of c1:B
+/// (make_bam.py). families.tsv is byte-identical to the old golden; copies.tsv / copies.fa change only in
+/// sequence and identity; poasta and the exact DP give identical products on it.
 #[test]
 fn default_cross_chrom_output_is_unchanged() {
     let bin = env!("CARGO_BIN_EXE_gw_family_catalog");

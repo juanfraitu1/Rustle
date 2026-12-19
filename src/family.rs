@@ -1525,7 +1525,7 @@ pub mod arms {
                     let path = if mx > LEN_CAP {
                         "LCS (len_cap)"
                     } else {
-                        "poasta exact"
+                        "exact DP"
                     };
                     eprintln!(
                         "[stage_f:bridge] START {cell} {i} {j} len {} x {} path={path}",
@@ -20824,7 +20824,6 @@ pub mod copy_assign {
             AssignParams, AssignStatus, Assignment, BubbleGraph, CopyProfile, ReadFeatures,
         };
         use crate::copy_split::{intron_chain_of, AlignedRead};
-        use crate::family_detect::family_graph::poa_msa_with_costs;
         use crate::family_detect::DenovoTranscript;
 
         /// erf via Abramowitz–Stegun 7.1.26 (|error| < 1.5e-7), enough for a tail test at alpha ~ 1e-3.
@@ -20924,7 +20923,7 @@ pub mod copy_assign {
         pub type PsvColumn = Vec<Option<(u64, u8)>>;
 
         /// Pairwise alignment of `other` (query) to `ref_seq` (target) via **minimap2 asm20** (`-c --eqx`),
-        /// returned in the SAME 2-row gapped-MSA format as `poa_msa_with_costs` (`[gapped_ref, gapped_other]`,
+        /// returned in the SAME 2-row gapped-MSA format as `exact_msa_pair` (`[gapped_ref, gapped_other]`,
         /// `b'-'` = gap) so `discover_psvs` can consume it unchanged. minimap2 (heuristic seed-chain-align) is
         /// far faster than poasta (exact Dijkstra DP) on the long (~10 kb) near-identical copy transcripts, and
         /// yields the same substitution columns. Opt in with RUSTLE_PSV_MINIMAP2=1.
@@ -21081,6 +21080,30 @@ pub mod copy_assign {
             rrow.extend(std::iter::repeat(b'-').take(other.len() - oo));
             orow.extend_from_slice(&other[oo..]);
             vec![rrow, orow]
+        }
+
+        /// EXACT global affine-gap alignment of two sequences under `banded_msa_pair`'s costs (mismatch 1, gap extend 1,
+        /// gap open 32), as the same 2-row gapped MSA: the band starts at |len_a - len_b| + 1024 and doubles until the
+        /// traceback stays inside it; at max(len) + 1 it holds every cell, so the result is the optimum. Replaced poasta
+        /// (2026-12-19), which had the same cost model but was measurably suboptimal on repeat-rich paralogs (see
+        /// `exact_pair_never_costs_more_than_banded`); co-optimal gap placement can differ from poasta's.
+        pub(crate) fn exact_msa_pair(a: &[u8], b: &[u8]) -> Vec<Vec<u8>> {
+            exact_msa_pair_from(a, b, a.len().abs_diff(b.len()) + 1024)
+        }
+
+        fn exact_msa_pair_from(a: &[u8], b: &[u8], band: usize) -> Vec<Vec<u8>> {
+            if a.is_empty() || b.is_empty() {
+                return vec![[a, &vec![b'-'; b.len()][..]].concat(), [&vec![b'-'; a.len()][..], b].concat()];
+            }
+            let full = a.len().max(b.len()) + 1;
+            let mut band = band.max(1).min(full);
+            loop {
+                if let Some(m) = banded_msa_pair(a, b, band) {
+                    return m;
+                }
+                assert!(band < full, "banded_msa_pair failed with a band holding every cell");
+                band = (band * 2).min(full);
+            }
         }
 
         /// Banded global affine-gap (Gotoh) alignment of two sequences, matching poasta's `GapAffine(mismatch=1,
@@ -22948,7 +22971,6 @@ pub mod copy_assign {
             engine: PsvEngine,
             blocks: bool,
         ) -> (Vec<PsvColumn>, Vec<bool>) {
-            use poasta::aligner::scoring::GapAffine;
             let n = copies.len();
             if n < 2 {
                 return (Vec::new(), vec![false; n]);
@@ -23018,12 +23040,8 @@ pub mod copy_assign {
                 } else if let Some(band) = banded {
                     Some(band) // banded DP succeeded within the band
                 } else {
-                    // forced poasta, or the band could not contain the alignment -> exact poasta (accuracy preserved)
-                    poa_msa_with_costs(
-                        &[ref_seq.clone(), oriented[other].to_vec()],
-                        GapAffine::new(1, 1, 32),
-                    )
-                    .ok()
+                    // forced exact (RUSTLE_PSV_POASTA), or the band could not contain the alignment -> exact DP
+                    Some(exact_msa_pair(ref_seq, &oriented[other]))
                 };
                 let mut amap = BTreeMap::new();
                 let mut diffs = BTreeSet::new();
@@ -23204,7 +23222,6 @@ pub mod copy_assign {
                 }
             };
             let is_intronic = |gpos: u64| c0.introns.iter().any(|&(d, a)| gpos >= d && gpos < a);
-            use poasta::aligner::scoring::GapAffine;
             // poasta is exact but O(n^2); above this, fall back to minimap2. Overridable via `RUSTLE_POA_CAP` (set from
             // `copy_assign --poa-cap`, default 20000). Read via env var rather than a fn parameter (see the rationale at
             // `RUSTLE_SKIP_POA_DIAGNOSTIC`).
@@ -23242,10 +23259,7 @@ pub mod copy_assign {
                         if let Some(m) = banded {
                             Ok(m)
                         } else if ref_span.len().max(os.len()) <= poa_cap {
-                            poa_msa_with_costs(
-                                &[ref_span.clone(), os.clone()],
-                                GapAffine::new(1, 1, 32),
-                            )
+                            Ok(exact_msa_pair(ref_span, os))
                         } else {
                             Err(anyhow::anyhow!("no aligner could take this pair"))
                         }
@@ -26031,27 +26045,6 @@ pub mod copy_assign {
                 (diffs, gaps)
             }
 
-            #[test]
-            fn explore_directdp_vs_poasta_on_indel_pair() {
-                use poasta::aligner::scoring::GapAffine;
-                let a = rand_seq(400, 0xE0F1);
-                // B = A with a 50 bp deletion at [150,200) and SNVs at ref offsets 40 and 300.
-                let mut b: Vec<u8> = a[0..150].to_vec();
-                b.extend_from_slice(&a[200..400]);
-                let flip = |x: u8| if x == b'A' { b'C' } else { b'A' };
-                // apply SNVs in B coords: offset 40 (shared prefix), offset 250 (= A offset 300 in the suffix)
-                b[40] = flip(b[40]);
-                b[250] = flip(b[250]);
-                let poasta = poa_msa_with_costs(&[a.clone(), b.clone()], GapAffine::new(1, 1, 32))
-                    .expect("poasta");
-                let banded = banded_msa_pair(&a, &b, 100).expect("banded fits");
-                let (pd, pg) = aln_summary("poasta", &poasta);
-                let (bd, bg) = aln_summary("direct", &banded);
-                eprintln!("SAME diffs? {} | SAME gaps? {}", pd == bd, pg == bg);
-                // the SNVs live at A offsets 40 and 300; a clean alignment reports exactly those 2 diffs + one 50bp gap.
-                eprintln!("true SNVs at A-offsets [40, 300]; true deletion at A [150,200)");
-            }
-
             // cost of a 2-row MSA under GapAffine(mismatch=1, gap_extend=1, gap_open=32): gap run = 32 + L, mismatch = 1.
             fn msa_pair_cost(msa: &[Vec<u8>]) -> u64 {
                 let (a, b) = (&msa[0], &msa[1]);
@@ -26074,19 +26067,13 @@ pub mod copy_assign {
             }
 
             #[test]
-            fn banded_dp_never_costs_more_than_poasta_on_divergent_pairs() {
-                // Load-bearing invariant: our exact banded DP is a provably optimal affine-gap aligner, so on any pair it
-                // must cost NO MORE than poasta's graph aligner. This guards the DP's correctness across divergent,
-                // multi-indel, truncated paralog-like pairs. (On the real GGO paralogs poasta is in fact measurably
-                // suboptimal — GSTM banded 1181 < poasta 1331, PCDHB 3474 < 4152, both validity-checked — but that
-                // reproduction is data-shape-dependent, so here we only assert the guarantee and report any gap.)
-                // Both alignments are validated to reconstruct their inputs before their costs are compared.
-                use poasta::aligner::scoring::GapAffine;
+            fn exact_pair_never_costs_more_than_banded() {
+                // `exact_msa_pair` (the poasta replacement, 2026-12-19) widens its band until the alignment fits: started
+                // from a band of 1 it must reach the optimum a wide band finds, on repeat-rich divergent pairs with an
+                // internal deletion and a truncation (where poasta was suboptimal: GSTM 1331 v 1181, PCDHB 4152 v 3474).
                 let validate = |msa: &[Vec<u8>], a: &[u8], b: &[u8]| -> bool {
                     msa.len() == 2 && msa[0].len() == msa[1].len() && {
-                        let ung = |r: &[u8]| -> Vec<u8> {
-                            r.iter().copied().filter(|&c| c != b'-').collect()
-                        };
+                        let ung = |r: &[u8]| -> Vec<u8> { r.iter().copied().filter(|&c| c != b'-').collect() };
                         ung(&msa[0]) == a && ung(&msa[1]) == b
                     }
                 };
@@ -26096,20 +26083,13 @@ pub mod copy_assign {
                     b'G' => b'T',
                     _ => b'A',
                 };
-                let mut poasta_suboptimal = 0usize;
                 for seed in 0..4u64 {
-                    // REPETITIVE sequence is the key: real transcripts have low-complexity / repeat content, and that is
-                    // where poasta's graph search takes a garden path and bounds out. (On clean random sequence poasta is
-                    // optimal; on tiled-motif sequence — like here — it is not.) Tile 8 short motifs to ~900 bp.
-                    let motifs: Vec<Vec<u8>> = (0..8)
-                        .map(|m| rand_seq(60, 0x1000 + seed * 97 + m))
-                        .collect();
+                    let motifs: Vec<Vec<u8>> = (0..8).map(|m| rand_seq(60, 0x1000 + seed * 97 + m)).collect();
                     let mut r = SplitMix64(seed.wrapping_mul(0xABCD) | 1);
                     let mut a: Vec<u8> = Vec::new();
                     for _ in 0..15 {
                         a.extend_from_slice(&motifs[(r.next_u64() % 8) as usize]);
                     }
-                    // b: ~9% subs + a 90 bp internal deletion + a 240 bp terminal truncation (length disparity + repeats).
                     let mut b: Vec<u8> = a[80..a.len() - 240].to_vec();
                     b.drain(400..490);
                     for pos in b.iter_mut() {
@@ -26117,40 +26097,13 @@ pub mod copy_assign {
                             *pos = flip(*pos);
                         }
                     }
-                    let band = a.len().abs_diff(b.len()) + 1024;
-                    let banded = banded_msa_pair(&a, &b, band).expect("banded fits");
-                    let poasta =
-                        poa_msa_with_costs(&[a.clone(), b.clone()], GapAffine::new(1, 1, 32))
-                            .expect("poasta");
-                    assert!(
-                        validate(&banded, &a, &b),
-                        "banded alignment must reconstruct both inputs"
-                    );
-                    assert!(
-                        validate(&poasta, &a, &b),
-                        "poasta alignment must reconstruct both inputs"
-                    );
-                    let (bc, pc) = (msa_pair_cost(&banded), msa_pair_cost(&poasta));
-                    // THE OPTIMALITY INVARIANT: our exact banded DP is never more expensive than poasta.
-                    assert!(
-                        bc <= pc,
-                        "seed {seed}: banded {bc} must be <= poasta {pc} (banded is exact-optimal)"
-                    );
-                    if bc < pc {
-                        poasta_suboptimal += 1;
-                        eprintln!(
-                            "seed {seed}: poasta SUBOPTIMAL — banded={bc} < poasta={pc} (Δ={})",
-                            pc - bc
-                        );
-                    }
+                    let wide = banded_msa_pair(&a, &b, a.len().max(b.len()) + 1).expect("a full band always fits");
+                    let grown = exact_msa_pair_from(&a, &b, 1);
+                    assert!(validate(&wide, &a, &b) && validate(&grown, &a, &b), "seed {seed}: alignments must reconstruct both inputs");
+                    assert!(validate(&exact_msa_pair(&a, &b), &a, &b));
+                    assert_eq!(msa_pair_cost(&grown), msa_pair_cost(&wide), "seed {seed}: the grown band must reach the optimum");
                 }
-                // On repetitive (transcript-like) sequence poasta is measurably suboptimal — the same failure seen on the
-                // real GGO paralogs (GSTM banded 1181 < poasta 1331; PCDHB 3474 < 4152, both validity-checked). The exact
-                // banded DP recovers the true optimum every time.
-                assert!(
-            poasta_suboptimal > 0,
-            "expected poasta to be suboptimal on >=1 repetitive divergent pair; got {poasta_suboptimal}/4"
-        );
+                assert_eq!(exact_msa_pair(b"ACG", b""), vec![b"ACG".to_vec(), b"---".to_vec()]);
             }
 
             #[test]
@@ -68008,8 +67961,8 @@ pub mod family_detect {
     pub mod family_graph {
         //! Contiguous-core homology kernel shared by family detection, edge confirmation and rescue.
         //!
-        //! `poa_msa_with_costs` (poasta POA MSA with explicit affine costs), the contiguous-core coverage
-        //! criterion built on it (`contiguous_core_coverage*`, with the bounded/LCS fallback and the
+        //! The contiguous-core coverage criterion (exact pairwise affine DP `exact_msa_pair`; poasta until
+        //! 2026-12-19) (`contiguous_core_coverage*`, with the bounded/LCS fallback and the
         //! process-wide memo), `longest_common_substring`, and `core_coverage_reaches`.
         //!
         //! The per-exon `FamilyGraph` object this module was named after (exon-equivalence classes, junction
@@ -68019,177 +67972,6 @@ pub mod family_detect {
         //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
         
 
-        use anyhow::Result;
-
-        /// Build a POA graph by progressively aligning each sequence under the given poasta `AlignmentConfig`.
-        /// Generic over the config so `poa_msa_with_costs` can pick exact Dijkstra or exact-A* (`AffineMinGapCost`)
-        /// without duplicating the loop — both compute the same OPTIMAL-cost alignment (A* only prunes the search).
-        fn build_poa_graph<C>(
-            seqs: &[Vec<u8>],
-            config: C,
-        ) -> Result<poasta::graphs::poa::POAGraph<u32>>
-        where
-            C: poasta::aligner::config::AlignmentConfig,
-        {
-            use anyhow::anyhow;
-            use poasta::aligner::scoring::AlignmentType;
-            use poasta::aligner::PoastaAligner;
-            use poasta::graphs::poa::{POAGraph, POANodeIndex};
-
-            let aligner = PoastaAligner::new(config, AlignmentType::Global);
-            let mut graph: POAGraph<u32> = POAGraph::new();
-            let unit_weights: Vec<usize> = vec![1; seqs.iter().map(|s| s.len()).max().unwrap_or(0)];
-            for (i, seq) in seqs.iter().enumerate() {
-                let w = &unit_weights[..seq.len()];
-                if graph.is_empty() {
-                    // First sequence: add unaligned (no existing graph to align to).
-                    graph
-                        .add_alignment_with_weights(&format!("seq{i}"), seq, None, w)
-                        .map_err(|e| anyhow!("poasta add_alignment_with_weights failed: {e}"))?;
-                } else {
-                    // Subsequent sequences: align against the current graph.
-                    let aln_result = aligner.align::<u32, _>(&graph, seq);
-                    let alignment = if aln_result.alignment.is_empty() {
-                        None
-                    } else {
-                        Some(
-                            &aln_result.alignment as &poasta::aligner::Alignment<POANodeIndex<u32>>,
-                        )
-                    };
-                    graph
-                        .add_alignment_with_weights(&format!("seq{i}"), seq, alignment, w)
-                        .map_err(|e| anyhow!("poasta add_alignment_with_weights failed: {e}"))?;
-                }
-            }
-            Ok(graph)
-        }
-
-        /// Multiple sequence alignment via poasta POA graph traversal with EXPLICIT
-        /// affine-gap costs: one row per input sequence, in input order, padded with
-        /// b'-' for gaps; errors if fewer than 2 sequences are given. The caller picks
-        /// the scoring, so a specialised alignment (e.g. the contiguous-core gate) can
-        /// anchor a conserved core against divergent flanks.
-        ///
-        /// `GapAffine::new(cost_mismatch, cost_gap_extend, cost_gap_open)`.
-        pub fn poa_msa_with_costs(
-            seqs: &[Vec<u8>],
-            gap_costs: poasta::aligner::scoring::GapAffine,
-        ) -> Result<Vec<Vec<u8>>> {
-            use anyhow::anyhow;
-
-            if seqs.len() < 2 {
-                return Err(anyhow!("poa_msa requires at least 2 sequences"));
-            }
-
-            // Exact gap-affine global alignment. Default HERE = AffineDijkstra (uniform-cost search).
-            // RUSTLE_POA_ASTAR=1 swaps in AffineMinGapCost = the SAME optimal-cost search with an admissible
-            // min-gap-cost A* heuristic.
-            // VERIFIED (2026-07-12) on real families GSTM(745 cols)/DAZ/RBMY(1542)/PCDHB(3293): A* is BYTE-IDENTICAL to
-            // Dijkstra (families/quant/assignments diff = 0) — so the co-optimal-traceback concern does not bite here —
-            // but gives NO measurable speedup UNDER THE PSV GAP COSTS (0.0/0.5/12.7s, PCDHB marginally slower):
-            // poasta's min-gap heuristic does not prune those paralog alignments. So Dijkstra stays the default on
-            // THIS path.
-            // ⚠ THE SCOPE OF THAT "no speedup" FINDING WAS TOO WIDE. Re-measured 2026-08-09 on the contiguous-core
-            // path, whose gap_open is 32 rather than the PSV costs: A* is 32-44% FASTER there (paired interleaved
-            // n=5, 15/15 wins; TFRC 0.563x, TBP 0.593x, HERC2 0.678x) with all 75 control-panel output files
-            // byte-identical. That path therefore selects A* explicitly via `contiguous_core_coverage`, which calls
-            // `poa_msa_with_costs_cfg` — it does NOT go through this env switch.
-            // (minimap2 via RUSTLE_PSV_MINIMAP2 is fast but LOSES PSVs — 109 vs 3293 on PCDHB, 0 vs 745 on GSTM — as it
-            // clips divergent flanks; not a safe default. The exact-DP cost is inherent to accurate PSV discovery.)
-            // ⚠ WAS `var_os(..).is_some()`, i.e. `RUSTLE_POA_ASTAR=0` TURNED A* ON here. That is the tree's
-            // opt-in idiom (`set and not "0"`) inverted, and it silently invalidates any A/B that disables the
-            // toggle: measured 2026-08-09, a copy_assign GSTM run with `RUSTLE_POA_ASTAR=0` was ~8% FASTER than
-            // the unset default, because the "off" arm had switched THIS path to A*. Parsed as an ordinary
-            // opt-in flag now. The DEFAULT (unset) is unchanged, so no shipped configuration moves.
-            let astar =
-                matches!(std::env::var("RUSTLE_POA_ASTAR"), Ok(ref v) if v != "0" && !v.is_empty());
-            poa_msa_with_costs_cfg_inner(seqs, gap_costs, astar)
-        }
-
-        /// [`poa_msa_with_costs`] with the aligner variant passed EXPLICITLY instead of read from the environment.
-        ///
-        /// Exists because the two poasta consumers want different defaults and must not share a global switch:
-        /// the PSV/MSA path measured A* as no faster under ITS gap costs (see the note above), while the
-        /// contiguous-core path (gap_open=32) measured 32-44% faster with byte-identical output. A caller that
-        /// picks the variant can be memoized, because the variant is then an explicit part of the cache key
-        /// rather than ambient state.
-        pub fn poa_msa_with_costs_cfg(
-            seqs: &[Vec<u8>],
-            gap_costs: poasta::aligner::scoring::GapAffine,
-            astar: bool,
-        ) -> Result<Vec<Vec<u8>>> {
-            use anyhow::anyhow;
-            if seqs.len() < 2 {
-                return Err(anyhow!("poa_msa requires at least 2 sequences"));
-            }
-            poa_msa_with_costs_cfg_inner(seqs, gap_costs, astar)
-        }
-
-        fn poa_msa_with_costs_cfg_inner(
-            seqs: &[Vec<u8>],
-            gap_costs: poasta::aligner::scoring::GapAffine,
-            astar: bool,
-        ) -> Result<Vec<Vec<u8>>> {
-            use anyhow::anyhow;
-            use poasta::aligner::config::{AffineDijkstra, AffineMinGapCost};
-            use poasta::graphs::poa::POAGraph;
-            use poasta::io::fasta::poa_graph_to_fasta;
-
-            let graph: POAGraph<u32> = if astar {
-                build_poa_graph(seqs, AffineMinGapCost(gap_costs))?
-            } else {
-                build_poa_graph(seqs, AffineDijkstra(gap_costs))?
-            };
-
-            // Extract the MSA rows by using poasta's public poa_graph_to_fasta function,
-            // which walks the graph in topological order and writes aligned FASTA records.
-            // We write into a Vec<u8> buffer and parse the resulting FASTA lines.
-            let mut fasta_buf: Vec<u8> = Vec::new();
-            poa_graph_to_fasta(&graph, &mut fasta_buf)
-                .map_err(|e| anyhow!("poa_graph_to_fasta failed: {e}"))?;
-
-            // Parse the FASTA output: each sequence record is a set of lines starting with '>'.
-            // We collect the sequences in order and convert them to Vec<u8> rows.
-            let mut msa: Vec<Vec<u8>> = Vec::with_capacity(seqs.len());
-            let mut current_seq: Option<Vec<u8>> = None;
-            for line in fasta_buf.split(|&b| b == b'\n') {
-                if line.is_empty() {
-                    continue;
-                }
-                if line[0] == b'>' {
-                    if let Some(seq) = current_seq.take() {
-                        msa.push(seq);
-                    }
-                    current_seq = Some(Vec::new());
-                } else if let Some(ref mut seq) = current_seq {
-                    seq.extend_from_slice(line);
-                }
-            }
-            if let Some(seq) = current_seq {
-                msa.push(seq);
-            }
-
-            if msa.len() != seqs.len() {
-                return Err(anyhow!(
-                    "poa_msa: expected {} rows from graph but got {}",
-                    seqs.len(),
-                    msa.len()
-                ));
-            }
-
-            // poasta's fasta_aln_for_seq has an off-by-one in the trailing-gap fill for
-            // sequences whose path ends before max_col, so rows can occasionally come
-            // back one column short. Pad with trailing gaps to the max row length —
-            // this is content-neutral for an MSA (gaps are not part of the ungapped
-            // sequence) and the round-trip ungap(row) ≡ original input is preserved.
-            let n_cols = msa.iter().map(|r| r.len()).max().unwrap_or(0);
-            for row in msa.iter_mut() {
-                if row.len() < n_cols {
-                    row.extend(std::iter::repeat(b'-').take(n_cols - row.len()));
-                }
-            }
-            Ok(msa)
-        }
 
         /// POA-derived CONTIGUOUS-CORE coverage of two sequences.
         ///
@@ -68246,19 +68028,16 @@ pub mod family_detect {
         /// one is faster depends on the SHAPE of the pair, which is a property of the CALL SITE (see
         /// [`contiguous_core_coverage_bounded_with`]).
         pub fn contiguous_core_coverage_with(a: &[u8], b: &[u8], astar: bool) -> f64 {
-            use poasta::aligner::scoring::GapAffine;
             let minlen = a.len().min(b.len());
             if minlen == 0 {
                 return 0.0;
             }
             // Dedicated strong-gap-open scoring (mismatch=1, gap_extend=1, gap_open=32).
             // See the doc comment: anchors the conserved core against divergent flanks.
-            let core_gap_costs = GapAffine::new(1, 1, 32);
-            let msa = match poa_msa_with_costs_cfg(&[a.to_vec(), b.to_vec()], core_gap_costs, astar)
-            {
-                Ok(m) => m,
-                Err(_) => return 0.0,
-            };
+            // shortcut: `astar` no longer changes the alignment (one exact DP since poasta went, 2026-12-19); it stays in
+            // the memo keys and signatures of this legacy path, remove it with RUSTLE_POA_ASTAR if the path is ever reworked
+            let _ = astar;
+            let msa = crate::copy_assign::copy_assign_pipeline::exact_msa_pair(a, b);
             if msa.len() != 2 {
                 return 0.0;
             }

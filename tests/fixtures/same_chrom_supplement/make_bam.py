@@ -2,8 +2,8 @@
 """Generate a small fixture BAM for the same-chromosome supplement integration test.
 
 Design:
-- c1 (600 bp) and c2 (320 bp) with block-repeat sequence so canonical GT-AG splice
-  sites occur at predictable boundaries.
+- c1 (600 bp) and c2 (320 bp) of seeded random sequence with GT-AG planted at every splice site;
+  c2:0-260 = c1:0-260, c1:C a ~92 % identical copy of c1:B (see below).
 - Four loci:
     c1:A  start=0,   donor=59,  acceptor=201, end=260  (118 bp spliced, +)
     c2:X  start=0,   donor=59,  acceptor=201, end=260  (118 bp spliced, +)
@@ -18,21 +18,25 @@ Design:
 import pysam
 import os
 
-# Genome sequence: 10-bp blocks of A, G, T, C repeated.
-def genome_seq(n_blocks):
-    return "".join(["A" * 10 + "G" * 10 + "T" * 10 + "C" * 10 for _ in range(n_blocks)])
-
+# Genome sequence: seeded random bases (no repeat, so overlapping copies are NOT the same sequence), with c2:0-260
+# a copy of c1:0-260 (the cross-chrom family) and GT / AG planted at every donor / acceptor.
+import random
+_rng = random.Random(20261219)
 C1_LEN = 600
 C2_LEN = 320
-
-ref = {
-    "c1": genome_seq(C1_LEN // 40),
-    "c2": genome_seq(C2_LEN // 40),
-}
-
-# Ensure lengths are exact (n_blocks may overshoot).
-ref["c1"] = ref["c1"][:C1_LEN]
-ref["c2"] = ref["c2"][:C2_LEN]
+c1 = [_rng.choice("ACGT") for _ in range(C1_LEN)]
+for donor, acceptor in [(59, 211), (299, 371), (419, 451)]:
+    c1[donor:donor + 2] = "GT"
+    c1[acceptor - 2:acceptor] = "AG"
+# c1:C (exons 380-419, 451-550) is a ~92 % identical copy of c1:B (exons 250-299, 371-460), position by
+# position along the spliced sequences, so B and C are homologous but distinct. Filled in order: where a C base
+# also lies in a B exon, it is copied before B reads it.
+b_pos = list(range(250, 299)) + list(range(371, 460))
+c_pos = list(range(380, 419)) + list(range(451, 550))
+for b, c in zip(b_pos, c_pos):
+    c1[c] = c1[b] if _rng.random() > 0.08 else _rng.choice([x for x in "ACGT" if x != c1[b]])
+c1 = "".join(c1)
+ref = {"c1": c1, "c2": c1[:260] + "".join(_rng.choice("ACGT") for _ in range(C2_LEN - 260))}
 
 fasta_path = os.path.join(os.path.dirname(__file__), "genome.fa")
 sam_path = os.path.join(os.path.dirname(__file__), "reads.sam")

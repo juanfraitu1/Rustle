@@ -42,7 +42,6 @@ lru = "0.12" # src/copy_assign_bin.rs contig cache
 
 libm = "0.2" # src/usage_stats.rs: erfc, lgamma (scipy's special functions)
 flate2 = "1.1" # src/utilities.rs gff-to-gtf — plain .gz GFF3 input (bgzf is noodles' job)
-poasta = "0.1.0"
 
 [profile.release]
 opt-level = 3

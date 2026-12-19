@@ -25,8 +25,8 @@ fn tmp(name: &str) -> String {
         .to_string()
 }
 
-/// The fixture emits one family, GWFAM0, with four copies: c1:0-260, c1:250-460, c1:380-550,
-/// c2:0-260 (0-based half-open, as in copies.tsv).
+/// The fixture emits two families (0-based half-open, as in copies.tsv): GWFAM0 = c1:0-260 + c2:0-260 and
+/// GWFAM1 = c1:250-460 + c1:380-550.
 #[test]
 fn seed_inside_a_copy_returns_the_whole_component() {
     let out = tmp("seedproj_hit");
@@ -37,8 +37,8 @@ fn seed_inside_a_copy_returns_the_whole_component() {
     let rows: Vec<&str> = tsv.lines().skip(1).collect();
     assert_eq!(
         rows.len(),
-        4,
-        "the query returns the COMPONENT (all 4 copies), not just the locus the seed hit:\n{tsv}"
+        2,
+        "the query returns the COMPONENT (both copies), not just the locus the seed hit:\n{tsv}"
     );
     assert!(rows.iter().all(|r| r.contains("\tHIT\tGWFAM0\t")), "{tsv}");
     // exactly one member is flagged as the one the seed landed on
@@ -133,9 +133,11 @@ fn any_member_of_a_component_returns_the_same_component() {
             "--seed",
             "c1:1-260",
             "--seed",
+            "c2:1-260",
+            "--seed",
             "c1:251-460",
             "--seed",
-            "c2:1-260",
+            "c1:381-550",
         ],
     );
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
@@ -147,16 +149,18 @@ fn any_member_of_a_component_returns_the_same_component() {
         let c: Vec<&str> = l.split('\t').collect();
         by_seed.entry(c[0]).or_default().push(c[2..8].join("\t"));
     }
-    assert_eq!(by_seed.len(), 3, "{tsv}");
+    // keys sort as c1:1-260 (GWFAM0), c1:251-460, c1:381-550 (GWFAM1), c2:1-260 (GWFAM0)
+    assert_eq!(by_seed.len(), 4, "{tsv}");
     let sets: Vec<&Vec<String>> = by_seed.values().collect();
     assert_eq!(
-        sets[0], sets[1],
+        sets[0], sets[3],
         "F(s) must not depend on which member seeded it:\n{tsv}"
     );
     assert_eq!(
-        sets[0], sets[2],
+        sets[1], sets[2],
         "F(s) must not depend on which member seeded it:\n{tsv}"
     );
+    assert_ne!(sets[0], sets[1], "two families, two components:\n{tsv}");
 }
 
 #[test]
