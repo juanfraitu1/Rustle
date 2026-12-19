@@ -714,9 +714,10 @@ fn exonmap_needs_the_families_output_and_then_writes_table_and_graphs() {
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, bin) = (dir.join("run"), dir.join("annot_utils"));
     // stand-in for annot_utils: `exon-map-gfa PREFIX COLUMNS DIR` makes DIR, `exon-map --threads N PREFIX OUT_PREFIX` writes OUT_PREFIX.columns.tsv
-    std::fs::write(&bin, "#!/bin/bash\nif [ \"$1\" = exon-map-gfa ]; then mkdir \"$4\"; echo graphs; else echo table > \"$5.columns.tsv\"; fi\n").unwrap();
+    std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" != --help ] || exit 0\nif [ \"$1\" = exon-map-gfa ]; then mkdir \"$4\"; echo graphs; else echo table > \"$5.columns.tsv\"; fi\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; THREADS=2; BIN={dir}\nsay() {{ :; }}\n{}\nstage_exonmap\n",
+        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; THREADS=2; BIN={dir}\nsay() {{ :; }}\n{}\n{}\nstage_exonmap\n",
+        rs_helpers(),
         function_block("stage_exonmap"),
         bin = bin.display(),
         dir = dir.display(),
@@ -941,7 +942,7 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
     // stand-in for the binary: logs its arguments and writes the files each command would write
     std::fs::write(
         &py,
-        "#!/bin/bash\necho \"$*\" >> \"$(dirname \"$0\")/calls.txt\"\ncase \"$1\" in\n  eq-classes) echo exact; echo wide; : > \"$5.loci.tsv\"; : > \"$5.classes.tsv\"\n    while [ $# -gt 1 ]; do if [ \"$1\" = --famwise ]; then : > \"$2.reads.tsv\"; : > \"$2.placed.tsv\"; fi; shift; done;;\n  famwise) [ -z \"${FAIL_LAYER:-}\" ] || exit 3; for x in tx.tsv classes.tsv families.tsv gtf; do : > \"$3.$x\"; done; echo layer;;\nesac\n",
+        "#!/bin/bash\n[ \"$2\" != --help ] || exit 0\necho \"$*\" >> \"$(dirname \"$0\")/calls.txt\"\ncase \"$1\" in\n  eq-classes) echo exact; echo wide; : > \"$5.loci.tsv\"; : > \"$5.classes.tsv\"\n    while [ $# -gt 1 ]; do if [ \"$1\" = --famwise ]; then : > \"$2.reads.tsv\"; : > \"$2.placed.tsv\"; fi; shift; done;;\n  famwise) [ -z \"${FAIL_LAYER:-}\" ] || exit 3; for x in tx.tsv classes.tsv families.tsv gtf; do : > \"$3.$x\"; done; echo layer;;\nesac\n",
     )
     .unwrap();
     std::fs::write(&inp, "x\n").unwrap();
@@ -949,7 +950,8 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
     std::fs::write(format!("{}.molecules.tsv", out.display()), "scores\n").unwrap();
     let script = |call: &str| {
         format!(
-            "set -euo pipefail\nchmod +x {py}\nexport RUSTLE_BAM_TABLES_BIN={py}\nOUT={out}; BAM={inp}; FASTA={inp}; FAM_GTF=$OUT.families.gtf; BRIDGE_MODE=f1v2; JOB_THREADS=2; NAMES=; RP_DRIVER_DIR=tools; RUSTLE_EXCLUDE_BED=\nsay() {{ :; }}\n{}\n{}\n{}\n{call}\n",
+            "set -euo pipefail\nchmod +x {py}\nexport RUSTLE_BAM_TABLES_BIN={py}\nOUT={out}; BAM={inp}; FASTA={inp}; FAM_GTF=$OUT.families.gtf; BRIDGE_MODE=f1v2; JOB_THREADS=2; NAMES=; RP_DRIVER_DIR=tools; RUSTLE_EXCLUDE_BED=; BIN=\nsay() {{ :; }}\n{}\n{}\n{}\n{}\n{call}\n",
+            rs_helpers(),
             function_block("fam_gtf_guard"),
             function_block("stage_eqclasses"),
             function_block("stage_famwise"),

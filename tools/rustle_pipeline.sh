@@ -2898,11 +2898,18 @@ stage_copies() {
       # audit 2026-12-13: the provenance pass (see below) starts here, beside the sequence label too: it reads nothing of it
       local prov_pid=""
       if [ "${RUSTLE_COPIES_SUPPORT:-1}" = 1 ] && [ "$LOW_MEM" = 0 ]; then ( RP_PROV_TIES=$OUT.copies.ties.tsv.gz; stage_provenance ) > "$OUT.copies.support.log" 2>&1 & prov_pid=$!; fi
+      # row 2500 (2026-12-19): it reads PREFIX.copies.gtf, the tie table and the BAM, nothing the read classes or the merged
+      # counts write, so it runs beside them (not under --low-mem); it is waited for before the support tag rewrites PREFIX.copies.gtf
+      # (human: 6 s off the stage, products identical).
       rm -f "$OUT.copies.psv.tsv"
+      local psv_pid=""
       if [ "${RUSTLE_COPIES_PSV:-1}" = 1 ]; then
-        if ! { if [ -z "$(compgen -e PSV_)" ]; then rs_run bam_tables psv-column "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$BAM" "$OUT.copies.psv.tsv.tmp" "$JOB_THREADS"; else ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/psv_labels.py" column "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$BAM" "$OUT.copies.psv.tsv.tmp" "$JOB_THREADS"; fi; } > "$OUT.copies.psv.log" 2>&1; then
-          say "copies: the sequence label FAILED (see $OUT.copies.psv.log); the report has no psv_label column"; rm -f "$OUT.copies.psv.tsv.tmp"
-        else mv -f "$OUT.copies.psv.tsv.tmp" "$OUT.copies.psv.tsv"; say "copies: $(grep '^# loci read' "$OUT.copies.psv.log" | sed 's/^# //') -> $OUT.copies.psv.tsv"; fi
+        psv_label() {
+          if ! { if [ -z "$(compgen -e PSV_)" ]; then rs_run bam_tables psv-column "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$BAM" "$OUT.copies.psv.tsv.tmp" "$JOB_THREADS"; else ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/psv_labels.py" column "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$BAM" "$OUT.copies.psv.tsv.tmp" "$JOB_THREADS"; fi; } > "$OUT.copies.psv.log" 2>&1; then
+            say "copies: the sequence label FAILED (see $OUT.copies.psv.log); the report has no psv_label column"; rm -f "$OUT.copies.psv.tsv.tmp"
+          else mv -f "$OUT.copies.psv.tsv.tmp" "$OUT.copies.psv.tsv"; say "copies: $(grep '^# loci read' "$OUT.copies.psv.log" | sed 's/^# //') -> $OUT.copies.psv.tsv"; fi
+        }
+        if [ "$LOW_MEM" = 0 ]; then psv_label & psv_pid=$!; else psv_label; fi
       fi
       # RUSTLE_COPIES_READ_CLASS (unset = 1 since 2026-12-05, user; 0 = off; rows 2090 / 2091): every read with a near-tied alignment at another
       # locus is SHARED (no difference at all) or CONTESTED -> PREFIX.copies.read_class.tsv.gz, .read_class.loci.tsv and the
@@ -2947,6 +2954,7 @@ stage_copies() {
       # -> PREFIX.copies.primary.gtf, the primaries-only product; "tied_support" (1 primary, tied reads lifted it over the
       # floor) and "tied_only" -> PREFIX.copies.tied.gtf, what the near-tied multimappers add; PREFIX.copies.layers.tsv = per layer
       # transcripts, loci and labels, and of the near-tied reads how many each layer carries and how many nothing carries.
+      [ -z "$psv_pid" ] || wait "$psv_pid" || true
       case "${RUSTLE_COPIES_SUPPORT:-1}" in
         0) ;;
         1) [ ! -s "$OUT.copies.ties.tsv.gz" ] || copies_ti=(--ties "$OUT.copies.ties.tsv.gz")
@@ -3634,6 +3642,12 @@ stage_all() {
   if [ -n "${SEED_POOL:-}" ]; then args+=(--seed-pool "$SEED_POOL"); fi
   # GNU time: the system's, else one on PATH or pixi's (`pixi global install time`; compute nodes have no /usr/bin/time)
   local gtime=/usr/bin/time; [ -x "$gtime" ] || gtime=$(PATH="$PATH:${HOME:-}/.pixi/bin" type -P time || true)
+  # timed NAME CMD...: CMD, then its wall (and peak memory, with GNU time) in PREFIX.NAME.time.tmp; compute nodes without GNU time
+  # (r1543 e2e, 2026-11-06) record the wall only
+  timed() {
+    if [ -n "$gtime" ]; then "$gtime" -f $'wall_s\t%e\npeak_rss_kb\t%M' -o "$OUT.$1.time.tmp" "${@:2}"; return; fi
+    local s0=$SECONDS rc=0; "${@:2}" || rc=$?; printf 'wall_s\t%s\n' "$(( SECONDS - s0 ))" > "$OUT.$1.time.tmp"; return "$rc"
+  }
   export RP_ALL=1   # the stage calls below are part of `all`: assemble leaves the guided assembly to this loop
   # round 7 of the speed audit (2026-12-07): PREFIX.cache/paf kept every all-vs-all of every earlier setting (100 MB and more
   # each, never removed). A whole run whose families stage ran drops the entries it neither wrote nor replayed (a replay
@@ -3675,10 +3689,7 @@ stage_all() {
   local idx_pid="" scan_pid="" flag_bg=0
   if [[ " ${plan[*]} " == *" index:"* ]] && [ -z "$FROM_STAGE$TO_STAGE" ] \
      && ! { [ -s "$INDEX" ] && [ "$(cat "$INDEX.key" 2>/dev/null)" = "$(index_key)" ]; }; then
-    (
-      if [ -n "$gtime" ]; then "$gtime" -f $'wall_s\t%e\npeak_rss_kb\t%M' -o "$OUT.index.time.tmp" bash "$0" index "${args[@]}"
-      else st0=$SECONDS; rc=0; bash "$0" index "${args[@]}" || rc=$?; printf 'wall_s\t%s\n' "$(( SECONDS - st0 ))" > "$OUT.index.time.tmp"; exit "$rc"; fi
-    ) 2> "$OUT.index.bg.err" &
+    ( timed index bash "$0" index "${args[@]}" ) 2> "$OUT.index.bg.err" &
     idx_pid=$!
     say "all: index building in the background ($INDEX)"
   fi
@@ -3878,8 +3889,10 @@ stage_all() {
        && [[ " ${plan[*]} " == *" copies:"* ]] && [ "${TO_STAGE:-}" != families ]; then
       # speed 2026-12-18: three all-vs-alls side by side (families, famreps, multicopy) had 2 x MM_THREADS threads; 5/8 for
       # families (split with famreps) and 1/2 for multicopy end together (human: end of the three 122 -> 111 s, products identical;
-      # 11/16 + 7/16, 12/16 + 7/16, 13/16 + 6/16 and 11/16 + 1/2 measured no better)
-      [ "${MM_THREADS:-0}" -lt 16 ] || { mc_mm=$((MM_THREADS / 2)); fam_mm=$((MM_THREADS * 5 / 8)); }
+      # 11/16 + 7/16, 12/16 + 7/16, 13/16 + 6/16 and 11/16 + 1/2 measured no better). Row 2500 (2026-12-19): multicopy is the
+      # stage copies waits for, so it takes the 5/8 and families (with famreps) the 1/2: human 241 -> 222 s, products identical
+      # (3/8 families + 3/4 multicopy: 233 s)
+      [ "${MM_THREADS:-0}" -lt 16 ] || { mc_mm=$((MM_THREADS * 5 / 8)); fam_mm=$((MM_THREADS / 2)); }
       RP_MM_THREADS=$mc_mm RP_ASM_MAIN=0 RP_ONELOCI=0 RUSTLE_MULTICOPY_EQ=${RUSTLE_MULTICOPY_EQ:-0} bash "$0" multicopy_bg "${args[@]}" 2> "$OUT.multicopy.bg.err" & mc_pid=$!
     fi
     local mc_done=0 sdc_done=0
@@ -3900,12 +3913,7 @@ stage_all() {
     rm -f "$OUT.$st.env" "$OUT.all.env"   # all.env: the single record of builds before 2026-11-07
     say "all: $st"
     local rc=0
-    if [ -n "$gtime" ]; then
-      "$gtime" -f $'wall_s\t%e\npeak_rss_kb\t%M' -o "$OUT.$st.time.tmp" env "RP_MULTICOPY_DONE=$mc_done" "RP_SDCONTEXT_DONE=$sdc_done" "RP_MM_THREADS=$([ "$st" = families ] && [ -n "$mc_pid" ] && echo "$fam_mm")" "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?
-    else
-      # compute nodes without GNU time (r1543 e2e, 2026-11-06): wall only, no peak RSS
-      local st0=$SECONDS; env "RP_MULTICOPY_DONE=$mc_done" "RP_SDCONTEXT_DONE=$sdc_done" "RP_MM_THREADS=$([ "$st" = families ] && [ -n "$mc_pid" ] && echo "$fam_mm")" "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?; printf 'wall_s\t%s\n' "$(( SECONDS - st0 ))" > "$OUT.$st.time.tmp"
-    fi
+    timed "$st" env "RP_MULTICOPY_DONE=$mc_done" "RP_SDCONTEXT_DONE=$sdc_done" "RP_MM_THREADS=$([ "$st" = families ] && [ -n "$mc_pid" ] && echo "$fam_mm")" "RP_ASM_MAIN=$([ "$st" = assemble ] && echo "$RP_ASM_OWN" || echo 0)" "RP_ONELOCI=$([ "$st" = assemble ] && echo 1 || echo 0)" bash "$0" "$st" "${args[@]}" || rc=$?
     time_record "$st" "$rc"
     if [ "$rc" != 0 ]; then
       # round-41 audit: a background scan must not outlive the run (it writes PREFIX.flag_scan.* in place; a rerun's own scan
