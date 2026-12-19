@@ -952,7 +952,7 @@ sdscan_bed() {
   RP_SD_BED_ONLY=1 stage_sd
   RUSTLE_SEDEF_BED=$(cat "$OUT.sd.prefix").sd.bed
   [ -s "$RUSTLE_SEDEF_BED" ] || { echo "[rustle_pipeline] RUSTLE_SEDEF_BED=sdscan: $RUSTLE_SEDEF_BED missing; rerun stage sd with --no-cache" >&2; exit 1; }
-  say "SD BED from sd-scan: $RUSTLE_SEDEF_BED"
+  echo "[rustle_pipeline] $(date +%H:%M:%S) SD BED from sd-scan: $RUSTLE_SEDEF_BED" >&2   # not say: stages sd / soto / expansions call this before say exists
 }
 case "$STAGE" in
   sd) stage_sd; exit 0;;

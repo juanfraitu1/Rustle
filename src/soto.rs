@@ -565,15 +565,23 @@ fn load_genes(path: &str) -> Result<Genes> {
     }
     // GTF: exon / CDS lines grouped by transcript_id, in first-seen order
     let mut txs: IndexMap<String, (String, String, String, String, Tx)> = IndexMap::new();
+    let mut gene_line: HashMap<String, (Option<String>, Option<String>)> = HashMap::new(); // gene_id -> (name, biotype) of its gene line
     for l in open_text(path)?.lines() {
         let l = l?;
         let f: Vec<&str> = l.split('\t').collect();
-        if l.starts_with('#') || f.len() < 9 || (f[2] != "exon" && f[2] != "CDS") {
+        if l.starts_with('#') || f.len() < 9 || (f[2] != "exon" && f[2] != "CDS" && f[2] != "gene") {
             continue;
         }
         let attr = |k: &str| -> Option<String> {
             f[8].split(';').map(str::trim).find_map(|a| a.strip_prefix(k).and_then(|v| v.strip_prefix(' ')).map(|v| v.trim_matches('"').to_string()))
         };
+        if f[2] == "gene" {
+            // Liftoff / CAT GTFs carry name and biotype on the gene line only
+            if let Some(g) = attr("gene_id") {
+                gene_line.insert(g, (attr("gene_name").or_else(|| attr("gene")), attr("gene_type").or_else(|| attr("gene_biotype"))));
+            }
+            continue;
+        }
         let (Some(gid), Some(tid)) = (attr("gene_id"), attr("transcript_id")) else { continue };
         let (s, e): (i64, i64) = (f[3].parse::<i64>()? - 1, f[4].parse()?);
         let t = txs.entry(tid).or_insert_with(|| {
@@ -589,9 +597,17 @@ fn load_genes(path: &str) -> Result<Genes> {
             t.4.cds.push((s, e));
         }
     }
-    for (_, (gid, name, bt, chrom, mut tx)) in txs {
+    for (_, (gid, mut name, mut bt, chrom, mut tx)) in txs {
         if tx.exons.is_empty() {
             continue;
+        }
+        if let Some((n, b)) = gene_line.get(&gid) {
+            if name == gid {
+                name = n.clone().unwrap_or(name);
+            }
+            if bt.is_empty() {
+                bt = b.clone().unwrap_or(bt);
+            }
         }
         tx.exons.sort_unstable();
         add_tx(&mut genes, &gid, &name, &bt, &chrom, tx);
@@ -2110,6 +2126,22 @@ c1\tx\tCDS\t151\t200\t.\t+\t0\tParent=T1\nc1\tx\texon\t301\t400\t.\t+\t.\tParent
             assert_eq!((g.name.as_str(), g.biotype.as_str(), g.start, g.end), ("NPIPA1", "protein_coding", 100, 400));
             assert_eq!((g.exons.clone(), g.cds.clone()), (vec![(100, 200), (300, 400)], vec![(150, 200)]));
         }
+    }
+
+    #[test]
+    fn gtf_gene_line_biotype() {
+        // Liftoff-style GTF: name and biotype only on the gene line (row 2523 found 0 eligible genes without this)
+        let d = std::env::temp_dir().join(format!("soto_test_gl_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let gtf = d.join("a.gtf");
+        std::fs::write(&gtf, "c1\tx\texon\t101\t200\t.\t+\t.\tgene_id \"G1\"; transcript_id \"T1\";\n\
+c1\tx\tgene\t101\t200\t.\t+\t.\tgene_id \"G1\"; gene_name \"NPIPA1\"; gene_biotype \"protein_coding\";\n\
+c1\tx\texon\t301\t400\t.\t+\t.\tgene_id \"G2\"; transcript_id \"T2\"; gene_type \"lncRNA\";\n\
+c1\tx\tgene\t301\t400\t.\t+\t.\tgene_id \"G2\"; gene_biotype \"protein_coding\";\n").unwrap();
+        let a = load_genes(gtf.to_str().unwrap()).unwrap();
+        std::fs::remove_dir_all(&d).ok();
+        assert_eq!((a["G1"].name.as_str(), a["G1"].biotype.as_str()), ("NPIPA1", "protein_coding"));
+        assert_eq!((a["G2"].name.as_str(), a["G2"].biotype.as_str()), ("G2", "lncRNA")); // exon-line value wins
     }
 
     #[test]
