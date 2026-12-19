@@ -1570,6 +1570,15 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
 - **What may be said:** "Rustle recovers the expressed copies of lineage-specific expansions from RNA alone, and its gene
   families are 12-15x enriched in them; the expansion itself is defined in the genome." Not "Rustle counts / detects
   expansions". Limits: one genome, two tissues, no bar; the other apes of Table XXI.82 not run.
+- **Counting the expansion from DNA: stage `expansions` (row 2506, 2026-12-19, opt-in).** The copy search of Ren 2026 /
+  Guitart 2024 / Ma 2026 (gene body -> minimap2 asm20 -N 10000) on the sample's own genome, hits >= 0.90 identity and
+  >= max(1 kb, 0.10 x gene) merged into copies, each copy with the exons it carries (`full` >= 0.90 of the gene, `partial`,
+  `no_exon` not counted). `RUSTLE_EXPANSIONS_GENES=MAPKBP1,TBC1D3 tools/rustle_pipeline.sh expansions --fasta G --gff A
+  --out P` (about 2 min per genome); `RUSTLE_EXPANSIONS_MIN_ID=0.80` reaches older copies. Against Yoo's gorilla copies
+  (Table VIII.38): recall 0.906, precision 0.980; against Ren's CHM13 TBC1D3 / NPIP / GOLGA8 genes: recall 0.923. The
+  partial-class bar failed as registered (the truth length of HGFAC; see `r2506_dna_expansions/RESULT.md`). Gorilla
+  MAPKBP1 = the ancestral gene + 7 partial copies on chr1; CHM13 NPIPA1 = 2 full + 21 partial copies (exons 19-28, the
+  shared NPIPA / NPIPB half). Misses: copies under 0.90 identity (DOK7, one MAPKBP1).
 
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 

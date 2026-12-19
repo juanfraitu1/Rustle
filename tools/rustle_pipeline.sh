@@ -67,6 +67,13 @@
 #             chromosomes Soto leaves out. Products PREFIX.soto.{sd98.bed,eligible.tsv,full.tsv,edges.tsv,famcn.tsv,
 #             families.tsv,cover.tsv,log} (+ dropped.tsv with curate). Inputs of the human replication: bench/soto/fetch_inputs.sh;
 #             recipe and expected numbers in docs/FAMILIES.md ("Soto replication in Rust").
+#   expansions  full and partial genomic copies of named genes, from the genome alone (no BAM)   tools/expansions.py
+#             (register 2506; Ren 2026 / Guitart 2024 / Ma 2026 copy search: gene body -> minimap2 asm20 -N 10000, hits
+#             >= RUSTLE_EXPANSIONS_MIN_ID identity (default 0.90; 0.80 reaches older copies) and >= max(1 kb, 0.10 x gene)
+#             merged into copies; each copy lists the gene's exons it carries: class self / full (>= 0.90 of the gene) /
+#             partial / no_exon (not counted)). Needs --fasta (.fai), --gff ANNOT (GFF3 or GTF), --out and the gene names in
+#             RUSTLE_EXPANSIONS_GENES (comma list, e.g. MAPKBP1,TBC1D3). Products PREFIX.expansions.{tsv,summary.tsv,paf}.
+#             Opt-in: named only, never in `all`.
 # (project record: families/catalog = families, candidates = missing, assign = copies, flag = missing; in order families families -> missing candidates ->
 #  copies assign -> missing flag)
 # 2026-11-22 (user, register 1903): copies is the family benchmark across tools on planted and real reads
@@ -399,6 +406,7 @@
 #   tools/rustle_pipeline.sh cache-ls --out PREFIX      list what PREFIX.cache holds (cache-clear: delete it)
 #   tools/rustle_pipeline.sh sd --fasta G --out PREFIX [--threads N] [--bin DIR] [--no-cache]   the genome's SDs, cached (stage sd)
 #   tools/rustle_pipeline.sh soto --fasta G --gff ANNOT --out PREFIX [--threads N] [--bin DIR]   Soto 2025's SD98 gene families (stage soto)
+#   RUSTLE_EXPANSIONS_GENES=A,B tools/rustle_pipeline.sh expansions --fasta G --gff ANNOT --out PREFIX [--threads N]   full / partial copies of genes A, B (stage expansions)
 # --piecewise (catalog only; needs the cache): the catalog's representatives (both BAM passes + the span-overlap
 #   collapse and its POA, none of which compares two contigs) are built one CONTIG per piece, each cached in
 #   PREFIX.cache/reps/; when all are cached they are merged into the one-run order and the catalog continues as one
@@ -877,6 +885,14 @@ stage_sd() {
 }
 # soto: Soto 2025's SD98 gene families (header entry `soto`). No BAM, so like sd a stage function plus a `case "$STAGE"` block
 # that exits before the shared --bam check. Every step's output goes to PREFIX.soto.log; a failing step stops the stage.
+stage_expansions() {
+  [ -n "$FASTA" ] && [ -n "$OUT" ] && [ -n "$GFF" ] && [ -n "${RUSTLE_EXPANSIONS_GENES:-}" ] || { echo "[rustle_pipeline] expansions needs --fasta, --gff ANNOT, --out and RUSTLE_EXPANSIONS_GENES=GENE1,GENE2" >&2; exit 2; }
+  [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] expansions: $FASTA has no .fai (samtools faidx $FASTA)" >&2; exit 2; }
+  [ -s "$GFF" ] || { echo "[rustle_pipeline] expansions: $GFF is missing or empty" >&2; exit 2; }
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/expansions.py" --fasta "$FASTA" --annot "$GFF" --genes "$RUSTLE_EXPANSIONS_GENES" \
+    --out "$OUT" --threads "$JOB_THREADS" --min-identity "${RUSTLE_EXPANSIONS_MIN_ID:-0.90}" || { echo "[rustle_pipeline] expansions failed" >&2; exit 1; }
+}
+
 stage_soto() {
   [ -n "$FASTA" ] && [ -n "$OUT" ] && [ -n "$GFF" ] || { echo "[rustle_pipeline] soto needs --fasta, --gff ANNOT (CAT BED, GTF or GFF3) and --out" >&2; exit 2; }
   [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] soto: $FASTA has no .fai (samtools faidx $FASTA)" >&2; exit 2; }
@@ -932,6 +948,7 @@ sdscan_bed() {
 case "$STAGE" in
   sd) stage_sd; exit 0;;
   soto) stage_soto; exit 0;;
+  expansions) stage_expansions; exit 0;;
 esac
 if [ "$STAGE" = index ]; then
   [ -n "$FASTA" ] && [ -n "$OUT" ] || { echo "index needs --fasta and --out" >&2; exit 2; }
