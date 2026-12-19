@@ -79,7 +79,7 @@ chain (the default run's row wins; inside a table the row with most reads), and 
 
 | `dropped_by` | rule | switch |
 |---|---|---|
-| `frac` | isoform fraction: reads below 0.02 x the best chain of the locus | `RUSTLE_POLISH_ISOFORM_FRACTION` |
+| `frac` | isoform fraction: reads below 0.01 x the best chain of the locus (0.02 before 2026-12-19) | `RUSTLE_POLISH_ISOFORM_FRACTION` |
 | `ism` | sub-chain collapse: an intron chain contained in a longer one, below 0.3 x its reads | `RUSTLE_POLISH_ISM_RATIO` |
 | `ret` | retained intron against the spliced form, ratio 10 | `RUSTLE_POLISH_RETAINED_RATIO` |
 | `spliced_share` | junction used by under 0.05 of the reads that cross it | `RUSTLE_POLISH_SPLICED_SHARE` |

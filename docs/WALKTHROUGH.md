@@ -49,8 +49,8 @@ The script is the three commands of sections 3 and 4, nothing else: read it. Exp
 
 | | expected |
 |---|---|
-| `run/usage_example/x.final.gtf` | 85 transcripts |
-| `run/usage_example/x.counts.tsv` | 85 rows, four count columns |
+| `run/usage_example/x.final.gtf` | 115 transcripts (85 before the isoform fraction 0.01 default, 2026-12-19) |
+| `run/usage_example/x.counts.tsv` | 115 rows, four count columns |
 | transcript level | 25 transcripts in 5 genes tested; 6 calls in 2 genes |
 | junction level | 126 units tested; 28 calls by Fisher's test; 54 units in the usage test, 25 calls in 12 genes |
 
