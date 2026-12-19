@@ -258,6 +258,13 @@ enum Cmd {
         fasta: String,
         out: String,
     },
+    /// `cov` and `TPM` recomputed on every transcript line from its `reads` over the whole file, replacing any present
+    /// (row 2499: rescued, one-read and guide models had none and the rest did not sum to 1e6). The driver runs it last on
+    /// PREFIX.final.gtf and PREFIX.guided.gtf.
+    GtfTpm {
+        gtf: String,
+        out: String,
+    },
     /// Reads in transcript orientation by their polyA tail, tail cut off: FASTQ on stdin -> FASTQ on stdout, counts on
     /// stderr (register 1973). The port of tools/orient_reads.py, byte for byte; stage `map` runs it for ccs and ont-cdna.
     OrientReads,
@@ -493,6 +500,7 @@ fn main() -> Result<()> {
         Cmd::HomRows { gtf, fam, bam, fasta, out, threads } => hom_rows::run(&gtf, &fam, &bam, &fasta, &out, threads),
         Cmd::GffToGtf { gff, chrom, out } => gff_to_gtf::run(&gff, &chrom, &out),
         Cmd::GtfPtc { gtf, fasta, out } => gtf_ptc::run(&gtf, &fasta, &out),
+        Cmd::GtfTpm { gtf, out } => rustle::gtf_tpm::run(&gtf, &out),
         Cmd::OrientReads => orient_reads::run(),
         Cmd::OneReadClean { base, f1, bam, fasta, out, threads, min_introns, table } => one_read::clean(&base, &f1, &bam, &fasta, &out, threads, &min_introns, table.as_deref()),
         Cmd::OneReadLoci { base, cand, bam, table, out, threads, only } => one_read::loci(&base, &cand, &bam, &table, &out, threads, only.as_deref().unwrap_or("")),

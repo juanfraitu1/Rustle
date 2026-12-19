@@ -38,6 +38,7 @@ use rustle::denovo_pipeline::{
 };
 use rustle::family_detect::collapse_loci_groups;
 use rustle::genome::GenomeIndex;
+use rustle::gtf_tpm::annotate_tpm;
 use rustle::linearize::LinearizeCertificate;
 use rustle::read_conflict::{as_evidence, ms_tied, AsEvidence};
 use rustle::readonly_copy_number::{chi_h_with_junctions, depth_cn};
@@ -4635,59 +4636,6 @@ fn subchain_tag(
             ));
         }
     }
-}
-
-/// §6r5: add `cov` and `TPM` to every transcript line of an emitted GTF, from its `reads` attribute.
-///
-/// Count-based by design — `TPM_i = reads_i / sum_j(reads_j) * 1e6` — because a long read is one molecule,
-/// so dividing by transcript length would down-weight long transcripts that were sequenced end to end.
-/// Measured against StringTie's TPM on chr20 (507 shared intron chains): count-based rho 0.879,
-/// length-normalised 0.714. Returns the number of transcript lines annotated.
-fn annotate_tpm(lines: &mut [String]) -> usize {
-    let reads_of = |line: &str| -> Option<f64> {
-        let f: Vec<&str> = line.split('\t').collect();
-        // a transcript lifted to another copy repeats its source's reads: the same molecules, not counted twice
-        if f.len() < 9 || f[2] != "transcript" || f[8].contains("lifted_from \"") {
-            return None;
-        }
-        re_attr(f[8], "reads").and_then(|v| v.parse::<f64>().ok())
-    };
-    let total: f64 = lines.iter().filter_map(|l| reads_of(l)).sum();
-    if total <= 0.0 {
-        return 0;
-    }
-    // spliced length per transcript id, from its exon lines
-    let mut len: DetHashMap<String, i64> = DetHashMap::default();
-    for line in lines.iter() {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 9 || f[2] != "exon" {
-            continue;
-        }
-        let (Some(t), Ok(a), Ok(b)) = (
-            re_attr(f[8], "transcript_id"),
-            f[3].parse::<i64>(),
-            f[4].parse::<i64>(),
-        ) else {
-            continue;
-        };
-        *len.entry(t).or_insert(0) += b - a + 1;
-    }
-    let mut n = 0;
-    for line in lines.iter_mut() {
-        let Some(r) = reads_of(line) else { continue };
-        let tid = {
-            let f: Vec<&str> = line.split('\t').collect();
-            re_attr(f[8], "transcript_id")
-        };
-        let l = tid.and_then(|t| len.get(&t).copied()).unwrap_or(0).max(1) as f64;
-        line.push_str(&format!(
-            " cov \"{:.6}\"; TPM \"{:.6}\";",
-            r / (l / 1000.0),
-            r / total * 1e6
-        ));
-        n += 1;
-    }
-    n
 }
 
 // ================================================================================== --polish-junction-snap

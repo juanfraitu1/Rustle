@@ -16,6 +16,8 @@ pub mod bam;
 pub mod genome;
 pub mod end_artifacts;
 pub mod guide;
+/// Count-based cov / TPM on a GTF's transcript lines (copy_assign, utilities gtf-tpm; row 2499).
+pub mod gtf_tpm;
 pub mod sample_counts;
 pub mod types;
 

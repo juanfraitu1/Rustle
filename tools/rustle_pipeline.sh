@@ -2111,6 +2111,13 @@ ranked_list() {
   fi
   [ "$d1" = "$OUT.oneread.d" ] || rm -rf "$d1"   # the own-pool folder, read by the list (tier 3) first
 }
+# Row 2499 (2026-12-19, user): cov / TPM recomputed on every transcript of $OUT.final.gtf from its reads, last (`utilities gtf-tpm`):
+# the rescues, the one-read tier and the guide add models without them, and the filters after copy_assign's TPM drop models, so
+# before this the values did not sum to 1e6 and 4 % (de novo) / 18 % (guided) of the models had none. A failure leaves the file as it was.
+gtf_tpm() {
+  if rs_run utilities gtf-tpm "$1" "$1.tpm.tmp" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; then mv -f "$1.tpm.tmp" "$1"; say "$(tail -1 "$1.tpm.log")"
+  else rm -f "$1.tpm.tmp"; say "WARNING the TPM recount of $1 failed (see $1.tpm.log); its TPM values are the assembler's"; fi
+}
 layered_report() {
   if [ -s "$OUT.final.gtf" ]; then
     say "assemble: $(awk -F'\t' '$3=="transcript"' "$OUT.final.gtf" | wc -l) transcripts in the layered assembly $OUT.final.gtf (log $OUT.final.log)"
@@ -2122,6 +2129,7 @@ layered_report() {
     final_ptc
     final_ends
     final_noncanon
+    gtf_tpm "$OUT.final.gtf"
     ranked_list   # tier 1 = this final.gtf, after the ends, ptc and non-canonical steps
   else
     say "assemble: WARNING the layered assembly failed (see $OUT.final.log); $OUT.gtf and the families input are unaffected"
@@ -2560,6 +2568,7 @@ stage_guided() {
   "$BIN/utilities" guide --gtf "$gin" --guide "$GUIDE" --bam "$BAM" --threads "$THREADS" --out "$OUT.guided.gtf.tmp" 2> "$OUT.guided.log" \
     || { echo "[rustle_pipeline] --guide failed (see $OUT.guided.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.guided.gtf.tmp"; exit 1; }
   mv -f "$OUT.guided.gtf.tmp" "$OUT.guided.gtf"
+  gtf_tpm "$OUT.guided.gtf"
   say "guided: $(awk -F'\t' '$3=="transcript"' "$OUT.guided.gtf" | wc -l) transcripts in the guided assembly $OUT.guided.gtf ($(tail -1 "$OUT.guided.log" | cut -c1-300))"
 }
 # families: the de novo families AND their copy table (--emit-units with --from-gtf: PREFIX.fam.copies.tsv/.fa/.regions,
