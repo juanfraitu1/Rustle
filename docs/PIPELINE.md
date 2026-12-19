@@ -2655,7 +2655,7 @@ model of `PREFIX.final.gtf` moves to the most extended end that enough reads wit
 extended read (tag `ends_moved`; chains unchanged). LRGASP cDNA-PacBio: full matches with both ends at the annotated ends
 0.26 -> 0.45 (WTC11) and 0.29 -> 0.45 (mouse ES), known models with a 5' end at an annotated start or CAGE peak 0.78 -> 0.94,
 spliced SIRV precision 0.95 -> 0.98; simulated reads: wrong ends 377 -> 324 (human, bar not met), 190 -> 62 (mouse).
-Opt-in (row 2511, 2026-12-19; `RUSTLE_LONG_INTRON_RIVAL=1`, needs samtools): a BAM mapped with `-G 400k` reaches many real
+A sixth default (2026-12-19, user, row 2511; `RUSTLE_LONG_INTRON_RIVAL=0` off; needs samtools, skipped with a warning without it): a BAM mapped with `-G 400k` reaches many real
 introns over 200 kb (row 2415: +82 to +219 exact annotated chains) but, where a gene family sits in a cluster, also lets a read
 jump from one copy's exon to a neighbouring copy's. Such an intron is dropped (with the transcripts that carry it) when half or
 more of its primary reads have another alignment within AS 10 that has no intron over 200 kb (unspliced or a shorter splice);
