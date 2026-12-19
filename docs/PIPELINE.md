@@ -2650,6 +2650,12 @@ model of `PREFIX.final.gtf` moves to the most extended end that enough reads wit
 extended read (tag `ends_moved`; chains unchanged). LRGASP cDNA-PacBio: full matches with both ends at the annotated ends
 0.26 -> 0.45 (WTC11) and 0.29 -> 0.45 (mouse ES), known models with a 5' end at an annotated start or CAGE peak 0.78 -> 0.94,
 spliced SIRV precision 0.95 -> 0.98; simulated reads: wrong ends 377 -> 324 (human, bar not met), 190 -> 62 (mouse).
+Opt-in (row 2511, 2026-12-19; `RUSTLE_LONG_INTRON_RIVAL=1`, needs samtools): a BAM mapped with `-G 400k` reaches many real
+introns over 200 kb (row 2415: +82 to +219 exact annotated chains) but, where a gene family sits in a cluster, also lets a read
+jump from one copy's exon to a neighbouring copy's. Such an intron is dropped (with the transcripts that carry it) when half or
+more of its primary reads have another alignment within AS 10 that has no intron over 200 kb (unspliced or a shorter splice);
+list in `PREFIX.long_introns.tsv`. Mouse ES: 67 of 143 unannotated long introns, none of 41 annotated; held out (WTC11, mouse
+heart, simulated species, apes): 0-3 per sample, 1 annotated of 99 on WTC11, no correct chain.
 
 Since 2026-11-16 the transcript lines of `PREFIX.final.gtf` also carry `orf_len` and `ptc` (`ptc "1"` = the longest ORF
 stops more than 50 nt before the last junction; a tag, nothing is dropped; `RUSTLE_PTC=0` off; register 1766).

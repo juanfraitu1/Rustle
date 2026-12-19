@@ -504,6 +504,10 @@
 #                         row 2427: WTC11 / mouse ES both ends at the annotated ends 0.26 / 0.29 -> 0.45, 5' CAGE-or-annotation 0.78 -> 0.94.
 #   RUSTLE_TIED_FRAGMENTS=1   opt-in (row 2243): PREFIX.final.gtf loses the fragments carried only by tied reads (see
 #                         final_tied_fragments); list in PREFIX.tied_fragments.tsv.
+#   RUSTLE_LONG_INTRON_RIVAL=1   opt-in (row 2511, 2026-12-19): PREFIX.final.gtf loses the transcripts carrying an intron > 200 kb
+#                         when >= half of its primary reads have another record within AS 10 without one (a shorter splice or
+#                         unspliced: a cross-copy jump that minimap2 -G 400k allows). Held out 0-3 introns, no correct chain; mouse ES 67.
+#                         Needs python3 + samtools; list in PREFIX.long_introns.tsv (see final_long_intron_rival).
 #   --seed-ties strict|all|gated   (RUSTLE_SEED_TIES)
 #                         strict (DEFAULT since 2026-12-09, user, row 2241) = the main assembly reads ONLY primaries with
 #                         mapping quality >= RUSTLE_SEED_MIN_MAPQ (0 = EVERY primary: DEFAULT since 2026-12-09, user,
@@ -1228,6 +1232,8 @@ case "${RUSTLE_RANKED_LIST:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_RAN
 case "${RUSTLE_RANKED_TAIL:-tables}" in 0|1|tables) ;; *) echo "[rustle_pipeline] RUSTLE_RANKED_TAIL must be 0, 1 or tables (got '$RUSTLE_RANKED_TAIL')" >&2; exit 2 ;; esac
 # RUSTLE_NONCANON's second assembly cuts and indexes a sub-BAM
 [ -z "${RUSTLE_NONCANON:-}" ] || command -v samtools > /dev/null || { echo "[rustle_pipeline] RUSTLE_NONCANON needs samtools on PATH" >&2; exit 2; }
+case "${RUSTLE_LONG_INTRON_RIVAL:-0}" in 0) ;; 1) command -v samtools > /dev/null || { echo "[rustle_pipeline] RUSTLE_LONG_INTRON_RIVAL needs samtools on PATH" >&2; exit 2; } ;;
+  *) echo "[rustle_pipeline] RUSTLE_LONG_INTRON_RIVAL must be 0 or 1 (got '$RUSTLE_LONG_INTRON_RIVAL')" >&2; exit 2 ;; esac
 case "${RUSTLE_FINAL_ENDS:-both}" in 0|3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_FINAL_ENDS must be 0, 3, 5 or both (got '$RUSTLE_FINAL_ENDS')" >&2; exit 2 ;; esac   # refused before any work (see final_ends)
 # RUSTLE_POLISH_SPLICED_SHARE / RUSTLE_POLISH_MONO_SHADOW_RATIO (opt-in, r1801; unset or 0 = off, the same command)
 # RUSTLE_POLISH_SPLICED_SHARE: unset = 0.05, the default since row 1848 (user 2026-11-21, after row 1847); 0 = off, the command before
@@ -2015,6 +2021,15 @@ final_end_rescue() {
     rm -f "$OUT.end_rescue.gtf" "$OUT.end_rescue.gtf.tmp"; say "assemble: WARNING the end rescue failed (see $OUT.end_rescue.log); $OUT.final.gtf is without it"
   fi
 }
+# RUSTLE_LONG_INTRON_RIVAL=1 (opt-in, row 2511): drop the transcripts of $OUT.final.gtf whose intron > 200 kb is a cross-copy jump
+# (half its primary reads fit within AS 10 without such an intron). A failure leaves $OUT.final.gtf as it was.
+final_long_intron_rival() {
+  [ "${RUSTLE_LONG_INTRON_RIVAL:-0}" = 1 ] || return 0
+  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/long_intron_rival.py" "$BAM" "$OUT.final.gtf" "$OUT.final.rival.tmp.gtf" "$OUT.long_introns.tsv" > "$OUT.long_introns.log" 2>&1 \
+     && [ -s "$OUT.final.rival.tmp.gtf" ]; then
+    mv -f "$OUT.final.rival.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.long_introns.log") -> $OUT.final.gtf ($OUT.long_introns.tsv)"
+  else rm -f "$OUT.final.rival.tmp.gtf"; say "assemble: WARNING the long-intron rival filter failed (see $OUT.long_introns.log); $OUT.final.gtf keeps them"; fi
+}
 # RUSTLE_FINAL_ENDS=3|5|both (DEFAULT both since 2026-12-15, user, row 2427; opt-in 2026-12-14): the supported-end rule of stage_ends on $OUT.final.gtf, last, so the rescued and
 # one-read models get it too. No second 3' models here (no genome passed). A failure leaves $OUT.final.gtf as it was.
 final_ends() {
@@ -2137,6 +2152,7 @@ layered_report() {
     final_ptc
     final_ends
     final_noncanon
+    final_long_intron_rival
     gtf_tpm "$OUT.final.gtf"
     ranked_list   # tier 1 = this final.gtf, after the ends, ptc and non-canonical steps
   else
@@ -3468,6 +3484,7 @@ merged_env() {
   if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
   if [ "${RUSTLE_FINAL_ENDS:-both}" != both ]; then printf 'final_ends=%s\n' "$RUSTLE_FINAL_ENDS"; fi
   if [ -n "${RUSTLE_NONCANON:-}" ]; then printf 'noncanon=%s\n' "$RUSTLE_NONCANON"; fi
+  if [ "${RUSTLE_LONG_INTRON_RIVAL:-0}" != 0 ]; then printf 'long_intron_rival=%s\n' "$RUSTLE_LONG_INTRON_RIVAL"; fi
   if [ "${RP_ASM_JUNCTIONS:-strict}" != strict ]; then printf 'asm_junctions=%s\n' "$RP_ASM_JUNCTIONS"; fi
   if [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" != 0 ]; then printf 'unspliced_relatives=%s\n' "$RUSTLE_UNSPLICED_RELATIVES"; fi
   if [ "${RUSTLE_UNSPLICED_MEMBERS:-1}" != 1 ]; then printf 'unspliced_members=%s\n' "$RUSTLE_UNSPLICED_MEMBERS"; fi
