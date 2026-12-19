@@ -470,7 +470,7 @@ mouse adrenal 14,324 / 23,576 (0.6076), SIRV 53 / 54 (the wrong chain is the old
 - **Stage `hapcompare`** (by name only, not part of `all`) compares two samples on merged gene models.
 - **Not part of the thesis objectives** (families-missing are about multi-copy families; this is about single-copy genes). The
   user wants it kept for later comparisons between tissues and species.
-- Code: `tools/hap_phase.py`, `tools/hap_compare.py`, `bench/copies_families/hap_truth.py` (judging
+- Code: `bam_tables hap-report` (src/hap_report.rs; the driver calls it directly since 2026-12-19), `tools/hap_phase.py` (its switches and fallback), `tools/hap_compare.py`, `bench/copies_families/hap_truth.py` (judging
   against the parents' assemblies), driver functions `stage_haplotypes`,
   `all_haplotypes`, `stage_hapcompare` in `tools/rustle_pipeline.sh`; tests
   `haplotypes_reads_the_final_assembly_and_the_family_loci` and `hapcompare_reads_both_samples_on_merged_models` in

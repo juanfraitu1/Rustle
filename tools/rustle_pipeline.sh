@@ -1772,20 +1772,9 @@ stage_famsync() {
   case "${RUSTLE_FAMILIES_ADDITIONS:-1}" in 0) return 0 ;; 1) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILIES_ADDITIONS must be 0 or 1 (got '$RUSTLE_FAMILIES_ADDITIONS')" >&2; exit 2 ;; esac
   [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && [ -s "$OUT.gtf" ] || return 0
   if grep -q 'one_read_chain "\|alt_end "' "$FAM_GTF"; then return 0; fi
-  ${RUSTLE_PYTHON:-python3} - "$OUT.gtf" "$FAM_GTF" "$FAM_GTF.tmp" <<'PY' && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(grep -c 'one_read_chain "\|alt_end "' <(awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=0 = off)"; } || { rm -f "$FAM_GTF.tmp"; say "assemble: WARNING the added transcripts were not written to $FAM_GTF (it is unchanged)"; }
-import re, sys
-src, fam, out = sys.argv[1:4]; keep = set(); L = open(src).readlines()   # read once (speed audit 2026-12-07)
-for l in L:
-    if 'one_read_chain "' in l or 'alt_end "' in l:
-        f = l.split('\t')
-        if len(f) > 8 and f[2] == 'transcript' and ('one_read_chain "' in f[8] or 'alt_end "' in f[8]): keep.add(re.search(r'transcript_id "([^"]+)"', f[8]).group(1))
-with open(out, 'w') as o:
-    o.write(open(fam).read())
-    if keep:
-        for l in L:
-            m = re.search(r'transcript_id "([^"]+)"', l)
-            if m and m.group(1) in keep: o.write(l)
-PY
+  # 2026-12-19: awk (was an inline Python script): $FAM_GTF, then every line of $OUT.gtf whose transcript is tagged one_read_chain / alt_end
+  { cat "$FAM_GTF" && awk -F'\t' 'NR == FNR { if (NF > 8 && $3 == "transcript" && $9 ~ /one_read_chain "|alt_end "/ && match($9, /transcript_id "[^"]+"/)) k[substr($9, RSTART + 15, RLENGTH - 16)] = 1; next }
+      match($0, /transcript_id "[^"]+"/) && (substr($0, RSTART + 15, RLENGTH - 16) in k)' "$OUT.gtf" "$OUT.gtf"; } > "$FAM_GTF.tmp" && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(grep -c 'one_read_chain "\|alt_end "' <(awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=0 = off)"; } || { rm -f "$FAM_GTF.tmp"; say "assemble: WARNING the added transcripts were not written to $FAM_GTF (it is unchanged)"; }
 }
 # One-read transcripts in `all` (rows 1987, 1990; user 2026-11-27). After the main assembly, from the floor-1 assembly (the one the
 # one-read tier reuses), tools/one_read_loci.py:
@@ -2996,7 +2985,6 @@ stage_haplotypes() {
   local gtf=$OUT.final.gtf py=${RUSTLE_PYTHON:-python3} fam=()
   [ -s "$gtf" ] || gtf=$OUT.gtf
   [ -s "$gtf" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] haplotypes needs $OUT.gtf (run assemble first) and --bam" >&2; exit 2; }
-  "$py" -c 'import pysam, scipy, numpy' 2>/dev/null || { echo "[rustle_pipeline] haplotypes needs pysam, scipy and numpy in $py (RUSTLE_PYTHON)" >&2; exit 2; }
   [ -s "$OUT.fam.loci.tsv" ] && [ ! "$OUT.fam.loci.tsv" -ot "$OUT.gtf" ] && fam=("$OUT.fam.loci.tsv")   # without the families (or with another assembly's) every gene is read
   # RUSTLE_HAP_HOM=1 (OPT-IN, register 2424, user 2026-12-14): `utilities hom-rows` (src/hom_rows.rs) after the report writes
   # PREFIX.hom.tsv (homozygous non-reference substitutions: exonic positions of genes outside the family loci with >= 10 bases
@@ -3015,8 +3003,16 @@ stage_haplotypes() {
   # hap_phase.py finds its Rust read pass through RUSTLE_BAM_TABLES_BIN or PATH only: name the run's own binary (audit 2026-12-13)
   [ -n "${RUSTLE_BAM_TABLES_BIN:-}" ] || [ ! -x "${BIN:-}/bam_tables" ] || export RUSTLE_BAM_TABLES_BIN="$BIN/bam_tables"
   rm -f "$OUT".hap.*.tmp   # a killed run's: hap_phase.py moves every .tmp it finds into place at the end
-  "$py" "$RP_DRIVER_DIR/hap_phase.py" report "$gtf" "$BAM" "$OUT" "$THREADS" "${fam[@]}" --extra > "$OUT.hap.log" 2>&1 \
-    || { rm -rf "$OUT.hap.d" "$OUT".hap.*.tmp; echo "[rustle_pipeline] haplotypes failed (see $OUT.hap.log); no other product is affected" >&2; exit 1; }
+  # 2026-12-19 (user): the report is `bam_tables hap-report` (src/hap_report.rs) called directly, no Python; hap_phase.py (pysam,
+  # scipy, numpy) runs only for HAP_DUMP, RUSTLE_HAP_COLLECT_PYTHON=1, HAP_INDELS=1 with a genome, or when the binary fails
+  local hp=0; { [ -n "${HAP_DUMP:-}" ] || [ "${RUSTLE_HAP_COLLECT_PYTHON:-0}" = 1 ] || { [ "${HAP_INDELS:-}" = 1 ] && [ -n "${HAP_FASTA:-}" ]; }; } && hp=1
+  if [ $hp = 1 ] || ! rs_run bam_tables hap-report "$gtf" "$BAM" "$OUT" "$THREADS" --fam "${fam[0]:-}" --fasta "${HAP_FASTA:-}" --link "${HAP_LINK:-3}" \
+       --link-share "${HAP_LINK_SHARE:-0.8}" --max-subs "${HAP_MAX_SUBS:-0}" --extra > "$OUT.hap.log" 2>&1; then
+    [ $hp = 1 ] || rm -f "$OUT".hap.*.tmp
+    "$py" -c 'import pysam, scipy, numpy' 2>/dev/null || { echo "[rustle_pipeline] haplotypes: hap_phase.py needs pysam, scipy and numpy in $py (RUSTLE_PYTHON)" >&2; exit 2; }
+    "$py" "$RP_DRIVER_DIR/hap_phase.py" report "$gtf" "$BAM" "$OUT" "$THREADS" "${fam[@]}" --extra >> "$OUT.hap.log" 2>&1 \
+      || { rm -rf "$OUT.hap.d" "$OUT".hap.*.tmp; echo "[rustle_pipeline] haplotypes failed (see $OUT.hap.log); no other product is affected" >&2; exit 1; }
+  fi
   say "haplotypes: $(tail -1 "$OUT.hap.log") -> $OUT.hap.genes.tsv, .hap.junctions.tsv, .hap.reads.tsv.gz"
   if [ "${RUSTLE_HAP_HOM:-0}" = 1 ]; then
     rs_run utilities hom-rows "$gtf" "${fam[0]}" "$BAM" "$FASTA" "$OUT" "$THREADS" > "$OUT.hom.log" 2>&1 \
@@ -3743,7 +3739,6 @@ stage_all() {
   # shortcut: runs after the last stage, one process per contig (gorilla fibroblast +308 s at 72 threads); move it beside copies if that wall matters
   all_haplotypes() {
     [ "${RUSTLE_HAPLOTYPES:-1}" != 0 ] && [ -s "$OUT.gtf" ] && [ -s "${BAM:-}" ] || return 0
-    "${RUSTLE_PYTHON:-python3}" -c 'import pysam, scipy, numpy' 2>/dev/null || { say "all: haplotype report skipped (no pysam / scipy / numpy in ${RUSTLE_PYTHON:-python3})"; return 0; }
     local g=$OUT.final.gtf; [ -s "$g" ] || g=$OUT.gtf
     if [ ! -s "$OUT.hap.genes.tsv" ] || [ "$OUT.hap.genes.tsv" -ot "$g" ] || { [ -s "$OUT.fam.loci.tsv" ] && [ "$OUT.hap.genes.tsv" -ot "$OUT.fam.loci.tsv" ]; } \
        || { [ "${RUSTLE_HAP_PHASED:-1}" != 0 ] && [ -s "${FASTA:-}" ] && [ ! -s "$OUT.hap.vcf" ]; } \

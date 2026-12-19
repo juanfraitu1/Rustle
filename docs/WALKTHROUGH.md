@@ -306,7 +306,7 @@ Stage `hapcompare` compares two samples on these. Both, with their evidence and 
 | no `.fai` / no `.bai` | `samtools faidx genome.fa`; `samtools index reads.bam` |
 | a stage `FAILED (see PREFIX.x.log)` | read that log; fix; run the same command again, it resumes |
 | `sample X is not a column of the count table` | the names in `design.tsv` must be those given to `--samples` |
-| `haplotypes needs pysam, scipy and numpy` | run inside the pixi environment, or point `RUSTLE_PYTHON` at a python that has them |
+| `haplotypes: hap_phase.py needs pysam, scipy and numpy` | only with HAP_DUMP, RUSTLE_HAP_COLLECT_PYTHON=1, HAP_INDELS=1 or a failed `bam_tables hap-report`: run inside the pixi environment, or point `RUSTLE_PYTHON` at a python that has them |
 
 ## 8. Where to read more
 

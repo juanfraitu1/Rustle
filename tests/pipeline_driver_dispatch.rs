@@ -1059,7 +1059,8 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
 }
 
 /// User 2026-12-08 (register 2213): stage `haplotypes`, a default side product of `all`. It reads the layered assembly when
-/// there is one, passes the family loci when the families ran, and refuses without the BAM.
+/// there is one, passes the family loci when the families ran, and refuses without the BAM. Since 2026-12-19 the report is
+/// `bam_tables hap-report` called directly; hap_phase.py runs only for its own switches or when the binary fails.
 #[test]
 fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("haplotypes");
@@ -1067,14 +1068,14 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
     std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit 0; fi\necho \"$(basename \"$1\") $*\" >> \"$LOG\"\necho \"hap_fasta=${HAP_FASTA:-}\" >> \"$LOG\"\necho summary\n").unwrap();
-    let run = |files: &[&str]| {
+    let run = |env: &str, files: &[&str]| {
         let _ = std::fs::remove_file(&log);
         for p in ["gtf", "final.gtf", "fam.loci.tsv", "bam", "fa"] {
             let f = format!("{}.{p}", out.display());
             if files.contains(&p) { std::fs::write(&f, "x\n").unwrap() } else { let _ = std::fs::remove_file(&f); }
         }
         let script = format!(
-            "set -euo pipefail\nchmod +x {py}\nexport LOG={log} RUSTLE_PYTHON={py}\nOUT={out}; BAM={out}.bam; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_haplotypes\n",
+            "set -euo pipefail\nchmod +x {py}\nexport LOG={log} RUSTLE_PYTHON={py} {env}\nOUT={out}; BAM={out}.bam; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ echo \"rs_run $*\" >> \"$LOG\"; [ -z \"${{RS_FAIL:-}}\" ]; }}\n{}\nstage_haplotypes\n",
             function_block("stage_haplotypes"),
             log = log.display(),
             py = py.display(),
@@ -1083,15 +1084,24 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
         let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
         (o.status.code(), std::fs::read_to_string(&log).unwrap_or_default())
     };
-    let (rc, l) = run(&["gtf", "final.gtf", "fam.loci.tsv", "bam"]);
-    assert!(rc == Some(0) && l.starts_with("hap_phase.py") && l.contains(" report ") && l.contains("run.final.gtf") && l.contains("run.fam.loci.tsv --extra\nhap_fasta=\n"), "{rc:?} {l}");
-    let (rc, l) = run(&["gtf", "bam"]);
-    assert!(rc == Some(0) && l.contains("run.gtf") && !l.contains("fam.loci"), "no layered assembly, no families: {rc:?} {l}");
-    assert_eq!(run(&["gtf"]).0, Some(2), "no BAM");
-    // user 2026-12-10 (registers 2330-2332): with --fasta the phased products are a default (the script reads HAP_FASTA)
-    assert!(l.ends_with("hap_fasta=\n"), "no genome, no phased products: {l}");
-    let (rc, l) = run(&["gtf", "bam", "fa"]);
-    assert!(rc == Some(0) && l.trim_end().ends_with("run.fa"), "genome given: {rc:?} {l}");
+    let o = out.display();
+    let (rc, l) = run("X=1", &["gtf", "final.gtf", "fam.loci.tsv", "bam"]);
+    assert!(rc == Some(0) && l == format!("rs_run bam_tables hap-report {o}.final.gtf {o}.bam {o} 2 --fam {o}.fam.loci.tsv --fasta  --link 3 --link-share 0.8 --max-subs 0 --extra\n"), "{rc:?} {l}");
+    let (rc, l) = run("X=1", &["gtf", "bam"]);
+    assert!(rc == Some(0) && l.contains(&format!("hap-report {o}.gtf ")) && l.contains("--fam  --fasta "), "no layered assembly, no families: {rc:?} {l}");
+    assert_eq!(run("X=1", &["gtf"]).0, Some(2), "no BAM");
+    // user 2026-12-10 (registers 2330-2332): with --fasta the phased products are a default
+    let (rc, l) = run("HAP_LINK=5 HAP_LINK_SHARE=0.5 HAP_MAX_SUBS=0.01", &["gtf", "bam", "fa"]);
+    assert!(rc == Some(0) && l.contains(&format!("--fasta {o}.fa --link 5 --link-share 0.5 --max-subs 0.01 ")), "genome and HAP_ settings given: {rc:?} {l}");
+    // the script: for its own switches (the binary is not asked), and when the binary fails
+    for env in ["HAP_DUMP=1", "RUSTLE_HAP_COLLECT_PYTHON=1", "HAP_INDELS=1"] {
+        let (rc, l) = run(env, &["gtf", "final.gtf", "fam.loci.tsv", "bam", "fa"]);
+        assert!(rc == Some(0) && l.starts_with("hap_phase.py") && l.contains(" report ") && l.contains("run.fam.loci.tsv --extra\nhap_fasta=") && l.trim_end().ends_with("run.fa"), "{env}: {rc:?} {l}");
+    }
+    let (rc, l) = run("HAP_INDELS=1", &["gtf", "bam"]);
+    assert!(rc == Some(0) && l.starts_with("rs_run bam_tables hap-report"), "HAP_INDELS=1 without a genome stays in Rust: {rc:?} {l}");
+    let (rc, l) = run("RS_FAIL=1", &["gtf", "bam"]);
+    assert!(rc == Some(0) && l.starts_with("rs_run bam_tables hap-report") && l.contains("\nhap_phase.py ") && l.ends_with("hap_fasta=\n"), "binary failed: {rc:?} {l}");
 }
 
 /// Register 2424 (user 2026-12-14): `RUSTLE_HAP_HOM=1` adds `utilities hom-rows` after the report, on the family loci and
@@ -1121,8 +1131,8 @@ fn haplotypes_writes_homozygous_rows_only_when_asked() {
     };
     let all = ["final.gtf", "fam.loci.tsv", "bam", "fa"];
     let (rc, l) = run("X=1", &all);
-    assert!(rc == Some(0) && l.contains("hap_phase.py") && !l.contains("rs_run"), "off by default: {rc:?} {l}");
-    assert!(!run("RUSTLE_HAP_HOM=0", &all).1.contains("rs_run"));
+    assert!(rc == Some(0) && l.contains("hap-report") && !l.contains("hom-rows"), "off by default: {rc:?} {l}");
+    assert!(!run("RUSTLE_HAP_HOM=0", &all).1.contains("hom-rows"));
     let (rc, l) = run("RUSTLE_HAP_HOM=1", &all);
     let o = out.display();
     assert!(rc == Some(0) && l.lines().last() == Some(format!("rs_run utilities hom-rows {o}.final.gtf {o}.fam.loci.tsv {o}.bam {o}.fa {o} 2").as_str()), "{rc:?} {l}");
