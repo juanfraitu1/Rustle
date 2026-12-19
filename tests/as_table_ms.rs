@@ -7,7 +7,7 @@ use std::process::Command;
 fn rec(name: &str, flag: u32, chrom: &str, pos: u64, mapq: u8, cigar: &str, as_: i32, ms: i32) -> String {
     let seq: String = cigar
         .split_inclusive(|c: char| !c.is_ascii_digit())
-        .filter(|op| op.ends_with('M') || op.ends_with('S'))
+        .filter(|op| op.ends_with(['M', 'S', '=', 'X', 'I']))
         .map(|op| "A".repeat(op[..op.len() - 1].parse::<usize>().unwrap()))
         .collect();
     let qual = "I".repeat(seq.len());
@@ -71,4 +71,42 @@ tie\t1\tc1\t6000\t6099\t200\t200\t0\n";
         vec!["unique", "400", "-1", "1", "c1", "400", "400", "-1", "400", "60", "0", "NA", "NA", "NA", "NA", "2000", "NA"],
     ];
     assert_eq!(rows, want, "table:\n{text}");
+}
+
+#[test]
+fn as_table_ties_report_classes_and_identity() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("as_table_ties_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sam = dir.join("t.sam");
+    let mut s = String::from("@HD\tVN:1.6\tSO:unsorted\n@SQ\tSN:c1\tLN:10000\n@SQ\tSN:c2\tLN:10000\n");
+    for r in [
+        // --eqx records: identity from =/X/I/D, rival 5 AS behind -> near
+        rec("eq", 0, "c1", 100, 0, "90=10X", 200, 200),
+        rec("eq", 256, "c2", 100, 0, "80=10X5I5=", 195, 195),
+        // M records: identity from NM, rival far behind -> clear
+        format!("{}\tNM:i:5", rec("nm", 0, "c1", 2000, 60, "100M", 300, 300)),
+        format!("{}\tNM:i:30", rec("nm", 256, "c2", 2000, 0, "100M", 100, 100)),
+        rec("tie", 0, "c1", 3000, 0, "100M", 200, 200),
+        rec("tie", 256, "c2", 3000, 0, "100M", 200, 200),
+        rec("one", 0, "c1", 5000, 60, "100=", 200, 200),
+    ] {
+        s.push_str(&r);
+        s.push('\n');
+    }
+    std::fs::write(&sam, s).unwrap();
+    let bam = dir.join("t.bam");
+    assert!(Command::new("samtools").args(["view", "-b", "-o"]).arg(&bam).arg(&sam).status().unwrap().success());
+    let ties = dir.join("t.ties.tsv");
+    let st = Command::new(env!("CARGO_BIN_EXE_as_table"))
+        .env("RUSTLE_AS_TABLE_SIDECAR", "0")
+        .arg("--bam").arg(&bam).arg("--out").arg(dir.join("t.molecules.tsv")).arg("--ties").arg(&ties)
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let want = "name\tn_records\td_as\td_ms\tprimary_idy\trival_idy\td_idy\tidy_src\tclass\n\
+eq\t2\t5\t5\t0.9000\t0.8500\t0.0500\teqx\tnear\n\
+nm\t2\t200\t200\t0.9500\t0.7000\t0.2500\tnm\tclear\n\
+one\t1\tNA\tNA\t1.0000\tNA\tNA\teqx\tsingle\n\
+tie\t2\t0\t0\tNA\tNA\tNA\tNA\texact\n";
+    assert_eq!(std::fs::read_to_string(&ties).unwrap(), want);
 }

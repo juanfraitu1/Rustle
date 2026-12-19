@@ -30,6 +30,12 @@
 //! It also writes `<out>.asbin`, the binary sidecar `copy_assign` loads instead of the text when it still
 //! describes the TSV (size, mtime, inode, header, sampled content; `load_as_table`): a human table loads in
 //! about 0.3 s instead of 6-10 s. The TSV stays the source of truth. `RUSTLE_AS_TABLE_SIDECAR=0` skips it.
+//!
+//! `--ties PATH` (opt-in) writes the near-tie report of each molecule with a second placement or not:
+//! `name n_records d_as d_ms primary_idy rival_idy d_idy idy_src class`. `d_as`/`d_ms` = best - second (NA for a single
+//! placement); identity = matches / (= X I D columns, introns and clips left out) from `=`/`X` (minimap2 `--eqx`, src `eqx`),
+//! else from `NM:i` (src `nm`), else NA; class `exact` (d_as = d_ms = 0), `near` (d_as or d_ms <= 10, the copies tie band
+//! of AGENTS.md section 6), `clear`, `single`. With a capped `-N`, `n_records` - 1 = the cap means the rival set was cut.
 use noodles_sam::alignment::Record as _;
 use anyhow::Result;
 use clap::Parser;
@@ -54,7 +60,13 @@ struct Args {
     /// (register 1511: the secondary-usefulness census and the multimapper family graph read this).
     #[arg(long)]
     records: Option<String>,
+    /// Opt-in near-tie report per molecule (columns in the module doc).
+    #[arg(long)]
+    ties: Option<String>,
 }
+
+/// The tie band of `--ties`: the copies rule (rival within 10 AS) and the ms window of `eq-classes`.
+const TIE_BAND: i32 = 10;
 
 #[derive(Clone, Copy)]
 struct Mol {
@@ -76,6 +88,37 @@ struct Mol {
     rival_spliced: bool,
     primary_pos: u64,
     rival_pos: u64,
+    /// identity of the primary and of the rival (-1 = unknown); `eqx` true when every source was `=`/`X`
+    primary_idy: f32,
+    rival_idy: f32,
+    eqx: bool,
+}
+
+/// Alignment identity: matches / (= X I D) columns, from `=`/`X` ops or else `NM:i`; `(None, _)` when neither applies.
+fn identity(record: &noodles_bam::Record) -> (Option<f32>, bool) {
+    use noodles_sam::alignment::record::cigar::op::Kind;
+    let (mut m, mut eq, mut x, mut indel) = (0u64, 0u64, 0u64, 0u64);
+    for op in record.cigar().iter().flatten() {
+        let n = op.len() as u64;
+        match op.kind() {
+            Kind::Match => m += n,
+            Kind::SequenceMatch => eq += n,
+            Kind::SequenceMismatch => x += n,
+            Kind::Insertion | Kind::Deletion => indel += n,
+            _ => {}
+        }
+    }
+    if m == 0 && eq + x > 0 {
+        return (Some(eq as f32 / (eq + x + indel) as f32), true);
+    }
+    // NM = mismatches + inserted + deleted bases, so matches = M + I + D - NM over M + I + D columns
+    match rustle::bam::record_nm(record) {
+        Some(nm) if m + eq + x + indel > 0 => {
+            let cols = (m + eq + x + indel) as f32;
+            (Some(((cols - nm as f32) / cols).max(0.0)), false)
+        }
+        _ => (None, false),
+    }
 }
 
 fn spliced(record: &noodles_bam::Record) -> bool {
@@ -157,7 +200,11 @@ fn main() -> Result<()> {
             rival_spliced: false,
             primary_pos: 0,
             rival_pos: 0,
+            primary_idy: -1.0,
+            rival_idy: -1.0,
+            eqx: true,
         });
+        let idy = if args.ties.is_some() { identity(&record) } else { (None, false) };
         m.n += 1;
         if as_ > m.best {
             m.second = m.best;
@@ -178,12 +225,18 @@ fn main() -> Result<()> {
             m.primary_mapq = record.mapping_quality().map_or(255, |q| q.get());
             m.primary_spliced = is_spliced;
             m.primary_pos = pos;
+            m.primary_idy = idy.0.unwrap_or(-1.0);
+            m.eqx &= idy.1;
         } else if as_ > m.rival_as {
+            m.rival_idy = idy.0.unwrap_or(-1.0);
             m.rival_ref = ref_id;
             m.rival_as = as_;
             m.rival_ms = ms;
             m.rival_spliced = is_spliced;
             m.rival_pos = pos;
+            if idy.0.is_some() {
+                m.eqx &= idy.1;
+            }
         }
         if n_records % 5_000_000 == 0 {
             eprintln!(
@@ -256,6 +309,9 @@ fn main() -> Result<()> {
     out.flush()?;
     drop(out);
     std::fs::rename(&tmp, &args.out)?;
+    if let Some(p) = &args.ties {
+        write_ties(p, &names, &mols)?;
+    }
     eprintln!(
         "[as-table] {n_records} records -> {} molecules -> {} in {:.0} s",
         mols.len(),
@@ -291,5 +347,29 @@ fn main() -> Result<()> {
         }
         }
     }
+    Ok(())
+}
+
+fn write_ties(path: &str, names: &[&String], mols: &std::collections::HashMap<String, Mol>) -> Result<()> {
+    let f = |v: f32| if v < 0.0 { "NA".to_string() } else { format!("{v:.4}") };
+    let tmp = format!("{path}.tmp");
+    let mut w = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);
+    writeln!(w, "name\tn_records\td_as\td_ms\tprimary_idy\trival_idy\td_idy\tidy_src\tclass")?;
+    for &name in names {
+        let m = &mols[name];
+        let (d_as, d_ms, class) = if m.n < 2 {
+            ("NA".to_string(), "NA".to_string(), "single")
+        } else {
+            let (a, s) = (m.best - m.second, m.best_ms - m.second_ms);
+            let c = if a == 0 && s == 0 { "exact" } else if a <= TIE_BAND || s <= TIE_BAND { "near" } else { "clear" };
+            (a.to_string(), s.to_string(), c)
+        };
+        let d_idy = if m.primary_idy < 0.0 || m.rival_idy < 0.0 { "NA".to_string() } else { format!("{:.4}", m.primary_idy - m.rival_idy) };
+        let src = if m.primary_idy < 0.0 { "NA" } else if m.eqx { "eqx" } else { "nm" };
+        writeln!(w, "{name}\t{}\t{d_as}\t{d_ms}\t{}\t{}\t{d_idy}\t{src}\t{class}", m.n, f(m.primary_idy), f(m.rival_idy))?;
+    }
+    w.flush()?;
+    drop(w);
+    std::fs::rename(&tmp, path)?;
     Ok(())
 }
