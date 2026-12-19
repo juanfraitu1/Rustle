@@ -1589,6 +1589,37 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   on the ape genomes against Yoo's table recall 0.881 -> 0.990, precision 0.831 -> 0.840. `RUSTLE_EXPANSIONS_SEGMENTS=0`
   = before. Using found copies as new queries (3 rounds) fails precision and time with or without the guard: it follows
   duplicons shared between unrelated genes (ARL17B, LRRC37B, NBPF); not in the tool.
+  Row 2519: a class `repeat` for copies that are >= 0.8 soft-masked (BRD7: 312 "copies" are one 6 kb repeat inside the
+  gene) FAILS: the mask also covers tandem repeats and removes the families that are tandem arrays (DUX4, FAM90A1,
+  NBPF15; 130 of 892 Ren genes lost). Not in the tool; 2 of 900 Compara queries show the problem. Intronless
+  (processed) copies are rare in the output (9 of 1,440 entries on Ren's genes).
+
+- **Which expansions only the DNA shows (row 2520, 2026-12-19).** Stage `expansions` on each genome, every copy labelled
+  from the testis run of that species (row 2316's runs: human A119b on CHM13, gorilla OR6737, chimpanzee, bonobo).
+  m / e / u = modelled by Rustle / expressed (>= 3 primary reads) but not modelled / unexpressed. Copies other than
+  the gene itself.
+
+  | family (query) | human | gorilla | chimpanzee | bonobo |
+  |---|---|---|---|---|
+  | MAPKBP1 | no copy | 8 partial: 0 / 2 / 6 | 10 partial: 2 / 4 / 4 | 6 partial: 2 / 2 / 2 |
+  | SPTBN5 | no copy | 9 partial: 0 / 7 / 2 | 12 partial: 0 / 4 / 8 | 13 partial: 0 / 7 / 6 |
+  | PLA2G4B | no copy | 8 full: 7 / 1 / 0 | 6 full: 1 / 4 / 1; 6 partial: 3 / 3 / 0 | 5 full: 0 / 5 / 0; 4 partial: 0 / 4 / 0 |
+  | LRPAP1 | not queried | 7 full: 6 / 0 / 1; 16 partial: 15 / 0 / 1 | no copy | no copy |
+  | DOK7 | no copy | 2 full: 1 / 1 / 0; 19 partial: 1 / 3 / 15 | no copy | no copy |
+  | HGFAC | no copy | 7 full: 0 / 1 / 6 | no copy | no copy |
+  | TBC1D3 | 10 full: 10 / 0 / 0 | not queried | (TBC1D3B) 3 full: 3 / 0 / 0; 5 partial: 2 / 2 / 1 | not queried |
+  | NPIP | (NPIPA1) 2 full: 2 / 0 / 0; 51 partial: 40 / 11 / 0 | (NPIPB11) 17 partial: 1 / 12 / 4 | (NPIPB2) 102 partial: 54 / 30 / 18 | (NPIPB2) 143 partial: 29 / 74 / 40 |
+  | GOLGA8 | (GOLGA8A) 1 full: 1 / 0 / 0 | not queried | (GOLGA8A) 1 partial: 1 / 0 / 0 | not queried |
+
+  Of 473 copies, 181 are modelled, 177 have reads but no model, 115 have no reads: 62 % are shown by the DNA only.
+  The ape-specific expansions are the clearest case. Gorilla MAPKBP1: 8 partial copies (30-32 of 34 exons), none
+  modelled, six with 0-1 reads. Gorilla HGFAC: 7 full copies, none modelled. Gorilla DOK7: 15 of 19 partial copies
+  silent. SPTBN5: 34 partial copies in the three apes, none modelled. Human TBC1D3 in testis is the opposite: all 10
+  full copies modelled, as in row 2505.
+  Reading limits: a partial copy inside another gene inherits that gene's reads and models (most NPIP partial copies lie
+  in PKD1P6-NPIPP1 / PDXDC1 loci, so "modelled" there is not evidence for the copy); "not queried" = no gene of that
+  name in the annotation, not absence; GOLGA8A reaches one other copy on CHM13 because the family is older than the
+  0.90 floor (query each member); one tissue and one individual per species. Tables: `r2520_expansions_dna_rna/`.
 
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 
