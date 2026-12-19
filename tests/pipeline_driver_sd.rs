@@ -65,6 +65,7 @@ fn sd_with(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> Output {
         .env_remove("RUSTLE_SD_CACHE_DIR")
         .env_remove("STUB_KEY")
         .env_remove("STUB_FAIL")
+        .env_remove("RUSTLE_SD_ALLOW_UNMASKED")
         .env("TMPDIR", dir);
     for (k, v) in env {
         c.env(k, v);
@@ -298,4 +299,31 @@ fn no_cache_scans_a_warm_entry_again_and_marks_it_again() {
     assert_eq!(calls(&d).len(), 2, "and a plain call hits it");
     assert!(sd_with(&d, &["--cache"], &[]).status.success());
     assert_eq!(calls(&d).len(), 2, "--cache is the default");
+}
+
+/// A genome over 200 MB with < 1 MB lowercase in its first 100 MB is refused before a scan (row 2523: an unmasked CHM13
+/// was killed for memory); a soft-masked one scans, and RUSTLE_SD_ALLOW_UNMASKED=1 scans an unmasked one. Sparse files.
+#[test]
+fn an_unmasked_large_genome_is_refused_unless_allowed() {
+    let big = |d: &Path, body: &str| {
+        let f = std::fs::File::create(d.join("g.fa")).unwrap();
+        use std::io::Write;
+        (&f).write_all(format!(">chr1\n{body}\n").as_bytes()).unwrap();
+        f.set_len(201_000_000).unwrap();
+    };
+    let d = scratch("unmasked");
+    big(&d, &"ACGT".repeat(500_000));
+    let o = sd(&d, &[]);
+    assert_eq!(o.status.code(), Some(2), "{}", err(&o));
+    assert!(err(&o).contains("not soft-masked"), "{}", err(&o));
+    assert!(calls(&d).is_empty(), "no scan");
+    let o = sd(&d, &[("RUSTLE_SD_ALLOW_UNMASKED", "1")]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(calls(&d).len(), 1, "the switch scans it anyway");
+
+    let d = scratch("masked");
+    big(&d, &"acgt".repeat(500_000));
+    let o = sd(&d, &[]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(calls(&d).len(), 1, "a soft-masked genome scans");
 }

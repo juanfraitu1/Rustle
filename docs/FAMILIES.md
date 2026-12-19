@@ -3194,8 +3194,9 @@ cached in `PREFIX.soto.famcn.matrix`), C 2 min with that cache, 32 threads.
 `FASTA.sedef.bed`). No ape genome on Fritz has one (2026-12-15); make it with `tools/sedef/run_sedef.sh GENOME.fa OUTDIR`
 (upstream SEDEF at a pinned commit + `tools/sedef/sedef_sh.patch`, the align-bucket retry with the > 5 Mb guard; writes
 `OUTDIR/genome.sedef.bed`, NOT the `GENOME.fa.sedef.bed` sidecar: the driver reads that by default, so linking it there
-changes every later run on the genome; set `SEDEF_SRC` to a clone made on a login node). Not `utilities sd-scan` (failed V1 / V1b, recall
-about 0.40 against SEDEF). Upstream SEDEF at this commit writes its own layout (align_length in column 14, so fracMatch
+changes every later run on the genome; set `SEDEF_SRC` to a clone made on a login node). Without a SEDEF table,
+`RUSTLE_SEDEF_BED=sdscan` takes Rustle's own scan instead (next section: it runs, but does not reproduce SEDEF's SD98
+genes; the old "recall about 0.40" of V1 / V1b predates scan v6). Upstream SEDEF at this commit writes its own layout (align_length in column 14, so fracMatch
 is column 22 and the CIGAR 34, no filter_score); the published tables (CHM13, `sedef_dl/gorilla`) have fracMatch in 21.
 `soto regions`, `annot_utils sd-core` and `tools/sdcore.py` tell the two apart from the first row. Full-size check
 (gorilla KB3781, 72 cores, 1 h 26 min, 5 align buckets OOM-killed and retried by the runner): 252,784 SD rows, every one
@@ -3211,6 +3212,52 @@ Soto's eligibility grep (`protein_coding|unprocessed_pseudogene`, GENCODE terms)
 are eligible. Without WSSD tracks for a species the famCN gate is off (`--no-cn-gate`): Soto's copy-number split then needs a famCN table
 (`RUSTLE_SOTO_FAMCN`). Name the X chromosome (`RUSTLE_SOTO_X`) and the skipped ones (`RUSTLE_SOTO_SKIP`) on RefSeq-named
 genomes, whose chromosomes are not called chrX / chrY / chrM.
+
+### Genome-only path: `soto` on sd-scan's SDs (rows 2523, 2523b, 2523d; 2026-12-19)
+
+**Recipe** (genome + annotation, no SEDEF table): `RUSTLE_SEDEF_BED=sdscan tools/rustle_pipeline.sh soto --fasta G.fa
+--gff ANNOT --out P` (stage `sd` scans once, BED-only mode, cached by the FASTA's md5: 12 min gorilla, 16 min CHM13 v2.0 on
+72 threads). Two fixes made it run at all (pushed 55e9b13c): the driver's `sdscan_bed` called `say` before it existed in
+the no-BAM stages (exit 127), and `soto`'s GTF reader now takes the name and biotype from gene lines when exon lines
+lack them (Liftoff / CAT GTFs gave 0 eligible genes).
+
+**The genome must be soft-masked.** sd-scan seeds through uppercase bases; on Soto's hub FASTA of CHM13 v1.0 (no lowercase
+at all) it was killed for memory at 250 GB. Stage `sd` now refuses a genome over 200 MB with < 1 MB lowercase in its first
+100 MB (`RUSTLE_SD_ALLOW_UNMASKED=1` scans anyway). The human test bed is therefore CHM13 v2.0 (`chm13v2.0.fa`, masked)
+with `annot_related/chm13.related.gtf` (v2.0 coordinates, the same CHM13_G / LOFF_G ids as S1C) and run C's famCN by gene
+id (`RUSTLE_SOTO_FAMCN=soto_rust/runC/c.soto.famcn.tsv`): with the SEDEF sidecar this reproduces the v1.0 fully native
+run (ARI 0.9225 v 0.9241).
+
+**Result (row 2523, FAIL).** Scored against S1C on CHM13 v2.0, only the SD source differing:
+
+| SD source | eligible genes | ARI | exact | pair P / R |
+|---|---|---|---|---|
+| SEDEF + famCN | 1,923 | 0.9225 | 397 / 491 | 0.974 / 0.876 |
+| sd-scan + famCN | 2,147 | 0.8790 | 355 / 491 | 0.866 / 0.894 |
+| SEDEF, sequence only | 1,923 | 0.7318 | 335 / 491 | 0.587 / 0.977 |
+| sd-scan, sequence only | 2,147 | 0.7218 | 308 / 491 | 0.579 / 0.964 |
+
+sd-scan's SD98 regions cover 0.746 of SEDEF's SD98 bases (0.089 outside). Against each genome's SEDEF-driven families
+(sequence only): gorilla pair P 0.669 / R 0.929, chimpanzee 0.811 / 0.995.
+
+**Why (rows 2523b, 2523d).** Of 327 genes eligible only with sd-scan, 290 lie where SEDEF has the same SD at 0.90-0.98.
+Cutting sd-scan rows at long indels does not help (row 2523b arm: gorilla P 0.669 -> 0.712, chimpanzee 0.811 -> 0.812).
+Re-aligning both callers' rows with minimap2 (asm20, `--eqx`): sd-scan's fracMatch matches the independent aligner (median
+-0.0003, within 0.005 on 177 / 217 rows); SEDEF's published fracMatch reads lower than minimap2 on 0.92 of its rows
+(median 0.002); 94 of the 134 largest-class genes have both callers between 0.97 and 0.99. sd-scan's identity is not
+inflated: the extra SD98 genes are threshold rows, and SEDEF's number is the low one. SD98 as Soto defines it is
+SEDEF's fracMatch.
+
+**Calibrated cut (row 2529, FAIL).** Since SEDEF reads lower, SD98 from sd-scan rows >= 0.98 + d: on CHM13 every d in
+0.002-0.008 lowers ARI (0.872 at 0.002 to 0.858; precision up to 0.950, recall and cover fall faster); TEST at d = 0.002:
+gorilla pair P 0.669 -> 0.684, chimpanzee 0.811 -> 0.872 (bar +0.10 fails both). The callers disagree row by row near
+0.98, not by a constant offset: to reproduce Soto's SD98 genes use SEDEF (`tools/sedef/run_sedef.sh`); sd-scan's SD98
+set is a different, self-consistent one (its identity matches an independent aligner).
+
+**Genome-only famCN gates (row 2523, FAIL).** Without WSSD tracks, two genome-only stand-ins for Soto's copy-number gate:
+shared-exon identity >= 0.98 (TEST ARI 0.875) and twice the median exon copy count in the assembly (0.772), against
+sequence only 0.881 and WSSD famCN 0.899 on the TEST half of S1C families (md5-parity split; the giant over-merged family
+fell in DEV, so the split was unbalanced). Prototype `r2523_soto_genome_only/gates.py`, not ported.
 
 ### Why `utilities sd-scan` misses SEDEF's SDs (diagnosis 2026-12-16, gorilla, no fix yet)
 

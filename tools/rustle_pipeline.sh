@@ -46,7 +46,10 @@
 #             PREFIX.cache)/sd/<key>/genome.sd.*; PREFIX.sd.prefix names that prefix for `mcl_families --emit-hierarchy
 #             --sd-cache`. Needs --fasta and --out only; `all` does not run it. An entry is a hit only if its DONE lists
 #             every file with its size (an empty DONE, as this stage wrote before 2026-10-14, is a miss); --no-cache scans
-#             again, into the same entry.
+#             again, into the same entry. A genome over 200 MB with no soft-masking (< 1 MB lowercase in its first 100 MB)
+#             is refused before a scan: sd-scan seeds every repeat then and runs out of memory (Soto's unmasked CHM13 v1.0
+#             FASTA: killed at 250 GB, row 2523); soft-mask it (RepeatMasker / WindowMasker / RED), or
+#             RUSTLE_SD_ALLOW_UNMASKED=1 scans it anyway. A cached entry is reused without the check.
 #             Gates in docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md) (register 1278-1280): sd-scan's SD calls failed V1/V1b
 #             (recall about 0.40 against SEDEF) and its duplicons failed V2 (held-out family score 0.5153 against
 #             DupMasker), so `--sd-cache` is an opt-in, unvalidated alternative to `--hierarchy-sd` /
@@ -873,6 +876,11 @@ stage_sd() {
   else
     # a shared lock (the lock file is not ours to write) does not keep a second scanner out: scan only under our own lock
     [ "$ro" = 0 ] || { echo "[rustle_pipeline] sd: $dir is not a cache hit and $dir.lock is not writable by this user: scan with your own RUSTLE_SD_CACHE_DIR" >&2; exit 2; }
+    # soft-mask guard (header entry `sd`): refuse an unmasked large genome rather than let sd-scan be killed for memory
+    if [ "${RUSTLE_SD_ALLOW_UNMASKED:-0}" != 1 ] && [ "$(stat -c %s "$FASTA")" -gt 200000000 ]; then
+      local low; low=$(head -c 100000000 "$FASTA" | grep -av '^>' | tr -cd 'acgtn' | wc -c)
+      [ "$low" -gt 1000000 ] || { echo "[rustle_pipeline] sd: $FASTA is not soft-masked ($low lowercase bases in its first 100 MB): sd-scan needs repeats in lowercase (RepeatMasker / WindowMasker / RED), else it runs out of memory; RUSTLE_SD_ALLOW_UNMASKED=1 scans it anyway" >&2; exit 2; }
+    fi
     mkdir -p "$dir"
     rm -f "$dir/DONE" "$dir/DONE.tmp"
     echo "[rustle_pipeline] $(date +%H:%M:%S) sd: utilities sd-scan on $FASTA -> $dir" >&2
