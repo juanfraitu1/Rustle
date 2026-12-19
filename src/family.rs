@@ -43369,7 +43369,23 @@ pub mod denovo_pipeline {
             min_reads: u32,
             k: usize,
         ) -> Vec<Skeleton> {
-            let mut skels = cluster_unspliced(primaries, 1, k);
+            if crate::env_on("RUSTLE_UNSPLICED_BY_STRAND") {
+                // row 2517: one pass per read orientation (the disjoint-cluster lookup below holds within a strand only)
+                let side = |v: &[PrimaryRead], rev: bool| -> Vec<PrimaryRead> { v.iter().filter(|r| r.reverse == rev).cloned().collect() };
+                let mut out = cluster_unspliced_supported_pooled(&side(primaries, false), &side(secondaries, false), min_reads, k);
+                out.extend(cluster_unspliced_supported_pooled(&side(primaries, true), &side(secondaries, true), min_reads, k));
+                return out;
+            }
+            cluster_unspliced_supported_pooled(primaries, secondaries, min_reads, k)
+        }
+
+        fn cluster_unspliced_supported_pooled(
+            primaries: &[PrimaryRead],
+            secondaries: &[PrimaryRead],
+            min_reads: u32,
+            k: usize,
+        ) -> Vec<Skeleton> {
+            let mut skels = cluster_unspliced_pooled(primaries, 1, k);
             // primary clusters never overlap each other (single linkage), so per chrom a sorted start list suffices
             let mut by_chrom: std::collections::BTreeMap<&str, Vec<usize>> = std::collections::BTreeMap::new();
             for (i, s) in skels.iter().enumerate() {
@@ -48857,6 +48873,25 @@ pub mod denovo_pipeline {
         /// every unspliced read on a chromosome pooling into one `(chrom, [])` group that overruns
         /// MAX_SPLICED. Threshold-free (pure overlap), mirroring `thin_loci`'s single-linkage-by-span.
         pub fn cluster_unspliced(reads: &[PrimaryRead], min_reads: u32, k: usize) -> Vec<Skeleton> {
+            cluster_unspliced_split(reads, min_reads, k, crate::env_on("RUSTLE_UNSPLICED_BY_STRAND"))
+        }
+
+        /// `RUSTLE_UNSPLICED_BY_STRAND=1` (opt-in, row 2517; off = the pooled clustering, byte-identical): cluster the
+        /// forward and the reverse unspliced reads apart. Full-length reads are in transcript orientation, so the read
+        /// orientation IS the strand; pooled, a locus with genes on both strands gave one long model whose strand vote
+        /// fell under the margin and kept the `'+'` placeholder (RAB6D on A119b).
+        pub fn cluster_unspliced_split(reads: &[PrimaryRead], min_reads: u32, k: usize, by_strand: bool) -> Vec<Skeleton> {
+            if !by_strand {
+                return cluster_unspliced_pooled(reads, min_reads, k);
+            }
+            let (rev, fwd): (Vec<PrimaryRead>, Vec<PrimaryRead>) =
+                reads.iter().filter(|r| r.introns.is_empty()).cloned().partition(|r| r.reverse);
+            let mut out = cluster_unspliced_pooled(&fwd, min_reads, k);
+            out.extend(cluster_unspliced_pooled(&rev, min_reads, k));
+            out
+        }
+
+        fn cluster_unspliced_pooled(reads: &[PrimaryRead], min_reads: u32, k: usize) -> Vec<Skeleton> {
             use std::collections::BTreeMap;
             let mut by_chrom: BTreeMap<&str, Vec<&PrimaryRead>> = BTreeMap::new();
             for r in reads {
@@ -50330,6 +50365,23 @@ pub mod denovo_pipeline {
                     "each skeleton spans one locus, not the chromosome"
                 );
                 assert!(sk.iter().all(|s| s.introns.is_empty()));
+            }
+
+            #[test]
+            fn cluster_unspliced_split_by_strand_separates_overlapping_opposite_genes() {
+                // 3 forward reads at 100-200 and 3 reverse reads at 150-400: pooled = one cluster 100-400 voted 3:3,
+                // split = one per strand with a unanimous vote
+                let mk = |s: u64, e: u64, rev: bool| PrimaryRead { chrom: "c".into(), ref_start: s, ref_end: e, introns: Vec::new(), reverse: rev };
+                let reads: Vec<PrimaryRead> = (0..3).map(|_| mk(100, 200, false)).chain((0..3).map(|_| mk(150, 400, true))).collect();
+                let pooled = cluster_unspliced_split(&reads, 3, 1, false);
+                assert_eq!(pooled.len(), 1);
+                assert_eq!((pooled[0].start, pooled[0].end, pooled[0].n_reads), (100, 400, 6));
+                let split = cluster_unspliced_split(&reads, 3, 1, true);
+                assert_eq!(split.len(), 2);
+                assert_eq!((split[0].start, split[0].end, split[0].read_strand, split[0].read_strand_frac()), (100, 200, Some('+'), 1.0));
+                assert_eq!((split[1].start, split[1].end, split[1].read_strand, split[1].read_strand_frac()), (150, 400, Some('-'), 1.0));
+                // off = the pooled result (the default path)
+                assert_eq!(cluster_unspliced_pooled(&reads, 3, 1), pooled);
             }
 
             #[test]

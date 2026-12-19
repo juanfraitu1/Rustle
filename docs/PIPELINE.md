@@ -2650,6 +2650,13 @@ followed by 12 or more A in the next 20 genome nt is taken as internal priming a
 (row 2268, `RUSTLE_ONEREAD=0` off): one read is enough for a model that passes rule S3b with a one-read score of 0.25 or
 more (`docs/PREREG_one_read_cut025_2026-12-09.md`; +0.1% to +1.7% exact chains, precision +0.002 to -0.002). `grep -v 'rescued "'` gives the
 final GTF of before both.
+
+Opt-in, off by default (row 2517, 2026-12-19): `RUSTLE_UNSPLICED_BY_STRAND=1` clusters unspliced reads separately per
+read strand, so that overlapping single-exon genes on opposite strands are not pooled into one model on the majority (or
+placeholder `+`) strand. On A119b / HG002 Kinnex: annotated single-exon coding genes modelled 68 -> 90 / 39 -> 48,
+single-exon precision 0.033 -> 0.049 / 0.227 -> 0.260, fewer single-exon models, multi-exon transcripts identical.
+`RUSTLE_POLISH_MONO_SHADOW=0` (experiments only) drops the shadow rule from the polish step: 4 to 17 times the
+single-exon models, precision bar fails on both samples.
 A fifth default (2026-12-15, user, row 2427; `RUSTLE_FINAL_ENDS=0` off, `3` or `5` one end only): each end of a spliced
 model of `PREFIX.final.gtf` moves to the most extended end that enough reads with its chain reach, instead of the most
 extended read (tag `ends_moved`; chains unchanged). LRGASP cDNA-PacBio: full matches with both ends at the annotated ends
