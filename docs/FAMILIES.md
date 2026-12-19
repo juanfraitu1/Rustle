@@ -1826,10 +1826,12 @@ intron chains are those of the usual BAM up to `-p 0.9`. Run directly (row 1894)
 family pairs with 8% of the secondaries (BAM 5.8 GB). Two-pass alignment (`--write-junc`, `--pass1`) changes nothing measurable
 and cannot be combined with `--eqx`. `-Y` already puts the sequence in secondary records. The mapping recipe is unchanged (the user's call; one sample).
 
-**Slim mapping mode** (row 1902, opt-in): `sbatch --export=ALL,MAP_MODE=slim -J TAG genomes/map_reads.sbatch READS` maps with
-`-p 0.7 -G 400k` instead of `-p 0.1` (since 2026-12-14, user after row 2415; before: `-p 0.8`, 200k) and writes `reads/TAG/TAG_slim.bam`.
-At `-p 0.8`: 8% of the secondaries, 98.5% of the near-tie ones, half the BAM, the same named copies, family pairs and transcripts
-on OR6737; `-p 0.7` keeps at least those records. `-G 400k` (longest intron 400 kb; minimap2's default 200k) gains exact
+**Slim mapping mode** (row 1902): `sbatch --export=ALL,MAP_MODE=slim -J TAG genomes/map_reads.sbatch READS` maps with
+`-p 0.8 -G 400k` instead of `-p 0.1` (since 2026-12-19, user after rows 2502 / 2503 / 2511; 2026-12-14 to 12-18: `-p 0.7 -G 400k`, those
+BAMs erased; before: `-p 0.8`, 200k) and writes `reads/TAG/TAG_slim.bam`. Since 2026-12-19 the sample BAMs on Fritz are slim; the
+`-p 0.1` ones are kept as `*_p01.bam`. Row 2502: every default product of `all` agrees >= 0.992 with the `-p 0.1` BAM (OR6737, PTR_mm),
+0 exact chains lost; only the opt-in silent-member layers need `-p 0.1`. At `-p 0.8`: 8% of the secondaries, 98.5% of the near-tie
+ones, half the BAM, the same named copies, family pairs and transcripts on OR6737. `-G 400k` (longest intron 400 kb; minimap2's default 200k) gains exact
 annotated chains +82 / +219 / +95 on WTC11 r2 / OR6737 / PTR_mm and reaches annotated introns > 200 kb (5 -> 129, 9 -> 308,
 5 -> 194) at 1.05 x the mapping time; of the long introns in `final.gtf` 0.85 / 0.57 / 0.74 are annotated (row 2415). `--eqx` is kept: assembly, families and this mode do not
 read =/X, but stage `flag` (PSV tallies of the missing-copy test) and the base-level copy test do. Do not use a slim BAM for
@@ -2447,8 +2449,8 @@ by name, copies of one source gene 19,006). No public GTF carries this. NCBI has
 (gorilla 7). The two largest groups are snRNA copies, not families.
 
 ### Aligner settings (rows 1885, 1888, 1894, 1902)
-Only 1.8% of the secondaries of a `-p 0.1` BAM are near ties. `-N 50 -p 0.8` (the slim mapping mode until 2026-12-14, now
-`-p 0.7 -G 400k`, `MAP_MODE=slim` of the workspace's `genomes/map_reads.sbatch`) gives the same named copies, family pairs and
+Only 1.8% of the secondaries of a `-p 0.1` BAM are near ties. `-N 50 -p 0.8` (the slim mapping mode, with `-G 400k` since
+2026-12-14; `MAP_MODE=slim` of the workspace's `genomes/map_reads.sbatch`) gives the same named copies, family pairs and
 transcripts on gorilla OR6737 with 8% of the secondaries and half the BAM. It is NOT equivalent for silent relatives
 (table above). `-N 25` would cut near ties of families with more than 25 copies. Two-pass alignment changes nothing and
 cannot be combined with `--eqx`; `--eqx` stays (stage `flag` and the base-level copy test read =/X); `-Y` already
