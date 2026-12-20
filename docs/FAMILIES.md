@@ -3213,7 +3213,7 @@ are eligible. Without WSSD tracks for a species the famCN gate is off (`--no-cn-
 (`RUSTLE_SOTO_FAMCN`). Name the X chromosome (`RUSTLE_SOTO_X`) and the skipped ones (`RUSTLE_SOTO_SKIP`) on RefSeq-named
 genomes, whose chromosomes are not called chrX / chrY / chrM.
 
-### Genome-only path: `soto` on sd-scan's SDs (rows 2523, 2523b, 2523d; 2026-12-19)
+### Genome-only path: `soto` on sd-scan's SDs (rows 2523, 2523b, 2523d, 2523e, 2529; 2026-12-19/20)
 
 **Recipe** (genome + annotation, no SEDEF table): `RUSTLE_SEDEF_BED=sdscan tools/rustle_pipeline.sh soto --fasta G.fa
 --gff ANNOT --out P` (stage `sd` scans once, BED-only mode, cached by the FASTA's md5: 12 min gorilla, 16 min CHM13 v2.0 on
@@ -3253,6 +3253,37 @@ SEDEF's fracMatch.
 gorilla pair P 0.669 -> 0.684, chimpanzee 0.811 -> 0.872 (bar +0.10 fails both). The callers disagree row by row near
 0.98, not by a constant offset: to reproduce Soto's SD98 genes use SEDEF (`tools/sedef/run_sedef.sh`); sd-scan's SD98
 set is a different, self-consistent one (its identity matches an independent aligner).
+
+**What makes SEDEF read lower (row 2523e, 2026-12-20).** Not the formula: SEDEF's `stats` computes fracMatch as matches /
+columns with a base on both sides (split only at >= 100 N, pieces >= 900 columns), exactly sd-scan's number. The aligner:
+SEDEF fills its chains with KSW2 (match 5, mismatch -4, gap open 40, extend 1), and so prefers mismatches, which fracMatch
+counts, to small indels, which it leaves out. With SEDEF's scoring on the same coordinates, sd-scan's rows read 0.0019
+lower and SEDEF's own rows come back unchanged (median 0.0000). The rest of the per-gene gap (median 0.0136) is SEDEF
+reporting a different, longer and lower row over the gene. Because the extra genes sit on the threshold, SEDEF's scoring
+would move 146 of 283 of them below 0.98. Rescoring sd-scan's near-threshold rows with SEDEF's scoring is untested.
+
+### Genome with no gene annotation (row 2535, FAIL, 2026-12-20)
+
+`soto` needs genes. Two stand-ins for a missing annotation were tried with SEDEF's SDs, sequence only, each projected onto
+the real annotation for scoring (`r2535_soto_unannotated/`):
+- **LIFT**: a related species' annotation lifted with `minilift lift --copies` (copy identity 0.90, chosen over 0.95 and
+  no copies on CHM13).
+- **RNA**: Rustle's own assembly of long RNA reads (testis), transcripts joined into genes by exon overlap, biotype
+  protein_coding when an ORF reaches 50 codons.
+
+| genome | source | ARI | pair P / R against the annotated run |
+|---|---|---|---|
+| CHM13 v2.0 | annotation (`chm13.related.gtf`) | 0.7318 (v S1C) | - |
+| CHM13 v2.0 | LIFT from chimpanzee RefSeq | 0.6183 (v S1C) | 0.812 / 0.301 |
+| CHM13 v2.0 | RNA, A119b | 0.0447 (v S1C) | 0.059 / 0.022 |
+| gorilla | LIFT from CHM13 | 0.2547 (v annotated run) | 0.893 / 0.149 |
+| gorilla | RNA, OR6737 | 0.0199 (v annotated run) | 0.844 / 0.010 |
+
+Neither reaches the bars (ARI within 0.05 of the annotated run, pair recall >= 0.85), so there is no `RUSTLE_SOTO_GENES`
+switch: the stage needs a real annotation (or a CAT / Liftoff one made for that genome). An RNA assembly has no gene at
+0.56 (CHM13) and 0.70 (gorilla) of the annotation's SD98 family genes, and in testis an rDNA unit with long ORFs forms a
+127-gene family. A lifted annotation reaches most genes but splits their families (precision 0.81-0.89, recall
+0.15-0.30).
 
 **Genome-only famCN gates (row 2523, FAIL).** Without WSSD tracks, two genome-only stand-ins for Soto's copy-number gate:
 shared-exon identity >= 0.98 (TEST ARI 0.875) and twice the median exon copy count in the assembly (0.772), against
