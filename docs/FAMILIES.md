@@ -3260,7 +3260,8 @@ SEDEF fills its chains with KSW2 (match 5, mismatch -4, gap open 40, extend 1), 
 counts, to small indels, which it leaves out. With SEDEF's scoring on the same coordinates, sd-scan's rows read 0.0019
 lower and SEDEF's own rows come back unchanged (median 0.0000). The rest of the per-gene gap (median 0.0136) is SEDEF
 reporting a different, longer and lower row over the gene. Because the extra genes sit on the threshold, SEDEF's scoring
-would move 146 of 283 of them below 0.98. Rescoring sd-scan's near-threshold rows with SEDEF's scoring is untested.
+would move 146 of 283 of them below 0.98. Since the aligner explains the offset, the sd-scan-as-SEDEF line is closed
+(user's goal rule): Soto's SD98 comes from SEDEF; no sd-scan identity variant is planned.
 
 ### Genome with no gene annotation (row 2535, FAIL, 2026-12-20)
 
