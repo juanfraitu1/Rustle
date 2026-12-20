@@ -1621,6 +1621,24 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   name in the annotation, not absence; GOLGA8A reaches one other copy on CHM13 because the family is older than the
   0.90 floor (query each member); one tissue and one individual per species. Tables: `r2520_expansions_dna_rna/`.
 
+- **Trees of the copies: `tools/ren_trees.py` (row 2554, 2026-12-20, stand-alone tool, no stage).** The tree part of
+  Ren 2026 in one script (standard library + numpy): `build` (their MAFFT, trimAl and IQ-TREE commands), `root` (outgroup
+  = first present of MFA SSY PAB PPY GGO PTR PPA, human tips kept), `prune` (tips with a very long terminal branch),
+  `cut --mode ref` (their code: one clade per CHM13 gene), `cut --mode var` (their Methods and Guitart 2024: largest
+  clades with at most 1.5 x 15.3 SNVs per 10 kbp between members; bootstrap <= 90 and small groups flagged, because the
+  paper settles those by hand), `date` (time of the MRCA of the human copies, strict clock scaled to the split from an
+  outgroup), and three comparisons: `compare` (Robinson-Foulds distance of two trees on their shared tips), `clades`
+  (pair precision / recall of two clade tables), `mono` (is each clade of a table one branch of a tree). Tips of
+  different releases are paired by sample, contig and reciprocal overlap >= 0.5.
+  Checked on the 17 families of row 2450 that have a tree (18 human haplotypes): `root` and `cut --mode ref` give the
+  trees and clade tables of their R script exactly, and `clades` gives row 2450's score to the digit (pair precision
+  0.522, recall 0.948 against their published tables). `cut --mode var` on the same trees: 0.801 / 0.903 (TBC1D3 0.49
+  -> 0.88, NBPF 0.12 -> 0.97, GOLGA8 0.40 -> 0.80 precision; SRGAP2 falls to 0.68 because SRGAP2B and SRGAP2D are
+  within the threshold). A description on a panel already used, no bar. Not in the paper and therefore ours: the
+  long-branch cut-off (10 x the 90th percentile) and the clock in `date` (on SRGAP2 the order of the duplications is
+  right, the times depend on the outgroup: 5.7 / 4.4 / 2.6 with macaque at 25, 2.7 / 2.1 / 1.3 with chimpanzee at 6.4).
+  The hand curation of low-bootstrap clades and their minimum of 100 copies per group (596 haplotypes) cannot be ported.
+
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 
 ### Current state
