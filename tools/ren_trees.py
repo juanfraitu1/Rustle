@@ -8,7 +8,7 @@ What comes from where:
   root     tree_plot.R: outgroup = first species present of MFA SSY PAB PPY GGO PTR PPA; keep human tips, drop the outgroup.
            Bootstrap values move with their branch here (ape's root() leaves them on the node).
   prune    Methods: "tips with abnormally long branch length ... were removed". The paper gives NO cut-off; ours is
-           terminal branch > K x the 90th percentile of the human terminal branches (K = 10), printed so it can be checked by eye.
+           terminal branch > K x the 90th percentile of the human terminal branches (K = 10) and > 15.3 per 10 kbp, printed so it can be checked by eye.
   cut ref  tree_plot.R split_clades: from the MRCA of the reference (CHM13) tips, split while a node is the MRCA of
            two or more reference tips -> one clade per reference gene. This is what their clade tables are.
   cut var  Methods (and Guitart 2024): largest clades whose intra-group variation is <= 1.5 x allelic variation in SDs
@@ -38,6 +38,7 @@ import numpy as np
 
 OUTGROUPS = ["MFA", "SSY", "PAB", "PPY", "GGO", "PTR", "PPA"]      # tree_plot.R, most distant first
 HUMAN = re.compile(r"^(NA|HG|GRCh38|CHM13)")                       # tree_plot.R
+ALLELIC = 15.3e-4                                                  # Methods: 15.3 SNVs per 10 kbp in SDs
 TIP = re.compile(r"^(.+?_h\d)_(.+?)_(\d+)-(\d+)(?=_|$)")
 
 
@@ -149,8 +150,8 @@ def root_tree(root, keep_outgroup=False):
 
 def long_tips(root, k):
     hum = [t for t in tips(root) if HUMAN.match(t.name) and t.len is not None]
-    cut = k * np.percentile([t.len for t in hum], 90)
-    return cut, [t for t in hum if t.len > cut > 0]
+    cut = max(k * np.percentile([t.len for t in hum], 90), ALLELIC)      # never a tip within allelic variation
+    return cut, [t for t in hum if t.len > cut]
 
 
 def masks(root):

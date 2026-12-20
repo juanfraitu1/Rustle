@@ -82,6 +82,16 @@
 #             RUSTLE_EXPANSIONS_P = minimap2 -p of the gene-body search (default 0.001 since row 2509, user 2026-12-19; 0.3 =
 #             Ren 2026, misses small partial copies). Not the -p of read mapping.
 #             Opt-in: named only, never in `all`.
+#   trees     gene-family tree of the copies and its paralog groups (no BAM)   tools/ren_trees.py
+#             (register 2554 / 2555; the tree methods of Ren 2026). Needs --out and either --fasta COPIES.fa (the copies of
+#             one family, unaligned, named SAMPLE_hN_CONTIG_START-END or SAMPLE_hN_CONTIG:START-END, with at least one
+#             outgroup copy of MFA SSY PAB PPY GGO PTR PPA; MAFFT, trimAl and IQ-TREE 2 on PATH) or a finished tree in
+#             RUSTLE_TREES_TREE with its alignment in RUSTLE_TREES_MSA. Steps: build, root on the outgroup, remove tips
+#             with a very long branch, cut into groups (var: <= 1.5 x 15.3 SNVs per 10 kbp within a group; ref: one group
+#             per CHM13 copy, when CHM13 copies are present). RUSTLE_TREES_CALIB=MFA=25 adds the time of each group and
+#             split (strict clock), RUSTLE_TREES_TRUTH=CLADES.tsv scores the groups against another clade table.
+#             Products PREFIX.trees.{rooted.nwk,pruned.nwk,removed.tsv,var.tsv,ref.tsv,dates.tsv,score.txt}.
+#             Opt-in: named only, never in `all`.
 # (project record: families/catalog = families, candidates = missing, assign = copies, flag = missing; in order families families -> missing candidates ->
 #  copies assign -> missing flag)
 # 2026-11-22 (user, register 1903): copies is the family benchmark across tools on planted and real reads
@@ -426,6 +436,7 @@
 #   tools/rustle_pipeline.sh sd --fasta G --out PREFIX [--threads N] [--bin DIR] [--no-cache]   the genome's SDs, cached (stage sd)
 #   tools/rustle_pipeline.sh soto --fasta G --gff ANNOT --out PREFIX [--threads N] [--bin DIR]   Soto 2025's SD98 gene families (stage soto)
 #   RUSTLE_EXPANSIONS_GENES=A,B tools/rustle_pipeline.sh expansions --fasta G --gff ANNOT --out PREFIX [--threads N]   full / partial copies of genes A, B (stage expansions)
+#   tools/rustle_pipeline.sh trees --fasta COPIES.fa --out PREFIX [--threads N]   tree of one family's copies and its paralog groups (stage trees)
 # --piecewise (catalog only; needs the cache): the catalog's representatives (both BAM passes + the span-overlap
 #   collapse and its POA, none of which compares two contigs) are built one CONTIG per piece, each cached in
 #   PREFIX.cache/reps/; when all are cached they are merged into the one-run order and the catalog continues as one
@@ -926,6 +937,29 @@ stage_expansions() {
     --out "$OUT" --threads "$JOB_THREADS" --min-identity "${RUSTLE_EXPANSIONS_MIN_ID:-0.90}" --secondary-ratio "${RUSTLE_EXPANSIONS_P:-0.001}" $([ "${RUSTLE_EXPANSIONS_SEGMENTS:-1}" = 0 ] && echo --no-segments) || { echo "[rustle_pipeline] expansions failed" >&2; exit 1; }
 }
 
+stage_trees() {
+  local rt="${RUSTLE_PYTHON:-python3} $RP_DRIVER_DIR/ren_trees.py" tree="${RUSTLE_TREES_TREE:-}" msa="${RUSTLE_TREES_MSA:-}" t="$OUT.trees"
+  [ -n "$OUT" ] || { echo "[rustle_pipeline] trees needs --out" >&2; exit 2; }
+  if [ -z "$tree" ]; then
+    [ -s "$FASTA" ] || { echo "[rustle_pipeline] trees needs --fasta COPIES.fa (the copies of one family) or RUSTLE_TREES_TREE + RUSTLE_TREES_MSA" >&2; exit 2; }
+    $rt build --fasta "$FASTA" --out "$t" --threads "$JOB_THREADS" >&2 || { echo "[rustle_pipeline] trees: build failed" >&2; exit 1; }
+    tree="$t.trimal.fa.treefile"; msa="$t.trimal.fa"
+  fi
+  [ -s "$tree" ] && [ -s "$msa" ] || { echo "[rustle_pipeline] trees: tree ($tree) or alignment ($msa) is missing or empty" >&2; exit 2; }
+  set -e
+  $rt root "$tree" > "$t.rooted.nwk"
+  $rt prune "$t.rooted.nwk" > "$t.pruned.nwk" 2> "$t.removed.tsv"
+  $rt cut "$t.pruned.nwk" --mode var --msa "$msa" --min-n "${RUSTLE_TREES_MIN_N:-100}" > "$t.var.tsv"
+  if grep -q 'CHM13_' "$t.pruned.nwk"; then $rt cut "$t.pruned.nwk" --mode ref > "$t.ref.tsv"; fi
+  if [ -n "${RUSTLE_TREES_CALIB:-}" ]; then $rt date "$tree" --calib "$RUSTLE_TREES_CALIB" --clades "$t.var.tsv" > "$t.dates.tsv"; fi
+  if [ -n "${RUSTLE_TREES_TRUTH:-}" ]; then
+    { for m in var ref; do [ -s "$t.$m.tsv" ] && echo "$m	$($rt clades "$t.$m.tsv" "$RUSTLE_TREES_TRUTH")"; done
+      echo "# clades of $RUSTLE_TREES_TRUTH in this tree"; $rt mono "$t.pruned.nwk" "$RUSTLE_TREES_TRUTH"; } > "$t.score.txt"
+  fi
+  set +e
+  echo "[rustle_pipeline] trees: $(grep -vc '^#' "$t.var.tsv") copies in $(grep -v '^#' "$t.var.tsv" | cut -f1 | sort -u | wc -l) groups, $(wc -l < "$t.removed.tsv") tips removed -> $t.var.tsv" >&2
+}
+
 stage_soto() {
   [ -n "$FASTA" ] && [ -n "$OUT" ] && [ -n "$GFF" ] || { echo "[rustle_pipeline] soto needs --fasta, --gff ANNOT (CAT BED, GTF or GFF3) and --out" >&2; exit 2; }
   [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] soto: $FASTA has no .fai (samtools faidx $FASTA)" >&2; exit 2; }
@@ -995,6 +1029,7 @@ case "$STAGE" in
   sd) stage_sd; exit 0;;
   soto) stage_soto; exit 0;;
   expansions) stage_expansions; exit 0;;
+  trees) stage_trees; exit 0;;
 esac
 if [ "$STAGE" = index ]; then
   [ -n "$FASTA" ] && [ -n "$OUT" ] || { echo "index needs --fasta and --out" >&2; exit 2; }

@@ -1621,7 +1621,7 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   name in the annotation, not absence; GOLGA8A reaches one other copy on CHM13 because the family is older than the
   0.90 floor (query each member); one tissue and one individual per species. Tables: `r2520_expansions_dna_rna/`.
 
-- **Trees of the copies: `tools/ren_trees.py` (row 2554, 2026-12-20, stand-alone tool, no stage).** The tree part of
+- **Trees of the copies: `tools/ren_trees.py` and stage `trees` (rows 2554 / 2555, 2026-12-20, opt-in).** The tree part of
   Ren 2026 in one script (standard library + numpy): `build` (their MAFFT, trimAl and IQ-TREE commands), `root` (outgroup
   = first present of MFA SSY PAB PPY GGO PTR PPA, human tips kept), `prune` (tips with a very long terminal branch),
   `cut --mode ref` (their code: one clade per CHM13 gene), `cut --mode var` (their Methods and Guitart 2024: largest
@@ -1635,9 +1635,14 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   0.522, recall 0.948 against their published tables). `cut --mode var` on the same trees: 0.801 / 0.903 (TBC1D3 0.49
   -> 0.88, NBPF 0.12 -> 0.97, GOLGA8 0.40 -> 0.80 precision; SRGAP2 falls to 0.68 because SRGAP2B and SRGAP2D are
   within the threshold). A description on a panel already used, no bar. Not in the paper and therefore ours: the
-  long-branch cut-off (10 x the 90th percentile) and the clock in `date` (on SRGAP2 the order of the duplications is
+  long-branch cut-off (10 x the 90th percentile, and never within allelic variation) and the clock in `date` (on SRGAP2 the order of the duplications is
   right, the times depend on the outgroup: 5.7 / 4.4 / 2.6 with macaque at 25, 2.7 / 2.1 / 1.3 with chimpanzee at 6.4).
   The hand curation of low-bootstrap clades and their minimum of 100 copies per group (596 haplotypes) cannot be ported.
+  As a stage: `tools/rustle_pipeline.sh trees --fasta COPIES.fa --out PREFIX` (the copies of one family, named
+  SAMPLE_hN_CONTIG_START-END, with one outgroup copy; MAFFT, trimAl and IQ-TREE 2 on PATH), or `RUSTLE_TREES_TREE` +
+  `RUSTLE_TREES_MSA` for a finished tree. It builds, roots, removes long tips and cuts; `RUSTLE_TREES_CALIB=MFA=25` adds
+  the times, `RUSTLE_TREES_TRUTH=CLADES.tsv` scores the groups against another table. Products `PREFIX.trees.*`. Run
+  on RBM8A / RBM8B from the sequences (43 copies, under 5 minutes): groups equal Ren's table. Never part of `all`.
 
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 
