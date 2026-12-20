@@ -18,6 +18,8 @@
 //!   annot_utils relative-links PREFIX.gtf PREFIX.fam.copies.tsv OUT_PREFIX      end of stage `families` (src/relative_links.rs; no script)
 //!   annot_utils sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | sd-context PREFIX --from-table --report T
 //!                                                                                  = tools/sd_context.py (src/sd_context.rs), stage `sdcontext`
+//!   annot_utils xlift lift A.gtf A.fa B.fa OUT [--threads N] [--index B.mmi] [--bin DIR] [--copies] | xlift compare OUT B.gtf [--bam B.bam]
+//!     [--boundary A.gtf,A.fa,B.fa] [--threads N] | xlift merge OUT PREFIX... [--min K]   = tools/xlift.py (src/xlift.rs; `graphs` stays in the script)
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -163,6 +165,11 @@ enum Cmd {
         #[command(flatten)]
         tables: family_report::Tables,
     },
+    /// = tools/xlift.py lift | compare | merge: an assembly moved to another species' genome and compared with its assembly
+    Xlift {
+        #[command(subcommand)]
+        cmd: xlift::Cmd,
+    },
     /// End of stage `families`: unspliced relatives joined to the family of their spliced gene (OUT.fam.links.tsv, OUT.fam.linked.tsv).
     RelativeLinks { gtf: String, copies: String, out: String },
 }
@@ -171,6 +178,7 @@ mod exon_map;
 mod relative_links;
 mod family_report;
 mod sd_context;
+mod xlift;
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
@@ -190,6 +198,7 @@ fn main() -> Result<()> {
         Cmd::MergedJoin { out, specs } => merged_join(&out, &specs),
         Cmd::LocusReps { gtf_in, gtf_out, disjoint } => locus_reps(&gtf_in, &gtf_out, disjoint),
         Cmd::SdCore { copies, sedef, out } => sd_core(&copies, &sedef, &out),
+        Cmd::Xlift { cmd } => xlift::run(cmd),
         Cmd::SdContext { prefix, fasta, sedef, repeats, report, threads, from_table } => match (from_table, report, fasta, sedef) {
             (true, Some(r), _, _) => sd_context::from_table(&prefix, &r),
             (false, r, Some(fa), Some(sd)) => sd_context::run(&prefix, &fa, &sd, repeats.as_deref(), r.as_deref(), threads),
