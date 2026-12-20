@@ -1210,6 +1210,40 @@ fn graphcmp_needs_the_copies_table_and_an_assembly() {
     assert_eq!(got, format!("stage {}.final.gtf\n", out.display()));
 }
 
+/// Opt-in `xlift` (register 2526): refuses without an assembly or a target genome; compares only when --target-gtf is given.
+#[test]
+fn xlift_needs_an_assembly_and_a_target_genome() {
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("xlift");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let (out, py, tg) = (dir.join("run"), dir.join("py.sh"), dir.join("t.fa"));
+    // stand-in for xlift.py: appends the subcommand and its first file argument to a record
+    std::fs::write(&py, format!("#!/bin/bash\necho \"$2 $3\" >> {}/calls\necho done\n", dir.display())).unwrap();
+    let script = |extra: &str| {
+        format!(
+            "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools; THREADS=1; BIN=bin; {extra}\nsay() {{ :; }}\n{}\nstage_xlift\n",
+            function_block("stage_xlift"),
+            py = py.display(),
+            out = out.display()
+        )
+    };
+    let run = |extra: &str| std::process::Command::new("bash").arg("-c").arg(script(extra)).output().expect("run bash");
+    let target = format!("TARGET={}", tg.display());
+    let o = run(&target);
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("the assembly"), "{:?}", o);
+    std::fs::write(format!("{}.gtf", out.display()), "x\n").unwrap();
+    let o = run("");
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("--target GENOME.fa"), "{:?}", o);
+    std::fs::write(&tg, ">t\nA\n").unwrap();
+    let o = run(&format!("{target}; TARGET_GTF=nope"));
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("no such --target-gtf"), "{:?}", o);
+    assert_eq!(run(&target).status.code(), Some(0));
+    assert_eq!(run(&format!("{target}; TARGET_GTF={}", tg.display())).status.code(), Some(0));
+    let calls = std::fs::read_to_string(dir.join("calls")).unwrap();
+    let (g, x) = (format!("{}.gtf", out.display()), format!("{}.xlift", out.display()));
+    assert_eq!(calls, format!("lift {g}\nlift {g}\ncompare {x}\n"));
+}
+
 /// Opt-in `bridge` (register 2297): refuses without the gene-family tables of `proteins`.
 #[test]
 fn bridge_needs_the_gene_family_tables() {
