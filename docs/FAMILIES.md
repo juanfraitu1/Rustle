@@ -3272,6 +3272,15 @@ chimpanzee 0.932 / 0.976 / 0.813. Neither passes (precision +0.10 with recall an
 now SEDEF's; what is left is where each caller ends its rows. On gorilla one 286-gene LOC family carries 16,052 of the
 19,911 extra pairs. S is the closest version; it stays a workspace script (`r2542_sdscan_sedef_scoring/rescore.py`).
 
+**sd-scan seeds + SEDEF's own alignment (row 2542c, PASS, 2026-12-20).** What reproduces SEDEF is SEDEF's chaining and row
+ends, not a better identity: sd-scan's rows written as SEDEF's seeds, then SEDEF's `align` and `stats` (its search, most of
+its 8-12 h, skipped). CHM13 v2.0 ARI 0.9194 against S1C (SEDEF 0.9225), pair P / R 0.974 / 0.871 (SEDEF 0.974 / 0.876),
+0.926 of SEDEF's SD98 bases; against each ape's SEDEF-driven families gorilla P / R 0.977 / 0.978 (cover 0.819), chimpanzee
+0.992 / 0.991 (0.926). About an hour on 72 cores after the scan. Opt-in recipe for a genome with no SEDEF table:
+`rustle_pipeline.sh sd --fasta G.fa --out P` (sd-scan, cached; the BED is `$(cat P.sd.prefix).sd.bed`), then
+`SEDEF_SEEDS=$(cat P.sd.prefix).sd.bed tools/sedef/run_sedef.sh G.fa OUT`, then `RUSTLE_SEDEF_BED=OUT/genome.sedef.bed ... soto`.
+SEDEF's align jobs can run out of memory at 72 at a time on large candidates; run_sedef.sh reruns the died ones at J / 9.
+
 ### Genome with no gene annotation (row 2535, FAIL, 2026-12-20)
 
 `soto` needs genes. Two stand-ins for a missing annotation were tried with SEDEF's SDs, sequence only, each projected onto

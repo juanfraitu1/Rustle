@@ -9,11 +9,22 @@
 # Needs g++ / make, GNU parallel, samtools, python3, boost headers (CPATH; pixi env with libboost-headers) and SEDEF_SRC = a
 # checkout of https://github.com/vpc-ccg/sedef.git (clone it on a login node: compute nodes have no outside network). Cost: human genome about 8-12 h on 72 cores, peak memory per align job ~3 GB.
 # Usage (a whole node):  sbatch -p singlenode -c 72 -t 24:00:00 tools/sedef/run_sedef.sh GENOME.fa OUTDIR [JOBS]
+# From sd-scan seeds (opt-in, row 2542c):  SEDEF_SEEDS=PREFIX.sd.bed sbatch ... tools/sedef/run_sedef.sh GENOME.fa OUTDIR [JOBS]
 set -euo pipefail
 FA=$(readlink -f "${1:?usage: run_sedef.sh GENOME.fa OUTDIR [JOBS]}"); O=$(readlink -m "${2:?OUTDIR}"); J=${3:-$(nproc)}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); [ -f "$HERE/sedef_sh.patch" ] || HERE=${RUSTLE_DIR:-$HOME/Rustle}/tools/sedef
 PIN=e603a5c34f710fcc654624582032ce0879b1e14c
 [ -s "$FA.fai" ] || samtools faidx "$FA"
+# SEDEF_SEEDS=SD.bed (opt-in, row 2542c): another caller's SD rows (sd-scan's BED: A, B, strand of B in column 10) as SEDEF's
+# seeds; SEDEF's search (most of its 8-12 h) is skipped, its align + stats run as usual. With sd-scan's rows this reproduces
+# SEDEF's Soto families (CHM13 ARI 0.919 v 0.923; ape pair P / R 0.977-0.992) in ~16 min scan + ~1 h here.
+if [ -n "${SEDEF_SEEDS:-}" ] && [ ! -f "$O/seeds.joblog.ok" ]; then
+  mkdir -p "$O/seeds" "$O/log/seeds"
+  awk -F'\t' -v cap="${SEDEF_MAX_SIDE:-5000000}" '$2 ~ /^[0-9]+$/ && $3-$2 <= cap && $6-$5 <= cap {print $1"\t"$2"\t"$3"\t"$4"\t"$5"\t"$6"\t\t\t+\t"$10"\t"($3-$2)"\t0\t\t;OK"}' \
+    "$SEDEF_SEEDS" > "$O/seeds/seeds_from_bed.bed"
+  [ -s "$O/seeds/seeds_from_bed.bed" ] || { echo "SEDEF_SEEDS=$SEDEF_SEEDS gave no seed rows" >&2; exit 2; }
+  touch "$O/seeds.joblog.ok"   # sedef.sh skips its search when this exists
+fi
 B=${TMPDIR:-/tmp}/sedef_build.$$; mkdir -p "$B"
 [ -d "${SEDEF_SRC:-}/.git" ] || { echo "set SEDEF_SRC to a clone of https://github.com/vpc-ccg/sedef.git" >&2; exit 2; }
 cp -r "$SEDEF_SRC" "$B/sedef"
