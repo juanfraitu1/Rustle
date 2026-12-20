@@ -2632,7 +2632,7 @@ the default products untouched:
 | `repeatloci` | `PREFIX.repeat_loci.tsv` | 1698, 1702 |
 | `exonmap` | `PREFIX.fam.exonmap.columns.tsv` + one GFA per family | 1595 |
 | `graphcmp` | `PREFIX.fam.graphcmp/` (per family a variation graph, copy-to-copy junction table, junctions carried to each copy) | 2249 |
-| `xlift` | `PREFIX.xlift.lifted.gtf` (the assembly on another species' genome, `--target`), `PREFIX.xlift.lift.tsv`, `PREFIX.xlift.lift.introns.tsv`; with `--target-gtf` `PREFIX.xlift.xcmp.{junctions,transcripts,summary}.tsv` (each lifted junction shared / lacks / not judged / no site); per-gene variation graphs of the two species: `tools/xlift.py graphs`; read-checked calls `xlift.py compare --bam`, every placement of a gene `lift --copies`, several source species in one estimate `xlift.py merge` (register 2530) | 2526 |
+| `xlift` | `PREFIX.xlift.lifted.gtf` (the assembly on another species' genome, `--target`), `PREFIX.xlift.lift.tsv`, `PREFIX.xlift.lift.introns.tsv`; with `--target-gtf` `PREFIX.xlift.xcmp.{junctions,transcripts,summary}.tsv` (each lifted junction shared / lacks / not judged / no site); per-gene variation graphs of the two species: `tools/xlift.py graphs`; read-checked calls `xlift.py compare --bam`, exon boundaries checked by a spliced alignment `--boundary A.gtf,A.fa,B.fa` (register 2536b), every placement of a gene `lift --copies`, several source species in one estimate `xlift.py merge` (register 2530) | 2526 |
 | `relatives` | `PREFIX.fam.relatives.tsv` | 1676, 1737 |
 
 Since 2026-12-09 two defaults of `assemble` differ from every earlier run (rows 2241-2244, user decisions):

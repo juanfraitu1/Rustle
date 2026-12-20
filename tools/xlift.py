@@ -9,12 +9,16 @@ bench/pan_graph/gene_graph.py and graph_compare.py.
            OUT.lift.introns.tsv    per intron of A: its place in B, GT / GC .. AG in A and in B, reads using it, reads spanning it
            --copies (register 2530; needs the Rust minilift): every other placement of a gene reaching identity 0.9 too
            -> OUT.copies.gtf (transcripts named ID@N), OUT.copies.introns.tsv; the products above stay the first placement
-    xlift.py compare OUT B.gtf [--bam B.bam] [--threads N]   (after lift; B.gtf = B's own assembly; the two splice graphs in one coordinate system)
+    xlift.py compare OUT B.gtf [--bam B.bam] [--boundary A.gtf,A.fa,B.fa] [--threads N]   (after lift; B.gtf = B's own assembly; the two splice graphs in one coordinate system)
         -> OUT.xcmp.junctions.tsv  per lifted junction: shared | lacks | not_judged | no_site
            OUT.xcmp.transcripts.tsv, OUT.xcmp.summary.tsv
            --bam (register 2530; B's aligned reads, pysam): column b_primary_reads = primary alignments with exactly that intron
            (table kept as OUT.target_introns.tsv), and a `lacks` junction that the reads carry is no longer `lacks`:
            dropped (>= 2 reads: B's assembly left it out) | weak (1 read) | shifted (no read, >= 2 reads within 10 bases at both ends)
+           --boundary (register 2536b; minimap2): each remaining `lacks` junction is checked against a spliced alignment of A's
+           transcript (the one with the most reads that has the junction) to B's genome around its lift; column `boundary` =
+           agrees | moved | no_intron | unaligned, and `lacks` becomes `moved` when the alignment puts the intron elsewhere or
+           has none there: the lift's exon boundary, not B's splicing, made the call (34 of 573 well-supported calls on three ape pairs)
     xlift.py merge OUT PREFIX [PREFIX...] [--min K]   (register 2530; each PREFIX = the OUT of a lift from another species to the SAME genome)
         -> OUT.estimate.gtf: every multi-exon intron chain lifted whole with all its sites, once, with `sources "n"` = how many
            of the lifts carry it and `from "1,3"` = which (order of the arguments); --min K keeps chains with n >= K (default 1)
@@ -208,7 +212,48 @@ def read_class(kb, R, N):                                       # a junction B's
     near = sum(m for d in range(-10, 11) for e, m in N.get((kb[0], kb[2] + d), ()) if abs(e - kb[3]) <= 10)
     return 0, 'shifted' if near >= 2 else 'lacks'
 
-def compare(out, b_gtf, bam=None, threads=8):
+def intron_at(cg, strand, qs, qe, qlen, ts, q):                 # the target intron a spliced alignment (PAF cg) has at query offset q; None = aligned through; False = q not aligned
+    if not qs < q < qe: return False
+    qq, qp, p = (q, qs, ts) if strand == '+' else (qlen - q, qlen - qe, ts)
+    for n, op in re.findall(r'(\d+)([MIDNSH=X])', cg):
+        n = int(n)
+        if op == 'N':
+            if abs(qp - qq) <= 3: return (p, p + n)
+            p += n
+        elif op in 'M=X': qp += n; p += n
+        elif op == 'I': qp += n
+        elif op == 'D': p += n
+    return None
+
+def boundary_check(items, a_gtf, a_fa, b_fa, out, threads=8):   # [(A intron key, B intron key)] -> {B key: (agrees | moved | no_intron | unaligned, aligned intron)}
+    import pysam, tempfile, concurrent.futures
+    if not shutil.which('minimap2'): sys.exit('xlift compare --boundary needs minimap2 on PATH')
+    S, Lg, byi = read_gtf(a_gtf), read_gtf(out + '.lifted.gtf'), collections.defaultdict(list)
+    for t, x in S.items():
+        for i in introns(x['ex']): byi[(x['c'],) + i].append(t)
+    FA, FB, d, R = pysam.FastaFile(a_fa), pysam.FastaFile(b_fa), tempfile.mkdtemp(), {kb: ('unaligned', '') for _, kb in items}
+    def one(j):
+        n, kb, q, ql, w0 = j
+        for l in subprocess.run(['minimap2', '-x', 'splice:hq', '-ub', '-c', '--secondary=no', f'{d}/{n}.t.fa', f'{d}/{n}.q.fa'], capture_output=True, text=True).stdout.splitlines():
+            f = l.split('\t'); cg = [v[5:] for v in f[12:] if v.startswith('cg:Z:')]
+            hit = intron_at(cg[0], f[4], int(f[2]), int(f[3]), ql, int(f[7]), q) if cg else False
+            if hit is None: return kb, ('no_intron', '')
+            if hit: hit = (hit[0] + w0, hit[1] + w0); return kb, ('agrees' if hit == kb[2:] else 'moved', f'{hit[0]}-{hit[1]}')
+        return kb, ('unaligned', '')
+    with concurrent.futures.ThreadPoolExecutor(max(1, threads)) as pool:
+        for b0 in range(0, len(items), 64):                     # sequences are written in the main thread (pysam), a batch at a time
+            jobs = []
+            for n, (a, kb) in enumerate(items[b0:b0 + 64]):
+                ka = (a[0], int(a[2]), int(a[3])); ts = [t for t in byi[ka] if t in Lg and Lg[t]['c'] == kb[0]]
+                if not ts: continue
+                x = S[max(ts, key=lambda t: S[t]['reads'])]; lx = Lg[max(ts, key=lambda t: S[t]['reads'])]; seq = ''.join(FA.fetch(x['c'], s, e) for s, e in x['ex'])
+                w0, w1 = max(0, lx['ex'][0][0] - 20000), min(FB.get_reference_length(kb[0]), lx['ex'][-1][1] + 20000)
+                open(f'{d}/{n}.q.fa', 'w').write(f'>q\n{seq}\n'); open(f'{d}/{n}.t.fa', 'w').write(f'>t\n{FB.fetch(kb[0], w0, w1)}\n')
+                jobs.append((n, kb, sum(e - s for s, e in x['ex'] if e <= ka[1]), len(seq), w0))
+            R.update(pool.map(one, jobs))
+    shutil.rmtree(d); return R
+
+def compare(out, b_gtf, bam=None, threads=8, boundary=None):
     R = target_introns(out, bam, threads) if bam else None; N = collections.defaultdict(list)
     for (c, s, e), n in (R or {}).items(): N[(c, s)].append((e, n))
     Bt = read_gtf(b_gtf); span = Span(Bt); use = collections.Counter(); chains = set()
@@ -225,7 +270,13 @@ def compare(out, b_gtf, bam=None, threads=8):
         if R is not None and s == 'lacks': nb, s = read_class(kb, R, N)
         status[kb] = s if status.get(kb) != 'shared' else 'shared'
         rows.append((r['a_contig'], r['a_strand'], r['a_start'], r['a_end']) + kb + (r['site_b'], r['a_reads'], f'{share:.3f}', f'{depth:g}', f'{exp:.2f}', int(exp >= E0 and r['site_b'] == '1'), f'{use.get(kb, 0):g}', s, r['a_genes'], nb))
-    write(out + '.xcmp.junctions.tsv', 'a_contig\ta_strand\ta_start\ta_end\tb_contig\tb_strand\tb_start\tb_end\tsite_b\ta_reads\ta_share\tb_span_reads\texpected\tjudged\tb_reads\tstatus\ta_genes\tb_primary_reads', rows)
+    head = 'a_contig\ta_strand\ta_start\ta_end\tb_contig\tb_strand\tb_start\tb_end\tsite_b\ta_reads\ta_share\tb_span_reads\texpected\tjudged\tb_reads\tstatus\ta_genes\tb_primary_reads'
+    if boundary:
+        bd = boundary_check([(r[:4], r[4:8]) for r in rows if r[15] == 'lacks'], *boundary, out, threads); head += '\tboundary'
+        for i, r in enumerate(rows):
+            b = bd[r[4:8]][0] if r[15] == 'lacks' else ''; mv = b in ('moved', 'no_intron'); rows[i] = r[:15] + ('moved' if mv else r[15],) + r[16:] + (b,)
+            if mv: status[r[4:8]] = 'moved'
+    write(out + '.xcmp.junctions.tsv', head, rows)
     L = read_gtf(out + '.lifted.gtf'); kept = {r['transcript']: r for r in read_tsv(out + '.lift.tsv')}; trows = []
     for t, r in kept.items():
         if r['status'] != 'lifted': c = 'unlifted'
@@ -241,10 +292,11 @@ def compare(out, b_gtf, bam=None, threads=8):
     b_only = sum(1 for k in use if k not in lifted and lspan.depth(*k) > 0)
     J = collections.Counter(r[15] for r in rows); C = collections.Counter(r[3] for r in trows)
     jd = [r for r in rows if r[13] == 1]; low = [r for r in rows if r[13] == 0 and r[8] == '1']
-    sm = [('junctions_lifted', len(rows))] + [(f'junctions_{k}', J[k]) for k in ('shared', 'lacks', 'not_judged', 'no_site') + (('dropped', 'weak', 'shifted') if R is not None else ())] + [
+    sm = [('junctions_lifted', len(rows))] + [(f'junctions_{k}', J[k]) for k in ('shared', 'lacks', 'not_judged', 'no_site') + (('dropped', 'weak', 'shifted') if R is not None else ()) + (('moved',) if boundary else ())] + [
         ('judged', len(jd)), ('judged_used', sum(r[15] == 'shared' for r in jd)), ('below_rule', len(low)), ('below_rule_used', sum(r[15] == 'shared' for r in low)),
         ('b_junctions_inside_lifted_spans_not_from_a', b_only)] + ([('shared_with_a_read', sum(1 for r in rows if r[15] == 'shared' and r[17]))] if R is not None else []) + [(f'transcripts_{k}', C[k]) for k in ('same_chain', 'junctions_shared', 'lacks', 'dropped', 'no_site', 'not_judged', 'chain_broken', 'single_exon', 'unlifted')]
     write(out + '.xcmp.summary.tsv', 'measure\tcount', sm); d = dict(sm)
+    if boundary: print(f"xlift compare --boundary: of {J['lacks'] + J['moved']} lacks junctions, a spliced alignment of A's transcript puts {J['moved']} elsewhere (moved); {J['lacks']} stay lacks")
     if R is not None: print(f"xlift compare --bam: of {J['lacks'] + J['dropped'] + J['weak'] + J['shifted']} junctions B's assembly lacks, the reads carry {J['dropped']} (>= 2 reads), {J['weak']} (1 read), {J['shifted']} shifted; {J['lacks']} stay lacks")
     print(f"xlift compare: {len(rows)} lifted junctions: shared {J['shared']}, lacks {J['lacks']}, not judged {J['not_judged']}, no site {J['no_site']};"
           f" judged junctions B uses {d['judged_used']} of {d['judged']} ({d['judged_used'] / max(d['judged'], 1):.3f}), below the rule {d['below_rule_used']} of {d['below_rule']}"
@@ -348,6 +400,9 @@ def selftest():
     R = {('k', 160, 170): 3, ('k', 1083, 1088): 2}; N = collections.defaultdict(list)
     for (c, s_, e), n in R.items(): N[(c, s_)].append((e, n))
     assert read_class(('k', '+', 160, 170), R, N) == (3, 'dropped') and read_class(('k', '+', 1080, 1090), R, N) == (0, 'shifted') and read_class(('k', '+', 500, 600), R, N) == (0, 'lacks')
+    # a spliced alignment: 10 query bases, intron of 40 at target 110, 20 more; the junction at query offset 10 (and 20 on the reverse strand)
+    assert intron_at('10M40N20M', '+', 0, 30, 30, 100, 10) == (110, 150) and intron_at('10M40N20M', '-', 0, 30, 30, 100, 20) == (110, 150)
+    assert intron_at('30M', '+', 0, 30, 30, 100, 10) is None and intron_at('10M40N20M', '+', 12, 30, 30, 100, 10) is False and intron_at('10M2I40N18M', '+', 0, 30, 30, 100, 10) == (110, 150)
     assert from_gff3(o + '.gff3', {'T0': 't1'})[0] == {'t1': ('c1', '+', [(0, 10), (50, 100)])}
     open(o + '.c.gff3', 'w').write('c9\tm\texon\t5\t9\t.\t-\t.\tID=T0.e0_2;Parent=T0_2\n'); assert from_gff3(o + '.c.gff3', {'T0': 't1'})[0] == {('t1', 2): ('c9', '-', [(4, 9)])}
     for p, ts in ((o, 't1 t4'), (o + '2', 't1')):               # two lifts to one genome: t1's chain in both, t4's in one
@@ -363,11 +418,13 @@ if __name__ == '__main__':
         if name in a: i = a.index(name); v = a[i + 1]; del a[i:i + 2]; return v
         return default
     th, index, bindir, only, maxn, bam, mink = int(opt('--threads', 8)), opt('--index'), opt('--bin'), opt('--only'), int(opt('--max', 300)), opt('--bam'), int(opt('--min', 1))
+    bnd = opt('--boundary'); bnd = bnd.split(',') if bnd else None
+    if bnd and len(bnd) != 3: sys.exit('--boundary takes A.gtf,A.fa,B.fa')
     cp = '--copies' in a
     if cp: a.remove('--copies')
     if a == ['--selftest']: selftest()
     elif len(a) == 5 and a[0] == 'lift': lift(a[1], a[2], a[3], a[4], th, index, bindir, cp)
-    elif len(a) == 3 and a[0] == 'compare': compare(a[1], a[2], bam, th)
+    elif len(a) == 3 and a[0] == 'compare': compare(a[1], a[2], bam, th, bnd)
     elif len(a) >= 3 and a[0] == 'merge': merge(a[1], a[2:], mink)
     elif len(a) in (5, 6) and a[0] == 'graphs': graphs(a[1], a[2], a[3], a[4], a[5] if len(a) == 6 else None, set(only.split(',')) if only else None, maxn, th)
     else: sys.exit(__doc__)
