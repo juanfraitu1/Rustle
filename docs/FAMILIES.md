@@ -3263,6 +3263,15 @@ reporting a different, longer and lower row over the gene. Because the extra gen
 would move 146 of 283 of them below 0.98. Since the aligner explains the offset, the sd-scan-as-SEDEF line is closed
 (user's goal rule): Soto's SD98 comes from SEDEF; no sd-scan identity variant is planned.
 
+**sd-scan made like SEDEF (rows 2542 / 2542b, FAIL, 2026-12-20; user reopened the line).** Arm S realigns every sd-scan
+row in [0.97, 0.99) with SEDEF's scoring (banded KSW2; it reproduces SEDEF's own rows within 0.002 on 0.828). Arm SN also
+drops rows nested inside a longer row of the same pair (0.64-0.80 of sd-scan's SD98 rows are such pieces; SEDEF 0.036).
+Against each ape's SEDEF-driven families (sequence only; base gorilla P 0.669 / R 0.929 / cover 0.776, chimpanzee 0.811 /
+0.995 / 0.884): S gorilla 0.679 / 0.912 / 0.771, chimpanzee 0.903 / 0.989 / 0.871; SN gorilla 0.700 / 0.884 / 0.718,
+chimpanzee 0.932 / 0.976 / 0.813. Neither passes (precision +0.10 with recall and cover held, both apes). The identity is
+now SEDEF's; what is left is where each caller ends its rows. On gorilla one 286-gene LOC family carries 16,052 of the
+19,911 extra pairs. S is the closest version; it stays a workspace script (`r2542_sdscan_sedef_scoring/rescore.py`).
+
 ### Genome with no gene annotation (row 2535, FAIL, 2026-12-20)
 
 `soto` needs genes. Two stand-ins for a missing annotation were tried with SEDEF's SDs, sequence only, each projected onto
