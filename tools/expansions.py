@@ -9,6 +9,8 @@ Register row 2506.
 
   expansions.py --fasta G.fa --annot A.gff3|gtf --genes MAPKBP1,TBC1D3 --out PREFIX [--threads N]
   -> PREFIX.expansions.tsv (one row per copy), PREFIX.expansions.summary.tsv (one row per gene)
+  --ref-fasta R.fa: the genes are taken from R (the genome --annot describes) and searched in --fasta, another
+  assembly or haplotype (Guitart 2024: the reference gene mapped to every haplotype); no copy is `self` then.
 The run is done by the Rust binary `annot_utils expansions` (src/expansions.rs, same bytes; row 2551) when the binary is found
 ($RUSTLE_ANNOT_UTILS_BIN, else on PATH); RUSTLE_EXPANSIONS_PYTHON=1 or a failed run = this script, the readable reference.
 """
@@ -256,6 +258,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--fasta'); ap.add_argument('--annot'); ap.add_argument('--genes')
     ap.add_argument('--out'); ap.add_argument('--threads', default='4')
+    ap.add_argument('--ref-fasta', help='genome the annotation describes, when --fasta is another assembly')
     ap.add_argument('--secondary-ratio', default='0.001', help='minimap2 -p (default 0.001 = Ma 2026, keeps small partial copies; user 2026-12-19, row 2509; 0.3 = Ren 2026)')
     ap.add_argument('--arrays', action='store_true', help='>= 3 tandem copies of one gene = one array entry with a unit count (row 2512)')
     ap.add_argument('--no-segments', action='store_true',
@@ -272,6 +275,9 @@ def main():
         ap.error('--fasta, --annot, --genes and --out are required')
     if not os.path.exists(a.fasta + '.fai'):
         sys.exit(f'[expansions] {a.fasta}.fai missing: run samtools faidx {a.fasta}')
+    ref = a.ref_fasta or a.fasta
+    if not os.path.exists(ref + '.fai'):
+        sys.exit(f'[expansions] {ref}.fai missing: run samtools faidx {ref}')
     genes, exons = read_annot(a.annot)
     want = [g.strip() for g in a.genes.split(',') if g.strip()]
     q = {}                                              # query id -> (gene record, exons in query coordinates)
@@ -290,7 +296,7 @@ def main():
         fa = os.path.join(tmp, 'q.fa')
         with open(fa, 'w') as f:
             for qid, (g, _) in q.items():
-                seq = subprocess.run(['samtools', 'faidx', a.fasta, f'{g[0]}:{g[1] + 1}-{g[2]}'] +
+                seq = subprocess.run(['samtools', 'faidx', ref, f'{g[0]}:{g[1] + 1}-{g[2]}'] +
                                      (['-i'] if g[3] == '-' else []), check=True, capture_output=True, text=True).stdout
                 f.write(f'>{qid}\n' + ''.join(seq.split('\n')[1:]) + '\n')
         paf = subprocess.run(['minimap2', *MM2, '-p', a.secondary_ratio, '-t', a.threads, a.fasta, fa], check=True,
@@ -300,12 +306,12 @@ def main():
     hits = parse_paf(paf.splitlines())
     if not a.no_segments:   # rows 2514 / 2515: sub-floor records contribute their >= floor stretches
         hits = [x for h in hits for x in segments(h, a.min_identity)]
-    gl = [(g[0], g[1], g[2], g[4]) for g in genes.values()]
+    gl = [(g[0], g[1], g[2], g[4]) for g in genes.values()] if ref == a.fasta else []   # names belong to the annotated genome
     rows, summ = [], []
     for qid, (g, ex) in q.items():
         glen = g[2] - g[1]
         cs = copies_of([h for h in hits if h['q'] == qid], glen, a.min_identity)
-        cl = [(c, *classify(c, g, ex, glen), 1) for c in cs]
+        cl = [(c, *classify(c, g if ref == a.fasta else [None] + g[1:], ex, glen), 1) for c in cs]
         share = lambda pres: sum(ex[i - 1][1] - ex[i - 1][0] for i in pres) / sum(y - x for x, y in ex)
         cl = [e for e in cl if not (e[1] in ('full', 'partial') and any(h.get('seg') for h in e[0]['hs'])
                                     and share(e[3]) < GUARD)]   # row 2515: Ren 2026's one third
