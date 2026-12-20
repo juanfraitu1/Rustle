@@ -1653,6 +1653,13 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   unit can be used; the unit borders are not the curated paragroups. A119b testis: 63 of 67 single units and all 19
   paragroups expressed; Rustle's merged features (loci sharing reads) lie inside one unit in 0.55 (A119b) and 0.78
   (HG002) of cases, so reads are shared more widely than the tree separates.
+  From the genomes (row 2557, pre-registered): `RUSTLE_TREES_MANIFEST` (sample, assembly FASTA) + `RUSTLE_TREES_REF` +
+  `RUSTLE_TREES_REGIONS=chr:a-b,...` search the family's reference genes in every assembly (Ren's minimap2 command,
+  identity >= 0.90 over >= 0.90 of the gene), cut the copies out and run the steps above. On 21 assemblies the copies
+  equal those of Ren's own workflow (precision 1.000, recall 0.954; bar 0.95 holds). The groups equal his for RBM8A /
+  RBM8B and not for TBC1D3 (0.879 / 0.558 against 0.880 / 0.943 on his alignment; bar FAILS): whole gene bodies split
+  finer than his intron alignment, so for core-duplicon families give the stage an intron-only FASTA. About 1.7 min
+  per assembly per family for the search.
 
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 

@@ -4,6 +4,10 @@
 Port of the tree part of the paper's Methods ("Phylogenetic trees construction and paralog grouping", "Duplication time
 and ancestor identification") and of its workflow (tree.smk, tree_plot.R). Standard library + numpy; no tree package.
 What comes from where:
+  copies   Methods: the reference genes of a family searched in every assembly of a panel (minimap2 -x asm20 -c
+           --secondary=yes -p 0.3 -N 10000 --eqx -r 500 -K 500M). Kept: hits with identity >= 0.90 over >= 0.90 of the
+           gene ("partial gene duplications were removed"), the best gene per place. Their workflow filters with
+           rustybam and a script; this is the same rule written directly, whole gene bodies (they use introns).
   build    workflow: mafft --adjustdirection --auto --reorder | trimal -gappyout -keepheader | iqtree2 -m MFP -B 1000
   root     tree_plot.R: outgroup = first species present of MFA SSY PAB PPY GGO PTR PPA; keep human tips, drop the outgroup.
            Bootstrap values move with their branch here (ape's root() leaves them on the node).
@@ -27,6 +31,7 @@ What comes from where:
            Rustle run on the reference, the reads of the loci on its genes.
 Tips are matched between files by sample + contig + reciprocal overlap >= 0.5 (coordinates differ between releases).
 
+  ren_trees.py copies  --manifest SAMPLES.tsv --ref REF.fa --regions chr:a-b[,chr:c-d] --out PREFIX
   ren_trees.py build   --fasta F.fa --out PREFIX [--threads N]
   ren_trees.py root    TREE [--keep-outgroup] > rooted.nwk
   ren_trees.py prune   TREE [--k 10] > pruned.nwk
@@ -38,7 +43,7 @@ Tips are matched between files by sample + contig + reciprocal overlap >= 0.5 (c
   ren_trees.py units   CLADES.tsv --genes GENES.bed [--counts C.tsv --gtf G.gtf] [--matrix M.tsv]
 Not handled: quoted Newick labels. Register row 2554.
 """
-import argparse, collections, itertools, re, shutil, subprocess, sys
+import argparse, collections, itertools, os, re, shutil, subprocess, sys
 import numpy as np
 
 OUTGROUPS = ["MFA", "SSY", "PAB", "PPY", "GGO", "PTR", "PPA"]      # tree_plot.R, most distant first
@@ -387,6 +392,46 @@ def units(clade_rows, genes, ref_prefix="CHM13", counts=None, loci=None):
     return rows, per
 
 
+MM2 = ["-x", "asm20", "-c", "--secondary=yes", "-p", "0.3", "-N", "10000", "--eqx", "-r", "500", "-K", "500M"]   # Methods
+
+
+def pick_copies(paf_lines, min_id=0.90, min_cover=0.90):
+    """PAF (query = reference gene, target = an assembly; --eqx cigar) -> [(contig, start, end, strand, query, identity)]:
+    hits with identity >= min_id over >= min_cover of the gene, best first, none overlapping a better one by half."""
+    hits = []
+    for ln in paf_lines:
+        f = ln.rstrip("\n").split("\t")
+        cg = next((x[5:] for x in f[12:] if x.startswith("cg:Z:")), "")
+        eq = sum(int(n) for n, op in re.findall(r"(\d+)([=X])", cg) if op == "=")
+        x = sum(int(n) for n, op in re.findall(r"(\d+)([=X])", cg) if op == "X")
+        if eq and eq / (eq + x) >= min_id and (int(f[3]) - int(f[2])) >= min_cover * int(f[1]):
+            hits.append((eq, f[5], int(f[7]), int(f[8]), f[4], f[0], eq / (eq + x)))
+    out = []
+    for eq, c, a, b, strand, q, ident in sorted(hits, reverse=True):
+        if all(c != c2 or min(b, b2) - max(a, a2) < 0.5 * min(b - a, b2 - a2) for c2, a2, b2, *_ in out):
+            out.append((c, a, b, strand, q, ident))
+    return sorted(out)
+
+
+def copies(manifest, ref, regions, out, threads="12", min_id=0.90, min_cover=0.90):
+    """the reference genes searched in every assembly of the manifest (sample <tab> fasta) with the paper's minimap2
+    command; writes OUT.copies.fa (tips SAMPLE_CONTIG_START-END, gene strand) and OUT.copies.tsv"""
+    run = lambda cmd, **k: subprocess.run(cmd, check=True, capture_output=True, text=True, **k).stdout
+    with open(out + ".queries.fa", "w") as w:
+        w.write(run(["samtools", "faidx", ref] + regions))
+    with open(out + ".copies.fa", "w") as fa, open(out + ".copies.tsv", "w") as tsv:
+        tsv.write("sample\tcontig\tstart\tend\tstrand\tbest_query\tidentity\n")
+        for ln in open(manifest):
+            f = ln.rstrip("\n").split("\t")
+            if len(f) < 2 or not os.path.exists(f[1]):
+                continue
+            paf = run(["minimap2", *MM2, "-t", str(threads), f[1], out + ".queries.fa"]).splitlines()
+            for c, a, b, strand, q, ident in pick_copies(paf, min_id, min_cover):
+                seq = run(["samtools", "faidx", f[1], f"{c}:{a + 1}-{b}"] + (["-i", "--mark-strand", "no"] if strand == "-" else []))
+                fa.write(f">{f[0]}_{c}_{a}-{b}\n" + "".join(seq.splitlines()[1:]) + "\n")
+                tsv.write(f"{f[0]}\t{c}\t{a}\t{b}\t{strand}\t{q}\t{ident:.5f}\n")
+
+
 def heights(root):
     """node -> distances to the human tips below it"""
     h = {}
@@ -457,6 +502,9 @@ def selftest():
     rows, per = units([(c, t) for t, c in ours.items()] + [("c9", "HG3_h1_z_1-9")], [("chr1", 100, 200, "A"), ("chr1", 500, 600, "B"), ("chr2", 1, 9, "C")])
     kinds = {r[0]: (r[1], r[2], r[3], r[9]) for r in rows}
     assert sorted(kinds.values()) == [("non-reference", ".", 1, "0.250"), ("single", "A", 2, "0.500"), ("single", "B", 3, "0.750")], kinds
+    paf = ["g\t100\t0\t100\t+\tc\t999\t10\t110\t97\t100\t60\tcg:Z:97=3X", "g\t100\t0\t100\t-\tc\t999\t20\t120\t91\t100\t0\tcg:Z:91=9X",
+           "g\t100\t0\t50\t+\tc\t999\t500\t550\t50\t50\t0\tcg:Z:50=", "g\t100\t0\t100\t+\tc\t999\t700\t800\t80\t100\t0\tcg:Z:80=20X"]
+    assert [(x[1], x[3]) for x in pick_copies(paf)] == [(10, "+")]            # overlapping worse hit, half copy, low identity: out
     d = dict((lab, med) for lab, _, med, _, _ in date(parse(nw), "MFA", 25.0))
     assert 0 < d["all human copies"] < 25
     print("ren_trees selftest ok")
@@ -469,6 +517,10 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("build"); p.add_argument("--fasta", required=True); p.add_argument("--out", required=True)
     p.add_argument("--threads", default="12")
+    p = sub.add_parser("copies"); p.add_argument("--manifest", required=True); p.add_argument("--ref", required=True)
+    p.add_argument("--regions", required=True, help="chr:start-end[,chr:start-end] of the reference genes (1-based)")
+    p.add_argument("--out", required=True); p.add_argument("--threads", default="12")
+    p.add_argument("--min-identity", type=float, default=0.90); p.add_argument("--min-cover", type=float, default=0.90)
     p = sub.add_parser("root"); p.add_argument("tree"); p.add_argument("--keep-outgroup", action="store_true")
     p = sub.add_parser("prune"); p.add_argument("tree"); p.add_argument("--k", type=float, default=10)
     p = sub.add_parser("cut"); p.add_argument("tree"); p.add_argument("--mode", choices=["ref", "var"], required=True)
@@ -489,11 +541,18 @@ def main():
         for tool in ("mafft", "trimal", "iqtree2"):
             if not shutil.which(tool):
                 sys.exit(f"{tool} not on PATH (row 2450's pixi environment has all three)")
+        msa = subprocess.run(["mafft", "--adjustdirection", "--thread", a.threads, "--auto", "--reorder", a.fasta], stdout=subprocess.PIPE, check=True, text=True).stdout
         with open(a.out + ".msa.fa", "w") as w:
-            subprocess.run(["mafft", "--adjustdirection", "--thread", a.threads, "--auto", "--reorder", a.fasta], stdout=w, check=True)
+            w.write(re.sub(r"(?m)^>_R_", ">", msa))             # mafft renames the sequences it reverses; keep the tip names
         subprocess.run(["trimal", "-in", a.out + ".msa.fa", "-out", a.out + ".trimal.fa", "-gappyout", "-keepheader"], check=True)
         subprocess.run(["iqtree2", "-T", "AUTO", "-s", a.out + ".trimal.fa", "-m", "MFP", "-B", "1000", "--threads-max", a.threads], check=True)
         print(a.out + ".trimal.fa.treefile")
+    elif a.cmd == "copies":
+        for tool in ("minimap2", "samtools"):
+            if not shutil.which(tool):
+                sys.exit(f"{tool} not on PATH")
+        copies(a.manifest, a.ref, a.regions.split(","), a.out, a.threads, a.min_identity, a.min_cover)
+        print(a.out + ".copies.fa")
     elif a.cmd == "root":
         print(write(root_tree(load(a.tree), a.keep_outgroup)))
     elif a.cmd == "prune":
