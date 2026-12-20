@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Places that only secondary alignments cover, by ms gap: are they annotated genes, transcribed elsewhere (register 2528).
 
-    secondary_places.py run BAM SCORE_TABLE OUT_PREFIX --annot gorilla|human [--other BAM] [--gff REFSEQ.gff] [--threads N]
+    secondary_places.py run BAM SCORE_TABLE OUT_PREFIX --annot gorilla|human [--other BAM] [--gff REFSEQ.gff] [--threads N] [--dump K]
     secondary_places.py report OUT_PREFIX
 
 Place = cluster (span overlap) of secondary alignments with < 50 aligned bases on primary-covered bases, >= 2 distinct reads.
 Gap of a record = the read's best ms (score table column 7) - the record's ms; of a place = median over reads of the read's
 smallest gap. Writes OUT_PREFIX.places.tsv and OUT_PREFIX.genes.tsv (annotated genes without primaries here)."""
-import sys, os, collections, multiprocessing, statistics
+import sys, os, collections, multiprocessing, statistics, hashlib
 G = {}
 BANDS = ((3, '0-3'), (10, '4-10'), (50, '11-50'), (200, '51-200'), (1 << 60, '>200'))
 
@@ -69,17 +69,23 @@ def work(c):
         if sum(int(cov[a:b].sum()) for a, b in bl) >= 50: continue
         off[band(bm - r.get_tag('ms'))] += 1
         ok = -1 if not intr else 1 if ann is not None and all(i in ann for i in intr) else 0
-        recs.append((bl[0][0], bl[-1][1], hash(r.query_name), max(0, bm - r.get_tag('ms')), qc, bl, ok))
+        recs.append((bl[0][0], bl[-1][1], r.query_name, max(0, bm - r.get_tag('ms')), qc, bl, ok, '-' if r.is_reverse else '+', r.get_tag('de') if r.has_tag('de') else -1))
     recs.sort(key=lambda x: x[:2])
     genes = G['genes'].get(c, []); ga = np.zeros(L, np.int32)
     for k in sorted(range(len(genes)), key=lambda k: rank(genes[k][1])):
         for x, y in genes[k][2]: ga[x:y] = k + 1
-    pa = np.zeros(L, np.int32); places = []
+    pa = np.zeros(L, np.int32); places = []; dump = []
     for idx in clusters(recs):
         rs = [recs[i] for i in idx]; per = {}
         for x in rs: per[x[2]] = min(per.get(x[2], 1 << 60), x[3])
         if len(per) < 2: continue
         bl = merged([b for x in rs for b in x[5]]); pid = len(places) + 1
+        if G['dump']:   # up to K reads per place (sha1 order of the name), each read's lowest-gap record (register 2534)
+            low = {}
+            for x in rs:
+                if x[2] not in low or x[3] < low[x[2]][3]: low[x[2]] = x
+            for q in sorted(low, key=lambda q: hashlib.sha1(q.encode()).hexdigest())[:G['dump']]:
+                x = low[q]; dump.append((f'{c}:{bl[0][0]}-{bl[-1][1]}', q, x[7], ','.join(f'{a}-{b}' for a, b in x[5]), x[3], x[8], round(x[4], 3)))
         for a, b in bl: pa[a:b] = pid
         u, n = np.unique(np.concatenate([ga[a:b] for a, b in bl]), return_counts=True)
         hit = [(rank(genes[k - 1][1]), int(m), k - 1) for k, m in zip(u, n) if k and m >= 50]
@@ -98,7 +104,7 @@ def work(c):
             o = n_primaries(O, c, ex, ga, -1 - k)
         else: o = 'NA'
         silent.append([gid, klass(bio), c, ex[0][0], ex[-1][1], o, band(min(gaps)) if gaps else 'none'])
-    return places, silent, len(genes), tot, off
+    return places, silent, len(genes), tot, off, dump
 
 def run(argv):
     import pysam
@@ -120,17 +126,19 @@ def run(argv):
     for l in open(tab):
         f = l.split('\t', 8)
         if l[0] != '#' and f[3] != '1': best[f[0]] = int(f[6])
-    B = pysam.AlignmentFile(bam); G.update(bam=bam, other=opt.get('other'), best=best, genes=genes, introns=introns)
+    B = pysam.AlignmentFile(bam); G.update(bam=bam, other=opt.get('other'), best=best, genes=genes, introns=introns, dump=int(opt.get('dump', 0)))
     cs = sorted(B.references, key=lambda c: -B.get_reference_length(c))
     with multiprocessing.get_context('fork').Pool(int(opt.get('threads', 24))) as pool, open(out + '.places.tsv.tmp', 'w') as fp, open(out + '.genes.tsv.tmp', 'w') as fg:
         fp.write('chrom\tstart\tend\treads\tgap_median\tgap_min\tread_share\tspliced\tspliced_annotated\tclass\tgene\tmulti_exon\tother_primaries\n')
-        fg.write('gene\tclass\tchrom\tstart\tend\tother_primaries\treached_band\n'); n = 0; T = collections.Counter(); F_ = collections.Counter()
-        for places, silent, ng, tot, off in pool.imap_unordered(work, cs, chunksize=1):
-            n += ng; T += tot; F_ += off
+        fg.write('gene\tclass\tchrom\tstart\tend\tother_primaries\treached_band\n'); n = 0; T = collections.Counter(); F_ = collections.Counter(); D = []
+        for places, silent, ng, tot, off, dump in pool.imap_unordered(work, cs, chunksize=1):
+            n += ng; T += tot; F_ += off; D += dump
             for p in places: fp.write('\t'.join(map(str, p)) + '\n')
             for s in silent: fg.write('\t'.join(map(str, s)) + '\n')
         fg.write(f'#annotated_genes\t{n}\n')
     with open(out + '.records.tsv', 'w') as f: f.write('band\tsecondary_records\toff_primary\n' + ''.join(f'{b}\t{T[b]}\t{F_[b]}\n' for _, b in BANDS))
+    if G['dump']:
+        with open(out + '.sample.tsv', 'w') as f: f.write('place\tread\tstrand\tblocks\tgap\tde\tread_share\n' + ''.join('\t'.join(map(str, d)) + '\n' for d in D))
     os.replace(out + '.places.tsv.tmp', out + '.places.tsv'); os.replace(out + '.genes.tsv.tmp', out + '.genes.tsv'); report([out])
 
 def report(argv):
