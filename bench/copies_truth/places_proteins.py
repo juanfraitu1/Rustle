@@ -4,6 +4,7 @@
     places_proteins.py blocks REPEATS.tsv BAM OUT.blocks.tsv           aligned blocks of the secondary alignments inside each place (band > 50 ms)
     places_proteins.py repeats OUT.blocks.tsv RMSK.bed SD.bed[,SD.bed] [SATELLITE.bed]    repeat classes of row 2539 on the blocks, not the span
     places_proteins.py proteins REFSEQ.gff GENOME.fa OUT                -> OUT.faa (longest protein per gene), OUT.genes.tsv, OUT.cds.bed
+    places_proteins.py mask REFSEQ.gff OUT RMSK.bed                     -> OUT.masked.faa: residues on RepeatMasker annotations become X (register 2549b)
     places_proteins.py fasta OUT.blocks.tsv GENOME.fa > targets.fa      unexplained places (P|...) and the spans 1 Mb downstream (C|...)
     places_proteins.py judge OUT.blocks.tsv HITS.paf OUT.genes.tsv OUT.cds.bed BAM HGNC.tsv OUT.hits.tsv > report
     places_proteins.py --selftest
@@ -80,6 +81,35 @@ def proteins(gff, genome, out):
         for i, (gene, (t, s)) in enumerate(sorted(best.items())):
             w.write(f'>g{i}\n{s}\n'); g.write('\t'.join([f'g{i}'] + [str(x) for x in T[t]] + [str(len(s))]) + '\n')
     os.remove(out + '.all.faa'); print(f'{len(best)} genes with a protein', file=sys.stderr)
+
+def mask_seq(seq, cds, strand, rep, chrom):
+    """X for every residue whose codon's middle base lies in a repeat; None when the CDS length does not fit the protein"""
+    pos = [x for a, b in sorted(cds) for x in range(a, b)]
+    if strand == '-': pos.reverse()
+    if not 0 <= len(pos) // 3 - len(seq) <= 1: return None        # the stop codon is in the CDS, not in the protein
+    return ''.join('X' if rep.bases(chrom, pos[3 * i + 1], pos[3 * i + 1] + 1) else r for i, r in enumerate(seq))
+
+def mask(gff, out, rmsk):                                        # OUT.faa + OUT.genes.tsv -> OUT.masked.faa (register 2549b)
+    by = {f[0]: f for f in (l.rstrip('\n').split('\t') for l in list(open(out + '.genes.tsv'))[1:])}; rep = Cover(); cds = collections.defaultdict(list); strand = {}
+    G = collections.defaultdict(list)                            # one protein id can serve several genes
+    for f in by.values(): G[f[2]].append(f)
+    for l in open(rmsk): f = l.split('\t'); rep.add(f[0], int(f[1]), int(f[2]))
+    rep.done()
+    for l in open(gff):
+        f = l.split('\t')
+        if len(f) > 8 and f[2] == 'CDS':
+            for g in G.get(attr(f[8], 'protein_id'), ()):
+                if g[4] == f[0] and int(g[5]) <= int(f[3]) - 1 and int(f[4]) <= int(g[6]): cds[g[0]].append((int(f[3]) - 1, int(f[4]))); strand[g[0]] = f[6]
+    n = collections.Counter(); name = None
+    with open(out + '.masked.faa', 'w') as w:
+        for l in open(out + '.faa'):
+            if l[0] == '>': name = l[1:].strip(); continue
+            s = mask_seq(l.strip(), cds[name], strand.get(name, '+'), rep, by[name][4]); n['proteins'] += 1
+            if s is None: n['length_misfit_dropped'] += 1; continue
+            n['residues'] += len(s); n['masked'] += s.count('X'); n['any_masked'] += 'X' in s
+            if len(s) - s.count('X') < MIN_AA: n['under_30_unmasked_dropped'] += 1; continue
+            w.write(f'>{name}\n{s}\n'); n['kept'] += 1
+    print(out, dict(n), file=sys.stderr)
 
 def fasta(path, genome):
     import pysam
@@ -163,5 +193,7 @@ if __name__ == '__main__':
         bl, aa = coding(1000, 100, 100 + 30 + 50 + 3 + 60 + 2, '+', '10M50N1D20M2F3I'); assert aa == 30 and bl == [[100, 130], [183, 243]], bl
         bl, aa = coding(1000, 100, 190, '-', '10M30U10M'); assert aa == 21 and bl == [[100, 130], [160, 190]], bl
         assert attr('ID=x;gene=AB1;product=a%2Cb', 'gene') == 'AB1' and attr('ID=x', 'gene') == ''
+        c = Cover(); c.add('a', 3, 6); c.done()
+        assert mask_seq('MKL', [(0, 12)], '+', c, 'a') == 'MXL' and mask_seq('MKL', [(0, 12)], '-', c, 'a') == 'MKX' and mask_seq('MKLAAAA', [(0, 12)], '+', c, 'a') is None
         print('places_proteins selftest ok')
-    else: {'blocks': blocks, 'repeats': repeats, 'proteins': proteins, 'fasta': fasta, 'judge': judge}[a[0]](*a[1:])
+    else: {'blocks': blocks, 'repeats': repeats, 'mask': mask, 'proteins': proteins, 'fasta': fasta, 'judge': judge}[a[0]](*a[1:])
