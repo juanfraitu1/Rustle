@@ -267,7 +267,8 @@ never looks at `AS` when it picks the primary (source read 2026-11-25; `memory: 
 | statement | evidence | row |
 |---|---|---|
 | `ms` is the score to define ties and bands on | a primary below a rival on AS is right in 99.7-100% of judged reads: it won on `ms` and loses on AS only by its introns | 1954, 2002 |
-| "take the best AS" is wrong | wrong for 17% (HG002) and 40% (KB3781) of reads with an AS lead of 11-50 | 1786 |
+| "take the best AS" is wrong | wrong for 17% (HG002) and 40% (KB3781) of reads with an AS lead of 11-50; over all reads with a lead above 10: 2.8% and 3.6%, nearly all of them reads whose best-AS locus is not the primary | 1786, 2550 |
+| keeping the primary when it leads the second-best alignment is right | wrong locus for 0.14-0.15% (HG002) and 0.01% (KB3781) of kept reads at any margin, 0.11% and 0.00% at a lead above 10, on `ms` and on AS alike (the single-reference rule of Guitart's 2026 dissertation) | 2550 |
 | AS favours intronless copies | 207 OR6737 reads on processed ribosomal copies tie exactly on `ms` with the spliced parent; the parent is 24 x introns behind on AS and outside the AS pool in all 207 | 1953 |
 | `ms` does not untie AS ties | 3,643 of 3,679 `ms`-tied reads are also AS-tied | 2002 |
 

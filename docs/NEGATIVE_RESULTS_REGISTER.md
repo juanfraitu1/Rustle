@@ -4,6 +4,8 @@
 
 > Naming, 2026-11-18: "Eichler's rule" / "Eichler" in the rows below means an adaptation to one reference of the Eichler lab's 10-point filter (Guitart 2024), not that paper's procedure. Definition and the three uses: `docs/copy_assignment_definition.md`. Rows keep their wording as written.
 
+> Added 2026-12-20 (row 2550): the paper's procedure compares a read's primary alignments between "paralog clusters" = the 11 phylogenetic groups of Guitart 2024 Fig. 6A (not individual copies, not genomic cluster 1 / 2), over 69 haplotype assemblies, and ignores reads without a lead of 10. Row 1972 ran that setting on one individual's own haplotypes; rows 1974 / 1975 moved the group-level lead to one reference; row 2550 tabulates the single-reference rule of Guitart's 2026 dissertation (primary kept when it outscores the second-best alignment).
+
 ## Current state (2026-11-01)
 
 Lookup table of every refuted idea (AGENTS.md: check it before proposing anything). Each row: row number, date, idea, verdict as recorded + deciding number, pointer to the verbatim archive line. Row numbers are the citation keys and are unchanged. Truncated cells end in "…"; the archive line has the full text.
