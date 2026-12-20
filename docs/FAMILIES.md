@@ -3317,10 +3317,21 @@ ends, not a better identity: sd-scan's rows written as SEDEF's seeds, then SEDEF
 its 8-12 h, skipped). CHM13 v2.0 ARI 0.9194 against S1C (SEDEF 0.9225), pair P / R 0.974 / 0.871 (SEDEF 0.974 / 0.876),
 0.926 of SEDEF's SD98 bases; against each ape's SEDEF-driven families gorilla P / R 0.977 / 0.978 (cover 0.819), chimpanzee
 0.992 / 0.991 (0.926). About an hour on 72 cores after the scan. Opt-in, one switch: `RUSTLE_SEDEF_BED=sdscan-sedef` (any stage that reads the SD
-BED, e.g. `soto`; needs SEDEF_SRC and boost headers as run_sedef.sh does; the table is cached beside the scan). By hand:
+BED, e.g. `soto`; the table is cached beside the scan; since row 2552 it runs the Rust port below, no SEDEF install). By hand
+with SEDEF's binary:
 `rustle_pipeline.sh sd --fasta G.fa --out P` (sd-scan, cached; the BED is `$(cat P.sd.prefix).sd.bed`), then
 `SEDEF_SEEDS=$(cat P.sd.prefix).sd.bed tools/sedef/run_sedef.sh G.fa OUT`, then `RUSTLE_SEDEF_BED=OUT/genome.sedef.bed ... soto`.
 SEDEF's align jobs can run out of memory at 72 at a time on large candidates; run_sedef.sh reruns the died ones at J / 9.
+
+**SEDEF's align + stats ported into Rust (row 2552, PASS, 2026-12-20).** `utilities sd-sedef --genome G.fa --seeds S.bed
+--out OUT.bed` is a line-by-line port of SEDEF e603a5c `align bucket` / `align generate` / `stats generate` (seed extension
+and merge, k = 11 anchors, segment-tree chaining, KSW2 fills, refine, side extension, N-run splits, the report filters and
+34 columns; KSW2's SSE recurrence as vectorized Rust). On sd-scan's seeds its table is SEDEF's, row for row: CHM13 44,349 /
+44,349 rows identical (all columns as text), gorilla 85,522 / 85,522, chimpanzee 87,136 / 87,136; KSW2 CIGARs 2,436 / 2,436.
+So the Soto numbers above hold without SEDEF. 9-13 min per ape genome, 98 min for CHM13 on 72 threads; memory up to 220 GB
+(SEDEF's data structures, the largest windows at once). SEDEF quirks kept on purpose (one shaped the chains: an anchor's
+uppercase flag is a `bool`, not a count). `RUSTLE_SEDEF_BED=sdscan-sedef` runs it; `RUSTLE_SEDEF_RUNNER="bash
+tools/sedef/run_sedef.sh"` runs SEDEF's own binary instead. Not a default (the user's call).
 
 ### Genome with no gene annotation (row 2535, FAIL, 2026-12-20)
 

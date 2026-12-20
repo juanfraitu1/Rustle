@@ -76,3 +76,4 @@ pub mod kmer;
 pub mod refine;
 pub mod scan;
 pub mod seed;
+pub mod sedef_align;

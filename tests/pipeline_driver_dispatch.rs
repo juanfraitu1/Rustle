@@ -1499,3 +1499,33 @@ fn sdscan_sedef_runs_sedef_on_the_scan_once_and_reuses_it() {
     let o = run("sdscan");
     assert!(String::from_utf8_lossy(&o.stdout).contains(&format!("BED={}.sd.bed", scan.display())), "plain sdscan unchanged");
 }
+
+/// Row 2552: with no RUSTLE_SEDEF_RUNNER, sdscan-sedef runs `utilities sd-sedef` on the scan (the Rust port of SEDEF's steps).
+#[test]
+fn sdscan_sedef_runs_the_rust_port_by_default() {
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("sdscan_sedef_port");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let (out, fa, bin) = (dir.join("run"), dir.join("g.fa"), dir.join("utilities"));
+    let scan = dir.join("entry").join("genome");
+    std::fs::create_dir_all(scan.parent().unwrap()).unwrap();
+    std::fs::write(&fa, ">c\nACGT\n").unwrap();
+    // stand-in for `utilities sd-sedef --genome G --seeds S --out O --threads N`
+    std::fs::write(&bin, format!("#!/bin/bash\n[ \"$2\" = --help ] && exit 0\necho \"$@\" > {dir}/args\necho row > \"$7\"\n", dir = dir.display())).unwrap();
+    let script = format!(
+        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; JOB_THREADS=5; BIN={dir}\nstage_sd() {{ echo {scan} > {out}.sd.prefix; echo r > {scan}.sd.bed; }}\n{}\n{}\nsdscan_bed\necho \"BED=$RUSTLE_SEDEF_BED\"\n",
+        rs_helpers(),
+        function_block("sdscan_bed"),
+        bin = bin.display(),
+        dir = dir.display(),
+        out = out.display(),
+        fa = fa.display(),
+        scan = scan.display()
+    );
+    let o = Command::new("bash").arg("-c").arg(&script).env("RUSTLE_SEDEF_BED", "sdscan-sedef").env_remove("RUSTLE_SEDEF_RUNNER").output().expect("run bash");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    let table = format!("{}.sedef_seeded/genome.sedef.bed", scan.display());
+    assert!(String::from_utf8_lossy(&o.stdout).contains(&format!("BED={table}")));
+    let args = std::fs::read_to_string(dir.join("args")).unwrap();
+    assert_eq!(args, format!("sd-sedef --genome {} --seeds {}.sd.bed --out {table} --threads 5\n", fa.display(), scan.display()));
+}

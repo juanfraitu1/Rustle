@@ -251,6 +251,30 @@ enum Cmd {
         #[arg(long)]
         no_masked_pass: bool,
     },
+    /// SEDEF's own `align` + `stats` steps on given seed rows, ported from SEDEF e603a5c (register row 2552): the seeds
+    /// (sd-scan's PREFIX.sd.bed: A in cols 1-3, B in 4-6, B's strand in col 10) are extended, merged, chained, aligned
+    /// and refined as `sedef align bucket / generate` does, and reported as `sedef stats generate` does; the output is
+    /// SEDEF's final.bed (34 columns, sorted as sedef.sh sorts it). Row 2542c: sd-scan rows + these steps reproduce
+    /// SEDEF's Soto families without SEDEF's 8-12 h search.
+    SdSedef {
+        /// Genome FASTA (soft-masked; plain, gzip or bgzip); sequences are named by the first word of their header.
+        #[arg(long)]
+        genome: String,
+        /// Seed rows (sd-scan's BED, or SEDEF seed rows).
+        #[arg(long)]
+        seeds: String,
+        /// Output BED.
+        #[arg(long)]
+        out: String,
+        #[arg(long, short = 't', default_value_t = 4)]
+        threads: usize,
+        /// Seed rows with a side longer than this are skipped (run_sedef.sh SEDEF_MAX_SIDE).
+        #[arg(long, default_value_t = 5_000_000)]
+        max_side: i64,
+        /// Also write PREFIX.windows.tsv (merged seed windows) and PREFIX.aligned.tsv (`align generate` rows).
+        #[arg(long)]
+        debug: Option<String>,
+    },
     /// Tag multi-exon transcripts whose longest ORF stops early: `orf_len` and `ptc` on every transcript line (register
     /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it.
     GtfPtc {
@@ -601,6 +625,26 @@ fn main() -> Result<()> {
                  {} duplicon rows -> {out}.sd.*",
                 s.sequences, s.bases, s.candidates, s.blocks, s.pairs, s.pairs_ok, s.segments, s.families, s.duplicon_rows
             );
+            Ok(())
+        }
+        Cmd::SdSedef { genome, seeds, out, threads, max_side, debug } => {
+            use rustle::sedef::sedef_align as sa;
+            let t0 = std::time::Instant::now();
+            let seed_rows = sa::read_seeds(&std::fs::read_to_string(&seeds)?, max_side);
+            let g = sa::Genome::new(
+                rustle::sedef::fasta::read_fasta(std::path::Path::new(&genome), None)
+                    .map_err(|e| anyhow::anyhow!("{genome}: {e}"))?,
+            );
+            let n_seeds = seed_rows.len();
+            let rows = pool(threads)?.install(|| sa::run(seed_rows, &g, debug.as_deref()));
+            let tmp = format!("{out}.tmp");
+            let mut text = rows.join("\n");
+            if !rows.is_empty() {
+                text.push('\n');
+            }
+            std::fs::write(&tmp, text)?;
+            std::fs::rename(&tmp, &out)?;
+            eprintln!("[sd-sedef] {n_seeds} seed rows -> {} SD rows -> {out} ({:.0} s)", rows.len(), t0.elapsed().as_secs_f64());
             Ok(())
         }
     }

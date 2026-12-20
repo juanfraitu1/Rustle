@@ -671,9 +671,11 @@
 #     RUSTLE_SEDEF_BED=sdscan (OPT-IN, user 2026-12-16): the genome's own sd-scan BED in place of SEDEF's (stage `sd` runs first,
 #     cached; PREFIX.sd.prefix -> PREFIX.sd.bed), for families, sdcore and relatives; for genomes with no SEDEF build.
 #     sd-scan v6 vs SEDEF: recall 0.88 / precision 0.91 on CHM13, damping within the held-out bars (SDSCAN5 Amendment 8).
-#     RUSTLE_SEDEF_BED=sdscan-sedef (OPT-IN, row 2542c): sd-scan's rows as SEDEF's seeds, then SEDEF's own align + stats
-#     (tools/sedef/run_sedef.sh, needs SEDEF_SRC; ~1 h on 72 threads after the scan, cached beside it): SEDEF's table without its
-#     8-12 h search (Soto families: CHM13 ARI 0.919 v SEDEF 0.923; apes pair P / R 0.977-0.992 v SEDEF's).
+#     RUSTLE_SEDEF_BED=sdscan-sedef (OPT-IN, rows 2542c / 2552): sd-scan's rows as SEDEF's seeds, then SEDEF's own align + stats
+#     as `utilities sd-sedef` (a line-by-line Rust port, row 2552: rows identical to SEDEF's on CHM13 / gorilla / chimpanzee;
+#     15-100 min on 72 threads after the scan, cached beside it; RUSTLE_SEDEF_RUNNER="bash tools/sedef/run_sedef.sh" runs SEDEF's
+#     own binary instead): SEDEF's table without its 8-12 h search (Soto families: CHM13 ARI 0.919 v SEDEF 0.923; apes pair
+#     P / R 0.977-0.992 v SEDEF's).
 # `families` is the DE NOVO mode (loci from the assembled GTF). The GUIDED mode (loci = the annotation's gene and
 # pseudogene bodies, PREREG_heldout_families_2026-09-20 §2) is not a driver stage: figures/_families_recovery.py
 # (guided_families) runs its recipe step by step. Every product carries the PREFIX.
@@ -1033,9 +1035,14 @@ sdscan_bed() {
     local d="${RUSTLE_SEDEF_BED%.sd.bed}.sedef_seeded"
     if [ ! -s "$d/genome.sedef.bed" ] || [ "$d/genome.sedef.bed" -ot "$RUSTLE_SEDEF_BED" ]; then
       rm -rf "$d"
-      echo "[rustle_pipeline] $(date +%H:%M:%S) SEDEF align + stats on sd-scan's rows -> $d (about 1 h on 72 threads for a human genome)" >&2
-      SEDEF_SEEDS="$RUSTLE_SEDEF_BED" ${RUSTLE_SEDEF_RUNNER:-bash "$RP_DRIVER_DIR/sedef/run_sedef.sh"} "$FASTA" "$d" "$JOB_THREADS" >&2 \
-        || { rm -rf "$d"; echo "[rustle_pipeline] RUSTLE_SEDEF_BED=sdscan-sedef: SEDEF failed (it needs SEDEF_SRC and boost headers, see tools/sedef/run_sedef.sh)" >&2; exit 1; }
+      echo "[rustle_pipeline] $(date +%H:%M:%S) SEDEF align + stats on sd-scan's rows -> $d (Rust port, row 2552: ~15-100 min on 72 threads)" >&2
+      if [ -n "${RUSTLE_SEDEF_RUNNER:-}" ]; then   # SEDEF's own binary instead: RUSTLE_SEDEF_RUNNER="bash tools/sedef/run_sedef.sh" (SEDEF_SRC, boost)
+        SEDEF_SEEDS="$RUSTLE_SEDEF_BED" $RUSTLE_SEDEF_RUNNER "$FASTA" "$d" "$JOB_THREADS" >&2 \
+          || { rm -rf "$d"; echo "[rustle_pipeline] RUSTLE_SEDEF_BED=sdscan-sedef: SEDEF failed (it needs SEDEF_SRC and boost headers, see tools/sedef/run_sedef.sh)" >&2; exit 1; }
+      else
+        mkdir -p "$d" && rs_run utilities sd-sedef --genome "$FASTA" --seeds "$RUSTLE_SEDEF_BED" --out "$d/genome.sedef.bed" --threads "$JOB_THREADS" >&2 \
+          || { rm -rf "$d"; echo "[rustle_pipeline] RUSTLE_SEDEF_BED=sdscan-sedef: utilities sd-sedef failed" >&2; exit 1; }
+      fi
       [ -s "$d/genome.sedef.bed" ] || { rm -rf "$d"; echo "[rustle_pipeline] RUSTLE_SEDEF_BED=sdscan-sedef: no $d/genome.sedef.bed" >&2; exit 1; }
     fi
     RUSTLE_SEDEF_BED="$d/genome.sedef.bed"
