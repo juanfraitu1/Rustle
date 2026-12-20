@@ -53,6 +53,10 @@ pub enum Cmd {
         #[arg(long, default_value_t = 1)]
         min: usize,
     },
+    /// = tools/pan_junctions.py union: OUT.gtf = human chains + the ape chains of the lifts TAG=PREFIX...
+    PanUnion { out: String, hsa: String, lifts: Vec<String> },
+    /// = tools/pan_junctions.py table: ./pan.junctions.tsv + summary, from the union's compares TAG=PREFIX...
+    PanTable { union_gtf: String, cmps: Vec<String> },
 }
 
 pub fn run(cmd: Cmd) -> Result<()> {
@@ -66,8 +70,13 @@ pub fn run(cmd: Cmd) -> Result<()> {
             compare(&out, &b_gtf, bam.as_deref(), threads, b.as_deref())
         }
         Cmd::Merge { out, prefixes, min } => merge(&out, &prefixes, min),
+        Cmd::PanUnion { out, hsa, lifts } => pan::union(&out, &hsa, &lifts),
+        Cmd::PanTable { union_gtf, cmps } => pan::table(&union_gtf, &cmps),
     }
 }
+
+#[path = "xlift_pan.rs"]
+mod pan;
 
 type Iv = (i64, i64);
 

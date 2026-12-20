@@ -21,6 +21,7 @@
 //!   annot_utils pseudogene-places RUN.gtf GENOME.fa OUT_PREFIX [--threads N] [--top 5] [--bam READS.bam]   = tools/pseudogene_places.py (src/pseudogene_places.rs), stage `pseudogenes`
 //!   annot_utils xlift lift A.gtf A.fa B.fa OUT [--threads N] [--index B.mmi] [--bin DIR] [--copies] | xlift compare OUT B.gtf [--bam B.bam]
 //!     [--boundary A.gtf,A.fa,B.fa] [--threads N] | xlift merge OUT PREFIX... [--min K]   = tools/xlift.py (src/xlift.rs; `graphs` stays in the script)
+//!   annot_utils xlift pan-union OUT.gtf HSA.gtf TAG=LIFT... | xlift pan-table UNION.gtf TAG=COMPARE...   = tools/pan_junctions.py (src/xlift_pan.rs)
 //!   annot_utils expansions --fasta G.fa --annot A.gff3|gtf --genes A,B --out PREFIX [--threads N] [--secondary-ratio P] [--arrays] [--no-segments] [--min-identity X]
 //!                                                                                  = tools/expansions.py (src/expansions.rs), stage `expansions`
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
