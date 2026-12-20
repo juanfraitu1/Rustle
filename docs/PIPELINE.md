@@ -447,6 +447,74 @@ mouse adrenal 14,324 / 23,576 (0.6076), SIRV 53 / 54 (the wrong chain is the old
 
 <!-- chapter 3: formerly docs/HAPLOTYPES.md -->
 
+### 12. Standing answer: copies without a primary, and what a primary shows (rows 2516-2558, 2026-12-20)
+
+This question returns often, so the argument, its tests and the wording are kept here. Samples: KB3781 (gorilla
+fibroblast, the T2T individual), OR6737 (gorilla testis), A119b (human testis), HG002; numbers in that order where three
+are given. Workspace folders `r2516_*`, `r2521_*`, `r2522_*`, `r2528_*`, `r2534_*`, `r2539_*`, `r2549_*`, `r2558_*` hold
+PREREG.md and RESULT.md for each row.
+
+**The two claims**
+
+- A. Silent copies, pseudogenes and other paralogs can be found from places that only multi-mapped reads cover.
+- B. Among tied multi-mapped reads the primary is a coin toss, so (B1) a copy can be transcribed without holding a
+  primary, and (B2) a gene holding primaries is not thereby shown to be expressed.
+
+**What is conceded**
+
+- Among exact ties the primary is arbitrary: minimap2 orders equal scores by a hash of the read name (section 1).
+- For a gene whose primaries are all tied with another locus, "has primaries" shows that the group of tied copies is
+  expressed, not that this member is.
+
+**What was tested**
+
+| statement | test | result | row |
+|---|---|---|---|
+| the tie-break is a fair coin, read by read | gene pairs sharing >= 10 exactly tied reads: primaries on each side | both sides hold primaries in 0.971 / 0.977 / 0.993 of pairs; smaller side 0.488 / 0.460 / 0.465 of the primaries (CD99 X v Y 358 v 378, ZBED1 109 v 109) | 2558 |
+| so a tied copy with reads and no primary is not expected (against B1) | pairs with every primary on one side; tied secondary records by what they lie on | 1 / 1 / 2 pairs, each a tag tie minimap2 resolves one way for every read (a spliced gene v its intronless copy); 0.992 / 0.824 / 0.952 of tied secondary records lie on bases that primaries cover | 2558, 2528 |
+| places without primaries are not ties | places covered only by secondary alignments, by score difference | 13,096 / 13,216 / 10,024 places; tied (0-3 ms) 4 / 44 / 14, reaching 0 / 1 / 0 annotated genes; 0.92-0.96 are more than 200 ms below the read's best with about half of the read aligned | 2528 |
+| reads do not originate at those places | the individual's own haplotypes (KB3781, HG002) | 4 of 9,221 and 0 of 3,569 judged places have >= 3 originating reads; no feature of the reads separates them (AUC 0.50-0.62) | 2534 |
+| those places are not genes | repeat tracks on the aligned bases; RefSeq proteins, repeat-masked | interspersed repeat 0.848 / 0.800 / 0.848; protein hits at the rate of spans 1 Mb away (0.162 / 0.195 / 0.257 v 0.165 / 0.170 / 0.303) | 2539, 2549, 2549b |
+| a transcribed copy would be found today | simulated transcription of every copy; `-p 0.001 -N 10000` v the sample setting | 99.76 % of reads traced to their origin, 357 of 357 and 49 of 49 unseen copies; the permissive setting adds records, never a copy | 2516, 2521, 2522 |
+| "has primaries" over-calls few genes (B2) | genes with >= 3 primaries: primaries no other locus fits within 3 ms | >= 3 such primaries in 0.995 / 0.993 / 0.984 of genes; tied only 0.003 / 0.003 / 0.011 (CD99 X / Y, HSFY1 / 2, AMY1A, rRNA units), 0.89-0.96 of them with a tie partner that holds primaries | 2558 |
+
+**What secondary alignments are good for**
+
+They mark DNA homologous to a transcribed sequence: places reach 0.74 / 0.77 / 0.67 of annotated pseudogenes without
+primaries (row 2528), and 10 / 39 / 15 places are full-length unannotated copies with an intact reading frame (an
+elongin-A3 tandem array in the gorilla, processed copies of ribosomal protein genes in human; row 2549b). Whether such a
+copy is a gene is decided on the DNA, and whether it is transcribed by primary alignments; the secondary alignments
+show neither.
+
+**Words to use**
+
+- Individually expressed: >= 3 primaries that no other locus fits within 3 ms.
+- Expressed as a group: primaries present, all tied with other members; the member is not named.
+- Place without primaries: homologous DNA; not a tie, not evidence of a gene, not evidence of transcription.
+- Standing sentence: "The primary is a coin toss among ties, and ties are all accepted and reported per group. A coin
+  toss gives every tied copy some primaries, so a locus with none is not a tie but a worse alignment, and by the
+  individual's own haplotypes its reads do not come from there."
+
+**Limits, and what would reopen this**
+
+- Near-identical copies stay undecidable from the reference: within 50 ms the haplotype test judged 17 of 68 (KB3781) and
+  4 of 232 (HG002) places. A truth that separates such copies would reopen the member-level question, not claim A.
+- A tag tie that minimap2 resolves one way (spliced gene v intronless copy) is the one route to tied reads without a
+  primary; it is 1-2 gene pairs per sample at >= 10 reads and inside the 4 / 44 / 14 tied places.
+- Annotation is the truth for "gene"; two species, two tissues each; non-coding genes not tested by the protein row.
+- Not a pipeline rule: the default (every primary seeds, plus secondaries within 3 ms; section 11) is unchanged.
+
+**Rerun** (one node, minutes to an hour each; `-p 0.1` BAM and its score table)
+
+```bash
+X=bench/copies_truth
+python3 $X/secondary_places.py run BAM BAM.as_table.tsv OUT --annot gorilla|human [--other OTHER.bam] [--dump 20]   # row 2528
+python3 $X/origin_places.py OUT BAM REF.fa MAT.mmi PAT.mmi                                                          # row 2534
+python3 $X/places_repeats.py OUT.places.tsv RMSK.bed SD.bed [SATELLITE.bed]                                         # row 2539
+python3 $X/places_proteins.py blocks|repeats|proteins|mask|fasta|judge ...                                          # rows 2549, 2549b
+python3 $X/tied_primaries.py run BAM BAM.as_table.tsv OUT --annot gorilla|human                                     # row 2558
+```
+
 ## Haplotypes per gene, and comparing samples on them
 
 ### Current state (2026-12-10, register rows 2212-2215 and 2330-2332)
