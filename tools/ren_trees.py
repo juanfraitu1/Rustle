@@ -21,6 +21,10 @@ What comes from where:
   compare  two trees on their shared tips: Robinson-Foulds distance (unrooted splits), optionally well-supported only.
   clades   two clade tables: pair precision / recall of "same clade" (the measure of register row 2450).
   mono     a clade table against a tree: is each clade one branch of the tree, and how many foreign tips sit inside.
+  units    a clade table as reporting units (row 2556): the reference genes of each group (one = single, several =
+           paragroup in Ren's sense, none = non-reference), its copies per haplotype of the panel, Ren's copy number
+           score (share of haplotypes with exactly one copy) and, with --counts merged_counts.tsv --gtf copies.gtf of a
+           Rustle run on the reference, the reads of the loci on its genes.
 Tips are matched between files by sample + contig + reciprocal overlap >= 0.5 (coordinates differ between releases).
 
   ren_trees.py build   --fasta F.fa --out PREFIX [--threads N]
@@ -31,6 +35,7 @@ Tips are matched between files by sample + contig + reciprocal overlap >= 0.5 (c
   ren_trees.py compare A.nwk B.nwk [--min-support 90]
   ren_trees.py clades  OURS.tsv THEIRS.tsv
   ren_trees.py mono    TREE CLADES.tsv
+  ren_trees.py units   CLADES.tsv --genes GENES.bed [--counts C.tsv --gtf G.gtf] [--matrix M.tsv]
 Not handled: quoted Newick labels. Register row 2554.
 """
 import argparse, collections, itertools, re, shutil, subprocess, sys
@@ -316,6 +321,72 @@ def mono(root, clades):
     return rows
 
 
+def read_bed(path):
+    """BED chrom start end name -> [(chrom, start, end, name)]"""
+    out = []
+    for ln in open(path):
+        f = ln.rstrip("\n").split("\t")
+        if len(f) >= 4 and f[1].isdigit():
+            out.append((f[0], int(f[1]), int(f[2]), f[3]))
+    return out
+
+
+def gtf_loci(path):
+    """Rustle GTF -> {gene_id: (chrom, start, end)}"""
+    span = {}
+    for ln in open(path):
+        f = ln.split("\t")
+        if len(f) > 8 and f[2] == "transcript":
+            g = re.search(r'gene_id "([^"]*)"', f[8]).group(1)
+            c, a, b = span.get(g, (f[0], int(f[3]), int(f[4])))
+            span[g] = (f[0], min(a, int(f[3])), max(b, int(f[4])))
+    return span
+
+
+def units(clade_rows, genes, ref_prefix="CHM13", counts=None, loci=None):
+    """clade_rows [(clade, tip)], genes [(chrom, start, end, name)] ->
+    (rows [unit, kind, genes, copies, haplotypes with a copy, panel haplotypes, min, max, mean, share with exactly
+    one copy, reads inside the unit, reads of features that span units], {unit: {haplotype: copies}}).
+    A gene belongs to the unit whose reference tip covers >= 0.5 of it; a locus to the genes it shares >= 0.5 of the
+    shorter of the two with."""
+    per, where = collections.defaultdict(collections.Counter), []
+    for cl, tip in clade_rows:
+        c = coords(tip)
+        if not c or not HUMAN.match(tip):
+            continue
+        per[cl][c[0]] += 1
+        if c[0].startswith(ref_prefix):
+            where.append((c[1], c[2], c[3], cl))
+    panel = sorted({h for cnt in per.values() for h in cnt})
+    gene_unit = {}
+    for ch, a, b, name in genes:
+        best = max(((min(b, e) - max(a, s), cl) for c, s, e, cl in where if c == ch), default=(0, None))
+        if best[0] >= 0.5 * (b - a):
+            gene_unit[name] = best[1]
+    of = collections.defaultdict(list)
+    for name, cl in gene_unit.items():
+        of[cl].append(name)
+    inside, across = collections.Counter(), collections.Counter()
+    if counts and loci:
+        gpos = [g for g in genes if g[3] in gene_unit]
+        for ln in list(open(counts))[1:]:
+            f = ln.rstrip("\n").split("\t")
+            hit = set()
+            for l in f[4].split(","):
+                if l in loci:
+                    c, a, b = loci[l]
+                    hit |= {gene_unit[n] for ch, s, e, n in gpos if ch == c and min(b, e) - max(a, s) >= 0.5 * min(b - a, e - s)}
+            for u in hit:
+                (inside if len(hit) == 1 else across)[u] += int(f[2])
+    rows = []
+    for cl in sorted(per, key=lambda c: (-sum(per[c].values()), c)):
+        n = [per[cl].get(h, 0) for h in panel]
+        kind = "non-reference" if not of[cl] else "single" if len(of[cl]) == 1 else "paragroup"
+        rows.append([cl, kind, ",".join(sorted(of[cl])) or ".", sum(n), sum(x > 0 for x in n), len(panel), min(n), max(n),
+                     f"{sum(n) / len(n):.3f}", f"{sum(x == 1 for x in n) / len(n):.3f}", inside[cl], across[cl]])
+    return rows, per
+
+
 def heights(root):
     """node -> distances to the human tips below it"""
     h = {}
@@ -383,6 +454,9 @@ def selftest():
     assert clade_pairs(ours, ours) == (5, 4, 0, 0)
     assert all(extra == 0 for _, _, extra in mono(r, ours))
     assert mono(r, {"CHM13_h1_chr1_100-200": "a", "HG2_h1_y_500-600": "a"})[0][2] == 3
+    rows, per = units([(c, t) for t, c in ours.items()] + [("c9", "HG3_h1_z_1-9")], [("chr1", 100, 200, "A"), ("chr1", 500, 600, "B"), ("chr2", 1, 9, "C")])
+    kinds = {r[0]: (r[1], r[2], r[3], r[9]) for r in rows}
+    assert sorted(kinds.values()) == [("non-reference", ".", 1, "0.250"), ("single", "A", 2, "0.500"), ("single", "B", 3, "0.750")], kinds
     d = dict((lab, med) for lab, _, med, _, _ in date(parse(nw), "MFA", 25.0))
     assert 0 < d["all human copies"] < 25
     print("ren_trees selftest ok")
@@ -406,6 +480,8 @@ def main():
     p = sub.add_parser("compare"); p.add_argument("a"); p.add_argument("b"); p.add_argument("--min-support", type=float)
     p = sub.add_parser("clades"); p.add_argument("ours"); p.add_argument("theirs")
     p = sub.add_parser("mono"); p.add_argument("tree"); p.add_argument("clades")
+    p = sub.add_parser("units"); p.add_argument("clades"); p.add_argument("--genes", required=True, help="BED of the reference genes")
+    p.add_argument("--ref-prefix", default="CHM13"); p.add_argument("--counts"); p.add_argument("--gtf"); p.add_argument("--matrix")
     a = ap.parse_args()
     load = lambda path: parse(open(path).read())
 
@@ -456,6 +532,18 @@ def main():
     elif a.cmd == "clades":
         n, tp, fp, fn = clade_pairs(read_clades(a.ours), read_clades(a.theirs))
         print(f"matched tips {n}\tpairs TP {tp} FP {fp} FN {fn}\tprecision {tp / max(1, tp + fp):.4f}\trecall {tp / max(1, tp + fn):.4f}")
+    elif a.cmd == "units":
+        rows, per = units([(c, t) for t, c in read_clades(a.clades).items()], read_bed(a.genes),
+                          a.ref_prefix, a.counts, gtf_loci(a.gtf) if a.gtf else None)
+        print("#unit\tkind\tgenes\tcopies\thaplotypes_with_copy\thaplotypes\tmin\tmax\tmean\tshare_one_copy\treads\treads_across_units")
+        for r in rows:
+            print(*r, sep="\t")
+        if a.matrix:
+            panel = sorted({h for cnt in per.values() for h in cnt})
+            with open(a.matrix, "w") as w:
+                w.write("unit\t" + "\t".join(panel) + "\n")
+                for r in rows:
+                    w.write(r[0] + "\t" + "\t".join(str(per[r[0]].get(h, 0)) for h in panel) + "\n")
     elif a.cmd == "mono":
         print("#clade\ttips_in_tree\tforeign_tips_inside")
         for row in mono(load(a.tree), read_clades(a.clades)):

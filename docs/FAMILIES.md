@@ -1643,6 +1643,16 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   `RUSTLE_TREES_MSA` for a finished tree. It builds, roots, removes long tips and cuts; `RUSTLE_TREES_CALIB=MFA=25` adds
   the times, `RUSTLE_TREES_TRUTH=CLADES.tsv` scores the groups against another table. Products `PREFIX.trees.*`. Run
   on RBM8A / RBM8B from the sequences (43 copies, under 5 minutes): groups equal Ren's table. Never part of `all`.
+  Reporting units (row 2556, pre-registered): with `RUSTLE_TREES_GENES=GENES.bed` each group becomes a unit in
+  `PREFIX.trees.units.tsv`: its reference genes (one = single, several = paragroup, none = a group the reference
+  lacks), its copies per haplotype of the panel, the share of haplotypes with exactly one copy (Ren's copy number
+  score) and, with `RUSTLE_TREES_COUNTS` + `RUSTLE_TREES_GTF` of a run on the reference, the reads on its genes.
+  Against Ren's curated tables on the 17 families: copies per haplotype agree in 0.910 of cells (bar 0.90, holds);
+  which reference genes share a unit agrees with precision 0.750, recall 0.917 (bar 0.90, FAILS): at 18 haplotypes
+  the cut merges genes the curation keeps apart (NPIPA3 with NPIPB3-6, six TBC1D3 genes). So the copy numbers per
+  unit can be used; the unit borders are not the curated paragroups. A119b testis: 63 of 67 single units and all 19
+  paragroups expressed; Rustle's merged features (loci sharing reads) lie inside one unit in 0.55 (A119b) and 0.78
+  (HG002) of cases, so reads are shared more widely than the tree separates.
 
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 

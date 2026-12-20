@@ -90,6 +90,11 @@
 #             with a very long branch, cut into groups (var: <= 1.5 x 15.3 SNVs per 10 kbp within a group; ref: one group
 #             per CHM13 copy, when CHM13 copies are present). RUSTLE_TREES_CALIB=MFA=25 adds the time of each group and
 #             split (strict clock), RUSTLE_TREES_TRUTH=CLADES.tsv scores the groups against another clade table.
+#             RUSTLE_TREES_GENES=GENES.bed (reference genes: chrom start end name) turns the groups into reporting units
+#             (register 2556): PREFIX.trees.units.tsv = per group its reference genes (single / paragroup / non-reference),
+#             copies per panel haplotype (also PREFIX.trees.units.matrix.tsv) and the share of haplotypes with exactly one
+#             copy; RUSTLE_TREES_COUNTS=RUN.copies.merged_counts.tsv + RUSTLE_TREES_GTF=RUN.copies.gtf (a run on the
+#             reference) add the reads of the loci on those genes.
 #             Products PREFIX.trees.{rooted.nwk,pruned.nwk,removed.tsv,var.tsv,ref.tsv,dates.tsv,score.txt}.
 #             Opt-in: named only, never in `all`.
 # (project record: families/catalog = families, candidates = missing, assign = copies, flag = missing; in order families families -> missing candidates ->
@@ -952,6 +957,10 @@ stage_trees() {
   $rt cut "$t.pruned.nwk" --mode var --msa "$msa" --min-n "${RUSTLE_TREES_MIN_N:-100}" > "$t.var.tsv"
   if grep -q 'CHM13_' "$t.pruned.nwk"; then $rt cut "$t.pruned.nwk" --mode ref > "$t.ref.tsv"; fi
   if [ -n "${RUSTLE_TREES_CALIB:-}" ]; then $rt date "$tree" --calib "$RUSTLE_TREES_CALIB" --clades "$t.var.tsv" > "$t.dates.tsv"; fi
+  if [ -n "${RUSTLE_TREES_GENES:-}" ]; then
+    $rt units "$t.var.tsv" --genes "$RUSTLE_TREES_GENES" --matrix "$t.units.matrix.tsv" \
+      ${RUSTLE_TREES_COUNTS:+--counts "$RUSTLE_TREES_COUNTS"} ${RUSTLE_TREES_GTF:+--gtf "$RUSTLE_TREES_GTF"} > "$t.units.tsv"
+  fi
   if [ -n "${RUSTLE_TREES_TRUTH:-}" ]; then
     { for m in var ref; do [ -s "$t.$m.tsv" ] && echo "$m	$($rt clades "$t.$m.tsv" "$RUSTLE_TREES_TRUTH")"; done
       echo "# clades of $RUSTLE_TREES_TRUTH in this tree"; $rt mono "$t.pruned.nwk" "$RUSTLE_TREES_TRUTH"; } > "$t.score.txt"
