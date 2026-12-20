@@ -1218,7 +1218,7 @@ fn xlift_needs_an_assembly_and_a_target_genome() {
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, tg) = (dir.join("run"), dir.join("py.sh"), dir.join("t.fa"));
     // stand-in for xlift.py: appends the subcommand and its first file argument to a record
-    std::fs::write(&py, format!("#!/bin/bash\necho \"$2 $3\" >> {}/calls\necho done\n", dir.display())).unwrap();
+    std::fs::write(&py, format!("#!/bin/bash\necho \"$2 $3\" >> {0}/calls\necho \"$*\" >> {0}/args\necho done\n", dir.display())).unwrap();
     let script = |extra: &str| {
         format!(
             "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools; THREADS=1; BIN=bin; {extra}\nsay() {{ :; }}\n{}\nstage_xlift\n",
@@ -1242,6 +1242,16 @@ fn xlift_needs_an_assembly_and_a_target_genome() {
     let calls = std::fs::read_to_string(dir.join("calls")).unwrap();
     let (g, x) = (format!("{}.gtf", out.display()), format!("{}.xlift", out.display()));
     assert_eq!(calls, format!("lift {g}\nlift {g}\ncompare {x}\n"));
+    // the read check and the boundary check (registers 2530 / 2536b) are opt-in and belong to the comparison
+    let before = std::fs::read_to_string(dir.join("args")).unwrap();
+    assert!(!before.contains("--bam") && !before.contains("--boundary"), "{before}");
+    let o = run(&format!("{target}; XLIFT_BOUNDARY=1"));
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("needs --target-gtf"), "{:?}", o);
+    let o = run(&format!("{target}; TARGET_GTF={0}; TARGET_BAM=nope", tg.display()));
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("no such --target-bam"), "{:?}", o);
+    assert_eq!(run(&format!("{target}; TARGET_GTF={0}; TARGET_BAM={0}; XLIFT_BOUNDARY=1", tg.display())).status.code(), Some(0));
+    let args = std::fs::read_to_string(dir.join("args")).unwrap();
+    assert!(args.lines().last().unwrap().contains(&format!("--bam {0} --boundary {g},g.fa,{0} --threads 1", tg.display())), "{args}");
 }
 
 /// Opt-in `bridge` (register 2297): refuses without the gene-family tables of `proteins`.

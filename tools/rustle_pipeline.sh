@@ -364,11 +364,15 @@
 #     copy another copy has the sites for, and uses), g2s.tsv + g2s.genome.gtf (the nearest spliced copy's junctions written in each
 #     copy's own coordinates, no aligner), summary.tsv. Needs minimap2, seqwish, vg, samtools on PATH (pixi environment `graph`).
 #     Copies without transcripts are added with `tools/graph_compare.py stage ... --extra LOCI.tsv`. Reads the families output only.
-#   tools/rustle_pipeline.sh xlift --fasta G --out PREFIX --target OTHER_GENOME.fa [--target-gtf OTHER.gtf] [--threads N]   OPT-IN (register 2526):
+#   tools/rustle_pipeline.sh xlift --fasta G --out PREFIX --target OTHER_GENOME.fa [--target-gtf OTHER.gtf [--target-bam OTHER.bam] [--boundary]] [--threads N]   OPT-IN (register 2526):
 #     the assembly (PREFIX.final.gtf, else PREFIX.gtf) moved to another species' genome, no annotation read: PREFIX.xlift.lifted.gtf,
 #     PREFIX.xlift.lift.tsv (per transcript: lifted, intron chain kept, splice sites at the lifted place), PREFIX.xlift.lift.introns.tsv.
 #     With --target-gtf (the other species' own assembly) also PREFIX.xlift.xcmp.{junctions,transcripts,summary}.tsv: each lifted
 #     junction shared / lacks / not_judged / no_site (`lacks` only when the site is there and >= 8 reads were expected, register 2317).
+#     --target-bam (the other species' reads, register 2530): a `lacks` junction its reads carry becomes dropped / weak / shifted.
+#     --boundary (register 2536b): a `lacks` junction whose exon boundary a spliced alignment of the source transcript puts elsewhere
+#     becomes `moved` (about 1 in 20; a lift artifact, not a splicing difference). Use both before reading `lacks` as a difference
+#     (test_data/xlift_example, docs/WALKTHROUGH.md section 7).
 #     Variation graphs per gene (graph to graph, graph to genome): `tools/xlift.py graphs` (pixi environment `graph`). Needs minimap2,
 #     samtools, python3 + pysam. The lift places each gene once: inside multi-copy families read `lacks` as this copy, not this species.
 #   tools/rustle_pipeline.sh sdcontext --fasta G --out PREFIX   DEFAULT in `all` after copies when the genome has a SEDEF BED (row 2480, user 2026-12-18; RUSTLE_SD_CONTEXT=0 off, =1 required): SD context of
@@ -756,6 +760,7 @@ while [ $# -gt 0 ]; do
     --guide) GUIDE=$2; shift 2;;
     --names) NAMES=$2; shift 2;;
     --target) TARGET=$2; shift 2;; --target-gtf) TARGET_GTF=$2; shift 2;;   # stage xlift (register 2526)
+    --target-bam) TARGET_BAM=$2; shift 2;; --boundary) XLIFT_BOUNDARY=1; shift;;   # stage xlift: read check, boundary check (registers 2530 / 2536b)
     --partners) # BAMs of OTHER libraries of the same species, comma-separated (= RUSTLE_ONEREAD_PARTNERS, colon-separated; row 1808)
       for _p in ${2//,/ }; do [ -s "$_p" ] || { echo "[rustle_pipeline] --partners: no such BAM '$_p'" >&2; exit 2; }; done
       export RUSTLE_ONEREAD_PARTNERS=${2//,/:}; shift 2;;
@@ -2521,11 +2526,13 @@ stage_xlift() {
   [ -s "$gtf" ] || { echo "[rustle_pipeline] xlift needs the assembly $OUT.final.gtf or $OUT.gtf (run assemble first)" >&2; exit 2; }
   [ -s "${TARGET:-}" ] || { echo "[rustle_pipeline] xlift needs --target GENOME.fa (the other species' genome)" >&2; exit 2; }
   [ -z "${TARGET_GTF:-}" ] || [ -s "$TARGET_GTF" ] || { echo "[rustle_pipeline] xlift: no such --target-gtf $TARGET_GTF" >&2; exit 2; }
+  [ -z "${TARGET_BAM:-}" ] || [ -s "$TARGET_BAM" ] || { echo "[rustle_pipeline] xlift: no such --target-bam $TARGET_BAM" >&2; exit 2; }
+  [ -z "${TARGET_BAM:-}${XLIFT_BOUNDARY:-}" ] || [ -n "${TARGET_GTF:-}" ] || { echo "[rustle_pipeline] xlift: --target-bam / --boundary check the comparison, which needs --target-gtf" >&2; exit 2; }
   $py "$s" lift "$gtf" "$FASTA" "$TARGET" "$OUT.xlift" --threads "$THREADS" --bin "$BIN" > "$OUT.xlift.log" 2>&1 \
     || { echo "[rustle_pipeline] xlift failed (see $OUT.xlift.log); the run's products are unaffected" >&2; exit 1; }
   say "$(tail -1 "$OUT.xlift.log")"
   [ -n "${TARGET_GTF:-}" ] || return 0
-  $py "$s" compare "$OUT.xlift" "$TARGET_GTF" >> "$OUT.xlift.log" 2>&1 \
+  $py "$s" compare "$OUT.xlift" "$TARGET_GTF" ${TARGET_BAM:+--bam "$TARGET_BAM"} ${XLIFT_BOUNDARY:+--boundary "$gtf,$FASTA,$TARGET"} --threads "$THREADS" >> "$OUT.xlift.log" 2>&1 \
     || { echo "[rustle_pipeline] xlift compare failed (see $OUT.xlift.log); the lifted transcripts stand" >&2; exit 1; }
   say "$(tail -1 "$OUT.xlift.log")"
 }

@@ -297,7 +297,34 @@ tests isoform use and junction use between them (stage `haplotypes`, part of `al
 
 Stage `hapcompare` compares two samples on these. Both, with their evidence and limits: `docs/PIPELINE.md`, chapter 3.
 
-## 7. When something fails
+## 7. Splicing differences between two species (opt-in)
+
+Stage `xlift` moves an assembly onto another species' genome, with no annotation, and compares it junction by junction
+with that species' own assembly. `test_data/xlift_example/run.sh run/xlift_example` runs it on two small synthetic
+genomes in seconds and must print the one planted difference.
+
+```bash
+tools/rustle_pipeline.sh xlift --fasta A.fa --out A_PREFIX --target B.fa \
+    --target-gtf B_PREFIX.final.gtf --target-bam B.bam --boundary
+```
+
+`A_PREFIX.xlift.xcmp.junctions.tsv` has one row per junction of A, with a `status`:
+
+| status | meaning |
+|---|---|
+| `shared` | B's assembly uses the junction |
+| `lacks` | B has the splice site and enough reads on the gene to expect at least 8, and no B read carries the junction |
+| `dropped`, `weak`, `shifted` | B's assembly lacks it but B's reads carry it (`--target-bam`): a filter loss, not a difference |
+| `moved` | the lift put the exon boundary a few bases off (`--boundary`): an artifact, about 1 `lacks` call in 20 |
+| `not_judged`, `no_site` | too few reads in B to say, or no GT / GC .. AG at the place |
+
+Read `lacks` as a splicing difference only with both switches on, and only for junctions the source clearly uses (at
+least 10 reads and 20 % of the gene's reads). On four ape pairs that leaves 96 to 228 junctions per pair; 62 to 75 % of
+those that can be checked repeat in a second tissue, and a weaker splice site explains 29 to 40 % (registers 2536,
+2544, 2547, 2548). What does not work: using the lifted assembly as a `--guide`, a read-share test on one library per
+species, and gene families (the lift places a gene once).
+
+## 8. When something fails
 
 | message or symptom | cause |
 |---|---|
@@ -308,7 +335,7 @@ Stage `hapcompare` compares two samples on these. Both, with their evidence and 
 | `sample X is not a column of the count table` | the names in `design.tsv` must be those given to `--samples` |
 | `haplotypes: hap_phase.py needs pysam, scipy and numpy` | only with HAP_DUMP, RUSTLE_HAP_COLLECT_PYTHON=1, HAP_INDELS=1 or a failed `bam_tables hap-report`: run inside the pixi environment, or point `RUSTLE_PYTHON` at a python that has them |
 
-## 8. Where to read more
+## 9. Where to read more
 
 | question | document |
 |---|---|
