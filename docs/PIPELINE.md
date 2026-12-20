@@ -2743,6 +2743,14 @@ heart, simulated species, apes): 0-3 per sample, 1 annotated of 99 on WTC11, no 
 Since 2026-11-16 the transcript lines of `PREFIX.final.gtf` also carry `orf_len` and `ptc` (`ptc "1"` = the longest ORF
 stops more than 50 nt before the last junction; a tag, nothing is dropped; `RUSTLE_PTC=0` off; register 1766).
 
+The `ptc` tag assumes a whole transcript. For partial ones (2026-12-19, helper, not a pipeline step):
+`utilities gtf-nmd IN.gtf GENOME.fa > OUT.tsv` (Rust; `tools/gtf_nmd.py` is the reference, same bytes) gives a three-state call (`nmd` / `no` / `unknown`, plus `no_orf`). It
+uses the CDS lines of IN.gtf where there are any (stage `proteins`, ORFanage), else a frame that may run off either end.
+Check on the human testis assembly, CDS-based call as truth, open-frame mode: with the 3' exon cut off, the `ptc` rule
+calls 81,072 of 102,969 non-NMD transcripts NMD, the helper 4,310 (85,418 `unknown`); with the 5' exon cut off it makes
+1,139 wrong `no` calls on NMD transcripts against 3,018. On whole transcripts the `ptc` rule is the more precise of the
+two (0.919 against 0.876 of NMD calls right): prefer CDS lines.
+
 The header of `tools/rustle_pipeline.sh` has each stage's inputs and switches; `docs/LEDGER_FAMILIES.md` (update 2026-11-15)
 has the verdicts. Several of these stages run Python scripts under `bench/` and `tools/` and need `python3` with pysam.
 

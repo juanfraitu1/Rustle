@@ -3,7 +3,7 @@ import os, subprocess, sys
 import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOOLS = ["gtf_ptc", "oneread", "gtf_exclude_bed",
+TOOLS = ["gtf_ptc", "gtf_nmd", "oneread", "gtf_exclude_bed",
          "multicopy_rescue", "read_provenance", "empty_place_bam", "tie_table", "cluster_verdict", "read_class",
          # audit 2026-12-03: these had a selftest that nothing ran
          "member_discovery", "one_read_loci", "end_choice", "placed_sequences", "partial_counts", "unspliced_relatives", "copy_verdicts",

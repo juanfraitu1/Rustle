@@ -282,6 +282,12 @@ enum Cmd {
         fasta: String,
         out: String,
     },
+    /// NMD call per multi-exon transcript that allows for partial transcripts (nmd / no / unknown / no_orf), as a
+    /// table on stdout. The port of tools/gtf_nmd.py, byte for byte; a helper, no driver step runs it.
+    GtfNmd {
+        gtf: String,
+        fasta: String,
+    },
     /// `cov` and `TPM` recomputed on every transcript line from its `reads` over the whole file, replacing any present
     /// (row 2499: rescued, one-read and guide models had none and the rest did not sum to 1e6). The driver runs it last on
     /// PREFIX.final.gtf and PREFIX.guided.gtf.
@@ -524,6 +530,7 @@ fn main() -> Result<()> {
         Cmd::HomRows { gtf, fam, bam, fasta, out, threads } => hom_rows::run(&gtf, &fam, &bam, &fasta, &out, threads),
         Cmd::GffToGtf { gff, chrom, out } => gff_to_gtf::run(&gff, &chrom, &out),
         Cmd::GtfPtc { gtf, fasta, out } => gtf_ptc::run(&gtf, &fasta, &out),
+        Cmd::GtfNmd { gtf, fasta } => gtf_nmd::run(&gtf, &fasta),
         Cmd::GtfTpm { gtf, out } => rustle::gtf_tpm::run(&gtf, &out),
         Cmd::OrientReads => orient_reads::run(),
         Cmd::OneReadClean { base, f1, bam, fasta, out, threads, min_introns, table } => one_read::clean(&base, &f1, &bam, &fasta, &out, threads, &min_introns, table.as_deref()),
@@ -864,6 +871,196 @@ fn pool(threads: usize) -> anyhow::Result<rayon::ThreadPool> {
     Ok(rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?)
 }
 
+/// tools/gtf_nmd.py in Rust (user ask 2026-12-19). Same bytes out; the Python file stays the reference.
+mod gtf_nmd {
+    use anyhow::{bail, Context, Result};
+    use std::collections::{BTreeMap, HashMap};
+    use std::io::Write;
+
+    const MIN_ORF: i64 = 300;
+    fn is_stop(c: Option<&[u8]>) -> bool {
+        matches!(c, Some(b"TAA") | Some(b"TAG") | Some(b"TGA"))
+    }
+
+    /// -> (start, end, open5, open3) of the longest frame of s; end is after the stop, or the last whole codon (open3)
+    pub fn orf(s: &[u8]) -> (i64, i64, u8, u8) {
+        let mut best = (0i64, 0i64, 0u8, 0u8);
+        let mut keep = |a: Option<i64>, b: i64, o5: u8, o3: u8| {
+            if let Some(a) = a {
+                if b - a > best.1 - best.0 {
+                    best = (a, b, o5, o3);
+                }
+            }
+        };
+        let mut start = [Some(0i64), Some(1), Some(2)]; // per frame: where the running frame began (None = waits for ATG)
+        let mut o5 = [1u8; 3];
+        for i in 0..s.len().saturating_sub(2) {
+            let (c, fr) = (&s[i..i + 3], i % 3);
+            if c == b"ATG" {
+                start[fr].get_or_insert(i as i64);
+            } else if is_stop(Some(c)) {
+                keep(start[fr].take(), i as i64 + 3, o5[fr], 0);
+                o5[fr] = 0;
+            }
+        }
+        let n = s.len() as i64;
+        for fr in 0..3 {
+            keep(start[fr], n - (n - fr as i64).rem_euclid(3), o5[fr], 1);
+        }
+        best
+    }
+
+    /// s = the exons' sequence, upper case, genome strand; exons, cds 0-based half-open, sorted.
+    /// -> (frame, orf_len, open5, open3, stop_to_last_junction (None = no stop), call)
+    pub fn call(mut s: Vec<u8>, exons: &[(i64, i64)], cds: &[(i64, i64)], strand: &str, min_orf: i64) -> Result<(&'static str, i64, u8, u8, Option<i64>, &'static str)> {
+        let mut exons = exons.to_vec();
+        if strand == "-" {
+            s.reverse();
+            for c in s.iter_mut() {
+                *c = match *c {
+                    b'A' => b'T',
+                    b'C' => b'G',
+                    b'G' => b'C',
+                    b'T' => b'A',
+                    o => o,
+                };
+            }
+            exons.reverse();
+        }
+        let last = exons[exons.len() - 1];
+        let junction = s.len() as i64 - (last.1 - last.0);
+        let at = |a: i64, b: i64| if a >= 0 && b <= s.len() as i64 { Some(&s[a as usize..b as usize]) } else { None };
+        let (frame, a, b, o5, o3) = if cds.is_empty() {
+            let (a, b, o5, o3) = orf(&s);
+            ("open", a, b, o5, o3)
+        } else {
+            let off = |p: i64| -> Result<i64> {
+                let mut n = 0;
+                for &(x, y) in &exons {
+                    if x <= p && p <= y {
+                        return Ok(n + if strand == "+" { p - x } else { y - p });
+                    }
+                    n += y - x;
+                }
+                bail!("a CDS line ends at {p}, outside the transcript's exons")
+            };
+            let (p, q) = (off(cds[0].0)?, off(cds[cds.len() - 1].1)?);
+            let (a, mut b) = (p.min(q), p.max(q));
+            if !is_stop(at(b - 3, b)) && is_stop(at(b, b + 3)) {
+                b += 3; // GTF keeps the stop outside the CDS, GFF3 inside
+            }
+            ("cds", a, b, (at(a, a + 3) != Some(b"ATG")) as u8, !is_stop(at(b - 3, b)) as u8)
+        };
+        let d = junction - b;
+        let c = if frame == "open" && b - a < min_orf {
+            "no_orf"
+        } else if o3 == 1 {
+            "unknown"
+        } else if d > 50 {
+            "nmd"
+        } else {
+            "no"
+        };
+        Ok((frame, b - a, o5, o3, if o3 == 1 { None } else { Some(d) }, c))
+    }
+
+    pub fn run(gtf: &str, fasta: &str) -> Result<()> {
+        let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+        let text = std::fs::read(gtf).with_context(|| format!("read {gtf}"))?;
+        let num = |x: &[u8]| -> Result<i64> { Ok(std::str::from_utf8(x)?.trim().parse::<i64>()?) };
+        // per transcript, in the order of its first exon line: chrom and strand of its last line, exons, CDS
+        let mut order: Vec<&[u8]> = Vec::new();
+        let mut rec: HashMap<&[u8], (&[u8], &[u8], Vec<(i64, i64)>, Vec<(i64, i64)>)> = HashMap::new();
+        for l in text.split(|&c| c == b'\n') {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            // the script's `f[6] in '+-'` is a substring test: it also holds for an empty strand and for "+-"
+            if f.len() < 9 || !(f[2] == b"exon" || f[2] == b"CDS") || !matches!(f[6], b"" | b"+" | b"-" | b"+-") {
+                continue;
+            }
+            let t = super::gtf_ptc::tid(f[8]).with_context(|| format!("no transcript_id: {}", String::from_utf8_lossy(l)))?;
+            let r = rec.entry(t).or_default();
+            (r.0, r.1) = (f[0], f[6]);
+            let span = (num(f[3])? - 1, num(f[4])?);
+            if f[2] == b"exon" {
+                if r.2.is_empty() {
+                    order.push(t);
+                }
+                r.2.push(span);
+            } else {
+                r.3.push(span);
+            }
+        }
+        let stdout = std::io::stdout();
+        let mut w = std::io::BufWriter::new(stdout.lock());
+        writeln!(w, "transcript\tframe\torf_len\topen5\topen3\tstop_to_last_junction\tcall")?;
+        let mut n: BTreeMap<&str, usize> = BTreeMap::new();
+        for t in order {
+            let (chrom, strand, ex, cds) = rec.get_mut(t).unwrap();
+            if ex.len() < 2 {
+                continue;
+            }
+            ex.sort_unstable();
+            cds.sort_unstable();
+            let chrom = std::str::from_utf8(chrom)?;
+            let mut s = Vec::new();
+            for &(a, b) in ex.iter() {
+                match fa.fetch(chrom, a, b) {
+                    Some(x) => s.extend_from_slice(&x),
+                    None => bail!("contig {chrom} is not in {fasta}"),
+                }
+            }
+            s.make_ascii_uppercase();
+            let (frame, len, o5, o3, d, c) = call(s, ex, cds, std::str::from_utf8(strand)?, MIN_ORF)?;
+            *n.entry(c).or_default() += 1;
+            let d = d.map_or(".".to_string(), |d| d.to_string());
+            w.write_all(t)?;
+            writeln!(w, "\t{frame}\t{len}\t{o5}\t{o3}\t{d}\t{c}")?;
+        }
+        w.flush()?;
+        let parts: Vec<String> = n.iter().map(|(k, v)| format!("{k} {v}")).collect();
+        eprintln!("{} multi-exon transcripts: {}", n.values().sum::<usize>(), parts.join(", "));
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// the selftest of tools/gtf_nmd.py
+        #[test]
+        fn call_follows_the_script() {
+            let b = b"CTAACTGAC".repeat(4);
+            let g = [&b"TAAC".repeat(3)[..], b"ATG", &b, b"TAA", &b"TAAC".repeat(15), b"NNNNN", &b"TAAC".repeat(3)].concat();
+            let seq = |g: &[u8], e: &[(i64, i64)]| e.iter().flat_map(|&(x, y)| g[x as usize..y as usize].to_vec()).collect::<Vec<u8>>();
+            let e = [(0, 114), (119, 131)];
+            let want = ("cds", 42, 0, 0, Some(60), "nmd");
+            assert_eq!(call(seq(&g, &e), &e, &[(12, 51)], "+", 30).unwrap(), want); // stop outside the CDS
+            assert_eq!(call(seq(&g, &e), &e, &[(12, 54)], "+", 30).unwrap(), want); // and inside
+            assert_eq!(call(seq(&g, &e), &e, &[], "+", 30).unwrap(), ("open", 42, 0, 0, Some(60), "nmd"));
+            // the minus strand of the reverse complement: the same sequence once `call` turns it back
+            let comp = |c: u8| match c { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', o => o };
+            let r: Vec<u8> = g.iter().rev().map(|&c| comp(c)).collect();
+            let er = [(0, 12), (17, 131)];
+            assert_eq!(call(seq(&r, &er), &er, &[(80, 119)], "-", 30).unwrap(), want);
+            // cut at its 5' end, the ATG gone
+            let e5 = [(18, 114), (119, 131)];
+            assert_eq!(call(seq(&g, &e5), &e5, &[(18, 51)], "+", 30).unwrap(), ("cds", 36, 1, 0, Some(60), "nmd"));
+            assert_eq!(call(seq(&g, &e5), &e5, &[], "+", 30).unwrap(), ("open", 36, 1, 0, Some(60), "nmd"));
+            // cut at its 3' end before the stop
+            let g3 = [&b"TAAC".repeat(3)[..], b"ATG", &b[..18], b"NNNNN", &b[18..]].concat();
+            let e3 = [(0, 33), (38, 56)];
+            assert_eq!(call(seq(&g3, &e3), &e3, &[], "+", 30).unwrap(), ("open", 39, 0, 1, None, "unknown"));
+            // stop in the last exon; the same frame under the minimum length
+            let g4 = [&g3[..], b"TAA", &b"TAAC".repeat(3)].concat();
+            let e4 = [(0, 33), (38, 71)];
+            assert_eq!(call(seq(&g4, &e4), &e4, &[], "+", 30).unwrap(), ("open", 42, 0, 0, Some(-21), "no"));
+            assert_eq!(call(seq(&g4, &e4), &e4, &[], "+", 300).unwrap().5, "no_orf");
+            assert_eq!(call(seq(&g4, &e4), &e4, &[(12, 56)], "+", 300).unwrap().5, "no");
+            assert_eq!(orf(b""), (0, 0, 0, 0));
+        }
+    }
+}
+
 /// tools/gtf_ptc.py in Rust (user goal 2026-12-11). Same bytes out; the Python file stays the reference (tools/oneread.py imports it).
 
 mod gtf_ptc {
@@ -926,7 +1123,7 @@ mod gtf_ptc {
     }
 
     /// the first `transcript_id "X"` with a non-empty X (the script's regular expression)
-    fn tid(attr: &[u8]) -> Option<&[u8]> {
+    pub fn tid(attr: &[u8]) -> Option<&[u8]> {
         let key = b"transcript_id \"";
         let mut at = 0;
         while let Some(p) = attr[at..].windows(key.len()).position(|w| w == key) {
