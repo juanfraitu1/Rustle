@@ -9,6 +9,8 @@ Register row 2506.
 
   expansions.py --fasta G.fa --annot A.gff3|gtf --genes MAPKBP1,TBC1D3 --out PREFIX [--threads N]
   -> PREFIX.expansions.tsv (one row per copy), PREFIX.expansions.summary.tsv (one row per gene)
+The run is done by the Rust binary `annot_utils expansions` (src/expansions.rs, same bytes; row 2551) when the binary is found
+($RUSTLE_ANNOT_UTILS_BIN, else on PATH); RUSTLE_EXPANSIONS_PYTHON=1 or a failed run = this script, the readable reference.
 """
 import argparse, os, re, subprocess, sys, tempfile
 import numpy as np
@@ -262,6 +264,10 @@ def main():
     a = ap.parse_args()
     if a.selftest:
         return selftest()
+    import shutil
+    exe = None if os.environ.get('RUSTLE_EXPANSIONS_PYTHON') == '1' else os.environ.get('RUSTLE_ANNOT_UTILS_BIN') or shutil.which('annot_utils')
+    if exe and subprocess.run([exe, 'expansions', *sys.argv[1:]]).returncode == 0:
+        return
     if not (a.fasta and a.annot and a.genes and a.out):
         ap.error('--fasta, --annot, --genes and --out are required')
     if not os.path.exists(a.fasta + '.fai'):

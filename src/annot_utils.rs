@@ -18,6 +18,8 @@
 //!   annot_utils relative-links PREFIX.gtf PREFIX.fam.copies.tsv OUT_PREFIX      end of stage `families` (src/relative_links.rs; no script)
 //!   annot_utils sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | sd-context PREFIX --from-table --report T
 //!                                                                                  = tools/sd_context.py (src/sd_context.rs), stage `sdcontext`
+//!   annot_utils expansions --fasta G.fa --annot A.gff3|gtf --genes A,B --out PREFIX [--threads N] [--secondary-ratio P] [--arrays] [--no-segments] [--min-identity X]
+//!                                                                                  = tools/expansions.py (src/expansions.rs), stage `expansions`
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -61,6 +63,8 @@ enum Cmd {
     },
     /// tools/sdcore.py: pairs of copies of one family that one SEDEF pair holds and lays exon on exon.
     SdCore { copies: String, sedef: String, out: String },
+    /// = tools/expansions.py: full and partial genomic copies of named genes (PREFIX.expansions.{tsv,summary.tsv,paf})
+    Expansions(expansions::Args),
     /// = tools/sd_context.py: the SD context label of each family (PREFIX.fam.sd_context.tsv; with --report, its column)
     SdContext {
         prefix: String,
@@ -171,6 +175,7 @@ mod exon_map;
 mod relative_links;
 mod family_report;
 mod sd_context;
+mod expansions;
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
@@ -190,6 +195,7 @@ fn main() -> Result<()> {
         Cmd::MergedJoin { out, specs } => merged_join(&out, &specs),
         Cmd::LocusReps { gtf_in, gtf_out, disjoint } => locus_reps(&gtf_in, &gtf_out, disjoint),
         Cmd::SdCore { copies, sedef, out } => sd_core(&copies, &sedef, &out),
+        Cmd::Expansions(a) => expansions::run(a),
         Cmd::SdContext { prefix, fasta, sedef, repeats, report, threads, from_table } => match (from_table, report, fasta, sedef) {
             (true, Some(r), _, _) => sd_context::from_table(&prefix, &r),
             (false, r, Some(fa), Some(sd)) => sd_context::run(&prefix, &fa, &sd, repeats.as_deref(), r.as_deref(), threads),
