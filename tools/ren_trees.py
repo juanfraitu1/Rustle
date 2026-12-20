@@ -405,17 +405,61 @@ def pick_copies(paf_lines, min_id=0.90, min_cover=0.90):
         eq = sum(int(n) for n, op in re.findall(r"(\d+)([=X])", cg) if op == "=")
         x = sum(int(n) for n, op in re.findall(r"(\d+)([=X])", cg) if op == "X")
         if eq and eq / (eq + x) >= min_id and (int(f[3]) - int(f[2])) >= min_cover * int(f[1]):
-            hits.append((eq, f[5], int(f[7]), int(f[8]), f[4], f[0], eq / (eq + x)))
+            hits.append((eq, f[5], int(f[7]), int(f[8]), f[4], f[0], eq / (eq + x), int(f[2]), int(f[3]), cg))
     out = []
-    for eq, c, a, b, strand, q, ident in sorted(hits, reverse=True):
+    for eq, *h in sorted(hits, reverse=True):
+        c, a, b = h[:3]
         if all(c != c2 or min(b, b2) - max(a, a2) < 0.5 * min(b - a, b2 - a2) for c2, a2, b2, *_ in out):
-            out.append((c, a, b, strand, q, ident))
+            out.append(tuple(h))                               # ..., query start, query end, cigar (for carry)
     return sorted(out)
 
 
-def copies(manifest, ref, regions, out, threads="12", min_id=0.90, min_cover=0.90):
+def read_introns(annot, regions):
+    """region -> [(a, b)] offsets in the region not covered by an exon of any transcript (GTF / GFF3, may be .gz)"""
+    import gzip
+    reg = [(r, r.rsplit(":", 1)[0], *map(int, r.rsplit(":", 1)[1].split("-"))) for r in regions]
+    ex = collections.defaultdict(list)
+    for ln in (gzip.open if annot.endswith(".gz") else open)(annot, "rt"):
+        f = ln.split("\t", 5)
+        if len(f) > 4 and f[2] == "exon":
+            for r, c, a, b in reg:
+                if f[0] == c and int(f[3]) <= b and int(f[4]) >= a:
+                    ex[r].append((max(int(f[3]), a) - a, min(int(f[4]), b) - a + 1))
+    out = {}
+    for r, c, a, b in reg:
+        out[r], at = [], 0
+        for x, y in sorted(ex[r]) + [(b - a + 1, b - a + 1)]:
+            if x > at:
+                out[r].append((at, x))
+            at = max(at, y)
+    return out
+
+
+def carry(spans, strand, qs, qe, ts, cg):
+    """query intervals -> target intervals through an --eqx CIGAR (None where nothing of the interval is aligned)"""
+    got, q, t = [None] * len(spans), (qs if strand == "+" else qe), ts
+    for n, op in re.findall(r"(\d+)([=XMIDN])", cg):
+        n = int(n)
+        if op in "=XM":
+            lo_q = q if strand == "+" else q - n
+            for i, (a, b) in enumerate(spans):
+                lo, hi = max(a, lo_q), min(b, lo_q + n)
+                if lo < hi:
+                    x, y = (t + lo - lo_q, t + hi - lo_q) if strand == "+" else (t + lo_q + n - hi, t + lo_q + n - lo)
+                    got[i] = (min(x, got[i][0]), max(y, got[i][1])) if got[i] else (x, y)
+        if op in "=XMI":
+            q += n if strand == "+" else -n
+        if op in "=XMDN":
+            t += n
+    return got
+
+
+def copies(manifest, ref, regions, out, threads="12", min_id=0.90, min_cover=0.90, introns=None, index_dir=None):
     """the reference genes searched in every assembly of the manifest (sample <tab> fasta) with the paper's minimap2
-    command; writes OUT.copies.fa (tips SAMPLE_CONTIG_START-END, gene strand) and OUT.copies.tsv"""
+    command; writes OUT.copies.fa (tips SAMPLE_CONTIG_START-END, gene strand) and OUT.copies.tsv.
+    introns = annotation of the reference: each copy's sequence is only its introns, carried through the hit's CIGAR.
+    index_dir: INDEX_DIR/SAMPLE.asm20.mmi is built once and used by every later family."""
+    intr = read_introns(introns, regions) if introns else None
     run = lambda cmd, **k: subprocess.run(cmd, check=True, capture_output=True, text=True, **k).stdout
     with open(out + ".queries.fa", "w") as w:
         w.write(run(["samtools", "faidx", ref] + regions))
@@ -425,10 +469,22 @@ def copies(manifest, ref, regions, out, threads="12", min_id=0.90, min_cover=0.9
             f = ln.rstrip("\n").split("\t")
             if len(f) < 2 or not os.path.exists(f[1]):
                 continue
-            paf = run(["minimap2", *MM2, "-t", str(threads), f[1], out + ".queries.fa"]).splitlines()
-            for c, a, b, strand, q, ident in pick_copies(paf, min_id, min_cover):
-                seq = run(["samtools", "faidx", f[1], f"{c}:{a + 1}-{b}"] + (["-i", "--mark-strand", "no"] if strand == "-" else []))
-                fa.write(f">{f[0]}_{c}_{a}-{b}\n" + "".join(seq.splitlines()[1:]) + "\n")
+            target = f[1]
+            if index_dir:
+                target = os.path.join(index_dir, f[0] + ".asm20.mmi")
+                if not os.path.exists(target):                 # written beside, then renamed: other runs may share it
+                    os.makedirs(index_dir, exist_ok=True)
+                    run(["minimap2", "-x", "asm20", "-t", str(threads), "-d", f"{target}.{os.getpid()}", f[1]])
+                    os.replace(f"{target}.{os.getpid()}", target)
+            paf = run(["minimap2", *MM2, "-t", str(threads), target, out + ".queries.fa"]).splitlines()
+            for c, a, b, strand, q, ident, qs, qe, cg in pick_copies(paf, min_id, min_cover):
+                where = [f"{c}:{a + 1}-{b}"]
+                if intr is not None:
+                    where = [f"{c}:{x + 1}-{y}" for x, y in sorted(p for p in carry(intr[q], strand, qs, qe, a, cg) if p)][::1 if strand == "+" else -1]
+                    if not where:
+                        continue
+                seq = run(["samtools", "faidx", f[1], *where] + (["-i", "--mark-strand", "no"] if strand == "-" else []))
+                fa.write(f">{f[0]}_{c}_{a}-{b}\n" + "".join(x for x in seq.splitlines() if x[:1] != ">") + "\n")
                 tsv.write(f"{f[0]}\t{c}\t{a}\t{b}\t{strand}\t{q}\t{ident:.5f}\n")
 
 
@@ -505,6 +561,8 @@ def selftest():
     paf = ["g\t100\t0\t100\t+\tc\t999\t10\t110\t97\t100\t60\tcg:Z:97=3X", "g\t100\t0\t100\t-\tc\t999\t20\t120\t91\t100\t0\tcg:Z:91=9X",
            "g\t100\t0\t50\t+\tc\t999\t500\t550\t50\t50\t0\tcg:Z:50=", "g\t100\t0\t100\t+\tc\t999\t700\t800\t80\t100\t0\tcg:Z:80=20X"]
     assert [(x[1], x[3]) for x in pick_copies(paf)] == [(10, "+")]            # overlapping worse hit, half copy, low identity: out
+    assert carry([(2, 6), (8, 10), (50, 60)], "+", 0, 12, 100, "4=2D3=1I4=") == [(102, 108), (109, 111), None]
+    assert carry([(0, 4)], "-", 0, 12, 100, "4=2D8=") == [(110, 114)]       # minus strand: the query runs backwards
     d = dict((lab, med) for lab, _, med, _, _ in date(parse(nw), "MFA", 25.0))
     assert 0 < d["all human copies"] < 25
     print("ren_trees selftest ok")
@@ -521,6 +579,8 @@ def main():
     p.add_argument("--regions", required=True, help="chr:start-end[,chr:start-end] of the reference genes (1-based)")
     p.add_argument("--out", required=True); p.add_argument("--threads", default="12")
     p.add_argument("--min-identity", type=float, default=0.90); p.add_argument("--min-cover", type=float, default=0.90)
+    p.add_argument("--introns", help="annotation of the reference (GTF / GFF3 exon lines): keep only each copy's introns")
+    p.add_argument("--index-dir", help="keep one minimap2 index per assembly here and reuse it for every family")
     p = sub.add_parser("root"); p.add_argument("tree"); p.add_argument("--keep-outgroup", action="store_true")
     p = sub.add_parser("prune"); p.add_argument("tree"); p.add_argument("--k", type=float, default=10)
     p = sub.add_parser("cut"); p.add_argument("tree"); p.add_argument("--mode", choices=["ref", "var"], required=True)
@@ -551,7 +611,7 @@ def main():
         for tool in ("minimap2", "samtools"):
             if not shutil.which(tool):
                 sys.exit(f"{tool} not on PATH")
-        copies(a.manifest, a.ref, a.regions.split(","), a.out, a.threads, a.min_identity, a.min_cover)
+        copies(a.manifest, a.ref, a.regions.split(","), a.out, a.threads, a.min_identity, a.min_cover, a.introns, a.index_dir)
         print(a.out + ".copies.fa")
     elif a.cmd == "root":
         print(write(root_tree(load(a.tree), a.keep_outgroup)))

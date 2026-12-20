@@ -1660,6 +1660,14 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   RBM8B and not for TBC1D3 (0.879 / 0.558 against 0.880 / 0.943 on his alignment; bar FAILS): whole gene bodies split
   finer than his intron alignment, so for core-duplicon families give the stage an intron-only FASTA. About 1.7 min
   per assembly per family for the search.
+  Introns only, and one index for all families (row 2561, pre-registered, both opt-in): `RUSTLE_TREES_INTRONS=ANNOT.gtf`
+  (or GFF3; exon lines on the reference) keeps of each copy only its introns: the reference region minus the exons of
+  any transcript, carried to the copy through the alignment that found it (a region without annotated exons, such as
+  the retrocopy RBM8B, is kept whole). `RUSTLE_TREES_INDEX_DIR=DIR` builds one minimap2 index per assembly and uses it
+  for every later family: same copies, search 0.33 of the time (33 s instead of 99 s per assembly), at about 25 min of
+  building once and 8.8 GB per assembly. Groups against Ren's tables with introns: TBC1D3 0.885 / 0.947 (whole genes
+  0.879 / 0.558; holds), RBM8 exact, GOLGA8 0.868 / 0.546 against 0.796 / 0.639 on his alignment (recall under the
+  floor, bar FAILS): more precise, split finer. His cut to the region shared by the CHM13 genes is not ported.
 
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 

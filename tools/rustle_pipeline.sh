@@ -89,7 +89,9 @@
 #             RUSTLE_TREES_TREE with its alignment in RUSTLE_TREES_MSA. Instead of --fasta, RUSTLE_TREES_MANIFEST (sample <tab>
 #             assembly FASTA, one per line, outgroups included) + RUSTLE_TREES_REF (reference FASTA) + RUSTLE_TREES_REGIONS
 #             (chr:start-end,... of the family's reference genes) cut the copies out of every assembly first (register
-#             2557; minimap2 and samtools on PATH; PREFIX.trees.copies.{fa,tsv}). Steps: build, root on the outgroup, remove tips
+#             2557; minimap2 and samtools on PATH; PREFIX.trees.copies.{fa,tsv}); with it, RUSTLE_TREES_INTRONS=ANNOT.gtf|gff3
+#             keeps only each copy's introns and RUSTLE_TREES_INDEX_DIR=DIR keeps one minimap2 index per assembly for
+#             every later family (register 2561). Steps: build, root on the outgroup, remove tips
 #             with a very long branch, cut into groups (var: <= 1.5 x 15.3 SNVs per 10 kbp within a group; ref: one group
 #             per CHM13 copy, when CHM13 copies are present). RUSTLE_TREES_CALIB=MFA=25 adds the time of each group and
 #             split (strict clock), RUSTLE_TREES_TRUTH=CLADES.tsv scores the groups against another clade table.
@@ -953,7 +955,8 @@ stage_trees() {
   if [ -z "$tree" ]; then
     if [ -n "${RUSTLE_TREES_MANIFEST:-}" ]; then      # the copies are cut out of the panel's assemblies first
       [ -s "$RUSTLE_TREES_MANIFEST" ] && [ -s "${RUSTLE_TREES_REF:-}" ] && [ -n "${RUSTLE_TREES_REGIONS:-}" ] || { echo "[rustle_pipeline] trees: RUSTLE_TREES_MANIFEST needs RUSTLE_TREES_REF (reference FASTA) and RUSTLE_TREES_REGIONS (chr:start-end,...)" >&2; exit 2; }
-      $rt copies --manifest "$RUSTLE_TREES_MANIFEST" --ref "$RUSTLE_TREES_REF" --regions "$RUSTLE_TREES_REGIONS" --out "$t" --threads "$JOB_THREADS" >&2 || { echo "[rustle_pipeline] trees: copy search failed" >&2; exit 1; }
+      $rt copies --manifest "$RUSTLE_TREES_MANIFEST" --ref "$RUSTLE_TREES_REF" --regions "$RUSTLE_TREES_REGIONS" --out "$t" --threads "$JOB_THREADS" \
+        ${RUSTLE_TREES_INTRONS:+--introns "$RUSTLE_TREES_INTRONS"} ${RUSTLE_TREES_INDEX_DIR:+--index-dir "$RUSTLE_TREES_INDEX_DIR"} >&2 || { echo "[rustle_pipeline] trees: copy search failed" >&2; exit 1; }
       FASTA="$t.copies.fa"
     fi
     [ -s "$FASTA" ] || { echo "[rustle_pipeline] trees needs --fasta COPIES.fa (the copies of one family) or RUSTLE_TREES_TREE + RUSTLE_TREES_MSA" >&2; exit 2; }
