@@ -29,6 +29,9 @@ bench/pan_graph/gene_graph.py and graph_compare.py.
         OUT.graphs.junctions.tsv: per junction of A where the graph carries it in B, and whether the lift put it at the same place.
         Default: the first 300 lifted multi-exon genes by md5 of the gene id (--max 0 = all).
     xlift.py --selftest
+lift, compare and merge run in `annot_utils xlift` (src/xlift.rs, same bytes, register 2551) when that binary is found
+($RUSTLE_ANNOT_UTILS_BIN, --bin DIR, $RUSTLE_BIN, PATH; lift also needs the Rust minilift); RUSTLE_XLIFT_PYTHON=1 = this
+script, which stays the readable reference and the fallback.
 
 Depth rule of `compare` (register 2317, constant not refit): for a junction j of A with a GT / GC .. AG site at its place in B,
   share    = A's reads using j / A's reads of transcripts whose span contains the intron
@@ -412,6 +415,13 @@ def selftest():
     merge(o, [o, o + '2']); assert len(read_gtf(o + '.estimate.gtf')) == 2
     shutil.rmtree(d); print('selftest ok')
 
+def _rust(bindir, *a):                                          # hand over to `annot_utils xlift`; False = not found, old, or it failed: the script runs
+    if os.environ.get('RUSTLE_XLIFT_PYTHON') == '1': return False
+    c = [os.path.join(d, 'annot_utils') for d in (bindir, os.environ.get('RUSTLE_BIN')) if d]
+    exe = os.environ.get('RUSTLE_ANNOT_UTILS_BIN') or next((p for p in c if os.path.isfile(p) and os.access(p, os.X_OK)), None) or shutil.which('annot_utils')
+    if not exe or subprocess.run([exe, 'xlift', '--help'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode: return False
+    sys.stdout.flush(); return subprocess.run([exe, 'xlift', *map(str, a)]).returncode == 0
+
 if __name__ == '__main__':
     a = sys.argv[1:]
     def opt(name, default=None):
@@ -423,8 +433,11 @@ if __name__ == '__main__':
     cp = '--copies' in a
     if cp: a.remove('--copies')
     if a == ['--selftest']: selftest()
-    elif len(a) == 5 and a[0] == 'lift': lift(a[1], a[2], a[3], a[4], th, index, bindir, cp)
-    elif len(a) == 3 and a[0] == 'compare': compare(a[1], a[2], bam, th, bnd)
-    elif len(a) >= 3 and a[0] == 'merge': merge(a[1], a[2:], mink)
+    elif len(a) == 5 and a[0] == 'lift':
+        m = minilift_cmd(bindir)[0]                             # the binary lifts with the Rust minilift only
+        (m != sys.executable and _rust(bindir, *a, '--threads', th, '--bin', os.path.dirname(m) or '.', *(['--index', index] if index else []), *(['--copies'] if cp else []))) or lift(a[1], a[2], a[3], a[4], th, index, bindir, cp)
+    elif len(a) == 3 and a[0] == 'compare':
+        _rust(bindir, *a, '--threads', th, *(['--bam', bam] if bam else []), *(['--boundary', ','.join(bnd)] if bnd else [])) or compare(a[1], a[2], bam, th, bnd)
+    elif len(a) >= 3 and a[0] == 'merge': _rust(bindir, *a, '--min', mink) or merge(a[1], a[2:], mink)
     elif len(a) in (5, 6) and a[0] == 'graphs': graphs(a[1], a[2], a[3], a[4], a[5] if len(a) == 6 else None, set(only.split(',')) if only else None, maxn, th)
     else: sys.exit(__doc__)
