@@ -35,8 +35,8 @@ def klass(T, c, a, b):
     f = {k: T[k].bases(c, a, b) / max(1, b - a) for k in ORDER}
     return next((k for k in ORDER if f[k] >= 0.5), 'unexplained'), f
 
-def main(argv):
-    places, rmsk, sds = argv[:3]; T = {k: Cover() for k in ORDER}; ends = collections.Counter()
+def tracks(rmsk, sds, sat=None):                                # -> ({class: Cover}, {chrom: last repeat end})
+    T = {k: Cover() for k in ORDER}; ends = collections.Counter()
     for l in open(rmsk):
         f = l.split('\t'); k = 'satellite_tandem' if f[6] in SAT else 'small_rna_repeat' if f[6] in RNA else 'interspersed'
         T[k].add(f[0], int(f[1]), int(f[2])); ends[f[0]] = max(ends[f[0]], int(f[2]))
@@ -44,9 +44,13 @@ def main(argv):
         for l in open(p):
             f = l.split('\t')
             if l[0] != '#' and len(f) > 5 and f[1].isdigit(): T['segmental_duplication'].add(f[0], int(f[1]), int(f[2])); T['segmental_duplication'].add(f[3], int(f[4]), int(f[5]))
-    for l in (open(argv[3]) if len(argv) > 3 else ()):
+    for l in (open(sat) if sat else ()):
         f = l.split('\t'); T['satellite_tandem'].add(f[0], int(f[1]), int(f[2]))
     for k in T: T[k].done()
+    return T, ends
+
+def main(argv):
+    places = argv[0]; T, ends = tracks(*argv[1:4])
     rows = [l.rstrip('\n').split('\t') for l in open(places)][1:]; un = [r for r in rows if r[9] == 'none']
     by = collections.defaultdict(list); ctl = collections.defaultdict(list)
     with open(places.replace('.places.tsv', '.repeats.tsv'), 'w') as w:
