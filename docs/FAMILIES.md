@@ -3276,7 +3276,8 @@ now SEDEF's; what is left is where each caller ends its rows. On gorilla one 286
 ends, not a better identity: sd-scan's rows written as SEDEF's seeds, then SEDEF's `align` and `stats` (its search, most of
 its 8-12 h, skipped). CHM13 v2.0 ARI 0.9194 against S1C (SEDEF 0.9225), pair P / R 0.974 / 0.871 (SEDEF 0.974 / 0.876),
 0.926 of SEDEF's SD98 bases; against each ape's SEDEF-driven families gorilla P / R 0.977 / 0.978 (cover 0.819), chimpanzee
-0.992 / 0.991 (0.926). About an hour on 72 cores after the scan. Opt-in recipe for a genome with no SEDEF table:
+0.992 / 0.991 (0.926). About an hour on 72 cores after the scan. Opt-in, one switch: `RUSTLE_SEDEF_BED=sdscan-sedef` (any stage that reads the SD
+BED, e.g. `soto`; needs SEDEF_SRC and boost headers as run_sedef.sh does; the table is cached beside the scan). By hand:
 `rustle_pipeline.sh sd --fasta G.fa --out P` (sd-scan, cached; the BED is `$(cat P.sd.prefix).sd.bed`), then
 `SEDEF_SEEDS=$(cat P.sd.prefix).sd.bed tools/sedef/run_sedef.sh G.fa OUT`, then `RUSTLE_SEDEF_BED=OUT/genome.sedef.bed ... soto`.
 SEDEF's align jobs can run out of memory at 72 at a time on large candidates; run_sedef.sh reruns the died ones at J / 9.

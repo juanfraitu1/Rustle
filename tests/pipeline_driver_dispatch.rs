@@ -1446,3 +1446,56 @@ fn famreps_resolves_sdscan_under_the_real_prefix() {
     let o = out.display();
     assert_eq!(calls, format!("sd {o}\nfamilies {o}.famreps {o}.cache/sd/x/genome.sd.bed\n"));
 }
+
+/// Opt-in RUSTLE_SEDEF_BED=sdscan-sedef (row 2542c): the cached sd-scan BED goes to SEDEF's runner as SEDEF_SEEDS; its table is
+/// kept beside the scan, reused while newer than the scan, rerun after a new scan; a failed run leaves nothing and stops.
+#[test]
+fn sdscan_sedef_runs_sedef_on_the_scan_once_and_reuses_it() {
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("sdscan_sedef");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let (out, fa, runner, log) = (dir.join("run"), dir.join("g.fa"), dir.join("runner.sh"), dir.join("calls"));
+    let scan = dir.join("entry").join("genome");
+    std::fs::create_dir_all(scan.parent().unwrap()).unwrap();
+    std::fs::write(&fa, ">c\nACGT\n").unwrap();
+    // stand-in for run_sedef.sh FASTA OUTDIR JOBS: records its seeds, writes a table, or fails when FAIL exists
+    std::fs::write(
+        &runner,
+        format!("#!/bin/bash\necho \"$SEDEF_SEEDS $1 $3\" >> {log}\n[ -e {dir}/FAIL ] && exit 1\nmkdir -p \"$2\"; echo row > \"$2/genome.sedef.bed\"\n",
+            log = log.display(), dir = dir.display()),
+    )
+    .unwrap();
+    let script = format!(
+        "set -euo pipefail\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; JOB_THREADS=5\nstage_sd() {{ echo {scan} > {out}.sd.prefix; [ -s {scan}.sd.bed ] || echo r > {scan}.sd.bed; }}\n{}\nsdscan_bed\necho \"BED=$RUSTLE_SEDEF_BED\"\n",
+        function_block("sdscan_bed"),
+        out = out.display(),
+        fa = fa.display(),
+        scan = scan.display()
+    );
+    let run = |mode: &str| {
+        Command::new("bash").arg("-c").arg(&script).env("RUSTLE_SEDEF_BED", mode).env("RUSTLE_SEDEF_RUNNER", format!("bash {}", runner.display()))
+            .output().expect("run bash")
+    };
+    let calls = || std::fs::read_to_string(&log).unwrap_or_default().lines().count();
+    let table = format!("{}.sedef_seeded/genome.sedef.bed", scan.display());
+    let o = run("sdscan-sedef");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stdout).contains(&format!("BED={table}")));
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), format!("{}.sd.bed {} 5\n", scan.display(), fa.display()));
+    run("sdscan-sedef");
+    assert_eq!(calls(), 1, "a table newer than the scan is reused");
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    std::fs::write(format!("{}.sd.bed", scan.display()), "r2\n").unwrap();
+    run("sdscan-sedef");
+    assert_eq!(calls(), 2, "a new scan is run through SEDEF again");
+    std::fs::write(format!("{}.sd.bed", scan.display()), "r3\n").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    std::fs::write(format!("{}.sd.bed", scan.display()), "r4\n").unwrap();
+    std::fs::write(dir.join("FAIL"), "").unwrap();
+    let o = run("sdscan-sedef");
+    assert_eq!(o.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("SEDEF failed"));
+    assert!(!std::path::Path::new(&table).exists(), "a failed run leaves no table");
+    let o = run("sdscan");
+    assert!(String::from_utf8_lossy(&o.stdout).contains(&format!("BED={}.sd.bed", scan.display())), "plain sdscan unchanged");
+}
