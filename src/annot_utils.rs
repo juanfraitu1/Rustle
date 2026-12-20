@@ -18,6 +18,7 @@
 //!   annot_utils relative-links PREFIX.gtf PREFIX.fam.copies.tsv OUT_PREFIX      end of stage `families` (src/relative_links.rs; no script)
 //!   annot_utils sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | sd-context PREFIX --from-table --report T
 //!                                                                                  = tools/sd_context.py (src/sd_context.rs), stage `sdcontext`
+//!   annot_utils pseudogene-places RUN.gtf GENOME.fa OUT_PREFIX [--threads N] [--top 5] [--bam READS.bam]   = tools/pseudogene_places.py (src/pseudogene_places.rs), stage `pseudogenes`
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -74,6 +75,18 @@ enum Cmd {
         /// only the column, from the labels of an existing PREFIX.fam.sd_context.tsv
         #[arg(long)]
         from_table: bool,
+    },
+    /// = tools/pseudogene_places.py: processed-pseudogene places of the assembled genes (minimap2 on PATH; with --bam, samtools)
+    PseudogenePlaces {
+        gtf: String,
+        fasta: String,
+        out: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        #[arg(long, default_value_t = 5)]
+        top: usize,
+        #[arg(long)]
+        bam: Option<String>,
     },
     /// tools/copy_label.py: which members of a multi-copy family are copies.
     CopyLabel {
@@ -171,6 +184,7 @@ mod exon_map;
 mod relative_links;
 mod family_report;
 mod sd_context;
+mod pseudogene_places;
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
@@ -195,6 +209,7 @@ fn main() -> Result<()> {
             (false, r, Some(fa), Some(sd)) => sd_context::run(&prefix, &fa, &sd, repeats.as_deref(), r.as_deref(), threads),
             _ => bail!("usage: annot_utils sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | PREFIX --from-table --report T"),
         },
+        Cmd::PseudogenePlaces { gtf, fasta, out, threads, top, bam } => pseudogene_places::run(&gtf, &fasta, &out, threads, top, bam.as_deref()),
         Cmd::CopyLabel { prefix, out, cover, identity, threads } => copy_label(&prefix, &out, cover, identity, threads),
         Cmd::ExcludeBed { gtf, bed, out, frac } => exclude_bed(&gtf, &bed, &out, frac),
         Cmd::AnnotatedFamilies { copies, annot, majority_in } => annotated_families(&copies, &annot, majority_in),

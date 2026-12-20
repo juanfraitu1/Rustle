@@ -27,6 +27,8 @@ pseudogenes found rises from about 0.4 to about 0.6. Needs the BAM with all seco
 loses 0.93-0.97 of these places. Adds OUT_PREFIX.pseudogene_places.reads.tsv (chrom, start, end, parent_locus, reads,
 records, max_score_ratio, status, in_layer) and the silent read places the layer lacks to the GTF (evidence
 "pseudogene_reads"); without --bam every product is as before.
+The run is handed to `annot_utils pseudogene-places` (src/pseudogene_places.rs, same bytes, row 2551) when the binary is found
+($RUSTLE_ANNOT_UTILS_BIN, else on PATH); RUSTLE_PSEUDOGENE_PLACES_PYTHON=1 = this script, which is also the fallback and the reference.
 shortcut: one sample at a time and minimap2's default seeding, reaches about 4 in 10 annotated processed pseudogenes of
 expressed parents (row 2418); upgrade the aligner step if older pseudogenes are wanted."""
 import sys, os, re, gzip, bisect, argparse, subprocess, collections
@@ -221,6 +223,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('gtf'); ap.add_argument('fasta'); ap.add_argument('out'); ap.add_argument('--threads', type=int, default=8); ap.add_argument('--top', type=int, default=5); ap.add_argument('--bam')
     a = ap.parse_args()
+    # row 2551: the whole run in Rust (`annot_utils pseudogene-places`, src/pseudogene_places.rs, same products) unless RUSTLE_PSEUDOGENE_PLACES_PYTHON=1
+    import shutil
+    exe = None if os.environ.get('RUSTLE_PSEUDOGENE_PLACES_PYTHON') == '1' else os.environ.get('RUSTLE_ANNOT_UTILS_BIN') or shutil.which('annot_utils')
+    if exe:
+        sys.stdout.flush()
+        if subprocess.run([exe, 'pseudogene-places', a.gtf, a.fasta, a.out, '--threads', str(a.threads), '--top', str(a.top)] + (['--bam', a.bam] if a.bam else [])).returncode == 0: return
+        print('pseudogene_places: annot_utils pseudogene-places failed; the script runs', file=sys.stderr)
     import pysam
     T, L = run_gtf(a.gtf); fa = pysam.FastaFile(a.fasta); by = collections.defaultdict(list); out = a.out + '.pseudogene_places'
     for t, (g, c, sd, r, ex) in T.items():
