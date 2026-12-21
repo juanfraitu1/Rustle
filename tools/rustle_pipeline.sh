@@ -2744,8 +2744,10 @@ stage_graph() {
   [ ! "$OUT.fam.copies.tsv" -ot "$OUT.gtf" ] || { echo "[rustle_pipeline] graph: $OUT.fam.copies.tsv is older than $OUT.gtf (another assembly): run families again" >&2; exit 2; }
   [ ! -s "$OUT.hap.vcf" ] || vcf="$OUT.hap.vcf"
   [ ! -s "$OUT.placed.fa" ] || [ ! -s "$OUT.placed.d/contigs.tsv" ] || [ "$OUT.placed.fa" -ot "$OUT.fam.copies.tsv" ] || pl="$OUT.placed"
+  # family workers: every thread up to 8, a quarter of the threads above 32 (4 cores: 1261 -> 302 s on A119b, tables identical)
+  local gj=$(( JOB_THREADS < 8 ? JOB_THREADS : 8 )); [ $(( JOB_THREADS / 4 )) -le "$gj" ] || gj=$(( JOB_THREADS / 4 ))
   rm -rf "$OUT.graph"
-  { RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPHCMP_PLACED="$pl" RUSTLE_GRAPHCMP_PANEL="$pn" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
+  { export RUSTLE_GRAPH_JOBS="${RUSTLE_GRAPH_JOBS:-$gj}"; RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPHCMP_PLACED="$pl" RUSTLE_GRAPHCMP_PANEL="$pn" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
       && $py "$RP_DRIVER_DIR/graph_aggregate.py" aggregate "$OUT" "$OUT.graph"; } > "$OUT.graph.log" 2>&1 \
     || { echo "[rustle_pipeline] graph failed (see $OUT.graph.log); the run's products are unaffected" >&2; exit 1; }
   say "graph: $(tail -1 "$OUT.graph.log")"
@@ -3965,6 +3967,11 @@ stage_all() {
     if [ -z "$INDEX" ] && [ "$LOW_MEM" = 1 ]; then INDEX=$FASTA; args+=(--index "$FASTA")
     elif [ -z "$INDEX" ]; then INDEX=$(index_path); plan+=(index:"$INDEX"); args+=(--index "$INDEX"); fi
     plan+=(flag:"$OUT.flag.missing_copy.tsv")
+    # flag holds the memory peak (2026-12-22, 0.4-0.6 GB BAMs, 8 threads): 25-27 GB, 15-17 GB with --low-mem, 7-10 GB with --no-flag too
+    local mk=${JOB_MEM_KB:-0}
+    if [ "$mk" -gt 0 ] && [ "$mk" -lt $(( (LOW_MEM == 1 ? 20 : 32) * 1048576 )) ] && [[ "${TO_STAGE:-flag}" = flag ]]; then
+      echo "[rustle_pipeline] WARNING: $(( mk / 1048576 )) GB of memory may be too little for stage flag (small mammalian samples peaked at 25-27 GB, 15-17 GB with --low-mem). With --low-mem --no-flag they peaked at 7-10 GB; --no-flag leaves out the missing-copy calls. Continuing with flag on." >&2
+    fi
   fi
   # audit 2026-12-07: candidates reads the index, so it is resolved without `flag` too and its step comes before candidates
   if [ "$CANDIDATES" = 1 ]; then

@@ -574,8 +574,11 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
   graph per family with copies, assembled transcripts, both haplotypes (from `PREFIX.hap.vcf`) and, after the opt-in stage
   `placed`, the placed sequences as paths; every stage's result joined onto it in `PREFIX.graph/FAMILY/` (`paths.tsv`,
   `reads.tsv.gz`, `family.gfa`, `family.sites.tsv`) and `PREFIX.graph/aggregate.tsv`. Nothing is computed again and no
-  product of the run changes. Cost since 2026-12-21 (families side by side, `RUSTLE_GRAPH_JOBS` = workers, unset = a quarter of
-  the CPUs): A119b ~2 min, HG002 ~1 min on 72 cores (one family at a time: 18 / 6 min). A family above 200 copies or a tool
+  product of the run changes. Cost since 2026-12-21 (families side by side, `RUSTLE_GRAPH_JOBS` = workers, unset =
+  every thread up to 8, a quarter of the threads above 32): A119b ~2 min, HG002 ~1 min on 72 cores; A119b 3 min on 8 cores,
+  5 min on 4 (one family at a time: 18 / 6 min on 72 cores). On a laptop the memory limit is stage `flag`, not the graphs:
+  `all` on 0.4-0.6 GB BAMs at 8 threads peaked at 25-27 GB, 13-14 with `--no-flag`, 15-17 with `--low-mem`, 7-10 with
+  `--low-mem --no-flag`; `all` warns below 32 GB (20 with `--low-mem`) while flag is on. A family above 200 copies or a tool
   call over `RUSTLE_GRAPH_TIMEOUT` (600 s) keeps its tables in genome coordinates (`linear`).
 - **The joins (one column per stage table, 2026-12-21; a missing or older table leaves its column `.`).** Copy rows carry:
   the copies stage's PSV / EM / array labels, `missing` (fired verdicts) and `missing_status` (the flag rows however they

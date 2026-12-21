@@ -1228,9 +1228,9 @@ fn graph_runs_graphcmp_then_the_aggregator() {
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py) = (dir.join("run"), dir.join("py.sh"));
     // stand-in for both tools: records each call with the VCF and timeout it saw
-    std::fs::write(&py, "#!/bin/bash\necho \"$(basename $1) $2 vcf=$RUSTLE_GRAPHCMP_VCF pl=$RUSTLE_GRAPHCMP_PLACED t=$RUSTLE_GRAPH_TIMEOUT\" >> \"$OUT_LOG\"; echo done\n").unwrap();
+    std::fs::write(&py, "#!/bin/bash\necho \"$(basename $1) $2 vcf=$RUSTLE_GRAPHCMP_VCF pl=$RUSTLE_GRAPHCMP_PLACED t=$RUSTLE_GRAPH_TIMEOUT\" >> \"$OUT_LOG\"; echo $RUSTLE_GRAPH_JOBS > \"$OUT_LOG.jobs\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}' OUT_LOG={out}.calls\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_graph\n",
+        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}' OUT_LOG={out}.calls\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools; JOB_THREADS=${{T:-8}}\nsay() {{ :; }}\n{}\nstage_graph\n",
         function_block("stage_graph"),
         py = py.display(),
         out = out.display()
@@ -1243,6 +1243,12 @@ fn graph_runs_graphcmp_then_the_aggregator() {
     assert_eq!(run().status.code(), Some(0));
     let calls = format!("{}.calls", out.display());
     assert_eq!(std::fs::read_to_string(&calls).unwrap(), "graph_compare.py stage vcf= pl= t=600\ngraph_aggregate.py aggregate vcf= pl= t=\n");
+    // family workers: every thread up to 8, a quarter of the threads above 32, RUSTLE_GRAPH_JOBS over both
+    for (threads, set, jobs) in [("1", "", "1"), ("4", "", "4"), ("8", "", "8"), ("16", "", "8"), ("72", "", "18"), ("72", "3", "3")] {
+        let o = std::process::Command::new("bash").arg("-c").arg(&script).env("T", threads).env("RUSTLE_GRAPH_JOBS", set).output().expect("run bash");
+        assert_eq!(o.status.code(), Some(0));
+        assert_eq!(std::fs::read_to_string(format!("{calls}.jobs")).unwrap().trim(), jobs, "{threads} threads");
+    }
     std::fs::remove_file(&calls).unwrap();
     std::fs::write(format!("{}.hap.vcf", out.display()), "x\n").unwrap();
     assert_eq!(run().status.code(), Some(0));
@@ -1254,6 +1260,19 @@ fn graph_runs_graphcmp_then_the_aggregator() {
     std::fs::write(format!("{}.placed.fa", out.display()), "x\n").unwrap();
     assert_eq!(run().status.code(), Some(0));
     assert!(std::fs::read_to_string(&calls).unwrap().starts_with(&format!("graph_compare.py stage vcf={o}.hap.vcf pl={o}.placed t=600\n", o = out.display())));
+}
+
+/// 2026-12-22: `all` warns, and still runs flag, when the memory is below what flag peaked at on small samples.
+#[test]
+fn all_warns_when_memory_is_short_for_flag() {
+    for (gb, warns) in [(16u64, true), (31, true), (64, false), (0, false)] {
+        let kb = (gb * 1048576).to_string();
+        let (_, code, err) = dispatch_env(&format!("all_mem{gb}"), "all", false, false, &[("JOB_MEM_KB", &kb)]);
+        assert_eq!(code, 0, "{err}");
+        let log = std::fs::read_to_string(common::scratch().join(format!("pipeline_driver_dispatch/all_mem{gb}.log"))).unwrap();
+        assert!(log.lines().any(|l| l == "flag_bg"), "flag still runs: {log}");
+        assert_eq!(err.contains("--low-mem --no-flag"), warns, "{gb} GB: {err}");
+    }
 }
 
 /// Row 2569 (user 2026-12-21): `all` ends with stage `graph` when the families table exists and seqwish + vg are on PATH;
