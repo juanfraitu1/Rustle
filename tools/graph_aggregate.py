@@ -157,18 +157,36 @@ def write_sites(d, copies):
     join two neighbouring PSV bubbles (row 2569 panel, 1 of 40 families); a copy position is the same in family.gfa."""
     import vgstore, psv_colors
     rows = vgstore.sites(d, os.path.join(d, 'graph.gfa'), copies, 'graph.sites.tsv')
-    seq, P = psv_colors.gfa(os.path.join(d, 'graph.gfa')); at = {}
-    for c in sorted(copies):                                   # (node, orientation) -> (copy, offset where a bubble after it starts)
-        t = 0
-        for n, o in P[c]:
-            L = len(seq[n]); at.setdefault((n, o), (c, t + L)); at.setdefault((n, '-' if o == '+' else '+'), (c, t)); t += L
+    seq, P = psv_colors.gfa(os.path.join(d, 'graph.gfa')); occ = steps(seq, P, copies)
     out = []
     for a, b, k, n, het in rows:
-        c, off = at[a] if k == 'PSV' else (het[0], int(b[0]))
+        c, off = psv_position(occ, copies, a, b) if k == 'PSV' else (het[0], int(b[0]))
         out.append((k, c, off, n, ','.join(het) or '.'))
     with open(os.path.join(d, 'family.sites.tsv'), 'w') as w:
         w.write('class\tcopy\toffset\talleles\thaplotype_copies\n' + ''.join('\t'.join(map(str, r)) + '\n' for r in out))
     return out
+
+def steps(seq, P, copies):                                   # -> {(copy, (node, orientation)): [(step index, start, end)]}
+    occ = collections.defaultdict(list)
+    for c in copies:
+        t = 0
+        for i, (n, o) in enumerate(P[c]): occ[(c, (n, o))].append((i, t, t + len(seq[n]))); t += len(seq[n])
+    return occ
+
+def psv_position(occ, copies, a, b):
+    """-> (copy, offset of the first allele base, in the copy's own direction) on the first copy (by name) that passes a and then
+    b, nearest pair (row 2569 follow-up: a copy passing a alone may leave by another route, 10 of 23 PSVs off a bubble)"""
+    flip = lambda x: (x[0], '-' if x[1] == '+' else '+')
+    for c in sorted(copies):
+        best = None
+        for i, _, e in occ.get((c, a), ()):                    # forward: a, alleles, b
+            j = [x[0] for x in occ.get((c, b), ()) if x[0] > i]
+            if j and (best is None or min(j) - i < best[0]): best = (min(j) - i, e)
+        for i, _, _ in occ.get((c, flip(a)), ()):              # the copy runs the other way: flip(b), alleles, flip(a)
+            j = [x for x in occ.get((c, flip(b)), ()) if x[0] < i]
+            if j and (best is None or i - max(j)[0] < best[0]): best = (i - max(j)[0], max(j)[2])
+        if best: return c, best[1]
+    raise ValueError(f'no copy passes {a} then {b}')
 
 def aggregate(prefix, gdir):
     status = {r['family']: r['status'] for r in table(os.path.join(gdir, 'summary.tsv'))}
@@ -209,6 +227,12 @@ def selftest():
             'P\tF1.0\t1+,2+,3+\t*\nP\tF1.1\t1+,4+,3+\t*\nP\tF1.0|tA_R1\t1+,3+\t*\nW\tHAP1\t0\tF1.0\t0\t21\t>1>2>3\nW\tHAP2\t0\tF1.0\t0\t21\t>1>5>3\n')
         open(f'{G}/F1/graph.gfa', 'w').write('H\tVN:Z:1.0\nS\t1\tACGTACGTAC\nS\t2\tA\nS\t3\tGGGGTTTTCC\nS\t4\tC\nS\t5\tT\n'
             'P\tF1.0\t1+,2+,3+\t*\nP\tF1.1\t1+,4+,3+\t*\nP\tHAP1#F1.0\t1+,2+,3+\t*\nP\tHAP2#F1.0\t1+,5+,3+\t*\n')
+        # psv_position: F.0 passes flank 1 but leaves by node 9; F.1 / F.2 run 1 -> allele -> 3 (F.2 the other way round)
+        S0 = {'1': 'AC', '2': 'G', '4': 'T', '3': 'TT', '9': 'CCC'}
+        P0 = {'F.0': [('1', '+'), ('9', '+')], 'F.1': [('9', '+'), ('1', '+'), ('2', '+'), ('3', '+')], 'F.2': [('3', '-'), ('4', '-'), ('1', '-')]}
+        o = steps(S0, P0, P0)
+        assert psv_position(o, P0, ('1', '+'), ('3', '+')) == ('F.1', 5), psv_position(o, P0, ('1', '+'), ('3', '+'))
+        assert psv_position(o, {'F.0': 1, 'F.2': 1}, ('1', '+'), ('3', '+')) == ('F.2', 2)
         aggregate(P, G)
         A = {r['family']: r for r in table(f'{G}/aggregate.tsv')}
         assert A['F1']['status'] == 'graph' and A['F2']['status'].startswith('linear'), A
