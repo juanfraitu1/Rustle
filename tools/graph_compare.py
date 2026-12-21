@@ -339,6 +339,11 @@ def placed_tie(name, q, n, target):
     if not recs: return None
     r = max(recs, key=lambda x: int(x[9])); return '\t'.join(r)
 
+_ONE = None
+def _one(f):                                                    # worker side of stage's pool: the family closure, inherited by fork
+    try: return _ONE(f)
+    except SystemExit as x: return x
+
 def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=True, near=False, column=False, retro=None):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'pan_graph'))
     import csv, shutil, gene_graph
@@ -375,7 +380,7 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
     # MIXED (bench/pan_graph/vgstore.py). g2g / g2s / summary / g2s.genome.gtf stay byte-identical (store paths are skipped by name);
     # junctions.tsv keeps every call but its node ids and offsets move where a haplotype base splits a node.
     hv = os.environ.get('RUSTLE_GRAPHCMP_VCF')
-    if hv: import vgstore; V = vgstore.vcf_index(hv); hets = 0
+    if hv: import vgstore; V = vgstore.vcf_index(hv)
     # RUSTLE_GRAPHCMP_PLACED=PREFIX.placed (opt-in, register 2569): each sequence of stage `placed` (PLACED_i = the genome around a
     # family locus with a read cluster's differences written in) rides on its family's graph as path PLACED#PLACED_i, tied to the
     # copy holding >= half of its locus by a minimap2 --eqx alignment, so its own differences are bubbles of that copy.
@@ -383,9 +388,7 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
     # the comparing half in Rust when its binary is at hand (src/graph_compare.rs, register 2359: the same tables byte for byte, about 5 x faster);
     # RUSTLE_GRAPH_COMPARE_PYTHON=1 = this script's own code
     rust = None if os.environ.get('RUSTLE_GRAPH_COMPARE_PYTHON') == '1' else os.environ.get('RUSTLE_GRAPH_COMPARE_BIN') or shutil.which('graph_compare')
-    for f in sorted(F, key=lambda x: (len(x), x)):
-        if (only and f not in only) or len(F[f]) < 2: continue
-        if len(F[f]) > cap: rows.append((f, len(F[f]), 'skipped: above --max-copies')); continue
+    def one(f):                                                 # one family's graph and tables -> its summary row
         d = os.path.join(out, f); loci, O = {}, {}
         for n, (c, st, s, e) in F[f].items():
             ex = [(c, st, s, e, n)]; O[n] = gene_graph.frame(genome, ex); loci[n] = gene_graph.locus(genome, ex, asm)
@@ -393,7 +396,7 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
         if hv:
             store = ({}, [])
             for n in loci:
-                e, t, k = vgstore.hap_locus(n, *O[n], loci[n][0], V); store[0].update(e); store[1].extend(t); hets += k
+                e, t, _ = vgstore.hap_locus(n, *O[n], loci[n][0], V); store[0].update(e); store[1].extend(t)
         for n in loci:
             for name, q in PL.get(n, ()):
                 tie = placed_tie(name, q, n, loci[n][0])
@@ -408,18 +411,34 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
                 write(os.path.join(d, 'retro.tsv'), 'member\tparent\tjunctions_followed\tjunctions_of_that_transcript\tbest_transcripts\tn_best', [x for pn, v in sorted(kids.items()) for x in retro_followed(d, pn, v)])
             else: gene_graph.build(d, loci, store=store)
             if hv: vgstore.sites(d, os.path.join(d, 'graph.gfa'), set(loci))   # vg rna -r keeps only copies + transcripts: HAP paths live in graph.gfa (same bases, node ids of graph.gfa)
-        except SystemExit as x: rows.append((f, len(loci), f'failed: {str(x)[:80]}')); continue
+        except SystemExit as x: return (f, len(loci), f'failed: {str(x)[:80]}')
         if rust: G, gg, gs, models = by_rust(rust, d, [x for x, on in (('--node-pairs', not by_position), ('--near-ends', near), ('--by-column', column)) if on])
         else: G = Graph(d, by_position, near, column); gg = g2g(G); write(os.path.join(d, 'g2g.tsv'), G2G, gg); gs, models = g2s(G); write(os.path.join(d, 'g2s.tsv'), G2S, gs)
         with open(os.path.join(d, 'g2s.genome.gtf'), 'w') as h:
             for t, n, src, can, ex in models:
                 for s, e in to_genome(O[t], ex): h.write(f'{O[t][0]}\tgraph_compare\texon\t{s + 1}\t{e}\t.\t{O[t][1]}\t.\ttranscript_id "{n}"; family "{f}"; carried_from "{src}"; canonical "{int(can)}";\n')
-        near = {}
+        # `best`: before 2026-12-21 this was `near`, which overwrote the --near-ends switch, so every family after the first
+        # with a g2g row ran with --near-ends (register 2263, opt-in) on
+        best = {}
         for r in gg:
-            if r[0] not in near or (float(r[2]), r[1]) > (float(near[r[0]][2]), near[r[0]][1]): near[r[0]] = r
+            if r[0] not in best or (float(r[2]), r[1]) > (float(best[r[0]][2]), best[r[0]][1]): best[r[0]] = r
         silent = [r for r in gs if not r[1]]
-        rows.append((f, len(G.copies), 'ok', len(G.spliced), sum(r[4] for r in near.values()), sum(r[5] for r in near.values()),
-                     len(silent), sum(1 for r in silent if r[5]), sum(r[5] for r in silent)))
+        return (f, len(G.copies), 'ok', len(G.spliced), sum(r[4] for r in best.values()), sum(r[5] for r in best.values()),
+                len(silent), sum(1 for r in silent if r[5]), sum(r[5] for r in silent))
+    todo = [f for f in sorted(F, key=lambda x: (len(x), x)) if not (only and f not in only) and len(F[f]) >= 2]
+    got = {f: (f, len(F[f]), 'skipped: above --max-copies') for f in todo if len(F[f]) > cap}
+    run = sorted((f for f in todo if f not in got), key=lambda f: -len(F[f]))   # largest first: they are the tail
+    # families side by side (2026-12-21): RUSTLE_GRAPH_JOBS (unset = a quarter of the CPUs) forked workers; 1 = in this process
+    jobs = int(os.environ.get('RUSTLE_GRAPH_JOBS') or max(1, len(os.sched_getaffinity(0)) // 4))
+    if jobs > 1 and len(run) > 1:
+        global _ONE; _ONE = one
+        import multiprocessing; from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(min(jobs, len(run)), mp_context=multiprocessing.get_context('fork')) as pool:
+            for f, r in zip(run, pool.map(_one, run)):
+                if isinstance(r, SystemExit): raise r              # a worker's sys.exit (e.g. the Rust tables failed) stops the stage, as in one process
+                got[f] = r
+    else: got.update((f, one(f)) for f in run)
+    rows = [got[f] for f in todo]
     write(os.path.join(out, 'summary.tsv'), 'family\tcopies\tstatus\tspliced\tjunctions_carried_to_nearest\tnearest_uses\tsilent\tsilent_with_carried\tjunctions_carried_to_silent', rows)
     ok = [r for r in rows if r[2] == 'ok']; a, b = sum(r[4] for r in ok), sum(r[5] for r in ok)
     print(f"{len(ok)} family graphs ({len(rows) - len(ok)} skipped or failed); nearest spliced copy uses {b} of {a} carried junctions"
