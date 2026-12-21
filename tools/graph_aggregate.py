@@ -23,7 +23,7 @@ family.gfa = spliced.gfa with the haplotype walks written as paths HAP1#FAMILY.i
 paths.tsv row (GFA tags, ignored by vg / Bandage); family.sites.tsv = vgstore.sites on family.gfa (PSV / ALLELE / MIXED,
 node ids of family.gfa). A family graph_compare skipped or failed (above --max-copies, RUSTLE_GRAPH_TIMEOUT) keeps the
 same paths.tsv / reads.tsv.gz in genome coordinates and status `linear` in aggregate.tsv."""
-import sys, os, re, csv, gzip, collections, bisect
+import sys, os, re, io, csv, gzip, collections, bisect
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'pan_graph'))
 
 COLS = ['path', 'kind', 'copy', 'gene_id', 'locus', 'copy_label', 'partner', 'psv_label', 'em_status', 'em_reads',
@@ -157,7 +157,7 @@ def write_family(d, fam, copies, cols, reads, graph, placed=None):
         for k in COLS: r.setdefault(k, str(cnt[n][k]) if k.startswith('reads') else '.')
     with open(os.path.join(d, 'paths.tsv'), 'w') as w:
         w.write('\t'.join(COLS) + '\n' + ''.join('\t'.join(r[k] for k in COLS) + '\n' for r in rows.values()))
-    with gzip.open(os.path.join(d, 'reads.tsv.gz'), 'wt') as w:
+    with io.TextIOWrapper(gzip.GzipFile(os.path.join(d, 'reads.tsv.gz'), 'wb', mtime=0)) as w:   # mtime 0: a rerun writes the same bytes
         w.write('read\tprimary_copy\ttied_copies\ttranscript\thaplotype\tplaced\n')
         for q in sorted(reads):
             x = reads[q]; w.write(f"{q}\t{x[0]}\t{','.join(sorted(x[1] - {x[0]})) or '.'}\t{x[2]}\t{x[3]}\t{x[4]}\n")
@@ -210,6 +210,9 @@ def psv_position(occ, copies, a, b):
         if best: return c, best[1]
     raise ValueError(f'no copy passes {a} then {b}')
 
+_ONE = None
+def _one(f): return _ONE(f)                                     # worker side of aggregate's pool: the family closure, inherited by fork
+
 def aggregate(prefix, gdir):
     status = {r['family']: r['status'] for r in table(os.path.join(gdir, 'summary.tsv'))}
     K = Copies(prefix); cols = copy_columns(prefix, K); PL = placed_rows(prefix, K); R = read_rows(prefix, K, set(status), PL)
@@ -217,11 +220,19 @@ def aggregate(prefix, gdir):
     for p, v in PL.items(): pf[K.row[v[0]]['family']][p] = v
     byfam = collections.defaultdict(dict)
     for n, r in K.row.items(): byfam[r['family']][n] = r
-    out = []
-    for f in sorted(status, key=lambda x: (len(x), x)):
+    def one(f):
         d = os.path.join(gdir, f); graph = status[f] == 'ok' and os.path.exists(os.path.join(d, 'spliced.gfa'))
         os.makedirs(d, exist_ok=True)
-        out.append([f, 'graph' if graph else f'linear: {status[f]}'] + write_family(d, f, byfam[f], cols, R.get(f, {}), graph, pf.get(f)))
+        return [f, 'graph' if graph else f'linear: {status[f]}'] + write_family(d, f, byfam[f], cols, R.get(f, {}), graph, pf.get(f))
+    fams = sorted(status, key=lambda x: (len(x), x))
+    # families side by side (2026-12-21), as graph_compare: RUSTLE_GRAPH_JOBS forked workers (unset = a quarter of the CPUs; 1 = here)
+    jobs = int(os.environ.get('RUSTLE_GRAPH_JOBS') or max(1, len(os.sched_getaffinity(0)) // 4))
+    if jobs > 1 and len(fams) > 1:
+        global _ONE; _ONE = one
+        import multiprocessing; from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(min(jobs, len(fams)), mp_context=multiprocessing.get_context('fork')) as pool:
+            out = list(pool.map(_one, fams, chunksize=4))
+    else: out = [one(f) for f in fams]
     with open(os.path.join(gdir, 'aggregate.tsv'), 'w') as w:
         w.write('family\tstatus\tcopies\ttranscript_paths\thaplotype_paths\tPSV\tALLELE\tMIXED\treads\treads_on_haplotype\tcopies_missing_fired\tplaced\tplaced_on_graph\n')
         w.write(''.join('\t'.join(map(str, r)) + '\n' for r in out))
