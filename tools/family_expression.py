@@ -11,7 +11,8 @@ no pass over the BAM. Levels, column `level`:
           PREFIX.copies.cluster_loci.tsv: spliced sequence >= 0.99 identical); a locus in no cluster is its own group
   read_only  with --placed: a sequence the reads carry and the genome lacks (PLACED_i of stage `placed`), column `loci` = the locus
           it was found at. A copy OR an allele: the stage cannot tell. Its reads (best alignment on it, by >= 1 `ms`) leave the
-          group their genome alignment sits in and stay in the family; `reads_clear` = those that lead by >= 10
+          group their genome alignment sits in and stay in the family; `reads_clear` = those that lead by >= 10. One sequence found at
+          two near-identical loci is ONE row (its first name; `loci` = all of them)
 The rule is the one of the merged counts (user 2026-12-06): a read belongs to its primary's locus and to every locus where it
 aligns identically (class `shared`); a contested read stays with its primary. When those places lie in one group the read
 counts for the group; when they span groups of one family it counts for the family alone (`unresolved`); when they reach
@@ -85,6 +86,33 @@ def primary_loci(gtf, bam, bed, names):
                 out[r.query_name] = E.pick_locus(r, ov) if ov else None
     return out
 
+def twins(calls, contigs):
+    """{contig: first contig of its sequence}: contigs whose clusters share >= half of the smaller one's reads are one sequence"""
+    reads = [set(r['read_names'].split(',')) for r in calls]; at = collections.defaultdict(list); up = {c: c for c in contigs}
+    def top(c):
+        while up[c] != c: c = up[c]
+        return c
+    for c in contigs:
+        for q in reads[int(c.split('_')[1])]: at[q].append(c)
+    n = collections.Counter((a, b) for v in at.values() for i, a in enumerate(v) for b in v[i + 1:])
+    for (a, b), k in n.items():
+        if 2 * k >= min(len(reads[int(x.split('_')[1])]) for x in (a, b)): x, y = sorted((top(a), top(b)), key=contigs.index); up[y] = x
+    return {c: top(c) for c in contigs}
+
+def leads(bam, one):
+    """{read: (sequence, lead)} over the realigned reads: best `ms` on a sequence, its twins counted as one, minus the best on anything else"""
+    import pysam
+    best = collections.defaultdict(dict)
+    with pysam.AlignmentFile(bam) as B:
+        for r in B:
+            if r.is_unmapped or r.is_supplementary or not r.has_tag('ms'): continue
+            k = one.get(r.reference_name, '.'); d = best[r.query_name]; d[k] = max(d.get(k, 0), r.get_tag('ms'))
+    out = {}
+    for q, d in best.items():
+        v = sorted(d.items(), key=lambda x: -x[1]); m = v[0][1] - (v[1][1] if len(v) > 1 else 0)
+        if v[0][0] != '.' and m > 0: out[q] = (v[0][0], m)
+    return out
+
 def move_placed(alone, named, home, on):
     """the reads that fit a read-only sequence better than the genome leave their genome locus; on {read: (contig, lead)}, home = primary_loci"""
     for q, l in home.items():
@@ -116,8 +144,14 @@ def load(prefix, clusters, copies=None, placed=None, gtf=None, bam=None):
     if placed:
         near = {r['contig']: r['locus'] for r in rd(open(placed + '.tsv'))}; genome = family
         family = lambda l: genome(near.get(l, l))
+        csv.field_size_limit(sys.maxsize); one = twins(list(rd(open(placed + '.calls.tsv'))), list(near))
         on = {r['read']: (r['contig'], int(r['ms_lead'])) for r in rd(gzip.open(placed + '.reads.tsv.gz', 'rt')) if int(r['ms_lead']) > 0}
+        if any(c != o for c, o in one.items()):      # twins tie with each other, so the table's leads are 0 there: measured again
+            dup = {o for c, o in one.items() if c != o}
+            on = {q: v for q, v in on.items() if one[v[0]] not in dup} | {q: v for q, v in leads(placed + '.bam', one).items() if v[0] in dup}
         move_placed(alone, named, primary_loci(gtf or prefix + '.multicopy.gtf', bam, placed + '.d/contigs.bed', on), on)
+        first = near; near = {o: ','.join(l for c, l in first.items() if one[c] == o) for o in one.values()}
+        family = lambda l: genome(first.get(l, l))
     return alone, list(named.values()), family, group, added, near
 
 HEAD = 'family_id level group loci_n loci_added reads reads_clear reads_max unresolved between_families cpm share loci'.split()
@@ -159,6 +193,7 @@ def selftest():
     assert alone == {'a': 4} and named['r0'] == ({'P'}, set()) and named['r1'] == ({'P'}, None) and named['r2'] == ({'c'}, set())
     F, G, L, t = count(alone, named.values(), lambda l: 'F', lambda l: ('F', l)); R = list(rows(F, G, L, t, (), {'P': 'a'}))
     assert [(r[1], r[2], r[3], r[5], r[-1]) for r in R] == [('family', '.', 2, 8, '.'), ('group', 'F.G1', 1, 4, 'a'), ('read_only', 'P', 0, 3, 'a'), ('group', 'F.G2', 1, 1, 'c')], R
+    assert twins([{'read_names': x} for x in ('a,b,c', 'a,b', 'c,d,e')], ['P_0', 'P_1', 'P_2']) == {'P_0': 'P_0', 'P_1': 'P_0', 'P_2': 'P_2'}
     # from files: a read class `clear` (written after stage `placed`) must not be counted a second time
     import tempfile
     with tempfile.TemporaryDirectory() as d:

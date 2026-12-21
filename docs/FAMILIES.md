@@ -2361,10 +2361,22 @@ After stage `placed` the table also has one row per sequence the reads carry and
 Loci, families and read-only sequences are defined once on the pooled reads; every sample's BAM is counted on them. Commands: the head of
 the script. Products: `counts.tsv`, `family.tsv` (fold change of the family, optional covariates such as the donor), `shares.tsv` (share of each
 group and read-only sequence inside its family, with `seen_in`).
-- Planted (3 seeds, 3 v 3, no read errors, no ties): counts exact, 15 of 15 family changes and 11 of 11 share switches called, no false call.
+- Planted (3 seeds, 3 v 3, read errors 0.1 %, no tied copies): counts exact, 15 of 15 family changes and 11 of 11 share switches called, no false call.
 - ENCODE, lung v right atrium, two donors: 7 of 180 families, 0 with swapped labels; with the donor as covariate 35 and 0.
 - Read-only sequences seen again in the donor's other tissue 0.97, in the other donor 0.89: the planned margin (0.15) FAILS, many are shared by
   both donors. At HLA-C each donor has its own (1,801 reads v 1; 608 v 4): alleles. One seen in a single person is genotype, not expression.
+
+### Is a read-only sequence an allele or an extra copy? (2026-12-22; user; row 2589: tried, NOT added)
+Looked up in both assembled haplotypes of 30 other people: own locus = allele, a place CHM13 lacks = extra copy, otherwise undecided.
+- A given label is right (HG002 24 of 24, all alleles; copies removed by hand 35 of 35 calls), but only 0.63 of HG002's sequences get one and
+  only 0.40 of the removed copies are recognised (bar 0.60). HG002 on CHM13 has no true extra copy to judge the claim on.
+- "Best match at another place" is not enough for "extra copy": the place is often a locus CHM13 has too (FAM86C2P, KRT16P1): an allele of that locus.
+- Examples: allele = HLA-C `PLACED_13`, own locus in 12 of 12 haplotypes that carry it. Extra copy = the ZNF302-region copy taken out of CHM13 by
+  hand, 58 of 58. Undecided = HG002 `PLACED_36` (chr2:91.81 Mb), in no haplotype. A trap: haptoglobin `PLACED_2`, 1,715 bp more inside HP (fits
+  the HP2 allele), a segment and not a gene copy.
+- So a `read_only` row stays "a copy OR an allele". Main cause of the misses: `placed` writes the exon differences into the relative's introns.
+- The between-sample comparison holds with near-identical copies (0.5 %, 0.2 %, identical) and 0.5 % read errors: family counts 378 of 378, read-only
+  counts 330 of 342 after a mend (one sequence found at two identical copies is now one row; before, its reads were dropped).
 
 ### Copy label (default side table of `families`, 2026-12-06; user)
 `PREFIX.fam.copy_label.tsv` (`annot_utils copy-label`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
