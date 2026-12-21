@@ -3,7 +3,8 @@
 long intron) and OUT.tsv (every intron > 200 kb: support reads, reads with a rival, doubtful). Driver switch RUSTLE_LONG_INTRON_RIVAL
 (default 1 since 2026-12-19, 0 = off; register 2511: held out it removes 0-3 long introns and no correct chain; on mouse ES 67 cross-copy ones). Never reads an annotation.
 Doubtful: >= 50 % of the primary reads carrying the exact intron have another record (secondary / supplementary) with
-AS >= primary AS - window and no N >= 200 kb."""
+AS >= primary AS - window and no N >= 200 kb.
+The driver runs `utilities long-intron-rival` (src/gtf_filters.rs, same bytes; register 2570)."""
 import sys, re, subprocess, collections, os
 LONG = 200_000
 def juncs(pos, cig):                                   # (donor, acceptor) in GTF terms: last base of exon, first base of next

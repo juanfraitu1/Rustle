@@ -18,7 +18,8 @@ largest excess. OUT.tsv: group, loci, n_loci, slots, sequences, flag, primaries,
 --editing K (register 2011, opt-in): edited forms are folded before the count, their sites written to OUT.editing.tsv.
 It cannot tell a third allele of a hidden copy from a copy with three real alleles, and says nothing about which copy.
 One contig per process (--threads; the output does not depend on it): a sample with 23 M reads at its family loci took
-5 h 15 on one thread (register 2020)."""
+5 h 15 on one thread (register 2020).
+The driver runs `bam_tables locus-sequences` (src/locus_sequences.rs, same bytes; register 2570)."""
 import sys, os, argparse, collections, multiprocessing
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'copies_families')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eq_classes as E, tie_table as TT, recurrence_test as R

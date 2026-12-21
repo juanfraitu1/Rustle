@@ -12,7 +12,8 @@ there, PREFIX.fam.copy_label.tsv. Every transcript line of a locus in a family o
 Attributes the input already has (gene_biotype, pseudogene_of, ...) are kept as they are, exon lines are unchanged.
 --joins TABLE (unspliced_locus, joined_to, evidence: tools/protein_members.py; the driver's stage `famgtf` passes it when it
 exists) adds the loci joined by the translated search: member_kind "protein_member", parent_locus, parent_evidence; a locus the tables above already place is left as it is.
---members-only writes only the loci that are in a family: the small file. Nothing else is changed or read."""
+--members-only writes only the loci that are in a family: the small file. Nothing else is changed or read.
+The driver runs `annot_utils family-relations-gtf` (src/family_relations_gtf.rs, same bytes; register 2570)."""
 import re, sys, os, csv, collections
 
 

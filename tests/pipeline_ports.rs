@@ -194,7 +194,7 @@ mod script_handover {
         let reach = sh(&root, r"grep -nE '/\.\./bench|bench/[A-Za-z0-9_/.-]+\.(py|sh)' tools/*.sh | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | grep -v 'bambu_run.R\|bench/copies_families/\(tied_share\|score\|units\|units_score\)\.py' || true", &[]);
         assert!(reach.trim().is_empty(), "a driver reaches into bench/:\n{reach}");
         let named = sh(&root, r#"grep -ohE '\$(RP_DRIVER_DIR|HERE|RS_DIR)/[A-Za-z0-9_]+\.(py|sh)' tools/*.sh | sed 's|.*/||' | sort -u"#, &[]);
-        assert!(named.lines().count() >= 30, "the search no longer finds the scripts:\n{named}");
+        assert!(named.lines().count() >= 15, "the search no longer finds the scripts:\n{named}");
         let missing: Vec<&str> = named.lines().filter(|f| !root.join("tools").join(f).is_file()).collect();
         assert!(missing.is_empty(), "named by a driver but not in tools/: {missing:?}");
     }

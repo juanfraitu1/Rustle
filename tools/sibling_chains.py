@@ -9,7 +9,8 @@ Classes of projected chains absent from the default GTF (one row per distinct ch
   X  no primary record, >= 1 AS-tied secondary record
   N  no record
 Baseline: default multi-exon chains carried by exactly 2 reads at the target loci (PROJECT_OUTDIR/base.gtf).
-Correct = the intron chain is a RefSeq chain on the same contig and strand."""
+Correct = the intron chain is a RefSeq chain on the same contig and strand.
+The driver runs `annot_utils sibling-chains` (src/sibling_chains.rs, same bytes; register 2570)."""
 import sys, re, gzip, collections
 
 def chains(path, want_attr=False):

@@ -8,7 +8,8 @@ OUTDIR/templates.fa, targets.fa, aln.sam, projected.gtf (attrs: tier own|tied|no
 tier_{own,tied,none}.gtf, base.gtf (the arm's own transcripts at the target copies, the SQANTI control), summary.txt.
 Tiers at the target copy: own = >= 1 PRIMARY record with the exact projected intron chain; tied = none primary but >= 1 SECONDARY
 record with the exact chain at AS >= 0.98 x the molecule's genome-wide best (--as-table; Amendment 1); none = neither.
-A chain already present among the target copy's own models is skipped (counted `already`). Single-exon templates are out (v1)."""
+A chain already present among the target copy's own models is skipped (counted `already`). Single-exon templates are out (v1).
+The driver runs `bam_tables project-models` (src/project_models.rs, same bytes; register 2570)"""
 import sys, os, re, csv, subprocess, collections
 import pysam
 

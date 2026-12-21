@@ -268,6 +268,24 @@ pub fn merge_ivs<T: Ord + Copy>(mut iv: Vec<(T, T)>) -> Vec<(T, T)> {
     out
 }
 
+/// end_choice.supported (tools/end_choice.py): the most extended read end that max(2, a tenth of the reads) reach within
+/// `w`; none such: the middle of the densest 2 w window. `up` = +1 when a larger coordinate is the more extended end.
+pub fn supported_end(v: &[i64], up: i64, w: i64) -> i64 {
+    let mut a = v.to_vec();
+    a.sort_unstable();
+    let n = a.len();
+    let need = 2.max(n.div_ceil(10));
+    let within = |x: i64| a.partition_point(|y| *y <= x + w) - a.partition_point(|y| *y < x - w);
+    let hit = if up > 0 { a.iter().rev().find(|x| within(**x) >= need) } else { a.iter().find(|x| within(**x) >= need) };
+    if let Some(x) = hit {
+        return *x;
+    }
+    let right = |i: usize| a.partition_point(|y| *y <= a[i] + 2 * w);
+    let best = (0..n).fold(0, |b, i| if (right(i) - i, up * a[i]) > (right(b) - b, up * a[b]) { i } else { b }); // the first of equals
+    let win = &a[best..right(best)];
+    win[win.len() / 2]
+}
+
 /// A text file, inflated when the name ends in `.gz`.
 pub fn open_text(path: &str) -> anyhow::Result<Box<dyn std::io::BufRead>> {
     use anyhow::Context as _;

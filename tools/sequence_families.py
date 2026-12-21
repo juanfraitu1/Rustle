@@ -3,7 +3,8 @@
 usage: sequence_families.py COPIES_FA REFERENCE_FA [FRAC=0.5] [--per-copy] > listed.txt
 COPIES_FA = PREFIX.fam.copies.fa (headers FAMILY|copy|...). A copy counts when at least FRAC of its bases are covered by
 `minimap2 -x asm20` alignments to REFERENCE_FA; a family is listed when strictly more than half of its copies count.
---per-copy prints `name<TAB>covered fraction` for every sequence instead (any FASTA). Needs minimap2 (RUSTLE_MINIMAP2 or PATH)."""
+--per-copy prints `name<TAB>covered fraction` for every sequence instead (any FASTA). Needs minimap2 (RUSTLE_MINIMAP2 or PATH).
+The driver runs `annot_utils sequence-families` (src/family_lists.rs, same bytes; register 2570)."""
 import collections, os, subprocess, sys
 
 def die(msg):

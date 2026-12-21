@@ -281,6 +281,166 @@ enum Cmd {
         #[arg(default_value = "")]
         fasta: String,
     },
+    /// tools/placed_sequences.py (stage placed): `calls DET DUMP OUT`, `reps CALLS GTF BAM PREFIX GENOME | --read`, `table CALLS GTF BAM REPS NEW.bam OUT [ORIG.bam]`.
+    PlacedSequences {
+        mode: String,
+        #[arg(required = true)]
+        args: Vec<String>,
+        #[arg(long, default_value_t = 1.0)]
+        min_subkb: f64,
+        #[arg(long, default_value_t = 20)]
+        min_reads: i64,
+        #[arg(long, default_value_t = 20)]
+        min_primaries: i64,
+        #[arg(long, default_value_t = 0.01)]
+        max_pull: f64,
+        #[arg(long, default_value_t = 20)]
+        min_other: i64,
+        /// reps: the contig is the cluster's read of median length, not the genome with the linked sites written in
+        #[arg(long)]
+        read: bool,
+    },
+    /// tools/second_individual.py confirm CALLS SECOND_DUMP OUT: is each called cluster seen in a second individual.
+    SecondIndividual {
+        mode: String,
+        calls: String,
+        dump: String,
+        out: String,
+        /// share of sites, cluster reads, other reads
+        #[arg(long, default_value = "0.5,5,0")]
+        bar: String,
+    },
+    /// tools/project_models.py (stage siblings): a family's models projected onto its other members, tiered by reads.
+    ProjectModels {
+        gtf: String,
+        copies: String,
+        fasta: String,
+        bam: String,
+        out: String,
+        #[arg(long)]
+        targets: Option<String>,
+        #[arg(long, default_value_t = 16)]
+        threads: usize,
+        #[arg(long, default_value_t = 0.9)]
+        min_cov: f64,
+        #[arg(long, default_value_t = 0.85)]
+        min_id: f64,
+        /// the run's score table (the script's default: ~/runs/human_A119b/a1.molecules.tsv)
+        #[arg(long)]
+        as_table: Option<String>,
+    },
+    /// tools/flair_like.py (stage flairlike): `firstpass BAM GENOME PREFIX [THREADS]`, `gtf PREFIX.tsv OUT.gtf` (SAM on stdin).
+    FlairLike {
+        mode: String,
+        #[arg(required = true)]
+        args: Vec<String>,
+    },
+    /// tools/locus_sequences.py: more expressed sequences than two alleles per locus (register 1983).
+    LocusSequences {
+        gtf: String,
+        bam: String,
+        tab: String,
+        fasta: String,
+        out: String,
+        #[arg(long, default_value_t = 3)]
+        min_seq_reads: usize,
+        #[arg(long, default_value_t = 0.01)]
+        alpha: f64,
+        /// a last column with the names of the group's primary reads
+        #[arg(long)]
+        names: bool,
+        /// conflicts (register 1985): per cell, the largest set of sequences that pairwise disagree
+        #[arg(long, default_value = "sequences", value_parser = ["sequences", "conflicts"])]
+        count: String,
+        /// every counted sequence: locus, isoform, reads, alleles, read names
+        #[arg(long)]
+        dump: Option<String>,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        /// RNA editing (register 2011): fold a sequence into the one it differs from only at >= K A>G sites
+        #[arg(long, default_value_t = 0)]
+        editing: usize,
+        #[arg(long, default_value = "AG")]
+        editing_change: String,
+    },
+    /// tools/member_discovery.py: the places every expressed locus's reads also align to (stage members).
+    MemberDiscovery {
+        gtf: String,
+        bam: String,
+        out: String,
+        #[arg(long, default_value_t = 5)]
+        min_reads: usize,
+        #[arg(long, default_value_t = 100)]
+        min_bases: i64,
+        #[arg(long, default_value_t = 0.3)]
+        min_ratio: f64,
+        #[arg(long, default_value_t = 0)]
+        merge: i64,
+        /// the run's score table: each read's best AS (without it a first pass finds it)
+        #[arg(long)]
+        as_table: Option<String>,
+        /// records that start inside an interval of this BED are not read
+        #[arg(long)]
+        exclude: Option<String>,
+        /// a BED of interspersed repeats: column repeat_share, rows at --max-repeat or more left out
+        #[arg(long)]
+        repeats: Option<String>,
+        #[arg(long, default_value_t = 0.5)]
+        max_repeat: f64,
+        #[arg(long, default_value_t = 1_000_000)]
+        neighbour_bp: i64,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// tools/cluster_verdict.py: tied reads decided for a cluster of near-identical loci (needs minimap2 on PATH).
+    ClusterVerdict {
+        gtf: String,
+        fasta: String,
+        ties: String,
+        out: String,
+        #[arg(long, default_value_t = 0.99)]
+        identity: f64,
+        #[arg(long, default_value_t = 10)]
+        lead: i64,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        #[arg(long, default_value = "transcript", value_parser = ["transcript", "genomic"])]
+        sequence: String,
+        #[arg(long, default_value = "single", value_parser = ["single", "complete"])]
+        linkage: String,
+        #[arg(long)]
+        snv: bool,
+        /// the paper's criterion: genomic sequence, substitutions only, complete linkage at 1 - 1.5 x 15.3 / 10000
+        #[arg(long)]
+        paper: bool,
+    },
+    /// tools/recurrence_test.py: IsoCon's test on the tied reads of each group of loci (register 1926).
+    RecurrenceTest {
+        gtf: String,
+        bam: String,
+        tab: String,
+        fasta: String,
+        out: String,
+        #[arg(long, default_value_t = 0.01)]
+        alpha: f64,
+        #[arg(long, default_value_t = 5.0)]
+        min_test_ratio: f64,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        #[arg(long, default_value_t = 2)]
+        min_reads: usize,
+        /// an isoform with more distinct variant patterns is not tested (0 = no limit)
+        #[arg(long, default_value_t = 1000)]
+        max_patterns: usize,
+        /// the shared tie table (bam_tables tie-table)
+        #[arg(long)]
+        ties: Option<String>,
+        /// RNA editing (register 2011): a sequence that differs from another only at >= K A>G sites joins it
+        #[arg(long, default_value_t = 0)]
+        editing: usize,
+        #[arg(long, default_value = "AG")]
+        editing_change: String,
+    },
 }
 
 fn main() -> Result<()> {
@@ -321,6 +481,84 @@ fn main() -> Result<()> {
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
         Cmd::NoncanonRegions { bam, fasta, out, threads, pad } => noncanon::noncanon_regions(&bam, &fasta, &out, threads, pad),
         Cmd::NoncanonAdmit { base, majority, bam, fasta, out, threads } => noncanon::noncanon_admit(&base, &majority, &bam, &fasta, &out, threads),
+        Cmd::PlacedSequences { mode, args, min_subkb, min_reads, min_primaries, max_pull, min_other, read } => match (mode.as_str(), &args[..]) {
+            ("calls", [det, dump, out]) => placed::calls(det, dump, out, min_subkb, min_reads, min_primaries),
+            ("reps", [calls, gtf, bam, out]) if read => placed::reps(calls, gtf, bam, out, None),
+            ("reps", [calls, gtf, bam, out, genome]) if !read => placed::reps(calls, gtf, bam, out, Some(genome)),
+            ("reps", _) => anyhow::bail!("placed_sequences reps: CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX GENOME.fa, or the first four with --read"),
+            ("table", [calls, gtf, bam, reps, new, out, rest @ ..]) => placed::table(calls, gtf, bam, reps, new, out, rest.first().map(String::as_str), max_pull, min_other),
+            _ => anyhow::bail!("placed-sequences: calls DET DUMP OUT | reps CALLS GTF BAM PREFIX [GENOME] | table CALLS GTF BAM REPS NEW.bam OUT [ORIG.bam]"),
+        },
+        Cmd::SecondIndividual { mode, calls, dump, out, bar } => {
+            anyhow::ensure!(mode == "confirm", "second-individual: only `confirm CALLS SECOND_DUMP OUT` is in Rust (the judged test on removed copies is tools/second_individual.py)");
+            placed::confirm(&calls, &dump, &out, &bar)
+        }
+        Cmd::ProjectModels { gtf, copies, fasta, bam, out, targets, threads, min_cov, min_id, as_table } => {
+            let tab = as_table.unwrap_or_else(|| format!("{}/runs/human_A119b/a1.molecules.tsv", std::env::var("HOME").unwrap_or_default()));
+            project_models::project_models(&gtf, &copies, &fasta, &bam, &out, &project_models::Opt { targets: targets.as_deref(), threads, min_cov, min_id, as_table: &tab })
+        }
+        Cmd::FlairLike { mode, args } => match (mode.as_str(), &args[..]) {
+            ("firstpass", [bam, fasta, pre, rest @ ..]) => flair_like::firstpass(bam, fasta, pre, rest.first().map_or(Ok(32), |t| t.parse())?),
+            ("gtf", [tsv, out]) => flair_like::gtf(tsv, out),
+            _ => anyhow::bail!("flair-like: firstpass BAM GENOME PREFIX [THREADS] | gtf PREFIX.tsv OUT.gtf (the scoring modes are tools/flair_like.py)"),
+        },
+        Cmd::LocusSequences { gtf, bam, tab, fasta, out, min_seq_reads, alpha, names, count, dump, threads, editing, editing_change } => locus_sequences::locus_sequences(&locus_sequences::Args {
+            gtf: &gtf,
+            bam: &bam,
+            tab: &tab,
+            fasta: &fasta,
+            out: &out,
+            min_seq_reads,
+            alpha,
+            names,
+            conflicts: count == "conflicts",
+            dump: dump.as_deref(),
+            threads,
+            editing,
+            change: &editing_change,
+        }),
+        Cmd::MemberDiscovery { gtf, bam, out, min_reads, min_bases, min_ratio, merge, as_table, exclude, repeats, max_repeat, neighbour_bp, threads } => member_discovery::member_discovery(&member_discovery::Args {
+            gtf: &gtf,
+            bam: &bam,
+            out: &out,
+            min_reads,
+            min_bases,
+            min_ratio,
+            merge,
+            as_table: as_table.as_deref(),
+            exclude: exclude.as_deref(),
+            repeats: repeats.as_deref(),
+            max_repeat,
+            neighbour_bp,
+            threads,
+        }),
+        Cmd::ClusterVerdict { gtf, fasta, ties, out, identity, lead, threads, sequence, linkage, snv, paper } => cluster_verdict::cluster_verdict(&cluster_verdict::Args {
+            gtf: &gtf,
+            fasta: &fasta,
+            ties: &ties,
+            out: &out,
+            identity: if paper { 1.0 - 1.5 * 15.3 / 10000.0 } else { identity },
+            lead,
+            threads,
+            genomic: paper || sequence == "genomic",
+            complete: paper || linkage == "complete",
+            snv: paper || snv,
+        }),
+        Cmd::RecurrenceTest { gtf, bam, tab, fasta, out, alpha, min_test_ratio, threads, min_reads, max_patterns, ties, editing, editing_change } => recurrence::recurrence_test(&recurrence::Args {
+            gtf: &gtf,
+            bam: &bam,
+            tab: &tab,
+            fasta: &fasta,
+            out: &out,
+            alpha,
+            ratio: min_test_ratio,
+            threads,
+            min_reads,
+            max_patterns,
+            ties: ties.as_deref(),
+            editing,
+            change: &editing_change,
+        }),
     }
 }
 
@@ -329,6 +567,10 @@ mod hap_collect;
 mod hap_report;
 mod noncanon;
 mod psi;
+mod cluster_verdict;
+mod locus_sequences;
+mod member_discovery;
+mod recurrence;
 
 type Iv = (i64, i64);
 const BAND: i64 = 10;
@@ -687,22 +929,9 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize, quiet_r
 
 const W: i64 = 10;
 
-/// end_choice.supported: the most extended read end that max(2, a tenth of the reads) reach within W; none such: the
-/// middle of the densest 2 W window. `up` = +1 when a larger coordinate is the more extended end.
+/// end_choice.supported (rustle::supported_end, shared with `utilities unspliced-relatives`)
 fn supported(v: &[i64], up: i64) -> i64 {
-    let mut a = v.to_vec();
-    a.sort_unstable();
-    let n = a.len();
-    let need = 2.max(n.div_ceil(10));
-    let within = |x: i64| a.partition_point(|y| *y <= x + W) - a.partition_point(|y| *y < x - W);
-    let hit = if up > 0 { a.iter().rev().find(|x| within(**x) >= need) } else { a.iter().find(|x| within(**x) >= need) };
-    if let Some(x) = hit {
-        return *x;
-    }
-    let right = |i: usize| a.partition_point(|y| *y <= a[i] + 2 * W);
-    let best = (0..n).fold(0, |b, i| if (right(i) - i, up * a[i]) > (right(b) - b, up * a[b]) { i } else { b }); // the first of equals
-    let win = &a[best..right(best)];
-    win[win.len() / 2]
+    rustle::supported_end(v, up, W)
 }
 
 /// end_choice.new_ends: (start, end) of the transcript after the rule, 0-based half-open; inward only, inside the end exons.
@@ -2303,6 +2532,11 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
     println!("em_filter: {} loci: expressed {}, shared {}, homology_only {} (under {min_em} reads by EM; kept and labelled) -> {out}.gtf", meta.len(), n("expressed"), n("shared"), n("homology_only"));
     Ok(())
 }
+
+// register 2570: the placed-side stages
+mod flair_like;
+mod placed;
+mod project_models;
 
 #[cfg(test)]
 mod tests {

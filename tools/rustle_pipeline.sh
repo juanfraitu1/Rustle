@@ -126,7 +126,8 @@
 #             RUSTLE_COPIES_SEQUENCES=1 (opt-in, register 1926; needs --fasta): how many distinct sequences the tied reads
 #             show among copies the reference cannot separate (IsoCon's test on genome alignments) ->
 #             PREFIX.copies.sequences.tsv and the report column tied_sequences. Sequences, not copies: alleles count.
-#             Its collected reads are cached in PREFIX.copies.sequences.cache (debug mode only; RUSTLE_COPIES_SEQUENCES_CACHE=1 / 0 sets it alone).
+#             Run by `bam_tables recurrence-test` (register 2570); the read cache PREFIX.copies.sequences.cache was the script's
+#             (tools/recurrence_test.py --cache writes it for the bench scripts that read it).
 #             RUSTLE_COPIES_PSV (unset = 1 since 2026-12-07, user; 0 = off; row 2206, before it rows 2074 / 2075; needs --eqx
 #             alignments): the per-copy test at the bases that distinguish the copies -> PREFIX.copies.psv.tsv (own_reads,
 #             fit_reads, lack_reads, own_share_max), report columns psv_label / psv_supported. A near-tied read CARRIES the
@@ -229,7 +230,7 @@
 #             crosses >= 2 exon junctions cleanly at identity >= 0.80 (tools/pseudogene_places.py) -> PREFIX.pseudogene_places.tsv
 #             (every place, expressed or silent, with its parent locus) and PREFIX.pseudogene_places.gtf (zero-read models of
 #             the silent ones: a separate layer, never the assembly). Three human samples: parent right 0.91-0.95, about 4 in
-#             10 annotated processed pseudogenes of expressed parents reached. Needs PREFIX.gtf, --fasta, minimap2, python3 + pysam.
+#             10 annotated processed pseudogenes of expressed parents reached. Needs PREFIX.gtf, --fasta, minimap2 (`annot_utils pseudogene-places`; no python3 since row 2570).
 #             RUSTLE_PSEUDOGENES_READS=1 (opt-in, registers 2423 / 2430; needs --bam with all secondaries, -N 50 -p 0.1 = `map` with RUSTLE_MAP_P=0.1: a slim BAM
 #             loses 0.93-0.97 of them) adds READ places: secondaries that run straight through >= 2 of their primary's introns,
 #             >= 10 reads, every one under 0.7 of its primary's ms -> PREFIX.pseudogene_places.reads.tsv, and the silent ones the
@@ -272,8 +273,8 @@
 #             transcript), PREFIX.provenance.family_reads.tsv.gz. Reconstructed from the BAM and PREFIX.copies.gtf (or
 #             PREFIX.gtf); what is inferred is marked in tools/read_provenance.py.
 #   placed    OPT-IN, never in `all` (registers 2018, 2020, 2073, 2083): sequences the reference lacks at the family loci.
-#             The reads of every family copy are clustered by the differences they carry together (bench/copies_families/
-#             locus_sequences.py on the whole BAM, tools/placed_sequences.py calls); per cluster the genome over its reads,
+#             The reads of every family copy are clustered by the differences they carry together (`bam_tables
+#             locus-sequences` on the whole BAM, tools/placed_sequences.py calls); per cluster the genome over its reads,
 #             with those differences written in, becomes an extra sequence PLACED_i -> PREFIX.placed.fa; the reads of the
 #             called loci are aligned again to genome + extra sequences -> PREFIX.placed.bam, PREFIX.placed.tsv (per
 #             sequence: its cluster's reads, how many now sit on it, how many of the locus's other reads it takes = `pull`,
@@ -296,7 +297,7 @@
 #             RUSTLE_MEMBERS_MIN_RATIO 0.3) -> PREFIX.members.tsv (place, source locus, reads, score ratio, the assembled
 #             locus there or `.`) and PREFIX.members.gtf (a model per place with no assembled locus, copies_status
 #             "member_candidate"). Where relatives are, expressed or not. Needs a BAM mapped with -p 0.1 (`map` with RUSTLE_MAP_P=0.1; the default is 0.8 since 2026-12-21): the
-#             slim mapping mode removes these records (row 1909). Needs python3 + pysam.
+#             slim mapping mode removes these records (row 1909). Runs `bam_tables member-discovery` (no Python).
 #             Repeat filter (rows 1956 / 1967 / 1968): ON when FASTA.repeats.bed exists (RUSTLE_MEMBERS_REPEATS=BED names
 #             another file, set empty = off): leaves out the places whose footprint is at least RUSTLE_MEMBERS_MAX_REPEAT
 #             (0.5) inside the BED unless they lie within RUSTLE_MEMBERS_NEIGHBOUR_BP (1000000, 0 = none) of their source
@@ -379,7 +380,7 @@
 #   tools/rustle_pipeline.sh altends --bam B --fasta G --out PREFIX   OPT-IN: PREFIX.altends.gtf = PREFIX.gtf + alt_tes attributes
 #                              (the commonest read 3' end when it is not the emitted one; polyA-signal and A-rich flags)
 #   tools/rustle_pipeline.sh repeatloci --bam B --fasta G --out PREFIX   OPT-IN (registers 1698 / 1702): PREFIX.repeat_loci.tsv marks
-#     assembly loci that are soft-masked repeats or rDNA (a table; nothing is dropped). Needs python3 + pysam + minimap2.
+#     assembly loci that are soft-masked repeats or rDNA (a table; nothing is dropped). Needs minimap2.
 #   tools/rustle_pipeline.sh exonmap --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1595): PREFIX.fam.exonmap.columns.tsv =
 #     the exon columns of each family, each core (every member), accessory (some) or private (one); PREFIX.fam.exonmap.gfa/ = a graph
 #     view per family (segments tagged with the class, one path per member, Bandage colours). Reads the families output only. `annot_utils exon-map` / `exon-map-gfa`.
@@ -388,13 +389,16 @@
 #     copy another copy has the sites for, and uses), g2s.tsv + g2s.genome.gtf (the nearest spliced copy's junctions written in each
 #     copy's own coordinates, no aligner), summary.tsv. Needs minimap2, seqwish, vg, samtools on PATH (pixi environment `graph`).
 #     Copies without transcripts are added with `tools/graph_compare.py stage ... --extra LOCI.tsv`. Reads the families output only.
-#   tools/rustle_pipeline.sh graph --bam B --fasta G --out PREFIX   OPT-IN (register 2569), named only: the family variation graph as
+#   tools/rustle_pipeline.sh graph --bam B --fasta G --out PREFIX   DEFAULT last in `all` (register 2569, user 2026-12-21; RUSTLE_GRAPH=0
+#     off, =1 required; skipped with a note when seqwish / vg are not on PATH), or by name: the family variation graph as
 #     the place every stage's result is written. PREFIX.graph/ = graphcmp's per-family graph (copies, assembled transcripts and, when
 #     PREFIX.hap.vcf exists, each copy's two haplotypes as paths) + tools/graph_aggregate.py: per family paths.tsv (per path: copy
 #     label, PSV label, EM status / reads, `missing` verdict, reads), reads.tsv.gz (per read: primary copy, tied copies, transcript,
 #     haplotype), family.gfa (the graph, every path tagged with its row) and family.sites.tsv (PSV / ALLELE / MIXED); aggregate.tsv
 #     per family. Nothing is computed again and no read is aligned to the graph. A family above 200 copies or with a tool call over
 #     RUSTLE_GRAPH_TIMEOUT seconds (default 600) keeps the same tables in genome coordinates, status `linear`. Changes no product.
+#     After stage `placed` on the same prefix (PREFIX.placed.fa not older than PREFIX.fam.copies.tsv) each placed sequence is a
+#     path PLACED#PLACED_i tied to the copy it was cut from, with its call / pull in paths.tsv and its reads in reads.tsv.gz.
 #   tools/rustle_pipeline.sh xlift --fasta G --out PREFIX --target OTHER_GENOME.fa [--target-gtf OTHER.gtf [--target-bam OTHER.bam] [--boundary]] [--threads N]   OPT-IN (register 2526):
 #     the assembly (PREFIX.final.gtf, else PREFIX.gtf) moved to another species' genome, no annotation read: PREFIX.xlift.lifted.gtf,
 #     PREFIX.xlift.lift.tsv (per transcript: lifted, intron chain kept, splice sites at the lifted place), PREFIX.xlift.lift.introns.tsv.
@@ -404,8 +408,8 @@
 #     --boundary (register 2536b): a `lacks` junction whose exon boundary a spliced alignment of the source transcript puts elsewhere
 #     becomes `moved` (about 1 in 20; a lift artifact, not a splicing difference). Use both before reading `lacks` as a difference
 #     (test_data/xlift_example, docs/WALKTHROUGH.md section 7).
-#     Variation graphs per gene (graph to graph, graph to genome): `tools/xlift.py graphs` (pixi environment `graph`). Needs minimap2,
-#     samtools, python3 + pysam. The lift places each gene once: inside multi-copy families read `lacks` as this copy, not this species.
+#     Variation graphs per gene (graph to graph, graph to genome): `tools/xlift.py graphs` (pixi environment `graph`, python3 + pysam). The stage itself is
+#     `annot_utils xlift lift / compare` (row 2570) and needs minimap2, samtools. The lift places each gene once: inside multi-copy families read `lacks` as this copy, not this species.
 #   tools/rustle_pipeline.sh sdcontext --fasta G --out PREFIX   DEFAULT in `all` after copies when the genome has a SEDEF BED (row 2480, user 2026-12-18; RUSTLE_SD_CONTEXT=0 off, =1 required): SD context of
 #     each family (tools/sd_context.py; row 2461 rules, SD rows as the alignment source, tandem_array as fill-in): sd_borne / own_diagonal /
 #     tandem_array / no_unique_match / mixed -> PREFIX.fam.sd_context.tsv and the column sd_context in PREFIX.copies.families.tsv. A label;
@@ -611,8 +615,8 @@
 #   RUSTLE_POLISH_TES_EXTEND=on adds `--polish-tes-extend` to `assemble` (default unset = off; register 1488);
 #   RUSTLE_MONO_MODEL=cluster adds `--mono-model` to `assemble` (default unset = off; register 1489);
 #   RUSTLE_FINAL_SUBCHAIN=drop|off: the sub-chain drop as a fourth final.gtf layer (default drop, register 1498);
-#   RUSTLE_PYTHON=python3: the interpreter for families' extra representatives (RUSTLE_FAMREPS, default on) and assign's skip lists
-#     (RUSTLE_EXCLUDE_BED / RUSTLE_EXCLUDE_SOFTMASK / RUSTLE_EXCLUDE_FASTA / RUSTLE_ANNOTATED_ONLY); not needed otherwise.
+#   RUSTLE_PYTHON=python3: the interpreter of the stages that still run a tools/ script. Assign's skip lists (RUSTLE_EXCLUDE_BED /
+#     RUSTLE_EXCLUDE_SOFTMASK / RUSTLE_EXCLUDE_FASTA / RUSTLE_ANNOTATED_ONLY) are annot_utils commands and need none (register 2570).
 #   RUSTLE_EXCLUDE_SOFTMASK=0.9 (opt-in, register 1690): assign skips families whose copies are mostly soft-masked (>= that
 #     share of exon bases lowercase in --fasta): satellite and transposon-class families, on any masked genome, no BED needed.
 #     Does not catch rRNA reliably. May be set together with RUSTLE_EXCLUDE_BED (the lists are joined).
@@ -836,7 +840,7 @@ esac
 # other stage keeps good (RP_ASM_OWN; `--seed-pool good` = the default before that date, good for the main assembly too).
 # DEBUG MODE (user 2026-12-21, for the release): caches are written in debug mode only. Debug mode = --debug (or --cache), or
 # RUSTLE_DEBUG=1 in the environment, or a file .rustle_debug beside tools/ (untracked: a development checkout stays in debug
-# mode, a clone does not); --no-cache and RUSTLE_DEBUG=0 turn it off. It switches PREFIX.cache/, PREFIX.copies.sequences.cache and
+# mode, a clone does not); --no-cache and RUSTLE_DEBUG=0 turn it off. It switches PREFIX.cache/ and
 # PREFIX.soto.famcn.matrix; products are the same with and without. RP_DEBUG carries it to the stages `all` starts and
 # RUSTLE_DEBUG leaves the environment, so it is in no cache key and no resume record. Stage sd reuses a finished scan unless
 # --no-cache is given (the scan is that stage's product; outside debug mode it lies in PREFIX.sd.d, not PREFIX.cache); --inspect is a debug dump and turns debug mode on. A `case "$STAGE"` block, as the checks above (figures' code hash).
@@ -972,7 +976,7 @@ stage_expansions() {
   [ -n "$FASTA" ] && [ -n "$OUT" ] && [ -n "$GFF" ] && [ -n "${RUSTLE_EXPANSIONS_GENES:-}" ] || { echo "[rustle_pipeline] expansions needs --fasta, --gff ANNOT, --out and RUSTLE_EXPANSIONS_GENES=GENE1,GENE2" >&2; exit 2; }
   [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] expansions: $FASTA has no .fai (samtools faidx $FASTA)" >&2; exit 2; }
   [ -s "$GFF" ] || { echo "[rustle_pipeline] expansions: $GFF is missing or empty" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/expansions.py" --fasta "$FASTA" --annot "$GFF" --genes "$RUSTLE_EXPANSIONS_GENES" \
+  rs_run annot_utils expansions --fasta "$FASTA" --annot "$GFF" --genes "$RUSTLE_EXPANSIONS_GENES" \
     --out "$OUT" --threads "$JOB_THREADS" --min-identity "${RUSTLE_EXPANSIONS_MIN_ID:-0.90}" --secondary-ratio "${RUSTLE_EXPANSIONS_P:-0.001}" $([ "${RUSTLE_EXPANSIONS_SEGMENTS:-1}" = 0 ] && echo --no-segments) || { echo "[rustle_pipeline] expansions failed" >&2; exit 1; }
 }
 
@@ -1383,7 +1387,7 @@ case "${RUSTLE_POLISH_MONO_SHADOW_RATIO:-}" in ""|0) ;; *[!0-9.]*) echo "[rustle
 # hours later inside its stage
 for v in RUSTLE_FRAC_RESCUE RUSTLE_END_RESCUE RUSTLE_ONEREAD RUSTLE_TIED_FRAGMENTS RUSTLE_ONE_READ_CHAINS RUSTLE_ONEREAD_GATE RUSTLE_RANKED_LIST \
     RUSTLE_UNSPLICED_RELATIVES RUSTLE_FAMILIES_ADDITIONS RUSTLE_UNSPLICED_MEMBERS RUSTLE_COPIES_UNSPLICED RUSTLE_COPIES_SUPPORT RUSTLE_COPIES_CLUSTERS \
-    RUSTLE_MULTICOPY_MONO RUSTLE_MULTICOPY_GATE RUSTLE_HAP_HOM RUSTLE_FAMGTF_MEMBERS_ONLY RUSTLE_PSEUDOGENES_READS RUSTLE_PROTEINS_SIMILAR RUSTLE_SD_CONTEXT \
+    RUSTLE_MULTICOPY_MONO RUSTLE_MULTICOPY_GATE RUSTLE_HAP_HOM RUSTLE_FAMGTF_MEMBERS_ONLY RUSTLE_PSEUDOGENES_READS RUSTLE_PROTEINS_SIMILAR RUSTLE_SD_CONTEXT RUSTLE_GRAPH \
     RUSTLE_SHORTEXONS_KEEP RUSTLE_SEEDPOOL_KEEP; do
   case "${!v:-}" in ""|0|1) ;; *) echo "[rustle_pipeline] $v must be 0 or 1 (got '${!v}')" >&2; exit 2 ;; esac; done
 for v in RUSTLE_ONEREAD_MIN_SCORE RUSTLE_FRAC_RESCUE_CUT; do
@@ -1558,10 +1562,10 @@ stage_assemble() {
     # strict (the default): the pool is written by `utilities seed-rule` (register 2348; the only route since 2026-12-14). The other
     # --seed-ties: by tools/pool_bam.py.
     local pool_run=(${RUSTLE_PYTHON:-python3} "${pool_cmd[@]}")
-    # row 2352: `utilities pool-bam` (the pools of --seed-ties all / gated) writes the same records and runs only with RUSTLE_SEEDPOOL_PYTHON=0. Since row 2356 it is
-    # faster than the script (human own 24 -> 19 s) and gives the same GTFs through the driver (row 2357); making it the default is the user's call
+    # row 2352: `utilities pool-bam` (the pools of --seed-ties all / gated) writes the same records and is their route since row 2570 (RUSTLE_SEEDPOOL_PYTHON=1 = the script). Since row 2356 it is
+    # faster than the script (human own 24 -> 19 s) and gives the same GTFs through the driver (row 2357); user 2026-12-21: the binary
     if [ "$RUSTLE_SEED_TIES" = strict ]; then pool_run=(rs_run utilities "${pool_cmd[@]}")
-    elif [ "${RUSTLE_SEEDPOOL_PYTHON:-1}" != 1 ] && command -v samtools > /dev/null 2>&1 && [[ "$("$BIN/utilities" seed-rule --help 2> /dev/null)" == *"--$([ "${RUSTLE_SEED_REPICK:-0}" = 1 ] && printf repick || printf mode)"* ]]; then   # row 2355: --repick too, with a binary that has it
+    elif [ "${RUSTLE_SEEDPOOL_PYTHON:-0}" != 1 ] && command -v samtools > /dev/null 2>&1 && [[ "$("$BIN/utilities" seed-rule --help 2> /dev/null)" == *"--$([ "${RUSTLE_SEED_REPICK:-0}" = 1 ] && printf repick || printf mode)"* ]]; then   # row 2355: --repick too, with a binary that has it
       pool_run=("$BIN/utilities" pool-bam "${pool_cmd[@]:1}")
     fi
     local sig; sig=$(printf '%s\n' "${pool_run[@]}" | sed "s|^$od/|POOL/|")
@@ -1940,7 +1944,7 @@ stage_unspliced_relatives() {
   if grep -q 'unspliced_relative "' "$OUT.gtf"; then return 0; fi
   local table="${AS_TABLE:-}" tbam="$BAM"; ( seed_score_table ) > "$OUT.unspliced_relatives.log" 2>&1 || true
   [ -n "$table" ] || table=$OUT.molecules.tsv   # the subshell's choice: seed_score_table always leaves PREFIX.molecules.tsv as, or linking to, it
-  if [ -s "$table" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/unspliced_relatives.py" "$OUT.gtf" "$BAM" "$table" "$OUT.unspliced_relatives.tmp.gtf" "$THREADS" >> "$OUT.unspliced_relatives.log" 2>&1 && [ -s "$OUT.unspliced_relatives.tmp.gtf" ]; then
+  if [ -s "$table" ] && rs_run utilities unspliced-relatives "$OUT.gtf" "$BAM" "$table" "$OUT.unspliced_relatives.tmp.gtf" "$THREADS" >> "$OUT.unspliced_relatives.log" 2>&1 && [ -s "$OUT.unspliced_relatives.tmp.gtf" ]; then
     # the families stage reads $FAM_GTF (PREFIX.families.gtf, written by the assembler), not $OUT.gtf: without this the new
     # models could never become family members (found 2026-11-29: 0 of 102 on KB3781)
     if [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && ! grep -q 'unspliced_relative "' "$FAM_GTF"; then
@@ -2145,6 +2149,16 @@ final_oneread() {
 }
 # Register 1766 (user 2026-11-16): transcript lines of $OUT.final.gtf get orf_len and ptc attributes (tools/gtf_ptc.py; ptc "1" = the
 # longest ORF stops > 50 nt before the last junction). A tag only, nothing is dropped; RUSTLE_PTC=0 = off; a failure leaves the file as it was.
+# Row 2570: RUSTLE_NMD=1 (opt-in) = $OUT.final.nmd.tsv, the three-state NMD call of `utilities gtf-nmd` per multi-exon
+# transcript of the finished $OUT.final.gtf. A table only; a failure leaves no table and changes nothing else.
+final_nmd() {
+  [ "${RUSTLE_NMD:-0}" = 1 ] || return 0
+  if rs_run utilities gtf-nmd "$OUT.final.gtf" "$FASTA" > "$OUT.final.nmd.tsv.tmp" 2> "$OUT.nmd.log" && [ -s "$OUT.final.nmd.tsv.tmp" ]; then
+    mv -f "$OUT.final.nmd.tsv.tmp" "$OUT.final.nmd.tsv"; say "assemble: NMD calls of $(($(wc -l < "$OUT.final.nmd.tsv") - 1)) transcripts in $OUT.final.nmd.tsv"
+  else
+    rm -f "$OUT.final.nmd.tsv.tmp"; say "assemble: WARNING the NMD table failed (see $OUT.nmd.log)"
+  fi
+}
 final_ptc() {
   [ "${RUSTLE_PTC:-1}" != 0 ] || return 0
   if rs_run utilities gtf-ptc "$OUT.final.gtf" "$FASTA" "$OUT.final.gtf.ptc.tmp" > "$OUT.ptc.log" 2>&1 && [ -s "$OUT.final.gtf.ptc.tmp" ]; then
@@ -2217,7 +2231,7 @@ final_end_rescue() {
 # (half its primary reads fit within AS 10 without such an intron). A failure leaves $OUT.final.gtf as it was.
 final_long_intron_rival() {
   [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" = 1 ] || return 0
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/long_intron_rival.py" "$BAM" "$OUT.final.gtf" "$OUT.final.rival.tmp.gtf" "$OUT.long_introns.tsv" 10 "${JOB_THREADS:-$THREADS}" > "$OUT.long_introns.log" 2>&1 \
+  if rs_run utilities long-intron-rival "$BAM" "$OUT.final.gtf" "$OUT.final.rival.tmp.gtf" "$OUT.long_introns.tsv" 10 "${JOB_THREADS:-$THREADS}" > "$OUT.long_introns.log" 2>&1 \
      && [ -s "$OUT.final.rival.tmp.gtf" ]; then
     mv -f "$OUT.final.rival.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.long_introns.log") -> $OUT.final.gtf ($OUT.long_introns.tsv)"
   else rm -f "$OUT.final.rival.tmp.gtf"; say "assemble: WARNING the long-intron rival filter failed (see $OUT.long_introns.log); $OUT.final.gtf keeps them"; fi
@@ -2346,6 +2360,7 @@ layered_report() {
     final_noncanon
     final_long_intron_rival
     gtf_tpm "$OUT.final.gtf"
+    final_nmd
     ranked_list   # tier 1 = this final.gtf, after the ends, ptc and non-canonical steps
   else
     say "assemble: WARNING the layered assembly failed (see $OUT.final.log); $OUT.gtf and the families input are unaffected"
@@ -2453,16 +2468,14 @@ stage_multicopy() {
 # siblings: OPT-IN, named only (register 1628; never part of `all`). $OUT.sibling.gtf = $OUT.gtf + the chains a family sibling's
 # model projects onto a member that exactly one primary alignment carries, from a read with no rival placement (AS table).
 # Quality bar passed on three samples (correct share above the 2-read chains), yield bar failed (12-20 correct chains a
-# sample): the user ported it as opt-in 2026-11-11. $OUT.gtf and every other product are untouched. Needs python3 + pysam.
+# sample): the user ported it as opt-in 2026-11-11. $OUT.gtf and every other product are untouched. Needs python3 + pysam
+# (tools/project_models.py; the chain choice is annot_utils sibling-chains = tools/sibling_chains.py, register 2570).
 stage_siblings() {
   local f; for f in gtf fam.copies.tsv molecules.tsv; do
     [ -s "$OUT.$f" ] || { echo "[rustle_pipeline] siblings needs $OUT.$f (run assemble and families first)" >&2; exit 2; }
   done
-  # shortcut: RUSTLE_PYTHON runs UNQUOTED on purpose, so it can be a command with arguments ("pixi run python", the tests' "bash py.sh");
-  # a python path that contains a space is therefore not supported (audit 2026-11-19, finding 15 withdrawn)
-  local py=${RUSTLE_PYTHON:-python3}
-  { $py "$RP_DRIVER_DIR/project_models.py" "$OUT.gtf" "$OUT.fam.copies.tsv" "$FASTA" "$BAM" "$OUT.sibling.d" --threads "$THREADS" --as-table "$OUT.molecules.tsv" \
-      && $py "$RP_DRIVER_DIR/sibling_chains.py" emit "$OUT.gtf" "$OUT.sibling.d" "$OUT.sibling.gtf.tmp"; } > "$OUT.sibling.log" 2>&1 \
+  { rs_run bam_tables project-models "$OUT.gtf" "$OUT.fam.copies.tsv" "$FASTA" "$BAM" "$OUT.sibling.d" --threads "$THREADS" --as-table "$OUT.molecules.tsv" \
+      && rs_run annot_utils sibling-chains emit "$OUT.gtf" "$OUT.sibling.d" "$OUT.sibling.gtf.tmp"; } > "$OUT.sibling.log" 2>&1 \
     || { echo "[rustle_pipeline] siblings failed (see $OUT.sibling.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.sibling.gtf.tmp"; exit 1; }
   mv -f "$OUT.sibling.gtf.tmp" "$OUT.sibling.gtf"
   say "siblings: $(tail -1 "$OUT.sibling.log") -> $OUT.sibling.gtf"
@@ -2471,13 +2484,13 @@ stage_siblings() {
 # reports (Jaccard 0.87 with FLAIR's spliced chains on gorilla and A119b): every primary alignment's chain as a candidate,
 # FLAIR's end choice and subset filter, reads realigned to the candidate sequences, 3-read floor. Costs a second minimap2
 # pass (0.5-2.8 h) and precision (half the default's on gorilla, a third on A119b); $OUT.gtf and every other product are untouched.
-# Needs python3 + pysam, samtools, minimap2.
+# Needs samtools, minimap2 (bam_tables flair-like; the script tools/flair_like.py is the readable reference).
 stage_flairlike() {
   [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] flairlike needs --bam and --fasta" >&2; exit 2; }
-  local py=${RUSTLE_PYTHON:-python3} s="$RP_DRIVER_DIR/flair_like.py" d="$OUT.flairlike.d"
+  local d="$OUT.flairlike.d"
   mkdir -p "$d"
-  { FLAIR_ENDS=2 $py "$s" firstpass "$BAM" "$FASTA" "$d/fp" "${MM_THREADS:-$THREADS}" \
-      && samtools fastq -F 0x900 -@ 4 "$BAM" | minimap2 -a -t "${MM_THREADS:-$THREADS}" -N 4 "$d/fp.fa" - | $py "$s" gtf "$d/fp.tsv" "$OUT.flairlike.gtf.tmp"; } > "$OUT.flairlike.log" 2>&1 \
+  { FLAIR_ENDS=2 rs_run bam_tables flair-like firstpass "$BAM" "$FASTA" "$d/fp" "${MM_THREADS:-$THREADS}" \
+      && samtools fastq -F 0x900 -@ 4 "$BAM" | minimap2 -a -t "${MM_THREADS:-$THREADS}" -N 4 "$d/fp.fa" - | rs_run bam_tables flair-like gtf "$d/fp.tsv" "$OUT.flairlike.gtf.tmp"; } > "$OUT.flairlike.log" 2>&1 \
     || { echo "[rustle_pipeline] flairlike failed (see $OUT.flairlike.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.flairlike.gtf.tmp"; exit 1; }
   mv -f "$OUT.flairlike.gtf.tmp" "$OUT.flairlike.gtf"
   say "flairlike: $(tail -1 "$OUT.flairlike.log") -> $OUT.flairlike.gtf"
@@ -2558,7 +2571,7 @@ stage_chainscore() {
 # $OUT.gtf is not touched. Failed its held-out bar on KB3781 (+0.013 over the read-count curve), so it is not a default.
 stage_trunc5() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] trunc5 needs $OUT.gtf (run assemble first) and --bam" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/trunc5.py" "$OUT.gtf" "$BAM" "$OUT.trunc5.gtf.tmp" "$THREADS" > "$OUT.trunc5.log" 2>&1 \
+  rs_run utilities trunc5 "$OUT.gtf" "$BAM" "$OUT.trunc5.gtf.tmp" "$THREADS" > "$OUT.trunc5.log" 2>&1 \
     || { echo "[rustle_pipeline] trunc5 failed (see $OUT.trunc5.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.trunc5.gtf.tmp"; exit 1; }
   mv -f "$OUT.trunc5.gtf.tmp" "$OUT.trunc5.gtf"
   say "trunc5: $(tail -1 "$OUT.trunc5.log") -> $OUT.trunc5.gtf"
@@ -2600,7 +2613,7 @@ stage_capstarts() {
 # weaker shifted-site chains with indels beside the moved intron (tools/shiftdrop.py). $OUT.gtf is never changed.
 stage_shiftdrop() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] shiftdrop needs $OUT.gtf (run assemble first) and --bam" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/shiftdrop.py" "$OUT.gtf" "$BAM" "$OUT.shiftdrop.gtf.tmp" "$THREADS" > "$OUT.shiftdrop.log" 2>&1 \
+  rs_run utilities shiftdrop "$OUT.gtf" "$BAM" "$OUT.shiftdrop.gtf.tmp" "$THREADS" > "$OUT.shiftdrop.log" 2>&1 \
     || { echo "[rustle_pipeline] shiftdrop failed (see $OUT.shiftdrop.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.shiftdrop.gtf.tmp"; exit 1; }
   mv -f "$OUT.shiftdrop.gtf.tmp" "$OUT.shiftdrop.gtf"
   say "shiftdrop: $(tail -1 "$OUT.shiftdrop.log") -> $OUT.shiftdrop.gtf"
@@ -2617,12 +2630,13 @@ stage_earlyends() {
 # relatives: OPT-IN, named only (register 1676 / 1737, never part of `all`). Reads the families stage output; changes none of it.
 stage_relatives() {
   sdscan_bed
-  local f s="$RP_DRIVER_DIR/relative_link_rule.py" bed=${RUSTLE_SEDEF_BED:-$FASTA.sedef.bed}
+  local f bed=${RUSTLE_SEDEF_BED:-$FASTA.sedef.bed}
   for f in loci.gff3 loci.gated.paf copies.tsv; do
     [ -s "$OUT.fam.$f" ] || { echo "[rustle_pipeline] relatives needs $OUT.fam.$f (run families first)" >&2; exit 2; }
   done
   [ -s "$bed" ] || { echo "[rustle_pipeline] relatives needs a SEDEF BED of this genome (RUSTLE_SEDEF_BED or $FASTA.sedef.bed): SD links are part of the score" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$s" --sedef "$bed" ${RUSTLE_EXCLUDE_BED:+--exclude-bed "$RUSTLE_EXCLUDE_BED"} "$OUT.fam" "$OUT.fam.relatives.tsv" > "$OUT.fam.relatives.log" 2>&1 \
+  # Rust since 2026-12-21 (annot_utils relative-link-rule = tools/relative_link_rule.py, same bytes, register 2570; the model is built in)
+  rs_run annot_utils relative-link-rule --sedef "$bed" ${RUSTLE_EXCLUDE_BED:+--exclude-bed "$RUSTLE_EXCLUDE_BED"} "$OUT.fam" "$OUT.fam.relatives.tsv" > "$OUT.fam.relatives.log" 2>&1 \
     || { echo "[rustle_pipeline] relatives failed (see $OUT.fam.relatives.log); the families output is unaffected" >&2; exit 1; }
   say "relatives: $(tail -1 "$OUT.fam.relatives.log") (table $OUT.fam.relatives.tsv; links, not members)"
 }
@@ -2684,32 +2698,33 @@ stage_graphcmp() {
 }
 # graph: OPT-IN, named only (register 2569, never part of `all`). graphcmp's family graphs with every stage's result joined on.
 stage_graph() {
-  local gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3} vcf=
+  local gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3} vcf= pl=
   [ -s "$gtf" ] || gtf="$OUT.gtf"
   [ -s "$OUT.fam.copies.tsv" ] || { echo "[rustle_pipeline] graph needs $OUT.fam.copies.tsv (run families first)" >&2; exit 2; }
   [ -s "$gtf" ] || { echo "[rustle_pipeline] graph needs the assembly $OUT.final.gtf or $OUT.gtf (run assemble first)" >&2; exit 2; }
   [ ! "$OUT.fam.copies.tsv" -ot "$OUT.gtf" ] || { echo "[rustle_pipeline] graph: $OUT.fam.copies.tsv is older than $OUT.gtf (another assembly): run families again" >&2; exit 2; }
   [ ! -s "$OUT.hap.vcf" ] || vcf="$OUT.hap.vcf"
+  [ ! -s "$OUT.placed.fa" ] || [ ! -s "$OUT.placed.d/contigs.tsv" ] || [ "$OUT.placed.fa" -ot "$OUT.fam.copies.tsv" ] || pl="$OUT.placed"
   rm -rf "$OUT.graph"
-  { RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
+  { RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPHCMP_PLACED="$pl" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
       && $py "$RP_DRIVER_DIR/graph_aggregate.py" aggregate "$OUT" "$OUT.graph"; } > "$OUT.graph.log" 2>&1 \
     || { echo "[rustle_pipeline] graph failed (see $OUT.graph.log); the run's products are unaffected" >&2; exit 1; }
   say "graph: $(tail -1 "$OUT.graph.log")"
 }
 # xlift: OPT-IN, named only (register 2526, never part of `all`). Reads the assembly; changes no product of the run.
 stage_xlift() {
-  local s="$RP_DRIVER_DIR/xlift.py" gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3}
+  local gtf="$OUT.final.gtf"
   [ -s "$gtf" ] || gtf="$OUT.gtf"
   [ -s "$gtf" ] || { echo "[rustle_pipeline] xlift needs the assembly $OUT.final.gtf or $OUT.gtf (run assemble first)" >&2; exit 2; }
   [ -s "${TARGET:-}" ] || { echo "[rustle_pipeline] xlift needs --target GENOME.fa (the other species' genome)" >&2; exit 2; }
   [ -z "${TARGET_GTF:-}" ] || [ -s "$TARGET_GTF" ] || { echo "[rustle_pipeline] xlift: no such --target-gtf $TARGET_GTF" >&2; exit 2; }
   [ -z "${TARGET_BAM:-}" ] || [ -s "$TARGET_BAM" ] || { echo "[rustle_pipeline] xlift: no such --target-bam $TARGET_BAM" >&2; exit 2; }
   [ -z "${TARGET_BAM:-}${XLIFT_BOUNDARY:-}" ] || [ -n "${TARGET_GTF:-}" ] || { echo "[rustle_pipeline] xlift: --target-bam / --boundary check the comparison, which needs --target-gtf" >&2; exit 2; }
-  $py "$s" lift "$gtf" "$FASTA" "$TARGET" "$OUT.xlift" --threads "$THREADS" --bin "$BIN" > "$OUT.xlift.log" 2>&1 \
+  rs_run annot_utils xlift lift "$gtf" "$FASTA" "$TARGET" "$OUT.xlift" --threads "$THREADS" --bin "$BIN" > "$OUT.xlift.log" 2>&1 \
     || { echo "[rustle_pipeline] xlift failed (see $OUT.xlift.log); the run's products are unaffected" >&2; exit 1; }
   say "$(tail -1 "$OUT.xlift.log")"
   [ -n "${TARGET_GTF:-}" ] || return 0
-  $py "$s" compare "$OUT.xlift" "$TARGET_GTF" ${TARGET_BAM:+--bam "$TARGET_BAM"} ${XLIFT_BOUNDARY:+--boundary "$gtf,$FASTA,$TARGET"} --threads "$THREADS" >> "$OUT.xlift.log" 2>&1 \
+  rs_run annot_utils xlift compare "$OUT.xlift" "$TARGET_GTF" ${TARGET_BAM:+--bam "$TARGET_BAM"} ${XLIFT_BOUNDARY:+--boundary "$gtf,$FASTA,$TARGET"} --threads "$THREADS" >> "$OUT.xlift.log" 2>&1 \
     || { echo "[rustle_pipeline] xlift compare failed (see $OUT.xlift.log); the lifted transcripts stand" >&2; exit 1; }
   say "$(tail -1 "$OUT.xlift.log")"
 }
@@ -2719,7 +2734,7 @@ stage_xlift() {
 stage_repeatloci() {
   local ref="${RUSTLE_REPEAT_FASTA:-$RP_DRIVER_DIR/data/rdna_human.fa}"
   [ -s "$OUT.gtf" ] && [ -s "$FASTA" ] && [ -s "$ref" ] || { echo "[rustle_pipeline] repeatloci needs $OUT.gtf (run assemble first), --fasta and $ref" >&2; exit 2; }
-  RUSTLE_SEQFAM_THREADS="$THREADS" ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/repeat_loci.py" "$OUT.gtf" "$FASTA" - "$ref" "$OUT.repeat_loci.tmp" > "$OUT.repeat_loci.log" 2>&1 \
+  rs_run annot_utils repeat-loci "$OUT.gtf" "$FASTA" - "$ref" "$OUT.repeat_loci.tmp" --threads "$THREADS" > "$OUT.repeat_loci.log" 2>&1 \
     || { echo "[rustle_pipeline] repeatloci failed (see $OUT.repeat_loci.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.repeat_loci.tmp.tsv" "$OUT.repeat_loci.tmp.fa"; exit 1; }
   mv -f "$OUT.repeat_loci.tmp.tsv" "$OUT.repeat_loci.tsv"; rm -f "$OUT.repeat_loci.tmp.fa"
   say "repeatloci: $(tail -1 "$OUT.repeat_loci.log") -> $OUT.repeat_loci.tsv"
@@ -2727,10 +2742,10 @@ stage_repeatloci() {
 # altends: OPT-IN, named only (never part of `all`). $OUT.altends.gtf = $OUT.gtf with attributes on multi-exon transcript lines
 # whose commonest full-chain read 3' end is not the emitted (most extended) one: alt_tes, alt_tes_reads, alt_tes_polya_signal,
 # alt_tes_a_rich. No coordinate changes; $OUT.gtf is untouched. Why: about a quarter of A119b's correct chains mostly use a
-# polyA site upstream of the annotated one (docs/STEP0_tool_match_2026-11-11.md §11). Needs python3 + pysam.
+# polyA site upstream of the annotated one (docs/STEP0_tool_match_2026-11-11.md §11). `utilities alt-ends` (tools/alt_ends.py is the reference).
 stage_altends() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] altends needs $OUT.gtf (run assemble first), --bam and --fasta" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/alt_ends.py" "$OUT.gtf" "$BAM" "$FASTA" "$OUT.altends.gtf.tmp" "$THREADS" > "$OUT.altends.log" 2>&1 \
+  rs_run utilities alt-ends "$OUT.gtf" "$BAM" "$FASTA" "$OUT.altends.gtf.tmp" "$THREADS" > "$OUT.altends.log" 2>&1 \
     || { echo "[rustle_pipeline] altends failed (see $OUT.altends.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.altends.gtf.tmp"; exit 1; }
   mv -f "$OUT.altends.gtf.tmp" "$OUT.altends.gtf"
   say "altends: $(tail -1 "$OUT.altends.log") -> $OUT.altends.gtf"
@@ -3080,9 +3095,8 @@ stage_copies() {
         "$OUT.copies.merged_counts.tsv" "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv" "$OUT.copies.sequences.editing.tsv" "$OUT.copies.sequences.skipped.tsv"
   if [ "$ext" = 1 ]; then
     local tab=$OUT.molecules.tsv; [ -s "$tab" ] || tab=$BAM.as_table.tsv
-    local copies_sh=() copies_ca=() copies_pl=() copies_ti=()   # optional paths as arrays: a prefix with a space stays one word
+    local copies_sh=() copies_pl=() copies_ti=()   # optional paths as arrays: a prefix with a space stays one word
     [ "${RUSTLE_COPIES_SHARES:-0}" != 1 ] || [ "${RUSTLE_COPIES_EM_WEIGHT:-1}" = 0 ] || copies_sh=(--shares "$OUT.copies.shares.tsv.gz")
-    [ "${RUSTLE_COPIES_SEQUENCES_CACHE:-$CACHE}" = 0 ] || copies_ca=(--cache "$OUT.copies.sequences.cache")
     # speed audit 2026-12-07 (round 4): the naming step of the merged counts (the annotation parse, 11-20 s) starts beside the
     # EM filter, on PREFIX.multicopy.gtf: in label mode the filter drops nothing, so every locus of PREFIX.copies.gtf has the same
     # exons there and gets the same name. With RUSTLE_COPIES_DROP=1 it starts after the filter, on PREFIX.copies.gtf, as before.
@@ -3100,8 +3114,8 @@ stage_copies() {
     else
       mv -f "$OUT.copies.tmp.gtf" "$OUT.copies.gtf"; mv -f "$OUT.copies.tmp.em.tsv" "$OUT.copies.em.tsv"
       say "copies: $(tail -1 "$OUT.copies.em.log" | sed 's/ -> .*//') -> $OUT.copies.gtf"
-      # The reads it collects are kept in PREFIX.copies.sequences.cache (debug mode, or RUSTLE_COPIES_SEQUENCES_CACHE=1): a rerun of
-      # the tool on the same inputs with other options takes seconds to minutes (user 2026-11-23: keep runs re-runnable).
+      # (until register 2570 the script kept the reads it collected in PREFIX.copies.sequences.cache; the binary collects them
+      # again, in seconds to minutes: tools/recurrence_test.py --cache still writes that file)
       # RUSTLE_COPIES_SEQUENCES=1 (opt-in, register 1926): IsoCon's test on the tied reads of each group of copies the reference
       # cannot separate -> PREFIX.copies.sequences.tsv and the column tied_sequences of the report. Never fails the stage.
       # RUSTLE_COPIES_EDITING (DEFAULT 2 since 2026-12-01, user; 0 = off; rows 2011 / 2014-2017): RNA editing. A sequence that differs from another of its locus and
@@ -3109,7 +3123,7 @@ stage_copies() {
       rm -f "$OUT.copies.sequences.tsv"
       if [ "${RUSTLE_COPIES_SEQUENCES:-0}" = 1 ]; then
         if [ ! -s "${FASTA:-}" ]; then say "copies: RUSTLE_COPIES_SEQUENCES needs --fasta; skipped"
-        elif ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/recurrence_test.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$FASTA" "$OUT.copies.sequences.tsv" --threads "$JOB_THREADS" ${copies_ca[@]+"${copies_ca[@]}"} --editing "${RUSTLE_COPIES_EDITING:-2}" --ties "$OUT.copies.ties.tsv.gz" > "$OUT.copies.sequences.log" 2>&1; then
+        elif ! rs_run bam_tables recurrence-test "$OUT.multicopy.gtf" "$BAM" "$tab" "$FASTA" "$OUT.copies.sequences.tsv" --threads "$JOB_THREADS" --editing "${RUSTLE_COPIES_EDITING:-2}" --ties "$OUT.copies.ties.tsv.gz" > "$OUT.copies.sequences.log" 2>&1; then
           say "copies: the sequence test FAILED (see $OUT.copies.sequences.log); the report has no tied_sequences column"; rm -f "$OUT.copies.sequences.tsv" "$OUT.copies.sequences.tsv.tmp"
         else say "copies: $(tail -1 "$OUT.copies.sequences.log" | sed 's/ -> .*//') -> $OUT.copies.sequences.tsv"; fi
       fi
@@ -3199,13 +3213,13 @@ stage_copies() {
       # at the unit the paper uses it at, adapted to one reference: the loci that tied reads touch are joined into clusters of
       # near-identical sequence (RUSTLE_COPIES_CLUSTER_IDENTITY, 0.99) and a tied read is decided for a cluster when every alignment
       # within 10 ms of its best lies in it, ambiguous otherwise -> PREFIX.copies.clusters.tsv, PREFIX.copies.cluster_loci.tsv. A verdict is
-      # "one of N loci"; N is in the tables. Needs the tie table of the labels, --fasta, pysam and minimap2 on PATH; a failure is
-      # reported and changes no other product (tools/cluster_verdict.py).
+      # "one of N loci"; N is in the tables. Needs the tie table of the labels, --fasta and minimap2 on PATH; a failure is
+      # reported and changes no other product (`bam_tables cluster-verdict`; tools/cluster_verdict.py is the readable reference).
       case "${RUSTLE_COPIES_CLUSTERS:-0}" in
         0) rm -f "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv" ;;
         1) if [ ! -s "$OUT.copies.ties.tsv.gz" ] || [ -z "${FASTA:-}" ] || ! command -v minimap2 > /dev/null; then
              rm -f "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv"; say "copies: clusters SKIPPED (needs $OUT.copies.ties.tsv.gz, --fasta and minimap2 on PATH)"
-           elif ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/cluster_verdict.py" "$OUT.multicopy.gtf" "$FASTA" "$OUT.copies.ties.tsv.gz" "$OUT.copies" --identity "${RUSTLE_COPIES_CLUSTER_IDENTITY:-0.99}" --threads "$JOB_THREADS" > "$OUT.copies.clusters.log" 2>&1; then
+           elif rs_run bam_tables cluster-verdict "$OUT.multicopy.gtf" "$FASTA" "$OUT.copies.ties.tsv.gz" "$OUT.copies" --identity "${RUSTLE_COPIES_CLUSTER_IDENTITY:-0.99}" --threads "$JOB_THREADS" > "$OUT.copies.clusters.log" 2>&1; then
              say "copies: $(tail -1 "$OUT.copies.clusters.log" | sed 's/^cluster_verdict: //; s/ -> .*//') -> $OUT.copies.clusters.tsv, $OUT.copies.cluster_loci.tsv"
            else rm -f "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv"; say "copies: clusters FAILED (see $OUT.copies.clusters.log); no other product is affected"; fi ;;
         *) echo "[rustle_pipeline] RUSTLE_COPIES_CLUSTERS must be 0 or 1 (got '$RUSTLE_COPIES_CLUSTERS')" >&2; exit 2 ;;
@@ -3319,7 +3333,6 @@ stage_hapcompare() {
 }
 # pseudogenes: OPT-IN, named only (registers 2418 / 2419, never part of `all`). Two NEW files; no other product changes.
 stage_pseudogenes() {
-  local py=${RUSTLE_PYTHON:-python3}
   [ -s "$OUT.gtf" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] pseudogenes needs $OUT.gtf (run assemble first) and --fasta" >&2; exit 2; }
   command -v minimap2 >/dev/null || { echo "[rustle_pipeline] pseudogenes needs minimap2 on PATH" >&2; exit 2; }
   local pgr=()
@@ -3330,7 +3343,7 @@ stage_pseudogenes() {
     *) echo "[rustle_pipeline] RUSTLE_PSEUDOGENES_READS must be 0 or 1, not '$RUSTLE_PSEUDOGENES_READS'" >&2; exit 2;;
   esac
   rm -f "$OUT.pseudogene_places.reads.tsv"
-  "$py" "$RP_DRIVER_DIR/pseudogene_places.py" "$OUT.gtf" "$FASTA" "$OUT" --threads "${THREADS:-4}" ${pgr[@]+"${pgr[@]}"} > "$OUT.pseudogene_places.log" 2>&1 \
+  rs_run annot_utils pseudogene-places "$OUT.gtf" "$FASTA" "$OUT" --threads "${THREADS:-4}" ${pgr[@]+"${pgr[@]}"} > "$OUT.pseudogene_places.log" 2>&1 \
     || { rm -rf "$OUT".pseudogene_places.*tmp* "$OUT.pseudogene_places.reads.d"; echo "[rustle_pipeline] pseudogenes failed (see $OUT.pseudogene_places.log); no other product is affected" >&2; exit 1; }
   say "pseudogenes: $(tail -1 "$OUT.pseudogene_places.log" | sed 's/^pseudogene_places: //; s/ -> .*//') -> $OUT.pseudogene_places.tsv, $OUT.pseudogene_places.gtf"
   [ ${#pgr[@]} = 0 ] || say "pseudogenes: $(grep '^pseudogene_places: read places' "$OUT.pseudogene_places.log" | sed 's/^pseudogene_places: //; s/ -> .*//') -> $OUT.pseudogene_places.reads.tsv"
@@ -3350,7 +3363,7 @@ stage_famgtf() {
     say "famgtf: $(tail -1 "$OUT.fam.protein_members.log" | sed 's/^protein_members: //; s/ -> .*//') -> $OUT.fam.protein_members.tsv"
     extra+=(--joins "$OUT.fam.protein_members.tsv")
   fi
-  "$py" "$RP_DRIVER_DIR/family_relations_gtf.py" "$OUT" ${extra[@]+"${extra[@]}"} > "$OUT.relations.log" 2>&1 \
+  rs_run annot_utils family-relations-gtf "$OUT" ${extra[@]+"${extra[@]}"} > "$OUT.relations.log" 2>&1 \
     || { rm -f "$OUT.relations.gtf.tmp"; echo "[rustle_pipeline] famgtf failed (see $OUT.relations.log); no other product is affected" >&2; exit 1; }
   say "famgtf: $(tail -1 "$OUT.relations.log" | sed 's/^family_relations_gtf: //; s/ -> .*//') -> $OUT.relations.gtf"
 }
@@ -3425,7 +3438,7 @@ stage_members() {
     mex+=(--repeats "$rep" --max-repeat "${RUSTLE_MEMBERS_MAX_REPEAT:-0.5}" --neighbour-bp "${RUSTLE_MEMBERS_NEIGHBOUR_BP:-1000000}")
     say "members: repeat filter on ($rep)"
   fi
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/member_discovery.py" "$gtf" "$BAM" "$OUT.members.tmp" --min-reads "${RUSTLE_MEMBERS_MIN_READS:-5}" --min-ratio "${RUSTLE_MEMBERS_MIN_RATIO:-0.3}" "${mtab[@]}" "${mex[@]}" --threads "$JOB_THREADS" > "$OUT.members.log" 2>&1 \
+  rs_run bam_tables member-discovery "$gtf" "$BAM" "$OUT.members.tmp" --min-reads "${RUSTLE_MEMBERS_MIN_READS:-5}" --min-ratio "${RUSTLE_MEMBERS_MIN_RATIO:-0.3}" "${mtab[@]}" "${mex[@]}" --threads "$JOB_THREADS" > "$OUT.members.log" 2>&1 \
     || { echo "[rustle_pipeline] members failed (see $OUT.members.log); no other product is affected" >&2; rm -f "$OUT.members.tmp".*; exit 1; }
   mv -f "$OUT.members.tmp.members.tsv" "$OUT.members.tsv"; mv -f "$OUT.members.tmp.members.gtf" "$OUT.members.gtf"
   say "$(tail -1 "$OUT.members.log" | sed 's/ -> .*//') -> $OUT.members.tsv, $OUT.members.gtf"
@@ -3445,18 +3458,18 @@ stage_placed() {
   # the loci to search: the family copies of this run
   awk -F'\t' 'NR==FNR { if (FNR==1) { for (i=1; i<=NF; i++) if ($i=="gene_id") c=i; next } g[$c]=1; next } match($9, /gene_id "[^"]+"/) && (substr($9, RSTART+9, RLENGTH-10) in g)' "$OUT.fam.copies.tsv" "$gtf" > "$d/loci.gtf"
   [ -s "$d/loci.gtf" ] || { say "placed: no family copy of $OUT.fam.copies.tsv is in $gtf; nothing to search"; return 0; }
-  $py "$RP_DRIVER_DIR/locus_sequences.py" "$d/loci.gtf" "$BAM" "$tab" "$FASTA" "$p.det.tsv" --names --count conflicts --dump "$p.dump.tsv" --threads "$JOB_THREADS" > "$p.log" 2>&1 || eval "$fail"
-  $py "$RP_DRIVER_DIR/placed_sequences.py" calls "$p.det.tsv" "$p.dump.tsv" "$p.calls.tsv" >> "$p.log" 2>&1 || eval "$fail"
+  rs_run bam_tables locus-sequences "$d/loci.gtf" "$BAM" "$tab" "$FASTA" "$p.det.tsv" --names --count conflicts --dump "$p.dump.tsv" --threads "$JOB_THREADS" > "$p.log" 2>&1 || eval "$fail"
+  rs_run bam_tables placed-sequences calls "$p.det.tsv" "$p.dump.tsv" "$p.calls.tsv" >> "$p.log" 2>&1 || eval "$fail"
   if [ "$(wc -l < "$p.calls.tsv")" -le 1 ]; then say "placed: no cluster called at the family loci (tables $p.det.tsv, $p.calls.tsv)"; rm -f "$p.fa" "$p.bam" "$p.bam.bai" "$p.tsv" "$p.reads.tsv.gz"; return 0; fi
   # opt-in (register 2186): is each called cluster also seen in a second individual aligned to the same reference?
   rm -f "$p.second.tsv"
   if [ -n "${RUSTLE_PLACED_SECOND_BAM:-}" ]; then
     local b2=$RUSTLE_PLACED_SECOND_BAM
     { [ -s "$b2" ] && [ -s "$b2.as_table.tsv" ]; } || { echo "[rustle_pipeline] RUSTLE_PLACED_SECOND_BAM needs $b2 and its score table $b2.as_table.tsv (as_table --bam $b2 --out $b2.as_table.tsv)" >&2; exit 2; }
-    $py "$RP_DRIVER_DIR/locus_sequences.py" "$d/loci.gtf" "$b2" "$b2.as_table.tsv" "$FASTA" "$d/second.det.tsv" --names --count conflicts --dump "$d/second.dump.tsv" --threads "$JOB_THREADS" >> "$p.log" 2>&1 || eval "$fail"
-    say "placed: second individual, $($py "$RP_DRIVER_DIR/second_individual.py" confirm "$p.calls.tsv" "$d/second.dump.tsv" "$p.second.tsv" 2>> "$p.log" || echo FAILED) -> $p.second.tsv (confirmed = seen in both; not a proof of a copy)"
+    rs_run bam_tables locus-sequences "$d/loci.gtf" "$b2" "$b2.as_table.tsv" "$FASTA" "$d/second.det.tsv" --names --count conflicts --dump "$d/second.dump.tsv" --threads "$JOB_THREADS" >> "$p.log" 2>&1 || eval "$fail"
+    say "placed: second individual, $(rs_run bam_tables second-individual confirm "$p.calls.tsv" "$d/second.dump.tsv" "$p.second.tsv" 2>> "$p.log" || echo FAILED) -> $p.second.tsv (confirmed = seen in both; not a proof of a copy)"
   fi
-  $py "$RP_DRIVER_DIR/placed_sequences.py" reps "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs" "$FASTA" >> "$p.log" 2>&1 || eval "$fail"
+  rs_run bam_tables placed-sequences reps "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs" "$FASTA" >> "$p.log" 2>&1 || eval "$fail"
   # the reads of the called loci, by region; then genome + extra sequences, the same alignment command as the run's
   { samtools view -b -F 0x900 -M -L "$d/contigs.bed" "$BAM" | samtools view -b -N "$d/contigs.names" - | samtools fastq - > "$d/reads.fq"; } 2>> "$p.log" || eval "$fail"
   cat "$FASTA" "$d/contigs.fa" > "$d/ref.fa"
@@ -3465,7 +3478,7 @@ stage_placed() {
   rm -f "$d/ref.fa" "$d/reads.fq"; mv -f "$p.bam.tmp" "$p.bam"; mv -f "$p.bam.tmp.bai" "$p.bam.bai"; mv -f "$d/contigs.fa" "$p.fa"
   # the same reads with every record of the run's BAM (one scan by name): the hallmarks are read as the reads sit without the extra sequences (row 2478)
   samtools view -@ "$JOB_THREADS" -b -N "$d/contigs.names" -o "$d/orig.bam" "$BAM" 2>> "$p.log" || eval "$fail"
-  $py "$RP_DRIVER_DIR/placed_sequences.py" table "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs.tsv" "$p.bam" "$OUT" "$d/orig.bam" >> "$p.log" 2>&1 || eval "$fail"
+  rs_run bam_tables placed-sequences table "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs.tsv" "$p.bam" "$OUT" "$d/orig.bam" >> "$p.log" 2>&1 || eval "$fail"
   say "placed: $(grep -c '>' "$p.fa") sequences -> $p.fa; calls $(awk -F'\t' 'NR>1 {n[$14]++} END {for (k in n) printf "%s %d ", k, n[k]}' "$p.tsv")-> $p.tsv, $p.reads.tsv.gz, $p.bam (a sequence the reference lacks is a copy OR an allele)"
 }
 # provenance (opt-in, never in `all`; reviewer's request 2026-11-23): where each read went. Reconstructed after the run from
@@ -3651,7 +3664,7 @@ stage_assign() {
   rm -f "$OUT.assign.softmask.txt"
   if [ -n "${RUSTLE_EXCLUDE_SOFTMASK:-}" ]; then
     local sm_tbl="$OUT.fam.copies.tsv"; [ -s "$OUT.fam.base.copies.tsv" ] && sm_tbl="$OUT.fam.base.copies.tsv"
-    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/softmask_families.py" "$sm_tbl" "$FASTA" "$RUSTLE_EXCLUDE_SOFTMASK" > "$OUT.assign.softmask.txt" 2>> "$OUT.assign.depth.log" || { echo "[rustle_pipeline] assign: the soft-mask skip list could not be built (see $OUT.assign.depth.log)" >&2; exit 2; }
+    rs_run annot_utils softmask-families "$sm_tbl" "$FASTA" "$RUSTLE_EXCLUDE_SOFTMASK" > "$OUT.assign.softmask.txt" 2>> "$OUT.assign.depth.log" || { echo "[rustle_pipeline] assign: the soft-mask skip list could not be built (see $OUT.assign.depth.log)" >&2; exit 2; }
     say "assign: exclude-softmask: $(wc -l < "$OUT.assign.softmask.txt") famil(ies) with most copies >= $RUSTLE_EXCLUDE_SOFTMASK soft-masked are not assigned ($OUT.assign.softmask.txt)"
   fi
   # RUSTLE_EXCLUDE_FASTA=REF (opt-in, row 1691): the same hatch by sequence: families with most copies >= 50% covered by
@@ -3660,7 +3673,7 @@ stage_assign() {
   if [ -n "${RUSTLE_EXCLUDE_FASTA:-}" ]; then
     [ -s "$RUSTLE_EXCLUDE_FASTA" ] || { echo "[rustle_pipeline] assign: RUSTLE_EXCLUDE_FASTA=$RUSTLE_EXCLUDE_FASTA is missing or empty" >&2; exit 2; }
     local sq_fa="$OUT.fam.copies.fa"; [ -s "$OUT.fam.base.copies.fa" ] && sq_fa="$OUT.fam.base.copies.fa"
-    RUSTLE_SEQFAM_THREADS="$THREADS" ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/sequence_families.py" "$sq_fa" "$RUSTLE_EXCLUDE_FASTA" > "$OUT.assign.seqexcl.txt" 2>> "$OUT.assign.depth.log" || { echo "[rustle_pipeline] assign: the sequence skip list could not be built (see $OUT.assign.depth.log)" >&2; exit 2; }
+    rs_run annot_utils sequence-families "$sq_fa" "$RUSTLE_EXCLUDE_FASTA" --threads "$THREADS" > "$OUT.assign.seqexcl.txt" 2>> "$OUT.assign.depth.log" || { echo "[rustle_pipeline] assign: the sequence skip list could not be built (see $OUT.assign.depth.log)" >&2; exit 2; }
     say "assign: exclude-fasta: $(wc -l < "$OUT.assign.seqexcl.txt") famil(ies) with most copies covered by $RUSTLE_EXCLUDE_FASTA are not assigned ($OUT.assign.seqexcl.txt)"
   fi
   # the regions are rebuilt without the skipped families: a region left with no family would be read whole
@@ -3887,14 +3900,9 @@ stage_all() {
   fi
   # families, assign, index and flag all run minimap2: a missing one fails at start, not after the assembly (round-13 audit)
   command -v "${RUSTLE_MINIMAP2:-minimap2}" > /dev/null || { echo "[rustle_pipeline] no ${RUSTLE_MINIMAP2:-minimap2} on PATH (families, assign and flag run it); set RUSTLE_MINIMAP2 or PATH" >&2; exit 2; }
-  # round 52: so do assign's skip lists need python3 (tools/softmask_families.py, tools/sequence_families.py); without one, assemble and families ran first
-  # (audit 2026-12-17: the pysam / numpy check of 2026-12-13 is gone: the default copies stage runs Rust only)
+  # (audit 2026-12-17: the pysam / numpy check of 2026-12-13 is gone: the default copies stage runs Rust only; register 2570: so is
+  # round 52's python3 check for assign's skip lists, which are all annot_utils now)
   if [ "$CANDIDATES" = 0 ] && [ -z "${RUSTLE_EXCLUDE_BED+x}" ] && [ -s "$FASTA.exclude.bed" ]; then export RUSTLE_EXCLUDE_BED=$FASTA.exclude.bed; fi   # the sidecar, as assign resolves it
-  local v; for v in RUSTLE_EXCLUDE_SOFTMASK RUSTLE_EXCLUDE_FASTA; do   # the BED and annotated-only lists are annot_utils
-    if [ -n "${!v:-}" ] && ! command -v ${RUSTLE_PYTHON:-python3} > /dev/null; then
-      echo "[rustle_pipeline] no ${RUSTLE_PYTHON:-python3} on PATH ($v needs it for assign's skip list); set RUSTLE_PYTHON or PATH, or unset $v" >&2; exit 2
-    fi
-  done
   if [ "$NO_FLAG" = 0 ]; then
     # no --index: the default profile builds the shared FASTA.splice.I<GB>G.mmi (index stage); --low-mem aligns against the FASTA itself,
     # indexed on the fly in INDEX_GB-Gbp parts (no index file on disk)
@@ -4021,6 +4029,26 @@ stage_all() {
       say "all: haplotypes"
       bash "$0" haplotypes "${args[@]}" && { env | grep '^HAP_' | LC_ALL=C sort > "$OUT.hap.side.env" || true; } || say "all: haplotypes FAILED (see $OUT.hap.log); every other product is complete"
     fi
+  }
+  # row 2569, DEFAULT (user 2026-12-21): stage `graph` last, every stage's result on the family graphs; changes no product.
+  # Unset = on when seqwish and vg are on PATH (pixi environment `graph`), else a note; RUSTLE_GRAPH=0 off, =1 required (missing
+  # tools or a failure stop the run). Not run again while PREFIX.graph/aggregate.tsv is newer than every input it joins.
+  all_graph() {
+    [ "${RUSTLE_GRAPH:-}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] || return 0
+    if ! command -v seqwish > /dev/null || ! command -v vg > /dev/null; then
+      [ "${RUSTLE_GRAPH:-}" != 1 ] || { say "all: graph needs seqwish and vg on PATH (pixi environment \`graph\`)"; exit 2; }
+      say "all: graph skipped: seqwish / vg not on PATH (pixi environment \`graph\`; RUSTLE_GRAPH=0 = off)"; return 0
+    fi
+    local a=$OUT.graph/aggregate.tsv f
+    if [ -s "$a" ]; then
+      for f in fam.copies.tsv final.gtf gtf hap.vcf copies.ties.tsv.gz copies.psv.tsv copies.em.tsv copies.copies.tsv fam.copy_label.tsv \
+               flag.missing_copy.tsv provenance.family_reads.tsv.gz hap.reads.tsv.gz placed.fa; do
+        [ ! -e "$OUT.$f" ] || [ "$OUT.$f" -ot "$a" ] || { a=; break; }
+      done
+      [ -z "$a" ] || return 0
+    fi
+    say "all: graph"
+    bash "$0" graph "${args[@]}" || { [ "${RUSTLE_GRAPH:-}" != 1 ] || exit 1; say "all: graph FAILED (see $OUT.graph.log); every other product is complete"; }
   }
   all_earlyends() {
     [ "${RUSTLE_EARLYENDS:-1}" != 0 ] && [ -s "$OUT.gtf" ] || return 0
@@ -4185,6 +4213,7 @@ stage_all() {
   if [ -n "$hap_pid" ]; then wait "$hap_pid" || true; hap_pid=""; cat "$OUT.hap.bg.err" >&2; rm -f "$OUT.hap.bg.err"
   else all_haplotypes; fi   # not a second time after a failed background run
   [ "$side_ran" = 1 ] || { all_capstarts; all_oneread; }
+  all_graph
   if [ -n "$cache_stamp" ]; then
     if [ "$fam_ran" = 1 ] && [ -d "$RUSTLE_CACHE_DIR/paf" ]; then
       local ce cn=0

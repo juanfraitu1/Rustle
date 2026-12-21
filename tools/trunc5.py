@@ -5,7 +5,8 @@
 
 OUT_GTF = GTF without the multi-exon transcripts whose intron chain has at least one full-chain primary read and at
 least as many primary reads that run through the whole chain and continue 5' of it. Single-exon transcripts and
-chains no primary read spells are kept. Last stdout line is the summary."""
+chains no primary read spells are kept. Last stdout line is the summary.
+The driver runs `utilities trunc5` (src/gtf_filters.rs, same bytes; register 2570)."""
 import sys, re, collections, multiprocessing, pysam
 from eq_classes import read_chain
 

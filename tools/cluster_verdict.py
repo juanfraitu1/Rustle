@@ -19,7 +19,8 @@ linkage chains). What cannot be reproduced from one genome: the paper groups the
 its alleles) and asks for >= 10 copies per group.
 A verdict is "one of N loci": N is in both tables and belongs to every statement made from them.
 On HG002, KB3781 and planted reads this decides 74-85% of the reads tied between loci at 96.6-100% right; per locus the
-same lead decides 8-16% (docs/PREREG_cluster_filter_denovo_2026-11-26.md). Needs pysam and minimap2 on PATH."""
+same lead decides 8-16% (docs/PREREG_cluster_filter_denovo_2026-11-26.md). Needs pysam and minimap2 on PATH.
+The driver runs `bam_tables cluster-verdict` (src/cluster_verdict.rs, same bytes; register 2570)."""
 import sys, os, re, gzip, argparse, subprocess, collections, tempfile
 OUTSIDE = 'outside'
 COMP = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
