@@ -2441,7 +2441,7 @@ stage_siblings() {
   # shortcut: RUSTLE_PYTHON runs UNQUOTED on purpose, so it can be a command with arguments ("pixi run python", the tests' "bash py.sh");
   # a python path that contains a space is therefore not supported (audit 2026-11-19, finding 15 withdrawn)
   local py=${RUSTLE_PYTHON:-python3}
-  { $py "$RP_DRIVER_DIR/project_models.py" "$OUT.gtf" "$OUT.fam.copies.tsv" "$FASTA" "$BAM" "$OUT.sibling.d" --threads "$THREADS" --as-table "$OUT.molecules.tsv" \
+  { rs_run bam_tables project-models "$OUT.gtf" "$OUT.fam.copies.tsv" "$FASTA" "$BAM" "$OUT.sibling.d" --threads "$THREADS" --as-table "$OUT.molecules.tsv" \
       && $py "$RP_DRIVER_DIR/sibling_chains.py" emit "$OUT.gtf" "$OUT.sibling.d" "$OUT.sibling.gtf.tmp"; } > "$OUT.sibling.log" 2>&1 \
     || { echo "[rustle_pipeline] siblings failed (see $OUT.sibling.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.sibling.gtf.tmp"; exit 1; }
   mv -f "$OUT.sibling.gtf.tmp" "$OUT.sibling.gtf"
@@ -2451,13 +2451,13 @@ stage_siblings() {
 # reports (Jaccard 0.87 with FLAIR's spliced chains on gorilla and A119b): every primary alignment's chain as a candidate,
 # FLAIR's end choice and subset filter, reads realigned to the candidate sequences, 3-read floor. Costs a second minimap2
 # pass (0.5-2.8 h) and precision (half the default's on gorilla, a third on A119b); $OUT.gtf and every other product are untouched.
-# Needs python3 + pysam, samtools, minimap2.
+# Needs samtools, minimap2 (bam_tables flair-like; the script tools/flair_like.py is the readable reference).
 stage_flairlike() {
   [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] flairlike needs --bam and --fasta" >&2; exit 2; }
-  local py=${RUSTLE_PYTHON:-python3} s="$RP_DRIVER_DIR/flair_like.py" d="$OUT.flairlike.d"
+  local d="$OUT.flairlike.d"
   mkdir -p "$d"
-  { FLAIR_ENDS=2 $py "$s" firstpass "$BAM" "$FASTA" "$d/fp" "${MM_THREADS:-$THREADS}" \
-      && samtools fastq -F 0x900 -@ 4 "$BAM" | minimap2 -a -t "${MM_THREADS:-$THREADS}" -N 4 "$d/fp.fa" - | $py "$s" gtf "$d/fp.tsv" "$OUT.flairlike.gtf.tmp"; } > "$OUT.flairlike.log" 2>&1 \
+  { FLAIR_ENDS=2 rs_run bam_tables flair-like firstpass "$BAM" "$FASTA" "$d/fp" "${MM_THREADS:-$THREADS}" \
+      && samtools fastq -F 0x900 -@ 4 "$BAM" | minimap2 -a -t "${MM_THREADS:-$THREADS}" -N 4 "$d/fp.fa" - | rs_run bam_tables flair-like gtf "$d/fp.tsv" "$OUT.flairlike.gtf.tmp"; } > "$OUT.flairlike.log" 2>&1 \
     || { echo "[rustle_pipeline] flairlike failed (see $OUT.flairlike.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.flairlike.gtf.tmp"; exit 1; }
   mv -f "$OUT.flairlike.gtf.tmp" "$OUT.flairlike.gtf"
   say "flairlike: $(tail -1 "$OUT.flairlike.log") -> $OUT.flairlike.gtf"
@@ -3426,7 +3426,7 @@ stage_placed() {
   awk -F'\t' 'NR==FNR { if (FNR==1) { for (i=1; i<=NF; i++) if ($i=="gene_id") c=i; next } g[$c]=1; next } match($9, /gene_id "[^"]+"/) && (substr($9, RSTART+9, RLENGTH-10) in g)' "$OUT.fam.copies.tsv" "$gtf" > "$d/loci.gtf"
   [ -s "$d/loci.gtf" ] || { say "placed: no family copy of $OUT.fam.copies.tsv is in $gtf; nothing to search"; return 0; }
   $py "$RP_DRIVER_DIR/locus_sequences.py" "$d/loci.gtf" "$BAM" "$tab" "$FASTA" "$p.det.tsv" --names --count conflicts --dump "$p.dump.tsv" --threads "$JOB_THREADS" > "$p.log" 2>&1 || eval "$fail"
-  $py "$RP_DRIVER_DIR/placed_sequences.py" calls "$p.det.tsv" "$p.dump.tsv" "$p.calls.tsv" >> "$p.log" 2>&1 || eval "$fail"
+  rs_run bam_tables placed-sequences calls "$p.det.tsv" "$p.dump.tsv" "$p.calls.tsv" >> "$p.log" 2>&1 || eval "$fail"
   if [ "$(wc -l < "$p.calls.tsv")" -le 1 ]; then say "placed: no cluster called at the family loci (tables $p.det.tsv, $p.calls.tsv)"; rm -f "$p.fa" "$p.bam" "$p.bam.bai" "$p.tsv" "$p.reads.tsv.gz"; return 0; fi
   # opt-in (register 2186): is each called cluster also seen in a second individual aligned to the same reference?
   rm -f "$p.second.tsv"
@@ -3434,9 +3434,9 @@ stage_placed() {
     local b2=$RUSTLE_PLACED_SECOND_BAM
     { [ -s "$b2" ] && [ -s "$b2.as_table.tsv" ]; } || { echo "[rustle_pipeline] RUSTLE_PLACED_SECOND_BAM needs $b2 and its score table $b2.as_table.tsv (as_table --bam $b2 --out $b2.as_table.tsv)" >&2; exit 2; }
     $py "$RP_DRIVER_DIR/locus_sequences.py" "$d/loci.gtf" "$b2" "$b2.as_table.tsv" "$FASTA" "$d/second.det.tsv" --names --count conflicts --dump "$d/second.dump.tsv" --threads "$JOB_THREADS" >> "$p.log" 2>&1 || eval "$fail"
-    say "placed: second individual, $($py "$RP_DRIVER_DIR/second_individual.py" confirm "$p.calls.tsv" "$d/second.dump.tsv" "$p.second.tsv" 2>> "$p.log" || echo FAILED) -> $p.second.tsv (confirmed = seen in both; not a proof of a copy)"
+    say "placed: second individual, $(rs_run bam_tables second-individual confirm "$p.calls.tsv" "$d/second.dump.tsv" "$p.second.tsv" 2>> "$p.log" || echo FAILED) -> $p.second.tsv (confirmed = seen in both; not a proof of a copy)"
   fi
-  $py "$RP_DRIVER_DIR/placed_sequences.py" reps "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs" "$FASTA" >> "$p.log" 2>&1 || eval "$fail"
+  rs_run bam_tables placed-sequences reps "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs" "$FASTA" >> "$p.log" 2>&1 || eval "$fail"
   # the reads of the called loci, by region; then genome + extra sequences, the same alignment command as the run's
   { samtools view -b -F 0x900 -M -L "$d/contigs.bed" "$BAM" | samtools view -b -N "$d/contigs.names" - | samtools fastq - > "$d/reads.fq"; } 2>> "$p.log" || eval "$fail"
   cat "$FASTA" "$d/contigs.fa" > "$d/ref.fa"
@@ -3445,7 +3445,7 @@ stage_placed() {
   rm -f "$d/ref.fa" "$d/reads.fq"; mv -f "$p.bam.tmp" "$p.bam"; mv -f "$p.bam.tmp.bai" "$p.bam.bai"; mv -f "$d/contigs.fa" "$p.fa"
   # the same reads with every record of the run's BAM (one scan by name): the hallmarks are read as the reads sit without the extra sequences (row 2478)
   samtools view -@ "$JOB_THREADS" -b -N "$d/contigs.names" -o "$d/orig.bam" "$BAM" 2>> "$p.log" || eval "$fail"
-  $py "$RP_DRIVER_DIR/placed_sequences.py" table "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs.tsv" "$p.bam" "$OUT" "$d/orig.bam" >> "$p.log" 2>&1 || eval "$fail"
+  rs_run bam_tables placed-sequences table "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs.tsv" "$p.bam" "$OUT" "$d/orig.bam" >> "$p.log" 2>&1 || eval "$fail"
   say "placed: $(grep -c '>' "$p.fa") sequences -> $p.fa; calls $(awk -F'\t' 'NR>1 {n[$14]++} END {for (k in n) printf "%s %d ", k, n[k]}' "$p.tsv")-> $p.tsv, $p.reads.tsv.gz, $p.bam (a sequence the reference lacks is a copy OR an allele)"
 }
 # provenance (opt-in, never in `all`; reviewer's request 2026-11-23): where each read went. Reconstructed after the run from

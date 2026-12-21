@@ -281,6 +281,60 @@ enum Cmd {
         #[arg(default_value = "")]
         fasta: String,
     },
+    /// tools/placed_sequences.py (stage placed): `calls DET DUMP OUT`, `reps CALLS GTF BAM PREFIX GENOME | --read`, `table CALLS GTF BAM REPS NEW.bam OUT [ORIG.bam]`.
+    PlacedSequences {
+        mode: String,
+        #[arg(required = true)]
+        args: Vec<String>,
+        #[arg(long, default_value_t = 1.0)]
+        min_subkb: f64,
+        #[arg(long, default_value_t = 20)]
+        min_reads: i64,
+        #[arg(long, default_value_t = 20)]
+        min_primaries: i64,
+        #[arg(long, default_value_t = 0.01)]
+        max_pull: f64,
+        #[arg(long, default_value_t = 20)]
+        min_other: i64,
+        /// reps: the contig is the cluster's read of median length, not the genome with the linked sites written in
+        #[arg(long)]
+        read: bool,
+    },
+    /// tools/second_individual.py confirm CALLS SECOND_DUMP OUT: is each called cluster seen in a second individual.
+    SecondIndividual {
+        mode: String,
+        calls: String,
+        dump: String,
+        out: String,
+        /// share of sites, cluster reads, other reads
+        #[arg(long, default_value = "0.5,5,0")]
+        bar: String,
+    },
+    /// tools/project_models.py (stage siblings): a family's models projected onto its other members, tiered by reads.
+    ProjectModels {
+        gtf: String,
+        copies: String,
+        fasta: String,
+        bam: String,
+        out: String,
+        #[arg(long)]
+        targets: Option<String>,
+        #[arg(long, default_value_t = 16)]
+        threads: usize,
+        #[arg(long, default_value_t = 0.9)]
+        min_cov: f64,
+        #[arg(long, default_value_t = 0.85)]
+        min_id: f64,
+        /// the run's score table (the script's default: ~/runs/human_A119b/a1.molecules.tsv)
+        #[arg(long)]
+        as_table: Option<String>,
+    },
+    /// tools/flair_like.py (stage flairlike): `firstpass BAM GENOME PREFIX [THREADS]`, `gtf PREFIX.tsv OUT.gtf` (SAM on stdin).
+    FlairLike {
+        mode: String,
+        #[arg(required = true)]
+        args: Vec<String>,
+    },
 }
 
 fn main() -> Result<()> {
@@ -321,6 +375,27 @@ fn main() -> Result<()> {
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
         Cmd::NoncanonRegions { bam, fasta, out, threads, pad } => noncanon::noncanon_regions(&bam, &fasta, &out, threads, pad),
         Cmd::NoncanonAdmit { base, majority, bam, fasta, out, threads } => noncanon::noncanon_admit(&base, &majority, &bam, &fasta, &out, threads),
+        Cmd::PlacedSequences { mode, args, min_subkb, min_reads, min_primaries, max_pull, min_other, read } => match (mode.as_str(), &args[..]) {
+            ("calls", [det, dump, out]) => placed::calls(det, dump, out, min_subkb, min_reads, min_primaries),
+            ("reps", [calls, gtf, bam, out]) if read => placed::reps(calls, gtf, bam, out, None),
+            ("reps", [calls, gtf, bam, out, genome]) if !read => placed::reps(calls, gtf, bam, out, Some(genome)),
+            ("reps", _) => anyhow::bail!("placed_sequences reps: CALLS.tsv ASSEMBLY.gtf BAM OUT_PREFIX GENOME.fa, or the first four with --read"),
+            ("table", [calls, gtf, bam, reps, new, out, rest @ ..]) => placed::table(calls, gtf, bam, reps, new, out, rest.first().map(String::as_str), max_pull, min_other),
+            _ => anyhow::bail!("placed-sequences: calls DET DUMP OUT | reps CALLS GTF BAM PREFIX [GENOME] | table CALLS GTF BAM REPS NEW.bam OUT [ORIG.bam]"),
+        },
+        Cmd::SecondIndividual { mode, calls, dump, out, bar } => {
+            anyhow::ensure!(mode == "confirm", "second-individual: only `confirm CALLS SECOND_DUMP OUT` is in Rust (the judged test on removed copies is tools/second_individual.py)");
+            placed::confirm(&calls, &dump, &out, &bar)
+        }
+        Cmd::ProjectModels { gtf, copies, fasta, bam, out, targets, threads, min_cov, min_id, as_table } => {
+            let tab = as_table.unwrap_or_else(|| format!("{}/runs/human_A119b/a1.molecules.tsv", std::env::var("HOME").unwrap_or_default()));
+            project_models::project_models(&gtf, &copies, &fasta, &bam, &out, &project_models::Opt { targets: targets.as_deref(), threads, min_cov, min_id, as_table: &tab })
+        }
+        Cmd::FlairLike { mode, args } => match (mode.as_str(), &args[..]) {
+            ("firstpass", [bam, fasta, pre, rest @ ..]) => flair_like::firstpass(bam, fasta, pre, rest.first().map_or(Ok(32), |t| t.parse())?),
+            ("gtf", [tsv, out]) => flair_like::gtf(tsv, out),
+            _ => anyhow::bail!("flair-like: firstpass BAM GENOME PREFIX [THREADS] | gtf PREFIX.tsv OUT.gtf (the scoring modes are tools/flair_like.py)"),
+        },
     }
 }
 
@@ -2303,6 +2378,11 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
     println!("em_filter: {} loci: expressed {}, shared {}, homology_only {} (under {min_em} reads by EM; kept and labelled) -> {out}.gtf", meta.len(), n("expressed"), n("shared"), n("homology_only"));
     Ok(())
 }
+
+// register 2570: the placed-side stages
+mod flair_like;
+mod placed;
+mod project_models;
 
 #[cfg(test)]
 mod tests {

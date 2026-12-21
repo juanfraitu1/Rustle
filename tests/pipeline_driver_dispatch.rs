@@ -562,10 +562,11 @@ fn siblings_needs_the_assembly_and_the_families_and_then_writes_the_sibling_gtf(
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
-    // the stub interpreter logs the script it was given; the `emit` call writes its last argument
+    // the stub interpreter logs the script it was given; the `emit` call writes its last argument. project_models runs as
+    // `bam_tables project-models` since register 2570 (rs_run is a stub that logs the binary and its command)
     std::fs::write(&py, "#!/bin/bash\nbasename \"$1\" >> \"$LOG\"\nif [ \"$2\" = emit ]; then echo x > \"${@: -1}\"; fi\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM=r.bam; FASTA=g.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_siblings\n",
+        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM=r.bam; FASTA=g.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ echo \"$1 $2\" >> \"$LOG\"; }}\n{}\nstage_siblings\n",
         function_block("stage_siblings"),
         log = log.display(),
         py = py.display(),
@@ -580,7 +581,7 @@ fn siblings_needs_the_assembly_and_the_families_and_then_writes_the_sibling_gtf(
     }
     let o = run();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "project_models.py\nsibling_chains.py\n");
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "bam_tables project-models\nsibling_chains.py\n");
     assert!(std::path::Path::new(&format!("{}.sibling.gtf", out.display())).exists());
 }
 
@@ -594,7 +595,7 @@ fn flairlike_needs_the_bam_and_genome_and_then_writes_the_flairlike_gtf() {
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
     std::fs::write(&py, "#!/bin/bash\necho \"$2\" >> \"$LOG\"\nif [ \"$2\" = gtf ]; then cat > /dev/null; echo x > \"${@: -1}\"; fi\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={bam}; FASTA={bam}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nsamtools() {{ :; }}\nminimap2() {{ cat; }}\n{}\nstage_flairlike\n",
+        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={bam}; FASTA={bam}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nsamtools() {{ :; }}\nminimap2() {{ cat; }}\nrs_run() {{ echo \"$1 $2 $3\" >> \"$LOG\"; if [ \"$3\" = gtf ]; then cat > /dev/null; echo x > \"${{@: -1}}\"; fi; }}\n{}\nstage_flairlike\n",
         function_block("stage_flairlike"),
         log = log.display(),
         py = py.display(),
@@ -608,7 +609,7 @@ fn flairlike_needs_the_bam_and_genome_and_then_writes_the_flairlike_gtf() {
     std::fs::write(dir.join("in"), "x\n").unwrap();
     let o = run();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "firstpass\ngtf\n");
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "bam_tables flair-like firstpass\nbam_tables flair-like gtf\n");
     assert!(std::path::Path::new(&format!("{}.flairlike.gtf", out.display())).exists());
 }
 

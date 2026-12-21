@@ -11,7 +11,8 @@ SECOND_DUMP.tsv from `locus_sequences.py LOCI.gtf BAM2 AS_TABLE2 GENOME.fa OUT -
 second individual with the SAME LOCI.gtf and reference. OUT.tsv = the calls with `second_reads` (its reads at the locus)
 and `second_individual`: `confirmed` (a cluster of >= 5 of its reads shares >= half of the called cluster's linked sites),
 `not_confirmed`, or `not_judged` (fewer than 10 reads there). Register 2186: on removed copies 15 of 19 confirmed against
-5 of 16 clusters where nothing was removed. A confirmed call is seen in two individuals; it is not a proof of a copy."""
+5 of 16 clusters where nothing was removed. A confirmed call is seen in two individuals; it is not a proof of a copy.
+The driver runs `bam_tables second-individual confirm` (src/placed.rs, same bytes; register 2570)"""
 import sys, os, csv, argparse, collections
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'copies_families'))
 csv.field_size_limit(1 << 40)
