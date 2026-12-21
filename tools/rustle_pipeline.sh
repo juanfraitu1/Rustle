@@ -126,7 +126,8 @@
 #             RUSTLE_COPIES_SEQUENCES=1 (opt-in, register 1926; needs --fasta): how many distinct sequences the tied reads
 #             show among copies the reference cannot separate (IsoCon's test on genome alignments) ->
 #             PREFIX.copies.sequences.tsv and the report column tied_sequences. Sequences, not copies: alleles count.
-#             Its collected reads are cached in PREFIX.copies.sequences.cache (RUSTLE_COPIES_SEQUENCES_CACHE=0 turns that off).
+#             Run by `bam_tables recurrence-test` (register 2570); the read cache PREFIX.copies.sequences.cache was the script's
+#             (tools/recurrence_test.py --cache writes it for the bench scripts that read it).
 #             RUSTLE_COPIES_PSV (unset = 1 since 2026-12-07, user; 0 = off; row 2206, before it rows 2074 / 2075; needs --eqx
 #             alignments): the per-copy test at the bases that distinguish the copies -> PREFIX.copies.psv.tsv (own_reads,
 #             fit_reads, lack_reads, own_share_max), report columns psv_label / psv_supported. A near-tied read CARRIES the
@@ -272,8 +273,8 @@
 #             transcript), PREFIX.provenance.family_reads.tsv.gz. Reconstructed from the BAM and PREFIX.copies.gtf (or
 #             PREFIX.gtf); what is inferred is marked in tools/read_provenance.py.
 #   placed    OPT-IN, never in `all` (registers 2018, 2020, 2073, 2083): sequences the reference lacks at the family loci.
-#             The reads of every family copy are clustered by the differences they carry together (bench/copies_families/
-#             locus_sequences.py on the whole BAM, tools/placed_sequences.py calls); per cluster the genome over its reads,
+#             The reads of every family copy are clustered by the differences they carry together (`bam_tables
+#             locus-sequences` on the whole BAM, tools/placed_sequences.py calls); per cluster the genome over its reads,
 #             with those differences written in, becomes an extra sequence PLACED_i -> PREFIX.placed.fa; the reads of the
 #             called loci are aligned again to genome + extra sequences -> PREFIX.placed.bam, PREFIX.placed.tsv (per
 #             sequence: its cluster's reads, how many now sit on it, how many of the locus's other reads it takes = `pull`,
@@ -296,7 +297,7 @@
 #             RUSTLE_MEMBERS_MIN_RATIO 0.3) -> PREFIX.members.tsv (place, source locus, reads, score ratio, the assembled
 #             locus there or `.`) and PREFIX.members.gtf (a model per place with no assembled locus, copies_status
 #             "member_candidate"). Where relatives are, expressed or not. Needs a BAM mapped with -p 0.1 (`map` with RUSTLE_MAP_P=0.1; the default is 0.8 since 2026-12-21): the
-#             slim mapping mode removes these records (row 1909). Needs python3 + pysam.
+#             slim mapping mode removes these records (row 1909). Runs `bam_tables member-discovery` (no Python).
 #             Repeat filter (rows 1956 / 1967 / 1968): ON when FASTA.repeats.bed exists (RUSTLE_MEMBERS_REPEATS=BED names
 #             another file, set empty = off): leaves out the places whose footprint is at least RUSTLE_MEMBERS_MAX_REPEAT
 #             (0.5) inside the BED unless they lie within RUSTLE_MEMBERS_NEIGHBOUR_BP (1000000, 0 = none) of their source
@@ -2457,9 +2458,6 @@ stage_siblings() {
   local f; for f in gtf fam.copies.tsv molecules.tsv; do
     [ -s "$OUT.$f" ] || { echo "[rustle_pipeline] siblings needs $OUT.$f (run assemble and families first)" >&2; exit 2; }
   done
-  # shortcut: RUSTLE_PYTHON runs UNQUOTED on purpose, so it can be a command with arguments ("pixi run python", the tests' "bash py.sh");
-  # a python path that contains a space is therefore not supported (audit 2026-11-19, finding 15 withdrawn)
-  local py=${RUSTLE_PYTHON:-python3}
   { rs_run bam_tables project-models "$OUT.gtf" "$OUT.fam.copies.tsv" "$FASTA" "$BAM" "$OUT.sibling.d" --threads "$THREADS" --as-table "$OUT.molecules.tsv" \
       && rs_run annot_utils sibling-chains emit "$OUT.gtf" "$OUT.sibling.d" "$OUT.sibling.gtf.tmp"; } > "$OUT.sibling.log" 2>&1 \
     || { echo "[rustle_pipeline] siblings failed (see $OUT.sibling.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.sibling.gtf.tmp"; exit 1; }
@@ -3081,9 +3079,8 @@ stage_copies() {
         "$OUT.copies.merged_counts.tsv" "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv" "$OUT.copies.sequences.editing.tsv" "$OUT.copies.sequences.skipped.tsv"
   if [ "$ext" = 1 ]; then
     local tab=$OUT.molecules.tsv; [ -s "$tab" ] || tab=$BAM.as_table.tsv
-    local copies_sh=() copies_ca=() copies_pl=() copies_ti=()   # optional paths as arrays: a prefix with a space stays one word
+    local copies_sh=() copies_pl=() copies_ti=()   # optional paths as arrays: a prefix with a space stays one word
     [ "${RUSTLE_COPIES_SHARES:-0}" != 1 ] || [ "${RUSTLE_COPIES_EM_WEIGHT:-1}" = 0 ] || copies_sh=(--shares "$OUT.copies.shares.tsv.gz")
-    [ "${RUSTLE_COPIES_SEQUENCES_CACHE:-1}" = 0 ] || copies_ca=(--cache "$OUT.copies.sequences.cache")
     # speed audit 2026-12-07 (round 4): the naming step of the merged counts (the annotation parse, 11-20 s) starts beside the
     # EM filter, on PREFIX.multicopy.gtf: in label mode the filter drops nothing, so every locus of PREFIX.copies.gtf has the same
     # exons there and gets the same name. With RUSTLE_COPIES_DROP=1 it starts after the filter, on PREFIX.copies.gtf, as before.
@@ -3101,8 +3098,8 @@ stage_copies() {
     else
       mv -f "$OUT.copies.tmp.gtf" "$OUT.copies.gtf"; mv -f "$OUT.copies.tmp.em.tsv" "$OUT.copies.em.tsv"
       say "copies: $(tail -1 "$OUT.copies.em.log" | sed 's/ -> .*//') -> $OUT.copies.gtf"
-      # The reads it collects are kept in PREFIX.copies.sequences.cache (RUSTLE_COPIES_SEQUENCES_CACHE=0 = no cache file): a rerun of
-      # the tool on the same inputs with other options takes seconds to minutes (user 2026-11-23: keep runs re-runnable).
+      # (until register 2570 the script kept the reads it collected in PREFIX.copies.sequences.cache; the binary collects them
+      # again, in seconds to minutes: tools/recurrence_test.py --cache still writes that file)
       # RUSTLE_COPIES_SEQUENCES=1 (opt-in, register 1926): IsoCon's test on the tied reads of each group of copies the reference
       # cannot separate -> PREFIX.copies.sequences.tsv and the column tied_sequences of the report. Never fails the stage.
       # RUSTLE_COPIES_EDITING (DEFAULT 2 since 2026-12-01, user; 0 = off; rows 2011 / 2014-2017): RNA editing. A sequence that differs from another of its locus and
@@ -3110,7 +3107,7 @@ stage_copies() {
       rm -f "$OUT.copies.sequences.tsv"
       if [ "${RUSTLE_COPIES_SEQUENCES:-0}" = 1 ]; then
         if [ ! -s "${FASTA:-}" ]; then say "copies: RUSTLE_COPIES_SEQUENCES needs --fasta; skipped"
-        elif ! ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/recurrence_test.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$FASTA" "$OUT.copies.sequences.tsv" --threads "$JOB_THREADS" ${copies_ca[@]+"${copies_ca[@]}"} --editing "${RUSTLE_COPIES_EDITING:-2}" --ties "$OUT.copies.ties.tsv.gz" > "$OUT.copies.sequences.log" 2>&1; then
+        elif ! rs_run bam_tables recurrence-test "$OUT.multicopy.gtf" "$BAM" "$tab" "$FASTA" "$OUT.copies.sequences.tsv" --threads "$JOB_THREADS" --editing "${RUSTLE_COPIES_EDITING:-2}" --ties "$OUT.copies.ties.tsv.gz" > "$OUT.copies.sequences.log" 2>&1; then
           say "copies: the sequence test FAILED (see $OUT.copies.sequences.log); the report has no tied_sequences column"; rm -f "$OUT.copies.sequences.tsv" "$OUT.copies.sequences.tsv.tmp"
         else say "copies: $(tail -1 "$OUT.copies.sequences.log" | sed 's/ -> .*//') -> $OUT.copies.sequences.tsv"; fi
       fi
@@ -3200,13 +3197,13 @@ stage_copies() {
       # at the unit the paper uses it at, adapted to one reference: the loci that tied reads touch are joined into clusters of
       # near-identical sequence (RUSTLE_COPIES_CLUSTER_IDENTITY, 0.99) and a tied read is decided for a cluster when every alignment
       # within 10 ms of its best lies in it, ambiguous otherwise -> PREFIX.copies.clusters.tsv, PREFIX.copies.cluster_loci.tsv. A verdict is
-      # "one of N loci"; N is in the tables. Needs the tie table of the labels, --fasta, pysam and minimap2 on PATH; a failure is
-      # reported and changes no other product (tools/cluster_verdict.py).
+      # "one of N loci"; N is in the tables. Needs the tie table of the labels, --fasta and minimap2 on PATH; a failure is
+      # reported and changes no other product (`bam_tables cluster-verdict`; tools/cluster_verdict.py is the readable reference).
       case "${RUSTLE_COPIES_CLUSTERS:-0}" in
         0) rm -f "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv" ;;
         1) if [ ! -s "$OUT.copies.ties.tsv.gz" ] || [ -z "${FASTA:-}" ] || ! command -v minimap2 > /dev/null; then
              rm -f "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv"; say "copies: clusters SKIPPED (needs $OUT.copies.ties.tsv.gz, --fasta and minimap2 on PATH)"
-           elif ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/cluster_verdict.py" "$OUT.multicopy.gtf" "$FASTA" "$OUT.copies.ties.tsv.gz" "$OUT.copies" --identity "${RUSTLE_COPIES_CLUSTER_IDENTITY:-0.99}" --threads "$JOB_THREADS" > "$OUT.copies.clusters.log" 2>&1; then
+           elif rs_run bam_tables cluster-verdict "$OUT.multicopy.gtf" "$FASTA" "$OUT.copies.ties.tsv.gz" "$OUT.copies" --identity "${RUSTLE_COPIES_CLUSTER_IDENTITY:-0.99}" --threads "$JOB_THREADS" > "$OUT.copies.clusters.log" 2>&1; then
              say "copies: $(tail -1 "$OUT.copies.clusters.log" | sed 's/^cluster_verdict: //; s/ -> .*//') -> $OUT.copies.clusters.tsv, $OUT.copies.cluster_loci.tsv"
            else rm -f "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv"; say "copies: clusters FAILED (see $OUT.copies.clusters.log); no other product is affected"; fi ;;
         *) echo "[rustle_pipeline] RUSTLE_COPIES_CLUSTERS must be 0 or 1 (got '$RUSTLE_COPIES_CLUSTERS')" >&2; exit 2 ;;
@@ -3425,7 +3422,7 @@ stage_members() {
     mex+=(--repeats "$rep" --max-repeat "${RUSTLE_MEMBERS_MAX_REPEAT:-0.5}" --neighbour-bp "${RUSTLE_MEMBERS_NEIGHBOUR_BP:-1000000}")
     say "members: repeat filter on ($rep)"
   fi
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/member_discovery.py" "$gtf" "$BAM" "$OUT.members.tmp" --min-reads "${RUSTLE_MEMBERS_MIN_READS:-5}" --min-ratio "${RUSTLE_MEMBERS_MIN_RATIO:-0.3}" "${mtab[@]}" "${mex[@]}" --threads "$JOB_THREADS" > "$OUT.members.log" 2>&1 \
+  rs_run bam_tables member-discovery "$gtf" "$BAM" "$OUT.members.tmp" --min-reads "${RUSTLE_MEMBERS_MIN_READS:-5}" --min-ratio "${RUSTLE_MEMBERS_MIN_RATIO:-0.3}" "${mtab[@]}" "${mex[@]}" --threads "$JOB_THREADS" > "$OUT.members.log" 2>&1 \
     || { echo "[rustle_pipeline] members failed (see $OUT.members.log); no other product is affected" >&2; rm -f "$OUT.members.tmp".*; exit 1; }
   mv -f "$OUT.members.tmp.members.tsv" "$OUT.members.tsv"; mv -f "$OUT.members.tmp.members.gtf" "$OUT.members.gtf"
   say "$(tail -1 "$OUT.members.log" | sed 's/ -> .*//') -> $OUT.members.tsv, $OUT.members.gtf"
@@ -3445,7 +3442,7 @@ stage_placed() {
   # the loci to search: the family copies of this run
   awk -F'\t' 'NR==FNR { if (FNR==1) { for (i=1; i<=NF; i++) if ($i=="gene_id") c=i; next } g[$c]=1; next } match($9, /gene_id "[^"]+"/) && (substr($9, RSTART+9, RLENGTH-10) in g)' "$OUT.fam.copies.tsv" "$gtf" > "$d/loci.gtf"
   [ -s "$d/loci.gtf" ] || { say "placed: no family copy of $OUT.fam.copies.tsv is in $gtf; nothing to search"; return 0; }
-  $py "$RP_DRIVER_DIR/locus_sequences.py" "$d/loci.gtf" "$BAM" "$tab" "$FASTA" "$p.det.tsv" --names --count conflicts --dump "$p.dump.tsv" --threads "$JOB_THREADS" > "$p.log" 2>&1 || eval "$fail"
+  rs_run bam_tables locus-sequences "$d/loci.gtf" "$BAM" "$tab" "$FASTA" "$p.det.tsv" --names --count conflicts --dump "$p.dump.tsv" --threads "$JOB_THREADS" > "$p.log" 2>&1 || eval "$fail"
   rs_run bam_tables placed-sequences calls "$p.det.tsv" "$p.dump.tsv" "$p.calls.tsv" >> "$p.log" 2>&1 || eval "$fail"
   if [ "$(wc -l < "$p.calls.tsv")" -le 1 ]; then say "placed: no cluster called at the family loci (tables $p.det.tsv, $p.calls.tsv)"; rm -f "$p.fa" "$p.bam" "$p.bam.bai" "$p.tsv" "$p.reads.tsv.gz"; return 0; fi
   # opt-in (register 2186): is each called cluster also seen in a second individual aligned to the same reference?
@@ -3453,7 +3450,7 @@ stage_placed() {
   if [ -n "${RUSTLE_PLACED_SECOND_BAM:-}" ]; then
     local b2=$RUSTLE_PLACED_SECOND_BAM
     { [ -s "$b2" ] && [ -s "$b2.as_table.tsv" ]; } || { echo "[rustle_pipeline] RUSTLE_PLACED_SECOND_BAM needs $b2 and its score table $b2.as_table.tsv (as_table --bam $b2 --out $b2.as_table.tsv)" >&2; exit 2; }
-    $py "$RP_DRIVER_DIR/locus_sequences.py" "$d/loci.gtf" "$b2" "$b2.as_table.tsv" "$FASTA" "$d/second.det.tsv" --names --count conflicts --dump "$d/second.dump.tsv" --threads "$JOB_THREADS" >> "$p.log" 2>&1 || eval "$fail"
+    rs_run bam_tables locus-sequences "$d/loci.gtf" "$b2" "$b2.as_table.tsv" "$FASTA" "$d/second.det.tsv" --names --count conflicts --dump "$d/second.dump.tsv" --threads "$JOB_THREADS" >> "$p.log" 2>&1 || eval "$fail"
     say "placed: second individual, $(rs_run bam_tables second-individual confirm "$p.calls.tsv" "$d/second.dump.tsv" "$p.second.tsv" 2>> "$p.log" || echo FAILED) -> $p.second.tsv (confirmed = seen in both; not a proof of a copy)"
   fi
   rs_run bam_tables placed-sequences reps "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs" "$FASTA" >> "$p.log" 2>&1 || eval "$fail"

@@ -24,7 +24,8 @@ Retroposon): satellite and simple-repeat intervals cover much of a tandem array 
 places at a relative rises from 0.50 to 0.72 on an unused sample with 99-100% of the paralogues and pseudogenes kept).
 --exclude BED: records that start inside an interval are not read (satellite arrays: one contig of A119b ran for hours).
 Two passes over the BAM (primaries, then secondaries); the places of a contig are built in its worker.
---selftest runs the pure parts."""
+--selftest runs the pure parts.
+The driver runs `bam_tables member-discovery` (src/member_discovery.rs, same bytes; register 2570)."""
 import sys, os, re, argparse, bisect, collections, statistics, multiprocessing
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 OUTSIDE = 'outside'

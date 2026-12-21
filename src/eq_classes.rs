@@ -53,16 +53,16 @@ pub fn load_ties(tab: &str, band: Band) -> Result<Ties> {
 }
 
 pub struct Meta {
-    chrom: String,
-    start: i64,
-    end: i64,
-    strand: String,
+    pub(super) chrom: String,
+    pub(super) start: i64,
+    pub(super) end: i64,
+    pub(super) strand: String,
     name: String,
 }
 
 /// Per locus (gene_id with exon lines): contig and strand of its last exon line, span, the commonest ref_gene_name of its
 /// transcript lines (the first of equals) or `.`.
-fn load_meta(gtf: &str) -> Result<HashMap<String, Meta>> {
+pub(super) fn load_meta(gtf: &str) -> Result<HashMap<String, Meta>> {
     let mut meta: HashMap<String, Meta> = HashMap::new();
     let mut names: HashMap<String, IndexMap<String, u64>> = HashMap::new();
     for l in lines(gtf)?.lines() {
