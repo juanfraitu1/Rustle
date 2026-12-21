@@ -375,7 +375,7 @@
 #   tools/rustle_pipeline.sh altends --bam B --fasta G --out PREFIX   OPT-IN: PREFIX.altends.gtf = PREFIX.gtf + alt_tes attributes
 #                              (the commonest read 3' end when it is not the emitted one; polyA-signal and A-rich flags)
 #   tools/rustle_pipeline.sh repeatloci --bam B --fasta G --out PREFIX   OPT-IN (registers 1698 / 1702): PREFIX.repeat_loci.tsv marks
-#     assembly loci that are soft-masked repeats or rDNA (a table; nothing is dropped). Needs python3 + pysam + minimap2.
+#     assembly loci that are soft-masked repeats or rDNA (a table; nothing is dropped). Needs minimap2.
 #   tools/rustle_pipeline.sh exonmap --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1595): PREFIX.fam.exonmap.columns.tsv =
 #     the exon columns of each family, each core (every member), accessory (some) or private (one); PREFIX.fam.exonmap.gfa/ = a graph
 #     view per family (segments tagged with the class, one path per member, Bandage colours). Reads the families output only. `annot_utils exon-map` / `exon-map-gfa`.
@@ -607,8 +607,8 @@
 #   RUSTLE_POLISH_TES_EXTEND=on adds `--polish-tes-extend` to `assemble` (default unset = off; register 1488);
 #   RUSTLE_MONO_MODEL=cluster adds `--mono-model` to `assemble` (default unset = off; register 1489);
 #   RUSTLE_FINAL_SUBCHAIN=drop|off: the sub-chain drop as a fourth final.gtf layer (default drop, register 1498);
-#   RUSTLE_PYTHON=python3: the interpreter for families' extra representatives (RUSTLE_FAMREPS, default on) and assign's skip lists
-#     (RUSTLE_EXCLUDE_BED / RUSTLE_EXCLUDE_SOFTMASK / RUSTLE_EXCLUDE_FASTA / RUSTLE_ANNOTATED_ONLY); not needed otherwise.
+#   RUSTLE_PYTHON=python3: the interpreter of the stages that still run a tools/ script. Assign's skip lists (RUSTLE_EXCLUDE_BED /
+#     RUSTLE_EXCLUDE_SOFTMASK / RUSTLE_EXCLUDE_FASTA / RUSTLE_ANNOTATED_ONLY) are annot_utils commands and need none (register 2570).
 #   RUSTLE_EXCLUDE_SOFTMASK=0.9 (opt-in, register 1690): assign skips families whose copies are mostly soft-masked (>= that
 #     share of exon bases lowercase in --fasta): satellite and transposon-class families, on any masked genome, no BED needed.
 #     Does not catch rRNA reliably. May be set together with RUSTLE_EXCLUDE_BED (the lists are joined).
@@ -2433,7 +2433,8 @@ stage_multicopy() {
 # siblings: OPT-IN, named only (register 1628; never part of `all`). $OUT.sibling.gtf = $OUT.gtf + the chains a family sibling's
 # model projects onto a member that exactly one primary alignment carries, from a read with no rival placement (AS table).
 # Quality bar passed on three samples (correct share above the 2-read chains), yield bar failed (12-20 correct chains a
-# sample): the user ported it as opt-in 2026-11-11. $OUT.gtf and every other product are untouched. Needs python3 + pysam.
+# sample): the user ported it as opt-in 2026-11-11. $OUT.gtf and every other product are untouched. Needs python3 + pysam
+# (tools/project_models.py; the chain choice is annot_utils sibling-chains = tools/sibling_chains.py, register 2570).
 stage_siblings() {
   local f; for f in gtf fam.copies.tsv molecules.tsv; do
     [ -s "$OUT.$f" ] || { echo "[rustle_pipeline] siblings needs $OUT.$f (run assemble and families first)" >&2; exit 2; }
@@ -2442,7 +2443,7 @@ stage_siblings() {
   # a python path that contains a space is therefore not supported (audit 2026-11-19, finding 15 withdrawn)
   local py=${RUSTLE_PYTHON:-python3}
   { $py "$RP_DRIVER_DIR/project_models.py" "$OUT.gtf" "$OUT.fam.copies.tsv" "$FASTA" "$BAM" "$OUT.sibling.d" --threads "$THREADS" --as-table "$OUT.molecules.tsv" \
-      && $py "$RP_DRIVER_DIR/sibling_chains.py" emit "$OUT.gtf" "$OUT.sibling.d" "$OUT.sibling.gtf.tmp"; } > "$OUT.sibling.log" 2>&1 \
+      && rs_run annot_utils sibling-chains emit "$OUT.gtf" "$OUT.sibling.d" "$OUT.sibling.gtf.tmp"; } > "$OUT.sibling.log" 2>&1 \
     || { echo "[rustle_pipeline] siblings failed (see $OUT.sibling.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.sibling.gtf.tmp"; exit 1; }
   mv -f "$OUT.sibling.gtf.tmp" "$OUT.sibling.gtf"
   say "siblings: $(tail -1 "$OUT.sibling.log") -> $OUT.sibling.gtf"
@@ -2597,12 +2598,13 @@ stage_earlyends() {
 # relatives: OPT-IN, named only (register 1676 / 1737, never part of `all`). Reads the families stage output; changes none of it.
 stage_relatives() {
   sdscan_bed
-  local f s="$RP_DRIVER_DIR/relative_link_rule.py" bed=${RUSTLE_SEDEF_BED:-$FASTA.sedef.bed}
+  local f bed=${RUSTLE_SEDEF_BED:-$FASTA.sedef.bed}
   for f in loci.gff3 loci.gated.paf copies.tsv; do
     [ -s "$OUT.fam.$f" ] || { echo "[rustle_pipeline] relatives needs $OUT.fam.$f (run families first)" >&2; exit 2; }
   done
   [ -s "$bed" ] || { echo "[rustle_pipeline] relatives needs a SEDEF BED of this genome (RUSTLE_SEDEF_BED or $FASTA.sedef.bed): SD links are part of the score" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$s" --sedef "$bed" ${RUSTLE_EXCLUDE_BED:+--exclude-bed "$RUSTLE_EXCLUDE_BED"} "$OUT.fam" "$OUT.fam.relatives.tsv" > "$OUT.fam.relatives.log" 2>&1 \
+  # Rust since 2026-12-21 (annot_utils relative-link-rule = tools/relative_link_rule.py, same bytes, register 2570; the model is built in)
+  rs_run annot_utils relative-link-rule --sedef "$bed" ${RUSTLE_EXCLUDE_BED:+--exclude-bed "$RUSTLE_EXCLUDE_BED"} "$OUT.fam" "$OUT.fam.relatives.tsv" > "$OUT.fam.relatives.log" 2>&1 \
     || { echo "[rustle_pipeline] relatives failed (see $OUT.fam.relatives.log); the families output is unaffected" >&2; exit 1; }
   say "relatives: $(tail -1 "$OUT.fam.relatives.log") (table $OUT.fam.relatives.tsv; links, not members)"
 }
@@ -2699,7 +2701,7 @@ stage_xlift() {
 stage_repeatloci() {
   local ref="${RUSTLE_REPEAT_FASTA:-$RP_DRIVER_DIR/data/rdna_human.fa}"
   [ -s "$OUT.gtf" ] && [ -s "$FASTA" ] && [ -s "$ref" ] || { echo "[rustle_pipeline] repeatloci needs $OUT.gtf (run assemble first), --fasta and $ref" >&2; exit 2; }
-  RUSTLE_SEQFAM_THREADS="$THREADS" ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/repeat_loci.py" "$OUT.gtf" "$FASTA" - "$ref" "$OUT.repeat_loci.tmp" > "$OUT.repeat_loci.log" 2>&1 \
+  rs_run annot_utils repeat-loci "$OUT.gtf" "$FASTA" - "$ref" "$OUT.repeat_loci.tmp" --threads "$THREADS" > "$OUT.repeat_loci.log" 2>&1 \
     || { echo "[rustle_pipeline] repeatloci failed (see $OUT.repeat_loci.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.repeat_loci.tmp.tsv" "$OUT.repeat_loci.tmp.fa"; exit 1; }
   mv -f "$OUT.repeat_loci.tmp.tsv" "$OUT.repeat_loci.tsv"; rm -f "$OUT.repeat_loci.tmp.fa"
   say "repeatloci: $(tail -1 "$OUT.repeat_loci.log") -> $OUT.repeat_loci.tsv"
@@ -3330,7 +3332,7 @@ stage_famgtf() {
     say "famgtf: $(tail -1 "$OUT.fam.protein_members.log" | sed 's/^protein_members: //; s/ -> .*//') -> $OUT.fam.protein_members.tsv"
     extra+=(--joins "$OUT.fam.protein_members.tsv")
   fi
-  "$py" "$RP_DRIVER_DIR/family_relations_gtf.py" "$OUT" ${extra[@]+"${extra[@]}"} > "$OUT.relations.log" 2>&1 \
+  rs_run annot_utils family-relations-gtf "$OUT" ${extra[@]+"${extra[@]}"} > "$OUT.relations.log" 2>&1 \
     || { rm -f "$OUT.relations.gtf.tmp"; echo "[rustle_pipeline] famgtf failed (see $OUT.relations.log); no other product is affected" >&2; exit 1; }
   say "famgtf: $(tail -1 "$OUT.relations.log" | sed 's/^family_relations_gtf: //; s/ -> .*//') -> $OUT.relations.gtf"
 }
@@ -3631,7 +3633,7 @@ stage_assign() {
   rm -f "$OUT.assign.softmask.txt"
   if [ -n "${RUSTLE_EXCLUDE_SOFTMASK:-}" ]; then
     local sm_tbl="$OUT.fam.copies.tsv"; [ -s "$OUT.fam.base.copies.tsv" ] && sm_tbl="$OUT.fam.base.copies.tsv"
-    ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/softmask_families.py" "$sm_tbl" "$FASTA" "$RUSTLE_EXCLUDE_SOFTMASK" > "$OUT.assign.softmask.txt" 2>> "$OUT.assign.depth.log" || { echo "[rustle_pipeline] assign: the soft-mask skip list could not be built (see $OUT.assign.depth.log)" >&2; exit 2; }
+    rs_run annot_utils softmask-families "$sm_tbl" "$FASTA" "$RUSTLE_EXCLUDE_SOFTMASK" > "$OUT.assign.softmask.txt" 2>> "$OUT.assign.depth.log" || { echo "[rustle_pipeline] assign: the soft-mask skip list could not be built (see $OUT.assign.depth.log)" >&2; exit 2; }
     say "assign: exclude-softmask: $(wc -l < "$OUT.assign.softmask.txt") famil(ies) with most copies >= $RUSTLE_EXCLUDE_SOFTMASK soft-masked are not assigned ($OUT.assign.softmask.txt)"
   fi
   # RUSTLE_EXCLUDE_FASTA=REF (opt-in, row 1691): the same hatch by sequence: families with most copies >= 50% covered by
@@ -3640,7 +3642,7 @@ stage_assign() {
   if [ -n "${RUSTLE_EXCLUDE_FASTA:-}" ]; then
     [ -s "$RUSTLE_EXCLUDE_FASTA" ] || { echo "[rustle_pipeline] assign: RUSTLE_EXCLUDE_FASTA=$RUSTLE_EXCLUDE_FASTA is missing or empty" >&2; exit 2; }
     local sq_fa="$OUT.fam.copies.fa"; [ -s "$OUT.fam.base.copies.fa" ] && sq_fa="$OUT.fam.base.copies.fa"
-    RUSTLE_SEQFAM_THREADS="$THREADS" ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/sequence_families.py" "$sq_fa" "$RUSTLE_EXCLUDE_FASTA" > "$OUT.assign.seqexcl.txt" 2>> "$OUT.assign.depth.log" || { echo "[rustle_pipeline] assign: the sequence skip list could not be built (see $OUT.assign.depth.log)" >&2; exit 2; }
+    rs_run annot_utils sequence-families "$sq_fa" "$RUSTLE_EXCLUDE_FASTA" --threads "$THREADS" > "$OUT.assign.seqexcl.txt" 2>> "$OUT.assign.depth.log" || { echo "[rustle_pipeline] assign: the sequence skip list could not be built (see $OUT.assign.depth.log)" >&2; exit 2; }
     say "assign: exclude-fasta: $(wc -l < "$OUT.assign.seqexcl.txt") famil(ies) with most copies covered by $RUSTLE_EXCLUDE_FASTA are not assigned ($OUT.assign.seqexcl.txt)"
   fi
   # the regions are rebuilt without the skipped families: a region left with no family would be read whole
@@ -3867,14 +3869,9 @@ stage_all() {
   fi
   # families, assign, index and flag all run minimap2: a missing one fails at start, not after the assembly (round-13 audit)
   command -v "${RUSTLE_MINIMAP2:-minimap2}" > /dev/null || { echo "[rustle_pipeline] no ${RUSTLE_MINIMAP2:-minimap2} on PATH (families, assign and flag run it); set RUSTLE_MINIMAP2 or PATH" >&2; exit 2; }
-  # round 52: so do assign's skip lists need python3 (tools/softmask_families.py, tools/sequence_families.py); without one, assemble and families ran first
-  # (audit 2026-12-17: the pysam / numpy check of 2026-12-13 is gone: the default copies stage runs Rust only)
+  # (audit 2026-12-17: the pysam / numpy check of 2026-12-13 is gone: the default copies stage runs Rust only; register 2570: so is
+  # round 52's python3 check for assign's skip lists, which are all annot_utils now)
   if [ "$CANDIDATES" = 0 ] && [ -z "${RUSTLE_EXCLUDE_BED+x}" ] && [ -s "$FASTA.exclude.bed" ]; then export RUSTLE_EXCLUDE_BED=$FASTA.exclude.bed; fi   # the sidecar, as assign resolves it
-  local v; for v in RUSTLE_EXCLUDE_SOFTMASK RUSTLE_EXCLUDE_FASTA; do   # the BED and annotated-only lists are annot_utils
-    if [ -n "${!v:-}" ] && ! command -v ${RUSTLE_PYTHON:-python3} > /dev/null; then
-      echo "[rustle_pipeline] no ${RUSTLE_PYTHON:-python3} on PATH ($v needs it for assign's skip list); set RUSTLE_PYTHON or PATH, or unset $v" >&2; exit 2
-    fi
-  done
   if [ "$NO_FLAG" = 0 ]; then
     # no --index: the default profile builds the shared FASTA.splice.I<GB>G.mmi (index stage); --low-mem aligns against the FASTA itself,
     # indexed on the fly in INDEX_GB-Gbp parts (no index file on disk)

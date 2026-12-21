@@ -19,7 +19,7 @@ type Pairs = Vec<(Node, Node)>;
 
 
 /// destination intervals that the aligned bases of source [a, b) map to
-fn project(segs: &[Seg], a: i64, b: i64) -> Vec<Iv> {
+pub(super) fn project(segs: &[Seg], a: i64, b: i64) -> Vec<Iv> {
     let i0 = segs.partition_point(|s| s.0 < a).saturating_sub(1);
     let mut out = Vec::new();
     for &(s0, s1, d0, dr) in segs[i0..].iter().take_while(|s| s.0 < b) {
@@ -32,7 +32,7 @@ fn project(segs: &[Seg], a: i64, b: i64) -> Vec<Iv> {
     out
 }
 
-fn inter(ivs: &[Iv], c: i64, d: i64) -> i64 {
+pub(super) fn inter(ivs: &[Iv], c: i64, d: i64) -> i64 {
     ivs.iter().map(|&(x, y)| (y.min(d) - x.max(c)).max(0)).sum()
 }
 
