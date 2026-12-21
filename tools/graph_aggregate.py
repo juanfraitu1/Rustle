@@ -10,9 +10,24 @@ FAMILY.i), their assembled transcripts (paths FAMILY.i|TRANSCRIPT_R1, `vg rna`) 
 copy's two haplotypes (walks HAP1 / HAP2). Nothing is computed again: the other stages' tables of PREFIX are joined onto
 those paths, each one optional (a missing table leaves its columns `.`):
   copies    PREFIX.fam.copies.tsv + .fam.copy_label.tsv (by gene id), .copies.psv.tsv (PSV label), .copies.em.tsv
-            (EM status and reads), .copies.copies.tsv (in_array), .flag.missing_copy.tsv (`missing`: verdict of fired rows)
+            (EM status and reads), .copies.copies.tsv (in_array), .flag.missing_copy.tsv (`missing`: verdict of fired
+            rows; `missing_status`: the row's status however it fired), .copies.psv_clusters.tsv (opt-in
+            --psv-clusters: `psv_clusters` = status counts), .cand.candidates.tsv (stage `candidates`: `candidates` =
+            flagged/total of those whose nearest_locus sits on the copy), .copies.sequences.editing.tsv (`editing` =
+            editing sites), .pseudogene_places.tsv (`pseudogene` = expressed/silent counts of the places whose span the
+            copy holds), .fam.relatives.tsv (`relatives` = links whose place the copy holds), .sibling.gtf (`sibling` =
+            transcripts of source sibling on the copy), .repeat_loci.tsv (`repeat` = 1), .eq.loci.tsv (`eq_group` /
+            `eq_em` of the locus), .hap.genes.tsv (`isoform_use_p` / `isoform_use_call` of the gene's
+            usage-by-haplotype test), .hap.junctions.tsv (`hap_junction_calls` = called introns of the gene), .hom.tsv
+            (RUSTLE_HAP_HOM: `hom` = filter counts), .fam.psi.tsv (`psi_differs` = rows with differs=1 of the member),
+            .fam.exonmap.columns.tsv (`exonmap` = core/accessory/private column counts of the member). (The support
+            tier's copies.layers.tsv is a run-level summary, not keyed by locus: it joins nothing per path.)
+            Transcript paths: .guided.gtf (`guided` = dropped when the guide pass left the transcript out; only when
+            --guide ran). aggregate.tsv also carries `sd_context` (PREFIX.fam.sd_context.tsv, when the sdcontext stage ran).
   reads     PREFIX.copies.ties.tsv.gz (primary copy, tied copies), .provenance.family_reads.tsv.gz (transcript),
-            .hap.reads.tsv.gz (haplotype 0 = HAP1, the VCF's left allele; 1 = HAP2), .placed.reads.tsv.gz (placed sequence)
+            .hap.reads.tsv.gz (haplotype 0 = HAP1, the VCF's left allele; 1 = HAP2), .placed.reads.tsv.gz (placed
+            sequence), .copies.read_class.tsv.gz (`class` of the read), .copies.shares.tsv.gz (opt-in
+            RUSTLE_COPIES_SHARES=1: `em_share` of the read at its primary copy)
   placed    stage `placed` (opt-in): each sequence PLACED_i a row of kind `placed` (its call and pull) on the copy holding
             >= half of the locus it was cut from; with RUSTLE_GRAPHCMP_PLACED graph_compare has put it on the graph as path
             PLACED#PLACED_i (`placed_off_graph` when minimap2 found no record on that copy)
@@ -27,13 +42,27 @@ import sys, os, re, io, csv, gzip, collections, bisect
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'pan_graph'))
 
 COLS = ['path', 'kind', 'copy', 'gene_id', 'locus', 'copy_label', 'partner', 'psv_label', 'em_status', 'em_reads',
-        'in_array', 'missing', 'reads_primary', 'reads_tied', 'reads', 'placed_call', 'pull']
-TAG = dict(zip(COLS[1:], ['KD', 'CP', 'GI', 'LC', 'CL', 'PN', 'PV', 'ES', 'ER', 'IA', 'MS', 'RP', 'RT', 'RD', 'PC', 'PU']))
+        'in_array', 'missing', 'missing_status', 'psv_clusters', 'candidates', 'editing', 'pseudogene', 'relatives',
+        'sibling', 'repeat', 'eq_group', 'eq_em', 'psi_differs', 'isoform_use_p', 'isoform_use_call',
+        'hap_junction_calls', 'hom', 'exonmap', 'guided', 'reads_primary', 'reads_tied', 'reads', 'placed_call', 'pull']
+TAG = dict(zip(COLS[1:], ['KD', 'CP', 'GI', 'LC', 'CL', 'PN', 'PV', 'ES', 'ER', 'IA', 'MS', 'FS', 'PK', 'CD', 'ED',
+                          'PP', 'RL', 'SB', 'RR', 'QG', 'QM', 'PD', 'UP', 'UC', 'JC', 'HM', 'XM', 'GD', 'RP', 'RT',
+                          'RD', 'PC', 'PU']))
 
 def table(p):
     if not os.path.exists(p): return []
     f = (gzip.open if p.endswith('.gz') else open)(p, 'rt')
     return csv.DictReader((l for l in f if l[0] != '#'), delimiter='\t')   # the tie table opens with a `#tie_table` key line
+
+def span(name):
+    """'CONTIG:FROM-TO' (a locus name of loci.gff3, the exonmap columns, repeat_loci) -> (contig, start0, end); else None"""
+    c, _, ab = name.rpartition(':'); a, _, b = ab.partition('-')
+    return (c, int(a) - 1, int(b)) if c and a.isdigit() and b.isdigit() else None
+
+def resolve(K, key):
+    """a stage's locus id: its copy by gene id / known span (Copies.of), else the copy holding >= half of the parsed 'c:from-to' span"""
+    s = span(key)
+    return K.of(key) or (K.at(s) if s else None)
 
 def spans(prefix):                                              # id (gene or transcript) -> (contig, start0, end) over the run's GTFs
     S = {}
@@ -84,28 +113,102 @@ def placed_rows(prefix, K):
 
 def copy_columns(prefix, K):                                    # copy -> {column: value} from the copy-level tables
     A = collections.defaultdict(lambda: collections.defaultdict(set))
+    N = collections.defaultdict(collections.Counter)            # count columns (editing, relatives, sibling, junction calls)
+    FR = collections.defaultdict(collections.Counter)           # candidates by flagged
+    CL = collections.defaultdict(collections.Counter)           # psv_clusters by status
+    PG = collections.defaultdict(collections.Counter)           # pseudogene places by status
+    HM = collections.defaultdict(collections.Counter)           # hom sites by filter
     for r in table(f'{prefix}.fam.copy_label.tsv'):
         n = K.by_gene.get(r['gene_id'])
         if n: A[n]['copy_label'].add(r['copy_label']); A[n]['partner'].add(r['partner'])
     for p, key, cols in ((f'{prefix}.copies.psv.tsv', 'locus', {'psv_label': 'psv_label'}),
                          (f'{prefix}.copies.em.tsv', 'locus', {'em_status': 'status', 'em_reads': 'em'}),
-                         (f'{prefix}.copies.copies.tsv', 'gene_id', {'in_array': 'in_array'})):
+                         (f'{prefix}.copies.copies.tsv', 'gene_id', {'in_array': 'in_array'}),
+                         (f'{prefix}.eq.loci.tsv', 'locus', {'eq_group': 'group', 'eq_em': 'em'}),
+                         (f'{prefix}.hap.genes.tsv', 'gene', {'isoform_use_p': 'isoform_use_p', 'isoform_use_call': 'isoform_use_call'})):
         for r in table(p):
             n = K.of(r[key])
             if n:
                 for c, src in cols.items(): A[n][c].add(r[src])
     for r in table(f'{prefix}.flag.missing_copy.tsv'):
-        n = K.of(r['locus'])
-        if n and r['status'] == 'fired': A[n]['missing'].add(r['verdict'])
+        n = resolve(K, r['locus'])
+        if n:
+            A[n]['missing_status'].add(r['status'])
+            if r['status'] == 'fired': A[n]['missing'].add(r['verdict'])
+    for r in table(f'{prefix}.copies.psv_clusters.tsv'):
+        n = K.by_gene.get(r['host'])
+        if n: CL[n][r['status'] or '.'] += 1
+    for r in table(f'{prefix}.cand.candidates.tsv'):
+        n = resolve(K, r['nearest_locus'])
+        if n: FR[n][r['flagged']] += 1
+    for r in table(f'{prefix}.copies.sequences.editing.tsv'):
+        n = resolve(K, r['locus'])
+        if n: N[n]['editing'] += 1
+    for r in table(f'{prefix}.pseudogene_places.tsv'):
+        n = K.at((r['chrom'], int(r['start']), int(r['end'])))
+        if n: PG[n][r['status'] or '.'] += 1
+    for r in table(f'{prefix}.fam.relatives.tsv'):
+        n = K.at((r['chrom'], int(r['start']) - 1, int(r['end'])))
+        if n: N[n]['relatives'] += 1
+    if os.path.exists(f'{prefix}.sibling.gtf'):
+        for l in open(f'{prefix}.sibling.gtf'):
+            f = l.rstrip('\n').split('\t')
+            if len(f) > 8 and f[1] == 'sibling' and f[2] == 'transcript':
+                m = re.search(r'gene_id "([^"]+)"', f[8])
+                n = resolve(K, m.group(1)) if m else None
+                if n: N[n]['sibling'] += 1
+    for r in table(f'{prefix}.repeat_loci.tsv'):
+        s = span(r['locus'])
+        n = K.at(s) if s else None
+        if n and r['repeat'] == '1': A[n]['repeat'].add('1')
+    for r in table(f'{prefix}.hap.junctions.tsv'):
+        n = resolve(K, r['gene'])
+        if n and r['call'] == '1': N[n]['hap_junction_calls'] += 1
+    hp = f'{prefix}.hom.tsv'
+    if os.path.exists(hp):
+        rows = [l.rstrip('\n').split('\t') for l in open(hp) if l.strip()]
+        head = [c.lstrip('#') for c in rows[0]]               # hom.rs writes the header commented out (#chrom ...)
+        for f in rows[1:]:
+            r = dict(zip(head, f))
+            n = resolve(K, r['gene'])
+            if n: HM[n][r['filter'] or '.'] += 1
     out = {}
-    for n, d in A.items():
-        out[n] = {c: (f'{sum(float(x) for x in v):.2f}' if c == 'em_reads' else ','.join(sorted(v - {'', '.'})) or '.') for c, v in d.items()}
+    for n in set(A) | set(N) | set(FR) | set(CL) | set(PG) | set(HM):
+        d = {c: (f'{sum(float(x) for x in v):.2f}' if c == 'em_reads' else ','.join(sorted(v - {'', '.'})) or '.')
+             for c, v in A.get(n, {}).items()}
+        d.update({c: str(v) for c, v in N.get(n, {}).items() if v})
+        if FR.get(n): d['candidates'] = f"{FR[n]['1']}/{sum(FR[n].values())}"
+        for c, m in (('psv_clusters', CL), ('pseudogene', PG), ('hom', HM)):
+            if m.get(n): d[c] = ','.join(f"{k}:{v}" for k, v in sorted(m[n].items())) or '.'
+        out[n] = d
+    return out
+
+def family_columns(prefix, K):
+    """(family, copy) -> {column: value} from the per-family tables: fam.exonmap.columns.tsv (`exonmap` =
+    core/accessory/private column counts of the member) and fam.psi.tsv (`psi_differs` = rows with differs=1 of the
+    member); members are named 'CONTIG:FROM-TO' there (loci.gff3), joined by the span"""
+    X = collections.defaultdict(collections.Counter)
+    P = collections.defaultdict(int)
+    for r in table(f'{prefix}.fam.exonmap.columns.tsv'):
+        for x in (r['exons'] or '.').split(','):
+            s = span(x.split('#', 1)[0])
+            n = K.at(s) if s else None
+            if n: X[(r['family'], n)][r['class'] or '.'] += 1
+    for r in table(f'{prefix}.fam.psi.tsv'):
+        s = span(r['member'])
+        n = K.at(s) if s else None
+        if n and r['differs'] == '1': P[(r['family'], n)] += 1
+    out = {}
+    for k, v in X.items():
+        out.setdefault(k, {})['exonmap'] = ','.join(f"{c}:{v[c]}" for c in ('accessory', 'core', 'private') if v[c]) or '.'
+    for k, v in P.items():
+        if v: out.setdefault(k, {})['psi_differs'] = str(v)
     return out
 
 def read_rows(prefix, K, fams, PL=None):
-    """-> {family: {read: [primary copy, set of tied copies, transcript, haplotype path]}} from the read tables"""
+    """-> {family: {read: [primary copy, set of tied copies, transcript, haplotype path, placed, class, em_share]}} from the read tables"""
     R = collections.defaultdict(dict)
-    def rec(f, q): return R[f].setdefault(q, ['.', set(), '.', '.', '.'])
+    def rec(f, q): return R[f].setdefault(q, ['.', set(), '.', '.', '.', '.', '.'])
     for r in table(f'{prefix}.copies.ties.tsv.gz'):
         n = K.of(r['locus']) if r['locus'] != 'outside' else None
         if not n or K.row[n]['family'] not in fams: continue
@@ -122,12 +225,24 @@ def read_rows(prefix, K, fams, PL=None):
     for r in table(f'{prefix}.placed.reads.tsv.gz'):
         p = f"PLACED#{r['contig']}"; n = (PL or {}).get(p, (None,))[0]
         if n and K.row[n]['family'] in fams: rec(K.row[n]['family'], r['read'])[4] = p
+    for r in table(f'{prefix}.copies.read_class.tsv.gz'):
+        n = resolve(K, r['primary_locus'])
+        if n and K.row[n]['family'] in fams: rec(K.row[n]['family'], r['read'])[5] = r['class']
+    sh = f'{prefix}.copies.shares.tsv.gz'
+    if os.path.exists(sh):
+        famq = {q for d in R.values() for q in d}
+        for r in table(sh):
+            if r['read'] not in famq: continue
+            n = resolve(K, r['locus'])
+            if not n: continue
+            x = R.get(K.row[n]['family'], {}).get(r['read'])
+            if x and x[0] == n: x[6] = r['share']
     return R
 
 def walk_to_path(w):                                            # GFA W walk `>1<2` -> P segment list `1+,2-`
     return ','.join(n + ('+' if o == '>' else '-') for o, n in re.findall(r'([<>])([^<>]+)', w))
 
-def write_family(d, fam, copies, cols, reads, graph, placed=None):
+def write_family(d, fam, copies, cols, reads, graph, placed=None, xcols=None, guided=None):
     """paths.tsv + reads.tsv.gz (+ family.gfa + family.sites.tsv when graph) for one family -> aggregate.tsv row values"""
     tx_of, hap_paths, lines = {}, [], []
     if graph:
@@ -149,8 +264,12 @@ def write_family(d, fam, copies, cols, reads, graph, placed=None):
     rows = {}
     for n in copies:
         r = dict(path=n, kind='copy', copy=n, **{k: copies[n][k] for k in ('gene_id', 'locus')}, **cols.get(n, {}))
+        r.update((xcols or {}).get((fam, n), {}))
         rows[n] = r
-    for t in tx: rows[t] = dict(path=t, kind='transcript', copy=t.split('|')[0], gene_id=t.split('|', 1)[1])
+    for t in tx:
+        r = dict(path=t, kind='transcript', copy=t.split('|')[0], gene_id=t.split('|', 1)[1])
+        if guided is not None and t.split('|', 1)[1] not in guided: r['guided'] = 'dropped'
+        rows[t] = r
     for h in hap: rows[h] = dict(path=h, kind='haplotype', copy=h.split('#', 1)[1])
     for p, (n, call, pull) in sorted(placed.items()): rows[p] = dict(path=p, kind='placed' if p in on_graph or not graph else 'placed_off_graph', copy=n, placed_call=call, pull=pull)
     for n, r in rows.items():
@@ -158,9 +277,9 @@ def write_family(d, fam, copies, cols, reads, graph, placed=None):
     with open(os.path.join(d, 'paths.tsv'), 'w') as w:
         w.write('\t'.join(COLS) + '\n' + ''.join('\t'.join(r[k] for k in COLS) + '\n' for r in rows.values()))
     with io.TextIOWrapper(gzip.GzipFile(os.path.join(d, 'reads.tsv.gz'), 'wb', mtime=0)) as w:   # mtime 0: a rerun writes the same bytes
-        w.write('read\tprimary_copy\ttied_copies\ttranscript\thaplotype\tplaced\n')
+        w.write('read\tprimary_copy\ttied_copies\ttranscript\thaplotype\tplaced\tclass\tem_share\n')
         for q in sorted(reads):
-            x = reads[q]; w.write(f"{q}\t{x[0]}\t{','.join(sorted(x[1] - {x[0]})) or '.'}\t{x[2]}\t{x[3]}\t{x[4]}\n")
+            x = reads[q]; w.write(f"{q}\t{x[0]}\t{','.join(sorted(x[1] - {x[0]})) or '.'}\t{x[2]}\t{x[3]}\t{x[4]}\t{x[5]}\t{x[6]}\n")
     sites = collections.Counter()
     if graph:
         with open(os.path.join(d, 'family.gfa'), 'w') as w:
@@ -216,6 +335,16 @@ def _one(f): return _ONE(f)                                     # worker side of
 def aggregate(prefix, gdir):
     status = {r['family']: r['status'] for r in table(os.path.join(gdir, 'summary.tsv'))}
     K = Copies(prefix); cols = copy_columns(prefix, K); PL = placed_rows(prefix, K); R = read_rows(prefix, K, set(status), PL)
+    xc = family_columns(prefix, K)
+    guided = None
+    if os.path.exists(f'{prefix}.guided.gtf'):
+        guided = set()
+        for l in open(f'{prefix}.guided.gtf'):
+            f = l.split('\t', 9)
+            if len(f) > 8 and f[2] == 'transcript':
+                m = re.search(r'transcript_id "([^"]+)"', f[8])
+                if m: guided.add(m.group(1))
+    sd = {r['family_id']: r['sd_context'] for r in table(f'{prefix}.fam.sd_context.tsv')}
     pf = collections.defaultdict(dict)
     for p, v in PL.items(): pf[K.row[v[0]]['family']][p] = v
     byfam = collections.defaultdict(dict)
@@ -223,7 +352,7 @@ def aggregate(prefix, gdir):
     def one(f):
         d = os.path.join(gdir, f); graph = status[f] == 'ok' and os.path.exists(os.path.join(d, 'spliced.gfa'))
         os.makedirs(d, exist_ok=True)
-        return [f, 'graph' if graph else f'linear: {status[f]}'] + write_family(d, f, byfam[f], cols, R.get(f, {}), graph, pf.get(f))
+        return [f, 'graph' if graph else f'linear: {status[f]}'] + write_family(d, f, byfam[f], cols, R.get(f, {}), graph, pf.get(f), xc, guided) + [sd.get(f, '.')]
     fams = sorted(status, key=lambda x: (len(x), x))
     # families side by side (2026-12-21), as graph_compare: RUSTLE_GRAPH_JOBS forked workers (unset = a quarter of the CPUs; 1 = here)
     jobs = int(os.environ.get('RUSTLE_GRAPH_JOBS') or max(1, len(os.sched_getaffinity(0)) // 4))
@@ -234,7 +363,7 @@ def aggregate(prefix, gdir):
             out = list(pool.map(_one, fams, chunksize=4))
     else: out = [one(f) for f in fams]
     with open(os.path.join(gdir, 'aggregate.tsv'), 'w') as w:
-        w.write('family\tstatus\tcopies\ttranscript_paths\thaplotype_paths\tPSV\tALLELE\tMIXED\treads\treads_on_haplotype\tcopies_missing_fired\tplaced\tplaced_on_graph\n')
+        w.write('family\tstatus\tcopies\ttranscript_paths\thaplotype_paths\tPSV\tALLELE\tMIXED\treads\treads_on_haplotype\tcopies_missing_fired\tplaced\tplaced_on_graph\tsd_context\n')
         w.write(''.join('\t'.join(map(str, r)) + '\n' for r in out))
     g = [r for r in out if r[1] == 'graph']
     print(f"{len(g)} of {len(out)} families on a graph ({len(out) - len(g)} linear); reads {sum(r[8] for r in g)} on graphs, "
@@ -266,6 +395,36 @@ def selftest():
         open(f'{P}.placed.d/contigs.tsv', 'w').write('contig\tgroup\tlocus\tread\tlength\nPLACED_0\tgA\tgA\t.\t21\nPLACED_1\tgZ\tgZ\t.\t21\n')
         open(f'{P}.placed.tsv', 'w').write('contig\tpull\tcall\nPLACED_0\t0.002\tapart\nPLACED_1\t0.5\tpulls_locus\n')
         with gzip.open(f'{P}.placed.reads.tsv.gz', 'wt') as w: w.write('read\tcontig\tms_lead\nr2\tPLACED_0\t40\nr9\tPLACED_1\t40\n')
+        with gzip.open(f'{P}.copies.read_class.tsv.gz', 'wt') as w:
+            w.write('read\tclass\tprimary_locus\tidentical_loci\tdifferent_loci\nr1\tshared\tgA\tgA\tMC_gB\nr2\tcontested\tMC_gB\t.\t.\n')
+        with gzip.open(f'{P}.copies.shares.tsv.gz', 'wt') as w:
+            w.write('read\tlocus\tgap\tshare\nr1\tgA\t0\t0.75\nr1\tMC_gB\t0\t0.25\nr2\tMC_gB\t0\t1\n')
+        open(f'{P}.copies.sequences.editing.tsv', 'w').write('locus\tisoform\tchrom\tsite\tstrand\treads_with_G\treads_of_the_other_form\ngA\ttA\tc1\t10\t+\t5\t1\n')
+        open(f'{P}.copies.psv_clusters.tsv', 'w').write('family\thost\tcluster\tn_reads\tn_sites\tn_alt\tn_unexplained_alt\tstatus\texplained_by\test_div\tlinkage\tediting_frac\n'
+                                                        'F1\tgA\t0\t3\t2\t1\t0\tediting\t.\t0.01\t.\t0.5\nF1\tgA\t1\t3\t2\t1\t1\tunexplained\t.\t0.02\t.\t0\n')
+        open(f'{P}.cand.candidates.tsv', 'w').write('family\tcandidate\tn_clusters\tn_reads\tflagged\tunion_len\tnearest_locus\td\tn_net\tn_used\nF1\tC0\t1\t4\t1\t100\tgB\t0.01\t4\t4\n')
+        open(f'{P}.hap.genes.tsv', 'w').write('gene\tchrom\treads\thaplotype0_reads\thaplotype1_reads\tphased_sites\tisoform_use_p\tisoform_use_call\ngA\tc1\t10\t5\t5\t4\t1e-05\t1\n')
+        open(f'{P}.hap.junctions.tsv', 'w').write('gene\tchrom\tintron_start\tintron_end\tused0\tspanning0\tused1\tspanning1\tp\tq\tdifference\tcall\ngA\tc1\t40\t60\t3\t4\t1\t4\t0.001\t0.01\t0.4\t1\n')
+        open(f'{P}.hom.tsv', 'w').write('#chrom\tpos\tref\talt\tdepth\talt_reads\tgene\tstrand\tfilter\nc1\t10\tA\tG\t20\t20\tgA\t+\tPASS\nc1\t12\tC\tT\t20\t20\tgA\t+\tdiverged\n')
+        open(f'{P}.eq.loci.tsv', 'w').write('locus\tchrom\tstart\tend\tstrand\tref_name\tlabel\tplaced\tmax\tem\tgroup\tgroup_loci\tgroup_chroms\tgroup_placed\t'
+                                            'label_w\tplaced_w\tmax_w\tem_w\tgroup_w\tgroup_loci_w\tgroup_chroms_w\tgroup_placed_w\n'
+                                            'gA\tc1\t1\t100\t+\t.\tonly\t5\t8\t2.5\tG1\t1\t1\t5\tonly\t5\t8\t2.6\tG1\t1\t1\t5\n')
+        open(f'{P}.fam.psi.tsv', 'w').write('family\tmember\tlocus\tanchor\tcol_anchor\tcol_other\tclass_anchor\tclass_other\tchrom\tstrand\tstart\tend\tin_gtf\tplaced\tmax\tpsi_placed\tpsi_lo\tpsi_hi\t'
+                                            'placed_w\tmax_w\tpsi_placed_w\tpsi_lo_w\tpsi_hi_w\tbunch_placed_w\tn_copies\tdiffers\tsilent\tn_eligible\trange_lo\trange_hi\tgap\n'
+                                            'F1\tc1:1-100\tgA\tb\tC5\tC6\tcore\tcore\tc1\t+\t40\t60\t1\t10\t12\t0.8\t0.7\t0.9\t10\t12\t0.8\t0.7\t0.9\t10\t2\t1\t0\t10\t0.7\t0.9\t.\n'
+                                            'F1\tc1:201-300\tgB\tb\tC5\tC6\tcore\tcore\tc1\t+\t240\t260\t1\t8\t12\t0.5\t0.4\t0.6\t8\t12\t0.5\t0.4\t0.6\t8\t2\t0\t0\t8\t0.4\t0.6\t.\n')
+        open(f'{P}.fam.exonmap.columns.tsv', 'w').write('family\tmembers\tcolumn\tclass\tn_loci\tn_exons\tcollision\tlen_ratio\texons\n'
+                                                        'F1\t2\tC0\tcore\t2\t2\t0\t1.00\tc1:1-100#0:10-20,c1:201-300#0:30-40\n'
+                                                        'F1\t2\tC1\tprivate\t1\t1\t0\t1.00\tc1:1-100#1:50-60\n')
+        open(f'{P}.pseudogene_places.tsv', 'w').write('chrom\tstart\tend\tstrand\tparent_locus\tparent_transcript\tjunctions\tidentity\tmatched_bases\tstatus\tloci_here\tall_parent_loci\n'
+                                                      'c1\t10\t90\t+\tgA\ttA\t2\t0.9\t80\texpressed\tgA\tgA\n')
+        open(f'{P}.fam.relatives.tsv', 'w').write('relative\tchrom\tstart\tend\treads\tsignature_reads\tspliced_gene\trelative_reads\tgene_chrom\tgene_start\tgene_end\trelative_family\tgene_family\n'
+                                                  'tX\tc1\t250\t320\t5\t3\tgB\t2\tc1\t201\t300\t.\tF1\n')
+        open(f'{P}.sibling.gtf', 'w').write('c1\tsibling\ttranscript\t205\t300\t.\t+\t.\tgene_id "gB"; transcript_id "tS1";\n'
+                                            'c1\tsibling\texon\t205\t300\t.\t+\t.\tgene_id "gB"; transcript_id "tS1";\n')
+        open(f'{P}.repeat_loci.tsv', 'w').write('locus\twhere\tlabel\tmask\trdna_cov\trepeat\nc1:201-300\tchromosome\tnot flagged\t0.95\t0\t1\n')
+        open(f'{P}.guided.gtf', 'w').write('c1\tguide\ttranscript\t201\t300\t.\t+\t.\tgene_id "gB"; transcript_id "tB";\n')
+        open(f'{P}.fam.sd_context.tsv', 'w').write('family_id\tmembers\tpairs\tjudged\tsd_borne\town_diagonal\ttandem_array\tno_unique_match\tmixed\tsd_context\nF1\t2\t1\t1\t0\t0\t1\t0\t0\ttandem_array\n')
         open(f'{G}/F1/graph.gfa', 'w').write('H\tVN:Z:1.0\nS\t1\tACGTACGTAC\nS\t2\tA\nS\t3\tGGGGTTTTCC\nS\t4\tC\nS\t5\tT\n'
             'P\tF1.0\t1+,2+,3+\t*\nP\tF1.1\t1+,4+,3+\t*\nP\tHAP1#F1.0\t1+,2+,3+\t*\nP\tHAP2#F1.0\t1+,5+,3+\t*\n')
         # psv_position: F.0 passes flank 1 but leaves by node 9; F.1 / F.2 run 1 -> allele -> 3 (F.2 the other way round)
@@ -291,6 +450,22 @@ def selftest():
         gfa = open(f'{G}/F1/family.gfa').read()
         assert open(f'{G}/F1/family.sites.tsv').read().splitlines()[1:] == ['PSV\tF1.0\t10\t2\t.', 'MIXED\tF1.0\t10\t1\tF1.0'], open(f'{G}/F1/family.sites.tsv').read()
         assert 'P\tHAP2#F1.0\t1+,5+,3+\t*' in gfa and 'P\tPLACED#PLACED_0\t1+,4+,3+\t*\tKD:Z:placed' in gfa and 'MS:Z:scattered' in gfa and '\tKD:Z:transcript' in gfa
+        assert p['F1.0']['missing_status'] == 'fired' and p['F1.1']['missing_status'] == 'quiet'
+        assert p['F1.0']['psv_clusters'] == 'editing:1,unexplained:1'
+        assert p['F1.1']['candidates'] == '1/1'
+        assert p['F1.0']['editing'] == '1'
+        assert p['F1.0']['pseudogene'] == 'expressed:1'
+        assert p['F1.1']['relatives'] == '1' and p['F1.1']['sibling'] == '1' and p['F1.1']['repeat'] == '1'
+        assert p['F1.0']['eq_group'] == 'G1' and p['F1.0']['eq_em'] == '2.5'
+        assert p['F1.0']['isoform_use_p'] == '1e-05' and p['F1.0']['isoform_use_call'] == '1'
+        assert p['F1.0']['hap_junction_calls'] == '1'
+        assert p['F1.0']['hom'] == 'PASS:1,diverged:1'
+        assert p['F1.0']['psi_differs'] == '1' and p['F1.1']['psi_differs'] == '.'
+        assert p['F1.0']['exonmap'] == 'core:1,private:1' and p['F1.1']['exonmap'] == 'core:1'
+        assert p['F1.0|tA']['guided'] == 'dropped'
+        assert r['r1']['class'] == 'shared' and r['r1']['em_share'] == '0.75' and r['r2']['em_share'] == '1' and r['r1']['placed'] == '.'
+        assert A['F1']['sd_context'] == 'tandem_array' and A['F2']['sd_context'] == '.'
+        assert 'FS:Z:fired' in gfa and 'GD:Z:dropped' in gfa
     print('graph_aggregate selftest ok')
 
 if __name__ == '__main__':

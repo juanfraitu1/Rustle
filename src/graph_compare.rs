@@ -245,8 +245,8 @@ impl Graph {
         let mut chains: HashMap<String, HashSet<Vec<Junction>>> = copies.iter().map(|t| (t.clone(), HashSet::new())).collect();
         let step_end = |s: Step| End { kind: STEP, node: s.0, off: 0, sign: s.1 };
         for (name, st) in &paths {
-            // '#' = a vgstore path (HAP1#tag ...), not a transcript
-            if seq.contains_key(name) || name.contains('#') {
+            // a store path (vgstore HAP1#tag / xlift famgraphs HAP1:tag): not a transcript
+            if seq.contains_key(name) || !owner.contains_key(name.as_str()) {
                 continue;
             }
             let o = *owner.get(name.as_str()).with_context(|| format!("path {name} is not in tx.info.tsv"))?;

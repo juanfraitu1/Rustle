@@ -110,7 +110,7 @@ def build(out, loci, links='', drop=(), store=None):           # loci: {tag: (se
     edges = {t: set(zip(P[t], P[t][1:])) for t in loci}; nodes = {t: {x[:-1] for x in P[t]} for t in loci}
     J = collections.defaultdict(collections.Counter)            # junction edge -> species -> transcripts using it
     for name, steps in P.items():
-        if name in loci or '#' in name: continue                  # '#' = a vgstore path (HAP1#tag ...), no transcript
+        if name in loci or name not in of: continue               # a store path (vgstore HAP1#tag / xlift famgraphs HAP1:tag): no transcript
         for e in set(zip(steps, steps[1:])) - edges[of[name]]: J[e][of[name]] += 1
     with open(p('junctions.tsv'), 'w') as f:
         f.write('from\tto\tspecies_using\t' + '\t'.join(loci) + '\n')

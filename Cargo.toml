@@ -114,6 +114,10 @@ path = "src/annot_utils.rs"
 name = "graph_compare"
 path = "src/graph_compare.rs"
 
+[[bin]] # Rust version of tools/graph_tree.py: NJ tree from xlift famgraphs, bootstrap/jackknife included (2026-12-21)
+name = "graph_tree"
+path = "src/graph_tree.rs"
+
 [[bin]] # Rust versions of the BAM passes of stage copies: tools/tie_table.py (register 2361)
 name = "bam_tables"
 path = "src/bam_tables.rs"
