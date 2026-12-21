@@ -3,7 +3,8 @@
 usage: softmask_families.py COPIES_TSV GENOME_FASTA FRAC > softmask.txt
 A copy counts when at least FRAC of its exon bases are lowercase in the FASTA (needs FASTA.fai); a family is listed when
 strictly more than half of its copies count (the majority rule of annotated_families.py --majority-in).
-Satellite and transposon-class families are lowercase in any RepeatMasker / WindowMasker genome; rRNA often is not."""
+Satellite and transposon-class families are lowercase in any RepeatMasker / WindowMasker genome; rRNA often is not.
+The driver runs `annot_utils softmask-families` (src/family_lists.rs, same bytes; register 2570)."""
 import collections, csv, sys
 
 def die(msg):

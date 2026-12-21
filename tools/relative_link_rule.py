@@ -16,7 +16,7 @@ in_fitted_range = 0 marks links whose score or any feature lies outside the trai
 Population = the fitted one: a CIGAR record, loci not overlapping on one chromosome, not both in the same family, and not
 passing every gate (stage != edge). --exclude-bed (the satellite BED assign uses, RUSTLE_EXCLUDE_BED) sets aside loci lying
 >= 50% inside it: without it 3 of 4 links on A119b are satellite loci (row 1737), far outside what was fitted. `sd_held` is a model feature, so a SEDEF BED of this genome is required.
-"""
+The driver runs `annot_utils relative-link-rule` (src/relative_link_rule.rs, same bytes; register 2570)."""
 import sys, os, json, math
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'denovo_eval'))
 MODEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'relative_links_model.json')

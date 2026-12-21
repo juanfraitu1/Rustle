@@ -24,6 +24,8 @@
 //!   annot_utils xlift pan-union OUT.gtf HSA.gtf TAG=LIFT... | xlift pan-table UNION.gtf TAG=COMPARE...   = tools/pan_junctions.py (src/xlift_pan.rs)
 //!   annot_utils expansions --fasta G.fa --annot A.gff3|gtf --genes A,B --out PREFIX [--threads N] [--secondary-ratio P] [--arrays] [--no-segments] [--min-identity X]
 //!                                                                                  = tools/expansions.py (src/expansions.rs), stage `expansions`
+//!   annot_utils softmask-families | sequence-families | repeat-loci (src/family_lists.rs), family-relations-gtf, sibling-chains, relative-link-rule
+//!                                                                                  = the tools/ scripts of those names (register 2570; usage in each module)
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
 //! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
 //! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
@@ -190,6 +192,38 @@ enum Cmd {
     },
     /// End of stage `families`: unspliced relatives joined to the family of their spliced gene (OUT.fam.links.tsv, OUT.fam.linked.tsv).
     RelativeLinks { gtf: String, copies: String, out: String },
+    /// tools/softmask_families.py: families whose copies are mostly soft-masked sequence, one id per line (assign's skip list).
+    SoftmaskFamilies { copies: String, fasta: String, frac: String },
+    /// tools/sequence_families.py: families whose copies are mostly covered by REFERENCE (assign's skip list); --per-copy = the share of every sequence.
+    SequenceFamilies {
+        copies: String,
+        reference: String,
+        frac: Option<String>,
+        #[arg(long)]
+        per_copy: bool,
+        /// minimap2 threads (the script reads RUSTLE_SEQFAM_THREADS)
+        #[arg(long, default_value = "8")]
+        threads: String,
+    },
+    /// tools/repeat_loci.py: one row per assembly locus with its soft-masked share and the share covered by the rDNA unit (stage `repeatloci`).
+    RepeatLoci {
+        gtf: String,
+        fasta: String,
+        labels: String,
+        rdna: String,
+        out: String,
+        #[arg(long, default_value = "8")]
+        threads: String,
+    },
+    /// tools/family_relations_gtf.py: one GTF that keeps the relations of a `families` run (stage `famgtf`).
+    FamilyRelationsGtf(family_relations_gtf::Args),
+    /// tools/sibling_chains.py: `emit DEFAULT_GTF PROJECT_OUTDIR OUT_GTF` (stage `siblings`) | `REFSEQ_GTF DEFAULT_GTF PROJECT_OUTDIR` (the score table).
+    SiblingChains {
+        #[arg(required = true)]
+        args: Vec<String>,
+    },
+    /// tools/relative_link_rule.py: locus pairs the family edge rule refused that the row-1676 score calls related (stage `relatives`).
+    RelativeLinkRule(relative_link_rule::Args),
 }
 
 mod exon_map;
@@ -199,6 +233,10 @@ mod sd_context;
 mod pseudogene_places;
 mod xlift;
 mod expansions;
+mod family_lists;
+mod family_relations_gtf;
+mod relative_link_rule;
+mod sibling_chains;
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
@@ -249,6 +287,12 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
+        Cmd::SoftmaskFamilies { copies, fasta, frac } => family_lists::softmask_families(&copies, &fasta, &frac),
+        Cmd::SequenceFamilies { copies, reference, frac, per_copy, threads } => family_lists::sequence_families(&copies, &reference, frac.as_deref(), per_copy, &threads),
+        Cmd::RepeatLoci { gtf, fasta, labels, rdna, out, threads } => family_lists::repeat_loci(&gtf, &fasta, &labels, &rdna, &out, &threads),
+        Cmd::FamilyRelationsGtf(a) => family_relations_gtf::run(a),
+        Cmd::SiblingChains { args } => sibling_chains::run(&args),
+        Cmd::RelativeLinkRule(a) => relative_link_rule::run(a),
     }
 }
 

@@ -2,7 +2,8 @@
 """PREREG row 1698: REPEAT = exons >= 0.9 soft-masked or >= 0.5 covered by the rDNA unit, per assembly locus.
 
   repeat_loci.py GTF FASTA LABELS.tsv|- RDNA.fa OUT_PREFIX      (LABELS = sec_only_loci.py loci.tsv, `-` = none; scaffold = contig JAK*)
-Writes OUT_PREFIX.tsv (locus, where, label, mask, rdna_cov, repeat) and OUT_PREFIX.fa; driver stage `repeatloci`."""
+Writes OUT_PREFIX.tsv (locus, where, label, mask, rdna_cov, repeat) and OUT_PREFIX.fa; driver stage `repeatloci`.
+The driver runs `annot_utils repeat-loci` (src/family_lists.rs, same bytes; register 2570)."""
 import sys, os, collections, subprocess, pysam
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'famcmp'))
 from sec_only_loci import read_loci

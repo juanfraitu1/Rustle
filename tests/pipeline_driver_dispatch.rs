@@ -133,22 +133,17 @@ fn split_side(ran: &[String]) -> (Vec<String>, bool) {
     (main, ok)
 }
 #[test]
-fn all_refuses_at_the_start_when_a_skip_list_needs_a_python_that_is_not_there() {
+fn all_needs_no_python_for_the_skip_lists() {
     let none = [("RUSTLE_PYTHON", "no-such-python-xyz")];
     let (ran, code, _) = dispatch_env("py_unneeded", "all", false, false, &[none[0], ("RUSTLE_FAMREPS", "0")]);
     assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "no skip list, no famreps: python is not needed");
     // audit 2026-12-17: famreps and the BED / annotated-only skip lists are annot_utils now: no python needed for them
     let (ran, code, _) = dispatch_env("py_famreps", "all", false, false, &none);
     assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "famreps runs without python");
-    for var in ["RUSTLE_EXCLUDE_BED", "RUSTLE_ANNOTATED_ONLY"] {
+    // register 2570: the soft-mask and sequence lists are annot_utils too (softmask-families, sequence-families); round 52's check is gone
+    for var in ["RUSTLE_EXCLUDE_BED", "RUSTLE_ANNOTATED_ONLY", "RUSTLE_EXCLUDE_SOFTMASK", "RUSTLE_EXCLUDE_FASTA"] {
         let (ran, code, _) = dispatch_env(&format!("py_{var}"), "all", false, false, &[none[0], ("RUSTLE_FAMREPS", "0"), (var, "x.bed")]);
         assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "{var} needs no python");
-    }
-    for var in ["RUSTLE_EXCLUDE_SOFTMASK", "RUSTLE_EXCLUDE_FASTA"] {
-        let (ran, code, err) = dispatch_env(&format!("py_{var}"), "all", false, false, &[none[0], ("RUSTLE_FAMREPS", "0"), (var, "x.bed")]);
-        assert_eq!(code, 2, "{var}: {err}");
-        assert!(ran.is_empty(), "{var}: ran {ran:?}");
-        assert!(err.contains("no-such-python-xyz") && err.contains(var), "{var}: {err}");
     }
 }
 
@@ -564,10 +559,10 @@ fn siblings_needs_the_assembly_and_the_families_and_then_writes_the_sibling_gtf(
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
-    // the stub interpreter logs the script it was given; the `emit` call writes its last argument
-    std::fs::write(&py, "#!/bin/bash\nbasename \"$1\" >> \"$LOG\"\nif [ \"$2\" = emit ]; then echo x > \"${@: -1}\"; fi\n").unwrap();
+    // the stub interpreter logs the script it was given; the `emit` call (annot_utils sibling-chains, register 2570) writes its last argument
+    std::fs::write(&py, "#!/bin/bash\nbasename \"$1\" >> \"$LOG\"\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM=r.bam; FASTA=g.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_siblings\n",
+        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM=r.bam; FASTA=g.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ echo \"rs_run $1 $2 $3\" >> \"$LOG\"; echo x > \"${{@: -1}}\"; }}\n{}\nstage_siblings\n",
         function_block("stage_siblings"),
         log = log.display(),
         py = py.display(),
@@ -582,7 +577,7 @@ fn siblings_needs_the_assembly_and_the_families_and_then_writes_the_sibling_gtf(
     }
     let o = run();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "project_models.py\nsibling_chains.py\n");
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "project_models.py\nrs_run annot_utils sibling-chains emit\n");
     assert!(std::path::Path::new(&format!("{}.sibling.gtf", out.display())).exists());
 }
 
@@ -649,10 +644,10 @@ fn relatives_needs_the_families_output_and_a_sedef_bed() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, fa) = (dir.join("run"), dir.join("py.sh"), dir.join("g.fa"));
-    // stand-in for relative_links.py: `--sedef BED PREFIX OUT`
-    std::fs::write(&py, "#!/bin/bash\necho links > \"$5\"; echo done\n").unwrap();
+    // stand-in for `annot_utils relative-link-rule --sedef BED PREFIX OUT` (rs_run; the Rust port of relative_link_rule.py, register 2570)
+    std::fs::write(&py, "#!/bin/bash\n[ \"$1 $2 $3\" = 'annot_utils relative-link-rule --sedef' ] || exit 9\necho links > \"${@: -1}\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\n{}\nstage_relatives\n",
+        "set -euo pipefail\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\n{}\nstage_relatives\n",
         function_block("sdscan_bed"),
         function_block("stage_relatives"),
         py = py.display(),
@@ -745,10 +740,11 @@ fn repeatloci_needs_the_assembly_and_then_writes_the_table() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, inp) = (dir.join("run"), dir.join("py.sh"), dir.join("in"));
-    std::fs::write(&py, "#!/bin/bash\necho table > \"$6.tsv\"\necho seq > \"$6.fa\"\necho done\n").unwrap();
+    // stand-in for `annot_utils repeat-loci GTF FASTA - REF OUT --threads N` (rs_run; the Rust port of repeat_loci.py, register 2570)
+    std::fs::write(&py, "#!/bin/bash\n[ \"$1 $2 $5 $8 $9\" = 'annot_utils repeat-loci - --threads 2' ] || exit 9\necho table > \"$7.tsv\"\necho seq > \"$7.fa\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}' RUSTLE_REPEAT_FASTA={inp}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_repeatloci\n",
+        "set -euo pipefail\nexport RUSTLE_REPEAT_FASTA={inp}\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_repeatloci\n",
         function_block("stage_repeatloci"),
         py = py.display(),
         out = out.display(),
@@ -1364,9 +1360,11 @@ fn famgtf_needs_the_family_tables_and_writes_only_the_relation_gtf() {
     let out = dir.join("run");
     let run = |env: &str| {
         let script = format!(
-            "set -euo pipefail\nOUT={}; FASTA=g.fa; THREADS=1; RP_DRIVER_DIR={}/tools; {env}\nsay() {{ echo \"$*\"; }}\n{}\nstage_famgtf\n",
+            "set -euo pipefail\nOUT={}; FASTA=g.fa; THREADS=1; RP_DRIVER_DIR={}/tools; BIN={}; {env}\nsay() {{ echo \"$*\"; }}\n{}\n{}\nstage_famgtf\n",
             out.display(),
             env!("CARGO_MANIFEST_DIR"),
+            std::path::Path::new(env!("CARGO_BIN_EXE_annot_utils")).parent().unwrap().display(),
+            rs_helpers(),
             function_block("stage_famgtf")
         );
         std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash")
