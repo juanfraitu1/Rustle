@@ -621,7 +621,7 @@ def _key(cfg, row, stage, inputs, extra, upstream: dict) -> dict:
     k = {"stage": stage, "driver_stage": spec["driver"], "args": extra,
          "inputs": {lab: _fp(p) for lab, p in sorted(inputs.items())},
          "bins": {b: _sha1(Path(cfg["bin"]) / b) for b in spec["bins"]},
-         "env": {e: v for e, v in sorted(os.environ.items()) if e.startswith("RUSTLE_") and e != "RUSTLE_CACHE_DIR"
+         "env": {e: v for e, v in sorted(os.environ.items()) if e.startswith("RUSTLE_") and e not in ("RUSTLE_CACHE_DIR", "RUSTLE_DEBUG")
                  and not (e == "RUSTLE_MINIMAP2" and _is_wrapper(v, cfg))},
          "upstream": upstream}
     if spec["driver"]:

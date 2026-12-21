@@ -22,7 +22,7 @@ delete them without the user's confirmation.
    `assign` reads the families' copy table, the legacy catalog only with `--legacy-catalog`; `candidates` is opt-in,
    `--candidates`, since its first acceptance failed (`docs/archive/2026-10/MISSING_CANDIDATES_ACCEPTANCE_2026-10-02.md`; the re-run passed: A13, `docs/archive/2026-10/MISSING_CANDIDATES_ACCEPTANCE_A13_2026-10-03.md`) and Amendment 14's no-deletion
    control failed: `docs/archive/2026-10/MISSING_CANDIDATES_CONTROL_A14_2026-10-03.md`), with a default-on
-   intermediate cache in `PREFIX.cache/` and `--inspect` for analyst dumps; `merged` is the genome-wide entry point (assemble + families + assign on the families copy table, byte-identical, resumable; `bench/MERGED_PIPELINE.md`).
+   intermediate cache in `PREFIX.cache/` (debug mode only: `--debug` / `RUSTLE_DEBUG=1` / a file `.rustle_debug` in the repository root) and `--inspect` for analyst dumps; `merged` is the genome-wide entry point (assemble + families + assign on the families copy table, byte-identical, resumable; `bench/MERGED_PIPELINE.md`).
    Since November 2026 the driver also has opt-in stages (`guided`, `siblings`, `flairlike`, `altends`, `trunc5`, `chainscore`,
    `shiftdrop`, `shortexons`, `repeatloci`, `exonmap`, `relatives`) and three default side steps of `all` (`earlyends`, `capstarts`, `oneread`):
    `docs/PIPELINE.md`, last chapter, "Stages added in November 2026".

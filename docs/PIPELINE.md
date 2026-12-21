@@ -1909,7 +1909,8 @@ tools/rustle_pipeline.sh all --bam READS.bam --fasta GENOME.fa --out run --index
 #   Amendment 14's no-deletion control failed, docs/archive/2026-10/MISSING_CANDIDATES_CONTROL_A14_2026-10-03.md).
 #   LEGACY: catalog (gw_family_catalog), which `--legacy-catalog` builds in `all` and assign then reads (refused together
 #   with --candidates). Products all carry the --out prefix.
-# Intermediates are cached in run.cache/ (default; --no-cache off): the catalog's collapsed representatives and every
+# Intermediates are cached in run.cache/ in debug mode only (--debug, or RUSTLE_DEBUG=1, or an untracked file .rustle_debug in the
+# repository root; --no-cache off; a plain clone writes no cache; --inspect turns debug mode on; stage sd then keeps its scan in run.sd.d): the catalog's collapsed representatives and every
 # all-vs-all PAF, keyed by the binary, the BAM/FASTA and every upstream setting. A re-run that changes only the edge
 # rule replays them (human chr16 catalog 358 s cold -> 0.9 s warm; gorilla families 225 s -> 0.6 s; byte-identical).
 tools/rustle_pipeline.sh catalog --bam READS.bam --fasta GENOME.fa --out run --inspect   # + edge tables, collapse stats
@@ -2529,7 +2530,7 @@ guided column: Rustle has no annotation-guided transcript assembly.
 
 `make.py runs` runs every stage of `tools/rustle_pipeline.sh` GENOME-WIDE on the whole BAM of each sample, into
 `${work}/runs/<sample>/` with the driver PREFIX `<sample>` (`assemble_primary`, `families_primary`:
-`<sample>.primary`); the driver's `PREFIX.cache/` stays on. Stages: `assemble`, `assemble_primary`
+`<sample>.primary`); the driver's `PREFIX.cache/` stays on in debug mode (`RUSTLE_DEBUG=1`). Stages: `assemble`, `assemble_primary`
 (`--no-seed-secondaries`), `families` (THE default de novo family definition on `<sample>.gtf`, with its copy table
 `<sample>.fam.copies.tsv` / `.fa` that copy assignment consumes), `families_primary` (the same on the primaries-only
 assembly; OPTIONAL: only the supplementary fig. 6s-seeding reads it), `catalog` (LEGACY copy catalog, `--piecewise`;

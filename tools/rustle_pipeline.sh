@@ -43,7 +43,7 @@
 #             with --candidates the candidates stage before copies, with --legacy-catalog the catalog there
 #   sd        the genome's segmental duplications and duplicons            utilities sd-scan (vendored sedef-rs)
 #             once per genome, cached by the FASTA's md5 and sd-scan's version key in RUSTLE_SD_CACHE_DIR (default
-#             PREFIX.cache)/sd/<key>/genome.sd.*; PREFIX.sd.prefix names that prefix for `mcl_families --emit-hierarchy
+#             PREFIX.cache in debug mode, else PREFIX.sd.d)/sd/<key>/genome.sd.*; PREFIX.sd.prefix names that prefix for `mcl_families --emit-hierarchy
 #             --sd-cache`. Needs --fasta and --out only; `all` does not run it. An entry is a hit only if its DONE lists
 #             every file with its size (an empty DONE, as this stage wrote before 2026-10-14, is a miss); --no-cache scans
 #             again, into the same entry. A genome over 200 MB with no soft-masking (< 1 MB lowercase in its first 100 MB)
@@ -64,7 +64,7 @@
 #             SEDEF's layout (tools/sedef/run_sedef.sh), told from the first row). Genes: RUSTLE_SOTO_GENESETS=
 #             curate (default: every SD98 gene, eligible = coding / unprocessed minus the curation rule) or s1c (Soto's Table
 #             S1C, human CHM13 v1.0 only). famCN: RUSTLE_SOTO_FAMCN (a table; RUSTLE_SOTO_FAMCN_COL picks the column) or
-#             RUSTLE_SOTO_WSSD_DIR (WSSD bigBeds, read with RUSTLE_SOTO_BIGBEDTOBED, default bigBedToBed; values cached in
+#             RUSTLE_SOTO_WSSD_DIR (WSSD bigBeds, read with RUSTLE_SOTO_BIGBEDTOBED, default bigBedToBed; values cached in debug mode in
 #             PREFIX.soto.famcn.matrix); with neither, every pair is kept (sequence only). RUSTLE_SOTO_TRUTH=S1C scores the
 #             families (PREFIX.soto.score.txt). RUSTLE_SOTO_X (default chrX) / RUSTLE_SOTO_SKIP (default chrY,chrM) name the
 #             chromosomes Soto leaves out. Products PREFIX.soto.{sd98.bed,eligible.tsv,full.tsv,edges.tsv,famcn.tsv,
@@ -126,7 +126,7 @@
 #             RUSTLE_COPIES_SEQUENCES=1 (opt-in, register 1926; needs --fasta): how many distinct sequences the tied reads
 #             show among copies the reference cannot separate (IsoCon's test on genome alignments) ->
 #             PREFIX.copies.sequences.tsv and the report column tied_sequences. Sequences, not copies: alleles count.
-#             Its collected reads are cached in PREFIX.copies.sequences.cache (RUSTLE_COPIES_SEQUENCES_CACHE=0 turns that off).
+#             Its collected reads are cached in PREFIX.copies.sequences.cache (debug mode only; RUSTLE_COPIES_SEQUENCES_CACHE=1 / 0 sets it alone).
 #             RUSTLE_COPIES_PSV (unset = 1 since 2026-12-07, user; 0 = off; row 2206, before it rows 2074 / 2075; needs --eqx
 #             alignments): the per-copy test at the bases that distinguish the copies -> PREFIX.copies.psv.tsv (own_reads,
 #             fit_reads, lack_reads, own_share_max), report columns psv_label / psv_supported. A near-tied read CARRIES the
@@ -310,7 +310,7 @@
 # usage: tools/rustle_pipeline.sh STAGE --bam B --fasta G --out PREFIX [--index G.splice.mmi] [--gff ANNOT.gff]
 #        [--confirm NAME=X.mmi ...] [--foreign NAME=X.mmi ...] [--threads N] [--bin DIR]
 #        [--seed-pool primary|good|all [--seed-as-ratio R]] [--as-table FILE] [--contig NAME[,NAME...]] [--no-seed-secondaries]
-#        [--no-cache] [--inspect] [--piecewise [--max-pieces N] [--budget-s S] [--piece-records R] [--piece LABEL]]
+#        [--debug] [--no-cache] [--inspect] [--piecewise [--max-pieces N] [--budget-s S] [--piece-records R] [--piece LABEL]]
 #        [--candidates | --no-candidates] [--delta D] [--cand-max-reads N] [--legacy-catalog]
 #        [--divergent] [--to STAGE] [--from STAGE] [--low-mem] [--index-gb N] [--max-window-records N] [--no-flag] [--no-resume] [--cache]
 #        (stage `index` = the shared splice index alone, needs --fasta and --out; `flag_scan` / `flag_bg` / `multicopy_bg` / `sdcontext_bg` are internal to `all`;
@@ -458,7 +458,7 @@
 #   tools/rustle_pipeline.sh soto --fasta G --gff ANNOT --out PREFIX [--threads N] [--bin DIR]   Soto 2025's SD98 gene families (stage soto)
 #   RUSTLE_EXPANSIONS_GENES=A,B tools/rustle_pipeline.sh expansions --fasta G --gff ANNOT --out PREFIX [--threads N]   full / partial copies of genes A, B (stage expansions)
 #   tools/rustle_pipeline.sh trees --fasta COPIES.fa --out PREFIX [--threads N]   tree of one family's copies and its paralog groups (stage trees)
-# --piecewise (catalog only; needs the cache): the catalog's representatives (both BAM passes + the span-overlap
+# --piecewise (catalog only; needs the cache, so --debug): the catalog's representatives (both BAM passes + the span-overlap
 #   collapse and its POA, none of which compares two contigs) are built one CONTIG per piece, each cached in
 #   PREFIX.cache/reps/; when all are cached they are merged into the one-run order and the catalog continues as one
 #   run (the k11 all-vs-all of ALL representatives, edges, families; families still cross contigs). Same products
@@ -468,7 +468,7 @@
 #   at positions no record crosses (still exact; human chr1 alone exceeds 10 min as one piece); --piece LABEL
 #   computes that one piece only (as the log labels it, e.g. chr13:65273-15760749), for a known-heavy piece. The all-vs-all
 #   itself can be sharded through RUSTLE_MINIMAP2 (tools/mm2_shard.sh).
-# CACHE (default on, --no-cache turns it off): families and catalog keep their expensive intermediates in
+# CACHE (debug mode only since 2026-12-21: --debug, RUSTLE_DEBUG=1 or the file .rustle_debug beside tools/; --no-cache turns it off): families and catalog keep their expensive intermediates in
 #   PREFIX.cache/ (RUSTLE_CACHE_DIR): the catalog's collapsed representatives (reps/<key>/reps.tsv + reps.fa, both
 #   BAM passes and the locus collapse) and every all-vs-all PAF (paf/<key>/out.paf). A re-run that changes only
 #   downstream settings (the E_r edge rule, gamma, coverage split) replays them: human chr16 358 s -> 0.9 s,
@@ -480,7 +480,7 @@
 #   A whole `all` (no --from / --to) whose families stage ran removes the all-vs-all entries it neither wrote nor replayed
 #   (2026-12-07: they are the alignments of earlier settings, 100 MB and more each); RUSTLE_CACHE_PRUNE=0 keeps them all.
 #   A stopped `all` (TERM, INT, HUP) ends its background jobs and removes their unfinished files and the seeding pool.
-# --inspect: also write the analyst dumps — catalog edge tables (PREFIX.cache/inspect/catalog.*: reps.fa, PAF,
+# --inspect (turns debug mode on): also write the analyst dumps — catalog edge tables (PREFIX.cache/inspect/catalog.*: reps.fa, PAF,
 #   edges.tsv, nodes.tsv, rule.tsv, params.tsv), per-round collapse statistics in the catalog log, and the
 #   assignment evidence (PREFIX.assign.psv_*.tsv, PREFIX.assign.posterior.tsv).
 # Loci are seeded from primaries PLUS secondaries within 2% of the molecule's GENOME-WIDE best alignment score
@@ -807,7 +807,7 @@ while [ $# -gt 0 ]; do
     --seed-pool) SEED_POOL=$2; shift 2;; --seed-metric) RUSTLE_SEED_METRIC=$2; shift 2;; --seed-ties) RUSTLE_SEED_TIES=$2; shift 2;; --seed-as-ratio) SEED_RATIO=$2; SEED_RATIO_FLAG=1; shift 2;; --as-table) AS_TABLE=$2; shift 2;;
     --contig) CONTIG=$2; CONTIG_FLAG=1; shift 2;;
     --seed-secondaries) SEED_POOL=good; shift;; --no-seed-secondaries) SEED_POOL=primary; shift;;
-    --cache) CACHE=1; shift;; --no-cache) CACHE=0; shift;; --inspect) INSPECT=1; shift;;
+    --cache) CACHE=1; shift;; --no-cache) CACHE=0; shift;; --debug) RP_DEBUG_FLAG=1; shift;; --inspect) INSPECT=1; shift;;
     --piecewise) PIECEWISE=1; shift;; --max-pieces) MAX_PIECES=$2; shift 2;; --budget-s) BUDGET_S=$2; shift 2;;
     --piece-records) PIECE_RECORDS=$2; shift 2;; --piece) PIECE=$2; shift 2;;
     --legacy-catalog) LEGACY_CATALOG=1; shift;; --candidates) CANDIDATES=1; shift;; --no-candidates) CANDIDATES=0; shift;;
@@ -834,6 +834,22 @@ esac
 # RUSTLE_SEED_POOL, or --seed-as-ratio / --as-table, which belong to good); every other stage, `all` included, keeps good.
 # `all` with no pool named and no width for good (user 2026-11-27, register 1984): the main assembly is seeded with own, every
 # other stage keeps good (RP_ASM_OWN; `--seed-pool good` = the default before that date, good for the main assembly too).
+# DEBUG MODE (user 2026-12-21, for the release): caches are written in debug mode only. Debug mode = --debug (or --cache), or
+# RUSTLE_DEBUG=1 in the environment, or a file .rustle_debug beside tools/ (untracked: a development checkout stays in debug
+# mode, a clone does not); --no-cache and RUSTLE_DEBUG=0 turn it off. It switches PREFIX.cache/, PREFIX.copies.sequences.cache and
+# PREFIX.soto.famcn.matrix; products are the same with and without. RP_DEBUG carries it to the stages `all` starts and
+# RUSTLE_DEBUG leaves the environment, so it is in no cache key and no resume record. Stage sd reuses a finished scan unless
+# --no-cache is given (the scan is that stage's product; outside debug mode it lies in PREFIX.sd.d, not PREFIX.cache); --inspect is a debug dump and turns debug mode on. A `case "$STAGE"` block, as the checks above (figures' code hash).
+case "$STAGE" in
+  *) SD_REUSE=1; : "${RP_DEBUG:=${RUSTLE_DEBUG:-$([ -e "$RP_DRIVER_DIR/../.rustle_debug" ] && echo 1 || echo 0)}}"; unset RUSTLE_DEBUG
+     case "$RP_DEBUG" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_DEBUG must be 0 or 1 (got '$RP_DEBUG')" >&2; exit 2;; esac
+     export RP_DEBUG; CACHE=$RP_DEBUG; _nc=0; _in=0
+     for _a in ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}; do case "$_a" in --debug|--cache) CACHE=1;; --inspect) CACHE=1; _in=1;; --no-cache) _nc=1;; esac; done
+     # stage sd keeps its scan in PREFIX.cache only in debug mode, else in PREFIX.sd.d (--no-cache rescans into the same place)
+     SD_ROOT=sd.d; [ "$CACHE" != 1 ] || SD_ROOT=cache
+     if [ "$_nc" = 1 ]; then CACHE=0; SD_REUSE=0; fi
+     if [ "$_nc$_in" = 11 ]; then echo "[rustle_pipeline] --inspect writes its dumps into PREFIX.cache (debug mode): drop --no-cache" >&2; exit 2; fi;;
+esac
 RP_ASM_OWN=0; if [ -z "$SEED_POOL" ] && [ "$STAGE" = all ] && [ "$SEED_RATIO_FLAG" = 0 ]; then RP_ASM_OWN=1; fi
 if [ -z "$SEED_POOL" ]; then if [ "$STAGE" = assemble ] && [ "$SEED_RATIO_FLAG" = 0 ] && [ -z "$AS_TABLE" ]; then SEED_POOL=primary; else SEED_POOL=good; fi; fi
 # User 2026-12-01: the assembly is seeded at 0.99 (assemble on its own, and the own pool: RP_OWN_RATIO); a width given by flag or
@@ -903,7 +919,7 @@ stage_sd() {
   local key md5 dir hit=0 f="" n="" b="" po=()
   key=$("$BIN/utilities" sd-scan --version-key) || { echo "[rustle_pipeline] sd: $BIN/utilities has no sd-scan; rebuild it" >&2; exit 2; }
   md5=$(md5sum < "$FASTA" | cut -c1-32)
-  dir=${RUSTLE_SD_CACHE_DIR:-$OUT.cache}/sd/$md5-$(printf '%s' "$key" | md5sum | cut -c1-8)
+  dir=${RUSTLE_SD_CACHE_DIR:-$OUT.$SD_ROOT}/sd/$md5-$(printf '%s' "$key" | md5sum | cut -c1-8)
   # RP_SD_BED_ONLY=1 (internal, sdscan_bed): only the BED is read, so no decompose (the measured ~60 min was --pairs-only);
   # an entry of its own, so a later full `sd` never takes one without the duplicon tables
   if [ -n "${RP_SD_BED_ONLY:-}" ]; then po=(--pairs-only); dir=$dir-bed; fi
@@ -915,7 +931,7 @@ stage_sd() {
   # (the braces keep the 2>/dev/null to this open: on a bare exec it would silence the rest of the stage)
   local ro=0
   if { exec 8>> "$dir.lock"; } 2>/dev/null; then flock 8; else exec 8< "$dir.lock" && flock -s 8; ro=1; fi
-  if [ "$CACHE" = 1 ] && [ -s "$dir/DONE" ]; then
+  if [ "$SD_REUSE" = 1 ] && [ -s "$dir/DONE" ]; then
     hit=1
     while IFS=$'\t' read -r n b || [ -n "$n" ]; do
       [ -n "$n" ] && [ -f "$dir/$n" ] && [ "$(wc -c < "$dir/$n")" = "$b" ] || { hit=0; break; }
@@ -1025,7 +1041,7 @@ stage_soto() {
     cn=(--famcn "$RUSTLE_SOTO_FAMCN" ${RUSTLE_SOTO_FAMCN_COL:+--famcn-col "$RUSTLE_SOTO_FAMCN_COL"})
   elif [ -n "${RUSTLE_SOTO_WSSD_DIR:-}" ]; then
     soto_step famcn "${g[@]}" --wssd-dir "$RUSTLE_SOTO_WSSD_DIR" --bigbedtobed "${RUSTLE_SOTO_BIGBEDTOBED:-bigBedToBed}" --jobs "$THREADS" \
-      --matrix "$P.famcn.matrix" --out "$P.famcn.tsv"
+      $([ "$CACHE" != 1 ] || echo --matrix "$P.famcn.matrix") --out "$P.famcn.tsv"   # shortcut: a prefix with a space breaks here in debug mode; make it an array then
     cn=(--famcn "$P.famcn.tsv")
   else
     cn=(--no-cn-gate)
@@ -2983,7 +2999,7 @@ stage_catalog() {
   if [ -z "${RUSTLE_PROJECT_MMI:-}" ] && [ "$LOW_MEM" = 0 ] && [ "$INDEX_GB" = 8 ] && [[ "$pmmi" == *.mmi ]] && [ -s "$pmmi" ] \
      && [ "$(cat "$pmmi.key" 2>/dev/null)" = "$(index_key)" ]; then export RUSTLE_PROJECT_MMI="$pmmi"; say "catalog: projection against $pmmi"; fi
   if [ "$PIECEWISE" = 1 ]; then
-    [ "$CACHE" = 1 ] || { echo "catalog --piecewise keeps its pieces in PREFIX.cache: drop --no-cache" >&2; exit 2; }
+    [ "$CACHE" = 1 ] || { echo "catalog --piecewise keeps its pieces in PREFIX.cache: add --debug" >&2; exit 2; }
     local rc=0
     echo "=== [rustle_pipeline] $(date '+%F %T') catalog --piecewise --max-pieces $MAX_PIECES --budget-s $BUDGET_S --piece-records $PIECE_RECORDS" >> "$OUT.catalog.log"
     env "${INSPECT_CAT[@]}" "$BIN/gw_family_catalog" --bam "$BAM" --fasta "$FASTA" --threads "$THREADS" --out "$OUT.cat" \
@@ -3066,7 +3082,7 @@ stage_copies() {
     local tab=$OUT.molecules.tsv; [ -s "$tab" ] || tab=$BAM.as_table.tsv
     local copies_sh=() copies_ca=() copies_pl=() copies_ti=()   # optional paths as arrays: a prefix with a space stays one word
     [ "${RUSTLE_COPIES_SHARES:-0}" != 1 ] || [ "${RUSTLE_COPIES_EM_WEIGHT:-1}" = 0 ] || copies_sh=(--shares "$OUT.copies.shares.tsv.gz")
-    [ "${RUSTLE_COPIES_SEQUENCES_CACHE:-1}" = 0 ] || copies_ca=(--cache "$OUT.copies.sequences.cache")
+    [ "${RUSTLE_COPIES_SEQUENCES_CACHE:-$CACHE}" = 0 ] || copies_ca=(--cache "$OUT.copies.sequences.cache")
     # speed audit 2026-12-07 (round 4): the naming step of the merged counts (the annotation parse, 11-20 s) starts beside the
     # EM filter, on PREFIX.multicopy.gtf: in label mode the filter drops nothing, so every locus of PREFIX.copies.gtf has the same
     # exons there and gets the same name. With RUSTLE_COPIES_DROP=1 it starts after the filter, on PREFIX.copies.gtf, as before.
@@ -3084,7 +3100,7 @@ stage_copies() {
     else
       mv -f "$OUT.copies.tmp.gtf" "$OUT.copies.gtf"; mv -f "$OUT.copies.tmp.em.tsv" "$OUT.copies.em.tsv"
       say "copies: $(tail -1 "$OUT.copies.em.log" | sed 's/ -> .*//') -> $OUT.copies.gtf"
-      # The reads it collects are kept in PREFIX.copies.sequences.cache (RUSTLE_COPIES_SEQUENCES_CACHE=0 = no cache file): a rerun of
+      # The reads it collects are kept in PREFIX.copies.sequences.cache (debug mode, or RUSTLE_COPIES_SEQUENCES_CACHE=1): a rerun of
       # the tool on the same inputs with other options takes seconds to minutes (user 2026-11-23: keep runs re-runnable).
       # RUSTLE_COPIES_SEQUENCES=1 (opt-in, register 1926): IsoCon's test on the tied reads of each group of copies the reference
       # cannot separate -> PREFIX.copies.sequences.tsv and the column tied_sequences of the report. Never fails the stage.

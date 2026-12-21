@@ -66,6 +66,8 @@ fn sd_with(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> Output {
         .env_remove("STUB_KEY")
         .env_remove("STUB_FAIL")
         .env_remove("RUSTLE_SD_ALLOW_UNMASKED")
+        .env_remove("RP_DEBUG")
+        .env("RUSTLE_DEBUG", "1") // debug mode, as a development checkout; the clone-mode test sets 0
         .env("TMPDIR", dir);
     for (k, v) in env {
         c.env(k, v);
@@ -326,4 +328,17 @@ fn an_unmasked_large_genome_is_refused_unless_allowed() {
     let o = sd(&d, &[]);
     assert!(o.status.success(), "{}", err(&o));
     assert_eq!(calls(&d).len(), 1, "a soft-masked genome scans");
+}
+
+/// Outside debug mode (a clone) the scan is kept in PREFIX.sd.d and no PREFIX.cache is made; a second call still reuses it.
+#[test]
+fn without_debug_mode_the_scan_is_kept_outside_the_cache() {
+    let d = scratch("clone_mode");
+    let off = [("RUSTLE_DEBUG", "0")];
+    let o = sd(&d, &off);
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(prefix(&d).starts_with(d.join("run.sd.d/sd").to_str().unwrap()), "{}", prefix(&d));
+    assert!(!d.join("run.cache").exists(), "no cache directory in a clone");
+    assert!(sd(&d, &off).status.success());
+    assert_eq!(calls(&d).len(), 1, "the finished scan is reused");
 }

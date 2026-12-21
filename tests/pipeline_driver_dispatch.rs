@@ -1582,3 +1582,41 @@ fn floor1_child_reuses_the_parents_pool_only_for_the_same_command() {
     // waits for the parent and links its pool; another command, a failed pool and no parent each mean the child's own pass
     assert_eq!(String::from_utf8_lossy(&o.stdout), "yes\nno\nno\nno\nseeds 5\n2\n", "{}", String::from_utf8_lossy(&o.stderr));
 }
+
+/// Debug mode (user 2026-12-21): caches are off unless --debug / --cache, RUSTLE_DEBUG=1 or the file .rustle_debug beside
+/// tools/ asks for them; --no-cache and RUSTLE_DEBUG=0 win; RUSTLE_DEBUG leaves the environment (no cache key, no resume record).
+#[test]
+fn caches_are_written_in_debug_mode_only() {
+    let text = std::fs::read_to_string(driver()).expect("read the driver");
+    let lines: Vec<&str> = text.lines().collect();
+    let at = lines.iter().position(|l| l.starts_with("  *) SD_REUSE=1")).expect("the debug-mode block");
+    let len = lines[at..].iter().position(|l| *l == "esac").unwrap();
+    let block = lines[at - 1..=at + len].join("\n");
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("debug_mode");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("tools")).unwrap();
+    let run = |args: &str, env: Option<&str>| {
+        let script = format!(
+            "set -euo pipefail\nSTAGE=all; RP_DRIVER_DIR={}/tools; ORIG_ARGS=({args})\n{block}\necho \"$CACHE $SD_REUSE ${{RUSTLE_DEBUG:-unset}} $SD_ROOT\"\n",
+            dir.display()
+        );
+        let mut c = Command::new("bash");
+        c.arg("-c").arg(&script).env_remove("RUSTLE_DEBUG").env_remove("RP_DEBUG");
+        if let Some(v) = env {
+            c.env("RUSTLE_DEBUG", v);
+        }
+        let o = c.output().expect("run bash");
+        (o.status.code(), String::from_utf8_lossy(&o.stdout).trim().to_string())
+    };
+    assert_eq!(run("--out x", None), (Some(0), "0 1 unset sd.d".into()), "a clone: no cache");
+    assert_eq!(run("--debug", None), (Some(0), "1 1 unset cache".into()));
+    assert_eq!(run("--inspect", None), (Some(0), "1 1 unset cache".into()), "--inspect is a debug dump");
+    assert_eq!(run("--inspect --no-cache", None).0, Some(2));
+    assert_eq!(run("--cache", None), (Some(0), "1 1 unset cache".into()));
+    assert_eq!(run("", Some("1")), (Some(0), "1 1 unset cache".into()), "the variable, taken out of the environment");
+    assert_eq!(run("--no-cache", Some("1")), (Some(0), "0 0 unset cache".into()), "--no-cache wins and rescans in stage sd, into the same place");
+    assert_eq!(run("", Some("2")).0, Some(2), "a malformed value stops the run");
+    std::fs::write(dir.join(".rustle_debug"), "").unwrap();
+    assert_eq!(run("", None), (Some(0), "1 1 unset cache".into()), "a development checkout");
+    assert_eq!(run("", Some("0")), (Some(0), "0 1 unset sd.d".into()), "RUSTLE_DEBUG=0 beats the file");
+}
