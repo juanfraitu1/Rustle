@@ -322,13 +322,83 @@ def placed_by_copy(prefix, F):
     for l in open(prefix + '.d/contigs.tsv'):
         f = l.rstrip('\n').split('\t')
         if f[0] == 'contig' or f[2] not in span or f[0] not in seq: continue
-        c, a, b = span[f[2]]; best, bj = None, 0
-        for fam in F.values():                                  # of nested copies the one fitting the locus best (overlap / union), as graph_aggregate.Copies.at
-            for n, (cc, _, s, e) in fam.items():
-                o = min(b, e) - max(a, s)
-                if cc == c and o >= 0.5 * (b - a) and o > 0 and (o / (max(b, e) - min(a, s)), n) > (bj, best or ''): best, bj = n, o / (max(b, e) - min(a, s))
+        best = copy_at(F, *span[f[2]])
         if best: out[best].append((f'PLACED#{f[0]}', seq[f[0]].upper()))
     return out
+
+def copy_at(F, c, a, b):
+    """-> the family copy holding >= half of span c:a-b; of nested copies the one fitting it best (overlap / union), as graph_aggregate.Copies.at"""
+    best, bj = None, 0
+    for fam in F.values():
+        for n, (cc, _, s, e) in fam.items():
+            o = min(b, e) - max(a, s)
+            if cc == c and o >= 0.5 * (b - a) and o > 0 and (o / (max(b, e) - min(a, s)), n) > (bj, best or ''): best, bj = n, o / (max(b, e) - min(a, s))
+    return best
+
+def panel_by_copy(pdir, F):
+    """products of tools/panel_graph.py in DIR (X.panel.tsv + X.fa) -> ({copy: [(PANEL#X#Pi, sequence)]}, {path: (copy, haplotype sequences)});
+    a sequence's copy is the family copy holding the span of the reference copy it aligned to best; sequences identical to a
+    reference copy have no path of their own and count on the copy's path"""
+    import glob
+    out, W = collections.defaultdict(list), {}
+    for t in sorted(glob.glob(os.path.join(pdir, '*.panel.tsv'))):
+        x = os.path.basename(t)[:-len('.panel.tsv')]; seq = None
+        for l in open(t):
+            f = l.rstrip('\n').split('\t')
+            if f[0] == 'name' or not f[4].isdigit(): continue
+            n = copy_at(F, f[3], int(f[4]), int(f[5]))
+            if not n: continue
+            if f[0] == f[2]:                                    # a reference copy: the haplotypes identical to it
+                if int(f[1]) > 1: W[n] = (n, W.get(n, (n, 0))[1] + int(f[1]) - 1)
+                continue
+            seq = seq or fasta(t[:-len('.panel.tsv')] + '.fa')
+            out[n].append((f'PANEL#{x}#{f[0]}', seq[f[0]].upper())); W[f'PANEL#{x}#{f[0]}'] = (n, int(f[1]))
+    return out, W
+
+def panel_ties(qs, n, target):
+    """-> {name: best minimap2 -c --eqx asm20 record on copy n's locus sequence} for [(name, sequence)], one minimap2 run"""
+    import tempfile, gene_graph
+    with tempfile.NamedTemporaryFile('w', suffix='.fa') as t:
+        t.write(f'>{n}\n{target}\n'); t.flush(); best = {}
+        for l in gene_graph.sh(['minimap2', '-c', '--eqx', '-x', 'asm20', '--secondary=no', t.name, '-'], inp=''.join(f'>{a}\n{q}\n' for a, q in qs)).splitlines():
+            r = l.split('\t')
+            if r[0] not in best or int(r[9]) > int(best[r[0]].split('\t')[9]): best[r[0]] = l
+    return best
+
+def panel_sites(d, rows, W):
+    """family.panel_sites.tsv: per ALLELE / MIXED site of the sample (vgstore.sites rows) the panel haplotypes tied to its copy,
+    those on the copy's own node and those carrying the sample's base there. seqwish joins identical aligned bases only, so the
+    sample's base and a panel sequence's equal base are two one-base nodes between the same two flanking nodes: counted by base.
+    shortcut: a site next to another difference of the panel sequence has other flanks and is not counted; read the tie alignments if that matters"""
+    import psv_colors
+    seq, P = psv_colors.gfa(os.path.join(d, 'graph.gfa')); on, tot, cache = collections.Counter(), collections.Counter(), {}
+    flip = lambda st: (st[0], '-' if st[1] == '+' else '+'); base = lambda st: seq[st[0]] if st[1] == '+' else seq[st[0]].translate(psv_colors.COMP)[::-1]
+    def step_at(p):                                             # path -> per base the index of its step
+        if p not in cache: cache[p] = [k for k, (x, _) in enumerate(P[p]) for _ in range(len(seq[x]))]
+        return cache[p]
+    sites, want = [], collections.defaultdict(set)              # want: (flank, flank) -> sample bases asked there
+    for a, b, k, _, het in rows:
+        if k == 'PSV': continue
+        c, i = het[0], int(b[0]); key = None; hb = set()
+        for h in (f'HAP1#{c}', f'HAP2#{c}'):
+            if h not in P or i >= len(step_at(h)): continue
+            w, j = P[h], step_at(h)[i]
+            if w[j][0] != a[0] and len(seq[w[j][0]]) == 1 and 0 < j < len(w) - 1: key = (w[j - 1], w[j + 1]); hb.add(base(w[j]))
+        sites.append((k, c, i, a[0], key, hb))
+        if key: want[key] |= hb
+    alt = collections.Counter()                                 # (flank, flank, base) -> panel haplotypes
+    for p, (c, k) in W.items():
+        if p not in P: continue
+        tot[c] += k
+        for x in {x for x, _ in P[p]}: on[x] += k
+        w = P[p]; got = set()
+        for j in range(1, len(w) - 1):
+            if len(seq[w[j][0]]) != 1: continue
+            for key, bb in (((w[j - 1], w[j + 1]), base(w[j])), ((flip(w[j + 1]), flip(w[j - 1])), base(flip(w[j])))):
+                if bb in want.get(key, ()): got.add((key, bb))
+        for g in got: alt[g] += k
+    out = [(k, c, i, tot[c], on[x], max((alt[(key, bb)] for bb in hb), default=0)) for k, c, i, x, key, hb in sites]
+    write(os.path.join(d, 'family.panel_sites.tsv'), 'class\tcopy\toffset\tpanel_haplotypes\ton_copy_allele\ton_sample_allele', out)
 
 def placed_tie(name, q, n, target):
     """-> the best minimap2 -c --eqx asm20 record of sequence q on copy n's locus sequence, named for the store, or None"""
@@ -385,6 +455,10 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
     # family locus with a read cluster's differences written in) rides on its family's graph as path PLACED#PLACED_i, tied to the
     # copy holding >= half of its locus by a minimap2 --eqx alignment, so its own differences are bubbles of that copy.
     pl = os.environ.get('RUSTLE_GRAPHCMP_PLACED'); PL = placed_by_copy(pl, F) if pl else {}
+    # RUSTLE_GRAPHCMP_PANEL=DIR (opt-in, register 2583): the distinct sequences of a haplotype panel (tools/panel_graph.py products
+    # X.panel.tsv + X.fa, reference = this run's genome) ride on the graph as paths PANEL#X#Pi, tied to the copy holding their
+    # reference copy's span; with RUSTLE_GRAPHCMP_VCF, FAMILY/family.panel_sites.tsv counts the panel haplotypes on each allele.
+    pnl = os.environ.get('RUSTLE_GRAPHCMP_PANEL'); PN, PW = panel_by_copy(pnl, F) if pnl else ({}, {})
     # the comparing half in Rust when its binary is at hand (src/graph_compare.rs, register 2359: the same tables byte for byte, about 5 x faster);
     # RUSTLE_GRAPH_COMPARE_PYTHON=1 = this script's own code
     rust = None if os.environ.get('RUSTLE_GRAPH_COMPARE_PYTHON') == '1' else os.environ.get('RUSTLE_GRAPH_COMPARE_BIN') or shutil.which('graph_compare')
@@ -401,6 +475,10 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
             for name, q in PL.get(n, ()):
                 tie = placed_tie(name, q, n, loci[n][0])
                 if tie: store = store or ({}, []); store[0][name] = q; store[1].append(tie)
+            if PN.get(n):
+                ties = panel_ties(PN[n], n, loci[n][0]); store = store or ({}, [])
+                for name, q in PN[n]:
+                    if name in ties: store[0][name] = q; store[1].append(ties[name])
         try:
             if R.get(f):
                 kids = collections.defaultdict(list)
@@ -410,7 +488,8 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
                 gene_graph.build(d, loci, links, {frozenset(l.split('\t')[i] for i in (0, 5)) for l in links.splitlines()}, store)
                 write(os.path.join(d, 'retro.tsv'), 'member\tparent\tjunctions_followed\tjunctions_of_that_transcript\tbest_transcripts\tn_best', [x for pn, v in sorted(kids.items()) for x in retro_followed(d, pn, v)])
             else: gene_graph.build(d, loci, store=store)
-            if hv: vgstore.sites(d, os.path.join(d, 'graph.gfa'), set(loci))   # vg rna -r keeps only copies + transcripts: HAP paths live in graph.gfa (same bases, node ids of graph.gfa)
+            if hv: sr = vgstore.sites(d, os.path.join(d, 'graph.gfa'), set(loci))   # vg rna -r keeps only copies + transcripts: HAP paths live in graph.gfa (same bases, node ids of graph.gfa)
+            if hv and pnl: panel_sites(d, sr, {p: w for p, w in PW.items() if w[0] in loci})
         except SystemExit as x: return (f, len(loci), f'failed: {str(x)[:80]}')
         if rust: G, gg, gs, models = by_rust(rust, d, [x for x, on in (('--node-pairs', not by_position), ('--near-ends', near), ('--by-column', column)) if on])
         else: G = Graph(d, by_position, near, column); gg = g2g(G); write(os.path.join(d, 'g2g.tsv'), G2G, gg); gs, models = g2s(G); write(os.path.join(d, 'g2s.tsv'), G2S, gs)
@@ -518,6 +597,17 @@ def selftest():
         assert list(PB) == ['G.0'] and PB['G.0'][0] == ('PLACED#PLACED_0', q), PB      # nested: G.0 fits locus 100-400 best
         tie = placed_tie('PLACED#PLACED_0', q, 'F.0', ref).split('\t')
         assert tie[0] == 'PLACED#PLACED_0' and tie[5] == 'F.0' and tie[7] == '200' and 'X' in tie[-1] and 'M' not in tie[-1].split(':')[-1], tie
+        # RUSTLE_GRAPHCMP_PANEL: panel sequences go to the copy of their reference copy's span; sites count haplotypes per allele
+        os.makedirs(os.path.join(d, 'pn'))
+        open(os.path.join(d, 'pn', 'x.panel.tsv'), 'w').write('name\tn_sequences\tref_copy\tcontig\tstart\tend\tsequences\nR_c:1-3000\t4\tR_c:1-3000\tc\t1\t3000\t.\nP1\t5\tR_c:1-3000\tc\t1\t3000\t.\nP2\t1\t.\t.\t.\t.\t.\n')
+        open(os.path.join(d, 'pn', 'x.fa'), 'w').write(f'>R_c:1-3000\n{ref}\n>P1\n{q}\n>P2\nACGT\n')
+        PN, PW = panel_by_copy(os.path.join(d, 'pn'), {'F': {'F.0': ('c', '+', 0, 3000)}})
+        assert PN == {'F.0': [('PANEL#x#P1', q)]} and PW == {'F.0': ('F.0', 3), 'PANEL#x#P1': ('F.0', 5)}, (PN, PW)
+        assert list(panel_ties(PN['F.0'], 'F.0', ref)) == ['PANEL#x#P1']
+        os.makedirs(os.path.join(d, 'ps'))                      # copy 1-2-3, sample allele node 4 (5 panel haplotypes), 3 on the copy's own
+        open(os.path.join(d, 'ps', 'graph.gfa'), 'w').write('S\t1\tAC\nS\t2\tG\nS\t3\tTT\nS\t4\tA\nS\t5\tT\nP\tF.0\t1+,2+,3+\t*\nP\tHAP1#F.0\t1+,4+,3+\t*\nP\tPANEL#x#P1\t3-,5+,1-\t*\n')   # the panel's A on its own node, walked in reverse
+        panel_sites(os.path.join(d, 'ps'), [(('2', '+'), ('2', '+'), 'ALLELE', 1, ['F.0'])], PW)
+        assert open(os.path.join(d, 'ps', 'family.panel_sites.tsv')).read().splitlines()[1] == 'ALLELE\tF.0\t2\t8\t3\t5'
     print('selftest ok')
 
 if __name__ == '__main__':
