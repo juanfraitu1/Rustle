@@ -17,8 +17,11 @@ bench/pan_graph/gene_graph.py), and seqwish joins the aligned bases. Products:
 1-based, forward strand), counting only sequences whose best alignment is that copy:
   OUT.sites.vcf   substitutions: AC = panel sequences with the base, AN = AC of every base there + those on the copy's own base
   OUT.cover.bed   per stretch of a reference copy, the panel sequences on the copy's own node (0 = no panel sequence crosses it)
-shortcut: star alignment, so an insertion several haplotypes share but no reference copy has stays one node per sequence
-(column bases_off_reference is its upper bound); align those segments to each other if that share matters."""
+Sequences are aligned to the reference copies only, and seqwish joins identical aligned bases only, so `build` also ties equal
+differences to each other (the same substituted base or the same inserted sequence at the same reference position, read from the
+=/X CIGARs): one allele is one node whichever haplotypes carry it.
+shortcut: an insertion that differs between haplotypes by even one base stays one node per sequence (column bases_off_reference
+is its upper bound); align those segments to each other if that share matters."""
 import collections, hashlib, os, re, subprocess, sys, tempfile
 
 def fasta(p):
@@ -45,6 +48,26 @@ def spelled(gfa):                                               # path name -> m
             out[f[1]] = (h.hexdigest(), {x[:-1] for x in f[2].split(',')})
     return S, out
 
+def ties(paf, Q):
+    """PAF records (exact matches) joining each carrier of a difference from the reference to its first carrier"""
+    import re
+    first, out = {}, []
+    for l in open(paf):
+        f = l.rstrip('\n').split('\t'); q, qs, qe, st, t, tp = f[0], int(f[2]), int(f[3]), f[4], f[5], int(f[7]); s = Q[q]; o = 0
+        cg = next((x[5:] for x in f[12:] if x.startswith('cg:Z:')), '')
+        for n, op in re.findall(r'(\d+)([=XIDM])', cg):
+            n = int(n)
+            if op in 'XI':
+                a = qs + o if st == '+' else qe - o - n            # forward start of the segment on the query
+                seg = s[a:a + n] if st == '+' else s[a:a + n].translate(RC)[::-1]
+                for i, (key, qa, m) in enumerate([((t, tp, 'I' + seg), a, n)] if op == 'I' else [((t, tp + i, seg[i]), a + i if st == '+' else a + n - 1 - i, 1) for i in range(n)]):
+                    if key not in first: first[key] = (q, qa, st)
+                    elif first[key][0] != q:
+                        aq, ap, ast = first[key]; out.append(f"{q}\t{len(s)}\t{qa}\t{qa + m}\t{'+' if st == ast else '-'}\t{aq}\t{len(Q[aq])}\t{ap}\t{ap + m}\t{m}\t{m}\t60\tcg:Z:{m}=\n")
+            if op != 'D': o += n
+            if op != 'I': tp += n
+    return out
+
 def build(out, ref, haps, threads=8):
     R = dict(fasta(ref)); assert R, 'no reference copies'
     seen = {hashlib.md5(s.encode()).digest(): n for n, s in R.items()}; names = collections.defaultdict(list); n_in = b_in = b_dist = 0
@@ -62,12 +85,12 @@ def build(out, ref, haps, threads=8):
         for i in range(len(tags) - 1):
             open(d + '/t.fa', 'w').write(f'>{tags[i]}\n{R[tags[i]]}\n'); sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', '-t', str(threads), d + '/t.fa', '-'], d + '/o.paf', ''.join(f'>{n}\n{R[n]}\n' for n in tags[i + 1:]))
             paf += open(d + '/o.paf').read()
-    sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', '-t', str(threads), out + '.ref.fa', out + '.q.fa'], out + '.q.paf')
+    sh(['minimap2', '-c', '--eqx', '-x', 'asm20', '--secondary=no', '-t', str(threads), out + '.ref.fa', out + '.q.fa'], out + '.q.paf')
     best = {}
     for l in open(out + '.q.paf'):
         f = l.split('\t')
         if f[0] not in best or int(f[9]) > best[f[0]][0]: best[f[0]] = (int(f[9]), f[5])
-    with open(out + '.paf', 'w') as h: h.write(paf); h.write(open(out + '.q.paf').read())
+    with open(out + '.paf', 'w') as h: h.write(paf); h.write(open(out + '.q.paf').read()); h.writelines(ties(out + '.q.paf', dict(fasta(out + '.q.fa'))))
     with open(out + '.fa', 'w') as h: h.write(open(out + '.ref.fa').read()); h.write(open(out + '.q.fa').read())
     for x in ('.q.paf', '.q.fa', '.ref.fa'): os.remove(out + x)
     os.makedirs(out + '.seqwish_tmp', exist_ok=True)
@@ -144,12 +167,14 @@ def selftest():
     random.seed(1); a = ''.join(random.choice('ACGT') for _ in range(3000)); b = a[:1500] + 'T' + a[1501:] if a[1500] != 'T' else a[:1500] + 'G' + a[1501:]
     with tempfile.TemporaryDirectory() as d:
         open(d + '/r.fa', 'w').write(f'>REF_chr1:101-3100\n{a}\n'); open(d + '/h1.fa', 'w').write(f'>H1_c:1-3000\n{b}\n>H1_c:5001-8000\n{a}\n'); open(d + '/h2.fa', 'w').write(f'>H2_c:1-3000\n{b}\n')
-        r = build(d + '/x', d + '/r.fa', [d + '/h1.fa', d + '/h2.fa'], 2)
-        assert r['sequences'] == 4 and r['distinct'] == 2 and r['paths_exact'] == 2 and r['graph_bases'] == 3001 and r['bases_off_reference'] == 1, r
+        c = b[:2000] + ('C' if b[2000] != 'C' else 'G') + b[2001:]; open(d + '/h3.fa', 'w').write(f'>H3_c:1-3000\n{c}\n')
+        r = build(d + '/x', d + '/r.fa', [d + '/h1.fa', d + '/h2.fa', d + '/h3.fa'], 2)
+        # H3 shares the first difference: one node for it (3,002 graph bases), not one per sequence (3,003)
+        assert r['sequences'] == 5 and r['distinct'] == 3 and r['paths_exact'] == 3 and r['graph_bases'] == 3002 and r['bases_off_reference'] == 2, r
         t = [l.rstrip('\n').split('\t') for l in open(d + '/x.panel.tsv')]
         v = sites(d + '/x'); alt = 'T' if a[1500] != 'T' else 'G'
-        assert v == [('chr1', 1601, a[1500], alt, 2, 4, 'REF_chr1:101-3100')], v      # 2 of 4 sequences (the reference + its twin on the copy's base)
-        assert [l.split('\t')[3] for l in open(d + '/x.cover.bed')] == ['4', '2', '4'], open(d + '/x.cover.bed').read()
+        assert v == [('chr1', 1601, a[1500], alt, 3, 5, 'REF_chr1:101-3100'), ('chr1', 2101, a[2000], c[2000], 1, 5, 'REF_chr1:101-3100')], v
+        assert [l.split('\t')[3] for l in open(d + '/x.cover.bed')] == ['5', '2', '5', '4', '5'], open(d + '/x.cover.bed').read()
         assert t[1][:6] == ['REF_chr1:101-3100', '2', 'REF_chr1:101-3100', 'chr1', '101', '3100'] and t[2][:3] == ['P1', '2', 'REF_chr1:101-3100'] and t[2][6] == 'H1_c:1-3000,H2_c:1-3000', t
     print('selftest ok')
 
