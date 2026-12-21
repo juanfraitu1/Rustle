@@ -7645,7 +7645,7 @@ fn main() -> Result<()> {
         }
     }
     let rt_dump_all = rt_rule.is_some()
-        && matches!(std::env::var("RUSTLE_READTHROUGH_JUNCTIONS_ALL"), Ok(v) if v != "0" && !v.is_empty());
+        && rustle::env_set("RUSTLE_READTHROUGH_JUNCTIONS_ALL");
     // §6eu: the pipeline reads RUSTLE_PSV_READFILTER; an explicit env value wins, else the flag decides.
     if std::env::var_os("RUSTLE_PSV_READFILTER").is_none() {
         std::env::set_var(
@@ -8913,9 +8913,9 @@ fn main() -> Result<()> {
             // register r842 — and removed 2026-09-24, tag `notebook-2026-09-24`.)
             // §6m6 follow-up: localise where pass-1 skeletons die before the GTF. `RUSTLE_GATE_CENSUS=1`
             // only PRINTS — the transcripts are the same objects either way.
-            let iso = if matches!(std::env::var("RUSTLE_GATE_CENSUS"), Ok(v) if v != "0" && !v.is_empty())
+            let iso = if rustle::env_set("RUSTLE_GATE_CENSUS")
             {
-                let use_rs = matches!(std::env::var("RUSTLE_READ_STRAND"), Ok(v) if v != "0" && !v.is_empty());
+                let use_rs = rustle::env_set("RUSTLE_READ_STRAND");
                 let margin: f64 = rustle::env_opt("RUSTLE_READ_STRAND_MARGIN")
                     .unwrap_or(0.90);
                 let (iso, c) = assemble_gate_census(&skeletons, &genome, &cfg.gate, use_rs, margin);

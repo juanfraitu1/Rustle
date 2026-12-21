@@ -378,6 +378,12 @@ pub fn env_on(key: &str) -> bool {
     }
 }
 
+/// The older, laxer on/off rule of the experiment knobs: any value but empty or exactly `0` is on (so `true`, ` 0` and
+/// `no` are on, where [`env_on`] stops the run); unset or not UTF-8 = off.
+pub fn env_set(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|v| v != "0" && !v.is_empty())
+}
+
 /// exonshare.blocks_from_cigar (psi, exon_map): aligned blocks (q0, t0, n); on the minus strand the query runs backwards from `qe`.
 pub fn cigar_blocks(cg: &str, qs: i64, qe: i64, ts: i64, plus: bool) -> Vec<(i64, i64, i64)> {
     let (mut out, mut q, mut t, mut n, mut digits) = (Vec::new(), if plus { qs } else { qe }, ts, 0i64, false);
@@ -480,6 +486,16 @@ mod env_parse_tests {
         std::env::set_var("RUSTLE_TEST_ENVP_B", "0,98");
         let r = std::panic::catch_unwind(|| super::env_parse("RUSTLE_TEST_ENVP_B", 0.5f64));
         assert!(r.is_err(), "a typo must stop the run, not become the default");
+    }
+
+    #[test]
+    fn env_set_is_on_for_anything_but_unset_empty_or_0() {
+        for (v, on) in [("", false), ("0", false), ("1", true), (" 0", true), ("true", true)] {
+            std::env::set_var("RUSTLE_TEST_ENVSET", v);
+            assert_eq!(super::env_set("RUSTLE_TEST_ENVSET"), on, "{v:?}");
+        }
+        std::env::remove_var("RUSTLE_TEST_ENVSET");
+        assert!(!super::env_set("RUSTLE_TEST_ENVSET"));
     }
 
     #[test]

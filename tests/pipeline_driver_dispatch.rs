@@ -1530,3 +1530,25 @@ fn sdscan_sedef_runs_the_rust_port_by_default() {
     let args = std::fs::read_to_string(dir.join("args")).unwrap();
     assert_eq!(args, format!("sd-sedef --genome {} --seeds {}.sd.bed --out {table} --threads 5\n", fa.display(), scan.display()));
 }
+
+// audit 2026-12-21: the own-pool floor-1 child takes the parent's pool only when the parent ran the same command and finished it
+#[test]
+fn floor1_child_reuses_the_parents_pool_only_for_the_same_command() {
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("pool_share");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pool_mark = std::fs::read_to_string(driver()).unwrap().lines().find(|l| l.starts_with("pool_mark() {")).expect("no pool_mark()").to_string();
+    let script = format!(
+        "set -u\n{pool_mark}\n{}\ncd '{}'; mkdir -p P.seedpool.d C.seedpool.d; OUT=C; pool_mark '' P.seedpool.d\n\
+         ( sleep 1; echo bam > P.seedpool.d/pool.bam; echo i > P.seedpool.d/pool.bam.bai; echo 'seeds 5' > P.seedpool.log; pool_mark \"$(printf 'POOL/pool.bam\\nx')\" P.seedpool.d ) &\n\
+         sig=$(printf 'POOL/pool.bam\\nx')\n\
+         share() {{ export RP_POOL_FROM=$PWD/P.seedpool.d RP_POOL_PARENT=$$; pool_from_parent \"$1\" C.seedpool.d && echo yes || echo no; }}\n\
+         share \"$sig\"; share other; pool_mark failed P.seedpool.d; share \"$sig\"; pool_from_parent \"$sig\" C.seedpool.d && echo yes || echo no\n\
+         cat C.seedpool.log; stat -c %h C.seedpool.d/pool.bam\n",
+        function_block("pool_from_parent"),
+        dir.display()
+    );
+    let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+    // waits for the parent and links its pool; another command, a failed pool and no parent each mean the child's own pass
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "yes\nno\nno\nno\nseeds 5\n2\n", "{}", String::from_utf8_lossy(&o.stderr));
+}

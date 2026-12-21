@@ -9547,18 +9547,14 @@ pub mod arms {
         const MIN_LOCUS_READS: usize = 3;
         const FLAGS: [&str; 5] = ["-c", "-N", "50", "-p", "0.1"];
 
-        fn env_on(name: &str) -> bool {
-            matches!(std::env::var(name), Ok(v) if !v.is_empty() && v != "0")
-        }
-
         /// `RUSTLE_SHARED_DEFINITION=1`: build the homology catalog with the shared definition.
         pub fn enabled() -> bool {
-            env_on("RUSTLE_SHARED_DEFINITION")
+            crate::env_set("RUSTLE_SHARED_DEFINITION")
         }
 
         /// `RUSTLE_SD_READ_LOCUS_SPLIT=1`: split chained read groups before adding read-locus nodes (Addendum AF-3).
         pub fn split_enabled() -> bool {
-            env_on("RUSTLE_SD_READ_LOCUS_SPLIT")
+            crate::env_set("RUSTLE_SD_READ_LOCUS_SPLIT")
         }
 
         /// Default junction-support floor for read-isoform widening (§6m0: k = 5 keeps FAMILY R at the annotated
@@ -26775,9 +26771,7 @@ pub mod denovo_pipeline {
     /// (`RUSTLE_LOCUS_GROWTH_EXTENT=1`, default off = byte-identical). See `locus_growth_extent`;
     /// PREREG `docs/archive/2026-09/PREREG_locus_growth_extent_2026-09-10.md` (md5 8d5a63fb70875996d599c9f4218cd83c).
     fn growth_extent_enabled() -> bool {
-        std::env::var("RUSTLE_LOCUS_GROWTH_EXTENT")
-            .map(|v| v != "0" && !v.is_empty())
-            .unwrap_or(false)
+        crate::env_set("RUSTLE_LOCUS_GROWTH_EXTENT")
     }
 
     /// Gap multiplier `k` for `locus_growth_extent`.
@@ -26932,9 +26926,7 @@ pub mod denovo_pipeline {
     /// A genuinely intronless copy (`stub == false` despite one exon) is unaffected: it has no spliced evidence
     /// at its locus, so it is a real intronless gene rather than a fragment of a spliced one.
     fn er_no_stub_edges() -> bool {
-        std::env::var("RUSTLE_ER_NO_STUB_EDGES")
-            .map(|v| v != "0" && !v.is_empty())
-            .unwrap_or(false)
+        crate::env_set("RUSTLE_ER_NO_STUB_EDGES")
     }
 
     /// Require an E_r edge to be justified by NON-REPEAT sequence (`RUSTLE_ER_REPEAT_MASKED_EDGES=1`,
@@ -26959,9 +26951,7 @@ pub mod denovo_pipeline {
     /// ⚠ Deliberately NOT the `identity >= 0.90` cut, which separates the same panel better (22/22 false
     /// killed for 2/67 true) but is a post-hoc threshold fitted on that panel.
     fn er_repeat_masked_edges() -> bool {
-        std::env::var("RUSTLE_ER_REPEAT_MASKED_EDGES")
-            .map(|v| v != "0" && !v.is_empty())
-            .unwrap_or(false)
+        crate::env_set("RUSTLE_ER_REPEAT_MASKED_EDGES")
     }
 
     /// Whether reads at each rep's locus assert a splice junction carried by `>= min_reads` reads.
@@ -27453,7 +27443,7 @@ pub mod denovo_pipeline {
 
     /// `RUSTLE_LOCUS_BRIDGE_CUT=1` enables [`retain_non_bridge`] on the homology catalog path (default off).
     fn locus_bridge_cut_enabled() -> bool {
-        matches!(std::env::var("RUSTLE_LOCUS_BRIDGE_CUT"), Ok(v) if v != "0" && !v.is_empty())
+        crate::env_set("RUSTLE_LOCUS_BRIDGE_CUT")
     }
 
     /// Indices of spliced transcripts that BRIDGE two better-supported junction groups (a spliced readthrough).
@@ -28424,7 +28414,7 @@ pub mod denovo_pipeline {
         // candidate rep pairs) is the dominant cost on dense regions, so it is skippable with no effect on
         // the emitted families/assignments — only the diagnostic edge count and the `.fallback.tsv` report
         // are lost. Opt out with RUSTLE_SKIP_POA_DIAGNOSTIC=1 (e.g. genome-wide sweeps).
-        let skip_poa = matches!(std::env::var("RUSTLE_SKIP_POA_DIAGNOSTIC"), Ok(v) if v != "0" && !v.is_empty()); // "0" or empty = run it
+        let skip_poa = crate::env_set("RUSTLE_SKIP_POA_DIAGNOSTIC"); // "0" or empty = run it
         let (poa_edges, fallback_pairs) = if skip_poa {
             (Vec::new(), Vec::new())
         } else {
@@ -30394,9 +30384,7 @@ pub mod denovo_pipeline {
         }
         // Exon-union substrate (`RUSTLE_LOCUS_EXON_UNION=1`, default off = byte-identical): rebuild each locus
         // rep from the union of its group's exons rather than its single best chain. See `union_locus_reps`.
-        let union_reps = std::env::var("RUSTLE_LOCUS_EXON_UNION")
-            .map(|v| v != "0" && !v.is_empty())
-            .unwrap_or(false);
+        let union_reps = crate::env_set("RUSTLE_LOCUS_EXON_UNION");
         let union_floor: u32 = 3;
         let mut reps: Vec<DenovoTranscript> = if union_reps {
             union_locus_reps(&transcripts, &cfg.detect, &genome, union_floor)
@@ -30745,7 +30733,7 @@ pub mod denovo_pipeline {
     /// to 43) and have NO overlapping rep, because `collapse_loci_span_aware` absorbs them and
     /// `pick_locus_rep` keeps only the winner's span. The real repair is in locus collapse.
     fn tier2_enabled() -> bool {
-        matches!(std::env::var("RUSTLE_TIER2_ADMIT"), Ok(v) if v != "0" && !v.is_empty())
+        crate::env_set("RUSTLE_TIER2_ADMIT")
     }
 
     fn tier2_rescue(
@@ -30938,7 +30926,7 @@ pub mod denovo_pipeline {
     /// this path partitions with `gamma_quasi_clique_partition` and then applies the coverage split, so it must be
     /// re-measured on a rebuilt catalog before any default change.
     fn er_union_lcs_enabled() -> bool {
-        matches!(std::env::var("RUSTLE_ER_UNION_LCS"), Ok(v) if v != "0" && !v.is_empty())
+        crate::env_set("RUSTLE_ER_UNION_LCS")
     }
 
     /// `RUSTLE_ER_UNION_GENOMIC_SPAN=1` adds E_r edges computed on each rep's GENOMIC SPAN to the exon-sum edges (default
@@ -31570,11 +31558,6 @@ pub mod denovo_pipeline {
 
     /// Why the piecewise mode cannot reproduce the genome-wide representatives under the current settings, if so.
     pub fn piecewise_unsupported_reason() -> Option<String> {
-        let on = |k: &str| {
-            std::env::var(k)
-                .map(|v| v != "0" && !v.is_empty())
-                .unwrap_or(false)
-        };
         if !catalog_reps_cacheable() {
             return Some(
             "RUSTLE_SHARED_DEFINITION / RUSTLE_TIER2_ADMIT carry state across the \
@@ -31583,7 +31566,7 @@ pub mod denovo_pipeline {
         );
         }
         for k in ["RUSTLE_FOOTPRINT_NODES", "RUSTLE_LOCUS_EXON_UNION"] {
-            if on(k) {
+            if crate::env_set(k) {
                 return Some(format!(
                 "{k} builds representatives in an order the per-contig merge does not reproduce"
             ));
@@ -32116,7 +32099,7 @@ pub mod denovo_pipeline {
                 eprintln!("[dbg {c}:{a}-{b}] reads={n} skeletons={}", sk.len());
                 for (i, sx) in sk.iter().take(8) {
                     let sup = pooled.get(*i).copied().unwrap_or(sx.n_reads);
-                    let urs = matches!(std::env::var("RUSTLE_READ_STRAND"), Ok(v) if v != "0" && !v.is_empty());
+                    let urs = crate::env_set("RUSTLE_READ_STRAND");
                     let marg: f64 = crate::env_opt("RUSTLE_READ_STRAND_MARGIN")
                         .unwrap_or(0.90);
                     let why = super::denovo_pipeline::denovo_assemble::gate_reject_reason(
@@ -32144,9 +32127,7 @@ pub mod denovo_pipeline {
         if locus_bridge_cut_enabled() {
             retain_non_bridge(&mut transcripts, "gw-catalog");
         }
-        let union_reps = std::env::var("RUSTLE_LOCUS_EXON_UNION")
-            .map(|v| v != "0" && !v.is_empty())
-            .unwrap_or(false);
+        let union_reps = crate::env_set("RUSTLE_LOCUS_EXON_UNION");
         let union_floor: u32 = 3;
         // Per-locus seed span for `RUSTLE_LOCUS_GROWTH_EXTENT` (default off): the union of every isoform
         // `collapse_loci_span_aware_with_members` collapsed into a locus, captured HERE because `transcripts` is
@@ -32277,9 +32258,7 @@ pub mod denovo_pipeline {
         // AUDIT ONLY (`RUSTLE_LOCUS_AUDIT=1`, default silent → catalogs byte-identical): dump the rep table
         // that `distinct_locus_reps` (the ">= 2 spatially-distinct loci" certificate) is about to run on, so
         // the merge predicate can be re-derived offline. One line per rep, tab-separated.
-        if std::env::var("RUSTLE_LOCUS_AUDIT")
-            .map(|v| v != "0" && !v.is_empty())
-            .unwrap_or(false)
+        if crate::env_set("RUSTLE_LOCUS_AUDIT")
         {
             for (i, c) in reps.iter().enumerate() {
                 eprintln!(
@@ -33417,7 +33396,7 @@ pub mod denovo_pipeline {
     /// diff and the certificate stops meaning anything.
     pub(crate) fn er_rule_rows(params: &RefineParams, site: &ErRuleSite) -> Vec<(String, String)> {
         let (seed, floor, mask) = er_primary_tier(params);
-        let longer = matches!(std::env::var("RUSTLE_ER_COVERAGE_LONGER"), Ok(v) if v != "0" && !v.is_empty());
+        let longer = crate::env_set("RUSTLE_ER_COVERAGE_LONGER");
         vec![
             ("mm_flags".into(), ER_TIER_FLAGS.join(" ")),
             ("primary_tier_seed".into(), seed.join(" ")),
@@ -34030,7 +34009,7 @@ pub mod denovo_pipeline {
             //     COVERAGE_LONGER:    ql >= tl ? (qe-qs)/ql : (te-ts)/tl
             // This is NOT a null change — it removes edges whose apparent coverage was borrowed from the
             // other sequence's axis, and it can add edges where the target side is the better-covered one.
-            let longer_cov = matches!(std::env::var("RUSTLE_ER_COVERAGE_LONGER"), Ok(v) if v != "0" && !v.is_empty());
+            let longer_cov = crate::env_set("RUSTLE_ER_COVERAGE_LONGER");
             // `true` = the QUERY side supplies both numerator and denominator; `false` = the TARGET side.
             // Note this choice is orientation-independent: if a record arrived with q and t swapped, the
             // flag flips with it and the SAME physical sequence is still selected.
@@ -34259,7 +34238,7 @@ pub mod denovo_pipeline {
         use std::io::Write;
 
         anyhow::ensure!(
-        !matches!(std::env::var("RUSTLE_SHARED_EXON"), Ok(v) if v != "0" && !v.is_empty()),
+        !crate::env_set("RUSTLE_SHARED_EXON"),
         "--joint-dna-rna currently requires the standard nucleotide E_r tiers; RUSTLE_SHARED_EXON is a different edge definition"
     );
 
@@ -35163,7 +35142,7 @@ pub mod denovo_pipeline {
         // ⚠ The HUMAN 150-window negative panel CANNOT adjudicate this: it offers 0 qualifying pairs (its
         // windows are single-locus, so its 25 guard-blocked pairs are all CO-LOCATED and the disjoint-span
         // clause excludes them). Its 2/150 result under this flag is uninformative, not a pass.
-        let guard_exempt: Option<Box<dyn Fn(usize, usize) -> bool>> = if matches!(std::env::var("RUSTLE_ER_GUARD_SCOPED"), Ok(v) if v != "0" && !v.is_empty())
+        let guard_exempt: Option<Box<dyn Fn(usize, usize) -> bool>> = if crate::env_set("RUSTLE_ER_GUARD_SCOPED")
         {
             let meta: Vec<(String, u64, u64, bool)> = reps
                 .iter()
@@ -35184,9 +35163,7 @@ pub mod denovo_pipeline {
         // SHARED-EXON mode (`RUSTLE_SHARED_EXON=1`): replace the exon-sum rule with Soto's criterion --
         // any single shared exon links two loci. Not a tier that unions in; it REPLACES the nucleotide runs,
         // so the two definitions can be compared rather than blended.
-        if std::env::var("RUSTLE_SHARED_EXON")
-            .map(|v| v != "0" && !v.is_empty())
-            .unwrap_or(false)
+        if crate::env_set("RUSTLE_SHARED_EXON")
         {
             let (se_id, se_bp): (f64, u64) = (0.98, 100);
             eprintln!(
@@ -36038,9 +36015,7 @@ pub mod denovo_pipeline {
         // AUDIT ONLY (`RUSTLE_LOCUS_AUDIT=1`, default silent): log every co-located pair this merge examines
         // and its verdict, so "how many merges does the >=2-distinct-loci certificate perform, and at what
         // overlap fraction" is measurable without re-deriving the block structure offline.
-        let audit = std::env::var("RUSTLE_LOCUS_AUDIT")
-            .map(|v| v != "0" && !v.is_empty())
-            .unwrap_or(false);
+        let audit = crate::env_set("RUSTLE_LOCUS_AUDIT");
         let mut parent: Vec<usize> = (0..n).collect();
         // Counts pairs whose MERGE/KEEP verdict came from `reads_distinguish` — copies's χ(H) predicate — i.e.
         // the sole place families's node set consults read evidence. Reported unconditionally below so the
@@ -44217,7 +44192,7 @@ pub mod denovo_pipeline {
 
         /// Is the footprint-node pass enabled? `RUSTLE_FOOTPRINT_NODES=1`; unset = OFF = byte-identical.
         pub fn footprint_nodes_enabled() -> bool {
-            matches!(std::env::var("RUSTLE_FOOTPRINT_NODES"), Ok(v) if v != "0" && !v.is_empty())
+            crate::env_set("RUSTLE_FOOTPRINT_NODES")
         }
 
         /// Search windows for the footprint pass (`RUSTLE_FOOTPRINT_WINDOWS=<bed>`), or `None` for the
@@ -44772,9 +44747,7 @@ pub mod denovo_pipeline {
             // The dedup below is the one thing that must NOT be abstained on: two records of the SAME molecule at
             // the SAME site with the SAME chain are one witness, not two, and letting them count twice would
             // manufacture read support out of alignment redundancy.
-            let flagfree = std::env::var("RUSTLE_FLAGFREE_SITES")
-                .map(|v| v != "0" && !v.is_empty())
-                .unwrap_or(false);
+            let flagfree = crate::env_set("RUSTLE_FLAGFREE_SITES");
             let mut reader = crate::bam::open_bam(bam_path, threads.max(1))?;
             let header = reader.read_header()?;
             // one contig (or sub-range): start at its first record; a span the index places no record in has nothing
@@ -44861,7 +44834,7 @@ pub mod denovo_pipeline {
                 // rule would discard along with the pile-ups.
                 //
                 // `RUSTLE_FLAGFREE_UNSPLICED=1` restores the refuted behaviour, for A/B only.
-                let bar = !matches!(std::env::var("RUSTLE_FLAGFREE_UNSPLICED"), Ok(v) if v != "0" && !v.is_empty());
+                let bar = !crate::env_set("RUSTLE_FLAGFREE_UNSPLICED");
                 if bar {
                     let mut prim_uns: std::collections::BTreeMap<String, Vec<(u64, u64)>> =
                         Default::default();
@@ -45182,7 +45155,7 @@ pub mod denovo_pipeline {
         /// several sites at once, because "which copies exist" (families) must not require first answering "where did
         /// this molecule come from" (copies). It is deliberately NOT a copy assignment.
         pub fn gtf_secondary_enabled() -> bool {
-            matches!(std::env::var("RUSTLE_GTF_SECONDARY"), Ok(v) if v != "0" && !v.is_empty())
+            crate::env_set("RUSTLE_GTF_SECONDARY")
         }
 
         /// AS-tie width for `RUSTLE_GTF_SECONDARY` (`RUSTLE_GTF_SECONDARY_AS_RATIO`).
@@ -47274,7 +47247,7 @@ pub mod denovo_pipeline {
         /// array-wide single-exon model (A119b USP17L: 265 kb, 3,567 "reads" over 130 primaries, 227 of 265 1-kb bins
         /// with no primary). Spliced secondaries are untouched (their chain is the evidence the earlier row measured).
         pub fn seed_unspliced_primary_only() -> bool {
-            matches!(std::env::var("RUSTLE_SEED_UNSPLICED_PRIMARY"), Ok(v) if v != "0" && !v.is_empty())
+            crate::env_set("RUSTLE_SEED_UNSPLICED_PRIMARY")
         }
 
         /// [`stream_pass1_region`] with the read-home table and the unspliced-primary rule passed explicitly (tests).
@@ -48637,7 +48610,7 @@ pub mod denovo_pipeline {
             // OFF by default so every existing catalog stays byte-identical; the delta gets measured before it is
             // flipped.
             let use_read_strand =
-                matches!(std::env::var("RUSTLE_READ_STRAND"), Ok(v) if v != "0" && !v.is_empty());
+                crate::env_set("RUSTLE_READ_STRAND");
             // ABSTENTION THRESHOLD (`RUSTLE_READ_STRAND_MARGIN`, default 0.90). A bare majority is right 0.9600 of
             // the time; at 0.90 it is 0.9934 -- a 6.1x drop in wrong calls -- while still flipping 0.93 of the reps
             // a bare majority would. See `Skeleton::read_strand_frac` for the full curve and why abstaining is not
@@ -62208,7 +62181,7 @@ pub mod family_detect {
         // The cost is the thing phase 2 was written for: genuine alternative-first/last-exon isoforms whose
         // intron sets are DISJOINT stay separate loci, splitting one gene into several. That trade is what this
         // knob exists to measure. Default unset = today's behaviour, byte-identical.
-        let junction_only = matches!(std::env::var("RUSTLE_LOCUS_JUNCTION_ONLY"), Ok(v) if v != "0" && !v.is_empty());
+        let junction_only = crate::env_set("RUSTLE_LOCUS_JUNCTION_ONLY");
         if !p.collapse_span_aware || junction_only {
             return parent;
         }
@@ -62229,7 +62202,7 @@ pub mod family_detect {
         // 2026-09-24). `RUSTLE_COLLAPSE_UNSTRANDED` turns on the STRAND clause alone. Threshold-free in the
         // `is_chimeric_bridge` sense: it asks whether the strand field was MEASURED, not how large a number is.
         // Unset, the `else` branch below is reached unchanged, so the OFF arm is byte-identical by construction.
-        let unstranded_unspliced = matches!(std::env::var("RUSTLE_COLLAPSE_UNSTRANDED"), Ok(v) if v != "0" && !v.is_empty());
+        let unstranded_unspliced = crate::env_set("RUSTLE_COLLAPSE_UNSTRANDED");
         // SPEED (2026-09-24, byte-identical): the merge decisions of one round depend only on that round's
         // representatives, never on unions made earlier in the same round, so the round's union SET — and hence
         // the partition `locus_reps` reads — is independent of pair order. Two consequences are exploited:
@@ -62347,7 +62320,7 @@ pub mod family_detect {
     /// `RUSTLE_COLLAPSE_STATS=1`: per-round POA counts of the locus collapse on stderr (the summary line is
     /// printed anyway whenever the collapse takes >= 30 s).
     fn collapse_stats_enabled() -> bool {
-        matches!(std::env::var("RUSTLE_COLLAPSE_STATS"), Ok(v) if v != "0" && !v.is_empty())
+        crate::env_set("RUSTLE_COLLAPSE_STATS")
     }
 
     /// One representative transcript index per collapse locus. Behavior-preserving thin wrapper over

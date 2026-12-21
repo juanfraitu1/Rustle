@@ -1519,7 +1519,7 @@ stage_assemble() {
   export RP_ASM_MAIN=0
   [ -n "${RP_OWNPOOL_FROM:-}" ] || rm -f "$OUT.seedpool.failed"
   if { [ "$SEED_POOL" = own ] || [ "$asm_own" = 1 ]; } && [ -z "${RP_OWNPOOL_FROM:-}" ]; then
-    local od="$OUT.seedpool.d" orc=0 table="${AS_TABLE:-}" tbam="$BAM"; mkdir -p "$od"
+    local od="$OUT.seedpool.d" orc=0 table="${AS_TABLE:-}" tbam="$BAM"; mkdir -p "$od"; pool_mark "" "$od"   # no stale marker for the floor-1 child
     # round 9 of the speed audit (2026-12-07): a stopped run (scancel, Ctrl-C, timeout) left the pool, a copy of the BAM
     [ "${RUSTLE_SEEDPOOL_KEEP:-0}" != 0 ] || trap '[ -z "${RP_F1_BG:-}" ] || kill_tree "$RP_F1_BG"; rm -rf "${od:?}"; exit 143' TERM INT HUP
     seed_score_table; export RP_SEED_TABLE="$table"   # for RUSTLE_TIED_FRAGMENTS
@@ -1537,7 +1537,9 @@ stage_assemble() {
     elif [ "${RUSTLE_SEEDPOOL_PYTHON:-1}" != 1 ] && command -v samtools > /dev/null 2>&1 && [[ "$("$BIN/utilities" seed-rule --help 2> /dev/null)" == *"--$([ "${RUSTLE_SEED_REPICK:-0}" = 1 ] && printf repick || printf mode)"* ]]; then   # row 2355: --repick too, with a binary that has it
       pool_run=("$BIN/utilities" pool-bam "${pool_cmd[@]:1}")
     fi
-    if "${pool_run[@]}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1; then
+    local sig; sig=$(printf '%s\n' "${pool_run[@]}" | sed "s|^$od/|POOL/|")
+    if pool_from_parent "$sig" "$od" || { "${pool_run[@]}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1 && pool_mark "$sig" "$od"; } \
+       || { pool_mark failed "$od"; false; }; then
       [ ! -s "$od/pool.bam.repick.tsv" ] || cp "$od/pool.bam.repick.tsv" "$OUT.seed_repick.tsv"   # the re-placed reads (RUSTLE_SEED_REPICK=1); the pool itself is removed below
       say "assemble: seeding pool: $([ "$RUSTLE_SEED_TIES" = strict ] && echo "$([ "$RUSTLE_SEED_MIN_MAPQ" = 0 ] && echo "every primary" || echo "mapping quality >= $RUSTLE_SEED_MIN_MAPQ") + ties within $RUSTLE_SEED_TIE_GAP ms" || echo own) ($(tail -1 "$OUT.seedpool.log" | sed 's/^[a-z_]* ([^)]*): //; s/ -> .*//'))"
       # RP_LAYERS_BG=0: the layered run reads pool.bam, so it must end before the pool is removed (found 2026-11-27: under `all` it
@@ -1854,6 +1856,18 @@ f1_shared() {  # f1_shared OTHER_DIR SETTINGS -> prints OTHER_DIR/f1.gtf when it
   [ "${RUSTLE_F1_SHARE:-1}" != 0 ] && [ -s "$1/f1.gtf" ] && [ -s "$1/f1.settings" ] && [ "$1/f1.gtf" -nt "$OUT.gtf" ] && [ "$(cat "$1/f1.settings")" = "$2" ] && echo "$1/f1.gtf"
   return 0
 }
+# pool_mark SIG|""|failed OD: tells a waiting floor-1 child (pool_from_parent) that the pool pass is running / done with SIG / failed
+pool_mark() { rm -f "$2/pool.sig" "$2/pool.failed"; case "$1" in "") ;; failed) : > "$2/pool.failed" ;; *) printf '%s\n' "$1" > "$2/pool.sig" ;; esac; return 0; }
+# pool_from_parent SIG OD: in the floor-1 child of oneloci_f1_early, wait for the parent's pool pass and, when it ran the same command,
+# hard-link its pool and log instead of a second pass. Any doubt (parent gone, pool failed, other command, link failed) = run our own.
+pool_from_parent() {
+  local from=${RP_POOL_FROM:-} parent=${RP_POOL_PARENT:-}; unset RP_POOL_FROM RP_POOL_PARENT
+  [ -n "$from" ] && [ -n "$parent" ] || return 1
+  while [ -d "$from" ] && [ ! -e "$from/pool.sig" ] && [ ! -e "$from/pool.failed" ] && kill -0 "$parent" 2>/dev/null; do sleep 0.2; done
+  [ -s "$from/pool.sig" ] && [ "$(cat "$from/pool.sig")" = "$1" ] || return 1
+  local f; for f in pool.bam pool.bam.bai pool.bam.repick.tsv; do [ ! -e "$from/$f" ] || ln -f "$from/$f" "$2/$f" || return 1; done
+  cp "${from%.seedpool.d}.seedpool.log" "$OUT.seedpool.log" && [ -s "$2/pool.bam" ] && [ -s "$2/pool.bam.bai" ]
+}
 f1_bam() {  # prints the main run's kept repaired reads when a floor-1 run would otherwise repair the same BAM again
   local kept="$OUT.shortexons.d/reads.bam"
   # the sub-run would repair (assemble named, switch not 0), the main run was repaired (its table is there) and kept the reads
@@ -1943,8 +1957,33 @@ oneloci_f1_early() {
   [ -n "${RP_ALL:-}" ] && [ "${RUSTLE_SHORTEXONS:-0}" = 0 ] && [ -z "$(f1_bam)" ] || return 0   # under `all` the repair is off unless asked for
   local d="$OUT.oneread.d"; mkdir -p "$d"; rm -f "$d/f1.gtf" "$d/f1.settings" "$d/f1.done"
   ( SEED_RATIO=$RP_FAMILY_RATIO; gate1=(); [ "${RUSTLE_ONEREAD_GATE:-1}" = 0 ] || gate1=(RUSTLE_GATE_MIN_READS=1)
+    # an own-pool child takes this run's pool (same command) instead of a second pass over the BAM (audit 2026-12-21)
+    [ "$SEED_POOL" != own ] || export RP_POOL_FROM="$OUT.seedpool.d" RP_POOL_PARENT=$$
     f1_run "$d/f1" "${gate1[@]}" > "$OUT.oneloci.log" 2>&1 && printf '%s\n' "$(f1_settings "${RUSTLE_ONEREAD_GATE:-1}" 0)" > "$d/f1.settings"; : > "$d/f1.done" ) &
   RP_F1_BG=$!
+}
+# multicopy-candidates "$OUT.gtf" F1 into PREFIX.oneread.d/oneloci.cand.gtf; its log is written last and only on success, so a
+# present log means a finished file (multicopy and the side file take it from there; audit 2026-12-21: both used to run it at once)
+cand_run() {
+  local d="$OUT.oneread.d" crc=0; rm -f "$d/oneloci.cand.gtf.log"
+  # a new file by rename: multicopy may hold a hard link to the last one
+  rs_run utilities multicopy-candidates "$OUT.gtf" "$1" "$d/oneloci.cand.tmp.gtf" > "$d/oneloci.cand.gtf.log.tmp" 2>&1 || crc=$?
+  if [ "$crc" = 0 ]; then mv -f "$d/oneloci.cand.tmp.gtf" "$d/oneloci.cand.gtf"; mv -f "$d/oneloci.cand.gtf.log.tmp" "$d/oneloci.cand.gtf.log"
+  else cat "$d/oneloci.cand.gtf.log.tmp"; rm -f "$d/oneloci.cand.gtf.log.tmp" "$d/oneloci.cand.tmp.gtf"; fi
+  return "$crc"
+}
+cand_ready() {
+  local oc="$OUT.oneread.d/oneloci.cand.gtf"
+  [ -s "$oc" ] && [ -s "$oc.log" ] && [ "$oc" -nt "$OUT.oneread.d/f1.gtf" ] && [ ! "$oc" -ot "$OUT.gtf" ]
+}
+# end of assemble under `all`: famsync, and beside it the candidates both multicopy and the side file read
+famsync_cand() {
+  local p=""
+  if [ "${RP_ONELOCI_SIDE:-0}" = 1 ] && [ "${RUSTLE_ONE_READ_LOCI:-supported}" != 0 ] && [ -s "$OUT.gtf" ] && [ -s "$OUT.oneread.d/f1.gtf" ]; then
+    ( cand_run "$OUT.oneread.d/f1.gtf" > /dev/null 2>&1 ) & p=$!
+  fi
+  stage_famsync
+  [ -z "$p" ] || wait "$p" || true   # a failure leaves no log: the two readers then run it themselves
 }
 stage_oneloci() {
   local chains=${RUSTLE_ONE_READ_CHAINS:-1} loci=${RUSTLE_ONE_READ_LOCI:-supported}
@@ -1986,8 +2025,8 @@ stage_oneloci() {
   fi
   # speed audit 2026-12-07: under `all` the side file is written by the side job (all_oneloci), beside families: no stage reads it
   if [ "$loci" != 0 ] && [ "${RP_ONELOCI_SIDE:-0}" != 1 ]; then
-    if ( crc=0; rs_run utilities multicopy-candidates "$OUT.gtf" "$f1" "$d/oneloci.cand.gtf" > "$d/oneloci.cand.gtf.log" 2>&1 || crc=$?
-         cat "$d/oneloci.cand.gtf.log"; [ "$crc" = 0 ] || { rm -f "$d/oneloci.cand.gtf.log"; exit 1; }   # its own log: the multi-copy stage takes the file and its line
+    if ( crc=0; if [ "$f1" = "$d/f1.gtf" ] && cand_ready; then :; else cand_run "$f1" || crc=$?; fi
+         cat "$d/oneloci.cand.gtf.log" 2>/dev/null; [ "$crc" = 0 ] || exit 1   # its own log: the multi-copy stage takes the file and its line
          rs_run utilities one-read-loci "$OUT.gtf" "$d/oneloci.cand.gtf" "$BAM" "$table" "$OUT.oneloci.gtf" "${JOB_THREADS:-$THREADS}" supported ) >> "$OUT.oneloci.log" 2>&1; then
       say "assemble: one-read loci (side file): $(tail -1 "$OUT.oneloci.log") -> $OUT.oneloci.gtf"
     else say "assemble: WARNING the one-read loci failed (see $OUT.oneloci.log); no $OUT.oneloci.gtf"; fi
@@ -2330,7 +2369,7 @@ stage_multicopy() {
     fi
   fi
   local oc="$OUT.oneread.d/oneloci.cand.gtf"   # the same command already ran for the one-read loci side file: its (finished) output is taken
-  if [ "${#monoarg[@]}" = 0 ] && [ "$f1" = "$OUT.oneread.d/f1.gtf" ] && [ -s "$oc" ] && [ "$oc" -nt "$f1" ] && [ -s "$OUT.oneloci.gtf" ] && [ ! "$OUT.oneloci.gtf" -ot "$oc" ] && [ -s "$oc.log" ]; then
+  if [ "${#monoarg[@]}" = 0 ] && [ "$f1" = "$OUT.oneread.d/f1.gtf" ] && cand_ready; then
     ln -f "$oc" "$d/cand.gtf" 2>/dev/null || cp -f "$oc" "$d/cand.gtf"; cat "$oc.log" >> "$OUT.multicopy.log"
   else rs_run utilities multicopy-candidates "$OUT.gtf" "$f1" "$d/cand.gtf" "${monoarg[@]}" >> "$OUT.multicopy.log" 2>&1; fi \
     || { echo "[rustle_pipeline] multicopy: candidates failed (see $OUT.multicopy.log)" >&2; exit 1; }
@@ -3042,8 +3081,12 @@ stage_copies() {
       # counts write, so it runs beside them (not under --low-mem); it is waited for before the support tag rewrites PREFIX.copies.gtf
       # (human: 6 s off the stage, products identical).
       rm -f "$OUT.copies.psv.tsv"
-      local psv_pid=""
-      if [ "${RUSTLE_COPIES_PSV:-1}" = 1 ]; then
+      local psv_pid="" psv_rc=()
+      # audit 2026-12-21: with the read classes on (and not --low-mem: one pass holds both tables' records), the Rust column
+      # comes out of read-class's pass over the tied loci (`--psv`, same table); it still never fails the stage or the classes
+      if [ "${RUSTLE_COPIES_PSV:-1}" = 1 ] && [ "${RUSTLE_COPIES_READ_CLASS:-1}" = 1 ] && [ -z "$(compgen -e PSV_)" ] && [ "$LOW_MEM" = 0 ]; then
+        rm -f "$OUT.copies.psv.tsv.tmp"; psv_rc=(--psv "$OUT.copies.psv.tsv.tmp")
+      elif [ "${RUSTLE_COPIES_PSV:-1}" = 1 ]; then
         psv_label() {
           if ! { if [ -z "$(compgen -e PSV_)" ]; then rs_run bam_tables psv-column "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$BAM" "$OUT.copies.psv.tsv.tmp" "$JOB_THREADS"; else ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/psv_labels.py" column "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$BAM" "$OUT.copies.psv.tsv.tmp" "$JOB_THREADS"; fi; } > "$OUT.copies.psv.log" 2>&1; then
             say "copies: the sequence label FAILED (see $OUT.copies.psv.log); the report has no psv_label column"; rm -f "$OUT.copies.psv.tsv.tmp"
@@ -3063,9 +3106,14 @@ stage_copies() {
       rm -f "$OUT.copies.read_class.tsv.gz" "$OUT.copies.read_class.loci.tsv"
       if [ "${RUSTLE_COPIES_READ_CLASS:-1}" = 1 ]; then
         if [ -s "$OUT.placed.tsv" ] && [ -s "$OUT.placed.reads.tsv.gz" ] && [ ! "$OUT.placed.tsv" -ot "$OUT.fam.copies.tsv" ]; then copies_pl=(--placed "$OUT.placed"); fi
-        if ! rs_run bam_tables read-class "$OUT.copies.gtf" "$BAM" "$OUT.copies.ties.tsv.gz" "$OUT.copies" --threads "$JOB_THREADS" ${copies_pl[@]+"${copies_pl[@]}"} > "$OUT.copies.read_class.log" 2>&1; then
+        if ! rs_run bam_tables read-class "$OUT.copies.gtf" "$BAM" "$OUT.copies.ties.tsv.gz" "$OUT.copies" --threads "$JOB_THREADS" ${copies_pl[@]+"${copies_pl[@]}"} ${psv_rc[@]+"${psv_rc[@]}"} > "$OUT.copies.read_class.log" 2>&1; then
           say "copies: the read classes FAILED (see $OUT.copies.read_class.log); the report has no reads_shared / reads_contested columns"; rm -f "$OUT.copies.read_class.tsv.gz" "$OUT.copies.read_class.loci.tsv" "$OUT.copies.read_class".*.tmp
         else say "copies: $(tail -1 "$OUT.copies.read_class.log" | sed 's/ -> .*//') -> $OUT.copies.read_class.tsv.gz"; fi
+        if [ ${#psv_rc[@]} != 0 ]; then
+          cp "$OUT.copies.read_class.log" "$OUT.copies.psv.log"
+          if [ -s "$OUT.copies.psv.tsv.tmp" ] && grep -q '^# loci read' "$OUT.copies.psv.log"; then mv -f "$OUT.copies.psv.tsv.tmp" "$OUT.copies.psv.tsv"; say "copies: $(grep '^# loci read' "$OUT.copies.psv.log" | sed 's/^# //') -> $OUT.copies.psv.tsv"
+          else say "copies: the sequence label FAILED (see $OUT.copies.psv.log); the report has no psv_label column"; rm -f "$OUT.copies.psv.tsv.tmp"; fi
+        fi
       fi
       # Counts per gene and per MERGED gene (user 2026-12-06: a default product; RUSTLE_COPIES_MERGED_COUNTS=0 = off): mmquant's
       # table (Zytnicki 2017) from the tie table and the read classes, no pass over the BAM. Only a SHARED read (its other
@@ -4117,7 +4165,7 @@ case "$STAGE" in
   assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; RP_F1_EARLY=$rp_oneloci; stage_assemble; if [ "$rp_oneloci" = 1 ]; then
       if [ "${RP_ONELOCI_SIDE:-0}" = 1 ] && [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" = 0 ] && [ "${RUSTLE_ENDS_PARALLEL:-1}" != 0 ] && [ -s "$OUT.gtf" ] && ln -f "$OUT.gtf" "$OUT.gtf.pre" 2>/dev/null; then
         ( stage_ends ) & RP_ENDS_PID=$!; stage_oneloci; [ -z "$RP_ENDS_PID" ] || wait "$RP_ENDS_PID"; rm -f "$OUT.gtf.pre"
-      else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; stage_famsync; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; xlift) stage_xlift;; relatives) stage_relatives;; sdcontext) stage_sdcontext;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
+      else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; famsync_cand; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; xlift) stage_xlift;; relatives) stage_relatives;; sdcontext) stage_sdcontext;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
   assign) stage_assign;; copies) stage_copies;; copies_bench) stage_copies_bench;; members) stage_members;; proteins) stage_proteins;; bridge) stage_bridge;; famgtf) stage_famgtf;; pseudogenes) stage_pseudogenes;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background runs beside families / copies (speed 2026-12-18): their own names, so the dispatch tests can tell them apart
   multicopy_bg) RP_MC_TIES=1 stage_multicopy;; sdcontext_bg) RP_SDCONTEXT_BG=1 stage_sdcontext;;

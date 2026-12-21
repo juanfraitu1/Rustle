@@ -4,7 +4,7 @@
 //!   bam_tables cap-stage GTF BAM FASTA OUT.gtf [THREADS] [--check-only] [--ends] [--ends-out GTF]   = tools/capg.py stage
 //!   bam_tables psv-column copies.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   = tools/psv_labels.py column (per-copy test, row 2206)
 //!   bam_tables provenance GTF BAM OUT_PREFIX [--fasta FA] [--ties T] [--shortexons T] [--sequences T] [--copies T] [--polish-reasons T]   = tools/read_provenance.py
-//!   bam_tables read-class ASSEMBLY.gtf BAM TIES.tsv.gz OUT_PREFIX [--threads N] [--placed PREFIX.placed]   = tools/read_class.py
+//!   bam_tables read-class ASSEMBLY.gtf BAM TIES.tsv.gz OUT_PREFIX [--threads N] [--placed PREFIX.placed] [--psv OUT.tsv]   = tools/read_class.py (+ psv-column in the same pass)
 //!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--threads N]   = tools/em_filter.py --label --weighted
 //!   bam_tables eq-classes GTF BAM AS_TABLE OUT_PREFIX [--window W | --ratio R] [--exclude BED] [--famwise FW_PREFIX]   = tools/eq_classes.py (src/eq_classes.rs)
 //!   bam_tables famwise GTF FW_PREFIX [--eq-loci T] [--window W] [--min-link N]   = tools/famwise.py (src/eq_classes.rs)
@@ -114,6 +114,9 @@ enum Cmd {
         /// the tables of stage `placed`: mark the reads on a sequence the reference lacks
         #[arg(long, value_name = "PREFIX.placed")]
         placed: Option<String>,
+        /// also write psv-column's table (same pass over the BAM); its failure is reported and the read classes go on
+        #[arg(long, value_name = "OUT.tsv")]
+        psv: Option<String>,
     },
     /// tools/em_filter.py --label --weighted T: the EM over the tied reads and the copies_status of every locus.
     EmLabel {
@@ -292,7 +295,7 @@ fn main() -> Result<()> {
             }
             provenance(&gtf, &bam, &out, fasta.as_deref(), [ties.as_deref(), shortexons.as_deref(), sequences.as_deref(), copies.as_deref(), polish_reasons.as_deref()], window, threads)
         }
-        Cmd::ReadClass { gtf, bam, ties, out, threads, placed } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref()),
+        Cmd::ReadClass { gtf, bam, ties, out, threads, placed, psv } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref(), psv.as_deref()),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
         Cmd::HapReport { gtf, bam, prefix, threads, fam, extra, fasta, link, link_share, max_subs } => hap_report::hap_report(&hap_report::Args {
             gtf: &gtf,
@@ -1254,46 +1257,189 @@ fn lacks_eqx(bam: &str) -> Result<bool> {
     }
     Ok(m && !eqx)
 }
-fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
-    anyhow::ensure!(!lacks_eqx(bam)?, "{bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx. Nothing written.");
-    let loci = load_loci(gtf)?;
-    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
+/// Per (read, locus) the record each table keeps, with the rank it was kept by.
+type PsvBest = indexmap::IndexMap<(Vec<u8>, u32), ((bool, i64), Marks)>;
+type RcBest = indexmap::IndexMap<(Vec<u8>, u32), (i64, bool, Shape)>;
+
+/// The loci each read of the tie table is listed at within the band, for the reads at two or more.
+fn tied_at(loci: &Loci, ties: &str) -> Result<HashMap<Vec<u8>, Vec<u32>>> {
     let id: HashMap<&str, u32> = loci.names.iter().enumerate().map(|(i, n)| (n.as_str(), i as u32)).collect();
-    // per locus: contig, span of its exon lines (0-based half-open), the EM status on its lines
-    let mut span: Vec<Option<(String, i64, i64)>> = vec![None; loci.names.len()];
-    let mut status: Vec<Option<String>> = vec![None; loci.names.len()];
-    for l in lines(gtf)?.lines() {
-        let l = l?;
-        let f: Vec<&str> = l.split('\t').collect();
-        if f.len() < 9 || !matches!(f[2], "exon" | "transcript") {
-            continue;
-        }
-        let Some(&g) = quoted(f[8], "gene_id \"").and_then(|g| id.get(g)) else { continue };
-        if let Some(v) = quoted(f[8], "copies_status \"") {
-            status[g as usize] = Some(v.to_string());
-        }
-        if f[2] == "exon" {
-            let (s, e) = (int(f[3])? - 1, int(f[4])?);
-            let x = span[g as usize].take();
-            span[g as usize] = Some((f[0].to_string(), x.as_ref().map_or(s, |x| x.1.min(s)), x.as_ref().map_or(e, |x| x.2.max(e))));
-        }
-    }
-    // the loci each read is tied at (gap within the band); reads with two or more
-    let mut at: HashMap<Vec<u8>, HashSet<u32>> = HashMap::new();
+    let mut at: HashMap<Vec<u8>, Vec<u32>> = HashMap::new();
     for l in lines(ties)?.lines() {
         let l = l?;
         if l.starts_with('#') || l.starts_with("read\t") {
             continue;
         }
         let f: Vec<&str> = l.split('\t').collect();
-        anyhow::ensure!(f.len() >= 3, "{ties}: a row with fewer than three columns: {l}");
+        anyhow::ensure!(f.len() >= 3, "{ties}: a line with fewer than three fields: {l}");
         if let Some(&g) = id.get(f[1]) {
             if int(f[2])? <= BAND {
-                at.entry(f[0].as_bytes().to_vec()).or_default().insert(g);
+                let v = at.entry(f[0].as_bytes().to_vec()).or_default();
+                if !v.contains(&g) {
+                    v.push(g);
+                }
             }
         }
     }
-    at.retain(|_, gs| gs.len() >= 2);
+    at.retain(|_, v| v.len() >= 2);
+    Ok(at)
+}
+
+/// One pass over the BAM for both tables (psv-column, read-class): per tied locus its contig and span (0-based half-open),
+/// and per (read, locus it is tied at) the record each table keeps by its own rule. A table not asked for comes back empty;
+/// a table whose rule fails on a record comes back as that error and the other goes on.
+#[allow(clippy::type_complexity)]
+fn scan_tied<'a>(loci: &'a Loci, at: &HashMap<Vec<u8>, Vec<u32>>, bam: &str, threads: usize, want_rc: bool, want_psv: bool) -> Result<(HashMap<u32, (&'a str, i64, i64)>, Result<RcBest>, Result<PsvBest>)> {
+    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
+    // the scripts read every locus span on their own; a record belongs to one locus, so the joined spans of the loci that
+    // hold tied reads are read once, in pieces of 5 Mb
+    let mut wanted = vec![false; loci.names.len()];
+    at.values().flatten().for_each(|g| wanted[*g as usize] = true);
+    // whole locus spans, not their exons: a piece per exon reads the same 16 kb of file again for every exon
+    let mut span: HashMap<u32, (&str, i64, i64)> = HashMap::new();
+    for (c, ivs) in loci.gex.iter().flat_map(|(c, m)| m.values().map(move |v| (c, &v.0))) {
+        for x in ivs.iter().filter(|x| wanted[x.2 as usize]) {
+            let e = span.entry(x.2).or_insert((c.as_str(), x.0 - 1, x.1));
+            (e.1, e.2) = (e.1.min(x.0 - 1), e.2.max(x.1));
+        }
+    }
+    let mut spans: indexmap::IndexMap<&str, Vec<Iv>> = Default::default();
+    span.values().for_each(|(c, a, b)| spans.entry(c).or_default().push((*a, *b)));
+    spans.sort_keys();
+    let mut pieces: Vec<(&str, i64, i64, bool)> = Vec::new(); // contig, from, to, the first piece of its region
+    for (c, iv) in spans {
+        for (a, b) in joined(iv) {
+            pieces.extend((a..b).step_by(5_000_000).map(|x| (c, x, b.min(x + 5_000_000), x == a)));
+        }
+    }
+    let pool = rustle::pool(threads)?;
+    let parts: Vec<(Result<RcBest>, Result<PsvBest>)> = pool.install(|| {
+        pieces
+            .par_iter()
+            .map(|&(c, lo, hi, head)| -> Result<(Result<RcBest>, Result<PsvBest>)> {
+                let (mut rb, mut pb): (Result<RcBest>, Result<PsvBest>) = (Ok(Default::default()), Ok(Default::default()));
+                // the first piece of a region also takes the records that start before it
+                records_before(bam, c, lo as u64, if head { 0 } else { lo as u64 }, hi as u64, |rec, _| {
+                    let name: &[u8] = rec.name().map(|n| n.as_ref()).unwrap_or(b"");
+                    let Some(want) = at.get(name) else { return Ok(()) };
+                    let Some(r) = parse(rec)? else { return Ok(()) };
+                    let g = locus_of(loci, c, &r, by_junctions);
+                    if !want.contains(&g) {
+                        return Ok(());
+                    }
+                    let x = match &mut rb {
+                        Ok(b) if want_rc => rc_rec(b, rec, &r, name, g),
+                        _ => Ok(()),
+                    };
+                    if let Err(e) = x {
+                        rb = Err(e);
+                    }
+                    let x = match &mut pb {
+                        Ok(b) if want_psv => psv_rec(b, rec, &r, name, g),
+                        _ => Ok(()),
+                    };
+                    if let Err(e) = x {
+                        pb = Err(e);
+                    }
+                    Ok(())
+                })?;
+                Ok((rb, pb))
+            })
+            .collect::<Result<_>>()
+    })?;
+    let (rs, ps): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
+    // 1.6 M keys per table on a human sample: the two joins side by side
+    let (rcb, psb) = pool.install(|| {
+        rayon::join(
+            || rs.into_iter().collect::<Result<Vec<_>>>().map(|v| keep_best(v, |b: &(i64, bool, Shape), v| (b.1, b.0) >= (v.1, v.0))),
+            || ps.into_iter().collect::<Result<Vec<_>>>().map(|v| keep_best(v, |b: &((bool, i64), Marks), v| b.0 >= v.0)),
+        )
+    });
+    Ok((span, rcb, psb))
+}
+
+/// The pieces' maps joined in order: of two equal records of a (read, locus) the first in the file stays.
+fn keep_best<V>(parts: Vec<indexmap::IndexMap<(Vec<u8>, u32), V>>, not_worse: impl Fn(&V, &V) -> bool) -> indexmap::IndexMap<(Vec<u8>, u32), V> {
+    let mut all = indexmap::IndexMap::with_capacity(parts.iter().map(|p| p.len()).sum());
+    for (k, v) in parts.into_iter().flatten() {
+        if !all.get(&k).is_some_and(|b| not_worse(b, &v)) {
+            all.insert(k, v);
+        }
+    }
+    all
+}
+
+/// read_class.py: per (read, locus) the best record there: a primary before a secondary, then the higher score, then the
+/// first in the file.
+fn rc_rec(best: &mut RcBest, rec: &noodles_bam::Record, r: &Rec, name: &[u8], g: u32) -> Result<()> {
+    // ms, else AS, else 0: the score the script ranks a read's records by
+    let score = match (r.ms, rec.data().get(b"AS")) {
+        (Some(m), _) => m,
+        (None, Some(v)) => v?.as_int().context("the AS tag is not a whole number")?,
+        (None, None) => 0,
+    };
+    let (pri, key) = (!r.secondary, (name.to_vec(), g));
+    if best.get(&key).is_some_and(|b| (b.1, b.0) >= (pri, score)) {
+        return Ok(());
+    }
+    best.insert(key, (score, pri, shape(rec)?));
+    Ok(())
+}
+
+/// psv_labels.py: the record the tie table gives the locus (a primary first, then best ms, the first of equals); a record
+/// without AS is skipped.
+fn psv_rec(best: &mut PsvBest, rec: &noodles_bam::Record, r: &Rec, name: &[u8], g: u32) -> Result<()> {
+    let Some(score) = rec.data().get(b"AS").transpose()?.and_then(|v| v.as_int()) else { return Ok(()) };
+    let a = (!r.secondary, r.ms.unwrap_or(score));
+    if best.get(&(name.to_vec(), g)).is_some_and(|b| b.0 >= a) {
+        return Ok(());
+    }
+    // psv_labels.compact: read positions of the = runs and of the X bases, in the read's own direction
+    let ops: Vec<(Kind, i64)> = rec.cigar().iter().map(|op| op.map(|o| (o.kind(), o.len() as i64))).collect::<std::io::Result<_>>()?;
+    let len: i64 = ops.iter().filter(|o| !matches!(o.0, Kind::Deletion | Kind::Skip | Kind::Pad)).map(|o| o.1).sum();
+    let rev = rec.flags().is_reverse_complemented();
+    let (mut q, mut runs, mut xs) = (0i64, Vec::new(), Vec::new());
+    for (kind, n) in ops {
+        match kind {
+            Kind::SequenceMatch => runs.push(if rev { (len - q - n, len - q) } else { (q, q + n) }),
+            Kind::SequenceMismatch => xs.extend((q..q + n).map(|i| if rev { len - 1 - i } else { i })),
+            _ => {}
+        }
+        if matches!(kind, Kind::Match | Kind::SequenceMatch | Kind::SequenceMismatch | Kind::Insertion | Kind::SoftClip) {
+            q += n;
+        }
+    }
+    runs.sort_unstable();
+    xs.sort_unstable();
+    best.insert((name.to_vec(), g), (a, (runs, xs)));
+    Ok(())
+}
+
+fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
+    anyhow::ensure!(!lacks_eqx(bam)?, "{bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx. Nothing written.");
+    let loci = load_loci(gtf)?;
+    let at = tied_at(&loci, ties)?;
+    let (span, _, best) = scan_tied(&loci, &at, bam, threads, false, true)?;
+    print!("{}", psv_table(&loci, &at, &span, best?, psv_meta(gtf, ties)?, out)?);
+    Ok(())
+}
+
+type PsvMeta = (HashMap<String, String>, HashMap<String, String>);
+
+/// The per-copy test's columns from outside the BAM: per locus the EM status on its lines (the last one) and its placed
+/// reads (`{ties}.placed.tsv`).
+fn psv_meta(gtf: &str, ties: &str) -> Result<PsvMeta> {
+    let mut status: HashMap<String, String> = HashMap::new();
+    for l in lines(gtf)?.lines() {
+        let l = l?;
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() < 9 || !matches!(f[2], "exon" | "transcript") {
+            continue;
+        }
+        if let (Some(g), Some(v)) = (quoted(f[8], "gene_id \""), quoted(f[8], "copies_status \"")) {
+            status.insert(g.to_string(), v.to_string());
+        }
+    }
     let mut placed: HashMap<String, String> = HashMap::new();
     let placed_path = format!("{ties}.placed.tsv");
     for l in BufReader::new(std::fs::File::open(&placed_path).with_context(|| format!("open {placed_path}"))?).lines() {
@@ -1303,74 +1449,13 @@ fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Re
             placed.insert(f[0].to_string(), int(f[1])?.to_string());
         }
     }
+    Ok((status, placed))
+}
+
+/// The per-copy test's table from the records psv_rec kept -> its two summary lines.
+fn psv_table(loci: &Loci, at: &HashMap<Vec<u8>, Vec<u32>>, span: &HashMap<u32, (&str, i64, i64)>, best: PsvBest, (status, placed): PsvMeta, out: &str) -> Result<String> {
     let mut tied = vec![0u64; loci.names.len()];
     at.values().flatten().for_each(|g| tied[*g as usize] += 1);
-    let jobs: Vec<u32> = (0..loci.names.len() as u32).filter(|g| tied[*g as usize] > 0).collect();
-    // of each tied read at each of its loci the record the tie table gives that locus (a primary first, then best ms, the
-    // first of equals). The script reads every locus span on its own; a record belongs to one locus, so the joined spans
-    // are read once here, in pieces of 5 Mb.
-    let mut by_contig: indexmap::IndexMap<&str, Vec<Iv>> = Default::default();
-    for &g in &jobs {
-        let (c, s, e) = span[g as usize].as_ref().unwrap();
-        by_contig.entry(c.as_str()).or_default().push((*s, *e));
-    }
-    let mut pieces: Vec<(&str, i64, i64, bool)> = Vec::new(); // contig, from, to, the first piece of its region
-    for (c, iv) in by_contig {
-        for (a, b) in joined(iv) {
-            pieces.extend((a..b).step_by(5_000_000).map(|x| (c, x, b.min(x + 5_000_000), x == a)));
-        }
-    }
-    type Best = indexmap::IndexMap<(Vec<u8>, u32), ((bool, i64), Marks)>;
-    let pool = rustle::pool(threads)?;
-    let parts: Vec<Best> = pool.install(|| {
-        pieces
-            .par_iter()
-            .map(|&(c, lo, hi, head)| -> Result<Best> {
-                let mut best: Best = Default::default();
-                // the first piece of a region also takes the records that start before it
-                records_before(bam, c, lo as u64, if head { 0 } else { lo as u64 }, hi as u64, |rec, _| {
-                    let name: &[u8] = rec.name().map(|n| n.as_ref()).unwrap_or(b"");
-                    let Some(gs) = at.get(name) else { return Ok(()) };
-                    let Some(r) = parse(rec)? else { return Ok(()) };
-                    let Some(score) = rec.data().get(b"AS").transpose()?.and_then(|v| v.as_int()) else { return Ok(()) };
-                    let g = locus_of(&loci, c, &r, by_junctions);
-                    if !gs.contains(&g) {
-                        return Ok(());
-                    }
-                    let a = (!r.secondary, r.ms.unwrap_or(score));
-                    if best.get(&(name.to_vec(), g)).is_some_and(|b| b.0 >= a) {
-                        return Ok(());
-                    }
-                    // psv_labels.compact: read positions of the = runs and of the X bases, in the read's own direction
-                    let ops: Vec<(Kind, i64)> = rec.cigar().iter().map(|op| op.map(|o| (o.kind(), o.len() as i64))).collect::<std::io::Result<_>>()?;
-                    let len: i64 = ops.iter().filter(|o| !matches!(o.0, Kind::Deletion | Kind::Skip | Kind::Pad)).map(|o| o.1).sum();
-                    let rev = rec.flags().is_reverse_complemented();
-                    let (mut q, mut runs, mut xs) = (0i64, Vec::new(), Vec::new());
-                    for (kind, n) in ops {
-                        match kind {
-                            Kind::SequenceMatch => runs.push(if rev { (len - q - n, len - q) } else { (q, q + n) }),
-                            Kind::SequenceMismatch => xs.extend((q..q + n).map(|i| if rev { len - 1 - i } else { i })),
-                            _ => {}
-                        }
-                        if matches!(kind, Kind::Match | Kind::SequenceMatch | Kind::SequenceMismatch | Kind::Insertion | Kind::SoftClip) {
-                            q += n;
-                        }
-                    }
-                    runs.sort_unstable();
-                    xs.sort_unstable();
-                    best.insert((name.to_vec(), g), (a, (runs, xs)));
-                    Ok(())
-                })?;
-                Ok(best)
-            })
-            .collect::<Result<_>>()
-    })?;
-    let mut best: Best = Default::default();
-    for (k, v) in parts.into_iter().flatten() {
-        if !best.get(&k).is_some_and(|b| b.0 >= v.0) {
-            best.insert(k, v);
-        }
-    }
     let mut reads: HashMap<Vec<u8>, Vec<(u32, Marks)>> = HashMap::new();
     best.into_iter().for_each(|((q, g), (_, m))| reads.entry(q).or_default().push((g, m)));
     let n = loci.names.len();
@@ -1396,18 +1481,16 @@ fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Re
     writeln!(w, "locus\tchrom\tstart\tend\tem_status\tplaced_reads\ttied_reads\tpsv_label\tdetail\town_reads\tfit_reads\tlack_reads\town_share_max")?;
     let mut count: HashMap<&str, usize> = HashMap::new();
     for &g in &got {
-        let (c, s, e) = span[g].as_ref().unwrap();
+        let (c, s, e) = span[&(g as u32)];
         let (o, f, l) = (own[g], fit[g], lack[g]);
         let (lab, bound) = base_label(o, f, l);
         *count.entry(lab).or_default() += 1;
         let name = &loci.names[g];
-        writeln!(w, "{name}\t{c}\t{s}\t{e}\t{}\t{}\t{}\t{lab}\treads that carry it {o}, fit it {f}, lack it {l}\t{o}\t{f}\t{l}\t{bound}", status[g].as_deref().unwrap_or("None"), placed.get(name).map_or("0", |x| x), tied[g])?;
+        writeln!(w, "{name}\t{c}\t{s}\t{e}\t{}\t{}\t{}\t{lab}\treads that carry it {o}, fit it {f}, lack it {l}\t{o}\t{f}\t{l}\t{bound}", status.get(name).map_or("None", |x| x), placed.get(name).map_or("0", |x| x), tied[g])?;
     }
     w.flush()?;
     let c = |k: &str| count.get(k).copied().unwrap_or(0);
-    println!("# loci read {}, loci labelled {}: supported {}, not_carried {}, identical {}, unconfirmed {}", jobs.len(), got.len(), c("supported"), c("not_carried"), c("identical"), c("unconfirmed"));
-    println!("# S0 every locus with a shared tied read labelled: {0} of {0} -> HOLDS", got.len());
-    Ok(())
+    Ok(format!("# loci read {}, loci labelled {}: supported {}, not_carried {}, identical {}, unconfirmed {}\n# S0 every locus with a shared tied read labelled: {1} of {1} -> HOLDS\n", span.len(), got.len(), c("supported"), c("not_carried"), c("identical"), c("unconfirmed")))
 }
 
 /// One transcript as read_provenance.load_gtf keeps it.
@@ -1940,98 +2023,43 @@ fn load_placed(prefix: &str) -> Result<HashMap<String, (String, String)>> {
     Ok(on)
 }
 
-fn read_class(gtf: &str, bam: &str, ties: &str, out: &str, threads: usize, placed: Option<&str>) -> Result<()> {
+fn read_class(gtf: &str, bam: &str, ties: &str, out: &str, threads: usize, placed: Option<&str>, psv: Option<&str>) -> Result<()> {
     if lacks_eqx(bam)? {
         eprintln!("bam_tables read-class: {bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx (the pipeline stage `map` writes them). Nothing written.");
         std::process::exit(1);
     }
+    // --psv: the per-copy test's table from the same pass, its other columns read meanwhile; its failure leaves the read classes standing
+    let meta = psv.map(|_| {
+        let (g, t) = (gtf.to_string(), ties.to_string());
+        std::thread::spawn(move || psv_meta(&g, &t))
+    });
     let loci = load_loci(gtf)?;
-    let id: HashMap<&str, u32> = loci.names.iter().enumerate().map(|(i, n)| (n.as_str(), i as u32)).collect();
     // the loci each read is listed at within the band; a read at two or more is looked up in the BAM
-    let mut at: HashMap<Vec<u8>, Vec<u32>> = HashMap::new();
-    for l in lines(ties)?.lines() {
-        let l = l?;
-        if l.starts_with('#') || l.starts_with("read\t") {
-            continue;
-        }
-        let f: Vec<&str> = l.split('\t').collect();
-        anyhow::ensure!(f.len() >= 3, "{ties}: a line with fewer than three fields: {l}");
-        if let Some(&g) = id.get(f[1]) {
-            if int(f[2])? <= BAND {
-                let v = at.entry(f[0].as_bytes().to_vec()).or_default();
-                if !v.contains(&g) {
-                    v.push(g);
+    let at = tied_at(&loci, ties)?;
+    let (span, best, psv_best) = scan_tied(&loci, &at, bam, threads, true, psv.is_some())?;
+    let (l, a, sp) = (&loci, &at, &span);
+    std::thread::scope(|s| {
+        let job = psv.zip(meta).map(|(p, m)| (p, s.spawn(move || psv_table(l, a, sp, psv_best?, m.join().expect("the psv-column thread panicked")?, p))));
+        let done = rc_tables(l, best, out, placed);
+        if let Some((p, job)) = job {
+            match job.join().expect("the psv-column thread panicked") {
+                Ok(msg) => print!("{msg}"),
+                Err(e) => {
+                    eprintln!("bam_tables read-class --psv: {e:#}; no {p}");
+                    let _ = std::fs::remove_file(p);
                 }
             }
         }
-    }
-    at.retain(|_, v| v.len() >= 2);
-    let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
-    // per (read, locus) the best record there: a primary before a secondary, then the higher score, then the first in the file
-    type Best = HashMap<(Vec<u8>, u32), (i64, bool, Shape)>;
-    // the script reads every locus span on its own; a record belongs to one locus, so the joined spans of the loci that
-    // hold tied reads are read once, in pieces of 5 Mb
-    let mut wanted = vec![false; loci.names.len()];
-    at.values().flatten().for_each(|g| wanted[*g as usize] = true);
-    // whole locus spans, not their exons: a piece per exon reads the same 16 kb of file again for every exon
-    let mut span: HashMap<u32, (&str, i64, i64)> = HashMap::new();
-    for (c, ivs) in loci.gex.iter().flat_map(|(c, m)| m.values().map(move |v| (c, &v.0))) {
-        for x in ivs.iter().filter(|x| wanted[x.2 as usize]) {
-            let e = span.entry(x.2).or_insert((c.as_str(), x.0 - 1, x.1));
-            (e.1, e.2) = (e.1.min(x.0 - 1), e.2.max(x.1));
-        }
-    }
-    let mut spans: indexmap::IndexMap<&str, Vec<Iv>> = Default::default();
-    span.values().for_each(|(c, a, b)| spans.entry(c).or_default().push((*a, *b)));
-    spans.sort_keys();
-    let mut pieces: Vec<(&str, i64, i64, bool)> = Vec::new(); // contig, from, to, the first piece of its region
-    for (c, iv) in spans {
-        for (a, b) in joined(iv) {
-            pieces.extend((a..b).step_by(5_000_000).map(|x| (c, x, b.min(x + 5_000_000), x == a)));
-        }
-    }
-    let pool = rustle::pool(threads)?;
-    let parts: Vec<Vec<((Vec<u8>, u32), (i64, bool, Shape))>> = pool.install(|| {
-        pieces
-            .par_iter()
-            .map(|&(c, lo, hi, head)| -> Result<Vec<((Vec<u8>, u32), (i64, bool, Shape))>> {
-                let mut best: indexmap::IndexMap<(Vec<u8>, u32), (i64, bool, Shape)> = Default::default();
-                records_before(bam, c, lo as u64, if head { 0 } else { lo as u64 }, hi as u64, |rec, _| {
-                    let name: &[u8] = rec.name().map(|n| n.as_ref()).unwrap_or(b"");
-                    let Some(want) = at.get(name) else { return Ok(()) };
-                    let Some(r) = parse(rec)? else { return Ok(()) };
-                    let g = locus_of(&loci, c, &r, by_junctions);
-                    if !want.contains(&g) {
-                        return Ok(());
-                    }
-                    // ms, else AS, else 0: the score the script ranks a read's records by
-                    let score = match (r.ms, rec.data().get(b"AS")) {
-                        (Some(m), _) => m,
-                        (None, Some(v)) => v?.as_int().context("the AS tag is not a whole number")?,
-                        (None, None) => 0,
-                    };
-                    let (pri, key) = (!r.secondary, (name.to_vec(), g));
-                    if best.get(&key).is_some_and(|b| (b.1, b.0) >= (pri, score)) {
-                        return Ok(());
-                    }
-                    best.insert(key, (score, pri, shape(rec)?));
-                    Ok(())
-                })?;
-                Ok(best.into_iter().collect())
-            })
-            .collect::<Result<_>>()
-    })?;
-    // the pieces in order: of two equal records of a (read, locus) the first in the file stays
-    let mut all = Best::new();
-    for (key, v) in parts.into_iter().flatten() {
-        if !all.get(&key).is_some_and(|b| (b.1, b.0) >= (v.1, v.0)) {
-            all.insert(key, v);
-        }
-    }
-    let parts = [all];
-    // a locus lies on one contig, so a (read, locus) key comes from one part only
+        println!("{}", done?);
+        Ok(())
+    })
+}
+
+/// The read classes' two tables from the records rc_rec kept -> the summary line.
+fn rc_tables(loci: &Loci, best: Result<RcBest>, out: &str, placed: Option<&str>) -> Result<String> {
+    let best = best?;
     let mut reads: HashMap<&[u8], Vec<(&str, i64, bool, &Shape)>> = HashMap::new();
-    for ((q, g), (ms, pri, sh)) in parts.iter().flatten() {
+    for ((q, g), (ms, pri, sh)) in &best {
         reads.entry(q.as_slice()).or_default().push((loci.name(*g), *ms, *pri, sh));
     }
     let on = match placed {
@@ -2085,8 +2113,7 @@ fn read_class(gtf: &str, bam: &str, ties: &str, out: &str, threads: usize, place
     std::fs::rename(&tmp, format!("{out}.read_class.tsv.gz"))?;
     std::fs::rename(&ltmp, format!("{out}.read_class.loci.tsv"))?;
     let on_placed = if placed.is_some() { format!("; on a placed sequence {} (clear {clear_placed}, tied {tied_placed})", on.len()) } else { String::new() };
-    println!("read_class: {} reads at two or more loci: shared {}, contested {}, shared_contested {}, not classed {unclassed}{on_placed} -> {out}.read_class.tsv.gz", reads.len(), n[0], n[1], n[2]);
-    Ok(())
+    Ok(format!("read_class: {} reads at two or more loci: shared {}, contested {}, shared_contested {}, not classed {unclassed}{on_placed} -> {out}.read_class.tsv.gz", reads.len(), n[0], n[1], n[2]))
 }
 
 /// eq_classes.em_weighted: theta = placed + expected class reads; a read of a class is shared in proportion to
