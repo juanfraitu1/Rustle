@@ -410,6 +410,10 @@
 #     support tier's copies.layers.tsv is a run summary and joins nothing per path). Nothing is computed again and no read is
 #     aligned to the graph. A family above 200 copies or with a tool call over
 #     RUSTLE_GRAPH_TIMEOUT seconds (default 600) keeps the same tables in genome coordinates, status `linear`. Changes no product.
+#     RUSTLE_PANEL=DIR (DEFAULT when the genome has the sidecar directory FASTA.panel, user 2026-12-21, rows 2585 / 2586; empty = off):
+#     a haplotype panel read off its family graphs (tools/panel_graph.py build + sites: X.sites.vcf, X.cover.bed on this genome).
+#     FAMILY/family.panel_sites.tsv then says per phased site of the sample how many panel sequences carry its base (HG002 / A119b,
+#     unseen families: 0.906 / 0.922 of PASS sites are panel alleles, `editing` sites 0 of 19). Changes no other file.
 #     After stage `placed` on the same prefix (PREFIX.placed.fa not older than PREFIX.fam.copies.tsv) each placed sequence is a
 #     path PLACED#PLACED_i tied to the copy it was cut from, with its call / pull in paths.tsv and its reads in reads.tsv.gz.
 #   tools/rustle_pipeline.sh xlift --fasta G --out PREFIX --target OTHER_GENOME.fa [--target-gtf OTHER.gtf [--target-bam OTHER.bam] [--boundary]] [--threads N]   OPT-IN (register 2526):
@@ -2728,7 +2732,9 @@ stage_graphcmp() {
 }
 # graph: OPT-IN, named only (register 2569, never part of `all`). graphcmp's family graphs with every stage's result joined on.
 stage_graph() {
-  local gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3} vcf= pl=
+  local gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3} vcf= pl= pn=${RUSTLE_PANEL-$FASTA.panel}
+  [ -z "${RUSTLE_PANEL-}" ] || [ -d "$RUSTLE_PANEL" ] || { echo "[rustle_pipeline] graph: RUSTLE_PANEL is not a directory: $RUSTLE_PANEL" >&2; exit 2; }
+  [ -d "$pn" ] || pn=
   [ -s "$gtf" ] || gtf="$OUT.gtf"
   [ -s "$OUT.fam.copies.tsv" ] || { echo "[rustle_pipeline] graph needs $OUT.fam.copies.tsv (run families first)" >&2; exit 2; }
   [ -s "$gtf" ] || { echo "[rustle_pipeline] graph needs the assembly $OUT.final.gtf or $OUT.gtf (run assemble first)" >&2; exit 2; }
@@ -2736,7 +2742,7 @@ stage_graph() {
   [ ! -s "$OUT.hap.vcf" ] || vcf="$OUT.hap.vcf"
   [ ! -s "$OUT.placed.fa" ] || [ ! -s "$OUT.placed.d/contigs.tsv" ] || [ "$OUT.placed.fa" -ot "$OUT.fam.copies.tsv" ] || pl="$OUT.placed"
   rm -rf "$OUT.graph"
-  { RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPHCMP_PLACED="$pl" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
+  { RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPHCMP_PLACED="$pl" RUSTLE_GRAPHCMP_PANEL="$pn" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
       && $py "$RP_DRIVER_DIR/graph_aggregate.py" aggregate "$OUT" "$OUT.graph"; } > "$OUT.graph.log" 2>&1 \
     || { echo "[rustle_pipeline] graph failed (see $OUT.graph.log); the run's products are unaffected" >&2; exit 1; }
   say "graph: $(tail -1 "$OUT.graph.log")"
