@@ -28,7 +28,8 @@ What is taken from IsoCon (Sahlin et al. 2018; modules hypothesis_test_module.py
 Not taken: IsoCon's all-against-all alignment and consensus (the genome alignment at one locus replaces them).
 OUT.tsv: group, loci, read_at, candidate, reads, sites (its alleles), p (largest of its tests, NA untested), ambiguous
 reads of the locus, read names, isoform (index of the intron chain at that locus).
-It says how many different sequences are expressed among copies the reference cannot separate, never which copy."""
+It says how many different sequences are expressed among copies the reference cannot separate, never which copy.
+The driver runs `bam_tables recurrence-test` (src/recurrence.rs, same bytes; register 2570). The binary takes none of --cache (a pickle), --family-paf and --partial-reads: those run here."""
 import sys, os, re, argparse, bisect, collections, math, multiprocessing
 from decimal import Decimal, getcontext
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -281,6 +281,112 @@ enum Cmd {
         #[arg(default_value = "")]
         fasta: String,
     },
+    /// tools/locus_sequences.py: more expressed sequences than two alleles per locus (register 1983).
+    LocusSequences {
+        gtf: String,
+        bam: String,
+        tab: String,
+        fasta: String,
+        out: String,
+        #[arg(long, default_value_t = 3)]
+        min_seq_reads: usize,
+        #[arg(long, default_value_t = 0.01)]
+        alpha: f64,
+        /// a last column with the names of the group's primary reads
+        #[arg(long)]
+        names: bool,
+        /// conflicts (register 1985): per cell, the largest set of sequences that pairwise disagree
+        #[arg(long, default_value = "sequences", value_parser = ["sequences", "conflicts"])]
+        count: String,
+        /// every counted sequence: locus, isoform, reads, alleles, read names
+        #[arg(long)]
+        dump: Option<String>,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        /// RNA editing (register 2011): fold a sequence into the one it differs from only at >= K A>G sites
+        #[arg(long, default_value_t = 0)]
+        editing: usize,
+        #[arg(long, default_value = "AG")]
+        editing_change: String,
+    },
+    /// tools/member_discovery.py: the places every expressed locus's reads also align to (stage members).
+    MemberDiscovery {
+        gtf: String,
+        bam: String,
+        out: String,
+        #[arg(long, default_value_t = 5)]
+        min_reads: usize,
+        #[arg(long, default_value_t = 100)]
+        min_bases: i64,
+        #[arg(long, default_value_t = 0.3)]
+        min_ratio: f64,
+        #[arg(long, default_value_t = 0)]
+        merge: i64,
+        /// the run's score table: each read's best AS (without it a first pass finds it)
+        #[arg(long)]
+        as_table: Option<String>,
+        /// records that start inside an interval of this BED are not read
+        #[arg(long)]
+        exclude: Option<String>,
+        /// a BED of interspersed repeats: column repeat_share, rows at --max-repeat or more left out
+        #[arg(long)]
+        repeats: Option<String>,
+        #[arg(long, default_value_t = 0.5)]
+        max_repeat: f64,
+        #[arg(long, default_value_t = 1_000_000)]
+        neighbour_bp: i64,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// tools/cluster_verdict.py: tied reads decided for a cluster of near-identical loci (needs minimap2 on PATH).
+    ClusterVerdict {
+        gtf: String,
+        fasta: String,
+        ties: String,
+        out: String,
+        #[arg(long, default_value_t = 0.99)]
+        identity: f64,
+        #[arg(long, default_value_t = 10)]
+        lead: i64,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        #[arg(long, default_value = "transcript", value_parser = ["transcript", "genomic"])]
+        sequence: String,
+        #[arg(long, default_value = "single", value_parser = ["single", "complete"])]
+        linkage: String,
+        #[arg(long)]
+        snv: bool,
+        /// the paper's criterion: genomic sequence, substitutions only, complete linkage at 1 - 1.5 x 15.3 / 10000
+        #[arg(long)]
+        paper: bool,
+    },
+    /// tools/recurrence_test.py: IsoCon's test on the tied reads of each group of loci (register 1926).
+    RecurrenceTest {
+        gtf: String,
+        bam: String,
+        tab: String,
+        fasta: String,
+        out: String,
+        #[arg(long, default_value_t = 0.01)]
+        alpha: f64,
+        #[arg(long, default_value_t = 5.0)]
+        min_test_ratio: f64,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        #[arg(long, default_value_t = 2)]
+        min_reads: usize,
+        /// an isoform with more distinct variant patterns is not tested (0 = no limit)
+        #[arg(long, default_value_t = 1000)]
+        max_patterns: usize,
+        /// the shared tie table (bam_tables tie-table)
+        #[arg(long)]
+        ties: Option<String>,
+        /// RNA editing (register 2011): a sequence that differs from another only at >= K A>G sites joins it
+        #[arg(long, default_value_t = 0)]
+        editing: usize,
+        #[arg(long, default_value = "AG")]
+        editing_change: String,
+    },
 }
 
 fn main() -> Result<()> {
@@ -321,6 +427,63 @@ fn main() -> Result<()> {
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
         Cmd::NoncanonRegions { bam, fasta, out, threads, pad } => noncanon::noncanon_regions(&bam, &fasta, &out, threads, pad),
         Cmd::NoncanonAdmit { base, majority, bam, fasta, out, threads } => noncanon::noncanon_admit(&base, &majority, &bam, &fasta, &out, threads),
+        Cmd::LocusSequences { gtf, bam, tab, fasta, out, min_seq_reads, alpha, names, count, dump, threads, editing, editing_change } => locus_sequences::locus_sequences(&locus_sequences::Args {
+            gtf: &gtf,
+            bam: &bam,
+            tab: &tab,
+            fasta: &fasta,
+            out: &out,
+            min_seq_reads,
+            alpha,
+            names,
+            conflicts: count == "conflicts",
+            dump: dump.as_deref(),
+            threads,
+            editing,
+            change: &editing_change,
+        }),
+        Cmd::MemberDiscovery { gtf, bam, out, min_reads, min_bases, min_ratio, merge, as_table, exclude, repeats, max_repeat, neighbour_bp, threads } => member_discovery::member_discovery(&member_discovery::Args {
+            gtf: &gtf,
+            bam: &bam,
+            out: &out,
+            min_reads,
+            min_bases,
+            min_ratio,
+            merge,
+            as_table: as_table.as_deref(),
+            exclude: exclude.as_deref(),
+            repeats: repeats.as_deref(),
+            max_repeat,
+            neighbour_bp,
+            threads,
+        }),
+        Cmd::ClusterVerdict { gtf, fasta, ties, out, identity, lead, threads, sequence, linkage, snv, paper } => cluster_verdict::cluster_verdict(&cluster_verdict::Args {
+            gtf: &gtf,
+            fasta: &fasta,
+            ties: &ties,
+            out: &out,
+            identity: if paper { 1.0 - 1.5 * 15.3 / 10000.0 } else { identity },
+            lead,
+            threads,
+            genomic: paper || sequence == "genomic",
+            complete: paper || linkage == "complete",
+            snv: paper || snv,
+        }),
+        Cmd::RecurrenceTest { gtf, bam, tab, fasta, out, alpha, min_test_ratio, threads, min_reads, max_patterns, ties, editing, editing_change } => recurrence::recurrence_test(&recurrence::Args {
+            gtf: &gtf,
+            bam: &bam,
+            tab: &tab,
+            fasta: &fasta,
+            out: &out,
+            alpha,
+            ratio: min_test_ratio,
+            threads,
+            min_reads,
+            max_patterns,
+            ties: ties.as_deref(),
+            editing,
+            change: &editing_change,
+        }),
     }
 }
 
@@ -329,6 +492,10 @@ mod hap_collect;
 mod hap_report;
 mod noncanon;
 mod psi;
+mod cluster_verdict;
+mod locus_sequences;
+mod member_discovery;
+mod recurrence;
 
 type Iv = (i64, i64);
 const BAND: i64 = 10;
