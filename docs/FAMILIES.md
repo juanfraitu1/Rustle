@@ -1673,11 +1673,26 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   `vg deconstruct` (row 2572) RBM8 is exact, GOLGA8 0.494 / 0.513 and TBC1D3 0.495 / 1.000 against the stage's
   0.868 / 0.546 and 0.885 / 0.947: the graph shows 0.30 and 0.65 of the substitutions MAFFT's alignment shows.
   `vg deconstruct` does write a valid VCF of the copies against the CHM13 copies (workspace `r2572_snarl_trees`).
-  FOR LATER, not tested as a rule (user 2026-12-21): neighbour joining on the stage's own MAFFT alignment gave the
-  same groups as IQ-TREE in seconds on the three families (RBM8 exact, GOLGA8 0.899 / 0.628, TBC1D3 0.885 / 0.948;
-  IQ-TREE 11-29 min). Seen families, a control without a bar: before IQ-TREE is dropped it needs a pre-registered
-  test on unseen families (script `r2571_graph_trees/gtree.py --nj`), and Ren's dates and bootstrap flags need
-  IQ-TREE's tree.
+  FOR LATER, not tested as a rule (user 2026-12-21): neighbour joining (p-distance) on the stage's own MAFFT alignment
+  in place of IQ-TREE. A control of row 2571 without a bar, on three families the stage's rules had already seen
+  (`r2571_graph_trees/gtree.py --nj`, products `m_*`). Pair precision / recall against Ren's clade tables:
+
+  | family | `var` cut, IQ-TREE | `var` cut, neighbour joining | `ref` cut, IQ-TREE | `ref` cut, neighbour joining | splits that differ |
+  |---|---|---|---|---|---|
+  | RBM8 | 1.000 / 1.000, 2 groups | 1.000 / 1.000, 2 groups | 1.000 / 1.000 | 1.000 / 1.000 | 0.91 (inside the two clades) |
+  | GOLGA8 | 0.868 / 0.546, 43 groups | 0.899 / 0.628, 32 groups | 0.678 / 0.729 | 0.419 / 0.982 | 0.50 |
+  | TBC1D3 | 0.885 / 0.947, 12 groups | 0.885 / 0.948, 11 groups | 0.838 / 0.986 | 0.495 / 1.000 | 0.48 |
+
+  What it would and would not replace:
+  - The variation groups (`var.tsv`) stay close: TBC1D3 nearly the same, GOLGA8 cut into fewer groups (not the same table).
+  - The one-group-per-reference-gene cut (`ref.tsv`) gets clearly worse (precision 0.68 -> 0.42, 0.84 -> 0.50): it
+    follows the branching order, and neighbour joining joins genes IQ-TREE keeps apart.
+  - The trees differ in about half their splits (normalised Robinson-Foulds, last column); no bootstrap values, so
+    the low-support flags of the group tables are gone; the dates (`RUSTLE_TREES_CALIB`) were not compared.
+  - Time: IQ-TREE is about half the stage, not most of it (TBC1D3 29 of 54 min, GOLGA8 11 of 34 min; the copy search
+    and MAFFT stay).
+  So at most a fast mode that writes the variation groups only, never a replacement of IQ-TREE. Before even that: a
+  pre-registered test on families the stage has not seen, with the dates compared.
 
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 
