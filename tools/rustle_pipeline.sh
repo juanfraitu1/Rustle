@@ -4035,7 +4035,7 @@ stage_all() {
   # --to STAGE: finish the background work before stopping after $st. Called as a plain command, never in `&&` / `if`:
   # there bash turns set -e off for the whole call tree, and a failed copy would go on to delete the guard files
   all_to_stop() {
-    [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; [ "$side_ran" = 1 ] || { all_oneloci; all_earlyends; all_capstarts; all_oneread; }; say "all: stopped after $st (--to $TO_STAGE); product $prod"; }
+    [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; [ "$side_ran" = 1 ] || { all_oneloci; all_ends_caps; all_earlyends; all_capstarts; all_oneread; }; say "all: stopped after $st (--to $TO_STAGE); product $prod"; }
   for item in "${plan[@]}"; do
     st=${item%%:*}; prod=${item#*:}; env_now=$(stage_all_env "$st")
     # guided: in the side job when there is one (all_side_start), else here, before the stage (it needs only the layered report)
@@ -4137,7 +4137,9 @@ stage_all() {
   all_layers_wait
   all_names
   all_side_wait
-  [ "$side_ran" = 1 ] || { all_oneloci; all_earlyends; }
+  # --low-mem / no side job: earlyends + capstarts in one BAM pass too (audit 2026-12-21, human: peak 1.05 v 0.93 GB, far under
+  # the families peak; 7 s less); all_capstarts below then finds its file up to date
+  [ "$side_ran" = 1 ] || { all_oneloci; all_ends_caps; all_earlyends; }
   all_proteins
   if [ -n "$hap_pid" ]; then wait "$hap_pid" || true; hap_pid=""; cat "$OUT.hap.bg.err" >&2; rm -f "$OUT.hap.bg.err"
   else all_haplotypes; fi   # not a second time after a failed background run

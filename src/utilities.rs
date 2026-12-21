@@ -1934,10 +1934,11 @@ mod chain_score {
             std::fs::write(&g, format!("c\tR\ttranscript\t101\t600\t.\t+\t.\t{at}\nc\tR\texon\t101\t200\t.\t+\t.\t{at}\nc\tR\texon\t301\t400\t.\t+\t.\t{at}\nc\tR\texon\t501\t600\t.\t+\t.\t{at}\n")).unwrap();
             let fc = frac_chains(r.to_str().unwrap()).unwrap();
             let loaded: Vec<(String, Chain)> = load(g.to_str().unwrap()).unwrap().into_keys().collect();
-            assert_eq!(fc, loaded); // the `sub` row and the one-exon row are not frac chains
             std::fs::write(&r, "id\tchrom\tstrand\texons\treads\treason\nx\tc\t+\t101\t3\tfrac\n").unwrap();
-            assert!(frac_chains(r.to_str().unwrap()).is_err()); // apply then drops --frac and the driver runs frac-rescue
-            std::fs::remove_dir_all(&d).unwrap();
+            let bad = frac_chains(r.to_str().unwrap());
+            std::fs::remove_dir_all(&d).unwrap(); // before the asserts: a failure leaves no folder behind
+            assert_eq!(fc, loaded); // the `sub` row and the one-exon row are not frac chains
+            assert!(bad.is_err()); // apply then drops --frac and the driver runs frac-rescue
         }
 
         #[test]
