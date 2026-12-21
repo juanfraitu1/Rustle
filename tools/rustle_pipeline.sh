@@ -214,6 +214,8 @@
 #             on >= 4 reads (default 5) and on 0.15-0.85 of the covering reads (0.2-0.8), and a `third` block that is clean (no PASS
 #             site of the gene inside its span, pure sites, balanced, not all A>G) is PASS. Six samples: recall +3 to +7 points
 #             (0.69-0.83 -> 0.75-0.86), precision -0.001 to -0.009 (0.981-0.992 -> 0.975-0.991). Not a default: its bars failed.
+#             OPT-IN RUSTLE_HAP_CAP=20000 (register 2577): a gene with more records than this has its reads sampled down (default
+#             2000). At 20000, recall +0.5 to +3.8 points on six samples, precision -0.002 at most; all three bars hold.
 #             OPT-IN RUSTLE_HAP_HOM=1 (register 2424, user 2026-12-14; needs --fasta and PREFIX.fam.loci.tsv): PREFIX.hom.tsv
 #             (homozygous non-reference substitutions, FILTER PASS / diverged) + PREFIX.hom.callable.bed; see stage_haplotypes.
 #   hapcompare  by name only (user 2026-12-08, register 2214): two samples compared on the haplotypes stage. The second
@@ -3306,9 +3308,10 @@ stage_haplotypes() {
   # scipy, numpy) runs only for HAP_DUMP, RUSTLE_HAP_COLLECT_PYTHON=1, HAP_INDELS=1 with a genome, or when the binary fails
   local hp=0; { [ -n "${HAP_DUMP:-}" ] || [ "${RUSTLE_HAP_COLLECT_PYTHON:-0}" = 1 ] || { [ "${HAP_INDELS:-}" = 1 ] && [ -n "${HAP_FASTA:-}" ]; }; } && hp=1
   local hr=(); [ "${RUSTLE_HAP_SENSITIVE:-0}" != 1 ] || hr=(--min-alt 4 --share-lo 0.15 --keep-clean-third)
+  [ -z "${RUSTLE_HAP_CAP:-}" ] || hr+=(--cap "$RUSTLE_HAP_CAP")
   if [ $hp = 1 ] || ! rs_run bam_tables hap-report "$gtf" "$BAM" "$OUT" "$THREADS" --fam "${fam[0]:-}" --fasta "${HAP_FASTA:-}" --link "${HAP_LINK:-3}" \
        --link-share "${HAP_LINK_SHARE:-0.8}" --max-subs "${HAP_MAX_SUBS:-0}" --one-copy "${RUSTLE_HAP_ONECOPY:-}" ${hr[@]+"${hr[@]}"} --extra > "$OUT.hap.log" 2>&1; then
-    [ -z "${RUSTLE_HAP_ONECOPY:-}" ] && [ ${#hr[@]} = 0 ] || { echo "[rustle_pipeline] haplotypes: RUSTLE_HAP_ONECOPY and RUSTLE_HAP_SENSITIVE are the binary's (bam_tables hap-report); hap_phase.py has no such rule: see $OUT.hap.log, or unset HAP_DUMP / HAP_INDELS / RUSTLE_HAP_COLLECT_PYTHON" >&2; exit 2; }
+    [ -z "${RUSTLE_HAP_ONECOPY:-}" ] && [ ${#hr[@]} = 0 ] || { echo "[rustle_pipeline] haplotypes: RUSTLE_HAP_ONECOPY, RUSTLE_HAP_SENSITIVE and RUSTLE_HAP_CAP are the binary's (bam_tables hap-report); hap_phase.py has no such rule: see $OUT.hap.log, or unset HAP_DUMP / HAP_INDELS / RUSTLE_HAP_COLLECT_PYTHON" >&2; exit 2; }
     [ $hp = 1 ] || rm -f "$OUT".hap.*.tmp
     "$py" -c 'import pysam, scipy, numpy' 2>/dev/null || { echo "[rustle_pipeline] haplotypes: hap_phase.py needs pysam, scipy and numpy in $py (RUSTLE_PYTHON)" >&2; exit 2; }
     "$py" "$RP_DRIVER_DIR/hap_phase.py" report "$gtf" "$BAM" "$OUT" "$THREADS" "${fam[@]}" --extra >> "$OUT.hap.log" 2>&1 \

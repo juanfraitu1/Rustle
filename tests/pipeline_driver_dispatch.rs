@@ -1107,6 +1107,8 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     let (rc, l) = run("RUSTLE_HAP_SENSITIVE=1", &["gtf", "bam", "fa"]);
     assert!(rc == Some(0) && l.contains(" --one-copy  --min-alt 4 --share-lo 0.15 --keep-clean-third --extra"), "{rc:?} {l}");
     assert_eq!(run("RUSTLE_HAP_SENSITIVE=1 HAP_DUMP=1", &["gtf", "bam", "fa"]).0, Some(2), "sensitive settings with the script");
+    let (rc, l) = run("RUSTLE_HAP_CAP=20000", &["gtf", "bam", "fa"]);
+    assert!(rc == Some(0) && l.contains(" --one-copy  --cap 20000 --extra"), "{rc:?} {l}");
     let (rc, l) = run("HAP_INDELS=1", &["gtf", "bam"]);
     assert!(rc == Some(0) && l.starts_with("rs_run bam_tables hap-report"), "HAP_INDELS=1 without a genome stays in Rust: {rc:?} {l}");
     let (rc, l) = run("RS_FAIL=1", &["gtf", "bam"]);

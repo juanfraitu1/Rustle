@@ -160,6 +160,9 @@ enum Cmd {
         /// lower edge of the changed base's share of the covering reads (the upper edge mirrors it)
         #[arg(long, default_value_t = 0.2)]
         share_lo: f64,
+        /// records of a gene above which its reads are sampled down
+        #[arg(long, default_value_t = 2000.0)]
+        cap: f64,
         /// BED of regions with one copy in this individual (chrX / chrY of a male outside the pseudoautosomal regions): PASS and lone
         /// sites there get FILTER onecopy (register 2574)
         #[arg(long, default_value = "")]
@@ -470,7 +473,7 @@ fn main() -> Result<()> {
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed, psv } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref(), psv.as_deref()),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
-        Cmd::HapReport { gtf, bam, prefix, threads, fam, extra, fasta, link, link_share, max_subs, min_alt, share_lo, one_copy, keep_clean_third } => hap_report::hap_report(&hap_report::Args {
+        Cmd::HapReport { gtf, bam, prefix, threads, fam, extra, fasta, link, link_share, max_subs, min_alt, share_lo, cap, one_copy, keep_clean_third } => hap_report::hap_report(&hap_report::Args {
             gtf: &gtf,
             bam: &bam,
             prefix: &prefix,
@@ -480,9 +483,9 @@ fn main() -> Result<()> {
             fasta: &fasta,
             one_copy: &one_copy,
             keep_clean_third,
-            rules: hap_collect::Rules { link, link_share, max_subs, indels: false, min_alt, share_lo },
+            rules: hap_collect::Rules { link, link_share, max_subs, indels: false, min_alt, share_lo, cap },
         }),
-        Cmd::HapCollect { gtf, bam, contigs, dir, fam, link, link_share, max_subs, indels, threads } => hap_collect::hap_collect(&gtf, &bam, &contigs, &dir, &fam, &hap_collect::Rules { link, link_share, max_subs, indels, min_alt: 5, share_lo: 0.2 }, threads),
+        Cmd::HapCollect { gtf, bam, contigs, dir, fam, link, link_share, max_subs, indels, threads } => hap_collect::hap_collect(&gtf, &bam, &contigs, &dir, &fam, &hap_collect::Rules { link, link_share, max_subs, indels, min_alt: 5, share_lo: 0.2, cap: 2000.0 }, threads),
         Cmd::EqClasses { gtf, bam, tab, out, window, ratio, threads, exclude, contigs, famwise } => {
             if famwise.is_some() && ratio.is_some() {
                 eprintln!("bam_tables eq-classes: --famwise needs the window band (no --ratio)");

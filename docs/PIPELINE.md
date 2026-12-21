@@ -613,6 +613,13 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
   0.811 / 0.984. Not a default: the pre-registered bars failed (the added sites are real in 0.83-0.92 of cases, bar 0.85 in 4 of 5;
   the clean `third` blocks 0.84-0.96, bar 0.93 in 4 of 5). Of the true sites the default misses, 0.56 have the rarer allele on
   1-4 reads and 0.18 show one allele only in the reads: those stay out of reach.
+- **Read cap (row 2577; OPT-IN `RUSTLE_HAP_CAP=20000`, default 2000):** a gene with more records than the cap has its reads sampled
+  down, which costs the thinly covered sites of deep genes. At 20,000 the phased recall rises on all six samples (HG03050 0.694 ->
+  0.708, HG002 0.725 -> 0.763, gorilla 0.824 -> 0.831, Sumatran orangutan 0.829 -> 0.834, bonobo 0.683 -> 0.704, Bornean orangutan
+  0.750 -> 0.758), precision falls by 0.002 at most, the added sites are real in 0.93-0.99 of cases; all three pre-registered bars
+  hold. The report takes 49 s instead of 46 s on HG03050. With the sensitive settings as well: recall 0.76-0.87, precision 0.974-0.991.
+  Judged inside the default run's callable regions only: the 4,000-28,000 extra rows a run writes outside them are not judged.
+  Not helped by this: reads that overlap another gene (a rule that keeps reads whose intron spans the other gene lost recall, closed).
 - **Homozygous rows (row 2424; OPT-IN `RUSTLE_HAP_HOM=1`, user 2026-12-14; needs `--fasta` and the family loci):**
   `utilities hom-rows` writes `PREFIX.hom.tsv` (substitutions on >= 0.9 of >= 10 primary bases in genes outside the families;
   FILTER `diverged` when the carrying reads' median `de` is >= 0.015, else `PASS`) and `PREFIX.hom.callable.bed`. Reads

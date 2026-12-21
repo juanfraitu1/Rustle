@@ -25,6 +25,8 @@ pub struct Rules {
     /// reads that must carry the changed base (5), and the lower edge of its share of the covering reads (0.2; the upper edge mirrors it)
     pub min_alt: u32,
     pub share_lo: f64,
+    /// records of a gene above which its reads are sampled down (2000)
+    pub cap: f64,
 }
 
 #[derive(Clone, Default)]
@@ -70,8 +72,8 @@ fn md5_first(msg: &[u8]) -> u32 {
 }
 
 /// Not kept when a gene has `n` records and more than CAP of them.
-fn sampled_out(name: &[u8], n: u64) -> bool {
-    n as f64 > CAP && md5_first(name) as f64 / 4294967296.0 >= CAP / n as f64
+fn sampled_out(name: &[u8], n: u64, cap: f64) -> bool {
+    n as f64 > cap && md5_first(name) as f64 / 4294967296.0 >= cap / n as f64
 }
 
 struct Phase {
@@ -362,7 +364,7 @@ fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: 
             st[j].0 += 1;
             let i = from + j;
             // a read that overlaps another gene (of the 50 before and the 49 after in the contig's order) is not read
-            if !good || (i.saturating_sub(50)..(i + 50).min(genes.len())).any(|h| h != i && genes[h].0 < read.end && start < genes[h].1) || sampled_out(name, st[j].0) {
+            if !good || (i.saturating_sub(50)..(i + 50).min(genes.len())).any(|h| h != i && genes[h].0 < read.end && start < genes[h].1) || sampled_out(name, st[j].0, rules.cap) {
                 continue;
             }
             if !parsed {
@@ -387,7 +389,7 @@ fn unit(bam: &str, contig: &str, genes: &[Gene], from: usize, to: usize, rules: 
     // the genes of a piece side by side: one deep group of genes would hold its piece's thread for the whole phasing
     let per_gene = |((_, _, g), (n, mut reads)): (&Gene, (u64, IndexMap<Vec<u8>, Read>))| -> Result<[String; 5]> {
         let mut out: [String; 5] = Default::default(); // reads, sites, vars, cov, indels
-        reads.retain(|name, _| !sampled_out(name, n));
+        reads.retain(|name, _| !sampled_out(name, n, rules.cap));
         if reads.len() < 20 {
             return Ok(out);
         }
@@ -468,13 +470,13 @@ mod tests {
         assert_eq!(md5_first(b""), 0xd41d8cd9);
         assert_eq!(md5_first(b"The quick brown fox jumps over the lazy dog"), 0x9e107d9d);
         assert_eq!(md5_first(&[b'a'; 80]), 0xb15af9cd); // hashlib.md5(b'a' * 80).hexdigest()[:8], two blocks
-        assert!(!sampled_out(b"x", 2000) && (0..100).any(|i| sampled_out(format!("r{i}").as_bytes(), 4000)));
+        assert!(!sampled_out(b"x", 2000, CAP) && (0..100).any(|i| sampled_out(format!("r{i}").as_bytes(), 4000, CAP)) && !(0..100).any(|i| sampled_out(format!("r{i}").as_bytes(), 4000, 4000.0)));
     }
 
     /// hap_phase.py --selftest: two haplotypes (A carries 100 and 300, B carries 200), reads cover two of three sites
     #[test]
     fn two_haplotypes() {
-        let rules = Rules { link: 3, link_share: 0.8, max_subs: 0.0, indels: false, min_alt: 5, share_lo: 0.2 };
+        let rules = Rules { link: 3, link_share: 0.8, max_subs: 0.0, indels: false, min_alt: 5, share_lo: 0.2, cap: CAP };
         let mut reads = Vec::new();
         for i in 0..60i64 {
             let lo = if (i / 2) % 2 == 0 { 50 } else { 150 };
