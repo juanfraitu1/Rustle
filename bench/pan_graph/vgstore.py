@@ -196,7 +196,7 @@ def family(d, copies, fam, genome, vcf=None, threads='8', gtf=None):
     print(f'{fam}: {len(seqs)} copies, {sum(k.startswith("HAP") for k in extra)} haplotype paths, {sum(k.startswith("TX#") for k in extra)} transcript paths, sites ' + ' '.join(f'{k} {n}' for k, n in sorted(collections.Counter(x[2] for x in S).items()))
           + f'; phased hets {sum(nhet.values())}, haplotype bubbles found {sum(got.values())}')
 
-def sites(d, gfa=None, refs=None):
+def sites(d, gfa=None, refs=None, name='sites.tsv'):
     """-> [(left, right, class, REF alleles, REF paths whose haplotypes differ there)] and DIR/sites.tsv.
     PSV: bubbles where REF paths take different allele nodes (psv_colors.site_colors on the REF paths). ALLELE: every
     base where a copy's HAP path is on another node than the copy (same coordinates by construction, so read position
@@ -230,7 +230,7 @@ def sites(d, gfa=None, refs=None):
         key = (next(iter(het)), a[1])
         if key in seen: continue
         seen[key] = 1; rows.append(((a[0], '+'), (str(a[1]), '+'), k, n, sorted(het)))
-    with open(f'{d}/sites.tsv', 'w') as w:
+    with open(f'{d}/{name}', 'w') as w:
         for a, b, k, n, het in rows: w.write(f'{a[0]}{a[1]}\t{b[0]}{b[1]}\t{k}\t{n}\t{",".join(het) or "."}\n')
     return rows
 

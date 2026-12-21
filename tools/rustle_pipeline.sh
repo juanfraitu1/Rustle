@@ -384,6 +384,13 @@
 #     copy another copy has the sites for, and uses), g2s.tsv + g2s.genome.gtf (the nearest spliced copy's junctions written in each
 #     copy's own coordinates, no aligner), summary.tsv. Needs minimap2, seqwish, vg, samtools on PATH (pixi environment `graph`).
 #     Copies without transcripts are added with `tools/graph_compare.py stage ... --extra LOCI.tsv`. Reads the families output only.
+#   tools/rustle_pipeline.sh graph --bam B --fasta G --out PREFIX   OPT-IN (register 2569), named only: the family variation graph as
+#     the place every stage's result is written. PREFIX.graph/ = graphcmp's per-family graph (copies, assembled transcripts and, when
+#     PREFIX.hap.vcf exists, each copy's two haplotypes as paths) + tools/graph_aggregate.py: per family paths.tsv (per path: copy
+#     label, PSV label, EM status / reads, `missing` verdict, reads), reads.tsv.gz (per read: primary copy, tied copies, transcript,
+#     haplotype), family.gfa (the graph, every path tagged with its row) and family.sites.tsv (PSV / ALLELE / MIXED); aggregate.tsv
+#     per family. Nothing is computed again and no read is aligned to the graph. A family above 200 copies or with a tool call over
+#     RUSTLE_GRAPH_TIMEOUT seconds (default 600) keeps the same tables in genome coordinates, status `linear`. Changes no product.
 #   tools/rustle_pipeline.sh xlift --fasta G --out PREFIX --target OTHER_GENOME.fa [--target-gtf OTHER.gtf [--target-bam OTHER.bam] [--boundary]] [--threads N]   OPT-IN (register 2526):
 #     the assembly (PREFIX.final.gtf, else PREFIX.gtf) moved to another species' genome, no annotation read: PREFIX.xlift.lifted.gtf,
 #     PREFIX.xlift.lift.tsv (per transcript: lifted, intron chain kept, splice sites at the lifted place), PREFIX.xlift.lift.introns.tsv.
@@ -2655,6 +2662,20 @@ stage_graphcmp() {
     || { echo "[rustle_pipeline] graphcmp failed (see $OUT.fam.graphcmp.log); the families output is unaffected" >&2; exit 1; }
   say "graphcmp: $(tail -1 "$OUT.fam.graphcmp.log")"
 }
+# graph: OPT-IN, named only (register 2569, never part of `all`). graphcmp's family graphs with every stage's result joined on.
+stage_graph() {
+  local gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3} vcf=
+  [ -s "$gtf" ] || gtf="$OUT.gtf"
+  [ -s "$OUT.fam.copies.tsv" ] || { echo "[rustle_pipeline] graph needs $OUT.fam.copies.tsv (run families first)" >&2; exit 2; }
+  [ -s "$gtf" ] || { echo "[rustle_pipeline] graph needs the assembly $OUT.final.gtf or $OUT.gtf (run assemble first)" >&2; exit 2; }
+  [ ! "$OUT.fam.copies.tsv" -ot "$OUT.gtf" ] || { echo "[rustle_pipeline] graph: $OUT.fam.copies.tsv is older than $OUT.gtf (another assembly): run families again" >&2; exit 2; }
+  [ ! -s "$OUT.hap.vcf" ] || vcf="$OUT.hap.vcf"
+  rm -rf "$OUT.graph"
+  { RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
+      && $py "$RP_DRIVER_DIR/graph_aggregate.py" aggregate "$OUT" "$OUT.graph"; } > "$OUT.graph.log" 2>&1 \
+    || { echo "[rustle_pipeline] graph failed (see $OUT.graph.log); the run's products are unaffected" >&2; exit 1; }
+  say "graph: $(tail -1 "$OUT.graph.log")"
+}
 # xlift: OPT-IN, named only (register 2526, never part of `all`). Reads the assembly; changes no product of the run.
 stage_xlift() {
   local s="$RP_DRIVER_DIR/xlift.py" gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3}
@@ -4167,7 +4188,7 @@ case "$STAGE" in
   assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; RP_F1_EARLY=$rp_oneloci; stage_assemble; if [ "$rp_oneloci" = 1 ]; then
       if [ "${RP_ONELOCI_SIDE:-0}" = 1 ] && [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" = 0 ] && [ "${RUSTLE_ENDS_PARALLEL:-1}" != 0 ] && [ -s "$OUT.gtf" ] && ln -f "$OUT.gtf" "$OUT.gtf.pre" 2>/dev/null; then
         ( stage_ends ) & RP_ENDS_PID=$!; stage_oneloci; [ -z "$RP_ENDS_PID" ] || wait "$RP_ENDS_PID"; rm -f "$OUT.gtf.pre"
-      else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; famsync_cand; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; xlift) stage_xlift;; relatives) stage_relatives;; sdcontext) stage_sdcontext;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
+      else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; famsync_cand; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; graph) stage_graph;; xlift) stage_xlift;; relatives) stage_relatives;; sdcontext) stage_sdcontext;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
   assign) stage_assign;; copies) stage_copies;; copies_bench) stage_copies_bench;; members) stage_members;; proteins) stage_proteins;; bridge) stage_bridge;; famgtf) stage_famgtf;; pseudogenes) stage_pseudogenes;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background runs beside families / copies (speed 2026-12-18): their own names, so the dispatch tests can tell them apart
   multicopy_bg) RP_MC_TIES=1 stage_multicopy;; sdcontext_bg) RP_SDCONTEXT_BG=1 stage_sdcontext;;

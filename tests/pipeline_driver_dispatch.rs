@@ -1210,6 +1210,36 @@ fn graphcmp_needs_the_copies_table_and_an_assembly() {
     assert_eq!(got, format!("stage {}.final.gtf\n", out.display()));
 }
 
+/// Opt-in `graph` (register 2569): refuses without the families output; runs graphcmp then the aggregator, with the
+/// haplotypes stage's VCF only when it exists.
+#[test]
+fn graph_runs_graphcmp_then_the_aggregator() {
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("graph");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let (out, py) = (dir.join("run"), dir.join("py.sh"));
+    // stand-in for both tools: records each call with the VCF and timeout it saw
+    std::fs::write(&py, "#!/bin/bash\necho \"$(basename $1) $2 vcf=$RUSTLE_GRAPHCMP_VCF t=$RUSTLE_GRAPH_TIMEOUT\" >> \"$OUT_LOG\"; echo done\n").unwrap();
+    let script = format!(
+        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}' OUT_LOG={out}.calls\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_graph\n",
+        function_block("stage_graph"),
+        py = py.display(),
+        out = out.display()
+    );
+    let run = || std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
+    let o = run();
+    assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains("graph needs"), "{:?}", o);
+    std::fs::write(format!("{}.gtf", out.display()), "x\n").unwrap();
+    std::fs::write(format!("{}.fam.copies.tsv", out.display()), "x\n").unwrap();
+    assert_eq!(run().status.code(), Some(0));
+    let calls = format!("{}.calls", out.display());
+    assert_eq!(std::fs::read_to_string(&calls).unwrap(), "graph_compare.py stage vcf= t=600\ngraph_aggregate.py aggregate vcf= t=\n");
+    std::fs::remove_file(&calls).unwrap();
+    std::fs::write(format!("{}.hap.vcf", out.display()), "x\n").unwrap();
+    assert_eq!(run().status.code(), Some(0));
+    assert!(std::fs::read_to_string(&calls).unwrap().starts_with(&format!("graph_compare.py stage vcf={}.hap.vcf t=600\n", out.display())));
+}
+
 /// Opt-in `xlift` (register 2526): refuses without an assembly or a target genome; compares only when --target-gtf is given.
 #[test]
 fn xlift_needs_an_assembly_and_a_target_genome() {

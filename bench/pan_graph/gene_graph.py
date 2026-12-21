@@ -35,7 +35,9 @@ PAD = 2000
 COMP = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
 
 def sh(cmd, out=None, inp=None):
-    r = subprocess.run(cmd, input=inp, stdout=open(out, 'w') if out else subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    # RUSTLE_GRAPH_TIMEOUT=S (unset = none): a tool call longer than S seconds stops the family (stage `graph` keeps it linear)
+    try: r = subprocess.run(cmd, input=inp, stdout=open(out, 'w') if out else subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=float(os.environ.get('RUSTLE_GRAPH_TIMEOUT') or 0) or None)
+    except subprocess.TimeoutExpired: sys.exit(f'{cmd[0]} timed out after {os.environ["RUSTLE_GRAPH_TIMEOUT"]} s')
     if r.returncode: sys.exit(f'{cmd[0]} failed: {r.stderr[-400:]}')
     return r.stdout
 
