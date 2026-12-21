@@ -1302,11 +1302,11 @@ fn xlift_needs_an_assembly_and_a_target_genome() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, tg) = (dir.join("run"), dir.join("py.sh"), dir.join("t.fa"));
-    // stand-in for xlift.py: appends the subcommand and its first file argument to a record
-    std::fs::write(&py, format!("#!/bin/bash\necho \"$2 $3\" >> {0}/calls\necho \"$*\" >> {0}/args\necho done\n", dir.display())).unwrap();
+    // stand-in for `annot_utils xlift` (rs_run; row 2570): appends the subcommand and its first file argument to a record
+    std::fs::write(&py, format!("#!/bin/bash\nshift\necho \"$2 $3\" >> {0}/calls\necho \"$*\" >> {0}/args\necho done\n", dir.display())).unwrap();
     let script = |extra: &str| {
         format!(
-            "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools; THREADS=1; BIN=bin; {extra}\nsay() {{ :; }}\n{}\nstage_xlift\n",
+            "set -euo pipefail\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools; THREADS=1; BIN=bin; {extra}\nsay() {{ :; }}\n{}\nstage_xlift\n",
             function_block("stage_xlift"),
             py = py.display(),
             out = out.display()

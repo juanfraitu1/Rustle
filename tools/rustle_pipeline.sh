@@ -229,7 +229,7 @@
 #             crosses >= 2 exon junctions cleanly at identity >= 0.80 (tools/pseudogene_places.py) -> PREFIX.pseudogene_places.tsv
 #             (every place, expressed or silent, with its parent locus) and PREFIX.pseudogene_places.gtf (zero-read models of
 #             the silent ones: a separate layer, never the assembly). Three human samples: parent right 0.91-0.95, about 4 in
-#             10 annotated processed pseudogenes of expressed parents reached. Needs PREFIX.gtf, --fasta, minimap2, python3 + pysam.
+#             10 annotated processed pseudogenes of expressed parents reached. Needs PREFIX.gtf, --fasta, minimap2 (`annot_utils pseudogene-places`; no python3 since row 2570).
 #             RUSTLE_PSEUDOGENES_READS=1 (opt-in, registers 2423 / 2430; needs --bam with all secondaries, -N 50 -p 0.1 = `map` with RUSTLE_MAP_P=0.1: a slim BAM
 #             loses 0.93-0.97 of them) adds READ places: secondaries that run straight through >= 2 of their primary's introns,
 #             >= 10 reads, every one under 0.7 of its primary's ms -> PREFIX.pseudogene_places.reads.tsv, and the silent ones the
@@ -407,8 +407,8 @@
 #     --boundary (register 2536b): a `lacks` junction whose exon boundary a spliced alignment of the source transcript puts elsewhere
 #     becomes `moved` (about 1 in 20; a lift artifact, not a splicing difference). Use both before reading `lacks` as a difference
 #     (test_data/xlift_example, docs/WALKTHROUGH.md section 7).
-#     Variation graphs per gene (graph to graph, graph to genome): `tools/xlift.py graphs` (pixi environment `graph`). Needs minimap2,
-#     samtools, python3 + pysam. The lift places each gene once: inside multi-copy families read `lacks` as this copy, not this species.
+#     Variation graphs per gene (graph to graph, graph to genome): `tools/xlift.py graphs` (pixi environment `graph`, python3 + pysam). The stage itself is
+#     `annot_utils xlift lift / compare` (row 2570) and needs minimap2, samtools. The lift places each gene once: inside multi-copy families read `lacks` as this copy, not this species.
 #   tools/rustle_pipeline.sh sdcontext --fasta G --out PREFIX   DEFAULT in `all` after copies when the genome has a SEDEF BED (row 2480, user 2026-12-18; RUSTLE_SD_CONTEXT=0 off, =1 required): SD context of
 #     each family (tools/sd_context.py; row 2461 rules, SD rows as the alignment source, tandem_array as fill-in): sd_borne / own_diagonal /
 #     tandem_array / no_unique_match / mixed -> PREFIX.fam.sd_context.tsv and the column sd_context in PREFIX.copies.families.tsv. A label;
@@ -959,7 +959,7 @@ stage_expansions() {
   [ -n "$FASTA" ] && [ -n "$OUT" ] && [ -n "$GFF" ] && [ -n "${RUSTLE_EXPANSIONS_GENES:-}" ] || { echo "[rustle_pipeline] expansions needs --fasta, --gff ANNOT, --out and RUSTLE_EXPANSIONS_GENES=GENE1,GENE2" >&2; exit 2; }
   [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] expansions: $FASTA has no .fai (samtools faidx $FASTA)" >&2; exit 2; }
   [ -s "$GFF" ] || { echo "[rustle_pipeline] expansions: $GFF is missing or empty" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/expansions.py" --fasta "$FASTA" --annot "$GFF" --genes "$RUSTLE_EXPANSIONS_GENES" \
+  rs_run annot_utils expansions --fasta "$FASTA" --annot "$GFF" --genes "$RUSTLE_EXPANSIONS_GENES" \
     --out "$OUT" --threads "$JOB_THREADS" --min-identity "${RUSTLE_EXPANSIONS_MIN_ID:-0.90}" --secondary-ratio "${RUSTLE_EXPANSIONS_P:-0.001}" $([ "${RUSTLE_EXPANSIONS_SEGMENTS:-1}" = 0 ] && echo --no-segments) || { echo "[rustle_pipeline] expansions failed" >&2; exit 1; }
 }
 
@@ -1545,10 +1545,10 @@ stage_assemble() {
     # strict (the default): the pool is written by `utilities seed-rule` (register 2348; the only route since 2026-12-14). The other
     # --seed-ties: by tools/pool_bam.py.
     local pool_run=(${RUSTLE_PYTHON:-python3} "${pool_cmd[@]}")
-    # row 2352: `utilities pool-bam` (the pools of --seed-ties all / gated) writes the same records and runs only with RUSTLE_SEEDPOOL_PYTHON=0. Since row 2356 it is
-    # faster than the script (human own 24 -> 19 s) and gives the same GTFs through the driver (row 2357); making it the default is the user's call
+    # row 2352: `utilities pool-bam` (the pools of --seed-ties all / gated) writes the same records and is their route since row 2570 (RUSTLE_SEEDPOOL_PYTHON=1 = the script). Since row 2356 it is
+    # faster than the script (human own 24 -> 19 s) and gives the same GTFs through the driver (row 2357); user 2026-12-21: the binary
     if [ "$RUSTLE_SEED_TIES" = strict ]; then pool_run=(rs_run utilities "${pool_cmd[@]}")
-    elif [ "${RUSTLE_SEEDPOOL_PYTHON:-1}" != 1 ] && command -v samtools > /dev/null 2>&1 && [[ "$("$BIN/utilities" seed-rule --help 2> /dev/null)" == *"--$([ "${RUSTLE_SEED_REPICK:-0}" = 1 ] && printf repick || printf mode)"* ]]; then   # row 2355: --repick too, with a binary that has it
+    elif [ "${RUSTLE_SEEDPOOL_PYTHON:-0}" != 1 ] && command -v samtools > /dev/null 2>&1 && [[ "$("$BIN/utilities" seed-rule --help 2> /dev/null)" == *"--$([ "${RUSTLE_SEED_REPICK:-0}" = 1 ] && printf repick || printf mode)"* ]]; then   # row 2355: --repick too, with a binary that has it
       pool_run=("$BIN/utilities" pool-bam "${pool_cmd[@]:1}")
     fi
     local sig; sig=$(printf '%s\n' "${pool_run[@]}" | sed "s|^$od/|POOL/|")
@@ -2132,6 +2132,16 @@ final_oneread() {
 }
 # Register 1766 (user 2026-11-16): transcript lines of $OUT.final.gtf get orf_len and ptc attributes (tools/gtf_ptc.py; ptc "1" = the
 # longest ORF stops > 50 nt before the last junction). A tag only, nothing is dropped; RUSTLE_PTC=0 = off; a failure leaves the file as it was.
+# Row 2570: RUSTLE_NMD=1 (opt-in) = $OUT.final.nmd.tsv, the three-state NMD call of `utilities gtf-nmd` per multi-exon
+# transcript of the finished $OUT.final.gtf. A table only; a failure leaves no table and changes nothing else.
+final_nmd() {
+  [ "${RUSTLE_NMD:-0}" = 1 ] || return 0
+  if rs_run utilities gtf-nmd "$OUT.final.gtf" "$FASTA" > "$OUT.final.nmd.tsv.tmp" 2> "$OUT.nmd.log" && [ -s "$OUT.final.nmd.tsv.tmp" ]; then
+    mv -f "$OUT.final.nmd.tsv.tmp" "$OUT.final.nmd.tsv"; say "assemble: NMD calls of $(($(wc -l < "$OUT.final.nmd.tsv") - 1)) transcripts in $OUT.final.nmd.tsv"
+  else
+    rm -f "$OUT.final.nmd.tsv.tmp"; say "assemble: WARNING the NMD table failed (see $OUT.nmd.log)"
+  fi
+}
 final_ptc() {
   [ "${RUSTLE_PTC:-1}" != 0 ] || return 0
   if rs_run utilities gtf-ptc "$OUT.final.gtf" "$FASTA" "$OUT.final.gtf.ptc.tmp" > "$OUT.ptc.log" 2>&1 && [ -s "$OUT.final.gtf.ptc.tmp" ]; then
@@ -2333,6 +2343,7 @@ layered_report() {
     final_noncanon
     final_long_intron_rival
     gtf_tpm "$OUT.final.gtf"
+    final_nmd
     ranked_list   # tier 1 = this final.gtf, after the ends, ptc and non-canonical steps
   else
     say "assemble: WARNING the layered assembly failed (see $OUT.final.log); $OUT.gtf and the families input are unaffected"
@@ -2686,18 +2697,18 @@ stage_graph() {
 }
 # xlift: OPT-IN, named only (register 2526, never part of `all`). Reads the assembly; changes no product of the run.
 stage_xlift() {
-  local s="$RP_DRIVER_DIR/xlift.py" gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3}
+  local gtf="$OUT.final.gtf"
   [ -s "$gtf" ] || gtf="$OUT.gtf"
   [ -s "$gtf" ] || { echo "[rustle_pipeline] xlift needs the assembly $OUT.final.gtf or $OUT.gtf (run assemble first)" >&2; exit 2; }
   [ -s "${TARGET:-}" ] || { echo "[rustle_pipeline] xlift needs --target GENOME.fa (the other species' genome)" >&2; exit 2; }
   [ -z "${TARGET_GTF:-}" ] || [ -s "$TARGET_GTF" ] || { echo "[rustle_pipeline] xlift: no such --target-gtf $TARGET_GTF" >&2; exit 2; }
   [ -z "${TARGET_BAM:-}" ] || [ -s "$TARGET_BAM" ] || { echo "[rustle_pipeline] xlift: no such --target-bam $TARGET_BAM" >&2; exit 2; }
   [ -z "${TARGET_BAM:-}${XLIFT_BOUNDARY:-}" ] || [ -n "${TARGET_GTF:-}" ] || { echo "[rustle_pipeline] xlift: --target-bam / --boundary check the comparison, which needs --target-gtf" >&2; exit 2; }
-  $py "$s" lift "$gtf" "$FASTA" "$TARGET" "$OUT.xlift" --threads "$THREADS" --bin "$BIN" > "$OUT.xlift.log" 2>&1 \
+  rs_run annot_utils xlift lift "$gtf" "$FASTA" "$TARGET" "$OUT.xlift" --threads "$THREADS" --bin "$BIN" > "$OUT.xlift.log" 2>&1 \
     || { echo "[rustle_pipeline] xlift failed (see $OUT.xlift.log); the run's products are unaffected" >&2; exit 1; }
   say "$(tail -1 "$OUT.xlift.log")"
   [ -n "${TARGET_GTF:-}" ] || return 0
-  $py "$s" compare "$OUT.xlift" "$TARGET_GTF" ${TARGET_BAM:+--bam "$TARGET_BAM"} ${XLIFT_BOUNDARY:+--boundary "$gtf,$FASTA,$TARGET"} --threads "$THREADS" >> "$OUT.xlift.log" 2>&1 \
+  rs_run annot_utils xlift compare "$OUT.xlift" "$TARGET_GTF" ${TARGET_BAM:+--bam "$TARGET_BAM"} ${XLIFT_BOUNDARY:+--boundary "$gtf,$FASTA,$TARGET"} --threads "$THREADS" >> "$OUT.xlift.log" 2>&1 \
     || { echo "[rustle_pipeline] xlift compare failed (see $OUT.xlift.log); the lifted transcripts stand" >&2; exit 1; }
   say "$(tail -1 "$OUT.xlift.log")"
 }
@@ -3307,7 +3318,6 @@ stage_hapcompare() {
 }
 # pseudogenes: OPT-IN, named only (registers 2418 / 2419, never part of `all`). Two NEW files; no other product changes.
 stage_pseudogenes() {
-  local py=${RUSTLE_PYTHON:-python3}
   [ -s "$OUT.gtf" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] pseudogenes needs $OUT.gtf (run assemble first) and --fasta" >&2; exit 2; }
   command -v minimap2 >/dev/null || { echo "[rustle_pipeline] pseudogenes needs minimap2 on PATH" >&2; exit 2; }
   local pgr=()
@@ -3318,7 +3328,7 @@ stage_pseudogenes() {
     *) echo "[rustle_pipeline] RUSTLE_PSEUDOGENES_READS must be 0 or 1, not '$RUSTLE_PSEUDOGENES_READS'" >&2; exit 2;;
   esac
   rm -f "$OUT.pseudogene_places.reads.tsv"
-  "$py" "$RP_DRIVER_DIR/pseudogene_places.py" "$OUT.gtf" "$FASTA" "$OUT" --threads "${THREADS:-4}" ${pgr[@]+"${pgr[@]}"} > "$OUT.pseudogene_places.log" 2>&1 \
+  rs_run annot_utils pseudogene-places "$OUT.gtf" "$FASTA" "$OUT" --threads "${THREADS:-4}" ${pgr[@]+"${pgr[@]}"} > "$OUT.pseudogene_places.log" 2>&1 \
     || { rm -rf "$OUT".pseudogene_places.*tmp* "$OUT.pseudogene_places.reads.d"; echo "[rustle_pipeline] pseudogenes failed (see $OUT.pseudogene_places.log); no other product is affected" >&2; exit 1; }
   say "pseudogenes: $(tail -1 "$OUT.pseudogene_places.log" | sed 's/^pseudogene_places: //; s/ -> .*//') -> $OUT.pseudogene_places.tsv, $OUT.pseudogene_places.gtf"
   [ ${#pgr[@]} = 0 ] || say "pseudogenes: $(grep '^pseudogene_places: read places' "$OUT.pseudogene_places.log" | sed 's/^pseudogene_places: //; s/ -> .*//') -> $OUT.pseudogene_places.reads.tsv"
