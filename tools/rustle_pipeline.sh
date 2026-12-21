@@ -181,7 +181,11 @@
 #                   ccs       CCS reads NOT refined: `utilities orient-reads` (orient by the polyA tail, cut it), -x splice:hq
 #                   ont-cdna  nanopore cDNA: the same orienting, -x splice
 #                   ont-drna  nanopore direct RNA (already in transcript orientation): U written as T, -x splice -uf -k14
-#             Every type: --eqx -Y -N 50 -p 0.1 --secondary=yes (the secondaries and =/X the later stages read).
+#             Every type: --eqx -Y -N 50 -p 0.8 --secondary=yes (the secondaries and =/X the later stages read).
+#             -p 0.8 since 2026-12-21 (was 0.1; RUSTLE_MAP_P=0.1 gives the old mapping): it keeps 0.994-0.998 of the
+#             secondary alignments within 10 ms of a read's best, the only ones a stage of `all` acts on, in half the BAM
+#             (registers 2390 / 2502; docs/FAMILIES.md "Are the -p 0.1 BAMs needed?"). Only the opt-in `members` stage and
+#             RUSTLE_PSEUDOGENES_READS=1 read lower-scoring records and need RUSTLE_MAP_P=0.1.
 #             Without -uf minimap2 takes the strand from the splice sites (`ts`), which the assembler honours; the
 #             orienting places the unspliced reads. Logs PREFIX.map.orient.log, PREFIX.map.mm2.log. Refuses an existing
 #             PREFIX.bam. Needs minimap2, samtools, python3. Not measured on real nanopore reads yet.
@@ -226,7 +230,7 @@
 #             (every place, expressed or silent, with its parent locus) and PREFIX.pseudogene_places.gtf (zero-read models of
 #             the silent ones: a separate layer, never the assembly). Three human samples: parent right 0.91-0.95, about 4 in
 #             10 annotated processed pseudogenes of expressed parents reached. Needs PREFIX.gtf, --fasta, minimap2, python3 + pysam.
-#             RUSTLE_PSEUDOGENES_READS=1 (opt-in, registers 2423 / 2430; needs --bam with all secondaries, -N 50 -p 0.1: a slim BAM
+#             RUSTLE_PSEUDOGENES_READS=1 (opt-in, registers 2423 / 2430; needs --bam with all secondaries, -N 50 -p 0.1 = `map` with RUSTLE_MAP_P=0.1: a slim BAM
 #             loses 0.93-0.97 of them) adds READ places: secondaries that run straight through >= 2 of their primary's introns,
 #             >= 10 reads, every one under 0.7 of its primary's ms -> PREFIX.pseudogene_places.reads.tsv, and the silent ones the
 #             transcript layer lacks join the GTF (evidence "pseudogene_reads"). Four held-out human samples: on a pseudogene
@@ -291,7 +295,7 @@
 #             alignments, not only the near ties (tools/member_discovery.py; RUSTLE_MEMBERS_MIN_READS 5,
 #             RUSTLE_MEMBERS_MIN_RATIO 0.3) -> PREFIX.members.tsv (place, source locus, reads, score ratio, the assembled
 #             locus there or `.`) and PREFIX.members.gtf (a model per place with no assembled locus, copies_status
-#             "member_candidate"). Where relatives are, expressed or not. Needs a BAM mapped with the usual -p 0.1: the
+#             "member_candidate"). Where relatives are, expressed or not. Needs a BAM mapped with -p 0.1 (`map` with RUSTLE_MAP_P=0.1; the default is 0.8 since 2026-12-21): the
 #             slim mapping mode removes these records (row 1909). Needs python3 + pysam.
 #             Repeat filter (rows 1956 / 1967 / 1968): ON when FASTA.repeats.bed exists (RUSTLE_MEMBERS_REPEATS=BED names
 #             another file, set empty = off): leaves out the places whose footprint is at least RUSTLE_MEMBERS_MAX_REPEAT
@@ -760,7 +764,7 @@ stage_map() {
     | { if [ "$orient" = 1 ]; then rs_run utilities orient-reads 2> "$out.map.orient.log"
         elif [ "$type" = ont-drna ]; then awk 'NR % 4 == 2 { gsub(/U/, "T"); gsub(/u/, "t") } 1'   # direct-RNA basecallers may write U (ENCFF155CFF does)
         else cat; fi; } \
-    | "$mm" -a $preset --eqx -Y -N 50 -p 0.1 --secondary=yes -t "$threads" "$fasta" - 2> "$out.map.mm2.log" \
+    | "$mm" -a $preset --eqx -Y -N 50 -p "${RUSTLE_MAP_P:-0.8}" --secondary=yes -t "$threads" "$fasta" - 2> "$out.map.mm2.log" \
     | samtools sort -@ "$(( threads < 16 ? threads : 16 ))" -m 2G -o "$tmp" - \
     || { rm -f "$tmp"; echo "[rustle_pipeline] map: failed (see $out.map.mm2.log)" >&2; exit 1; }
   samtools quickcheck "$tmp" || { rm -f "$tmp"; echo "[rustle_pipeline] map: the BAM is truncated (see $out.map.mm2.log)" >&2; exit 1; }
@@ -1093,7 +1097,7 @@ case "$STAGE" in
         echo "[rustle_pipeline] refused: Rustle works on long reads only and $BAM holds short reads" >&2; exit 2
       elif [ "$_rc" = 4 ]; then
         _new="$OUT.realigned"
-        echo "[rustle_pipeline] WARNING: $BAM lacks what Rustle's copy and family steps read (above). The transcripts are still made; to realign the reads Rustle's way (minimap2 --eqx -Y -N 50 -p 0.1 --secondary=yes):" >&2
+        echo "[rustle_pipeline] WARNING: $BAM lacks what Rustle's copy and family steps read (above). The transcripts are still made; to realign the reads Rustle's way (minimap2 --eqx -Y -N 50 -p 0.8 --secondary=yes):" >&2
         echo "  $RP_DRIVER_DIR/rustle_pipeline.sh map --reads $BAM --reads-type ${_rt:-TYPE} --fasta $FASTA --out $_new   # TYPE: flnc, ccs, ont-cdna or ont-drna" >&2
         echo "  then rerun with --bam $_new.bam" >&2
         if [ -t 0 ] && [ -t 2 ] && [ ! -e "$_new.bam" ]; then

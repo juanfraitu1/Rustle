@@ -27,7 +27,7 @@ delete them without the user's confirmation.
    `shiftdrop`, `shortexons`, `repeatloci`, `exonmap`, `relatives`) and three default side steps of `all` (`earlyends`, `capstarts`, `oneread`):
    `docs/PIPELINE.md`, last chapter, "Stages added in November 2026".
 4. `docs/NEGATIVE_RESULTS_REGISTER.md` — every refuted idea; check it before proposing anything.
-5. `docs/MODULE_STATUS.md` — what each Rust module is (shipped, opt-in, other binary); a test keeps it in sync.
+5. The `//! **STATUS:**` line at the top of each module of `src/family.rs` — what it is (shipped, opt-in, other binary); a test requires it.
 6. `docs/PIPELINE.md` (chapter 7) — the analysis scripts and the old-name → new-command table.
 
 ## 4. Build / verify

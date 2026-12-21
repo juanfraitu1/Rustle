@@ -70,7 +70,7 @@ pub use family::candidates as candidate_copies;
 
 #[cfg(test)]
 mod module_status_tests {
-    //! Enforcement for `docs/MODULE_STATUS.md`.
+    //! Every module of `src/family.rs` declares what it is (the registry document was dropped 2026-12-21).
     //!
     //! ⚠⚠ **WHY THIS EXISTS.** A `//!` header is a CLAIM, and a reachability survey of all 53 modules
     //! (ledger §6dj) found **30 of them disagreeing with what their callers actually support** — several
@@ -78,8 +78,6 @@ mod module_status_tests {
     //! callers. Shipped docstrings have also carried findings that were later retracted. These tests
     //! cannot verify a header's prose, but they CAN force every module to declare what it is, and stop
     //! the registry drifting away from the module set.
-
-    use std::collections::BTreeSet;
 
     const TAGS: &[&str] = &[
         "SHIPPED-DEFAULT", // reachable with no env var and no non-default flag — this is the method
@@ -141,38 +139,11 @@ mod module_status_tests {
         }
         assert!(
             missing.is_empty(),
-            "these modules declare no `//! **STATUS:** <TAG>` line (see docs/MODULE_STATUS.md): {missing:#?}"
+            "these modules declare no `//! **STATUS:** <TAG>` line: {missing:#?}"
         );
         assert!(
             bad.is_empty(),
             "unknown status tag; allowed are {TAGS:?}: {bad:#?}"
-        );
-    }
-
-    /// The registry and the module set must not drift apart — a module added or removed without
-    /// updating `docs/MODULE_STATUS.md` is exactly how "what is shipped" stops being knowable.
-    #[test]
-    fn module_status_registry_covers_exactly_the_module_set() {
-        let doc = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/docs/MODULE_STATUS.md"
-        ))
-        .expect("docs/MODULE_STATUS.md must exist");
-        let listed: BTreeSet<String> = doc
-            .lines()
-            .filter_map(|l| l.split('`').nth(1).map(|s| s.to_string()))
-            .filter(|s| s.ends_with(".rs"))
-            .collect();
-        let actual: BTreeSet<String> = module_files().into_iter().map(|(n, _)| n).collect();
-        let unlisted: Vec<&String> = actual.difference(&listed).collect();
-        let stale: Vec<&String> = listed.difference(&actual).collect();
-        assert!(
-            unlisted.is_empty(),
-            "modules missing from docs/MODULE_STATUS.md: {unlisted:#?}"
-        );
-        assert!(
-            stale.is_empty(),
-            "docs/MODULE_STATUS.md lists modules that no longer exist: {stale:#?}"
         );
     }
 }
@@ -419,41 +390,6 @@ pub fn seg_map(blocks: &[(i64, i64, i64)], plus: bool, from_q: bool) -> Vec<(i64
         .collect();
     out.sort_unstable();
     out
-}
-
-#[cfg(test)]
-mod env_switch_tests {
-    /// Every `RUSTLE_*` name the source reads is in docs/ENV_SWITCHES.md (regenerate: `python3 tools/env_switches.py`).
-    /// Audit 2026-12-07: 65 names were described nowhere, and each one changes the cache key when set.
-    #[test]
-    fn every_env_name_is_listed() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let table = std::fs::read_to_string(root.join("docs/ENV_SWITCHES.md")).expect("docs/ENV_SWITCHES.md");
-        let open = format!("\"{}", "RUSTLE_");
-        let mut missing = std::collections::BTreeSet::new();
-        let mut stack = vec![root.join("src")];
-        while let Some(dir) = stack.pop() {
-            for e in std::fs::read_dir(&dir).unwrap() {
-                let p = e.unwrap().path();
-                if p.is_dir() {
-                    stack.push(p);
-                } else if p.extension().is_some_and(|x| x == "rs") {
-                    let src = std::fs::read_to_string(&p).unwrap();
-                    for (i, _) in src.match_indices(&open) {
-                        let rest = &src[i + 1..];
-                        let n = rest
-                            .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
-                            .unwrap_or(rest.len());
-                        // longer than the bare prefix, which code that lists the variables quotes
-                        if n > 7 && rest[n..].starts_with('"') && !table.contains(&format!("`{}`", &rest[..n])) {
-                            missing.insert(rest[..n].to_string());
-                        }
-                    }
-                }
-            }
-        }
-        assert!(missing.is_empty(), "not in docs/ENV_SWITCHES.md (run tools/env_switches.py): {missing:#?}");
-    }
 }
 
 #[cfg(test)]

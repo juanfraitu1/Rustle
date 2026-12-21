@@ -305,7 +305,7 @@ NHGRI_mGorGor1-v2.0 (gorilla); scripts in `bench/crossspecies/`. Anything not me
 - **Shipped default = §0★ unchanged**: reads → loci (`copy_assign --assemble-only`, secondaries at AS ≥ 0.98 x best,
   `--bridge-regroup f1v2`) → most-reads representative, positional exon sum → `mcl_families --from-gtf
   --min-exonic-bp 1 --min-shared-exon-frac 0.60` (asm20 all-vs-all, ≥ 300 bp at ≥ 70%, cov ≥ 0.30 longer or ≥ 0.70
-  shorter, MCL I 2.8, nucleotide only) → copy table `PREFIX.fam.copies.tsv/.fa` for copies. MODULE_STATUS:
+  shorter, MCL I 2.8, nucleotide only) → copy table `PREFIX.fam.copies.tsv/.fa` for copies. Module status:
   `denovo_pipeline.rs`, `family_detect.rs` SHIPPED-DEFAULT; `fam_from_gtf.rs` OTHER-BINARY (`mcl_families --from-gtf`);
   `family_hierarchy.rs` (`--emit-hierarchy`) OPT-IN, annotation only.
 - **Opt-in / proposed, not default**: legacy `gw_family_catalog`; protein attach (`tools/protein_attach.py`, manual);
@@ -2540,6 +2540,113 @@ transcripts on gorilla OR6737 with 8% of the secondaries and half the BAM. It is
 (table above). `-N 25` would cut near ties of families with more than 25 copies. Two-pass alignment changes nothing and
 cannot be combined with `--eqx`; `--eqx` stays (stage `flag` and the base-level copy test read =/X); `-Y` already
 writes the sequence in secondary records.
+
+### Are the `-p 0.1` BAMs needed? (asked 2026-11-22, 2026-12-13, 2026-12-19, 2026-12-21)
+**Short answer: no, not for anything that corrects or uses the primary.** The sample BAMs are mapped `-N 50 -p 0.8 -G 400k`
+(slim) since 2026-12-19. The `-p 0.1` files are kept as `*_p01.bam` only for two opt-in layers and for reruns (below).
+
+**The argument.** `-p` is minimap2's lowest allowed ratio of a secondary's chain score to the primary's. A read can only be
+moved to another copy, or shared with it, when that copy fits about as well as the primary: the seeding pool is every
+primary plus the records within 3 `ms` of the read's best, and the per-read PSV test decides only among records within about
+10 `ms` (row 2444). A record 200 `ms` under the best is another gene or a repeat, not a candidate for the read.
+
+**What a `-p 0.1` BAM holds, and what `-p 0.8` keeps of it** (same reads, both `-G 400k`; follow-up to row 2502, 2026-12-21,
+rule written first: >= 0.99 kept within 10 `ms` and >= 0.95 within 50; it holds on both samples):
+
+| secondary records, by `ms` under the read's best | OR6737: records | share | kept at `-p 0.8` | PTR_mm: records | share | kept at `-p 0.8` |
+|---|---|---|---|---|---|---|
+| 0 (exact tie) | 11,734 | 0.2% | 0.995 | 11,955 | 0.5% | 0.996 |
+| 1-3 | 1,302 | 0.02% | 0.991 | 1,125 | 0.05% | 0.992 |
+| 4-10 | 15,119 | 0.2% | 0.993 | 12,346 | 0.5% | 0.996 |
+| 11-50 | 57,675 | 0.9% | 0.964 | 33,277 | 1.4% | 0.969 |
+| 51-200 | 213,027 | 3.4% | 0.774 | 112,754 | 4.6% | 0.745 |
+| more than 200 | 5,941,359 | 95.2% | 0.037 | 2,276,881 | 93.0% | 0.046 |
+| **within 10** | 28,155 | 0.5% | **0.9935** | 25,426 | 1.0% | **0.9961** |
+| within 50 | 85,830 | 1.4% | 0.973 | 58,703 | 2.4% | 0.981 |
+
+Of the records `-p 0.8` drops, 99% lie more than 215 / 180 `ms` under the best (OR6737 / PTR_mm) and half lie more than
+1,416 / 1,330 under. So `-p 0.1` stores 93-95% records that no rule reads, and the band a rule can act on is 0.5-1% of the file.
+
+**Products.** Every default product of `all` agrees with the `-p 0.1` BAM (row 2502, OR6737 + PTR_mm; row 2390 the same
+without `-G`): exact intron chains lost 0 of 25,128, primaries moved <= 0.005%, families 367 = 367 and 343 -> 341,
+`supported` copies 247 -> 248 and 161 = 161, haplotype VCF, missing-copy flag, PSV label, copy label and read class
+0.992-1.000, merged counts 0.9999-1.0000. `all` is not faster (0-5%); the gain is disk and mapping time (0.45-0.5 x).
+
+**Which `-p`?** No `-p 0.7` BAM is on disk, so each `-p` was predicted from the `-p 0.1` BAM: a secondary is kept when
+`s1`(secondary) / `s1`(primary) >= `-p`. The predictor was checked on the BAMs that exist (`-p 0.8`, `-p 0.3`): 0.989-0.999
+of the predicted-kept records are kept and 0.985-0.997 of the predicted-dropped are dropped.
+
+| `-p` | secondaries kept (OR6737 / PTR_mm) | of those within 3 `ms` | within 10 | within 50 |
+|---|---|---|---|---|
+| 0.95 | 2.3% / 3.3% | 0.978 / 0.986 | 0.965 / 0.976 | 0.888 / 0.892 |
+| 0.9 | 4.0% / 5.3% | 0.993 / 0.995 | 0.985 / 0.992 | 0.947 / 0.954 |
+| **0.8 (the sample BAMs)** | 7.3% / 9.7% | 0.996 / 0.998 | 0.994 / 0.998 | 0.975 / 0.982 |
+| 0.7 | 11.0% / 13.2% | 0.998 / 0.999 | 0.997 / 0.999 | 0.987 / 0.990 |
+| 0.6 | 16.5% / 17.6% | 0.999 / 0.999 | 0.999 / 0.999 | 0.993 / 0.995 |
+| 0.5 | 23.4% / 23.4% | 0.999 / 0.999 | 0.999 / 0.999 | 0.997 / 0.997 |
+| 0.3 | 44.4% / 42.0% | 0.9995 / 0.999 | 0.9996 / 0.999 | 0.9995 / 0.999 |
+
+- `-p 0.7` is not a big BAM: about 6.0 GB against 5.8 GB on OR6737 and 2.2 against 2.1 GB on PTR_mm (+4%, estimated from
+  the record counts and the sizes of the `-p 0.8` and `-p 0.3` BAMs; `-p 0.1` is 11.4 and 4.6 GB). It keeps about 90 more
+  of the 28,155 records within 10 `ms` on OR6737 (0.9937 -> 0.9968) and one point more of those within 50.
+- Nothing measured depends on that difference: the products already agree at `-p 0.8`. `-p 0.7` is the safer choice when a
+  sample is mapped once and the 11-50 `ms` band may matter later; it is not worth remapping 31 samples for.
+- Above 0.8 the near ties start to go (`-p 0.9` loses 0.8-1.5% within 10, `-p 0.95` 2.4-3.5%; whole-sample remaps of row 1888
+  measured more, 7% and 23%, with a looser near-tie definition). The cut is on the chain score, which is not `ms`, so a
+  record 3 `ms` under the best can have a clearly lower chain score. Do not go above 0.8.
+- 0.05-0.1% of the records within 10 `ms` are not kept at any `-p` (two mapping runs differ by that much).
+
+**What still needs `-p 0.1`.**
+- Opt-in stage `members` (row 1909): relatives of a locus through all of its reads' alignments. Places kept at `-p 0.8`:
+  0.28 / 0.32 (row 2502).
+- Opt-in pseudogene read places (`RUSTLE_PSEUDOGENES_READS=1`, rows 2423 / 2430): 0.93-0.97 of the places come from
+  records more than 10 `ms` under the primary; kept at `-p 0.8`: 0.00.
+- Are the pseudogene places needed, and do other assemblers find them? (row 2566, 2026-12-21; A119b / HG002 / WTC11 r2.)
+  They are annotated processed pseudogenes of expressed parents with no Rustle locus ("silent"). No assembler finds
+  them: a model of their own on the silent set has StringTie 0.004 / 0.001 / 0.000, IsoQuant 0.012 / 0.000 / 0.001,
+  FLAIR 0.021 / 0.005, Bambu 0.002 / 0.000 (bar <= 0.05). None could: 0.010 / 0.002 / 0.000 of them hold 5 or more
+  primary reads (0.050 / 0.015 / 0.008 hold one). The transcript layer finds 0.42 / 0.36 / 0.42 of them without any BAM
+  (it aligns the assembled parent to the genome); the read rule lifts that to 0.61 / 0.57 / 0.65 and is the only part
+  that needs `-p 0.1`. Of the 532 / 772 / 926 it adds, 4 / 1 / 1 have a model in any other tool. So these places are
+  genomic copies without reads of their own: an annotation product, not transcripts, and no result of the thesis rests
+  on them. For transcribed processed pseudogenes all tools are low: a model of their own on 10,918 annotated ones has
+  FLAIR 0.041 / 0.014, IsoQuant 0.019 / 0.003 / 0.001, Rustle 0.011 / 0.003 / 0.003, StringTie 0.008 / 0.003 / 0.001,
+  Bambu 0.004 / 0.001. Limit: on A119b (testis) 5-15% of the silent set lies under exons of longer transcripts of the
+  other tools where Rustle has no locus (reads run across the pseudogene; 0.2-2.6% on the other two samples).
+  Workspace `r2566_pseudogenes_vs_assemblers/RESULT.md`.
+- Both read homologous DNA, which the genome alone gives (rows 2528, 2534, 2539, 2549: such places are 0.92-0.96 more than
+  200 `ms` under the best and 0.70-0.76 on no annotated gene or pseudogene; as a detector precision 0.23-0.30).
+- Reruns of base runs and score tables made on the `-p 0.1` BAMs (rows 2520-2558 name them).
+- Stage `placed` does NOT need it: it aligns the reads of the called loci itself.
+
+**Verdict (2026-12-21).** `-p 0.1` is not necessary. Its two consumers do not carry a result: the pseudogene read places
+are genomic copies without reads (row 2566, above), and `members` reads the same far records (rows 2528-2549: homologous
+DNA, not transcription). Everything that corrects or shares a read works inside 10 `ms` of the best record, and `-p 0.8`
+or `-p 0.7` keeps 0.994-0.999 of that band.
+
+**Could every `-p 0.1` BAM be replaced by one `-p 0.7` BAM?** Yes. What it takes:
+- One file set instead of two: about 190 GB (`-p 0.7`, estimated +4% over the 183 GB of `-p 0.8`) in place of 505 + 183 GB.
+- Mapping: the remap of all samples to `-p 0.8` on 2026-12-19 took under an hour per sample on one node (21 logs: 8.6 h
+  together, longest 0.8 h); the slim BAMs hold every read, so they can be the input.
+- What breaks: score tables (`BAM.as_table.tsv`) and base runs are tied to the BAM they were made on; rows 2520-2558 name
+  the `_p01.bam` files, and the default products of 2026-12-19 onward were made on `-p 0.8`. After a remap those reruns
+  give near-identical, not identical, output (products agree 0.992-1.000 between `-p 0.1` and `-p 0.8`).
+- The two opt-in layers (`members`, pseudogene read places) stop working on the sample BAMs; they would need their own
+  `-p 0.1` mapping of the reads they are asked about.
+- The cheaper route: keep the `-p 0.8` BAMs that exist and only retire the `-p 0.1` files. It frees the same 505 GB with
+  no mapping and no rerun; the price against `-p 0.7` is 0.1-0.3 points of the records within 10 `ms` (about 90 records
+  on OR6737), on which no product was seen to depend.
+- History: the slim recipe was `-p 0.8` (row 1902), `-p 0.7 -G 400k` from 2026-12-14, and `-p 0.8 -G 400k` again since
+  2026-12-19 (user, after rows 2502 / 2503 / 2511).
+- Public recipe (user 2026-12-21): `map` and the documented minimap2 command use `-p 0.8`; `RUSTLE_MAP_P=0.1` gives the old
+  mapping. The BAMs on Fritz were all kept (`*_slim.bam` and `*_p01.bam`); none was deleted or remapped. `-G` is not part
+  of the public recipe (row 2503: per species).
+
+**On Fritz.** 31 `*_p01.bam` = 505 GB; the slim BAMs = 183 GB. A slim BAM holds every read, so a `-p 0.1` BAM can be made
+again from it (OR6737: 71 min on 72 cores, 60 GB). A119b, HG002 and both gorilla `-p 0.1` files are hard-linked three
+times (`advisor_share`): removing one name frees nothing. Nothing was deleted (2026-12-21). Limits: two samples, both ape
+testis Iso-Seq; the `-p` table is a prediction, not seven remaps. Tables and scripts: workspace `r2502_p03_G400k/bands/`
+(`RULE.txt`, `bands.py`, `ratio.py`, `*.bands.tsv`, `*.ratio.tsv`).
 
 ### Result on real samples (rows 1859-1869; annotated copies with a spliced transcript / junction precision)
 | sample | Rustle, primaries | Rustle, secondaries | mode | StringTie | FLAIR | IsoQuant |

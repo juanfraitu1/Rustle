@@ -516,6 +516,57 @@ python3 $X/places_proteins.py blocks|repeats|proteins|mask|fasta|judge ...      
 python3 $X/tied_primaries.py run BAM BAM.as_table.tsv OUT --annot gorilla|human                                     # row 2558
 ```
 
+## Introns or exons: which comparison each part uses (standing answer, row 2567, 2026-12-21)
+
+Question: a transcript is an intron chain, so could parts that compare exons compare introns instead, and are both
+views needed. Answer: both are needed, each where it already sits. No part gains from a swap.
+
+| Part | What it compares | Where | Status of an intron version |
+|---|---|---|---|
+| Assembly; scoring against an annotation or another assembler | exact intron chain | `assemble`; `gffcompare` `=` / SQANTI classes | already introns |
+| Locus (gene) formation | transcripts joined when they share an identical intron (chrom, donor, acceptor) | `collapse_loci_groups`, `src/family.rs`; then bridge regrouping | already introns (row 2127) |
+| `copies`: read to locus | among overlapping loci, the one whose transcripts hold every intron of the read; then most exon bases | `pick_locus`, `tools/eq_classes.py`; `RUSTLE_LOCUS_BY_JUNCTIONS=0` = bases alone | already introns first (audit 2026-12-03) |
+| `families`: edge between two loci | half of the exons of the locus with fewer exons match an exon of the other on one alignment record | `mcl_families --min-exon-share 0.5` (row 1593) | closed, four tests (below) |
+| Single-exon transcripts, unspliced family members, shadow rule | exon overlap | `--polish-mono-shadow-ratio`; copies report with unspliced members | no introns exist |
+| Family scorer: copy to truth gene | most exon bases on the copy's strand, protein-coding first | `famtruth.map_copy`, `bench/denovo_eval` | tested in row 2567, bar not met (below) |
+
+### Junctions for the family edge: the earlier tests
+
+| Row | Test | Result |
+|---|---|---|
+| 926 (2026-09-20) | shipped edges split by shared junctions | >= 2 shared junctions 0.943 precise (50 of 53) against 0.888 without (158 of 178): right direction, small numbers; a flag at most |
+| 1325 (2026-10-18) | exact structure test (alignment introns = junctions) on known families | GOLGA6L fails (2 of 18): copies split a long exon with short introns of their own, and indels of 18-252 bases come out of the aligner as introns. `--intron-chain carried` (extras allowed) repairs it; opt-in |
+| 2036 (2026-12-01) | shared junctions as a score between loci already linked by exons, family against older relative | AUC 0.52 / 0.70 / 0.70 (A119b, HG002, WTC11), never above sequence identity |
+| 2280 (2026-12-10) | share of a locus's junctions carried to its nearest locus, recent copy against older relative | AUC 0.965 / 0.994, but a fixed cut keeps only 0.795 of multi-copy loci on HG002, and it adds nothing to plain similarity |
+
+An intron-share edge also cannot reach a member with one exon (retrocopies, processed pseudogenes, single-exon genes).
+
+### Row 2567: the scorer's copy to gene mapping by introns
+
+Arm: the truth gene that shares the most exact annotated introns with the copy (protein-coding first, as today); a
+copy without a shared intron, and a tie, fall back to exon bases. Cached runs of row 2408 at the asm10 default; nothing
+rerun. Bar written before the run: a candidate when precision or recall moves by >= 0.01 on two of three samples.
+
+| Sample | Spliced copies that change gene | Precision / recall, exon bases | Introns first | Spliced copies without an exact annotated intron | Single-exon copies |
+|---|---|---|---|---|---|
+| A119b (CHM13 CAT) | 22 of 2,789 | 0.915 / 0.715 | 0.918 / 0.715 (130 false pairs for 134) | 1,519 (551 get a gene by exon bases) | 886 |
+| WTC11 r2 (CHM13 CAT) | 5 of 471 | 0.788 / 0.419 | 0.800 / 0.425 (27 false pairs for 29) | 195 (36) | 334 |
+| Mouse testis (GENCODE vM27) | 0 of 1,225 | 0.909 / 0.381 | identical | 612 (337) | 55 |
+
+Bar not met (one sample of three, on two pairs); the exon-base mapping stays. The changed copies are mostly lncRNA or
+pseudogene models overlapping another gene (`*.changes.tsv`). About half of the spliced family copies share no exact
+intron with any annotated gene, and 4 % (mouse) to 41 % (WTC11) of the copies have one exon: with introns alone they would
+have no gene.
+
+Not checked: gorilla and HG002 (their truth files load through other functions); the four family-edge rows were not
+repeated at the asm10 default.
+
+```bash
+cd bench/denovo_eval; source $W/r1662_edgemiss/env.sh; R=$W/r2567_intron_gene_map; P=$W/r2408_family_level/A119b/A10/x
+python3 $R/imap.py --selftest
+python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.gtf $P.fam.copies.tsv   # row 2567; STAT lines on stderr
+```
+
 ## Haplotypes per gene, and comparing samples on them
 
 ### Current state (2026-12-10, register rows 2212-2215 and 2330-2332)
@@ -1241,7 +1292,7 @@ samtools sort -o GGO_mm.bam GGO_mm.sam ; samtools index GGO_mm.bam
 ### BAM tags and what the binaries read (2026-11-01)
 All three working BAMs (`A119b.t2t.bam`, `GGO_mm.bam`, `hg002.pat.bam`) were made with the command above: `--eqx` (CIGAR `=`/`X`, so every
 mismatch position and base is in the alignment; the MD and `--cs` tags would repeat it and are NOT added), `-Y` (soft clips, full query
-in secondaries), `-N 50 -p 0.1 --secondary=yes` (the secondaries copies needs). Tags present on every record: `NM`, `ms`, `AS`, `de`, `tp`,
+in secondaries), `-N 50 -p 0.8 --secondary=yes` (the secondaries copies needs; `-p 0.8` is the `map` default since 2026-12-21, the commands above are the ones the runs of this chapter were made with, `-p 0.1`: every product agrees, rows 2390 / 2502, `docs/FAMILIES.md` "Are the `-p 0.1` BAMs needed?"). Tags present on every record: `NM`, `ms`, `AS`, `de`, `tp`,
 `s1`, `cm`, `nn`, `rl`, `ts`; `s2` where a secondary chain existed. What reads what:
 - `copy_assign` (assign stage): AS, CIGAR (and the 10-AS margin, `as_margin`).
 - `copy_phasing` (copies bench binary): AS, NM, CIGAR, and since register 1483 `ms` (`--tie-ms W`).
@@ -1983,7 +2034,7 @@ counts below are that wave's own). They are tiered — from "runs in the shipped
 | **1. SHIPPED PIPELINE** | called by `tools/rustle_pipeline.sh` / the binaries in a normal run | `tools/` (the files in the table below; the November 2026 stage helpers are named in the driver header) |
 | **2. CORE LIBRARY** | the wave-7 scoring/simulation/truth hubs; most-cited scripts in the repo | `bench/` root, 9 files (table below) |
 | **3. STUDY SCRIPTS** | one directory per study, each owned by a registered doc (named in each table); run only to reproduce that study | `bench/rna_allele/`, `bench/soto_m2/`, `bench/annotation/`, `bench/npip_read_pool/`, `bench/mechanism/`, `bench/rep_rule/`, `bench/layer_order/` |
-| **4. ACCESSORY** | page builders, figure scripts, fixture generators; not part of any registered command | `bench/soto_m2/page/`, `figures/`, `tests/fixtures/` |
+| **4. ACCESSORY** | page builders, figure scripts, fixture generators; not part of any registered command | `figures/`, `tests/fixtures/` |
 
 Rules of thumb: a path cited in a PREREG / the register / REPRODUCE.md is frozen — never move or rename it (86 of the
 93 are). A script in tier 4 can be ignored unless you are rebuilding its one artifact. "Which `score.py`?" — there are
@@ -2640,14 +2691,14 @@ tools/rustle_pipeline.sh all --bam reads.bam --fasta genome.fa --out run/s1 --th
 ```
 
 Needs `minimap2` (2.30) on PATH (or `RUSTLE_MINIMAP2`); the driver checks before the first stage. The BAM must be indexed,
-minimap2 `-ax splice:hq -uf --eqx -Y -N 50 -p 0.1 --secondary=yes` (`docs/PIPELINE.md`), and the FASTA must carry a `.fai`. Two
+minimap2 `-ax splice:hq -uf --eqx -Y -N 50 -p 0.8 --secondary=yes` (`-p 0.1` before 2026-12-21, equally accepted; `docs/PIPELINE.md`), and the FASTA must carry a `.fai`. Two
 sidecars are shared by every run when their directory takes files: `BAM.as_table.tsv` (else `--as-table PATH`) and
 `FASTA.splice.I8G.mmi` (not for a FASTA under $HOME: there each run builds `PREFIX.splice.mmi` unless `RUSTLE_INDEX_DIR` names a shared directory). A119b (96 GB BAM, CHM13) runs in 22 min from scratch on 72 cores; `docs/PIPELINE.md`.
 
 `docs/PIPELINE.md` (chapter 6) is the recipe book: every shipped number, the command that produces it, and the expected
 output. `docs/PIPELINE.md` lists the BAMs, genomes and annotations those recipes read (large inputs live outside
-the repository). `docs/MODULE_STATUS.md` says which modules are reachable at defaults, which are opt-in, and
-which only a side binary uses (a test checks that the nine modules of `src/family.rs` are listed; the status column is kept by hand).
+the repository). The `//! **STATUS:**` line of each module of `src/family.rs` says whether it is reachable at defaults, opt-in, or
+used only by a side binary (a test requires the line).
 
 Main binaries (`src/`; one more is not a pipeline stage: `copy_phasing`; `semisec`, `semifam`, `slimbam` and `readthrough_filter` were removed 2026-12-17 and the `family_gfa` stub 2026-12-19, nothing ran them; `annot_utils exon-map-gfa` writes the family GFA): the pipeline stages — `copy_assign` (`--assemble-only --genome-wide`
 streams a whole BAM into loci and isoforms; `--families` is the copy assignment; `--flag-missing-copies` the
@@ -2756,10 +2807,10 @@ has the verdicts. Several of these stages run Python scripts under `bench/` and 
 
 ### The record
 
-- Nine Markdown files in all: `README.md` and `AGENTS.md`; `docs/WALKTHROUGH.md` (running the pipeline, differential usage);
+- Seven Markdown files in all: `README.md` and `AGENTS.md`; `docs/WALKTHROUGH.md` (running the pipeline, differential usage, the container);
   `docs/PIPELINE.md` (products, haplotypes, multimappers, performance, data, reproduce, scripts); `docs/FAMILIES.md` (the
-  thesis subject); `docs/NEGATIVE_RESULTS_REGISTER.md`; and three that tests read (`docs/MODULE_STATUS.md`,
-  `docs/ENV_SWITCHES.md`, `bench/FALSE_NEGATIVES.md`).
+  thesis subject); `docs/NEGATIVE_RESULTS_REGISTER.md`; `bench/FALSE_NEGATIVES.md` (a test reads it).
+  The switch table is printed by `python3 tools/env_switches.py`; module status is the `STATUS` line in `src/family.rs`.
 - `docs/NEGATIVE_RESULTS_REGISTER.md` — every study, one row each, with its bars and outcome; check it before proposing anything.
 - The living documents in `docs/` carry the current state of each topic. Ledgers, pre-registrations and other working
   notes are not in the repository (see "Pruned material").

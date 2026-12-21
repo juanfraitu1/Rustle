@@ -74,7 +74,7 @@ tools/rustle_pipeline.sh assemble --bam my.bam --fasta genome.fa --out run/my --
 To make the BAM yourself the way `map` does (minimap2 2.30, PacBio FLNC):
 
 ```bash
-minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.1 --secondary=yes -t 32 genome.fa s1.fastq.gz \
+minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.8 --secondary=yes -t 32 genome.fa s1.fastq.gz \
   | samtools sort -@ 8 -o my.bam && samtools index my.bam
 ```
 
@@ -84,7 +84,12 @@ secondary alignments (`--secondary=no`, fewer than `-N 50`, or another aligner) 
 gets a warning and the `map` command that realigns its reads Rustle's way. Started at a terminal, the run asks whether
 to do that now and then continues with the realigned BAM.
 
-For nanopore direct RNA replace `-ax splice:hq -uf` with `-ax splice -uf -k14`. The options `--eqx -N 50 -p 0.1
+For nanopore direct RNA replace `-ax splice:hq -uf` with `-ax splice -uf -k14`. `-p 0.8` (lowest score of a secondary
+alignment, as a share of the primary's) is the default since 2026-12-21; it was 0.1. We measured that it loses nothing the
+pipeline uses: it keeps 99.4-99.8 % of the secondary alignments that score within 10 of a read's best (the near-tied
+multimappers, the only ones a stage acts on), every product of `all` agrees with the `-p 0.1` mapping, and the BAM is half
+the size ([docs/FAMILIES.md](docs/FAMILIES.md), "Are the `-p 0.1` BAMs needed?"). A BAM mapped with `-p 0.1` still works;
+`RUSTLE_MAP_P=0.1` makes `map` write one. The options `--eqx -N 50 -p 0.8
 --secondary=yes` matter for the gene-family and haplotype stages of `all` only: on a BAM without `=` / `X` CIGARs those
 stages print `FAILED` lines and the transcripts are still complete. On the bundled library below, a BAM from plain
 `minimap2 -ax splice:hq -uf` gave the same transcripts as the full option set.
@@ -329,7 +334,7 @@ Details: [docs/FAMILIES.md](docs/FAMILIES.md).
 | step-by-step use, differential usage, comparing with other tools, troubleshooting | [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) |
 | every output file, haplotypes, multimapping reads, performance | [docs/PIPELINE.md](docs/PIPELINE.md) |
 | gene families | [docs/FAMILIES.md](docs/FAMILIES.md) |
-| every environment switch | [docs/ENV_SWITCHES.md](docs/ENV_SWITCHES.md) |
+| every environment switch | `python3 tools/env_switches.py` prints the table |
 | every study behind a default, with its outcome | [docs/NEGATIVE_RESULTS_REGISTER.md](docs/NEGATIVE_RESULTS_REGISTER.md) |
 | developing: build profiles, tests, conventions | [AGENTS.md](AGENTS.md) |
 

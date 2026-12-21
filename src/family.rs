@@ -10,7 +10,7 @@
 pub mod arms {
     //! Bulk-merged family arms: genome projection, copy graph, split, utilities, etc.
     //!
-    //! **STATUS:** INFRASTRUCTURE  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+    //! **STATUS:** INFRASTRUCTURE
 
     pub mod from_genome {
         //! DNA front-end: discover duplicated genomic loci by self-alignment and emit them as reps for the
@@ -19,7 +19,7 @@ pub mod arms {
         //! way: genomic `seq` (introns included) and an EMPTY intron chain. That single difference is the
         //! scientific claim (splicing discards the intron/flank sequence that separates near-identical copies).
         //!
-        //! **STATUS:** OPT-IN — `--from-genome <BED>` (src/gw_family_catalog.rs:38-39, `#[arg(long)] from_genome: Option<String>`, default None)  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OPT-IN — `--from-genome <BED>` (src/gw_family_catalog.rs:38-39, `#[arg(long)] from_genome: Option<String>`, default None)
         use crate::family_detect::DenovoTranscript;
         use crate::genome::GenomeIndex;
         use crate::genome_projection::project_families_batch;
@@ -337,7 +337,7 @@ pub mod arms {
             //! parCN leg — never changes the RNA-split catalog or the family definition. Pure extraction + dedup + row
             //! formatting here; the minimap2 projection + read-support gate are wired in gw_family_catalog.
             //!
-            //! **STATUS:** OPT-IN — --project-all-families, `#[arg(long, default_value_t = false)]` at src/gw_family_catalog.rs:195-196; equivalently env RUSTLE_PROJECT_ALL_FAMILIES=  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+            //! **STATUS:** OPT-IN — --project-all-families, `#[arg(long, default_value_t = false)]` at src/gw_family_catalog.rs:195-196; equivalently env RUSTLE_PROJECT_ALL_FAMILIES=
 
             use std::collections::HashMap;
 
@@ -564,7 +564,7 @@ pub mod arms {
             //! `--min-copies 1` to separate the two cases. Abstention is the families-safe answer: "no emitted family
             //! at this seed" is a legitimate result and is never guessed around.
             //!
-            //! **STATUS:** OPT-IN — --seed (src/gw_family_catalog.rs:223-224, `#[arg(long)] seed: Vec<String>`, default = empty vec; project_seeds returns Ok(()) immediately on an em  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+            //! **STATUS:** OPT-IN — --seed (src/gw_family_catalog.rs:223-224, `#[arg(long)] seed: Vec<String>`, default = empty vec; project_seeds returns Ok(()) immediately on an em
 
             use anyhow::{anyhow, Result};
 
@@ -937,7 +937,7 @@ pub mod arms {
         //! locus. (minimap2 does the alignment; the VG framing is that famCN counts where the family graph lands.) In-engine
         //! minimap2 (no Liftoff dependency); seeded by our own consensus, so no reference-annotation circularity.
         //!
-        //! **STATUS:** OPT-IN — `--enumerate-copies` (src/gw_family_catalog.rs:172-173, default false) or `--min-identity 0.98` (gw_family_catalog.rs:138-139, Option, default Non  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OPT-IN — `--enumerate-copies` (src/gw_family_catalog.rs:172-173, default false) or `--min-identity 0.98` (gw_family_catalog.rs:138-139, Option, default Non
         use anyhow::Result;
         use std::collections::HashMap;
         use std::io::Write;
@@ -1836,7 +1836,7 @@ pub mod arms {
         //! variation graph. A REFERENCE walk makes a reference-absent copy visibly an arm the reference does
         //! not take. Pure builder — no I/O; the caller fills the parallel vectors and writes the strings.
         //!
-        //! **STATUS:** OPT-IN — --phase (src/copy_assign.rs:235-236, default_value_t = false)  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OPT-IN — --phase (src/copy_assign.rs:235-236, default_value_t = false)
 
         use std::collections::{BTreeMap, BTreeSet};
 
@@ -3771,7 +3771,7 @@ pub mod arms {
         //! collapses to <2 RNA-distinct loci is re-admitted as copy NUMBER iff it shows a LOCAL collapse:
         //! a `hidden_copy` second-haplotype witness that is BALANCED (co-equal depth) AND projects to >=2 genomic loci.
         //!
-        //! **STATUS:** OPT-IN — --collapse-enumerate (src/gw_family_catalog.rs:177-178, default_value_t = false) or env RUSTLE_COLLAPSE_ENUMERATE=1 (denovo_pipeline.rs:180); sibl  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OPT-IN — --collapse-enumerate (src/gw_family_catalog.rs:177-178, default_value_t = false) or env RUSTLE_COLLAPSE_ENUMERATE=1 (denovo_pipeline.rs:180); sibl
         use crate::collapse_enumerate::hidden_copy::HiddenCopyEvidence;
         use crate::genome_projection::CopyLocus;
         use std::collections::HashMap;
@@ -4481,7 +4481,7 @@ pub mod arms {
             //! fixed differences), and a co-segregation/block test (a hidden copy's alt columns co-occur on
             //! ONE read subset — distinguishing it from scattered heterozygous SNPs by requiring many).
             //!
-            //! **STATUS:** OPT-IN — `--collapse-enumerate` (src/gw_family_catalog.rs:177-178, `#[arg(long, default_value_t = false)]`)  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+            //! **STATUS:** OPT-IN — `--collapse-enumerate` (src/gw_family_catalog.rs:177-178, `#[arg(long, default_value_t = false)]`)
 
             /// One primary alignment's observation at the locus: its covered span [start, end) and the positions
             /// where it carries a non-reference allele (a mismatch).
@@ -4731,7 +4731,7 @@ pub mod arms {
             //! question it truly answers. Do not enable it until `chi(H)` is shown to bound copies rather than haplotypes.
             //! See `bench/COLLAPSE_GATE_VALIDATION.md`.
             //!
-            //! **STATUS:** REFUTED  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+            //! **STATUS:** REFUTED
 
             use crate::copy_assign::poisson_binomial_upper_tail;
             use crate::readonly_copy_number::chi_h;
@@ -5029,7 +5029,7 @@ pub mod arms {
         //!   junction motifs must agree with the strand the catalog recorded (a disagreement means the FASTA is
         //!   not the assembly the catalog was built against).
         //!
-        //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** SHIPPED-DEFAULT
 
         use std::collections::BTreeMap;
 
@@ -6079,7 +6079,7 @@ pub mod arms {
         //! single-column mismatch never spawns a copy, copies separated by < K columns merge (identifiable
         //! = false), and fully-ambiguous (all-None) reads never force a copy of their own.
         //!
-        //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** SHIPPED-DEFAULT
 
         use std::collections::BTreeMap;
 
@@ -7253,7 +7253,7 @@ pub mod arms {
         //! single-copy is the degenerate χ(H)=1 case (0 PSVs); its transcripts are the λ_global baseline that
         //! calibrates `depth_cn = E_fam / λ_global`. This module is the copy-number baseline, NOT an isoform catalog.
         //!
-        //! **STATUS:** OPT-IN — --single-copy-baseline (src/gw_family_catalog.rs:189-190, `#[arg(long, default_value_t = false)] single_copy_baseline: bool`).  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OPT-IN — --single-copy-baseline (src/gw_family_catalog.rs:189-190, `#[arg(long, default_value_t = false)] single_copy_baseline: bool`).
 
         use crate::denovo_pipeline::ColocatedFamily;
         use crate::family_detect::DenovoTranscript;
@@ -7456,7 +7456,7 @@ pub mod arms {
         //! single-copy expression floor (`lambda_global`, itself an RNA-only quantity -- see
         //! `bench/rna_copy_number_depth.py::global_single_copy_anchor`).
         //!
-        //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** SHIPPED-DEFAULT
 
         /// Number of DISTINCT pairwise-conflicting copy hap-vectors (chi(H) / MCC, THEORY.md Lemma 1).
         ///
@@ -7870,7 +7870,7 @@ pub mod arms {
         //! dinucleotide-preserving decoy; the minimap2 re-alignment is injected as a closure so this module is testable
         //! without any subprocess.
         //!
-        //! **STATUS:** OPT-IN — --linearize / --linearize-gate, both `#[arg(long, default_value_t = false)]` at src/copy_assign.rs:280-281 and :289-290; both additionally require  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OPT-IN — --linearize / --linearize-gate, both `#[arg(long, default_value_t = false)]` at src/copy_assign.rs:280-281 and :289-290; both additionally require
 
         /// Deterministic LCG for reproducible shuffles (no external rng crate; Date/rand not needed).
         struct Lcg(u64);
@@ -8223,7 +8223,7 @@ pub mod arms {
         //! (follow-up (c) in `bench/VG_REALIGN.md`) we need the actual traceback, so this keeps a full DP
         //! + backtrack matrix (not the rolling 2-row form) and reconstructs the aligned columns.
         //!
-        //! **STATUS:** OPT-IN — --vg-realign or --vg-realign-correct (src/copy_assign.rs:340-341 and :346-347, both `default_value_t = false`; combined into cfg.vg_realign at cop  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OPT-IN — --vg-realign or --vg-realign-correct (src/copy_assign.rs:340-341 and :346-347, both `default_value_t = false`; combined into cfg.vg_realign at cop
 
         use crate::denovo_assemble::BamRead;
         use crate::family_detect::DenovoTranscript;
@@ -9527,7 +9527,7 @@ pub mod arms {
         //!
         //! Every tie-break mirrors the prototype so the two produce the same families on the same inputs (AF-1 gate).
         //!
-        //! **STATUS:** OPT-IN  (docs/MODULE_STATUS.md; reached only when `RUSTLE_SHARED_DEFINITION` is set)
+        //! **STATUS:** OPT-IN  (reached only when `RUSTLE_SHARED_DEFINITION` is set)
 
         use std::collections::{BTreeMap, BTreeSet, HashMap};
         use std::io::Write;
@@ -10813,7 +10813,7 @@ pub mod arms {
         //! `bridge_detector.rs` (a port of `bench/recombination_bridge_detector.py`) when the rest of that module
         //! was removed as dead code (2026-09-24, tag `notebook-2026-09-24`).
         //!
-        //! **STATUS:** INFRASTRUCTURE  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** INFRASTRUCTURE
 
         /// Reverse-complement a nucleotide sequence. Non-ACGT bytes map to `b'N'`.
         pub fn reverse_complement(seq: &[u8]) -> Vec<u8> {
@@ -11056,7 +11056,7 @@ pub mod arms {
         //! disambiguated by deterministic SUN witnesses. Consumes only copies.fa + the assemblies; never wires
         //! into the RNA-exclusive core. See docs/superpowers/specs/2026-07-14-assembly-parcn-design.md.
         //!
-        //! **STATUS:** OTHER-BINARY — `utilities parcn` (src/utilities.rs; the former `parcn` binary); no flag inside it gates the module — the whole binary is the opt-in  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OTHER-BINARY — `utilities parcn` (src/utilities.rs; the former `parcn` binary); no flag inside it gates the module — the whole binary is the opt-in
 
         use std::collections::BTreeMap;
 
@@ -11787,7 +11787,7 @@ pub mod arms {
     pub mod run_cache {
         //! On-disk cache of the catalog builder's expensive intermediates, for fast re-runs and for analysis.
         //!
-        //! **STATUS:** OPT-IN  (docs/MODULE_STATUS.md; `RUSTLE_CACHE_DIR`, set by default by `tools/rustle_pipeline.sh`)
+        //! **STATUS:** OPT-IN  (`RUSTLE_CACHE_DIR`, set by default by `tools/rustle_pipeline.sh`)
         //!
         //! Enabled by `RUSTLE_CACHE_DIR=<dir>` (the pipeline driver sets `PREFIX.cache`); unset = nothing is read or
         //! written and every output is byte-identical to a build without this module.
@@ -12746,7 +12746,7 @@ pub mod arms {
 pub mod bridge_regroup {
     //! ⭐ BRIDGE-AWARE REGROUPING of the assembled GTF: `copy_assign --assemble-only --bridge-regroup f1|f1v2|f1units`.
     //!
-    //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; `copy_assign --bridge-regroup`, default `f1v2` under `--assemble-only` since 2026-09-29, `off` = the 2026-09-25 products; driver `RUSTLE_BRIDGE_REGROUP=off|f1|f1v2|f1units`, unset = f1v2; `f1units` and `--bridge-units-list` are OPT-IN)
+    //! **STATUS:** SHIPPED-DEFAULT  (`copy_assign --bridge-regroup`, default `f1v2` under `--assemble-only` since 2026-09-29, `off` = the 2026-09-25 products; driver `RUSTLE_BRIDGE_REGROUP=off|f1|f1v2|f1units`, unset = f1v2; `f1units` and `--bridge-units-list` are OPT-IN)
     //!
     //! The port of two frozen post-processors of the emitted GTF: **F1** = `bench/f1_bridge.py --mode full` (sha1
     //! 37ee8e77, `docs/archive/2026-09/PREREG_f1_bridge_locus_2026-09-28.md` §1) and **F1v2** = F1 filtered by `f1v2.py --rule min` (sha1
@@ -16570,7 +16570,7 @@ pub mod copy_assign {
     //! TIED ("N equally good places"). Among resolvable reads, a log-likelihood-ratio margin over the
     //! runner-up calls ASSIGNED vs AMBIGUOUS. Mirrors `bench/copy_assign.py::assign_read`.
     //!
-    //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+    //! **STATUS:** SHIPPED-DEFAULT
 
     use crate::copy_split::{allele_at, AlignedRead};
     
@@ -18214,7 +18214,7 @@ pub mod copy_assign {
         //! layer -- that grounding is documented here, not coded; the coupling to
         //! Task 1's `ReadEvidence.logl` arrives in Task 3.
         //!
-        //! **STATUS:** OPT-IN — `--em` (src/copy_assign.rs:310-311, `#[arg(long, default_value_t = false)]`) OR `--vg-realign` (src/copy_assign.rs:340-341, default false)  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OPT-IN — `--em` (src/copy_assign.rs:310-311, `#[arg(long, default_value_t = false)]`) OR `--vg-realign` (src/copy_assign.rs:340-341, default false)
         
 
         /// log-sum-exp over a slice, ignoring `-inf` terms so no NaN is produced when
@@ -19036,7 +19036,7 @@ pub mod copy_assign {
         //!   3. per read: read its base at each column's genomic position (reverse-complemented for a `-` copy) and
         //!      its intron boundaries (mapped to spliced space) → a feature vector → `assign_read`.
         //!
-        //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** SHIPPED-DEFAULT
         use crate::types::{DetHashMap, DetHashSet};
 
         use std::collections::{BTreeMap, BTreeSet};
@@ -26077,7 +26077,7 @@ pub mod denovo_pipeline {
     //! next stage). `detect_families` is the testable transform over parsed reads + a loaded genome (a
     //! single-region reference path; the genome-wide catalogs are the shipped entry points).
     //!
-    //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+    //! **STATUS:** SHIPPED-DEFAULT
 
     use crate::types::{DetHashMap, DetHashSet};
     use std::collections::{BTreeMap, BTreeSet};
@@ -42697,7 +42697,7 @@ pub mod denovo_pipeline {
         //! (via `bam::exons_from_cigar`) and loads the `GenomeIndex`; these functions are the testable transforms.
         //! The gate reuses `GenomeIndex::{is_canonical_junction, fetch_sequence}` and `vg::reverse_complement`.
         //!
-        //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** SHIPPED-DEFAULT
 
         use crate::types::{DetHashMap, DetHashSet};
         use anyhow::Result;
@@ -54989,7 +54989,7 @@ pub mod fam_from_gtf {
         //! `docs/archive/2026-09/PREREG_fusion_container_sim_2026-09-28.md` §1 + Amendment 1), run by `mcl_families --from-gtf
         //! --emit-container` after the families are written. It reads the families products and never changes a family.
         //!
-        //! **STATUS:** OPT-IN  (docs/MODULE_STATUS.md; `mcl_families --emit-container`, default off; driver `RUSTLE_FAMILY_CONTAINER=1`)
+        //! **STATUS:** OPT-IN  (`mcl_families --emit-container`, default off; driver `RUSTLE_FAMILY_CONTAINER=1`)
         //!
         //! Definition (prereg §1, Amendment 1):
         //! * LOCUS m = a member row of `clusters.tsv` (a graph node key `CONTIG:START-END`) plus every annotation record that
@@ -56632,7 +56632,7 @@ pub mod fam_from_gtf {
         //! prototype `relations.py` (scratch `container_units_v2/lib/`, d90a33da); on the same inputs it writes its tables byte
         //! for byte (columns 1-17; column 18 is new, see below).
         //!
-        //! **STATUS:** OPT-IN  (docs/MODULE_STATUS.md; `mcl_families --emit-relations`, default off; driver `RUSTLE_FAMILY_RELATIONS=1`)
+        //! **STATUS:** OPT-IN  (`mcl_families --emit-relations`, default off; driver `RUSTLE_FAMILY_RELATIONS=1`)
         //!
         //! INPUT. The families-input GTF of `copy_assign --bridge-regroup f1units`: the UNIT transcripts `<T>.U<i>` (attributes
         //! `fusion_of` = the original transcript T, `fusion_unit` `i/n`, `fusion_junction` = every cut of T,
@@ -57914,7 +57914,7 @@ pub mod fam_from_gtf {
         //! adjudicated NPIP false merges was Alu-mediated (§6cr). Weighting by the LONGER side asks how much of
         //! BOTH objects is shared, which is what paralogy means and what a shared repeat cannot satisfy.
         //!
-        //! **STATUS:** OTHER-BINARY  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OTHER-BINARY
 
         use super::family_container::exon_columns;
         use std::collections::{BTreeMap, BTreeSet};
@@ -61560,7 +61560,7 @@ pub mod family_detect {
     //! already-ported `family_graph::contiguous_core_coverage`. The BAM/FASTA orchestration that builds the
     //! `DenovoTranscript` records and parallelises the POA is the integration layer.
     //!
-    //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+    //! **STATUS:** SHIPPED-DEFAULT
 
     use crate::types::DetHashMap;
     use std::collections::{BTreeMap, BTreeSet};
@@ -63775,7 +63775,7 @@ pub mod family_detect {
         //! edges, minimizer-Jaccard merge, `RUSTLE_VG_FAMILY_MERGE_*` / `RUSTLE_VG_FAMILY_MIN_CORE_COVERAGE`)
         //! had no caller in any binary and was removed 2026-09-24; recover it from tag `notebook-2026-09-24`.
         //!
-        //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** SHIPPED-DEFAULT
         
 
 
@@ -64662,7 +64662,7 @@ pub mod family_detect {
         //! concordance), so the faithful target is the same modularity DEFINITION with deterministic tie-breaks
         //! (sorted node/community order, strict-improvement moves), not a byte-identical partition.
         //!
-        //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** SHIPPED-DEFAULT
         use crate::types::{DetHashMap, DetHashSet};
 
         use std::collections::{BTreeMap, BTreeSet};
@@ -65678,7 +65678,7 @@ pub mod family_detect {
         //! independent molecules (the conversion-vs-chimera discriminator). Default-OFF in the
         //! pipeline (RUSTLE_VG_MOSAIC_ON); additive — the existing per-copy EM scoring is untouched.
         //!
-        //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** SHIPPED-DEFAULT
 
         /// Per-site observation handed to the detector: which copies the read matches at one
         /// diagnostic site. `match_bits[c]` = (read base == copy c's expected base). Sites are in
@@ -66422,7 +66422,7 @@ pub mod family_detect {
         //! (edges → connected-component families). The remaining integration is plumbing per-locus secondary
         //! placements (`secondary_index` / `tied_secondary_reads_in_region`) into the detection stage.
         //!
-        //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** SHIPPED-DEFAULT
 
         /// One read's placement on a candidate locus: the locus index plus the signals the conflict criterion uses —
         /// `de` (gap-compressed divergence, the tie discriminant), `mapq` (both-0 = genuine-multimapper corroboration),
@@ -67328,7 +67328,7 @@ pub mod family_detect {
         //!      then a reverse-complement fallback for copies assembled on the opposite
         //!      strand). Rescue iff the contiguous-core coverage `>= T_CORE = 0.13`.
         //!
-        //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** SHIPPED-DEFAULT
 
         use crate::seq_utils::reverse_complement;
         use crate::types::DetHashSet;
@@ -67897,7 +67897,7 @@ pub mod family_detect {
             //!   3. build each thin locus's spliced sequence (canonical-junction gate, reverse-complement for `-`);
             //!   4. POA-confirm against the family members; dedup by locus, keep the best core coverage.
             //!
-            //! **STATUS:** SHIPPED-DEFAULT  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+            //! **STATUS:** SHIPPED-DEFAULT
 
             use std::collections::{BTreeMap, BTreeSet};
 
@@ -68350,7 +68350,7 @@ pub mod missing_copy {
     //! Missing copies from RNA alone (objective missing; §6ze, `docs/archive/2026-09/PREREG_missing_rna_only_2026-09-23.md`): everything that can be said about a possible
     //! reference-absent copy from one BAM, stopping where only DNA can go (copy number).
     //!
-    //! **STATUS:** OTHER-BINARY  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+    //! **STATUS:** OTHER-BINARY
     //!
     //! Per locus: the per-read `de` divergence mixture (the held-out-validated S2 statistic, 08-14) splits the
     //! pile into a HOST cluster and a divergent SUB-PILE; the sub-pile's mismatches are tested for CONSISTENCY
@@ -71449,7 +71449,7 @@ pub mod missing_copy {
 pub mod candidates {
     //! missing candidate and absent-copy modules merged into one file.
     //!
-    //! **STATUS:** OPT-IN  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+    //! **STATUS:** OPT-IN
 
     pub mod absent_copy {
         //! Admission gate for reference-ABSENT (collapsed) copies.
@@ -71474,7 +71474,7 @@ pub mod candidates {
         //! `admit_candidate` rebuilds the host spliced sequence from the genome (using the copy's intron
         //! chain), then delegates to the hermetic variant with a real minimap2 closure.
         //!
-        //! **STATUS:** OPT-IN — --absent-copies (src/copy_assign.rs:255-256, default_value_t = false); second route --vg-realign (src/copy_assign.rs:341, default false, admis  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OPT-IN — --absent-copies (src/copy_assign.rs:255-256, default_value_t = false); second route --vg-realign (src/copy_assign.rs:341, default false, admis
 
         use std::collections::BTreeMap;
 
@@ -72368,7 +72368,7 @@ pub mod candidates {
         //! PREREG_rna_allele_haplotype_count Amendments 7-11 without IsoCon. Pure functions here, plus the cached minimap2 runner and the output
         //! writers; the BAM passes and the flow of the stage are in the binary.
         //!
-        //! **STATUS:** OTHER-BINARY — reached only from the `candidate_copies` binary (`src/candidate_copies.rs`; the driver's `candidates` stage runs that binary, an OPT-IN stage since ruling R14: Amendment 12 failed, its re-run A13 passed (docs/archive/2026-10/MISSING_CANDIDATES_ACCEPTANCE_A13_2026-10-03.md); and Amendment 14 failed, docs/archive/2026-10/MISSING_CANDIDATES_CONTROL_A14_2026-10-03.md)  (docs/MODULE_STATUS.md; assigned by reachability, not by this header)
+        //! **STATUS:** OTHER-BINARY — reached only from the `candidate_copies` binary (`src/candidate_copies.rs`; the driver's `candidates` stage runs that binary, an OPT-IN stage since ruling R14: Amendment 12 failed, its re-run A13 passed (docs/archive/2026-10/MISSING_CANDIDATES_ACCEPTANCE_A13_2026-10-03.md); and Amendment 14 failed, docs/archive/2026-10/MISSING_CANDIDATES_CONTROL_A14_2026-10-03.md)
 
         use crate::run_cache as rc;
         use crate::types::DetHashMap;
@@ -78599,7 +78599,7 @@ pub mod candidates {
 
 // ---- 2026-10-09: the family hierarchy (docs/archive/2026-11/LEDGER_FAMILIES.md:2850 (PREREG_family_hierarchy_flag_2026-10-09.md)) ----
 pub mod family_hierarchy {
-    //! **STATUS:** OPT-IN — `mcl_families --emit-hierarchy` (src/mcl_families.rs, `#[arg(long, default_value_t = false)] emit_hierarchy`)  (docs/MODULE_STATUS.md)
+    //! **STATUS:** OPT-IN — `mcl_families --emit-hierarchy` (src/mcl_families.rs, `#[arg(long, default_value_t = false)] emit_hierarchy`)
     //!
     //! Opt-in hierarchy of an families family partition (`mcl_families --emit-hierarchy`): SD components (SEDEF) above the
     //! families, expansions (copies of one duplicated block = maximal duplicon signatures) inside them, duplicons

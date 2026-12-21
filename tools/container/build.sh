@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the Rustle container from the frozen bundle, with NO network (runs on a compute node; tools/container/README.md).
+# Build the Rustle container from the frozen bundle, with NO network (runs on a compute node; docs/WALKTHROUGH.md, last chapter).
 #
 #   tools/container/build.sh BUNDLE_DIR OUT_DIR [deps|app|all]        default: all (deps only if missing or stale)
 #

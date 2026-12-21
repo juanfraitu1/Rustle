@@ -75,7 +75,9 @@ tools/rustle_pipeline.sh map --reads s1.fastq.gz --reads-type flnc --fasta genom
 
 `--reads` takes FASTQ (gzipped or not) or an unaligned BAM. Use this stage, not your own minimap2 call: later stages
 read the secondary alignments and the `=` / `X` CIGARs it asks for. A BAM you already have works when it was made with
-`minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.1 --secondary=yes` (2.30), sorted and indexed.
+`minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.8 --secondary=yes` (2.30), sorted and indexed. `-p 0.8` is the default
+since 2026-12-21 (before: 0.1, which also works): it keeps the near-tied secondary alignments the later stages use
+(99.4-99.8 % of those within 10 of a read's best score) in half the file; `RUSTLE_MAP_P=0.1` gives the old mapping.
 
 ### 3.2 Assemble one sample (optional: to look at a library on its own)
 
@@ -553,3 +555,138 @@ empirical FDR 0.055 while 544 units pass plain FDR), on the small copies table t
   result on nanopore reads is row 2345 (above).
 - The pooled assembly is less precise than a single sample's (row 1503); `--guide` gives annotated names, not tried here.
 - Inside multi-copy families the junction calls did not depend on how tied reads are counted (row 2310, `--col`).
+
+<!-- formerly tools/container/README.md -->
+## Rustle in a container (Apptainer / Singularity)
+
+One `.sif` file holds the pipeline and every tool it calls, so it runs on any x86-64 Linux with Apptainer or
+SingularityCE, no install and no network. A frozen **bundle** holds every input of the image. With it the image can be
+rebuilt even after the original download sites are gone.
+
+### Run
+
+```bash
+apptainer run  rustle.sif all --bam x.bam --fasta genome.fa --out out/x --threads 16   # = tools/rustle_pipeline.sh all ...
+apptainer exec rustle.sif rustle_pipeline.sh map --reads r.fq.gz --reads-type flnc --fasta genome.fa --out out/r
+apptainer exec rustle.sif minimap2 --version                                             # any bundled tool
+apptainer exec rustle.sif cat /opt/rustle/VERSION                                        # commit + uncommitted state built in
+```
+
+Your home directory and the current directory are mounted automatically. Mount other data with `--bind /data`.
+`--cleanenv` keeps host variables such as PYTHONPATH and RUSTLE_* out of the container; to set a switch, use
+`--env RUSTLE_X=1`.
+
+Inside the image:
+- `/opt/rustle` is the repository snapshot.
+- `target/release` holds its binaries.
+- `/opt/envs/{full,bench,graph}` are the pixi envs: tools, Rust and C toolchains, the opt-in bench and graph tools.
+- `minimap2-gate` is built in.
+- `/opt/bundle/git/sedef.git` is the SEDEF source (`SEDEF_SRC`).
+
+The FLAIR, SQANTI3 and IsoCon comparator envs are not included.
+
+### Docker / Podman
+
+Docker can't run a `.sif` file. `docker_archive.sh` writes the same image as a Docker archive, and needs no Docker to
+do it:
+
+```bash
+tools/container/docker_archive.sh IMAGES/rustle.sif rustle-docker.tar.gz          # on Fritz
+docker load < rustle-docker.tar.gz                                                 # on the other machine (apptainer: gunzip first, then docker-archive://)
+docker run --rm -v $PWD:/w -w /w rustle:<tag> all --bam x.bam --fasta g.fa --out out/x --threads 16
+```
+
+### Working on the code without rebuilding the image
+
+```bash
+apptainer exec --bind ~/Rustle rustle.sif rustle-dev ~/Rustle build                # offline cargo build -> ~/Rustle/target-container
+apptainer exec --bind ~/Rustle,/data rustle.sif rustle-dev ~/Rustle all --bam ... # your live scripts + those binaries
+```
+
+### Rebuild the image after changing the code (no network needed)
+
+```bash
+sbatch -p singlenode -t 1:00:00 --wrap "tools/container/build.sh BUNDLE IMAGES app"   # a few minutes
+```
+
+`build.sh` packs the repository as it is on disk: tracked files plus new files that are not ignored, uncommitted
+edits included. Each build is a new `IMAGES/rustle-<date>-<commit>[-dirty].sif`, and `IMAGES/rustle.sif` points at the newest.
+`build.sh BUNDLE IMAGES all` also rebuilds `rustle-deps.sif` when `pixi.lock`, `deps.def` or the minimap2-gate patch changed.
+
+### When dependencies change (the only step that needs the internet)
+
+| changed | run (login node) | then |
+|---|---|---|
+| `pixi.lock` (a tool added or updated) | `tools/container/bundle.sh BUNDLE envs` | `build.sh BUNDLE IMAGES all` |
+| `Cargo.lock` (a crate added) | `tools/container/bundle.sh BUNDLE cargo` | `build.sh BUNDLE IMAGES app` |
+| first time, or the base OS layer | `tools/container/bundle.sh BUNDLE` | `build.sh BUNDLE IMAGES all` |
+
+`build.sh` refuses to build if `pixi.lock` or `Cargo.lock` no longer matches the bundle, so a stale image can't be made
+by accident.
+
+### What to keep, so it still works if this cluster or the download sites go away
+
+- **The image** (`rustle-*.sif`, about 2 GB) runs on its own. That is all a user of the pipeline needs.
+- **The bundle** (about 2.7 GB) is everything needed to rebuild:
+  - `base.sif`: AlmaLinux 9 with the system tools;
+  - `env-*.sh`: self-extracting archives of every conda package in `pixi.lock`;
+  - `cargo-vendor/`: every crate;
+  - `git/`: minimap2 and SEDEF mirrors;
+  - `MANIFEST.sha256`: checksums.
+
+  Copy it together with the repository.
+- The recipes are `tools/container/*` in this repository.
+- On Fritz the workspace expires (31 Jan 2027 at last check). A copy of the bundle, the image and the recipes is in
+  `$HPCVAULT/rustle_container/` (tar + sha256). An off-Fritz copy is on PSU Roar: `/storage/group/kdm16/default/jxi21/fritz/container_2026-12-18/`
+  (bundle, images, recipes).
+- Tested 2026-12-18 on Roar (RHEL 8.10, glibc 2.28, Apptainer 1.5.4). The shipped image ran there, and so did an image
+  rebuilt from the bundle alone, with the source taken back out of the image (no git, no Fritz). Both gave products
+  byte-identical to Fritz.
+
+---
+
+### Checking the Rustle container on another machine (about 5 minutes)
+
+The files are on Roar (`/storage/group/kdm16/default/jxi21/fritz/container_2026-12-18/`) and on Fritz
+(`~/ws/container/images/`):
+- `images/rustle-docker.tar.gz` (3.0 GB): the Docker version;
+- `images/rustle.sif` (2.0 GB): the Apptainer / Singularity version;
+- `container/expected_usage_example.sha256`: the expected results.
+
+Copy whichever one your machine can run, plus the `.sha256` file, for example:
+`rsync -a psu:/storage/group/kdm16/default/jxi21/fritz/container_2026-12-18/{images/rustle-docker.tar.gz,container/expected_usage_example.sha256} .`
+
+#### With Docker (or Podman: replace `docker` by `podman`)
+
+```bash
+docker load < rustle-docker.tar.gz                    # prints: Loaded image: rustle:20261218-0851-4ad7f114-dirty
+mkdir -p w
+docker run --rm -v "$PWD/w:/w" --entrypoint bash rustle:20261218-0851-4ad7f114-dirty \
+  /opt/rustle/test_data/usage_example/run.sh /w/out 8
+(cd w/out && sha256sum -c ../../expected_usage_example.sha256)      # every line should say OK
+```
+
+On a Mac with Apple silicon, add `--platform linux/amd64` to `docker run`. The image is x86-64, so it runs under
+emulation and takes longer.
+
+#### With Apptainer / Singularity
+
+```bash
+mkdir -p w
+apptainer exec --containall --cleanenv --bind "$PWD/w:/w" rustle.sif bash /opt/rustle/test_data/usage_example/run.sh /w/out 8
+(cd w/out && sha256sum -c ../../expected_usage_example.sha256)      # every line should say OK
+```
+
+#### What to report back
+
+- Did it finish? The last line names the transcripts file, e.g. `transcripts: 85 in /w/out/x.final.gtf`.
+- Do all 21 lines say `OK`? If any say `FAILED`, send those lines and the last 30 lines of `w/out/x.final.log`.
+- The machine: OS, and `docker --version` or `apptainer --version`.
+- No internet is needed for any of this. To prove it, run with networking off: add `--network none` to `docker run`.
+
+#### Running your own data
+
+```bash
+docker run --rm -v /path/to/data:/data rustle:<tag> all --bam /data/x.bam --fasta /data/genome.fa --out /data/out/x --threads 16
+apptainer run --bind /path/to/data rustle.sif all --bam /path/to/data/x.bam --fasta /path/to/data/genome.fa --out /path/to/data/out/x
+```

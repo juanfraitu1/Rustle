@@ -3180,7 +3180,7 @@ mod check_bam {
     /// Rustle's own `map` setting.
     pub const N_MIN: u32 = 50;
 
-    #[derive(Default, Debug)]
+    #[derive(Default, Debug, Clone)]
     pub struct Seen {
         pub lens: Vec<usize>, // primary records with a sequence
         pub paired: u64,
@@ -3217,10 +3217,11 @@ mod check_bam {
         if mm2.is_none() && !s.ms {
             w.push("the BAM was not made by minimap2 (no minimap2 @PG line, no ms tags): Rustle's copy and family steps read minimap2's secondary alignments and ms / AS scores".to_string());
         }
-        if s.records >= 50 && (s.secondary == 0 || mm2.is_some_and(|m| m.1)) {
-            w.push(format!("no secondary alignments in the first {} records: reads that fit several gene copies are seen at one copy only, so copies and families are missed (minimap2 -N {N_MIN} -p 0.1 --secondary=yes keeps them)", s.records));
+        // No secondary record is no fault when minimap2 was asked for them: at -p 0.8 a small BAM can hold none.
+        if s.records >= 50 && (mm2.is_some_and(|m| m.1) || (s.secondary == 0 && !mm2.is_some_and(|m| m.0 >= N_MIN))) {
+            w.push(format!("no secondary alignments in the first {} records: reads that fit several gene copies are seen at one copy only, so copies and families are missed (minimap2 -N {N_MIN} -p 0.8 --secondary=yes keeps them)", s.records));
         } else if let Some((k, _)) = mm2.filter(|m| m.0 < N_MIN) {
-            w.push(format!("minimap2 kept at most {k} secondary alignments per read (-N {k}): reads of large gene families lose places (Rustle maps with -N {N_MIN} -p 0.1)"));
+            w.push(format!("minimap2 kept at most {k} secondary alignments per read (-N {k}): reads of large gene families lose places (Rustle maps with -N {N_MIN} -p 0.8)"));
         }
         if s.records >= 50 && !s.eqx {
             w.push("no =/X CIGAR operations (minimap2 --eqx): the copy-difference (PSV) and haplotype steps of `all` need them".to_string());
@@ -3281,6 +3282,8 @@ mod check_bam {
             let ion = Seen { lens: (0..1000).map(|i| 100 + i % 500).collect(), records: 1000, ..Default::default() };
             assert!(verdict(&ion, None).0.is_some());
             assert!(verdict(&Seen { lens: vec![150; 10], records: 10, ..Default::default() }, None).0.is_none()); // too few to judge
+            assert_eq!(verdict(&Seen { secondary: 0, ..good.clone() }, Some((50, false))), (None, vec![])); // asked for, none found
+            assert_eq!(verdict(&Seen { secondary: 0, ..good.clone() }, None).1.len(), 1); // header lost: still a warning
             let w = verdict(&Seen { records: 1500, ..good }, Some((5, false))).1;
             assert!(w.len() == 1 && w[0].contains("-N 5"));
             let bare = Seen { lens: vec![2000; 1000], records: 1000, ..Default::default() }; // minimap2 defaults, no --eqx, PG lost
