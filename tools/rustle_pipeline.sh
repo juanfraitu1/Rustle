@@ -167,6 +167,8 @@
 #             CLUSTER of near-identical loci (RUSTLE_COPIES_CLUSTER_IDENTITY, 0.99), the unit of the Eichler lab's 10-point
 #             filter (Guitart 2024) adapted to one reference -> PREFIX.copies.clusters.tsv, PREFIX.copies.cluster_loci.tsv.
 #             A verdict is "one of N loci"; quote N with it (tools/cluster_verdict.py).
+#             With it also PREFIX.copies.family_expression.tsv (row 2587, tools/family_expression.py): read counts and CPM per family
+#             and per group of near-identical copies, every read counted once; reads that fit several groups stay at the family.
 #             Nothing is dropped: a family member that is found stays available. RUSTLE_COPIES_DROP=1 drops the
 #             homology_only loci instead. Costs a second assembly at a floor of one read, a families run on the
 #             candidates and one BAM pass (gorilla OR6737: about 7 min). If it fails, the report is made on PREFIX.gtf
@@ -3130,7 +3132,7 @@ stage_copies() {
   # removed whatever happens below (audit 2026-12-03: with the extension off or failed, the files of an earlier run stayed)
   rm -f "$OUT.copies.gtf" "$OUT.copies.em.tsv" "$OUT.copies.shares.tsv.gz" "$OUT.copies.primary.gtf" "$OUT.copies.tied.gtf" "$OUT.copies.layers.tsv" \
         "$OUT.copies.sequences.tsv" "$OUT.copies.psv.tsv" "$OUT.copies.read_class.tsv.gz" "$OUT.copies.read_class.loci.tsv" \
-        "$OUT.copies.merged_counts.tsv" "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv" "$OUT.copies.sequences.editing.tsv" "$OUT.copies.sequences.skipped.tsv"
+        "$OUT.copies.merged_counts.tsv" "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv" "$OUT.copies.family_expression.tsv" "$OUT.copies.sequences.editing.tsv" "$OUT.copies.sequences.skipped.tsv"
   if [ "$ext" = 1 ]; then
     local tab=$OUT.molecules.tsv; [ -s "$tab" ] || tab=$BAM.as_table.tsv
     local copies_sh=() copies_pl=() copies_ti=()   # optional paths as arrays: a prefix with a space stays one word
@@ -3280,6 +3282,12 @@ stage_copies() {
   rs_run annot_utils family-report "$gtf" "$ctab" "$OUT.copies" "${eq[@]}" "${sqa[@]}" > "$OUT.copies.log" 2>&1 \
     || { echo "[rustle_pipeline] copies failed (see $OUT.copies.log)" >&2; exit 1; }
   say "$(tail -1 "$OUT.copies.log") -> $OUT.copies.families.tsv, $OUT.copies.copies.tsv${eq:+ (with tie groups from ${eq[1]})}"
+  # family expression (row 2587): part of the opt-in RUSTLE_COPIES_CLUSTERS=1; after the report, whose copy table it reads. Never fails the stage
+  if [ "$ext" = 1 ] && [ "${RUSTLE_COPIES_CLUSTERS:-0}" = 1 ] && [ -s "$OUT.copies.cluster_loci.tsv" ]; then
+    if [ ! -s "$OUT.copies.read_class.tsv.gz" ]; then say "copies: family expression SKIPPED (needs the read classes)"
+    elif ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/family_expression.py" "$OUT" > "$OUT.copies.family_expression.log" 2>&1; then say "copies: $(tail -1 "$OUT.copies.family_expression.log" | sed 's/^family_expression: //')"
+    else say "copies: family expression FAILED (see $OUT.copies.family_expression.log); no other product is affected"; fi
+  fi
 }
 # copies_bench (register 1903, opt-in): planted reads at the named families of the annotation, every assembler, scored against the truth.
 stage_copies_bench() {

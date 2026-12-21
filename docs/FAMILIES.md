@@ -2346,6 +2346,15 @@ comparable between samples (`annot_utils merged-join`). Since 2026-12-07 a read 
 the locus of its primary (column `primary`); before, a read whose primary is on no locus was counted at its secondary's,
 and about 1,600 reads per sample at several loci were not counted.
 
+### Expression of families (opt-in, `RUSTLE_COPIES_CLUSTERS=1`, 2026-12-21; user; row 2587)
+`PREFIX.copies.family_expression.tsv` (`tools/family_expression.py PREFIX`, no pass over the BAM): reads and CPM per family and per
+group of near-identical copies (spliced sequence >= 0.99 identical). Every read counts once. The rule is the merged counts' one: only
+identical places are ambiguous, a contested read stays with its primary. A read whose places span groups counts for the family alone
+(`unresolved`). `reads_clear` = no near-tied place outside the row (the 10-point lead of Guitart 2024 between groups, adapted to one
+reference), a lower bound. A group of N loci says "one of N". Planted reads (three seeds; equal, half silent, one copy four times the others):
+families within 10 % in 147 of 147 rows; groups in 0.83 of 385 (bar 0.85 FAILS; nearly all misses are undercounts); single loci by
+primary 0.57. Planted reads equal the reference: real reads are harder. CPM is per million reads at any locus of the run.
+
 ### Copy label (default side table of `families`, 2026-12-06; user)
 `PREFIX.fam.copy_label.tsv` (`annot_utils copy-label`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
 (`PREFIX.copies.copies.tsv`) and `copies_alike` (`PREFIX.copies.families.tsv`). Member = any locus of a multi-copy family; copy =
