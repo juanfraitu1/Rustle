@@ -619,7 +619,7 @@ fn altends_needs_the_assembly_and_then_writes_the_altends_gtf() {
     std::fs::write(&py, "#!/bin/bash\necho annotated > \"$5\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_altends\n",
+        "set -euo pipefail\nrs_run() {{ shift; bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_altends\n",
         function_block("stage_altends"),
         py = py.display(),
         out = out.display(),
@@ -772,7 +772,7 @@ fn trunc5_needs_the_assembly_and_then_writes_the_trunc5_gtf() {
     std::fs::write(&py, "#!/bin/bash\necho annotated > \"$4\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_trunc5\n",
+        "set -euo pipefail\nrs_run() {{ shift; bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_trunc5\n",
         function_block("stage_trunc5"),
         py = py.display(),
         out = out.display(),
@@ -866,7 +866,7 @@ fn shiftdrop_needs_the_assembly_and_then_writes_the_shiftdrop_gtf() {
     std::fs::write(&py, "#!/bin/bash\necho annotated > \"$4\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_shiftdrop\n",
+        "set -euo pipefail\nrs_run() {{ shift; bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_shiftdrop\n",
         function_block("stage_shiftdrop"),
         py = py.display(),
         out = out.display(),

@@ -524,11 +524,26 @@ enum Cmd {
         #[arg(long, default_value_t = 3.22)]
         trunc5: f64,
     },
+    /// GTF without the 5' truncation chains (register 1677, stage `trunc5`). The port of `tools/trunc5.py` (src/gtf_filters.rs).
+    Trunc5 { gtf: String, bam: String, out: String, #[arg(default_value_t = 16)] threads: usize },
+    /// GTF without the weaker shifted-site chains with indels beside the moved intron (stage `shiftdrop`). The port of
+    /// `tools/shiftdrop.py` (src/gtf_filters.rs).
+    Shiftdrop { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
+    /// Alternative 3' ends as attributes of the transcript lines (stage `altends`). The port of `tools/alt_ends.py`
+    /// (src/gtf_filters.rs).
+    AltEnds { gtf: String, bam: String, fasta: String, out: String, #[arg(default_value_t = 8)] threads: usize },
+    /// FINAL.gtf without the transcripts whose intron > 200 kb is a cross-copy jump, and the table of every such intron
+    /// (register 2511, RUSTLE_LONG_INTRON_RIVAL). The port of `tools/long_intron_rival.py` (src/gtf_filters.rs).
+    LongIntronRival { bam: String, gtf: String, out_gtf: String, out_tsv: String, #[arg(default_value_t = 10)] window: i64, #[arg(default_value_t = 8)] threads: usize },
+    /// IN.gtf + one single-exon model per place of unspliced reads that are spliced like a gene elsewhere (register 1995,
+    /// RUSTLE_UNSPLICED_RELATIVES=1). The port of `tools/unspliced_relatives.py` (src/gtf_filters.rs).
+    UnsplicedRelatives { gtf: String, bam: String, table: String, out: String, #[arg(default_value_t = 4)] threads: usize },
 }
 
 mod multicopy_rescue;
 mod short_exons;
 mod hom_rows;
+mod gtf_filters;
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -664,6 +679,11 @@ fn main() -> Result<()> {
             eprintln!("[sd-sedef] {n_seeds} seed rows -> {} SD rows -> {out} ({:.0} s)", rows.len(), t0.elapsed().as_secs_f64());
             Ok(())
         }
+        Cmd::Trunc5 { gtf, bam, out, threads } => gtf_filters::trunc5(&gtf, &bam, &out, threads),
+        Cmd::Shiftdrop { gtf, bam, out, threads } => gtf_filters::shiftdrop(&gtf, &bam, &out, threads),
+        Cmd::AltEnds { gtf, bam, fasta, out, threads } => gtf_filters::alt_ends(&gtf, &bam, &fasta, &out, threads),
+        Cmd::LongIntronRival { bam, gtf, out_gtf, out_tsv, window, threads } => gtf_filters::long_intron_rival(&bam, &gtf, &out_gtf, &out_tsv, window, threads),
+        Cmd::UnsplicedRelatives { gtf, bam, table, out, threads } => gtf_filters::unspliced_relatives(&gtf, &bam, &table, &out, threads),
     }
 }
 
@@ -3308,14 +3328,14 @@ mod one_read {
     const MIN_SHARE: f64 = 0.05;
     const MS_BAND: i64 = 10;
 
-    struct Tx<'a> {
-        chrom: &'a str,
+    pub(super) struct Tx<'a> {
+        pub(super) chrom: &'a str,
         strand: &'a str,
-        ex: Vec<Iv>,
-        lines: Vec<&'a str>,
+        pub(super) ex: Vec<Iv>,
+        pub(super) lines: Vec<&'a str>,
     }
     /// `oneread.models`: id -> transcript, in file order; exons 0-based half-open, sorted
-    fn models(text: &str) -> Result<IndexMap<&str, Tx<'_>>> {
+    pub(super) fn models(text: &str) -> Result<IndexMap<&str, Tx<'_>>> {
         let mut t: IndexMap<&str, Tx> = IndexMap::new();
         for l in text.split_inclusive('\n') {
             let f: Vec<&str> = l.split('\t').collect();

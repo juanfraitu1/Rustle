@@ -687,22 +687,9 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize, quiet_r
 
 const W: i64 = 10;
 
-/// end_choice.supported: the most extended read end that max(2, a tenth of the reads) reach within W; none such: the
-/// middle of the densest 2 W window. `up` = +1 when a larger coordinate is the more extended end.
+/// end_choice.supported (rustle::supported_end, shared with `utilities unspliced-relatives`)
 fn supported(v: &[i64], up: i64) -> i64 {
-    let mut a = v.to_vec();
-    a.sort_unstable();
-    let n = a.len();
-    let need = 2.max(n.div_ceil(10));
-    let within = |x: i64| a.partition_point(|y| *y <= x + W) - a.partition_point(|y| *y < x - W);
-    let hit = if up > 0 { a.iter().rev().find(|x| within(**x) >= need) } else { a.iter().find(|x| within(**x) >= need) };
-    if let Some(x) = hit {
-        return *x;
-    }
-    let right = |i: usize| a.partition_point(|y| *y <= a[i] + 2 * W);
-    let best = (0..n).fold(0, |b, i| if (right(i) - i, up * a[i]) > (right(b) - b, up * a[b]) { i } else { b }); // the first of equals
-    let win = &a[best..right(best)];
-    win[win.len() / 2]
+    rustle::supported_end(v, up, W)
 }
 
 /// end_choice.new_ends: (start, end) of the transcript after the rule, 0-based half-open; inward only, inside the end exons.
