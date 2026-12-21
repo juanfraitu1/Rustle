@@ -169,6 +169,7 @@
 #             A verdict is "one of N loci"; quote N with it (tools/cluster_verdict.py).
 #             With it also PREFIX.copies.family_expression.tsv (row 2587, tools/family_expression.py): read counts and CPM per family
 #             and per group of near-identical copies, every read counted once; reads that fit several groups stay at the family.
+#             After stage `placed` also one row per sequence the genome lacks (level read_only). Between samples: tools/family_compare.py (row 2588).
 #             Nothing is dropped: a family member that is found stays available. RUSTLE_COPIES_DROP=1 drops the
 #             homology_only loci instead. Costs a second assembly at a floor of one read, a families run on the
 #             candidates and one BAM pass (gorilla OR6737: about 7 min). If it fails, the report is made on PREFIX.gtf
@@ -3291,7 +3292,7 @@ stage_copies() {
   # family expression (row 2587): part of the opt-in RUSTLE_COPIES_CLUSTERS=1; after the report, whose copy table it reads. Never fails the stage
   if [ "$ext" = 1 ] && [ "${RUSTLE_COPIES_CLUSTERS:-0}" = 1 ] && [ -s "$OUT.copies.cluster_loci.tsv" ]; then
     if [ ! -s "$OUT.copies.read_class.tsv.gz" ]; then say "copies: family expression SKIPPED (needs the read classes)"
-    elif ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/family_expression.py" "$OUT" > "$OUT.copies.family_expression.log" 2>&1; then say "copies: $(tail -1 "$OUT.copies.family_expression.log" | sed 's/^family_expression: //')"
+    elif ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/family_expression.py" "$OUT" ${copies_pl[@]+"${copies_pl[@]}" --bam "$BAM"} > "$OUT.copies.family_expression.log" 2>&1; then say "copies: $(tail -1 "$OUT.copies.family_expression.log" | sed 's/^family_expression: //')"
     else say "copies: family expression FAILED (see $OUT.copies.family_expression.log); no other product is affected"; fi
   fi
 }

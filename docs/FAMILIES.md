@@ -2355,6 +2355,17 @@ reference), a lower bound. A group of N loci says "one of N". Planted reads (thr
 families within 10 % in 147 of 147 rows; groups in 0.83 of 385 (bar 0.85 FAILS; nearly all misses are undercounts); single loci by
 primary 0.57. Planted reads equal the reference: real reads are harder. CPM is per million reads at any locus of the run.
 
+After stage `placed` the table also has one row per sequence the reads carry and the genome lacks (level `read_only`): a copy OR an allele.
+
+### Families between samples (`tools/family_compare.py`, 2026-12-22; user; row 2588)
+Loci, families and read-only sequences are defined once on the pooled reads; every sample's BAM is counted on them. Commands: the head of
+the script. Products: `counts.tsv`, `family.tsv` (fold change of the family, optional covariates such as the donor), `shares.tsv` (share of each
+group and read-only sequence inside its family, with `seen_in`).
+- Planted (3 seeds, 3 v 3, no read errors, no ties): counts exact, 15 of 15 family changes and 11 of 11 share switches called, no false call.
+- ENCODE, lung v right atrium, two donors: 7 of 180 families, 0 with swapped labels; with the donor as covariate 35 and 0.
+- Read-only sequences seen again in the donor's other tissue 0.97, in the other donor 0.89: the planned margin (0.15) FAILS, many are shared by
+  both donors. At HLA-C each donor has its own (1,801 reads v 1; 608 v 4): alleles. One seen in a single person is genotype, not expression.
+
 ### Copy label (default side table of `families`, 2026-12-06; user)
 `PREFIX.fam.copy_label.tsv` (`annot_utils copy-label`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
 (`PREFIX.copies.copies.tsv`) and `copies_alike` (`PREFIX.copies.families.tsv`). Member = any locus of a multi-copy family; copy =
