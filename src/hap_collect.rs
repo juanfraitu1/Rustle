@@ -22,6 +22,9 @@ pub struct Rules {
     pub link_share: f64,
     pub max_subs: f64,
     pub indels: bool,
+    /// reads that must carry the changed base (5), and the lower edge of its share of the covering reads (0.2; the upper edge mirrors it)
+    pub min_alt: u32,
+    pub share_lo: f64,
 }
 
 #[derive(Clone, Default)]
@@ -93,7 +96,7 @@ fn phase(reads: &[&Read], rules: &Rules) -> Phase {
     }
     let mut cand: HashMap<i64, u8> = HashMap::new();
     for (&(p, b), &n) in &cnt {
-        if n >= MIN_ALT && n > cand.get(&p).map_or(0, |c| cnt[&(p, *c)]) {
+        if n >= rules.min_alt && n > cand.get(&p).map_or(0, |c| cnt[&(p, *c)]) {
             cand.insert(p, b);
         }
     }
@@ -124,7 +127,7 @@ fn phase(reads: &[&Read], rules: &Rules) -> Phase {
     let site: Vec<bool> = (0..pos.len())
         .map(|i| {
             let f = cnt[&(pos[i], cand[&pos[i]])] as f64 / depth[i] as f64;
-            depth[i] >= MIN_DEPTH && (0.2..=0.8).contains(&f)
+            depth[i] >= MIN_DEPTH && (rules.share_lo..=1.0 - rules.share_lo).contains(&f)
         })
         .collect();
     let to_pos = |d: &Vec<(usize, i64)>| d.iter().map(|(i, a)| (pos[*i], *a)).collect::<Vec<_>>();
@@ -471,7 +474,7 @@ mod tests {
     /// hap_phase.py --selftest: two haplotypes (A carries 100 and 300, B carries 200), reads cover two of three sites
     #[test]
     fn two_haplotypes() {
-        let rules = Rules { link: 3, link_share: 0.8, max_subs: 0.0, indels: false };
+        let rules = Rules { link: 3, link_share: 0.8, max_subs: 0.0, indels: false, min_alt: 5, share_lo: 0.2 };
         let mut reads = Vec::new();
         for i in 0..60i64 {
             let lo = if (i / 2) % 2 == 0 { 50 } else { 150 };

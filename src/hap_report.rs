@@ -29,6 +29,7 @@ pub struct Args<'a> {
     pub extra: bool,
     pub fasta: &'a str,
     pub one_copy: &'a str,
+    pub keep_clean_third: bool,
     pub rules: hap_collect::Rules,
 }
 
@@ -649,6 +650,18 @@ fn one_copy(f: &'static str, pos: &[i64], one: &[Iv]) -> &'static str {
     if f.is_empty() && pos.iter().any(|p| one.iter().any(|(a, b)| a <= p && p < b)) { "onecopy" } else { f }
 }
 
+/// Register 2577: no PASS site of the gene inside the block's span, not all one editing type, every site pure (no read of a group
+/// with the other group's base), the changed base on 0.3-0.7 of the block's reads. `c` = per site: group 0 reference, changed; group 1.
+fn clean_third(pos: &[i64], subs: &[String], c: &[Vec<i64>], pass: &[i64]) -> bool {
+    let (lo, hi) = (*pos.iter().min().unwrap(), *pos.iter().max().unwrap());
+    let (alt, all): (i64, i64) = (c.iter().map(|x| x[1] + x[3]).sum(), c.iter().map(|x| x.iter().sum::<i64>()).sum());
+    !pass.iter().any(|p| lo <= *p && *p <= hi)
+        && !(["AG", "TC"].iter().any(|e| subs.iter().all(|s| s == e)))
+        && c.iter().all(|x| x[0].min(x[1]) == 0 && x[2].min(x[3]) == 0)
+        && 10 * alt >= 3 * all
+        && 10 * alt <= 7 * all
+}
+
 /// hap_phase.vcf_row
 #[allow(clippy::too_many_arguments)]
 fn vcf_row(chrom: &str, p: i64, r: &str, alt: &str, side: i64, nsites: i64, ps: i64, gene: &str, c: &[i64], flt: &str, hap: bool) -> String {
@@ -670,7 +683,7 @@ fn vcf_row(chrom: &str, p: i64, r: &str, alt: &str, side: i64, nsites: i64, ps: 
 type Sites = HashMap<String, Vec<(i64, String, i64)>>; // gene -> (position, changed base, its haplotype)
 
 /// hap_phase.vcf_contig: (VCF rows, sites of the genes' own haplotypes, rows by FILTER, sites written)
-fn vcf_contig(d: &str, i: usize, c: &str, fa: &rustle::genome::IndexedFasta, fasta: &str, gs: &HashMap<String, String>, one: &[Iv]) -> Result<(String, Sites, HashMap<&'static str, u64>, u64)> {
+fn vcf_contig(d: &str, i: usize, c: &str, fa: &rustle::genome::IndexedFasta, fasta: &str, gs: &HashMap<String, String>, one: &[Iv], keep_third: bool) -> Result<(String, Sites, HashMap<&'static str, u64>, u64)> {
     let path = format!("{d}/{i}.tsv.vars");
     let text = std::fs::read_to_string(&path).with_context(|| format!("read {path}"))?;
     let mut rows: Vec<(Vec<&str>, i64, String)> = Vec::new(); // fields, position, reference base
@@ -711,8 +724,25 @@ fn vcf_contig(d: &str, i: usize, c: &str, fa: &rustle::genome::IndexedFasta, fas
         } else {
             ""
         };
-        let f = one_copy(f, &pos, one);
         flt.insert(*k, f);
+    }
+    // register 2577 (opt-in): a `third` block that is a second phase block of the gene, not a third group of reads
+    let mut pass: HashMap<&str, Vec<i64>> = HashMap::new();
+    for (k, v) in blk.iter().filter(|(k, v)| v.len() > 1 && flt[*k].is_empty()) {
+        pass.entry(k.0).or_default().extend(v.iter().map(|x| rows[*x].1));
+    }
+    for (k, v) in &blk {
+        let mut f = flt[k];
+        if keep_third && f == "third" {
+            let c: Vec<Vec<i64>> = v.iter().map(|x| rows[*x].0[6..10].iter().map(|n| rustle::int(n)).collect::<Result<_>>()).collect::<Result<_>>()?;
+            let subs: Vec<String> = v.iter().map(|x| format!("{}{}", rows[*x].2, rows[*x].0[3])).collect();
+            let pos: Vec<i64> = v.iter().map(|x| rows[*x].1).collect();
+            if clean_third(&pos, &subs, &c, pass.get(k.0).map_or(&[][..], |p| p.as_slice())) {
+                f = "";
+            }
+        }
+        let pos: Vec<i64> = v.iter().map(|x| rows[*x].1).collect();
+        flt.insert(*k, one_copy(f, &pos, one));
     }
     let mut order: Vec<usize> = (0..rows.len()).collect();
     order.sort_by_key(|x| rows[*x].1);
@@ -790,7 +820,7 @@ fn phased(a: &Args, chroms: &[String], d: &str, htx: &[Htx], gs: &HashMap<String
     let base = prefix.rsplit('/').next().unwrap_or(prefix);
     write!(w, "{VCF_HEAD}#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t{base}\n")?;
     let one = bed_spans(a.one_copy)?;
-    let parts: Vec<_> = pool.install(|| chroms.par_iter().enumerate().map(|(i, c)| vcf_contig(d, i, c, &fa, fasta, gs, one.get(c).map_or(&[][..], |v| v.as_slice()))).collect::<Result<_>>())?;
+    let parts: Vec<_> = pool.install(|| chroms.par_iter().enumerate().map(|(i, c)| vcf_contig(d, i, c, &fa, fasta, gs, one.get(c).map_or(&[][..], |v| v.as_slice()), a.keep_clean_third)).collect::<Result<_>>())?;
     let (mut sites, mut nv, mut seen): (Sites, HashMap<&str, u64>, u64) = Default::default();
     for (text, st, n, s) in parts {
         w.write_all(text.as_bytes())?;
@@ -1056,6 +1086,13 @@ mod tests {
         assert_eq!(hap_seq(&seqs, &[(10, 14), (20, 24)], &r, 0, "+"), "ATGTTTAA");
         assert_eq!(hap_seq(&seqs, &[(10, 14), (20, 24)], &r[..2], 1, "-"), "TTCAACGT");
         assert_eq!(vcf_row("c", 9, "A", "G", 1, 3, 4, "g1", &[5, 0, 1, 6, 2, 2], "", false), "c\t10\t.\tA\tG\t.\tPASS\tGENE=g1;BS=3\tGT:PS:AD:HC\t0|1:4:8,8:5,0,1,6\n");
+        let c = |v: &[[i64; 4]]| v.iter().map(|x| x.to_vec()).collect::<Vec<_>>();
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert!(clean_third(&[10, 20], &s(&["AG", "CT"]), &c(&[[0, 6, 6, 0], [0, 5, 7, 0]]), &[5, 25]));
+        assert!(!clean_third(&[10, 20], &s(&["AG", "CT"]), &c(&[[0, 6, 6, 0], [0, 5, 7, 0]]), &[15]), "a PASS site inside");
+        assert!(!clean_third(&[10, 20], &s(&["AG", "AG"]), &c(&[[0, 6, 6, 0], [0, 5, 7, 0]]), &[]), "all editing type");
+        assert!(!clean_third(&[10, 20], &s(&["AG", "CT"]), &c(&[[1, 6, 6, 0], [0, 5, 7, 0]]), &[]), "impure");
+        assert!(!clean_third(&[10, 20], &s(&["AG", "CT"]), &c(&[[0, 2, 9, 0], [0, 2, 9, 0]]), &[]), "share under 0.3");
         assert_eq!([one_copy("", &[5, 30], &[(30, 40)]), one_copy("", &[5, 40], &[(30, 40)]), one_copy("editing", &[30], &[(30, 40)]), one_copy("", &[30], &[])], ["onecopy", "", "editing", ""]);
         assert!(vcf_row("c", 9, "A", "G", 0, 1, 10, "g1", &[0; 6], "", false).contains("\tlone\t") && vcf_row("c", 9, "A", "G", 0, 1, 10, "g1", &[0; 6], "", false).contains("0/1:.:"));
     }

@@ -605,6 +605,14 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
 - **Unlinked sites as a second tier (row 2574, no switch):** FILTER `lone` = heterozygous, not phased. Real in 0.85-0.93 of
   cases on five held-out samples (HG002 0.854, gorilla 0.923, orangutans 0.884 / 0.910, bonobo 0.929) and 0.901 on HG03050,
   where counting them lifts recall from 0.693 to 0.795 at 0.971 pooled precision. Name the one-copy regions first on a male.
+- **Sensitive settings (row 2577; OPT-IN `RUSTLE_HAP_SENSITIVE=1`):** a site needs its changed base on >= 4 reads (default 5)
+  and on 0.15-0.85 of the covering reads (0.2-0.8), and a `third` block that is clean (no PASS site of the gene inside its span,
+  every site pure, changed base on 0.3-0.7 of its reads, not all A>G) is `PASS`. Phased recall / precision, default -> sensitive:
+  HG03050 0.694 / 0.981 -> 0.762 / 0.975, HG002 0.725 / 0.985 -> 0.782 / 0.976, gorilla 0.824 / 0.992 -> 0.863 / 0.986,
+  Sumatran orangutan 0.829 / 0.992 -> 0.862 / 0.991, bonobo 0.683 / 0.983 -> 0.745 / 0.975, Bornean orangutan 0.750 / 0.988 ->
+  0.811 / 0.984. Not a default: the pre-registered bars failed (the added sites are real in 0.83-0.92 of cases, bar 0.85 in 4 of 5;
+  the clean `third` blocks 0.84-0.96, bar 0.93 in 4 of 5). Of the true sites the default misses, 0.56 have the rarer allele on
+  1-4 reads and 0.18 show one allele only in the reads: those stay out of reach.
 - **Homozygous rows (row 2424; OPT-IN `RUSTLE_HAP_HOM=1`, user 2026-12-14; needs `--fasta` and the family loci):**
   `utilities hom-rows` writes `PREFIX.hom.tsv` (substitutions on >= 0.9 of >= 10 primary bases in genes outside the families;
   FILTER `diverged` when the carrying reads' median `de` is >= 0.015, else `PASS`) and `PREFIX.hom.callable.bed`. Reads
