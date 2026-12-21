@@ -207,6 +207,9 @@
 #             PREFIX.hap.transcripts.tsv, PREFIX.hap.gtf + .hap.fa (a transcript per haplotype). Substitutions only. The log
 #             warns when dense blocks hold >= 0.15 of the block sites (reads of another sample); HAP_MAX_SUBS=0.01 (opt-in,
 #             register 2335) leaves out reads with more substitutions than that. docs/HAPLOTYPES.md section 4.
+#             OPT-IN RUSTLE_HAP_ONECOPY=BED (register 2574): regions with one copy in this individual (chrX / chrY of a male outside
+#             the pseudoautosomal regions). A PASS or lone site there gets FILTER onecopy (two groups of reads there are not
+#             two alleles; in testis two thirds of them are RNA editing in blocks the editing rule does not name).
 #             OPT-IN RUSTLE_HAP_HOM=1 (register 2424, user 2026-12-14; needs --fasta and PREFIX.fam.loci.tsv): PREFIX.hom.tsv
 #             (homozygous non-reference substitutions, FILTER PASS / diverged) + PREFIX.hom.callable.bed; see stage_haplotypes.
 #   hapcompare  by name only (user 2026-12-08, register 2214): two samples compared on the haplotypes stage. The second
@@ -3299,7 +3302,8 @@ stage_haplotypes() {
   # scipy, numpy) runs only for HAP_DUMP, RUSTLE_HAP_COLLECT_PYTHON=1, HAP_INDELS=1 with a genome, or when the binary fails
   local hp=0; { [ -n "${HAP_DUMP:-}" ] || [ "${RUSTLE_HAP_COLLECT_PYTHON:-0}" = 1 ] || { [ "${HAP_INDELS:-}" = 1 ] && [ -n "${HAP_FASTA:-}" ]; }; } && hp=1
   if [ $hp = 1 ] || ! rs_run bam_tables hap-report "$gtf" "$BAM" "$OUT" "$THREADS" --fam "${fam[0]:-}" --fasta "${HAP_FASTA:-}" --link "${HAP_LINK:-3}" \
-       --link-share "${HAP_LINK_SHARE:-0.8}" --max-subs "${HAP_MAX_SUBS:-0}" --extra > "$OUT.hap.log" 2>&1; then
+       --link-share "${HAP_LINK_SHARE:-0.8}" --max-subs "${HAP_MAX_SUBS:-0}" --one-copy "${RUSTLE_HAP_ONECOPY:-}" --extra > "$OUT.hap.log" 2>&1; then
+    [ -z "${RUSTLE_HAP_ONECOPY:-}" ] || { echo "[rustle_pipeline] haplotypes: RUSTLE_HAP_ONECOPY is the binary's (bam_tables hap-report --one-copy); hap_phase.py has no such rule: see $OUT.hap.log, or unset HAP_DUMP / HAP_INDELS / RUSTLE_HAP_COLLECT_PYTHON" >&2; exit 2; }
     [ $hp = 1 ] || rm -f "$OUT".hap.*.tmp
     "$py" -c 'import pysam, scipy, numpy' 2>/dev/null || { echo "[rustle_pipeline] haplotypes: hap_phase.py needs pysam, scipy and numpy in $py (RUSTLE_PYTHON)" >&2; exit 2; }
     "$py" "$RP_DRIVER_DIR/hap_phase.py" report "$gtf" "$BAM" "$OUT" "$THREADS" "${fam[@]}" --extra >> "$OUT.hap.log" 2>&1 \

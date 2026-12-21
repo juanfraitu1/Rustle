@@ -28,6 +28,7 @@ pub struct Args<'a> {
     pub fam: &'a str,
     pub extra: bool,
     pub fasta: &'a str,
+    pub one_copy: &'a str,
     pub rules: hap_collect::Rules,
 }
 
@@ -630,6 +631,24 @@ fn dense(pos: &[i64], cov: &[Iv]) -> bool {
     pos.len() >= 5 && (1000 * pos.len()) as f64 >= 10.0 * cov.iter().map(|(a, b)| 0.max(hi.min(*b) - lo.max(*a))).sum::<i64>() as f64
 }
 
+/// `--one-copy` BED rows by contig; an empty path = none.
+fn bed_spans(path: &str) -> Result<HashMap<String, Vec<Iv>>> {
+    let mut m: HashMap<String, Vec<Iv>> = HashMap::new();
+    if !path.is_empty() {
+        for l in std::fs::read_to_string(path).with_context(|| format!("read {path}"))?.lines().filter(|l| !l.starts_with('#')) {
+            let f: Vec<&str> = l.split('\t').collect();
+            anyhow::ensure!(f.len() >= 3, "{path}: not a BED row: {l:?}");
+            m.entry(f[0].to_string()).or_default().push((rustle::int(f[1])?, rustle::int(f[2])?));
+        }
+    }
+    Ok(m)
+}
+
+/// One copy in this individual: a block or a lone site there that no other rule names is no pair of alleles (register 2574).
+fn one_copy(f: &'static str, pos: &[i64], one: &[Iv]) -> &'static str {
+    if f.is_empty() && pos.iter().any(|p| one.iter().any(|(a, b)| a <= p && p < b)) { "onecopy" } else { f }
+}
+
 /// hap_phase.vcf_row
 #[allow(clippy::too_many_arguments)]
 fn vcf_row(chrom: &str, p: i64, r: &str, alt: &str, side: i64, nsites: i64, ps: i64, gene: &str, c: &[i64], flt: &str, hap: bool) -> String {
@@ -651,7 +670,7 @@ fn vcf_row(chrom: &str, p: i64, r: &str, alt: &str, side: i64, nsites: i64, ps: 
 type Sites = HashMap<String, Vec<(i64, String, i64)>>; // gene -> (position, changed base, its haplotype)
 
 /// hap_phase.vcf_contig: (VCF rows, sites of the genes' own haplotypes, rows by FILTER, sites written)
-fn vcf_contig(d: &str, i: usize, c: &str, fa: &rustle::genome::IndexedFasta, fasta: &str, gs: &HashMap<String, String>) -> Result<(String, Sites, HashMap<&'static str, u64>, u64)> {
+fn vcf_contig(d: &str, i: usize, c: &str, fa: &rustle::genome::IndexedFasta, fasta: &str, gs: &HashMap<String, String>, one: &[Iv]) -> Result<(String, Sites, HashMap<&'static str, u64>, u64)> {
     let path = format!("{d}/{i}.tsv.vars");
     let text = std::fs::read_to_string(&path).with_context(|| format!("read {path}"))?;
     let mut rows: Vec<(Vec<&str>, i64, String)> = Vec::new(); // fields, position, reference base
@@ -692,6 +711,7 @@ fn vcf_contig(d: &str, i: usize, c: &str, fa: &rustle::genome::IndexedFasta, fas
         } else {
             ""
         };
+        let f = one_copy(f, &pos, one);
         flt.insert(*k, f);
     }
     let mut order: Vec<usize> = (0..rows.len()).collect();
@@ -746,6 +766,7 @@ const VCF_HEAD: &str = concat!(
     "##FILTER=<ID=lone,Description=\"A site that links to no other site: nothing confirms it; not phased\">\n",
     "##FILTER=<ID=editing,Description=\"Every site of the block is A>G on the transcript strand: edited against unedited reads, not two haplotypes\">\n",
     "##FILTER=<ID=dense,Description=\"A block of 5 or more sites at 10 or more per kb of covered sequence: a second sequence at the place (another copy, reads of another sample), not an allele\">\n",
+    "##FILTER=<ID=onecopy,Description=\"The place has one copy in this individual (--one-copy BED): two groups of reads there are not two alleles\">\n",
     "##FILTER=<ID=third,Description=\"The block lies inside the span of an earlier block of the gene: a third group of reads at one place (another copy, or editing)\">\n",
     "##INFO=<ID=HAP,Number=0,Type=Flag,Description=\"The block is the gene's two haplotypes of PREFIX.hap.reads.tsv.gz (same numbers)\">\n",
     "##INFO=<ID=GENE,Number=1,Type=String,Description=\"Gene of the assembly\">\n##INFO=<ID=BS,Number=1,Type=Integer,Description=\"Linked sites in the block (phase set)\">\n",
@@ -768,7 +789,8 @@ fn phased(a: &Args, chroms: &[String], d: &str, htx: &[Htx], gs: &HashMap<String
     }
     let base = prefix.rsplit('/').next().unwrap_or(prefix);
     write!(w, "{VCF_HEAD}#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t{base}\n")?;
-    let parts: Vec<_> = pool.install(|| chroms.par_iter().enumerate().map(|(i, c)| vcf_contig(d, i, c, &fa, fasta, gs)).collect::<Result<_>>())?;
+    let one = bed_spans(a.one_copy)?;
+    let parts: Vec<_> = pool.install(|| chroms.par_iter().enumerate().map(|(i, c)| vcf_contig(d, i, c, &fa, fasta, gs, one.get(c).map_or(&[][..], |v| v.as_slice()))).collect::<Result<_>>())?;
     let (mut sites, mut nv, mut seen): (Sites, HashMap<&str, u64>, u64) = Default::default();
     for (text, st, n, s) in parts {
         w.write_all(text.as_bytes())?;
@@ -828,7 +850,7 @@ fn phased(a: &Args, chroms: &[String], d: &str, htx: &[Htx], gs: &HashMap<String
     };
     Ok(format!(
         "{warn}; phased products: {seen} sites in {prefix}.hap.vcf ({}), {nt} transcripts by haplotype in {prefix}.hap.gtf",
-        ["PASS", "dense", "third", "editing", "lone"].iter().map(|k| format!("{k} {}", n(k))).collect::<Vec<_>>().join(", ")
+        ["PASS", "dense", "third", "editing", "lone", "onecopy"].iter().filter(|k| **k != "onecopy" || n(k) > 0).map(|k| format!("{k} {}", n(k))).collect::<Vec<_>>().join(", ")
     ))
 }
 
@@ -1034,6 +1056,7 @@ mod tests {
         assert_eq!(hap_seq(&seqs, &[(10, 14), (20, 24)], &r, 0, "+"), "ATGTTTAA");
         assert_eq!(hap_seq(&seqs, &[(10, 14), (20, 24)], &r[..2], 1, "-"), "TTCAACGT");
         assert_eq!(vcf_row("c", 9, "A", "G", 1, 3, 4, "g1", &[5, 0, 1, 6, 2, 2], "", false), "c\t10\t.\tA\tG\t.\tPASS\tGENE=g1;BS=3\tGT:PS:AD:HC\t0|1:4:8,8:5,0,1,6\n");
+        assert_eq!([one_copy("", &[5, 30], &[(30, 40)]), one_copy("", &[5, 40], &[(30, 40)]), one_copy("editing", &[30], &[(30, 40)]), one_copy("", &[30], &[])], ["onecopy", "", "editing", ""]);
         assert!(vcf_row("c", 9, "A", "G", 0, 1, 10, "g1", &[0; 6], "", false).contains("\tlone\t") && vcf_row("c", 9, "A", "G", 0, 1, 10, "g1", &[0; 6], "", false).contains("0/1:.:"));
     }
 }

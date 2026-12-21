@@ -1087,7 +1087,7 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     };
     let o = out.display();
     let (rc, l) = run("X=1", &["gtf", "final.gtf", "fam.loci.tsv", "bam"]);
-    assert!(rc == Some(0) && l == format!("rs_run bam_tables hap-report {o}.final.gtf {o}.bam {o} 2 --fam {o}.fam.loci.tsv --fasta  --link 3 --link-share 0.8 --max-subs 0 --extra\n"), "{rc:?} {l}");
+    assert!(rc == Some(0) && l == format!("rs_run bam_tables hap-report {o}.final.gtf {o}.bam {o} 2 --fam {o}.fam.loci.tsv --fasta  --link 3 --link-share 0.8 --max-subs 0 --one-copy  --extra\n"), "{rc:?} {l}");
     let (rc, l) = run("X=1", &["gtf", "bam"]);
     assert!(rc == Some(0) && l.contains(&format!("hap-report {o}.gtf ")) && l.contains("--fam  --fasta "), "no layered assembly, no families: {rc:?} {l}");
     assert_eq!(run("X=1", &["gtf"]).0, Some(2), "no BAM");
@@ -1099,6 +1099,10 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
         let (rc, l) = run(env, &["gtf", "final.gtf", "fam.loci.tsv", "bam", "fa"]);
         assert!(rc == Some(0) && l.starts_with("hap_phase.py") && l.contains(" report ") && l.contains("run.fam.loci.tsv --extra\nhap_fasta=") && l.trim_end().ends_with("run.fa"), "{env}: {rc:?} {l}");
     }
+    // register 2574: the one-copy BED goes to the binary; the script has no such rule and is refused with it
+    let (rc, l) = run("RUSTLE_HAP_ONECOPY=/x/one.bed", &["gtf", "bam", "fa"]);
+    assert!(rc == Some(0) && l.contains(" --one-copy /x/one.bed --extra"), "{rc:?} {l}");
+    assert_eq!(run("RUSTLE_HAP_ONECOPY=/x/one.bed HAP_DUMP=1", &["gtf", "bam", "fa"]).0, Some(2), "one-copy regions with the script");
     let (rc, l) = run("HAP_INDELS=1", &["gtf", "bam"]);
     assert!(rc == Some(0) && l.starts_with("rs_run bam_tables hap-report"), "HAP_INDELS=1 without a genome stays in Rust: {rc:?} {l}");
     let (rc, l) = run("RS_FAIL=1", &["gtf", "bam"]);

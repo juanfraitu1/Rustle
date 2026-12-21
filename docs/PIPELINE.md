@@ -594,6 +594,17 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
   the cases (six individuals of six species, judged on their own two assemblies), on the wrong haplotype in 0-16 of
   31,000-51,000, and hold 0.68-0.83 of the heterozygous substitutions in the callable regions. Substitutions only.
   The stage's five other products are unchanged by it.
+- **One-copy regions (row 2574; OPT-IN `RUSTLE_HAP_ONECOPY=BED`):** a BED of the regions with one copy in this individual
+  (chrX and chrY of a male outside the pseudoautosomal regions; CHM13 v2.0: `chrX 2394410 153925834`, `chrY 2458320 62122809`).
+  A site that would be `PASS` or `lone` there gets FILTER `onecopy`: two groups of reads there are not two alleles. Nothing
+  else changes (rows outside the regions are identical). On three male samples this removes 4 / 0 / 42 phased and 15 / 8 / 106
+  unlinked claims (HG002, HG03050, A119b testis). The sites are not copy differences (the changed base is at another place of
+  the genome for 16 of 175, 10 for a random base); in testis 101 of 148 are A>G / T>C, RNA editing in blocks the editing rule
+  does not name. Y ampliconic genes stay without sites: their reads have mapping quality 0 and the stage needs 20 uniquely
+  placed reads. The Python script has no such rule (refused with `HAP_DUMP`, `HAP_INDELS=1`, `RUSTLE_HAP_COLLECT_PYTHON=1`).
+- **Unlinked sites as a second tier (row 2574, no switch):** FILTER `lone` = heterozygous, not phased. Real in 0.85-0.93 of
+  cases on five held-out samples (HG002 0.854, gorilla 0.923, orangutans 0.884 / 0.910, bonobo 0.929) and 0.901 on HG03050,
+  where counting them lifts recall from 0.693 to 0.795 at 0.971 pooled precision. Name the one-copy regions first on a male.
 - **Homozygous rows (row 2424; OPT-IN `RUSTLE_HAP_HOM=1`, user 2026-12-14; needs `--fasta` and the family loci):**
   `utilities hom-rows` writes `PREFIX.hom.tsv` (substitutions on >= 0.9 of >= 10 primary bases in genes outside the families;
   FILTER `diverged` when the carrying reads' median `de` is >= 0.015, else `PASS`) and `PREFIX.hom.callable.bed`. Reads

@@ -10,7 +10,7 @@
 //!   bam_tables famwise GTF FW_PREFIX [--eq-loci T] [--window W] [--min-link N]   = tools/famwise.py (src/eq_classes.rs)
 //!   bam_tables psi-bunches GTF BAM AS_TABLE OUT.tsv [--window W | --ratio R] [--min-reads N] [--introns T]   = tools/psi_bunches.py (src/psi.rs)
 //!   bam_tables psi-family PSI.tsv COLUMNS.tsv LOCI.gff3 OUT.tsv [--min-bunch N] [--introns T --paf P]   = tools/psi_family.py (src/psi.rs)
-//!   bam_tables hap-report GTF BAM PREFIX THREADS [--fam T] [--extra] [--fasta FA] = tools/hap_phase.py report (src/hap_report.rs)
+//!   bam_tables hap-report GTF BAM PREFIX THREADS [--fam T] [--extra] [--fasta FA] [--one-copy BED] = tools/hap_phase.py report (src/hap_report.rs)
 //!   bam_tables noncanon-regions BAM FASTA OUT [THREADS] [PAD]   = loci for the RUSTLE_NONCANON second assembly (register 2455)
 //!   bam_tables noncanon-admit BASE.gtf MAJORITY.gtf BAM FASTA OUT.gtf [THREADS]   = U12 + ORF non-canonical introns (src/noncanon.rs, register 2449)
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
@@ -154,6 +154,10 @@ enum Cmd {
         link_share: f64,
         #[arg(long, default_value_t = 0.0)]
         max_subs: f64,
+        /// BED of regions with one copy in this individual (chrX / chrY of a male outside the pseudoautosomal regions): PASS and lone
+        /// sites there get FILTER onecopy (register 2574)
+        #[arg(long, default_value = "")]
+        one_copy: String,
     },
     /// tools/hap_phase.py collect, every contig of CONTIGS (one per line) in one call: DIR/I.tsv, .sites, .vars, .cov.
     HapCollect {
@@ -457,7 +461,7 @@ fn main() -> Result<()> {
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed, psv } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref(), psv.as_deref()),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
-        Cmd::HapReport { gtf, bam, prefix, threads, fam, extra, fasta, link, link_share, max_subs } => hap_report::hap_report(&hap_report::Args {
+        Cmd::HapReport { gtf, bam, prefix, threads, fam, extra, fasta, link, link_share, max_subs, one_copy } => hap_report::hap_report(&hap_report::Args {
             gtf: &gtf,
             bam: &bam,
             prefix: &prefix,
@@ -465,6 +469,7 @@ fn main() -> Result<()> {
             fam: &fam,
             extra,
             fasta: &fasta,
+            one_copy: &one_copy,
             rules: hap_collect::Rules { link, link_share, max_subs, indels: false },
         }),
         Cmd::HapCollect { gtf, bam, contigs, dir, fam, link, link_share, max_subs, indels, threads } => hap_collect::hap_collect(&gtf, &bam, &contigs, &dir, &fam, &hap_collect::Rules { link, link_share, max_subs, indels }, threads),
