@@ -1999,6 +1999,13 @@ as_table --bam reads.bam --out reads.molecules.tsv --threads 4          # 66 s /
 # primary/rival identity (=/X of minimap2 --eqx, else NM), class exact|near (<= 10 AS or ms)|clear|single.
 # Map with -N large (e.g. -N 10000 --eqx) so high-copy families keep their whole rival set; n_records shows a cap.
 as_table --bam reads.bam --out reads.molecules.tsv --ties reads.ties.tsv
+# Eichler-lab minimap2 settings (-N 10000 -p 0.3 --eqx; asm20 replaced by splice:hq for RNA reads) v the usual -N 50 -p 0.1,
+# KB3781 whole sample (2026-12-17, bench/eichler_n10000/, prereg written before the run): EQUIVALENT FOR TIES. 0 reads at the
+# cap (max 2,022 records; 22 > 1,001, so -N 1000 would cut some); tie set {exact, near} changed for 66 of 13,516,443 molecules;
+# 114 primaries moved. Reads by best - second ms, usual / new: 0: 26,669 / 26,673; 1-10: 26,463 / 26,447; 11-50: 204,510 /
+# 204,474 (204,448 in both, so the 11-50 band of row 2444's goal 5 would pick the same reads); > 50: 3,932,620 / 2,848,656.
+# The only effect: 1.08 M weak multimappers (rival < 0.3 x best) drop to single, BAM 23.2 -> 16.8 GB. These settings report
+# ties completely; they do not break them. Other individuals not run.
 RUSTLE_GTF_SECONDARY=1 RUSTLE_GTF_SECONDARY_AS_RATIO=0.98 RUSTLE_GTF_SECONDARY_AS_TABLE=reads.molecules.tsv \
     copy_assign --assemble-only ...                 # the pipeline driver does this by default; --seed-pool primary|good|all picks the pool
                                                     # (primary = --no-seed-secondaries; all = RUSTLE_GTF_SECONDARY=1 with no ratio and no table)
