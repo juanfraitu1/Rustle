@@ -13,7 +13,8 @@ OUT.gtf = IN.gtf + one single-exon transcript per place that holds >= MIN_SIG si
 (ids UR_<contig>_<start>, unspliced_relative "1", reads = the place's reads, signature_reads; strand = most of its reads; ends =
 the supported ends of tools/end_choice.py).
 Row 1995, eight libraries: such places are annotated as a single-exon gene 0.30-0.59 of the time (HG002 0.10) against
-0.003-0.12 for places without a signature read; the assembler's own single-exon models 0.21-0.73. 20-490 places per library."""
+0.003-0.12 for places without a signature read; the assembler's own single-exon models 0.21-0.73. 20-490 places per library.
+The driver runs `utilities unspliced-relatives` (src/gtf_filters.rs, same bytes; register 2570)."""
 import bisect, collections, multiprocessing, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import oneread, one_read_loci as OL, end_choice, eq_classes

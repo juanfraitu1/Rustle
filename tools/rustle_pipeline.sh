@@ -1920,7 +1920,7 @@ stage_unspliced_relatives() {
   if grep -q 'unspliced_relative "' "$OUT.gtf"; then return 0; fi
   local table="${AS_TABLE:-}" tbam="$BAM"; ( seed_score_table ) > "$OUT.unspliced_relatives.log" 2>&1 || true
   [ -n "$table" ] || table=$OUT.molecules.tsv   # the subshell's choice: seed_score_table always leaves PREFIX.molecules.tsv as, or linking to, it
-  if [ -s "$table" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/unspliced_relatives.py" "$OUT.gtf" "$BAM" "$table" "$OUT.unspliced_relatives.tmp.gtf" "$THREADS" >> "$OUT.unspliced_relatives.log" 2>&1 && [ -s "$OUT.unspliced_relatives.tmp.gtf" ]; then
+  if [ -s "$table" ] && rs_run utilities unspliced-relatives "$OUT.gtf" "$BAM" "$table" "$OUT.unspliced_relatives.tmp.gtf" "$THREADS" >> "$OUT.unspliced_relatives.log" 2>&1 && [ -s "$OUT.unspliced_relatives.tmp.gtf" ]; then
     # the families stage reads $FAM_GTF (PREFIX.families.gtf, written by the assembler), not $OUT.gtf: without this the new
     # models could never become family members (found 2026-11-29: 0 of 102 on KB3781)
     if [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && ! grep -q 'unspliced_relative "' "$FAM_GTF"; then
@@ -2197,7 +2197,7 @@ final_end_rescue() {
 # (half its primary reads fit within AS 10 without such an intron). A failure leaves $OUT.final.gtf as it was.
 final_long_intron_rival() {
   [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" = 1 ] || return 0
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/long_intron_rival.py" "$BAM" "$OUT.final.gtf" "$OUT.final.rival.tmp.gtf" "$OUT.long_introns.tsv" 10 "${JOB_THREADS:-$THREADS}" > "$OUT.long_introns.log" 2>&1 \
+  if rs_run utilities long-intron-rival "$BAM" "$OUT.final.gtf" "$OUT.final.rival.tmp.gtf" "$OUT.long_introns.tsv" 10 "${JOB_THREADS:-$THREADS}" > "$OUT.long_introns.log" 2>&1 \
      && [ -s "$OUT.final.rival.tmp.gtf" ]; then
     mv -f "$OUT.final.rival.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.long_introns.log") -> $OUT.final.gtf ($OUT.long_introns.tsv)"
   else rm -f "$OUT.final.rival.tmp.gtf"; say "assemble: WARNING the long-intron rival filter failed (see $OUT.long_introns.log); $OUT.final.gtf keeps them"; fi
@@ -2538,7 +2538,7 @@ stage_chainscore() {
 # $OUT.gtf is not touched. Failed its held-out bar on KB3781 (+0.013 over the read-count curve), so it is not a default.
 stage_trunc5() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] trunc5 needs $OUT.gtf (run assemble first) and --bam" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/trunc5.py" "$OUT.gtf" "$BAM" "$OUT.trunc5.gtf.tmp" "$THREADS" > "$OUT.trunc5.log" 2>&1 \
+  rs_run utilities trunc5 "$OUT.gtf" "$BAM" "$OUT.trunc5.gtf.tmp" "$THREADS" > "$OUT.trunc5.log" 2>&1 \
     || { echo "[rustle_pipeline] trunc5 failed (see $OUT.trunc5.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.trunc5.gtf.tmp"; exit 1; }
   mv -f "$OUT.trunc5.gtf.tmp" "$OUT.trunc5.gtf"
   say "trunc5: $(tail -1 "$OUT.trunc5.log") -> $OUT.trunc5.gtf"
@@ -2580,7 +2580,7 @@ stage_capstarts() {
 # weaker shifted-site chains with indels beside the moved intron (tools/shiftdrop.py). $OUT.gtf is never changed.
 stage_shiftdrop() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] shiftdrop needs $OUT.gtf (run assemble first) and --bam" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/shiftdrop.py" "$OUT.gtf" "$BAM" "$OUT.shiftdrop.gtf.tmp" "$THREADS" > "$OUT.shiftdrop.log" 2>&1 \
+  rs_run utilities shiftdrop "$OUT.gtf" "$BAM" "$OUT.shiftdrop.gtf.tmp" "$THREADS" > "$OUT.shiftdrop.log" 2>&1 \
     || { echo "[rustle_pipeline] shiftdrop failed (see $OUT.shiftdrop.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.shiftdrop.gtf.tmp"; exit 1; }
   mv -f "$OUT.shiftdrop.gtf.tmp" "$OUT.shiftdrop.gtf"
   say "shiftdrop: $(tail -1 "$OUT.shiftdrop.log") -> $OUT.shiftdrop.gtf"
@@ -2707,10 +2707,10 @@ stage_repeatloci() {
 # altends: OPT-IN, named only (never part of `all`). $OUT.altends.gtf = $OUT.gtf with attributes on multi-exon transcript lines
 # whose commonest full-chain read 3' end is not the emitted (most extended) one: alt_tes, alt_tes_reads, alt_tes_polya_signal,
 # alt_tes_a_rich. No coordinate changes; $OUT.gtf is untouched. Why: about a quarter of A119b's correct chains mostly use a
-# polyA site upstream of the annotated one (docs/STEP0_tool_match_2026-11-11.md §11). Needs python3 + pysam.
+# polyA site upstream of the annotated one (docs/STEP0_tool_match_2026-11-11.md §11). `utilities alt-ends` (tools/alt_ends.py is the reference).
 stage_altends() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] altends needs $OUT.gtf (run assemble first), --bam and --fasta" >&2; exit 2; }
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/alt_ends.py" "$OUT.gtf" "$BAM" "$FASTA" "$OUT.altends.gtf.tmp" "$THREADS" > "$OUT.altends.log" 2>&1 \
+  rs_run utilities alt-ends "$OUT.gtf" "$BAM" "$FASTA" "$OUT.altends.gtf.tmp" "$THREADS" > "$OUT.altends.log" 2>&1 \
     || { echo "[rustle_pipeline] altends failed (see $OUT.altends.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.altends.gtf.tmp"; exit 1; }
   mv -f "$OUT.altends.gtf.tmp" "$OUT.altends.gtf"
   say "altends: $(tail -1 "$OUT.altends.log") -> $OUT.altends.gtf"

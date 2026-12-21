@@ -10,7 +10,8 @@ terminal-exon ends are never touched. OUT_GTF = GTF without the transcripts of s
 the primary reads carrying the moved intron have an insertion or deletion within 10 bp of it.
 Such chains are in RefSeq 2-4% of the time and their moved intron is annotated (RefSeq + CAT) 7-10% of the time on two
 gorilla and two human samples. It is a small clean-up of the isoform catalogue (0.3-0.9% of chains); no other
-stage reads its output. Uses no annotation. Last stdout line is the summary."""
+stage reads its output. Uses no annotation. Last stdout line is the summary.
+The driver runs `utilities shiftdrop` (src/gtf_filters.rs, same bytes; register 2570)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', 'bench', 'famcmp'))   # modules that stayed in bench/
 import sys, re, collections, multiprocessing
 from alt_events import load

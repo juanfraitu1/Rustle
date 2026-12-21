@@ -5,7 +5,8 @@
 OUT_GTF = GTF with, on a multi-exon transcript line whose commonest full-chain primary read 3' end lies more than MIN_DIST bp
 from the emitted 3' end and has >= MIN_READS reads: alt_tes (1-based), alt_tes_reads "n/total", alt_tes_polya_signal
 (AATAAA/ATTAAA 5-40 bp upstream), alt_tes_a_rich (genome after it: >= 12 A in 20 bp or 6 in a row = internal-priming
-signature). No coordinate changes; every other line is copied unchanged.'''
+signature). No coordinate changes; every other line is copied unchanged.
+The driver runs `utilities alt-ends` (src/gtf_filters.rs, same bytes; register 2570).'''
 import sys, re, collections
 from eq_classes import read_chain
 MIN_DIST, MIN_READS = 10, 2
