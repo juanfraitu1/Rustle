@@ -567,6 +567,16 @@ python3 $R/imap.py --selftest
 python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.gtf $P.fam.copies.tsv   # row 2567; STAT lines on stderr
 ```
 
+## The family graph (stage `graph`)
+
+- **DEFAULT, last step of `all` (register row 2569, user 2026-12-21; `RUSTLE_GRAPH=0` = off, `=1` = required).** Needs
+  seqwish and vg on PATH (pixi environment `graph`); without them `all` notes the skip and ends normally. One variation
+  graph per family with copies, assembled transcripts, both haplotypes (from `PREFIX.hap.vcf`) and, after the opt-in stage
+  `placed`, the placed sequences as paths; every stage's result joined onto it in `PREFIX.graph/FAMILY/` (`paths.tsv`,
+  `reads.tsv.gz`, `family.gfa`, `family.sites.tsv`) and `PREFIX.graph/aggregate.tsv`. Nothing is computed again and no
+  product of the run changes. Cost: A119b 18 min, HG002 6 min (of ~55 min for `all`). A family above 200 copies or a tool
+  call over `RUSTLE_GRAPH_TIMEOUT` (600 s) keeps its tables in genome coordinates (`linear`).
+
 ## Haplotypes per gene, and comparing samples on them
 
 ### Current state (2026-12-10, register rows 2212-2215 and 2330-2332)

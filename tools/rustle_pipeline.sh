@@ -388,7 +388,8 @@
 #     copy another copy has the sites for, and uses), g2s.tsv + g2s.genome.gtf (the nearest spliced copy's junctions written in each
 #     copy's own coordinates, no aligner), summary.tsv. Needs minimap2, seqwish, vg, samtools on PATH (pixi environment `graph`).
 #     Copies without transcripts are added with `tools/graph_compare.py stage ... --extra LOCI.tsv`. Reads the families output only.
-#   tools/rustle_pipeline.sh graph --bam B --fasta G --out PREFIX   OPT-IN (register 2569), named only: the family variation graph as
+#   tools/rustle_pipeline.sh graph --bam B --fasta G --out PREFIX   DEFAULT last in `all` (register 2569, user 2026-12-21; RUSTLE_GRAPH=0
+#     off, =1 required; skipped with a note when seqwish / vg are not on PATH), or by name: the family variation graph as
 #     the place every stage's result is written. PREFIX.graph/ = graphcmp's per-family graph (copies, assembled transcripts and, when
 #     PREFIX.hap.vcf exists, each copy's two haplotypes as paths) + tools/graph_aggregate.py: per family paths.tsv (per path: copy
 #     label, PSV label, EM status / reads, `missing` verdict, reads), reads.tsv.gz (per read: primary copy, tied copies, transcript,
@@ -1369,7 +1370,7 @@ case "${RUSTLE_POLISH_MONO_SHADOW_RATIO:-}" in ""|0) ;; *[!0-9.]*) echo "[rustle
 # hours later inside its stage
 for v in RUSTLE_FRAC_RESCUE RUSTLE_END_RESCUE RUSTLE_ONEREAD RUSTLE_TIED_FRAGMENTS RUSTLE_ONE_READ_CHAINS RUSTLE_ONEREAD_GATE RUSTLE_RANKED_LIST \
     RUSTLE_UNSPLICED_RELATIVES RUSTLE_FAMILIES_ADDITIONS RUSTLE_UNSPLICED_MEMBERS RUSTLE_COPIES_UNSPLICED RUSTLE_COPIES_SUPPORT RUSTLE_COPIES_CLUSTERS \
-    RUSTLE_MULTICOPY_MONO RUSTLE_MULTICOPY_GATE RUSTLE_HAP_HOM RUSTLE_FAMGTF_MEMBERS_ONLY RUSTLE_PSEUDOGENES_READS RUSTLE_PROTEINS_SIMILAR RUSTLE_SD_CONTEXT \
+    RUSTLE_MULTICOPY_MONO RUSTLE_MULTICOPY_GATE RUSTLE_HAP_HOM RUSTLE_FAMGTF_MEMBERS_ONLY RUSTLE_PSEUDOGENES_READS RUSTLE_PROTEINS_SIMILAR RUSTLE_SD_CONTEXT RUSTLE_GRAPH \
     RUSTLE_SHORTEXONS_KEEP RUSTLE_SEEDPOOL_KEEP; do
   case "${!v:-}" in ""|0|1) ;; *) echo "[rustle_pipeline] $v must be 0 or 1 (got '${!v}')" >&2; exit 2 ;; esac; done
 for v in RUSTLE_ONEREAD_MIN_SCORE RUSTLE_FRAC_RESCUE_CUT; do
@@ -4009,6 +4010,26 @@ stage_all() {
       bash "$0" haplotypes "${args[@]}" && { env | grep '^HAP_' | LC_ALL=C sort > "$OUT.hap.side.env" || true; } || say "all: haplotypes FAILED (see $OUT.hap.log); every other product is complete"
     fi
   }
+  # row 2569, DEFAULT (user 2026-12-21): stage `graph` last, every stage's result on the family graphs; changes no product.
+  # Unset = on when seqwish and vg are on PATH (pixi environment `graph`), else a note; RUSTLE_GRAPH=0 off, =1 required (missing
+  # tools or a failure stop the run). Not run again while PREFIX.graph/aggregate.tsv is newer than every input it joins.
+  all_graph() {
+    [ "${RUSTLE_GRAPH:-}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] || return 0
+    if ! command -v seqwish > /dev/null || ! command -v vg > /dev/null; then
+      [ "${RUSTLE_GRAPH:-}" != 1 ] || { say "all: graph needs seqwish and vg on PATH (pixi environment \`graph\`)"; exit 2; }
+      say "all: graph skipped: seqwish / vg not on PATH (pixi environment \`graph\`; RUSTLE_GRAPH=0 = off)"; return 0
+    fi
+    local a=$OUT.graph/aggregate.tsv f
+    if [ -s "$a" ]; then
+      for f in fam.copies.tsv final.gtf gtf hap.vcf copies.ties.tsv.gz copies.psv.tsv copies.em.tsv copies.copies.tsv fam.copy_label.tsv \
+               flag.missing_copy.tsv provenance.family_reads.tsv.gz hap.reads.tsv.gz placed.fa; do
+        [ ! -e "$OUT.$f" ] || [ "$OUT.$f" -ot "$a" ] || { a=; break; }
+      done
+      [ -z "$a" ] || return 0
+    fi
+    say "all: graph"
+    bash "$0" graph "${args[@]}" || { [ "${RUSTLE_GRAPH:-}" != 1 ] || exit 1; say "all: graph FAILED (see $OUT.graph.log); every other product is complete"; }
+  }
   all_earlyends() {
     [ "${RUSTLE_EARLYENDS:-1}" != 0 ] && [ -s "$OUT.gtf" ] || return 0
     if [ ! -s "$OUT.earlyends.gtf" ] || [ "$OUT.earlyends.gtf" -ot "$OUT.gtf" ]; then
@@ -4172,6 +4193,7 @@ stage_all() {
   if [ -n "$hap_pid" ]; then wait "$hap_pid" || true; hap_pid=""; cat "$OUT.hap.bg.err" >&2; rm -f "$OUT.hap.bg.err"
   else all_haplotypes; fi   # not a second time after a failed background run
   [ "$side_ran" = 1 ] || { all_capstarts; all_oneread; }
+  all_graph
   if [ -n "$cache_stamp" ]; then
     if [ "$fam_ran" = 1 ] && [ -d "$RUSTLE_CACHE_DIR/paf" ]; then
       local ce cn=0

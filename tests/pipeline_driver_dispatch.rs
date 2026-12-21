@@ -98,6 +98,7 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
         .arg(if candidates { "1" } else { "0" })
         .env_remove("RUSTLE_SEDEF_BED") // the caller's shell must not switch the SD context stage on
         .env_remove("RUSTLE_SD_CONTEXT")
+        .env("RUSTLE_GRAPH", "0") // nor the graph stage, which runs when seqwish + vg happen to be on the test machine's PATH
         .envs(env.iter().copied())
         .output()
         .expect("bash failed to spawn");
@@ -341,6 +342,7 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
             .arg(&log)
             .env("SETTING", setting)
             .env("FAIL_STAGE", fail)
+            .env("RUSTLE_GRAPH", "0")
             .output()
             .expect("bash failed to spawn");
         let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg" && *l != "multicopy_bg" && *l != "sdcontext_bg").map(String::from).collect();
@@ -444,7 +446,7 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
     );
     let run = || -> (Vec<String>, i32) {
         let _ = std::fs::remove_file(&log);
-        let o = Command::new("bash").arg("-c").arg(&script).arg(&stub_driver).arg(&log).output().expect("bash failed to spawn");
+        let o = Command::new("bash").arg("-c").arg(&script).arg(&stub_driver).arg(&log).env("RUSTLE_GRAPH", "0").output().expect("bash failed to spawn");
         let ran = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l != "flag_scan" && *l != "flag_bg" && *l != "multicopy_bg" && *l != "sdcontext_bg").map(String::from).collect();
         (ran, o.status.code().unwrap_or(-1))
     };
@@ -1245,6 +1247,52 @@ fn graph_runs_graphcmp_then_the_aggregator() {
     std::fs::write(format!("{}.placed.fa", out.display()), "x\n").unwrap();
     assert_eq!(run().status.code(), Some(0));
     assert!(std::fs::read_to_string(&calls).unwrap().starts_with(&format!("graph_compare.py stage vcf={o}.hap.vcf pl={o}.placed t=600\n", o = out.display())));
+}
+
+/// Row 2569 (user 2026-12-21): `all` ends with stage `graph` when the families table exists and seqwish + vg are on PATH;
+/// RUSTLE_GRAPH=0 turns it off, =1 makes missing tools an error; an up-to-date PREFIX.graph is not built again.
+#[test]
+fn all_ends_with_the_graph_stage_when_its_tools_are_there() {
+    let dir = common::scratch().join("pipeline_driver_dispatch");
+    let bin = dir.join("graph_tools");
+    std::fs::create_dir_all(&bin).unwrap();
+    for t in ["seqwish", "vg"] {
+        let p = bin.join(t);
+        std::fs::write(&p, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    }
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+    // the families table a minute old: file times of the scratch file system may be whole seconds (same second = not up to date)
+    let fam = |tag: &str| {
+        let _ = std::fs::remove_dir_all(dir.join(format!("{tag}.graph")));
+        let p = dir.join(format!("{tag}.fam.copies.tsv"));
+        std::fs::write(&p, "x\n").unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        std::fs::File::options().write(true).open(&p).unwrap().set_modified(old).unwrap();
+    };
+    fam("all_graph");
+    let (ran, code, _) = dispatch_env("all_graph", "all", false, false, &[("PATH", &path), ("RUSTLE_GRAPH", "")]);
+    assert_eq!((ran.last().map(String::as_str), code), (Some("graph"), 0), "{ran:?}");
+    // up to date: not built again
+    std::fs::create_dir_all(dir.join("all_graph.graph")).unwrap();
+    std::fs::write(dir.join("all_graph.graph/aggregate.tsv"), "x\n").unwrap();
+    let (ran, code, _) = dispatch_env("all_graph", "all", false, false, &[("PATH", &path), ("RUSTLE_GRAPH", "")]);
+    assert_eq!(code, 0);
+    assert!(!ran.contains(&"graph".to_string()), "{ran:?}");
+    fam("all_graph0");
+    let (ran, code, _) = dispatch_env("all_graph0", "all", false, false, &[("PATH", &path), ("RUSTLE_GRAPH", "0")]);
+    assert_eq!(code, 0);
+    assert!(!ran.contains(&"graph".to_string()), "{ran:?}");
+    // no tools (when the test machine itself has none on PATH): a note, or a stop under RUSTLE_GRAPH=1
+    let have = std::process::Command::new("bash").arg("-c").arg("command -v seqwish || command -v vg").output().unwrap().status.success();
+    if !have {
+        fam("all_graph_none");
+        let (ran, code, _) = dispatch_env("all_graph_none", "all", false, false, &[("RUSTLE_GRAPH", "")]);
+        assert_eq!(code, 0);
+        assert!(!ran.contains(&"graph".to_string()), "{ran:?}");
+        let (_, code, _) = dispatch_env("all_graph_none", "all", false, false, &[("RUSTLE_GRAPH", "1")]);
+        assert_eq!(code, 2);
+    }
 }
 
 /// Opt-in `xlift` (register 2526): refuses without an assembly or a target genome; compares only when --target-gtf is given.
