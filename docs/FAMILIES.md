@@ -1668,6 +1668,16 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   building once and 8.8 GB per assembly. Groups against Ren's tables with introns: TBC1D3 0.885 / 0.947 (whole genes
   0.879 / 0.558; holds), RBM8 exact, GOLGA8 0.868 / 0.546 against 0.796 / 0.639 on his alignment (recall under the
   floor, bar FAILS): more precise, split finer. His cut to the region shared by the CHM13 genes is not ported.
+  Tree from the copies' variation graph (rows 2571 / 2572, pre-registered, both FAIL, closed; nothing in the stage):
+  minimap2 + seqwish graph of the copies, columns read from the graph, neighbour joining. With substitutions from
+  `vg deconstruct` (row 2572) RBM8 is exact, GOLGA8 0.494 / 0.513 and TBC1D3 0.495 / 1.000 against the stage's
+  0.868 / 0.546 and 0.885 / 0.947: the graph shows 0.30 and 0.65 of the substitutions MAFFT's alignment shows.
+  `vg deconstruct` does write a valid VCF of the copies against the CHM13 copies (workspace `r2572_snarl_trees`).
+  FOR LATER, not tested as a rule (user 2026-12-21): neighbour joining on the stage's own MAFFT alignment gave the
+  same groups as IQ-TREE in seconds on the three families (RBM8 exact, GOLGA8 0.899 / 0.628, TBC1D3 0.885 / 0.948;
+  IQ-TREE 11-29 min). Seen families, a control without a bar: before IQ-TREE is dropped it needs a pre-registered
+  test on unseen families (script `r2571_graph_trees/gtree.py --nj`), and Ren's dates and bootstrap flags need
+  IQ-TREE's tree.
 
 ## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
 
