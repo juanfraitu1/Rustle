@@ -2,6 +2,7 @@
 """A panel of haplotype assemblies as ONE variation graph per gene family (register row 2583).
 
   panel_graph.py build OUT --ref REF_COPIES.fa HAP_COPIES.fa [...]   (minimap2 + seqwish on PATH; -t THREADS)
+  panel_graph.py sites OUT             (reads OUT.gfa + OUT.panel.tsv; register row 2585)
   panel_graph.py selftest
 
 Input: the copies of one family cut from each haplotype (e.g. the `get_sequence` FASTAs of Ren 2026's workflow, or stage
@@ -12,6 +13,10 @@ bench/pan_graph/gene_graph.py), and seqwish joins the aligned bases. Products:
   OUT.panel.tsv   name, n_sequences, reference copy of the best alignment, its contig / start / end, the input names
   OUT.gfa         the graph, one path per distinct sequence
   OUT.stats.tsv   input v graph sizes and the exactness check (every path spells its sequence)
+`sites` reads the graph back as the panel's alleles per reference copy, in genome coordinates (reference names end CONTIG:START-END,
+1-based, forward strand), counting only sequences whose best alignment is that copy:
+  OUT.sites.vcf   substitutions: AC = panel sequences with the base, AN = AC of every base there + those on the copy's own base
+  OUT.cover.bed   per stretch of a reference copy, the panel sequences on the copy's own node (0 = no panel sequence crosses it)
 shortcut: star alignment, so an insertion several haplotypes share but no reference copy has stays one node per sequence
 (column bases_off_reference is its upper bound); align those segments to each other if that share matters."""
 import collections, hashlib, os, re, subprocess, sys, tempfile
@@ -82,6 +87,57 @@ def build(out, ref, haps, threads=8):
     with open(out + '.stats.tsv', 'w') as h: h.write('\t'.join(k for k, _ in row) + '\n' + '\t'.join(str(v) for _, v in row) + '\n')
     print(' '.join(f'{k}={v}' for k, v in row)); return dict(row)
 
+def sites(out):
+    """seqwish joins identical aligned bases only: a substitution is a one-base node between the same two flanking steps as the
+    reference copy's own one-base node, whichever sequence carries it; walks in reverse are read on the other strand"""
+    W, of, R = {}, {}, {}
+    for l in open(out + '.panel.tsv'):
+        f = l.rstrip('\n').split('\t')
+        if f[0] == 'name' or not f[4].isdigit(): continue
+        W[f[0]] = int(f[1]); of[f[0]] = f[2]
+        if f[0] == f[2]: R[f[0]] = (f[3], int(f[4]))
+    S, walk = {}, {}
+    for l in open(out + '.gfa'):
+        if l[0] == 'S': f = l.split('\t'); S[f[1]] = f[2].strip()
+        elif l[0] == 'P':
+            f = l.split('\t', 3)
+            if f[1] in R: walk[f[1]] = f[2].split(',')
+    flip = lambda x: x[:-1] + ('-' if x[-1] == '+' else '+'); base = lambda x: S[x[:-1]] if x[-1] == '+' else S[x[:-1]].translate(RC)[::-1]
+    want = collections.defaultdict(set)                         # reference copy -> flank pairs of its one-base nodes
+    for r, w in walk.items():
+        for j in range(1, len(w) - 1):
+            if len(S[w[j][:-1]]) == 1: want[r].add((w[j - 1], w[j + 1]))
+    cov, alt = collections.Counter(), collections.Counter()
+    for l in open(out + '.gfa'):
+        if l[0] != 'P': continue
+        f = l.split('\t', 3); r = of.get(f[1])
+        if r not in walk: continue
+        w = f[2].split(','); k = W[f[1]]; wr = want[r]; got = set()
+        for x in {x[:-1] for x in w}: cov[r, x] += k
+        for j in range(1, len(w) - 1):
+            if len(S[w[j][:-1]]) != 1: continue
+            if (w[j - 1], w[j + 1]) in wr: got.add((w[j - 1], w[j + 1], base(w[j])))
+            elif (flip(w[j + 1]), flip(w[j - 1])) in wr: got.add((flip(w[j + 1]), flip(w[j - 1]), base(flip(w[j]))))
+        for g in got: alt[(r, *g)] += k
+    rows, bed = [], []
+    for r, w in sorted(walk.items()):
+        c, pos = R[r]
+        for j, x in enumerate(w):
+            n = len(S[x[:-1]]); bed.append((c, pos - 1, pos - 1 + n, cov[r, x[:-1]], r))
+            if n == 1 and 0 < j < len(w) - 1:
+                ref = base(x); ac = {b: alt[r, w[j - 1], w[j + 1], b] for b in 'ACGT'}; an = sum(ac.values())   # the copy's own base is one of the four
+                rows += [(c, pos, ref, b, ac[b], an, r) for b in 'ACGT' if b != ref and ac[b]]
+            pos += n
+    rows.sort(key=lambda x: (x[0], x[1], x[3])); bed.sort()
+    with open(out + '.sites.vcf.tmp', 'w') as h:
+        h.write('##fileformat=VCFv4.2\n##INFO=<ID=AC,Number=1,Type=Integer,Description="panel sequences of this copy with the base">\n##INFO=<ID=AN,Number=1,Type=Integer,Description="panel sequences of this copy with any single base here">\n##INFO=<ID=COPY,Number=1,Type=String,Description="reference copy">\n'
+                + ''.join(f'##contig=<ID={c}>\n' for c in sorted({x[0] for x in rows})) + '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n')
+        h.writelines(f'{c}\t{p}\t.\t{a}\t{b}\t.\t.\tAC={ac};AN={an};COPY={r}\n' for c, p, a, b, ac, an, r in rows)
+    os.replace(out + '.sites.vcf.tmp', out + '.sites.vcf')
+    with open(out + '.cover.bed.tmp', 'w') as h: h.writelines('\t'.join(map(str, x)) + '\n' for x in bed)
+    os.replace(out + '.cover.bed.tmp', out + '.cover.bed')
+    print(f'{os.path.basename(out)}: {len(rows)} panel substitutions on {len(walk)} reference copies -> {out}.sites.vcf'); return rows
+
 def selftest():
     import random, shutil
     if not (shutil.which('minimap2') and shutil.which('seqwish')): print('selftest skipped: minimap2 / seqwish not on PATH'); return
@@ -91,12 +147,16 @@ def selftest():
         r = build(d + '/x', d + '/r.fa', [d + '/h1.fa', d + '/h2.fa'], 2)
         assert r['sequences'] == 4 and r['distinct'] == 2 and r['paths_exact'] == 2 and r['graph_bases'] == 3001 and r['bases_off_reference'] == 1, r
         t = [l.rstrip('\n').split('\t') for l in open(d + '/x.panel.tsv')]
+        v = sites(d + '/x'); alt = 'T' if a[1500] != 'T' else 'G'
+        assert v == [('chr1', 1601, a[1500], alt, 2, 4, 'REF_chr1:101-3100')], v      # 2 of 4 sequences (the reference + its twin on the copy's base)
+        assert [l.split('\t')[3] for l in open(d + '/x.cover.bed')] == ['4', '2', '4'], open(d + '/x.cover.bed').read()
         assert t[1][:6] == ['REF_chr1:101-3100', '2', 'REF_chr1:101-3100', 'chr1', '101', '3100'] and t[2][:3] == ['P1', '2', 'REF_chr1:101-3100'] and t[2][6] == 'H1_c:1-3000,H2_c:1-3000', t
     print('selftest ok')
 
 if __name__ == '__main__':
     a = sys.argv[1:]
     if a[:1] == ['selftest']: selftest()
+    elif a[:1] == ['sites'] and len(a) == 2: sites(a[1])
     elif a[:1] == ['build'] and '--ref' in a:
         t = int(a.pop(a.index('-t') + 1)) if '-t' in a else 8
         if '-t' in a: a.remove('-t')
