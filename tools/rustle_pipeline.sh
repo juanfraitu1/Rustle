@@ -395,6 +395,8 @@
 #     haplotype), family.gfa (the graph, every path tagged with its row) and family.sites.tsv (PSV / ALLELE / MIXED); aggregate.tsv
 #     per family. Nothing is computed again and no read is aligned to the graph. A family above 200 copies or with a tool call over
 #     RUSTLE_GRAPH_TIMEOUT seconds (default 600) keeps the same tables in genome coordinates, status `linear`. Changes no product.
+#     After stage `placed` on the same prefix (PREFIX.placed.fa not older than PREFIX.fam.copies.tsv) each placed sequence is a
+#     path PLACED#PLACED_i tied to the copy it was cut from, with its call / pull in paths.tsv and its reads in reads.tsv.gz.
 #   tools/rustle_pipeline.sh xlift --fasta G --out PREFIX --target OTHER_GENOME.fa [--target-gtf OTHER.gtf [--target-bam OTHER.bam] [--boundary]] [--threads N]   OPT-IN (register 2526):
 #     the assembly (PREFIX.final.gtf, else PREFIX.gtf) moved to another species' genome, no annotation read: PREFIX.xlift.lifted.gtf,
 #     PREFIX.xlift.lift.tsv (per transcript: lifted, intron chain kept, splice sites at the lifted place), PREFIX.xlift.lift.introns.tsv.
@@ -2668,14 +2670,15 @@ stage_graphcmp() {
 }
 # graph: OPT-IN, named only (register 2569, never part of `all`). graphcmp's family graphs with every stage's result joined on.
 stage_graph() {
-  local gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3} vcf=
+  local gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3} vcf= pl=
   [ -s "$gtf" ] || gtf="$OUT.gtf"
   [ -s "$OUT.fam.copies.tsv" ] || { echo "[rustle_pipeline] graph needs $OUT.fam.copies.tsv (run families first)" >&2; exit 2; }
   [ -s "$gtf" ] || { echo "[rustle_pipeline] graph needs the assembly $OUT.final.gtf or $OUT.gtf (run assemble first)" >&2; exit 2; }
   [ ! "$OUT.fam.copies.tsv" -ot "$OUT.gtf" ] || { echo "[rustle_pipeline] graph: $OUT.fam.copies.tsv is older than $OUT.gtf (another assembly): run families again" >&2; exit 2; }
   [ ! -s "$OUT.hap.vcf" ] || vcf="$OUT.hap.vcf"
+  [ ! -s "$OUT.placed.fa" ] || [ ! -s "$OUT.placed.d/contigs.tsv" ] || [ "$OUT.placed.fa" -ot "$OUT.fam.copies.tsv" ] || pl="$OUT.placed"
   rm -rf "$OUT.graph"
-  { RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
+  { RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPHCMP_PLACED="$pl" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
       && $py "$RP_DRIVER_DIR/graph_aggregate.py" aggregate "$OUT" "$OUT.graph"; } > "$OUT.graph.log" 2>&1 \
     || { echo "[rustle_pipeline] graph failed (see $OUT.graph.log); the run's products are unaffected" >&2; exit 1; }
   say "graph: $(tail -1 "$OUT.graph.log")"

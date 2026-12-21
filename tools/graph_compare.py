@@ -314,6 +314,31 @@ def retro_followed(d, parent, members):
         rows.append((m, parent, top, max((len(J[parent + '|' + t]) for t in bt), default=0), ','.join(bt[:5]) or '.', len(bt)))
     return rows
 
+def placed_by_copy(prefix, F):
+    """stage `placed` output PREFIX.placed -> {copy name: [(PLACED#PLACED_i, sequence)]}; a sequence's copy is the family copy
+    holding >= half of the span of the locus it was cut from (PREFIX.placed.d/contigs.bed)"""
+    span = {l.split('\t')[3].strip(): (l.split('\t')[0], int(l.split('\t')[1]), int(l.split('\t')[2])) for l in open(prefix + '.d/contigs.bed')}
+    seq = fasta(prefix + '.fa'); out = collections.defaultdict(list)
+    for l in open(prefix + '.d/contigs.tsv'):
+        f = l.rstrip('\n').split('\t')
+        if f[0] == 'contig' or f[2] not in span or f[0] not in seq: continue
+        c, a, b = span[f[2]]; best, bj = None, 0
+        for fam in F.values():                                  # of nested copies the one fitting the locus best (overlap / union), as graph_aggregate.Copies.at
+            for n, (cc, _, s, e) in fam.items():
+                o = min(b, e) - max(a, s)
+                if cc == c and o >= 0.5 * (b - a) and o > 0 and (o / (max(b, e) - min(a, s)), n) > (bj, best or ''): best, bj = n, o / (max(b, e) - min(a, s))
+        if best: out[best].append((f'PLACED#{f[0]}', seq[f[0]].upper()))
+    return out
+
+def placed_tie(name, q, n, target):
+    """-> the best minimap2 -c --eqx asm20 record of sequence q on copy n's locus sequence, named for the store, or None"""
+    import tempfile, gene_graph
+    with tempfile.NamedTemporaryFile('w', suffix='.fa') as t:
+        t.write(f'>{n}\n{target}\n'); t.flush()
+        recs = [l.split('\t') for l in gene_graph.sh(['minimap2', '-c', '--eqx', '-x', 'asm20', '--secondary=no', t.name, '-'], inp=f'>{name}\n{q}\n').splitlines()]
+    if not recs: return None
+    r = max(recs, key=lambda x: int(x[9])); return '\t'.join(r)
+
 def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=True, near=False, column=False, retro=None):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'pan_graph'))
     import csv, shutil, gene_graph
@@ -351,6 +376,10 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
     # junctions.tsv keeps every call but its node ids and offsets move where a haplotype base splits a node.
     hv = os.environ.get('RUSTLE_GRAPHCMP_VCF')
     if hv: import vgstore; V = vgstore.vcf_index(hv); hets = 0
+    # RUSTLE_GRAPHCMP_PLACED=PREFIX.placed (opt-in, register 2569): each sequence of stage `placed` (PLACED_i = the genome around a
+    # family locus with a read cluster's differences written in) rides on its family's graph as path PLACED#PLACED_i, tied to the
+    # copy holding >= half of its locus by a minimap2 --eqx alignment, so its own differences are bubbles of that copy.
+    pl = os.environ.get('RUSTLE_GRAPHCMP_PLACED'); PL = placed_by_copy(pl, F) if pl else {}
     # the comparing half in Rust when its binary is at hand (src/graph_compare.rs, register 2359: the same tables byte for byte, about 5 x faster);
     # RUSTLE_GRAPH_COMPARE_PYTHON=1 = this script's own code
     rust = None if os.environ.get('RUSTLE_GRAPH_COMPARE_PYTHON') == '1' else os.environ.get('RUSTLE_GRAPH_COMPARE_BIN') or shutil.which('graph_compare')
@@ -365,6 +394,10 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
             store = ({}, [])
             for n in loci:
                 e, t, k = vgstore.hap_locus(n, *O[n], loci[n][0], V); store[0].update(e); store[1].extend(t); hets += k
+        for n in loci:
+            for name, q in PL.get(n, ()):
+                tie = placed_tie(name, q, n, loci[n][0])
+                if tie: store = store or ({}, []); store[0][name] = q; store[1].append(tie)
         try:
             if R.get(f):
                 kids = collections.defaultdict(list)
@@ -452,6 +485,20 @@ def selftest():
     open(os.path.join(d, 'loci.fa'), 'w').write(''.join(f'>{c}\n{seq(c)}\n' for c in 'ABCDE'))
     rows = junction_table(d, os.path.join(d, 'j.tsv'), True); assert len(rows) == 1 and rows[0][2:] == (3, 'used', 'site', 'absent', 'used', 'used'), rows
     assert g2g(G) == [] and introns({'x': [(0, 10), (24, 34)]}) == ({(10, 24)}, {((10, 24),)})
+    # RUSTLE_GRAPHCMP_PLACED: a placed sequence goes to the copy holding its locus and is tied to it by an exact-base record
+    import random, shutil
+    if shutil.which('minimap2'):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'pan_graph'))
+        random.seed(3); ref = ''.join(random.choice('ACGT') for _ in range(3000)); q = ref[200:1500] + ref[1500:2800]
+        q = q[:600] + ('C' if q[600] != 'C' else 'G') + q[601:]
+        os.makedirs(os.path.join(d, 'pl.d'))
+        open(os.path.join(d, 'pl.d', 'contigs.bed'), 'w').write('c\t100\t400\tL1\nz\t0\t10\tL2\n')
+        open(os.path.join(d, 'pl.d', 'contigs.tsv'), 'w').write('contig\tgroup\tlocus\tread\tlength\nPLACED_0\tL1\tL1\t.\t2600\nPLACED_1\tL2\tL2\t.\t5\n')
+        open(os.path.join(d, 'pl.fa'), 'w').write(f'>PLACED_0\n{q}\n>PLACED_1\nACGTA\n')
+        PB = placed_by_copy(os.path.join(d, 'pl'), {'F': {'F.0': ('c', '+', 0, 3000), 'F.1': ('c', '+', 390, 3000)}, 'G': {'G.0': ('c', '+', 50, 450)}})
+        assert list(PB) == ['G.0'] and PB['G.0'][0] == ('PLACED#PLACED_0', q), PB      # nested: G.0 fits locus 100-400 best
+        tie = placed_tie('PLACED#PLACED_0', q, 'F.0', ref).split('\t')
+        assert tie[0] == 'PLACED#PLACED_0' and tie[5] == 'F.0' and tie[7] == '200' and 'X' in tie[-1] and 'M' not in tie[-1].split(':')[-1], tie
     print('selftest ok')
 
 if __name__ == '__main__':
