@@ -2,7 +2,8 @@
 """PREREG r1640 (docs/PREREG_flair_profile_2026-11-11.md): chain-level emulation of FLAIR collapse, without realignment.
 
   flair_like.py BAM REFSEQ DEFAULT_GTF FLAIR_GTF OUT_TSV [THREADS]      (selftest: flair_like.py selftest)
-OUT_TSV: contig, introns, reads with the chain, assigned reads (E1), dropped as subset, assigned + unspliced reads (E2), in refseq, in flair."""
+OUT_TSV: contig, introns, reads with the chain, assigned reads (E1), dropped as subset, assigned + unspliced reads (E2), in refseq, in flair.
+The driver runs `bam_tables flair-like firstpass | gtf` (src/flair_like.rs, same bytes; register 2570)"""
 import sys, collections, multiprocessing, statistics
 from eq_classes import read_chain
 sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', 'bench', 'famcmp'))

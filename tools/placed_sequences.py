@@ -31,7 +31,8 @@ table: OUT.placed.tsv, one row per contig: cluster reads, how many now have thei
   (NEW.bam drops the read's place at its relative once a contig fits it, row 2478): equidistance, clip_excess,
   junction_novelty, hallmarks = how many of rule C's three signs, rule_c = yes when >= 2. See docs/FAMILIES.md, chapter "Missing copies: stage `placed`".
 A contig is a sequence the reference lacks at that locus: a copy or an allele. `apart` is not a proof of a copy.
---selftest runs the pure parts."""
+--selftest runs the pure parts.
+The driver runs `bam_tables placed-sequences` (src/placed.rs, same bytes; register 2570)"""
 import sys, os, csv, gzip, collections
 from eq_classes import read_chain
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
