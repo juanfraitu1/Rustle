@@ -444,7 +444,7 @@ pub fn hap_collect(gtf: &str, bam: &str, contigs: &str, dir: &str, fam: &str, ru
             jobs.push((ci, from, g.len()));
         }
     }
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let parts: Vec<[String; 5]> = pool.install(|| jobs.par_iter().map(|&(ci, a, b)| unit(bam, &contigs[ci], &genes[&contigs[ci]], a, b, rules)).collect::<Result<_>>())?;
     for ci in 0..contigs.len() {
         for (k, ext) in ["", ".sites", ".vars", ".cov", ".indels"].iter().enumerate().take(if rules.indels { 5 } else { 4 }) {

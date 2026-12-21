@@ -2408,13 +2408,7 @@ pub mod arms {
                 let n = flat.len();
                 let mut parent: Vec<usize> = (0..n).collect();
 
-                fn find(p: &mut Vec<usize>, x: usize) -> usize {
-                    if p[x] != x {
-                        let r = find(p, p[x]);
-                        p[x] = r;
-                    }
-                    p[x]
-                }
+                use crate::uf_find as find;
 
                 for i in 0..n {
                     for j in (i + 1)..n {
@@ -5233,7 +5227,7 @@ pub mod arms {
         /// Intron `(donor, acceptor)` chain implied by an ascending half-open exon block list. Inverse of
         /// `exon_blocks_str`.
         pub fn introns_of(exons: &[(u64, u64)]) -> Vec<(u64, u64)> {
-            exons.windows(2).map(|w| (w[0].1, w[1].0)).collect()
+            crate::introns_of(&exons).collect()
         }
 
         fn parse_exons(s: &str) -> Result<Vec<(u64, u64)>> {
@@ -9601,17 +9595,7 @@ pub mod arms {
         }
 
         /// Sort and merge intervals; touching intervals (`s <= last.end`) merge, as the prototype's `merge`.
-        pub fn merge(mut iv: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
-            iv.sort();
-            let mut out: Vec<(u64, u64)> = Vec::with_capacity(iv.len());
-            for (s, e) in iv {
-                match out.last_mut() {
-                    Some(last) if s <= last.1 => last.1 = last.1.max(e),
-                    _ => out.push((s, e)),
-                }
-            }
-            out
-        }
+        pub use crate::merge_ivs as merge;
 
         fn exon_sum(ex: &[(u64, u64)]) -> u64 {
             ex.iter().map(|(s, e)| e - s).sum()
@@ -9623,12 +9607,8 @@ pub mod arms {
             fn new(n: usize) -> Self {
                 UnionFind((0..n).collect())
             }
-            fn find(&mut self, mut x: usize) -> usize {
-                while self.0[x] != x {
-                    self.0[x] = self.0[self.0[x]];
-                    x = self.0[x];
-                }
-                x
+            fn find(&mut self, x: usize) -> usize {
+                crate::uf_find(&mut self.0, x)
             }
             /// `parent[find(a)] = find(b)`, the prototype's orientation.
             fn attach(&mut self, a: usize, b: usize) {
@@ -10004,7 +9984,7 @@ pub mod arms {
                     continue;
                 }
                 let introns: Vec<(u64, u64)> =
-                    r.blocks.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+                    crate::introns_of(&r.blocks).collect();
                 let (first, last) = (r.blocks[0].0, r.blocks[r.blocks.len() - 1].1);
                 let mut seen: BTreeSet<usize> = BTreeSet::new();
                 for &(s, e) in &r.blocks {
@@ -10379,19 +10359,6 @@ pub mod arms {
             fams
         }
 
-        fn revcomp(s: &[u8]) -> Vec<u8> {
-            s.iter()
-                .rev()
-                .map(|b| match b.to_ascii_uppercase() {
-                    b'A' => b'T',
-                    b'C' => b'G',
-                    b'G' => b'C',
-                    b'T' => b'A',
-                    _ => b'N',
-                })
-                .collect()
-        }
-
         fn spliced_seq(
             genome: &GenomeIndex,
             chrom: &str,
@@ -10405,7 +10372,7 @@ pub mod arms {
                 }
             }
             if strand == '-' {
-                revcomp(&s)
+                crate::seq_utils::reverse_complement(&s)
             } else {
                 s
             }
@@ -10561,7 +10528,7 @@ pub mod arms {
                 end: n.end(),
                 n_reads: n.n_reads.min(u32::MAX as u64) as u32,
                 strand: n.strand,
-                introns: n.exons.windows(2).map(|w| (w[0].1, w[1].0)).collect(),
+                introns: crate::introns_of(&n.exons).collect(),
                 seq: spliced_seq(genome, &n.chrom, &n.exons, n.strand),
                 distinguishing_uniq: 0,
                 core_bp: 0,
@@ -26297,7 +26264,7 @@ pub mod denovo_pipeline {
                 collapse_enumerate: crate::env_on("RUSTLE_COLLAPSE_ENUMERATE"),
                 collapse_expressed: crate::env_on("RUSTLE_COLLAPSE_EXPRESSED"),
                 dna_family_fallback: crate::env_on("RUSTLE_DNA_FAMILY_FALLBACK"),
-                dna_family_max_softmask: env_num("RUSTLE_DNA_FAMILY_MAX_SOFTMASK", 0.30),
+                dna_family_max_softmask: crate::env_parse("RUSTLE_DNA_FAMILY_MAX_SOFTMASK", 0.30),
                 // Readthrough/mis-chain gate SENSITIVITY toggle: RUSTLE_KEEP_READTHROUGH=1 disables both gates
                 // (readthroughs that connect copies are then NOT filtered). Default (unset) = gates ON = today.
                 filter_readthrough: !crate::env_on("RUSTLE_KEEP_READTHROUGH"),
@@ -27334,19 +27301,12 @@ pub mod denovo_pipeline {
     /// Must run on TRANSCRIPTS, before `collapse_loci_span_aware`: a readthrough is the longest object in its span,
     /// so after collapse it becomes the representative of every locus it covers, and dropping that rep deletes the
     /// real copies with it (the DAZ 298 kb span absorbed DAZ2 into DAZ1's group).
-    /// Env override for a gate threshold (sensitivity-analysis knob). Unset => the compiled default, so a normal
-    /// run is byte-identical. Lets `bench/soto/gate_sensitivity_sweep.sh` vary the readthrough/mis-chain gates
-    /// without recompiling.
-    fn env_num<T: std::str::FromStr>(key: &str, default: T) -> T {
-        crate::env_parse(key, default)
-    }
-
     pub fn retain_non_readthrough(
         transcripts: &mut Vec<DenovoTranscript>,
         support: &DetHashMap<(String, u64, u64), usize>,
         tag: &str,
     ) {
-        let min_distinct = env_num("RUSTLE_READTHROUGH_MIN_DISTINCT", READTHROUGH_MIN_DISTINCT);
+        let min_distinct = crate::env_parse("RUSTLE_READTHROUGH_MIN_DISTINCT", READTHROUGH_MIN_DISTINCT);
         // Same predicate as `is_unspliced_readthrough`, over a per-chromosome list of supported junctions sorted
         // by donor: engulfed junctions have start <= donor and acceptor <= end (so donor < end), found by a binary
         // search and a scan of that window (was: the whole junction map per single-exon transcript).
@@ -27463,8 +27423,8 @@ pub mod denovo_pipeline {
         support: &DetHashMap<(String, u64, u64), usize>,
         tag: &str,
     ) {
-        let giant_bp = env_num("RUSTLE_MISCHAIN_GIANT_BP", MISCHAIN_GIANT_INTRON_BP);
-        let min_reads = env_num("RUSTLE_MISCHAIN_MIN_READS", MISCHAIN_MIN_JUNCTION_READS);
+        let giant_bp = crate::env_parse("RUSTLE_MISCHAIN_GIANT_BP", MISCHAIN_GIANT_INTRON_BP);
+        let min_reads = crate::env_parse("RUSTLE_MISCHAIN_MIN_READS", MISCHAIN_MIN_JUNCTION_READS);
         let mut dropped = Vec::new();
         transcripts.retain(|t| {
             let mc = is_giant_intron_mischain(t, support, giant_bp, min_reads);
@@ -29584,19 +29544,7 @@ pub mod denovo_pipeline {
             .map(|v| v.iter().map(|&(s, e)| e - s).sum())
             .collect();
         let mut parent: Vec<usize> = (0..n).collect();
-        fn find(p: &mut Vec<usize>, i: usize) -> usize {
-            let mut r = i;
-            while p[r] != r {
-                r = p[r];
-            }
-            let mut c = i;
-            while p[c] != r {
-                let nx = p[c];
-                p[c] = r;
-                c = nx;
-            }
-            r
-        }
+        use crate::uf_find as find;
         for i in 0..n {
             for j in (i + 1)..n {
                 if raw[i].0 != raw[j].0 || raw[i].1 >= raw[j].2 || raw[j].1 >= raw[i].2 {
@@ -32717,19 +32665,7 @@ pub mod denovo_pipeline {
             return true;
         }
         let mut parent: Vec<usize> = (0..n).collect();
-        fn find(p: &mut [usize], x: usize) -> usize {
-            let mut r = x;
-            while p[r] != r {
-                r = p[r];
-            }
-            let mut c = x;
-            while p[c] != r {
-                let nx = p[c];
-                p[c] = r;
-                c = nx;
-            }
-            r
-        }
+        use crate::uf_find as find;
         for &(a, b) in edges {
             let ra = find(&mut parent, a);
             let rb = find(&mut parent, b);
@@ -33283,8 +33219,12 @@ pub mod denovo_pipeline {
     ///
     /// `RUSTLE_MM2_SEED` overrides it, e.g. `RUSTLE_MM2_SEED="-k 9 -w 3"`.
     pub(crate) fn primary_seed_args() -> Vec<String> {
-        match std::env::var("RUSTLE_MM2_SEED") {
-            Ok(v) if !v.trim().is_empty() => v.split_whitespace().map(str::to_string).collect(),
+        seed_args_of(std::env::var("RUSTLE_MM2_SEED").ok())
+    }
+    /// RUSTLE_MM2_SEED's value as minimap2 arguments (the rule, testable without the process-wide variable)
+    fn seed_args_of(v: Option<String>) -> Vec<String> {
+        match v {
+            Some(v) if !v.trim().is_empty() => v.split_whitespace().map(str::to_string).collect(),
             _ => vec!["-x".to_string(), "asm20".to_string()],
         }
     }
@@ -36051,13 +35991,7 @@ pub mod denovo_pipeline {
     }
 
     /// Iterative union-find (mirrors `family_detect`'s, kept local to avoid widening that module's API).
-    use crate::uf_find;
-    fn uf_union(parent: &mut [usize], a: usize, b: usize) {
-        let (ra, rb) = (uf_find(parent, a), uf_find(parent, b));
-        if ra != rb {
-            parent[ra] = rb;
-        }
-    }
+    use crate::{uf_find, uf_union};
 
     /// Opposite-strand overlapping copies collapse only when the minority copy has fewer than `1/DENOM` the
     /// reads of its overlapping partner — a strand artifact (a few antisense reads on a real transcript), not
@@ -36493,7 +36427,7 @@ pub mod denovo_pipeline {
                     );
                 }
                 let min_distinct =
-                    env_num("RUSTLE_READTHROUGH_MIN_DISTINCT", READTHROUGH_MIN_DISTINCT);
+                    crate::env_parse("RUSTLE_READTHROUGH_MIN_DISTINCT", READTHROUGH_MIN_DISTINCT);
                 let expect: Vec<String> = reps
                     .iter()
                     .filter(|t| {
@@ -37635,23 +37569,15 @@ pub mod denovo_pipeline {
 
         #[test]
         fn primary_seed_args_defaults_to_asm20_and_is_overridable() {
+            // the rule without the process-wide variable: setting it raced with er_primary_tier_is_the_sensitive_seed_by_default
+            // (audit 2026-12-21: that test failed once in a parallel run)
             // Default must stay asm20 so no existing catalog moves.
-            std::env::remove_var("RUSTLE_MM2_SEED");
-            assert_eq!(
-                primary_seed_args(),
-                vec!["-x".to_string(), "asm20".to_string()]
-            );
+            assert_eq!(seed_args_of(None), vec!["-x".to_string(), "asm20".to_string()]);
             // An override is split on whitespace into separate argv entries -- passing "-k 9 -w 3" as ONE
             // argument would make minimap2 reject it.
-            std::env::set_var("RUSTLE_MM2_SEED", "-k 9 -w 3");
-            assert_eq!(primary_seed_args(), vec!["-k", "9", "-w", "3"]);
+            assert_eq!(seed_args_of(Some("-k 9 -w 3".into())), vec!["-k", "9", "-w", "3"]);
             // Blank / whitespace-only falls back rather than passing an empty argv.
-            std::env::set_var("RUSTLE_MM2_SEED", "   ");
-            assert_eq!(
-                primary_seed_args(),
-                vec!["-x".to_string(), "asm20".to_string()]
-            );
-            std::env::remove_var("RUSTLE_MM2_SEED");
+            assert_eq!(seed_args_of(Some("   ".into())), vec!["-x".to_string(), "asm20".to_string()]);
         }
 
         #[test]
@@ -43987,7 +43913,7 @@ pub mod denovo_pipeline {
         }
 
         /// Hash of a genomic intron chain `(donor, acceptor)` in the 0-based half-open convention every reader here uses
-        /// (`exons.windows(2).map(|w| (w[0].1, w[1].0))`; a GTF transcript gives the same pairs from `(start-1, end)` exons).
+        /// (`crate::introns_of(&exons)`; a GTF transcript gives the same pairs from `(start-1, end)` exons).
         pub fn tss_chain_hash(introns: &[(u64, u64)]) -> u64 {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -44223,7 +44149,7 @@ pub mod denovo_pipeline {
                     return;
                 }
                 let rev = flags.is_reverse_complemented();
-                let introns: Vec<(u64, u64)> = exons.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+                let introns: Vec<(u64, u64)> = crate::introns_of(&exons).collect();
                 let capped = tss_cap_clip(ops, rev, seq_len, base_at);
                 self.push(
                     chrom,
@@ -44472,7 +44398,7 @@ pub mod denovo_pipeline {
                         continue;
                     }
                     let introns: Vec<(u64, u64)> =
-                        runs.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+                        crate::introns_of(&runs).collect();
                     out.push(Skeleton {
                         chrom: wc.clone(),
                         start: runs[0].0,
@@ -44566,7 +44492,7 @@ pub mod denovo_pipeline {
                     let overlaps = e0 > s0 && served * 2 >= e0 - s0;
                     if bp >= min_bp && !overlaps {
                         let introns: Vec<(u64, u64)> =
-                            g.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+                            crate::introns_of(&g).collect();
                         let n = rs
                             .iter()
                             .filter(|r| r.ref_end.min(e0) > r.ref_start.max(s0))
@@ -44724,7 +44650,7 @@ pub mod denovo_pipeline {
                 return None;
             }
             // introns = gaps between consecutive exons (the shared exon-parser derivation).
-            let introns: Vec<(u64, u64)> = exons.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+            let introns: Vec<(u64, u64)> = crate::introns_of(&exons).collect();
             Some(PrimaryRead {
                 chrom: chrom.to_string(),
                 ref_start,
@@ -44801,7 +44727,7 @@ pub mod denovo_pipeline {
             if exons.is_empty() {
                 return None;
             }
-            let introns: Vec<(u64, u64)> = exons.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+            let introns: Vec<(u64, u64)> = crate::introns_of(&exons).collect();
             let pr = PrimaryRead {
                 chrom: chrom.to_string(),
                 ref_start,
@@ -47511,7 +47437,7 @@ pub mod denovo_pipeline {
                     }
                 }
                 let ref_end = exons.last().map(|e| e.1).unwrap_or(ref_start);
-                let introns: Vec<(u64, u64)> = exons.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+                let introns: Vec<(u64, u64)> = crate::introns_of(&exons).collect();
                 if flags.is_secondary() && introns.is_empty() && unspliced_sec != UnsplicedSecondary::Seed {
                     if unspliced_sec == UnsplicedSecondary::Support {
                         acc.unspliced_sec.push(PrimaryRead {
@@ -47607,16 +47533,8 @@ pub mod denovo_pipeline {
             }
             let mut deep = std::collections::BTreeMap::new();
             'family: for (fam, by_chrom) in windows {
-                for (chrom, mut ivs) in by_chrom {
-                    ivs.sort_unstable();
-                    let mut merged: Vec<(u64, u64)> = Vec::new();
-                    for (a, b) in ivs {
-                        match merged.last_mut() {
-                            Some(l) if a <= l.1 => l.1 = l.1.max(b),
-                            _ => merged.push((a, b)),
-                        }
-                    }
-                    for (a, b) in merged {
+                for (chrom, ivs) in by_chrom {
+                    for (a, b) in crate::merge_ivs(ivs) {
                         let region: noodles_core::Region = format!("{chrom}:{}-{}", a + 1, b.max(a + 1)).parse()?;
                         let mut n = 0u64;
                         for result in reader.query(&header, &index, &region)? {
@@ -47682,17 +47600,9 @@ pub mod denovo_pipeline {
             let mut deep = std::collections::BTreeMap::new();
             for (fam, by_chrom) in windows {
                 let mut worst = 0u64;
-                for (chrom, mut ivs) in by_chrom {
+                for (chrom, ivs) in by_chrom {
                     let Some(id) = header.reference_sequences().get_index_of(chrom.as_bytes()) else { continue };
-                    ivs.sort_unstable();
-                    let mut merged: Vec<(u64, u64)> = Vec::new();
-                    for (a, b) in ivs {
-                        match merged.last_mut() {
-                            Some(l) if a <= l.1 => l.1 = l.1.max(b),
-                            _ => merged.push((a, b)),
-                        }
-                    }
-                    for (a, b) in merged {
+                    for (a, b) in crate::merge_ivs(ivs) {
                         let lo = noodles_core::Position::try_from(usize::try_from(a + 1)?)?;
                         let hi = noodles_core::Position::try_from(usize::try_from(b.max(a + 1))?)?;
                         let mut spans: Vec<(u64, u64)> = index
@@ -47760,7 +47670,7 @@ pub mod denovo_pipeline {
                         chrom: chrom.to_string(),
                         ref_start,
                         ref_end: exons.last().map(|e| e.1).unwrap_or(ref_start),
-                        introns: exons.windows(2).map(|w| (w[0].1, w[1].0)).collect(),
+                        introns: crate::introns_of(&exons).collect(),
                         reverse: flags.is_reverse_complemented(),
                     });
                 }
@@ -51856,7 +51766,7 @@ pub mod denovo_pipeline {
                     b_read(1),
                 ] {
                     let introns: Vec<(u64, u64)> =
-                        ex.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+                        crate::introns_of(&ex).collect();
                     acc.push("c1", ex[0].0, ex[ex.len() - 1].1, &introns, false);
                 }
                 acc.push("c1", 8000, 8500, &[], false);
@@ -51900,7 +51810,7 @@ pub mod denovo_pipeline {
                     chrom: "c1".into(),
                     ref_start: ex[0].0,
                     ref_end: ex[ex.len() - 1].1,
-                    introns: ex.windows(2).map(|w| (w[0].1, w[1].0)).collect(),
+                    introns: crate::introns_of(&ex).collect(),
                     reverse: false,
                 };
                 let pool = vec![
@@ -52418,7 +52328,7 @@ pub mod denovo_pipeline {
                     b_read(1),
                 ] {
                     let introns: Vec<(u64, u64)> =
-                        ex.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+                        crate::introns_of(&ex).collect();
                     acc.push("c1", ex[0].0, ex[ex.len() - 1].1, &introns, false);
                 }
                 acc.push("c1", 8000, 8500, &[], false);
@@ -52441,7 +52351,7 @@ pub mod denovo_pipeline {
                     chrom: "c1".into(),
                     ref_start: ex[0].0,
                     ref_end: ex[ex.len() - 1].1,
-                    introns: ex.windows(2).map(|w| (w[0].1, w[1].0)).collect(),
+                    introns: crate::introns_of(&ex).collect(),
                     reverse: false,
                 };
                 let pool = vec![
@@ -54418,15 +54328,7 @@ pub mod fam_from_gtf {
                     }
                 }
                 let gene_reads: u64 = ts.iter().map(|t| reads.get(*t).copied().unwrap_or(0)).sum();
-                let mut gene_blocks: Vec<(u64, u64)> = all.iter().map(|x| (x.1, x.2)).collect();
-                gene_blocks.sort();
-                let mut gb: Vec<(u64, u64)> = Vec::new();
-                for (a, b) in gene_blocks {
-                    match gb.last_mut() {
-                        Some(l) if a <= l.1 => l.1 = l.1.max(b),
-                        _ => gb.push((a, b)),
-                    }
-                }
+                let gb = crate::merge_ivs(all.iter().map(|x| (x.1, x.2)).collect());
                 Some(GtfLocus {
                     gene_id: g.to_string(),
                     chrom,
@@ -55443,18 +55345,7 @@ pub mod fam_from_gtf {
 
         // ---------------------------------------------------------------------------------------------------------- inputs
 
-        /// A text input, gzip-decoded when the path ends in `.gz` (as the script's `open_text`).
-        pub fn open_text(path: &str) -> Result<Box<dyn BufRead>> {
-            let f = std::fs::File::open(path).with_context(|| format!("opening {path}"))?;
-            Ok(if path.ends_with(".gz") {
-                Box::new(std::io::BufReader::with_capacity(
-                    1 << 20,
-                    flate2::read::MultiGzDecoder::new(f),
-                ))
-            } else {
-                Box::new(std::io::BufReader::with_capacity(1 << 20, f))
-            })
-        }
+        use crate::open_text;
 
         /// `clusters.tsv`: the family of each member key, the members per family in file order (families in
         /// first-appearance order), and the member keys in first-appearance order.
@@ -61900,14 +61791,7 @@ pub mod family_detect {
     }
 
     /// Iterative path-halving union-find (matches `annotation_families::find`).
-    use crate::uf_find;
-    fn uf_union(parent: &mut [usize], a: usize, b: usize) {
-        let ra = uf_find(parent, a);
-        let rb = uf_find(parent, b);
-        if ra != rb {
-            parent[ra] = rb;
-        }
-    }
+    use crate::{uf_find, uf_union};
 
     /// (1) Collapse isoforms to GENE LOCI by shared intron junctions (union-find on identical
     /// `(chrom, donor, acceptor)`). Returns the rep INDEX (into `transcripts`) for each locus, sorted
@@ -62035,14 +61919,7 @@ pub mod family_detect {
         if ex.is_empty() {
             return None;
         }
-        ex.sort_unstable();
-        let mut merged: Vec<(u64, u64)> = Vec::with_capacity(ex.len());
-        for (a, b) in ex {
-            match merged.last_mut() {
-                Some(last) if a <= last.1 => last.1 = last.1.max(b),
-                _ => merged.push((a, b)),
-            }
-        }
+        let mut merged = crate::merge_ivs(ex);
         if min_exon_tx > 1 && !merged.is_empty() {
             // the locus rep, chosen exactly as `pick_locus_rep` does, so its exons are never dropped
             let rep_i = *members
@@ -62078,7 +61955,7 @@ pub mod family_detect {
         }
         let start = merged[0].0;
         let end = merged[merged.len() - 1].1;
-        let introns: Vec<(u64, u64)> = merged.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+        let introns: Vec<(u64, u64)> = crate::introns_of(&merged).collect();
         Some((start, end, introns))
     }
 
@@ -64888,14 +64765,7 @@ pub mod family_detect {
 
         /// Connected components (each a sorted node list) of the edge graph, keeping components of `>= min_size`.
         /// Nodes are the ids appearing in `edges`; isolated nodes (no edge) are not represented.
-        use crate::uf_find;
-        fn uf_union(parent: &mut [usize], a: usize, b: usize) {
-            let ra = uf_find(parent, a);
-            let rb = uf_find(parent, b);
-            if ra != rb {
-                parent[ra] = rb;
-            }
-        }
+        use crate::{uf_find, uf_union};
 
         pub fn connected_components(
             edges: &[(usize, usize, f64)],
@@ -66903,19 +66773,7 @@ pub mod family_detect {
             edges: &[(usize, usize, usize)],
         ) -> Vec<Vec<usize>> {
             let mut parent: Vec<usize> = (0..n_loci).collect();
-            fn find(parent: &mut [usize], x: usize) -> usize {
-                let mut r = x;
-                while parent[r] != r {
-                    r = parent[r];
-                }
-                let mut c = x;
-                while parent[c] != r {
-                    let next = parent[c];
-                    parent[c] = r;
-                    c = next;
-                }
-                r
-            }
+            use crate::uf_find as find;
             for &(a, b, _) in edges {
                 if a < n_loci && b < n_loci {
                     let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
@@ -78229,17 +78087,7 @@ pub mod candidates {
         }
 
         fn parse_cigar(s: &str) -> Vec<(usize, u8)> {
-            let mut out = Vec::new();
-            let mut n = 0usize;
-            for b in s.bytes() {
-                if b.is_ascii_digit() {
-                    n = n * 10 + (b - b'0') as usize;
-                } else {
-                    out.push((n, b));
-                    n = 0;
-                }
-            }
-            out
+            crate::shared_definition::cigar_ops(s).into_iter().map(|(n, c)| (n as usize, c as u8)).collect()
         }
 
         /// A copy of the candidate's family as the copies table gives it (0-based half-open span and exons).
@@ -79041,19 +78889,7 @@ pub mod family_hierarchy {
         lens: Vec<u64>,
     }
 
-    fn find(parent: &mut Vec<usize>, x: usize) -> usize {
-        let mut r = x;
-        while parent[r] != r {
-            r = parent[r];
-        }
-        let mut y = x;
-        while parent[y] != r {
-            let n = parent[y];
-            parent[y] = r;
-            y = n;
-        }
-        r
-    }
+    use crate::uf_find as find;
 
     impl SdIndex {
         pub fn build(pairs: &[SdPair]) -> Self {

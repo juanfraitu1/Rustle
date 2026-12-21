@@ -327,7 +327,7 @@ fn attrs(s: &str) -> (bool, Vec<(&str, &str)>) {
 fn chain(ex: &[Iv]) -> Vec<Iv> {
     let mut e = ex.to_vec();
     e.sort_unstable();
-    e.windows(2).map(|w| (w[0].1, w[1].0)).collect()
+    rustle::introns_of(&e).collect()
 }
 
 type ChainKey = (String, String, Vec<Iv>);
@@ -801,18 +801,7 @@ fn rep_groups<'a>(tx: &'a Tx, disjoint: bool) -> Result<(Vec<Vec<&'a str>>, Vec<
     while disjoint {
         let un: Vec<Vec<Iv>> = out
             .iter()
-            .map(|g| {
-                let mut e: Vec<Iv> = g.iter().flat_map(|t| tx[*t].0.iter().copied()).collect();
-                e.sort_unstable();
-                let mut m: Vec<Iv> = Vec::new();
-                for (s, e) in e {
-                    match m.last_mut() {
-                        Some(l) if s <= l.1 => l.1 = l.1.max(e),
-                        _ => m.push((s, e)),
-                    }
-                }
-                m
-            })
+            .map(|g| rustle::merge_ivs(g.iter().flat_map(|t| tx[*t].0.iter().copied()).collect()))
             .collect();
         let bad: Vec<&str> = out.iter().enumerate().flat_map(|(k, g)| g.iter().map(move |t| (k, *t))).filter(|(k, t)| !r.contains(t) && (0..un.len()).any(|j| j != *k && shared(&tx[*t].0, &un[j]) != 0)).map(|x| x.1).collect();
         if bad.is_empty() {
@@ -895,23 +884,10 @@ fn holds(bl: &[Iv], s: i64, e: i64) -> bool {
     2 * ov(bl, s, e) >= tot && 2 * (hi.min(e) - lo.max(s)).max(0) >= hi - lo
 }
 
-/// (number, operation) for every NUMBER + one of M I D = X in the text.
-fn cigar_ops(c: &str) -> Vec<(i64, u8)> {
-    let (b, mut out, mut i) = (c.as_bytes(), Vec::new(), 0);
-    while i < b.len() {
-        let j = i + b[i..].iter().take_while(|x| x.is_ascii_digit()).count();
-        if j > i && j < b.len() && b"MID=X".contains(&b[j]) {
-            out.push((c[i..j].parse().unwrap_or(i64::MAX), b[j]));
-        }
-        i = j.max(i) + 1;
-    }
-    out
-}
-
 /// sdfit.aligned_blocks: (a_start, a_end, b_start) per aligned run; b_start = the forward coordinate of the b base facing
 /// a_start (walks down if minus). None when the CIGAR does not span the stated intervals.
 fn aligned_blocks(s1: i64, e1: i64, s2: i64, e2: i64, minus: bool, cigar: &str, prefer: u8) -> Option<Vec<(i64, i64, i64)>> {
-    let ops = cigar_ops(cigar);
+    let ops = rustle::cigar_ops(cigar, b"MID=X");
     let sum = |k: &[u8]| ops.iter().filter(|o| k.contains(&o.1)).map(|o| o.0).sum::<i64>();
     let (m, i, d) = (sum(b"M=X"), sum(b"I"), sum(b"D"));
     let fits: Vec<u8> = [(b'D', d, i), (b'I', i, d)].iter().filter(|(_, x, y)| m + x == e1 - s1 && m + y == e2 - s2).map(|x| x.0).collect();
@@ -999,7 +975,7 @@ fn sd_label<'a>(copies: &'a HashMap<CopyKey, (String, String, Vec<Iv>)>, sedef: 
                 if blocks.is_none() {
                     if prefer.is_none() {
                         // the file's insert / delete convention, from the first row where the two totals differ
-                        let ops = cigar_ops(f[cig]);
+                        let ops = rustle::cigar_ops(f[cig], b"MID=X");
                         let sum = |k: &[u8]| ops.iter().filter(|o| k.contains(&o.1)).map(|o| o.0).sum::<i64>();
                         if sum(b"I") != sum(b"D") {
                             prefer = Some(if sum(b"M=X") + sum(b"D") == e1 - s1 { b'D' } else { b'I' });
@@ -1061,14 +1037,7 @@ fn sd_core(copies_path: &str, sedef: &str, out: &str) -> Result<()> {
             let (s, e) = b.split_once('-').with_context(|| format!("{copies_path}: not START-END: {b}"))?;
             ex.push((int(s)?, int(e)?));
         }
-        ex.sort_unstable();
-        let mut m: Vec<Iv> = Vec::new();
-        for (s, e) in ex {
-            match m.last_mut() {
-                Some(l) if s <= l.1 => l.1 = l.1.max(e),
-                _ => m.push((s, e)),
-            }
-        }
+        let m = rustle::merge_ivs(ex);
         if !m.is_empty() {
             copies.insert((p[family].to_string(), p[idx].to_string()), (p[tid].to_string(), p[chrom].to_string(), m));
         }
@@ -1464,7 +1433,7 @@ fn annotated_families(copies: &str, annot: &str, majority: bool) -> Result<()> {
 fn spanned(ts: i64, te: i64, cigar: &str, junctions: &[i64]) -> usize {
     const PAD: i64 = 15;
     let (mut p, mut bad) = (ts, Vec::new());
-    for (n, op) in cigar_ops(cigar) {
+    for (n, op) in rustle::cigar_ops(cigar, b"MID=X") {
         if matches!(op, b'I' | b'D') && n >= 10 {
             bad.push((p, p + if op == b'D' { n } else { 0 }));
         }

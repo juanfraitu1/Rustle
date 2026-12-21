@@ -1651,15 +1651,7 @@ fn count_fixed_in_spans<'a>(
         }
     }
     for v in by_chrom.values_mut() {
-        v.sort_unstable();
-        let mut merged: Vec<(u64, u64)> = Vec::with_capacity(v.len());
-        for &(s, e) in v.iter() {
-            match merged.last_mut() {
-                Some(last) if s <= last.1 => last.1 = last.1.max(e),
-                _ => merged.push((s, e)),
-            }
-        }
-        *v = merged;
+        *v = rustle::merge_ivs(std::mem::take(v));
     }
     fixed
         .into_iter()
@@ -6963,20 +6955,7 @@ fn tes_oseq(seq: &[u8], minus: bool, olo: i64, ohi: i64) -> Vec<u8> {
     }
     let s = &seq[i as usize..j as usize];
     if minus {
-        s.iter()
-            .rev()
-            .map(|&c| match c {
-                b'A' => b'T',
-                b'C' => b'G',
-                b'G' => b'C',
-                b'T' => b'A',
-                b'a' => b't',
-                b'c' => b'g',
-                b'g' => b'c',
-                b't' => b'a',
-                x => x,
-            })
-            .collect()
+        rustle::seq_utils::revcomp_keep_case(s)
     } else {
         s.to_vec()
     }
@@ -7957,7 +7936,7 @@ fn main() -> Result<()> {
     );
     let mut family_rows: Vec<FamilyRow> = Vec::new();
     let mut placement_assigned_total = 0usize; // §6fq: uncontested molecules assigned to their placement
-    let mut primary_local_rows = 0usize; // register 734: the enforced per-family denominator
+    let primary_local_rows: usize; // register 734: the enforced per-family denominator
     let mut assign_rows: Vec<AssignRow> = Vec::new();
     // `--dump-star`: copy tid -> family id, to pick each row's own family proof (a molecule can sit in two families)
     let mut tid_family: std::collections::HashMap<String, String> = std::collections::HashMap::new();
@@ -8839,7 +8818,7 @@ fn main() -> Result<()> {
             // Helper: reduce a BamRead (primary or routed secondary/supplementary) to the Pass-1 input shape.
             let bam_to_primary = |br: &BamRead| -> PrimaryRead {
                 let exons = br.read.exon_blocks();
-                let introns: Vec<(u64, u64)> = exons.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+                let introns: Vec<(u64, u64)> = rustle::introns_of(&exons).collect();
                 PrimaryRead {
                     chrom: br.chrom.clone(),
                     ref_start: br.read.ref_start,
@@ -8886,7 +8865,7 @@ fn main() -> Result<()> {
                     continue;
                 }
                 let exons = br.read.exon_blocks();
-                let introns: Vec<(u64, u64)> = exons.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+                let introns: Vec<(u64, u64)> = rustle::introns_of(&exons).collect();
                 let ref_end = exons.last().map(|e| e.1).unwrap_or(br.read.ref_start);
                 let key = (br.chrom.clone(), br.read.ref_start, ref_end, introns);
                 key_to_idx.entry(key).or_insert(ri);
@@ -10663,11 +10642,7 @@ fn main() -> Result<()> {
                 let tol = args.gtf_lift_tol;
                 let gi = match prod_genome.as_ref() {
                     Some(g) => g.clone(),
-                    None => {
-                        let g = genome_for(&contig)?;
-                        prod_genome = Some(g.clone());
-                        g
-                    }
+                    None => genome_for(&contig)?,
                 };
                 let mut lifts_by_fam: DetHashMap<
                     usize,

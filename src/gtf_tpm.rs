@@ -7,10 +7,7 @@
 use std::collections::HashMap;
 
 fn attr(attrs: &str, key: &str) -> Option<String> {
-    let pat = format!("{key} \"");
-    let i = attrs.find(&pat)? + pat.len();
-    let j = attrs[i..].find('"')? + i;
-    Some(attrs[i..j].to_string())
+    crate::gtf_attr(attrs, key).map(String::from)
 }
 
 /// The attribute string without its `cov` and `TPM` entries (other bytes kept).

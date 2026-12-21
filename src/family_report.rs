@@ -27,21 +27,7 @@ const ARRAY: i64 = 2_000_000; // copies of a family on one contig within this di
 
 /// Python's `{:g}`: six significant digits, trailing zeros dropped, exponent form outside 1e-4 .. 1e6.
 pub fn g(x: f64) -> String {
-    if x.is_nan() || x.is_infinite() {
-        return if x.is_nan() { "nan" } else if x > 0.0 { "inf" } else { "-inf" }.to_string();
-    }
-    if x == 0.0 {
-        return if x.is_sign_negative() { "-0" } else { "0" }.to_string();
-    }
-    let e = format!("{x:.5e}");
-    let (m, exp) = e.split_once('e').unwrap();
-    let exp: i32 = exp.parse().unwrap();
-    let strip = |s: &str| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s.to_string() };
-    if (-4..6).contains(&exp) {
-        strip(&format!("{x:.*}", (5 - exp) as usize))
-    } else {
-        format!("{}e{}{:02}", strip(m), if exp < 0 { '-' } else { '+' }, exp.abs())
-    }
+    rustle::py_g(x, 6)
 }
 
 /// csv.reader(delimiter='\t') in its default dialect: a field that STARTS with `"` runs to the closing quote (`""` is one
@@ -136,7 +122,7 @@ fn add_tx(d: &mut Gene, (e, r, n): &Tx) {
     }
     if e.len() > 1 {
         d.spliced += 1;
-        d.chains.insert(e.windows(2).map(|w| (w[0].1, w[1].0)).collect());
+        d.chains.insert(rustle::introns_of(&e).collect());
     }
 }
 

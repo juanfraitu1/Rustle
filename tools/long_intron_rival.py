@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""long_intron_rival.py BAM FINAL.gtf OUT.gtf OUT.tsv [AS_WINDOW=10] -> OUT.gtf (FINAL.gtf without the transcripts that carry a doubtful
-long intron) and OUT.tsv (every intron > 200 kb: support reads, reads with a rival, doubtful). Driver switch RUSTLE_LONG_INTRON_RIVAL=1
-(opt-in; register 2511: held out it removes 0-3 long introns and no correct chain; on mouse ES 67 cross-copy ones). Never reads an annotation.
+"""long_intron_rival.py BAM FINAL.gtf OUT.gtf OUT.tsv [AS_WINDOW=10 [THREADS=8]] -> OUT.gtf (FINAL.gtf without the transcripts that carry a doubtful
+long intron) and OUT.tsv (every intron > 200 kb: support reads, reads with a rival, doubtful). Driver switch RUSTLE_LONG_INTRON_RIVAL
+(default 1 since 2026-12-19, 0 = off; register 2511: held out it removes 0-3 long introns and no correct chain; on mouse ES 67 cross-copy ones). Never reads an annotation.
 Doubtful: >= 50 % of the primary reads carrying the exact intron have another record (secondary / supplementary) with
 AS >= primary AS - window and no N >= 200 kb."""
 import sys, re, subprocess, collections, os
@@ -24,7 +24,7 @@ assert doubtful(['a', 'b'], {'a': [(1, 100, LONG), (0, 95, 0)], 'b': [(1, 100, L
 assert doubtful(['a'], {'a': [(1, 100, LONG), (0, 95, LONG + 5)]}, 10) == (0, False)
 assert juncs(101, '10M5N10M') == [(110, 116)]
 if __name__ == '__main__':
-    bam, gtf, out_gtf, out_tsv = sys.argv[1:5]; w = int(sys.argv[5]) if len(sys.argv) > 5 else 10
+    bam, gtf, out_gtf, out_tsv = sys.argv[1:5]; w = int(sys.argv[5]) if len(sys.argv) > 5 else 10; th = sys.argv[6] if len(sys.argv) > 6 else '8'
     tx = collections.defaultdict(list)
     for l in open(gtf):
         f = l.split('\t')
@@ -35,17 +35,20 @@ if __name__ == '__main__':
         for a, b in zip(ex, ex[1:]):
             if b[1] - a[2] - 1 > LONG: carriers[(a[0], a[2], b[1])].add(t)
     support = collections.defaultdict(set)
-    for c, d, a in carriers:
-        for l in subprocess.run(['samtools', 'view', '-F', '2308', bam, f'{c}:{d}-{d}'], capture_output=True, text=True, check=True).stdout.splitlines():
-            f = l.split('\t')
-            if (d, a) in juncs(int(f[3]), f[5]): support[(c, d, a)].add(f[0])
+    # one call for every donor (each samtools call reloads the .bai): a read with junction (d, a) covers d, so it is printed
+    for l in subprocess.run(['samtools', 'view', '-F', '2308', '-@', th, bam, *(f'{c}:{d}-{d}' for c, d, a in sorted(carriers))],
+                            capture_output=True, text=True, check=True).stdout.splitlines() if carriers else []:
+        f = l.split('\t')
+        for d, a in juncs(int(f[3]), f[5]):
+            if (f[2], d, a) in carriers: support[(f[2], d, a)].add(f[0])
     names = set().union(*support.values()) if support else set()
     recs = collections.defaultdict(list)
     if names:
         nf = out_tsv + '.names.txt'; open(nf, 'w').write('\n'.join(names) + '\n')
-        for l in subprocess.run(['samtools', 'view', '-F', '4', '-N', nf, '-@', '8', bam], capture_output=True, text=True, check=True).stdout.splitlines():
+        for l in subprocess.run(['samtools', 'view', '-F', '4', '-N', nf, '-@', th, bam], capture_output=True, text=True, check=True).stdout.splitlines():
             f = l.split('\t'); fl = int(f[1]); J = juncs(int(f[3]), f[5])
-            recs[f[0]].append((fl & 2304 == 0, int(re.search(r'\tAS:i:(-?\d+)', l).group(1)), max([b - a - 1 for a, b in J], default=0)))
+            m = re.search(r'\tAS:i:(-?\d+)', l)   # no AS tag = 0, as as_table counts it (a crash turned the filter off)
+            recs[f[0]].append((fl & 2304 == 0, int(m.group(1)) if m else 0, max([b - a - 1 for a, b in J], default=0)))
         os.remove(nf)
     drop = set()
     with open(out_tsv, 'w') as o:

@@ -52,13 +52,8 @@ def read_chain(r):
 
 def read_junctions(r):
     """the read's introns as (exon end, next exon start), 1-based, from the N operations of its CIGAR"""
-    pos, out = r.reference_start, []
-    for op, n in r.cigartuples or ():
-        if op == 3:
-            out.append((pos, pos + n + 1))
-        if op in (0, 2, 3, 7, 8):
-            pos += n
-    return out
+    import famwise   # its record_chain is the one rule (a tuple there)
+    return list(famwise.record_chain(r.reference_start, r.cigartuples or ()))
 
 def pick_locus(r, ov):
     """The locus of a record among those it shares exon bases with (ov {locus: bases}). The most bases, as before, but when

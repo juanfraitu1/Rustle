@@ -34,16 +34,13 @@ Only the standard library. Run `python3 tools/units_from_annotation.py --help`; 
 import argparse
 import bisect
 import collections
-import gzip
 import re
 import sys
 
 GENE_TYPES = ('gene', 'pseudogene', 'ncRNA_gene')
 
 
-def open_text(path):
-    """a text file, gunzipped when its name ends in `.gz`."""
-    return gzip.open(path, 'rt') if str(path).endswith('.gz') else open(path)
+from gtf_names import opn as open_text  # gunzips a `.gz` name
 
 
 _ATTR = {k: re.compile(r'(?:^|;)' + k + r'=([^;]+)') for k in ('ID', 'Parent', 'Name', 'description')}

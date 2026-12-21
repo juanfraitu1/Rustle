@@ -4,6 +4,7 @@
   flair_like.py BAM REFSEQ DEFAULT_GTF FLAIR_GTF OUT_TSV [THREADS]      (selftest: flair_like.py selftest)
 OUT_TSV: contig, introns, reads with the chain, assigned reads (E1), dropped as subset, assigned + unspliced reads (E2), in refseq, in flair."""
 import sys, collections, multiprocessing, statistics
+from eq_classes import read_chain
 sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', 'bench', 'famcmp'))
 from tool_match import read
 TOL, WIN, MIN = 10, 100, 3
@@ -156,10 +157,7 @@ def work(job):
     bam, contig = job; reads = []
     for r in pysam.AlignmentFile(bam).fetch(contig):
         if r.is_secondary or r.is_supplementary or r.is_unmapped or 'N' not in r.cigarstring: continue
-        pos = r.reference_start; ch = []
-        for op, ln in r.cigartuples:
-            if op == 3: ch.append((pos, pos + ln))
-            if op in (0, 2, 3, 7, 8): pos += ln
+        ch = read_chain(r); pos = r.reference_end
         reads.append((r.reference_start, pos, tuple(ch)))
     mono = [(r.reference_start, r.reference_end) for r in pysam.AlignmentFile(bam).fetch(contig) if not (r.is_secondary or r.is_supplementary or r.is_unmapped) and 'N' not in r.cigarstring]
     if FP: return contig, first_pass(reads, mono if FP == 2 else ())

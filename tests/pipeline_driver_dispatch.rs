@@ -1431,9 +1431,10 @@ fn famreps_resolves_sdscan_under_the_real_prefix() {
     let script = format!(
         "set -euo pipefail\nOUT={out}; FAM_GTF={out}.gtf\nsay() {{ :; }}\nrs_run() {{ :; }}\n\
          stage_sd() {{ echo \"sd $OUT\" >> {log}; printf '%s\\n' \"$OUT.cache/sd/x/genome\" > \"$OUT.sd.prefix\"; }}\n\
-         stage_families() {{ sdscan_bed; echo \"families $OUT $RUSTLE_SEDEF_BED\" >> {log}; }}\n{}\n{}\nfamreps_run {out}.famreps 4\n",
+         stage_families() {{ sdscan_bed; echo \"families $OUT $RUSTLE_SEDEF_BED\" >> {log}; }}\n{}\n{}\n{}\nfamreps_run {out}.famreps 4\n",
         function_block("sdscan_bed"),
         function_block("famreps_run"),
+        function_block("families_side"),
         out = out.display(),
         log = log.display()
     );

@@ -6,6 +6,7 @@
 A read is `cap` when its 5' soft clip is 1-3 bases, all G; `uninf` when the genome base just 5' of the alignment is G
 (the extra G would align); else `no`. Read strand is taken as the transcript strand (FLNC reads)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', 'bench', 'famcmp'))   # modules that stayed in bench/
+from eq_classes import read_chain
 import sys, collections, bisect, multiprocessing
 COMP = str.maketrans('ACGTacgt', 'TGCAtgca')
 
@@ -40,9 +41,10 @@ def gate_work(job):
     return T
 
 def gate(ref, bam, fa, thr, only):
-    import pysam, gzip, re
+    import pysam, re
     ex = collections.defaultdict(list)
-    for l in (gzip.open(ref, 'rt') if ref.endswith('.gz') else open(ref)):
+    from gtf_names import opn
+    for l in opn(ref):
         f = l.split('\t')
         if len(f) > 8 and f[2] == 'exon': ex[f[0], f[6], re.search(r'transcript_id "([^"]+)"', f[8]).group(1)].append((int(f[3]) - 1, int(f[4])))
     tss = collections.defaultdict(lambda: {'+': set(), '-': set()}); inner = collections.defaultdict(lambda: {'+': [], '-': []})
@@ -87,11 +89,8 @@ def rule_work(job):
     cnt = collections.Counter(); lo, hi, cap, inf = dd(), dd(), dd(), dd()
     for r in pysam.AlignmentFile(bam).fetch(contig):
         if r.is_secondary or r.is_supplementary or 'N' not in r.cigarstring: continue
-        pos = r.reference_start; ch = []
-        for o, ln in r.cigartuples:
-            if o == 3: ch.append((pos, pos + ln))
-            if o in (0, 2, 3, 7, 8): pos += ln
-        ch = tuple(ch); cnt[ch] += 1; lo[ch][r.reference_start] += 1; hi[ch][pos] += 1; _, p, st = read5(r, seq)
+        ch = read_chain(r); pos = r.reference_end
+        cnt[ch] += 1; lo[ch][r.reference_start] += 1; hi[ch][pos] += 1; _, p, st = read5(r, seq)
         if st != 'uninf': inf[ch][p] += 1; cap[ch][p] += st == 'cap'
     def pk(s, p): return int(peaks.dist(contig, s, p) == 0), int(peaks.dist(contig, s, p + (100 if s == '+' else -100)) == 0)
     best = {}
@@ -205,11 +204,8 @@ def stage_work(job):
     cnt = collections.Counter(); cap, inf = dd(), dd(); chk = collections.Counter()
     for r in pysam.AlignmentFile(bam).fetch(contig):
         if r.is_secondary or r.is_supplementary or 'N' not in r.cigarstring: continue
-        pos = r.reference_start; ch = []
-        for o, ln in r.cigartuples:
-            if o == 3: ch.append((pos, pos + ln))
-            if o in (0, 2, 3, 7, 8): pos += ln
-        ch = tuple(ch); cnt[ch] += 1
+        ch = read_chain(r); pos = r.reference_end
+        cnt[ch] += 1
         if ends: end3[ch][r.reference_start if r.is_reverse else pos] += 1      # the 3' end needs no read sequence (read5 decodes it)
         if ends is True: continue
         s, p, st = read5(r, seq)
@@ -287,22 +283,15 @@ def exempt_work(job):
     cnt = collections.Counter(); cap, inf, end3, st5 = dd(), dd(), dd(), dd()
     for r in pysam.AlignmentFile(bam).fetch(contig):
         if r.is_secondary or r.is_supplementary or 'N' not in r.cigarstring: continue
-        pos = r.reference_start; ch = []
-        for o, ln in r.cigartuples:
-            if o == 3: ch.append((pos, pos + ln))
-            if o in (0, 2, 3, 7, 8): pos += ln
-        ch = tuple(ch)
+        ch = read_chain(r); pos = r.reference_end
         if ch not in C: continue
         cnt[ch] += 1; s, p, st = read5(r, seq); end3[ch][pos if s == '+' else r.reference_start] += 1; st5[ch][p] += 1
         if st != 'uninf': inf[ch][p] += 1; cap[ch][p] += st == 'cap'
     oc = collections.Counter()   # row 1733: full-chain primary reads of the candidate in an independent sample
     for r in (pysam.AlignmentFile(other).fetch(contig) if other else ()):
         if r.is_secondary or r.is_supplementary or 'N' not in r.cigarstring: continue
-        pos = r.reference_start; ch = []
-        for o, ln in r.cigartuples:
-            if o == 3: ch.append((pos, pos + ln))
-            if o in (0, 2, 3, 7, 8): pos += ln
-        if tuple(ch) in C: oc[tuple(ch)] += 1
+        ch = read_chain(r)
+        if ch in C: oc[ch] += 1
     rows = []
     for M, (strand, ann) in C.items():
         pa = 0; m = -1

@@ -1077,7 +1077,6 @@ fn scan(args: &Args) -> Result<Vec<Row>> {
                                 writeln!(cons_fa)?;
                                 row.cons_len = t.seq.len();
                                 row.cons_blocks = 0;
-                                wrote_consensus = true;
                             }
                         }
                     }

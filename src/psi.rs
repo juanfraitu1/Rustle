@@ -168,7 +168,7 @@ pub fn psi_bunches(gtf: &str, bam: &str, tab: &str, out: &str, band: Band, min_r
     let id: HashMap<&str, u32> = names.iter().enumerate().map(|(i, n)| (n.as_str(), i as u32)).collect();
     let known = gtf_introns(gtf, &id)?;
     let ties = load_ties(tab, band)?;
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let parts: Vec<(HashMap<Key, u64>, Vec<Tied>)> = pool.install(|| windows(&all, 20_000_000).par_iter().map(|w| scan(bam, *w, id[w.0], &ties, band)).collect::<Result<_>>())?;
     let (mut solo, mut tied): (HashMap<Key, u64>, Vec<Tied>) = Default::default();
     for (s, t) in parts {

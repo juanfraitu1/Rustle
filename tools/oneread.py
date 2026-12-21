@@ -11,6 +11,7 @@ that pass every test (primary alignments only, intron chains compared without st
   the longest ATG..stop ORF is >= 900 nt and does not stop > 50 nt before the last junction (gtf_ptc.py)
 Admitted transcript lines get oneread "1". Prints one summary line (the driver logs it)."""
 import collections, os, re, sys
+from eq_classes import read_chain
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gtf_ptc
 
@@ -49,10 +50,7 @@ def primary_chains(records, want):
     prim = collections.Counter()
     for a in records:
         if a.is_unmapped or a.is_secondary or a.is_supplementary: continue
-        p = a.reference_start; ch = []
-        for op, n in a.cigartuples:
-            if op == 3: ch.append((p, p + n))
-            if op in (0, 2, 3, 7, 8): p += n
+        ch = read_chain(a)
         if ch and any((a.reference_name, i) in want for i in ch): prim[(a.reference_name, tuple(ch))] += 1
     return prim
 

@@ -987,7 +987,7 @@ fn compare(a_path: &str, b_path: &str) -> Result<()> {
         .copied()
         .filter(|g| { let (x, y) = (&a[*g], &b[*g]); x.0 == y.0 && x.3 == y.3 && x.2.min(y.2) >= x.1.max(y.1) })
         .collect();
-    let introns = |e: &[(i64, i64)]| -> Vec<(i64, i64)> { e.windows(2).map(|w| (w[0].1, w[1].0)).collect() };
+    let introns = |e: &[(i64, i64)]| -> Vec<(i64, i64)> { rustle::introns_of(&e).collect() };
     let (mut tx, mut ex_same, mut intron_same) = (0usize, 0usize, 0usize);
     for g in &same {
         for (t, ea) in &a[*g].4 {

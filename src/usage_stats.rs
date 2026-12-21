@@ -78,55 +78,9 @@ fn g6(v: f64) -> String {
     gfmt(v, 6)
 }
 
-fn gfmt(v: f64, p: usize) -> String {
-    if v.is_nan() {
-        return "nan".into();
-    }
-    if v.is_infinite() {
-        return if v > 0.0 { "inf".into() } else { "-inf".into() };
-    }
-    if v == 0.0 {
-        return if v.is_sign_negative() { "-0".into() } else { "0".into() };
-    }
-    let e = format!("{:.*e}", p - 1, v);
-    let (mant, exp) = e.split_once('e').unwrap();
-    let exp: i32 = exp.parse().unwrap();
-    if exp >= -4 && exp < p as i32 {
-        let s = format!("{:.*}", (p as i32 - 1 - exp) as usize, v);
-        strip(&s)
-    } else {
-        format!("{}e{}{:02}", strip(mant), if exp < 0 { '-' } else { '+' }, exp.abs())
-    }
-}
+use rustle::py_g as gfmt;
 
-fn strip(s: &str) -> String {
-    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s.to_string() }
-}
-
-/// numpy's pairwise sum of a contiguous float64 array (copied from src/utilities.rs `psum`)
-fn psum(a: &[f64]) -> f64 {
-    let n = a.len();
-    if n < 8 {
-        return a.iter().fold(0.0, |s, x| s + x);
-    }
-    if n <= 128 {
-        let mut r = [a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
-        let m = n - n % 8;
-        for i in (8..m).step_by(8) {
-            for j in 0..8 {
-                r[j] += a[i + j];
-            }
-        }
-        let mut s = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-        for x in &a[m..] {
-            s += x;
-        }
-        return s;
-    }
-    let mut h = n / 2;
-    h -= h % 8;
-    psum(&a[..h]) + psum(&a[h..])
-}
+use rustle::psum;
 
 fn mean(a: &[f64]) -> f64 {
     psum(a) / a.len() as f64

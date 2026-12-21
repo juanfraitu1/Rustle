@@ -1822,13 +1822,19 @@ chainscore_cmd() {
 final_chainscore() {
   [ "${RUSTLE_CHAINSCORE:-1}" != 0 ] || return 0
   local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"   # the deferred report (RP_LAYERS_DEFER)
-  local CS_APPLY CS_FRAC; chainscore_cmd
+  local CS_APPLY CS_FRAC fr=(); chainscore_cmd
+  # audit 2026-12-21: the Rust command also runs the fraction rescue on its own BAM pass (one pass, not two; final_frac_rescue
+  # takes $OUT.frac_rescue.pre.gtf), unless the tied fragments step changes $OUT.final.gtf in between
+  rm -f "$OUT.frac_rescue.pre.gtf"
+  if [ "${CS_APPLY[2]:-}" = chain-score ] && [ "${RUSTLE_TIED_FRAGMENTS:-0}" != 1 ] && frac_wanted; then
+    fr=(--frac "$OUT.polish_reasons.tsv" "$OUT.frac_rescue.pre.gtf" --frac-cut "${RUSTLE_FRAC_RESCUE_CUT:-0.2}" --frac-trunc5 "${RUSTLE_TRUNC5_RATIO:-0}")
+  fi
   if "${CS_APPLY[@]}" "$(chainscore_model)" "$base" "$BAM" "$FASTA" \
-       "$OUT.chainscore.gtf.tmp" "${JOB_THREADS:-$THREADS}" "$OUT.final.gtf" "$OUT.final.gtf.tmp" > "$OUT.chainscore.log" 2>&1 && [ -s "$OUT.final.gtf.tmp" ]; then
+       "$OUT.chainscore.gtf.tmp" "${JOB_THREADS:-$THREADS}" "$OUT.final.gtf" "$OUT.final.gtf.tmp" ${fr[@]+"${fr[@]}"} > "$OUT.chainscore.log" 2>&1 && [ -s "$OUT.final.gtf.tmp" ]; then
     mv -f "$OUT.chainscore.gtf.tmp" "$OUT.chainscore.gtf"; mv -f "$OUT.final.gtf.tmp" "$OUT.final.gtf"
     say "assemble: chain score filter, $(grep -m1 'by the same chain list' "$OUT.chainscore.log" | sed 's/^[^:]*: //') taken out of $OUT.final.gtf ($OUT.chainscore.gtf: $(tail -1 "$OUT.chainscore.log"))"
   else
-    rm -f "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp"
+    rm -f "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.pre.gtf.tmp" "$OUT.frac_rescue.pre.gtf.union.tmp"
     say "assemble: WARNING the chain score filter failed (see $OUT.chainscore.log); $OUT.final.gtf is the unfiltered layered assembly"
   fi
 }
@@ -1910,8 +1916,9 @@ stage_famsync() {
   [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && [ -s "$OUT.gtf" ] || return 0
   if grep -q 'one_read_chain "\|alt_end "' "$FAM_GTF"; then return 0; fi
   # 2026-12-19: awk (was an inline Python script): $FAM_GTF, then every line of $OUT.gtf whose transcript is tagged one_read_chain / alt_end
-  { cat "$FAM_GTF" && awk -F'\t' 'NR == FNR { if (NF > 8 && $3 == "transcript" && $9 ~ /one_read_chain "|alt_end "/ && match($9, /transcript_id "[^"]+"/)) k[substr($9, RSTART + 15, RLENGTH - 16)] = 1; next }
-      match($0, /transcript_id "[^"]+"/) && (substr($0, RSTART + 15, RLENGTH - 16) in k)' "$OUT.gtf" "$OUT.gtf"; } > "$FAM_GTF.tmp" && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(grep -c 'one_read_chain "\|alt_end "' <(awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=0 = off)"; } || { rm -f "$FAM_GTF.tmp"; say "assemble: WARNING the added transcripts were not written to $FAM_GTF (it is unchanged)"; }
+  # LC_ALL=C: the regexes are ASCII; gawk's UTF-8 matching made this step 4x slower (audit 2026-12-21, output identical)
+  { cat "$FAM_GTF" && LC_ALL=C awk -F'\t' 'NR == FNR { if (NF > 8 && $3 == "transcript" && $9 ~ /one_read_chain "|alt_end "/ && match($9, /transcript_id "[^"]+"/)) k[substr($9, RSTART + 15, RLENGTH - 16)] = 1; next }
+      match($0, /transcript_id "[^"]+"/) && (substr($0, RSTART + 15, RLENGTH - 16) in k)' "$OUT.gtf" "$OUT.gtf"; } > "$FAM_GTF.tmp" && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(LC_ALL=C grep -c 'one_read_chain "\|alt_end "' <(LC_ALL=C awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=0 = off)"; } || { rm -f "$FAM_GTF.tmp"; say "assemble: WARNING the added transcripts were not written to $FAM_GTF (it is unchanged)"; }
 }
 # One-read transcripts in `all` (rows 1987, 1990; user 2026-11-27). After the main assembly, from the floor-1 assembly (the one the
 # one-read tier reuses), tools/one_read_loci.py:
@@ -2104,10 +2111,17 @@ final_tied_fragments() {
 # testis / WTC11 r3: +0.5% / +0.5% / +1.4% exact RefSeq chains at -0.001 / -0.000 / -0.009 precision; mouse ES -0.022; SIRV clean. grep -v 'rescued "frac"'
 # gives the final GTF of before. Needs the chain score filter on and $OUT.polish_reasons.tsv. One more BAM pass. $OUT.gtf and the
 # families input are never changed; a failure leaves $OUT.final.gtf as it was.
+frac_wanted() {
+  [ "${RUSTLE_FRAC_RESCUE:-1}" = 1 ] && [ "${RUSTLE_CHAINSCORE:-1}" != 0 ] && [ -s "$OUT.polish_reasons.tsv" ] &&
+    grep -q $'\tfrac$' "$OUT.polish_reasons.tsv"   # nothing dropped by the fraction rule: no BAM pass
+}
 final_frac_rescue() {
   rm -f "$OUT.frac_rescue.gtf"
-  [ "${RUSTLE_FRAC_RESCUE:-1}" = 1 ] && [ "${RUSTLE_CHAINSCORE:-1}" != 0 ] && [ -s "$OUT.polish_reasons.tsv" ] || return 0
-  grep -q $'\tfrac$' "$OUT.polish_reasons.tsv" || return 0   # nothing dropped by the fraction rule: no BAM pass
+  frac_wanted || { rm -f "$OUT.frac_rescue.pre.gtf"; return 0; }
+  if [ -e "$OUT.frac_rescue.pre.gtf" ]; then   # made on the chain score's pass (final_chainscore)
+    mv -f "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.gtf"; grep 'fraction-dropped chains kept' "$OUT.chainscore.log" > "$OUT.frac_rescue.log"
+    cat "$OUT.frac_rescue.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.frac_rescue.log"), appended to $OUT.final.gtf ($OUT.frac_rescue.gtf)"; return 0
+  fi
   local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"
   local CS_APPLY CS_FRAC; chainscore_cmd
   if "${CS_FRAC[@]}" "$base" "$OUT.polish_reasons.tsv" "$BAM" "$FASTA" "$OUT.final.gtf" "$(chainscore_model)" "$OUT.frac_rescue.gtf" \
@@ -2137,7 +2151,7 @@ final_end_rescue() {
 # (half its primary reads fit within AS 10 without such an intron). A failure leaves $OUT.final.gtf as it was.
 final_long_intron_rival() {
   [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" = 1 ] || return 0
-  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/long_intron_rival.py" "$BAM" "$OUT.final.gtf" "$OUT.final.rival.tmp.gtf" "$OUT.long_introns.tsv" > "$OUT.long_introns.log" 2>&1 \
+  if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/long_intron_rival.py" "$BAM" "$OUT.final.gtf" "$OUT.final.rival.tmp.gtf" "$OUT.long_introns.tsv" 10 "${JOB_THREADS:-$THREADS}" > "$OUT.long_introns.log" 2>&1 \
      && [ -s "$OUT.final.rival.tmp.gtf" ]; then
     mv -f "$OUT.final.rival.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.long_introns.log") -> $OUT.final.gtf ($OUT.long_introns.tsv)"
   else rm -f "$OUT.final.rival.tmp.gtf"; say "assemble: WARNING the long-intron rival filter failed (see $OUT.long_introns.log); $OUT.final.gtf keeps them"; fi
@@ -2336,7 +2350,7 @@ stage_multicopy() {
   if [ "$FAM_GTF" != "$OUT.gtf" ]; then cat "$FAM_GTF" "$d/cand.gtf" > "$d/u.families.gtf"; ufam="$d/u.families.gtf"; else cat "$OUT.gtf" "$d/cand.gtf" > "$d/u.gtf"; fi
   sdscan_bed   # RUSTLE_SEDEF_BED=sdscan resolved under the real prefix's cache, not a cold one under $d/u
   # RUSTLE_FAMILY_EXTRA_PAF names the main run's loci, not this side run's
-  ( unset RUSTLE_FAMILY_EXTRA_PAF; RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; RUSTLE_UNSPLICED_MEMBERS=0; FAM_GTF=$ufam; OUT=$d/u; stage_families ) >> "$OUT.multicopy.log" 2>&1   # no `|| exit 1`: it switches set -e off inside
+  families_side "$ufam" "$d/u" >> "$OUT.multicopy.log" 2>&1
   [ -s "$d/u.fam.copies.tsv" ] || { echo "[rustle_pipeline] multicopy: the families run on the candidates failed (see $OUT.multicopy.log); $OUT.gtf is unaffected" >&2; exit 1; }
   rs_run utilities multicopy-select "$OUT.gtf" "$d/cand.gtf" "$d/u.fam.copies.tsv" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp" >> "$OUT.multicopy.log" 2>&1 \
     || { echo "[rustle_pipeline] multicopy: select failed (see $OUT.multicopy.log)" >&2; rm -f "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; exit 1; }
@@ -2418,7 +2432,12 @@ famreps_run() {
   rs_run annot_utils locus-reps "$FAM_GTF" "$1.families.gtf" --disjoint > "$OUT.famreps.log" 2>&1 \
     || { echo "[rustle_pipeline] famreps failed (see $OUT.famreps.log)" >&2; exit 1; }
   # RUSTLE_FAMILY_EXTRA_PAF names the main run's loci; locus-reps renames split loci GENE.pK
-  ( unset RUSTLE_FAMILY_EXTRA_PAF; RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; RUSTLE_UNSPLICED_MEMBERS=0; FAM_GTF=$1.families.gtf; OUT=$1; MM_THREADS=$2; stage_families )  # no `|| exit 1`: it switches set -e off inside
+  families_side "$1.families.gtf" "$1" "$2"
+}
+# families_side GTF PREFIX [THREADS]: a families run of its own, without the post-steps only the main run needs
+# (RUSTLE_FAMILY_EXTRA_PAF names the main run's loci). No `|| exit 1` at the callers: stage_families switches set -e off inside.
+families_side() {
+  ( unset RUSTLE_FAMILY_EXTRA_PAF; RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; RUSTLE_UNSPLICED_MEMBERS=0; FAM_GTF=$1; OUT=$2; [ -z "${3:-}" ] || MM_THREADS=$3; stage_families )
 }
 # Both families runs side by side (2026-12-06): the all-vs-all is ~98% of each and scales poorly past ~30 threads (mouse testis:
 # 54 s at 64 threads, 63 s at 32), so two at half the threads take about the wall of one. Same command lines apart from -t, and
@@ -3851,7 +3870,7 @@ stage_all() {
   time_record() { { cat "$OUT.$1.time.tmp" 2>/dev/null | grep -E '^(wall_s|peak_rss_kb)' || true; printf 'exit\t%s\n' "$2"; } > "$OUT.$1.time"; rm -f "$OUT.$1.time.tmp"; }
   all_bg_stop() {
     if [ -n "$scan_pid" ]; then kill_tree "$scan_pid"; fi
-    rm -f "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp" "$OUT.end_rescue.gtf.tmp" "$OUT.oneread.cut.gtf.tmp" "$OUT.final.raw.gtf.tmp"
+    rm -f "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp" "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.pre.gtf.tmp" "$OUT.frac_rescue.pre.gtf.union.tmp" "$OUT.end_rescue.gtf.tmp" "$OUT.oneread.cut.gtf.tmp" "$OUT.final.raw.gtf.tmp"
     if [ -n "${hap_pid:-}" ]; then kill_tree "$hap_pid"; rm -f "$OUT.hap.bg.err"; fi
     if [ -n "${sdc_pid:-}" ]; then kill_tree "$sdc_pid"; rm -f "$OUT.sdcontext.bg.err" "$OUT.fam.sd_context.tsv.tmp"; fi
     if [ -n "${mc_pid:-}" ]; then kill_tree "$mc_pid"; rm -f "$OUT.multicopy.bg.err" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; fi
@@ -3965,6 +3984,10 @@ stage_all() {
     # audit 2026-12-07: its steps only warn, so non-zero means the layered assembly was killed (all_layers_wait): not "done"
     [ "$rc" != 4 ] || { all_bg_stop; say "all: guided FAILED; see $OUT.guided.log"; exit 1; }
     [ "$rc" = 0 ] || { all_bg_stop; say "all: FAILED, the layered assembly did not finish (no $OUT.final.gtf); rerun"; exit 1; }; }
+  # --to STAGE: finish the background work before stopping after $st. Called as a plain command, never in `&&` / `if`:
+  # there bash turns set -e off for the whole call tree, and a failed copy would go on to delete the guard files
+  all_to_stop() {
+    [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; [ "$side_ran" = 1 ] || { all_oneloci; all_earlyends; all_capstarts; all_oneread; }; say "all: stopped after $st (--to $TO_STAGE); product $prod"; }
   for item in "${plan[@]}"; do
     st=${item%%:*}; prod=${item#*:}; env_now=$(stage_all_env "$st")
     # guided: in the side job when there is one (all_side_start), else here, before the stage (it needs only the layered report)
@@ -3999,7 +4022,7 @@ stage_all() {
        && grep -qx $'exit\t0' "$OUT.$st.time" 2>/dev/null && [ ! "$prod" -nt "$OUT.$st.time" ]; then
       say "all: $st SKIPPED ($prod present, settings unchanged)"
       # --to STAGE must stop here too when the stage itself was up to date (before 2026-11-20 a resumed `--to` run went on)
-      if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; [ "$side_ran" = 1 ] || { all_oneloci; all_earlyends; all_capstarts; all_oneread; }; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
+      if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then all_to_stop; return 0; fi
       continue
     fi
     ran=1; [ "$st" != families ] || fam_ran=1
@@ -4061,7 +4084,7 @@ stage_all() {
         say "all: flag scan running in the background"
       fi
     fi
-    if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then [ "$guided_due" = 0 ] || all_guided; all_layers_wait; all_names; all_side_wait; [ "$side_ran" = 1 ] || { all_oneloci; all_earlyends; all_capstarts; all_oneread; }; say "all: stopped after $st (--to $TO_STAGE); product $prod"; return 0; fi
+    if [ -n "$TO_STAGE" ] && [ "$st" = "$TO_STAGE" ]; then all_to_stop; return 0; fi
   done
   all_layers_wait
   all_names

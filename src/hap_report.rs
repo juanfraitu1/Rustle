@@ -428,27 +428,7 @@ fn bh(ps: &[f64]) -> Vec<f64> {
     q
 }
 
-/// Python's format(v, '.Pg') (P >= 1): Rust's exponent formatting rounds the exact value half to even, as Python does
-pub fn py_g(v: f64, p: usize) -> String {
-    if v.is_nan() {
-        return "nan".into();
-    }
-    if v.is_infinite() {
-        return if v > 0.0 { "inf" } else { "-inf" }.into();
-    }
-    if v == 0.0 {
-        return if v.is_sign_negative() { "-0" } else { "0" }.into();
-    }
-    let e = format!("{:.*e}", p - 1, v);
-    let (mant, exp) = e.split_once('e').unwrap();
-    let exp: i64 = exp.parse().unwrap();
-    let strip = |s: &str| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s.to_string() };
-    if -4 <= exp && exp < p as i64 {
-        strip(&format!("{:.*}", (p as i64 - 1 - exp) as usize, v))
-    } else {
-        format!("{}e{}{:02}", strip(mant), if exp < 0 { '-' } else { '+' }, exp.abs())
-    }
-}
+pub use rustle::py_g;
 
 // ---- report ----
 
@@ -625,7 +605,7 @@ fn contig_stats(d: &str, i: usize, c: &str, tx: &HashMap<String, Vec<Tx>>, extra
                     *by.entry((&chains[r.3], r.0)).or_default() += 1;
                 }
                 for (t, strand, ex) in ts {
-                    let chain: Vec<Iv> = ex.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+                    let chain: Vec<Iv> = rustle::introns_of(&ex).collect();
                     let cnt = std::array::from_fn(|h| by.get(&(chain.as_slice(), h)).copied().unwrap_or(0));
                     out.htx.push(Htx { g: g.to_string(), c: c.to_string(), t: t.clone(), strand: strand.clone(), ex: ex.clone(), cnt });
                 }

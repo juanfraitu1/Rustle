@@ -7,6 +7,7 @@ from the emitted 3' end and has >= MIN_READS reads: alt_tes (1-based), alt_tes_r
 (AATAAA/ATTAAA 5-40 bp upstream), alt_tes_a_rich (genome after it: >= 12 A in 20 bp or 6 in a row = internal-priming
 signature). No coordinate changes; every other line is copied unchanged.'''
 import sys, re, collections
+from eq_classes import read_chain
 MIN_DIST, MIN_READS = 10, 2
 TR = str.maketrans('ACGTN', 'TGCAN')
 
@@ -31,11 +32,7 @@ def work(job):
     bam, contig, want = job; g = collections.defaultdict(list)
     for r in pysam.AlignmentFile(bam).fetch(contig):
         if r.is_secondary or r.is_supplementary or r.is_unmapped or 'N' not in r.cigarstring: continue
-        pos = r.reference_start; ch = []
-        for op, ln in r.cigartuples:
-            if op == 3: ch.append((pos, pos + ln))
-            if op in (0, 2, 3, 7, 8): pos += ln
-        ch = tuple(ch)
+        ch = read_chain(r); pos = r.reference_end
         if ch in want: g[ch].append((r.reference_start, pos))
     return contig, dict(g)
 

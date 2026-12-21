@@ -15,24 +15,7 @@ use std::hash::BuildHasher;
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::process::{Command, Stdio};
 
-/// re.findall(r'(\d+)([SET])', s): a digit run counts only when an operation of the set follows it directly
-fn ops(s: &str, set: &[u8]) -> Vec<(i64, u8)> {
-    let (c, mut out, mut i) = (s.as_bytes(), Vec::new(), 0);
-    while i < c.len() {
-        if !c[i].is_ascii_digit() {
-            i += 1;
-            continue;
-        }
-        let j = i + c[i..].iter().take_while(|x| x.is_ascii_digit()).count();
-        if j < c.len() && set.contains(&c[j]) {
-            out.push((s[i..j].parse().unwrap_or(i64::MAX), c[j]));
-            i = j + 1;
-        } else {
-            i = j;
-        }
-    }
-    out
-}
+use rustle::{cigar_ops as ops, create, quoted as attr};
 
 /// Junctions crossed cleanly, gap-compressed identity, matched bases. Query coordinates on the query's own strand.
 fn clean_junctions(qs: i64, qe: i64, plus: bool, cg: &str, juncs: &[i64]) -> (usize, f64, i64) {
@@ -65,20 +48,6 @@ struct Tx {
     strand: String,
     reads: f64,
     exons: Vec<(i64, i64)>,
-}
-
-/// re.search(KEY + r'([^"]+)"', s): the first occurrence of the key that a non-empty quoted value follows
-fn attr<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-    let mut from = 0;
-    while let Some(i) = s[from..].find(key) {
-        let v = from + i + key.len();
-        match s[v..].find('"') {
-            Some(n) if n > 0 => return Some(&s[v..v + n]),
-            Some(_) => from += i + 1,
-            None => return None,
-        }
-    }
-    None
 }
 
 fn num(s: &str, what: &str) -> Result<i64> {
@@ -432,7 +401,7 @@ fn read_places(gtf: &str, bam: &str) -> Result<Vec<Kept>> {
 }
 
 pub fn run(gtf: &str, fasta: &str, prefix: &str, threads: usize, top: usize, bam: Option<&str>) -> Result<()> {
-    rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?.install(|| run_in_pool(gtf, fasta, prefix, threads, top, bam))
+    rustle::pool(threads)?.install(|| run_in_pool(gtf, fasta, prefix, threads, top, bam))
 }
 
 fn run_in_pool(gtf: &str, fasta: &str, prefix: &str, threads: usize, top: usize, bam: Option<&str>) -> Result<()> {
@@ -514,8 +483,7 @@ fn run_in_pool(gtf: &str, fasta: &str, prefix: &str, threads: usize, top: usize,
     let here = |c: &str, s: i64, e: i64| -> Vec<&str> { loci.get(c).map(|il| il.hits(s, e).map(|x| x.2.as_str()).collect()).unwrap_or_default() };
     let dot = |v: Vec<&str>| if v.is_empty() { ".".to_string() } else { v.join(",") };
     let (mut n_expr, mut n_silent, mut layer): (usize, usize, HashMap<String, Vec<(i64, i64, String)>>) = (0, 0, HashMap::new());
-    let create = |p: String| -> Result<_> { Ok(BufWriter::new(std::fs::File::create(&p).with_context(|| format!("create {p}"))?)) };
-    let (mut w, mut gw) = (create(format!("{out}.tsv.tmp"))?, create(format!("{out}.gtf.tmp"))?);
+    let (mut w, mut gw) = (create(&format!("{out}.tsv.tmp"))?, create(&format!("{out}.gtf.tmp"))?);
     writeln!(w, "chrom\tstart\tend\tstrand\tparent_locus\tparent_transcript\tjunctions\tidentity\tmatched_bases\tstatus\tloci_here\tall_parent_loci")?;
     for k in clusters(places) {
         let (c, s, e, b) = (&k.chrom, k.s, k.e, &k.best);
@@ -539,7 +507,7 @@ fn run_in_pool(gtf: &str, fasta: &str, prefix: &str, threads: usize, top: usize,
     if let Some(bam) = bam {
         let layer: HashMap<String, IntervalList> = layer.into_iter().map(|(c, v)| (c, IntervalList::new(v))).collect();
         let (mut total, mut not_in, mut silent_new) = (0, 0, 0);
-        let mut rw = create(format!("{out}.reads.tsv.tmp"))?;
+        let mut rw = create(&format!("{out}.reads.tsv.tmp"))?;
         writeln!(rw, "chrom\tstart\tend\tparent_locus\treads\trecords\tmax_score_ratio\tstatus\tin_layer")?;
         for k in read_places(gtf, bam)? {
             let (c, s, e) = (&k.chrom, k.s, k.e);

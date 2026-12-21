@@ -14,7 +14,7 @@ Prints one summary line (the driver logs it)."""
 import bisect, collections, gzip, re, sys
 
 def opn(p):
-    return gzip.open(p, "rt") if p.endswith(".gz") else open(p)
+    return gzip.open(p, "rt") if str(p).endswith(".gz") else open(p)
 
 def attrs(s):
     """-> (is_gtf, {key: value})"""

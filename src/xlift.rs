@@ -95,25 +95,8 @@ fn pm(s: &str) -> bool {
     "+-".contains(s)
 }
 
-/// Python's format(v, 'g'); Rust's exponent formatting rounds the exact value half to even, as Python does
-fn g(v: f64) -> String {
-    if v == 0.0 || !v.is_finite() {
-        return if v == 0.0 { "0".into() } else { format!("{v}").to_lowercase() };
-    }
-    let e = format!("{v:.5e}");
-    let (mant, exp) = e.split_once('e').unwrap();
-    let exp: i64 = exp.parse().unwrap();
-    let strip = |s: &str| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s.to_string() };
-    if (-4..6).contains(&exp) {
-        strip(&format!("{:.*}", (5 - exp) as usize, v))
-    } else {
-        format!("{}e{}{:02}", strip(mant), if exp < 0 { '-' } else { '+' }, exp.abs())
-    }
-}
-
-fn int(s: &str) -> Result<i64> {
-    rustle::int(s)
-}
+use crate::family_report::g;
+use rustle::int;
 
 /// transcript -> Tx (exons 0-based half-open, sorted), in file order; transcripts without an exon line are left out
 fn read_gtf(p: &str) -> Result<IndexMap<String, Tx>> {
@@ -159,7 +142,7 @@ fn genes_of(t: &IndexMap<String, Tx>) -> IndexMap<String, Vec<String>> {
 }
 
 fn introns(ex: &[Iv]) -> Vec<Iv> {
-    ex.windows(2).map(|w| (w[0].1, w[1].0)).collect()
+    rustle::introns_of(&ex).collect()
 }
 
 /// reads of the transcripts whose span contains an interval, same strand
@@ -417,36 +400,16 @@ impl Tsv {
 
 /// primary alignments of contig `c` that start in [lo, hi): {intron: reads with it}
 fn bam_window(bam: &str, c: &str, lo: u64, hi: u64) -> Result<HashMap<Iv, u64>> {
-    use noodles_bgzf::io::Seek as _;
-    use noodles_csi::binning_index::BinningIndex as _;
-    // one thread per reader; the start is the linear index's (as htslib), see bam_tables' records_before
-    let mut reader = noodles_bam::io::Reader::new(std::io::BufReader::with_capacity(1 << 17, std::fs::File::open(bam).with_context(|| format!("open {bam}"))?));
-    let header = reader.read_header()?;
     let mut m = HashMap::new();
-    let Some(id) = header.reference_sequences().get_index_of(c.as_bytes()) else { return Ok(m) };
-    let index = rustle::bam::shared_bai(&format!("{bam}.bai")).with_context(|| format!("read {bam}.bai"))?;
-    let from = noodles_core::Position::try_from(lo as usize + 1)?;
-    let mut at = index.reference_sequences()[id].min_offset(index.min_shift(), index.depth(), from);
-    if at == noodles_bgzf::VirtualPosition::default() {
-        let Some(first) = index.query(id, noodles_core::region::Interval::from(from..))?.iter().map(|c| c.start()).min() else { return Ok(m) };
-        at = first;
-    }
-    reader.get_mut().seek_to_virtual_position(at)?;
-    let mut rec = noodles_bam::Record::default();
-    while reader.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(id) {
-        let Some(st) = rec.alignment_start() else { continue };
-        let start = usize::from(st?) as u64 - 1;
-        if start >= hi {
-            break;
-        }
+    rustle::bam::each_record(bam, c, lo, hi, |rec, start| {
         let f = rec.flags();
-        if start < lo || f.is_secondary() || f.is_supplementary() || f.is_unmapped() {
-            continue;
+        if !(f.is_secondary() || f.is_supplementary() || f.is_unmapped()) {
+            for i in rustle::bam::cigar_introns(start, rec)?.0 {
+                *m.entry(i).or_insert(0) += 1;
+            }
         }
-        for i in rustle::bam::cigar_introns(start as i64, &rec)?.0 {
-            *m.entry(i).or_insert(0) += 1;
-        }
-    }
+        Ok(())
+    })?;
     Ok(m)
 }
 
@@ -461,7 +424,7 @@ fn bam_pass(bam: &str, threads: usize) -> Result<BTreeMap<(String, i64, i64), u6
             (0..n).step_by(WINDOW as usize).map(move |lo| (c.clone(), lo, (lo + WINDOW).min(n)))
         })
         .collect();
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let parts: Vec<HashMap<Iv, u64>> = pool.install(|| wins.par_iter().map(|(c, lo, hi)| bam_window(bam, c, *lo, *hi)).collect::<Result<_>>())?;
     let mut r = BTreeMap::new();
     for ((c, _, _), m) in wins.iter().zip(parts) {
@@ -583,7 +546,7 @@ fn boundary_check(items: &[((String, i64, i64), Kb)], b: &[&str], out: &str, thr
         }
         Ok(Some(("unaligned", String::new())))
     };
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let got: Result<Vec<Option<(&'static str, String)>>> = pool.install(|| items.par_iter().enumerate().map(one).collect());
     let _ = std::fs::remove_dir_all(&d);
     let got = got?;

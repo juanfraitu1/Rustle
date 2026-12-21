@@ -186,10 +186,95 @@ pub fn uf_find(p: &mut [usize], mut x: usize) -> usize {
     x
 }
 
+/// Union-find join: `p[find(a)] = find(b)` when the roots differ.
+pub fn uf_union(p: &mut [usize], a: usize, b: usize) {
+    let (ra, rb) = (uf_find(p, a), uf_find(p, b));
+    if ra != rb {
+        p[ra] = rb;
+    }
+}
+
 /// A whole number of a table column, with the text in the error (the helper binaries' `int`).
 pub fn int(s: &str) -> anyhow::Result<i64> {
     use anyhow::Context;
     s.trim().parse().with_context(|| format!("not a whole number: {s:?}"))
+}
+
+/// Python's format(v, '.Pg') (P >= 1, '.6g' = '%g'); Rust's exponent formatting rounds the exact value half to even, as
+/// Python and C's printf do. -0.0 prints `-0`, as both do.
+pub fn py_g(v: f64, p: usize) -> String {
+    if v.is_nan() {
+        return "nan".into();
+    }
+    if v.is_infinite() {
+        return if v > 0.0 { "inf" } else { "-inf" }.into();
+    }
+    if v == 0.0 {
+        return if v.is_sign_negative() { "-0" } else { "0" }.into();
+    }
+    let e = format!("{:.*e}", p - 1, v);
+    let (mant, exp) = e.split_once('e').unwrap();
+    let exp: i64 = exp.parse().unwrap();
+    let strip = |s: &str| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s.to_string() };
+    if -4 <= exp && exp < p as i64 {
+        strip(&format!("{:.*}", (p as i64 - 1 - exp) as usize, v))
+    } else {
+        format!("{}e{}{:02}", strip(mant), if exp < 0 { '-' } else { '+' }, exp.abs())
+    }
+}
+
+/// re.findall(r'(\d+)([SET])', cigar): a digit run counts only when an operation of `set` follows it directly
+pub fn cigar_ops(s: &str, set: &[u8]) -> Vec<(i64, u8)> {
+    let (c, mut out, mut i) = (s.as_bytes(), Vec::new(), 0);
+    while i < c.len() {
+        if !c[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let j = i + c[i..].iter().take_while(|x| x.is_ascii_digit()).count();
+        if j < c.len() && set.contains(&c[j]) {
+            out.push((s[i..j].parse().unwrap_or(i64::MAX), c[j]));
+            i = j + 1;
+        } else {
+            i = j;
+        }
+    }
+    out
+}
+
+/// numpy's pairwise sum of a contiguous float64 array
+pub fn psum(a: &[f64]) -> f64 {
+    let n = a.len();
+    if n < 8 {
+        return a.iter().fold(0.0, |s, x| s + x);
+    }
+    if n <= 128 {
+        let mut r = [a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
+        let m = n - n % 8;
+        for i in (8..m).step_by(8) {
+            for j in 0..8 {
+                r[j] += a[i + j];
+            }
+        }
+        let mut s = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        for x in &a[m..] {
+            s += x;
+        }
+        return s;
+    }
+    let mut h = n / 2;
+    h -= h % 8;
+    psum(&a[..h]) + psum(&a[h..])
+}
+
+/// A rayon pool of `threads` workers (at least one).
+pub fn pool(threads: usize) -> anyhow::Result<rayon::ThreadPool> {
+    Ok(rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?)
+}
+
+/// The introns of sorted exons: (end of one exon, start of the next), in the exons' own coordinates.
+pub fn introns_of<T: Copy>(e: &[(T, T)]) -> impl Iterator<Item = (T, T)> + '_ {
+    e.windows(2).map(|w| (w[0].1, w[1].0))
 }
 
 /// A text file with Python's line ends (text mode turns `\r\n` and a lone `\r` into `\n`).
@@ -200,9 +285,9 @@ pub fn read_text(path: &str) -> anyhow::Result<String> {
 }
 
 /// Intervals sorted and joined where they overlap or touch (`a <= last end`).
-pub fn merge_ivs(mut iv: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+pub fn merge_ivs<T: Ord + Copy>(mut iv: Vec<(T, T)>) -> Vec<(T, T)> {
     iv.sort_unstable();
-    let mut out: Vec<(i64, i64)> = Vec::with_capacity(iv.len());
+    let mut out: Vec<(T, T)> = Vec::with_capacity(iv.len());
     for (a, b) in iv {
         match out.last_mut() {
             Some(l) if a <= l.1 => l.1 = l.1.max(b),
@@ -217,7 +302,11 @@ pub fn open_text(path: &str) -> anyhow::Result<Box<dyn std::io::BufRead>> {
     use anyhow::Context as _;
     use std::io::BufReader;
     let f = std::fs::File::open(path).with_context(|| format!("open {path}"))?;
-    Ok(if path.ends_with(".gz") { Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(f))) } else { Box::new(BufReader::new(f)) })
+    Ok(if path.ends_with(".gz") {
+        Box::new(BufReader::with_capacity(1 << 20, flate2::read::MultiGzDecoder::new(f)))
+    } else {
+        Box::new(BufReader::with_capacity(1 << 20, f))
+    })
 }
 
 /// A buffered new file, the path in the error.
@@ -358,6 +447,22 @@ mod env_switch_tests {
             }
         }
         assert!(missing.is_empty(), "not in docs/ENV_SWITCHES.md (run tools/env_switches.py): {missing:#?}");
+    }
+}
+
+#[cfg(test)]
+mod shared_helper_tests {
+    #[test]
+    fn py_g_cigar_ops_and_introns_of_follow_their_originals() {
+        use super::*;
+        // Python's format(v, 'g') / '.3g'
+        let g: Vec<String> = [0.0, -0.0, 1e-5, 123456.0, 1234567.0, 0.1 + 0.2, f64::NAN, f64::NEG_INFINITY].iter().map(|v| py_g(*v, 6)).collect();
+        assert_eq!(g, ["0", "-0", "1e-05", "123456", "1.23457e+06", "0.3", "nan", "-inf"]);
+        assert_eq!((py_g(0.125, 2), py_g(125.0, 2)), ("0.12".into(), "1.2e+02".into()));
+        // re.findall(r'(\d+)([=XID])', s): a number counts only when one of the set follows it
+        assert_eq!(cigar_ops("5S10=2X3I4D7N", b"=XID"), [(10, b'='), (2, b'X'), (3, b'I'), (4, b'D')]);
+        assert_eq!(cigar_ops("12a3=", b"="), [(3, b'=')]);
+        assert_eq!(introns_of(&[(1, 10), (20, 30), (40, 50)]).collect::<Vec<_>>(), [(10, 20), (30, 40)]);
     }
 }
 

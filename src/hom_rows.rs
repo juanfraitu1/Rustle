@@ -261,7 +261,7 @@ pub fn run(gtf: &str, fam: &str, bam: &str, fasta: &str, out: &str, threads: usi
         let header = reader.read_header()?;
         Ok(Bam { reader, header })
     };
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let res: Vec<(Vec<Row>, Vec<Bed>)> = pool.install(|| {
         ok.par_iter()
             .map_init(open, |bam, g| call_gene(bam.as_mut().map_err(|e| anyhow::anyhow!("{e:#}"))?, &index, &fa, g))

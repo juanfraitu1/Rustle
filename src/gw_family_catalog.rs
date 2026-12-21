@@ -1014,7 +1014,6 @@ fn main() -> Result<()> {
         Some(raw_certs)
     };
     let fams: Vec<Vec<DenovoTranscript>> = if refine {
-        certs = None;
         let n_raw = raw.len();
         let params = RefineParams {
             threads: args.threads,

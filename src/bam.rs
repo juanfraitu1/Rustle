@@ -113,6 +113,48 @@ pub fn shared_bai(bai_path: &str) -> std::io::Result<std::sync::Arc<noodles_bam:
     Ok(index)
 }
 
+/// The records of `contig` whose alignment start lies in [lo, hi), in file order, through the index (read once per
+/// process). Records without a position are not given.
+pub fn each_record(bam: &str, contig: &str, lo: u64, hi: u64, f: impl FnMut(&noodles_bam::Record, i64) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    records_before(bam, contig, lo, lo, hi, f)
+}
+
+/// The records of `contig` that start in [first, hi), read from the place the index gives for position `lo`: with
+/// `first = 0` these are all records that can overlap [lo, hi) (and some that end before it).
+pub fn records_before(bam: &str, contig: &str, lo: u64, first: u64, hi: u64, mut f: impl FnMut(&noodles_bam::Record, i64) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    use anyhow::Context as _;
+    use noodles_bgzf::io::Seek as _;
+    use noodles_csi::binning_index::BinningIndex as _;
+    // one thread, no read-ahead: the multithreaded reader spins while it waits and reads past what a short query needs
+    let mut reader = noodles_bam::io::Reader::new(std::io::BufReader::with_capacity(1 << 17, std::fs::File::open(bam).with_context(|| format!("open {bam}"))?));
+    let header = reader.read_header()?;
+    let Some(id) = header.reference_sequences().get_index_of(contig.as_bytes()) else { return Ok(()) };
+    let index = shared_bai(&format!("{bam}.bai")).with_context(|| format!("read {bam}.bai"))?;
+    let from = noodles_core::Position::try_from(lo as usize + 1)?;
+    // the first record that reaches the 16 kb window of `lo` (the linear index, as htslib uses it) precedes every record
+    // that overlaps [lo, ...); without an entry, the smallest chunk start of the query to the contig's end (that query
+    // sorts the contig's whole chunk list, too dear to ask per region on a deep library)
+    let mut at = index.reference_sequences()[id].min_offset(index.min_shift(), index.depth(), from);
+    if at == noodles_bgzf::VirtualPosition::default() {
+        let Some(first) = index.query(id, noodles_core::region::Interval::from(from..))?.iter().map(|c| c.start()).min() else { return Ok(()) };
+        at = first;
+    }
+    reader.get_mut().seek_to_virtual_position(at)?;
+    let mut rec = noodles_bam::Record::default();
+    while reader.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(id) {
+        let Some(st) = rec.alignment_start() else { continue };
+        let start = usize::from(st?) as u64 - 1;
+        if start >= hi {
+            break;
+        }
+        if start >= first {
+            f(&rec, start as i64)?;
+        }
+    }
+    Ok(())
+}
+
+
 /// BGZF inflate workers of one region reader: `RUSTLE_BAM_THREADS`, else a quarter of the cores, at least min(4, cores)
 /// and at most 16 (audit round 50: A119b assemble 397 s at 4 workers, 309 s at 8, 275 s at 16, products identical).
 pub fn bgzf_workers() -> usize {

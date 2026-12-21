@@ -24,9 +24,7 @@ type Iv = (i64, i64); // intron, 0-based half-open
 
 const CAN: [&[u8]; 3] = [b"GT-AG", b"GC-AG", b"AT-AC"];
 
-fn rc(s: &[u8]) -> Vec<u8> {
-    s.iter().rev().map(|b| match b { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', x => *x }).collect()
-}
+use rustle::seq_utils::revcomp_keep_case as rc; // callers pass upper-case genome sequence
 
 struct Tx {
     contig: String,
@@ -55,7 +53,7 @@ fn load(gtf: &str) -> Result<indexmap::IndexMap<String, Tx>> {
 }
 
 fn chain(ex: &[Iv]) -> Vec<Iv> {
-    ex.windows(2).map(|w| (w[0].1, w[1].0)).collect()
+    rustle::introns_of(&ex).collect()
 }
 
 struct Genome<'a> {
@@ -151,7 +149,7 @@ struct Stat {
 fn scan(bam: &str, fa: &rustle::genome::IndexedFasta, threads: usize, want: Option<&HashMap<&str, HashSet<Iv>>>) -> Result<HashMap<(String, Iv), Stat>> {
     let contigs: Vec<(String, u64)> = crate::contigs_of(bam)?.into_iter().filter(|(c, _)| want.map_or(true, |w| w.contains_key(c.as_str()))).collect();
     let jobs = crate::windows(&contigs, 5_000_000);
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let parts: Vec<HashMap<Iv, Stat>> = pool.install(|| {
         jobs.par_iter()
             .map(|&(c, lo, hi)| -> Result<HashMap<Iv, Stat>> {

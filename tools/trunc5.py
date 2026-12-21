@@ -7,16 +7,14 @@ OUT_GTF = GTF without the multi-exon transcripts whose intron chain has at least
 least as many primary reads that run through the whole chain and continue 5' of it. Single-exon transcripts and
 chains no primary read spells are kept. Last stdout line is the summary."""
 import sys, re, collections, multiprocessing, pysam
+from eq_classes import read_chain
 
 def work(job):
     bam, contig, cand = job  # cand: chain -> strand
     cnt = collections.Counter()
     for r in pysam.AlignmentFile(bam).fetch(contig):
         if r.is_secondary or r.is_supplementary or 'N' not in r.cigarstring: continue
-        pos = r.reference_start; ch = []
-        for op, ln in r.cigartuples:
-            if op == 3: ch.append((pos, pos + ln))
-            if op in (0, 2, 3, 7, 8): pos += ln
+        ch = read_chain(r)
         cnt[tuple(ch)] += 1
     return contig, truncated(cnt, cand)
 

@@ -269,7 +269,8 @@ def main():
         return selftest()
     import shutil
     exe = None if os.environ.get('RUSTLE_EXPANSIONS_PYTHON') == '1' else os.environ.get('RUSTLE_ANNOT_UTILS_BIN') or shutil.which('annot_utils')
-    if exe and subprocess.run([exe, 'expansions', *sys.argv[1:]]).returncode == 0:
+    # shortcut: the Rust port has no --ref-fasta (Guitart, row 2553), so that path runs here; port it if it becomes a default
+    if exe and not a.ref_fasta and subprocess.run([exe, 'expansions', *sys.argv[1:]]).returncode == 0:
         return
     if not (a.fasta and a.annot and a.genes and a.out):
         ap.error('--fasta, --annot, --genes and --out are required')

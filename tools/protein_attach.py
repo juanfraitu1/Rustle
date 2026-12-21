@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """protein_attach.py — the MANUAL extra-sensitive step of the de novo families: attach loci that the RNA family rule
-left out to an existing family by protein homology. Never part of the default pipeline (driver stage
-`families-protein`, not in `all`); the RNA families are read, never modified; no two families are ever merged
+left out to an existing family by protein homology. Never part of the default pipeline (run by hand, as below;
+no driver stage runs it); the RNA families are read, never modified; no two families are ever merged
 (proposed merges are only reported). Pre-registered in docs/archive/2026-09/PREREG_protein_attach_2026-09-25.md (every constant
 below is fixed there; changing one is off the pre-registration).
 

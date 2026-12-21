@@ -114,7 +114,7 @@ fn load_nodes(gtf: &str) -> Result<(Nodes, HashMap<String, Vec<String>>)> {
     for ((g, t), mut e) in ex {
         if e.len() > 1 {
             e.sort_unstable();
-            by.entry((g, e.windows(2).map(|w| (w[0].1, w[1].0)).collect())).or_default().push(t);
+            by.entry((g, rustle::introns_of(&e).collect())).or_default().push(t);
         }
     }
     let (mut nodes, mut tx) = (Nodes::new(), HashMap::new());
@@ -161,9 +161,12 @@ struct Scan<'a> {
 fn scan<'a>(s: &Scan<'a>, (contig, lo, hi): (&str, u64, u64)) -> Result<Part<'a>> {
     let (mut placed, mut hits, mut members): Part = Default::default();
     each_record(s.bam, contig, lo, hi, |rec, _| {
-        let Some(r) = parse(rec)? else { return Ok(()) };
         let name: &[u8] = rec.name().map(|n| n.as_ref()).unwrap_or(b"");
         let best = s.ties.get(name).map(|t| t.0);
+        if best.is_none() && rec.flags().is_secondary() {
+            return Ok(()); // dropped before their CIGAR is read
+        }
+        let Some(r) = parse(rec)? else { return Ok(()) };
         let ms = || r.ms.with_context(|| format!("a record of {} has no ms tag", String::from_utf8_lossy(name)));
         match best {
             None if r.secondary => return Ok(()),
@@ -220,7 +223,7 @@ fn repeat_loci(loci: &Loci, bed: &str) -> Result<HashSet<String>> {
         *v = m;
     }
     let (mut cov, mut size) = (vec![0i64; loci.names.len()], vec![0i64; loci.names.len()]);
-    for ((c, _), (ivs, _, _)) in &loci.gex {
+    for (c, ivs) in loci.gex.iter().flat_map(|(c, m)| m.values().map(move |v| (c, &v.0))) {
         for &(s, e, g) in ivs {
             size[g as usize] += e - s + 1;
             let Some(m) = raw.get(c) else { continue };
@@ -328,7 +331,7 @@ pub fn eq_classes(gtf: &str, bam: &str, tab: &str, out: &str, band: Band, thread
         all = c.split(',').map(|w| all.iter().find(|x| x.0 == w).cloned().with_context(|| format!("{bam} has no contig {w}"))).collect::<Result<_>>()?;
     }
     let s = Scan { bam, loci: &loci, ties: &ties, floor, wide: band, nodes: nodes.as_deref(), by_junctions: std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0") };
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let parts: Vec<Part> = pool.install(|| windows(&all, 20_000_000).par_iter().map(|w| scan(&s, *w)).collect::<Result<_>>())?;
     let mut base: HashMap<u32, u64> = HashMap::new();
     let mut members: BTreeMap<(&str, &str), u64> = BTreeMap::new();

@@ -14,7 +14,7 @@ pub const END_TOL: i64 = 10;
 pub type Chain = Vec<(i64, i64)>;
 
 pub fn chain(exons: &[(i64, i64)]) -> Chain {
-    exons.windows(2).map(|w| (w[0].1, w[1].0)).collect()
+    crate::introns_of(&exons).collect()
 }
 
 /// The guide's multi-exon chains on one (chrom, strand), indexed by intron.

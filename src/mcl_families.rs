@@ -2754,13 +2754,13 @@ fn main() -> Result<()> {
         // the fold table exists iff this run wrote it (never a stale one from an earlier run)
         let loci_tsv = loci.as_ref().map(|_| format!("{}.loci.tsv", args.out));
         let mut lt = match &loci_tsv {
-            Some(p) => Some(fc::open_text(p)?),
+            Some(p) => Some(rustle::open_text(p)?),
             None => None,
         };
         let c = fc::run(
-            &mut *fc::open_text(gtf)?,
-            &mut *fc::open_text(&clusters_path)?,
-            &mut *fc::open_text(gff3)?,
+            &mut *rustle::open_text(gtf)?,
+            &mut *rustle::open_text(&clusters_path)?,
+            &mut *rustle::open_text(gff3)?,
             lt.as_deref_mut().map(|r| r as &mut dyn std::io::BufRead),
             &mut paf.as_bytes(),
             &args.paf,
@@ -2793,7 +2793,7 @@ fn main() -> Result<()> {
     // run's own `gtf_loci`, so a key here is a node key there); it changes nothing already written.
     let mut relation_counts: Option<[(&'static str, usize); 7]> = None;
     if args.emit_relations {
-        use rustle::fam_from_gtf::{family_container as fc, family_relations as fr};
+        use rustle::fam_from_gtf::family_relations as fr;
         let gtf = args
             .from_gtf
             .as_deref()
@@ -2803,12 +2803,12 @@ fn main() -> Result<()> {
         // the fold table exists iff this run wrote it (never a stale one from an earlier run)
         let loci_tsv = loci.as_ref().map(|_| format!("{}.loci.tsv", args.out));
         let mut lt = match &loci_tsv {
-            Some(p) => Some(fc::open_text(p)?),
+            Some(p) => Some(rustle::open_text(p)?),
             None => None,
         };
         let r = fr::run(
-            &mut *fc::open_text(gtf)?,
-            &mut *fc::open_text(&clusters_path)?,
+            &mut *rustle::open_text(gtf)?,
+            &mut *rustle::open_text(&clusters_path)?,
             lt.as_deref_mut().map(|r| r as &mut dyn std::io::BufRead),
             &loci_in,
         )

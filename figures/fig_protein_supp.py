@@ -1,5 +1,5 @@
-"""Supplementary figure S-P — the manual extra-sensitive step (protein attachment; `tools/protein_attach.py`, driver
-stage `families-protein`, never in `all`): what it adds to the default de novo families, scored against EXTERNAL
+"""Supplementary figure S-P — the manual extra-sensitive step (protein attachment;
+`tools/protein_attach.py`, run by hand): what it adds to the default de novo families, scored against EXTERNAL
 references (docs/archive/2026-09/PREREG_protein_attach_2026-09-25.md, section 3).
 
 Protein is not part of the default family definition. The default de novo families (driver `families`: seeded
@@ -16,7 +16,7 @@ species restricted to one chromosome; `${work}/fig7/current/<species>_<contig>.d
 `figS_protein_families_dir`): human chr16 (development), human chr6 (held out, never used), gorilla chr20
 (NC_073244.2; the contig the seeding rule was chosen on) and chr10 (NC_073234.2; held out, never used). The step is
 light there and runs from here (outputs in cfg `figS_protein_work`, default `${work}/figS_protein`). Genome-wide rows
-appear per sample once the driver's `families-protein` stage has written `${work}/runs/<id>/<id>.fam_protein.params.tsv`
+appear per sample once `tools/protein_attach.py --out <id>.fam_protein` has written `${work}/runs/<id>/<id>.fam_protein.params.tsv`
 (this module never runs a genome-wide stage).
 
     python3 figures/fig_protein_supp.py data [--inputs F] [--force]   build the tables (dev runs are light)
@@ -59,7 +59,7 @@ REF_HEAD = ["species", "substrate", "scope", "exposure", "reference", "role", "s
             "missing_protein", "missing_base_hit", "missing_attached", "sensitivity", "merges", "merges_judgeable",
             "merges_true"]
 PROVISIONAL = ("provisional: development scope (the Fig. 7 de novo families of four chromosomes); the genome-wide rows "
-               "of every sample appear once the driver's families-protein stage has run")
+               "of every sample appear once tools/protein_attach.py has run")
 
 
 def _tools():

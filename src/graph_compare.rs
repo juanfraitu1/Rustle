@@ -134,7 +134,7 @@ fn gtf_tx(p: &str) -> Result<IndexMap<String, IndexMap<String, Vec<Iv>>>> {
 
 /// {transcript: exons} -> (introns, chains)
 fn introns(t: Option<&IndexMap<String, Vec<Iv>>>) -> (HashSet<Iv>, HashSet<Vec<Iv>>) {
-    let ch: HashSet<Vec<Iv>> = t.into_iter().flat_map(|d| d.values()).map(|e| e.windows(2).map(|w| (w[0].1, w[1].0)).collect::<Vec<_>>()).filter(|c| !c.is_empty()).collect();
+    let ch: HashSet<Vec<Iv>> = t.into_iter().flat_map(|d| d.values()).map(|e| rustle::introns_of(&e).collect::<Vec<_>>()).filter(|c| !c.is_empty()).collect();
     (ch.iter().flatten().copied().collect(), ch)
 }
 
@@ -553,7 +553,7 @@ fn g2s(g: &Graph, truth: Option<&IndexMap<String, IndexMap<String, Vec<Iv>>>>, u
         let end = g.seq[t].chars().count() as i64;
         for (k, c) in sorted.iter().enumerate() {
             let mut ex = vec![((c[0].0 - 50).max(0), c[0].0)];
-            ex.extend(c.windows(2).map(|w| (w[0].1, w[1].0)));
+            ex.extend(rustle::introns_of(&c));
             ex.push((c[c.len() - 1].1, end.min(c[c.len() - 1].1 + 50)));
             models.push((t.clone(), format!("{t}|carried.{}", k + 1), src.to_string(), c.iter().all(|i| g.canonical(t, *i)), ex));
         }

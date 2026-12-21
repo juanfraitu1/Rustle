@@ -311,6 +311,13 @@ enum Cmd {
         threads: usize,
         gtf2: Option<String>,
         out2: Option<String>,
+        /// with GTF2 / OUT2: the fraction rescue of `frac-rescue` on this command's BAM pass (POLISH_REASONS, its output GTF)
+        #[arg(long, num_args = 2, value_names = ["REASONS", "OUT"])]
+        frac: Option<Vec<String>>,
+        #[arg(long, default_value_t = 0.2)]
+        frac_cut: f64,
+        #[arg(long, default_value_t = 3.22)]
+        frac_trunc5: f64,
     },
     /// The strict seeding pool (register 2143 / 2241): OUT.bam = the primary and supplementary records with mapping
     /// quality > --mapq and every record of a read tied within --gap of its best `ms`. The port of
@@ -559,9 +566,12 @@ fn main() -> Result<()> {
         Cmd::CheckReads { bam, fasta, n } => check_reads::run(&bam, &fasta, n),
         Cmd::CheckBam { bam, n } => check_bam::run(&bam, n),
         Cmd::PoolBam { bam, tab, out, rule, threads } => seed_pool::pool_bam(&bam, &tab, &out, &rule, threads),
-        Cmd::ChainScore { model, gtf, bam, fasta, out, threads, gtf2, out2 } => chain_score::apply(&model, &gtf, &bam, &fasta, &out, threads, gtf2.as_deref().zip(out2.as_deref())),
+        Cmd::ChainScore { model, gtf, bam, fasta, out, threads, gtf2, out2, frac, frac_cut, frac_trunc5 } => {
+            let frac = frac.as_ref().map(|f| chain_score::Frac { reasons: &f[0], out: &f[1], cut: frac_cut, t5: frac_trunc5 });
+            chain_score::apply(&model, &gtf, &bam, &fasta, &out, threads, gtf2.as_deref().zip(out2.as_deref()), frac)
+        }
         Cmd::FracRescue { base, reasons, bam, fasta, final_gtf, model, out, threads, cut, trunc5 } => {
-            chain_score::frac_rescue(&base, &reasons, &bam, &fasta, &final_gtf, &model, &out, threads, cut, trunc5)
+            chain_score::frac_rescue(&base, &reasons, &bam, &fasta, &final_gtf, &model, &out, threads, cut, trunc5, None)
         }
         Cmd::Guide { gtf, guide, bam, out, threads } => guide_run(&gtf, &guide, &bam, &out, threads),
         Cmd::SampleCounts { gtf, bam, samples, out, split } => sample_counts_run(&gtf, &bam, &samples, &out, split),
@@ -705,7 +715,7 @@ fn end_artifacts_run(gtf: &str, fasta: &str, out: &str, mode: &str, flags: Optio
     for (t, (_, s, r, ex)) in m.iter() {
         if *r > ea::MAX_READS && !ex.is_empty() {
             let l = locus(t);
-            sup_j.entry(l.clone()).or_default().extend(ex.windows(2).map(|w| (w[0].1, w[1].0)));
+            sup_j.entry(l.clone()).or_default().extend(rustle::introns_of(&ex));
             sup_end.entry(l).or_default().push(three(*s, ex));
         }
     }
@@ -866,10 +876,7 @@ fn ea_open(fasta: &str) -> rustle::genome::IndexedFasta {
     rustle::genome::IndexedFasta::open(fasta).unwrap_or_else(|e| panic!("end-artifacts: open {fasta} (+ .fai): {e}"))
 }
 
-/// A rayon pool of `threads` workers (at least one).
-fn pool(threads: usize) -> anyhow::Result<rayon::ThreadPool> {
-    Ok(rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?)
-}
+use rustle::pool;
 
 /// tools/gtf_nmd.py in Rust (user ask 2026-12-19). Same bytes out; the Python file stays the reference.
 mod gtf_nmd {
@@ -915,16 +922,7 @@ mod gtf_nmd {
     pub fn call(mut s: Vec<u8>, exons: &[(i64, i64)], cds: &[(i64, i64)], strand: &str, min_orf: i64) -> Result<(&'static str, i64, u8, u8, Option<i64>, &'static str)> {
         let mut exons = exons.to_vec();
         if strand == "-" {
-            s.reverse();
-            for c in s.iter_mut() {
-                *c = match *c {
-                    b'A' => b'T',
-                    b'C' => b'G',
-                    b'G' => b'C',
-                    b'T' => b'A',
-                    o => o,
-                };
-            }
+            s = rustle::seq_utils::revcomp_keep_case(&s); // s is upper case
             exons.reverse();
         }
         let last = exons[exons.len() - 1];
@@ -1097,16 +1095,7 @@ mod gtf_ptc {
     pub fn call(mut s: Vec<u8>, exons: &[(i64, i64)], strand: &str) -> (usize, u8) {
         let last = if strand == "+" { exons[exons.len() - 1] } else { exons[0] };
         if strand == "-" {
-            s.reverse();
-            for c in s.iter_mut() {
-                *c = match *c {
-                    b'A' => b'T',
-                    b'C' => b'G',
-                    b'G' => b'C',
-                    b'T' => b'A',
-                    o => o,
-                };
-            }
+            s = rustle::seq_utils::revcomp_keep_case(&s); // s is upper case
         }
         let (n, end) = orf(&s);
         (n, (n > 0 && (end as i64) < s.len() as i64 - (last.1 - last.0) - 50) as u8)
@@ -1442,7 +1431,7 @@ mod chain_score {
                 continue;
             }
             e.sort_unstable();
-            let c = (k.0.to_string(), e.windows(2).map(|w| (w[0].1, w[1].0)).collect::<Chain>());
+            let c = (k.0.to_string(), rustle::introns_of(&e).collect::<Chain>());
             let (r, g) = *at.get(&k).ok_or_else(|| anyhow!("{path}: transcript {} has exons but no transcript line", k.2))?;
             if t.get(&c).is_none_or(|x| r > x.reads) {
                 t.insert(c, Cand { reads: r, strand: k.1.to_string(), gene: g.to_string(), exons: e });
@@ -1466,9 +1455,20 @@ mod chain_score {
         h.windows(n.len()).any(|w| w == n)
     }
 
-    /// the features of every candidate chain of one contig (`work`)
-    fn work(bam: &str, fasta: &str, contig: &str, cand: &IndexMap<Chain, &Cand>) -> Result<Vec<Row>> {
-        let n = cand.len();
+    /// One contig's primary spliced reads: every read chain's count, every intron's support, and for the chains of `want`
+    /// their read starts / ends, MAPQ < 5 reads and summed `de` (all `work` needs of the BAM). A chain's numbers do not
+    /// depend on the other chains wanted, so one scan serves the chain score and the fraction rescue (audit 2026-12-21).
+    pub(super) struct Scan {
+        want: indexmap::IndexSet<Chain>,
+        cnt: HashMap<Chain, u64>,
+        isup: HashMap<Iv, u64>,
+        lo: Vec<IndexMap<i64, u64>>,
+        hi: Vec<IndexMap<i64, u64>>,
+        mq0: Vec<u64>,
+        de: Vec<f64>,
+    }
+    fn scan(bam: &str, contig: &str, want: indexmap::IndexSet<Chain>) -> Result<Scan> {
+        let n = want.len();
         let mut cnt: HashMap<Chain, u64> = HashMap::new();
         let mut isup: HashMap<Iv, u64> = HashMap::new();
         let (mut lo, mut hi) = (vec![IndexMap::<i64, u64>::new(); n], vec![IndexMap::<i64, u64>::new(); n]);
@@ -1497,7 +1497,7 @@ mod chain_score {
                     for i in &ch {
                         *isup.entry(*i).or_default() += 1;
                     }
-                    if let Some(x) = cand.get_index_of(&ch) {
+                    if let Some(x) = want.get_index_of(&ch) {
                         hit.push((x, st0, p, r.mapping_quality().is_some_and(|q| u8::from(q) < 5), rustle::bam::record_de(r).unwrap_or(0.0) as f64));
                     }
                     *cnt.entry(ch).or_default() += 1;
@@ -1516,6 +1516,14 @@ mod chain_score {
                 de[x] += d;
             }
         }
+        Ok(Scan { want, cnt, isup, lo, hi, mq0, de })
+    }
+
+    /// the features of every candidate chain of one contig (`work`), from a scan that holds its chains
+    fn rows(fasta: &str, contig: &str, cand: &IndexMap<Chain, &Cand>, s: &Scan) -> Result<Vec<Row>> {
+        let n = cand.len();
+        let (cnt, isup) = (&s.cnt, &s.isup);
+        let at: Vec<usize> = cand.keys().map(|c| s.want.get_index_of(c).ok_or_else(|| anyhow!("chain-score: a chain of {contig} was not scanned"))).collect::<Result<_>>()?;
         let mut by_first: HashMap<Iv, Vec<(usize, usize)>> = HashMap::new();
         for (x, c) in cand.keys().enumerate() {
             for (p, i) in c.iter().enumerate() {
@@ -1523,7 +1531,7 @@ mod chain_score {
             }
         }
         let (mut part, mut cl, mut cr) = (vec![0u64; n], vec![0u64; n], vec![0u64; n]);
-        for (rd, k) in &cnt {
+        for (rd, k) in cnt {
             for &(x, p) in by_first.get(&rd[0]).map_or(&[][..], |v| v) {
                 let c = cand.get_index(x).unwrap().0;
                 if rd.len() < c.len() && is_run(rd, c, p) {
@@ -1584,8 +1592,8 @@ mod chain_score {
                     }
                 }
             }
-            let (c3, m3) = conc(if plus { &hi[x] } else { &lo[x] });
-            let (c5, _) = conc(if plus { &lo[x] } else { &hi[x] });
+            let (c3, m3) = conc(if plus { &s.hi[at[x]] } else { &s.lo[at[x]] });
+            let (c5, _) = conc(if plus { &s.lo[at[x]] } else { &s.hi[at[x]] });
             let (mut pas, mut arich) = (0.0, 0.0);
             if m3 >= 0 {
                 let (up, dn) = if plus { (fetch((m3 - 40).max(0), m3), fetch(m3, len.min(m3 + 20))) } else { (revcomp(&fetch(m3, len.min(m3 + 40))), revcomp(&fetch((m3 - 20).max(0), m3))) };
@@ -1613,26 +1621,45 @@ mod chain_score {
                 ("end5_conc", round(c5, 3)),
                 ("pas", pas),
                 ("a_rich", arich),
-                ("mq0_share", if full > 0 { round(mq0[x] as f64 / full as f64, 3) } else { 0.0 }),
-                ("de", if full > 0 { round(de[x] / full as f64, 5) } else { 0.0 }),
+                ("mq0_share", if full > 0 { round(s.mq0[at[x]] as f64 / full as f64, 3) } else { 0.0 }),
+                ("de", if full > 0 { round(s.de[at[x]] / full as f64, 5) } else { 0.0 }),
             ]);
             rows.push(Row { chrom: contig.to_string(), strand: v.strand.clone(), chain: c.clone(), f });
         }
         Ok(rows)
     }
 
-    /// features of every multi-exon chain of a GTF, contigs in parallel, the largest first (as the scripts do)
-    pub(super) fn features(gtf: &str, bam: &str, fasta: &str, threads: usize) -> Result<Vec<Row>> {
-        let d = load(gtf)?;
-        let mut per: IndexMap<&str, IndexMap<Chain, &Cand>> = IndexMap::new();
-        for ((ctg, c), v) in &d {
+    type PerContig<'a> = IndexMap<&'a str, IndexMap<Chain, &'a Cand>>;
+    fn per_contig(d: &IndexMap<(String, Chain), Cand>) -> PerContig<'_> {
+        let mut per: PerContig = IndexMap::new();
+        for ((ctg, c), v) in d {
             per.entry(ctg).or_default().insert(c.clone(), v);
         }
+        per
+    }
+    /// the scans of the contigs of `want`, the largest first (as the scripts order their contigs)
+    fn scans(bam: &str, want: IndexMap<String, indexmap::IndexSet<Chain>>, threads: usize) -> Result<HashMap<String, Scan>> {
+        let mut jobs: Vec<_> = want.into_iter().collect();
+        jobs.sort_by_key(|x| std::cmp::Reverse(x.1.len()));
+        let pool = rustle::pool(threads)?;
+        pool.install(|| jobs.into_par_iter().map(|(c, w)| Ok((c.clone(), scan(bam, &c, w)?))).collect())
+    }
+    /// rows of every contig of `per`, contigs in parallel, the largest first
+    fn rows_all(fasta: &str, per: &PerContig, scanned: &HashMap<String, Scan>, threads: usize) -> Result<Vec<Row>> {
         let mut jobs: Vec<_> = per.iter().collect();
         jobs.sort_by_key(|x| std::cmp::Reverse(x.1.len()));
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
-        let rows: Result<Vec<Vec<Row>>> = pool.install(|| jobs.par_iter().map(|(ctg, cand)| work(bam, fasta, ctg, cand)).collect());
+        let pool = rustle::pool(threads)?;
+        let rows: Result<Vec<Vec<Row>>> = pool.install(|| jobs.par_iter().map(|(ctg, cand)| rows(fasta, ctg, cand, scanned.get(**ctg).ok_or_else(|| anyhow!("chain-score: contig {ctg} was not scanned"))?)).collect());
         Ok(rows?.into_iter().flatten().collect())
+    }
+    fn want_of(per: &PerContig) -> IndexMap<String, indexmap::IndexSet<Chain>> {
+        per.iter().map(|(c, m)| (c.to_string(), m.keys().cloned().collect())).collect()
+    }
+    /// features of every multi-exon chain of a GTF
+    pub(super) fn features(gtf: &str, bam: &str, fasta: &str, threads: usize) -> Result<Vec<Row>> {
+        let d = load(gtf)?;
+        let per = per_contig(&d);
+        rows_all(fasta, &per, &scans(bam, want_of(&per), threads)?, threads)
     }
 
     /// one column of `design(raw=True)` for a row
@@ -1694,10 +1721,46 @@ mod chain_score {
         }
     }
 
-    pub fn apply(model_p: &str, gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, second: Option<(&str, &str)>) -> Result<()> {
+    /// The fraction rescue run on the chain score's scan: (polish reasons, its output, cut, 5' truncation ratio).
+    pub struct Frac<'a> {
+        pub reasons: &'a str,
+        pub out: &'a str,
+        pub cut: f64,
+        pub t5: f64,
+    }
+    /// The fraction-dropped chains of a polish-reasons table, per contig, in the score's 0-based form (what `frac_rescue` adds).
+    fn frac_chains(reasons: &str) -> Result<Vec<(String, Chain)>> {
+        let text = std::fs::read_to_string(reasons).with_context(|| format!("read {reasons}"))?;
+        let mut out = Vec::new();
+        for l in text.split_inclusive('\n').skip(1) {
+            let f: Vec<&str> = l.strip_suffix('\n').unwrap_or(l).split('\t').collect();
+            ensure!(f.len() > 5, "{reasons}: short line {l}");
+            let e: Vec<Iv> = f[3].split(',').map(|x| x.split_once('-').ok_or_else(|| anyhow!("{reasons}: exons {x}")).and_then(|(a, b)| Ok((int(a)?, int(b)?)))).collect::<Result<_>>()?;
+            if f[5] == "frac" && e.len() > 1 {
+                out.push((f[1].to_string(), e.windows(2).map(|w| (w[0].1, w[1].0 - 1)).collect()));
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn apply(model_p: &str, gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, second: Option<(&str, &str)>, mut frac: Option<Frac>) -> Result<()> {
         let mut m = model(model_p)?;
         m.tau = env("RUSTLE_CHAINSCORE_TAU")?.filter(|x| *x != 0.0).unwrap_or(m.tau);
-        let rows = features(gtf, bam, fasta, threads)?;
+        let d = load(gtf)?;
+        let per = per_contig(&d);
+        let mut want = want_of(&per);
+        // the rescue is a passenger: its failure leaves the filter as it is and no --frac output (the driver then runs frac-rescue)
+        ensure!(frac.is_none() || second.is_some(), "--frac needs GTF2 and OUT2 (the final GTF the rescue is judged against)");
+        match frac.as_ref().map(|fr| frac_chains(fr.reasons)) {
+            Some(Ok(v)) => v.into_iter().for_each(|(c, ch)| { want.entry(c).or_default().insert(ch); }),
+            Some(Err(e)) => {
+                eprintln!("frac rescue skipped: {e:#}");
+                frac = None;
+            }
+            None => {}
+        }
+        let scanned = scans(bam, want, threads)?;
+        let rows = rows_all(fasta, &per, &scanned, threads)?;
         let p = score(&rows, &m, fasta)?;
         let mut bad: HashSet<(&str, &Chain)> = rows.iter().zip(&p).filter(|x| *x.1 < m.tau).map(|x| (x.0.chrom.as_str(), &x.0.chain)).collect();
         let (t5, n_score) = (env("RUSTLE_TRUNC5_RATIO")?.unwrap_or(0.0), bad.len());
@@ -1716,7 +1779,7 @@ mod chain_score {
             let mut drop = HashSet::new();
             for (k, mut e) in ex {
                 e.sort_unstable();
-                if e.len() > 1 && bad.contains(&(k.0, &e.windows(2).map(|w| (w[0].1, w[1].0)).collect::<Chain>())) {
+                if e.len() > 1 && bad.contains(&(k.0, &rustle::introns_of(&e).collect::<Chain>())) {
                     drop.insert(k);
                 }
             }
@@ -1733,6 +1796,12 @@ mod chain_score {
         let n = strip(gtf, out)?;
         if let Some((g2, o2)) = second {
             println!("{g2}: dropped {} multi-exon transcripts by the same chain list", strip(g2, o2)?);
+            if let Some(fr) = &frac {
+                if let Err(e) = frac_rescue(gtf, fr.reasons, bam, fasta, o2, model_p, fr.out, threads, fr.cut, fr.t5, Some(&scanned)) {
+                    eprintln!("frac rescue failed: {e:#}");
+                    [fr.out.to_string(), format!("{}.tmp", fr.out), format!("{}.union.tmp", fr.out)].iter().for_each(|p| drop(std::fs::remove_file(p)));
+                }
+            }
         }
         let tail = if t5 > 0.0 { format!("; {} of these chains only by the 5' truncation rule (ratio > {t5})", bad.len() - n_score) } else { String::new() };
         println!("dropped {n} multi-exon transcripts ({} of {} chains) below score {}{tail}", bad.len(), rows.len(), pyfloat(m.tau));
@@ -1757,7 +1826,7 @@ mod chain_score {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn frac_rescue(base: &str, reasons: &str, bam: &str, fasta: &str, final_gtf: &str, model_p: &str, out: &str, threads: usize, cut: f64, t5: f64) -> Result<()> {
+    pub fn frac_rescue(base: &str, reasons: &str, bam: &str, fasta: &str, final_gtf: &str, model_p: &str, out: &str, threads: usize, cut: f64, t5: f64, scanned: Option<&HashMap<String, Scan>>) -> Result<()> {
         let m = model(model_p)?;
         // {(chrom, introns): gene} of the multi-exon transcripts, in file order; a transcript id is one transcript whatever its contig
         let chains = |path: &str| -> Result<IndexMap<Key, String>> {
@@ -1776,7 +1845,7 @@ mod chain_score {
             for (_, (mut e, c, g)) in ex {
                 if e.len() > 1 {
                     e.sort_unstable();
-                    o.insert((c.to_string(), e.windows(2).map(|w| (w[0].1, w[1].0)).collect()), g.to_string());
+                    o.insert((c.to_string(), rustle::introns_of(&e).collect()), g.to_string());
                 }
             }
             Ok(o)
@@ -1803,7 +1872,7 @@ mod chain_score {
                 if f[5] != "frac" || e.len() < 2 {
                     continue;
                 }
-                let k: Key = (f[1].to_string(), e.windows(2).map(|w| (w[0].1, w[1].0)).collect());
+                let k: Key = (f[1].to_string(), rustle::introns_of(&e).collect());
                 if have.contains_key(&k) || fin.contains(&k) || rows.contains_key(&k) {
                     continue;
                 }
@@ -1817,7 +1886,10 @@ mod chain_score {
             }
             w.flush()?;
         }
-        let feat = features(&tmp, bam, fasta, threads);
+        let feat = match scanned {
+            Some(sc) => load(&tmp).and_then(|d| rows_all(fasta, &per_contig(&d), sc, threads)),
+            None => features(&tmp, bam, fasta, threads),
+        };
         std::fs::remove_file(&tmp)?;
         let feat = feat?;
         let p = score(&feat, &m, fasta)?;
@@ -1850,6 +1922,23 @@ mod chain_score {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn frac_chains_match_the_chains_load_makes_of_the_same_exons() {
+            // the shared scan of chain-score --frac finds a frac chain only when both readers key it the same way
+            let d = std::env::temp_dir().join(format!("frac_chains_{}", std::process::id()));
+            std::fs::create_dir_all(&d).unwrap();
+            let (r, g) = (d.join("r.tsv"), d.join("g.gtf"));
+            std::fs::write(&r, "id\tchrom\tstrand\texons\treads\treason\nx\tc\t+\t101-200,301-400,501-600\t3\tfrac\ny\tc\t+\t101-200,301-400\t3\tsub\nz\tc\t-\t11-20\t3\tfrac\n").unwrap();
+            let at = "gene_id \"G\"; transcript_id \"T\"; reads \"3\";";
+            std::fs::write(&g, format!("c\tR\ttranscript\t101\t600\t.\t+\t.\t{at}\nc\tR\texon\t101\t200\t.\t+\t.\t{at}\nc\tR\texon\t301\t400\t.\t+\t.\t{at}\nc\tR\texon\t501\t600\t.\t+\t.\t{at}\n")).unwrap();
+            let fc = frac_chains(r.to_str().unwrap()).unwrap();
+            let loaded: Vec<(String, Chain)> = load(g.to_str().unwrap()).unwrap().into_keys().collect();
+            assert_eq!(fc, loaded); // the `sub` row and the one-exon row are not frac chains
+            std::fs::write(&r, "id\tchrom\tstrand\texons\treads\treason\nx\tc\t+\t101\t3\tfrac\n").unwrap();
+            assert!(frac_chains(r.to_str().unwrap()).is_err()); // apply then drops --frac and the driver runs frac-rescue
+            std::fs::remove_dir_all(&d).unwrap();
+        }
 
         #[test]
         fn choose_json_and_rounding_follow_the_scripts() {
@@ -1971,7 +2060,7 @@ mod seed_pool {
             Ok(noodles_bgzf::writer::Builder::default().set_compression_level(level).build_from_writer(std::fs::File::create(path).with_context(|| format!("write {path}"))?))
         };
         let part = |i: usize| format!("{out}.part.{i:06}");
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+        let pool = rustle::pool(threads)?;
         let states: Vec<S> = pool.install(|| names.par_iter().enumerate().map(|(id, c)| prep(c, id)).collect::<Result<_>>())?;
         let res: Result<Vec<C>> = pool.install(|| {
             pieces
@@ -2087,7 +2176,7 @@ mod seed_pool {
         let names: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
         let lens: Vec<usize> = header.reference_sequences().values().map(|s| usize::from(s.length())).collect();
         let pieces: Vec<(usize, (i64, i64))> = lens.iter().enumerate().flat_map(|(id, l)| windows(*l).into_iter().map(move |w| (id, w))).collect();
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+        let pool = rustle::pool(threads)?;
         // pass 1: the seed records of the reads with a tie: (ms, contig, start, end, is primary, exons)
         type Rec = (i64, usize, i64, i64, bool, Vec<(i64, i64)>);
         let tied: Result<Vec<Vec<(Vec<u8>, Rec)>>> = pool.install(|| {
@@ -2361,15 +2450,17 @@ mod seed_pool {
         let placed = matches!(kind, "anchor" | "janchor" | "own" | "ownties"); // rules that look at where the sample's own primaries lie
         ensure!(placed || matches!(kind, "as" | "ms" | "msgap" | "asintron"), "pool-bam: unknown rule {rule}");
         // S:R:K[:Q[:GAP]] of the placed rules; R (or N) of as / ms / msgap; R:G:P of asintron
-        let (mut by_as, mut ratio, mut k, mut min_mapq, mut tiegap) = (kind == "as", 0.0, 1i32, 1i64, 0i64);
-        if placed {
+        let (mut by_as, mut k, mut min_mapq, mut tiegap) = (kind == "as", 1i32, 1i64, 0i64);
+        let ratio = if placed {
             ensure!((4..=6).contains(&f.len()) && (kind == "ownties" || f.len() < 6), "pool-bam: --rule {rule}: expected {kind}:S:R:K[:Q]");
             by_as = match f[1] { "as" => true, "ms" => false, _ => bail!("pool-bam: --rule {rule}: the score must be as or ms") };
-            (ratio, k, min_mapq, tiegap) = (fl(2)?, int(f[3])? as i32, f.get(4).map_or(Ok(1), |x| int(x))?, f.get(5).map_or(Ok(0), |x| int(x))?);
+            let r = fl(2)?;
+            (k, min_mapq, tiegap) = (int(f[3])? as i32, f.get(4).map_or(Ok(1), |x| int(x))?, f.get(5).map_or(Ok(0), |x| int(x))?);
+            r
         } else {
             ensure!(f.len() == if kind == "asintron" { 4 } else { 2 }, "pool-bam: --rule {rule}: wrong number of fields");
-            ratio = fl(1)?;
-        }
+            fl(1)?
+        };
         let (ai_gap, ai_pen) = if kind == "asintron" { (fl(2)?, fl(3)?) } else { (0.0, 0.0) };
         let (ties, own_rule, need_own) = (kind == "ownties", matches!(kind, "own" | "ownties"), matches!(kind, "janchor" | "own" | "ownties"));
         // pool_bam.py `load_best`: read -> (best AS, best ms); of the molecules whose one record is a primary only the first is kept
@@ -2963,9 +3054,7 @@ mod check_reads {
         pub ts_minus: bool,
         pub unspliced_no_ts: bool,
     }
-    fn rc(s: &[u8]) -> Vec<u8> {
-        s.iter().rev().map(|c| match c { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', x => *x }).collect()
-    }
+    use rustle::seq_utils::revcomp_keep_case as rc; // BAM SEQ and the upper-cased motifs
     fn has(s: &[u8], c: u8) -> bool {
         s.windows(12).any(|w| w.iter().all(|x| *x == c))
     }
@@ -3201,8 +3290,8 @@ mod check_bam {
 
 mod one_read {
     use super::chain_score as cs;
-    use super::chain_score::{int, is_run};
     use super::seed_pool::scan;
+    use super::chain_score::{int, is_run};
     use anyhow::{anyhow, bail, ensure, Context, Result};
     use indexmap::IndexMap;
     use rayon::prelude::*;
@@ -3484,11 +3573,16 @@ mod one_read {
         }
         let contigs: Vec<String> = bam_contigs(bam)?.into_iter().filter(|c| want.contains_key(c.as_str())).collect();
         type Part = (Names, HashMap<Iv, u64>);
-        let work = |contig: &String| -> Result<Part> {
-            let w = &want[contig.as_str()];
-            let ins: HashSet<Iv> = w.iter().flatten().copied().collect();
+        // windows of each contig in parallel, as prim_scans (audit 2026-12-21: one thread per contig waited for chr1)
+        let h = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+        let len: HashMap<String, usize> = h.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()))).collect();
+        let ins: HashMap<&str, HashSet<Iv>> = want.iter().map(|(c, w)| (*c, w.iter().flatten().copied().collect())).collect();
+        let pieces: Vec<(usize, (i64, i64))> = contigs.iter().enumerate().flat_map(|(i, c)| super::seed_pool::windows(len[c]).into_iter().map(move |w| (i, w))).collect();
+        let work = |&(i, span): &(usize, (i64, i64))| -> Result<Part> {
+            let contig = &contigs[i];
+            let (w, ins) = (&want[contig.as_str()], &ins[contig.as_str()]);
             let (mut names, mut n): Part = Default::default();
-            scan(bam, contig, |r| {
+            super::seed_pool::scan_span(bam, contig, span, |r| {
                 let Some(ch) = primary_chain(r)?.filter(|ch| !ch.is_empty()) else { return Ok(()) };
                 ch.iter().filter(|i| ins.contains(i)).for_each(|i| *n.entry(*i).or_default() += 1);
                 if w.contains(&ch) {
@@ -3501,8 +3595,16 @@ mod one_read {
             })?;
             Ok((names, n))
         };
-        let parts: Result<Vec<Part>> = pool(threads)?.install(|| contigs.par_iter().map(work).collect());
-        let parts: HashMap<&str, Part> = contigs.iter().map(String::as_str).zip(parts?).collect();
+        let got: Vec<Part> = pool(threads)?.install(|| pieces.par_iter().map(work).collect::<Result<_>>())?;
+        let mut parts: HashMap<&str, Part> = HashMap::new();
+        for ((i, _), (names, n)) in pieces.iter().zip(got) {
+            let p = parts.entry(contigs[*i].as_str()).or_default();
+            n.into_iter().for_each(|(iv, k)| *p.1.entry(iv).or_default() += k);
+            for (ch, v) in names {
+                let e = p.0.entry(ch).or_default();
+                e.extend(v.into_iter().take(2 - e.len().min(2)));
+            }
+        }
         let reads = |x: &Tx| parts.get(x.chrom).and_then(|p| p.0.get(&chain(&x.ex)));
         let lone: HashSet<&[u8]> = parts.values().flat_map(|p| p.0.values()).filter(|v| v.len() == 1).map(|v| v[0].as_slice()).collect();
         let tied = rivals(table, &lone)?;
@@ -3591,30 +3693,7 @@ mod one_read {
     }
 
     // ---- tools/oneread_tier.py apply ----
-    /// numpy's pairwise sum of a contiguous float64 array
-    pub fn psum(a: &[f64]) -> f64 {
-        let n = a.len();
-        if n < 8 {
-            return a.iter().fold(0.0, |s, x| s + x);
-        }
-        if n <= 128 {
-            let mut r = [a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
-            let m = n - n % 8;
-            for i in (8..m).step_by(8) {
-                for j in 0..8 {
-                    r[j] += a[i + j];
-                }
-            }
-            let mut s = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-            for x in &a[m..] {
-                s += x;
-            }
-            return s;
-        }
-        let mut h = n / 2;
-        h -= h % 8;
-        psum(&a[..h]) + psum(&a[h..])
-    }
+    pub use rustle::psum;
     /// (x - mean) / (standard deviation, 1 when it is 0), as numpy computes them
     /// numpy's `X @ w` for a column-major X, to the last bit (register 2357): OpenBLAS's dgemv for AVX-512 CPUs. The rows are
     /// shared out over the threads; in each share the rows up to a multiple of four take four columns at a time with fused
@@ -5804,7 +5883,7 @@ fn psv_discover(
         .into_iter()
         .filter(|f| f.copies.len() >= 2 && keep.as_ref().map_or(true, |k| k.contains(&f.family_id)))
         .collect();
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     // per family: (cols lines, copies lines, pos lines, time line)
     let results: Vec<Result<(String, String, String, String)>> = pool.install(|| {
         fams.par_iter()
@@ -5821,7 +5900,7 @@ fn psv_discover(
                         end: c.end,
                         n_reads: c.n_reads,
                         strand: c.strand,
-                        introns: c.exons.windows(2).map(|w| (w[0].1, w[1].0)).collect(),
+                        introns: rustle::introns_of(&c.exons).collect(),
                         seq: s.seq.clone(),
                         ..Default::default()
                     });
@@ -6148,7 +6227,7 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
         }
         Ok((w, uniq, fit, seen))
     };
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let counted: Vec<(String, Result<Counted>)> = pool.install(|| {
         use rayon::prelude::*;
         want.par_iter().map(|(c, w)| (c.clone(), count(c, w))).collect()

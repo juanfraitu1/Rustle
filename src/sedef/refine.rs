@@ -655,26 +655,10 @@ pub fn chain_ops(pts: &[(u32, i64)], a: &[u8], b: &[u8], k: usize, max_gap: u64)
     (ca, cb, ops)
 }
 
-/// C's `%g` (six significant digits), as SEDEF's fmt prints its doubles.
+/// C's `%g` as this port printed it before the 2026-12-21 merge: `0` for -0.0 and `nan` for any NaN (sd-scan's cached
+/// BEDs keep their bytes; sedef_align's printf form prints `-0` / `-nan`).
 fn fmt_g(x: f64) -> String {
-    if x.is_nan() {
-        return "nan".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "inf".into() } else { "-inf".into() };
-    }
-    if x == 0.0 {
-        return "0".into();
-    }
-    let e: i32 = format!("{x:.5e}").split('e').nth(1).unwrap().parse().unwrap();
-    let trim = |t: String| if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t };
-    if !(-4..6).contains(&e) {
-        let m = format!("{x:.5e}");
-        let (mant, ex) = m.split_once('e').unwrap();
-        let ex: i32 = ex.parse().unwrap();
-        return format!("{}e{}{:02}", trim(mant.to_string()), if ex < 0 { '-' } else { '+' }, ex.abs());
-    }
-    trim(format!("{:.*}", (5 - e) as usize, x))
+    if x == 0.0 { "0".into() } else if x.is_nan() { "nan".into() } else { crate::py_g(x, 6) }
 }
 
 /// Columns 7-34 of SEDEF's final.bed (stats_main.cc and Hit::to_bed) for an alignment path of `x` (A, forward) and `y`
@@ -1510,6 +1494,12 @@ fn merge_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fmt_g_keeps_this_ports_zero_and_nan() {
+        // a perfect-match row's fracMatchK is -0.75 * ln(1) = -0.0: printed `0`, as before the formatters were merged
+        assert_eq!((fmt_g(-0.75 * 1f64.ln()), fmt_g(-f64::NAN), fmt_g(0.123456789), fmt_g(1e-7)), ("0".into(), "nan".into(), "0.123457".into(), "1e-07".into()));
+    }
 
     // Deterministic pseudo-DNA so tests are reproducible.
     fn synth(seed: u64, n: usize) -> Vec<u8> {

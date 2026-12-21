@@ -33,6 +33,7 @@ table: OUT.placed.tsv, one row per contig: cluster reads, how many now have thei
 A contig is a sequence the reference lacks at that locus: a copy or an allele. `apart` is not a proof of a copy.
 --selftest runs the pure parts."""
 import sys, os, csv, gzip, collections
+from eq_classes import read_chain
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 csv.field_size_limit(1 << 40)
 
@@ -76,11 +77,7 @@ RULE_C = (('clip', 0.00127), ('jnovel', 1.0), ('equi', 0.562))
 def rec_feats(r):
     """pysam record -> (clipped share, junctions, NM)"""
     cl = sum(n for op, n in r.cigartuples if op in (4, 5)); ql = sum(n for op, n in r.cigartuples if op in (0, 1, 4, 5, 7, 8))
-    j = []; p = r.reference_start
-    for op, n in r.cigartuples:
-        if op == 3: j.append((p, p + n))
-        if op in (0, 2, 3, 7, 8): p += n
-    return cl / max(1, ql), tuple(j), r.get_tag('NM')
+    return cl / max(1, ql), read_chain(r), r.get_tag('NM')
 
 def cluster_feats(C, R):
     """C, R = [(at, other_NM)] of the cluster's / the locus's other reads; at = rec_feats at the locus or None"""

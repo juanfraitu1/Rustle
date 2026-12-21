@@ -1426,32 +1426,9 @@ fn split_alignment(h: &Hit) -> Vec<Hit> {
     hits
 }
 
-/// printf("%g") of fmt 4's `{}` for a double.
+/// printf("%g") of fmt 4's `{}` for a double (printf keeps the sign of a NaN).
 fn fmt_g(x: f64) -> String {
-    if x.is_nan() {
-        return if x.is_sign_negative() { "-nan".into() } else { "nan".into() };
-    }
-    if x.is_infinite() {
-        return if x < 0.0 { "-inf".into() } else { "inf".into() };
-    }
-    if x == 0.0 {
-        return if x.is_sign_negative() { "-0".into() } else { "0".into() };
-    }
-    let sci = format!("{:.5e}", x);
-    let (mant, exp) = sci.split_once('e').unwrap();
-    let exp: i32 = exp.parse().unwrap();
-    let strip = |s: &str| -> String {
-        if s.contains('.') {
-            s.trim_end_matches('0').trim_end_matches('.').to_string()
-        } else {
-            s.to_string()
-        }
-    };
-    if !(-4..6).contains(&exp) {
-        format!("{}e{}{:02}", strip(mant), if exp < 0 { '-' } else { '+' }, exp.abs())
-    } else {
-        strip(&format!("{:.*}", (5 - exp) as usize, x))
-    }
+    if x.is_nan() && x.is_sign_negative() { "-nan".into() } else { crate::py_g(x, 6) }
 }
 
 /// stats_main.cc process: one aligned row -> its final rows (34 columns, SEDEF's text).

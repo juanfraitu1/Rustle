@@ -506,7 +506,7 @@ pub fn run(pre: &str, fasta: &str, sedef: &str, reps: Option<&str>, report: Opti
     }
     let st = Run { rows: load_rows(sedef)?, te: reps.map(merged).transpose()?.unwrap_or_default(), fasta: fasta.to_string(), sat: Mutex::new(HashMap::new()) };
     IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let cls: Vec<&str> = pool.install(|| {
         jobs.par_iter()
             .map_init(|| IndexedFasta::open(&st.fasta), |fa, (a, b, _)| st.pair_class(fa.as_ref().map_err(|e| anyhow::anyhow!("open {}: {e}", st.fasta))?, a, b))

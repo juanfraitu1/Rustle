@@ -23,6 +23,7 @@
 //! threads (register 2365).
 
 use anyhow::{Context, Result};
+use rustle::seq_utils::revcomp_keep_case as rc; // callers pass upper-case sequence
 use rustle::{int, quoted};
 use clap::{Parser, Subcommand};
 use noodles_sam::alignment::record::cigar::op::Kind;
@@ -281,7 +282,7 @@ enum Cmd {
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
-        Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads),
+        Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads, false).map(|_| ()),
         Cmd::CapStage { gtf, bam, fasta, out, threads, check_only, ends, ends_out } => cap_stage(&gtf, &bam, &fasta, &out, threads, check_only, ends, ends_out.as_deref()),
         Cmd::PsvColumn { gtf, ties, bam, out, threads } => psv_column(&gtf, &ties, &bam, &out, threads),
         Cmd::Provenance { gtf, bam, out, fasta, ties, shortexons, sequences, copies, polish_reasons, as_table, window, threads } => {
@@ -344,52 +345,14 @@ fn contigs_of(bam: &str) -> Result<Vec<(String, u64)>> {
     Ok(header.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()) as u64)).collect())
 }
 
-/// The records of `contig` whose alignment start lies in [lo, hi), in file order, through the index (read once per
-/// process). Records without a position are not given.
-fn each_record(bam: &str, contig: &str, lo: u64, hi: u64, f: impl FnMut(&noodles_bam::Record, i64) -> Result<()>) -> Result<()> {
-    records_before(bam, contig, lo, lo, hi, f)
-}
-
-/// The records of `contig` that start in [first, hi), read from the place the index gives for position `lo`: with
-/// `first = 0` these are all records that can overlap [lo, hi) (and some that end before it).
-fn records_before(bam: &str, contig: &str, lo: u64, first: u64, hi: u64, mut f: impl FnMut(&noodles_bam::Record, i64) -> Result<()>) -> Result<()> {
-    use noodles_bgzf::io::Seek as _;
-    use noodles_csi::binning_index::BinningIndex as _;
-    // one thread, no read-ahead: the multithreaded reader spins while it waits and reads past what a short query needs
-    let mut reader = noodles_bam::io::Reader::new(BufReader::with_capacity(1 << 17, std::fs::File::open(bam).with_context(|| format!("open {bam}"))?));
-    let header = reader.read_header()?;
-    let Some(id) = header.reference_sequences().get_index_of(contig.as_bytes()) else { return Ok(()) };
-    let index = rustle::bam::shared_bai(&format!("{bam}.bai")).with_context(|| format!("read {bam}.bai"))?;
-    let from = noodles_core::Position::try_from(lo as usize + 1)?;
-    // the first record that reaches the 16 kb window of `lo` (the linear index, as htslib uses it) precedes every record
-    // that overlaps [lo, ...); without an entry, the smallest chunk start of the query to the contig's end (that query
-    // sorts the contig's whole chunk list, too dear to ask per region on a deep library)
-    let mut at = index.reference_sequences()[id].min_offset(index.min_shift(), index.depth(), from);
-    if at == noodles_bgzf::VirtualPosition::default() {
-        let Some(first) = index.query(id, noodles_core::region::Interval::from(from..))?.iter().map(|c| c.start()).min() else { return Ok(()) };
-        at = first;
-    }
-    reader.get_mut().seek_to_virtual_position(at)?;
-    let mut rec = noodles_bam::Record::default();
-    while reader.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(id) {
-        let Some(st) = rec.alignment_start() else { continue };
-        let start = usize::from(st?) as u64 - 1;
-        if start >= hi {
-            break;
-        }
-        if start >= first {
-            f(&rec, start as i64)?;
-        }
-    }
-    Ok(())
-}
-
+use rustle::bam::{each_record, records_before};
 
 /// The loci of an assembly as eq_classes.load_loci reads them.
 struct Loci {
     names: Vec<String>,
-    /// (contig, strand) -> exons sorted by (start, end, locus name) with the locus, their starts, the longest exon; 1-based closed
-    gex: HashMap<(String, String), (Vec<(i64, i64, u32)>, Vec<i64>, i64)>,
+    /// contig -> strand -> exons sorted by (start, end, locus name) with the locus, their starts, the longest exon; 1-based
+    /// closed (nested, so a record's lookup borrows its contig and strand instead of building a key)
+    gex: HashMap<String, HashMap<String, (Vec<(i64, i64, u32)>, Vec<i64>, i64)>>,
     /// per locus: its transcripts' junctions (exon end, next exon start), 1-based
     junc: Vec<HashSet<Iv>>,
 }
@@ -429,7 +392,7 @@ fn load_loci(gtf: &str) -> Result<Loci> {
     let mut junc = vec![HashSet::new(); names.len()];
     for ((g, _), mut e) in txex {
         e.sort_unstable();
-        junc[g as usize].extend(e.windows(2).map(|w| (w[0].1, w[1].0)));
+        junc[g as usize].extend(rustle::introns_of(&e));
     }
     let union = std::env::var("RUSTLE_LOCUS_EXON_UNION").map_or(true, |v| v != "0");
     let mut by: HashMap<(String, String), Vec<(i64, i64, u32)>> = HashMap::new();
@@ -454,14 +417,12 @@ fn load_loci(gtf: &str) -> Result<Loci> {
             by.entry((c.clone(), s.to_string())).or_default().extend(e.iter().map(|&(a, b)| (a, b, g as u32)));
         }
     }
-    let gex = by
-        .into_iter()
-        .map(|(k, mut v)| {
-            v.sort_unstable_by(|x, y| (x.0, x.1, &names[x.2 as usize]).cmp(&(y.0, y.1, &names[y.2 as usize])));
-            let (starts, longest) = (v.iter().map(|x| x.0).collect(), v.iter().map(|x| x.1 - x.0).max().unwrap());
-            (k, (v, starts, longest))
-        })
-        .collect();
+    let mut gex: HashMap<String, HashMap<String, _>> = HashMap::new();
+    for ((c, s), mut v) in by {
+        v.sort_unstable_by(|x, y| (x.0, x.1, &names[x.2 as usize]).cmp(&(y.0, y.1, &names[y.2 as usize])));
+        let (starts, longest) = (v.iter().map(|x| x.0).collect(), v.iter().map(|x| x.1 - x.0).max().unwrap());
+        gex.entry(c).or_default().insert(s, (v, starts, longest));
+    }
     Ok(Loci { names, gex, junc })
 }
 
@@ -503,13 +464,17 @@ fn parse(r: &noodles_bam::Record) -> Result<Option<Rec>> {
     }
     let Some(st) = r.alignment_start() else { return Ok(None) };
     let start = usize::from(st?) as i64 - 1;
-    let (mut p, mut blocks, mut junctions) = (start, Vec::new(), Vec::new());
+    let (mut p, mut blocks, mut junctions) = (start, Vec::<(i64, i64)>::new(), Vec::new());
     for op in r.cigar().iter() {
         let op = op?;
         let n = op.len() as i64;
         match op.kind() {
             Kind::Match | Kind::SequenceMatch | Kind::SequenceMismatch => {
-                blocks.push((p + 1, p + n));
+                // touching blocks (=/X runs, an insertion between) are one: the same bases for locus_of's overlap sums
+                match blocks.last_mut() {
+                    Some(b) if b.1 == p => b.1 = p + n,
+                    _ => blocks.push((p + 1, p + n)),
+                }
                 p += n;
             }
             Kind::Deletion => p += n,
@@ -540,7 +505,7 @@ fn parse(r: &noodles_bam::Record) -> Result<Option<Rec>> {
 /// The locus of a record: the most exon bases on the transcript's strand, but for a spliced read a locus whose transcripts
 /// hold EVERY intron of the read comes first (eq_classes.pick_locus; RUSTLE_LOCUS_BY_JUNCTIONS=0 = bases alone).
 fn locus_of(loci: &Loci, contig: &str, r: &Rec, by_junctions: bool) -> u32 {
-    let Some((ivs, starts, longest)) = loci.gex.get(&(contig.to_string(), r.strand.to_string())) else { return OUTSIDE };
+    let Some((ivs, starts, longest)) = loci.gex.get(contig).and_then(|m| m.get(r.strand)) else { return OUTSIDE };
     let mut ov: Vec<(u32, i64)> = Vec::new();
     for &(s, e) in &r.blocks {
         let mut i = starts.partition_point(|x| *x < s - longest);
@@ -570,9 +535,12 @@ type Part = (HashMap<u32, u64>, Vec<(Vec<u8>, u32, i64, bool)>);
 fn scan(bam: &str, (contig, lo, hi): (&str, u64, u64), loci: &Loci, ties: &HashMap<Vec<u8>, i64>, by_junctions: bool) -> Result<Part> {
     let (mut placed, mut pairs): Part = (HashMap::new(), Vec::new());
     each_record(bam, contig, lo, hi, |rec, _| {
-        let Some(r) = parse(rec)? else { return Ok(()) };
         let name: &[u8] = rec.name().map(|n| n.as_ref()).unwrap_or(b"");
         let best = ties.get(name).copied();
+        if best.is_none() && rec.flags().is_secondary() {
+            return Ok(()); // most secondaries: dropped before their CIGAR is read
+        }
+        let Some(r) = parse(rec)? else { return Ok(()) };
         match best {
             None if r.secondary => return Ok(()),
             Some(b) if r.secondary && r.ms.with_context(|| format!("a secondary record of {} has no ms tag", String::from_utf8_lossy(name)))? < b - BAND => return Ok(()),
@@ -649,7 +617,9 @@ fn check_table(tab: &str, bam: &str) -> Result<()> {
     Ok(())
 }
 
-fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize) -> Result<()> {
+/// -> true when a table of the same inputs was found; with `quiet_reuse` its summary line is then left to the caller, which
+/// parses the table anyway.
+fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize, quiet_reuse: bool) -> Result<bool> {
     check_table(tab, bam)?;
     let sig = format!("#tie_table\t{}", signature([gtf, bam, tab])?);
     let placed_path = format!("{out}.placed.tsv");
@@ -659,6 +629,10 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize) -> Resu
         let mut head = String::new();
         r.read_line(&mut head)?;
         if head.trim_end_matches('\n') == sig {
+            if quiet_reuse {
+                eprintln!("tie_table: read from {out}");
+                return Ok(true);
+            }
             let (mut reads, mut rows): (HashSet<String>, usize) = (HashSet::new(), 0);
             for l in r.lines().skip(1) {
                 reads.insert(l?.split('\t').next().unwrap_or("").to_string());
@@ -670,14 +644,14 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize) -> Resu
             }
             eprintln!("tie_table: read from {out}");
             println!("tie_table: {} reads with a rival within 10 ms, {rows} (read, locus) rows, {alone} reads placed alone -> {out}", reads.len());
-            return Ok(());
+            return Ok(true);
         }
     }
     let loci = load_loci(gtf)?;
     let ties = load_ties(tab)?;
     let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     let contigs = contigs_of(bam)?;
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let parts: Vec<Part> = pool.install(|| windows(&contigs, 20_000_000).par_iter().map(|w| scan(bam, *w, &loci, &ties, by_junctions)).collect::<Result<_>>())?;
     let mut placed: HashMap<u32, u64> = HashMap::new();
     let mut prim: HashSet<(&[u8], u32)> = HashSet::new(); // (read, locus) of the primaries listed: the column `primary`
@@ -705,7 +679,7 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize) -> Resu
     std::fs::rename(&tmp, out)?;
     eprintln!("tie_table: written to {out}");
     println!("tie_table: {} reads with a rival within 10 ms, {rows} (read, locus) rows, {} reads placed alone -> {out}", ties.len(), placed.values().sum::<u64>());
-    Ok(())
+    Ok(false)
 }
 
 const W: i64 = 10;
@@ -763,11 +737,10 @@ fn secondary(v: &[i64], up: i64, primary: i64) -> Option<(i64, usize)> {
 
 /// end_choice.polya_context: (polyA signal 5-40 bases upstream, A-rich genome after) of a 3' end, in transcript sense.
 fn polya_context(fetch: &dyn Fn(i64, i64) -> Result<Vec<u8>>, pos: i64, plus: bool) -> Result<(bool, bool)> {
-    let rc = |s: Vec<u8>| -> Vec<u8> { s.iter().rev().map(|c| match c { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', c => *c }).collect() };
     let (up, down) = if plus {
         (fetch((pos - 40).max(0), (pos - 5).max(0))?.to_ascii_uppercase(), fetch(pos, pos + 20)?.to_ascii_uppercase())
     } else {
-        (rc(fetch(pos + 5, pos + 40)?.to_ascii_uppercase()), rc(fetch((pos - 20).max(0), pos)?.to_ascii_uppercase()))
+        (rc(&fetch(pos + 5, pos + 40)?.to_ascii_uppercase()), rc(&fetch((pos - 20).max(0), pos)?.to_ascii_uppercase()))
     };
     let has = |h: &[u8], n: &[u8]| h.windows(n.len()).any(|w| w == n);
     Ok((has(&up, b"AATAAA") || has(&up, b"ATTAAA"), down.iter().filter(|c| **c == b'A').count() >= 12 || has(&down, b"AAAAAA")))
@@ -810,7 +783,7 @@ fn end_choice(gtf: &str, bam: &str, out: &str, which: &str, threads: usize, fast
     models.values_mut().for_each(|m| m.ex.sort_unstable());
     // the rule applies to stranded multi-exon transcripts that are not one-read models ("+-" and "" pass, as Python's `s in '+-'`)
     let applies = |m: &Model| m.ex.len() > 1 && matches!(m.strand.as_str(), "" | "+" | "-" | "+-") && !m.one_read;
-    let chain = |ex: &[Iv]| -> Vec<Iv> { ex.windows(2).map(|w| (w[0].1, w[1].0)).collect() };
+    let chain = |ex: &[Iv]| -> Vec<Iv> { rustle::introns_of(&ex).collect() };
     let mut want: HashMap<&str, HashSet<Vec<Iv>>> = HashMap::new();
     for m in models.values().filter(|m| applies(m)) {
         want.entry(m.contig.as_str()).or_default().insert(chain(&m.ex));
@@ -818,7 +791,7 @@ fn end_choice(gtf: &str, bam: &str, out: &str, which: &str, threads: usize, fast
     // per contig: chain -> (starts, ends) of the primary alignments with exactly that chain
     type Ends = HashMap<Vec<Iv>, (Vec<i64>, Vec<i64>)>;
     let contigs: Vec<(String, u64)> = contigs_of(bam)?.into_iter().filter(|(c, _)| want.contains_key(c.as_str())).collect();
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let jobs = windows(&contigs, 5_000_000);
     let scanned: Vec<Ends> = pool.install(|| {
         jobs.par_iter()
@@ -963,18 +936,7 @@ struct CapCounts {
     chk: [[u64; 2]; 2],
 }
 
-/// Sorted intervals joined where they touch or overlap.
-fn joined(mut iv: Vec<Iv>) -> Vec<Iv> {
-    iv.sort_unstable();
-    let mut out: Vec<Iv> = Vec::new();
-    for (a, b) in iv {
-        match out.last_mut() {
-            Some(l) if a <= l.1 => l.1 = l.1.max(b),
-            _ => out.push((a, b)),
-        }
-    }
-    out
-}
+use rustle::merge_ivs as joined;
 
 fn in_any(v: &[Iv], p: i64) -> bool {
     let i = v.partition_point(|x| x.0 <= p);
@@ -1001,7 +963,7 @@ fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check
         e.sort_unstable();
         if e.len() > 1 {
             anyhow::ensure!(matches!(s, "+" | "-"), "{gtf}: a multi-exon transcript of gene {g} without a strand");
-            let ch: Vec<Iv> = e.windows(2).map(|w| (w[0].1, w[1].0)).collect();
+            let ch: Vec<Iv> = rustle::introns_of(&e).collect();
             let d = chains.entry(c).or_default();
             // the same chain twice: the widest span, strand and gene of the later one, the place of the first
             let (a, b) = d.get(&ch).map_or((e[0].0, e[e.len() - 1].1), |o| (o.1.min(e[0].0), o.2.max(e[e.len() - 1].1)));
@@ -1023,7 +985,7 @@ fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check
             for (k, (s, ks, ke, _)) in &chains[c] {
                 let i = (s == "-") as usize;
                 first[i].push(if i == 0 { (*ks, k[0].0) } else { (k[k.len() - 1].1, *ke) });
-                inner[i].extend(k.windows(2).map(|w| (w[0].1, w[1].0)));
+                inner[i].extend(rustle::introns_of(&k));
             }
             (*c, [first.map(joined), inner.map(joined)])
         })
@@ -1031,7 +993,7 @@ fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check
     // the only chains `build` looks up: every model chain and each of its prefixes / suffixes (other read chains are not held)
     let want: HashMap<&str, HashSet<&[Iv]>> = names.iter().map(|c| (*c, chains[c].keys().flat_map(|k| (0..k.len()).flat_map(move |i| [&k[i..], &k[..=i]])).collect())).collect();
     let jobs = windows(&contigs, 5_000_000);
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let parts: Vec<CapCounts> = pool.install(|| {
         jobs.par_iter()
             .map(|&(c, lo, hi)| -> Result<CapCounts> {
@@ -1238,8 +1200,8 @@ fn base_label(o: u64, f: u64, l: u64) -> (&'static str, String) {
 }
 
 /// One record as the per-copy test needs it: the read positions (original orientation) it matches (= runs, sorted,
-/// half-open) and the ones it mismatches (X).
-type Marks = (Vec<Iv>, HashSet<i64>);
+/// half-open) and the ones it mismatches (X, sorted: one kept per tied (read, locus), so no hash set per record).
+type Marks = (Vec<Iv>, Vec<i64>);
 
 /// psv_labels.private: the loci with the fewest mismatches over the read positions that every record covers by = or X
 /// and not all mismatch, and the loci with more.
@@ -1254,7 +1216,7 @@ fn carried(recs: &[(u32, Marks)]) -> (Vec<u32>, Vec<u32>) {
         let st: Vec<Option<bool>> = recs
             .iter()
             .map(|(_, (runs, xs))| {
-                if xs.contains(&q) {
+                if xs.binary_search(&q).is_ok() {
                     return Some(true);
                 }
                 let i = runs.partition_point(|r| r.0 <= q);
@@ -1359,7 +1321,7 @@ fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Re
         }
     }
     type Best = indexmap::IndexMap<(Vec<u8>, u32), ((bool, i64), Marks)>;
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let parts: Vec<Best> = pool.install(|| {
         pieces
             .par_iter()
@@ -1383,7 +1345,7 @@ fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Re
                     let ops: Vec<(Kind, i64)> = rec.cigar().iter().map(|op| op.map(|o| (o.kind(), o.len() as i64))).collect::<std::io::Result<_>>()?;
                     let len: i64 = ops.iter().filter(|o| !matches!(o.0, Kind::Deletion | Kind::Skip | Kind::Pad)).map(|o| o.1).sum();
                     let rev = rec.flags().is_reverse_complemented();
-                    let (mut q, mut runs, mut xs) = (0i64, Vec::new(), HashSet::new());
+                    let (mut q, mut runs, mut xs) = (0i64, Vec::new(), Vec::new());
                     for (kind, n) in ops {
                         match kind {
                             Kind::SequenceMatch => runs.push(if rev { (len - q - n, len - q) } else { (q, q + n) }),
@@ -1395,6 +1357,7 @@ fn psv_column(gtf: &str, ties: &str, bam: &str, out: &str, threads: usize) -> Re
                         }
                     }
                     runs.sort_unstable();
+                    xs.sort_unstable();
                     best.insert((name.to_vec(), g), (a, (runs, xs)));
                     Ok(())
                 })?;
@@ -1685,7 +1648,7 @@ fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, [ties, short
         o.write_all(&gz(COLS.as_bytes())?)?;
     }
     writeln!(tx_out, "transcript\tgene\tcontig\tstart\tend\tstrand\tintrons\treads_in_gtf\texact\texact_after_replacement\tpartial\tpartial_ambiguous\tunspliced\tshortexon_rewritten\trival_within_10ms\treplaced_junctions\tlabel")?;
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let mut total: indexmap::IndexMap<usize, u64> = Default::default();
     let none: Vec<PTx> = Vec::new();
     let pair = |(j, k): &(Iv, Iv)| format!("{}-{}>{}-{}", j.0 + 1, j.1, k.0 + 1, k.1);
@@ -1762,10 +1725,9 @@ fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, [ties, short
                                             Some(ok) => *ok,
                                             None => {
                                                 let two = |s: i64| fa.fetch(c, s.max(0), s + 2).unwrap_or_default().to_ascii_uppercase();
-                                                let rc = |v: Vec<u8>| -> Vec<u8> { v.iter().rev().map(|b| match b { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', o => *o }).collect() };
                                                 let ok = cc.iter().all(|&(i0, i1)| {
                                                     let (d, ac) = (two(i0), two(i1 - 2));
-                                                    let (d, ac) = if minus { (rc(ac), rc(d)) } else { (d, ac) };
+                                                    let (d, ac) = if minus { (rc(&ac), rc(&d)) } else { (d, ac) };
                                                     matches!((d.as_slice(), ac.as_slice()), (b"GT", b"AG") | (b"GC", b"AG") | (b"AT", b"AC"))
                                                 });
                                                 canon.insert(key, ok);
@@ -1911,13 +1873,18 @@ fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, [ties, short
 
 /// The CIGAR as the read sees it: read orientation, intron lengths dropped. Two records of one read with the same shape
 /// differ in no matched or mismatched base, no indel, no clipped base and no intron position.
-type Shape = Vec<(Kind, usize)>;
+/// One u32 per op (length << 4 | kind; BAM op lengths have 28 bits): a quarter of a (Kind, usize) pair, kept per tied
+/// (read, locus) pair.
+type Shape = Vec<u32>;
+fn op_code(kind: Kind, len: usize) -> u32 {
+    (if kind == Kind::Skip { 0 } else { len as u32 }) << 4 | kind as u32
+}
 
 fn shape(r: &noodles_bam::Record) -> Result<Shape> {
     let mut c = Vec::new();
     for op in r.cigar().iter() {
         let op = op?;
-        c.push((op.kind(), if op.kind() == Kind::Skip { 0 } else { op.len() }));
+        c.push(op_code(op.kind(), op.len()));
     }
     if r.flags().is_reverse_complemented() {
         c.reverse();
@@ -2008,7 +1975,7 @@ fn read_class(gtf: &str, bam: &str, ties: &str, out: &str, threads: usize, place
     at.values().flatten().for_each(|g| wanted[*g as usize] = true);
     // whole locus spans, not their exons: a piece per exon reads the same 16 kb of file again for every exon
     let mut span: HashMap<u32, (&str, i64, i64)> = HashMap::new();
-    for ((c, _), (ivs, _, _)) in &loci.gex {
+    for (c, ivs) in loci.gex.iter().flat_map(|(c, m)| m.values().map(move |v| (c, &v.0))) {
         for x in ivs.iter().filter(|x| wanted[x.2 as usize]) {
             let e = span.entry(x.2).or_insert((c.as_str(), x.0 - 1, x.1));
             (e.1, e.2) = (e.1.min(x.0 - 1), e.2.max(x.1));
@@ -2023,7 +1990,7 @@ fn read_class(gtf: &str, bam: &str, ties: &str, out: &str, threads: usize, place
             pieces.extend((a..b).step_by(5_000_000).map(|x| (c, x, b.min(x + 5_000_000), x == a)));
         }
     }
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build()?;
+    let pool = rustle::pool(threads)?;
     let parts: Vec<Vec<((Vec<u8>, u32), (i64, bool, Shape))>> = pool.install(|| {
         pieces
             .par_iter()
@@ -2200,7 +2167,7 @@ fn strip_em_pair(line: &mut String) {
 #[allow(clippy::too_many_arguments)]
 fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64, t: f64, threads: usize) -> Result<()> {
     anyhow::ensure!(t > 0.0, "--weighted must be above 0");
-    tie_table(gtf, bam, tab, ties, threads)?; // read when it is of these inputs, made otherwise
+    let reused = tie_table(gtf, bam, tab, ties, threads, true)?; // read when it is of these inputs, made otherwise
     // the loci of the assembly: contig and first exon start, for the order of the table
     let mut meta: indexmap::IndexMap<String, (String, i64)> = Default::default();
     for l in lines(gtf)?.lines() {
@@ -2219,13 +2186,16 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
         let (g, n) = l.split_once('\t').with_context(|| format!("{ties}.placed.tsv: not two columns: {l}"))?;
         placed.insert(g.to_string(), int(n)?);
     }
+    let alone: i64 = placed.values().sum();
     placed.remove("outside");
+    let mut rows = 0usize;
     // per read, in the order of the table: its candidate loci with the smallest gap, and the loci it is exactly tied at
     let mut gaps: indexmap::IndexMap<String, (indexmap::IndexMap<String, i64>, HashSet<String>)> = Default::default();
     for l in lines(ties)?.lines().skip(2) {
         let l = l?;
         let f: Vec<&str> = l.split('\t').collect();
         anyhow::ensure!(f.len() == 5, "{ties}: not five columns: {l}");
+        rows += 1;
         let gap = int(f[2])?;
         let e = gaps.entry(f[0].to_string()).or_default();
         let g = e.0.entry(f[1].to_string()).or_insert(gap);
@@ -2233,6 +2203,9 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
         if gap == 0 {
             e.1.insert(f[1].to_string());
         }
+    }
+    if reused {
+        println!("tie_table: {} reads with a rival within 10 ms, {rows} (read, locus) rows, {alone} reads placed alone -> {ties}", gaps.len());
     }
     // classes of reads with the same candidates at the same gaps, in the order first seen; a candidate outside every locus
     // is the class's own no-locus member
@@ -2313,7 +2286,7 @@ mod tests {
         // the cases of tools/tie_table.py --selftest: A shares 60 exon bases and holds the read's intron, B shares 100
         let names = vec!["A".to_string(), "B".to_string()];
         let ex = vec![(101, 130, 0), (101, 150, 1), (352, 381, 0), (352, 401, 1)];
-        let gex = HashMap::from([(("c".to_string(), "+".to_string()), (ex.clone(), ex.iter().map(|x| x.0).collect(), 49))]);
+        let gex = HashMap::from([("c".to_string(), HashMap::from([("+".to_string(), (ex.clone(), ex.iter().map(|x| x.0).collect(), 49))]))]);
         let mut loci = Loci { names, gex, junc: vec![HashSet::from([(150, 351)]), HashSet::from([(150, 400)])] };
         let spliced = Rec { blocks: vec![(101, 150), (351, 400)], junctions: vec![(150, 351)], secondary: false, ms: None, strand: "+" };
         let mono = Rec { blocks: vec![(101, 400)], junctions: vec![], secondary: false, ms: None, strand: "+" };
@@ -2360,14 +2333,13 @@ mod tests {
         let inf = m(&[(100, 5), (105, 2), (300, 2), (500, 3), (508, 3), (505, 20), (700, 9)]);
         assert_eq!(cap_clusters(&cap, &inf), vec![(100, 5, 7)]); // 300: 2 reads; 500 (ties go to the smaller position): 6 capped of 26
         assert_eq!(cap_clusters(&m(&[(10, 3), (40, 5)]), &m(&[(10, 3), (40, 5)])), vec![(40, 5, 5), (10, 3, 3)]);
-        assert_eq!(joined(vec![(5, 9), (1, 3), (3, 4), (9, 12)]), vec![(1, 4), (5, 12)]);
         assert!(in_any(&[(1, 4), (5, 12)], 3) && !in_any(&[(1, 4), (5, 12)], 4) && !in_any(&[(1, 4)], 0));
     }
 
     #[test]
     fn per_copy_test_follows_the_script() {
         // psv_labels --selftest, the row 2206 part
-        let m = |runs: &[Iv], xs: &[i64]| -> Marks { (runs.to_vec(), xs.iter().copied().collect()) };
+        let m = |runs: &[Iv], xs: &[i64]| -> Marks { (runs.to_vec(), xs.to_vec()) }; // xs sorted, as the scan leaves them
         // locus 0 matches 0-20; locus 1 mismatches at 5 and 9; locus 2 mismatches at 5
         let r = vec![(0, m(&[(0, 20)], &[])), (1, m(&[(0, 5), (6, 9), (10, 20)], &[5, 9])), (2, m(&[(0, 5), (6, 20)], &[5]))];
         assert_eq!(carried(&r), (vec![0], vec![1, 2]));
@@ -2402,7 +2374,8 @@ mod tests {
     #[test]
     fn read_classes_follow_the_script() {
         // the cases of tools/read_class.py --selftest
-        let (a, b): (Shape, Shape) = (vec![(Kind::SequenceMatch, 16)], vec![(Kind::SequenceMatch, 10), (Kind::SequenceMismatch, 1), (Kind::SequenceMatch, 5)]);
+        let (a, b): (Shape, Shape) = (vec![op_code(Kind::SequenceMatch, 16)], vec![op_code(Kind::SequenceMatch, 10), op_code(Kind::SequenceMismatch, 1), op_code(Kind::SequenceMatch, 5)]);
+        assert_ne!(op_code(Kind::Skip, 500), op_code(Kind::Match, 0)); // an intron's length is dropped, its kind kept
         assert_eq!(classify(&[("A", 100, true, &a), ("B", 100, false, &a)]), Some(("shared", "A", vec!["B"], vec![])));
         assert_eq!(classify(&[("A", 100, true, &a), ("B", 95, false, &b)]), Some(("contested", "A", vec![], vec!["B"])));
         assert_eq!(classify(&[("C", 93, false, &b), ("B", 100, false, &a), ("A", 100, true, &a)]), Some(("shared_contested", "A", vec!["B"], vec!["C"])));

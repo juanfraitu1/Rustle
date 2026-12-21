@@ -15,6 +15,7 @@ lacks, best score first, transcript lines tagged oneread_score and oneread_rank.
 FLOOR1, design as chain score r1769, standardised over the sample's one-read chains. A RANKING, NOT A FILTER: row 1806 found no
 cut at which these chains are as precise as the chains with two reads (AUC 0.59-0.81 across datasets). Last stdout line = summary."""
 import sys, os, re, json, collections
+from eq_classes import read_chain
 import numpy as np
 B = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'famcmp'); sys.path.insert(0, B)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # shared with the pipeline's own scripts
@@ -42,10 +43,7 @@ def promote(ranked, strict, out, bams):
     for b in bams:
         for r in pysam.AlignmentFile(b, threads=8):
             if r.is_unmapped or r.is_secondary or r.is_supplementary or 'N' not in r.cigarstring: continue
-            p = r.reference_start; ch = []
-            for op, n in r.cigartuples:
-                if op == 3: ch.append((p, p + n))
-                if op in (0, 2, 3, 7, 8): p += n
+            ch = read_chain(r)
             if (r.reference_name, ch[0]) in first and (r.reference_name, tuple(ch)) in cand: seen.add((r.reference_name, tuple(ch)))
     with open(out, 'w') as w:
         for k, tid in cand.items():

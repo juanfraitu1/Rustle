@@ -140,17 +140,7 @@ fn read_annot(path: &str) -> Result<(IndexMap<Option<String>, Gene>, HashMap<Str
     Ok((genes, exons))
 }
 
-fn merge(mut iv: Iv) -> Iv {
-    iv.sort();
-    let mut out: Iv = Vec::new();
-    for (s, e) in iv {
-        match out.last_mut() {
-            Some(l) if s <= l.1 => l.1 = l.1.max(e),
-            _ => out.push((s, e)),
-        }
-    }
-    out
-}
+use rustle::merge_ivs as merge;
 
 fn overlap(iv: &[(i64, i64)], s: i64, e: i64) -> i64 {
     iv.iter().map(|&(a, b)| 0.max(e.min(b) - s.max(a))).sum()
@@ -160,22 +150,7 @@ fn span(iv: &[(i64, i64)]) -> i64 {
     iv.iter().map(|&(a, b)| b - a).sum()
 }
 
-/// the script's re.findall(r'(\d+)([OPS])', cigar): a number directly followed by one of `set`
-fn cigar(cg: &str, set: &[u8]) -> Vec<(i64, u8)> {
-    let (mut out, mut n, mut any) = (Vec::new(), 0i64, false);
-    for &b in cg.as_bytes() {
-        if b.is_ascii_digit() {
-            n = n * 10 + (b - b'0') as i64;
-            any = true;
-        } else {
-            if any && set.contains(&b) {
-                out.push((n, b));
-            }
-            (n, any) = (0, false);
-        }
-    }
-    out
-}
+use rustle::cigar_ops as cigar;
 
 /// Query positions (0-based, forward strand) covered by = / X operations of an --eqx CIGAR.
 fn aligned_query_bases(qs: i64, qe: i64, strand: &str, cg: &str) -> Iv {
