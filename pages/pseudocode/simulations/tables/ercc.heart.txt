@@ -1,0 +1,5 @@
+# 96 ERCC contigs, 18312 primary reads, 42 with 3 or more reads
+tool	found	of	other models	of them spliced	on ERCCs under the read bar
+Rustle	0	42	0	0	0
+StringTie	15	42	1	0	0
+IsoQuant	0	42	0	0	0
