@@ -21,6 +21,6 @@ cur, recs = None, []
 for r in pysam.AlignmentFile(os.environ['PSV_REAL_BAM'], check_sq=False):
     if r.is_unmapped or r.is_supplementary: continue
     if r.query_name != cur: flush(cur, recs); cur, recs = r.query_name, []
-    recs.append((not r.is_secondary, r.get_tag('ms'), r.reference_name, r.reference_start, r.reference_end, r.cigartuples, r.is_reverse, r.infer_read_length()))
+    recs.append((not r.is_secondary, r.get_tag(os.environ.get('PSV_TAG', 'ms')), r.reference_name, r.reference_start, r.reference_end, r.cigartuples, r.is_reverse, r.infer_read_length()))
 flush(cur, recs)
 for k, (n, x) in sorted(C.items()): print(*k, n, f'{x:.2f}', sep='\t')

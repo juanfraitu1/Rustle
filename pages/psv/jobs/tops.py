@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tops.py TPL.pkl IN.bam OUT.tsv PART PARTS : per read the ms of the primary and of the next best places (up to 5), and which of them is the simulated origin.
 Same place / right definitions as sweep.judge. Columns: read, set, primary ms, right, primary place, others 'ms:right:chrom:start' joined by ';'"""
-import sys, pickle, pysam
+import os, sys, pickle, pysam
 from sweep import blocks, ov, size
 def top(recs, chrom, exons, k=5):
     P = next((r for r in recs if r[0]), None)
@@ -22,7 +22,7 @@ def main(tpl, bam, out, part, parts):
     for r in pysam.AlignmentFile(bam, check_sq=False):
         if r.is_supplementary or int(r.query_name.split('.')[0]) % parts != part: continue
         if r.query_name != cur: flush(); cur, recs = r.query_name, []
-        if not r.is_unmapped: recs.append((not r.is_secondary, r.get_tag('ms'), r.reference_name, blocks(r)))
+        if not r.is_unmapped: recs.append((not r.is_secondary, r.get_tag(os.environ.get('PSV_TAG', 'ms')), r.reference_name, blocks(r)))
     flush(); w.close()
 if __name__ == '__main__':
     if sys.argv[1] == '--selftest':

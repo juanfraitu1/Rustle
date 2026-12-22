@@ -26,7 +26,7 @@ elif a[0] == 'score':
     for r in pysam.AlignmentFile(a[2], check_sq=False):
         if r.is_supplementary or int(r.query_name.split('.')[0]) % parts != part: continue
         if r.query_name != cur: flush(); cur, recs = r.query_name, []
-        if not r.is_unmapped: recs.append((not r.is_secondary, r.get_tag('ms'), r.reference_name, blocks(r), compact(r.cigartuples, r.reference_start, r.is_reverse, r.infer_read_length()) + (r.is_reverse,)))
+        if not r.is_unmapped: recs.append((not r.is_secondary, r.get_tag(os.environ.get('PSV_TAG', 'ms')), r.reference_name, blocks(r), compact(r.cigartuples, r.reference_start, r.is_reverse, r.infer_read_length()) + (r.is_reverse,)))
     flush(); w.close()
 else:
     S = {f[0]: (f[1], f[2], f[4]) for f in (l.split('\t') for l in open('self.tsv'))}

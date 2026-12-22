@@ -84,3 +84,10 @@ OUTSIDE DEPENDENCIES
   Row 1797's family truth and counterparts (fam.json, counterparts.tsv), row 1785's read truth, row 1776's selected
   HG002 reads; the slim BAMs of WTC11 (LRGASP), A119b and HG002 Kinnex.
   The page loads the font Literata from fonts.googleapis.com.
+
+THE AS SUBTAB (added 22 December 2026, served from as/)
+  Same reads, same alignments, same primary; lead, ties and runners-up by AS instead of ms. build.py writes both pages from
+  the one template: tables -> OUTDIR, tables_as -> OUTDIR/as. build/as_text.py holds the wording and typed numbers that
+  differ, and stops when a sentence of src.html it replaces has changed. jobs/8_as.sbatch remakes tables_as (7 min, no
+  mapping); jobs/numbers.py prints the typed numbers for either score. 8_as.sbatch is the run's script with the paths
+  taken from the environment and was not rerun in that form. The panel section (row 2604) exists for ms only.
