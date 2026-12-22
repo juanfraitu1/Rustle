@@ -707,6 +707,8 @@
 #     The sub-chain layer (RUSTLE_FINAL_SUBCHAIN) is not one of them and stays on;
 #   RUSTLE_POLISH_TES=tag|pas-end adds `--polish-tes` to `assemble` (default unset = off);
 #   RUSTLE_POLISH_MONO_PRIMED=0 adds `--no-polish-mono-primed` to `assemble` (default unset = 1 = on since 2026-10-26);
+#   RUSTLE_MONO_PRIMED_CONTIG_END=1 (opt-in, row 2609; unset or 0 = off): the run of A at the very end of a contig (of T at
+#     its start) is left out of that filter's window (a spike-in contig that ends in its own poly-A tail);
 #   RUSTLE_POLISH_JUNCTION_SNAP=off|equiv|reads sets `--polish-junction-snap` of `assemble` (default unset = reads since
 #     2026-11-18, row 1800; needs the BAM index);
 #   RUSTLE_POLISH_SPLICED_SHARE=X sets `--polish-spliced-share X` of `assemble` (default unset = 0.05 since row 1848,
@@ -1385,6 +1387,12 @@ case "${RUSTLE_POLISH_MONO_PRIMED:-}" in
   ""|1) ;;
   0) POLISH="$POLISH --no-polish-mono-primed" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_PRIMED must be 0 or 1 (got '$RUSTLE_POLISH_MONO_PRIMED')" >&2; exit 2 ;;
+esac
+# RUSTLE_MONO_PRIMED_CONTIG_END=1 (opt-in, row 2609; unset or 0 = off, the same output): copy_assign reads it from the
+# environment; the filter above leaves the contig's terminal run of A (leading run of T) out of its 20 bp window
+case "${RUSTLE_MONO_PRIMED_CONTIG_END:-}" in
+  ""|0|1) ;;
+  *) echo "[rustle_pipeline] RUSTLE_MONO_PRIMED_CONTIG_END must be 0 or 1 (got '$RUSTLE_MONO_PRIMED_CONTIG_END')" >&2; exit 2 ;;
 esac
 # RUSTLE_COMPAT_SUPPORT=1 (opt-in; unset or 0 = off, the same command): copy_assign --compat-support, compatible-read support in
 # the assembler's chain admission (a chain short of the read floor is admitted when every junction is carried by enough reads

@@ -4960,11 +4960,22 @@ fn mono_primed_rich(w: &[u8], b: u8) -> bool {
             || w.windows(6).any(|x| x.iter().all(|y| y.to_ascii_uppercase() == b)))
 }
 
-/// A read aligned to [a, b) of `seq` is internally primed on either strand.
-fn mono_primed_read(seq: &[u8], a: usize, b: usize) -> bool {
+/// A read aligned to [a, b) of `seq` is internally primed on either strand. `contig_end`
+/// (`RUSTLE_MONO_PRIMED_CONTIG_END=1`, row 2609): the run of A at the very end of the contig (of T at its start) is
+/// left out of the window: nothing lies beyond the reference sequence, so that run is the molecule's own tail.
+fn mono_primed_read(seq: &[u8], a: usize, b: usize, contig_end: bool) -> bool {
     let n = seq.len();
-    let dn = &seq[b.min(n)..(b + MONO_PRIMED_BP).min(n)];
-    let up = &seq[a.saturating_sub(MONO_PRIMED_BP).min(n)..a.min(n)];
+    let (lo, hi) = if contig_end {
+        (
+            seq.iter().take_while(|x| x.to_ascii_uppercase() == b'T').count(),
+            n - seq.iter().rev().take_while(|x| x.to_ascii_uppercase() == b'A').count(),
+        )
+    } else {
+        (0, n)
+    };
+    let dn = &seq[b.min(hi)..(b + MONO_PRIMED_BP).min(hi)];
+    let ue = a.min(n);
+    let up = &seq[a.saturating_sub(MONO_PRIMED_BP).max(lo).min(ue)..ue];
     mono_primed_rich(dn, b'A') || mono_primed_rich(up, b'T')
 }
 
@@ -4973,6 +4984,7 @@ fn mono_primed_read(seq: &[u8], a: usize, b: usize) -> bool {
 fn mono_primed_count(seq: &[u8], monos: &[(i64, i64)], reads: impl IntoIterator<Item = (i64, i64)>) -> Vec<(u32, u32)> {
     let mut out = vec![(0u32, 0u32); monos.len()];
     let max_len = monos.iter().map(|m| m.1 - m.0).max().unwrap_or(0);
+    let contig_end = rustle::env_on("RUSTLE_MONO_PRIMED_CONTIG_END");
     for (a, b) in reads {
         let first = monos.partition_point(|m| m.0 < a - max_len);
         let last = monos.partition_point(|m| m.0 < b);
@@ -4981,7 +4993,7 @@ fn mono_primed_count(seq: &[u8], monos: &[(i64, i64)], reads: impl IntoIterator<
             if ((e.min(b) - s.max(a)) as f64) < 0.5 * (e - s) as f64 {
                 continue;
             }
-            let p = *primed.get_or_insert_with(|| mono_primed_read(seq, a as usize, b as usize));
+            let p = *primed.get_or_insert_with(|| mono_primed_read(seq, a as usize, b as usize, contig_end));
             out[i].0 += 1;
             out[i].1 += u32::from(p);
         }
@@ -13373,6 +13385,9 @@ fn main() -> Result<()> {
                     ">={MONO_PRIMED_SHARE} of unspliced reads with >={TES_PRIME_FRAC} A (T) or A6 (T6) in {MONO_PRIMED_BP} bp past the end (before the start)"
                 ),
             )?;
+            if rustle::env_on("RUSTLE_MONO_PRIMED_CONTIG_END") {
+                row("polish_mono_primed_contig_end", "true".to_string())?;
+            }
             row(
                 "polish_mono_primed_single_exon",
                 format!("{}", mono_primed_stats.iter().map(|x| x.0).sum::<usize>()),
@@ -16114,26 +16129,53 @@ mod tests {
         // 12 A of the 20 bp past the end (60%) -> primed; 11 A without an A6 run -> not
         let mut s = c(100);
         s[50..62].copy_from_slice(&[b'A'; 12]);
-        assert!(mono_primed_read(&s, 10, 50));
+        assert!(mono_primed_read(&s, 10, 50, false));
         let mut s = c(100);
         for i in [50, 51, 52, 53, 54, 56, 57, 58, 59, 60, 62] {
             s[i] = b'A';
         }
-        assert!(!mono_primed_read(&s, 10, 50));
+        assert!(!mono_primed_read(&s, 10, 50, false));
         // an A6 run anywhere in the window, soft-masked, is enough
         let mut s = c(100);
         s[60..66].copy_from_slice(b"aaaaaa");
-        assert!(mono_primed_read(&s, 10, 50));
+        assert!(mono_primed_read(&s, 10, 50, false));
         // minus strand: T-rich 20 bp before the start
         let mut s = c(100);
         s[20..30].copy_from_slice(&[b'T'; 10]);
-        assert!(mono_primed_read(&s, 30, 60));
+        assert!(mono_primed_read(&s, 30, 60, false));
         // A before the start / T past the end do not count; contig edges clip to empty windows
         let mut s = c(100);
         s[20..30].copy_from_slice(&[b'A'; 10]);
         s[60..70].copy_from_slice(&[b'T'; 10]);
-        assert!(!mono_primed_read(&s, 30, 60));
-        assert!(!mono_primed_read(&c(50), 0, 50));
+        assert!(!mono_primed_read(&s, 30, 60, false));
+        assert!(!mono_primed_read(&c(50), 0, 50, false));
+    }
+    #[test]
+    fn mono_primed_contig_end_leaves_the_terminal_run_out() {
+        let c = |n: usize| vec![b'C'; n];
+        // a contig ending in 24 A (longer than the window), read trimmed right before the run: primed today, not with the switch
+        let mut s = c(100);
+        s[76..].copy_from_slice(&[b'a'; 24]);
+        assert!(mono_primed_read(&s, 0, 76, false));
+        assert!(!mono_primed_read(&s, 0, 76, true));
+        assert!(!mono_primed_read(&s, 0, 70, true)); // 6 C then the tail
+        assert!(!mono_primed_read(&s, 0, 90, true)); // a read ending inside the tail
+        // A6 short of the tail still counts; so does a run of A that does not reach the contig end
+        s[60..66].copy_from_slice(&[b'A'; 6]);
+        assert!(mono_primed_read(&s, 0, 58, true));
+        let mut s = c(100);
+        s[76..99].copy_from_slice(&[b'A'; 23]);
+        assert!(mono_primed_read(&s, 0, 76, true));
+        // mirror: a run of T at the contig start
+        let mut s = c(100);
+        s[..24].copy_from_slice(&[b'T'; 24]);
+        assert!(mono_primed_read(&s, 24, 80, false));
+        assert!(!mono_primed_read(&s, 24, 80, true));
+        s[0] = b'C';
+        assert!(mono_primed_read(&s, 24, 80, true));
+        // a contig of nothing but A, or empty
+        assert!(!mono_primed_read(&[b'A'; 30], 5, 10, true));
+        assert!(!mono_primed_read(&[], 0, 0, true));
     }
 
     #[test]
