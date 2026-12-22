@@ -305,7 +305,8 @@ def write_sites(d, copies):
         c, off = psv_position(occ, copies, a, b) if k == 'PSV' else (het[0], int(b[0]))
         out.append((k, c, off, n, ','.join(het) or '.'))
     if os.environ.get('RUSTLE_GRAPH_PSV') == 'anchor':            # opt-in (register 2594): PSV rows per copy position, read between anchors
-        out = [r for r in out if r[0] != 'PSV'] + [('PSV', c, off, n, '.') for (c, off), n in sorted(psv_anchor(seq, P, copies).items())]
+        pa = psv_anchor(seq, P, copies)                           # an allele at a position where the copies differ is MIXED here too
+        out = [(('MIXED' if r[0] == 'ALLELE' and (r[1], r[2]) in pa else r[0]),) + r[1:] for r in out if r[0] != 'PSV'] + [('PSV', c, off, n, '.') for (c, off), n in sorted(pa.items())]
     with open(os.path.join(d, 'family.sites.tsv'), 'w') as w:
         w.write('class\tcopy\toffset\talleles\thaplotype_copies\n' + ''.join('\t'.join(map(str, r)) + '\n' for r in out))
     return out
