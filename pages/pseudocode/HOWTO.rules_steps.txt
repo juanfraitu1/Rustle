@@ -59,3 +59,10 @@ Traps
 - A comment helper also publishes to this artifact about a minute after each
   comment on the page. Read the live files again right before publishing and
   keep steps/index.html equal to the live one.
+
+Steps tab since 2026-12-22 (late): built, not hand-edited
+  python3 steps/build.py steps/index.html steps/index.html
+  It rewrites the inside of #panel-steps: one schematic per rule (drawn in build.py), the three real-data figures
+  (steps/fig/*.svg), the counts of steps/counts.tsv as tiles. Rule texts and default values are the captions in
+  build.py: this is the one tab that states Rustle's defaults. The tab bar, the other panels and the tab script in
+  index.html are left as they are; edit those in index.html. After a rerun: new numbers into counts.tsv, rebuild.

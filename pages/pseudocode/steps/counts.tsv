@@ -1,0 +1,21 @@
+# A119b on CHM13, defaults of 2026-12-22 (name, value, where it comes from)
+main	252,174	transcripts in g.gtf
+final	198,304	transcripts in g.final.gtf
+members	7,142	family-member models in g.final.gtf
+refseq	38,602	exact RefSeq intron chains, default seeding (fair.sbatch)
+refseq_p	0.216	their precision
+loci	62,430	loci compared (families stage)
+families	814	families
+fam_members	3,529	member loci
+copies	1,885	members with a partner at identity 0.995 over 0.8
+pair_pr	0.914 / 0.700	pairscore.py against Compara, Simiiformes
+multi_reads	220,832	reads at two or more loci (copies stage)
+shared	17,120	shared reads
+contested	175,276	contested reads
+supported	1,183	of 3,872 members
+identical	886	of 3,872 members
+notcarried	57	of 3,872 members
+unconfirmed	570	of 3,872 members
+hap_genes	24,186	genes with 20 reads or more
+hap_two	16,803	genes with two haplotypes
+hap_iso	136 of 6,130	genes tested where isoform use differs between haplotypes
