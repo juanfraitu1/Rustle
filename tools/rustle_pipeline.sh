@@ -707,7 +707,7 @@
 #     The sub-chain layer (RUSTLE_FINAL_SUBCHAIN) is not one of them and stays on;
 #   RUSTLE_POLISH_TES=tag|pas-end adds `--polish-tes` to `assemble` (default unset = off);
 #   RUSTLE_POLISH_MONO_PRIMED=0 adds `--no-polish-mono-primed` to `assemble` (default unset = 1 = on since 2026-10-26);
-#   RUSTLE_MONO_PRIMED_CONTIG_END=1 (opt-in, row 2609; unset or 0 = off): the run of A at the very end of a contig (of T at
+#   RUSTLE_MONO_PRIMED_CONTIG_END=0 (default unset = 1 since 2026-12-23, row 2609): on, the run of A at the very end of a contig (of T at
 #     its start) is left out of that filter's window (a spike-in contig that ends in its own poly-A tail);
 #   RUSTLE_POLISH_JUNCTION_SNAP=off|equiv|reads sets `--polish-junction-snap` of `assemble` (default unset = reads since
 #     2026-11-18, row 1800; needs the BAM index);
@@ -1316,8 +1316,8 @@ case "${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01}" in ""|*[!0-9.]*|*.*.*) echo "[rus
 # normal run (there snapping comes first). Exact per-transcript reasons of a normal run would need the assembler to write them.
 if [ "${RUSTLE_ASSEMBLY_POLISH:-full}" = none ]; then RUSTLE_POLISH_JUNCTION_SNAP=off; RUSTLE_POLISH_JUNCTION_RATIO=0; RUSTLE_POLISH_TSS=off; fi
 case "${RUSTLE_ASSEMBLY_POLISH:-full}" in full|none) ;; *) echo "[rustle_pipeline] RUSTLE_ASSEMBLY_POLISH must be full or none (got '$RUSTLE_ASSEMBLY_POLISH')" >&2; exit 2 ;; esac
-# RUSTLE_POLISH_MONO_SHADOW=0 (row 2517, experiment arm; unset or 1 = the shadow rule, the same command): no shadow rule
-case "${RUSTLE_POLISH_MONO_SHADOW:-1}" in 1) MONO_SHADOW=--polish-mono-shadow ;; 0) MONO_SHADOW= ;; *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SHADOW must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SHADOW')" >&2; exit 2 ;; esac
+# RUSTLE_POLISH_MONO_SHADOW=1 turns the shadow rule on (OFF by default since 2026-12-23, user, row 2610: off until it is reworked; unset or 0 = no shadow rule)
+case "${RUSTLE_POLISH_MONO_SHADOW:-0}" in 1) MONO_SHADOW=--polish-mono-shadow ;; 0) MONO_SHADOW= ;; *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SHADOW must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SHADOW')" >&2; exit 2 ;; esac
 POLISH="--assembly-polish ${RUSTLE_ASSEMBLY_POLISH:-full} --polish-isoform-fraction ${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01} $MONO_SHADOW --polish-mono-quantile ${RUSTLE_POLISH_MONO_QUANTILE:-0.82} --polish-ism-ratio ${RUSTLE_POLISH_ISM_RATIO:-0.3} --polish-retained-ratio ${RUSTLE_POLISH_RETAINED_RATIO:-10}"
 # RUSTLE_POLISH_ISM_RATIO=R (register 1810; unset = 0.3 since 2026-11-18, 0.7 = the command before): a transcript whose intron chain is a
 # contiguous part of a longer assembled chain is kept when it has at least R times that chain's reads. 0.7 was overfit to the primate
@@ -1388,10 +1388,11 @@ case "${RUSTLE_POLISH_MONO_PRIMED:-}" in
   0) POLISH="$POLISH --no-polish-mono-primed" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_PRIMED must be 0 or 1 (got '$RUSTLE_POLISH_MONO_PRIMED')" >&2; exit 2 ;;
 esac
-# RUSTLE_MONO_PRIMED_CONTIG_END=1 (opt-in, row 2609; unset or 0 = off, the same output): copy_assign reads it from the
+# RUSTLE_MONO_PRIMED_CONTIG_END (default since 2026-12-23, user, row 2609; unset = 1, 0 = the output before): copy_assign reads it from the
 # environment; the filter above leaves the contig's terminal run of A (leading run of T) out of its 20 bp window
-case "${RUSTLE_MONO_PRIMED_CONTIG_END:-}" in
-  ""|0|1) ;;
+export RUSTLE_MONO_PRIMED_CONTIG_END="${RUSTLE_MONO_PRIMED_CONTIG_END-1}"
+case "$RUSTLE_MONO_PRIMED_CONTIG_END" in
+  0|1) ;;
   *) echo "[rustle_pipeline] RUSTLE_MONO_PRIMED_CONTIG_END must be 0 or 1 (got '$RUSTLE_MONO_PRIMED_CONTIG_END')" >&2; exit 2 ;;
 esac
 # RUSTLE_COMPAT_SUPPORT=1 (opt-in; unset or 0 = off, the same command): copy_assign --compat-support, compatible-read support in

@@ -2932,8 +2932,14 @@ Opt-in, off by default (row 2517, 2026-12-19): `RUSTLE_UNSPLICED_BY_STRAND=1` cl
 read strand, so that overlapping single-exon genes on opposite strands are not pooled into one model on the majority (or
 placeholder `+`) strand. On A119b / HG002 Kinnex: annotated single-exon coding genes modelled 68 -> 90 / 39 -> 48,
 single-exon precision 0.033 -> 0.049 / 0.227 -> 0.260, fewer single-exon models, multi-exon transcripts identical.
-`RUSTLE_POLISH_MONO_SHADOW=0` (experiments only) drops the shadow rule from the polish step: 4 to 17 times the
-single-exon models, precision bar fails on both samples.
+The shadow rule (a single-exon model overlapping an exon of a spliced transcript is dropped) is OFF by default since
+2026-12-23 (user, row 2610: off until it is reworked); `RUSTLE_POLISH_MONO_SHADOW=1` turns it on. Measured that day on
+four libraries, off against on: 1.25 to 3.0 times the single-exon models, 6 to 40 more annotated single-exon transcripts
+found, the share of single-exon models that are annotated 0.41 -> 0.34 (mouse heart), 0.11 -> 0.09 (mouse ES), 0.23 ->
+0.08 (gorilla testis), 0.24 -> 0.16 (WTC11); spliced chains change by 0 to 39. On 19 Dec, before the end-cluster models,
+the same switch gave 4 to 17 times the single-exon models.
+Also default since 2026-12-23 (user, row 2609; `RUSTLE_MONO_PRIMED_CONTIG_END=0` = before): the run of A that ends a
+reference sequence is not internal priming (spike-in contigs that end in their poly-A tail; mouse heart ERCCs 5 -> 38 of 42).
 A fifth default (2026-12-15, user, row 2427; `RUSTLE_FINAL_ENDS=0` off, `3` or `5` one end only): each end of a spliced
 model of `PREFIX.final.gtf` moves to the most extended end that enough reads with its chain reach, instead of the most
 extended read (tag `ends_moved`; chains unchanged). LRGASP cDNA-PacBio: full matches with both ends at the annotated ends
