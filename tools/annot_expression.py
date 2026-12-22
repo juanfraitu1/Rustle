@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Expression of named gene families counted on ANNOTATED genes, straight from the BAM (no assembly; register 2596).
 
-    annot_expression.py genes ANNOT.gtf|gff GENOME.fa OUT [--chrom C] [--families FILE] [--attr KEY=VALUE=FAMILY] [--alleles A.fa]   -> OUT.genes.tsv, OUT.genes.fa
+    annot_expression.py genes ANNOT.gtf|gff GENOME.fa OUT [--chrom C] [--families FILE] [--attr KEY=VALUE=FAMILY] [--alleles A.fa [--least N]]   -> OUT.genes.tsv, OUT.genes.fa
     annot_expression.py alleles OUT.genes.tsv GENOME.fa PANEL.txt OUT [--threads N]        -> OUT.alleles.fa, OUT.alleles.tsv (PANEL.txt: one haplotype FASTA per line)
     annot_expression.py count OUT.genes.tsv BAM OUT [--threads N] [--reads]                -> OUT.expression.tsv (+ OUT.reads.tsv)
     annot_expression.py --selftest
@@ -11,7 +11,7 @@ the Y ampliconic genes; FILE = lines `family<TAB>name regex<TAB>description rege
 annotation attribute KEY is VALUE (e.g. related_group=RG00060=NPIP). An annotated gene outside the list on which a
 member's transcript has a place within 10 `ms` of its best, and whose own transcript has one on a member, joins that
 member's family and group: a copy under another name. --alleles: FASTA `GENE|NAME` of the genes' transcripts as other
-individuals carry them; two genes are also linked when >= 2 alleles of the one have their best place on the other
+individuals carry them; two genes are also linked when >= N (--least, default 2) alleles of the one have their best place on the other
 (copies that trade sequence between people are one group). The exons of the gene's longest
 transcript are its sequence. A GROUP = genes of one family linked by either rule: the sequences align over >= 0.8 of
 the shorter at >= 0.99 identity (minimap2 asm20), or no read can tell them apart (the transcript, or its 3' 70 %, mapped
@@ -177,7 +177,7 @@ def alleles(gt, genome, panel, out, threads=8):
     os.replace(out + '.alleles.fa.tmp', out + '.alleles.fa'); os.replace(out + '.alleles.tsv.tmp', out + '.alleles.tsv')
     print(f"annot_expression: {n['alleles']} alleles of {len({k[1] for k in own})} of {len(R)} genes in {len(H)} haplotypes ({n['same as the reference']} equal to the reference; {n['exon end not aligned']} left out, an exon end not aligned) -> {out}.alleles.fa")
 
-def genes(annot, genome, out, chrom=None, famfile=None, attr=None, allele_fa=None):
+def genes(annot, genome, out, chrom=None, famfile=None, attr=None, allele_fa=None, least=2):
     import pysam, shutil
     fams = [l.rstrip('\n').split('\t') for l in open(famfile) if l.strip()] if famfile else YAG
     gene, ex, allg = read_annot(annot, chrom, fams, attr and attr.split('=')); G = pysam.FastaFile(genome)
@@ -194,7 +194,7 @@ def genes(annot, genome, out, chrom=None, famfile=None, attr=None, allele_fa=Non
             if not extra: break
             for k, (fm, q) in extra.items(): r = cand.pop(k); r[1] = fm; rows.append(r); added.append(k); near.add((q, k))   # and its group: it takes that member's reads
         AL = set()
-        if allele_fa: shutil.copy(allele_fa, d + '/a.fa'); AL = allele_pairs(d + '/a.fa', ref, rows, d)
+        if allele_fa: shutil.copy(allele_fa, d + '/a.fa'); AL = allele_pairs(d + '/a.fa', ref, rows, d, least)
     with open(out + '.genes.fa', 'w') as w:
         for r in rows: w.write(f'>{r[0]}\n' + ''.join(G.fetch(r[2], a, b) for a, b in r[4]).upper() + '\n')
     P = subprocess.run([os.environ.get('RUSTLE_MINIMAP2', 'minimap2'), '-x', 'asm20', '-c', '-X', '-N', '100', '-p', '0.1', out + '.genes.fa', out + '.genes.fa'], capture_output=True, text=True, check=True).stdout
@@ -270,7 +270,7 @@ def selftest():
 if __name__ == '__main__':
     a = sys.argv[1:]; opt = lambda k, d=None: a[a.index(k) + 1] if k in a else d
     if a == ['--selftest']: selftest()
-    elif len(a) >= 4 and a[0] == 'genes': genes(a[1], a[2], a[3], opt('--chrom'), opt('--families'), opt('--attr'), opt('--alleles'))
+    elif len(a) >= 4 and a[0] == 'genes': genes(a[1], a[2], a[3], opt('--chrom'), opt('--families'), opt('--attr'), opt('--alleles'), int(opt('--least', 2)))
     elif len(a) >= 5 and a[0] == 'alleles': alleles(a[1], a[2], a[3], a[4], int(opt('--threads', 8)))
     elif len(a) >= 4 and a[0] == 'count': count(a[1], a[2], a[3], int(opt('--threads', 8)), '--reads' in a)
     else: sys.exit(__doc__)
