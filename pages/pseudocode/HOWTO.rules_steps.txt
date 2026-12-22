@@ -27,9 +27,15 @@ Served files handled here:
      own0 own3 (and sub_off, always MISSING: that switch writes no final GTF). To show one, add it to DEC
      and to the row of RULES it belongs to in build.py. build.py stops (assert) if an arm of DEC or a ladder
      step is absent from a table.
-   - Edit by hand in build.py after a new measurement: the kicker ("effects ... measured 14 Dec"), the
-     intro ("Measured on 14 Dec 2026 ... 28 assemblies"), the footer, and "(2% when measured)" in DEC.
-   - The tables in rules/tables today are the 14 Dec 2026 measurement (28 arms, without the new arms).
+   - build.py computes the ranges of the first two tables and the ladder from the score tables. Read its headlines and the
+     sentence "Requiring real read support ..." against the new numbers. The one-read rule is measured as fam0 against
+     oneread0: without the one-read models the family-member step cannot run either.
+   - The tables in rules/tables are the measurement of 22 Dec 2026 (34 arms x 6 sets, code 2a2dd6fd).
+   Without any GTF: rules/tables/patterns.SET.tsv holds, for every combination of arms, how many distinct intron chains
+     exactly those arms report (and whether they are in the truth). `python3 rules/jobs/patterns.py score patterns.SET.tsv`
+     gives score.SET.txt byte for byte; any arm can be compared with any other from it. `patterns.py make` writes it.
+   rules/tables/manifest.tsv: seconds, transcripts and sha256 of the scored GTF of every run, to check a rerun.
+   The GTFs, logs, code and binaries of 22 Dec: archive page_refresh_2026-12-22 on the vault of the author's site.
 
 3. The steps tab
    Edit steps/index.html directly and publish it as index.html. Its sample counts come from

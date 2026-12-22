@@ -1,6 +1,6 @@
 # tab	served as	measured on	Rustle commit of the runs behind it (- = does not depend on Rustle's defaults)	note
 steps	index.html	2026-12-22	2a2dd6fd	A119b counts; rule texts by hand
-rules	rules.html	2026-12-14	9adbaae4	effect ranges and ladder; rule texts are of 22 Dec
+rules	rules.html	2026-12-22	2a2dd6fd	effect ranges and ladder; rule texts are of 22 Dec
 simulations	simulations.html	2026-12-15	12ebe305	accuracy figure 15 Dec; class codes, SQANTI3, guided 14 Dec
 lrgasp	lrgasp.html	2026-12-19	77294a95	
 comparison	comparison/	2026-12-10	2d7149d1	accuracy, SQANTI3, class codes, multimapper tab

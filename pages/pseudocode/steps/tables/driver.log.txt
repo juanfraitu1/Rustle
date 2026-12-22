@@ -1,0 +1,102 @@
+[rustle_pipeline] 18:48:45 all: assemble
+[rustle_pipeline] 18:48:46 assemble: genome-wide best-AS table -> $PAGE_RUN/bam/A119b_all.bam.as_table.tsv (one pass over the BAM)
+[rustle_pipeline] 18:54:30 assemble: seeding pool: every primary + ties within 0 ms (seeds 22299892, support 0, dropped 8176594)
+[rustle_pipeline] 18:54:30 assemble: $PAGE_RUN/steps/all/g.seedpool.d/pool.bam -> $PAGE_RUN/steps/all/g.gtf
+[rustle_pipeline] 18:54:30 assemble: seeding pool: all (every secondary alignment, no filter)
+[check_reads] 100000 primary reads: polyA tail 121, tail in a soft clip 561, leading polyT 149, spliced 70622, antisense-majority 68, ts:- 0; 0 warning(s)
+[rustle_pipeline] 18:56:43 assemble: the report of the layered assembly $PAGE_RUN/steps/all/g.final.gtf is running in the background
+[rustle_pipeline] 18:56:44 assemble: 223496 transcripts in the layered assembly $PAGE_RUN/steps/all/g.final.gtf (log $PAGE_RUN/steps/all/g.final.log)
+[rustle_pipeline] 18:56:45 assemble: 245112 transcripts
+[rustle_pipeline] 18:56:45 assemble: 1701 bridge transcripts kept as fusion_of relations; families input $PAGE_RUN/steps/all/g.families.gtf
+[rustle_pipeline] 18:57:42 assemble: chain score filter, dropped 34843 multi-exon transcripts by the same chain list taken out of $PAGE_RUN/steps/all/g.final.gtf ($PAGE_RUN/steps/all/g.chainscore.gtf: dropped 60589 multi-exon transcripts (60589 of 235968 chains) below score 0.018; 5741 of these chains only by the 5' truncation rule (ratio > 3.22))
+[rustle_pipeline] 18:57:42 assemble: 1013 of 70013 fraction-dropped chains kept (chain score >= 0.2), appended to $PAGE_RUN/steps/all/g.final.gtf ($PAGE_RUN/steps/all/g.frac_rescue.gtf)
+[rustle_pipeline] 18:57:50 assemble: supported ends: 49996 of 235968 spliced chains moved (5' end 0, 3' end 49996; W = 10 bp); second models for a main 3' end 6898 -> $PAGE_RUN/steps/all/g.gtf (RUSTLE_SUPPORTED_ENDS=0 = off)
+[rustle_pipeline] 18:58:07 assemble: 800 sub-chain and 60 retained-intron drops kept by their read ends, appended to $PAGE_RUN/steps/all/g.final.gtf ($PAGE_RUN/steps/all/g.end_rescue.gtf)
+[rustle_pipeline] 18:59:23 assemble: 164 one-read chains added (no conflicting read, complete reading frame, >= 3 introns) of 358014 the assembly lacks, 112989 with the frame; 6 left out for a rival placement of the read -> $PAGE_RUN/steps/all/g.gtf (RUSTLE_ONE_READ_CHAINS=0 = off)
+[rustle_pipeline] 18:59:41 assemble: 7062 added transcripts also written to $PAGE_RUN/steps/all/g.families.gtf (RUSTLE_FAMILIES_ADDITIONS=0 = off)
+[rustle_pipeline] 18:59:41 done
+[rustle_pipeline] 18:59:41 all: flag (scan, align, verdict) running in the background
+[rustle_pipeline] 18:59:42 all: families
+[rustle_pipeline] 18:59:42 families: gene families on the de novo loci of $PAGE_RUN/steps/all/g.families.gtf
+[rustle_pipeline] 18:59:42 families: edge rule --min-shared-exon-frac 0.0 --min-exon-share 0.5 --inflation 2.0
+[rustle_pipeline] 18:59:42 families: SD damping 0.25 with $DATA/home_moved/data/chm13/chm13v2.0.fa.sedef.bed
+[rustle_pipeline] 18:59:42 families: 36 threads
+[rustle_pipeline] 19:04:41 families: 814 clusters ($PAGE_RUN/steps/all/g.fam.clusters.tsv)
+[rustle_pipeline] 19:04:41 families: 3380 copies (locus representatives) in 814 families ($PAGE_RUN/steps/all/g.fam.copies.tsv)
+[rustle_pipeline] 19:04:45 families: gene families on the de novo loci of $PAGE_RUN/steps/all/g.famreps.families.gtf
+[rustle_pipeline] 19:04:45 families: edge rule --min-shared-exon-frac 0.0 --min-exon-share 0.5 --inflation 2.0
+[rustle_pipeline] 19:04:45 families: SD damping 0.25 with $DATA/home_moved/data/chm13/chm13v2.0.fa.sedef.bed
+[rustle_pipeline] 19:04:45 families: 36 threads
+[rustle_pipeline] 19:07:33 families: 890 clusters ($PAGE_RUN/steps/all/g.famreps.fam.clusters.tsv)
+[rustle_pipeline] 19:07:33 families: 3704 copies (locus representatives) in 890 families ($PAGE_RUN/steps/all/g.famreps.fam.copies.tsv)
+[rustle_pipeline] 19:07:36 famreps: 3380 -> 3529 copies ($PAGE_RUN/steps/all/g.fam.copies.tsv; the first run's table is $PAGE_RUN/steps/all/g.fam.base.copies.tsv)
+[rustle_pipeline] 19:07:42 oneread: 508881 one-read chains the default lacks, ranked (model oneread_r1899.json) -> $PAGE_RUN/steps/all/g.oneread.ranked.gtf
+[rustle_pipeline] 19:07:42 oneread: 6278 one-read chains admitted of 550960 chains the default lacks -> $PAGE_RUN/steps/all/g.oneread.gtf
+[rustle_pipeline] 19:07:47 families: 3529 members of 814 families: copy 1485, copy_locus 207, copy_transcript 193, member 1644 (a partner covering >= 0.8 of the shorter at identity >= 0.995) -> $PAGE_RUN/steps/all/g.fam.copy_label.tsv
+[rustle_pipeline] 19:07:48 sdcore: sd_core pairs 21508 in 664 families, of 62452 family copy pairs sharing a SEDEF pair (unusable CIGARs 0) (table $PAGE_RUN/steps/all/g.fam.sdcore.tsv; a label, the families are unchanged)
+[rustle_pipeline] 19:07:36 families: 192 of 9144 unspliced loci joined to 162 spliced loci (191 into a family of their own with the spliced locus, 9 moved from another family) -> $PAGE_RUN/steps/all/g.fam.mingled.tsv
+[rustle_pipeline] 19:07:49 done
+[rustle_pipeline] 18:59:42 multicopy: floor-1 assembly taken from $PAGE_RUN/steps/all/g.oneread.d/f1.gtf (the one-read stage made it with the same settings)
+[rustle_pipeline] 18:59:42 multicopy: 68518 spliced floor-1 transcripts where the assembly has none on that strand
+[rustle_pipeline] 19:07:49 all: copies
+[rustle_pipeline] 19:07:50 multicopy: floor-1 assembly taken from $PAGE_RUN/steps/all/g.oneread.d/f1.gtf (the one-read stage made it with the same settings)
+[rustle_pipeline] 19:07:50 multicopy: 68518 spliced floor-1 transcripts where the assembly has none on that strand
+[rustle_pipeline] 19:07:51 assemble: 641 of 6278 one-read models kept (one-read score >= 0.25), appended to $PAGE_RUN/steps/all/g.final.gtf
+[rustle_pipeline] 19:08:01 assemble: 42471 of 172764 multi-exon transcripts tagged ptc "1" in $PAGE_RUN/steps/all/g.final.gtf
+[rustle_pipeline] 19:08:15 assemble: supported ends: 81169 of 172764 spliced chains moved (5' end 65629, 3' end 36839; W = 10 bp) -> $PAGE_RUN/steps/all/g.final.gtf (RUSTLE_FINAL_ENDS=both)
+[rustle_pipeline] 19:08:32 assemble: long_intron_rival: 649 introns > 200 kb, 2 doubtful, 5 transcripts removed -> $PAGE_RUN/steps/all/g.final.gtf ($PAGE_RUN/steps/all/g.long_introns.tsv)
+[rustle_pipeline] multicopy: the families run on the candidates failed (see $PAGE_RUN/steps/all/g.multicopy.log); $PAGE_RUN/steps/all/g.gtf is unaffected
+[rustle_pipeline] 19:09:18 copies: the multi-copy extension FAILED (see $PAGE_RUN/steps/all/g.multicopy.log); the report is on $PAGE_RUN/steps/all/g.gtf
+[rustle_pipeline] 19:09:23 copies: 972 families (971 with >= 2 copies: 3871 copies, 2802 with a spliced transcript, 14633 isoforms) -> $PAGE_RUN/steps/all/g.copies.families.tsv, $PAGE_RUN/steps/all/g.copies.copies.tsv
+[rustle_pipeline] 19:09:23 done
+[rustle_pipeline] 19:09:23 all: copies ended without $PAGE_RUN/steps/all/g.copies.gtf; not recorded as done
+[rustle_pipeline] 19:07:54 sd_context: 814 families, 4462 pairs -> $PAGE_RUN/steps/all/g.fam.sd_context.tsv; families by label: {'tandem_array': 49, 'sd_borne': 587, 'own_diagonal': 116, 'no_unique_match': 17, 'mixed': 2, 'NA': 43}
+[rustle_pipeline] 19:07:54 done
+[rustle_pipeline] 19:09:23 all: sdcontext
+[rustle_pipeline] 19:09:24 sd_context: 814 families, 4462 pairs -> $PAGE_RUN/steps/all/g.fam.sd_context.tsv; families by label: {'tandem_array': 49, 'sd_borne': 587, 'own_diagonal': 116, 'no_unique_match': 17, 'mixed': 2, 'NA': 43}
+[rustle_pipeline] 19:09:24 done
+[rustle_pipeline] 19:09:24 all: index
+[rustle_pipeline] 19:09:24 index: $DATA/home_moved/data/chm13/chm13v2.0.fa.splice.I8G.mmi present
+[rustle_pipeline] 19:09:24 done
+[rustle_pipeline] 18:59:42 flag: scan $PAGE_RUN/bam/A119b_all.bam on $PAGE_RUN/steps/all/g.families.gtf
+[rustle_pipeline] 19:05:44 flag: scan ran in the background ($PAGE_RUN/steps/all/g.flag_scan.scan.tsv)
+[rustle_pipeline] 19:05:44 flag: align + verdict
+[rustle_pipeline] 19:06:34 flag: verdicts: [("no_home", 683), ("reference_absent_candidate", 1025), ("rna_editing", 134), ("scattered", 3502), ("unannotated_paralogue", 291)]
+[rustle_pipeline] 19:06:34 done
+[rustle_pipeline] 19:09:24 all: flag ran in the background
+[rustle_pipeline] 19:11:34 gtf-tpm: count, cov and TPM from the BAM's primary reads recomputed on 191162 transcripts (0 without reads or lifted keep none) -> $PAGE_RUN/steps/all/g.final.gtf.tpm.tmp
+[rustle_pipeline] 19:12:02 oneread: 191162 transcripts in tier 1, 508234 one-read chains in tier 2 (647 already in tier 1), sensitive cut = tier 1 + 50823, 940791 dropped chains of the tables in tier 3 -> $PAGE_RUN/steps/all/g.ranked.gtf
+[rustle_pipeline] 19:16:57 assemble: 7142 family members added (6111 spliced, 1031 unspliced) of 2781212 candidates; 1192023 at places without a model, 923599 compared, 11746 like another transcribed locus, appended to $PAGE_RUN/steps/all/g.final.gtf ($PAGE_RUN/steps/all/g.family_members.gtf)
+[rustle_pipeline] 19:19:21 gtf-tpm: count, cov and TPM from the BAM's primary reads recomputed on 198304 transcripts (0 without reads or lifted keep none) -> $PAGE_RUN/steps/all/g.final.gtf.tpm.tmp
+[rustle_pipeline] 19:01:29 assemble: one-read loci (side file): 7367 of 68518 one-read candidates kept as loci, 7367 with every intron in another read (lone read 53935, of them with a rival within 10 ms 991) -> $PAGE_RUN/steps/all/g.oneloci.gtf
+[rustle_pipeline] 19:01:29 all: earlyends + capstarts (one pass)
+[rustle_pipeline] 19:02:43 earlyends: early ends: peaked read end, polyA signal, no A-rich run; added 2630 nested early ends -> $PAGE_RUN/steps/all/g.earlyends.gtf
+[rustle_pipeline] 19:02:43 capstarts: self-check: capped share of reads starting in a first exon 0.730 (needs >= 0.5), inside an internal exon 0.020 (needs <= 0.15); added 987 nested starts with a capped cluster -> $PAGE_RUN/steps/all/g.capstarts.gtf
+[rustle_pipeline] 19:02:43 done
+[rustle_pipeline] 19:19:31 all: haplotypes
+[rustle_pipeline] 19:20:54 haplotypes: 24186 genes with >= 20 reads, two haplotypes in 16803, 2330108 of 5910931 reads assigned; isoform use differs in 136 of 6130 genes; 494 allele-specific junctions of 93879 tested; phased products: 169954 sites in $PAGE_RUN/steps/all/g.hap.vcf (PASS 115278, dense 4200, third 7374, editing 30907, lone 12195), 25024 transcripts by haplotype in $PAGE_RUN/steps/all/g.hap.gtf -> $PAGE_RUN/steps/all/g.hap.genes.tsv, .hap.junctions.tsv, .hap.reads.tsv.gz
+[rustle_pipeline] 19:20:54 done
+[rustle_pipeline] 19:20:54 all: graph skipped: seqwish / vg not on PATH (pixi environment `graph`; RUSTLE_GRAPH=0 = off)
+[rustle_pipeline] 19:20:54 all: done. stage, wall, peak memory:
+[rustle_pipeline]   assemble         656 s    22.0 GB
+[rustle_pipeline]   families         488 s    30.7 GB
+[rustle_pipeline]   copies            94 s   229.1 GB
+[rustle_pipeline]   sdcontext          0 s     0.0 GB
+[rustle_pipeline]   index              0 s     0.0 GB
+[rustle_pipeline]   flag              50 s    peak n/a (no GNU time)
+[rustle_pipeline] 19:20:54 done
+[rustle_pipeline] 19:54:47 multicopy: floor-1 assembly taken from $PAGE_RUN/steps/all/g.oneread.d/f1.gtf (the one-read stage made it with the same settings)
+[rustle_pipeline] 19:54:47 multicopy: 68518 spliced floor-1 transcripts where the assembly has none on that strand
+[rustle_pipeline] 20:05:57 multicopy: 5056 rescued loci (6772 transcripts) are copies of a family of >= 2 loci -> $PAGE_RUN/steps/all/g.multicopy.gtf
+[rustle_pipeline] 20:08:26 copies: em_filter: 67858 loci: expressed 63323, shared 452, homology_only 4083 (under 1 reads by EM; kept and labelled) -> $PAGE_RUN/steps/all/g.copies.gtf
+[rustle_pipeline] 20:10:23 copies: support_tier: 247483 transcripts with an uncontested primary alignment (245513 stand on primaries alone, 1970 with tied support), 5954 tied-only (attributes support, primary_reads, layer in $PAGE_RUN/steps/all/g.copies.gtf; layers $PAGE_RUN/steps/all/g.copies.primary.gtf, $PAGE_RUN/steps/all/g.copies.tied.gtf; summary $PAGE_RUN/steps/all/g.copies.layers.tsv)
+[rustle_pipeline] 20:10:32 copies: RUSTLE_RESCUE_OWN_READ: 5509 rescued transcripts without an uncontested read of their own moved to $PAGE_RUN/steps/all/g.copies.rescue_unsupported.gtf
+[rustle_pipeline] 20:12:22 copies: 1263 rescued transcripts, 696 with another assembled locus in their group, 454 with more than two -> $PAGE_RUN/steps/all/g.copies.rescue_groups.tsv
+[rustle_pipeline] 20:13:18 copies: read_class: 220832 reads at two or more loci: shared 17120, contested 175276, shared_contested 19460, not classed 8976 -> $PAGE_RUN/steps/all/g.copies.read_class.tsv.gz
+[rustle_pipeline] 20:13:18 copies: loci read 4742, loci labelled 4731: supported 2167, not_carried 57, identical 1276, unconfirmed 1231 -> $PAGE_RUN/steps/all/g.copies.psv.tsv
+[rustle_pipeline] 20:13:21 copies: 62351 genes and 6795 merged genes; 36580 of 16089309 reads on merged genes; 194736 contested reads counted at their primary; 0 rows named (no annotation: rows are this run's only) -> $PAGE_RUN/steps/all/g.copies.merged_counts.tsv
+[rustle_pipeline] 20:13:25 copies: 972 families (971 with >= 2 copies: 3871 copies, 2802 with a spliced transcript, 14628 isoforms) -> $PAGE_RUN/steps/all/g.copies.families.tsv, $PAGE_RUN/steps/all/g.copies.copies.tsv
+[rustle_pipeline] 20:13:25 done
+[rustle_pipeline] 19:22:19 proteins: family transcripts by frame source: none 6515  open_frame 11193  -> $PAGE_RUN/steps/all/g.proteins.gtf, .faa, .tsv
+[rustle_pipeline] 19:25:12 proteins: strict family table: loci 3529; flagged by the veto 188; still leaving 57 -> $PAGE_RUN/steps/all/g.fam.strict.copies.tsv; gene-family tier -> $PAGE_RUN/steps/all/g.proteins.pf.union.copies.tsv
+[rustle_pipeline] 19:25:12 done

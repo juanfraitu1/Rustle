@@ -5,7 +5,9 @@ the named files and replace them in index.html (search for the old number), then
 labels: the kicker under the title, the sentence "Counts of 10 Dec 2026, before the changes since then"
 in step 3, and the footer ("the counts are older: ...").
 P = $PAGE_RUN/steps/all/g (prefix of steps.sbatch), F = $PAGE_RUN/steps/fair_SAMPLE (fair.sbatch).
-"value on the page" = what index.html shows today (runs of 10 and 14 Dec 2026), to search for.
+"value on the page" = the values BEFORE the rerun of 22 Dec 2026 (runs of 10 and 14 Dec), kept to show which place each
+source feeds. The page shows the 22 Dec values; their sources are kept in steps/tables (driver.log.txt = summary lines of
+all.log, copies.log, proteins.log; fair.SAMPLE.txt; dna.txt; union.wide.txt; three g.*.tsv tables).
 
 step  value on the page                                     source after a rerun
 ----  ----------------------------------------------------  ---------------------------------------------------

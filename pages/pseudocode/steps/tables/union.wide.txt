@@ -1,0 +1,3 @@
+# level simiiformes: truth pairs among expressed protein-coding genes 2031 (universe 16448)
+run	pred_pairs	ignored_noncoding	hit	false	of_which_related	precision	recall	ignored_same_symbol	false_older	precision_wide	precision_raw	recall_raw
+$PAGE_RUN/steps/all/g.proteins.pf.union.copies.tsv	132314	77883	1759	130555	108936	0.013	0.866	183	431	0.017	0.013	0.867
