@@ -602,11 +602,11 @@
 #                         whose every non-canonical intron has a U12 donor + branch point, clean strand-voted reads and an ORF across it (`bam_tables noncanon-admit`);
 #                         track = the same step, but $OUT.final.gtf is left as it is and only the junction track $OUT.noncanon.introns.bed is written
 #                         (register 2452: holds in mouse, human and gorilla as introns, 0.52-1.00 annotated); u12 writes the track too
-#   RUSTLE_FAMILY_MEMBERS=1   opt-in (row 2605; docs/FAMILIES.md): PREFIX.final.gtf also holds a model for each paralog of a gene family that has
-#                         reads but got no transcript: a chain of PREFIX.ranked.gtf, a chain of >= 3 reads with a non-canonical intron, or a model
+#   RUSTLE_FAMILY_MEMBERS   unset = 1 (DEFAULT since 2026-12-22, user, row 2605; 0 = off; docs/FAMILIES.md): PREFIX.final.gtf also holds a model for
+#                         each paralog of a gene family that has reads but got no transcript: a chain of PREFIX.ranked.gtf, a chain of >= 3 reads with a non-canonical intron, or a model
 #                         of unspliced reads, whose reading frame aligns to that of another transcribed locus. Tagged rescued "family",
 #                         family_like "RELATIVE"; also alone in PREFIX.family_members.gtf (tools/family_members.py; needs mmseqs, minimap2
-#                         and oriented reads). More paralogs found, transcript precision 0.6-1.4 points lower
+#                         and oriented reads; skipped with a warning without the tools). More paralogs found, transcript precision 0.6-1.4 points lower
 #   RUSTLE_GTF_COUNTS     unset = 1 (DEFAULT since 2026-12-22, user, row 2607): TPM, cov and the new attribute `count` of PREFIX.final.gtf and
 #                         PREFIX.guided.gtf come from the BAM, every primary read shared among the transcripts it fits. 0 = from `reads` (whole
 #                         chains only), as before. On simulated human reads the loci within 20 % of the true amount go from 0.52 to 0.66, the
@@ -1450,8 +1450,11 @@ case "${RUSTLE_POLISH_JUNCTION_SNAP:=reads}" in
   *) echo "[rustle_pipeline] RUSTLE_POLISH_JUNCTION_SNAP must be off, equiv or reads (got '$RUSTLE_POLISH_JUNCTION_SNAP')" >&2; exit 2 ;;
 esac
 case "${RUSTLE_NONCANON:-}" in ""|u12|track) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12, track or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac   # refused before any work (see final_noncanon)
-case "${RUSTLE_FAMILY_MEMBERS:-0}" in 0) ;; 1) for v in mmseqs minimap2; do command -v $v > /dev/null || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS needs $v on PATH" >&2; exit 2; }; done
-     [ "${RUSTLE_RANKED_LIST:-1}" = 1 ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS needs the ranked list (RUSTLE_RANKED_LIST=0 is set)" >&2; exit 2; } ;;
+# RUSTLE_FAMILY_MEMBERS (row 2605; DEFAULT 1 since 2026-12-22, user): asked for by name, a missing tool stops the run; by default the step is skipped, said once
+case "${RUSTLE_FAMILY_MEMBERS:-1}" in 0) ;; 1) _fm=; for v in mmseqs minimap2; do command -v $v > /dev/null || _fm="$_fm $v on PATH"; done
+     [ "${RUSTLE_RANKED_LIST:-1}" = 1 ] || _fm="$_fm the ranked list (RUSTLE_RANKED_LIST=0 is set)"
+     if [ -n "$_fm" ]; then [ -z "${RUSTLE_FAMILY_MEMBERS:-}" ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS needs$_fm" >&2; exit 2; }
+       case "$STAGE" in all|merged|assemble|guided) echo "[rustle_pipeline] warning: the family member step (RUSTLE_FAMILY_MEMBERS) needs$_fm; skipped" >&2 ;; esac; RUSTLE_FAMILY_MEMBERS=0; fi ;;
   *) echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS must be 0 or 1 (got '$RUSTLE_FAMILY_MEMBERS')" >&2; exit 2 ;; esac
 # the one-read switches (audit 2026-12-17: checked inside the stages, a typo cost the assembly or silently dropped the one-read models)
 case "${RUSTLE_ONEREAD_MODEL:-r1899}" in r1899|r1806) ;; *) echo "[rustle_pipeline] RUSTLE_ONEREAD_MODEL must be r1899 or r1806 (got '$RUSTLE_ONEREAD_MODEL')" >&2; exit 2 ;; esac
@@ -2449,10 +2452,10 @@ gtf_tpm() {
   if [ ${#how[@]} != 0 ] || { rs_run utilities gtf-tpm "$1" "$1.tpm.tmp" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; }; then mv -f "$1.tpm.tmp" "$1"; say "$(tail -1 "$1.tpm.log")"
   else rm -f "$1.tpm.tmp"; say "WARNING the TPM recount of $1 failed (see $1.tpm.log); its TPM values are the assembler's"; fi
 }
-# RUSTLE_FAMILY_MEMBERS=1 (opt-in, row 2605): members of multi-copy families that have reads but no transcript, appended to $OUT.final.gtf. Runs after the
+# RUSTLE_FAMILY_MEMBERS (row 2605; DEFAULT 1 since 2026-12-22, user; 0 = off): members of multi-copy families that have reads but no transcript, appended to $OUT.final.gtf. Runs after the
 # ranked list because it picks from it (which therefore keeps these chains in tiers 2 and 3). A failure leaves $OUT.final.gtf as it was.
 final_family_members() {
-  rm -f "$OUT.family_members.gtf"; [ "${RUSTLE_FAMILY_MEMBERS:-0}" = 1 ] || return 0
+  rm -f "$OUT.family_members.gtf"; [ "${RUSTLE_FAMILY_MEMBERS:-1}" = 1 ] || return 0
   if [ -s "$OUT.ranked.gtf" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/family_members.py" "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" > "$OUT.family_members.log" 2>&1; then
     cat "$OUT.family_members.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; [ ! -s "$OUT.family_members.gtf" ] || gtf_tpm "$OUT.final.gtf"
   else rm -f "$OUT.family_members.gtf"; say "assemble: WARNING the family member step failed (see $OUT.family_members.log); $OUT.final.gtf is without it"; fi
@@ -2697,7 +2700,7 @@ stage_shortexons() {
   [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] shortexons needs --bam and --fasta" >&2; exit 2; }
   local d="$OUT.shortexons.d"; mkdir -p "$d"
   rs_run utilities short-exons "$BAM" "$FASTA" "$d/reads.bam" "$OUT.shortexons.side" "$THREADS" > "$OUT.shortexons.log" 2>&1 \
-    && RUSTLE_SHORTEXONS=0 RUSTLE_ONEREAD=0 bash "$0" assemble --bam "$d/reads.bam" --fasta "$FASTA" --out "$d/run" $(child_threads) --bin "$BIN" > "$OUT.shortexons.assemble.log" 2>&1 \
+    && RUSTLE_SHORTEXONS=0 RUSTLE_ONEREAD=0 RUSTLE_FAMILY_MEMBERS=0 bash "$0" assemble --bam "$d/reads.bam" --fasta "$FASTA" --out "$d/run" $(child_threads) --bin "$BIN" > "$OUT.shortexons.assemble.log" 2>&1 \
     && [ -s "$d/run.gtf" ] \
     || { [ "${RUSTLE_SHORTEXONS_KEEP:-0}" != 0 ] || rm -rf "${d:?}"; echo "[rustle_pipeline] shortexons failed (see $OUT.shortexons.log, $OUT.shortexons.assemble.log); $OUT.gtf is unaffected" >&2; exit 1; }
   rm -f "$OUT.shortexons.final.gtf"; mv -f "$d/run.gtf" "$OUT.shortexons.gtf"; [ ! -s "$d/run.final.gtf" ] || mv -f "$d/run.final.gtf" "$OUT.shortexons.final.gtf"
@@ -3894,7 +3897,7 @@ merged_env() {
   if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
   if [ "${RUSTLE_FINAL_ENDS:-both}" != both ]; then printf 'final_ends=%s\n' "$RUSTLE_FINAL_ENDS"; fi
   if [ -n "${RUSTLE_NONCANON:-}" ]; then printf 'noncanon=%s\n' "$RUSTLE_NONCANON"; fi
-  if [ "${RUSTLE_FAMILY_MEMBERS:-0}" != 0 ]; then printf 'family_members=%s\n' "$RUSTLE_FAMILY_MEMBERS"; fi
+  if [ "${RUSTLE_FAMILY_MEMBERS:-1}" != 1 ]; then printf 'family_members=%s\n' "$RUSTLE_FAMILY_MEMBERS"; fi
   if [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" != 1 ]; then printf 'long_intron_rival=%s\n' "$RUSTLE_LONG_INTRON_RIVAL"; fi
   if [ "${RP_ASM_JUNCTIONS:-strict}" != strict ]; then printf 'asm_junctions=%s\n' "$RP_ASM_JUNCTIONS"; fi
   if [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" != 0 ]; then printf 'unspliced_relatives=%s\n' "$RUSTLE_UNSPLICED_RELATIVES"; fi

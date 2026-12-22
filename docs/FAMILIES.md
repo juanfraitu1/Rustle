@@ -3789,10 +3789,10 @@ copy, on 396 planted gorilla copies and 16 real orangutan loci (pri against alt)
 ## Paralogs that have reads but no transcript: `RUSTLE_FAMILY_MEMBERS` (row 2605)
 
 ### Current state
-Opt-in since 2026-12-22, off by default. `RUSTLE_FAMILY_MEMBERS=1` adds to `PREFIX.final.gtf` one or two models for each paralog of a gene family
+DEFAULT since 2026-12-22 (user's decision; `RUSTLE_FAMILY_MEMBERS=0` off). The step adds to `PREFIX.final.gtf` one or two models for each paralog of a gene family
 that has reads but got no transcript. It raises the share of detectable paralogs found from 0.82-0.96 to 0.95-1.00 on 12 samples and
 lowers transcript-level precision by 0.6 to 1.4 points on the seven where precision was measured. That fails the bar set beforehand (0.5 points), and the
-run-time bar fails on half of the samples, so it is not proposed as a default. It does not find paralogs without reads.
+run-time bar fails on half of the samples: the test did not pass it, the user made it the default knowing both costs. It does not find paralogs without reads.
 
 ### Why paralogs were missed
 Example: RAB6C and RAB6D, intronless relatives of RAB6A, have 58 and 67 reads over at least half of the gene in testis (A119b; 56 and 66 of them unspliced) and got
@@ -3826,15 +3826,16 @@ they were known and filtered out.
 
 ### Running it
 ```bash
-RUSTLE_FAMILY_MEMBERS=1 tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out PREFIX
+tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out PREFIX                           # with the step
+RUSTLE_FAMILY_MEMBERS=0 tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out PREFIX   # the output of before
 ```
 | | |
 |---|---|
-| needs | `mmseqs` and `minimap2` on PATH, `--fasta`, the ranked list (refused at start with `RUSTLE_RANKED_LIST=0`), a genome with soft-masked repeats |
-| reads | oriented cDNA reads (Iso-Seq). For unspliced reads the read strand is taken as the transcript strand and the `ts` tag is not read: do not use it on unoriented cDNA |
+| needs | `mmseqs` and `minimap2` on PATH, `--fasta`, the ranked list. Without them the step is skipped with a warning; with `RUSTLE_FAMILY_MEMBERS=1` set by name the run stops instead. The genome's repeats should be soft-masked |
+| reads | oriented cDNA reads (Iso-Seq). The read strand is taken as the transcript strand. A contig where the splice sites of more than 1 in 10 spliced reads contradict that gets no candidates built from reads, so unoriented cDNA only gets the chains of the ranked list |
 | writes | the models in `PREFIX.final.gtf`, tagged `rescued "family"` and `family_like "RELATIVE"`; the same models alone in `PREFIX.family_members.gtf`; `PREFIX.family_members.log` |
 | changes | nothing else: existing transcripts stay, only `cov` / `TPM` are recomputed; off = byte-identical output (both checked on WTC11) |
-| time | 79-132 s on five ape samples, 250 s on HG002, 314 s on A119b, 72 threads: 0.17-0.39 of the assembly's own time (bar 0.25, missed on 4 of 8 samples) |
+| time | 79-132 s on five ape samples, 250 s on HG002, 314 s on A119b, 72 threads, 5 GB of memory on HG002: 0.17-0.39 of the assembly's own time (bar 0.25, missed on 4 of 8 samples) |
 | take them out | `grep -v 'rescued "family"'` leaves their exon lines; drop the transcript ids of `PREFIX.family_members.gtf` instead |
 
 `PREFIX.ranked.gtf` is written before the step, so it keeps the added chains in tiers 2 and 3. The `families` stage does not read the added models: the family
@@ -3877,6 +3878,18 @@ Empty cells were not measured.
 
 What can be said: more than StringTie under both rules; level with FLAIR. "More than FLAIR" holds on the apes under the wider rule only.
 
+**Together with the single-exon models from end clusters** (row 2603, a default since the same day; every run above is without it). Found = share of detectable paralogs;
+precision = transcript level, in %.
+
+| sample | found: neither / row 2603 only / this step only / both | precision: neither / row 2603 only / this step only / both |
+|---|---|---|
+| A119b | 0.876 / 0.900 / 0.971 / 0.971 | 21.0 / 20.4 / 20.4 / 19.8 |
+| HG002 | 0.888 / 0.909 / 0.961 / 0.964 | 28.3 / 27.5 / 27.5 / 26.8 |
+| OR6737 | 0.867 / 0.918 / 0.954 / 0.969 | 38.6 / 38.5 / 37.2 / 37.1 |
+| WTC11 r2 | 0.884 / 0.904 / 0.968 / 0.968 | 61.9 / 60.7 / 60.5 / 59.3 |
+
+The step still adds paralogs on top (single-exon ones on A119b: 50 -> 63 of 72) and costs 0.6 to 1.4 points there, slightly less than alone. The two defaults together cost 1.1 to 2.6 points.
+
 **The added models.** "Right" = the model is assigned to, or covers half of, an annotated gene on its strand. This asks whether a gene is there, not whether the chain is
 exact.
 
@@ -3906,9 +3919,8 @@ exact.
 Rows 1919 and 2493 failed on a similar idea because their unspliced candidates were wide piles of overlapping reads, not models with the reads' own ends.
 
 ### Open
-- Default or opt-in: the user's call. The cost is the precision above, and most added chains rest on one read.
+- Most added chains rest on one read; the precision above is the price of the default.
 - The `families` stage could read the added models; not tested.
-- Together with the single-exon rule of row 2603 (another session): not run.
 - Precision and the other assemblers on WTC11 and the ENCODE samples: not measured.
 
 Scorers, per-gene tables, the four frozen versions and the pre-registration: workspace `r2605_family_members` (`RESULT.md` there maps the files).

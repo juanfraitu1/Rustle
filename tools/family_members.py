@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Row 2605 (opt-in): members of multi-copy families that have reads but no transcript in the final GTF.
+"""Row 2605 (default since 2026-12-22; RUSTLE_FAMILY_MEMBERS=0 off): members of multi-copy families that have reads but no transcript in the final GTF.
 
   family_members.py FINAL.gtf RANKED.gtf BAM FASTA OUT.gtf [THREADS]      family_members.py --selftest
 
@@ -10,7 +10,8 @@ Candidates
   clusters  >= MIN_READS unspliced primaries with both ends within W bp, and those with the 3' end alone within W bp (cDNA is truncated at the 5' end;
             one model starts where MIN_READS of them still reach, one where half of them do), and those that share no end but contain one reading frame
             (`anchored`). `reads` = the reads that reach the model's start. The read strand is taken as the transcript strand (Iso-Seq reads are
-            oriented); the `ts` tag is not read, so unoriented cDNA is not supported.
+            oriented); where the splice sites of the spliced reads contradict that in more than 1 of 10, the contig gets no candidates built
+            from reads (unoriented cDNA).
 A candidate is kept when
   empty   no transcript of FINAL covers half of it on its strand (an unspliced one must also have half of its own length there: a pile that
           swallows a gene is not a model of it), and a chain does not hold half of a spliced one, nor share an intron with one that
@@ -95,14 +96,16 @@ def anchored(reads, minus, sequence):
             a = None
     return out
 
-CANONICAL = {'GTAG', 'GCAG', 'ATAC', 'CTAC', 'CTGC', 'GTAT'}                     # on either strand
+FORWARD, REVERSE = {'GTAG', 'GCAG', 'ATAC'}, {'CTAC', 'CTGC', 'GTAT'}            # splice sites of a plus / minus strand intron as the genome reads
+def oriented(against, along): return against <= 0.1 * (against + along) or against + along < 20
 def from_reads(bam, chrom, fa):
     """the end clusters of one contig, and its intron chains with a non-canonical intron"""
     import pysam
     r = {'+': [], '-': []}; odd = collections.defaultdict(list); motif = {}
-    def canonical(s, e):
-        if (s, e) not in motif: motif[s, e] = (fa.fetch(chrom, s, s + 2) + fa.fetch(chrom, e - 2, e)).upper() in CANONICAL
+    def side(s, e):
+        if (s, e) not in motif: m = (fa.fetch(chrom, s, s + 2) + fa.fetch(chrom, e - 2, e)).upper(); motif[s, e] = 1 if m in FORWARD else -1 if m in REVERSE else 0
         return motif[s, e]
+    agree = [0, 0]
     with pysam.AlignmentFile(bam) as b:
         for x in b.fetch(chrom):
             if x.flag & 0x904: continue
@@ -111,9 +114,12 @@ def from_reads(bam, chrom, fa):
                 for op, n in x.cigartuples:
                     if op == 3: I.append((p, p + n))
                     if op in (0, 2, 3, 7, 8): p += n
-                if not all(canonical(*i) for i in I): odd['-' if x.is_reverse else '+', tuple(I)].append((x.reference_start, x.reference_end))
+                k = [side(*i) for i in I]
+                if 0 not in k: agree[(k[0] < 0) == x.is_reverse] += 1
+                else: odd['-' if x.is_reverse else '+', tuple(I)].append((x.reference_start, x.reference_end))
                 continue
             if x.reference_end - x.reference_start <= KEEP_MAX: r['-' if x.is_reverse else '+'].append((x.reference_start, x.reference_end))
+    if not oriented(*agree): return []
     out = []
     for (s, I), v in odd.items():
         if len(v) < MIN_READS: continue
@@ -238,7 +244,8 @@ def relatives(cand, genes, tmp, threads):
     def related(i, name):
         return not same_place(cand[i][0], locus(name)) and (cand[i][0][3] > 1 or name[0] == 't' or min(cand[i][6], cand[int(name[1:])][6]) >= MIN_READS)
     def take(i, n, name, whole=False):
-        if (whole, n) > best.get(i, (0, '', False))[2::-2]: best[i] = (n, name, whole)
+        o = best.get(i, (0, '', False))                       # ties by name: mmseqs writes its hits in no fixed order
+        if (whole, n, name) > (o[2], o[0], o[1]): best[i] = (n, name, whole)
     ok = lambda c: len(c[2]) >= MIN_AA and c[3] >= HALF
     fasta(q, ((f'c{i}', c[2]) for i, c in enumerate(cand) if ok(c)))
     fasta(d, [(f't{i}', c[2]) for i, c in enumerate(genes) if ok(c)] + [(f'c{i}', c[2]) for i, c in enumerate(cand) if ok(c)])
@@ -302,6 +309,7 @@ def selftest():
     assert clusters([(100, 900)] * 3 + [(130, 880)] + [(100, 700)] * 2) == [(100, 900, 4)]
     assert tails([(0, 900), (10, 905), (400, 900), (700, 890)], False) == [(400, 900, 3)] and tails([(100, 900), (90, 500), (100, 700)], True) == [(100, 500, 3)]
     assert tails([(k, 900) for k in (0, 10, 20, 300, 310, 320, 330)], False) == [(20, 900, 3), (300, 900, 4)]
+    assert oriented(5, 95) and not oriented(50, 50) and oriented(9, 9)
     assert part(('c', '+', [(0, 10), (20, 40)]), 5, 15) == [(5, 10), (20, 25)] and part(('c', '-', [(0, 10), (20, 40)]), 5, 25) == [(5, 10), (20, 35)]
     g = 'C' * 100 + 'ATG' + 'GCT' * 99 + 'TAA' + 'C' * 197                                       # three reads, no end in common, one frame of 100 aa
     assert anchored([(0, 420), (30, 500), (90, 600)], False, lambda a, z, m: g[a:z]) == [(30, 500, 2)] and anchored([(0, 420), (30, 500), (300, 600)], False, lambda a, z, m: g[a:z]) == []
