@@ -304,9 +304,41 @@ def write_sites(d, copies):
     for a, b, k, n, het in rows:
         c, off = psv_position(occ, copies, a, b) if k == 'PSV' else (het[0], int(b[0]))
         out.append((k, c, off, n, ','.join(het) or '.'))
+    if os.environ.get('RUSTLE_GRAPH_PSV') == 'anchor':            # opt-in (register 2594): PSV rows per copy position, read between anchors
+        out = [r for r in out if r[0] != 'PSV'] + [('PSV', c, off, n, '.') for (c, off), n in sorted(psv_anchor(seq, P, copies).items())]
     with open(os.path.join(d, 'family.sites.tsv'), 'w') as w:
         w.write('class\tcopy\toffset\talleles\thaplotype_copies\n' + ''.join('\t'.join(map(str, r)) + '\n' for r in out))
     return out
+
+def psv_anchor(seq, P, copies, maxseg=20):
+    """{(copy, offset): distinct bases} where another copy differs from the copy by a substitution. Anchor = a node the copy's
+    walk passes once; between two consecutive anchors another copy shares with it, an equally long stretch (<= maxseg bases)
+    is compared base by base, so a substitution next to another difference is read (the bubble reader needs two shared
+    flanks around one node; register 2594: 0.90 / 0.95 of the substitutions in the copy alignments against 0.77 / 0.89)."""
+    comp = str.maketrans('ACGTacgt', 'TGCAtgca')
+    base = lambda x: seq[x[0]] if x[1] == '+' else seq[x[0]].translate(comp)[::-1]
+    flip = lambda w: [(n, '-' if o == '+' else '+') for n, o in reversed(w)]
+    got = collections.defaultdict(set)
+    for r in copies:
+        wr = P[r]; n = collections.Counter(x[0] for x in wr); off, o = [], 0
+        for x in wr: off.append(o); o += len(seq[x[0]])
+        ix = {x: j for j, x in enumerate(wr) if n[x[0]] == 1}; rs = ''.join(base(x) for x in wr)
+        for c in copies:
+            if c == r: continue
+            for w in (P[c], flip(P[c])):
+                pi = pj = None
+                for i, x in enumerate(w):
+                    j = ix.get(x)
+                    if j is None: continue
+                    if pj is not None and j > pj:
+                        a0 = off[pj] + len(seq[wr[pj][0]]); m = off[j] - a0
+                        if 0 < m <= maxseg:
+                            h = ''.join(base(y) for y in w[pi + 1:i])
+                            if len(h) == m:
+                                for t in range(m):
+                                    if h[t].upper() != rs[a0 + t].upper(): got[r, a0 + t].update((h[t].upper(), rs[a0 + t].upper()))
+                    pi, pj = i, j
+    return {k: len(v) for k, v in got.items()}
 
 def steps(seq, P, copies):                                   # -> {(copy, (node, orientation)): [(step index, start, end)]}
     occ = collections.defaultdict(list)
@@ -372,6 +404,9 @@ def aggregate(prefix, gdir):
 
 def selftest():
     os.environ['RUSTLE_GRAPH_SITES'] = '1'
+    # two substitutions side by side share no flank pair of their own: read between the anchors 1 and 5, on both copies
+    q = {'1': 'ACGT', '2': 'A', '3': 'C', '4': 'G', '6': 'T', '5': 'TTGA'}
+    assert psv_anchor(q, {'a': [('1', '+'), ('2', '+'), ('3', '+'), ('5', '+')], 'b': [('5', '-'), ('6', '-'), ('4', '-'), ('1', '-')]}, ['a', 'b']) == {('a', 4): 2, ('a', 5): 2, ('b', 4): 2, ('b', 5): 2}, 'psv_anchor'   # b is on the other strand: offsets on its own path
     import tempfile
     with tempfile.TemporaryDirectory() as t:
         P = f'{t}/g'; G = f'{t}/graph'; os.makedirs(f'{G}/F1'); os.makedirs(f'{G}/F2')
