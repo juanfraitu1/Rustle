@@ -2,7 +2,7 @@
 """pages/check.py: which tabs of the public page were measured at other defaults than today's?
 
     python3 pages/check.py            list every tab; exit 1 if a tab is stale
-    python3 pages/check.py --line     the one line the page shows under its tab bar
+    python3 pages/check.py --line     the line the page shows under its tab bar: the tabs not yet rerun (empty when none)
     python3 pages/check.py --stamp TAB [COMMIT]   after a recalculation: TAB is now measured at COMMIT (default HEAD), today
 
 A default = a `${RUSTLE_NAME:-value}` in tools/rustle_pipeline.sh. A tab is stale when a default differs between
@@ -15,7 +15,7 @@ H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(H); FILES
 SKIP = re.compile(r'(_BIN|_THREADS|_TIMING|_DEBUG|_MEMORY_DIR|_TMP|_KEEP)$|^RUSTLE_(BIN|DEBUG|ASYNC_REPORT)$')
 PAT = re.compile(r'\$\{(RUSTLE_[A-Z0-9_]+):?[-=]([^}$]*)\}')
 
-LABEL = {'steps': 'pipeline steps (counts)', 'rules': 'rule effects', 'lrgasp': 'LRGASP', 'comparison': 'assembler comparison', 'comparison-quant': 'its quantification tab', 'soto': 'SD genes'}
+LABEL = {'steps': 'pipeline steps', 'rules': 'rule effects', 'lrgasp': 'LRGASP', 'comparison': 'assembler comparison', 'comparison-quant': 'quantification', 'soto': 'SD genes'}
 
 def defaults(text):
     d = {}
@@ -39,10 +39,11 @@ def main(a):
         L = open(f'{H}/measured.tsv').read().split('\n'); hit = [i for i, l in enumerate(L) if l.split('\t')[0] == tab]; assert len(hit) == 1, f'no tab {tab}'
         f = L[hit[0]].split('\t'); f[2], f[3] = datetime.date.today().isoformat(), c; L[hit[0]] = '\t'.join(f)
         open(f'{H}/measured.tsv.tmp', 'w').write('\n'.join(L)); os.replace(f'{H}/measured.tsv.tmp', f'{H}/measured.tsv'); return 0
-    if a[:1] == ['--line']:
-        d = lambda s: datetime.date.fromisoformat(s).strftime('%-d %b')
-        print('Measured at Rustle\'s defaults of: ' + ' · '.join(f'{LABEL.get(r[0], r[0])} {d(r[2])}' for r in rows() if r[3] != '-')); return 0
     now = defaults(''.join(open(f'{ROOT}/{f}').read() for f in FILES))
+    if a[:1] == ['--line']:   # only the tabs behind the steps tab's defaults; empty when none
+        d = lambda s: datetime.date.fromisoformat(s).strftime('%-d %b'); R = rows()
+        old = [f'{LABEL.get(r[0], r[0])} ({d(r[2])})' for r in R if r[3] != '-' and any(changed(r[3], now))]
+        print('Not yet rerun at these defaults: ' + ' · '.join(old) if old else ''); return 0
     stale = 0
     for tab, served, day, commit, *note in rows():
         if commit == '-': print(f'ok     {tab:17} {day}  does not depend on the defaults'); continue
