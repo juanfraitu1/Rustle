@@ -43,3 +43,13 @@ Outside dependencies: a Rustle checkout (tools/rustle_pipeline.sh, bench/famcmp/
 bench/denovo_eval/pairscore.py) and its release binaries; the pipeline's tools on PATH; python3 with
 pysam + parasail; reads, genomes, truth GTFs; for fair.sbatch the stored StringTie / FLAIR / IsoQuant runs.
 build.py itself needs only python3.
+
+Traps
+- steps.sbatch on a 250 GB node: for a human sample the multi-copy extension of
+  the copies stage can be killed for memory (all-against-all alignment of the
+  candidate loci) while `all` still exits 0. After the run:
+      grep "multi-copy extension FAILED" steps/all.log
+  If it is there, run the copies stage again on a node with more memory.
+- A comment helper also publishes to this artifact about a minute after each
+  comment on the page. Read the live files again right before publishing and
+  keep steps/index.html equal to the live one.
