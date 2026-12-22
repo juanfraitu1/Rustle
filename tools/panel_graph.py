@@ -48,10 +48,39 @@ def spelled(gfa):                                               # path name -> m
             out[f[1]] = (h.hexdigest(), {x[:-1] for x in f[2].split(',')})
     return S, out
 
-def ties(paf, Q):
-    """PAF records (exact matches) joining each carrier of a difference from the reference to its first carrier"""
+def ref_columns(paf, R):
+    """(copy, position) -> (copy, position, opposite strand) of the reference copy it is aligned to, from the reference-to-reference
+    alignments; canon() follows it to the end, so aligned positions of all copies share one key"""
     import re
+    m = {}
+    for l in paf.splitlines():
+        f = l.split('\t'); q, qs, qe, st, t, tp = f[0], int(f[2]), int(f[3]), f[4], f[5], int(f[7]); o = 0
+        if q not in R or t not in R: continue
+        for n, op in re.findall(r'(\d+)([=XIDMN])', next((x[5:] for x in f[12:] if x.startswith('cg:Z:')), '')):
+            n = int(n)
+            if op in '=XM':
+                for i in range(n): m.setdefault((q, qs + o + i if st == '+' else qe - o - i - 1), (t, tp + i, st == '-'))
+            if op in '=XMI': o += n
+            if op in '=XMDN': tp += n
+    def canon(k):
+        fl = False; seen = {k: False}                           # two copies can map to each other: the smallest key of the chain is the name
+        while k in m:
+            t, p, f = m[k]; k = (t, p); fl ^= f
+            if k in seen: break
+            seen[k] = fl
+        k = min(seen); return k[0], k[1], seen[k]
+    return canon
+
+def ties(paf, Q, R=None, canon=None):
+    """PAF records (exact matches) joining each carrier of a difference from the reference to its first carrier. A substituted base is
+    keyed by the aligned position across all reference copies (canon), and every reference base is a first carrier: a base that
+    equals another copy's reference base joins that copy's node, and the same allele in two copies is one node"""
+    import re
+    CB = {'A': 'T', 'C': 'G', 'G': 'C', 'T': 'A'}; canon = canon or (lambda k: (k[0], k[1], False)); Q = dict(Q, **(R or {}))
     first, out = {}, []
+    for r, s in (R or {}).items():
+        for p, b in enumerate(s):
+            t0, p0, fl = canon((r, p)); first.setdefault((t0, p0, CB.get(b, b) if fl else b), (r, p, fl))
     for l in open(paf):
         f = l.rstrip('\n').split('\t'); q, qs, qe, st, t, tp = f[0], int(f[2]), int(f[3]), f[4], f[5], int(f[7]); s = Q[q]; o = 0
         cg = next((x[5:] for x in f[12:] if x.startswith('cg:Z:')), '')
@@ -60,10 +89,15 @@ def ties(paf, Q):
             if op in 'XI':
                 a = qs + o if st == '+' else qe - o - n            # forward start of the segment on the query
                 seg = s[a:a + n] if st == '+' else s[a:a + n].translate(RC)[::-1]
-                for i, (key, qa, m) in enumerate([((t, tp, 'I' + seg), a, n)] if op == 'I' else [((t, tp + i, seg[i]), a + i if st == '+' else a + n - 1 - i, 1) for i in range(n)]):
-                    if key not in first: first[key] = (q, qa, st)
+                if op == 'I': todo = [((t, tp, 'I' + seg), a, n, st == '-')]
+                else:
+                    todo = []
+                    for i in range(n):
+                        t0, p0, fl = canon((t, tp + i)); todo.append(((t0, p0, CB.get(seg[i], seg[i]) if fl else seg[i]), a + i if st == '+' else a + n - 1 - i, 1, (st == '-') ^ fl))
+                for key, qa, m, rev in todo:
+                    if key not in first: first[key] = (q, qa, rev)
                     elif first[key][0] != q:
-                        aq, ap, ast = first[key]; out.append(f"{q}\t{len(s)}\t{qa}\t{qa + m}\t{'+' if st == ast else '-'}\t{aq}\t{len(Q[aq])}\t{ap}\t{ap + m}\t{m}\t{m}\t60\tcg:Z:{m}=\n")
+                        aq, ap, arev = first[key]; out.append(f"{q}\t{len(s)}\t{qa}\t{qa + m}\t{'+' if rev == arev else '-'}\t{aq}\t{len(Q[aq])}\t{ap}\t{ap + m}\t{m}\t{m}\t60\tcg:Z:{m}=\n")
             if op != 'D': o += n
             if op != 'I': tp += n
     return out
@@ -85,22 +119,42 @@ def build(out, ref, haps, threads=8):
         for i in range(len(tags) - 1):
             open(d + '/t.fa', 'w').write(f'>{tags[i]}\n{R[tags[i]]}\n'); sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', '-t', str(threads), d + '/t.fa', '-'], d + '/o.paf', ''.join(f'>{n}\n{R[n]}\n' for n in tags[i + 1:]))
             paf += open(d + '/o.paf').read()
+        # a copy without introns (retrocopy) against its parent gene: asm20 joins only the long exons, a spliced alignment joins the
+        # short ones too. Kept when it skips an intron (N >= 20) and the query has no long insertion; N is written as D for seqwish
+        for i in range(len(tags)) if len(tags) > 1 else ():
+            open(d + '/t.fa', 'w').write(f'>{tags[i]}\n{R[tags[i]]}\n'); sh(['minimap2', '-c', '-x', 'splice', '--secondary=no', '-t', str(threads), d + '/t.fa', '-'], d + '/o.paf', ''.join(f'>{n}\n{R[n]}\n' for n in tags if n != tags[i]))
+            for l in open(d + '/o.paf'):
+                f = l.rstrip('\n').split('\t'); k = next((j for j, x in enumerate(f) if x.startswith('cg:Z:')), None)
+                if k is None: continue
+                ops = re.findall(r'(\d+)([A-Z=])', f[k][5:])
+                if any(o == 'N' and int(n) >= 20 for n, o in ops) and not any(o == 'I' and int(n) >= 20 for n, o in ops):
+                    f[k] = 'cg:Z:' + ''.join(n + ('D' if o == 'N' else o) for n, o in ops); paf += '\t'.join(f) + '\n'
     sh(['minimap2', '-c', '--eqx', '-x', 'asm20', '--secondary=no', '-t', str(threads), out + '.ref.fa', out + '.q.fa'], out + '.q.paf')
     best = {}
     for l in open(out + '.q.paf'):
         f = l.split('\t')
-        if f[0] not in best or int(f[9]) > best[f[0]][0]: best[f[0]] = (int(f[9]), f[5])
-    with open(out + '.paf', 'w') as h: h.write(paf); h.write(open(out + '.q.paf').read()); h.writelines(ties(out + '.q.paf', dict(fasta(out + '.q.fa'))))
+        if f[0] not in best or int(f[9]) > best[f[0]][0]: best[f[0]] = (int(f[9]), f[5], f[4])
+    flip = {q for q, v in best.items() if v[2] == '-'}          # every sequence is stored on the strand of its reference copy
+    if flip:
+        Q = dict(fasta(out + '.q.fa')); rows = []
+        with open(out + '.q.fa', 'w') as h: h.write(''.join(f'>{n}\n{s.translate(RC)[::-1] if n in flip else s}\n' for n, s in Q.items()))
+        for l in open(out + '.q.paf'):
+            f = l.split('\t')
+            if f[0] in flip: L = int(f[1]); f[2], f[3], f[4] = str(L - int(f[3])), str(L - int(f[2])), '+' if f[4] == '-' else '-'
+            rows.append('\t'.join(f))
+        with open(out + '.q.paf', 'w') as h: h.writelines(rows)
+    with open(out + '.paf', 'w') as h: h.write(paf); h.write(open(out + '.q.paf').read()); h.writelines(ties(out + '.q.paf', dict(fasta(out + '.q.fa')), R, ref_columns(paf, R)))
     with open(out + '.fa', 'w') as h: h.write(open(out + '.ref.fa').read()); h.write(open(out + '.q.fa').read())
     for x in ('.q.paf', '.q.fa', '.ref.fa'): os.remove(out + x)
     os.makedirs(out + '.seqwish_tmp', exist_ok=True)
-    sh(['seqwish', '-t', str(threads), '-b', out + '.seqwish_tmp', '-s', out + '.fa', '-p', out + '.paf', '-g', out + '.gfa'], out + '.seqwish.log')
+    # one transitive-closure batch for the whole input: with seqwish's default (1 Mb) joins are lost between batches and one allele ends on several nodes
+    sh(['seqwish', '-t', str(threads), '-B', os.environ.get('PANEL_GRAPH_BATCH') or str(b_dist + sum(map(len, R.values())) + 1), '-b', out + '.seqwish_tmp', '-s', out + '.fa', '-p', out + '.paf', '-g', out + '.gfa'], out + '.seqwish.log')
     os.rmdir(out + '.seqwish_tmp')
     with open(out + '.panel.tsv', 'w') as h:
-        h.write('name\tn_sequences\tref_copy\tcontig\tstart\tend\tsequences\n')
+        h.write('name\tn_sequences\tref_copy\tcontig\tstart\tend\tsequences\tstrand\n')        # strand -: stored as the reverse complement of the input
         for n in tags + sorted(best, key=lambda x: int(x[1:])) + sorted((x for x in names if x not in best and x not in R), key=lambda x: int(x[1:])):
             r = n if n in R else best.get(n, (0, '.'))[1]; m = re.search(r'([^_:]+):(\d+)-(\d+)$', r)
-            h.write('\t'.join([n, str(len(names[n]) + (n in R)), r, *(m.groups() if m else '...'), ','.join(names[n]) or '.']) + '\n')
+            h.write('\t'.join([n, str(len(names[n]) + (n in R)), r, *(m.groups() if m else '...'), ','.join(names[n]) or '.', '-' if n in flip else '+']) + '\n')
     S, P = spelled(out + '.gfa'); want = {n: hashlib.md5(s.encode()).hexdigest() for n, s in fasta(out + '.fa')}
     exact = sum(1 for n in want if P.get(n, ('',))[0] == want[n]); on_ref = set().union(*(P[n][1] for n in tags if n in P))
     g = sum(map(len, S.values())); rb = sum(map(len, R.values()))
@@ -176,6 +230,12 @@ def selftest():
         assert v == [('chr1', 1601, a[1500], alt, 3, 5, 'REF_chr1:101-3100'), ('chr1', 2101, a[2000], c[2000], 1, 5, 'REF_chr1:101-3100')], v
         assert [l.split('\t')[3] for l in open(d + '/x.cover.bed')] == ['5', '2', '5', '4', '5'], open(d + '/x.cover.bed').read()
         assert t[1][:6] == ['REF_chr1:101-3100', '2', 'REF_chr1:101-3100', 'chr1', '101', '3100'] and t[2][:3] == ['P1', '2', 'REF_chr1:101-3100'] and t[2][6] == 'H1_c:1-3000,H2_c:1-3000', t
+        # a gene, its copy without the intron, and a haplotype of that copy given on the other strand
+        e1, intr, e2 = a[:80], 'GT' + a[100:500] + 'AG', a[600:2100]; g, rc = e1 + intr + e2, (e1 + e2[:700] + ('A' if e2[700] != 'A' else 'C') + e2[701:]).translate(RC)[::-1]
+        open(d + '/r2.fa', 'w').write(f'>G_chr1:1-{len(g)}\n{g}\n>R_chr2:1-{len(e1 + e2)}\n{e1 + e2}\n'); open(d + '/h4.fa', 'w').write(f'>H4_c:1-{len(rc)}\n{rc}\n')
+        r = build(d + '/y', d + '/r2.fa', [d + '/h4.fa'], 2); t = [l.rstrip('\n').split('\t') for l in open(d + '/y.panel.tsv')]
+        assert r['paths_exact'] == 3 and r['graph_bases'] == len(g) + 1, r                       # the 80-base exon is shared, not stored twice
+        assert t[3][2].startswith('R_') and t[3][7] == '-' and not any('-' in l.split('\t')[2] for l in open(d + '/y.gfa') if l[0] == 'P'), t
     print('selftest ok')
 
 if __name__ == '__main__':
