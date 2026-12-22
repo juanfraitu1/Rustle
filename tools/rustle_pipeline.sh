@@ -630,6 +630,13 @@
 #                         reads are listed in PREFIX.seed_repick.tsv). About 1 % of tied reads move. Planted reads: 5 right
 #                         moves per wrong one; real reads (HG002 on nine references): 7 to 1 in total, not better than the
 #                         primary on four of eight references. One more pass over the BAM. Not a default.
+#                         RUSTLE_PANEL_PSV=1 | TABLE (OPT-IN, row 2604; unset / 0 = no change): before the first stage, a read whose bases fit
+#                         the known human alleles of another copy better (>= 99 : 1) gets its primary there (`tools/panel_psv.py label`):
+#                         the reference carries one person's version of each copy, and another person's read of copy A can look
+#                         more like the reference's copy B. 1 = FASTA.panel_psv.tsv; TABLE = a file of `panel_psv.py table`. Every
+#                         stage then reads PREFIX.panel_psv.bam (a copy of the BAM); the reads are in PREFIX.panel_psv.tsv. Four
+#                         people outside the panel: 412 wrong primaries fixed, 15 right ones broken, of 1,967 wrong; real HG002
+#                         reads 149 / 3, 136 of them at one gene (CCZ1B). Stages all, merged and assemble.
 #                         all = the default of 2026-12-07 to 2026-12-09 (row 2204, arm W): every primary, secondaries the
 #                         own pool's gates admit, and every exact ms tie. gated = only what the gates admit.
 #   RUSTLE_SEED_POOL / RUSTLE_SEED_AS_RATIO set the same two as defaults (a flag wins; a malformed exported ratio is refused,
@@ -1195,6 +1202,24 @@ esac
       elif [ "$_rc" != 0 ]; then
         echo "[rustle_pipeline] the long-read check of $BAM did not run (exit $_rc); continuing" >&2
       fi
+    fi;;
+esac
+# RUSTLE_PANEL_PSV (opt-in, row 2604): the reads another copy's known alleles explain better get their primary there, in a BAM of the run's own that
+# every later stage reads. Top-level call only: the stages `all` starts get --bam PREFIX.panel_psv.bam. Reused when BAM, table and tool are the same.
+case "$STAGE" in
+  all|merged|assemble) if [ "${RP_OWNER_PID:-}" = "$$" ] && [ -n "${RUSTLE_PANEL_PSV:-}" ] && [ "$RUSTLE_PANEL_PSV" != 0 ]; then
+      _pt=$RUSTLE_PANEL_PSV; [ "$_pt" != 1 ] || _pt=$FASTA.panel_psv.tsv
+      [ -s "$_pt" ] || { echo "[rustle_pipeline] RUSTLE_PANEL_PSV: no table $_pt (make one with tools/panel_psv.py table)" >&2; exit 2; }
+      _pk=$(stat -L -c '%n %s %Y' "$(readlink -f "$BAM")" "$(readlink -f "$_pt")"; cksum < "$RP_DRIVER_DIR/panel_psv.py")
+      if [ -s "$OUT.panel_psv.bam" ] && [ -s "$OUT.panel_psv.bam.bai" ] && [ "$(cat "$OUT.panel_psv.key" 2>/dev/null)" = "$_pk" ]; then echo "[rustle_pipeline] panel_psv: $OUT.panel_psv.bam present" >&2
+      else
+        rm -f "$OUT.panel_psv.key"; echo "[rustle_pipeline] panel_psv: reads against the known alleles of each copy ($_pt)" >&2
+        ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/panel_psv.py" label "$_pt" "$BAM" "$OUT.panel_psv.tsv" --bam "$OUT.panel_psv.bam" --threads "$JOB_THREADS" > "$OUT.panel_psv.log" 2>&1 \
+          || { echo "[rustle_pipeline] panel_psv failed (see $OUT.panel_psv.log)" >&2; exit 1; }
+        printf '%s\n' "$_pk" > "$OUT.panel_psv.key"; echo "[rustle_pipeline] $(head -1 "$OUT.panel_psv.log")" >&2
+      fi
+      for ((_i = 0; _i + 1 < ${#ORIG_ARGS[@]}; _i++)); do [ "${ORIG_ARGS[$_i]}" != --bam ] || ORIG_ARGS[_i + 1]=$OUT.panel_psv.bam; done
+      BAM=$OUT.panel_psv.bam
     fi;;
 esac
 # --low-mem (docs/archive/2026-11/LEDGER_FAMILIES.md:3502 (GENOMEWIDE_FAST_2026-10-12.md)): the splice index in 1-Gbp parts (flag holds one part at a time) and one

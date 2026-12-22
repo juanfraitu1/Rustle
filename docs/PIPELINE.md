@@ -461,6 +461,27 @@ ones the truth decides, where ordinary one- and two-read transcripts are real in
 the truth decides; they stay, by the user's choice, and are the content of `PREFIX.copies.tied.gtf`. Runs made before
 this date used 3.
 
+### 11c. Opt-in: the known alleles of each copy (`RUSTLE_PANEL_PSV`, row 2604, 2026-12-22)
+
+The reference carries one person's version of every copy, so another person's read of copy A can score best on the reference's copy
+B. PSVs of the reference point to B as well (row 2601: 1,630 of 1,650 such reads have none against it). `RUSTLE_PANEL_PSV=1` compares
+the read with the alleles of each copy seen at that copy's own position in a panel of haplotypes and moves the primary when another
+copy explains it 99 times better; every stage then reads `PREFIX.panel_psv.bam`, and `PREFIX.panel_psv.tsv` lists the reads.
+
+| reads, not tied | wrong primaries fixed | right primaries broken |
+|---|---|---|
+| simulated from four people outside the panel | 412 of 1,967 | 15 |
+| real HG002, judged on HG002's own genome | 149 (136 at CCZ1B) | 3 |
+| simulated from CHM13 itself | 9 | 5 of 36,204 |
+
+It repairs about a fifth of the misplaced reads. The registered bar of 30 % FAILED, so it is not a default. Exact ties without a panel
+difference stay ties. The table covers 1,458 human genes on CHM13 (`FASTA.panel_psv.tsv`; 1 = that file, or name another). To make one:
+
+```
+python3 tools/annot_expression.py alleles GENES.tsv GENOME.fa PANEL.txt OUT          # 12 haplotypes: about 40 min on 72 cores
+python3 tools/panel_psv.py table GENES.tsv GENOME.fa GENOME.fa.panel_psv.tsv OUT.alleles.fa [...]
+```
+
 ### 12. Standing answer: copies without a primary, and what a primary shows (rows 2516-2558, 2026-12-20)
 
 This question returns often, so the argument, its tests and the wording are kept here. Samples: KB3781 (gorilla
