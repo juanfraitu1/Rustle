@@ -21,6 +21,7 @@ A119b, human testis, PacBio Kinnex (movie m64404e_240606_134033).
   psv (real-read chart "A119b testis"), and sentences of the rules and lrgasp tabs.
   It is human tissue: besides the accession, consent / data-use terms decide whether even derived tables (gene models,
   phased variant counts, per-read tables such as psv "1 in 20" reads) may be public.
+  SETTLED 2026-12-23: no accession yet; the library will be deposited with the paper. Then: accession into DATA.public.tsv.
   To settle: ask the lab that made the library whether A119b is deposited or will be, under which
   BioProject / dbGaP study, and whether results from it may be shown before that. Until then the page should say
   "unpublished library of the lab" where it names A119b.

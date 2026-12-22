@@ -1,5 +1,5 @@
 dataset	kind	what	source	accession	status	tabs
-A119b	a	human testis; PacBio Kinnex	this lab	–	not deposited	steps, rules, LRGASP, comparison, SD genes, PSVs, trees
+A119b	a	human testis; PacBio Kinnex	this lab	to be deposited with the paper	not deposited	steps, rules, LRGASP, comparison, SD genes, PSVs, trees
 Gorilla OR6737 testis	a	gorilla, individual OR6737, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452370 (SAMN31928435)	public	steps, rules, comparison, trees
 Bornean orangutan 3405 testis	a	Bornean orangutan, individual 3405, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452369 (SAMN13178639)	public	steps, comparison, trees
 Sumatran orangutan 1991-51 testis	a	Sumatran orangutan, individual 1991-51 (BO51 in the public record), testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452368 (SAMN13178754)	public	comparison, trees
