@@ -577,6 +577,16 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
   product of the run changes. Cost since 2026-12-21 (families side by side, `RUSTLE_GRAPH_JOBS` = workers, unset = a quarter of
   the CPUs): A119b ~2 min, HG002 ~1 min on 72 cores (one family at a time: 18 / 6 min). A family above 200 copies or a tool
   call over `RUSTLE_GRAPH_TIMEOUT` (600 s) keeps its tables in genome coordinates (`linear`).
+- **The joins (one column per stage table, 2026-12-21; a missing or older table leaves its column `.`).** Copy rows carry:
+  the copies stage's PSV / EM / array labels, `missing` (fired verdicts) and `missing_status` (the flag rows however they
+  fired), `psv_clusters` (opt-in `--psv-clusters`, status counts), `candidates` (opt-in stage `candidates`, flagged/total
+  by `nearest_locus`), `editing` (editing sites), `pseudogene` (places by expressed/silent), `relatives` (links),
+  `sibling` (sibling transcripts), `repeat` (1), `eq_group` / `eq_em` (stage `eqclasses`), `isoform_use_p` /
+  `isoform_use_call` and `hap_junction_calls` (stage `haplotypes`), `hom` (opt-in `RUSTLE_HAP_HOM`, filter counts),
+  `psi_differs` (stage `psi` after `exonmap`) and `exonmap` (core/accessory/private column counts). Transcript rows carry
+  `guided` (`dropped` when the `--guide` pass left them out). Read rows add `class` (stage `copies` read classes) and
+  `em_share` (opt-in `RUSTLE_COPIES_SHARES=1`, the EM share at the primary copy). `aggregate.tsv` carries the family's
+  `sd_context` (stage `sdcontext`). The support tier's `copies.layers.tsv` is a run-level summary and joins nothing per path.
 
 ## Haplotypes per gene, and comparing samples on them
 
@@ -2772,7 +2782,7 @@ the default products untouched:
 | `repeatloci` | `PREFIX.repeat_loci.tsv` | 1698, 1702 |
 | `exonmap` | `PREFIX.fam.exonmap.columns.tsv` + one GFA per family | 1595 |
 | `graphcmp` | `PREFIX.fam.graphcmp/` (per family a variation graph, copy-to-copy junction table, junctions carried to each copy) | 2249 |
-| `xlift` | `PREFIX.xlift.lifted.gtf` (the assembly on another species' genome, `--target`), `PREFIX.xlift.lift.tsv`, `PREFIX.xlift.lift.introns.tsv`; with `--target-gtf` `PREFIX.xlift.xcmp.{junctions,transcripts,summary}.tsv` (each lifted junction shared / lacks / not judged / no site); per-gene variation graphs of the two species: `tools/xlift.py graphs`; read-checked calls `xlift.py compare --bam` (driver: `--target-bam BAM`), exon boundaries checked by a spliced alignment `--boundary A.gtf,A.fa,B.fa` (driver: `--boundary`; register 2536b), worked example `test_data/xlift_example/run.sh`, every placement of a gene `lift --copies`, several source species in one estimate `xlift.py merge` (register 2530) | 2526 |
+| `xlift` | `PREFIX.xlift.lifted.gtf` (the assembly on another species' genome, `--target`), `PREFIX.xlift.lift.tsv`, `PREFIX.xlift.lift.introns.tsv`; with `--target-gtf` `PREFIX.xlift.xcmp.{junctions,transcripts,summary}.tsv` (each lifted junction shared / lacks / not judged / no site); per-gene variation graphs of the two species: `tools/xlift.py graphs`; read-checked calls `xlift.py compare --bam` (driver: `--target-bam BAM`), exon boundaries checked by a spliced alignment `--boundary A.gtf,A.fa,B.fa` (driver: `--boundary`; register 2536b), worked example `test_data/xlift_example/run.sh`, every placement of a gene `lift --copies`, several source species in one estimate `xlift.py merge` (register 2530); with `--families` one cross-genome transcriptome variation graph per family of `PREFIX.fam.copies.tsv` (`PREFIX.xlift.famgraphs/FAMILY/`: copies, the lifted target places and every isoform as paths, haplotypes from `PREFIX.hap.vcf` exact-tied - the HAP paths are in g2g.tsv and in famgraphs.paths.tsv (kind `hap`), so graph_tree's closest-path pooling rides the copy or its closer phased haplotype, whichever matches best across the panel); `isoforms.tsv` = each isoform x each target place, `carried.tsv` = each PSV / ALLELE / MIXED site x each target place, `places.tsv` = the lifted places with identity), `PREFIX.xlift.famgraphs.tsv`; with `--species SPECIES.tsv` one graph per family spans a whole panel, and `tools/graph_tree.py FAMGRAPHS --out OUT` averages the per-family path sharing into a genome-wide neighbor-joining tree (`OUT.tree.nwk`, `OUT.matrix.tsv`, per-family RF agreement in `OUT.families.tsv`; `--bootstrap B | --jackknife B [--keep F]` = locus resampling over the families (with / without replacement), branch labels on `OUT.tree.nwk`, counts in `OUT.bootstraps.tsv` / `OUT.jackknife.tsv`; the Rust binary `graph_tree` (src/graph_tree.rs) is byte-identical, seeded replicates included, and the script hands off to it when found) | 2526 |
 | `relatives` | `PREFIX.fam.relatives.tsv` | 1676, 1737 |
 
 Since 2026-12-09 two defaults of `assemble` differ from every earlier run (rows 2241-2244, user decisions):

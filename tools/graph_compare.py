@@ -89,7 +89,7 @@ class Graph:
             self.pos[t], edges[t] = m, set(zip(P[t], P[t][1:])); self.bp[t] = {s[:-1]: L[s[:-1]] for s in P[t]}
         self.chains = {t: set() for t in self.copies}           # copy -> intron chains as tuples of edges
         for name, steps in P.items():
-            if name in self.seq or '#' in name: continue       # '#' = a vgstore path (HAP1#tag ...), not a transcript
+            if name in self.seq or name not in own: continue   # a store path (vgstore HAP1#tag / xlift famgraphs HAP1:tag): not a transcript
             ch = tuple(e for e in zip(steps, steps[1:]) if e not in edges[own[name]])
             if ch: self.chains[own[name]].add(ch)
         if by_position:

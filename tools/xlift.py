@@ -28,6 +28,19 @@ bench/pan_graph/gene_graph.py and graph_compare.py.
         without B.gtf the B locus is a bare path and g2s.tsv / g2s.gtf carry A's junctions onto it = graph to genome.
         OUT.graphs.junctions.tsv: per junction of A where the graph carries it in B, and whether the lift put it at the same place.
         Default: the first 300 lifted multi-exon genes by md5 of the gene id (--max 0 = all).
+    xlift.py famgraphs PREFIX TARGET.fa [TARGET.gtf] [--only FAM,...] [--max-copies N] [--threads N]
+        (after lift on the same PREFIX; minimap2, samtools, seqwish, vg on PATH; pysam) -> OUT.xlift.famgraphs/FAMILY/ =
+        the family's copies (REF paths, whole isoforms as paths, `vg rna`), the places the family's genes lifted to in the
+        target genome (TGT paths; with TARGET.gtf the target's own assembled transcripts inside each place join as paths)
+        and, with PREFIX.hap.vcf, each copy's two haplotypes as exact-tied paths (HAP1: / HAP2:): the family graph of the
+        `graph` stage turned into a transcriptome VG spanning both genomes. No read is aligned. Per family also:
+        g2g.tsv (junction / chain carrying between every pair of copy, place and HAP paths; a HAP row's junction
+        columns are 0 - an exact tie carries nothing), isoforms.tsv (each source isoform x each TGT place:
+        junctions carried, chain kept), carried.tsv (each PSV / ALLELE / MIXED site of the copies x each TGT place: which
+        allele the place spells) and places.tsv (each TGT place: best identity to each copy). Families above --max-copies
+        (default 100; the pair tables grow with the square) keep a note and their places.tsv only.
+        Reads PREFIX.fam.copies.tsv, PREFIX.hap.vcf (optional), PREFIX.xlift.lifted.gtf (+ .copies.gtf when lift ran
+        --copies); changes no product of either run.
     xlift.py --selftest
 lift, compare and merge run in `annot_utils xlift` (src/xlift.rs, same bytes, register 2551) when that binary is found
 ($RUSTLE_ANNOT_UTILS_BIN, --bin DIR, $RUSTLE_BIN, PATH; lift also needs the Rust minilift); RUSTLE_XLIFT_PYTHON=1 = this
@@ -372,6 +385,225 @@ def graphs(a_gtf, a_fa, b_fa, out, b_gtf=None, only=None, maxn=300, threads=8):
           f' chains of A {sum(s[3] for s in built)}, carried {sum(s[4] for s in built)}, B has {sum(s[5] for s in built)};'
           f' lift and graph put a junction at the same place {same} of {both} (graph only {only_g}, lift only {only_l}) -> {root}/, {out}.graphs.junctions.tsv')
 
+def fam_tx(T, genes):                                           # the family's transcripts (a lift-split gene g.2 still matches g)
+    return {t: x for t, x in T.items() if x['gene'] in genes or
+            ('.' in x['gene'] and x['gene'].rsplit('.', 1)[0] in genes and x['gene'].rsplit('.', 1)[1].isdigit())}
+
+def fam_locus(F, c, strand, a, b, T):                           # gg.locus from an open Fasta + a transcript set: turned sequence, local exons
+    seq = F.fetch(c, a, b).upper()
+    tx = {}
+    for t, x in T.items():
+        if x['ex'][0][0] >= a and x['ex'][-1][1] <= b:          # the whole isoform on the copy, like gene_graph's assembled()
+            e = [(s - a, e - a) for s, e in x['ex']] if strand == '+' else [(b - e, b - s) for s, e in x['ex']]
+            tx[t] = sorted(e)
+    return (seq if strand == '+' else seq.translate(COMP)[::-1]), tx
+
+def fam_haps(name, seq, V, c, strand, a, b):                    # vgstore.hap_locus on the TURNED locus sequence (copies turn '-' the gg.locus way)
+    """{HAP1:name, HAP2:name: sequence} + exact full-length ties to path `name`; 0 phased sites -> nothing"""
+    import bisect
+    v = V.get(c, []); hits = v[bisect.bisect_left(v, (a,)):bisect.bisect_left(v, (b,))]
+    if not hits: return {}, [], 0
+    L = len(seq); extra, ties = {}, []; nhet = sum(g[0] != g[1] for *_, g in hits)
+    loc = (lambda pos: pos - a) if strand != '-' else (lambda pos: b - 1 - pos)
+    comp = (lambda x: x) if strand != '-' else (lambda x: x.translate(COMP))
+    for h in (0, 1):
+        q = list(seq); diff = []
+        for pos, ref, alt, g in hits:
+            i = loc(pos)
+            if q[i] != comp(ref): sys.exit(f'xlift famgraphs: VCF REF {ref} at {c}:{pos + 1} is not the copy base')
+            if g[h] == '1': q[i] = comp(alt); diff.append(i)
+        if not diff: continue                                   # this haplotype spells the copy: no path of its own
+        n = f'HAP{h + 1}:{name}'; extra[n] = ''.join(q); cg, t = [], 0
+        for x in sorted(diff): cg += ([f'{x - t}='] if x > t else []) + ['1X']; t = x + 1
+        if t < L: cg.append(f'{L - t}=')
+        ties.append(f'{n}\t{L}\t0\t{L}\t+\t{name}\t{L}\t0\t{L}\t{L - len(diff)}\t{L}\t60\tcg:Z:{"".join(cg)}')
+    return extra, ties, nhet
+
+def hap_shares(seq, P, loci):
+    """g2g rows for every HAP path x every copy / place path: shared_bases = graph_compare.share's exact
+    definition (node bases shared by the two walks / the shorter path); the junction / chain columns are 0
+    (a HAP path is an exact tie to its copy: it carries nothing of its own)"""
+    def total(p): return sum(len(seq[n]) for n, _ in P[p])
+    def nodes(p): return {n for n, _ in P[p]}
+    rows = []
+    for h in sorted(p for p in P if p.startswith('HAP1:') or p.startswith('HAP2:')):
+        ns, ts = nodes(h), total(h)
+        for t in loci:
+            sh = sum(len(seq[n]) for n in ns & nodes(t)) / min(ts, total(t))
+            rows += [(h, t, f'{sh:.4f}', 0, 0, 0, 0, 0, 0), (t, h, f'{sh:.4f}', 0, 0, 0, 0, 0, 0)]
+    return rows
+
+def fam_sites(seq, P, copies, tgts):                            # the copies' PSV / ALLELE / MIXED sites + the allele every path spells
+    """-> rows (kind, where, alleles, {path: (node, base)}): where = (flankA, flankB) for PSV, (copy, offset) for ALLELE /
+    MIXED; alleles = [(label, base)]. PSV: site_colors over copies and targets (a site = two or more copies on different
+    allele nodes); ALLELE / MIXED: a copy's HAP path on another node than the copy (vgstore.sites rule: MIXED when the
+    copy's node is a PSV allele or the HAP node is another copy's)."""
+    import psv_colors
+    spell = lambda x: seq[x[0]] if x[1] == '+' else seq[x[0]].translate(COMP)[::-1]
+    col = psv_colors.site_colors(seq, {k: P[k] for k in copies + tgts})
+    on = collections.defaultdict(set)
+    for p, w in P.items():
+        for n, _ in w: on[n].add(p)
+    rows, psv_nodes = [], set()
+    for (a, b), pb in sorted(col.items()):
+        als = {p: next(iter(c)) for p, c in pb.items() if len(c) == 1 and (p in copies or p in tgts)}
+        cal = {p: x for p, x in als.items() if p in copies}
+        nodes = sorted({x[0] for x in cal.values()})
+        if len(nodes) < 2: continue                             # no PSV between the copies (a target-only difference)
+        psv_nodes |= set(nodes)
+        rows.append(('PSV', (a, b), [(n, seq[n]) for n in nodes], {p: (x[0], spell(x)) for p, x in als.items()}))
+    for cp in copies:
+        hs = [p for p in P if p.startswith('HAP') and p.split(':', 1)[1] == cp]
+        if not hs: continue
+        offs = lambda w: [n for n, _ in w for _ in range(len(seq[n]))]
+        o, rs = offs(P[cp]), ''.join(spell(x) for x in P[cp])
+        for h in hs:
+            ho, hsp = offs(P[h]), ''.join(spell(x) for x in P[h])
+            for i, (x, y) in enumerate(zip(o, ho)):
+                if x == y or rs[i] == hsp[i]: continue
+                mixed = x in psv_nodes or bool(on.get(y, set()) - {cp, h})
+                carried = {}
+                for t in tgts:
+                    w = P[t]; to = offs(w)
+                    sp = ''.join(spell(z) for z in w)
+                    carried[t] = (to[i], sp[i]) if i < len(to) else ('', '')
+                rows.append(('MIXED' if mixed else 'ALLELE', (cp, i), [('ref', rs[i]), ('alt', hsp[i])],
+                             {cp: (x, rs[i]), h: (y, hsp[i]), **carried}))
+    return rows
+
+def famgraphs(prefix, a_fa, b_fa, gtf, out, target_gtf=None, only=None, max_copies=100, threads=8, species=None, source_tag=None):
+    """the family graphs of PREFIX turned into one transcriptome VG per family spanning this run and the genome its
+    transcripts were lifted to (xlift lift on the same PREFIX first; lift --copies finds every copy's place). Docstring
+    at the top of the file. Changes no product of either run.
+    species: SPECIES.tsv (tag <tab> genome.fa <tab> LIFT_PREFIX [<tab> assembly.gtf], no header) replaces the single
+    positional target: one set of TGT paths per row, named TAG:contig:start-end, so one family graph spans a whole
+    panel (graph_tree averages the per-family path sharing into a tree). famgraphs.paths.tsv (path, species, family,
+    kind, dir; kind = copy | place | hap) is written at the root of either mode: the HAP paths (the source copies'
+    two haplotypes, when PREFIX.hap.vcf has phased hets in the locus) are in it, so a tree's closest-path pooling
+    rides the haplotype that matches best across the panel."""
+    import pysam
+    sys.path.insert(0, os.path.join(HERE, '..', 'bench', 'pan_graph'))
+    import gene_graph as gg, graph_compare as gc, psv_colors, vgstore
+    T = read_gtf(gtf)
+    srctag = source_tag or os.path.basename(prefix.rstrip('/')) or 'SRC'
+    tgtspec = []                       # (tag, genome.fa, {lifted tx}, {copies tx}, asm or None)
+    if species:
+        for l in open(species):
+            if not l.strip() or l.startswith('#'): continue
+            f = (l.rstrip('\n').split('\t') + ['', ''])[:4]
+            lt = read_gtf(f[2] + '.lifted.gtf')
+            ct = read_gtf(f[2] + '.copies.gtf') if os.path.exists(f[2] + '.copies.gtf') else {}
+            tgtspec.append((f[0], f[1], lt, ct, f[3] or None))
+    else:
+        lt = read_gtf(out + '.lifted.gtf')
+        ct = read_gtf(out + '.copies.gtf') if os.path.exists(out + '.copies.gtf') else {}
+        tgtspec.append(('TGT', b_fa, lt, ct, target_gtf))
+    FB = {tag: pysam.FastaFile(fa) for tag, fa, _, _, _ in tgtspec}
+    asm = {tag: gg.assembled(a_) if a_ else None for tag, _, _, _, a_ in tgtspec}
+    vcf = f'{prefix}.hap.vcf'
+    V = vgstore.vcf_index(vcf) if os.path.exists(vcf) else {}
+    FA = pysam.FastaFile(a_fa)
+    rows = read_tsv(f'{prefix}.fam.copies.tsv')
+    fams = sorted({r['family_id'] for r in rows})
+    if only: fams = [f for f in fams if f in only]
+    root = out + '.famgraphs'; os.makedirs(root, exist_ok=True)
+    def one(fam):
+        d = os.path.join(root, re.sub(r'[^\w.-]', '_', fam))
+        cr = [r for r in rows if r['family_id'] == fam]
+        genes = {r['gene_id'] for r in cr}
+        Tx = fam_tx(T, genes)
+        loci, extra, ties, nhet = {}, {}, [], 0
+        for r in cr:
+            tag = f"{r['family_id']}.{r['copy_idx']}"; c, st = r['chrom'], r['strand']
+            a, b = int(r.get('locus_start') or r['start']) - 1, int(r.get('locus_end') or r['end'])
+            loci[tag] = fam_locus(FA, c, st, a, b, {t: x for t, x in Tx.items() if x['c'] == c and x['strand'] == st})
+            e2, t2, n2 = fam_haps(tag, loci[tag][0], V, c, st, a, b)
+            extra.update(e2); ties += t2; nhet += n2
+        tg = []
+        for tag, fa, lt, ct, a_ in tgtspec:
+            lifted = {t: x for t, x in {**lt, **ct}.items() if x['gene'].split('@')[0] in genes or
+                      ('.' in x['gene'] and x['gene'].rsplit('.', 1)[0] in genes and x['gene'].rsplit('.', 1)[1].isdigit())}
+            if not lifted: continue
+            bycs = collections.defaultdict(list)                # (contig, strand) -> lifted transcripts by span
+            for t, x in lifted.items():
+                bycs[(x['c'], x['strand'])].append((x['ex'][0][0], x['ex'][-1][1], t))
+            places = []                                         # one place per lifted locus (a copy's transcripts cluster)
+            for (c, st), v in sorted(bycs.items()):
+                v.sort(); ce, cluster = -1, []
+                for s, e, t in v:
+                    if cluster and s > ce + gg.PAD:
+                        places.append((c, st, cluster)); cluster = []
+                    cluster.append((s, e, t)); ce = max(ce, e)
+                if cluster: places.append((c, st, cluster))
+            F = FB[tag]
+            for c, st, cluster in places:
+                ex = [(s_, e_, t) for _, _, t in cluster for s_, e_ in lifted[t]['ex']]
+                a = max(0, min(s for s, _, _ in ex) - gg.PAD); b = min(F.get_reference_length(c), max(e for _, e, _ in ex) + gg.PAD)
+                name = f'{tag}:{c}:{a}-{b}'
+                loci[name] = gg.locus(fa, [(c, st, s, e, t) for s, e, t in ex], asm[tag]); tg.append((name, c, a, b, st, len({t for _, _, t in ex})))
+        if not tg: return fam, None, 'no lifted place (the family did not lift to any target)'
+        if len(cr) + len(tg) > max_copies:
+            return fam, None, f'above --max-copies {max_copies} ({len(cr)} copies, {len(tg)} target places)'
+        try:
+            s = gg.build(d, loci, store=(extra, ties))
+        except SystemExit as e: return fam, None, str(e)[:120].replace('\n', ' ')
+        X = gc.Graph(d)
+        seq, P = psv_colors.gfa(os.path.join(d, 'graph.gfa'))
+        copies = [f"{r['family_id']}.{r['copy_idx']}" for r in cr]
+        tgts = [x[0] for x in tg]
+        gc.write(os.path.join(d, 'g2g.tsv'), gc.G2G, gc.g2g(X) + hap_shares(seq, P, copies + tgts))
+        S = fam_sites(seq, P, copies, tgts)
+        with open(os.path.join(d, 'carried.tsv'), 'w') as w:
+            w.write('class\twhere\talleles\t' + '\t'.join(tgts) + '\n')
+            for k, wh, al, ca in S:
+                whs = f'{wh[0][0]}{wh[0][1]}..{wh[1][0]}{wh[1][1]}' if k == 'PSV' else f'{wh[0]}:{wh[1]}'
+                w.write(f"{k}\t{whs}\t" + ','.join(f'{n}:{bb}' for n, bb in al) + '\t' +
+                        '\t'.join((ca.get(t, ('', ''))[1] or '.') for t in tgts) + '\n')
+        iso = []
+        for tag in copies:
+            for t, ex in loci[tag][1].items():
+                ins = [(u[1], v[0]) for u, v in zip(ex, ex[1:]) if v[0] > u[1]]
+                ch = tuple(X.key[(tag, i)] for i in ins)
+                for t2 in tgts:
+                    iso.append((t, tag, t2, len(ch), sum(bool(X.carry_all(e, t2)) for e in ch),
+                                sum(e in X.junc[t2] for e in ch), '' if not ch else int(bool(X.carry_chain(ch, t2)))))
+        gc.write(os.path.join(d, 'isoforms.tsv'), 'transcript\tcopy\ttarget\tjunctions\tcarried\tused\tchain_kept', iso)
+        best = {}
+        for l in open(os.path.join(d, 'loci.paf')):
+            f = l.split('\t')
+            if len(f) < 11: continue
+            q, cp = (f[0], f[5]) if f[0].startswith('TGT:') else ((f[5], f[0]) if f[5].startswith('TGT:') else ('', ''))
+            if not q or q in best: continue
+            try: best[q] = (int(f[9]) / max(1, int(f[10])), cp)
+            except ValueError: continue
+        gc.write(os.path.join(d, 'places.tsv'), 'place\tcontig\tstart\tend\tstrand\tlifted_tx\tbest_copy\tidentity',
+                 [(q, c, a + 1, b, st, n, (best.get(q, ('', ''))[1] or '.'), f'{best[q][0]:.4f}' if q in best else '.')
+                  for q, c, a, b, st, n in tg])
+        kept = sum(1 for x in iso if x[6] == 1) + sum(1 for x in iso if x[3] == 0)
+        prows = [(n, srctag, fam, 'copy', os.path.basename(d)) for n in copies] + \
+                [(q, q.split(':', 1)[0], fam, 'place', os.path.basename(d)) for q, *_ in tg] + \
+                [(n, srctag, fam, 'hap', os.path.basename(d)) for n in sorted(extra)]
+        return fam, (s, S, iso, nhet, kept, len(tgts), prows), ''
+    R = [one(f) for f in fams]
+    sm, prows = [], []
+    for fam, v, note in R:
+        if v is None: sm.append((fam, '', '', 'skipped', '', '', '', '', '', '', '', note)); continue
+        s, S, iso, nhet, kept, ntg, pr = v
+        prows += pr
+        k = collections.Counter(x[0] for x in S)
+        sm.append((fam, s['species'] - ntg, ntg, 'graph', s['graph_bp'], len(iso), kept,
+                   k['PSV'], k['ALLELE'], k['MIXED'], nhet, ''))
+    with open(os.path.join(root, 'famgraphs.paths.tsv'), 'w') as w:
+        w.write('path\tspecies\tfamily\tkind\tdir\n')
+        w.writelines('\t'.join(r) + '\n' for r in prows)
+    write(out + '.famgraphs.tsv', 'family\tcopies\ttarget_places\tstatus\tgraph_bp\tisoforms\tisoform_chains_kept\tPSV\tALLELE\tMIXED\thap_het_sites\tnote', sm)
+    ok = [x for x in sm if x[3] == 'graph']
+    print(f"xlift famgraphs: {len(ok)} of {len(R)} families on a cross-genome transcriptome graph; "
+          f"{sum(int(x[1]) for x in ok)} copies, {sum(int(x[2]) for x in ok)} target places; "
+          f"isoform chains kept {sum(int(x[6]) for x in ok)} of {sum(int(x[5]) for x in ok)}; "
+          f"PSV {sum(int(x[7]) for x in ok)}, ALLELE {sum(int(x[8]) for x in ok)}, MIXED {sum(int(x[9]) for x in ok)}; "
+          f"haplotype het sites {sum(int(x[10]) for x in ok)} -> {root}/, {out}.famgraphs.tsv")
+
 def selftest():
     import tempfile
     d = tempfile.mkdtemp(); o = os.path.join(d, 'x')
@@ -413,6 +645,36 @@ def selftest():
         if p != o: shutil.copy(o + '.lifted.gtf', p + '.lifted.gtf')
     merge(o, [o, o + '2'], 2); E = read_gtf(o + '.estimate.gtf'); assert len(E) == 1 and list(E.values())[0]['ex'] == [(100, 110), (150, 200)], E
     merge(o, [o, o + '2']); assert len(read_gtf(o + '.estimate.gtf')) == 2
+    # famgraphs pieces (no tools): the family's transcripts, turned loci, haplotype paths on them, sites with target alleles
+    assert set(fam_tx(read_gtf(o + '.a.gtf'), {'g'})) == {'t1', 't2', 't3'}
+    class F:                                                    # fetch over the selftest genome Fa.s
+        def fetch(self, c, a, b): return Fa.s[a:b]
+    seq, tx = fam_locus(F(), 'c1', '+', 0, 100, {t: x for t, x in read_gtf(o + '.a.gtf').items() if x['c'] == 'c1'})
+    assert seq == Fa.s[:100] and tx['t1'] == [(0, 10), (50, 100)] and 't3' not in tx
+    s2, tx2 = fam_locus(F(), 'c1', '-', 0, 100, {t: x for t, x in read_gtf(o + '.a.gtf').items() if x['c'] == 'c1'})
+    assert s2 == Fa.s[:100].translate(COMP)[::-1] and tx2['t1'] == [(0, 50), (90, 100)]
+    alt = 'G' if Fa.s[30] != 'G' else 'T'
+    open(o + '.h.vcf', 'w').write(f'##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts\nc1\t31\t.\t{Fa.s[30]}\t{alt}\t.\tPASS\t.\tGT:PS\t0|1:31\n')
+    sys.path.insert(0, os.path.join(HERE, '..', 'bench', 'pan_graph')); import vgstore, psv_colors
+    V = vgstore.vcf_index(o + '.h.vcf')
+    e, t, n = fam_haps('F.0', seq, V, 'c1', '+', 0, 100)
+    assert n == 1 and set(e) == {'HAP2:F.0'} and e['HAP2:F.0'][30] == alt and t[0].split('\t')[5] == 'F.0', (n, e)
+    e2, t2, n2 = fam_haps('F.9', s2, V, 'c1', '-', 0, 100)
+    assert n2 == 1 and set(e2) == {'HAP2:F.9'} and e2['HAP2:F.9'][69] == alt.translate(COMP), e2
+    g = os.path.join(d, 'g'); os.makedirs(g)
+    open(g + '/graph.gfa', 'w').write('H\tVN:Z:1.0\nS\t1\tACGT\nS\t2\tA\nS\t3\tTT\nS\t4\tC\nS\t6\tAT\n'
+                                      'P\tc1\t1+,2+,3+\nP\tc2\t1+,4+,3+\nP\tTGT:k\t1+,2+,3+\nP\tHAP1:c1\t1+,2+,6+\n')
+    sq, P = psv_colors.gfa(g + '/graph.gfa')
+    S = fam_sites(sq, P, ['c1', 'c2'], ['TGT:k'])
+    psv = [r for r in S if r[0] == 'PSV']; al = [r for r in S if r[0] == 'ALLELE']
+    assert len(psv) == 1 and psv[0][2] == [('2', 'A'), ('4', 'C')] and psv[0][3]['TGT:k'] == ('2', 'A'), psv
+    assert len(al) == 1 and al[0][1] == ('c1', 5) and al[0][2] == [('ref', 'T'), ('alt', 'A')] and al[0][3]['TGT:k'][1] == 'T', al
+    # hap_shares: graph_compare.share's definition (shared node bases / the shorter path), both directions
+    sq2 = {'1': 'ACGT', '2': 'A', '6': 'AT'}
+    P2 = {'c1': [('1', '+'), ('2', '+')], 'c2': [('1', '+'), ('6', '+')], 'HAP1:c1': [('1', '+'), ('6', '+')]}
+    hr = hap_shares(sq2, P2, ['c1', 'c2'])
+    assert [r[:3] for r in hr] == [('HAP1:c1', 'c1', '0.8000'), ('c1', 'HAP1:c1', '0.8000'),
+                                   ('HAP1:c1', 'c2', '1.0000'), ('c2', 'HAP1:c1', '1.0000')], hr
     shutil.rmtree(d); print('selftest ok')
 
 def _rust(bindir, *a):                                          # hand over to `annot_utils xlift`; False = not found, old, or it failed: the script runs
@@ -428,6 +690,8 @@ if __name__ == '__main__':
         if name in a: i = a.index(name); v = a[i + 1]; del a[i:i + 2]; return v
         return default
     th, index, bindir, only, maxn, bam, mink = int(opt('--threads', 8)), opt('--index'), opt('--bin'), opt('--only'), int(opt('--max', 300)), opt('--bam'), int(opt('--min', 1))
+    mxc = int(opt('--max-copies', 100))
+    species, srctag = opt('--species'), opt('--source-tag')
     bnd = opt('--boundary'); bnd = bnd.split(',') if bnd else None
     if bnd and len(bnd) != 3: sys.exit('--boundary takes A.gtf,A.fa,B.fa')
     cp = '--copies' in a
@@ -440,4 +704,7 @@ if __name__ == '__main__':
         _rust(bindir, *a, '--threads', th, *(['--bam', bam] if bam else []), *(['--boundary', ','.join(bnd)] if bnd else [])) or compare(a[1], a[2], bam, th, bnd)
     elif len(a) >= 3 and a[0] == 'merge': _rust(bindir, *a, '--min', mink) or merge(a[1], a[2:], mink)
     elif len(a) in (5, 6) and a[0] == 'graphs': graphs(a[1], a[2], a[3], a[4], a[5] if len(a) == 6 else None, set(only.split(',')) if only else None, maxn, th)
+    elif len(a) >= 6 and a[0] == 'famgraphs':
+        famgraphs(a[1], a[2], a[3], a[4], a[5], a[6] if len(a) > 6 and not a[6].startswith('--') else None,
+                  set(only.split(',')) if only else None, mxc, th, species, srctag)
     else: sys.exit(__doc__)

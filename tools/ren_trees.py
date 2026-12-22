@@ -44,7 +44,10 @@ Tips are matched between files by sample + contig + reciprocal overlap >= 0.5 (c
 Not handled: quoted Newick labels. Register row 2554.
 """
 import argparse, collections, itertools, os, re, shutil, subprocess, sys
-import numpy as np
+
+def _np():
+    import numpy as np          # lazy: tree building / RF compare stay stdlib-only (tools/graph_tree.py)
+    return np
 
 OUTGROUPS = ["MFA", "SSY", "PAB", "PPY", "GGO", "PTR", "PPA"]      # tree_plot.R, most distant first
 HUMAN = re.compile(r"^(NA|HG|GRCh38|CHM13)")                       # tree_plot.R
@@ -159,6 +162,7 @@ def root_tree(root, keep_outgroup=False):
 
 
 def long_tips(root, k):
+    np = _np()
     hum = [t for t in tips(root) if HUMAN.match(t.name) and t.len is not None]
     cut = max(k * np.percentile([t.len for t in hum], 90), ALLELIC)      # never a tip within allelic variation
     return cut, [t for t in hum if t.len > cut]
@@ -195,6 +199,7 @@ def cut_ref(root, is_ref):
 
 
 def read_msa(path):
+    np = _np()
     seqs, name = {}, None
     for ln in open(path):
         if ln.startswith(">"):
@@ -207,6 +212,7 @@ def read_msa(path):
 
 
 def variation(rows):
+    np = _np()
     """mean pairwise SNVs per 10 kbp over the columns where both sequences have a base"""
     sub = np.stack(rows)
     cnt = np.stack([(sub == b).sum(0) for b in range(4)]).astype(np.int64)
@@ -506,6 +512,7 @@ def mrca(root, m, want):
 
 
 def date(root, sp, mya, clades=None):
+    np = _np()
     """[(label, n human tips, median, low, high)] in the unit of mya; the tree is re-rooted on the outgroup species sp"""
     og = [t for t in tips(root) if species(t.name) == sp]
     if not og:
@@ -533,6 +540,7 @@ def date(root, sp, mya, clades=None):
 
 
 def selftest():
+    np = _np()
     nw = ("(MFA_h1_c_1-9:0.2,((CHM13_h1_chr1_100-200:0.01,HG1_h1_x_100-200:0.01)95:0.05,"
           "((CHM13_h1_chr1_500-600:0.01,HG1_h1_x_500-600:0.012)80:0.02,HG2_h1_y_500-600:0.9)99:0.03)100:0.1,PTR_h1_c_1-9:0.15);")
     r = root_tree(parse(nw))
@@ -569,6 +577,7 @@ def selftest():
 
 
 def main():
+    np = _np()
     if "--selftest" in sys.argv:
         return selftest()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
