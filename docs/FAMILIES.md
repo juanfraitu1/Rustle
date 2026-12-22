@@ -3749,3 +3749,32 @@ copy, on 396 planted gorilla copies and 16 real orangutan loci (pri against alt)
   the missing copy's own transcript models (a model on `PLACED_i` follows the nearest known copy, row 2073).
 - The hallmark columns rank; they do not decide. Equidistance >= 0.9 is the strongest sign seen on real reads (2 of 2 found
   copies at the top on PPY; post hoc, one individual).
+
+## A haplotype panel as one variation graph per family, and what the graph stage reads from it (rows 2583-2586, 2593, 2594)
+
+Ren et al. 2026 give the copies of each SD gene family cut from hundreds of haplotype assemblies: a set of sequences, not a
+graph. `tools/panel_graph.py build` turns one family into one variation graph (minimap2 to the CHM13 copies, seqwish in one
+batch), with one path per distinct sequence. Nothing is lost: every path spells its input exactly (119 of 119 families; 100
+unseen families, 2.76 Gb of copies, are 6.4 Mb of graph). `panel_graph.py sites` reads the substitutions of each copy's
+haplotypes off the graph (`X.sites.vcf`, `X.cover.bed`).
+
+How a table read off a graph is checked: against substitutions counted straight from the alignments, never against an
+earlier build (`direct.py` in the workspace of row 2586). Two things the check found and the reader now handles:
+
+- A repeat inside one copy folds onto itself in the graph. The reader compares a sequence with its copy base by base between
+  nodes they share that the copy's walk passes once; a tandem-repeat stretch of the copy (a run of repeated nodes longer than
+  20 bases) is declared unread, cover 0.
+- A substitution next to another difference has no pair of shared flanks of its own; the base-by-base comparison reads it.
+
+On the 119 families: sites no alignment has 0.12 % / 0.19 %, substitutions unread outside declared stretches 2.2 % / 4.0 %
+(100 unseen / 19 development families).
+
+Switches of stage `graph` (all opt-in, user 2026-12-22):
+
+| switch | effect |
+|---|---|
+| `RUSTLE_GRAPH_SITES=1` | site classes PSV / ALLELE / MIXED: `sites.tsv`, `family.sites.tsv` |
+| `RUSTLE_PANEL=DIR` (with the above) | `family.panel_sites.tsv`: how many panel sequences carry the sample's base at each phased site (HG002 134 / 139, A119b 283 / 294 of covered PASS sites are panel alleles; `editing` sites 0 / 19) |
+| `RUSTLE_GRAPH_PSV=anchor` (with the first) | PSV rows per copy position, read base by base between shared nodes: 0.90 / 0.95 of the substitutions in the copy alignments against 0.77 / 0.89 for the bubble rows; its precision bar failed narrowly (row 2594) |
+
+Terms: PSV = the copies differ; allele = haplotypes of one copy differ; mixed = a haplotype carries another copy's base.
