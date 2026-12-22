@@ -27,7 +27,7 @@ A119b, human testis, PacBio Kinnex (movie m64404e_240606_134033).
 
 Following from it: the quantification simulations of the comparison tab (row "quantification simulations") take their
 expression values from the real testis library of each species. The human one is seeded by A119b, the chimpanzee and
-bonobo ones by the two unmatched files of section 2. The gorilla and orangutan ones rest on public reads.
+bonobo ones by one block each of SRR22306524 / SRR22306523. The gorilla and orangutan ones rest on public reads.
 
 
 2. THE APE TESTIS LIBRARIES (asked for explicitly)
@@ -49,11 +49,10 @@ assembly gene annotation" (six runs, all testis, public since November 2022 to J
   - The public record also settles the open point "orangutan tissue unconfirmed": both are testis.
   - Sumatran orangutan: the cluster calls the individual 1991-51 (library name Ppyab_1991-51), the public sample is
     "BO51". Same reads; ask the lab which name is right before printing one.
-  - Chimpanzee and bonobo: the same individuals and tissue are deposited, but the cluster files are NOT the deposited
-    read sets (a third of the reads, few identical sequences). The two were sequenced as one pool
-    (library "PTR_8720-2_PPA5013_Pool"); the cluster files look like a differently demultiplexed / filtered version.
-    To settle: ask the lab how PTR_8720-2.IS-60db2294331f.bam and PPA_5013.IS-8126f69d3908.bam were made from the
-    pool; or rerun the two samples from SRR22306524 / SRR22306523 so that the page rests on the public reads.
+  - SETTLED 2026-12-23. Chimpanzee and bonobo: every read was compared with the deposited FASTQ. Each cluster file is the
+    LAST BLOCK of its deposited run, identical and in the same order: 1,509,097 reads from read 3,008,309 of SRR22306524,
+    1,575,695 reads from read 2,228,389 of SRR22306523. The 400-read check above sampled the other block. Nothing to rerun.
+    The deposits hold about three times the reads; the page uses that one block.
   - Which paper to cite for PRJNA902025 was not looked up (the project title points to the T2T primate annotation
     work; Yoo 2025 and Makova 2024 are the candidates). Ask the lab.
   - A second BioProject, PRJNA911852 (Tomaszkiewicz et al. 2023), holds testis libraries of the same animals, but

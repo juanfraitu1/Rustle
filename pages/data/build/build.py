@@ -7,7 +7,7 @@ R = [l.rstrip('\n').split('\t') for l in open(f'{H}/../tables/DATA.public.tsv')]
 R = [r for r in R if r[6].strip() not in ('', '-', '–')]   # a dataset no tab uses is not shown
 assert all(len(r) == 7 for r in R)
 KIND = [('a', 'RNA libraries'), ('b', 'Genomes and annotations'), ('c', 'Simulated reads'), ('d', 'Spike-ins'), ('e', 'LRGASP and ENCODE'), ('f', 'Haplotype panels'), ('g', 'Truth tables from papers'), ('h', 'Other tools')]
-ST = {'public': 'var(--good, #15803d)', 'public, different read set': 'var(--warn, #b45309)', 'public, version not recorded': 'var(--warn, #b45309)', 'not deposited': 'var(--bad, #b91c1c)'}
+ST = {'public': 'var(--good, #15803d)', 'public, version not recorded': 'var(--warn, #b45309)', 'not deposited': 'var(--bad, #b91c1c)'}
 e = html.escape
 link = lambda s: re.sub(r'doi:(10\.[^\s,;)]+)', r'<a href="https://doi.org/\1" target="_blank" rel="noopener">doi:\1</a>', re.sub(r'(https?://[^\s,;)]+)', r'<a href="\1" target="_blank" rel="noopener">\1</a>', e(s)))
 n = {k: sum(1 for r in R if r[5] == k) for k in ST}
@@ -21,6 +21,6 @@ for k, name in KIND:
 head = re.sub(r'<meta name="claude:search"[^>]*>', '<meta name="claude:search" content="Datasets behind the Rustle page: source, accession and deposition status.">', open(f'{H}/head.html').read().replace('<title>Simulations</title>', '<title>Data</title>'))
 css = '<style>main{max-width:74rem}.wt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:.8rem}.wt th,.wt td{text-align:left;vertical-align:top;padding:.4rem .5rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.wt th{font-weight:600;color:var(--muted)}.wt .mu{color:var(--muted);font-size:.74rem}.wt td.m{font-family:var(--mono);font-size:.74rem}h2{font-size:1rem;margin:1.6rem 0 .4rem}</style>'
 open(f'{out}/index.html', 'w').write(head + css + '</head>\n<body>\n<main>\n<header>\n  <div class="kicker">Rustle · 22 Dec 2026</div>\n  <h1>Data</h1>\n</header>\n<section>\n'
-    f'<p style="margin:0 0 1rem">{len(R)} datasets: ' + ' · '.join(f'{v} {k}' for k, v in n.items()) + '</p>\n'
+    f'<p style="margin:0 0 1rem">{len(R)} datasets: ' + ' · '.join(f'{v} {k}' for k, v in n.items() if v) + '</p>\n'
     + '\n'.join(body) + '\n</section>\n</main>\n</body>\n</html>\n')
 print(len(R), n)
