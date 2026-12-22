@@ -26,7 +26,7 @@ fig = ('<!--GUIDED--><figure class="card" data-guided><div class="plot"><h3>' + 
        '<div class="leg"><span><i style="background:var(--muted)"></i>solid = precision outside the guide</span><span><i style="background:var(--muted);opacity:.45"></i>pale = share of the hidden transcripts found (of those any tool found), with the number</span></div>'
        '<div class="cc">' + ''.join(body) + '</div>'
        '<figcaption>Every tool gets the same guide: the answer key (simulated) or the mouse annotation (real) with 31% of its transcripts taken out. A hidden transcript can only be reported by building it from the reads. '
-       'Precision is over everything a tool reports outside the guide. Rustle guided ran at the defaults of 14 Dec (since 10 Dec a guide transcript is also added when every one of its introns is in a read and a read fits it); StringTie, FLAIR and IsoQuant guided on fly, mouse simulated and mouse ES are runs of 17 Nov. '
+       'Precision is over everything a tool reports outside the guide. '
        'Real libraries: mouse chromosomes only.' + (' Still running: ' + ', '.join(wait) + '.' if wait else '') + '</figcaption></figure>'
        '<style>.gr{display:grid;grid-template-columns:6rem 1fr 8.5rem;gap:.6rem;align-items:center;margin:.3rem 0;font-size:.85rem}.gr .n{text-align:right}.gr div i{display:block;height:.55rem;border-radius:2px;margin:2px 0;min-width:1px}'
        '.gr .t{color:var(--muted);font:500 .72rem/1.25 var(--mono)}.gn{color:var(--muted);font-size:.82rem;margin:.2rem 0 .2rem 6.6rem}</style><!--/GUIDED-->')

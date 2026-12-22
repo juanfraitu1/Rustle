@@ -25,7 +25,12 @@ Folders
 (a) Rebuild the page from the committed tables (seconds, no cluster)
   python3 comparison/build/build.py OUT_DIR
   It writes the seven files into OUT_DIR and stops on a failed check (assert) instead of writing a wrong number.
-  State of 2026-12-22: the seven files are byte-identical to the live version 1797961626-69b5.
+  State of 2026-12-22: the text was cut (see "Text" below), so every file but index.html differs from the live
+  version 1797961626-69b5 until the build is published. No number, table or chart changed.
+
+Text
+  The page does not describe Rustle's defaults and does not say of which date they are: the defaults are stated once,
+  on the tab "Pipeline steps" (pages/pseudocode). Do not add such sentences here when a default changes.
 
 Publishing
   Several sessions edit this artifact. Before publishing, list the live files (claude-artifacts list_files gives a
@@ -50,9 +55,8 @@ Publishing
     3. sbatch 4_reduce.sbatch                    large files -> ../tables (score, mm, classes); about 5 min
     4. quant tab: cd quant; 2_tool.sbatch SAMPLE rustle (6 species + wtc1-3), 3_score, 4_count, 5_wtc (copies to ../tables/quant)
     5. python3 ../build/build.py OUT_DIR
-  build.py checks that no number of another tool moved (against tables/prev) and counts every headline. The sentences
-  that DESCRIBE Rustle's defaults are typed in build.py ("defaults of 10 Dec 2026", "within 3 ms of the tie", the
-  list under the title, the guided paragraph) and in build/src: edit them by hand when a default changes. An assert
+  build.py checks that no number of another tool moved (against tables/prev) and counts every headline. No sentence
+  describes Rustle's defaults any more (see "Text"), so there is no text to edit by hand when a default changes. An assert
   that fails because a claim no longer holds (for example "more precise than StringTie and FLAIR on all samples")
   means the headline must be rewritten, not the assert removed.
 
@@ -68,7 +72,8 @@ Not reproducible from this folder (frozen in tables/ and build/src)
   - The CAT reference GTFs ($PAGES_RUNS/cat/ref/SPECIES.gtf by lib/togtf.py; SPECIES.genes.gtf had no script).
   - tables/prev: the build of 2026-12-08 (reference for the "no other tool's number moved" checks, other tools' CAT SQANTI3 counts).
   - phased.html: a restyled copy of artifact 86334071 at version 1797922961-d6e4. To update it, download that artifact's
-    index.html to build/src/phased_source.html and rebuild.
+    index.html to build/src/phased_source.html and rebuild. The copy here had its text cut by hand on 2026-12-22
+    (default thresholds, register rows, repeated notes): a fresh download brings that text back.
   - The Rustle runs behind the current tables used the driver of 10 Dec 2026 (guided arm: junction gate, row 2328) and,
     for the quant tab, of 22 Dec. Today's driver gives other numbers; that is the point of (b).
   - The jobs here were copied from the workspace with their paths turned into variables. They pass a syntax check;

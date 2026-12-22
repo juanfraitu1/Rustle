@@ -10,7 +10,9 @@ Served files made here:
 State kept here: the files published on 2026-12-22, evening (artifact version 1797963377-5966).
   simulations.html  sha256 1cbf22e040c892173bdcf2d728dfb9b423aa2fc50c5c5fe4eaeab960fe5c4a61
   lrgasp.html       sha256 5207c3a732ea1939d479abc26f4b1ab82ccfdb805163b2e65a2aaf309521210d
-Both builders give exactly these bytes from the tables in this folder.
+The builders gave exactly these bytes until the text was trimmed on 2026-12-22 (late evening): the pages no longer name dates or
+defaults (those are stated only on the Pipeline steps tab), so a build now differs from these hashes in text only; charts, figures
+and table numbers are the same.
 
 
 1. Rebuild the pages from the tables (seconds, python3 standard library only)
@@ -38,7 +40,7 @@ simulations/build
   gen4.py         guided figure, from tables/guided/SET.guided.txt and SET.union.txt
   gen5.py         table of the spike-ins Rustle does not report. Its rows and sentences are typed in gen5.py (traced by hand).
   tabs.py         puts the figures into the result tabs. Always last.
-  Typed-in numbers that no table drives: the captions in gen2.py (yeast sentences, dates of the defaults), gen4.py (dates), gen5.py, and the
+  Typed-in numbers that no table drives: the captions in gen2.py (yeast sentences), gen5.py, gen6.py (heart sentence), and the
   spike-in figure in template.html. build.py stops with "STALE" when the spike-in figure disagrees with tables/sirv.end2.txt.
 
 simulations/tables
@@ -51,7 +53,7 @@ simulations/tables
   sirv.end2.txt, sirv.pri.txt   spike-ins found / false per tool
 
   MIXED DATES on the published page: the accuracy figure and the spike-in block are at the default of 15 Dec 2026; the class-code,
-  SQANTI3 and guided figures are from the Rustle run of 14 Dec 2026 (they were not redone on 15 Dec). The page says so.
+  SQANTI3 and guided figures are from the Rustle run of 14 Dec 2026 (they were not redone on 15 Dec). The page does not say so since the text was trimmed (2026-12-22).
   StringTie, FLAIR and IsoQuant were never rerun: their runs are of 17 Nov to 14 Dec 2026.
 
 simulations/jobs    (Slurm; no path inside, everything from the environment: see config.sh and sets.tsv)
@@ -93,9 +95,9 @@ Simulations (about 1 to 8 h per dataset on one node):
   for n in dme mmu dre es heart sce; do sbatch -J $n 01_rustle_set.sbatch; done
   sbatch 02_tables.sbatch            # when all six are done
   python3 ../build/build.py OUT/simulations.html
-  Then by hand: the dates and sentences in the captions (gen2.py, gen4.py), the missing spike-ins in gen5.py, the spike-in figure in
-  build/template.html. build.py reports STALE until the spike-in figure agrees with tables/sirv.end2.txt.
-  After such a rerun all figures are at one default, so the "14 Dec" / "15 Dec" wording must go.
+  Then by hand: the yeast sentences in the caption of gen2.py, the missing spike-ins in gen5.py, the heart sentence in gen6.py, the
+  spike-in figure in build/template.html. build.py reports STALE until the spike-in figure agrees with tables/sirv.end2.txt.
+  Do not write dates or defaults into the captions: they are stated only on the Pipeline steps tab.
 
 LRGASP (about 4 to 5 h per job):
   export LRGASP_DATA=... LRGASP_RUN=... RUSTLE=... RUSTLE_BIN=... ; cd lrgasp/jobs
@@ -104,7 +106,8 @@ LRGASP (about 4 to 5 h per job):
   sbatch 04_pooled.sbatch ; sbatch 05_tables.sbatch      # in this order, each after the one before is done
   python3 ../build/build.py OUT/lrgasp.html
   Then by hand in build/template.html: every sentence that quotes a number, the summary, the hand-edited tables (PET table, spike-in
-  correlation table, ledgers). The sections on loss ledgers and rule tests were made at isoform fraction 0.02 and say so.
+  correlation table, ledgers). The sections on loss ledgers and rule tests were made at isoform fraction 0.02; the page
+  does not say so since the text was trimmed (2026-12-22), and two table row labels still carry "15 December" / "Rustle default".
   build.py fails with an assert when a Bambu sentence it must change is no longer in the template.
 
 

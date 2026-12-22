@@ -11,6 +11,11 @@ Served files:
                                 (A119b testis, HG002) and the Rustle columns of the Multicopy tab. index.html loads it and
                                 overwrites the data it carries.
 
+TEXT TRIMMED AFTER THAT VERSION (22 December 2026, not published from here)
+The wording was cut to the minimum and the description of Rustle's defaults removed (it lives on the Pipeline steps tab).
+No number, table, chart or data file changed. index.html therefore no longer has the size and sha256 given below;
+they describe the published version named above.
+
 HOW THE PAGE CAME TO BE (why there is a base.html)
 The page was never built by one script. It was published on 20-21 December from soto_overlap_2026-12-20, then changed in
 place about 30 times (tabs added, tabs merged into one document, axes of the scatters). Two of those versions were
@@ -18,15 +23,17 @@ published from outside this cluster and have no source here. So build/base.html 
 the default of 22 December (version 1797932818-ecd6), kept as the template. The grid "The same, family by family", the
 two genes looked at by hand, the list of 63 missed genes, and the HGNC / identity / nucmer tabs are fixed text and data
 inside base.html (runs of 18-20 December); nothing here recalculates them.
-What IS built from tables: default22.js (all of it) and the 36 changes of 22 December to index.html.
+What IS built from tables: default22.js (all of it) and the changes of 22 December to index.html (77 pairs in
+build/page.py: the rescoring, then the cuts in the wording of all five tabs).
 
 REBUILD FROM THE TABLES (seconds, python3 standard library only)
   build/build.sh OUTDIR
     1. build/patch.py   tables/copies.*.tsv, sex.*.tsv, ledger.tsv, symbols.tsv, random10.txt + the data inside base.html
                         -> the Multicopy part of default22.js (only what differs from base.html)
     2. build/page.py    tables/a1.s1c, hg.s1c, a1.f80, hg.f80, cells.tsv + step 1 -> OUTDIR/default22.js;
-                        base.html + 36 (old text, new text) pairs -> OUTDIR/index.html
-  Checked 22 December 2026: both files are byte-identical to the published ones
+                        base.html + 77 (old text, new text) pairs -> OUTDIR/index.html
+  Checked 22 December 2026, before the text was trimmed: both files were byte-identical to the published ones
+  (default22.js still is)
     sha256 index.html    b34a5cb9bf0c621865084fc9c6c5344b4783c988ec8635e0d424be9f89766227
     sha256 default22.js  49189b34a430f792d9b192a7a422482a25e68cb8a798c93ad8f7a248772a7bc2
 
@@ -40,13 +47,11 @@ RECALCULATE AFTER A RUSTLE DEFAULT CHANGES
      default22.js follows the tables by itself. The wording does not: numbers in the text are typed into the pairs in
      build/page.py. page.py stops if cells.tsv no longer equals its `cells` line; patch.py stops if another tool's
      column differs from base.html. Then update by hand:
-       cells line + "At defaults Rustle in testis covers ..."      tables/cells.tsv
+       cells line (the Rustle bars)                                tables/cells.tsv
        9 -> 45, 58, 13 missed, 350 families, 974, 22 / 10 families printed by patch.py (sex.*.tsv, copies.*.tsv, ledger.tsv)
        788 of 807, FLAIR 777, StringTie 758                        python3 jobs/total.py tables/reads.tsv  (line "all full>=3")
        64.0 %, 40.5 %, 39,262, 0.196 (RefSeq rows)                 tables/gffcompare.default.stats, gffcompare.primary.stats
-       320 of 342, 178 of 215, 22 still without a model            counted by the page itself from the found flags (open it)
-       21.0 -> 19.6 %, 28.3 -> 26.7 %, "2 in 10"                   row 2605, Rustle docs/FAMILIES.md, "Paralogs that have reads
-                                                                   but no transcript"
+       22 genes without a model today                              counted by the page itself from the found flags (open it)
   5. Publish OUTDIR/index.html and OUTDIR/default22.js to the slug (the artifact is public: the publish call needs
      shared_live "public" and the title).
 

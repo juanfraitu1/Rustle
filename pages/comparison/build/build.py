@@ -29,7 +29,7 @@ def tab(p, names):
     L = [l.split('\t') for l in open(p).read().splitlines()]; R = {f[0]: f for f in L[1:]}
     return int(L[0][0].split()[1]), [[n, int(R[k][1]), int(R[k][2]), float(R[k][3]), float(R[k][4]), c] + ([1] if ho else []) for k, n, c, ho in names]
 N1 = [('Rustle', 'Rustle', 's1', 0), ('StringTie', 'StringTie', 's2', 0), ('FLAIR', 'FLAIR', 's3', 0), ('IsoQuant', 'IsoQuant', 's4', 0)]   # bambu off the page (user 2026-12-09)
-LAB5 = 'Rustle, default seeding (primary + ms ties + secondaries within 3 ms of the tie)'   # wording of the user, 2026-12-09
+LAB5 = 'Rustle, default seeding'   # the rule itself is on the Pipeline steps tab only (user 2026-12-22)
 # user 2026-12-14: once Rustle uses secondaries the other tools run with their own multimapper switch (fair.sbatch -> fair.tab.txt)
 T5 = [('Rustle_def', LAB5, 's1', 0), ('Rustle_pri', 'Rustle, primary only', 's1', 1), ('StringTie', 'StringTie (no such switch)', 's2', 0), ('FLAIR', 'FLAIR --allow_paralogs', 's3', 0), ('IsoQuant', 'IsoQuant --use_secondary', 's4', 0)]
 def guided(d, old):
@@ -201,14 +201,13 @@ _fl = [(_r(d, 't5', 'FLAIR')[2] - _r(d, 't1', 'FLAIR')[2], _r(d, 't1', 'FLAIR')[
 assert min(x for x, _ in _fl) > 0 and min(p for _, p in _fl) > 0 and min(x for x, _ in _iq) > 0 and min(p for _, p in _iq) > 0   # the sentence below says so for every sample
 FAIRTXT = ('%s to %s' % (fm(min(x for x, _ in _fl)), fm(max(x for x, _ in _fl))), min(p for _, p in _fl), max(p for _, p in _fl), '%s to %s' % (fm(min(x for x, _ in _iq)), fm(max(x for x, _ in _iq))), min(p for _, p in _iq), max(p for _, p in _iq))
 m5 = re.search(r'(<div id="t5" hidden>\n<h2 style="font-size:19px">).*?(</h2>\n)<p class="pooldef">.*?</p>.*?(<p>New loci = )', h, re.S); assert m5 and m5.end() - m5.start() < 6000
-h = (h[:m5.start()] + m5.group(1) + 'Every tool with its multimapper switch on. Rustle default seeding (primary alignments, every exact ms tie, and secondary alignments within 3 ms of the tie): %s to %s new loci per sample, and %s' % (fm(min(nl)), fm(max(nl)), gtxt(gain)) + m5.group(2)
-     + '<p class="pooldef">Default seeding takes every primary alignment, every other alignment of the same read with exactly the same minimap2 score (the ms tag), and every other alignment whose score is within 3 of that. Rustle seeds its assembly this way by default since 10 Dec 2026. So that the comparison is like for like, the other tools run here with their own switch for multimapping reads: FLAIR with --allow_paralogs and IsoQuant with --use_secondary; StringTie has no such switch and is its run of view 1. Against their runs of view 1, FLAIR finds %s more RefSeq transcripts per sample at %.3f to %.3f lower precision, and IsoQuant finds %s fewer at %.3f to %.3f higher precision (its switch can only take a read away from a place).</p>' % FAIRTXT   # 2026-12-22: the pointer to the tab 'Multimapper switches on' went with the tab
+h = (h[:m5.start()] + m5.group(1) + 'Every tool with its multimapper switch on. Rustle default seeding: %s to %s new loci per sample, and %s' % (fm(min(nl)), fm(max(nl)), gtxt(gain)) + m5.group(2)
+     + '<p class="pooldef">The other tools run here with their own switch for multimapping reads: FLAIR with --allow_paralogs and IsoQuant with --use_secondary; StringTie has no such switch and is its run of view 1. Against their runs of view 1, FLAIR finds %s more RefSeq transcripts per sample at %.3f to %.3f lower precision, and IsoQuant finds %s fewer at %.3f to %.3f higher precision (its switch can only take a read away from a place).</p>' % FAIRTXT   # 2026-12-22: the pointer to the tab 'Multimapper switches on' went with the tab
      + big + m5.group(3) + h[m5.end():])
 h = sub(h, '>3. Tied secondaries only</button>', '>3. Multimapper switches on (every tool)</button>')
 h = sub(h, '</i>Rustle, ties only</span>', '</i>%s</span>' % LAB5)
 h = sub(h, '5:"tied-only"', '5:"default-seeding"'); h = sub(h, 'const route=()=>{const hs=location.hash.slice(1);ANN=', 'const route=()=>{const hs=location.hash.slice(1).replace("tied-only","default-seeding");ANN=')   # links to the old name still open view 3
 h = sub(h, 'lab=hollow?"":n;', r'lab=hollow?"":n.replace(/ \(primary \+.*\)$/,"");')   # the point label stays short; the legend has the full name
-h = sub(h, '</span></p>\n\n<div class="tabs sp"', '</span></p>\n<p>Rustle results are from its defaults of 10 Dec 2026: the final GTF also keeps fraction-dropped chains with chain score &gt;= 0.2; chains removed as a part of a longer isoform are kept when their own reads stop together at least 20 bp inside any intron of the longer isoform (unless the 3\' end looks internally primed); chains removed as a retained intron are kept from 8 reads that start and stop together; a transcript seen in one read is kept when it passes the one-read rule with a score of 0.25 or more; and by default Rustle seeds on primary alignments, every exact ms tie and secondary alignments within 3 ms of the tie (view 3; views 1 and 2 seed on primary alignments only).</p>\n\n<div class="tabs sp"')
 # Rustle cut to IsoQuant's number of correct transcripts (iqcut.py = the function of artifact_refresh_2026-12-01/build.py)
 (go, gi), (ho, hi) = [[float(x) for x in open(T + '/score/%s/iqcut.txt' % s).read().split()] for s in ('OR6737', 'A119b')]; print('IsoQuant cut', go, gi, ho, hi); assert go > gi and ho > hi
 h, k = re.subn(r'Rustle is the more precise \([\d.]+ against ([\d.]+) on gorilla OR6737, [\d.]+ against ([\d.]+) on human A119b\)\.',
@@ -219,7 +218,7 @@ h = h[:a] + h[e:]
 hv = re.sub(r'<pre>.*?</pre>|<script>.*?</script>', '', h, flags=re.S)   # visible text only; bad = [hv[x.start() - 60:x.end() + 60] for x in re.finditer(r'1 Dec|AS\)|IsoCon', hv)]; assert not bad, bad[:8]
 # ---- guided view, 2026-12-10 (user): one scatter per sample like view 1, precision against sensitivity over all of RefSeq; nothing on what the guide adds
 m4b = re.search(r'<p>Every tool is given RefSeq with.*?(?=<h2>Full gffcompare output</h2>)', h, re.S); assert m4b and m4b.end() - m4b.start() < 3000 and h.index('<div id="t4"') < m4b.start()
-h = (h[:m4b.start()] + '<p>Every tool is given RefSeq with 31% of its transcripts taken out. A transcript counts as found when its whole intron chain matches a RefSeq transcript exactly, in the guide or hidden; sensitivity is over the transcripts found by any guided tool. Rustle writes a guide transcript when one read carries its whole intron chain, or, since 10 Dec 2026, when every one of its introns is seen in a read and at least one read fits it without leaving it (the test StringTie -G applies to a guide, plus the fitting read).</p>\n'
+h = (h[:m4b.start()] + '<p>Every tool is given RefSeq with 31% of its transcripts taken out. A transcript counts as found when its whole intron chain matches a RefSeq transcript exactly, in the guide or hidden; sensitivity is over the transcripts found by any guided tool.</p>\n'
      '<div class="legend">' + ''.join('<span><i style="background:var(--%s)"></i>%s</span>' % (c, g) for tn, g, c in GT) + '</div>\n'
      '<div class="segw"><span>Vertical axis</span><div class="seg" role="group" aria-label="Vertical axis"><button data-m="sens" aria-pressed="true">Sensitivity</button><button data-m="count" aria-pressed="false">Number found</button></div></div>\n'
      '<div class="row" id="row4"></div>\n' + h[m4b.end():])
@@ -242,7 +241,6 @@ q = sub(q, "['rustle_final','Rustle, final.gtf'],", ''); q = sub(q, ",['bambu_nd
 q = sub(q, ",['bambu_guided_ndr1','bambu guided, NDR 1'],['bambu_guided_recommended','bambu guided, recommended cut']", ''); q = sub(q, ",['bambu','bambu_ndr1']", '')
 q = sub(q, "+'%, bambu at its default cut '+(100*p('bambu_default')).toFixed(0)+'%.'", "+'%.'")
 q = sub(q, ", and bambu's bars are mostly the guide itself, because bambu writes every guide transcript.", '.')
-q = sub(q, '"final.gtf" is the primary-only assembly after the chain score filter, and the guided row starts from it. bambu NDR 1 is everything bambu can report; the default or recommended cut is its own threshold.', 'the guided row starts from the primary-only assembly after the chain score filter.')
 q = sub(q, '<h2>Counts</h2><div class="tw"><table id="tb"></table></div>', '<details style="margin-top:26px"><summary style="cursor:pointer;font-weight:600">Counts</summary><div class="tw"><table id="tb"></table></div></details>')
 q = sub(q, ':root{--bg:#fff;--fg:#1c1c1c;', ':root{--bg:#fcfcfb;--fg:#0b0b0b;'); q = sub(q, ':root{--bg:#161616;', ':root{--bg:#1a1a19;')   # same page colour in every tab
 q = sub(q, 'return s}));all();\n</script>', 'return s}));all();\n'
@@ -266,8 +264,6 @@ print('SQANTI3: most transcripts removed before classification in a Rustle arm',
 q = q[:mD.start(1)] + json.dumps(DQ, separators=(',', ':')) + q[mD.end(1):]
 # text edits only after the data went in: mD holds offsets into q
 if maxdrop > 58: q = sub(q, '(at most 58 per assembly)', '(at most %d per assembly)' % maxdrop)
-q = sub(q, 'Rustle rows are at the defaults of 1 Dec: "primary only" seeds from primary alignments; "+ tied secondary" also seeds from near-tied secondary alignments;',
-        'Rustle rows are at its defaults of 10 Dec 2026: "primary only" seeds from primary alignments; "default seeding" seeds from primary alignments, every exact ms tie and secondary alignments within 3 ms of the tie;')
 q = sub(q, "['rustle_default','Rustle + tied secondary']", "['rustle_default','Rustle, default seeding']")
 q = sub(q, "const c=CUR.a[a];", "const c=(st.a=='cat'?CUR.c:CUR.a)[a];")
 q = sub(q, "let st={s:SP[0][0],m:'share',x:'multi'}", "let st={s:SP[0][0],a:'refseq',m:'share',x:'multi'}")

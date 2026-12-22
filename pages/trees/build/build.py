@@ -27,16 +27,16 @@ body=f'''</head><body>
 <div class="key"><span><i style="display:inline-block;width:2px;height:16px;background:var(--ink)"></i> pre-registered bar</span><span>bars and predictions were fixed before any sequence was read</span></div></div></section>
 <section class="band zone"><div class="wrap"><div class="grid">
 <div class="card"><h3>Eight primates, 61.1 million aligned bases</h3>{img('apes.svg','Rooted tree: macaque, then siamang, then the two orangutans, then gorilla, then human as sister of chimpanzee and bonobo. Numbers at the branches are site concordance in per cent.')}
-<p class="why">Maximum likelihood tree (IQ-TREE, GTR+F+G4) of 21,106 gene models; every branch has bootstrap 100. Numbers are site concordance: 63.9 % of informative sites support human + chimpanzee, the rest reflect incomplete lineage sorting, split evenly between the two other groupings.</p>
+<p class="why">Maximum likelihood tree of 21,106 gene models; every branch has bootstrap 100. Numbers are site concordance: 63.9 % of informative sites support human + chimpanzee.</p>
 <table><tr><th>from human to</th><th>differences per 100 bases</th></tr><tr><td>chimpanzee</td><td class="n">0.99</td></tr><tr><td>gorilla</td><td class="n">1.28</td></tr><tr><td>orangutan</td><td class="n">2.57</td></tr><tr><td>siamang</td><td class="n">2.90</td></tr><tr><td>macaque</td><td class="n">4.38</td></tr></table></div>
 <div class="card"><h3>300 human haplotypes, autosomal gene models</h3>{img('panel.auto.svg','Unrooted neighbour-joining tree of 300 haplotypes coloured by population group. African haplotypes form one long-branched group; East Asian, European and South Asian haplotypes each form a group; American haplotypes are spread between the European group and their own.')}
 <p class="why">Neighbour joining on differences per compared base (58.7 Mbp per pair, 20,667 models) over the 150 people of the HPRC panel; labels are the 1000 Genomes population groups. This is average relatedness, not a phylogeny: human haplotypes recombine.</p></div>
 </div></div></section>
 <section class="band"><div class="wrap"><div class="grid">
-<div class="card"><h3>How the gene models were chosen</h3><p>The six assemblies were joined on CHM13 into 275,146 intron chains. A model is used when it lifts whole to all six ape genomes (intron chain kept, coverage at least 0.95), one model per locus.</p>
-<table><tr><td>models chosen</td><td class="n">21,544</td></tr><tr><td>in all six apes after the length rule</td><td class="n">21,106</td></tr><tr><td>also in siamang and macaque</td><td class="n">15,628</td></tr><tr><td>intron chain kept in a human haplotype</td><td class="n">0.997</td></tr></table></div>
+<div class="card"><h3>How the gene models were chosen</h3><p>A model is used when it lifts whole to all six ape genomes (intron chain kept, coverage at least 0.95), one model per locus.</p>
+<table><tr><td>models chosen</td><td class="n">21,544</td></tr><tr><td>in all six apes after the length rule</td><td class="n">21,106</td></tr><tr><td>also in siamang and macaque</td><td class="n">15,628</td></tr><tr><td>intron chain kept in a human haplotype</td><td class="n">median 0.997</td></tr></table></div>
 <div class="card"><h3>Sex chromosomes had to be left out</h3><p>With all models, 52 of the 69 Y-carrying haplotypes formed one clade across populations: X gene models were lifted onto their Y homologues and the reverse. The scoreboard is the registered run with all models; on autosomal models the three human measurements are 0.833, 1.27 and 84 / 84.</p></div>
-<div class="card"><h3>Limits</h3><p>One testis library per species, anchored on the human reference. Sequences are read from the genomes, so the trees test the placement of the models and the lift, not expression. Each model is placed once per genome; in gene families the lift can land on another copy. Per-gene trees and dating were not done.</p></div>
+<div class="card"><h3>Limits</h3><p>One testis library per species, anchored on the human reference. The trees test the placement of the models and the lift, not expression. In gene families the lift can land on another copy.</p></div>
 </div></div></section>
 </body></html>'''
 
@@ -55,7 +55,7 @@ def check(page):
     n = dict(l.split('\t')[:2] for l in open(T + 'counts.tsv').read().split('\n')[1:-1])
     for k in ('models_chosen', 'models_six_apes', 'models_eight_species', 'models_panel_autosomal'): need(f'{int(n[k]):,}')
     need(f'{int(n["columns_apes"]) / 1e6:.1f} million'); need(f'{int(n["median_compared_autosomal"]) / 1e6:.1f} Mbp')
-    need(f'>{float(n["median_chain_kept_haplotype"]):.3f}<'); need(f'the {int(n["y_haplotypes"])} Y-carrying')
+    need(f'>median {float(n["median_chain_kept_haplotype"]):.3f}<'); need(f'the {int(n["y_haplotypes"])} Y-carrying')
     need(f'{float(open(T + "apes.scf.cf.stat").read().split(chr(10) + "11" + chr(9))[1].split(chr(9))[0]):.1f} % of informative')
     # B1, B2 for both model sets: nearest haplotype of another person, mean distances within groups
     pop = dict((c[1], c[6]) for c in (l.split() for l in open(T + 'pop.txt')))

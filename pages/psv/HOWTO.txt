@@ -13,6 +13,11 @@ same genes drawn from HG002's own haplotypes) plus real reads.
                                            primary right (no header). Chart "Every read".
   reads_{A,B,H}.json         1.6 MB        1,500 molecules per set drawn with seed 2601, their places at the 8 rates. First chart.
 
+TEXT TRIMMED AFTER THAT VERSION (22 December 2026, not published from here)
+The wording was cut to the minimum and the description of Rustle's defaults removed (it lives on the Pipeline steps tab).
+No number, table, chart or data file changed. index.html therefore no longer has the size and sha256 given below;
+they describe the published version named above.
+
 FOLDERS
   build/   build.py and its template src.html. Reads only ../tables and src.html. Python 3 standard library.
   tables/  page.json (bars, lines, real-read charts), hist.json (reads by lead), and the 27 served csv / json files, which

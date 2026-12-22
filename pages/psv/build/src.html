@@ -21,7 +21,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:8px 10px;
 details{margin-top:18px}summary{cursor:pointer;min-height:44px;padding:10px 0}
 </style></head><body>
 <header><div class="in"><h1>When the primary leads on <i>ms</i>, is it the true copy?</h1>
-<p>Each row is one simulated read whose origin is known. Its best alignment (the primary) is at 0; the runners-up sit to the left by how much <i>ms</i> they lack. Exact ties are drawn side by side at 0. Change the error rate and the same reads are re-scored.</p>
+<p>Each row is one simulated read whose origin is known. Its best alignment (the primary) is at 0; the runners-up sit to the left by how much <i>ms</i> they lack. Exact ties are drawn side by side at 0.</p>
 <div class="ctl" id="set"><button data-v="B" aria-pressed="true">Similar genes, reads from CHM13</button><button data-v="H" aria-pressed="false">Similar genes, reads from HG002</button><button data-v="A" aria-pressed="false">Every gene, CHM13</button></div>
 <div class="ctl" id="rate"></div>
 <div class="nums three" id="live"></div>
@@ -35,7 +35,7 @@ details{margin-top:18px}summary{cursor:pointer;min-height:44px;padding:10px 0}
 <div class="key"><span><i style="background:var(--ok)"></i>primary is the true origin</span><span><i style="background:var(--bad)"></i>primary is not the origin (drawn on top, except among ties)</span></div></div></section>
 
 <section><div class="in"><h2>The lead at which the primary becomes reliable, at each error rate</h2><p>Bars: number of reads at that lead, split by whether the primary is the true origin. Number above: percent right.</p>
-<div id="hist" class="grid"></div><p class="s">Counts on a square-root scale. Reads without any other place are left out. Below 0: the primary has the lower <i>ms</i> tag, because minimap2 rescales scores before it ranks.</p></div></section>
+<div id="hist" class="grid"></div><p class="s">Counts on a square-root scale. Below 0: the primary has the lower <i>ms</i> tag, because minimap2 rescales scores before it ranks.</p></div></section>
 
 <section><div class="in"><h2>Moving the primary by CHM13’s own PSVs changes almost nothing</h2>
 <p>Share of reads on the right copy, exact ties left out. Solid: minimap2’s primary. Dashed: after moving it to wherever the PSVs between CHM13’s copies vote.</p>
@@ -55,11 +55,11 @@ details{margin-top:18px}summary{cursor:pointer;min-height:44px;padding:10px 0}
 <p class="s">Each read is aligned to the HG002 haplotype it was drawn from. Of the 1,650 error-free reads that miss on CHM13, 1,123 are right on HG002, 482 become exact ties and 45 still miss.</p></div></section>
 
 <section><div class="in"><h2>Why HG002’s reads miss on CHM13: the genome, not the errors</h2><p>With no read errors at all, 1,650 of 31,177 not-tied reads (5.3 %) from HG002’s copies sit on another CHM13 copy. In 1,630 of them no PSV votes against that place.</p><div id="why"></div>
-<p class="s">122 of 1,402 genes hold all 1,650. “Right copy” means the same position in the genome (200 kb of flanking sequence); in tandem arrays such as USP17L and TBC1D3, whose copy order can differ between people, that match is itself uncertain. When the reads come from the genome they are aligned to, the same families reach 99.8 %.</p></div></section>
+<p class="s">122 of 1,402 genes hold all 1,650. “Right copy” means the same position in the genome (200 kb of flanking sequence); in tandem arrays such as USP17L and TBC1D3, whose copy order can differ between people, that match is itself uncertain.</p></div></section>
 
 <section><div class="in"><h2>PSVs from many people’s genomes do help: they repair about a fifth of the misplaced reads</h2><p>Each read is compared with the alleles of every candidate copy in 96 haplotypes of 48 people, taken at that copy’s own position. The primary moves only when another copy fits at least 99 times better.</p>
 <div class="key"><span><i style="background:var(--ok)"></i>wrong primary fixed</span><span><i style="background:var(--bad)"></i>right primary broken</span></div><div id="panel"></div>
-<p class="s">Reads that are not tied, aligned to CHM13. None of these people is in the panel. Simulated reads have 0.5 % error; the real reads are judged by HG002’s own genome, and 136 of their 149 fixes are at one gene, CCZ1B. The four people’s fixes are spread over 60 genes. A target set beforehand, to fix 30 % of the wrong primaries, was missed (21 %). On reads drawn from CHM13 itself the rule fixes 9 and breaks 5 of about 36,000. The panel covers 1,458 genes, large tandem arrays only in part.</p></div></section>
+<p class="s">Reads that are not tied, aligned to CHM13. None of these people is in the panel. Simulated reads have 0.5 % error; the real reads are judged by HG002’s own genome, and 136 of their 149 fixes are at one gene, CCZ1B. A target set beforehand, to fix 30 % of the wrong primaries, was missed (21 %). The panel covers 1,458 genes, large tandem arrays only in part.</p></div></section>
 
 <section><div class="in"><h2>How many reads this concerns</h2><p>Real libraries on CHM13, by <i>ms</i> gap between the primary and the next best place.</p><div class="scroll"><table id="gaps"></table></div></div></section>
 
@@ -71,7 +71,7 @@ details{margin-top:18px}summary{cursor:pointer;min-height:44px;padding:10px 0}
 <tr><td>Ties: right copy among the tied in at least 99 %</td><td>holds, 99.5 %</td><td>holds, 99.6 %</td><td class="no">fails, 80.8 %</td></tr></tbody></table></div>
 <p class="s" style="margin-top:12px">Worst value over the error rates tested. The PSV gain at 15 % error appears only with the HiFi preset; with the preset for noisy reads PSVs lose reads at 15 % in all three sets.</p>
 <details><summary>Method and limits</summary><p>Simulation: one transcript per gene, 30 % of reads cut at the 5′ end; errors spread evenly, 40 % substitutions, 30 % insertions, 30 % deletions. Real reads have clustered errors, which this does not test. minimap2 2.30, <code>-uf --eqx -Y -N 50 -p 0.1</code>.</p>
-<p>PSV rule (CHM13’s own PSVs): each read position that matches one copy and mismatches the other is a vote; the primary moves to the place with the most votes over it. It uses single reads, CHM13’s sequences and substitutions only. Pooling many reads is not tested here.</p>
+<p>PSV rule (CHM13’s own PSVs): each read position that matches one copy and mismatches the other is a vote; the primary moves to the place with the most votes over it. Pooling many reads is not tested here.</p>
 <p>Real HG002 reads: the origin is the CHM13 copy whose <i>sequence</i> lands where the read fits best on HG002’s own two haplotypes. This is more lenient than the simulation, which asks for the same <i>position</i>. By this measure the primary is right in 99.88 % of not-tied reads where exactly one of the two places fits; about half of the not-tied reads could not be judged, and in 3,551 both places fit. At a gap of 1 to 10 it is right in 94 %.</p></details>
 <details><summary>Table of the first chart</summary><div class="scroll"><table id="tab"></table></div></details></div></section>
 <div id="tip"></div>
@@ -107,7 +107,7 @@ const lg=v=>Math.sign(v)*Math.log2(1+Math.abs(v)/4);          // symmetric log f
 let shown=[];
 const gap=r=>r&&r.length>3?r[0]-r[3]:null,fits={near:r=>gap(r)>=0&&gap(r)<=50,any:()=>true,tie:r=>gap(r)===0,small:r=>gap(r)>=1&&gap(r)<=10,wrong:r=>!r[1]};
 async function draw(){const g=G,d=await get(`reads_${g}.json`,1);if(g!==G)return;const ok=d.reads.filter(q=>q[4][I]&&q[4][I].length>3&&fits[$('#kind').value](q[4][I]));shown=[];const c=[...ok];while(shown.length<12&&c.length)shown.push(c.splice(Math.floor(Math.random()*c.length),1)[0]);
- $('#pool').textContent=`Drawn at random in your browser from ${f(ok.length)} matching reads, out of 1,500 sampled at random from the ${f(d.of)} simulated reads with a runner-up. The rows stay the same when you change the error rate. Up to four runners-up are drawn; a row without a blue dot means the true origin is not among those four (it can still be tied with them). Preset splice:hq. Hover a mark for its position and ms.`;rows()}
+ $('#pool').textContent=`Drawn at random in your browser from ${f(ok.length)} matching reads, out of 1,500 sampled at random from the ${f(d.of)} simulated reads with a runner-up. Up to four runners-up are drawn; a row without a blue dot means the true origin is not among those four (it can still be tied with them). Preset splice:hq.`;rows()}
 function rows(){const s0=$('#reads').clientWidth,nar=s0<640,rh=nar?46:32,H=44+rh*Math.max(1,shown.length)+30,[s,w]=box('#reads',H),l=nar?8:330,r=nar?16:118,mx=lg(2500),mn=lg(-60),X=v=>w-r-(w-l-r)*(lg(v)-mn)/(mx-mn);let o='';
  for(const v of nar?[0,10,100,1000]:[0,5,10,50,100,500,2000])o+=ln(X(v),38,X(v),H-26)+txt(X(v),H-8,v?'−'+f(v):'0','middle','t');
  if(!nar)o+=txt(0,20,'gene','start','t')+txt(150,20,'primary','end','t')+txt(232,20,'runner-up','end','t')+txt(300,20,'gap','end','t')+txt(w,20,'primary right?','end','t');o+=txt(X(0),nar?14:20,nar?'ms, relative to the primary':'ms relative to the primary',nar?'end':'middle','t');

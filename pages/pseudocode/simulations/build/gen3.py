@@ -42,9 +42,9 @@ if all((n, t) in SQ for n, _ in SETS for t, _ in TOOLS):
             f = c['full-splice_match']
             out.append(f'<div class="cr"><span class="n"{" style=font-weight:600" if t == "rustle" else ""}>{lab}</span><div class="b" role="img" aria-label="{lab}: {100 * f / T:.1f}% full splice match of {T:,}">{segs}</div><span class="t">{100 * f / T:.1f}% FSM of {T:,}</span></div>')
             print('sqanti', n, t, T, f'{f / T:.3f}', sep='\t')
-    out += ['</div>', '<figcaption>SQANTI3 6.1 against the same answer key or annotation, multi-exon transcripts, without ORF prediction, short reads or CAGE data. Full splice match (FSM) = every intron matches one true transcript. '
+    out += ['</div>', '<figcaption>SQANTI3 6.1 against the same answer key or annotation, multi-exon transcripts. Full splice match (FSM) = every intron matches one true transcript. '
             'Incomplete splice match = a contiguous part of one. Novel in catalog = a new combination of known splice sites. Novel not in catalog = at least one unknown splice site. '
-            'Totals count transcripts as each tool wrote them (minus a few without a strand), so they differ slightly from the distinct intron chains counted elsewhere on the page.</figcaption></figure>']
+            'Totals count transcripts as each tool wrote them, so they differ slightly from the distinct intron chains counted elsewhere on the page.</figcaption></figure>']
 else:
     out += ['<figure class="card"><div class="plot"><h3>SQANTI3 structural categories</h3></div><p style="color:var(--muted);margin:.6rem 0 0">Placeholder: the SQANTI3 runs for these five datasets are not finished yet.</p></figure>']
 out[-1] += '<!--/GFFC-->'

@@ -10,6 +10,11 @@ Register rows: 2563 (the trees, pre-registered 20 December 2026, all six bars ho
 (union of the six ape assemblies on CHM13 and its lift to each genome). Row 2554 (tools/ren_trees.py) is other work and
 is not used by this page.
 
+TEXT TRIMMED AFTER THAT VERSION (22 December 2026, not published from here)
+The wording was cut to the minimum and the description of Rustle's defaults removed (it lives on the Pipeline steps tab).
+No number or figure changed; 0.997 is now labelled as the median. index.html therefore no longer has the size and sha256 given below;
+they describe the published version named above.
+
 FOLDERS
   build/   build.py and head.html (the <head> with the style sheet). Reads only ../tables and head.html.
   tables/  everything the page shows, as text (2.6 MB).
@@ -27,10 +32,10 @@ REBUILD FROM THE TABLES (a second, python3 standard library only)
     63.9 % site concordance                      tables/apes.scf.cf.stat (branch 11)
     246 / 294, 0.092 % / 0.073 % = 1.25          tables/all/panel.dist.tsv + pop.txt
     0.833, 1.27 (autosomal)                      tables/auto/panel.dist.tsv + pop.txt
-    21,544 / 21,106 / 15,628 / 20,667 models, 61.1 million bases, 58.7 Mbp, 0.997, 69 Y-carrying   tables/counts.tsv
+    21,544 / 21,106 / 15,628 / 20,667 models, 61.1 million bases, 58.7 Mbp, median 0.997, 69 Y-carrying   tables/counts.tsv
   Not checked by build.py, read them in tables/score.txt: bootstrap 100 and the topology (line A1), "84 / 84 outside"
-  (lines B3), "52 of the 69" (line "largest clade", all models). "275,146 intron chains" is the size of row 2538's
-  union ($RUN/union.gtf of step 1) and is in no table here.
+  (lines B3), "52 of the 69" (line "largest clade", all models). The size of row 2538's union
+  (275,146 intron chains, $RUN/union.gtf of step 1) is no longer on the page.
 
 THE TABLES
   apes.contree, apes.treefile     maximum likelihood tree of the eight species (IQ-TREE, bootstrap at the branches)
