@@ -3086,7 +3086,7 @@ stage_families() {
   elif [ -n "${RP_FAMREPS_BG:-}" ]; then wait "$RP_FAMREPS_BG" || true; RP_FAMREPS_BG=; fi   # no copy table: the side run's result is not used
   # Which members are COPIES (user 2026-12-06; RUSTLE_COPY_LABEL=0 = off): PREFIX.fam.copy_label.tsv, one row per member of
   # the final table. A member is a copy when another member of its family covers >= RUSTLE_COPY_COVER (0.8) of the shorter
-  # of the two at identity >= RUSTLE_COPY_IDENTITY (0.97 since 2026-12-22, user; before 0.90): `copy` = as a locus and as a transcript, `copy_locus`,
+  # of the two at identity >= RUSTLE_COPY_IDENTITY (0.995 since 2026-12-22, user, where reads start to confuse paralogs, row 2608; 0.90 before): `copy` = as a locus and as a transcript, `copy_locus`,
   # `copy_transcript` = one of them, `member` = neither (in the family, not called a copy). A label, nothing is removed;
   # the bars are a description's (`annot_utils copy-label`), not a tested rule. A side table: a failure leaves the rest complete.
   # speed audit 2026-12-07: the unspliced members (below) read the same final table and write only their own files, so they
@@ -3104,7 +3104,7 @@ stage_families() {
   fi
   rm -f "$OUT.fam.copy_label.tsv"
   if [ "${RUSTLE_COPY_LABEL:-1}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$OUT.fam.copies.fa" ]; then
-    if rs_run annot_utils copy-label "$OUT" "$OUT.fam.copy_label.tsv" --cover "${RUSTLE_COPY_COVER:-0.8}" --identity "${RUSTLE_COPY_IDENTITY:-0.97}" --threads "$MM_THREADS" > "$OUT.fam.copy_label.log" 2>&1; then
+    if rs_run annot_utils copy-label "$OUT" "$OUT.fam.copy_label.tsv" --cover "${RUSTLE_COPY_COVER:-0.8}" --identity "${RUSTLE_COPY_IDENTITY:-0.995}" --threads "$MM_THREADS" > "$OUT.fam.copy_label.log" 2>&1; then
       say "families: $(tail -1 "$OUT.fam.copy_label.log" | sed 's/^copy_label: //')"
     else say "families: the copy labels FAILED (see $OUT.fam.copy_label.log); every other product is complete"; rm -f "$OUT.fam.copy_label.tsv" "$OUT.fam.copy_label.tsv.tmp"; fi
   fi

@@ -9,7 +9,7 @@
 genes: every annotated gene (on chromosome C, when given) whose name or description fits a family. Default families =
 the Y ampliconic genes; FILE = lines `family<TAB>name regex<TAB>description regex`; --attr adds the genes whose
 annotation attribute KEY is VALUE (e.g. related_group=RG00060=NPIP). An annotated gene outside the list on which a
-member's transcript has a place within 10 `ms` of its best, and whose own transcript has one on a member, joins that
+member's WHOLE transcript has a place within 10 `ms` of its best, and whose own whole transcript has one on a member, joins that
 member's family and group: a copy under another name. --alleles: FASTA `GENE|NAME` of the genes' transcripts as other
 individuals carry them; two genes are also linked when >= N (--least, default 2) alleles of the one have their best place on the other
 (copies that trade sequence between people are one group). The exons of the gene's longest
@@ -79,9 +79,9 @@ def like_reads(fa, ref, idx, threads=8):
 def tx(G, r):
     x = ''.join(G.fetch(r[2], a, b) for a, b in r[4]).upper(); return x.translate(str.maketrans('ACGT', 'TGCA'))[::-1] if r[3] == '-' else x
 
-def both_forms(G, rows, path):      # the transcript and its 3' 70 % under one name: a read rarely starts at the first base
+def both_forms(G, rows, path):      # the transcript, and its 3' 70 % as NAME|3: a read rarely starts at the first base
     with open(path, 'w') as w:
-        for r in rows: x = tx(G, r); w.write(f'>{r[0]}\n{x}\n>{r[0]}\n{x[int(0.3 * len(x)):]}\n')
+        for r in rows: x = tx(G, r); w.write(f'>{r[0]}\n{x}\n>{r[0]}|3\n{x[int(0.3 * len(x)):]}\n')
 
 def equal_places(rows, G, ref, d, cand=()):
     """-> pairs of genes of one family no read can tell apart (a place with the same `ms` as the best), and the genes outside the list that are
@@ -89,14 +89,15 @@ def equal_places(rows, G, ref, d, cand=()):
     fam = {r[0]: r[1] for r in rows}; idx = collections.defaultdict(list); E, extra = set(), {}
     for r in list(rows) + list(cand): idx[r[2]].append((r[0], r[4]))
     both_forms(G, rows, d + '/q.fa')
-    for q, v in like_reads(d + '/q.fa', ref, idx).items():      # each primary with the secondaries of its `ms`
+    for name, v in like_reads(d + '/q.fa', ref, idx).items():      # each primary with the secondaries of its `ms`
+        q = name.split('|3')[0]
         for p in (a for a in v if a[0]):
             E |= {(q, a[2]) for a in v if a[1] == p[1] and a[2] and a[2] != q and fam.get(a[2]) == fam[q]}
-            extra.update({a[2]: (fam[q], q) for a in v if a[1] >= p[1] - 10 and a[2] and a[2] not in fam})
+            if name == q: extra.update({a[2]: (fam[q], q) for a in v if a[1] >= p[1] - 10 and a[2] and a[2] not in fam})   # whole transcripts only: a shared part is not a copy
     if extra:      # the reverse condition: a neighbour that only shares an exon with a long member transcript does not come back
         both_forms(G, [r for r in cand if r[0] in extra], d + '/c.fa'); back = set()
         for q, v in like_reads(d + '/c.fa', ref, idx).items():
-            if any(a[1] >= p[1] - 10 and fam.get(a[2]) == extra[q][0] for p in v if p[0] for a in v): back.add(q)
+            if q in extra and any(a[1] >= p[1] - 10 and fam.get(a[2]) == extra[q][0] for p in v if p[0] for a in v): back.add(q)
         extra = {k: v for k, v in extra.items() if k in back}
     return E, extra
 
