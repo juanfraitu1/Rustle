@@ -2762,6 +2762,8 @@ stage_graph() {
   [ ! -s "$OUT.placed.fa" ] || [ ! -s "$OUT.placed.d/contigs.tsv" ] || [ "$OUT.placed.fa" -ot "$OUT.fam.copies.tsv" ] || pl="$OUT.placed"
   # family workers: every thread up to 8, a quarter of the threads above 32 (4 cores: 1261 -> 302 s on A119b, tables identical)
   local gj=$(( JOB_THREADS < 8 ? JOB_THREADS : 8 )); [ $(( JOB_THREADS / 4 )) -le "$gj" ] || gj=$(( JOB_THREADS / 4 ))
+  # the aggregate step in Rust when the binary is built (src/graph_aggregate.rs, same tables; RUSTLE_GRAPH_AGGREGATE_PYTHON=1 = the script)
+  [ -n "${RUSTLE_GRAPH_AGGREGATE_BIN:-}" ] || [ ! -x "${BIN:-}/graph_aggregate" ] || export RUSTLE_GRAPH_AGGREGATE_BIN="$BIN/graph_aggregate"
   rm -rf "$OUT.graph"
   { export RUSTLE_GRAPH_JOBS="${RUSTLE_GRAPH_JOBS:-$gj}"; RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPHCMP_PLACED="$pl" RUSTLE_GRAPHCMP_PANEL="$pn" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
       && $py "$RP_DRIVER_DIR/graph_aggregate.py" aggregate "$OUT" "$OUT.graph"; } > "$OUT.graph.log" 2>&1 \

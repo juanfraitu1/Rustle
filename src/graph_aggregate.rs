@@ -8,9 +8,12 @@
 //! summation follows CPython 3.12's builtin sum (Neumaier; the em_reads column goes through it).
 //! Named-graph caveat, same family as graph_compare.rs's: ids sort the way Python's str sort does.
 //! csv.DictReader quoting is not reproduced (the pipeline's tables don't quote). 2026-12-21.
+//! Site classes as in the script since 2026-12-22: RUSTLE_GRAPH_SITES=1, RUSTLE_GRAPH_PSV=near | anchor | bubble.
+//! Checked 2026-12-22 on A119b and HG002 under each of those settings: every file equal to the script's
+//! (reads.tsv.gz by content; its compressed bytes differ).
 
 use anyhow::{Context, Result};
-use flate2::{read::GzDecoder, write::GzEncoder, Compression, GzBuilder};
+use flate2::{read::MultiGzDecoder, Compression, GzBuilder};
 use indexmap::IndexMap;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -67,8 +70,8 @@ fn read_table(path: &str) -> Result<Option<Vec<IndexMap<String, String>>>> {
     if !std::path::Path::new(path).exists() {
         return Ok(None);
     }
-    let raw: Box<dyn Read> = if path.ends_with(".gz") {
-        Box::new(GzDecoder::new(BufReader::new(std::fs::File::open(path)?)))
+    let mut raw: Box<dyn Read> = if path.ends_with(".gz") {
+        Box::new(MultiGzDecoder::new(BufReader::new(std::fs::File::open(path)?)))
     } else {
         Box::new(BufReader::new(std::fs::File::open(path)?))
     };
@@ -260,6 +263,7 @@ fn gfa(path: &str) -> Result<(HashMap<String, String>, IndexMap<String, Vec<(Str
         } else if f[0] == "P" {
             let walk = f
                 .get(2)
+                .copied()
                 .unwrap_or("")
                 .split(',')
                 .filter(|x| !x.is_empty())
@@ -337,10 +341,8 @@ fn revcomp(s: &str) -> String {
     s.chars()
         .rev()
         .map(|c| match c {
-            'A' => 'T',
-            'T' => 'A',
-            'C' => 'G',
-            'G' => 'C',
+            'A' => 'T', 'T' => 'A', 'C' => 'G', 'G' => 'C',
+            'a' => 't', 't' => 'a', 'c' => 'g', 'g' => 'c',
             x => x,
         })
         .collect()
@@ -369,83 +371,62 @@ fn sites(d: &str, gfa_path: &str, refs: &HashSet<String>) -> Result<Vec<SiteRow>
         p_all.into_iter().filter(|(k, _)| !k.starts_with("J#")).collect();
     let r: IndexMap<String, Vec<(String, char)>> =
         p.iter().filter(|(k, _)| refs.contains(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
-    let mut out: Vec<((String, char), (String, char), SiteKind, usize, BTreeSet<String>)> = vec![];
-    let mut psv_nodes: HashSet<&str> = HashSet::new();
+    let mut rows: Vec<SiteRow> = vec![];
+    let mut psv_nodes: HashSet<String> = HashSet::new();
     for ((a, b), pb) in site_colors(&seq, &r) {
-        let al: Vec<(&(String, char), &(String, char))> = pb
-            .iter()
-            .filter(|(_, c)| c.len() == 1)
-            .map(|(path, c)| ((path.as_str(), &r[path][0]), c.keys().next().unwrap()))
-            .collect();
-        let al: IndexMap<&str, &(String, char)> =
-            al.into_iter().map(|((path, _), node)| (path, node)).collect();
-        let vals: HashSet<&str> = al.values().map(|x| x.0.as_str()).collect();
-        if vals.len() > 1 {
-            psv_nodes.extend(vals);
-            out.push((a, b, SiteKind::Psv, vals.len(), BTreeSet::new()));
+        // a path with one allele node at the bubble; a PSV when the paths take more than one
+        let al: HashSet<&(String, char)> = pb.values().filter(|c| c.len() == 1).map(|c| c.keys().next().unwrap()).collect();
+        if al.len() > 1 {
+            psv_nodes.extend(al.iter().map(|x| x.0.clone()));
+            rows.push(SiteRow { a, b, kind: SiteKind::Psv, n: al.len(), het: vec![] });
         }
     }
-    let _ = psv_nodes;
     let mut on: HashMap<&str, HashSet<&str>> = HashMap::new();
     for (path, w) in &r {
         for (n, _) in w {
-            on.entry(n).or_default().insert(path);
+            on.entry(n.as_str()).or_default().insert(path.as_str());
         }
     }
-    let offs = |w: &[(String, char)]| -> Vec<&str> {
-        w.iter().flat_map(|(n, _)| std::iter::repeat(n.as_str()).take(seq[n].len())).collect()
+    let offs = |w: &[(String, char)]| -> Vec<String> {
+        w.iter().flat_map(|(n, _)| std::iter::repeat(n.clone()).take(seq[n].len())).collect()
     };
     let spell = |w: &[(String, char)]| -> String {
-        w.iter()
-            .map(|(n, o)| if *o == '+' { seq[n].clone() } else { revcomp(&seq[n]) })
-            .collect()
+        w.iter().map(|(n, o)| if *o == '+' { seq[n].clone() } else { revcomp(&seq[n]) }).collect()
     };
+    // one row per (copy, position): HAP1 and HAP2 differing at the same base are one site
+    let mut seen: HashSet<(&str, usize)> = HashSet::new();
     for (path, w) in &r {
         let o = offs(w);
         let rs = spell(w);
         for h in ["HAP1", "HAP2"] {
-            let Some(hp) = p.get(&format!("{h}#{path}")) else { continue };
+            let Some(hp) = p.get(&format!("{h}#{}", path.strip_prefix("REF#").unwrap_or(path))) else { continue };
             let hs = spell(hp);
             let ho = offs(hp);
             for (i, (x, y)) in o.iter().zip(ho.iter()).enumerate() {
                 if x == y || rs.as_bytes()[i] == hs.as_bytes()[i] {
                     continue; // a node of several bases differs only at its changed base
                 }
-                let mixed = psv_nodes.contains(x) || on.get(y).map(|s| s.len() > 1 || !s.contains(path)).unwrap_or(false);
-                out.push(((x.to_string(), '+'), (y.to_string(), '+'), if mixed { SiteKind::Mixed } else { SiteKind::Allele }, 1, [path.to_string()].into_iter().collect()));
+                if !seen.insert((path.as_str(), i)) {
+                    continue;
+                }
+                let mixed = psv_nodes.contains(x) || on.get(y.as_str()).map_or(false, |s| s.iter().any(|q| *q != path.as_str()));
+                rows.push(SiteRow {
+                    a: (x.to_string(), '+'),
+                    b: (i.to_string(), '+'),
+                    kind: if mixed { SiteKind::Mixed } else { SiteKind::Allele },
+                    n: 1,
+                    het: vec![path.clone()],
+                });
             }
         }
     }
-    // one row per (copy, position): HAP1 and HAP2 differing at the same base are one site
-    let mut seen: HashSet<(String, usize)> = HashSet::new();
-    let mut rows = vec![];
     let mut gsites = String::new(); // graph.sites.tsv, the script's side effect
-    for (a, b, k, n, het) in out {
-        let (ka, kb, kc, kn, kh) = if k == SiteKind::Psv {
-            (a, b, k, n, het.iter().cloned().collect::<Vec<_>>())
-        } else {
-            let key = (het.iter().next().unwrap().clone(), a.1);
-            if seen.contains(&key) {
-                continue;
-            }
-            seen.insert(key);
-            (a, b, k, n, het.iter().cloned().collect::<Vec<_>>())
-        };
+    for s in &rows {
         gsites.push_str(&format!(
             "{}{}\t{}{}\t{}\t{}\t{}\n",
-            ka.0,
-            ka.1,
-            kb.0,
-            kb.1,
-            match kc {
-                SiteKind::Psv => "PSV",
-                SiteKind::Allele => "ALLELE",
-                SiteKind::Mixed => "MIXED",
-            },
-            kn,
-            kh.join(",")
+            s.a.0, s.a.1, s.b.0, s.b.1, kind_name(s.kind), s.n,
+            if s.het.is_empty() { ".".to_string() } else { s.het.join(",") }
         ));
-        rows.push(SiteRow { a: ka, b: kb, kind: kc, n: kn, het: kh });
     }
     std::fs::write(format!("{d}/graph.sites.tsv"), gsites)?;
     Ok(rows)
@@ -519,7 +500,7 @@ fn psv_position(
 // ---------- the joins ----------
 
 type ATab = IndexMap<String, IndexMap<String, BTreeSet<String>>>; // copy -> column -> values
-type Cnt<'a> = BTreeMap<&'a str, u64>;
+type Cnt = BTreeMap<String, u64>;
 
 fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap<String, String>>> {
     let mut a: ATab = IndexMap::new();
@@ -528,14 +509,14 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     let mut cl: IndexMap<String, Cnt> = IndexMap::new();
     let mut pg: IndexMap<String, Cnt> = IndexMap::new();
     let mut hm: IndexMap<String, Cnt> = IndexMap::new();
-    let mut bump = |m: &mut IndexMap<String, Cnt>, n: &str, key: &str| {
-        *m.entry(n.to_string()).or_default().entry(key).or_insert(0) += 1;
+    let bump = |m: &mut IndexMap<String, Cnt>, n: &str, key: &str| {
+        *m.entry(n.to_string()).or_default().entry(key.to_string()).or_insert(0) += 1;
     };
     if let Some(rows) = read_table(&format!("{prefix}.fam.copy_label.tsv"))? {
         for r in rows {
             if let Some(n) = k.by_gene.get(get(&r, "gene_id")).cloned() {
-                a.entry(n).or_default().entry("copy_label".into()).or_default().insert(get(&r, "copy_label").into());
-                a[&n]["partner"].insert(get(&r, "partner").into());
+                a.entry(n.clone()).or_default().entry("copy_label".into()).or_default().insert(get(&r, "copy_label").into());
+                a[&n].entry("partner".into()).or_default().insert(get(&r, "partner").into());
             }
         }
     }
@@ -561,7 +542,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
             if let Some(n) = resolve(k, get(&r, "locus")) {
                 a.entry(n.clone()).or_default().entry("missing_status".into()).or_default().insert(get(&r, "status").into());
                 if get(&r, "status") == "fired" {
-                    a[&n]["missing"].insert(get(&r, "verdict").into());
+                    a.entry(n.clone()).or_default().entry("missing".into()).or_default().insert(get(&r, "verdict").into());
                 }
             }
         }
@@ -637,8 +618,9 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     }
     let hp = format!("{prefix}.hom.tsv");
     if std::path::Path::new(&hp).exists() {
+        let text = std::fs::read_to_string(&hp)?;
         let rows: Vec<Vec<&str>> =
-            std::fs::read_to_string(&hp)?.lines().filter(|l| !l.trim().is_empty()).map(|l| l.split('\t').collect()).collect();
+            text.lines().filter(|l| !l.trim().is_empty()).map(|l| l.split('\t').collect()).collect();
         if !rows.is_empty() {
             let head: Vec<String> = rows[0].iter().map(|c| c.trim_start_matches('#').to_string()).collect();
             for f in &rows[1..] {
@@ -709,7 +691,7 @@ fn family_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<(String, Strin
                 if let Some(s) = span(e) {
                     if let Some(n) = k.at(Some(&s)) {
                         let key = if get(&r, "class").is_empty() { "." } else { get(&r, "class") };
-                        *x.entry((get(&r, "family").to_string(), n)).or_default().entry(key).or_insert(0) += 1;
+                        *x.entry((get(&r, "family").to_string(), n)).or_default().entry(key.to_string()).or_insert(0) += 1;
                     }
                 }
             }
@@ -882,7 +864,7 @@ fn read_rows(
     }
     let sh = format!("{prefix}.copies.shares.tsv.gz");
     if std::path::Path::new(&sh).exists() {
-        let famq: HashSet<&String> = r.values().flat_map(|d| d.keys()).collect();
+        let famq: HashSet<String> = r.values().flat_map(|d| d.keys()).cloned().collect();
         if let Some(rows) = read_table(&sh)? {
             for row in rows {
                 if !famq.contains(get(&row, "read")) {
@@ -991,10 +973,10 @@ fn write_family(
     let mut cnt: IndexMap<String, Cnt> = IndexMap::new();
     for x in reads.values() {
         if x.primary != "." {
-            *cnt.entry(x.primary.clone()).or_default().entry("reads_primary").or_insert(0) += 1;
+            *cnt.entry(x.primary.clone()).or_default().entry("reads_primary".to_string()).or_insert(0) += 1;
         }
         for n in x.tied.iter().filter(|n| **n != x.primary) {
-            *cnt.entry(n.clone()).or_default().entry("reads_tied").or_insert(0) += 1;
+            *cnt.entry(n.clone()).or_default().entry("reads_tied".to_string()).or_insert(0) += 1;
         }
         let mut all: BTreeSet<&str> = BTreeSet::new();
         all.insert(x.primary.as_str());
@@ -1003,7 +985,7 @@ fn write_family(
         all.insert(x.hap.as_str());
         all.insert(x.placed.as_str());
         for n in all {
-            *cnt.entry(n.to_string()).or_default().entry("reads").or_insert(0) += 1;
+            *cnt.entry(n.to_string()).or_default().entry("reads".to_string()).or_insert(0) += 1;
         }
     }
     let mut rows: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
@@ -1116,12 +1098,10 @@ fn write_family(
             }
             w.write_all((f.join("\t") + "\n").as_bytes())?;
         }
-        for (k, v) in write_sites(d, copies)? {
-            *sites_cnt.entry(match k {
-                SiteKind::Psv => "PSV",
-                SiteKind::Allele => "ALLELE",
-                SiteKind::Mixed => "MIXED",
-            }).or_insert(0) += v;
+        // site classes are opt-in (RUSTLE_GRAPH_SITES=1), as in the script
+        let on = std::env::var("RUSTLE_GRAPH_SITES").map(|v| v == "1").unwrap_or(false);
+        for (k, v) in if on { write_sites(d, copies)? } else { vec![] } {
+            *sites_cnt.entry(kind_name(k).to_string()).or_insert(0) += v;
         }
     }
     let missing_fired = copies.keys().filter(|n| rows[*n]["missing"] != ".").count();
@@ -1140,33 +1120,151 @@ fn write_family(
     ])
 }
 
+fn kind_name(k: SiteKind) -> &'static str {
+    match k {
+        SiteKind::Psv => "PSV",
+        SiteKind::Allele => "ALLELE",
+        SiteKind::Mixed => "MIXED",
+    }
+}
+
+const PSV_IDENTITY: f64 = 0.99;
+
+/// near_pairs: copy pairs (sorted) whose alignments in loci.paf hold >= PSV_IDENTITY matches per aligned column
+fn near_pairs(paf: &str) -> Result<HashSet<(String, String)>> {
+    let mut m: HashMap<(String, String), (u64, u64)> = HashMap::new();
+    if let Ok(text) = std::fs::read_to_string(paf) {
+        for l in text.lines() {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.len() > 10 && f[0] != f[5] {
+                let k = m.entry(pair(f[0], f[5])).or_default();
+                k.0 += f[9].trim().parse::<u64>().with_context(|| format!("{paf}: matches `{}`", f[9]))?;
+                k.1 += f[10].trim().parse::<u64>().with_context(|| format!("{paf}: columns `{}`", f[10]))?;
+            }
+        }
+    }
+    Ok(m.into_iter().filter(|(_, (a, b))| *b > 0 && *a as f64 / *b as f64 >= PSV_IDENTITY).map(|(k, _)| k).collect())
+}
+
+fn pair(a: &str, b: &str) -> (String, String) {
+    if a <= b { (a.to_string(), b.to_string()) } else { (b.to_string(), a.to_string()) }
+}
+
+/// psv_anchor: {(copy, offset): distinct bases} where another copy (of `pairs`, when given) differs by a
+/// substitution, read base by base between two consecutive nodes both share that the copy's walk passes once
+fn psv_anchor(
+    seq: &HashMap<String, String>,
+    p: &IndexMap<String, Vec<(String, char)>>,
+    copies: &HashSet<String>,
+    pairs: Option<&HashSet<(String, String)>>,
+    maxseg: usize,
+) -> BTreeMap<(String, usize), usize> {
+    let base = |x: &(String, char)| -> Vec<u8> {
+        let s = seq[&x.0].as_bytes();
+        if x.1 == '+' {
+            s.to_vec()
+        } else {
+            s.iter()
+                .rev()
+                .map(|c| match c {
+                    b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A',
+                    b'a' => b't', b'c' => b'g', b'g' => b'c', b't' => b'a',
+                    x => *x,
+                })
+                .collect()
+        }
+    };
+    let mut got: BTreeMap<(String, usize), BTreeSet<u8>> = BTreeMap::new();
+    for r in copies {
+        let wr = &p[r];
+        let mut n: HashMap<&str, usize> = HashMap::new();
+        for x in wr {
+            *n.entry(x.0.as_str()).or_default() += 1;
+        }
+        let mut off = Vec::with_capacity(wr.len());
+        let mut o = 0usize;
+        for x in wr {
+            off.push(o);
+            o += seq[&x.0].len();
+        }
+        let ix: HashMap<&(String, char), usize> =
+            wr.iter().enumerate().filter(|(_, x)| n[x.0.as_str()] == 1).map(|(j, x)| (x, j)).collect();
+        let rs: Vec<u8> = wr.iter().flat_map(&base).collect();
+        for c in copies {
+            if c == r || pairs.map_or(false, |s| !s.contains(&pair(r, c))) {
+                continue;
+            }
+            let fwd = p[c].clone();
+            let rev: Vec<(String, char)> = fwd.iter().rev().map(flip).collect();
+            for w in [&fwd, &rev] {
+                let mut prev: Option<(usize, usize)> = None; // (step of the other copy, step of this copy)
+                for (i, x) in w.iter().enumerate() {
+                    let Some(&j) = ix.get(x) else { continue };
+                    if let Some((pi, pj)) = prev {
+                        if j > pj {
+                            let a0 = off[pj] + seq[&wr[pj].0].len();
+                            let m = off[j] - a0;
+                            if 0 < m && m <= maxseg {
+                                let h: Vec<u8> = w[pi + 1..i].iter().flat_map(&base).collect();
+                                if h.len() == m {
+                                    for t in 0..m {
+                                        let (x, y) = (h[t].to_ascii_uppercase(), rs[a0 + t].to_ascii_uppercase());
+                                        if x != y {
+                                            got.entry((r.clone(), a0 + t)).or_default().extend([x, y]);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    prev = Some((i, j));
+                }
+            }
+        }
+    }
+    got.into_iter().map(|(k, v)| (k, v.len())).collect()
+}
+
 fn write_sites(d: &str, copies: &IndexMap<String, CopyRow>) -> Result<Vec<(SiteKind, u64)>> {
     let cset: HashSet<String> = copies.keys().cloned().collect();
     let rows = sites(d, &format!("{d}/graph.gfa"), &cset)?;
     let (seq, p) = gfa(&format!("{d}/graph.gfa"))?;
     let occ = steps(&seq, &p, &cset);
-    let mut out = String::from("class\tcopy\toffset\talleles\thaplotype_copies\n");
-    let mut kinds: Vec<(SiteKind, u64)> = vec![];
+    let mut out: Vec<(SiteKind, String, usize, usize, String)> = vec![];
     for r in &rows {
         let (c, off) = if r.kind == SiteKind::Psv {
             psv_position(&occ, &cset, &r.a, &r.b)
         } else {
             (r.het[0].clone(), r.b.0.parse::<usize>().unwrap_or(0))
         };
-        out.push_str(&format!(
-            "{}\t{c}\t{off}\t{}\t{}\n",
-            match r.kind {
-                SiteKind::Psv => "PSV",
-                SiteKind::Allele => "ALLELE",
-                SiteKind::Mixed => "MIXED",
-            },
-            r.n,
-            if r.het.is_empty() { ".".to_string() } else { r.het.join(",") }
-        ));
-        kinds.push((r.kind, 1));
+        out.push((r.kind, c, off, r.n, if r.het.is_empty() { ".".to_string() } else { r.het.join(",") }));
     }
-    std::fs::write(format!("{d}/family.sites.tsv"), out)?;
-    Ok(kinds)
+    // RUSTLE_GRAPH_PSV (register 2595): unset = alleles only; near / anchor = PSV rows from the anchor reader
+    // (an allele at a PSV position is MIXED); bubble = the rows above as they are
+    let mode = std::env::var("RUSTLE_GRAPH_PSV").unwrap_or_default();
+    if !["", "near", "anchor", "bubble"].contains(&mode.as_str()) {
+        anyhow::bail!("RUSTLE_GRAPH_PSV={mode}: near, anchor or bubble");
+    }
+    if mode != "bubble" {
+        let pa = if mode.is_empty() {
+            BTreeMap::new()
+        } else {
+            let near = if mode == "near" { Some(near_pairs(&format!("{d}/loci.paf"))?) } else { None };
+            psv_anchor(&seq, &p, &cset, near.as_ref(), 20)
+        };
+        out = out
+            .into_iter()
+            .filter(|r| r.0 != SiteKind::Psv)
+            .map(|r| (if pa.contains_key(&(r.1.clone(), r.2)) { SiteKind::Mixed } else { SiteKind::Allele }, r.1, r.2, r.3, r.4))
+            .chain(pa.iter().map(|((c, off), n)| (SiteKind::Psv, c.clone(), *off, *n, ".".to_string())))
+            .collect();
+    }
+    let mut text = String::from("class\tcopy\toffset\talleles\thaplotype_copies\n");
+    for (k, c, off, n, het) in &out {
+        text.push_str(&format!("{}\t{c}\t{off}\t{n}\t{het}\n", kind_name(*k)));
+    }
+    std::fs::write(format!("{d}/family.sites.tsv"), text)?;
+    Ok(out.iter().map(|r| (r.0, 1)).collect())
 }
 
 // ---------- aggregate ----------
@@ -1235,7 +1333,7 @@ fn aggregate(prefix: &str, gdir: &str) -> Result<()> {
             f,
             &byfam.get(f).cloned().unwrap_or_default(),
             &cols,
-            r.get(f).map(|m| m.clone()).unwrap_or_default(),
+            &r.get(f).cloned().unwrap_or_default(),
             graph,
             pf.get(f),
             &xc,
@@ -1359,5 +1457,21 @@ mod tests {
         let occ = steps(&seq, &paths, &paths.keys().cloned().collect());
         let copies: HashSet<String> = ["F.0".to_string(), "F.2".to_string()].into_iter().collect();
         assert_eq!(psv_position(&occ, &copies, &("1".into(), '+'), &("3".into(), '+')), ("F.2".to_string(), 2));
+    }
+
+    #[test]
+    fn psv_anchor_fixture() {
+        // the script selftest's fixture: two substitutions side by side, read between the anchors 1 and 5 on both copies
+        let seq: HashMap<String, String> =
+            [("1", "ACGT"), ("2", "A"), ("3", "C"), ("4", "G"), ("6", "T"), ("5", "TTGA")].iter().map(|(n, s)| (n.to_string(), s.to_string())).collect();
+        let w = |v: &[(&str, char)]| v.iter().map(|(n, o)| (n.to_string(), *o)).collect::<Vec<_>>();
+        let mut p: IndexMap<String, Vec<(String, char)>> = IndexMap::new();
+        p.insert("a".into(), w(&[("1", '+'), ("2", '+'), ("3", '+'), ("5", '+')]));
+        p.insert("b".into(), w(&[("5", '-'), ("6", '-'), ("4", '-'), ("1", '-')]));
+        let copies: HashSet<String> = ["a".to_string(), "b".to_string()].into_iter().collect();
+        let want: BTreeMap<(String, usize), usize> =
+            [("a", 4), ("a", 5), ("b", 4), ("b", 5)].iter().map(|(c, o)| ((c.to_string(), *o), 2)).collect();
+        assert_eq!(psv_anchor(&seq, &p, &copies, None, 20), want);
+        assert!(psv_anchor(&seq, &p, &copies, Some(&HashSet::new()), 20).is_empty());
     }
 }

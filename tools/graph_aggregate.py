@@ -38,7 +38,7 @@ family.gfa = spliced.gfa with the haplotype walks written as paths HAP1#FAMILY.i
 paths.tsv row (GFA tags, ignored by vg / Bandage); family.sites.tsv = vgstore.sites on family.gfa (PSV / ALLELE / MIXED,
 node ids of family.gfa). A family graph_compare skipped or failed (above --max-copies, RUSTLE_GRAPH_TIMEOUT) keeps the
 same paths.tsv / reads.tsv.gz in genome coordinates and status `linear` in aggregate.tsv."""
-import sys, os, re, io, csv, gzip, collections, bisect
+import sys, os, re, io, csv, gzip, collections, bisect, shutil, subprocess
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench', 'pan_graph'))
 
 COLS = ['path', 'kind', 'copy', 'gene_id', 'locus', 'copy_label', 'partner', 'psv_label', 'em_status', 'em_reads',
@@ -536,6 +536,10 @@ def selftest():
 
 if __name__ == '__main__':
     a = sys.argv[1:]
+    # in Rust when its binary is at hand (src/graph_aggregate.rs, the same tables byte for byte);
+    # RUSTLE_GRAPH_AGGREGATE_PYTHON=1 = this script's own code
+    exe = None if os.environ.get('RUSTLE_GRAPH_AGGREGATE_PYTHON') == '1' else os.environ.get('RUSTLE_GRAPH_AGGREGATE_BIN') or shutil.which('graph_aggregate')
+    if a[:1] == ['aggregate'] and len(a) == 3 and exe: sys.exit(subprocess.run([exe, *a]).returncode)
     if a[:1] == ['aggregate'] and len(a) == 3: aggregate(a[1], a[2])
     elif a[:1] == ['--selftest']: selftest()
     else: sys.exit(__doc__)
