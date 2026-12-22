@@ -304,16 +304,34 @@ def write_sites(d, copies):
     for a, b, k, n, het in rows:
         c, off = psv_position(occ, copies, a, b) if k == 'PSV' else (het[0], int(b[0]))
         out.append((k, c, off, n, ','.join(het) or '.'))
-    if os.environ.get('RUSTLE_GRAPH_PSV') == 'anchor':            # opt-in (register 2594): PSV rows per copy position, read between anchors
-        pa = psv_anchor(seq, P, copies)                           # an allele at a position where the copies differ is MIXED here too
-        out = [(('MIXED' if r[0] == 'ALLELE' and (r[1], r[2]) in pa else r[0]),) + r[1:] for r in out if r[0] != 'PSV'] + [('PSV', c, off, n, '.') for (c, off), n in sorted(pa.items())]
+    mode = os.environ.get('RUSTLE_GRAPH_PSV', '')
+    if mode not in ('', 'near', 'anchor', 'bubble'): sys.exit(f'RUSTLE_GRAPH_PSV={mode}: near, anchor or bubble')
+    if mode != 'bubble':
+        # DEFAULT of the site classes (user 2026-12-22, register 2595): alleles only. A PSV rests on a comparison between two
+        # copies, and on the stage's own graphs three readings of that comparison (graph, the pair's alignment, an exact
+        # alignment) disagree at 5-8 % of positions even between copies >= 0.99 identical. PSV rows are written on request:
+        # near = between copies >= PSV_IDENTITY identical, anchor = between any two copies (register 2594), bubble = the rows
+        # before. With near / anchor an allele at a PSV position is MIXED; without PSV rows every allele is ALLELE.
+        pa = {} if not mode else psv_anchor(seq, P, copies, near_pairs(os.path.join(d, 'loci.paf')) if mode == 'near' else None)
+        out = [('MIXED' if (r[1], r[2]) in pa else 'ALLELE',) + r[1:] for r in out if r[0] != 'PSV'] + [('PSV', c, off, n, '.') for (c, off), n in sorted(pa.items())]
     with open(os.path.join(d, 'family.sites.tsv'), 'w') as w:
         w.write('class\tcopy\toffset\talleles\thaplotype_copies\n' + ''.join('\t'.join(map(str, r)) + '\n' for r in out))
     return out
 
-def psv_anchor(seq, P, copies, maxseg=20):
+PSV_IDENTITY = 0.99
+
+def near_pairs(paf):
+    """{frozenset(copy, copy)} whose alignments in loci.paf hold >= PSV_IDENTITY matches per aligned column (gaps count)"""
+    m = collections.defaultdict(lambda: [0, 0])
+    if os.path.exists(paf):
+        for l in open(paf):
+            f = l.split('\t')
+            if len(f) > 10 and f[0] != f[5]: k = m[frozenset((f[0], f[5]))]; k[0] += int(f[9]); k[1] += int(f[10])
+    return {k for k, (a, b) in m.items() if b and a / b >= PSV_IDENTITY}
+
+def psv_anchor(seq, P, copies, pairs=None, maxseg=20):
     """{(copy, offset): distinct bases} where another copy differs from the copy by a substitution. Anchor = a node the copy's
-    walk passes once; between two consecutive anchors another copy shares with it, an equally long stretch (<= maxseg bases)
+    walk passes once; between two consecutive anchors another copy (of `pairs`, when given) shares with it, an equally long stretch (<= maxseg bases)
     is compared base by base, so a substitution next to another difference is read (the bubble reader needs two shared
     flanks around one node; register 2594: 0.90 / 0.95 of the substitutions in the copy alignments against 0.77 / 0.89)."""
     comp = str.maketrans('ACGTacgt', 'TGCAtgca')
@@ -325,7 +343,7 @@ def psv_anchor(seq, P, copies, maxseg=20):
         for x in wr: off.append(o); o += len(seq[x[0]])
         ix = {x: j for j, x in enumerate(wr) if n[x[0]] == 1}; rs = ''.join(base(x) for x in wr)
         for c in copies:
-            if c == r: continue
+            if c == r or (pairs is not None and frozenset((r, c)) not in pairs): continue
             for w in (P[c], flip(P[c])):
                 pi = pj = None
                 for i, x in enumerate(w):
@@ -405,9 +423,11 @@ def aggregate(prefix, gdir):
 
 def selftest():
     os.environ['RUSTLE_GRAPH_SITES'] = '1'
+    os.environ['RUSTLE_GRAPH_PSV'] = 'bubble'                    # the fixture's assertions below are the bubble rows; the default reader is checked after them
     # two substitutions side by side share no flank pair of their own: read between the anchors 1 and 5, on both copies
     q = {'1': 'ACGT', '2': 'A', '3': 'C', '4': 'G', '6': 'T', '5': 'TTGA'}
     assert psv_anchor(q, {'a': [('1', '+'), ('2', '+'), ('3', '+'), ('5', '+')], 'b': [('5', '-'), ('6', '-'), ('4', '-'), ('1', '-')]}, ['a', 'b']) == {('a', 4): 2, ('a', 5): 2, ('b', 4): 2, ('b', 5): 2}, 'psv_anchor'   # b is on the other strand: offsets on its own path
+    assert psv_anchor(q, {'a': [('1', '+'), ('2', '+'), ('3', '+'), ('5', '+')], 'b': [('5', '-'), ('6', '-'), ('4', '-'), ('1', '-')]}, ['a', 'b'], set()) == {}, 'no pair allowed: no PSV'
     import tempfile
     with tempfile.TemporaryDirectory() as t:
         P = f'{t}/g'; G = f'{t}/graph'; os.makedirs(f'{G}/F1'); os.makedirs(f'{G}/F2')
@@ -487,6 +507,14 @@ def selftest():
         assert r['r2']['placed'] == 'PLACED#PLACED_0' and r['r1']['placed'] == '.'
         gfa = open(f'{G}/F1/family.gfa').read()
         assert open(f'{G}/F1/family.sites.tsv').read().splitlines()[1:] == ['PSV\tF1.0\t10\t2\t.', 'MIXED\tF1.0\t10\t1\tF1.0'], open(f'{G}/F1/family.sites.tsv').read()
+        del os.environ['RUSTLE_GRAPH_PSV']                      # default: alleles only, whatever the copies' alignment says
+        open(f'{G}/F1/loci.paf', 'w').write('F1.1\t2100\t0\t2100\t+\tF1.0\t2100\t0\t2100\t2099\t2100\t60\n')
+        assert write_sites(f'{G}/F1', {'F1.0', 'F1.1'}) == [('ALLELE', 'F1.0', 10, 1, 'F1.0')], 'default: no PSV row, the allele is not MIXED'
+        os.environ['RUSTLE_GRAPH_PSV'] = 'near'                 # on request: a PSV between copies >= 0.99 identical in loci.paf
+        assert write_sites(f'{G}/F1', {'F1.0', 'F1.1'}) == [('MIXED', 'F1.0', 10, 1, 'F1.0'), ('PSV', 'F1.0', 10, 2, '.'), ('PSV', 'F1.1', 10, 2, '.')], write_sites(f'{G}/F1', {'F1.0', 'F1.1'})
+        open(f'{G}/F1/loci.paf', 'w').write('F1.1\t2100\t0\t2100\t+\tF1.0\t2100\t0\t2100\t2000\t2100\t60\n')
+        assert [r[0] for r in write_sites(f'{G}/F1', {'F1.0', 'F1.1'})] == ['ALLELE'], 'a pair under 0.99: no PSV'
+        del os.environ['RUSTLE_GRAPH_PSV']
         assert 'P\tHAP2#F1.0\t1+,5+,3+\t*' in gfa and 'P\tPLACED#PLACED_0\t1+,4+,3+\t*\tKD:Z:placed' in gfa and 'MS:Z:scattered' in gfa and '\tKD:Z:transcript' in gfa
         assert p['F1.0']['missing_status'] == 'fired' and p['F1.1']['missing_status'] == 'quiet'
         assert p['F1.0']['psv_clusters'] == 'editing:1,unexplained:1'

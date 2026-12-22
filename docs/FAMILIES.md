@@ -3675,8 +3675,16 @@ Switches of stage `graph` (all opt-in, user 2026-12-22):
 
 | switch | effect |
 |---|---|
-| `RUSTLE_GRAPH_SITES=1` | site classes PSV / ALLELE / MIXED: `sites.tsv`, `family.sites.tsv` |
+| `RUSTLE_GRAPH_SITES=1` | `sites.tsv`, `family.sites.tsv`: ALLELE rows only (row 2595) |
 | `RUSTLE_PANEL=DIR` (with the above) | `family.panel_sites.tsv`: how many panel sequences carry the sample's base at each phased site (HG002 134 / 139, A119b 283 / 294 of covered PASS sites are panel alleles; `editing` sites 0 / 19) |
-| `RUSTLE_GRAPH_PSV=anchor` (with the first) | PSV rows per copy position, read base by base between shared nodes: 0.90 / 0.95 of the substitutions in the copy alignments against 0.77 / 0.89 for the bubble rows; its precision bar failed narrowly (row 2594) |
+| `RUSTLE_GRAPH_PSV=near` (with the first) | PSV rows between copies >= 0.99 identical, read base by base between shared nodes; an allele at such a position is MIXED |
+| `RUSTLE_GRAPH_PSV=anchor` / `bubble` | PSV rows between any two copies (row 2594) / the rows before 2026-12-22 |
+
+When a comparison between two family members is certain (row 2595). Panel graphs, 5,397 pairs of CHM13 copies, differences
+read off the graph against an exact alignment (edlib): at >= 0.99 identity 99.3-100 % of the graph's differences are confirmed
+and 98-99.6 % of the exact substitutions are read; at 0.98-0.99 it is 96 % / 89 % and falls from there. On the stage's own
+family graphs (A119b, HG002) the same rule fails even at >= 0.99: 93-94 % confirmed, and minimap2's own pair alignment agrees
+with edlib at 92-94 % only; nine tenths of the disagreement is in five families, three of them with over 100 copies. So no
+PSV row is written by default, and a PSV between copies under 0.99 identical is not needed to tell the copies apart.
 
 Terms: PSV = the copies differ; allele = haplotypes of one copy differ; mixed = a haplotype carries another copy's base.
