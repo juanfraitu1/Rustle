@@ -602,6 +602,11 @@
 #                         whose every non-canonical intron has a U12 donor + branch point, clean strand-voted reads and an ORF across it (`bam_tables noncanon-admit`);
 #                         track = the same step, but $OUT.final.gtf is left as it is and only the junction track $OUT.noncanon.introns.bed is written
 #                         (register 2452: holds in mouse, human and gorilla as introns, 0.52-1.00 annotated); u12 writes the track too
+#   RUSTLE_FAMILY_MEMBERS=1   opt-in (row 2605; docs/FAMILIES.md): PREFIX.final.gtf also holds a model for each paralog of a gene family that has
+#                         reads but got no transcript: a chain of PREFIX.ranked.gtf, a chain of >= 3 reads with a non-canonical intron, or a model
+#                         of unspliced reads, whose reading frame aligns to that of another transcribed locus. Tagged rescued "family",
+#                         family_like "RELATIVE"; also alone in PREFIX.family_members.gtf (tools/family_members.py; needs mmseqs, minimap2
+#                         and oriented reads). More paralogs found, transcript precision 0.6-1.4 points lower
 #   RUSTLE_FINAL_ENDS     unset = both (DEFAULT since 2026-12-15, user, row 2427; 0 = off, PREFIX.final.gtf keeps the most extended read at both ends): 3 | 5 | both
 #                         moves those ends of the spliced transcripts of PREFIX.final.gtf by the supported-end rule of row 1992 (see
 #                         final_ends; tag ends_moved). Chains do not change. 5' gains on human and loses against gorilla RefSeq starts; LRGASP
@@ -1440,6 +1445,9 @@ case "${RUSTLE_POLISH_JUNCTION_SNAP:=reads}" in
   *) echo "[rustle_pipeline] RUSTLE_POLISH_JUNCTION_SNAP must be off, equiv or reads (got '$RUSTLE_POLISH_JUNCTION_SNAP')" >&2; exit 2 ;;
 esac
 case "${RUSTLE_NONCANON:-}" in ""|u12|track) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12, track or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac   # refused before any work (see final_noncanon)
+case "${RUSTLE_FAMILY_MEMBERS:-0}" in 0) ;; 1) for v in mmseqs minimap2; do command -v $v > /dev/null || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS needs $v on PATH" >&2; exit 2; }; done
+     [ "${RUSTLE_RANKED_LIST:-1}" = 1 ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS needs the ranked list (RUSTLE_RANKED_LIST=0 is set)" >&2; exit 2; } ;;
+  *) echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS must be 0 or 1 (got '$RUSTLE_FAMILY_MEMBERS')" >&2; exit 2 ;; esac
 # the one-read switches (audit 2026-12-17: checked inside the stages, a typo cost the assembly or silently dropped the one-read models)
 case "${RUSTLE_ONEREAD_MODEL:-r1899}" in r1899|r1806) ;; *) echo "[rustle_pipeline] RUSTLE_ONEREAD_MODEL must be r1899 or r1806 (got '$RUSTLE_ONEREAD_MODEL')" >&2; exit 2 ;; esac
 case "${RUSTLE_RANKED_TAIL:-tables}" in 0|1|tables) ;; *) echo "[rustle_pipeline] RUSTLE_RANKED_TAIL must be 0, 1 or tables (got '$RUSTLE_RANKED_TAIL')" >&2; exit 2 ;; esac
@@ -2374,7 +2382,7 @@ final_noncanon() {
   else
     a=(--bam "$d/reads.bam" --fasta "$FASTA" --out "$d/x" $(child_threads) ${BIN:+--bin "$BIN"} ${CONTIG:+--contig "$CONTIG"})
   fi
-  if RUSTLE_NONCANON= RP_LAYERS_BG=0 RP_ASM_JUNCTIONS=majority RP_NO_PREFLIGHT=1 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" \
+  if RUSTLE_NONCANON= RUSTLE_FAMILY_MEMBERS=0 RP_LAYERS_BG=0 RP_ASM_JUNCTIONS=majority RP_NO_PREFLIGHT=1 RUSTLE_SEED_POOL="$SEED_POOL" RUSTLE_SEED_AS_RATIO="$SEED_RATIO" \
        bash "$0" assemble "${a[@]}" >> "$OUT.noncanon.log" 2>&1 && [ -s "$d/x.final.gtf" ] \
      && rs_run bam_tables noncanon-admit "$OUT.final.gtf" "$d/x.final.gtf" "$reads" "$FASTA" "$OUT.final.noncanon.tmp.gtf" "$thr" >> "$OUT.noncanon.log" 2>&1 \
      && [ -s "$OUT.final.noncanon.tmp.gtf" ]; then
@@ -2425,6 +2433,14 @@ gtf_tpm() {
   if rs_run utilities gtf-tpm "$1" "$1.tpm.tmp" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; then mv -f "$1.tpm.tmp" "$1"; say "$(tail -1 "$1.tpm.log")"
   else rm -f "$1.tpm.tmp"; say "WARNING the TPM recount of $1 failed (see $1.tpm.log); its TPM values are the assembler's"; fi
 }
+# RUSTLE_FAMILY_MEMBERS=1 (opt-in, row 2605): members of multi-copy families that have reads but no transcript, appended to $OUT.final.gtf. Runs after the
+# ranked list because it picks from it (which therefore keeps these chains in tiers 2 and 3). A failure leaves $OUT.final.gtf as it was.
+final_family_members() {
+  rm -f "$OUT.family_members.gtf"; [ "${RUSTLE_FAMILY_MEMBERS:-0}" = 1 ] || return 0
+  if [ -s "$OUT.ranked.gtf" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/family_members.py" "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" > "$OUT.family_members.log" 2>&1; then
+    cat "$OUT.family_members.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; gtf_tpm "$OUT.final.gtf"
+  else rm -f "$OUT.family_members.gtf"; say "assemble: WARNING the family member step failed (see $OUT.family_members.log); $OUT.final.gtf is without it"; fi
+}
 layered_report() {
   if [ -s "$OUT.final.gtf" ]; then
     say "assemble: $(awk -F'\t' '$3=="transcript"' "$OUT.final.gtf" | wc -l) transcripts in the layered assembly $OUT.final.gtf (log $OUT.final.log)"
@@ -2440,6 +2456,7 @@ layered_report() {
     gtf_tpm "$OUT.final.gtf"
     final_nmd
     ranked_list   # tier 1 = this final.gtf, after the ends, ptc and non-canonical steps
+    final_family_members
   else
     say "assemble: WARNING the layered assembly failed (see $OUT.final.log); $OUT.gtf and the families input are unaffected"
   fi
@@ -3861,6 +3878,7 @@ merged_env() {
   if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
   if [ "${RUSTLE_FINAL_ENDS:-both}" != both ]; then printf 'final_ends=%s\n' "$RUSTLE_FINAL_ENDS"; fi
   if [ -n "${RUSTLE_NONCANON:-}" ]; then printf 'noncanon=%s\n' "$RUSTLE_NONCANON"; fi
+  if [ "${RUSTLE_FAMILY_MEMBERS:-0}" != 0 ]; then printf 'family_members=%s\n' "$RUSTLE_FAMILY_MEMBERS"; fi
   if [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" != 1 ]; then printf 'long_intron_rival=%s\n' "$RUSTLE_LONG_INTRON_RIVAL"; fi
   if [ "${RP_ASM_JUNCTIONS:-strict}" != strict ]; then printf 'asm_junctions=%s\n' "$RP_ASM_JUNCTIONS"; fi
   if [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" != 0 ]; then printf 'unspliced_relatives=%s\n' "$RUSTLE_UNSPLICED_RELATIVES"; fi

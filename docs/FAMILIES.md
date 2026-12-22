@@ -3786,6 +3786,133 @@ copy, on 396 planted gorilla copies and 16 real orangutan loci (pri against alt)
 - The hallmark columns rank; they do not decide. Equidistance >= 0.9 is the strongest sign seen on real reads (2 of 2 found
   copies at the top on PPY; post hoc, one individual).
 
+## Paralogs that have reads but no transcript: `RUSTLE_FAMILY_MEMBERS` (row 2605)
+
+### Current state
+Opt-in since 2026-12-22, off by default. `RUSTLE_FAMILY_MEMBERS=1` adds to `PREFIX.final.gtf` one or two models for each paralog of a gene family
+that has reads but got no transcript. It raises the share of detectable paralogs found from 0.82-0.96 to 0.95-1.00 on 12 samples and
+lowers transcript-level precision by 0.6 to 1.4 points on the seven where precision was measured. That fails the bar set beforehand (0.5 points), and the
+run-time bar fails on half of the samples, so it is not proposed as a default. It does not find paralogs without reads.
+
+### Why paralogs were missed
+Example: RAB6C and RAB6D, intronless relatives of RAB6A, have 58 and 67 reads over at least half of the gene in testis (A119b; 56 and 66 of them unspliced) and got
+no transcript of their own. The causes, traced gene by gene:
+
+| cause | example |
+|---|---|
+| the rules for single-exon models (support floor, removal next to a spliced transcript, internal priming) drop the unspliced model | RAB6C |
+| the unspliced reads of both strands were pooled and the model put on the wrong strand | RAB6D |
+| every read has a different intron chain, so no chain has two reads | KRT31 (6 reads) |
+| one non-canonical intron makes the assembler leave out the whole read | FAM86B1 |
+
+These rules are right genome-wide: one read, or a pile of unspliced reads, is weak evidence by itself. The step uses a second piece of evidence, a
+transcribed relative. Before this, `PREFIX.ranked.gtf` already held a chain for 622 of the 626 spliced Compara paralogs with 3 or more full reads (A119b);
+they were known and filtered out.
+
+### The rule
+`tools/family_members.py`, run by `assemble` (and `all`) after the ranked list.
+
+1. **Candidates.** Multi-exon chains of tiers 2 and 3 of `PREFIX.ranked.gtf`; chains of 3 or more primary reads that hold a non-canonical intron; models
+   from unspliced primary reads: 3 or more reads with both ends within 50 bp, or with the 3' end within 50 bp, or that all contain one reading frame.
+2. **No model there yet.** No transcript of `final.gtf` covers half of the candidate on its strand; and the candidate is not another isoform (it does not
+   contain half of a spliced transcript, nor share an intron with one that covers half of its reading frame).
+3. **A transcribed relative.** At least half of the candidate's longest reading frame (80 amino acids or more) aligns to that of another transcribed locus
+   (mmseqs). A chain may instead align over half of its spliced sequence (minimap2); one seen in one read then needs two introns, one of them at the same point in
+   the relative. The relative of a one-read chain must be a gene of `final.gtf`, unless both places have 3 reads. Soft-masked frames or alignments do not count.
+4. **Unspliced candidates must be whole intronless copies.** The alignment covers half of both frames, the frame is a quarter of the model or more, and no
+   exon is shared with a spliced transcript (0.8 of both frames when one is shared outside the frame); or 0.8 of both frames align and the relative is a
+   spliced gene of `final.gtf`, however long the untranslated ends.
+5. **Best of its place.** One chain and one unspliced model per place: most reads (counted up to 3), then most bases aligned to the relative.
+
+### Running it
+```bash
+RUSTLE_FAMILY_MEMBERS=1 tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out PREFIX
+```
+| | |
+|---|---|
+| needs | `mmseqs` and `minimap2` on PATH, `--fasta`, the ranked list (refused at start with `RUSTLE_RANKED_LIST=0`), a genome with soft-masked repeats |
+| reads | oriented cDNA reads (Iso-Seq). For unspliced reads the read strand is taken as the transcript strand and the `ts` tag is not read: do not use it on unoriented cDNA |
+| writes | the models in `PREFIX.final.gtf`, tagged `rescued "family"` and `family_like "RELATIVE"`; the same models alone in `PREFIX.family_members.gtf`; `PREFIX.family_members.log` |
+| changes | nothing else: existing transcripts stay, only `cov` / `TPM` are recomputed; off = byte-identical output (both checked on WTC11) |
+| time | 79-132 s on five ape samples, 250 s on HG002, 314 s on A119b, 72 threads: 0.17-0.39 of the assembly's own time (bar 0.25, missed on 4 of 8 samples) |
+| take them out | `grep -v 'rescued "family"'` leaves their exon lines; drop the transcript ids of `PREFIX.family_members.gtf` instead |
+
+`PREFIX.ranked.gtf` is written before the step, so it keeps the added chains in tiers 2 and 3. The `families` stage does not read the added models: the family
+tables do not list them.
+
+### How it was measured
+**Paralogs scored:** 419 Compara families, the hand-picked families of the benchmark, and the 362 genes of 80 Soto families: 1,716 human genes. In the apes, the RefSeq genes
+with the same symbols. **Detectable:** 3 or more primary reads in the gene's sense direction, each with half of its bases in the gene's exons and covering half of
+them. Direction matters: over NPIPP1, 1,169 of 1,320 reads are antisense.
+
+**Found, two rules.** *Original:* for a one-exon gene, a one-exon model on its strand with half of each covered by the other; for a spliced gene, a spliced model assigned to
+it. *Wider, added during the work:* also a model on its strand that covers half of the gene's exons and has half of its own bases there (or, spliced, is assigned to it). It was added because genes such as
+OR4N4 are annotated with one exon while 584 of their 620 reads are spliced. All tools are scored with the same rule.
+
+Share of detectable paralogs found, wider rule. FLAIR is run with `--allow_paralogs`.
+
+| sample | detectable | default | with the step | StringTie | FLAIR | transcript precision (%) | use |
+|---|---|---|---|---|---|---|---|
+| A119b testis | 807 | 0.876 | 0.971 | 0.939 | 0.963 | 21.0 -> 20.4 | development |
+| HG002 cell line | 384 | 0.888 | 0.961 | 0.919 | 0.964 | 28.3 -> 27.5 | development |
+| WTC11 r2 | 251 | 0.884 | 0.968 | | | | its missed genes were read before the last version |
+| ENCODE lung, donor 1 | 207 | 0.889 | 0.966 | | | | unseen |
+| ENCODE atrium, donor 1 | 199 | 0.879 | 0.980 | | | | unseen |
+| ENCODE lung, donor 2 | 203 | 0.867 | 0.995 | | | | unseen |
+| ENCODE atrium, donor 2 | 126 | 0.817 | 0.968 | | | | unseen |
+| gorilla testis OR6737 | 196 | 0.867 | 0.954 | 0.923 | 0.939 | 38.6 -> 37.2 | totals of the version before were seen |
+| gorilla fibroblast KB3781 | 134 | 0.955 | 0.978 | 0.970 | 0.985 | 39.5 -> 38.8 | same |
+| bonobo fibroblast PR00251 | 110 | 0.927 | 0.991 | 0.955 | 0.982 | 25.4 -> 24.4 | same |
+| Bornean orangutan fibroblast AG05252 | 109 | 0.917 | 0.963 | 0.917 | 0.972 | 35.3 -> 34.5 | same |
+| Sumatran orangutan fibroblast AG06213 | 127 | 0.937 | 0.984 | 0.913 | 0.953 | 39.7 -> 38.9 | same |
+
+Empty cells were not measured.
+
+| pooled | default | with the step | StringTie | FLAIR |
+|---|---|---|---|---|
+| five apes, wider rule | 619 / 676 | 657 (0.972) | 632 (0.935) | 651 (0.963) |
+| five apes, original rule | 604 | 638 (0.944) | 620 (0.917) | 639 (0.945) |
+| four ENCODE samples, wider rule | 638 / 735 | 719 (0.978) | | |
+| four ENCODE samples, original rule | 609 | 683 (0.929) | | |
+
+What can be said: more than StringTie under both rules; level with FLAIR. "More than FLAIR" holds on the apes under the wider rule only.
+
+**The added models.** "Right" = the model is assigned to, or covers half of, an annotated gene on its strand. This asks whether a gene is there, not whether the chain is
+exact.
+
+| | added | spliced, right | unspliced, right |
+|---|---|---|---|
+| A119b | 7,804 | 0.87 (default's own: 0.88) | 0.31 (default's own: 0.04) |
+| HG002 | 4,648 | 0.86 | 0.28 |
+| five apes | 2,021-4,550 | 0.81-0.89 | 0.12-0.57 |
+
+### What is still missed
+- **Too few reads anywhere: 459 of the 1,716.** Seven human samples together find 1,243 (0.724); of the 914 detectable in at least one, 900 (0.985). Largest groups of the
+  459: USP17L (53), TAF11L (45), beta-defensins (23), FAM90A (18), PRAMEF and interferon alpha (11 each), keratin-associated and late cornified envelope genes. The two lung and
+  two heart samples together added 30.
+- **Detectable but missed on A119b: 23 of 807.** Most have 3 to 10 reads; some have no relative with a similar reading frame (DDTL, whose locus here is antisense to DDT), or
+  sit in a transcript that runs through several genes (UPK3BL2, NPIPB14P, AC105052.1). For 4 of the 23 a model holds the whole reading frame but too little of the
+  annotated gene to count (EIF5AL1, which has long untranslated ends).
+
+### Tried and rejected
+| idea | result |
+|---|---|
+| nucleotide similarity as the evidence for unspliced models | 0.00-0.03 right without protein support, at any read count (A119b) |
+| read count as the evidence for unspliced models that match only another candidate | with 20 or more reads, 0.09-0.12 (A119b) and 0.08-0.10 (HG002) lie in an annotated intronless gene, against 0.40-0.59 when the relative is a spliced gene of `final.gtf` |
+| intact copies whose frame lies in an exon of a spliced transcript | 0.05-0.14 right |
+| relatives found only in the genome, not transcribed | best class 0.63-0.66 right, but 3 paralogs for about 440 models |
+| listing paralogs without reads by searching the genome with the found proteins (miniprot, A119b) | 1,164 found + 299 located of 1,716 = 0.853 (bar 0.95); 0.49 of the 16,987 places on an annotated gene (bar 0.50); families silent in the tissue have no protein to search with |
+
+Rows 1919 and 2493 failed on a similar idea because their unspliced candidates were wide piles of overlapping reads, not models with the reads' own ends.
+
+### Open
+- Default or opt-in: the user's call. The cost is the precision above, and most added chains rest on one read.
+- The `families` stage could read the added models; not tested.
+- Together with the single-exon rule of row 2603 (another session): not run.
+- Precision and the other assemblers on WTC11 and the ENCODE samples: not measured.
+
+Scorers, per-gene tables, the four frozen versions and the pre-registration: workspace `r2605_family_members` (`RESULT.md` there maps the files).
+
 ## A haplotype panel as one variation graph per family, and what the graph stage reads from it (rows 2583-2586, 2593, 2594)
 
 Ren et al. 2026 give the copies of each SD gene family cut from hundreds of haplotype assemblies: a set of sequences, not a

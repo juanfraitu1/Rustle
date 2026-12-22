@@ -2872,6 +2872,11 @@ placeholder `+`) strand. On A119b / HG002 Kinnex: annotated single-exon coding g
 single-exon precision 0.033 -> 0.049 / 0.227 -> 0.260, fewer single-exon models, multi-exon transcripts identical.
 `RUSTLE_POLISH_MONO_SHADOW=0` (experiments only) drops the shadow rule from the polish step: 4 to 17 times the
 single-exon models, precision bar fails on both samples.
+Opt-in, off by default (row 2605, 2026-12-22): `RUSTLE_FAMILY_MEMBERS=1` adds to `PREFIX.final.gtf` a model for each paralog of a
+gene family that has reads but no transcript, when its reading frame aligns to that of another transcribed locus (tags `rescued
+"family"`, `family_like`; the same models alone in `PREFIX.family_members.gtf`). Needs mmseqs and minimap2 and oriented (Iso-Seq) reads.
+Detectable paralogs found on five ape samples 0.916 -> 0.972; transcript-level precision 0.6 to 1.4 points lower, which fails its bar;
+1 to 5 minutes. Rule, tables, limits and rejected ideas: `docs/FAMILIES.md`, "Paralogs that have reads but no transcript".
 A fifth default (2026-12-15, user, row 2427; `RUSTLE_FINAL_ENDS=0` off, `3` or `5` one end only): each end of a spliced
 model of `PREFIX.final.gtf` moves to the most extended end that enough reads with its chain reach, instead of the most
 extended read (tag `ends_moved`; chains unchanged). LRGASP cDNA-PacBio: full matches with both ends at the annotated ends
