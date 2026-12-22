@@ -457,8 +457,8 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
                 gene_graph.build(d, loci, links, {frozenset(l.split('\t')[i] for i in (0, 5)) for l in links.splitlines()}, store)
                 write(os.path.join(d, 'retro.tsv'), 'member\tparent\tjunctions_followed\tjunctions_of_that_transcript\tbest_transcripts\tn_best', [x for pn, v in sorted(kids.items()) for x in retro_followed(d, pn, v)])
             else: gene_graph.build(d, loci, store=store)
-            if hv: sr = vgstore.sites(d, os.path.join(d, 'graph.gfa'), set(loci))   # vg rna -r keeps only copies + transcripts: HAP paths live in graph.gfa (same bases, node ids of graph.gfa)
-            if hv and pnl: panel_sites(d, sr, O, PV)
+            if hv and os.environ.get('RUSTLE_GRAPH_SITES') == '1': sr = vgstore.sites(d, os.path.join(d, 'graph.gfa'), set(loci))   # vg rna -r keeps only copies + transcripts: HAP paths live in graph.gfa (same bases, node ids of graph.gfa)
+            if hv and pnl and os.environ.get('RUSTLE_GRAPH_SITES') == '1': panel_sites(d, sr, O, PV)
         except SystemExit as x: return (f, len(loci), f'failed: {str(x)[:80]}')
         if rust: G, gg, gs, models = by_rust(rust, d, [x for x, on in (('--node-pairs', not by_position), ('--near-ends', near), ('--by-column', column)) if on])
         else: G = Graph(d, by_position, near, column); gg = g2g(G); write(os.path.join(d, 'g2g.tsv'), G2G, gg); gs, models = g2s(G); write(os.path.join(d, 'g2s.tsv'), G2S, gs)
@@ -493,6 +493,7 @@ def stage(fam, genome, gtf, out, extra=None, only=None, cap=200, by_position=Tru
           + (f' ({b / a:.3f})' if a else '') + f"; {sum(r[7] for r in ok)} of {sum(r[6] for r in ok)} silent copies receive junctions -> {os.path.join(out, 'summary.tsv')}")
 
 def selftest():
+    os.environ['RUSTLE_GRAPH_SITES'] = '1'                       # the site classes are opt-in (user 2026-12-22)
     import tempfile
     assert to_genome(('c', '+', 100, 200), [(0, 10), (24, 34)]) == [(100, 110), (124, 134)]
     assert to_genome(('c', '-', 100, 200), [(0, 10), (24, 34)]) == [(166, 176), (190, 200)]

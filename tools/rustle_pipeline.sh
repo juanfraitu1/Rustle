@@ -405,12 +405,15 @@
 #     label, PSV label, EM status / reads, `missing` verdict + status, psv_clusters, candidates, editing, pseudogene, relatives,
 #     sibling, repeat, eq_group / eq_em, isoform_use_p / call, hap_junction_calls, hom, psi_differs, exonmap, guided (transcripts),
 #     reads), reads.tsv.gz (per read: primary copy, tied copies, transcript, haplotype, placed, class, em_share), family.gfa (the
-#     graph, every path tagged with its row) and family.sites.tsv (PSV / ALLELE / MIXED); aggregate.tsv per family (+ sd_context).
+#     graph, every path tagged with its row) and, with RUSTLE_GRAPH_SITES=1, family.sites.tsv (PSV / ALLELE / MIXED); aggregate.tsv per family (+ sd_context).
+#     RUSTLE_GRAPH_SITES=1 (OPT-IN since 2026-12-22, user: off until the graph build is checked on small cases; unset = no site
+#     classes: sites.tsv, family.sites.tsv and family.panel_sites.tsv are not written and aggregate.tsv counts 0).
 #     Every join is optional: a stage table that is missing (its stage not run, an opt-in switch off) leaves its column `.` (the
 #     support tier's copies.layers.tsv is a run summary and joins nothing per path). Nothing is computed again and no read is
 #     aligned to the graph. A family above 200 copies or with a tool call over
 #     RUSTLE_GRAPH_TIMEOUT seconds (default 600) keeps the same tables in genome coordinates, status `linear`. Changes no product.
-#     RUSTLE_PANEL=DIR (DEFAULT when the genome has the sidecar directory FASTA.panel, user 2026-12-21, rows 2585 / 2586; empty = off):
+#     RUSTLE_PANEL=DIR (OPT-IN again since 2026-12-22, user; was the default with the sidecar FASTA.panel on 2026-12-21, rows 2585 / 2586;
+#     needs RUSTLE_GRAPH_SITES=1):
 #     a haplotype panel read off its family graphs (tools/panel_graph.py build + sites: X.sites.vcf, X.cover.bed on this genome).
 #     FAMILY/family.panel_sites.tsv then says per phased site of the sample how many panel sequences carry its base (HG002 / A119b,
 #     unseen families: 0.906 / 0.922 of PASS sites are panel alleles, `editing` sites 0 of 19). Changes no other file.
@@ -2732,7 +2735,7 @@ stage_graphcmp() {
 }
 # graph: OPT-IN, named only (register 2569, never part of `all`). graphcmp's family graphs with every stage's result joined on.
 stage_graph() {
-  local gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3} vcf= pl= pn=${RUSTLE_PANEL-$FASTA.panel}
+  local gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3} vcf= pl= pn=${RUSTLE_PANEL-}
   [ -z "${RUSTLE_PANEL-}" ] || [ -d "$RUSTLE_PANEL" ] || { echo "[rustle_pipeline] graph: RUSTLE_PANEL is not a directory: $RUSTLE_PANEL" >&2; exit 2; }
   [ -d "$pn" ] || pn=
   [ -s "$gtf" ] || gtf="$OUT.gtf"
