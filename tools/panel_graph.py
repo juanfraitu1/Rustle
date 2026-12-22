@@ -167,6 +167,7 @@ def build(out, ref, haps, threads=8):
     with open(out + '.stats.tsv', 'w') as h: h.write('\t'.join(k for k, _ in row) + '\n' + '\t'.join(str(v) for _, v in row) + '\n')
     print(' '.join(f'{k}={v}' for k, v in row)); return dict(row)
 
+MAXSEG = 20                                                     # longest stretch between two anchors read base by base
 def sites(out):
     """seqwish joins identical aligned bases only: a substitution is a one-base node between the same two flanking steps as the
     reference copy's own one-base node, whichever sequence carries it; walks in reverse are read on the other strand"""
@@ -183,32 +184,48 @@ def sites(out):
             f = l.split('\t', 3)
             if f[1] in R: walk[f[1]] = f[2].split(',')
     flip = lambda x: x[:-1] + ('-' if x[-1] == '+' else '+'); base = lambda x: S[x[:-1]] if x[-1] == '+' else S[x[:-1]].translate(RC)[::-1]
-    want = {}                                                   # reference copy -> flank pairs of its one-base nodes
+    # anchors: nodes a reference copy's walk passes once (a repeat inside the copy folds onto itself and names no single position).
+    # A sequence is read between two consecutive anchors it shares with its copy: same length there = base by base, so a
+    # substitution next to another one is read too (register 2593: the flank-pair reader gave sites no alignment has and missed these)
+    idx, off, rs = {}, {}, {}
     for r, w in walk.items():
-        # a pair of flanks the copy's walk passes more than once (a repeat inside the copy folded onto itself, either strand)
-        # names no single position: no site is read there (register 2593: such places gave sites no alignment has)
-        n = collections.Counter(p for j in range(1, len(w) - 1) for p in {(w[j - 1], w[j + 1]), (flip(w[j + 1]), flip(w[j - 1]))})
-        want[r] = {(w[j - 1], w[j + 1]) for j in range(1, len(w) - 1) if len(S[w[j][:-1]]) == 1 and n[w[j - 1], w[j + 1]] == 1}
-    cov, alt = collections.Counter(), collections.Counter()
+        n = collections.Counter(x[:-1] for x in w); o = 0; off[r] = []
+        for x in w: off[r].append(o); o += len(S[x[:-1]])
+        idx[r] = {x: j for j, x in enumerate(w) if n[x[:-1]] == 1}; rs[r] = ''.join(base(x) for x in w)
+    cov, alt, covn, covb = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
     for l in open(out + '.gfa'):
         if l[0] != 'P': continue
         f = l.split('\t', 3); r = of.get(f[1])
         if r not in walk: continue
-        w = f[2].split(','); k = W[f[1]]; wr = want[r]; got = set()
+        w = f[2].split(','); k = W[f[1]]; ix = idx[r]; wr = walk[r]
         for x in {x[:-1] for x in w}: cov[r, x] += k
-        for j in range(1, len(w) - 1):
-            if len(S[w[j][:-1]]) != 1: continue
-            if (w[j - 1], w[j + 1]) in wr: got.add((w[j - 1], w[j + 1], base(w[j])))
-            elif (flip(w[j + 1]), flip(w[j - 1])) in wr: got.add((flip(w[j + 1]), flip(w[j - 1]), base(flip(w[j]))))
+        v = [flip(x) for x in reversed(w)]
+        if sum(x in ix for x in v) > sum(x in ix for x in w): w = v
+        nodes, bases, got, pi, pj = set(), set(), set(), None, None
+        for i, x in enumerate(w):
+            j = ix.get(x)
+            if j is None: continue
+            nodes.add(j)
+            if pj is not None and j > pj:
+                a0 = off[r][pj] + len(S[wr[pj][:-1]]); m = off[r][j] - a0
+                if 0 < m <= MAXSEG:
+                    h = ''.join(base(y) for y in w[pi + 1:i])
+                    if len(h) == m:
+                        for t in range(m):
+                            bases.add(a0 + t)
+                            if h[t] != rs[r][a0 + t]: got.add((a0 + t, h[t]))
+            pi, pj = i, j
+        for j in nodes: covn[r, j] += k
+        for p in bases: covb[r, p] += k
         for g in got: alt[(r, *g)] += k
     rows, bed = [], []
     for r, w in sorted(walk.items()):
         c, pos = R[r]
         for j, x in enumerate(w):
             n = len(S[x[:-1]]); bed.append((c, pos - 1, pos - 1 + n, cov[r, x[:-1]], r))
-            if n == 1 and 0 < j < len(w) - 1:
-                ref = base(x); ac = {b: alt[r, w[j - 1], w[j + 1], b] for b in 'ACGT'}; an = sum(ac.values())   # the copy's own base is one of the four
-                rows += [(c, pos, ref, b, ac[b], an, r) for b in 'ACGT' if b != ref and ac[b] and (w[j - 1], w[j + 1]) in want[r]]
+            for t in range(n):
+                p = off[r][j] + t; ref = rs[r][p]; an = (covn[r, j] if x in idx[r] else 0) + covb[r, p]
+                rows += [(c, pos + t, ref, q, alt[r, p, q], an, r) for q in 'ACGT' if q != ref and alt[r, p, q]]
             pos += n
     rows.sort(key=lambda x: (x[0], x[1], x[3])); bed.sort()
     with open(out + '.sites.vcf.tmp', 'w') as h:
