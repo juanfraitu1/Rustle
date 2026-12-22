@@ -416,6 +416,9 @@
 #     graph, every path tagged with its row) and, with RUSTLE_GRAPH_SITES=1, family.sites.tsv (PSV / ALLELE / MIXED); aggregate.tsv per family (+ sd_context).
 #     RUSTLE_GRAPH_SITES=1 (OPT-IN since 2026-12-22, user: off until the graph build is checked on small cases; unset = no site
 #     classes: sites.tsv, family.sites.tsv and family.panel_sites.tsv are not written and aggregate.tsv counts 0).
+#     RUSTLE_GRAPH_PSV=anchor (OPT-IN, register 2594; needs RUSTLE_GRAPH_SITES=1): the PSV rows of family.sites.tsv are read base by base
+#     between nodes two copies share (one row per copy position; a substitution next to another difference is read too); unset =
+#     one row per bubble. Other rows and files unchanged.
 #     Every join is optional: a stage table that is missing (its stage not run, an opt-in switch off) leaves its column `.` (the
 #     support tier's copies.layers.tsv is a run summary and joins nothing per path). Nothing is computed again and no read is
 #     aligned to the graph. A family above 200 copies or with a tool call over
