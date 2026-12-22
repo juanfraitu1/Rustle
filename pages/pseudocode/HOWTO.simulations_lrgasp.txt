@@ -52,15 +52,14 @@ simulations/tables
   guided/SET.guided.txt    output of guide_proto.py score; guided/SET.union.txt = hidden transcripts, found by any tool
   sirv.end2.txt, sirv.pri.txt   spike-ins found / false per tool
 
-  MIXED DATES on the published page: the accuracy figure and the spike-in block are at the default of 15 Dec 2026; the class-code,
-  SQANTI3 and guided figures are from the Rustle run of 14 Dec 2026 (they were not redone on 15 Dec). The page does not say so since the text was trimmed (2026-12-22).
+  All Rustle numbers of the tab: rerun of 2026-12-22 at commit 2a2dd6fd (six sets, every view, SIRV, ERCC); the simulations.html hash above predates it.
   StringTie, FLAIR and IsoQuant were never rerun: their runs are of 17 Nov to 14 Dec 2026.
 
 simulations/jobs    (Slurm; no path inside, everything from the environment: see config.sh and sets.tsv)
   config.sh, paths.sh, sets.tsv   settings: RUN, RUSTLE, RUSTLE_BIN, tool folders; one line per dataset in sets.tsv
   00_other_tools.sbatch   StringTie, IsoQuant, FLAIR without and with the guide. Once.
   01_rustle_set.sbatch    Rustle (without and with the guide) + gffcompare + guided score + SQANTI3 for one dataset
-  02_tables.sbatch        writes simulations/tables: score.py, sirv.py, reduce_class_codes.py, reduce_sqanti.py, copies of the guided scores
+  02_tables.sbatch        writes simulations/tables: score.py, sirv.py, reduce_class_codes.py, reduce_sqanti.py, copies of the guided scores, ercc.py (es, heart)
   curve.py, guide_proto.py, guided_union.py, sqanti_prep.py   helpers, copied in so that nothing is imported from the Rustle repository
                           (curve.py = bench/famcmp/curve.py; guide_proto.py = bench/famcmp/guide_proto.py of commit 9adbaae4, since removed
                           from the repository, tag python-2026-12-14)
@@ -118,6 +117,8 @@ Checked: both builders give the published bytes; build.py --bambu gives the priv
   scripts made class_codes.tsv and sqanti_categories.tsv. Run on the existing LRGASP runs, the staged collect.py, manual.py,
   quant_score.py (READING=B), quant_score_pooled.py and build_quant.py give the five tables of lrgasp/tables again, byte for byte.
   (sirv.py: a last line "key example", different at every run, was taken out of the script and the table.)
+Simulations 01_rustle_set.sbatch and 02_tables.sbatch were run as they stand on 2026-12-22 (other tools' GTFs and SQANTI3 tables named in / linked
+  under the run root; 00_other_tools.sbatch not run; yeast single-exon numbers in gen2.py's caption: gffcompare by hand).
 Not reproduced: the .sbatch files were rewritten from the jobs that ran (paths taken out, tool rerun steps merged) and were NOT run
   in this form. The runs behind the tables used older snapshots of the driver (git 9adbaae4 and private builds for Simulations,
   77294a95 for LRGASP), so a rerun on today's defaults will give other numbers.

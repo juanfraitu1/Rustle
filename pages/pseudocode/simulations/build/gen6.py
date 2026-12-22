@@ -10,7 +10,7 @@ fig = ('<!--ERCC--><figure class="card"><div class="plot"><h3>ERCC spike-ins (un
        f'<th>Mouse ES, {ne} ERCCs with 3 or more reads</th><th>Mouse heart, {nh} ERCCs with 3 or more reads</th></tr></thead><tbody>'
        + ''.join(f'<tr><td>{t}</td>{cell(es, t)}{cell(ht, t)}</tr>' for t in ('Rustle', 'StringTie', 'IsoQuant', 'FLAIR')) + '</tbody></table></div>'
        '<figcaption>Found = a single-exon transcript on the + strand covering 0.8 of the ERCC; other models = every further transcript on an ERCC sequence (a piece, the other strand, or spliced). '
-       'Heart: the reads are tail-trimmed and stop just before the poly-A run that ends each ERCC reference sequence, so Rustle\'s internal-priming filter removes all of them.</figcaption></figure>'
+       'Heart: the reads are tail-trimmed and stop just before the poly-A run that ends each ERCC reference sequence, so Rustle\'s internal-priming filter removes them; 5 come back through later steps.</figcaption></figure>'
        '<style>.wt{border-collapse:collapse;width:100%;font-size:.85rem}.wt th,.wt td{text-align:left;vertical-align:top;padding:.4rem .6rem;border-bottom:1px solid var(--line)}.wt th{font-weight:600;color:var(--muted)}.wt .mu{color:var(--muted)}</style><!--/ERCC-->')
 p = sys.argv[1]; h = open(p).read(); h = re.sub(r'\n?<!--ERCC-->.*?<!--/ERCC-->', '', h, flags=re.S)
 a = h.index('<!--/MISS-->') + len('<!--/MISS-->'); h = h[:a] + '\n' + fig + h[a:]
