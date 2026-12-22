@@ -173,7 +173,7 @@ All files start with the prefix given to `--out`.
 
 | file | content |
 |---|---|
-| `PREFIX.final.gtf` | **the transcripts.** Each carries its read count, coverage, TPM and longest open reading frame as attributes |
+| `PREFIX.final.gtf` | **the transcripts.** Each carries its amount (`count`, `cov`, `TPM`: every primary read, shared among the transcripts it fits), the number of reads that show its whole intron chain (`reads`) and its longest open reading frame as attributes |
 | `PREFIX.guided.gtf` | with `--guide`: the transcripts with the annotation taken into account |
 | `PREFIX.gtf` and other `PREFIX.*.gtf` | intermediate layers; use `final.gtf` |
 | `PREFIX.counts.tsv` | several samples: `transcript_id`, `gene_id`, one column of reads per sample |

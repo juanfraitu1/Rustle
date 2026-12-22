@@ -290,10 +290,13 @@ enum Cmd {
     },
     /// `cov` and `TPM` recomputed on every transcript line from its `reads` over the whole file, replacing any present
     /// (row 2499: rescued, one-read and guide models had none and the rest did not sum to 1e6). The driver runs it last on
-    /// PREFIX.final.gtf and PREFIX.guided.gtf.
+    /// PREFIX.final.gtf and PREFIX.guided.gtf, with --bam (row 2607, DEFAULT, user 2026-12-22): from the counts of `sample-counts`
+    /// (every primary read, a shortened one too, shared among the transcripts it fits), also written as `count`.
     GtfTpm {
         gtf: String,
         out: String,
+        #[arg(long)]
+        bam: Option<String>,
     },
     /// Reads in transcript orientation by their polyA tail, tail cut off: FASTQ on stdin -> FASTQ on stdout, counts on
     /// stderr (register 1973). The port of tools/orient_reads.py, byte for byte; stage `map` runs it for ccs and ont-cdna.
@@ -553,7 +556,17 @@ fn main() -> Result<()> {
         Cmd::GffToGtf { gff, chrom, out } => gff_to_gtf::run(&gff, &chrom, &out),
         Cmd::GtfPtc { gtf, fasta, out } => gtf_ptc::run(&gtf, &fasta, &out),
         Cmd::GtfNmd { gtf, fasta } => gtf_nmd::run(&gtf, &fasta),
-        Cmd::GtfTpm { gtf, out } => rustle::gtf_tpm::run(&gtf, &out),
+        Cmd::GtfTpm { gtf, out, bam } => {
+            let counts = match bam {
+                None => None,
+                Some(b) => {
+                    let txs = count_transcripts(&gtf)?;
+                    let c = count_bam(&txs, &b, "BAM", rustle::sample_counts::Split::EmEnds)?;
+                    Some(txs.into_iter().map(|t| t.id).zip(c).collect())
+                }
+            };
+            rustle::gtf_tpm::run(&gtf, &out, counts.as_ref())
+        }
         Cmd::OrientReads => orient_reads::run(),
         Cmd::OneReadClean { base, f1, bam, fasta, out, threads, min_introns, table } => one_read::clean(&base, &f1, &bam, &fasta, &out, threads, &min_introns, table.as_deref()),
         Cmd::OneReadLoci { base, cand, bam, table, out, threads, only } => one_read::loci(&base, &cand, &bam, &table, &out, threads, only.as_deref().unwrap_or("")),
@@ -813,14 +826,11 @@ fn end_artifacts_run(gtf: &str, fasta: &str, out: &str, mode: &str, flags: Optio
     Ok(())
 }
 
-fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rustle::sample_counts::Split) -> Result<()> {
-    use anyhow::{ensure, Context};
-    use noodles_sam::alignment::record::cigar::op::Kind;
-    use rustle::sample_counts::{count, Tx};
+/// The transcripts of a GTF with their exons, in file order.
+fn count_transcripts(gtf: &str) -> Result<Vec<rustle::sample_counts::Tx>> {
+    use anyhow::Context;
+    use rustle::sample_counts::Tx;
     use std::collections::BTreeMap;
-    use std::io::Write;
-    let (bams, names): (Vec<&str>, Vec<&str>) = (bams.split(',').collect(), samples.split(',').collect());
-    ensure!(bams.len() == names.len(), "sample-counts: {} BAMs but {} sample names", bams.len(), names.len());
     let attr = |s: &str, k: &str| gtf_attr(s, k).map(String::from);
     let mut by: BTreeMap<String, Tx> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
@@ -836,48 +846,64 @@ fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rus
         });
         tx.exons.push((f[3].parse::<i64>()? - 1, f[4].parse::<i64>()?));
     }
-    let txs: Vec<Tx> = order
+    Ok(order
         .iter()
         .map(|t| {
             let mut x = by.remove(t).unwrap();
             x.exons.sort_unstable();
             x
         })
-        .collect();
+        .collect())
+}
+
+/// Per-transcript counts of one BAM's primary reads (`sample-counts`, `gtf-tpm --bam`).
+fn count_bam(txs: &[rustle::sample_counts::Tx], bam: &str, name: &str, split: rustle::sample_counts::Split) -> Result<Vec<f64>> {
+    use anyhow::Context;
+    use noodles_sam::alignment::record::cigar::op::Kind;
+    use rustle::sample_counts::count;
+    let mut reader = rustle::bam::open_bam(bam, rustle::bam::bgzf_workers()).with_context(|| format!("open {bam}"))?;
+    let header = reader.read_header()?;
+    let refs: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
+    let reads = reader.records().filter_map(|r| {
+        let r = r.unwrap_or_else(|e| panic!("sample-counts: {bam}: {e}"));
+        let fl = r.flags();
+        if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() || fl.is_qc_fail() {
+            return None;
+        }
+        let (Some(id), Some(st)) = (r.reference_sequence_id(), r.alignment_start()) else { return None };
+        let (id, mut p) = (id.ok()?, usize::from(st.ok()?) as i64 - 1);
+        let mut ex = vec![(p, p)];
+        for op in r.cigar().iter() {
+            let op = op.ok()?;
+            match op.kind() {
+                Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => {
+                    p += op.len() as i64;
+                    ex.last_mut().unwrap().1 = p;
+                }
+                Kind::Skip => {
+                    p += op.len() as i64;
+                    ex.push((p, p));
+                }
+                _ => {}
+            }
+        }
+        ex.retain(|e| e.1 > e.0);
+        (!ex.is_empty()).then(|| (refs[id].clone(), ex))
+    });
+    let (c, seen, comp) = count(txs, reads, split);
+    eprintln!("[sample-counts] {name}: seen {seen}, compatible {comp}, unassigned {}", seen - comp);
+    Ok(c)
+}
+
+fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rustle::sample_counts::Split) -> Result<()> {
+    use anyhow::ensure;
+    use std::io::Write;
+    let (bams, names): (Vec<&str>, Vec<&str>) = (bams.split(',').collect(), samples.split(',').collect());
+    ensure!(bams.len() == names.len(), "sample-counts: {} BAMs but {} sample names", bams.len(), names.len());
+    let txs = count_transcripts(gtf)?;
     let mut cols = Vec::new();
     for (bam, name) in bams.iter().zip(&names) {
-        let mut reader = rustle::bam::open_bam(bam, rustle::bam::bgzf_workers()).with_context(|| format!("open {bam}"))?;
-        let header = reader.read_header()?;
-        let refs: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
-        let reads = reader.records().filter_map(|r| {
-            let r = r.unwrap_or_else(|e| panic!("sample-counts: {bam}: {e}"));
-            let fl = r.flags();
-            if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() || fl.is_qc_fail() {
-                return None;
-            }
-            let (Some(id), Some(st)) = (r.reference_sequence_id(), r.alignment_start()) else { return None };
-            let (id, mut p) = (id.ok()?, usize::from(st.ok()?) as i64 - 1);
-            let mut ex = vec![(p, p)];
-            for op in r.cigar().iter() {
-                let op = op.ok()?;
-                match op.kind() {
-                    Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => {
-                        p += op.len() as i64;
-                        ex.last_mut().unwrap().1 = p;
-                    }
-                    Kind::Skip => {
-                        p += op.len() as i64;
-                        ex.push((p, p));
-                    }
-                    _ => {}
-                }
-            }
-            ex.retain(|e| e.1 > e.0);
-            (!ex.is_empty()).then(|| (refs[id].clone(), ex))
-        });
-        let (c, seen, comp) = count(&txs, reads, split);
-        eprintln!("[sample-counts] {name}: seen {seen}, compatible {comp}, unassigned {}", seen - comp);
-        cols.push(c);
+        cols.push(count_bam(&txs, bam, name, split)?);
     }
     let mut w = std::io::BufWriter::new(std::fs::File::create(out)?);
     writeln!(w, "transcript_id\tgene_id\t{}", names.join("\t"))?;

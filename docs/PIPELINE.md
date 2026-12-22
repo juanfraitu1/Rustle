@@ -1777,6 +1777,10 @@ target/release/copy_assign --assemble-only --gtf-tpm ... --out run
 target/release/utilities locus-bed run.gtf --out run --ref chr20_ref.gtf
 #   run.loci.bed / run.ref_loci.bed / run.locus_match.tsv
 ```
+**Since 2026-12-22 (row 2607, user) this holds for `PREFIX.gtf` only.** In `PREFIX.final.gtf` and `PREFIX.guided.gtf` the amounts come from
+the BAM: `utilities gtf-tpm --bam` gives every primary read, a shortened one too, to the transcripts it fits (the EM of `sample-counts`) and
+writes `count`, `cov` and `TPM = count / Σ count * 1e6`. `reads` stays the number of reads with the whole chain. `RUSTLE_GTF_COUNTS=0` = as before.
+
 `TPM_i = reads_i / Σ reads * 1e6` — **not** length-normalised, because a long read is one molecule.
 Measured against StringTie's TPM on chr20: count-based ρ 0.879, length-normalised 0.714. On chr20 our
 median locus size ratio against the annotation is **0.994**, with 55.6% inside ±10% (StringTie 53.7%,

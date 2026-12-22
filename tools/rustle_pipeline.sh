@@ -607,6 +607,10 @@
 #                         of unspliced reads, whose reading frame aligns to that of another transcribed locus. Tagged rescued "family",
 #                         family_like "RELATIVE"; also alone in PREFIX.family_members.gtf (tools/family_members.py; needs mmseqs, minimap2
 #                         and oriented reads). More paralogs found, transcript precision 0.6-1.4 points lower
+#   RUSTLE_GTF_COUNTS     unset = 1 (DEFAULT since 2026-12-22, user, row 2607): TPM, cov and the new attribute `count` of PREFIX.final.gtf and
+#                         PREFIX.guided.gtf come from the BAM, every primary read shared among the transcripts it fits. 0 = from `reads` (whole
+#                         chains only), as before. On simulated human reads the loci within 20 % of the true amount go from 0.52 to 0.66, the
+#                         spliced transcripts from 0.37 to 0.47; which transcripts are reported does not change
 #   RUSTLE_FINAL_ENDS     unset = both (DEFAULT since 2026-12-15, user, row 2427; 0 = off, PREFIX.final.gtf keeps the most extended read at both ends): 3 | 5 | both
 #                         moves those ends of the spliced transcripts of PREFIX.final.gtf by the supported-end rule of row 1992 (see
 #                         final_ends; tag ends_moved). Chains do not change. 5' gains on human and loses against gorilla RefSeq starts; LRGASP
@@ -1457,6 +1461,7 @@ case "${RUSTLE_RANKED_TAIL:-tables}" in 0|1|tables) ;; *) echo "[rustle_pipeline
 case "${RUSTLE_LONG_INTRON_RIVAL:-1}" in 0) ;; 1) command -v samtools > /dev/null || if [ -n "${RUSTLE_LONG_INTRON_RIVAL:-}" ]; then echo "[rustle_pipeline] RUSTLE_LONG_INTRON_RIVAL needs samtools on PATH" >&2; exit 2
      else echo "[rustle_pipeline] warning: no samtools on PATH, the long-intron rule (RUSTLE_LONG_INTRON_RIVAL) is skipped" >&2; RUSTLE_LONG_INTRON_RIVAL=0; fi ;;
   *) echo "[rustle_pipeline] RUSTLE_LONG_INTRON_RIVAL must be 0 or 1 (got '$RUSTLE_LONG_INTRON_RIVAL')" >&2; exit 2 ;; esac
+case "${RUSTLE_GTF_COUNTS:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_COUNTS must be 0 or 1 (got '$RUSTLE_GTF_COUNTS')" >&2; exit 2 ;; esac
 case "${RUSTLE_FINAL_ENDS:-both}" in 0|3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_FINAL_ENDS must be 0, 3, 5 or both (got '$RUSTLE_FINAL_ENDS')" >&2; exit 2 ;; esac   # refused before any work (see final_ends)
 # RUSTLE_POLISH_SPLICED_SHARE / RUSTLE_POLISH_MONO_SHADOW_RATIO (opt-in, r1801; unset or 0 = off, the same command)
 # RUSTLE_POLISH_SPLICED_SHARE: unset = 0.05, the default since row 1848 (user 2026-11-21, after row 1847); 0 = off, the command before
@@ -2433,8 +2438,15 @@ ranked_list() {
 # Row 2499 (2026-12-19, user): cov / TPM recomputed on every transcript of $OUT.final.gtf from its reads, last (`utilities gtf-tpm`):
 # the rescues, the one-read tier and the guide add models without them, and the filters after copy_assign's TPM drop models, so
 # before this the values did not sum to 1e6 and 4 % (de novo) / 18 % (guided) of the models had none. A failure leaves the file as it was.
+# RUSTLE_GTF_COUNTS (row 2607; DEFAULT 1 since 2026-12-22, user; 0 = from `reads`, as before): the amounts come from the BAM, every primary read
+# shared among the transcripts it fits (the counts of `utilities sample-counts`), and are also written as `count`. `reads` keeps the
+# reads that carry the whole chain, which the filters use: it leaves shortened reads out and has a tied read at every place it seeds.
 gtf_tpm() {
-  if rs_run utilities gtf-tpm "$1" "$1.tpm.tmp" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; then mv -f "$1.tpm.tmp" "$1"; say "$(tail -1 "$1.tpm.log")"
+  local how=(); [ "${RUSTLE_GTF_COUNTS:-1}" = 0 ] || how=(--bam "$BAM")
+  if [ ${#how[@]} != 0 ] && ! { rs_run utilities gtf-tpm "$1" "$1.tpm.tmp" "${how[@]}" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; }; then
+    say "WARNING counting the reads of $BAM on $1 failed (see $1.count.log); its TPM comes from the whole-chain reads alone"; mv -f "$1.tpm.log" "$1.count.log"; how=(); rm -f "$1.tpm.tmp"
+  fi
+  if [ ${#how[@]} != 0 ] || { rs_run utilities gtf-tpm "$1" "$1.tpm.tmp" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; }; then mv -f "$1.tpm.tmp" "$1"; say "$(tail -1 "$1.tpm.log")"
   else rm -f "$1.tpm.tmp"; say "WARNING the TPM recount of $1 failed (see $1.tpm.log); its TPM values are the assembler's"; fi
 }
 # RUSTLE_FAMILY_MEMBERS=1 (opt-in, row 2605): members of multi-copy families that have reads but no transcript, appended to $OUT.final.gtf. Runs after the
@@ -2442,7 +2454,7 @@ gtf_tpm() {
 final_family_members() {
   rm -f "$OUT.family_members.gtf"; [ "${RUSTLE_FAMILY_MEMBERS:-0}" = 1 ] || return 0
   if [ -s "$OUT.ranked.gtf" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/family_members.py" "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" > "$OUT.family_members.log" 2>&1; then
-    cat "$OUT.family_members.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; gtf_tpm "$OUT.final.gtf"
+    cat "$OUT.family_members.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; [ ! -s "$OUT.family_members.gtf" ] || gtf_tpm "$OUT.final.gtf"
   else rm -f "$OUT.family_members.gtf"; say "assemble: WARNING the family member step failed (see $OUT.family_members.log); $OUT.final.gtf is without it"; fi
 }
 layered_report() {
