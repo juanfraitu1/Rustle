@@ -1,0 +1,126 @@
+Data audit of the public page "Rustle: pipeline, rules and results" (slug 088b74f1-27b3-4420-b5fb-33fd94a65ef9)
+Done 22 December 2026. Read-only on the cluster, plus look-ups at ENA, ENCODE, NCBI, Ensembl, UCSC, PacBio, HPRC.
+Table: DATA.tsv in this folder (61 rows). Status counts: YES 48, UNVERIFIED 11, NO 2, UNKNOWN 0.
+
+Meaning of the status
+  YES         a public accession or URL exists and was confirmed in this audit (the evidence column says how).
+  UNVERIFIED  looks public, but the cluster holds no accession / URL for the copy that was used, or the copy does not
+              match the public record.
+  NO          recorded on the cluster as not public.
+
+
+1. THE ONE DATASET THAT IS NOT PUBLIC
+
+A119b, human testis, PacBio Kinnex (movie m64404e_240606_134033).
+  The repository itself says so: docs/PIPELINE.md lines 1350-1354 ("lab-internal ... an accession still has to be
+  filled in before anyone outside the group can rebuild it") and line 1950. No ENA / SRA sample of that name exists.
+  (BioProject PRJNA911852 has a human testis "A119c" - another sample id, and a hybrid-capture library of Y genes -
+  so it is not this library.)
+  It is the most used library of the page: comparison (accuracy, SQANTI3, class codes, quantification, the hidden
+  multimap.html), steps, soto (every Rustle and other-tool number of that tab), trees (the human assembly of the six),
+  psv (real-read chart "A119b testis"), and sentences of the rules and lrgasp tabs.
+  It is human tissue: besides the accession, consent / data-use terms decide whether even derived tables (gene models,
+  phased variant counts, per-read tables such as psv "1 in 20" reads) may be public.
+  To settle: ask the lab that made the library whether A119b is deposited or will be, under which
+  BioProject / dbGaP study, and whether results from it may be shown before that. Until then the page should say
+  "unpublished library of the lab" where it names A119b.
+
+Following from it: the quantification simulations of the comparison tab (row "quantification simulations") take their
+expression values from the real testis library of each species. The human one is seeded by A119b, the chimpanzee and
+bonobo ones by the two unmatched files of section 2. The gorilla and orangutan ones rest on public reads.
+
+
+2. THE APE TESTIS LIBRARIES (asked for explicitly)
+
+None of the five has an accession recorded on the cluster; PIPELINE.md line 1366 says "Accession to be filled in" for
+OR6737. All five were sequenced in the Eichler lab (BAM headers: /net/eichler/... SMRT Link paths) and reached the
+cluster through the lab. This audit found the BioProject: PRJNA902025, "Iso-seq for non-human primate T2T
+assembly gene annotation" (six runs, all testis, public since November 2022 to January 2023), and compared the files.
+
+  library on the cluster          public run     reads cluster / public     first 400 public reads found   status
+  gorilla OR6737                  SRR22452370    4,409,946 / 4,409,946      400 of 400 identical           YES, published
+  Bornean orangutan 3405 (PPY)    SRR22452369    4,200,083 / 4,200,083      400 of 400 identical           YES, published
+  Sumatran orangutan (PAB)        SRR22452368    3,112,611 / 3,112,611      400 of 400 identical           YES, published
+  chimpanzee 8720-2 (PTR)         SRR22306524    1,509,097 / 4,517,405      19 of 400                      UNVERIFIED
+  bonobo 5013 (PPA)               SRR22306523    1,575,695 / 3,804,083      21 of 400                      UNVERIFIED
+
+  - Gorilla and the two orangutans: the cluster files are the deposited runs. Only the first 400 reads and the total
+    count were compared, not every read. Record the three accessions in docs/PIPELINE.md and on the page.
+  - The public record also settles the open point "orangutan tissue unconfirmed": both are testis.
+  - Sumatran orangutan: the cluster calls the individual 1991-51 (library name Ppyab_1991-51), the public sample is
+    "BO51". Same reads; ask the lab which name is right before printing one.
+  - Chimpanzee and bonobo: the same individuals and tissue are deposited, but the cluster files are NOT the deposited
+    read sets (a third of the reads, few identical sequences). The two were sequenced as one pool
+    (library "PTR_8720-2_PPA5013_Pool"); the cluster files look like a differently demultiplexed / filtered version.
+    To settle: ask the lab how PTR_8720-2.IS-60db2294331f.bam and PPA_5013.IS-8126f69d3908.bam were made from the
+    pool; or rerun the two samples from SRR22306524 / SRR22306523 so that the page rests on the public reads.
+  - Which paper to cite for PRJNA902025 was not looked up (the project title points to the T2T primate annotation
+    work; Yoo 2025 and Makova 2024 are the candidates). Ask the lab.
+  - A second BioProject, PRJNA911852 (Tomaszkiewicz et al. 2023), holds testis libraries of the same animals, but
+    captured for Y ampliconic genes: not these libraries.
+
+The cell-line libraries of the T2T individuals (gorilla KB3781, chimpanzee AG18354, bonobo PR00251, orangutans AG05252
+and AG06213) ARE a published dataset: BioProject PRJNA1016395, Yoo et al. 2025 (Nature), runs listed in DATA.tsv, all
+confirmed in ENA. Gorilla KB3781 also includes two PSU runs (SRR27178662 / 63) that the lab refined to FLNC before
+mapping; that step is not scripted on the cluster.
+
+
+3. OTHER ROWS THAT ARE NOT "YES", AND WHAT SETTLES EACH
+
+HG03050 Kinnex reads (comparison, tab Phasing): HPRC Release 2; the file name and the bucket are recorded
+  (r2501_phased_fresh_hg03050/PREREG.md lines 8-9), the full URL is not. Settle: find the file in the HPRC release 2
+  index (s3 human-pangenomics/working/HPRC/HG03050/) and write the URL down.
+CHM13 RefSeq GTF (comparison, steps, rules, soto): came with the lab's bundle; RefSeq release / date not recorded.
+  Settle: compare with GCF_009914755.1_T2T-CHM13v2.0_genomic.gff.gz of a named release, or regenerate from it.
+LRGASP simulated reads and truth (lrgasp): "placed by hand" (00_fetch.sh lines 3-5), no command, no checksum.
+  The same holds for ref/mouse.refTSS_v3.1.mm10.bed. Settle: add them to 00_fetch.sh from
+  https://cgl.gi.ucsc.edu/data/LRGASP/data/simulation/ and check that the files are the same.
+HG002 v1.1 maternal / paternal assemblies (psv): download log holds only "curl exit 0". A public file of the same
+  name exists (s3 human-pangenomics/T2T/HG002/assemblies/hg002v1.1.{mat,pat}.fasta.gz). Settle: md5 against it.
+1000 Genomes sample table (trees/tables/pop.txt): no URL recorded; header, first row and row count equal
+  20130606_g1k_3202_samples_ped_population.txt of the 1000 Genomes FTP. Settle: diff the whole file, add the URL.
+CHM13 SEDEF segmental duplication calls (soto, steps): the user's own SEDEF 1.1 run on the public genome; public
+  input, but the file is nowhere a reader can get it. Settle: deposit it (Zenodo) or state the command and version.
+StringTie (all assembler tabs): three versions are recorded for runs behind one page: 3.0.4 (comparison HOWTO),
+  3.0.3 (tool environment), 3.0.1 for the A119b and OR6737 arms, which are GTFs made by the lab, not by these jobs
+  (tools.tsv: shared folder of the lab, assembler_plot_2026-11-10). Settle: one table "sample x tool x version x who ran it".
+FLAIR: 3.0.1 with a local patch to flair/ssPrep.py (memory note assembly.md line 63). The page does not mention a
+  patch and the patch is not in the pages folder. Settle: publish the diff, or rerun with the unpatched release.
+IsoCon, isoseq cluster2, FLAIR2 + longshot, IsoPhase, HapIso (comparison gene-panel table and Phasing tab): versions
+  not in the pages folder; phased.html is a restyled copy of another artifact with no tables or jobs here.
+  Settle: copy the versions and commands from rows 2501 / 2568 into the comparison folder.
+
+
+4. THINGS ON THE PAGE THAT NAME OR REVEAL NON-PUBLIC DATA, OR HIDE A CAVEAT
+
+- The tabs name A119b in many places (comparison, steps, soto, psv, rules, lrgasp) without saying that the library
+  is unpublished. No lab path, user name or cluster path appears in any tab source (searched: /net/, /home/hpc,
+  /anvme, v138da, jfim, eichler, Makova: none).
+- psv serves per-read data (reads_*.json, dots_*.csv). Those are simulated reads; the real-read chart shows only
+  counts per class for HG002, A119b and WTC11. No A119b sequence is on the page as far as the sources show; the
+  served csv / json files were not opened one by one.
+- The page gives almost no data sources. In all rebuilt tabs there is one ENCODE accession (ENCSR172GXL, mouse ES),
+  one link to the LRGASP site and a few DOIs. There is no accession for any ape library, for HG002, HG03050, the
+  ENCODE mouse heart, WTC11, the genomes or the HPRC panel. A "Data" table per tab (DATA.tsv is the material) would
+  fix this.
+- Chimpanzee cell line AG18354: the library contains Bornean orangutan reads (found in row 2331, memory note
+  fritz-env.md). The comparison tabs show this sample without that caveat (no "contamin" / "foreign" in the sources).
+- trees HOWTO says "300 haplotypes of HPRC release 2 (jobs/panel.urls.tsv)", but the URL table has 284; the other 16
+  (8 people, HPRC year 1 assemblies) have their URLs only in the workspace folder hprc_panel_2026-12-03/urls.txt.
+- HG002 paternal genome: the docs call ~/data/hg002/hg002.pat.fa "HG002 T2T Q100 paternal"; its assembly report says
+  HG002.pat.cur.20211005 (GCA_021950905.1, the 2021 HPRC assembly). Public either way; name it correctly.
+- Soto 2025 Tables S1C / S1E are redistributed inside the repository (bench/soto/*.tsv). The paper is in Cell;
+  check that the supplement's licence allows that.
+- bambu is off the public tabs as intended (rebuilt files contain no "bambu").
+
+
+5. NOT CHECKED
+
+- md5 of the cluster copies against the public files, except the read comparisons of section 2.
+- The live artifact files themselves: tab texts were read from the build sources and rebuilt pages in
+  ~/Rustle/pages and pages_repo_2026-12-22 (HOWTOs state they are byte-identical to the live version).
+- Which mouse library backs each "mouse libraries" sentence of the steps tab; which haplotypes the psv section
+  "PSVs from many people's genomes" (row 2604) used.
+- GENCODE M27 URL (the EBI FTP timed out during the check); Soto hub inputs; Ren 2026 and Guitart 2024 data
+  (not named on this page).
+- Whether PRJNA902025 carries restrictions or a citing paper.

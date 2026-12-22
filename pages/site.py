@@ -6,13 +6,13 @@ on the slug and compare sha256: a live file that differs from a build of the unc
 import hashlib, os, re, shutil, subprocess, sys
 H = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.abspath(sys.argv[1]); py = sys.executable
 run = lambda *a: subprocess.run(a, check=True, stdout=subprocess.DEVNULL)
-for d in ('comparison', 'soto', 'psv', 'trees'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
+for d in ('comparison', 'soto', 'psv', 'trees', 'data'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
 run(py, f'{H}/comparison/build/build.py', f'{OUT}/comparison')
 run(py, f'{H}/pseudocode/rules/build.py', f'{OUT}/rules.html')
 run(py, f'{H}/pseudocode/simulations/build/build.py', f'{OUT}/simulations.html')
 run(py, f'{H}/pseudocode/lrgasp/build/build.py', f'{OUT}/lrgasp.html')
 run('bash', f'{H}/soto/build/build.sh', f'{OUT}/soto')
-for d in ('psv', 'trees'): run(py, f'{H}/{d}/build/build.py', f'{OUT}/{d}')
+for d in ('psv', 'trees', 'data'): run(py, f'{H}/{d}/build/build.py', f'{OUT}/{d}')
 # entry page: tab bar + steps tab, with the line that says at which defaults each tab was measured
 s = open(f'{H}/pseudocode/steps/index.html').read()
 line = subprocess.run([py, f'{H}/check.py', '--line'], capture_output=True, text=True, check=True).stdout.strip()
