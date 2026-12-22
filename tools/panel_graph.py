@@ -119,6 +119,8 @@ def build(out, ref, haps, threads=8):
         for i in range(len(tags) - 1):
             open(d + '/t.fa', 'w').write(f'>{tags[i]}\n{R[tags[i]]}\n'); sh(['minimap2', '-c', '-x', 'asm20', '--secondary=no', '-t', str(threads), d + '/t.fa', '-'], d + '/o.paf', ''.join(f'>{n}\n{R[n]}\n' for n in tags[i + 1:]))
             paf += open(d + '/o.paf').read()
+        asm = {}                                                # strand of the first (longest) asm20 alignment of each pair of copies, both ways round
+        for l in paf.splitlines(): f = l.split('\t'); asm.setdefault((f[0], f[5]), f[4]); asm.setdefault((f[5], f[0]), f[4])
         # a copy without introns (retrocopy) against its parent gene: asm20 joins only the long exons, a spliced alignment joins the
         # short ones too. Kept when it skips an intron (N >= 20) and the query has no long insertion; N is written as D for seqwish
         for i in range(len(tags)) if len(tags) > 1 else ():
@@ -127,7 +129,8 @@ def build(out, ref, haps, threads=8):
                 f = l.rstrip('\n').split('\t'); k = next((j for j, x in enumerate(f) if x.startswith('cg:Z:')), None)
                 if k is None: continue
                 ops = re.findall(r'(\d+)([A-Z=])', f[k][5:])
-                if any(o == 'N' and int(n) >= 20 for n, o in ops) and not any(o == 'I' and int(n) >= 20 for n, o in ops):
+                # the whole query must align (a partial or reversed hit between two full genes folds a copy onto itself: false sites)
+                if any(o == 'N' and int(n) >= 20 for n, o in ops) and not any(o == 'I' and int(n) >= 20 for n, o in ops) and int(f[3]) - int(f[2]) >= 0.9 * int(f[1]) and asm.get((f[0], f[5]), f[4]) == f[4]:
                     f[k] = 'cg:Z:' + ''.join(n + ('D' if o == 'N' else o) for n, o in ops); paf += '\t'.join(f) + '\n'
     sh(['minimap2', '-c', '--eqx', '-x', 'asm20', '--secondary=no', '-t', str(threads), out + '.ref.fa', out + '.q.fa'], out + '.q.paf')
     best = {}

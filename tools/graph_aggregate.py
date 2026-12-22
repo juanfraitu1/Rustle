@@ -288,7 +288,8 @@ def write_family(d, fam, copies, cols, reads, graph, placed=None, xcols=None, gu
                     r = rows.get(tx_of.get(f[1], f[1]))
                     if r: f = f[:4] + [f'{TAG[k]}:Z:{r[k]}' for k in COLS[1:] if r[k] not in ('.', '0')]
                 w.write('\t'.join(f) + '\n')
-        sites = collections.Counter(x[0] for x in write_sites(d, set(copies)))
+        # site classes are opt-in (RUSTLE_GRAPH_SITES=1; user 2026-12-22: off until the graph build is checked on small cases)
+        sites = collections.Counter(x[0] for x in write_sites(d, set(copies))) if os.environ.get('RUSTLE_GRAPH_SITES') == '1' else collections.Counter()
     return [len(copies), len(tx), len(hap), sites['PSV'], sites['ALLELE'], sites['MIXED'], len(reads),
             sum(x[3] != '.' for x in reads.values()), sum(1 for n in copies if rows[n]['missing'] != '.'), len(placed), len(on_graph)]
 
@@ -370,6 +371,7 @@ def aggregate(prefix, gdir):
           f"{sum(r[8] for r in out) - sum(r[8] for r in g)} linear -> {os.path.join(gdir, 'aggregate.tsv')}")
 
 def selftest():
+    os.environ['RUSTLE_GRAPH_SITES'] = '1'
     import tempfile
     with tempfile.TemporaryDirectory() as t:
         P = f'{t}/g'; G = f'{t}/graph'; os.makedirs(f'{G}/F1'); os.makedirs(f'{G}/F2')
