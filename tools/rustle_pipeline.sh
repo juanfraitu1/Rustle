@@ -309,6 +309,10 @@
 #             BAM.as_table.tsv), unset by default (register 2186): PREFIX.placed.second.tsv = the calls with
 #             `second_individual` confirmed / not_confirmed / not_judged (fewer than 10 of its reads at the locus). On
 #             copies removed by hand in one pair of gorillas: 15 of 19 confirmed against 5 of 16 where nothing was removed.
+#             RUSTLE_PLACED_PANEL = a file with one assembled haplotype of OTHER people per line (FASTA), unset by default
+#             (register 2590, tools/placed_label.py): PREFIX.placed.labels.tsv = per sequence `allele` / `extra copy` /
+#             `undecided` with the votes of the haplotypes (same locus, other locus, a place the genome lacks). On two
+#             unused people: labels right 58 of 59, removed copies called 17 of 18, 0.62 labelled; a rare extra copy is missed.
 #   members   OPT-IN, never in `all` (register 1910): the relatives of every assembled locus through ALL of its reads'
 #             alignments, not only the near ties (tools/member_discovery.py; RUSTLE_MEMBERS_MIN_READS 5,
 #             RUSTLE_MEMBERS_MIN_RATIO 0.3) -> PREFIX.members.tsv (place, source locus, reads, score ratio, the assembled
@@ -3573,6 +3577,11 @@ stage_placed() {
   samtools view -@ "$JOB_THREADS" -b -N "$d/contigs.names" -o "$d/orig.bam" "$BAM" 2>> "$p.log" || eval "$fail"
   rs_run bam_tables placed-sequences table "$p.calls.tsv" "$d/loci.gtf" "$BAM" "$d/contigs.tsv" "$p.bam" "$OUT" "$d/orig.bam" >> "$p.log" 2>&1 || eval "$fail"
   say "placed: $(grep -c '>' "$p.fa") sequences -> $p.fa; calls $(awk -F'\t' 'NR>1 {n[$14]++} END {for (k in n) printf "%s %d ", k, n[k]}' "$p.tsv")-> $p.tsv, $p.reads.tsv.gz, $p.bam (a sequence the reference lacks is a copy OR an allele)"
+  # row 2590 (opt-in): allele or extra copy, looked up by exons in other people's assembled haplotypes; a failure leaves the stage's products as they are
+  if [ -n "${RUSTLE_PLACED_PANEL:-}" ]; then
+    if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/placed_label.py" "$OUT" "$FASTA" "$BAM" "$RUSTLE_PLACED_PANEL" --threads "$JOB_THREADS" > "$p.labels.log" 2>&1; then say "placed: $(tail -1 "$p.labels.log" | sed 's/^placed_label: //')"
+    else echo "[rustle_pipeline] placed: labels failed (see $p.labels.log: $(tail -1 "$p.labels.log")); no other product is affected" >&2; rm -f "$p.labels.tsv"; fi
+  fi
 }
 # provenance (opt-in, never in `all`; reviewer's request 2026-11-23): where each read went. Reconstructed after the run from
 # the BAM and the assembly (the assembler keeps no per-read record): tools/read_provenance.py.

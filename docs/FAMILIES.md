@@ -2405,7 +2405,7 @@ Looked up in both assembled haplotypes of 30 other people: own locus = allele, a
 - The between-sample comparison holds with near-identical copies (0.5 %, 0.2 %, identical) and 0.5 % read errors: family counts 378 of 378, read-only
   counts 330 of 342 after a mend (one sequence found at two identical copies is now one row; before, its reads were dropped).
 
-### Allele or extra copy, looked up by exons only (2026-12-22; user; row 2590: HOLDS, not in the pipeline yet)
+### Allele or extra copy, looked up by exons only (2026-12-22; user; row 2590: HOLDS; opt-in `RUSTLE_PLACED_PANEL`)
 
 **Question.** A read-only sequence (`PLACED_i`) is a sequence the reads carry and the genome lacks. Is it an allele of a locus the genome has, or a copy the genome lacks?
 
@@ -2441,6 +2441,8 @@ Development person NA20503: right 26 / 26, labelled 30 / 40, removed copies 12 /
 - Removed copies are copies nearly every person has. A rare copy gets few votes: the one true extra copy on whole CHM13 (a U2 sequence, chr17:44.1 Mb, NA20752) was in 7 haplotypes, 6 of them at a known locus, and was called `allele`.
 - On whole CHM13 nearly every truth is `allele`, so calling everything `allele` scores the same on M1.
 - M2 fails on NA20752 alone. Cell lines only. Rule and truth share the step from a haplotype to CHM13.
+
+**In the pipeline (opt-in, user 2026-12-22).** `RUSTLE_PLACED_PANEL=PANEL.txt rustle_pipeline.sh placed ...` (one haplotype FASTA of other people per line) runs `tools/placed_label.py` after the stage and writes `PREFIX.placed.labels.tsv`: sequence, locus, span, sites, votes (same, other, new, no_place), label. Unset = nothing changes. Run through the driver on HG00658 with the 60 haplotypes: the 71 labels equal the judged ones (2 differ by a vote).
 
 **Run it again.** `sbatch -J r2590P person.sbatch P` (map, families, placed, both arms), then `bash chain.sh P` (queries, panel, truth, labels), then `python3 judge.py score P ...`. Every label with its votes: `all_labels.tsv`.
 
