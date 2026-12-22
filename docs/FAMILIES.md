@@ -2405,6 +2405,45 @@ Looked up in both assembled haplotypes of 30 other people: own locus = allele, a
 - The between-sample comparison holds with near-identical copies (0.5 %, 0.2 %, identical) and 0.5 % read errors: family counts 378 of 378, read-only
   counts 330 of 342 after a mend (one sequence found at two identical copies is now one row; before, its reads were dropped).
 
+### Allele or extra copy, looked up by exons only (2026-12-22; user; row 2590: HOLDS, not in the pipeline yet)
+
+**Question.** A read-only sequence (`PLACED_i`) is a sequence the reads carry and the genome lacks. Is it an allele of a locus the genome has, or a copy the genome lacks?
+
+**Why row 2589 fell short.** It searched the genomic form of the sequence in other people's assemblies. Stage `placed` writes a copy's exon differences into the introns of its relative, so the true copy, which has introns of its own, matched only in pieces (recall 0.40).
+
+**Method (workspace `r2590_exon_labels/`: `exons.py`, `judge.py`, `panel.sbatch`, `chain.sh`).**
+1. Query = the spliced sequence: the exon blocks of the cluster read that covers most linked sites (CHM13 bases), with the cluster's linked substitutions written in.
+2. The query is searched in 60 assembled haplotypes of 30 other people with `minimap2 -x splice:hq` (introns are free). A hit carries the sequence when it covers >= 0.8 of the linked sites and matches >= 0.9 of those.
+3. Each hit's place is carried to CHM13 through 200 kb flanks (`minimap2 -x asm5`). The place is the sequence's own locus, another CHM13 locus, or a place where CHM13 has nothing. A missing piece inside the sequence's own locus span counts as the own locus (the haptoglobin HP2 case).
+4. One vote per haplotype (best hit). `allele` = >= 0.8 of the votes at a locus CHM13 has; `extra copy` = >= 0.8 at a place CHM13 lacks; at least 2 votes; otherwise `undecided`.
+
+**Data.** HPRC Kinnex RNA of lymphoblastoid cell lines, three people drawn at random (seed 2590) from 197 with RNA and both haplotypes on disk and no earlier use: NA20503 for development; HG00658 and NA20752 judged once. The rule was frozen after NA20503 with no constant changed (`frozen.md5`). Two arms per person: whole CHM13, and CHM13 with one expressed copy per family set to N (about 50 copies; a sequence whose reads sat on a removed copy is a true `extra copy`). Truth elsewhere: where the cluster's reads land on the person's own two haplotypes.
+
+**Result (HG00658 + NA20752 pooled; plan and bars written before the reads were looked at).**
+
+| bar | result |
+|---|---|
+| M1 labels right >= 0.90 | 58 / 59 = 0.983 holds |
+| M2 sequences labelled >= 0.60 | 89 / 143 = 0.622 holds narrowly (0.74 and 0.50 per person) |
+| M3 `extra copy` calls right, whole CHM13 | cannot be judged (0 calls, 1 true) |
+| M4 `extra copy` calls right, removed copies >= 0.80 | 17 / 17 holds |
+| M5 removed copies called `extra copy` >= 0.60 | 17 / 18 = 0.944 holds |
+| M6 gain over the genomic query >= 0.10 | 0.944 v 0.778 (14 / 18): +0.167 holds |
+
+Development person NA20503: right 26 / 26, labelled 30 / 40, removed copies 12 / 13 (genomic query 9 / 13). The copies of row 2589 searched again with the exon query, 10 haplotypes, after they had been judged (no bar): 77 / 82 v 33 / 82. Known sequences on the full panel: both HLA-C sequences `allele` (7 / 7 and 12 / 12 votes), haptoglobin `allele` (30 / 30).
+
+**Examples.** `extra copy`: the removed USP6 copy (chr17:5.03 Mb, HG00658), 60 of 60 haplotypes; SRGAP2B (NA20752), 34 of 34. `allele`: AMZ2P1 (chr17:65.8 Mb, HG00658), 57 votes at its own locus and 3 at another. `undecided`: NA20752's removed CCL3L1 copy (26 votes for a place CHM13 lacks, 8 for the own locus: a copy-number-variable gene).
+
+**Where it stays silent.** Of the 50 undecided sequences on whole CHM13, 38 are in no panel haplotype, and 28 of those are not in the person's own two haplotypes either: for these no lookup in assemblies can give a label. Only 2 are undecided because the votes disagree.
+
+**Limits.**
+- 18 removed-copy sequences in the two judged people.
+- Removed copies are copies nearly every person has. A rare copy gets few votes: the one true extra copy on whole CHM13 (a U2 sequence, chr17:44.1 Mb, NA20752) was in 7 haplotypes, 6 of them at a known locus, and was called `allele`.
+- On whole CHM13 nearly every truth is `allele`, so calling everything `allele` scores the same on M1.
+- M2 fails on NA20752 alone. Cell lines only. Rule and truth share the step from a haplotype to CHM13.
+
+**Run it again.** `sbatch -J r2590P person.sbatch P` (map, families, placed, both arms), then `bash chain.sh P` (queries, panel, truth, labels), then `python3 judge.py score P ...`. Every label with its votes: `all_labels.tsv`.
+
 ### Copy label (default side table of `families`, 2026-12-06; user)
 `PREFIX.fam.copy_label.tsv` (`annot_utils copy-label`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
 (`PREFIX.copies.copies.tsv`) and `copies_alike` (`PREFIX.copies.families.tsv`). Member = any locus of a multi-copy family; copy =
