@@ -221,8 +221,16 @@ def sites(out):
     rows, bed = [], []
     for r, w in sorted(walk.items()):
         c, pos = R[r]
+        # a run of nodes the walk passes more than once that is longer than MAXSEG (a tandem repeat inside the copy) is not read:
+        # its cover is written 0, so nothing downstream takes "no panel sequence carries this base" from it (register 2593)
+        dead, run = set(), []
+        for j, x in enumerate(w + ['']):
+            if x and x not in idx[r]: run.append(j)
+            else:
+                if sum(len(S[w[q][:-1]]) for q in run) > MAXSEG: dead.update(run)
+                run = []
         for j, x in enumerate(w):
-            n = len(S[x[:-1]]); bed.append((c, pos - 1, pos - 1 + n, cov[r, x[:-1]], r))
+            n = len(S[x[:-1]]); bed.append((c, pos - 1, pos - 1 + n, 0 if j in dead else cov[r, x[:-1]], r))
             for t in range(n):
                 p = off[r][j] + t; ref = rs[r][p]; an = (covn[r, j] if x in idx[r] else 0) + covb[r, p]
                 rows += [(c, pos + t, ref, q, alt[r, p, q], an, r) for q in 'ACGT' if q != ref and alt[r, p, q]]
