@@ -5,6 +5,6 @@
 set -euo pipefail; here=${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")" && pwd)}; . "${SOTO_CONFIG:-$here/config.sh}"
 unset RUSTLE_DEBUG RUSTLE_FAMILY_MEMBERS; export PYTHONDONTWRITEBYTECODE=1
 run() { n=$1 bam=$2; shift 2; mkdir -p "$RUN/$n"; TMPDIR=$RUN/$n bash "$RUSTLE/tools/rustle_pipeline.sh" assemble "$@" --bam "$bam" --fasta "$FASTA" --out "$RUN/$n/x" --bin "$RUSTLE_BIN" --threads "$THREADS" > "$RUN/$n.log" 2>&1; echo "$n exit $? $SECONDS s"; }
-run a1 "$BAM_A119B"
-run hg "$BAM_HG002"
+run a1 "$BAM_A119B" --seed-pool good
+run hg "$BAM_HG002" --seed-pool good
 run a1pri "$BAM_A119B" --seed-pool primary

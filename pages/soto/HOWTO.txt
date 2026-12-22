@@ -2,11 +2,12 @@ Soto SD genes found by Rustle - how to rebuild the page
 
 WHAT IT IS
 Public artifact "Soto SD genes found by Rustle", slug 782c4f5a-6aeb-4693-bcd6-13f831456e0d
-(https://claude.ai/artifact/Fqh2bEporxi7CqTk3GFEma). State reproduced here: version 1797959241-4e03 of 22 December 2026.
+(https://claude.ai/artifact/Fqh2bEporxi7CqTk3GFEma). State reproduced here: version 1797968039-33e9 of 22 December 2026
+(both new defaults, rows 2603 and 2605).
 Served files:
-  index.html     845,139 bytes  the page, five tabs in one document (Soto genes, HGNC / Compara, Multicopy families,
+  index.html     845,467 bytes  the page, five tabs in one document (Soto genes, HGNC / Compara, Multicopy families,
                                 assemblers by identity, nucmer)
-  default22.js    24,102 bytes  Rustle rescored with its default of 22 December 2026: found flags of the Soto genes
+  default22.js    24,274 bytes  Rustle rescored with its default of 22 December 2026: found flags of the Soto genes
                                 (A119b testis, HG002) and the Rustle columns of the Multicopy tab. index.html loads it and
                                 overwrites the data it carries.
 
@@ -26,10 +27,8 @@ REBUILD FROM THE TABLES (seconds, python3 standard library only)
     2. build/page.py    tables/a1.s1c, hg.s1c, a1.f80, hg.f80, cells.tsv + step 1 -> OUTDIR/default22.js;
                         base.html + 36 (old text, new text) pairs -> OUTDIR/index.html
   Checked 22 December 2026: both files are byte-identical to the published ones
-    sha256 index.html    8ff2697a4e119841946edf73dd256efd2671d5f15539ed7372d26b148f22962b
-    sha256 default22.js  6cd5ca4bd5e7f4b8544017c76c0ef2554b23f50c916767b1f76087aff7e26069
-  The first line of default22.js still names the old script path (r2605_family_members/page/edits.py); it is kept so the
-  file stays identical. Change it at the next real update.
+    sha256 index.html    b34a5cb9bf0c621865084fc9c6c5344b4783c988ec8635e0d424be9f89766227
+    sha256 default22.js  49189b34a430f792d9b192a7a422482a25e68cb8a798c93ad8f7a248772a7bc2
 
 RECALCULATE AFTER A RUSTLE DEFAULT CHANGES
   1. Copy jobs/config.sh, fill in the paths, export SOTO_CONFIG=/path/to/the/copy. Work in jobs/ (the sbatch files find
@@ -42,23 +41,20 @@ RECALCULATE AFTER A RUSTLE DEFAULT CHANGES
      build/page.py. page.py stops if cells.tsv no longer equals its `cells` line; patch.py stops if another tool's
      column differs from base.html. Then update by hand:
        cells line + "At defaults Rustle in testis covers ..."      tables/cells.tsv
-       9 -> 40, 58, 18 missed, 350 families, 975, 23 / 9 families  printed by patch.py (sex.*.tsv, copies.*.tsv, ledger.tsv)
-       784 of 807, FLAIR 777, StringTie 758                        python3 jobs/total.py tables/reads.tsv  (line "all full>=3")
-       64.0 %, 41.3 %, 39,036, 0.204 (RefSeq rows)                 tables/gffcompare.default.stats, gffcompare.primary.stats
-       318 of 342, 177 of 215, 24 still without a model            counted by the page itself from the found flags (open it)
-       21.0 -> 20.4 %, 28.3 -> 27.5 %, "3 in 10"                   row 2605, Rustle docs/FAMILIES.md, "Paralogs that have reads
+       9 -> 45, 58, 13 missed, 350 families, 974, 22 / 10 families printed by patch.py (sex.*.tsv, copies.*.tsv, ledger.tsv)
+       788 of 807, FLAIR 777, StringTie 758                        python3 jobs/total.py tables/reads.tsv  (line "all full>=3")
+       64.0 %, 40.5 %, 39,262, 0.196 (RefSeq rows)                 tables/gffcompare.default.stats, gffcompare.primary.stats
+       320 of 342, 178 of 215, 22 still without a model            counted by the page itself from the found flags (open it)
+       21.0 -> 19.6 %, 28.3 -> 26.7 %, "2 in 10"                   row 2605, Rustle docs/FAMILIES.md, "Paralogs that have reads
                                                                    but no transcript"
   5. Publish OUTDIR/index.html and OUTDIR/default22.js to the slug (the artifact is public: the publish call needs
      shared_live "public" and the title).
 
-WHERE THE PUBLISHED TABLES CAME FROM (differs from step 2 above in one point)
-On 22 December the step was not yet inside the driver for the default runs: the default assemblies were x.final.gtf of
-existing runs (workspace r2603_single_exon_parity/{a1,hg}/base) plus the models of tools/family_members.py, concatenated
-(r2605_family_members/pagea.sbatch). The primary-only run came from the driver (pri.sbatch). 1_assemble.sbatch runs the
-driver for all three, which is the same thing now that the step is a default. NOT rerun here, so not checked: that a
-fresh step 2 gives the same assemblies. 2_tables.sbatch was rerun on the published assemblies; result in the hand-over
-note of 22 December.
-A later rerun with rebuilt binaries (workspace r2605_family_members/page3, pg3.sbatch) was never published.
+WHERE THE PUBLISHED TABLES CAME FROM
+Three runs of the driver of commit be8a0cf0 / 2a2dd6fd with every default (workspace r2605_family_members): tie.a1 and tie.hg (A119b, HG002; assemble WITH --as-table,
+so tied alignments seed too) and both.pri (A119b, --seed-pool primary); tables by pg4.sbatch. `assemble` without --as-table seeds with primary alignments only: a default run made
+that way is the primary-only run again (it happened on 22 December; both files were identical).
+1_assemble.sbatch therefore passes --seed-pool good for the two default runs. Not rerun from that script.
 
 OUTSIDE DEPENDENCIES
   Rustle repository ($RUSTLE): tools/rustle_pipeline.sh, bench/denovo_eval/toolcompare.py and famtruth.py (imported by

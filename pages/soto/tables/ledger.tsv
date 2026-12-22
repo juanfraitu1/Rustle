@@ -1,9 +1,4 @@
-C:EIF	EIF5AL1	chr10:80381731-80385570+	built too long and dropped: shadow	FLAIR,FLAIR_paralogs,IsoQuant,IsoQuant_secondary
-C:RBMXL#2	RBMXL2	chr11:7147733-7149883+	built too long and dropped: shadow	FLAIR,FLAIR_paralogs,IsoQuant,IsoQuant_secondary
-C:KRTAP	KRTAP9-2	chr17:42092452-42093456+	dropped: floor	FLAIR,FLAIR_paralogs,IsoQuant,IsoQuant_secondary
-C:BOD	BOD1L2	chr18:57349948-57353271+	built too long and dropped: shadow	StringTie,FLAIR,FLAIR_paralogs,IsoQuant_secondary
 C:TRAPPC	TRAPPC2B	chr19:60460581-60462438+	built too long and dropped: shadow	FLAIR,FLAIR_paralogs,IsoQuant
-C:TTC	TTC30A	chr2:178095311-178101054-	built too long and dropped: shadow	StringTie
 C:PCDHB#2	PCDHB11	chr5:141724924-141729093+	built too long and dropped: shadow	FLAIR,FLAIR_paralogs
 C:PCDHB#2	PCDHB12	chr5:141734010-141737884+	built too long and dropped: shadow	IsoQuant
 C:H#6	H2AC11	chr6:27001857-27004106+	built too long and dropped: shadow	FLAIR,FLAIR_paralogs,IsoQuant_secondary
