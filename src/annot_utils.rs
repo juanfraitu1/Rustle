@@ -3,7 +3,7 @@
 //!   annot_utils merged-names copies.gtf ANNOTATION OUT.locus_names.tsv           = tools/merged_counts.py names
 //!   annot_utils merged-table copies.gtf TIES.tsv.gz READ_CLASS.tsv.gz OUT.tsv [ANNOTATION]   = tools/merged_counts.py table
 //!   annot_utils merged-join OUT.tsv NAME=TABLE.tsv [NAME=TABLE.tsv ...]      = tools/merged_counts.py join
-//!   annot_utils copy-label PREFIX OUT.tsv [--cover 0.8] [--identity 0.90] [--threads 4]   = tools/copy_label.py (minimap2 on PATH)
+//!   annot_utils copy-label PREFIX OUT.tsv [--cover 0.8] [--identity 0.97] [--threads 4]   = tools/copy_label.py (minimap2 on PATH)
 //!   annot_utils locus-reps IN.families.gtf OUT.gtf [--disjoint]                           = tools/locus_reps.py
 //!   annot_utils sd-core COPIES.tsv SEDEF.bed OUT.tsv                                      = tools/sdcore.py (the table; `score` stays in the script)
 //!   annot_utils exclude-bed IN.gtf ELEMENTS.bed OUT.gtf [FRAC]                            = tools/gtf_exclude_bed.py
@@ -112,7 +112,7 @@ enum Cmd {
         out: String,
         #[arg(long, default_value_t = 0.8)]
         cover: f64,
-        #[arg(long, default_value_t = 0.90)]
+        #[arg(long, default_value_t = 0.97)]
         identity: f64,
         #[arg(long, default_value_t = 4)]
         threads: usize,

@@ -1,5 +1,7 @@
 # Multi-copy gene families: objectives, definitions, benchmarks
 
+**Terms (user 2026-12-22).** A **paralog** is any member of a family (genes, pseudogenes and gene fragments alike). A **copy** is a paralog with another paralog of its family very similar to it: >= 0.97 identity over >= 0.8 of the shorter, as a locus or as a transcript. A **group** is a set of copies that reads cannot tell apart; its reads are counted for the group. A sequence the reads carry and the genome lacks is a "read-only sequence" until it is labelled allele or extra copy. File, column and stage names are unchanged: the label value `member` and the stage `members` mean paralog. Register rows keep the wording of their day.
+
 Consolidated 2026-12-11 from the documents named in the last column: each is one chapter here, text unchanged, headings one level down. Register rows, code comments and older text cite the former file names; search this file for the name. Each chapter opens with its own `Current state` block.
 
 Not carried over (2026-12-11): the per-read copy assignment documents (`copy_assignment_definition.md`, `METHOD_read_assignment.md`; that form of objective 2 was replaced on 2026-11-22, chapter 7), the graph-comparison study that changed no default (`GRAPH_COMPARISON_AND_FAMILY_FALSE_PAIRS.md`, register rows 2135-2137) and the formal definitions of August (`bench/DEFINITIONS_FORMAL.md`, superseded by chapters 1-3).
@@ -10,7 +12,7 @@ Not carried over (2026-12-11): the per-read copy assignment documents (`copy_ass
 | 2 | The seeded multi-copy family: definition, properties, certificate | the family definition | `docs/seeded_family_definition.md` |
 | 3 | Protein and RNA: the reading frame of a copy, a protein per transcript, and the two family rules compared | the two tiers: multi-copy family and gene family | `docs/PROTEIN_AND_RNA_FAMILIES.md` |
 | 4 | How gene families, segmental duplications and duplicons fit together (2026-12-05) | how families, segmental duplications and duplicons fit together | `docs/NESTING_FAMILY_SD_DUPLICON.md` |
-| 5 | Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013) | intronless copies of spliced genes | `docs/UNSPLICED_MEMBERS_2026-11-30.md` |
+| 5 | Unspliced paralogs of gene families (2026-11-30, register 2008, 2009, 2013) | intronless copies of spliced genes | `docs/UNSPLICED_MEMBERS_2026-11-30.md` |
 | 6 | Multi-copy mode: assembling the copies of known gene families | assembling the copies of known families | `docs/MULTICOPY_MODE.md` |
 | 7 | copies: known gene families across tools, on planted and real reads | known families across tools, planted and real reads | `docs/COPIES_FAMILY_BENCHMARK.md` |
 | 8 | Family copies across six apes: copy ages and splicing by lineage | family copies across six apes | `docs/PAN_FAMILY_SPLICING.md` |
@@ -32,7 +34,7 @@ it does not replace it.
 | | verdict | blocked by |
 |---|---|---|
 | **families** | ATTAINED as restated (two tiers, user 2026-12-06) | nothing measured; three wording decisions of row 2201 and the choice of headline sample await the user |
-| **copies** | Benchmark part ATTAINED on today's defaults. The per-copy label `supported` is NOT attained on real reads | no truth covers the reads the label rests on: the 0.60 of step 2 is withdrawn (row 2219 amendment 2: all 19 + 155 "silent" supported loci are truth-blind, their carrying reads are absent from the row-1785 table, which was built from reads on annotated Compara family members only, amendment 3; `METHOD_read_assignment.md`, last section). `supported` on real reads is UNTESTED. Next step, proposed: origin of the carrying reads themselves on the parents' assemblies (about 900 reads KB3781, 22,000 HG002) |
+| **copies** | Benchmark part ATTAINED on today's defaults. The per-copy label `supported` is NOT attained on real reads | no truth covers the reads the label rests on: the 0.60 of step 2 is withdrawn (row 2219 amendment 2: all 19 + 155 "silent" supported loci are truth-blind, their carrying reads are absent from the row-1785 table, which was built from reads on annotated Compara paralogs only, amendment 3; `METHOD_read_assignment.md`, last section). `supported` on real reads is UNTESTED. Next step, proposed: origin of the carrying reads themselves on the parents' assemblies (about 900 reads KB3781, 22,000 HG002) |
 | **missing** | ATTAINED as restated ("detects, not specific") for the ABSORBED stratum only | the ORPHANED stratum has no figure on real reads: all 98 removed copies were absorbed (row 2219 amendment 1), its detector `candidates` is opt-in and not rerun, its only figures are simulated (2026-08-19). Recall of the default stage `flag` is not measured. Anything stronger (a call that is probably a copy) is closed: second individual of the same tissue fails (row 2194) |
 
 **families, one de novo family definition at the RNA level.**
@@ -360,7 +362,7 @@ The default is:
    exonic bases on both sides, and one record joining exons to exons over ≥ 60% of the smaller locus's exonic length
    (`annotation_families.rs`); Markov clustering, inflation 2.8; families of ≥ 2 loci. Nucleotide only.
 4. **The same families feed copy assignment.** With `--emit-units` the stage writes the copy table
-   `PREFIX.fam.copies.tsv/.fa` (one copy per member locus: its representative's exons and spliced exon sum, in the
+   `PREFIX.fam.copies.tsv/.fa` (one copy per paralog locus: its representative's exons and spliced exon sum, in the
    contract `copy_assign --families` reads; `docs/archive/2026-09/PREREG_families_copy_table_2026-09-25.md`). copies assigns tied reads
    among the copies of these families.
 5. **Guided mode** (Fig. 7): the same family rule on the annotated gene and pseudogene bodies. The thesis goal is to
@@ -370,7 +372,7 @@ The default is:
 - `gw_family_catalog` (the `catalog` stage: primaries only, span-aware POA collapse, exon-sum k11 E_r edges,
   γ-quasi-clique) is **LEGACY**: kept runnable and scored only as a labelled comparison.
 - **Protein** is an **optional, manually invoked extra-sensitive step** (`tools/protein_attach.py`;
-  `docs/archive/2026-09/PREREG_protein_attach_2026-09-25.md`): for families with disconnected or strongly diverged members it
+  `docs/archive/2026-09/PREREG_protein_attach_2026-09-25.md`): for families with disconnected or strongly diverged paralogs it
   attaches missing loci at the protein level to ONE existing family, never merges families, never runs by default;
   it appears only in a supplementary figure. `gw_family_catalog --protein-tail` stays an opt-in of the legacy catalog.
   The §0★★ clause-3 "miniprot fallback" is a label idea from the ledger, not code.
@@ -407,7 +409,7 @@ Cost of L0 = JOIN: on Soto TBC1D3 REFINE F 1.000 vs JOIN 0.818 / 0.643. Spec
 - **Nodes V = copies** (guided: annotated gene bodies + candidate loci; de novo: read-supported loci at gene level).
   Fixed within a run; NOT fixed across runs (de novo extents are read-derived; guided widths depend on seeds), so any
   cross-node-set statement (T3(b), T2 across samples in de novo) needs a **frozen** node set. Readthrough exclusion
-  rule proposed, OPEN (would drop NPIP member PKD1P6-NPIPP1).
+  rule proposed, OPEN (would drop NPIP paralog PKD1P6-NPIPP1).
 - **Evidence A**: DNA genome-alignment records (spliced transcript `-x splice -uf`, gene body `-x asm20`), blastp HSPs
   (guided only), SEDEF calls (carried, unused by tests). A DNA record links u→v when its target is off u's locus and
   touches v (exon block on v's exons, or gene body). sx(r) = min exon bases of u, v in r. R_D(e) = DNA records of e.
@@ -534,7 +536,7 @@ prereg. (full: archive/2026-11/seeded_family_definition.md:727)
 ##### 0★★★.7e Readthrough node rule (opt-in, measured, not adopted)
 
 A readthrough record is dropped when it contains ≥ f of another node's exonic bases: f = 0.50 / 0.80 / 0.90 / 1.00 drops
-178 / 128 / 92 / 20 of 209; no NPIP/TBC1D3 member dropped (PKD1P6-NPIPP1 survives). Invisible alone (NPIP h_join stays
+178 / 128 / 92 / 20 of 209; no NPIP/TBC1D3 paralog dropped (PKD1P6-NPIPP1 survives). Invisible alone (NPIP h_join stays
 1.000000); a containment rule only sees nodes (PDXDC2P-NPIPB14P survives). (full: archive/2026-11/seeded_family_definition.md:742)
 
 ### 0★★. DESIGN DEFINITION — ONE COPY GRAPH FOR BOTH MODES AND BOTH LEVELS (2026-09-14; opt-in `RUSTLE_SHARED_DEFINITION`, NOT the shipped default: §0★)
@@ -646,7 +648,7 @@ input (245/245 blind lost edges fail COVERAGE). 3. Reach bounded by divergence: 
 #### ⭐⭐ 1.0 THE OPERATING ASSUMPTION (stated 2026-08-12, `/home/juanfra/winloci_scratch/families_minann/FAMILIES_MINIMAL_ANNOTATION.md`)
 
 > **families assumes the genome, a minimal annotation, and reads aligned to that genome.** "Minimal" is bounded on three
-> channels: INTERVAL, SYMBOL, FAMILY. **families's task is to supply the copy relation, for members the annotation never
+> channels: INTERVAL, SYMBOL, FAMILY. **families's task is to supply the copy relation, for paralogs the annotation never
 > named.** It is not to discover loci ab initio.
 
 - Granted: M1 coverage divides by the shorter sequence, so an edge needs ONE well-delineated endpoint (122/122; 4 exact
@@ -704,12 +706,12 @@ one edge; `NA`, never `0`, on paths without an `E_r` graph and under `--refine`)
   with 0.348). Inert is not harmless: GOLGA8 blob (0.210) rejected, SPDYE+PMS2P (0.660) admitted. 0.20 ships (other docs
   said 0.40 / 0.30 / γ_core 0.13).
 - **β, d NOT DEMOTED, operative node-construction choices**: β 0 → 30 kb gives 73 → 45 nodes (−38%), deletes read-
-  supported members (MAGEA1, GSTM3 ...); APOBEC3A is a cut vertex (1 of 35 cells). Not in the shipped definition; the
+  supported paralogs (MAGEA1, GSTM3 ...); APOBEC3A is a cut vertex (1 of 35 cells). Not in the shipped definition; the
   shipped node leg's constants (RNA `pass1_min_reads = 2`, `min_terminal_support = 2`, `GATE_MIN_READS = 3`; DNA
   `min_identity = 0.90`, `min_block = 1,000 bp`, `max_locus_span = 3 Mb`) must be quoted with any node set. WITHDRAWN
   2026-08-11: blind purity numbers 0.136 / 0.237 not quotable.
 - **c = 0.50 OPERATIVE**: sweep of 27 values on the 25-region gorilla panel + 15/15 paralog panel; pre-M1 byte-identical
-  interval [0.50, 0.60]; below it families are invented (0.10: 7/7 single-copy controls emit), above it members lost
+  interval [0.50, 0.60]; below it families are invented (0.10: 7/7 single-copy controls emit), above it paralogs lost
   (0.65 GSTM). **CORRECTION 2026-08-11**: post-M1 the interval is [0.48, 0.60]; on 35 gene-tight windows the widest
   interval containing 0.50 is (0.4721, 0.5000], 0.50 on the upper boundary; row 1.7 records the plateau sweep as
   **REFUTED**. Defensible, not optimal (0.50 recall 6/15 with 1 false merge; 0.60 4/15 with 0). 0 of 1,383 cross-family
@@ -728,7 +730,7 @@ single-copy SDHA yields a false 14-copy family. Hence `V` is seed-free and P1 is
 on `gw_family_catalog` is a **projection over the emitted catalog** (byte-identical run plus `<out>.seed.tsv`; reports
 the block by max overlap; `ABSTAIN_NO_OVERLAP`; use `--min-copies 1` to separate singleton from no locus;
 `src/rustle/vg_family/seed_projection.rs`, `tests/gw_family_catalog_seed_projection.rs`). RABL2 demo: two seeds on
-different members return the identical 5-member component. Withdrawn: the `bench/crossspecies` seeded probe computes
+different paralogs return the identical 5-member component. Withdrawn: the `bench/crossspecies` seeded probe computes
 the same object (MAGEA4 1 vs 9; GSTM3 0 vs 4; HERC2 164 vs 2). asm20 tier retired 2026-08-07 (`RUSTLE_ER_SENSITIVE_ONLY`
 default true; 0 unique edges on genomic, 1 on spliced). One definition since 2026-08-09: `refine_families_exon_sum` is
 OPT-IN (`--refine`) on the homology catalog, default only for `--window-catalog` / `--cross-chrom`; flip cost zero at
@@ -812,7 +814,7 @@ seed-set `startswith` defect (TBC1D30/31/32, antisense records), not a definitio
 
 #### P3 — Non-circular recovery
 
-> **Claim.** Members recovered were not supplied.
+> **Claim.** Paralogs recovered were not supplied.
 
 Tier-invariant by construction. Human: 1 seed in, 19/19 annotated NPIP genes out, one component of 27 (8 loci overlap no
 NPIP gene). Gorilla: the annotation names exactly one NPIP gene; 25 loci (36 of 37 overlapping symbols are `LOC…`);
@@ -853,7 +855,7 @@ Verdict `/home/juanfra/winloci_scratch/families_joint/FAMILIES_JOINT_VERDICT.md`
 `docs/families_investigations.md#the-joint-dna-rna-family-definition-retracted` (§9). **Report the DNA/RNA relation as a
 PROPERTY of this definition, never as a clause of it.** Joint partition = DNA-only on 0 of 5 disagreement families
 (an entailment, re-quoted by O-2: under the shipped gated-union rule 2/5 and 2/7 at rep-transcript substrate); κ label
-Fisher p = 0.40 (n = 6 cannot reach 0.05); RNA-only nodes 24 → 8 of 362 Soto members at the shipped tier (quote 8;
+Fisher p = 0.40 (n = 6 cannot reach 0.05); RNA-only nodes 24 → 8 of 362 Soto paralogs at the shipped tier (quote 8;
 predicted direction of the tier correction REFUTED: DNA 351 → 349). Ceiling 13 of 362 (3.6%), all 13 with a DNA
 paralog at 1 − de ≥ 0.9703: "loci RNA sees and DNA cannot" is EMPTY. RETRACTED, do not quote: the 2026-07-25 "DNA 90.3% /
 RNA 84.5% / union 97%" (banned `nmatch/blocklen` metric). RNA column of the re-derivation is INHERITED. 27-node
@@ -923,7 +925,7 @@ set by expression. (full: archive/2026-11/seeded_family_definition.md:2410)
 
 #### Certificate claims C1–C3 (properties of the EVIDENCE, not of the definition)
 
-- **C1 completeness**: fraction of member pairs linked by a shared read (NPIP 171/171); a lower bound, never a failure
+- **C1 completeness**: fraction of paralog pairs linked by a shared read (NPIP 171/171); a lower bound, never a failure
   claim alone.
 - **C2 specificity**: within-family linkage must exceed between-family by a margin that grows with the threshold (67x /
   179x / 326x).
@@ -1106,7 +1108,7 @@ The advisor doubts that most groups find multi-copy families with proteins and a
 asked whether proteins could be one more layer of Rustle, proposed a codon graph with the 64 x 21 translation
 matrix, asked for an easy continuity between RNA and protein, and last for a page that argues the RNA-based
 definition from numbers. The earlier protein layers stay closed: rows 1589, 1590 (protein edges), 1480 (protein
-merge), miniprot member recovery, 1442 (CDS seeds).
+merge), miniprot paralog recovery, 1442 (CDS seeds).
 
 ### What others do (checked 2026-12-04; CAT README, Yoo 2025 Supplementary Note VIII pp. 65-70, Makova 2024 Methods)
 - CAT places genes by DNA: transMap through the Cactus alignment, a paralog filter on alignment score, Liftoff for
@@ -1119,12 +1121,12 @@ merge), miniprot member recovery, 1442 (CDS seeds).
 ### Tools (all in the repository)
 | file | does | needs |
 |---|---|---|
-| `bench/pan_graph/codon_graph.py` | reading frame of each member of a family graph in the frame of its nearest coding member; classes through T; `--pairwise` takes the shared positions from minimap2 locus against locus; `score TAG` pools one species | a graph of `family_splicing.py`, `copy_age.py` output |
+| `bench/pan_graph/codon_graph.py` | reading frame of each paralog of a family graph in the frame of its nearest coding paralog; classes through T; `--pairwise` takes the shared positions from minimap2 locus against locus; `score TAG` pools one species | a graph of `family_splicing.py`, `copy_age.py` output |
 | `tools/transcript_proteins.py` | CDS lines + protein + `frame_source` per transcript | orfanage, miniprot, gffread, pysam |
 | `tools/rustle_pipeline.sh proteins` | the same as a driver stage -> `PREFIX.proteins.{gtf,faa,tsv}` | `--bam --fasta --gff`, `PREFIX.fam.clusters.tsv` |
 | `bench/pan_graph/yoo_proteins.py` | best protein per copy of Yoo Table VIII.38 | the tool's output for PTR, PPA, GGO |
 | `tools/protein_families.py` | Yoo's blastp rule on our proteins, against the RNA families | blastp |
-| `bench/pan_graph/rule_ages.py` (removed 2026-12-14, nothing in the pipeline reached it; recover with `git checkout python-2026-12-14 -- bench/pan_graph/rule_ages.py`) | DNA identity of member pairs by group | minimap2, pysam |
+| `bench/pan_graph/rule_ages.py` (removed 2026-12-14, nothing in the pipeline reached it; recover with `git checkout python-2026-12-14 -- bench/pan_graph/rule_ages.py`) | DNA identity of paralog pairs by group | minimap2, pysam |
 
 ORFanage 1.2.0 is not in `pixi.toml`: `pixi global install -c conda-forge -c bioconda orfanage` puts it in
 `~/.pixi/bin`. blastp is in the `bench` environment, miniprot and gffread in `default`, minimap2 in `graph`.
@@ -1148,7 +1150,7 @@ shorter of the two.
 #### 1. Reading frame on the family graph (step 0, then rows 2117 and 2120)
 Step 0, seven families of row 2087 (seen, the rule was set on them): coding copies 178 intact / 21 broken,
 pseudogenes 6 / 28, Gnomon "low quality protein" 14 / 33. Three corrections made while looking: the reference is
-the nearest other coding member, not one human frame; bases out of phase, not the count of frameshift events;
+the nearest other coding paralog, not one human frame; bases out of phase, not the count of frameshift events;
 half a base charged for an indel inside an exon (a tandem repeat folded by the graph gave a false insertion).
 
 **Row 2117** (`PREREG_codon_frame_2026-12-04.md`; unseen GOLGA8, GOLGA6L, NPIP): FAILS as not runnable. The
@@ -1156,7 +1158,7 @@ graphs were built (25 / 38 / 48 min), the frame step finished for none in the re
 repeats: most visits of one node by one path, median / maximum: NPIP 222 / 4,524, GOLGA6L 305 / 1,716, GOLGA8
 135 / 360, against TBC1D3 36 / 104. I had predicted an accuracy failure, not a cost failure.
 
-**Row 2120** (`PREREG_codon_pairwise_2026-12-04.md`; `--pairwise`, same claims, 67 s). Human members, RefSeq label:
+**Row 2120** (`PREREG_codon_pairwise_2026-12-04.md`; `--pairwise`, same claims, 67 s). Human paralogs, RefSeq label:
 | claim | bar | result | | predicted |
 |---|---|---|---|---|
 | H1 coding copies intact | >= 0.80 | 37 of 52 = 0.71 | FAILS | fails: right |
@@ -1164,7 +1166,7 @@ repeats: most visits of one node by one path, median / maximum: NPIP 222 / 4,524
 | H3 not comparable | <= 0.20 | 2 of 68 | holds | holds: right |
 NPIP carries H1 (9 intact / 10 broken). Eight curated pseudogenes keep the full frame of their nearest coding
 copy open (GOLGA6FP, GOLGA8CP / DP / EP, PKD1P1, PKD1P3-NPIPA1, PKD1P4-NPIPA8, PKD1P5-LOC105376752). On the seven
-seen families the pairwise mode gives the graph mode's call for 286 of 293 members. A first pairwise version
+seen families the pairwise mode gives the graph mode's call for 286 of 293 paralogs. A first pairwise version
 (coding sequence alone, `-x splice`) slid exon ends by a base or two and was dropped before registering.
 
 #### 2. A protein on every transcript (row 2123, `PREREG_transcript_proteins_2026-12-04.md`)
@@ -1251,7 +1253,7 @@ names, protein lengths, blastp hits), read 2026-12-07:
 - One tissue, two species. One HSP per protein pair (no chaining of HSPs).
 - A copy truncated in the genome was not separated from a transcript that is partial.
 - Why 0.43 of the unlinked and 0.26 of the protein-less RNA pairs do not align as spliced transcripts although
-  they share an RNA family (link through another transcript, another part of the locus, or a chain of members).
+  they share an RNA family (link through another transcript, another part of the locus, or a chain of paralogs).
 - The 15 broken coding copies and 8 open-frame pseudogenes of row 2120 against their annotated proteins.
 - The hand reading is one reader's classification (redrawn on the fixed units 2026-12-07).
 - The driver's test suite was not run after adding stage `proteins` (syntax check and one real run on bonobo).
@@ -1267,7 +1269,7 @@ isoform-only layer 0.198 / 0.359 -> 0.709 / 0.702, related share 0.97-0.99. The 
 `transcript_proteins.py --open-all` (longest open frame of every transcript, no annotation) + `PF_ALIGN=sw` (exact
 Smith-Waterman of every pair, no blastp) give the protein families at 0.02-0.06 less old-pair recall than annotated frames + blastp (fixed units, thirteen samples); related share 0.90-0.98 on ten samples, 0.36 on the three deepest (one LINE-1 driven family, row 2201).
 `protein_graph.py` writes a graph per protein family with every node tied to its codon. A 30 % identity floor, counting
-conservative changes as agreement, BLOSUM45 and PAM250 do not reach older members without unrelated pairs.
+conservative changes as agreement, BLOSUM45 and PAM250 do not reach older paralogs without unrelated pairs.
 Reading outside proteins against a family's graph (row 2198) gains no old pair and recruits domain sharers.
 
 ### Do not redo
@@ -1298,8 +1300,8 @@ Commits: 9000efca, 069871b8 (2117); d635f3bf, b2dcec24 (2120); 351e8b55, faca3e8
 
 ### The protein layer in vg (row 2200, 2026-12-07)
 On the fixed units, all 374 codon graphs of WTC11 r2 are valid in vg. 55 of 144 stage families gain older relatives as
-paths. vg places a held-out recent copy on its family's graph (30 of 32) but not a held-out old member (41 of 268):
-the graph holds old members, the protein alignment finds them. Graph recruiting adds 0.03-0.04 old-pair recall and
+paths. vg places a held-out recent copy on its family's graph (30 of 32) but not a held-out old paralog (41 of 268):
+the graph holds old paralogs, the protein alignment finds them. Graph recruiting adds 0.03-0.04 old-pair recall and
 loses 0.07-0.10 of related share; not adopted. Details: `docs/PREREG_isoform_protein_layer_2026-12-06.md`.
 
 ### Default without an annotation (user 2026-12-07)
@@ -1454,34 +1456,34 @@ every other object is a path or a set of paths**, with a table (copies x genes) 
 |---|---|---|---|---|
 | **duplicon** | sequence | a NODE (one ancestral piece of sequence) | a column atom | partition of duplicated sequence |
 | **SD block** (a place) | sequence | a WALK through nodes at one genome place | a ROW | places; SD pair = two walks sharing a run |
-| **member locus** (a gene copy) | gene | the part of a walk under its exons = its duplicon string | a CELL (row x gene) | |
-| **gene family** | gene | a SET of member walks that share at least half of their exon nodes | a COLUMN (one gene of the unit) | PARTITION of loci (the stage decides it) |
-| **unit** | both | a run of nodes that recurs across places and carries members of >= 2 families | the column SET of one table | cover |
+| **paralog locus** (a gene copy) | gene | the part of a walk under its exons = its duplicon string | a CELL (row x gene) | |
+| **gene family** | gene | a SET of paralog walks that share at least half of their exon nodes | a COLUMN (one gene of the unit) | PARTITION of loci (the stage decides it) |
+| **unit** | both | a run of nodes that recurs across places and carries paralogs of >= 2 families | the column SET of one table | cover |
 | **expansion** | both | the places carrying one unit (one maximal signature), labelled by lineage | a row CLADE | cover; needs an outgroup |
-| **fusion locus** | gene | a member walk through nodes owned by two families | a cell spanning two columns | relation between two families |
+| **fusion locus** | gene | a paralog walk through nodes owned by two families | a cell spanning two columns | relation between two families |
 | **superfamily** | gene | connected component of the family graph before MCL | several columns | partition above the family |
 
 Rules that hold:
-- Only two relations are strict nestings: member ⊂ family ⊂ superfamily (by construction) and duplicon ⊂ SD block
+- Only two relations are strict nestings: paralog ⊂ family ⊂ superfamily (by construction) and duplicon ⊂ SD block
   (a block is made of duplicons). Everything else is an INCIDENCE (many to many) and must be stored as one.
 - The family stays a partition and is decided on the gene axis (shared exons). SD, duplicon, unit and expansion
   ANNOTATE it and never decide membership (rows 676, 677, 817, 818, 997: every attempt failed).
-- The link between the axes is one small relation: member x duplicon (which nodes lie under which exons). Units,
+- The link between the axes is one small relation: paralog x duplicon (which nodes lie under which exons). Units,
   expansions and fusion loci are all read from it.
 
 ### 2. Why not a tree: measured (description; `bench/pan_graph/nesting_check.py` on
-`docs/hierarchy_results/ours.hierarchy.members.tsv`: CHM13 v1.0, 1,709 members, 380 families, DupMasker + SEDEF)
+`docs/hierarchy_results/ours.hierarchy.members.tsv`: CHM13 v1.0, 1,709 paralogs, 380 families, DupMasker + SEDEF)
 | if the levels nested, then ... | measured |
 |---|---|
-| a gene would be one duplicon, or a duplicon one gene | 855 of 1,709 members carry two or more duplicons (median 2, up to 21); 25 carry none |
-| a duplicon would stay inside one family | of 800 duplicons carried by >= 2 members, 313 (39%) are in two or more families |
+| a gene would be one duplicon, or a duplicon one gene | 855 of 1,709 paralogs carry two or more duplicons (median 2, up to 21); 25 carry none |
+| a duplicon would stay inside one family | of 800 duplicons carried by >= 2 paralogs, 313 (39%) are in two or more families |
 | a family would sit in one SD block | 47 of 380 families do; 181 sit in two blocks, 152 in three or more |
 | an SD block would hold one family | 130 of 322 blocks do; 192 hold two or more (132 hold three or more) |
-| "shares a duplicon" would define the family | direct sharing covers 0.909 of family pairs but only 0.758 of sharing pairs are one family (0.834 one superfamily); chained, the components reach 140 members and 0.332 |
+| "shares a duplicon" would define the family | direct sharing covers 0.909 of family pairs but only 0.758 of sharing pairs are one family (0.834 one superfamily); chained, the components reach 140 paralogs and 0.332 |
 | co-duplicated genes would be rare | 196 pairs of families occur together in >= 3 SD blocks (118 families); 1,189 pairs in >= 2 |
-| a member would belong to one expansion | 112 members are shared fragments of several; 319 fusion loci, 156 foreign-only members |
+| a paralog would belong to one expansion | 112 paralogs are shared fragments of several; 319 fusion loci, 156 foreign-only paralogs |
 
-Already known and consistent (2026-10-09): SEDEF pairs chain 93.5% of members into one component, and direct
+Already known and consistent (2026-10-09): SEDEF pairs chain 93.5% of paralogs into one component, and direct
 member-to-member SD links still chain 89.6%: "the SD" cannot be a container. Soto's families sit at the expansion
 level (215 of 400 identical to one expansion), inside our families for 78%, inside superfamilies for 87%.
 Rows 739 / 740: nested duplicon levels are real (DAZ: 2 copies share 69.7 kb, 4 share 61.3 kb) and "the largest
@@ -1493,7 +1495,7 @@ level that still carries the transcribed exons" selects the family there once fr
 | family, superfamily | `families` stage (minimap2 of locus spans, exon sharing, MCL) | `PREFIX.fam.copies.tsv`, `.fam.clusters.tsv` | default |
 | SD block, SD pair | SEDEF track, or driver stage `sd` (sedef-rs) | BED | external track is the source; own SDs not adopted (V1) |
 | duplicon | DupMasker (human only) | BED | own duplicon units not adopted (rows 1263, 1280) |
-| member x duplicon, expansion, fusion locus | `mcl_families --emit-hierarchy` | `.hierarchy.{members,nodes,edges}.tsv` | opt-in, annotation only |
+| paralog x duplicon, expansion, fusion locus | `mcl_families --emit-hierarchy` | `.hierarchy.{members,nodes,edges}.tsv` | opt-in, annotation only |
 | unit graph, copy x gene table | `bench/pan_graph/blocks_units.py` (`unitrows`, `famrows`) | per-unit graph and table | kept by the user 2026-12-04; `famrows` default keeping rule of row 2121 |
 
 The two December products are the graph and the table of section 1 for one unit at a time, with rows taken from
@@ -1503,13 +1505,13 @@ duplicons from DupMasker instead of from the unit's own alignment.
 ### 4. What is NOT settled
 - **No duplicon source outside human.** Both own-duplicon attempts failed their bars; for apes the node set of the
   graph exists only per unit (the unit graph's own nodes), not genome-wide.
-- **The unit has no genome-wide caller that passed.** Row 2107's unit rule works on annotated members (row 2108:
+- **The unit has no genome-wide caller that passed.** Row 2107's unit rule works on annotated paralogs (row 2108:
   12 of 12 published calls) and is not judgeable on stage families. The 196 recurring family pairs above are a
   count from SD blocks, not validated units.
 - **The duplicon-node graph has not been built as one object.** Section 1 is a data model backed by the incidence
   tables; whether one genome-wide graph is buildable at a usable size is untested (rows 2117, 2130: family graphs
   fold repeats and fail the size bars for old families).
-- Section 2 is CHM13 v1.0 with annotation members, not the current stage on reads, and one genome.
+- Section 2 is CHM13 v1.0 with annotation paralogs, not the current stage on reads, and one genome.
 
 ### 5. What may be said
 "A gene family is a partition of gene copies decided on exons. Segmental duplications and duplicons describe the
@@ -1525,7 +1527,7 @@ as a container (trivial: 93.5%, 89.6%); own duplicon units from self-alignment (
 
 ### 7. Tested on the current stage (rows 2140, 2141; 2026-12-05)
 - **Row 2140, headline FAILS on size, direction holds.** With the hierarchy run on today's family runs (families
-  byte-identical): spliced members with >= 2 duplicons 0.439 / 0.513 / 0.373 (A119b, HG002, WTC11 r1); shared
+  byte-identical): spliced paralogs with >= 2 duplicons 0.439 / 0.513 / 0.373 (A119b, HG002, WTC11 r1); shared
   duplicons crossing families 0.404 / 0.331 / 0.197; SD blocks with >= 2 families 0.431 / 0.365 / 0.217; duplicon-
   sharing pairs in one family 0.642 / 0.814 / 0.696. The crossings are on every sample; their size shrinks with the
   number of expressed families. Section 2 stands for the genome and for deep samples, not as a per-sample constant.
@@ -1537,7 +1539,7 @@ as a container (trivial: 93.5%, 89.6%); own duplicon units from self-alignment (
   `r2140_nesting_on_stage/track/`.
 
 **SD fit of the RNA families (2026-12-16, pre-registered, five samples, three species; register 2456-2460).** With no SD input to
-the family step, 61-87 % of family members lie in a SEDEF SD, against at most 30 % for randomly shifted SDs and
+the family step, 61-87 % of paralogs lie in a SEDEF SD, against at most 30 % for randomly shifted SDs and
 4-6 % for other loci of matched expression (11-20x). In the typical family every pair is the two sides of one SD
 row, but pooled over pairs this fell below the 0.80 bar on WTC11 (0.63) and A119b (0.69): a few large families are
 not SDs (dispersed many-copy families; the chr13 HSat1A satellite array). RNA finds 41-66 % of expressed SD loci.
@@ -1619,13 +1621,13 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   Reading limits: a partial copy inside another gene inherits that gene's reads and models (most NPIP partial copies lie
   in PKD1P6-NPIPP1 / PDXDC1 loci, so "modelled" there is not evidence for the copy); "not queried" = no gene of that
   name in the annotation, not absence; GOLGA8A reaches one other copy on CHM13 because the family is older than the
-  0.90 floor (query each member); one tissue and one individual per species. Tables: `r2520_expansions_dna_rna/`.
+  0.90 floor (query each paralog); one tissue and one individual per species. Tables: `r2520_expansions_dna_rna/`.
 
 - **Trees of the copies: `tools/ren_trees.py` and stage `trees` (rows 2554 / 2555, 2026-12-20, opt-in).** The tree part of
   Ren 2026 in one script (standard library + numpy): `build` (their MAFFT, trimAl and IQ-TREE commands), `root` (outgroup
   = first present of MFA SSY PAB PPY GGO PTR PPA, human tips kept), `prune` (tips with a very long terminal branch),
   `cut --mode ref` (their code: one clade per CHM13 gene), `cut --mode var` (their Methods and Guitart 2024: largest
-  clades with at most 1.5 x 15.3 SNVs per 10 kbp between members; bootstrap <= 90 and small groups flagged, because the
+  clades with at most 1.5 x 15.3 SNVs per 10 kbp between paralogs; bootstrap <= 90 and small groups flagged, because the
   paper settles those by hand), `date` (time of the MRCA of the human copies, strict clock scaled to the split from an
   outgroup), and three comparisons: `compare` (Robinson-Foulds distance of two trees on their shared tips), `clades`
   (pair precision / recall of two clade tables), `mono` (is each clade of a table one branch of a tree). Tips of
@@ -1694,7 +1696,7 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   So at most a fast mode that writes the variation groups only, never a replacement of IQ-TREE. Before even that: a
   pre-registered test on families the stage has not seen, with the dates compared.
 
-## Unspliced members of gene families (2026-11-30, register 2008, 2009, 2013)
+## Unspliced paralogs of gene families (2026-11-30, register 2008, 2009, 2013)
 
 ### Current state
 Default since 2026-11-30 (user). Stage `families` now also writes, for every run, which unspliced loci are intronless
@@ -1709,7 +1711,7 @@ pairs, 0.04 (A119b) to 0.11 (WTC11 r2) shared a family.
 ### The rule (`annot_utils unspliced-members`)
 - A locus whose transcripts are all single-exon is aligned (`minimap2 -x asm20 -c -N 50`) to the joined exons of the
   most-reads transcript of every spliced locus.
-- It becomes a member when one alignment runs across >= 2 exon junctions with the intron absent (no insertion or
+- It becomes a paralog when one alignment runs across >= 2 exon junctions with the intron absent (no insertion or
   deletion >= 10 bases within 15 bases of the junction), at identity >= 0.80, and the two loci do not overlap.
 - Each unspliced locus joins ONE spliced locus (most junctions, then identity) as a leaf, so two families are never merged.
 - A locus the stage had in another family of >= 2 loci moves to its spliced gene's family (user, 2026-11-30).
@@ -1718,8 +1720,8 @@ pairs, 0.04 (A119b) to 0.11 (WTC11 r2) shared a family.
 | file | content |
 |---|---|
 | `PREFIX.fam.unspliced.tsv` | one row per joined unspliced locus: place, spliced locus, junctions, identity, family, `joined` / `moved`, `from_family` |
-| `PREFIX.fam.mingled.tsv` | family, member, kind (`family_copy`, `spliced_locus`, `unspliced_member`), `families_stage_id`; new families are named `UM_<spliced locus>` |
-| `PREFIX.fam.copies.mingled.tsv` | `PREFIX.fam.copies.tsv` with the unspliced members: a row takes its family of the mingled table, a member the stage table lacks gets a row (its locus as one exon). The copies report reads it since 2026-12-14 (row 2409; `RUSTLE_COPIES_UNSPLICED=0` = the stage table alone) |
+| `PREFIX.fam.mingled.tsv` | family, paralog, kind (`family_copy`, `spliced_locus`, `unspliced_member`), `families_stage_id`; new families are named `UM_<spliced locus>` |
+| `PREFIX.fam.copies.mingled.tsv` | `PREFIX.fam.copies.tsv` with the unspliced paralogs: a row takes its family of the mingled table, a paralog the stage table lacks gets a row (its locus as one exon). The copies report reads it since 2026-12-14 (row 2409; `RUSTLE_COPIES_UNSPLICED=0` = the stage table alone) |
 | `PREFIX.fam.unspliced.d/` | the loci table and the alignments, kept |
 | `PREFIX.fam.unspliced.log` | the one-line count |
 
@@ -1789,7 +1791,7 @@ a separate layer, never the assembly).
 | silent annotated processed pseudogenes of expressed parents found | 0.418 | 0.420 | 0.361 |
 
 Limits: human samples only; about six in ten annotated processed pseudogenes are not reached (cause not examined);
-unprocessed pseudogenes are members of the ordinary families. Transcripts of the whole family find no more than the
+unprocessed pseudogenes are paralogs of the ordinary families. Transcripts of the whole family find no more than the
 parent's own (row 2418), so no family graph is used. 2-3 minutes per sample on 68 threads, 20 GB.
 
 With `RUSTLE_PSEUDOGENES_READS=1` and `--bam` (opt-in, register rows 2423 / 2430) the stage also reads the BAM: a
@@ -1808,7 +1810,7 @@ It needs every secondary (`-N 50 -p 0.1`): 0.93-0.97 of these places come from r
 primary, which a slim BAM drops. The same reading of secondaries does NOT find silent parents of an expressed
 pseudogene or silent spliced copies (row 2423: 0.001-0.37 of such places on an annotated gene).
 
-### Relations in one GTF, protein members, retrocopy links in the graph (opt-in, 2026-12-16; no register row yet)
+### Relations in one GTF, protein paralogs, retrocopy links in the graph (opt-in, 2026-12-16; no register row yet)
 Test bed without reads: the RefSeq annotation of CHM13 as the assembly, with NCBI's pseudogene -> parent table, Compara
 pairs, Liftoff copies and an MMseqs2 sequence standard for pairs with no curated truth (the first recall truth for
 non-coding pairs); a development and a held-out tenth by relation component. At the defaults the mingled table holds
@@ -1819,12 +1821,12 @@ the missed pseudogenes are mostly old copies with no nucleotide alignment to the
 |---|---|---|
 | `tools/rustle_pipeline.sh famgtf` | `PREFIX.relations.gtf`: family_id, family_size, member_kind, parent_locus, retrocopies on every transcript of a family locus (`RUSTLE_FAMGTF_MEMBERS_ONLY=1`: family loci only) | driver test |
 | `RUSTLE_PROTEIN_MEMBERS=PROTEINS.faa` with `famgtf` | unspliced loci that joined nothing take the gene of their best protein (`miniprot -S`, above the best reversed protein, cover >= 0.35) -> `PREFIX.fam.protein_members.tsv` | annotated proteins: held-out 0.326 -> 0.429, whole annotation 0.408 -> 0.510, pseudogene pairs supported 0.941 -> 0.936 |
-| `graph_compare.py stage --retro PREFIX.fam.unspliced.tsv` | an unspliced member is tied to its parent exon by exon, so its path follows the parent's junctions (`retro.tsv`) | members following >= 2 junctions: held-out 101 of 107, A119b de novo 72 of 79; without it 0 |
+| `graph_compare.py stage --retro PREFIX.fam.unspliced.tsv` | an unspliced paralog is tied to its parent exon by exon, so its path follows the parent's junctions (`retro.tsv`) | paralogs following >= 2 junctions: held-out 101 of 107, A119b de novo 72 of 79; without it 0 |
 
 Limits. The protein search needs TRUSTED proteins: with the longest open frame (>= 100 residues) of each spliced de novo
 locus (A119b) only 0.40 of the judged joins are supported, the bad ones from short frames of non-coding transcripts;
 `--min-protein 250` lifts that to 0.79 (held-out half of the loci 0.774, bar 0.80: fails) and keeps +0.030 recall.
-On the same run the `--retro` links hold: 72 of 79 members follow >= 2 junctions of one parent transcript.
+On the same run the `--retro` links hold: 72 of 79 paralogs follow >= 2 junctions of one parent transcript.
 On HG002, never looked at before, the floored search fails outright (22 of 32 judged joins supported, recall +0.011):
 closed for open-frame proteins. There the `--retro` links hold again (25 of 27) and the relation GTF passes its check
 (every line a line of the assembly, family loci = the table, parent links mutual). miniprot prints only hits within 0.99 of a protein's best score; lifting that
@@ -1890,7 +1892,7 @@ exact band; `RUSTLE_EQ_WINDOW` for the wide band; `RUSTLE_MULTICOPY_EQ=0` skips 
 | `tie_group`, `tie_group_loci` | the group of loci the reads do not separate, and its size |
 
 `PREFIX.multicopy.groups.tsv`: per group its loci, placed and tied molecules, `min_expressed` (loci with >= 2 placed
-molecules, at least 1) and `max_expressed` (all), and the members with their counts.
+molecules, at least 1) and `max_expressed` (all), and the paralogs with their counts.
 
 - A119b: 679 groups, 2,234 loci, between 1,798 and 2,234 expressed. OR6737: 213 groups, 540 loci, 374 to 540.
 - TSPY on A119b: one group of 39 chrY loci (29 annotated copies, all 14 IDENTICAL ones), 165 molecules; `reads_em` sums to
@@ -1922,13 +1924,13 @@ Tandem pairs tie three times as often as dispersed pairs (0.29-0.31 of reads aga
 two copies.
 
 **Known flaw, fix proposed, not applied** (rows 1875, 1877). `eq_classes.py` pools every tied record that lies on no
-locus into one EM member `outside`, which takes tied reads from real copies (any copy the assembly lacks plays that
-part). With one `outside` member per class: real pieces 0.507 -> 0.542, scenarios 0.279 -> 0.340, 0.313 -> 0.365,
+locus into one EM paralog `outside`, which takes tied reads from real copies (any copy the assembly lacks plays that
+part). With one `outside` paralog per class: real pieces 0.507 -> 0.542, scenarios 0.279 -> 0.340, 0.313 -> 0.365,
 0.305 -> 0.376; expressed copies called silent 15 -> 4, 15 -> 5, 6 -> 1. The tool also feeds stage `eqclasses`: the
 change waits for the user.
 - These ties are on `ms`; the OWN / TIE ONLY classes below are on AS. They need not agree copy by copy.
 
-**Aligner settings `-p 0.9 -N 1000` change no member** (row 1885, `PREREG_minimap_p09_n1000_2026-11-22.md`): on planted
+**Aligner settings `-p 0.9 -N 1000` change no paralog** (row 1885, `PREREG_minimap_p09_n1000_2026-11-22.md`): on planted
 family reads and on the family reads of A119b and OR6737 the same copies are reached and modeled as with `-p 0.1 -N 50`,
 with 16-80% of the secondaries. Whole OR6737 (row 1888): only 1.8% of the usual BAM's secondaries are near-tie; `-N 1000 -p 0.5`
 keeps 99.7% of them in a 7.0 GB BAM (usual 11.7), `-p 0.8` 98.3%, `-p 0.9` 92.7%, `-p 0.95` 76.7%; named copies, family pairs and
@@ -1945,7 +1947,7 @@ ones, half the BAM, the same named copies, family pairs and transcripts on OR673
 annotated chains +82 / +219 / +95 on WTC11 r2 / OR6737 / PTR_mm and reaches annotated introns > 200 kb (5 -> 129, 9 -> 308,
 5 -> 194) at 1.05 x the mapping time; of the long introns in `final.gtf` 0.85 / 0.57 / 0.74 are annotated (row 2415). `--eqx` is kept: assembly, families and this mode do not
 read =/X, but stage `flag` (PSV tallies of the missing-copy test) and the base-level copy test do. Do not use a slim BAM for
-work that needs low-scoring secondaries: the join census of row 1881, and finding silent family members (row 1909: with
+work that needs low-scoring secondaries: the join census of row 1881, and finding silent paralogs (row 1909: with
 `-p 0.1` an expressed gene's reads reach 292 of 417 silent processed pseudogenes, with `-p 0.8` 20).
 
 **The aligner's cap of 50 secondaries is not a limit here.** A119b: 367,525 molecules (1.7%) reach the cap; 8,896 of them
@@ -2036,7 +2038,7 @@ Supported, real samples: "On known multi-copy families Rustle's multi-copy mode 
 than StringTie, FLAIR or IsoQuant run on the same alignments (701 against 587 for StringTie over four ape testis
 samples), at equal or better junction precision. Within Rustle the gain comes from near-tie secondaries seeding loci."
 Supported, planted reads: the three statements of `COPIES_FAMILY_BENCHMARK.md` (most isoforms; fewest false copies with the
-provenance test; most members available with labels), and copies gained at about three reads per copy.
+provenance test; most paralogs available with labels), and copies gained at about three reads per copy.
 
 Not supported:
 - "more expressed paralogs" / "the extra copies are expressed": give the label (`copies_status`), the tie-group range or the
@@ -2234,7 +2236,7 @@ and has no transcript, fraction 93,534, retained 10,868, spliced share 4,568, su
 | 1873 | `r1873_tied_truth_clip` | EM against equal split on real reads cut in pieces (`parents.py`, `score.py`) |
 | 1874 | `r1874_tied_truth_sim` | the same on planted reads (`sim.py`, `calls.py`) |
 | 1875 | `r1875_tied_truth_cases` | gene + pseudogene, tandem and dispersed pairs (`plan.py`, `cases.py`) |
-| 1877 | `r1877_outside_unpooled` | one no-locus member per class (`score_unpool.py`) |
+| 1877 | `r1877_outside_unpooled` | one no-locus paralog per class (`score_unpool.py`) |
 | 1881 | `r1881_tandem_joins` | joins between tandem copies in reads, assemblies, planted reads |
 | 1885 | `r1885_minimap_p09_n1000` | minimap2 -p 0.9 -N 1000 against the usual settings |
 | 1894 | `r1894_minimap_two_pass` | two-pass minimap2, recipe -N 50 -p 0.8 (`arm.sbatch`, `junc.py`, `compare.sh`) |
@@ -2242,7 +2244,7 @@ and has no transcript, fraction 93,534, retained 10,868, spliced share 4,568, su
 | 1903 | `r1903_copies_family_benchmark` | copies benchmark, seven tools on planted reads (old reads); driver checks |
 | 1904-1905 | `r1904_copy_verdicts`, `r1905_em_filter` | pairwise verdicts; the EM provenance test |
 | 1906-1908, 1911 | `r1906_yag_cases`, `r1907_copies_replication`, `r1908_depth_sweep`, `r1911_label_validation` | units, IsoCon, replication, depth, labels (old reads) |
-| 1909, 1910, 1913-1915 | `r1909_silent_members`, `r1910_member_discovery`, `r1913_members_real`, `r1914_read_relatedness`, `r1915_members_blocks` | silent relatives, the member layer |
+| 1909, 1910, 1913-1915 | `r1909_silent_members`, `r1910_member_discovery`, `r1913_members_real`, `r1914_read_relatedness`, `r1915_members_blocks` | silent relatives, the paralog layer |
 | 1916-1918 | `r1916_isoform_loss`, `r1917_ragged_reads`, `r1918_rerun_ragged` | the read-end artefact and the corrected reruns |
 | - | `annot_related` | relatedness annotation of CHM13, NCBI gene_group |
 
@@ -2254,7 +2256,7 @@ Two bands are in use. They are different thresholds on different scores and must
 | Seeding the assembly (stage `assemble` in `all`, pool `good`) | secondary AS >= 0.98 x the read's best AS | default |
 | Tie table, labels by the EM, `support` / `layer` tags (stage `copies`) | secondary `ms` within 10 of the primary's | default |
 | Distinct sequences among tied copies (`RUSTLE_COPIES_SEQUENCES=1`) | `ms` within 10 | opt-in |
-| Relatives list (stage `members`, with `RUSTLE_MEMBERS_REPEATS`) | >= 0.9 of the best score | opt-in; a list of relatives, never members |
+| Relatives list (stage `members`, with `RUSTLE_MEMBERS_REPEATS`) | >= 0.9 of the best score | opt-in; a list of relatives, never paralogs |
 
 Every other rule tried on the secondaries was not adopted:
 
@@ -2267,7 +2269,7 @@ Every other rule tried on the secondaries was not adopted:
 | Anchored pools at 0.9 (another session) | 1961 | planted: safe with the intron condition, no true transcript gained; real arms unfinished when this was written |
 | Per-read re-placement, error-aware re-scoring | 1922, 1923 | nothing inside one read decides a tie |
 | A MAPQ filter | `coin_toss_2026-11-25` | removes every copy that has an identical twin |
-| Members or silent copies from secondaries | 1915, 1955-1957, 1960 | secondaries mark homology, not membership or expression |
+| Paralogs or silent copies from secondaries | 1915, 1955-1957, 1960 | secondaries mark homology, not membership or expression |
 | Ties from a graph instead of secondaries | 1943-1945 | the graph gives the places, not the band |
 | Label `processed_copy_of` (intronless against spliced, >= 0.9) | 1962 | 13.8% of places on a processed copy on A119b, reach 5.4% |
 | Seeding in two steps: uniquely placed primaries first, tied reads conditioned on them | 1963 | the unique core has no made-up copy but a third of the isoforms; the conditioned second step loses 3-5 true isoforms and removes almost no made-up copy |
@@ -2478,10 +2480,10 @@ On the testis sample 3,301 of 4,451 YAG reads have an equal place on another cop
 
 ### Copy label (default side table of `families`, 2026-12-06; user)
 `PREFIX.fam.copy_label.tsv` (`annot_utils copy-label`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
-(`PREFIX.copies.copies.tsv`) and `copies_alike` (`PREFIX.copies.families.tsv`). Member = any locus of a multi-copy family; copy =
-a member with another member of its family very similar as a locus or as a transcript (coverage >= 0.8 of the shorter at
-identity >= 0.90; `RUSTLE_COPY_COVER`, `RUSTLE_COPY_IDENTITY`). Labels `copy`, `copy_locus`, `copy_transcript`, `member`.
-Last column `tandem_gap` (2026-12-12, row 2385): bases from the locus to the nearest other member of its family on the
+(`PREFIX.copies.copies.tsv`) and `copies_alike` (`PREFIX.copies.families.tsv`). Paralog = any locus of a multi-copy family; copy =
+a paralog with another paralog of its family very similar as a locus or as a transcript (coverage >= 0.8 of the shorter at
+identity >= 0.97, user 2026-12-22; 0.90 before, so older runs label more copies; `RUSTLE_COPY_COVER`, `RUSTLE_COPY_IDENTITY`). Labels `copy`, `copy_locus`, `copy_transcript`, `member`.
+Last column `tandem_gap` (2026-12-12, row 2385): bases from the locus to the nearest other paralog of its family on the
 contig (0 = they overlap, `.` = none on the contig). "Tandem" is read off this column; no model and no fixed bar.
 The bars come from a description on two samples, not from a registered test. Glossary: `docs/REFERENCE.md`.
 
@@ -2533,10 +2535,10 @@ What holds, on planted reads with ragged ends (rows 1917, 1918) unless said:
 | Near ties add expressed copies | only at about 3 reads per copy (125 of 133 against StringTie 95); no lead from 5 reads up |
 | Taking every near tie is wrong | 24 false units (half silent); ignoring them leaves 9-16 for every tool |
 | The EM provenance test fixes that | 3 false units; recently diverged silent copies called 1 against StringTie 9 |
-| Labels make more members available, accurately | 86-92 units against 75-76; 0-2 expressed units mislabelled; ten seeds and gorilla |
+| Labels make more paralogs available, accurately | 86-92 units against 75-76; 0-2 expressed units mislabelled; ten seeds and gorilla |
 | Rustle finds every copy with ordinary introns | 267 of 267 (IsoCon 245) |
 | Rustle finds the most copies overall | does NOT hold: it misses single-exon models and lift-over models with non-canonical introns |
-| Low-scoring secondaries reveal silent relatives | holds on planted reads (70-81%); as a member list on real data not usable yet |
+| Low-scoring secondaries reveal silent relatives | holds on planted reads (70-81%); as a paralog list on real data not usable yet |
 | Alignment scores inside the EM help | small, confirmed: mislabelled silent units 35 -> 30 over eight seeds, no expressed unit lost (row 1921, default) |
 | minimap2's wrong calls can be overruled from the read | does NOT hold: 12.6% of reads are on the wrong unit, 96.5% of those are exact ties identical in every tag; error-aware re-scoring moves nothing (rows 1922, 1923) |
 | Recurrence across reads counts the expressed copies the reference cannot separate | planted: yes; real reads: the non-reference sequences are in the individual's DNA for 0.75 on HG002 and 0.49 on KB3781 (rows 1929-1931); holds when the sample carries its own variants: IsoCon's test ported to Rustle's tied groups is exact in 0.80 of cells (IsoCon itself 0.48-0.57, best constant 0.50), control never over-counts (row 1926, opt-in `RUSTLE_COPIES_SEQUENCES=1`) |
@@ -2661,7 +2663,7 @@ right as placed. So the decision is per copy, not per read. Pairwise decisive-re
 fail (42 -> 40 false copies): a silent copy that matches two expressed copies at different places is refuted by
 neither. The joint EM test (`em_filter.py`) is what works.
 
-### Silent relatives and the member layer
+### Silent relatives and the paralog layer
 **Low-scoring secondaries carry them** (row 1909, planted): a silent locus reached by >= 2 reads of its expressed relative.
 
 | silent loci | n | within 2% of the best | any score | slim mapping `-p 0.8` |
@@ -2677,7 +2679,7 @@ secondaries also align to (>= 5 reads, AS >= 0.3 of the best), a place = hits wh
   annotated pseudogene; 75-77% of recent paralogues, 38-50% of pseudogenes reached.
 - Real human A119b (row 1915; 54 min, 7.6 GB with `--as-table`, `--exclude` satellites): recent paralogues 64%,
   pseudogenes 56%, controls 12%, but 48% of places on a relative or pseudogene and 46% on no annotated exon; as gene
-  pairs 0.23 precision / 0.74 recall. NOT usable as a member list on real data. Places still chain (median 122 kb).
+  pairs 0.23 precision / 0.74 recall. NOT usable as a paralog list on real data. Places still chain (median 122 kb).
 - Read-derived relatedness that works: the `families` stage, 0.82 / 0.82 against Compara on A119b; union with the
   cross-mapping links 0.27 / 0.92; agreed by both 0.82 / 0.64.
 - Old paralogues are out of scope: their reads place uniquely and they are separate loci (user).
@@ -2816,16 +2818,16 @@ hold many copies at a few reads, where near ties seed loci that primaries leave 
 ### Wording
 - Supported: "On planted reads of known multi-copy families Rustle reproduces more isoforms than StringTie, FLAIR,
   IsoQuant or bambu at every coverage; used with its provenance test the near-tied multimappers give the fewest false
-  copies of any tool, and labelling instead of dropping makes the most family members available with their evidence."
+  copies of any tool, and labelling instead of dropping makes the most paralogs available with their evidence."
 - Supported with its condition: "near ties recover expressed copies at about three reads per copy."
 - Supported since rows 1922-1926: "A read exactly tied between copies carries no information of its own; variants that
   recur across reads do, and with IsoCon's test on its own alignments Rustle counts the distinct sequences expressed
   among copies the reference cannot separate." Always "sequences", never "copies", and never "which copy".
 - Not supported: "Rustle finds more expressed copies" in general; "the extra copies on real samples are expressed";
-  "reads can be assigned to their copy of origin" for exact ties; any member list from `members` on real data.
+  "reads can be assigned to their copy of origin" for exact ties; any paralog list from `members` on real data.
   Also not supported: "Rustle solves the near-tied multimappers"; "minimap2 is blind to substitutions or indels" (it is
   not, rows 1922 / 1923); "IsoCon solves it" as a count (row 1925).
-- The advisor's position, as implemented: a found member stays available (label, not drop); every member being
+- The advisor's position, as implemented: a found paralog stays available (label, not drop); every paralog being
   expressed when one is, is not claimed (row 1870: CT47A1-4 on A119b have 125-131 reads and none supports them at the
   bases that distinguish them).
 
@@ -2933,7 +2935,7 @@ Pre-registrations: `PREREG_minimap_wrong_calls_2026-11-23.md` (1922), `PREREG_er
 | 1907 | EM test replication, dropping form | superseded by the label form (1911, 1918) |
 | 1908 | depth sweep, old reads | superseded by 1918 part 1 (lead only at 3 reads) |
 | 1911 | labels validated, old reads | repeated in 1918 part 3 |
-| 1910, 1912-1914 | member layer with span-merged places | superseded by 1915 |
+| 1910, 1912-1914 | paralog layer with span-merged places | superseded by 1915 |
 | 1916 | the isoform loss traced to coinciding read ends | the correction |
 
 Pre-registrations: `PREREG_copies_family_benchmark_2026-11-22.md` (1903), `PREREG_copy_verdicts_2026-11-22.md` (1904, 1905),
@@ -2988,55 +2990,55 @@ six-ape family graphs of this page they do harm: junctions carried to the neares
 recall 0.438 to 0.270 (protein and DNA alignments of the same two copies disagree by a few bases, the graph folds at
 the exon ends). Opt-in, not a default, not for the multi-copy family graphs.
 
-(2026-12-09) Rows 2260, 2261, 2263, 2264 (`PREREG_graph_folding`, `PREREG_junction_by_position`, `PREREG_near_ends`, `PREREG_graph_objection`, all 2026-12-09; advisor: "the graph loses information"). With its paths a family graph spells back every input sequence (27 graphs) and keeps >= 0.992 of aligned pairs. Read by nodes it does lose: a copy passes one graph base more than once at 0.01-0.60 of its bases, and a junction held as a pair of nodes is then merged or lost. Two opt-in rules hold junctions by position on the copy's own path: `graph_compare.py --by-position` and `--near-ends` (an intron end = the exon's end base or the next base inward), and `PAN_JUNCTIONS=position | near` for `gene_graph.py`'s junction table. Headline figures, old and new: **splicing follows the lineage (row 2087, seven families): 0.639 with node pairs (424 / 240), 0.622 by position (407 / 247), 0.644 with near ends (419 / 232)**; **copies of a family splice alike (row 2249, four families): 0.821 node, 0.822 by position, 0.820 near ends; on sixteen unseen families 0.823 / 0.826 / 0.824**. On those sixteen the node rule shows 5,415 of the copies' 8,969 own junctions; silent copies against hidden models: precision 0.757 / 0.741 / 0.742, recall 0.437 / 0.448 / 0.457. Stated limits: of the junction pairs the graph joins beyond direct alignment, 0.598 of a sample are the same site by local alignment on the eleven seen graphs (bar 0.90 fails); JMJD7-PLA2G4B must be built on the 57 copies of its unit (the 358-member graph collapses onto 109 one-base nodes because 301 listed members belong to another family). Node pairs remain the default. Row 2265 (`PREREG_near_direct_2026-12-09.md`, 20 more unseen families): `--near-direct` (two bases per end, nothing joined through a third copy) holds its five bars, but its additions beyond direct alignment are the same site only in repeat-built families (DAZ); on the eleven first graphs 0.294. **Recommended rule: by position** (own junctions 4,000 v 2,989; silent-copy recall 0.477 v 0.453 at precision 0.734 v 0.734 on that panel); the two-base rules stay opt-in.
+(2026-12-09) Rows 2260, 2261, 2263, 2264 (`PREREG_graph_folding`, `PREREG_junction_by_position`, `PREREG_near_ends`, `PREREG_graph_objection`, all 2026-12-09; advisor: "the graph loses information"). With its paths a family graph spells back every input sequence (27 graphs) and keeps >= 0.992 of aligned pairs. Read by nodes it does lose: a copy passes one graph base more than once at 0.01-0.60 of its bases, and a junction held as a pair of nodes is then merged or lost. Two opt-in rules hold junctions by position on the copy's own path: `graph_compare.py --by-position` and `--near-ends` (an intron end = the exon's end base or the next base inward), and `PAN_JUNCTIONS=position | near` for `gene_graph.py`'s junction table. Headline figures, old and new: **splicing follows the lineage (row 2087, seven families): 0.639 with node pairs (424 / 240), 0.622 by position (407 / 247), 0.644 with near ends (419 / 232)**; **copies of a family splice alike (row 2249, four families): 0.821 node, 0.822 by position, 0.820 near ends; on sixteen unseen families 0.823 / 0.826 / 0.824**. On those sixteen the node rule shows 5,415 of the copies' 8,969 own junctions; silent copies against hidden models: precision 0.757 / 0.741 / 0.742, recall 0.437 / 0.448 / 0.457. Stated limits: of the junction pairs the graph joins beyond direct alignment, 0.598 of a sample are the same site by local alignment on the eleven seen graphs (bar 0.90 fails); JMJD7-PLA2G4B must be built on the 57 copies of its unit (the 358-member graph collapses onto 109 one-base nodes because 301 listed paralogs belong to another family). Node pairs remain the default. Row 2265 (`PREREG_near_direct_2026-12-09.md`, 20 more unseen families): `--near-direct` (two bases per end, nothing joined through a third copy) holds its five bars, but its additions beyond direct alignment are the same site only in repeat-built families (DAZ); on the eleven first graphs 0.294. **Recommended rule: by position** (own junctions 4,000 v 2,989; silent-copy recall 0.477 v 0.453 at precision 0.734 v 0.734 on that panel); the two-base rules stay opt-in.
 
 **DEFAULT 2026-12-09 (user):** junctions are held by position. `graph_compare.py` (g2g, g2s, stage, so the opt-in `graphcmp` stage too) and the `junctions.tsv` of `gene_graph.py` use it without a flag; `--node-pairs` / `PAN_JUNCTIONS=node` give the node rule back, the node table is still written as `junctions.node.tsv`. `--near-ends` / `PAN_JUNCTIONS=near` stay opt-in; `--near-direct` is removed (no better than `--near-ends`). `gene_graph.py`'s summary has a new last column `folded` (share of the loci's bases on a node the same locus passes more than once). Checked: both self-tests; on AMY, DAZ, POTE, GAGE the default equals the stored `--by-position` output and `--node-pairs` / `--near-ends` their stored outputs byte for byte; `folded` equals `graph_information.py` on five families. Consequence: `family_splicing.py` now reads the position table, so row 2087's lineage figure is 0.622 by default (0.639 with `PAN_JUNCTIONS=node`).
 
-(2026-12-05) GOAL OF 2026-12-04 CLOSED BY THE USER'S READING (question dialog, 2026-12-05). Criterion 1: reach 908 of 991 (0.916) on 42 unseen families (with the floor of row 2160; 902 before). Criterion 2: met by not counting; the copy count holds members and rows confirmed by name, the 1,632 candidates stay in the table, flagged, outside the count, and are stated as UNVERIFIED (five evidence lines closed: rows 2146, 2151, 2152, 2158, 2161). Criterion 3: met on Yoo's table VIII.38 (97 of 104 matched, 22 of 135 extra), which the rules were designed on; the independent X / Y copy counts of Makova 2024 fail the bars (0.795 not below, 0.688 close, Spearman 0.794 with the floor of row 2160) and are a STATED LIMIT (causes: no annotated ape member, large tandem arrays). Criterion 4: all member transcripts in every graph; recent expansions 1.02 to 1.47, CGB (1.59) and GOLGA2P (1.68) named exceptions. Say it this way; never 'validated against independent counts'.
+(2026-12-05) GOAL OF 2026-12-04 CLOSED BY THE USER'S READING (question dialog, 2026-12-05). Criterion 1: reach 908 of 991 (0.916) on 42 unseen families (with the floor of row 2160; 902 before). Criterion 2: met by not counting; the copy count holds paralogs and rows confirmed by name, the 1,632 candidates stay in the table, flagged, outside the count, and are stated as UNVERIFIED (five evidence lines closed: rows 2146, 2151, 2152, 2158, 2161). Criterion 3: met on Yoo's table VIII.38 (97 of 104 matched, 22 of 135 extra), which the rules were designed on; the independent X / Y copy counts of Makova 2024 fail the bars (0.795 not below, 0.688 close, Spearman 0.794 with the floor of row 2160) and are a STATED LIMIT (causes: no annotated ape paralog, large tandem arrays). Criterion 4: all paralog transcripts in every graph; recent expansions 1.02 to 1.47, CGB (1.59) and GOLGA2P (1.68) named exceptions. Say it this way; never 'validated against independent counts'.
 
-(2026-12-05) Row 2161 (`PREREG_reciprocal_place_2026-12-05.md`): a row's own sequence aligned to another genome, passing when its best place is a counted family row. Not a measure: members pass at 0.845 (bar 0.90) and flagged partners at 0.812 (bar 0.20 at most). Nothing is read from the candidates; they stay listed, not counted.
+(2026-12-05) Row 2161 (`PREREG_reciprocal_place_2026-12-05.md`): a row's own sequence aligned to another genome, passing when its best place is a counted family row. Not a measure: paralogs pass at 0.845 (bar 0.90) and flagged partners at 0.812 (bar 0.20 at most). Nothing is read from the candidates; they stay listed, not counted.
 
 (2026-12-05) Row 2160 (`PREREG_short_queries_2026-12-05.md`): the copy table dropped every alignment under 1,000 columns, so a gene shorter than that never got a row in another genome. Floor is now min(1,000, 0.8 x query length): CXorf51 rows in the apes equal the published counts in 5 of 5 cells, reach of H3C 0 -> 3 of 4 and VCY 2 -> 13 of 14, longer families unchanged. Counting candidates at identity >= 0.95 on the X: 114 of 138 cells not below the published count (plain 109), close 103 both ways; bars fail, not adopted.
 
 (2026-12-05) DEFAULT (user): `blocks_units.py famrows` now runs the form of row 2155 (`@clean@units@own@host@mutual`) without switches; `FAMILY@plain` gives the old behaviour. It prints, per genome, the copy count and the count of copies with a protein-coding gene (also `counts` in claims.json). Candidates stay listed, not counted; partners stay flagged; CGB and GOLGA2P are named exceptions to the size bar. Correction of the same day: the job scripts of rows 2153, 2155 and 2157 dropped the backslashes of the name expressions, so confirmed whole rows were not counted; reruns in the prereg docs (reach, joins, transcripts unchanged; Makova counts C1 0.767, C2 0.670, C3 0.787, all fail).
 
-(2026-12-05) Row 2158 (`PREREG_coding_count_2026-12-05.md`) and the Y copy-by-copy look (in `PREREG_makova_counts_2026-12-05.md`): published Y copy places lifted to our sequences: 224 of 241 on a counted row; 99 of the 117 counted Y rows without a published copy are annotated pseudogenes. Counting only rows with a protein-coding gene, judged on the X: close in 106 of 138 cells (0.768), not below in 95 of 138, Spearman 0.798: all three just fail. What remains is missing copies (SPANX, GAGE arrays; BPY2, CXorf51 without a named member in the other apes), not surplus ones.
+(2026-12-05) Row 2158 (`PREREG_coding_count_2026-12-05.md`) and the Y copy-by-copy look (in `PREREG_makova_counts_2026-12-05.md`): published Y copy places lifted to our sequences: 224 of 241 on a counted row; 99 of the 117 counted Y rows without a published copy are annotated pseudogenes. Counting only rows with a protein-coding gene, judged on the X: close in 106 of 138 cells (0.768), not below in 95 of 138, Spearman 0.798: all three just fail. What remains is missing copies (SPANX, GAGE arrays; BPY2, CXorf51 without a named paralog in the other apes), not surplus ones.
 
-(2026-12-05) Row 2157 (`PREREG_makova_counts_2026-12-05.md`): counted rows of 31 X and Y families (form of row 2155) against the published copy counts of Makova et al. 2024 (tables S36 / S37), a truth never compared before. Fails: our count not below the published one in 128 of 176 cells (0.727), close in 119 of 176 (0.676), Spearman 0.800. 13 families agree in every species. Short where the other apes have no named member (BPY2: the two published copies per African ape are candidate rows), in arrays (SPANX, GAGE) and by reach (VCY); over by pseudogene copies (CDY, RBMY). Counting candidates too does not repair it (0.837 / 0.652): candidate rows are a mix of true copies and other sequence.
+(2026-12-05) Row 2157 (`PREREG_makova_counts_2026-12-05.md`): counted rows of 31 X and Y families (form of row 2155) against the published copy counts of Makova et al. 2024 (tables S36 / S37), a truth never compared before. Fails: our count not below the published one in 128 of 176 cells (0.727), close in 119 of 176 (0.676), Spearman 0.800. 13 families agree in every species. Short where the other apes have no named paralog (BPY2: the two published copies per African ape are candidate rows), in arrays (SPANX, GAGE) and by reach (VCY); over by pseudogene copies (CDY, RBMY). Counting candidates too does not repair it (0.837 / 0.652): candidate rows are a mix of true copies and other sequence.
 
-(2026-12-05) Row 2156 (`PREREG_yoo_copies_2026-12-05.md`): the 49 tables of row 2155 against Yoo's per-copy gene sheets 35 and 40. Both claims fail on a thin base (31 of 38 Yoo ape rows on a counted row, all 38 on a row of some kind; 57 of 89 counted rows without a Yoo row): the sheets list a subset of copies and are not a per-copy truth for families. Table VIII.38 stays the only one. Same doc: H3C and FAM197Y have reach zero because their members are human-only (reach 0.958 without them); UGT1A is one shared-exon locus per genome; CGB unresolved.
+(2026-12-05) Row 2156 (`PREREG_yoo_copies_2026-12-05.md`): the 49 tables of row 2155 against Yoo's per-copy gene sheets 35 and 40. Both claims fail on a thin base (31 of 38 Yoo ape rows on a counted row, all 38 on a row of some kind; 57 of 89 counted rows without a Yoo row): the sheets list a subset of copies and are not a per-copy truth for families. Table VIII.38 stays the only one. Same doc: H3C and FAM197Y have reach zero because their paralogs are human-only (reach 0.958 without them); UGT1A is one shared-exon locus per genome; CGB unresolved.
 
-(2026-12-05) Row 2155 (`PREREG_like_copy_2026-12-05.md`): member definition by a like copy, opt-in `@mutual` (a member is a seed, or its gene span and another member's cover half of each other in the same direction). Form `@clean@units@own@host@mutual` on 42 unseen families: reach 902 of 991, one row of 3,539 with two members, all 2,701 member transcripts in the graphs, 27 members left out, 66 of 1,057 members set aside; graph within 1.5 x the longest row in both strict recent expansions (MAGED4, TMEM185) and five mostly recent ones. Yoo (design data): 97 of 104, extras 22 of 135. Limits: two strict recent expansions; reach zero in H3C and FAM197Y. Not the default.
+(2026-12-05) Row 2155 (`PREREG_like_copy_2026-12-05.md`): paralog definition by a like copy, opt-in `@mutual` (a paralog is a seed, or its gene span and another paralog's cover half of each other in the same direction). Form `@clean@units@own@host@mutual` on 42 unseen families: reach 902 of 991, one row of 3,539 with two paralogs, all 2,701 paralog transcripts in the graphs, 27 paralogs left out, 66 of 1,057 paralogs set aside; graph within 1.5 x the longest row in both strict recent expansions (MAGED4, TMEM185) and five mostly recent ones. Yoo (design data): 97 of 104, extras 22 of 135. Limits: two strict recent expansions; reach zero in H3C and FAM197Y. Not the default.
 
-(2026-12-05) Row 2153 (`PREREG_member_support_2026-12-05.md`; user rulings of 2026-12-05: host gene models are not copies, candidates listed-not-counted is acceptable, all families in scope with a member definition resting on literature or similarity / coverage). Form `@clean@units@own@host@support` on 35 unseen families: reach 0.909, no row with two members, hosts 0.048 hold; transcripts fail in one graph (APOBEC3 76 of 77); size bar 4 of 6 new recent expansions (CGB 1.99, FAM41 1.54). `@support` (seed, family name, or mutual half cover of transcripts) sets aside 0.27 of listed members and removes six copies Yoo lists: not a sensible member definition in this form, not adopted. `@host` behaves. Yoo extras examined: 4 of 29 were a scorer defect (blank gene cells), 25 of 139 with `@blank`.
+(2026-12-05) Row 2153 (`PREREG_member_support_2026-12-05.md`; user rulings of 2026-12-05: host gene models are not copies, candidates listed-not-counted is acceptable, all families in scope with a paralog definition resting on literature or similarity / coverage). Form `@clean@units@own@host@support` on 35 unseen families: reach 0.909, no row with two paralogs, hosts 0.048 hold; transcripts fail in one graph (APOBEC3 76 of 77); size bar 4 of 6 new recent expansions (CGB 1.99, FAM41 1.54). `@support` (seed, family name, or mutual half cover of transcripts) sets aside 0.27 of listed paralogs and removes six copies Yoo lists: not a sensible paralog definition in this form, not adopted. `@host` behaves. Yoo extras examined: 4 of 29 were a scorer defect (blank gene cells), 25 of 139 with `@blank`.
 
-(2026-12-05) Row 2152 (`PREREG_cat_names_2026-12-05.md`, `cat_names.py`): CAT gene names (`dl/cat.bed`, five non-human genomes) on the rows of seventeen tables. Both claims FAIL: member rows where CAT speaks are called family 148 of 260 (0.569); candidates resolved 92 of 1,886 (4 family, 88 other). CAT confirms the clean families fully (SMN, CTAG, C4, F8A, H2AB, DMRTC1, RHOXF2) and not the ones with candidates (GOLGA2P, PKD1P, FRG1, NOMO), where it names annotated members differently too. Four evidence lines for candidates are closed (query identity, best gene, CAT exons, CAT names).
+(2026-12-05) Row 2152 (`PREREG_cat_names_2026-12-05.md`, `cat_names.py`): CAT gene names (`dl/cat.bed`, five non-human genomes) on the rows of seventeen tables. Both claims FAIL: paralog rows where CAT speaks are called family 148 of 260 (0.569); candidates resolved 92 of 1,886 (4 family, 88 other). CAT confirms the clean families fully (SMN, CTAG, C4, F8A, H2AB, DMRTC1, RHOXF2) and not the ones with candidates (GOLGA2P, PKD1P, FRG1, NOMO), where it names annotated paralogs differently too. Four evidence lines for candidates are closed (query identity, best gene, CAT exons, CAT names).
 
-(2026-12-05) Row 2151 (`PREREG_cat_support_2026-12-05.md`, `cat_support.py`): the CAT annotations of the five non-human genomes (exon lines, no names) as independent evidence for candidate rows. FAILS as a measure: only 222 of 501 member rows carry a CAT exon (none in REXO1L, XKRY). Where CAT does speak, candidates are supported as often as members (70 of 157 against 102 of 233), so the candidate rule probably undercounts copies there. Do not re-offer CAT exon lines as evidence; a CAT file with gene names would be a different test.
+(2026-12-05) Row 2151 (`PREREG_cat_support_2026-12-05.md`, `cat_support.py`): the CAT annotations of the five non-human genomes (exon lines, no names) as independent evidence for candidate rows. FAILS as a measure: only 222 of 501 paralog rows carry a CAT exon (none in REXO1L, XKRY). Where CAT does speak, candidates are supported as often as paralogs (70 of 157 against 102 of 233), so the candidate rule probably undercounts copies there. Do not re-offer CAT exon lines as evidence; a CAT file with gene names would be a different test.
 
-(2026-12-05) Row 2150 (`PREREG_host_models_2026-12-05.md`; opt-in `famrows FAMILY@clean@units@own@host`): a member that the other genomes' rows touch but do not reach is a host gene model (no own row, not in the graph member set). On five new recent expansions (F8A, H2AB, DMRTC1, XKRY, RHOXF2) all four claims hold (graphs 1.02-1.27 x longest row, 124 of 124 transcripts, reach 0.901), but the switch flagged nothing there, so it is untested; the size bar now holds on 9 of 11 unseen strict recent expansions without it. Whether a host gene model is a copy remains the user's decision.
+(2026-12-05) Row 2150 (`PREREG_host_models_2026-12-05.md`; opt-in `famrows FAMILY@clean@units@own@host`): a paralog that the other genomes' rows touch but do not reach is a host gene model (no own row, not in the graph paralog set). On five new recent expansions (F8A, H2AB, DMRTC1, XKRY, RHOXF2) all four claims hold (graphs 1.02-1.27 x longest row, 124 of 124 transcripts, reach 0.901), but the switch flagged nothing there, so it is untested; the size bar now holds on 9 of 11 unseen strict recent expansions without it. Whether a host gene model is a copy remains the user's decision.
 
-(2026-12-05) Row 2147 (`PREREG_candidate_rows_2026-12-05.md`; `famrows FAMILY@clean@units@own SECOND NAME_REGEX`): a whole row without a member is counted only with a family-named gene on it, otherwise listed as `candidate` (not counted, not in the graph). Twelve new families: reach 0.933, no row with two members, all member transcripts in the graphs. Size bar on five strict recent expansions FAILS (3 of 5; GOLGA2P 2.48, ARHGAP11 1.59, both with mixed member lists). Yoo with human seeds: 95 of 101 matched, extra rows 29 of 139 (0.209, bar 0.20 fails). 1,856 candidates (1,669 REXO1L), 120 with a transcript, unchecked. Not the default. Two repairs tried on seen families and dropped before registration (same doc): a host-gene-model flag (flags 807 of 2,362 members) and a best-gene-of-the-other-genomes test for candidates (calls only 198 of 273 member rows family). Do not re-offer either in this form.
+(2026-12-05) Row 2147 (`PREREG_candidate_rows_2026-12-05.md`; `famrows FAMILY@clean@units@own SECOND NAME_REGEX`): a whole row without a paralog is counted only with a family-named gene on it, otherwise listed as `candidate` (not counted, not in the graph). Twelve new families: reach 0.933, no row with two paralogs, all paralog transcripts in the graphs. Size bar on five strict recent expansions FAILS (3 of 5; GOLGA2P 2.48, ARHGAP11 1.59, both with mixed paralog lists). Yoo with human seeds: 95 of 101 matched, extra rows 29 of 139 (0.209, bar 0.20 fails). 1,856 candidates (1,669 REXO1L), 120 with a transcript, unchecked. Not the default. Two repairs tried on seen families and dropped before registration (same doc): a host-gene-model flag (flags 807 of 2,362 paralogs) and a best-gene-of-the-other-genomes test for candidates (calls only 198 of 273 paralog rows family). Do not re-offer either in this form.
 
-(2026-12-05) Rows 2132, 2134, 2146 (`PREREG_unit_queries`, `PREREG_own_places`, `PREREG_shown_by_sequence`, all 2026-12-05; `famrows FAMILY@clean@units@own`, `famgraph`): three panels of new families (7, 10, 11). Final table: a genome's own members keep their annotated spans as rows, other queries add rows beside them; gene models over several copies get no row. Row 2146 on eleven unseen families: reach 355 of 391, rows with two members 0 of 773, rows without a member set aside or shown 342 of 342 (names only 0.719; the sequence test is weak), member transcripts in the graph 989 of 989, the one strict recent expansion (NOTCH2NL) 1.43. Not the default; `@clean`, `@units`, `@own` are switches.
-(2026-12-05) Row 2130 (`PREREG_graph_from_rows_2026-12-04.md`, `blocks_units.py famgraph`): one graph per family from the counted rows of row 2124's tables. Member transcripts as paths: CTAGE 264 of 264, FAM90A 214 of 214, ANKRD20A 109 of 110, SPDYE 277 of 283 (bar 0.99 in every family fails on SPDYE). Graph against the longest row: FAM90A 1.01, CTAGE 1.29, SPDYE 2.65, ANKRD20A 3.41 (bar 1.5 for recent expansions fails).
-(2026-12-04) Row 2124 (`PREREG_clean_table_2026-12-04.md`, `famrows ... @clean@auto`, goal of 2026-12-04): fusion partners flagged, rows given a kind (member / partner / piece / whole / fragment; copy count = member + whole), Yoo scored. Unseen CTAGE, SPDYE, FAM90A, ANKRD20A: reach 498 of 515 holds; 250 of 301 rows without a member are set aside or confirmed (holds), but only 14 of 48 whole rows are confirmed by a family name (fails); 94 of 785 rows hold two members (fails, FAM90A: one 27 kb gene model over several units). Yoo: 99 of 101 gene rows found; 142 of 248 counted rows have no Yoo row (128 from JMJD7-PLA2G4B's 358-member list). Spacing rule (`@auto`) not adopted.
-(2026-12-04) DEFAULT of the copy table (`blocks_units.py famrows`), user decision, reach first: rows are kept by the rule of row 2121 (a longer candidate takes the place of the one row it overlaps); `@nogrow` gives the rule of row 2114. Price: joined rows in tight tandem units (USP17L, CT47A), weaker age per row. Sixteen families: 1,778 of 1,855 members reached (old rule 1,712).
-(2026-12-04) Row 2122 (`PREREG_keep_cap_2026-12-04.md`): two bounded forms of the longer-row rule (cap at 1.5 x the query's span; two-pass against the old rule's rows) on GAGE, USP17L, PMS2. Neither holds all three claims, so `@grow` stays the reach rule (user ranks reach first). Every growing rule joins USP17L's tandem units (0 to about 120 of 860 rows). Sixteen families: members reached old 1,712, grow 1,778, cap 1,777, two-pass 1,762 of 1,855.
-(2026-12-04) Row 2121 (`PREREG_keep_longer_2026-12-04.md`, `famrows ... @grow`): a candidate longer than the one kept row it overlaps takes its place. All three claims hold (unseen ANKRD36 + PRAMEF 358 of 365 members reached, 16 of 400 rows with two members; NBPF + NUTM2 140 to 166 of 180) and reach passes 0.90 in all thirteen families, but CT47A's tandem copies get joined (14 of 32 rows) and age per row falls in NPIP (0.85 to 0.60). Not the default. Row 2118 addenda: the bonobo NPIP no-gene rows are pieces of the arrays; the 30 touching no exon are partial copies (1 holds a whole transcript).
-(2026-12-04) Row 2118 (`PREREG_core_order_2026-12-04.md`, `famrows ... @corelong`): core exons with candidates kept in the plain order. Repairs NPIP (132 of 152 members, as plain; other-gene rows 143 to 90; all 14 human no-gene rows are NPIP genes in GENCODE) and is nowhere worse than plain on eleven families, but the registered bars fail on the unseen NBPF + NUTM2 (reach 0.800 under every rule about alike) and on the NPIP count. Not the default.
-(2026-12-04) Row 2116 (`PREREG_core_exons_2026-12-04.md`, `famrows ... @core`): keeping rows on the exons a member shares with its subfamily does not remove the surplus rows on two unseen families (POTE + RGPD: 281 against 274 rows without a member; 2 of 131 other-gene rows named). The foreign sequence is in the member list: row 2082's rule counts 16 actin genes as POTE and RANBP2 as RGPD. Not adopted; opt-in switch.
-(2026-12-04) Row 2115 (`PREREG_surplus_rows_2026-12-04.md`): the rows of row 2114 without a member (707 of 1,440) are mostly not family copies. Only 82 of 307 rows on another gene carry the family name and 37 of 77 human no-gene rows are a GENCODE gene of the family (both claims fail): gene-span queries carry neighbouring duplicated sequence and the foreign half of fusion members (PKD1, USP32). Clean in CT47A, XAGE, SPATA31.
-(2026-12-04) Row 2114 (`PREREG_member_rows_2026-12-04.md`, `blocks_units.py famrows`): the copy table with every annotated member of the six genomes as query. On four families not aligned before (GOLGA8, GOLGA6L, CT47A, XAGE) all four claims hold: 440 of 470 members lie in a row built without their own genome, 34 of 975 rows hold two separate members, human unannotated rows are GENCODE genes (36 of 40; gorilla 1 of 18), age per row AUC 0.708. NPIP 132 of 152, SPATA31 71 of 73, TBC1D3 84 of 89 (description). Rows outnumber members two to one; the surplus is unchecked.
+(2026-12-05) Rows 2132, 2134, 2146 (`PREREG_unit_queries`, `PREREG_own_places`, `PREREG_shown_by_sequence`, all 2026-12-05; `famrows FAMILY@clean@units@own`, `famgraph`): three panels of new families (7, 10, 11). Final table: a genome's own paralogs keep their annotated spans as rows, other queries add rows beside them; gene models over several copies get no row. Row 2146 on eleven unseen families: reach 355 of 391, rows with two paralogs 0 of 773, rows without a paralog set aside or shown 342 of 342 (names only 0.719; the sequence test is weak), paralog transcripts in the graph 989 of 989, the one strict recent expansion (NOTCH2NL) 1.43. Not the default; `@clean`, `@units`, `@own` are switches.
+(2026-12-05) Row 2130 (`PREREG_graph_from_rows_2026-12-04.md`, `blocks_units.py famgraph`): one graph per family from the counted rows of row 2124's tables. Paralog transcripts as paths: CTAGE 264 of 264, FAM90A 214 of 214, ANKRD20A 109 of 110, SPDYE 277 of 283 (bar 0.99 in every family fails on SPDYE). Graph against the longest row: FAM90A 1.01, CTAGE 1.29, SPDYE 2.65, ANKRD20A 3.41 (bar 1.5 for recent expansions fails).
+(2026-12-04) Row 2124 (`PREREG_clean_table_2026-12-04.md`, `famrows ... @clean@auto`, goal of 2026-12-04): fusion partners flagged, rows given a kind (paralog / partner / piece / whole / fragment; copy count = paralog + whole), Yoo scored. Unseen CTAGE, SPDYE, FAM90A, ANKRD20A: reach 498 of 515 holds; 250 of 301 rows without a paralog are set aside or confirmed (holds), but only 14 of 48 whole rows are confirmed by a family name (fails); 94 of 785 rows hold two paralogs (fails, FAM90A: one 27 kb gene model over several units). Yoo: 99 of 101 gene rows found; 142 of 248 counted rows have no Yoo row (128 from JMJD7-PLA2G4B's 358-member list). Spacing rule (`@auto`) not adopted.
+(2026-12-04) DEFAULT of the copy table (`blocks_units.py famrows`), user decision, reach first: rows are kept by the rule of row 2121 (a longer candidate takes the place of the one row it overlaps); `@nogrow` gives the rule of row 2114. Price: joined rows in tight tandem units (USP17L, CT47A), weaker age per row. Sixteen families: 1,778 of 1,855 paralogs reached (old rule 1,712).
+(2026-12-04) Row 2122 (`PREREG_keep_cap_2026-12-04.md`): two bounded forms of the longer-row rule (cap at 1.5 x the query's span; two-pass against the old rule's rows) on GAGE, USP17L, PMS2. Neither holds all three claims, so `@grow` stays the reach rule (user ranks reach first). Every growing rule joins USP17L's tandem units (0 to about 120 of 860 rows). Sixteen families: paralogs reached old 1,712, grow 1,778, cap 1,777, two-pass 1,762 of 1,855.
+(2026-12-04) Row 2121 (`PREREG_keep_longer_2026-12-04.md`, `famrows ... @grow`): a candidate longer than the one kept row it overlaps takes its place. All three claims hold (unseen ANKRD36 + PRAMEF 358 of 365 paralogs reached, 16 of 400 rows with two paralogs; NBPF + NUTM2 140 to 166 of 180) and reach passes 0.90 in all thirteen families, but CT47A's tandem copies get joined (14 of 32 rows) and age per row falls in NPIP (0.85 to 0.60). Not the default. Row 2118 addenda: the bonobo NPIP no-gene rows are pieces of the arrays; the 30 touching no exon are partial copies (1 holds a whole transcript).
+(2026-12-04) Row 2118 (`PREREG_core_order_2026-12-04.md`, `famrows ... @corelong`): core exons with candidates kept in the plain order. Repairs NPIP (132 of 152 paralogs, as plain; other-gene rows 143 to 90; all 14 human no-gene rows are NPIP genes in GENCODE) and is nowhere worse than plain on eleven families, but the registered bars fail on the unseen NBPF + NUTM2 (reach 0.800 under every rule about alike) and on the NPIP count. Not the default.
+(2026-12-04) Row 2116 (`PREREG_core_exons_2026-12-04.md`, `famrows ... @core`): keeping rows on the exons a paralog shares with its subfamily does not remove the surplus rows on two unseen families (POTE + RGPD: 281 against 274 rows without a paralog; 2 of 131 other-gene rows named). The foreign sequence is in the paralog list: row 2082's rule counts 16 actin genes as POTE and RANBP2 as RGPD. Not adopted; opt-in switch.
+(2026-12-04) Row 2115 (`PREREG_surplus_rows_2026-12-04.md`): the rows of row 2114 without a paralog (707 of 1,440) are mostly not family copies. Only 82 of 307 rows on another gene carry the family name and 37 of 77 human no-gene rows are a GENCODE gene of the family (both claims fail): gene-span queries carry neighbouring duplicated sequence and the foreign half of fusion paralogs (PKD1, USP32). Clean in CT47A, XAGE, SPATA31.
+(2026-12-04) Row 2114 (`PREREG_member_rows_2026-12-04.md`, `blocks_units.py famrows`): the copy table with every annotated paralog of the six genomes as query. On four families not aligned before (GOLGA8, GOLGA6L, CT47A, XAGE) all four claims hold: 440 of 470 paralogs lie in a row built without their own genome, 34 of 975 rows hold two separate paralogs, human unannotated rows are GENCODE genes (36 of 40; gorilla 1 of 18), age per row AUC 0.708. NPIP 132 of 152, SPATA31 71 of 73, TBC1D3 84 of 89 (description). Rows outnumber paralogs two to one; the surplus is unchecked.
 (2026-12-04) Rows 2112, 2113 (`PREREG_tbc1d3_rows_2026-12-04.md`, `PREREG_median_query_2026-12-04.md`): the copy table
-with one own-copy query. Longest frame picks a fusion gene (USP6); the median member works for TBC1D3 but one query
+with one own-copy query. Longest frame picks a fusion gene (USP6); the median paralog works for TBC1D3 but one query
 finds only its subfamily in NPIP / SPATA31 (97 of 225). Age per row from nearest-row identity: AUC 0.88-0.94.
 
 (2026-12-04) Row 2110 (`PREREG_unit_rows_2026-12-04.md`): the copy x gene table of a unit with rows built from the
 genome (`blocks_units.py unitrows`, `r2110_unit_rows/rows_*/rows.tsv`) matches 100 of 104 gene rows of Yoo Table
 VIII.38 and holds the unannotated copies; fragments under half a gene and age per row are open.
 
-(2026-12-04) Row 2108 (`PREREG_annotation_units_2026-12-04.md`): units called on ANNOTATED members return the
+(2026-12-04) Row 2108 (`PREREG_annotation_units_2026-12-04.md`): units called on ANNOTATED paralogs return the
 published units and nothing else (12 of 12, 0 of 450); unit graphs with per-copy tables for MAPKBP1 + SPTBN5 +
 JMJD7-PLA2G4B and LRPAP1 + DOK7 + HGFAC (`r2108_annotation_units/unit_*/units.tsv`). The user keeps the unit graph
 and its table (2026-12-04).
@@ -3046,7 +3048,7 @@ all-against-all and the graphs; only the per-unit graph with its per-copy table 
 `r2107_blocks_units/unit_graph/units.tsv`); block labels, the unit caller and block identity as age fail their bars.
 
 (2026-12-04) Row 2103 (the family graph aligned back to the genome against single sequences,
-`PREREG_graph_places_2026-12-04.md`) was run and is documented below ("Row 2103"): the graph finds no member that single sequences miss. Open: the
+`PREREG_graph_places_2026-12-04.md`) was run and is documented below ("Row 2103"): the graph finds no paralog that single sequences miss. Open: the
 candidate places on no annotated exon are unchecked.
 
 (2026-12-03) PARKED by the user after rows 2082 and 2087. A panel result, not a genome-wide one. Scripts, both
@@ -3065,10 +3067,10 @@ Six uniform pipeline runs (assemble + families + copies, no SEDEF BED): workspac
 ### What was built (`bench/pan_graph/`, each with `--selftest`)
 | script | does |
 |---|---|
-| `copy_age.py` | members of a family in six annotations BY SEQUENCE (ape copies are `LOC` genes: symbols find nothing); class of each copy from its nearest copy in its own and in every other species: `single`, `specific` (younger than every split), `shared` (older than the split from the species listed), `unresolved`; assembled transcripts per copy |
+| `copy_age.py` | paralogs of a family in six annotations BY SEQUENCE (ape copies are `LOC` genes: symbols find nothing); class of each copy from its nearest copy in its own and in every other species: `single`, `specific` (younger than every split), `shared` (older than the split from the species listed), `unresolved`; assembled transcripts per copy |
 | `family_splicing.py` | one graph per family (`gene_graph.build`): every copy's locus a path, its evidence transcripts paths on it, a junction = a graph edge; junction similarity of two copies over the junctions whose site both have |
 | `lineage_junctions.py` | lineages by reciprocal nearest copies; the junctions a lineage uses in >= 2 species where another spliced copy of the same species has the site unused, with intron coordinates |
-| `graph_places.py` | row 2103: a family's members searched in a genome three ways (member isoforms, member loci one at a time, the family graph with GraphAligner), scored against the annotation with one species hidden; lists called places on no annotated exon |
+| `graph_places.py` | row 2103: a family's paralogs searched in a genome three ways (paralog isoforms, paralog loci one at a time, the family graph with GraphAligner), scored against the annotation with one species hidden; lists called places on no annotated exon |
 
 ### Results
 **Row 2082, copy ages** (`docs/PREREG_copy_age_2026-12-03.md`; 11 families + 6 single-copy controls).
@@ -3076,7 +3078,7 @@ Six uniform pipeline runs (assemble + families + copies, no SEDEF BED): workspac
   Amendment 1 (pairwise distance): controls 5 of 6 follow the species tree, the four known gorilla expansions are
   `specific` in gorilla (4 of 4).
 - Human copies `specific`: TBC1D3 9 of 12, NPIP 24 of 27, GOLGA8 28 of 33 (the last two against my prediction).
-  Unresolved 15% of 1,223 multi-copy members.
+  Unresolved 15% of 1,223 multi-copy paralogs.
 - MAPKBP1, SPTBN5 and JMJD7-PLA2G4B (Yoo 2025's gorilla expansions) are multi-copy in chimpanzee and bonobo too.
 
 **Row 2087, splicing by lineage** (`docs/PREREG_pan_family_splicing_2026-12-03.md`; seven families of <= 100 copies:
@@ -3093,29 +3095,29 @@ CT47A, XAGE, LRPAP1, MAPKBP1, SPTBN5, SPATA31, TBC1D3).
 
 **Row 2103, the family graph aligned back to the genome** (`docs/PREREG_graph_places_2026-12-04.md`; the seven
 families of row 2087 and the six controls; annotations only, no reads).
-Question: can the graph find family members a single sequence does not (a walk may switch between copies), so that
-unannotated members could be found with it? Test: for each species in turn its annotated members are hidden, and the
-members of the other five are the queries (isoforms; loci) or the graph. A gene is found when one alignment record
+Question: can the graph find paralogs a single sequence does not (a walk may switch between copies), so that
+unannotated paralogs could be found with it? Test: for each species in turn its annotated paralogs are hidden, and the
+paralogs of the other five are the queries (isoforms; loci) or the graph. A gene is found when one alignment record
 covers half of its exon bases.
 
-| arm | hidden members found (295) | precision (genes) | control orthologs found (36) |
+| arm | hidden paralogs found (295) | precision (genes) | control orthologs found (36) |
 |---|---|---|---|
-| I, member isoforms, spliced (row 2038's route) | 280 | 0.698 | 36 |
-| L, member loci one at a time | 289 | 0.666 | 36 |
+| I, paralog isoforms, spliced (row 2038's route) | 280 | 0.698 | 36 |
+| L, paralog loci one at a time | 289 | 0.666 | 36 |
 | G, family graph, GraphAligner on the regions a locus touches | 262 | 0.695 | 27 |
 
 - Gate: G is below the 30 controls registered (it loses FOXP2 in 5 species, CFTR in 2, BRCA2 and MLH1 in 1 each):
   GraphAligner returns a long locus as several records. The two recall claims are therefore about this route.
-- C2 FAILS (graph against loci -0.092 of the hidden members, bar +0.05), C3 holds (precision +0.029), C4 FAILS
-  (graph 18 members behind the isoforms). Found by the graph and by neither other arm: 0. Found by the graph and
+- C2 FAILS (graph against loci -0.092 of the hidden paralogs, bar +0.05), C3 holds (precision +0.029), C4 FAILS
+  (graph 18 paralogs behind the isoforms). Found by the graph and by neither other arm: 0. Found by the graph and
   not by loci: 1; the reverse: 28 (TBC1D3 14, SPATA31 5, SPTBN5 4, MAPKBP1 3, LRPAP1 2).
 - Loci find more than isoforms (against my prediction): 8 of 14 gorilla LRPAP1 copies are missed by the isoforms.
-- Hiding one member only (the same species' other copies stay): isoforms 287, loci 292 of 295.
-- Outsider genes (I 121, L 145, G 115) are mostly relatives by description that failed row 2082's member rule
-  (X antigen family member 3-like and 5-like, ubiquitin carboxyl-terminal hydrolase 6-like, USP32, CT47C1, TBC1
-  domain family member 29); L and G add neighbours inside the duplicated segment (FAM106C-like, SRP68-like,
+- Hiding one paralog only (the same species' other copies stay): isoforms 287, loci 292 of 295.
+- Outsider genes (I 121, L 145, G 115) are mostly relatives by description that failed row 2082's paralog rule
+  (X antigen paralog 3-like and 5-like, ubiquitin carboxyl-terminal hydrolase 6-like, USP32, CT47C1, TBC1
+  domain paralog 29); L and G add neighbours inside the duplicated segment (FAM106C-like, SRP68-like,
   HEATR6-like, EHD4). The precisions are lower bounds.
-- With every member as query (the use case), called places on no annotated exon: isoforms 82 (27 with an assembled
+- With every paralog as query (the use case), called places on no annotated exon: isoforms 82 (27 with an assembled
   transcript of row 2087's runs), loci 30 (12), graph 322 (25; mostly fragments). `out/candidates.tsv`. Checked: see "When resumed", item 0.
 - Rows 2282 / 2283 (2026-12-10, `docs/PREREG_testis_truth_confirm_label_2026-12-10.md`, `testis_truth.py`): junctions carried through a family
   graph to copies a cell line does not express, judged by a tissue that expresses them (testis A119b), are right 0.345 of the time on
@@ -3139,7 +3141,7 @@ covers half of its exon bases.
 - **Row 2292 (2026-12-10), neighbourhood in place of alignment strength: CLOSED.** A relaxed protein rule for loci within 100 kb (open frame of 50 amino acids, 40 % similar positions, half of the longer protein, score floor from reversed neighbours) links neighbours 12-100 times as often as loci on different chromosomes, so position carries information. As a family rule it fails: unrelated pairs rise above 1.10 x on eight of thirteen samples (up to 1.28), and with every gene expressed it finds 7 of the 249 nearby missed pairs (1.5 % of the ceiling's gap). `bench/pan_graph/neighbour_links.py`, `docs/PREREG_neighbour_links_2026-12-10.md`.
 
 ### What may and may not be said
-- Row 2103: "on a seven-family panel a single member sequence finds 95-98% of another ape's annotated members, and
+- Row 2103: "on a seven-family panel a single paralog sequence finds 95-98% of another ape's annotated paralogs, and
   aligning the family graph to the genome with GraphAligner finds none that the single sequences miss". Not: "a
   graph cannot find more" (the graph arm failed its control gate; no aligner made for long genome-to-graph
   alignments was tried; the families are young). Of the candidate places, say: "two unannotated, expressed copies in bonobo
@@ -3367,10 +3369,10 @@ segmental duplications (0.88 of panel A is covered, less on the read-rich famili
    | one substitution, A>G or T>C (editing-like; the fold needs two) | 6 (0.06) | 109 |
    | another insertion or deletion only | 5 (0.05) | 52 |
 
-   More than half carry linked differences and sit in gene families whose other members are outside the tied group:
+   More than half carry linked differences and sit in gene families whose other paralogs are outside the tied group:
    histone H2ac23 (228 and 144 reads), ribosomal-protein and other processed pseudogenes (Gm12033, Rpl39-ps,
    Rpl7a-ps12), Enox1 / Gm10132. They are sequences of a copy that is not one of the group's places (another family
-   member, or a copy GRCm39 lacks); without an assembly of the animal the two cannot be told apart. About a sixth
+   paralog, or a copy GRCm39 lacks); without an assembly of the animal the two cannot be told apart. About a sixth
    are single homopolymer indels, the usual sequencing artefact. The haplotypes stage finds two haplotypes in 79 of
    4,403 genes on this animal, so it is inbred as assumed.
 3. **Where the array reads are that the test does not reach** (HG002, the 7,852 `unknown` reads of row 2305):
@@ -3722,7 +3724,7 @@ and the copies report has `reads_on_placed` (register 2154).
 | copy 0.5 % from its relative | found about a third of the time; looks like an allele | synthetic 1 of 3; planted 12 of 34 (row 2471) |
 | copy with fewer than 20 reads | not called (rule L's read floor) | synthetic LOW 0 of 3; planted 20-read copies 2-11 of 34 (row 2471) |
 | reads of the missing copy split into many small sequences (real reads, several isoforms, partial reads) | each piece is under 20 reads; not called | PPY: 6 of 8 searched missing copies (row 2478) |
-| copy outside every family (no relative assembled as a family member) | never searched | PPY: 2 of 10 (row 2478) |
+| copy outside every family (no relative assembled as a paralog) | never searched | PPY: 2 of 10 (row 2478) |
 | copy present in the reference | nothing called | synthetic 0 of 21 families (row 2478) |
 | a second allele the reference lacks (0.4 % or more) | called like a copy | synthetic 1 of 3 (row 2478); real individuals: most calls (below) |
 | a copy whose differences span the whole transcript (tens of sites) | can be merged back into its relative by the sequence test (support must match at every site) | synthetic f10 (row 2478) |
@@ -3810,7 +3812,7 @@ Switches of stage `graph` (all opt-in, user 2026-12-22):
 | `RUSTLE_GRAPH_PSV=near` (with the first) | PSV rows between copies >= 0.99 identical, read base by base between shared nodes; an allele at such a position is MIXED |
 | `RUSTLE_GRAPH_PSV=anchor` / `bubble` | PSV rows between any two copies (row 2594) / the rows before 2026-12-22 |
 
-When a comparison between two family members is certain (row 2595). Panel graphs, 5,397 pairs of CHM13 copies, differences
+When a comparison between two paralogs is certain (row 2595). Panel graphs, 5,397 pairs of CHM13 copies, differences
 read off the graph against an exact alignment (edlib): at >= 0.99 identity 99.3-100 % of the graph's differences are confirmed
 and 98-99.6 % of the exact substitutions are read; at 0.98-0.99 it is 96 % / 89 % and falls from there. On the stage's own
 family graphs (A119b, HG002) the same rule fails even at >= 0.99: 93-94 % confirmed, and minimap2's own pair alignment agrees

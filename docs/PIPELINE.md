@@ -1,5 +1,7 @@
 # The pipeline: products, haplotypes, multimappers, performance, data, scripts
 
+**Terms (user 2026-12-22).** A **paralog** is any member of a family (genes, pseudogenes and gene fragments alike). A **copy** is a paralog with another paralog of its family very similar to it: >= 0.97 identity over >= 0.8 of the shorter, as a locus or as a transcript. A **group** is a set of copies that reads cannot tell apart; its reads are counted for the group. A sequence the reads carry and the genome lacks is a "read-only sequence" until it is labelled allele or extra copy. File, column and stage names are unchanged: the label value `member` and the stage `members` mean paralog. Register rows keep the wording of their day.
+
 Consolidated 2026-12-11 from the documents named in the last column: each is one chapter here, text unchanged, headings one level down. Register rows, code comments and older text cite the former file names; search this file for the name. Each chapter opens with its own `Current state` block. For running the pipeline step by step see `docs/WALKTHROUGH.md`.
 
 | chapter | title | what it answers | formerly |
@@ -476,7 +478,7 @@ PREREG.md and RESULT.md for each row.
 
 - Among exact ties the primary is arbitrary: minimap2 orders equal scores by a hash of the read name (section 1).
 - For a gene whose primaries are all tied with another locus, "has primaries" shows that the group of tied copies is
-  expressed, not that this member is.
+  expressed, not that this paralog is.
 
 **What was tested**
 
@@ -502,7 +504,7 @@ show neither.
 **Words to use**
 
 - Individually expressed: >= 3 primaries that no other locus fits within 3 ms.
-- Expressed as a group: primaries present, all tied with other members; the member is not named.
+- Expressed as a group: primaries present, all tied with other paralogs; the paralog is not named.
 - Place without primaries: homologous DNA; not a tie, not evidence of a gene, not evidence of transcription.
 - Standing sentence: "The primary is a coin toss among ties, and ties are all accepted and reported per group. A coin
   toss gives every tied copy some primaries, so a locus with none is not a tie but a worse alignment, and by the
@@ -539,7 +541,7 @@ views needed. Answer: both are needed, each where it already sits. No part gains
 | Locus (gene) formation | transcripts joined when they share an identical intron (chrom, donor, acceptor) | `collapse_loci_groups`, `src/family.rs`; then bridge regrouping | already introns (row 2127) |
 | `copies`: read to locus | among overlapping loci, the one whose transcripts hold every intron of the read; then most exon bases | `pick_locus`, `tools/eq_classes.py`; `RUSTLE_LOCUS_BY_JUNCTIONS=0` = bases alone | already introns first (audit 2026-12-03) |
 | `families`: edge between two loci | half of the exons of the locus with fewer exons match an exon of the other on one alignment record | `mcl_families --min-exon-share 0.5` (row 1593) | closed, four tests (below) |
-| Single-exon transcripts, unspliced family members, shadow rule | exon overlap | `--polish-mono-shadow-ratio`; copies report with unspliced members | no introns exist |
+| Single-exon transcripts, unspliced paralogs, shadow rule | exon overlap | `--polish-mono-shadow-ratio`; copies report with unspliced paralogs | no introns exist |
 | Family scorer: copy to truth gene | most exon bases on the copy's strand, protein-coding first | `famtruth.map_copy`, `bench/denovo_eval` | tested in row 2567, bar not met (below) |
 
 ### Junctions for the family edge: the earlier tests
@@ -551,7 +553,7 @@ views needed. Answer: both are needed, each where it already sits. No part gains
 | 2036 (2026-12-01) | shared junctions as a score between loci already linked by exons, family against older relative | AUC 0.52 / 0.70 / 0.70 (A119b, HG002, WTC11), never above sequence identity |
 | 2280 (2026-12-10) | share of a locus's junctions carried to its nearest locus, recent copy against older relative | AUC 0.965 / 0.994, but a fixed cut keeps only 0.795 of multi-copy loci on HG002, and it adds nothing to plain similarity |
 
-An intron-share edge also cannot reach a member with one exon (retrocopies, processed pseudogenes, single-exon genes).
+An intron-share edge also cannot reach a paralog with one exon (retrocopies, processed pseudogenes, single-exon genes).
 
 ### Row 2567: the scorer's copy to gene mapping by introns
 
@@ -1083,7 +1085,7 @@ What moved off the critical path (all default, none under `--low-mem`):
 | the supported ends are moved beside the one-read chains step (`RUSTLE_ENDS_PARALLEL=0` = one after the other) | assemble | about 7 s |
 | the seeding pool is written at compression level 1 and indexed on all threads (it is removed after the assembly) | assemble | 5-6 s |
 | `clean` looks up the lone read of its few hundred chains at each chain's first donor, not by a pass over every contig | assemble | 3-4 s |
-| the unspliced members' own alignment starts beside the families all-vs-all; their join runs beside the copy labels | families | 4-8 s |
+| the unspliced paralogs' own alignment starts beside the families all-vs-all; their join runs beside the copy labels | families | 4-8 s |
 | no unspliced-member tables in the two side runs (nothing read them) | families, copies | about 14 s of CPU, 6 files |
 | the naming step of the merged counts (annotation parse) starts when `PREFIX.copies.gtf` exists; the annotation's attributes are split, not matched by a regex | copies | about 20 s with `--gff` / `--names` |
 | the provenance pass of the support tag runs beside the read classes and takes its reads with a rival from the tie table, not from the 168 MB score table | copies | 9-11 s |
@@ -1487,7 +1489,7 @@ when that pair holds both and aligns exon onto exon. Enriched for true pairs, no
 
 Opt-in family graph view (2026-11-14): `tools/rustle_pipeline.sh exonmap --out PREFIX` after `families` writes
 `PREFIX.fam.exonmap.{columns,map}.tsv` and `PREFIX.fam.exonmap.gfa/<family>.gfa` + `<family>.colours.csv` (one GFA 1.0 per
-family: segment = exon column tagged `CL:Z:core|accessory|private` and `NC:i:` loci, one path per member locus; no sequence).
+family: segment = exon column tagged `CL:Z:core|accessory|private` and `NC:i:` loci, one path per paralog locus; no sequence).
 It is a view of the families (row 1595, `LEDGER_FAMILIES.md` last section); since 2026-12-14 the stage runs `annot_utils exon-map` and `exon-map-gfa` (`src/exon_map.rs`, byte-identical to the removed `tools/exonmap.py`).
 
 ### Scoring any species (2026-11-02)
@@ -1827,7 +1829,7 @@ byte-identical, sha1 11daa3ce), `famcn_exons_10.tsv` = `famcn_ours_all.tsv` modu
 / DEV / HELD-OUT, exact, ARI without ID_356): sequence only 0.7307 / .6418 / .8693, 345, 0.7057; our famCN 10
 samples exons 0.9198 / .9096 / .9317, 373, 0.9131; 268 samples exons 0.8855 / .9039 / .8610, 375, 0.9089; **268
 samples, Soto's interval 0.9277 / .9227 / .9343, 411, 0.9251**; S1C 0.9698 / .9708 / .9681, 479, 0.9650. (Rungs 2-3
-are 0.9197 / 0.8853 in the prereg, whose scorer ordered families sharing a smallest member by Python-set order;
+are 0.9197 / 0.8853 in the prereg, whose scorer ordered families sharing a smallest paralog by Python-set order;
 the module's order is deterministic and equals the frozen reconcile output; exact counts are identical.)
 
 **Assembly parCN** (`bench/soto/parcn_assembly.py`; `docs/archive/2026-09/PREREG_soto_parcn_assembly_2026-09-29.md`, register
