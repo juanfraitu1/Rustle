@@ -2446,6 +2446,36 @@ Development person NA20503: right 26 / 26, labelled 30 / 40, removed copies 12 /
 
 **Run it again.** `sbatch -J r2590P person.sbatch P` (map, families, placed, both arms), then `bash chain.sh P` (queries, panel, truth, labels), then `python3 judge.py score P ...`. Every label with its votes: `all_labels.tsv`.
 
+### Near-identical copies are counted as a group: the Y ampliconic genes (2026-12-22; user; row 2596; `tools/annot_expression.py`)
+
+**Decision (user 2026-12-22).** No per-copy PSVs from Iso-Seq reads. Reads carry exons only; where the exons of two copies are identical no read can choose, and where they differ the difference is often not fixed across people (annotated NPIP copies in 60 haplotypes: the closest pairs have no difference that holds in every haplotype). The result for such copies is the count of their group.
+
+**Units from the annotation, not from the assembly.** The assembler splits these families (HSFY over five assembled families, TSPY over three), and reads tied across the split were counted at the family level or nowhere. `annot_expression.py genes` takes the annotated genes of the named families (by name or description, on one chromosome when given); `count` reads the BAM. No assembly is read.
+
+**Group.** Genes of one family linked by either rule: (1) their exon sequences align over >= 0.8 of the shorter at >= 0.99 identity; (2) no read can tell them apart: the gene's transcript (and its 3' 70 %) mapped to the genome like a read has a place with the same `ms` on the other gene. Rule 2 is needed because annotated transcripts of two copies often differ in extent while the genome under them is the same. Human chrY (CHM13): 158 genes, 57 groups; 81 pairs have identical exons.
+
+**Counting** (the rule of the family expression table). A read belongs to the gene its primary alignment covers and to every place with the same `ms`. One group: the group gets it. Several groups of one family: the family alone. A place on no listed gene or in another family: counted nowhere, tallied `tied_outside`. A near-tie (rival within 10 `ms`) stays with its primary.
+
+**Measured** (plan and bars written first; the grouping rule 2 was added after rule 1 alone failed, and judged once on new seeds).
+
+| check | result |
+|---|---|
+| human testis A119b: reads counted for the family only | 22 / 4,433 = 0.005 (rule 1 alone 0.024; assembled loci about 0.11) |
+| human testis: reads counted nowhere | 18 / 4,451 = 0.004 |
+| simulation, 3 new seeds, known amounts: group counts within 10 % | 116 / 118 = 0.983 (rule 1 alone 0.831) |
+| simulation: family totals within 5 % | 24 / 24 |
+| simulation: reads counted for no family | 0.006 |
+| simulation: near-tied read (no equal place), primary on the true gene | 0.964 (chance 0.21) |
+| simulation: read with an equal place, primary on the true gene | 0.346 (about chance, as it must be) |
+
+On the testis sample 3,301 of 4,451 YAG reads have an equal place on another copy: the tied reads are most of the expression of these genes. Largest groups: HSFY1 / HSFY2 1,805 reads, DAZ1-4 915, six RBMY1 genes 881, five CDY genes 189.
+
+**Six species, testis, each on its own T2T genome** (ape genes from the RefSeq descriptions on the Y chromosome; reads per million). Expression rises with the number of annotated genes over the species: six families judged, summed Spearman rho +1.98, permutation p 0.038 (HSFY +0.78, RBMY +0.71, CDY +0.54, TSPY +0.43, DAZ 0.00, VCY -0.49). Weak evidence: six species that are not independent, one donor each, donor not the assembled individual, orangutan tissue unconfirmed, gene counts not curated copy numbers. Table: workspace `r2596_yag_groups/RESULT.md`.
+
+**Limits.** Simulated reads carry no library bias. One TSPY pseudogene group is counted 25-32 % low. No PRY gene was found in the apes (pattern or annotation gap, unchecked). The tool is not a stage of the driver.
+
+**Run it.** `annot_expression.py genes ANNOT GENOME OUT --chrom chrY` then `annot_expression.py count OUT.genes.tsv BAM OUT`; other families: `--families FILE` (family, name pattern, description pattern).
+
 ### Copy label (default side table of `families`, 2026-12-06; user)
 `PREFIX.fam.copy_label.tsv` (`annot_utils copy-label`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
 (`PREFIX.copies.copies.tsv`) and `copies_alike` (`PREFIX.copies.families.tsv`). Member = any locus of a multi-copy family; copy =
