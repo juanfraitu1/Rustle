@@ -114,6 +114,13 @@ the human samples (bar 0.002). Spliced transcripts and the SIRV spike-ins did no
 `RUSTLE_POLISH_MONO_SHADOW_RATIO=2`, `RUSTLE_POLISH_MONO_SPARE=1`. An expressed
 intronless gene missing from `PREFIX.final.gtf` is therefore not evidence that it is silent.
 
+Since 2026-12-22 (row 2603) a further step, on by default, finds more of them: single-exon models of `PREFIX.final.gtf` also come from
+3 or more unspliced reads that start and end together; the figures above are from before it. On nine ape libraries the
+share of expressed single-exon genes with a model rose from 0.09-0.37 to 0.21-0.67 (StringTie 0.24-0.47, FLAIR
+0.30-0.74); it stays under StringTie on one of them. Spliced transcripts do not change. Most of the added models match no
+annotation, and transcript-level precision falls by 0.2 to 1.6 points. `RUSTLE_FINAL_END_LAYERS=none` turns it off. Rule,
+table and limits: "Single-exon models from end clusters" in `docs/PIPELINE.md`.
+
 ### 3.3 Assemble several samples together
 
 Differential usage needs one transcript set for all libraries. Give the BAMs and a name for each:

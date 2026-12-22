@@ -1487,8 +1487,8 @@ Closed studies: `docs/archive/2026-09/`, `docs/archive/2026-10/` (`merged/` remo
 
 ### Assembly products (2026-11-02)
 `PREFIX.gtf` is the assembly the later stages read (families, assign); `PREFIX.families.gtf` is it without bridge transcripts (the
-families input). `PREFIX.final.gtf` is the assembly to look at and compare with other tools: the same run plus the three end layers
-(median 5' ends, 3' UTR extension, single-exon models from end clusters; registers 1487-1489), produced by a parallel second run so the
+families input). `PREFIX.final.gtf` is the assembly to look at and compare with other tools: the same run plus the end layers
+(single-exon models from end clusters, on by default since row 2603; median 5' ends and 3' UTR extension, opt-in; registers 1487-1489), produced by a parallel second run so the
 families input is unchanged (registers 1490 / 1491; `docs/archive/2026-11/PREREG_assembly_ends_2026-11-01.md`). `RUSTLE_ASSEMBLY_LAYERS=off` skips it.
 A fourth layer drops models whose intron chain is a strict sub-chain of another model (`--polish-subchain drop`, register 1498:
 contained share 10.1% -> 5.4% vs RefSeq, complete matches -0.44%); `RUSTLE_FINAL_SUBCHAIN=off` keeps them.
@@ -1512,6 +1512,64 @@ Opt-in family graph view (2026-11-14): `tools/rustle_pipeline.sh exonmap --out P
 `PREFIX.fam.exonmap.{columns,map}.tsv` and `PREFIX.fam.exonmap.gfa/<family>.gfa` + `<family>.colours.csv` (one GFA 1.0 per
 family: segment = exon column tagged `CL:Z:core|accessory|private` and `NC:i:` loci, one path per paralog locus; no sequence).
 It is a view of the families (row 1595, `LEDGER_FAMILIES.md` last section); since 2026-12-14 the stage runs `annot_utils exon-map` and `exon-map-gfa` (`src/exon_map.rs`, byte-identical to the removed `tools/exonmap.py`).
+
+### Single-exon models from end clusters (default since 2026-12-22, row 2603)
+**What it is for.** Before this layer Rustle found few genes without introns: 0.09 to 0.37 of the expressed ones, StringTie 0.24 to
+0.47. The layer brings it level with the other assemblers there. On by default since 2026-12-22 (user);
+`RUSTLE_FINAL_END_LAYERS=none` gives the earlier `PREFIX.final.gtf`. Unset means `RUSTLE_FINAL_END_LAYERS=monomodel` and
+`RUSTLE_MONO_RULE=fallback,either,nested,min200`; an empty `RUSTLE_MONO_RULE=` is the bare rule of register 1489. Runs made before that day
+are assembled again when resumed: do not compare their single-exon counts with newer ones. "Default" in the table and text below
+is the default BEFORE the change.
+
+**What it does,** per contig and strand, in the run that makes `PREFIX.final.gtf` (`mono_models_floor` in `src/copy_assign_bin.rs`):
+1. Unspliced primary reads that start within 50 bases and end within 50 bases of each other form a cluster; 3 reads are needed
+   (`RUSTLE_MONO_MIN_READS`). The model runs from the median start to the median end.
+2. A cluster touching an exon of a spliced transcript on its strand is dropped.
+3. `either`: it is dropped when its 3' end is internally primed AND has no poly-A signal (without the word: when either is so).
+4. `min200`: it is dropped under 200 bases, StringTie's default minimum (`-m 200`).
+5. `nested`: it is dropped when it lies inside a longer cluster model (50 bases slack), whatever its read count: a piece of the same molecule.
+6. `fallback`: the default's own single-exon models stay (under 20 kb) where no cluster model overlaps them.
+Cluster models carry `mono_model "cluster"` and a `MONO_...` id. Only `PREFIX.final.gtf` changes; `PREFIX.gtf` and
+the stages that read it (families, copies) do not see these models.
+
+**How it was measured.** Genes: annotated single-exon genes and processed pseudogenes with 10 or more unspliced primary reads, so no assembler takes
+part in the choice. Found = a single-exon model on the same strand, overlapping at least half of the gene and half of the
+model. R = share of the genes found; P = share of a tool's single-exon models that match an annotated one. On par = R and P both at or above the median of
+StringTie `-L`, FLAIR `--allow_paralogs` and IsoQuant `--use_secondary`. The bars were written down before the runs, and no
+single-exon rule had been scored on these nine libraries. Cells are R / P.
+
+| library | `min200` in the run | genes | default before | this setting | StringTie | FLAIR | IsoQuant | transcript precision, default -> setting | StringTie's |
+|---|---|---|---|---|---|---|---|---|---|
+| chimpanzee testis | no | 239 | 0.372 / 0.2924 | 0.665 / 0.2216 | 0.427 / 0.1320 | 0.741 / 0.0240 | 0.004 / 0.0435 | 42.1 -> 41.6 | 34.7 |
+| bonobo testis | no | 231 | 0.286 / 0.3680 | 0.459 / 0.2275 | 0.290 / 0.1088 | 0.550 / 0.0263 | 0.000 / 0.0000 | 34.1 -> 33.9 | 27.9 |
+| Bornean orangutan testis library | no | 451 | 0.231 / 0.0802 | 0.452 / 0.0750 | 0.392 / 0.0583 | 0.614 / 0.0119 | 0.004 / 0.0230 | 21.9 -> 21.5 | 16.4 |
+| Sumatran orangutan testis library | no | 493 | 0.276 / 0.1270 | 0.400 / 0.0761 | 0.343 / 0.0783 | 0.497 / 0.0144 | 0.002 / 0.0606 | 26.9 -> 25.7 | 22.9 |
+| gorilla KB3781 fibroblast | yes | 241 | 0.199 / 0.4354 | 0.523 / 0.2503 | 0.448 / 0.1155 | 0.631 / 0.0159 | 0.000 / 0.0000 | 39.5 -> 39.2 | 37.6 |
+| chimpanzee AG18354 LCL | yes | 278 | 0.176 / 0.3156 | 0.500 / 0.1788 | 0.421 / 0.0449 | 0.590 / 0.0077 | 0.000 / 0.0000 | 38.7 -> 38.3 | 35.3 |
+| bonobo PR00251 fibroblast | yes | 816 | 0.087 / 0.0642 | 0.206 / 0.0386 | 0.244 / 0.0086 | 0.303 / 0.0025 | 0.000 / 0.0000 | 25.1 -> 23.7 | 15.6 |
+| Bornean AG05252 fibroblast | yes | 342 | 0.199 / 0.1441 | 0.415 / 0.1021 | 0.354 / 0.0215 | 0.538 / 0.0059 | 0.000 / 0.0000 | 35.1 -> 34.4 | 28.9 |
+| Sumatran AG06213 fibroblast | yes | 248 | 0.250 / 0.5016 | 0.528 / 0.2512 | 0.472 / 0.1149 | 0.633 / 0.0207 | 0.000 / 0.0000 | 39.5 -> 39.2 | 38.3 |
+
+On par on 8 of 9 (4 of 4 in the first test, 4 of 5 in the second; the bar was 3 of 4 and 4 of 5). `min200` was added between the
+two tests; applied afterwards to the first four it loses no gene. Spliced intron chains are identical to the default's in all
+libraries, wall time 0.97 to 1.05 x. Development samples (R / P, without `min200`): A119b 0.093 / 0.036 -> 0.396 / 0.043, HG002
+0.098 / 0.253 -> 0.380 / 0.090, OR6737 0.301 / 0.330 -> 0.644 / 0.250. Spike-ins (mouse ES, cortex): wrong models 2 and 0 as in the
+default, unspliced SIRVs found 20 and 19 of 23 (default 15 and 15). Single-exon copies of the Compara families on A119b: 9 -> 33 of
+54 (StringTie 22, IsoQuant 28, FLAIR 43; length filter applied afterwards).
+
+**What to know.**
+- Most added models match no annotation: P is 0.04 to 0.25. They are not shown to be wrong, and not shown to be real.
+- Transcript-level precision falls by 0.2 to 1.4 points on the nine libraries and by 1.6 on mouse ES (34.3 -> 32.7, StringTie 36.0).
+- The median is a mild bar here: IsoQuant reports almost no single-exon model on these libraries. Against the mean of StringTie
+  and FLAIR alone, R also misses on Sumatran testis (0.400 v 0.420).
+- FLAIR finds more of these genes in every library, at 5 to 23 times lower P.
+- It misses on bonobo PR00251 fibroblast. There 56 % of the genes called expressed have reads that do not outline the gene (ragged ends, another extent, the other
+  strand; 20 % in the chimpanzee LCL), so 10 reads is a weak sign of expression in that library. The rule was not changed to pass it.
+- Untested: together with `RUSTLE_UNSPLICED_BY_STRAND=1` (row 2517) or `RUSTLE_FAMILY_MEMBERS=1` (row 2605, family members only), and nanopore reads.
+
+**Why earlier rows said no.** Rows 2378, 2379, 2382, 2386 compared such arms with Rustle's own default, not with other tools, and
+row 2379's arm made 426 wrong spike-in models on mouse ES. All of those were pieces inside a longer cluster, which `nested`
+removes. That arm's P was also too high: several pieces of one gene each counted as a correct model.
 
 ### Scoring any species (2026-11-02)
 Scorer default since 2026-11-14: pairs of two annotation ids of one gene (same symbol, row 1530) are set aside

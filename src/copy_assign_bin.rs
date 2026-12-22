@@ -7130,6 +7130,8 @@ fn tes_extend(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8]) -> (Vec<S
 /// `--mono-model cluster`'s constants (register 1489): end window and read floor of a single-exon cluster.
 const MONO_W: i64 = 50;
 const MONO_MIN_READS: usize = 3;
+/// `RUSTLE_MONO_RULE=min200`: the shortest cluster model.
+const MONO_MIN_BP: i64 = 200;
 /// `RUSTLE_MONO_RULE=fallback`: an existing single-exon model this long or longer is never kept (the span-chained blobs).
 const MONO_KEEP_MAX_BP: i64 = 20_000;
 
@@ -7166,6 +7168,8 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
     // RUSTLE_MONO_RULE (register 1626, experimental; unset = the r1489 rule, byte-identical): comma list of
     //   pas    a cluster needs no canonical PAS (still dropped when internally primed)
     //   either a cluster is dropped only when it is BOTH internally primed and without a canonical PAS
+    //   nested (row 2603) a cluster model lying inside a longer one of its strand (MONO_W bp slack) is a fragment of it: dropped
+    //   min200 (row 2603) no cluster model under MONO_MIN_BP: StringTie's default minimum transcript length (`-m 200`)
     // (`keep` and `ends3` were removed 2026-12-12, user: no arm of rows 1626 / 2379 / 2382 used them to a pass)
     let has = |k: &str| rule.split(',').any(|x| x == k);
     let mut res: Vec<String> = Vec::new(); // the cluster models
@@ -7181,6 +7185,7 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
         v.sort_unstable();
         let mut used = vec![false; v.len()];
         let strand = if minus { "-" } else { "+" };
+        let mut kept: Vec<(i64, i64, usize)> = Vec::new(); // (start, end, reads) of the clusters that pass every filter
         for i in 0..v.len() {
             if used[i] {
                 continue;
@@ -7226,9 +7231,13 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
             }
             let (primed, pas) = (tes_primed(seq, minus, o3), tes_pas(seq, minus, o3));
             let drop = if has("either") { primed && !pas } else if has("pas") { primed } else { primed || !pas };
-            if drop {
-                continue;
+            if !drop && !(has("min200") && me - ms + 1 < MONO_MIN_BP) {
+                kept.push((ms, me, members.len()));
             }
+        }
+        let all = if has("nested") { kept.clone() } else { Vec::new() };
+        kept.retain(|&(s, e, _)| !all.iter().any(|&(a, b, _)| b - a > e - s && a <= s + MONO_W && b >= e - MONO_W));
+        for (ms, me, reads) in kept {
             let base_id = format!("MONO_{chrom}_{strand}_{ms}_{me}");
             let k = ids_seen.entry(base_id.clone()).or_insert(0usize);
             *k += 1;
@@ -7236,7 +7245,7 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
             let at = format!("gene_id \"{id}\"; transcript_id \"{id}.1\";");
             res.push(format!(
                 "{chrom}\trustle\ttranscript\t{ms}\t{me}\t.\t{strand}\t.\t{at} reads \"{}\"; mono_model \"cluster\";",
-                members.len()
+                reads
             ));
             res.push(format!("{chrom}\trustle\texon\t{ms}\t{me}\t.\t{strand}\t.\t{at} exon_number \"1\";"));
             made[usize::from(minus)].push((ms, me));
@@ -7528,8 +7537,8 @@ fn main() -> Result<()> {
     }
     if args.mono_model != "off" {
         // audit 2026-12-12: an unknown word (a typo, a space after the comma) ran another rule without a message
-        if let Some(w) = std::env::var("RUSTLE_MONO_RULE").unwrap_or_default().split(',').find(|w| !["", "pas", "either", "fallback"].contains(w)) {
-            anyhow::bail!("RUSTLE_MONO_RULE: unknown word '{w}' (pas, either, fallback; comma list, no spaces)");
+        if let Some(w) = std::env::var("RUSTLE_MONO_RULE").unwrap_or_default().split(',').find(|w| !["", "pas", "either", "fallback", "nested", "min200"].contains(w)) {
+            anyhow::bail!("RUSTLE_MONO_RULE: unknown word '{w}' (pas, either, fallback, nested, min200; comma list, no spaces)");
         }
         anyhow::ensure!(
             args.polish_tss != "off",
@@ -16025,6 +16034,23 @@ mod tests {
         assert_eq!(mono_models(&l, &u, &tes_seq(7000, &[]), "c").1, (0, 0));
         let primed = tes_seq(7000, &[(2470, "AATAAA"), (2501, "AAAAAAAAAAAA")]);
         assert_eq!(mono_models(&l, &u, &primed, "c").1, (0, 0));
+    }
+    /// RUSTLE_MONO_RULE words `nested` and `min200` (row 2603).
+    #[test]
+    fn mono_model_nested_drops_fragments_of_a_longer_cluster() {
+        // a full molecule, its 5'-truncated piece (more reads, same 3' end), and a cluster that only overlaps it
+        let mut u = mono_unsp(false, &[(1000, 3000); 3]);
+        u.extend(mono_unsp(false, &[(2000, 3000); 5]));
+        u.extend(mono_unsp(false, &[(2500, 3600); 3]));
+        let seq = vec![b'C'; 7000]; // no poly-A signal, not primed: `either` keeps every cluster
+        let n = |rule: &str| mono_models_rule(&[], &u, &seq, "c", rule).1 .1;
+        assert_eq!((n("either"), n("either,nested")), (3, 2));
+        // the other strand is not touched
+        u.extend(mono_unsp(true, &[(2000, 3000); 3]));
+        assert_eq!(mono_models_rule(&[], &u, &seq, "c", "either,nested").1 .1, 3);
+        // min200: 199 bases dropped, 200 kept
+        let short = |len: i64| mono_models_rule(&[], &mono_unsp(false, &[(1000, 999 + len); 3]), &seq, "c", "either,min200").1 .1;
+        assert_eq!((short(199), short(200)), (0, 1));
     }
     /// RUSTLE_MONO_MIN_READS (register 2382): a cluster of three reads is a model at the floor of 3, not at 4.
     #[test]

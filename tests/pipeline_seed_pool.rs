@@ -648,6 +648,21 @@ fn a_warning_that_has_nothing_to_do_with_the_table_does_not_fail_the_good_pool()
     assert_eq!(r.code, 0, "{}", r.stderr);
 }
 
+/// Row 2603: the driver exports the single-exon defaults, so `merged_env` (every RUSTLE_ variable) records them and a run made
+/// under the earlier default is redone; a value the user set, also an empty one, is kept.
+#[test]
+fn the_single_exon_defaults_are_exported_into_the_resume_record() {
+    let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/rustle_pipeline.sh")).unwrap();
+    let line = src.lines().find(|l| l.starts_with("export RUSTLE_FINAL_END_LAYERS=")).expect("exported at top level");
+    let vars = |set: &str| -> String {
+        let cmd = format!("unset RUSTLE_FINAL_END_LAYERS RUSTLE_MONO_RULE; {set}\n{line}\nenv | grep -E '^RUSTLE_(FINAL_END|MONO)' | sort");
+        String::from_utf8(std::process::Command::new("bash").args(["-c", &cmd]).output().unwrap().stdout).unwrap()
+    };
+    assert_eq!(vars(""), "RUSTLE_FINAL_END_LAYERS=monomodel\nRUSTLE_MONO_RULE=fallback,either,nested,min200\n");
+    assert_eq!(vars("RUSTLE_FINAL_END_LAYERS=none RUSTLE_MONO_RULE="), "RUSTLE_FINAL_END_LAYERS=none\nRUSTLE_MONO_RULE=\n");
+    assert!(merged_env_block().contains("env | grep -E '^(RUSTLE|PSV)_'"));
+}
+
 /// The layered PREFIX.final.gtf run (2026-11-02): its argv adds the end layers to the first run's; a layer the environment
 /// already set is not passed twice (clap rejects a repeated flag), and RUSTLE_POLISH_TSS=off keeps only the sub-chain layer.
 #[test]
@@ -655,15 +670,20 @@ fn the_layered_run_adds_each_end_layer_once_and_needs_polish_tss() {
     let final_argv = |r: &Run| -> Vec<String> {
         r.log.iter().filter(|l| l.starts_with("argv ") && l.contains("final_run")).cloned().collect()
     };
-    // row 1846: the three end layers are opt-in (RUSTLE_FINAL_END_LAYERS); the default layered run has the sub-chain layer only
+    // row 2603 (2026-12-22): the default layered run has the sub-chain layer and the single-exon end clusters; the other two are opt-in
     let r = assemble("layers_default", &[], &[("RUSTLE_ASSEMBLY_LAYERS", "on")]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     let f = final_argv(&r);
     assert_eq!(f.len(), 1, "{:?}", r.log);
     assert!(f[0].contains("--polish-subchain drop"), "{}", f[0]);
-    for flag in ["--polish-tss-end", "--polish-tes-extend", "--mono-model"] {
+    assert!(f[0].contains("--mono-model cluster"), "{}", f[0]);
+    for flag in ["--polish-tss-end", "--polish-tes-extend"] {
         assert!(!f[0].contains(flag), "{flag} is opt-in: {}", f[0]);
     }
+    let r = assemble("layers_off", &[], &[("RUSTLE_ASSEMBLY_LAYERS", "on"), ("RUSTLE_FINAL_END_LAYERS", "none")]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let f = final_argv(&r);
+    assert!(f[0].contains("--polish-subchain drop") && !f[0].contains("--mono-model"), "{}", f[0]);
     let r = assemble("layers_one", &[], &[("RUSTLE_ASSEMBLY_LAYERS", "on"), ("RUSTLE_FINAL_END_LAYERS", "tesext")]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     let f = final_argv(&r);

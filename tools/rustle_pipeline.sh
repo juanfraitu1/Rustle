@@ -696,10 +696,11 @@
 #     The lists of the three RUSTLE_EXCLUDE_* switches are joined.
 #   RUSTLE_ASSEMBLY_LAYERS=on|off: `assemble` also writes PREFIX.final.gtf, the layered assembly, from a second
 #   parallel run (default on; PREFIX.gtf / PREFIX.families.gtf unchanged by construction; registers 1487-1491);
-#   RUSTLE_FINAL_END_LAYERS="tssend tesext monomodel" (or `all`; default unset = none since row 1846, 2026-11-20; `all` = the
-#     output before): the end layers of PREFIX.final.gtf only: median 5' ends (register 1487), 3' UTR extension (1488),
-#     single-exon models from end clusters (1489). Row 1831: each helps only where it was tuned. The sub-chain layer
-#     (RUSTLE_FINAL_SUBCHAIN) is not one of them and stays on;
+#   RUSTLE_FINAL_END_LAYERS="tssend tesext monomodel" (or `all`; unset = monomodel, THE DEFAULT since 2026-12-22, user, row 2603;
+#     none = off, PREFIX.final.gtf as before that day): the end layers of PREFIX.final.gtf only: median 5' ends (register 1487),
+#     3' UTR extension (1488), single-exon models from end clusters (1489, rule words RUSTLE_MONO_RULE, unset =
+#     fallback,either,nested,min200; empty = the bare rule of 1489). Row 1831: the first two help only where they were tuned.
+#     The sub-chain layer (RUSTLE_FINAL_SUBCHAIN) is not one of them and stays on;
 #   RUSTLE_POLISH_TES=tag|pas-end adds `--polish-tes` to `assemble` (default unset = off);
 #   RUSTLE_POLISH_MONO_PRIMED=0 adds `--no-polish-mono-primed` to `assemble` (default unset = 1 = on since 2026-10-26);
 #   RUSTLE_POLISH_JUNCTION_SNAP=off|equiv|reads sets `--polish-junction-snap` of `assemble` (default unset = reads since
@@ -1480,9 +1481,12 @@ for v in RUSTLE_ONEREAD_MIN_SCORE RUSTLE_FRAC_RESCUE_CUT; do
   case "${!v:-}" in *[!0-9.-]*) echo "[rustle_pipeline] $v must be a number (got '${!v}')" >&2; exit 2 ;; esac; done
 # RUSTLE_MONO_RULE (row 1626; read by copy_assign, which also checks it): refused here too, where a bad word stops the run before
 # anything is written (the layered run's failure is only a warning). RUSTLE_MONO_MIN_READS=N (opt-in, row 2382; unset = 3): the
-# read floor of a cluster of `--mono-model cluster`.
-case "${RUSTLE_MONO_RULE:-}" in *[!a-z0-9,]*) echo "[rustle_pipeline] RUSTLE_MONO_RULE is a comma list of pas, either, fallback, no spaces (got '$RUSTLE_MONO_RULE')" >&2; exit 2 ;; esac
-v=${RUSTLE_MONO_RULE:-}; for v in ${v//,/ }; do case "$v" in pas|either|fallback) ;; *) echo "[rustle_pipeline] RUSTLE_MONO_RULE: unknown word '$v' (pas, either, fallback)" >&2; exit 2 ;; esac; done
+# read floor of a cluster of `--mono-model cluster`. Row 2603 (DEFAULT since 2026-12-22, user): the single-exon end
+# clusters are on (docs/PIPELINE.md, "Single-exon models from end clusters"). Exported, so every resume record names them and a run made
+# before that day is redone, not mixed; copy_assign called by itself keeps its own defaults (off).
+export RUSTLE_FINAL_END_LAYERS="${RUSTLE_FINAL_END_LAYERS-monomodel}" RUSTLE_MONO_RULE="${RUSTLE_MONO_RULE-fallback,either,nested,min200}"
+case "${RUSTLE_MONO_RULE:-}" in *[!a-z0-9,]*) echo "[rustle_pipeline] RUSTLE_MONO_RULE is a comma list of pas, either, fallback, nested, min200, no spaces (got '$RUSTLE_MONO_RULE')" >&2; exit 2 ;; esac
+v=${RUSTLE_MONO_RULE:-}; for v in ${v//,/ }; do case "$v" in pas|either|fallback|nested|min200) ;; *) echo "[rustle_pipeline] RUSTLE_MONO_RULE: unknown word '$v' (pas, either, fallback, nested, min200)" >&2; exit 2 ;; esac; done
 case "${RUSTLE_MONO_MIN_READS:-}" in ""|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) echo "[rustle_pipeline] RUSTLE_MONO_MIN_READS must be a whole number from 1 (got '$RUSTLE_MONO_MIN_READS')" >&2; exit 2 ;; esac
 case "${RUSTLE_POLISH_MONO_SPARE:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-shadow-spare" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SPARE must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SPARE')" >&2; exit 2 ;; esac
@@ -1785,15 +1789,15 @@ stage_assemble() {
   if [ -n "${RP_OWNPOOL_FROM:-}" ]; then echo "$RP_OWNPOOL_FROM" > "$OUT.assemble.ownpool"; else rm -f "$OUT.assemble.ownpool"; fi
   printf '%s\n' "${scope[@]}" > "$OUT.assemble.scope"
   # PREFIX.final.gtf (2026-11-02, registers 1487-1491): the layered assembly. The three end layers (median 5' ends, 3' UTR extension,
-  # single-exon models from end clusters; opt-in since row 1846) each PASSED on held-out chromosomes, but each changed the families stage when it read
+  # single-exon models from end clusters; only the last is on by default, row 2603) each PASSED on held-out chromosomes, but each changed the families stage when it read
   # them (r1490 / r1491). So the layered assembly is a SECOND run, in parallel, written only as PREFIX.final.gtf: PREFIX.gtf and
   # PREFIX.families.gtf (every later stage's input) are byte-identical to a run without it. RUSTLE_ASSEMBLY_LAYERS=off skips it.
   local layers=()
   case "${RUSTLE_ASSEMBLY_LAYERS:-on}" in
     on) # a layer the environment already set (RUSTLE_POLISH_TSS_END / _TES_EXTEND / RUSTLE_MONO_MODEL) is in $POLISH for both
         # runs, and a second copy of the flag stops clap: the user's value wins (audit 2026-11-07, fourth pass)
-        # RUSTLE_FINAL_END_LAYERS (row 1846, user 2026-11-20): the three end layers are opt-in, named here; unset = none
-        # (before: all three). Row 1831: each helps only where it was tuned (mono-model and 3' extension on ape testis,
+        # RUSTLE_FINAL_END_LAYERS (row 1846, user 2026-11-20): the end layers are named here; monomodel alone is the
+        # default since row 2603 (set where RUSTLE_MONO_RULE is checked), none = off. Row 1831: each helps only where it was tuned (mono-model and 3' extension on ape testis,
         # median 5' ends on A119b and mouse ES).
         local fl w; fl=${RUSTLE_FINAL_END_LAYERS:-}; fl=${fl//,/ }
         for w in $fl; do
