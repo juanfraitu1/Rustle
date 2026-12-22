@@ -183,10 +183,12 @@ def sites(out):
             f = l.split('\t', 3)
             if f[1] in R: walk[f[1]] = f[2].split(',')
     flip = lambda x: x[:-1] + ('-' if x[-1] == '+' else '+'); base = lambda x: S[x[:-1]] if x[-1] == '+' else S[x[:-1]].translate(RC)[::-1]
-    want = collections.defaultdict(set)                         # reference copy -> flank pairs of its one-base nodes
+    want = {}                                                   # reference copy -> flank pairs of its one-base nodes
     for r, w in walk.items():
-        for j in range(1, len(w) - 1):
-            if len(S[w[j][:-1]]) == 1: want[r].add((w[j - 1], w[j + 1]))
+        # a pair of flanks the copy's walk passes more than once (a repeat inside the copy folded onto itself, either strand)
+        # names no single position: no site is read there (register 2593: such places gave sites no alignment has)
+        n = collections.Counter(p for j in range(1, len(w) - 1) for p in {(w[j - 1], w[j + 1]), (flip(w[j + 1]), flip(w[j - 1]))})
+        want[r] = {(w[j - 1], w[j + 1]) for j in range(1, len(w) - 1) if len(S[w[j][:-1]]) == 1 and n[w[j - 1], w[j + 1]] == 1}
     cov, alt = collections.Counter(), collections.Counter()
     for l in open(out + '.gfa'):
         if l[0] != 'P': continue
@@ -206,7 +208,7 @@ def sites(out):
             n = len(S[x[:-1]]); bed.append((c, pos - 1, pos - 1 + n, cov[r, x[:-1]], r))
             if n == 1 and 0 < j < len(w) - 1:
                 ref = base(x); ac = {b: alt[r, w[j - 1], w[j + 1], b] for b in 'ACGT'}; an = sum(ac.values())   # the copy's own base is one of the four
-                rows += [(c, pos, ref, b, ac[b], an, r) for b in 'ACGT' if b != ref and ac[b]]
+                rows += [(c, pos, ref, b, ac[b], an, r) for b in 'ACGT' if b != ref and ac[b] and (w[j - 1], w[j + 1]) in want[r]]
             pos += n
     rows.sort(key=lambda x: (x[0], x[1], x[3])); bed.sort()
     with open(out + '.sites.vcf.tmp', 'w') as h:
