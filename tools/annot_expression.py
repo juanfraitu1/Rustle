@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Expression of named gene families counted on ANNOTATED genes, straight from the BAM (no assembly; register 2596).
 
-    annot_expression.py genes ANNOT.gtf|gff GENOME.fa OUT [--chrom C] [--families FILE]   -> OUT.genes.tsv, OUT.genes.fa
+    annot_expression.py genes ANNOT.gtf|gff GENOME.fa OUT [--chrom C] [--families FILE] [--attr KEY=VALUE=FAMILY] [--alleles A.fa]   -> OUT.genes.tsv, OUT.genes.fa
     annot_expression.py count OUT.genes.tsv BAM OUT [--threads N] [--reads]                -> OUT.expression.tsv (+ OUT.reads.tsv)
     annot_expression.py --selftest
 
 genes: every annotated gene (on chromosome C, when given) whose name or description fits a family. Default families =
-the Y ampliconic genes; FILE = lines `family<TAB>name regex<TAB>description regex`. The exons of the gene's longest
+the Y ampliconic genes; FILE = lines `family<TAB>name regex<TAB>description regex`; --attr adds the genes whose
+annotation attribute KEY is VALUE (e.g. related_group=RG00060=NPIP). An annotated gene outside the list on which a
+member's transcript has a place within 10 `ms` of its best, and whose own transcript has one on a member, joins that
+member's family and group: a copy under another name. --alleles: FASTA `GENE|NAME` of the genes' transcripts as other
+individuals carry them; two genes are also linked when >= 2 alleles of the one have their best place on the other
+(copies that trade sequence between people are one group). The exons of the gene's longest
 transcript are its sequence. A GROUP = genes of one family linked by either rule: the sequences align over >= 0.8 of
 the shorter at >= 0.99 identity (minimap2 asm20), or no read can tell them apart (the transcript, or its 3' 70 %, mapped
 to the genome like a read has a place with the same `ms` on the other gene). count: the rule of tools/family_expression.py on those genes. A read
@@ -25,9 +30,9 @@ YAG = [('TSPY', r'TSPY\d+P?', r'testis-specific Y-encoded protein'), ('RBMY', r'
 def attrs(s):
     return dict(re.findall(r'(\w+) "([^"]*)"', s)) if '"' in s and '=' not in s.split('"')[0] else dict(x.split('=', 1) for x in s.strip().split(';') if '=' in x)
 
-def read_annot(path, chrom, fams):
-    """-> {gene: (family, name, chrom, strand)}, {gene: {transcript: [(start0, end)]}}"""
-    par, gene, ex = {}, {}, collections.defaultdict(lambda: collections.defaultdict(list))
+def read_annot(path, chrom, fams, attr=None):
+    """-> {gene: (family, name, chrom, strand)} of the listed families, {gene: {transcript: [(start0, end)]}} and {gene: (None, name, chrom, strand)} of every gene"""
+    par, gene, ex, allg = {}, {}, collections.defaultdict(lambda: collections.defaultdict(list)), {}
     for l in open(path):
         f = l.rstrip('\n').split('\t')
         if len(f) < 9 or (chrom and f[0] != chrom): continue
@@ -35,11 +40,13 @@ def read_annot(path, chrom, fams):
         if f[2] in ('gene', 'pseudogene'):
             nm = a.get('gene_name') or a.get('gene') or a.get('Name') or i; d = a.get('description', '').replace('%2C', ',')
             fam = next((k for k, rn, rd in fams if re.fullmatch(rn, nm) or (rd and re.search(rd, d))), None)
+            if not fam and attr and a.get(attr[0]) == attr[1]: fam = attr[2]
+            allg[i] = (None, nm, f[0], f[6])
             if fam: gene[i] = (fam, nm, f[0], f[6])
         elif f[2] == 'exon':
             p = a.get('Parent'); g = a.get('gene_id') or par.get(p, p); ex[g][a.get('transcript_id') or p].append((int(f[3]) - 1, int(f[4])))
         elif i and (a.get('Parent') or a.get('gene_id')): par[i] = a.get('Parent') or a.get('gene_id')
-    return gene, ex
+    return gene, ex, allg
 
 def components(nodes, edges):
     p = {n: n for n in nodes}
@@ -58,50 +65,82 @@ def gene_at(idx, ch, blocks):
             if o > best[0]: best = (o, g)
     return best[1]
 
-def equal_places(rows, genome, chrom, out):
-    """pairs of genes of one family no read can tell apart: the transcript (and its 3' 70 %) mapped like a read has a place with the same `ms` on the other"""
+def like_reads(fa, ref, idx, threads=8):
+    """sequences mapped to the genome as the reads are -> {name: [(is primary, ms, listed gene or None)]}"""
     import pysam
-    G = pysam.FastaFile(genome); rc = lambda x: x.translate(str.maketrans('ACGT', 'TGCA'))[::-1]; fam = {r[0]: r[1] for r in rows}; idx = collections.defaultdict(list); E = set()
-    for k, fm, ch, st, e in rows: idx[ch].append((k, e))
+    sam = subprocess.run([os.environ.get('RUSTLE_MINIMAP2', 'minimap2'), '-a', '-x', 'splice:hq', '-uf', '--secondary=yes', '-N', '100', '-p', '0.5', '-t', str(threads), ref, fa], capture_output=True, text=True, check=True).stdout
+    open(fa + '.sam', 'w').write(sam); by = collections.defaultdict(list)
+    for x in pysam.AlignmentFile(fa + '.sam'):
+        if not x.is_unmapped and not x.is_supplementary: by[x.query_name].append((not x.is_secondary, x.get_tag('ms'), gene_at(idx, x.reference_name, x.get_blocks())))
+    return by
+
+def tx(G, r):
+    x = ''.join(G.fetch(r[2], a, b) for a, b in r[4]).upper(); return x.translate(str.maketrans('ACGT', 'TGCA'))[::-1] if r[3] == '-' else x
+
+def both_forms(G, rows, path):      # the transcript and its 3' 70 % under one name: a read rarely starts at the first base
+    with open(path, 'w') as w:
+        for r in rows: x = tx(G, r); w.write(f'>{r[0]}\n{x}\n>{r[0]}\n{x[int(0.3 * len(x)):]}\n')
+
+def equal_places(rows, G, ref, d, cand=()):
+    """-> pairs of genes of one family no read can tell apart (a place with the same `ms` as the best), and the genes outside the list that are
+    copies under another name: a member's transcript scores within 10 ms of its best on them AND theirs does so on a member"""
+    fam = {r[0]: r[1] for r in rows}; idx = collections.defaultdict(list); E, extra = set(), {}
+    for r in list(rows) + list(cand): idx[r[2]].append((r[0], r[4]))
+    both_forms(G, rows, d + '/q.fa')
+    for q, v in like_reads(d + '/q.fa', ref, idx).items():      # each primary with the secondaries of its `ms`
+        for p in (a for a in v if a[0]):
+            E |= {(q, a[2]) for a in v if a[1] == p[1] and a[2] and a[2] != q and fam.get(a[2]) == fam[q]}
+            extra.update({a[2]: (fam[q], q) for a in v if a[1] >= p[1] - 10 and a[2] and a[2] not in fam})
+    if extra:      # the reverse condition: a neighbour that only shares an exon with a long member transcript does not come back
+        both_forms(G, [r for r in cand if r[0] in extra], d + '/c.fa'); back = set()
+        for q, v in like_reads(d + '/c.fa', ref, idx).items():
+            if any(a[1] >= p[1] - 10 and fam.get(a[2]) == extra[q][0] for p in v if p[0] for a in v): back.add(q)
+        extra = {k: v for k, v in extra.items() if k in back}
+    return E, extra
+
+def allele_pairs(fa, ref, rows, d, least=2):
+    """FASTA of alleles `GENE|NAME` (a gene's transcript as other individuals carry it, transcript strand) -> pairs of genes of one family
+    where at least `least` alleles of the one have their best place (or one with the same `ms`) on the other"""
+    fam = {r[0]: r[1] for r in rows}; idx = collections.defaultdict(list); n = collections.Counter()
+    for r in rows: idx[r[2]].append((r[0], r[4]))
+    for q, v in like_reads(fa, ref, idx).items():
+        g = q.split('|')[0]; p = [a for a in v if a[0]]
+        if g in fam and p: n.update({(g, b) for b in {a[2] for a in v if a[1] == p[0][1]} if b and b != g and fam.get(b) == fam[g]})
+    return {k for k, c in n.items() if c >= least}
+
+def genes(annot, genome, out, chrom=None, famfile=None, attr=None, alleles=None):
+    import pysam, shutil
+    fams = [l.rstrip('\n').split('\t') for l in open(famfile) if l.strip()] if famfile else YAG
+    gene, ex, allg = read_annot(annot, chrom, fams, attr and attr.split('=')); G = pysam.FastaFile(genome)
+    def row(g, m):
+        e = sorted(max(ex[g].values(), key=lambda v: sum(b - a for a, b in v))); return [f'{m[1]}@{m[2]}:{e[0][0]}', m[0], m[2], m[3], e]
+    rows = [row(g, m) for g, m in gene.items() if ex.get(g)]; cand = {r[0]: r for r in (row(g, m) for g, m in allg.items() if g not in gene and ex.get(g))}
+    if not rows: sys.exit(f'annot_expression: no gene of the listed families in {annot}' + (f' on {chrom}' if chrom else ''))
+    added, near = [], set()
     with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(out))) as d:
         ref = genome
-        if chrom: ref = d + '/c.fa'; open(ref, 'w').write(f'>{chrom}\n{G.fetch(chrom)}\n')
-        with open(d + '/q.fa', 'w') as w:
-            for k, fm, ch, st, e in rows:
-                x = ''.join(G.fetch(ch, a, b) for a, b in e).upper(); x = rc(x) if st == '-' else x; w.write(f'>{k} f\n{x}\n>{k} t\n{x[int(0.3 * len(x)):]}\n')
-        sam = subprocess.run([os.environ.get('RUSTLE_MINIMAP2', 'minimap2'), '-a', '-x', 'splice:hq', '-uf', '--secondary=yes', '-N', '100', '-p', '0.5', '-t', '8', ref, d + '/q.fa'], capture_output=True, text=True, check=True).stdout
-        open(d + '/q.sam', 'w').write(sam); A = collections.defaultdict(list)
-        for x in pysam.AlignmentFile(d + '/q.sam'):
-            if not x.is_unmapped and not x.is_supplementary: A[x.query_name, x.query_sequence is not None and not x.is_secondary and len(x.query_sequence)].append((not x.is_secondary, x.get_tag('ms'), gene_at(idx, x.reference_name, x.get_blocks())))
-    by = collections.defaultdict(list)
-    for (q, _), v in A.items(): by[q].extend(v)
-    for q, v in by.items():      # the two forms of one gene share a name: judge each primary with the secondaries that have its `ms`
-        for p in (a for a in v if a[0]):
-            E |= {(q, a[2]) for a in v if a[1] == p[1] and a[2] and a[2] != q and fam[a[2]] == fam[q]}
-    return E
-
-def genes(annot, genome, out, chrom=None, famfile=None):
-    import pysam
-    fams = [l.rstrip('\n').split('\t') for l in open(famfile) if l.strip()] if famfile else YAG
-    gene, ex = read_annot(annot, chrom, fams); G = pysam.FastaFile(genome); rows = []
-    for g, (fam, nm, ch, st) in gene.items():
-        if not ex.get(g): continue
-        e = sorted(max(ex[g].values(), key=lambda v: sum(b - a for a, b in v))); rows.append([f'{nm}@{ch}:{e[0][0]}', fam, ch, st, e])
-    if not rows: sys.exit(f'annot_expression: no gene of the listed families in {annot}' + (f' on {chrom}' if chrom else ''))
+        if chrom: ref = d + '/ref.fa'; open(ref, 'w').write(f'>{chrom}\n{G.fetch(chrom)}\n')
+        for _ in range(3):
+            EQ, extra = equal_places(rows, G, ref, d, cand.values())
+            if not extra: break
+            for k, (fm, q) in extra.items(): r = cand.pop(k); r[1] = fm; rows.append(r); added.append(k); near.add((q, k))   # and its group: it takes that member's reads
+        AL = set()
+        if alleles: shutil.copy(alleles, d + '/a.fa'); AL = allele_pairs(d + '/a.fa', ref, rows, d)
     with open(out + '.genes.fa', 'w') as w:
-        for k, fam, ch, st, e in rows: w.write(f'>{k}\n' + ''.join(G.fetch(ch, a, b) for a, b in e).upper() + '\n')
+        for r in rows: w.write(f'>{r[0]}\n' + ''.join(G.fetch(r[2], a, b) for a, b in r[4]).upper() + '\n')
     P = subprocess.run([os.environ.get('RUSTLE_MINIMAP2', 'minimap2'), '-x', 'asm20', '-c', '-X', '-N', '100', '-p', '0.1', out + '.genes.fa', out + '.genes.fa'], capture_output=True, text=True, check=True).stdout
     fam = {r[0]: r[1] for r in rows}; E = set()
     for l in P.splitlines():
         f = l.split('\t')
         if fam[f[0]] == fam[f[5]] and int(f[3]) - int(f[2]) >= 0.8 * min(int(f[1]), int(f[6])) and int(f[9]) >= 0.99 * int(f[10]): E.add((f[0], f[5]))
-    E |= equal_places(rows, genome, chrom, out)
+    E |= {(a, b) for a, b in EQ | near | AL if a in fam and b in fam}
     c = components([r[0] for r in rows], E); n = {}
     with open(out + '.genes.tsv', 'w') as w:
         w.write('gene\tfamily\tgroup\tchrom\tstrand\texons\n')
         for k, fm, ch, st, e in rows:
             g = n.setdefault(c[k], f'{fm}.G{sum(1 for x in n.values() if x.startswith(fm + ".G")) + 1}'); w.write(f"{k}\t{fm}\t{g}\t{ch}\t{st}\t{','.join(f'{a}-{b}' for a, b in e)}\n")
-    by = collections.Counter(r[1] for r in rows); print('annot_expression:', len(rows), 'genes;', ', '.join(f'{k} {v} in {len({g for g in n.values() if g.startswith(k + ".G")})} groups' for k, v in sorted(by.items())), '->', out + '.genes.tsv')
+    by = collections.Counter(r[1] for r in rows); print('annot_expression:', len(rows), 'genes;', ', '.join(f'{k} {v} in {len({g for g in n.values() if g.startswith(k + ".G")})} groups' for k, v in sorted(by.items())), '->', out + '.genes.tsv'
+          + (f'; joined as copies under another name: {", ".join(added)}' if added else '') + (f'; {len(AL)} pairs linked by alleles' if alleles else ''))
 
 def decide(places, group, family):
     """places = genes (None = no listed gene) of the primary and of its equal-`ms` alignments -> ('group', G) / ('family', F) / ('outside', F)"""
@@ -153,12 +192,12 @@ def selftest():
     with tempfile.TemporaryDirectory() as d:
         open(d + '/a.gff', 'w').write('Y\tx\tgene\t1\t900\t.\t+\t.\tID=gene-L1;Name=L1;description=testis-specific Y-encoded protein 3-like\nY\tx\tmRNA\t1\t900\t.\t+\t.\tID=rna-1;Parent=gene-L1\nY\tx\texon\t1\t100\t.\t+\t.\tParent=rna-1\nY\tx\texon\t801\t900\t.\t+\t.\tParent=rna-1\n'
                                     'Y\tx\tgene\t1\t900\t.\t+\t.\tID=gene-L2;Name=TSPYL1;description=testis-specific Y-encoded-like protein 1\n')
-        g, e = read_annot(d + '/a.gff', 'Y', YAG); assert list(g) == ['gene-L1'] and g['gene-L1'][0] == 'TSPY' and e['gene-L1']['rna-1'] == [(0, 100), (800, 900)], (g, dict(e))
+        g, e, al = read_annot(d + '/a.gff', 'Y', YAG); assert len(al) == 2 and list(g) == ['gene-L1'] and g['gene-L1'][0] == 'TSPY' and e['gene-L1']['rna-1'] == [(0, 100), (800, 900)], (g, dict(e))
     print('annot_expression: selftest ok')
 
 if __name__ == '__main__':
     a = sys.argv[1:]; opt = lambda k, d=None: a[a.index(k) + 1] if k in a else d
     if a == ['--selftest']: selftest()
-    elif len(a) >= 4 and a[0] == 'genes': genes(a[1], a[2], a[3], opt('--chrom'), opt('--families'))
+    elif len(a) >= 4 and a[0] == 'genes': genes(a[1], a[2], a[3], opt('--chrom'), opt('--families'), opt('--attr'), opt('--alleles'))
     elif len(a) >= 4 and a[0] == 'count': count(a[1], a[2], a[3], int(opt('--threads', 8)), '--reads' in a)
     else: sys.exit(__doc__)
