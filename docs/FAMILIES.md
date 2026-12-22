@@ -3879,16 +3879,17 @@ Empty cells were not measured.
 What can be said: more than StringTie under both rules; level with FLAIR. "More than FLAIR" holds on the apes under the wider rule only.
 
 **Together with the single-exon models from end clusters** (row 2603, a default since the same day; every run above is without it). Found = share of detectable paralogs;
-precision = transcript level, in %.
+precision = transcript level, in %. Within a sample all four columns have the same seeding: tied alignments too for A119b, HG002 and OR6737 (as stage `all` runs), primary
+alignments only for WTC11 (as `assemble` on its own runs).
 
 | sample | found: neither / row 2603 only / this step only / both | precision: neither / row 2603 only / this step only / both |
 |---|---|---|
-| A119b | 0.876 / 0.900 / 0.971 / 0.971 | 21.0 / 20.4 / 20.4 / 19.8 |
-| HG002 | 0.888 / 0.909 / 0.961 / 0.964 | 28.3 / 27.5 / 27.5 / 26.8 |
-| OR6737 | 0.867 / 0.918 / 0.954 / 0.969 | 38.6 / 38.5 / 37.2 / 37.1 |
+| A119b | 0.876 / 0.913 / 0.971 / 0.976 | 21.0 / 20.1 / 20.4 / 19.6 |
+| HG002 | 0.888 / 0.911 / 0.961 / 0.969 | 28.3 / 27.4 / 27.5 / 26.7 |
+| OR6737 | 0.867 / 0.913 / 0.954 / 0.964 | 38.6 / 38.4 / 37.2 / 37.0 |
 | WTC11 r2 | 0.884 / 0.904 / 0.968 / 0.968 | 61.9 / 60.7 / 60.5 / 59.3 |
 
-The step still adds paralogs on top (single-exon ones on A119b: 50 -> 63 of 72) and costs 0.6 to 1.4 points there, slightly less than alone. The two defaults together cost 1.1 to 2.6 points.
+The step still adds paralogs on top (single-exon ones on A119b: 50 -> 65 of 72) and costs 0.6 to 1.4 points there, slightly less than alone. The two defaults together cost 1.4 to 2.6 points.
 
 **The added models.** "Right" = the model is assigned to, or covers half of, an annotated gene on its strand. This asks whether a gene is there, not whether the chain is
 exact.
