@@ -447,6 +447,18 @@ mouse adrenal 14,324 / 23,576 (0.6076), SIRV 53 / 54 (the wrong chain is the old
 
 <!-- chapter 3: formerly docs/HAPLOTYPES.md -->
 
+### 11b. Default of 2026-12-22: exact ties only (user decision, row 2584)
+
+`RUSTLE_SEED_TIE_GAP` unset = 0: every primary seeds, and of a read with an exact `ms` tie every tied alignment
+(`RUSTLE_SEED_TIE_GAP=3` gives the rule of section 11). Row 2584 compared the two through `all` and traced reads to the
+individual's own genome on three individuals mapped to another genome (HG002 on CHM13, each orangutan cell line on the
+other species): the alignments 1-3 `ms` under the best add 127 / 61 / 151 transcripts, real in 0.40 / 0.17 / 0.32 of the
+ones the truth decides, where ordinary one- and two-read transcripts are real in 0.98-0.99. Planted sets: false copies
+32 / 28 / 28 against 31 / 28 / 28, isoforms identical. Annotated family copies: OR6737 34 = 34, KB3781 28 = 28, HG002
+22 = 22, A119b 120 against 119. Transcripts that rest on exact ties alone (layer `tied_only`) are real in 0.37-0.65 where
+the truth decides; they stay, by the user's choice, and are the content of `PREFIX.copies.tied.gtf`. Runs made before
+this date used 3.
+
 ### 12. Standing answer: copies without a primary, and what a primary shows (rows 2516-2558, 2026-12-20)
 
 This question returns often, so the argument, its tests and the wording are kept here. Samples: KB3781 (gorilla

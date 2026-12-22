@@ -2336,6 +2336,33 @@ no made-up copy on planted reads, and a third of the isoforms. The tied layers a
 reads `tied_only` held 0 exact isoforms of 58 before and holds 130 of 224 now (seed 1967), because true isoforms of
 copies with an identical twin sit there. Row 1952's sentences about the tied layers describe the definition before.
 
+#### The rescue with a read of its own (DEFAULT since 2026-12-21, user; `RUSTLE_RESCUE_OWN_READ=0` = before; rows 2573 / 2582)
+The one-read rescue is the only place of `all` that still seeds with the pool AS >= 0.98 x best. Traced to HG002's own
+genome, 0.29 of its transcripts are real (401 of 1,395 the truth decides); 0.16 of those only the AS pool adds; on planted
+reads none of 272 is an exact isoform. Seeding the rescue with `ms` within 3 (`all --seed-pool own`) is not enough (0.64).
+Since that date a rescued transcript stays in `PREFIX.copies.gtf` only when at least one uncontested primary read shows
+its chain (`primary_reads` >= 1); the rest go to `PREFIX.copies.rescue_unsupported.gtf`. Since 2026-12-22 the rule is applied before the read classes, the PSV column and the merged counts, so those tables, `PREFIX.copies.layers.tsv`, `PREFIX.copies.em.tsv` and the report columns `psv_label`, `reads_shared`, `reads_contested` do not count the moved loci (a moved locus is no place for a read); the tables of stage `provenance` and the tie table still list them. Then 0.81 of the kept ones are
+real (ordinary two-read transcripts at family loci: 0.80 by the same truth), the rescue adds no false copy on planted
+reads, and of the annotated copies the rescue gains it keeps 6 of 6 on KB3781, 8 of 10 on OR6737, 2 of 9 on A119b and
+3 of 21 on HG002. A second individual (a Sumatran orangutan's reads on the Bornean orangutan genome, truth on its own
+genome) repeats it: 0.41 of all rescued transcripts real, 0.78 of the kept ones (ordinary two-read transcripts 0.79),
+0.30 of the ones moved out. A third (the Bornean orangutan's reads on the Sumatran genome): 0.21 of all rescued real, 0.67
+of the kept ones (ordinary two-read transcripts 0.84), 0.11 of the ones moved out. The registered bar (0.90) is met in no
+individual, and a stricter cut (own read leading by more than 100 `ms`) failed on the third (0.80). The moved
+transcripts are kept in their own file for inspection. Runs made before this date keep them.
+
+#### The group of a rescued transcript (DEFAULT since 2026-12-22, user; `RUSTLE_RESCUE_GROUP=0` = off; rows 2591 / 2592)
+
+A rescued transcript that stays in `PREFIX.copies.gtf` carries `rescue_group "GENE,GENE"`: the assembled, not rescued loci
+under the other alignments of the reads that show one of its junctions (`.` = none). `PREFIX.copies.rescue_groups.tsv` has
+one row per rescued transcript. Read it as "this locus or one of its group is expressed". Read origins on the individual's
+own genome, five individuals mapped to another genome: the locus alone is right for 0.64-0.81 of these transcripts, the
+locus or its group for 0.92-0.96 (bonobo on chimpanzee and chimpanzee on bonobo, not used before: 0.960 / 0.959 against
+0.787 / 0.644). The written groups use every read of the transcript and are a little larger than the measured ones (median
+1 / 3 other loci on those two samples, measured 0 / 2). For the rescued transcripts without a read of their own the
+group claim fails its bars (0.81-0.90, row 2591); they stay in `PREFIX.copies.rescue_unsupported.gtf` without a group.
+One pass over the BAM (`tools/rescue_group.py`, under a minute on 14 million reads).
+
 ### Counts per gene and per merged gene (default product of `copies`, 2026-12-06; user)
 `PREFIX.copies.merged_counts.tsv` (`annot_utils merged-table`, mmquant's table; `RUSTLE_COPIES_MERGED_COUNTS=0` = off). A read counts
 for the gene of its primary alignment. Only a SHARED read (an identical alignment at another locus, `read_class.py`) is

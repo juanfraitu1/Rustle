@@ -52,7 +52,16 @@ enum Cmd {
     /// tools/merged_counts.py names: locus -> annotated gene name.
     MergedNames { gtf: String, annot: String, out: String },
     /// tools/merged_counts.py table: counts per gene and per merged gene.
-    MergedTable { gtf: String, ties: String, classes: String, out: String, annot: Option<String> },
+    MergedTable {
+        gtf: String,
+        ties: String,
+        classes: String,
+        out: String,
+        annot: Option<String>,
+        /// PREFIX.copies.rescue_unsupported.gtf: a tie-table locus found only there is no place (like `outside`)
+        #[arg(long)]
+        moved: Option<String>,
+    },
     /// tools/merged_counts.py join: one column of reads per sample over the named rows.
     MergedJoin {
         out: String,
@@ -119,6 +128,10 @@ enum Cmd {
         /// the tie table of stage copies (with --reads): a read no transcript carries is looked up at its tied places
         #[arg(long, requires = "reads")]
         ties: Option<String>,
+        /// RUSTLE_RESCUE_OWN_READ (rows 2573 / 2582): a `multicopy_rescue` transcript without an uncontested primary of its
+        /// own chain goes to this file and into no other product or count
+        #[arg(long)]
+        rescue_unsupported: Option<String>,
     },
     /// tools/gtf_exclude_bed.py: drop every gene whose exon bases lie mostly inside the elements of a BED.
     ExcludeBed {
@@ -252,7 +265,7 @@ fn main() -> Result<()> {
             drop(w);
             Ok(std::fs::rename(&tmp, &out)?)
         }
-        Cmd::MergedTable { gtf, ties, classes, out, annot } => merged_table(&gtf, &ties, &classes, &out, annot.as_deref().filter(|a| !a.is_empty())),
+        Cmd::MergedTable { gtf, ties, classes, out, annot, moved } => merged_table(&gtf, &ties, &classes, &out, annot.as_deref().filter(|a| !a.is_empty()), moved.as_deref()),
         Cmd::MergedJoin { out, specs } => merged_join(&out, &specs),
         Cmd::LocusReps { gtf_in, gtf_out, disjoint } => locus_reps(&gtf_in, &gtf_out, disjoint),
         Cmd::SdCore { copies, sedef, out } => sd_core(&copies, &sedef, &out),
@@ -267,7 +280,7 @@ fn main() -> Result<()> {
         Cmd::CopyLabel { prefix, out, cover, identity, threads } => copy_label(&prefix, &out, cover, identity, threads),
         Cmd::ExcludeBed { gtf, bed, out, frac } => exclude_bed(&gtf, &bed, &out, frac),
         Cmd::AnnotatedFamilies { copies, annot, majority_in } => annotated_families(&copies, &annot, majority_in),
-        Cmd::SupportTier { gtf, table, out, reads, ties } => support_tier(&gtf, &table, &out, reads.as_deref(), ties.as_deref()).map(|_| ()),
+        Cmd::SupportTier { gtf, table, out, reads, ties, rescue_unsupported } => support_tier(&gtf, &table, &out, reads.as_deref(), ties.as_deref(), rescue_unsupported.as_deref()).map(|_| ()),
         Cmd::UnsplicedMembers { gtf, fasta, copies, out, threads } => unspliced_members(&gtf, &fasta, &copies, &out, threads),
         Cmd::FamilyTiers { copies, pafs, threshold, out } => family_tiers(&copies, &pafs, threshold, &out),
         Cmd::ProteinTier { gtf, units, stage, out } => protein_tier(&gtf, &units, &stage, &out),
@@ -632,7 +645,7 @@ fn locus_names(gtf: &str, annot: &str) -> Result<IndexMap<String, String>> {
     Ok(out)
 }
 
-fn merged_table(gtf: &str, ties: &str, classes: &str, out: &str, annot: Option<&str>) -> Result<()> {
+fn merged_table(gtf: &str, ties: &str, classes: &str, out: &str, annot: Option<&str>, moved: Option<&str>) -> Result<()> {
     let mut name: HashMap<String, String> = HashMap::new();
     match annot {
         Some(a) if a.ends_with(".locus_names.tsv") => each_line(a, false, |l, _| {
@@ -653,6 +666,13 @@ fn merged_table(gtf: &str, ties: &str, classes: &str, out: &str, annot: Option<&
         }
         Ok(())
     })?;
+    let mut gone: HashSet<String> = HashSet::new();
+    if let Some(m) = moved {
+        each_line(m, false, |l, _| {
+            gone.extend(quoted(l, GID).filter(|g| !loci.contains(*g)).map(str::to_string));
+            Ok(())
+        })?;
+    }
     let mut rows: HashMap<String, (i64, i64, HashSet<String>)> = HashMap::new(); // feature -> reads, contested reads, loci
     let mut add = |ls: &[&str], n: i64, contested: bool| {
         let mut g: Vec<&str> = ls.iter().map(|x| name.get(*x).map(String::as_str).unwrap_or(x)).collect();
@@ -672,7 +692,7 @@ fn merged_table(gtf: &str, ties: &str, classes: &str, out: &str, annot: Option<&
         let f: Vec<&str> = l.split('\t').collect();
         if f[0] != "locus" && f[0] != "outside" {
             let n = int(f.get(1).with_context(|| format!("{placed}: one column: {l}"))?)?; // `outside` = reads on no locus: no gene to count for
-            if n != 0 {
+            if n != 0 && !gone.contains(f[0]) {
                 add(&[f[0]], n, false);
             }
         }
@@ -711,11 +731,12 @@ fn merged_table(gtf: &str, ties: &str, classes: &str, out: &str, annot: Option<&
             if seen.contains(f[0]) {
                 return Ok(());
             }
+            let f1 = if gone.contains(f[1]) { "outside" } else { f[1] };
             if v4 && f[4] == "1" {
-                prim.insert(f[0].to_string(), f[1].to_string());
+                prim.insert(f[0].to_string(), f1.to_string());
             }
-            if f[1] != "outside" {
-                at.entry(f[0].to_string()).or_default().insert(f[1].to_string());
+            if f1 != "outside" {
+                at.entry(f[0].to_string()).or_default().insert(f1.to_string());
             }
         }
         Ok(())
@@ -1732,7 +1753,7 @@ fn without_count(s: &str) -> String {
 }
 
 /// tools/support_tier.py `run`: same files and summary line. -> (transcripts of tier primary, of tier tied_only)
-fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Option<&str>) -> Result<(usize, usize)> {
+fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Option<&str>, rescue_out: Option<&str>) -> Result<(usize, usize)> {
     const LAYERS: [&str; 3] = ["primary", "tied_support", "tied_only"];
     let col = |h: &[String], k: &str, path: &str| h.iter().position(|x| x == k).with_context(|| format!("{path}: no column {k}"));
     // primary alignments that carry each transcript, from the provenance transcript table
@@ -1786,19 +1807,26 @@ fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Op
     let mut layer: HashMap<&str, &str> = HashMap::new();
     let mut per: [(usize, HashSet<&str>, std::collections::BTreeMap<&str, usize>); 3] = Default::default(); // transcripts, loci, labels
     let (mut n_primary, mut n_tied) = (0, 0);
+    let rescued: HashSet<&str> = if rescue_out.is_some() { text.lines().filter(|l| l.contains("\ttranscript\t") && l.contains("multicopy_rescue")).filter_map(|l| quoted(l, "transcript_id \"")).collect() } else { HashSet::new() };
+    let mut moved = String::new();
     for l in text.split_inclusive('\n') {
         let Some(tid) = quoted(l, "transcript_id \"").filter(|_| !l.starts_with('#')) else {
             fh[0].write_all(l.as_bytes())?;
             continue;
         };
+        let cp = contested.get(tid).copied().unwrap_or(0);
+        let k = (n_of.get(tid).copied().unwrap_or(0) - cp).max(0);
+        if k == 0 && rescued.contains(tid) {
+            layer.insert(tid, "rescue_unsupported");
+            moved += &format!("{}; support \"tied_only\"; primary_reads \"0\"; contested_primaries \"{cp}\"; own_chain_reads \"{cp}\"; layer \"tied_only\";\n", l.trim_end_matches('\n').trim_end().trim_end_matches(';'));
+            continue;
+        }
         if ties.is_some() && l.contains("\texon\t") {
             let f: Vec<&str> = l.splitn(6, '\t').collect();
             if let Some(g) = quoted(l, "gene_id \"") {
                 exons.entry(f[0]).or_default().push((int(f[3])?, int(f.get(4).with_context(|| format!("{gtf}: a short line: {l}"))?)?, g));
             }
         }
-        let cp = contested.get(tid).copied().unwrap_or(0);
-        let k = (n_of.get(tid).copied().unwrap_or(0) - cp).max(0);
         let li = if k >= 2 { 0 } else if k == 1 { 1 } else { 2 };
         layer.insert(tid, LAYERS[li]);
         let f: Vec<&str> = l.split('\t').collect();
@@ -1889,6 +1917,10 @@ fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Op
         let _ = r;
     }
     rustle::put_file(&format!("{out}.layers.tsv"), &t)?;
+    if let Some(p) = rescue_out {
+        rustle::put_file(p, &moved)?;
+        println!("support_tier: {} rescued transcripts without an uncontested read of their own -> {p}", moved.matches("\ttranscript\t").count());
+    }
     println!("support_tier: {n_primary} transcripts with an uncontested primary alignment ({} stand on primaries alone, {} with tied support), {n_tied} tied-only -> {out}.gtf", per[0].0, per[1].0);
     Ok((n_primary, n_tied))
 }
@@ -2556,13 +2588,13 @@ mod tests {
         gz(&t, &format!("#x\nread\tlocus\tgap\tbest_ms\n{}", pairs.iter().map(|(r, l)| format!("{r}\t{l}\t0\t9\n")).collect::<String>()));
         gz(&c, "read\tclass\tprimary_locus\tidentical_loci\tdifferent_loci\nr1\tshared\tL1\tL2\t.\nr2\tcontested\tL1\t.\tL2\nr3\tshared\tL2\tL3\t.\n");
         fs::write(format!("{t}.placed.tsv"), "locus\treads_placed_alone\nL1\t5\nL3\t2\nL4\t1\noutside\t7\n").unwrap();
-        merged_table(&g, &t, &c, &o, Some(&a)).unwrap();
+        merged_table(&g, &t, &c, &o, Some(&a), None).unwrap();
         let r = rows(&o);
         assert_eq!(r["A"], ["1", "6", "1", "L1", "yes"]); // the contested read stays with its primary
         assert_eq!(r["A--B"], ["2", "1", "0", "L1,L2", "yes"]);
         assert_eq!(r["B"], ["1", "3", "0", "L2,L3", "yes"]); // two loci of one gene
         assert_eq!(r["L4"], ["1", "2", "0", "L4", "no"]); // unnamed locus
-        merged_table(&g, &t, &c, &p("copies"), None).unwrap();
+        merged_table(&g, &t, &c, &p("copies"), None, None).unwrap();
         let s = fs::read_to_string(p("copies")).unwrap();
         assert!(s.contains("L1--L2\t2\t1\t0") && !s.contains("\tyes\n"));
         merged_join(&p("j"), &[format!("x={o}"), format!("y={o}")]).unwrap();
@@ -2570,7 +2602,14 @@ mod tests {
         // a table with the column `primary`: rX's primary is on no locus (counted nowhere), rY's primary is on L1
         gz(&t, "#x\nread\tlocus\tgap\tbest_ms\tprimary\nrX\toutside\t0\t9\t1\nrX\tL4\t7\t9\t0\nrY\tL1\t15\t9\t1\nrY\tL4\t0\t9\t0\n");
         gz(&c, "read\tclass\tprimary_locus\tidentical_loci\tdifferent_loci\n");
-        merged_table(&g, &t, &c, &p("missing"), None).unwrap();
+        merged_table(&g, &t, &c, &p("missing"), None, None).unwrap();
+        // a locus of the moved file (rescue rule) is no place: its reads placed alone and a primary on it are counted nowhere
+        gz(&p("t9.gz"), "#x\nread\tlocus\tgap\tbest_ms\tprimary\nrZ\tL9\t0\t9\t1\nrZ\tL1\t3\t9\t0\n");
+        fs::write(p("t9.gz.placed.tsv"), "locus\treads_placed_alone\nL1\t5\nL9\t4\n").unwrap();
+        fs::write(p("moved.gtf"), "c\tx\ttranscript\t1\t9\t.\t+\t.\tgene_id \"L9\"; transcript_id \"T9\";\n").unwrap();
+        merged_table(&g, &p("t9.gz"), &c, &p("m9"), None, Some(&p("moved.gtf"))).unwrap();
+        let m9 = fs::read_to_string(p("m9")).unwrap();
+        assert!(!m9.contains("L9") && m9.contains("L1\t1\t5\t0"), "{m9}");
         let r = rows(&p("missing"));
         assert_eq!((r["L1"][1].as_str(), r["L4"][1].as_str()), ("6", "1"));
         // a locus is named by its exon union: a 100-base exon in three transcripts (A) does not outweigh one 250-base exon (B)
@@ -2755,7 +2794,14 @@ c\tr\texon\t100\t200\t.\t+\t.\tID=e1;Parent=rna-T1\nc\tr\texon\t300\t400\t.\t+\t
         fs::write(p("t.tsv"), "transcript\tgene\texact\texact_after_replacement\tpartial\tunspliced\nA\tG\t0\t1\t3\t0\nB\tG\t0\t0\t7\t0\nM\tG\t0\t0\t0\t2\nP\tG\t3\t0\t0\t0\n").unwrap();
         gz(&p("r.tsv.gz"), "read\trelation\ttranscript\trival_within_10ms\treason\nr1\texact\tP\tyes\t.\nr2\texact\tA\tyes\t.\nr3\tnone\t.\tyes\tunder the read floor (1 distinct alignment)\nr4\texact\tP\tno\t.\nr5\tpartial\tB,P\tyes\t.\n");
         // M unspliced, P (3 primaries, 1 contested); A's only primary is contested; B has only partial reads; N is not in the table
-        assert_eq!(support_tier(&p("x.gtf"), &p("t.tsv"), &p("o"), Some(&p("r.tsv.gz")), None).unwrap(), (2, 3));
+        assert_eq!(support_tier(&p("x.gtf"), &p("t.tsv"), &p("o"), Some(&p("r.tsv.gz")), None, None).unwrap(), (2, 3));
+        // the rescue rule: A (no uncontested primary) and P (two) marked as rescued: A alone leaves every product
+        fs::write(p("y.gtf"), fs::read_to_string(p("x.gtf")).unwrap().replace("\ttranscript\t1\t9\t.\t+\t.\tgene_id \"G\"; transcript_id \"A\";", "\ttranscript\t1\t9\t.\t+\t.\tgene_id \"G\"; transcript_id \"A\"; multicopy_rescue \"1\";").replace("copies_status \"shared\";", "copies_status \"shared\"; multicopy_rescue \"1\";")).unwrap();
+        assert_eq!(support_tier(&p("y.gtf"), &p("t.tsv"), &p("q"), Some(&p("r.tsv.gz")), None, Some(&p("q.moved.gtf"))).unwrap(), (2, 2));
+        let (q, m) = (fs::read_to_string(p("q.gtf")).unwrap(), fs::read_to_string(p("q.moved.gtf")).unwrap());
+        assert!(!q.contains("transcript_id \"A\"") && q.contains("transcript_id \"P\"") && !fs::read_to_string(p("q.tied.gtf")).unwrap().contains("transcript_id \"A\""), "{q}");
+        assert!(m.matches("transcript_id \"A\"").count() == 2 && m.matches("transcript_id").count() == 2 && m.contains("primary_reads \"0\"; contested_primaries \"1\""), "{m}");
+        assert!(fs::read_to_string(p("q.layers.tsv")).unwrap().contains("near-tied reads\tcarried by a transcript of layer rescue_unsupported\t1\n"));
         let o = fs::read_to_string(p("o.gtf")).unwrap();
         assert!(o.starts_with("# h") && o.matches("support \"primary\"").count() == 2 && o.matches("support \"tied_only\"").count() == 5, "{o}");
         assert!(o.contains("transcript_id \"P\"; copies_status \"shared\"; support \"primary\"; primary_reads \"2\"; contested_primaries \"1\"; own_chain_reads \"3\""), "{o}");

@@ -115,6 +115,11 @@
 #             --seed-pool good as `all` does -> PREFIX.multicopy.gtf), then the provenance test labels every locus by
 #             the EM over the tied reads (tools/em_filter.py; rows 1905-1908): copies_status = expressed /
 #             shared / homology_only (under RUSTLE_COPIES_MIN_EM reads by EM; unset = 1 since 2026-11-27, user, row 1991; 2 = before) -> PREFIX.copies.gtf, PREFIX.copies.em.tsv.
+#             RUSTLE_RESCUE_OWN_READ (DEFAULT 1 since 2026-12-21, user, rows 2573 / 2582; 0 = before): rescued transcripts without an
+#             uncontested primary read of their own chain leave PREFIX.copies.gtf and PREFIX.copies.tied.gtf for
+#             PREFIX.copies.rescue_unsupported.gtf (needs the support tag, RUSTLE_COPIES_SUPPORT). Runs made before this date keep them.
+#             RUSTLE_RESCUE_GROUP (DEFAULT 1 since 2026-12-22, user, rows 2591 / 2592; 0 = off): attribute rescue_group on the rescued
+#             transcripts that stay = the assembled loci their reads also align to; PREFIX.copies.rescue_groups.tsv.
 #             Audit 2026-12-03: the EM runs up to RUSTLE_EM_ROUNDS rounds (unset = 5000; 500 before) and PREFIX.copies.em.log says
 #             whether it converged (on HG002 it does not: 15 of 36,738 loci still have another kept / not-kept label than
 #             at full convergence, which takes about 35,000 rounds). A read goes to the overlapping locus that holds all
@@ -604,10 +609,10 @@
 #                         mapping quality >= RUSTLE_SEED_MIN_MAPQ (0 = EVERY primary: DEFAULT since 2026-12-09, user,
 #                         rows 2242 / 2243; 20 = the rule of row 2241, which dropped primaries under 20 that lead
 #                         their second place by 4+ ms and lost planted isoforms) and, of a read whose second place is within
-#                         RUSTLE_SEED_TIE_GAP (3; user 2026-12-10, back from the 10 of 2026-12-09 evening: 10 gained nothing and lowered the one-read score, row 2276) of its best ms, every alignment within that gap (primary and
-#                         secondaries). Within 3 = about one differing site: such a read is still contested between its
-#                         places (rows 2204, 2211); past that minimap2's primary is mostly right or a differing site
-#                         decides. RUSTLE_SEED_TIE_GAP=0 = exact ties only. With a cut set, a primary under it without a tie is left out
+#                         RUSTLE_SEED_TIE_GAP (0 = EXACT TIES ONLY: DEFAULT since 2026-12-22, user, row 2584; 3 = the rule of 2026-12-10 to 12-21, 10 = that of 2026-12-09 evening) of its best ms, every alignment within that gap (primary and
+#                         secondaries). Row 2584: what the alignments 1-3 ms under the best add is 13-536 transcripts a sample, real
+#                         in 0.17-0.40 by read origin on three individuals (ordinary thin transcripts 0.98-0.99); planted sets and
+#                         annotated copies do not change. With a cut set, a primary under it without a tie is left out
 #                         (`utilities seed-rule --mode strict`). The user chose it knowing row 2143: with a
 #                         cut of 40 planted young copies were lost.
 #                         RUSTLE_SEED_REPICK=1 (OPT-IN, user 2026-12-10, row 2329; unset = 0 = no change): with strict, a tied
@@ -917,7 +922,7 @@ case "$STAGE" in
      case "${RUSTLE_SEED_METRIC:=ms}" in as|ms) ;; *) echo "[rustle_pipeline] --seed-metric (RUSTLE_SEED_METRIC) must be as or ms (got '$RUSTLE_SEED_METRIC')" >&2; exit 2;; esac
      case "${RUSTLE_SEED_TIES:=strict}" in gated|all|strict) ;; *) echo "[rustle_pipeline] --seed-ties (RUSTLE_SEED_TIES) must be strict, all or gated (got '$RUSTLE_SEED_TIES')" >&2; exit 2;; esac
      case "${RUSTLE_SEED_MIN_MAPQ:=0}" in ''|*[!0-9]*) echo "[rustle_pipeline] RUSTLE_SEED_MIN_MAPQ must be a whole number (got '$RUSTLE_SEED_MIN_MAPQ')" >&2; exit 2;; esac
-     case "${RUSTLE_SEED_TIE_GAP:=3}" in ''|*[!0-9]*) echo "[rustle_pipeline] RUSTLE_SEED_TIE_GAP must be a whole number (got '$RUSTLE_SEED_TIE_GAP')" >&2; exit 2;; esac
+     case "${RUSTLE_SEED_TIE_GAP:=0}" in ''|*[!0-9]*) echo "[rustle_pipeline] RUSTLE_SEED_TIE_GAP must be a whole number (got '$RUSTLE_SEED_TIE_GAP')" >&2; exit 2;; esac
      # row 2329 (OPT-IN, user 2026-12-10): 1 = a tied read is re-placed where the clear reads are (`seed-rule --repick`); a rule of the strict pool
      case "${RUSTLE_SEED_REPICK:=0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_SEED_REPICK must be 0 or 1 (got '$RUSTLE_SEED_REPICK')" >&2; exit 2;; esac
      if [ "$RUSTLE_SEED_REPICK" = 1 ] && [ "$RUSTLE_SEED_TIES" != strict ]; then echo "[rustle_pipeline] RUSTLE_SEED_REPICK=1 needs --seed-ties strict (got '$RUSTLE_SEED_TIES')" >&2; exit 2; fi
@@ -1426,7 +1431,7 @@ case "${RUSTLE_POLISH_MONO_SHADOW_RATIO:-}" in ""|0) ;; *[!0-9.]*) echo "[rustle
 # audit 2026-12-12: `yes` turned a default step off. Audit 2026-12-19: every plain 0 / 1 switch is checked here, at start-up, not
 # hours later inside its stage
 for v in RUSTLE_FRAC_RESCUE RUSTLE_END_RESCUE RUSTLE_ONEREAD RUSTLE_TIED_FRAGMENTS RUSTLE_ONE_READ_CHAINS RUSTLE_ONEREAD_GATE RUSTLE_RANKED_LIST \
-    RUSTLE_UNSPLICED_RELATIVES RUSTLE_FAMILIES_ADDITIONS RUSTLE_UNSPLICED_MEMBERS RUSTLE_COPIES_UNSPLICED RUSTLE_COPIES_SUPPORT RUSTLE_COPIES_CLUSTERS \
+    RUSTLE_UNSPLICED_RELATIVES RUSTLE_FAMILIES_ADDITIONS RUSTLE_UNSPLICED_MEMBERS RUSTLE_COPIES_UNSPLICED RUSTLE_COPIES_SUPPORT RUSTLE_RESCUE_OWN_READ RUSTLE_RESCUE_GROUP RUSTLE_COPIES_CLUSTERS \
     RUSTLE_MULTICOPY_MONO RUSTLE_MULTICOPY_GATE RUSTLE_HAP_HOM RUSTLE_FAMGTF_MEMBERS_ONLY RUSTLE_PSEUDOGENES_READS RUSTLE_PROTEINS_SIMILAR RUSTLE_SD_CONTEXT RUSTLE_GRAPH \
     RUSTLE_SHORTEXONS_KEEP RUSTLE_SEEDPOOL_KEEP; do
   case "${!v:-}" in ""|0|1) ;; *) echo "[rustle_pipeline] $v must be 0 or 1 (got '${!v}')" >&2; exit 2 ;; esac; done
@@ -3142,7 +3147,7 @@ stage_copies() {
   # RUSTLE_COPIES_SHARES=1 (opt-in, 2026-11-25): PREFIX.copies.shares.tsv.gz = per tied read, the share the EM gives each candidate locus.
   local ext=${RUSTLE_COPIES_EXTEND:-1}
   # removed whatever happens below (audit 2026-12-03: with the extension off or failed, the files of an earlier run stayed)
-  rm -f "$OUT.copies.gtf" "$OUT.copies.em.tsv" "$OUT.copies.shares.tsv.gz" "$OUT.copies.primary.gtf" "$OUT.copies.tied.gtf" "$OUT.copies.layers.tsv" \
+  rm -f "$OUT.copies.gtf" "$OUT.copies.em.tsv" "$OUT.copies.rescue_unsupported.gtf" "$OUT.copies.shares.tsv.gz" "$OUT.copies.primary.gtf" "$OUT.copies.tied.gtf" "$OUT.copies.layers.tsv" \
         "$OUT.copies.sequences.tsv" "$OUT.copies.psv.tsv" "$OUT.copies.read_class.tsv.gz" "$OUT.copies.read_class.loci.tsv" \
         "$OUT.copies.merged_counts.tsv" "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv" "$OUT.copies.family_expression.tsv" "$OUT.copies.sequences.editing.tsv" "$OUT.copies.sequences.skipped.tsv"
   if [ "$ext" = 1 ]; then
@@ -3184,9 +3189,55 @@ stage_copies() {
       # audit 2026-12-13: the provenance pass (see below) starts here, beside the sequence label too: it reads nothing of it
       local prov_pid=""
       if [ "${RUSTLE_COPIES_SUPPORT:-1}" = 1 ] && [ "$LOW_MEM" = 0 ]; then ( RP_PROV_TIES=$OUT.copies.ties.tsv.gz; stage_provenance ) > "$OUT.copies.support.log" 2>&1 & prov_pid=$!; fi
-      # row 2500 (2026-12-19): it reads PREFIX.copies.gtf, the tie table and the BAM, nothing the read classes or the merged
-      # counts write, so it runs beside them (not under --low-mem); it is waited for before the support tag rewrites PREFIX.copies.gtf
-      # (human: 6 s off the stage, products identical).
+      # 2026-12-22: the support tag (with the rescue rule) now runs right below, before the read classes and the merged counts,
+      # so the pass is only beside the sequence label (row 2500's 6 s on human given back).
+      # RUSTLE_COPIES_SUPPORT (unset = 1, user 2026-11-25, register 1952; 0 = off): every transcript line of PREFIX.copies.gtf gets
+      # support "primary" (a primary alignment has its intron chain) or "tied_only" (none: it rests on near-tied secondary
+      # alignments alone). A tag, nothing is dropped. Row 1952: on planted reads the tied_only transcripts are 0% exact at 60
+      # reads per copy, and the primary ones have isoform precision 0.80-0.82 at the same recall (whole mode 0.65).
+      # It runs the provenance pass (stage `provenance`, one more pass over the BAM; its tables are written as that stage
+      # writes them) and `annot_utils support-tier`. A failure is reported and leaves PREFIX.copies.gtf without the tag.
+      # Layers (user 2026-11-25): layer "primary" = >= 2 primary alignments carry the chain (it stands without tied reads)
+      # Since 2026-11-26 (user) a CONTESTED primary (its read has a rival within 10 ms: placed by the aligner's tie-break)
+      # does not count: it is treated like a tied secondary, and its number is written as contested_primaries.
+      # -> PREFIX.copies.primary.gtf, the primaries-only product; "tied_support" (1 primary, tied reads lifted it over the
+      # floor) and "tied_only" -> PREFIX.copies.tied.gtf, what the near-tied multimappers add; PREFIX.copies.layers.tsv = per layer
+      # transcripts, loci and labels, and of the near-tied reads how many each layer carries and how many nothing carries.
+      case "${RUSTLE_COPIES_SUPPORT:-1}" in
+        0) ;;
+        1) [ ! -s "$OUT.copies.ties.tsv.gz" ] || copies_ti=(--ties "$OUT.copies.ties.tsv.gz")
+           local copies_ru=(); [ "${RUSTLE_RESCUE_OWN_READ:-1}" = 0 ] || copies_ru=(--rescue-unsupported "$OUT.copies.support.tmp.rescue_unsupported.gtf")
+           if { if [ -n "$prov_pid" ]; then wait "$prov_pid"; else ( RP_PROV_TIES=$OUT.copies.ties.tsv.gz; stage_provenance ) > "$OUT.copies.support.log" 2>&1; fi; } \
+              && SUPPORT_TIER_SCORE_FILES=0 rs_run annot_utils support-tier "$OUT.copies.gtf" "$OUT.provenance.transcripts.tsv" "$OUT.copies.support.tmp" --reads "$OUT.provenance.reads.tsv.gz" ${copies_ti[@]+"${copies_ti[@]}"} ${copies_ru[@]+"${copies_ru[@]}"} >> "$OUT.copies.support.log" 2>&1; then
+             mv -f "$OUT.copies.support.tmp.gtf" "$OUT.copies.gtf"; mv -f "$OUT.copies.support.tmp.primary.gtf" "$OUT.copies.primary.gtf"
+             mv -f "$OUT.copies.support.tmp.tied.gtf" "$OUT.copies.tied.gtf"; mv -f "$OUT.copies.support.tmp.layers.tsv" "$OUT.copies.layers.tsv"; [ ${#copies_ru[@]} = 0 ] || mv -f "$OUT.copies.support.tmp.rescue_unsupported.gtf" "$OUT.copies.rescue_unsupported.gtf"; rm -f "$OUT.copies.support.tmp".*
+             say "copies: $(tail -1 "$OUT.copies.support.log" | sed 's/ -> .*//') (attributes support, primary_reads, layer in $OUT.copies.gtf; layers $OUT.copies.primary.gtf, $OUT.copies.tied.gtf; summary $OUT.copies.layers.tsv)"
+             # RUSTLE_RESCUE_OWN_READ (DEFAULT 1 since 2026-12-21, user, rows 2573 / 2582; 0 = the product before): a transcript of the one-read
+             # rescue (multicopy_rescue) stays in PREFIX.copies.gtf only when >= 1 uncontested primary read shows its chain
+             # (primary_reads >= 1); the others go to PREFIX.copies.rescue_unsupported.gtf (and leave PREFIX.copies.tied.gtf). Read origins
+             # on three individuals: 0.67-0.81 of the kept ones are real against 0.21-0.41 of all rescued; planted reads: the rescue
+             # then adds no false copy. The family report after this point reads the filtered file.
+             # Since 2026-12-22 the binary applies it (`--rescue-unsupported`) and the tag runs BEFORE the read classes, the PSV
+             # column and the merged counts, so those tables and PREFIX.copies.layers.tsv are made without the moved transcripts;
+             # PREFIX.copies.em.tsv loses the loci left without a transcript.
+             # shortcut: the tables of stage `provenance` (PREFIX.provenance.*) and the tie table still list the moved transcripts, the tag is made from them; filter them too if a reader of those tables needs it
+             if [ ${#copies_ru[@]} != 0 ]; then
+               awk -F'\t' 'NR == FNR { if (match($9, /gene_id "[^"]+"/)) g[substr($9, RSTART + 9, RLENGTH - 10)] = 1; next } FNR == 1 || ($1 in g)' "$OUT.copies.gtf" "$OUT.copies.em.tsv" > "$OUT.copies.own.tmp" && mv -f "$OUT.copies.own.tmp" "$OUT.copies.em.tsv"
+               say "copies: RUSTLE_RESCUE_OWN_READ: $(grep -c "$(printf '\ttranscript\t')" "$OUT.copies.rescue_unsupported.gtf") rescued transcripts without an uncontested read of their own moved to $OUT.copies.rescue_unsupported.gtf"
+             fi
+           else rm -f "$OUT.copies.support.tmp".*; say "copies: the support tag FAILED (see $OUT.copies.support.log); $OUT.copies.gtf has no support attribute"; fi ;;
+        *) echo "[rustle_pipeline] RUSTLE_COPIES_SUPPORT must be 0 or 1 (got '$RUSTLE_COPIES_SUPPORT')" >&2; exit 2 ;;
+      esac
+      # RUSTLE_RESCUE_GROUP (DEFAULT 1 since 2026-12-22, user, rows 2591 / 2592; 0 = off): each rescued transcript left in
+      # PREFIX.copies.gtf gets rescue_group "GENE,..." = the assembled loci its reads also align to ("." = none), and
+      # PREFIX.copies.rescue_groups.tsv lists them. Read origins on five individuals: "this locus is expressed" is true for
+      # 0.64-0.81 of these transcripts, "this locus or one of its group" for 0.92-0.96. One pass over the BAM for the reads'
+      # other alignments (tools/rescue_group.py, pysam + samtools). Never fails the stage.
+      rm -f "$OUT.copies.rescue_groups.tsv"
+      if [ "${RUSTLE_RESCUE_GROUP:-1}" = 1 ] && grep -q 'multicopy_rescue' "$OUT.copies.gtf"; then
+        if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/rescue_group.py" "$OUT.copies.gtf" "$BAM" "$OUT.copies.gtf" "$OUT.copies.rescue_groups.tsv" "$JOB_THREADS" > "$OUT.copies.rescue_group.log" 2>&1; then say "copies: $(tail -1 "$OUT.copies.rescue_group.log" | sed 's/^rescue_group: //')"
+        else say "copies: the rescue groups FAILED (see $OUT.copies.rescue_group.log); $OUT.copies.gtf has no rescue_group attribute"; rm -f "$OUT.copies.rescue_groups.tsv" "$OUT.copies.rescue_groups.tsv.tmp" "$OUT.copies.gtf.tmp"; fi
+      fi
       rm -f "$OUT.copies.psv.tsv"
       local psv_pid="" psv_rc=()
       # audit 2026-12-21: with the read classes on (and not --low-mem: one pass holds both tables' records), the Rust column
@@ -3232,35 +3283,12 @@ stage_copies() {
       if [ "${RUSTLE_COPIES_MERGED_COUNTS:-1}" != 0 ] && [ -s "$OUT.copies.ties.tsv.gz.placed.tsv" ] && [ -s "$OUT.copies.read_class.tsv.gz" ]; then
         local mc_annot=${NAMES:-${GFF:-}}
         if [ -n "$mcn_pid" ] && wait "$mcn_pid" && [ -s "$mc_names" ]; then mc_annot=$mc_names; fi   # a failed naming step: the table names its loci itself
-        if rs_run annot_utils merged-table "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$OUT.copies.read_class.tsv.gz" "$OUT.copies.merged_counts.tsv" ${mc_annot:+"$mc_annot"} > "$OUT.copies.merged_counts.log" 2>&1; then
+        if rs_run annot_utils merged-table "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$OUT.copies.read_class.tsv.gz" "$OUT.copies.merged_counts.tsv" ${mc_annot:+"$mc_annot"} $([ ! -s "$OUT.copies.rescue_unsupported.gtf" ] || echo --moved "$OUT.copies.rescue_unsupported.gtf") > "$OUT.copies.merged_counts.log" 2>&1; then
           say "copies: $(tail -1 "$OUT.copies.merged_counts.log" | sed 's/^merged_counts: //')"
         else say "copies: the merged-gene counts FAILED (see $OUT.copies.merged_counts.log); every other product is complete"; rm -f "$OUT.copies.merged_counts.tsv" "$OUT.copies.merged_counts.tsv.tmp"; fi
       fi
       if [ -n "$mcn_pid" ]; then wait "$mcn_pid" 2>/dev/null || true; rm -f "$mc_names" "$mc_names.tmp"; [ -s "$OUT.copies.merged_counts.names.log" ] || rm -f "$OUT.copies.merged_counts.names.log"; fi
-      # RUSTLE_COPIES_SUPPORT (unset = 1, user 2026-11-25, register 1952; 0 = off): every transcript line of PREFIX.copies.gtf gets
-      # support "primary" (a primary alignment has its intron chain) or "tied_only" (none: it rests on near-tied secondary
-      # alignments alone). A tag, nothing is dropped. Row 1952: on planted reads the tied_only transcripts are 0% exact at 60
-      # reads per copy, and the primary ones have isoform precision 0.80-0.82 at the same recall (whole mode 0.65).
-      # It runs the provenance pass (stage `provenance`, one more pass over the BAM; its tables are written as that stage
-      # writes them) and `annot_utils support-tier`. A failure is reported and leaves PREFIX.copies.gtf without the tag.
-      # Layers (user 2026-11-25): layer "primary" = >= 2 primary alignments carry the chain (it stands without tied reads)
-      # Since 2026-11-26 (user) a CONTESTED primary (its read has a rival within 10 ms: placed by the aligner's tie-break)
-      # does not count: it is treated like a tied secondary, and its number is written as contested_primaries.
-      # -> PREFIX.copies.primary.gtf, the primaries-only product; "tied_support" (1 primary, tied reads lifted it over the
-      # floor) and "tied_only" -> PREFIX.copies.tied.gtf, what the near-tied multimappers add; PREFIX.copies.layers.tsv = per layer
-      # transcripts, loci and labels, and of the near-tied reads how many each layer carries and how many nothing carries.
       [ -z "$psv_pid" ] || wait "$psv_pid" || true
-      case "${RUSTLE_COPIES_SUPPORT:-1}" in
-        0) ;;
-        1) [ ! -s "$OUT.copies.ties.tsv.gz" ] || copies_ti=(--ties "$OUT.copies.ties.tsv.gz")
-           if { if [ -n "$prov_pid" ]; then wait "$prov_pid"; else ( RP_PROV_TIES=$OUT.copies.ties.tsv.gz; stage_provenance ) > "$OUT.copies.support.log" 2>&1; fi; } \
-              && SUPPORT_TIER_SCORE_FILES=0 rs_run annot_utils support-tier "$OUT.copies.gtf" "$OUT.provenance.transcripts.tsv" "$OUT.copies.support.tmp" --reads "$OUT.provenance.reads.tsv.gz" ${copies_ti[@]+"${copies_ti[@]}"} >> "$OUT.copies.support.log" 2>&1; then
-             mv -f "$OUT.copies.support.tmp.gtf" "$OUT.copies.gtf"; mv -f "$OUT.copies.support.tmp.primary.gtf" "$OUT.copies.primary.gtf"
-             mv -f "$OUT.copies.support.tmp.tied.gtf" "$OUT.copies.tied.gtf"; mv -f "$OUT.copies.support.tmp.layers.tsv" "$OUT.copies.layers.tsv"; rm -f "$OUT.copies.support.tmp".*
-             say "copies: $(tail -1 "$OUT.copies.support.log" | sed 's/ -> .*//') (attributes support, primary_reads, layer in $OUT.copies.gtf; layers $OUT.copies.primary.gtf, $OUT.copies.tied.gtf; summary $OUT.copies.layers.tsv)"
-           else rm -f "$OUT.copies.support.tmp".*; say "copies: the support tag FAILED (see $OUT.copies.support.log); $OUT.copies.gtf has no support attribute"; fi ;;
-        *) echo "[rustle_pipeline] RUSTLE_COPIES_SUPPORT must be 0 or 1 (got '$RUSTLE_COPIES_SUPPORT')" >&2; exit 2 ;;
-      esac
       # RUSTLE_COPIES_CLUSTERS=1 (OPT-IN, user 2026-11-26, registers 1974 / 1975; unset = 0): the Eichler lab's 10-point filter (Guitart 2024)
       # at the unit the paper uses it at, adapted to one reference: the loci that tied reads touch are joined into clusters of
       # near-identical sequence (RUSTLE_COPIES_CLUSTER_IDENTITY, 0.99) and a tied read is decided for a cluster when every alignment
