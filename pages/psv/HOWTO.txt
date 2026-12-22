@@ -1,0 +1,81 @@
+Primary choice versus PSVs - how to rebuild the page
+
+WHAT IT IS
+Public artifact "Primary choice versus PSVs", slug 8149dbae-f4d0-462f-9d2a-67ce0a4c0aae. State reproduced here:
+version 1797953272-d4ce of 22 December 2026. Register row 2601 (workspace folder r2600_ms_error_sweep; its PREREG.md says
+2600, renumbered): does minimap2 put the primary on the true copy, by ms lead and read error rate (0 to 15 %), and does
+a PSV rule do better. Simulated reads of known origin (sets A every gene / B similar genes drawn from CHM13 / H the
+same genes drawn from HG002's own haplotypes) plus real reads.
+28 served files:
+  index.html                 48,377 bytes  the page; all charts but the first two read data inside it
+  dots_{A,B,H}_{0..7}.csv    7.9 MB        one per set and error rate (0 = 0 %, 1 = 0.1, 2 = 0.5, 3 = 1, 4 = 2, 5 = 5, 6 = 10,
+                                           7 = 15 %); every read with a second place: ms of the primary, ms of the runner-up,
+                                           primary right (no header). Chart "Every read".
+  reads_{A,B,H}.json         1.6 MB        1,500 molecules per set drawn with seed 2601, their places at the 8 rates. First chart.
+
+FOLDERS
+  build/   build.py and its template src.html. Reads only ../tables and src.html. Python 3 standard library.
+  tables/  page.json (bars, lines, real-read charts), hist.json (reads by lead), and the 27 served csv / json files, which
+           are tables already: build.py copies them. 9.2 MB.
+  jobs/    the Slurm jobs and scripts that make the tables from genomes and BAMs. Not needed to rebuild the page.
+
+REBUILD FROM THE TABLES (a second)
+  python3 build/build.py OUTDIR
+  index.html = src.html with /*DATA*/ replaced by tables/page.json and /*HIST*/ by tables/hist.json; the rest is copied.
+  Checked 22 December 2026: all 28 files have the sha256 that list_files gives for the live version, for example
+    index.html   3bc44f57c858ec6463959926e8dd14fa2cf8954d5647bd275b9e41470a8eb7bc
+  To publish: the 28 files of OUTDIR under their own names (publish_files on the slug; the artifact is public, the call
+  needs shared_live "public" and the title). List the live files first and compare the sha256 with a build of the
+  unchanged repo: a file that differs was edited live.
+
+RECALCULATE (cluster; every job well under 1 h on one 72-core node, about 13 GB of run files)
+  Set in the shell (jobs/env.sh stops when one is missing), then submit from jobs/:
+    PSV_RUN      run root, the jobs write under it
+    PSV_PATH     directories with python3 (pysam, numpy), minimap2 2.30, samtools
+    RUSTLE_REPO  the Rustle repository (tools/psv_labels.py); default $HOME/Rustle
+    CHM13_FA     CHM13 v2.0 FASTA (+ .fai);  CHM13_MMI  its index, minimap2 -x splice -I8G -d
+    PSV_FAMSIM   folder of row 1797 with fam.json (the 419 truth families), counterparts.tsv (their counterparts on HG002's
+                 haplotypes), haps/mat.fa.gz + pat.fa.gz (HG002 v1.1, bgzip, faidx), annot/chm13v2.0_CAT_Liftoff.slim.gff3.gz
+    PSV_HG002    folder with mat.mmi, pat.mmi (minimap2 indexes of the two haplotypes)
+    for 4_real only: PSV_REAL_READS (row 1785's table hg/reads.tsv), PSV_REAL_BAM (its reads on CHM13, name-grouped,
+                 --eqx, with ms; row 1776 mm.sel.bam), PSV_WTC11_BAM, PSV_A119B_BAM, PSV_HG002_BAM (the slim sample BAMs)
+  1. sbatch 1_templates.sbatch   self tests; the molecules of sets A, B, H -> tpl.pkl
+  2. sbatch 2_sweep.sbatch       array of 16 = 2 presets x 8 error rates: reads (sweep.py reads; seed = template, copy, so
+                                 a lower rate's errors are a subset), minimap2 -uf --eqx -Y -N 50 -p 0.1, score per read
+                                 (lead, right, ties, PSV votes) -> full/PRESET.RATE.tsv
+  3. sbatch 3_tops.sbatch        array of 8, splice:hq: primary and next places per read -> tops/
+  4. sbatch 4_real.sbatch        real reads: ms lead in WTC11, A119b, HG002; PSV votes of HG002 reads of known origin -> real/
+  5. sbatch 5_own.sbatch         error-free H reads on HG002's haplotypes: same sequence at a second copy? -> own/own.tsv
+  6. sbatch 6_self.sbatch        H reads on the haplotype they were drawn from; prints the table of that section
+  7. sbatch 7_reduce.sbatch      data.py + dots.py -> ../tables (give a folder as argument to write elsewhere and compare
+                                 first); prints the bars (agg.py) and the numbers of the text (why.py)
+  8. python3 ../build/build.py OUTDIR
+  The charts follow the tables. The wording does not: every number in the text and the table of tests at the end is
+  typed into build/src.html. After a recalculation update by hand:
+    table "Tests fixed before the simulation", ties 99.6 % / 81 %         printed by agg.py and data.py (step 7)
+    1,650 of 31,177, 1,630, 122 of 1,402 genes                            why.py (step 7)
+    36,825 molecules; 1,123 right, 482 ties, 45 miss; the bars of that section   6_self (the table in its log)
+    99.3 % of 3,653 ties, 4 fixed / 27 broken, 99.88 %, 94 %, 3,551       real/hg_truth.tsv (step 4); the script that
+                                                                          counted them was not kept in the run folder
+    section "PSVs from many people's genomes" (412 / 15, 149 / 3, 21 %)   row 2604, workspace r2602_panel_psv, Rustle
+                                                                          tools/panel_psv.py; fixed text and data in
+                                                                          src.html, nothing here recalculates it
+
+WHAT WAS CHECKED, WHAT DIFFERS FROM THE RUN OF 22 DECEMBER
+  7_reduce (data.py, dots.py as staged here) rerun on the run outputs of 22 December: all 29 tables byte-identical.
+  The scripts are the run's own with the paths taken from the environment. Two changes of form: 2_sweep scores with the
+  split by template number (the run's score.sbatch; its first split, by awk, crashed in all 16 tasks), so the rows of
+  full/*.tsv come in another order (the reduction does not depend on it); 3_tops is an array instead of two calls.
+  A pilot on every 40th template (run.sbatch) is left out.
+  Jobs 1, 2 (task 0: splice:hq, no errors) and 3 (task 0) rerun from this folder on 22 December: tpl.pkl and the reads
+  byte-identical, full/splice_hq.0.tsv and tops/splice_hq.0.tsv the same rows as the run of that morning. The other 15
+  sweep tasks were not rerun.
+  ms_psv_truth.py (row 2204, no longer in the Rustle repository) is kept beside real_hg.py, which imports it.
+  Not rerun: 4_real, 5_own, 6_self (inputs unchanged, scripts changed only in their paths).
+
+OUTSIDE DEPENDENCIES
+  Rustle tools/psv_labels.py (compact, votes). minimap2 2.30, samtools, python 3.12 with pysam and numpy.
+  CHM13 v2.0 and its CAT / Liftoff annotation; HG002 v1.1 maternal and paternal assemblies.
+  Row 1797's family truth and counterparts (fam.json, counterparts.tsv), row 1785's read truth, row 1776's selected
+  HG002 reads; the slim BAMs of WTC11 (LRGASP), A119b and HG002 Kinnex.
+  The page loads the font Literata from fonts.googleapis.com.

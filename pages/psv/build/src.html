@@ -1,0 +1,144 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Primary choice versus PSVs</title>
+<meta name="claude:search" content="Interactive charts testing whether minimap2 places long RNA reads on the right gene copy. Draw random simulated reads, see the ms score of the primary and its runners-up and the true origin, and change the read error rate from 0 to 15 percent. Also tests paralog-specific variants (PSVs) from the reference and from a panel of human haplotypes, and real HG002 reads.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--soft:light-dark(#555c68,#a5adba);--line:light-dark(#dfe2e7,#2b313b);--band:light-dark(#f3f5f8,#161b22);--A:light-dark(#257de0,#338ced);--B:light-dark(#f47230,#e76624);--H:light-dark(#00b894,#00a888);--bad:light-dark(#c1121f,#e5484d);--ok:light-dark(#257de0,#338ced)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Literata,Georgia,serif;overflow-x:clip}
+section,header{padding:clamp(28px,4vw,56px) max(5vw,16px)}section:nth-of-type(odd){background:var(--band)}
+.in{max-width:1160px;margin:auto}h1{font-size:clamp(30px,4.4vw,48px);line-height:1.08;margin:0 0 14px;font-weight:600;max-width:22em}h2{font-size:clamp(22px,2.6vw,30px);line-height:1.15;margin:0 0 8px;font-weight:600;max-width:30em}
+p{max-width:66ch;margin:0 0 14px}.s{color:var(--soft);font-size:15px}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:32px;align-items:center}@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{font:14px Literata,Georgia,serif;fill:var(--ink)}svg .t{fill:var(--soft)}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:15px;margin:10px 0}.key i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:7px;vertical-align:middle}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}button{font:inherit;font-size:15px;min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:focus-visible{outline:3px solid var(--A);outline-offset:2px}
+.big{font-size:clamp(34px,4.6vw,52px);font-weight:600;line-height:1}.nums{display:grid;gap:20px}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}th{color:var(--soft)}td.n{white-space:nowrap}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}
+.no{color:var(--bad);font-weight:600}select{font:inherit;font-size:16px;min-height:44px;max-width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}label{align-self:center}.k{display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-right:6px}canvas{display:block;width:100%;height:440px}.three{grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 26px}@media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}.three{gap:12px}.three .big{font-size:26px}.three{font-size:14px}}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:14px;line-height:1.35;padding:7px 10px;border-radius:5px;max-width:270px;display:none;z-index:9}
+.row{display:grid;grid-template-columns:minmax(0,17em) minmax(0,1fr);gap:4px 16px;align-items:center;margin:10px 0}@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}}.bar{display:flex;align-items:center;gap:8px}.bar{white-space:nowrap}.bar b{display:block;height:20px;border-radius:0 4px 4px 0;background:var(--H);flex:none}
+details{margin-top:18px}summary{cursor:pointer;min-height:44px;padding:10px 0}
+</style></head><body>
+<header><div class="in"><h1>When the primary leads on <i>ms</i>, is it the true copy?</h1>
+<p>Each row is one simulated read whose origin is known. Its best alignment (the primary) is at 0; the runners-up sit to the left by how much <i>ms</i> they lack. Exact ties are drawn side by side at 0. Change the error rate and the same reads are re-scored.</p>
+<div class="ctl" id="set"><button data-v="B" aria-pressed="true">Similar genes, reads from CHM13</button><button data-v="H" aria-pressed="false">Similar genes, reads from HG002</button><button data-v="A" aria-pressed="false">Every gene, CHM13</button></div>
+<div class="ctl" id="rate"></div>
+<div class="nums three" id="live"></div>
+<div class="ctl"><label for="kind">Show</label><select id="kind"><option value="near">reads with a gap of 0 to 50</option><option value="any">any read with a runner-up</option><option value="tie">exact ties</option><option value="small">gap of 1 to 10</option><option value="wrong">primary is wrong</option></select><button id="draw">Draw 12 other reads</button></div>
+<div class="key"><span><svg class="k" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="var(--ok)"/></svg>true origin of the read</span><span><svg class="k" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="var(--bg)" stroke="var(--soft)" stroke-width="2"/></svg>another copy</span><span><svg class="k" viewBox="0 0 16 16"><path d="M3 3L13 13M13 3L3 13" stroke="var(--bad)" stroke-width="3"/></svg>primary, but not the origin</span></div>
+<svg id="reads" role="img" aria-label="Twelve reads: ms of the primary and of its runners-up, and which place is the true origin"></svg>
+<p class="s" id="pool"></p></div></header>
+
+<section><div class="in"><h2>Every read: <i>ms</i> of the primary against its lead over the runner-up</h2><p id="dcap"></p>
+<canvas id="dots" role="img" aria-label="Every read with a runner-up: primary ms against ms lead, coloured by whether the primary is the true origin"></canvas>
+<div class="key"><span><i style="background:var(--ok)"></i>primary is the true origin</span><span><i style="background:var(--bad)"></i>primary is not the origin (drawn on top, except among ties)</span></div></div></section>
+
+<section><div class="in"><h2>The lead at which the primary becomes reliable, at each error rate</h2><p>Bars: number of reads at that lead, split by whether the primary is the true origin. Number above: percent right.</p>
+<div id="hist" class="grid"></div><p class="s">Counts on a square-root scale. Reads without any other place are left out. Below 0: the primary has the lower <i>ms</i> tag, because minimap2 rescales scores before it ranks.</p></div></section>
+
+<section><div class="in"><h2>Moving the primary by CHM13’s own PSVs changes almost nothing</h2>
+<p>Share of reads on the right copy, exact ties left out. Solid: minimap2’s primary. Dashed: after moving it to wherever the PSVs between CHM13’s copies vote.</p>
+<div class="ctl" id="preset"><button data-v="splice_hq" aria-pressed="true">Preset splice:hq (HiFi)</button><button data-v="splice" aria-pressed="false">Preset splice (noisy reads)</button></div>
+<svg id="main" role="img" aria-label="Share of not-tied reads with the right primary by error rate; values in the table at the end"></svg>
+<div class="key"><span><i style="background:var(--A)"></i>Every gene (37,186), reads from CHM13</span><span><i style="background:var(--B)"></i>419 families of similar genes, reads from CHM13</span><span><i style="background:var(--H)"></i>The same families, reads from HG002’s own copies</span></div></div></section>
+
+<section><div class="in two"><div><svg id="votes" role="img" aria-label="Real HG002 reads: ms gap against net PSV votes"></svg></div>
+<div><h2>In real reads, the ms gap already counts the PSVs</h2><p>One base that fits one copy and not the other moves <i>ms</i> by 5 (match +1, mismatch −4). The line is 5 per PSV.</p>
+<div class="nums"><div><div class="big">99.3 %</div>of 3,653 exact ties have equal PSV votes at both copies: nothing separates them</div><div><div class="big">4 fixed, 27 broken</div>by moving the primary to the PSV choice, of about 58,000 judged reads (weighted) that are not tied</div></div>
+<p class="s" style="margin-top:16px">Real HG002 Kinnex reads from similar gene families, 37,015 sampled; the plot shows the 10,272 with a gap from −20 to 60.</p></div></div></section>
+
+<section><div class="in"><h2>Exact ties: the primary is a draw between equal copies</h2><p>The primary is right about as often as a random pick among the tied places. Keeping every tied place keeps the right one in 99.6 % of ties when the reads come from CHM13, but in 81 % when they come from HG002’s copies.</p>
+<svg id="ties" role="img" aria-label="Tied reads: primary right, random pick, right copy among tied places"></svg><p class="s">Error rate 0.5 %, preset splice:hq.</p></div></section>
+
+<section><div class="in"><h2>The same HG002 reads, aligned to HG002’s own genome: the misses disappear</h2><p>Same 36,825 molecules, same minimap2 settings, only the genome changes.</p><div id="self"></div>
+<p class="s">Each read is aligned to the HG002 haplotype it was drawn from. Of the 1,650 error-free reads that miss on CHM13, 1,123 are right on HG002, 482 become exact ties and 45 still miss.</p></div></section>
+
+<section><div class="in"><h2>Why HG002’s reads miss on CHM13: the genome, not the errors</h2><p>With no read errors at all, 1,650 of 31,177 not-tied reads (5.3 %) from HG002’s copies sit on another CHM13 copy. In 1,630 of them no PSV votes against that place.</p><div id="why"></div>
+<p class="s">122 of 1,402 genes hold all 1,650. “Right copy” means the same position in the genome (200 kb of flanking sequence); in tandem arrays such as USP17L and TBC1D3, whose copy order can differ between people, that match is itself uncertain. When the reads come from the genome they are aligned to, the same families reach 99.8 %.</p></div></section>
+
+<section><div class="in"><h2>PSVs from many people’s genomes do help: they repair about a fifth of the misplaced reads</h2><p>Each read is compared with the alleles of every candidate copy in 96 haplotypes of 48 people, taken at that copy’s own position. The primary moves only when another copy fits at least 99 times better.</p>
+<div class="key"><span><i style="background:var(--ok)"></i>wrong primary fixed</span><span><i style="background:var(--bad)"></i>right primary broken</span></div><div id="panel"></div>
+<p class="s">Reads that are not tied, aligned to CHM13. None of these people is in the panel. Simulated reads have 0.5 % error; the real reads are judged by HG002’s own genome, and 136 of their 149 fixes are at one gene, CCZ1B. The four people’s fixes are spread over 60 genes. A target set beforehand, to fix 30 % of the wrong primaries, was missed (21 %). On reads drawn from CHM13 itself the rule fixes 9 and breaks 5 of about 36,000. The panel covers 1,458 genes, large tandem arrays only in part.</p></div></section>
+
+<section><div class="in"><h2>How many reads this concerns</h2><p>Real libraries on CHM13, by <i>ms</i> gap between the primary and the next best place.</p><div class="scroll"><table id="gaps"></table></div></div></section>
+
+<section><div class="in"><h2>Tests fixed before the simulation, and their outcome</h2><div class="scroll"><table><thead><tr><th>Test (splice:hq, error up to 1 % unless said)</th><th>Every gene</th><th>Similar, CHM13</th><th>Similar, HG002</th></tr></thead><tbody>
+<tr><td>Not tied: primary right in at least 99 %</td><td>holds, 99.96 %</td><td>holds, 99.65 %</td><td class="no">fails, 94.65 %</td></tr>
+<tr><td>Gap of 1 to 10: primary right in at least 99 %</td><td class="no">fails, 98.2 %</td><td>holds, 99.0 %</td><td class="no">fails, 62.1 %</td></tr>
+<tr><td>PSVs gain at most 0.1 % of reads, every error rate</td><td>holds</td><td class="no">fails at 15 %: +0.8 %</td><td class="no">fails at 15 %: +0.8 %</td></tr>
+<tr><td>Ties: PSV votes equal in at least 95 %</td><td>holds, 99.2 %</td><td>holds, 99.4 %</td><td>holds, 99.1 %</td></tr>
+<tr><td>Ties: right copy among the tied in at least 99 %</td><td>holds, 99.5 %</td><td>holds, 99.6 %</td><td class="no">fails, 80.8 %</td></tr></tbody></table></div>
+<p class="s" style="margin-top:12px">Worst value over the error rates tested. The PSV gain at 15 % error appears only with the HiFi preset; with the preset for noisy reads PSVs lose reads at 15 % in all three sets.</p>
+<details><summary>Method and limits</summary><p>Simulation: one transcript per gene, 30 % of reads cut at the 5′ end; errors spread evenly, 40 % substitutions, 30 % insertions, 30 % deletions. Real reads have clustered errors, which this does not test. minimap2 2.30, <code>-uf --eqx -Y -N 50 -p 0.1</code>.</p>
+<p>PSV rule (CHM13’s own PSVs): each read position that matches one copy and mismatches the other is a vote; the primary moves to the place with the most votes over it. It uses single reads, CHM13’s sequences and substitutions only. Pooling many reads is not tested here.</p>
+<p>Real HG002 reads: the origin is the CHM13 copy whose <i>sequence</i> lands where the read fits best on HG002’s own two haplotypes. This is more lenient than the simulation, which asks for the same <i>position</i>. By this measure the primary is right in 99.88 % of not-tied reads where exactly one of the two places fits; about half of the not-tied reads could not be judged, and in 3,551 both places fit. At a gap of 1 to 10 it is right in 94 %.</p></details>
+<details><summary>Table of the first chart</summary><div class="scroll"><table id="tab"></table></div></details></div></section>
+<div id="tip"></div>
+<script>{
+const D=/*DATA*/;
+const $=s=>document.querySelector(s),R=D.rates,S={A:'Every gene',B:'Similar genes, CHM13',H:'Similar genes, HG002'},f=n=>Math.round(n).toLocaleString('en-US'),pc=(a,b,d=2)=>(100*a/b).toFixed(d)+' %';
+const HI=/*HIST*/;let P='splice_hq',G='B',I=2;const tip=$('#tip');
+document.addEventListener('pointermove',e=>{const t=e.target.closest&&e.target.closest('[data-t]');if(!t){tip.style.display='none';return}tip.textContent=t.dataset.t;tip.style.display='block';tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=Math.max(8,e.clientY-tip.offsetHeight-12)+'px'});
+const txt=(x,y,s,a='start',c='')=>`<text x="${x}" y="${y}" text-anchor="${a}" class="${c}">${s}</text>`,ln=(x1,y1,x2,y2,c='var(--line)',o='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" ${o}/>`;
+const box=(id,h)=>{const s=$(id),w=Math.max(300,s.clientWidth);s.setAttribute('viewBox',`0 0 ${w} ${h}`);return[s,w]};
+function main(){const H=400,[s,w]=box('#main',H),l=52,r=16,t=12,b=46,lo=88,X=i=>l+18+(w-l-r-36)*i/7,Y=v=>t+(H-t-b)*(100-v)/(100-lo);let o='';
+ for(let v=88;v<=100;v+=2)o+=ln(l,Y(v),w-r,Y(v))+txt(l-8,Y(v)+5,v+'%','end','t');
+ o+=ln(l,Y(99),w-r,Y(99),'var(--soft)','stroke-width="1.5" stroke-dasharray="6 4"')+txt(l+4,Y(99)+17,'99 %','start','t');
+ R.forEach((e,i)=>o+=txt(X(i),H-22,e+(w>500?'%':''),'middle','t'));o+=txt((l+w-r)/2,H-2,'read error rate'+(w>500?'':' (%)'),'middle','t');
+ for(const k of'ABH'){const d=D.sweep[P+'|'+k],a=d.map(x=>100*x.ok/x.n),q=d.map(x=>100*(x.ok+x.fix[0]-x.brk[0])/x.n),p=v=>v.map((y,i)=>(i?'L':'M')+X(i)+' '+Y(y)).join('');
+  o+=`<path d="${p(q)}" fill="none" stroke="var(--${k})" stroke-width="2" stroke-dasharray="3 5"/><path d="${p(a)}" fill="none" stroke="var(--${k})" stroke-width="2.5" stroke-linejoin="round"/>`;
+  a.forEach((y,i)=>o+=`<circle cx="${X(i)}" cy="${Y(y)}" r="5" fill="var(--${k})" stroke="var(--bg)" stroke-width="2"/><circle cx="${X(i)}" cy="${Y(y)}" r="16" fill="transparent" data-t="${S[k]}, ${R[i]} % error: primary right ${pc(d[i].ok,d[i].n)} of ${f(d[i].n)} reads. After PSV moves ${q[i].toFixed(2)} % (${d[i].fix[0]} fixed, ${d[i].brk[0]} broken). Unmapped ${f(d[i].un)}."/>`)}
+ s.innerHTML=o}
+function votes(){const H=430,[s,w]=box('#votes',H),l=44,r=12,t=12,b=46,X=v=>l+(w-l-r)*(v+22)/84,Y=v=>t+(H-t-b)*(14.8-v)/21.6;let o='';
+ for(const v of[-5,0,5,10])o+=ln(l,Y(v),w-r,Y(v))+txt(l-8,Y(v)+5,v,'end','t');for(const v of[-20,0,20,40,60])o+=txt(X(v),H-24,v,'middle','t');
+ o+=ln(X(-20),Y(-4),X(60),Y(12),'var(--soft)','stroke-width="1.5" stroke-dasharray="6 4"')+txt((l+w-r)/2,H-3,'ms gap, primary minus next best','middle','t')+txt(l+2,t+8,'PSV votes for the primary, net','start','t');
+ for(const[a,m,n]of D.votes)o+=`<circle cx="${X(a)}" cy="${Y(m)}" r="${Math.max(1.8,Math.sqrt(n)*.42)}" fill="var(--H)" fill-opacity=".6" data-t="Gap ${a}, net votes ${m}: ${f(n)} reads"/>`;
+ o+=txt(X(0)-6,Y(0)+46,'exact ties','end');s.innerHTML=o}
+function ties(){const H=270,[s,w]=box('#ties',H),l=w>700?210:16,r=40,X=v=>l+(w-l-r)*v/100;let o='',y=26;for(const v of[0,25,50,75,100])o+=ln(X(v),14,X(v),H-28)+txt(X(v),H-8,v+'%','middle','t');
+ for(const k of'ABH'){const d=D.sweep['splice_hq|'+k][2],a=100*d.tok/d.tied,c=100*d.tch/d.tied,q=100*d.tin/d.tied;y+=w>700?38:44;
+  o+=txt(w>700?0:l,w>700?y+5:y-20,S[k])+ln(X(0),y,X(100),y)+`<rect x="${X(c)-2}" y="${y-13}" width="4" height="26" fill="var(--ink)" data-t="Random pick among the tied places: ${c.toFixed(1)} %"/><circle cx="${X(a)}" cy="${y}" r="8" fill="var(--${k})" stroke="var(--bg)" stroke-width="2" data-t="Primary right: ${a.toFixed(1)} % of ${f(d.tied)} tied reads"/><circle cx="${X(q)}" cy="${y}" r="7" fill="var(--bg)" stroke="var(--${k})" stroke-width="3" data-t="Right copy among the tied places: ${q.toFixed(1)} %"/>`;y+=w>700?24:22}
+ $('#ties').innerHTML=o}
+$('#ties').insertAdjacentHTML('beforebegin','<div class="key"><span>● primary right</span><span>┃ random pick</span><span>○ right copy among the tied places</span></div>');
+
+const col=v=>{const e=document.createElement('i');e.style.color=`var(${v})`;document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c};
+const cache={},get=(u,j)=>cache[u]??=fetch(u).then(r=>{if(!r.ok)throw Error(u);return j?r.json():r.text()}).catch(e=>{delete cache[u];throw e});
+const lg=v=>Math.sign(v)*Math.log2(1+Math.abs(v)/4);          // symmetric log for ms differences
+let shown=[];
+const gap=r=>r&&r.length>3?r[0]-r[3]:null,fits={near:r=>gap(r)>=0&&gap(r)<=50,any:()=>true,tie:r=>gap(r)===0,small:r=>gap(r)>=1&&gap(r)<=10,wrong:r=>!r[1]};
+async function draw(){const g=G,d=await get(`reads_${g}.json`,1);if(g!==G)return;const ok=d.reads.filter(q=>q[4][I]&&q[4][I].length>3&&fits[$('#kind').value](q[4][I]));shown=[];const c=[...ok];while(shown.length<12&&c.length)shown.push(c.splice(Math.floor(Math.random()*c.length),1)[0]);
+ $('#pool').textContent=`Drawn at random in your browser from ${f(ok.length)} matching reads, out of 1,500 sampled at random from the ${f(d.of)} simulated reads with a runner-up. The rows stay the same when you change the error rate. Up to four runners-up are drawn; a row without a blue dot means the true origin is not among those four (it can still be tied with them). Preset splice:hq. Hover a mark for its position and ms.`;rows()}
+function rows(){const s0=$('#reads').clientWidth,nar=s0<640,rh=nar?46:32,H=44+rh*Math.max(1,shown.length)+30,[s,w]=box('#reads',H),l=nar?8:330,r=nar?16:118,mx=lg(2500),mn=lg(-60),X=v=>w-r-(w-l-r)*(lg(v)-mn)/(mx-mn);let o='';
+ for(const v of nar?[0,10,100,1000]:[0,5,10,50,100,500,2000])o+=ln(X(v),38,X(v),H-26)+txt(X(v),H-8,v?'−'+f(v):'0','middle','t');
+ if(!nar)o+=txt(0,20,'gene','start','t')+txt(150,20,'primary','end','t')+txt(232,20,'runner-up','end','t')+txt(300,20,'gap','end','t')+txt(w,20,'primary right?','end','t');o+=txt(X(0),nar?14:20,nar?'ms, relative to the primary':'ms relative to the primary',nar?'end':'middle','t');
+ shown.forEach((q,n)=>{const d=q[4][I],y=44+rh*n+(nar?34:rh/2);if(!d){o+=txt(0,y+5,q[1])+txt(l,y+5,'unmapped at this error rate','start','t');return}
+  const R0=d[3],g=gap(d),verdict=d[1]?(g===0?'yes, by chance':'yes'):(g===0?'no, tied':'no');
+  if(nar)o+=txt(0,y-13,`${q[1].slice(0,12)}  ${f(d[0])} v ${R0==null?'–':f(R0)}`)+`<text x="${w}" y="${y-13}" text-anchor="end" style="font-weight:600;fill:${d[1]?'var(--ok)':'var(--bad)'}">${verdict}</text>`;
+  else o+=txt(0,y+5,q[1].slice(0,13))+txt(150,y+5,f(d[0]),'end')+txt(232,y+5,R0==null?'–':f(R0),'end')+`<text x="300" y="${y+5}" text-anchor="end" style="font-weight:600">${g??'–'}</text><text x="${w}" y="${y+5}" text-anchor="end" style="font-weight:600;fill:${d[1]?'var(--ok)':'var(--bad)'}">${verdict}</text>`;
+  o+=ln(X(2500),y,X(-60),y);const m=[];for(let i=3;i<d.length;i+=3)m.push([d[i],d[i+1],d[i+2]]);
+  const st={};m.sort((a,b)=>a[1]-b[1]).forEach(([v,t,p])=>{const k=d[0]-v,j=st[k]=(st[k]||0)+1,yy=k?y+(j>1?((j%2?-1:1)*Math.floor(j/2))*7:0):y,xx=k?X(k):X(0)+4+15*j;o+=`<circle cx="${xx}" cy="${yy}" r="5.5" fill="${t?'var(--ok)':'var(--bg)'}" stroke="${t?'var(--bg)':'var(--soft)'}" stroke-width="2" data-t="Other place ${q[3][p]} Mb: ms ${f(v)}, ${k===0?'equal to the primary':k>0?k+' below the primary':-k+' above the primary'}. ${t?'This is the true origin.':'Not the origin.'}"/>`});
+  const tip=`data-t="Primary at ${q[3][d[2]]} Mb: ms ${f(d[0])}. ${d[1]?'This is the true origin.':'The read was simulated from '+q[2]+' Mb.'}"`;
+  o+=d[1]?`<circle cx="${X(0)}" cy="${y}" r="8" fill="var(--ok)" stroke="var(--bg)" stroke-width="2" ${tip}/>`:`<path d="M${X(0)-6} ${y-6}l12 12m0 -12l-12 12" stroke="var(--bad)" stroke-width="3.5" ${tip}/><circle cx="${X(0)}" cy="${y}" r="10" fill="transparent" ${tip}/>`});
+ if(!shown.length)o+=txt(l,70,'No sampled read matches this choice at this error rate.');s.innerHTML=o}
+function live(){const h=HI.h[G][I],z=HI.none[G][I],t=h[0],nt=h.slice(1).reduce((a,b)=>[a[0]+b[0],a[1]+b[1]],z),sm=[1,2,3].reduce((a,j)=>[a[0]+h[j][0],a[1]+h[j][1]],[0,0]);
+ $('#live').innerHTML=[[nt,'primary right, all reads that are not tied'],[sm,'primary right, gap of 1 to 10'],[t,'primary right, exact ties (a draw)']].map(([v,n])=>`<div><div class="big">${pc(v[1],v[0],1)}</div>${n}<div class="s">${f(v[1])} of ${f(v[0])}</div></div>`).join('')}
+async function dots(){const g=G,i=I,raw=await get(`dots_${g}_${i}.csv`);if(g!==G||i!==I)return;const c=$('#dots'),w=c.clientWidth,H=440,k=devicePixelRatio||1;c.width=w*k;c.height=H*k;const x=c.getContext('2d');x.scale(k,k);x.font='14px Literata,Georgia,serif';
+ const l=62,b=48,t=14,X=v=>l+8+(w-l-20)*(Math.log(Math.max(v,60))-Math.log(60))/(Math.log(20000)-Math.log(60)),P=raw.trim().split('\n').map(r=>r.split(',').map(Number)),lo=lg(Math.min(-60,...[P.reduce((m,p)=>Math.min(m,p[0]-p[1]),0)])),hi=lg(P.reduce((m,p)=>Math.max(m,p[0]-p[1]),0)),Y=v=>t+(H-t-b)*(hi-lg(v))/(hi-lo),ink=col('--soft'),line=col('--line');
+ x.fillStyle=ink;x.strokeStyle=line;x.textAlign='right';for(const v of[-20,0,5,10,50,200,1000,5000]){x.beginPath();x.moveTo(l,Y(v));x.lineTo(w,Y(v));x.stroke();x.fillText(f(v),l-8,Y(v)+5)}x.textAlign='center';for(const v of[100,300,1000,3000,10000])x.fillText(f(v),X(v),H-26);x.fillText('ms of the primary (log scale)',(l+w)/2,H-5);x.textAlign='left';x.fillText('lead over the runner-up (ms)',l+4,t+2);
+ let bad=0,tb=0,tn=0,s=1;const rnd=()=>(s=s*16807%2147483647)/2147483647;
+ const C=[col('--bad'),col('--ok')],dot=(p,q,r)=>x.fillRect(X(p)+(rnd()-.5)*3-1,Y(p-q)+(rnd()-.5)*(p===q?16:7)-1,2.2,2.2);for(const pass of[1,0,2]){for(const[p,q,r]of P){if(pass===2?p!==q:(p===q||r!==pass))continue;x.fillStyle=C[r];x.globalAlpha=pass===1?.22:pass?.35:.75;dot(p,q);if(pass===2){tn++;tb+=!r}else bad+=!r}}
+ x.globalAlpha=1;$('#dcap').textContent=`${S[G]}, ${R[I]} % error: ${f(P.length)} reads with a runner-up, one dot each. Primary not the origin: ${f(bad)} of the ${f(P.length-tn)} reads that are not tied, and ${f(tb)} of the ${f(tn)} exact ties (the band at 0).`}
+function hist(){const h=HI.h[G],mx=Math.sqrt(Math.max(...h.flat().map(v=>v[0])));$('#hist').innerHTML=R.map((e,i)=>{const W=270,H=190,bw=W/9;let o='';h[i].forEach(([n,k],j)=>{const x=j*bw+2,T=118*Math.sqrt(n)/mx,B=n?T*(n-k)/n:0,y=150;const p=n?100*k/n:0;
+  o+=`<g data-t="${R[i]} % error, lead ${HI.bins[j]}: ${f(k)} right, ${f(n-k)} wrong of ${f(n)}"><rect x="${x}" y="10" width="${bw-4}" height="160" fill="transparent"/>${n?`<rect x="${x}" y="${y-T}" width="${bw-4}" height="${Math.max(0,T-B)}" fill="var(--ok)"/><rect x="${x}" y="${y-B}" width="${bw-4}" height="${B}" fill="var(--bad)"/>`:''}<text x="${x+bw/2-2}" y="${y-T-5}" text-anchor="middle" style="font-size:11px">${n?(p>99.95?'100':p>=99?p.toFixed(1):p.toFixed(0)):''}</text><text x="${x+bw/2-2}" y="166" text-anchor="middle" class="t" style="font-size:9.5px">${HI.bins[j].replace('<','&lt;').replace('>','&gt;')}</text></g>`});
+  return`<div><b>${e} % error</b><svg viewBox="0 0 ${W} 186">${o}${ln(0,150,W,150)}${txt(W/2,183,'lead in ms','middle','t')}</svg></div>`}).join('')}
+const fail=e=>{$('#pool').textContent='The read data did not load ('+e.message+'). Reload the page.'};
+$('#rate').innerHTML=R.map((e,i)=>`<button data-v="${i}" aria-pressed="${i===2}">${e} %${i?'':' error'}</button>`).join('');
+$('#draw').onclick=()=>draw().catch(fail);$('#kind').onchange=()=>draw().catch(fail);
+$('#self').innerHTML=[['Not tied, 0 % error',29527,31177,31458,31522],['Not tied, 1 % error',29543,31214,31445,31520],['Not tied, 5 % error',29438,31267,31291,31552],['Gap of 1 to 10, 1 % error',1727,2767,2134,2146],['Ties at 1 % error: right copy among the tied',4534,5611,5288,5305]].map(([n,a,b,c,d])=>`<div class="row"><span>${n}</span><div>${[[a,b,'on CHM13','--soft'],[c,d,'on HG002','--H']].map(([x,y,g,k])=>`<div class="bar" data-t="${n}, ${g}: ${f(x)} of ${f(y)}"><b style="width:${68*x/y}%;background:var(${k});margin:1px 0"></b><span>${pc(x,y,1)} ${g}</span></div>`).join('')}</div></div>`).join('');
+$('#panel').innerHTML=[['HG00097, simulated',109,1,450],['HG00171, simulated',88,4,468],['HG03009, simulated',116,9,493],['NA19384, simulated',99,1,556],['HG002, real reads',149,3,0]].map(([n,a,b,w])=>`<div class="row"><span>${n}</span><div><div class="bar" data-t="${n}: ${a} wrong primaries fixed${w?' of '+w:''}"><b style="width:${a/149*70}%;background:var(--ok);margin:1px 0"></b><span>${a}${w?' of '+w:''}</span></div><div class="bar" data-t="${n}: ${b} right primaries broken"><b style="width:${b/149*70}%;background:var(--bad);margin:1px 0"></b><span>${b}</span></div></div></div>`).join('');
+$('#why').innerHTML=[['HG002’s copy is unique in HG002, but looks more like another CHM13 copy',931],['HG002 has the same sequence at a second copy, so nothing can place it',512],['Not determined',207]].map(([n,v])=>`<div class="row"><span>${n}</span><div class="bar"><b style="width:${v/931*80}%"></b>${v}</div></div>`).join('');
+$('#gaps').innerHTML='<thead><tr><th>Library</th><th class="n">Tied</th><th class="n">Below 0</th><th class="n">1 to 10</th><th class="n">Over 10</th><th class="n">No close rival</th><th class="n">Reads</th></tr></thead>'+[['HG002','HG002 Kinnex (1 in 20)'],['A119b','A119b testis (1 in 20)'],['WTC11_r1','WTC11']].map(([k,n])=>{const g=D.gaps[k],t=Object.values(g).reduce((a,b)=>a+b);return`<tr><td>${n}</td>`+[g['0'],g['<0'],g['1-3']+g['4-10'],g['11-50']+g['>50'],g.none].map(v=>`<td class="n">${pc(v,t)}</td>`).join('')+`<td class="n">${f(t)}</td></tr>`}).join('');
+function tab(){$('#tab').innerHTML='<thead><tr><th>Preset, reads</th>'+R.map(e=>`<th class="n">${e} %</th>`).join('')+'</tr></thead>'+['splice_hq','splice'].map(p=>[...'ABH'].map(k=>[0,1].map(q=>`<tr><td>${p.replace('_',':')}, ${S[k]}, ${q?'after PSV moves':'primary'}</td>`+D.sweep[p+'|'+k].map(d=>`<td class="n">${(100*(d.ok+q*(d.fix[0]-d.brk[0]))/d.n).toFixed(2)}</td>`).join('')+'</tr>').join('')).join('')).join('')}
+const all=()=>{main();votes();ties();rows();live();hist();dots().catch(fail)},pick=(id,fn)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const x of $(id).children)x.setAttribute('aria-pressed',x===b);fn(b.dataset.v);all()});
+pick('#preset',v=>P=v);pick('#set',v=>{G=v;shown=[];draw().catch(fail)});pick('#rate',v=>I=+v);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>dots());const mo=new MutationObserver(()=>dots());mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});tab();all();draw().catch(fail);let W=innerWidth;addEventListener('resize',()=>{if(innerWidth!==W){W=innerWidth;all()}});document.fonts&&document.fonts.ready.then(all);
+}</script></body></html>

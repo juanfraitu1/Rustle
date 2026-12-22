@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Page "Trees from shared gene models" (register row 2563).  usage: build.py OUTDIR  -> OUTDIR/index.html
+Reads head.html (next to this script) and ../tables. The wording and its numbers are typed below, as on the page of
+21 December 2026; check() compares the typed numbers with the tables and stops when one no longer agrees.
+Python 3 standard library only."""
+import base64, os, sys
+B = os.path.dirname(os.path.abspath(__file__)) + '/'; T = B + '../tables/'
+head = open(B + 'head.html').read()
+img=lambda p,alt:'<div class="fig"><img alt="%s" src="data:image/svg+xml;base64,%s"></div>'%(alt,base64.b64encode(open(T+'fig/'+p,'rb').read()).decode())
+def row(name,sub,val,bar,txt,scale=1.0):
+    return f'<div class="row"><div><b>{name}</b><small>{sub}</small></div><div class="track"><div class="fill" style="width:{100*val/scale:.1f}%;background:var(--ok)"></div><div class="tick" style="left:{100*bar/scale:.1f}%"></div><span class="val">{txt}</span></div><div class="chip PASS">holds</div></div>'
+board=''.join([
+ row('Species tree','accepted topology, lowest bootstrap',100,95,'100 on every branch',100),
+ row('Distance ratio, chimpanzee / gorilla','from human; bar 0.65 to 0.85',0.773,0.65,'0.773'),
+ row('Distance ratio, gorilla / orangutan','from human; bar 0.40 to 0.58',0.498,0.40,'0.498'),
+ row('Sites grouping human + chimpanzee','of sites shared by two of human, chimpanzee, gorilla',0.652,0.50,'96,763 / 148,440 = 0.652'),
+ row('Two discordant classes agree','human + gorilla v chimpanzee + gorilla',0.970,0.85,'25,444 v 26,233 = 0.970'),
+ row('Nearest haplotype, same population group','another person; 294 haplotypes',0.837,0.70,'246 / 294 = 0.837'),
+ row('Diversity, African / non-African','mean pairwise distance; scale 0 to 1.5',1.249,1.15,'0.092 % / 0.073 % = 1.25',1.5),
+ row('Non-African clade free of African haplotypes','African haplotypes outside the clade',1.0,0.80,'84 / 84 outside'),
+])
+body=f'''</head><body>
+<header class="band"><div class="wrap"><h1>Trees from 21,544 shared gene models</h1>
+<p>Gene models assembled by Rustle from one testis library in each of six apes, lifted to every genome, give the accepted primate tree and separate 300 human haplotypes by population. All six pre-registered measurements hold (register row 2563, 21 December 2026).</p></div></header>
+<section class="band"><div class="wrap"><h2>Scoreboard</h2>
+<div class="board">{board}</div>
+<div class="key"><span><i style="display:inline-block;width:2px;height:16px;background:var(--ink)"></i> pre-registered bar</span><span>bars and predictions were fixed before any sequence was read</span></div></div></section>
+<section class="band zone"><div class="wrap"><div class="grid">
+<div class="card"><h3>Eight primates, 61.1 million aligned bases</h3>{img('apes.svg','Rooted tree: macaque, then siamang, then the two orangutans, then gorilla, then human as sister of chimpanzee and bonobo. Numbers at the branches are site concordance in per cent.')}
+<p class="why">Maximum likelihood tree (IQ-TREE, GTR+F+G4) of 21,106 gene models; every branch has bootstrap 100. Numbers are site concordance: 63.9 % of informative sites support human + chimpanzee, the rest reflect incomplete lineage sorting, split evenly between the two other groupings.</p>
+<table><tr><th>from human to</th><th>differences per 100 bases</th></tr><tr><td>chimpanzee</td><td class="n">0.99</td></tr><tr><td>gorilla</td><td class="n">1.28</td></tr><tr><td>orangutan</td><td class="n">2.57</td></tr><tr><td>siamang</td><td class="n">2.90</td></tr><tr><td>macaque</td><td class="n">4.38</td></tr></table></div>
+<div class="card"><h3>300 human haplotypes, autosomal gene models</h3>{img('panel.auto.svg','Unrooted neighbour-joining tree of 300 haplotypes coloured by population group. African haplotypes form one long-branched group; East Asian, European and South Asian haplotypes each form a group; American haplotypes are spread between the European group and their own.')}
+<p class="why">Neighbour joining on differences per compared base (58.7 Mbp per pair, 20,667 models) over the 150 people of the HPRC panel; labels are the 1000 Genomes population groups. This is average relatedness, not a phylogeny: human haplotypes recombine.</p></div>
+</div></div></section>
+<section class="band"><div class="wrap"><div class="grid">
+<div class="card"><h3>How the gene models were chosen</h3><p>The six assemblies were joined on CHM13 into 275,146 intron chains. A model is used when it lifts whole to all six ape genomes (intron chain kept, coverage at least 0.95), one model per locus.</p>
+<table><tr><td>models chosen</td><td class="n">21,544</td></tr><tr><td>in all six apes after the length rule</td><td class="n">21,106</td></tr><tr><td>also in siamang and macaque</td><td class="n">15,628</td></tr><tr><td>intron chain kept in a human haplotype</td><td class="n">0.997</td></tr></table></div>
+<div class="card"><h3>Sex chromosomes had to be left out</h3><p>With all models, 52 of the 69 Y-carrying haplotypes formed one clade across populations: X gene models were lifted onto their Y homologues and the reverse. The scoreboard is the registered run with all models; on autosomal models the three human measurements are 0.833, 1.27 and 84 / 84.</p></div>
+<div class="card"><h3>Limits</h3><p>One testis library per species, anchored on the human reference. Sequences are read from the genomes, so the trees test the placement of the models and the lift, not expression. Each model is placed once per genome; in gene families the lift can land on another copy. Per-gene trees and dating were not done.</p></div>
+</div></div></section>
+</body></html>'''
+
+
+def check(page):
+    """Typed numbers against the tables (B3 and the Y clade need the tree: jobs/score.R, jobs/6_panel_dist.sbatch)."""
+    need = lambda s: page.count(s) or sys.exit(f'check: the page text lacks "{s}", but the tables give it')
+    d = {}
+    for l in open(T + 'apes.dist.tsv').read().split('\n')[1:-1]:
+        a, b, _, _, x = l.split('\t'); d[a, b] = float(x)
+    h = lambda t: d['HSA', t]
+    need(f'>{h("PTR") / h("GGO"):.3f}<'); need(f'>{h("GGO") / h("PPY"):.3f}<')
+    for t in ('PTR', 'GGO', 'PPY', 'SSY', 'MFA'): need(f'<td class="n">{100 * h(t):.2f}</td>')
+    hc, hg, cg = map(int, open(T + 'apes.patterns.tsv').read().split()[3:])
+    need(f'{hc:,} / {hc + hg + cg:,} = {hc / (hc + hg + cg):.3f}'); need(f'{hg:,} v {cg:,} = {min(hg, cg) / max(hg, cg):.3f}')
+    n = dict(l.split('\t')[:2] for l in open(T + 'counts.tsv').read().split('\n')[1:-1])
+    for k in ('models_chosen', 'models_six_apes', 'models_eight_species', 'models_panel_autosomal'): need(f'{int(n[k]):,}')
+    need(f'{int(n["columns_apes"]) / 1e6:.1f} million'); need(f'{int(n["median_compared_autosomal"]) / 1e6:.1f} Mbp')
+    need(f'>{float(n["median_chain_kept_haplotype"]):.3f}<'); need(f'the {int(n["y_haplotypes"])} Y-carrying')
+    need(f'{float(open(T + "apes.scf.cf.stat").read().split(chr(10) + "11" + chr(9))[1].split(chr(9))[0]):.1f} % of informative')
+    # B1, B2 for both model sets: nearest haplotype of another person, mean distances within groups
+    pop = dict((c[1], c[6]) for c in (l.split() for l in open(T + 'pop.txt')))
+    for sub, b1, b2 in (('all', '{} / {} = {:.3f}', '{:.3f} % / {:.3f} % = {:.2f}'), ('auto', '{2:.3f}, ', '{2:.2f} and ')):
+        rows = [l.split('\t') for l in open(T + sub + '/panel.dist.tsv').read().split('\n')[1:-1]]
+        tip = [r[0] for r in rows]; m = [list(map(float, r[1:])) for r in rows]
+        lab = [pop.get(t.rsplit('_h', 1)[0]) for t in tip]; hap = [i for i, x in enumerate(lab) if x]
+        hit = 0
+        for i in hap:
+            o = [j for j in hap if tip[j].rsplit('_h', 1)[0] != tip[i].rsplit('_h', 1)[0]]
+            hit += lab[min(o, key=lambda j: m[i][j])] == lab[i]
+        mean = lambda ix: sum(m[i][j] for i in ix for j in ix if i < j) / (len(ix) * (len(ix) - 1) / 2)
+        afr = mean([i for i in hap if lab[i] == 'AFR']); non = mean([i for i in hap if lab[i] in ('EUR', 'EAS', 'SAS')])
+        need(b1.format(hit, len(hap), hit / len(hap))); need(b2.format(100 * afr, 100 * non, afr / non))
+
+
+page = head + body
+check(page)
+if len(sys.argv) != 2: sys.exit(__doc__)
+os.makedirs(sys.argv[1], exist_ok=True)
+open(os.path.join(sys.argv[1], 'index.html'), 'w').write(page)
+print('index.html', len(page.encode()), 'bytes')

@@ -1,0 +1,25 @@
+A1 topology equal: TRUE  bootstrap min: 100 
+A2 d(HSA,PTR) 0.00988 d(HSA,GGO) 0.01278 d(HSA,PPY) 0.02570 d(HSA,SSY) 0.02897 d(HSA,MFA) 0.04380; ratios 0.773 (0.65-0.85) 0.498 (0.40-0.58)
+A3 sites HSA+PTR 96763 HSA+GGO 25444 PTR+GGO 26233; share 0.652 (>= 0.50), discordant agree 0.970 (>= 0.85)
+== panel, all models
+sequences 302 labelled haplotypes 294 
+
+AFR AMR EAS EUR SAS 
+ 84  60  52  52  46 
+B1 nearest other person same superpopulation 246 / 294 = 0.837 (>= 0.70)
+  AFR   AMR   EAS   EUR   SAS 
+0.774 0.583 1.000 1.000 0.913 
+B2 mean distance AFR 0.000916, EUR+EAS+SAS 0.000733, ratio 1.249 (>= 1.15); to chimpanzee 0.00998
+B3 smallest clade with >= 95 % of EUR+EAS+SAS: 172 tips, holds 0 / 84 AFR = 0.000 (<= 0.20)
+largest clade of <= 80 tips: Y-carrying 52 of 69 in 53 tips
+== panel, auto models
+sequences 302 labelled haplotypes 294 
+
+AFR AMR EAS EUR SAS 
+ 84  60  52  52  46 
+B1 nearest other person same superpopulation 245 / 294 = 0.833 (>= 0.70)
+  AFR   AMR   EAS   EUR   SAS 
+0.786 0.600 1.000 1.000 0.848 
+B2 mean distance AFR 0.000906, EUR+EAS+SAS 0.000716, ratio 1.266 (>= 1.15); to chimpanzee 0.01004
+B3 smallest clade with >= 95 % of EUR+EAS+SAS: 208 tips, holds 0 / 84 AFR = 0.000 (<= 0.20)
+largest clade of <= 80 tips: Y-carrying 19 of 69 in 71 tips

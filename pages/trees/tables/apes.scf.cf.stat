@@ -1,0 +1,20 @@
+# Concordance factor statistics
+# This file can be read in MS Excel or in R with command:
+#   tab=read.table('apes.scf.cf.stat',header=TRUE)
+# Columns are tab-separated with following meaning:
+#   ID: Branch ID
+#   sCF: Site concordance factor averaged over 100 quartets (=sCF_N/sN %)
+#   sCF_N: sCF in absolute number of sites
+#   sDF1: Site discordance factor for alternative quartet 1 (=sDF1_N/sN %)
+#   sDF1_N: sDF1 in absolute number of sites
+#   sDF2: Site discordance factor for alternative quartet 2 (=sDF2_N/sN %)
+#   sDF2_N: sDF2 in absolute number of sites
+#   sN: Number of informative sites averaged over 100 quartets
+#   Label: Existing branch label
+#   Length: Branch length
+ID	sCF	sCF_N	sDF1	sDF1_N	sDF2	sDF2_N	sN	Label	Length
+9	53.77	114093.67	23.27	49378.42	22.96	48709.97	212182.06	100	0.00212107
+10	87.5	318407.91	6.33	22932.24	6.16	22333.81	363673.96	100	0.00710888
+11	63.94	89791.24	17.9	25054.11	18.17	25447.45	140292.8	100	0.00153007
+12	92.84	188593.5	3.52	7076.17	3.64	7326.24	202995.91	100	0.0034962
+13	98.04	548750.53	1.03	5741.43	0.93	5187.17	559679.13	100	0.0125836

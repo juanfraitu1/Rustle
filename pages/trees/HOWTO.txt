@@ -1,0 +1,90 @@
+Trees from shared gene models - how to rebuild the page
+
+WHAT IT IS
+Artifact "Trees from shared gene models", slug 4bee2be2-5398-452a-abf7-d31ab54df3e7
+(https://claude.ai/artifact/ANpYxPP4jeFJadszGhBUia). State reproduced here: version 1797810715-78d8 of 21 December 2026.
+One served file:
+  index.html   381,797 bytes   one page: scoreboard of the six registered bars, the species tree of eight primates, the
+                               tree of 300 human haplotypes (both figures are SVG inside the file), three text cards.
+Register rows: 2563 (the trees, pre-registered 20 December 2026, all six bars hold). Its gene models come from row 2538
+(union of the six ape assemblies on CHM13 and its lift to each genome). Row 2554 (tools/ren_trees.py) is other work and
+is not used by this page.
+
+FOLDERS
+  build/   build.py and head.html (the <head> with the style sheet). Reads only ../tables and head.html.
+  tables/  everything the page shows, as text (2.6 MB).
+  jobs/    the jobs that make the tables from assemblies and genomes. Not needed to rebuild the page.
+
+REBUILD FROM THE TABLES (a second, python3 standard library only)
+  python3 build/build.py OUTDIR
+  Writes OUTDIR/index.html. Checked 22 December 2026: byte-identical to the published file,
+    sha256 105c0d6e56055785411cffe73d483ad32f43ea4c54afc0aa80bd0875832d2d00
+  What comes from the tables: the two figures (tables/fig/apes.svg, tables/fig/panel.auto.svg, put into the page as base64).
+  What is typed into build.py: all wording and every number in it, as on 21 December. build.py compares the typed
+  numbers with the tables before it writes (check()) and stops, naming the number, when one no longer agrees:
+    distance ratios and the distance table       tables/apes.dist.tsv
+    site counts human + chimpanzee etc.          tables/apes.patterns.tsv
+    63.9 % site concordance                      tables/apes.scf.cf.stat (branch 11)
+    246 / 294, 0.092 % / 0.073 % = 1.25          tables/all/panel.dist.tsv + pop.txt
+    0.833, 1.27 (autosomal)                      tables/auto/panel.dist.tsv + pop.txt
+    21,544 / 21,106 / 15,628 / 20,667 models, 61.1 million bases, 58.7 Mbp, 0.997, 69 Y-carrying   tables/counts.tsv
+  Not checked by build.py, read them in tables/score.txt: bootstrap 100 and the topology (line A1), "84 / 84 outside"
+  (lines B3), "52 of the 69" (line "largest clade", all models). "275,146 intron chains" is the size of row 2538's
+  union ($RUN/union.gtf of step 1) and is in no table here.
+
+THE TABLES
+  apes.contree, apes.treefile     maximum likelihood tree of the eight species (IQ-TREE, bootstrap at the branches)
+  apes.scf.cf.tree, .stat         the same tree with site concordance; the figure is drawn from apes.scf.cf.tree
+  apes.iqtree                     IQ-TREE's report (model, version, seed)
+  apes.dist.tsv                   pairwise differences per compared base, 28 species pairs
+  apes.patterns.tsv               sites shared by exactly two of human / chimpanzee / gorilla
+  all/panel.dist.tsv, .nj.nwk     302 sequences (300 haplotypes, CHM13 = HSA, chimpanzee = PTR): distance matrix over all
+                                  models and its neighbour-joining tree. The registered run; the scoreboard uses it.
+  auto/panel.dist.tsv, .nj.nwk    the same over autosomal models only. The haplotype figure on the page uses it.
+  sexchr.tsv, yhaps.txt           per haplotype: X models and Y models lifted whole; the 69 Y-carrying haplotypes
+  counts.tsv, score.txt           counts quoted in the text; output of jobs/score.R (bars A1-A3, B1-B3) on these tables
+  fig/apes.svg, panel.auto.svg    the two figures on the page. fig/panel.all.svg (all models, shows the Y clade) is not shown.
+  haps.txt                        fixed input: the 300 haplotype names (150 people of HPRC release 2)
+  pop.txt                         fixed input: 1000 Genomes sample table (3,202 people; columns FamilyID SampleID FatherID
+                                  MotherID Sex Population Superpopulation), source of the population group of each person
+
+RECALCULATE (after the assemblies or the lift change)
+  1. Copy jobs/config.sh, fill in the paths, export TREES_CONFIG=/path/to/the/copy. Work in jobs/ (the sbatch files find
+     their neighbours through the submit folder). Times are those of 20 December 2026 on 72-core nodes.
+  2. sbatch 1_models.sbatch        ape assemblies -> CHM13, union, union -> six genomes, one model per locus (hours)
+  3. sbatch 2_apes.sbatch          outgroup lifts, alignments, distances, IQ-TREE (27 min)
+     sbatch 3_haps.sbatch          array of 300: chosen models lifted to each haplotype (4 min each); may run next to 2
+  4. sbatch 4_panel_split.sbatch   one FASTA per model over the panel (after 2 and 3)
+  5. sbatch 5_panel_aln.sbatch     array of 14: mafft on 302 sequences x 21,440 models (about 10 node-hours in all)
+  6. sbatch 6_panel_dist.sbatch    distances over all models and over autosomal models (about 1 h)
+  7. bash 7_tables.sh [OUT]        rewrites tables/ (or OUT, to compare first): scores, neighbour-joining trees, figures,
+                                   counts. Under a minute, one core.
+  8. python3 build/build.py OUTDIR  It stops at the first typed number that changed; edit the wording in build.py.
+  9. Publish OUTDIR/index.html to the slug (base version from get_artifact; when the artifact is public the publish call
+     needs shared_live "public" and the title).
+
+WHAT WAS CHECKED ON 22 DECEMBER 2026, AND WHAT WAS NOT
+  Rerun: step 7 on the run folder of 20 December (workspace r2563_shared_model_trees). Every file of tables/ came out
+  byte-identical, the trees and the three SVG figures included (R 4.4.3, ape 5.8.1; another R or Cairo version may
+  write the SVG differently, then the page differs in the figures only). Then step 8, identical page.
+  NOT rerun: steps 1-6. They are the commands of 20 December with the paths moved into config.sh:
+    1_models.sbatch   row 2538's run.sbatch without its compare part, plus the select command that was typed by hand
+    2, 3              apes.sbatch, haps.sbatch
+    4, 5, 6           panel.sbatch was split in three: its mafft part ran out of time on one node and was rerun as the
+                      array (panel_aln.sbatch); the distance part was rerun with one math thread per process
+                      (panel_dist.sbatch). The sex-chromosome count and the autosomal set were typed by hand that
+                      night; step 6 and step 7 hold those commands.
+  Not expected to be bit-identical on a rerun: IQ-TREE picks a random seed (branch lengths, concordance in the last
+  digits; the run of 20 December used seed 177907, see tables/apes.iqtree); minimap2 / mafft versions.
+  The run used tools/xlift.py and tools/minilift.py of Rustle commit 517e08b6 (20 December); xlift.py has changed since.
+
+OUTSIDE DEPENDENCIES
+  Rustle repository ($RUSTLE): tools/xlift.py, tools/minilift.py and the minilift binary. jobs/tree.py and jobs/pan.py
+    are not in the Rustle tools folder; they live here (pan.py is row 2538's script; only its `union` command is used).
+  Rustle assemblies of one long-read RNA library per species, each on its own genome ($ASM/SP/g.final.gtf; made by
+    tools/rustle_pipeline.sh for row 2316). Not made by these jobs.
+  Genomes: CHM13 v2.0; T2T assemblies of chimpanzee, bonobo, gorilla, Bornean and Sumatran orangutan; siamang and
+    macaque, tag MFA (one haplotype each); 300 haplotypes of HPRC release 2 (jobs/panel.urls.tsv: file name, URL,
+    md5 URL of each).
+  Tools of 20 December: python 3 with numpy and pysam, minimap2, samtools, gffread, mafft 7.525, IQ-TREE 2.1.2,
+    R 4.4.3 with ape 5.8.1.

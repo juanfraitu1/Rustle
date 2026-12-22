@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trees from shared gene models</title>
+<meta name="claude:search" content="A one-page report on two trees built from 21,544 gene models shared by six ape transcriptome assemblies: a species tree of eight primates and a tree of 300 human haplotypes coloured by population. A scoreboard gives six pre-registered measurements with their bars, followed by the two tree figures, a note on a sex-chromosome artifact, and the limits.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0b10,#e8ebf5);--mute:light-dark(#555a66,#9aa1b5);--zone:light-dark(#eef2ff,#141a2e);--cob:#1240e0;--cobi:light-dark(#1240e0,#7d9bff);--ok:light-dark(#0b7a43,#3fd08a);--no:light-dark(#c3261b,#ff6b5e);--void:light-dark(#8a6d00,#e8c547);--line:light-dark(#d5d9e6,#2a3150)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;margin:0 0 .4em}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05}
+h2{font-size:clamp(22px,2.6vw,30px)}
+p{max-width:70ch;margin:.4em 0 .8em}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--cob);color:#fff}
+header p{color:#dfe6ff}
+.zone{background:var(--zone)}
+.scroll{overflow-x:auto;display:flex;gap:18px;white-space:nowrap;padding-block:12px;border-bottom:1px solid var(--line)}
+.scroll a{flex:none;color:var(--cobi);text-decoration:none;font-weight:600}
+.board{display:grid;gap:6px;margin-top:18px}
+.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.row b{font-weight:600}
+.row small{display:block;color:var(--mute);font-size:13px}
+.track{position:relative;height:22px;background:light-dark(#f4f6fb,#1a2038);border-radius:3px}
+.fill{position:absolute;inset:0 auto 0 0;border-radius:3px}
+.tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.ren{position:absolute;top:3px;width:16px;height:16px;margin-left:-8px;border-radius:50%;border:3px solid var(--ink);background:var(--bg)}
+.val{position:absolute;right:6px;top:0;font-size:13px;line-height:22px;font-weight:600}
+.chip{font:600 13px/1 Inter,sans-serif;padding:6px 8px;border-radius:3px;text-align:center;color:#fff}
+.PASS{background:var(--ok)}.FAIL{background:var(--no)}.VOID,.RUN{background:var(--void);color:#111}.DONE{background:var(--cobi)}
+.key{display:flex;flex-wrap:wrap;gap:18px;color:var(--mute);font-size:13px;margin-top:10px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:clamp(18px,3vw,40px)}
+.card{padding-block:14px;border-top:3px solid var(--ink)}
+.card h3{font-size:20px}
+.why{color:var(--mute);font-size:15px}
+.bars{display:grid;gap:5px;margin:10px 0}
+.bars .row{grid-template-columns:minmax(0,9em) minmax(0,1fr);padding:2px 0;border:0;font-size:14px}
+.dots{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.dots span{padding:5px 8px;border-radius:3px;font-size:13px;font-weight:600;color:#fff}
+.big{font:600 clamp(36px,5vw,56px)/1 "Space Grotesk",sans-serif}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) 5.5em}.row .track{grid-column:1/-1;grid-row:2}}
+.fig{background:#fff;border-radius:4px;padding:10px;margin:12px 0}.fig img{display:block;width:100%;height:auto}
+table{border-collapse:collapse;font-size:14px;margin:10px 0}td,th{padding:5px 10px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}
+</style>
