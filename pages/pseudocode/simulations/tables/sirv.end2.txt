@@ -1,0 +1,5 @@
+Rustle	found	56	of	60	false	1
+StringTie	found	35	of	60	false	8
+IsoQuant	found	39	of	60	false	7
+FLAIR	found	48	of	60	false	543
+lack of Rustle {'Rustle': 0, 'StringTie': 22, 'IsoQuant': 17, 'FLAIR': 10} Rustle alone 3

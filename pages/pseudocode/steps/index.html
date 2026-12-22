@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pseudocode</title>
+<meta name="claude:search" content="Step-by-step description of the Rustle long-read transcript pipeline: aligning reads, assembling isoforms, grouping loci into gene families, reporting what the reads show for each copy, phasing haplotypes and counting reads, with schematic figures. A second tab compares its assembly rules with StringTie, FLAIR and IsoQuant in three tables: precision, sensitivity, and transcript ends (starts, 3' ends, alternative ends, internal priming). A third tab has a subtab that scores Rustle with the LRGASP benchmark measures, and shows precision and recall charts on simulated fly, mouse and zebrafish reads, a real mouse library and SIRV spike-ins.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#FAFAF8; --surface:#FFFFFF; --surface-2:#F1F2EF;
+  --ink:#191B1F; --ink-soft:#4B4F58; --muted:#7C818C;
+  --rule:#DCDEE2; --rule-strong:#B9BDC6;
+  --exonA:#2B62B3; --exonA-fill:#DCE6F7;
+  --exonB:#1E7A5F; --exonB-fill:#DCEEE6;
+  --exonC:#8A4FBE; --exonC-fill:#EBE0F6;
+  --arc:#A6ACB6;
+  --read:#C7CCD6; --read-outlier:#D97706;
+  --accent:#C2410C; --accent-soft:#FBE7DA;
+  --good:#15803D; --good-soft:#DFF3E4;
+  --bad:#B91C1C; --bad-soft:#FBE2E1;
+  --warn:#B45309; --warn-soft:#FCEED4;
+  --tab-bg:#EDEEEA;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#14151A; --surface:#1B1D23; --surface-2:#22242B;
+    --ink:#EDEEF2; --ink-soft:#C2C5CE; --muted:#8B8F99;
+    --rule:#33353D; --rule-strong:#454852;
+    --exonA:#6FA0E6; --exonA-fill:#1E2A3E;
+    --exonB:#57C79A; --exonB-fill:#1B2E28;
+    --exonC:#B892E8; --exonC-fill:#2B2338;
+    --arc:#5B5F69;
+    --read:#3A3D46; --read-outlier:#E3A23C;
+    --accent:#E4772D; --accent-soft:#3A2417;
+    --good:#4ADE80; --good-soft:#173420;
+    --bad:#F87171; --bad-soft:#3A1C1B;
+    --warn:#F4B860; --warn-soft:#3A2C14;
+    --tab-bg:#1F2127;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#14151A; --surface:#1B1D23; --surface-2:#22242B;
+  --ink:#EDEEF2; --ink-soft:#C2C5CE; --muted:#8B8F99;
+  --rule:#33353D; --rule-strong:#454852;
+  --exonA:#6FA0E6; --exonA-fill:#1E2A3E;
+  --exonB:#57C79A; --exonB-fill:#1B2E28;
+  --exonC:#B892E8; --exonC-fill:#2B2338;
+  --arc:#5B5F69;
+  --read:#3A3D46; --read-outlier:#E3A23C;
+  --accent:#E4772D; --accent-soft:#3A2417;
+  --good:#4ADE80; --good-soft:#173420;
+  --bad:#F87171; --bad-soft:#3A1C1B;
+  --warn:#F4B860; --warn-soft:#3A2C14;
+  --tab-bg:#1F2127;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"IBM Plex Sans",system-ui,sans-serif;
+  font-size:14px; line-height:1.5;
+  padding-inline:20px; padding-block:20px 48px;
+}
+.wrap{max-width:1040px; margin:0 auto}
+h1{
+  font-family:"IBM Plex Mono",monospace; font-weight:700; font-size:22px;
+  letter-spacing:-0.01em; margin:0 0 4px; text-wrap:balance;
+}
+.subtitle{color:var(--muted); font-size:13px; margin:0 0 20px}
+.tabs{display:flex; gap:4px; background:var(--tab-bg); padding:4px; border-radius:10px; margin-bottom:22px; width:fit-content}
+.tab-btn{
+  font-family:"IBM Plex Mono",monospace; font-size:12.5px; font-weight:600;
+  letter-spacing:.02em; padding:8px 16px; border-radius:7px; border:none;
+  background:transparent; color:var(--muted); cursor:pointer;
+}
+.tab-btn.active{background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.panel{display:none} .panel.active{display:block}
+section{margin-bottom:28px}
+.section-head{display:flex; align-items:baseline; gap:10px; margin-bottom:10px}
+.section-head .num{font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--muted); font-weight:600}
+.section-head h2{font-family:"IBM Plex Mono",monospace; font-size:15px; font-weight:600; margin:0}
+.q{
+  font-size:13px; color:var(--accent); font-weight:600; font-style:italic;
+  margin:0 0 10px; padding-left:10px; border-left:3px solid var(--accent);
+}
+.card{
+  background:var(--surface); border:1px solid var(--rule); border-radius:12px;
+  padding:16px 18px 14px; overflow-x:auto;
+}
+svg{display:block; overflow:visible}
+.track-label{font-family:"IBM Plex Mono",monospace; font-size:10.5px; fill:var(--muted)}
+.coord{font-family:"IBM Plex Mono",monospace; font-size:10px; fill:var(--muted)}
+ul.bullets{margin:10px 0 0; padding-left:0; list-style:none}
+ul.bullets li{
+  position:relative; padding-left:16px; margin-bottom:6px; font-size:13px; color:var(--ink-soft);
+}
+ul.bullets li::before{content:"–"; position:absolute; left:0; color:var(--muted)}
+ul.bullets b{color:var(--ink); font-weight:600}
+.legend{display:flex; flex-wrap:wrap; gap:14px; margin-top:10px; font-size:11.5px; color:var(--muted); font-family:"IBM Plex Mono",monospace}
+.legend span{display:inline-flex; align-items:center; gap:5px}
+.swatch{width:11px; height:11px; border-radius:3px; display:inline-block}
+.callout{
+  display:flex; gap:10px; padding:10px 12px; border-radius:9px; margin-top:12px;
+  font-size:12.5px; align-items:flex-start;
+}
+.callout.warn{background:var(--warn-soft); color:var(--warn)}
+.callout.bad{background:var(--bad-soft); color:var(--bad)}
+.callout.good{background:var(--good-soft); color:var(--good)}
+.callout b{font-weight:700}
+.callout .tag{font-family:"IBM Plex Mono",monospace; font-weight:700; font-size:10.5px; letter-spacing:.03em; flex-shrink:0; padding-top:1px}
+.two-col{display:grid; grid-template-columns:1fr 1fr; gap:14px}
+@media (max-width:760px){.two-col{grid-template-columns:1fr}}
+.stat-row{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px}
+.stat{
+  background:var(--surface-2); border-radius:9px; padding:8px 12px; min-width:120px; flex:1;
+}
+.stat .n{font-family:"IBM Plex Mono",monospace; font-weight:700; font-size:17px}
+.stat .lbl{font-size:10.5px; color:var(--muted); margin-top:1px}
+.pill{font-family:"IBM Plex Mono",monospace; font-size:10px; font-weight:600; padding:2px 7px; border-radius:99px; letter-spacing:.02em}
+footer{margin-top:32px; padding-top:14px; border-top:1px solid var(--rule); font-size:11px; color:var(--muted); font-family:"IBM Plex Mono",monospace}
+.step{display:flex; gap:14px; margin-bottom:26px}
+.step .chip{
+  font-family:"IBM Plex Mono",monospace; font-weight:700; font-size:13px; color:var(--surface);
+  background:var(--ink-soft); width:26px; height:26px; border-radius:7px; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center; margin-top:1px;
+}
+.step-body{flex:1; min-width:0}
+.step-body h3{font-family:"IBM Plex Mono",monospace; font-size:14px; font-weight:600; margin:0 0 8px}
+.badge{
+  font-family:"IBM Plex Mono",monospace; font-size:9.5px; font-weight:700; letter-spacing:.03em;
+  padding:2px 7px; border-radius:99px; margin-left:8px; vertical-align:1px;
+}
+.badge.superseded{background:var(--bad-soft); color:var(--bad)}
+.badge.optin{background:var(--warn-soft); color:var(--warn)}
+.badge.current{background:var(--good-soft); color:var(--good)}
+.mono-line{font-family:"IBM Plex Mono",monospace; font-size:12px; background:var(--surface-2); border-radius:6px; padding:6px 10px; margin:6px 0; overflow-x:auto; white-space:pre}
+.datatable{width:100%; border-collapse:collapse; font-size:12px; margin-top:8px}
+.datatable th{font-family:"IBM Plex Mono",monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); text-align:left; padding:6px 10px; border-bottom:1px solid var(--rule-strong)}
+.datatable td{font-family:"IBM Plex Mono",monospace; padding:7px 10px; border-bottom:1px solid var(--rule); font-variant-numeric:tabular-nums}
+.datatable td.pass{color:var(--good)} .datatable td.fail{color:var(--bad); font-weight:600}
+.datatable tr.verdict-edge td{background:var(--good-soft)}
+.datatable tr.verdict-noedge td{background:var(--bad-soft)}
+.datatable td{vertical-align:top}
+</style>
+</head><body>
+
+<div class="wrap">
+  <h1>From reads to copy assignment — what the pipeline does</h1>
+  <p class="subtitle">Rustle · assemble → families → copies → haplotypes · rules: the defaults of tools/rustle_pipeline.sh on 22 Dec 2026 · counts: earlier human A119b runs on CHM13, not rerun since the rules changed (step 3 of 10 Dec, steps 4 to 7 of 14 Dec 2026)</p>
+  <div class="tabs" role="tablist"><button class="tab-btn active" role="tab" aria-selected="true" data-tab="steps">Pipeline steps</button><button class="tab-btn" role="tab" aria-selected="false" data-tab="rules">Rules v other assemblers</button><button class="tab-btn" role="tab" aria-selected="false" data-tab="simulations">Simulations</button></div>
+  <div class="panel active" id="panel-steps">
+  <p class="q">Assembly · which isoforms and loci do the reads support?</p>
+
+    <div class="step">
+      <div class="chip">1</div>
+      <div class="step-body">
+        <h3>Align the reads</h3>
+        <div class="mono-line">minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.8 --secondary=yes genome.fa flnc.fq</div>
+        <ul class="bullets">
+          <li>Iso-Seq FLNC reads are aligned to the genome. A read can have one primary alignment and several secondary alignments. Secondary alignments that score at least 0.8 of the primary are kept in the BAM (0.1 until 21 Dec 2026). That keeps 0.994–0.998 of the secondary alignments within 10 units of a read’s best, the only ones the default pipeline uses, in half the file size.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="chip">2</div>
+      <div class="step-body">
+        <h3>Which alignments go into the assembly <span class="badge current">RULE CHANGED 2026-12-22</span></h3>
+        <div class="card" style="padding:12px 16px"><svg id="svg-p2" width="960" height="90" viewBox="0 0 960 90"></svg></div>
+        <ul class="bullets">
+          <li>Every read’s primary alignment is used, as in every assembler.</li>
+          <li><b>The one difference from StringTie and FLAIR:</b> when two or more places of a read tie exactly for its best score (ms, minimap2’s ranking score), the alignment at every tied place is used, primary and secondary alike. An exact tie means the score cannot tell the places apart, which is common inside a multi-copy family.</li>
+          <li>No other secondary alignment is used.</li>
+          <li><b>Changed 2026-12-22:</b> until then, alignments up to 3 units under the best were used too, about one differing base. The transcripts that only this band added were mostly wrong: judged by the origin of their reads, 0.40, 0.17 and 0.32 of them were right on HG002 and two orangutans, against 0.98–0.99 of ordinary transcripts with one or two reads. Without the band, annotated family copies found are the same on three of four real samples and one fewer on A119b (119 against 120), and simulated isoforms are identical.</li>
+          <li>A cut on the primary’s mapping quality (at least 20) was the rule for a few hours on 2026-12-09 and was dropped. It removed primaries of low quality that still lead their second place by 4 units or more. Those are the reads that reach a base where two copies differ, so the copy was left with its shorter, tied reads and was assembled as a part of its isoform.</li>
+          <li>On twelve sets of simulated families, measured with the 3-unit rule and scored on the final GTF: 586 of 609 copies found, isoform recall 0.80–0.81, isoform precision 0.74–0.75.</li>
+          <li>About one in nine simulated isoforms has a non-canonical intron in the annotation it was simulated from, and no rule finds any of them: the aligner places a canonical intron a few bases away. Without those, isoform recall is 0.91 and precision 0.78–0.79.</li>
+          <li>Known limit: a silent copy whose isoform sequence is identical to an expressed copy’s still gets a transcript (180 of 378 silent copies in the simulated sets, with the 3-unit rule). The reads cannot tell those places apart.</li>
+          <li>Control, measured with the earlier rule (gorilla OR6737): StringTie given the same tied secondary alignments models the family members that have no primary alignment as often as we do (75 against 72 of 110). At those loci the tools differ in which alignments they are given, not in how they assemble.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="chip">3</div>
+      <div class="step-body">
+        <h3>Assemble isoforms at every locus — the same step every assembler does</h3>
+        <div class="card" style="padding:12px 16px"><svg id="svg-p3" width="960" height="344" viewBox="0 0 960 344"></svg></div>
+        <ul class="bullets">
+          <li>Each alignment is read as its exon blocks and the introns between them. Reads with the same intron chain are one isoform (at least 2 reads; since 2026-12-09 one read is enough in the final GTF when no read contains its chain, every junction is in another read, it has an open reading frame and its one-read score is 0.25 or more). Overlapping isoforms on one strand form a locus. StringTie and FLAIR do the same; nothing in this step is specific to gene families.</li>
+          <li><b>Every isoform is written to the GTF</b> with its read count, not one per locus. Removed afterwards: an isoform with under 1% of the reads of its locus’s main isoform (2% until 19 Dec 2026), fragments of a longer isoform, retained-intron forms, and single-exon models whose reads were internally primed.</li>
+          <li><b>Changed 2026-12-09, measured with the cut at 2%:</b> this rule is where annotated isoforms were lost (1,900 to 10,700 exact RefSeq chains per sample; every other filter costs under 600). An isoform it removed is now kept in the final GTF when the pipeline’s chain score rates it at 0.2 or more, and is tagged so it can be filtered out again. On chimpanzee testis, orangutan testis, WTC11 and two mouse libraries: 0.2% to 1.4% more exactly matching chains, at up to 0.022 lower precision; the spike-in set stays at 48 correct and none wrong. A looser cut (0.1) was tried first and withdrawn: it cost 0.07 precision on mouse and added two wrong spike-in transcripts.</li>
+          <li><b>Also changed 2026-12-09:</b> an isoform removed as a part of a longer one, or as a retained intron, is kept when its own reads end like an isoform of their own. Either its end lies at least 20 bp inside an intron of the longer isoform and five or more of its reads stop together, or 8 or more of its reads start and stop together (20 until 2026-12-10). On three mouse libraries not used to design the rule this returns 3 to 5 spike-in isoforms each with none wrong, at up to 0.003 lower precision on real samples.</li>
+          <li><b>Ends:</b> in the main assembly a transcript starts at the furthest read that has exactly its intron chain, and its 3′ end is the furthest one that a tenth of its reads (at least 2) reach within 10 bp, and a chain gets a second transcript when half of its reads end together 50 bp or more inside, after a polyA signal and not before an A-rich stretch. In the final GTF, since 15 Dec 2026, the start follows the same rule as the 3′ end: the furthest one that a tenth of the reads (at least 2) reach. On WTC11 this raised the full matches with both ends within 50 bp of the annotated ones from 0.26 to 0.45. The tab “Rules v other assemblers” compares these with the other tools.</li>
+          <li><b>Short end exons,</b> since 15 Dec 2026: an end exon under 35 bp that the aligner clipped or ran into the intron is placed again when its sequence is found once, next to a splice signal. This runs when the assembly stage is called on its own; the full pipeline (<code>all</code>) leaves it off.</li>
+          <li><b>Long introns,</b> since 19 Dec 2026: a transcript with an intron over 200 kb is dropped from the final GTF when at least half of that intron’s reads have an almost equally good alignment without it.</li>
+          <li><b>Single-exon transcripts,</b> since 22 Dec 2026: three or more unspliced reads that start within 50 bp and end within 50 bp of each other give one model in the final GTF. It is dropped when it touches an exon of a spliced transcript on its strand, is under 200 bp, lies inside a longer such model, or ends at an A-rich stretch without a polyA signal. Expressed single-exon genes found on nine ape libraries: 0.09–0.37 before, 0.21–0.67 now (StringTie 0.24–0.47, FLAIR 0.30–0.74). Whole-sample transcript precision falls by 0.002–0.014.</li>
+          <li><b>Family members with reads but no transcript,</b> since 22 Dec 2026: a paralog of a transcribed gene gets a model in the final GTF when its reading frame aligns to that of another transcribed locus. Of the family members with at least 3 reads over half of the gene, A119b found 0.876 before and 0.971 now (StringTie 0.939, FLAIR 0.963). Transcript precision falls by 0.6–1.4 points.</li>
+          <li><b>Read counts and TPM</b> are written at the end; how is in step 8.</li>
+          <li>Counts of 10 Dec 2026, before the changes since then. A119b: 222,615 transcripts in the main assembly, 164,619 after the final filters. Ours is the filtered list of 10 Dec.</li>
+          <li><b>Compared like for like,</b> 10 and 11 Dec 2026 (multi-exon intron chains that match RefSeq exactly, no annotation given). <b>Every tool on primary alignments only:</b> A119b ours 36,146 correct (precision 0.235), StringTie 31,781 (0.150), FLAIR 39,230 (0.063), IsoQuant 18,903 (0.224); gorilla OR6737 24,867 (0.410), 23,248 (0.344), 24,293 (0.176), 16,677 (0.450). <b>Every tool with its own multimapper switch on</b> (ours: the default of that day, ties within 3 units; FLAIR --allow_paralogs; IsoQuant --use_secondary; StringTie has no such switch): A119b ours 36,173 (0.234), StringTie 31,781 (0.150), FLAIR 42,229 (0.051), IsoQuant 18,309 (0.230); gorilla 24,904 (0.409), 23,248 (0.344), 26,770 (0.140), 16,181 (0.460).</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="q">Families (O1) · which loci are copies of each other?</p>
+
+    <div class="step">
+      <div class="chip">4</div>
+      <div class="step-body">
+        <h3>Compare the loci with each other</h3>
+        <div class="mono-line">mcl_families --from-gtf sample.gtf --fasta genome.fa \
+    --min-exon-share 0.5 --inflation 2.0 --sd-damp-bed sedef.bed --sd-damp 0.25 --emit-units</div>
+        <ul class="bullets">
+          <li>Each locus enters the comparison as one sequence: its genomic span, with the exons of its most-supported isoform marking what is exonic. This is only for comparing loci; all isoforms stay in the GTF. One transcript per gene is the usual convention when genes are compared (Ensembl Compara uses the canonical transcript, OrthoFinder recommends the longest).</li>
+          <li>The locus sequences are aligned all against all with minimap2 (63,889 loci in A119b). A pair is aligned only where its exons could match.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="chip">5</div>
+      <div class="step-body">
+        <h3>Families</h3>
+        <div class="card" style="padding:12px 16px"><svg width="960" height="410" viewBox="0 0 960 410"><line x1="235.0" y1="95.0" x2="302.5" y2="119.6" style="stroke:var(--muted)" stroke-width="0.9" stroke-dasharray="4,3" opacity="0.75"/><line x1="235.0" y1="95.0" x2="167.5" y2="119.6" style="stroke:var(--muted)" stroke-width="0.9" stroke-dasharray="4,3" opacity="0.75"/><line x1="235.0" y1="95.0" x2="131.6" y2="181.8" style="stroke:var(--muted)" stroke-width="0.9" stroke-dasharray="4,3" opacity="0.75"/><line x1="235.0" y1="95.0" x2="338.4" y2="181.8" style="stroke:var(--muted)" stroke-width="0.9" stroke-dasharray="4,3" opacity="0.75"/><line x1="235.0" y1="95.0" x2="144.1" y2="252.5" style="stroke:var(--muted)" stroke-width="0.9" stroke-dasharray="4,3" opacity="0.75"/><line x1="235.0" y1="95.0" x2="325.9" y2="252.5" style="stroke:var(--muted)" stroke-width="0.9" stroke-dasharray="4,3" opacity="0.75"/><line x1="235.0" y1="95.0" x2="199.1" y2="298.7" style="stroke:var(--muted)" stroke-width="0.9" stroke-dasharray="4,3" opacity="0.75"/><line x1="235.0" y1="95.0" x2="270.9" y2="298.7" style="stroke:var(--muted)" stroke-width="0.9" stroke-dasharray="4,3" opacity="0.75"/><line x1="302.5" y1="119.6" x2="167.5" y2="119.6" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="302.5" y1="119.6" x2="131.6" y2="181.8" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="302.5" y1="119.6" x2="338.4" y2="181.8" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="302.5" y1="119.6" x2="144.1" y2="252.5" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="302.5" y1="119.6" x2="270.9" y2="298.7" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="302.5" y1="119.6" x2="325.9" y2="252.5" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="302.5" y1="119.6" x2="199.1" y2="298.7" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="338.4" y1="181.8" x2="167.5" y2="119.6" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="325.9" y1="252.5" x2="167.5" y2="119.6" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="338.4" y1="181.8" x2="131.6" y2="181.8" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="270.9" y1="298.7" x2="167.5" y2="119.6" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="199.1" y1="298.7" x2="167.5" y2="119.6" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="144.1" y1="252.5" x2="167.5" y2="119.6" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="338.4" y1="181.8" x2="325.9" y2="252.5" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="325.9" y1="252.5" x2="131.6" y2="181.8" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="338.4" y1="181.8" x2="144.1" y2="252.5" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="338.4" y1="181.8" x2="270.9" y2="298.7" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="338.4" y1="181.8" x2="199.1" y2="298.7" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="270.9" y1="298.7" x2="131.6" y2="181.8" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="199.1" y1="298.7" x2="131.6" y2="181.8" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="144.1" y1="252.5" x2="131.6" y2="181.8" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="131.6" y1="181.8" x2="167.5" y2="119.6" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="325.9" y1="252.5" x2="199.1" y2="298.7" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="325.9" y1="252.5" x2="270.9" y2="298.7" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="325.9" y1="252.5" x2="144.1" y2="252.5" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="270.9" y1="298.7" x2="199.1" y2="298.7" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="270.9" y1="298.7" x2="144.1" y2="252.5" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="199.1" y1="298.7" x2="144.1" y2="252.5" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><circle cx="235.0" cy="95.0" r="11" style="fill:var(--exonA)"/><text x="235.0" y="98.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">0</text><circle cx="302.5" cy="119.6" r="11" style="fill:var(--exonA)"/><text x="302.5" y="123.1" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">1</text><circle cx="338.4" cy="181.8" r="11" style="fill:var(--exonA)"/><text x="338.4" y="185.3" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">2</text><circle cx="325.9" cy="252.5" r="11" style="fill:var(--exonA)"/><text x="325.9" y="256.0" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">3</text><circle cx="270.9" cy="298.7" r="11" style="fill:var(--exonA)"/><text x="270.9" y="302.2" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">4</text><circle cx="199.1" cy="298.7" r="11" style="fill:var(--exonA)"/><text x="199.1" y="302.2" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">5</text><circle cx="144.1" cy="252.5" r="11" style="fill:var(--exonA)"/><text x="144.1" y="256.0" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">6</text><circle cx="131.6" cy="181.8" r="11" style="fill:var(--exonA)"/><text x="131.6" y="185.3" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">7</text><circle cx="167.5" cy="119.6" r="11" style="fill:var(--exonA)"/><text x="167.5" y="123.1" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">8</text><text x="235.0" y="18.0" class="track-label" text-anchor="middle" style="fill:var(--ink);font-weight:600">CT47 family · 9 loci on chrX</text><text x="235.0" y="33.0" class="track-label" text-anchor="middle" style="fill:var(--muted);">every pair aligned (36 of 36); locus 0 is the distal copy, 2 Mb away</text><line x1="845.0" y1="200.0" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="845.0" cy="200.0" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="837.4" y1="245.5" x2="705.0" y2="278.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="837.4" y1="245.5" x2="649.8" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="837.4" y1="245.5" x2="705.0" y2="122.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="837.4" y1="245.5" x2="760.2" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="837.4" y1="245.5" x2="627.0" y2="200.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="837.4" cy="245.5" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="815.5" y1="286.0" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="815.5" cy="286.0" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="781.6" y1="317.2" x2="760.2" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="781.6" cy="317.2" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="739.4" y1="335.7" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="739.4" cy="335.7" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="693.4" y1="339.5" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="693.4" cy="339.5" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="648.8" y1="328.2" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="648.8" cy="328.2" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="610.2" y1="303.0" x2="705.0" y2="122.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="610.2" y1="303.0" x2="705.0" y2="278.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="610.2" y1="303.0" x2="649.8" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="610.2" y1="303.0" x2="760.2" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="610.2" y1="303.0" x2="627.0" y2="200.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="610.2" y1="303.0" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="610.2" cy="303.0" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="581.9" y1="266.6" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="581.9" cy="266.6" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="566.9" y1="223.0" x2="705.0" y2="122.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="566.9" y1="223.0" x2="649.8" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="566.9" y1="223.0" x2="705.0" y2="278.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="566.9" y1="223.0" x2="760.2" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="566.9" y1="223.0" x2="627.0" y2="200.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="566.9" cy="223.0" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="566.9" y1="177.0" x2="705.0" y2="122.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="566.9" cy="177.0" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="581.9" y1="133.4" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="581.9" cy="133.4" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="610.2" y1="97.0" x2="649.8" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="610.2" y1="97.0" x2="705.0" y2="122.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="610.2" y1="97.0" x2="705.0" y2="278.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="610.2" y1="97.0" x2="760.2" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="610.2" y1="97.0" x2="627.0" y2="200.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="610.2" cy="97.0" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="648.8" y1="71.8" x2="649.8" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="648.8" y1="71.8" x2="705.0" y2="122.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="648.8" y1="71.8" x2="705.0" y2="278.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="648.8" y1="71.8" x2="760.2" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="648.8" y1="71.8" x2="627.0" y2="200.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="648.8" y1="71.8" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="648.8" cy="71.8" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="693.4" y1="60.5" x2="627.0" y2="200.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="693.4" cy="60.5" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="739.4" y1="64.3" x2="649.8" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="739.4" y1="64.3" x2="705.0" y2="278.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="739.4" y1="64.3" x2="705.0" y2="122.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="739.4" y1="64.3" x2="760.2" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="739.4" y1="64.3" x2="627.0" y2="200.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="739.4" y1="64.3" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="739.4" cy="64.3" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="781.6" y1="82.8" x2="705.0" y2="278.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="781.6" y1="82.8" x2="649.8" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="781.6" y1="82.8" x2="760.2" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="781.6" y1="82.8" x2="783.0" y2="200.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="781.6" y1="82.8" x2="627.0" y2="200.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="781.6" y1="82.8" x2="705.0" y2="122.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="781.6" y1="82.8" x2="760.2" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="781.6" y1="82.8" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="781.6" cy="82.8" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="815.5" y1="114.0" x2="705.0" y2="278.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="815.5" y1="114.0" x2="627.0" y2="200.0" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="815.5" y1="114.0" x2="649.8" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="815.5" y1="114.0" x2="760.2" y2="255.2" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><line x1="815.5" y1="114.0" x2="760.2" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="815.5" cy="114.0" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="837.4" y1="154.5" x2="649.8" y2="144.8" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><circle cx="837.4" cy="154.5" r="4" style="fill:var(--surface-2);stroke:var(--rule-strong)"/><line x1="705.0" y1="122.0" x2="649.8" y2="144.8" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="705.0" y1="122.0" x2="760.2" y2="144.8" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="705.0" y1="122.0" x2="760.2" y2="255.2" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="705.0" y1="122.0" x2="627.0" y2="200.0" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="705.0" y1="122.0" x2="783.0" y2="200.0" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="705.0" y1="122.0" x2="705.0" y2="278.0" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="705.0" y1="122.0" x2="649.8" y2="255.2" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="783.0" y1="200.0" x2="649.8" y2="144.8" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="760.2" y1="144.8" x2="649.8" y2="144.8" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="760.2" y1="255.2" x2="649.8" y2="144.8" style="stroke:var(--exonA)" stroke-width="1.3" opacity="0.75"/><line x1="627.0" y1="200.0" x2="649.8" y2="144.8" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="705.0" y1="278.0" x2="649.8" y2="144.8" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="760.2" y1="144.8" x2="705.0" y2="278.0" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="649.8" y1="255.2" x2="649.8" y2="144.8" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="760.2" y1="144.8" x2="627.0" y2="200.0" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="760.2" y1="144.8" x2="760.2" y2="255.2" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="760.2" y1="144.8" x2="649.8" y2="255.2" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="783.0" y1="200.0" x2="627.0" y2="200.0" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="783.0" y1="200.0" x2="705.0" y2="278.0" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="783.0" y1="200.0" x2="760.2" y2="255.2" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="783.0" y1="200.0" x2="649.8" y2="255.2" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="760.2" y1="144.8" x2="783.0" y2="200.0" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="760.2" y1="255.2" x2="705.0" y2="278.0" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="649.8" y1="255.2" x2="627.0" y2="200.0" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="760.2" y1="255.2" x2="649.8" y2="255.2" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="760.2" y1="255.2" x2="627.0" y2="200.0" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="705.0" y1="278.0" x2="627.0" y2="200.0" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><line x1="705.0" y1="278.0" x2="649.8" y2="255.2" style="stroke:var(--good)" stroke-width="2.2" opacity="0.75"/><circle cx="705.0" cy="122.0" r="11" style="fill:var(--exonA)"/><text x="705.0" y="125.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">0</text><circle cx="760.2" cy="144.8" r="11" style="fill:var(--exonA)"/><text x="760.2" y="148.3" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">1</text><circle cx="783.0" cy="200.0" r="11" style="fill:var(--exonA)"/><text x="783.0" y="203.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">2</text><circle cx="760.2" cy="255.2" r="11" style="fill:var(--exonA)"/><text x="760.2" y="258.7" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">3</text><circle cx="705.0" cy="278.0" r="11" style="fill:var(--exonA)"/><text x="705.0" y="281.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">4</text><circle cx="649.8" cy="255.2" r="11" style="fill:var(--exonA)"/><text x="649.8" y="258.7" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">5</text><circle cx="627.0" cy="200.0" r="11" style="fill:var(--exonA)"/><text x="627.0" y="203.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">6</text><circle cx="649.8" cy="144.8" r="11" style="fill:var(--exonA)"/><text x="649.8" y="148.3" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">7</text><text x="705.0" y="18.0" class="track-label" text-anchor="middle" style="fill:var(--ink);font-weight:600">CT45 family · 8 loci on chrX</text><text x="705.0" y="33.0" class="track-label" text-anchor="middle" style="fill:var(--muted);">19 other loci align to a member over ≤ 823 bp: none is in the family</text><line x1="400" y1="330" x2="430" y2="330" style="stroke:var(--good)" stroke-width="2.2"/><text x="438.0" y="333.5" class="track-label" text-anchor="start" style="fill:var(--muted);">identity ≥ 0.99</text><line x1="400" y1="345" x2="430" y2="345" style="stroke:var(--exonA)" stroke-width="1.3"/><text x="438.0" y="348.5" class="track-label" text-anchor="start" style="fill:var(--muted);">0.90 – 0.99</text><line x1="400" y1="360" x2="430" y2="360" style="stroke:var(--muted)" stroke-width="0.9" stroke-dasharray="4,3"/><text x="438.0" y="363.5" class="track-label" text-anchor="start" style="fill:var(--muted);">0.83 – 0.85</text><line x1="400" y1="375" x2="430" y2="375" style="stroke:var(--rule-strong)" stroke-width="0.6" stroke-dasharray="2,3"/><text x="438.0" y="378.5" class="track-label" text-anchor="start" style="fill:var(--muted);">short alignment, locus outside</text><text x="480.0" y="400.0" class="track-label" text-anchor="middle" style="fill:var(--muted);">node = one locus · line = best alignment between two loci · both panels are real MCL families of the A119b run</text></svg></div>
+        <ul class="bullets">
+          <li><b>Edge</b>: an alignment of ≥ 300 bp at identity ≥ 0.70 on exons, covering at least half of the exons of the locus with fewer exons. An edge is down-weighted (× 0.25) unless the two loci lie in the two copies of one annotated segmental duplication. <b>Family</b> = an MCL cluster (inflation 2.0).</li>
+          <li>A119b: 852 families, 3,675 member loci. Against Ensembl Compara paralog pairs (Simiiformes and younger): pair precision / recall 0.915 / 0.715. Since 14 Dec the loci are aligned with the stricter minimap2 preset asm10; with asm20, the default until then, the same sample gave 911 families, 4,020 members and 0.871 / 0.789. HG002, held out, was 0.703 / 0.355 in November and has not been scored again.</li>
+          <li><b>Copy</b>: a family member with a partner that covers 0.8 of the shorter of the two at identity 0.995, as a locus or as a transcript; any other member is a paralog. The bar was 0.9 until 22 Dec 2026. It is now where simulated reads start to confuse two members: 5% of reads have an equal or nearly equal place on another locus at identity 0.97–0.99, 30% at 0.995–0.999 and 88% above that. With the bar at 0.9, 3,251 of the 3,675 A119b members were copies; not recounted at 0.995.</li>
+          <li><b>Second tier, the gene family</b> <span class="badge current">RULE CHANGED 2026-12-09</span>: these DNA-level families hold the recent copies. Older relatives are joined at protein level. Each locus gives its longest open reading frame of at least 100 amino acids, taken only from transcripts whose coding sequence lies inside the locus, and not from open frames inside transposable elements or simple repeats. Two proteins are linked when at least 50% of the aligned positions are similar (BLOSUM62 score above zero), the alignment covers 0.35 of the longer protein and its Smith-Waterman score is at least 80. Links are grouped by MCL (inflation 2.0). Gene family = loci joined by a DNA family or a protein family.</li>
+          <li>Against Compara pairs of any age up to Eutheria, 13 samples: pair recall 0.70–0.93 with the two tiers, against 0.68–0.92 with the earlier protein rule (50% identical positions). On A119b: APOL 15 of 15 pairs, GAGE with PAGE 72 of 72, against 6 and 12 before. The cost: 3 to 5 times more predicted pairs outside the zinc fingers, mostly very old relatives (RAB with RHO, protein kinases).</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="q">Copies · what do the reads show for each copy of a family? &nbsp; No read is assigned to a copy.</p>
+
+    <div class="step">
+      <div class="chip">6</div>
+      <div class="step-body">
+        <h3>Label every copy by what its reads show <span class="badge current">REPLACES READ ASSIGNMENT SINCE 2026-11-22</span></h3>
+        <div class="mono-line">rustle_pipeline.sh copies --bam reads.bam --fasta genome.fa --out PREFIX</div>
+        <div class="card" style="padding:12px 16px"><svg width="960" height="356" viewBox="0 0 960 356"><text x="170.0" y="14.0" class="track-label" text-anchor="start" style="fill:var(--ink);font-weight:600">the 7 copies of the CT47 tandem array (3,675 bp each, − strand), aligned: they differ at 4 positions only</text><text x="180.0" y="34.0" class="track-label" text-anchor="middle" style="fill:var(--good);">exon</text><text x="433.5" y="34.0" class="track-label" text-anchor="middle" style="fill:var(--bad);">intron</text><text x="469.2" y="34.0" class="track-label" text-anchor="middle" style="fill:var(--good);">exon</text><text x="652.7" y="34.0" class="track-label" text-anchor="middle" style="fill:var(--good);">exon</text><text x="158.0" y="58.0" class="track-label" text-anchor="end" style="fill:var(--ink);">copy 2</text><line x1="170" y1="54" x2="830" y2="54" style="stroke:var(--rule-strong)" stroke-width="1"/><rect x="170.0" y="49" width="83.3" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="457.7" y="49" width="28.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="645.0" y="49" width="185.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="171.0" y="47" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="180.0" y="57.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">–</text><rect x="424.5" y="47" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="433.5" y="57.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">A</text><rect x="460.2" y="47" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="469.2" y="57.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><rect x="643.7" y="47" width="18" height="14" rx="3" style="fill:var(--read-outlier);stroke:var(--rule-strong)"/><text x="652.7" y="57.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">T</text><text x="158.0" y="77.0" class="track-label" text-anchor="end" style="fill:var(--ink);">copy 3</text><line x1="170" y1="73" x2="830" y2="73" style="stroke:var(--rule-strong)" stroke-width="1"/><rect x="170.0" y="68" width="83.3" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="457.7" y="68" width="28.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="645.0" y="68" width="185.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="171.0" y="66" width="18" height="14" rx="3" style="fill:var(--read-outlier);stroke:var(--rule-strong)"/><text x="180.0" y="76.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">+1</text><rect x="424.5" y="66" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="433.5" y="76.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">A</text><rect x="460.2" y="66" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="469.2" y="76.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><rect x="643.7" y="66" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="652.7" y="76.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><text x="158.0" y="96.0" class="track-label" text-anchor="end" style="fill:var(--ink);">copy 4</text><line x1="170" y1="92" x2="830" y2="92" style="stroke:var(--rule-strong)" stroke-width="1"/><rect x="170.0" y="87" width="83.3" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="457.7" y="87" width="28.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="645.0" y="87" width="185.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="171.0" y="85" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="180.0" y="95.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">–</text><rect x="424.5" y="85" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="433.5" y="95.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">A</text><rect x="460.2" y="85" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="469.2" y="95.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><rect x="643.7" y="85" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="652.7" y="95.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><text x="158.0" y="115.0" class="track-label" text-anchor="end" style="fill:var(--ink);">copy 5</text><line x1="170" y1="111" x2="830" y2="111" style="stroke:var(--rule-strong)" stroke-width="1"/><rect x="170.0" y="106" width="83.3" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="457.7" y="106" width="28.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="645.0" y="106" width="185.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="171.0" y="104" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="180.0" y="114.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">–</text><rect x="424.5" y="104" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="433.5" y="114.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">A</text><rect x="460.2" y="104" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="469.2" y="114.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><rect x="643.7" y="104" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="652.7" y="114.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><text x="158.0" y="134.0" class="track-label" text-anchor="end" style="fill:var(--ink);">copy 6</text><line x1="170" y1="130" x2="830" y2="130" style="stroke:var(--rule-strong)" stroke-width="1"/><rect x="170.0" y="125" width="83.3" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="457.7" y="125" width="28.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="645.0" y="125" width="185.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="171.0" y="123" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="180.0" y="133.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">–</text><rect x="424.5" y="123" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="433.5" y="133.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">A</text><rect x="460.2" y="123" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="469.2" y="133.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><rect x="643.7" y="123" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="652.7" y="133.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><text x="158.0" y="153.0" class="track-label" text-anchor="end" style="fill:var(--ink);">copy 7</text><line x1="170" y1="149" x2="830" y2="149" style="stroke:var(--rule-strong)" stroke-width="1"/><rect x="170.0" y="144" width="83.3" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="457.7" y="144" width="28.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="645.0" y="144" width="185.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="171.0" y="142" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="180.0" y="152.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">–</text><rect x="424.5" y="142" width="18" height="14" rx="3" style="fill:var(--read-outlier);stroke:var(--rule-strong)"/><text x="433.5" y="152.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">T</text><rect x="460.2" y="142" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="469.2" y="152.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><rect x="643.7" y="142" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="652.7" y="152.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><text x="158.0" y="172.0" class="track-label" text-anchor="end" style="fill:var(--ink);">copy 8</text><line x1="170" y1="168" x2="830" y2="168" style="stroke:var(--rule-strong)" stroke-width="1"/><rect x="170.0" y="163" width="83.3" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="457.7" y="163" width="28.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="645.0" y="163" width="185.0" height="10" rx="2" style="fill:var(--exonA)" opacity="0.35"/><rect x="171.0" y="161" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="180.0" y="171.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">–</text><rect x="424.5" y="161" width="18" height="14" rx="3" style="fill:var(--read-outlier);stroke:var(--rule-strong)"/><text x="433.5" y="171.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">T</text><rect x="460.2" y="161" width="18" height="14" rx="3" style="fill:var(--read-outlier);stroke:var(--rule-strong)"/><text x="469.2" y="171.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">T</text><rect x="643.7" y="161" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="652.7" y="171.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><path d="M 840 85 h 6 v 52 h -6" fill="none" style="stroke:var(--muted)"/><text x="852.0" y="114.0" class="track-label" text-anchor="start" style="fill:var(--muted);">identical</text><text x="170.0" y="208.0" class="track-label" text-anchor="start" style="fill:var(--ink);font-weight:600">three spliced reads that align equally well to all 7 copies (drawn schematically on the real positions)</text><line x1="170.0" y1="232" x2="830.0" y2="232" style="stroke:var(--arc)" stroke-width="1"/><rect x="170.0" y="228" width="83.3" height="8" style="fill:var(--read)"/><rect x="457.7" y="228" width="28.0" height="8" style="fill:var(--read)"/><rect x="645.0" y="228" width="185.0" height="8" style="fill:var(--read)"/><rect x="171.0" y="225" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="180.0" y="235.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">–</text><rect x="460.2" y="225" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="469.2" y="235.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><rect x="643.7" y="225" width="18" height="14" rx="3" style="fill:var(--read-outlier);stroke:var(--rule-strong)"/><text x="652.7" y="235.5" class="track-label" text-anchor="middle" style="fill:#fff;font-weight:600">T</text><text x="852.0" y="236.0" class="track-label" text-anchor="start" style="fill:var(--good);font-weight:600">carries copy 2</text><text x="170.0" y="252.0" class="track-label" text-anchor="start" style="fill:var(--muted);">carries the T that only copy 2 has</text><line x1="170.0" y1="278" x2="830.0" y2="278" style="stroke:var(--arc)" stroke-width="1"/><rect x="170.0" y="274" width="83.3" height="8" style="fill:var(--read)"/><rect x="457.7" y="274" width="28.0" height="8" style="fill:var(--read)"/><rect x="645.0" y="274" width="185.0" height="8" style="fill:var(--read)"/><rect x="171.0" y="271" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="180.0" y="281.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">–</text><rect x="460.2" y="271" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="469.2" y="281.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><rect x="643.7" y="271" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="652.7" y="281.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><text x="852.0" y="282.0" class="track-label" text-anchor="start" style="fill:var(--muted);font-weight:600">fits 4 copies</text><text x="170.0" y="298.0" class="track-label" text-anchor="start" style="fill:var(--muted);">fits copies 4, 5, 6 and 7: they differ only in the intron, which a spliced read does not cover</text><line x1="457.7" y1="324" x2="726.7" y2="324" style="stroke:var(--arc)" stroke-width="1"/><rect x="457.7" y="320" width="28.0" height="8" style="fill:var(--read)"/><rect x="645.0" y="320" width="81.7" height="8" style="fill:var(--read)"/><rect x="460.2" y="317" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="469.2" y="327.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><rect x="643.7" y="317" width="18" height="14" rx="3" style="fill:var(--surface);stroke:var(--rule-strong)"/><text x="652.7" y="327.5" class="track-label" text-anchor="middle" style="fill:var(--muted);font-weight:600">C</text><text x="852.0" y="328.0" class="track-label" text-anchor="start" style="fill:var(--bad);font-weight:600">fits 5 copies</text><text x="170.0" y="344.0" class="track-label" text-anchor="start" style="fill:var(--muted);">a shorter read: rules out copies 2 and 8, but does not reach the position that marks copy 3</text></svg></div>
+        <ul class="bullets">
+          <li>The bases where the copies of a family differ are what can tell them apart. In the thesis proposal these are the bubbles of the family’s variation graph; the code finds them by pairwise alignment and builds no graph.</li>
+          <li><b>More copies first:</b> reads whose second place is nearly as good as their first also build transcripts at the family’s other copies (one read is enough there). Since 21 Dec 2026 such a transcript stays only when at least one primary read without a rival place shows its intron chain; the others go to a side file. Judged by the origin of their reads on three individuals, 0.67–0.81 of those kept are real, against 0.21–0.41 of all. A119b before this rule: 5,337 more loci, 6,936 transcripts. Every remaining locus gets a label.</li>
+          <li><b>Per read:</b> a read with a nearly as good place at another locus is <b>shared</b> when that place differs in no base (it belongs to every such place) and <b>contested</b> when it differs (it stays at its primary alignment and is marked). A119b: 235,982 reads at two or more loci; 17,408 shared, 189,524 contested, 20,239 both.</li>
+          <li><b>Per copy:</b> a near-tied read <b>carries</b> the copy that alone has the fewest mismatches, <b>fits</b> every copy that shares the fewest, and lacks the others. A copy is <b>supported</b> when 2 or more reads carry it, <b>identical</b> when the reads that fit it fit another copy as well, <b>not carried</b> when none fits and 59 or more lack it, <b>unconfirmed</b> when the reads are too few. A119b, 4,053 family members (the 3,675 above and, since 14 Dec, 378 unspliced loci joined to a family): 1,274 supported, 890 identical, 55 not carried, 630 unconfirmed, 1,204 with no tied read.</li>
+          <li><b>Per locus:</b> an expectation-maximisation over the tied reads, weighted by alignment score, labels each locus expressed, shared or homology only (under one read). A119b: 64,616 / 470 / 4,439 of 69,525 loci.</li>
+          <li><b>Counts:</b> one table per gene and per merged gene A--B for the reads A and B share. A119b: 65,151 genes, 7,446 merged genes, 37,647 reads on merged genes.</li>
+          <li>Limits. The differing bases are the reference’s: on another individual (HG002 on CHM13, judged on its own haplotypes) a read truly comes from 262 of 435 supported places (0.60). At a contested place the primary alignment is right about 7 times in 10, and no re-ranking rule did better. “Supported” is evidence, not proof of expression.</li>
+          <li>The step shown here until 14 Dec, an exact test that assigned single reads to a copy, left the pipeline on 2026-11-22: on A119b it assigned 4,860 of 200,817 tied rows, and against gorilla haplotypes it was right 129 times to the primary alignment’s 125. It can still be run by name.</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="q">Haplotypes · which of a gene’s two parental copies did a read come from? &nbsp; Default side product since 2026-12-08.</p>
+
+    <div class="step">
+      <div class="chip">7</div>
+      <div class="step-body">
+        <h3>Two haplotypes per gene, from the base changes its reads carry together <span class="badge current">LINKAGE RULE CHANGED 2026-12-08</span></h3>
+        <div class="mono-line">hap_phase.py report sample.final.gtf reads.bam PREFIX THREADS sample.fam.loci.tsv --extra</div>
+        <div class="card" style="padding:12px 16px"><svg width="960" height="309" viewBox="0 0 960 309"><text x="170" y="14" class="track-label" text-anchor="start" style="fill:var(--ink);font-weight:600">one gene outside the families · ten reads · ● = the read carries the base change, ○ = the reference base</text><text x="250" y="40" class="track-label" text-anchor="middle" style="fill:var(--ink);font-weight:600">site 1</text><text x="250" y="54" class="track-label" text-anchor="middle" style="fill:var(--muted);">already placed</text><line x1="250" y1="62" x2="250" y2="241" style="stroke:var(--rule)" stroke-width="1" stroke-dasharray="2,3"/><text x="400" y="40" class="track-label" text-anchor="middle" style="fill:var(--ink);font-weight:600">site 2</text><text x="400" y="54" class="track-label" text-anchor="middle" style="fill:var(--muted);">already placed</text><line x1="400" y1="62" x2="400" y2="241" style="stroke:var(--rule)" stroke-width="1" stroke-dasharray="2,3"/><text x="570" y="40" class="track-label" text-anchor="middle" style="fill:var(--ink);font-weight:600">site 3</text><text x="570" y="54" class="track-label" text-anchor="middle" style="fill:var(--muted);">candidate</text><line x1="570" y1="62" x2="570" y2="241" style="stroke:var(--rule)" stroke-width="1" stroke-dasharray="2,3"/><text x="745" y="40" class="track-label" text-anchor="middle" style="fill:var(--ink);font-weight:600">site 4</text><text x="745" y="54" class="track-label" text-anchor="middle" style="fill:var(--muted);">candidate</text><line x1="745" y1="62" x2="745" y2="241" style="stroke:var(--rule)" stroke-width="1" stroke-dasharray="2,3"/><line x1="170" y1="78" x2="830" y2="78" style="stroke:var(--exonA)" stroke-width="5" opacity="0.3" stroke-linecap="round"/><circle cx="250" cy="78" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="400" cy="78" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="570" cy="78" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="745" cy="78" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><line x1="170" y1="95" x2="830" y2="95" style="stroke:var(--exonA)" stroke-width="5" opacity="0.3" stroke-linecap="round"/><circle cx="250" cy="95" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="400" cy="95" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="570" cy="95" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="745" cy="95" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><line x1="170" y1="112" x2="830" y2="112" style="stroke:var(--exonA)" stroke-width="5" opacity="0.3" stroke-linecap="round"/><circle cx="250" cy="112" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="400" cy="112" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="570" cy="112" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="745" cy="112" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><line x1="170" y1="129" x2="830" y2="129" style="stroke:var(--exonA)" stroke-width="5" opacity="0.3" stroke-linecap="round"/><circle cx="250" cy="129" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="400" cy="129" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="570" cy="129" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="745" cy="129" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><line x1="170" y1="146" x2="830" y2="146" style="stroke:var(--exonA)" stroke-width="5" opacity="0.3" stroke-linecap="round"/><circle cx="250" cy="146" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="400" cy="146" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="570" cy="146" r="5" style="fill:var(--exonA);stroke:var(--exonA)" stroke-width="1.4"/><circle cx="745" cy="146" r="5" style="fill:var(--surface);stroke:var(--read-outlier)" stroke-width="2.4"/><line x1="170" y1="171" x2="830" y2="171" style="stroke:var(--exonB)" stroke-width="5" opacity="0.3" stroke-linecap="round"/><circle cx="250" cy="171" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="400" cy="171" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="570" cy="171" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="745" cy="171" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><line x1="170" y1="188" x2="830" y2="188" style="stroke:var(--exonB)" stroke-width="5" opacity="0.3" stroke-linecap="round"/><circle cx="250" cy="188" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="400" cy="188" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="570" cy="188" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="745" cy="188" r="5" style="fill:var(--exonB);stroke:var(--read-outlier)" stroke-width="2.4"/><line x1="170" y1="205" x2="830" y2="205" style="stroke:var(--exonB)" stroke-width="5" opacity="0.3" stroke-linecap="round"/><circle cx="250" cy="205" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="400" cy="205" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="570" cy="205" r="5" style="fill:var(--exonB);stroke:var(--read-outlier)" stroke-width="2.4"/><circle cx="745" cy="205" r="5" style="fill:var(--exonB);stroke:var(--read-outlier)" stroke-width="2.4"/><line x1="170" y1="222" x2="830" y2="222" style="stroke:var(--exonB)" stroke-width="5" opacity="0.3" stroke-linecap="round"/><circle cx="250" cy="222" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="400" cy="222" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="570" cy="222" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="745" cy="222" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><line x1="170" y1="239" x2="830" y2="239" style="stroke:var(--exonB)" stroke-width="5" opacity="0.3" stroke-linecap="round"/><circle cx="250" cy="239" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="400" cy="239" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="570" cy="239" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><circle cx="745" cy="239" r="5" style="fill:var(--surface);stroke:var(--exonB)" stroke-width="1.4"/><path d="M 158 72 h -6 v 80 h 6" fill="none" style="stroke:var(--exonA)"/><text x="146" y="116" class="track-label" text-anchor="end" style="fill:var(--exonA);font-weight:600">haplotype 0</text><path d="M 158 165 h -6 v 80 h 6" fill="none" style="stroke:var(--exonB)"/><text x="146" y="209" class="track-label" text-anchor="end" style="fill:var(--exonB);font-weight:600">haplotype 1</text><text x="570" y="265" class="track-label" text-anchor="middle" style="fill:var(--good);font-weight:600">9 of 10 linking reads agree</text><text x="570" y="280" class="track-label" text-anchor="middle" style="fill:var(--good);">0.9 ≥ 0.8 → joins</text><text x="745" y="265" class="track-label" text-anchor="middle" style="fill:var(--bad);font-weight:600">7 of 10 linking reads agree</text><text x="745" y="280" class="track-label" text-anchor="middle" style="fill:var(--bad);">0.7 &lt; 0.8 → left out</text><text x="745" y="295" class="track-label" text-anchor="middle" style="fill:var(--muted);">(joined before: score 7 − 3 = 4 ≥ 3)</text><text x="325.0" y="265" class="track-label" text-anchor="middle" style="fill:var(--muted);">these sites define the two haplotypes</text><circle cx="856" cy="88" r="5" style="fill:var(--surface);stroke:var(--read-outlier)" stroke-width="2.4"/><text x="868" y="92" class="track-label" text-anchor="start" style="fill:var(--muted);">read that</text><text x="868" y="106" class="track-label" text-anchor="start" style="fill:var(--muted);">disagrees</text></svg></div>
+        <ul class="bullets">
+          <li>For every gene outside the families with at least 20 reads: a site is a position where 20–80% of the covering reads carry the same base change. Reads that cover two sites link them. Each read goes to the haplotype its sites vote for. No annotation and no variant caller are used.</li>
+          <li><b>The rule that changed:</b> a candidate site joins the gene’s haplotypes only when its link score (agreeing minus disagreeing reads) is at least 3 <b>and at least 0.8 of its linking reads agree</b>. Before, the score alone decided, so a site like site 4 joined and could land on the wrong side.</li>
+          <li>Judged against the parents’ assemblies (HG002 chr16–19, gorilla KB3781): sites on the wrong side were 348 of 6,343 and 421 of 38,407 before, and are 3 of 5,010 and 5 of 35,849 now. Reads on the right parent 0.995 and 0.999; the number of reads assigned is unchanged. Between three WTC11 replicates, genes with a site phased opposite ways fell from 260 of 6,854 to 0 of 6,326.</li>
+          <li>The rule was chosen among three on these same samples; it has not yet been checked on a sample outside them.</li>
+          <li>A119b: 24,841 genes with 20 reads or more, two haplotypes in 17,297; isoform use differs between the haplotypes in 131 of 6,446 genes tested, and 527 of 106,885 junctions are allele-specific.</li>
+          <li>Since 2026-12-10, with the genome given, the stage also writes the phased sites as a VCF (sites that pass its filter are real heterozygous sites 0.98–0.99 of the time) and one transcript per haplotype.</li>
+          <li>With the reads split by haplotype, isoform use and the use of each intron are tested between the two haplotypes (Fisher exact test per intron). Two samples can then be compared with the stage <b>hapcompare</b>, run by name.</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="q">Amounts · how many reads does each transcript and each copy have?</p>
+
+    <div class="step">
+      <div class="chip">8</div>
+      <div class="step-body">
+        <h3>Count the reads <span class="badge current">DEFAULT SINCE 2026-12-22</span></h3>
+        <div class="mono-line">utilities gtf-tpm sample.final.gtf OUT.gtf --bam reads.bam</div>
+        <div class="scroll" style="overflow-x:auto"><table class="datatable"><thead><tr><th>Count</th><th>Written to</th><th>EM?</th><th>A read with several places</th></tr></thead><tbody>
+          <tr><td><b>Per transcript</b></td><td>final GTF: count, TPM</td><td>yes, between the isoforms its primary alignment fits</td><td>counts once, at its primary alignment</td></tr>
+          <tr><td><b>Per locus, near-tied reads shared out</b></td><td>copies GTF: reads_em, copies_status</td><td>yes, between the loci</td><td>shared among every place within 10 units of its best score</td></tr>
+          <tr><td><b>Per gene and merged gene</b></td><td>merged_counts.tsv</td><td>no</td><td>counts for the merged gene A--B when the places are identical, otherwise at its primary</td></tr>
+        </tbody></table></div>
+        <ul class="bullets">
+          <li><b>Which transcripts a read fits:</b> only primary alignments are counted. A read fits a transcript when its introns are a contiguous part of the transcript’s introns and its ends lie at most 10 bp outside the exons they fall in. A read cut short therefore still counts. A read that fits no transcript is not counted.</li>
+          <li><b>EM between isoforms:</b> a read that fits several isoforms is shared in proportion to their current counts, and this is repeated until no count moves by more than 0.01 read. A read end within 50 bp of an isoform’s own end raises the weight of that isoform. Without this, a short isoform inside a longer one would lose all its reads to the longer one.</li>
+          <li><b>TPM</b> = count / all counts × 1,000,000. There is no division by length, because one long read is one molecule.</li>
+          <li><b>Multimappers in the final GTF:</b> tied secondary alignments help to build transcripts (step 2) but are not counted, so no read counts twice. This EM does not move a read from one gene copy to another. When copies tie exactly, minimap2 has picked the primary arbitrarily, so the split between identical copies is not evidence of which copy is expressed.</li>
+          <li><b>EM between loci</b> (step 6): reads with one place stay fixed. A near-tied read is shared by the locus counts and by how far each place’s score is below its best. The result labels each locus as expressed, shared or homology only. It does not change the count or TPM of the final GTF.</li>
+          <li><b>For near-identical copies, read the family or the merged gene, not the single copy.</b></li>
+          <li>Tested on 1,000,000 simulated reads for each of six species. Spliced transcripts within 20% of the true amount, human: ours 17,336, StringTie 13,454, FLAIR 11,076. Loci, human: ours 10,902, FLAIR 11,320, StringTie 10,413, IsoQuant 4,884 (10,066 after correcting its amounts by one constant factor). FLAIR is the most accurate at loci in all six species. This way of counting was added to the test after the first scores had been seen. Loci with a similar copy receive 0.73–0.94 of their true total.</li>
+        </ul>
+      </div>
+    </div>
+
+  <footer>Rustle · steps 1–8 describe tools/rustle_pipeline.sh all at the defaults of 2026-12-22 (register rows 2420 to 2435, 2504b, 2511, 2582, 2584, 2603, 2605, 2607, 2608); the counts are older: the A119b counts in step 3 are from the run of 2026-12-10 on CHM13 (register row 2316) and those in steps 4 to 7 from a rerun of 2026-12-14 (family stage at asm10, copies report with unspliced family members), the RefSeq comparison in step 3 from the assembler comparison of 2026-12-10 and 11, the two-tier figures in step 5 from 2026-12-09 on 13 samples · step 2 numbers are from rows 2242, 2243 and 2584, simulated families scored on the final GTF · step 8 numbers are from row 2607 · step 7: rule of 2026-12-08, truth figures from HG002, gorilla KB3781 and WTC11, reads schematic · detecting copies the reference lacks (O3) is not shown: how to integrate it is still being worked out · the figures in steps 5 and 6 use real loci of the A119b run of 2026-11-09; the reads in steps 3 and 6 are schematic</footer>
+  </div>
+  <div class="panel" id="panel-rules"><iframe id="rules-frame" src="rules.html" title="Rules compared with StringTie, FLAIR and IsoQuant" style="width:100%;height:85vh;border:0;display:block"></iframe></div>
+  <div class="panel" id="panel-simulations"><div class="tabs" role="tablist" aria-label="Simulations"><button class="tab-btn sub-btn active" role="tab" aria-selected="true" data-sub="simulations">Our simulations</button><button class="tab-btn sub-btn" role="tab" aria-selected="false" data-sub="lrgasp">LRGASP benchmark</button></div><iframe data-sub="simulations" src="simulations.html" title="Simulations: precision and recall against StringTie, FLAIR and IsoQuant" style="width:100%;height:85vh;border:0;display:block"></iframe><iframe data-sub="lrgasp" data-src="lrgasp.html" title="Rustle on the LRGASP scale" style="width:100%;height:85vh;border:0;display:none"></iframe></div>
+</div>
+
+<script>
+(function(){
+  var btns = document.querySelectorAll(".tab-btn[data-tab]"), subs = document.querySelectorAll(".sub-btn");
+  function fit(frame){ try { frame.style.height = (frame.contentDocument.documentElement.scrollHeight + 20) + "px"; } catch(e){} }
+  function show(name){
+    var sub = name === "lrgasp" ? name : "simulations";
+    if (name === "lrgasp") name = "simulations";
+    subs.forEach(function(b){ var on = b.dataset.sub === sub; b.classList.toggle("active", on); b.setAttribute("aria-selected", on); });
+    document.querySelectorAll("iframe[data-sub]").forEach(function(f){
+      var on = f.dataset.sub === sub;
+      f.style.display = on ? "block" : "none";
+      if (on && name === "simulations" && f.dataset.src){ f.src = f.dataset.src; delete f.dataset.src; }
+    });
+    if (!document.getElementById("panel-" + name)) name = "steps";
+    btns.forEach(function(b){
+      var on = b.dataset.tab === name, panel = document.getElementById("panel-" + b.dataset.tab), frame = panel.querySelector(b.dataset.tab === "simulations" ? 'iframe[data-sub="' + sub + '"]' : "iframe");
+      b.classList.toggle("active", on); b.setAttribute("aria-selected", on); panel.classList.toggle("active", on);
+      if (on && frame) fit(frame);
+    });
+  }
+  btns.forEach(function(b){ b.addEventListener("click", function(){ location.hash = b.dataset.tab; show(b.dataset.tab); }); });
+  subs.forEach(function(b){ b.addEventListener("click", function(){ location.hash = b.dataset.sub; show(b.dataset.sub); }); });
+  document.querySelectorAll(".panel iframe").forEach(function(f){ f.addEventListener("load", function(){ fit(f); }); });
+  window.addEventListener("hashchange", function(){ show(location.hash.slice(1)); });
+  show(location.hash.slice(1));
+})();
+(function(){
+  "use strict";
+  function css(v){return "var("+v+")";}
+  function el(tag, attrs){
+    var n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (var k in attrs){
+      var v = attrs[k];
+      if ((k==="fill"||k==="stroke") && typeof v==="string" && v.indexOf("var(")===0) n.style.setProperty(k, v);
+      else n.setAttribute(k, v);
+    }
+    return n;
+  }
+  function text(x,y,str,cls,anchor,fill){
+    var attrs = {x:x,y:y,class:cls||"track-label","text-anchor":anchor||"start"};
+    if (fill) attrs.fill = fill;
+    var t = el("text",attrs);
+    t.textContent = str; return t;
+  }
+
+  // =========================== DE NOVO PANELS ===========================
+
+  // ---------- 2. which alignments build loci ----------
+  (function(){
+    var svg = document.getElementById("svg-p2");
+    var y=14, h=44, w=280, x=[40,340,640];
+    var head=["EVERY PRIMARY ALIGNMENT","ANY ALIGNMENT OF A TIED READ","EVERYTHING ELSE"];
+    var what=["used (as in every assembler)","used (the one difference)","not used"];
+    var ok=[true,true,false];
+    x.forEach(function(xx,i){
+      svg.appendChild(el("rect",{x:xx,y:y,width:w,height:h,rx:5,fill: ok[i]?css('--good-soft'):css('--surface-2'),
+        stroke: ok[i]?css('--good'):css('--rule-strong')}));
+      svg.appendChild(text(xx+w/2,y+19,head[i],"track-label","middle",ok[i]?css('--good'):css('--muted')));
+      svg.appendChild(text(xx+w/2,y+34,what[i],"track-label","middle",ok[i]?css('--good'):css('--muted')));
+    });
+    svg.appendChild(text(x[1]+w/2,y+h+18,"ms equal to the read's best ms","track-label","middle",css('--good')));
+    svg.appendChild(text(x[2]+w/2,y+h+18,"all other secondary alignments","track-label","middle"));
+  })();
+
+  // ---------- 3. reads with one intron chain become one isoform ----------
+  (function(){
+    var svg = document.getElementById("svg-p3");
+    var x0=70,x1=900, lo=0, hi=6000;
+    function X(v){return x0+(v-lo)/(hi-lo)*(x1-x0);}
+
+    // two loci, one intron chain shown at each
+    var panels=[
+      {y0:14, name:"NPIPB3  ·  chr16 locus", exons:[[300,700],[1600,2000],[3400,3800],[5100,5700]],
+       starts:[280,300,150,300,300,300], ends:[5750,5700,5700,5900,5700,5700], out:[2,3], rep:[280,5750], n:"6 reads"},
+      {y0:180, name:"NPIPB4  ·  a different chr16 locus", exons:[[400,850],[1500,1850],[3600,4100],[5000,5600]],
+       starts:[380,400,400,250,400], ends:[5650,5600,5600,5600,5850], out:[3,4], rep:[380,5650], n:"5 reads"}
+    ];
+    panels.forEach(function(P){
+      svg.appendChild(text(x0, P.y0, P.name+"  —  "+P.n+" sharing one intron chain", "track-label"));
+      var nr=P.starts.length;
+      for (var r=0;r<nr;r++){
+        var y=P.y0+22+r*13, s=P.starts[r], en=P.ends[r];
+        var bad = P.out.indexOf(r)>=0;
+        P.exons.forEach(function(ex,idx){
+          var xs=Math.max(ex[0],s), xe=Math.min(ex[1],en);
+          if (idx===0) xs=s; if (idx===P.exons.length-1) xe=en;
+          svg.appendChild(el("rect",{x:X(xs),y:y-3,width:Math.max(1,X(xe)-X(xs)),height:6,
+            fill:bad?css('--read-outlier'):css('--read')}));
+        });
+        for(var i=0;i<P.exons.length-1;i++){
+          var mx=(X(P.exons[i][1])+X(P.exons[i+1][0]))/2;
+          svg.appendChild(el("path",{d:"M "+X(P.exons[i][1])+" "+y+" Q "+mx+" "+(y-5)+" "+X(P.exons[i+1][0])+" "+y,
+            fill:"none",stroke:css('--arc'),"stroke-width":0.9}));
+        }
+      }
+      // the assembled isoform
+      var yr=P.y0+22+nr*13+22;
+      var cs=X(P.rep[0]), ce=X(P.rep[1]);
+      svg.appendChild(el("line",{x1:cs,y1:P.y0+12,x2:cs,y2:yr+6,stroke:css('--good'),"stroke-width":1.3,"stroke-dasharray":"2,2"}));
+      svg.appendChild(el("line",{x1:ce,y1:P.y0+12,x2:ce,y2:yr+6,stroke:css('--good'),"stroke-width":1.3,"stroke-dasharray":"2,2"}));
+      P.exons.forEach(function(ex){svg.appendChild(el("rect",{x:X(ex[0]),y:yr-6,width:X(ex[1])-X(ex[0]),height:12,rx:2,fill:css('--exonA')}));});
+      for(var j=0;j<P.exons.length-1;j++){
+        svg.appendChild(el("line",{x1:X(P.exons[j][1]),y1:yr,x2:X(P.exons[j+1][0]),y2:yr,stroke:css('--exonA'),"stroke-width":1.1}));
+      }
+      svg.appendChild(text(x0-6, yr+4, "ISO", "track-label", "end", css('--exonA')));
+      svg.appendChild(text((cs+ce)/2, yr+24, "assembled isoform — written to the GTF with its read count", "track-label","middle",css('--exonA')));
+    });
+    svg.appendChild(text(480, 336, "same rule at every locus, for every intron chain — 222,615 transcripts genome-wide in A119b", "track-label","middle"));
+  })();
+
+})();
+</script>
+</body></html>

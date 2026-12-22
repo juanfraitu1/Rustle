@@ -1,0 +1,101 @@
+{
+ "sample": "A119b",
+ "copies": {
+  "rustle": 41,
+  "primary": 25,
+  "gained": 16,
+  "lost": 0,
+  "gained_fam": {
+   "BPY2": 2,
+   "TSPY": 14
+  },
+  "gained_also": {
+   "StringTie": 10,
+   "FLAIR_paralogs": 10,
+   "IsoQuant_secondary": 0
+  },
+  "gained_no_other": 4,
+  "only_rustle": 4,
+  "only_rustle_fam": {
+   "TSPY": 4
+  },
+  "missed": 5,
+  "missed_fam": {
+   "CDY": 1,
+   "PRY": 2,
+   "TSPY": 2
+  },
+  "missed_by": {
+   "StringTie": 3,
+   "FLAIR_paralogs": 5,
+   "IsoQuant_secondary": 0
+  },
+  "tools": {
+   "StringTie": 38,
+   "FLAIR_paralogs": 40,
+   "IsoQuant_secondary": 11
+  },
+  "rustle_not_tool": {
+   "StringTie": 6,
+   "FLAIR_paralogs": 6,
+   "IsoQuant_secondary": 30
+  }
+ },
+ "chains": {
+  "rustle": 34,
+  "primary": 28,
+  "gained": 6,
+  "lost": 0,
+  "gained_fam": {
+   "HSFY": 1,
+   "RBMY": 3,
+   "TSPY": 2
+  },
+  "gained_also": {
+   "StringTie": 2,
+   "FLAIR_paralogs": 2,
+   "IsoQuant_secondary": 0
+  },
+  "gained_no_other": 3,
+  "only_rustle": 3,
+  "only_rustle_fam": {
+   "HSFY": 1,
+   "TSPY": 2
+  },
+  "missed": 3,
+  "missed_fam": {
+   "BPY2": 1,
+   "HSFY": 1,
+   "TSPY": 1
+  },
+  "missed_by": {
+   "StringTie": 1,
+   "FLAIR_paralogs": 2,
+   "IsoQuant_secondary": 1
+  },
+  "tools": {
+   "StringTie": 28,
+   "FLAIR_paralogs": 26,
+   "IsoQuant_secondary": 5
+  },
+  "rustle_not_tool": {
+   "StringTie": 7,
+   "FLAIR_paralogs": 10,
+   "IsoQuant_secondary": 30
+  },
+  "tool_lacks": {
+   "StringTie": {
+    "different_chain_there": 5,
+    "nothing_there": 2
+   },
+   "FLAIR_paralogs": {
+    "different_chain_there": 10,
+    "nothing_there": 0
+   },
+   "IsoQuant_secondary": {
+    "different_chain_there": 6,
+    "nothing_there": 24
+   }
+  }
+ }
+}

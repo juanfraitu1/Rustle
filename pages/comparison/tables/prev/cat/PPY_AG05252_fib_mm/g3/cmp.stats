@@ -1,0 +1,127 @@
+# gffcompare v0.12.10 | Command line was:
+#gffcompare -r ref.gtf -o cmp stringtie.gtf rustle_with_secondary.gtf isoquant.gtf flair.gtf bambu.gtf
+#
+
+#= Summary for dataset: stringtie.gtf 
+#     Query mRNAs :   72339 in   23205 loci  (66155 multi-exon transcripts)
+#            (11634 multi-transcript loci, ~3.1 transcripts per locus)
+# Reference mRNAs :  153843 in   18755 loci  (150375 multi-exon)
+# Super-loci w/ reference transcripts:    12074
+#-----------------| Sensitivity | Precision  |
+        Base level:    40.1     |    36.7    |
+        Exon level:    36.4     |    68.3    |
+      Intron level:    46.4     |    77.7    |
+Intron chain level:    10.7     |    24.3    |
+  Transcript level:    10.5     |    22.3    |
+       Locus level:    54.1     |    45.0    |
+
+     Matching intron chains:   16062
+       Matching transcripts:   16164
+              Matching loci:   10155
+
+          Missed exons:  151336/471755	( 32.1%)
+           Novel exons:   35355/204502	( 17.3%)
+        Missed introns:   85590/297042	( 28.8%)
+         Novel introns:   18888/177500	( 10.6%)
+           Missed loci:    6508/18755	( 34.7%)
+            Novel loci:    9156/23205	( 39.5%)
+
+#= Summary for dataset: rustle_with_secondary.gtf 
+#     Query mRNAs :   57173 in   16703 loci  (55878 multi-exon transcripts)
+#            (10082 multi-transcript loci, ~3.4 transcripts per locus)
+# Reference mRNAs :  153843 in   18755 loci  (150375 multi-exon)
+# Super-loci w/ reference transcripts:    11780
+#-----------------| Sensitivity | Precision  |
+        Base level:    37.6     |    54.5    |
+        Exon level:    35.8     |    72.5    |
+      Intron level:    44.4     |    81.1    |
+Intron chain level:    10.6     |    28.6    |
+  Transcript level:    10.4     |    28.0    |
+       Locus level:    53.5     |    61.8    |
+
+     Matching intron chains:   15988
+       Matching transcripts:   16028
+              Matching loci:   10040
+
+          Missed exons:  165143/471755	( 35.0%)
+           Novel exons:   25718/219188	( 11.7%)
+        Missed introns:   94157/297042	( 31.7%)
+         Novel introns:   13277/162530	(  8.2%)
+           Missed loci:    6850/18755	( 36.5%)
+            Novel loci:    3947/16703	( 23.6%)
+
+#= Summary for dataset: isoquant.gtf 
+#     Query mRNAs :   42310 in   15364 loci  (42147 multi-exon transcripts)
+#            (9189 multi-transcript loci, ~2.8 transcripts per locus)
+# Reference mRNAs :  153843 in   18755 loci  (150375 multi-exon)
+# Super-loci w/ reference transcripts:    11064
+#-----------------| Sensitivity | Precision  |
+        Base level:    34.6     |    55.7    |
+        Exon level:    30.1     |    71.1    |
+      Intron level:    37.9     |    81.3    |
+Intron chain level:     8.4     |    30.0    |
+  Transcript level:     8.2     |    29.9    |
+       Locus level:    46.0     |    57.4    |
+
+     Matching intron chains:   12650
+       Matching transcripts:   12651
+              Matching loci:    8620
+
+          Missed exons:  195417/471755	( 41.4%)
+           Novel exons:   22178/169294	( 13.1%)
+        Missed introns:  112837/297042	( 38.0%)
+         Novel introns:   13449/138359	(  9.7%)
+           Missed loci:    7566/18755	( 40.3%)
+            Novel loci:    3471/15364	( 22.6%)
+
+#= Summary for dataset: flair.gtf 
+#     Query mRNAs :  314258 in   57155 loci  (231157 multi-exon transcripts)
+#            (15970 multi-transcript loci, ~5.5 transcripts per locus)
+# Reference mRNAs :  153843 in   18755 loci  (150375 multi-exon)
+# Super-loci w/ reference transcripts:    11664
+#-----------------| Sensitivity | Precision  |
+        Base level:    49.0     |    18.8    |
+        Exon level:    41.4     |    37.0    |
+      Intron level:    49.7     |    43.3    |
+Intron chain level:    11.5     |     7.5    |
+  Transcript level:    11.4     |     5.6    |
+       Locus level:    50.7     |    16.5    |
+
+     Matching intron chains:   17368
+       Matching transcripts:   17573
+              Matching loci:    9515
+
+          Missed exons:  142827/471755	( 30.3%)
+           Novel exons:  158946/623584	( 25.5%)
+        Missed introns:   83179/297042	( 28.0%)
+         Novel introns:   56200/341239	( 16.5%)
+           Missed loci:    6529/18755	( 34.8%)
+            Novel loci:   42649/57155	( 74.6%)
+
+#= Summary for dataset: bambu.gtf 
+#     Query mRNAs :   11902 in    9518 loci  (11902 multi-exon transcripts)
+#            (2051 multi-transcript loci, ~1.3 transcripts per locus)
+# Reference mRNAs :  153843 in   18755 loci  (150375 multi-exon)
+# Super-loci w/ reference transcripts:     8581
+#-----------------| Sensitivity | Precision  |
+        Base level:    18.8     |    88.9    |
+        Exon level:    22.8     |    91.7    |
+      Intron level:    25.0     |    96.1    |
+Intron chain level:     5.7     |    71.6    |
+  Transcript level:     5.5     |    71.6    |
+       Locus level:    39.7     |    80.0    |
+
+     Matching intron chains:    8518
+       Matching transcripts:    8518
+              Matching loci:    7451
+
+          Missed exons:  272742/471755	( 57.8%)
+           Novel exons:    2896/88589	(  3.3%)
+        Missed introns:  167376/297042	( 56.3%)
+         Novel introns:    2136/77160	(  2.8%)
+           Missed loci:   10166/18755	( 54.2%)
+            Novel loci:     705/9518	(  7.4%)
+
+ Total union super-loci across all input datasets: 54063 
+  (13776 multi-transcript, ~6.7 transcripts per locus)
+360513 out of 360513 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)

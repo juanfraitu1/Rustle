@@ -1,0 +1,134 @@
+Pseudocode artifact: tabs "Simulations" and "LRGASP benchmark"
+===============================================================
+
+Artifact: "Pseudocode", public, slug 088b74f1-27b3-4420-b5fb-33fd94a65ef9
+Served files made here:
+  simulations.html   tab "Simulations"            <- simulations/build/build.py
+  lrgasp.html        its subtab "LRGASP benchmark" <- lrgasp/build/build.py
+(index.html and rules.html: see HOWTO.rules_steps.txt.)
+
+State kept here: the files published on 2026-12-22, evening (artifact version 1797963377-5966).
+  simulations.html  sha256 1cbf22e040c892173bdcf2d728dfb9b423aa2fc50c5c5fe4eaeab960fe5c4a61
+  lrgasp.html       sha256 5207c3a732ea1939d479abc26f4b1ab82ccfdb805163b2e65a2aaf309521210d
+Both builders give exactly these bytes from the tables in this folder.
+
+
+1. Rebuild the pages from the tables (seconds, python3 standard library only)
+
+  python3 simulations/build/build.py OUT/simulations.html
+  python3 lrgasp/build/build.py OUT/lrgasp.html
+  sha256sum OUT/simulations.html OUT/lrgasp.html      # compare with the two lines above
+
+  python3 lrgasp/build/build.py OUT/private.html --bambu   gives the private LRGASP page (slug daee7443-5f3e-4a43-8eb5-b0532c4e1295),
+  which keeps Bambu. The public copy leaves Bambu out; when numbers change, both pages are published again.
+
+Publish: publish_files on the slug, files simulations.html and lrgasp.html (the artifact is public: shared_live "public", artifact_title "Pseudocode").
+
+
+2. What is in each folder
+
+simulations/build
+  template.html   the page without its generated figures. Hand-made and kept in the template: the heading, the spike-in bar figure
+                  ("SIRV spike-ins: 56 of 60 found") with its caption, the footer. (Until 2026-12-22 19:13 the page also had sections
+                  1 to 4 with the pipeline diagram; that version, sha256 9601150f..., is index.html.bak_2026-12-22 in the old
+                  build folder sim_refresh_2026-12-14/page. It rebuilds the same way with `5 · Results` in tabs.py.)
+  build.py        copies the template, then runs, in this order:
+  gen2.py         accuracy figure (bars + scatter), from tables/scores.end2.tsv
+  gen3.py         gffcompare class-code figure and SQANTI3 figure, from tables/class_codes.tsv and tables/sqanti_categories.tsv
+  gen4.py         guided figure, from tables/guided/SET.guided.txt and SET.union.txt
+  gen5.py         table of the spike-ins Rustle does not report. Its rows and sentences are typed in gen5.py (traced by hand).
+  tabs.py         puts the figures into the result tabs. Always last.
+  Typed-in numbers that no table drives: the captions in gen2.py (yeast sentences, dates of the defaults), gen4.py (dates), gen5.py, and the
+  spike-in figure in template.html. build.py stops with "STALE" when the spike-in figure disagrees with tables/sirv.end2.txt.
+
+simulations/tables
+  scores.end2.tsv          set, tool, reported, correct, precision, recall, truth; "SET union N". Rustle at the default of 15 Dec 2026
+                           (RUSTLE_END_EXONS=2). THE file the accuracy figure is built from.
+  scores.pri.tsv, scores.def.tsv   earlier arms, for reference only (14 Dec, primary alignments / default seeding). Not read by the build.
+  class_codes.tsv          gffcompare class codes, multi-exon transcripts, per set and tool
+  sqanti_categories.tsv    SQANTI3 structural categories, multi-exon transcripts, per set and tool
+  guided/SET.guided.txt    output of guide_proto.py score; guided/SET.union.txt = hidden transcripts, found by any tool
+  sirv.end2.txt, sirv.pri.txt   spike-ins found / false per tool
+
+  MIXED DATES on the published page: the accuracy figure and the spike-in block are at the default of 15 Dec 2026; the class-code,
+  SQANTI3 and guided figures are from the Rustle run of 14 Dec 2026 (they were not redone on 15 Dec). The page says so.
+  StringTie, FLAIR and IsoQuant were never rerun: their runs are of 17 Nov to 14 Dec 2026.
+
+simulations/jobs    (Slurm; no path inside, everything from the environment: see config.sh and sets.tsv)
+  config.sh, paths.sh, sets.tsv   settings: RUN, RUSTLE, RUSTLE_BIN, tool folders; one line per dataset in sets.tsv
+  00_other_tools.sbatch   StringTie, IsoQuant, FLAIR without and with the guide. Once.
+  01_rustle_set.sbatch    Rustle (without and with the guide) + gffcompare + guided score + SQANTI3 for one dataset
+  02_tables.sbatch        writes simulations/tables: score.py, sirv.py, reduce_class_codes.py, reduce_sqanti.py, copies of the guided scores
+  curve.py, guide_proto.py, guided_union.py, sqanti_prep.py   helpers, copied in so that nothing is imported from the Rustle repository
+                          (curve.py = bench/famcmp/curve.py; guide_proto.py = bench/famcmp/guide_proto.py of commit 9adbaae4, since removed
+                          from the repository, tag python-2026-12-14)
+
+lrgasp/build
+  template.html   the private LRGASP page as it stood on 2026-12-22, with ten parts taken out: the chart data, the two class tables
+                  (WTC11, mouse ES), six quantification tables. Everything else (text, summary, the other tables, every number in
+                  a sentence) was edited by hand on the live page over 14 to 19 Dec 2026 and stays in the template.
+  build.py        fills the ten parts from tables/, then removes Bambu (13 table rows, one row per chart, nine sentences).
+                  One file replaces the two steps of before: the first builder (row 2413 build.py) and patch.py of 2026-12-22.
+
+lrgasp/tables
+  results_c1.json     Challenge 1 / 3 measures of every pipeline (consortium tables) and of Rustle. -> charts, class tables
+  manual504.json      the 50 loci annotated by hand
+  quant_tables.json   the six quantification tables as HTML (jobs/build_quant.py). Its key "pett" is not used: that table was edited by hand.
+  quant.A.json, quant.B.json, quant.pooled.json   Rustle's Challenge 2 measures, inputs of build_quant.py
+
+lrgasp/jobs    (Slurm; settings in config.sh: LRGASP_DATA, LRGASP_RUN, RUSTLE, RUSTLE_BIN)
+  00_fetch.sh          public consortium files and ENCODE reads
+  01_map.sbatch        reads -> BAM (wtc, es, hsim, msim). Once.
+  02_c1.sbatch         Rustle + SQANTI3 for the scorecard (wtc, es, hsim, msim)
+  03_quant.sbatch      Rustle + SQANTI3 per replicate (hsim msim wtc1-3 mix1-3 h1_1-3 de1-3)
+  04_pooled.sbatch     one pooled assembly of the twelve human replicates
+  05_tables.sbatch     writes lrgasp/tables: collect.py, manual.py, quant_score.py, quant_score_pooled.py, build_quant.py
+  c1score.py, qp.py, prep.py   helpers (the paper's measures, ported)
+
+
+3. Recalculate after a Rustle default changes
+
+Simulations (about 1 to 8 h per dataset on one node):
+  export RUN=... RUSTLE=... RUSTLE_BIN=... ; fill in simulations/jobs/sets.tsv ; cd simulations/jobs
+  for n in dme mmu dre es heart sce; do sbatch -J $n 01_rustle_set.sbatch; done
+  sbatch 02_tables.sbatch            # when all six are done
+  python3 ../build/build.py OUT/simulations.html
+  Then by hand: the dates and sentences in the captions (gen2.py, gen4.py), the missing spike-ins in gen5.py, the spike-in figure in
+  build/template.html. build.py reports STALE until the spike-in figure agrees with tables/sirv.end2.txt.
+  After such a rerun all figures are at one default, so the "14 Dec" / "15 Dec" wording must go.
+
+LRGASP (about 4 to 5 h per job):
+  export LRGASP_DATA=... LRGASP_RUN=... RUSTLE=... RUSTLE_BIN=... ; cd lrgasp/jobs
+  for n in wtc es hsim msim; do sbatch -J c1_$n 02_c1.sbatch $n; done
+  for n in hsim msim wtc1 wtc2 wtc3 mix1 mix2 mix3 h1_1 h1_2 h1_3 de1 de2 de3; do sbatch -J q_$n 03_quant.sbatch $n; done
+  sbatch 04_pooled.sbatch ; sbatch 05_tables.sbatch      # in this order, each after the one before is done
+  python3 ../build/build.py OUT/lrgasp.html
+  Then by hand in build/template.html: every sentence that quotes a number, the summary, the hand-edited tables (PET table, spike-in
+  correlation table, ledgers). The sections on loss ledgers and rule tests were made at isoform fraction 0.02 and say so.
+  build.py fails with an assert when a Bambu sentence it must change is no longer in the template.
+
+
+4. Checked and not checked (2026-12-22)
+
+Checked: both builders give the published bytes; build.py --bambu gives the private page as downloaded on 2026-12-22.
+  Run on the existing runs, the staged score.py and sirv.py give tables/scores.end2.tsv and sirv.end2.txt again; the two reduce
+  scripts made class_codes.tsv and sqanti_categories.tsv. Run on the existing LRGASP runs, the staged collect.py, manual.py,
+  quant_score.py (READING=B), quant_score_pooled.py and build_quant.py give the five tables of lrgasp/tables again, byte for byte.
+  (sirv.py: a last line "key example", different at every run, was taken out of the script and the table.)
+Not reproduced: the .sbatch files were rewritten from the jobs that ran (paths taken out, tool rerun steps merged) and were NOT run
+  in this form. The runs behind the tables used older snapshots of the driver (git 9adbaae4 and private builds for Simulations,
+  77294a95 for LRGASP), so a rerun on today's defaults will give other numbers.
+Not kept here: how the reads were simulated (fly, mouse: row 1779; zebrafish: row 1800; yeast: sim_yeast_2026-12-14/run.sbatch),
+  how the LRGASP references were unpacked and the simulation truth GTFs made (row 2413, by hand).
+
+
+5. Outside dependencies
+
+Simulations: Rustle (tools/rustle_pipeline.sh assemble --seed-pool primary [--guide]), samtools, gffcompare 0.12.10, SQANTI3 6.1,
+  StringTie (-L), IsoQuant (-d pacbio_ccs), FLAIR (collapse --trust_ends; correct + collapse with the guide), python3.
+  Per dataset: BAM (minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.1 --secondary=yes), genome FASTA, truth GTF (simulated sets:
+  the answer key; mouse ES and heart: the mouse annotation MMU.ref.gtf with the SIRV contigs; yeast: Ensembl 112 R64-1-1).
+LRGASP: Rustle (map, all, pool, utilities sample-counts), SQANTI3 6.1, samtools, seqkit, python3 with numpy, pandas, scipy,
+  statsmodels, openpyxl. Consortium files from https://cgl.gi.ucsc.edu/data/LRGASP/ (references, CAGE / QuantSeq / junction files,
+  evaluation tables of every submission, Challenge1_Figures_Data, simulation reads and truth), mouse.refTSS_v3.1.mm10.bed,
+  ENCODE cDNA-PacBio replicates (accessions in 00_fetch.sh), the paper's Supplementary Data 8-11 (supp/M11-M14.xlsx).

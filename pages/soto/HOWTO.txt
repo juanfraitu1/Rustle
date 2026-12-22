@@ -1,0 +1,78 @@
+Soto SD genes found by Rustle - how to rebuild the page
+
+WHAT IT IS
+Public artifact "Soto SD genes found by Rustle", slug 782c4f5a-6aeb-4693-bcd6-13f831456e0d
+(https://claude.ai/artifact/Fqh2bEporxi7CqTk3GFEma). State reproduced here: version 1797959241-4e03 of 22 December 2026.
+Served files:
+  index.html     845,139 bytes  the page, five tabs in one document (Soto genes, HGNC / Compara, Multicopy families,
+                                assemblers by identity, nucmer)
+  default22.js    24,102 bytes  Rustle rescored with its default of 22 December 2026: found flags of the Soto genes
+                                (A119b testis, HG002) and the Rustle columns of the Multicopy tab. index.html loads it and
+                                overwrites the data it carries.
+
+HOW THE PAGE CAME TO BE (why there is a base.html)
+The page was never built by one script. It was published on 20-21 December from soto_overlap_2026-12-20, then changed in
+place about 30 times (tabs added, tabs merged into one document, axes of the scatters). Two of those versions were
+published from outside this cluster and have no source here. So build/base.html is the page as it was live just before
+the default of 22 December (version 1797932818-ecd6), kept as the template. The grid "The same, family by family", the
+two genes looked at by hand, the list of 63 missed genes, and the HGNC / identity / nucmer tabs are fixed text and data
+inside base.html (runs of 18-20 December); nothing here recalculates them.
+What IS built from tables: default22.js (all of it) and the 36 changes of 22 December to index.html.
+
+REBUILD FROM THE TABLES (seconds, python3 standard library only)
+  build/build.sh OUTDIR
+    1. build/patch.py   tables/copies.*.tsv, sex.*.tsv, ledger.tsv, symbols.tsv, random10.txt + the data inside base.html
+                        -> the Multicopy part of default22.js (only what differs from base.html)
+    2. build/page.py    tables/a1.s1c, hg.s1c, a1.f80, hg.f80, cells.tsv + step 1 -> OUTDIR/default22.js;
+                        base.html + 36 (old text, new text) pairs -> OUTDIR/index.html
+  Checked 22 December 2026: both files are byte-identical to the published ones
+    sha256 index.html    8ff2697a4e119841946edf73dd256efd2671d5f15539ed7372d26b148f22962b
+    sha256 default22.js  6cd5ca4bd5e7f4b8544017c76c0ef2554b23f50c916767b1f76087aff7e26069
+  The first line of default22.js still names the old script path (r2605_family_members/page/edits.py); it is kept so the
+  file stays identical. Change it at the next real update.
+
+RECALCULATE AFTER A RUSTLE DEFAULT CHANGES
+  1. Copy jobs/config.sh, fill in the paths, export SOTO_CONFIG=/path/to/the/copy. Work in jobs/ (the sbatch files find
+     their neighbours through the submit folder).
+  2. sbatch 1_assemble.sbatch     Rustle on A119b (default, and --seed-pool primary) and HG002 (default); ~40 min each.
+  3. sbatch 2_tables.sbatch       rewrites tables/ (not tables/truth/); ~2 min. Also runs reduce.sh (GTF -> a1/hg .s1c,
+                                  .f80, cells.tsv). Give a folder as argument to write elsewhere and compare first.
+  4. build/build.sh OUTDIR
+     default22.js follows the tables by itself. The wording does not: numbers in the text are typed into the pairs in
+     build/page.py. page.py stops if cells.tsv no longer equals its `cells` line; patch.py stops if another tool's
+     column differs from base.html. Then update by hand:
+       cells line + "At defaults Rustle in testis covers ..."      tables/cells.tsv
+       9 -> 40, 58, 18 missed, 350 families, 975, 23 / 9 families  printed by patch.py (sex.*.tsv, copies.*.tsv, ledger.tsv)
+       784 of 807, FLAIR 777, StringTie 758                        python3 jobs/total.py tables/reads.tsv  (line "all full>=3")
+       64.0 %, 41.3 %, 39,036, 0.204 (RefSeq rows)                 tables/gffcompare.default.stats, gffcompare.primary.stats
+       318 of 342, 177 of 215, 24 still without a model            counted by the page itself from the found flags (open it)
+       21.0 -> 20.4 %, 28.3 -> 27.5 %, "3 in 10"                   row 2605, Rustle docs/FAMILIES.md, "Paralogs that have reads
+                                                                   but no transcript"
+  5. Publish OUTDIR/index.html and OUTDIR/default22.js to the slug (the artifact is public: the publish call needs
+     shared_live "public" and the title).
+
+WHERE THE PUBLISHED TABLES CAME FROM (differs from step 2 above in one point)
+On 22 December the step was not yet inside the driver for the default runs: the default assemblies were x.final.gtf of
+existing runs (workspace r2603_single_exon_parity/{a1,hg}/base) plus the models of tools/family_members.py, concatenated
+(r2605_family_members/pagea.sbatch). The primary-only run came from the driver (pri.sbatch). 1_assemble.sbatch runs the
+driver for all three, which is the same thing now that the step is a default. NOT rerun here, so not checked: that a
+fresh step 2 gives the same assemblies. 2_tables.sbatch was rerun on the published assemblies; result in the hand-over
+note of 22 December.
+A later rerun with rebuilt binaries (workspace r2605_family_members/page3, pg3.sbatch) was never published.
+
+OUTSIDE DEPENDENCIES
+  Rustle repository ($RUSTLE): tools/rustle_pipeline.sh, bench/denovo_eval/toolcompare.py and famtruth.py (imported by
+    sexcopies.py, sexledger.py, ledger.py). famtruth reads DENOVO_CAT_GFF and DENOVO_CAT_TSV (CHM13 v2.0 genes).
+  Tools used on 22 December: bedtools 2.31.1, gffcompare 0.12.10, python 3.12 with pysam, numpy, scipy.
+  Assemblies of StringTie, FLAIR (with and without --allow_paralogs), IsoQuant (with and without --use_secondary) on
+    A119b: fixed inputs, paths in the config. RefSeq GTF on CHM13 v2.0 for gffcompare.
+  tables/truth/ (fixed, made once):
+    soto.exons.bed            exons of the Soto 2025 Table S1C genes on CHM13 v2.0 (soto_overlap_2026-12-20/overlap.sh from
+                              Rustle bench/soto/soto_famCN_S1C.tsv and the CHM13 annotation)
+    80_fams.chr.bed           gene spans of the 80 Soto families
+    f80.exons.m.bed, lnc.exons.m.bed, partial.json   merged exons and the full / partial label of those genes
+    a119b.reads.tsv, hg002.reads.tsv                 primary reads per gene span, counted 20 December on the -p 0.1 BAMs
+    data80.json               the 80 families with their genes (ledger.py)
+    t_compara.tsv, t_random.tsv, t_hand.tsv          family sets of the Multicopy tab (multicopy_three_sets_2026-12-19:
+                              Ensembl Compara families, 10 drawn with seed 20261219, 15 hand-picked)
+  tables/symbols.tsv, random10.txt   gene names and the drawn 10, same source.

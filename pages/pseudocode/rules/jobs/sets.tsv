@@ -1,0 +1,8 @@
+# name	group	BAM (+ .bai)	genome FASTA	truth GTF	keep only chromosomes starting with (- = all)
+# SITE-SPECIFIC: set DATA (data root) and REFSEQ (folder of the RefSeq GTFs), or put your own paths here. $VARS are expanded by arms.sbatch and score.py.
+dme	N	$DATA/reads/DME/DME_sim_slim.bam	$DATA/genomes/DME/DME.fa	$DATA/r1779_simulated_reads/dme/truth.gtf	-
+mmu	N	$DATA/reads/MMU/MMU_sim_slim.bam	$DATA/genomes/MMU/MMU.fa	$DATA/r1779_simulated_reads/mmu/truth.gtf	-
+dre	N	$DATA/reads/DRE/DRE_sim_b_slim.bam	$DATA/genomes/DRE/DRE.fa	$DATA/r1800_snap_ism/dre/truth.gtf	-
+es	N	$DATA/reads/MMU/MMU_ES_slim.bam	$DATA/genomes/MMU/MMU.fa	$DATA/genomes/MMU/MMU.ref.gtf	chr
+heart	N	$DATA/reads/MMU/MMU_heart_slim.bam	$DATA/genomes/MMU/MMU.fa	$DATA/genomes/MMU/MMU.ref.gtf	chr
+OR6737	P	$DATA/reads/GGO/GGO_slim.bam	$DATA/genomes/GGO/GGO.fa	$REFSEQ/GGO.GCF_029281585.2_RefSeq.gtf.gz	-

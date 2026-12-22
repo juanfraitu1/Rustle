@@ -1,0 +1,81 @@
+Assembler comparison page: how to rebuild it
+=============================================
+
+What it is
+  The public artifact "Assembler comparison: Rustle, StringTie, FLAIR, IsoQuant"
+  slug 5392b613-4899-4cdb-8abf-e3164945b194   https://claude.ai/artifact/BKZMLTF4aqfVPD3yYjcYfd
+  Rustle against StringTie, FLAIR and IsoQuant on 12 long-read RNA samples of six ape species.
+  Seven served files: a tab bar (index.html) and one page per tab in a frame.
+
+  served name      tab                               built by                  reads
+  index.html       tab bar                           build/build.py            -
+  comparison.html  Accuracy against RefSeq or CAT    build/build.py            src/cmp.html, tables/score, tables/prev
+  sqanti.html      SQANTI3 categories                build/build.py            src/sq.html, tables/score/*/sqanti.json, tables/prev/cat_sqanti
+  classes.html     gffcompare class codes            build/classes_build.py    src/classes.html, tables/classes/counts.json
+  quant.html       Quantification                    build/quant_build.py      src/quant.html, tables/quant
+  phased.html      Phasing into haplotypes           build/phased_build.py     src/phased_source.html (no tables)
+  multimap.html    (no tab since 2026-12-22)         build/mm_tab.py           tables/mm
+  multimap.html was the tab "Multimapper switches on". It is off the tab bar but still a served file, so it is still built.
+
+Folders
+  build/   the builders and their HTML templates (build/src). They read only ../tables and build/src. Python 3 standard library only.
+  tables/  every number on the page, as small text tables (about 8 MB).
+  jobs/    the Slurm jobs and scoring scripts that make the tables from BAMs. Not needed to rebuild the page.
+
+(a) Rebuild the page from the committed tables (seconds, no cluster)
+  python3 comparison/build/build.py OUT_DIR
+  It writes the seven files into OUT_DIR and stops on a failed check (assert) instead of writing a wrong number.
+  State of 2026-12-22: the seven files are byte-identical to the live version 1797961626-69b5.
+
+Publishing
+  Several sessions edit this artifact. Before publishing, list the live files (claude-artifacts list_files gives a
+  sha256 per file) and compare them with a build from the unchanged repo: a file that differs was edited live and
+  the edit is not in this repo yet. Publish each changed file under the served name of the table above (same
+  names as in OUT_DIR), with publish_files on the slug. The artifact is public.
+
+(b) Recalculate the tables after a Rustle default changes
+  Set in the shell (jobs/env.sh lists them all and stops when one is missing):
+    PAGES_RUNS   run root; the jobs write runs/ score/ mm/ fair/ cat/ quant/ under it
+    PAGES_DATA   root of the inputs that jobs/samples.tsv and jobs/tools.tsv name (BAMs, genomes, RefSeq GTFs, guides,
+                 the other tools' assemblies)
+    PAGES_PATH   directories with python3, gffcompare, samtools, stringtie, minimap2, pixi
+    RUSTLE_REPO, RUSTLE_BIN, RUSTLE_ENV, SQANTI_BIN, FLAIR_PATH, ISOQUANT_TOML, DENOVO_GGO_GFF, PAGES_LRGASP
+  Submit every job from jobs/ (the quant jobs from jobs/quant). STEM = column 1 of samples.tsv, 12 samples.
+
+  Only Rustle changed (the usual case):
+    1. sbatch -J STEM 1_rustle.sbatch            Rustle primary-only + guided (pri) and default seeding (def); up to 12 h each
+    2. sbatch -J STEM 3a_score.sbatch            every score of the sample, gffcompare, SQANTI3 of the Rustle arms; up to 4 h
+       sbatch -J STEM 3b_fair.sbatch             view 3: every tool with its multimapper switch on
+       bash 3c_mm_score.sh a1 ; bash 3c_mm_score.sh or ; sbatch 3d_mm_sets.sbatch     multimap.html (A119b, OR6737)
+    3. sbatch 4_reduce.sbatch                    large files -> ../tables (score, mm, classes); about 5 min
+    4. quant tab: cd quant; 2_tool.sbatch SAMPLE rustle (6 species + wtc1-3), 3_score, 4_count, 5_wtc (copies to ../tables/quant)
+    5. python3 ../build/build.py OUT_DIR
+  build.py checks that no number of another tool moved (against tables/prev) and counts every headline. The sentences
+  that DESCRIBE Rustle's defaults are typed in build.py ("defaults of 10 Dec 2026", "within 3 ms of the tie", the
+  list under the title, the guided paragraph) and in build/src: edit them by hand when a default changes. An assert
+  that fails because a claim no longer holds (for example "more precise than StringTie and FLAIR on all samples")
+  means the headline must be rewritten, not the assert removed.
+
+  Another tool rerun as well (rare):
+    2a_tools.sbatch (StringTie, FLAIR, IsoQuant, de novo and guided; also makes the guide), 2b_tools_mm.sbatch (a1, or),
+    2c_tools_fair.sbatch (other 10 samples), 2d_tools_sqanti_cat.sbatch, quant/1_sim.sbatch + quant/2_tool.sbatch iso|flP|flM,
+    then the steps above, then python3 lib/reduce.py prev OLD_BUILD_DIR to refresh tables/prev.
+
+Not reproducible from this folder (frozen in tables/ and build/src)
+  - The other tools' runs of A119b and OR6737 (older folders named in tools.tsv; IsoQuant there ran with --polya_trimmed all)
+    and all bambu runs. bambu is off the page, but 3a_score.sbatch still gives its GTFs to gffcompare and build.py cuts them out.
+  - The other tools' SQANTI3 counts against RefSeq: they are inside build/src/sq.html.
+  - The CAT reference GTFs ($PAGES_RUNS/cat/ref/SPECIES.gtf by lib/togtf.py; SPECIES.genes.gtf had no script).
+  - tables/prev: the build of 2026-12-08 (reference for the "no other tool's number moved" checks, other tools' CAT SQANTI3 counts).
+  - phased.html: a restyled copy of artifact 86334071 at version 1797922961-d6e4. To update it, download that artifact's
+    index.html to build/src/phased_source.html and rebuild.
+  - The Rustle runs behind the current tables used the driver of 10 Dec 2026 (guided arm: junction gate, row 2328) and,
+    for the quant tab, of 22 Dec. Today's driver gives other numbers; that is the point of (b).
+  - The jobs here were copied from the workspace with their paths turned into variables. They pass a syntax check;
+    only lib/reduce.py and lib/agg.py were run in this form (their output equals the committed tables).
+
+Outside this folder
+  Rustle repo: tools/rustle_pipeline.sh, the binaries, bench/denovo_eval/toolcompare.py + famtruth.py (multimap.html) with
+  their DENOVO_* truth files. Tools: gffcompare 0.12.10, SQANTI3 6.1, StringTie 3.0.4, FLAIR 3.0.1, IsoQuant 4.1.0,
+  minimap2, samtools; numpy and scipy for jobs/quant. 1_rustle.sbatch expects BAM.as_table.tsv beside each BAM.
+  LRGASP Challenge 2 data (PAGES_LRGASP) for the WTC11 part of the quant tab.

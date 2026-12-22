@@ -1,0 +1,10 @@
+family	annotated	expressed(any tool)	Rustle_primary: modeled / junc_prec / spliced_tx	Rustle_default: modeled / junc_prec / spliced_tx	StringTie: modeled / junc_prec / spliced_tx	FLAIR: modeled / junc_prec / spliced_tx	FLAIR_paralogs: modeled / junc_prec / spliced_tx	IsoQuant: modeled / junc_prec / spliced_tx	IsoQuant_secondary: modeled / junc_prec / spliced_tx
+HSFY	3	2	2 / 0.50 / 6	2 / 0.53 / 10	2 / 1.00 / 3	2 / 0.36 / 6	2 / 0.33 / 12	2 / 0.50 / 5	1 / 0.60 / 3
+TSPY	35	25	9 / 0.43 / 11	23 / 0.39 / 47	19 / 0.40 / 33	12 / 0.41 / 13	19 / 0.39 / 26	9 / 0.44 / 11	2 / 0.40 / 2
+VCY	2	1	1 / 1.00 / 1	1 / 1.00 / 1	1 / 1.00 / 1	1 / 1.00 / 1	1 / 1.00 / 1	0 / 0.00 / 0	1 / 1.00 / 1
+CDY	5	3	2 / 0.00 / 4	2 / 0.00 / 6	2 / 0.00 / 4	3 / 0.00 / 6	3 / 0.00 / 7	1 / 0.00 / 2	0 / 0.00 / 0
+RBMY	6	6	6 / 0.83 / 37	6 / 0.81 / 48	6 / 0.62 / 87	6 / 0.74 / 53	6 / 0.57 / 88	6 / 0.86 / 40	2 / 1.00 / 5
+PRY	2	2	0 / 0.00 / 0	0 / 0.00 / 0	1 / 1.00 / 1	0 / 0.00 / 0	2 / 0.50 / 4	0 / 0.00 / 0	0 / 0.00 / 0
+BPY2	3	3	1 / 0.80 / 2	3 / 0.66 / 7	3 / 0.66 / 13	2 / 0.90 / 2	3 / 0.94 / 3	1 / 0.80 / 2	1 / 0.80 / 2
+DAZ	4	4	4 / 0.24 / 20	4 / 0.23 / 23	4 / 0.25 / 18	4 / 0.19 / 42	4 / 0.18 / 64	4 / 0.30 / 11	4 / 0.29 / 6
+ALL	60	46	25 / 0.52 / 81	41 / 0.48 / 142	38 / 0.48 / 160	30 / 0.44 / 123	40 / 0.39 / 205	23 / 0.56 / 71	11 / 0.50 / 19

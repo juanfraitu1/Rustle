@@ -7,6 +7,7 @@
 !/bench/
 !/docs/
 !/figures/
+!/pages/
 !/scripts/
 !/src/
 !/test_data/
@@ -31,6 +32,7 @@
 !/bench/**
 !/docs/**
 !/figures/**
+!/pages/**
 !/scripts/**
 !/src/**
 !/tests/**

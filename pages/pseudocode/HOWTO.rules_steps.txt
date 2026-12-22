@@ -1,0 +1,45 @@
+Pseudocode artifact: tabs "Pipeline steps" and "Rules v other assemblers"
+=========================================================================
+Artifact: "Pseudocode", public, slug 088b74f1-27b3-4420-b5fb-33fd94a65ef9
+Served files handled here:
+  index.html   tab bar + tab "Pipeline steps"       source: steps/index.html (hand-edited, no builder)
+  rules.html   tab "Rules v other assemblers"       built:  rules/build.py from rules/tables + rules/head.html
+(simulations.html and lrgasp.html: see the other HOWTO.)
+
+1. Rebuild rules.html from the tables
+   python3 rules/build.py /tmp/rules.html
+   Reads only rules/tables/score.SET.txt (SET = dme mmu dre es heart OR6737) and rules/head.html
+   (stylesheet = <head> of the Simulations page, cut out once; replace it only if that page's style changes).
+   The rule texts, the other tools' cells, the kicker and the footer are literals in build.py.
+   Publish /tmp/rules.html as rules.html of the artifact (public: shared_live "public", artifact_title
+   "Pseudocode"); the other files stay.
+
+2. Measure again after a default changes
+   source an environment file made from rules/jobs/env.example.sh   (PAGE_RUN PAGE_CODE PAGE_BIN DATA REFSEQ)
+   cd rules/jobs
+   for s in dme mmu dre es heart OR6737; do sbatch -J $s arms.sbatch; done     # 34 assemblies per set, up to 20 h
+   for s in dme mmu dre es heart OR6737; do python3 score.py $s > ../tables/score.$s.txt; done
+   python3 ../build.py /tmp/rules.html
+   - rules/jobs/sets.tsv names BAM, genome and truth per set; its paths are site-specific ($DATA, $REFSEQ).
+   - rules/jobs/COMMIT + family_members_default.patch: the code state the 22 Dec measurement was run on.
+   - Swapping in a finished measurement = replacing the six files in rules/tables.
+   - score.py writes more arms than build.py shows: frac_resc0 end_resc0 oneread0 fam0 longi0 endx0 frac2
+     own0 own3 (and sub_off, always MISSING: that switch writes no final GTF). To show one, add it to DEC
+     and to the row of RULES it belongs to in build.py. build.py stops (assert) if an arm of DEC or a ladder
+     step is absent from a table.
+   - Edit by hand in build.py after a new measurement: the kicker ("effects ... measured 14 Dec"), the
+     intro ("Measured on 14 Dec 2026 ... 28 assemblies"), the footer, and "(2% when measured)" in DEC.
+   - The tables in rules/tables today are the 14 Dec 2026 measurement (28 arms, without the new arms).
+
+3. The steps tab
+   Edit steps/index.html directly and publish it as index.html. Its sample counts come from
+     cd steps/jobs; sbatch -J steps steps.sbatch; sbatch -J A119b fair.sbatch; sbatch -J OR6737 fair.sbatch
+   (same environment; steps.sbatch also needs the DENOVO_* truth variables of env.example.sh).
+   steps/counts.txt lists every number on the tab with the output file it is read from.
+   The tab bar in index.html takes any button data-tab="X" + element #panel-X; the other tabs are iframes
+   of rules.html / simulations.html.
+
+Outside dependencies: a Rustle checkout (tools/rustle_pipeline.sh, bench/famcmp/curve.py,
+bench/denovo_eval/pairscore.py) and its release binaries; the pipeline's tools on PATH; python3 with
+pysam + parasail; reads, genomes, truth GTFs; for fair.sbatch the stored StringTie / FLAIR / IsoQuant runs.
+build.py itself needs only python3.

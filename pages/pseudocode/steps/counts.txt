@@ -1,0 +1,61 @@
+Pipeline steps tab (steps/index.html): where its sample counts come from
+=========================================================================
+The tab is edited by hand. After steps.sbatch / fair.sbatch are rerun, read the numbers below out of
+the named files and replace them in index.html (search for the old number), then correct the date
+labels: the kicker under the title, the sentence "Counts of 10 Dec 2026, before the changes since then"
+in step 3, and the footer ("the counts are older: ...").
+P = $PAGE_RUN/steps/all/g (prefix of steps.sbatch), F = $PAGE_RUN/steps/fair_SAMPLE (fair.sbatch).
+"value on the page" = what index.html shows today (runs of 10 and 14 Dec 2026), to search for.
+
+step  value on the page                                     source after a rerun
+----  ----------------------------------------------------  ---------------------------------------------------
+3     A119b 222,615 transcripts in the main assembly,       transcript lines of P.gtf and P.final.gtf
+      164,619 after the final filters                       (grep -c -P '\ttranscript\t'). Page values are the
+                                                            run of 10 Dec (row 2316); the 14 Dec run gave
+                                                            222,619 / 164,623.
+3     like for like, primary only: A119b ours 36,146        F/score.txt, line Rustle_pri: columns = name,
+      (0.235); gorilla OR6737 24,867 (0.410)                reported, correct, sensitivity, precision.
+3     like for like, switches on: A119b ours 36,173         F/score.txt, line Rustle_def. The lines StringTie,
+      (0.234); gorilla 24,904 (0.409); and the StringTie,   FLAIR_par, IsoQuant_sec are the other tools' stored
+      FLAIR, IsoQuant numbers of both sentences             runs scored again (they change only if those runs
+                                                            or the RefSeq file change). The primary-only
+                                                            FLAIR / IsoQuant numbers (39,230; 18,903; 24,293;
+                                                            16,677) are NOT produced by fair.sbatch: they are
+                                                            from the assembler comparison of 10 Dec.
+3     family members with reads but no transcript:          not from these jobs (own test of 22 Dec, register
+      0.876 before, 0.971 now                               row of the family-member default)
+5     63,889 loci in A119b                                  P.famreps.log, line "[locus_reps] loci N"
+5     852 families, 3,675 member loci                       P.fam.copy_label.log ("N members of M families");
+                                                            also steps/all.log, lines "families:"
+5     pair precision / recall 0.915 / 0.715                 $PAGE_RUN/steps/dna.txt (pairscore.py), columns
+                                                            precision, recall of the data row
+5     asm20 comparison: 911 families, 4,020 members,        not rerun (run of 10 Dec with the asm20 preset);
+      0.871 / 0.789; HG002 0.703 / 0.355                    keep or drop
+5     copies: 3,251 of the 3,675 members (bar 0.9)          P.fam.copy_label.log: copy + copy_locus +
+                                                            copy_transcript; the bar is 0.995 since 22 Dec, so
+                                                            a rerun gives the count the page says is missing
+5     two tiers: recall 0.70-0.93 on 13 samples, APOL,      not from these jobs (9 Dec, 13 samples).
+      GAGE / PAGE pair counts                               $PAGE_RUN/steps/union.wide.txt gives A119b's two-
+                                                            tier pair precision / recall at the Eutheria level
+6     5,337 more loci, 6,936 transcripts                    P.multicopy.log ("N rescued loci (M transcripts)")
+6     235,982 reads at two or more loci; 17,408 shared,     P.copies.read_class.log
+      189,524 contested, 20,239 both
+6     4,053 family members: 1,274 supported, 890            P.copies.copies.tsv: rows = members; counts of
+      identical, 55 not carried, 630 unconfirmed, 1,204     column psv_label (empty / "." = no tied read);
+      with no tied read; "378 unspliced loci"               378 = rows minus the members of step 5
+6     64,616 / 470 / 4,439 of 69,525 loci                   P.copies.em.log (expressed, shared, homology_only)
+6     65,151 genes, 7,446 merged genes, 37,647 reads        P.copies.merged_counts.log
+7     24,841 genes with 20 reads or more, two haplotypes    P.hap.log (one line holds all six numbers)
+      in 17,297; 131 of 6,446 genes; 527 of 106,885
+
+Every "A119b:" number of steps 5 to 7 is also in one place: $PAGE_RUN/steps/all.log (grep "families:",
+"multicopy:", "copies:", "haplotypes:").
+
+Not from these jobs (other tests; change only when those are redone): step 1 BAM shares (0.994-0.998),
+step 2 simulated-family numbers (586 of 609 ...; rows 2242, 2243, 2584), the rule-change paragraphs of
+step 3 (spike-ins, WTC11 ends, single-exon genes, amounts), step 6 limits (262 of 435; 4,860 of 200,817),
+step 7 truth figures (HG002, gorilla KB3781, WTC11). The drawn figures of steps 5 and 6 (CT47, CT45) are
+hand-made SVG from the A119b run of 2026-11-09.
+
+Caveat: the file names above are those of the 14 Dec run (steps_refresh_2026-12-14/HSA); a later
+pipeline may name a log differently, all.log keeps the same summary lines.

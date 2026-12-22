@@ -1,0 +1,10 @@
+#set	bam	fasta	truth_gtf	keep	guide_prefix	support_tsv	stringtie_gtf	isoquant_gtf	flair_gtf	stringtie_guided	isoquant_guided	flair_guided
+# Paths are yours to fill in (absolute, or relative to where the job is started). keep: chr = score mouse chromosomes only (spike-ins apart), - = everything.
+# guide_prefix / support_tsv: from `guide_proto.py split` / `support` (00_other_tools.sbatch makes them); - for yeast (no guided, class-code or SQANTI3 panel).
+# The last six columns default to $RUN/other/SET/... as 00_other_tools.sbatch writes them when left as -.
+dme	DATA/reads/DME_sim_mm.bam	DATA/genomes/DME.fa	DATA/truth/dme.truth.gtf	-	-	-	-	-	-	-	-	-
+mmu	DATA/reads/MMU_sim_mm.bam	DATA/genomes/MMU.fa	DATA/truth/mmu.truth.gtf	-	-	-	-	-	-	-	-	-
+dre	DATA/reads/DRE_sim_mm_b.bam	DATA/genomes/DRE.fa	DATA/truth/dre.truth.gtf	-	-	-	-	-	-	-	-	-
+es	DATA/reads/MMU_ES_mm.bam	DATA/genomes/MMU.fa	DATA/genomes/MMU.ref.gtf	chr	-	-	-	-	-	-	-	-
+heart	DATA/reads/MMU_heart_mm.bam	DATA/genomes/MMU.fa	DATA/genomes/MMU.ref.gtf	chr	-	-	-	-	-	-	-	-
+sce	DATA/reads/SCE_sim_mm.bam	DATA/genomes/SCE.fa	DATA/truth/sce.truth.gtf	-	-	-	-	-	-	-	-	-
