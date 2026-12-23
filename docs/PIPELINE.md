@@ -2932,7 +2932,8 @@ Opt-in, off by default (row 2517, 2026-12-19): `RUSTLE_UNSPLICED_BY_STRAND=1` cl
 read strand, so that overlapping single-exon genes on opposite strands are not pooled into one model on the majority (or
 placeholder `+`) strand. On A119b / HG002 Kinnex: annotated single-exon coding genes modelled 68 -> 90 / 39 -> 48,
 single-exon precision 0.033 -> 0.049 / 0.227 -> 0.260, fewer single-exon models, multi-exon transcripts identical.
-The shadow rule (a single-exon model overlapping an exon of a spliced transcript is dropped) is ON by default;
+The shadow rule is ON by default: a single-exon model is dropped when it overlaps an exon of a spliced transcript on either
+strand, or lies anywhere over a spliced transcript of its own strand, introns included;
 `RUSTLE_POLISH_MONO_SHADOW=0` turns it off. It was off by default for a few hours on 2026-12-23 (eedd54a7) and went back on
 (user, row 2610): on A119b, off gave 31,000 more single-exon models in `final.gtf` for 43 more annotated ones (815 -> 858),
 transcript precision 19.6 -> 16.9 %, 814 -> 1,276 families at no better agreement with Compara, and 5.9 -> 3.2 M reads for
