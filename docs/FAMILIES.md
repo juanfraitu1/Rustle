@@ -1596,6 +1596,19 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   NBPF15; 130 of 892 Ren genes lost). Not in the tool; 2 of 900 Compara queries show the problem. Intronless
   (processed) copies are rare in the output (9 of 1,440 entries on Ren's genes).
 
+- **Partial copies located from the reads: stage `partialcopies` (rows 2614 / 2616 / 2617, 2026-12-23, opt-in).** The reads of a named
+  gene are aligned again so that places using only a part of the read are kept, then the sample's own reads say which of those pieces are
+  exons of another transcript. `RUSTLE_PARTIALCOPIES_GENES=HERC2,GTF2IRD2B tools/rustle_pipeline.sh partialcopies --bam B --fasta G --gff A
+  --out P`. Table `P.partialcopies.tsv`: one row per place (`piece_bp`, `gene_reads`, `sample_reads`, `edge_reads`, `exon`, annotated genes).
+  - Why a separate alignment: when a read has two places within 10 % of each other, minimap2 re-scores its hits with a mismatch penalty of
+    up to 25 and drops the low ones. Diverged partial copies of duplicated genes are lost at any `-p`; `-s 0` keeps them (row 2616).
+  - Genes not used to set the rules, human testis / gorilla testis / gorilla fibroblast: planted pieces of 1-8 exons found 0.96 / 0.94 / 0.95
+    (0.49 / 0.47 / 0.46 at `-p 0.1`); 0.97 of the human places lie on a known copy or in a segmental duplication; pieces the usual search
+    misses that are spliced exons 41 of 107 / 57 of 379 / 45 of 231, positions moved by 20-50 kb 4 of 338 / 3 of 1,239 / 1 of 702.
+  - Reading limits: a place is homologous sequence, not a gene and not a copy count; most are annotated loci; pieces under 100 bp of
+    non-repeat sequence are given up; near-identical copies are undercounted (MAPQ >= 20); which sequence is the older one is not tested;
+    an unmasked genome gives mostly repeats (the stage warns). Mapping is 8-15 times slower per read: for named genes only
+    (21 human genes 9 min, 41 gorilla genes 7 min on one node). Gorilla MAPKBP1: its 8 partial copies on another chromosome, none an exon there.
 - **Which expansions only the DNA shows (row 2520, 2026-12-19).** Stage `expansions` on each genome, every copy labelled
   from the testis run of that species (row 2316's runs: human A119b on CHM13, gorilla OR6737, chimpanzee, bonobo).
   m / e / u = modelled by Rustle / expressed (>= 3 primary reads) but not modelled / unexpressed. Copies other than

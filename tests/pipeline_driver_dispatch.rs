@@ -1365,6 +1365,42 @@ fn xlift_needs_an_assembly_and_a_target_genome() {
     assert!(args.lines().last().unwrap().contains(&format!("--bam {0} --boundary {g},g.fa,{0} --threads 1", tg.display())), "{args}");
 }
 
+/// Opt-in `partialcopies` (register 2617): refuses without the gene names or the genome's .fai; takes --index, else a genome index newer than the FASTA.
+#[test]
+fn partialcopies_needs_gene_names_and_picks_the_index() {
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("partialcopies");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let (d, py) = (dir.display(), dir.join("py.sh"));
+    std::fs::write(&py, format!("#!/bin/bash\necho \"$*\" >> {d}/args\n")).unwrap();
+    let run = |extra: &str| {
+        let s = format!(
+            "set -uo pipefail\nBAM=b.bam; FASTA={d}/g.fa; GFF={d}/a.gff; OUT={d}/run; INDEX=; RP_DRIVER_DIR=tools; JOB_THREADS=2; {extra}\n{}\nstage_partialcopies\n",
+            function_block("stage_partialcopies")
+        );
+        std::process::Command::new("bash").arg("-c").arg(s).env("RUSTLE_PYTHON", format!("bash {}", py.display())).env_remove("RUSTLE_PARTIALCOPIES_GENES").output().expect("run bash")
+    };
+    let genes = "RUSTLE_PARTIALCOPIES_GENES=A,B";
+    let refused = |extra: &str, why: &str| {
+        let o = run(extra);
+        assert!(o.status.code() == Some(2) && String::from_utf8_lossy(&o.stderr).contains(why), "{o:?}");
+    };
+    refused("", "RUSTLE_PARTIALCOPIES_GENES");
+    refused(genes, "has no .fai");
+    for f in ["g.fa", "g.fa.fai", "a.gff"] {
+        std::fs::write(dir.join(f), "x\n").unwrap();
+    }
+    assert_eq!(run(genes).status.code(), Some(0));
+    assert_eq!(run(&format!("{genes}; touch -d '1 hour ago' {d}/g.fa; touch {d}/g.fa.splice.I8G.mmi")).status.code(), Some(0));
+    assert_eq!(run(&format!("{genes}; INDEX=own.mmi")).status.code(), Some(0));
+    assert_eq!(run(&format!("{genes}; RUSTLE_PYTHON=false")).status.code(), Some(1));
+    let args = std::fs::read_to_string(dir.join("args")).unwrap();
+    let l: Vec<&str> = args.lines().collect();
+    assert_eq!(l.len(), 3, "{args}");
+    assert!(l[0].contains("--genes A,B") && !l[0].contains("--index"), "{args}");
+    assert!(l[1].ends_with(&format!("--index {d}/g.fa.splice.I8G.mmi")) && l[2].ends_with("--index own.mmi"), "{args}");
+}
+
 /// Opt-in `bridge` (register 2297): refuses without the gene-family tables of `proteins`.
 #[test]
 fn bridge_needs_the_gene_family_tables() {

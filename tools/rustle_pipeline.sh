@@ -82,6 +82,12 @@
 #             RUSTLE_EXPANSIONS_P = minimap2 -p of the gene-body search (default 0.001 since row 2509, user 2026-12-19; 0.3 =
 #             Ren 2026, misses small partial copies). Not the -p of read mapping.
 #             Opt-in: named only, never in `all`.
+#   partialcopies  partial copies of named genes, located from the genes' own reads, and which are exons there   tools/partial_copies.py
+#             (registers 2614 / 2616 / 2617; user 2026-12-23): up to 100 reads per gene are aligned again with minimap2 -s 0 -p 0.001
+#             -N 10000; repeats (soft-mask of --fasta) and read-through into the neighbour are left out; `exon` = the sample's own reads
+#             splice at the edge of the piece. Needs --bam (=/X CIGARs, indexed), --fasta (soft-masked, .fai), --gff ANNOT, --out and
+#             RUSTLE_PARTIALCOPIES_GENES (comma list, e.g. HERC2,GTF2IRD2B). --index G.splice.mmi (or FASTA.splice.I8G.mmi, when newer
+#             than the FASTA) saves the indexing. Products PREFIX.partialcopies.{tsv,summary.tsv}. Opt-in: named only, never in `all`.
 #   trees     gene-family tree of the copies and its paralog groups (no BAM)   tools/ren_trees.py
 #             (register 2554 / 2555; the tree methods of Ren 2026). Needs --out and either --fasta COPIES.fa (the copies of
 #             one family, unaligned, named SAMPLE_hN_CONTIG_START-END or SAMPLE_hN_CONTIG:START-END, with at least one
@@ -512,6 +518,7 @@
 #   tools/rustle_pipeline.sh sd --fasta G --out PREFIX [--threads N] [--bin DIR] [--no-cache]   the genome's SDs, cached (stage sd)
 #   tools/rustle_pipeline.sh soto --fasta G --gff ANNOT --out PREFIX [--threads N] [--bin DIR]   Soto 2025's SD98 gene families (stage soto)
 #   RUSTLE_EXPANSIONS_GENES=A,B tools/rustle_pipeline.sh expansions --fasta G --gff ANNOT --out PREFIX [--threads N]   full / partial copies of genes A, B (stage expansions)
+#   RUSTLE_PARTIALCOPIES_GENES=A,B tools/rustle_pipeline.sh partialcopies --bam B --fasta G --gff ANNOT --out PREFIX [--threads N]   partial copies of genes A, B from their reads (stage partialcopies)
 #   tools/rustle_pipeline.sh trees --fasta COPIES.fa --out PREFIX [--threads N]   tree of one family's copies and its paralog groups (stage trees)
 # --piecewise (catalog only; needs the cache, so --debug): the catalog's representatives (both BAM passes + the span-overlap
 #   collapse and its POA, none of which compares two contigs) are built one CONTIG per piece, each cached in
@@ -1052,6 +1059,16 @@ stage_expansions() {
     --out "$OUT" --threads "$JOB_THREADS" --min-identity "${RUSTLE_EXPANSIONS_MIN_ID:-0.90}" --secondary-ratio "${RUSTLE_EXPANSIONS_P:-0.001}" $([ "${RUSTLE_EXPANSIONS_SEGMENTS:-1}" = 0 ] && echo --no-segments) || { echo "[rustle_pipeline] expansions failed" >&2; exit 1; }
 }
 
+stage_partialcopies() {
+  local idx="${INDEX:-}"
+  [ -n "$BAM" ] && [ -n "$FASTA" ] && [ -n "$OUT" ] && [ -n "$GFF" ] && [ -n "${RUSTLE_PARTIALCOPIES_GENES:-}" ] || { echo "[rustle_pipeline] partialcopies needs --bam, --fasta, --gff ANNOT, --out and RUSTLE_PARTIALCOPIES_GENES=GENE1,GENE2" >&2; exit 2; }
+  [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] partialcopies: $FASTA has no .fai (samtools faidx $FASTA)" >&2; exit 2; }
+  [ -s "$GFF" ] || { echo "[rustle_pipeline] partialcopies: $GFF is missing or empty" >&2; exit 2; }
+  if [ -z "$idx" ] && [ "$FASTA.splice.I8G.mmi" -nt "$FASTA" ]; then idx="$FASTA.splice.I8G.mmi"; fi
+  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/partial_copies.py" --bam "$BAM" --fasta "$FASTA" --annot "$GFF" --genes "$RUSTLE_PARTIALCOPIES_GENES" \
+    --out "$OUT" --threads "$JOB_THREADS" ${idx:+--index "$idx"} || { echo "[rustle_pipeline] partialcopies failed" >&2; exit 1; }
+}
+
 stage_trees() {
   local rt="${RUSTLE_PYTHON:-python3} $RP_DRIVER_DIR/ren_trees.py" tree="${RUSTLE_TREES_TREE:-}" msa="${RUSTLE_TREES_MSA:-}" t="$OUT.trees"
   [ -n "$OUT" ] || { echo "[rustle_pipeline] trees needs --out" >&2; exit 2; }
@@ -1159,6 +1176,7 @@ case "$STAGE" in
   sd) stage_sd; exit 0;;
   soto) stage_soto; exit 0;;
   expansions) stage_expansions; exit 0;;
+  partialcopies) stage_partialcopies; exit 0;;
   trees) stage_trees; exit 0;;
 esac
 if [ "$STAGE" = index ]; then

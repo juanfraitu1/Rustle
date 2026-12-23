@@ -16,7 +16,7 @@ TOOLS = ["gtf_ptc", "gtf_nmd", "oneread", "gtf_exclude_bed",
          # audit 2026-12-17: driver steps whose selftests ran nowhere
          "capg", "family_relations_gtf", "graph_compare", "xlift", "pan_junctions", "plant", "protein_bridge", "protein_families", "protein_members",
          "pseudogene_places", "relative_link_rule", "hap_phase", "second_individual",
-         "sd_context", "ren_trees", "guitart", "graph_aggregate", "graph_tree", "panel_psv", "family_members"]                 # row 2480: opt-in stage sdcontext      # audit 2026-12-12: new helpers, selftests ran nowhere      # the detector of stage `placed`; its selftest ran nowhere (2026-12-05)
+         "sd_context", "ren_trees", "guitart", "graph_aggregate", "graph_tree", "panel_psv", "family_members", "partial_copies"]                 # row 2480: opt-in stage sdcontext      # audit 2026-12-12: new helpers, selftests ran nowhere      # the detector of stage `placed`; its selftest ran nowhere (2026-12-05)
 
 @pytest.mark.parametrize("tool", TOOLS)
 def test_selftest(tool):
