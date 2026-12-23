@@ -478,7 +478,7 @@ It repairs about a fifth of the misplaced reads. The registered bar of 30 % FAIL
 difference stay ties. The table covers 1,458 human genes on CHM13 (`FASTA.panel_psv.tsv`; 1 = that file, or name another). To make one:
 
 ```
-python3 tools/annot_expression.py alleles GENES.tsv GENOME.fa PANEL.txt OUT          # 12 haplotypes: about 40 min on 72 cores
+rustle annot-expression alleles GENES.tsv GENOME.fa PANEL.txt OUT          # 12 haplotypes: about 40 min on 72 cores
 python3 tools/panel_psv.py table GENES.tsv GENOME.fa GENOME.fa.panel_psv.tsv OUT.alleles.fa [...]
 ```
 
@@ -1499,7 +1499,7 @@ for untrimmed polyA tails and unoriented reads. Summary: `ASSEMBLY_ENDS_2026-11-
 Ambiguity report (2026-11-15, descriptive): `tools/family_ambiguity.py BAM.as_table.tsv PREFIX.fam.copies.tsv OUT [SKIP.txt]` writes
 `OUT.ambiguity.{families,copies}.tsv` (molecules with primary MAPQ < 10, exact AS tie, rival within 10 AS; `dark` = >= 10 molecules
 and >= 0.9 MAPQ < 10). The same question on the read classes of stage `copies` (2026-12-07, descriptive, called by no stage):
-`tools/family_read_classes.py PREFIX.copies.copies.tsv PREFIX.copies.merged_counts.tsv OUT.tsv` (reads, shared, contested, ambiguous share,
+`rustle family-read-classes PREFIX.copies.copies.tsv PREFIX.copies.merged_counts.tsv OUT.tsv` (reads, shared, contested, ambiguous share,
 shared reads tied with a locus outside the family); to be folded into the family report (`annot_utils family-report`, `src/family_report.rs`) as columns later (user). A119b tables: workspace `ambiguity/a1.ambiguity.*` (`a1.nosat.*` there was made with the full censat
 list and is stale). `tools/gtf_exclude_bed.py IN.gtf BED OUT.gtf` drops genes with >= half their exon bases in the BED; the
 families stage calls it when `RUSTLE_FAMILIES_EXCLUDE_BED` is set (opt-in, row 1749).

@@ -184,9 +184,9 @@
 #             CLUSTER of near-identical loci (RUSTLE_COPIES_CLUSTER_IDENTITY, 0.99), the unit of the Eichler lab's 10-point
 #             filter (Guitart 2024) adapted to one reference -> PREFIX.copies.clusters.tsv, PREFIX.copies.cluster_loci.tsv.
 #             A verdict is "one of N loci"; quote N with it (tools/cluster_verdict.py).
-#             With it also PREFIX.copies.family_expression.tsv (row 2587, tools/family_expression.py): read counts and CPM per family
+#             With it also PREFIX.copies.family_expression.tsv (row 2587, `rustle family-expression`): read counts and CPM per family
 #             and per group of near-identical copies, every read counted once; reads that fit several groups stay at the family.
-#             After stage `placed` also one row per sequence the genome lacks (level read_only). Between samples: tools/family_compare.py (row 2588).
+#             After stage `placed` also one row per sequence the genome lacks (level read_only). Between samples: `rustle family-compare` (row 2588).
 #             Nothing is dropped: a family member that is found stays available. RUSTLE_COPIES_DROP=1 drops the
 #             homology_only loci instead. Costs a second assembly at a floor of one read, a families run on the
 #             candidates and one BAM pass (gorilla OR6737: about 7 min). If it fails, the report is made on PREFIX.gtf
@@ -322,7 +322,7 @@
 #             `second_individual` confirmed / not_confirmed / not_judged (fewer than 10 of its reads at the locus). On
 #             copies removed by hand in one pair of gorillas: 15 of 19 confirmed against 5 of 16 where nothing was removed.
 #             RUSTLE_PLACED_PANEL = a file with one assembled haplotype of OTHER people per line (FASTA), unset by default
-#             (register 2590, tools/placed_label.py): PREFIX.placed.labels.tsv = per sequence `allele` / `extra copy` /
+#             (register 2590, `rustle placed-label`): PREFIX.placed.labels.tsv = per sequence `allele` / `extra copy` /
 #             `undecided` with the votes of the haplotypes (same locus, other locus, a place the genome lacks). On two
 #             unused people: labels right 58 of 59, removed copies called 17 of 18, 0.62 labelled; a rare extra copy is missed.
 #   members   OPT-IN, never in `all` (register 1910): the relatives of every assembled locus through ALL of its reads'
@@ -3438,7 +3438,7 @@ stage_copies() {
   # family expression (row 2587): part of the opt-in RUSTLE_COPIES_CLUSTERS=1; after the report, whose copy table it reads. Never fails the stage
   if [ "$ext" = 1 ] && [ "${RUSTLE_COPIES_CLUSTERS:-0}" = 1 ] && [ -s "$OUT.copies.cluster_loci.tsv" ]; then
     if [ ! -s "$OUT.copies.read_class.tsv.gz" ]; then say "copies: family expression SKIPPED (needs the read classes)"
-    elif ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/family_expression.py" "$OUT" ${copies_pl[@]+"${copies_pl[@]}" --bam "$BAM"} > "$OUT.copies.family_expression.log" 2>&1; then say "copies: $(tail -1 "$OUT.copies.family_expression.log" | sed 's/^family_expression: //')"
+    elif rs_run family-expression "$OUT" ${copies_pl[@]+"${copies_pl[@]}" --bam "$BAM"} > "$OUT.copies.family_expression.log" 2>&1; then say "copies: $(tail -1 "$OUT.copies.family_expression.log" | sed 's/^family_expression: //')"
     else say "copies: family expression FAILED (see $OUT.copies.family_expression.log); no other product is affected"; fi
   fi
 }
@@ -3654,7 +3654,7 @@ stage_placed() {
   { [ -n "${FASTA:-}" ] && command -v "${RUSTLE_MINIMAP2:-minimap2}" > /dev/null && command -v samtools > /dev/null; } || { echo "[rustle_pipeline] placed needs --fasta, and minimap2 (or RUSTLE_MINIMAP2) and samtools on PATH" >&2; exit 2; }
   local tab=$OUT.molecules.tsv; [ -s "$tab" ] || tab=$BAM.as_table.tsv
   [ -s "$tab" ] || { echo "[rustle_pipeline] placed needs the run's score table ($OUT.molecules.tsv or $BAM.as_table.tsv)" >&2; exit 2; }
-  local py=${RUSTLE_PYTHON:-python3} p=$OUT.placed d=$OUT.placed.d; mkdir -p "$d"
+  local p=$OUT.placed d=$OUT.placed.d; mkdir -p "$d"
   local fail='{ echo "[rustle_pipeline] placed failed (see '"$p.log"'); no other product is affected" >&2; exit 1; }'
   rm -f "$p.tsv" "$p.reads.tsv.gz"      # a run that stops below must not leave the tables of an earlier one (the read classes of `copies` take them when present)
   # the loci to search: the family copies of this run
@@ -3684,7 +3684,7 @@ stage_placed() {
   say "placed: $(grep -c '>' "$p.fa") sequences -> $p.fa; calls $(awk -F'\t' 'NR>1 {n[$14]++} END {for (k in n) printf "%s %d ", k, n[k]}' "$p.tsv")-> $p.tsv, $p.reads.tsv.gz, $p.bam (a sequence the reference lacks is a copy OR an allele)"
   # row 2590 (opt-in): allele or extra copy, looked up by exons in other people's assembled haplotypes; a failure leaves the stage's products as they are
   if [ -n "${RUSTLE_PLACED_PANEL:-}" ]; then
-    if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/placed_label.py" "$OUT" "$FASTA" "$BAM" "$RUSTLE_PLACED_PANEL" --threads "$JOB_THREADS" > "$p.labels.log" 2>&1; then say "placed: $(tail -1 "$p.labels.log" | sed 's/^placed_label: //')"
+    if rs_run placed-label "$OUT" "$FASTA" "$BAM" "$RUSTLE_PLACED_PANEL" --threads "$JOB_THREADS" > "$p.labels.log" 2>&1; then say "placed: $(tail -1 "$p.labels.log" | sed 's/^placed_label: //')"
     else echo "[rustle_pipeline] placed: labels failed (see $p.labels.log: $(tail -1 "$p.labels.log")); no other product is affected" >&2; rm -f "$p.labels.tsv"; fi
   fi
 }

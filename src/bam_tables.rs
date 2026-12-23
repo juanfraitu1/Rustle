@@ -477,6 +477,39 @@ pub enum Cmd {
         #[arg(long, default_value = "AG")]
         editing_change: String,
     },
+    /// Reads and CPM per family and per group of near-identical copies, every read counted once (stage copies, RUSTLE_COPIES_CLUSTERS=1).
+    FamilyExpression {
+        prefix: String,
+        /// default PREFIX.copies.cluster_loci.tsv
+        #[arg(long)]
+        clusters: Option<String>,
+        /// the tables of stage `placed`: also a row per sequence the genome lacks; needs --bam
+        #[arg(long, value_name = "PREFIX.placed")]
+        placed: Option<String>,
+        #[arg(long)]
+        bam: Option<String>,
+        /// default PREFIX.copies.family_expression.tsv
+        #[arg(long)]
+        out: Option<String>,
+    },
+    /// Families between samples: reads, fold change of a family, share of its groups, on the loci of one pooled run.
+    FamilyCompare(family_compare::Args),
+    /// Per family the share of its reads that fit several places (PREFIX.copies.copies.tsv, PREFIX.copies.merged_counts.tsv).
+    FamilyReadClasses { copies: String, merged_counts: String, out: String },
+    /// Expression of named gene families counted on annotated genes, straight from the BAM.
+    AnnotExpression {
+        #[command(subcommand)]
+        cmd: annot_expression::Cmd,
+    },
+    /// Is a sequence the genome lacks (stage placed) an allele or an extra copy, looked up in other people's haplotypes (one FASTA per line of PANEL).
+    PlacedLabel {
+        prefix: String,
+        fasta: String,
+        bam: String,
+        panel: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
 }
 
 pub fn main(argv: Vec<String>) -> Result<()> {
@@ -608,10 +641,20 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             editing,
             change: &editing_change,
         }),
+        Cmd::FamilyExpression { prefix, clusters, placed, bam, out } => family_expression::family_expression(&prefix, clusters, placed.as_deref(), bam.as_deref(), out),
+        Cmd::FamilyCompare(a) => family_compare::run(a),
+        Cmd::FamilyReadClasses { copies, merged_counts, out } => family_read_classes::family_read_classes(&copies, &merged_counts, &out),
+        Cmd::AnnotExpression { cmd } => annot_expression::run(cmd),
+        Cmd::PlacedLabel { prefix, fasta, bam, panel, threads } => placed_label::placed_label(&prefix, &fasta, &bam, &panel, threads),
     }
 }
 
+mod annot_expression;
 mod eq_classes;
+mod family_compare;
+mod family_expression;
+mod family_read_classes;
+mod placed_label;
 mod hap_collect;
 mod hap_report;
 mod noncanon;

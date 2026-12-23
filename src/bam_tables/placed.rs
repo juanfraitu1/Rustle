@@ -42,7 +42,7 @@ impl Al {
         out
     }
     /// pysam's get_blocks: one block per M / = / X
-    fn blocks(&self) -> Vec<Iv> {
+    pub fn blocks(&self) -> Vec<Iv> {
         let (mut p, mut out) = (self.start, Vec::new());
         for &(k, n) in &self.ops {
             match k {
@@ -103,7 +103,7 @@ pub(super) fn fetch(bam: &str, contig: &str, lo: i64, hi: i64, mut f: impl FnMut
 }
 
 /// every record of a BAM in file order, with the contig names of its header
-fn scan(bam: &str, mut f: impl FnMut(&[String], Option<usize>, &noodles_bam::Record) -> Result<()>) -> Result<()> {
+pub(super) fn scan(bam: &str, mut f: impl FnMut(&[String], Option<usize>, &noodles_bam::Record) -> Result<()>) -> Result<()> {
     let mut rd = rustle::bam::open_bam(bam, rustle::bam::bgzf_workers()).with_context(|| format!("open {bam}"))?;
     let names: Vec<String> = rd.read_header()?.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).into_owned()).collect();
     let mut rec = noodles_bam::Record::default();
@@ -121,7 +121,13 @@ pub(super) struct Tsv {
 
 impl Tsv {
     pub fn read(path: &str) -> Result<Tsv> {
-        let text = read_text(path)?;
+        let text = if path.ends_with(".gz") {
+            let mut t = String::new();
+            std::io::Read::read_to_string(&mut rustle::open_text(path)?, &mut t).with_context(|| format!("read {path}"))?;
+            t
+        } else {
+            read_text(path)?
+        };
         let mut l = text.split('\n').filter(|l| !l.is_empty()).map(|l| l.split('\t').map(str::to_string).collect::<Vec<_>>());
         let head = l.next().unwrap_or_default();
         let rows: Vec<Vec<String>> = l.collect();
