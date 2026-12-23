@@ -13,6 +13,8 @@
 //! `notebook-2026-09-24`). Build new work in `family`.
 
 pub mod bam;
+/// The copies of a family aligned to each other (annot_utils copy-label, bam_tables group-counts).
+pub mod copy_align;
 pub mod genome;
 pub mod end_artifacts;
 pub mod guide;

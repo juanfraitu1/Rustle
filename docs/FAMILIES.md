@@ -2388,6 +2388,25 @@ comparable between samples (`annot_utils merged-join`). Since 2026-12-07 a read 
 the locus of its primary (column `primary`); before, a read whose primary is on no locus was counted at its secondary's,
 and about 1,600 reads per sample at several loci were not counted.
 
+### Counts per group of near-identical copies (default product of `copies`, 2026-12-23; user; rows 2613, 2615)
+`PREFIX.copies.group_counts.tsv` (`bam_tables group-counts`; `RUSTLE_COPIES_GROUP_COUNTS=0` = off): one row per group. A group = members of one family
+whose transcripts are linked at >= 0.99 identity over >= 0.8 of the shorter (an indel counts as one difference). Every primary read counts once, for the
+group of the member holding at least half of its bases. **This is the amount to report for copies this similar**; it needs no annotation and no panel.
+Columns: `copies`, `reads`, `family_reads`, `share` (of the family), `loci`. Units within 10 % of a known amount (planted reads, four apes, copies with a
+partner >= 0.995 identical):
+
+| counted as | reads of the genome's own individual | reads of another haplotype |
+|---|---|---|
+| each copy alone | 0.33 | 0.18 |
+| split where >= 2 PSVs separate the copies | 0.91 | 0.60 |
+| groups (this table) | 0.95 | 0.82 |
+| each copy, only reads that lead by >= 10 (expressed copies) | 0.23 | 0.16 |
+
+`RUSTLE_COPIES_EXPRESSED=1` (opt-in) adds `clear_reads`, per copy in the order of `loci` the reads that lead by >= 10 over every other place, and `expressed`,
+the copies with >= 3 of them. Such a copy was truly expressed in 975 of 1,002 cases on the reads' own genome, in 349 of 426 on another haplotype: firm only when
+the genome is the sample's own. About 6 in 10 expressed copies have no such read, so a missing mark says nothing and the number is not an amount.
+The opt-in table below differs: it groups every locus tied reads touch and leaves a read that fits several groups at the family; it was not judged in these rows.
+
 ### Expression of families (opt-in, `RUSTLE_COPIES_CLUSTERS=1`, 2026-12-21; user; row 2587)
 `PREFIX.copies.family_expression.tsv` (`tools/family_expression.py PREFIX`, no pass over the BAM): reads and CPM per family and per
 group of near-identical copies (spliced sequence >= 0.99 identical). Every read counts once. The rule is the merged counts' one: only
@@ -2500,6 +2519,11 @@ a paralog with another paralog of its family very similar as a locus or as a tra
 identity >= 0.995, user 2026-12-22; 0.90 before, so older runs label more copies; `RUSTLE_COPY_COVER`, `RUSTLE_COPY_IDENTITY`). Labels `copy`, `copy_locus`, `copy_transcript`, `member`.
 Last column `tandem_gap` (2026-12-12, row 2385): bases from the locus to the nearest other paralog of its family on the
 contig (0 = they overlap, `.` = none on the contig). "Tandem" is read off this column; no model and no fixed bar.
+Opt-in `RUSTLE_COPY_PARTNER_PSV=1` (`copy-label --psv`; row 2611, 2026-12-23) adds `psv_partner`, `psv`, `psv_indel`: the paralog of the family with
+the fewest PSVs to this one, and the PSVs and indels between their transcripts (same two bars, but an indel counts as one difference, so a pair can
+have a `psv` without the label `copy`; `.` = no such paralog). minimap2 charges 5 points per PSV, so `psv` 0 = most reads tie (count the group), 1 = a
+lead of about 5, >= 2 = a read covering two of them can lead by 10. It describes the reference: on another person's reads a lead of 10 between such
+copies is right in 0.857 (0.994 when a PSV that holds across people agrees). It moves no read.
 The identity bar is where reads start to confuse paralogs (row 2608, 211,698 simulated reads from the 3,529 family loci of a testis run): with a partner below 0.97 a read has an equal or near-tied place on another locus 0.017 of the time, at 0.97-0.99 0.053, at 0.99-0.995 0.122, at 0.995-0.999 0.295, at >= 0.999 0.876. The simulation gives each paralog random differences; real alleles can carry the partner's bases (NPIP), so the real edge may lie lower. The cover bar (0.8) is untested. Glossary: `docs/REFERENCE.md`.
 
 ### Coverage along the locus in the EM of the labels (opt-in tool, row 2205, 2026-12-07; NOT a candidate)

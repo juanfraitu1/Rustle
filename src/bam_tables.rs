@@ -430,6 +430,26 @@ enum Cmd {
         #[arg(long)]
         paper: bool,
     },
+    /// Reads per group of near-identical copies of a family table; --expressed: copies with reads that lead by >= 10 (rows 2613, 2615).
+    GroupCounts {
+        /// PREFIX.fam.copies.tsv
+        copies: String,
+        /// PREFIX.fam.copies.fa
+        fasta: String,
+        bam: String,
+        out: String,
+        #[arg(long, default_value_t = 0.8)]
+        cover: f64,
+        #[arg(long, default_value_t = 0.99)]
+        identity: f64,
+        /// the tie table (PREFIX.copies.ties.tsv.gz): columns clear_reads and expressed
+        #[arg(long)]
+        expressed: Option<String>,
+        #[arg(long, default_value_t = 3)]
+        min_clear: u64,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
     /// tools/recurrence_test.py: IsoCon's test on the tied reads of each group of loci (register 1926).
     RecurrenceTest {
         gtf: String,
@@ -562,6 +582,17 @@ fn main() -> Result<()> {
             complete: paper || linkage == "complete",
             snv: paper || snv,
         }),
+        Cmd::GroupCounts { copies, fasta, bam, out, cover, identity, expressed, min_clear, threads } => group_counts::group_counts(&group_counts::Args {
+            copies: &copies,
+            fasta: &fasta,
+            bam: &bam,
+            out: &out,
+            cover,
+            identity,
+            expressed: expressed.as_deref(),
+            min_clear,
+            threads,
+        }),
         Cmd::RecurrenceTest { gtf, bam, tab, fasta, out, alpha, min_test_ratio, threads, min_reads, max_patterns, ties, editing, editing_change } => recurrence::recurrence_test(&recurrence::Args {
             gtf: &gtf,
             bam: &bam,
@@ -586,6 +617,7 @@ mod hap_report;
 mod noncanon;
 mod psi;
 mod cluster_verdict;
+mod group_counts;
 mod locus_sequences;
 mod member_discovery;
 mod recurrence;

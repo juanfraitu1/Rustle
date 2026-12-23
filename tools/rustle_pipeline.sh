@@ -162,6 +162,12 @@
 #             transcript; stage families writes PREFIX.fam.copy_label.tsv (copy / copy_locus / copy_transcript / member;
 #             RUSTLE_COPY_LABEL=0 = off), and the report's per-copy table carries it as column copy_label, the family
 #             table as copies_alike. The other members are in the family and are not called copies.
+#             RUSTLE_COPY_PARTNER_PSV=1 (OPT-IN, row 2611): PSVs of each member to its closest copy, columns psv_partner / psv / psv_indel.
+#             RUSTLE_COPIES_GROUP_COUNTS (unset = 1, user 2026-12-23; 0 = off; rows 2613 / 2615; needs minimap2): PREFIX.copies.group_counts.tsv,
+#             reads per GROUP of near-identical copies of a family (transcripts linked at >= 0.99), every read counted once at its
+#             primary. The amount to report for copies this similar, on any genome: no annotation, no panel.
+#             RUSTLE_COPIES_EXPRESSED=1 (OPT-IN) adds clear_reads (per copy, reads that lead by >= 10) and expressed (the copies
+#             with >= 3 of them): firm only when the genome is the sample's own, and never an amount.
 #             RUSTLE_COPIES_MERGED_COUNTS (unset = 1, user 2026-12-06; 0 = off; needs the read classes): PREFIX.copies.merged_counts.tsv,
 #             counts per gene and per merged gene `A--B` for the SHARED reads of A and B (mmquant's table,
 #             `annot_utils merged-table`); contested reads stay with their primary. With --names or --gff the rows are annotated
@@ -1508,7 +1514,7 @@ case "${RUSTLE_POLISH_MONO_SHADOW_RATIO:-}" in ""|0) ;; *[!0-9.]*) echo "[rustle
 # audit 2026-12-12: `yes` turned a default step off. Audit 2026-12-19: every plain 0 / 1 switch is checked here, at start-up, not
 # hours later inside its stage
 for v in RUSTLE_FRAC_RESCUE RUSTLE_END_RESCUE RUSTLE_ONEREAD RUSTLE_TIED_FRAGMENTS RUSTLE_ONE_READ_CHAINS RUSTLE_ONEREAD_GATE RUSTLE_RANKED_LIST \
-    RUSTLE_UNSPLICED_RELATIVES RUSTLE_FAMILIES_ADDITIONS RUSTLE_UNSPLICED_MEMBERS RUSTLE_COPIES_UNSPLICED RUSTLE_COPIES_SUPPORT RUSTLE_RESCUE_OWN_READ RUSTLE_RESCUE_GROUP RUSTLE_COPIES_CLUSTERS \
+    RUSTLE_UNSPLICED_RELATIVES RUSTLE_FAMILIES_ADDITIONS RUSTLE_UNSPLICED_MEMBERS RUSTLE_COPIES_UNSPLICED RUSTLE_COPIES_SUPPORT RUSTLE_RESCUE_OWN_READ RUSTLE_RESCUE_GROUP RUSTLE_COPIES_CLUSTERS RUSTLE_COPY_PARTNER_PSV RUSTLE_COPIES_GROUP_COUNTS RUSTLE_COPIES_EXPRESSED \
     RUSTLE_MULTICOPY_MONO RUSTLE_MULTICOPY_GATE RUSTLE_HAP_HOM RUSTLE_FAMGTF_MEMBERS_ONLY RUSTLE_PSEUDOGENES_READS RUSTLE_PROTEINS_SIMILAR RUSTLE_SD_CONTEXT RUSTLE_GRAPH \
     RUSTLE_SHORTEXONS_KEEP RUSTLE_SEEDPOOL_KEEP; do
   case "${!v:-}" in ""|0|1) ;; *) echo "[rustle_pipeline] $v must be 0 or 1 (got '${!v}')" >&2; exit 2 ;; esac; done
@@ -3132,9 +3138,11 @@ stage_families() {
       && say "families: $(tail -1 "$OUT.fam.unspliced.log") -> $OUT.fam.mingled.tsv" \
       || say "families: WARNING the unspliced members failed (see $OUT.fam.unspliced.log); every other product is complete"; } 2> "$OUT.fam.unspliced.bg" & um_pid=$!
   fi
+  # RUSTLE_COPY_PARTNER_PSV=1 (OPT-IN, row 2611; not RUSTLE_COPIES_PSV, the read test of stage copies): columns psv_partner, psv, psv_indel =
+  # the closest copy by transcript and the PSVs / indels between the two. A read leads by about 5 points per PSV it covers.
   rm -f "$OUT.fam.copy_label.tsv"
   if [ "${RUSTLE_COPY_LABEL:-1}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$OUT.fam.copies.fa" ]; then
-    if rs_run annot_utils copy-label "$OUT" "$OUT.fam.copy_label.tsv" --cover "${RUSTLE_COPY_COVER:-0.8}" --identity "${RUSTLE_COPY_IDENTITY:-0.995}" --threads "$MM_THREADS" > "$OUT.fam.copy_label.log" 2>&1; then
+    if rs_run annot_utils copy-label "$OUT" "$OUT.fam.copy_label.tsv" --cover "${RUSTLE_COPY_COVER:-0.8}" --identity "${RUSTLE_COPY_IDENTITY:-0.995}" --threads "$MM_THREADS" $([ "${RUSTLE_COPY_PARTNER_PSV:-0}" = 0 ] || echo --psv) > "$OUT.fam.copy_label.log" 2>&1; then
       say "families: $(tail -1 "$OUT.fam.copy_label.log" | sed 's/^copy_label: //')"
     else say "families: the copy labels FAILED (see $OUT.fam.copy_label.log); every other product is complete"; rm -f "$OUT.fam.copy_label.tsv" "$OUT.fam.copy_label.tsv.tmp"; fi
   fi
@@ -3247,7 +3255,7 @@ stage_copies() {
   # removed whatever happens below (audit 2026-12-03: with the extension off or failed, the files of an earlier run stayed)
   rm -f "$OUT.copies.gtf" "$OUT.copies.em.tsv" "$OUT.copies.rescue_unsupported.gtf" "$OUT.copies.shares.tsv.gz" "$OUT.copies.primary.gtf" "$OUT.copies.tied.gtf" "$OUT.copies.layers.tsv" \
         "$OUT.copies.sequences.tsv" "$OUT.copies.psv.tsv" "$OUT.copies.read_class.tsv.gz" "$OUT.copies.read_class.loci.tsv" \
-        "$OUT.copies.merged_counts.tsv" "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv" "$OUT.copies.family_expression.tsv" "$OUT.copies.sequences.editing.tsv" "$OUT.copies.sequences.skipped.tsv"
+        "$OUT.copies.merged_counts.tsv" "$OUT.copies.group_counts.tsv" "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv" "$OUT.copies.family_expression.tsv" "$OUT.copies.sequences.editing.tsv" "$OUT.copies.sequences.skipped.tsv"
   if [ "$ext" = 1 ]; then
     local tab=$OUT.molecules.tsv; [ -s "$tab" ] || tab=$BAM.as_table.tsv
     local copies_sh=() copies_pl=() copies_ti=()   # optional paths as arrays: a prefix with a space stays one word
@@ -3420,6 +3428,16 @@ stage_copies() {
   rs_run annot_utils family-report "$gtf" "$ctab" "$OUT.copies" "${eq[@]}" "${sqa[@]}" > "$OUT.copies.log" 2>&1 \
     || { echo "[rustle_pipeline] copies failed (see $OUT.copies.log)" >&2; exit 1; }
   say "$(tail -1 "$OUT.copies.log") -> $OUT.copies.families.tsv, $OUT.copies.copies.tsv${eq:+ (with tie groups from ${eq[1]})}"
+  # Reads per group of near-identical copies (DEFAULT, user 2026-12-23, rows 2613 / 2615; RUSTLE_COPIES_GROUP_COUNTS=0 = off). Known amounts,
+  # four apes: groups within 10 % 0.95 on the reads' own genome, 0.82 on another haplotype; each copy alone 0.33 / 0.18. Never fails the stage
+  if [ "${RUSTLE_COPIES_GROUP_COUNTS:-1}" = 1 ] && [ -n "${BAM:-}" ] && [ -s "$OUT.fam.copies.fa" ]; then
+    local gc_ex=()
+    if [ "${RUSTLE_COPIES_EXPRESSED:-0}" = 1 ]; then
+      if [ "$ext" = 1 ] && [ -s "$OUT.copies.ties.tsv.gz" ]; then gc_ex=(--expressed "$OUT.copies.ties.tsv.gz"); else say "copies: RUSTLE_COPIES_EXPRESSED needs the tie table of the extension; the group counts are written without it"; fi
+    fi
+    if rs_run bam_tables group-counts "$OUT.fam.copies.tsv" "$OUT.fam.copies.fa" "$BAM" "$OUT.copies.group_counts.tsv" --threads "$JOB_THREADS" ${gc_ex[@]+"${gc_ex[@]}"} > "$OUT.copies.group_counts.log" 2>&1; then say "copies: $(tail -1 "$OUT.copies.group_counts.log" | sed 's/^group_counts: //')"
+    else say "copies: the group counts FAILED (see $OUT.copies.group_counts.log); no other product is affected"; rm -f "$OUT.copies.group_counts.tsv"; fi
+  fi
   # family expression (row 2587): part of the opt-in RUSTLE_COPIES_CLUSTERS=1; after the report, whose copy table it reads. Never fails the stage
   if [ "$ext" = 1 ] && [ "${RUSTLE_COPIES_CLUSTERS:-0}" = 1 ] && [ -s "$OUT.copies.cluster_loci.tsv" ]; then
     if [ ! -s "$OUT.copies.read_class.tsv.gz" ]; then say "copies: family expression SKIPPED (needs the read classes)"

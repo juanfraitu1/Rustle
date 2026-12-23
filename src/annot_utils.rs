@@ -3,7 +3,7 @@
 //!   annot_utils merged-names copies.gtf ANNOTATION OUT.locus_names.tsv           = tools/merged_counts.py names
 //!   annot_utils merged-table copies.gtf TIES.tsv.gz READ_CLASS.tsv.gz OUT.tsv [ANNOTATION]   = tools/merged_counts.py table
 //!   annot_utils merged-join OUT.tsv NAME=TABLE.tsv [NAME=TABLE.tsv ...]      = tools/merged_counts.py join
-//!   annot_utils copy-label PREFIX OUT.tsv [--cover 0.8] [--identity 0.995] [--threads 4]   = tools/copy_label.py (minimap2 on PATH)
+//!   annot_utils copy-label PREFIX OUT.tsv [--cover 0.8] [--identity 0.995] [--threads 4] [--psv]   = tools/copy_label.py (minimap2 on PATH)
 //!   annot_utils locus-reps IN.families.gtf OUT.gtf [--disjoint]                           = tools/locus_reps.py
 //!   annot_utils sd-core COPIES.tsv SEDEF.bed OUT.tsv                                      = tools/sdcore.py (the table; `score` stays in the script)
 //!   annot_utils exclude-bed IN.gtf ELEMENTS.bed OUT.gtf [FRAC]                            = tools/gtf_exclude_bed.py
@@ -32,6 +32,7 @@
 //! classic-Mac file ever shows up.
 
 use anyhow::{bail, Context, Result};
+use rustle::copy_align::{align_copies, locus_base, tx_gene};
 use rustle::{int, quoted};
 use clap::{Parser, Subcommand};
 use indexmap::{IndexMap, IndexSet};
@@ -116,6 +117,9 @@ enum Cmd {
         identity: f64,
         #[arg(long, default_value_t = 4)]
         threads: usize,
+        /// three more columns: the closest copy by transcript, and the PSVs and indels between the two (row 2611)
+        #[arg(long)]
+        psv: bool,
     },
     /// tools/support_tier.py: mark each transcript by whether an uncontested primary alignment carries it.
     SupportTier {
@@ -277,7 +281,7 @@ fn main() -> Result<()> {
             _ => bail!("usage: annot_utils sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | PREFIX --from-table --report T"),
         },
         Cmd::PseudogenePlaces { gtf, fasta, out, threads, top, bam } => pseudogene_places::run(&gtf, &fasta, &out, threads, top, bam.as_deref()),
-        Cmd::CopyLabel { prefix, out, cover, identity, threads } => copy_label(&prefix, &out, cover, identity, threads),
+        Cmd::CopyLabel { prefix, out, cover, identity, threads, psv } => copy_label(&prefix, &out, cover, identity, threads, psv),
         Cmd::ExcludeBed { gtf, bed, out, frac } => exclude_bed(&gtf, &bed, &out, frac),
         Cmd::AnnotatedFamilies { copies, annot, majority_in } => annotated_families(&copies, &annot, majority_in),
         Cmd::SupportTier { gtf, table, out, reads, ties, rescue_unsupported } => support_tier(&gtf, &table, &out, reads.as_deref(), ties.as_deref(), rescue_unsupported.as_deref()).map(|_| ()),
@@ -1169,12 +1173,19 @@ fn paf_pairs<'a>(lines: impl Iterator<Item = &'a str>, key: impl Fn(&'a str) -> 
     Ok(out)
 }
 
-/// A locus's extra representatives are GENE.pK: the name without that ending.
-fn locus_base(g: &str) -> &str {
-    match g.rfind(".p") {
-        Some(i) if g.len() > i + 2 && g[i + 2..].bytes().all(|c| c.is_ascii_digit()) => &g[..i],
-        _ => g,
+/// gene -> (PSVs, indels, partner) of its closest copy: the other member of its family with the fewest PSVs among the transcript
+/// alignments that cover >= `cover` of the shorter at >= `identity` (row 2611).
+fn partner_psvs(paf: &str, members: &IndexMap<String, String>, tx: &HashMap<String, &str>, cover: f64, identity: f64) -> Result<HashMap<String, (i64, i64, String)>> {
+    let mut best: HashMap<String, (i64, i64, String)> = HashMap::new();
+    for p in rustle::copy_align::pairs(paf, members, tx, cover, identity)? {
+        for (x, o) in [(p.a, p.b), (p.b, p.a)] {
+            let v = (p.psv, p.indel, o.to_string());
+            if best.get(x).map_or(true, |w| v < *w) {
+                best.insert(x.to_string(), v);
+            }
+        }
     }
+    Ok(best)
 }
 
 type Label = (&'static str, String, (f64, f64), (f64, f64));
@@ -1285,7 +1296,7 @@ fn copy_keys<'a>(rows: &[Vec<&'a str>], [gene, family, chrom, start, end, idx]: 
     }
     Ok((members, span, tx))
 }
-fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize) -> Result<()> {
+fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize, psv: bool) -> Result<()> {
     let table = std::fs::read_to_string(format!("{p}.fam.copies.tsv")).with_context(|| format!("read {p}.fam.copies.tsv"))?;
     let mut rows = table.split('\n').filter(|l| !l.is_empty() || false).map(|l| l.split('\t').collect::<Vec<&str>>());
     let head = rows.next().context("an empty copy table")?;
@@ -1300,12 +1311,7 @@ fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize) -> 
     let (members, span, tx) = copy_keys(&rows, [gene, family, chrom, start, end, idx], &lk)?;
     // minimap2 runs while the loci PAF (100 MB and more) is read
     let fa = format!("{p}.fam.copies.fa");
-    let mm = std::process::Command::new(std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into()))
-        .args(["-x", "asm20", "-c", "-X", "--eqx", "-t", &threads.to_string(), &fa, &fa])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .context("start minimap2")?;
+    let mm = align_copies(&fa, threads)?;
     let mm = std::thread::spawn(move || mm.wait_with_output());
     let lp = loci_paf(p);
     let main_paf = std::fs::read_to_string(&lp).with_context(|| format!("read {lp} (the families run's loci alignments)"))?;
@@ -1321,20 +1327,23 @@ fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize) -> 
         std::process::exit(1);
     }
     let tx_paf = String::from_utf8(mm.stdout).context("minimap2 output is not UTF-8")?;
-    let t = paf_pairs(tx_paf.lines(), |n| {
-        let mut it = n.splitn(3, '|');
-        let (a, b) = (it.next()?, it.next());
-        tx.get(&match b { Some(b) => format!("{a}|{b}"), None => a.to_string() }).copied()
-    })?;
+    let t = paf_pairs(tx_paf.lines(), |n| tx_gene(&tx, n))?;
+    let near = if psv { Some(partner_psvs(&tx_paf, &members, &tx, cover, identity)?) } else { None };
     let labels = copy_labels(&members, &g, &t, cover, identity);
     let loci = rows.iter().map(|r| Ok((r[gene], r[family], r[chrom], int(r[start])?, int(r[end])?))).collect::<Result<Vec<_>>>()?;
     let gap = tandem_gaps(&loci);
     let tmp = format!("{out}.tmp");
     let mut w = BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("create {tmp}"))?);
-    w.write_all(b"gene_id\tfamily_id\tcopy_label\tpartner\tlocus_cover\tlocus_identity\ttranscript_cover\ttranscript_identity\ttandem_gap\n")?;
+    w.write_all(b"gene_id\tfamily_id\tcopy_label\tpartner\tlocus_cover\tlocus_identity\ttranscript_cover\ttranscript_identity\ttandem_gap")?;
+    w.write_all(if psv { b"\tpsv_partner\tpsv\tpsv_indel\n" } else { b"\n" })?;
     for r in &rows {
         let (l, o, a, b) = &labels[r[gene]];
-        writeln!(w, "{}\t{}\t{l}\t{o}\t{:.3}\t{:.4}\t{:.3}\t{:.4}\t{}", r[gene], members[r[gene]], a.0, a.1, b.0, b.1, gap[r[gene]])?;
+        write!(w, "{}\t{}\t{l}\t{o}\t{:.3}\t{:.4}\t{:.3}\t{:.4}\t{}", r[gene], members[r[gene]], a.0, a.1, b.0, b.1, gap[r[gene]])?;
+        match near.as_ref().map(|d| d.get(r[gene])) {
+            None => writeln!(w)?,
+            Some(None) => writeln!(w, "\t.\t.\t.")?,
+            Some(Some((x, i, o))) => writeln!(w, "\t{o}\t{x}\t{i}")?,
+        }
     }
     w.flush()?;
     drop(w);
@@ -1350,7 +1359,14 @@ fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize) -> 
         n("member"),
         pyfloat(cover),
         pyfloat(identity),
-        if g.is_empty() { "; no locus alignments found, transcript evidence only" } else { "" },
+        match &near {
+            _ if g.is_empty() => "; no locus alignments found, transcript evidence only".to_string(),
+            Some(d) => {
+                let k = |lo, hi| d.values().filter(|v| (lo..=hi).contains(&v.0)).count();
+                format!("; PSVs to the closest copy: none {}, one {}, two or more {}", k(0, 0), k(1, 1), k(2, i64::MAX))
+            }
+            None => String::new(),
+        },
     );
     Ok(())
 }
@@ -2679,13 +2695,30 @@ mod tests {
         let g = paf_pairs(loci.iter().map(String::as_str), |n| span.get(n).copied()).unwrap();
         assert!(g.contains_key(&("g1".to_string(), "g2".to_string())));
         let txp = [paf("F1|0", "F1|1|extra")];
-        let t = paf_pairs(txp.iter().map(String::as_str), |n| {
-            let mut it = n.splitn(3, '|');
-            let (a, b) = (it.next()?, it.next());
-            tx.get(&match b { Some(b) => format!("{a}|{b}"), None => a.to_string() }).copied()
-        })
-        .unwrap();
+        let t = paf_pairs(txp.iter().map(String::as_str), |n| tx_gene(&tx, n)).unwrap();
         assert!(t.contains_key(&("g1".to_string(), "g2".to_string())));
+    }
+    #[test]
+    fn partner_psvs_take_the_closest_copy() {
+        let names = ["A", "B", "C", "D.p1", "D.p2", "E"];
+        let members: IndexMap<String, String> = names.iter().map(|g| (g.to_string(), if *g == "E" { "f2" } else { "f1" }.to_string())).collect();
+        let key = |g: &str| format!("{}|{}", members[g], names.iter().position(|x| *x == g).unwrap());
+        let tx: HashMap<String, &str> = names.iter().map(|g| (key(g), *g)).collect();
+        let paf = |q: &str, t: &str, span: i64, cg: &str| format!("{}|x\t1000\t0\t{span}\t+\t{}|x\t1000\t0\t{span}\t0\t0\t60\tNM:i:0\tcg:Z:{cg}\n", key(q), key(t));
+        let run = |s: &str| partner_psvs(s, &members, &tx, 0.8, 0.995);
+        let s = [
+            paf("A", "B", 1000, "500=2X498="),
+            paf("A", "C", 1000, "400=1X300=60D239="), // the closest: one PSV, a missing exon is one difference
+            paf("B", "C", 700, "700="),               // covers too little
+            paf("B", "D.p1", 1000, "990=10X"),        // under 0.995
+            paf("D.p1", "D.p2", 1000, "1000="),       // pieces of one locus
+            paf("A", "E", 1000, "1000="),             // another family
+        ]
+        .concat();
+        let d = run(&s).unwrap();
+        let v = |x: i64, i: i64, o: &str| Some((x, i, o.to_string()));
+        assert_eq!((d.get("A").cloned(), d.get("B").cloned(), d.get("C").cloned(), d.len()), (v(1, 1, "C"), v(2, 0, "A"), v(1, 1, "A"), 3));
+        assert!(run(&paf("A", "B", 1000, "1000M")).is_err()); // M hides the PSVs: never read as none
     }
     #[test]
     fn copy_labels_follow_the_script() {

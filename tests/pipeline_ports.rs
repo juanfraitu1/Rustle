@@ -141,6 +141,40 @@ mod script_handover {
         }
     }
 
+    /// Rows 2613 / 2615: `bam_tables group-counts` on a BAM. A and B differ at 1 of 600 bases (one group), C is their family's third,
+    /// distant copy (its own group); a secondary, a read of the other strand and a read half outside a copy are not counted.
+    #[test]
+    fn group_counts_count_each_primary_once() {
+        let have = |c: &str| Command::new("bash").args(["-c", c]).output().is_ok_and(|o| o.status.success());
+        if !have("command -v minimap2 samtools") {
+            assert!(std::env::var("REQUIRE_PORT_TEST").is_err(), "REQUIRE_PORT_TEST is set and minimap2 / samtools are not on PATH");
+            eprintln!("SKIPPED group_counts: needs minimap2 and samtools");
+            return;
+        }
+        let dir = common::scratch().join("group_counts");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut x = 7u64;
+        let mut seq = || -> String { (0..600).map(|_| { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); b"ACGT"[(x >> 33) as usize & 3] as char }).collect() };
+        let (a, c) = (seq(), seq());
+        let mut b = a.clone();
+        b.replace_range(300..301, if &a[300..301] == "A" { "C" } else { "A" });
+        std::fs::write(dir.join("c.fa"), format!(">F|0|x\n{a}\n>F|1|x\n{b}\n>F|2|x\n{c}\n")).unwrap();
+        std::fs::write(dir.join("c.tsv"), "family_id\tcopy_idx\tchrom\tstrand\texons\tgene_id\nF\t0\tc1\t+\t1000-1600\tA\nF\t1\tc1\t+\t5000-5600\tB\nF\t2\tc1\t+\t9000-9600\tC\n").unwrap();
+        let mut sam = String::from("@HD\tVN:1.6\tSO:unsorted\n@SQ\tSN:c1\tLN:20000\n");
+        for (q, flag, pos) in [("r1", 0, 1001), ("r2", 0, 1001), ("r2", 256, 5001), ("r3", 0, 5001), ("r4", 0, 9001), ("r5", 16, 1001), ("r6", 0, 1400), ("r7", 0, 4950)] {
+            sam += &format!("{q}\t{flag}\tc1\t{pos}\t60\t600=\t*\t0\t0\t*\t*\tms:i:600\n");
+        }
+        std::fs::write(dir.join("r.sam"), sam).unwrap();
+        std::fs::write(dir.join("t.tsv"), "#tie_table\nread\tlocus\tgap\tbest_ms\tprimary\nr2\tA\t0\t600\t1\nr2\tB\t5\t600\t0\n").unwrap();
+        let exe = env!("CARGO_BIN_EXE_bam_tables");
+        sh(&dir, &format!("samtools sort -o r.bam r.sam && samtools index r.bam && '{exe}' group-counts c.tsv c.fa r.bam o.tsv --threads 2 && '{exe}' group-counts c.tsv c.fa r.bam e.tsv --expressed t.tsv --min-clear 2 --threads 2"), &[]);
+        let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();
+        // r1, r2 on A; r3, r7 (550 of its 600 bases) on B; r4 on C; r5 other strand, r6 a third of its bases on A
+        assert_eq!(read("o.tsv"), "family_id\tgroup\tcopies\treads\tfamily_reads\tshare\tloci\nF\tF.G1\t2\t4\t5\t0.8000\tA,B\nF\tF.G2\t1\t1\t5\t0.2000\tC\n");
+        assert_eq!(read("e.tsv"), "family_id\tgroup\tcopies\treads\tfamily_reads\tshare\tloci\tclear_reads\texpressed\nF\tF.G1\t2\t4\t5\t0.8000\tA,B\t1,2\tB\nF\tF.G2\t1\t1\t5\t0.2000\tC\t1\t.\n");
+    }
+
     /// Audit 2026-12-13: the README's install check (`test_data/synthetic_family`, a two-copy family) had no test. `all` must end
     /// with exit 0 and the three transcripts the README promises.
     #[test]
