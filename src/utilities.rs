@@ -1519,7 +1519,7 @@ mod chain_score {
         let mut isup: HashMap<Iv, u64> = HashMap::new();
         let (mut lo, mut hi) = (vec![IndexMap::<i64, u64>::new(); n], vec![IndexMap::<i64, u64>::new(); n]);
         let (mut mq0, mut de) = (vec![0u64; n], vec![0f64; n]);
-        let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+        let header = rustle::bam::shared_header(bam).with_context(|| format!("open {bam}"))?;
         let Some(len) = header.reference_sequences().get(contig.as_bytes()).map(|s| usize::from(s.length())) else { anyhow::bail!("contig {contig} is not in {bam}") };
         // speed 2026-12-18: the contig in windows of record starts, read in parallel (one thread per contig left the stage
         // waiting for chr1); each window's hits are kept in read order and replayed window by window, so the float sums and
@@ -1566,7 +1566,7 @@ mod chain_score {
     }
 
     /// the features of every candidate chain of one contig (`work`), from a scan that holds its chains
-    fn rows(fasta: &str, contig: &str, cand: &IndexMap<Chain, &Cand>, s: &Scan) -> Result<Vec<Row>> {
+    fn rows(fa: &rustle::genome::IndexedFasta, fasta: &str, contig: &str, cand: &IndexMap<Chain, &Cand>, s: &Scan) -> Result<Vec<Row>> {
         let n = cand.len();
         let (cnt, isup) = (&s.cnt, &s.isup);
         let at: Vec<usize> = cand.keys().map(|c| s.want.get_index_of(c).ok_or_else(|| anyhow!("chain-score: a chain of {contig} was not scanned"))).collect::<Result<_>>()?;
@@ -1605,7 +1605,6 @@ mod chain_score {
         }
         let mut starts: Vec<Iv> = isup.keys().copied().collect();
         starts.sort_unstable();
-        let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
         let len = fa.contig_length(contig).ok_or_else(|| anyhow!("contig {contig} is not in {fasta}"))? as i64;
         let fetch = |a: i64, b: i64| -> Vec<u8> {
             let mut s = fa.fetch(contig, a, b).unwrap_or_default();
@@ -1695,7 +1694,9 @@ mod chain_score {
         let mut jobs: Vec<_> = per.iter().collect();
         jobs.sort_by_key(|x| std::cmp::Reverse(x.1.len()));
         let pool = rustle::pool(threads)?;
-        let rows: Result<Vec<Vec<Row>>> = pool.install(|| jobs.par_iter().map(|(ctg, cand)| rows(fasta, ctg, cand, scanned.get(**ctg).ok_or_else(|| anyhow!("chain-score: contig {ctg} was not scanned"))?)).collect());
+        // opened once: opening checks every record of the .fai, so once per contig grew with their square on a draft genome
+        let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+        let rows: Result<Vec<Vec<Row>>> = pool.install(|| jobs.par_iter().map(|(ctg, cand)| rows(&fa, fasta, ctg, cand, scanned.get(**ctg).ok_or_else(|| anyhow!("chain-score: contig {ctg} was not scanned"))?)).collect());
         Ok(rows?.into_iter().flatten().collect())
     }
     fn want_of(per: &PerContig) -> IndexMap<String, indexmap::IndexSet<Chain>> {
@@ -2043,24 +2044,12 @@ mod seed_pool {
     }
     /// the records of `contig` whose alignment start (0-based) lies in [lo, hi), in file order
     pub(super) fn scan_span(bam: &str, contig: &str, (lo, hi): (i64, i64), mut f: impl FnMut(&noodles_bam::Record) -> Result<()>) -> Result<()> {
-        let span = rustle::bam::ContigSpan { contig: contig.to_string(), lo: lo as u64, hi: if hi == i64::MAX { u64::MAX } else { hi as u64 } };
-        let mut r = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?;
-        let header = r.read_header()?;
-        let Some(id) = rustle::bam::seek_to_span(&mut r, &header, bam, &span)? else { return Ok(()) };
-        let mut rec = noodles_bam::Record::default();
-        while r.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(id) {
-            match span.place(rec.alignment_start().transpose()?.map(|p| usize::from(p) as u64 - 1)) {
-                std::cmp::Ordering::Less => {}
-                std::cmp::Ordering::Greater => break,
-                std::cmp::Ordering::Equal => f(&rec)?,
-            }
-        }
-        Ok(())
+        rustle::bam::each_record(bam, contig, lo as u64, if hi == i64::MAX { u64::MAX } else { hi as u64 }, |r, _| f(r))
     }
+    const WIN: i64 = 8_000_000;
     /// A contig is read in windows of record starts, so that several threads share a long chromosome (register 2356: one
     /// thread per contig left the whole run waiting for chr1). The last window is open-ended.
     pub fn windows(len: usize) -> Vec<(i64, i64)> {
-        const WIN: i64 = 8_000_000;
         let n = (len as i64 / WIN).max(1);
         (0..n).map(|i| (i * WIN, if i + 1 == n { i64::MAX } else { (i + 1) * WIN })).collect()
     }
@@ -2098,9 +2087,24 @@ mod seed_pool {
         job: impl Fn(&S, &str, usize, (i64, i64), PutEdit) -> Result<C> + Sync,
     ) -> Result<Vec<C>> {
         use std::io::{Read, Seek};
-        let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+        let header = rustle::bam::shared_header(bam).with_context(|| format!("open {bam}"))?;
         let names: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
-        let pieces: Vec<(usize, (i64, i64))> = header.reference_sequences().values().enumerate().flat_map(|(id, s)| windows(usize::from(s.length())).into_iter().map(move |w| (id, w))).collect();
+        // a part file holds the windows of at least WIN bases: one window of a chromosome, or many scaffolds of a draft genome
+        // (one file each was 100,000 files). Contigs the index places no record on have no window.
+        let counts = rustle::bam::contig_record_counts(bam)?;
+        let mut pieces: Vec<Vec<(usize, (i64, i64))>> = Vec::new();
+        let mut room = 0;
+        for (id, s) in header.reference_sequences().values().enumerate().filter(|(id, _)| counts[*id].1 != Some(0)) {
+            let len = usize::from(s.length());
+            for w in windows(len) {
+                if room <= 0 {
+                    pieces.push(Vec::new());
+                    room = WIN;
+                }
+                pieces.last_mut().unwrap().push((id, w));
+                room -= w.1.min(len as i64) - w.0;
+            }
+        }
         // OUT is a throw-away copy unless `keep` is set (RUSTLE_SEEDPOOL_KEEP for the pools): compressed fast, the records are the same
         let level = if std::env::var(keep).is_ok_and(|v| !v.is_empty() && v != "0") { noodles_bgzf::writer::CompressionLevel::default() } else { noodles_bgzf::writer::CompressionLevel::FAST };
         let bgzf = |path: &str| -> Result<noodles_bgzf::Writer<std::fs::File>> {
@@ -2109,25 +2113,25 @@ mod seed_pool {
         let part = |i: usize| format!("{out}.part.{i:06}");
         let pool = rustle::pool(threads)?;
         let states: Vec<S> = pool.install(|| names.par_iter().enumerate().map(|(id, c)| prep(c, id)).collect::<Result<_>>())?;
-        let res: Result<Vec<C>> = pool.install(|| {
+        let res: Result<Vec<Vec<C>>> = pool.install(|| {
             pieces
                 .par_iter()
                 .enumerate()
-                .map(|(i, &(id, win))| {
+                .map(|(i, wins)| {
                     let mut w = noodles_bam::io::Writer::from(bgzf(&part(i))?);
-                    let c = job(&states[id], &names[id], id, win, &mut |r, edit| {
+                    let c = wins.iter().map(|&(id, win)| job(&states[id], &names[id], id, win, &mut |r, edit| {
                         let Some(edit) = edit else { return Ok(w.write_record(&header, r)?) };
                         use noodles_sam::alignment::io::Write as _;
                         let mut b = noodles_sam::alignment::RecordBuf::try_from_alignment_record(&header, r)?;
                         edit(&mut b);
                         Ok(w.write_alignment_record(&header, &b)?)
-                    })?;
+                    })).collect::<Result<Vec<C>>>()?;
                     w.into_inner().finish()?;
                     Ok(c)
                 })
                 .collect()
         });
-        let clean = |r: Result<Vec<C>>| r.inspect_err(|_| (0..pieces.len()).for_each(|i| drop(std::fs::remove_file(part(i)))));
+        let clean = |r: Result<Vec<Vec<C>>>| r.inspect_err(|_| (0..pieces.len()).for_each(|i| drop(std::fs::remove_file(part(i)))));
         let res = clean(res)?;
         // header block + every part without its 28-byte end marker + one end marker
         const EOF: u64 = 28;
@@ -2166,7 +2170,7 @@ mod seed_pool {
         // shortcut: the index is samtools' (the scripts use pysam's bundled samtools); write a .bai here if samtools must not be needed
         let st = std::process::Command::new("samtools").args(["index", "-@", &threads.to_string(), out]).status().context("samtools index (is samtools on PATH?)")?;
         ensure!(st.success(), "samtools index {out} failed");
-        Ok(res)
+        Ok(res.into_iter().flatten().collect())
     }
 
     /// repick_primary.py `parts`: the alignment cut at its N operations -> exons
@@ -2793,8 +2797,8 @@ mod final_rules {
         let mut jobs: Vec<_> = drops.iter().collect();
         jobs.sort_by_key(|x| std::cmp::Reverse(x.1.len()));
         let none = Vec::new();
+        let fa = fasta.map(|p| rustle::genome::IndexedFasta::open(p).with_context(|| format!("open {p} (+ .fai)"))).transpose()?;
         let work = |c: &String, drops: &Vec<Drop>| -> Result<Vec<(Vec<Iv>, usize)>> {
-            let fa = fasta.map(|p| rustle::genome::IndexedFasta::open(p).with_context(|| format!("open {p} (+ .fai)"))).transpose()?;
             // speed 2026-12-18: the contig in windows of record starts, read in parallel (chr1 alone set the step's wall);
             // each window's ends are kept in read order and appended window by window: the lists of one pass over the contig
             let mut idx: HashMap<&Chain, usize> = HashMap::new();
@@ -2802,7 +2806,7 @@ mod final_rules {
                 let n = idx.len();
                 idx.entry(&d.ch).or_insert(n);
             }
-            let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+            let header = rustle::bam::shared_header(bam).with_context(|| format!("open {bam}"))?;
             let Some(len) = header.reference_sequences().get(c.as_bytes()).map(|s| usize::from(s.length())) else { anyhow::bail!("contig {c} is not in {bam}") };
             let parts: Vec<Vec<(usize, Iv)>> = super::seed_pool::windows(len)
                 .into_par_iter()

@@ -4948,6 +4948,11 @@ struct SnapBam {
 
 /// `--polish-mono-primed`: readers per contig for the evidence pass (r1565).
 const MONO_PRIMED_CHUNKS: usize = 8;
+/// The sub-ranges of a range of `span` bases, each read by its own reader: one per Mb, at most MONO_PRIMED_CHUNKS (a scaffold
+/// of a few kb started eight readers for the same BAM block).
+fn chunks(span: i64) -> i64 {
+    (span / 1_000_000 + 1).min(MONO_PRIMED_CHUNKS as i64)
+}
 /// `--polish-mono-primed`: the read window past each aligned end, and the share of primed reads that drops a transcript.
 const MONO_PRIMED_BP: usize = 20;
 const MONO_PRIMED_SHARE: f64 = 0.8;
@@ -5012,7 +5017,7 @@ impl SnapBam {
         let (Some(lo), Some(hi)) = (monos.iter().map(|m| m.0).min(), monos.iter().map(|m| m.1).max()) else {
             return Ok(out);
         };
-        let n = (MONO_PRIMED_CHUNKS as i64).min(hi - lo).max(1); // every sub-range non-empty
+        let n = chunks(hi - lo);
         let cut = |k: i64| lo + (hi - lo) * k / n;
         let parts: Vec<Result<Vec<(u32, u32)>>> = std::thread::scope(|sc| {
             let hs: Vec<_> = (0..n)
@@ -5091,7 +5096,7 @@ impl SnapBam {
         let (Some(lo), Some(hi)) = (introns.iter().map(|j| j.0).min(), introns.iter().map(|j| j.1).max()) else {
             return Ok(out);
         };
-        let n = (MONO_PRIMED_CHUNKS as i64).min(hi - lo).max(1);
+        let n = chunks(hi - lo);
         let cut = |k: i64| lo + (hi - lo) * k / n;
         let parts: Vec<Result<Vec<(u32, u32)>>> = std::thread::scope(|sc| {
             let hs: Vec<_> = (0..n)
@@ -5197,7 +5202,7 @@ impl SnapBam {
         ) else {
             return Ok((ev, used, records));
         };
-        let n = (MONO_PRIMED_CHUNKS as i64).min(hi + 1 - lo).max(1);
+        let n = chunks(hi + 1 - lo);
         let cut = |k: i64| lo + (hi + 1 - lo) * k / n;
         let (wins, want) = (&wins, &want);
         let parts: Vec<Result<(Vec<SnapEvidence>, usize)>> = std::thread::scope(|sc| {
@@ -6885,15 +6890,13 @@ fn tss_attr_strings(out: &TssOutcome) -> std::collections::BTreeMap<String, Stri
 }
 
 /// One contig's `--polish-tss` lines from its polish INPUT `part`: (the lines emitted = the unprotected polish's survivors
-/// plus the rescued forms, rewritten per `out`; the unprotected polish's lines; split twin -> its chain).
+/// plus the rescued forms, rewritten per `out`; split twin -> its chain).
 #[allow(clippy::type_complexity)]
 fn tss_emit(
     part: &[String],
     drop0: &DetHashSet<String>,
     out: &TssOutcome,
-) -> (Vec<String>, Vec<String>, Vec<(String, String)>) {
-    let mut off = part.to_vec();
-    retain_transcripts(&mut off, drop0);
+) -> (Vec<String>, Vec<(String, String)>) {
     let mut keep_drop = drop0.clone();
     for y in out.rescued.keys() {
         keep_drop.remove(y);
@@ -6901,7 +6904,7 @@ fn tss_emit(
     let mut on = part.to_vec();
     retain_transcripts(&mut on, &keep_drop);
     let (on, twins) = tss_apply(on, out, &tss_parse(part));
-    (on, off, twins)
+    (on, twins)
 }
 
 /// `--polish-subchain` under `--polish-tss rescue|split` (flags decided on the final set, so a split piece has its own
@@ -7177,6 +7180,7 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
             multi[usize::from(t.minus)].push(if t.minus { (-b, -a) } else { (a, b) });
         }
     }
+    let multi = multi.map(rustle::merge_ivs);
     // RUSTLE_MONO_RULE (register 1626, experimental; unset = the r1489 rule, byte-identical): comma list of
     //   pas    a cluster needs no canonical PAS (still dropped when internally primed)
     //   either a cluster is dropped only when it is BOTH internally primed and without a canonical PAS
@@ -7196,7 +7200,7 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
             .collect();
         v.sort_unstable();
         let mut used = vec![false; v.len()];
-        let strand = if minus { "-" } else { "+" };
+        let (strand, multi) = (if minus { "-" } else { "+" }, &multi[usize::from(minus)]);
         let mut kept: Vec<(i64, i64, usize)> = Vec::new(); // (start, end, reads) of the clusters that pass every filter
         for i in 0..v.len() {
             if used[i] {
@@ -7221,24 +7225,8 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
             en.sort_unstable();
             let (ms, me) = (st[(st.len() - 1) / 2], en[(en.len() - 1) / 2]);
             let o3 = if minus { -ms } else { me };
-            // RUSTLE_MONO_DUMP=FILE (diagnostic, register 1626): every cluster with the verdict of each filter; no effect on output
-            if let Ok(path) = std::env::var("RUSTLE_MONO_DUMP") {
-                use std::io::Write;
-                let over = multi[usize::from(minus)].iter().any(|&(x, y)| x <= me && y >= ms);
-                let over_any = multi.iter().flatten().any(|&(x, y)| x <= me && y >= ms);
-                let line = format!(
-                    "{chrom}\t{ms}\t{me}\t{strand}\t{}\t{}\t{}\t{}\t{}\n",
-                    members.len(),
-                    u8::from(over),
-                    u8::from(over_any),
-                    u8::from(ms <= me && tes_primed(seq, minus, o3)),
-                    u8::from(ms <= me && tes_pas(seq, minus, o3))
-                );
-                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-                    let _ = f.write_all(line.as_bytes());
-                }
-            }
-            if ms > me || multi[usize::from(minus)].iter().any(|&(x, y)| x <= me && y >= ms) {
+            let k = multi.partition_point(|x| x.1 < ms);
+            if ms > me || multi.get(k).is_some_and(|x| x.0 <= me) {
                 continue;
             }
             let (primed, pas) = (tes_primed(seq, minus, o3), tes_pas(seq, minus, o3));
@@ -7711,10 +7699,8 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         (None, None, true) => {
             // §6zb: every reference sequence with >= 1 mapped record in the .bai, in header order
             use noodles_csi::binning_index::ReferenceSequence as _;
-            let mut reader =
-                noodles_bam::io::reader::Builder::default().build_from_path(&args.bam)?;
-            let header = reader.read_header()?;
-            let index = noodles_bam::bai::read(format!("{}.bai", args.bam))
+            let header = rustle::bam::shared_header(&args.bam)?;
+            let index = rustle::bam::shared_bai(&format!("{}.bai", args.bam))
                 .context("--genome-wide needs a .bai")?;
             let mut v = Vec::new();
             for (i, (name, rs)) in header.reference_sequences().iter().enumerate() {
@@ -8249,7 +8235,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                         rustle::env_parse("RUSTLE_REGION_READ_BUDGET", 2_500_000),
                     )
                 });
-                let est = c.estimate_records(&args.bam, &wins)? as usize;
+                let est = c.estimate_records(&args.bam, &wins).with_context(|| format!("estimating the records of {contig}"))? as usize;
                 if timing {
                     eprintln!("[timing] budget estimate {contig}:{lo}-{hi}: {est} records");
                 }
@@ -11384,15 +11370,12 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                 let mut tes_attrs: DetHashMap<String, String> = DetHashMap::default();
                 let mut snap_stats: Vec<SnapStats> = Vec::new();
                 let mut log = String::new();
+                // the contig's sequence, loaded once for every step that reads it
+                let g = if args.polish_mono_primed || [&args.polish_junction_snap, &args.polish_tes, &args.polish_tes_extend, &args.mono_model].iter().any(|x| *x != "off") { Some(genome_for(c)?) } else { None };
+                let seq: &[u8] = g.as_ref().and_then(|g| g.chroms().find(|(n, _)| *n == c.as_str())).map_or(&[], |(_, s)| s);
                 // --polish-junction-snap: on the polish INPUT, before every polish step (off: never entered)
                 if args.polish_junction_snap != "off" {
                     let t0 = std::time::Instant::now();
-                    let g = genome_for(c)?;
-                    let seq: &[u8] = g
-                        .chroms()
-                        .find(|(n, _)| *n == c.as_str())
-                        .map(|(_, s)| s)
-                        .unwrap_or(&[]);
                     let st =
                         junction_snap(&mut part, &args.polish_junction_snap, seq, |partners| {
                             SnapBam::evidence(&args.bam, c, seq, partners)
@@ -11511,7 +11494,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                         }
                     }
                     let pair = if args.polish_mono_pair { mono_pair_attrs(&part, &drop0, &sites) } else { Default::default() };
-                    let (on, _off, _twins) = tss_emit(&part, &drop0, &out);
+                    let (on, _twins) = tss_emit(&part, &drop0, &out);
                     part = on;
                     tss_attrs.extend(tss_attr_strings(&out));
                     for (tid, v) in pair {
@@ -11564,12 +11547,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                 }
                 if args.polish_tes != "off" {
                     // --polish-tes on the contig's final transcripts (after --polish-tss): the genome is the proof
-                    let g = genome_for(c)?;
-                    let seq: &[u8] = g
-                        .chroms()
-                        .find(|(n, _)| *n == c.as_str())
-                        .map(|(_, s)| s)
-                        .unwrap_or(&[]);
                     let out = tes_decide(&part, &recs, seq, &args.polish_tes);
                     part = tes_apply(part, &out);
                     tes_attrs.extend(out.attrs.iter().map(|(k, v)| (k.clone(), v.clone())));
@@ -11584,12 +11561,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                     tes_stats.push(out.stats);
                 }
                 if args.polish_tes_extend != "off" {
-                    let g = genome_for(c)?;
-                    let seq: &[u8] = g
-                        .chroms()
-                        .find(|(n, _)| *n == c.as_str())
-                        .map(|(_, s)| s)
-                        .unwrap_or(&[]);
                     let (ext, moved_to) = tes_extend(&part, &unsp, seq);
                     part = ext;
                     let moved = moved_to.len();
@@ -11611,12 +11582,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                     );
                 }
                 if args.polish_mono_primed {
-                    let g = genome_for(c)?;
-                    let seq: &[u8] = g
-                        .chroms()
-                        .find(|(n, _)| *n == c.as_str())
-                        .map(|(_, s)| s)
-                        .unwrap_or(&[]);
                     // single-exon transcripts of the contig's final set, as 0-based half-open spans
                     let mut nex: std::collections::BTreeMap<String, (usize, i64, i64)> =
                         std::collections::BTreeMap::new();
@@ -11677,12 +11642,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                 }
                 std::mem::drop(recs);
                 if args.mono_model != "off" {
-                    let g = genome_for(c)?;
-                    let seq: &[u8] = g
-                        .chroms()
-                        .find(|(n, _)| *n == c.as_str())
-                        .map(|(_, s)| s)
-                        .unwrap_or(&[]);
                     let (m, (removed, emitted)) = mono_models(&part, &unsp, seq, c);
                     part = m;
                     plog!(log, 
@@ -15328,7 +15287,7 @@ mod tests {
         let o = tss_run(&l, &ev, "rescue", tss_null(0.001, 1.0, (0, 100)));
         assert_eq!(o.rescued["Y"], ("ism", 700));
         let (d, _) = tss_polish(&l);
-        let (on, off, twins) = tss_emit(&l, &d, &o);
+        let ((on, twins), off) = (tss_emit(&l, &d, &o), { let mut x = l.clone(); retain_transcripts(&mut x, &d); x });
         assert!(twins.is_empty());
         assert!(on
             .iter()
@@ -15426,7 +15385,7 @@ mod tests {
         let o = tss_run(&l, &ev, "rescue", tss_null(0.01, 1.0, (0, 100)));
         assert_eq!(o.rescued.get("Y"), Some(&("ism", -2301)));
         let (d, _) = tss_polish(&l);
-        let (on, _, _) = tss_emit(&l, &d, &o);
+        let (on, _) = tss_emit(&l, &d, &o);
         assert!(on
             .iter()
             .any(|x| x.starts_with("c\trustle\ttranscript\t1701\t2301\t") && x.contains("\"Y\"")));
@@ -15546,7 +15505,7 @@ mod tests {
         for mode in ["tag", "rescue"] {
             let (d, _) = tss_polish(&l);
             let o = tss_run(&l, &ev, mode, tss_null(0.001, 1.0, (0, 100)));
-            let (on, off, _) = tss_emit(&l, &d, &o);
+            let ((on, _), off) = (tss_emit(&l, &d, &o), { let mut x = l.clone(); retain_transcripts(&mut x, &d); x });
             let mut it = on.iter();
             assert!(
                 off.iter().all(|x| it.any(|y| y == x)),
@@ -15559,8 +15518,7 @@ mod tests {
         }
         // off is the plain polish, byte for byte
         let (d, _) = tss_polish(&l);
-        let o = tss_run(&l, &ev, "rescue", tss_null(0.001, 1.0, (0, 100)));
-        let (_, off, _) = tss_emit(&l, &d, &o);
+        let off = { let mut x = l.clone(); retain_transcripts(&mut x, &d); x };
         let mut plain = l.clone();
         polish_gtf_lines(
             &mut plain, "full", 0.82, 0.02, true, false, false, 0.7, false, 0, false, 0, 10.0,
@@ -15591,7 +15549,7 @@ mod tests {
                 "split",
                 Some(tss_null(0.001, 1.0, (5, 100))),
             );
-            let (on, _, _) = tss_emit(&l, &d, &o);
+            let (on, _) = tss_emit(&l, &d, &o);
             (o, on)
         };
         let (o, on) = run(201, false, false);
@@ -15654,7 +15612,7 @@ mod tests {
         let (d, _) = tss_polish(&l);
         let mut o2 = TssOutcome::default();
         o2.split.insert("T".to_string(), vec![(111, 10), (201, 10)]);
-        let (on, off, twins) = tss_emit(&l, &d, &o2);
+        let ((on, twins), off) = (tss_emit(&l, &d, &o2), { let mut x = l.clone(); retain_transcripts(&mut x, &d); x });
         assert_eq!(twins, vec![("T_tss2".to_string(), "T".to_string())]);
         let t_off: Vec<&String> = off
             .iter()
@@ -15763,7 +15721,7 @@ mod tests {
         let o = tss_run(&l, &ev, "rescue", tss_null(0.001, 1.0, (0, 100)));
         assert_eq!(o.rescued["Y"], ("ism", 1005));
         let (d, _) = tss_polish(&l);
-        let (on, _, _) = tss_emit(&l, &d, &o);
+        let (on, _) = tss_emit(&l, &d, &o);
         assert_eq!(sc_flags(&on), sc_one("Y", "X", "5p"));
         let raw_y: Vec<String> = sc_gtf("X", "G", "+", 10, &TSS_X)
             .into_iter()

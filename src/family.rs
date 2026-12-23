@@ -13495,7 +13495,8 @@ pub mod bridge_regroup {
                     .copied()
                     .filter(|t| txs[*t].strand == strand && !tj_set.contains(t))
                     .collect();
-                if r.len() < 2 {
+                // a transcript across the intron is a straddling component by itself: the verdict below, without sorting the exons
+                if r.len() < 2 || r.iter().any(|&t| txs[t].exons[0].0 < s && txs[t].exons[txs[t].exons.len() - 1].1 > e) {
                     continue;
                 }
                 let comps = components(txs, &r);
@@ -47267,7 +47268,7 @@ pub mod denovo_pipeline {
             use std::hash::{Hash, Hasher};
             let bai_path = format!("{bam_path}.bai");
             anyhow::ensure!(std::path::Path::new(&bai_path).exists(), "no .bai index");
-            let bam_threads = crate::bam::bgzf_workers();
+            let bam_threads = if hi - lo < 1_000_000 { 1 } else { crate::bam::bgzf_workers() }; // a scaffold is a block or two
             let file = std::fs::File::open(bam_path)?;
             let buf = std::io::BufReader::with_capacity(1 << 20, file);
             let worker =
@@ -47276,7 +47277,7 @@ pub mod denovo_pipeline {
             let mut reader = noodles_bam::io::Reader::from(bgzf);
             let header = crate::bam::shared_header(bam_path)?;
             let index = crate::bam::shared_bai(&bai_path)?;
-            let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
+            let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi.min((1 << 29) - 1)).parse()?;
             let mut seen: DetHashSet<u64> = DetHashSet::default();
             // r1524/r1525: coordinate duplicates admit a chain that would fall under the floor, opt-in (`RUSTLE_DUP_ADMIT=1`);
             // a different-ZMW restriction was measured vacuous (no same-ZMW coordinate duplicates exist in A119b)
@@ -47474,8 +47475,10 @@ pub mod denovo_pipeline {
         }
 
         pub struct BamIndexCache {
-            header: noodles_sam::Header,
-            index: noodles_bam::bai::Index,
+            header: std::sync::Arc<noodles_sam::Header>,
+            index: std::sync::Arc<noodles_bam::bai::Index>,
+            /// mean compressed bytes per record; 0 = the index carries no record counts
+            bytes_per_record: f64,
         }
 
         /// COPY-WINDOW DEPTH (`docs/archive/2026-11/LEDGER_FAMILIES.md:3502 (GENOMEWIDE_FAST_2026-10-12.md)`). `copies` = (family, chrom, start, end). Each family's read
@@ -47742,26 +47745,19 @@ pub mod denovo_pipeline {
             /// Records the given windows would hold, estimated from the index alone as in [`deep_families_estimate`] (compressed
             /// bytes the windows' index chunks span / the BAM's mean compressed bytes per record). No record is read.
             pub fn estimate_records(&self, bam_path: &str, windows: &[(String, u64, u64)]) -> Result<u64> {
-                use noodles_csi::binning_index::{BinningIndex as _, ReferenceSequence as _};
-                let total: u64 = self
-                    .index
-                    .reference_sequences()
-                    .iter()
-                    .filter_map(|r| r.metadata())
-                    .map(|m| m.mapped_record_count() + m.unmapped_record_count())
-                    .sum();
-                if total == 0 {
+                use noodles_csi::binning_index::BinningIndex as _;
+                if self.bytes_per_record == 0.0 {
                     // an index without the samtools metadata pseudo-bin (the region listing accepts it): one permit per region
                     static WARN: std::sync::Once = std::sync::Once::new();
                     WARN.call_once(|| eprintln!("[rustle] {bam_path}.bai carries no record counts (not written by `samtools index`?): read budgets are not sized, each region takes one permit"));
                     return Ok(0);
                 }
-                let bytes_per_record = std::fs::metadata(bam_path)?.len() as f64 / total as f64;
                 let mut bytes = 0u64;
                 for (chrom, a, b) in windows {
                     let Some(id) = self.header.reference_sequences().get_index_of(chrom.as_bytes()) else { continue };
                     let lo = noodles_core::Position::try_from(usize::try_from(a + 1)?)?;
-                    let hi = noodles_core::Position::try_from(usize::try_from((*b).max(a + 1))?)?;
+                    // a .bai holds no record past 2^29 - 1, and noodles refuses a query end beyond it
+                    let hi = noodles_core::Position::try_from(usize::try_from((*b).max(a + 1).min((1 << 29) - 1))?)?;
                     let mut spans: Vec<(u64, u64)> = self
                         .index
                         .query(id, noodles_core::region::Interval::from(lo..=hi))?
@@ -47785,18 +47781,18 @@ pub mod denovo_pipeline {
                         bytes += c.1 - c.0;
                     }
                 }
-                Ok((bytes as f64 / bytes_per_record) as u64)
+                Ok((bytes as f64 / self.bytes_per_record) as u64)
             }
             /// Parse `{bam_path}.bai` and the header once. Errs (so the caller can fall back to per-region opens or a
             /// full scan) when the index is missing or unreadable.
             pub fn open(bam_path: &str) -> Result<Self> {
                 let bai_path = format!("{bam_path}.bai");
                 anyhow::ensure!(std::path::Path::new(&bai_path).exists(), "no .bai index");
-                let mut reader =
-                    noodles_bam::io::reader::Builder::default().build_from_path(bam_path)?;
-                let header = reader.read_header()?;
-                let index = noodles_bam::bai::read(&bai_path)?;
-                Ok(Self { header, index })
+                use noodles_csi::binning_index::ReferenceSequence as _;
+                let (header, index) = (crate::bam::shared_header(bam_path)?, crate::bam::shared_bai(&bai_path)?);
+                let total: u64 = index.reference_sequences().iter().filter_map(|r| r.metadata()).map(|m| m.mapped_record_count() + m.unmapped_record_count()).sum();
+                let bytes_per_record = if total == 0 { 0.0 } else { std::fs::metadata(bam_path)?.len() as f64 / total as f64 };
+                Ok(Self { header, index, bytes_per_record })
             }
 
             fn bam_read_for(&self, rb: &RecordBuf, chrom: &str, mode: ReadMode<'_>) -> Option<BamRead> {
@@ -47892,7 +47888,7 @@ pub mod denovo_pipeline {
                 R: noodles_bgzf::io::BufRead + noodles_bgzf::io::Seek,
             {
                 let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
-                let query = reader.query(&self.header, &self.index, &region)?;
+                let query = reader.query(&self.header, &*self.index, &region)?;
                 let mut primary = Vec::new();
                 let mut bam_reads = Vec::new();
                 let ratio = gtf_secondary_as_ratio();

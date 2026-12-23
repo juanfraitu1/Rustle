@@ -2211,7 +2211,8 @@ stage_oneread() {
      && [ "$RUSTLE_SEED_TIES:${RUSTLE_SEED_MIN_MAPQ:-0}:${RUSTLE_SEED_REPICK:-0}" = strict:0:0 ]; then
     while [ ! -e "$OUT.oneread.d/f1.done" ] && kill -0 "$RP_F1_EARLY_PID" 2> /dev/null; do sleep 1; done
     if [ -s "$OUT.oneread.d/f1.gtf" ] && [ "$(cat "$OUT.oneread.d/f1.settings" 2> /dev/null)" = "${RP_F1_EARLY_SET:-}" ]; then
-      touch "$OUT.oneread.d/f1.gtf"; ln -sf "$(cd "$(dirname "$OUT.oneread.d/f1.gtf")" && pwd)/f1.gtf" "$d1/f1.gtf"; printf '%s\n' "$f1set" > "$d1/f1.settings"
+      # f1_shared asks for a file newer than the assembly; a later time would make cand_ready reject the candidates made from it
+      [ "$OUT.oneread.d/f1.gtf" -nt "$OUT.gtf" ] || touch "$OUT.oneread.d/f1.gtf"; ln -sf "$(cd "$(dirname "$OUT.oneread.d/f1.gtf")" && pwd)/f1.gtf" "$d1/f1.gtf"; printf '%s\n' "$f1set" > "$d1/f1.settings"
     fi
   fi
   { if [ -n "$(f1_shared "$d1" "$f1set")" ]; then
@@ -2271,10 +2272,10 @@ final_oneread() {
     if [ "$on" = 1 ] && [ -n "$cut" ]; then
       if [ ! -s "$OUT.oneread.ranked.gtf" ]; then say "assemble: no ranked one-read chain ($OUT.oneread.ranked.gtf); none appended"   # no one-read chain at all (tiny inputs): nothing to cut, not a failure
       elif rs_run one-read-cut "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$cut" "$OUT.oneread.cut.gtf" > "$OUT.oneread.cut.log" 2>&1; then
-        cat "$OUT.oneread.cut.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.oneread.cut.log"), appended to $OUT.final.gtf"
+        if final_append "$OUT.oneread.cut.gtf"; then say "assemble: $(tail -1 "$OUT.oneread.cut.log"), appended to $OUT.final.gtf"; fi
       else say "assemble: WARNING the one-read score cut failed (see $OUT.oneread.cut.log); $OUT.final.gtf has no one-read models"; fi
-    elif [ "$on" = 1 ]; then cat "$OUT.oneread.gtf" >> "$OUT.final.gtf"; say "assemble: one-read models appended to $OUT.final.gtf"; fi
-    if [ -s "$OUT.oneread.promoted.gtf" ]; then cat "$OUT.oneread.promoted.gtf" >> "$OUT.final.gtf"; say "assemble: promoted one-read models (oneread_promoted \"1\") appended to $OUT.final.gtf"; fi
+    elif [ "$on" = 1 ]; then if final_append "$OUT.oneread.gtf"; then say "assemble: one-read models appended to $OUT.final.gtf"; fi; fi
+    if [ -s "$OUT.oneread.promoted.gtf" ]; then if final_append "$OUT.oneread.promoted.gtf"; then say "assemble: promoted one-read models (oneread_promoted \"1\") appended to $OUT.final.gtf"; fi; fi
   else say "assemble: WARNING the one-read step failed; $OUT.final.gtf has no one-read models"; fi
 }
 # Register 1766 (user 2026-11-16): transcript lines of $OUT.final.gtf get orf_len and ptc attributes (tools/gtf_ptc.py; ptc "1" = the
@@ -2312,7 +2313,7 @@ final_tied_fragments() {
     mv -f "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.tied_fragments.tsv"; mv -f "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf"
     say "assemble: $(tail -1 "$OUT.tied_fragments.log" | sed 's/^[a-z_]* ([^)]*): //; s/ -> .*//') taken out of $OUT.final.gtf ($OUT.tied_fragments.tsv)"
   else
-    rm -f "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf.frag.tmp.echo.tsv"; say "assemble: WARNING the tied-fragment filter failed (see $OUT.tied_fragments.log); $OUT.final.gtf keeps them"
+    rm -f "$OUT.final.gtf.app.tmp" "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf.frag.tmp.echo.tsv"; say "assemble: WARNING the tied-fragment filter failed (see $OUT.tied_fragments.log); $OUT.final.gtf keeps them"
   fi
 }
 # RUSTLE_FRAC_RESCUE (register 2244; unset = 1 since 2026-12-09, user: more isoforms at a stated precision cost; 0 = off): the chains
@@ -2330,13 +2331,13 @@ final_frac_rescue() {
   frac_wanted || { rm -f "$OUT.frac_rescue.pre.gtf"; return 0; }
   if [ -e "$OUT.frac_rescue.pre.gtf" ]; then   # made on the chain score's pass (final_chainscore)
     mv -f "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.gtf"; grep 'fraction-dropped chains kept' "$OUT.chainscore.log" > "$OUT.frac_rescue.log"
-    cat "$OUT.frac_rescue.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.frac_rescue.log"), appended to $OUT.final.gtf ($OUT.frac_rescue.gtf)"; return 0
+    if final_append "$OUT.frac_rescue.gtf"; then say "assemble: $(tail -1 "$OUT.frac_rescue.log"), appended to $OUT.final.gtf ($OUT.frac_rescue.gtf)"; fi; return 0
   fi
   local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"
   local CS_APPLY CS_FRAC; chainscore_cmd
   if "${CS_FRAC[@]}" "$base" "$OUT.polish_reasons.tsv" "$BAM" "$FASTA" "$OUT.final.gtf" "$(chainscore_model)" "$OUT.frac_rescue.gtf" \
        "${JOB_THREADS:-$THREADS}" --cut "${RUSTLE_FRAC_RESCUE_CUT:-0.2}" --trunc5 "${RUSTLE_TRUNC5_RATIO:-0}" > "$OUT.frac_rescue.log" 2>&1; then
-    cat "$OUT.frac_rescue.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.frac_rescue.log"), appended to $OUT.final.gtf ($OUT.frac_rescue.gtf)"
+    if final_append "$OUT.frac_rescue.gtf"; then say "assemble: $(tail -1 "$OUT.frac_rescue.log"), appended to $OUT.final.gtf ($OUT.frac_rescue.gtf)"; fi
   else
     rm -f "$OUT.frac_rescue.gtf" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp"; say "assemble: WARNING the fraction rescue failed (see $OUT.frac_rescue.log); $OUT.final.gtf is without it"
   fi
@@ -2352,7 +2353,7 @@ final_end_rescue() {
   local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"
   local primed=(--fasta "$FASTA"); [ "${RUSTLE_END_RESCUE_PRIMED:-0}" != 1 ] || primed=()
   if rs_run end-rescue "$base" "$OUT.polish_reasons.tsv" "$BAM" "$OUT.final.gtf" "$OUT.end_rescue.gtf" "${JOB_THREADS:-$THREADS}" "${primed[@]}" > "$OUT.end_rescue.log" 2>&1; then
-    cat "$OUT.end_rescue.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.end_rescue.log"), appended to $OUT.final.gtf ($OUT.end_rescue.gtf)"
+    if final_append "$OUT.end_rescue.gtf"; then say "assemble: $(tail -1 "$OUT.end_rescue.log"), appended to $OUT.final.gtf ($OUT.end_rescue.gtf)"; fi
   else
     rm -f "$OUT.end_rescue.gtf" "$OUT.end_rescue.gtf.tmp"; say "assemble: WARNING the end rescue failed (see $OUT.end_rescue.log); $OUT.final.gtf is without it"
   fi
@@ -2489,8 +2490,13 @@ gtf_tpm() {
 final_family_members() {
   rm -f "$OUT.family_members.gtf"; [ "${RUSTLE_FAMILY_MEMBERS:-1}" = 1 ] || return 0
   if [ -s "$OUT.ranked.gtf" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/family_members.py" "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" > "$OUT.family_members.log" 2>&1; then
-    cat "$OUT.family_members.gtf" >> "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; [ ! -s "$OUT.family_members.gtf" ] || gtf_tpm "$OUT.final.gtf"
+    if final_append "$OUT.family_members.gtf"; then say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; fi; [ ! -s "$OUT.family_members.gtf" ] || gtf_tpm "$OUT.final.gtf"
   else rm -f "$OUT.family_members.gtf"; say "assemble: WARNING the family member step failed (see $OUT.family_members.log); $OUT.final.gtf is without it"; fi
+}
+# final_append FILE: $OUT.final.gtf with FILE behind it, whole or not at all (a full disk used to leave half a line and "appended")
+final_append() {
+  cat "$OUT.final.gtf" "$1" > "$OUT.final.gtf.app.tmp" && mv -f "$OUT.final.gtf.app.tmp" "$OUT.final.gtf" && return 0
+  rm -f "$OUT.final.gtf.app.tmp"; say "assemble: WARNING $1 was not appended to $OUT.final.gtf"; return 1
 }
 layered_report() {
   if [ -s "$OUT.final.gtf" ]; then
@@ -4161,6 +4167,8 @@ stage_all() {
     if [ -n "${side_pid:-}" ]; then all_side_wait; fi
     [ -s "$OUT.final.pid" ] || return 0
     while final_alive; do sleep 0.2; done
+    # a layered run that failed (out of memory beside the base run) leaves no $OUT.final.gtf: the next `all` makes it again
+    if [ -s "$OUT.final.rc" ] && [ ! -s "$OUT.final.gtf" ]; then rm -f "$OUT.assemble.env"; say "all: no layered assembly $OUT.final.gtf (see $OUT.final.log); assemble is not recorded as done"; fi
     if [ -e "$OUT.final.async" ]; then   # the report ran in the background beside the stages (RP_LAYERS_ASYNC)
       if [ -e "$OUT.final.reported" ]; then rm -f "$OUT.final.async" "$OUT.final.reported" "$OUT.final.base.gtf" "$OUT.final.rc" "$OUT.final.pid"; return 0; fi
       rm -f "$OUT.final.pid" "$OUT.final.async" "$OUT.assemble.env"; rm -rf "$OUT.seedpool.d"
@@ -4180,7 +4188,7 @@ stage_all() {
   time_record() { { cat "$OUT.$1.time.tmp" 2>/dev/null | grep -E '^(wall_s|peak_rss_kb)' || true; printf 'exit\t%s\n' "$2"; } > "$OUT.$1.time"; rm -f "$OUT.$1.time.tmp"; }
   all_bg_stop() {
     if [ -n "$scan_pid" ]; then kill_tree "$scan_pid"; fi
-    rm -f "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp" "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.pre.gtf.tmp" "$OUT.frac_rescue.pre.gtf.union.tmp" "$OUT.end_rescue.gtf.tmp" "$OUT.oneread.cut.gtf.tmp" "$OUT.final.raw.gtf.tmp"
+    rm -f "$OUT.final.gtf.app.tmp" "$OUT.final.gtf.frag.tmp" "$OUT.final.gtf.frag.tmp.echo.tsv" "$OUT.frac_rescue.gtf.tmp" "$OUT.frac_rescue.gtf.union.tmp" "$OUT.frac_rescue.pre.gtf" "$OUT.frac_rescue.pre.gtf.tmp" "$OUT.frac_rescue.pre.gtf.union.tmp" "$OUT.end_rescue.gtf.tmp" "$OUT.oneread.cut.gtf.tmp" "$OUT.final.raw.gtf.tmp"
     if [ -n "${hap_pid:-}" ]; then kill_tree "$hap_pid"; rm -f "$OUT.hap.bg.err"; fi
     if [ -n "${sdc_pid:-}" ]; then kill_tree "$sdc_pid"; rm -f "$OUT.sdcontext.bg.err" "$OUT.fam.sd_context.tsv.tmp"; fi
     if [ -n "${mc_pid:-}" ]; then kill_tree "$mc_pid"; rm -f "$OUT.multicopy.bg.err" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; fi

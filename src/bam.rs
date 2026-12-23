@@ -94,10 +94,10 @@ pub fn cigar_introns(start: i64, rec: &noodles_bam::Record) -> io::Result<(Vec<(
     Ok((ch, p))
 }
 
-type Memo<T> = std::sync::Mutex<Vec<((String, u64, Option<std::time::SystemTime>), std::sync::Arc<T>)>>;
+pub(crate) type Memo<T> = std::sync::Mutex<Vec<((String, u64, Option<std::time::SystemTime>), std::sync::Arc<T>)>>;
 
 /// `read(path)`, once per process and file state (path, size, edit time).
-fn once_per_file<T>(memo: &Memo<T>, path: &str, read: impl FnOnce() -> io::Result<T>) -> io::Result<std::sync::Arc<T>> {
+pub(crate) fn once_per_file<T>(memo: &Memo<T>, path: &str, read: impl FnOnce() -> io::Result<T>) -> io::Result<std::sync::Arc<T>> {
     let md = std::fs::metadata(path)?;
     let key = (path.to_string(), md.len(), md.modified().ok());
     let mut memo = memo.lock().unwrap_or_else(|e| e.into_inner());

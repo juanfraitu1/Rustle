@@ -512,7 +512,7 @@ fn all_lets_the_layered_assembly_finish_under_families() {
             &stub_driver,
             "echo \"$1\" >> \"$LOG\"\n\
              if [ \"$1\" = assemble ]; then\n\
-               if [ \"${RP_LAYERS_BG:-0}\" = 1 ]; then ( sleep 2; echo x > \"$OUT.final.gtf\"; echo 0 > \"$OUT.final.rc\" ) > /dev/null 2>&1 & p=$!; echo \"$p $(hostname) $(ps -o lstart= -p $p | tr -s ' ' '_')\" > \"$OUT.final.pid\"\n\
+               if [ \"${RP_LAYERS_BG:-0}\" = 1 ]; then ( sleep 2; if [ \"$FAIL\" = layered ]; then echo 137 > \"$OUT.final.rc\"; else echo x > \"$OUT.final.gtf\"; echo 0 > \"$OUT.final.rc\"; fi ) > /dev/null 2>&1 & p=$!; echo \"$p $(hostname) $(ps -o lstart= -p $p | tr -s ' ' '_')\" > \"$OUT.final.pid\"\n\
                else echo layers_in_stage >> \"$LOG\"; fi\n\
              fi\n\
              if [ \"$1\" = families ] && [ -e \"$OUT.final.gtf\" ]; then echo families_saw_final >> \"$LOG\"; fi\n\
@@ -543,6 +543,11 @@ fn all_lets_the_layered_assembly_finish_under_families() {
     assert!(!ran.contains("layers_in_stage") && !ran.contains("families_saw_final"), "families did not wait: {ran}");
     assert!(fin(&out), "`all` ended before the layered assembly was written");
     assert!(!PathBuf::from(format!("{}.final.pid", out.display())).exists());
+    let recorded = |out: &PathBuf| PathBuf::from(format!("{}.assemble.env", out.display())).exists();
+    assert!(recorded(&out));
+    // audit 2026-12-24: the layered run killed for memory: the run ends, but assemble is not recorded, so the next `all` redoes it
+    let (ran, code, out) = run("layered_oom", 0, "layered");
+    assert!(code == 0 && !fin(&out) && !recorded(&out), "{ran}");
     let (ran, code, _) = run("lowmem", 1, "none");
     assert!(code == 0 && ran.contains("layers_in_stage"), "--low-mem keeps the layered run inside assemble: {ran}");
     let (ran, code, out) = run("fail", 0, "families");

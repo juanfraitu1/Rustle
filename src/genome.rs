@@ -48,6 +48,29 @@ fn check_fai_record(file: &File, path: &str, name: &str, offset: u64) -> Result<
     Err(bad())
 }
 
+/// A line of a `.fai`: length, offset, bases per line, bytes per line; or too few columns, or a length / offset that is no number.
+#[derive(Clone, Copy)]
+enum FaiRow {
+    Ok(usize, u64, usize, usize),
+    Short,
+    Malformed,
+}
+
+/// `PATH.fai` by contig name, read once per process: a sweep over the contigs loads them one at a time, and on a draft genome
+/// each load parsed every scaffold's line again (audit 2026-12-24).
+fn fai_table(path: &str) -> std::io::Result<std::sync::Arc<HashMap<String, FaiRow>>> {
+    static MEMO: crate::bam::Memo<HashMap<String, FaiRow>> = crate::bam::Memo::new(Vec::new());
+    let fai = format!("{path}.fai");
+    crate::bam::once_per_file(&MEMO, &fai, || {
+        let row = |f: &[&str]| match (f.len() >= 5).then(|| (f[1].parse(), f[2].parse())) {
+            None => FaiRow::Short,
+            Some((Ok(n), Ok(at))) => FaiRow::Ok(n, at, f[3].parse().unwrap_or(0), f[4].parse().unwrap_or(0)),
+            Some(_) => FaiRow::Malformed,
+        };
+        Ok(std::fs::read_to_string(&fai)?.lines().map(|l| l.split('\t').collect::<Vec<_>>()).map(|f| (f[0].to_string(), row(&f))).collect())
+    })
+}
+
 impl GenomeIndex {
     pub fn from_fasta(path: &str) -> Result<Self> {
         let f = File::open(path).with_context(|| format!("failed to open FASTA: {}", path))?;
@@ -115,38 +138,9 @@ impl GenomeIndex {
     /// genome is never read: the fast path for region-scoped runs. A wanted contig the `.fai` does not list is an error;
     /// without a `.fai`, with a malformed one, or with an empty set the whole genome is loaded.
     pub fn from_fasta_contigs(path: &str, wanted: &DetHashSet<String>) -> Result<Self> {
-        let fai = match std::fs::read_to_string(format!("{}.fai", path)) {
-            Ok(s) => s,
-            Err(_) => return Self::from_fasta(path),
-        };
-        // .fai columns: name \t length \t offset \t linebases \t linewidth
-        let mut entries: Vec<(String, usize, u64, usize, usize)> = Vec::new();
-        for line in fai.lines() {
-            let f: Vec<&str> = line.split('\t').collect();
-            if f.len() < 5 {
-                continue;
-            }
-            if !wanted.contains(f[0]) {
-                continue;
-            }
-            let length: usize = match f[1].parse() {
-                Ok(v) => v,
-                Err(_) => return Self::from_fasta(path),
-            };
-            let offset: u64 = match f[2].parse() {
-                Ok(v) => v,
-                Err(_) => return Self::from_fasta(path),
-            };
-            let linebases: usize = f[3].parse().unwrap_or(0);
-            let linewidth: usize = f[4].parse().unwrap_or(0);
-            if length == 0 {
-                continue;
-            }
-            entries.push((f[0].to_string(), length, offset, linebases, linewidth));
-        }
+        let Ok(fai) = fai_table(path) else { return Self::from_fasta(path) };
         // a wanted contig the `.fai` does not list was silently left out (audit 2026-11-07, third pass)
-        let listed: DetHashSet<&str> = fai.lines().filter_map(|l| l.split('\t').next()).collect();
-        let mut missing: Vec<&String> = wanted.iter().filter(|c| !listed.contains(c.as_str())).collect();
+        let mut missing: Vec<&String> = wanted.iter().filter(|c| !fai.contains_key(c.as_str())).collect();
         if !missing.is_empty() {
             missing.sort();
             anyhow::bail!(
@@ -155,6 +149,16 @@ impl GenomeIndex {
                 &missing[..missing.len().min(5)]
             );
         }
+        let mut entries: Vec<(String, usize, u64, usize, usize)> = Vec::new();
+        for c in wanted {
+            match fai[c.as_str()] {
+                FaiRow::Short => {}
+                FaiRow::Malformed => return Self::from_fasta(path),
+                FaiRow::Ok(0, ..) => {}
+                FaiRow::Ok(length, offset, linebases, linewidth) => entries.push((c.clone(), length, offset, linebases, linewidth)),
+            }
+        }
+        entries.sort_unstable_by_key(|e| e.2);
         if entries.is_empty() {
             // Nothing to subset (only zero-length contigs wanted) -> load the whole genome.
             return Self::from_fasta(path);
