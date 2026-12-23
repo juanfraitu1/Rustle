@@ -45,8 +45,10 @@ flate2 = { version = "1.1", features = ["zlib-rs"] } # src/utilities.rs gff-to-g
 
 [profile.release]
 opt-level = 3
-lto = "fat"       # Full LTO for maximum runtime speed
-codegen-units = 1 # Single codegen unit for best optimization
+# measured 2026-12-24 on one program (human `all`, 2 runs each): thin / 16 builds in 124 s and runs 238 s; fat / 1 builds in 560 s and
+# was no faster (239 s); the products are the same
+lto = "thin"
+codegen-units = 16
 panic = "abort"
 
 [profile.dev-opt]   # Fast compile, decent runtime
