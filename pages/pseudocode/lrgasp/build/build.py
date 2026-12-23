@@ -62,7 +62,7 @@ if '--bambu' not in sys.argv:   # the public copy: pseudocode_lrgasp_tab_2026-12
     sub('0.38 for StringTie2 + IsoQuant and 0.19 for Bambu, and it finds all 15 long unspliced spike-ins where both find none.', '0.38 for StringTie2 + IsoQuant, and it finds all 15 long unspliced spike-ins where that entry finds none.')
     sub('IsoQuant and Bambu 98 %', 'IsoQuant 98 %')
     sub('Three entries used the cDNA-PacBio mouse ES reads; the consortium scored them', 'Three entries used the cDNA-PacBio mouse ES reads, two of them shown here; the consortium scored them')
-    sub('finds 26 at 0.58, Bambu 13 at 1.00. Supported known models: Rustle 75 %, Bambu 60 %, StringTie2 + IsoQuant 48 %. Supported novel models: 52 %, 48 %, 33 %.', 'finds 26 at 0.58. Supported known models: Rustle 75 %, StringTie2 + IsoQuant 48 %. Supported novel models: 52 % and 33 %.')
+    sub('finds 26 at 0.58, Bambu 13 at 1.00. Supported known models: Rustle 76 %, Bambu 60 %, StringTie2 + IsoQuant 48 %. Supported novel models: 53 %, 48 %, 33 %.', 'finds 26 at 0.58. Supported known models: Rustle 76 %, StringTie2 + IsoQuant 48 %. Supported novel models: 53 % and 33 %.')
     sub('0.83 to 0.86; Bambu 0.48)', '0.83 to 0.86)')
     assert 'bambu' not in s.lower()
 open(sys.argv[1], 'w').write(s); print(sys.argv[1], len(s))
