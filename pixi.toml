@@ -55,7 +55,7 @@ flair = { features = ["flair"], no-default-feature = true }
 sqanti3 = { features = ["sqanti3"], no-default-feature = true }
 
 [tasks]
-build = "cargo build --release --bins -j 4 > build.log 2>&1"
+build = "cargo build --release -j 4 > build.log 2>&1"
 test = "REQUIRE_PORT_TEST=1 cargo test --release -j 4 > test.log 2>&1"
 # the selftests of the Python that is left
 test-py = "python -m pytest -q tools"

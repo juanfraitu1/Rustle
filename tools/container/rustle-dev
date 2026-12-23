@@ -11,7 +11,7 @@ T=${RUSTLE_DEV_TARGET:-$R/target-container}
 if [ "${1:-}" = build ]; then
   cmp -s <(sha256sum < "$R/Cargo.lock" | cut -d' ' -f1) /opt/cargo-vendor.Cargo.lock.sha256 ||
     echo "rustle-dev: Cargo.lock differs from the vendored one; the offline build fails if a crate is new (bundle.sh cargo)" >&2
-  cd "$R" && exec cargo build --release --offline --bins -j "${JOBS:-$(nproc)}" --target-dir "$T"
+  cd "$R" && exec cargo build --release --offline -j "${JOBS:-$(nproc)}" --target-dir "$T"
 fi
-[ -x "$T/release/copy_assign" ] || { echo "rustle-dev: no binaries in $T/release: run 'rustle-dev $R build' first" >&2; exit 2; }
+[ -x "$T/release/rustle" ] || { echo "rustle-dev: no program in $T/release: run 'rustle-dev $R build' first" >&2; exit 2; }
 RUSTLE_BIN=$T/release exec "$R/tools/rustle_pipeline.sh" "$@"

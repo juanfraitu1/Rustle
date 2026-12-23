@@ -1,314 +1,65 @@
-# 1. Ignore everything by default
-*
-
-# 2. Allow directory structures (non-recursive allow of the directory itself)
+# Everything is ignored; what belongs in the repository is allowed below (last match wins).
+/*
 !/.cargo/
-!/analysis/
+!/.gitignore
+!/AGENTS.md
+!/Cargo.lock
+!/Cargo.toml
+!/LICENSE
+!/README.md
+!/pixi.lock
+!/pixi.toml
 !/bench/
 !/docs/
-!/figures/
 !/pages/
-!/scripts/
 !/src/
 !/test_data/
 !/tests/
 !/tools/
 
-# 3. Allow specific root files
-!/.gitignore
-!/Cargo.lock
-!/Cargo.toml
-!/README.md
-!/AGENTS.md
-!/AGENT_HANDOFF.md
-!/REPRODUCE.md
-!/LICENSE
-!/pixi.toml
-!/pixi.lock
-
-# 4. Recursively allow content in these directories
-!/.cargo/**
-!/analysis/**
-!/bench/**
-!/docs/**
-!/figures/**
-!/pages/**
-!/scripts/**
-!/src/**
-!/tests/**
-!/tools/**
-
-# 5. Specific re-ignores for common junk (must come AFTER allows)
-/target/
-**/__pycache__/
-**/*.pyc
-**/*.pyo
-**/*.rs.bk
+# junk
+__pycache__/
+*.pyc
+*.log
+*.rs.bk
 .DS_Store
 .claude/
-
-# 6. Specific re-ignores for large data files and artifacts
-*.bam
-*.bam.bai
-*.gtf
-*.gff
-*.fasta
-*.fasta.fai
-*.fa
-*.fa.fai
-/archive/
-/chr19_stringtie_graphs/
-/chr19_stringtie_supported_gfas/
-/stringtie_debug/
-/test_adaptive*/
-/test_auto_recovery/
-/test_bundle_graph/
-/test_clean/
-/test_compat*/
-/test_final*/
-/test_flow*/
-/test_group_only/
-/test_integrated/
-/test_nofilter/
-/test_revert/
-/test_sensitive/
-/gene_family_detector/
-
-# 7. Test data handling (Keep synthetic family and vg_hmm fixtures, ignore large chr1 subsets)
-/test_data/*
-!/test_data/synthetic_family/
-!/test_data/usage_example/
-!/test_data/usage_example/**
-!/test_data/missing_copy_example/
-!/test_data/missing_copy_example/**
-!/test_data/synthetic_family/**
-!/test_data/vg_hmm/
-!/test_data/vg_hmm/**
-
-# 7b. Byte-parity BAM fixtures for the ported vg_family modules (e.g. o2_columns.rs).
-#     These small hand-built / mined BAMs (+ .bai) are opened at test runtime, so they
-#     MUST survive a fresh checkout. They override the blanket *.bam / *.bam.bai ignores
-#     at lines 48-49 (last-match-wins), exactly like the test_data/ fixtures above.
-!/src/rustle/vg_family/testdata/*.bam
-!/src/rustle/vg_family/testdata/*.bam.bai
-
-# 7c. Integration-test fixture for gw_family_catalog same-chromosome supplement.
-!/tests/fixtures/same_chrom_supplement/*.bam
-!/tests/fixtures/same_chrom_supplement/*.bam.bai
-!/tests/fixtures/same_chrom_supplement/*.fa
-!/tests/fixtures/same_chrom_supplement/*.fa.fai
-!/tests/fixtures/from_genome/*.fa
-!/tests/fixtures/from_genome/*.fa.fai
-# the bridge-units fixture GTFs (plain.gtf, s_f0.5.plain.gtf, *.expected.units.gtf): the lib suite reads them
-!/tests/fixtures/bridge_units/*.gtf
-!/tests/fixtures/copies_origin_resolve/*.fa
-!/tests/fixtures/copies_origin_resolve/reads.bam
-!/tests/fixtures/copies_origin_resolve/reads.bam.bai
-!/tests/fixtures/copies_origin_resolve/genome.fa.fai
-
-*.log
-
-# 8. Large external dataset dumps (over GitHub's 100 MB push limit, or
-#    transient external downloads). Re-fetch instructions live in the
-#    corresponding README.md.
-*.tsv.gz
-*.gtf.gz
 .superpowers/
 
-# large local checkpoints (never commit)
-bench/*.npz
-
-# 7c. Test OUTPUTS written into the fixture dirs by the gw_family_catalog integration tests.
-#     These are generated on every `cargo test` run and are not fixtures. The committed GOLDENS
-#     (out.copies.tsv, out_default.*) are already tracked, and .gitignore does not affect tracked
-#     files, so they keep working. Only the generated siblings are ignored.
-/tests/fixtures/same_chrom_supplement/out_hom*
-/tests/fixtures/same_chrom_supplement/out_famcn*
-/tests/fixtures/same_chrom_supplement/out_conflict_enum*
-
-# --- regenerable caches and debug dumps (2026-08-29) ---------------------------------------------
-# Kept OUT of the repo because each is rebuilt on demand and none is an input to a result.
-# ⚠ NOT ignored, deliberately: bench/compara_cache.json (reruns are deterministic ONLY given it),
-# bench/family_er_pr.tsv and bench/vg_repeat_catalog.tsv (consumed by other scripts and cited in docs),
-# and everything under */testdata/ and bench/fixtures/ (test fixtures — the suite fails without them).
-analysis/family_graphs/data/gff_cache.rds
-analysis/family_graphs/data/*_cache.rds
-bench/*_debug*.jsonl
-bench/st_debug*.jsonl
-
-# --- test fixture INPUTS (2026-09-19) -------------------------------------------------------------
-# The broad `*.fa` / `*.bam` / `*.fa.fai` rules above silently untracked the inputs of
-# tests/copy_assign_xfam.rs, so a FRESH CLONE failed 10 integration tests while the work machine
-# passed (the files existed locally from when they were generated). Negate them explicitly.
-# The generated siblings under same_chrom_supplement/out_* stay ignored -- see the note above.
-!/tests/fixtures/xfam_conflict/copies.fa
-!/tests/fixtures/xfam_conflict/genome.fa
-!/tests/fixtures/xfam_conflict/genome.fa.fai
-!/tests/fixtures/xfam_conflict/reads.bam
-!/tests/fixtures/xfam_conflict/reads.bam.bai
-/figures/inputs.local.tsv
-/figures/data_recorded/
-graphify-out/
-# small reference sequences the driver documents (RUSTLE_EXCLUDE_FASTA)
-!tools/data/*.fa
-
-# private notes, kept on disk only (user 2026-12-11)
-/docs/ADVISOR_QUESTIONS.md
-/docs/archive/2026-11/ADVISOR_QUESTIONS.md
-/docs/archive/2026-09/ADVISOR_JACCARD_ANCHORS_2026-09-25.md
-/advisor_share/
-
-# Working notes stay on disk and out of the repository (user 2026-12-11): pre-registrations, step-0 notes, goals, dated
-# studies, the archive, plans. The record of each is its row in docs/NEGATIVE_RESULTS_REGISTER.md; the files as of
-# 2026-12-11 are at the tag notebook-2026-12-11. A file already tracked stays tracked; `git add -f` publishes a new one.
-/docs/PREREG_*.md
-/docs/STEP0_*.md
-/docs/GOAL_*.md
-/docs/*_20[0-9][0-9]-[0-9][0-9]*.md
-/docs/archive/
-/docs/superpowers/
-/docs/o3survey_2026-10-22/
-/docs/partner_genes/
-/bench/ASSEMBLER_WIDENING.md
-/bench/ASSEMBLE_ONLY_MODE.md
-/bench/CHIMERA_POLICY.md
-/bench/CHR20_ASSEMBLER_COMPARISON.md
-/bench/CLUSTERING_OPERATOR_BAKEOFF.md
-/bench/COPY_ASSIGNMENT_AND_GATE.md
-/bench/CROSS_SPECIES_NPIP_CONJUNCT.md
-/bench/DENOVO_PIPELINE.md
-/bench/FAMILY_CERTIFICATES_NPIP_TBC1D3.md
-/bench/FAMILY_DEF.md
-/bench/FAMILY_LEVELS_AND_RELATED.md
-/bench/FAMSIM.md
-/bench/FEX_SWEEP_LORO.md
-/bench/GAP_CLOSED_FRACTION.md
-/bench/GATE_CENSUS_NPIP.md
-/bench/GENOME_WIDE_BAKEOFF_2026-09-22.md
-/bench/GFFCOMPARE_CHR20_2026_09_19.md
-/bench/GTF_SECONDARY_POOL.md
-/bench/IDEAL_WIDENING_K5.md
-/bench/ISOSEQ_FLAIR_MECHANISMS.md
-/bench/JUNCTION_AND_READTHROUGH_RULES.md
-/bench/JUNCTION_MAJORITY_CHR16.md
-/bench/LATTICE_RULE_STRENGTHENERS.md
-/bench/LOCUS_ASSEMBLY_NPIP.md
-/bench/LOCUS_WIDTH_GAP.md
-/bench/MERGED_LOCI_LAYER.md
-/bench/NODE_CUT_RULE.md
-/bench/NO_READTHROUGH_COUNTERFACTUAL.md
-/bench/NPIP_DISHUCK_TRUTH_CHECK.md
-/bench/NPIP_IDEAL_EXPRESSION.md
-/bench/NPIP_MEMBERSHIP_RESCORE.md
-/bench/NPIP_NODE_LADDER.md
-/bench/NPIP_NODE_RESCORE.md
-/bench/NPIP_PER_MEMBER_METRICS.md
-/bench/NPIP_PER_MEMBER_WHOLECHR16.md
-/bench/NPIP_READ_GROUP_NODES.md
-/bench/NPIP_SIM_CEILING.md
-/bench/PERFORMANCE_AND_IO.md
-/bench/PRECISION_LEVERS_CHR20.md
-/bench/READ_ISOFORM_LOCUS.md
-/bench/RNA_LEVEL_DEFINITION.md
-/bench/SOTO_AS_A_REFINEMENT.md
-/bench/SOTO_BENCHMARK.md
-/bench/SOTO_FAMILY_LOCUS_FIDELITY_2026-09-22.md
-/bench/STRAND_ASYMMETRY_AND_REALISTIC_SIM.md
-/bench/STRAND_V4_SCORER_V3.md
-/bench/TBC1D3_GUITART_TRUTH_CORRECTION.md
-/bench/V4_GORILLA_TIEBREAK.md
-/bench/V4_HELDOUT_NOISE_CALIBRATED.md
-/bench/V5_RETIRE_PLACEHOLDER.md
-/bench/VALIDATION_AND_STATUS.md
-/bench/fewcopy/criteria.md
-/bench/fewcopy/criteria_gorilla.md
-/bench/mechanism/consolidation_divergences.md
-/bench/o1_golga2_subfamily_audit.md
-/bench/soto/MEETING_2026_08_04.md
-/bench/soto/candidate18_classification.md
-/bench/soto/coordinate_version_check.md
-/bench/soto/dna_ceiling_rna_subset.md
-/bench/soto/dna_vs_rna_mode.md
-/bench/soto/exon_homogenized_nonexon_signal.md
-/bench/soto/gate_robustness.md
-/bench/soto/nonexon_rescue.md
-/bench/soto/precision_recall_audit.md
-/bench/soto/soto_sensitivity_precision.md
-/bench/soto/tied_seed_eval.md
-/bench/stgaps/FAMILY_LAYER_SPEC.md
-/bench/stgaps/PREREG_dominance_prune_2026-10-26.md
-/bench/stgaps/PREREG_family_layer_2026-10-26.md
-/bench/stgaps/PREREG_junction_correct_2026-10-26.md
-/bench/stgaps/PREREG_mono_primed_2026-10-26.md
-/bench/stgaps/RESULTS.md
-/figures/GLOSSARY.md
-/figures/captions/fig1.md
-/figures/captions/fig2.md
-/figures/captions/fig3.md
-/figures/captions/fig4.md
-/figures/captions/fig5.md
-/figures/captions/fig6.md
-/figures/captions/fig7.md
-/figures/captions/fig8.md
-/figures/captions/fig9.md
-/figures/captions/figS_protein.md
-/docs/unmapped_rescue_results/
-/docs/*score.out.txt
-
-# result tables and text dumps stay on disk, out of the repository (user 2026-12-11; tag notebook-2026-12-11b holds them).
-# Test fixtures (tests/fixtures, src/testdata) stay tracked.
-/docs/**/*.tsv
-/docs/**/*.txt
-/bench/**/*.tsv
-/bench/**/*.txt
-/figures/**/*.tsv
-/figures/**/*.txt
-
-# consolidated 2026-12-11 (tag notebook-2026-12-11c holds them): ledgers, old bench notes, the generated index
-/bench/ASSEMBLY_POLISH.md
-/bench/CHR16_JUNCTION_MAJORITY_ARM.md
-/bench/LAB_DATASET_BAKEOFF.md
-/bench/LAYER_ORDER_NPIP_TBC1D3.md
-/bench/MERGED_PIPELINE.md
-/bench/NESTED_LATTICE_NPIP_TBC1D3.md
-/bench/SQANTI3_POLISH.md
-/bench/THEORY.md
-/bench/TPM_AND_LOCUS_BED.md
-/bench/mechanism/demo/README.md
-/bench/o1_expanded_family_audit/README.md
-/bench/o1_fresh_emission_validation/README.md
-/bench/o1_gene_family_audit/README.md
-/bench/o1_outgroup_rooting_poc/README.md
-/bench/o1_provenance_witness_prototype/README.md
-/bench/soto/bam_tie_signals.md
-/bench/soto/dna_graphs/README.md
-/bench/soto/family_definition_graphs/README.md
-/bench/soto/member_similarity_graphs/README.md
-/bench/soto/merge_quality_analysis.md
-/docs/LEDGER_GENERAL.md
-/docs/LEDGER_O1.md
-/docs/LEDGER_O2.md
-/docs/LEDGER_O3.md
-/docs/PARKED.md
-/docs/SCRIPT_INVENTORY.md
-/docs/REFERENCE.md
-/docs/INDEX.md
-
-# seven Markdown files only (user 2026-12-11, cut 2026-12-21; tag notebook-2026-12-11d holds the rest). New notes are local.
-/docs/*.md
+# Four living documents (user 2026-12-11 / 12-21): every other note, table and archive under docs/ and bench/ stays on this disk.
+/docs/*
 !/docs/WALKTHROUGH.md
 !/docs/PIPELINE.md
 !/docs/FAMILIES.md
 !/docs/NEGATIVE_RESULTS_REGISTER.md
 /bench/**/*.md
-!/bench/FALSE_NEGATIVES.md
-/figures/**/*.md
 /tests/**/*.md
 /test_data/**/*.md
-/REPRODUCE.md
+/bench/**/*.tsv
+/bench/**/*.txt
+/bench/**/*.npz
+!/bench/FALSE_NEGATIVES.md
+!/bench/soto/*.tsv
 
-# written next to the inputs by the README installation check
-test_data/**/*.mmi
-test_data/**/*.mmi.key
-test_data/**/*.as_table.tsv
-test_data/**/*.as_table.tsv.asbin
+# sequence data, except test inputs and the small references the driver names
+*.bam
+*.bam.bai
+*.gtf
+*.gff
+*.fa
+*.fa.fai
+*.fasta
+*.fasta.fai
+*.tsv.gz
+*.gtf.gz
+!/tools/data/**
+!/src/testdata/**
+!/tests/fixtures/**
+!/test_data/**
+
+# written beside the test inputs by a test run or by the README's installation check
+/tests/fixtures/same_chrom_supplement/out_*
+/test_data/**/*.mmi
+/test_data/**/*.mmi.key
+/test_data/**/*.as_table.tsv
+/test_data/**/*.as_table.tsv.asbin

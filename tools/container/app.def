@@ -18,26 +18,26 @@ From: {{ DEPS }}
     . /opt/envs/full/activate.sh
     export CARGO_HOME=/opt/cargo-home
     cd /opt/rustle
-    cargo build --release --offline --locked --bins -j {{ JOBS }} > /opt/rustle/BUILD.log 2>&1 || { tail -40 /opt/rustle/BUILD.log; exit 1; }
+    cargo build --release --offline --locked -j {{ JOBS }} > /opt/rustle/BUILD.log 2>&1 || { tail -40 /opt/rustle/BUILD.log; exit 1; }
     rm -rf target/release/build target/release/deps target/release/incremental target/release/.fingerprint
     chmod 755 /usr/local/bin/rustle-dev
     chmod -R a+rX /opt
 
 %environment
     . /opt/envs/full/activate.sh
-    export PATH=/opt/rustle/tools:$PATH:/opt/envs/bench/env/bin:/opt/envs/graph/env/bin
+    export PATH=/opt/rustle/target/release:/opt/rustle/tools:$PATH:/opt/envs/bench/env/bin:/opt/envs/graph/env/bin
     export RUSTLE_DIR=/opt/rustle CARGO_HOME=/opt/cargo-home SEDEF_SRC=/opt/bundle/git/sedef.git
     export PYTHONNOUSERSITE=1 LC_ALL=C.UTF-8
     unset PYTHONPATH PYTHONHOME
 
 %runscript
-    exec /opt/rustle/tools/rustle_pipeline.sh "$@"
+    exec rustle run "$@"
 
 %test
     set -e
     for t in minimap2 minimap2-gate samtools mmseqs gffread miniprot python3 blastp orfanage seqwish; do command -v $t > /dev/null || { echo "missing $t"; exit 1; }; done
     python3 -c 'import pysam, numpy, scipy, parasail'
-    /opt/rustle/target/release/copy_assign --help > /dev/null
+    rustle copy-assign --help > /dev/null
     echo "rustle container test: ok ($(cat /opt/rustle/VERSION))"
 
 %labels
