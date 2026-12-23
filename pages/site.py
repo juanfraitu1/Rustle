@@ -15,8 +15,9 @@ run('bash', f'{H}/soto/build/build.sh', f'{OUT}/soto')
 for d in ('psv', 'trees', 'data'): run(py, f'{H}/{d}/build/build.py', f'{OUT}/{d}')
 # entry page: tab bar + steps tab, with the line that says at which defaults each tab was measured
 s = open(f'{H}/pseudocode/steps/index.html').read()
-line = subprocess.run([py, f'{H}/check.py', '--line'], capture_output=True, text=True, check=True).stdout.strip()
-s, n = re.subn(r'(<!--measured-->).*?(<!--/measured-->)', lambda m: m.group(1) + line + m.group(2), s, flags=re.S); assert n == 1, 'marker <!--measured--> not in steps/index.html'
+q = subprocess.run([py, f'{H}/check.py', '--line'], capture_output=True, text=True)   # needs the git history (old driver versions)
+s, n = re.subn(r'(<!--measured-->).*?(<!--/measured-->)', lambda m: m.group(1) + q.stdout.strip() + m.group(2) if q.returncode == 0 else m.group(0), s, flags=re.S); assert n == 1, 'marker <!--measured--> not in steps/index.html'
+if q.returncode: print('no git history (shallow clone or download): the "not yet rerun" line is kept as committed', file=sys.stderr)
 open(f'{OUT}/index.html', 'w').write(s)
 for d, _, fs in sorted(os.walk(OUT)):
     for f in sorted(fs): p = os.path.join(d, f); print(hashlib.sha256(open(p, 'rb').read()).hexdigest(), os.path.relpath(p, OUT))

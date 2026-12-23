@@ -4,7 +4,7 @@ base.html = the page as it was live before the default of 22 December 2026 (vers
 each must match base.html exactly once. Numbers in the new wording are typed in, see HOWTO.txt for where each comes from."""
 import json,re,os,sys
 H=os.path.dirname(os.path.abspath(__file__))+'/'; T=H+'../tables/'; OUT=sys.argv[2]
-a=m=open(H+'base.html').read(); P=open(sys.argv[1]).read(); DS=json.loads(re.search(r'const DS = (\[\[.*?\]\]);?\n',a,re.S)[1])
+import base; a=m=base.load(); P=open(sys.argv[1]).read(); DS=json.loads(re.search(r'const DS = (\[\[.*?\]\]);?\n',a,re.S)[1])
 B='0123456789abcdefghijklmnopqrstuvwxyz'
 def b36(n):
     s=''

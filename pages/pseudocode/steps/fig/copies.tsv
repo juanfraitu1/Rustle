@@ -1,0 +1,10 @@
+# bp in the copy (the first is known only as 55 or less: it was drawn at the least distance from the edge), region, then one row per copy
+position	55	1467	1666	2688
+region	exon	intron	exon	exon
+2	–	A	C	T
+3	+1	A	C	C
+4	–	A	C	C
+5	–	A	C	C
+6	–	A	C	C
+7	–	T	C	C
+8	–	T	T	C

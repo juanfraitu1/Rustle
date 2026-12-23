@@ -1,0 +1,32 @@
+Which table is behind which figure, and what draws it. Paths are relative to pages/.
+Rebuild everything:  python3 pages/site.py OUT     (python3 standard library only, no network, no cluster; works from a shallow clone)
+
+tab / figure                               tables                                               drawn by
+Pipeline steps: rule schematics            none (schematic)                                     pseudocode/steps/build.py
+Pipeline steps: count tiles                pseudocode/steps/counts.tsv                          pseudocode/steps/build.py
+Pipeline steps: CT47 + CT45 families       pseudocode/steps/fig/families.tsv                    pseudocode/steps/fig/draw.py
+Pipeline steps: CT47 copies                pseudocode/steps/fig/copies.tsv                      pseudocode/steps/fig/draw.py
+Pipeline steps: haplotype reads            none (schematic)                                     pseudocode/steps/fig/haplotypes.svg
+Rules: effects and ladder                  pseudocode/rules/tables/score.SET.txt                pseudocode/rules/build.py
+Simulations: accuracy                      pseudocode/simulations/tables/scores.end2.tsv        .../simulations/build/gen2.py
+Simulations: class codes, SQANTI3, guided  .../tables/{class_codes,sqanti_categories}.tsv, guided/   gen3.py, gen4.py
+Simulations: SIRV bars                     .../tables/sirv.end2.txt                             typed in template.html, checked by build.py
+Simulations: missing SIRVs, ERCC           .../tables/sirv.end2.txt, ercc.{es,heart}.txt        gen5.py (causes typed), gen6.py
+LRGASP: every chart, quantification        pseudocode/lrgasp/tables/*.json                      pseudocode/lrgasp/build/build.py
+LRGASP: loss ledgers, wrong-model tables   typed in template.html (rows 2427, 2428, 2504)       -
+Comparison: accuracy, guided               comparison/tables/score/, prev/, embedded/accuracy_start.json   comparison/build/build.py
+Comparison: SQANTI3                        tables/score/*/sqanti.json, prev/cat_sqanti/, embedded/{sqanti_refseq,guided_union}.json   build.py
+Comparison: class codes                    tables/classes/counts.json                           classes_build.py
+Comparison: quantification                 tables/quant/                                        quant_build.py
+Comparison: phasing                        tables/phased/{results,one_copy,recall}.json         phased_page.py, phased_build.py
+SD genes: Soto genes                       soto/tables/{a1,hg}.{s1c,f80}, cells.tsv, embedded/soto_families.json   soto/build/page.py
+SD genes: multicopy families               soto/tables/{copies,sex}.*.tsv, ledger.tsv, embedded/multicopy.json     patch.py, page.py
+SD genes: by identity, nucmer bars         soto/tables/embedded/{identity_bins.json,nucmer_bars.js.txt}   base.html
+SD genes: nucmer dot plots                 none (a synthetic genome made by the page)           base.html
+Primary choice v PSVs                      psv/tables/                                          psv/build/build.py
+Trees                                      trees/tables/ (distances, newick; fig/*.svg by jobs/plot.R)   trees/build/build.py
+Data                                       data/tables/DATA.public.tsv                          data/build/build.py
+
+embedded/ = data made once and not remade by a job here: other tools' SQANTI3 counts (sqanti_refseq), the family lists with the runs of
+18-20 Dec 2026 (soto_families, multicopy), the identity bins of 10 Dec 2026. families.tsv and copies.tsv were read back from a drawing.
+How each table is recalculated from reads: the HOWTO of its folder. Sentences that quote numbers are typed in the builders and templates.

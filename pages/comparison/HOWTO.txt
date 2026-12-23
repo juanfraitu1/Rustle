@@ -13,7 +13,7 @@ What it is
   sqanti.html      SQANTI3 categories                build/build.py            src/sq.html, tables/score/*/sqanti.json, tables/prev/cat_sqanti
   classes.html     gffcompare class codes            build/classes_build.py    src/classes.html, tables/classes/counts.json
   quant.html       Quantification                    build/quant_build.py      src/quant.html, tables/quant
-  phased.html      Phasing into haplotypes           build/phased_build.py     src/phased_source.html (no tables)
+  phased.html      Phasing into haplotypes           build/phased_build.py     tables/phased, src/phased_text.json
   multimap.html    (no tab since 2026-12-22)         build/mm_tab.py           tables/mm
   multimap.html was the tab "Multimapper switches on". It is off the tab bar but still a served file, so it is still built.
 
@@ -84,3 +84,8 @@ Outside this folder
   their DENOVO_* truth files. Tools: gffcompare 0.12.10, SQANTI3 6.1, StringTie 3.0.4, FLAIR 3.0.1, IsoQuant 4.1.0,
   minimap2, samtools; numpy and scipy for jobs/quant. 1_rustle.sbatch expects BAM.as_table.tsv beside each BAM.
   LRGASP Challenge 2 data (PAGES_LRGASP) for the WTC11 part of the quant tab.
+
+Phasing page since 2026-12-23
+  build/phased_page.py makes it from tables/phased/{results,one_copy,recall}.json (rows 2568, 2574, 2577) and applies the wording edits
+  of build/src/phased_text.json; there is no downloaded source page any more. results.json = jobs/phased/collect.py, run with PHASED_RUN
+  and PHASED_TOOLS set to the run folders of rows 2568 and 2501. A wording edit that no longer finds its text stops the build.

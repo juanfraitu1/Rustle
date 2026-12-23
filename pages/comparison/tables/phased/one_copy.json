@@ -1,0 +1,151 @@
+{
+ "samples": {
+  "h2": {
+   "name": "HG002, cell line",
+   "labels": {
+    "base": {
+     "editing": 389,
+     "lone": 15,
+     "PASS": 4,
+     "third": 2,
+     "dense": 35
+    },
+    "one": {
+     "editing": 389,
+     "onecopy": 19,
+     "third": 2,
+     "dense": 35
+    }
+   },
+   "sites": 19,
+   "ag": 2,
+   "chrY": 0,
+   "linked_n": 4,
+   "linked_explained": 2,
+   "linked_control": 1,
+   "unlinked_n": 15,
+   "unlinked_explained": 1,
+   "unlinked_control": 0
+  },
+  "hg": {
+   "name": "HG03050, cell line",
+   "labels": {
+    "base": {
+     "editing": 644,
+     "lone": 8,
+     "dense": 6
+    },
+    "one": {
+     "editing": 644,
+     "onecopy": 8,
+     "dense": 6
+    }
+   },
+   "sites": 8,
+   "ag": 2,
+   "chrY": 0,
+   "linked_n": 0,
+   "linked_explained": 0,
+   "linked_control": 0,
+   "unlinked_n": 8,
+   "unlinked_explained": 1,
+   "unlinked_control": 0,
+   "F": 225,
+   "I": 63
+  },
+  "a1": {
+   "name": "A119b, testis",
+   "labels": {
+    "base": {
+     "editing": 1813,
+     "PASS": 42,
+     "third": 12,
+     "lone": 106,
+     "dense": 12
+    },
+    "one": {
+     "editing": 1813,
+     "onecopy": 148,
+     "third": 12,
+     "dense": 12
+    }
+   },
+   "sites": 148,
+   "ag": 101,
+   "chrY": 26,
+   "linked_n": 42,
+   "linked_explained": 8,
+   "linked_control": 5,
+   "unlinked_n": 106,
+   "unlinked_explained": 4,
+   "unlinked_control": 4,
+   "F": 514,
+   "I": 168
+  }
+ },
+ "tier": {
+  "pass": [
+   38922,
+   39649
+  ],
+  "lone": [
+   5705,
+   6330
+  ],
+  "truth": 56166,
+  "found_pass": 38933,
+  "found_lone": 5702,
+  "held": {
+   "HG002": {
+    "lone": [
+     4870,
+     5703
+    ],
+    "pass": [
+     39709,
+     40313
+    ]
+   },
+   "gorilla KB3781": {
+    "lone": [
+     1665,
+     1804
+    ],
+    "pass": [
+     35458,
+     35753
+    ]
+   },
+   "Sumatran orangutan": {
+    "lone": [
+     1264,
+     1430
+    ],
+    "pass": [
+     43151,
+     43481
+    ]
+   },
+   "bonobo": {
+    "lone": [
+     8826,
+     9497
+    ],
+    "pass": [
+     47831,
+     48649
+    ]
+   },
+   "Bornean orangutan": {
+    "lone": [
+     2941,
+     3233
+    ],
+    "pass": [
+     51416,
+     52021
+    ]
+   }
+  }
+ }
+}

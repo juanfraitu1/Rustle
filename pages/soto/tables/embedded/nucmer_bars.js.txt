@@ -1,0 +1,5 @@
+[['Labelled families that are SD-borne, five samples (row 2487)',71,85,'71–85 %'],
+ ['SD blocks holding two or more families, CHM13 (322 blocks)',0,192/322*100,'192 of 322'],
+ ['Gene members spanning two or more duplicons, CHM13 (1,709 members)',0,855/1709*100,'855 of 1,709'],
+ ['Shared duplicons that cross family lines, CHM13 (800)',0,313/800*100,'313 of 800'],
+ ['Families sitting inside one single SD block, CHM13 (380 families)',0,47/380*100,'47 of 380']]

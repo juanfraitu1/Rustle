@@ -22,7 +22,8 @@ CHILD = ('<script>if(parent!==window){const post=()=>parent.postMessage({h:Math.
          'new ResizeObserver(post).observe(document.body);addEventListener("hashchange",post);post()}</script>')
 
 # ---------------------------------------------------------------- comparison page
-h = open('src/cmp.html').read()
+fill = lambda t: re.sub(r'/\*TABLE ([\w./]+)\*/', lambda m: open(T + '/' + m[1]).read().rstrip('\n'), t)   # data arrays of the templates live in tables/embedded
+h = fill(open('src/cmp.html').read())
 h = sub(h, '1. Assembler alone (primary alignments only)', '1. Assembler alone (as we ran them: primary alignments, multimapper switches off)')   # row 2336: FLAIR and IsoQuant have multimapper switches we left off; they are on in multimap.html
 m = re.search(r'const S=(\[.*\]);\n', h); OLD = json.loads(m.group(1))
 def tab(p, names):
@@ -235,7 +236,7 @@ h = sub(h, '</body>', CHILD + '</body>')
 open(OUT + '/comparison.html', 'w').write(h)
 
 # ---------------------------------------------------------------- SQANTI3 page: the default-cut arms were already in its data
-q = open('src/sq.html').read()
+q = fill(open('src/sq.html').read())
 # user 2026-12-09: no bambu arm and no "Rustle, final.gtf" arm
 q = sub(q, "['rustle_final','Rustle, final.gtf'],", ''); q = sub(q, ",['bambu_ndr1','bambu, NDR 1'],['bambu_default','bambu, default cut']", '')
 q = sub(q, ",['bambu_guided_ndr1','bambu guided, NDR 1'],['bambu_guided_recommended','bambu guided, recommended cut']", ''); q = sub(q, ",['bambu','bambu_ndr1']", '')

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """phased.html = the artifact 'Phased transcript tools compared' (86334071, version 1797922961-d6e4) as a tab of the comparison page: same text and numbers,
 the page's look (type, ground, tabs), tool colours of the page (Rustle blue, FLAIR green), hashes SPECIES[-cat]-VIEW.
-phased_build.py OUT.html; the source is src/phased_source.html, a download of that artifact (no tables). build.py runs this and writes the tab bar."""
+phased_build.py OUT.html; the page itself comes from phased_page.py + ../tables/phased. build.py runs this and writes the tab bar."""
 import re, os, sys
-src=s=open(os.path.dirname(os.path.abspath(__file__))+'/src/phased_source.html').read()
+import phased_page; src=s=phased_page.page
 def rep(a,b,n=1):
     global s
     assert s.count(a)==n,(s.count(a),a[:90]); s=s.replace(a,b)

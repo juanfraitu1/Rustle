@@ -3,8 +3,9 @@
 Multicopy tab: what differs from the data embedded in base.html when Rustle is rescored (per family [expressed, primary m,j,s, default m,j,s]), from ../tables only."""
 import json, re, os, sys, collections
 H = os.path.dirname(os.path.abspath(__file__)) + '/'; T = H + '../tables/'
+import base
 from multicopy_sets import S, wins as W, SEX
-old = json.loads(re.search(r'const D=(\{.*?\});\n', open(H + 'base.html').read(), re.S)[1])
+old = json.loads(re.search(r'const D=(\{.*?\});\n', base.load(), re.S)[1])
 def fams(k): return {f['id']: f for f in S[k]['fams']}
 
 V=lambda f:[f['ex']]+[x for a in ('Rustle_primary','Rustle_today') for x in f['arms'][a].values()]

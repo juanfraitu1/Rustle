@@ -1,0 +1,3781 @@
+{
+ "whole": {
+  "R": {
+   "sites": 39777,
+   "judged": 39649,
+   "het": 38922,
+   "both": 55,
+   "neither": 672,
+   "ag": 415,
+   "truth": 56166,
+   "found_any": 47975,
+   "found": 38933,
+   "blocks": 8675,
+   "wrong": 10,
+   "side_total": 38866,
+   "callable_mb": 71.17
+  },
+  "F": {
+   "sites": 24691,
+   "judged": 24526,
+   "het": 21154,
+   "both": 53,
+   "neither": 3319,
+   "ag": 3020,
+   "truth": 56166,
+   "found_any": 23433,
+   "found": 21166,
+   "blocks": 4896,
+   "wrong": 49,
+   "side_total": 20031,
+   "callable_mb": 71.17
+  },
+  "I": {
+   "sites": 8614,
+   "judged": 8578,
+   "het": 6626,
+   "both": 18,
+   "neither": 1934,
+   "ag": 1784,
+   "truth": 56166,
+   "found_any": 6626,
+   "found": 6626,
+   "blocks": 1596,
+   "wrong": 3,
+   "side_total": 5272,
+   "callable_mb": 71.17
+  }
+ },
+ "sets": {
+  "S1": {
+   "R": {
+    "sites": 55,
+    "judged": 45,
+    "het": 39,
+    "both": 0,
+    "neither": 6,
+    "ag": 3,
+    "truth": 61,
+    "found_any": 53,
+    "found": 39,
+    "blocks": 3,
+    "wrong": 0,
+    "side_total": 39,
+    "callable_mb": 0.05
+   },
+   "F": {
+    "sites": 77,
+    "judged": 61,
+    "het": 34,
+    "both": 0,
+    "neither": 27,
+    "ag": 13,
+    "truth": 61,
+    "found_any": 35,
+    "found": 34,
+    "blocks": 4,
+    "wrong": 0,
+    "side_total": 33,
+    "callable_mb": 0.05
+   },
+   "I": {
+    "sites": 6,
+    "judged": 6,
+    "het": 5,
+    "both": 0,
+    "neither": 1,
+    "ag": 0,
+    "truth": 61,
+    "found_any": 5,
+    "found": 5,
+    "blocks": 1,
+    "wrong": 0,
+    "side_total": 4,
+    "callable_mb": 0.05
+   },
+   "H": {
+    "sites": 33,
+    "judged": 16,
+    "het": 11,
+    "both": 4,
+    "neither": 1,
+    "ag": 0,
+    "truth": 61,
+    "found_any": 11,
+    "found": 5,
+    "blocks": 1,
+    "wrong": 0,
+    "side_total": 4,
+    "callable_mb": 0.05
+   }
+  },
+  "S2": {
+   "R": {
+    "sites": 931,
+    "judged": 931,
+    "het": 868,
+    "both": 18,
+    "neither": 45,
+    "ag": 17,
+    "truth": 2382,
+    "found_any": 1480,
+    "found": 868,
+    "blocks": 77,
+    "wrong": 7,
+    "side_total": 865,
+    "callable_mb": 0.83
+   },
+   "F": {
+    "sites": 491,
+    "judged": 491,
+    "het": 410,
+    "both": 10,
+    "neither": 71,
+    "ag": 30,
+    "truth": 2382,
+    "found_any": 494,
+    "found": 410,
+    "blocks": 48,
+    "wrong": 13,
+    "side_total": 407,
+    "callable_mb": 0.83
+   },
+   "I": {
+    "sites": 3,
+    "judged": 3,
+    "het": 3,
+    "both": 0,
+    "neither": 0,
+    "ag": 0,
+    "truth": 2382,
+    "found_any": 3,
+    "found": 3,
+    "blocks": 1,
+    "wrong": 0,
+    "side_total": 2,
+    "callable_mb": 0.83
+   },
+   "H": {
+    "sites": 245,
+    "judged": 154,
+    "het": 134,
+    "both": 16,
+    "neither": 4,
+    "ag": 0,
+    "truth": 2382,
+    "found_any": 134,
+    "found": 125,
+    "blocks": 6,
+    "wrong": 0,
+    "side_total": 125,
+    "callable_mb": 0.83
+   }
+  },
+  "S3": {
+   "R": {
+    "genes": 30,
+    "claims": 0,
+    "genes_with_claim": 0,
+    "flags": 48
+   },
+   "F": {
+    "genes": 30,
+    "claims": 21,
+    "genes_with_claim": 3,
+    "flags": 1
+   },
+   "I": {
+    "genes": 30,
+    "claims": 8,
+    "genes_with_claim": 2,
+    "flags": 0
+   },
+   "H": {
+    "genes": 30,
+    "claims": 20,
+    "genes_with_claim": 7,
+    "flags": 0
+   }
+  },
+  "S4": {
+   "R": {
+    "genes": 1,
+    "claims": 0,
+    "genes_with_claim": 0,
+    "flags": 0
+   },
+   "F": {
+    "genes": 1,
+    "claims": 0,
+    "genes_with_claim": 0,
+    "flags": 0
+   },
+   "I": {
+    "genes": 1,
+    "claims": 0,
+    "genes_with_claim": 0,
+    "flags": 0
+   },
+   "H": {
+    "genes": 1,
+    "claims": 1,
+    "genes_with_claim": 1,
+    "flags": 0
+   }
+  },
+  "S4b": {
+   "R": {
+    "genes": 12,
+    "claims": 0,
+    "genes_with_claim": 0,
+    "flags": 0
+   },
+   "F": {
+    "genes": 12,
+    "claims": 4,
+    "genes_with_claim": 1,
+    "flags": 3
+   },
+   "I": {
+    "genes": 12,
+    "claims": 5,
+    "genes_with_claim": 4,
+    "flags": 0
+   },
+   "H": {
+    "genes": 12,
+    "claims": 11,
+    "genes_with_claim": 7,
+    "flags": 0
+   }
+  }
+ },
+ "genes": [
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr15_26514225_6",
+   "chrom": "chr15",
+   "reads": "55",
+   "family": "GOLGA8",
+   "start": 26514416,
+   "end": 26531551,
+   "name": "GOLGA8M",
+   "names": "GOLGA8M,GOLGA8M,WHAMMP2",
+   "hapiso": "phased",
+   "hapiso_s": 27,
+   "hapiso_reads": [
+    "55",
+    "55"
+   ],
+   "R": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 1
+   },
+   "truth": 1,
+   "F": {
+    "claims": 1,
+    "heterozygous": 1,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 1,
+    "flags": 0
+   },
+   "I": {
+    "claims": 1,
+    "heterozygous": 1,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 1,
+    "flags": 0
+   },
+   "H": {
+    "claims": 4,
+    "heterozygous": 1,
+    "in neither parent": 0,
+    "both parents carry it": 3,
+    "not_judged": 0,
+    "found": 1,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr15_30379021_3",
+   "chrom": "chr15",
+   "reads": "51",
+   "family": "GOLGA8",
+   "start": 30382587,
+   "end": 30411613,
+   "name": "LINC02256",
+   "names": "LINC02256,AC123768.2,GOLGA8N,RN7SL286P,AC123768.1",
+   "hapiso": "no site",
+   "hapiso_s": 33,
+   "hapiso_reads": [
+    "76",
+    "76"
+   ],
+   "R": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "truth": 0,
+   "F": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr15_32184800_14",
+   "chrom": "chr15",
+   "reads": "1355",
+   "family": "GOLGA8",
+   "start": 32184799,
+   "end": 32243188,
+   "name": "GOLGA8A",
+   "names": "GOLGA8A,MIR1233-1,AC025678.1,AC025678.2,AC025678.3",
+   "hapiso": "sites, haplotypes not lined up",
+   "hapiso_s": 1003,
+   "hapiso_reads": [
+    "1734",
+    "1734"
+   ],
+   "R": {
+    "claims": 23,
+    "heterozygous": 21,
+    "in neither parent": 2,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 21,
+    "flags": 5
+   },
+   "truth": 29,
+   "F": {
+    "claims": 16,
+    "heterozygous": 15,
+    "in neither parent": 1,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 15,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 6,
+    "heterozygous": 6,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 6,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr15_80219180_5",
+   "chrom": "chr15",
+   "reads": "363",
+   "family": "GOLGA6L",
+   "start": 80219219,
+   "end": 80300557,
+   "name": "UBE2Q2P2",
+   "names": "UBE2Q2P2,AC243919.1,AC007562.1,AC023274.2,AC243919.2,GOLGA6L9",
+   "hapiso": "phased",
+   "hapiso_s": 284,
+   "hapiso_reads": [
+    "2404",
+    "1986"
+   ],
+   "R": {
+    "claims": 14,
+    "heterozygous": 14,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 14,
+    "flags": 8
+   },
+   "truth": 18,
+   "F": {
+    "claims": 12,
+    "heterozygous": 12,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 12,
+    "flags": 0
+   },
+   "I": {
+    "claims": 1,
+    "heterozygous": 0,
+    "in neither parent": 1,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "heterozygous": 0,
+    "in neither parent": 1,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr15_80300791_1",
+   "chrom": "chr15",
+   "reads": "66",
+   "family": "GOLGA6L",
+   "start": 80301072,
+   "end": 80303267,
+   "name": "GOLGA6L9",
+   "names": "GOLGA6L9",
+   "hapiso": "phased",
+   "hapiso_s": 22,
+   "hapiso_reads": [
+    "66",
+    "66"
+   ],
+   "R": {
+    "claims": 4,
+    "heterozygous": 4,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 4,
+    "flags": 0
+   },
+   "truth": 4,
+   "F": {
+    "claims": 4,
+    "heterozygous": 4,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 4,
+    "flags": 0
+   },
+   "I": {
+    "claims": 4,
+    "heterozygous": 4,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 4,
+    "flags": 0
+   },
+   "H": {
+    "claims": 5,
+    "heterozygous": 4,
+    "in neither parent": 0,
+    "both parents carry it": 1,
+    "not_judged": 0,
+    "found": 4,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr16_14937575_8",
+   "chrom": "chr16",
+   "reads": "293",
+   "family": "NPIP",
+   "start": 14924259,
+   "end": 14953123,
+   "name": "AC138932.1",
+   "names": "AC138932.1,NPIPA1,MIR6511A1,MIR6770-1",
+   "hapiso": "no site",
+   "hapiso_s": 63,
+   "hapiso_reads": [
+    "319",
+    "319"
+   ],
+   "R": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 1
+   },
+   "truth": 1,
+   "F": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 1
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr16_21680686_3",
+   "chrom": "chr16",
+   "reads": "933",
+   "family": "NPIP",
+   "start": 21680748,
+   "end": 21689615,
+   "name": "NPIPB5",
+   "names": "NPIPB5",
+   "hapiso": "phased",
+   "hapiso_s": 733,
+   "hapiso_reads": [
+    "1524",
+    "1524"
+   ],
+   "R": {
+    "claims": 6,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 6,
+    "found": 0,
+    "flags": 5
+   },
+   "truth": 0,
+   "F": {
+    "claims": 8,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 8,
+    "found": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 6,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 6,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr16_21742556_2",
+   "chrom": "chr16",
+   "reads": "96",
+   "family": "NPIP",
+   "start": 21727915,
+   "end": 21757793,
+   "name": "NPIPB5",
+   "names": "NPIPB5,SMG1P1",
+   "hapiso": "phased",
+   "hapiso_s": 506,
+   "hapiso_reads": [
+    "823",
+    "823"
+   ],
+   "R": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "truth": 0,
+   "F": {
+    "claims": 2,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 2,
+    "found": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 6,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 6,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr16_22803183_2",
+   "chrom": "chr16",
+   "reads": "61",
+   "family": "NPIP",
+   "start": 22791160,
+   "end": 22814209,
+   "name": "NPIPB3",
+   "names": "NPIPB3",
+   "hapiso": "phased",
+   "hapiso_s": 159,
+   "hapiso_reads": [
+    "756",
+    "756"
+   ],
+   "R": {
+    "claims": 4,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 4,
+    "found": 0,
+    "flags": 0
+   },
+   "truth": 0,
+   "F": {
+    "claims": 6,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 6,
+    "found": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 5,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 5,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr16_29640988_4",
+   "chrom": "chr16",
+   "reads": "154",
+   "family": "NPIP",
+   "start": 29637960,
+   "end": 29685998,
+   "name": "AC009093.11",
+   "names": "AC009093.11,AC025279.1,SNX29P2,AC025279.3,NPIPB11,AC138894.2",
+   "hapiso": "no site",
+   "hapiso_s": 98,
+   "hapiso_reads": [
+    "200",
+    "200"
+   ],
+   "R": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 46
+   },
+   "truth": 4,
+   "F": {
+    "claims": 23,
+    "heterozygous": 2,
+    "in neither parent": 21,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 2,
+    "flags": 16
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S1",
+   "sample": "hg",
+   "gene": "DN_chr16_30507520_3",
+   "chrom": "chr16",
+   "reads": "63",
+   "family": "NPIP",
+   "start": 30507520,
+   "end": 30610446,
+   "name": "NPIPB13",
+   "names": "NPIPB13,SMG1P6,BOLA2B,SLX1B,SLX1B-SULT1A4,AC106782.1",
+   "hapiso": "no site",
+   "hapiso_s": 779,
+   "hapiso_reads": [
+    "1287",
+    "1287"
+   ],
+   "R": {
+    "claims": 4,
+    "heterozygous": 0,
+    "in neither parent": 4,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 1
+   },
+   "truth": 4,
+   "F": {
+    "claims": 5,
+    "heterozygous": 0,
+    "in neither parent": 5,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr10_80633052_6",
+   "chrom": "chr10",
+   "reads": "1201",
+   "family": ".",
+   "start": 80560523,
+   "end": 80695930,
+   "name": "NUTM2B-AS1",
+   "names": "NUTM2B-AS1,NUTM2B,AL135925.1",
+   "hapiso": "no site",
+   "hapiso_s": 488,
+   "hapiso_reads": [
+    "1265",
+    "1265"
+   ],
+   "R": {
+    "claims": 35,
+    "heterozygous": 35,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 35,
+    "flags": 63
+   },
+   "truth": 77,
+   "F": {
+    "claims": 14,
+    "heterozygous": 10,
+    "in neither parent": 4,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 10,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr10_88215890_3",
+   "chrom": "chr10",
+   "reads": "764",
+   "family": ".",
+   "start": 88087432,
+   "end": 88225990,
+   "name": "NUTM2A-AS1",
+   "names": "NUTM2A-AS1,AL157893.2,AL157893.1,NUTM2A,LINC00863",
+   "hapiso": "no site",
+   "hapiso_s": 574,
+   "hapiso_reads": [
+    "1399",
+    "1399"
+   ],
+   "R": {
+    "claims": 26,
+    "heterozygous": 10,
+    "in neither parent": 16,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 10,
+    "flags": 16
+   },
+   "truth": 291,
+   "F": {
+    "claims": 20,
+    "heterozygous": 8,
+    "in neither parent": 12,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 8,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr12_10846314_3",
+   "chrom": "chr12",
+   "reads": "681",
+   "family": ".",
+   "start": 10718944,
+   "end": 11019603,
+   "name": "PRH1",
+   "names": "PRH1,PRR4,AC018630.2,AC006518.2,TAS2R13,PRH2",
+   "hapiso": "no site",
+   "hapiso_s": 2841,
+   "hapiso_reads": [
+    "2377",
+    "2008"
+   ],
+   "R": {
+    "claims": 48,
+    "heterozygous": 48,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 48,
+    "flags": 146
+   },
+   "truth": 75,
+   "F": {
+    "claims": 3,
+    "heterozygous": 3,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 3,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr12_9398071_7",
+   "chrom": "chr12",
+   "reads": "436",
+   "family": ".",
+   "start": 9398072,
+   "end": 9430969,
+   "name": "AC141557.2",
+   "names": "AC141557.2,DDX12P,SNORA75",
+   "hapiso": "phased",
+   "hapiso_s": 88,
+   "hapiso_reads": [
+    "537",
+    "537"
+   ],
+   "R": {
+    "claims": 60,
+    "heterozygous": 60,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 60,
+    "flags": 5
+   },
+   "truth": 88,
+   "F": {
+    "claims": 52,
+    "heterozygous": 52,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 52,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 6,
+    "heterozygous": 3,
+    "in neither parent": 0,
+    "both parents carry it": 3,
+    "not_judged": 0,
+    "found": 3,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr13_23628364_4",
+   "chrom": "chr13",
+   "reads": "1987",
+   "family": ".",
+   "start": 23628364,
+   "end": 23720286,
+   "name": "TPTE2P6",
+   "names": "TPTE2P6,MSTRG.1526",
+   "hapiso": "sites, haplotypes not lined up",
+   "hapiso_s": 1449,
+   "hapiso_reads": [
+    "2386",
+    "2033"
+   ],
+   "R": {
+    "claims": 51,
+    "heterozygous": 50,
+    "in neither parent": 1,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 50,
+    "flags": 47
+   },
+   "truth": 90,
+   "F": {
+    "claims": 11,
+    "heterozygous": 11,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 11,
+    "flags": 1
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 4,
+    "heterozygous": 4,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 4,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr13_5522834_2",
+   "chrom": "chr13",
+   "reads": "513",
+   "family": ".",
+   "start": 5497383,
+   "end": 5526659,
+   "name": "CU634019.5",
+   "names": "CU634019.5",
+   "hapiso": "phased",
+   "hapiso_s": 73,
+   "hapiso_reads": [
+    "816",
+    "816"
+   ],
+   "R": {
+    "claims": 65,
+    "heterozygous": 33,
+    "in neither parent": 14,
+    "both parents carry it": 18,
+    "not_judged": 0,
+    "found": 33,
+    "flags": 38
+   },
+   "truth": 180,
+   "F": {
+    "claims": 63,
+    "heterozygous": 30,
+    "in neither parent": 23,
+    "both parents carry it": 10,
+    "not_judged": 0,
+    "found": 30,
+    "flags": 13
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 1,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr14_55528134_14",
+   "chrom": "chr14",
+   "reads": "1501",
+   "family": ".",
+   "start": 55530844,
+   "end": 55757576,
+   "name": "PRKCH",
+   "names": "PRKCH,AL355916.3,AL355916.2",
+   "hapiso": "phased",
+   "hapiso_s": 3594,
+   "hapiso_reads": [
+    "2473",
+    "1979"
+   ],
+   "R": {
+    "claims": 30,
+    "heterozygous": 30,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 30,
+    "flags": 40
+   },
+   "truth": 77,
+   "F": {
+    "claims": 3,
+    "heterozygous": 3,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 3,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 2,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 2,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr18_79318417_5",
+   "chrom": "chr18",
+   "reads": "1092",
+   "family": ".",
+   "start": 79318517,
+   "end": 79632335,
+   "name": "ATP9B",
+   "names": "ATP9B,AC099689.1,AC125437.1,AC125437.2,AC125437.3,AC104423.1",
+   "hapiso": "no site",
+   "hapiso_s": 963,
+   "hapiso_reads": [
+    "1297",
+    "1297"
+   ],
+   "R": {
+    "claims": 44,
+    "heterozygous": 44,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 44,
+    "flags": 42
+   },
+   "truth": 82,
+   "F": {
+    "claims": 13,
+    "heterozygous": 13,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 13,
+    "flags": 1
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr22_47250553_13",
+   "chrom": "chr22",
+   "reads": "1057",
+   "family": ".",
+   "start": 47250598,
+   "end": 47665614,
+   "name": "TBC1D22A",
+   "names": "TBC1D22A,TBC1D22A-AS1,FP325331.1",
+   "hapiso": "timed out",
+   "hapiso_s": 7200,
+   "hapiso_reads": [
+    "2330",
+    "1995"
+   ],
+   "R": {
+    "claims": 61,
+    "heterozygous": 59,
+    "in neither parent": 2,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 59,
+    "flags": 17
+   },
+   "truth": 91,
+   "F": {
+    "claims": 3,
+    "heterozygous": 3,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 3,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr2_109808661_7",
+   "chrom": "chr2",
+   "reads": "755",
+   "family": ".",
+   "start": 109587851,
+   "end": 109965690,
+   "name": "SH3RF3-AS1",
+   "names": "SH3RF3-AS1,SH3RF3,MIR4265,SNRPGP9,MIR4266",
+   "hapiso": "no site",
+   "hapiso_s": 241,
+   "hapiso_reads": [
+    "782",
+    "782"
+   ],
+   "R": {
+    "claims": 4,
+    "heterozygous": 4,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 4,
+    "flags": 1
+   },
+   "truth": 78,
+   "F": {
+    "claims": 24,
+    "heterozygous": 24,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 24,
+    "flags": 2
+   },
+   "I": {
+    "claims": 1,
+    "heterozygous": 1,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 1,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr2_11899732_4",
+   "chrom": "chr2",
+   "reads": "1911",
+   "family": ".",
+   "start": 11920665,
+   "end": 12338474,
+   "name": "MIR3681HG",
+   "names": "MIR3681HG,SNORD18,MIR3681",
+   "hapiso": "no site",
+   "hapiso_s": 1212,
+   "hapiso_reads": [
+    "2518",
+    "2000"
+   ],
+   "R": {
+    "claims": 77,
+    "heterozygous": 75,
+    "in neither parent": 2,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 75,
+    "flags": 22
+   },
+   "truth": 113,
+   "F": {
+    "claims": 65,
+    "heterozygous": 65,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 65,
+    "flags": 2
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr2_215213129_11",
+   "chrom": "chr2",
+   "reads": "1645",
+   "family": ".",
+   "start": 215211206,
+   "end": 215294294,
+   "name": "BARD1",
+   "names": "BARD1",
+   "hapiso": "sites, haplotypes not lined up",
+   "hapiso_s": 1686,
+   "hapiso_reads": [
+    "1845",
+    "1845"
+   ],
+   "R": {
+    "claims": 68,
+    "heterozygous": 68,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 68,
+    "flags": 29
+   },
+   "truth": 103,
+   "F": {
+    "claims": 6,
+    "heterozygous": 6,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 6,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 4,
+    "heterozygous": 4,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 4,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr2_98009541_17",
+   "chrom": "chr2",
+   "reads": "199",
+   "family": ".",
+   "start": 97971572,
+   "end": 98033111,
+   "name": "ANKRD36B",
+   "names": "ANKRD36B,AC017099.1",
+   "hapiso": "phased",
+   "hapiso_s": 430,
+   "hapiso_reads": [
+    "852",
+    "852"
+   ],
+   "R": {
+    "claims": 6,
+    "heterozygous": 6,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 6,
+    "flags": 91
+   },
+   "truth": 125,
+   "F": {
+    "claims": 19,
+    "heterozygous": 3,
+    "in neither parent": 16,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 3,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr3_121490194_4",
+   "chrom": "chr3",
+   "reads": "1732",
+   "family": ".",
+   "start": 120993930,
+   "end": 121530602,
+   "name": "AC068633.1",
+   "names": "AC068633.1,AC068633.2",
+   "hapiso": "no site",
+   "hapiso_s": 1582,
+   "hapiso_reads": [
+    "1732",
+    "1732"
+   ],
+   "R": {
+    "claims": 21,
+    "heterozygous": 17,
+    "in neither parent": 4,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 17,
+    "flags": 43
+   },
+   "truth": 73,
+   "F": {
+    "claims": 15,
+    "heterozygous": 15,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 15,
+    "flags": 2
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr3_198699209_5",
+   "chrom": "chr3",
+   "reads": "397",
+   "family": ".",
+   "start": 198675690,
+   "end": 198709407,
+   "name": "MUC20-OT1",
+   "names": "MUC20-OT1,SDHAP2",
+   "hapiso": "sites, haplotypes not lined up",
+   "hapiso_s": 125,
+   "hapiso_reads": [
+    "530",
+    "530"
+   ],
+   "R": {
+    "claims": 71,
+    "heterozygous": 65,
+    "in neither parent": 6,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 65,
+    "flags": 40
+   },
+   "truth": 159,
+   "F": {
+    "claims": 54,
+    "heterozygous": 48,
+    "in neither parent": 6,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 48,
+    "flags": 10
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 5,
+    "heterozygous": 1,
+    "in neither parent": 4,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 1,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr4_122759892_9",
+   "chrom": "chr4",
+   "reads": "1006",
+   "family": ".",
+   "start": 122759892,
+   "end": 122857754,
+   "name": "AC093752.1",
+   "names": "AC093752.1,AC093752.2,PDE5A",
+   "hapiso": "phased",
+   "hapiso_s": 483,
+   "hapiso_reads": [
+    "1008",
+    "1008"
+   ],
+   "R": {
+    "claims": 62,
+    "heterozygous": 62,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 62,
+    "flags": 3
+   },
+   "truth": 82,
+   "F": {
+    "claims": 4,
+    "heterozygous": 4,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 4,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 5,
+    "heterozygous": 5,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 5,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr4_48192109_2",
+   "chrom": "chr4",
+   "reads": "1308",
+   "family": ".",
+   "start": 48103742,
+   "end": 48236782,
+   "name": "TEC",
+   "names": "TEC,AC079118.1",
+   "hapiso": "no site",
+   "hapiso_s": 1302,
+   "hapiso_reads": [
+    "2008",
+    "1994"
+   ],
+   "R": {
+    "claims": 63,
+    "heterozygous": 63,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 63,
+    "flags": 40
+   },
+   "truth": 87,
+   "F": {
+    "claims": 43,
+    "heterozygous": 42,
+    "in neither parent": 1,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 42,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr6_31134258_8",
+   "chrom": "chr6",
+   "reads": "2040",
+   "family": ".",
+   "start": 31134909,
+   "end": 31138284,
+   "name": "HLA-C",
+   "names": "HLA-C,HLA-B",
+   "hapiso": "phased",
+   "hapiso_s": 221,
+   "hapiso_reads": [
+    "59748",
+    "1908"
+   ],
+   "R": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 71
+   },
+   "truth": 59,
+   "F": {
+    "claims": 4,
+    "heterozygous": 4,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 4,
+    "flags": 24
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 60,
+    "heterozygous": 46,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 14,
+    "found": 46,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr6_31209757_8",
+   "chrom": "chr6",
+   "reads": "2001",
+   "family": ".",
+   "start": 31209758,
+   "end": 31213108,
+   "name": "HLA-B",
+   "names": "HLA-B,MIR6891,AL671883.2",
+   "hapiso": "phased",
+   "hapiso_s": 222,
+   "hapiso_reads": [
+    "44887",
+    "1953"
+   ],
+   "R": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 62
+   },
+   "truth": 35,
+   "F": {
+    "claims": 1,
+    "heterozygous": 1,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 1,
+    "flags": 41
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 62,
+    "heterozygous": 26,
+    "in neither parent": 0,
+    "both parents carry it": 7,
+    "not_judged": 29,
+    "found": 26,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr6_32292208_5",
+   "chrom": "chr6",
+   "reads": "2008",
+   "family": ".",
+   "start": 32292793,
+   "end": 32297974,
+   "name": "HLA-DRA",
+   "names": "HLA-DRA",
+   "hapiso": "phased",
+   "hapiso_s": 505,
+   "hapiso_reads": [
+    "55799",
+    "2003"
+   ],
+   "R": {
+    "claims": 14,
+    "heterozygous": 14,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 14,
+    "flags": 0
+   },
+   "truth": 14,
+   "F": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 1
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 9,
+    "heterozygous": 9,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 9,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr6_32466293_5",
+   "chrom": "chr6",
+   "reads": "440",
+   "family": ".",
+   "start": 32470373,
+   "end": 32474815,
+   "name": "HLA-DQA1",
+   "names": "HLA-DQA1",
+   "hapiso": "phased",
+   "hapiso_s": 503,
+   "hapiso_reads": [
+    "26001",
+    "1988"
+   ],
+   "R": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 208
+   },
+   "truth": 0,
+   "F": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 128
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 48,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 48,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr6_32895093_6",
+   "chrom": "chr6",
+   "reads": "1952",
+   "family": ".",
+   "start": 32897279,
+   "end": 32908748,
+   "name": "HLA-DPA1",
+   "names": "HLA-DPA1,HLA-DPB1,RPL32P1",
+   "hapiso": "phased",
+   "hapiso_s": 595,
+   "hapiso_reads": [
+    "24011",
+    "1927"
+   ],
+   "R": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 76
+   },
+   "truth": 144,
+   "F": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 21
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 39,
+    "heterozygous": 36,
+    "in neither parent": 0,
+    "both parents carry it": 3,
+    "not_judged": 0,
+    "found": 36,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr6_74180506_7",
+   "chrom": "chr6",
+   "reads": "1331",
+   "family": ".",
+   "start": 74180507,
+   "end": 74375744,
+   "name": "KCNQ5",
+   "names": "KCNQ5,PGAM1P10,KCNQ5-AS1,RBPMS2P1",
+   "hapiso": "no site",
+   "hapiso_s": 599,
+   "hapiso_reads": [
+    "1334",
+    "1334"
+   ],
+   "R": {
+    "claims": 39,
+    "heterozygous": 39,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 39,
+    "flags": 37
+   },
+   "truth": 82,
+   "F": {
+    "claims": 31,
+    "heterozygous": 31,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 31,
+    "flags": 3
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr8_8537202_3",
+   "chrom": "chr8",
+   "reads": "1064",
+   "family": ".",
+   "start": 8537202,
+   "end": 8629009,
+   "name": "XKR6",
+   "names": "XKR6,AF131215.1,AF131215.2,AF131215.4",
+   "hapiso": "no site",
+   "hapiso_s": 232,
+   "hapiso_reads": [
+    "1083",
+    "1083"
+   ],
+   "R": {
+    "claims": 73,
+    "heterozygous": 73,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 73,
+    "flags": 25
+   },
+   "truth": 75,
+   "F": {
+    "claims": 34,
+    "heterozygous": 25,
+    "in neither parent": 9,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 25,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S2",
+   "sample": "hg",
+   "gene": "DN_chr9_6753731_8",
+   "chrom": "chr9",
+   "reads": "1998",
+   "family": ".",
+   "start": 6752756,
+   "end": 7172113,
+   "name": "KDM4C",
+   "names": "KDM4C,ACTG1P14,AL513412.1",
+   "hapiso": "no site",
+   "hapiso_s": 1968,
+   "hapiso_reads": [
+    "2010",
+    "2001"
+   ],
+   "R": {
+    "claims": 13,
+    "heterozygous": 13,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 13,
+    "flags": 94
+   },
+   "truth": 102,
+   "F": {
+    "claims": 9,
+    "heterozygous": 9,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 9,
+    "flags": 1
+   },
+   "I": {
+    "claims": 2,
+    "heterozygous": 2,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 2,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "heterozygous": 0,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_101823328_3",
+   "chrom": "chrX",
+   "reads": "76",
+   "family": ".",
+   "start": 101823503,
+   "end": 101825067,
+   "name": "BEX3",
+   "names": "BEX3",
+   "hapiso": "no site",
+   "hapiso_s": 22,
+   "hapiso_reads": [
+    "76",
+    "76"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_105048336_14",
+   "chrom": "chrX",
+   "reads": "138",
+   "family": ".",
+   "start": 105048407,
+   "end": 105115880,
+   "name": "RADX",
+   "names": "RADX,MIR548AN",
+   "hapiso": "no site",
+   "hapiso_s": 47,
+   "hapiso_reads": [
+    "138",
+    "138"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_106521018_5",
+   "chrom": "chrX",
+   "reads": "1650",
+   "family": ".",
+   "start": 106521796,
+   "end": 106529197,
+   "name": "PSMD10",
+   "names": "PSMD10",
+   "hapiso": "no site",
+   "hapiso_s": 304,
+   "hapiso_reads": [
+    "1652",
+    "1652"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_10720733_12",
+   "chrom": "chrX",
+   "reads": "169",
+   "family": ".",
+   "start": 10720733,
+   "end": 10837211,
+   "name": "ARHGAP6",
+   "names": "ARHGAP6,AC003657.1,AC004467.1",
+   "hapiso": "no site",
+   "hapiso_s": 51,
+   "hapiso_reads": [
+    "169",
+    "169"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_11244846_1",
+   "chrom": "chrX",
+   "reads": "93",
+   "family": ".",
+   "start": 11246783,
+   "end": 11252251,
+   "name": "ARHGAP6",
+   "names": "ARHGAP6,AC004554.2",
+   "hapiso": "no site",
+   "hapiso_s": 31,
+   "hapiso_reads": [
+    "97",
+    "97"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_118611514_3",
+   "chrom": "chrX",
+   "reads": "78",
+   "family": ".",
+   "start": 118580343,
+   "end": 118611604,
+   "name": "NKAPP1",
+   "names": "NKAPP1,EEF1A1P30",
+   "hapiso": "no site",
+   "hapiso_s": 36,
+   "hapiso_reads": [
+    "102",
+    "102"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_12372835_7",
+   "chrom": "chrX",
+   "reads": "920",
+   "family": ".",
+   "start": 12372850,
+   "end": 12405994,
+   "name": "PRPS2",
+   "names": "PRPS2",
+   "hapiso": "phased",
+   "hapiso_s": 301,
+   "hapiso_reads": [
+    "920",
+    "920"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_13234516_4",
+   "chrom": "chrX",
+   "reads": "109",
+   "family": ".",
+   "start": 13234004,
+   "end": 13246790,
+   "name": "TCEANC",
+   "names": "TCEANC",
+   "hapiso": "phased",
+   "hapiso_s": 32,
+   "hapiso_reads": [
+    "114",
+    "114"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 11,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_133094679_9",
+   "chrom": "chrX",
+   "reads": "1316",
+   "family": ".",
+   "start": 133094679,
+   "end": 133158257,
+   "name": "FAM122B",
+   "names": "FAM122B,FAM122C,AL691477.1",
+   "hapiso": "no site",
+   "hapiso_s": 660,
+   "hapiso_reads": [
+    "1472",
+    "1472"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_14423048_10",
+   "chrom": "chrX",
+   "reads": "292",
+   "family": ".",
+   "start": 14423303,
+   "end": 14453587,
+   "name": "FANCB",
+   "names": "FANCB",
+   "hapiso": "no heterozygous site",
+   "hapiso_s": 68,
+   "hapiso_reads": [
+    "296",
+    "296"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_149780777_3",
+   "chrom": "chrX",
+   "reads": "120",
+   "family": ".",
+   "start": 149780779,
+   "end": 149806665,
+   "name": "BX546450.1",
+   "names": "BX546450.1",
+   "hapiso": "no site",
+   "hapiso_s": 35,
+   "hapiso_reads": [
+    "113",
+    "113"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_152202942_8",
+   "chrom": "chrX",
+   "reads": "359",
+   "family": ".",
+   "start": 152202945,
+   "end": 152208807,
+   "name": "ARHGAP4",
+   "names": "ARHGAP4,NAA10",
+   "hapiso": "no site",
+   "hapiso_s": 40,
+   "hapiso_reads": [
+    "363",
+    "363"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_152284195_3",
+   "chrom": "chrX",
+   "reads": "745",
+   "family": ".",
+   "start": 152284194,
+   "end": 152293524,
+   "name": "IRAK1",
+   "names": "IRAK1",
+   "hapiso": "phased",
+   "hapiso_s": 62,
+   "hapiso_reads": [
+    "745",
+    "745"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 3,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_153166571_11",
+   "chrom": "chrX",
+   "reads": "46",
+   "family": ".",
+   "start": 153220787,
+   "end": 153236002,
+   "name": "F8",
+   "names": "F8",
+   "hapiso": "no site",
+   "hapiso_s": 31,
+   "hapiso_reads": [
+    "39",
+    "39"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_153298033_3",
+   "chrom": "chrX",
+   "reads": "620",
+   "family": ".",
+   "start": 153298034,
+   "end": 153307629,
+   "name": "CMC4",
+   "names": "CMC4,BX470111.1,MTCP1,MSTRG.5988",
+   "hapiso": "no site",
+   "hapiso_s": 79,
+   "hapiso_reads": [
+    "620",
+    "620"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_16368923_8",
+   "chrom": "chrX",
+   "reads": "352",
+   "family": ".",
+   "start": 16410597,
+   "end": 16427048,
+   "name": "TXLNG",
+   "names": "TXLNG,RBBP7",
+   "hapiso": "phased",
+   "hapiso_s": 272,
+   "hapiso_reads": [
+    "732",
+    "732"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_21422897_11",
+   "chrom": "chrX",
+   "reads": "655",
+   "family": ".",
+   "start": 21422910,
+   "end": 21481738,
+   "name": "MSTRG.5828",
+   "names": "MSTRG.5828,U73479.1,YY2,Y_RNA",
+   "hapiso": "phased",
+   "hapiso_s": 163,
+   "hapiso_reads": [
+    "635",
+    "635"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 1,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_40028467_7",
+   "chrom": "chrX",
+   "reads": "1997",
+   "family": ".",
+   "start": 40028467,
+   "end": 40048842,
+   "name": "CXorf38",
+   "names": "CXorf38",
+   "hapiso": "no site",
+   "hapiso_s": 656,
+   "hapiso_reads": [
+    "2092",
+    "2006"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 1
+   },
+   "F": {
+    "claims": 0,
+    "flags": 1
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_47983426_7",
+   "chrom": "chrX",
+   "reads": "546",
+   "family": ".",
+   "start": 47984174,
+   "end": 47987293,
+   "name": "RBM3",
+   "names": "RBM3",
+   "hapiso": "phased",
+   "hapiso_s": 285,
+   "hapiso_reads": [
+    "6347",
+    "1998"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 5,
+    "flags": 0
+   },
+   "H": {
+    "claims": 4,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_48476495_3",
+   "chrom": "chrX",
+   "reads": "90",
+   "family": ".",
+   "start": 48465124,
+   "end": 48481572,
+   "name": "CCDC120",
+   "names": "CCDC120",
+   "hapiso": "no site",
+   "hapiso_s": 26,
+   "hapiso_reads": [
+    "92",
+    "92"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 3,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_48647317_17",
+   "chrom": "chrX",
+   "reads": "451",
+   "family": ".",
+   "start": 48647329,
+   "end": 48662386,
+   "name": "CCDC22",
+   "names": "CCDC22,FOXP3",
+   "hapiso": "phased",
+   "hapiso_s": 77,
+   "hapiso_reads": [
+    "451",
+    "451"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_51015030_1",
+   "chrom": "chrX",
+   "reads": "426",
+   "family": ".",
+   "start": 51015059,
+   "end": 51017885,
+   "name": "GSPT2",
+   "names": "GSPT2",
+   "hapiso": "no site",
+   "hapiso_s": 33,
+   "hapiso_reads": [
+    "426",
+    "426"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_52685899_16",
+   "chrom": "chrX",
+   "reads": "1796",
+   "family": ".",
+   "start": 52663807,
+   "end": 52709041,
+   "name": "SMC1A",
+   "names": "SMC1A,MIR6857,RIBC1",
+   "hapiso": "no site",
+   "hapiso_s": 584,
+   "hapiso_reads": [
+    "1807",
+    "1807"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 1
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_56022601_3",
+   "chrom": "chrX",
+   "reads": "239",
+   "family": ".",
+   "start": 56022655,
+   "end": 56058077,
+   "name": "NBDY",
+   "names": "NBDY,UQCRBP1",
+   "hapiso": "no site",
+   "hapiso_s": 831,
+   "hapiso_reads": [
+    "815",
+    "815"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 5
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_63341789_5",
+   "chrom": "chrX",
+   "reads": "124",
+   "family": ".",
+   "start": 63341801,
+   "end": 63401870,
+   "name": "ZC4H2",
+   "names": "ZC4H2",
+   "hapiso": "no site",
+   "hapiso_s": 44,
+   "hapiso_reads": [
+    "124",
+    "124"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_70762404_11",
+   "chrom": "chrX",
+   "reads": "1114",
+   "family": ".",
+   "start": 70762406,
+   "end": 71005771,
+   "name": "AL133500.1",
+   "names": "AL133500.1,HDAC8,RNU2-68P",
+   "hapiso": "timed out",
+   "hapiso_s": 7201,
+   "hapiso_reads": [
+    "1890",
+    "1890"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 20
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_72622252_1",
+   "chrom": "chrX",
+   "reads": "199",
+   "family": ".",
+   "start": 72625095,
+   "end": 72637441,
+   "name": "FTX",
+   "names": "FTX,RAB11FIP1P1",
+   "hapiso": "no site",
+   "hapiso_s": 41,
+   "hapiso_reads": [
+    "203",
+    "203"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 20
+   },
+   "F": {
+    "claims": 17,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_7452327_7",
+   "chrom": "chrX",
+   "reads": "375",
+   "family": ".",
+   "start": 7452507,
+   "end": 7481353,
+   "name": "PNPLA4",
+   "names": "PNPLA4",
+   "hapiso": "no site",
+   "hapiso_s": 164,
+   "hapiso_reads": [
+    "402",
+    "402"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrX_7481521_2",
+   "chrom": "chrX",
+   "reads": "91",
+   "family": ".",
+   "start": 7481469,
+   "end": 7504177,
+   "name": "AC079142.1",
+   "names": "AC079142.1",
+   "hapiso": "no site",
+   "hapiso_s": 49,
+   "hapiso_reads": [
+    "79",
+    "79"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S3",
+   "sample": "hgx",
+   "gene": "DN_chrY_15431133_2",
+   "chrom": "chrY",
+   "reads": "586",
+   "family": ".",
+   "start": 15492726,
+   "end": 15750527,
+   "name": "NLGN4Y",
+   "names": "NLGN4Y,AGKP1,NLGN4Y-AS1",
+   "hapiso": "no site",
+   "hapiso_s": 614,
+   "hapiso_reads": [
+    "810",
+    "810"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 1
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4",
+   "sample": "a1x",
+   "gene": "DN_chrY_22739134_11",
+   "chrom": "chrY",
+   "reads": "50",
+   "family": "RBMY",
+   "start": 22739134,
+   "end": 22753542,
+   "name": "RBMY1E",
+   "names": "RBMY1E",
+   "hapiso": "phased",
+   "hapiso_s": 55,
+   "hapiso_reads": [
+    "144",
+    "144"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "HSFY1_19453177",
+   "chrom": "chrY",
+   "reads": "1107",
+   "family": "HSFY",
+   "start": 19453177,
+   "end": 19495418,
+   "name": "HSFY1",
+   "names": "HSFY1",
+   "hapiso": "no site",
+   "hapiso_s": 96,
+   "hapiso_reads": [
+    "1107",
+    "1107"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 1,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "HSFY2_19637915",
+   "chrom": "chrY",
+   "reads": "1082",
+   "family": "HSFY",
+   "start": 19637915,
+   "end": 19680200,
+   "name": "HSFY2",
+   "names": "HSFY2",
+   "hapiso": "no site",
+   "hapiso_s": 121,
+   "hapiso_reads": [
+    "1082",
+    "1082"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 1,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "RBMY1B_22386599",
+   "chrom": "chrY",
+   "reads": "260",
+   "family": "RBMY",
+   "start": 22386599,
+   "end": 22424346,
+   "name": "RBMY1B",
+   "names": "RBMY1B",
+   "hapiso": "phased",
+   "hapiso_s": 48,
+   "hapiso_reads": [
+    "260",
+    "260"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 2,
+    "flags": 0
+   },
+   "H": {
+    "claims": 2,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "RBMY1D_22715592",
+   "chrom": "chrY",
+   "reads": "218",
+   "family": "RBMY",
+   "start": 22715592,
+   "end": 22730041,
+   "name": "RBMY1D",
+   "names": "RBMY1D",
+   "hapiso": "phased",
+   "hapiso_s": 56,
+   "hapiso_reads": [
+    "218",
+    "218"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 2,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "RBMY1E_22739132",
+   "chrom": "chrY",
+   "reads": "144",
+   "family": "RBMY",
+   "start": 22739132,
+   "end": 22753570,
+   "name": "RBMY1E",
+   "names": "RBMY1E",
+   "hapiso": "phased",
+   "hapiso_s": 56,
+   "hapiso_reads": [
+    "144",
+    "144"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 2,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "RBMY1F_23004064",
+   "chrom": "chrY",
+   "reads": "121",
+   "family": "RBMY",
+   "start": 23004064,
+   "end": 23018511,
+   "name": "RBMY1F",
+   "names": "RBMY1F",
+   "hapiso": "phased",
+   "hapiso_s": 17,
+   "hapiso_reads": [
+    "121",
+    "121"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "DAZ1_23965002",
+   "chrom": "chrY",
+   "reads": "256",
+   "family": "DAZ",
+   "start": 23965002,
+   "end": 24026288,
+   "name": "DAZ1",
+   "names": "DAZ1",
+   "hapiso": "no site",
+   "hapiso_s": 44,
+   "hapiso_reads": [
+    "256",
+    "256"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "DAZ4_24076196",
+   "chrom": "chrY",
+   "reads": "201",
+   "family": "DAZ",
+   "start": 24076196,
+   "end": 24099471,
+   "name": "DAZ4",
+   "names": "DAZ4",
+   "hapiso": "no site",
+   "hapiso_s": 21,
+   "hapiso_reads": [
+    "201",
+    "201"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "DAZ2_25571712",
+   "chrom": "chrY",
+   "reads": "241",
+   "family": "DAZ",
+   "start": 25571712,
+   "end": 25585440,
+   "name": "DAZ2",
+   "names": "DAZ2",
+   "hapiso": "no site",
+   "hapiso_s": 47,
+   "hapiso_reads": [
+    "241",
+    "241"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 0,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "DAZ3_25661797",
+   "chrom": "chrY",
+   "reads": "354",
+   "family": "DAZ",
+   "start": 25661797,
+   "end": 25719401,
+   "name": "DAZ3",
+   "names": "DAZ3",
+   "hapiso": "phased",
+   "hapiso_s": 72,
+   "hapiso_reads": [
+    "354",
+    "354"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 4,
+    "flags": 2
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 2,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "CDY1B_26434504",
+   "chrom": "chrY",
+   "reads": "105",
+   "family": "CDY",
+   "start": 26434504,
+   "end": 26436731,
+   "name": "CDY1B",
+   "names": "CDY1B",
+   "hapiso": "phased",
+   "hapiso_s": 6,
+   "hapiso_reads": [
+    "105",
+    "105"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 0
+   },
+   "I": {
+    "claims": 1,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "flags": 0
+   }
+  },
+  {
+   "set": "S4b",
+   "sample": "a1x",
+   "gene": "RBMY1F_23239068",
+   "chrom": "chrY",
+   "reads": "176",
+   "family": "RBMY",
+   "start": 23239068,
+   "end": 23253511,
+   "name": "RBMY1F",
+   "names": "RBMY1F",
+   "hapiso": "phased",
+   "hapiso_s": 15,
+   "hapiso_reads": [
+    "176",
+    "176"
+   ],
+   "R": {
+    "claims": 0,
+    "flags": 0
+   },
+   "F": {
+    "claims": 0,
+    "flags": 1
+   },
+   "I": {
+    "claims": 0,
+    "flags": 0
+   },
+   "H": {
+    "claims": 1,
+    "flags": 0
+   }
+  }
+ ],
+ "hapiso": {
+  "phased": 31,
+  "no site": 41,
+  "sites, haplotypes not lined up": 4,
+  "timed out": 2,
+  "no heterozygous site": 1
+ },
+ "isophase": {
+  "whole": {
+   "dropped: multi-allelic or not a substitution": 3,
+   "dropped: outside every callable span": 4465,
+   "dropped: site already written by another locus": 14,
+   "kept PASS": 8614,
+   "loci with a phased VCF": 4395,
+   "loci with one haplotype": 1,
+   "loci without a phased VCF": 5949,
+   "records": 13096
+  },
+  "hgx": {
+   "dropped: outside every callable span": 61,
+   "kept PASS": 70,
+   "loci with a phased VCF": 45,
+   "loci without a phased VCF": 379,
+   "records": 131
+  },
+  "a1x": {
+   "dropped: outside every callable span": 40,
+   "kept PASS": 169,
+   "loci with a phased VCF": 74,
+   "loci without a phased VCF": 577,
+   "records": 209
+  }
+ },
+ "scope": {
+  "chromosomes": 20,
+  "reads": 20025518
+ },
+ "whole22": {
+  "R": {
+   "sites": 43157,
+   "judged": 43024,
+   "het": 42222,
+   "both": 63,
+   "neither": 739,
+   "ag": 445,
+   "truth": 60891,
+   "found_any": 52083,
+   "found": 42233,
+   "blocks": 9467,
+   "wrong": 10,
+   "side_total": 42159,
+   "callable_mb": 77.51
+  },
+  "F": {
+   "sites": 26859,
+   "judged": 26684,
+   "het": 22982,
+   "both": 56,
+   "neither": 3646,
+   "ag": 3332,
+   "truth": 60891,
+   "found_any": 25451,
+   "found": 22993,
+   "blocks": 5361,
+   "wrong": 52,
+   "side_total": 21744,
+   "callable_mb": 77.51
+  }
+ },
+ "attempted": {
+  "loci": 10344,
+  "R": {
+   "truth": 55583,
+   "found": 38603
+  },
+  "F": {
+   "truth": 55583,
+   "found": 20751
+  },
+  "I": {
+   "truth": 55583,
+   "found": 6626
+  }
+ }
+}
