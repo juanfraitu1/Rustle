@@ -11,31 +11,31 @@ def row(name,sub,val,bar,txt,scale=1.0):
     return f'<div class="row"><div><b>{name}</b><small>{sub}</small></div><div class="track"><div class="fill" style="width:{100*val/scale:.1f}%;background:var(--ok)"></div><div class="tick" style="left:{100*bar/scale:.1f}%"></div><span class="val">{txt}</span></div><div class="chip PASS">holds</div></div>'
 board=''.join([
  row('Species tree','accepted topology, lowest bootstrap',100,95,'100 on every branch',100),
- row('Distance ratio, chimpanzee / gorilla','from human; bar 0.65 to 0.85',0.773,0.65,'0.773'),
- row('Distance ratio, gorilla / orangutan','from human; bar 0.40 to 0.58',0.498,0.40,'0.498'),
- row('Sites grouping human + chimpanzee','of sites shared by two of human, chimpanzee, gorilla',0.652,0.50,'96,763 / 148,440 = 0.652'),
- row('Two discordant classes agree','human + gorilla v chimpanzee + gorilla',0.970,0.85,'25,444 v 26,233 = 0.970'),
- row('Nearest haplotype, same population group','another person; 294 haplotypes',0.837,0.70,'246 / 294 = 0.837'),
- row('Diversity, African / non-African','mean pairwise distance; scale 0 to 1.5',1.249,1.15,'0.092 % / 0.073 % = 1.25',1.5),
+ row('Distance ratio, chimpanzee / gorilla','from human; bar 0.65 to 0.85',0.772,0.65,'0.772'),
+ row('Distance ratio, gorilla / orangutan','from human; bar 0.40 to 0.58',0.497,0.40,'0.497'),
+ row('Sites grouping human + chimpanzee','of sites shared by two of human, chimpanzee, gorilla',0.650,0.50,'90,178 / 138,680 = 0.650'),
+ row('Two discordant classes agree','human + gorilla v chimpanzee + gorilla',0.964,0.85,'23,802 v 24,700 = 0.964'),
+ row('Nearest haplotype, same population group','another person; 294 haplotypes',0.827,0.70,'243 / 294 = 0.827'),
+ row('Diversity, African / non-African','mean pairwise distance; scale 0 to 1.5',1.248,1.15,'0.092 % / 0.074 % = 1.25',1.5),
  row('Non-African clade free of African haplotypes','African haplotypes outside the clade',1.0,0.80,'84 / 84 outside'),
 ])
 body=f'''</head><body>
-<header class="band"><div class="wrap"><h1>Trees from 21,544 shared gene models</h1>
-<p>Gene models assembled by Rustle from one testis library in each of six apes, lifted to every genome, give the accepted primate tree and separate 300 human haplotypes by population. All six pre-registered measurements hold (register row 2563, 21 December 2026).</p></div></header>
+<header class="band"><div class="wrap"><h1>Trees from 21,394 shared gene models</h1>
+<p>Gene models assembled by Rustle from one testis library in each of six apes, lifted to every genome, give the accepted primate tree and separate 300 human haplotypes by population. All six pre-registered measurements hold (register row 2563).</p></div></header>
 <section class="band"><div class="wrap"><h2>Scoreboard</h2>
 <div class="board">{board}</div>
 <div class="key"><span><i style="display:inline-block;width:2px;height:16px;background:var(--ink)"></i> pre-registered bar</span><span>bars and predictions were fixed before any sequence was read</span></div></div></section>
 <section class="band zone"><div class="wrap"><div class="grid">
-<div class="card"><h3>Eight primates, 61.1 million aligned bases</h3>{img('apes.svg','Rooted tree: macaque, then siamang, then the two orangutans, then gorilla, then human as sister of chimpanzee and bonobo. Numbers at the branches are site concordance in per cent.')}
-<p class="why">Maximum likelihood tree of 21,106 gene models; every branch has bootstrap 100. Numbers are site concordance: 63.9 % of informative sites support human + chimpanzee.</p>
-<table><tr><th>from human to</th><th>differences per 100 bases</th></tr><tr><td>chimpanzee</td><td class="n">0.99</td></tr><tr><td>gorilla</td><td class="n">1.28</td></tr><tr><td>orangutan</td><td class="n">2.57</td></tr><tr><td>siamang</td><td class="n">2.90</td></tr><tr><td>macaque</td><td class="n">4.38</td></tr></table></div>
+<div class="card"><h3>Eight primates, 57.2 million aligned bases</h3>{img('apes.svg','Rooted tree: macaque, then siamang, then the two orangutans, then gorilla, then human as sister of chimpanzee and bonobo. Numbers at the branches are site concordance in per cent.')}
+<p class="why">Maximum likelihood tree of 20,985 gene models; every branch has bootstrap 100. Numbers are site concordance: 63.7 % of informative sites support human + chimpanzee.</p>
+<table><tr><th>from human to</th><th>differences per 100 bases</th></tr><tr><td>chimpanzee</td><td class="n">0.98</td></tr><tr><td>gorilla</td><td class="n">1.27</td></tr><tr><td>orangutan</td><td class="n">2.55</td></tr><tr><td>siamang</td><td class="n">2.86</td></tr><tr><td>macaque</td><td class="n">4.31</td></tr></table></div>
 <div class="card"><h3>300 human haplotypes, autosomal gene models</h3>{img('panel.auto.svg','Unrooted neighbour-joining tree of 300 haplotypes coloured by population group. African haplotypes form one long-branched group; East Asian, European and South Asian haplotypes each form a group; American haplotypes are spread between the European group and their own.')}
-<p class="why">Neighbour joining on differences per compared base (58.7 Mbp per pair, 20,667 models) over the 150 people of the HPRC panel; labels are the 1000 Genomes population groups. This is average relatedness, not a phylogeny: human haplotypes recombine.</p></div>
+<p class="why">Neighbour joining on differences per compared base (54.7 Mbp per pair, 20,466 models) over the 150 people of the HPRC panel; labels are the 1000 Genomes population groups. This is average relatedness, not a phylogeny: human haplotypes recombine.</p></div>
 </div></div></section>
 <section class="band"><div class="wrap"><div class="grid">
 <div class="card"><h3>How the gene models were chosen</h3><p>A model is used when it lifts whole to all six ape genomes (intron chain kept, coverage at least 0.95), one model per locus.</p>
-<table><tr><td>models chosen</td><td class="n">21,544</td></tr><tr><td>in all six apes after the length rule</td><td class="n">21,106</td></tr><tr><td>also in siamang and macaque</td><td class="n">15,628</td></tr><tr><td>intron chain kept in a human haplotype</td><td class="n">median 0.997</td></tr></table></div>
-<div class="card"><h3>Sex chromosomes had to be left out</h3><p>With all models, 52 of the 69 Y-carrying haplotypes formed one clade across populations: X gene models were lifted onto their Y homologues and the reverse. The scoreboard is the registered run with all models; on autosomal models the three human measurements are 0.833, 1.27 and 84 / 84.</p></div>
+<table><tr><td>models chosen</td><td class="n">21,394</td></tr><tr><td>in all six apes after the length rule</td><td class="n">20,985</td></tr><tr><td>also in siamang and macaque</td><td class="n">15,407</td></tr><tr><td>intron chain kept in a human haplotype</td><td class="n">median 0.997</td></tr></table></div>
+<div class="card"><h3>Sex chromosomes had to be left out</h3><p>With all models, 52 of the 69 Y-carrying haplotypes formed one clade across populations: X gene models were lifted onto their Y homologues and the reverse. The scoreboard uses all models; on autosomal models the three human measurements are 0.820, 1.26 and 84 / 84.</p></div>
 <div class="card"><h3>Limits</h3><p>One testis library per species, anchored on the human reference. The trees test the placement of the models and the lift, not expression. In gene families the lift can land on another copy.</p></div>
 </div></div></section>
 </body></html>'''

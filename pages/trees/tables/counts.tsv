@@ -1,11 +1,11 @@
 what	value	from
-models_chosen	21544	chosen.gtf
-models_six_apes	21106	alignments in ape_loci
-models_eight_species	15628	of those, with siamang and macaque
-columns_apes	61134496	apes.concat.fa
-models_panel	21440	alignments in panel_loci
-models_panel_autosomal	20667	not on chrX / chrY
-median_compared_all	60825637	bases per pair of sequences
-median_compared_autosomal	58653731	bases per pair of sequences
-median_chain_kept_haplotype	0.9969	share of the chosen models with the intron chain kept, median of the haplotypes
+models_chosen	21394	chosen.gtf
+models_six_apes	20985	alignments in ape_loci
+models_eight_species	15407	of those, with siamang and macaque
+columns_apes	57203096	apes.concat.fa
+models_panel	21289	alignments in panel_loci
+models_panel_autosomal	20466	not on chrX / chrY
+median_compared_all	56895516	bases per pair of sequences
+median_compared_autosomal	54739072	bases per pair of sequences
+median_chain_kept_haplotype	0.9966	share of the chosen models with the intron chain kept, median of the haplotypes
 y_haplotypes	69	yhaps.txt

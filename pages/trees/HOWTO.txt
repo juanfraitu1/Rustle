@@ -32,7 +32,7 @@ REBUILD FROM THE TABLES (a second, python3 standard library only)
     63.9 % site concordance                      tables/apes.scf.cf.stat (branch 11)
     246 / 294, 0.092 % / 0.073 % = 1.25          tables/all/panel.dist.tsv + pop.txt
     0.833, 1.27 (autosomal)                      tables/auto/panel.dist.tsv + pop.txt
-    21,544 / 21,106 / 15,628 / 20,667 models, 61.1 million bases, 58.7 Mbp, median 0.997, 69 Y-carrying   tables/counts.tsv
+    21,394 / 20,985 / 15,407 / 20,466 models, 57.2 million bases, 54.7 Mbp, median 0.997, 69 Y-carrying   tables/counts.tsv
   Not checked by build.py, read them in tables/score.txt: bootstrap 100 and the topology (line A1), "84 / 84 outside"
   (lines B3), "52 of the 69" (line "largest clade", all models). The size of row 2538's union
   (275,146 intron chains, $RUN/union.gtf of step 1) is no longer on the page.
@@ -93,3 +93,8 @@ OUTSIDE DEPENDENCIES
     md5 URL of each).
   Tools of 20 December: python 3 with numpy and pysam, minimap2, samtools, gffread, mafft 7.525, IQ-TREE 2.1.2,
     R 4.4.3 with ape 5.8.1.
+
+Rerun of 2026-12-23 (Rustle 5aef9c46)
+  jobs 1 to 7 ran in this form, about 8.5 h in all; the six assemblies were `assemble --seed-pool own` (final.gtf), not `all`. Step 1 lifts the
+  union to six genomes one after the other (about 1.2 h each): two of them can be run beside it and moved into place. All bars of row
+  2563 hold again. The sizes and sha256 above are those of 21 December.
