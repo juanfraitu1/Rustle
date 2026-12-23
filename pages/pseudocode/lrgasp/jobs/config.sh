@@ -4,7 +4,7 @@
 : "${RUSTLE:?set RUSTLE to a checkout of the Rustle repository (tools/rustle_pipeline.sh)}"
 : "${RUSTLE_BIN:?set RUSTLE_BIN to the folder with the Rustle release binaries}"
 # TOOLS_BIN: samtools, minimap2, seqkit, python3 (put first on PATH when set). SQANTI_BIN: SQANTI3 6.1 (sqanti3_qc.py), used only around its call.
-# PYTHON: a python3 with numpy, pandas, scipy, statsmodels, openpyxl (05_tables.sbatch).
+# PYTHON: a python3 with numpy, pandas, scipy, statsmodels (05_tables.sbatch); PYTHON_XLSX: one with pandas + openpyxl, when that is another (build_quant.py).
 [ -n "${TOOLS_BIN:-}" ] && PATH=$TOOLS_BIN:$PATH; export PATH PYTHONDONTWRITEBYTECODE=1 LRGASP_DATA LRGASP_RUN; PYTHON=${PYTHON:-python3}
 R=$LRGASP_DATA/ref; DR="bash $RUSTLE/tools/rustle_pipeline.sh"; T=${SLURM_CPUS_PER_TASK:-16}; BASEPATH=$PATH
 # sq NAME IN.gtf REF.gtf GENOME [SQANTI3 options]: SQANTI3 on one GTF, in the current run folder $D
