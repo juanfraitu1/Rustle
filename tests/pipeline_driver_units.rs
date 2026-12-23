@@ -18,6 +18,7 @@ fn scratch(name: &str) -> PathBuf {
         .join(name);
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("bin")).expect("create scratch dir");
+    common::stub_rustle(&d.join("bin"));
     let stub = d.join("bin/mcl_families");
     std::fs::write(
         &stub,
@@ -354,7 +355,7 @@ fn families_keeps_the_first_table_as_base_unless_famreps_is_off() {
     for (name, off) in [("famreps_on", false), ("famreps_off", true)] {
         let d = scratch(name);
         gtfs(&d, true);
-        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_annot_utils"), d.join("bin/annot_utils")).unwrap();
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_rustle"), d.join("bin/annot_utils")).unwrap();
         let stub = d.join("bin/mcl_families");
         let mut sh = std::fs::read_to_string(&stub).unwrap();
         sh.push_str(&format!(

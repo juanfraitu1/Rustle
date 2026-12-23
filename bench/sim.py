@@ -399,7 +399,7 @@ def _run(cmd, log):
 def tandem_pipeline(a, prefix, bam, fasta, contig_len, copies, truth_src, placed):
     out = {}
     B = a.bin
-    rc_ = _run(f"{B}/copy_assign --assemble-only --assembly-junctions strict {POLISH} --bam {bam} --fasta {fasta} --region sim:1-{contig_len} --out {prefix}.asm", f"{prefix}.asm.log")
+    rc_ = _run(f"{B}/rustle copy-assign --assemble-only --assembly-junctions strict {POLISH} --bam {bam} --fasta {fasta} --region sim:1-{contig_len} --out {prefix}.asm", f"{prefix}.asm.log")
     chim = ntx = 0; per_copy = collections.Counter()
     if rc_ == 0 and os.path.exists(f"{prefix}.asm.gtf"):
         tx = collections.defaultdict(list)
@@ -424,7 +424,7 @@ def tandem_pipeline(a, prefix, bam, fasta, contig_len, copies, truth_src, placed
     if ncop >= 2:
         with open(f"{prefix}.regions.txt", 'w') as f:
             f.write(f"sim:1-{contig_len}\n")
-        rc_ = _run(f"{B}/copy_assign --bam {bam} --fasta {fasta} --regions {prefix}.regions.txt --families {prefix}.cat.copies.tsv --copies-fa {prefix}.cat.copies.fa --out {prefix}.copies", f"{prefix}.copies.log")
+        rc_ = _run(f"{B}/rustle copy-assign --bam {bam} --fasta {fasta} --regions {prefix}.regions.txt --families {prefix}.cat.copies.tsv --copies-fa {prefix}.cat.copies.fa --out {prefix}.copies", f"{prefix}.copies.log")
         if rc_ == 0 and os.path.exists(f"{prefix}.copies.assignments.tsv"):
             cat = {}
             for l in open(f"{prefix}.cat.copies.tsv"):

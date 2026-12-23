@@ -1123,8 +1123,8 @@ fn selftest() -> Result<()> {
     Ok(())
 }
 
-fn main() -> Result<()> {
-    match Cli::parse().cmd {
+pub fn main(argv: Vec<String>) -> Result<()> {
+    match Cli::parse_from(argv).cmd {
         Cmd::Lift { source, gff, target, out, threads, min_cov, min_id, index, keep, copies, copy_id } => {
             let copies = copies.then_some(copy_id);
             lift(LiftArgs { src_fa: Some(&source), gff: &gff, tgt_fa: Some(&target), out: &out, threads, min_cov, min_id, keep: keep.as_deref(), wga: None, index: index.as_deref(), copies, psv: None, all_columns: false })?;

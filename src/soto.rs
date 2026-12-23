@@ -1995,8 +1995,8 @@ fn cmd_dennislab(shared: &str, geneset: &str, famcn_path: &str, thr: f64, stat: 
     Ok(())
 }
 
-fn main() -> Result<()> {
-    match Cli::parse().cmd {
+pub fn main(argv: Vec<String>) -> Result<()> {
+    match Cli::parse_from(argv).cmd {
         Cmd::Genesets { truth, out_full, out_eligible } => {
             let (full, el) = soto_genesets(&truth)?;
             if let Some(p) = &out_full {

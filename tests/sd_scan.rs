@@ -5,7 +5,7 @@ mod common;
 use std::path::PathBuf;
 use std::process::Command;
 
-const BIN: &str = env!("CARGO_BIN_EXE_utilities");
+const BIN: &str = env!("CARGO_BIN_EXE_rustle");
 
 fn scratch(name: &str) -> PathBuf {
     let d = common::scratch().join("sd_scan").join(name);

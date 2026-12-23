@@ -1,11 +1,11 @@
 use std::process::Command;
 #[test]
 fn homology_primary_emits_families_on_fixture() {
-    let bin = env!("CARGO_BIN_EXE_gw_family_catalog");
+    let bin = env!("CARGO_BIN_EXE_rustle");
     let td = tempfile::tempdir().unwrap(); // not into the tracked fixtures: a stale product there passed the test
     let out = td.path().join("out").to_str().unwrap().to_string();
     let out = out.as_str();
-    let status = Command::new(bin)
+    let status = Command::new(bin).arg("gw-family-catalog")
         .args([
             "--bam",
             "tests/fixtures/same_chrom_supplement/reads.bam",
@@ -33,13 +33,13 @@ fn enumerate_copies_ignored_without_homology_primary() {
     // locus reduction without `--refine`), so a "family consensus" projected back onto the genome
     // would double-count. `--enumerate-copies` without `--homology-primary` must be a no-op: no
     // `<out>.famcn.tsv` written.
-    let bin = env!("CARGO_BIN_EXE_gw_family_catalog");
+    let bin = env!("CARGO_BIN_EXE_rustle");
     let td = tempfile::tempdir().unwrap(); // not into the tracked fixtures: a stale product there passed the test
     let out = td.path().join("out").to_str().unwrap().to_string();
     let out = out.as_str();
     let famcn = format!("{}.famcn.tsv", out);
     let _ = std::fs::remove_file(&famcn);
-    let status = Command::new(bin)
+    let status = Command::new(bin).arg("gw-family-catalog")
         .args([
             "--bam",
             "tests/fixtures/same_chrom_supplement/reads.bam",
@@ -64,11 +64,11 @@ fn families_tsv_has_protein_coheres_column() {
     // spec §6: the orthogonal protein-coherence QC flag (family_protein_coheres) must be emitted as
     // the LAST column of `<out>.families.tsv`. Without `--protein-tail` (mmseqs off), the column must
     // be present but "NA" for every family (no mmseqs call, no cost).
-    let bin = env!("CARGO_BIN_EXE_gw_family_catalog");
+    let bin = env!("CARGO_BIN_EXE_rustle");
     let td = tempfile::tempdir().unwrap(); // not into the tracked fixtures: a stale product there passed the test
     let out = td.path().join("out").to_str().unwrap().to_string();
     let out = out.as_str();
-    let status = Command::new(bin)
+    let status = Command::new(bin).arg("gw-family-catalog")
         .args([
             "--bam",
             "tests/fixtures/same_chrom_supplement/reads.bam",
@@ -152,11 +152,11 @@ fn families_tsv_has_protein_coheres_column() {
 
 #[test]
 fn homology_primary_writes_famcn_when_enumerating() {
-    let bin = env!("CARGO_BIN_EXE_gw_family_catalog");
+    let bin = env!("CARGO_BIN_EXE_rustle");
     let td = tempfile::tempdir().unwrap(); // not into the tracked fixtures: a stale product there passed the test
     let out = td.path().join("out").to_str().unwrap().to_string();
     let out = out.as_str();
-    let status = Command::new(bin)
+    let status = Command::new(bin).arg("gw-family-catalog")
         .args([
             "--bam",
             "tests/fixtures/same_chrom_supplement/reads.bam",

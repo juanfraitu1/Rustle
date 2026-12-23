@@ -578,8 +578,8 @@ fn junction_table(dir: &str, out: &str, near: bool) -> Result<usize> {
     Ok(rows.len())
 }
 
-fn main() -> Result<()> {
-    match Cli::parse().cmd {
+pub fn main(argv: Vec<String>) -> Result<()> {
+    match Cli::parse_from(argv).cmd {
         Cmd::G2g { dir, mode } => {
             let g = Graph::new(&dir, !mode.node_pairs, mode.near_ends, mode.by_column)?;
             write(&format!("{dir}/g2g.tsv"), G2G, &g2g(&g))?;

@@ -1391,10 +1391,9 @@ trait JoinExt: Iterator {
 }
 impl<I: Iterator> JoinExt for I {}
 
-fn main() -> Result<()> {
-    let a: Vec<String> = std::env::args().collect();
-    if a.len() == 4 && a[1] == "aggregate" {
-        aggregate(&a[2], &a[3])
+pub fn main(argv: Vec<String>) -> Result<()> {
+    if argv.len() == 4 && argv[1] == "aggregate" {
+        aggregate(&argv[2], &argv[3])
     } else {
         anyhow::bail!("graph_aggregate aggregate PREFIX GRAPH_DIR")
     }

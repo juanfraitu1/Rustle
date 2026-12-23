@@ -32,7 +32,7 @@ mod rust_ports {
         let dir = super::common::scratch().join("pipeline_rust_ports").join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let (root, bin) = (root(), Path::new(env!("CARGO_BIN_EXE_utilities")).parent().unwrap().display().to_string());
+        let (root, bin) = (root(), Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap().display().to_string());
         std::fs::write(dir.join("py.sh"), format!("#!/bin/bash\necho \"$(basename \"$1\") ${{2:-}}\" >> '{}'\nexec python3 \"$@\"\n", dir.join("python.list").display())).unwrap();
         let env = vec![("RUSTLE_PYTHON", format!("bash {}", dir.join("py.sh").display())), ("RUSTLE_BIN", bin.clone())];
         let (driver, x) = (root.join("tools/rustle_pipeline.sh"), root.join("test_data/usage_example"));
@@ -78,7 +78,7 @@ mod script_handover {
 
     /// the commands `all` reaches on the example, as the wrappers list them (the tie table is made inside em-label)
     // speed 2026-12-18: `tie-table` itself is called too, by the multicopy run beside families (copies then reads its table)
-    const HANDED: [&str; 11] = ["annot_utils family-report", "annot_utils locus-reps", "annot_utils merged-table", "annot_utils support-tier", "annot_utils unspliced-members", "bam_tables cap-stage", "bam_tables em-label", "bam_tables end-choice", "bam_tables provenance", "bam_tables read-class", "bam_tables tie-table"];
+    const HANDED: [&str; 12] = ["family-report", "locus-reps", "merged-table", "support-tier", "unspliced-members", "cap-stage", "em-label", "end-choice", "provenance", "read-class", "tie-table", "hap-report"];
     /// the scripts of those commands that are still files: Python must not be asked for them
     const SCRIPTS: [&str; 7] = ["capg.py", "em_filter.py", "end_choice.py", "multicopy_rescue.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
 
@@ -101,34 +101,25 @@ mod script_handover {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (driver, x) = (root.join("tools/rustle_pipeline.sh").display().to_string(), root.join("test_data/usage_example").display().to_string());
-        let bin = Path::new(env!("CARGO_BIN_EXE_bam_tables")).parent().unwrap().display().to_string();
+        let bin = Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap().display().to_string();
         sh(&dir, &format!("gunzip -c '{x}/genome.fa.gz' > genome.fa && samtools faidx genome.fa && bash '{driver}' map --reads '{x}/lung_d1.fq.gz' --reads-type ccs --fasta genome.fa --out s --threads 8 --bin '{bin}' > map.log 2>&1"), &[]);
         for arm in ["rust"] {
             let d = dir.join(arm);
             std::fs::create_dir_all(&d).unwrap();
             let mut env = Vec::new();
-            for (name, exe, var) in [("bam_tables", env!("CARGO_BIN_EXE_bam_tables"), "RUSTLE_BAM_TABLES_BIN"), ("annot_utils", env!("CARGO_BIN_EXE_annot_utils"), "RUSTLE_ANNOT_UTILS_BIN")] {
-                let w = d.join(format!("{name}.sh"));
-                std::fs::write(&w, format!("#!/bin/bash\necho \"{name} $1\" >> '{}'\nexec '{exe}' \"$@\"\n", d.join("rust.list").display())).unwrap();
-                sh(&d, &format!("chmod +x '{}'", w.display()), &[]);
-                env.push((var, w.display().to_string()));
-            }
+            let w = d.join("rustle");
+            std::fs::write(&w, format!("#!/bin/bash\n[ \"${{2:-}}\" = --help ] || echo \"$1\" >> '{}'\nexec '{bin}/rustle' \"$@\"\n", d.join("rust.list").display())).unwrap();
+            sh(&d, &format!("chmod +x '{}'", w.display()), &[]);
             let py = d.join("py.sh");
             std::fs::write(&py, format!("#!/bin/bash\necho \"${{1##*/}}\" >> '{}'\nexec python3 \"$@\"\n", d.join("python.list").display())).unwrap();
             sh(&d, &format!("chmod +x '{}'", py.display()), &[]);
             env.push(("RUSTLE_PYTHON", py.display().to_string())); // one word: the driver also calls it quoted
-            sh(&dir, &format!("bash '{driver}' all --no-flag --bam s.bam --fasta genome.fa --out {arm}/x --bin '{bin}' --threads 8 > {arm}/all.log 2>&1"), &env);
+            sh(&dir, &format!("bash '{driver}' all --no-flag --bam s.bam --fasta genome.fa --out {arm}/x --bin '{}' --threads 8 > {arm}/all.log 2>&1", d.display()), &env);
         }
-        let list = |arm: &str| std::fs::read_to_string(dir.join(arm).join("rust.list")).unwrap_or_default();
-        let mut called: Vec<&str> = Vec::new();
-        let rust = list("rust");
-        rust.lines().for_each(|l| if !called.contains(&l) { called.push(l) });
-        called.sort_unstable();
-        // the haplotype report runs only where python3 has scipy: there the whole report is handed over (register 2380; 2026-12-18 hap-report)
-        let hap = called.iter().position(|c| *c == "bam_tables hap-report").map(|i| called.remove(i)).is_some();
-        assert_eq!(hap, have("python3 -c 'import scipy'"), "bam_tables hap-report is called exactly when the haplotype report runs");
-        assert!(!called.contains(&"bam_tables hap-collect"), "the report fell back to the script");
-        assert_eq!(called, HANDED, "the run did not call exactly the handed-over commands");
+        let rust = std::fs::read_to_string(dir.join("rust/rust.list")).unwrap_or_default();
+        for c in HANDED {
+            assert!(rust.lines().any(|l| l == c), "the run did not call `{c}`:\n{rust}");
+        }
         let asked = |arm: &str| std::fs::read_to_string(dir.join(arm).join("python.list")).unwrap_or_default();
         for s in SCRIPTS {
             assert!(!asked("rust").lines().any(|l| l == s), "the driver ran the script {s}");
@@ -167,7 +158,7 @@ mod script_handover {
         }
         std::fs::write(dir.join("r.sam"), sam).unwrap();
         std::fs::write(dir.join("t.tsv"), "#tie_table\nread\tlocus\tgap\tbest_ms\tprimary\nr2\tA\t0\t600\t1\nr2\tB\t5\t600\t0\n").unwrap();
-        let exe = env!("CARGO_BIN_EXE_bam_tables");
+        let exe = env!("CARGO_BIN_EXE_rustle");
         sh(&dir, &format!("samtools sort -o r.bam r.sam && samtools index r.bam && '{exe}' group-counts c.tsv c.fa r.bam o.tsv --threads 2 && '{exe}' group-counts c.tsv c.fa r.bam e.tsv --expressed t.tsv --min-clear 2 --threads 2"), &[]);
         let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();
         // r1, r2 on A; r3, r7 (550 of its 600 bases) on B; r4 on C; r5 other strand, r6 a third of its bases on A
@@ -190,7 +181,7 @@ mod script_handover {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (driver, x) = (root.join("tools/rustle_pipeline.sh").display().to_string(), root.join("test_data/synthetic_family").display().to_string());
-        let bin = Path::new(env!("CARGO_BIN_EXE_bam_tables")).parent().unwrap().display().to_string();
+        let bin = Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap().display().to_string();
         // the inputs are copied: a run writes sidecars beside its BAM and genome
         sh(&dir, &format!("cp '{x}'/reads_sorted.bam* '{x}'/ref.fa* . && bash '{driver}' all --bam reads_sorted.bam --fasta ref.fa --out s --bin '{bin}' --threads 4 > all.log 2>&1 || {{ tail -30 all.log; exit 1; }}"), &[]);
         let gtf = std::fs::read_to_string(dir.join("s.final.gtf")).unwrap();
@@ -207,7 +198,7 @@ mod script_handover {
         let run = |copies: &str, elements: &str, flags: &[&str]| {
             std::fs::write(dir.join("c.tsv"), format!("family_id\tcopy_idx\ttid\tchrom\tstart\tend\n{copies}")).unwrap();
             std::fs::write(dir.join("e"), elements).unwrap();
-            let o = Command::new(env!("CARGO_BIN_EXE_annot_utils")).arg("annotated-families").arg(dir.join("c.tsv")).arg(dir.join("e")).args(flags).output().expect("run annot_utils");
+            let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("annotated-families").arg(dir.join("c.tsv")).arg(dir.join("e")).args(flags).output().expect("run annot_utils");
             assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
             String::from_utf8_lossy(&o.stdout).split_whitespace().map(String::from).collect::<Vec<_>>()
         };

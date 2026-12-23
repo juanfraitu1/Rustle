@@ -40,7 +40,7 @@ fn scratch(name: &str) -> PathBuf {
     let d = common::scratch().join("pipeline_driver_sd").join(name);
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("bin")).unwrap();
-    let stub = d.join("bin/utilities");
+    let stub = d.join("bin/rustle");
     std::fs::write(&stub, STUB).unwrap();
     Command::new("chmod").args(["+x", stub.to_str().unwrap()]).status().unwrap();
     std::fs::write(d.join("g.fa"), ">chr1\nACGT\n").unwrap();

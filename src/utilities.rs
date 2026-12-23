@@ -19,13 +19,13 @@ use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(name = "utilities", about = "Small utility subcommands")]
-struct Cli {
+pub struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
 }
 
 #[derive(Subcommand)]
-enum Cmd {
+pub enum Cmd {
     /// Per-sample read counts on a final assembly (multi-sample runs): transcript_id, gene_id, one column per sample.
     SampleCounts {
         #[arg(long)]
@@ -548,8 +548,8 @@ mod short_exons;
 mod hom_rows;
 mod gtf_filters;
 
-fn main() -> Result<()> {
-    let cli = Cli::parse();
+pub fn main(argv: Vec<String>) -> Result<()> {
+    let cli = Cli::parse_from(argv);
     match cli.cmd {
         Cmd::ShortExons { bam, fasta, out, prefix, threads, min_reads } => short_exons::run(&bam, &fasta, &out, &prefix, threads, min_reads),
         Cmd::HomRows { gtf, fam, bam, fasta, out, threads } => hom_rows::run(&gtf, &fam, &bam, &fasta, &out, threads),

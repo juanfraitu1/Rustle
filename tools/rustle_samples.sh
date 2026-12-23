@@ -83,7 +83,7 @@ for i in "${!B[@]}"; do
   sq0=$sq
   [ "$(samtools idxstats "$b" | awk '{m += $3} END {print m + 0}')" -gt 0 ] || die "BAM '$b' (${S[$i]}) holds no mapped reads"
   # long reads only (user 2026-12-19): short reads refused, missing multimappers warned (the driver's check, per sample)
-  rc=0; [ ! -x "$BIN/utilities" ] || "$BIN/utilities" check-bam "$b" > /dev/null || rc=$?
+  rc=0; [ ! -x "$BIN/rustle" ] || "$BIN/rustle" check-bam "$b" > /dev/null || rc=$?
   [ "$rc" != 3 ] || die "refused: Rustle works on long reads only and '$b' (${S[$i]}) holds short reads"
   [ "$rc" != 4 ] || say "WARNING: '$b' (${S[$i]}) lacks multimappers or =/X CIGARs (above); realign it Rustle's way with: $RS_DIR/rustle_pipeline.sh map --reads $b --reads-type TYPE --fasta FASTA --out NEW"
 done
@@ -107,7 +107,7 @@ else
   say "pool: $POOLED from ${S[*]}"
 fi
 [ "$STAGE" = pool ] && exit 0
-[ -x "$BIN/utilities" ] || die "no utilities in $BIN: run \`cargo build --release\`, or name the binaries with --bin or RUSTLE_BIN"
+[ -x "$BIN/rustle" ] || die "no program rustle in $BIN: run \`cargo build --release\`, or name the binaries with --bin or RUSTLE_BIN"
 
 # one snapshot of the driver for every call below (the pooled `all` and each sample's `assign`): a `git pull` during the run
 # cannot give them different driver code. The driver sees $0 = RP_SNAPSHOT and runs it as it is; this script removes it.
@@ -126,7 +126,7 @@ bash "$P" all --to families --no-flag --bam "$POOLED" --out "$OUT" "${REST[@]}"
 # runs: one failed sample no longer costs it
 GTF=$OUT.final.gtf; [ -s "$GTF" ] && [ ! "$GTF" -ot "$OUT.gtf" ] || GTF=$OUT.gtf
 say "counts: per-sample reads on $GTF"
-"$BIN/utilities" sample-counts --gtf "$GTF" --bam "$(IFS=,; echo "${B[*]}")" --samples "$(IFS=,; echo "${S[*]}")" \
+"$BIN/rustle" sample-counts --gtf "$GTF" --bam "$(IFS=,; echo "${B[*]}")" --samples "$(IFS=,; echo "${S[*]}")" \
   --out "$OUT.counts.tsv" 2>> "$OUT.samples.log"
 SD=$OUT.samples; mkdir -p "$SD"
 for i in "${!B[@]}"; do

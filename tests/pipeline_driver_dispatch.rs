@@ -195,7 +195,7 @@ fn sdcontext_needs_the_families_output_and_a_sedef_bed() {
     // [--report R] --threads N -> PREFIX.fam.sd_context.tsv; echoes its arguments
     std::fs::write(&py, "#!/bin/bash\necho \"$@\" > \"$2.fam.sd_context.tsv\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nrs_run() {{ shift; bash {py} \"$@\"; }}\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; JOB_THREADS=3\nsay() {{ :; }}\n{}\n{}\nstage_sdcontext\n",
+        "set -euo pipefail\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools; JOB_THREADS=3\nsay() {{ :; }}\n{}\n{}\nstage_sdcontext\n",
         function_block("sdscan_bed"),
         function_block("stage_sdcontext"),
         py = py.display(),
@@ -563,7 +563,7 @@ fn siblings_needs_the_assembly_and_the_families_and_then_writes_the_sibling_gtf(
     // writes its last argument. The stub interpreter must not be called.
     std::fs::write(&py, "#!/bin/bash\nbasename \"$1\" >> \"$LOG\"\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM=r.bam; FASTA=g.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ echo \"$1 $2\" >> \"$LOG\"; [ \"$3\" != emit ] || echo x > \"${{@: -1}}\"; }}\n{}\nstage_siblings\n",
+        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM=r.bam; FASTA=g.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ echo \"$1\" >> \"$LOG\"; [ \"$2\" != emit ] || echo x > \"${{@: -1}}\"; }}\n{}\nstage_siblings\n",
         function_block("stage_siblings"),
         log = log.display(),
         py = py.display(),
@@ -578,7 +578,7 @@ fn siblings_needs_the_assembly_and_the_families_and_then_writes_the_sibling_gtf(
     }
     let o = run();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "bam_tables project-models\nannot_utils sibling-chains\n");
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "project-models\nsibling-chains\n");
     assert!(std::path::Path::new(&format!("{}.sibling.gtf", out.display())).exists());
 }
 
@@ -592,7 +592,7 @@ fn flairlike_needs_the_bam_and_genome_and_then_writes_the_flairlike_gtf() {
     let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
     std::fs::write(&py, "#!/bin/bash\necho \"$2\" >> \"$LOG\"\nif [ \"$2\" = gtf ]; then cat > /dev/null; echo x > \"${@: -1}\"; fi\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={bam}; FASTA={bam}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nsamtools() {{ :; }}\nminimap2() {{ cat; }}\nrs_run() {{ echo \"$1 $2 $3\" >> \"$LOG\"; if [ \"$3\" = gtf ]; then cat > /dev/null; echo x > \"${{@: -1}}\"; fi; }}\n{}\nstage_flairlike\n",
+        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={bam}; FASTA={bam}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nsamtools() {{ :; }}\nminimap2() {{ cat; }}\nrs_run() {{ echo \"$1 $2\" >> \"$LOG\"; if [ \"$2\" = gtf ]; then cat > /dev/null; echo x > \"${{@: -1}}\"; fi; }}\n{}\nstage_flairlike\n",
         function_block("stage_flairlike"),
         log = log.display(),
         py = py.display(),
@@ -606,7 +606,7 @@ fn flairlike_needs_the_bam_and_genome_and_then_writes_the_flairlike_gtf() {
     std::fs::write(dir.join("in"), "x\n").unwrap();
     let o = run();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "bam_tables flair-like firstpass\nbam_tables flair-like gtf\n");
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "flair-like firstpass\nflair-like gtf\n");
     assert!(std::path::Path::new(&format!("{}.flairlike.gtf", out.display())).exists());
 }
 
@@ -620,7 +620,7 @@ fn altends_needs_the_assembly_and_then_writes_the_altends_gtf() {
     std::fs::write(&py, "#!/bin/bash\necho annotated > \"$5\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nrs_run() {{ shift; bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_altends\n",
+        "set -euo pipefail\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_altends\n",
         function_block("stage_altends"),
         py = py.display(),
         out = out.display(),
@@ -646,7 +646,7 @@ fn relatives_needs_the_families_output_and_a_sedef_bed() {
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, fa) = (dir.join("run"), dir.join("py.sh"), dir.join("g.fa"));
     // stand-in for `annot_utils relative-link-rule --sedef BED PREFIX OUT` (rs_run; the Rust port of relative_link_rule.py, register 2570)
-    std::fs::write(&py, "#!/bin/bash\n[ \"$1 $2 $3\" = 'annot_utils relative-link-rule --sedef' ] || exit 9\necho links > \"${@: -1}\"; echo done\n").unwrap();
+    std::fs::write(&py, "#!/bin/bash\n[ \"$1 $2\" = 'relative-link-rule --sedef' ] || exit 9\necho links > \"${@: -1}\"; echo done\n").unwrap();
     let script = format!(
         "set -euo pipefail\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; FASTA={fa}; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\n{}\nstage_relatives\n",
         function_block("sdscan_bed"),
@@ -677,7 +677,7 @@ fn sdcore_needs_the_copies_table_and_a_sedef_bed() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("sdcore");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, bin, fa) = (dir.join("run"), dir.join("annot_utils"), dir.join("g.fa"));
+    let (out, bin, fa) = (dir.join("run"), dir.join("rustle"), dir.join("g.fa"));
     // stand-in for `annot_utils sd-core COPIES SEDEF OUT`
     std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" = --help ] && exit 0\necho labels > \"$4\"; echo done\n").unwrap();
     let script = format!(
@@ -710,7 +710,7 @@ fn exonmap_needs_the_families_output_and_then_writes_table_and_graphs() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("exonmap");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, bin) = (dir.join("run"), dir.join("annot_utils"));
+    let (out, bin) = (dir.join("run"), dir.join("rustle"));
     // stand-in for annot_utils: `exon-map-gfa PREFIX COLUMNS DIR` makes DIR, `exon-map --threads N PREFIX OUT_PREFIX` writes OUT_PREFIX.columns.tsv
     std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" != --help ] || exit 0\nif [ \"$1\" = exon-map-gfa ]; then mkdir \"$4\"; echo graphs; else echo table > \"$5.columns.tsv\"; fi\n").unwrap();
     let script = format!(
@@ -742,7 +742,7 @@ fn repeatloci_needs_the_assembly_and_then_writes_the_table() {
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, inp) = (dir.join("run"), dir.join("py.sh"), dir.join("in"));
     // stand-in for `annot_utils repeat-loci GTF FASTA - REF OUT --threads N` (rs_run; the Rust port of repeat_loci.py, register 2570)
-    std::fs::write(&py, "#!/bin/bash\n[ \"$1 $2 $5 $8 $9\" = 'annot_utils repeat-loci - --threads 2' ] || exit 9\necho table > \"$7.tsv\"\necho seq > \"$7.fa\"\necho done\n").unwrap();
+    std::fs::write(&py, "#!/bin/bash\n[ \"$1 $4 $7 $8\" = 'repeat-loci - --threads 2' ] || exit 9\necho table > \"$6.tsv\"\necho seq > \"$6.fa\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
         "set -euo pipefail\nexport RUSTLE_REPEAT_FASTA={inp}\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_repeatloci\n",
@@ -773,7 +773,7 @@ fn trunc5_needs_the_assembly_and_then_writes_the_trunc5_gtf() {
     std::fs::write(&py, "#!/bin/bash\necho annotated > \"$4\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nrs_run() {{ shift; bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_trunc5\n",
+        "set -euo pipefail\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_trunc5\n",
         function_block("stage_trunc5"),
         py = py.display(),
         out = out.display(),
@@ -797,7 +797,7 @@ fn chainscore_needs_the_assembly_and_then_writes_the_chainscore_gtf() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("chainscore");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, bin, inp) = (dir.join("run"), dir.join("utilities"), dir.join("in"));
+    let (out, bin, inp) = (dir.join("run"), dir.join("rustle"), dir.join("in"));
     // stand-in for `utilities chain-score MODEL GTF BAM FASTA OUT THREADS` (the default model is `frozen9`: the Rust command)
     std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" = --help ] && exit 0\necho annotated > \"$6\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
@@ -839,7 +839,7 @@ fn shortexons_needs_the_reads_and_then_writes_the_shortexons_gtf() {
     let script = |bam: &str| {
         format!(
             // rs_run stands in for `utilities short-exons BAM FASTA OUT.bam PREFIX THREADS`
-            "set -euo pipefail\nOUT={out}; BAM={bam}; FASTA={inp}; THREADS=2; BIN=bin; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ [ \"$1 $2\" = 'utilities short-exons' ] && echo reads > \"$5\" && echo 3 units; }}\n{}\nstage_shortexons\n",
+            "set -euo pipefail\nOUT={out}; BAM={bam}; FASTA={inp}; THREADS=2; BIN=bin; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ [ \"$1\" = short-exons ] && echo reads > \"$4\" && echo 3 units; }}\n{}\nstage_shortexons\n",
             function_block("stage_shortexons"),
             out = out.display(),
             inp = inp.display()
@@ -867,7 +867,7 @@ fn shiftdrop_needs_the_assembly_and_then_writes_the_shiftdrop_gtf() {
     std::fs::write(&py, "#!/bin/bash\necho annotated > \"$4\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nrs_run() {{ shift; bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_shiftdrop\n",
+        "set -euo pipefail\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_shiftdrop\n",
         function_block("stage_shiftdrop"),
         py = py.display(),
         out = out.display(),
@@ -892,7 +892,7 @@ fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing()
     let dir = common::scratch().join("pipeline_driver_dispatch").join("final_chainscore");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, py, bin) = (dir.join("run"), dir.join("py.sh"), dir.join("utilities"));
+    let (out, py, bin) = (dir.join("run"), dir.join("py.sh"), dir.join("rustle"));
     // stand-in for chainscore.py apply MODEL GTF BAM FASTA OUT THREADS GTF2 OUT2 (a model that is not `frozen9`)
     std::fs::write(&py, "#!/bin/bash\n[ -z \"${FAIL:-}\" ] || exit 1\necho \"$3\" > \"$7.model\"; echo scored > \"$7\"; echo filtered > \"${10}\"; echo 'x: dropped 1'\n").unwrap();
     // and for `utilities chain-score` with the same arguments (the default model, `frozen9`)
@@ -937,7 +937,7 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("famwise");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, py, inp) = (dir.join("run"), dir.join("py.sh"), dir.join("in"));
+    let (out, py, inp) = (dir.join("run"), dir.join("rustle"), dir.join("in"));
     // stand-in for the binary: logs its arguments and writes the files each command would write
     std::fs::write(
         &py,
@@ -949,12 +949,13 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
     std::fs::write(format!("{}.molecules.tsv", out.display()), "scores\n").unwrap();
     let script = |call: &str| {
         format!(
-            "set -euo pipefail\nchmod +x {py}\nexport RUSTLE_BAM_TABLES_BIN={py}\nOUT={out}; BAM={inp}; FASTA={inp}; FAM_GTF=$OUT.families.gtf; BRIDGE_MODE=f1v2; JOB_THREADS=2; NAMES=; RP_DRIVER_DIR=tools; RUSTLE_EXCLUDE_BED=; BIN=\nsay() {{ :; }}\n{}\n{}\n{}\n{}\n{call}\n",
+            "set -euo pipefail\nchmod +x {py}\nOUT={out}; BAM={inp}; FASTA={inp}; FAM_GTF=$OUT.families.gtf; BRIDGE_MODE=f1v2; JOB_THREADS=2; NAMES=; RP_DRIVER_DIR=tools; RUSTLE_EXCLUDE_BED=; BIN={dir}\nsay() {{ :; }}\n{}\n{}\n{}\n{}\n{call}\n",
             rs_helpers(),
             function_block("fam_gtf_guard"),
             function_block("stage_eqclasses"),
             function_block("stage_famwise"),
             py = py.display(),
+            dir = dir.display(),
             out = out.display(),
             inp = inp.display()
         )
@@ -1087,7 +1088,7 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     };
     let o = out.display();
     let (rc, l) = run("X=1", &["gtf", "final.gtf", "fam.loci.tsv", "bam"]);
-    assert!(rc == Some(0) && l == format!("rs_run bam_tables hap-report {o}.final.gtf {o}.bam {o} 2 --fam {o}.fam.loci.tsv --fasta  --link 3 --link-share 0.8 --max-subs 0 --one-copy  --extra\n"), "{rc:?} {l}");
+    assert!(rc == Some(0) && l == format!("rs_run hap-report {o}.final.gtf {o}.bam {o} 2 --fam {o}.fam.loci.tsv --fasta  --link 3 --link-share 0.8 --max-subs 0 --one-copy  --extra\n"), "{rc:?} {l}");
     let (rc, l) = run("X=1", &["gtf", "bam"]);
     assert!(rc == Some(0) && l.contains(&format!("hap-report {o}.gtf ")) && l.contains("--fam  --fasta "), "no layered assembly, no families: {rc:?} {l}");
     assert_eq!(run("X=1", &["gtf"]).0, Some(2), "no BAM");
@@ -1110,9 +1111,9 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     let (rc, l) = run("RUSTLE_HAP_CAP=20000", &["gtf", "bam", "fa"]);
     assert!(rc == Some(0) && l.contains(" --one-copy  --cap 20000 --extra"), "{rc:?} {l}");
     let (rc, l) = run("HAP_INDELS=1", &["gtf", "bam"]);
-    assert!(rc == Some(0) && l.starts_with("rs_run bam_tables hap-report"), "HAP_INDELS=1 without a genome stays in Rust: {rc:?} {l}");
+    assert!(rc == Some(0) && l.starts_with("rs_run hap-report"), "HAP_INDELS=1 without a genome stays in Rust: {rc:?} {l}");
     let (rc, l) = run("RS_FAIL=1", &["gtf", "bam"]);
-    assert!(rc == Some(0) && l.starts_with("rs_run bam_tables hap-report") && l.contains("\nhap_phase.py ") && l.ends_with("hap_fasta=\n"), "binary failed: {rc:?} {l}");
+    assert!(rc == Some(0) && l.starts_with("rs_run hap-report") && l.contains("\nhap_phase.py ") && l.ends_with("hap_fasta=\n"), "binary failed: {rc:?} {l}");
 }
 
 /// Register 2424 (user 2026-12-14): `RUSTLE_HAP_HOM=1` adds `utilities hom-rows` after the report, on the family loci and
@@ -1146,7 +1147,7 @@ fn haplotypes_writes_homozygous_rows_only_when_asked() {
     assert!(!run("RUSTLE_HAP_HOM=0", &all).1.contains("hom-rows"));
     let (rc, l) = run("RUSTLE_HAP_HOM=1", &all);
     let o = out.display();
-    assert!(rc == Some(0) && l.lines().last() == Some(format!("rs_run utilities hom-rows {o}.final.gtf {o}.fam.loci.tsv {o}.bam {o}.fa {o} 2").as_str()), "{rc:?} {l}");
+    assert!(rc == Some(0) && l.lines().last() == Some(format!("rs_run hom-rows {o}.final.gtf {o}.fam.loci.tsv {o}.bam {o}.fa {o} 2").as_str()), "{rc:?} {l}");
     assert_eq!(run("RUSTLE_HAP_HOM=yes", &all).0, Some(2), "a bad value");
     assert_eq!(run("RUSTLE_HAP_HOM=1", &["final.gtf", "fam.loci.tsv", "bam"]).0, Some(2), "no genome");
     assert_eq!(run("RUSTLE_HAP_HOM=1", &["final.gtf", "bam", "fa"]).0, Some(2), "no family loci");
@@ -1230,7 +1231,7 @@ fn graph_runs_graphcmp_then_the_aggregator() {
     // stand-in for both tools: records each call with the VCF and timeout it saw
     std::fs::write(&py, "#!/bin/bash\necho \"$(basename $1) $2 vcf=$RUSTLE_GRAPHCMP_VCF pl=$RUSTLE_GRAPHCMP_PLACED t=$RUSTLE_GRAPH_TIMEOUT\" >> \"$OUT_LOG\"; echo $RUSTLE_GRAPH_JOBS > \"$OUT_LOG.jobs\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}' OUT_LOG={out}.calls\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools; JOB_THREADS=${{T:-8}}\nsay() {{ :; }}\n{}\nstage_graph\n",
+        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}' OUT_LOG={out}.calls\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools; JOB_THREADS=${{T:-8}}\nsay() {{ :; }}\nrs_run() {{ bash {py} \"$@\"; }}\n{}\nstage_graph\n",
         function_block("stage_graph"),
         py = py.display(),
         out = out.display()
@@ -1242,7 +1243,7 @@ fn graph_runs_graphcmp_then_the_aggregator() {
     std::fs::write(format!("{}.fam.copies.tsv", out.display()), "x\n").unwrap();
     assert_eq!(run().status.code(), Some(0));
     let calls = format!("{}.calls", out.display());
-    assert_eq!(std::fs::read_to_string(&calls).unwrap(), "graph_compare.py stage vcf= pl= t=600\ngraph_aggregate.py aggregate vcf= pl= t=\n");
+    assert_eq!(std::fs::read_to_string(&calls).unwrap(), "graph_compare.py stage vcf= pl= t=600\ngraph-aggregate aggregate vcf= pl= t=\n");
     // family workers: every thread up to 8, a quarter of the threads above 32, RUSTLE_GRAPH_JOBS over both
     for (threads, set, jobs) in [("1", "", "1"), ("4", "", "4"), ("8", "", "8"), ("16", "", "8"), ("72", "", "18"), ("72", "3", "3")] {
         let o = std::process::Command::new("bash").arg("-c").arg(&script).env("T", threads).env("RUSTLE_GRAPH_JOBS", set).output().expect("run bash");
@@ -1329,7 +1330,7 @@ fn xlift_needs_an_assembly_and_a_target_genome() {
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, tg) = (dir.join("run"), dir.join("py.sh"), dir.join("t.fa"));
     // stand-in for `annot_utils xlift` (rs_run; row 2570): appends the subcommand and its first file argument to a record
-    std::fs::write(&py, format!("#!/bin/bash\nshift\necho \"$2 $3\" >> {0}/calls\necho \"$*\" >> {0}/args\necho done\n", dir.display())).unwrap();
+    std::fs::write(&py, format!("#!/bin/bash\necho \"$2 $3\" >> {0}/calls\necho \"$*\" >> {0}/args\necho done\n", dir.display())).unwrap();
     let script = |extra: &str| {
         format!(
             "set -euo pipefail\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools; THREADS=1; BIN=bin; {extra}\nsay() {{ :; }}\n{}\nstage_xlift\n",
@@ -1429,7 +1430,7 @@ fn famgtf_needs_the_family_tables_and_writes_only_the_relation_gtf() {
             "set -euo pipefail\nOUT={}; FASTA=g.fa; THREADS=1; RP_DRIVER_DIR={}/tools; BIN={}; {env}\nsay() {{ echo \"$*\"; }}\n{}\n{}\nstage_famgtf\n",
             out.display(),
             env!("CARGO_MANIFEST_DIR"),
-            std::path::Path::new(env!("CARGO_BIN_EXE_annot_utils")).parent().unwrap().display(),
+            std::path::Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap().display(),
             rs_helpers(),
             function_block("stage_famgtf")
         );
@@ -1544,7 +1545,7 @@ fn rs_run_runs_the_rust_command_and_a_missing_one_is_an_error() {
     let run = |stub: &str, call: &str| {
         let _ = std::fs::remove_file(&log);
         let script = format!(
-            "set -uo pipefail\nprintf '#!/bin/sh\\n{stub}\\n' > {bin}/annot_utils; chmod +x {bin}/annot_utils {py}\nexport LOG={log} RUSTLE_PYTHON={py}\nBIN={bin}\n{}\n{call}\n",
+            "set -uo pipefail\nprintf '#!/bin/sh\\n{stub}\\n' > {bin}/rustle; chmod +x {bin}/rustle {py}\nexport LOG={log} RUSTLE_PYTHON={py}\nBIN={bin}\n{}\n{call}\n",
             rs_helpers(),
             bin = dir.join("bin").display(),
             py = py.display(),
@@ -1554,18 +1555,16 @@ fn rs_run_runs_the_rust_command_and_a_missing_one_is_an_error() {
         (o.status.code(), std::fs::read_to_string(&log).unwrap_or_default().lines().map(String::from).collect::<Vec<_>>(), String::from_utf8_lossy(&o.stderr).into_owned())
     };
     let stub = |rc: i32| format!("[ \"$2\" = --help ] && exit 0; echo \"binary $*\" >> \"$LOG\"; exit {rc}");
-    let (code, ran, _) = run(&stub(0), "rs_run annot_utils some-command a 'b c'");
+    let (code, ran, _) = run(&stub(0), "rs_run some-command a 'b c'");
     assert_eq!((code, ran), (Some(0), vec!["binary some-command a b c".to_string()]), "the command, on the same arguments");
-    let (code, ran, _) = run(&stub(3), "rs_run annot_utils some-command a");
+    let (code, ran, _) = run(&stub(3), "rs_run some-command a");
     assert_eq!((code, ran), (Some(3), vec!["binary some-command a".to_string()]), "a failing command: its status, and no script");
-    let (code, ran, err) = run("exit 2", "rs_run annot_utils some-command a");
+    let (code, ran, err) = run("exit 2", "rs_run some-command a");
     assert_eq!((code, ran.len()), (Some(2), 0), "a binary without the command: nothing runs");
-    assert!(err.contains("has no command `some-command`") && err.contains("cargo build --release --bins"), "{err}");
-    let (code, _, err) = run(&stub(0), "rs_run bam_tables some-command a");
-    assert_eq!(code, Some(2), "no such binary");
-    assert!(err.contains("bin/bam_tables has no command"), "{err}");
-    let (code, ran, _) = run(&stub(0), &format!("RUSTLE_BAM_TABLES_BIN={}/annot_utils rs_run bam_tables other a", dir.join("bin").display()));
-    assert_eq!((code, ran), (Some(0), vec!["binary other a".to_string()]), "RUSTLE_BAM_TABLES_BIN names the binary");
+    assert!(err.contains("has no command `some-command`") && err.contains("cargo build --release"), "{err}");
+    let (code, ran, err) = run(&stub(0), "BIN=/nowhere rs_run some-command a");
+    assert_eq!((code, ran.len()), (Some(2), 0), "no program");
+    assert!(err.contains("no program /nowhere/rustle"), "{err}");
 }
 
 /// `RUSTLE_SEDEF_BED=sdscan` in the famreps side run (audit 2026-12-17): resolved once under the real prefix, so the side
@@ -1656,7 +1655,7 @@ fn sdscan_sedef_runs_the_rust_port_by_default() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("sdscan_sedef_port");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, fa, bin) = (dir.join("run"), dir.join("g.fa"), dir.join("utilities"));
+    let (out, fa, bin) = (dir.join("run"), dir.join("g.fa"), dir.join("rustle"));
     let scan = dir.join("entry").join("genome");
     std::fs::create_dir_all(scan.parent().unwrap()).unwrap();
     std::fs::write(&fa, ">c\nACGT\n").unwrap();

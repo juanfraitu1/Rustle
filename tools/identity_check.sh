@@ -56,7 +56,7 @@ rows = [gtf("G1", "c1", 0, 1200, [("T1", 30), ("T2", 12)]),
         gtf("G3", "c2", 0, 900, [("T4", 20)])]
 open(os.environ["W"] + "/in.gtf", "w").write("\n".join(rows) + "\n")
 EOF
-( cd $W && env -u RUSTLE_CACHE_DIR "$BIN/mcl_families" --from-gtf in.gtf --fasta genome.fa --threads 2 \
+( cd $W && env -u RUSTLE_CACHE_DIR "$BIN/rustle" mcl-families --from-gtf in.gtf --fasta genome.fa --threads 2 \
     --min-exonic-bp 1 --min-shared-exon-frac 0.60 --emit-units --emit-relations --out out.fam > mcl.log 2>&1 ) || { echo "[identity] MCL RUN FAILED"; cat $W/mcl.log; exit 1; }
 if [ "$MODE" = golden ]; then
   :   # saved at the end, with the real slice's, so a failed step leaves the old golden set whole
@@ -73,8 +73,8 @@ if [ "${FULL:-0}" = 1 ]; then
   R=$W/real; mkdir -p $R
   # the same three steps for both modes; only what is done with the products differs
   bash tools/rlock.sh heavy bash -c "samtools view -b $BAM $REGION > $R/slice.bam && samtools index $R/slice.bam"
-  bash tools/rlock.sh heavy bash -c "cd $R && '$BIN/copy_assign' --assemble-only --genome-wide --assembly-junctions strict --bam slice.bam --fasta '$FASTA' --out slice --threads 4 > assemble.log 2>&1"
-  bash tools/rlock.sh heavy bash -c "cd $R && env -u RUSTLE_CACHE_DIR '$BIN/mcl_families' --from-gtf slice.families.gtf --fasta '$FASTA' --threads 4 --min-exonic-bp 1 --min-shared-exon-frac 0.60 --emit-units --out slice.fam > families.log 2>&1"
+  bash tools/rlock.sh heavy bash -c "cd $R && '$BIN/rustle' copy-assign --assemble-only --genome-wide --assembly-junctions strict --bam slice.bam --fasta '$FASTA' --out slice --threads 4 > assemble.log 2>&1"
+  bash tools/rlock.sh heavy bash -c "cd $R && env -u RUSTLE_CACHE_DIR '$BIN/rustle' mcl-families --from-gtf slice.families.gtf --fasta '$FASTA' --threads 4 --min-exonic-bp 1 --min-shared-exon-frac 0.60 --emit-units --out slice.fam > families.log 2>&1"
   if [ "$MODE" != golden ]; then
     for f in slice.gtf slice.fam.copies.tsv slice.fam.clusters.tsv; do
       cmp -s $R/$f "$GOLD/real_$f" && echo "[identity] IDENTICAL real $f" || { echo "[identity] DIFFERENT real $f"; exit 1; }

@@ -34,13 +34,13 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 
 #[derive(Parser)]
 #[command(name = "bam_tables", about = "The BAM passes of stage copies (Rust versions of tools/tie_table.py, tools/end_choice.py and capg.py stage)")]
-struct Cli {
+pub struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
 }
 
 #[derive(Subcommand)]
-enum Cmd {
+pub enum Cmd {
     /// tools/tie_table.py: which loci each multimapping read can sit at.
     TieTable {
         gtf: String,
@@ -479,8 +479,8 @@ enum Cmd {
     },
 }
 
-fn main() -> Result<()> {
-    match Cli::parse().cmd {
+pub fn main(argv: Vec<String>) -> Result<()> {
+    match Cli::parse_from(argv).cmd {
         Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads, false).map(|_| ()),
         Cmd::CapStage { gtf, bam, fasta, out, threads, check_only, ends, ends_out } => cap_stage(&gtf, &bam, &fasta, &out, threads, check_only, ends, ends_out.as_deref()),
         Cmd::PsvColumn { gtf, ties, bam, out, threads } => psv_column(&gtf, &ties, &bam, &out, threads),

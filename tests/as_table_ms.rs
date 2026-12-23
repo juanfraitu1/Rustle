@@ -41,7 +41,7 @@ fn as_table_reports_ms_mapq_splice_and_rival_columns() {
     assert!(Command::new("samtools").args(["view", "-b", "-o"]).arg(&bam).arg(&sam).status().unwrap().success());
     let out = dir.join("t.molecules.tsv");
     let recs = dir.join("t.records.tsv");
-    let st = Command::new(env!("CARGO_BIN_EXE_as_table"))
+    let st = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("as-table")
         .env("RUSTLE_AS_TABLE_SIDECAR", "0")
         .arg("--bam")
         .arg(&bam)
@@ -100,7 +100,7 @@ fn as_table_ties_report_classes_and_identity() {
     let bam = dir.join("t.bam");
     assert!(Command::new("samtools").args(["view", "-b", "-o"]).arg(&bam).arg(&sam).status().unwrap().success());
     let ties = dir.join("t.ties.tsv");
-    let st = Command::new(env!("CARGO_BIN_EXE_as_table"))
+    let st = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("as-table")
         .env("RUSTLE_AS_TABLE_SIDECAR", "0")
         .arg("--bam").arg(&bam).arg("--out").arg(dir.join("t.molecules.tsv")).arg("--ties").arg(&ties)
         .status()

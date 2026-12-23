@@ -57,8 +57,8 @@ sqanti3 = { features = ["sqanti3"], no-default-feature = true }
 [tasks]
 build = "cargo build --release --bins -j 4 > build.log 2>&1"
 test = "REQUIRE_PORT_TEST=1 cargo test --release -j 4 > test.log 2>&1"
-# the Python tools' selftests and the bench unit tests (audit 2026-11-19)
-test-py = "python -m pytest -q tools bench/famwise_eval bench/seed_pool"
+# the selftests of the Python that is left
+test-py = "python -m pytest -q tools"
 test-fast = "REQUIRE_PORT_TEST=1 cargo test --profile dev-opt -j 4 > test.log 2>&1"
 # the exon-gated minimap2 the families stage uses (docs/archive/2026-11/LEDGER_FAMILIES.md:5797 (FAMILIES_FAST_2026-10-21.md)); installs $CONDA_PREFIX/bin/minimap2-gate
 build-minimap2-gate = "bash tools/minimap2_gate/build.sh $CONDA_PREFIX/bin"

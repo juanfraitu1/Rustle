@@ -69,7 +69,7 @@ fn rust_and_script_write_the_same_files() {
     std::fs::create_dir_all(&dir).unwrap();
     write_inputs(&dir);
     let script = common::root().join("tools/usage_extra.py").display().to_string();
-    let bin = env!("CARGO_BIN_EXE_usage_stats");
+    let bin = concat!(env!("CARGO_BIN_EXE_rustle"), " usage-stats");
     let steps = [
         "glm table.tsv design.tsv OUT/c_a.tsv --contrast c:a --warn",
         "glm table.tsv design.tsv OUT/b_a.tsv --contrast b:a",

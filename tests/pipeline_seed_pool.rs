@@ -86,6 +86,7 @@ fn assemble_with(tag: &str, flags: &[&str], env: &[(&str, &str)], fai: Option<&s
     std::fs::create_dir_all(&bin).expect("create scratch dir");
     write_exec(&bin.join("copy_assign"), COPY_ASSIGN_STUB);
     write_exec(&bin.join("as_table"), AS_TABLE_STUB);
+    common::stub_rustle(&bin);
     let (bam, fasta, out) = (dir.join("reads.bam"), dir.join("g.fa"), dir.join("run"));
     std::fs::write(&bam, "").unwrap();
     std::fs::write(&fasta, "").unwrap();
@@ -760,6 +761,7 @@ fn all_passes_its_pool_to_the_child_assemble() {
     std::fs::create_dir_all(&bin).unwrap();
     write_exec(&bin.join("copy_assign"), COPY_ASSIGN_STUB);
     write_exec(&bin.join("as_table"), AS_TABLE_STUB);
+    common::stub_rustle(&bin);
     let (bam, fasta, out) = (dir.join("reads.bam"), dir.join("g.fa"), dir.join("run"));
     std::fs::write(&bam, "").unwrap();
     std::fs::write(&fasta, "").unwrap();

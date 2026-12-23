@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_utilities"))
+    PathBuf::from(env!("CARGO_BIN_EXE_rustle"))
 }
 
 fn bam(dir: &PathBuf, name: &str, recs: &[&str]) -> PathBuf {

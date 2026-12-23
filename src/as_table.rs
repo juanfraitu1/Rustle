@@ -131,8 +131,8 @@ fn spliced(record: &noodles_bam::Record) -> bool {
         .any(|op| matches!(op, Ok(op) if op.kind() == Kind::Skip))
 }
 
-fn main() -> Result<()> {
-    let args = Args::parse();
+pub fn main(argv: Vec<String>) -> Result<()> {
+    let args = Args::parse_from(argv);
     let t0 = std::time::Instant::now();
     let mut reader = rustle::bam::open_bam(&args.bam, args.threads.max(1))?;
     let header = reader.read_header()?;

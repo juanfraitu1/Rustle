@@ -11,10 +11,10 @@ const BAM: &str = "tests/fixtures/same_chrom_supplement/reads.bam";
 const FASTA: &str = "tests/fixtures/same_chrom_supplement/genome.fa";
 
 fn run(out: &str, extra: &[&str]) -> std::process::Output {
-    let bin = env!("CARGO_BIN_EXE_gw_family_catalog");
+    let bin = env!("CARGO_BIN_EXE_rustle");
     let mut args: Vec<&str> = vec!["--bam", BAM, "--fasta", FASTA, "--out", out];
     args.extend_from_slice(extra);
-    Command::new(bin).args(&args).output().unwrap()
+    Command::new(bin).arg("gw-family-catalog").args(&args).output().unwrap()
 }
 
 fn tmp(name: &str) -> String {

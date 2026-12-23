@@ -45,7 +45,8 @@ fn run_mode(dir: &PathBuf, mode: Option<&str>) -> (Output, String) {
     // certificate (the reviewer's definition of copies); `--no-as-tied-only` is the byte-identical escape and
     // keeps these tests exercising what they were written to exercise. The gate itself is covered by
     // `as_tied_gate_keeps_only_exact_ties` below.
-    let mut c = Command::new(env!("CARGO_BIN_EXE_copy_assign"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_rustle"));
+    c.arg("copy-assign");
     c.args([
         "--no-as-tied-only",
         "--bam",
@@ -406,7 +407,7 @@ fn params_certificate_distinguishes_the_arms() {
 fn an_unknown_mode_is_refused() {
     let d = scratch("bad_mode");
     let out = d.join("o");
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--no-as-tied-only",
             "--bam",
@@ -481,7 +482,7 @@ fn determinism_across_repeats_and_region_threads() {
         let mut rf = d.clone();
         rf.push("regions.txt");
         std::fs::write(&rf, "x1:0-9000\nx1:9000-20000\n").unwrap();
-        let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+        let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
             .args([
                 "--no-as-tied-only",
                 "--bam",
@@ -529,7 +530,8 @@ fn as_tied_gate_keeps_only_exact_ties() {
     std::fs::create_dir_all(&dir).unwrap();
     let run = |escape: bool| -> String {
         let out = dir.join(if escape { "esc" } else { "gate" });
-        let mut c = Command::new(env!("CARGO_BIN_EXE_copy_assign"));
+        let mut c = Command::new(env!("CARGO_BIN_EXE_rustle"));
+        c.arg("copy-assign");
         if escape {
             c.arg("--no-as-tied-only");
         }
@@ -583,7 +585,8 @@ fn tied_prefilter_reports_the_same_gate_counts() {
     let dir = scratch("prefilter_counts");
     let run = |prefilter: bool| -> (String, String) {
         let out = dir.join(if prefilter { "pre" } else { "plain" });
-        let mut c = Command::new(env!("CARGO_BIN_EXE_copy_assign"));
+        let mut c = Command::new(env!("CARGO_BIN_EXE_rustle"));
+        c.arg("copy-assign");
         if prefilter {
             c.arg("--tied-prefilter");
         }

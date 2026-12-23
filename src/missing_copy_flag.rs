@@ -64,8 +64,8 @@ const VALUE_FLAGS: [&str; 18] = [
     "--max-reads", "--pi", "--threads", "--contigs", "--from-scan", "--candidates", "--assignments", "--index-gb",
 ];
 
-fn parse_args() -> Result<Args> {
-    let a: Vec<String> = std::env::args().skip(1).collect();
+fn parse_args(argv: &[String]) -> Result<Args> {
+    let a: Vec<String> = argv[1..].to_vec();
     let get = |k: &str| -> Option<String> {
         a.iter()
             .position(|x| x == k)
@@ -1139,8 +1139,8 @@ fn scan(args: &Args) -> Result<Vec<Row>> {
     Ok(rows)
 }
 
-fn main() -> Result<()> {
-    let args = parse_args()?;
+pub fn main(argv: Vec<String>) -> Result<()> {
+    let args = parse_args(&argv)?;
     // read before the scan, so a bad table fails in the first second (the scan-only phase writes no verdict table)
     let cands: Option<Vec<FlaggedCandidate>> = match (&args.candidates, args.scan_only) {
         (Some(p), false) => Some(parse_flagged_candidates(

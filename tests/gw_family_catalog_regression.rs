@@ -25,7 +25,7 @@ use std::process::Command;
 /// sequence and identity; poasta and the exact DP give identical products on it.
 #[test]
 fn default_cross_chrom_output_is_unchanged() {
-    let bin = env!("CARGO_BIN_EXE_gw_family_catalog");
+    let bin = env!("CARGO_BIN_EXE_rustle");
     let golden = "tests/fixtures/same_chrom_supplement/out_default";
     let scratch = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("gwcat_default_{}", std::process::id())); // per process: two test runs sharing one build folder deleted each other's files (audit 2026-12-05)
     let out = scratch
@@ -33,7 +33,7 @@ fn default_cross_chrom_output_is_unchanged() {
         .expect("scratch path is valid UTF-8")
         .to_string();
 
-    let status = Command::new(bin)
+    let status = Command::new(bin).arg("gw-family-catalog")
         .arg("--bam")
         .arg("tests/fixtures/same_chrom_supplement/reads.bam")
         .arg("--fasta")
@@ -91,7 +91,7 @@ fn default_cross_chrom_output_is_unchanged() {
 /// The unit test on `refine_enabled` cannot reach this: the rejection lives in `main`.
 #[test]
 fn refine_is_rejected_on_the_families_catalog() {
-    let bin = env!("CARGO_BIN_EXE_gw_family_catalog");
+    let bin = env!("CARGO_BIN_EXE_rustle");
     let scratch = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("gwcat_one_path_{}", std::process::id())); // per process: two test runs sharing one build folder deleted each other's files (audit 2026-12-05)
     let out = scratch
         .to_str()
@@ -99,7 +99,7 @@ fn refine_is_rejected_on_the_families_catalog() {
         .to_string();
 
     for flag in ["--refine", "--refine-introns"] {
-        let res = Command::new(bin)
+        let res = Command::new(bin).arg("gw-family-catalog")
             .arg("--bam")
             .arg("tests/fixtures/same_chrom_supplement/reads.bam")
             .arg("--fasta")
@@ -121,7 +121,7 @@ fn refine_is_rejected_on_the_families_catalog() {
     }
 
     // …and it remains usable on the legacy conflict catalog it was written for.
-    let ok = Command::new(bin)
+    let ok = Command::new(bin).arg("gw-family-catalog")
         .arg("--bam")
         .arg("tests/fixtures/same_chrom_supplement/reads.bam")
         .arg("--fasta")

@@ -214,7 +214,7 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
          [ \"$st $(basename \"$o\")\" != \"${STUB_FAIL:-}\" ]\n",
     )
     .unwrap();
-    let util = d.join("bin/utilities");
+    let util = d.join("bin/rustle");
     std::fs::write(&util, "#!/bin/bash\necho \"$1\" >> \"$STUB_LOG\"; while [ $# -gt 0 ]; do [ \"$1\" = --out ] && echo n > \"$2\"; shift; done\n").unwrap();
     assert!(Command::new("chmod").arg("+x").arg(&util).status().unwrap().success());
     let go = |fail: &str, out: &Path| {

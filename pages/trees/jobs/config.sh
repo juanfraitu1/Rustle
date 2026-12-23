@@ -10,7 +10,7 @@ THREADS=${THREADS:-${SLURM_CPUS_PER_TASK:-8}}
 : "${MFA_FA:?set MFA_FA = macaque genome FASTA (one haplotype)}"
 : "${PANEL:?set PANEL = folder with NAME.fa.gz for every NAME of ../tables/haps.txt (HPRC release 2, see panel.urls.tsv)}"
 fa() { [ "$1" = HSA ] && echo "$CHM13" || echo "$GENOMES/$1/$1.fa"; }
-lift() { python3 "$RUSTLE/tools/xlift.py" lift "$1" "$2" "$3" "$4" --threads "$THREADS" --bin "$RUSTLE_BIN"; }   # GTF, its genome, target genome, output prefix
+lift() { "$RUSTLE_BIN/rustle" xlift lift "$1" "$2" "$3" "$4" --threads "$THREADS"; }   # GTF, its genome, target genome, output prefix
 export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$RUSTLE/tools${PYTHONPATH:+:$PYTHONPATH}   # pan.py imports xlift
 # numpy matmul inside a process pool: one math thread per process, or a 72-core node stalls
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1

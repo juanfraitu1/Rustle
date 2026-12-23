@@ -668,8 +668,8 @@ fn write_per_family(path: &str, sc: &Score, pairs: &Pairs, genome_wide: bool) ->
     Ok(())
 }
 
-fn main() -> Result<()> {
-    let a = Args::parse();
+pub fn main(argv: Vec<String>) -> Result<()> {
+    let a = Args::parse_from(argv);
     let genome_wide = a.chrom == ALL;
     let sc = score(&a)?;
     // pairs are counted only when an opt-in output asks for them

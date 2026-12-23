@@ -535,8 +535,8 @@ fn family_distances(
     Ok(out)
 }
 
-fn main() -> Result<()> {
-    let cli = Cli::parse();
+pub fn main(argv: Vec<String>) -> Result<()> {
+    let cli = Cli::parse_from(argv);
     if cli.bootstrap > 0 && cli.jackknife > 0 {
         anyhow::bail!("graph_tree: --bootstrap and --jackknife are alternatives; give only one");
     }

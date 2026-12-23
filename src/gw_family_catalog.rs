@@ -646,8 +646,8 @@ fn refine_enabled(families_homology: bool, no_refine_flag: bool) -> bool {
     !families_homology
 }
 
-fn main() -> Result<()> {
-    let args = Args::parse();
+pub fn main(argv: Vec<String>) -> Result<()> {
+    let args = Args::parse_from(argv);
     // Bound rayon's global pool to --threads: the locus collapse runs its POA alignments with `par_iter`, and
     // an unbounded pool would run one poasta alignment per core whatever --threads says (09-12: poasta
     // OOM at 25.7 GB). `.ok()`: a pool already built (tests) is left as it is.

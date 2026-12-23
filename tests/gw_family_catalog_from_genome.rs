@@ -13,7 +13,7 @@ fn from_genome_recovers_family_and_excludes_decoys() {
     let out = dir.join("dna");
     let out_s = out.to_str().unwrap();
 
-    let status = Command::new(env!("CARGO_BIN_EXE_gw_family_catalog"))
+    let status = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("gw-family-catalog")
         .args([
             "--from-genome",
             win,

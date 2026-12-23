@@ -169,8 +169,8 @@ def npip_u2_truth(cfg: dict) -> Path | None:
     return Path(v)
 
 
-def bin_path(cfg: dict, name: str) -> str:
-    return str(Path(cfg["bin"]) / name)
+def rustle(cfg: dict, command: str) -> list:
+    return [str(Path(cfg["bin"]) / "rustle"), command]
 
 
 def bench(cfg: dict) -> Path:
@@ -373,7 +373,7 @@ _FS = re.compile(r"\|\s*truth (\d+) fams / (\d+) genes \| clusters (\d+) \| sens
 
 def family_score(cfg: dict, clusters, gff, truth, chrom: str, label: str, log: Path) -> dict:
     """Run target/release/family_score (the registers' scorer) and parse its one line."""
-    figlib.run([bin_path(cfg, "family_score"), "--clusters", str(clusters), "--gff", str(gff), "--soto", str(truth),
+    figlib.run([*rustle(cfg, "family-score"), "--clusters", str(clusters), "--gff", str(gff), "--soto", str(truth),
                 "--chrom", chrom, "--label", label], log=log)
     for line in open(log):
         m = _FS.search(line)
@@ -500,7 +500,7 @@ def guided_families(cfg: dict, species: str, contig: str, gff: Path, full_gff: P
             bodies.unlink(missing_ok=True)
     clusters = Path(f"{prefix}.clusters.tsv")
     if force or not figlib.fresh(clusters, paf, full_gff, Path(cfg["bin"]) / "mcl_families"):
-        figlib.run([bin_path(cfg, "mcl_families"), "--paf", str(paf), "--gff", str(full_gff), "--min-exonic-bp", "1",
+        figlib.run([*rustle(cfg, "mcl-families"), "--paf", str(paf), "--gff", str(full_gff), "--min-exonic-bp", "1",
                     "--min-shared-exon-frac", "0.60", "--out", str(prefix)],
                    log=wdir / f"{species}_{contig}.guided.mcl.log")
     return clusters, paf_source
@@ -854,7 +854,7 @@ def fs_score(cfg: dict, clusters: Path, genes_gff: Path, truth: Path, label: str
         c_in = _families.filter_rows(clusters, wdir / f"{tag}.clusters.tsv", "chrom", drop, keep)
         t_in = _families.filter_rows(truth, wdir / f"{tag}.truth.tsv", "Contig", drop, keep)
     pf, log = wdir / f"{tag}.per_family.tsv", wdir / f"{tag}.family_score.txt"
-    figlib.run([bin_path(cfg, "family_score"), "--clusters", str(c_in), "--gff", str(genes_gff), "--soto", str(t_in),
+    figlib.run([*rustle(cfg, "family-score"), "--clusters", str(c_in), "--gff", str(genes_gff), "--soto", str(t_in),
                 "--chrom", "ALL", "--label", label, "--per-family", str(pf), "--pairwise"], log=log)
     pooled = pair = None
     for line in open(log):

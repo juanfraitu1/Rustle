@@ -1355,8 +1355,8 @@ where
     Ok(())
 }
 
-fn main() -> Result<()> {
-    let mut args = Args::parse();
+pub fn main(argv: Vec<String>) -> Result<()> {
+    let mut args = Args::parse_from(argv);
     anyhow::ensure!(
         !args.emit_container || args.from_gtf.is_some(),
         "--emit-container needs --from-gtf (the container's exon blocks are the assembled GTF's transcripts)"

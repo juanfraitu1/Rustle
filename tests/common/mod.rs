@@ -31,3 +31,12 @@ pub fn scratch() -> PathBuf {
     });
     tmp.join(format!("p{}", std::process::id()))
 }
+
+/// `rustle` for a folder of stubs: runs the stub named after the command (`copy-assign` -> DIR/copy_assign), else the folder's
+/// `utilities` or `annot_utils` stub with the command as its first argument.
+pub fn stub_rustle(dir: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let p = dir.join("rustle");
+    std::fs::write(&p, "#!/bin/bash\nd=${0%/*}; n=${1//-/_}\nif [ -x \"$d/$n\" ]; then shift; exec \"$d/$n\" \"$@\"; fi\nfor h in utilities annot_utils; do [ ! -x \"$d/$h\" ] || exec \"$d/$h\" \"$@\"; done\necho \"no command $1\" >&2; exit 2\n").unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+}

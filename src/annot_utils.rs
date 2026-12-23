@@ -41,13 +41,13 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 
 #[derive(Parser)]
 #[command(name = "annot_utils", about = "Names from an annotation and merged-gene counts (Rust versions of tools/gtf_names.py and tools/merged_counts.py)")]
-struct Cli {
+pub struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
 }
 
 #[derive(Subcommand)]
-enum Cmd {
+pub enum Cmd {
     /// tools/gtf_names.py: name the transcripts of an assembled GTF after an annotation.
     GtfNames { annot: String, src: String, dst: String },
     /// tools/merged_counts.py names: locus -> annotated gene name.
@@ -255,8 +255,8 @@ mod family_relations_gtf;
 mod relative_link_rule;
 mod sibling_chains;
 
-fn main() -> Result<()> {
-    match Cli::parse().cmd {
+pub fn main(argv: Vec<String>) -> Result<()> {
+    match Cli::parse_from(argv).cmd {
         Cmd::GtfNames { annot, src, dst } => gtf_names(&annot, &src, &dst),
         Cmd::MergedNames { gtf, annot, out } => {
             let names = locus_names(&gtf, &annot)?;

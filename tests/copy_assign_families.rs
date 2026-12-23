@@ -42,7 +42,7 @@ fn write(dir: &PathBuf, name: &str, body: &str) -> String {
 fn run(dir: &PathBuf, extra: &[&str]) -> (Output, String) {
     let out = dir.join("o");
     let out_s = out.to_str().expect("utf-8 path").to_string();
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--bam",
             &format!("{FIX}/reads.bam"),
@@ -277,7 +277,7 @@ FAMX\t1\tX1\tc1\t100\t150\t1\t+\t3\t100-150\n";
     let regions = write(&d, "regions.txt", "c1:0-600\nc2:0-320\n");
     let out = d.join("o");
     let out_s = out.to_str().expect("utf-8 path").to_string();
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--bam",
             &format!("{FIX}/reads.bam"),
@@ -473,7 +473,7 @@ fn a_cross_chrom_family_is_assigned_not_refused() {
     let regions = write(&d, "regions.txt", "c1:0-600\nc2:0-320\n");
     let out = d.join("o");
     let out_s = out.to_str().expect("utf-8 path").to_string();
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--bam",
             &format!("{FIX}/reads.bam"),
@@ -678,7 +678,7 @@ fn only_and_skip_families_split_the_supplied_roster() {
     let regions = write(&d, "regions.txt", "c1:0-600\nc2:0-320\n");
     let go = |name: &str, extra: &[&str]| -> (Output, String) {
         let out = d.join(name).to_str().expect("utf-8 path").to_string();
-        let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+        let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
             .args([
                 "--bam",
                 &format!("{FIX}/reads.bam"),
@@ -796,7 +796,7 @@ fn a_zero_read_copy_on_another_contig_does_not_mark_the_family_tied_outside() {
     );
     let go = |name: &str, tsv: &str, fa: &str| -> (Output, String) {
         let out = d.join(name).to_str().expect("utf-8 path").to_string();
-        let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+        let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
             .args([
                 "--bam",
                 &format!("{FIX}/reads.bam"),
@@ -917,7 +917,7 @@ fn a_family_less_region_without_a_cross_chromosome_window_still_registers_ties_o
         &format!("{fa}>GWFAM2|0|c2:0-260|+|nexon=2\n{c2_copy}\n"),
     );
     let out = d.join("o").to_str().expect("utf-8 path").to_string();
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--bam",
             &format!("{FIX}/reads.bam"),
@@ -994,7 +994,7 @@ fn a_tie_between_a_cross_chromosome_familys_own_copies_is_not_outside_in_a_neigh
         ),
     );
     let out = d.join("o").to_str().expect("utf-8 path").to_string();
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args(["--bam", &format!("{FIX}/reads.bam"), "--fasta", &format!("{FIX}/genome.fa")])
         .args(["--regions", &regions, "--families", &tsv_x, "--copies-fa", &fa_x])
         .args(["--only-families", &only, "--out", &out])

@@ -73,7 +73,7 @@ stage_union() {
   done
   say "union: copy assignment with the union certificate on $UNITS"
   samtools view -H "$BAM" | awk '$1=="@SQ"{sub("SN:","",$2); sub("LN:","",$3); print $2":1-"$3}' > "$OUT.loop.regions.txt"
-  env -u RUSTLE_READTHROUGH_JUNCTIONS "$BIN/copy_assign" --bam "$BAM" --fasta "$FASTA" --regions "$OUT.loop.regions.txt" \
+  env -u RUSTLE_READTHROUGH_JUNCTIONS "$BIN/rustle" copy-assign --bam "$BAM" --fasta "$FASTA" --regions "$OUT.loop.regions.txt" \
     --families "$UNITS" --copies-fa "$UNITS_FA" --union-certificate --threads "$THREADS" --out "$OUT.loop" > "$OUT.loop.log" 2>&1
   say "union: $(grep -o '\[union\] --union-certificate: .*' "$OUT.loop.log" | head -1 | cut -c1-220)"
 }
@@ -97,7 +97,7 @@ stage_pass2() {
     local w; for w in "${PASS1_SEED[@]}"; do case "$w" in RUSTLE_READ_STRAND=*|RUSTLE_DUP_COUNT=*) seed_env+=("$w");; esac; done
   fi
   say "pass2 ($ARM): re-assembly with $table -> $OUT.$TAG.gtf"
-  env "${seed_env[@]}" "RUSTLE_READ_HOME_TABLE=$table" "$BIN/copy_assign" --assemble-only "${SCOPE[@]}" --threads "$THREADS" \
+  env "${seed_env[@]}" "RUSTLE_READ_HOME_TABLE=$table" "$BIN/rustle" copy-assign --assemble-only "${SCOPE[@]}" --threads "$THREADS" \
     --assembly-junctions strict $POLISH --gtf-tpm --bam "$BAM" --fasta "$FASTA" --out "$OUT.$TAG" > "$OUT.$TAG.assemble.log" 2>&1
   say "pass2: $(awk -F'\t' '$3=="transcript"' "$OUT.$TAG.gtf" | wc -l) transcripts"
 }

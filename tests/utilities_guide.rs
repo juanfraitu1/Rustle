@@ -33,7 +33,7 @@ fn rescues_guide_chains_with_a_full_chain_primary_alignment_at_any_thread_count(
     assert!(Command::new("samtools").arg("index").arg(&bam).status().unwrap().success());
     let run_env = |threads: &str, gate: Option<&str>| {
         let out = dir.join(format!("g{threads}.gtf"));
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_utilities"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustle"));
         cmd.env_remove("RUSTLE_GUIDE_JUNCTIONS").env_remove("RUSTLE_GUIDE_PARTIAL");
         if let Some(v) = gate {
             cmd.env("RUSTLE_GUIDE_JUNCTIONS", v);

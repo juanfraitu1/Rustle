@@ -113,7 +113,7 @@ fn copies_resolves_origin_in_assignment_gtf_and_missing_copy_flag() {
     let out = d.join("o");
 
     // ---- 1. copy_assign ----
-    let ca = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let ca = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--bam",
             &format!("{FIX}/reads.bam"),
@@ -206,7 +206,7 @@ fn copies_resolves_origin_in_assignment_gtf_and_missing_copy_flag() {
     .unwrap();
 
     let mcf_out = d.join("mcf");
-    let mcf = Command::new(env!("CARGO_BIN_EXE_missing_copy_flag"))
+    let mcf = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("missing-copy-flag")
         .args([
             "--bam",
             &format!("{FIX}/reads.bam"),
@@ -262,7 +262,7 @@ fn copies_resolves_origin_in_assignment_gtf_and_missing_copy_flag() {
     );
 
     // 2b. Sanity: without --assignments the molecule would be counted at copy A by primary overlap.
-    let mcf_no = Command::new(env!("CARGO_BIN_EXE_missing_copy_flag"))
+    let mcf_no = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("missing-copy-flag")
         .args([
             "--bam",
             &format!("{FIX}/reads.bam"),

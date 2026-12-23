@@ -11,7 +11,7 @@ PB=$(ls $D/x.pooled.bam 2>/dev/null || ls $D/*.bam | head -1)
 mkdir -p u g
 t0=$SECONDS; [ -s u/x.final.gtf ] || $DR all --bam $PB --fasta $FA --out $D/u/x --bin $RUSTLE_BIN --threads $T > u.log 2>&1; echo "unguided exit $? wall $((SECONDS - t0)) s"
 t0=$SECONDS; [ -s g/x.guided.gtf ] || $DR all --bam $PB --fasta $FA --guide $GUIDE --out $D/g/x --bin $RUSTLE_BIN --threads $T > g.log 2>&1; echo "guided exit $? wall $((SECONDS - t0)) s"
-$RUSTLE_BIN/utilities sample-counts --gtf u/x.final.gtf --bam $B --samples $S --out u.counts.tsv 2> u.counts.log &
-$RUSTLE_BIN/utilities sample-counts --gtf g/x.guided.gtf --bam $B --samples $S --out g.counts.tsv 2> g.counts.log &
+$RUSTLE_BIN/rustle sample-counts --gtf u/x.final.gtf --bam $B --samples $S --out u.counts.tsv 2> u.counts.log &
+$RUSTLE_BIN/rustle sample-counts --gtf g/x.guided.gtf --bam $B --samples $S --out g.counts.tsv 2> g.counts.log &
 sq u $D/u/x.final.gtf $REF $FA & sq g $D/g/x.guided.gtf $REF $FA &
 wait; echo "counts: $(wc -l < u.counts.tsv) / $(wc -l < g.counts.tsv) lines; done $SECONDS s"

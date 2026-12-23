@@ -90,8 +90,8 @@ fn exit_two(msg: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(ExitTwo(msg.into()))
 }
 
-fn main() {
-    let raw: Vec<String> = std::env::args().skip(1).collect();
+pub fn main(argv: Vec<String>) {
+    let raw: Vec<String> = argv[1..].to_vec();
     if raw.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
         return;

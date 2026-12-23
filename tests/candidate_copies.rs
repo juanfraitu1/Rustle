@@ -25,7 +25,7 @@ fn run_stage_with(dir: &Path, bam: &str, extra: &[&str]) -> (Output, String) {
             .success()
     );
     let out = dir.join("t.cand");
-    let o = Command::new(env!("CARGO_BIN_EXE_candidate_copies"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("candidate-copies")
         .args([
             "--bam",
             bam,

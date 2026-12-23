@@ -48,7 +48,7 @@ fn write(dir: &PathBuf, name: &str, body: &str) -> String {
 /// success — the guard tests need the failing runs.
 fn run_raw(dir: &PathBuf, name: &str, extra: &[&str]) -> (Output, String) {
     let out_s = dir.join(name).to_str().expect("utf-8 path").to_string();
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--bam",
             &format!("{FIX}/reads.bam"),

@@ -4,7 +4,7 @@
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
-const BIN: &str = env!("CARGO_BIN_EXE_utilities");
+const BIN: &str = env!("CARGO_BIN_EXE_rustle");
 
 fn write_fixture(dir: &TempDir) {
     std::fs::write(

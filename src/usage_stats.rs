@@ -999,8 +999,8 @@ fn leafcutter(prefix: &str, inputs: &[String], colname: &str, design: Option<&st
     }
 }
 
-fn main() {
-    match Cli::parse().cmd {
+pub fn main(argv: Vec<String>) {
+    match Cli::parse_from(argv).cmd {
         Cmd::Glm { table, design, out, contrast, joint, warn } => glm(&table, &design, &out, contrast.as_deref(), joint, warn),
         Cmd::Gene { result, out, p_col } => gene(&result, &out, &p_col),
         Cmd::Leafcutter { out_prefix, inputs, col, design, min_reads } => leafcutter(&out_prefix, &inputs, &col, design.as_deref(), min_reads),

@@ -176,7 +176,7 @@ fn write_fixture(dir: &Path, pas: bool, ghost: bool) -> (String, String) {
 /// `copy_assign --assemble-only` on the fixture's one region; never asserts success.
 fn run(dir: &Path, fx: &(String, String), out: &str, extra: &[&str]) -> (Output, String) {
     let out = dir.join(out).display().to_string();
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--bam",
             &fx.0,
@@ -457,7 +457,7 @@ fn bridge_regroup_is_refused_where_it_cannot_run() {
     );
     let regions = dir.join("regions.txt");
     std::fs::write(&regions, "c1:1-1500\nc1:1501-3000\n").unwrap();
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--bam",
             &fx.0,
@@ -480,7 +480,7 @@ fn bridge_regroup_is_refused_where_it_cannot_run() {
         "{}",
         err(&o)
     );
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--bam",
             &fx.0,
@@ -814,7 +814,7 @@ fn f1units_and_its_list_are_refused_where_they_cannot_run() {
     // F1's evidence reads each contig's records once: f1units keeps that refusal (a list does not read them)
     let regions = dir.join("regions.txt");
     std::fs::write(&regions, "c1:1-1500\nc1:1501-3000\n").unwrap();
-    let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
         .args([
             "--bam",
             &fx.0,
@@ -916,7 +916,7 @@ fn a_list_runs_no_evidence_pass() {
     std::fs::write(&regions, "c1:1-900\nc1:901-3000\n").unwrap();
     let two_regions = |out: &str, extra: &[&str]| {
         let out = dir.join(out).display().to_string();
-        let o = Command::new(env!("CARGO_BIN_EXE_copy_assign"))
+        let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("copy-assign")
             .args([
                 "--bam",
                 &fx.0,
