@@ -83,7 +83,7 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
      card(f3f, 'Ends:', 'the furthest start and end that a tenth of the reads (at least 2) reach within 10 bp.'),
      card(f3g, 'Second 3′ end:', 'half of the reads (at least 3) end together 50 bp or more inside, after a polyA signal, not before an A-rich stretch.'),
      card(f3h, 'Intron over 200 kb:', 'the transcript is dropped when half of that intron’s reads align almost as well without it.'),
-     card(f3i, 'Single-exon model:', '3 unspliced reads starting within 50 bp and ending within 50 bp. Dropped under 200 bp, inside a longer one, touching a spliced exon of its strand, or at an A-rich end without a polyA signal.'),
+     card(f3i, 'Single-exon model:', '3 unspliced reads starting within 50 bp and ending within 50 bp. Dropped under 200 bp, inside a longer one, touching a spliced exon of its strand, or at an A-rich end without a polyA signal; the A run that ends the reference sequence itself does not count.'),
      card(f3j, 'Paralog without a transcript:', 'gets a model when its reading frame aligns to that of another transcribed locus.'))
    + tile(('main', 'transcripts, main assembly'), ('final', 'in the final GTF'), ('members', 'of them family-member models'), ('refseq', 'exact RefSeq chains (precision ' + C['refseq_p'] + ')')))
  + q('Families')

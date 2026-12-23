@@ -17,25 +17,25 @@ Served files handled here:
 2. Measure again after a default changes
    source an environment file made from rules/jobs/env.example.sh   (PAGE_RUN PAGE_CODE PAGE_BIN DATA REFSEQ)
    cd rules/jobs
-   for s in dme mmu dre es heart OR6737; do sbatch -J $s arms.sbatch; done     # 34 assemblies per set, up to 20 h
+   for s in dme mmu dre es heart OR6737; do sbatch -J $s arms.sbatch; done     # 36 assemblies per set, up to 20 h
    for s in dme mmu dre es heart OR6737; do python3 score.py $s > ../tables/score.$s.txt; done
    python3 ../build.py /tmp/rules.html
    - rules/jobs/sets.tsv names BAM, genome and truth per set; its paths are site-specific ($DATA, $REFSEQ).
-   - rules/jobs/COMMIT + family_members_default.patch: the code state the 22 Dec measurement was run on.
+   - rules/jobs/COMMIT: the commit the tables were measured at.
    - Swapping in a finished measurement = replacing the six files in rules/tables.
    - score.py writes more arms than build.py shows: frac_resc0 end_resc0 oneread0 fam0 longi0 endx0 frac2
-     own0 own3 (and sub_off, always MISSING: that switch writes no final GTF). To show one, add it to DEC
+     own0 own3 shadow0 primed_end0 (and sub_off, always MISSING: that switch writes no final GTF). To show one, add it to DEC
      and to the row of RULES it belongs to in build.py. build.py stops (assert) if an arm of DEC or a ladder
      step is absent from a table.
    - build.py computes the ranges of the first two tables and the ladder from the score tables. Read its headlines and the
      sentence "Requiring real read support ..." against the new numbers. The one-read rule is measured as fam0 against
      oneread0: without the one-read models the family-member step cannot run either.
-   - The tables in rules/tables are the measurement of 22 Dec 2026 (34 arms x 6 sets, code 2a2dd6fd).
+   - The tables in rules/tables are the measurement of 23 Dec 2026 (36 arms x 6 sets, code 5aef9c46).
    Without any GTF: rules/tables/patterns.SET.tsv holds, for every combination of arms, how many distinct intron chains
      exactly those arms report (and whether they are in the truth). `python3 rules/jobs/patterns.py score patterns.SET.tsv`
      gives score.SET.txt byte for byte; any arm can be compared with any other from it. `patterns.py make` writes it.
    rules/tables/manifest.tsv: seconds, transcripts and sha256 of the scored GTF of every run, to check a rerun.
-   The GTFs, logs, code and binaries of 22 Dec: archive page_refresh_2026-12-22 on the vault of the author's site.
+   The GTFs, logs, code and binaries: archives page_refresh_2026-12-22 and page_refresh_2026-12-23b on the vault of the author's site.
 
 3. The steps tab
    Edit steps/index.html directly and publish it as index.html. Its sample counts come from
@@ -51,7 +51,7 @@ pysam + parasail; reads, genomes, truth GTFs; for fair.sbatch the stored StringT
 build.py itself needs only python3.
 
 Traps
-- steps.sbatch on a 250 GB node: for a human sample the multi-copy extension of
+- steps.sbatch asks for a 1 TB node. On a 250 GB node: for a human sample the multi-copy extension of
   the copies stage can be killed for memory (all-against-all alignment of the
   candidate loci) while `all` still exits 0. After the run:
       grep "multi-copy extension FAILED" steps/all.log

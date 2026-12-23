@@ -6,7 +6,7 @@ KEEP = '-' or the contig prefix of sets.tsv. An arm is read from x.final.gtf, or
 score: the table score.py writes from the GTFs, from the patterns alone."""
 import collections, os, sys
 
-OFF = 'floor1 dup0 gate_off snap_off jratio0 frac0 share0 ism0 ret0 tss_off trunc5_off sub_off cs_off ext_on frac_resc0 end_resc0 oneread0 fam0 longi0 endx0 frac2 own0 own3'.split()
+OFF = 'floor1 dup0 gate_off snap_off jratio0 frac0 share0 ism0 ret0 tss_off trunc5_off sub_off cs_off ext_on frac_resc0 end_resc0 oneread0 fam0 longi0 endx0 frac2 own0 own3 shadow0 primed_end0'.split()
 LAD = [f'L{i}' for i in range(8)] + ['csr', 'resc_off', 'base']
 
 

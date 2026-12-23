@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH -p singlenode -N1 -n1 -c 72 -t 20:00:00 -o rules.%x.%j.out
-# Row 2222 measured again at the defaults of 2026-12-22 (measured on PAGE_CODE = COMMIT + family_members_default.patch, binaries PAGE_BIN; own as-table beside bam/ links; the three rescues of 9 Dec are off in the ladder steps and come back as its last step): one decision off per arm, and a ladder from no rule to the defaults.
+# Row 2222 measured again at the defaults of PAGE_CODE (last: the commit in COMMIT, 2026-12-23; binaries PAGE_BIN; own as-table beside bam/ links; the three rescues of 9 Dec are off in the ladder steps and come back as its last step): one decision off per arm, and a ladder from no rule to the defaults.
 # usage: sbatch -J SET arms.sbatch   (SET = a name in sets.tsv)
 # environment (see env.example.sh): PAGE_RUN PAGE_CODE PAGE_BIN DATA REFSEQ, PAGE_SETS (default: sets.tsv in the submit folder); PATH must hold the pipeline's tools (minimap2, samtools, python3 ...)
 set -uo pipefail
@@ -17,7 +17,7 @@ E5="RUSTLE_POLISH_TSS=off RUSTLE_TRUNC5_RATIO=0"; X="RUSTLE_FRAC_RESCUE=0 RUSTLE
 # arm = NAME|sed expression on the driver ('' = none)|environment
 ARMS=("base||" "floor1||RUSTLE_MIN_CHAIN_READS=1" "dup0||RUSTLE_DUP_COUNT=0" "gate_off||$G" "snap_off||$S" "jratio0||$J" "frac0||RUSTLE_POLISH_ISOFORM_FRACTION=0"
   "share0||RUSTLE_POLISH_SPLICED_SHARE=0" "ism0||RUSTLE_POLISH_ISM_RATIO=0" "ret0||RUSTLE_POLISH_RETAINED_RATIO=0" "tss_off||RUSTLE_POLISH_TSS=off" "trunc5_off||RUSTLE_TRUNC5_RATIO=0"
-  "sub_off||RUSTLE_FINAL_SUBCHAIN=off" "cs_off||RUSTLE_CHAINSCORE=0" "ext_on||RUSTLE_EXTEND_TRANSFRAGS=1" "resc_off||$X" "csr||RUSTLE_CHAINSCORE=0 $X" "frac_resc0||RUSTLE_FRAC_RESCUE=0" "end_resc0||RUSTLE_END_RESCUE=0" "oneread0||RUSTLE_ONEREAD=0" "fam0||RUSTLE_FAMILY_MEMBERS=0" "longi0||RUSTLE_LONG_INTRON_RIVAL=0" "endx0||RUSTLE_END_EXONS=0" "frac2||RUSTLE_POLISH_ISOFORM_FRACTION=0.02" "own0||RUSTLE_SEED_POOL=own" "own3||RUSTLE_SEED_POOL=own RUSTLE_SEED_TIE_GAP=3"
+  "sub_off||RUSTLE_FINAL_SUBCHAIN=off" "cs_off||RUSTLE_CHAINSCORE=0" "ext_on||RUSTLE_EXTEND_TRANSFRAGS=1" "resc_off||$X" "csr||RUSTLE_CHAINSCORE=0 $X" "frac_resc0||RUSTLE_FRAC_RESCUE=0" "end_resc0||RUSTLE_END_RESCUE=0" "oneread0||RUSTLE_ONEREAD=0" "fam0||RUSTLE_FAMILY_MEMBERS=0" "longi0||RUSTLE_LONG_INTRON_RIVAL=0" "endx0||RUSTLE_END_EXONS=0" "frac2||RUSTLE_POLISH_ISOFORM_FRACTION=0.02" "own0||RUSTLE_SEED_POOL=own" "own3||RUSTLE_SEED_POOL=own RUSTLE_SEED_TIE_GAP=3" "shadow0||RUSTLE_POLISH_MONO_SHADOW=0" "primed_end0||RUSTLE_MONO_PRIMED_CONTIG_END=0"
   "L0||$G $F $S $J $I $M $E5 $L" "L1||$G $S $J $I $M $E5 $L" "L2||$S $J $I $M $E5 $L" "L3||$J $I $M $E5 $L" "L4||$I $M $E5 $L" "L5||$M $E5 $L" "L6||$E5 $L" "L7||$L")
 arm() {
   local n=${1%%|*} rest=${1#*|}; local sed_e=${rest%%|*} envs=${rest#*|} s=$SECONDS drv=$TMPDIR/$n.sh
