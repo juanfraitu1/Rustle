@@ -75,7 +75,6 @@ pub fn exons_from_cigar(ref_start: u64, cigar: &Cigar) -> Vec<(u64, u64)> {
     exons
 }
 
-/// Exons = alignment blocks (N = intron splits). 0-based [start, end).
 /// The introns (0-based half-open) of a BAM record whose 0-based start is `start`, and its end: M, D, =, X and N move the
 /// position, each N adds an intron.
 pub fn cigar_introns(start: i64, rec: &noodles_bam::Record) -> io::Result<(Vec<(i64, i64)>, i64)> {
@@ -95,22 +94,34 @@ pub fn cigar_introns(start: i64, rec: &noodles_bam::Record) -> io::Result<(Vec<(
     Ok((ch, p))
 }
 
+type Memo<T> = std::sync::Mutex<Vec<((String, u64, Option<std::time::SystemTime>), std::sync::Arc<T>)>>;
+
+/// `read(path)`, once per process and file state (path, size, edit time).
+fn once_per_file<T>(memo: &Memo<T>, path: &str, read: impl FnOnce() -> io::Result<T>) -> io::Result<std::sync::Arc<T>> {
+    let md = std::fs::metadata(path)?;
+    let key = (path.to_string(), md.len(), md.modified().ok());
+    let mut memo = memo.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, v)) = memo.iter().find(|x| x.0 == key) {
+        return Ok(v.clone());
+    }
+    let v = std::sync::Arc::new(read()?);
+    memo.retain(|x| x.0 .0 != path);
+    memo.push((key, v.clone()));
+    Ok(v)
+}
+
 /// The parsed `.bai` of a BAM, read once per process and file state (speed audit 2026-12-07: assemble parsed the same
 /// multi-MB index again for every contig and every polish chunk, about 230 times a run on human).
-pub fn shared_bai(bai_path: &str) -> std::io::Result<std::sync::Arc<noodles_bam::bai::Index>> {
-    type Key = (String, u64, Option<std::time::SystemTime>);
-    static MEMO: std::sync::Mutex<Option<(Key, std::sync::Arc<noodles_bam::bai::Index>)>> = std::sync::Mutex::new(None);
-    let md = std::fs::metadata(bai_path)?;
-    let key: Key = (bai_path.to_string(), md.len(), md.modified().ok());
-    let mut memo = MEMO.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((k, i)) = memo.as_ref() {
-        if *k == key {
-            return Ok(i.clone());
-        }
-    }
-    let index = std::sync::Arc::new(noodles_bam::bai::read(bai_path)?);
-    *memo = Some((key, index.clone()));
-    Ok(index)
+pub fn shared_bai(bai_path: &str) -> io::Result<std::sync::Arc<noodles_bam::bai::Index>> {
+    static MEMO: Memo<noodles_bam::bai::Index> = Memo::new(Vec::new());
+    once_per_file(&MEMO, bai_path, || noodles_bam::bai::read(bai_path))
+}
+
+/// The parsed header of a BAM, as [`shared_bai`]: a reader that only seeks (region queries) does not read its own. On a
+/// draft genome a pass asks one region per scaffold, and each parsed every scaffold's header line (audit 2026-12-24).
+pub fn shared_header(bam_path: &str) -> io::Result<std::sync::Arc<noodles_sam::Header>> {
+    static MEMO: Memo<noodles_sam::Header> = Memo::new(Vec::new());
+    once_per_file(&MEMO, bam_path, || noodles_bam::io::reader::Builder::default().build_from_path(bam_path)?.read_header())
 }
 
 /// The records of `contig` whose alignment start lies in [lo, hi), in file order, through the index (read once per
@@ -127,7 +138,7 @@ pub fn records_before(bam: &str, contig: &str, lo: u64, first: u64, hi: u64, mut
     use noodles_csi::binning_index::BinningIndex as _;
     // one thread, no read-ahead: the multithreaded reader spins while it waits and reads past what a short query needs
     let mut reader = noodles_bam::io::Reader::new(std::io::BufReader::with_capacity(1 << 17, std::fs::File::open(bam).with_context(|| format!("open {bam}"))?));
-    let header = reader.read_header()?;
+    let header = shared_header(bam).with_context(|| format!("read the header of {bam}"))?;
     let Some(id) = header.reference_sequences().get_index_of(contig.as_bytes()) else { return Ok(()) };
     let index = shared_bai(&format!("{bam}.bai")).with_context(|| format!("read {bam}.bai"))?;
     let from = noodles_core::Position::try_from(lo as usize + 1)?;
@@ -402,10 +413,9 @@ pub fn read_free_cuts(
 /// contig whose index entry carries no metadata. Cheap: reads the header and the index, no record.
 pub fn contig_record_counts(bam_path: &str) -> Result<Vec<(String, Option<u64>)>> {
     use noodles_csi::binning_index::ReferenceSequence as _;
-    let mut reader = open_bam(bam_path, 1)?;
-    let header = reader.read_header()?;
+    let header = shared_header(bam_path)?;
     let bai = format!("{bam_path}.bai");
-    let index = noodles_bam::bai::read(&bai).map_err(|e| anyhow::anyhow!("reading {bai}: {e}"))?;
+    let index = shared_bai(&bai).map_err(|e| anyhow::anyhow!("reading {bai}: {e}"))?;
     Ok(header
         .reference_sequences()
         .keys()

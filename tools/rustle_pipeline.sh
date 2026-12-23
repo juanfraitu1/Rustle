@@ -3953,7 +3953,7 @@ merged_env() {
   # every RUSTLE_* knob changes some stage's products: a resume must not skip a stage run with other values (audit 2026-11-07)
   # minus the speed knobs the driver derives from the allocation (threads, read budget): products are byte-identical across
   # them, and a resume in a differently sized job must not redo every stage (audit 2026-11-19)
-  env | grep -E '^(RUSTLE|PSV)_' | grep -vE '^RUSTLE_(BAM_THREADS|REGION_READ_BUDGET|FAMILY_THREADS|STAR_THREADS|REGION_THREADS)=' | LC_ALL=C sort || true
+  env | grep -E '^(RUSTLE|PSV)_' | grep -vE '^RUSTLE_(BIN|DRIVER|BAM_THREADS|REGION_READ_BUDGET|FAMILY_THREADS|STAR_THREADS|REGION_THREADS)=' | LC_ALL=C sort || true
   # and the binaries: a rebuild must rerun the stages it changes, not replay the old products (audit 2026-11-07, second pass)
   local b; for b in rustle; do
     [ -n "${BIN:-}" ] && [ -e "$BIN/$b" ] && stat -L -c "bin $b %s %Y" "$BIN/$b"

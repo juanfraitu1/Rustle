@@ -4942,7 +4942,7 @@ struct SnapBam {
     reader: noodles_bam::io::Reader<
         noodles_bgzf::MultithreadedReader<std::io::BufReader<std::fs::File>>,
     >,
-    header: noodles_sam::Header,
+    header: std::sync::Arc<noodles_sam::Header>,
     index: std::sync::Arc<noodles_bam::bai::Index>,
 }
 
@@ -5160,8 +5160,8 @@ impl SnapBam {
         // the assembler's own reader settings (`reads_in_region`): 1 MiB buffer, min(4, cores) inflate workers
         // audit 2026-12-13: through bgzf_workers, so RUSTLE_BAM_THREADS (the driver sets it from the job's threads) bounds it
         let workers = rustle::bam::bgzf_workers().min(4);
-        let mut reader = rustle::bam::open_bam(bam, workers).with_context(|| format!("opening {bam}"))?;
-        let header = reader.read_header()?;
+        let reader = rustle::bam::open_bam(bam, workers).with_context(|| format!("opening {bam}"))?;
+        let header = rustle::bam::shared_header(bam).with_context(|| format!("reading the header of {bam}"))?;
         let index = rustle::bam::shared_bai(&format!("{bam}.bai")).with_context(|| format!("reading {bam}.bai"))?;
         Ok(Self {
             reader,

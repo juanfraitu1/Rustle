@@ -13052,11 +13052,11 @@ pub mod bridge_regroup {
         let bgzf =
             noodles_bgzf::MultithreadedReader::with_worker_count(std::num::NonZeroUsize::MIN, buf);
         let mut reader = noodles_bam::io::Reader::from(bgzf);
-        let header = reader.read_header()?;
-        let index = noodles_bam::bai::read(&bai_path)?;
+        let header = crate::bam::shared_header(bam_path)?;
+        let index = crate::bam::shared_bai(&bai_path)?;
         let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
         let mut ops: Vec<Op> = Vec::with_capacity(256);
-        for result in reader.query(&header, &index, &region)? {
+        for result in reader.query(&header, &*index, &region)? {
             let record = result?;
             let flags = record.flags();
             if flags.is_unmapped() || flags.is_secondary() || flags.is_supplementary() {
@@ -28214,16 +28214,16 @@ pub mod denovo_pipeline {
         )>,
     ) {
         let timing = std::env::var_os("RUSTLE_TIMING").is_some();
-        let mut t_lap = std::time::Instant::now();
+        let t_lap = std::cell::Cell::new(std::time::Instant::now());
         macro_rules! lap {
             ($name:expr) => {
                 if timing {
                     eprintln!(
                         "[timing]   {}: {:.1}s",
                         $name,
-                        t_lap.elapsed().as_secs_f64()
+                        t_lap.get().elapsed().as_secs_f64()
                     );
-                    t_lap = std::time::Instant::now();
+                    t_lap.set(std::time::Instant::now());
                 }
             };
         }
@@ -29365,7 +29365,7 @@ pub mod denovo_pipeline {
     #[derive(Clone, Debug)]
     enum Member {
         Family(usize, usize, String),
-        Outside(String),
+        Outside,
     }
 
     /// A row that the union verdict ties: the same shape the §6gz demotion gives a row (status, `resolvable` and
@@ -29774,7 +29774,7 @@ pub mod denovo_pipeline {
                             t.chrom.clone(),
                             t.start,
                             t.end,
-                            Member::Outside(label.clone()),
+                            Member::Outside,
                             t,
                             label,
                         ));
@@ -42180,7 +42180,7 @@ pub mod denovo_pipeline {
                     "m1".to_string(),
                     8000,
                     8600,
-                    Member::Outside("outside:m1:8001-8600".into()),
+                    Member::Outside,
                     t("o", 8000, 8600, vec![]),
                     "outside:m1:8001-8600".to_string(),
                 ),
@@ -44159,7 +44159,7 @@ pub mod denovo_pipeline {
                 buf,
             );
             let mut reader = noodles_bam::io::Reader::from(bgzf);
-            let header = reader.read_header()?;
+            let header = crate::bam::shared_header(bam_path)?;
             let index = crate::bam::shared_bai(&bai_path)?;
             let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
             let mut ops: Vec<noodles_sam::alignment::record::cigar::Op> = Vec::with_capacity(256);
@@ -47077,7 +47077,7 @@ pub mod denovo_pipeline {
                 std::num::NonZeroUsize::new(bam_threads).unwrap_or(std::num::NonZeroUsize::MIN);
             let bgzf = noodles_bgzf::MultithreadedReader::with_worker_count(worker, buf);
             let mut reader = noodles_bam::io::Reader::from(bgzf);
-            let header = reader.read_header()?;
+            let header = crate::bam::shared_header(bam_path)?;
             let index = crate::bam::shared_bai(&bai_path)?;
             let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
             let query = reader.query(&header, &*index, &region)?;
@@ -47274,7 +47274,7 @@ pub mod denovo_pipeline {
                 std::num::NonZeroUsize::new(bam_threads).unwrap_or(std::num::NonZeroUsize::MIN);
             let bgzf = noodles_bgzf::MultithreadedReader::with_worker_count(worker, buf);
             let mut reader = noodles_bam::io::Reader::from(bgzf);
-            let header = reader.read_header()?;
+            let header = crate::bam::shared_header(bam_path)?;
             let index = crate::bam::shared_bai(&bai_path)?;
             let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
             let mut seen: DetHashSet<u64> = DetHashSet::default();
@@ -48008,7 +48008,7 @@ pub mod denovo_pipeline {
             anyhow::ensure!(std::path::Path::new(&bai_path).exists(), "no .bai index");
             let mut reader =
                 noodles_bam::io::reader::Builder::default().build_from_path(bam_path)?;
-            let header = reader.read_header()?;
+            let header = crate::bam::shared_header(bam_path)?;
             let index = crate::bam::shared_bai(&bai_path)?;
             let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
             let query = reader.query(&header, &*index, &region)?;

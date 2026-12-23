@@ -14,7 +14,6 @@ use std::io::BufRead as _;
 
 const MIN_ALT: u32 = 5;
 const MIN_DEPTH: i64 = 12;
-const CAP: f64 = 2000.0;
 const MAPQ: u8 = 20;
 
 pub struct Rules {
@@ -464,6 +463,7 @@ pub fn hap_collect(gtf: &str, bam: &str, contigs: &str, dir: &str, fam: &str, ru
 #[cfg(test)]
 mod tests {
     use super::*;
+    const CAP: f64 = 2000.0;
 
     #[test]
     fn md5_is_md5() {

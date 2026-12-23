@@ -65,7 +65,7 @@ const EM_MAX_ITER: usize = 1000;
 const EM_TOL: f64 = 0.01;
 
 /// Classes = (transcripts a read fits, each with its number of fitting ends 0..=2) -> reads. Returns counts per transcript.
-fn em(classes: &std::collections::HashMap<Vec<(u32, u8)>, f64>, len: &[f64], split: Split) -> Vec<f64> {
+fn em(classes: &[(Vec<(u32, u8)>, f64)], len: &[f64], split: Split) -> Vec<f64> {
     let w = (2 * END_FIT_BP + 1) as f64;
     // weight of a fit relative to "both ends cut": (L / w) per fitting end
     let wt = |&(t, f): &(u32, u8)| if split == Split::EmEnds { (len[t as usize].max(w) / w).powi(f as i32) / len[t as usize].max(w).powi(2) } else { 1.0 };
@@ -135,6 +135,9 @@ pub fn count(txs: &[Tx], reads: impl Iterator<Item = (String, Vec<(i64, i64)>)>,
             *classes.entry(hits.clone()).or_insert(0.0) += 1.0;
         }
     }
+    // sorted: the sums of `em` depend on the order of the classes, and a hash map has another one in every run
+    let mut classes: Vec<_> = classes.into_iter().collect();
+    classes.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     let len: Vec<f64> = txs.iter().map(|t| t.exons.iter().map(|e| (e.1 - e.0) as f64).sum()).collect();
     (em(&classes, &len, split), seen, comp)
 }
@@ -210,6 +213,15 @@ mod tests {
         let (t, r) = contained();
         let c = count(&t, r.into_iter(), Split::Em).0;
         assert!(c[1] < 0.5 && (c[0] + c[1] - 18.0).abs() < 1e-6, "{c:?}");
+    }
+
+    #[test]
+    fn the_same_reads_give_the_same_bits() {
+        // 300 transcripts that share reads in thousands of ways: the hash order differs between two maps of one process
+        let t: Vec<Tx> = (0..300).map(|i| tx(&[(i, 5000 + 7 * i)])).collect();
+        let run = || count(&t, (0..4000i64).map(|i| ("c".to_string(), vec![(i * 13 % 400, 3000 + i * 37 % 4000)])), Split::EmEnds).0;
+        let bits = |v: Vec<f64>| v.into_iter().map(f64::to_bits).collect::<Vec<_>>();
+        assert_eq!(bits(run()), bits(run()));
     }
 
     #[test]
