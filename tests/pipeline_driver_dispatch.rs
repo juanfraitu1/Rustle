@@ -802,10 +802,9 @@ fn chainscore_needs_the_assembly_and_then_writes_the_chainscore_gtf() {
     std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" = --help ] && exit 0\necho annotated > \"$6\"\necho done\n").unwrap();
     std::fs::write(&inp, "x\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ :; }}\n{}\n{}\n{}\n{}\nstage_chainscore\n",
+        "set -euo pipefail\nchmod +x {bin}\nOUT={out}; BAM={inp}; FASTA={inp}; THREADS=2; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ :; }}\n{}\n{}\n{}\nstage_chainscore\n",
         rs_helpers(),
         function_block("chainscore_model"),
-        function_block("chainscore_cmd"),
         function_block("stage_chainscore"),
         bin = bin.display(),
         dir = dir.display(),
@@ -892,23 +891,20 @@ fn the_final_gtf_is_filtered_by_the_chain_score_unless_switched_off_or_failing()
     let dir = common::scratch().join("pipeline_driver_dispatch").join("final_chainscore");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, py, bin) = (dir.join("run"), dir.join("py.sh"), dir.join("rustle"));
-    // stand-in for chainscore.py apply MODEL GTF BAM FASTA OUT THREADS GTF2 OUT2 (a model that is not `frozen9`)
-    std::fs::write(&py, "#!/bin/bash\n[ -z \"${FAIL:-}\" ] || exit 1\necho \"$3\" > \"$7.model\"; echo scored > \"$7\"; echo filtered > \"${10}\"; echo 'x: dropped 1'\n").unwrap();
-    // and for `utilities chain-score` with the same arguments (the default model, `frozen9`)
+    let (out, bin) = (dir.join("run"), dir.join("rustle"));
+    // stand-in for `rustle chain-score MODEL GTF BAM FASTA OUT THREADS GTF2 OUT2`
     std::fs::write(&bin, "#!/bin/bash\n[ \"$2\" = --help ] && exit 0\n[ -z \"${FAIL:-}\" ] || exit 1\necho \"$2\" > \"$6.model\"; echo scored > \"$6\"; echo filtered > \"$9\"; echo 'x: dropped 1'\n").unwrap();
     let fin = format!("{}.final.gtf", out.display());
     let run = |env: &str| {
         std::fs::write(&fin, "layered\n").unwrap();
         let script = format!(
-            "set -euo pipefail\nchmod +x {bin}\nexport RUSTLE_PYTHON='bash {py}' {env}\nOUT={out}; BAM=b; FASTA=f; THREADS=2; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ echo \"$*\"; }}\n{}\n{}\n{}\n{}\nfinal_chainscore\n",
+            "set -euo pipefail\nchmod +x {bin}\nexport RUSTLE_FRAC_RESCUE=1 {env}\nOUT={out}; BAM=b; FASTA=f; THREADS=2; RP_DRIVER_DIR=tools; BIN={dir}\nsay() {{ echo \"$*\"; }}\n{}\n{}\n{}\n{}\nfinal_chainscore\n",
             rs_helpers(),
             function_block("chainscore_model"),
-            function_block("chainscore_cmd"),
+            function_block("frac_wanted"),
             function_block("final_chainscore"),
             bin = bin.display(),
             dir = dir.display(),
-            py = py.display(),
             out = out.display()
         );
         let o = std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
@@ -1372,14 +1368,13 @@ fn partialcopies_needs_gene_names_and_picks_the_index() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("partialcopies");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (d, py) = (dir.display(), dir.join("py.sh"));
-    std::fs::write(&py, format!("#!/bin/bash\necho \"$*\" >> {d}/args\n")).unwrap();
+    let d = dir.display();
     let run = |extra: &str| {
         let s = format!(
-            "set -uo pipefail\nBAM=b.bam; FASTA={d}/g.fa; GFF={d}/a.gff; OUT={d}/run; INDEX=; RP_DRIVER_DIR=tools; JOB_THREADS=2; {extra}\n{}\nstage_partialcopies\n",
+            "set -uo pipefail\nBAM=b.bam; FASTA={d}/g.fa; GFF={d}/a.gff; OUT={d}/run; INDEX=; JOB_THREADS=2; rs_run() {{ echo \"$*\" >> {d}/args; }}\n{extra}\n{}\nstage_partialcopies\n",
             function_block("stage_partialcopies")
         );
-        std::process::Command::new("bash").arg("-c").arg(s).env("RUSTLE_PYTHON", format!("bash {}", py.display())).env_remove("RUSTLE_PARTIALCOPIES_GENES").output().expect("run bash")
+        std::process::Command::new("bash").arg("-c").arg(s).env_remove("RUSTLE_PARTIALCOPIES_GENES").output().expect("run bash")
     };
     let genes = "RUSTLE_PARTIALCOPIES_GENES=A,B";
     let refused = |extra: &str, why: &str| {
@@ -1394,7 +1389,7 @@ fn partialcopies_needs_gene_names_and_picks_the_index() {
     assert_eq!(run(genes).status.code(), Some(0));
     assert_eq!(run(&format!("{genes}; touch -d '1 hour ago' {d}/g.fa; touch {d}/g.fa.splice.I8G.mmi")).status.code(), Some(0));
     assert_eq!(run(&format!("{genes}; INDEX=own.mmi")).status.code(), Some(0));
-    assert_eq!(run(&format!("{genes}; RUSTLE_PYTHON=false")).status.code(), Some(1));
+    assert_eq!(run(&format!("{genes}; rs_run() {{ false; }}")).status.code(), Some(1));
     let args = std::fs::read_to_string(dir.join("args")).unwrap();
     let l: Vec<&str> = args.lines().collect();
     assert_eq!(l.len(), 3, "{args}");

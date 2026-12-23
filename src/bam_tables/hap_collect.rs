@@ -40,8 +40,8 @@ struct Read {
     end: i64,
 }
 
-/// RFC 1321; the script samples deep genes by the first 32 bits of the read name's MD5.
-fn md5_first(msg: &[u8]) -> u32 {
+/// RFC 1321
+pub(super) fn md5(msg: &[u8]) -> [u8; 16] {
     const S: [u32; 16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
     static K: std::sync::LazyLock<[u32; 64]> = std::sync::LazyLock::new(|| std::array::from_fn(|i| ((i as f64 + 1.0).sin().abs() * 4294967296.0) as u32));
     let k = &*K;
@@ -68,7 +68,12 @@ fn md5_first(msg: &[u8]) -> u32 {
         }
         h = [h[0].wrapping_add(a), h[1].wrapping_add(b), h[2].wrapping_add(c), h[3].wrapping_add(d)];
     }
-    h[0].swap_bytes() // the digest's first four bytes, read as the script reads its first eight hex digits
+    std::array::from_fn(|i| h[i / 4].to_le_bytes()[i % 4])
+}
+
+/// Deep genes are sampled by the first 32 bits of the read name's MD5 (its first eight hex digits).
+fn md5_first(msg: &[u8]) -> u32 {
+    u32::from_be_bytes(*md5(msg).first_chunk().unwrap())
 }
 
 /// Not kept when a gene has `n` records and more than CAP of them.

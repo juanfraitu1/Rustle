@@ -1,11 +1,11 @@
 //! Rust versions of the BAM passes of stage copies, tables the same as the scripts' (the scripts stay the readable reference):
 //!   bam_tables tie-table ASSEMBLY.gtf BAM AS_TABLE OUT.tsv.gz [--threads N]      = tools/tie_table.py
 //!   bam_tables end-choice IN.gtf BAM OUT.gtf [0|3|5|both] [THREADS] [GENOME.fa]   = tools/end_choice.py
-//!   bam_tables cap-stage GTF BAM FASTA OUT.gtf [THREADS] [--check-only] [--ends] [--ends-out GTF]   = tools/capg.py stage
-//!   bam_tables psv-column copies.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   = tools/psv_labels.py column (per-copy test, row 2206)
-//!   bam_tables provenance GTF BAM OUT_PREFIX [--fasta FA] [--ties T] [--shortexons T] [--sequences T] [--copies T] [--polish-reasons T]   = tools/read_provenance.py
+//!   bam_tables cap-stage GTF BAM FASTA OUT.gtf [THREADS] [--check-only] [--ends] [--ends-out GTF]
+//!   bam_tables psv-column copies.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   (per-copy test, row 2206; the script's other modes are in tools/psv_labels.py)
+//!   bam_tables provenance GTF BAM OUT_PREFIX [--fasta FA] [--ties T] [--shortexons T] [--sequences T] [--copies T] [--polish-reasons T] [--as-table T]
 //!   bam_tables read-class ASSEMBLY.gtf BAM TIES.tsv.gz OUT_PREFIX [--threads N] [--placed PREFIX.placed] [--psv OUT.tsv]   = tools/read_class.py (+ psv-column in the same pass)
-//!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--threads N]   = tools/em_filter.py --label --weighted
+//!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--drop] [--shares FILE] [--threads N]
 //!   bam_tables eq-classes GTF BAM AS_TABLE OUT_PREFIX [--window W | --ratio R] [--exclude BED] [--famwise FW_PREFIX]   = tools/eq_classes.py (src/eq_classes.rs)
 //!   bam_tables famwise GTF FW_PREFIX [--eq-loci T] [--window W] [--min-link N]   = tools/famwise.py (src/eq_classes.rs)
 //!   bam_tables psi-bunches GTF BAM AS_TABLE OUT.tsv [--window W | --ratio R] [--min-reads N] [--introns T]   = tools/psi_bunches.py (src/psi.rs)
@@ -33,7 +33,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 
 #[derive(Parser)]
-#[command(name = "bam_tables", about = "The BAM passes of stage copies (Rust versions of tools/tie_table.py, tools/end_choice.py and capg.py stage)")]
+#[command(name = "bam_tables", about = "The BAM passes of stage copies ")]
 pub struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -50,7 +50,7 @@ pub enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
-    /// tools/capg.py stage: nested starts with a capped read cluster, nested early ends with a polyA signal.
+    /// Nested starts with a capped read cluster, nested early ends with a polyA signal.
     CapStage {
         gtf: String,
         bam: String,
@@ -68,7 +68,7 @@ pub enum Cmd {
         #[arg(long)]
         ends_out: Option<String>,
     },
-    /// tools/psv_labels.py column: per locus, do tied reads carry its own bases where the copies differ.
+    /// Per locus, do tied reads carry its own bases where the copies differ (row 2206; settings PSV_RULE, PSV_EPS, PSV_MINLACK, PSV_SITES).
     PsvColumn {
         gtf: String,
         ties: String,
@@ -77,7 +77,7 @@ pub enum Cmd {
         #[arg(default_value_t = 8)]
         threads: usize,
     },
-    /// tools/read_provenance.py: per primary alignment the transcript it supports and what was changed on the way.
+    /// Per primary alignment the transcript it supports and what was changed on the way.
     Provenance {
         gtf: String,
         bam: String,
@@ -95,7 +95,7 @@ pub enum Cmd {
         copies: Option<String>,
         #[arg(long)]
         polish_reasons: Option<String>,
-        /// the score table of the BAM: only checked to be of this BAM (the near-tied reads come from --ties)
+        /// the score table of the BAM: the reads with a rival within 10 ms, when there is no --ties
         #[arg(long)]
         as_table: Option<String>,
         #[arg(long, default_value_t = 10)]
@@ -118,7 +118,7 @@ pub enum Cmd {
         #[arg(long, value_name = "OUT.tsv")]
         psv: Option<String>,
     },
-    /// tools/em_filter.py --label --weighted T: the EM over the tied reads and the copies_status of every locus.
+    /// The EM over the reads tied between loci, and each locus's copies_status: expressed, shared or homology_only (rows 1905, 1921).
     EmLabel {
         gtf: String,
         bam: String,
@@ -129,8 +129,15 @@ pub enum Cmd {
         ties: String,
         #[arg(long, default_value_t = 2.0)]
         min_em: f64,
+        /// T: a place within 10 ms of the read's best has weight exp(-gap / T); 0 = counts only, exact ties alone
         #[arg(long, default_value_t = 1.0)]
         weighted: f64,
+        /// leave out the transcripts of the loci under --min-em (else all are kept and labelled)
+        #[arg(long)]
+        drop: bool,
+        /// also per tied read the share the EM gives each candidate locus (not with --weighted 0)
+        #[arg(long, value_name = "FILE.tsv.gz")]
+        shares: Option<String>,
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
@@ -450,6 +457,20 @@ pub enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
+    /// Reads whose primary another copy's known alleles explain better (row 2604): `table GENES.tsv GENOME.fa OUT.tsv ALLELES.fa ...`,
+    /// `label TABLE.tsv IN.bam OUT.tsv [--bam OUT.bam]`.
+    PanelPsv {
+        mode: String,
+        #[arg(required = true)]
+        args: Vec<String>,
+        /// label: also a copy of IN.bam with the moved reads' primaries at their new places
+        #[arg(long)]
+        bam: Option<String>,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+    },
+    /// Partial copies of named genes, located from the genes' own reads, and which are exons there (rows 2614, 2616, 2617).
+    PartialCopies(partial_copies::Args),
     /// tools/recurrence_test.py: IsoCon's test on the tied reads of each group of loci (register 1926).
     RecurrenceTest {
         gtf: String,
@@ -486,13 +507,12 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::PsvColumn { gtf, ties, bam, out, threads } => psv_column(&gtf, &ties, &bam, &out, threads),
         Cmd::Provenance { gtf, bam, out, fasta, ties, shortexons, sequences, copies, polish_reasons, as_table, window, threads } => {
             if let Some(t) = &as_table {
-                anyhow::ensure!(ties.is_some(), "--as-table needs --ties: this command does not read the scores");
                 check_table(t, &bam)?;
             }
-            provenance(&gtf, &bam, &out, fasta.as_deref(), [ties.as_deref(), shortexons.as_deref(), sequences.as_deref(), copies.as_deref(), polish_reasons.as_deref()], window, threads)
+            provenance(&gtf, &bam, &out, fasta.as_deref(), as_table.as_deref(), [ties.as_deref(), shortexons.as_deref(), sequences.as_deref(), copies.as_deref(), polish_reasons.as_deref()], window, threads)
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed, psv } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref(), psv.as_deref()),
-        Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
+        Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, drop, shares, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, drop, shares.as_deref(), threads),
         Cmd::HapReport { gtf, bam, prefix, threads, fam, extra, fasta, link, link_share, max_subs, min_alt, share_lo, cap, one_copy, keep_clean_third } => hap_report::hap_report(&hap_report::Args {
             gtf: &gtf,
             bam: &bam,
@@ -593,6 +613,12 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             min_clear,
             threads,
         }),
+        Cmd::PanelPsv { mode, args, bam, threads } => match (mode.as_str(), &args[..]) {
+            ("table", [genes, genome, out, alleles @ ..]) if !alleles.is_empty() => panel_psv::table(genes, genome, out, alleles),
+            ("label", [tab, input, out]) => panel_psv::label(tab, input, out, bam.as_deref(), threads),
+            _ => anyhow::bail!("panel-psv: table GENES.tsv GENOME.fa OUT.tsv ALLELES.fa [...] | label TABLE.tsv IN.bam OUT.tsv [--bam OUT.bam] [--threads N]"),
+        },
+        Cmd::PartialCopies(a) => partial_copies::run(&a),
         Cmd::RecurrenceTest { gtf, bam, tab, fasta, out, alpha, min_test_ratio, threads, min_reads, max_patterns, ties, editing, editing_change } => recurrence::recurrence_test(&recurrence::Args {
             gtf: &gtf,
             bam: &bam,
@@ -618,6 +644,8 @@ mod noncanon;
 mod psi;
 mod cluster_verdict;
 mod group_counts;
+mod panel_psv;
+mod partial_copies;
 mod locus_sequences;
 mod member_discovery;
 mod recurrence;
@@ -638,6 +666,40 @@ fn windows(contigs: &[(String, u64)], step: u64) -> Vec<(&str, u64, u64)> {
 fn contigs_of(bam: &str) -> Result<Vec<(String, u64)>> {
     let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
     Ok(header.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()) as u64)).collect())
+}
+
+/// The mapped records of `contig` that overlap [a, z), in file order, with their starts (pysam's fetch).
+fn fetch(bam: &str, contig: &str, a: i64, z: i64, mut f: impl FnMut(&noodles_bam::Record, i64) -> Result<()>) -> Result<()> {
+    let a = a.max(0);
+    rustle::bam::records_before(bam, contig, a as u64, 0, z.max(0) as u64, |r, start| {
+        if r.flags().is_unmapped() || rustle::bam::cigar_introns(start, r)?.1 <= a { Ok(()) } else { f(r, start) }
+    })
+}
+
+/// A sorted SAM text as an indexed BAM.
+#[cfg(test)]
+fn toy_bam(path: &std::path::Path, sam: &str) -> String {
+    use noodles_sam::alignment::io::Write as _;
+    let mut r = noodles_sam::io::Reader::new(sam.as_bytes());
+    let header = r.read_header().unwrap();
+    let mut w = noodles_bam::io::Writer::new(std::fs::File::create(path).unwrap());
+    w.write_header(&header).unwrap();
+    for x in r.records() {
+        w.write_alignment_record(&header, &x.unwrap()).unwrap();
+    }
+    w.try_finish().unwrap();
+    let mut r = noodles_bam::io::Reader::new(std::fs::File::open(path).unwrap());
+    r.read_header().unwrap();
+    let (mut ix, mut at, mut rec) = (noodles_csi::binning_index::Indexer::default(), r.get_ref().virtual_position(), noodles_bam::Record::default());
+    while r.read_record(&mut rec).unwrap() != 0 {
+        let end = r.get_ref().virtual_position();
+        let ctx = (rec.reference_sequence_id().unwrap().unwrap(), rec.alignment_start().unwrap().unwrap(), noodles_sam::alignment::Record::alignment_end(&rec).unwrap().unwrap(), true);
+        ix.add_record(Some(ctx), noodles_csi::binning_index::index::reference_sequence::bin::Chunk::new(at, end)).unwrap();
+        at = end;
+    }
+    let ix: noodles_bam::bai::Index = ix.build(header.reference_sequences().len());
+    noodles_bam::bai::write(format!("{}.bai", path.display()), &ix).unwrap();
+    path.display().to_string()
 }
 
 use rustle::bam::{each_record, records_before};
@@ -1439,7 +1501,7 @@ fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check
     let msg = if ends { ENDS.to_string() } else { format!("self-check: capped share of reads starting in a first exon {:.3} (needs >= 0.5), inside an internal exon {:.3} (needs <= 0.15)", share(0), share(1)) };
     if !ends && !(share(0) >= 0.5 && share(1) <= 0.15) {
         eprintln!("capstarts refused: this library has no usable cap G; {msg}");
-        std::process::exit(3); // 3 = refused, not failed: capg.py passes it on as its own exit 1 and does not run the script
+        std::process::exit(3); // 3 = refused, not failed
     }
     let new = build(ends)?;
     if !check_only {
@@ -1463,17 +1525,16 @@ fn binom_sf(k: u64, n: u64, p: f64) -> f64 {
 }
 
 /// psv_labels.base_test for one locus: reads that carry it, fit it, lack it -> (label, upper bound of its own share).
-fn base_label(o: u64, f: u64, l: u64) -> (&'static str, String) {
-    const MINREC: u64 = 2;
-    const MINLACK: u64 = 59; // 59 reads without the base = own share <= 0.05 at 95 %
+/// eps = chance that an error makes a read carry a copy; min_lack: 59 reads without the base = own share <= 0.05 at 95 %
+fn base_label(o: u64, f: u64, l: u64, eps: f64, min_lack: u64) -> (&'static str, String) {
     let bound = if f == 0 && l > 0 { format!("{:.3}", 1.0 - 0.05f64.powf(1.0 / l as f64)) } else { ".".to_string() };
-    let lab = if o >= MINREC && binom_sf(o, o + l, 0.002) < 1e-3 {
+    let lab = if o >= MINREC && binom_sf(o, o + l, eps) < 1e-3 {
         "supported"
     } else if o > 0 {
         "unconfirmed"
     } else if f > 0 || l == 0 {
         "identical"
-    } else if l >= MINLACK {
+    } else if l >= min_lack {
         "not_carried"
     } else {
         "unconfirmed"
@@ -1482,33 +1543,41 @@ fn base_label(o: u64, f: u64, l: u64) -> (&'static str, String) {
 }
 
 /// One record as the per-copy test needs it: the read positions (original orientation) it matches (= runs, sorted,
-/// half-open) and the ones it mismatches (X, sorted: one kept per tied (read, locus), so no hash set per record).
-type Marks = (Vec<Iv>, Vec<i64>);
+/// half-open, with the reference position of their first read position) and the ones it mismatches (X, sorted, with their
+/// reference positions); one kept per tied (read, locus), so no hash set per record.
+#[derive(Default)]
+struct Marks {
+    runs: Vec<(i32, i32, i32)>,
+    xs: Vec<(i32, i32)>,
+    rev: bool,
+}
+impl Marks {
+    /// (mismatch?, reference position) of a read position, None where it is not covered by = or X
+    fn at(&self, q: i32) -> Option<(bool, i32)> {
+        if let Ok(i) = self.xs.binary_search_by_key(&q, |x| x.0) {
+            return Some((true, self.xs[i].1));
+        }
+        let (s, e, r) = *self.runs[..self.runs.partition_point(|r| r.0 <= q)].last()?;
+        (q < e).then_some((false, if self.rev { r - (q - s) } else { r + (q - s) }))
+    }
+}
+/// Reads voting for a locus against a partner there (row 2074)
+const MINREC: u64 = 2;
 
 /// psv_labels.private: the loci with the fewest mismatches over the read positions that every record covers by = or X
-/// and not all mismatch, and the loci with more.
-fn carried(recs: &[(u32, Marks)]) -> (Vec<u32>, Vec<u32>) {
+/// and not all mismatch, and the loci with more. A position counts only when `site` holds for one of its records' reference bases.
+fn carried(recs: &[(u32, Marks)], site: impl Fn(u32, i32) -> bool) -> (Vec<u32>, Vec<u32>) {
     if recs.len() < 2 {
         return (Vec::new(), Vec::new());
     }
-    let positions: HashSet<i64> = recs.iter().flat_map(|r| r.1 .1.iter().copied()).collect();
+    let positions: HashSet<i32> = recs.iter().flat_map(|r| r.1.xs.iter().map(|x| x.0)).collect();
     let mut mm = vec![0u64; recs.len()];
     for q in positions {
-        // Some(true) = mismatch, Some(false) = match, None = not covered
-        let st: Vec<Option<bool>> = recs
-            .iter()
-            .map(|(_, (runs, xs))| {
-                if xs.binary_search(&q).is_ok() {
-                    return Some(true);
-                }
-                let i = runs.partition_point(|r| r.0 <= q);
-                (i > 0 && q < runs[i - 1].1).then_some(false)
-            })
-            .collect();
-        if st.iter().any(|x| x.is_none()) || !st.contains(&Some(false)) {
+        let Some(st) = recs.iter().map(|r| r.1.at(q)).collect::<Option<Vec<_>>>() else { continue };
+        if st.iter().all(|x| x.0) || !recs.iter().zip(&st).any(|(r, x)| site(r.0, x.1)) {
             continue;
         }
-        st.iter().zip(&mut mm).for_each(|(x, m)| *m += (*x == Some(true)) as u64);
+        st.iter().zip(&mut mm).for_each(|(x, m)| *m += x.0 as u64);
     }
     let lo = *mm.iter().min().unwrap();
     let pick = |more: bool| recs.iter().zip(&mm).filter(|(_, m)| (**m > lo) == more).map(|(r, _)| r.0).collect();
@@ -1678,11 +1747,15 @@ fn psv_rec(best: &mut PsvBest, rec: &noodles_bam::Record, r: &Rec, name: &[u8], 
     let len: i64 = ops.iter().filter(|o| !matches!(o.0, Kind::Deletion | Kind::Skip | Kind::Pad)).map(|o| o.1).sum();
     let rev = rec.flags().is_reverse_complemented();
     let (mut q, mut runs, mut xs) = (0i64, Vec::new(), Vec::new());
+    let mut p = usize::from(rec.alignment_start().transpose()?.context("a record without a position")?) as i64 - 1;
     for (kind, n) in ops {
         match kind {
-            Kind::SequenceMatch => runs.push(if rev { (len - q - n, len - q) } else { (q, q + n) }),
-            Kind::SequenceMismatch => xs.extend((q..q + n).map(|i| if rev { len - 1 - i } else { i })),
+            Kind::SequenceMatch => runs.push(if rev { ((len - q - n) as i32, (len - q) as i32, (p + n - 1) as i32) } else { (q as i32, (q + n) as i32, p as i32) }),
+            Kind::SequenceMismatch => xs.extend((0..n).map(|i| ((if rev { len - 1 - q - i } else { q + i }) as i32, (p + i) as i32))),
             _ => {}
+        }
+        if matches!(kind, Kind::Match | Kind::SequenceMatch | Kind::SequenceMismatch | Kind::Deletion | Kind::Skip) {
+            p += n;
         }
         if matches!(kind, Kind::Match | Kind::SequenceMatch | Kind::SequenceMismatch | Kind::Insertion | Kind::SoftClip) {
             q += n;
@@ -1690,7 +1763,7 @@ fn psv_rec(best: &mut PsvBest, rec: &noodles_bam::Record, r: &Rec, name: &[u8], 
     }
     runs.sort_unstable();
     xs.sort_unstable();
-    best.insert((name.to_vec(), g), (a, (runs, xs)));
+    best.insert((name.to_vec(), g), (a, Marks { runs, xs, rev }));
     Ok(())
 }
 
@@ -1737,6 +1810,17 @@ fn psv_table(loci: &Loci, at: &HashMap<Vec<u8>, Vec<u32>>, span: &HashMap<u32, (
     at.values().flatten().for_each(|g| tied[*g as usize] += 1);
     let mut reads: HashMap<Vec<u8>, Vec<(u32, Marks)>> = HashMap::new();
     best.into_iter().for_each(|((q, g), (_, m))| reads.entry(q).or_default().push((g, m)));
+    let env = |k: &str, d: f64| std::env::var(k).map_or(Ok(d), |v| v.trim().parse::<f64>().with_context(|| format!("{k}={v}")));
+    let (rule, eps, min_lack) = (env("PSV_RULE", 3.0)?, env("PSV_EPS", 0.002)?, env("PSV_MINLACK", 59.0)? as u64);
+    if rule != 3.0 {
+        return one_sided(loci, &tied, span, reads, &status, &placed, rule == 2.0, out);
+    }
+    // row 2439: PSV_SITES=FILE, lines `contig<TAB>0-based position`: only these reference bases count
+    let sites: Option<HashSet<(String, i32)>> = match std::env::var("PSV_SITES").ok().filter(|p| !p.is_empty()) {
+        Some(p) => Some(rustle::read_text(&p)?.lines().filter_map(|l| { let mut f = l.split('\t'); Some((f.next()?.to_string(), f.next()?.parse().ok()?)) }).collect()),
+        None => None,
+    };
+    let site = |g: u32, p: i32| sites.as_ref().is_none_or(|s| s.contains(&(span[&g].0.to_string(), p)));
     let n = loci.names.len();
     let (mut own, mut fit, mut lack, mut shared) = (vec![0u64; n], vec![0u64; n], vec![0u64; n], vec![false; n]);
     for recs in reads.values() {
@@ -1744,7 +1828,7 @@ fn psv_table(loci: &Loci, at: &HashMap<Vec<u8>, Vec<u32>>, span: &HashMap<u32, (
             continue;
         }
         recs.iter().for_each(|r| shared[r.0 as usize] = true);
-        let (o, ls) = carried(recs);
+        let (o, ls) = carried(recs, site);
         if o.len() == 1 {
             own[o[0] as usize] += 1;
         }
@@ -1762,7 +1846,7 @@ fn psv_table(loci: &Loci, at: &HashMap<Vec<u8>, Vec<u32>>, span: &HashMap<u32, (
     for &g in &got {
         let (c, s, e) = span[&(g as u32)];
         let (o, f, l) = (own[g], fit[g], lack[g]);
-        let (lab, bound) = base_label(o, f, l);
+        let (lab, bound) = base_label(o, f, l, eps, min_lack);
         *count.entry(lab).or_default() += 1;
         let name = &loci.names[g];
         writeln!(w, "{name}\t{c}\t{s}\t{e}\t{}\t{}\t{}\t{lab}\treads that carry it {o}, fit it {f}, lack it {l}\t{o}\t{f}\t{l}\t{bound}", status.get(name).map_or("None", |x| x), placed.get(name).map_or("0", |x| x), tied[g])?;
@@ -1772,7 +1856,60 @@ fn psv_table(loci: &Loci, at: &HashMap<Vec<u8>, Vec<u32>>, span: &HashMap<u32, (
     Ok(format!("# loci read {}, loci labelled {}: supported {}, not_carried {}, identical {}, unconfirmed {}\n# S0 every locus with a shared tied read labelled: {1} of {1} -> HOLDS\n", span.len(), got.len(), c("supported"), c("not_carried"), c("identical"), c("unconfirmed")))
 }
 
-/// One transcript as read_provenance.load_gtf keeps it.
+/// PSV_RULE=1 (row 2074) or 2 (row 2075): every pair of loci that share a tied read is judged on its own. A read votes for the
+/// locus it matches where its record at the other one mismatches; a locus has support against a partner when >= MINREC reads
+/// vote for it at one reference position. `supported` = support against every partner with a vote, `identical` = no partner has
+/// one, `unconfirmed` = the rest: against some partner only single votes, or lost to it (rule 1: the partner has support and
+/// this locus none; rule 2: >= 5 reads vote for the partner and none for this locus).
+#[allow(clippy::too_many_arguments)]
+fn one_sided(loci: &Loci, tied: &[u64], span: &HashMap<u32, (&str, i64, i64)>, reads: HashMap<Vec<u8>, Vec<(u32, Marks)>>, status: &HashMap<String, String>, placed: &HashMap<String, String>, rule2: bool, out: &str) -> Result<String> {
+    // (locus, partner) -> reads that vote for the locus; the same per reference position; the pairs that share a read
+    let (mut votes, mut at, mut partners): (HashMap<(u32, u32), u64>, HashMap<(u32, u32, i32), u64>, HashMap<u32, HashSet<u32>>) = Default::default();
+    for recs in reads.values() {
+        for (w, mw) in recs {
+            for (l, ml) in recs.iter().filter(|r| r.0 != *w) {
+                partners.entry(*w).or_default().insert(*l);
+                let mut any = false;
+                for (_, p) in ml.xs.iter().filter_map(|x| mw.at(x.0)).filter(|x| !x.0) {
+                    *at.entry((*w, *l, p)).or_default() += 1;
+                    any = true;
+                }
+                if any {
+                    *votes.entry((*w, *l)).or_default() += 1;
+                }
+            }
+        }
+    }
+    let backed: HashSet<(u32, u32)> = at.iter().filter(|x| *x.1 >= MINREC).map(|((w, l, _), _)| (*w, *l)).collect();
+    let mut got: Vec<(&u32, &HashSet<u32>)> = partners.iter().collect();
+    got.sort_unstable_by_key(|g| &loci.names[*g.0 as usize]);
+    let mut w = BufWriter::new(std::fs::File::create(out).with_context(|| format!("create {out}"))?);
+    writeln!(w, "locus\tchrom\tstart\tend\tem_status\tplaced_reads\ttied_reads\tpsv_label\tdetail")?;
+    let mut count = [0; 3];
+    for (g, ps) in &got {
+        let n = |a: u32, b: u32| votes.get(&(a, b)).copied().unwrap_or(0);
+        let covered: Vec<u32> = ps.iter().copied().filter(|y| n(**g, *y) + n(*y, **g) > 0).collect();
+        let lost = covered.iter().filter(|y| if rule2 { n(**y, **g) >= 5 && n(**g, **y) == 0 } else { backed.contains(&(**y, **g)) && !backed.contains(&(**g, **y)) }).count();
+        let won = covered.iter().filter(|y| backed.contains(&(**g, **y))).count();
+        let k = if covered.is_empty() { 1 } else if lost == 0 && won == covered.len() { 0 } else { 2 };
+        count[k] += 1;
+        let detail = if covered.is_empty() { "none covered".to_string() } else { format!("covered {}, supported against {won}, lost to {lost}", covered.len()) };
+        let ((c, s, e), name) = (span[*g], &loci.names[**g as usize]);
+        writeln!(
+            w,
+            "{name}\t{c}\t{s}\t{e}\t{}\t{}\t{}\t{}\tpartners {}, {detail}",
+            status.get(name).map_or("None", |x| x),
+            placed.get(name).map_or("0", |x| x),
+            tied[**g as usize],
+            ["supported", "identical", "unconfirmed"][k],
+            ps.len()
+        )?;
+    }
+    w.flush()?;
+    Ok(format!("# loci read {}, loci labelled {}: supported {}, identical {}, unconfirmed {}\n# S0 every locus with a shared tied read labelled: {1} of {1} -> HOLDS\n", span.len(), got.len(), count[0], count[1], count[2]))
+}
+
+/// One transcript of the assembly.
 struct PTx {
     id: String,
     strand: String,
@@ -1945,12 +2082,51 @@ fn first_fields(path: &str, skip: usize, gz: bool) -> Result<HashSet<String>> {
     Ok(text.split_inclusive('\n').skip(skip).filter(|l| gz && !l.starts_with('#') || !gz).map(|l| l.split('\t').next().unwrap().to_string()).collect())
 }
 
+/// Where each read went: from its alignment to the transcript it supports, with what was changed on the way.
+///
+/// RECONSTRUCTED after the run from the alignments and the assembly; the assembler itself keeps no per-read record. What is
+/// read off exactly and what is inferred is said per column. One row per PRIMARY alignment.
+///
+/// OUT_PREFIX.reads.tsv.gz
+///   read, contig, start, end, strand, introns          the alignment (1-based closed span; strand of the transcript)
+///   relation       exact                    its intron chain is a transcript's chain                                   [exact]
+///                  exact_after_replacement  after replacing junctions (below) its chain is a transcript's              [inferred]
+///                  partial                  its chain is a contiguous piece of exactly one transcript (a shorter read) [exact]
+///                  partial_after_replacement, partial_ambiguous (a piece of several transcripts: listed, up to 5)
+///                  unspliced_model          no intron; >= 80% of it inside a single-exon transcript                    [exact]
+///                  unspliced_in_exon        no intron; >= 80% of it inside one exon of a spliced transcript (not counted as support)
+///                  none                     no transcript carries its chain
+///   transcript, gene                        the transcript(s) and their gene
+///   replaced       junctions of the read that are in no transcript but lie within --window bases of one that is, old>new.
+///                  The assembler snaps and replaces weak junctions by a supported neighbour; this column infers that from
+///                  the outcome, it does not read the assembler's decision                                               [inferred]
+///   shortexon_rewrite   yes when the short-exon repair rewrote this read's alignment before assembly (--shortexons)     [exact]
+///   rival_within_10ms   yes when another alignment of the read is within 10 ms of its best (--as-table): a near-tied multimapper [exact]
+///   label          copies_status of the gene (expressed / shared / homology_only), when the assembly carries it            [exact]
+///   sequence       for a tied read, the sequence it supports in PREFIX.copies.sequences.tsv: locus read at / number (--sequences) [exact]
+///   reason         for relation none, why no transcript carries the chain:                                              [inferred]
+///                  non-canonical junction   an intron that is not GT-AG, GC-AG or AT-AC (the assembler's strict gate; --fasta)
+///                  under the read floor     fewer than 2 distinct alignments (start, end) share this chain on the contig
+///                  removed by the rule R    with --polish-reasons (the assembler's own table, PREFIX.polish_reasons.tsv): the chain
+///                                           was a transcript when the rules ran and R removed it                            [exact]
+///                  removed by a later rule  the chain had N distinct alignments and passed the floor: isoform fraction,
+///                                           retained intron, spliced share or the final filter removed it (not resolved)
+///                  unspliced, no model here
+///   A tied read is not given a copy of origin: `sequence` and `label` are all that can be said (docs/COPIES_FAMILY_BENCHMARK.md).
+/// OUT_PREFIX.transcripts.tsv   one row per transcript: the reads behind it by relation, the reads the assembler counted
+///   (attribute `reads`), reads rewritten by the short-exon repair, near-tied reads, the three most frequent junction replacements.
+/// OUT_PREFIX.family_reads.tsv.gz (with --copies)   the rows of reads on a gene of a multi-copy family, or with a rival within 10 ms.
 #[allow(clippy::too_many_arguments)]
-fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, [ties, shortexons, sequences, copies, polish]: [Option<&str>; 5], w: i64, threads: usize) -> Result<()> {
+fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, tab: Option<&str>, [ties, shortexons, sequences, copies, polish]: [Option<&str>; 5], w: i64, threads: usize) -> Result<()> {
     let exists = |p: &Option<&str>| p.is_some_and(|p| std::path::Path::new(p).exists());
     let txs = provenance_gtf(gtf)?;
     let contigs = contigs_of(bam)?;
-    let tie: Option<HashSet<String>> = if exists(&ties) { Some(first_fields(ties.unwrap(), 0, true)?) } else { None };
+    // the tie table of the same BAM names the reads the score table would give, without reading that (larger) table
+    let tie: Option<HashSet<String>> = match tab {
+        _ if exists(&ties) => Some(first_fields(ties.unwrap(), 0, true)?),
+        Some(t) => Some(load_ties(t)?.into_keys().map(|q| String::from_utf8_lossy(&q).into_owned()).collect()),
+        None => None,
+    };
     let se: HashSet<String> = if exists(&shortexons) { first_fields(shortexons.unwrap(), 1, false)? } else { HashSet::new() };
     let header = |text: &str, path: &str, cols: &[&str]| -> Result<Vec<usize>> {
         let h: Vec<&str> = text.split('\n').next().unwrap_or("").split('\t').collect();
@@ -2444,6 +2620,20 @@ fn em_weighted(classes: &[(Vec<(&str, f64)>, f64)], placed: &HashMap<String, i64
     (names.iter().map(|n| n.to_string()).zip(theta).collect(), r, d)
 }
 
+/// How the EM divides one read between its candidate loci (abundance x weight; by weight alone when every abundance is 0),
+/// the largest share first. Not a statement of where the read came from.
+fn read_shares<'a>(c: &'a [(String, i64)], theta: &HashMap<String, f64>, weight: impl Fn(i64) -> f64) -> Vec<(&'a str, i64, f64)> {
+    let mut w: Vec<(&str, i64, f64)> = c.iter().map(|(l, g)| (l.as_str(), *g, theta.get(l).copied().unwrap_or(0.0) * weight(*g))).collect();
+    let mut z = recurrence::py_sum(w.iter().map(|x| x.2));
+    if z <= 0.0 {
+        w.iter_mut().for_each(|x| x.2 = weight(x.1));
+        z = recurrence::py_sum(w.iter().map(|x| x.2));
+    }
+    w.iter_mut().for_each(|x| x.2 /= z);
+    w.sort_by(|a, b| b.2.total_cmp(&a.2));
+    w
+}
+
 /// Python's `{x:.2g}`: two significant digits, trailing zeros dropped, an exponent below 1e-4 and from 100 on.
 fn two_digits(x: f64) -> String {
     let sci = format!("{x:.1e}");
@@ -2471,8 +2661,9 @@ fn strip_em_pair(line: &mut String) {
     }
 }
 #[allow(clippy::too_many_arguments)]
-fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64, t: f64, threads: usize) -> Result<()> {
-    anyhow::ensure!(t > 0.0, "--weighted must be above 0");
+fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64, t: f64, drop_under: bool, shares: Option<&str>, threads: usize) -> Result<()> {
+    anyhow::ensure!(t >= 0.0, "--weighted must be 0 (counts only) or above");
+    anyhow::ensure!(t > 0.0 || shares.is_none(), "--shares needs --weighted T");
     let reused = tie_table(gtf, bam, tab, ties, threads, true)?; // read when it is of these inputs, made otherwise
     // the loci of the assembly: contig and first exon start, for the order of the table
     let mut meta: indexmap::IndexMap<String, (String, i64)> = Default::default();
@@ -2494,7 +2685,7 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
     }
     let alone: i64 = placed.values().sum();
     placed.remove("outside");
-    let mut rows = 0usize;
+    let (mut rows, mut rivals) = (0usize, HashSet::new());
     // per read, in the order of the table: its candidate loci with the smallest gap, and the loci it is exactly tied at
     let mut gaps: indexmap::IndexMap<String, (indexmap::IndexMap<String, i64>, HashSet<String>)> = Default::default();
     for l in lines(ties)?.lines().skip(2) {
@@ -2503,6 +2694,12 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
         anyhow::ensure!(f.len() == 5, "{ties}: not five columns: {l}");
         rows += 1;
         let gap = int(f[2])?;
+        if t == 0.0 {
+            rivals.insert(f[0].to_string());
+            if gap != 0 {
+                continue; // counts only: the scores decide nothing but which ties are exact
+            }
+        }
         let e = gaps.entry(f[0].to_string()).or_default();
         let g = e.0.entry(f[1].to_string()).or_insert(gap);
         *g = gap.min(*g);
@@ -2511,12 +2708,13 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
         }
     }
     if reused {
-        println!("tie_table: {} reads with a rival within 10 ms, {rows} (read, locus) rows, {alone} reads placed alone -> {ties}", gaps.len());
+        println!("tie_table: {} reads with a rival within 10 ms, {rows} (read, locus) rows, {alone} reads placed alone -> {ties}", gaps.len().max(rivals.len()));
     }
     // classes of reads with the same candidates at the same gaps, in the order first seen; a candidate outside every locus
     // is the class's own no-locus member
     let (mut solo, mut classes): (HashMap<String, i64>, indexmap::IndexMap<Vec<(String, i64)>, f64>) = Default::default();
-    for (d, tied) in gaps.values() {
+    let mut members: Vec<(&str, Vec<(String, i64)>)> = Vec::new(); // --shares: read, its candidates in the order of the tie table
+    for (q, (d, tied)) in &gaps {
         if d.len() == 1 {
             d.keys().filter(|k| *k != "outside").for_each(|k| *placed.entry(k.clone()).or_default() += 1);
             continue;
@@ -2527,18 +2725,34 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
         let mut inside: Vec<&str> = d.keys().map(String::as_str).filter(|k| *k != "outside").collect();
         inside.sort_unstable();
         let mut class: Vec<(String, i64)> = d.iter().map(|(k, g)| (if k == "outside" { format!("outside#{}", inside.join(",")) } else { k.clone() }, *g)).collect();
+        if shares.is_some() {
+            members.push((q, class.clone()));
+        }
         class.sort_unstable();
         class.dedup();
         *classes.entry(class).or_default() += 1.0;
     }
     // as the script: two classes that differ only in gaps whose weights both underflow to 0 become one class, with the
     // count of the later one (its dict takes the weighted class as the key)
+    let weight = |gap: i64| if gap == 0 { 1.0 } else { (-(gap as f64) / t).exp() };
     let mut by_weight: indexmap::IndexMap<Vec<(&str, u64)>, f64> = Default::default();
     for (c, n) in &classes {
-        by_weight.insert(c.iter().map(|(l, g)| (l.as_str(), (-(*g as f64) / t).exp().to_bits())).collect(), *n);
+        by_weight.insert(c.iter().map(|(l, g)| (l.as_str(), weight(*g).to_bits())).collect(), *n);
     }
     let weighted: Vec<(Vec<(&str, f64)>, f64)> = by_weight.into_iter().map(|(c, n)| (c.into_iter().map(|(l, x)| (l, f64::from_bits(x))).collect(), n)).collect();
-    let (theta, rounds, step) = em_weighted(&weighted, &placed, 5000, 1e-6);
+    let limit = rustle::env_parse("RUSTLE_EM_ROUNDS", 5000usize);
+    let (theta, rounds, step) = em_weighted(&weighted, &placed, limit, 1e-6);
+    if let Some(p) = shares {
+        let mut w = flate2::write::GzEncoder::new(BufWriter::new(std::fs::File::create(format!("{p}.tmp")).with_context(|| format!("create {p}.tmp"))?), flate2::Compression::new(3));
+        writeln!(w, "read\tlocus\tgap\tshare")?;
+        for (q, c) in &members {
+            for (l, g, x) in read_shares(c, &theta, weight) {
+                writeln!(w, "{q}\t{l}\t{g}\t{x:.3}")?;
+            }
+        }
+        w.finish()?.flush()?;
+        std::fs::rename(format!("{p}.tmp"), p)?;
+    }
     let mut mx = placed.clone();
     for (c, n) in &classes {
         c.iter().for_each(|(l, _)| *mx.entry(l.clone()).or_default() += *n as i64);
@@ -2560,8 +2774,13 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
     // every transcript line of a locus gets its EM count and label; labels of an earlier run are replaced
     let gtf_text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
     let mut w = BufWriter::new(std::fs::File::create(format!("{out}.gtf.tmp"))?);
+    let mut dropped = 0;
     for l in gtf_text.split_inclusive('\n') {
         let f: Vec<&str> = l.trim_end_matches('\n').split('\t').collect();
+        if drop_under && f.len() > 8 && quoted(f[8], "gene_id \"").is_some_and(|g| meta.contains_key(g) && !keep(g)) {
+            dropped += (f[2] == "transcript") as usize;
+            continue;
+        }
         match (f.len() > 8 && f[2] == "transcript").then(|| quoted(f[8], "gene_id \"")).flatten().filter(|g| meta.contains_key(*g)) {
             Some(g) => {
                 let mut line = l.to_string();
@@ -2577,9 +2796,9 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
     if step < 1e-6 {
         println!("em_filter: EM converged in {rounds} rounds");
     } else {
-        println!("em_filter: EM NOT converged: stopped at the limit of 5000 rounds, still moving by {} reads a round (loci near the threshold can change label with more rounds; RUSTLE_EM_ROUNDS raises the limit)", two_digits(step));
+        println!("em_filter: EM NOT converged: stopped at the limit of {limit} rounds, still moving by {} reads a round (loci near the threshold can change label with more rounds; RUSTLE_EM_ROUNDS raises the limit)", two_digits(step));
     }
-    println!("em_filter: {} loci: expressed {}, shared {}, homology_only {} (under {min_em} reads by EM; kept and labelled) -> {out}.gtf", meta.len(), n("expressed"), n("shared"), n("homology_only"));
+    println!("em_filter: {} loci: expressed {}, shared {}, homology_only {} (under {min_em} reads by EM; {}) -> {out}.gtf", meta.len(), n("expressed"), n("shared"), n("homology_only"), if drop_under { format!("{dropped} transcripts dropped") } else { "kept and labelled".into() });
     Ok(())
 }
 
@@ -2650,7 +2869,9 @@ mod tests {
     #[test]
     fn per_copy_test_follows_the_script() {
         // psv_labels --selftest, the row 2206 part
-        let m = |runs: &[Iv], xs: &[i64]| -> Marks { (runs.to_vec(), xs.to_vec()) }; // xs sorted, as the scan leaves them
+        // xs sorted, as the scan leaves them; read position q lies at reference position q
+        let m = |runs: &[(i32, i32)], xs: &[i32]| Marks { runs: runs.iter().map(|r| (r.0, r.1, r.0)).collect(), xs: xs.iter().map(|x| (*x, *x)).collect(), rev: false };
+        let carried = |r: &[(u32, Marks)]| super::carried(r, |_, _| true);
         // locus 0 matches 0-20; locus 1 mismatches at 5 and 9; locus 2 mismatches at 5
         let r = vec![(0, m(&[(0, 20)], &[])), (1, m(&[(0, 5), (6, 9), (10, 20)], &[5, 9])), (2, m(&[(0, 5), (6, 20)], &[5]))];
         assert_eq!(carried(&r), (vec![0], vec![1, 2]));
@@ -2658,10 +2879,39 @@ mod tests {
         // position 3: one record does not cover it; position 2: all mismatch; both say nothing
         let r = vec![(0, m(&[(4, 10)], &[2, 3])), (1, m(&[(4, 10)], &[2, 3])), (2, m(&[(4, 10)], &[2]))];
         assert_eq!(carried(&r), (vec![0, 1, 2], vec![]));
+        // row 2439: the = record's reference base at a site is enough, one X record's too; no record at a site: the position is dropped
+        let r = vec![(0, m(&[(0, 10)], &[])), (1, Marks { runs: vec![(0, 3, 90), (4, 10, 94)], xs: vec![(3, 93)], rev: false })];
+        let at = |site: (u32, i32)| super::carried(&r, move |g, p| (g, p) == site);
+        assert_eq!((at((0, 3)), at((1, 93)), at((0, 4))), ((vec![0], vec![1]), (vec![0], vec![1]), (vec![0, 1], vec![])));
+        let back = Marks { runs: vec![(0, 10, 59)], xs: vec![], rev: true };
+        assert_eq!((back.at(3), back.at(10)), (Some((false, 56)), None)); // a record on the reverse strand
         assert!((binom_sf(2, 2, 0.5) - 0.25).abs() < 1e-9 && binom_sf(0, 5, 0.1) == 1.0 && binom_sf(900, 5000, 0.002) < 1e-9 && binom_sf(2, 5000, 0.002) > 0.99);
+        let base_label = |o, f, l| super::base_label(o, f, l, 0.002, 59);
         let lab = |o, f, l| base_label(o, f, l).0;
         assert_eq!([lab(3, 3, 0), lab(1, 1, 0), lab(0, 0, 60), lab(0, 0, 5), lab(0, 0, 0), lab(2, 2, 400), lab(0, 9, 300)], ["supported", "unconfirmed", "not_carried", "unconfirmed", "identical", "unconfirmed", "identical"]);
         assert_eq!((base_label(0, 0, 60).1.as_str(), base_label(0, 9, 300).1.as_str()), ("0.049", "."));
+    }
+
+    #[test]
+    fn the_one_sided_label_needs_support_against_every_partner() {
+        // psv_labels --selftest, rows 2074 / 2075: reads x, y match A and mismatch B at one position; C is identical to A
+        let d = tempfile::tempdir().unwrap();
+        let out = d.path().join("o").display().to_string();
+        let loci = Loci { names: ["A", "B", "C"].map(String::from).to_vec(), gex: HashMap::new(), junc: vec![] };
+        let span = (0..3).map(|g| (g, ("c", 0, 100))).collect();
+        let eq = || Marks { runs: vec![(0, 10, 50)], xs: vec![], rev: false };
+        let off = || Marks { runs: vec![(0, 3, 90), (4, 10, 94)], xs: vec![(3, 93)], rev: false };
+        let labels = |n: usize, rule2: bool| {
+            let mut reads: HashMap<Vec<u8>, Vec<(u32, Marks)>> = (0..n).map(|i| (vec![i as u8], vec![(0, eq()), (1, off())])).collect();
+            reads.insert(b"ac".to_vec(), vec![(0, eq()), (2, eq())]);
+            one_sided(&loci, &[2, 2, 1], &span, reads, &HashMap::new(), &HashMap::new(), rule2, &out).unwrap();
+            std::fs::read_to_string(&out).unwrap().lines().skip(1).map(|l| l.split('\t').skip(7).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()
+        };
+        let a = "supported partners 2, covered 1, supported against 1, lost to 0";
+        assert_eq!(labels(2, false), [a, "unconfirmed partners 1, covered 1, supported against 0, lost to 1", "identical partners 1, none covered"]);
+        assert_eq!(labels(1, false)[0], "unconfirmed partners 2, covered 1, supported against 0, lost to 0"); // one read = possible error
+        assert_eq!(labels(4, true)[1], "unconfirmed partners 1, covered 1, supported against 0, lost to 0"); // rule 2 needs five
+        assert_eq!(labels(5, true)[1], "unconfirmed partners 1, covered 1, supported against 0, lost to 1");
     }
 
     #[test]
@@ -2703,6 +2953,11 @@ mod tests {
         let (theta, _, _) = em_weighted(&[(vec![("A", 1.0), ("B", (-5.0f64).exp())], 4.0)], &HashMap::new(), 5000, 1e-6);
         assert!(theta["A"] > 3.99 && theta["B"] < 0.01);
         assert_eq!(em_weighted(&[], &placed, 5000, 1e-6).1, 0);
+        // a read's shares: one substitution behind at a 10-fold abundance keeps the nearer place; no abundance at all = by weight
+        let (c, w) = (vec![("A".to_string(), 5), ("B".to_string(), 0)], |g: i64| (-g as f64).exp());
+        let s = read_shares(&c, &[("A".to_string(), 30.0), ("B".to_string(), 3.0)].into(), w);
+        assert!(s[0].0 == "B" && s[0].2 > 0.9 && (s[0].2 + s[1].2 - 1.0).abs() < 1e-9, "{s:?}");
+        assert_eq!(read_shares(&[("A".to_string(), 0), ("B".to_string(), 0)], &HashMap::new(), w).iter().map(|x| x.2).collect::<Vec<_>>(), [0.5, 0.5]);
         // an earlier run's pair goes whole (audit 2026-12-13: the cut stopped 4 bytes early and left `ed";`)
         let mut l = "gene_id \"g\"; reads_em \"12.0\"; copies_status \"expressed\"; x \"1\"; reads_em \"3\"; y \"2\";".to_string();
         strip_em_pair(&mut l);

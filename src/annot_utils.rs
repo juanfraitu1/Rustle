@@ -23,7 +23,7 @@
 //!     [--boundary A.gtf,A.fa,B.fa] [--threads N] | xlift merge OUT PREFIX... [--min K]   = tools/xlift.py (src/xlift.rs; `graphs` stays in the script)
 //!   annot_utils xlift pan-union OUT.gtf HSA.gtf TAG=LIFT... | xlift pan-table UNION.gtf TAG=COMPARE...   = tools/pan_junctions.py (src/xlift_pan.rs)
 //!   annot_utils expansions --fasta G.fa --annot A.gff3|gtf --genes A,B --out PREFIX [--threads N] [--secondary-ratio P] [--arrays] [--no-segments] [--min-identity X]
-//!                                                                                  = tools/expansions.py (src/expansions.rs), stage `expansions`
+//!                                                                                  stage `expansions` (src/annot_utils/expansions.rs)
 //!   annot_utils softmask-families | sequence-families | repeat-loci (src/family_lists.rs), family-relations-gtf, sibling-chains, relative-link-rule
 //!                                                                                  = the tools/ scripts of those names (register 2570; usage in each module)
 //! What each command means is documented in the scripts. Python dicts keep insertion order and several results
@@ -79,7 +79,7 @@ pub enum Cmd {
     },
     /// tools/sdcore.py: pairs of copies of one family that one SEDEF pair holds and lays exon on exon.
     SdCore { copies: String, sedef: String, out: String },
-    /// = tools/expansions.py: full and partial genomic copies of named genes (PREFIX.expansions.{tsv,summary.tsv,paf})
+    /// Full and partial genomic copies of named genes (PREFIX.expansions.{tsv,summary.tsv,paf})
     Expansions(expansions::Args),
     /// = tools/sd_context.py: the SD context label of each family (PREFIX.fam.sd_context.tsv; with --report, its column)
     SdContext {
@@ -249,7 +249,7 @@ mod family_report;
 mod sd_context;
 mod pseudogene_places;
 mod xlift;
-mod expansions;
+pub(crate) mod expansions;
 mod family_lists;
 mod family_relations_gtf;
 mod relative_link_rule;

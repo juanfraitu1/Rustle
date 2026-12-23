@@ -63,7 +63,7 @@ RECALCULATE (cluster; every job well under 1 h on one 72-core node, about 13 GB 
     99.3 % of 3,653 ties, 4 fixed / 27 broken, 99.88 %, 94 %, 3,551       real/hg_truth.tsv (step 4); the script that
                                                                           counted them was not kept in the run folder
     section "PSVs from many people's genomes" (412 / 15, 149 / 3, 21 %)   row 2604, workspace r2602_panel_psv, Rustle
-                                                                          tools/panel_psv.py; fixed text and data in
+                                                                          `rustle panel-psv`; fixed text and data in
                                                                           src.html, nothing here recalculates it
 
 WHAT WAS CHECKED, WHAT DIFFERS FROM THE RUN OF 22 DECEMBER

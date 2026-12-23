@@ -3,7 +3,7 @@
 //!   utilities trunc5 GTF BAM OUT_GTF [THREADS]                      tools/trunc5.py (register 1677; opt-in stage `trunc5`)
 //!   utilities shiftdrop GTF BAM OUT_GTF [THREADS]                   tools/shiftdrop.py with bench/famcmp alt_events.load,
 //!                                                                   shift_class.index / partners, shift_reads.count (stage `shiftdrop`)
-//!   utilities alt-ends GTF BAM FASTA OUT_GTF [THREADS]              tools/alt_ends.py (opt-in stage `altends`)
+//!   utilities alt-ends GTF BAM FASTA OUT_GTF [THREADS]              (opt-in stage `altends`)
 //!   utilities long-intron-rival BAM FINAL.gtf OUT.gtf OUT.tsv [AS_WINDOW [THREADS]]
 //!                                                                   tools/long_intron_rival.py (RUSTLE_LONG_INTRON_RIVAL, default on;
 //!                                                                   reads the BAM itself, no samtools)
@@ -330,7 +330,10 @@ pub fn shiftdrop(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> 
     Ok(())
 }
 
-// ---- tools/alt_ends.py ----
+// ---- alternative 3' ends (stage `altends`; docs/STEP0_tool_match_2026-11-11.md §11) ----
+// A multi-exon transcript line whose commonest full-chain primary read 3' end lies more than MIN_DIST bp from the emitted 3' end
+// and has >= MIN_READS reads gets alt_tes (1-based), alt_tes_reads "n/total", alt_tes_polya_signal (AATAAA / ATTAAA 5-40 bp
+// upstream) and alt_tes_a_rich (genome after it: >= 12 A in 20 bp or 6 in a row = internal-priming signature). No coordinate changes.
 
 const MIN_DIST: i64 = 10;
 const MIN_READS: usize = 2;
@@ -705,7 +708,7 @@ mod tests {
         assert_eq!(chain_reads(gtf).unwrap()[&("c", "+")], IndexMap::<Chain, u64>::from([(vec![(20, 40)], 3)]));
     }
 
-    /// alt_ends.py selftest
+    /// alternative ends
     #[test]
     fn alt_ends_follow_the_script() {
         assert_eq!(alt_end(&[900, 900, 900, 1000], true, 1000), Some((900, 3, 4))); // commonest end upstream of the emitted one

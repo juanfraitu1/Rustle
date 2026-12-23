@@ -15,7 +15,7 @@ mod rust_ports {
 
     /// the scripts of ported steps that are still files (libraries, or modes without a port), with the mode the driver
     /// used to pass ("" = none): a line of the wrapper's list starts with it
-    const PORTED: [&str; 8] = ["gtf_ptc.py", "chainscore.py apply", "frac_rescue.py", "one_read_loci.py", "multicopy_rescue.py candidates", "oneread_tier.py", "oneread.py", "ranked_list.py"];
+    const PORTED: [&str; 5] = ["gtf_ptc.py", "one_read_loci.py", "multicopy_rescue.py candidates", "oneread.py", "ranked_list.py"];
 
     use super::common::root;
     fn ok(cmd: &str) -> bool {
@@ -80,7 +80,7 @@ mod script_handover {
     // speed 2026-12-18: `tie-table` itself is called too, by the multicopy run beside families (copies then reads its table)
     const HANDED: [&str; 12] = ["family-report", "locus-reps", "merged-table", "support-tier", "unspliced-members", "cap-stage", "em-label", "end-choice", "provenance", "read-class", "tie-table", "hap-report"];
     /// the scripts of those commands that are still files: Python must not be asked for them
-    const SCRIPTS: [&str; 7] = ["capg.py", "em_filter.py", "end_choice.py", "multicopy_rescue.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
+    const SCRIPTS: [&str; 5] = ["em_filter.py", "end_choice.py", "multicopy_rescue.py", "psv_labels.py", "read_class.py"];
 
     fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {
         let o = Command::new("bash").args(["-c", cmd]).current_dir(dir).envs(env.iter().map(|(k, v)| (*k, v.as_str()))).output().expect("run bash");
@@ -164,6 +164,49 @@ mod script_handover {
         // r1, r2 on A; r3, r7 (550 of its 600 bases) on B; r4 on C; r5 other strand, r6 a third of its bases on A
         assert_eq!(read("o.tsv"), "family_id\tgroup\tcopies\treads\tfamily_reads\tshare\tloci\nF\tF.G1\t2\t4\t5\t0.8000\tA,B\nF\tF.G2\t1\t1\t5\t0.2000\tC\n");
         assert_eq!(read("e.tsv"), "family_id\tgroup\tcopies\treads\tfamily_reads\tshare\tloci\tclear_reads\texpressed\nF\tF.G1\t2\t4\t5\t0.8000\tA,B\t1,2\tB\nF\tF.G2\t1\t1\t5\t0.2000\tC\t1\t.\n");
+    }
+
+    /// Row 2604: `rustle panel-psv label` on a two-gene BAM. A lacks the base at 10 that the panel's A allele has (= B's reference base):
+    /// the panel's read p moves to A, the reference's read r (aligned from FASTA, no qualities) stays.
+    #[test]
+    fn panel_psv_moves_the_read_of_a_known_allele() {
+        let have = |c: &str| Command::new("bash").args(["-c", c]).output().is_ok_and(|o| o.status.success());
+        if !have("command -v samtools") {
+            assert!(std::env::var("REQUIRE_PORT_TEST").is_err(), "REQUIRE_PORT_TEST is set and samtools is not on PATH");
+            eprintln!("SKIPPED panel_psv: needs samtools");
+            return;
+        }
+        let dir = common::scratch().join("panel_psv");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = "ACGGTCATTGCAGTACCTGAGGATCTTACGCATCGGTTAACCGTAGCTAAGTCCATGCAG"; // position 10: C, in B and in the panel's A: G
+        let (read, q) = (format!("{}G{}", &a[..10], &a[11..]), format!("{}{}", "I".repeat(59), "5"));
+        assert_eq!(&a[10..11], "C");
+        let head = "gene\tname\tchrom\tstrand\texons\tn\tsubstitutions\tmissing\nA\tA\tc\t+\t0-20,100-140\t1\t\t\nB\tB\tc\t+\t1000-1060\t9\t\t\n";
+        std::fs::write(dir.join("t"), format!("{head}A\tA\tc\t+\t0-20,100-140\t9\t10G\t\n")).unwrap();
+        std::fs::write(
+            dir.join("i.sam"),
+            format!(
+                "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:c\tLN:5000\n@CO\tkept\n\
+                 p\t256\tc\t1\t0\t10=1X9=80N40=\t*\t0\t0\t*\t*\tms:i:50\tcm:i:3\n\
+                 r\t0\tc\t1\t7\t20=80N40=\t*\t0\t0\t{a}\t*\tms:i:60\n\
+                 p\t0\tc\t1001\t7\t30=1X29=\t*\t0\t0\t{read}\t{q}\tms:i:55\n\
+                 r\t256\tc\t1001\t0\t10=1X19=1X29=\t*\t0\t0\t*\t*\tms:i:50\n\
+                 u\t4\t*\t0\t0\t*\t*\t0\t0\tACGT\t*\n"
+            ),
+        )
+        .unwrap();
+        let exe = env!("CARGO_BIN_EXE_rustle");
+        sh(&dir, &format!("samtools view -b --no-PG -o i.bam i.sam && samtools index i.bam && '{exe}' panel-psv label t i.bam o.tsv --bam o.bam --threads 2"), &[]);
+        let v: Vec<String> = std::fs::read_to_string(dir.join("o.tsv")).unwrap().lines().skip(1).map(|l| l.split('\t').take(2).collect::<Vec<_>>().join(" ")).collect();
+        assert_eq!(v, ["p moved", "r supported"]);
+        let o = sh(&dir, "samtools view -h --no-PG o.bam", &[]);
+        let l: Vec<&str> = o.lines().collect();
+        assert_eq!(l[2], "@CO\tkept");
+        assert_eq!(l[3], format!("p\t0\tc\t1\t1\t10=1X9=80N40=\t*\t0\t0\t{read}\t{q}\tcm:i:3\tom:i:50\tms:i:56"));
+        assert_eq!(l[5], format!("p\t256\tc\t1001\t0\t30=1X29=\t*\t0\t0\t{read}\t{q}\tms:i:55")); // the old primary keeps its bases, as a secondary
+        assert_eq!((l.len(), l[7]), (8, "u\t4\t*\t0\t0\t*\t*\t0\t0\tACGT\t*")); // reads without a place stay in the file
+        assert!(l[4].starts_with("r\t0\t") && l[6].starts_with("r\t256\t"));
     }
 
     /// Audit 2026-12-13: the README's install check (`test_data/synthetic_family`, a two-copy family) had no test. `all` must end

@@ -219,7 +219,7 @@ fn bound(m: f64, y: f64) -> Result<f64> {
 }
 
 /// Python 3.12's sum() of floats from the int 0: Neumaier's compensated sum
-fn py_sum(mut it: impl Iterator<Item = f64>) -> f64 {
+pub(super) fn py_sum(mut it: impl Iterator<Item = f64>) -> f64 {
     let Some(first) = it.next() else { return 0.0 };
     let (mut s, mut c) = (0.0 + first, 0.0f64);
     for x in it {
