@@ -9,8 +9,7 @@ cell = lambda d, t: f'<td><b>{d[t][0]}</b> of {d[t][1]}<br><span class="mu">{d[t
 fig = ('<!--ERCC--><figure class="card"><div class="plot"><h3>ERCC spike-ins (unspliced): Rustle finds ' + f'{es["Rustle"][0]} of {ne} in mouse ES and {ht["Rustle"][0]} of {nh} in mouse heart' + '</h3></div><div class="scroll"><table class="wt"><thead><tr><th>Tool</th>'
        f'<th>Mouse ES, {ne} ERCCs with 3 or more reads</th><th>Mouse heart, {nh} ERCCs with 3 or more reads</th></tr></thead><tbody>'
        + ''.join(f'<tr><td>{t}</td>{cell(es, t)}{cell(ht, t)}</tr>' for t in ('Rustle', 'StringTie', 'IsoQuant', 'FLAIR')) + '</tbody></table></div>'
-       '<figcaption>Found = a single-exon transcript on the + strand covering 0.8 of the ERCC; other models = every further transcript on an ERCC sequence (a piece, the other strand, or spliced). '
-       'Heart: the reads are tail-trimmed and stop just before the poly-A run that ends each ERCC reference sequence, so Rustle\'s internal-priming filter removes them; 5 come back through later steps.</figcaption></figure>'
+       '<figcaption>Found = a single-exon transcript on the + strand covering 0.8 of the ERCC; other models = every further transcript on an ERCC sequence (a piece, the other strand, or spliced).</figcaption></figure>'
        '<style>.wt{border-collapse:collapse;width:100%;font-size:.85rem}.wt th,.wt td{text-align:left;vertical-align:top;padding:.4rem .6rem;border-bottom:1px solid var(--line)}.wt th{font-weight:600;color:var(--muted)}.wt .mu{color:var(--muted)}</style><!--/ERCC-->')
 p = sys.argv[1]; h = open(p).read(); h = re.sub(r'\n?<!--ERCC-->.*?<!--/ERCC-->', '', h, flags=re.S)
 a = h.index('<!--/MISS-->') + len('<!--/MISS-->'); h = h[:a] + '\n' + fig + h[a:]
