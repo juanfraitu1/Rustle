@@ -3814,10 +3814,20 @@ copy, on 396 planted gorilla copies and 16 real orangutan loci (pri against alt)
 - Adding the copy moves 100 % of its reads and 0 % of the resident ones.
 - Clipping marks only copies >= 5 % away. Junction novelty marks only a different structure.
 
+**5. Copy or allele, from RNA alone (row 2612, 2026-12-23; a test, nothing wired).** Known copies removed from the genome, reads realigned.
+- **X and Y of a male, away from the pseudoautosomal regions: yes.** One allele there, so a second sequence is a second copy. Two orangutans not used to
+  set the rule: 0 of 63 loci called where nothing was removed (227 of 1,543 on autosomes at the same cut); 10 of 28 loci holding a removed copy's reads
+  called, 9 of 13 away from the chromosome ends (that split is post hoc).
+- **Autosomes, RNA of several people: mostly.** A copy everyone carries shows both sequences in nearly every person. HG002 with 80 copies removed, 8 other
+  donors: 31 of 44 removed-copy clusters called, 31 of 36 calls right, 5 of 178 nulls called; the bar on nulls where HG002 itself shows both sequences
+  fails (5 of 37, bar 0.10). 23 of the 80 copies are called; most of the rest never form a usable cluster.
+- **Autosomes, one person: no way found** (rows 2010, 2181, 2194, 2476).
+- No natural missing copy is shown: all positives were removed by hand. How to repeat: `RETRY.md` in workspace `r2612_copy_or_allele`.
+
 ### What may be said
 - Claimed: a sequence the reference lacks is found when it is distinguishable (>= 1 %, >= 20 reads, in a family). Its reads
   then get a place of their own, on the individual's own reference and on another's.
-- Not claimed: that a placed sequence is a copy rather than an allele (closed: second individual row 2194, graph forms
+- Not claimed: that a placed sequence is a copy rather than an allele (exceptions with evidence: example 5; otherwise closed: second individual row 2194, graph forms
   2251-2266, frozen hallmark detector row 2476: on the T2T orangutans' own haplotypes, PPY + PAB pooled, it finds 9 of 20 missing copies and 9 of 126 calls are copies; most other calls are reads that fit the other haplotype better, i.e. real haplotype differences); completeness (2 of 10 on PPY); copy number (a DNA quantity, row 1594);
   the missing copy's own transcript models (a model on `PLACED_i` follows the nearest known copy, row 2073).
 - The hallmark columns rank; they do not decide. Equidistance >= 0.9 is the strongest sign seen on real reads (2 of 2 found
