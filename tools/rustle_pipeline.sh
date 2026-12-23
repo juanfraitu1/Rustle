@@ -1316,8 +1316,8 @@ case "${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01}" in ""|*[!0-9.]*|*.*.*) echo "[rus
 # normal run (there snapping comes first). Exact per-transcript reasons of a normal run would need the assembler to write them.
 if [ "${RUSTLE_ASSEMBLY_POLISH:-full}" = none ]; then RUSTLE_POLISH_JUNCTION_SNAP=off; RUSTLE_POLISH_JUNCTION_RATIO=0; RUSTLE_POLISH_TSS=off; fi
 case "${RUSTLE_ASSEMBLY_POLISH:-full}" in full|none) ;; *) echo "[rustle_pipeline] RUSTLE_ASSEMBLY_POLISH must be full or none (got '$RUSTLE_ASSEMBLY_POLISH')" >&2; exit 2 ;; esac
-# RUSTLE_POLISH_MONO_SHADOW=1 turns the shadow rule on (OFF by default since 2026-12-23, user, row 2610: off until it is reworked; unset or 0 = no shadow rule)
-case "${RUSTLE_POLISH_MONO_SHADOW:-0}" in 1) MONO_SHADOW=--polish-mono-shadow ;; 0) MONO_SHADOW= ;; *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SHADOW must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SHADOW')" >&2; exit 2 ;; esac
+# RUSTLE_POLISH_MONO_SHADOW=0 turns the shadow rule off (unset or 1 = on; it was off by default for a few hours on 2026-12-23, eedd54a7, row 2610)
+case "${RUSTLE_POLISH_MONO_SHADOW:-1}" in 1) MONO_SHADOW=--polish-mono-shadow ;; 0) MONO_SHADOW= ;; *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SHADOW must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SHADOW')" >&2; exit 2 ;; esac
 POLISH="--assembly-polish ${RUSTLE_ASSEMBLY_POLISH:-full} --polish-isoform-fraction ${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01} $MONO_SHADOW --polish-mono-quantile ${RUSTLE_POLISH_MONO_QUANTILE:-0.82} --polish-ism-ratio ${RUSTLE_POLISH_ISM_RATIO:-0.3} --polish-retained-ratio ${RUSTLE_POLISH_RETAINED_RATIO:-10}"
 # RUSTLE_POLISH_ISM_RATIO=R (register 1810; unset = 0.3 since 2026-11-18, 0.7 = the command before): a transcript whose intron chain is a
 # contiguous part of a longer assembled chain is kept when it has at least R times that chain's reads. 0.7 was overfit to the primate
