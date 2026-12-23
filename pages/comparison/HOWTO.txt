@@ -71,9 +71,7 @@ Not reproducible from this folder (frozen in tables/ and build/src)
   - The other tools' SQANTI3 counts against RefSeq: they are inside build/src/sq.html.
   - The CAT reference GTFs ($PAGES_RUNS/cat/ref/SPECIES.gtf by lib/togtf.py; SPECIES.genes.gtf had no script).
   - tables/prev: the build of 2026-12-08 (reference for the "no other tool's number moved" checks, other tools' CAT SQANTI3 counts).
-  - phased.html: a restyled copy of artifact 86334071 at version 1797922961-d6e4. To update it, download that artifact's
-    index.html to build/src/phased_source.html and rebuild. The copy here had its text cut by hand on 2026-12-22
-    (default thresholds, register rows, repeated notes): a fresh download brings that text back.
+  - phased.html: its tables are of 21 Dec 2026 (see "Phasing page" below); rerunning IsoPhase and HapIso is not scripted here.
   - The Rustle runs behind the current tables used the driver of 10 Dec 2026 (guided arm: junction gate, row 2328) and,
     for the quant tab, of 22 Dec. Today's driver gives other numbers; that is the point of (b).
   - The jobs here were copied from the workspace with their paths turned into variables. They pass a syntax check;
