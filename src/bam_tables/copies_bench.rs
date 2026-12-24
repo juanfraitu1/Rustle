@@ -47,7 +47,7 @@
 //!   of one genome-wide `outside` (row 1877). Writes OUT, OUT.loci.tsv (per locus: true and predicted counts), OUT.groups.tsv.
 use super::eq_classes::{load_meta, summarise};
 use super::{contigs_of, each_record, em_weighted, load_loci, load_ties, locus_of, parse, rc, scan, windows, Iv, Part, OUTSIDE};
-use crate::graph_tree::{py_sum, Mt};
+use crate::graph::tree::Mt;
 use anyhow::{bail, ensure, Context, Result};
 use indexmap::{IndexMap, IndexSet};
 use rayon::prelude::*;

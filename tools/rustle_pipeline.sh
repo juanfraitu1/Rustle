@@ -421,12 +421,12 @@
 #   tools/rustle_pipeline.sh graphcmp --bam B --fasta G --out PREFIX   OPT-IN (register 2249): PREFIX.fam.graphcmp/ = per family one
 #     variation graph of its copies' loci with the assembled transcripts as paths, g2g.tsv (which junctions and intron chains of one
 #     copy another copy has the sites for, and uses), g2s.tsv + g2s.genome.gtf (the nearest spliced copy's junctions written in each
-#     copy's own coordinates, no aligner), summary.tsv. Needs minimap2, seqwish, vg, samtools on PATH (pixi environment `graph`).
-#     Copies without transcripts are added with `tools/graph_compare.py stage ... --extra LOCI.tsv`. Reads the families output only.
+#     copy's own coordinates, no aligner), summary.tsv. Needs minimap2, seqwish, vg on PATH (pixi environment `graph`).
+#     Copies without transcripts are added with `rustle graph stage ... --extra LOCI.tsv`. Reads the families output only.
 #   tools/rustle_pipeline.sh graph --bam B --fasta G --out PREFIX   DEFAULT last in `all` (register 2569, user 2026-12-21; RUSTLE_GRAPH=0
 #     off, =1 required; skipped with a note when seqwish / vg are not on PATH), or by name: the family variation graph as
 #     the place every stage's result is written. PREFIX.graph/ = graphcmp's per-family graph (copies, assembled transcripts and, when
-#     PREFIX.hap.vcf exists, each copy's two haplotypes as paths) + tools/graph_aggregate.py: per family paths.tsv (per path: copy
+#     PREFIX.hap.vcf exists, each copy's two haplotypes as paths) + `rustle graph aggregate`: per family paths.tsv (per path: copy
 #     label, PSV label, EM status / reads, `missing` verdict + status, psv_clusters, candidates, editing, pseudogene, relatives,
 #     sibling, repeat, eq_group / eq_em, isoform_use_p / call, hap_junction_calls, hom, psi_differs, exonmap, guided (transcripts),
 #     reads), reads.tsv.gz (per read: primary copy, tied copies, transcript, haplotype, placed, class, em_share), family.gfa (the
@@ -443,7 +443,7 @@
 #     RUSTLE_GRAPH_TIMEOUT seconds (default 600) keeps the same tables in genome coordinates, status `linear`. Changes no product.
 #     RUSTLE_PANEL=DIR (OPT-IN again since 2026-12-22, user; was the default with the sidecar FASTA.panel on 2026-12-21, rows 2585 / 2586;
 #     needs RUSTLE_GRAPH_SITES=1):
-#     a haplotype panel read off its family graphs (tools/panel_graph.py build + sites: X.sites.vcf, X.cover.bed on this genome).
+#     a haplotype panel read off its family graphs (`rustle graph panel build` + `sites`: X.sites.vcf, X.cover.bed on this genome).
 #     FAMILY/family.panel_sites.tsv then says per phased site of the sample how many panel sequences carry its base (HG002 / A119b,
 #     unseen families: 0.906 / 0.922 of PASS sites are panel alleles, `editing` sites 0 of 19). Changes no other file.
 #     After stage `placed` on the same prefix (PREFIX.placed.fa not older than PREFIX.fam.copies.tsv) each placed sequence is a
@@ -457,11 +457,11 @@
 #     --boundary (register 2536b): a `lacks` junction whose exon boundary a spliced alignment of the source transcript puts elsewhere
 #     becomes `moved` (about 1 in 20; a lift artifact, not a splicing difference). Use both before reading `lacks` as a difference
 #     (test_data/xlift_example, docs/WALKTHROUGH.md section 7).
-#     Variation graphs per gene (graph to graph, graph to genome): `tools/xlift.py graphs` (pixi environment `graph`, python3 + pysam). The stage itself is
-#     `annot_utils xlift lift / compare` (row 2570) and needs minimap2, samtools. The lift places each gene once: inside multi-copy families read `lacks` as this copy, not this species.
+#     Variation graphs per gene (graph to graph, graph to genome): `rustle xlift graphs` (seqwish, vg on PATH: pixi environment `graph`). The stage itself is
+#     `rustle xlift lift / compare` and needs minimap2, samtools. The lift places each gene once: inside multi-copy families read `lacks` as this copy, not this species.
 #     --copies (register 2530): the lift also writes PREFIX.xlift.copies.gtf / .copies.introns.tsv, every other placement of a gene
 #     reaching identity 0.9: inside multi-copy families the place per copy. --families: per family of PREFIX.fam.copies.tsv one
-#     cross-genome transcriptome variation graph (tools/xlift.py famgraphs; needs seqwish, vg on PATH, pixi environment `graph`):
+#     cross-genome transcriptome variation graph (`rustle xlift famgraphs`; needs seqwish, vg on PATH, pixi environment `graph`):
 #     the family's copies (paths FAMILY.i) and the places their genes lifted to (TGT# paths, the target's own assembled
 #     transcripts inside them when --target-gtf) with every isoform as a path (vg rna) and, with PREFIX.hap.vcf, each copy's two
 #     haplotypes as exact-tied paths HAP1# / HAP2# -> PREFIX.xlift.famgraphs/FAMILY/{graph.gfa, spliced.gfa, g2g.tsv,
@@ -470,8 +470,8 @@
 #     above --max-copies (100) are skipped with a note. The family graph of the `graph` stage turned into a transcriptome VG
 #     spanning both genomes: which isoforms the other species has, at which places, and which PSVs / haplotype alleles it spells.
 #     --species SPECIES.tsv (tag TAB genome.fa TAB lift-prefix [TAB assembly.gtf], one row per species, the lift-prefix
-#     of an `annot_utils xlift lift` of this assembly to that species' genome) puts a whole panel on one graph per
-#     family; tools/graph_tree.py then averages the per-family path sharing (g2g.tsv) between species into a
+#     of a `rustle xlift lift` of this assembly to that species' genome) puts a whole panel on one graph per
+#     family; `rustle graph tree` then averages the per-family path sharing (g2g.tsv) between species into a
 #     genome-wide neighbor-joining tree (OUT.tree.nwk + the distance matrix + a per-family agreement report): the
 #     register question (docs/FAMILIES.md: neighbour joining in place of IQ-TREE) answered without per-family MSAs.
 #   tools/rustle_pipeline.sh sdcontext --fasta G --out PREFIX   DEFAULT in `all` after copies when the genome has a SEDEF BED (row 2480, user 2026-12-18; RUSTLE_SD_CONTEXT=0 off, =1 required): SD context of
@@ -2819,19 +2819,19 @@ stage_exonmap() {
 }
 # graphcmp: OPT-IN, named only (register 2249, never part of `all`). A view of the families stage output; changes none of it.
 stage_graphcmp() {
-  local s="$RP_DRIVER_DIR/graph_compare.py" gtf="$OUT.final.gtf"
+  local gtf="$OUT.final.gtf"
   [ -s "$gtf" ] || gtf="$OUT.gtf"
   [ -s "$OUT.fam.copies.tsv" ] || { echo "[rustle_pipeline] graphcmp needs $OUT.fam.copies.tsv (run families first)" >&2; exit 2; }
   [ -s "$gtf" ] || { echo "[rustle_pipeline] graphcmp needs the assembly $OUT.final.gtf or $OUT.gtf (run assemble first)" >&2; exit 2; }
   [ ! "$OUT.fam.copies.tsv" -ot "$OUT.gtf" ] || { echo "[rustle_pipeline] graphcmp: $OUT.fam.copies.tsv is older than $OUT.gtf (another assembly): run families again" >&2; exit 2; }
   rm -rf "$OUT.fam.graphcmp"
-  ${RUSTLE_PYTHON:-python3} "$s" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.fam.graphcmp" > "$OUT.fam.graphcmp.log" 2>&1 \
+  rs_run graph stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.fam.graphcmp" > "$OUT.fam.graphcmp.log" 2>&1 \
     || { echo "[rustle_pipeline] graphcmp failed (see $OUT.fam.graphcmp.log); the families output is unaffected" >&2; exit 1; }
   say "graphcmp: $(tail -1 "$OUT.fam.graphcmp.log")"
 }
 # graph: OPT-IN, named only (register 2569, never part of `all`). graphcmp's family graphs with every stage's result joined on.
 stage_graph() {
-  local gtf="$OUT.final.gtf" py=${RUSTLE_PYTHON:-python3} vcf= pl= pn=${RUSTLE_PANEL-}
+  local gtf="$OUT.final.gtf" vcf= pl= pn=${RUSTLE_PANEL-}
   [ -z "${RUSTLE_PANEL-}" ] || [ -d "$RUSTLE_PANEL" ] || { echo "[rustle_pipeline] graph: RUSTLE_PANEL is not a directory: $RUSTLE_PANEL" >&2; exit 2; }
   [ -d "$pn" ] || pn=
   [ -s "$gtf" ] || gtf="$OUT.gtf"
@@ -2843,8 +2843,8 @@ stage_graph() {
   # family workers: every thread up to 8, a quarter of the threads above 32 (4 cores: 1261 -> 302 s on A119b, tables identical)
   local gj=$(( JOB_THREADS < 8 ? JOB_THREADS : 8 )); [ $(( JOB_THREADS / 4 )) -le "$gj" ] || gj=$(( JOB_THREADS / 4 ))
   rm -rf "$OUT.graph"
-  { export RUSTLE_GRAPH_JOBS="${RUSTLE_GRAPH_JOBS:-$gj}"; RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPHCMP_PLACED="$pl" RUSTLE_GRAPHCMP_PANEL="$pn" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" $py "$RP_DRIVER_DIR/graph_compare.py" stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
-      && rs_run graph-aggregate aggregate "$OUT" "$OUT.graph"; } > "$OUT.graph.log" 2>&1 \
+  { export RUSTLE_GRAPH_JOBS="${RUSTLE_GRAPH_JOBS:-$gj}"; RUSTLE_GRAPHCMP_VCF="$vcf" RUSTLE_GRAPHCMP_PLACED="$pl" RUSTLE_GRAPHCMP_PANEL="$pn" RUSTLE_GRAPH_TIMEOUT="${RUSTLE_GRAPH_TIMEOUT:-600}" rs_run graph stage "$OUT.fam" "$FASTA" "$gtf" "$OUT.graph" \
+      && rs_run graph aggregate "$OUT" "$OUT.graph"; } > "$OUT.graph.log" 2>&1 \
     || { echo "[rustle_pipeline] graph failed (see $OUT.graph.log); the run's products are unaffected" >&2; exit 1; }
   say "graph: $(tail -1 "$OUT.graph.log")"
 }
@@ -2868,8 +2868,7 @@ stage_xlift() {
   [ "${XLIFT_FAMILIES:-0}" = 1 ] || return 0
   [ -s "$OUT.fam.copies.tsv" ] || { echo "[rustle_pipeline] xlift --families needs $OUT.fam.copies.tsv (run families first)" >&2; exit 2; }
   [ -s "$TARGET.fai" ] || samtools faidx "$TARGET" >> "$OUT.xlift.log" 2>&1 || { echo "[rustle_pipeline] xlift --families needs samtools faidx on $TARGET" >&2; exit 2; }
-  local py=${RUSTLE_PYTHON:-python3}
-  "$py" "$RP_DRIVER_DIR/xlift.py" famgraphs "$OUT" "$FASTA" "$TARGET" "$gtf" "$OUT.xlift" ${TARGET_GTF:+"$TARGET_GTF"} ${XLIFT_SPECIES:+--species "$XLIFT_SPECIES"} --threads "$THREADS" >> "$OUT.xlift.log" 2>&1 \
+  rs_run xlift famgraphs "$OUT" "$FASTA" "$TARGET" "$gtf" "$OUT.xlift" ${TARGET_GTF:+"$TARGET_GTF"} ${XLIFT_SPECIES:+--species "$XLIFT_SPECIES"} --threads "$THREADS" >> "$OUT.xlift.log" 2>&1 \
     || { echo "[rustle_pipeline] xlift famgraphs failed (see $OUT.xlift.log); the lift and comparison stand" >&2; exit 1; }
   say "$(tail -1 "$OUT.xlift.log")"
 }

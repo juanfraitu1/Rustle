@@ -11,9 +11,7 @@ mod bam_tables;
 mod candidate_copies;
 mod copy_assign;
 mod family_score;
-mod graph_aggregate;
-mod graph_compare;
-mod graph_tree;
+mod graph;
 mod gw_family_catalog;
 mod mcl_families;
 mod minilift;
@@ -25,7 +23,7 @@ mod utilities;
 
 type Main = fn(Vec<String>) -> Result<()>;
 
-const PROGRAMS: [(&str, &str, Main); 14] = [
+const PROGRAMS: [(&str, &str, Main); 12] = [
     ("copy-assign", "reads -> loci -> isoforms (--assemble-only), and reads -> copies", copy_assign::main),
     ("mcl-families", "gene families from an assembly", mcl_families::main),
     ("as-table", "alignment score table of a BAM", as_table::main),
@@ -34,9 +32,7 @@ const PROGRAMS: [(&str, &str, Main); 14] = [
     ("gw-family-catalog", "the legacy copy catalog", gw_family_catalog::main),
     ("family-score", "score families against a truth table", family_score::main),
     ("copy-phasing", "phase one gene group's reads into copies", |a| { phase::main(a); Ok(()) }),
-    ("graph-compare", "compare transcripts as splice graphs", graph_compare::main),
-    ("graph-aggregate", "join every stage's result on the family graphs", graph_aggregate::main),
-    ("graph-tree", "trees from family graphs", graph_tree::main),
+    ("graph", "variation graphs of gene families: build, compare, join every stage's result, trees, haplotype panels", graph::main),
     ("minilift", "lift an annotation to another assembly", minilift::main),
     ("usage", "differential isoform and junction usage between conditions", usage::main),
     ("soto", "Soto 2025's SD98 gene families", soto::main),
@@ -48,9 +44,12 @@ const GROUPS: [(&str, fn() -> clap::Command, Main); 3] = [
     ("bam-tables", bam_tables::Cli::command, bam_tables::main),
 ];
 
+/// Former programs that are now commands of `graph`.
+const FORMER: [(&str, Main); 3] = [("graph-compare", graph::main), ("graph-aggregate", graph::main), ("graph-tree", |mut a| { a.insert(1, "tree".into()); graph::main(a) })];
+
 /// The function behind `name`, and whether `name` itself is an argument of it (a command of a group).
 fn find(name: &str) -> Option<(Main, bool)> {
-    let programs = PROGRAMS.iter().map(|p| (p.0, p.2)).chain(GROUPS.iter().map(|g| (g.0, g.2)));
+    let programs = PROGRAMS.iter().map(|p| (p.0, p.2)).chain(GROUPS.iter().map(|g| (g.0, g.2))).chain(FORMER);
     if let Some((_, f)) = programs.into_iter().find(|p| p.0 == name) {
         return Some((f, false));
     }

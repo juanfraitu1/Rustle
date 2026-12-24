@@ -1,72 +1,77 @@
-//! Rust version of the comparing half of tools/graph_compare.py, tables byte for byte the script's
-//! (the script stays the readable reference and keeps `stage`, which builds the graphs):
-//!   graph_compare g2g DIR [--node-pairs | --near-ends | --by-column]                          -> DIR/g2g.tsv
-//!   graph_compare g2s DIR [--truth T.gtf] [--direct] [--node-pairs | --near-ends | --by-column] -> DIR/g2s.tsv, DIR/g2s.gtf
-//!   graph_compare junctions DIR OUT.tsv [--near-ends]                                          -> gene_graph.py's junctions.tsv, by position
-//! DIR holds spliced.gfa, tx.info.tsv, loci.fa, tx.gtf (and loci.paf for --by-column), as gene_graph.build writes them.
-//! What a junction is and when it is carried to another copy is documented at the top of the script.
+//! The splice graphs of a family's copies compared with each other (graph to graph), and one copy's junctions and transcripts
+//! written in another copy's own coordinates (graph to sequence), on a folder made by `graph stage` (registers 2249-2272).
+//! DIR holds spliced.gfa, tx.info.tsv, loci.fa, tx.gtf (and loci.paf for --by-column).
+//!
+//! A copy's JUNCTIONS are the introns of its transcripts in tx.gtf, at their positions on the copy's own path. Two copies share a
+//! junction when the last exon base and the first base of the next exon lie on the same two graph bases, same direction. It is
+//! CARRIED to copy B at the positions where B's path passes those two bases: once each = one intron; n times each, alternating
+//! donor, acceptor, donor, acceptor = n introns (tandem units inside B); anything else is not carried. A chain is carried when
+//! every junction is carried to exactly one intron. No aligner runs; the graph is the coordinate system. The NEAREST copy of B is
+//! the spliced copy sharing the largest share of graph bases with it (shared node bases / shorter locus).
+//! g2g.tsv, per ordered pair of spliced copies A, B: A's junctions, those carried to B, those B uses; the same for whole chains.
+//! g2s.tsv, per copy B: junctions and chains carried from its nearest spliced copy (`near_`) and junctions used by at least half of
+//! the spliced copies that carry them to B (`maj_`), how many have a GT/GC..AG motif in B, and how many are B's own (`own`), in
+//! T.gtf (`truth`: exons in locus coordinates, seqname = copy) or in a spliced alignment of the nearest copy's transcripts
+//! (`direct`). g2s.gtf: the carried chains as transcripts in B's locus coordinates, 50 bases of exon at each end.
+//! --node-pairs (register 2249, the default before 2026-12-09): a junction = an edge a transcript path uses that its own locus
+//! path does not; one on a node that occurs twice on a locus path is not carried.
+//! --near-ends (register 2263): an intron end is held by two graph bases, the exon's end base and the next base into the exon;
+//! ends that share either one are one end, through a third copy too. --by-column (register 2272): an intron end is also the
+//! position it is ALIGNED to in another copy (loci.paf, plus strand), because seqwish joins identical bases only.
 //! shortcut: the junctions table sorts and prints node names the way Python's repr does for plain names (vg's numbers);
 //! a node name with a quote or a backslash would sort differently. Upgrade if graphs ever carry such names.
 
+use super::{gfa, sh, Gfa};
 use anyhow::{bail, Context, Result};
-use clap::{Parser, Subcommand};
 use indexmap::IndexMap;
+use rustle::int;
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
 
-#[derive(clap::Args, Clone, Copy)]
-struct Mode {
+#[derive(clap::Args, Clone, Copy, Default, PartialEq)]
+pub struct Mode {
     /// The node rule of register 2249: a junction is an edge of the spliced graph.
     #[arg(long)]
-    node_pairs: bool,
+    pub node_pairs: bool,
     /// Register 2263: an intron end is held by its end base and the next base into the exon.
     #[arg(long)]
-    near_ends: bool,
+    pub near_ends: bool,
     /// Register 2272: an intron end is also the position it is aligned to in DIR/loci.paf.
     #[arg(long)]
-    by_column: bool,
+    pub by_column: bool,
 }
 
-#[derive(Parser)]
-#[command(name = "graph_compare", about = "Compare the splice graphs of a family's copies (Rust version of tools/graph_compare.py g2g / g2s / junctions)")]
-struct Cli {
-    #[command(subcommand)]
-    cmd: Cmd,
+#[derive(clap::Args)]
+pub struct G2gArgs {
+    dir: String,
+    #[command(flatten)]
+    mode: Mode,
 }
 
-#[derive(Subcommand)]
-enum Cmd {
-    /// Per ordered pair of spliced copies: junctions and chains carried from one to the other.
-    G2g {
-        dir: String,
-        #[command(flatten)]
-        mode: Mode,
-    },
-    /// Per copy: junctions and chains carried from its nearest spliced copy and from the majority.
-    G2s {
-        dir: String,
-        #[arg(long)]
-        truth: Option<String>,
-        /// Also the junctions of `minimap2 -x splice` of the nearest copy's transcripts on the copy's locus.
-        #[arg(long)]
-        direct: bool,
-        #[command(flatten)]
-        mode: Mode,
-    },
-    /// used / site / absent per copy for every junction, by position.
-    Junctions {
-        dir: String,
-        out: String,
-        #[arg(long)]
-        near_ends: bool,
-    },
+#[derive(clap::Args)]
+pub struct G2sArgs {
+    dir: String,
+    #[arg(long)]
+    truth: Option<String>,
+    /// Also the junctions of `minimap2 -x splice` of the nearest copy's transcripts on the copy's locus.
+    #[arg(long)]
+    direct: bool,
+    #[command(flatten)]
+    mode: Mode,
 }
 
-type Iv = (i64, i64);
+#[derive(clap::Args)]
+pub struct JunctionsArgs {
+    dir: String,
+    out: String,
+    #[arg(long)]
+    near_ends: bool,
+}
+
+pub type Iv = (i64, i64);
 /// An intron end or a graph place. kind: 0 donor end, 1 acceptor end, 2 / 3 the next base into the exon ('dn' / 'an'),
 /// BASE a bare graph base, STEP a whole oriented node (node rule).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
-struct End {
+pub struct End {
     kind: u8,
     node: u32,
     off: i64,
@@ -74,36 +79,34 @@ struct End {
 }
 const BASE: u8 = 4;
 const STEP: u8 = 5;
-type Junction = (End, End);
+pub type Junction = (End, End);
 type Step = (u32, u8);
 
-struct Graph {
+pub struct Graph {
     dir: String,
     by_position: bool,
     near: bool,
     names: Vec<String>,                              // node names
     len: Vec<i64>,                                   // node lengths
     seq: IndexMap<String, String>,                   // loci.fa
-    copies: Vec<String>,
+    pub copies: Vec<String>,
     pos: HashMap<String, HashMap<Step, Iv>>,         // node rule: steps on nodes a copy passes once -> span on the copy
     bp: HashMap<String, HashMap<u32, i64>>,
     steps: HashMap<String, Vec<Step>>,
     starts: HashMap<String, Vec<i64>>,
     occ: HashMap<String, HashMap<u32, Vec<(i64, u8)>>>,
     cls: HashMap<End, (Vec<End>, Vec<End>)>,         // end -> (its end bases, its next bases)
-    chains: HashMap<String, HashSet<Vec<Junction>>>,
+    pub chains: HashMap<String, HashSet<Vec<Junction>>>,
     own: HashMap<String, HashSet<Iv>>,
-    junc: HashMap<String, HashSet<Junction>>,
-    spliced: Vec<String>,
+    pub junc: HashMap<String, HashSet<Junction>>,
+    pub spliced: Vec<String>,
 }
 
 fn read(p: &str) -> Result<String> {
     std::fs::read_to_string(p).with_context(|| format!("read {p}"))
 }
 
-use rustle::int;
-
-fn fasta(p: &str) -> Result<IndexMap<String, String>> {
+pub fn fasta(p: &str) -> Result<IndexMap<String, String>> {
     let mut s: IndexMap<String, String> = IndexMap::new();
     let mut cur = None;
     for l in read(p)?.lines() {
@@ -124,7 +127,7 @@ fn gtf_tx(p: &str) -> Result<IndexMap<String, IndexMap<String, Vec<Iv>>>> {
     for l in read(p)?.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() > 8 && f[2] == "exon" {
-            let id = f[8].split("transcript_id \"").skip(1).find_map(|r| r.split('"').next().filter(|x| !x.is_empty())).with_context(|| format!("{p}: an exon without transcript_id: {l}"))?;
+            let id = rustle::quoted(f[8], "transcript_id \"").with_context(|| format!("{p}: an exon without transcript_id: {l}"))?;
             t.entry(f[0].to_string()).or_default().entry(id.to_string()).or_default().push((int(f[3])? - 1, int(f[4])?));
         }
     }
@@ -138,7 +141,7 @@ fn introns(t: Option<&IndexMap<String, Vec<Iv>>>) -> (HashSet<Iv>, HashSet<Vec<I
     (ch.iter().flatten().copied().collect(), ch)
 }
 
-/// The union-find of the script (`up`): elements in the order first seen.
+/// A union-find: elements in the order first seen.
 #[derive(Default)]
 struct Up {
     id: IndexMap<End, usize>,
@@ -157,7 +160,7 @@ impl Up {
         }
         *self.id.get_index(i).unwrap().0
     }
-    /// Python's `up[find(a)] = find(b)`: the right side is evaluated first.
+    /// The root of `b` is looked up first: it fixes the order of new elements.
     fn join(&mut self, a: End, b: End) {
         let rb = self.find(b);
         let ra = self.find(a);
@@ -167,55 +170,26 @@ impl Up {
 }
 
 /// The (number, operation) pairs of a PAF line's cg:Z: tag.
-fn cigar(c: &[&str], line: &str) -> Result<Vec<(i64, u8)>> {
-    let cg = c.iter().skip(12).find_map(|x| x.strip_prefix("cg:Z:")).with_context(|| format!("no cg:Z: tag: {line}"))?;
-    let (mut out, mut n) = (Vec::new(), String::new());
-    for ch in cg.chars() {
-        if ch.is_ascii_digit() {
-            n.push(ch);
-        } else {
-            if !n.is_empty() && "MIDNX=".contains(ch) {
-                out.push((int(&n)?, ch as u8));
-            }
-            n.clear();
-        }
-    }
-    Ok(out)
+pub fn cigar(c: &[&str]) -> Result<Vec<(i64, u8)>> {
+    let cg = c.iter().skip(12).find_map(|x| x.strip_prefix("cg:Z:")).with_context(|| format!("no cg:Z: tag: {}", c.join("\t")))?;
+    Ok(rustle::cigar_ops(cg, b"MIDNX="))
 }
 
 impl Graph {
-    fn new(dir: &str, by_position: bool, near: bool, column: bool) -> Result<Graph> {
-        let by_position = by_position || near || column;
+    pub fn open(dir: &str, mode: Mode) -> Result<Graph> {
+        Graph::new(dir, &gfa(&read(&format!("{dir}/spliced.gfa"))?)?, mode)
+    }
+
+    /// `x` = the parsed DIR/spliced.gfa
+    pub fn new(dir: &str, x: &Gfa, mode: Mode) -> Result<Graph> {
+        let (near, column) = (mode.near_ends, mode.by_column);
+        let by_position = !mode.node_pairs || near || column;
         let p = |x: &str| format!("{dir}/{x}");
-        let (mut names, mut len, mut ids): (Vec<String>, Vec<i64>, HashMap<String, u32>) = (Vec::new(), Vec::new(), HashMap::new());
-        let mut raw_paths: IndexMap<String, String> = IndexMap::new();
-        for l in read(&p("spliced.gfa"))?.lines() {
-            let c: Vec<&str> = l.split('\t').collect();
-            if c[0] == "S" {
-                match ids.get(c[1]) {
-                    Some(&i) => len[i as usize] = c[2].chars().count() as i64,
-                    None => {
-                        ids.insert(c[1].to_string(), names.len() as u32);
-                        names.push(c[1].to_string());
-                        len.push(c[2].chars().count() as i64);
-                    }
-                }
-            } else if c[0] == "P" {
-                raw_paths.insert(c[1].to_string(), c[2].to_string());
-            }
-        }
-        let mut paths: IndexMap<String, Vec<Step>> = IndexMap::new();
-        for (n, s) in &raw_paths {
-            let mut v = Vec::new();
-            for x in s.split(',') {
-                let cut = x.char_indices().last().with_context(|| format!("path {n}: an empty step"))?.0;
-                let node = *ids.get(&x[..cut]).with_context(|| format!("path {n}: node {} has no S line", &x[..cut]))?;
-                v.push((node, x.as_bytes()[cut]));
-            }
-            paths.insert(n.clone(), v);
-        }
+        let names: Vec<String> = x.seq.keys().map(|n| n.to_string()).collect();
+        let len: Vec<i64> = x.seq.values().map(|s| s.len() as i64).collect();
+        let paths: IndexMap<&str, Vec<Step>> = x.paths.iter().map(|(n, w)| (*n, w.iter().map(|s| (x.seq.get_index_of(s.0).unwrap() as u32, s.1 as u8)).collect())).collect();
         let seq = fasta(&p("loci.fa"))?;
-        let copies: Vec<String> = seq.keys().filter(|t| paths.contains_key(*t)).cloned().collect();
+        let copies: Vec<String> = seq.keys().filter(|t| paths.contains_key(t.as_str())).cloned().collect();
         let mut owner: HashMap<&str, &str> = HashMap::new();
         let info = read(&p("tx.info.tsv"))?;
         for l in info.lines().skip(1) {
@@ -228,7 +202,7 @@ impl Graph {
         let l = |n: u32| len[n as usize];
         let (mut pos, mut bp, mut edges) = (HashMap::new(), HashMap::new(), HashMap::new());
         for t in &copies {
-            let st = &paths[t];
+            let st = &paths[t.as_str()];
             let mut n: HashMap<u32, usize> = HashMap::new();
             st.iter().for_each(|s| *n.entry(s.0).or_default() += 1);
             let (mut o, mut m) = (0, HashMap::new());
@@ -245,11 +219,11 @@ impl Graph {
         let mut chains: HashMap<String, HashSet<Vec<Junction>>> = copies.iter().map(|t| (t.clone(), HashSet::new())).collect();
         let step_end = |s: Step| End { kind: STEP, node: s.0, off: 0, sign: s.1 };
         for (name, st) in &paths {
-            // a store path (vgstore HAP1#tag / xlift famgraphs HAP1:tag): not a transcript
-            if seq.contains_key(name) || !owner.contains_key(name.as_str()) {
+            // a store path (HAP1#COPY, HAP1:COPY, PLACED#...): not a transcript
+            if seq.contains_key(*name) || !owner.contains_key(name) {
                 continue;
             }
-            let o = *owner.get(name.as_str()).with_context(|| format!("path {name} is not in tx.info.tsv"))?;
+            let o = owner[name];
             let e = edges.get(o).with_context(|| format!("path {name}: its copy {o} has no path"))?;
             let ch: Vec<Junction> = st.windows(2).filter(|w| !e.contains(&(w[0], w[1]))).map(|w| (step_end(w[0]), step_end(w[1]))).collect();
             if !ch.is_empty() {
@@ -263,12 +237,12 @@ impl Graph {
         if by_position {
             for t in &g.copies {
                 let (mut o, mut st, mut oc): (i64, Vec<i64>, HashMap<u32, Vec<(i64, u8)>>) = (0, Vec::new(), HashMap::new());
-                for s in &paths[t] {
+                for s in &paths[t.as_str()] {
                     st.push(o);
                     oc.entry(s.0).or_default().push((o, s.1));
                     o += g.len[s.0 as usize];
                 }
-                g.steps.insert(t.clone(), paths[t].clone());
+                g.steps.insert(t.clone(), paths[t.as_str()].clone());
                 g.starts.insert(t.clone(), st);
                 g.occ.insert(t.clone(), oc);
             }
@@ -318,7 +292,7 @@ impl Graph {
                         continue;
                     }
                     let (mut qi, mut ti) = (int(c[2])?, int(c[7])?);
-                    for (n, op) in cigar(&c, line)? {
+                    for (n, op) in cigar(&c)? {
                         if b"M=X".contains(&op) {
                             for k in 0..2u8 {
                                 let within = |v: &'_ [i64], a: i64| v[v.partition_point(|x| *x < a)..v.partition_point(|x| *x < a + n)].to_vec();
@@ -392,7 +366,7 @@ impl Graph {
     }
 
     /// Junction -> its introns (start0, end) on copy t.
-    fn carry_all(&self, e: &Junction, t: &str) -> Vec<Iv> {
+    pub fn carry_all(&self, e: &Junction, t: &str) -> Vec<Iv> {
         if !self.by_position {
             return self.carry(e, t).into_iter().collect();
         }
@@ -408,7 +382,7 @@ impl Graph {
     }
 
     /// Junction -> its one intron on copy t.
-    fn carry(&self, e: &Junction, t: &str) -> Option<Iv> {
+    pub fn carry(&self, e: &Junction, t: &str) -> Option<Iv> {
         if self.by_position {
             let r = self.carry_all(e, t);
             return if r.len() == 1 { Some(r[0]) } else { None };
@@ -417,12 +391,12 @@ impl Graph {
         if a.1 < b.0 { Some((a.1, b.0)) } else { None }
     }
 
-    fn carry_chain(&self, c: &[Junction], t: &str) -> Option<Vec<Iv>> {
+    pub fn carry_chain(&self, c: &[Junction], t: &str) -> Option<Vec<Iv>> {
         c.iter().map(|e| self.carry(e, t)).collect()
     }
 
     /// Shared node bases / shorter locus.
-    fn share(&self, a: &str, b: &str) -> f64 {
+    pub fn share(&self, a: &str, b: &str) -> f64 {
         let (x, y) = (&self.bp[a], &self.bp[b]);
         x.iter().filter(|(n, _)| y.contains_key(n)).map(|(_, v)| v).sum::<i64>() as f64 / x.values().sum::<i64>().min(y.values().sum()) as f64
     }
@@ -431,10 +405,22 @@ impl Graph {
         self.spliced.iter().filter(|o| *o != t).map(|o| (self.share(t, o), o.as_str())).max_by(|a, b| a.partial_cmp(b).unwrap()).map(|x| x.1)
     }
 
-    fn canonical(&self, t: &str, i: Iv) -> bool {
+    pub fn canonical(&self, t: &str, i: Iv) -> bool {
         let s = self.seq[t].as_bytes();
         let at = |a: i64, b: i64| if a < 0 { &s[0..0] } else { &s[(a as usize).min(s.len())..(b as usize).min(s.len())] };
         matches!(at(i.0, i.0 + 2), b"GT" | b"GC") && at(i.1 - 2, i.1) == b"AG"
+    }
+
+    /// The junction of an intron (start0, end) of copy t (junctions by position).
+    pub fn junction(&self, t: &str, i: Iv) -> Result<Junction> {
+        Ok((self.base(t, i.0 - 1)?, self.base(t, i.1)?))
+    }
+
+    /// Junctions in the order of the junctions table: by their text.
+    pub fn sorted(&self, all: impl IntoIterator<Item = Junction>) -> Vec<Junction> {
+        let mut v: Vec<Junction> = all.into_iter().collect();
+        v.sort_by_cached_key(|k| format!("({}, {})", self.show(k.0), self.show(k.1)));
+        v
     }
 
     /// Python's str() of an end, as the junctions table prints and sorts it.
@@ -448,7 +434,7 @@ impl Graph {
     }
 }
 
-fn write(p: &str, head: &str, rows: &[Vec<String>]) -> Result<()> {
+pub fn write(p: &str, head: &str, rows: &[Vec<String>]) -> Result<()> {
     let mut s = format!("{head}\n");
     rows.iter().for_each(|r| {
         s += &r.join("\t");
@@ -457,11 +443,11 @@ fn write(p: &str, head: &str, rows: &[Vec<String>]) -> Result<()> {
     rustle::put_file(p, &s)
 }
 
-const G2G: &str = "copy\tother\tshared_bases\tjunctions\tcarried\tother_uses\tchains\tchains_carried\tother_has_chain";
-const G2S: &str = "copy\tspliced\tnearest\tshared_bases\tnearest_junctions\tnear_carried\tnear_canonical\tnear_chains\tmaj_carried\tdirect_junctions\t\
+pub const G2G: &str = "copy\tother\tshared_bases\tjunctions\tcarried\tother_uses\tchains\tchains_carried\tother_has_chain";
+pub const G2S: &str = "copy\tspliced\tnearest\tshared_bases\tnearest_junctions\tnear_carried\tnear_canonical\tnear_chains\tmaj_carried\tdirect_junctions\t\
 own_junctions\tnear_own\tmaj_own\tdirect_own\ttruth_junctions\tnear_truth\tmaj_truth\tdirect_truth\ttruth_chains\tnear_chains_truth";
 
-fn g2g(g: &Graph) -> Vec<Vec<String>> {
+pub fn g2g(g: &Graph) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     for a in &g.spliced {
         for b in g.spliced.iter().filter(|b| *b != a) {
@@ -482,21 +468,16 @@ fn direct(g: &Graph, src: &str, t: &str, txg: &IndexMap<String, IndexMap<String,
     let fa: String = txg.get(src).into_iter().flatten().map(|(n, ex)| format!(">{n}\n{}\n", ex.iter().map(|&(a, b)| cut(a, b)).collect::<String>())).collect();
     std::fs::write(&q, fa)?;
     std::fs::write(&r, format!(">{t}\n{}\n", g.seq[t]))?;
-    let o = std::process::Command::new("minimap2").args(["-c", "-x", "splice", "--secondary=no", &r, &q]).output();
+    let o = sh(&["minimap2", "-c", "-x", "splice", "--secondary=no", &r, &q], None, None);
     let _ = (std::fs::remove_file(&q), std::fs::remove_file(&r));
-    let o = o.context("run minimap2")?;
-    if !o.status.success() {
-        let e = String::from_utf8_lossy(&o.stderr);
-        bail!("minimap2 failed: {}", &e[e.len().saturating_sub(300)..]);
-    }
     let mut out = HashSet::new();
-    for l in String::from_utf8_lossy(&o.stdout).lines() {
+    for l in o?.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         if f[4] != "+" {
             continue;
         }
         let mut p = int(f[7])?;
-        for (n, op) in cigar(&f, l)? {
+        for (n, op) in cigar(&f)? {
             if op == b'N' {
                 out.insert((p, p + n));
             }
@@ -508,9 +489,10 @@ fn direct(g: &Graph, src: &str, t: &str, txg: &IndexMap<String, IndexMap<String,
     Ok(out)
 }
 
-type Model = (String, String, String, bool, Vec<Iv>);
+/// copy, transcript, nearest copy, every site canonical, exons in the locus
+pub type Model = (String, String, String, bool, Vec<Iv>);
 /// -> rows, carried models, own junctions on repeated nodes (node rule only)
-fn g2s(g: &Graph, truth: Option<&IndexMap<String, IndexMap<String, Vec<Iv>>>>, use_direct: bool) -> Result<(Vec<Vec<String>>, Vec<Model>, i64)> {
+pub fn g2s(g: &Graph, truth: Option<&IndexMap<String, IndexMap<String, Vec<Iv>>>>, use_direct: bool) -> Result<(Vec<Vec<String>>, Vec<Model>, i64)> {
     let txg = if use_direct { gtf_tx(&format!("{}/tx.gtf", g.dir))? } else { IndexMap::new() };
     let (mut rows, mut models) = (Vec::new(), Vec::new());
     let mut repeat = 0;
@@ -561,15 +543,12 @@ fn g2s(g: &Graph, truth: Option<&IndexMap<String, IndexMap<String, Vec<Iv>>>>, u
     Ok((rows, models, repeat))
 }
 
-/// junctions.tsv of gene_graph.py with junctions by position: used / site / absent per copy.
-fn junction_table(dir: &str, out: &str, near: bool) -> Result<usize> {
-    let g = Graph::new(dir, true, near, false)?;
-    let all: HashSet<Junction> = g.copies.iter().flat_map(|t| g.junc[t].iter().copied()).collect();
-    let mut keys: Vec<(String, Junction)> = all.into_iter().map(|k| (format!("({}, {})", g.show(k.0), g.show(k.1)), k)).collect();
-    keys.sort_unstable();
+/// The junctions table: used / site / absent per copy, by position.
+pub fn junction_table(g: &Graph, out: &str) -> Result<usize> {
+    let all: HashSet<Junction> = g.junc.values().flatten().copied().collect();
     let mut rows = Vec::new();
-    for (_, k) in &keys {
-        let st: Vec<&str> = g.copies.iter().map(|t| if g.junc[t].contains(k) { "used" } else if !g.carry_all(k, t).is_empty() { "site" } else { "absent" }).collect();
+    for k in g.sorted(all) {
+        let st: Vec<&str> = g.copies.iter().map(|t| if g.junc[t].contains(&k) { "used" } else if !g.carry_all(&k, t).is_empty() { "site" } else { "absent" }).collect();
         let mut r = vec![g.show(k.0), g.show(k.1), st.iter().filter(|x| **x == "used").count().to_string()];
         r.extend(st.iter().map(|x| x.to_string()));
         rows.push(r);
@@ -578,31 +557,32 @@ fn junction_table(dir: &str, out: &str, near: bool) -> Result<usize> {
     Ok(rows.len())
 }
 
-pub fn main(argv: Vec<String>) -> Result<()> {
-    match Cli::parse_from(argv).cmd {
-        Cmd::G2g { dir, mode } => {
-            let g = Graph::new(&dir, !mode.node_pairs, mode.near_ends, mode.by_column)?;
-            write(&format!("{dir}/g2g.tsv"), G2G, &g2g(&g))?;
-            println!("{dir}: {} copies, {} spliced", g.copies.len(), g.spliced.len());
+pub fn run_g2g(a: G2gArgs) -> Result<()> {
+    let g = Graph::open(&a.dir, a.mode)?;
+    write(&format!("{}/g2g.tsv", a.dir), G2G, &g2g(&g))?;
+    println!("{}: {} copies, {} spliced", a.dir, g.copies.len(), g.spliced.len());
+    Ok(())
+}
+
+pub fn run_g2s(a: G2sArgs) -> Result<()> {
+    let g = Graph::open(&a.dir, a.mode)?;
+    let truth = a.truth.map(|t| gtf_tx(&t)).transpose()?;
+    let (rows, models, repeat) = g2s(&g, truth.as_ref(), a.direct)?;
+    write(&format!("{}/g2s.tsv", a.dir), G2S, &rows)?;
+    let mut s = String::new();
+    for (t, n, src, can, ex) in &models {
+        for (a, b) in ex {
+            s += &format!("{t}\tgraph_compare\texon\t{}\t{b}\t.\t+\t.\ttranscript_id \"{n}\"; carried_from \"{src}\"; canonical \"{}\";\n", a + 1, *can as u8);
         }
-        Cmd::G2s { dir, truth, direct, mode } => {
-            let g = Graph::new(&dir, !mode.node_pairs, mode.near_ends, mode.by_column)?;
-            let truth = truth.map(|t| gtf_tx(&t)).transpose()?;
-            let (rows, models, repeat) = g2s(&g, truth.as_ref(), direct)?;
-            write(&format!("{dir}/g2s.tsv"), G2S, &rows)?;
-            let mut s = String::new();
-            for (t, n, src, can, ex) in &models {
-                for (a, b) in ex {
-                    s += &format!("{t}\tgraph_compare\texon\t{}\t{b}\t.\t+\t.\ttranscript_id \"{n}\"; carried_from \"{src}\"; canonical \"{}\";\n", a + 1, *can as u8);
-                }
-            }
-            let tmp = format!("{dir}/g2s.gtf.tmp");
-            std::fs::File::create(&tmp)?.write_all(s.as_bytes())?;
-            std::fs::rename(&tmp, format!("{dir}/g2s.gtf"))?;
-            println!("{dir}: {} copies, {} carried chains, {} own junctions on repeated nodes", rows.len(), models.len(), repeat);
-        }
-        Cmd::Junctions { dir, out, near_ends } => println!("{dir}: {} junctions -> {out}", junction_table(&dir, &out, near_ends)?),
     }
+    rustle::put_file(&format!("{}/g2s.gtf", a.dir), &s)?;
+    println!("{}: {} copies, {} carried chains, {repeat} own junctions on repeated nodes", a.dir, rows.len(), models.len());
+    Ok(())
+}
+
+pub fn run_junctions(a: JunctionsArgs) -> Result<()> {
+    let g = Graph::open(&a.dir, Mode { near_ends: a.near_ends, ..Mode::default() })?;
+    println!("{}: {} junctions -> {}", a.dir, junction_table(&g, &a.out)?, a.out);
     Ok(())
 }
 
@@ -611,26 +591,35 @@ mod tests {
     use super::*;
     use std::fs;
 
-    /// The first cases of `graph_compare.py --selftest`: copy A = nodes 1 2 3 4 5 (exon 1, intron 2-3-4, exon 5),
+    const NODES: Mode = Mode { node_pairs: true, near_ends: false, by_column: false };
+    const NEAR: Mode = Mode { node_pairs: false, near_ends: true, by_column: false };
+
+    const NODE: [(&str, &str); 11] = [("1", "ACGTACGTAC"), ("2", "GTAAG"), ("3", "CCCC"), ("4", "TTTAG"), ("5", "GGGGGGGGGG"), ("6", "GCAAG"), ("1a", "ACGTACGTA"), ("1c", "C"), ("7", "G"), ("1q", "ACGTACGT"), ("8", "TT")];
+    fn seq(path: &str) -> String {
+        path.split(',').map(|x| NODE.iter().find(|n| n.0 == &x[..x.len() - 1]).unwrap().1).collect()
+    }
+    /// A graph folder: the paths named by one letter are the copies.
+    fn lay(dir: &str, paths: &[(&str, &str)], gtf: &str) {
+        let put = |f: &str, s: String| fs::write(format!("{dir}/{f}"), s).unwrap();
+        put("spliced.gfa", NODE.iter().map(|(k, v)| format!("S\t{k}\t{v}\n")).chain(paths.iter().map(|(k, v)| format!("P\t{k}\t{v}\t*\n"))).collect());
+        put("loci.fa", paths.iter().filter(|p| p.0.len() == 1).map(|(c, p)| format!(">{c}\n{}\n", seq(p))).collect());
+        put("tx.info.tsv", "Name\tLength\tTranscripts\tHaplotypes\nA|t_R1\t20\tA|t\tA\n".into());
+        put("tx.gtf", gtf.into());
+    }
+    fn ex(c: &str, t: &str, v: &[(i64, i64)]) -> String {
+        v.iter().map(|(a, b)| format!("{c}\tpan\texon\t{a}\t{b}\t.\t+\t.\ttranscript_id \"{t}\";\n")).collect()
+    }
+
+    /// Copy A = nodes 1 2 3 4 5 (exon 1, intron 2-3-4, exon 5),
     /// B = 1 6 3 4 5 (one differing node), C = 1 5 (intron deleted), then D = two tandem units of A.
     #[test]
-    fn junctions_are_carried_as_in_the_script() {
+    fn junctions_are_carried_by_node_by_position_and_by_near_ends() {
         let d = tempfile::tempdir().unwrap();
         let dir = d.path().to_str().unwrap();
-        let nodes = [("1", "ACGTACGTAC"), ("2", "GTAAG"), ("3", "CCCC"), ("4", "TTTAG"), ("5", "GGGGGGGGGG"), ("6", "GCAAG")];
-        let lay = |paths: &[(&str, &str)], loci: &str, gtf: &str| {
-            let seq = |p: &str| p.split(',').map(|x| nodes.iter().find(|n| n.0 == &x[..x.len() - 1]).unwrap().1).collect::<String>();
-            let gfa = format!("H\tVN:Z:1.0\n{}{}", nodes.iter().map(|(k, v)| format!("S\t{k}\t{v}\n")).collect::<String>(), paths.iter().map(|(k, v)| format!("P\t{k}\t{v}\t*\n")).collect::<String>());
-            fs::write(format!("{dir}/spliced.gfa"), gfa).unwrap();
-            fs::write(format!("{dir}/loci.fa"), loci.chars().map(|c| format!(">{c}\n{}\n", seq(paths.iter().find(|p| p.0.len() == 1 && p.0.starts_with(c)).unwrap().1))).collect::<String>()).unwrap();
-            fs::write(format!("{dir}/tx.info.tsv"), "Name\tLength\tTranscripts\tHaplotypes\nA|t_R1\t20\tA|t\tA\n").unwrap();
-            fs::write(format!("{dir}/tx.gtf"), gtf).unwrap();
-        };
-        let ex = |c: &str, t: &str, v: &[(i64, i64)]| v.iter().map(|(a, b)| format!("{c}\tpan\texon\t{a}\t{b}\t.\t+\t.\ttranscript_id \"{t}\";\n")).collect::<String>();
         let mut paths = vec![("A", "1+,2+,3+,4+,5+"), ("B", "1+,6+,3+,4+,5+"), ("C", "1+,5+"), ("A|t_R1", "1+,5+")];
         let gtf = ex("A", "A|t", &[(1, 10), (25, 34)]);
-        lay(&paths, "ABC", &gtf);
-        let g = Graph::new(dir, false, false, false).unwrap();
+        lay(dir, &paths, &gtf);
+        let g = Graph::open(dir, NODES).unwrap();
         let e = *g.junc["A"].iter().next().unwrap();
         assert!(g.spliced == ["A"] && g.junc["A"].len() == 1 && g.show(e.0) == "1+" && g.show(e.1) == "5+");
         assert!(g.carry(&e, "A") == Some((10, 24)) && g.carry(&e, "B") == Some((10, 24)) && g.carry(&e, "C").is_none()); // C: the edge is C's own path, no intron left
@@ -644,9 +633,9 @@ mod tests {
         // by position: the junction of A lands in both units of D; node pairs carry it to neither
         paths.push(("D", "1+,2+,3+,4+,5+,1+,2+,3+,4+,5+"));
         let gtf = gtf + &ex("D", "D|u", &[(1, 10), (25, 44), (59, 68)]);
-        lay(&paths, "ABCD", &gtf);
-        assert!(Graph::new(dir, false, false, false).unwrap().carry(&e, "D").is_none());
-        let h = Graph::new(dir, true, false, false).unwrap();
+        lay(dir, &paths, &gtf);
+        assert!(Graph::open(dir, NODES).unwrap().carry(&e, "D").is_none());
+        let h = Graph::open(dir, Mode::default()).unwrap();
         let k = *h.junc["A"].iter().next().unwrap();
         assert!(h.junc["A"] == h.junc["D"] && h.junc["A"].len() == 1 && h.show(k.0) == "('1', 9, '+')" && h.show(k.1) == "('5', 0, '+')");
         assert!(h.own["D"] == HashSet::from([(10, 24), (44, 58)]) && h.spliced == ["A", "D"]);
@@ -655,10 +644,42 @@ mod tests {
         let r: HashMap<&str, &Vec<String>> = rows.iter().map(|x| (x[0].as_str(), x)).collect();
         assert!(r["B"][5] == "1" && r["B"][15] == "1" && r["D"][10] == "2" && r["D"][11] == "2", "{r:?}");
         // near ends: every copy's junction is one class and is carried to both units of D
-        let n = Graph::new(dir, true, true, false).unwrap();
+        let n = Graph::open(dir, NEAR).unwrap();
         let k = *n.junc["A"].iter().next().unwrap();
         assert!(n.junc["A"] == n.junc["D"] && n.carry_all(&k, "D") == [(10, 24), (44, 58)] && n.carry_all(&k, "B") == [(10, 24)] && n.carry_all(&k, "C").is_empty());
-        assert_eq!(junction_table(dir, &format!("{dir}/j.tsv"), false).unwrap(), 1);
+        assert_eq!(junction_table(&h, &format!("{dir}/j.tsv")).unwrap(), 1);
         assert_eq!(fs::read_to_string(format!("{dir}/j.tsv")).unwrap(), "from\tto\tspecies_using\tA\tB\tC\tD\n('1', 9, '+')\t('5', 0, '+')\t2\tused\tsite\tabsent\tused\n");
+    }
+
+    /// Copies whose exon 1 ends on another base: E = A with another last base, F = A with its last two bases substituted.
+    #[test]
+    fn near_ends_and_aligned_columns_join_what_single_bases_do_not() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().to_str().unwrap();
+        let mut paths = vec![("A", "1a+,1c+,2+,3+,4+,5+"), ("B", "1a+,1c+,6+,3+,4+,5+"), ("C", "1a+,1c+,5+"), ("D", "1a+,1c+,2+,3+,4+,5+,1a+,1c+,2+,3+,4+,5+"), ("E", "1a+,7+,2+,3+,4+,5+")];
+        let one = [(1, 10), (25, 34)];
+        let mut gtf = ex("A", "A|t", &one) + &ex("D", "D|u", &[(1, 10), (25, 44), (59, 68)]) + &ex("E", "E|v", &one);
+        lay(dir, &paths, &gtf);
+        let carried = |g: &Graph, from: &str| ["A", "B", "C", "D", from].map(|t| g.carry_all(g.junc[from].iter().next().unwrap(), t));
+        let (at, both, none) = (vec![(10, 24)], vec![(10, 24), (44, 58)], vec![]);
+        let h = Graph::open(dir, Mode::default()).unwrap();
+        assert!(h.junc["A"] != h.junc["E"] && carried(&h, "E")[0].is_empty());
+        let n = Graph::open(dir, NEAR).unwrap();
+        assert!(n.junc["A"] == n.junc["E"] && n.junc["E"] == n.junc["D"] && n.junc["E"].len() == 1);
+        assert_eq!(carried(&n, "E"), [at.clone(), at.clone(), none.clone(), both.clone(), at.clone()]);
+        assert_eq!(junction_table(&n, &format!("{dir}/j.tsv")).unwrap(), 1);
+        assert!(fs::read_to_string(format!("{dir}/j.tsv")).unwrap().ends_with("\t3\tused\tsite\tabsent\tused\tused\n"));
+        paths.push(("F", "1q+,8+,2+,3+,4+,5+"));
+        gtf += &ex("F", "F|w", &one);
+        lay(dir, &paths, &gtf);
+        let l = seq(paths[5].1).len();
+        fs::write(format!("{dir}/loci.paf"), format!("F\t{l}\t0\t{l}\t+\tA\t{l}\t0\t{l}\t{}\t{l}\t60\tcg:Z:{l}M\n", l - 2)).unwrap();
+        for m in [Mode::default(), NEAR] {
+            let g = Graph::open(dir, m).unwrap();
+            assert!(g.junc["F"] != g.junc["A"] && carried(&g, "F")[0].is_empty());
+        }
+        let c = Graph::open(dir, Mode { by_column: true, ..Mode::default() }).unwrap();
+        assert!(c.junc["F"] == c.junc["A"] && c.junc["F"].len() == 1);
+        assert_eq!(carried(&c, "F"), [at.clone(), at.clone(), none, both, at]);
     }
 }

@@ -1,6 +1,11 @@
-//! Rust version of tools/pan_junctions.py union | table (register row 2538): the junction table of six ape assemblies on one
-//! genome's coordinates, from xlift outputs. Output byte for byte the script's; what the columns mean is documented there.
-//! shortcut: the six tags and the tree are fixed, as in the script.
+//! `xlift pan-union | pan-table` (register row 2538): the junction table of six ape assemblies on one genome's coordinates.
+//! union: human chains + the ape chains lifted whole to the human genome (reads summed, `from`). table: per junction of the union
+//! and species used (`shared` | `dropped` of `xlift compare`), unused (`lacks`), no_site, not_judged (`not_judged` | `weak` |
+//! `shifted` | `moved`), unplaced (not lifted); class core (used in six) | shared (2-5) | single | none. Summary: round trip of each
+//! species' own junctions (P1), agreement of species pairs on variable junctions (P2), share of junctions with 2-4 users on an
+//! internal branch of the ape tree against the 720 relabellings (P3). One library per species, so `unused` and `not_judged` are
+//! that library's depth; the anchor species dominates `single`.
+//! shortcut: the six tags and the tree are fixed; make them arguments when another panel is studied.
 
 use super::{g, int, introns, pm, read_gtf, Chain, Iv, Tsv};
 use anyhow::{bail, Context, Result};

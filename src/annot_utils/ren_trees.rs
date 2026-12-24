@@ -30,7 +30,7 @@
 //! Tips are matched between files by sample + contig + reciprocal overlap >= 0.5 (coordinates differ between releases).
 //! Not handled: quoted Newick labels. Register row 2554. Until 2026-12-24 tools/ren_trees.py, same output bytes.
 
-use crate::graph_tree::{postorder, write_nwk, Node};
+use crate::graph::tree::{postorder, write_nwk, Node};
 use crate::usage::stats::{median, quantile};
 use anyhow::{bail, ensure, Context, Result};
 use clap::{Subcommand, ValueEnum};

@@ -167,6 +167,40 @@ pub fn uf_union(p: &mut [usize], a: usize, b: usize) {
     }
 }
 
+/// RFC 1321 digest; its byte order is the order of Python's hexdigest
+pub fn md5(msg: &[u8]) -> [u8; 16] {
+    const S: [u32; 16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    let k: [u32; 64] = std::array::from_fn(|i| ((i as f64 + 1.0).sin().abs() * 4294967296.0) as u32);
+    let mut h: [u32; 4] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
+    let mut m = msg.to_vec();
+    m.push(0x80);
+    while m.len() % 64 != 56 {
+        m.push(0);
+    }
+    m.extend_from_slice(&((msg.len() as u64) * 8).to_le_bytes());
+    for chunk in m.chunks(64) {
+        let w: [u32; 16] = std::array::from_fn(|i| u32::from_le_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]));
+        let [mut a, mut b, mut c, mut d] = h;
+        for i in 0..64 {
+            let (f, g) = match i / 16 {
+                0 => ((b & c) | (!b & d), i),
+                1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
+                2 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | !d), (7 * i) % 16),
+            };
+            let x = a.wrapping_add(f).wrapping_add(k[i]).wrapping_add(w[g]);
+            (a, d, c) = (d, c, b);
+            b = b.wrapping_add(x.rotate_left(S[(i / 16) * 4 + i % 4]));
+        }
+        h = [h[0].wrapping_add(a), h[1].wrapping_add(b), h[2].wrapping_add(c), h[3].wrapping_add(d)];
+    }
+    let mut out = [0u8; 16];
+    for (i, w) in h.iter().enumerate() {
+        out[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    out
+}
+
 /// A whole number of a table column, with the text in the error (the helper binaries' `int`).
 pub fn int(s: &str) -> anyhow::Result<i64> {
     use anyhow::Context;
@@ -247,37 +281,6 @@ pub fn shared_bases(a: &[(i64, i64)], b: &[(i64, i64)]) -> i64 {
         if a[i].1 < b[j].1 { i += 1 } else { j += 1 }
     }
     n
-}
-
-/// RFC 1321.
-pub fn md5(msg: &[u8]) -> [u8; 16] {
-    const S: [u32; 16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
-    static K: std::sync::LazyLock<[u32; 64]> = std::sync::LazyLock::new(|| std::array::from_fn(|i| ((i as f64 + 1.0).sin().abs() * 4294967296.0) as u32));
-    let k = &*K;
-    let mut h: [u32; 4] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
-    let mut m = msg.to_vec();
-    m.push(0x80);
-    while m.len() % 64 != 56 {
-        m.push(0);
-    }
-    m.extend_from_slice(&((msg.len() as u64) * 8).to_le_bytes());
-    for chunk in m.chunks(64) {
-        let w: [u32; 16] = std::array::from_fn(|i| u32::from_le_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]));
-        let [mut a, mut b, mut c, mut d] = h;
-        for i in 0..64 {
-            let (f, g) = match i / 16 {
-                0 => ((b & c) | (!b & d), i),
-                1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
-                2 => (b ^ c ^ d, (3 * i + 5) % 16),
-                _ => (c ^ (b | !d), (7 * i) % 16),
-            };
-            let x = a.wrapping_add(f).wrapping_add(k[i]).wrapping_add(w[g]);
-            (a, d, c) = (d, c, b);
-            b = b.wrapping_add(x.rotate_left(S[(i / 16) * 4 + i % 4]));
-        }
-        h = [h[0].wrapping_add(a), h[1].wrapping_add(b), h[2].wrapping_add(c), h[3].wrapping_add(d)];
-    }
-    std::array::from_fn(|i| h[i / 4].to_le_bytes()[i % 4])
 }
 
 /// numpy's pairwise sum of a contiguous float64 array
@@ -479,6 +482,11 @@ pub fn seg_map(blocks: &[(i64, i64, i64)], plus: bool, from_q: bool) -> Vec<(i64
 
 #[cfg(test)]
 mod shared_helper_tests {
+    #[test]
+    fn md5_is_md5() {
+        assert_eq!(super::md5(b"").iter().map(|b| format!("{b:02x}")).collect::<String>(), "d41d8cd98f00b204e9800998ecf8427e");
+    }
+
     #[test]
     fn py_g_cigar_ops_and_introns_of_follow_their_originals() {
         use super::*;

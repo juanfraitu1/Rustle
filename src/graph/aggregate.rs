@@ -1,21 +1,12 @@
-//! Rust version of tools/graph_aggregate.py, byte for byte the script's outputs (the script stays the
-//! readable reference and keeps --selftest):
-//!   graph_aggregate aggregate PREFIX GRAPH_DIR
-//! -> per family GRAPH_DIR/FAMILY/{paths.tsv, reads.tsv.gz, family.gfa, family.sites.tsv,
-//!    graph.sites.tsv} + GRAPH_DIR/aggregate.tsv
-//! Same joins, same site tables: the psv_colors/vgstore machinery the script reaches for (site_colors,
-//! gfa parsing, sites, psv_position) is reproduced here, so no Python and no vg are needed. Float
-//! summation follows CPython 3.12's builtin sum (Neumaier; the em_reads column goes through it).
-//! Named-graph caveat, same family as graph_compare.rs's: ids sort the way Python's str sort does.
-//! csv.DictReader quoting is not reproduced (the pipeline's tables don't quote). 2026-12-21.
-//! Site classes as in the script since 2026-12-22: RUSTLE_GRAPH_SITES=1, RUSTLE_GRAPH_PSV=near | anchor | bubble.
-//! Checked 2026-12-22 on A119b and HG002 under each of those settings: every file equal to the script's
-//! (reads.tsv.gz by content; its compressed bytes differ).
+//! `graph aggregate PREFIX GRAPH_DIR` (register 2569): every stage's result written on the family graphs of `graph stage`:
+//! per family GRAPH_DIR/FAMILY/{paths.tsv, reads.tsv.gz, family.gfa, family.sites.tsv, graph.sites.tsv} + GRAPH_DIR/aggregate.tsv.
+//! Every join is optional: a table that is missing leaves its column `.`. Site classes: RUSTLE_GRAPH_SITES=1,
+//! RUSTLE_GRAPH_PSV=near | anchor | bubble (the driver's header says what they mean).
 
+use super::{flip, gfa, jobs, sites, Gfa, Place, SiteKind, Step};
 use anyhow::{Context, Result};
 use flate2::{read::MultiGzDecoder, Compression, GzBuilder};
 use indexmap::IndexMap;
-use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufReader, BufWriter, Read, Write};
 
@@ -31,38 +22,6 @@ const TAG: [&str; 33] = [
     "RL", "SB", "RR", "QG", "QM", "PD", "UP", "UC", "JC", "HM", "XM", "GD", "RP", "RT", "RD", "PC",
     "PU",
 ];
-
-// ---------- float formatting / summation, exactly as CPython ----------
-
-/// f'{x:.p}' (fixed decimals, correctly rounded; NaN prints as Python's 'nan')
-fn py_fixed(x: f64, p: usize) -> String {
-    if x.is_nan() {
-        "nan".into()
-    } else {
-        format!("{:.*}", p, x)
-    }
-}
-
-/// CPython 3.12's builtin sum() over floats from the default int start 0: the first item enters via
-/// 0 + x (exact), the rest through Neumaier compensated summation (bltinmodule.c builtin_sum_impl).
-fn py_sum(xs: &[f64]) -> f64 {
-    let Some((&first, rest)) = xs.split_first() else { return 0.0 };
-    let mut f = 0.0 + first;
-    let mut c = 0.0;
-    for &x in rest {
-        let t = f + x;
-        if f.abs() >= x.abs() {
-            c += (f - t) + x;
-        } else {
-            c += (x - t) + f;
-        }
-        f = t;
-    }
-    if c != 0.0 && c.is_finite() {
-        f += c;
-    }
-    f
-}
 
 // ---------- table reading (csv.DictReader over tsv, '#' comment lines dropped, optional gzip) ----------
 
@@ -100,7 +59,7 @@ fn get<'a>(r: &'a IndexMap<String, String>, k: &str) -> &'a str {
 
 // ---------- locus spans ----------
 
-/// 'CONTIG:FROM-TO' -> (contig, start0, end); else None (the script's span())
+/// 'CONTIG:FROM-TO' -> (contig, start0, end); else None
 fn span(name: &str) -> Option<(String, i64, i64)> {
     let (c, ab) = name.rsplit_once(':')?;
     let (a, b) = ab.split_once('-')?;
@@ -123,7 +82,7 @@ fn grep_attr(s: &str, key: &str) -> Option<String> {
     Some(s[i..j].to_string())
 }
 
-/// id (gene or transcript) -> (contig, start0, end) over the run's GTF exons (the script's spans())
+/// id (gene or transcript) -> (contig, start0, end) over the run's GTF exons
 fn spans(prefix: &str) -> HashMap<String, (String, i64, i64)> {
     let mut s: HashMap<String, (String, i64, i64)> = HashMap::new();
     for g in ["final.gtf", "multicopy.gtf", "copies.gtf", "gtf"] {
@@ -246,255 +205,45 @@ fn resolve(k: &mut Copies, key: &str) -> Option<String> {
     }
 }
 
-// ---------- GFA / site machinery (psv_colors + vgstore, reproduced) ----------
+// ---------- where a bubble lies ----------
 
-/// psv_colors.gfa: {node: sequence}, {path: [(node, orientation)]}
-fn gfa(path: &str) -> Result<(HashMap<String, String>, IndexMap<String, Vec<(String, char)>>)> {
-    let text = std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?;
-    let mut seq = HashMap::new();
-    let mut p: IndexMap<String, Vec<(String, char)>> = IndexMap::new();
-    for l in text.lines() {
-        let f: Vec<&str> = l.split('\t').collect();
-        if f.is_empty() {
-            continue;
-        }
-        if f[0] == "S" {
-            seq.insert(f[1].to_string(), f[2].to_string());
-        } else if f[0] == "P" {
-            let walk = f
-                .get(2)
-                .copied()
-                .unwrap_or("")
-                .split(',')
-                .filter(|x| !x.is_empty())
-                .map(|x| (x[..x.len() - 1].to_string(), x.chars().last().unwrap()))
-                .collect();
-            p.insert(f[1].to_string(), walk);
-        }
-    }
-    Ok((seq, p))
-}
+type Occ<'a> = HashMap<(&'a str, Step<'a>), Vec<(usize, usize)>>;
 
-fn flip(x: &(String, char)) -> (String, char) {
-    (x.0.clone(), if x.1 == '+' { '-' } else { '+' })
-}
-
-/// psv_colors.triples: canonical (a, x, b) so both strands give the same site
-fn triples(walk: &[(String, char)]) -> Vec<((String, char), (String, char), (String, char))> {
-    let mut out = vec![];
-    for w in walk.windows(3) {
-        let (a, x, b) = (&w[0], &w[1], &w[2]);
-        let r = (flip(b), flip(x), flip(a));
-        if (a.clone(), b.clone()) <= (r.0.clone(), r.2.clone()) {
-            out.push((a.clone(), x.clone(), b.clone()));
-        } else {
-            out.push(r);
-        }
-    }
-    out
-}
-
-/// psv_colors.site_colors with unfolded=True and no snarl filter: {(flanks): {path: insertion-ordered
-/// allele-node counts}}, equal-length alleles only, no site touching a node a path visits twice
-fn site_colors(
-    seq: &HashMap<String, String>,
-    paths: &IndexMap<String, Vec<(String, char)>>,
-) -> IndexMap<((String, char), (String, char)), IndexMap<String, IndexMap<(String, char), u64>>> {
-    let mut col: IndexMap<
-        ((String, char), (String, char)),
-        IndexMap<String, IndexMap<(String, char), u64>>,
-    > = IndexMap::new();
-    let mut twice: HashSet<&str> = HashSet::new();
-    for (n, w) in paths {
-        {
-            let mut cnt: HashMap<&str, u32> = HashMap::new();
-            for (x, _) in w {
-                *cnt.entry(x).or_default() += 1;
-            }
-            twice.extend(cnt.into_iter().filter(|&(_, k)| k > 1).map(|(x, _)| x));
-        }
-        for (a, x, b) in triples(w) {
-            let pb = col.entry((a, b)).or_default();
-            *pb.entry(n.clone()).or_default().entry(x).or_insert(0) += 1;
-        }
-    }
-    col.into_iter()
-        .filter(|((a, b), pb)| {
-            let lens: HashSet<usize> =
-                pb.values().flat_map(|v| v.keys()).map(|x| seq[&x.0].len()).collect();
-            lens.len() == 1 && {
-                let mut nodes: HashSet<&str> = HashSet::new();
-                nodes.insert(a.0.as_str());
-                nodes.insert(b.0.as_str());
-                for v in pb.values() {
-                    for x in v.keys() {
-                        nodes.insert(x.0.as_str());
-                    }
-                }
-                nodes.is_disjoint(&twice)
-            }
-        })
-        .collect()
-}
-
-fn revcomp(s: &str) -> String {
-    s.chars()
-        .rev()
-        .map(|c| match c {
-            'A' => 'T', 'T' => 'A', 'C' => 'G', 'G' => 'C',
-            'a' => 't', 't' => 'a', 'c' => 'g', 'g' => 'c',
-            x => x,
-        })
-        .collect()
-}
-
-/// vgstore.sites on graph.gfa (also writes DIR/graph.sites.tsv, a side effect the script has too):
-/// PSV bubbles among the copies, then ALLELE / MIXED bases where a copy's HAP path leaves its walk
-#[derive(Clone, Copy, PartialEq)]
-enum SiteKind {
-    Psv,
-    Allele,
-    Mixed,
-}
-
-struct SiteRow {
-    a: (String, char),
-    b: (String, char),
-    kind: SiteKind,
-    n: usize,
-    het: Vec<String>,
-}
-
-fn sites(d: &str, gfa_path: &str, refs: &HashSet<String>) -> Result<Vec<SiteRow>> {
-    let (seq, p_all) = gfa(gfa_path)?;
-    let p: IndexMap<String, Vec<(String, char)>> =
-        p_all.into_iter().filter(|(k, _)| !k.starts_with("J#")).collect();
-    let r: IndexMap<String, Vec<(String, char)>> =
-        p.iter().filter(|(k, _)| refs.contains(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
-    let mut rows: Vec<SiteRow> = vec![];
-    let mut psv_nodes: HashSet<String> = HashSet::new();
-    for ((a, b), pb) in site_colors(&seq, &r) {
-        // a path with one allele node at the bubble; a PSV when the paths take more than one
-        let al: HashSet<&(String, char)> = pb.values().filter(|c| c.len() == 1).map(|c| c.keys().next().unwrap()).collect();
-        if al.len() > 1 {
-            psv_nodes.extend(al.iter().map(|x| x.0.clone()));
-            rows.push(SiteRow { a, b, kind: SiteKind::Psv, n: al.len(), het: vec![] });
-        }
-    }
-    let mut on: HashMap<&str, HashSet<&str>> = HashMap::new();
-    for (path, w) in &r {
-        for (n, _) in w {
-            on.entry(n.as_str()).or_default().insert(path.as_str());
-        }
-    }
-    let offs = |w: &[(String, char)]| -> Vec<String> {
-        w.iter().flat_map(|(n, _)| std::iter::repeat(n.clone()).take(seq[n].len())).collect()
-    };
-    let spell = |w: &[(String, char)]| -> String {
-        w.iter().map(|(n, o)| if *o == '+' { seq[n].clone() } else { revcomp(&seq[n]) }).collect()
-    };
-    // one row per (copy, position): HAP1 and HAP2 differing at the same base are one site
-    let mut seen: HashSet<(&str, usize)> = HashSet::new();
-    for (path, w) in &r {
-        let o = offs(w);
-        let rs = spell(w);
-        for h in ["HAP1", "HAP2"] {
-            let Some(hp) = p.get(&format!("{h}#{}", path.strip_prefix("REF#").unwrap_or(path))) else { continue };
-            let hs = spell(hp);
-            let ho = offs(hp);
-            for (i, (x, y)) in o.iter().zip(ho.iter()).enumerate() {
-                if x == y || rs.as_bytes()[i] == hs.as_bytes()[i] {
-                    continue; // a node of several bases differs only at its changed base
-                }
-                if !seen.insert((path.as_str(), i)) {
-                    continue;
-                }
-                let mixed = psv_nodes.contains(x) || on.get(y.as_str()).map_or(false, |s| s.iter().any(|q| *q != path.as_str()));
-                rows.push(SiteRow {
-                    a: (x.to_string(), '+'),
-                    b: (i.to_string(), '+'),
-                    kind: if mixed { SiteKind::Mixed } else { SiteKind::Allele },
-                    n: 1,
-                    het: vec![path.clone()],
-                });
-            }
-        }
-    }
-    let mut gsites = String::new(); // graph.sites.tsv, the script's side effect
-    for s in &rows {
-        gsites.push_str(&format!(
-            "{}{}\t{}{}\t{}\t{}\t{}\n",
-            s.a.0, s.a.1, s.b.0, s.b.1, kind_name(s.kind), s.n,
-            if s.het.is_empty() { ".".to_string() } else { s.het.join(",") }
-        ));
-    }
-    std::fs::write(format!("{d}/graph.sites.tsv"), gsites)?;
-    Ok(rows)
-}
-
-/// steps(): {(copy, (node, orientation)): [(step index, start, end)]} on a path's own offsets
-fn steps(
-    seq: &HashMap<String, String>,
-    p: &IndexMap<String, Vec<(String, char)>>,
-    copies: &HashSet<String>,
-) -> HashMap<(String, (String, char)), Vec<(usize, usize, usize)>> {
-    let mut occ: HashMap<(String, (String, char)), Vec<(usize, usize, usize)>> = HashMap::new();
+/// (copy, oriented node) -> [(step index, end offset)] on the copy's path
+fn steps<'a>(g: &'a Gfa<'a>, copies: &[&'a str]) -> Occ<'a> {
+    let mut occ: Occ = HashMap::new();
     for c in copies {
-        let Some(w) = p.get(c) else { continue };
-        let mut t = 0usize;
-        for (i, (n, o)) in w.iter().enumerate() {
-            let l = seq[n].len();
-            occ.entry((c.clone(), (n.clone(), *o))).or_default().push((i, t, t + l));
-            t += l;
+        let mut t = 0;
+        for (i, x) in g.paths.get(c).into_iter().flatten().enumerate() {
+            t += g.seq[x.0].len();
+            occ.entry((c, *x)).or_default().push((i, t));
         }
     }
     occ
 }
 
-/// psv_position: (copy, offset of the first allele base) on the first copy (sorted) passing a then b,
-/// nearest pair; the copy may run either direction
-fn psv_position(
-    occ: &HashMap<(String, (String, char)), Vec<(usize, usize, usize)>>,
-    copies: &HashSet<String>,
-    a: &(String, char),
-    b: &(String, char),
-) -> (String, usize) {
-    let fa = flip(a);
-    let fb = flip(b);
-    for c in copies.iter().sorted() {
+/// (copy, offset of the first allele base) on the first copy (`copies` sorted) passing a then b, nearest pair; the copy may
+/// run either direction
+fn psv_position<'a>(occ: &Occ<'a>, copies: &[&'a str], a: Step<'a>, b: Step<'a>) -> Result<(&'a str, usize)> {
+    for c in copies {
+        let at = |x: Step<'a>| occ.get(&(*c, x)).map_or(&[][..], |v| v);
         let mut best: Option<(usize, usize)> = None; // (gap, offset)
-        for (i, _, e) in occ.get(&(c.clone(), a.clone())).into_iter().flatten() {
-            let js: Vec<usize> = occ
-                .get(&(c.clone(), b.clone()))
-                .into_iter()
-                .flatten()
-                .filter(|x| x.0 > *i)
-                .map(|x| x.0)
-                .collect();
-            if let Some(jmin) = js.iter().min() {
-                if best.is_none() || jmin - i < best.unwrap().0 {
-                    best = Some((jmin - i, *e));
-                }
+        let mut offer = |gap: usize, off: usize| {
+            if best.map_or(true, |b| gap < b.0) {
+                best = Some((gap, off));
             }
+        };
+        for (i, e) in at(a) {
+            at(b).iter().map(|x| x.0).filter(|j| j > i).min().into_iter().for_each(|j| offer(j - i, *e));
         }
-        for (i, _, _) in occ.get(&(c.clone(), fa.clone())).into_iter().flatten() {
-            let js: Vec<&(usize, usize, usize)> = occ
-                .get(&(c.clone(), fb.clone()))
-                .into_iter()
-                .flatten()
-                .filter(|x| x.0 < *i)
-                .collect();
-            if let Some(jmax) = js.iter().max_by_key(|x| x.0) {
-                if best.is_none() || i - jmax.0 < best.unwrap().0 {
-                    best = Some((i - jmax.0, jmax.2));
-                }
-            }
+        for (i, _) in at(flip(a)) {
+            at(flip(b)).iter().filter(|x| x.0 < *i).max_by_key(|x| x.0).into_iter().for_each(|x| offer(i - x.0, x.1));
         }
         if let Some((_, off)) = best {
-            return (c.clone(), off);
+            return Ok((c, off));
         }
     }
-    panic!("no copy passes {} then {}", a.0, b.0);
+    anyhow::bail!("no copy passes {} then {}", a.0, b.0)
 }
 
 // ---------- the joins ----------
@@ -647,7 +396,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
             for (c, v) in av {
                 let val = if *c == "em_reads" {
                     let xs: Vec<f64> = v.iter().filter_map(|x| x.parse::<f64>().ok()).collect();
-                    py_fixed(py_sum(&xs), 2)
+                    format!("{:.2}", rustle::py_sum(xs))
                 } else {
                     let kept: Vec<&String> = v.iter().filter(|x| x.as_str() != "" && x.as_str() != ".").collect();
                     if kept.is_empty() {
@@ -1098,10 +847,8 @@ fn write_family(
             }
             w.write_all((f.join("\t") + "\n").as_bytes())?;
         }
-        // site classes are opt-in (RUSTLE_GRAPH_SITES=1), as in the script
-        let on = std::env::var("RUSTLE_GRAPH_SITES").map(|v| v == "1").unwrap_or(false);
-        for (k, v) in if on { write_sites(d, copies)? } else { vec![] } {
-            *sites_cnt.entry(kind_name(k).to_string()).or_insert(0) += v;
+        for k in if rustle::env_on("RUSTLE_GRAPH_SITES") { write_sites(d, copies)? } else { vec![] } {
+            *sites_cnt.entry(k.name().to_string()).or_insert(0) += 1;
         }
     }
     let missing_fired = copies.keys().filter(|n| rows[*n]["missing"] != ".").count();
@@ -1118,14 +865,6 @@ fn write_family(
         placed.len().to_string(),
         on_graph.len().to_string(),
     ])
-}
-
-fn kind_name(k: SiteKind) -> &'static str {
-    match k {
-        SiteKind::Psv => "PSV",
-        SiteKind::Allele => "ALLELE",
-        SiteKind::Mixed => "MIXED",
-    }
 }
 
 const PSV_IDENTITY: f64 = 0.99;
@@ -1150,70 +889,35 @@ fn pair(a: &str, b: &str) -> (String, String) {
     if a <= b { (a.to_string(), b.to_string()) } else { (b.to_string(), a.to_string()) }
 }
 
-/// psv_anchor: {(copy, offset): distinct bases} where another copy (of `pairs`, when given) differs by a
-/// substitution, read base by base between two consecutive nodes both share that the copy's walk passes once
-fn psv_anchor(
-    seq: &HashMap<String, String>,
-    p: &IndexMap<String, Vec<(String, char)>>,
-    copies: &HashSet<String>,
-    pairs: Option<&HashSet<(String, String)>>,
-    maxseg: usize,
-) -> BTreeMap<(String, usize), usize> {
-    let base = |x: &(String, char)| -> Vec<u8> {
-        let s = seq[&x.0].as_bytes();
-        if x.1 == '+' {
-            s.to_vec()
-        } else {
-            s.iter()
-                .rev()
-                .map(|c| match c {
-                    b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A',
-                    b'a' => b't', b'c' => b'g', b'g' => b'c', b't' => b'a',
-                    x => *x,
-                })
-                .collect()
-        }
-    };
-    let mut got: BTreeMap<(String, usize), BTreeSet<u8>> = BTreeMap::new();
+/// {(copy, offset): distinct bases} where another copy (of `pairs`, when given) differs by a substitution, read base by base
+/// between two consecutive nodes both share that the copy's walk passes once
+fn psv_anchor<'a>(g: &'a Gfa<'a>, copies: &[&'a str], pairs: Option<&HashSet<(String, String)>>, maxseg: usize) -> BTreeMap<(&'a str, usize), usize> {
+    let mut got: BTreeMap<(&str, usize), BTreeSet<u8>> = BTreeMap::new();
     for r in copies {
-        let wr = &p[r];
+        let wr = &g.paths[r];
         let mut n: HashMap<&str, usize> = HashMap::new();
-        for x in wr {
-            *n.entry(x.0.as_str()).or_default() += 1;
-        }
-        let mut off = Vec::with_capacity(wr.len());
-        let mut o = 0usize;
-        for x in wr {
-            off.push(o);
-            o += seq[&x.0].len();
-        }
-        let ix: HashMap<&(String, char), usize> =
-            wr.iter().enumerate().filter(|(_, x)| n[x.0.as_str()] == 1).map(|(j, x)| (x, j)).collect();
-        let rs: Vec<u8> = wr.iter().flat_map(&base).collect();
+        wr.iter().for_each(|x| *n.entry(x.0).or_default() += 1);
+        let mut o = 0;
+        let end: Vec<usize> = wr.iter().map(|x| { o += g.seq[x.0].len(); o }).collect();
+        let ix: HashMap<Step, usize> = wr.iter().enumerate().filter(|(_, x)| n[x.0] == 1).map(|(j, x)| (*x, j)).collect();
+        let rs = g.spell(wr);
         for c in copies {
-            if c == r || pairs.map_or(false, |s| !s.contains(&pair(r, c))) {
+            if c == r || pairs.is_some_and(|s| !s.contains(&pair(r, c))) {
                 continue;
             }
-            let fwd = p[c].clone();
-            let rev: Vec<(String, char)> = fwd.iter().rev().map(flip).collect();
-            for w in [&fwd, &rev] {
+            let fwd = &g.paths[c];
+            let rev: Vec<Step> = fwd.iter().rev().map(|x| flip(*x)).collect();
+            for w in [fwd, &rev] {
                 let mut prev: Option<(usize, usize)> = None; // (step of the other copy, step of this copy)
                 for (i, x) in w.iter().enumerate() {
                     let Some(&j) = ix.get(x) else { continue };
-                    if let Some((pi, pj)) = prev {
-                        if j > pj {
-                            let a0 = off[pj] + seq[&wr[pj].0].len();
-                            let m = off[j] - a0;
-                            if 0 < m && m <= maxseg {
-                                let h: Vec<u8> = w[pi + 1..i].iter().flat_map(&base).collect();
-                                if h.len() == m {
-                                    for t in 0..m {
-                                        let (x, y) = (h[t].to_ascii_uppercase(), rs[a0 + t].to_ascii_uppercase());
-                                        if x != y {
-                                            got.entry((r.clone(), a0 + t)).or_default().extend([x, y]);
-                                        }
-                                    }
-                                }
+                    if let Some((pi, pj)) = prev.filter(|p| j > p.1) {
+                        let (a0, m) = (end[pj], end[j - 1] - end[pj]);
+                        let h = if (1..=maxseg).contains(&m) { g.spell(&w[pi + 1..i]) } else { vec![] };
+                        for t in 0..if h.len() == m { m } else { 0 } {
+                            let (x, y) = (h[t].to_ascii_uppercase(), rs[a0 + t].to_ascii_uppercase());
+                            if x != y {
+                                got.entry((*r, a0 + t)).or_default().extend([x, y]);
                             }
                         }
                     }
@@ -1225,51 +929,43 @@ fn psv_anchor(
     got.into_iter().map(|(k, v)| (k, v.len())).collect()
 }
 
-fn write_sites(d: &str, copies: &IndexMap<String, CopyRow>) -> Result<Vec<(SiteKind, u64)>> {
-    let cset: HashSet<String> = copies.keys().cloned().collect();
-    let rows = sites(d, &format!("{d}/graph.gfa"), &cset)?;
-    let (seq, p) = gfa(&format!("{d}/graph.gfa"))?;
-    let occ = steps(&seq, &p, &cset);
-    let mut out: Vec<(SiteKind, String, usize, usize, String)> = vec![];
-    for r in &rows {
-        let (c, off) = if r.kind == SiteKind::Psv {
-            psv_position(&occ, &cset, &r.a, &r.b)
-        } else {
-            (r.het[0].clone(), r.b.0.parse::<usize>().unwrap_or(0))
-        };
-        out.push((r.kind, c, off, r.n, if r.het.is_empty() { ".".to_string() } else { r.het.join(",") }));
+fn write_sites(d: &str, copies: &IndexMap<String, CopyRow>) -> Result<Vec<SiteKind>> {
+    let names: Vec<&str> = copies.keys().map(|s| s.as_str()).sorted().collect();
+    let text = std::fs::read_to_string(format!("{d}/graph.gfa")).with_context(|| format!("read {d}/graph.gfa"))?;
+    let g = gfa(&text)?;
+    let occ = steps(&g, &names);
+    let mut out: Vec<(SiteKind, &str, usize, usize, &str)> = vec![]; // class, copy, offset, alleles, copy whose haplotypes differ
+    for r in sites(&g, &names.iter().copied().collect(), &format!("{d}/graph.sites.tsv"))? {
+        out.push(match r.at {
+            Place::Flanks(a, b) => { let (c, off) = psv_position(&occ, &names, a, b)?; (r.kind, c, off, r.alleles, ".") }
+            Place::Base(c, off, _) => (r.kind, c, off, r.alleles, c),
+        });
     }
     // RUSTLE_GRAPH_PSV (register 2595): unset = alleles only; near / anchor = PSV rows from the anchor reader
     // (an allele at a PSV position is MIXED); bubble = the rows above as they are
     let mode = std::env::var("RUSTLE_GRAPH_PSV").unwrap_or_default();
-    if !["", "near", "anchor", "bubble"].contains(&mode.as_str()) {
-        anyhow::bail!("RUSTLE_GRAPH_PSV={mode}: near, anchor or bubble");
-    }
+    let pa = match mode.as_str() {
+        "" | "bubble" => BTreeMap::new(),
+        "near" => psv_anchor(&g, &names, Some(&near_pairs(&format!("{d}/loci.paf"))?), 20),
+        "anchor" => psv_anchor(&g, &names, None, 20),
+        _ => anyhow::bail!("RUSTLE_GRAPH_PSV={mode}: near, anchor or bubble"),
+    };
     if mode != "bubble" {
-        let pa = if mode.is_empty() {
-            BTreeMap::new()
-        } else {
-            let near = if mode == "near" { Some(near_pairs(&format!("{d}/loci.paf"))?) } else { None };
-            psv_anchor(&seq, &p, &cset, near.as_ref(), 20)
-        };
-        out = out
-            .into_iter()
-            .filter(|r| r.0 != SiteKind::Psv)
-            .map(|r| (if pa.contains_key(&(r.1.clone(), r.2)) { SiteKind::Mixed } else { SiteKind::Allele }, r.1, r.2, r.3, r.4))
-            .chain(pa.iter().map(|((c, off), n)| (SiteKind::Psv, c.clone(), *off, *n, ".".to_string())))
-            .collect();
+        out.retain(|r| r.0 != SiteKind::Psv);
+        out.iter_mut().for_each(|r| r.0 = if pa.contains_key(&(r.1, r.2)) { SiteKind::Mixed } else { SiteKind::Allele });
+        out.extend(pa.iter().map(|((c, off), n)| (SiteKind::Psv, *c, *off, *n, ".")));
     }
     let mut text = String::from("class\tcopy\toffset\talleles\thaplotype_copies\n");
     for (k, c, off, n, het) in &out {
-        text.push_str(&format!("{}\t{c}\t{off}\t{n}\t{het}\n", kind_name(*k)));
+        text.push_str(&format!("{}\t{c}\t{off}\t{n}\t{het}\n", k.name()));
     }
     std::fs::write(format!("{d}/family.sites.tsv"), text)?;
-    Ok(out.iter().map(|r| (r.0, 1)).collect())
+    Ok(out.iter().map(|r| r.0).collect())
 }
 
 // ---------- aggregate ----------
 
-fn aggregate(prefix: &str, gdir: &str) -> Result<()> {
+pub fn aggregate(prefix: &str, gdir: &str) -> Result<()> {
     let status_rows = read_table(&format!("{gdir}/summary.tsv"))?
         .with_context(|| format!("{gdir}/summary.tsv: the graph stage's summary is required"))?;
     let status: IndexMap<String, String> =
@@ -1319,11 +1015,7 @@ fn aggregate(prefix: &str, gdir: &str) -> Result<()> {
         v.sort_by(|a, b| (a.len(), a).cmp(&(b.len(), b)));
         v
     };
-    let jobs: usize = std::env::var("RUSTLE_GRAPH_JOBS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or_else(|| std::thread::available_parallelism().map(|n| (n.get() / 4).max(1)).unwrap_or(1));
-    let one = |f: &str| -> Result<Vec<String>> {
+    let one = |f: &String| -> Result<Vec<String>> {
         let d = format!("{gdir}/{f}");
         let graph = status[f] == "ok" && std::path::Path::new(&format!("{d}/spliced.gfa")).exists();
         std::fs::create_dir_all(&d)?;
@@ -1342,12 +1034,7 @@ fn aggregate(prefix: &str, gdir: &str) -> Result<()> {
         row.push(sd.get(f).cloned().unwrap_or_else(|| ".".into()));
         Ok(row)
     };
-    let out: Vec<Vec<String>> = if jobs > 1 && fams.len() > 1 {
-        rayon::ThreadPoolBuilder::new().num_threads(jobs).build_global().ok();
-        fams.par_iter().map(|f| one(f)).collect::<Result<_>>()
-    } else {
-        fams.iter().map(|f| one(f)).collect::<Result<_>>()
-    }?;
+    let out = super::each(&fams, jobs(), one)?;
     let mut w = std::fs::File::create(format!("{gdir}/aggregate.tsv"))?;
     w.write_all(b"family\tstatus\tcopies\ttranscript_paths\thaplotype_paths\tPSV\tALLELE\tMIXED\treads\treads_on_haplotype\tcopies_missing_fired\tplaced\tplaced_on_graph\tsd_context\n")?;
     for r in &out {
@@ -1391,14 +1078,6 @@ trait JoinExt: Iterator {
 }
 impl<I: Iterator> JoinExt for I {}
 
-pub fn main(argv: Vec<String>) -> Result<()> {
-    if argv.len() == 4 && argv[1] == "aggregate" {
-        aggregate(&argv[2], &argv[3])
-    } else {
-        anyhow::bail!("graph_aggregate aggregate PREFIX GRAPH_DIR")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1416,61 +1095,24 @@ mod tests {
     fn walk_and_flanks() {
         assert_eq!(walk_to_path(">1>2<3"), "1+,2+,3-");
         assert_eq!(walk_to_path(">1"), "1+");
-        // canonical triple: both strands of 1-A-3 give the same site
-        let w = vec![("1".to_string(), '+'), ("A".to_string(), '+'), ("3".to_string(), '+')];
-        let t = triples(&w);
-        assert_eq!(t.len(), 1);
-        let wr = vec![("3".to_string(), '-'), ("A".to_string(), '-'), ("1".to_string(), '-')];
-        assert_eq!(triples(&wr)[0], t[0]);
-    }
-
-    #[test]
-    fn site_colors_selftest_graph() {
-        // the script selftest's graph: F1.0 = 1 2 3, F1.1 = 1 4 3 (PSV 2 v 4), HAP walks differ at node 5
-        let mut seq = HashMap::new();
-        for (n, s) in [("1", "ACGTACGTAC"), ("2", "A"), ("3", "GGGGTTTTCC"), ("4", "C"), ("5", "T")] {
-            seq.insert(n.to_string(), s.to_string());
-        }
-        let mut paths: IndexMap<String, Vec<(String, char)>> = IndexMap::new();
-        paths.insert("F1.0".into(), vec![("1".into(), '+'), ("2".into(), '+'), ("3".into(), '+')]);
-        paths.insert("F1.1".into(), vec![("1".into(), '+'), ("4".into(), '+'), ("3".into(), '+')]);
-        let col = site_colors(&seq, &paths);
-        assert_eq!(col.len(), 1); // one bubble: flanks 1,3
-        let pb = col.values().next().unwrap();
-        assert_eq!(pb.len(), 2);
-        assert_eq!(pb["F1.0"].keys().next().unwrap().0, "2");
-        assert_eq!(pb["F1.1"].keys().next().unwrap().0, "4");
     }
 
     #[test]
     fn psv_position_fixture() {
-        // the script selftest's psv_position fixture: F.0 leaves by node 9; F.1 runs 1 -> 2 -> 3; F.2 the other way
-        let mut seq = HashMap::new();
-        for (n, s) in [("1", "AC"), ("2", "G"), ("4", "T"), ("3", "TT"), ("9", "CCC")] {
-            seq.insert(n.to_string(), s.to_string());
-        }
-        let mut paths: IndexMap<String, Vec<(String, char)>> = IndexMap::new();
-        paths.insert("F.0".into(), vec![("1".into(), '+'), ("9".into(), '+')]);
-        paths.insert("F.1".into(), vec![("9".into(), '+'), ("1".into(), '+'), ("2".into(), '+'), ("3".into(), '+')]);
-        paths.insert("F.2".into(), vec![("3".into(), '-'), ("4".into(), '-'), ("1".into(), '-')]);
-        let occ = steps(&seq, &paths, &paths.keys().cloned().collect());
-        let copies: HashSet<String> = ["F.0".to_string(), "F.2".to_string()].into_iter().collect();
-        assert_eq!(psv_position(&occ, &copies, &("1".into(), '+'), &("3".into(), '+')), ("F.2".to_string(), 2));
+        // F.0 leaves by node 9; F.1 runs 1 -> 2 -> 3; F.2 the other way
+        let g = gfa("S\t1\tAC\nS\t2\tG\nS\t4\tT\nS\t3\tTT\nS\t9\tCCC\nP\tF.0\t1+,9+\nP\tF.1\t9+,1+,2+,3+\nP\tF.2\t3-,4-,1-\n").unwrap();
+        let occ = steps(&g, &["F.0", "F.1", "F.2"]);
+        assert_eq!(psv_position(&occ, &["F.0", "F.2"], ("1", '+'), ("3", '+')).unwrap(), ("F.2", 2));
+        assert_eq!(psv_position(&occ, &["F.0", "F.1"], ("1", '+'), ("3", '+')).unwrap(), ("F.1", 5));
+        assert!(psv_position(&occ, &["F.0"], ("1", '+'), ("3", '+')).is_err());
     }
 
     #[test]
     fn psv_anchor_fixture() {
-        // the script selftest's fixture: two substitutions side by side, read between the anchors 1 and 5 on both copies
-        let seq: HashMap<String, String> =
-            [("1", "ACGT"), ("2", "A"), ("3", "C"), ("4", "G"), ("6", "T"), ("5", "TTGA")].iter().map(|(n, s)| (n.to_string(), s.to_string())).collect();
-        let w = |v: &[(&str, char)]| v.iter().map(|(n, o)| (n.to_string(), *o)).collect::<Vec<_>>();
-        let mut p: IndexMap<String, Vec<(String, char)>> = IndexMap::new();
-        p.insert("a".into(), w(&[("1", '+'), ("2", '+'), ("3", '+'), ("5", '+')]));
-        p.insert("b".into(), w(&[("5", '-'), ("6", '-'), ("4", '-'), ("1", '-')]));
-        let copies: HashSet<String> = ["a".to_string(), "b".to_string()].into_iter().collect();
-        let want: BTreeMap<(String, usize), usize> =
-            [("a", 4), ("a", 5), ("b", 4), ("b", 5)].iter().map(|(c, o)| ((c.to_string(), *o), 2)).collect();
-        assert_eq!(psv_anchor(&seq, &p, &copies, None, 20), want);
-        assert!(psv_anchor(&seq, &p, &copies, Some(&HashSet::new()), 20).is_empty());
+        // two substitutions side by side, read between the anchors 1 and 5 on both copies
+        let g = gfa("S\t1\tACGT\nS\t2\tA\nS\t3\tC\nS\t4\tG\nS\t6\tT\nS\t5\tTTGA\nP\ta\t1+,2+,3+,5+\nP\tb\t5-,6-,4-,1-\n").unwrap();
+        let want: BTreeMap<(&str, usize), usize> = [("a", 4), ("a", 5), ("b", 4), ("b", 5)].map(|k| (k, 2)).into();
+        assert_eq!(psv_anchor(&g, &["a", "b"], None, 20), want);
+        assert!(psv_anchor(&g, &["a", "b"], Some(&HashSet::new()), 20).is_empty());
     }
 }

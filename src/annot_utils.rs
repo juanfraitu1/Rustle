@@ -19,9 +19,10 @@
 //!   annot_utils sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | sd-context PREFIX --from-table --report T
 //!                                                                                  = tools/sd_context.py (src/sd_context.rs), stage `sdcontext`
 //!   annot_utils pseudogene-places RUN.gtf GENOME.fa OUT_PREFIX [--threads N] [--top 5] [--bam READS.bam]   = tools/pseudogene_places.py (src/pseudogene_places.rs), stage `pseudogenes`
-//!   annot_utils xlift lift A.gtf A.fa B.fa OUT [--threads N] [--index B.mmi] [--bin DIR] [--copies] | xlift compare OUT B.gtf [--bam B.bam]
-//!     [--boundary A.gtf,A.fa,B.fa] [--threads N] | xlift merge OUT PREFIX... [--min K]   = tools/xlift.py (src/xlift.rs; `graphs` stays in the script)
-//!   annot_utils xlift pan-union OUT.gtf HSA.gtf TAG=LIFT... | xlift pan-table UNION.gtf TAG=COMPARE...   = tools/pan_junctions.py (src/xlift_pan.rs)
+//!   annot_utils xlift lift A.gtf A.fa B.fa OUT [--threads N] [--index B.mmi] [--copies] | xlift compare OUT B.gtf [--bam B.bam]
+//!     [--boundary A.gtf,A.fa,B.fa] [--threads N] | xlift merge OUT PREFIX... [--min K]   (xlift.rs, no script)
+//!   annot_utils xlift graphs A.gtf A.fa B.fa OUT [B.gtf] | xlift famgraphs PREFIX A.fa TARGET.fa A.gtf OUT [TARGET.gtf] [--species T]   (xlift_graphs.rs)
+//!   annot_utils xlift pan-union OUT.gtf HSA.gtf TAG=LIFT... | xlift pan-table UNION.gtf TAG=COMPARE...   (xlift_pan.rs)
 //!   annot_utils expansions --fasta G.fa --annot A.gff3|gtf --genes A,B --out PREFIX [--threads N] [--secondary-ratio P] [--arrays] [--no-segments] [--min-identity X]
 //!                                                                                  stage `expansions` (src/annot_utils/expansions.rs)
 //!   annot_utils softmask-families | sequence-families | repeat-loci (src/family_lists.rs), family-relations-gtf, sibling-chains, relative-link-rule
@@ -202,7 +203,7 @@ pub enum Cmd {
         #[command(flatten)]
         tables: family_report::Tables,
     },
-    /// = tools/xlift.py lift | compare | merge: an assembly moved to another species' genome and compared with its assembly
+    /// An assembly moved to another species' genome: lift, compare with its assembly, merge lifts, graphs over both genomes
     Xlift {
         #[command(subcommand)]
         cmd: xlift::Cmd,

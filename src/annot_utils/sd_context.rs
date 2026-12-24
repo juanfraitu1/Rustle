@@ -561,7 +561,6 @@ mod tests {
         assert_eq!(l(&["skip"]), "NA");
         assert_eq!(l(&["satellite", "satellite", "long"]), "tandem_array");
         assert_eq!(l(&["long", "gene"]), "sd_borne"); // a tie: the first label seen
-        assert_eq!(rustle::md5(b"").iter().map(|b| format!("{b:02x}")).collect::<String>(), "d41d8cd98f00b204e9800998ecf8427e");
         // a 171 bp unit 70 times is a tandem array, 12 kb of random sequence is not
         let mut x = 7u64;
         let mut rnd = || {
