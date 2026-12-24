@@ -10439,15 +10439,7 @@ pub mod arms {
                 reps.len(),
                 { static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
             ));
-            std::fs::create_dir_all(&dir)?;
-            // holds a copy of the genome: removed on every way out, a failed minimap2 included (speed audit 2026-12-07)
-            struct RmDir(std::path::PathBuf);
-            impl Drop for RmDir {
-                fn drop(&mut self) {
-                    let _ = std::fs::remove_dir_all(&self.0);
-                }
-            }
-            let _rm_dir = RmDir(dir.clone());
+            let _rm_dir = crate::TempFolder::create(&dir)?; // holds a copy of the genome
             let (target, txfa, bodyfa) = (
                 dir.join("target.fa"),
                 dir.join("tx.fa"),
@@ -45803,231 +45795,6 @@ pub mod denovo_pipeline {
             }
         }
 
-        // ================================================================ the closed loop: read-home table (pass 2)
-
-        /// ⭐ THE CLOSED LOOP's pass-2 read filter (`RUSTLE_READ_HOME_TABLE=<tsv>`; opt-in, unset ⟹ byte-identical).
-        /// `docs/archive/2026-09/PREREG_tied_read_loop_2026-09-25.md` §1.4.
-        ///
-        /// A copy assignment (the union certificate, `copy_assign --families ... --union-certificate`) gives some molecules
-        /// ONE home copy; the table lists them with the home span (its scripts are gone: rows 1345 / 1346 failed). With the table set, the assembler's read pool
-        /// (the pass-1 skeleton input -- never the reads a copy assignment sees) takes, for a LISTED molecule, exactly its
-        /// mapped non-supplementary records with an aligned block (M/=/X) overlapping a home span by >= 1 bp, primary or
-        /// secondary and whatever its AS, and drops every other record of that molecule, THE PRIMARY INCLUDED. Unlisted
-        /// molecules follow the caller's base rule unchanged (primaries only, or the AS-tie seeding rule).
-        ///
-        /// This deliberately feeds copies back into families's node set, so it is a named pass-2 product and never a default; the
-        /// families that produced the assignment stay frozen from pass 1 (register r395). No EM, no fractional reads
-        /// (r579): a molecule moves only on an `assigned` verdict.
-        ///
-        /// Format: TSV `read_name  chrom  start  end  [anything]`, 0-based half-open; `#` lines and a header whose first
-        /// field is `read_name` are skipped; a molecule may carry several rows (several home intervals). A table that is set
-        /// but unreadable or malformed is FATAL (a pass-2 arm silently run without its table would be the base arm under
-        /// another name). ⚠ Set it only on the pass-2 assemble call: every pass-1 pool reader of this module applies it.
-        #[derive(Debug, Default)]
-        pub struct ReadHomeTable {
-            contigs: Vec<String>,
-            homes: DetHashMap<u64, Vec<(u32, u64, u64)>>,
-        }
-
-        impl ReadHomeTable {
-            pub fn parse(text: &str) -> Result<Self> {
-                use anyhow::Context as _;
-                let mut t = ReadHomeTable::default();
-                let mut index: DetHashMap<String, u32> = DetHashMap::default();
-                for (ln, line) in text.lines().enumerate() {
-                    if line.trim().is_empty() || line.starts_with('#') {
-                        continue;
-                    }
-                    let f: Vec<&str> = line.split('\t').collect();
-                    if f[0] == "read_name" {
-                        continue;
-                    }
-                    anyhow::ensure!(
-                        f.len() >= 4,
-                        "read-home table line {}: expected read_name, chrom, start, end",
-                        ln + 1
-                    );
-                    let start: u64 = f[2].parse().with_context(|| {
-                        format!("read-home table line {}: bad start {:?}", ln + 1, f[2])
-                    })?;
-                    let end: u64 = f[3].parse().with_context(|| {
-                        format!("read-home table line {}: bad end {:?}", ln + 1, f[3])
-                    })?;
-                    anyhow::ensure!(
-                        end > start,
-                        "read-home table line {}: empty home span {start}-{end}",
-                        ln + 1
-                    );
-                    let ci = match index.get(f[1]) {
-                        Some(&i) => i,
-                        None => {
-                            let i = t.contigs.len() as u32;
-                            t.contigs.push(f[1].to_string());
-                            index.insert(f[1].to_string(), i);
-                            i
-                        }
-                    };
-                    t.homes
-                        .entry(read_name_hash(f[0]))
-                        .or_default()
-                        .push((ci, start, end));
-                }
-                Ok(t)
-            }
-
-            /// Molecules listed (distinct read names).
-            pub fn n_molecules(&self) -> usize {
-                self.homes.len()
-            }
-
-            /// The decision for one record of molecule `name` placed at `chrom:ref_start` with CIGAR `ops`: `None` = the
-            /// molecule is not listed (the caller's base rule applies), `Some(true)` = keep it (an aligned block lies on a
-            /// home), `Some(false)` = drop it (a placement away from home).
-            pub fn decide(
-                &self,
-                name: &str,
-                chrom: &str,
-                ref_start: u64,
-                ops: &[noodles_sam::alignment::record::cigar::Op],
-            ) -> Option<bool> {
-                let homes = self.homes.get(&read_name_hash(name))?;
-                Some(homes.iter().any(|&(ci, s, e)| {
-                    self.contigs[ci as usize] == chrom
-                        && aligned_blocks_overlap(ref_start, ops, s, e)
-                }))
-            }
-        }
-
-        /// Does any aligned block (M/=/X run; `D` and `N` advance the reference without aligning) of a record starting at
-        /// 0-based `ref_start` overlap `[s, e)`? As pysam's `get_blocks()`.
-        pub fn aligned_blocks_overlap(
-            ref_start: u64,
-            ops: &[noodles_sam::alignment::record::cigar::Op],
-            s: u64,
-            e: u64,
-        ) -> bool {
-            let mut pos = ref_start;
-            for op in ops {
-                let len = op.len() as u64;
-                match op.kind() {
-                    Kind::Match | Kind::SequenceMatch | Kind::SequenceMismatch => {
-                        if pos < e && pos + len > s {
-                            return true;
-                        }
-                        pos += len;
-                    }
-                    Kind::Deletion | Kind::Skip => pos += len,
-                    _ => {}
-                }
-            }
-            false
-        }
-
-        /// The read-home table named by `RUSTLE_READ_HOME_TABLE`, loaded once per process; `None` when unset or empty.
-        pub fn read_home_table() -> Option<&'static ReadHomeTable> {
-            static TABLE: std::sync::OnceLock<Option<ReadHomeTable>> = std::sync::OnceLock::new();
-            TABLE
-                .get_or_init(|| {
-                    let path = std::env::var("RUSTLE_READ_HOME_TABLE")
-                        .ok()
-                        .filter(|p| !p.is_empty())?;
-                    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-                        panic!("RUSTLE_READ_HOME_TABLE={path}: cannot read the table: {e}")
-                    });
-                    let t = ReadHomeTable::parse(&text)
-                        .unwrap_or_else(|e| panic!("RUSTLE_READ_HOME_TABLE={path}: {e:#}"));
-                    eprintln!(
-                        "[read-home] {} molecule(s) with a home copy loaded from {path}",
-                        t.n_molecules()
-                    );
-                    Some(t)
-                })
-                .as_ref()
-        }
-
-        /// What the read-home filter did to the records it decided (prereg §2): `kept` = at home and in the base pool,
-        /// `added` = at home but outside the base pool (R_add), `dropped` = away from home and in the base pool (R_drop),
-        /// `dropped_inert` = away from home and outside the base pool anyway. Counted before coordinate de-duplication.
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-        pub struct HomeCounts {
-            pub kept: usize,
-            pub added: usize,
-            pub dropped: usize,
-            pub dropped_inert: usize,
-        }
-
-        impl HomeCounts {
-            pub fn record(&mut self, keep: bool, base_admits: bool) {
-                match (keep, base_admits) {
-                    (true, true) => self.kept += 1,
-                    (true, false) => self.added += 1,
-                    (false, true) => self.dropped += 1,
-                    (false, false) => self.dropped_inert += 1,
-                }
-            }
-            fn any(&self) -> bool {
-                self.kept + self.added + self.dropped + self.dropped_inert > 0
-            }
-        }
-
-        static HOME_TOTALS: [std::sync::atomic::AtomicUsize; 4] = [
-            std::sync::atomic::AtomicUsize::new(0),
-            std::sync::atomic::AtomicUsize::new(0),
-            std::sync::atomic::AtomicUsize::new(0),
-            std::sync::atomic::AtomicUsize::new(0),
-        ];
-
-        /// One log line per region the filter touched, with the running process totals (the last line is the run's
-        /// counts).
-        fn home_report(chrom: &str, lo: u64, hi: u64, c: &HomeCounts) {
-            if !c.any() {
-                return;
-            }
-            use std::sync::atomic::Ordering::Relaxed;
-            let tot: Vec<usize> = [c.kept, c.added, c.dropped, c.dropped_inert]
-                .iter()
-                .zip(HOME_TOTALS.iter())
-                .map(|(v, t)| t.fetch_add(*v, Relaxed) + v)
-                .collect();
-            eprintln!(
-            "[read-home] {chrom}:{lo}-{hi}: kept_at_home {} added_at_home {} dropped_away {} dropped_away_outside_pool {} | totals kept_at_home {} R_add {} R_drop {} dropped_away_outside_pool {}",
-            c.kept, c.added, c.dropped, c.dropped_inert, tot[0], tot[1], tot[2], tot[3]
-        );
-        }
-
-        /// The home decision for a materialised record: `None` when no table is set, the molecule is not listed, or the
-        /// record is one no pass-1 pool ever takes (unmapped, supplementary, unnamed).
-        fn home_decide_buf(t: Option<&ReadHomeTable>, rb: &RecordBuf, chrom: &str) -> Option<bool> {
-            let t = t?;
-            let f = rb.flags();
-            if f.is_unmapped() || f.is_supplementary() {
-                return None;
-            }
-            let name = std::str::from_utf8(rb.name()?.as_ref()).ok()?;
-            let start = (rb.alignment_start()?.get() as u64).saturating_sub(1);
-            t.decide(name, chrom, start, rb.cigar().as_ref())
-        }
-
-        /// Apply a home decision to a materialised record: push its pass-1 read when kept (a secondary is taken whatever the
-        /// base rule says), and count it against `base_admits` (would the caller's base rule have taken it?).
-        fn home_apply_buf(
-            keep: bool,
-            rb: &RecordBuf,
-            chrom: &str,
-            base_admits: bool,
-            primary: &mut Vec<PrimaryRead>,
-            c: &mut HomeCounts,
-        ) {
-            if keep {
-                if let Some(pr) = alignment_read_from_record(rb, chrom, true) {
-                    c.record(true, base_admits);
-                    primary.push(pr);
-                }
-            } else if alignment_read_from_record(rb, chrom, true).is_some() {
-                c.record(false, base_admits);
-            }
-        }
-
         // ================================================================ read-end readthrough junctions (opt-in)
 
         /// ⭐ READ-END READTHROUGH JUNCTION FILTER (`RUSTLE_READTHROUGH_JUNCTIONS=off|r|rq1|r2|list:<path>`; unset, empty or
@@ -47050,17 +46817,6 @@ pub mod denovo_pipeline {
             lo: u64,
             hi: u64,
         ) -> Result<(Vec<PrimaryRead>, Vec<BamRead>)> {
-            reads_in_region_indexed_with(bam_path, chrom, lo, hi, read_home_table())
-        }
-
-        /// [`reads_in_region_indexed`] with the read-home table passed explicitly (tests; `None` = no filter).
-        fn reads_in_region_indexed_with(
-            bam_path: &str,
-            chrom: &str,
-            lo: u64,
-            hi: u64,
-            home: Option<&ReadHomeTable>,
-        ) -> Result<(Vec<PrimaryRead>, Vec<BamRead>)> {
             let bai_path = format!("{bam_path}.bai");
             anyhow::ensure!(std::path::Path::new(&bai_path).exists(), "no .bai index");
             // §6r8: a profile put `reads_in_region` at 58.9s of a 116s chr16 `--assemble-only` run — 51% of wall
@@ -47068,7 +46824,7 @@ pub mod denovo_pipeline {
             // BufReader, NOT the worker threads**: measured on A119b chr16, reads_in_region falls 58.9s -> 46.8s
             // (total 116.1s -> 101.5s, GTF byte-identical), but 1, 2, 4 and 8 workers all land at 45-47s and CPU
             // stays at 99%: with every record converted to `RecordBuf` the consumer is the bound (1.78M reads ≈ 25 µs/read).
-            // Audit rounds 50-51: on the lazy-record paths (assemble's sweep, and this function without a home table)
+            // Audit rounds 50-51: on the lazy-record paths (assemble's sweep, and this function)
             // inflation IS the bound, so the worker count now scales with the machine (`bam::bgzf_workers`).
             let bam_threads = crate::bam::bgzf_workers();
             let file = std::fs::File::open(bam_path)?;
@@ -47092,54 +46848,15 @@ pub mod denovo_pipeline {
             // chromosome was 8.4-11.8 GB, which is what made 4 concurrent chromosomes OOM a 25 GB box.
             // So at the default ratio, stream instead and never build either vector. Same records, same order,
             // byte-identical output; the buffered path below is unchanged for ratio > 0.
-            // the closed loop's pass-2 filter (`RUSTLE_READ_HOME_TABLE`, opt-in): `home` is `None` unless set, and then only
-            // the listed molecules' records take the `home_*` branch below; everything else is the unchanged base rule
-            let mut hc = HomeCounts::default();
             if ratio <= 0.0 {
                 let allow_secondary = gtf_secondary_enabled();
-                // audit round 51: with no home table (the default) both read lists are built from the LAZY record
-                // (`lazy_reads`); the `RecordBuf` path below stays for the home table, whose rule reads the buffer.
-                if home.is_none() {
-                    let (skip_seq, mut ops) = (skip_read_sequence(), Vec::with_capacity(64));
-                    for result in query {
-                        let (p, b) = lazy_reads(&result?, chrom, allow_secondary, ReadMode::Full, false, skip_seq, &mut ops)?;
-                        primary.extend(p);
-                        bam_reads.extend(b);
-                    }
-                    home_report(chrom, lo, hi, &hc);
-                    return Ok((primary, bam_reads));
-                }
+                // audit round 51: both read lists are built from the LAZY record (`lazy_reads`)
+                let (skip_seq, mut ops) = (skip_read_sequence(), Vec::with_capacity(64));
                 for result in query {
-                    let record = result?;
-                    let rb = RecordBuf::try_from_alignment_record(&header, &record)?;
-                    if let Some(home_keep) = home_decide_buf(home, &rb, chrom) {
-                        let base =
-                            alignment_read_from_record(&rb, chrom, allow_secondary).is_some();
-                        home_apply_buf(home_keep, &rb, chrom, base, &mut primary, &mut hc);
-                    } else if let Some(pr) = alignment_read_from_record(&rb, chrom, allow_secondary)
-                    {
-                        primary.push(pr);
-                    }
-                    if let Some((read, mapq, name, as_score, de, is_supplementary, is_secondary)) =
-                        aligned_read_from_record(&rb)
-                    {
-                        let (reverse, ts) = (rb.flags().is_reverse_complemented(), record_ts(&rb));
-                        bam_reads.push(BamRead {
-                            chrom: chrom.to_string(),
-                            read,
-                            mapq,
-                            name,
-                            as_score,
-                            ms: 0,
-                            de,
-                            is_supplementary,
-                            is_secondary,
-                            reverse,
-                            ts,
-                        });
-                    }
+                    let (p, b) = lazy_reads(&result?, chrom, allow_secondary, ReadMode::Full, false, skip_seq, &mut ops)?;
+                    primary.extend(p);
+                    bam_reads.extend(b);
                 }
-                home_report(chrom, lo, hi, &hc);
                 return Ok((primary, bam_reads));
             }
             let mut buf: Vec<RecordBuf> = Vec::new();
@@ -47166,11 +46883,7 @@ pub mod denovo_pipeline {
                 .collect();
             let keep = as_tie_keep_with(&keys, ratio, global_best_as());
             for (i, rb) in buf.iter().enumerate() {
-                if let Some(home_keep) = home_decide_buf(home, rb, chrom) {
-                    let base = keep[i]
-                        && alignment_read_from_record(rb, chrom, gtf_secondary_enabled()).is_some();
-                    home_apply_buf(home_keep, rb, chrom, base, &mut primary, &mut hc);
-                } else if keep[i] {
+                if keep[i] {
                     if let Some(pr) = alignment_read_from_record(rb, chrom, gtf_secondary_enabled())
                     {
                         primary.push(pr);
@@ -47195,7 +46908,6 @@ pub mod denovo_pipeline {
                     });
                 }
             }
-            home_report(chrom, lo, hi, &hc);
             Ok((primary, bam_reads))
         }
 
@@ -47213,9 +46925,6 @@ pub mod denovo_pipeline {
         /// `dedupe_coords` reproduces the driver's historical `(chrom, start, end, chain)` key (default; see
         /// `--keep-coordinate-duplicates`), as a 64-bit hash set of that key; `fetched` are the windows already
         /// read for this region (a record overlapping one was fetched there — the window rule).
-        ///
-        /// The closed loop's pass-2 filter (`RUSTLE_READ_HOME_TABLE`, [`ReadHomeTable`]) applies here as on the buffered
-        /// paths; unset, nothing below changes.
         #[allow(clippy::too_many_arguments)]
         pub fn stream_pass1_region(
             bam_path: &str,
@@ -47236,7 +46945,6 @@ pub mod denovo_pipeline {
                 dedupe_coords,
                 fetched,
                 acc,
-                read_home_table(),
                 seed_unspliced_mode(),
             )
         }
@@ -47250,7 +46958,7 @@ pub mod denovo_pipeline {
             crate::env_set("RUSTLE_SEED_UNSPLICED_PRIMARY")
         }
 
-        /// [`stream_pass1_region`] with the read-home table and the unspliced-primary rule passed explicitly (tests).
+        /// [`stream_pass1_region`] with the unspliced-primary rule passed explicitly (tests).
         #[allow(clippy::too_many_arguments)]
         pub fn stream_pass1_region_with(
             bam_path: &str,
@@ -47261,7 +46969,6 @@ pub mod denovo_pipeline {
             dedupe_coords: bool,
             fetched: &[(String, u64, u64)],
             acc: &mut Pass1Acc,
-            home: Option<&ReadHomeTable>,
             unspliced_sec: UnsplicedSecondary,
         ) -> Result<usize> {
             use std::hash::{Hash, Hasher};
@@ -47302,7 +47009,6 @@ pub mod denovo_pipeline {
             let mut n_tie_dropped = 0usize;
             let mut n_tie_unknown = 0usize; // secondaries whose molecule the table does not know (kept; a table from ANOTHER BAM shows here)
             let mut n_unspliced_sec_dropped = 0usize; // `unspliced_primary_only`
-            let mut hc = HomeCounts::default();
             if seed_spliced_support() && acc.primary_chains.is_none() {
                 acc.primary_chains = Some(std::collections::HashSet::new());
             }
@@ -47340,7 +47046,7 @@ pub mod denovo_pipeline {
                 }
                 n_mapped += 1; // every record `aligned_read_from_record` would have kept
                                // `RUSTLE_READTHROUGH_JUNCTIONS` (opt-in; `None` unless set): the rule's statistics come from EVERY primary
-                               // spliced record, before the home / AS-tie / window / dedupe rules below (the population it was measured on)
+                               // spliced record, before the AS-tie / window / dedupe rules below (the population it was measured on)
                 if let Some(rt) = acc.readthrough.as_mut() {
                     if !flags.is_secondary() && exons.len() > 1 {
                         let minus = (record_ts(&record).unwrap_or('+') == '+')
@@ -47356,56 +47062,23 @@ pub mod denovo_pipeline {
                         seq.get(i)
                     });
                 }
-                // the closed loop's pass-2 filter (`RUSTLE_READ_HOME_TABLE`, opt-in; `home` is `None` unless set): a LISTED
-                // molecule's record is kept iff an aligned block lies on its home copy, whatever its flag and AS, and
-                // dropped otherwise; an unlisted molecule takes the unchanged base rule in the `else` branch
-                let home_keep: Option<bool> = match home {
-                    None => None,
-                    Some(t) => record
-                        .name()
-                        .and_then(|n| std::str::from_utf8(n.as_ref()).ok())
-                        .and_then(|n| t.decide(n, chrom, ref_start, &ops)),
-                };
-                if let Some(keep) = home_keep {
-                    // would the base rule have admitted it? (for the R_add / R_drop counts only)
-                    let base = if !flags.is_secondary() {
-                        true
-                    } else if !allow_secondary {
-                        false
-                    } else if tie_ratio > 0.0 {
-                        let best = tie_table.and_then(|t| {
-                            record
-                                .name()
-                                .and_then(|n| std::str::from_utf8(n.as_ref()).ok())
-                                .and_then(|n| t.get(&read_name_hash(n)).copied())
-                        });
-                        !matches!((record_as(&record), best), (Some(a), Some(b)) if b > 0 && (a as f64) < tie_ratio * (b as f64))
-                    } else {
-                        true
-                    };
-                    hc.record(keep, base);
-                    if !keep {
-                        continue;
+                if flags.is_secondary() && !allow_secondary {
+                    continue;
+                }
+                if flags.is_secondary() && tie_ratio > 0.0 {
+                    let best = tie_table.and_then(|t| {
+                        record
+                            .name()
+                            .and_then(|n| std::str::from_utf8(n.as_ref()).ok())
+                            .and_then(|n| t.get(&read_name_hash(n)).copied())
+                    });
+                    if best.is_none() {
+                        n_tie_unknown += 1;
                     }
-                } else {
-                    if flags.is_secondary() && !allow_secondary {
-                        continue;
-                    }
-                    if flags.is_secondary() && tie_ratio > 0.0 {
-                        let best = tie_table.and_then(|t| {
-                            record
-                                .name()
-                                .and_then(|n| std::str::from_utf8(n.as_ref()).ok())
-                                .and_then(|n| t.get(&read_name_hash(n)).copied())
-                        });
-                        if best.is_none() {
-                            n_tie_unknown += 1;
-                        }
-                        if let (Some(a), Some(b)) = (record_as(&record), best) {
-                            if b > 0 && (a as f64) < tie_ratio * (b as f64) {
-                                n_tie_dropped += 1;
-                                continue;
-                            }
+                    if let (Some(a), Some(b)) = (record_as(&record), best) {
+                        if b > 0 && (a as f64) < tie_ratio * (b as f64) {
+                            n_tie_dropped += 1;
+                            continue;
                         }
                     }
                 }
@@ -47469,7 +47142,6 @@ pub mod denovo_pipeline {
                 if unspliced_sec == UnsplicedSecondary::Support { "held as support only" } else { "dropped" }
             );
             }
-            home_report(chrom, lo, hi, &hc);
             Ok(n_mapped)
         }
 
@@ -47869,30 +47541,12 @@ pub mod denovo_pipeline {
             where
                 R: noodles_bgzf::io::BufRead + noodles_bgzf::io::Seek,
             {
-                // the closed loop's pass-2 filter, as in `reads_in_region_indexed`
-                self.reads_in_region_from_with(reader, chrom, lo, hi, mode, read_home_table())
-            }
-
-            /// [`BamIndexCache::reads_in_region_from`] under an explicit read-home table (`None` = the lazy-record path).
-            fn reads_in_region_from_with<R>(
-                &self,
-                reader: &mut noodles_bam::io::Reader<R>,
-                chrom: &str,
-                lo: u64,
-                hi: u64,
-                mode: ReadMode<'_>,
-                home: Option<&ReadHomeTable>,
-            ) -> Result<(Vec<PrimaryRead>, Vec<BamRead>)>
-            where
-                R: noodles_bgzf::io::BufRead + noodles_bgzf::io::Seek,
-            {
                 let region: noodles_core::Region = format!("{chrom}:{}-{}", lo + 1, hi).parse()?;
                 let query = reader.query(&self.header, &*self.index, &region)?;
                 let mut primary = Vec::new();
                 let mut bam_reads = Vec::new();
                 let ratio = gtf_secondary_as_ratio();
-                let mut hc = HomeCounts::default();
-                if ratio <= 0.0 && home.is_none() {
+                if ratio <= 0.0 {
                     // audit round 51: the default path builds both lists from the lazy record (`lazy_reads`); `Light`
                     // no longer decodes the sequence it drops, and `Only` still skips the unnamed records first (r1505)
                     let (allow_secondary, skip_seq, mut ops) = (gtf_secondary_enabled(), skip_read_sequence(), Vec::with_capacity(64));
@@ -47907,41 +47561,6 @@ pub mod denovo_pipeline {
                         primary.extend(p);
                         bam_reads.extend(b);
                     }
-                    return Ok((primary, bam_reads));
-                }
-                if ratio <= 0.0 {
-                    for result in query {
-                        let record = result?;
-                        // r1505: the `Only(names)` pass (the tied prefilter's second read) keeps nothing but the
-                        // named reads' records, and its callers discard the primaries — so a record whose name is
-                        // not wanted is skipped before the full conversion. Kept when a read-home table is set,
-                        // whose counts/report come from every record.
-                        if let ReadMode::Only(names) = mode {
-                            if home.is_none()
-                                && !record
-                                    .name()
-                                    .map(|n| names.contains(std::str::from_utf8(n.as_ref()).unwrap_or("")))
-                                    .unwrap_or(false)
-                            {
-                                continue;
-                            }
-                        }
-                        let rb = RecordBuf::try_from_alignment_record(&self.header, &record)?;
-                        if let Some(home_keep) = home_decide_buf(home, &rb, chrom) {
-                            let base =
-                                alignment_read_from_record(&rb, chrom, gtf_secondary_enabled())
-                                    .is_some();
-                            home_apply_buf(home_keep, &rb, chrom, base, &mut primary, &mut hc);
-                        } else if let Some(pr) =
-                            alignment_read_from_record(&rb, chrom, gtf_secondary_enabled())
-                        {
-                            primary.push(pr);
-                        }
-                        if let Some(br) = self.bam_read_for(&rb, chrom, mode) {
-                            bam_reads.push(br);
-                        }
-                    }
-                    home_report(chrom, lo, hi, &hc);
                     return Ok((primary, bam_reads));
                 }
                 // §6z7: this cached path is the one `copy_assign` actually takes (the index cache opens whenever a
@@ -47968,12 +47587,7 @@ pub mod denovo_pipeline {
                     .collect();
                 let keep = as_tie_keep_with(&keys, ratio, global_best_as());
                 for (i, rb) in buf.iter().enumerate() {
-                    if let Some(home_keep) = home_decide_buf(home, rb, chrom) {
-                        let base = keep[i]
-                            && alignment_read_from_record(rb, chrom, gtf_secondary_enabled())
-                                .is_some();
-                        home_apply_buf(home_keep, rb, chrom, base, &mut primary, &mut hc);
-                    } else if keep[i] {
+                    if keep[i] {
                         if let Some(pr) =
                             alignment_read_from_record(rb, chrom, gtf_secondary_enabled())
                         {
@@ -47984,7 +47598,6 @@ pub mod denovo_pipeline {
                         bam_reads.push(br);
                     }
                 }
-                home_report(chrom, lo, hi, &hc);
                 Ok((primary, bam_reads))
             }
         }
@@ -48030,8 +47643,6 @@ pub mod denovo_pipeline {
             let mut record = RecordBuf::default();
             let mut primary = Vec::new();
             let mut bam_reads = Vec::new();
-            let home = read_home_table(); // the closed loop's pass-2 filter (base rule here: primaries only)
-            let mut hc = HomeCounts::default();
             while reader.read_record_buf(&header, &mut record)? > 0 {
                 let rchrom = match record
                     .reference_sequence_id()
@@ -48051,10 +47662,7 @@ pub mod denovo_pipeline {
                 if start >= hi || end <= lo {
                     continue;
                 }
-                if let Some(home_keep) = home_decide_buf(home, &record, chrom) {
-                    let base = primary_read_from_record(&record, chrom).is_some();
-                    home_apply_buf(home_keep, &record, chrom, base, &mut primary, &mut hc);
-                } else if let Some(pr) = primary_read_from_record(&record, chrom) {
+                if let Some(pr) = primary_read_from_record(&record, chrom) {
                     primary.push(pr);
                 }
                 if let Some((read, mapq, name, as_score, de, is_supplementary, is_secondary)) =
@@ -48077,7 +47685,6 @@ pub mod denovo_pipeline {
                     });
                 }
             }
-            home_report(chrom, lo, hi, &hc);
             Ok((primary, bam_reads))
         }
 
@@ -50872,11 +50479,9 @@ pub mod denovo_pipeline {
             }
         }
 
-        /// The closed loop's pass-2 read filter (`RUSTLE_READ_HOME_TABLE`, `docs/archive/2026-09/PREREG_tied_read_loop_2026-09-25.md`
-        /// §1.4): the table parser, the keep/drop rule, and the streaming and buffered pass-1 readers agreeing on a fixture.
-        /// Every test passes the table explicitly (no environment variable: tests share one process).
+        /// The streaming, cached and lazy-record readers agree with the plain record conversion on a fixture.
         #[cfg(test)]
-        mod read_home_tests {
+        mod region_reader_tests {
             use super::*;
             use noodles_core::Position;
             use noodles_sam::alignment::io::Write as _;
@@ -50890,114 +50495,6 @@ pub mod denovo_pipeline {
                 Op::new(Kind::Match, n)
             }
 
-            #[test]
-            fn parse_skips_header_and_comments_and_keeps_every_home_of_a_molecule() {
-                let t = ReadHomeTable::parse(
-                "# a comment\nread_name\tchrom\tstart\tend\tsource\nr1\tc1\t100\t200\tunion\nr1\tc2\t5\t9\tunion\n\nr2\tc1\t0\t1\n",
-            )
-            .unwrap();
-                assert_eq!(t.n_molecules(), 2);
-                assert_eq!(t.homes[&read_name_hash("r1")].len(), 2);
-                assert_eq!(t.contigs, vec!["c1".to_string(), "c2".to_string()]);
-                assert_eq!(ReadHomeTable::parse("").unwrap().n_molecules(), 0);
-            }
-
-            #[test]
-            fn parse_refuses_malformed_rows() {
-                assert!(
-                    ReadHomeTable::parse("r1\tc1\t100\n").is_err(),
-                    "too few columns"
-                );
-                assert!(
-                    ReadHomeTable::parse("r1\tc1\tx\t200\n").is_err(),
-                    "bad start"
-                );
-                assert!(
-                    ReadHomeTable::parse("r1\tc1\t200\t200\n").is_err(),
-                    "empty span"
-                );
-            }
-
-            #[test]
-            fn aligned_blocks_count_match_ops_only() {
-                // 10S 50M 2000N 50M 5I 20M 30D 10M : blocks [1000,1050) [3050,3100) [3100,3120) [3150,3160)
-                let ops = vec![
-                    Op::new(Kind::SoftClip, 10),
-                    m(50),
-                    Op::new(Kind::Skip, 2000),
-                    m(50),
-                    Op::new(Kind::Insertion, 5),
-                    m(20),
-                    Op::new(Kind::Deletion, 30),
-                    m(10),
-                ];
-                assert!(
-                    aligned_blocks_overlap(1000, &ops, 1049, 1050),
-                    "last base of block 1"
-                );
-                assert!(
-                    !aligned_blocks_overlap(1000, &ops, 1050, 3050),
-                    "inside the intron only"
-                );
-                assert!(
-                    !aligned_blocks_overlap(1000, &ops, 990, 1000),
-                    "the soft clip does not reach back"
-                );
-                assert!(
-                    !aligned_blocks_overlap(1000, &ops, 3120, 3150),
-                    "inside the deletion only"
-                );
-                assert!(
-                    aligned_blocks_overlap(1000, &ops, 3155, 4000),
-                    "the block after the deletion"
-                );
-                assert!(
-                    !aligned_blocks_overlap(1000, &ops, 3160, 9000),
-                    "past the end"
-                );
-            }
-
-            #[test]
-            fn decide_keeps_at_home_drops_away_and_ignores_unlisted_molecules() {
-                let t = ReadHomeTable::parse("r1\tc1\t50000\t50200\nr2\tc2\t0\t100\n").unwrap();
-                let ops = vec![m(100)];
-                assert_eq!(
-                    t.decide("r0", "c1", 50000, &ops),
-                    None,
-                    "unlisted: the base rule applies"
-                );
-                assert_eq!(t.decide("r1", "c1", 50100, &ops), Some(true));
-                assert_eq!(
-                    t.decide("r1", "c1", 1000, &ops),
-                    Some(false),
-                    "the primary away from home is dropped too"
-                );
-                assert_eq!(
-                    t.decide("r2", "c1", 0, &ops),
-                    Some(false),
-                    "same coordinates, other contig"
-                );
-            }
-
-            #[test]
-            fn home_counts_split_by_base_admission() {
-                let mut c = HomeCounts::default();
-                c.record(true, true);
-                c.record(true, false);
-                c.record(false, true);
-                c.record(false, true);
-                c.record(false, false);
-                assert_eq!(
-                    c,
-                    HomeCounts {
-                        kept: 1,
-                        added: 1,
-                        dropped: 2,
-                        dropped_inert: 1
-                    }
-                );
-            }
-
             fn rec(name: &str, flags: Flags, rid: usize, pos: usize, ops: Vec<Op>) -> RecordBuf {
                 RecordBuf::builder()
                     .set_name(name)
@@ -51009,60 +50506,24 @@ pub mod denovo_pipeline {
                     .build()
             }
 
-            #[test]
-            fn buffered_apply_takes_a_home_secondary_and_counts_against_the_base_rule() {
-                let t = ReadHomeTable::parse("r1\tc1\t50000\t50200\n").unwrap();
-                let sec_home = rec("r1", Flags::SECONDARY, 0, 50_001, vec![m(100)]);
-                let prim_away = rec("r1", Flags::default(), 0, 1_001, vec![m(100)]);
-                let sup_home = rec("r1", Flags::SUPPLEMENTARY, 0, 50_001, vec![m(100)]);
-                let other = rec("r9", Flags::default(), 0, 1_001, vec![m(100)]);
-                assert_eq!(
-                    home_decide_buf(None, &sec_home, "c1"),
-                    None,
-                    "no table, no decision"
-                );
-                assert_eq!(
-                    home_decide_buf(Some(&t), &sup_home, "c1"),
-                    None,
-                    "a supplementary never enters a pool"
-                );
-                assert_eq!(home_decide_buf(Some(&t), &other, "c1"), None);
-                let (mut pool, mut c) = (Vec::new(), HomeCounts::default());
-                let d = home_decide_buf(Some(&t), &sec_home, "c1").unwrap();
-                home_apply_buf(d, &sec_home, "c1", false, &mut pool, &mut c);
-                let d = home_decide_buf(Some(&t), &prim_away, "c1").unwrap();
-                home_apply_buf(d, &prim_away, "c1", true, &mut pool, &mut c);
-                assert_eq!(pool.len(), 1);
-                assert_eq!((pool[0].ref_start, pool[0].ref_end), (50_000, 50_100));
-                assert_eq!(
-                    c,
-                    HomeCounts {
-                        kept: 0,
-                        added: 1,
-                        dropped: 1,
-                        dropped_inert: 0
-                    }
-                );
-            }
-
             /// One contig, coordinate-sorted, indexed with noodles' own indexer (as the piecewise-reader fixture).
             fn fixture_bam(dir: &std::path::Path) -> String {
                 let recs = vec![
-                    rec("m1", Flags::default(), 0, 1_001, vec![m(100)]), // listed; primary away from home
-                    rec("m2", Flags::default(), 0, 1_001, vec![m(100)]), // unlisted primary
-                    rec("m7", Flags::default(), 0, 1_001, vec![m(100)]), // listed with its home on another contig
-                    rec("m1", Flags::SECONDARY, 0, 50_001, vec![m(100)]), // listed; secondary at home
-                    rec("m2", Flags::SECONDARY, 0, 50_001, vec![m(100)]), // unlisted secondary (base: primaries only)
-                    rec("m3", Flags::default(), 0, 50_021, vec![m(50)]),  // listed; primary at home
+                    rec("m1", Flags::default(), 0, 1_001, vec![m(100)]), 
+                    rec("m2", Flags::default(), 0, 1_001, vec![m(100)]), 
+                    rec("m7", Flags::default(), 0, 1_001, vec![m(100)]), 
+                    rec("m1", Flags::SECONDARY, 0, 50_001, vec![m(100)]), 
+                    rec("m2", Flags::SECONDARY, 0, 50_001, vec![m(100)]), // the base rule: primaries only
+                    rec("m3", Flags::default(), 0, 50_021, vec![m(50)]),  
                     rec(
                         "m4",
                         Flags::default(),
                         0,
                         69_001,
                         vec![m(50), Op::new(Kind::Skip, 2_000), m(50)],
-                    ), // intron over home
+                    ),
                 ];
-                write_indexed_bam(dir, "home.bam", &recs)
+                write_indexed_bam(dir, "region.bam", &recs)
             }
 
             /// `recs` (coordinate-sorted, contig `c1`) as `dir/name` plus its `.bai`.
@@ -51179,7 +50640,7 @@ pub mod denovo_pipeline {
                 let run = |f: Option<ReadSupportFilter>| {
                     let mut acc = Pass1Acc::new(1);
                     acc.read_filter = f;
-                    stream_pass1_region_with(&bam, "c1", 0, 1_000_000, false, false, &[], &mut acc, None, UnsplicedSecondary::Seed).unwrap();
+                    stream_pass1_region_with(&bam, "c1", 0, 1_000_000, false, false, &[], &mut acc, UnsplicedSecondary::Seed).unwrap();
                     (acc.n_pushed, acc.n_read_filtered)
                 };
                 assert_eq!(run(None), (4, 0));
@@ -51193,9 +50654,8 @@ pub mod denovo_pipeline {
                     .collect()
             }
 
-            /// The streaming reader's pool: every pushed read (the fixture's only spliced read is m4, which the table
-            /// drops, so `unspliced` is the whole pool when `n_pushed` equals its length).
-            fn streamed(bam: &str, home: Option<&ReadHomeTable>) -> (usize, Vec<PrimaryRead>) {
+            /// The streaming reader's pool: the number of pushed reads and the unspliced ones.
+            fn streamed(bam: &str) -> (usize, Vec<PrimaryRead>) {
                 let mut acc = Pass1Acc::new(1);
                 stream_pass1_region_with(
                     bam,
@@ -51206,11 +50666,36 @@ pub mod denovo_pipeline {
                     false,
                     &[],
                     &mut acc,
-                    home,
                     UnsplicedSecondary::Seed,
                 )
                 .unwrap();
                 (acc.n_pushed, acc.unspliced)
+            }
+
+            /// Every record of `bam` through the plain `RecordBuf` conversion: what the lazy-record readers must give.
+            fn plain(bam: &str, cache: &BamIndexCache, mode: ReadMode<'_>) -> (Vec<PrimaryRead>, Vec<BamRead>) {
+                let mut reader = noodles_bam::io::reader::Builder::default().build_from_path(bam).unwrap();
+                let header = reader.read_header().unwrap();
+                let recs: Vec<RecordBuf> = reader.record_bufs(&header).map(|r| r.unwrap()).collect();
+                (
+                    recs.iter().filter_map(|r| alignment_read_from_record(r, "c1", gtf_secondary_enabled())).collect(),
+                    recs.iter().filter_map(|r| cache.bam_read_for(r, "c1", mode)).collect(),
+                )
+            }
+
+            /// The cached reader in its three modes against [`plain`] (`Only`: its callers discard the primaries).
+            fn lazy_equals_plain(bam: &str, names: &DetHashSet<String>) {
+                let cache = BamIndexCache::open(bam).unwrap();
+                for (label, mode) in [("full", ReadMode::Full), ("light", ReadMode::Light), ("only", ReadMode::Only(names))] {
+                    let mut reader = noodles_bam::io::reader::Builder::default().build_from_path(bam).unwrap();
+                    let lazy = cache.reads_in_region_from(&mut reader, "c1", 0, 1_000_000, mode).unwrap();
+                    let buffered = plain(bam, &cache, mode);
+                    assert!(!lazy.1.is_empty(), "{label}");
+                    assert_eq!(format!("{:?}", lazy.1), format!("{:?}", buffered.1), "{label}");
+                    if label != "only" {
+                        assert_eq!(lazy.0, buffered.0, "{label}");
+                    }
+                }
             }
 
             #[test]
@@ -51225,7 +50710,7 @@ pub mod denovo_pipeline {
                 let bam = write_indexed_bam(dir.path(), "usp.bam", &recs);
                 let run = |mode: UnsplicedSecondary| {
                     let mut acc = Pass1Acc::new(1);
-                    stream_pass1_region_with(&bam, "c1", 0, 1_000_000, true, false, &[], &mut acc, None, mode).unwrap();
+                    stream_pass1_region_with(&bam, "c1", 0, 1_000_000, true, false, &[], &mut acc, mode).unwrap();
                     (acc.n_pushed, acc.unspliced.len(), acc.unspliced_sec.len())
                 };
                 assert_eq!(run(UnsplicedSecondary::Seed), (3, 2, 0));
@@ -51252,7 +50737,7 @@ pub mod denovo_pipeline {
                     if on {
                         acc.primary_chains = Some(std::collections::HashSet::new());
                     }
-                    stream_pass1_region_with(&bam, "c1", 0, 1_000_000, true, false, &[], &mut acc, None, UnsplicedSecondary::Seed).unwrap();
+                    stream_pass1_region_with(&bam, "c1", 0, 1_000_000, true, false, &[], &mut acc, UnsplicedSecondary::Seed).unwrap();
                     let mut v: Vec<(u64, u32)> = acc.finish(1, 0, None).iter().filter(|k| !k.introns.is_empty()).map(|k| (k.introns[0].0, k.n_reads)).collect();
                     v.sort();
                     v
@@ -51275,7 +50760,7 @@ pub mod denovo_pipeline {
                 let bam = write_indexed_bam(dir.path(), "dup.bam", &recs);
                 let run = |dedupe: bool, admit: bool| {
                     let mut acc = Pass1Acc::new(1);
-                    stream_pass1_region_with(&bam, "c1", 0, 1_000_000, false, dedupe, &[], &mut acc, None, UnsplicedSecondary::Seed).unwrap();
+                    stream_pass1_region_with(&bam, "c1", 0, 1_000_000, false, dedupe, &[], &mut acc, UnsplicedSecondary::Seed).unwrap();
                     if admit {
                         acc.push_dup("c1", &[(1_100, 1_600)]); // what the stream pushes under RUSTLE_DUP_ADMIT=1
                     }
@@ -51383,57 +50868,22 @@ pub mod denovo_pipeline {
                     rich("b", Flags::SUPPLEMENTARY, 30_001, vec![s(60), m(41)], 80, 80),
                 ];
                 let bam = write_indexed_bam(dir.path(), "rich.bam", &recs);
-                let empty = ReadHomeTable::parse("read_name\tchrom\tstart\tend\n").unwrap();
-                let cache = BamIndexCache::open(&bam).unwrap();
-                let names: DetHashSet<String> = ["a".to_string()].into_iter().collect();
-                for (label, mode) in [("full", ReadMode::Full), ("light", ReadMode::Light), ("only", ReadMode::Only(&names))] {
-                    let via = |h: Option<&ReadHomeTable>| {
-                        let mut reader = noodles_bam::io::reader::Builder::default().build_from_path(&bam).unwrap();
-                        cache.reads_in_region_from_with(&mut reader, "c1", 0, 1_000_000, mode, h).unwrap()
-                    };
-                    let (lazy, buffered) = (via(None), via(Some(&empty)));
-                    assert!(lazy.1.len() >= 2, "{label}: {}", lazy.1.len());
-                    assert_eq!(format!("{:?}", lazy.1), format!("{:?}", buffered.1), "{label}");
-                    if label != "only" {
-                        assert_eq!(lazy.0, buffered.0, "{label}");
-                    }
-                }
+                lazy_equals_plain(&bam, &["a".to_string()].into_iter().collect());
             }
 
             #[test]
-            fn streaming_and_buffered_readers_apply_the_same_home_rule() {
+            fn streaming_and_buffered_readers_give_the_same_pool() {
                 let dir = tempfile::tempdir().unwrap();
                 let bam = fixture_bam(dir.path());
-                // no table and an EMPTY table: the base pool (primaries only here), identical on both readers
-                let empty = ReadHomeTable::parse("read_name\tchrom\tstart\tend\n").unwrap();
-                let (base_buf, _) =
-                    reads_in_region_indexed_with(&bam, "c1", 0, 1_000_000, None).unwrap();
-                let (empty_buf, _) =
-                    reads_in_region_indexed_with(&bam, "c1", 0, 1_000_000, Some(&empty)).unwrap();
-                assert_eq!(base_buf, empty_buf);
-                // round 51: no table = the lazy-record path, an empty table = the `RecordBuf` path; every field of every
-                // assignment read must agree (name, CIGAR, sequence, qualities, MAPQ, AS, de, ts, flags)
-                let all = |h: Option<&ReadHomeTable>| format!("{:?}", reads_in_region_indexed_with(&bam, "c1", 0, 1_000_000, h).unwrap().1);
-                assert!(all(None).contains("seq: [") && all(None).len() > 500);
-                assert_eq!(all(None), all(Some(&empty)));
-                // the cached reader assign uses, in its three modes (Only: its callers discard the primaries)
+                let (pool, reads) = reads_in_region_indexed(&bam, "c1", 0, 1_000_000).unwrap();
+                let all = format!("{reads:?}");
+                assert!(all.contains("seq: [") && all.len() > 500);
                 let cache = BamIndexCache::open(&bam).unwrap();
-                let first = reads_in_region_indexed_with(&bam, "c1", 0, 1_000_000, None).unwrap().1[0].name.clone();
-                let names: DetHashSet<String> = [first].into_iter().collect();
-                for (label, mode) in [("full", ReadMode::Full), ("light", ReadMode::Light), ("only", ReadMode::Only(&names))] {
-                    let via = |h: Option<&ReadHomeTable>| {
-                        let mut reader = noodles_bam::io::reader::Builder::default().build_from_path(&bam).unwrap();
-                        cache.reads_in_region_from_with(&mut reader, "c1", 0, 1_000_000, mode, h).unwrap()
-                    };
-                    let (lazy, buffered) = (via(None), via(Some(&empty)));
-                    assert!(!lazy.1.is_empty(), "{label}");
-                    assert_eq!(format!("{:?}", lazy.1), format!("{:?}", buffered.1), "{label}");
-                    if label != "only" {
-                        assert_eq!(lazy.0, buffered.0, "{label}");
-                    }
-                }
+                let by_record = plain(&bam, &cache, ReadMode::Full);
+                assert_eq!((&pool, all), (&by_record.0, format!("{:?}", by_record.1)));
+                lazy_equals_plain(&bam, &[reads[0].name.clone()].into_iter().collect());
                 assert_eq!(
-                    spans(&base_buf),
+                    spans(&pool),
                     vec![
                         (1000, 1100, 0),
                         (1000, 1100, 0),
@@ -51442,24 +50892,9 @@ pub mod denovo_pipeline {
                         (69000, 71100, 1)
                     ]
                 );
-                let (n0, un0) = streamed(&bam, None);
-                let (n0e, un0e) = streamed(&bam, Some(&empty));
-                assert_eq!((n0, &un0), (n0e, &un0e));
-                assert_eq!(n0, 5);
-                assert_eq!(spans(&un0), spans(&base_buf[..4]));
-                // the table: m1 goes home (its secondary replaces its primary), m3 stays, m4 and m7 have no record at home
-                let t = ReadHomeTable::parse("m1\tc1\t50000\t50200\nm3\tc1\t50000\t50200\nm4\tc1\t70000\t70100\nm7\tc2\t0\t5000\n").unwrap();
-                let (buf, bam_reads) =
-                    reads_in_region_indexed_with(&bam, "c1", 0, 1_000_000, Some(&t)).unwrap();
-                assert_eq!(
-                    spans(&buf),
-                    vec![(1000, 1100, 0), (50000, 50100, 0), (50020, 50070, 0)],
-                    "m2, m1 at home, m3"
-                );
-                assert_eq!(bam_reads.len(), 7, "the assignment input is never filtered");
-                let (n, un) = streamed(&bam, Some(&t));
-                assert_eq!(n, 3);
-                assert_eq!(spans(&un), spans(&buf));
+                let (n, unspliced) = streamed(&bam);
+                assert_eq!(n, 5);
+                assert_eq!(spans(&unspliced), spans(&pool[..4]));
             }
         }
 
@@ -51951,7 +51386,6 @@ pub mod denovo_pipeline {
                     true,
                     &[],
                     &mut acc,
-                    None,
                     UnsplicedSecondary::Seed,
                 )
                 .unwrap();
@@ -51984,7 +51418,7 @@ pub mod denovo_pipeline {
                 g: &GenomeIndex,
             ) -> (Vec<Skeleton>, ReadthroughFlags) {
                 let (primary, bam_reads) =
-                    reads_in_region_indexed_with(bam, "c1", 0, L, None).unwrap();
+                    reads_in_region_indexed(bam, "c1", 0, L).unwrap();
                 let mut seen = DetHashSet::default();
                 let pool: Vec<PrimaryRead> = primary
                     .into_iter()

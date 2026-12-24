@@ -318,6 +318,23 @@ pub fn introns_of<T: Copy>(e: &[(T, T)]) -> impl Iterator<Item = (T, T)> + '_ {
     e.windows(2).map(|w| (w[0].1, w[1].0))
 }
 
+/// A folder that is removed, with everything in it, when this is dropped: on every way out, errors included.
+pub struct TempFolder(pub std::path::PathBuf);
+
+impl TempFolder {
+    pub fn create(path: impl Into<std::path::PathBuf>) -> anyhow::Result<TempFolder> {
+        let p = path.into();
+        std::fs::create_dir_all(&p).map_err(|e| anyhow::anyhow!("create {}: {e}", p.display()))?;
+        Ok(TempFolder(p))
+    }
+}
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// A text file with Python's line ends (text mode turns `\r\n` and a lone `\r` into `\n`).
 pub fn read_text(path: &str) -> anyhow::Result<String> {
     use anyhow::Context as _;

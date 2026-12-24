@@ -88,6 +88,7 @@ fn parse_args(argv: &[String]) -> Result<Args> {
             }
             i += 1;
         } else if VALUE_FLAGS.contains(&a[i].as_str()) {
+            anyhow::ensure!(a.get(i + 1).is_some_and(|v| !v.is_empty() && !v.starts_with("--")), "{} needs a value", a[i]);
             i += 1;
         } else if a[i] != "--scan-only" {
             anyhow::bail!("unknown argument {}", a[i]); // a misspelled flag used to run with the default
@@ -631,13 +632,9 @@ fn scan(args: &Args) -> Result<Vec<Row>> {
     let (mut n_no_contig, mut n_rec, mut n_eqx, mut n_de) = (0usize, 0usize, 0usize, 0usize);
     // PASS 1 (per contig, one sequential sweep): (name, de) per locus, so the mixture test never pays a
     // per-locus index query or a RecordBuf decode. PASS 2 decodes only the loci that fired.
-    let mut by_contig: Vec<(String, Vec<usize>)> = Vec::new();
-    for (i, l) in loci.iter().enumerate() {
-        match by_contig.iter_mut().find(|(c, _)| *c == l.1) {
-            Some((_, v)) => v.push(i),
-            None => by_contig.push((l.1.clone(), vec![i])),
-        }
-    }
+    let mut on: indexmap::IndexMap<&str, Vec<usize>> = Default::default();
+    loci.iter().enumerate().for_each(|(i, l)| on.entry(&l.1).or_default().push(i));
+    let mut by_contig: Vec<(String, Vec<usize>)> = on.into_iter().map(|(c, v)| (c.to_string(), v)).collect();
     // round 20: split each contig's position-sorted loci into groups starting every 30 Mb. Loci are independent, so groups
     // scan in parallel and, joined in order, give the same rows in the same order. Whole-genome A119b 509 -> 283 s
     // (10 Mb: 294 s but 511 GB read vs 267 GB), byte-identical.
