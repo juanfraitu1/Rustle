@@ -5,7 +5,7 @@
 - Every command on this page was run on 2026-12-10 / 11 (Linux x86-64). Sections 1-2 work from a fresh clone with
   nothing but `pixi` installed; sections 5-6 need extra tools, named there.
 - The path: **reads -> alignments -> transcripts -> reads per transcript and library -> usage tests.** Two commands
-  do the work (`tools/rustle_pipeline.sh`, `tools/diff_usage.py`); a bundled example runs all of it in one to three minutes.
+  do the work (`tools/rustle_pipeline.sh`, its stage `usage`); a bundled example runs all of it in one to three minutes.
 - Developed and checked on PacBio reads. Nanopore reads run through every step; the one usage result on them is
   row 2345 (appendix, closing statement).
 - What the usage tests were and were not shown to do is in section 4.4. Read it before quoting a call.
@@ -15,7 +15,7 @@
 | 1 build | `pixi install -e full`, `cargo build --release` | binaries in `target/release/` |
 | 2 map | `rustle_pipeline.sh map` | `PREFIX.bam` per library |
 | 3 assemble | `rustle_pipeline.sh all --bam a.bam,b.bam,... --samples A,B,...` | one transcript set `PREFIX.final.gtf`, reads per transcript and library `PREFIX.counts.tsv` |
-| 4 test | `diff_usage.py PREFIX design.tsv OUT` | per contrast: usage tests at transcript level and at junction level |
+| 4 test | `usage PREFIX design.tsv OUT` | per contrast: usage tests at transcript level and at junction level |
 | 5 compare | `utilities sample-counts`, `gffcompare`, `bench/dtu/standard_tools.R` | the same counts and tests on another tool's transcripts; the standard R packages on Rustle's table |
 
 ## 1. Install and build
@@ -161,7 +161,7 @@ S4      treated     run/s4.bam
 ### 4.2 Run
 
 ```bash
-tools/diff_usage.py run/all/x design.tsv run/all/usage --threads 72 --contrast treated:control
+tools/rustle_pipeline.sh usage run/all/x design.tsv run/all/usage --threads 72 --contrast treated:control
 ```
 
 `--contrast B:A` = condition B against A (differences are B - A); without it every pair of conditions is run. A
@@ -179,7 +179,7 @@ contrast needs at least three libraries in total. Written to `run/all/usage/`:
   reads per library.
 - **A call** = FDR <= 0.05 and |difference| >= 0.1. The last line of each test prints tests, calls and genes with a call.
 - The test is the model of satuRn (quasi-binomial per transcript, variance shrunk across transcripts), written out in
-  `tools/usage_test.py`; it returns the package's numbers (row 2308). `empirical_FDR` is filled from 500 tests on.
+  `src/usage/stats.rs`; it returns the package's numbers (row 2308). `empirical_FDR` is filled from 500 tests on.
 - The junction level does not depend on the transcript models being right: it is counted from the reads.
 - **A warning instead of silence.** When the transcript test leaves no call while ten or more transcripts pass plain
   FDR, the log says so and `transcripts.B_vs_A.tsv.warning` is written (`--no-warn` turns it off). It means: read the
@@ -196,7 +196,7 @@ bioconductor-drimseq bioconductor-dexseq bioconductor-edger bioconductor-isoform
 
 ```bash
 Rscript bench/dtu/standard_tools.R dexseq run/all/usage/transcripts.treated_vs_control.table.tsv out.dexseq.tsv S1,S2 S3,S4
-python3 tools/usage_test.py calls out.dexseq.tsv --fdr-col FDR
+target/release/rustle usage calls out.dexseq.tsv --fdr-col FDR
 ```
 
 The first word is the package: `saturn`, `drimseq`, `dexseq`, `edger`, or `isoformswitch` (that one takes the whole
@@ -212,45 +212,44 @@ lists are the libraries of condition A and of condition B. On the bundled exampl
   whether they stay quiet between replicates of one condition was not run. Two a side is the smallest design with a
   variance. **Three or more a side on real data** was tested on sequin spike-ins between cell lines (rows 2345,
   2377): the call is silent or nearly so there; read the appendix's reading rule before using it. On planted counts
-  the planted switches are found (`tools/test_diff_usage.py`).
+  the planted switches are found (`tests/usage.rs`).
 - Fisher's test pools the libraries of a condition: it has no replicate variance and calls too much. Read it as a
   screen, not as a result.
 - Covariates and paired designs, more than two conditions in one fit, a gene-level summary, leafcutter input and
-  plots: since 2026-12-15 in `diff_usage.py` (section 4.5); nothing of them is checked against truth.
+  plots: since 2026-12-15 in stage `usage` (section 4.5); nothing of them is checked against truth.
 
 ### 4.5 Covariates, paired designs, > 2 conditions, gene level, leafcutter, plots (2026-12-15)
 
-`tools/diff_usage.py` does these by itself; nothing it wrote before changes (checked file by file on the bundled example):
+Stage `usage` does these by itself:
 
 - **Covariates / paired designs:** add columns to the design, after `bam` when there is one:
   `sample condition bam donor`. Numbers enter as numbers, anything else as categories. Every usage test of the run
-  (transcripts, junction sites, haplotypes) is then `usage_extra.py glm` on `OUT_DIR/design.model.tsv`, same columns.
+  (transcripts, junction sites, haplotypes) is then `rustle usage glm` on `OUT_DIR/design.model.tsv`, same columns.
 - **More than two conditions:** besides the pairwise contrasts, `transcripts.joint.tsv` tests every condition at once
   (F-test on all libraries; no empirical null there, read `regular_FDR`; `usage_diff` = largest minus smallest mean
   usage).
 - **Gene level:** `transcripts.B_vs_A.genes.tsv` (Simes over a gene's transcripts, BH over genes, the top transcript).
 - **leafcutter:** with the bam column, `leafcutter_perind_numers.counts.gz` + `leafcutter_groups.txt` for `leafcutter_ds.R`.
-- **Plots:** `transcripts.B_vs_A.volcano.png` (`--no-plots` = none; skipped without matplotlib). One gene's usage per
+- **Plots:** `transcripts.B_vs_A.volcano.png` (`--no-plots` = none; without matplotlib the log says so and the tables are still complete). One gene's usage per
   library: `tools/usage_plot.py gene TABLE design.tsv GENE_ID out.png`.
 
-The tests are in Rust: binary `usage_stats` (`src/usage_stats.rs`, built with the others). `tools/usage_extra.py` is the
-readable reference and hands over to the binary when it finds it (`$RUSTLE_USAGE_STATS_BIN`, `$RUSTLE_BIN` or
-`target/release`, then PATH); `RUSTLE_USAGE_STATS_PYTHON=1` runs the script. Both write the same bytes: whole ENCODE
-and planted tables (16 of 16 files, every printed line) and `tests/usage_stats.rs`. The binary takes 0.09 s where the
-script takes about 3 s on 8,728 transcripts. The scripts can also be run by hand:
+The steps can also be run by hand (`rustle usage --help`):
 
 ```bash
-X=OUT_DIR/transcripts.atrium_vs_lung
-python3 tools/usage_extra.py glm   $X.table.tsv design.tsv $X.glm.tsv --contrast atrium:lung --warn
-python3 tools/usage_extra.py glm   $X.table.tsv design.tsv $X.joint.tsv --joint
-python3 tools/usage_extra.py gene  $X.glm.tsv $X.genes.tsv [--p-col empirical_pval]
-python3 tools/usage_extra.py leafcutter OUT_DIR/lc A=OUT_DIR/junctions/A.introns.tsv B=... --design design.tsv
+X=OUT_DIR/transcripts.atrium_vs_lung; R=target/release/rustle
+$R usage prep  run/all/x.counts.tsv $X.table.tsv --samples L1,L2,A1,A2                # the tested transcripts
+$R usage test  $X.table.tsv $X.tsv --a L1,L2 --b A1,A2 --warn                         # two groups
+$R usage glm   $X.table.tsv design.tsv $X.glm.tsv --contrast atrium:lung --warn       # with covariates
+$R usage glm   $X.table.tsv design.tsv $X.joint.tsv --joint
+$R usage gene  $X.glm.tsv $X.genes.tsv [--p-col empirical_pval]
+$R usage calls $X.tsv [--fdr-col regular_FDR]
+$R usage leafcutter OUT_DIR/lc A=OUT_DIR/junctions/A.introns.tsv B=... --design design.tsv
 python3 tools/usage_plot.py  volcano $X.glm.tsv volcano.png
 ```
 
 What is known about them:
 - `glm` is the own test (section 4.2) with a design matrix: on two conditions with no covariate it gives the same
-  numbers as `usage_test.py test`, byte for byte on the four ENCODE libraries (8,728 transcripts).
+  numbers as `usage test`, byte for byte on the four ENCODE libraries (8,728 transcripts).
 - Paired by donor on those four libraries (2 v 2, one residual df): no call from the empirical null, 470 units at plain
   FDR, 0 with the labels swapped across donors. This is a read with no bar set beforehand, not a result. Nothing here
   was checked against truth on real data.
@@ -274,14 +273,14 @@ stringtie -L -p 8 -o run/all/other.gtf run/all/x.pooled.bam                     
 target/release/utilities sample-counts --gtf run/all/other.gtf --bam run/s1.bam,run/s2.bam,run/s3.bam,run/s4.bam \
   --samples S1,S2,S3,S4 --out run/all/other.counts.tsv
 ln -s x.molecules.tsv run/all/other.molecules.tsv; ln -s x.molecules.tsv.asbin run/all/other.molecules.tsv.asbin   # junction level
-tools/diff_usage.py run/all/other design.tsv run/all/usage_other --threads 72
+tools/rustle_pipeline.sh usage run/all/other design.tsv run/all/usage_other --threads 72
 ```
 
-`diff_usage.py PREFIX` reads `PREFIX.counts.tsv` and `PREFIX.final.gtf` or `PREFIX.gtf`. The junction tables are the
+`usage PREFIX` reads `PREFIX.counts.tsv` and `PREFIX.final.gtf` or `PREFIX.gtf`. The junction tables are the
 same for every transcript set (they come from the reads); only the gene a junction is listed under changes.
 
 **Another tool's own counts** (Oarfish, bambu, IsoQuant): bring them to the shape of `transcripts.*.table.tsv`
-(`transcript_id`, `gene_id`, one column per library) and run `tools/usage_test.py` or `standard_tools.R` on it.
+(`transcript_id`, `gene_id`, one column per library) and run `rustle usage prep` / `test` or `standard_tools.R` on it.
 
 **The transcript sets against each other, or against an annotation:**
 
@@ -363,32 +362,28 @@ species, and gene families (the lift places a gene once).
 
 ### Current state (2026-12-10)
 One call takes a multi-sample run and a design file to result tables at transcript and junction level
-(`tools/diff_usage.py`, register row 2334). Nothing in it is a pipeline default; the driver is unchanged.
+(stage `usage`, `rustle usage`; register row 2334). Nothing in it is a pipeline default.
 
 | Step of the analysis | Module | State |
 |---|---|---|
 | One transcript set for all samples | `rustle_pipeline.sh all --bam a.bam,b.bam --samples A,B` (pooled assembly) | default product |
 | Reads per transcript and sample | `utilities sample-counts` -> `PREFIX.counts.tsv` (EM with the fit of the read's ends, row 2325) | default product |
-| Reads per junction and sample | `tools/psi_bunches.py --introns`, with the range tied reads allow | run by the front-end, once per library |
-| Design, contrasts, the chain | `tools/diff_usage.py` | new, row 2334 |
-| Which units are tested | `tools/usage_test.py prep` (>= 5 reads in >= 2 libraries, >= 2 transcripts, >= 10 reads per library) | there |
-| Test with replicate variance | `tools/usage_test.py test`: satuRn's model written out, the package's numbers (row 2308); on transcripts and on junction units | there, two conditions per contrast |
-| rMATS's model at junctions | `tools/junction_test.py`, calls the rMATS program when `--rmats` names it | optional; the model is not written out here |
+| Reads per junction and sample | `rustle psi-bunches --introns`, with the range tied reads allow | run by the front-end, once per library |
+| Design, contrasts, the chain | `rustle usage` | row 2334 |
+| Which units are tested | `rustle usage prep` (>= 5 reads in >= 2 libraries, >= 2 transcripts, >= 10 reads per library) | there |
+| Test with replicate variance | `rustle usage test`: satuRn's model written out, the package's numbers (row 2308); on transcripts and on junction units | there, two conditions per contrast |
+| rMATS's model at junctions | `src/usage/junctions.rs`, calls the rMATS program when `--rmats` names it | optional; the model is not written out here |
 | The standard packages | `bench/dtu/standard_tools.R`: satuRn, DRIMSeq, DEXSeq, edgeR diffSplice, IsoformSwitchAnalyzeR on the same table | checked, row 2334 |
 
 **Can the analysis be done with Rustle alone?** The chain is complete and runs without R: tables, filter, a
 replicate-aware test, calls. Its limit is the test, not a missing module: it is satuRn's, and with two libraries a side
 it made no call on tissue data (rows 2308, 2323, 2334). On planted counts with three libraries a side it finds the
-planted switches (`tools/test_diff_usage.py`). On real data with three or more a side: rows 2345 and 2377 in the
+planted switches (`tests/usage.rs`). On real data with three or more a side: rows 2345 and 2377 in the
 closing statement below (sequin spike-ins between cell lines; the call found none of 9 and 1 of 6 testable genes).
 
 **Is it ready for the standard tools?** Yes for the five packages above: each read the tables as written (row 2334).
 The junction-level result that holds on real data (2,536 tissue calls against 43 on swapped labels, row 2309) comes
 from rMATS's model, a called program.
-
-Not there: covariates or paired designs in the own test (the packages take a design formula; the script passes the
-group only), a gene-level summary beyond "genes with a call", plots, leafcutter's input format, more than two
-conditions in one fit (each contrast uses the libraries of its two conditions).
 
 **Which unit and which test (rows 2337-2351, 2026-12-11; a recommendation, no default was changed).** Use the
 transcript table with the front-end's own test (satuRn's model with its empirical-null step): on planted switches
@@ -425,9 +420,9 @@ tools/rustle_pipeline.sh all --bam s1.bam,s2.bam,s3.bam,s4.bam --samples S1,S2,S
 #      S4      neuron      s4.bam
 
 # 3. tables and tests; --contrast B:A = B against A, default every pair of conditions
-tools/diff_usage.py run/x design.tsv run/usage --threads 72 [--contrast neuron:progenitor] [--rmats /path/to/rMATSexe]
+tools/rustle_pipeline.sh usage run/x design.tsv run/usage --threads 72 [--contrast neuron:progenitor] [--rmats /path/to/rMATSexe]
 ```
-Needs python3 with numpy, scipy and pysam (the repository's pixi environment). Written to `run/usage/`:
+Needs the program only; the volcano plots need python3 with matplotlib. Written to `run/usage/`:
 
 | File | Content |
 |---|---|
@@ -446,7 +441,7 @@ bioconductor-drimseq bioconductor-dexseq bioconductor-isoformswitchanalyzer` in 
 Rscript bench/dtu/standard_tools.R dexseq  run/usage/transcripts.B_vs_A.table.tsv out.dexseq.tsv S1,S2 S3,S4
 Rscript bench/dtu/standard_tools.R saturn  run/usage/junctions.B_vs_A.table.tsv   out.jx.tsv     S1,S2 S3,S4
 Rscript bench/dtu/standard_tools.R isoformswitch run/x.counts.tsv out.isa.tsv S1,S2 S3,S4 run/x.final.gtf
-python3 tools/usage_test.py calls out.dexseq.tsv --fdr-col FDR
+target/release/rustle usage calls out.dexseq.tsv --fdr-col FDR
 ```
 The counts are fractional (EM); the script rounds them for DEXSeq.
 
@@ -465,7 +460,7 @@ between replicates of one condition (the check the plain-FDR rule of row 2308 fa
 The front-end changed no number: 69,509 junction units, 2,536 / 43 rMATS calls, 16,956 units in the usage test, as in
 rows 2309 and 2323; junction dumps byte-identical.
 
-### What rows 2337-2351 measured (planted switches with known truth; `tools/graph_usage.py`)
+### What rows 2337-2351 measured (planted switches with known truth; the script, `tools/graph_usage.py`, is in the history before 2026-12-24)
 Six libraries, three a side, drawn from one mapped pool of planted reads on the pooled ENCODE assembly; 300 of 1,500
 genes switched; a gene is called when one of its units is. Details and bars: `PREREG_graph_usage_2026-12-10.md`,
 `PREREG_usage_followup_2026-12-11.md`,

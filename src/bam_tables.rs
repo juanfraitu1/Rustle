@@ -8,8 +8,8 @@
 //!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--threads N]   = tools/em_filter.py --label --weighted
 //!   bam_tables eq-classes GTF BAM AS_TABLE OUT_PREFIX [--window W | --ratio R] [--exclude BED] [--famwise FW_PREFIX]   = tools/eq_classes.py (src/eq_classes.rs)
 //!   bam_tables famwise GTF FW_PREFIX [--eq-loci T] [--window W] [--min-link N]   = tools/famwise.py (src/eq_classes.rs)
-//!   bam_tables psi-bunches GTF BAM AS_TABLE OUT.tsv [--window W | --ratio R] [--min-reads N] [--introns T]   = tools/psi_bunches.py (src/psi.rs)
-//!   bam_tables psi-family PSI.tsv COLUMNS.tsv LOCI.gff3 OUT.tsv [--min-bunch N] [--introns T --paf P]   = tools/psi_family.py (src/psi.rs)
+//!   bam_tables psi-bunches GTF BAM AS_TABLE OUT.tsv [--window W | --ratio R] [--min-reads N] [--introns T]   (bam_tables/psi.rs)
+//!   bam_tables psi-family PSI.tsv COLUMNS.tsv LOCI.gff3 OUT.tsv [--min-bunch N] [--introns T --paf P]   (bam_tables/psi.rs)
 //!   bam_tables hap-report GTF BAM PREFIX THREADS [--fam T] [--extra] [--fasta FA] [--one-copy BED] = tools/hap_phase.py report (src/hap_report.rs)
 //!   bam_tables noncanon-regions BAM FASTA OUT [THREADS] [PAD]   = loci for the RUSTLE_NONCANON second assembly (register 2455)
 //!   bam_tables noncanon-admit BASE.gtf MAJORITY.gtf BAM FASTA OUT.gtf [THREADS]   = U12 + ORF non-canonical introns (src/noncanon.rs, register 2449)
@@ -227,7 +227,7 @@ pub enum Cmd {
         #[arg(long, default_value_t = 1)]
         min_link: i64,
     },
-    /// tools/psi_bunches.py: PSI of introns within bunches, with the range placement ties allow.
+    /// PSI of introns within bunches, with the range placement ties allow.
     PsiBunches {
         gtf: String,
         bam: String,
@@ -247,7 +247,7 @@ pub enum Cmd {
         #[arg(long)]
         introns: Option<String>,
     },
-    /// tools/psi_family.py: the psi rows keyed by the exon columns of a family.
+    /// The psi rows keyed by the exon columns of a family.
     PsiFamily {
         psi: String,
         columns: String,
@@ -514,7 +514,10 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             eq_classes::eq_classes(&gtf, &bam, &tab, &out, eq_classes::Band { window, ratio }, threads, exclude.as_deref(), contigs.as_deref(), famwise.as_deref())
         }
         Cmd::Famwise { gtf, prefix, eq_loci, window, min_link } => eq_classes::famwise(&gtf, &prefix, eq_loci.as_deref(), window, min_link),
-        Cmd::PsiBunches { gtf, bam, tab, out, window, ratio, min_reads, threads, contigs, introns } => psi::psi_bunches(&gtf, &bam, &tab, &out, eq_classes::Band { window, ratio }, min_reads, threads, contigs.as_deref(), introns.as_deref()),
+        Cmd::PsiBunches { gtf, bam, tab, out, window, ratio, min_reads, threads, contigs, introns } => {
+            let band = eq_classes::Band { window, ratio };
+            psi::psi_bunches(&gtf, &bam, &eq_classes::load_ties(&tab, band)?, &out, band, min_reads, threads, contigs.as_deref(), introns.as_deref())
+        }
         Cmd::PsiFamily { psi, columns, gff, out, min_bunch, introns, paf } => psi::psi_family(&psi, &columns, &gff, &out, min_bunch, introns.as_deref(), paf.as_deref()),
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
         Cmd::NoncanonRegions { bam, fasta, out, threads, pad } => noncanon::noncanon_regions(&bam, &fasta, &out, threads, pad),
@@ -611,16 +614,16 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     }
 }
 
-mod eq_classes;
-mod hap_collect;
-mod hap_report;
+pub mod eq_classes;
+pub mod hap_collect;
+pub mod hap_report;
 mod noncanon;
-mod psi;
+pub mod psi;
 mod cluster_verdict;
 mod group_counts;
 mod locus_sequences;
 mod member_discovery;
-mod recurrence;
+pub mod recurrence;
 
 type Iv = (i64, i64);
 const BAND: i64 = 10;

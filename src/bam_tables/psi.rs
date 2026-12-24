@@ -1,8 +1,24 @@
-//! `bam_tables psi-bunches` = tools/psi_bunches.py on minimap2's ms: PSI of each intron within its bunches, with the range
-//! the placement ties allow. `bam_tables psi-family` = tools/psi_family.py: those rows keyed by the exon columns of a
-//! family, so one junction is read across the copies. Same bytes as the scripts, which stay as the libraries other scripts
-//! import; what the columns mean is written there.
-use super::eq_classes::{load_ties, Band, Ties};
+//! `rustle psi-bunches`: PSI of introns within bunches, with the range placement ties allow (driver stage `psi`; `rustle usage` reads
+//! its --introns table). `rustle psi-family`: those rows keyed by the exon columns of a family, so one junction is read across
+//! the copies.
+//!
+//! Bunch = the introns that share a donor, or that share an acceptor, on one strand (MntJULiP's unit, Yang 2022; an intron can
+//! sit in one bunch of each kind). PSI of an intron = its reads over the reads of its bunch. Introns are read from the
+//! alignments (CIGAR N), not from the GTF, so reads the assembler's filters dropped count too; the strand is the read's.
+//! A read's records = its primary plus the secondaries whose score (minimap2's ms) ties the primary's band, the bands of
+//! eq-classes: exact = score equal to the read's best, wide (suffix _w) = within --window of it, or >= --ratio x best. Per band:
+//!     placed      reads whose every record in the band carries the intron (a read with one record: that record)
+//!     max         reads with any record in the band carrying it
+//!     psi_placed  placed / the bunch's placed (NA when the bunch has none)
+//!     psi_lo      placed / (placed + the other introns' max)      the lowest PSI the tied reads allow
+//!     psi_hi      max / (max + the other introns' placed)         the highest
+//! A wide [psi_lo, psi_hi] means the PSI is not measurable from these alignments. `placed` is where reads align best, NOT
+//! origin: reads of a copy the reference lacks sit on their nearest copy, inside `placed`. Intron retention is not seen (no read
+//! spans a retained intron). Kept: introns with max_w >= --min-reads in bunches of >= 2 kept introns. locus / in_gtf: the GTF
+//! gene_id holding the intron (else the commonest among the bunch's introns, else `.`), and whether a transcript has the intron.
+//! With --contigs, tied records on other contigs are not seen: a read whose primary is there is skipped, one whose primary is here
+//! counts as if its other records did not exist.
+use super::eq_classes::{Band, Ties};
 use super::{contigs_of, each_record, int, lines, parse, windows, Iv};
 use anyhow::{ensure, Context, Result};
 use indexmap::IndexMap;
@@ -16,7 +32,7 @@ type Key = (u32, u8, i64, i64);
 /// A record of a tied read: read, is its score the best (or the record the primary), its introns.
 type Tied = (Vec<u8>, bool, Vec<Key>);
 
-/// psi_bunches.gtf_introns: the introns of the GTF's transcripts -> gene_id (a later transcript's gene replaces an earlier one's).
+/// The introns of the GTF's transcripts -> gene_id (a later transcript's gene replaces an earlier one's).
 fn gtf_introns(gtf: &str, id: &HashMap<&str, u32>) -> Result<HashMap<Key, String>> {
     let mut ex: IndexMap<(String, String), (Vec<Iv>, String, String)> = IndexMap::new(); // an id can recur on another contig
     for l in lines(gtf)?.lines() {
@@ -64,7 +80,7 @@ fn scan(bam: &str, (contig, lo, hi): (&str, u64, u64), c: u32, ties: &Ties, band
     Ok((solo, tied))
 }
 
-/// psi_bunches.tally: per intron placed, max, placed_w, max_w. `tied` = one entry per record in the wide band.
+/// Per intron placed, max, placed_w, max_w. `tied` = one entry per record in the wide band.
 fn tally(solo: &HashMap<Key, u64>, tied: &[Tied]) -> HashMap<Key, [i64; 4]> {
     let mut cnt: HashMap<Key, [i64; 4]> = solo.iter().map(|(k, n)| (*k, [*n as i64; 4])).collect();
     let mut recs: HashMap<&[u8], Vec<(bool, &[Key])>> = HashMap::new();
@@ -109,7 +125,7 @@ struct Row {
     psi: [[Option<f64>; 3]; 2],
 }
 
-/// psi_bunches.bunch_rows: the introns with max_w >= min_reads, in the bunches (shared donor, shared acceptor) of two or more.
+/// The introns with max_w >= min_reads, in the bunches (shared donor, shared acceptor) of two or more.
 fn bunch_rows(cnt: &HashMap<Key, [i64; 4]>, known: &HashMap<Key, String>, names: &[String], min_reads: i64) -> Vec<Row> {
     let mut groups: BTreeMap<(u32, i64, u8, bool), Vec<Key>> = BTreeMap::new(); // contig, site, strand, donor (acceptor first)
     for (k, _) in cnt.iter().filter(|(_, c)| c[3] >= min_reads) {
@@ -144,7 +160,7 @@ fn bunch_rows(cnt: &HashMap<Key, [i64; 4]>, known: &HashMap<Key, String>, names:
     rows
 }
 
-/// psi_bunches.summary: per band the bunches, and those where some intron's [psi_lo, psi_hi] is wider than 0.1.
+/// Per band the bunches, and those where some intron's [psi_lo, psi_hi] is wider than 0.1.
 fn summary(rows: &[Row]) -> Vec<String> {
     ["exact", "wide"]
         .iter()
@@ -158,7 +174,7 @@ fn summary(rows: &[Row]) -> Vec<String> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn psi_bunches(gtf: &str, bam: &str, tab: &str, out: &str, band: Band, min_reads: i64, threads: usize, contigs: Option<&str>, introns: Option<&str>) -> Result<()> {
+pub fn psi_bunches(gtf: &str, bam: &str, ties: &Ties, out: &str, band: Band, min_reads: i64, threads: usize, contigs: Option<&str>, introns: Option<&str>) -> Result<()> {
     let mut all = contigs_of(bam)?;
     if let Some(c) = contigs {
         all = c.split(',').map(|w| all.iter().find(|x| x.0 == w).cloned().with_context(|| format!("{bam} has no contig {w}"))).collect::<Result<_>>()?;
@@ -167,9 +183,8 @@ pub fn psi_bunches(gtf: &str, bam: &str, tab: &str, out: &str, band: Band, min_r
     names.sort_unstable();
     let id: HashMap<&str, u32> = names.iter().enumerate().map(|(i, n)| (n.as_str(), i as u32)).collect();
     let known = gtf_introns(gtf, &id)?;
-    let ties = load_ties(tab, band)?;
     let pool = rustle::pool(threads)?;
-    let parts: Vec<(HashMap<Key, u64>, Vec<Tied>)> = pool.install(|| windows(&all, 20_000_000).par_iter().map(|w| scan(bam, *w, id[w.0], &ties, band)).collect::<Result<_>>())?;
+    let parts: Vec<(HashMap<Key, u64>, Vec<Tied>)> = pool.install(|| windows(&all, 20_000_000).par_iter().map(|w| scan(bam, *w, id[w.0], ties, band)).collect::<Result<_>>())?;
     let (mut solo, mut tied): (HashMap<Key, u64>, Vec<Tied>) = Default::default();
     for (s, t) in parts {
         s.into_iter().for_each(|(k, n)| *solo.entry(k).or_default() += n);
@@ -211,6 +226,37 @@ pub fn psi_bunches(gtf: &str, bam: &str, tab: &str, out: &str, band: Band, min_r
 }
 
 // ---- psi-family ----
+//
+// PSI.tsv = psi-bunches' table; columns.tsv = exon-map's exon columns (exons of a family's members that match each
+// other). An intron is keyed when both its flanking bases lie in column exons of one member on the intron's strand:
+// key = (family, anchor, col_anchor, col_other), the column of the bunch's shared site and the column the intron leads to,
+// so "from C5 to C6" at one copy is set beside "from C5 to C6" at another. Only the member's own exons (the representative
+// transcript `families` chose) are in columns: junctions into other exons are not keyed. Rows = the psi rows that key, plus
+//     bunch_placed_w  reads certain in this bunch (the sum of placed_w over all its introns, keyed or not)
+//     n_copies        members with a row under this key
+//     differs         1 when this copy's wide range [psi_lo_w, psi_hi_w] for the key lies wholly above or below another
+//                     copy's, both bunches holding >= --min-bunch (default 20) certain reads: a difference the placement
+//                     ties cannot explain, of any size (most ranges are points, so filter on the PSI columns for a size).
+//                     A copy's range = that of its deepest bunch under the key, summed over that bunch's introns under the
+//                     key (shifted sites inside one exon pair); rows of its other bunches carry 0. No test: counts are not
+//                     replicated. n_copies and differs see only the rows the psi stage kept (an intron needs 3 reads).
+// Added rows (with --introns and --paf), after the keyed ones, for a member that owns both columns of a key and has no row
+// under it (the psi stage keeps an intron only with 3 reads and a second intron at one of its sites):
+//   - its own introns between its exons of the two columns, read from the dump with their real counts (a junction alone at
+//     its sites, or shifted a few bases against the other copies', is the copy's use of the key, as in the keyed rows): one
+//     row each, those of its deepest anchor site, the copy's range = their sum;
+//   - when it has none: the junction of the key's most-read copy carried over through the pair's alignment (the bases
+//     between the images of the two flanking exonic bases; first record, by matching bases and agreeing with the two
+//     strands, that maps both). No image: counted as not located. An image whose flanks are not in the copy's exons of the
+//     two columns: counted as off its exons. Neither gets a row.
+// A row is written only with >= --min-bunch certain reads on the introns leaving the row's anchor site. Counts and PSI
+// come from the dump over ALL introns at that site; locus `.`, in_gtf 0, n_copies and differs 0.
+//     silent          1 on a carried-over junction (no read carries it: range [0, 0]); 0 on every other row
+//     n_eligible      copies under the key with >= --min-bunch certain reads, added rows included
+//     range_lo, range_hi   the copy's wide range under the key (every row of the copy carries it)
+//     gap             range_lo minus the lowest range_hi among the other eligible copies (> 0: this copy lies wholly above
+//                     one of them); NA when the copy is not eligible or has no eligible partner.
+// `placed` is where reads align best, not origin (top of this file).
 
 const MIN_INTRON: i64 = 20; // a projected junction shorter than this is not a junction
 
@@ -218,7 +264,7 @@ const MIN_INTRON: i64 = 20; // a projected junction shorter than this is not a j
 type Col = (i64, i64, String, String, String, String);
 type Cols = IndexMap<(String, String), Vec<Col>>;
 
-/// psi_family.load_columns: the column exons per (contig, strand of the member), sorted; `.` = a member the GFF lacks.
+/// The column exons per (contig, strand of the member), sorted; `.` = a member the GFF lacks.
 fn load_columns(columns: &str, gff: &str) -> Result<Cols> {
     let mut strand: HashMap<String, String> = HashMap::new();
     for l in lines(gff)?.lines() {
@@ -251,13 +297,13 @@ type Pairs = HashMap<String, Vec<(Vec<Seg>, i64, i64)>>;
 
 
 
-/// exonshare.pos: the image of base `p`, when a segment holds it.
+/// The image of base `p`, when a segment holds it.
 fn point(segs: &[Seg], p: i64) -> Option<i64> {
     let s = segs.get(segs.partition_point(|s| s.0 <= p).checked_sub(1)?)?;
     (p < s.1).then(|| s.2 + s.3 * (p - s.0))
 }
 
-/// psi_family.load_pair_records: the PAF records between two different members (member -> strand), both directions. A
+/// The PAF records between two different members (member -> strand), both directions. A
 /// record against the two members' strands is skipped.
 fn load_pair_records(paf: &str, members: &HashMap<&str, &str>) -> Result<Pairs> {
     let mut out: HashMap<String, Vec<(i64, Vec<Seg>, i64, i64)>> = HashMap::new();
@@ -285,7 +331,7 @@ fn load_pair_records(paf: &str, members: &HashMap<&str, &str>) -> Result<Pairs> 
         .collect())
 }
 
-/// psi_family.project_intron: the junction on `dst` that matches intron [start, end] of `src`: the bases between the
+/// The junction on `dst` that matches intron [start, end] of `src`: the bases between the
 /// images of the two exonic bases flanking it, through the first record that maps both. None: no such record, or too short.
 fn project_intron(records: &Pairs, src: &str, dst: &str, start: i64, end: i64) -> Option<Iv> {
     for (segs, s0, d0) in records.get(&format!("{src}\t{dst}"))? {
@@ -371,7 +417,7 @@ struct Added<'a> {
     range: (f64, f64, i64),
 }
 
-/// psi_family.added_rows: rows for the members that own a key's two columns and have none under it; `top` = per (key,
+/// Rows for the members that own a key's two columns and have none under it; `top` = per (key,
 /// member) its most-read psi row in its deepest bunch. stats = [not located, image off the copy's exons].
 fn added_rows<'a>(members: &Members<'a>, top: &HashMap<(Key4<'a>, &'a str), usize>, cols: &'a Cols, tab: &Tab, introns: &Introns, records: &Pairs, min_bunch: i64, stats: &mut [usize; 2]) -> Result<Vec<Added<'a>>> {
     type Own<'a> = (&'a (String, String), HashMap<&'a str, &'a str>, HashMap<&'a str, Vec<Iv>>); // (contig, strand), class and exons per column
@@ -446,7 +492,7 @@ fn exons_at<'a>(ivs: &'a [Col], starts: &[i64], longest: i64, pos: i64) -> Vec<&
     ivs[starts.partition_point(|s| *s < pos - longest)..].iter().take_while(|c| c.0 <= pos).filter(|c| c.1 >= pos).collect()
 }
 
-/// psi_family.key_rows -> the output rows (the keyed psi rows in input order, then the added rows, only with `extra` =
+/// The output rows (the keyed psi rows in input order, then the added rows, only with `extra` =
 /// the introns dump and the pair records) and how many of them are keyed rows.
 fn key_rows(tab: &Tab, cols: &Cols, min_bunch: i64, extra: Option<(&Introns, &Pairs)>, stats: &mut [usize; 2]) -> Result<(Vec<Vec<String>>, usize)> {
     let idx: HashMap<&(String, String), (Vec<i64>, i64)> = cols.iter().map(|(k, v)| (k, (v.iter().map(|c| c.0).collect(), v.iter().map(|c| c.1 - c.0).max().unwrap_or(0)))).collect();
@@ -578,7 +624,6 @@ mod tests {
     const C: Key = (0, b'+', 251, 300);
     const X: Key = (1, b'+', 11, 90);
 
-    /// tools/test_psi_bunches.py
     #[test]
     fn bunches_follow_the_script() {
         let t = |q: &str, exact: bool, k: &[Key]| (q.as_bytes().to_vec(), exact, k.to_vec());
@@ -653,7 +698,7 @@ mod tests {
         load_pair_records(&file("p.paf", text), &HashMap::from([("c1:1-500", "+"), ("c2:1-500", "-"), ("c3:1-490", ".")])).unwrap()
     }
 
-    /// tools/test_psi_family.py: keys, differs, the new columns
+    /// keys, differs, the new columns
     #[test]
     fn keys_and_differs_follow_the_script() {
         let (dir, file) = tmp("psi_keys");
@@ -686,7 +731,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// tools/test_psi_family.py: junctions carried through the pair alignment
+    /// junctions carried through the pair alignment
     #[test]
     fn projection_follows_the_script() {
         let (dir, file) = tmp("psi_proj");
@@ -702,7 +747,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// tools/test_psi_family.py: the added rows
+    /// the added rows
     #[test]
     fn added_rows_follow_the_script() {
         let (dir, file) = tmp("psi_added");

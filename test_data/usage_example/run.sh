@@ -18,5 +18,5 @@ done
   --fasta "$out/genome.fa" --out "$out/x" --threads "$t" ${RUSTLE_BIN:+--bin "$RUSTLE_BIN"}
 # 3. design and tests
 { echo "sample condition bam"; for s in $libs; do echo "$s ${s%_d?} $out/$s.bam"; done; } > "$out/design.tsv"
-"$tools/diff_usage.py" "$out/x" "$out/design.tsv" "$out/usage" --threads "$t" --contrast atrium:lung
+"$tools/rustle_pipeline.sh" usage "$out/x" "$out/design.tsv" "$out/usage" --threads "$t" --contrast atrium:lung
 echo "transcripts: $(grep -c -P '\ttranscript\t' "$out/x.final.gtf") in $out/x.final.gtf; count table $out/x.counts.tsv; usage tables in $out/usage/"

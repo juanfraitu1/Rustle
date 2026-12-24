@@ -1,32 +1,38 @@
 #!/usr/bin/env python3
-"""Plots for the usage tables of tools/diff_usage.py and tools/usage_extra.py. Drawing stays in Python; the numbers come from
-those tables, so a Rust port of the tests keeps this script as is.
+"""Plots for the tables of `rustle usage`, which starts `volcano` itself. Python because matplotlib draws them.
 
     usage_plot.py gene TABLE.tsv DESIGN.tsv GENE_ID OUT.png    one gene: usage of each unit per library, libraries grouped by condition
     usage_plot.py volcano RESULT.tsv OUT.png [--fdr-col auto|regular_FDR|empirical_FDR]   usage_diff against -log10 FDR; units passing FDR <= 0.05 and |diff| >= 0.1 dark"""
-import argparse, math, os, sys
-import matplotlib
+import argparse, math, sys
+try:
+    import matplotlib
+except ImportError:
+    sys.exit(f"usage_plot: {sys.executable} has no matplotlib; install it, or name a python that has it in RUSTLE_PYTHON")
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import usage_test as ut
-
+FDR, MIN_DIFF = 0.05, 0.1      # a call, as src/usage/stats.rs
 COLORS = [matplotlib.colormaps["tab20"](k) for k in range(20)]
 
 
+def read_tsv(path):
+    lines = open(path).read().splitlines()
+    return lines[0].split("\t"), [l.split("\t") for l in lines[1:]]
+
+
 def gene(args):
-    names, tx, genes, x = ut.read_table(args.table)
+    h, table = read_tsv(args.table)
+    names, tx, genes, x = h[2:], [r[0] for r in table], [r[1] for r in table], [[float(v) for v in r[2:]] for r in table]
     rows = [i for i, g in enumerate(genes) if g == args.gene_id]
     if not rows:
         sys.exit(f"usage_plot: {args.gene_id} is not a gene of {args.table}")
     cond = {l.split()[0]: l.split()[1] for l in list(open(args.design))[1:] if l.strip() and not l.startswith("#")}
     order = sorted(range(len(names)), key=lambda j: (list(dict.fromkeys(cond.get(n, "?") for n in names)).index(cond.get(names[j], "?")), j))
-    tot = [sum(x[i, j] for i in rows) for j in range(len(names))]
+    tot = [sum(x[i][j] for i in rows) for j in range(len(names))]
     fig, ax = plt.subplots(figsize=(1.2 + 0.45 * len(names), 3.2))
     bottom = [0.0] * len(order)
     for k, i in enumerate(rows):
-        h = [x[i, j] / tot[j] if tot[j] else 0 for j in order]
+        h = [x[i][j] / tot[j] if tot[j] else 0 for j in order]
         ax.bar(range(len(order)), h, bottom=bottom, color=COLORS[k % len(COLORS)], label=tx[i], width=0.8)
         bottom = [b + v for b, v in zip(bottom, h)]
     ax.set_xticks(range(len(order)), [f"{names[j]}\n{cond.get(names[j], '?')}" for j in order], fontsize=7)
@@ -36,7 +42,7 @@ def gene(args):
 
 
 def volcano(args):
-    h, rows = ut.load_result(args.result)
+    h, rows = read_tsv(args.result)
     col = args.fdr_col
     if col == "auto":      # the column the calls are read from: the empirical FDR when the test made one, else plain FDR
         e = h.index("empirical_FDR")
@@ -45,13 +51,13 @@ def volcano(args):
     pts = [(float(r[d]), float(r[q])) for r in rows if r[q] not in ("nan", "NA")]
     if not pts:
         sys.exit(f"usage_plot: no value in column {col} of {args.result}")
-    call = lambda dx, qq: qq <= ut.FDR and abs(dx) >= ut.MIN_DIFF
+    call = lambda dx, qq: qq <= FDR and abs(dx) >= MIN_DIFF
     fig, ax = plt.subplots(figsize=(3.6, 3.2))
     for is_call, col in ((False, "#bdbcb6"), (True, "#0b0b0b")):
         sel = [(dx, -math.log10(max(qq, 1e-300))) for dx, qq in pts if call(dx, qq) == is_call]
         if sel:
             ax.scatter(*zip(*sel), s=4, color=col, linewidths=0, label=f"{'pass' if is_call else 'other'} ({len(sel)})")
-    ax.axhline(-math.log10(ut.FDR), color="#e4e3de", lw=0.8); [ax.axvline(v, color="#e4e3de", lw=0.8) for v in (-ut.MIN_DIFF, ut.MIN_DIFF)]
+    ax.axhline(-math.log10(FDR), color="#e4e3de", lw=0.8); [ax.axvline(v, color="#e4e3de", lw=0.8) for v in (-MIN_DIFF, MIN_DIFF)]
     ax.set_xlabel("usage difference"); ax.set_ylabel(f"-log10 {col}"); ax.legend(fontsize=7, frameon=False)
     fig.savefig(args.out, dpi=200, bbox_inches="tight"); print(args.out)
 

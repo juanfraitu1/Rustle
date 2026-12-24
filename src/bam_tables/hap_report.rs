@@ -384,7 +384,7 @@ fn binary_search(f: impl Fn(i64) -> f64, d: f64, mut lo: i64, mut hi: i64) -> i6
 }
 
 /// scipy.stats.fisher_exact([[a, b], [c, d]])[1], two-sided
-fn fisher_p(a: u64, b: u64, c: u64, d: u64) -> f64 {
+pub fn fisher_p(a: u64, b: u64, c: u64, d: u64) -> f64 {
     if a + b == 0 || c + d == 0 || a + c == 0 || b + d == 0 {
         return 1.0;
     }

@@ -330,7 +330,7 @@ impl Pair {
         self.nm += int(f[9])?;
         self.bl += int(f[10])?;
         let (q, t) = if a_is_query { (ea, eb) } else { (eb, ea) };
-        let segs = seg_map(&bl, plus, true); // exonshare.exon_bases_both: aligned bases with an exon on both sides
+        let segs = seg_map(&bl, plus, true); // aligned bases with an exon on both sides
         for &(a, b) in q {
             let p = project(&segs, a, b);
             self.ee += t.iter().map(|&(c, d)| inter(&p, c, d)).sum::<i64>();

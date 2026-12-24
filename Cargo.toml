@@ -40,7 +40,7 @@ indexmap = "2" # src/copy_phasing: Python dict insertion order
 
 lru = "0.12" # src/copy_assign_bin.rs contig cache
 
-libm = "0.2" # src/usage_stats.rs: erfc, lgamma (scipy's special functions)
+libm = "0.2" # src/usage/stats.rs: erfc, lgamma (scipy's special functions)
 flate2 = { version = "1.1", features = ["zlib-rs"] } # src/utilities.rs gff-to-gtf — plain .gz GFF3 input (bgzf is noodles' job); zlib-rs: the backend poasta used to switch on (BAM inflate speed, same .gz bytes as before)
 
 [profile.release]
