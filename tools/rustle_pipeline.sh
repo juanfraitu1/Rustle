@@ -359,10 +359,10 @@
 #                              models are unchanged. Stage `names --names ANNOT --out PREFIX` alone rewrites them.
 #   tools/rustle_pipeline.sh psi --bam B --fasta G --out PREFIX [--threads N]   OPT-IN, named only: PREFIX.psi.tsv = PSI of each
 #     intron within its bunches (introns sharing a donor, or an acceptor; MntJULiP's unit) counted from the alignments, with the
-#     range [psi_lo, psi_hi] that reads tied between placements allow, in eqclasses' two bands (`bam_tables psi-bunches`, = tools/psi_bunches.py; needs
+#     range [psi_lo, psi_hi] that reads tied between placements allow, in eqclasses' two bands (`rustle psi-bunches`; needs
 #     PREFIX.gtf and the score table). A report of one sample: no test between samples, intron retention not seen, nothing reads it.
 #     After stage `exonmap` it also writes PREFIX.fam.psi.tsv: the psi rows keyed by exon columns, so one junction is read across
-#     the copies of a family (`bam_tables psi-family`, = tools/psi_family.py; `differs` = copies whose tie ranges do not overlap, a count, not a test).
+#     the copies of a family (`rustle psi-family`; `differs` = copies whose tie ranges do not overlap, a count, not a test).
 #     With PREFIX.fam.loci.gated.paf it also adds rows for each copy that has the junction's two exons and reads at its anchor
 #     but no row: its own junctions between those exons that the read floors dropped, else the junction carried over from the
 #     most-read copy (`silent`: no read carries it), and the columns n_eligible, range_lo, range_hi, gap;
@@ -804,7 +804,7 @@ case "$STAGE" in
     echo "  all       assemble, gene families, per-family report, missing copies; the transcripts are PREFIX.final.gtf"
     echo "  all --bam a.bam,b.bam --samples A,B   several samples: one pooled assembly and PREFIX.counts.tsv (reads per transcript and sample)"
     echo "  usage     differential isoform usage and splicing after a multi-sample all:  usage PREFIX DESIGN.tsv OUT_DIR [--contrast B:A] [--threads N]"
-    echo "            (tools/diff_usage.py --help; the tests run in the usage_stats binary when it is built)"
+    echo "            (usage --help lists the options, the tables and the single steps)"
     echo "Needs the binaries (cargo build --release, or --bin DIR), minimap2 2.30, samtools and python3 with pysam on PATH,"
     echo "an indexed BAM (.bai) and a FASTA with its .fai. README.md has a quick start; the header of this file lists every stage and switch."
     exit 0;;
@@ -860,12 +860,11 @@ stage_map() {
   [ "$orient" = 0 ] || cat "$out.map.orient.log" >&2
   echo "[rustle_pipeline] $(date +%H:%M:%S) map: $n reads aligned -> $out.bam (next: STAGE --bam $out.bam --fasta $fasta --out PREFIX)" >&2
 }
-# usage (2026-12-15): tools/diff_usage.py on a multi-sample run; RUSTLE_BIN = --bin / the driver's binaries, so its tests run in
-# usage_stats (src/usage_stats.rs) and its BAM pass in bam_tables. Arguments go to the script unchanged.
+# usage: `rustle usage` (src/usage.rs) on a multi-sample run; its plots are tools/usage_plot.py, found through RUSTLE_DRIVER.
 stage_usage() {
-  local a=() b=${RUSTLE_BIN:-$RP_DRIVER_DIR/../target/release}
-  while [ $# -gt 0 ]; do case "$1" in --bin) b=$2; shift 2;; *) a+=("$1"); shift;; esac; done
-  RUSTLE_BIN=$b ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/diff_usage.py" "${a[@]}"
+  local a=() BIN=${RUSTLE_BIN:-$RP_DRIVER_DIR/../target/release}
+  while [ $# -gt 0 ]; do case "$1" in --bin) BIN=$2; shift 2;; *) a+=("$1"); shift;; esac; done
+  RUSTLE_DRIVER=$RP_DRIVER_DIR/rustle_pipeline.sh rs_run usage "${a[@]}"
 }
 case "$STAGE" in
   map) stage_map "${ORIG_ARGS[@]}"; exit 0;;

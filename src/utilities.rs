@@ -3378,7 +3378,7 @@ mod check_bam {
     }
 }
 
-mod one_read {
+pub mod one_read {
     use super::chain_score as cs;
     use super::seed_pool::scan;
     use super::chain_score::{int, is_run};

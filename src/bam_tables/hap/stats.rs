@@ -359,23 +359,6 @@ pub fn fisher_p(a: u64, b: u64, c: u64, d: u64) -> f64 {
     p.min(1.0)
 }
 
-/// Benjamini-Hochberg q-values
-pub fn bh(ps: &[f64]) -> Vec<f64> {
-    let n = ps.len();
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|i, j| ps[*i].partial_cmp(&ps[*j]).unwrap());
-    let (mut q, mut run) = (vec![0.0; n], 1.0f64);
-    for r in (1..=n).rev() {
-        let i = order[r - 1];
-        let v = ps[i] * n as f64 / r as f64;
-        if v < run {
-            run = v;
-        }
-        q[i] = run;
-    }
-    q
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,7 +427,7 @@ mod tests {
     #[test]
     fn numpy_sum_and_bh() {
         assert_eq!(rustle::psum(&[0.1; 10]), 0.0 + ((((0.1 + 0.1) + (0.1 + 0.1)) + ((0.1 + 0.1) + (0.1 + 0.1))) + 0.1) + 0.1);
-        assert_eq!(bh(&[0.01, 0.04, 0.03, 0.2]), [0.04, 0.16 / 3.0, 0.16 / 3.0, 0.2]);
-        assert_eq!(bh(&[0.01, 0.04, 0.03]), [0.03, 0.04, 0.04]);
+        assert_eq!(crate::usage::stats::bh(&[0.01, 0.04, 0.03, 0.2]), [0.04, 0.16 / 3.0, 0.16 / 3.0, 0.2]);
+        assert_eq!(crate::usage::stats::bh(&[0.01, 0.04, 0.03]), [0.03, 0.04, 0.04]);
     }
 }

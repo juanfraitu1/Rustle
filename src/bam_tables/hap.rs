@@ -7,10 +7,10 @@ use super::{contigs_of, int, lines, records_before, Iv};
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 
-pub(super) mod collect;
+pub mod collect;
 mod compare;
 mod hom_rows;
-mod report;
+pub mod report;
 pub mod stats;
 
 const Q_MAX: f64 = 0.05;

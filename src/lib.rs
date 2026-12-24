@@ -375,7 +375,7 @@ pub fn env_set(name: &str) -> bool {
     std::env::var(name).is_ok_and(|v| v != "0" && !v.is_empty())
 }
 
-/// exonshare.blocks_from_cigar (psi, exon_map): aligned blocks (q0, t0, n); on the minus strand the query runs backwards from `qe`.
+/// (psi, exon_map) Aligned blocks (q0, t0, n); on the minus strand the query runs backwards from `qe`.
 pub fn cigar_blocks(cg: &str, qs: i64, qe: i64, ts: i64, plus: bool) -> Vec<(i64, i64, i64)> {
     let (mut out, mut q, mut t, mut n, mut digits) = (Vec::new(), if plus { qs } else { qe }, ts, 0i64, false);
     let dir = if plus { 1 } else { -1 };
@@ -399,7 +399,7 @@ pub fn cigar_blocks(cg: &str, qs: i64, qe: i64, ts: i64, plus: bool) -> Vec<(i64
     out
 }
 
-/// exonshare.seg_map: aligned segments (src0, src1, dst at src0, direction), sorted; `from_q`: the query is the source
+/// Aligned segments (src0, src1, dst at src0, direction), sorted; `from_q`: the query is the source
 pub fn seg_map(blocks: &[(i64, i64, i64)], plus: bool, from_q: bool) -> Vec<(i64, i64, i64, i64)> {
     let mut out: Vec<(i64, i64, i64, i64)> = blocks
         .iter()

@@ -1567,7 +1567,7 @@ removes. That arm's P was also too high: several pieces of one gene each counted
 
 ### Scoring any species (2026-11-02)
 Scorer default since 2026-11-14: pairs of two annotation ids of one gene (same symbol, row 1530) are set aside
-(`ignored_same_symbol`) in `pairscore.py` and `protedge_step0.py` without a switch; `PAIRSCORE_SAME_SYMBOL=count` restores the old
+(`ignored_same_symbol`) in `pairscore.py` without a switch; `PAIRSCORE_SAME_SYMBOL=count` restores the old
 counting, and the last two columns `precision_raw` / `recall_raw` always give it.
 `famtruth.py`, `pairscore.py`, `seqscore.py` load genes through `famtruth.load_genes`: `--species human` = CHM13 CAT (`DENOVO_CAT_GFF/TSV`);
 presets `gorilla` (`DENOVO_GGO_GFF`) and `hg002` (`DENOVO_HG002_GFF` + `DENOVO_HG002_XREF`); any other name needs

@@ -31,7 +31,7 @@
 //! Not handled: quoted Newick labels. Register row 2554. Until 2026-12-24 tools/ren_trees.py, same output bytes.
 
 use crate::graph_tree::{postorder, write_nwk, Node};
-use crate::usage_stats::{median, quantile};
+use crate::usage::stats::{median, quantile};
 use anyhow::{bail, ensure, Context, Result};
 use clap::{Subcommand, ValueEnum};
 use indexmap::IndexMap;

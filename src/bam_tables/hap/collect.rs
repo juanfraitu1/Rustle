@@ -26,25 +26,25 @@ const MAPQ: u8 = 20;
 pub struct Rules {
     /// a site joins a block when agreeing minus disagreeing linking reads reach this ...
     #[arg(long, default_value_t = 3)]
-    link: i64,
+    pub link: i64,
     /// ... and this share of its linking reads (row 2215; 0 = the rule before)
     #[arg(long, default_value_t = 0.8)]
-    link_share: f64,
+    pub link_share: f64,
     /// a read with more substitutions than this share of its aligned bases is not read (row 2335; 0 = every read)
     #[arg(long, default_value_t = 0.0)]
-    max_subs: f64,
+    pub max_subs: f64,
     /// with a genome: also the insertions and deletions linked to a gene's haplotypes, in the VCF and the sequences (row 2407)
     #[arg(long)]
     pub indels: bool,
     /// reads that must carry the changed base of a site
     #[arg(long, default_value_t = 5)]
-    min_alt: u32,
+    pub min_alt: u32,
     /// lower edge of the changed base's share of the covering reads (the upper edge mirrors it)
     #[arg(long, default_value_t = 0.2)]
-    share_lo: f64,
+    pub share_lo: f64,
     /// records of a gene above which its reads are sampled down
     #[arg(long, default_value_t = 2000.0)]
-    cap: f64,
+    pub cap: f64,
 }
 
 #[derive(Clone, Default)]

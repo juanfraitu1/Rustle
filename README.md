@@ -137,7 +137,7 @@ tools/rustle_pipeline.sh all --bam run/s1.bam,run/s2.bam,run/s3.bam,run/s4.bam -
   --fasta genome.fa --out run/all/x --threads 32
 
 # differential isoform usage between conditions              -> run/all/usage/
-tools/diff_usage.py run/all/x design.tsv run/all/usage --contrast treated:control --threads 32
+tools/rustle_pipeline.sh usage run/all/x design.tsv run/all/usage --contrast treated:control --threads 32
 ```
 
 A run is resumable: the same command again continues after the last finished stage.
@@ -265,7 +265,7 @@ atrium_d2  atrium     atrium_d2.bam
 ```
 
 ```bash
-../../tools/diff_usage.py x design.tsv usage --contrast atrium:lung
+../../tools/rustle_pipeline.sh usage x design.tsv usage --contrast atrium:lung
 ```
 
 **Result.** `usage/transcripts.atrium_vs_lung.tsv` has one row per tested transcript. `usage_diff` is the transcript's

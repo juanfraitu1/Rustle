@@ -970,7 +970,7 @@ fn tied_share(gtf: &str, bam: &str, tab: &str, truth_path: &str, out: &str, thre
     let off = |m: &HashMap<&str, f64>| r4(py_sum(&known.iter().map(|l| (value(m, l) - count(&true_tied, l) as f64).abs()).collect::<Vec<_>>()) / (2.0 * n));
     let big: Vec<(f64, f64)> = groups.iter().filter(|(g, v)| **g != "." && v.0 >= 50).map(|(_, v)| (v.1 / v.0 as f64, v.2 / v.0 as f64)).collect();
     let higher = |f: &dyn Fn(&(u64, f64, f64)) -> bool| groups.iter().filter(|(g, v)| **g != "." && v.0 >= 50 && f(v)).count();
-    let mid = |v: Vec<f64>| if v.is_empty() { "NA".into() } else { r4(crate::usage_stats::median(&v)) };
+    let mid = |v: Vec<f64>| if v.is_empty() { "NA".into() } else { r4(crate::usage::stats::median(&v)) };
     let text = format!(
         "reads placed alone {} on true locus {right} on another locus {wrong} outside {outside}\n\
          tied reads (test set) {} true locus not in class {absent} classes {}\n\

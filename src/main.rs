@@ -20,7 +20,7 @@ mod minilift;
 mod missing_copy_flag;
 mod phase;
 mod soto;
-mod usage_stats;
+mod usage;
 mod utilities;
 
 type Main = fn(Vec<String>) -> Result<()>;
@@ -38,7 +38,7 @@ const PROGRAMS: [(&str, &str, Main); 14] = [
     ("graph-aggregate", "join every stage's result on the family graphs", graph_aggregate::main),
     ("graph-tree", "trees from family graphs", graph_tree::main),
     ("minilift", "lift an annotation to another assembly", minilift::main),
-    ("usage-stats", "differential usage tests", |a| { usage_stats::main(a); Ok(()) }),
+    ("usage", "differential isoform and junction usage between conditions", usage::main),
     ("soto", "Soto 2025's SD98 gene families", soto::main),
 ];
 /// The groups of smaller commands; each of their commands is also a command of `rustle` itself.

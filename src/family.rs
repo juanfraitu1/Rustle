@@ -58027,7 +58027,7 @@ pub mod fam_from_gtf {
             pub shared_exon_columns: bool,
             /// Row 1593 (PASS on HG002 held-out, opt-in): an edge also needs SHARE >= this on one of the pair's records —
             /// the share of the fewer-exon locus's exons whose projection through the record's CIGAR overlaps one exon of
-            /// the other locus by >= 50% of both lengths (`exon_share`, = `tools/exonshare.py` SHARE).
+            /// the other locus by >= 50% of both lengths (`exon_share`).
             /// 0.0 = off (byte-identical).
             pub min_exon_share: f64,
         }
@@ -59446,7 +59446,7 @@ pub mod fam_from_gtf {
             line.split('\t').skip(12).find_map(|f| f.strip_prefix("cg:Z:"))
         }
 
-        /// Row 1593 SHARE of one PAF record, a port of `tools/exonshare.py record_scores(...)[1]`: exons of
+        /// Row 1593 SHARE of one PAF record: exons of
         /// the member with fewer exons (ties: the smaller exonic length, then the query) projected through the CIGAR onto
         /// the other member; an exon is shared when its projection overlaps one exon there by >= 50% of both lengths.
         /// `qx` / `tx`: each locus's exon blocks relative to its own span (0-based half-open, sorted); `minus`: strand `-`
@@ -60699,7 +60699,7 @@ pub mod fam_from_gtf {
                 assert_eq!(h.n_nodes(), 3);
             }
 
-            /// Row 1593: `exon_share` reproduces `tools/exonshare.py` SHARE on its selftest cases, and the graph
+            /// Row 1593: `exon_share` on the selftest cases of the script it was ported from, and the graph
             /// gate keeps an exon-matched pair and drops a pair whose exons miss each other.
             #[test]
             fn exon_share_matches_the_python_and_gates_edges() {

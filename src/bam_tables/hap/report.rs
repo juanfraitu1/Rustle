@@ -4,7 +4,8 @@
 //! `--indels` (rows 2407 / 2412): linked insertions and deletions merged into the VCF, in genes whose own block is PASS, and
 //! carried by the sequences; the substitution rows are untouched.
 use super::collect::{collect, Rules, Tables, COV, INDELS, READS, SITES, VARS};
-use super::stats::{bh, chi2_p, fisher_p};
+use super::stats::{chi2_p, fisher_p};
+use crate::usage::stats::bh;
 use super::{contigs_of, Iv, Q_MAX};
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
@@ -21,28 +22,28 @@ const MIN_HAP_READS: u64 = 2;
 
 #[derive(clap::Args)]
 pub struct Args {
-    gtf: String,
-    bam: String,
-    prefix: String,
-    threads: usize,
+    pub gtf: String,
+    pub bam: String,
+    pub prefix: String,
+    pub threads: usize,
     /// family tables (comma-separated): genes on their `chr:from-to` spans are left out
     #[arg(long, default_value = "")]
-    fam: String,
+    pub fam: String,
     /// also PREFIX.hap.sites.tsv and PREFIX.hap.usage.tsv, what `compare` reads
     #[arg(long)]
-    extra: bool,
+    pub extra: bool,
     /// genome: also the phased products (VCF, callable BED, transcripts by haplotype)
     #[arg(long, default_value = "")]
-    fasta: String,
+    pub fasta: String,
     /// BED of regions with one copy in this individual (chrX / chrY of a male outside the pseudoautosomal regions): PASS and lone
     /// sites there get FILTER onecopy (register 2574)
     #[arg(long, default_value = "")]
-    one_copy: String,
+    pub one_copy: String,
     /// a `third` block is PASS when it is clean: no PASS site of the gene inside its span, pure sites, balanced, not all A>G (register 2577)
     #[arg(long)]
-    keep_clean_third: bool,
+    pub keep_clean_third: bool,
     #[command(flatten)]
-    rules: Rules,
+    pub rules: Rules,
 }
 
 /// ({gene: [(transcript, strand, sorted exons)]} of transcripts with an intron, {gene: strand})

@@ -1,5 +1,6 @@
 //! `rustle hap-phase models` and `compare`: two samples' haplotype reports on the same gene models (rows 2214, 2215).
-use super::stats::{bh, fisher_p};
+use super::stats::fisher_p;
+use crate::usage::stats::bh;
 use super::{int, lines, Q_MAX};
 use anyhow::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

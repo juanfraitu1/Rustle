@@ -1,11 +1,11 @@
 #!/usr/bin/env Rscript
-# The standard packages on Rustle's count table, to show it is what they take (docs/DIFFERENTIAL_USAGE.md).
+# The standard packages on Rustle's count table, to show it is what they take (docs/WALKTHROUGH.md).
 #   standard_tools.R TOOL TABLE.tsv OUT.tsv A1,A2 B1,B2 [GTF]      contrast = group B against group A
-# TABLE = transcript_id, gene_id, one column per library (tools/diff_usage.py `*.table.tsv`, or `usage_test.py prep`;
+# TABLE = transcript_id, gene_id, one column per library (`*.table.tsv` of `rustle usage`, or `rustle usage prep`;
 # the junction table has the same shape). TOOL = saturn | drimseq | dexseq | edger | isoformswitch (this one needs
 # the GTF of the run and reads PREFIX.counts.tsv just as well: it filters itself).
 # OUT = transcript_id, gene_id, pval, FDR, usage_diff (+ the package's own columns for satuRn), in the table's order;
-# `usage_test.py calls OUT --fdr-col FDR` counts the calls. Counts are fractional (EM): rounded where a package wants integers.
+# `rustle usage calls OUT --fdr-col FDR` counts the calls. Counts are fractional (EM): rounded where a package wants integers.
 a <- commandArgs(trailingOnly = TRUE)
 tool <- a[1]; A <- strsplit(a[4], ",")[[1]]; B <- strsplit(a[5], ",")[[1]]
 d <- read.delim(a[2], check.names = FALSE, stringsAsFactors = FALSE)
