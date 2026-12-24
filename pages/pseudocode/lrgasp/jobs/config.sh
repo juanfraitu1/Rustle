@@ -8,5 +8,5 @@
 [ -n "${TOOLS_BIN:-}" ] && PATH=$TOOLS_BIN:$PATH; export PATH PYTHONDONTWRITEBYTECODE=1 LRGASP_DATA LRGASP_RUN; PYTHON=${PYTHON:-python3}
 R=$LRGASP_DATA/ref; DR="bash $RUSTLE/tools/rustle_pipeline.sh"; T=${SLURM_CPUS_PER_TASK:-16}; BASEPATH=$PATH
 # sq NAME IN.gtf REF.gtf GENOME [SQANTI3 options]: SQANTI3 on one GTF, in the current run folder $D
-sq() { local k=$1 in=$2 ref=$3 fa=$4; shift 4; python3 $H/prep.py $in $D/$k.in.gtf 2> $D/$k.prep.log
+sq() { local k=$1 in=$2 ref=$3 fa=$4; shift 4; python3 $RUSTLE/pages/lib/prep.py $in $D/$k.in.gtf 2> $D/$k.prep.log
   (cd $D && PATH=${SQANTI_BIN:+$SQANTI_BIN:}$BASEPATH sqanti3_qc.py --isoforms $D/$k.in.gtf --refGTF $ref --refFasta $fa "$@" --report skip -t 22 -d $D/sq_$k -o x > $D/$k.sq.log 2>&1); echo "sqanti $k exit $? at $SECONDS s"; }

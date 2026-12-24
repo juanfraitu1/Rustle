@@ -20,5 +20,5 @@ for g, d in F.load_cat().items():
 [ "$(wc -l < $D/targets.tsv)" -gt 5 ] || { echo "BAD targets"; exit 1; }; tg=(--targets $D/targets.tsv)
 $RUSTLE_BIN/rustle pair-score --tools --species $sp "${tg[@]}" --sets $D/copies.sets.tsv "${arms[@]}" > $D/copies.tsv 2> $D/copies.err
 python3 $O/yag_chains.py $REF $D/yag.genes.tsv "${arms[@]}" > $D/chains.tsv
-(cd $O && python3 score.py $REF "${arms[@]}" "-FLAIR_page=$FL") > $D/whole.txt
+python3 $PL/score.py $REF "${arms[@]}" "-FLAIR_page=$FL" > $D/whole.txt
 cat $D/copies.tsv $D/chains.tsv $D/whole.txt

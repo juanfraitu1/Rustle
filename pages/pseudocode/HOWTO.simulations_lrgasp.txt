@@ -49,7 +49,7 @@ simulations/tables
   scores.pri.tsv, scores.def.tsv   earlier arms, for reference only (14 Dec, primary alignments / default seeding). Not read by the build.
   class_codes.tsv          gffcompare class codes, multi-exon transcripts, per set and tool
   sqanti_categories.tsv    SQANTI3 structural categories, multi-exon transcripts, per set and tool
-  guided/SET.guided.txt    output of guide_proto.py score; guided/SET.union.txt = hidden transcripts, found by any tool
+  guided/SET.guided.txt    output of guide.py score; guided/SET.union.txt = hidden transcripts, found by any tool
   sirv.end2.txt, sirv.pri.txt   spike-ins found / false per tool
 
   All Rustle numbers of the tab: rerun of 2026-12-22 at commit 2a2dd6fd (six sets, every view, SIRV, ERCC); the simulations.html hash above predates it.
@@ -60,9 +60,7 @@ simulations/jobs    (Slurm; no path inside, everything from the environment: see
   00_other_tools.sbatch   StringTie, IsoQuant, FLAIR without and with the guide. Once.
   01_rustle_set.sbatch    Rustle (without and with the guide) + gffcompare + guided score + SQANTI3 for one dataset
   02_tables.sbatch        writes simulations/tables: score.py, sirv.py, reduce_class_codes.py, reduce_sqanti.py, copies of the guided scores, ercc.py (es, heart)
-  guide_proto.py, guided_union.py, sqanti_prep.py   helpers; score.py and sirv.py read chains with pages/lib/curve.py
-                          (guide_proto.py = bench/famcmp/guide_proto.py of commit 9adbaae4, since removed
-                          from the repository, tag python-2026-12-14)
+  pages/lib/{guide,prep,curve}.py   helpers shared with the comparison tab
 
 lrgasp/build
   template.html   the private LRGASP page as it stood on 2026-12-22, with ten parts taken out: the chart data, the two class tables
@@ -84,7 +82,7 @@ lrgasp/jobs    (Slurm; settings in config.sh: LRGASP_DATA, LRGASP_RUN, RUSTLE, R
   03_quant.sbatch      Rustle + SQANTI3 per replicate (hsim msim wtc1-3 mix1-3 h1_1-3 de1-3)
   04_pooled.sbatch     one pooled assembly of the twelve human replicates
   05_tables.sbatch     writes lrgasp/tables: collect.py, manual.py, quant_score.py, quant_score_pooled.py, build_quant.py
-  c1score.py, qp.py, prep.py   helpers (the paper's measures, ported)
+  c1score.py, qp.py, pages/lib/prep.py   helpers (the paper's measures, ported)
 
 
 3. Recalculate after a Rustle default changes

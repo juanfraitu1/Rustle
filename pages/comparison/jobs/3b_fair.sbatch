@@ -13,5 +13,5 @@ FL=$X/fl_par.isoforms.gtf; IQ=$X/iq_sec/x/x.transcript_models.gtf; D=$A/runs/$n;
 [ -s $FL ] && [ -s $IQ ] && [ -s $ST ] || { echo "missing input"; exit 1; }
 cd $J/lib
 for r in "$REF $O" "$CR/$t.gtf $O/cat"; do set -- $r
-  python3 score.py $1 Rustle_def=$D/def/x.final.gtf Rustle_pri=$D/pri/x.final.gtf StringTie=$ST FLAIR=$FL IsoQuant=$IQ > $2/fair.tab.txt &
+  python3 $PL/score.py $1 Rustle_def=$D/def/x.final.gtf Rustle_pri=$D/pri/x.final.gtf StringTie=$ST FLAIR=$FL IsoQuant=$IQ > $2/fair.tab.txt &
 done; wait; paste $O/def.tab.txt $O/fair.tab.txt | cut -c1-200; echo "end $SECONDS s"
