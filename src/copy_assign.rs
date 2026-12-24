@@ -514,8 +514,8 @@ struct Args {
     #[arg(long, default_value_t = false)]
     polish_ism_escape: bool,
 
-    /// ⭐ §6q0 SHADOW RULE for `--assembly-polish`: a single-exon transcript that lies in a spliced gene's
-    /// shadow is that gene's unspliced, intronic or antisense signal, not an independent single-exon gene.
+    /// ⭐ §6q0 SINGLE-EXON OVERLAP RULE (called the shadow rule until 2026-12-24) for `--assembly-polish`: a single-exon transcript that
+    /// overlaps a spliced gene is that gene's unspliced, intronic or antisense signal, not an independent single-exon gene.
     /// Unlike the ISM host rule it needs neither containment nor a support test. Drop a single-exon
     /// transcript when it
     ///   * overlaps any EXON of a multi-exon transcript, on EITHER strand (a mono read pile has no splice
@@ -527,25 +527,25 @@ struct Args {
     /// it removes a large share, and of the single-exon predictions that survive the read floor AND match
     /// a reference transcript it removes **none** — the one chr20 survivor has only an anti-strand SPAN
     /// overlap, which is deliberately not a criterion.
-    #[arg(long, default_value_t = false)]
-    polish_mono_shadow: bool,
+    #[arg(long, alias = "polish-mono-shadow", default_value_t = false)]
+    polish_mono_overlap: bool,
 
-    /// SUPPORT TEST for `--polish-mono-shadow`, opt-in (r1801): a single-exon transcript in a shadow is kept when its
-    /// reads are at least this many times those of the best-supported multi-exon transcript shadowing it (taken
+    /// SUPPORT TEST for `--polish-mono-overlap`, opt-in (r1801): an overlapping single-exon transcript is kept when its
+    /// reads are at least this many times those of the best-supported multi-exon transcript it overlaps (taken
     /// over the merged overlapping exons / spans). Without it a 2-read spliced artefact removes the unspliced
     /// transcript it lies in (the unspliced SIRV spike-ins: 4 of 15 lost). 0 (default) = no support test,
     /// byte-identical.
-    #[arg(long, default_value_t = 0.0)]
-    polish_mono_shadow_ratio: f64,
+    #[arg(long, alias = "polish-mono-shadow-ratio", default_value_t = 0.0)]
+    polish_mono_overlap_ratio: f64,
 
-    /// PAIRING for `--polish-mono-shadow`, opt-in (row 1897): the shadow drops a single-exon transcript only when it
+    /// PAIRING for `--polish-mono-overlap`, opt-in (row 1897): the overlap rule drops a single-exon transcript only when it
     /// overlaps an EXON of a multi-exon transcript on ITS OWN strand, i.e. when it can be a piece of that transcript
     /// (a 3' fragment, an exon body, unspliced precursor across an exon end). A single-exon transcript that lies wholly in
     /// an intron of its strand's gene, or that only an opposite-strand gene covers, is kept. Row 1897: those match
     /// annotated single-exon genes 6-43% of the time on four real libraries against 1.5-3.7% for the pieces, and still
     /// less often than the single-exon transcripts the default keeps: a recall option, off by default, byte-identical off.
-    #[arg(long, default_value_t = false)]
-    polish_mono_shadow_spare: bool,
+    #[arg(long, alias = "polish-mono-shadow-spare", default_value_t = false)]
+    polish_mono_overlap_spare: bool,
 
     /// PAIRING TAG, opt-in (row 1897): every multi-exon transcript gets `frag3_models "N"; frag3_reads "R";` when N
     /// single-exon transcripts dropped by the polish (R reads together) lie inside its last exon with their
@@ -565,7 +565,7 @@ struct Args {
     /// POLISH REASONS, opt-in (2026-11-24): write one row per transcript that the polishing removed, with the rule that
     /// removed it, to this file: `transcript  contig  strand  exons  reads  rule`. `exons` = 1-based closed `a-b,a-b`, as
     /// the transcript stood when the rules ran (after --polish-junction-snap). Rules: `spliced_share`, the steps of the
-    /// drop set (`fuzzy`, `ism`, `ism_mono`, `floor`, `shadow`, `frac`, `ret`), `mono_primed`, and `collapsed_or_other`
+    /// drop set (`fuzzy`, `ism`, `ism_mono`, `floor`, `overlap`, `frac`, `ret`), `mono_primed`, and `collapsed_or_other`
     /// for a transcript that left by another route (its chain re-placed onto another's by --polish-junction-ratio, a 5'
     /// split). A transcript the 5' rescue re-admitted is not listed. No other output changes.
     #[arg(long)]
@@ -3585,7 +3585,7 @@ fn polish_gtf_lines(
     mode: &str,
     mono_quantile: f64,
     isoform_fraction: f64,
-    mono_shadow: bool,
+    mono_overlap: bool,
     ism_absolute_escape: bool,
     ism_3p_anchored: bool,
     ism_ratio: f64,
@@ -3600,7 +3600,7 @@ fn polish_gtf_lines(
         mode,
         mono_quantile,
         isoform_fraction,
-        mono_shadow,
+        mono_overlap,
         ism_absolute_escape,
         ism_3p_anchored,
         ism_ratio,
@@ -3616,8 +3616,8 @@ fn polish_gtf_lines(
 
 /// Remove every line of the transcripts in `drop` (lines without a `transcript_id` stay).
 /// `--polish-mono-pair` (row 1897): the attribute strings of the multi-exon transcripts that own 3' fragments. A fragment
-/// = a single-exon transcript the polish dropped as a single-exon one (step `ism_mono`, `floor` or `shadow`: under a spliced
-/// transcript with too few reads, under the read floor, or in a shadow) with at least 90% of its length inside the
+/// = a single-exon transcript the polish dropped as a single-exon one (step `ism_mono`, `floor` or `overlap`: under a spliced
+/// transcript with too few reads, under the read floor, or overlapping a spliced transcript) with at least 90% of its length inside the
 /// LAST exon of a kept multi-exon transcript of its contig and strand and its 3' end within 50 bp of that transcript's.
 /// A fragment in the last exon of several isoforms is counted for each of them. Coordinates as in the GTF lines.
 fn mono_pair_attrs(
@@ -3666,7 +3666,7 @@ fn mono_pair_attrs(
     let mut got: std::collections::BTreeMap<&str, (u64, u64)> = std::collections::BTreeMap::new();
     let mut frags: Vec<&String> = exons
         .iter()
-        .filter(|(t, ex)| ex.len() == 1 && drop.contains(*t) && matches!(sites.get(*t).copied(), Some("shadow" | "ism_mono" | "floor")))
+        .filter(|(t, ex)| ex.len() == 1 && drop.contains(*t) && matches!(sites.get(*t).copied(), Some("overlap" | "ism_mono" | "floor")))
         .map(|(t, _)| t)
         .collect();
     frags.sort();
@@ -3735,7 +3735,7 @@ fn retain_transcripts(lines: &mut Vec<String>, drop: &DetHashSet<String>) {
 }
 
 /// The body of [`polish_gtf_lines`]: which transcripts the polish drops, and at which step (`fuzzy`, `ism`, `ism_mono`,
-/// `floor`, `shadow`, `frac`, `ret`), without touching `lines`. Also the counts `polish_gtf_lines` returns.
+/// `floor`, `overlap`, `frac`, `ret`), without touching `lines`. Also the counts `polish_gtf_lines` returns.
 #[cfg(test)]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn polish_drop_set(
@@ -3743,7 +3743,7 @@ fn polish_drop_set(
     mode: &str,
     mono_quantile: f64,
     isoform_fraction: f64,
-    mono_shadow: bool,
+    mono_overlap: bool,
     ism_absolute_escape: bool,
     ism_3p_anchored: bool,
     ism_ratio: f64,
@@ -3758,7 +3758,7 @@ fn polish_drop_set(
     (usize, usize, usize, u64, usize),
 ) {
     polish_drop_set_with(
-        lines, mode, mono_quantile, isoform_fraction, mono_shadow, ism_absolute_escape, ism_3p_anchored, ism_ratio,
+        lines, mode, mono_quantile, isoform_fraction, mono_overlap, ism_absolute_escape, ism_3p_anchored, ism_ratio,
         fraction_exempt, fuzzy, fuzzy_ism, fraction_min_reads, retained_ratio, 0.0, -1.0, false,
     )
 }
@@ -3805,16 +3805,16 @@ fn ism_3p_only(
     out
 }
 
-/// [`polish_drop_set`] with `--polish-mono-shadow-ratio`: at `shadow_ratio` > 0 the shadow rule spares a single-exon
-/// transcript whose reads reach `shadow_ratio` times those of the best-supported multi-exon transcript among the
-/// overlapping (merged) exons / spans that shadow it. 0 = the rule without a support test.
+/// [`polish_drop_set`] with `--polish-mono-overlap-ratio`: at `overlap_ratio` > 0 the overlap rule spares a single-exon
+/// transcript whose reads reach `overlap_ratio` times those of the best-supported multi-exon transcript among the
+/// overlapping (merged) exons / spans it overlaps. 0 = the rule without a support test.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn polish_drop_set_with(
     lines: &[String],
     mode: &str,
     mono_quantile: f64,
     isoform_fraction: f64,
-    mono_shadow: bool,
+    mono_overlap: bool,
     ism_absolute_escape: bool,
     ism_3p_anchored: bool,
     ism_ratio: f64,
@@ -3823,9 +3823,9 @@ fn polish_drop_set_with(
     fuzzy_ism: bool,
     fraction_min_reads: u64,
     retained_ratio: f64,
-    shadow_ratio: f64,
+    overlap_ratio: f64,
     ratio_3p: f64,
-    shadow_spare: bool,
+    overlap_spare: bool,
 ) -> (
     DetHashSet<String>,
     DetHashMap<String, &'static str>,
@@ -4132,14 +4132,14 @@ fn polish_drop_set_with(
         }
     }
     mark(&drop, &mut sites, "floor");
-    // §6q0 same-strand shadow: a single-exon transcript on a spliced gene's own footprint is that gene's
+    // §6q0 overlap rule: a single-exon transcript on a spliced gene's own footprint is that gene's
     // unspliced signal, not a gene. Anti-strand overlap is deliberately NOT a criterion.
-    if mono_shadow {
+    if mono_overlap {
         // multi-exon EXONS keyed by contig alone (either strand), and multi-exon SPANS keyed by
         // contig+strand (same strand only)
         let mut exons_any: DetHashMap<&str, Vec<(i64, i64, u64)>> = DetHashMap::default();
         let mut spans_same: DetHashMap<(&str, &str), Vec<(i64, i64, u64)>> = DetHashMap::default();
-        // --polish-mono-shadow-spare (row 1897): multi-exon EXONS of the same strand, the only shadow then
+        // --polish-mono-overlap-spare (row 1897): multi-exon EXONS of the same strand, the only ones that count then
         let mut exons_same: DetHashMap<(&str, &str), Vec<(i64, i64, u64)>> = DetHashMap::default();
         for (t, c) in chain.iter() {
             if c.is_empty() || drop.contains(t) {
@@ -4147,7 +4147,7 @@ fn polish_drop_set_with(
             }
             let Some(k) = key.get(t) else { continue };
             let r = reads.get(t).copied().unwrap_or(0);
-            if shadow_spare {
+            if overlap_spare {
                 if let Some(ex) = exons.get(t) {
                     exons_same
                         .entry((k.0.as_str(), k.1.as_str()))
@@ -4209,23 +4209,23 @@ fn polish_drop_set_with(
             let span_hit = spans_same
                 .get(&(k.0.as_str(), k.1.as_str()))
                 .and_then(|v| hits(v, s, e));
-            let shadow = if shadow_spare {
+            let overlap = if overlap_spare {
                 exons_same
                     .get(&(k.0.as_str(), k.1.as_str()))
                     .and_then(|v| hits(v, s, e))
             } else {
                 exon_hit.max(span_hit)
             };
-            if let Some(top) = shadow {
+            if let Some(top) = overlap {
                 let own = reads.get(t).copied().unwrap_or(0) as f64;
-                if !(shadow_ratio > 0.0 && top > 0 && own >= shadow_ratio * top as f64) {
+                if !(overlap_ratio > 0.0 && top > 0 && own >= overlap_ratio * top as f64) {
                     drop.insert(t.clone());
                 }
             }
         }
     }
     let n_mono = drop.len() - n_ism - n_fuzzy;
-    mark(&drop, &mut sites, "shadow");
+    mark(&drop, &mut sites, "overlap");
 
     // §6p9 locus isoform fraction: a transcript far below the best-supported isoform of its own locus is
     // a minor-flow artifact. The locus dominant is never dropped, so no locus is ever emptied.
@@ -11395,7 +11395,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                         &args.assembly_polish,
                         args.polish_mono_quantile,
                         args.polish_isoform_fraction,
-                        args.polish_mono_shadow,
+                        args.polish_mono_overlap,
                         args.polish_ism_escape,
                         args.polish_ism_3p,
                         args.polish_ism_ratio,
@@ -11404,9 +11404,9 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                         args.polish_fuzzy_ism,
                         args.polish_fraction_min_reads,
                         args.polish_retained_ratio,
-                        args.polish_mono_shadow_ratio,
+                        args.polish_mono_overlap_ratio,
                         args.polish_ism_ratio_3p,
-                        args.polish_mono_shadow_spare,
+                        args.polish_mono_overlap_spare,
                     );
                     if want_reasons {
                         for (t, st) in sites.iter() {
@@ -11432,7 +11432,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                         &args.assembly_polish,
                         args.polish_mono_quantile,
                         args.polish_isoform_fraction,
-                        args.polish_mono_shadow,
+                        args.polish_mono_overlap,
                         args.polish_ism_escape,
                         args.polish_ism_3p,
                         args.polish_ism_ratio,
@@ -11441,9 +11441,9 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                         args.polish_fuzzy_ism,
                         args.polish_fraction_min_reads,
                         args.polish_retained_ratio,
-                        args.polish_mono_shadow_ratio,
+                        args.polish_mono_overlap_ratio,
                         args.polish_ism_ratio_3p,
-                        args.polish_mono_shadow_spare,
+                        args.polish_mono_overlap_spare,
                     );
                     n_ism += a;
                     n_mono += b;
@@ -13324,14 +13324,14 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         if args.polish_spliced_share > 0.0 {
             row("polish_spliced_share", format!("{}", args.polish_spliced_share))?;
         }
-        let shadow_on = args.polish_mono_shadow && args.assembly_polish != "none";
-        if shadow_on && args.polish_mono_shadow_ratio > 0.0 {
-            row("polish_mono_shadow_ratio", format!("{}", args.polish_mono_shadow_ratio))?;
+        let overlap_on = args.polish_mono_overlap && args.assembly_polish != "none";
+        if overlap_on && args.polish_mono_overlap_ratio > 0.0 {
+            row("polish_mono_overlap_ratio", format!("{}", args.polish_mono_overlap_ratio))?;
         }
-        if shadow_on && args.polish_mono_shadow_spare {
-            row("polish_mono_shadow_spare", "on".to_string())?;
+        if overlap_on && args.polish_mono_overlap_spare {
+            row("polish_mono_overlap_spare", "on".to_string())?;
         }
-        if shadow_on && args.polish_mono_pair {
+        if overlap_on && args.polish_mono_pair {
             row("polish_mono_pair", "on".to_string())?;
         }
         if args.polish_ism_ratio_3p >= 0.0 {
@@ -14269,7 +14269,7 @@ mod tests {
         assert_eq!(tids(&l), vec!["BEST"]);
     }
 
-    /// §6q0/§6q1: the shadow rule drops single-exon transcripts in a spliced gene's shadow (exon overlap
+    /// §6q0/§6q1: the overlap rule drops single-exon transcripts over a spliced gene (exon overlap
     /// on EITHER strand, or same-strand span overlap) but not one whose only overlap is an anti-strand
     /// SPAN; and the ISM escape keeps a well-supported fragment its container would otherwise absorb.
     #[test]
@@ -14324,7 +14324,7 @@ mod tests {
         assert_eq!(n_ret, 0, "ratio 0 is off");
     }
 
-    /// One transcript as GTF lines (exons 1-based inclusive), for the spliced-share and shadow-ratio tests.
+    /// One transcript as GTF lines (exons 1-based inclusive), for the spliced-share and overlap-ratio tests.
     fn share_gtf(tid: &str, strand: &str, reads: u64, exons: &[(i64, i64)]) -> Vec<String> {
         let at = format!("gene_id \"g_{tid}\"; transcript_id \"{tid}\";");
         let mut v = vec![format!(
@@ -14382,12 +14382,12 @@ mod tests {
     }
 
     #[test]
-    fn mono_shadow_spare_keeps_the_intronic_and_the_opposite_strand_one_and_pair_tags_the_3p_fragment() {
+    fn mono_overlap_spare_keeps_the_intronic_and_the_opposite_strand_one_and_pair_tags_the_3p_fragment() {
         // a + strand gene with exons 101-200, 1001-1100, 2001-2500 (reads 50); single-exon transcripts:
         //   frag  2301-2490 +  inside the last exon, ends 10 bp before its end  -> dropped either way, a 3' fragment
         //   body  1010-1090 +  inside the middle exon                           -> dropped either way, no fragment
-        //   intr   400-700  +  wholly in the first intron                       -> shadowed by default, spared
-        //   anti  2100-2400 -  only the opposite-strand gene covers it          -> shadowed by default (its exon), spared
+        //   intr   400-700  +  wholly in the first intron                       -> dropped by default, spared
+        //   anti  2100-2400 -  only the opposite-strand gene covers it          -> dropped by default (its exon), spared
         let tx = |id: &str, strand: &str, reads: u64, ex: &[(i64, i64)]| -> Vec<String> {
             let mut v = vec![format!(
                 "chr1\tx\ttranscript\t{}\t{}\t.\t{strand}\t.\tgene_id \"g_{id}\"; transcript_id \"{id}\"; reads \"{reads}\";",
@@ -14402,13 +14402,13 @@ mod tests {
         let mut l = tx("gene", "+", 50, &[(101, 200), (1001, 1100), (2001, 2500)]);
         l.extend(tx("frag", "+", 7, &[(2301, 2490)]));
         l.extend(tx("body", "+", 3, &[(1010, 1090)]));
-        l.extend(tx("intr", "+", 60, &[(400, 700)]));   // more reads than the gene: past the sub-chain step, into the shadow
+        l.extend(tx("intr", "+", 60, &[(400, 700)]));   // more reads than the gene: past the sub-chain step, into the overlap rule
         l.extend(tx("anti", "-", 5, &[(2100, 2400)]));
         let run = |spare: bool| polish_drop_set_with(&l, "full", 0.0, 0.0, true, false, false, 1.0, false, 0, false, 0, 0.0, 0.0, -1.0, spare);
         let (d0, s0, _) = run(false);
         let mut got: Vec<&str> = d0.iter().map(|s| s.as_str()).collect();
         got.sort();
-        assert_eq!(got, ["anti", "body", "frag", "intr"], "the shadow as it is drops all four");
+        assert_eq!(got, ["anti", "body", "frag", "intr"], "the overlap rule as it is drops all four");
         let (d1, _, _) = run(true);
         let mut got: Vec<&str> = d1.iter().map(|s| s.as_str()).collect();
         got.sort();
@@ -14426,7 +14426,7 @@ mod tests {
     }
 
     #[test]
-    fn mono_shadow_ratio_spares_a_single_exon_transcript_with_more_reads_than_its_shadow() {
+    fn mono_overlap_ratio_spares_a_single_exon_transcript_with_more_reads_than_the_transcript_it_overlaps() {
         let args = |l: &[String], ratio: f64| {
             polish_drop_set_with(l, "full", 0.0, 0.0, true, false, false, 1.0, false, 0, false, 0, 0.0, ratio, -1.0, false)
         };
@@ -14440,17 +14440,17 @@ mod tests {
             d.sort();
             d
         };
-        // ratio 0 = the rule as it was: every single-exon transcript in the shadow goes
+        // ratio 0 = the rule as it was: every single-exon transcript that overlaps goes
         assert_eq!(dropped(0.0), vec!["ANTIBIG", "BIG", "WEAK"]);
-        assert_eq!(args(&l, 0.0).1["BIG"], "shadow");
-        // ratio 1: spared when its reads reach those of the best-supported spliced transcript shadowing it
+        assert_eq!(args(&l, 0.0).1["BIG"], "overlap");
+        // ratio 1: spared when its reads reach those of the best-supported spliced transcript it overlaps
         assert_eq!(dropped(1.0), vec!["WEAK"]);
         // ratio 200: 500 < 200 x 3, so nothing is spared
         assert_eq!(dropped(200.0), vec!["ANTIBIG", "BIG", "WEAK"]);
     }
 
     #[test]
-    fn polish_shadow_and_ism_escape() {
+    fn polish_overlap_and_ism_escape() {
         fn gtf(tid: &str, strand: &str, reads: u64, exons: &[(i64, i64)]) -> Vec<String> {
             let at = format!("gene_id \"g_{tid}\"; transcript_id \"{tid}\";");
             let mut v = vec![format!(
@@ -14473,7 +14473,7 @@ mod tests {
                 .collect()
         };
         // PLUS spans 100..600 on '+' with exons 100-200/300-400/500-600 (introns 201-299, 401-499)
-        let shadow = || {
+        let overlap = || {
             let mut l = Vec::new();
             l.extend(gtf("PLUS", "+", 20, &[(100, 200), (300, 400), (500, 600)]));
             l.extend(gtf("SAMEEX", "+", 20, &[(150, 190)])); // same-strand exon  -> drop
@@ -14483,13 +14483,13 @@ mod tests {
             l.extend(gtf("FAR", "+", 20, &[(9000, 9500)])); // no overlap -> KEEP
             l
         };
-        let mut l = shadow();
+        let mut l = overlap();
         polish_gtf_lines(
             &mut l, "full", 0.0, 0.0, true, false, false, 1.0, false, 0, false, 0, 0.0,
         );
         assert_eq!(tids(&l), vec!["PLUS", "ANTIIN", "FAR"]);
-        // shadow off leaves them all
-        let mut l = shadow();
+        // overlap off leaves them all
+        let mut l = overlap();
         polish_gtf_lines(
             &mut l, "full", 0.0, 0.0, false, false, false, 1.0, false, 0, false, 0, 0.0,
         );
@@ -14849,7 +14849,7 @@ mod tests {
     fn tss_recs(ev: &TssEvidence) -> Vec<rustle::denovo_assemble::TssRead> {
         ev.by_chrom.get("c").cloned().unwrap_or_default()
     }
-    /// The driver's polish (full, fraction 0.02, shadow, quantile 0.82, ISM 0.7, retained 10) on `l`.
+    /// The driver's polish (full, fraction 0.02, overlap, quantile 0.82, ISM 0.7, retained 10) on `l`.
     fn tss_polish(l: &[String]) -> (DetHashSet<String>, DetHashMap<String, &'static str>) {
         let (d, s, _) = polish_drop_set(
             l, "full", 0.82, 0.02, true, false, false, 0.7, false, 0, false, 0, 10.0,

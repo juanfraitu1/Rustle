@@ -2209,12 +2209,12 @@ minute on 72 threads.
 ### The polishing rules in Python (`tools/polish_rules.py`, 2026-11-24; removed 2026-12-14: the assembler's own `PREFIX.polish_reasons.tsv` below is the exact table, the script is in git history)
 A line-by-line port of the assembler's polishing routine (`polish_drop_set_with`, `src/copy_assign_bin.rs`), written to
 be read: one short block per rule, in the assembler's order (sub-chain collapse `ism`, single exon inside a spliced span
-`ism_mono`, single-exon read floor `floor`, `shadow`, isoform fraction `frac`, retained intron `ret`), and a table naming
+`ism_mono`, single-exon read floor `floor`, `overlap`, isoform fraction `frac`, retained intron `ret`), and a table naming
 the rule that removed each transcript. `RUSTLE_ASSEMBLY_POLISH=none` makes `assemble` write the transcripts before the
 rules (it also switches off junction snapping, the 5' rescue and junction replacement, which the assembler refuses
 without its polishing: the file is the transcripts BEFORE snapping).
 Parity, those steps off on both sides (workspace `polish_parity_2026-11-24`): planted sets 267 = 267 and 301 = 301
-transcripts kept; gorilla OR6737 every rule's count equal to the assembler's (sub-chain 58,333; floor + shadow 28,772;
+transcripts kept; gorilla OR6737 every rule's count equal to the assembler's (sub-chain 58,333; floor + overlap 28,772;
 fraction 28,907; retained 2,392), the kept sets equal but for 92 single-exon transcripts removed by the internal-priming
 test, a separate rule that needs the reads. One fact the port brought out: the assembler applies its per-gene rules
 BEFORE it regroups genes (ids ending `.rgN`, `.fusN`); the script judges each transcript in the gene it had then.
@@ -2226,11 +2226,11 @@ stay "removed by a later rule". These reasons come from the rules applied before
 exact.
 **Exact reasons from the assembler (2026-11-24, user: rebuild the shared binary).** `rustle copy-assign --polish-reasons FILE`
 writes one row per transcript the polishing removed (name, contig, strand, exons as they stood when the rules ran,
-reads, rule: `spliced_share`, `ism`, `ism_mono`, `floor`, `shadow`, `frac`, `ret`, `mono_primed`, `collapsed_or_other`).
+reads, rule: `spliced_share`, `ism`, `ism_mono`, `floor`, `overlap`, `frac`, `ret`, `mono_primed`, `collapsed_or_other`).
 The assemble stage asks for it as `PREFIX.polish_reasons.tsv` (`RUSTLE_POLISH_REASONS=0` = no table; a binary without
 the option is detected and left alone) and stage `provenance` reads it. No other output changes: `PREFIX.gtf` and
 `PREFIX.final.gtf` byte-identical on a planted set and on OR6737. OR6737: 118,353 removed transcripts, their counts
-per rule equal to the assembler's log (sub-chain 58,440; floor + shadow 28,642; fraction 26,782; retained 2,375; plus
+per rule equal to the assembler's log (sub-chain 58,440; floor + overlap 28,642; fraction 26,782; retained 2,375; plus
 spliced share 1,134, internal priming 89, other 891). Provenance with it: of the reads whose chain passed the floor
 and has no transcript, fraction 93,534, retained 10,868, spliced share 4,568, sub-chain 943; 11,103 remain unnamed
 (their chain was never a transcript: merged by snapping, or removed before the rules).

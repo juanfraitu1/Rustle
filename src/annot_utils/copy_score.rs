@@ -676,7 +676,7 @@ mod tests {
         assert!(on(&[m("+", (151, 251)), m("+", (0, 201)), m(".", (100, 200))]).is_empty());
         let why = |built: &[Mono], dropped: &[(Mono, &str)], has: bool| cause(&genes[0], (100, 200), built, &dropped.iter().map(|x| (x.0.clone(), x.1.to_string())).collect::<Vec<_>>(), has);
         let (fits, long, across) = (m("+", (100, 200)), m("+", (0, 900)), m("-", (100, 200)));
-        assert_eq!(why(&[], &[(fits.clone(), "shadow"), (fits.clone(), "floor"), (long.clone(), "z")], true), "dropped: floor+shadow");
+        assert_eq!(why(&[], &[(fits.clone(), "overlap"), (fits.clone(), "floor"), (long.clone(), "z")], true), "dropped: floor+overlap");
         assert_eq!(why(&[fits], &[(long.clone(), "z")], true), "in x.gtf, lost after assembly");
         assert_eq!(why(&[], &[(long.clone(), "z"), (across.clone(), "y")], false), "built too long and dropped: z");
         assert_eq!(why(&[long], &[(across.clone(), "y")], false), "built too long");

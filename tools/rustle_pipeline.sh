@@ -727,8 +727,8 @@
 #   RUSTLE_POLISH_SPLICED_SHARE=X sets `--polish-spliced-share X` of `assemble` (default unset = 0.05 since row 1848,
 #     2026-11-21; 0 = off, the command before; r1801, row 1847): drops a
 #     transcript with an intron spliced by less than X of the primary reads across it (0.05 in the r1801 diagnosis);
-#   RUSTLE_POLISH_MONO_SHADOW_RATIO=R adds `--polish-mono-shadow-ratio R` (opt-in, r1801; unset or 0 = off): the shadow rule
-#     keeps a single-exon transcript with at least R times the reads of the spliced transcript shadowing it;
+#   RUSTLE_POLISH_MONO_OVERLAP_RATIO=R adds `--polish-mono-overlap-ratio R` (opt-in, r1801; unset or 0 = off): the single-exon overlap rule
+#     keeps a single-exon transcript with at least R times the reads of the spliced transcript it overlaps;
 #   RUSTLE_POLISH_ISM_RATIO_3P=R adds `--polish-ism-ratio-3p R` (opt-in, row 1843; unset = off): read ratio of the sub-chain
 #     collapse for chains cut at the 3' side only (no longer chain reaches upstream of them); 0 = spared
 #   RUSTLE_POLISH_JUNCTION_RATIO=R sets `--polish-junction-ratio R` (default unset = 20 since row 1845, 2026-11-20; 0 = off,
@@ -1333,9 +1333,10 @@ case "${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01}" in ""|*[!0-9.]*|*.*.*) echo "[rus
 # normal run (there snapping comes first). Exact per-transcript reasons of a normal run would need the assembler to write them.
 if [ "${RUSTLE_ASSEMBLY_POLISH:-full}" = none ]; then RUSTLE_POLISH_JUNCTION_SNAP=off; RUSTLE_POLISH_JUNCTION_RATIO=0; RUSTLE_POLISH_TSS=off; fi
 case "${RUSTLE_ASSEMBLY_POLISH:-full}" in full|none) ;; *) echo "[rustle_pipeline] RUSTLE_ASSEMBLY_POLISH must be full or none (got '$RUSTLE_ASSEMBLY_POLISH')" >&2; exit 2 ;; esac
-# RUSTLE_POLISH_MONO_SHADOW=0 turns the shadow rule off (unset or 1 = on; it was off by default for a few hours on 2026-12-23, eedd54a7, row 2610)
-case "${RUSTLE_POLISH_MONO_SHADOW:-1}" in 1) MONO_SHADOW=--polish-mono-shadow ;; 0) MONO_SHADOW= ;; *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SHADOW must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SHADOW')" >&2; exit 2 ;; esac
-POLISH="--assembly-polish ${RUSTLE_ASSEMBLY_POLISH:-full} --polish-isoform-fraction ${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01} $MONO_SHADOW --polish-mono-quantile ${RUSTLE_POLISH_MONO_QUANTILE:-0.82} --polish-ism-ratio ${RUSTLE_POLISH_ISM_RATIO:-0.3} --polish-retained-ratio ${RUSTLE_POLISH_RETAINED_RATIO:-10}"
+for v in RUSTLE_POLISH_MONO_SHADOW RUSTLE_POLISH_MONO_SHADOW_RATIO; do [ -z "${!v:-}" ] || { echo "[rustle_pipeline] $v was renamed ${v/SHADOW/OVERLAP} on 2026-12-24" >&2; exit 2; }; done
+# RUSTLE_POLISH_MONO_OVERLAP=0 turns the single-exon overlap rule off (unset or 1 = on; it was off by default for a few hours on 2026-12-23, eedd54a7, row 2610)
+case "${RUSTLE_POLISH_MONO_OVERLAP:-1}" in 1) MONO_OVERLAP=--polish-mono-overlap ;; 0) MONO_OVERLAP= ;; *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_OVERLAP must be 0 or 1 (got '$RUSTLE_POLISH_MONO_OVERLAP')" >&2; exit 2 ;; esac
+POLISH="--assembly-polish ${RUSTLE_ASSEMBLY_POLISH:-full} --polish-isoform-fraction ${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01} $MONO_OVERLAP --polish-mono-quantile ${RUSTLE_POLISH_MONO_QUANTILE:-0.82} --polish-ism-ratio ${RUSTLE_POLISH_ISM_RATIO:-0.3} --polish-retained-ratio ${RUSTLE_POLISH_RETAINED_RATIO:-10}"
 # RUSTLE_POLISH_ISM_RATIO=R (register 1810; unset = 0.3 since 2026-11-18, 0.7 = the command before): a transcript whose intron chain is a
 # contiguous part of a longer assembled chain is kept when it has at least R times that chain's reads. 0.7 was overfit to the primate
 # samples (register 1793: it cost 9-10% of the correct chains on mouse); 0.1 is the non-primate choice of register 1800.
@@ -1492,14 +1493,14 @@ case "${RUSTLE_LONG_INTRON_RIVAL:-1}" in 0) ;; 1) command -v samtools > /dev/nul
   *) echo "[rustle_pipeline] RUSTLE_LONG_INTRON_RIVAL must be 0 or 1 (got '$RUSTLE_LONG_INTRON_RIVAL')" >&2; exit 2 ;; esac
 case "${RUSTLE_GTF_COUNTS:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_COUNTS must be 0 or 1 (got '$RUSTLE_GTF_COUNTS')" >&2; exit 2 ;; esac
 case "${RUSTLE_FINAL_ENDS:-both}" in 0|3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_FINAL_ENDS must be 0, 3, 5 or both (got '$RUSTLE_FINAL_ENDS')" >&2; exit 2 ;; esac   # refused before any work (see final_ends)
-# RUSTLE_POLISH_SPLICED_SHARE / RUSTLE_POLISH_MONO_SHADOW_RATIO (opt-in, r1801; unset or 0 = off, the same command)
+# RUSTLE_POLISH_SPLICED_SHARE / RUSTLE_POLISH_MONO_OVERLAP_RATIO (opt-in, r1801; unset or 0 = off, the same command)
 # RUSTLE_POLISH_SPLICED_SHARE: unset = 0.05, the default since row 1848 (user 2026-11-21, after row 1847); 0 = off, the command before
 case "${RUSTLE_POLISH_SPLICED_SHARE:=0.05}" in 0) ;; *[!0-9.]*) echo "[rustle_pipeline] RUSTLE_POLISH_SPLICED_SHARE must be a number >= 0 (got '$RUSTLE_POLISH_SPLICED_SHARE')" >&2; exit 2 ;;
   *) POLISH="$POLISH --polish-spliced-share $RUSTLE_POLISH_SPLICED_SHARE" ;; esac
-case "${RUSTLE_POLISH_MONO_SHADOW_RATIO:-}" in ""|0) ;; *[!0-9.]*) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SHADOW_RATIO must be a number >= 0 (got '$RUSTLE_POLISH_MONO_SHADOW_RATIO')" >&2; exit 2 ;;
-  *) POLISH="$POLISH --polish-mono-shadow-ratio $RUSTLE_POLISH_MONO_SHADOW_RATIO" ;; esac
+case "${RUSTLE_POLISH_MONO_OVERLAP_RATIO:-}" in ""|0) ;; *[!0-9.]*) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_OVERLAP_RATIO must be a number >= 0 (got '$RUSTLE_POLISH_MONO_OVERLAP_RATIO')" >&2; exit 2 ;;
+  *) POLISH="$POLISH --polish-mono-overlap-ratio $RUSTLE_POLISH_MONO_OVERLAP_RATIO" ;; esac
 # RUSTLE_POLISH_MONO_SPARE=1 / RUSTLE_POLISH_MONO_PAIR=1 (opt-in, row 1897 / 1901, user 2026-11-22; unset or 0 = off, the same command):
-# pairing of single-exon transcripts with the multi-exon ones around them. SPARE: the shadow rule drops a single-exon transcript
+# pairing of single-exon transcripts with the multi-exon ones around them. SPARE: the single-exon overlap rule drops a single-exon transcript
 # only when it overlaps an exon of a multi-exon transcript of its own strand (it can be a piece of it); one wholly in an intron,
 # or covered only by an opposite-strand gene, is kept (6-43% annotated on four real libraries against 1.5-3.7% for the pieces,
 # below the single-exon transcripts the default keeps: a recall option). PAIR: multi-exon transcripts get frag3_models /
@@ -1522,7 +1523,7 @@ export RUSTLE_FINAL_END_LAYERS="${RUSTLE_FINAL_END_LAYERS-monomodel}" RUSTLE_MON
 case "${RUSTLE_MONO_RULE:-}" in *[!a-z0-9,]*) echo "[rustle_pipeline] RUSTLE_MONO_RULE is a comma list of pas, either, fallback, nested, min200, no spaces (got '$RUSTLE_MONO_RULE')" >&2; exit 2 ;; esac
 v=${RUSTLE_MONO_RULE:-}; for v in ${v//,/ }; do case "$v" in pas|either|fallback|nested|min200) ;; *) echo "[rustle_pipeline] RUSTLE_MONO_RULE: unknown word '$v' (pas, either, fallback, nested, min200)" >&2; exit 2 ;; esac; done
 case "${RUSTLE_MONO_MIN_READS:-}" in ""|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) echo "[rustle_pipeline] RUSTLE_MONO_MIN_READS must be a whole number from 1 (got '$RUSTLE_MONO_MIN_READS')" >&2; exit 2 ;; esac
-case "${RUSTLE_POLISH_MONO_SPARE:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-shadow-spare" ;;
+case "${RUSTLE_POLISH_MONO_SPARE:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-overlap-spare" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SPARE must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SPARE')" >&2; exit 2 ;; esac
 case "${RUSTLE_POLISH_MONO_PAIR:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-pair" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_PAIR must be 0 or 1 (got '$RUSTLE_POLISH_MONO_PAIR')" >&2; exit 2 ;; esac
@@ -1799,7 +1800,7 @@ stage_assemble() {
   fi
   # r1525 PASS (2026-11-04): single-exon models take their strand from the read-orientation vote (default on here;
   # RUSTLE_READ_STRAND=0 restores the '+' placeholder). A119b: spliced chains identical, CAT single-exon gene hits 1,465 -> 1,490,
-  # complete truth families 204 -> 209, 3,031 placeholder-strand models now shadowed by their same-strand spliced model.
+  # complete truth families 204 -> 209, 3,031 placeholder-strand models now dropped under their same-strand spliced model.
   # After the pool branches on purpose: they reassign seed_env wholesale (the first ship, b8d29f0d, was inert for the good pool).
   seed_env+=("RUSTLE_READ_STRAND=${RUSTLE_READ_STRAND:-1}")
   # the read-count setting of this stage (row 1850) belongs to the record below too
@@ -2510,7 +2511,7 @@ stage_multicopy() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] multicopy needs $OUT.gtf (run assemble --seed-pool good first), --bam and --fasta" >&2; exit 2; }
   local d="$OUT.multicopy.d" f1; mkdir -p "$d"; f1="$d/f1.gtf"
   # RUSTLE_MULTICOPY_MONO=1 (opt-in, row 1919): single-exon models are rescued the same way. The floor-1 run is made without the
-  # single-exon support floor (RUSTLE_POLISH_MONO_QUANTILE=0; the shadow and internal-priming rules stay), its single-exon
+  # single-exon support floor (RUSTLE_POLISH_MONO_QUANTILE=0; the overlap and internal-priming rules stay), its single-exon
   # transcripts at places the assembly leaves empty are candidates, and one is kept only as a copy of a family of >= 2 loci
   # (tagged multicopy_rescue "mono"): relatedness to another assembled locus replaces the read-count floor.
   local monoenv=() monoarg=(); case "${RUSTLE_MULTICOPY_MONO:-0}" in 0) ;; 1) monoenv=(RUSTLE_POLISH_MONO_QUANTILE=0); monoarg=(--mono) ;;

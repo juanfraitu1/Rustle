@@ -728,16 +728,17 @@ fn codes(dir: &str, file: impl Fn(&str) -> String, code: &str, exons: &str, titl
 // ---------- the rules page ----------
 
 /// One decision off (or on) per arm, as in rules/jobs/arms.sbatch.
-const OFF: [&str; 25] = [
+const OFF: [&str; 32] = [
     "floor1", "dup0", "gate_off", "snap_off", "jratio0", "frac0", "share0", "ism0", "ret0", "tss_off", "trunc5_off", "sub_off", "cs_off", "ext_on", "frac_resc0",
-    "end_resc0", "oneread0", "fam0", "longi0", "endx0", "frac2", "own0", "own3", "shadow0", "primed_end0",
+    "end_resc0", "oneread0", "fam0", "longi0", "endx0", "frac2", "own0", "own3", "overlap0", "primed_end0",
+    "mfloor0", "primed0", "clust0", "nested0", "len0", "strand0", "sx0",
 ];
 const LADDER: [&str; 11] = ["L0", "L1", "L2", "L3", "L4", "L5", "L6", "L7", "csr", "resc_off", "base"];
 
 fn rule_patterns(set: &str, run_dir: &str, truth: &str, keep: &str, out: &str) -> Result<()> {
-    // `sub_off` writes no x.final.gtf, so it cannot be scored; the ladder arms have their final layers off and are read from x.gtf
+    // the ladder arms have their final layers off and are read from x.gtf
     let gtf = |a: &str| [format!("{run_dir}/{a}/x.final.gtf"), format!("{run_dir}/{a}/x.gtf")].into_iter().find(|p| Path::new(p).exists());
-    let arms: Vec<(&str, String)> = OFF.iter().chain(&LADDER).filter(|a| **a != "sub_off").filter_map(|a| Some((*a, gtf(a)?))).collect();
+    let arms: Vec<(&str, String)> = OFF.iter().chain(&LADDER).filter_map(|a| Some((*a, gtf(a)?))).collect();
     let paths: Vec<&str> = std::iter::once(truth).chain(arms.iter().map(|a| a.1.as_str())).collect();
     let mut held: HashMap<Key, u64> = HashMap::new();
     for (i, s) in paths.par_iter().map(|p| kept(p, keep)).collect::<Result<Vec<_>>>()?.into_iter().enumerate() {

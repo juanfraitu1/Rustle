@@ -84,7 +84,7 @@ chain (the default run's row wins; inside a table the row with most reads), and 
 | `ret` | retained intron against the spliced form, ratio 10 | `RUSTLE_POLISH_RETAINED_RATIO` |
 | `spliced_share` | junction used by under 0.05 of the reads that cross it | `RUSTLE_POLISH_SPLICED_SHARE` |
 | `collapsed_or_other` | removed between the unpolished and the polished GTF with no rule mark: junction snap or replacement, merged duplicates | – |
-| `floor`, `shadow`, `ism_mono`, `mono_primed` | single-exon rules; they do not appear in tier 3 (multi-exon only) | – |
+| `floor`, `overlap` (`shadow` in files made before 2026-12-24), `ism_mono`, `mono_primed` | single-exon rules; they do not appear in tier 3 (multi-exon only) | – |
 
 Size of each class in tier 3 and its annotated share (RefSeq intron chains; `r2129_table_tier_check/*.txt`):
 
@@ -560,7 +560,7 @@ views needed. Answer: both are needed, each where it already sits. No part gains
 | Locus (gene) formation | transcripts joined when they share an identical intron (chrom, donor, acceptor) | `collapse_loci_groups`, `src/family.rs`; then bridge regrouping | already introns (row 2127) |
 | `copies`: read to locus | among overlapping loci, the one whose transcripts hold every intron of the read; then most exon bases | `pick_locus`, `tools/eq_classes.py`; `RUSTLE_LOCUS_BY_JUNCTIONS=0` = bases alone | already introns first (audit 2026-12-03) |
 | `families`: edge between two loci | half of the exons of the locus with fewer exons match an exon of the other on one alignment record | `rustle mcl-families --min-exon-share 0.5` (row 1593) | closed, four tests (below) |
-| Single-exon transcripts, unspliced paralogs, shadow rule | exon overlap | `--polish-mono-shadow-ratio`; copies report with unspliced paralogs | no introns exist |
+| Single-exon transcripts, unspliced paralogs, single-exon overlap rule | exon overlap | `--polish-mono-overlap-ratio`; copies report with unspliced paralogs | no introns exist |
 | Family scorer: copy to truth gene | most exon bases on the copy's strand, protein-coding first | `rustle pair-score`, `Index::gene` in `src/annot_utils/pair_score.rs` | tested in row 2567, bar not met (below) |
 
 ### Junctions for the family edge: the earlier tests
@@ -1659,7 +1659,7 @@ target/release/copy_assign --assemble-only \
 # retained-intron filter at ratio 10 are ON by default under --assemble-only; both flags are shown explicitly)
 target/release/copy_assign --assemble-only --assembly-junctions strict \
   --assembly-polish full --polish-isoform-fraction 0.02 \
-  --polish-mono-shadow --polish-mono-quantile 0.82 --polish-ism-ratio 0.7 --polish-retained-ratio 10 \
+  --polish-mono-overlap --polish-mono-quantile 0.82 --polish-ism-ratio 0.7 --polish-retained-ratio 10 \
   --bam chr20.bam --fasta chr20.fa --region chr20:1-66210255 --out polished
 
 # ⭐ 2026-09-23 (§6zb): genome-wide in ONE process — the assemble-only path streams the BAM (no reads held,
@@ -1667,13 +1667,13 @@ target/release/copy_assign --assemble-only --assembly-junctions strict \
 #   whole human A119b genome ≈ 2 GB peak; gorilla ≈ 1 GB. `--materialize-reads` restores the old path.
 target/release/copy_assign --assemble-only --genome-wide \
   --assembly-polish full --polish-isoform-fraction 0.02 \
-  --polish-mono-shadow --polish-mono-quantile 0.82 --polish-ism-ratio 0.7 --polish-retained-ratio 10 \
+  --polish-mono-overlap --polish-mono-quantile 0.82 --polish-ism-ratio 0.7 --polish-retained-ratio 10 \
   --bam A119b.t2t.bam --fasta chm13v2.0.fa --out genome
 
 # the 2026-09-22 output, byte-for-byte (majority-tolerated junctions, no retained-intron filter)
 target/release/copy_assign --assemble-only --assembly-junctions majority --polish-retained-ratio 0 \
   --assembly-polish full --polish-isoform-fraction 0.02 \
-  --polish-mono-shadow --polish-mono-quantile 0.82 --polish-ism-ratio 0.7 \
+  --polish-mono-overlap --polish-mono-quantile 0.82 --polish-ism-ratio 0.7 \
   --bam chr20.bam --fasta chr20.fa --region chr20:1-66210255 --out polished_0922
 
 # high-recall levers (use on deep libraries; see the caveat below). Without the polish flags this is
@@ -1683,7 +1683,7 @@ RUSTLE_JUNCTION_MAJORITY=1 target/release/copy_assign --assemble-only --read-iso
 
 RUSTLE_JUNCTION_MAJORITY=1 target/release/copy_assign --assemble-only --read-isoform-k 3 \
   --assembly-polish full --polish-isoform-fraction 0.02 \
-  --polish-mono-shadow --polish-mono-quantile 0.82 --polish-ism-ratio 0.7 \
+  --polish-mono-overlap --polish-mono-quantile 0.82 --polish-ism-ratio 0.7 \
   --bam chr20.bam --fasta chr20.fa --region chr20:1-66210255 --out recall_polished
 ```
 
@@ -1731,7 +1731,7 @@ collapse outright on every metric** (20,643 mRNAs, 1,655 chains at 29.8/9.0, 28.
 Full tables: `bench/ASSEMBLY_POLISH.md`, `bench/LAB_DATASET_BAKEOFF.md`, `bench/SQANTI3_POLISH.md`.
 
 ⚠ **The polish is depth-sensitive.** `--polish-isoform-fraction` costs ~2 matching chains on the shallow
-library and **65 on A119b chr20**; the mono floor and shadow rule are free on both. It was tuned on the
+library and **65 on A119b chr20**; the mono floor and overlap rule are free on both. It was tuned on the
 shallow library, and making it depth-aware is the top open item.
 
 ### 5. Family definition (the actual objectives)
@@ -2227,9 +2227,9 @@ Opt-in, off by default (row 2517, 2026-12-19): `RUSTLE_UNSPLICED_BY_STRAND=1` cl
 read strand, so that overlapping single-exon genes on opposite strands are not pooled into one model on the majority (or
 placeholder `+`) strand. On A119b / HG002 Kinnex: annotated single-exon coding genes modelled 68 -> 90 / 39 -> 48,
 single-exon precision 0.033 -> 0.049 / 0.227 -> 0.260, fewer single-exon models, multi-exon transcripts identical.
-The shadow rule is ON by default: a single-exon model is dropped when it overlaps an exon of a spliced transcript on either
+The single-exon overlap rule (called the shadow rule until 2026-12-24) is ON by default: a single-exon model is dropped when it overlaps an exon of a spliced transcript on either
 strand, or lies anywhere over a spliced transcript of its own strand, introns included;
-`RUSTLE_POLISH_MONO_SHADOW=0` turns it off. It was off by default for a few hours on 2026-12-23 (eedd54a7) and went back on
+`RUSTLE_POLISH_MONO_OVERLAP=0` turns it off. It was off by default for a few hours on 2026-12-23 (eedd54a7) and went back on
 (user, row 2610): on A119b, off gave 31,000 more single-exon models in `final.gtf` for 43 more annotated ones (815 -> 858),
 transcript precision 19.6 -> 16.9 %, 814 -> 1,276 families at no better agreement with Compara, and 5.9 -> 3.2 M reads for
 the haplotype stage, which skips a read that overlaps a second gene. Four more libraries: 1.25 to 3.0 times the models.

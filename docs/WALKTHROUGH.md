@@ -102,16 +102,16 @@ transcripts that the reads support in full); `--names ANNOT.gtf` writes `PREFIX.
 the annotation's gene and transcript names as attributes). Neither was tried in the several-sample mode of 3.3.
 
 **Genes without introns.** A single-exon transcript passes three rules a spliced one does not: a support floor (the
-0.82 quantile of the run's multi-exon read support, 12 to 15 reads on a deep library), the shadow rule (dropped when it
+0.82 quantile of the run's multi-exon read support, 12 to 15 reads on a deep library), the overlap rule (dropped when it
 touches an exon of a spliced transcript on either strand, or the intron span of one on its own strand) and the
 internal-priming rule. On two human samples an annotated intronless gene or processed pseudogene with 10 or more
-unspliced reads gets a transcript in 0.18 to 0.38 of cases, a spliced gene at that depth in 0.48 to 0.96; the shadow rule
+unspliced reads gets a transcript in 0.18 to 0.38 of cases, a spliced gene at that depth in 0.48 to 0.96; the overlap rule
 is the cause in two thirds. Four arms that loosen it were tested and none is a candidate (register row 2378): the
 share of such genes with a transcript rose by at most 0.021 on the human samples and 0.070 on a gorilla sample (bar
 0.10); the added single-exon models lie mostly inside other genes (0.06 to 0.10 of them on an annotated single-exon
 gene on the human samples, bar 0.30); and three of the four arms lower whole-sample precision by 0.008 to 0.019 on
 the human samples (bar 0.002). Spliced transcripts and the SIRV spike-ins did not change. The switches stay opt-in:
-`RUSTLE_POLISH_MONO_SHADOW_RATIO=2`, `RUSTLE_POLISH_MONO_SPARE=1`. An expressed
+`RUSTLE_POLISH_MONO_OVERLAP_RATIO=2`, `RUSTLE_POLISH_MONO_SPARE=1`. An expressed
 intronless gene missing from `PREFIX.final.gtf` is therefore not evidence that it is silent.
 
 Since 2026-12-22 (row 2603) a further step, on by default, finds more of them: single-exon models of `PREFIX.final.gtf` also come from
