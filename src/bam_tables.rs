@@ -629,7 +629,7 @@ mod annot_expression;
 mod family_compare;
 mod family_expression;
 mod family_read_classes;
-mod placed_label;
+pub(crate) mod placed_label;
 pub mod eq_classes;
 mod family_members;
 pub mod hap; // hap::stats: Fisher and chi-square for the usage tests

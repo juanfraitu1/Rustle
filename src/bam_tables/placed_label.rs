@@ -57,7 +57,7 @@ pub(super) fn minimap2(args: &[&str], threads: usize, files: &[&str]) -> Result<
 
 /// Sequences of a FASTA, plain or bgzip, as they are written there (`samtools faidx`, which makes a missing index). A region is a
 /// contig, or `span`.
-pub(super) fn faidx(fa: &str, regions: &[String], work: &str) -> Result<Vec<Vec<u8>>> {
+pub(crate) fn faidx(fa: &str, regions: &[String], work: &str) -> Result<Vec<Vec<u8>>> {
     if regions.is_empty() {
         return Ok(vec![]);
     }

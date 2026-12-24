@@ -4,7 +4,7 @@
 
 use anyhow::{bail, Context, Result};
 use rustle::copy_align::{align_copies, locus_base, tx_gene};
-use rustle::{int, quoted};
+use rustle::{int, last_attr, quoted};
 use clap::{Parser, Subcommand};
 use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
@@ -324,52 +324,6 @@ fn each_line(path: &str, gz: bool, mut f: impl FnMut(&str, bool) -> Result<()>) 
     }
 }
 
-/// The value of the last `key` (a dict keeps the last one).
-fn get<'a>(a: &[(&'a str, &'a str)], key: &str) -> Option<&'a str> {
-    a.iter().rev().find(|(k, _)| *k == key).map(|(_, v)| *v)
-}
-
-/// gtf_names.attrs: (is_gtf, pairs in file order).
-fn attrs(s: &str) -> (bool, Vec<(&str, &str)>) {
-    let t = s.trim_start();
-    let word = t.chars().take_while(|c| c.is_alphanumeric() || *c == '_').map(char::len_utf8).sum::<usize>();
-    if word > 0 && t[word..].starts_with(" \"") {
-        let p: Vec<&str> = s.split('"').collect();
-        if p.len() % 2 == 1 {
-            let mut out = Vec::with_capacity(p.len() / 2);
-            let ok = (0..p.len() - 1).step_by(2).all(|i| match p[i].split_whitespace().last() {
-                Some(k) => {
-                    out.push((k, p[i + 1]));
-                    true
-                }
-                None => false,
-            });
-            if ok {
-                return (true, out);
-            }
-        }
-        // what the split cannot read: every `KEY "VALUE"` (the script's regular expression (\S+) "([^"]*)")
-        let (b, mut out, mut i) = (s.as_bytes(), Vec::new(), 0);
-        while i < s.len() {
-            let c = s[i..].chars().next().unwrap();
-            if c.is_whitespace() {
-                i += c.len_utf8();
-                continue;
-            }
-            let j = i + s[i..].find(char::is_whitespace).unwrap_or(s.len() - i);
-            match (b.get(j), b.get(j + 1), s.get(j + 2..).and_then(|r| r.find('"'))) {
-                (Some(b' '), Some(b'"'), Some(k)) => {
-                    out.push((&s[i..j], &s[j + 2..j + 2 + k]));
-                    i = j + 2 + k + 1;
-                }
-                _ => i = j,
-            }
-        }
-        return (true, out);
-    }
-    (false, s.trim().split(';').filter_map(|x| x.split_once('=')).collect())
-}
-
 fn chain(ex: &[Iv]) -> Vec<Iv> {
     let mut e = ex.to_vec();
     e.sort_unstable();
@@ -409,32 +363,32 @@ fn load_annot(path: &str) -> Result<Annot> {
             }
             Ok(())
         };
-        let (is_gtf, a) = attrs(f[8]);
+        let (is_gtf, a) = rustle::attr_pairs(f[8]);
         if is_gtf {
-            let g = get(&a, "gene_id").unwrap_or("");
+            let g = last_attr(&a, "gene_id").unwrap_or("");
             if !gname.contains_key(g) {
-                gname.insert(g.to_string(), or(get(&a, "gene_name")).or(or(get(&a, "gene"))).unwrap_or(g).to_string());
+                gname.insert(g.to_string(), or(last_attr(&a, "gene_name")).or(or(last_attr(&a, "gene"))).unwrap_or(g).to_string());
             }
-            if let Some(n) = or(get(&a, "gene_name")) {
+            if let Some(n) = or(last_attr(&a, "gene_name")) {
                 if gname[g] != n {
                     gname.insert(g.to_string(), n.to_string());
                 }
             }
             if f[2] == "exon" {
-                let t = get(&a, "transcript_id").unwrap_or(g);
+                let t = last_attr(&a, "transcript_id").unwrap_or(g);
                 if parent.get(t).map(String::as_str) != Some(g) {
                     parent.insert(t.to_string(), g.to_string());
                 }
                 exon(t)?;
             }
         } else if f[2] == "exon" {
-            for t in get(&a, "Parent").unwrap_or("").split(',') {
+            for t in last_attr(&a, "Parent").unwrap_or("").split(',') {
                 exon(t)?;
             }
-        } else if let Some(id) = get(&a, "ID") {
-            match get(&a, "Parent") {
+        } else if let Some(id) = last_attr(&a, "ID") {
+            match last_attr(&a, "Parent") {
                 Some(p) => parent.insert(id.to_string(), p.to_string()),
-                None => gname.insert(id.to_string(), or(get(&a, "gene_name")).or(or(get(&a, "Name"))).or(or(get(&a, "gene"))).unwrap_or(id).to_string()),
+                None => gname.insert(id.to_string(), or(last_attr(&a, "gene_name")).or(or(last_attr(&a, "Name"))).or(or(last_attr(&a, "gene"))).unwrap_or(id).to_string()),
             };
         }
         Ok(())
@@ -2722,12 +2676,12 @@ mod tests {
 
     #[test]
     fn attributes_as_the_script_reads_them() {
-        let (gtf, a) = attrs("gene_id \"A\"; level 2; tag \"x\"; tag \"y\";");
-        assert!(gtf && get(&a, "gene_id") == Some("A") && get(&a, "tag") == Some("y") && get(&a, "level").is_none());
-        let (gtf, a) = attrs("gene_id \"A\"\"B\"; odd \"q"); // an empty key and an open quote: the regular expression's reading
+        let (gtf, a) = rustle::attr_pairs("gene_id \"A\"; level 2; tag \"x\"; tag \"y\";");
+        assert!(gtf && last_attr(&a, "gene_id") == Some("A") && last_attr(&a, "tag") == Some("y") && last_attr(&a, "level").is_none());
+        let (gtf, a) = rustle::attr_pairs("gene_id \"A\"\"B\"; odd \"q"); // an empty key and an open quote: the regular expression's reading
         assert!(gtf && a == [("gene_id", "A")], "{a:?}");
-        let (gtf, a) = attrs("ID=rna-X;Parent=gene-G,gene-H;Name=n=1");
-        assert!(!gtf && get(&a, "Parent") == Some("gene-G,gene-H") && get(&a, "Name") == Some("n=1"));
+        let (gtf, a) = rustle::attr_pairs("ID=rna-X;Parent=gene-G,gene-H;Name=n=1");
+        assert!(!gtf && last_attr(&a, "Parent") == Some("gene-G,gene-H") && last_attr(&a, "Name") == Some("n=1"));
         assert_eq!(quoted("transcript_id \"\"; transcript_id \"t1\";", "transcript_id \""), Some("t1"));
         assert_eq!(strands("."), ["+", "-"]);
         assert_eq!(strands("+"), ["+"]);

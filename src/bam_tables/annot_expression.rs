@@ -51,6 +51,8 @@ pub enum Cmd {
         /// alleles that must fit the other gene best before two genes are linked
         #[arg(long, default_value_t = 2)]
         least: usize,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
     },
     /// The listed genes as each haplotype of a panel carries them -> OUT.alleles.fa, OUT.alleles.tsv
     Alleles {
@@ -120,26 +122,6 @@ fn utf(x: &[u8]) -> &str {
 
 // ---- genes ----
 
-/// The attributes of a GTF or GFF3 line; the last of a repeated key counts.
-fn attrs(s: &str) -> HashMap<&str, &str> {
-    if !s.contains('"') || s.split('"').next().unwrap().contains('=') {
-        return s.trim().split(';').filter_map(|x| x.split_once('=')).collect();
-    }
-    // every KEY "VALUE", KEY of word characters
-    let (mut out, mut from) = (HashMap::new(), 0);
-    while let Some(p) = s[from..].find(" \"").map(|p| from + p) {
-        let key = s[from..p].rfind(|c: char| !(c.is_alphanumeric() || c == '_')).map_or(from, |i| from + i + s[from + i..].chars().next().unwrap().len_utf8());
-        match s[p + 2..].find('"') {
-            Some(n) if key < p => {
-                out.insert(&s[key..p], &s[p + 2..p + 2 + n]);
-                from = p + 3 + n;
-            }
-            _ => from = p + 1,
-        }
-    }
-    out
-}
-
 /// The lines (numbers from 0) a pattern fits: `grep -P`, as no crate here has regular expressions. `whole`: the line, not a part.
 fn fitting(pattern: &str, lines: &str, whole: bool, file: &str) -> Result<Vec<usize>> {
     std::fs::write(file, lines)?;
@@ -168,7 +150,7 @@ fn read_annot(path: &str, chrom: Option<&str>, fams: &str, attr: Option<&str>, d
         if f.len() < 9 || chrom.is_some_and(|c| c != f[0]) {
             continue;
         }
-        let a = attrs(f[8]);
+        let a: HashMap<&str, &str> = rustle::attr_pairs(f[8]).1.into_iter().collect();
         let get = |k: &str| a.get(k).copied().filter(|v| !v.is_empty());
         let id = get("ID").or_else(|| get(if f[2] == "gene" { "gene_id" } else { "transcript_id" }));
         let up = get("Parent").or_else(|| get("gene_id"));
@@ -243,8 +225,8 @@ fn gene_at<'a>(idx: &Index<'a>, chrom: &str, blocks: &[Iv]) -> Option<&'a Gene> 
 type At<'a> = (bool, i64, Option<&'a Gene>);
 
 /// sequences mapped to the genome as the reads are, in the order of the file
-fn like_reads<'a>(fa: &str, genome: &str, idx: &Index<'a>) -> Result<IndexMap<String, Vec<At<'a>>>> {
-    let sam = minimap2(&["-a", "-x", "splice:hq", "-uf", "--secondary=yes", "-N", "100", "-p", "0.5"], 8, &[genome, fa])?;
+fn like_reads<'a>(fa: &str, genome: &str, idx: &Index<'a>, threads: usize) -> Result<IndexMap<String, Vec<At<'a>>>> {
+    let sam = minimap2(&["-a", "-x", "splice:hq", "-uf", "--secondary=yes", "-N", "100", "-p", "0.5"], threads, &[genome, fa])?;
     let mut by: IndexMap<String, Vec<At>> = IndexMap::new();
     for l in sam.lines().filter(|l| !l.starts_with('@')) {
         let f: Vec<&str> = l.split('\t').collect();
@@ -270,7 +252,7 @@ type Pairs = HashSet<(String, String)>;
 /// -> pairs of genes of one family no read can tell apart (a place with the same `ms` as the best), and the genes outside the list
 /// that are copies under another name, {gene: (family, member)}: a member's transcript scores within 10 ms of its best on them AND
 /// theirs does so on a member
-fn equal_places(rows: &[Gene], cand: &IndexMap<String, Gene>, genome: &str, reference: &str, dir: &str) -> Result<(Pairs, IndexMap<String, (String, String)>)> {
+fn equal_places(rows: &[Gene], cand: &IndexMap<String, Gene>, genome: &str, reference: &str, dir: &str, threads: usize) -> Result<(Pairs, IndexMap<String, (String, String)>)> {
     let fam: HashMap<&str, &str> = rows.iter().map(|r| (r.id.as_str(), r.family.as_str())).collect();
     let idx = index(rows.iter().chain(cand.values()));
     let map = |genes: Vec<&Gene>| -> Result<_> {
@@ -281,7 +263,7 @@ fn equal_places(rows: &[Gene], cand: &IndexMap<String, Gene>, genome: &str, refe
             fa += &format!(">{}\n{}\n>{}|3\n{}\n", g.id, utf(&x), g.id, utf(&x[(0.3 * x.len() as f64) as usize..]));
         }
         std::fs::write(format!("{dir}/q.fa"), fa)?;
-        like_reads(&format!("{dir}/q.fa"), reference, &idx)
+        like_reads(&format!("{dir}/q.fa"), reference, &idx, threads)
     };
     let (mut same, mut extra) = (Pairs::new(), IndexMap::new());
     for (q3, v) in map(rows.iter().collect())? {
@@ -306,10 +288,10 @@ fn equal_places(rows: &[Gene], cand: &IndexMap<String, Gene>, genome: &str, refe
 }
 
 /// alleles `GENE|NAME` -> pairs of genes of one family where at least `least` alleles of the one have their best place on the other
-fn allele_pairs(fa: &str, reference: &str, rows: &[Gene], least: usize) -> Result<Pairs> {
+fn allele_pairs(fa: &str, reference: &str, rows: &[Gene], least: usize, threads: usize) -> Result<Pairs> {
     let fam: HashMap<&str, &str> = rows.iter().map(|r| (r.id.as_str(), r.family.as_str())).collect();
     let mut n: HashMap<(String, String), usize> = HashMap::new();
-    for (q, v) in like_reads(fa, reference, &index(rows.iter()))? {
+    for (q, v) in like_reads(fa, reference, &index(rows.iter()), threads)? {
         let g = q.split('|').next().unwrap();
         let (Some(f), Some(p)) = (fam.get(g), v.iter().find(|a| a.0)) else { continue };
         let on: HashSet<&str> = v.iter().filter(|a| a.1 == p.1).filter_map(|a| Some(a.2?.id.as_str())).collect();
@@ -318,7 +300,8 @@ fn allele_pairs(fa: &str, reference: &str, rows: &[Gene], least: usize) -> Resul
     Ok(n.into_iter().filter(|x| x.1 >= least).map(|x| x.0).collect())
 }
 
-fn genes(annot: &str, genome: &str, out: &str, chrom: Option<&str>, families: Option<&str>, attr: Option<&str>, alleles: Option<&str>, least: usize) -> Result<()> {
+#[allow(clippy::too_many_arguments)]
+fn genes(annot: &str, genome: &str, out: &str, chrom: Option<&str>, families: Option<&str>, attr: Option<&str>, alleles: Option<&str>, least: usize, threads: usize) -> Result<()> {
     let d = Work::beside(out)?;
     let fams = families.map_or(Ok(YAG.to_string()), read_text)?;
     let (mut rows, other) = read_annot(annot, chrom, &fams, attr, &d.0)?;
@@ -332,7 +315,7 @@ fn genes(annot: &str, genome: &str, out: &str, chrom: Option<&str>, families: Op
     let (mut links, mut added) = (Pairs::new(), Vec::new());
     let mut near = Pairs::new();
     for _ in 0..3 {
-        let (same, extra) = equal_places(&rows, &cand, genome, &reference, &d.0)?;
+        let (same, extra) = equal_places(&rows, &cand, genome, &reference, &d.0, threads)?;
         links = same;
         if extra.is_empty() {
             break;
@@ -347,7 +330,7 @@ fn genes(annot: &str, genome: &str, out: &str, chrom: Option<&str>, families: Op
         }
     }
     links.extend(near);
-    let by_alleles = alleles.map(|a| allele_pairs(a, &reference, &rows, least)).transpose()?;
+    let by_alleles = alleles.map(|a| allele_pairs(a, &reference, &rows, least, threads)).transpose()?;
     links.extend(by_alleles.iter().flatten().cloned());
     let mut fa = String::new();
     for (g, x) in rows.iter().zip(exonic(&rows.iter().collect::<Vec<_>>(), genome, &d.0)?) {
@@ -358,7 +341,7 @@ fn genes(annot: &str, genome: &str, out: &str, chrom: Option<&str>, families: Op
     let at: HashMap<&str, usize> = rows.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
     let mut up: Vec<usize> = (0..rows.len()).collect();
     links.iter().for_each(|(a, b)| rustle::uf_union(&mut up, at[a.as_str()], at[b.as_str()]));
-    for l in minimap2(&["-x", "asm20", "-c", "-X", "-N", "100", "-p", "0.1"], 3, &[&gfa, &gfa])?.lines() {
+    for l in minimap2(&["-x", "asm20", "-c", "-X", "-N", "100", "-p", "0.1"], threads, &[&gfa, &gfa])?.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         let (a, b) = (at[f[0]], at[f[5]]);
         if rows[a].family == rows[b].family && (int(f[3])? - int(f[2])?) as f64 >= 0.8 * int(f[1])?.min(int(f[6])?) as f64 && int(f[9])? as f64 >= 0.99 * int(f[10])? as f64 {
@@ -429,6 +412,11 @@ fn alleles(table: &str, genome: &str, panel_file: &str, out: &str, threads: usiz
     let (rows, _) = read_genes(table)?;
     let haps = panel(panel_file, "annot_expression")?;
     ensure!(!haps.is_empty(), "annot_expression: {panel_file}: no haplotype listed");
+    let label = |p: &str| p.rsplit('/').next().unwrap().split(".fa").next().unwrap().to_string();
+    let mut names = HashSet::new();
+    if let Some(p) = haps.iter().find(|p| !names.insert(label(p))) {
+        anyhow::bail!("annot_expression: {panel_file}: two haplotypes are called {} (the file name without .fa): {p}", label(p));
+    }
     let d = Work::beside(&format!("{out}.alleles"))?;
     let of: IndexMap<&str, &Gene> = rows.iter().map(|g| (g.id.as_str(), g)).collect();
     let q = format!("{}/q.fa", d.0);
@@ -481,8 +469,7 @@ fn alleles(table: &str, genome: &str, panel_file: &str, out: &str, threads: usiz
         own.par_iter()
             .enumerate()
             .map(|(i, own)| {
-                let hap = std::path::Path::new(&haps[i]).file_name().unwrap().to_string_lossy();
-                let hap = hap.split(".fa").next().unwrap();
+                let hap = label(&haps[i]);
                 let (mut n, mut keep, mut regions) = ([0; 3], Vec::new(), Vec::new());
                 for &h in own {
                     let (g, f) = (of[hits[h].seq.as_str()], lines[h].split('\t').collect::<Vec<_>>());
@@ -644,7 +631,7 @@ fn count(table: &str, bam: &str, out: &str, threads: usize, reads: bool) -> Resu
 
 pub(super) fn run(cmd: Cmd) -> Result<()> {
     match cmd {
-        Cmd::Genes { annot, genome, out, chrom, families, attr, alleles, least } => genes(&annot, &genome, &out, chrom.as_deref(), families.as_deref(), attr.as_deref(), alleles.as_deref(), least),
+        Cmd::Genes { annot, genome, out, chrom, families, attr, alleles, least, threads } => genes(&annot, &genome, &out, chrom.as_deref(), families.as_deref(), attr.as_deref(), alleles.as_deref(), least, threads),
         Cmd::Alleles { genes, genome, panel, out, threads } => alleles(&genes, &genome, &panel, &out, threads),
         Cmd::Count { genes, bam, out, threads, reads } => count(&genes, &bam, &out, threads, reads),
     }
@@ -655,17 +642,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn haplotypes_of_one_file_name_are_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        for h in ["A", "B"] {
+            std::fs::create_dir(p(h)).unwrap();
+            std::fs::write(p(&format!("{h}/hap1.fa")), "").unwrap();
+        }
+        std::fs::write(p("panel"), format!("{}\n{}\n", p("A/hap1.fa"), p("B/hap1.fa"))).unwrap();
+        std::fs::write(p("genes"), "gene\tfamily\tgroup\tchrom\tstrand\texons\n").unwrap();
+        assert!(alleles(&p("genes"), &p("none.fa"), &p("panel"), &p("out"), 1).unwrap_err().to_string().contains("called hap1"));
+    }
+
+    #[test]
     fn ties_go_to_the_level_that_holds_them() {
         let (a, b, c, d) = (("T", "T.G1"), ("T", "T.G1"), ("T", "T.G2"), ("R", "R.G1"));
         assert_eq!((decide(a, &[]), decide(a, &[Some(b)])), (Decision::Group("T.G1"), Decision::Group("T.G1")));
         assert_eq!((decide(a, &[Some(c)]), decide(a, &[Some(d)]), decide(a, &[Some(b), None])), (Decision::Family("T"), Decision::Outside("T"), Decision::Outside("T")));
-    }
-
-    #[test]
-    fn attributes_of_both_formats() {
-        let a = attrs("gene_id \"G1\"; gene_name \"TSPY3\"; note \"a = b; c\"; empty \"\"; gene_id \"G2\";");
-        assert_eq!((a["gene_name"], a["note"], a["empty"], a["gene_id"]), ("TSPY3", "a = b; c", "", "G2"));
-        assert_eq!(attrs("ID=gene-X;description=testis-specific Y-encoded protein 3;Note=say \"x\"")["ID"], "gene-X");
     }
 
     #[test]

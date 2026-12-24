@@ -61,20 +61,6 @@ fn linked(fam: &IndexMap<String, Vec<String>>, links: &[Link]) -> BTreeMap<Strin
     members.into_iter().zip(roots).map(|(m, r)| (m, names[r].clone())).collect()
 }
 
-/// the value of attribute KEY: matched at the start of a name, so `reads` is not found inside `signature_reads` / `relative_reads`
-fn attr<'a>(line: &'a str, key: &str) -> Option<&'a str> {
-    let pat = format!("{key} \"");
-    let mut from = 0;
-    while let Some(p) = line[from..].find(&pat) {
-        let i = from + p;
-        if i == 0 || line[..i].ends_with([' ', ';', '\t']) {
-            return quoted(&line[i..], &pat);
-        }
-        from = i + 1;
-    }
-    None
-}
-
 use rustle::create;
 
 pub fn relative_links(gtf: &str, copies: &str, out: &str) -> Result<()> {
@@ -120,7 +106,7 @@ pub fn relative_links(gtf: &str, copies: &str, out: &str) -> Result<()> {
     writeln!(o, "relative\tchrom\tstart\tend\treads\tsignature_reads\tspliced_gene\trelative_reads\tgene_chrom\tgene_start\tgene_end\trelative_family\tgene_family")?;
     for (t, (c, ex, line)) in &models {
         let Some((p, (pc, pa, pb))) = quoted(line, "relative_of \"").and_then(|p| span.get(p).map(|s| (p, *s))) else { continue };
-        let a = |k: &str| attr(line, k).with_context(|| format!("{t}: no {k}"));
+        let a = |k: &str| rustle::whole_attr(line, k).with_context(|| format!("{t}: no {k}"));
         let (fc, fp) = (lookup(t, (*c, ex[0].0, ex[0].1), &by, &iv), lookup(p, (pc, pa, pb), &by, &iv));
         let dot = |f: &Option<String>| f.clone().unwrap_or_else(|| ".".into());
         writeln!(o, "{t}\t{c}\t{}\t{}\t{}\t{}\t{p}\t{}\t{pc}\t{}\t{pb}\t{}\t{}", ex[0].0 + 1, ex[0].1, a("reads")?, a("signature_reads")?, a("relative_reads")?, pa + 1, dot(&fc), dot(&fp))?;

@@ -671,12 +671,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     }
 }
 
-/// GTF attribute `key "value"` as a whole attribute: `reads` never matches inside `matched_reads "..."`, nor
-/// `transcript_id` the tail of `ref_transcript_id` (audit 2026-11-07, third pass: three readers, one rule).
-fn gtf_attr<'a>(s: &'a str, k: &str) -> Option<&'a str> {
-    s.split(';').map(str::trim).find_map(|a| a.strip_prefix(k)?.strip_prefix(" \"")?.split('"').next())
-}
-
 fn end_artifacts_run(gtf: &str, fasta: &str, out: &str, mode: &str, flags: Option<&str>, rule: &str) -> Result<()> {
     use anyhow::Context;
     use rayon::prelude::*;
@@ -684,7 +678,7 @@ fn end_artifacts_run(gtf: &str, fasta: &str, out: &str, mode: &str, flags: Optio
     use std::collections::{BTreeMap, HashSet};
     use std::io::Write;
     let text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
-    let attr = |s: &str, k: &str| gtf_attr(s, k).map(String::from);
+    let attr = |s: &str, k: &str| rustle::whole_attr(s, k).map(String::from);
     // transcript_id -> (chrom, strand, reads, exons 0-based half-open); gene_id per transcript
     let mut m: BTreeMap<String, (String, char, u64, Vec<(i64, i64)>)> = BTreeMap::new();
     let mut gene: BTreeMap<String, String> = BTreeMap::new();
@@ -802,7 +796,7 @@ fn count_transcripts(gtf: &str) -> Result<Vec<rustle::sample_counts::Tx>> {
     use anyhow::Context;
     use rustle::sample_counts::Tx;
     use std::collections::BTreeMap;
-    let attr = |s: &str, k: &str| gtf_attr(s, k).map(String::from);
+    let attr = |s: &str, k: &str| rustle::whole_attr(s, k).map(String::from);
     let mut by: BTreeMap<String, Tx> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
     for line in std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?.lines() {
@@ -1284,23 +1278,8 @@ mod chain_score {
     type Iv = (i64, i64);
     type Chain = Vec<Iv>;
 
-    /// the first `KEY "X"` with a non-empty X; `word` = the key must not follow a word character (the scripts' `\b`)
-    pub(super) fn attr<'a>(s: &'a str, key: &str, word: bool) -> Option<&'a str> {
-        let pat = format!("{key} \"");
-        let mut at = 0;
-        while let Some(p) = s[at..].find(&pat) {
-            let a = at + p + pat.len();
-            let before = s[..at + p].chars().next_back();
-            let n = s[a..].find('"')?;
-            if n > 0 && !(word && before.is_some_and(|c| c.is_alphanumeric() || c == '_')) {
-                return Some(&s[a..a + n]);
-            }
-            at += p + 1;
-        }
-        None
-    }
     pub(super) fn tid(s: &str) -> Result<&str> {
-        attr(s, "transcript_id", false).ok_or_else(|| anyhow!("no transcript_id: {s}"))
+        rustle::whole_attr(s, "transcript_id").ok_or_else(|| anyhow!("no transcript_id: {s}"))
     }
     pub(super) fn int(x: &str) -> Result<i64> {
         x.trim().parse::<i64>().with_context(|| format!("not a number: {x}"))
@@ -1460,8 +1439,8 @@ mod chain_score {
             if f[2] == "exon" {
                 ex.entry(k).or_default().push((int(f[3])? - 1, int(f[4])?));
             } else {
-                let r = attr(f[8], "reads", true).ok_or_else(|| anyhow!("no reads attribute: {l}"))?;
-                at.insert(k, (r.trim().parse::<f64>().with_context(|| format!("reads: {r}"))?, attr(f[8], "gene_id", false).ok_or_else(|| anyhow!("no gene_id: {l}"))?));
+                let r = rustle::whole_attr(f[8], "reads").ok_or_else(|| anyhow!("no reads attribute: {l}"))?;
+                at.insert(k, (r.trim().parse::<f64>().with_context(|| format!("reads: {r}"))?, rustle::whole_attr(f[8], "gene_id").ok_or_else(|| anyhow!("no gene_id: {l}"))?));
             }
         }
         let mut t: IndexMap<(String, Chain), Cand> = IndexMap::new();
@@ -1834,7 +1813,7 @@ mod chain_score {
             let mut w = std::io::BufWriter::new(std::fs::File::create(dst).with_context(|| format!("write {dst}"))?);
             for l in text.split_inclusive('\n') {
                 let f: Vec<&str> = l.split('\t').collect();
-                if !(f.len() > 8 && attr(f[8], "transcript_id", false).is_some_and(|t| drop.contains(&(f[0], t)))) {
+                if !(f.len() > 8 && rustle::whole_attr(f[8], "transcript_id").is_some_and(|t| drop.contains(&(f[0], t)))) {
                     w.write_all(l.as_bytes())?;
                 }
             }
@@ -1884,7 +1863,7 @@ mod chain_score {
             for l in text.split_inclusive('\n') {
                 let f: Vec<&str> = l.split('\t').collect();
                 if f.len() > 8 && f[2] == "exon" {
-                    let g = attr(f[8], "gene_id", false).ok_or_else(|| anyhow!("no gene_id: {l}"))?;
+                    let g = rustle::whole_attr(f[8], "gene_id").ok_or_else(|| anyhow!("no gene_id: {l}"))?;
                     let e = ex.entry(tid(f[8])?).or_insert((Vec::new(), "", ""));
                     e.0.push((int(f[3])?, int(f[4])?));
                     (e.1, e.2) = (f[0], g);
@@ -2009,7 +1988,7 @@ mod chain_score {
             assert!(matches!(j.get("names"), Some(J::Arr(v)) if v.len() == 2));
             assert_eq!((round(2.675, 2), round(0.12345, 4), round(1.0 / 3.0, 3)), (2.67, 0.1235, 0.333)); // as Python's round
             assert_eq!((pyfloat(0.018), pyfloat(1.0)), ("0.018".to_string(), "1.0".to_string()));
-            assert_eq!(attr("gene_id \"g\"; oneread_reads \"7\"; reads \"3\";", "reads", true), Some("3"));
+            assert_eq!(rustle::whole_attr("gene_id \"g\"; oneread_reads \"7\"; reads \"3\";", "reads"), Some("3"));
         }
     }
 }
@@ -2685,7 +2664,7 @@ mod seed_pool {
 /// Two more rules on the final GTF in Rust (user goal 2026-12-11, register 2352): `tools/end_rescue.py` and
 /// `tools/echo_filter.py --fragments`. Same bytes out; the scripts stay the reference (and hold the echo mode).
 mod final_rules {
-    use super::chain_score::{attr, int, is_run, tid};
+    use super::chain_score::{int, is_run, tid};
     use super::seed_pool::scan;
     use anyhow::{anyhow, ensure, Context, Result};
     use indexmap::IndexMap;
@@ -2962,7 +2941,7 @@ mod final_rules {
         for l in text.split_inclusive('\n') {
             let f: Vec<&str> = l.split('\t').collect();
             if f.len() > 8 && f[2] == "exon" {
-                let g = attr(f[8], "gene_id", false).ok_or_else(|| anyhow!("no gene_id: {l}"))?;
+                let g = rustle::whole_attr(f[8], "gene_id").ok_or_else(|| anyhow!("no gene_id: {l}"))?;
                 let e = ex.entry(tid(f[8])?).or_insert((Vec::new(), "", ""));
                 e.0.push((int(f[3])? - 1, int(f[4])?));
                 (e.1, e.2) = (f[0], g);
@@ -3051,7 +3030,7 @@ mod final_rules {
         let tmp = format!("{out}.tmp");
         let mut w = std::io::BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("write {tmp}"))?);
         for l in text.split_inclusive('\n') {
-            if !attr(l, "transcript_id", false).is_some_and(|x| e.contains(x)) {
+            if !rustle::whole_attr(l, "transcript_id").is_some_and(|x| e.contains(x)) {
                 w.write_all(l.as_bytes())?;
             }
         }
@@ -3940,7 +3919,7 @@ pub mod one_read {
     pub fn cut_keep<'a, 'b>(models: &'b [(Option<&'a str>, Vec<&'a str>)], ranked: &[(Option<&'a str>, Vec<&'a str>)], cut: f64) -> Result<Vec<(String, &'b [&'a str])>> {
         let mut sc: HashMap<(&str, Chain), f64> = HashMap::new();
         for (t, ex) in ranked {
-            if let (Some(s), true) = (t.and_then(|t| cs::attr(t, "oneread_score", false)), ex.len() > 1) {
+            if let (Some(s), true) = (t.and_then(|t| rustle::whole_attr(t, "oneread_score")), ex.len() > 1) {
                 sc.insert(cut_chain(ex)?, s.parse().with_context(|| format!("oneread_score {s}"))?);
             }
         }
@@ -4000,7 +3979,7 @@ pub mod one_read {
         let (sp, ft) = (spans(&read(base)?)?, read(floor1)?);
         let mut tx: IndexMap<&str, Vec<&str>> = IndexMap::new();
         for l in ft.split_inclusive('\n') {
-            if let Some(t) = l.split('\t').nth(8).filter(|_| l.split('\t').count() > 8).and_then(|a| cs::attr(a, "transcript_id", false)) {
+            if let Some(t) = l.split('\t').nth(8).filter(|_| l.split('\t').count() > 8).and_then(|a| rustle::whole_attr(a, "transcript_id")) {
                 tx.entry(t).or_default().push(l);
             }
         }
@@ -4161,7 +4140,7 @@ pub mod one_read {
             if f[2] == "exon" {
                 x.1.push((int(f[3])? - 1, int(f[4])?));
             } else {
-                let r = cs::attr(f[8], "oneread_rank", false).filter(|r| r.bytes().all(|c| c.is_ascii_digit())).ok_or_else(|| anyhow!("no oneread_rank: {l}"))?;
+                let r = rustle::whole_attr(f[8], "oneread_rank").filter(|r| r.bytes().all(|c| c.is_ascii_digit())).ok_or_else(|| anyhow!("no oneread_rank: {l}"))?;
                 x.3 = int(r)?;
             }
         }
@@ -4599,16 +4578,6 @@ mod gff_to_gtf {
     use std::collections::HashMap;
     use std::io::{BufRead, BufReader, Write};
 
-    fn attrs(s: &str) -> HashMap<&str, &str> {
-        let mut d = HashMap::new();
-        for kv in s.trim_end_matches(';').split(';') {
-            if let Some((k, v)) = kv.split_once('=') {
-                d.insert(k.trim(), v.trim());
-            }
-        }
-        d
-    }
-
     pub fn run(src: &str, chrom: &str, out: &str) -> Result<()> {
         let file = std::fs::File::open(src).with_context(|| format!("opening {src}"))?;
         let reader: Box<dyn BufRead> = if src.ends_with(".gz") {
@@ -4633,7 +4602,7 @@ mod gff_to_gtf {
             if f.len() < 9 || f[0] != chrom {
                 continue;
             }
-            let a = attrs(f[8]);
+            let a: HashMap<&str, &str> = rustle::attr_pairs(f[8]).1.into_iter().collect();
             if f[2] == "exon" {
                 let (Ok(s), Ok(e)) = (f[3].parse::<u64>(), f[4].parse::<u64>()) else {
                     continue;
@@ -4711,7 +4680,7 @@ mod locus_bed {
 
     type Locus = (String, i64, i64, String, u64, u32);
 
-    use super::gtf_attr as attr;
+    use rustle::whole_attr as attr;
 
     fn loci(path: &str) -> Result<(Vec<String>, HashMap<String, Locus>)> {
         let f = std::fs::File::open(path).with_context(|| format!("opening {path}"))?;
@@ -6101,9 +6070,9 @@ mod audit_tests {
     #[test]
     fn whole_attributes_and_pseudogene_genes() {
         let a = r#"transcript_id "t1"; matched_reads "7"; reads "3"; ref_transcript_id "x""#;
-        assert_eq!(super::gtf_attr(a, "reads"), Some("3"));
-        assert_eq!(super::gtf_attr(a, "transcript_id"), Some("t1"));
-        assert_eq!(super::gtf_attr(r#"matched_reads "7""#, "reads"), None);
+        assert_eq!(rustle::whole_attr(a, "reads"), Some("3"));
+        assert_eq!(rustle::whole_attr(a, "transcript_id"), Some("t1"));
+        assert_eq!(rustle::whole_attr(r#"matched_reads "7""#, "reads"), None);
 
         let dir = tempfile::tempdir().unwrap();
         let gff = dir.path().join("a.gff");
@@ -6159,7 +6128,7 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
         if f.len() < 9 || f[2] != "exon" {
             continue;
         }
-        let Some(t) = gtf_attr(f[8], "transcript_id") else { continue };
+        let Some(t) = rustle::whole_attr(f[8], "transcript_id") else { continue };
         let i = *at.entry(t.to_string()).or_insert_with(|| {
             gtx.push((t.to_string(), f[0].to_string(), f[6].chars().next().unwrap_or('.'), Vec::new()));
             gtx.len() - 1
@@ -6184,7 +6153,7 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
     let mut head: Vec<&str> = Vec::new();
     for line in text.lines() {
         let f: Vec<&str> = line.split('\t').collect();
-        let t = if f.len() >= 9 { gtf_attr(f[8], "transcript_id") } else { None };
+        let t = if f.len() >= 9 { rustle::whole_attr(f[8], "transcript_id") } else { None };
         let Some(t) = t else {
             head.push(line);
             continue;
@@ -6197,7 +6166,7 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
         if f[2] == "exon" {
             e.1.push((f[3].parse::<i64>()? - 1, f[4].parse::<i64>()?));
         } else if f[2] == "transcript" {
-            e.2 = gtf_attr(f[8], "reads").and_then(|x| x.parse().ok()).unwrap_or(0);
+            e.2 = rustle::whole_attr(f[8], "reads").and_then(|x| x.parse().ok()).unwrap_or(0);
         }
     }
     for e in tx.values_mut() {

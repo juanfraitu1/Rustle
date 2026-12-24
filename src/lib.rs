@@ -397,6 +397,67 @@ pub fn gtf_attr<'a>(s: &'a str, key: &str) -> Option<&'a str> {
     Some(&s[i..j])
 }
 
+/// The attributes of a GTF or GFF3 line: (is it GTF, the pairs in file order). GTF: every `KEY "VALUE"`.
+pub fn attr_pairs(s: &str) -> (bool, Vec<(&str, &str)>) {
+    let t = s.trim_start();
+    let word = t.chars().take_while(|c| c.is_alphanumeric() || *c == '_').map(char::len_utf8).sum::<usize>();
+    if word > 0 && t[word..].starts_with(" \"") {
+        let p: Vec<&str> = s.split('"').collect();
+        if p.len() % 2 == 1 {
+            let mut out = Vec::with_capacity(p.len() / 2);
+            let ok = (0..p.len() - 1).step_by(2).all(|i| match p[i].split_whitespace().last() {
+                Some(k) => {
+                    out.push((k, p[i + 1]));
+                    true
+                }
+                None => false,
+            });
+            if ok {
+                return (true, out);
+            }
+        }
+        // what the split cannot read: every `KEY "VALUE"` (the script's regular expression (\S+) "([^"]*)")
+        let (b, mut out, mut i) = (s.as_bytes(), Vec::new(), 0);
+        while i < s.len() {
+            let c = s[i..].chars().next().unwrap();
+            if c.is_whitespace() {
+                i += c.len_utf8();
+                continue;
+            }
+            let j = i + s[i..].find(char::is_whitespace).unwrap_or(s.len() - i);
+            match (b.get(j), b.get(j + 1), s.get(j + 2..).and_then(|r| r.find('"'))) {
+                (Some(b' '), Some(b'"'), Some(k)) => {
+                    out.push((&s[i..j], &s[j + 2..j + 2 + k]));
+                    i = j + 2 + k + 1;
+                }
+                _ => i = j,
+            }
+        }
+        return (true, out);
+    }
+    (false, s.trim().split(';').filter_map(|x| x.split_once('=')).map(|(k, v)| (k.trim_start(), v)).collect())
+}
+
+/// The value of the last `key` of [`attr_pairs`].
+pub fn last_attr<'a>(a: &[(&'a str, &'a str)], key: &str) -> Option<&'a str> {
+    a.iter().rev().find(|(k, _)| *k == key).map(|(_, v)| *v)
+}
+
+/// The first non-empty value of the GTF attribute `key`, never the tail of another name (`reads` in `matched_reads`).
+pub fn whole_attr<'a>(s: &'a str, key: &str) -> Option<&'a str> {
+    let pat = format!("{key} \"");
+    let mut at = 0;
+    while let Some(p) = s[at..].find(&pat) {
+        let a = at + p + pat.len();
+        let n = s[a..].find('"')?;
+        if n > 0 && !s[..at + p].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            return Some(&s[a..a + n]);
+        }
+        at += p + 1;
+    }
+    None
+}
+
 /// The first non-empty VALUE of `KEY "VALUE"` in a GTF attribute column (re.search(r'KEY "([^"]+)"')); `key` ends with the
 /// opening quote.
 pub fn quoted<'a>(s: &'a str, key: &str) -> Option<&'a str> {
@@ -543,6 +604,19 @@ mod env_parse_tests {
         }
         std::env::remove_var("RUSTLE_TEST_ENVSET");
         assert!(!super::env_set("RUSTLE_TEST_ENVSET"));
+    }
+
+    #[test]
+    fn attributes_of_both_formats() {
+        let (gtf, a) = super::attr_pairs("gene_id \"g\"; gene_name \"A; B\"; level 2; tag \"x\"; tag \"y\"; empty \"\";");
+        let get = |k: &str| super::last_attr(&a, k);
+        assert!(gtf);
+        assert_eq!((get("gene_name"), get("tag"), get("empty"), get("level")), (Some("A; B"), Some("y"), Some(""), None));
+        let (gtf, a) = super::attr_pairs("ID=gene-A; Name=A;Dbxref=GeneID:1,HGNC:HGNC:5;");
+        assert!(!gtf);
+        assert_eq!((super::last_attr(&a, "Name"), super::last_attr(&a, "Dbxref")), (Some("A"), Some("GeneID:1,HGNC:HGNC:5")));
+        let s = "ref_gene_id \"R\"; gene_id \"\"; gene_id \"A; B\"";
+        assert_eq!((super::whole_attr(s, "gene_id"), super::whole_attr(s, "id")), (Some("A; B"), None));
     }
 
     #[test]

@@ -30,12 +30,13 @@
 //! Tips are matched between files by sample + contig + reciprocal overlap >= 0.5 (coordinates differ between releases).
 //! Not handled: quoted Newick labels. Register row 2554. Until 2026-12-24 tools/ren_trees.py, same output bytes.
 
+use crate::bam_tables::placed_label::faidx;
 use crate::graph::tree::{postorder, write_nwk, Node};
 use crate::usage::stats::{median, quantile};
 use anyhow::{bail, ensure, Context, Result};
 use clap::{Subcommand, ValueEnum};
 use indexmap::IndexMap;
-use rustle::{cigar_ops, gtf_attr, int, open_text, py_g, read_text};
+use rustle::{cigar_ops, gtf_attr, int, open_text, py_g, read_text, seq_utils::revcomp_keep_case as rc};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::io::{BufRead, Write as _};
@@ -775,16 +776,20 @@ fn need_tools(tools: &[&str], note: &str) -> Result<()> {
 
 #[allow(clippy::too_many_arguments)]
 fn copies(manifest: &str, reference: &str, regions: &[&str], out: &str, threads: &str, min_id: f64, min_cover: f64, introns: Option<&str>, index_dir: Option<&str>) -> Result<()> {
+    // every line is looked at before the first search
+    let text = read_text(manifest)?;
+    let mut panel: Vec<Vec<&str>> = Vec::new();
+    for l in text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+        let f: Vec<&str> = l.split('\t').collect();
+        ensure!(f.len() >= 2 && std::path::Path::new(f[1]).exists(), "{manifest}: not `sample<TAB>FASTA` of a file that exists: {l}");
+        panel.push(f);
+    }
     let intr = introns.map(|a| read_introns(a, regions)).transpose()?;
     let queries = format!("{out}.queries.fa");
     std::fs::write(&queries, run_tool("samtools", &[&["faidx", reference], regions].concat())?).with_context(|| format!("write {queries}"))?;
     let (mut fa, mut tsv) = (rustle::create(&format!("{out}.copies.fa"))?, rustle::create(&format!("{out}.copies.tsv"))?);
     writeln!(tsv, "sample\tcontig\tstart\tend\tstrand\tbest_query\tidentity")?;
-    for l in read_text(manifest)?.lines() {
-        let f: Vec<&str> = l.split('\t').collect();
-        if f.len() < 2 || !std::path::Path::new(f[1]).exists() {
-            continue;
-        }
+    for f in panel {
         let mut target = f[1].to_string();
         if let Some(d) = index_dir {
             target = format!("{}/{}.asm20.mmi", d.trim_end_matches('/'), f[0]);
@@ -795,6 +800,7 @@ fn copies(manifest: &str, reference: &str, regions: &[&str], out: &str, threads:
                 std::fs::rename(&tmp, &target)?;
             }
         }
+        let (mut found, mut cuts) = (Vec::new(), Vec::new());
         for h in pick_copies(&run_tool("minimap2", &[&MM2[..], &[threads, &target, &queries]].concat())?, min_id, min_cover)? {
             let plus = h.strand == "+";
             let mut at = vec![(h.start, h.end)];
@@ -809,13 +815,13 @@ fn copies(manifest: &str, reference: &str, regions: &[&str], out: &str, threads:
                     continue;
                 }
             }
-            let at: Vec<String> = at.iter().map(|(a, b)| format!("{}:{}-{b}", h.contig, a + 1)).collect();
-            let mut args = vec!["faidx", f[1]];
-            args.extend(at.iter().map(String::as_str));
-            if !plus {
-                args.extend(["-i", "--mark-strand", "no"]);
-            }
-            let seq: String = run_tool("samtools", &args)?.lines().filter(|x| !x.starts_with('>')).collect();
+            cuts.extend(at.iter().map(|(a, b)| format!("{}:{}-{b}", h.contig, a + 1)));
+            found.push((h, at.len()));
+        }
+        let mut seqs = faidx(f[1], &cuts, &format!("{out}.regions"))?.into_iter();
+        for (h, n) in found {
+            let turn = |s: Vec<u8>| if h.strand == "+" { s } else { rc(&s) };
+            let seq = String::from_utf8(seqs.by_ref().take(n).flat_map(turn).collect())?;
             writeln!(fa, ">{}_{}_{}-{}\n{seq}", f[0], h.contig, h.start, h.end)?;
             writeln!(tsv, "{}\t{}\t{}\t{}\t{}\t{}\t{:.5}", f[0], h.contig, h.start, h.end, h.strand, h.query, h.identity)?;
         }
@@ -989,6 +995,16 @@ mod tests {
     }
     fn table(rows: &[(&str, &str)]) -> Clades {
         rows.iter().map(|(t, c)| (t.to_string(), c.to_string())).collect()
+    }
+
+    #[test]
+    fn a_panel_with_a_missing_assembly_stops_the_run() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        std::fs::write(p("a.fa"), ">c\nACGT\n").unwrap();
+        std::fs::write(p("panel"), format!("A\t{}\n\nB\t{}\n", p("a.fa"), p("typo.fa"))).unwrap();
+        let e = copies(&p("panel"), &p("a.fa"), &["c:1-4"], &p("out"), "1", 0.9, 0.9, None, None).unwrap_err();
+        assert!(e.to_string().contains("typo.fa"), "{e}");
     }
 
     #[test]

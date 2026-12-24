@@ -10833,7 +10833,7 @@ pub mod arms {
         /// "TGCAtgcaNn")`: A<->T, C<->G, G<->C, T<->A (both cases), N->N, n->n; EVERY OTHER
         /// byte is left unchanged (Python `str.translate` passes unmapped chars through).
         #[inline]
-        fn comp_base_keep_case(b: u8) -> u8 {
+        pub fn complement(b: u8) -> u8 {
             match b {
                 b'A' => b'T',
                 b'C' => b'G',
@@ -10849,10 +10849,10 @@ pub mod arms {
             }
         }
 
-        /// Case-preserving reverse complement: complement every base via `comp_base_keep_case`, then reverse
+        /// Case-preserving reverse complement: complement every base via `complement`, then reverse
         /// (`s.translate(_COMP)[::-1]`).
         pub fn revcomp_keep_case(s: &[u8]) -> Vec<u8> {
-            s.iter().rev().map(|&b| comp_base_keep_case(b)).collect()
+            s.iter().rev().map(|&b| complement(b)).collect()
         }
 
         /// HW (infix) edit distance of `q` against `t`: the minimum edit distance of `q` to ANY

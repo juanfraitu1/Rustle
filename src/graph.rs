@@ -9,6 +9,7 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use indexmap::{IndexMap, IndexSet};
 use rustc_hash::FxBuildHasher;
+pub use rustle::seq_utils::{complement, revcomp_keep_case as revcomp};
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
@@ -203,18 +204,6 @@ fn step(x: &str) -> Option<Step<'_>> {
 
 fn flip(x: Step) -> Step {
     (x.0, if x.1 == '+' { '-' } else { '+' })
-}
-
-pub fn complement(b: u8) -> u8 {
-    match b {
-        b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A',
-        b'a' => b't', b'c' => b'g', b'g' => b'c', b't' => b'a',
-        x => x,
-    }
-}
-
-pub fn revcomp(s: &[u8]) -> Vec<u8> {
-    s.iter().rev().map(|b| complement(*b)).collect()
 }
 
 impl<'a> Gfa<'a> {

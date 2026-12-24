@@ -8,6 +8,7 @@
 //! -> PREFIX.expansions.tsv (one row per copy), PREFIX.expansions.summary.tsv (one row per gene), PREFIX.expansions.paf
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
+use rustle::{attr_pairs, last_attr};
 use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
 use std::path::Path;
@@ -64,36 +65,6 @@ fn int(s: &str) -> Result<i64> {
     s.trim_matches(ws).parse().with_context(|| format!("not an integer: {s:?}"))
 }
 
-/// key, value pairs in file order; `get` takes the last (a dict's overwrite)
-fn attrs(s: &str) -> Vec<(&str, &str)> {
-    if s.split(';').next().unwrap_or("").contains('=') {
-        return s.trim_matches(ws).trim_matches(';').split(';').filter_map(|kv| kv.split_once('=')).collect();
-    }
-    // the script's regex (\S+) "([^"]*)": a run of non-blanks, one space, a quoted value
-    let (mut out, mut i) = (Vec::new(), 0);
-    while i < s.len() {
-        let c = s[i..].chars().next().unwrap();
-        if ws(c) {
-            i += c.len_utf8();
-            continue;
-        }
-        let j = s[i..].find(ws).map_or(s.len(), |k| i + k);
-        if s[j..].starts_with(" \"") {
-            if let Some(k) = s[j + 2..].find('"') {
-                out.push((&s[i..j], &s[j + 2..j + 2 + k]));
-                i = j + 3 + k;
-                continue;
-            }
-        }
-        i = j;
-    }
-    out
-}
-
-fn get<'a>(a: &[(&'a str, &'a str)], k: &str) -> Option<&'a str> {
-    a.iter().rev().find(|x| x.0 == k).map(|x| x.1)
-}
-
 #[derive(Clone, Debug)]
 pub(crate) struct Gene {
     pub contig: String,
@@ -119,17 +90,17 @@ pub(crate) fn read_annot(path: &str) -> Result<(IndexMap<Option<String>, Gene>, 
         if c.len() < 9 {
             continue;
         }
-        let a = attrs(c[8]);
+        let a = attr_pairs(c[8]).1;
         if c[2] == "gene" || c[2] == "pseudogene" {
-            let gid = or(get(&a, "ID"), get(&a, "gene_id"));
-            let name = or(or(or(get(&a, "gene_name"), get(&a, "Name")), get(&a, "gene")), gid);
+            let gid = or(last_attr(&a, "ID"), last_attr(&a, "gene_id"));
+            let name = or(or(or(last_attr(&a, "gene_name"), last_attr(&a, "Name")), last_attr(&a, "gene")), gid);
             genes.insert(
                 gid.map(str::to_string),
                 Gene { contig: c[0].to_string(), s: int(c[3])? - 1, e: int(c[4])?, strand: c[6].to_string(), name: name.map(str::to_string) },
             );
         } else if c[2] == "exon" {
-            rows.push((c[3], c[4], get(&a, "gene_id"), get(&a, "Parent")));
-        } else if let (Some(p), Some(id)) = (get(&a, "Parent"), get(&a, "ID")) {
+            rows.push((c[3], c[4], last_attr(&a, "gene_id"), last_attr(&a, "Parent")));
+        } else if let (Some(p), Some(id)) = (last_attr(&a, "Parent"), last_attr(&a, "ID")) {
             tx2gene.insert(id, p); // GFF3 transcript level (mRNA, transcript, ...)
         }
     }
@@ -593,12 +564,4 @@ mod tests {
         assert_eq!(ar, [("array", 3, 0, 11000), ("full", 1, 30000, 33000), ("full", 1, 100000, 103000), ("full", 1, 103500, 106500)]);
     }
 
-    /// the script's attrs(): GFF3 pairs, GTF by its regex, the last value of a repeated key
-    #[test]
-    fn attrs_forms() {
-        let a = attrs("ID=gene-A;Name=A;Dbxref=GeneID:1,HGNC:HGNC:5;");
-        assert_eq!((get(&a, "ID"), get(&a, "Name"), get(&a, "Dbxref"), get(&a, "x")), (Some("gene-A"), Some("A"), Some("GeneID:1,HGNC:HGNC:5"), None));
-        let a = attrs("gene_id \"g1\"; gene_name \"A B\"; level 2; tag \"x\"; tag \"y\";");
-        assert_eq!((get(&a, "gene_id"), get(&a, "gene_name"), get(&a, "tag"), get(&a, "level")), (Some("g1"), Some("A B"), Some("y"), None));
-    }
 }

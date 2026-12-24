@@ -130,10 +130,6 @@ struct Gff {
     leaves: HashMap<usize, Vec<usize>>, // gene -> leaf features (what Liftoff lifts)
 }
 
-fn attr_map(s: &str) -> HashMap<&str, &str> {
-    s.split(';').filter_map(|kv| kv.split_once('=')).collect()
-}
-
 fn read_gff3(path: &str) -> Result<Gff> {
     let text = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
     let mut feats = Vec::new();
@@ -145,7 +141,7 @@ fn read_gff3(path: &str) -> Result<Gff> {
         if f.len() < 9 {
             bail!("{path}: a line with fewer than 9 columns: {line}");
         }
-        let a = attr_map(f[8]);
+        let a: HashMap<&str, &str> = rustle::attr_pairs(f[8]).1.into_iter().collect();
         let parent = a.get("Parent").map(|p| p.split(',').next().unwrap_or("")).filter(|p| !p.is_empty());
         feats.push(Feat {
             chrom: f[0].into(),
@@ -842,16 +838,6 @@ fn lift(a: LiftArgs) -> Result<usize> {
     Ok(res.len())
 }
 
-fn comp(b: u8) -> u8 {
-    match b {
-        b'A' => b'T',
-        b'C' => b'G',
-        b'G' => b'C',
-        b'T' => b'A',
-        o => o,
-    }
-}
-
 /// One family's PSV rows (see the module doc): every merged-exon base of the source gene, read through each copy's path.
 #[allow(clippy::too_many_arguments)]
 fn psv_rows(gff: &Gff, gi: usize, all: &[&Placed], sfa: &IndexedFasta, tfa: &IndexedFasta, names: &Names, all_columns: bool, rows: &mut impl Write, per: &mut impl Write) -> Result<()> {
@@ -875,7 +861,7 @@ fn psv_rows(gff: &Gff, gi: usize, all: &[&Placed], sfa: &IndexedFasta, tfa: &Ind
         let t = b.ts + r - b.qs;
         let raw = tseq[k].1[(t - tseq[k].0) as usize].to_ascii_uppercase();
         let ins = r == b.qe && p.path.get(n + 1).is_some_and(|nb| nb.ts > b.te + 1);
-        Some((if rev { comp(raw) } else { raw }, t, ins))
+        Some((if rev { rustle::seq_utils::complement(raw) } else { raw }, t, ins))
     };
     let k = all.len();
     let (mut bases, mut npsv, mut ndiag) = (vec![0usize; k], vec![0usize; k], vec![0usize; k]);
@@ -1076,7 +1062,7 @@ fn selftest() -> Result<()> {
     rb[p4] = swap(rb[p4], 0);
     rcc[p4] = swap(rcc[p4], 1);
     let (rb, rcc) = (String::from_utf8(rb)?, String::from_utf8(rcc)?);
-    let rc_of = |x: &str| -> String { x.bytes().rev().map(|c| comp(c) as char).collect() };
+    let rc_of = |x: &str| -> String { x.bytes().rev().map(|c| rustle::seq_utils::complement(c) as char).collect() };
     let (f1, f2, f3, f4) = (seq(3000), seq(3000), seq(3000), seq(3000));
     let genome = format!("{f1}{region}{f2}{rb}{f3}{}{f4}", rc_of(&rcc));
     let (b0, c0) = (g0 + gl + 3000, g0 + 2 * gl + 6000);
@@ -1205,7 +1191,7 @@ mod tests {
         let mut c1_ins = c1[..7].to_vec();
         c1_ins.push(b'G');
         c1_ins.extend_from_slice(&c1[7..]);
-        let rc: String = c1_ins.iter().rev().map(|&c| comp(c) as char).collect();
+        let rc: String = c1_ins.iter().rev().map(|&c| rustle::seq_utils::complement(c) as char).collect();
         let tgt = fa("t", &format!("ACGTACGTAA{rc}"));
         let f = |ty: &str, id: &str, parent: Option<&str>| Feat {
             chrom: "s".into(), ty: ty.into(), start: 1, end: 10, strand: "+".into(), phase: ".".into(), attrs: String::new(),

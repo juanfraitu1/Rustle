@@ -2,7 +2,6 @@
 //! tools/sibling_chains.py in Rust (register 2570), same bytes. `emit` is the product of stage `siblings` (register 1628):
 //! DEFAULT_GTF + one model per projected chain that is not in it and has exactly one primary record, from a molecule with no
 //! rival placement. The other form prints the score table of the pre-registration. The script stays the readable reference.
-//! shortcut: the attribute scan splits at ASCII white space (Python's \S also knows the Unicode spaces).
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
 use rustle::{create, gtf_attr, int, open_text, read_text};
@@ -12,28 +11,6 @@ use std::io::{Read, Write};
 type Key<'a> = (&'a str, &'a str, &'a str); // contig, strand, transcript
 type Chain<'a> = (&'a str, &'a str, Vec<(i64, i64)>); // contig, strand, introns
 type Meta<'a> = HashMap<Key<'a>, HashMap<&'a str, &'a str>>;
-
-/// dict(re.findall(r'(\S+) "([^"]*)"', s)): a run of non-space characters, one space, a quoted value; the last value of a name stays
-fn attr_pairs(s: &str) -> HashMap<&str, &str> {
-    let (b, mut out, mut i) = (s.as_bytes(), HashMap::new(), 0);
-    let space = |c: u8| b" \t\n\r\x0b\x0c".contains(&c);
-    while i < b.len() {
-        if space(b[i]) {
-            i += 1;
-            continue;
-        }
-        let j = (i..b.len()).find(|&j| space(b[j])).unwrap_or(b.len());
-        if b[j..].starts_with(b" \"") {
-            if let Some(n) = s[j + 2..].find('"') {
-                out.insert(&s[i..j], &s[j + 2..j + 2 + n]);
-                i = j + 3 + n;
-                continue;
-            }
-        }
-        i = j;
-    }
-    out
-}
 
 fn load(path: &str) -> Result<String> {
     if !path.ends_with(".gz") {
@@ -56,7 +33,7 @@ fn chains(text: &str, want_attr: bool) -> Result<(IndexMap<Key<'_>, Chain<'_>>, 
         if f[2] == "exon" {
             ex.entry(k).or_default().push((int(f[3])? - 1, int(f[4])?));
         } else if want_attr {
-            meta.insert(k, attr_pairs(f[8]));
+            meta.insert(k, rustle::attr_pairs(f[8]).1.into_iter().collect());
         }
     }
     let mut out = IndexMap::new();
@@ -180,12 +157,6 @@ mod tests {
         let mut s = format!("{c}\tP\ttranscript\t{}\t{}\t.\t+\t.\t{a}\n", exons[0].0, exons[exons.len() - 1].1);
         exons.iter().for_each(|(x, y)| s += &format!("{c}\tP\texon\t{x}\t{y}\t.\t+\t.\t{a}\n"));
         s
-    }
-
-    #[test]
-    fn attributes_as_the_regular_expression_reads_them() {
-        let a = attr_pairs("gene_id \"g\"; transcript_id \"t 1\"; n_primary \"1\"; n_primary \"2\"; empty \"\"; bare 3;");
-        assert_eq!((a["gene_id"], a["transcript_id"], a["n_primary"], a["empty"], a.len()), ("g", "t 1", "2", "", 4));
     }
 
     /// one projected chain with one clean primary read is added; a chain of the default GTF and a chain with two are not

@@ -16,7 +16,7 @@
 
 use anyhow::{bail, ensure, Context, Result};
 use indexmap::{IndexMap, IndexSet};
-use rustle::{create, int, introns_of, merge_ivs, open_text, quoted};
+use rustle::{attr_pairs, create, int, introns_of, last_attr, merge_ivs, open_text, quoted};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufRead, Write};
 
@@ -110,18 +110,6 @@ fn rows(path: &str, n: usize, mut f: impl FnMut(&[&str]) -> Result<()>) -> Resul
     Ok(())
 }
 
-/// KEY=VALUE of a GFF3 attribute column (the last one)
-fn gff<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-    s.split(';').rev().filter_map(|x| x.split_once('=')).find(|x| x.0 == key).map(|x| x.1)
-}
-
-/// KEY "VALUE" of a GTF attribute column (the last one; `ref_gene_id` is not `gene_id`)
-fn gtf<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-    let k = format!("{key} \"");
-    let i = s.rmatch_indices(&k).map(|x| x.0).find(|i| s[..*i].chars().next_back().is_none_or(char::is_whitespace))? + k.len();
-    s[i..].split_once('"').map(|x| x.0)
-}
-
 fn exon(c: &[&str]) -> Result<Iv> {
     Ok((int(c[3])? - 1, int(c[4])?))
 }
@@ -136,9 +124,9 @@ fn load_cat() -> Result<Genes> {
     let mut ens: HashMap<String, BTreeSet<String>> = HashMap::new();
     rows(&need(env("DENOVO_CAT_GFF"), "DENOVO_CAT_GFF")?, 9, |c| {
         if c[2] == "gene" {
-            let a = c[8].trim();
-            let ids = gff(a, "collapsed_gene_ids").unwrap_or("").split(',').chain(gff(a, "source_gene"));
-            ens.insert(gff(a, "gene_id").context("no gene_id")?.into(), ids.map(bare).filter(|x| x.starts_with("ENSG")).map(String::from).collect());
+            let a = attr_pairs(c[8]).1;
+            let ids = last_attr(&a, "collapsed_gene_ids").unwrap_or("").split(',').chain(last_attr(&a, "source_gene"));
+            ens.insert(last_attr(&a, "gene_id").context("no gene_id")?.into(), ids.map(bare).filter(|x| x.starts_with("ENSG")).map(String::from).collect());
         }
         Ok(())
     })?;
@@ -195,28 +183,28 @@ fn load_annotation(path: &str, kind: Kind) -> Result<Genes> {
     let mut parent: HashMap<String, String> = HashMap::new(); // transcript -> gene
     let mut exons: HashMap<String, Vec<Iv>> = HashMap::new(); // per gene (GTF) or parent (GFF3)
     rows(path, 9, |c| {
-        let a = c[8];
+        let a = attr_pairs(c[8]).1;
         let gene = |name: &str, biotype: &str, desc: &str| Gene { name: name.into(), biotype: biotype.into(), chrom: c[0].into(), strand: c[6].into(), desc: desc.replace("%2C", ","), ..Default::default() };
-        let first = |keys: &[&str]| keys.iter().find_map(|k| gff(a, k));
+        let first = |keys: &[&str]| keys.iter().find_map(|k| last_attr(&a, k));
         if kind == Kind::Gtf {
             if c[2] == "exon" {
-                let id = gtf(a, "gene_id").context("no gene_id")?;
-                let g = genes.entry(id.into()).or_insert_with(|| gene(gtf(a, "gene_name").unwrap_or(id), gtf(a, "gene_biotype").or(gtf(a, "gene_type")).unwrap_or("other"), ""));
-                let t = gtf(a, "transcript_id").unwrap_or("");
+                let id = last_attr(&a, "gene_id").context("no gene_id")?;
+                let g = genes.entry(id.into()).or_insert_with(|| gene(last_attr(&a, "gene_name").unwrap_or(id), last_attr(&a, "gene_biotype").or(last_attr(&a, "gene_type")).unwrap_or("other"), ""));
+                let t = last_attr(&a, "transcript_id").unwrap_or("");
                 let t = t.strip_prefix("rna-").unwrap_or(t);
-                if g.biotype == "other" && (t.starts_with("NM_") || t.starts_with("XM_") || gtf(a, "transcript_biotype").or(gtf(a, "transcript_type")) == Some("protein_coding")) {
+                if g.biotype == "other" && (t.starts_with("NM_") || t.starts_with("XM_") || last_attr(&a, "transcript_biotype").or(last_attr(&a, "transcript_type")) == Some("protein_coding")) {
                     g.biotype = "protein_coding".into();
                 }
                 exons.entry(id.into()).or_default().push(exon(c)?);
             }
             return Ok(());
         }
-        let (id, up) = (gff(a, "ID"), gff(a, "Parent"));
+        let (id, up) = (last_attr(&a, "ID"), last_attr(&a, "Parent"));
         let is_gene = if kind == Kind::Ensembl { id.is_some_and(|x| x.starts_with("gene:")) } else { GENE_TYPES.contains(&c[2]) };
         let is_tx = if kind == Kind::Ensembl { id.is_some_and(|x| x.starts_with("transcript:")) && up.is_some_and(|x| x.starts_with("gene:")) } else { c[2] != "exon" && up.is_some_and(|x| genes.contains_key(x)) };
         if is_gene {
             let id = id.context("a gene without ID")?;
-            let g = if kind == Kind::Ensembl { gene(gff(a, "Name").unwrap_or(""), gff(a, "biotype").unwrap_or("other"), "") } else { gene(first(&["gene", "gene_name", "Name"]).unwrap_or(id), first(&["gene_biotype", "biotype", "gene_type"]).unwrap_or("other"), gff(a, "description").unwrap_or("")) };
+            let g = if kind == Kind::Ensembl { gene(last_attr(&a, "Name").unwrap_or(""), last_attr(&a, "biotype").unwrap_or("other"), "") } else { gene(first(&["gene", "gene_name", "Name"]).unwrap_or(id), first(&["gene_biotype", "biotype", "gene_type"]).unwrap_or("other"), last_attr(&a, "description").unwrap_or("")) };
             genes.insert(id.into(), g);
         } else if is_tx {
             parent.insert(id.context("a transcript without ID")?.into(), up.unwrap().into());
@@ -493,6 +481,11 @@ fn stem(name: &str) -> &str {
 }
 
 fn score(a: &Args) -> Result<()> {
+    let mut files = HashSet::new();
+    let twice = a.inputs.iter().find(|p| !files.insert(p.rsplit('/').next().unwrap()));
+    if let (Some(p), true) = (twice, ["PAIRSCORE_FAMDUMP", "PAIRSCORE_FALSEDUMP", "PAIRSCORE_HITDUMP"].iter().any(|v| env(v).is_some())) {
+        bail!("pair-score: two inputs have the file name of {p}, and the tables are named after it: score them one at a time");
+    }
     let genes = load_genes(a)?;
     let idx = Index::new(&genes);
     let mut expressed: HashSet<usize> = transcripts(a.gtf.as_deref().unwrap())?.values().filter_map(|(c, s, ex)| idx.gene(c, s, ex)).collect();

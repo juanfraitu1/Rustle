@@ -7,7 +7,7 @@ use anyhow::{anyhow, ensure, Context, Result};
 use indexmap::IndexMap;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
-use rustle::{cigar_ops, create, read_text};
+use rustle::{cigar_ops, create, last_attr, read_text, seq_utils::revcomp_keep_case as rc};
 use std::collections::BTreeSet;
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -21,28 +21,6 @@ struct Tx {
     introns: Vec<Iv>,
 }
 
-/// dict(re.findall(r'(\S+) "([^"]*)"', attrs)).get(key): the LAST `key "value"` whose key is a whole run of non-blanks
-fn attr<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-    let (b, mut i, mut out) = (s.as_bytes(), 0, None);
-    while i < b.len() {
-        if b[i].is_ascii_whitespace() {
-            i += 1;
-            continue;
-        }
-        let j = i + b[i..].iter().take_while(|c| !c.is_ascii_whitespace()).count();
-        match (b.get(j), b.get(j + 1), s.get(j + 2..).and_then(|r| r.find('"'))) {
-            (Some(b' '), Some(b'"'), Some(n)) => {
-                if &s[i..j] == key {
-                    out = Some(&s[j + 2..j + 2 + n]);
-                }
-                i = j + 3 + n;
-            }
-            _ => i = j,
-        }
-    }
-    out
-}
-
 fn read_gtf(path: &str) -> Result<IndexMap<String, Tx>> {
     let (mut ex, mut meta): (IndexMap<String, Vec<Iv>>, FxHashMap<String, (String, String)>) = Default::default();
     for l in read_text(path)?.split('\n') {
@@ -50,11 +28,12 @@ fn read_gtf(path: &str) -> Result<IndexMap<String, Tx>> {
         if f.len() < 9 || (f[2] != "exon" && f[2] != "transcript") {
             continue;
         }
-        let t = attr(f[8], "transcript_id").with_context(|| format!("no transcript_id: {l}"))?;
+        let a = rustle::attr_pairs(f[8]).1;
+        let t = last_attr(&a, "transcript_id").with_context(|| format!("no transcript_id: {l}"))?;
         if f[2] == "exon" {
             ex.entry(t.to_string()).or_default().push((rustle::int(f[3])? - 1, rustle::int(f[4])?));
         } else {
-            if let Some(r) = attr(f[8], "reads") {
+            if let Some(r) = last_attr(&a, "reads") {
                 r.trim().parse::<i64>().with_context(|| format!("reads is not a whole number: {l}"))?;
             }
             meta.insert(t.to_string(), (f[0].to_string(), f[6].to_string()));
@@ -109,11 +88,6 @@ struct Row {
     ident: f64,
     ok: usize,
     introns: Vec<Iv>,
-}
-
-/// A, C, G, T complemented, the rest kept, reversed (the script's translate + [::-1])
-fn rc(s: &[u8]) -> Vec<u8> {
-    s.iter().rev().map(|c| match c { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', o => *o }).collect()
 }
 
 fn sh(cmd: &str) -> Result<()> {
@@ -450,12 +424,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn attributes_follow_the_scripts_regex_and_rc_keeps_other_letters() {
-        let a = "gene_id \"G1\"; transcript_id \"T 1\"; ref_transcript_id \"X\"; reads \"7\"; transcript_id \"T2\";";
-        assert_eq!(attr(a, "transcript_id"), Some("T2")); // the last one, and never the tail of another key
-        assert_eq!(attr("ref_transcript_id \"X\";", "transcript_id"), None);
-        assert_eq!(attr(a, "reads"), Some("7"));
-        assert_eq!(attr("gene_id \"G1", "gene_id"), None);
+    fn rc_keeps_other_letters() {
         assert_eq!(rc(b"ACGTNR"), b"RNACGT");
         assert!(rustle::digits("12") && !rustle::digits("") && !rustle::digits("-1") && !rustle::digits("1.5"));
     }

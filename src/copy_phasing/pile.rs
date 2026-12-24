@@ -56,7 +56,7 @@ impl Prim {
     /// Missing base qualities count as 40 each (the Python's `[40] * len(seq)`).
     pub fn new(seq: Vec<u8>, qual: Option<Vec<u8>>, reverse: bool, best_as: i32) -> Prim {
         let qual = qual.unwrap_or_else(|| vec![40; seq.len()]);
-        let seq_rc = seq.iter().rev().map(|&b| comp(b)).collect();
+        let seq_rc = seq.iter().rev().map(|&b| crate::seq_utils::complement(b)).collect();
         let qual_rev = qual.iter().rev().copied().collect();
         Prim { seq, qual, reverse, best_as, best_ms: None, primary: None, seq_rc, qual_rev }
     }
@@ -98,21 +98,6 @@ pub fn oriented<'a>(p: &'a Prim, r: &Rec) -> (&'a [u8], &'a [u8], usize) {
         (&p.seq_rc, &p.qual_rev, lead)
     } else {
         (&p.seq, &p.qual, lead)
-    }
-}
-
-/// Python's `str.maketrans("ACGTNacgtn", "TGCANtgcan")`: other bytes unchanged.
-pub fn comp(b: u8) -> u8 {
-    match b {
-        b'A' => b'T',
-        b'C' => b'G',
-        b'G' => b'C',
-        b'T' => b'A',
-        b'a' => b't',
-        b'c' => b'g',
-        b'g' => b'c',
-        b't' => b'a',
-        _ => b,
     }
 }
 
