@@ -221,6 +221,11 @@ pub enum Cmd {
     UnitsFromAnnotation(units_from_annotation::Args),
     /// Pair precision and recall of a family table against Compara paralogues; --tools: copies of the named families per assembler.
     PairScore(pair_score::Args),
+    /// Assemblies scored by their intron chains: against a truth, guided on hidden transcripts, spike-ins, the tables of the pages.
+    ChainEval {
+        #[command(subcommand)]
+        mode: chain_eval::Mode,
+    },
 }
 
 mod exon_map;
@@ -237,6 +242,7 @@ mod sibling_chains;
 mod ren_trees;
 mod units_from_annotation;
 mod pair_score;
+mod chain_eval;
 
 pub fn main(argv: Vec<String>) -> Result<()> {
     match Cli::parse_from(argv).cmd {
@@ -296,6 +302,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::RenTrees { step } => ren_trees::run(step),
         Cmd::UnitsFromAnnotation(a) => units_from_annotation::run(&a),
         Cmd::PairScore(a) => pair_score::run(a),
+        Cmd::ChainEval { mode } => chain_eval::run(mode),
     }
 }
 

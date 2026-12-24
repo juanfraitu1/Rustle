@@ -97,7 +97,7 @@ fn need(path: Option<String>, what: &str) -> Result<String> {
 }
 
 /// The columns of the lines of `path` that are no comment and have at least `n`, through `f`.
-fn rows(path: &str, n: usize, mut f: impl FnMut(&[&str]) -> Result<()>) -> Result<()> {
+pub(super) fn rows(path: &str, n: usize, mut f: impl FnMut(&[&str]) -> Result<()>) -> Result<()> {
     for l in open_text(path)?.lines() {
         let l = l.with_context(|| format!("read {path}"))?;
         if !l.starts_with('#') {

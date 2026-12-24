@@ -32,6 +32,10 @@ impl GuideSet {
             }
         }
     }
+
+    pub fn has_intron(&self, i: &(i64, i64)) -> bool {
+        self.by_intron.contains_key(i)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

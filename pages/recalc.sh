@@ -17,7 +17,7 @@ join() { local IFS=:; echo "$*"; }
 for t in "${TABS[@]}"; do echo "== $t" >&2; case $t in
   rules) cd "$H/pseudocode/rules/jobs"; ids=()
     for s in dme mmu dre es heart OR6737; do ids+=("$(sub '' -J $s arms.sbatch)"); done
-    sub "$(join "${ids[@]}")" -J rules_score --wrap 'for s in dme mmu dre es heart OR6737; do python3 score.py $s > ../tables/score.$s.txt; done' ;;
+    sub "$(join "${ids[@]}")" -J rules_score score.sh ;;
   steps) cd "$H/pseudocode/steps/jobs"; sub '' -J steps steps.sbatch; sub '' -J A119b fair.sbatch; sub '' -J OR6737 fair.sbatch
     echo "  then edit ../index.html by hand from the outputs (../counts.txt); check all.log for 'multi-copy extension FAILED'" >&2 ;;
   simulations) cd "$H/pseudocode/simulations/jobs"; ids=()

@@ -18,12 +18,12 @@ Served files handled here:
    source an environment file made from rules/jobs/env.example.sh   (PAGE_RUN PAGE_CODE PAGE_BIN DATA REFSEQ)
    cd rules/jobs
    for s in dme mmu dre es heart OR6737; do sbatch -J $s arms.sbatch; done     # 36 assemblies per set, up to 20 h
-   for s in dme mmu dre es heart OR6737; do python3 score.py $s > ../tables/score.$s.txt; done
+   sbatch score.sh                              # rustle chain-eval rule-patterns / rule-table -> ../tables/{patterns.SET.tsv,score.SET.txt}
    python3 ../build.py /tmp/rules.html
    - rules/jobs/sets.tsv names BAM, genome and truth per set; its paths are site-specific ($DATA, $REFSEQ).
    - rules/jobs/COMMIT: the commit the tables were measured at.
-   - Swapping in a finished measurement = replacing the six files in rules/tables.
-   - score.py writes more arms than build.py shows: frac_resc0 end_resc0 oneread0 fam0 longi0 endx0 frac2
+   - Swapping in a finished measurement = replacing the twelve files in rules/tables.
+   - the score tables hold more arms than build.py shows: frac_resc0 end_resc0 oneread0 fam0 longi0 endx0 frac2
      own0 own3 shadow0 primed_end0 (and sub_off, always MISSING: that switch writes no final GTF). To show one, add it to DEC
      and to the row of RULES it belongs to in build.py. build.py stops (assert) if an arm of DEC or a ladder
      step is absent from a table.
@@ -32,8 +32,8 @@ Served files handled here:
      oneread0: without the one-read models the family-member step cannot run either.
    - The tables in rules/tables are the measurement of 23 Dec 2026 (36 arms x 6 sets, code 5aef9c46).
    Without any GTF: rules/tables/patterns.SET.tsv holds, for every combination of arms, how many distinct intron chains
-     exactly those arms report (and whether they are in the truth). `python3 rules/jobs/patterns.py score patterns.SET.tsv`
-     gives score.SET.txt byte for byte; any arm can be compared with any other from it. `patterns.py make` writes it.
+     exactly those arms report (and whether they are in the truth). `rustle chain-eval rule-table patterns.SET.tsv`
+     gives score.SET.txt; any arm can be compared with any other from it. `rustle chain-eval rule-patterns` writes it.
    rules/tables/manifest.tsv: seconds, transcripts and sha256 of the scored GTF of every run, to check a rerun.
    The GTFs, logs, code and binaries: archives page_refresh_2026-12-22 and page_refresh_2026-12-23b on the vault of the author's site.
 
@@ -45,8 +45,8 @@ Served files handled here:
    The tab bar in index.html takes any button data-tab="X" + element #panel-X; the other tabs are iframes
    of rules.html / simulations.html.
 
-Outside dependencies: a Rustle checkout (tools/rustle_pipeline.sh, pages/lib/curve.py)
-and its program (rustle pair-score scores the families); the pipeline's tools on PATH; python3 with
+Outside dependencies: a Rustle checkout (tools/rustle_pipeline.sh)
+and its program (rustle chain-eval scores the chains, rustle pair-score the families); the pipeline's tools on PATH; python3 with
 pysam; reads, genomes, truth GTFs; for fair.sbatch the stored StringTie / FLAIR / IsoQuant runs.
 build.py itself needs only python3.
 

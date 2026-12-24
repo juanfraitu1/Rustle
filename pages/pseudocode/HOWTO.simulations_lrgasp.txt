@@ -49,7 +49,7 @@ simulations/tables
   scores.pri.tsv, scores.def.tsv   earlier arms, for reference only (14 Dec, primary alignments / default seeding). Not read by the build.
   class_codes.tsv          gffcompare class codes, multi-exon transcripts, per set and tool
   sqanti_categories.tsv    SQANTI3 structural categories, multi-exon transcripts, per set and tool
-  guided/SET.guided.txt    output of guide.py score; guided/SET.union.txt = hidden transcripts, found by any tool
+  guided/SET.guided.txt    output of rustle chain-eval guided; guided/SET.union.txt = hidden transcripts, found by any tool
   sirv.end2.txt, sirv.pri.txt   spike-ins found / false per tool
 
   All Rustle numbers of the tab: rerun of 2026-12-22 at commit 2a2dd6fd (six sets, every view, SIRV, ERCC); the simulations.html hash above predates it.
@@ -59,8 +59,7 @@ simulations/jobs    (Slurm; no path inside, everything from the environment: see
   config.sh, paths.sh, sets.tsv   settings: RUN, RUSTLE, RUSTLE_BIN, tool folders; one line per dataset in sets.tsv
   00_other_tools.sbatch   StringTie, IsoQuant, FLAIR without and with the guide. Once.
   01_rustle_set.sbatch    Rustle (without and with the guide) + gffcompare + guided score + SQANTI3 for one dataset
-  02_tables.sbatch        writes simulations/tables: score.py, sirv.py, reduce_class_codes.py, reduce_sqanti.py, copies of the guided scores, ercc.py (es, heart)
-  pages/lib/{guide,prep,curve}.py   helpers shared with the comparison tab
+  02_tables.sbatch        writes simulations/tables: rustle chain-eval sets, sirv, class-codes, sqanti-codes, copies of the guided scores, ercc (es, heart)
 
 lrgasp/build
   template.html   the private LRGASP page as it stood on 2026-12-22, with ten parts taken out: the chart data, the two class tables
@@ -82,7 +81,7 @@ lrgasp/jobs    (Slurm; settings in config.sh: LRGASP_DATA, LRGASP_RUN, RUSTLE, R
   03_quant.sbatch      Rustle + SQANTI3 per replicate (hsim msim wtc1-3 mix1-3 h1_1-3 de1-3)
   04_pooled.sbatch     one pooled assembly of the twelve human replicates
   05_tables.sbatch     writes lrgasp/tables: collect.py, manual.py, quant_score.py, quant_score_pooled.py, build_quant.py
-  c1score.py, qp.py, pages/lib/prep.py   helpers (the paper's measures, ported)
+  c1score.py, qp.py    helpers (the paper's measures, ported)
 
 
 3. Recalculate after a Rustle default changes
@@ -111,10 +110,10 @@ LRGASP (about 4 to 5 h per job):
 4. Checked and not checked (2026-12-22)
 
 Checked: both builders give the published bytes; build.py --bambu gives the private page as downloaded on 2026-12-22.
-  Run on the existing runs, the staged score.py and sirv.py give tables/scores.end2.tsv and sirv.end2.txt again; the two reduce
-  scripts made class_codes.tsv and sqanti_categories.tsv. Run on the existing LRGASP runs, the staged collect.py, manual.py,
+  Run on the existing runs, the scorers (rustle chain-eval sets and sirv since 2026-12-24) give tables/scores.end2.tsv and sirv.end2.txt again; the two
+  reduce scripts (now class-codes, sqanti-codes) made class_codes.tsv and sqanti_categories.tsv. Run on the existing LRGASP runs, the staged collect.py, manual.py,
   quant_score.py (READING=B), quant_score_pooled.py and build_quant.py give the five tables of lrgasp/tables again, byte for byte.
-  (sirv.py: a last line "key example", different at every run, was taken out of the script and the table.)
+  (sirv: a last line "key example", different at every run, was taken out of the script and the table.)
 Simulations 01_rustle_set.sbatch and 02_tables.sbatch were run as they stand on 2026-12-22 (other tools' GTFs and SQANTI3 tables named in / linked
   under the run root; 00_other_tools.sbatch not run; yeast single-exon numbers in gen2.py's caption: gffcompare by hand).
 Not reproduced: the .sbatch files were rewritten from the jobs that ran (paths taken out, tool rerun steps merged) and were NOT run
