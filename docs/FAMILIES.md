@@ -310,7 +310,7 @@ NHGRI_mGorGor1-v2.0 (gorilla); scripts in `bench/crossspecies/`. Anything not me
   shorter, MCL I 2.8, nucleotide only) → copy table `PREFIX.fam.copies.tsv/.fa` for copies. Module status:
   `denovo_pipeline.rs`, `family_detect.rs` SHIPPED-DEFAULT; `fam_from_gtf.rs` OTHER-BINARY (`mcl_families --from-gtf`);
   `family_hierarchy.rs` (`--emit-hierarchy`) OPT-IN, annotation only.
-- **Opt-in / proposed, not default**: legacy `gw_family_catalog`; protein attach (`tools/protein_attach.py`, manual);
+- **Opt-in / proposed, not default**: legacy `gw_family_catalog`; protein attach (`figures/protein_attach.py`, manual);
   `RUSTLE_SHARED_DEFINITION` (§0★★); nested lattice and certificates (§0★★★, PROPOSED); representative variants.
 - **Family-rule experiments 2026-10-29..11-01 (register 1469-1480), defaults unchanged:**
   - 1469 U1 intron-column lift edges: FAIL on HG002 (pair F 0.411 < 0.413, precision 0.415 < 0.478); opt-in.
@@ -371,7 +371,7 @@ The default is:
 **Not the default.**
 - `gw_family_catalog` (the `catalog` stage: primaries only, span-aware POA collapse, exon-sum k11 E_r edges,
   γ-quasi-clique) is **LEGACY**: kept runnable and scored only as a labelled comparison.
-- **Protein** is an **optional, manually invoked extra-sensitive step** (`tools/protein_attach.py`;
+- **Protein** is an **optional, manually invoked extra-sensitive step** (`figures/protein_attach.py`;
   `docs/archive/2026-09/PREREG_protein_attach_2026-09-25.md`): for families with disconnected or strongly diverged paralogs it
   attaches missing loci at the protein level to ONE existing family, never merges families, never runs by default;
   it appears only in a supplementary figure. `gw_family_catalog --protein-tail` stays an opt-in of the legacy catalog.
@@ -1089,7 +1089,7 @@ settings. (full: archive/2026-11/seeded_family_definition.md:3004)
 ### Current state
 (2026-12-05) Closed for now; nothing here is a default. One session, 2026-12-04 to 12-05, four register rows
 (2117, 2120, 2123, 2125) and three descriptions. What stands:
-- **Continuity works as bookkeeping.** `tools/transcript_proteins.py` (driver stage `proteins`, opt-in) writes the
+- **Continuity works as bookkeeping.** `rustle transcript-proteins` (driver stage `proteins`, opt-in) writes the
   coding region of every transcript as CDS lines under its own id, the protein under the same id, and
   `frame_source` (annotated / sibling / open_frame / none). About a minute per species.
 - **It is not a label and not a family rule.** An open frame does not separate coding copies from pseudogenes
@@ -1122,10 +1122,10 @@ merge), miniprot paralog recovery, 1442 (CDS seeds).
 | file | does | needs |
 |---|---|---|
 | `bench/pan_graph/codon_graph.py` | reading frame of each paralog of a family graph in the frame of its nearest coding paralog; classes through T; `--pairwise` takes the shared positions from minimap2 locus against locus; `score TAG` pools one species | a graph of `family_splicing.py`, `copy_age.py` output |
-| `tools/transcript_proteins.py` | CDS lines + protein + `frame_source` per transcript | orfanage, miniprot, gffread, pysam |
+| `rustle transcript-proteins` | CDS lines + protein + `frame_source` per transcript | gffread; with an annotation orfanage, miniprot |
 | `tools/rustle_pipeline.sh proteins` | the same as a driver stage -> `PREFIX.proteins.{gtf,faa,tsv}` | `--bam --fasta --gff`, `PREFIX.fam.clusters.tsv` |
 | `bench/pan_graph/yoo_proteins.py` | best protein per copy of Yoo Table VIII.38 | the tool's output for PTR, PPA, GGO |
-| `tools/protein_families.py` | Yoo's blastp rule on our proteins, against the RNA families | blastp |
+| `rustle protein-families` | Yoo's rule on our proteins, against the RNA families | blastp, or nothing with `PF_ALIGN=sw` |
 | `bench/pan_graph/rule_ages.py` (removed 2026-12-14, nothing in the pipeline reached it; recover with `git checkout python-2026-12-14 -- bench/pan_graph/rule_ages.py`) | DNA identity of paralog pairs by group | minimap2, pysam |
 
 ORFanage 1.2.0 is not in `pixi.toml`: `pixi global install -c conda-forge -c bioconda orfanage` puts it in
@@ -1134,9 +1134,9 @@ pysam is in `default` only: put `default/bin` FIRST on PATH (the first job of ro
 
 ```
 export PATH=$HOME/.pixi/bin:$HOME/Rustle/.pixi/envs/default/bin:$HOME/Rustle/.pixi/envs/bench/bin:$PATH
-python3 tools/transcript_proteins.py --gtf RUN.gtf --clusters RUN.fam.clusters.tsv --genome G.fa \
+rustle transcript-proteins --gtf RUN.gtf --clusters RUN.fam.clusters.tsv --genome G.fa \
         --annotation ANNOT.gff3[.gz] --out OUT --threads 72            # OUT.gtf OUT.faa OUT.tsv
-python3 tools/protein_families.py OUT PF 72                  # PF.{all,no_open}.tsv PF.units.tsv PF.blastp.tsv
+rustle protein-families OUT PF 72                            # PF.{all,no_open}.tsv PF.units.tsv PF.blastp.tsv
 python3 bench/pan_graph/rule_ages.py OUT PF.no_open.tsv G.fa ANNOT.gff3[.gz] AGES 72     # AGES.pairs.tsv (script removed, see the table)
 ```
 `frame_source`, first that applies: `annotated` = ORFanage carries the CDS of an overlapping annotated gene;
@@ -1260,13 +1260,13 @@ names, protein lengths, blastp hits), read 2026-12-07:
 - The page was published without a rendered check.
 
 ### CORRECTION 2026-12-07 (row 2199): single-transcript genes had no unit
-`protein_families.py` gave a unit only to transcripts overlapping another transcript's coding pieces (since 56cf8e72).
+`protein_families.py` (now `rustle protein-families`) gave a unit only to transcripts overlapping another transcript's coding pieces (since 56cf8e72).
 Every protein-tier number first written here between 2026-12-05 and 2026-12-07 was computed without genes that have one
 coding transcript; all are replaced by the fixed-unit numbers (row 2201). Fixed: old-pair recall of the blastp tier 0.243 / 0.406 -> 0.757 / 0.747 (WTC11 r2 / r3), of the
 isoform-only layer 0.198 / 0.359 -> 0.709 / 0.702, related share 0.97-0.99. The strict table (row 2170) was rerun in row 2201 (below).
 
 ### Isoform-only protein layer (rows 2195 / 2196, 2026-12-07; `docs/PREREG_isoform_protein_layer_2026-12-06.md`)
-`transcript_proteins.py --open-all` (longest open frame of every transcript, no annotation) + `PF_ALIGN=sw` (exact
+`rustle transcript-proteins --open-all` (longest open frame of every transcript, no annotation) + `PF_ALIGN=sw` (exact
 Smith-Waterman of every pair, no blastp) give the protein families at 0.02-0.06 less old-pair recall than annotated frames + blastp (fixed units, thirteen samples); related share 0.90-0.98 on ten samples, 0.36 on the three deepest (one LINE-1 driven family, row 2201).
 `protein_graph.py` writes a graph per protein family with every node tied to its codon. A 30 % identity floor, counting
 conservative changes as agreement, BLOSUM45 and PAM250 do not reach older paralogs without unrelated pairs.
@@ -1306,8 +1306,8 @@ loses 0.07-0.10 of related share; not adopted. Details: `docs/PREREG_isoform_pro
 
 ### Default without an annotation (user 2026-12-07)
 Stage `proteins` without `--gff` now runs the isoform-only layer: the longest open frame of every transcript
-(`RUSTLE_PROTEINS_OPEN_ALL=0` = family transcripts only, the form of row 2173) and, when the pipeline's Python has
-parasail, exact Smith-Waterman in place of blastp (`PF_ALIGN=blastp` or `sw` forces one). With `--gff` nothing
+(`RUSTLE_PROTEINS_OPEN_ALL=0` = family transcripts only, the form of row 2173) and
+exact Smith-Waterman (`rustle protein-families`) in place of blastp (`PF_ALIGN=blastp` or `sw` forces one). With `--gff` nothing
 changes (annotated frames, blastp). The unit fix of row 2199 applies to both.
 
 ### Row 2201 (2026-12-07): every protein-tier number rebuilt on the fixed units
@@ -1349,7 +1349,7 @@ Of the 825 truth pairs both tiers miss at level A, 318 have a protein on one gen
 pairs share no family (`docs/PREREG_missed_bridge_2026-12-10.md`). A bridge was tested: every protein of the gene
 family, and its reverse as a decoy, aligned with miniprot to the transcripts of loci that have no protein unit and no
 stage family; a locus joins the family of its best protein above the best reversed score
-(`tools/protein_bridge.py`, `docs/PREREG_protein_bridge_2026-12-10.md`). On thirteen samples it attaches
+(`rustle protein-bridge`; the bars of rows 2297 / 2299 were scored by `tools/protein_bridge.py` of commit c0ec2010; `docs/PREREG_protein_bridge_2026-12-10.md`). On thirteen samples it attaches
 32-406 loci, 134 of 139 judged ones to their listed parent's family, with unrelated pairs and the largest family
 within 1.06 x; recall of coding pairs rises by 0.005 on three samples only. It is an opt-in bench tool for frameless
 loci, not part of either tier and not a default.

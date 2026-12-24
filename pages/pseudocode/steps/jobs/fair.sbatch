@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH -p singlenode -N1 -n1 -c 72 -t 12:00:00 -o %x.%j.out
 set -u; : "${PAGE_RUN:?run root} ${PAGE_CODE:?Rustle checkout} ${PAGE_BIN:?folder of the release binaries} ${DATA:?data root} ${REFSEQ:?folder of the RefSeq truth GTFs}"; S=$PAGE_RUN; O=$S/steps; mkdir -p $S/bam
-# environment (see ../../rules/jobs/env.example.sh); PATH must hold the pipeline's tools and a python3 with parasail + pysam
+# environment (see ../../rules/jobs/env.example.sh); PATH must hold the pipeline's tools and a python3 with pysam
 export PYTHONDONTWRITEBYTECODE=1
 D="bash $PAGE_CODE/tools/rustle_pipeline.sh"; FA=$DATA/home_moved/data/chm13/chm13v2.0.fa; J=$SLURM_SUBMIT_DIR   # SITE-SPECIFIC: CHM13 v2.0
 # Step 3, like for like: Rustle on primary alignments only and with the default pool of `all` (exact ties), against the other tools' stored runs; sbatch -J A119b|OR6737

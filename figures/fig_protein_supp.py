@@ -1,5 +1,5 @@
 """Supplementary figure S-P — the manual extra-sensitive step (protein attachment;
-`tools/protein_attach.py`, run by hand): what it adds to the default de novo families, scored against EXTERNAL
+`figures/protein_attach.py`, run by hand): what it adds to the default de novo families, scored against EXTERNAL
 references (docs/archive/2026-09/PREREG_protein_attach_2026-09-25.md, section 3).
 
 Protein is not part of the default family definition. The default de novo families (driver `families`: seeded
@@ -16,7 +16,7 @@ species restricted to one chromosome; `${work}/fig7/current/<species>_<contig>.d
 `figS_protein_families_dir`): human chr16 (development), human chr6 (held out, never used), gorilla chr20
 (NC_073244.2; the contig the seeding rule was chosen on) and chr10 (NC_073234.2; held out, never used). The step is
 light there and runs from here (outputs in cfg `figS_protein_work`, default `${work}/figS_protein`). Genome-wide rows
-appear per sample once `tools/protein_attach.py --out <id>.fam_protein` has written `${work}/runs/<id>/<id>.fam_protein.params.tsv`
+appear per sample once `figures/protein_attach.py --out <id>.fam_protein` has written `${work}/runs/<id>/<id>.fam_protein.params.tsv`
 (this module never runs a genome-wide stage).
 
     python3 figures/fig_protein_supp.py data [--inputs F] [--force]   build the tables (dev runs are light)
@@ -59,11 +59,11 @@ REF_HEAD = ["species", "substrate", "scope", "exposure", "reference", "role", "s
             "missing_protein", "missing_base_hit", "missing_attached", "sensitivity", "merges", "merges_judgeable",
             "merges_true"]
 PROVISIONAL = ("provisional: development scope (the Fig. 7 de novo families of four chromosomes); the genome-wide rows "
-               "of every sample appear once tools/protein_attach.py has run")
+               "of every sample appear once figures/protein_attach.py has run")
 
 
 def _tools():
-    p = str(figlib.REPO / "tools")
+    p = str(figlib.REPO / "figures")
     if p not in sys.path:
         sys.path.insert(0, p)
     import protein_attach
@@ -116,7 +116,7 @@ def substrates(cfg: dict) -> list[dict]:
 
 def run_dev(s: dict, force: bool = False):
     """The step on one development substrate (light: seconds to a minute; BLASTP of a few thousand proteins)."""
-    tool = figlib.REPO / "tools" / "protein_attach.py"
+    tool = figlib.REPO / "figures" / "protein_attach.py"
     params = Path(s["prot"] + ".params.tsv")
     srcs = [s["fam"] + ".clusters.tsv", s["fam"] + ".loci.gff3", s["fam"] + ".loci.tsv", tool]
     if not Path(s["fam"] + ".clusters.tsv").exists():
@@ -437,7 +437,7 @@ def build(cfg: dict, data_dir: Path, force: bool = False):
                                     (o["missing_attached"] / o["missing"]) if o["missing"] else None,
                                     o["merges"], o["merges_judgeable"], o["merges_true"]])
     notes = [PROVISIONAL] if all(r[2] == "dev" for r in sub_rows) else []
-    gen = "figures/fig_protein_supp.py (tools/protein_attach.py; docs/archive/2026-09/PREREG_protein_attach_2026-09-25.md)"
+    gen = "figures/fig_protein_supp.py (figures/protein_attach.py; docs/archive/2026-09/PREREG_protein_attach_2026-09-25.md)"
     figlib.write_table(T_SUB, SUB_HEAD, sub_rows, generator=gen, inputs=inputs, notes=notes, data_dir=data_dir)
     figlib.write_table(T_REF, REF_HEAD, ref_rows, generator=gen, inputs=inputs, notes=notes, data_dir=data_dir)
 

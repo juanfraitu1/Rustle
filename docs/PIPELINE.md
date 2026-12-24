@@ -1204,7 +1204,11 @@ These steps were scripts and run as `utilities` / `annot_utils` subcommands, wit
 
 | step | Rust | script it replaced | the script today | measured |
 |---|---|---|---|---|
-| `orf_len` / `ptc` tags on `PREFIX.final.gtf` (`final_ptc`) | `utilities gtf-ptc IN.gtf GENOME.fa OUT.gtf` | `tools/gtf_ptc.py` | kept: a library of `oneread.py`, `one_read_loci.py` | human, 124,675 transcripts: 31.4 -> 7.2 s |
+| `orf_len` / `ptc` tags on `PREFIX.final.gtf` (`final_ptc`) | `utilities gtf-ptc IN.gtf GENOME.fa OUT.gtf` | `tools/gtf_ptc.py` | removed | human, 124,675 transcripts: 31.4 -> 7.2 s |
+| stage `proteins`: reading frames and proteins | `rustle transcript-proteins --gtf GTF --clusters TABLE --genome FA --out OUT [--annotation GFF3] [--open-all]` | `tools/transcript_proteins.py` | removed | human, 27,099 transcripts: 14 -> 6 s; with an annotation ORFanage is nearly all of the time (150 -> 148 s) |
+| stage `proteins`: protein families, with its own exact Smith-Waterman (the numbers of parasail 2.6.2) | `rustle protein-families PREFIX OUT [THREADS]` | `tools/protein_families.py` | removed | human, 11,854 proteins, 70 million pairs: 55 -> 44 s |
+| stage `famgtf` with `RUSTLE_PROTEIN_MEMBERS` | `rustle protein-members PREFIX GENOME.fa PROTEINS.faa` | `tools/protein_members.py` | removed | human, 23,726 proteins: 7.3 -> 2.1 s |
+| stage `bridge` | `rustle protein-bridge PROT.gtf PF STAGE.tsv UNION.tsv GENOME.fa OUT` | `tools/protein_bridge.py prep`, `table` | removed | human: 8 -> 5 s |
 | read orienting in `map` for `ccs` and `ont-cdna` | `utilities orient-reads < in.fastq > out.fastq` | `tools/orient_reads.py` | removed | 400,000 nanopore cDNA reads: 10.6 -> 3.0 s |
 | chain score filter on `PREFIX.final.gtf` (`final_chainscore`, stage `chainscore`) | `utilities chain-score MODEL GTF BAM FASTA OUT [THREADS [GTF2 OUT2]]` | `tools/chainscore.py apply` (+ `chain_rules_feat.py`, `chain_rules.py`) | kept: runs for a model that is not `frozen9` | human WTC11: 41.3 -> 15.2 s; mouse testis 21.0 -> 7.3 s |
 | fraction rescue (`final_frac_rescue`) | `utilities frac-rescue BASE REASONS BAM FASTA FINAL MODEL OUT [THREADS] --cut --trunc5` | `tools/frac_rescue.py` | kept: runs for a model that is not `frozen9` | human 21.6 -> 15.8 s |
@@ -1241,7 +1245,7 @@ sum differs in the last bit, and on WTC11 that moved 40 of 52,097 near-tied chai
 `PREFIX.ranked.gtf`). `one-read-rank` now adds in that same order (`one_read::blas_gemv`, thread count from `OPENBLAS_NUM_THREADS` /
 `OMP_NUM_THREADS` or the cores of the process) and gives the script's bytes on all four samples. Limit: this is OpenBLAS's kernel for CPUs
 with AVX-512; on another CPU or BLAS the script itself adds in another order, so there the two can differ in near-tied chains, and so can
-the script between two machines. Still Python after the assembly: parts of the stages families, proteins (`protein_families.py`, `transcript_proteins.py`), copies, counts and usage; the driver calls `bam_tables` and `annot_utils` itself (rows 2358-2375, 2389, 2391). Of their scripts these still run from the driver: `em_filter.py` (with `RUSTLE_COPIES_DROP=1`, `RUSTLE_COPIES_EM_WEIGHT=0`, `RUSTLE_COPIES_SHARES=1` or `RUSTLE_EM_ROUNDS`), `psv_labels.py column` (with a `PSV_*` setting) and `read_provenance.py` (when the near-tied reads must come from the score table).
+the script between two machines. Still Python after the assembly: parts of the stages families, copies, counts and usage; the driver calls `bam_tables` and `annot_utils` itself (rows 2358-2375, 2389, 2391). Of their scripts these still run from the driver: `em_filter.py` (with `RUSTLE_COPIES_DROP=1`, `RUSTLE_COPIES_EM_WEIGHT=0`, `RUSTLE_COPIES_SHARES=1` or `RUSTLE_EM_ROUNDS`), `psv_labels.py column` (with a `PSV_*` setting) and `read_provenance.py` (when the near-tied reads must come from the score table).
 
 **Testing the ports.** `tests/pipeline_ports.rs` runs `map` + `all --to assemble` (and `all`) on the bundled example and requires the products, each
 Rust command called and no script of a ported step asked of Python (until 2026-12-14 a second arm with the switches gave the same bytes); it needs minimap2, samtools and python3 with pysam + numpy and is
@@ -2208,7 +2212,7 @@ representative-rule scorer). The same collision exists for `make_bam.py` (two in
 | `rustle_reassemble.sh` | the closed-loop pass 2 (`union → home → pass2 → g0`; figure 9's loop; cited by `figures/fig_loop.py` + `figures/captions/fig9.md`) |
 | `utilities candidate-augment` | the `candidates` stage's augmentation (copies table + FASTA + regions + name-collision guard) |
 | `candidate_augment.py.legacy` | frozen Python reference implementation, kept for provenance |
-| `protein_attach.py` | protein-family attachment (PREREG_protein_attach_2026-09-25) |
+| `figures/protein_attach.py` | protein-family attachment (PREREG_protein_attach_2026-09-25) |
 | `audit_cleanup_candidates.py` | the cleanup-candidate audit (ACTIVE_WORKING_SET; register r1046) |
 
 ### Tier 3 — study scripts (run only to reproduce their study)
@@ -2648,7 +2652,7 @@ that writes the copy table, `--help` naming `<out>.copies.tsv`).
   `mcl_families --from-gtf`, exon-sum ≥ 0.60, MCL 2.8). Copy assignment (figs 4–5) consumes the same families through
   the stage's copy table (`<id>.fam.copies.tsv`). The `gw_family_catalog` copy catalog (`catalog` stage) is legacy:
   kept runnable, scored only as a labelled comparison. Protein is not in the default: the manual extra-sensitive step
-  (`tools/protein_attach.py`) has its own supplementary figure (S-P). Main family figures use external references only
+  (`figures/protein_attach.py`) has its own supplementary figure (S-P). Main family figures use external references only
   (Ensembl Compara, Soto 2025 labelled not independent, Liftoff copies); the translated protein search and the
   protein-homology families appear only in supplementary figures, labelled comparator / secondary.
 - **Same contigs for every method.** Figures 1-3 score every method genome-wide on every contig the sample's

@@ -5,7 +5,7 @@ no driver stage runs it); the RNA families are read, never modified; no two fami
 (proposed merges are only reported). Pre-registered in docs/archive/2026-09/PREREG_protein_attach_2026-09-25.md (every constant
 below is fixed there; changing one is off the pre-registration).
 
-    python3 tools/protein_attach.py --fam PREFIX.fam --fasta GENOME.fa --out PREFIX.fam_protein [--threads 4]
+    python3 figures/protein_attach.py --fam PREFIX.fam --fasta GENOME.fa --out PREFIX.fam_protein [--threads 4]
                                     [--budget-s S] [--shard-size N] [--no-null] [--no-paf]
 
 Input: the driver `families` stage outputs PREFIX.fam.{clusters.tsv, loci.gff3, loci.tsv[, loci.paf]}.

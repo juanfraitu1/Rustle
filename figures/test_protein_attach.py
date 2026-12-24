@@ -1,4 +1,4 @@
-"""tools/protein_attach.py: the exon-gate guard (a families PAF written under the gate holds only the gated pairs)."""
+"""figures/protein_attach.py: the exon-gate guard (a families PAF written under the gate holds only the gated pairs)."""
 import importlib.util
 import os
 import tempfile

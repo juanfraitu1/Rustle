@@ -14,7 +14,7 @@ pub struct Args {
     prefix: String,
     #[arg(long)]
     gtf: Option<String>,
-    /// unspliced_locus, joined_to, evidence (tools/protein_members.py)
+    /// unspliced_locus, joined_to, evidence (`rustle protein-members`)
     #[arg(long)]
     joins: Option<String>,
     /// write only the loci that are in a family

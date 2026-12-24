@@ -253,7 +253,7 @@
 #             RUSTLE_PROTEIN_MEMBERS=PROTEINS.faa (names = gene_id or transcript_id of PREFIX.gtf) the unspliced loci that joined
 #             nothing are first searched with those proteins (miniprot -S, reversed-protein floor) -> PREFIX.fam.protein_members.tsv,
 #             and enter the GTF as member_kind protein_member. TRUSTED proteins only (an annotation's): with open frames of the assembly
-#             0.21 of the joins are supported (docs/FAMILIES.md). (RUSTLE_PROTEIN_MEMBERS_ARGS = more arguments for tools/protein_members.py). Needs PREFIX.gtf, PREFIX.fam.mingled.tsv (families). No other product changes.
+#             0.21 of the joins are supported (docs/FAMILIES.md). (RUSTLE_PROTEIN_MEMBERS_ARGS = more arguments for `rustle protein-members`). Needs PREFIX.gtf, PREFIX.fam.mingled.tsv (families). No other product changes.
 #   pseudogenes  OPT-IN, named only (registers 2418 / 2419): processed pseudogenes of the assembled genes, with reads or without.
 #             The joined exons of each spliced locus's five most-read transcripts are aligned to the genome unspliced; a place
 #             crosses >= 2 exon junctions cleanly at identity >= 0.80 (tools/pseudogene_places.py) -> PREFIX.pseudogene_places.tsv
@@ -268,11 +268,11 @@
 #   proteins  OPT-IN (register 2123); in `all` only with --divergent (= RUSTLE_STRICT_FAMILIES=1; user 2026-12-06, rows 2170-2175): RNA to protein continuity. Every transcript keeps its id and gets its
 #             coding region as CDS lines and a `frame_source` (annotated = ORFanage from --gff; for family transcripts
 #             else sibling = miniprot of the family's annotated proteins, else open_frame, else none)
-#             (tools/transcript_proteins.py) -> PREFIX.proteins.gtf, PREFIX.proteins.faa (same ids), PREFIX.proteins.tsv
+#             (`rustle transcript-proteins`) -> PREFIX.proteins.gtf, PREFIX.proteins.faa (same ids), PREFIX.proteins.tsv
 #             Without --gff (DEFAULT, user 2026-12-07; registers 2195 / 2199; RUSTLE_PROTEINS_OPEN_ALL=0 = family
 #             transcripts only) every transcript gets its longest open frame, so the protein families need no input
-#             annotation (old-pair recall 0.70 against 0.75 with annotated frames, 0.97 of pairs related), and with
-#             parasail in RUSTLE_PYTHON the proteins are aligned by exact Smith-Waterman, no blastp (PF_ALIGN=blastp /
+#             annotation (old-pair recall 0.70 against 0.75 with annotated frames, 0.97 of pairs related), and
+#             `rustle protein-families` aligns the proteins by exact Smith-Waterman, no blastp (PF_ALIGN=blastp /
 #             sw forces one; with --gff the default stays blastp). tools/protein_graph.py = a graph per protein family.
 #             Repeat filter (DEFAULT, user 2026-12-08, row 2231): an open frame with half or more of its coding bases in
 #             transposable elements, rRNA, simple or low-complexity repeats gets no protein unit, so repeat copies
@@ -289,8 +289,8 @@
 #             (APOL, GAGE with PAGE, part of TCEAL): wide recall higher on all 13 scored samples, at 3-5 times the
 #             predicted pairs outside the zinc fingers (mostly very old relatives: RAB with RHO, kinases).
 #             RUSTLE_PROTEINS_SIMILAR=0 = the rule before (50 % IDENTICAL positions, score >= 112, connected
-#             components). Needs the exact alignment (parasail); with blastp only, the rule before is used and said.
-#             Then, with blastp on PATH (user 2026-12-06, rows 2164-2171; RUSTLE_STRICT_FAMILIES=0 skips): the two family tiers.
+#             components). Needs the exact alignment; with PF_ALIGN=blastp or --gff the rule before is used and said.
+#             Then (user 2026-12-06, rows 2164-2171; RUSTLE_STRICT_FAMILIES=0 skips): the two family tiers.
 #             PREFIX.fam.strict.copies.tsv = multi-copy gene family (the stage's family minus loci that protein AND DNA
 #             identity both put elsewhere); PREFIX.proteins.pf.union.copies.tsv = gene family (stage family or protein family).
 #             (family transcripts). Needs --fasta, PREFIX.fam.clusters.tsv and gffread; with --gff (an INPUT annotation) also orfanage, miniprot on
@@ -2277,7 +2277,7 @@ final_oneread() {
     if [ -s "$OUT.oneread.promoted.gtf" ]; then cat "$OUT.oneread.promoted.gtf" >> "$OUT.final.gtf"; say "assemble: promoted one-read models (oneread_promoted \"1\") appended to $OUT.final.gtf"; fi
   else say "assemble: WARNING the one-read step failed; $OUT.final.gtf has no one-read models"; fi
 }
-# Register 1766 (user 2026-11-16): transcript lines of $OUT.final.gtf get orf_len and ptc attributes (tools/gtf_ptc.py; ptc "1" = the
+# Register 1766 (user 2026-11-16): transcript lines of $OUT.final.gtf get orf_len and ptc attributes (`rustle gtf-ptc`; ptc "1" = the
 # longest ORF stops > 50 nt before the last junction). A tag only, nothing is dropped; RUSTLE_PTC=0 = off; a failure leaves the file as it was.
 # Row 2570: RUSTLE_NMD=1 (opt-in) = $OUT.final.nmd.tsv, the three-state NMD call of `utilities gtf-nmd` per multi-exon
 # transcript of the finished $OUT.final.gtf. A table only; a failure leaves no table and changes nothing else.
@@ -3470,8 +3470,8 @@ stage_copies_bench() {
   say "copies_bench: $(grep -cP '\tALL\t' "$OUT.copies_bench.tsv") tool x scenario rows -> $OUT.copies_bench.tsv (planted truth in $d/plant)"
   grep -P '\tALL\t' "$OUT.copies_bench.tsv" | awk -F'\t' '{printf "[rustle_pipeline]   %s %-18s copies %s/%s (recall %s, precision %s) isoforms recall %s precision %s\n", $1, $2, $5, $4, $6, $9, $12, $15}' >&2
 }
-# the protein alignment of the stage: PF_ALIGN when set; else, without --gff and with parasail in the pipeline's Python, exact Smith-Waterman (user 2026-12-07, rows 2195 / 2199); else blastp
-pf_align() { if [ -n "${PF_ALIGN:-}" ]; then echo "$PF_ALIGN"; elif [ -z "${GFF:-}" ] && ${RUSTLE_PYTHON:-python3} -c 'import parasail' 2>/dev/null; then echo sw; else echo blastp; fi; }
+# the protein alignment of the stage: PF_ALIGN when set; else, without --gff, exact Smith-Waterman (user 2026-12-07, rows 2195 / 2199); else blastp
+pf_align() { if [ -n "${PF_ALIGN:-}" ]; then echo "$PF_ALIGN"; elif [ -z "${GFF:-}" ]; then echo sw; else echo blastp; fi; }
 stage_haplotypes() {
   local gtf=$OUT.final.gtf py=${RUSTLE_PYTHON:-python3} fam=()
   [ -s "$gtf" ] || gtf=$OUT.gtf
@@ -3552,16 +3552,16 @@ stage_pseudogenes() {
 }
 # famgtf: OPT-IN, named only (never part of `all`). Two NEW files; no other product changes.
 stage_famgtf() {
-  local py=${RUSTLE_PYTHON:-python3} extra=()
+  local extra=()
   [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.mingled.tsv" ] || { echo "[rustle_pipeline] famgtf needs $OUT.gtf and $OUT.fam.mingled.tsv (run assemble and families first)" >&2; exit 2; }
   [ ! "$OUT.fam.mingled.tsv" -ot "$OUT.gtf" ] || { echo "[rustle_pipeline] famgtf: $OUT.fam.mingled.tsv is older than $OUT.gtf (another assembly): run families again" >&2; exit 2; }
   case "${RUSTLE_FAMGTF_MEMBERS_ONLY:-0}" in 0) ;; 1) extra+=(--members-only);; *) echo "[rustle_pipeline] RUSTLE_FAMGTF_MEMBERS_ONLY must be 0 or 1, not '$RUSTLE_FAMGTF_MEMBERS_ONLY'" >&2; exit 2;; esac
   rm -f "$OUT.fam.protein_members.tsv"
   if [ -n "${RUSTLE_PROTEIN_MEMBERS:-}" ]; then
     [ -s "$RUSTLE_PROTEIN_MEMBERS" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] famgtf: RUSTLE_PROTEIN_MEMBERS=$RUSTLE_PROTEIN_MEMBERS needs that protein FASTA and --fasta" >&2; exit 2; }
-    local t; for t in miniprot samtools; do command -v "$t" >/dev/null || { echo "[rustle_pipeline] famgtf with RUSTLE_PROTEIN_MEMBERS needs $t on PATH" >&2; exit 2; }; done
-    "$py" "$RP_DRIVER_DIR/protein_members.py" "$OUT" "$FASTA" "$RUSTLE_PROTEIN_MEMBERS" --threads "${THREADS:-4}" ${RUSTLE_PROTEIN_MEMBERS_ARGS:-} > "$OUT.fam.protein_members.log" 2>&1 \
-      || { rm -f "$OUT.fam.protein_members.tsv.tmp"; echo "[rustle_pipeline] famgtf: the protein members failed (see $OUT.fam.protein_members.log); no other product is affected" >&2; exit 1; }
+    command -v miniprot >/dev/null || { echo "[rustle_pipeline] famgtf with RUSTLE_PROTEIN_MEMBERS needs miniprot on PATH" >&2; exit 2; }
+    rs_run protein-members "$OUT" "$FASTA" "$RUSTLE_PROTEIN_MEMBERS" --threads "${THREADS:-4}" ${RUSTLE_PROTEIN_MEMBERS_ARGS:-} > "$OUT.fam.protein_members.log" 2>&1 \
+      || { rm -f "$OUT.fam.protein_members.tsv.tmp" "$OUT".fam.protein_members.tsv.{loci.fa,query.faa}; echo "[rustle_pipeline] famgtf: the protein members failed (see $OUT.fam.protein_members.log); no other product is affected" >&2; exit 1; }
     say "famgtf: $(tail -1 "$OUT.fam.protein_members.log" | sed 's/^protein_members: //; s/ -> .*//') -> $OUT.fam.protein_members.tsv"
     extra+=(--joins "$OUT.fam.protein_members.tsv")
   fi
@@ -3572,18 +3572,14 @@ stage_famgtf() {
 # bridge: OPT-IN, named only (registers 2295-2297, never part of `all`). Loci with no protein of their own and no stage family join the
 # gene family of the best protein that aligns to their transcripts (miniprot -S; floor = the best reversed protein). A NEW table; no other product changes.
 stage_bridge() {
-  local py=${RUSTLE_PYTHON:-python3} p=$OUT.proteins t
+  local p=$OUT.proteins t
   [ -s "$p.gtf" ] && [ -s "$p.pf.units.tsv" ] && [ -s "$p.pf.all.tsv" ] && [ -s "$p.pf.faa" ] && [ -s "$p.pf.union.copies.tsv" ] && [ -s "$OUT.fam.copies.tsv" ] \
     || { echo "[rustle_pipeline] bridge needs the gene-family tables $p.gtf, $p.pf.* and $OUT.fam.copies.tsv (run families and proteins first)" >&2; exit 2; }
   [ ! "$p.pf.union.copies.tsv" -ot "$OUT.fam.copies.tsv" ] || { echo "[rustle_pipeline] bridge: $p.pf.* is older than $OUT.fam.copies.tsv: run proteins again" >&2; exit 2; }
   [ -s "$FASTA" ] || { echo "[rustle_pipeline] bridge needs --fasta" >&2; exit 2; }
   for t in gffread miniprot; do command -v "$t" >/dev/null || { echo "[rustle_pipeline] bridge needs $t on PATH" >&2; exit 2; }; done
-  { "$py" "$RP_DRIVER_DIR/protein_bridge.py" prep "$p.gtf" "$p.pf" "$OUT.fam.copies.tsv" "$OUT.bridge" \
-    && gffread -w "$OUT.bridge.bare.fa" -g "$FASTA" "$OUT.bridge.bare.gtf" && miniprot -S -t "${THREADS:-4}" "$OUT.bridge.bare.fa" "$OUT.bridge.query.faa" > "$OUT.bridge.paf" \
-    && "$py" "$RP_DRIVER_DIR/protein_bridge.py" table "$p.gtf" "$p.pf" "$p.pf.union.copies.tsv" "$OUT.bridge.paf" 0.35 "$OUT.bridge.copies.tsv.tmp" \
-    && mv "$OUT.bridge.copies.tsv.tmp" "$OUT.bridge.copies.tsv"; } > "$OUT.bridge.log" 2>&1 \
+  rs_run protein-bridge "$p.gtf" "$p.pf" "$OUT.fam.copies.tsv" "$p.pf.union.copies.tsv" "$FASTA" "$OUT.bridge" --threads "${THREADS:-4}" > "$OUT.bridge.log" 2>&1 \
     || { rm -f "$OUT".bridge.bare.* "$OUT.bridge.query.faa" "$OUT.bridge.copies.tsv.tmp"; echo "[rustle_pipeline] bridge failed (see $OUT.bridge.log); no other product is affected" >&2; exit 1; }
-  rm -f "$OUT".bridge.bare.* "$OUT.bridge.query.faa"
   say "bridge: $(tail -1 "$OUT.bridge.log") -> $OUT.bridge.copies.tsv"
 }
 
@@ -3596,30 +3592,28 @@ stage_proteins() {
   [ -s "$FASTA" ] || { echo "[rustle_pipeline] proteins needs --fasta" >&2; exit 2; }
   [ -z "${GFF:-}" ] || [ -s "$GFF" ] || { echo "[rustle_pipeline] proteins: --gff $GFF is missing or empty" >&2; exit 2; }
   for t in gffread ${GFF:+orfanage miniprot}; do command -v "$t" >/dev/null || { echo "[rustle_pipeline] proteins needs $t on PATH${GFF:+ (with --gff: the pixi bench environment, \`pixi shell -e bench\`)}" >&2; exit 2; }; done
-  # the hit tables of an earlier run go first (speed audit 2026-12-07: protein_families.py reuses one that exists, so new
-  # proteins met the old pairs); a failed run leaves no intermediates
+  # the hit tables of an earlier run go first (a failed step must not leave them beside new proteins); a failed run leaves no intermediates
   local pf_tmp=("$OUT.proteins.orfanage.gtf" "$OUT.proteins.sib.faa" "$OUT.proteins.gap.fa" "$OUT.proteins.gtf.tmp" "$OUT.proteins.tsv.tmp" "$OUT.proteins.pf.blastp.tmp" "$OUT.proteins.pf.sw.tsv.tmp")
   rm -f "$OUT".proteins.pf.* "$OUT.fam.strict.copies.tsv" "$OUT.fam.tier97.copies.tsv"   # the set stage_families removes: a failed step must not leave the old tables as current
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/transcript_proteins.py" --gtf "$gtf" --clusters "$OUT.fam.clusters.tsv" --genome "$FASTA" ${GFF:+--annotation "$GFF"} $open --out "$OUT.proteins" --threads "$THREADS" > "$OUT.proteins.log" 2>&1 \
+  rs_run transcript-proteins --gtf "$gtf" --clusters "$OUT.fam.clusters.tsv" --genome "$FASTA" ${GFF:+--annotation "$GFF"} $open --out "$OUT.proteins" --threads "$THREADS" > "$OUT.proteins.log" 2>&1 \
     || { rm -f "${pf_tmp[@]}" "$OUT.proteins.gtf" "$OUT.proteins.faa" "$OUT.proteins.tsv"; echo "[rustle_pipeline] proteins failed (see $OUT.proteins.log); no other product is affected" >&2; exit 1; }
   say "proteins: family transcripts by frame source: $(grep '^in a family' "$OUT.proteins.log" | awk '{printf "%s %s  ", $4, $5}')-> $OUT.proteins.gtf, .faa, .tsv"
   # strict family table (rows 2170 / 2171, user 2026-12-06: adopted where proteins exist; RUSTLE_STRICT_FAMILIES=0 skips):
   # a locus leaves its family only if its protein lies in another protein family AND no 0.97-identity group ties it to a staying locus
   [ "${RUSTLE_STRICT_FAMILIES:-1}" = 0 ] && return 0
-  local py=${RUSTLE_PYTHON:-python3} paf=$OUT.fam.loci.gated.paf; [ -s "$paf" ] || paf=$OUT.fam.loci.paf   # no minimap2-gate: the stock PAF
+  local paf=$OUT.fam.loci.gated.paf; [ -s "$paf" ] || paf=$OUT.fam.loci.paf   # no minimap2-gate: the stock PAF
   # repeat filter of the protein tier (row 2231, DEFAULT user 2026-12-08): the sidecar BED beside the genome, as in `members`
   local prep=$FASTA.protein_repeats.bed; [ -s "$prep" ] || prep=$FASTA.repeats.bed; prep=${RUSTLE_PROTEINS_REPEATS-$prep}
   if [ -n "${RUSTLE_PROTEINS_REPEATS:-}" ] && [ ! -s "$prep" ]; then echo "[rustle_pipeline] proteins: RUSTLE_PROTEINS_REPEATS=$RUSTLE_PROTEINS_REPEATS is missing or empty" >&2; exit 2; fi
   if [ "${RUSTLE_PROTEINS_SIMILAR:-1}" = 1 ]; then   # DEFAULT (user 2026-12-09): similar positions at 50, score floor 80, grouped by MCL
-    if [ "$PF_ALIGN" = sw ]; then export PF_MEASURE=similar PF_CLUSTER=mcl PF_SW_SCORE=${PF_SW_SCORE:-80} RUSTLE_MCL_PORT_BIN=${RUSTLE_MCL_PORT_BIN:-${BIN:-}/rustle}
-    elif [ "${RUSTLE_PROTEINS_SIMILAR:-}" = 1 ]; then echo "[rustle_pipeline] proteins: RUSTLE_PROTEINS_SIMILAR=1 needs the exact alignment (parasail in RUSTLE_PYTHON, no PF_ALIGN=blastp)" >&2; exit 2
+    if [ "$PF_ALIGN" = sw ]; then export PF_MEASURE=similar PF_CLUSTER=mcl PF_SW_SCORE=${PF_SW_SCORE:-80}
+    elif [ "${RUSTLE_PROTEINS_SIMILAR:-}" = 1 ]; then echo "[rustle_pipeline] proteins: RUSTLE_PROTEINS_SIMILAR=1 needs the exact alignment (PF_ALIGN=sw)" >&2; exit 2
     else say "proteins: no exact alignment (PF_ALIGN=$PF_ALIGN): families by 50 % identical positions and connected components, the rule before 2026-12-09"; fi
   fi
   if [ -n "$prep" ] && [ -s "$prep" ]; then export PF_MASK_BED=$prep; else unset PF_MASK_BED; say "proteins: repeat filter off (${RUSTLE_PROTEINS_REPEATS+switched off by RUSTLE_PROTEINS_REPEATS; }no $FASTA.protein_repeats.bed), open frames inside repeats keep their protein units"; fi
-  { { [ "$PF_ALIGN" = sw ] || command -v blastp >/dev/null; } && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$paf" ]; } || { say "proteins: strict family table skipped (needs blastp or parasail, $OUT.fam.copies.tsv and $paf)"; return 0; }
+  { { [ "$PF_ALIGN" = sw ] || command -v blastp >/dev/null; } && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$paf" ]; } || { say "proteins: strict family table skipped (needs blastp or PF_ALIGN=sw, $OUT.fam.copies.tsv and $paf)"; return 0; }
   if [ -s "$OUT.famreps.fam.loci.gated.paf" ]; then paf=$paf,$OUT.famreps.fam.loci.gated.paf; elif [ -s "$OUT.famreps.fam.loci.paf" ]; then paf=$paf,$OUT.famreps.fam.loci.paf; fi
-  # the three table steps run in `annot_utils`
-  { "$py" "$RP_DRIVER_DIR/protein_families.py" "$OUT.proteins" "$OUT.proteins.pf" "$THREADS" \
+  { rs_run protein-families "$OUT.proteins" "$OUT.proteins.pf" "$THREADS" \
     && rs_run family-tiers "$OUT.fam.copies.tsv" "$paf" 0.97 "$OUT.fam.tier97.copies.tsv" \
     && rs_run protein-tier "$OUT.proteins.gtf" "$OUT.proteins.pf.all.tsv" "$OUT.fam.copies.tsv" "$OUT.proteins.pf" \
     && rs_run veto-two-lines "$OUT.fam.copies.tsv" "$OUT.proteins.pf.veto.copies.tsv" "$OUT.fam.tier97.copies.tsv" "$OUT.fam.strict.copies.tsv"; } > "$OUT.fam.strict.log" 2>&1 \
