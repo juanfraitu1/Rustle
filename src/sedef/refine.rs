@@ -694,12 +694,12 @@ pub fn sedef_bed_columns(ops: &[u8], x: &[u8], y: &[u8], strand: char) -> String
             }
             OP_A => {
                 indel_b += 1;
-                up_a += (x[i].to_ascii_uppercase() != b'N' && x[i].is_ascii_uppercase()) as u64;
+                up_a += (!x[i].eq_ignore_ascii_case(&b'N') && x[i].is_ascii_uppercase()) as u64;
                 i += 1;
             }
             _ => {
                 indel_a += 1;
-                up_b += (y[j].to_ascii_uppercase() != b'N' && y[j].is_ascii_uppercase()) as u64;
+                up_b += (!y[j].eq_ignore_ascii_case(&b'N') && y[j].is_ascii_uppercase()) as u64;
                 j += 1;
             }
         }

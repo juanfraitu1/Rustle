@@ -1400,7 +1400,7 @@ fn lift(lo: &Liftover, chrom: &str, start: i64, end: i64) -> Option<(i64, i64)> 
     if lo.1.get(chrom).into_iter().flatten().any(|&(a, b)| start < b + GAP_GUARD && end > a - GAP_GUARD) {
         return None;
     }
-    let off = regimes.iter().filter(|r| start >= r.0).last().map_or(regimes[0].1, |r| r.1);
+    let off = regimes.iter().filter(|r| start >= r.0).next_back().map_or(regimes[0].1, |r| r.1);
     Some((start + off, end + off))
 }
 

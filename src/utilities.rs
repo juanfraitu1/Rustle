@@ -830,7 +830,7 @@ fn count_bam(txs: &[rustle::sample_counts::Tx], bam: &str, name: &str, split: ru
     let refs: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
     // a record that cannot be read ends the pass and is the function's error (it used to be left out of the counts)
     let mut bad = None;
-    let mut exons = |r: std::io::Result<noodles_bam::Record>| -> Result<Option<(String, Vec<(i64, i64)>)>> {
+    let exons = |r: std::io::Result<noodles_bam::Record>| -> Result<Option<(String, Vec<(i64, i64)>)>> {
         let r = r?;
         let fl = r.flags();
         if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() || fl.is_qc_fail() {
@@ -3271,7 +3271,7 @@ mod check_bam {
         let header = r.read_header()?;
         // the last minimap2 @PG line: the run that made these alignments
         let cl = header.programs().as_ref().values().filter(|m| m.other_fields().get(&pg::NAME).is_some_and(|v| v.as_slice() == b"minimap2"))
-            .filter_map(|m| m.other_fields().get(&pg::COMMAND_LINE).map(|v| v.to_string())).last();
+            .filter_map(|m| m.other_fields().get(&pg::COMMAND_LINE).map(|v| v.to_string())).next_back();
         let mm = cl.as_deref().map(mm2_opts);
         let (mut s, mut rec) = (Seen::default(), noodles_bam::Record::default());
         while (s.records as usize) < limit && r.read_record(&mut rec)? > 0 {

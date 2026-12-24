@@ -227,7 +227,7 @@
 #             individual's own assemblies, editing / dense / third / lone = flagged), PREFIX.hap.callable.bed,
 #             PREFIX.hap.transcripts.tsv, PREFIX.hap.gtf + .hap.fa (a transcript per haplotype). Substitutions only. The log
 #             warns when dense blocks hold >= 0.15 of the block sites (reads of another sample); HAP_MAX_SUBS=0.01 (opt-in,
-#             register 2335) leaves out reads with more substitutions than that. docs/HAPLOTYPES.md section 4.
+#             register 2335) leaves out reads with more substitutions than that. docs/PIPELINE.md, chapter Haplotypes per gene.
 #             OPT-IN RUSTLE_HAP_ONECOPY=BED (register 2574): regions with one copy in this individual (chrX / chrY of a male outside
 #             the pseudoautosomal regions). A PASS or lone site there gets FILTER onecopy (two groups of reads there are not
 #             two alleles; in testis two thirds of them are RNA editing in blocks the editing rule does not name).
@@ -701,7 +701,7 @@
 #     share of exon bases lowercase in --fasta): satellite and transposon-class families, on any masked genome, no BED needed.
 #     Does not catch rRNA reliably. May be set together with RUSTLE_EXCLUDE_BED (the lists are joined).
 #   RUSTLE_EXCLUDE_BED=BED (rows 1559 / 1749 / 1750): assign skips families whose copies mostly lie in the BED's intervals (a
-#     satellite-only list; docs/DATA.md). Unset: FASTA.exclude.bed when that sidecar exists (CHM13 has one since 2026-11-15, user);
+#     satellite-only list; docs/PIPELINE.md, Datasets). Unset: FASTA.exclude.bed when that sidecar exists (CHM13 has one since 2026-11-15, user);
 #     empty: off.
 #   RUSTLE_SOLE_CANDIDATE=1 (opt-in): assign reports a contested molecule with one candidate copy as `assigned`
 #     (sole_candidate = 1), the default before 2026-11-13. Default now: such a molecule is `tied` (user ruling, registers
@@ -767,7 +767,7 @@
 #   RUSTLE_SEDEF_BED=FILE turns on SD damping in `families` (unset: FASTA.sedef.bed when that sidecar exists; empty: off) (`--sd-damp-bed FILE --sd-damp ${RUSTLE_SD_DAMP:-0.25}`): edges
 #     between loci no SEDEF pair links are down-weighted before MCL (row 1580: HG002 held-out +0.160 precision at equal
 #     recall; A119b .802/.740 -> .925/.718). Set it whenever the genome has a SEDEF build (human CHM13, gorilla; paths in
-#     docs/DATA.md); RUSTLE_SD_DAMP=1 keeps the BED but turns damping off. Unset with no FASTA.sedef.bed sidecar, or set empty = off, the earlier products.
+#     docs/PIPELINE.md, Datasets); RUSTLE_SD_DAMP=1 keeps the BED but turns damping off. Unset with no FASTA.sedef.bed sidecar, or set empty = off, the earlier products.
 #     RUSTLE_SEDEF_BED=sdscan (OPT-IN, user 2026-12-16): the genome's own sd-scan BED in place of SEDEF's (stage `sd` runs first,
 #     cached; PREFIX.sd.prefix -> PREFIX.sd.bed), for families, sdcore and relatives; for genomes with no SEDEF build.
 #     sd-scan v6 vs SEDEF: recall 0.88 / precision 0.91 on CHM13, damping within the held-out bars (SDSCAN5 Amendment 8).
@@ -3043,7 +3043,7 @@ stage_families() {
     *) echo "[rustle_pipeline] RUSTLE_FAMILY_EDGE_RULE must be share or coverage (got '$RUSTLE_FAMILY_EDGE_RULE')" >&2; exit 2 ;;
   esac
   say "families: edge rule ${edge[*]}"
-  # RUSTLE_SEDEF_BED=FILE (SEDEF pairs BED of THIS genome; human CHM13 and gorilla have one, docs/DATA.md): SD damping ON at
+  # RUSTLE_SEDEF_BED=FILE (SEDEF pairs BED of THIS genome; human CHM13 and gorilla have one, docs/PIPELINE.md, Datasets): SD damping ON at
   # RUSTLE_SD_DAMP (default 0.25, row 1580 PASS on HG002 held-out, default per user 2026-11-09; 1 = off). Unset = no damping,
   # the same command as before. The factor is always passed, so an older binary cannot fall back to its own default.
   local sd=()
@@ -3823,7 +3823,7 @@ stage_assign() {
   # satellites: the chr13 HSat1A array is 618 of A119b's 1,565 families and the assign wall) join the skip list.
   # Use a SATELLITE-ONLY list (user decision 2026-11-15, rows 1749 / 1750): the whole censat v2.1 BED also holds `ct`
   # transition rows (NBPF, POTE, GOLGA) and generic `censat` rows (the TSPY / RBMY arrays), and the families it names held
-  # 682 of A119b's 1,765 true pairs. docs/DATA.md has the list (hsat / hor / dhor / mon / bsat / gsat / rDNA rows) and its command.
+  # 682 of A119b's 1,765 true pairs. docs/PIPELINE.md, chapter Datasets, has the list (hsat / hor / dhor / mon / bsat / gsat / rDNA rows) and its command.
   # The genome's own list as a sidecar, FASTA.exclude.bed, is used when RUSTLE_EXCLUDE_BED is unset (user 2026-11-15, as the
   # SEDEF sidecar of `families`); RUSTLE_EXCLUDE_BED= (empty) turns it off. CHM13's satellite-only list is linked that way.
   if [ -z "${RUSTLE_EXCLUDE_BED+x}" ] && [ -s "$FASTA.exclude.bed" ]; then RUSTLE_EXCLUDE_BED=$FASTA.exclude.bed; fi

@@ -94,7 +94,7 @@ pub fn float_repr(x: f64) -> String {
     let digits: String = mant.chars().filter(|c| *c != '.').collect();
     let n = digits.len() as i32;
     let body = if !(-4..16).contains(&exp) {
-        let m = if n > 1 { format!("{}.{}", &digits[..1], &digits[1..]) } else { digits.clone() };
+        let m = if n > 1 { format!("{}.{}", &digits[..1], &digits[1..]) } else { digits };
         format!("{m}e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs())
     } else if exp >= 0 {
         if n <= exp + 1 {

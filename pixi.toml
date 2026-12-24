@@ -7,7 +7,7 @@ channels = ["conda-forge", "bioconda"]
 platforms = ["linux-64"]
 
 [dependencies]
-# the shipped read mapping is minimap2 2.30 (docs/DATA.md; HG002 and sim.py use the same settings)
+# the shipped read mapping is minimap2 2.30 (docs/PIPELINE.md, Datasets)
 minimap2 = "==2.30"
 samtools = "==1.22.1"
 mmseqs2 = "==18.8cc5c"   # src/: one Command::new("mmseqs"); pinned 2026-12-10 at the version every result was made with
@@ -68,7 +68,7 @@ minimap2 = "==2.30"
 IsoCon = "==0.3.3"
 
 [feature.flair.dependencies]
-# FLAIR 3.0.0, the comparator in REPRODUCE.md. Own environment so it cannot shadow anything else (§6q6).
+# FLAIR 3.0.0, the comparator. Own environment so it cannot shadow anything else (§6q6).
 flair = "==3.0.0"
 bedtools = "*"
 minimap2 = "==2.30"

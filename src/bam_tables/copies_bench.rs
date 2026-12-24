@@ -334,7 +334,7 @@ fn from_annotation(gff: &str) -> Result<Source> {
         if f.len() < 9 || !matches!(f[2], "transcript" | "exon") {
             continue;
         }
-        let at = |k: &str| f[8].split(';').filter_map(|x| x.split_once('=')).filter(|x| x.0 == k).last().map(|x| x.1);
+        let at = |k: &str| f[8].split(';').filter_map(|x| x.split_once('=')).filter(|x| x.0 == k).next_back().map(|x| x.1);
         let Some(up) = at("Parent") else { continue };
         if f[2] == "exon" {
             if let Some(g) = gene_of.get(up) {

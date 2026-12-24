@@ -535,7 +535,7 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
                 ends_done = hits.iter().map(|h| format!("{}:{}-{}", ["L", "R"][h.side as usize], h.intron.0, h.intron.1)).collect();
             }
             let seq: Vec<u8> = r.sequence().iter().collect();
-            let (new, done) = if introns(start, &cig).0.iter().any(|iv| cands.contains_key(iv)) { fix_all(&cig, start, &seq, cands, &fetch) } else { (cig.clone(), Vec::new()) }; // an empty sequence fits nothing: the script skips such a read
+            let (new, done) = if introns(start, &cig).0.iter().any(|iv| cands.contains_key(iv)) { fix_all(&cig, start, &seq, cands, &fetch) } else { (cig, Vec::new()) }; // an empty sequence fits nothing: the script skips such a read
             if done.is_empty() && ends_done.is_empty() {
                 return keep(at, None);
             }

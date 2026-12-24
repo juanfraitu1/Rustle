@@ -8,6 +8,9 @@ set -euo pipefail
 MODE=${1:?golden|check}; D=${2:-${IDENTITY_GOLDEN:-run/identity}}
 case $MODE in golden) ;; check) [ -d "$D/golden" ] || { echo "[identity] no $D/golden: run '$0 golden' on the old build first" >&2; exit 2; };; *) echo "golden or check, not '$MODE'" >&2; exit 2;; esac
 REPO=$(cd "$(dirname "$0")/.." && pwd); mkdir -p "$D"; D=$(cd "$D" && pwd)
+# DIR/run, new and golden are deleted below: only in a folder that was empty or that this script made
+[ -e "$D/.identity_check" ] || [ -z "$(ls -A "$D")" ] || { echo "[identity] $D holds other files: name a new or empty folder" >&2; exit 2; }
+: > "$D/.identity_check"
 rm -rf "$D/run" "$D/new"   # both runs use the path DIR/run, so a path written into a product is the same in both
 bash "$REPO/test_data/usage_example/run.sh" "$D/run" "${THREADS:-8}" > "$D/$MODE.log" 2>&1 || { tail -5 "$D/$MODE.log"; echo "[identity] THE RUN FAILED ($D/$MODE.log)"; exit 1; }
 if [ "$MODE" = golden ]; then rm -rf "$D/golden"; mv "$D/run" "$D/golden"; echo "[identity] saved $D/golden"; exit 0; fi

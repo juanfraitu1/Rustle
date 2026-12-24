@@ -278,7 +278,7 @@ impl GenomeIndex {
                 };
             }
             if let Some(w) = cur {
-                jobs.push((c.clone(), w.0, w.1));
+                jobs.push((c, w.0, w.1));
             }
         }
         let file = File::open(path).with_context(|| format!("failed to open FASTA: {}", path))?;

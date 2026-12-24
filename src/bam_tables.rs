@@ -1377,7 +1377,7 @@ fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check
                     }
                     // the read's 5' end: capped = a soft clip of 1-3 bases, all G in the read's sense; uninformative when
                     // the genome base before it is G (the extra G would align)
-                    let (p5, up) = if rev { (p - 1, base(p).map(|b| b.to_ascii_uppercase() == b'C')) } else { (start, if start > 0 { base(start - 1).map(|b| b.to_ascii_uppercase() == b'G') } else { None }) };
+                    let (p5, up) = if rev { (p - 1, base(p).map(|b| b.eq_ignore_ascii_case(&b'C'))) } else { (start, if start > 0 { base(start - 1).map(|b| b.eq_ignore_ascii_case(&b'G')) } else { None }) };
                     let sq = rec.sequence();
                     let capped = match if rev { last_op } else { first_op } {
                         Some((Kind::SoftClip, k)) if (1..=3).contains(&k) && k <= sq.len() => {

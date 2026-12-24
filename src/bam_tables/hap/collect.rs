@@ -163,7 +163,7 @@ fn phase(reads: &[&Read], rules: &Rules) -> Phase {
             ph.insert(j, if v > 0 { 1 } else { -1 });
         }
     };
-    let mut left = site.clone();
+    let mut left = site;
     let mut blocks: Vec<BTreeMap<i64, i64>> = Vec::new();
     while left.iter().any(|s| *s) {
         let b = grow(&left);

@@ -3,7 +3,7 @@
 : "${PAGES_DATA:?root of the inputs that samples.tsv and tools.tsv name (reads, genomes, annotations, assemblies of the other tools)}"
 RUSTLE_REPO=${RUSTLE_REPO:-$HOME/Rustle}                  # tools/rustle_pipeline.sh, pages/lib/famtruth.py
 RUSTLE_BIN=${RUSTLE_BIN:-$HOME/rustle_target/release}     # the Rustle binaries
-RUSTLE_ENV=${RUSTLE_ENV:-}                                # optional file to source: the repo's bench environment + the DENOVO_* truth files (docs/DATA.md)
+RUSTLE_ENV=${RUSTLE_ENV:-}                                # optional file to source: the repo's bench environment + the DENOVO_* truth files (docs/PIPELINE.md, Datasets)
 PAGES_PATH=${PAGES_PATH:?directories, colon-separated, with python3, gffcompare 0.12.10, samtools, stringtie 3.0.4 and pixi}
 SQANTI_BIN=${SQANTI_BIN:-}                                # bin of the SQANTI3 6.1 environment (sqanti3_qc.py)
 FLAIR_PATH=${FLAIR_PATH:-}                                # directories with flair 3.0.1

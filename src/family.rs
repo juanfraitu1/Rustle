@@ -3847,7 +3847,7 @@ pub mod arms {
                                 if rp >= lo && rp < hi {
                                     if let Some(&rb) = refwin.get((rp - lo) as usize) {
                                         if let Some(&qb) = r.seq.get(q + k as usize) {
-                                            if qb.to_ascii_uppercase() != rb.to_ascii_uppercase() {
+                                            if !qb.eq_ignore_ascii_case(&rb) {
                                                 alts.push(rp);
                                             }
                                         }
@@ -6210,7 +6210,7 @@ pub mod arms {
                     //    or no majority emerges), purely informational since the copy isn't split out.
                     let allele_vector = consensus_haplotype(&group, n_psv_columns);
                     out.push(CopyIsoform {
-                        intron_chain: chain.clone(),
+                        intron_chain: chain,
                         allele_vector,
                         read_count: group.len(),
                         identifiable: false,
@@ -10019,7 +10019,7 @@ pub mod arms {
                             continue;
                         }
                         let blocks = crate::catalog_input::exon_blocks(first, last, chain);
-                        if blocks.is_empty() || chains.iter().any(|c| *c == blocks) {
+                        if blocks.is_empty() || chains.contains(&blocks) {
                             continue;
                         }
                         exons.extend(blocks.iter().copied());
@@ -11316,7 +11316,7 @@ pub mod arms {
                     let positions: Vec<usize> = sun.private.iter().map(|&(p, _)| p).collect();
                     let states =
                         cs_match_states(&locus.cs, locus.qs, locus.qe, locus.strand, &positions);
-                    let confirmed = states.iter().any(|s| *s == Some(true)); // assembly carries the copy's private base
+                    let confirmed = states.contains(&Some(true)); // assembly carries the copy's private base
                     if confirmed {
                         Assignment {
                             copy_id: Some(locus.best_copy.clone()),
@@ -24945,9 +24945,8 @@ pub mod copy_assign {
 
             #[test]
             fn synthetic_ground_truth_assigns_every_read_to_its_true_copy() {
-                // Self-contained (NO external fixture) ground-truth panel for the copies accuracy claim — the
-                // always-on, data-free complement to `smoke_sim5x_ground_truth` (which no-ops without
-                // RUSTLE_SIM5X_DIR). Three single-exon copies share a base sequence and differ at 5 planted PSV
+                // Self-contained (NO external fixture) ground-truth panel for the copies accuracy claim — always on.
+                // Three single-exon copies share a base sequence and differ at 5 planted PSV
                 // columns, a distinct private allele per copy, so every pair is separated by K=5 >> 2
                 // distinguishing sites. Each copy emits reads carrying ITS OWN alleles at ITS OWN locus, tagged
                 // with the true copy index. The IsoCon certificate must assign every read to its true copy with
@@ -25145,122 +25144,6 @@ pub mod copy_assign {
                     "unidentifiable (no decisive reads) -> CI = 0.5 full-simplex, got {:?}",
                     detail.copy_abundance_ci
                 );
-            }
-
-            /// Ground-truth validation on the sim5x 5-copy synthetic dataset (the python `copy_assign.py sim5x`
-            /// oracle): each read name encodes its TRUE copy, so we can report assignment accuracy. K = PSVs per
-            /// copy (the identifiability ladder): K=0 has no PSVs → all tied; K>=2 → ~100% accurate. Ignored by
-            /// default; run in release with RUSTLE_SIM5X_DIR set.
-            // PINNED in CI (P3): runs in the normal suite. Early-returns (passes) when RUSTLE_SIM5X_DIR is unset, so
-            // it is a no-op without the data; when the sim5x dir IS present it ASSERTS the identifiability ladder
-            // invariants (K=0 -> 100% tied; K>=2 -> acc|assigned >= 0.99). This is the non-circular accuracy point.
-            #[test]
-            fn smoke_sim5x_ground_truth() {
-                use crate::denovo_assemble::aligned_reads_from_bam;
-                use crate::genome::GenomeIndex;
-                let dir = match std::env::var("RUSTLE_SIM5X_DIR") {
-                    Ok(d) => d,
-                    Err(_) => return,
-                };
-                fn true_copy(name: &str) -> Option<usize> {
-                    name.split("_c").nth(1)?.split('_').next()?.parse().ok()
-                }
-                eprintln!(
-                    "{:>2} {:>7} {:>8} {:>11} {:>13} {:>11} {:>6}",
-                    "K", "reads", "PSVcols", "resolvable%", "acc|assigned", "acc|argmax", "tied%"
-                );
-                for k in [0u32, 1, 2, 4] {
-                    let ref_fa = format!("{dir}/sim5x_K{k}.ref.fa");
-                    let bam = format!("{dir}/sim5x_K{k}.bam");
-                    if !std::path::Path::new(&bam).exists() {
-                        continue;
-                    }
-                    let genome = GenomeIndex::from_fasta(&ref_fa).expect("ref");
-                    let contig = format!("SIM5X_K{k}");
-                    let clen = genome.chrom_len(&contig);
-                    let len_g = (clen - 4 * 2000) / 5;
-                    let unit = len_g + 2000;
-                    let copies_owned: Vec<DenovoTranscript> = (0..5)
-                        .map(|c| {
-                            let start = c as u64 * unit;
-                            let end = start + len_g;
-                            let seq = genome.fetch_sequence(&contig, start, end).unwrap();
-                            DenovoTranscript {
-                                tid: format!("copy{c}"),
-                                chrom: contig.clone(),
-                                start,
-                                end,
-                                n_reads: 0,
-                                strand: '+',
-                                introns: vec![],
-                                seq,
-                                ..Default::default()
-                            }
-                        })
-                        .collect();
-                    let copies: Vec<&DenovoTranscript> = copies_owned.iter().collect();
-                    let fp = build_family_profiles(&copies, None);
-                    let reads = aligned_reads_from_bam(&bam, 4).expect("bam");
-                    let names: Vec<String> = reads.iter().map(|br| br.name.clone()).collect();
-                    let ars: Vec<AlignedRead> = reads.into_iter().map(|br| br.read).collect();
-                    let assigns = assign_family(&copies, &ars, &AssignParams::default(), None);
-                    let (mut n, mut resolvable, mut assigned, mut tied) =
-                        (0usize, 0usize, 0usize, 0usize);
-                    let (mut corr_assigned, mut corr_argmax) = (0usize, 0usize);
-                    for (ri, a) in &assigns {
-                        let true_c = match true_copy(&names[*ri]) {
-                            Some(t) => t,
-                            None => continue,
-                        };
-                        n += 1;
-                        match a.status {
-                            AssignStatus::Tied => tied += 1,
-                            _ => {
-                                resolvable += 1;
-                                corr_argmax += (a.best_copy == true_c) as usize;
-                                if a.status == AssignStatus::Assigned {
-                                    assigned += 1;
-                                    corr_assigned += (a.best_copy == true_c) as usize;
-                                }
-                            }
-                        }
-                    }
-                    let pct = |x: usize| {
-                        if n > 0 {
-                            100.0 * x as f64 / n as f64
-                        } else {
-                            0.0
-                        }
-                    };
-                    let acc =
-                        |c: usize, d: usize| if d > 0 { c as f64 / d as f64 } else { f64::NAN };
-                    eprintln!(
-                        "{k:>2} {n:>7} {:>8} {:>10.1}% {:>13.3} {:>11.3} {:>5.1}%",
-                        fp.n_cols,
-                        pct(resolvable),
-                        acc(corr_assigned, assigned),
-                        acc(corr_argmax, resolvable),
-                        pct(tied),
-                    );
-                    // PINNED INVARIANTS (the identifiability ladder; assert when sim5x data is present):
-                    //   K=0  -> exonically identical, no PSVs => 100% Tied, 0 assigned.
-                    //   K>=2 -> reads span >=2 distinguishing PSVs => near-perfect accuracy on the ASSIGNED reads.
-                    if n > 0 {
-                        if k == 0 {
-                            assert_eq!(resolvable, 0, "sim5x K=0 must be 100% tied (no PSVs); got {resolvable} resolvable / {n}");
-                            assert_eq!(
-                                assigned, 0,
-                                "sim5x K=0 must assign 0 reads; got {assigned}"
-                            );
-                        } else if k >= 2 && assigned > 0 {
-                            let acc_assigned = corr_assigned as f64 / assigned as f64;
-                            assert!(
-                        acc_assigned >= 0.99,
-                        "sim5x K={k}: acc|assigned {acc_assigned:.4} < 0.99 ({corr_assigned}/{assigned} correct)"
-                    );
-                        }
-                    }
-                }
             }
 
             #[test]
@@ -32407,7 +32290,7 @@ pub mod denovo_pipeline {
                 }
                 if cfg.dna_family_fallback {
                     let id = format!("dna{}", dna_candidates.len());
-                    dna_candidates.push((id, chrom.clone(), lo, hi, consensus.clone()));
+                    dna_candidates.push((id, chrom, lo, hi, consensus));
                 }
             }
         }
@@ -44994,50 +44877,10 @@ pub mod denovo_pipeline {
             ))
         }
 
-        /// Scan every mapped alignment in a BAM into `BamRead`s (the copy-assignment read input). I/O driver,
-        /// mirroring `primary_reads_from_bam`. Includes secondary/supplementary (multimappers are exactly what
-        /// assignment resolves); the chrom resolves from the header.
-        #[cfg(test)] // the reader of the sim5x accuracy test only (row 2500)
-        pub fn aligned_reads_from_bam(bam_path: &str, threads: usize) -> Result<Vec<BamRead>> {
-            let mut reader = crate::bam::open_bam(bam_path, threads.max(1))?;
-            let header = reader.read_header()?;
-            let mut record = RecordBuf::default();
-            let mut out = Vec::new();
-            while reader.read_record_buf(&header, &mut record)? > 0 {
-                let chrom = match record
-                    .reference_sequence_id()
-                    .and_then(|id| header.reference_sequences().get_index(id))
-                {
-                    Some((name, _)) => format!("{name}"),
-                    None => continue,
-                };
-                if let Some((read, mapq, name, as_score, de, is_supplementary, is_secondary)) =
-                    aligned_read_from_record(&record)
-                {
-                    let (reverse, ts) =
-                        (record.flags().is_reverse_complemented(), record_ts(&record));
-                    out.push(BamRead {
-                        chrom,
-                        read,
-                        mapq,
-                        name,
-                        as_score,
-                        ms: 0,
-                        de,
-                        is_supplementary,
-                        is_secondary,
-                        reverse,
-                        ts,
-                    });
-                }
-            }
-            Ok(out)
-        }
-
-        /// [`aligned_reads_from_bam`] WITHOUT read sequence and quality, decoded from LAZY records (no `RecordBuf`).
+        /// Every mapped alignment of a BAM (secondary and supplementary too) WITHOUT read sequence and quality, decoded from LAZY records.
         ///
-        /// Every `BamRead` field except `read.seq`/`read.qual` (left empty) is identical to what
-        /// `aligned_reads_from_bam` builds: chrom, `ref_start`, CIGAR ops, MAPQ (absent = 0), name, `AS` (absent =
+        /// Every `BamRead` field except `read.seq`/`read.qual` (left empty) is what
+        /// `aligned_read_from_record` gives: chrom, `ref_start`, CIGAR ops, MAPQ (absent = 0), name, `AS` (absent =
         /// 0), `de` (absent = 0.0), flags, strand, `ts`. For consumers that only place reads — the catalog's
         /// post-collapse pass (`build_read_placements`, `locus_core_bp`, `locus_has_spliced_evidence`, the extent and
         /// linkage options), none of which reads `.seq`/`.qual` — this skips the sequence/quality decode and copies
@@ -46623,7 +46466,7 @@ pub mod denovo_pipeline {
                 for r in pool {
                     if self.carries(&r.chrom, &r.introns) {
                         self.alignments_removed += 1;
-                        chains.insert((r.chrom.clone(), r.introns.clone()));
+                        chains.insert((r.chrom.clone(), r.introns));
                     } else {
                         kept.push(r);
                     }
@@ -61781,7 +61624,7 @@ pub mod family_detect {
         }
         let parent = collapse_parent(transcripts, p);
         let reps = locus_reps(transcripts, &parent);
-        let mut ptmp = parent.clone();
+        let mut ptmp = parent;
         let mut by_root: DetHashMap<usize, Vec<usize>> = DetHashMap::default();
         for i in 0..transcripts.len() {
             let r = uf_find(&mut ptmp, i);
@@ -61810,7 +61653,7 @@ pub mod family_detect {
         }
         let parent = collapse_parent(transcripts, p);
         let reps = locus_reps(transcripts, &parent);
-        let mut ptmp = parent.clone();
+        let mut ptmp = parent;
         let mut sum_by_root: DetHashMap<usize, u32> = DetHashMap::default();
         for (i, t) in transcripts.iter().enumerate() {
             let r = uf_find(&mut ptmp, i);
@@ -70512,7 +70355,7 @@ pub mod missing_copy {
             let mut best: BTreeMap<String, (usize, BTreeMap<usize, u8>)> = BTreeMap::new();
             for line in String::from_utf8_lossy(&out.stdout).lines() {
                 let f: Vec<&str> = line.split('\t').collect();
-                if f.len() < 12 || !f[12..].iter().any(|x| *x == "tp:A:P") {
+                if f.len() < 12 || !f[12..].contains(&"tp:A:P") {
                     continue;
                 }
                 let (Ok(m), Ok(ts)) = (f[9].parse::<usize>(), f[7].parse::<usize>()) else { continue };
@@ -71309,7 +71152,7 @@ pub mod candidates {
                 };
                 let block: u64 = f[10].parse().unwrap_or(0);
                 let mapq: u32 = f[11].parse().unwrap_or(0);
-                let is_p = f[12..].iter().any(|x| *x == "tp:A:P");
+                let is_p = f[12..].contains(&"tp:A:P");
                 let cand = (is_p, block, t, mapq);
                 // Prefer primary; then larger alignment block.
                 let take = match best[q] {

@@ -4954,8 +4954,8 @@ fn mono_primed_read(seq: &[u8], a: usize, b: usize, contig_end: bool) -> bool {
     let n = seq.len();
     let (lo, hi) = if contig_end {
         (
-            seq.iter().take_while(|x| x.to_ascii_uppercase() == b'T').count(),
-            n - seq.iter().rev().take_while(|x| x.to_ascii_uppercase() == b'A').count(),
+            seq.iter().take_while(|x| x.eq_ignore_ascii_case(&b'T')).count(),
+            n - seq.iter().rev().take_while(|x| x.eq_ignore_ascii_case(&b'A')).count(),
         )
     } else {
         (0, n)
@@ -6111,8 +6111,8 @@ fn tss_fit_null(base: &[&TssTx], ix: &TssIndex) -> Option<TssNull> {
         }
     }
     let a = if den > 0.0 { (num / den).max(0.0) } else { 0.0 };
-    let mut nd = vec![0u64; TSS_W];
-    let mut atd = vec![0u64; TSS_W];
+    let mut nd = [0u64; TSS_W];
+    let mut atd = [0u64; TSS_W];
     for p in &strata {
         for i in 0..p.n.len() {
             nd[i] += p.n[i];
@@ -8789,7 +8789,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         // instead of the aligner's primary flag. Under --assemble-only (or when no family was detected) the
         // historical primary pool is used byte-identically.
         let resolved_primary: Vec<PrimaryRead> = if args.assemble_only || fams.is_empty() {
-            primary.clone()
+            primary
         } else {
             // Helper: reduce a BamRead (primary or routed secondary/supplementary) to the Pass-1 input shape.
             let bam_to_primary = |br: &BamRead| -> PrimaryRead {
@@ -9905,8 +9905,8 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                                     .filter(|(_, a)| a.best_copy == ci && !(a.origin_rejected && a.n_candidates == 0))
                                     .count(),
                             ),
-                            family_id: cf.clone(),
-                            copy_idx: cidx.clone(),
+                            family_id: cf,
+                            copy_idx: cidx,
                         });
                     }
                 }
@@ -10606,7 +10606,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                         uniq,
                         asg,
                         abst,
-                        uniq_tid: uniq_tid.clone(),
+                        uniq_tid,
                     });
                 } else {
                     gtf_lines.push(tline);

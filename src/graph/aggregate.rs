@@ -256,7 +256,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
             if let Some(n) = resolve(k, get(&r, "locus")) {
                 a.entry(n.clone()).or_default().entry("missing_status".into()).or_default().insert(get(&r, "status").into());
                 if get(&r, "status") == "fired" {
-                    a.entry(n.clone()).or_default().entry("missing".into()).or_default().insert(get(&r, "verdict").into());
+                    a.entry(n).or_default().entry("missing".into()).or_default().insert(get(&r, "verdict").into());
                 }
             }
         }
