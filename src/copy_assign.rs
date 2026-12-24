@@ -266,8 +266,8 @@ struct Args {
     /// `r3` (the v3 rule): `r2` whose own-promoter tier also needs `V1 > N_span` (N_span = the spliced primaries from
     /// upstream of J's donor to beyond its acceptor, J's reads included); its TSVs add `L`, `tier` and `N`.
     /// `list:<path>` (the prereg's NULL arm) flags the junctions listed in a TSV instead (header naming contig|chrom,
-    /// donor|intron_start_1b, acceptor|intron_end_1b, strand; 1-based inclusive intron: the scorer's
-    /// `readthrough_eval.py null` list or an arm's own `<out>.readthrough_junctions.tsv`), same removal and outputs
+    /// donor|intron_start_1b, acceptor|intron_end_1b, strand; 1-based inclusive intron: a list
+    /// of your own or an arm's `<out>.readthrough_junctions.tsv`), same removal and outputs
     /// (`rule` = `list`).
     #[arg(long, default_value_t = false)]
     assemble_only: bool,
@@ -394,8 +394,8 @@ struct Args {
     #[arg(long, default_value_t = false)]
     gtf_tpm: bool,
 
-    /// ⭐ RG3 REGROUP AFTER POLISH (`docs/archive/2026-09/PREREG_locus_representatives_2026-09-26.md` §2.1; reference
-    /// implementation `rg3.py` ec17e540, to which the GTF is byte-identical on the dev contigs). A `gene_id`
+    /// ⭐ RG3 REGROUP AFTER POLISH (`docs/archive/2026-09/PREREG_locus_representatives_2026-09-26.md` §2.1; the
+    /// prototype gave the same GTF byte for byte on the dev contigs). A `gene_id`
     /// is the assembler's PRE-polish shared-junction component, named after its representative's non-unique
     /// base tid. The polish can leave one holding transcripts that no longer belong together: a GHOST (the
     /// only bridging transcript of a readthrough-fused pair was dropped, so two genes keep one name) or a
@@ -414,8 +414,7 @@ struct Args {
     #[arg(long, default_value_t = false)]
     gtf_regroup: bool,
 
-    /// ⭐ BRIDGE-AWARE REGROUPING (`family::bridge_regroup`, the port of the frozen `bench/f1_bridge.py` 37ee8e77
-    /// and `f1v2.py` b4e788ad, byte-identical to them on their held-out inputs). A BRIDGE is a transcript whose intron
+    /// ⭐ BRIDGE-AWARE REGROUPING (`family::bridge_regroup`). A BRIDGE is a transcript whose intron
     /// J is the only link between the other transcripts of its `gene_id` upstream and downstream of J, when the
     /// upstream side has a PAS-proven 3' cluster of reads ending inside J's intron (`--polish-tes`'s cluster rule) and
     /// the downstream side reads starting inside it at their own promoter (the readthrough filter's V1 >= 1).
@@ -602,7 +601,7 @@ struct Args {
     /// `2*reads(x) >= reads(y)`. Among qualifying x the one with the most reads is named (ties: the first
     /// `transcript_id` in byte order). Mono-exonic transcripts and the longest chain of a locus are never
     /// flagged, and every flag is decided on the input set (a flagged x can still name, or be named).
-    /// Reads-only, so legal de novo. Port of `compat_collapse.py` e14c5646 without a guard.
+    /// Reads-only, so legal de novo; without a guard.
     ///
     /// * `off` (default): byte-identical to a run without this flag.
     /// * `tag`: output-only. The transcript line of each flagged y ends with
@@ -774,14 +773,6 @@ struct Args {
     /// unset is byte-identical to before it existed.
     #[arg(long, default_value_t = 20_000)]
     poa_cap: usize,
-    /// Per-family multimapper read-pool cap (`copies_materialize::READ_CAP`, `MaterializeConfig::read_cap`).
-    /// EXPOSED HERE FOR AUDITABILITY ONLY: `copies_materialize` is a Rust byte-parity port of the Python
-    /// genome-wide-catalog materializer (`bench/copies_vg_visualization.py::materialize_family`) that no
-    /// `src/*.rs` binary — including this one — imports, so this flag is currently a NO-OP in
-    /// `copy_assign` (parses so `RUSTLE_READ_CAP`/CLI usage never hard-errors; a non-default value warns at
-    /// startup rather than silently doing nothing). Default 6000 matches the constant.
-    #[arg(long, default_value_t = 6_000)]
-    read_cap: usize,
     /// Co-located window (bp): copies must cluster within this span.
     #[arg(long, default_value_t = 5_000_000)]
     win: u64,
@@ -805,7 +796,7 @@ struct Args {
     /// appear as separate genes at their own loci, tagged `family_id`/`copy_index`/`multicopy "true"`; all
     /// other loci are ordinary isoforms (`multicopy "false"`). Annotation-free (intron-chain collapse + the
     /// canonical-junction gate; no short-read junction correction). Independent of the assignment outputs;
-    /// default off. Pair with `bench/igv_tracks.py` for the copy-coloured reads.
+    /// default off.
     #[arg(long, default_value_t = false)]
     gtf: bool,
     /// ⭐ §6hn/§6ho (PREREG 95409846): with `--gtf`, emit the GTF copies BELIEVES. Family isoforms are grouped
@@ -835,8 +826,8 @@ struct Args {
     /// Default off, byte-identical when unset.
     #[arg(long, default_value_t = false)]
     rescue_singletons: bool,
-    /// missing (`docs/superpowers/specs/2026-09-10-missing-flag-pass-integration-design.md`): port of
-    /// `bench/missing_copy_flag_pass.py`'s missing-copy detector. Requires `--families`. Adds `missing_copy_flag`/`missing_copy_class`/
+    /// missing (`docs/superpowers/specs/2026-09-10-missing-flag-pass-integration-design.md`): the
+    /// missing-copy detector. Requires `--families`. Adds `missing_copy_flag`/`missing_copy_class`/
     /// `missing_copy_rate_per_kb`/`missing_copy_p`/`missing_copy_n_rejected` columns to `<out>.family_join.tsv` and writes
     /// `<out>.missing_copy_loci.tsv`. Default off, byte-identical when unset.
     #[arg(long, default_value_t = false)]
@@ -1029,12 +1020,6 @@ struct Args {
     /// help lists the other changes of that date (R3, R15).
     #[arg(long, default_value_t = false)]
     union_certificate: bool,
-    /// One-flag IGV bundle: implies `--dump-psv` (the PSV genotype matrix), so a subsequent
-    /// `bench/igv_tracks.py --assignments <out>.assignments.tsv --bam <bam> --regions <regions> --out <out>`
-    /// emits `<out>.tagged.bam` (reads coloured by assigned copy), `<out>.copies.bed`, and `<out>.psv.vcf`
-    /// (PSVs as an IGV variant track, copies as samples) — everything IGV needs to SEE each assignment.
-    #[arg(long, default_value_t = false)]
-    igv: bool,
     /// Decisive-margin τ: the minimum log-likelihood-ratio over the runner-up copy to call a read ASSIGNED
     /// (else AMBIGUOUS); the single calibrated knob that replaces the vote-count (min_psv, margin) integers.
     /// τ = ln((1−p)/p) for a target per-read misassignment p (τ=6.9 default ≈ p 1e-3, the adapted-Eichler AS≥10
@@ -1153,14 +1138,11 @@ struct Args {
     /// the family's longest molecule (the §6fd rule). Without the columns both arms are byte-identical.
     #[arg(long, default_value_t = false)]
     read_star_pad_locus: bool,
-    /// Accepted for old command lines; it is the default since 2026-11-13 (see `--sole-candidate`).
-    #[arg(long, default_value_t = false)]
-    no_sole_candidate: bool,
     /// Opt-in (L3, §6fi; the default before 2026-11-13): report a contested molecule with exactly one candidate copy
     /// as `assigned` with `sole_candidate = 1` when that candidate passes the origin certificate. Default (user rulings
     /// 2026-11-13, registers 787 / 1656 / 1695): such a molecule is `tied`, with or without `--tie-ms` or
     /// `--union-certificate`: its tie partner is outside the catalog and no site decides it.
-    #[arg(long, default_value_t = false, conflicts_with = "no_sole_candidate")]
+    #[arg(long, default_value_t = false)]
     sole_candidate: bool,
     /// ⭐ §6ha (user 2026-09-09; PREREG_best_by_psv_score_2026-09-09.md): escape hatch — pick read-star's BEST
     /// candidate (`bk`) by alignment (aligned bases − substitutions over the whole read), the pre-2026-09-09
@@ -1189,7 +1171,7 @@ struct Args {
     /// `<out>.family_join.tsv`.
     #[arg(long, default_value_t = false)]
     dump_star: bool,
-    /// spec 2026-10-12-population-fixed-psvs: a `psv_population.tsv` (bench/popfix/table.py). Writes
+    /// spec 2026-10-12-population-fixed-psvs: a `psv_population.tsv` (columns: its parser, `parse_psv_population`). Writes
     /// `<out>.population_tier.tsv`, one row per (molecule, family) that goes through the read-star certificate — on the
     /// default path every AS-tied molecule, contested (primary MAPQ < 60) or not; under `--no-as-tied-only` every
     /// molecule, including the uncontested ones that then fall back to their placement (see `--psv-fixed-only`) — plus
@@ -1370,8 +1352,8 @@ struct Args {
     em_eps: f64,
 
     /// Reference-free RNA single-copy expression floor (lambda_global): the genome-wide median
-    /// n_reads over single-copy transcripts, precomputed by
-    /// `bench/rna_copy_number_depth.py::global_single_copy_anchor` -- an RNA-only quantity, NOT
+    /// n_reads over single-copy transcripts, as
+    /// `gw-family-catalog --single-copy-baseline` writes it -- an RNA-only quantity, NOT
     /// genomic. When given, enables the `depth_cn` column of `<out>.famcn_readonly.tsv` (else
     /// `NA`); this file is ALWAYS written (additive; independent of every other output).
     #[arg(long)]
@@ -3111,9 +3093,9 @@ fn copy_span_lifts(
             std::fs::File::create(&fa).map_err(|e| anyhow::anyhow!("copy-span lifts: cannot write {fa}: {e}"))?,
         );
         for (i, (c, s0, e0)) in spans.iter().enumerate() {
-            let seq = gi.fetch_sequence(c, *s0, *e0).unwrap_or_default();
+            let seq = gi.fetch_slice(c, *s0, *e0).with_context(|| format!("copy-span lifts: the genome has no {c}:{s0}-{e0}"))?;
             writeln!(fh, ">{i}")?;
-            fh.write_all(&seq)?;
+            fh.write_all(seq)?;
             fh.write_all(b"\n")?;
         }
         fh.flush()?;
@@ -7662,9 +7644,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             if args.psv_read_filter { "1" } else { "0" },
         );
     }
-    if args.igv {
-        args.dump_psv = true; // --igv is a bundle: it also dumps the PSV matrix
-    }
     // --gff: parsed ONCE before the sweep into the annotation axis intervals (None => every in-genome copy in
     // the --phase copy graph stays AnnotationUnknown, byte-identical to the no-flag path).
     let annotation: Option<Vec<(String, u64, u64)>> = args
@@ -8061,16 +8040,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                 "[copy_assign] WARNING: --absent-min-clusters={n} has no effect without --absent-copies"
             );
         }
-    }
-    // `--read-cap` is a NO-OP in copy_assign (see the flag's help): `copies_materialize::READ_CAP` has no
-    // consumer in any `src/*.rs` binary. Warn rather than silently ignore a non-default value.
-    if args.read_cap != 6_000 {
-        eprintln!(
-            "[copy_assign] WARNING: --read-cap={} has no consumer in this binary (copies_materialize's READ_CAP \
-             is not on copy_assign's execution path — it backs a Rust byte-parity port of the Python \
-             genome-wide-catalog materializer that no shipped binary imports); the value is ignored.",
-            args.read_cap
-        );
     }
     let timing = std::env::var_os("RUSTLE_TIMING").is_some();
     // Parse the BAM index + header ONCE and reuse across every region (the per-region path re-parses the
@@ -12835,12 +12804,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             "[copy_assign] dumped PSV genotype matrix: {} read rows, {} copy rows -> {}.psv_reads.tsv/.psv_copies.tsv/.psv_cols.tsv",
             psv_read_lines.len(), psv_copy_lines.len(), args.out
         );
-        if args.igv {
-            eprintln!(
-                "[copy_assign] --igv: wrote {0}.assignments.tsv and the PSV matrix (the script that turned them into IGV tracks is no longer in the repository)",
-                args.out
-            );
-        }
     }
 
     // document every family edge confirmed via the large-sequence LCS fallback (poasta memory threshold

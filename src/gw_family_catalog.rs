@@ -6,7 +6,7 @@
 //! cov-of-shorter≥0.50 + sensitive tier + ≥2-distinct-loci gate; default ON). The read-conflict graph is
 //! NOT the family definition: it SEEDS the catalog (the loci among which reads are genuinely confused = where
 //! copies must be co-resolved) and is the within-family copy-number oracle (χ_H). Homology decides
-//! membership; conflict counts copies. (`--homology-primary` makes E_r the membership proposer directly,
+//! membership; conflict counts copies. (the default homology catalog makes E_r the membership proposer directly,
 //! in-engine via minimap2 — the cleanest form; the default seeds with the read-conflict graph, then the
 //! homology gate enforces the definition.) This replaces the shipped `denovo_families.tsv` (built by an
 //! arbitrary `core_recip≥0.13` similarity threshold that over-merges: DNFAM0 = 728 members chr1→chrY).
@@ -55,7 +55,7 @@ struct Args {
     bam: Option<String>,
     /// GENOME-ONLY mode: discover SD families from the genome alone (no reads, no annotation). Argument is
     /// a BED of search windows (e.g. `bench/soto/80_fams.chr.bed`). Reps are duplicated genomic loci found by
-    /// self-alignment; grouping uses the SAME `homology_blocks` core as `--homology-primary`. Mutually
+    /// self-alignment; grouping uses the SAME `homology_blocks` core as the homology catalog. Mutually
     /// exclusive with `--bam`.
     #[arg(long)]
     from_genome: Option<String>,
@@ -134,7 +134,7 @@ struct Args {
     /// Add the PROTEIN divergent tier (longest-ORF -> mmseqs, fident>=0.50): recovers synonymous-divergent
     /// CODING paralogs (RABL2B-class) that nucleotide seeds cannot reach. Batched into one mmseqs run.
     /// Additive only. Needs `mmseqs`. Default off (the sensitive nucleotide tier is already on). Applies in
-    /// TWO places: with `--refine`, as an extra within-family membership edge; with `--homology-primary`,
+    /// TWO places: with `--refine`, as an extra within-family membership edge; with the homology catalog (the default),
     /// as a THIRD genome-wide E_r DEFINITION-edge tier (alongside asm20/sensitive) that groups coding
     /// paralogs past the ~0.65 nucleotide-identity floor where reads map all-primary.
     #[arg(long, default_value_t = false)]
@@ -149,16 +149,6 @@ struct Args {
     /// seeded by the conflict families. Default off.
     #[arg(long, default_value_t = false)]
     complete_core: bool,
-    /// [DEFAULT, accepted for compatibility] HOMOLOGY-PRIMARY (E_r) family definition: build families from
-    /// nucleotide homology between locus representatives (gamma-quasi-clique), not the read-conflict graph.
-    /// Captures ancient paralogs + the K=0 collapses the conflict path misses.
-    ///
-    /// ALREADY CROSS-CHROMOSOME. Chromosome never enters the grouping — membership is decided by sequence
-    /// alone — so dispersed families (MAGEA, TSPY, RFPL, GSTM) are found without any extra flag. The
-    /// `cross_chrom` column in families.tsv reports whether a family turned out to span chromosomes; it is
-    /// an output, not an input. This is now the default, so passing this flag is a no-op.
-    #[arg(long, default_value_t = false)]
-    homology_primary: bool,
     /// Build the families catalog from the read-conflict graph restricted to a `--win`-bounded window on ONE
     /// chromosome (the historical pre-2026-07 default). Superseded by the homology mode; kept addressable
     /// so the old behaviour can still be reproduced.
@@ -167,7 +157,7 @@ struct Args {
     /// E_r nucleotide identity floor (sensitive tier). Default from RefineParams (~0.60). `0.98` = Soto SD98 mode.
     #[arg(long)]
     min_identity: Option<f64>,
-    /// With `--homology-primary`: compute the E_r family edge on each locus's GENOMIC SPAN instead of its
+    /// With the homology catalog (the default): compute the E_r family edge on each locus's GENOMIC SPAN instead of its
     /// assembled exon-sum. Fixes family FRAGMENTATION — copies of one family whose transcripts assemble
     /// DISJOINT exon subsets share almost no assembled sequence, so no edge forms and the family splits
     /// (measured: 75% of should-link pairs had no exon-sum alignment at all). RNA still decides WHICH loci
@@ -208,7 +198,7 @@ struct Args {
     collapse_enumerate: bool,
     /// Re-admit EXON-IDENTICAL (0-PSV) but heavily-EXPRESSED families that collapse to <2 RNA loci as a
     /// K0_COLLAPSED_EXPRESSED copy-number class (projection >=2 loci, each read-supported; needs DNA parCN for
-    /// per-read resolution). Writes <out>.expressed_collapsed.tsv. Requires --homology-primary (the drop
+    /// per-read resolution). Writes <out>.expressed_collapsed.tsv. Requires the homology catalog (the default) (the drop
     /// point lives on that path; a silent no-op without it). Default off; byte-identical when off.
     #[arg(long, default_value_t = false)]
     collapse_expressed: bool,
@@ -221,7 +211,7 @@ struct Args {
 
     /// Generalized projection: project EVERY resolved copy consensus (not one per family) at id>=0.98 +
     /// >=3-read support to localize members a single-consensus projection misses. Writes <out>.allproj.tsv
-    /// (DNA-localized parCN, NOT added to copies.tsv). Requires --homology-primary. Default off (byte-identical).
+    /// (DNA-localized parCN, NOT added to copies.tsv). Requires the homology catalog (the default). Default off (byte-identical).
     #[arg(long, default_value_t = false)]
     project_all_families: bool,
 
@@ -229,7 +219,7 @@ struct Args {
     /// family), project the transcript onto the genome at a LOOSER identity floor (--dna-family-min-identity,
     /// default 0.90 vs collapse-expressed's 0.98) to recover DIVERGENT genomic paralogs whose expressed
     /// sequence is non-homologous (the DNA-family != RNA-family case). Writes <out>.dna_family.tsv (copy
-    /// NUMBER only; per-read resolution needs DNA parCN). Requires --homology-primary. Default off; byte-identical when off.
+    /// NUMBER only; per-read resolution needs DNA parCN). Requires the homology catalog (the default). Default off; byte-identical when off.
     #[arg(long, default_value_t = false)]
     dna_family_fallback: bool,
     /// Projection identity floor for --dna-family-fallback (default 0.90).
@@ -656,8 +646,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         .build_global()
         .ok();
     // families mode. Homology (E_r) is THE mode and the default; the two conflict-graph catalogs are legacy and
-    // must now be asked for by name. Derived once here rather than read off `args.homology_primary`, which
-    // is a no-op compatibility flag and would be true even when a legacy catalog was requested.
+    // must now be asked for by name.
     let families_homology = !args.cross_chrom && !args.window_catalog;
     if args.cross_chrom && args.window_catalog {
         anyhow::bail!(
@@ -742,7 +731,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     }
 
     // --from-genome: read-free/annotation-free DNA family catalog. Discovers duplicated genomic loci by
-    // self-alignment, then groups them with the SAME homology_blocks core the RNA --homology-primary path
+    // self-alignment, then groups them with the SAME homology_blocks core the RNA homology path
     // uses (via families_from_reps_certified). Returns before any BAM-consuming path.
     if args.from_genome.is_some() || args.from_genome_sd.is_some() {
         use rustle::from_genome::{genome_reps, windows_from_sd_bed, GenomeRepParams};

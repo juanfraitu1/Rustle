@@ -41,7 +41,7 @@ struct Args {
     /// with most `reads` (tie: longer span), exons = the representative's), write `<out>.loci.gff3` and
     /// `<out>.loci.fa` (genomic spans, `--fasta` required), run the all-vs-all (`minimap2 -x asm20 -c -X -N 50
     /// -p 0.1 --secondary=yes`) to `<out>.loci.paf`, then proceed as with `--paf <out>.loci.paf --gff
-    /// <out>.loci.gff3`. Replaces the former scratch step `loci_from_gtf.py` + a hand-run minimap2.
+    /// <out>.loci.gff3`.
     #[arg(long)]
     from_gtf: Option<String>,
 
@@ -54,7 +54,7 @@ struct Args {
     #[arg(long)]
     gff: Option<String>,
     /// PREREG (identity-weighted density, 09-10): also write `<out>.pairs.tsv` (`cluster_id a b identity`,
-    /// one row per WITHIN-cluster homology edge — `identity_gap.py`'s own input format), reusing
+    /// one row per WITHIN-cluster homology edge), reusing
     /// `g.idents`/`g.edges` directly so a downstream metric is scored on the SAME aggregated identity
     /// (Σnmatch/Σblocklen per pair, the deferred-exonic path) that decided admission, not a re-derived one.
     /// Default off; output-only, existing files unchanged.
@@ -201,7 +201,7 @@ struct Args {
     #[arg(long)]
     dump_graph: Option<String>,
     /// PREREG DENOVOFAM-L: extra edges `a<TAB>b<TAB>w` (`chrom:start-end` names, as the PAF) merged into the graph before
-    /// MCL (`bench/denovo_eval/liftchain.py`: Liftoff-style exon chaining). An existing edge is raised to max(w). Opt-in.
+    /// MCL, e.g. from Liftoff-style exon chaining. An existing edge is raised to max(w). Opt-in.
     #[arg(long)]
     extra_edges: Option<String>,
     /// Opt-in (step 0 2026-11-08, `sd-edge-weights`): SEDEF pairs BED (`chrom1 s1 e1 chrom2 s2 e2 ...`, 0-based, `#` lines
@@ -272,7 +272,7 @@ struct Args {
     /// SAME families) the unit is the LOCUS REPRESENTATIVE and no `--bam` is needed: `<out>.copies.tsv` /
     /// `<out>.copies.fa` / `<out>.copies.regions` / `<out>.copies.merged.tsv`, one copy per member of every
     /// cluster of `clusters.tsv` (`family_id` = `cluster_id`), in the `gw_family_catalog` copies contract
-    /// (columns 1-11 identical: `copy_assign --families/--copies-fa` and `bench/sim.py copies` read it as they read
+    /// (columns 1-11 identical: `rustle copy-assign --families/--copies-fa` reads it as it reads
     /// the legacy catalog). Copy = the representative transcript (`tid` = its `transcript_id`, exons = its exons,
     /// sequence = its spliced exon sum, `n_reads` = its `reads`), source `locus_rep`; see `write_locus_rep_copies`.
     /// The read-chain units above are the annotation mode's and are not written. Without `--emit-units` a
@@ -284,7 +284,7 @@ struct Args {
     #[arg(long, default_value_t = false)]
     no_emit_units: bool,
     /// With `--from-gtf` only; default OFF (every product byte-identical without it). The CONTAINER of each family
-    /// member's extra pieces (`rustle::family_container`, the port of the frozen `bench/family_container.py`,
+    /// member's extra pieces (`rustle::family_container`,
     /// `docs/archive/2026-09/PREREG_fusion_container_sim_2026-09-28.md` §1 + Amendment 1): after the families are written, every
     /// clustered locus (with the records `loci.tsv` folds into it) gets its exon blocks = the union of the exons of
     /// ALL transcripts of its gene_ids in the `--from-gtf` GTF; a block is `core` iff one aligned CIGAR column of
@@ -499,7 +499,7 @@ struct Args {
     /// contig when ≥ `--min-reads` distinct primaries have a block in A's chain and share ONE intron whose far
     /// end lands in B's chain, and that intron is canonical (`GT..AG`, `GC..AG`, `AT..AC` on the unit's strand).
     /// `member_status = readthrough`, `source = readthrough`, chain = A's ∪ B's. It is a UNIT, not a member:
-    /// `bench/families_eval.py` counts it with the candidates. Default OFF ⟹ byte-identical.
+    /// a scorer counts it with the candidates. Default OFF ⟹ byte-identical.
     /// ⛔ The rejected alternative was `minimap2 --junc-bed` from the annotation: it puts the annotation inside
     /// the read layer, tilts near-ties toward better-annotated copies, and suppresses what missing looks for.
     #[arg(long, default_value_t = false)]
@@ -1501,7 +1501,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     let mut paf =
         std::fs::read_to_string(&args.paf).with_context(|| format!("reading {}", args.paf))?;
     // register 2448 (opt-in, unset = unchanged): extra records after the stage's own, e.g. alignments read out of the
-    // family graph (bench/pan_graph/graph_paf.py); every gate and the clustering treat them as the stage's own records.
+    // family graph; every gate and the clustering treat them as the stage's own records.
     // `only:PATH` uses those records INSTEAD of the stage's own (does the graph alone give the stage's families?)
     if let Ok(extra) = std::env::var("RUSTLE_FAMILY_EXTRA_PAF") {
         if !extra.is_empty() {
@@ -1821,7 +1821,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
 
     // ⭐ PREREG (identity-weighted density, 09-10): `--dump-pairs` — every WITHIN-cluster edge's identity,
     // straight from `g.idents` (the same aggregated Σnmatch/Σblocklen value the admission rule computed),
-    // so a downstream density-weighting or identity_gap.py run scores exactly the shipped graph.
+    // so a downstream density-weighting run scores exactly the shipped graph.
     if args.dump_pairs {
         let node_idx: std::collections::BTreeMap<&GeneKey, usize> =
             g.genes.iter().enumerate().map(|(k, gk)| (gk, k)).collect();

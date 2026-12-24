@@ -13,7 +13,6 @@ fn homology_primary_emits_families_on_fixture() {
             "tests/fixtures/same_chrom_supplement/genome.fa",
             "--out",
             out,
-            "--homology-primary",
         ])
         .status()
         .unwrap();
@@ -31,7 +30,7 @@ fn enumerate_copies_ignored_without_homology_primary() {
     // famCN (genome-projection copy enumeration) is only meaningful over the homology-primary
     // catalog: the conflict/default catalog's `fams` can carry same-locus duplicates (no distinct-
     // locus reduction without `--refine`), so a "family consensus" projected back onto the genome
-    // would double-count. `--enumerate-copies` without `--homology-primary` must be a no-op: no
+    // would double-count. `--enumerate-copies` with `--cross-chrom` must be a no-op: no
     // `<out>.famcn.tsv` written.
     let bin = env!("CARGO_BIN_EXE_rustle");
     let td = tempfile::tempdir().unwrap(); // not into the tracked fixtures: a stale product there passed the test
@@ -55,7 +54,7 @@ fn enumerate_copies_ignored_without_homology_primary() {
     assert!(status.success());
     assert!(
         std::fs::metadata(&famcn).is_err(),
-        "famcn.tsv must NOT be written when --homology-primary is absent (found {famcn})"
+        "famcn.tsv must NOT be written for the conflict catalog (found {famcn})"
     );
 }
 
@@ -76,7 +75,6 @@ fn families_tsv_has_protein_coheres_column() {
             "tests/fixtures/same_chrom_supplement/genome.fa",
             "--out",
             out,
-            "--homology-primary",
         ])
         .status()
         .unwrap();
@@ -164,7 +162,6 @@ fn homology_primary_writes_famcn_when_enumerating() {
             "tests/fixtures/same_chrom_supplement/genome.fa",
             "--out",
             out,
-            "--homology-primary",
             "--enumerate-copies",
         ])
         .status()
