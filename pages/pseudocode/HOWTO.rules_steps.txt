@@ -45,8 +45,8 @@ Served files handled here:
    The tab bar in index.html takes any button data-tab="X" + element #panel-X; the other tabs are iframes
    of rules.html / simulations.html.
 
-Outside dependencies: a Rustle checkout (tools/rustle_pipeline.sh, bench/famcmp/curve.py,
-bench/denovo_eval/pairscore.py) and its release binaries; the pipeline's tools on PATH; python3 with
+Outside dependencies: a Rustle checkout (tools/rustle_pipeline.sh, pages/lib/curve.py)
+and its program (rustle pair-score scores the families); the pipeline's tools on PATH; python3 with
 pysam; reads, genomes, truth GTFs; for fair.sbatch the stored StringTie / FLAIR / IsoQuant runs.
 build.py itself needs only python3.
 

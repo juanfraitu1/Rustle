@@ -16,7 +16,7 @@ def gtf_of(run, arm):
 
 
 def make(name, run, truth, keep, out):
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../../bench/famcmp'))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + '/../../../lib')
     from curve import load
     arms = [a for a in dict.fromkeys(OFF + LAD) if a != 'sub_off' and os.path.exists(gtf_of(run, a))]
     held = collections.Counter()

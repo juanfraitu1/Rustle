@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """sirv.py SETS.tsv RUN ARM > sirv.txt: spike-ins (SIRV contigs of the mouse ES library) per tool: found of 60, false; what the others lack of Rustle's."""
 import sys, os
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from curve import load
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + '/../../../lib'); from curve import load
 sets, RUN, ARM = sys.argv[1:4]
 n, bam, fa, ref, keep, gp, sup, st, iq, fl = next(l for l in open(sets) if l.startswith('es\t')).rstrip('\n').split('\t')[:10]; O = f'{RUN}/other/es'; d = lambda v, x: x if v == '-' else v
 sv = lambda p: {k for k in load(p) if k[0].startswith('SIRV')}

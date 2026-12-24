@@ -11,6 +11,6 @@ case $2 in
   rustle) mkdir -p rP rM; run rP $R --seed-pool primary --out $D/rP/x & [ $M = 0 ] || run rM $R --seed-pool own --out $D/rM/x & run st stringtie -L -p 8 -o $D/st.gtf $BAM & wait;;
   iso) run iqP pixi run --manifest-path $IQ isoquant -d pacbio_ccs --bam $BAM --reference $fa -o $D/iqP -p x -t 36 & [ $M = 0 ] || run iqM pixi run --manifest-path $IQ isoquant -d pacbio_ccs --bam $BAM --reference $fa -o $D/iqM -p x -t 36 --use_secondary & wait;;
   flP|flM) k=$2; X=(); [ $k = flP ] || X=(--allow_paralogs); mkdir -p $TMPDIR/$k; samtools fastq -@ 16 -F 0x900 -0 $TMPDIR/r.fastq $BAM 2> /dev/null
-    run $k.bed flair_bam2bed.py -b $BAM -o $TMPDIR/$k.in; run $k flair collapse -q $TMPDIR/$k.in.bed -g $fa -r $TMPDIR/r.fastq -o $D/$k -t 72 --trust_ends "${X[@]}" --temp_dir $TMPDIR/$k
+    run $k.bed $RUSTLE_BIN/rustle bam-to-bed12 $BAM $TMPDIR/$k.in.bed; run $k flair collapse -q $TMPDIR/$k.in.bed -g $fa -r $TMPDIR/r.fastq -o $D/$k -t 72 --trust_ends "${X[@]}" --temp_dir $TMPDIR/$k
     printf 's1\tc\tb\t%s\n' $TMPDIR/r.fastq > $TMPDIR/man.tsv; run $k.quant flair quantify -r $TMPDIR/man.tsv -i $D/$k.isoforms.fa -o $D/$k.quant -t 72 --tpm --sample_id_only --temp_dir $TMPDIR/$k; ls -la $D/$k.quant*;;
 esac; echo "end $SECONDS s"

@@ -147,8 +147,11 @@ pub fn run(step: Step) -> Result<()> {
 
 // ---------- plant ----------
 
-/// The named family of a gene symbol: famtruth's MAINSTAYS and YAGS (bench/denovo_eval/famtruth.py).
-fn named_family(name: &str) -> Option<&'static str> {
+/// The named multi-copy families (seven autosomal or X ones, then the nine Y-ampliconic ones of IsoCon), in table order.
+pub(crate) const FAMILIES: [&str; 16] = ["NPIP", "TBC1D3", "GOLGA8", "GOLGA6L", "CT47A", "XAGE", "SPATA31", "BPY2", "CDY", "DAZ", "HSFY", "PRY", "RBMY", "TSPY", "VCY", "XKRY"];
+
+/// The one of [`FAMILIES`] a gene symbol belongs to.
+pub(crate) fn named_family(name: &str) -> Option<&'static str> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let letter = |s: &str, last: u8| matches!(s.as_bytes(), [b] if (b'A'..=last).contains(b));
     let starts = |p: &'static str| name.starts_with(p).then_some(p);

@@ -4,7 +4,7 @@ Copy = target gene whose annotated exon union is ONE block. Modeled = the tool h
 whose overlap with the block is >= 0.5 of the block AND >= 0.5 of the transcript (rule fixed before scoring).
 Expressed = modeled by any arm.  sexcopies.py TARGETS LABEL=GTF ...  -> family, single-exon copies, expressed, per arm modeled; ALL row."""
 import sys, os, re, collections
-sys.path.insert(0, os.environ['RUSTLE'] + '/bench/denovo_eval')
+sys.path.insert(0, os.environ['RUSTLE'] + '/pages/lib')
 import famtruth as F
 tfile, arms = sys.argv[1], [a.split('=', 1) for a in sys.argv[2:]]
 G = F.load_cat()

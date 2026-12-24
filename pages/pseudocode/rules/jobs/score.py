@@ -2,7 +2,7 @@
 """score.py [SET...] > one table per set (see HOWTO: split into tables/score.SET.txt). Environment: PAGE_RUN PAGE_CODE DATA REFSEQ, PAGE_SETS (default sets.tsv beside this script). Row 2222. Distinct multi-exon intron chains of x.final.gtf per arm against the truth (curve.load, as row 1880):
 reported, correct, precision; for one-off arms the decision's effect = base against the arm (wrong removed, correct lost)."""
 import sys, os
-sys.path.insert(0, os.environ['PAGE_CODE'] + '/bench/famcmp'); from curve import load
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + '/../../../lib'); from curve import load
 D = os.environ['PAGE_RUN'] + '/rules'
 OFF = 'floor1 dup0 gate_off snap_off jratio0 frac0 share0 ism0 ret0 tss_off trunc5_off sub_off cs_off ext_on frac_resc0 end_resc0 oneread0 fam0 longi0 endx0 frac2 own0 own3 shadow0 primed_end0'.split(); LAD = [f'L{i}' for i in range(8)] + ['csr', 'resc_off', 'base']
 # RUSTLE_FINAL_SUBCHAIN=off writes no final.gtf: the ladder arms (final layers off) are read from x.gtf; sub_off cannot be scored as set up.

@@ -78,7 +78,7 @@ Not reproducible from this folder (frozen in tables/ and build/src)
     only lib/reduce.py and lib/agg.py were run in this form (their output equals the committed tables).
 
 Outside this folder
-  Rustle repo: tools/rustle_pipeline.sh, the binaries, bench/denovo_eval/toolcompare.py + famtruth.py (multimap.html) with
+  Rustle repo: tools/rustle_pipeline.sh, its program (rustle pair-score --tools, multimap.html), pages/lib/{curve,famtruth}.py with
   their DENOVO_* truth files. Tools: gffcompare 0.12.10, SQANTI3 6.1, StringTie 3.0.4, FLAIR 3.0.1, IsoQuant 4.1.0,
   minimap2, samtools; numpy and scipy for jobs/quant. 1_rustle.sbatch expects BAM.as_table.tsv beside each BAM.
   LRGASP Challenge 2 data (PAGES_LRGASP) for the WTC11 part of the quant tab.

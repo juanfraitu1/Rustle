@@ -3,7 +3,7 @@
 #   run_tools.sh PLANT_DIR SCENARIO GENOME.fa OUTDIR [THREADS]
 # Needs on PATH: minimap2, samtools, stringtie; the program `rustle` in RUSTLE_BIN (default ../target/release).
 # Optional arms, each run only when its variable is set (the paths are site-specific):
-#   COPIES_FLAIR_PATH=DIR[:DIR]   directories holding flair and flair_bam2bed.py
+#   COPIES_FLAIR_PATH=DIR[:DIR]   directories holding flair
 #   COPIES_ISOQUANT_MANIFEST=pixi.toml   (pixi run --manifest-path ... isoquant)
 #   COPIES_BAMBU_MANIFEST=pixi.toml      (pixi run --manifest-path ... Rscript bench/famcmp/bambu_run.R)
 # MAP_P (default 0.1; 0.8 = the slim mapping mode of row 1902). Arms that fail are reported and scored as MISSING.
@@ -40,7 +40,7 @@ if command -v stringtie > /dev/null; then run stringtie stringtie -L -p 8 -o "$O
 if [ -n "${COPIES_ISOQUANT_MANIFEST:-}" ]; then run isoquant pixi run --manifest-path "$COPIES_ISOQUANT_MANIFEST" isoquant -d pacbio_ccs --bam "$O/x.bam" --reference "$FA" -o "$O/iq" -p x -t 16; fi
 if [ -n "${COPIES_FLAIR_PATH:-}" ]; then
   flair_arm() { export PATH="$COPIES_FLAIR_PATH:$PATH"; local tmp; tmp=$(mktemp -d "${TMPDIR:-/tmp}/fl.XXXXXX")
-    samtools fastq -@ 4 -F 0x900 -0 "$tmp/reads.fastq" x.bam && flair_bam2bed.py -b x.bam -o "$O/flair" \
+    samtools fastq -@ 4 -F 0x900 -0 "$tmp/reads.fastq" x.bam && "$BIN/rustle" bam-to-bed12 x.bam "$O/flair.bed" \
       && flair collapse -q "$O/flair.bed" -g "$FA" -r "$tmp/reads.fastq" -o "$O/fl" -t 16 --trust_ends --temp_dir "$tmp"; local rc=$?; rm -rf "$tmp"; return $rc; }
   run flair flair_arm
 fi

@@ -11,7 +11,7 @@ run() { local s=$SECONDS; "${@:2}" > $O/$1.log 2>&1; echo "$1 exit $? $((SECONDS
 S=${STRINGTIE_BIN:+$STRINGTIE_BIN/}stringtie; [ -n "${FLAIR_BIN:-}" ] && PATH=$FLAIR_BIN:$PATH
 run st_dn $S -L -p 8 -o $ST $BAM &
 run iq_dn $ISOQUANT -d pacbio_ccs --bam $BAM --reference $FA -o $O/iq_dn -p x -t 18 &
-( run fastq samtools fastq -@ 8 -F 0x900 -0 $TMPDIR/reads.fastq $BAM; run bam2bed flair_bam2bed.py -b $BAM -o $O/flair
+( run fastq samtools fastq -@ 8 -F 0x900 -0 $TMPDIR/reads.fastq $BAM; run bam2bed $RUSTLE_BIN/rustle bam-to-bed12 $BAM $O/flair.bed
   run fl_dn flair collapse -q $O/flair.bed -g $FA -r $TMPDIR/reads.fastq -o $O/fl_dn -t 8 --trust_ends --temp_dir $TMPDIR/fl
   [ $n = sce ] && exit 0; while [ ! -s $GP.guide.gtf ]; do sleep 20; done
   fl_gd() { flair correct -q $O/flair.bed -f $GP.guide.gtf -o $O/fl_c -t 18 && flair collapse -q $O/fl_c_all_corrected.bed -g $FA -r $TMPDIR/reads.fastq -f $GP.guide.gtf -o $O/fl_gd -t 18 --trust_ends --temp_dir $TMPDIR/fl; }

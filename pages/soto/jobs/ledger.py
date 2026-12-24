@@ -8,7 +8,7 @@ reads: sense primary records (read strand x ts; Iso-Seq reads are oriented; anti
 spl: those with an intron; uniq: MAPQ > 0."""
 import sys, os, re, collections, bisect
 from multiprocessing import Pool
-sys.path.insert(0, os.environ['RUSTLE'] + '/bench/denovo_eval')
+sys.path.insert(0, os.environ['RUSTLE'] + '/pages/lib')
 import famtruth as F, pysam
 M = os.path.dirname(os.path.abspath(__file__)) + '/../tables/truth/'
 bam, out, arms = sys.argv[1], sys.argv[2], [a.split('=', 1) for a in sys.argv[3:]]
