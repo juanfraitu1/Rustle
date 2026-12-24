@@ -48,6 +48,7 @@
 use super::eq_classes::{load_meta, summarise};
 use super::{contigs_of, each_record, em_weighted, load_loci, load_ties, locus_of, parse, rc, scan, windows, Iv, Part, OUTSIDE};
 use crate::graph::tree::Mt;
+use rustle::py_sum;
 use anyhow::{bail, ensure, Context, Result};
 use indexmap::{IndexMap, IndexSet};
 use rayon::prelude::*;
@@ -928,7 +929,7 @@ fn tied_share(gtf: &str, bam: &str, tab: &str, truth_path: &str, out: &str, thre
         .keys()
         .map(|c| {
             let th: Vec<f64> = c.iter().map(|l| theta[l]).collect();
-            let z = py_sum(&th);
+            let z = py_sum(th.iter().copied());
             th.iter().map(|x| if z > 0.0 { x / z } else { 1.0 / c.len() as f64 }).collect()
         })
         .collect();
@@ -957,7 +958,7 @@ fn tied_share(gtf: &str, bam: &str, tab: &str, truth_path: &str, out: &str, thre
     let known: BTreeSet<&str> = true_tied.keys().chain(by_em.keys()).copied().collect();
     let count = |m: &HashMap<&str, u64>, l: &str| m.get(l).copied().unwrap_or(0);
     let value = |m: &HashMap<&str, f64>, l: &str| m.get(l).copied().unwrap_or(0.0);
-    let off = |m: &HashMap<&str, f64>| r4(py_sum(&known.iter().map(|l| (value(m, l) - count(&true_tied, l) as f64).abs()).collect::<Vec<_>>()) / (2.0 * n));
+    let off = |m: &HashMap<&str, f64>| r4(py_sum(known.iter().map(|l| (value(m, l) - count(&true_tied, l) as f64).abs())) / (2.0 * n));
     let big: Vec<(f64, f64)> = groups.iter().filter(|(g, v)| **g != "." && v.0 >= 50).map(|(_, v)| (v.1 / v.0 as f64, v.2 / v.0 as f64)).collect();
     let higher = |f: &dyn Fn(&(u64, f64, f64)) -> bool| groups.iter().filter(|(g, v)| **g != "." && v.0 >= 50 && f(v)).count();
     let mid = |v: Vec<f64>| if v.is_empty() { "NA".into() } else { r4(crate::usage::stats::median(&v)) };

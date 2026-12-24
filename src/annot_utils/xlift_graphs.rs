@@ -267,12 +267,14 @@ fn carried_sites(g: &Gfa, copies: &[String], places: &[String]) -> Vec<Carried> 
             on.entry(x.0).or_default().insert(p);
         }
     }
-    let target: Vec<Vec<u8>> = places.iter().map(|t| g.spell(&g.paths[t.as_str()])).collect();
+    let target: Vec<HashSet<Step>> = places.iter().map(|t| g.paths[t.as_str()].iter().copied().collect()).collect();
     for c in copies {
         let w = &g.paths[c.as_str()];
         let (o, rs) = (g.node_at(w), g.spell(w));
+        let turned: HashMap<&str, _> = w.iter().copied().collect(); // node -> its direction on the copy
         for (h, hw) in g.paths.iter().filter(|(p, _)| p.starts_with("HAP") && p.split_once(':').is_some_and(|x| x.1 == c)) {
             let (ho, hs) = (g.node_at(hw), g.spell(hw));
+            let hturned: HashMap<&str, _> = hw.iter().copied().collect();
             for i in 0..o.len().min(ho.len()) {
                 if o[i] == ho[i] || rs[i] == hs[i] {
                     continue;
@@ -282,8 +284,16 @@ fn carried_sites(g: &Gfa, copies: &[String], places: &[String]) -> Vec<Carried> 
                     kind: if mixed { SiteKind::Mixed } else { SiteKind::Allele },
                     at: format!("{c}:{i}"),
                     alleles: format!("ref:{},alt:{}", rs[i] as char, hs[i] as char),
-                    // the place's base at the copy's OFFSET, not at the aligned base: right only where the two paths start together
-                    spelled: target.iter().map(|s| s.get(i).map_or(String::new(), |b| (*b as char).to_string())).collect(),
+                    // a place on the copy's node spells its base, one on the haplotype's node the other; on neither: none (until
+                    // 2026-12-24 the place's base at the copy's offset, though a place starts PAD bases before its gene)
+                    spelled: target
+                        .iter()
+                        .map(|s| match (s.contains(&(o[i], turned[o[i]])), s.contains(&(ho[i], hturned[ho[i]]))) {
+                            (true, _) => (rs[i] as char).to_string(),
+                            (_, true) => (hs[i] as char).to_string(),
+                            _ => String::new(),
+                        })
+                        .collect(),
                 });
             }
         }
@@ -404,19 +414,26 @@ pub fn famgraphs(a: FamArgs) -> Result<()> {
         }
         write(&format!("{d}/isoforms.tsv"), "transcript\tcopy\ttarget\tjunctions\tcarried\tused\tchain_kept", &iso)?;
 
-        // the first alignment of each place in loci.paf
-        let mut best: HashMap<&str, (f64, &str)> = HashMap::new();
+        // each place's alignment to a copy with the most matching bases (until 2026-12-24 its first line, to another place too)
+        let mut best: HashMap<&str, (i64, f64, &str)> = HashMap::new();
         let paf = read_text(&format!("{d}/loci.paf"))?;
         let is_place: HashSet<&str> = tgts.iter().map(|t| t.as_str()).collect();
         for l in paf.lines() {
             let f: Vec<&str> = l.split('\t').collect();
-            let (q, c) = if is_place.contains(f[0]) { (f[0], f[5]) } else if is_place.contains(f[5]) { (f[5], f[0]) } else { continue };
-            best.entry(q).or_insert((int(f[9])? as f64 / int(f[10])?.max(1) as f64, c));
+            let (q, c) = match (is_place.contains(f[0]), is_place.contains(f[5])) {
+                (true, false) => (f[0], f[5]),
+                (false, true) => (f[5], f[0]),
+                _ => continue,
+            };
+            let (n, id) = (int(f[9])?, int(f[9])? as f64 / int(f[10])?.max(1) as f64);
+            if best.get(q).is_none_or(|b| (n, id) > (b.0, b.1)) {
+                best.insert(q, (n, id, c));
+            }
         }
         let lines: Vec<String> = places
             .iter()
             .map(|(q, _, p, n)| {
-                let (c, id) = best.get(q.as_str()).map_or((".", ".".to_string()), |b| (b.1, format!("{:.4}", b.0)));
+                let (c, id) = best.get(q.as_str()).map_or((".", ".".to_string()), |b| (b.2, format!("{:.4}", b.1)));
                 format!("{q}\t{}\t{}\t{}\t{}\t{n}\t{c}\t{id}", p.contig, p.start + 1, p.end, p.strand)
             })
             .collect();
@@ -468,6 +485,10 @@ mod tests {
         let s = carried_sites(&g, &["c1".into(), "c2".into()], &["TGT:k".into()]);
         let rows: Vec<String> = s.iter().map(|x| format!("{} {} {} {}", x.kind.name(), x.at, x.alleles, x.spelled.join(" "))).collect();
         assert_eq!(rows, ["PSV 1+..3+ 2:A,4:C A", "ALLELE c1:5 ref:T,alt:A T"]);
+        // places that start before the copy: on the haplotype's node, on the copy's, on neither
+        let g = gfa("S\t0\tGGGGGGG\nS\t1\tACGT\nS\t2\tA\nS\t3\tTT\nS\t6\tAT\nP\tc1\t1+,2+,3+\nP\tTGT:h\t0+,1+,2+,6+\nP\tTGT:c\t0+,1+,2+,3+\nP\tTGT:n\t0+,1+\nP\tHAP1:c1\t1+,2+,6+\n").unwrap();
+        let s = carried_sites(&g, &["c1".into()], &["TGT:h".into(), "TGT:c".into(), "TGT:n".into()]);
+        assert_eq!(s[0].spelled, ["A", "T", ""]);
     }
 
     #[test]
