@@ -105,7 +105,7 @@ fn align(copies: &str, reference: &str, threads: &str) -> String {
             die(T, &format!("{p} is missing or empty"));
         }
     }
-    let mm = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into());
+    let mm = rustle::minimap2();
     let o = std::process::Command::new(&mm).args(["-x", "asm20", "-N", "50", "-t", threads, reference, copies]).output().unwrap_or_else(|e| die(T, &format!("cannot run {mm}: {e}")));
     if !o.status.success() {
         let err = String::from_utf8_lossy(&o.stderr);

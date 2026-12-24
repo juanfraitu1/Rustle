@@ -453,7 +453,7 @@ fn minimap2_args(index: &str, fasta: &std::path::Path, threads: usize, index_gb:
 }
 
 fn minimap2_batch(index: &str, fasta: &std::path::Path, threads: usize, index_gb: Option<u32>) -> Result<String> {
-    let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string());
+    let mm2 = rustle::minimap2();
     let out = std::process::Command::new(&mm2)
         .args(minimap2_args(index, fasta, threads, index_gb))
         .output()

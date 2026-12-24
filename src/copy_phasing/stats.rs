@@ -1,6 +1,7 @@
 //! Statistics and columns (missing_port.py `poisson_tail`, `_small_tail`, `err`, `informative`, `patterns`, `compatible`), with the two
 //! CPython numerics they depend on: `math.lgamma` (CPython's own Lanczos, not libm) and `sum()` of floats (Neumaier since 3.12).
 
+pub use crate::py_sum;
 use super::{Cols, Obs, ObsX, Pattern, ReadId, ALPHA, MIN_Q, MIN_READS};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -54,24 +55,6 @@ fn lanczos_sum(x: f64) -> f64 {
         }
     }
     num / den
-}
-
-/// CPython `sum()` of floats starting from the int 0 (Neumaier compensation, bltinmodule.c).
-pub fn py_sum(xs: impl IntoIterator<Item = f64>) -> f64 {
-    let (mut f, mut c) = (0.0f64, 0.0f64);
-    for x in xs {
-        let t = f + x;
-        if f.abs() >= x.abs() {
-            c += (f - t) + x;
-        } else {
-            c += (x - t) + f;
-        }
-        f = t;
-    }
-    if c != 0.0 && c.is_finite() {
-        f += c;
-    }
-    f
 }
 
 /// P(X >= k) for X ~ Poisson(lam).

@@ -349,7 +349,6 @@ fn each_line(path: &str, gz: bool, mut f: impl FnMut(&str, bool) -> Result<()>) 
     }
 }
 
-
 /// The value of the last `key` (a dict keeps the last one).
 fn get<'a>(a: &[(&'a str, &'a str)], key: &str) -> Option<&'a str> {
     a.iter().rev().find(|(k, _)| *k == key).map(|(_, v)| *v)
@@ -523,7 +522,6 @@ fn overlap_genes<'a>(ex: &[Iv], (ivs, starts, longest): &'a (Vec<(i64, i64, Stri
 fn strands(st: &str) -> Vec<&str> {
     if matches!(st, "" | "+" | "-" | "+-") { vec![st] } else { vec!["+", "-"] }
 }
-
 
 fn gtf_names(annot: &str, src: &str, dst: &str) -> Result<()> {
     const TID: &str = "transcript_id \"";
@@ -1382,16 +1380,12 @@ fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize, psv
     Ok(())
 }
 
-fn digits(s: &str) -> bool {
-    !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
-}
-
 /// gtf_exclude_bed.load_bed: chrom -> (starts, ends) of the merged elements, 1-based closed; abutting elements are one.
 fn merged_bed(path: &str) -> Result<HashMap<String, (Vec<i64>, Vec<i64>)>> {
     let mut raw: HashMap<String, Vec<Iv>> = HashMap::new();
     each_line(path, false, |l, _| {
         let f: Vec<&str> = l.split('\t').collect();
-        if f.len() >= 3 && digits(f[1]) && digits(f[2].trim()) {
+        if f.len() >= 3 && rustle::digits(f[1]) && rustle::digits(f[2].trim()) {
             raw.entry(f[0].to_string()).or_default().push((int(f[1])? + 1, int(f[2])?));
         }
         Ok(())
@@ -1456,7 +1450,7 @@ fn annotated_families(copies: &str, annot: &str, majority: bool) -> Result<()> {
         }
         let f: Vec<&str> = l.split('\t').collect();
         // a BED is told by its columns (2-3 integers, not a GFF3 type in column 3), not by the file suffix
-        if f.len() >= 3 && digits(f[1]) && digits(f[2]) {
+        if f.len() >= 3 && rustle::digits(f[1]) && rustle::digits(f[2]) {
             genes.entry(f[0].to_string()).or_default().push((int(f[1])? + 1, int(f[2])?));
         } else if f.len() >= 5 && f[2] == "gene" {
             genes.entry(f[0].to_string()).or_default().push((int(f[3])?, int(f[4])?));
@@ -1679,7 +1673,7 @@ fn unspliced_members(gtf: &str, fasta: &str, copies: &str, out: &str, threads: u
         }
         (u.flush()?, s.flush()?, w.flush()?);
         let tmp = format!("{paf}.tmp");
-        let ok = std::process::Command::new(std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into()))
+        let ok = std::process::Command::new(rustle::minimap2())
             .args(["-x", "asm20", "-c", "-N", "50", "-t", &threads.to_string(), &format!("{pre}.s.fa"), &format!("{pre}.u.fa")])
             .stdout(std::fs::File::create(&tmp)?)
             .stderr(std::fs::File::create(format!("{pre}.mm.log"))?)

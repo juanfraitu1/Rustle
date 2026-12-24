@@ -258,7 +258,7 @@ pub fn homology(home: &Copy, others: &[&Copy], genome: &IndexedFasta, tmpdir: &P
             fh.write_all(b"\n")?;
         }
     }
-    let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string());
+    let mm2 = crate::minimap2();
     let out = std::process::Command::new(&mm2)
         .args(["-c", "--eqx", "-x", "asm20", "-t", "1"])
         .arg(&t)

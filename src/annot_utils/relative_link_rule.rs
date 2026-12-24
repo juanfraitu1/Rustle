@@ -139,20 +139,6 @@ impl Feat {
     }
 }
 
-/// Python's sum() of floats (3.12: Neumaier's compensated sum)
-fn py_sum(x: impl Iterator<Item = f64>) -> f64 {
-    let (mut s, mut c) = (0.0f64, 0.0f64);
-    for x in x {
-        let t = s + x;
-        c += if s.abs() >= x.abs() { (s - t) + x } else { (x - t) + s };
-        s = t;
-    }
-    if c != 0.0 && c.is_finite() {
-        s += c;
-    }
-    s
-}
-
 fn score(m: &Model, d: &Feat) -> Result<f64> {
     let mut terms = Vec::with_capacity(m.features.len());
     for (i, f) in m.features.iter().enumerate() {
@@ -160,7 +146,7 @@ fn score(m: &Model, d: &Feat) -> Result<f64> {
         let v = if m.log1p.contains(f) { v.ln_1p() } else { v };
         terms.push(m.weights[i] * (v - m.mean[i]) / m.sd[i]);
     }
-    Ok(m.intercept + py_sum(terms.into_iter()))
+    Ok(m.intercept + rustle::py_sum(terms.into_iter()))
 }
 
 /// re.search(KEY + r'([^;]+)'): the first non-empty value of KEY in a GFF3 attribute column
@@ -235,7 +221,7 @@ fn excluded<'a>(bed: &str, pos: &'a Pos) -> Result<HashSet<&'a str>> {
     let mut iv: HashMap<&str, Vec<Iv>> = HashMap::new();
     for l in bed.lines() {
         let f: Vec<&str> = l.split('\t').collect();
-        if f.len() > 2 && digits(f[1]) && !(f.len() > 3 && f[3].starts_with("ct")) {
+        if f.len() > 2 && rustle::digits(f[1]) && !(f.len() > 3 && f[3].starts_with("ct")) {
             iv.entry(f[0]).or_default().push((int(f[1])?, int(f[2])?));
         }
     }
@@ -267,17 +253,12 @@ fn excluded<'a>(bed: &str, pos: &'a Pos) -> Result<HashSet<&'a str>> {
     Ok(out)
 }
 
-/// str.isdigit for the ASCII a BED holds
-fn digits(s: &str) -> bool {
-    !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
-}
-
 /// (contig, 100 kb bin) -> SD mates (start, end, mate contig, mate start, mate end) overlapping the bin
 fn sd_index(bed: &str) -> Result<SdIndex<'_>> {
     let mut ix: SdIndex = HashMap::new();
     for l in bed.lines() {
         let f: Vec<&str> = l.split('\t').collect();
-        if f.len() > 5 && digits(f[1]) {
+        if f.len() > 5 && rustle::digits(f[1]) {
             let (s, e, s2, e2) = (int(f[1])?, int(f[2])?, int(f[4])?, int(f[5])?);
             for (c, s, e, c2, s2, e2) in [(f[0], s, e, f[3], s2, e2), (f[3], s2, e2, f[0], s, e)] {
                 for b in s.div_euclid(BIN)..=e.div_euclid(BIN) {
@@ -540,7 +521,7 @@ mod tests {
         assert!((score(&m, &d).unwrap() - (0.5 + 2.0 + 54f64.ln())).abs() < 1e-12);
         let m = model(MODEL).unwrap();
         assert_eq!((m.features.len(), m.log1p.len(), m.mean[0], m.train_max[3], m.threshold), (20, 6, 0.0007695974891711711, 7534000.000000004, 0.05105613186294716));
-        assert_eq!(py_sum([1e16, 1.0, -1e16].into_iter()), 1.0); // compensated, as Python >= 3.12
+        assert_eq!(rustle::py_sum([1e16, 1.0, -1e16].into_iter()), 1.0); // compensated, as Python >= 3.12
     }
 
     fn feat() -> Feat {

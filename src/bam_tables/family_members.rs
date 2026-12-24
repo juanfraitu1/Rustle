@@ -365,12 +365,12 @@ impl<'a> Cover<'a> {
     }
     /// Bases of `exons` covered by any single one.
     fn shared(&self, t: &Tx, exons: &[Iv]) -> i64 {
-        self.near(t, exons).iter().map(|x| overlap(exons, &x.exons)).max().unwrap_or(0)
+        self.near(t, exons).iter().map(|x| rustle::shared_bases(exons, &x.exons)).max().unwrap_or(0)
     }
     /// Does one of them model `t` already?
     fn models(&self, t: &Tx) -> bool {
         self.near(t, &t.exons).iter().any(|x| {
-            let o = overlap(&t.exons, &x.exons) as f64;
+            let o = rustle::shared_bases(&t.exons, &x.exons) as f64;
             let holds = o >= HALF * x.len() as f64;
             o >= HALF * t.len() as f64 && (x.spliced() || holds) || t.spliced() && x.spliced() && holds
         })
@@ -382,15 +382,6 @@ impl<'a> Cover<'a> {
         v.retain(|x| introns_of(&x.exons).any(|i| own.contains(&i)));
         v
     }
-}
-
-fn overlap(a: &[Iv], b: &[Iv]) -> i64 {
-    let (mut i, mut j, mut n) = (0, 0, 0);
-    while i < a.len() && j < b.len() {
-        n += (a[i].1.min(b[j].1) - a[i].0.max(b[j].0)).max(0);
-        if a[i].1 < b[j].1 { i += 1 } else { j += 1 }
-    }
-    n
 }
 
 fn length(exons: &[Iv]) -> i64 {
@@ -482,7 +473,7 @@ fn prepare(name: &str, fa: &IndexedFasta, fin: &[Tx], mut cand: Vec<Tx>) -> Resu
         }
         let (aa, _, i) = frame(&seq(fa, name, t)?);
         let f = part(t, i as i64, (i + 3 * aa.len()) as i64);
-        Ok(aa.len() < MIN_AA || x.iter().any(|y| overlap(&f, &y.exons) as f64 >= HALF * 3.0 * aa.len() as f64))
+        Ok(aa.len() < MIN_AA || x.iter().any(|y| rustle::shared_bases(&f, &y.exons) as f64 >= HALF * 3.0 * aa.len() as f64))
     };
     let keep = cand.par_iter().map(|t| Ok(matches!(t.strand, b'+' | b'-') && !have.models(t) && !known(t)?)).collect::<Result<Vec<bool>>>()?;
     let mut keep = keep.into_iter();
@@ -492,7 +483,7 @@ fn prepare(name: &str, fa: &IndexedFasta, fin: &[Tx], mut cand: Vec<Tx>) -> Resu
     let (mut seen, mut near) = ([Cover::default(), Cover::default()], Vec::new());
     for t in &cand {
         let at = &mut seen[t.spliced() as usize];
-        if at.near(t, &t.exons).iter().filter(|x| overlap(&t.exons, &x.exons) > 0).count() < NEAR {
+        if at.near(t, &t.exons).iter().filter(|x| rustle::shared_bases(&t.exons, &x.exons) > 0).count() < NEAR {
             at.add(t);
             near.push(t);
         }
@@ -506,7 +497,7 @@ fn prepare(name: &str, fa: &IndexedFasta, fin: &[Tx], mut cand: Vec<Tx>) -> Resu
     let candidate = |t: &&Tx| -> Result<Model> {
         let (mut m, i) = model(t)?;
         if t.spliced() {
-            m.support = chains.near(t, &t.exons).iter().filter(|x| overlap(&t.exons, &x.exons) as f64 >= HALF * t.len().min(x.len()) as f64).map(|x| x.reads).sum();
+            m.support = chains.near(t, &t.exons).iter().filter(|x| rustle::shared_bases(&t.exons, &x.exons) as f64 >= HALF * t.len().min(x.len()) as f64).map(|x| x.reads).sum();
         } else if spliced.shared(t, &t.exons) > 0 {
             let n = 3 * m.protein.len() as i64;
             m.piece = 1 + (spliced.shared(t, &part(t, i as i64, i as i64 + n)) as f64 >= HALF * n as f64) as usize;
@@ -596,7 +587,7 @@ impl Family<'_> {
     }
     fn related(&self, i: usize, r: Name) -> bool {
         let (a, b) = (&self.cand[i], self.locus(r));
-        !(a.tx.contig == b.contig && overlap(&a.tx.exons, &b.exons) > 0) // on either strand
+        !(a.tx.contig == b.contig && rustle::shared_bases(&a.tx.exons, &b.exons) > 0) // on either strand
             && (a.tx.reads > 1 || r.0 || a.support.min(self.cand[r.1].support) >= MIN_READS)
     }
 
@@ -709,7 +700,7 @@ fn choose(cand: &[&Tx], rel: &[Option<Relative>]) -> Vec<usize> {
     let (mut kept, mut out) = ([Cover::default(), Cover::default()], Vec::new());
     for (i, t, _) in order {
         let at = &mut kept[t.spliced() as usize];
-        if at.near(t, &t.exons).iter().all(|x| (overlap(&t.exons, &x.exons) as f64) < HALF * t.len().min(x.len()) as f64) {
+        if at.near(t, &t.exons).iter().all(|x| (rustle::shared_bases(&t.exons, &x.exons) as f64) < HALF * t.len().min(x.len()) as f64) {
             at.add(t);
             out.push(i);
         }
@@ -833,7 +824,7 @@ mod tests {
 
     #[test]
     fn cover_and_choice() {
-        assert_eq!(overlap(&[(0, 10), (20, 30)], &[(5, 25)]), 10);
+        assert_eq!(rustle::shared_bases(&[(0, 10), (20, 30)], &[(5, 25)]), 10);
         let t = |s, e, n, i, st| tx(0, st, &[(s, e)], n, i);
         let (a, b, d) = (t(0, 100, 1, "a", b'+'), t(50, 200, 9, "b", b'+'), t(300, 400, 1, "d", b'+'));
         let c = Cover::of([&a]);

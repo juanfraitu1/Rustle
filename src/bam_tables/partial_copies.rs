@@ -118,7 +118,7 @@ fn own_reads(bam: &str, g: &Gene) -> Result<(Vec<(Vec<u8>, Vec<u8>)>, usize)> {
     })?;
     let n = got.len();
     let mut v: Vec<_> = got.into_iter().collect();
-    v.sort_by_cached_key(|x| super::hap::collect::md5(&x.0));
+    v.sort_by_cached_key(|x| rustle::md5(&x.0));
     v.truncate(READS);
     Ok((v, n))
 }
@@ -227,7 +227,7 @@ fn exon(bam: &str, c: &str, len: i64, iv: &[Iv], rev: bool) -> Result<Option<(us
 
 /// the alignments of the reads in `fa` (named GENE_INDEX|READ), one list per gene
 fn align(fa: &str, target: &str, threads: usize, genes: usize) -> Result<Vec<Vec<Hit>>> {
-    let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into());
+    let mm2 = rustle::minimap2();
     let mut child = std::process::Command::new(&mm2)
         .args("-ax splice:hq -uf --eqx --secondary=yes -s 0 -p 0.001 -N 10000 -I8G -t".split(' '))
         .args([&threads.to_string(), target, fa])

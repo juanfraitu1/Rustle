@@ -21,7 +21,7 @@ pub fn tx_gene<'a>(tx: &HashMap<String, &'a str>, n: &str) -> Option<&'a str> {
 
 /// minimap2 of the copies' transcripts against each other: the child, its PAF on stdout.
 pub fn align_copies(fa: &str, threads: usize) -> Result<std::process::Child> {
-    std::process::Command::new(std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into()))
+    std::process::Command::new(crate::minimap2())
         .args(["-x", "asm20", "-c", "-X", "--eqx", "-t", &threads.to_string(), fa, fa])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())

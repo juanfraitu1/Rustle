@@ -527,19 +527,15 @@ fn flip(s: &str) -> String {
     }
 }
 
-fn minimap2() -> String {
-    std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string())
-}
-
 fn run_mm2(args: &[&str]) -> Result<()> {
-    let o = std::process::Command::new(minimap2())
+    let o = std::process::Command::new(rustle::minimap2())
         .args(args)
         .output()
-        .with_context(|| format!("start {} (set RUSTLE_MINIMAP2)", minimap2()))?;
+        .with_context(|| format!("start {} (set RUSTLE_MINIMAP2)", rustle::minimap2()))?;
     if !o.status.success() {
         let err = String::from_utf8_lossy(&o.stderr);
         let tail: Vec<&str> = err.lines().rev().take(5).collect();
-        bail!("minilift: failed: {} {}\n{}", minimap2(), args.join(" "), tail.into_iter().rev().collect::<Vec<_>>().join("\n"));
+        bail!("minilift: failed: {} {}\n{}", rustle::minimap2(), args.join(" "), tail.into_iter().rev().collect::<Vec<_>>().join("\n"));
     }
     Ok(())
 }

@@ -9,6 +9,7 @@
 //! boundary for that to be certain the command stops and names the script, so a p-value is the script's or absent.
 //! The sites two candidates differ at are multiplied in sorted order; the script takes them in the order of a Python
 //! set of tuples holding strings, which changes from run to run (the last bit of a product of unequal rates).
+pub use rustle::py_sum;
 use super::eq_classes::load_meta;
 use super::{check_table, contigs_of, int, lines, load_loci, load_ties, parse, scan, tie_table, windows, Iv, Loci, OUTSIDE};
 use anyhow::{bail, ensure, Context, Result};
@@ -216,21 +217,6 @@ fn bound(m: f64, y: f64) -> Result<f64> {
     let q = q[0] + fx_lt(&half, &rem) as u64;
     let ulp = if unit >= -1022 { f64::from_bits(((unit + 1023) as u64) << 52) } else { f64::from_bits(1u64 << (unit + 1074)) };
     Ok(q as f64 * ulp)
-}
-
-/// Python 3.12's sum() of floats from the int 0: Neumaier's compensated sum
-pub fn py_sum(mut it: impl Iterator<Item = f64>) -> f64 {
-    let Some(first) = it.next() else { return 0.0 };
-    let (mut s, mut c) = (0.0 + first, 0.0f64);
-    for x in it {
-        let t = s + x;
-        c += if s.abs() >= x.abs() { (s - t) + x } else { (x - t) + s };
-        s = t;
-    }
-    if c != 0.0 && c.is_finite() {
-        s += c;
-    }
-    s
 }
 
 /// IsoCon's raghavan_upper_pvalue_bound: prob = p_i of each read of the test, support = which were seen with the variants

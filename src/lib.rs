@@ -215,6 +215,71 @@ pub fn cigar_ops(s: &str, set: &[u8]) -> Vec<(i64, u8)> {
     out
 }
 
+/// Python's `sum()` of floats (since 3.12: Neumaier's compensated sum).
+pub fn py_sum(xs: impl IntoIterator<Item = f64>) -> f64 {
+    let (mut f, mut c) = (0.0f64, 0.0f64);
+    for x in xs {
+        let t = f + x;
+        c += if f.abs() >= x.abs() { (f - t) + x } else { (x - t) + f };
+        f = t;
+    }
+    if c != 0.0 && c.is_finite() {
+        f += c;
+    }
+    f
+}
+
+/// One or more ASCII digits and nothing else.
+pub fn digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
+}
+
+/// The minimap2 to run: `$RUSTLE_MINIMAP2`, else the one on PATH.
+pub fn minimap2() -> String {
+    std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into())
+}
+
+/// Shared bases of two sorted lists of disjoint half-open intervals.
+pub fn shared_bases(a: &[(i64, i64)], b: &[(i64, i64)]) -> i64 {
+    let (mut n, mut i, mut j) = (0, 0, 0);
+    while i < a.len() && j < b.len() {
+        n += (a[i].1.min(b[j].1) - a[i].0.max(b[j].0)).max(0);
+        if a[i].1 < b[j].1 { i += 1 } else { j += 1 }
+    }
+    n
+}
+
+/// RFC 1321.
+pub fn md5(msg: &[u8]) -> [u8; 16] {
+    const S: [u32; 16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    static K: std::sync::LazyLock<[u32; 64]> = std::sync::LazyLock::new(|| std::array::from_fn(|i| ((i as f64 + 1.0).sin().abs() * 4294967296.0) as u32));
+    let k = &*K;
+    let mut h: [u32; 4] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
+    let mut m = msg.to_vec();
+    m.push(0x80);
+    while m.len() % 64 != 56 {
+        m.push(0);
+    }
+    m.extend_from_slice(&((msg.len() as u64) * 8).to_le_bytes());
+    for chunk in m.chunks(64) {
+        let w: [u32; 16] = std::array::from_fn(|i| u32::from_le_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]));
+        let [mut a, mut b, mut c, mut d] = h;
+        for i in 0..64 {
+            let (f, g) = match i / 16 {
+                0 => ((b & c) | (!b & d), i),
+                1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
+                2 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | !d), (7 * i) % 16),
+            };
+            let x = a.wrapping_add(f).wrapping_add(k[i]).wrapping_add(w[g]);
+            (a, d, c) = (d, c, b);
+            b = b.wrapping_add(x.rotate_left(S[(i / 16) * 4 + i % 4]));
+        }
+        h = [h[0].wrapping_add(a), h[1].wrapping_add(b), h[2].wrapping_add(c), h[3].wrapping_add(d)];
+    }
+    std::array::from_fn(|i| h[i / 4].to_le_bytes()[i % 4])
+}
+
 /// numpy's pairwise sum of a contiguous float64 array
 pub fn psum(a: &[f64]) -> f64 {
     let n = a.len();

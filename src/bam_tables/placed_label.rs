@@ -50,7 +50,7 @@ fn stdout_of(mut c: Command) -> Result<String> {
 
 /// minimap2 (RUSTLE_MINIMAP2), its output.
 pub(super) fn minimap2(args: &[&str], threads: usize, files: &[&str]) -> Result<String> {
-    let mut c = Command::new(std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into()));
+    let mut c = Command::new(rustle::minimap2());
     c.args(args).args(["-t", &threads.to_string()]).args(files);
     stdout_of(c)
 }

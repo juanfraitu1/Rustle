@@ -19172,7 +19172,7 @@ pub mod copy_assign {
         fn minimap2_msa_many(ref_seq: &[u8], others: &[&[u8]]) -> Vec<anyhow::Result<Vec<Vec<u8>>>> {
             use std::io::Write;
             let fail = |m: &str| -> Vec<anyhow::Result<Vec<Vec<u8>>>> { others.iter().map(|_| Err(anyhow::anyhow!("{m}"))).collect() };
-            let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string());
+            let mm2 = crate::minimap2();
             let dir = std::env::temp_dir();
             let pid = std::process::id();
             // A PROCESS-UNIQUE nonce (atomic counter): two regions aligning concurrently must not share a temp path.
@@ -20027,7 +20027,7 @@ pub mod copy_assign {
             if nc == 0 || nr == 0 {
                 return;
             }
-            let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string());
+            let mm2 = crate::minimap2();
             let dir = std::env::temp_dir();
             let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
             let refp = dir.join(format!("rustle_star_ref_{}_{nonce}.fa", std::process::id()));
@@ -24839,7 +24839,7 @@ pub mod copy_assign {
 
             #[test]
             fn many_queries_in_one_call_equal_the_pair_calls() {
-                if std::process::Command::new(std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into())).arg("--version").output().is_err() {
+                if std::process::Command::new(crate::minimap2()).arg("--version").output().is_err() {
                     panic!("minimap2 is not on PATH: run the tests under pixi (a silent skip counted as passed)");
                 }
                 let mut x = 0x2545_f491_4f6c_dd1du64;
@@ -25580,7 +25580,7 @@ pub mod copy_assign {
                 // The intron-retention lever: two copies with IDENTICAL exons but a DIVERGENT intron. discover_psvs
                 // (exon-only) finds nothing; discover_intron_psvs finds the intronic distinguishing column.
                 use crate::genome::GenomeIndex;
-                let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into());
+                let mm2 = crate::minimap2();
                 let ok = std::process::Command::new(&mm2)
                     .arg("--version")
                     .output()
@@ -32561,8 +32561,7 @@ pub mod denovo_pipeline {
                 // `RUSTLE_ER_MIN_COVERAGE` (§6zi single-rule prereg): the coverage floor on the shorter sequence; 0.50 shipped.
                 min_coverage: crate::env_opt("RUSTLE_ER_MIN_COVERAGE")
                     .unwrap_or(0.50),
-                minimap2: std::env::var("RUSTLE_MINIMAP2")
-                    .unwrap_or_else(|_| "minimap2".to_string()),
+                minimap2: crate::minimap2(),
                 threads: 4,
                 include_introns: false,
                 intron_fasta: None,
@@ -70385,7 +70384,7 @@ pub mod missing_copy {
                     per_read: DetHashMap::default(),
                 });
             }
-            let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string());
+            let mm2 = crate::minimap2();
             let dir = std::env::temp_dir();
             let pid = std::process::id();
             use std::sync::atomic::{AtomicUsize, Ordering};
@@ -71768,7 +71767,7 @@ pub mod candidates {
             // disjoint temp paths; `pid` keeps distinct processes disjoint from each other.
             static REMAP_NONCE: AtomicUsize = AtomicUsize::new(0);
 
-            let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string());
+            let mm2 = crate::minimap2();
             let dir = std::env::temp_dir();
             let pid = std::process::id();
             let nonce = REMAP_NONCE.fetch_add(1, Ordering::Relaxed);
@@ -71916,7 +71915,7 @@ pub mod candidates {
                 return vec![None; reads.len()];
             }
 
-            let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string());
+            let mm2 = crate::minimap2();
             let dir = std::env::temp_dir();
             let pid = std::process::id();
             let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
@@ -73575,7 +73574,7 @@ pub mod candidates {
 
         /// `RUSTLE_MINIMAP2`, else `minimap2`.
         pub fn minimap2_binary() -> String {
-            std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string())
+            crate::minimap2()
         }
 
         /// `minimap2` / `minimap2_keyed` with the binary given (the tests' seam: no process-wide variable to set).

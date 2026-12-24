@@ -490,16 +490,6 @@ fn load_gtf(path: &str) -> Result<IndexMap<String, Tx>> {
     Ok(tx)
 }
 
-/// bases shared by two sorted lists of half-open intervals
-fn shared(a: &[Iv], b: &[Iv]) -> i64 {
-    let (mut n, mut i, mut j) = (0, 0, 0);
-    while i < a.len() && j < b.len() {
-        n += (a[i].1.min(b[j].1) - a[i].0.max(b[j].0)).max(0);
-        if a[i].1 < b[j].1 { i += 1 } else { j += 1 }
-    }
-    n
-}
-
 struct Copy {
     id: String,
     family: String,
@@ -573,7 +563,7 @@ fn score(copies: &[Copy], tool: &IndexMap<String, Tx>) -> (Counts, BTreeMap<Stri
             if matches!(t.strand.as_str(), "+" | "-" | "" | "+-") && t.strand != c.strand {
                 continue;
             }
-            let n = shared(&t.ex, &c.ex);
+            let n = rustle::shared_bases(&t.ex, &c.ex);
             if n >= 50 {
                 hits.push((n, &c.id, i));
             }
@@ -589,7 +579,7 @@ fn score(copies: &[Copy], tool: &IndexMap<String, Tx>) -> (Counts, BTreeMap<Stri
             let same = if p.len() > 1 {
                 introns_of(p).eq(chain.iter().copied())
             } else {
-                let o = shared(&t.ex, p) as f64;
+                let o = rustle::shared_bases(&t.ex, p) as f64;
                 t.ex.len() == 1 && o >= 0.8 * (p[0].1 - p[0].0) as f64 && o >= 0.8 * (t.ex[0].1 - t.ex[0].0) as f64
             };
             if same {
@@ -1085,7 +1075,7 @@ mod tests {
         assert_eq!((a.isoforms, a.isoforms_found, a.on_copies, a.exact, a.joined, a.elsewhere), (2, 2, 4, 2, 1, 1));
         assert!(per["G"].exact == 1 && per["F"].silent_called == 1 && called == [true; 3]);
         assert_eq!(row("S", "t", "ALL", &a), "S\tt\tALL\t2\t2\t1.000\t1\t1\t0.667\t2\t2\t1.000\t4\t2\t0.500\t1\t1\n");
-        assert_eq!(shared(&[(0, 10), (20, 30)], &[(5, 25)]), 10);
+        assert_eq!(rustle::shared_bases(&[(0, 10), (20, 30)], &[(5, 25)]), 10);
     }
 
     #[test]

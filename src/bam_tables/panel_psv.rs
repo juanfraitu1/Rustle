@@ -133,7 +133,7 @@ pub fn table(genes: &str, genome: &str, out: &str, alleles: &[String]) -> Result
         }
         (r.flush()?, q.flush()?);
         // every allele against every gene; only the record on its OWN gene is read
-        let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".into());
+        let mm2 = rustle::minimap2();
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).to_string();
         let o = std::process::Command::new(&mm2).args(["-cx", "asm10", "--cs", "-N", "200", "-p", "0.1", "-t", &threads]).args([format!("{dir}/r.fa"), format!("{dir}/q.fa")]).output().with_context(|| format!("run {mm2}"))?;
         ensure!(o.status.success(), "{mm2} failed: {}", String::from_utf8_lossy(&o.stderr));

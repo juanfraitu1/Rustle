@@ -124,6 +124,13 @@ pub fn shared_header(bam_path: &str) -> io::Result<std::sync::Arc<noodles_sam::H
     once_per_file(&MEMO, bam_path, || noodles_bam::io::reader::Builder::default().build_from_path(bam_path)?.read_header())
 }
 
+/// Contig -> length, in header order.
+pub fn contig_lengths(bam: &str) -> Result<indexmap::IndexMap<String, usize>> {
+    use anyhow::Context as _;
+    let h = shared_header(bam).with_context(|| format!("read the header of {bam}"))?;
+    Ok(h.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).into_owned(), usize::from(v.length()))).collect())
+}
+
 /// The records of `contig` whose alignment start lies in [lo, hi), in file order, through the index (read once per
 /// process). Records without a position are not given.
 pub fn each_record(bam: &str, contig: &str, lo: u64, hi: u64, f: impl FnMut(&noodles_bam::Record, i64) -> anyhow::Result<()>) -> anyhow::Result<()> {

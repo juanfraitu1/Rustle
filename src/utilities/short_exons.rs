@@ -459,8 +459,7 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
         v.make_ascii_uppercase();
         Ok(v)
     };
-    let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
-    let lens: HashMap<String, usize> = header.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()))).collect();
+    let lens = rustle::bam::contig_lengths(bam)?;
     let units = std::sync::Mutex::new(Vec::new());
     let (mode, end_units) = (end_mode(), std::sync::Mutex::new(Vec::new()));
     // the units of a contig come from all of its reads: found first (its windows in parallel), then the contig is rewritten

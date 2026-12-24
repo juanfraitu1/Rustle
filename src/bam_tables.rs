@@ -676,8 +676,7 @@ fn windows(contigs: &[(String, u64)], step: u64) -> Vec<(&str, u64, u64)> {
 
 /// Contig names and lengths of a BAM, in header order.
 fn contigs_of(bam: &str) -> Result<Vec<(String, u64)>> {
-    let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
-    Ok(header.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()) as u64)).collect())
+    Ok(rustle::bam::contig_lengths(bam)?.into_iter().map(|(k, n)| (k, n as u64)).collect())
 }
 
 /// The mapped records of `contig` that overlap [a, z), in file order, with their starts (pysam's fetch).

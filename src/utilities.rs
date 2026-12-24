@@ -1492,7 +1492,7 @@ mod chain_score {
         Ok(t)
     }
 
-    pub(super) struct Row {
+    pub struct Row {
         pub(super) chrom: String,
         pub(super) strand: String,
         pub(super) chain: Chain,
@@ -2236,7 +2236,7 @@ mod seed_pool {
     /// seedrule_bam.py `repick`: read -> (contig, start, end, clear reads there) of the tied reads that move
     fn repick(bam: &str, best: &Best, gap: i64, threads: usize) -> Result<IndexMap<Vec<u8>, Move>> {
         use rayon::prelude::*;
-        let header = rustle::bam::open_bam(bam, 1)?.read_header()?;
+        let header = rustle::bam::shared_header(bam)?;
         let names: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
         let lens: Vec<usize> = header.reference_sequences().values().map(|s| usize::from(s.length())).collect();
         let pieces: Vec<(usize, (i64, i64))> = lens.iter().enumerate().flat_map(|(id, l)| windows(*l).into_iter().map(move |w| (id, w))).collect();
@@ -2353,7 +2353,7 @@ mod seed_pool {
             }
             best.insert(f[0].as_bytes().to_vec(), (int(f[1])?, tie, f[3] == "1" || int(f[7])? < int(f[6])? - 10));
         }
-        let (header, mut moves) = (rustle::bam::open_bam(bam, 1)?.read_header()?, IndexMap::new());
+        let (header, mut moves) = (rustle::bam::shared_header(bam)?, IndexMap::new());
         let names: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
         if re_pick {
             moves = repick(bam, &best, gap, threads)?;
@@ -2570,7 +2570,7 @@ mod seed_pool {
             best.insert(f[0].as_bytes().to_vec(), (num(f[1]), f.get(6).and_then(|x| num(x))));
         }
         ensure!(kind == "as" || best.values().any(|b| b.1.is_some()), "pool_bam: {tab} has no ms columns; --rule {rule} cannot be applied (rebuild the table with as_table)");
-        let lens: Vec<usize> = rustle::bam::open_bam(bam, 1)?.read_header()?.reference_sequences().values().map(|s| usize::from(s.length())).collect();
+        let lens: Vec<usize> = rustle::bam::contig_lengths(bam)?.into_values().collect();
         // pass 1 (the placed rules): where at least k placed primaries lie, and their introns
         let prep = |c: &str, id: usize| -> Result<(Runs, HashSet<(i64, i64)>)> {
             if !placed {
@@ -2727,12 +2727,9 @@ mod final_rules {
     use super::pool;
 
     // ---- end_rescue.py ----
-    fn part(a: &[Iv], b: &[Iv]) -> bool {
-        a.len() <= b.len() && b.iter().position(|x| *x == a[0]).is_some_and(|i| is_run(a, b, i))
-    }
     /// -> (bp the left end lies inside an intron of the strongest container, same for the right end, exons before, after)
     pub fn reach(ch: &[Iv], l: i64, r: i64, containers: &[&(i64, Chain)]) -> Option<(i64, i64, usize, usize)> {
-        let k = &containers.iter().filter(|c| c.1 != ch && part(ch, &c.1)).max()?.1;
+        let k = &containers.iter().filter(|c| c.1 != ch && super::one_read::run(ch, &c.1)).max()?.1;
         let i = k.iter().position(|x| *x == ch[0]).unwrap();
         // register 2276: any intron of the container on that side, not only the nearest
         let inl = k[..i].iter().filter(|x| x.0 < l && l < x.1).map(|x| x.1 - l).max().unwrap_or(0);
@@ -3013,7 +3010,7 @@ mod final_rules {
             let digits = |x: &str| !x.trim_start_matches('-').is_empty() && x.trim_start_matches('-').bytes().all(|c| c.is_ascii_digit());
             best.insert(f[0].as_bytes(), (int(f[6])?, if f[3] != "1" && digits(f[7]) { Some(int(f[7])?) } else { None }));
         }
-        let header = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
+        let header = rustle::bam::shared_header(bam).with_context(|| format!("open {bam}"))?;
         let contigs: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).filter(|c| imap.contains_key(c.as_str())).collect();
         type Part<'a> = (HashMap<Chain, u64>, HashMap<Chain, HashSet<Vec<u8>>>, HashMap<&'a str, u64>);
         let work = |c: &String| -> Result<Part> {
@@ -3424,7 +3421,7 @@ pub mod one_read {
     }
     use rustle::guide::chain;
     /// a is a contiguous part of b
-    fn run(a: &[Iv], b: &[Iv]) -> bool {
+    pub(super) fn run(a: &[Iv], b: &[Iv]) -> bool {
         a.len() <= b.len() && b.iter().position(|x| *x == a[0]).is_some_and(|k| is_run(a, b, k))
     }
     fn stranded(s: &str) -> bool {
@@ -3448,8 +3445,7 @@ pub mod one_read {
     }
     use super::pool;
     fn bam_contigs(bam: &str) -> Result<Vec<String>> {
-        let h = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
-        Ok(h.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect())
+        Ok(rustle::bam::contig_lengths(bam)?.into_keys().collect())
     }
     /// the intron chain of a primary record (None for another kind of record)
     fn primary_chain(r: &noodles_bam::Record) -> Result<Option<Chain>> {
@@ -3472,8 +3468,7 @@ pub mod one_read {
         threads: usize,
         arg: impl Fn(&str) -> (&'a HashSet<Iv>, Option<&'a HashSet<&'a Chain>>) + Sync,
     ) -> Result<Vec<(HashMap<Chain, u64>, Names)>> {
-        let h = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
-        let len: HashMap<String, usize> = h.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()))).collect();
+        let len = rustle::bam::contig_lengths(bam)?;
         let pieces: Vec<(usize, (i64, i64))> = contigs.iter().enumerate().flat_map(|(i, c)| super::seed_pool::windows(len[c]).into_iter().map(move |w| (i, w))).collect();
         let parts: Vec<_> = pool(threads.max(1))?.install(|| {
             pieces.par_iter().map(|(i, w)| { let (want, exact) = arg(&contigs[*i]); prim_scan(bam, &contigs[*i], *w, want, exact) }).collect::<Result<Vec<_>>>()
@@ -3664,8 +3659,7 @@ pub mod one_read {
         let contigs: Vec<String> = bam_contigs(bam)?.into_iter().filter(|c| want.contains_key(c.as_str())).collect();
         type Part = (Names, HashMap<Iv, u64>);
         // windows of each contig in parallel, as prim_scans (audit 2026-12-21: one thread per contig waited for chr1)
-        let h = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
-        let len: HashMap<String, usize> = h.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()))).collect();
+        let len = rustle::bam::contig_lengths(bam)?;
         let ins: HashMap<&str, HashSet<Iv>> = want.iter().map(|(c, w)| (*c, w.iter().flatten().copied().collect())).collect();
         let pieces: Vec<(usize, (i64, i64))> = contigs.iter().enumerate().flat_map(|(i, c)| super::seed_pool::windows(len[c]).into_iter().map(move |w| (i, w))).collect();
         let work = |&(i, span): &(usize, (i64, i64))| -> Result<Part> {

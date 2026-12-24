@@ -121,8 +121,6 @@ fn sh(cmd: &str) -> Result<()> {
     Ok(())
 }
 
-fn digits(s: &str) -> bool { !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()) }
-
 pub struct Opt<'a> {
     pub targets: Option<&'a str>,
     pub threads: usize,
@@ -267,10 +265,10 @@ pub fn project_models(gtf: &str, copies_tsv: &str, fasta: &str, bam: &str, out: 
     for l in rustle::open_text(opt.as_table)?.lines() {
         let l = l?;
         let f: Vec<&str> = l.split('\t').collect();
-        if f.len() > 3 && !f[0].starts_with('#') && digits(f[3]) && f[3].parse::<i64>()? > 1 && digits(f[1]) {
+        if f.len() > 3 && !f[0].starts_with('#') && rustle::digits(f[3]) && f[3].parse::<i64>()? > 1 && rustle::digits(f[1]) {
             let b: i64 = f[1].parse()?;
             best_as.insert(f[0].to_string(), b);
-            if digits(f[2].trim_start_matches('-')) && f[2].parse::<i64>()? as f64 >= 0.98 * b as f64 {
+            if rustle::digits(f[2].trim_start_matches('-')) && f[2].parse::<i64>()? as f64 >= 0.98 * b as f64 {
                 rival.insert(f[0].to_string());
             }
         }
@@ -459,7 +457,7 @@ mod tests {
         assert_eq!(attr(a, "reads"), Some("7"));
         assert_eq!(attr("gene_id \"G1", "gene_id"), None);
         assert_eq!(rc(b"ACGTNR"), b"RNACGT");
-        assert!(digits("12") && !digits("") && !digits("-1") && !digits("1.5"));
+        assert!(rustle::digits("12") && !rustle::digits("") && !rustle::digits("-1") && !rustle::digits("1.5"));
     }
 
     #[test]

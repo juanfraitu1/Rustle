@@ -45,12 +45,6 @@ fn chain(e: &[Iv]) -> Chain {
     introns_of(e).collect()
 }
 
-/// contig -> length, in the order of the BAM header
-fn refs(bam: &str) -> Result<IndexMap<String, usize>> {
-    let h = rustle::bam::open_bam(bam, 1).with_context(|| format!("open {bam}"))?.read_header()?;
-    Ok(h.reference_sequences().iter().map(|(k, v)| (String::from_utf8_lossy(k).to_string(), usize::from(v.length()))).collect())
-}
-
 /// `f(contig, window)` over the windows of record starts of every contig, in parallel; the results of a contig in window
 /// order (= file order), the contigs in the order given
 fn per_contig<'c, T: Send>(lens: &IndexMap<String, usize>, contigs: &[&'c str], threads: usize, f: impl Fn(&'c str, Iv) -> Result<T> + Sync) -> Result<Vec<Vec<T>>> {
@@ -120,7 +114,7 @@ pub fn trunc5(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
     for (k, c) in &chains {
         per.entry(k.0).or_default().insert(c.clone(), k.1);
     }
-    let lens = refs(bam)?;
+    let lens = rustle::bam::contig_lengths(bam)?;
     let contigs: Vec<&str> = per.keys().copied().filter(|c| lens.contains_key(*c)).collect();
     let counts = per_contig(&lens, &contigs, threads, |c, w| {
         let mut cnt: HashMap<Chain, u64> = HashMap::new();
@@ -302,7 +296,7 @@ pub fn shiftdrop(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> 
     let text = read_text(gtf)?;
     let d = chain_reads(&text)?;
     let keys: Vec<(&(&str, &str), &IndexMap<Chain, u64>)> = d.iter().collect();
-    let lens = refs(bam)?;
+    let lens = rustle::bam::contig_lengths(bam)?;
     let gone: Vec<HashSet<&Chain>> = pool(threads)?.install(|| {
         keys.par_iter()
             .map(|(key, d)| {
@@ -386,7 +380,7 @@ pub fn alt_ends(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize) ->
         model.insert(*t, (*c, *s == "+", chain(e), if *s == "+" { e[e.len() - 1].1 } else { e[0].0 }));
         want.entry(*c).or_default().insert(chain(e));
     }
-    let lens = refs(bam)?;
+    let lens = rustle::bam::contig_lengths(bam)?;
     let contigs: Vec<&str> = want.keys().copied().filter(|c| lens.contains_key(*c)).collect();
     let parts = per_contig(&lens, &contigs, threads, |c, w| {
         let mut g: Vec<(Chain, Iv)> = Vec::new();
@@ -459,7 +453,7 @@ pub fn long_intron_rival(bam: &str, gtf: &str, out_gtf: &str, out_tsv: &str, w: 
             carriers.entry((x[0].0, x[0].2, x[1].1)).or_default().insert(t);
         }
     }
-    let lens = if carriers.is_empty() { IndexMap::new() } else { refs(bam)? };
+    let lens = if carriers.is_empty() { IndexMap::new() } else { rustle::bam::contig_lengths(bam)? };
     if let Some(k) = carriers.keys().find(|k| !lens.contains_key(k.0)) {
         bail!("contig {} of {gtf} is not in {bam}", k.0); // samtools view fails on such a region, and the script with it
     }
@@ -612,7 +606,7 @@ pub fn unspliced_relatives(gtf: &str, bam: &str, table: &str, out: &str, threads
         P(Primary),
         S(Vec<u8>, &'a str),
     }
-    let lens = refs(bam)?;
+    let lens = rustle::bam::contig_lengths(bam)?;
     let contigs: Vec<&str> = lens.keys().map(String::as_str).collect();
     let parts = per_contig(&lens, &contigs, threads, |c, w| {
         let mut v = Vec::new();

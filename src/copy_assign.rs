@@ -3118,7 +3118,7 @@ fn copy_span_lifts(
         }
         fh.flush()?;
     }
-    let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string());
+    let mm2 = rustle::minimap2();
     let res = std::process::Command::new(&mm2)
         .args(["-c", "-x", "asm20", "--eqx", "-X", "-t", "4"])
         .arg(&fa)
@@ -13813,7 +13813,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         let (Some(fam), Some(cfa)) = (args.families.as_deref(), args.copies_fa.as_deref()) else {
             anyhow::bail!("--psv-clusters requires --families and --copies-fa");
         };
-        let mm2 = std::env::var("RUSTLE_MINIMAP2").unwrap_or_else(|_| "minimap2".to_string());
+        let mm2 = rustle::minimap2();
         let n = rustle::missing_copy::psv_clusters::run(
             &args.out,
             &args.bam,
