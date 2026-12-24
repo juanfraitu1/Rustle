@@ -11056,7 +11056,7 @@ pub mod arms {
         //! disambiguated by deterministic SUN witnesses. Consumes only copies.fa + the assemblies; never wires
         //! into the RNA-exclusive core. See docs/superpowers/specs/2026-07-14-assembly-parcn-design.md.
         //!
-        //! **STATUS:** OTHER-BINARY — `utilities parcn` (src/utilities.rs; the former `parcn` binary); no flag inside it gates the module — the whole binary is the opt-in
+        //! **STATUS:** OTHER-BINARY — `rustle parcn` (src/utilities.rs; the former `parcn` binary); no flag inside it gates the module — the whole binary is the opt-in
 
         use std::collections::BTreeMap;
 
@@ -78814,7 +78814,7 @@ pub mod family_hierarchy {
 
     /// SD pairs from either format:
     /// - a SEDEF BED (`chrom1 s1 e1 chrom2 s2 e2 ...`): identity from column 21 when present;
-    /// - `utilities sd-scan` pairs (`PREFIX.sd.pairs.tsv`: 11 columns, the last `ok` / `self` / `weak`): only `ok` rows
+    /// - `rustle sd-scan` pairs (`PREFIX.sd.pairs.tsv`: 11 columns, the last `ok` / `self` / `weak`): only `ok` rows
     ///   are kept, identity = column 9 (`est_id`, percent) / 100 (docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md)).
     pub fn parse_sd(text: &str) -> Vec<SdPair> {
         let mut out = vec![];

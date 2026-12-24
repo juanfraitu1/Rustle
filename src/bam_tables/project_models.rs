@@ -1,4 +1,4 @@
-//! `bam_tables project-models`: tools/project_models.py in Rust (register 2570), same bytes: each family's multi-exon
+//! `rustle project-models`: tools/project_models.py in Rust (register 2570), same bytes: each family's multi-exon
 //! transcript models projected onto its other members, every projected chain tiered by the reads at the target. The
 //! script stays the readable reference. minimap2 and samtools run through /bin/sh with the script's own command lines
 //! (six families at a time; `cat fam/*.sam` fixes the order of aln.sam, as there).

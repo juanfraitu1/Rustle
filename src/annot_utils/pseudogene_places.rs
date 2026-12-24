@@ -1,4 +1,4 @@
-//! `annot_utils pseudogene-places`: tools/pseudogene_places.py in Rust (row 2551), same bytes: processed-pseudogene places
+//! `rustle pseudogene-places`: tools/pseudogene_places.py in Rust (row 2551), same bytes: processed-pseudogene places
 //! of the assembled genes (registers 2418 / 2419) and, with --bam, the read places (rows 2423 / 2430). The script stays the
 //! readable reference and documents the rules; the functions here carry its names.
 //! The --bam pass differs in route, not in result: the script writes every record to buckets and sorts them by read; here

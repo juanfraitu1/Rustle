@@ -1,5 +1,8 @@
 # Multi-copy gene families: objectives, definitions, benchmarks
 
+> Python scripts named below (`bench/...`, `figures/...`, `tools/NAME.py`) are not in the tree since 2026-12-24: the pipeline's are commands
+> of `rustle` (`rustle --help`), the studies' are at the tag `python-2026-12-23` (`git show python-2026-12-23:PATH`).
+
 **Terms (user 2026-12-22).** A **paralog** is any member of a family (genes, pseudogenes and gene fragments alike). A **copy** is a paralog with another paralog of its family so similar that reads start to confuse the two: >= 0.995 identity over >= 0.8 of the shorter, as a locus or as a transcript (row 2608). A **group** is a set of copies that reads cannot tell apart; its reads are counted for the group. A sequence the reads carry and the genome lacks is a "read-only sequence" until it is labelled allele or extra copy. File, column and stage names are unchanged: the label value `member` and the stage `members` mean paralog. Register rows keep the wording of their day.
 
 Consolidated 2026-12-11 from the documents named in the last column: each is one chapter here, text unchanged, headings one level down. Register rows, code comments and older text cite the former file names; search this file for the name. Each chapter opens with its own `Current state` block.
@@ -110,7 +113,7 @@ rule as the one main cause, or fewer errors than IsoQuant without the equal-reca
 - **2026-11-23, row 1921:** the provenance test of the `copies` labels now has the alignment scores inside its EM (default, user; `RUSTLE_COPIES_EM_WEIGHT=0` = before); row 1920 (single-exon models from primaries) not built.
 - **State 2026-11-23:** the copies replacement is committed (074557f7, e4e9f288, 48994b67) and confirmed complete by the user; its default (extension + provenance labels) is validated on planted reads by pre-registered rules (rows 1911, 1918); what holds and what does not is the table at the top of `COPIES_FAMILY_BENCHMARK.md`.
 - **copies REPLACED (user, 2026-11-22, register 1903):** copies is no longer per-read copy assignment. copies = how completely and correctly each tool reports the copies and isoforms of known multi-copy families, measured on planted reads of known origin (`bench/copies_families/`) and on real samples against the annotation (`bench/denovo_eval/toolcompare.py`). Method, results and wording: `COPIES_FAMILY_BENCHMARK.md`. In the driver, `all` runs the stage `copies` where it ran `assign`: by default (user, 2026-11-22) the multi-copy extension with near-tied multimappers + provenance labels (`PREFIX.copies.gtf`), then the family report; `RUSTLE_COPIES_EXTEND=0` = report only; `assign` is in no plan of `all` and runs only when called by name. The `assign` stage, `copy_assign`'s assignment mode and the haplotype truths below are LEGACY: kept and runnable, no longer the objective's method or evidence. Every copies line below this one describes the legacy objective.
-- **families default (unchanged):** `rustle_pipeline.sh families` = `mcl_families --from-gtf --min-exonic-bp 1 --min-shared-exon-frac 0.60`, minimap2 `-x asm20` all-vs-all of locus spans, MCL 2.8, pair rule `exact-mcl`, representative = most-reads, built from the unlayered `PREFIX.gtf`. Assembly defaults since 11-01/02: `--polish-tss rescue` (r1485) and the sub-chain drop in `PREFIX.final.gtf` (r1498); the end layers E3-E5 passed alone but failed the families non-regression (r1490/1491) and stay opt-in. Every family rule of 2026-10-29..11-02 FAILED or stays opt-in (r1469-1476, 1492-1497; fused-loci annotation-guided cut PASS as recommended opt-in, r1495).
+- **families default (unchanged):** `rustle_pipeline.sh families` = `rustle mcl-families --from-gtf --min-exonic-bp 1 --min-shared-exon-frac 0.60`, minimap2 `-x asm20` all-vs-all of locus spans, MCL 2.8, pair rule `exact-mcl`, representative = most-reads, built from the unlayered `PREFIX.gtf`. Assembly defaults since 11-01/02: `--polish-tss rescue` (r1485) and the sub-chain drop in `PREFIX.final.gtf` (r1498); the end layers E3-E5 passed alone but failed the families non-regression (r1490/1491) and stay opt-in. Every family rule of 2026-10-29..11-02 FAILED or stays opt-in (r1469-1476, 1492-1497; fused-loci annotation-guided cut PASS as recommended opt-in, r1495).
 - **copies scope restated (user, 2026-11-03):** only reads minimap2 could not place: runner-up within 10 on `ms` (any AS) minus the K = 0 wall; exact ties on both scores are the aligner's coin toss and nothing decides them; the AS-gap class is out. Default binary still judges exact AS ties; `--tie-ms 10` (guard on by r1542, 2026-11-05) is the measured configuration: panel 284/2 vs primary 280/6 (r1509, slack-0 truth), held-out 129/22 vs 125/26 after the guard (r1514); on 151 decidable held-out molecules copies beats the primary 5 to 1. Without the guard 77% of held-out assignments were reads from uncatalogued parent genes (r1510 FAIL). Prohibition stands: defend copies on abstention and correctness, never "better than minimap2" at scale.
 - **Other aligners for copies's set (2026-11-12, r1642-1650; `LEDGER_COPIES.md` last section):** re-aligning near-tie reads to copy sequences with minimap2 does not beat the primary (r1642-1644 FAIL); exact long k-mer compatibility with a one-locus rule (lr-kallisto, r1647) is precise (1-2% wrong) and complements copies only when reads and reference are one individual; on HG002 reads against CHM13 it keeps 4% reach and no gain over the primary (r1651 FAIL); abundance EM (oarfish, r1648) equals the primary. **copies across individuals (r1651 side finding, registered as an copies error 2026-11-12):** `--tie-ms 10` on HG002 reads against CHM13 is 170 right / 175 wrong at slack-0 haplotype truth; moves off the primary's locus 2 / 121; three families hold 171 of the errors: next copies work = a move guard and a per-family fit check; path compatibility on a family graph equals the k-mer rule read for read (r1649 STOP). No default changed.
 - **Secondaries:** informative down to ms ratio 0.5 (r1511); a gene graph from multimappers is not a family-discovery method (r1512 FAIL); the per-locus pool is (r1513: 6 vs 3 reference-absent contigs, opt-in).
@@ -126,7 +129,7 @@ rule as the one main cause, or fewer errors than IsoQuant without the equal-reca
 |---|---|
 | **families** | One default de novo family definition at the RNA level (restated 2026-09-25, user decision): IsoSeq reads -> loci from primary + secondary alignments scoring >= 98% of the best (`rustle_pipeline.sh assemble`) -> one representative per locus (positional exon sum of the most-read transcript) -> `families` stage (rule above; edge needs >= 300 bp at >= 70% identity, >= 30% of longer locus exonic length, one exon-to-exon record over >= 60% of the smaller locus; families of >= 2 loci). Pair rule `exact-mcl` default (2026-10-13), `weight-blind` opt-in. copies consumes the same families via `<id>.fam.copies.tsv`. Judged against external references only: Ensembl Compara, Soto 2025 (not independent), Liftoff. The closed loop (tied reads given to their copy, then a second assembly) failed its bars (registers 1345, 1346) and is gone. Superseded 2026-09-05 SD-core definition kept in the archive for provenance. |
 | **copies** | **From 2026-11-22: the family benchmark across tools on planted and real reads (`COPIES_FAMILY_BENCHMARK.md`).** Legacy text: Only AS-tied multimapping reads (rival within 10 AS, adapted Eichler filter, user 2026-10-19): assign to a copy on PSVs, junctions, divergence, or abstain. Contested set = AS near-ties, not MAPQ-0. No 1/k. 2026-10-10: same certificate assigns reads to haplotypes (ASJ as sub-result). |
-| **missing** | Detect + flag expressed paths not explained by reference copies, stratified by whether orphaned reads have anywhere to go; FPR per stratum; completeness never claimed. Amendment 48 (2026-10-09): success = detection; placement is DNA's job. 2026-10-15 advisor: missing extends copies (PSV clusters, `copy_assign --families --no-as-tied-only --psv-clusters`, opt-in). 2026-10-19: missing feeds copies (`bench/missing_graph/samplecopy.py`); phased data never an input (register 1333). |
+| **missing** | Detect + flag expressed paths not explained by reference copies, stratified by whether orphaned reads have anywhere to go; FPR per stratum; completeness never claimed. Amendment 48 (2026-10-09): success = detection; placement is DNA's job. 2026-10-15 advisor: missing extends copies (PSV clusters, `rustle copy-assign --families --no-as-tied-only --psv-clusters`, opt-in). 2026-10-19: missing feeds copies (`bench/missing_graph/samplecopy.py`); phased data never an input (register 1333). |
 
 ASJ is DROPPED as an objective (cut for time), de-scoped not retracted; back as an copies sub-result 2026-10-10. "missing" has meant
 three things in this repo's history (EM, ASJ, reference-absent copies): resolve the scheme before quoting a number.
@@ -304,11 +307,11 @@ NHGRI_mGorGor1-v2.0 (gorilla); scripts in `bench/crossspecies/`. Anything not me
 
 ### Current state (2026-11-03)
 
-- **Shipped default = §0★ unchanged**: reads → loci (`copy_assign --assemble-only`, secondaries at AS ≥ 0.98 x best,
-  `--bridge-regroup f1v2`) → most-reads representative, positional exon sum → `mcl_families --from-gtf
+- **Shipped default = §0★ unchanged**: reads → loci (`rustle copy-assign --assemble-only`, secondaries at AS ≥ 0.98 x best,
+  `--bridge-regroup f1v2`) → most-reads representative, positional exon sum → `rustle mcl-families --from-gtf
   --min-exonic-bp 1 --min-shared-exon-frac 0.60` (asm20 all-vs-all, ≥ 300 bp at ≥ 70%, cov ≥ 0.30 longer or ≥ 0.70
   shorter, MCL I 2.8, nucleotide only) → copy table `PREFIX.fam.copies.tsv/.fa` for copies. Module status:
-  `denovo_pipeline.rs`, `family_detect.rs` SHIPPED-DEFAULT; `fam_from_gtf.rs` OTHER-BINARY (`mcl_families --from-gtf`);
+  `denovo_pipeline.rs`, `family_detect.rs` SHIPPED-DEFAULT; `fam_from_gtf.rs` OTHER-BINARY (`rustle mcl-families --from-gtf`);
   `family_hierarchy.rs` (`--emit-hierarchy`) OPT-IN, annotation only.
 - **Opt-in / proposed, not default**: legacy `gw_family_catalog`; protein attach (`figures/protein_attach.py`, manual);
   `RUSTLE_SHARED_DEFINITION` (§0★★); nested lattice and certificates (§0★★★, PROPOSED); representative variants.
@@ -340,7 +343,7 @@ SD / duplicon / expansion terminology: `docs/archive/2026-11/LEDGER_GENERAL.md:4
 history, proposals or opt-in machinery; where it says "current definition" it means the design reference of its date.
 The default is:
 
-1. **Reads → loci.** `tools/rustle_pipeline.sh assemble`: `copy_assign --assemble-only --genome-wide
+1. **Reads → loci.** `tools/rustle_pipeline.sh assemble`: `rustle copy-assign --assemble-only --genome-wide
    --assembly-junctions strict` + the polish flags, from primary alignments plus secondary alignments scoring ≥ 98% of
    the read's genome-wide best alignment score (`RUSTLE_GTF_SECONDARY_AS_RATIO=0.98` with the `as_table` best-AS
    table; register 1060). Since 2026-09-29 the assembly ends with the bridge-aware regrouping `--bridge-regroup f1v2`
@@ -352,7 +355,7 @@ The default is:
    reads (ties: the longer span). Its exon coordinates come from the reads; its bases from the genome ("exon-sum:
    the reference bases at the candidate's exon ranges", `docs/archive/2026-09/PSEUDOCODE_2026-09-08.md`). Loci whose exon unions
    overlap are folded into one node.
-3. **Representatives → families.** `tools/rustle_pipeline.sh families` = `mcl_families --from-gtf --min-exonic-bp 1
+3. **Representatives → families.** `tools/rustle_pipeline.sh families` = `rustle mcl-families --from-gtf --min-exonic-bp 1
    --min-shared-exon-frac 0.60`: all-vs-all of the loci's genomic spans (`minimap2 -x asm20 -c -X -N 50 -p 0.1
    --secondary=yes`); an edge needs ≥ 300 bp at ≥ 70% identity, coverage ≥ 0.30 of the longer locus's exonic length
    — or, since 2026-09-29, ≥ 0.70 of the SHORTER locus's exonic length, which is then the edge's coverage weight
@@ -363,7 +366,7 @@ The default is:
    (`annotation_families.rs`); Markov clustering, inflation 2.8; families of ≥ 2 loci. Nucleotide only.
 4. **The same families feed copy assignment.** With `--emit-units` the stage writes the copy table
    `PREFIX.fam.copies.tsv/.fa` (one copy per paralog locus: its representative's exons and spliced exon sum, in the
-   contract `copy_assign --families` reads; `docs/archive/2026-09/PREREG_families_copy_table_2026-09-25.md`). copies assigns tied reads
+   contract `rustle copy-assign --families` reads; `docs/archive/2026-09/PREREG_families_copy_table_2026-09-25.md`). copies assigns tied reads
    among the copies of these families.
 5. **Guided mode** (Fig. 7): the same family rule on the annotated gene and pseudogene bodies. The thesis goal is to
    reduce the difference between the two modes.
@@ -374,7 +377,7 @@ The default is:
 - **Protein** is an **optional, manually invoked extra-sensitive step** (`figures/protein_attach.py`;
   `docs/archive/2026-09/PREREG_protein_attach_2026-09-25.md`): for families with disconnected or strongly diverged paralogs it
   attaches missing loci at the protein level to ONE existing family, never merges families, never runs by default;
-  it appears only in a supplementary figure. `gw_family_catalog --protein-tail` stays an opt-in of the legacy catalog.
+  it appears only in a supplementary figure. `rustle gw-family-catalog --protein-tail` stays an opt-in of the legacy catalog.
   The §0★★ clause-3 "miniprot fallback" is a label idea from the ledger, not code.
 - `RUSTLE_SHARED_DEFINITION` (§0★★ clause 4 leaders), the SD-core certification, the nested lattice (§0★★★) and the
   representative variants `RUSTLE_LOCUS_EXON_UNION` / `RUSTLE_LOCUS_UNION_MIN_TX` / `RUSTLE_COTHREAD_REP` are opt-in
@@ -1019,7 +1022,7 @@ proxy (evidence is in secondary records; minimap2 emits no NH tag). (full: archi
 - PDXDC1 is a genuine false positive; human precision 19/27 = 0.70 to 25/27 = 0.93.
 - Gorilla returns 25 NPIP loci vs published ~17. Unresolved.
 - **Node extent, not homology, is the recurring failure** (coverage only; gorilla 207 kb tandem merge).
-- Two-definition defect survives in `copy_assign --homology-primary` (refine runs unconditionally); not measured.
+- Two-definition defect survives in `rustle copy-assign --homology-primary` (refine runs unconditionally); not measured.
 - `c` scale-dependent, substrate a free parameter (§1a; 6,338 vs 876 bp); unchanged by M1. M1 denominator defect CLOSED
   2026-08-10.
 - τ and γ cannot bind; β/d are node constants (§1).
@@ -1442,7 +1445,7 @@ testis only a third of the new unrelated pairs are superfamily pairs. Row 2321 s
 
 User /goal: "determine how to fit nicely the definitions of gene families, segmental duplications and individual
 duplicons as graphs or other nesting units". This document is the determination. It builds on the terminology note
-of 2026-10-07 and the opt-in hierarchy of 2026-10-09 (`mcl_families --emit-hierarchy`, `src/family_hierarchy.rs`;
+of 2026-10-07 and the opt-in hierarchy of 2026-10-09 (`rustle mcl-families --emit-hierarchy`, `src/family_hierarchy.rs`;
 archive `docs/archive/2026-11/LEDGER_FAMILIES.md:2850`, `LEDGER_GENERAL.md:432`) and on the unit graph + copy table of
 rows 2107 - 2130. New here: one description run on the stored hierarchy table (section 2). Nothing was changed in
 any stage.
@@ -1495,7 +1498,7 @@ level that still carries the transcribed exons" selects the family there once fr
 | family, superfamily | `families` stage (minimap2 of locus spans, exon sharing, MCL) | `PREFIX.fam.copies.tsv`, `.fam.clusters.tsv` | default |
 | SD block, SD pair | SEDEF track, or driver stage `sd` (sedef-rs) | BED | external track is the source; own SDs not adopted (V1) |
 | duplicon | DupMasker (human only) | BED | own duplicon units not adopted (rows 1263, 1280) |
-| paralog x duplicon, expansion, fusion locus | `mcl_families --emit-hierarchy` | `.hierarchy.{members,nodes,edges}.tsv` | opt-in, annotation only |
+| paralog x duplicon, expansion, fusion locus | `rustle mcl-families --emit-hierarchy` | `.hierarchy.{members,nodes,edges}.tsv` | opt-in, annotation only |
 | unit graph, copy x gene table | `bench/pan_graph/blocks_units.py` (`unitrows`, `famrows`) | per-unit graph and table | kept by the user 2026-12-04; `famrows` default keeping rule of row 2121 |
 
 The two December products are the graph and the table of section 1 for one unit at a time, with rows taken from
@@ -1721,7 +1724,7 @@ The families stage aligns locus spans. A processed pseudogene or retrogene meets
 the parent's introns between, so the two rarely end up in one family: of the annotated related single-exon / spliced
 pairs, 0.04 (A119b) to 0.11 (WTC11 r2) shared a family.
 
-### The rule (`annot_utils unspliced-members`)
+### The rule (`rustle unspliced-members`)
 - A locus whose transcripts are all single-exon is aligned (`minimap2 -x asm20 -c -N 50`) to the joined exons of the
   most-reads transcript of every spliced locus.
 - It becomes a paralog when one alignment runs across >= 2 exon junctions with the intron absent (no insertion or
@@ -1882,7 +1885,7 @@ Goal this serves: `GOAL_multicopy_families_2026-11-19.md`. Pre-registrations wit
 ### What the mode does
 1. **Near-tie secondaries seed loci** (`assemble --seed-pool good`): besides primaries, a secondary alignment within 2% of
    the molecule's best alignment score (AS) can start a locus. `assemble` on its own seeds from primaries only (row 1812).
-2. **Rescue of copies no two reads agree on** (stage `multicopy`: `utilities multicopy-candidates`, `multicopy-select`, `multicopy-annotate`; `tools/multicopy_rescue.py` is the readable reference):
+2. **Rescue of copies no two reads agree on** (stage `multicopy`: `rustle multicopy-candidates`, `multicopy-select`, `multicopy-annotate`; `tools/multicopy_rescue.py` is the readable reference):
    - assemble again with the read floor at 1 (`PREFIX.multicopy.d/f1.gtf`);
    - take its spliced transcripts at places `PREFIX.gtf` leaves empty on that strand;
    - run the families stage on `PREFIX.gtf` + those candidates;
@@ -1893,7 +1896,7 @@ Switches: `RUSTLE_MULTICOPY_F1=FILE` reuses a floor-1 GTF of the same BAM and se
 
 ### Counts and tie groups (row 1871)
 Identical copies each get the same transcripts, and the assembler's `reads` counts the same molecules at each of them
-(72 at each of three TSPY10 copies). The stage therefore runs `bam_tables eq-classes` (= `tools/eq_classes.py`) on its GTF (ties on minimap2's `ms`,
+(72 at each of three TSPY10 copies). The stage therefore runs `rustle eq-classes` (= `tools/eq_classes.py`) on its GTF (ties on minimap2's `ms`,
 exact band; `RUSTLE_EQ_WINDOW` for the wide band; `RUSTLE_MULTICOPY_EQ=0` skips the step) and adds per transcript:
 
 | attribute | meaning |
@@ -2147,7 +2150,7 @@ sequence test 6 s / 11 s reading it, against 157 s / 282 s when it made its own 
 Stage `copies` tags every transcript line of `PREFIX.copies.gtf` with `support "primary"` (at least one primary alignment has its
 intron chain; for a single-exon transcript, lies inside it) or `support "tied_only"` (none: the transcript rests on
 near-tied secondary alignments alone). Nothing is dropped. `RUSTLE_COPIES_SUPPORT=0` switches it off. It costs the provenance
-pass over the BAM and writes that stage's tables (`PREFIX.provenance.*`); tool `annot_utils support-tier`.
+pass over the BAM and writes that stage's tables (`PREFIX.provenance.*`); tool `rustle support-tier`.
 Why (row 1952, three fresh planted seeds): at 60 reads per copy the `tied_only` transcripts are 0% exact (0 of 364) and
 the `primary` ones have isoform precision 0.80-0.82 at the same recall (whole mode 0.65; FLAIR 0.73-0.77); at 3 reads the
 `primary` ones keep 0.59-0.61 isoform recall at 0.81-0.84 precision and the `tied_only` ones add 13-15% of the exact
@@ -2221,7 +2224,7 @@ With the provenance script's options `--unpolished U.gtf --reasons R.tsv` (remov
 transcript" get the rule by name: on OR6737 108,044 of 121,013 such reads (frac 96,115; ret 10,928; ism 1,001); 12,969
 stay "removed by a later rule". These reasons come from the rules applied before snapping, so they are close, not
 exact.
-**Exact reasons from the assembler (2026-11-24, user: rebuild the shared binary).** `copy_assign --polish-reasons FILE`
+**Exact reasons from the assembler (2026-11-24, user: rebuild the shared binary).** `rustle copy-assign --polish-reasons FILE`
 writes one row per transcript the polishing removed (name, contig, strand, exons as they stood when the rules ran,
 reads, rule: `spliced_share`, `ism`, `ism_mono`, `floor`, `shadow`, `frac`, `ret`, `mono_primed`, `collapsed_or_other`).
 The assemble stage asks for it as `PREFIX.polish_reasons.tsv` (`RUSTLE_POLISH_REASONS=0` = no table; a binary without
@@ -2332,7 +2335,7 @@ alignments at the copy that show exactly its intron chain, contested or not. At 
 per copy, gorilla OR6737 / KB3781, truth = the copy's full-depth assembly) transcripts with `own_chain_reads` >= 1 are the
 copy's own 0.64 / 0.68 of the time and keep 0.94 / 0.90 of the true chains the mode finds; with 0 they are a relative's
 about six times in seven. A tag, nothing is dropped; gorilla and one depth only. The assembly itself is unchanged: same transcripts, other tags. Tool
-`annot_utils support-tier` (with `--reads`, as the stage calls it); check in workspace
+`rustle support-tier` (with `--reads`, as the stage calls it); check in workspace
 `contested_primaries_2026-11-26` (job 4509358; self-tests and `cargo test` pass).
 
 | | layer `primary` before | layer `primary` now |
@@ -2379,17 +2382,17 @@ group claim fails its bars (0.81-0.90, row 2591); they stay in `PREFIX.copies.re
 One pass over the BAM (`rustle rescue-group`, 4-40 s on BAMs of up to 40 GB).
 
 ### Counts per gene and per merged gene (default product of `copies`, 2026-12-06; user)
-`PREFIX.copies.merged_counts.tsv` (`annot_utils merged-table`, mmquant's table; `RUSTLE_COPIES_MERGED_COUNTS=0` = off). A read counts
+`PREFIX.copies.merged_counts.tsv` (`rustle merged-table`, mmquant's table; `RUSTLE_COPIES_MERGED_COUNTS=0` = off). A read counts
 for the gene of its primary alignment. Only a SHARED read (an identical alignment at another locus, `read_class.py`) is
 counted for the merged gene `A--B`; a contested read stays with its primary and is tallied in `reads_contested`. A score
 band is not the criterion (user 2026-12-06: a place within 10 of the best score is no reliable sign of ambiguity). With
 an annotation (`--gff` or names) a locus takes the name of the annotated gene sharing most of its exon UNION, so rows are
-comparable between samples (`annot_utils merged-join`). Since 2026-12-07 a read of the tie table without a class counts at
+comparable between samples (`rustle merged-join`). Since 2026-12-07 a read of the tie table without a class counts at
 the locus of its primary (column `primary`); before, a read whose primary is on no locus was counted at its secondary's,
 and about 1,600 reads per sample at several loci were not counted.
 
 ### Counts per group of near-identical copies (default product of `copies`, 2026-12-23; user; rows 2613, 2615)
-`PREFIX.copies.group_counts.tsv` (`bam_tables group-counts`; `RUSTLE_COPIES_GROUP_COUNTS=0` = off): one row per group. A group = members of one family
+`PREFIX.copies.group_counts.tsv` (`rustle group-counts`; `RUSTLE_COPIES_GROUP_COUNTS=0` = off): one row per group. A group = members of one family
 whose transcripts are linked at >= 0.99 identity over >= 0.8 of the shorter (an indel counts as one difference). Every primary read counts once, for the
 group of the member holding at least half of its bases. **This is the amount to report for copies this similar**; it needs no annotation and no panel.
 Columns: `copies`, `reads`, `family_reads`, `share` (of the family), `loci`. Units within 10 % of a known amount (planted reads, four apes, copies with a
@@ -2513,7 +2516,7 @@ On the testis sample 3,301 of 4,451 YAG reads have an equal place on another cop
 **Run it.** `rustle annot-expression genes ANNOT GENOME OUT --chrom chrY` then `rustle annot-expression count OUT.genes.tsv BAM OUT`; other families: `--families FILE` (family, name pattern, description pattern; Perl patterns).
 
 ### Copy label (default side table of `families`, 2026-12-06; user)
-`PREFIX.fam.copy_label.tsv` (`annot_utils copy-label`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
+`PREFIX.fam.copy_label.tsv` (`rustle copy-label`; `RUSTLE_COPY_LABEL=0` = off) and the report columns `copy_label`
 (`PREFIX.copies.copies.tsv`) and `copies_alike` (`PREFIX.copies.families.tsv`). Paralog = any locus of a multi-copy family; copy =
 a paralog with another paralog of its family very similar as a locus or as a transcript (coverage >= 0.8 of the shorter at
 identity >= 0.995, user 2026-12-22; 0.90 before, so older runs label more copies; `RUSTLE_COPY_COVER`, `RUSTLE_COPY_IDENTITY`). Labels `copy`, `copy_locus`, `copy_transcript`, `member`.
@@ -2607,7 +2610,7 @@ bench/copies_families/isocon_arm.sh DIR SC GENOME.fa OUT ; rustle copies-bench t
 ```
 Scenarios: E every copy `--reads`; D one copy 10 x, the others a third; S half the copies of a family silent.
 `run_tools.sh` runs FLAIR, IsoQuant, bambu when `COPIES_FLAIR_PATH`, `COPIES_ISOQUANT_MANIFEST`, `COPIES_BAMBU_MANIFEST` are set
-(Fritz values in any `r19xx/*.sbatch`). Self-tests: the unit tests of `src/bam_tables/copies_bench.rs` and of `src/family_report.rs` (the family report, `annot_utils family-report`),
+(Fritz values in any `r19xx/*.sbatch`). Self-tests: the unit tests of `src/bam_tables/copies_bench.rs` and of `src/family_report.rs` (the family report, `rustle family-report`),
 `tools/member_discovery.py`, `tools/copy_verdicts.py --selftest`.
 
 ### Rules for reading a planted result (each learned the hard way)
@@ -3528,7 +3531,7 @@ Not ported (Python only): the SEDEF-CIGAR edges path, the component-split `clust
 regions from the hub's SEDEF track (reproduces their 817 regions / 97,797,568 bp exactly), the 271 WSSD tracks,
 bigBedToBed. On Fritz: workspace `soto_inputs/`.
 
-**Runs** (workspace `soto_rust/`, `tools/rustle_pipeline.sh soto --fasta t2t-chm13-v1.0.fa --gff cat_v4.bed --out P`;
+**Runs** (workspace `soto_rust/`, `tools/rustle_pipeline.sh rustle soto --fasta t2t-chm13-v1.0.fa --gff cat_v4.bed --out P`;
 `RUSTLE_SOTO_SD98_BED=sd98_v1.bed` and `RUSTLE_SOTO_TRUTH=bench/soto/soto_famCN_S1C.tsv` in all three):
 
 | run | genes | famCN | ARI | exact | pair P / R |
@@ -3549,7 +3552,7 @@ changes every later run on the genome; set `SEDEF_SRC` to a clone made on a logi
 `RUSTLE_SEDEF_BED=sdscan` takes Rustle's own scan instead (next section: it runs, but does not reproduce SEDEF's SD98
 genes; the old "recall about 0.40" of V1 / V1b predates scan v6). Upstream SEDEF at this commit writes its own layout (align_length in column 14, so fracMatch
 is column 22 and the CIGAR 34, no filter_score); the published tables (CHM13, `sedef_dl/gorilla`) have fracMatch in 21.
-`soto regions`, `annot_utils sd-core` and `tools/sdcore.py` tell the two apart from the first row. Full-size check
+`soto regions`, `rustle sd-core` and `tools/sdcore.py` tell the two apart from the first row. Full-size check
 (gorilla KB3781, 72 cores, 1 h 26 min, 5 align buckets OOM-killed and retried by the runner): 252,784 SD rows, every one
 at the coordinates of a row of the published `sedef_dl/gorilla/final.bed` (253,029 rows); SD98 regions 1,591 / 194.2 Mb
 against 1,583 / 196.3 Mb; stage `soto` gives the same 301 families from either table. Yeast (SCE): SEDEF 43 s, 1,635
@@ -3566,7 +3569,7 @@ genomes, whose chromosomes are not called chrX / chrY / chrM.
 
 ### Genome-only path: `soto` on sd-scan's SDs (rows 2523, 2523b, 2523d, 2523e, 2529; 2026-12-19/20)
 
-**Recipe** (genome + annotation, no SEDEF table): `RUSTLE_SEDEF_BED=sdscan tools/rustle_pipeline.sh soto --fasta G.fa
+**Recipe** (genome + annotation, no SEDEF table): `RUSTLE_SEDEF_BED=sdscan tools/rustle_pipeline.sh rustle soto --fasta G.fa
 --gff ANNOT --out P` (stage `sd` scans once, BED-only mode, cached by the FASTA's md5: 12 min gorilla, 16 min CHM13 v2.0 on
 72 threads). Two fixes made it run at all (pushed 55e9b13c): the driver's `sdscan_bed` called `say` before it existed in
 the no-BAM stages (exit 127), and `soto`'s GTF reader now takes the name and biotype from gene lines when exon lines
@@ -3634,7 +3637,7 @@ with SEDEF's binary:
 `SEDEF_SEEDS=$(cat P.sd.prefix).sd.bed tools/sedef/run_sedef.sh G.fa OUT`, then `RUSTLE_SEDEF_BED=OUT/genome.sedef.bed ... soto`.
 SEDEF's align jobs can run out of memory at 72 at a time on large candidates; run_sedef.sh reruns the died ones at J / 9.
 
-**SEDEF's align + stats ported into Rust (row 2552, PASS, 2026-12-20).** `utilities sd-sedef --genome G.fa --seeds S.bed
+**SEDEF's align + stats ported into Rust (row 2552, PASS, 2026-12-20).** `rustle sd-sedef --genome G.fa --seeds S.bed
 --out OUT.bed` is a line-by-line port of SEDEF e603a5c `align bucket` / `align generate` / `stats generate` (seed extension
 and merge, k = 11 anchors, segment-tree chaining, KSW2 fills, refine, side extension, N-run splits, the report filters and
 34 columns; KSW2's SSE recurrence as vectorized Rust). On sd-scan's seeds its table is SEDEF's, row for row: CHM13 44,349 /
@@ -3672,7 +3675,7 @@ shared-exon identity >= 0.98 (TEST ARI 0.875) and twice the median exon copy cou
 sequence only 0.881 and WSSD famCN 0.899 on the TEST half of S1C families (md5-parity split; the giant over-merged family
 fell in DEV, so the split was unbalanced). Prototype `r2523_soto_genome_only/gates.py`, not ported.
 
-### Why `utilities sd-scan` misses SEDEF's SDs (diagnosis 2026-12-16, gorilla, no fix yet)
+### Why `rustle sd-scan` misses SEDEF's SDs (diagnosis 2026-12-16, gorilla, no fix yet)
 
 `bench/sedef/stage_recall.py` measures, pair by pair, the share of SEDEF's SD bases (`sedef_dl/gorilla/final.bed`,
 >= 1 kb) that each sd-scan stage still links to the partner copy. Default sd-scan (scan v3), identity >= 0.90 / >= 0.98:

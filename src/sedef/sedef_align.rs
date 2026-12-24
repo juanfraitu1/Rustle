@@ -6,7 +6,7 @@
 //! `SEDEF:`): the port must give SEDEF's rows, not better ones.
 //!
 //! Row 2542c showed that sd-scan's rows used as SEDEF's seeds, then these steps, reproduce SEDEF's Soto families; this
-//! module removes the SEDEF binary from that route (`utilities sd-sedef`).
+//! module removes the SEDEF binary from that route (`rustle sd-sedef`).
 
 use rayon::prelude::*;
 use std::collections::{BTreeMap, VecDeque};

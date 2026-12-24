@@ -9,7 +9,7 @@ takes reads and a genome, with no annotation required, and writes:
   copies used rather than discarded, and a flag for expressed copies the reference genome lacks;
 - **haplotypes per gene**: phased variants and isoform usage by haplotype within one sample.
 
-It is written in Rust, with Python for the statistics, and is run through one driver script.
+It is one Rust program, `rustle`; a driver script runs its stages (`rustle run` is the same as `tools/rustle_pipeline.sh`).
 
 - [Install](#install)
 - [Quick start](#quick-start)
@@ -24,12 +24,12 @@ It is written in Rust, with Python for the statistics, and is run through one dr
 ## Install
 
 Linux x86-64. [pixi](https://pixi.sh) is the only thing to install first: it provides the Rust toolchain, a C compiler,
-minimap2 2.30, samtools and Python with pysam / numpy / scipy at pinned versions.
+minimap2 2.30, samtools and the other tools at pinned versions.
 
 ```bash
 git clone https://github.com/juanfraitu1/Rustle && cd Rustle
 pixi install -e full && pixi shell -e full     # stay in this shell for everything below
-cargo build --release                          # about 4 minutes on 72 cores
+cargo build --release                          # about 2 minutes on 72 cores
 pixi run -e full build-minimap2-gate           # optional: makes the gene-family stage about 5x faster (downloads minimap2: needs internet)
 ```
 
@@ -78,7 +78,7 @@ minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.8 --secondary=yes -t 32 genome.fa
   | samtools sort -@ 8 -o my.bam && samtools index my.bam
 ```
 
-**Long reads only.** `assemble`, `all` and `merged` first read the BAM's first 20,000 records (`utilities check-bam`,
+**Long reads only.** `assemble`, `all` and `merged` first read the BAM's first 20,000 records (`rustle check-bam`,
 0.1 s). A BAM of short reads (95 % of reads under 700 bp, or mostly paired) is refused. A BAM without minimap2's
 secondary alignments (`--secondary=no`, fewer than `-N 50`, or another aligner) or without `=` / `X` CIGARs (`--eqx`)
 gets a warning and the `map` command that realigns its reads Rustle's way. Started at a terminal, the run asks whether
@@ -207,7 +207,7 @@ tools/rustle_pipeline.sh STAGE --bam READS.bam --fasta GENOME.fa --out PREFIX [o
 | `--guide ANNOT.gtf` | also write `PREFIX.guided.gtf`: the assembly plus the annotated transcripts the reads support |
 | `--names ANNOT.gtf` | also write `PREFIX.final.named.gtf`: the same transcripts with the annotation's gene and transcript names |
 | `--to STAGE`, `--from STAGE` | stop or start part way (`all --to assemble` = transcripts only) |
-| `--bin DIR` | the binaries, when they are not in `target/release/` |
+| `--bin DIR` | the folder of the program `rustle`, when it is not `target/release/` |
 
 `tools/rustle_pipeline.sh --help` gives the short form; the header of that script lists every stage and switch.
 
@@ -335,12 +335,14 @@ Details: [docs/FAMILIES.md](docs/FAMILIES.md).
 | step-by-step use, differential usage, comparing with other tools, troubleshooting | [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) |
 | every output file, haplotypes, multimapping reads, performance | [docs/PIPELINE.md](docs/PIPELINE.md) |
 | gene families | [docs/FAMILIES.md](docs/FAMILIES.md) |
-| every environment switch | `python3 tools/env_switches.py` prints the table |
+| every command of the program | `rustle --help`, `rustle COMMAND --help` |
+| every environment switch | the header of `tools/rustle_pipeline.sh`; the full list: `grep -rhoE 'RUSTLE_[A-Z0-9_]+' src tools/rustle_pipeline.sh \| sort -u` |
 | every study behind a default, with its outcome | [docs/NEGATIVE_RESULTS_REGISTER.md](docs/NEGATIVE_RESULTS_REGISTER.md) |
 | developing: build profiles, tests, conventions | [AGENTS.md](AGENTS.md) |
 
 Comments in the code cite working notes (`docs/LEDGER_*.md`, `docs/PREREG_*.md`, `docs/archive/...`) that are not part of
-this repository. Since 2026-12-13 the code names the three subjects `families`, `copies` and `missing`; the notes were
+this repository, and Python scripts that became commands of `rustle` or were studies: they are at the git tag
+`python-2026-12-23` (`git show python-2026-12-23:tools/NAME.py`). Since 2026-12-13 the code names the three subjects `families`, `copies` and `missing`; the notes were
 written under the labels O1, O2 and O3, so a cited `LEDGER_COPIES.md` is the note `LEDGER_O2.md`.
 
 Rustle is the software of a doctoral thesis on multi-copy gene families in great-ape long-read RNA. Questions and bug

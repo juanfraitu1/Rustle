@@ -1,26 +1,6 @@
-//! Rust versions of the BAM passes of stage copies, tables the same as the scripts' (the scripts stay the readable reference):
-//!   bam_tables tie-table ASSEMBLY.gtf BAM AS_TABLE OUT.tsv.gz [--threads N]      = tools/tie_table.py
-//!   bam_tables end-choice IN.gtf BAM OUT.gtf [0|3|5|both] [THREADS] [GENOME.fa]   = tools/end_choice.py
-//!   bam_tables cap-stage GTF BAM FASTA OUT.gtf [THREADS] [--check-only] [--ends] [--ends-out GTF]
-//!   bam_tables psv-column copies.gtf TIES.tsv.gz BAM OUT.tsv [THREADS]   (per-copy test, row 2206; the script's other modes are in tools/psv_labels.py)
-//!   bam_tables provenance GTF BAM OUT_PREFIX [--fasta FA] [--ties T] [--shortexons T] [--sequences T] [--copies T] [--polish-reasons T] [--as-table T]
-//!   bam_tables read-class ASSEMBLY.gtf BAM TIES.tsv.gz OUT_PREFIX [--threads N] [--placed PREFIX.placed] [--psv OUT.tsv]   = tools/read_class.py (+ psv-column in the same pass)
-//!   bam_tables em-label GTF BAM AS_TABLE OUT_PREFIX --ties T [--min-em M] [--weighted T] [--drop] [--shares FILE] [--threads N]
-//!   bam_tables eq-classes GTF BAM AS_TABLE OUT_PREFIX [--window W | --ratio R] [--exclude BED] [--famwise FW_PREFIX]   = tools/eq_classes.py (src/eq_classes.rs)
-//!   bam_tables famwise GTF FW_PREFIX [--eq-loci T] [--window W] [--min-link N]   = tools/famwise.py (src/eq_classes.rs)
-//!   bam_tables psi-bunches GTF BAM AS_TABLE OUT.tsv [--window W | --ratio R] [--min-reads N] [--introns T]   (bam_tables/psi.rs)
-//!   bam_tables psi-family PSI.tsv COLUMNS.tsv LOCI.gff3 OUT.tsv [--min-bunch N] [--introns T --paf P]   (bam_tables/psi.rs)
-//!   bam_tables hap-phase report | hom-rows | models | compare   = stages haplotypes and hapcompare (src/bam_tables/hap.rs)
-//!   bam_tables noncanon-regions BAM FASTA OUT [THREADS] [PAD]   = loci for the RUSTLE_NONCANON second assembly (register 2455)
-//!   bam_tables noncanon-admit BASE.gtf MAJORITY.gtf BAM FASTA OUT.gtf [THREADS]   = U12 + ORF non-canonical introns (src/noncanon.rs, register 2449)
-//! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
-//! bytes differ (another gzip writer), so compare with zcat.
-//! tools/read_class.py is NOT here: a version in this file gave the same tables on five samples but took 4-21 s against
-//! the script's 2-6 s, because the script reads only the loci with tied reads through the index and this file's scan reads
-//! the whole BAM (register 2361).
-//! Both scans cut the contigs into windows (20 Mb and 5 Mb, as the scripts do) and read the windows in parallel: a record
-//! belongs to the window its start is in. Reading each contig whole on one thread gave no gain in a pipeline run on 64
-//! threads (register 2365).
+//! The hub of the commands that read the BAM (stage copies, haplotypes, placed, usage); `rustle --help` lists them.
+//! BAM passes cut the contigs into windows (20 Mb and 5 Mb) and read them in parallel: a record belongs to the window its
+//! start is in. Reading each contig whole on one thread gave no gain in a pipeline run on 64 threads (register 2365).
 
 use anyhow::{Context, Result};
 use rustle::seq_utils::revcomp_keep_case as rc; // callers pass upper-case sequence
@@ -33,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 
 #[derive(Parser)]
-#[command(name = "bam_tables", about = "The BAM passes of stage copies ")]
+#[command(name = "bam_tables", about = "Commands that read the BAM")]
 pub struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -41,7 +21,7 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Cmd {
-    /// tools/tie_table.py: which loci each multimapping read can sit at.
+    /// Which loci each multimapping read can sit at.
     TieTable {
         gtf: String,
         bam: String,
@@ -103,7 +83,7 @@ pub enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
-    /// tools/read_class.py: per read near-tied between loci, shared (nothing in the read tells the places apart) or contested.
+    /// Per read near-tied between loci, shared (nothing in the read tells the places apart) or contested.
     ReadClass {
         gtf: String,
         bam: String,
@@ -146,7 +126,7 @@ pub enum Cmd {
         #[command(subcommand)]
         cmd: hap::Cmd,
     },
-    /// tools/eq_classes.py: reads tied between loci (two bands on ms), per-locus count ranges, tie groups.
+    /// Reads tied between loci (two bands on ms), per-locus count ranges, tie groups.
     EqClasses {
         gtf: String,
         bam: String,
@@ -170,7 +150,7 @@ pub enum Cmd {
         #[arg(long, value_name = "FW_PREFIX")]
         famwise: Option<String>,
     },
-    /// tools/famwise.py: transcripts joined across loci by tied molecules, from the tables of `eq-classes --famwise`.
+    /// Transcripts joined across loci by tied molecules, from the tables of `eq-classes --famwise`.
     Famwise {
         gtf: String,
         prefix: String,
@@ -238,7 +218,7 @@ pub enum Cmd {
         #[arg(default_value_t = 4)]
         threads: usize,
     },
-    /// tools/end_choice.py: each end of a multi-exon transcript moves to the most extended end that enough reads reach.
+    /// Each end of a multi-exon transcript moves to the most extended end that enough reads reach.
     EndChoice {
         gtf: String,
         bam: String,
@@ -251,7 +231,7 @@ pub enum Cmd {
         #[arg(default_value = "")]
         fasta: String,
     },
-    /// tools/placed_sequences.py (stage placed): `calls DET DUMP OUT`, `reps CALLS GTF BAM PREFIX GENOME | --read`, `table CALLS GTF BAM REPS NEW.bam OUT [ORIG.bam]`.
+    /// `calls DET DUMP OUT`, `reps CALLS GTF BAM PREFIX GENOME | --read`, `table CALLS GTF BAM REPS NEW.bam OUT [ORIG.bam]`.
     PlacedSequences {
         mode: String,
         #[arg(required = true)]
@@ -270,7 +250,7 @@ pub enum Cmd {
         #[arg(long)]
         read: bool,
     },
-    /// tools/second_individual.py confirm CALLS SECOND_DUMP OUT: is each called cluster seen in a second individual.
+    /// `confirm CALLS SECOND_DUMP OUT`: is each called cluster seen in a second individual.
     SecondIndividual {
         mode: String,
         calls: String,
@@ -280,7 +260,7 @@ pub enum Cmd {
         #[arg(long, default_value = "0.5,5,0")]
         bar: String,
     },
-    /// tools/project_models.py (stage siblings): a family's models projected onto its other members, tiered by reads.
+    /// A family's models projected onto its other members, tiered by reads.
     ProjectModels {
         gtf: String,
         copies: String,
@@ -299,13 +279,13 @@ pub enum Cmd {
         #[arg(long)]
         as_table: Option<String>,
     },
-    /// tools/flair_like.py (stage flairlike): `firstpass BAM GENOME PREFIX [THREADS]`, `gtf PREFIX.tsv OUT.gtf` (SAM on stdin).
+    /// `firstpass BAM GENOME PREFIX [THREADS]`, `gtf PREFIX.tsv OUT.gtf` (SAM on stdin).
     FlairLike {
         mode: String,
         #[arg(required = true)]
         args: Vec<String>,
     },
-    /// tools/locus_sequences.py: more expressed sequences than two alleles per locus (register 1983).
+    /// More expressed sequences than two alleles per locus (register 1983).
     LocusSequences {
         gtf: String,
         bam: String,
@@ -333,7 +313,7 @@ pub enum Cmd {
         #[arg(long, default_value = "AG")]
         editing_change: String,
     },
-    /// tools/member_discovery.py: the places every expressed locus's reads also align to (stage members).
+    /// The places every expressed locus's reads also align to (stage members).
     MemberDiscovery {
         gtf: String,
         bam: String,
@@ -362,7 +342,7 @@ pub enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
-    /// tools/cluster_verdict.py: tied reads decided for a cluster of near-identical loci (needs minimap2 on PATH).
+    /// Tied reads decided for a cluster of near-identical loci (needs minimap2 on PATH).
     ClusterVerdict {
         gtf: String,
         fasta: String,
@@ -418,7 +398,7 @@ pub enum Cmd {
     },
     /// Partial copies of named genes, located from the genes' own reads, and which are exons there (rows 2614, 2616, 2617).
     PartialCopies(partial_copies::Args),
-    /// tools/recurrence_test.py: IsoCon's test on the tied reads of each group of loci (register 1926).
+    /// IsoCon's test on the tied reads of each group of loci (register 1926).
     RecurrenceTest {
         gtf: String,
         bam: String,
@@ -436,7 +416,7 @@ pub enum Cmd {
         /// an isoform with more distinct variant patterns is not tested (0 = no limit)
         #[arg(long, default_value_t = 1000)]
         max_patterns: usize,
-        /// the shared tie table (bam_tables tie-table)
+        /// the shared tie table (rustle tie-table)
         #[arg(long)]
         ties: Option<String>,
         /// RNA editing (register 2011): a sequence that differs from another only at >= K A>G sites joins it
@@ -523,7 +503,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::HapPhase { cmd } => hap::main(cmd),
         Cmd::EqClasses { gtf, bam, tab, out, window, ratio, threads, exclude, contigs, famwise } => {
             if famwise.is_some() && ratio.is_some() {
-                eprintln!("bam_tables eq-classes: --famwise needs the window band (no --ratio)");
+                eprintln!("rustle eq-classes: --famwise needs the window band (no --ratio)");
                 std::process::exit(2);
             }
             eq_classes::eq_classes(&gtf, &bam, &tab, &out, eq_classes::Band { window, ratio }, threads, exclude.as_deref(), contigs.as_deref(), famwise.as_deref())
@@ -546,7 +526,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             _ => anyhow::bail!("placed-sequences: calls DET DUMP OUT | reps CALLS GTF BAM PREFIX [GENOME] | table CALLS GTF BAM REPS NEW.bam OUT [ORIG.bam]"),
         },
         Cmd::SecondIndividual { mode, calls, dump, out, bar } => {
-            anyhow::ensure!(mode == "confirm", "second-individual: only `confirm CALLS SECOND_DUMP OUT` is in Rust (the judged test on removed copies is tools/second_individual.py)");
+            anyhow::ensure!(mode == "confirm", "second-individual: only `confirm CALLS SECOND_DUMP OUT` is in Rust");
             placed::confirm(&calls, &dump, &out, &bar)
         }
         Cmd::ProjectModels { gtf, copies, fasta, bam, out, targets, threads, min_cov, min_id, as_table } => {
@@ -556,7 +536,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::FlairLike { mode, args } => match (mode.as_str(), &args[..]) {
             ("firstpass", [bam, fasta, pre, rest @ ..]) => flair_like::firstpass(bam, fasta, pre, rest.first().map_or(Ok(32), |t| t.parse())?),
             ("gtf", [tsv, out]) => flair_like::gtf(tsv, out),
-            _ => anyhow::bail!("flair-like: firstpass BAM GENOME PREFIX [THREADS] | gtf PREFIX.tsv OUT.gtf (the scoring modes are tools/flair_like.py)"),
+            _ => anyhow::bail!("flair-like: firstpass BAM GENOME PREFIX [THREADS] | gtf PREFIX.tsv OUT.gtf"),
         },
         Cmd::LocusSequences { gtf, bam, tab, fasta, out, min_seq_reads, alpha, names, count, dump, threads, editing, editing_change } => locus_sequences::locus_sequences(&locus_sequences::Args {
             gtf: &gtf,
@@ -1052,7 +1032,7 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize, quiet_r
 
 const W: i64 = 10;
 
-/// end_choice.supported (rustle::supported_end, shared with `utilities unspliced-relatives`)
+/// end_choice.supported (rustle::supported_end, shared with `rustle unspliced-relatives`)
 fn supported(v: &[i64], up: i64) -> i64 {
     rustle::supported_end(v, up, W)
 }
@@ -2491,7 +2471,7 @@ fn load_placed(prefix: &str) -> Result<HashMap<String, (String, String)>> {
 
 fn read_class(gtf: &str, bam: &str, ties: &str, out: &str, threads: usize, placed: Option<&str>, psv: Option<&str>) -> Result<()> {
     if lacks_eqx(bam)? {
-        eprintln!("bam_tables read-class: {bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx (the pipeline stage `map` writes them). Nothing written.");
+        eprintln!("rustle read-class: {bam} has M in its CIGARs and no = / X: it needs alignments written with --eqx (the pipeline stage `map` writes them). Nothing written.");
         std::process::exit(1);
     }
     // --psv: the per-copy test's table from the same pass, its other columns read meanwhile; its failure leaves the read classes standing
@@ -2511,7 +2491,7 @@ fn read_class(gtf: &str, bam: &str, ties: &str, out: &str, threads: usize, place
             match job.join().expect("the psv-column thread panicked") {
                 Ok(msg) => print!("{msg}"),
                 Err(e) => {
-                    eprintln!("bam_tables read-class --psv: {e:#}; no {p}");
+                    eprintln!("rustle read-class --psv: {e:#}; no {p}");
                     let _ = std::fs::remove_file(p);
                 }
             }

@@ -11,30 +11,24 @@ platforms = ["linux-64"]
 minimap2 = "==2.30"
 samtools = "==1.22.1"
 mmseqs2 = "==18.8cc5c"   # src/: one Command::new("mmseqs"); pinned 2026-12-10 at the version every result was made with
+# the pipeline itself runs no Python: this is for `rustle usage` plots (matplotlib) and the page builders under pages/
 python = "3.12.*"
 pysam = "*"
 numpy = "*"
 scipy = "*"
 matplotlib-base = "*"  # not `matplotlib`: that adds Qt6 / PySide6 / LLVM (~700 MB); every script plots with Agg
 gffread = "*"
-pytest = ">=9.1.1,<10"
 miniprot = ">=0.18,<0.19"
-parasail-python = ">=1.3.4,<2"
 
 [feature.bench.dependencies]
-# baselines and comparators used by bench/ and figures/ (not needed by the pipeline)
+# baselines and comparators (not needed by the default pipeline)
 gffcompare = "*"
 htslib = "*"          # bgzip, tabix for bench scripts (samtools brings htslib into the default environment too)
 orfanage = "*"        # proteins --gff (the driver's CDS step)
 liftoff = "*"
 stringtie = "*"
-# bench/unmapped_rescue and bench/missing_maternal: attribution, profiles, consensus, kmerhit.c
-blast = "*"
-hmmer = "==3.4"
-mafft = "*"
-pyabpoa = "*"
-python-edlib = "*"
-c-compiler = "*"
+blast = "*"           # proteins --gff
+mafft = "*"           # stage trees
 
 [feature.build.dependencies]
 # what a fresh clone needs to BUILD, so that pixi is the only thing to install first (no rustup, no system compiler):
@@ -57,9 +51,6 @@ sqanti3 = { features = ["sqanti3"], no-default-feature = true }
 [tasks]
 build = "cargo build --release -j 4 > build.log 2>&1"
 test = "REQUIRE_PORT_TEST=1 cargo test --release -j 4 > test.log 2>&1"
-# the selftests of the Python that is left
-test-py = "python -m pytest -q tools figures/test_protein_attach.py"
-test-fast = "REQUIRE_PORT_TEST=1 cargo test --profile dev-opt -j 4 > test.log 2>&1"
 # the exon-gated minimap2 the families stage uses (docs/archive/2026-11/LEDGER_FAMILIES.md:5797 (FAMILIES_FAST_2026-10-21.md)); installs $CONDA_PREFIX/bin/minimap2-gate
 build-minimap2-gate = "bash tools/minimap2_gate/build.sh $CONDA_PREFIX/bin"
 

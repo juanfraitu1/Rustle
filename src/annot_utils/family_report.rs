@@ -1,4 +1,4 @@
-//! `annot_utils family-report GTF FAM.copies.tsv OUT_PREFIX [--eq T] [--sequences T] [--psv T] [--read-class T] [--copy-label T]`
+//! `rustle family-report GTF FAM.copies.tsv OUT_PREFIX [--eq T] [--sequences T] [--psv T] [--read-class T] [--copy-label T]`
 //! = tools/copies_family_report.py (register 1903; the script went 2026-12-14), the family report at the end of stage `copies`.
 //! What the assembly reports for each gene family of `families`: its copies (loci), the copies with a spliced transcript,
 //! transcripts, distinct intron chains (isoforms) and reads -> OUT_PREFIX.families.tsv (one row per family) and

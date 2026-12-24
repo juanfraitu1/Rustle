@@ -1,5 +1,5 @@
 //! Count-based `cov` / `TPM` on every transcript line of a GTF (§6r5), shared by `copy_assign --gtf-tpm` and
-//! `utilities gtf-tpm`. `TPM_i = reads_i / sum_j(reads_j) * 1e6`: a long read is one molecule, so no length division
+//! `rustle gtf-tpm`. `TPM_i = reads_i / sum_j(reads_j) * 1e6`: a long read is one molecule, so no length division
 //! (measured against StringTie's TPM on chr20, 507 shared chains: count-based rho 0.879, length-normalised 0.714).
 //! Existing `cov` / `TPM` attributes are replaced, so the driver can renormalise PREFIX.final.gtf / PREFIX.guided.gtf after
 //! the steps that add models without them (rescues, one-read tier, guide) or drop models (row 2499: 4 % / 18 % had none).
@@ -69,7 +69,7 @@ pub fn annotate(lines: &mut [String], counts: Option<&HashMap<String, f64>>) -> 
     n
 }
 
-/// `utilities gtf-tpm IN OUT`: IN with every transcript's `cov` / `TPM` recomputed over the whole file, from `counts` when given.
+/// `rustle gtf-tpm IN OUT`: IN with every transcript's `cov` / `TPM` recomputed over the whole file, from `counts` when given.
 pub fn run(gtf: &str, out: &str, counts: Option<&HashMap<String, f64>>) -> anyhow::Result<()> {
     let text = std::fs::read_to_string(gtf)?;
     let mut lines: Vec<String> = text.lines().map(String::from).collect();

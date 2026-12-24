@@ -13,12 +13,12 @@
 //! `notebook-2026-09-24`). Build new work in `family`.
 
 pub mod bam;
-/// The copies of a family aligned to each other (annot_utils copy-label, bam_tables group-counts).
+/// The copies of a family aligned to each other (rustle copy-label, rustle group-counts).
 pub mod copy_align;
 pub mod genome;
 pub mod end_artifacts;
 pub mod guide;
-/// Count-based cov / TPM on a GTF's transcript lines (copy_assign, utilities gtf-tpm; row 2499).
+/// Count-based cov / TPM on a GTF's transcript lines (copy_assign, rustle gtf-tpm; row 2499).
 pub mod gtf_tpm;
 pub mod sample_counts;
 pub mod types;
@@ -28,7 +28,7 @@ pub mod family;
 /// Copy phasing (bench/missing_graph/missing_port.py in Rust, 2026-10-24): reads of a family phased into haplotypes per copy, allele slots, copies the reference lacks, tied-read assignment.
 pub mod copy_phasing;
 
-/// Vendored sedef-rs (segmental duplications): `utilities sd-scan`, the driver's `sd` stage.
+/// Vendored sedef-rs (segmental duplications): `rustle sd-scan`, the driver's `sd` stage.
 pub mod sedef;
 
 // Re-export the family modules themselves so `crate::<module>` paths keep compiling.

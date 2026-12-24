@@ -323,7 +323,7 @@ struct Args {
     /// `--sedef` it does not switch on `--core-refine`.
     #[arg(long)]
     hierarchy_sd: Option<String>,
-    /// `utilities sd-scan` output prefix for `--emit-hierarchy` (the driver's `sd` stage writes it to `PREFIX.sd.prefix`):
+    /// `rustle sd-scan` output prefix for `--emit-hierarchy` (the driver's `sd` stage writes it to `PREFIX.sd.prefix`):
     /// duplicons from `<PREFIX>.sd.duplicons.tsv` (sedef-rs duplication families) and the SD layer from
     /// `<PREFIX>.sd.pairs.tsv` (its `ok` rows). It takes the place of `--hierarchy-duplicons` and `--hierarchy-sd`, which it
     /// excludes (docs/superpowers/specs/2026-10-13-families-layered-hierarchy-design.md). Gates in
@@ -1367,7 +1367,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     );
     anyhow::ensure!(
         !args.emit_hierarchy || hierarchy_inputs(&args).0.is_some(),
-        "--emit-hierarchy needs --hierarchy-duplicons (the DupMasker colors BED) or --sd-cache (a `utilities sd-scan` prefix)"
+        "--emit-hierarchy needs --hierarchy-duplicons (the DupMasker colors BED) or --sd-cache (a `rustle sd-scan` prefix)"
     );
     anyhow::ensure!(
         args.representative == Representative::MostReads || args.from_gtf.is_some(),

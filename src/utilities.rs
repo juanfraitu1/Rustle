@@ -1,23 +1,10 @@
-//! Small utility commands merged into one multi-call binary.
-//!
-//! Subcommands preserve the old standalone CLIs:
-//!   utilities gff-to-gtf REFSEQ.gff[.gz] CHROM OUT.gtf
-//!   utilities locus-bed PRED.gtf --out PREFIX [--ref REF.gtf] [--min-overlap 0.10]
-//!   utilities mcl-port --graph EDGES.tsv [--inflation 2.8] [--prune 1e-9] [--max-iter 100]
-//!   utilities parcn --copies-fa FA --mat FA --pat FA --out PREFIX [--minimap2 PATH] [--threads 4]
-//!   utilities candidate-augment --fasta G.fa --copies P.fam.copies.tsv --copies-fa P.fam.copies.fa
-//!                        --regions P.fam.copies.regions --cand P.cand --out P.aug
-//!   utilities sd-scan --genome FA --out PREFIX [--threads 4]     (or --version-key)
-//!   utilities short-exons BAM FASTA OUT_BAM OUT_PREFIX [THREADS] [MIN_READS]     (src/short_exons.rs)
-//!   utilities sample-counts --gtf FINAL.gtf --bam A.bam,B.bam --samples A,B --out COUNTS.tsv
-//!   utilities guide --gtf DENOVO.gtf --guide GUIDE.gtf[.gz] --bam BAM --out GUIDED.gtf
-//!   utilities end-artifacts --gtf FINAL.gtf --fasta G.fa --out OUT.gtf [--mode drop|tag] [--flags FLAGS.tsv]
+//! The hub of the commands on reads and assemblies (seeding, scoring, rescue, one-read chains, proteins); `rustle --help` lists them.
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "utilities", about = "Small utility subcommands")]
+#[command(name = "utilities", about = "Commands on reads and assemblies")]
 pub struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -103,18 +90,6 @@ pub enum Cmd {
         /// Minimum reciprocal overlap.
         #[arg(long, default_value_t = 0.10)]
         min_overlap: f64,
-    },
-    /// MCL of an undirected weighted graph as bench/lib.py `mcl` calls it (bench/mcl_port.py is the wrapper).
-    MclPort {
-        /// Edge file: u<TAB>v<TAB>w per undirected edge.
-        #[arg(long)]
-        graph: String,
-        #[arg(long, default_value_t = 2.8)]
-        inflation: f64,
-        #[arg(long, default_value_t = 1e-9)]
-        prune: f64,
-        #[arg(long, default_value_t = 100)]
-        max_iter: usize,
     },
     /// Assembly-based paralog-specific copy number (parCN) orchestrator.
     Parcn {
@@ -282,7 +257,7 @@ pub enum Cmd {
         out: String,
     },
     /// NMD call per multi-exon transcript that allows for partial transcripts (nmd / no / unknown / no_orf), as a
-    /// table on stdout. The port of tools/gtf_nmd.py, byte for byte; a helper, no driver step runs it.
+    /// table on stdout.; a helper, no driver step runs it.
     GtfNmd {
         gtf: String,
         fasta: String,
@@ -298,7 +273,7 @@ pub enum Cmd {
         bam: Option<String>,
     },
     /// Reads in transcript orientation by their polyA tail, tail cut off: FASTQ on stdin -> FASTQ on stdout, counts on
-    /// stderr (register 1973). The port of tools/orient_reads.py, byte for byte; stage `map` runs it for ccs and ont-cdna.
+    /// stderr (register 1973).; stage `map` runs it for ccs and ont-cdna.
     OrientReads,
     /// The frozen chain score as a filter: OUT = GTF without the multi-exon transcripts whose intron chain scores below
     /// the model's cut (register 1761 / 1813); reads RUSTLE_CHAINSCORE_TAU and RUSTLE_TRUNC5_RATIO. GTF2 is filtered by the same chain list.
@@ -321,8 +296,7 @@ pub enum Cmd {
         frac_trunc5: f64,
     },
     /// The strict seeding pool (register 2143 / 2241): OUT.bam = the primary and supplementary records with mapping
-    /// quality > --mapq and every record of a read tied within --gap of its best `ms`. The port of
-    /// `tools/seedrule_bam.py --mode strict` (no `--repick`); same records, same stdout line.
+    /// quality > --mapq and every record of a read tied within --gap of its best `ms`.; same records, same stdout line.
     SeedRule {
         bam: String,
         tab: String,
@@ -343,10 +317,9 @@ pub enum Cmd {
     /// Fit the one-read ranking on labelled feature tables (register 1806). The weights agree with those of the shipped model's
     /// fit (a script on numpy) to rounding, not to the last bit (register 2355).
     OneReadFit { model: String, tables: Vec<String> },
-    /// Keep the admitted one-read models whose one-read score reaches a cut (register 2250). The port of `tools/oneread_cut.py`.
+    /// Keep the admitted one-read models whose one-read score reaches a cut (register 2250).
     OneReadCut { one: String, ranked: String, #[arg(allow_negative_numbers = true)] cut: f64, out: String },
-    /// Spliced floor-1 transcripts where the assembly has none on that strand (register 1863). The port of
-    /// `tools/multicopy_rescue.py candidates`.
+    /// Spliced floor-1 transcripts where the assembly has none on that strand (register 1863).
     MulticopyCandidates {
         base: String,
         floor1: String,
@@ -354,11 +327,9 @@ pub enum Cmd {
         #[arg(long)]
         mono: bool,
     },
-    /// Stage `multicopy`: BASE + the candidates whose locus is a copy of a family of >= 2 loci (register 1869). The port
-    /// of `tools/multicopy_rescue.py select` (src/multicopy_rescue.rs).
+    /// Stage `multicopy`: BASE + the candidates whose locus is a copy of a family of >= 2 loci (register 1869).rs).
     MulticopySelect { base: String, cand: String, copies: String, out: String, table: String },
-    /// Stage `multicopy`: tie-adjusted read counts on the transcript lines and the tie groups (register 1871). The port
-    /// of `tools/multicopy_rescue.py annotate` (src/multicopy_rescue.rs).
+    /// Stage `multicopy`: tie-adjusted read counts on the transcript lines and the tie groups (register 1871).rs).
     MulticopyAnnotate { gtf: String, eq: String, out: String, groups: String },
     /// The short-exon repair (register 1753 / 1754 / 1757): reads that skip an exon of <= 15 bp are rewritten through it ->
     /// OUT_BAM, PREFIX.units.tsv, PREFIX.reads.tsv (src/short_exons.rs; no script).
@@ -372,7 +343,7 @@ pub enum Cmd {
         #[arg(default_value_t = 2)]
         min_reads: u32,
     },
-    /// Pre-flight check of the reads: warnings on stderr, exit status 0. The port of `tools/check_reads.py`.
+    /// Pre-flight check of the reads: warnings on stderr, exit status 0.
     CheckReads {
         bam: String,
         fasta: String,
@@ -399,7 +370,7 @@ pub enum Cmd {
         threads: usize,
     },
     /// Spare chains from the sub-chain and retained-intron rules when their read ends show an isoform of its own
-    /// (register 2255). The port of tools/end_rescue.py.
+    /// (register 2255).
     EndRescue {
         base: String,
         reasons: String,
@@ -412,7 +383,7 @@ pub enum Cmd {
         fasta: Option<String>,
     },
     /// Drop the echo transcripts of an assembly, or with --fragments its tied fragments (register 2242 / 2243).
-    /// The port of `tools/echo_filter.py`.
+
     EchoFilter {
         gtf: String,
         bam: String,
@@ -443,7 +414,7 @@ pub enum Cmd {
         threads: usize,
     },
     /// One-read chains with no conflicting read and a complete reading frame, added to the assembly (register 1990).
-    /// The port of `tools/one_read_loci.py clean`.
+
     OneReadClean {
         base: String,
         f1: String,
@@ -456,7 +427,7 @@ pub enum Cmd {
         min_introns: String,
         table: Option<String>,
     },
-    /// One read as the seed of a locus, the side file (register 1987). The port of `tools/one_read_loci.py`.
+    /// One read as the seed of a locus, the side file (register 1987).
     OneReadLoci {
         base: String,
         cand: String,
@@ -467,7 +438,7 @@ pub enum Cmd {
         threads: usize,
         only: Option<String>,
     },
-    /// One-read chains with junction support and a clean reading frame (register 1766). The port of `tools/oneread.py`.
+    /// One-read chains with junction support and a clean reading frame (register 1766).
     OneReadAdmit {
         default: String,
         floor1: String,
@@ -488,7 +459,7 @@ pub enum Cmd {
         #[arg(default_value_t = 16)]
         threads: usize,
     },
-    /// One ranked list of an assembly (register 1880 / 2126). The port of `tools/ranked_list.py` without `--tail`.
+    /// One ranked list of an assembly (register 1880 / 2126).
     RankedList {
         final_gtf: String,
         ranked: String,
@@ -514,19 +485,18 @@ pub enum Cmd {
         #[arg(long, default_value_t = 3.22)]
         trunc5: f64,
     },
-    /// GTF without the 5' truncation chains (register 1677, stage `trunc5`). The port of `tools/trunc5.py` (src/gtf_filters.rs).
+    /// GTF without the 5' truncation chains (register 1677, stage `trunc5`).rs).
     Trunc5 { gtf: String, bam: String, out: String, #[arg(default_value_t = 16)] threads: usize },
-    /// GTF without the weaker shifted-site chains with indels beside the moved intron (stage `shiftdrop`). The port of
-    /// `tools/shiftdrop.py` (src/gtf_filters.rs).
+    /// GTF without the weaker shifted-site chains with indels beside the moved intron (stage `shiftdrop`).rs).
     Shiftdrop { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
     /// Alternative 3' ends as attributes of the transcript lines (stage `altends`).
     /// (src/gtf_filters.rs).
     AltEnds { gtf: String, bam: String, fasta: String, out: String, #[arg(default_value_t = 8)] threads: usize },
     /// FINAL.gtf without the transcripts whose intron > 200 kb is a cross-copy jump, and the table of every such intron
-    /// (register 2511, RUSTLE_LONG_INTRON_RIVAL). The port of `tools/long_intron_rival.py` (src/gtf_filters.rs).
+    /// (register 2511, RUSTLE_LONG_INTRON_RIVAL).rs).
     LongIntronRival { bam: String, gtf: String, out_gtf: String, out_tsv: String, #[arg(default_value_t = 10)] window: i64, #[arg(default_value_t = 8)] threads: usize },
     /// IN.gtf + one single-exon model per place of unspliced reads that are spliced like a gene elsewhere (register 1995,
-    /// RUSTLE_UNSPLICED_RELATIVES=1). The port of `tools/unspliced_relatives.py` (src/gtf_filters.rs).
+    /// RUSTLE_UNSPLICED_RELATIVES=1).rs).
     UnsplicedRelatives { gtf: String, bam: String, table: String, out: String, #[arg(default_value_t = 4)] threads: usize },
     /// Coding region, protein and source of the reading frame of every transcript (stage `proteins`): OUT.gtf, OUT.faa, OUT.tsv.
     /// gffread on PATH, with --annotation also orfanage and miniprot.
@@ -617,12 +587,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             r#ref,
             min_overlap,
         } => locus_bed::run(&pred, &out, r#ref.as_deref(), min_overlap),
-        Cmd::MclPort {
-            graph,
-            inflation,
-            prune,
-            max_iter,
-        } => mcl_port::run(&graph, inflation, prune, max_iter),
         Cmd::Parcn {
             copies_fa,
             mat,
@@ -5190,23 +5154,6 @@ mod mcl_port {
         mcl(&nodes, &edges, inflation, prune, max_iter)
     }
 
-    pub fn run(graph: &str, inflation: f64, prune: f64, max_iter: usize) -> Result<()> {
-        let text = std::fs::read_to_string(graph).with_context(|| format!("opening {}", graph))?;
-        let mut raw: Vec<(&str, &str, f64)> = Vec::new();
-        for line in text.lines() {
-            let fs: Vec<&str> = line.split('\t').collect();
-            if fs.len() >= 3 {
-                raw.push((fs[0], fs[1], fs[2].parse::<f64>()?));
-            }
-        }
-        let out = std::io::stdout();
-        let mut w = std::io::BufWriter::new(out.lock());
-        for c in clusters(&raw, inflation, prune, max_iter) {
-            writeln!(w, "{}", c.join("\t"))?;
-        }
-        Ok(())
-    }
-
     #[cfg(test)]
     mod tests {
         use super::*;
@@ -5960,7 +5907,7 @@ mod candidate_augment {
     }
 }
 
-/// `utilities psv-discover` (docs/archive/2026-11/LEDGER_COPIES.md:731 (PREREG_psv_semiglobal_engine_2026-10-12.md)): copy_assign's PSV column discovery on a
+/// `rustle psv-discover` (docs/archive/2026-11/LEDGER_COPIES.md:731 (PREREG_psv_semiglobal_engine_2026-10-12.md)): copy_assign's PSV column discovery on a
 /// catalog, no reads, families in parallel. Each family's copies are its catalog rows in file order (as `copy_assign
 /// --families` hands them to `build_family_profiles`), each a transcript of its exon blocks and `--copies-fa` sequence.
 fn psv_discover(
@@ -6221,7 +6168,7 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
         });
         gtx[i].3.push((f[3].parse::<i64>()? - 1, f[4].parse::<i64>()?));
     }
-    ensure!(!gtx.is_empty(), "guide: {guide} has no exon line with a transcript_id (a GTF is needed; convert GFF3 with `utilities gff-to-gtf`)");
+    ensure!(!gtx.is_empty(), "guide: {guide} has no exon line with a transcript_id (a GTF is needed; convert GFF3 with `rustle gff-to-gtf`)");
     let mut sets: HashMap<(String, char), GuideSet> = HashMap::new();
     let mut want: HashMap<String, HashMap<Chain, u32>> = HashMap::new(); // chrom -> guide chain -> full-chain primary alignments
     for (_, c, s, ex) in gtx.iter_mut() {

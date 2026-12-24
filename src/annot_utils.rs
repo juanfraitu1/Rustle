@@ -1,36 +1,6 @@
-//! Rust versions of Python tools, output byte for byte the scripts' (the scripts stay as the readable reference):
-//!   annot_utils gtf-names ANNOT.gff3|gtf[.gz] IN.gtf OUT.gtf                 = tools/gtf_names.py
-//!   annot_utils merged-names copies.gtf ANNOTATION OUT.locus_names.tsv           = tools/merged_counts.py names
-//!   annot_utils merged-table copies.gtf TIES.tsv.gz READ_CLASS.tsv.gz OUT.tsv [ANNOTATION]   = tools/merged_counts.py table
-//!   annot_utils merged-join OUT.tsv NAME=TABLE.tsv [NAME=TABLE.tsv ...]      = tools/merged_counts.py join
-//!   annot_utils copy-label PREFIX OUT.tsv [--cover 0.8] [--identity 0.995] [--threads 4] [--psv]   = tools/copy_label.py (minimap2 on PATH)
-//!   annot_utils locus-reps IN.families.gtf OUT.gtf [--disjoint]                           = tools/locus_reps.py
-//!   annot_utils sd-core COPIES.tsv SEDEF.bed OUT.tsv                                      = tools/sdcore.py (the table; `score` stays in the script)
-//!   annot_utils exclude-bed IN.gtf ELEMENTS.bed OUT.gtf [FRAC]                            = tools/gtf_exclude_bed.py
-//!   annot_utils annotated-families COPIES.tsv GENES.gff3|ELEMENTS.bed [--majority-in] > ids.txt   = tools/annotated_families.py
-//!   annot_utils family-tiers COPIES.tsv GATED.paf[,GATED2.paf] THRESHOLD OUT.tsv         = tools/family_tiers.py
-//!   annot_utils protein-tier PROT.gtf PROT_FAMILIES.all.tsv STAGE.copies.tsv OUT_PREFIX  = tools/protein_tier.py
-//!   annot_utils veto-two-lines STAGE.copies.tsv VETO.copies.tsv TIER.copies.tsv OUT.tsv  = tools/veto_two_lines.py
-//!   annot_utils piece-merge PREFIX OUT.tsv | piece-attach A.tsv C_PREFIX CM.tsv OUT.tsv [--keep-all] [--direct] |
-//!     reps-table A_PREFIX C_PREFIX CM.tsv ATTACHED.tsv OUT_PREFIX | copy-table-check PREFIX   = tools/piece_merge.py, piece_attach.py, reps_table.py, copy_table_check.py
-//!   annot_utils exon-map [--threads N] FAM_PREFIX OUT_PREFIX | exon-map-gfa FAM_PREFIX COLUMNS.tsv OUTDIR   stage `exonmap` (src/exon_map.rs; no script)
-//!   annot_utils family-report GTF FAM.copies.tsv OUT_PREFIX [--eq T] [--sequences T] [--psv T] [--read-class T] [--copy-label T]   = tools/copies_family_report.py (src/family_report.rs; the script is gone)
-//!   annot_utils relative-links PREFIX.gtf PREFIX.fam.copies.tsv OUT_PREFIX      end of stage `families` (src/relative_links.rs; no script)
-//!   annot_utils sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | sd-context PREFIX --from-table --report T
-//!                                                                                  = tools/sd_context.py (src/sd_context.rs), stage `sdcontext`
-//!   annot_utils pseudogene-places RUN.gtf GENOME.fa OUT_PREFIX [--threads N] [--top 5] [--bam READS.bam]   = tools/pseudogene_places.py (src/pseudogene_places.rs), stage `pseudogenes`
-//!   annot_utils xlift lift A.gtf A.fa B.fa OUT [--threads N] [--index B.mmi] [--copies] | xlift compare OUT B.gtf [--bam B.bam]
-//!     [--boundary A.gtf,A.fa,B.fa] [--threads N] | xlift merge OUT PREFIX... [--min K]   (xlift.rs, no script)
-//!   annot_utils xlift graphs A.gtf A.fa B.fa OUT [B.gtf] | xlift famgraphs PREFIX A.fa TARGET.fa A.gtf OUT [TARGET.gtf] [--species T]   (xlift_graphs.rs)
-//!   annot_utils xlift pan-union OUT.gtf HSA.gtf TAG=LIFT... | xlift pan-table UNION.gtf TAG=COMPARE...   (xlift_pan.rs)
-//!   annot_utils expansions --fasta G.fa --annot A.gff3|gtf --genes A,B --out PREFIX [--threads N] [--secondary-ratio P] [--arrays] [--no-segments] [--min-identity X]
-//!                                                                                  stage `expansions` (src/annot_utils/expansions.rs)
-//!   annot_utils softmask-families | sequence-families | repeat-loci (src/family_lists.rs), family-relations-gtf, sibling-chains, relative-link-rule
-//!                                                                                  = the tools/ scripts of those names (register 2570; usage in each module)
-//! What each command means is documented in the scripts. Python dicts keep insertion order and several results
-//! depend on it (first transcript of a chain, first gene on a tie), hence the IndexMaps.
-//! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one); upgrade if a
-//! classic-Mac file ever shows up.
+//! The hub of the commands on annotations, families and copy tables; `rustle --help` lists them.
+//! Many results depend on insertion order (first transcript of a chain, first gene on a tie), hence the IndexMaps.
+//! shortcut: a lone carriage return inside a line is not a line break here; upgrade if a classic-Mac file ever shows up.
 
 use anyhow::{bail, Context, Result};
 use rustle::copy_align::{align_copies, locus_base, tx_gene};
@@ -41,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 
 #[derive(Parser)]
-#[command(name = "annot_utils", about = "Names from an annotation and merged-gene counts (Rust versions of tools/gtf_names.py and tools/merged_counts.py)")]
+#[command(name = "annot_utils", about = "Commands on annotations, families and copy tables")]
 pub struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -49,11 +19,11 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Cmd {
-    /// tools/gtf_names.py: name the transcripts of an assembled GTF after an annotation.
+    /// Name the transcripts of an assembled GTF after an annotation.
     GtfNames { annot: String, src: String, dst: String },
-    /// tools/merged_counts.py names: locus -> annotated gene name.
+    /// Locus -> annotated gene name.
     MergedNames { gtf: String, annot: String, out: String },
-    /// tools/merged_counts.py table: counts per gene and per merged gene.
+    /// Counts per gene and per merged gene.
     MergedTable {
         gtf: String,
         ties: String,
@@ -64,13 +34,13 @@ pub enum Cmd {
         #[arg(long)]
         moved: Option<String>,
     },
-    /// tools/merged_counts.py join: one column of reads per sample over the named rows.
+    /// One column of reads per sample over the named rows.
     MergedJoin {
         out: String,
         #[arg(required = true)]
         specs: Vec<String>,
     },
-    /// tools/locus_reps.py: more than one representative per de novo locus (GENE.p1 .. GENE.pk).
+    /// More than one representative per de novo locus (GENE.p1 .. GENE.pk).
     LocusReps {
         gtf_in: String,
         gtf_out: String,
@@ -78,11 +48,11 @@ pub enum Cmd {
         #[arg(long)]
         disjoint: bool,
     },
-    /// tools/sdcore.py: pairs of copies of one family that one SEDEF pair holds and lays exon on exon.
+    /// Pairs of copies of one family that one SEDEF pair holds and lays exon on exon.
     SdCore { copies: String, sedef: String, out: String },
     /// Full and partial genomic copies of named genes (PREFIX.expansions.{tsv,summary.tsv,paf})
     Expansions(expansions::Args),
-    /// = tools/sd_context.py: the SD context label of each family (PREFIX.fam.sd_context.tsv; with --report, its column)
+    /// The SD context label of each family (PREFIX.fam.sd_context.tsv; with --report, its column)
     SdContext {
         prefix: String,
         fasta: Option<String>,
@@ -96,7 +66,7 @@ pub enum Cmd {
         #[arg(long)]
         from_table: bool,
     },
-    /// = tools/pseudogene_places.py: processed-pseudogene places of the assembled genes (minimap2 on PATH; with --bam, samtools)
+    /// Processed-pseudogene places of the assembled genes (minimap2 on PATH; with --bam, samtools)
     PseudogenePlaces {
         gtf: String,
         fasta: String,
@@ -108,7 +78,7 @@ pub enum Cmd {
         #[arg(long)]
         bam: Option<String>,
     },
-    /// tools/copy_label.py: which members of a multi-copy family are copies.
+    /// Which members of a multi-copy family are copies.
     CopyLabel {
         prefix: String,
         out: String,
@@ -122,7 +92,7 @@ pub enum Cmd {
         #[arg(long)]
         psv: bool,
     },
-    /// tools/support_tier.py: mark each transcript by whether an uncontested primary alignment carries it.
+    /// Mark each transcript by whether an uncontested primary alignment carries it.
     SupportTier {
         gtf: String,
         table: String,
@@ -138,7 +108,7 @@ pub enum Cmd {
         #[arg(long)]
         rescue_unsupported: Option<String>,
     },
-    /// tools/gtf_exclude_bed.py: drop every gene whose exon bases lie mostly inside the elements of a BED.
+    /// Drop every gene whose exon bases lie mostly inside the elements of a BED.
     ExcludeBed {
         gtf: String,
         bed: String,
@@ -146,14 +116,14 @@ pub enum Cmd {
         #[arg(default_value_t = 0.5)]
         frac: f64,
     },
-    /// tools/annotated_families.py: families with no copy on a gene of a GFF3, or mostly inside the elements of a BED.
+    /// Families with no copy on a gene of a GFF3, or mostly inside the elements of a BED.
     AnnotatedFamilies {
         copies: String,
         annot: String,
         #[arg(long)]
         majority_in: bool,
     },
-    /// tools/unspliced_members.py: unspliced loci as members of the family of the spliced gene they are an intronless
+    /// Unspliced loci as members of the family of the spliced gene they are an intronless
     /// copy of. COPIES `-` = only the sequences and their alignment. The folder OUT.fam.unspliced.d is left in place.
     UnsplicedMembers {
         gtf: String,
@@ -163,15 +133,15 @@ pub enum Cmd {
         #[arg(default_value_t = 8)]
         threads: usize,
     },
-    /// tools/family_tiers.py: the multi-copy tier of each stage family (loci joined at identity >= THRESHOLD).
+    /// The multi-copy tier of each stage family (loci joined at identity >= THRESHOLD).
     FamilyTiers { copies: String, pafs: String, threshold: f64, out: String },
-    /// tools/protein_tier.py: family tables of the protein tier (OUT.protein / both / union / veto .copies.tsv).
+    /// Family tables of the protein tier (OUT.protein / both / union / veto .copies.tsv).
     ProteinTier { gtf: String, units: String, stage: String, out: String },
-    /// tools/veto_two_lines.py: undo a veto for a locus in an identity group with a locus that stays.
+    /// Undo a veto for a locus in an identity group with a locus that stays.
     VetoTwoLines { stage: String, veto: String, tier: String, out: String },
-    /// tools/piece_merge.py: rejoin the pieces of a gene that the family stage gives no sequence reason to keep apart.
+    /// Rejoin the pieces of a gene that the family stage gives no sequence reason to keep apart.
     PieceMerge { prefix: String, out: String },
-    /// tools/piece_attach.py: attach the pieces of the second families run to the unchanged families of the first.
+    /// Attach the pieces of the second families run to the unchanged families of the first.
     PieceAttach {
         a_copies: String,
         c_prefix: String,
@@ -182,9 +152,9 @@ pub enum Cmd {
         #[arg(long)]
         direct: bool,
     },
-    /// tools/reps_table.py: the complete copy table (tsv, fa, regions) with the attached representatives.
+    /// The complete copy table (tsv, fa, regions) with the attached representatives.
     RepsTable { a_prefix: String, c_prefix: String, cm_copies: String, attached: String, out: String },
-    /// tools/copy_table_check.py: exit 1 with the first problems when PREFIX.tsv / PREFIX.fa break the rules of a copy table.
+    /// Exit 1 with the first problems when PREFIX.tsv / PREFIX.fa break the rules of a copy table.
     CopyTableCheck { prefix: String },
     /// Stage `exonmap`: the exon columns of each family (OUT.columns.tsv, OUT.map.tsv, OUT.summary.tsv).
     ExonMap {
@@ -195,7 +165,7 @@ pub enum Cmd {
     },
     /// Stage `exonmap`: one GFA 1.0 + Bandage colour table per family from the columns table.
     ExonMapGfa { prefix: String, columns: String, outdir: String },
-    /// The family report of stage `copies` (OUT.families.tsv, OUT.copies.tsv). The port of `tools/copies_family_report.py`.
+    /// The family report of stage `copies` (OUT.families.tsv, OUT.copies.tsv).
     FamilyReport {
         gtf: String,
         copies: String,
@@ -210,9 +180,9 @@ pub enum Cmd {
     },
     /// End of stage `families`: unspliced relatives joined to the family of their spliced gene (OUT.fam.links.tsv, OUT.fam.linked.tsv).
     RelativeLinks { gtf: String, copies: String, out: String },
-    /// tools/softmask_families.py: families whose copies are mostly soft-masked sequence, one id per line (assign's skip list).
+    /// Families whose copies are mostly soft-masked sequence, one id per line (assign's skip list).
     SoftmaskFamilies { copies: String, fasta: String, frac: String },
-    /// tools/sequence_families.py: families whose copies are mostly covered by REFERENCE (assign's skip list); --per-copy = the share of every sequence.
+    /// Families whose copies are mostly covered by REFERENCE (assign's skip list); --per-copy = the share of every sequence.
     SequenceFamilies {
         copies: String,
         reference: String,
@@ -223,7 +193,7 @@ pub enum Cmd {
         #[arg(long, default_value = "8")]
         threads: String,
     },
-    /// tools/repeat_loci.py: one row per assembly locus with its soft-masked share and the share covered by the rDNA unit (stage `repeatloci`).
+    /// One row per assembly locus with its soft-masked share and the share covered by the rDNA unit (stage `repeatloci`).
     RepeatLoci {
         gtf: String,
         fasta: String,
@@ -233,14 +203,14 @@ pub enum Cmd {
         #[arg(long, default_value = "8")]
         threads: String,
     },
-    /// tools/family_relations_gtf.py: one GTF that keeps the relations of a `families` run (stage `famgtf`).
+    /// One GTF that keeps the relations of a `families` run (stage `famgtf`).
     FamilyRelationsGtf(family_relations_gtf::Args),
-    /// tools/sibling_chains.py: `emit DEFAULT_GTF PROJECT_OUTDIR OUT_GTF` (stage `siblings`) | `REFSEQ_GTF DEFAULT_GTF PROJECT_OUTDIR` (the score table).
+    /// `emit DEFAULT_GTF PROJECT_OUTDIR OUT_GTF` (stage `siblings`) | `REFSEQ_GTF DEFAULT_GTF PROJECT_OUTDIR` (the score table).
     SiblingChains {
         #[arg(required = true)]
         args: Vec<String>,
     },
-    /// tools/relative_link_rule.py: locus pairs the family edge rule refused that the row-1676 score calls related (stage `relatives`).
+    /// Locus pairs the family edge rule refused that the row-1676 score calls related (stage `relatives`).
     RelativeLinkRule(relative_link_rule::Args),
     /// Gene-family trees as in Ren 2026: copies, build, root, prune, cut, date, compare, clades, mono, units (stage `trees`).
     RenTrees {
@@ -288,7 +258,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::SdContext { prefix, fasta, sedef, repeats, report, threads, from_table } => match (from_table, report, fasta, sedef) {
             (true, Some(r), _, _) => sd_context::from_table(&prefix, &r),
             (false, r, Some(fa), Some(sd)) => sd_context::run(&prefix, &fa, &sd, repeats.as_deref(), r.as_deref(), threads),
-            _ => bail!("usage: annot_utils sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | PREFIX --from-table --report T"),
+            _ => bail!("usage: rustle sd-context PREFIX FASTA SEDEF.bed [REPEATS.bed] [--report T] [--threads N] | PREFIX --from-table --report T"),
         },
         Cmd::PseudogenePlaces { gtf, fasta, out, threads, top, bam } => pseudogene_places::run(&gtf, &fasta, &out, threads, top, bam.as_deref()),
         Cmd::CopyLabel { prefix, out, cover, identity, threads, psv } => copy_label(&prefix, &out, cover, identity, threads, psv),
@@ -1774,7 +1744,7 @@ fn without_count(s: &str) -> String {
     out + rest
 }
 
-/// tools/support_tier.py `run`: same files and summary line. -> (transcripts of tier primary, of tier tied_only)
+/// Same files and summary line. -> (transcripts of tier primary, of tier tied_only)
 fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Option<&str>, rescue_out: Option<&str>) -> Result<(usize, usize)> {
     const LAYERS: [&str; 3] = ["primary", "tied_support", "tied_only"];
     let col = |h: &[String], k: &str, path: &str| h.iter().position(|x| x == k).with_context(|| format!("{path}: no column {k}"));
@@ -1963,7 +1933,7 @@ fn root(p: &mut [usize], mut x: usize) -> usize {
     x
 }
 
-/// tools/family_tiers.py: inside each family of COPIES, loci joined by a stored alignment record of identity
+/// Inside each family of COPIES, loci joined by a stored alignment record of identity
 /// >= `thr` (>= 300 columns); the table with family_id = FAMILY.k for every group of two or more, other rows dropped.
 fn family_tiers(copies: &str, pafs: &str, thr: f64, out: &str) -> Result<()> {
     let text = std::fs::read_to_string(copies).with_context(|| format!("read {copies}"))?;
@@ -2052,7 +2022,7 @@ fn family_tiers(copies: &str, pafs: &str, thr: f64, out: &str) -> Result<()> {
     Ok(())
 }
 
-/// tools/protein_tier.py: the protein tier's family tables (OUT.protein / .both / .union / .veto .copies.tsv).
+/// The protein tier's family tables (OUT.protein / .both / .union / .veto .copies.tsv).
 fn protein_tier(gtf: &str, units: &str, stage: &str, out: &str) -> Result<()> {
     let gtf_text = std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?;
     let mut ex: HashMap<&str, Vec<(i64, i64)>> = HashMap::new();
@@ -2198,7 +2168,7 @@ fn protein_tier(gtf: &str, units: &str, stage: &str, out: &str) -> Result<()> {
     Ok(())
 }
 
-/// tools/veto_two_lines.py: a veto is undone for a locus that shares an identity group with a locus that stays.
+/// A veto is undone for a locus that shares an identity group with a locus that stays.
 fn veto_two_lines(stage: &str, veto: &str, tier: &str, out: &str) -> Result<()> {
     type Key = (String, String, String, String);
     #[allow(clippy::type_complexity)]
@@ -2338,7 +2308,7 @@ fn piece_pairs(paf: &str, keys: &HashSet<&str>) -> Result<HashSet<(String, Strin
     Ok(pairs)
 }
 
-/// tools/piece_merge.py: pieces of one gene in one family stay separate copies only when their loci align to each other.
+/// Pieces of one gene in one family stay separate copies only when their loci align to each other.
 fn piece_merge(prefix: &str, out: &str) -> Result<()> {
     let p = format!("{prefix}.fam.copies.tsv");
     let text = std::fs::read_to_string(&p).with_context(|| format!("read {p}"))?;
@@ -2362,7 +2332,7 @@ fn piece_merge(prefix: &str, out: &str) -> Result<()> {
     Ok(())
 }
 
-/// tools/piece_attach.py: the pieces of the second run attached to the unchanged families of the first.
+/// The pieces of the second run attached to the unchanged families of the first.
 fn piece_attach(a_copies: &str, c_prefix: &str, cm_copies: &str, out: &str, keep_all: bool, direct: bool) -> Result<()> {
     let a_text = std::fs::read_to_string(a_copies).with_context(|| format!("read {a_copies}"))?;
     let c_text = std::fs::read_to_string(cm_copies).with_context(|| format!("read {cm_copies}"))?;
@@ -2446,7 +2416,7 @@ fn copy_fasta(path: &str) -> Result<HashMap<(String, String), String>> {
     Ok(out)
 }
 
-/// tools/reps_table.py: the complete copy table (tsv + fa + regions) of the families with their attached representatives.
+/// The complete copy table (tsv + fa + regions) of the families with their attached representatives.
 fn reps_table(a_prefix: &str, c_prefix: &str, cm: &str, att: &str, out: &str) -> Result<()> {
     let read = |p: String| std::fs::read_to_string(&p).with_context(|| format!("read {p}"));
     let (a_text, cm_text, att_text) = (read(format!("{a_prefix}.tsv"))?, read(cm.to_string())?, read(att.to_string())?);
@@ -2527,7 +2497,7 @@ fn reps_table(a_prefix: &str, c_prefix: &str, cm: &str, att: &str, out: &str) ->
     Ok(())
 }
 
-/// tools/copy_table_check.py: the first problems of PREFIX.tsv / PREFIX.fa against the rules `assign` relies on (none = ok).
+/// The first problems of PREFIX.tsv / PREFIX.fa against the rules `assign` relies on (none = ok).
 fn copy_table_problems(prefix: &str) -> Result<Vec<String>> {
     let text = std::fs::read_to_string(format!("{prefix}.tsv")).with_context(|| format!("read {prefix}.tsv"))?;
     let ls = py_lines(&text);

@@ -1,4 +1,4 @@
-//! `utilities sd-scan`: the four sedef-rs stages in one call, through files, on a thread pool of its own
+//! `rustle sd-scan`: the four sedef-rs stages in one call, through files, on a thread pool of its own
 //! (docs/superpowers/specs/2026-10-13-families-layered-hierarchy-design.md, section 1). For `--out PREFIX`:
 //!
 //! - `PREFIX.sd.candidates.tsv`  stage 1 (seed): candidate window pairs

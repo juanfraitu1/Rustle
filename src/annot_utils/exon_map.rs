@@ -1,6 +1,6 @@
 //! Stage `exonmap` (register 1595): the exon columns of each family and a graph view of them.
-//!   annot_utils exon-map [--threads N] FAM_PREFIX OUT_PREFIX      reads FAM_PREFIX.clusters.tsv, .loci.gff3, .loci.gated.paf
-//!   annot_utils exon-map-gfa FAM_PREFIX OUT_PREFIX.columns.tsv OUTDIR
+//!   rustle exon-map [--threads N] FAM_PREFIX OUT_PREFIX      reads FAM_PREFIX.clusters.tsv, .loci.gff3, .loci.gated.paf
+//!   rustle exon-map-gfa FAM_PREFIX OUT_PREFIX.columns.tsv OUTDIR
 //! Member = a clusters.tsv node CONTIG:START-END (= the PAF name). Two exons match when, through the pair's record with
 //! the highest share (ties: the earlier PAF line), the projection of one overlaps the other by >= 50% of both lengths
 //! (the rule of `family::exon_share`, here with the matched pairs kept). A column = exons joined by matches.

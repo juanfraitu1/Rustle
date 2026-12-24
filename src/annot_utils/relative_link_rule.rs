@@ -1,4 +1,4 @@
-//! `annot_utils relative-link-rule --sedef BED [--exclude-bed BED] [--model JSON] FAM_PREFIX OUT.tsv`: tools/relative_link_rule.py
+//! `rustle relative-link-rule --sedef BED [--exclude-bed BED] [--model JSON] FAM_PREFIX OUT.tsv`: tools/relative_link_rule.py
 //! in Rust (register 2570), same bytes; stage `relatives` (register 1676, opt-in): locus pairs the family edge rule refused
 //! that the row-1676 score calls related. With it the functions the script takes from bench/denovo_eval: edgefeat.py
 //! (load_loci, pair_features, sd_index, sd_held, cover), edgemiss.py (Pair, order) and protedge.py (read_loci). The script

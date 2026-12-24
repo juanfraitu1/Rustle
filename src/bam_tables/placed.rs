@@ -1,4 +1,4 @@
-//! `bam_tables placed-sequences` and `bam_tables second-individual confirm`: tools/placed_sequences.py (with the parts of
+//! `rustle placed-sequences` and `rustle second-individual confirm`: tools/placed_sequences.py (with the parts of
 //! tools/place_reassign.py and tools/linked_divergence.py it calls) and tools/second_individual.py `confirm` in Rust
 //! (register 2570), same bytes. The scripts stay the readable reference and document the rules; the functions here carry
 //! their names. Sets whose order Python leaves to hashing are only counted, sorted or reduced by a median there, so a

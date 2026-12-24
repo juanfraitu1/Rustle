@@ -1,4 +1,4 @@
-//! `annot_utils sd-context`: tools/sd_context.py in Rust (user 2026-12-18, "port the Python to Rust"), same bytes: the SD
+//! `rustle sd-context`: tools/sd_context.py in Rust (user 2026-12-18, "port the Python to Rust"), same bytes: the SD
 //! context label of each gene family (rows 2461 / 2480 / 2489). The script stays the readable reference and documents the
 //! rules; this file follows it function by function (same names). Python orders that matter: the first locus on an overlap
 //! tie, pairs in md5 order of "a|b", the first label on a count tie (Counter.most_common), the label count in the log line.

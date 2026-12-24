@@ -1,4 +1,4 @@
-//! `bam_tables flair-like firstpass | gtf`: the two calls of tools/flair_like.py that the driver's stage `flairlike` makes,
+//! `rustle flair-like firstpass | gtf`: the two calls of tools/flair_like.py that the driver's stage `flairlike` makes,
 //! in Rust (register 2570), same bytes. The script stays the readable reference (and keeps its scoring modes `place`,
 //! `assign` and the chain-level table, which no stage runs). The end choice weighs sites with Python's sum(), which since
 //! 3.12 is a compensated sum: `py_sum` repeats it step for step, a plain sum can break a tie the other way.

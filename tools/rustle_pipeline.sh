@@ -1,11 +1,11 @@
 #!/bin/bash
 # rustle_pipeline.sh — the whole pipeline, one command per stage, shipped defaults (2026-09-23).
 #
-#   assemble  reads -> loci -> isoform GTF                              copy_assign --assemble-only --genome-wide
-#   families  gene families from the de novo loci (all-vs-all -> MCL)   mcl_families --from-gtf --emit-units
+#   assemble  reads -> loci -> isoform GTF                              rustle copy-assign --assemble-only --genome-wide
+#   families  gene families from the de novo loci (all-vs-all -> MCL)   rustle mcl-families --from-gtf --emit-units
 #             = THE default de novo family definition (user decision 2026-09-25): one copy per member locus =
 #             its representative transcript (PREFIX.fam.copies.tsv/.fa, the copy table copy assignment consumes)
-#   candidates  reference-absent copies from each family's own reads    candidate_copies + utilities candidate-augment + minimap2
+#   candidates  reference-absent copies from each family's own reads    candidate_copies + rustle candidate-augment + minimap2
 #             OPT-IN (ruling R14, 2026-10-02: its pre-registered acceptance, Amendment 12, FAILED —
 #             docs/archive/2026-10/MISSING_CANDIDATES_ACCEPTANCE_2026-10-02.md; 2026-10-03: the re-run, Amendment 13, passed, but the no-deletion
 #             control, Amendment 14, failed, so the default flip was reverted — docs/archive/2026-10/MISSING_CANDIDATES_CONTROL_A14_2026-10-03.md):
@@ -22,28 +22,28 @@
 #             one call (no batching; the binary's `--families` batches): the attribution targets are then all families' nets, so
 #             its peak memory exceeds that batch's 10.7 GB — an OOM risk on this machine.
 #   catalog   LEGACY copy catalog (gw_family_catalog; kept, not the default definition)
-#   assign    per-read copy assignment on the catalog (assign/abstain)  copy_assign --families
+#   assign    per-read copy assignment on the catalog (assign/abstain)  rustle copy-assign --families
 #   all --to STAGE / --from STAGE   stop after / start at a stage (escape hatch; `--to families` answers "what do the loci
 #             look like before reads are assigned": PREFIX.fam.copies.tsv + PREFIX.fam.loci.gff3). 2026-10-30.
 #   merged    THE genome-wide entry point: assemble + families + assign on the FAMILIES copy table, one command,
 #             byte-identical products, with the genome-wide levers ON by default (--skip-poa-diagnostic and
 #             --region-threads, both cmp-proven byte-identical) and per-phase resume (a finished phase is never
 #             redone; the families all-vs-all PAF replays from PREFIX.cache when the loci FASTA is unchanged).
-#   assign    per-read copy assignment (assign/abstain) on the families'  copy_assign --families
+#   assign    per-read copy assignment (assign/abstain) on the families'  rustle copy-assign --families
 #             copy table PREFIX.fam.copies.*; with --candidates and flagged candidates, two runs (the candidate families
 #             on PREFIX.aug.*, each assigned as a family that includes its candidate copies; the others on the originals)
 #             concatenated into PREFIX.assign.*. copies assigns AS-tied molecules only (the gate is unchanged): a read the
 #             realignment places uniquely on a candidate has no row (R13). Without --candidates the candidates stage's
 #             products are not used. --legacy-catalog: on the legacy catalog PREFIX.cat.* instead (the stage as it ran
 #             before 2026-10-02; refused together with --candidates)
-#   flag      copies the reference does not contain, from RNA alone     missing_copy_flag --scan-only / --from-scan
+#   flag      copies the reference does not contain, from RNA alone     rustle missing-copy-flag --scan-only / --from-scan
 #             (+ optional DNA confirmation against --confirm genomes; with --candidates, + the `missing_candidate` column
 #             naming the flagged candidate whose nearest locus is the row's)
 #   all       assemble, families, copies, flag (register 1903: `copies` in place of the legacy `assign`, in every plan);
 #             with --candidates the candidates stage before copies, with --legacy-catalog the catalog there
-#   sd        the genome's segmental duplications and duplicons            utilities sd-scan (vendored sedef-rs)
+#   sd        the genome's segmental duplications and duplicons            rustle sd-scan (vendored sedef-rs)
 #             once per genome, cached by the FASTA's md5 and sd-scan's version key in RUSTLE_SD_CACHE_DIR (default
-#             PREFIX.cache in debug mode, else PREFIX.sd.d)/sd/<key>/genome.sd.*; PREFIX.sd.prefix names that prefix for `mcl_families --emit-hierarchy
+#             PREFIX.cache in debug mode, else PREFIX.sd.d)/sd/<key>/genome.sd.*; PREFIX.sd.prefix names that prefix for `rustle mcl-families --emit-hierarchy
 #             --sd-cache`. Needs --fasta and --out only; `all` does not run it. An entry is a hit only if its DONE lists
 #             every file with its size (an empty DONE, as this stage wrote before 2026-10-14, is a miss); --no-cache scans
 #             again, into the same entry. A genome over 200 MB with no soft-masking (< 1 MB lowercase in its first 100 MB)
@@ -113,7 +113,7 @@
 # 2026-11-22 (user, register 1903): copies is the family benchmark across tools on planted and real reads
 # (`rustle copies-bench`, docs/FAMILIES.md chapter 7). In `all` the stage `copies` REPLACES `assign`:
 #   copies        what this run reports per gene family: copies, copies with a spliced transcript, transcripts, isoforms,
-#             reads -> PREFIX.copies.families.tsv, PREFIX.copies.copies.tsv (`annot_utils family-report`, src/family_report.rs; seconds, no BAM pass);
+#             reads -> PREFIX.copies.families.tsv, PREFIX.copies.copies.tsv (`rustle family-report`, src/family_report.rs; seconds, no BAM pass);
 #             with PREFIX.eq.loci.tsv (stage eqclasses) or PREFIX.multicopy.eq.loci.tsv present, also reads placed on
 #             one copy, tie groups and the range of expressed copies. No read is assigned.
 #             First, by DEFAULT since 2026-11-22 (user; RUSTLE_COPIES_EXTEND=0 turns it off): the assembly is extended to the
@@ -137,7 +137,7 @@
 #             RUSTLE_COPIES_SEQUENCES=1 (opt-in, register 1926; needs --fasta): how many distinct sequences the tied reads
 #             show among copies the reference cannot separate (IsoCon's test on genome alignments) ->
 #             PREFIX.copies.sequences.tsv and the report column tied_sequences. Sequences, not copies: alleles count.
-#             Run by `bam_tables recurrence-test` (register 2570); the read cache PREFIX.copies.sequences.cache was the script's
+#             Run by `rustle recurrence-test` (register 2570); the read cache PREFIX.copies.sequences.cache was the script's
 #             (tools/recurrence_test.py --cache writes it for the bench scripts that read it).
 #             RUSTLE_COPIES_PSV (unset = 1 since 2026-12-07, user; 0 = off; row 2206, before it rows 2074 / 2075; needs --eqx
 #             alignments): the per-copy test at the bases that distinguish the copies -> PREFIX.copies.psv.tsv (own_reads,
@@ -172,8 +172,8 @@
 #             with >= 3 of them): firm only when the genome is the sample's own, and never an amount.
 #             RUSTLE_COPIES_MERGED_COUNTS (unset = 1, user 2026-12-06; 0 = off; needs the read classes): PREFIX.copies.merged_counts.tsv,
 #             counts per gene and per merged gene `A--B` for the SHARED reads of A and B (mmquant's table,
-#             `annot_utils merged-table`); contested reads stay with their primary. With --names or --gff the rows are annotated
-#             gene names, the same in every sample; `annot_utils merged-join` makes the table over several samples.
+#             `rustle merged-table`); contested reads stay with their primary. With --names or --gff the rows are annotated
+#             gene names, the same in every sample; `rustle merged-join` makes the table over several samples.
 #             RUSTLE_COPIES_EDITING (unset = 2 since 2026-12-01, user; 0 = off; rows 2011 / 2014-2017; with RUSTLE_COPIES_SEQUENCES=1): RNA-edited forms of a
 #             sequence (>= 2 A>G differences on the transcript strand, nothing else) are joined to it and their sites
 #             written to PREFIX.copies.sequences.editing.tsv.
@@ -201,7 +201,7 @@
 #   map       BEFORE every other stage, never in `all`: reads -> PREFIX.bam with the alignment flags the pipeline expects
 #             (row 1973). `map --reads READS.fastq[.gz]|UNALIGNED.bam --reads-type TYPE --fasta G --out PREFIX [--threads N]`
 #             TYPE: flnc      oriented, tail and primers removed (isoseq refine): minimap2 -x splice:hq -uf
-#                   ccs       CCS reads NOT refined: `utilities orient-reads` (orient by the polyA tail, cut it), -x splice:hq
+#                   ccs       CCS reads NOT refined: `rustle orient-reads` (orient by the polyA tail, cut it), -x splice:hq
 #                   ont-cdna  nanopore cDNA: the same orienting, -x splice
 #                   ont-drna  nanopore direct RNA (already in transcript orientation): U written as T, -x splice -uf -k14
 #             Every type: --eqx -Y -N 50 -p 0.8 --secondary=yes (the secondaries and =/X the later stages read).
@@ -260,7 +260,7 @@
 #             crosses >= 2 exon junctions cleanly at identity >= 0.80 (tools/pseudogene_places.py) -> PREFIX.pseudogene_places.tsv
 #             (every place, expressed or silent, with its parent locus) and PREFIX.pseudogene_places.gtf (zero-read models of
 #             the silent ones: a separate layer, never the assembly). Three human samples: parent right 0.91-0.95, about 4 in
-#             10 annotated processed pseudogenes of expressed parents reached. Needs PREFIX.gtf, --fasta, minimap2 (`annot_utils pseudogene-places`; no python3 since row 2570).
+#             10 annotated processed pseudogenes of expressed parents reached. Needs PREFIX.gtf, --fasta, minimap2 (`rustle pseudogene-places`; no python3 since row 2570).
 #             RUSTLE_PSEUDOGENES_READS=1 (opt-in, registers 2423 / 2430; needs --bam with all secondaries, -N 50 -p 0.1 = `map` with RUSTLE_MAP_P=0.1: a slim BAM
 #             loses 0.93-0.97 of them) adds READ places: secondaries that run straight through >= 2 of their primary's introns,
 #             >= 10 reads, every one under 0.7 of its primary's ms -> PREFIX.pseudogene_places.reads.tsv, and the silent ones the
@@ -331,7 +331,7 @@
 #             RUSTLE_MEMBERS_MIN_RATIO 0.3) -> PREFIX.members.tsv (place, source locus, reads, score ratio, the assembled
 #             locus there or `.`) and PREFIX.members.gtf (a model per place with no assembled locus, copies_status
 #             "member_candidate"). Where relatives are, expressed or not. Needs a BAM mapped with -p 0.1 (`map` with RUSTLE_MAP_P=0.1; the default is 0.8 since 2026-12-21): the
-#             slim mapping mode removes these records (row 1909). Runs `bam_tables member-discovery` (no Python).
+#             slim mapping mode removes these records (row 1909). Runs `rustle member-discovery` (no Python).
 #             Repeat filter (rows 1956 / 1967 / 1968): ON when FASTA.repeats.bed exists (RUSTLE_MEMBERS_REPEATS=BED names
 #             another file, set empty = off): leaves out the places whose footprint is at least RUSTLE_MEMBERS_MAX_REPEAT
 #             (0.5) inside the BED unless they lie within RUSTLE_MEMBERS_NEIGHBOUR_BP (1000000, 0 = none) of their source
@@ -371,7 +371,7 @@
 #     PREFIX.eq.classes.tsv (sets of loci minimap2's ms score does not separate, with their read count) and PREFIX.eq.loci.tsv (per
 #     locus of the assembly: reads placed only there, the maximum with every tied read, a counts-only EM estimate between the
 #     two, and its tie group). Quantification and reporting only: no read is assigned and no other product changes
-#     (`bam_tables eq-classes`, = tools/eq_classes.py). Two bands side by side: exact score ties, and (columns _w) scores within RUSTLE_EQ_WINDOW of the
+#     (`rustle eq-classes`, = tools/eq_classes.py). Two bands side by side: exact score ties, and (columns _w) scores within RUSTLE_EQ_WINDOW of the
 #     best (default 10 ms; or >= RUSTLE_EQ_RATIO x the best when that is set); neither is validated, so read where they disagree. Loci mostly
 #     inside the exclude BED (RUSTLE_EXCLUDE_BED or FASTA.exclude.bed) are labelled repeat and join no group.
 #   tools/rustle_pipeline.sh famwise --bam B --fasta G --out PREFIX [--names ANNOT] [--threads N]   OPT-IN, named only:
@@ -379,14 +379,14 @@
 #     family transcripts (families.tsv: copy set, each molecule once); per transcript the molecules placed only there and
 #     the maximum with every tied one (tx.tsv), and a status: certified, best_only, tied_only, near_only, no_band_record.
 #     Bands on minimap2's ms (exact, and within RUSTLE_EQ_WINDOW); every record row also carries AS (reads.tsv, within 20).
-#     Reporting only: no read is assigned, no transcript added or dropped, no other product changes (`bam_tables famwise`, = tools/famwise.py).
+#     Reporting only: no read is assigned, no transcript added or dropped, no other product changes (`rustle famwise`, = tools/famwise.py).
 #     RUSTLE_FW_MIN_LINK (default 1) = tied molecules needed to join two transcripts; RUSTLE_EQ_RATIO is refused.
 #   tools/rustle_pipeline.sh siblings --bam B --fasta G --out PREFIX   OPT-IN (register 1628): PREFIX.sibling.gtf = PREFIX.gtf +
 #                              one-read chains a family sibling's model confirms; after assemble and families
 #   tools/rustle_pipeline.sh multicopy --bam B --fasta G --out PREFIX   OPT-IN (registers 1858-1867, user 2026-11-21), the
 #                              multi-copy mode; run after `assemble --seed-pool good` (near-tie secondaries seed the copies primaries
 #                              miss). PREFIX.multicopy.gtf = PREFIX.gtf + spliced one-read transcripts at places PREFIX.gtf leaves
-#                              empty, kept only when their locus is a copy of a gene family (`utilities multicopy-select`);
+#                              empty, kept only when their locus is a copy of a gene family (`rustle multicopy-select`);
 #                              PREFIX.multicopy.tsv lists them. Transcripts also carry counts that do not multiply over
 #                              indistinguishable copies (reads_em, reads_tieadj, tie_group); PREFIX.multicopy.groups.tsv = the tie
 #                              groups with the range of expressed copies (row 1871). No other product changes.
@@ -417,7 +417,7 @@
 #     assembly loci that are soft-masked repeats or rDNA (a table; nothing is dropped). Needs minimap2.
 #   tools/rustle_pipeline.sh exonmap --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1595): PREFIX.fam.exonmap.columns.tsv =
 #     the exon columns of each family, each core (every member), accessory (some) or private (one); PREFIX.fam.exonmap.gfa/ = a graph
-#     view per family (segments tagged with the class, one path per member, Bandage colours). Reads the families output only. `annot_utils exon-map` / `exon-map-gfa`.
+#     view per family (segments tagged with the class, one path per member, Bandage colours). Reads the families output only. `rustle exon-map` / `exon-map-gfa`.
 #   tools/rustle_pipeline.sh graphcmp --bam B --fasta G --out PREFIX   OPT-IN (register 2249): PREFIX.fam.graphcmp/ = per family one
 #     variation graph of its copies' loci with the assembled transcripts as paths, g2g.tsv (which junctions and intron chains of one
 #     copy another copy has the sites for, and uses), g2s.tsv + g2s.genome.gtf (the nearest spliced copy's junctions written in each
@@ -523,7 +523,7 @@
 #                              nested early ends whose reads end at one position with a polyA signal and no A-rich run
 #   tools/rustle_pipeline.sh cache-ls --out PREFIX      list what PREFIX.cache holds (cache-clear: delete it)
 #   tools/rustle_pipeline.sh sd --fasta G --out PREFIX [--threads N] [--bin DIR] [--no-cache]   the genome's SDs, cached (stage sd)
-#   tools/rustle_pipeline.sh soto --fasta G --gff ANNOT --out PREFIX [--threads N] [--bin DIR]   Soto 2025's SD98 gene families (stage soto)
+#   tools/rustle_pipeline.sh rustle soto --fasta G --gff ANNOT --out PREFIX [--threads N] [--bin DIR]   Soto 2025's SD98 gene families (stage soto)
 #   RUSTLE_EXPANSIONS_GENES=A,B tools/rustle_pipeline.sh expansions --fasta G --gff ANNOT --out PREFIX [--threads N]   full / partial copies of genes A, B (stage expansions)
 #   RUSTLE_PARTIALCOPIES_GENES=A,B tools/rustle_pipeline.sh partialcopies --bam B --fasta G --gff ANNOT --out PREFIX [--threads N]   partial copies of genes A, B from their reads (stage partialcopies)
 #   tools/rustle_pipeline.sh trees --fasta COPIES.fa --out PREFIX [--threads N]   tree of one family's copies and its paralog groups (stage trees)
@@ -612,8 +612,8 @@
 #                         oneread "1" (see final_oneread; costs the floor-1 assembly and two BAM passes); 0 = off.
 #   RUSTLE_NONCANON       unset = off (strict canonical junctions); u12 = opt-in (register 2449, HUMAN-ONLY claim: mouse and gorilla fail precision, rows 2447 / 2449):
 #                         every stage that assembles runs a second assembly in majority-junction mode ($OUT.noncanon.d), on the loci with a candidate
-#                         non-canonical intron only (`bam_tables noncanon-regions`, register 2455), and adds to $OUT.final.gtf its transcripts
-#                         whose every non-canonical intron has a U12 donor + branch point, clean strand-voted reads and an ORF across it (`bam_tables noncanon-admit`);
+#                         non-canonical intron only (`rustle noncanon-regions`, register 2455), and adds to $OUT.final.gtf its transcripts
+#                         whose every non-canonical intron has a U12 donor + branch point, clean strand-voted reads and an ORF across it (`rustle noncanon-admit`);
 #                         track = the same step, but $OUT.final.gtf is left as it is and only the junction track $OUT.noncanon.introns.bed is written
 #                         (register 2452: holds in mouse, human and gorilla as introns, 0.52-1.00 annotated); u12 writes the track too
 #   RUSTLE_FAMILY_MEMBERS   unset = 1 (DEFAULT since 2026-12-22, user, row 2605; 0 = off; docs/FAMILIES.md): PREFIX.final.gtf also holds a model for
@@ -644,7 +644,7 @@
 #                         secondaries). Row 2584: what the alignments 1-3 ms under the best add is 13-536 transcripts a sample, real
 #                         in 0.17-0.40 by read origin on three individuals (ordinary thin transcripts 0.98-0.99); planted sets and
 #                         annotated copies do not change. With a cut set, a primary under it without a tie is left out
-#                         (`utilities seed-rule --mode strict`). The user chose it knowing row 2143: with a
+#                         (`rustle seed-rule --mode strict`). The user chose it knowing row 2143: with a
 #                         cut of 40 planted young copies were lost.
 #                         RUSTLE_SEED_REPICK=1 (OPT-IN, user 2026-12-10, row 2329; unset = 0 = no change): with strict, a tied
 #                         read whose primary lies where NO clear read lies (clear = a primary with no other alignment within
@@ -677,7 +677,7 @@
 #   --guide ANNOTATION.gtf[.gz] (assemble; opt-in, register 1622): also write PREFIX.guided.gtf = the de novo assembly with the
 #   guide's transcripts that have a full-chain primary alignment added, and without de novo chains that are fragments or
 #   intron-retaining versions of guide chains, have a new intron beside guide introns and < 10 reads, or lie outside the guide
-#   with < 3 reads (`utilities guide`, src/guide.rs). PREFIX.gtf and every later stage stay de novo. Since register 1934
+#   with < 3 reads (`rustle guide`, src/guide.rs). PREFIX.gtf and every later stage stay de novo. Since register 1934
 #   (2026-11-24) the rule reads PREFIX.final.gtf (PREFIX.gtf when there is none); RUSTLE_GUIDED_INPUT=raw = PREFIX.gtf as before.
 #   RUSTLE_GUIDE_PARTIAL=1 (opt-in, register 2327 Amendment 2; unset = off): a guide transcript without a full-chain read is also
 #   added when a primary read fits it and no other path (a contiguous run of its introns, ends within 10 bases of its exons; paths =
@@ -685,7 +685,7 @@
 #   DEFAULT since 2026-12-10 (user, register 2328 Amendment 1; RUSTLE_GUIDE_JUNCTIONS=0 = the product before): a guide transcript
 #   without a full-chain read is also added when every one of its introns is in a primary read and a primary read fits it (the gate
 #   of StringTie -G plus a fitting read); tagged guide "junctions". Human quarter sample: 18,332 added, 4,769 confirmed by held-back reads.
-#   the BAM. --contig NAME[,NAME...] (assemble) assembles those contigs only, copy_assign --region NAME:0-LEN (--regions FILE for
+#   the BAM. --contig NAME[,NAME...] (assemble) assembles those contigs only, rustle copy-assign --region NAME:0-LEN (--regions FILE for
 #   several) with LEN from FASTA.fai, in place of --genome-wide: the products equal the genome-wide run's on that contig (docs/archive/2026-09/CONTAINER_HEADROOM_2026-09-30.md) and it
 #   makes a pool comparison on one contig a matter of minutes; the families, assign and flag stages read whatever assembly is there.
 # The splice index is needed by `candidates` (the consensus sequences' genome hits) and `flag` (home search); the
@@ -741,15 +741,15 @@
 #     2026-09-29; off = the 2026-09-25 products, byte for byte). With f1, f1v2 or f1units, `families`, and `flag` without
 #     --gff, read PREFIX.families.gtf (f1 / f1v2: the assembly without its bridge transcripts, bridges are relations, not
 #     loci; f1units, OPT-IN: each bridge transcript replaced by its UNITS, the exon runs between its bridge introns, see
-#     copy_assign --help); every stage derives the mode the same way (BRIDGE_MODE below);
+#     rustle copy-assign --help); every stage derives the mode the same way (BRIDGE_MODE below);
 #   RUSTLE_BRIDGE_UNITS_LIST=FILE (f1units only; no whitespace in the path) adds `--bridge-units-list FILE` to `assemble`:
 #     the transcripts and introns to cut come from FILE (any detector, e.g. `rustle units-from-annotation`) and F1's own
 #     read evidence is not consulted;
 #   RUSTLE_FAMILY_RELATIONS=1 adds `--emit-relations` to `families` (PREFIX.fam.relations.tsv, PREFIX.fam.members_by_locus.tsv:
 #     one relation record per split transcript and the members of each family by locus; default unset = off);
-#   RUSTLE_MIN_COV_SHORTER=C sets `mcl_families --min-cov-shorter C` on `families` (unset = the binary's own default,
+#   RUSTLE_MIN_COV_SHORTER=C sets `rustle mcl-families --min-cov-shorter C` on `families` (unset = the binary's own default,
 #     0.70 since 2026-09-29, nothing passed; 0 = the 2026-09-25 edge weights);
-#   RUSTLE_REPRESENTATIVE=most-reads|most-junctions sets `mcl_families --representative` on `families`, the transcript that
+#   RUSTLE_REPRESENTATIVE=most-reads|most-junctions sets `rustle mcl-families --representative` on `families`, the transcript that
 #     represents each de novo locus (loci.gff3, the copy table). Unset = nothing passed: the binary's default, most-reads
 #     (the transcript with the most reads), byte for byte the earlier products; most-junctions = the transcript with the most
 #     junctions (gaps >= 50 bp between exons), ties to the most reads — OPT-IN: the arm of
@@ -773,7 +773,7 @@
 #     cached; PREFIX.sd.prefix -> PREFIX.sd.bed), for families, sdcore and relatives; for genomes with no SEDEF build.
 #     sd-scan v6 vs SEDEF: recall 0.88 / precision 0.91 on CHM13, damping within the held-out bars (SDSCAN5 Amendment 8).
 #     RUSTLE_SEDEF_BED=sdscan-sedef (OPT-IN, rows 2542c / 2552): sd-scan's rows as SEDEF's seeds, then SEDEF's own align + stats
-#     as `utilities sd-sedef` (a line-by-line Rust port, row 2552: rows identical to SEDEF's on CHM13 / gorilla / chimpanzee;
+#     as `rustle sd-sedef` (a line-by-line Rust port, row 2552: rows identical to SEDEF's on CHM13 / gorilla / chimpanzee;
 #     15-100 min on 72 threads after the scan, cached beside it; RUSTLE_SEDEF_RUNNER="bash tools/sedef/run_sedef.sh" runs SEDEF's
 #     own binary instead): SEDEF's table without its 8-12 h search (Soto families: CHM13 ARI 0.919 v SEDEF 0.923; apes pair
 #     P / R 0.977-0.992 v SEDEF's).
@@ -989,9 +989,9 @@ if [ "$STAGE" = cache-ls ]; then
   exit 0
 fi
 # sd (docs/superpowers/specs/2026-10-13-families-layered-hierarchy-design.md): the genome's segmental duplications with the
-# vendored sedef-rs (`utilities sd-scan`), once per genome: cached in RUSTLE_SD_CACHE_DIR (default PREFIX.cache) under
+# vendored sedef-rs (`rustle sd-scan`), once per genome: cached in RUSTLE_SD_CACHE_DIR (default PREFIX.cache) under
 # sd/<md5 of the FASTA>-<md5 of sd-scan's version key, 8 hex>/genome.sd.*. PREFIX.sd.prefix names the cached prefix
-# that `mcl_families --emit-hierarchy --sd-cache` takes; it is removed first and written only after a hit or a finished
+# that `rustle mcl-families --emit-hierarchy --sd-cache` takes; it is removed first and written only after a hit or a finished
 # scan, so a failed run leaves none. Needs --fasta and --out only (no BAM), so it is a stage function plus a
 # `case "$STAGE"` block that exits before the shared --bam check: figures/samples.py's driver_stage_code leaves every
 # other stage's code hash as it was.
@@ -1037,7 +1037,7 @@ stage_sd() {
     fi
     mkdir -p "$dir"
     rm -f "$dir/DONE" "$dir/DONE.tmp"
-    echo "[rustle_pipeline] $(date +%H:%M:%S) sd: utilities sd-scan on $FASTA -> $dir" >&2
+    echo "[rustle_pipeline] $(date +%H:%M:%S) sd: rustle sd-scan on $FASTA -> $dir" >&2
     "$BIN/rustle" sd-scan --genome "$FASTA" --out "$dir/genome" --threads "$THREADS" "${po[@]}" > "$OUT.sd.log" 2>&1 \
       || { echo "[rustle_pipeline] sd: sd-scan failed (exit $?); see $OUT.sd.log" >&2; exit 1; }
     printf 'sd\t%s\t%s\t%s\n' "$md5" "$key" "$FASTA" > "$dir/key.tsv"
@@ -1169,7 +1169,7 @@ sdscan_bed() {
           || { rm -rf "$d"; echo "[rustle_pipeline] RUSTLE_SEDEF_BED=sdscan-sedef: SEDEF failed (it needs SEDEF_SRC and boost headers, see tools/sedef/run_sedef.sh)" >&2; exit 1; }
       else
         mkdir -p "$d" && rs_run sd-sedef --genome "$FASTA" --seeds "$RUSTLE_SEDEF_BED" --out "$d/genome.sedef.bed" --threads "$JOB_THREADS" >&2 \
-          || { rm -rf "$d"; echo "[rustle_pipeline] RUSTLE_SEDEF_BED=sdscan-sedef: utilities sd-sedef failed" >&2; exit 1; }
+          || { rm -rf "$d"; echo "[rustle_pipeline] RUSTLE_SEDEF_BED=sdscan-sedef: rustle sd-sedef failed" >&2; exit 1; }
       fi
       [ -s "$d/genome.sedef.bed" ] || { rm -rf "$d"; echo "[rustle_pipeline] RUSTLE_SEDEF_BED=sdscan-sedef: no $d/genome.sedef.bed" >&2; exit 1; }
     fi
@@ -1201,7 +1201,7 @@ case "$STAGE" in
     [ -r "$BAM" ] || { echo "[rustle_pipeline] cannot read the BAM '$BAM'" >&2; exit 2; }
     [ -r "$FASTA" ] || { echo "[rustle_pipeline] cannot read the FASTA '$FASTA'" >&2; exit 2; };;
 esac
-# Long reads only (user 2026-12-19, before publishing): `utilities check-bam` reads the first 20,000 records (0.1 s). Short reads
+# Long reads only (user 2026-12-19, before publishing): `rustle check-bam` reads the first 20,000 records (0.1 s). Short reads
 # (exit 3) are refused; a BAM without minimap2's multimappers or =/X CIGARs (exit 4) gets the `map` command that realigns it
 # Rustle's way, run here and continued on when a person answers yes at a terminal. Top-level call only, before the lock (a refusal leaves no file); a binary
 # without the command, or a BAM it cannot read, lets the run go on. A `case "$STAGE"` block at column 0: outside every stage's hash.
@@ -1317,7 +1317,7 @@ while [ -n "$cgp" ]; do
 done
 read -r ASM_REGIONS ASM_BUDGET < <(assemble_parallel_defaults "$JOB_THREADS" "$JOB_MEM_KB" "$LOW_MEM")
 case "${RUSTLE_REGION_THREADS:-8}" in ''|*[!0-9]*|0) echo "[rustle_pipeline] RUSTLE_REGION_THREADS must be a positive integer (got '${RUSTLE_REGION_THREADS:-}')" >&2; exit 2;; esac
-# RUSTLE_SOLE_CANDIDATE=1: assign with copy_assign --sole-candidate (the default before 2026-11-13)
+# RUSTLE_SOLE_CANDIDATE=1: assign with rustle copy-assign --sole-candidate (the default before 2026-11-13)
 SOLE=(); [ "${RUSTLE_SOLE_CANDIDATE:-0}" = 1 ] && SOLE=(--sole-candidate)
 read -r ASSIGN_REGIONS ASSIGN_BUDGET < <(assign_parallel_defaults "$JOB_THREADS" "$JOB_MEM_KB" "${RUSTLE_EXCLUDE_BED:-}${RUSTLE_EXCLUDE_SOFTMASK:-}" "$LOW_MEM")
 ASSIGN_FAST=(--region-threads "${RUSTLE_REGION_THREADS:-$ASSIGN_REGIONS}")
@@ -1347,7 +1347,7 @@ POLISH="--assembly-polish ${RUSTLE_ASSEMBLY_POLISH:-full} --polish-isoform-fract
 # samples (register 1793: it cost 9-10% of the correct chains on mouse); 0.1 is the non-primate choice of register 1800.
 # RUSTLE_POLISH_RETAINED_RATIO=R (register 1745; unset = 10, the same command): a transcript whose exon contains an intron of its
 # gene is dropped when that intron has >= R x the transcript's reads; 0 turns the retained-intron filter off.
-# RUSTLE_POLISH_SUBCHAIN=tag|drop (opt-in; unset = off, the same command): copy_assign --polish-subchain, which tags
+# RUSTLE_POLISH_SUBCHAIN=tag|drop (opt-in; unset = off, the same command): rustle copy-assign --polish-subchain, which tags
 # (or drops) each transcript that is an end-compatible contiguous sub-chain of a longer emitted transcript of the same
 # locus with >= 1/2 its reads (`subchain_of` / `subchain_missing`; drop is a documented dev-only trade, see its --help)
 case "${RUSTLE_POLISH_SUBCHAIN:-}" in
@@ -1355,14 +1355,14 @@ case "${RUSTLE_POLISH_SUBCHAIN:-}" in
   off|tag|drop) POLISH="$POLISH --polish-subchain $RUSTLE_POLISH_SUBCHAIN" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_SUBCHAIN must be off, tag or drop (got '$RUSTLE_POLISH_SUBCHAIN')" >&2; exit 2 ;;
 esac
-# RUSTLE_POLISH_NASCENT=tag|drop (opt-in, register 1635; unset = off, the same command): copy_assign --polish-nascent, StringTie's
+# RUSTLE_POLISH_NASCENT=tag|drop (opt-in, register 1635; unset = off, the same command): rustle copy-assign --polish-nascent, StringTie's
 # nascent link (a transcript that follows a better-supported one's first introns, then runs into its next intron)
 case "${RUSTLE_POLISH_NASCENT:-}" in
   "") ;;
   off|tag|drop) POLISH="$POLISH --polish-nascent $RUSTLE_POLISH_NASCENT" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_NASCENT must be off, tag or drop (got '$RUSTLE_POLISH_NASCENT')" >&2; exit 2 ;;
 esac
-# RUSTLE_POLISH_TSS=off|tag|rescue|split: copy_assign --polish-tss, the read-proven TSS (tag: `tss_clusters` only; rescue:
+# RUSTLE_POLISH_TSS=off|tag|rescue|split: rustle copy-assign --polish-tss, the read-proven TSS (tag: `tss_clusters` only; rescue:
 # also keeps proven short-TSS forms the polish dropped; split: also emits a chain once per proven TSS cluster). Unset = rescue,
 # the default since 2026-11-01 (register 1485, PREREG ASSEMBLY ENDS E1: held-out A119b chr11 / chr7 chains +7 / +9 at
 # transcript precision -0.07 / -0.01 points); RUSTLE_POLISH_TSS=off restores the earlier output (`--polish-tss off` is byte-identical to no flag).
@@ -1371,7 +1371,7 @@ case "$POLISH_TSS" in
   off|tag|rescue|split) POLISH="$POLISH --polish-tss $POLISH_TSS" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_TSS must be off, tag, rescue or split (got '$RUSTLE_POLISH_TSS')" >&2; exit 2 ;;
 esac
-# RUSTLE_POLISH_TSS_END=median (opt-in; unset = off, the same command): copy_assign --polish-tss-end, each multi-exon transcript's
+# RUSTLE_POLISH_TSS_END=median (opt-in; unset = off, the same command): rustle copy-assign --polish-tss-end, each multi-exon transcript's
 # 5' end at the lower median of its exact-chain reads' starts (register 1487, PASSED held-out chr11 / chr7: starts within 50 bp
 # of CAT 40.6 -> 64.6% / 39.3 -> 63.4%, chains identical); needs --polish-tss (the default rescue). Default pending the user.
 case "${RUSTLE_POLISH_TSS_END:-}" in
@@ -1379,7 +1379,7 @@ case "${RUSTLE_POLISH_TSS_END:-}" in
   off|median) POLISH="$POLISH --polish-tss-end $RUSTLE_POLISH_TSS_END" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_TSS_END must be off or median (got '$RUSTLE_POLISH_TSS_END')" >&2; exit 2 ;;
 esac
-# RUSTLE_POLISH_TES_EXTEND=on (opt-in; unset = off, the same command): copy_assign --polish-tes-extend, a multi-exon model's 3' end
+# RUSTLE_POLISH_TES_EXTEND=on (opt-in; unset = off, the same command): rustle copy-assign --polish-tes-extend, a multi-exon model's 3' end
 # extended to a PAS-proven cluster of unspliced reads over >= 2-read coverage (register 1488, PASSED held-out chr11 / chr7: base
 # sensitivity +2.1 / +2.4, precision unchanged, chains identical); needs --polish-tss (the default rescue). Default pending the user.
 case "${RUSTLE_POLISH_TES_EXTEND:-}" in
@@ -1387,7 +1387,7 @@ case "${RUSTLE_POLISH_TES_EXTEND:-}" in
   off|on) POLISH="$POLISH --polish-tes-extend $RUSTLE_POLISH_TES_EXTEND" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_TES_EXTEND must be off or on (got '$RUSTLE_POLISH_TES_EXTEND')" >&2; exit 2 ;;
 esac
-# RUSTLE_MONO_MODEL=cluster (opt-in; unset = off, the same command): copy_assign --mono-model, single-exon models rebuilt from
+# RUSTLE_MONO_MODEL=cluster (opt-in; unset = off, the same command): rustle copy-assign --mono-model, single-exon models rebuilt from
 # end-clustered unspliced reads (register 1489, PASSED held-out chr11 / chr7: base precision +17.2 / +16.5, transcript precision
 # +0.2 / +0.4, chains identical); needs --polish-tss (the default rescue). Default pending the user.
 case "${RUSTLE_MONO_MODEL:-}" in
@@ -1395,7 +1395,7 @@ case "${RUSTLE_MONO_MODEL:-}" in
   off|cluster) POLISH="$POLISH --mono-model $RUSTLE_MONO_MODEL" ;;
   *) echo "[rustle_pipeline] RUSTLE_MONO_MODEL must be off or cluster (got '$RUSTLE_MONO_MODEL')" >&2; exit 2 ;;
 esac
-# RUSTLE_POLISH_TES=tag|pas-end (opt-in; unset = off, the same command): copy_assign --polish-tes, the read + genome
+# RUSTLE_POLISH_TES=tag|pas-end (opt-in; unset = off, the same command): rustle copy-assign --polish-tes, the read + genome
 # proven TES (tag: `tes_clusters` / `tes_pas` / `tes_primed` only; pas-end: also moves an internally primed 3' end to
 # the most-3' PAS-proven cluster of the transcript's own reads). Dev-only, in-sample evidence: see its --help
 case "${RUSTLE_POLISH_TES:-}" in
@@ -1418,7 +1418,7 @@ case "$RUSTLE_MONO_PRIMED_CONTIG_END" in
   0|1) ;;
   *) echo "[rustle_pipeline] RUSTLE_MONO_PRIMED_CONTIG_END must be 0 or 1 (got '$RUSTLE_MONO_PRIMED_CONTIG_END')" >&2; exit 2 ;;
 esac
-# RUSTLE_COMPAT_SUPPORT=1 (opt-in; unset or 0 = off, the same command): copy_assign --compat-support, compatible-read support in
+# RUSTLE_COMPAT_SUPPORT=1 (opt-in; unset or 0 = off, the same command): rustle copy-assign --compat-support, compatible-read support in
 # the assembler's chain admission (a chain short of the read floor is admitted when every junction is carried by enough reads
 # whose chains are contiguous, end-compatible sub-chains of it; docs/archive/2026-11/LEDGER_FAMILIES.md:3055 (PREREG_assembler_compatible_support_2026-10-11.md))
 case "${RUSTLE_COMPAT_SUPPORT:-}" in
@@ -1426,7 +1426,7 @@ case "${RUSTLE_COMPAT_SUPPORT:-}" in
   1) POLISH="$POLISH --compat-support" ;;
   *) echo "[rustle_pipeline] RUSTLE_COMPAT_SUPPORT must be 0 or 1 (got '$RUSTLE_COMPAT_SUPPORT')" >&2; exit 2 ;;
 esac
-# RUSTLE_DIRECT_TRANSFRAGS=1|union (opt-in; unset or 0 = off, the same command): copy_assign --direct-transfrags (or, with union,
+# RUSTLE_DIRECT_TRANSFRAGS=1|union (opt-in; unset or 0 = off, the same command): rustle copy-assign --direct-transfrags (or, with union,
 # --direct-transfrags-union: plus every chain the default admits), transcripts from
 # maximal transfrags with the reads of the transfrags they contain transferred to them, no flow
 # (docs/archive/2026-11/LEDGER_FAMILIES.md:3131 (PREREG_direct_transfrags_2026-10-11.md)); exclusive with RUSTLE_COMPAT_SUPPORT
@@ -1437,9 +1437,9 @@ case "${RUSTLE_DIRECT_TRANSFRAGS:-}" in
   *) echo "[rustle_pipeline] RUSTLE_DIRECT_TRANSFRAGS must be 0, 1 or union (got '$RUSTLE_DIRECT_TRANSFRAGS')" >&2; exit 2 ;;
 esac
 # Opt-in levers toward FLAIR's exclusive transcripts (docs/archive/2026-11/LEDGER_GENERAL.md:511 (PENDING_2026-10-11.md); unset = off, the same command):
-#   RUSTLE_TRANSFER_CREDIT=full|best copy_assign --transfer-credit full|best (with RUSTLE_DIRECT_TRANSFRAGS)
-#   RUSTLE_READ_JUNCTION_SNAP=W    copy_assign --read-junction-snap W (bp; read junctions snap to better-supported ones)
-#   RUSTLE_MIN_CHAIN_READS=N       copy_assign --min-chain-reads N (1 = single-read spliced chains)
+#   RUSTLE_TRANSFER_CREDIT=full|best rustle copy-assign --transfer-credit full|best (with RUSTLE_DIRECT_TRANSFRAGS)
+#   RUSTLE_READ_JUNCTION_SNAP=W    rustle copy-assign --read-junction-snap W (bp; read junctions snap to better-supported ones)
+#   RUSTLE_MIN_CHAIN_READS=N       rustle copy-assign --min-chain-reads N (1 = single-read spliced chains)
 #   RUSTLE_READ_STRAND=0           assemble: single-exon strand back to the '+' placeholder (default 1 = read-orientation vote, r1525)
 #   RUSTLE_DUP_ADMIT=1             pass 1: coordinate-duplicate spliced records count toward the floor for a chain that would otherwise
 #                                  fall under it (r1524: rescues 2-read family chains; genome-wide too broad, 68,749 chains at 1% CAT match)
@@ -1447,15 +1447,15 @@ esac
 #                                  coordinate-duplicate spliced records count in `reads` (isoform fraction, sub-chain ratio) but
 #                                  not toward the 2-read floor, which stays on distinct records. The floor-1 run of the
 #                                  `oneread` stage keeps 0 unless the variable is set
-#   RUSTLE_CHECK_SPLICE=1          copy_assign --check-splice (FLAIR --check_splice on each spliced read)
-#   RUSTLE_TERMINAL_EXON_ANCHOR=N  copy_assign --terminal-exon-anchor N (bp; FLAIR --stringent's end rule is 25)
+#   RUSTLE_CHECK_SPLICE=1          rustle copy-assign --check-splice (FLAIR --check_splice on each spliced read)
+#   RUSTLE_TERMINAL_EXON_ANCHOR=N  rustle copy-assign --terminal-exon-anchor N (bp; FLAIR --stringent's end rule is 25)
 #   RUSTLE_EXTEND_TRANSFRAGS=1     OPT-IN again since 2026-11-19 (user; register 1811: primate-only, +2.5% / +3.6% correct chains on
 #                                  OR6737 / A119b, under 0.4% on five non-primate datasets with 7 or more wrong chains per correct
 #                                  one). Default on from 2026-11-16 to 2026-11-19 (register 1760: its new chains beat the default's 2-read chains
 #                                  on four unseen cell-line samples, +580 to +1,352 correct chains for -0.001 to -0.004 precision):
-#                                  copy_assign --extend-transfrags (StringTie-style greedy extension, no flow); unset or 0 = off
-#   RUSTLE_TRANSFER_ENDS=1         copy_assign --transfer-ends (ends from reads sharing the first / last junctions)
-#   RUSTLE_READ_ISOFORM_K=K        copy_assign --read-isoform-k K (also admit a chain whose every junction >= K reads carry;
+#                                  rustle copy-assign --extend-transfrags (StringTie-style greedy extension, no flow); unset or 0 = off
+#   RUSTLE_TRANSFER_ENDS=1         rustle copy-assign --transfer-ends (ends from reads sharing the first / last junctions)
+#   RUSTLE_READ_ISOFORM_K=K        rustle copy-assign --read-isoform-k K (also admit a chain whose every junction >= K reads carry;
 #                                  2 = StringTie's single-read choice, register 1267; buffered reader, slower)
 case "${RUSTLE_TRANSFER_CREDIT:-}" in ""|split) ;; full|best) POLISH="$POLISH --transfer-credit $RUSTLE_TRANSFER_CREDIT" ;;
   *) echo "[rustle_pipeline] RUSTLE_TRANSFER_CREDIT must be split, full or best (got '$RUSTLE_TRANSFER_CREDIT')" >&2; exit 2 ;; esac
@@ -1473,7 +1473,7 @@ case "${RUSTLE_TRANSFER_ENDS:-}" in ""|0) ;; 1) POLISH="$POLISH --transfer-ends"
   *) echo "[rustle_pipeline] RUSTLE_TRANSFER_ENDS must be 0 or 1 (got '$RUSTLE_TRANSFER_ENDS')" >&2; exit 2 ;; esac
 case "${RUSTLE_READ_ISOFORM_K:-}" in ""|0) ;; *[!0-9]*) echo "[rustle_pipeline] RUSTLE_READ_ISOFORM_K must be a whole number (got '$RUSTLE_READ_ISOFORM_K')" >&2; exit 2 ;;
   *) POLISH="$POLISH --read-isoform-k $RUSTLE_READ_ISOFORM_K" ;; esac
-# RUSTLE_POLISH_JUNCTION_SNAP=off|equiv|reads (unset = reads, the default since row 1800; off = the command before it): copy_assign --polish-junction-snap,
+# RUSTLE_POLISH_JUNCTION_SNAP=off|equiv|reads (unset = reads, the default since row 1800; off = the command before it): rustle copy-assign --polish-junction-snap,
 # the fuzzy-junction merge that keeps read-proven splice sites (reads: a junction within 10 bp of a better-supported one
 # in its locus moves onto it only when its own reads do not prove it and the other's reads do). Evidence: rows 1793 and
 # 1800 (docs/PREREG_snap_ism_defaults_2026-11-18.md); the chain score filter was fitted without it
@@ -1532,15 +1532,15 @@ case "${RUSTLE_POLISH_MONO_SPARE:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-
   *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_SPARE must be 0 or 1 (got '$RUSTLE_POLISH_MONO_SPARE')" >&2; exit 2 ;; esac
 case "${RUSTLE_POLISH_MONO_PAIR:-0}" in 0) ;; 1) POLISH="$POLISH --polish-mono-pair" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_PAIR must be 0 or 1 (got '$RUSTLE_POLISH_MONO_PAIR')" >&2; exit 2 ;; esac
-# RUSTLE_POLISH_ISM_RATIO_3P=R (opt-in, row 1843; unset = off, the same command): copy_assign --polish-ism-ratio-3p R, the read
+# RUSTLE_POLISH_ISM_RATIO_3P=R (opt-in, row 1843; unset = off, the same command): rustle copy-assign --polish-ism-ratio-3p R, the read
 # ratio of the sub-chain collapse for chains cut at the 3' side only (0 = spared)
 case "${RUSTLE_POLISH_ISM_RATIO_3P:-}" in "") ;; *[!0-9.]*) echo "[rustle_pipeline] RUSTLE_POLISH_ISM_RATIO_3P must be a number >= 0 (got '$RUSTLE_POLISH_ISM_RATIO_3P')" >&2; exit 2 ;;
   *) POLISH="$POLISH --polish-ism-ratio-3p $RUSTLE_POLISH_ISM_RATIO_3P" ;; esac
 # RUSTLE_POLISH_JUNCTION_RATIO=R (unset = 20, the default since row 1845, user 2026-11-20; 0 = off, the command before):
-# copy_assign --polish-junction-ratio (rows 1819, 1835); the chain score filter was fitted without it
+# rustle copy-assign --polish-junction-ratio (rows 1819, 1835); the chain score filter was fitted without it
 case "${RUSTLE_POLISH_JUNCTION_RATIO:=20}" in 0) ;; *[!0-9.]*) echo "[rustle_pipeline] RUSTLE_POLISH_JUNCTION_RATIO must be a number >= 1 (got '$RUSTLE_POLISH_JUNCTION_RATIO')" >&2; exit 2 ;;
   *) POLISH="$POLISH --polish-junction-ratio $RUSTLE_POLISH_JUNCTION_RATIO" ;; esac
-# RUSTLE_GTF_REGROUP=1 (opt-in; unset or 0 = off, the same command): copy_assign --gtf-regroup, RG3 — after every polish
+# RUSTLE_GTF_REGROUP=1 (opt-in; unset or 0 = off, the same command): rustle copy-assign --gtf-regroup, RG3 — after every polish
 # step, split a gene_id whose surviving transcripts share no same-strand exonic base (a dropped readthrough bridge, or
 # two pre-polish components that collided on one base tid); split-only, intron chains unchanged, the deeper piece keeps
 # the name and the others become <gene_id>.rg<k>. Exclusive with the bridge regroup below, whose default (f1v2) contains
@@ -1552,7 +1552,7 @@ case "${RUSTLE_GTF_REGROUP:-}" in
 esac
 # RUSTLE_BRIDGE_REGROUP=off|f1|f1v2|f1units (unset = f1v2, THE DEFAULT since 2026-09-29 by the user's decision on the F1v2 held-out
 # Outcome and its family-level side result, docs/archive/2026-09/PREREG_families_cover_growth_2026-09-29.md; off = the 2026-09-25 products,
-# byte for byte): copy_assign --bridge-regroup, passed explicitly by `assemble`. A transcript that is the only link
+# byte for byte): rustle copy-assign --bridge-regroup, passed explicitly by `assemble`. A transcript that is the only link
 # between two pieces of its gene_id, when reads end at a PAS inside its intron and other reads start there at their own
 # promoter (f1v2: and it carries fewer reads than each piece), becomes a relation `<gene_id>.fus<k>` with `fusion_of`,
 # and the pieces split as RUSTLE_GTF_REGROUP splits them (so the two are exclusive). With f1 or f1v2, `assemble` also
@@ -1582,7 +1582,7 @@ case "${RUSTLE_BRIDGE_UNITS_LIST:-}" in
 esac
 # RUSTLE_MIN_COV_SHORTER=C (unset = nothing passed: the binary's default, 0.70 since 2026-09-29 by the user's decision,
 # register 1006/1014; 0 = the 2026-09-25 edge weights, byte-identical to every catalog built before the flip):
-# mcl_families --min-cov-shorter C, the §6x4 containment escape — a pair whose coverage of the LONGER locus fails also
+# rustle mcl-families --min-cov-shorter C, the §6x4 containment escape — a pair whose coverage of the LONGER locus fails also
 # passes at coverage >= C of the SHORTER locus's exonic length, with that coverage as its edge weight. Known regressions
 # (register 1007/1009): NPIP in GUIDED mode, Soto F .833 -> .800; semi-guided SD-region nodes, precision .973 -> .833.
 FAM_COV=()
@@ -1591,7 +1591,7 @@ case "${RUSTLE_MIN_COV_SHORTER:-}" in
   *) [[ "$RUSTLE_MIN_COV_SHORTER" =~ ^(0|1|1\.0+|0?\.[0-9]+)$ ]] || { echo "[rustle_pipeline] RUSTLE_MIN_COV_SHORTER must be a number in [0, 1] (got '$RUSTLE_MIN_COV_SHORTER')" >&2; exit 2; }
      FAM_COV=(--min-cov-shorter "$RUSTLE_MIN_COV_SHORTER") ;;
 esac
-# RUSTLE_FAMILY_CONTAINER=1 (opt-in; unset or 0 = off, the same command): mcl_families --emit-container, the container
+# RUSTLE_FAMILY_CONTAINER=1 (opt-in; unset or 0 = off, the same command): rustle mcl-families --emit-container, the container
 # of each family member's extra pieces (docs/archive/2026-09/PREREG_fusion_container_sim_2026-09-28.md §1): every clustered locus's
 # all-transcript exon blocks, core (aligned to an exon base of another member of its family) or accessory, and the
 # other families each accessory block aligns to -> PREFIX.fam.container.tsv / .container_relations.tsv /
@@ -1602,7 +1602,7 @@ case "${RUSTLE_FAMILY_CONTAINER:-}" in
   1) FAM_EXTRA=(--emit-container) ;;
   *) echo "[rustle_pipeline] RUSTLE_FAMILY_CONTAINER must be 0 or 1 (got '$RUSTLE_FAMILY_CONTAINER')" >&2; exit 2 ;;
 esac
-# RUSTLE_FAMILY_RELATIONS=1 (opt-in; unset or 0 = off, the same command): mcl_families --emit-relations, the relation
+# RUSTLE_FAMILY_RELATIONS=1 (opt-in; unset or 0 = off, the same command): rustle mcl-families --emit-relations, the relation
 # record of every unit-split transcript (RUSTLE_BRIDGE_REGROUP=f1units) and the members of each family by locus ->
 # PREFIX.fam.relations.tsv / PREFIX.fam.members_by_locus.tsv (docs/archive/2026-09/PREREG_container_units_v2_dev_2026-09-30.md Part C).
 # It never changes a family. Without units the relations table is empty and every locus is a `whole` member.
@@ -1721,7 +1721,7 @@ stage_assemble() {
     say "assemble: WARNING own-evidence seeding did not run (see $OUT.seedpool.log; $pool_need): the main assembly is seeded with the good pool"
   fi
   # RUSTLE_SHORTEXONS (row 1878, user 2026-11-22): the short-exon repair is part of this stage. minimap2 drops exons of <= 15 bp
-  # (row 1746); the reads that skip one are rewritten through it (`utilities short-exons`, src/short_exons.rs; no annotation) and the assembly
+  # (row 1746); the reads that skip one are rewritten through it (`rustle short-exons`, src/short_exons.rs; no annotation) and the assembly
   # runs once, on the rewritten reads. Unset = 1 when `assemble` is named, 0 inside `all` (families / assign read the original
   # BAM and were not measured on repaired models); 1 / 0 force it. Row 1878: correct chains and precision both up on 9 of 11
   # datasets (3 simulated, 4 mouse, chimpanzee, human), the two gorillas within 4 chains. Needs samtools (the index) and room
@@ -1752,7 +1752,7 @@ stage_assemble() {
   # speed audit 2026-12-07: beside the assembly, not before it (9-10 s), and not again in the floor-1 runs of the same reads
   [ -n "${RP_NO_PREFLIGHT:-}" ] || { rs_run check-reads "${RP_OWNPOOL_FROM:-$BAM}" "$FASTA" >&2 || say "assemble: read pre-flight check did not run; continuing"; } &
   local pre_pid=$!
-  # --contig NAME[,NAME...]: these contigs only (copy_assign --region NAME:0-LEN, or --regions FILE for several, LEN from the FASTA
+  # --contig NAME[,NAME...]: these contigs only (rustle copy-assign --region NAME:0-LEN, or --regions FILE for several, LEN from the FASTA
   # index), in place of --genome-wide; the products equal the genome-wide run's on those contigs (docs/archive/2026-09/CONTAINER_HEADROOM_2026-09-30.md gates)
   local scope=(--genome-wide)
   if [ -n "$CONTIG" ]; then
@@ -1955,12 +1955,12 @@ chainscore_model() {
 }
 # user goal 2026-12-11 (register 2347): the chain score filter and the fraction rescue run as `rustle chain-score` / `frac-rescue`
 # (the rescue needs a model of the design `frozen9`, the default; with r1769 or r1677 it is reported as failed and left out).
-# user goal 2026-12-11 (register 2353): the one-read list runs as `utilities one-read-clean | one-read-loci | one-read-admit | one-read-rank | ranked-list`,
+# user goal 2026-12-11 (register 2353): the one-read list runs as `rustle one-read-clean | one-read-loci | one-read-admit | one-read-rank | ranked-list`,
 # formerly scripts (row 2357: also one-read-cut and multicopy-candidates). Rows 2358-2374: the BAM passes and the table steps run in
 # `bam_tables` / `annot_utils` (src/bam_tables.rs, src/annot_utils.rs). All through rs_run (above stage_map).
 # kill_tree PID: stop a background job with every process under it (pkill -P reaches one level only)
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill "$1" 2>/dev/null || true; }
-# `bam_tables cap-stage` (register 1717). Exit 3 of the binary = refused by the cap self-check: status 1 here.
+# `rustle cap-stage` (register 1717). Exit 3 of the binary = refused by the cap self-check: status 1 here.
 cap_stage() {
   local rc=0; rs_run cap-stage "$@" || rc=$?
   [ $rc != 3 ] || rc=1; return $rc
@@ -2251,7 +2251,7 @@ final_oneread() {
   [ "$on" = 1 ] || { [ "$on" != 0 ] && [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ]; } || return 0
   if stage_oneread; then
     # RUSTLE_ONEREAD_MIN_SCORE=X (opt-in, register 2250; unset = no cut): with RUSTLE_ONEREAD=1 only the models whose one-read score
-    # (PREFIX.oneread.ranked.gtf) is >= X are appended (`utilities one-read-cut` -> $OUT.oneread.cut.gtf)
+    # (PREFIX.oneread.ranked.gtf) is >= X are appended (`rustle one-read-cut` -> $OUT.oneread.cut.gtf)
     if [ "$on" = 1 ] && [ -n "$cut" ]; then
       if [ ! -s "$OUT.oneread.ranked.gtf" ]; then say "assemble: no ranked one-read chain ($OUT.oneread.ranked.gtf); none appended"   # no one-read chain at all (tiny inputs): nothing to cut, not a failure
       elif rs_run one-read-cut "$OUT.oneread.gtf" "$OUT.oneread.ranked.gtf" "$cut" "$OUT.oneread.cut.gtf" > "$OUT.oneread.cut.log" 2>&1; then
@@ -2263,7 +2263,7 @@ final_oneread() {
 }
 # Register 1766 (user 2026-11-16): transcript lines of $OUT.final.gtf get orf_len and ptc attributes (`rustle gtf-ptc`; ptc "1" = the
 # longest ORF stops > 50 nt before the last junction). A tag only, nothing is dropped; RUSTLE_PTC=0 = off; a failure leaves the file as it was.
-# Row 2570: RUSTLE_NMD=1 (opt-in) = $OUT.final.nmd.tsv, the three-state NMD call of `utilities gtf-nmd` per multi-exon
+# Row 2570: RUSTLE_NMD=1 (opt-in) = $OUT.final.nmd.tsv, the three-state NMD call of `rustle gtf-nmd` per multi-exon
 # transcript of the finished $OUT.final.gtf. A table only; a failure leaves no table and changes nothing else.
 final_nmd() {
   [ "${RUSTLE_NMD:-0}" = 1 ] || return 0
@@ -2325,7 +2325,7 @@ final_frac_rescue() {
   fi
 }
 # RUSTLE_END_RESCUE (register 2255; unset = 1 since 2026-12-09, user; 0 = off): chains the sub-chain or retained-intron rule dropped go back into
-# $OUT.final.gtf when their own reads end like an isoform of their own (`utilities end-rescue`: rule A, an end >= 20 bp inside an
+# $OUT.final.gtf when their own reads end like an isoform of their own (`rustle end-rescue`: rule A, an end >= 20 bp inside an
 # intron of the containing chain with >= 5 reads ending together; rule B, >= 8 reads that start and end together; row 2276: any container intron, 8 reads). Tag
 # rescued "ends_ism" | "ends_ret"; list $OUT.end_rescue.gtf. Since row 2262 (user, 2026-12-09) rule A skips internally primed ends: a 3' end
 # inside the intron with >= 12 A in the next 20 genome nt (RUSTLE_END_RESCUE_PRIMED=1 keeps them = the form of row 2255). One more BAM pass. A failure leaves $OUT.final.gtf as it was.
@@ -2359,12 +2359,12 @@ final_ends() {
   else rm -f "$OUT.final.ends.tmp.gtf"; say "assemble: WARNING the supported ends of the layered assembly failed (see $OUT.final.ends.log); $OUT.final.gtf keeps its ends"; fi
 }
 # RUSTLE_NONCANON=u12 (opt-in, register 2449; human-only claim): non-canonical introns with independent evidence. A second
-# First `bam_tables noncanon-regions` lists the loci where anything can be admitted (non-canonical introns of the primaries passing
+# First `rustle noncanon-regions` lists the loci where anything can be admitted (non-canonical introns of the primaries passing
 # the read + U12 parts of the rule, padded 200 kb, merged; register 2455); none = nothing to add, no second assembly. Their reads
 # (samtools view -M -L: each record once) go to $OUT.noncanon.d/reads.bam, assembled genome-wide (copy_assign's bridge regroup
 # takes one region per contig, so --regions cannot stand in) with --assembly-junctions majority (RP_ASM_JUNCTIONS, internal) into
 # $OUT.noncanon.d: a direct `assemble` call re-runs its own arguments, other stages (`all`) the floor-1 sub-run's argument list.
-# `bam_tables noncanon-admit` adds its transcripts the strict output lacks whose every non-canonical intron passes the U12 + ORF
+# `rustle noncanon-admit` adds its transcripts the strict output lacks whose every non-canonical intron passes the U12 + ORF
 # rule (src/noncanon.rs). A failure leaves $OUT.final.gtf as it was.
 final_noncanon() {
   [ -n "${RUSTLE_NONCANON:-}" ] || return 0   # values checked at start-up
@@ -2453,11 +2453,11 @@ ranked_list() {
   fi
   [ "$d1" = "$OUT.oneread.d" ] || rm -rf "$d1"   # the own-pool folder, read by the list (tier 3) first
 }
-# Row 2499 (2026-12-19, user): cov / TPM recomputed on every transcript of $OUT.final.gtf from its reads, last (`utilities gtf-tpm`):
+# Row 2499 (2026-12-19, user): cov / TPM recomputed on every transcript of $OUT.final.gtf from its reads, last (`rustle gtf-tpm`):
 # the rescues, the one-read tier and the guide add models without them, and the filters after copy_assign's TPM drop models, so
 # before this the values did not sum to 1e6 and 4 % (de novo) / 18 % (guided) of the models had none. A failure leaves the file as it was.
 # RUSTLE_GTF_COUNTS (row 2607; DEFAULT 1 since 2026-12-22, user; 0 = from `reads`, as before): the amounts come from the BAM, every primary read
-# shared among the transcripts it fits (the counts of `utilities sample-counts`), and are also written as `count`. `reads` keeps the
+# shared among the transcripts it fits (the counts of `rustle sample-counts`), and are also written as `count`. `reads` keeps the
 # reads that carry the whole chain, which the filters use: it leaves shortened reads out and has a tied read at every place it seeds.
 gtf_tpm() {
   local how=(); [ "${RUSTLE_GTF_COUNTS:-1}" = 0 ] || how=(--bam "$BAM")
@@ -2584,7 +2584,7 @@ stage_multicopy() {
   fi
   # Counts that do not multiply over indistinguishable copies (row 1871; RUSTLE_MULTICOPY_EQ=0 skips it). A secondary puts one
   # molecule on every near-identical copy, so `reads` is the same molecules at each (three identical TSPY10 copies: 72, 72, 72).
-  # `bam_tables eq-classes` on the mode's GTF (ties on minimap2's ms, exact band) -> $OUT.multicopy.eq.loci.tsv / .classes.tsv; the
+  # `rustle eq-classes` on the mode's GTF (ties on minimap2's ms, exact band) -> $OUT.multicopy.eq.loci.tsv / .classes.tsv; the
   # transcript lines of $OUT.multicopy.gtf get reads_placed / reads_em / reads_max / tie_group / reads_tieadj, and
   # $OUT.multicopy.groups.tsv lists the tie groups with the copies the scores allow (min_expressed .. max_expressed).
   [ "${RUSTLE_MULTICOPY_EQ:-1}" != 0 ] || return 0
@@ -2603,7 +2603,7 @@ stage_multicopy() {
 # model projects onto a member that exactly one primary alignment carries, from a read with no rival placement (AS table).
 # Quality bar passed on three samples (correct share above the 2-read chains), yield bar failed (12-20 correct chains a
 # sample): the user ported it as opt-in 2026-11-11. $OUT.gtf and every other product are untouched. Needs python3 + pysam
-# (tools/project_models.py; the chain choice is annot_utils sibling-chains = tools/sibling_chains.py, register 2570).
+# (tools/project_models.py; the chain choice is rustle sibling-chains = tools/sibling_chains.py, register 2570).
 stage_siblings() {
   local f; for f in gtf fam.copies.tsv molecules.tsv; do
     [ -s "$OUT.$f" ] || { echo "[rustle_pipeline] siblings needs $OUT.$f (run assemble and families first)" >&2; exit 2; }
@@ -2618,7 +2618,7 @@ stage_siblings() {
 # reports (Jaccard 0.87 with FLAIR's spliced chains on gorilla and A119b): every primary alignment's chain as a candidate,
 # FLAIR's end choice and subset filter, reads realigned to the candidate sequences, 3-read floor. Costs a second minimap2
 # pass (0.5-2.8 h) and precision (half the default's on gorilla, a third on A119b); $OUT.gtf and every other product are untouched.
-# Needs samtools, minimap2 (bam_tables flair-like; the script tools/flair_like.py is the readable reference).
+# Needs samtools, minimap2 (rustle flair-like; the script tools/flair_like.py is the readable reference).
 stage_flairlike() {
   [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] flairlike needs --bam and --fasta" >&2; exit 2; }
   local d="$OUT.flairlike.d"
@@ -2632,9 +2632,9 @@ stage_flairlike() {
 # famreps: part of `families` by default since 2026-11-13 (user decision; RUSTLE_FAMREPS=0 = off, the table as before;
 # register 1662, rows 1575/1577/1654). Genes with no locus of their own
 # (fused or nested in a neighbour's locus) get no family node. Here every exon-disjoint transcript group of a locus with
-# >= 2 reads becomes its own representative (`annot_utils locus-reps --disjoint`), the families stage runs again on that input with
+# >= 2 reads becomes its own representative (`rustle locus-reps --disjoint`), the families stage runs again on that input with
 # the same flags (into $OUT.famreps.fam.*), and the extra representatives are attached to the UNCHANGED families, only
-# when they cluster beside an unsplit family member (`annot_utils piece-attach --keep-all --direct`).
+# when they cluster beside an unsplit family member (`rustle piece-attach --keep-all --direct`).
 # A119b 0.918 / 0.782 -> 0.907 / 0.809 (+58 true, +27 false pairs, 5 of them with no shared exon sequence); HG002
 # 0.703 / 0.355 -> 0.727 / 0.444. It FAILS row 1654's A119b bar (precision >= baseline) as scored; default by the user's
 # decision. Cost: a second all-vs-all (about the wall of `families`). The first run's table is kept as
@@ -2710,7 +2710,7 @@ stage_trunc5() {
   say "trunc5: $(tail -1 "$OUT.trunc5.log") -> $OUT.trunc5.gtf"
 }
 # shortexons: OPT-IN, named only (register 1753 / 1754 / 1757, never part of `all`). minimap2 drops exons of <= 15 bp (row 1746); the
-# reads that skip one are rewritten through it (`utilities short-exons`) and assembled with the default command into
+# reads that skip one are rewritten through it (`rustle short-exons`) and assembled with the default command into
 # $OUT.shortexons.gtf (+ .final.gtf). Measured on eight samples: false skip chains at the reached exons nearly vanish, chains with the
 # exon double to triple, panel precision -0.0016 to +0.0049 with no consistent sign (the rewrite also adds new unannotated chains).
 # Not a default until a rule removes those. $OUT.gtf is never changed. RUSTLE_SHORTEXONS_KEEP=1 keeps the rewritten BAM.
@@ -2768,7 +2768,7 @@ stage_relatives() {
     [ -s "$OUT.fam.$f" ] || { echo "[rustle_pipeline] relatives needs $OUT.fam.$f (run families first)" >&2; exit 2; }
   done
   [ -s "$bed" ] || { echo "[rustle_pipeline] relatives needs a SEDEF BED of this genome (RUSTLE_SEDEF_BED or $FASTA.sedef.bed): SD links are part of the score" >&2; exit 2; }
-  # Rust since 2026-12-21 (annot_utils relative-link-rule = tools/relative_link_rule.py, same bytes, register 2570; the model is built in)
+  # Rust since 2026-12-21 (rustle relative-link-rule = tools/relative_link_rule.py, same bytes, register 2570; the model is built in)
   rs_run relative-link-rule --sedef "$bed" ${RUSTLE_EXCLUDE_BED:+--exclude-bed "$RUSTLE_EXCLUDE_BED"} "$OUT.fam" "$OUT.fam.relatives.tsv" > "$OUT.fam.relatives.log" 2>&1 \
     || { echo "[rustle_pipeline] relatives failed (see $OUT.fam.relatives.log); the families output is unaffected" >&2; exit 1; }
   say "relatives: $(tail -1 "$OUT.fam.relatives.log") (table $OUT.fam.relatives.tsv; links, not members)"
@@ -2789,7 +2789,7 @@ stage_sdcontext() {
       || { echo "[rustle_pipeline] sdcontext failed (see $OUT.sd_context.col.log); the families are unaffected" >&2; exit 1; }
     say "$(tail -1 "$OUT.sd_context.log")"; rm -f "$OUT.sd_context.col.log"; return 0
   fi
-  # Rust since 2026-12-18 (annot_utils sd-context = tools/sd_context.py, same bytes; human 20 -> 3 s); the script stays the reference
+  # Rust since 2026-12-18 (rustle sd-context = tools/sd_context.py, same bytes; human 20 -> 3 s); the script stays the reference
   rs_run sd-context "$OUT" "$FASTA" "$bed" "${rep[@]}" "${r[@]}" --threads "$JOB_THREADS" > "$OUT.sd_context.log" 2>&1 \
     || { echo "[rustle_pipeline] sdcontext failed (see $OUT.sd_context.log); the families are unaffected" >&2; exit 1; }
   say "$(tail -1 "$OUT.sd_context.log")"
@@ -2941,7 +2941,7 @@ stage_eqclasses() {
   say "eqclasses: $(tail -2 "$OUT.eq.log" | tr '\n' ' ')-> $OUT.eq.loci.tsv, $OUT.eq.classes.tsv"
 }
 # famwise: OPT-IN, named only (2026-11-18; docs/superpowers/specs/2026-11-18-family-wise-assembly-design.md). `eqclasses` with its
-# --famwise switch (one BAM pass; the eq tables are byte-identical), then `bam_tables famwise` on the tables. Nothing reads its products.
+# --famwise switch (one BAM pass; the eq tables are byte-identical), then `rustle famwise` on the tables. Nothing reads its products.
 stage_famwise() {
   [ -z "${RUSTLE_EQ_RATIO:-}" ] || { echo "[rustle_pipeline] famwise needs the window band: unset RUSTLE_EQ_RATIO (RUSTLE_EQ_WINDOW sets the band)" >&2; exit 2; }
   RP_FAMWISE=1 stage_eqclasses
@@ -3018,7 +3018,7 @@ stage_families() {
     echo "[rustle_pipeline] RUSTLE_FAMILY_RELATIONS=1 but $BIN/rustle mcl-families predates --emit-relations; rebuild it" >&2; exit 2
   fi
   # RUSTLE_REPRESENTATIVE=most-reads|most-junctions (unset = nothing passed: the binary's default, most-reads, the earlier
-  # products byte for byte; `most-reads` names that default): mcl_families --representative, which transcript represents each
+  # products byte for byte; `most-reads` names that default): rustle mcl-families --representative, which transcript represents each
   # de novo locus (docs/archive/2026-10/PREREG_locus_representative_rule_2026-10-04.md). Read here, in this stage's code alone, so that
   # figures/samples.py's driver_stage_code leaves the other stages' code hashes as they were.
   local rep=()
@@ -3107,7 +3107,7 @@ stage_families() {
   # the final table. A member is a copy when another member of its family covers >= RUSTLE_COPY_COVER (0.8) of the shorter
   # of the two at identity >= RUSTLE_COPY_IDENTITY (0.995 since 2026-12-22, user, where reads start to confuse paralogs, row 2608; 0.90 before): `copy` = as a locus and as a transcript, `copy_locus`,
   # `copy_transcript` = one of them, `member` = neither (in the family, not called a copy). A label, nothing is removed;
-  # the bars are a description's (`annot_utils copy-label`), not a tested rule. A side table: a failure leaves the rest complete.
+  # the bars are a description's (`rustle copy-label`), not a tested rule. A side table: a failure leaves the rest complete.
   # speed audit 2026-12-07: the unspliced members (below) read the same final table and write only their own files, so they
   # start here and run beside the copy labels and sd_core; their lines are printed at their old place
   # the loci FASTA (hundreds of MB) and the gate table were inputs of the all-vs-all only: nothing reads them again, and the
@@ -3136,7 +3136,7 @@ stage_families() {
     ( stage_sdcore ) || say "families: sdcore wrote no $OUT.fam.sdcore.tsv (see $OUT.fam.sdcore.log); every other product is complete"
   fi
   # unspliced relatives (row 1995, with RUSTLE_UNSPLICED_RELATIVES=1): each is joined to the family of the gene its reads are spliced
-  # like -> $OUT.fam.links.tsv, $OUT.fam.linked.tsv (`annot_utils relative-links`). The tables above are not changed.
+  # like -> $OUT.fam.links.tsv, $OUT.fam.linked.tsv (`rustle relative-links`). The tables above are not changed.
   if [ "$FAM_GTF" != "$OUT.fam.input.gtf" ] && [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.copies.tsv" ] && grep -q 'relative_of "' "$OUT.gtf"; then
     rs_run relative-links "$OUT.gtf" "$OUT.fam.copies.tsv" "$OUT" > "$OUT.fam.links.log" 2>&1 \
       && say "families: $(tail -1 "$OUT.fam.links.log") -> $OUT.fam.linked.tsv" \
@@ -3144,7 +3144,7 @@ stage_families() {
   fi
   # unspliced members (rows 2008 / 2009; DEFAULT since 2026-11-30, user; RUSTLE_UNSPLICED_MEMBERS=0 = off): a single-exon locus whose sequence
   # runs across >= 2 exon junctions of a spliced locus with the intron absent joins that locus's family as a leaf (no two families merge)
-  # -> $OUT.fam.unspliced.tsv, $OUT.fam.mingled.tsv (`annot_utils unspliced-members`). The tables above are not changed.
+  # -> $OUT.fam.unspliced.tsv, $OUT.fam.mingled.tsv (`rustle unspliced-members`). The tables above are not changed.
   if [ -n "$um_pid" ]; then wait "$um_pid" || true; cat "$OUT.fam.unspliced.bg" >&2; rm -f "$OUT.fam.unspliced.bg"; fi
 }
 # catalog: LEGACY (2026-09-25). gw_family_catalog's copy catalog (primaries only, span-aware POA collapse, exon-sum k11
@@ -3185,7 +3185,7 @@ stage_catalog() {
 # de <= 0.20 to the run's net reads or copies: Amendment 13b) into read clusters at --delta, one consensus per cluster on its
 # structurally central member (Amendments 13d/13e), and candidate copies (clusters beyond delta of every reference locus,
 # merged by the significance test, flagged with >= 6 reads), each represented by the exon union of its clusters ->
-# PREFIX.cand.{candidates.tsv,contigs.fa,nets.fa,...}. With a flagged candidate: `utilities candidate-augment` writes PREFIX.aug.{fa,copies.tsv,copies.fa,regions.txt,
+# PREFIX.cand.{candidates.tsv,contigs.fa,nets.fa,...}. With a flagged candidate: `rustle candidate-augment` writes PREFIX.aug.{fa,copies.tsv,copies.fa,regions.txt,
 # families.txt} (each candidate a contig `cand_<family>_<k>` of PREFIX.aug.fa and a `member_status candidate` row of its
 # family), and the reads of the candidate families (PREFIX.cand.nets.fa, every read of each such family's net) are
 # realigned to PREFIX.aug.fa with the pipeline's own minimap2 flags -> PREFIX.aug.bam, the reads `assign --candidates` gives
@@ -3285,7 +3285,7 @@ stage_copies() {
       # alignments alone). A tag, nothing is dropped. Row 1952: on planted reads the tied_only transcripts are 0% exact at 60
       # reads per copy, and the primary ones have isoform precision 0.80-0.82 at the same recall (whole mode 0.65).
       # It runs the provenance pass (stage `provenance`, one more pass over the BAM; its tables are written as that stage
-      # writes them) and `annot_utils support-tier`. A failure is reported and leaves PREFIX.copies.gtf without the tag.
+      # writes them) and `rustle support-tier`. A failure is reported and leaves PREFIX.copies.gtf without the tag.
       # Layers (user 2026-11-25): layer "primary" = >= 2 primary alignments carry the chain (it stands without tied reads)
       # Since 2026-11-26 (user) a CONTESTED primary (its read has a rival within 10 ms: placed by the aligner's tie-break)
       # does not count: it is treated like a tied secondary, and its number is written as contested_primaries.
@@ -3366,7 +3366,7 @@ stage_copies() {
       # table (Zytnicki 2017) from the tie table and the read classes, no pass over the BAM. Only a SHARED read (its other
       # place differs in nothing) counts for the row `A--B`; a contested read stays with its primary (user 2026-12-06: a
       # place within 10 of the best score is no reliable sign of ambiguity). With --names or --gff the rows carry
-      # annotated gene names and so are the same rows in every sample (`annot_utils merged-join` lines several samples
+      # annotated gene names and so are the same rows in every sample (`rustle merged-join` lines several samples
       # up); without, the rows are this run's loci. Needs the read classes above. Never fails the stage.
       rm -f "$OUT.copies.merged_counts.tsv"
       if [ "${RUSTLE_COPIES_MERGED_COUNTS:-1}" != 0 ] && [ -s "$OUT.copies.ties.tsv.gz.placed.tsv" ] && [ -s "$OUT.copies.read_class.tsv.gz" ]; then
@@ -3383,7 +3383,7 @@ stage_copies() {
       # near-identical sequence (RUSTLE_COPIES_CLUSTER_IDENTITY, 0.99) and a tied read is decided for a cluster when every alignment
       # within 10 ms of its best lies in it, ambiguous otherwise -> PREFIX.copies.clusters.tsv, PREFIX.copies.cluster_loci.tsv. A verdict is
       # "one of N loci"; N is in the tables. Needs the tie table of the labels, --fasta and minimap2 on PATH; a failure is
-      # reported and changes no other product (`bam_tables cluster-verdict`; tools/cluster_verdict.py is the readable reference).
+      # reported and changes no other product (`rustle cluster-verdict`; tools/cluster_verdict.py is the readable reference).
       case "${RUSTLE_COPIES_CLUSTERS:-0}" in
         0) rm -f "$OUT.copies.clusters.tsv" "$OUT.copies.cluster_loci.tsv" ;;
         1) if [ ! -s "$OUT.copies.ties.tsv.gz" ] || [ -z "${FASTA:-}" ] || ! command -v minimap2 > /dev/null; then
@@ -3640,7 +3640,7 @@ stage_placed() {
   rm -f "$p.second.tsv"
   if [ -n "${RUSTLE_PLACED_SECOND_BAM:-}" ]; then
     local b2=$RUSTLE_PLACED_SECOND_BAM
-    { [ -s "$b2" ] && [ -s "$b2.as_table.tsv" ]; } || { echo "[rustle_pipeline] RUSTLE_PLACED_SECOND_BAM needs $b2 and its score table $b2.as_table.tsv (as_table --bam $b2 --out $b2.as_table.tsv)" >&2; exit 2; }
+    { [ -s "$b2" ] && [ -s "$b2.as_table.tsv" ]; } || { echo "[rustle_pipeline] RUSTLE_PLACED_SECOND_BAM needs $b2 and its score table $b2.as_table.tsv (rustle as-table --bam $b2 --out $b2.as_table.tsv)" >&2; exit 2; }
     rs_run locus-sequences "$d/loci.gtf" "$b2" "$b2.as_table.tsv" "$FASTA" "$d/second.det.tsv" --names --count conflicts --dump "$d/second.dump.tsv" --threads "$JOB_THREADS" >> "$p.log" 2>&1 || eval "$fail"
     say "placed: second individual, $(rs_run second-individual confirm "$p.calls.tsv" "$d/second.dump.tsv" "$p.second.tsv" 2>> "$p.log" || echo FAILED) -> $p.second.tsv (confirmed = seen in both; not a proof of a copy)"
   fi
@@ -3687,7 +3687,7 @@ stage_assign() {
   # overlap and nest wherever families interleave (human chr16: 92 overlapping neighbours among 111 regions), so the
   # second column cannot be passed as it is. Every family's own interval lies inside exactly one merged region, which is
   # what binds it; its reads are still gathered around each copy (copy_assign's copy windows), not over the region.
-  # `utilities candidate-augment` merges the candidate families' rows by the same rule (PREFIX.aug.regions.txt).
+  # `rustle candidate-augment` merges the candidate families' rows by the same rule (PREFIX.aug.regions.txt).
   fam_regions() {
     local mode=$1 list=${2:-/dev/null}
     awk -F'\t' -v OFS='\t' -v mode="$mode" -v list="$list" '
@@ -3799,7 +3799,7 @@ stage_assign() {
   mem+=(--tied-prefilter)
   # --max-window-records N (--low-mem: 500,000): a family whose merged copy windows (copy +- 50 kb clipped to its region, what copy_assign reads) hold more
   # than N records copy_assign would keep (rDNA arrays, acrocentric short arms) is not assigned, and its regions are not swept: listed
-  # with the count reached in PREFIX.assign.depth_skipped.tsv (`utilities window-depth`). Only reads such a family shares with others
+  # with the count reached in PREFIX.assign.depth_skipped.tsv (`rustle window-depth`). Only reads such a family shares with others
   # can change: their placement on its copies is no longer seen.
   rm -f "$OUT.assign.depth_skipped.tsv" "$OUT.assign.depth_skipped.txt"
   if [ "$MAX_WINDOW_RECORDS" -gt 0 ]; then

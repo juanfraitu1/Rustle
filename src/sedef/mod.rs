@@ -1,4 +1,4 @@
-//! **STATUS:** OTHER-BINARY — `utilities sd-scan` and the driver's `sd` stage; opt-in input of
+//! **STATUS:** OTHER-BINARY — `rustle sd-scan` and the driver's `sd` stage; opt-in input of
 //! `mcl_families --emit-hierarchy --sd-cache`. Scan v1 failed as the SD source (V1 FAIL), the SD98 source (V1b FAIL) and
 //! the duplicon source (V2 FAIL): see `docs/archive/2026-11/LEDGER_FAMILIES.md:4038 (PREREG_sedef_rs_layers_2026-10-13.md)`.
 //! Scan v5 (SDSCAN5) keeps v4's held-out pass against SEDEF and damps close to SEDEF's BED, at 4.3x v4's whole-genome

@@ -1,13 +1,13 @@
 //! Five GTF + BAM passes of the assemble side of the driver, the ports of their scripts byte for byte (register 2570).
 //! The scripts stay in tools/ as the readable reference.
-//!   utilities trunc5 GTF BAM OUT_GTF [THREADS]                      tools/trunc5.py (register 1677; opt-in stage `trunc5`)
-//!   utilities shiftdrop GTF BAM OUT_GTF [THREADS]                   tools/shiftdrop.py with bench/famcmp alt_events.load,
+//!   rustle trunc5 GTF BAM OUT_GTF [THREADS]                      tools/trunc5.py (register 1677; opt-in stage `trunc5`)
+//!   rustle shiftdrop GTF BAM OUT_GTF [THREADS]                   tools/shiftdrop.py with bench/famcmp alt_events.load,
 //!                                                                   shift_class.index / partners, shift_reads.count (stage `shiftdrop`)
-//!   utilities alt-ends GTF BAM FASTA OUT_GTF [THREADS]              (opt-in stage `altends`)
-//!   utilities long-intron-rival BAM FINAL.gtf OUT.gtf OUT.tsv [AS_WINDOW [THREADS]]
+//!   rustle alt-ends GTF BAM FASTA OUT_GTF [THREADS]              (opt-in stage `altends`)
+//!   rustle long-intron-rival BAM FINAL.gtf OUT.gtf OUT.tsv [AS_WINDOW [THREADS]]
 //!                                                                   tools/long_intron_rival.py (RUSTLE_LONG_INTRON_RIVAL, default on;
 //!                                                                   reads the BAM itself, no samtools)
-//!   utilities unspliced-relatives IN.gtf BAM AS_TABLE OUT.gtf [THREADS]
+//!   rustle unspliced-relatives IN.gtf BAM AS_TABLE OUT.gtf [THREADS]
 //!                                                                   tools/unspliced_relatives.py (RUSTLE_UNSPLICED_RELATIVES=1)
 //! A line without the transcript_id a script reads with `.group(1)` is an error here as it is a crash there.
 use super::seed_pool::{scan_span, windows};

@@ -16,7 +16,7 @@
 | 2 map | `rustle_pipeline.sh map` | `PREFIX.bam` per library |
 | 3 assemble | `rustle_pipeline.sh all --bam a.bam,b.bam,... --samples A,B,...` | one transcript set `PREFIX.final.gtf`, reads per transcript and library `PREFIX.counts.tsv` |
 | 4 test | `usage PREFIX design.tsv OUT` | per contrast: usage tests at transcript level and at junction level |
-| 5 compare | `utilities sample-counts`, `gffcompare`, `bench/dtu/standard_tools.R` | the same counts and tests on another tool's transcripts; the standard R packages on Rustle's table |
+| 5 compare | `rustle sample-counts`, `gffcompare`, `bench/dtu/standard_tools.R` | the same counts and tests on another tool's transcripts; the standard R packages on Rustle's table |
 
 ## 1. Install and build
 
@@ -138,7 +138,7 @@ tools/rustle_pipeline.sh all --bam run/s1.bam,run/s2.bam,run/s3.bam,run/s4.bam -
 | `run/all/x.samples/` | per-sample files of the family stages |
 
 - **The counts are fractional.** A read that fits several transcripts is shared among them by an EM that also uses
-  how well the read's ends fit (`utilities sample-counts --split em-ends`, the default; `--split even` = 1/k each).
+  how well the read's ends fit (`rustle sample-counts --split em-ends`, the default; `--split even` = 1/k each).
   Round them for a package that wants integers (the script of 4.3 does).
 - A pooled assembly is less precise than a single sample's (register row 1503): expect more low-count transcripts.
 - Time on a 72-core node, human genome: two libraries of 500,000 reads each took 10 min.
@@ -366,7 +366,7 @@ One call takes a multi-sample run and a design file to result tables at transcri
 | Step of the analysis | Module | State |
 |---|---|---|
 | One transcript set for all samples | `rustle_pipeline.sh all --bam a.bam,b.bam --samples A,B` (pooled assembly) | default product |
-| Reads per transcript and sample | `utilities sample-counts` -> `PREFIX.counts.tsv` (EM with the fit of the read's ends, row 2325) | default product |
+| Reads per transcript and sample | `rustle sample-counts` -> `PREFIX.counts.tsv` (EM with the fit of the read's ends, row 2325) | default product |
 | Reads per junction and sample | `rustle psi-bunches --introns`, with the range tied reads allow | run by the front-end, once per library |
 | Design, contrasts, the chain | `rustle usage` | row 2334 |
 | Which units are tested | `rustle usage prep` (>= 5 reads in >= 2 libraries, >= 2 transcripts, >= 10 reads per library) | there |

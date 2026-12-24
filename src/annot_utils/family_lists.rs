@@ -1,7 +1,7 @@
 //! Family skip lists of `assign` and the repeat table of stage `repeatloci` (register 2570), the scripts' bytes:
-//!   annot_utils softmask-families COPIES_TSV GENOME_FASTA FRAC > ids.txt                     = tools/softmask_families.py
-//!   annot_utils sequence-families COPIES_FA REFERENCE_FA [FRAC] [--per-copy] [--threads N]   = tools/sequence_families.py
-//!   annot_utils repeat-loci GTF FASTA LABELS.tsv|- RDNA.fa OUT_PREFIX [--threads N]          = tools/repeat_loci.py
+//!   rustle softmask-families COPIES_TSV GENOME_FASTA FRAC > ids.txt                     = tools/softmask_families.py
+//!   rustle sequence-families COPIES_FA REFERENCE_FA [FRAC] [--per-copy] [--threads N]   = tools/sequence_families.py
+//!   rustle repeat-loci GTF FASTA LABELS.tsv|- RDNA.fa OUT_PREFIX [--threads N]          = tools/repeat_loci.py
 //! The scripts stay the readable reference. `--threads` stands where the scripts read RUSTLE_SEQFAM_THREADS (only the driver set it).
 //! shortcut: table fields are split at tabs (csv.DictReader also reads quoted fields); the copy table has no quotes.
 use anyhow::{Context, Result};
@@ -150,7 +150,7 @@ fn basename(p: &str) -> &str {
 type Tx = Vec<(i64, i64)>;
 type Locus<'a> = (i64, i64, &'a str, Vec<Tx>);
 
-/// bench/famcmp/sec_only_loci.py read_loci: contig -> (start, end, strand, exon lists per transcript); a locus = merged
+/// Contig -> (start, end, strand, exon lists per transcript); a locus = merged
 /// same-strand overlapping transcripts. Contigs, strands and transcripts in the order the file first names them.
 fn read_loci(text: &str) -> Result<IndexMap<&str, Vec<Locus<'_>>>> {
     let mut ex: IndexMap<(&str, &str, &str), Tx> = IndexMap::new();

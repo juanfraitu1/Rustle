@@ -5,7 +5,7 @@
 #   tools/rustle_pipeline.sh pool --bam a.bam,b.bam [--samples A,B] --out PREFIX            (the pooled BAM only)
 # copy-table --samples A,B --out PREFIX rebuilds PREFIX.copy_counts.tsv from PREFIX.samples/.
 # all = pool -> `all --to families` on PREFIX.pooled.bam (seeded as one sample is) -> assign once per sample on the shared catalog
-# (PREFIX.samples/<S>.assign.*) -> PREFIX.counts.tsv (utilities sample-counts on PREFIX.final.gtf, else PREFIX.gtf) ->
+# (PREFIX.samples/<S>.assign.*) -> PREFIX.counts.tsv (rustle sample-counts on PREFIX.final.gtf, else PREFIX.gtf) ->
 # PREFIX.copy_counts.tsv. BAMs must share the genome (@SQ lines), be indexed, hold mapped reads and share no read name.
 # v1 limits: no --candidates, --legacy-catalog, --as-table, --to / --from; the flag stage is not run.
 set -euo pipefail

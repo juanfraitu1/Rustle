@@ -1,4 +1,4 @@
-//! `bam_tables noncanon-admit BASE.gtf MAJORITY.gtf BAM FASTA OUT.gtf [THREADS]` (register 2449, opt-in, human-only claim).
+//! `rustle noncanon-admit BASE.gtf MAJORITY.gtf BAM FASTA OUT.gtf [THREADS]` (register 2449, opt-in, human-only claim).
 //! The default output keeps strict junctions (every intron GT-AG / GC-AG / AT-AC). This step adds the transcripts of a second
 //! assembly in `--assembly-junctions majority` mode whose intron chain the default output lacks and whose every NON-CANONICAL
 //! intron passes:
@@ -249,7 +249,7 @@ fn q_u12(g: &Genome, (s, e): Iv, st: &Stat) -> bool {
     q && u12(&if minus { rc(&g.get(s, e)) } else { g.get(s, e) })
 }
 
-/// `bam_tables noncanon-regions BAM FASTA OUT [THREADS] [PAD]`: the loci where `noncanon-admit` can add anything. Every
+/// `rustle noncanon-regions BAM FASTA OUT [THREADS] [PAD]`: the loci where `noncanon-admit` can add anything. Every
 /// non-canonical intron in the primaries that passes Q + C (the read and U12 parts of the rule; the ORF needs a transcript),
 /// padded by PAD bases (default 200 kb) each side and merged, one `NAME:START-END` (0-based, half-open) per line, for
 /// `copy_assign --regions`. An empty file = nothing can be admitted (the driver then skips the second assembly).

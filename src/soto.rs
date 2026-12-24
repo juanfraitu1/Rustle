@@ -440,7 +440,7 @@ fn load_regions_bed(path: &str) -> Result<Regions> {
 
 /// SEDEF rows with identity >= min_identity (1-based column `col`): both sides, merged per chromosome. Without `col`,
 /// fracMatch: column 21 when the first data row's field 21 is a fraction (published layout, CHM13 / gorilla tables),
-/// else 22 (upstream SEDEF's own layout, tools/sedef/run_sedef.sh), as annot_utils sd-core and tools/sdcore.py decide.
+/// else 22 (upstream SEDEF's own layout, tools/sedef/run_sedef.sh), as rustle sd-core and tools/sdcore.py decide.
 fn sd98_regions_from_sedef(path: &str, min_identity: f64, col: Option<usize>) -> Result<Regions> {
     let mut per: HashMap<String, Vec<Iv>> = HashMap::new();
     let mut col = col;

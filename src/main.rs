@@ -62,10 +62,10 @@ fn usage() -> String {
         s += &format!("  {n:<22} {about}\n");
     }
     for (_, cli, _) in GROUPS {
-        s.push('\n');
+        s += &format!("\n{}\n", cli().get_about().map(|a| a.to_string()).unwrap_or_default());
         for c in cli().get_subcommands() {
             let about = c.get_about().map(|a| a.to_string()).unwrap_or_default();
-            s += &format!("  {:<22} {}\n", c.get_name(), about.lines().next().unwrap_or("").chars().take(110).collect::<String>());
+            s += &format!("  {:<22} {}\n", c.get_name(), about.lines().next().unwrap_or("").chars().take(120).collect::<String>());
         }
     }
     s

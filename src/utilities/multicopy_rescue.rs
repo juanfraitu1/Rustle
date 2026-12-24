@@ -1,10 +1,10 @@
-//! Stage `multicopy` after its candidates (`utilities multicopy-candidates`, mod one_read): the ports of
+//! Stage `multicopy` after its candidates (`rustle multicopy-candidates`, mod one_read): the ports of
 //! tools/multicopy_rescue.py `select` and `annotate` (rows 1863-1871), same files and same stdout line.
-//!   utilities multicopy-select BASE.gtf CAND.gtf UNION.fam.copies.tsv OUT.gtf OUT.tsv
+//!   rustle multicopy-select BASE.gtf CAND.gtf UNION.fam.copies.tsv OUT.gtf OUT.tsv
 //!     after the families stage has run on BASE + CAND: keep the candidates whose locus is a copy of a family of >= 2
 //!     loci. OUT.gtf = BASE + the kept candidates (transcript lines tagged multicopy_rescue "1", or "mono" for a
 //!     single-exon one); OUT.tsv = one line per kept locus: gene_id, family_id, family_copies, base_copies.
-//!   utilities multicopy-annotate MULTICOPY.gtf EQ.loci.tsv OUT.gtf GROUPS.tsv
+//!   rustle multicopy-annotate MULTICOPY.gtf EQ.loci.tsv OUT.gtf GROUPS.tsv
 //!     read counts that do not multiply over indistinguishable copies (row 1871). Every transcript line gets its LOCUS's
 //!     reads_placed, reads_em, reads_max, tie_group, tie_group_loci and reads_tieadj = its own `reads` x reads_em /
 //!     reads_max (the split is the locus's, not the transcript's). GROUPS.tsv = one line per tie group: loci, molecules

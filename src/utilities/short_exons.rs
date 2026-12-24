@@ -1,7 +1,7 @@
 //! The short-exon repair of stage `assemble` and of stage `shortexons` (register 1753 / 1754 / 1757): reads that skip an
 //! exon of <= 15 bp are rewritten through that exon. The port of tools/short_exons.py with its bench modules skip_fix.py
 //! (`try_fix`, `fix_all`) and skip_search.py (`sites`, `search`, `scan`); same records, same tables, same stdout line.
-//!   utilities short-exons BAM FASTA OUT_BAM OUT_PREFIX [THREADS] [MIN_READS=2]
+//!   rustle short-exons BAM FASTA OUT_BAM OUT_PREFIX [THREADS] [MIN_READS=2]
 //! Two annotation-free rules give the units (donor, exon, acceptor): `junction` = another primary read of the locus spells
 //! the exon, `search` = the read's extra bases at the junction match one splice-flanked site of the intron, on at least
 //! MIN_READS reads. OUT_BAM = every placed record of BAM in its order, those reads' CIGARs rewritten (NM / MD / cs

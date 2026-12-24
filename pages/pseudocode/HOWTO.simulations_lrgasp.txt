@@ -132,7 +132,7 @@ Simulations: Rustle (tools/rustle_pipeline.sh assemble --seed-pool primary [--gu
   StringTie (-L), IsoQuant (-d pacbio_ccs), FLAIR (collapse --trust_ends; correct + collapse with the guide), python3.
   Per dataset: BAM (minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.1 --secondary=yes), genome FASTA, truth GTF (simulated sets:
   the answer key; mouse ES and heart: the mouse annotation MMU.ref.gtf with the SIRV contigs; yeast: Ensembl 112 R64-1-1).
-LRGASP: Rustle (map, all, pool, utilities sample-counts), SQANTI3 6.1, samtools, seqkit, python3 with numpy, pandas, scipy,
+LRGASP: Rustle (map, all, pool, rustle sample-counts), SQANTI3 6.1, samtools, seqkit, python3 with numpy, pandas, scipy,
   statsmodels, openpyxl. Consortium files from https://cgl.gi.ucsc.edu/data/LRGASP/ (references, CAGE / QuantSeq / junction files,
   evaluation tables of every submission, Challenge1_Figures_Data, simulation reads and truth), mouse.refTSS_v3.1.mm10.bed,
   ENCODE cDNA-PacBio replicates (accessions in 00_fetch.sh), the paper's Supplementary Data 8-11 (supp/M11-M14.xlsx).

@@ -1,4 +1,4 @@
-//! `bam_tables group-counts`: reads per group of near-identical copies (stage copies, default; rows 2613 / 2615).
+//! `rustle group-counts`: reads per group of near-identical copies (stage copies, default; rows 2613 / 2615).
 //! A group = members of one family whose transcripts are linked at >= --identity over >= --cover of the shorter. Every primary
 //! alignment counts once, for the group of the member that holds >= half of its aligned bases. Needs only the genome's own copies:
 //! no annotation, no panel. With --expressed: per copy the reads that lead by >= 10 `ms` over every other place, and the copies

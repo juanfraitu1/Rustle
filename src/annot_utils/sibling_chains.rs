@@ -1,4 +1,4 @@
-//! `annot_utils sibling-chains emit DEFAULT_GTF PROJECT_OUTDIR OUT_GTF | REFSEQ_GTF[.gz] DEFAULT_GTF PROJECT_OUTDIR`:
+//! `rustle sibling-chains emit DEFAULT_GTF PROJECT_OUTDIR OUT_GTF | REFSEQ_GTF[.gz] DEFAULT_GTF PROJECT_OUTDIR`:
 //! tools/sibling_chains.py in Rust (register 2570), same bytes. `emit` is the product of stage `siblings` (register 1628):
 //! DEFAULT_GTF + one model per projected chain that is not in it and has exactly one primary record, from a molecule with no
 //! rival placement. The other form prints the score table of the pre-registration. The script stays the readable reference.
@@ -167,7 +167,7 @@ pub fn run(a: &[String]) -> Result<()> {
     match a {
         [m, default, d, out] if m == "emit" => emit(default, d, out),
         [reference, default, d] if reference != "emit" => score(reference, default, d),
-        _ => bail!("usage: annot_utils sibling-chains emit DEFAULT_GTF PROJECT_OUTDIR OUT_GTF | REFSEQ_GTF[.gz] DEFAULT_GTF PROJECT_OUTDIR"),
+        _ => bail!("usage: rustle sibling-chains emit DEFAULT_GTF PROJECT_OUTDIR OUT_GTF | REFSEQ_GTF[.gz] DEFAULT_GTF PROJECT_OUTDIR"),
     }
 }
 

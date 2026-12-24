@@ -1,5 +1,5 @@
 //! The transcript alignments of a family table's members against each other (PREFIX.fam.copies.fa, minimap2 -c -X --eqx), as
-//! `annot_utils copy-label --psv` and `bam_tables group-counts` read them.
+//! `rustle copy-label --psv` and `rustle group-counts` read them.
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
 use std::collections::HashMap;

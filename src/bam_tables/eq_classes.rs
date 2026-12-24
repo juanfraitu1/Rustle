@@ -1,6 +1,6 @@
-//! `bam_tables eq-classes` = tools/eq_classes.py on minimap2's ms: reads tied between loci, per-locus count ranges and
+//! `rustle eq-classes` = tools/eq_classes.py on minimap2's ms: reads tied between loci, per-locus count ranges and
 //! tie groups in two bands; with --famwise also the two tables of the family-transcript layer.
-//! `bam_tables famwise` = tools/famwise.py: that layer, from the tables alone.
+//! `rustle famwise` = tools/famwise.py: that layer, from the tables alone.
 //! Same bytes as the scripts, which stay as the libraries other scripts import; what the tables mean is written there.
 //! Not here: `--score AS` (no driver stage asks for it; the script still does it).
 use super::{contigs_of, each_record, em_weighted, int, lines, load_loci, locus_of, parse, windows, Iv, Loci, OUTSIDE};
@@ -755,7 +755,7 @@ mod tests {
         v.iter().map(|(l, n)| (l.to_string(), *n)).collect()
     }
 
-    /// tools/test_eq_classes.py: ranges hold the EM estimate, no read is lost, groups need two shared reads, repeats link nothing
+    /// Ranges hold the EM estimate, no read is lost, groups need two shared reads, repeats link nothing
     #[test]
     fn ranges_groups_and_repeats() {
         let classes = [(vec!["A", "B"], 100), (vec!["C", "D"], 8), (vec!["D", "E"], 1), (vec!["C", "outside"], 4)];
@@ -844,7 +844,7 @@ mod tests {
         assert_eq!(min_copies(&set(""), &[set("A,B"), set("C,D"), set("E,F")], 200_000), (3, true));
     }
 
-    /// tools/test_famwise.py: nodes of a GTF, and the layer end to end on hand-made tables (attributes, P1, another GTF's tables)
+    /// Nodes of a GTF, and the layer end to end on hand-made tables (attributes, P1, another GTF's tables)
     #[test]
     fn famwise_tables_follow_the_script() {
         let dir = std::env::temp_dir().join(format!("rustle_famwise_{}", std::process::id()));

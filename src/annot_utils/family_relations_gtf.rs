@@ -1,4 +1,4 @@
-//! `annot_utils family-relations-gtf PREFIX [--gtf GTF] [--joins TABLE] [--members-only] [--out FILE]`: tools/family_relations_gtf.py
+//! `rustle family-relations-gtf PREFIX [--gtf GTF] [--joins TABLE] [--members-only] [--out FILE]`: tools/family_relations_gtf.py
 //! in Rust (register 2570), same bytes: one GTF that keeps the relations of a `families` run (stage `famgtf`). The script stays
 //! the readable reference and documents the attributes; this file follows it function by function. Python dict order matters
 //! (the attributes of a line, the loci a fold appends), hence the IndexMaps.
