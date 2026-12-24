@@ -213,11 +213,10 @@
 #   haplotypes  DEFAULT side product of `all` (user 2026-12-08, register 2213; RUSTLE_HAPLOTYPES=0 = off): the two haplotypes
 #             of each gene outside the families, from the substitutions its reads carry together (no annotation, no
 #             variant caller), then isoform use and junction use by haplotype (Fisher test per intron, as longcallR).
-#             tools/hap_phase.py report -> PREFIX.hap.reads.tsv.gz (gene, read, haplotype 0 | 1, numbered
+#             `hap-phase report` -> PREFIX.hap.reads.tsv.gz (gene, read, haplotype 0 | 1, numbered
 #             per gene), PREFIX.hap.genes.tsv, PREFIX.hap.junctions.tsv, and for comparisons (user 2026-12-08, register
 #             2214) PREFIX.hap.sites.tsv (phased sites) + PREFIX.hap.usage.tsv (reads using / spanning each intron). Reads PREFIX.final.gtf (else PREFIX.gtf), the
-#             BAM (primary records, mapping quality >= 20, = / X CIGARs) and PREFIX.fam.loci.tsv. Needs pysam, scipy and
-#             numpy in RUSTLE_PYTHON; without them `all` skips it and says so. Judged on HG002 and gorilla KB3781 against
+#             BAM (primary records, mapping quality >= 20, = / X CIGARs) and PREFIX.fam.loci.tsv. Judged on HG002 and gorilla KB3781 against
 #             the parents' assemblies (reads on the right parent 0.995 / 0.999; junction calls confirmed 0.95 / 0.91).
 #             A site joins a gene's haplotypes only when >= 0.8 of the reads linking it agree (user 2026-12-08, register
 #             2215; HAP_LINK_SHARE=0 = the rule before, which phased 1-5 % of sites on the wrong side).
@@ -3472,12 +3471,18 @@ stage_copies_bench() {
 }
 # the protein alignment of the stage: PF_ALIGN when set; else, without --gff and with parasail in the pipeline's Python, exact Smith-Waterman (user 2026-12-07, rows 2195 / 2199); else blastp
 pf_align() { if [ -n "${PF_ALIGN:-}" ]; then echo "$PF_ALIGN"; elif [ -z "${GFF:-}" ] && ${RUSTLE_PYTHON:-python3} -c 'import parasail' 2>/dev/null; then echo sw; else echo blastp; fi; }
+# hap_report GTF BAM PREFIX THREADS FAM_LOCI[,...] GENOME ARGS: `hap-phase report` with the HAP_ settings of both haplotype stages
+hap_report() {
+  local ind=(); [ "${HAP_INDELS:-}" != 1 ] || ind=(--indels)
+  rs_run hap-phase report "$1" "$2" "$3" "$4" --fam "$5" --fasta "$6" --link "${HAP_LINK:-3}" --link-share "${HAP_LINK_SHARE:-0.8}" \
+    --max-subs "${HAP_MAX_SUBS:-0}" ${ind[@]+"${ind[@]}"} "${@:7}" --extra
+}
 stage_haplotypes() {
-  local gtf=$OUT.final.gtf py=${RUSTLE_PYTHON:-python3} fam=()
+  local gtf=$OUT.final.gtf fam="" fa=""
   [ -s "$gtf" ] || gtf=$OUT.gtf
   [ -s "$gtf" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] haplotypes needs $OUT.gtf (run assemble first) and --bam" >&2; exit 2; }
-  [ -s "$OUT.fam.loci.tsv" ] && [ ! "$OUT.fam.loci.tsv" -ot "$OUT.gtf" ] && fam=("$OUT.fam.loci.tsv")   # without the families (or with another assembly's) every gene is read
-  # RUSTLE_HAP_HOM=1 (OPT-IN, register 2424, user 2026-12-14): `utilities hom-rows` (src/hom_rows.rs) after the report writes
+  [ -s "$OUT.fam.loci.tsv" ] && [ ! "$OUT.fam.loci.tsv" -ot "$OUT.gtf" ] && fam=$OUT.fam.loci.tsv   # without the families (or with another assembly's) every gene is read
+  # RUSTLE_HAP_HOM=1 (OPT-IN, register 2424, user 2026-12-14): `hap-phase hom-rows` after the report writes
   # PREFIX.hom.tsv (homozygous non-reference substitutions: exonic positions of genes outside the family loci with >= 10 bases
   # of primaries, one non-reference base on >= 0.9 of them; FILTER `diverged` when the reads carrying it have median `de`
   # >= 0.015, else PASS) and PREFIX.hom.callable.bed (the positions that could be called). Limits: on a library's own genome
@@ -3486,51 +3491,38 @@ stage_haplotypes() {
   case "${RUSTLE_HAP_HOM:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_HAP_HOM must be 0 or 1 (got '$RUSTLE_HAP_HOM')" >&2; exit 2 ;; esac
   if [ "${RUSTLE_HAP_HOM:-0}" = 1 ]; then
     [ -s "${FASTA:-}" ] || { echo "[rustle_pipeline] RUSTLE_HAP_HOM=1 needs --fasta" >&2; exit 2; }
-    [ ${#fam[@]} = 1 ] || { echo "[rustle_pipeline] RUSTLE_HAP_HOM=1 needs $OUT.fam.loci.tsv (run families first): family genes are left out" >&2; exit 2; }
+    [ -n "$fam" ] || { echo "[rustle_pipeline] RUSTLE_HAP_HOM=1 needs $OUT.fam.loci.tsv (run families first): family genes are left out" >&2; exit 2; }
   fi
   # user 2026-12-10 (registers 2330-2332, 2335): with --fasta the phased VCF and the transcripts per haplotype are a default
   # unphased: no phased product is written, so an earlier run's must not stay beside this run's tables
-  if [ "${RUSTLE_HAP_PHASED:-1}" != 0 ] && [ -s "${FASTA:-}" ]; then export HAP_FASTA=${HAP_FASTA:-$FASTA}; else unset HAP_FASTA; rm -f "$OUT".hap.{vcf,gtf,fa,transcripts.tsv,callable.bed}; fi
-  # hap_phase.py finds its Rust read pass through RUSTLE_BAM_TABLES_BIN or PATH only: name the run's own binary (audit 2026-12-13)
-  export RUSTLE_BAM_TABLES_BIN="$BIN/rustle"   # hap_phase.py starts it
-  rm -f "$OUT".hap.*.tmp   # a killed run's: hap_phase.py moves every .tmp it finds into place at the end
-  # 2026-12-19 (user): the report is `bam_tables hap-report` (src/hap_report.rs) called directly, no Python; hap_phase.py (pysam,
-  # scipy, numpy) runs only for HAP_DUMP, RUSTLE_HAP_COLLECT_PYTHON=1, HAP_INDELS=1 with a genome, or when the binary fails
-  local hp=0; { [ -n "${HAP_DUMP:-}" ] || [ "${RUSTLE_HAP_COLLECT_PYTHON:-0}" = 1 ] || { [ "${HAP_INDELS:-}" = 1 ] && [ -n "${HAP_FASTA:-}" ]; }; } && hp=1
+  if [ "${RUSTLE_HAP_PHASED:-1}" != 0 ] && [ -s "${FASTA:-}" ]; then fa=${HAP_FASTA:-$FASTA}; else rm -f "$OUT".hap.{vcf,gtf,fa,transcripts.tsv,callable.bed}; fi
+  rm -f "$OUT".hap.*.tmp   # a killed run's: the report moves every .tmp it finds into place at the end
   local hr=(); [ "${RUSTLE_HAP_SENSITIVE:-0}" != 1 ] || hr=(--min-alt 4 --share-lo 0.15 --keep-clean-third)
   [ -z "${RUSTLE_HAP_CAP:-}" ] || hr+=(--cap "$RUSTLE_HAP_CAP")
-  if [ $hp = 1 ] || ! rs_run hap-report "$gtf" "$BAM" "$OUT" "$THREADS" --fam "${fam[0]:-}" --fasta "${HAP_FASTA:-}" --link "${HAP_LINK:-3}" \
-       --link-share "${HAP_LINK_SHARE:-0.8}" --max-subs "${HAP_MAX_SUBS:-0}" --one-copy "${RUSTLE_HAP_ONECOPY:-}" ${hr[@]+"${hr[@]}"} --extra > "$OUT.hap.log" 2>&1; then
-    [ -z "${RUSTLE_HAP_ONECOPY:-}" ] && [ ${#hr[@]} = 0 ] || { echo "[rustle_pipeline] haplotypes: RUSTLE_HAP_ONECOPY, RUSTLE_HAP_SENSITIVE and RUSTLE_HAP_CAP are the binary's (bam_tables hap-report); hap_phase.py has no such rule: see $OUT.hap.log, or unset HAP_DUMP / HAP_INDELS / RUSTLE_HAP_COLLECT_PYTHON" >&2; exit 2; }
-    [ $hp = 1 ] || rm -f "$OUT".hap.*.tmp
-    "$py" -c 'import pysam, scipy, numpy' 2>/dev/null || { echo "[rustle_pipeline] haplotypes: hap_phase.py needs pysam, scipy and numpy in $py (RUSTLE_PYTHON)" >&2; exit 2; }
-    "$py" "$RP_DRIVER_DIR/hap_phase.py" report "$gtf" "$BAM" "$OUT" "$THREADS" "${fam[@]}" --extra >> "$OUT.hap.log" 2>&1 \
-      || { rm -rf "$OUT.hap.d" "$OUT".hap.*.tmp; echo "[rustle_pipeline] haplotypes failed (see $OUT.hap.log); no other product is affected" >&2; exit 1; }
-  fi
+  hap_report "$gtf" "$BAM" "$OUT" "$THREADS" "$fam" "$fa" --one-copy "${RUSTLE_HAP_ONECOPY:-}" ${hr[@]+"${hr[@]}"} > "$OUT.hap.log" 2>&1 \
+    || { rm -f "$OUT".hap.*.tmp; echo "[rustle_pipeline] haplotypes failed (see $OUT.hap.log); no other product is affected" >&2; exit 1; }
   say "haplotypes: $(tail -1 "$OUT.hap.log") -> $OUT.hap.genes.tsv, .hap.junctions.tsv, .hap.reads.tsv.gz"
   if [ "${RUSTLE_HAP_HOM:-0}" = 1 ]; then
-    rs_run hom-rows "$gtf" "${fam[0]}" "$BAM" "$FASTA" "$OUT" "$THREADS" > "$OUT.hom.log" 2>&1 \
+    rs_run hap-phase hom-rows "$gtf" "$fam" "$BAM" "$FASTA" "$OUT" "$THREADS" > "$OUT.hom.log" 2>&1 \
       || { rm -f "$OUT".hom.*.tmp; echo "[rustle_pipeline] haplotypes: homozygous rows failed (see $OUT.hom.log); the haplotype report is complete" >&2; exit 1; }
     say "haplotypes: $(tail -1 "$OUT.hom.log") -> $OUT.hom.tsv, $OUT.hom.callable.bed"
   fi
 }
 stage_hapcompare() {
-  local py=${RUSTLE_PYTHON:-python3} with=${RUSTLE_HAPCOMPARE_WITH:-} mode=${RUSTLE_HAPCOMPARE_MODE:-across} b bbam ga gb fam= f pa rb
+  local with=${RUSTLE_HAPCOMPARE_WITH:-} mode=${RUSTLE_HAPCOMPARE_MODE:-across} b bbam ga gb fam= f pa rb
   b=${with%%,*}; bbam=${with#*,}   # shortcut: a comma in a path breaks this, quote-free paths only
   [ -n "$with" ] && [ "$b" != "$with" ] && [ -s "$bbam" ] || { echo "[rustle_pipeline] hapcompare needs RUSTLE_HAPCOMPARE_WITH=PREFIX_B,BAM_B (the second sample's run prefix and BAM)" >&2; exit 2; }
   [ "$mode" = same ] || [ "$mode" = across ] || { echo "[rustle_pipeline] RUSTLE_HAPCOMPARE_MODE is same or across, not $mode" >&2; exit 2; }
   ga=$OUT.final.gtf; [ -s "$ga" ] || ga=$OUT.gtf; gb=$b.final.gtf; [ -s "$gb" ] || gb=$b.gtf
   [ -s "$ga" ] && [ -s "$gb" ] && [ -s "$BAM" ] || { echo "[rustle_pipeline] hapcompare needs the assemblies $OUT.gtf and $b.gtf and --bam" >&2; exit 2; }
-  "$py" -c 'import pysam, scipy, numpy' 2>/dev/null || { echo "[rustle_pipeline] hapcompare needs pysam, scipy and numpy in $py (RUSTLE_PYTHON)" >&2; exit 2; }
   for f in "$OUT.fam.loci.tsv" "$b.fam.loci.tsv"; do if [ -s "$f" ] && [ ! "$f" -ot "${f%.fam.loci.tsv}.gtf" ]; then fam=${fam:+$fam,}$f; fi; done
-  export RUSTLE_BAM_TABLES_BIN="$BIN/rustle"   # hap_phase.py starts it
-  "$py" "$RP_DRIVER_DIR/hap_compare.py" models "$ga" "$gb" > "$OUT.hapcompare.models.gtf" 2> "$OUT.hapcompare.log" \
+  rs_run hap-phase models "$ga" "$gb" > "$OUT.hapcompare.models.gtf" 2> "$OUT.hapcompare.log" \
     || { echo "[rustle_pipeline] hapcompare failed (see $OUT.hapcompare.log); no other product is affected" >&2; exit 1; }
   {
-    "$py" "$RP_DRIVER_DIR/hap_phase.py" report "$OUT.hapcompare.models.gtf" "$BAM" "$OUT.hapcompare.A" "$(( (THREADS + 1) / 2 ))" ${fam:+"$fam"} --extra & pa=$!
-    rb=0; "$py" "$RP_DRIVER_DIR/hap_phase.py" report "$OUT.hapcompare.models.gtf" "$bbam" "$OUT.hapcompare.B" "$(( (THREADS + 1) / 2 ))" ${fam:+"$fam"} --extra || rb=$?
-    wait "$pa" && [ "$rb" = 0 ] && "$py" "$RP_DRIVER_DIR/hap_compare.py" "$mode" "$OUT.hapcompare.A" "$OUT.hapcompare.B" "$OUT.hapcompare.tsv"
-  } >> "$OUT.hapcompare.log" 2>&1 || { rm -rf "$OUT".hapcompare.[AB].hap.d "$OUT".hapcompare.[AB].hap.*.tmp; echo "[rustle_pipeline] hapcompare failed (see $OUT.hapcompare.log); no other product is affected" >&2; exit 1; }
+    hap_report "$OUT.hapcompare.models.gtf" "$BAM" "$OUT.hapcompare.A" "$(( (THREADS + 1) / 2 ))" "$fam" "${HAP_FASTA:-}" & pa=$!
+    rb=0; hap_report "$OUT.hapcompare.models.gtf" "$bbam" "$OUT.hapcompare.B" "$(( (THREADS + 1) / 2 ))" "$fam" "${HAP_FASTA:-}" || rb=$?
+    wait "$pa" && [ "$rb" = 0 ] && rs_run hap-phase compare "$mode" "$OUT.hapcompare.A" "$OUT.hapcompare.B" "$OUT.hapcompare.tsv"
+  } >> "$OUT.hapcompare.log" 2>&1 || { rm -f "$OUT".hapcompare.[AB].hap.*.tmp; echo "[rustle_pipeline] hapcompare failed (see $OUT.hapcompare.log); no other product is affected" >&2; exit 1; }
   say "hapcompare ($mode): $(tail -1 "$OUT.hapcompare.log") -> $OUT.hapcompare.tsv"
 }
 # pseudogenes: OPT-IN, named only (registers 2418 / 2419, never part of `all`). Two NEW files; no other product changes.
@@ -4230,8 +4222,7 @@ stage_all() {
     fi
   }
   # register 2213 (user 2026-12-08: a default): haplotypes per gene, isoform and junction use by haplotype; a side product
-  # after the last stage like the strict table. RUSTLE_HAPLOTYPES=0 = off. Missing Python modules are reported, not a failure.
-  # shortcut: runs after the last stage, one process per contig (gorilla fibroblast +308 s at 72 threads); move it beside copies if that wall matters
+  # after the last stage like the strict table. RUSTLE_HAPLOTYPES=0 = off. A failure is reported, the run goes on.
   all_haplotypes() {
     [ "${RUSTLE_HAPLOTYPES:-1}" != 0 ] && [ -s "$OUT.gtf" ] && [ -s "${BAM:-}" ] || return 0
     local g=$OUT.final.gtf; [ -s "$g" ] || g=$OUT.gtf

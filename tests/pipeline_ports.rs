@@ -78,7 +78,7 @@ mod script_handover {
 
     /// the commands `all` reaches on the example, as the wrappers list them (the tie table is made inside em-label)
     // speed 2026-12-18: `tie-table` itself is called too, by the multicopy run beside families (copies then reads its table)
-    const HANDED: [&str; 12] = ["family-report", "locus-reps", "merged-table", "support-tier", "unspliced-members", "cap-stage", "em-label", "end-choice", "provenance", "read-class", "tie-table", "hap-report"];
+    const HANDED: [&str; 12] = ["family-report", "locus-reps", "merged-table", "support-tier", "unspliced-members", "cap-stage", "em-label", "end-choice", "provenance", "read-class", "tie-table", "hap-phase"];
     /// the scripts of those commands that are still files: Python must not be asked for them
     const SCRIPTS: [&str; 7] = ["capg.py", "em_filter.py", "end_choice.py", "multicopy_rescue.py", "psv_labels.py", "read_class.py", "read_provenance.py"];
 

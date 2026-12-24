@@ -1062,14 +1062,13 @@ fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment
 
 /// User 2026-12-08 (register 2213): stage `haplotypes`, a default side product of `all`. It reads the layered assembly when
 /// there is one, passes the family loci when the families ran, and refuses without the BAM. Since 2026-12-19 the report is
-/// `bam_tables hap-report` called directly; hap_phase.py runs only for its own switches or when the binary fails.
+/// `rustle hap-phase report`.
 #[test]
 fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("haplotypes");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
-    std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit 0; fi\necho \"$(basename \"$1\") $*\" >> \"$LOG\"\necho \"hap_fasta=${HAP_FASTA:-}\" >> \"$LOG\"\necho summary\n").unwrap();
+    let (out, log) = (dir.join("run"), dir.join("rs.log"));
     let run = |env: &str, files: &[&str]| {
         let _ = std::fs::remove_file(&log);
         for p in ["gtf", "final.gtf", "fam.loci.tsv", "bam", "fa"] {
@@ -1077,10 +1076,10 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
             if files.contains(&p) { std::fs::write(&f, "x\n").unwrap() } else { let _ = std::fs::remove_file(&f); }
         }
         let script = format!(
-            "set -euo pipefail\nchmod +x {py}\nexport LOG={log} RUSTLE_PYTHON={py} {env}\nOUT={out}; BAM={out}.bam; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ echo \"rs_run $*\" >> \"$LOG\"; [ -z \"${{RS_FAIL:-}}\" ]; }}\n{}\nstage_haplotypes\n",
+            "set -euo pipefail\nexport LOG={log} {env}\nOUT={out}; BAM={out}.bam; FASTA={out}.fa; THREADS=2\nsay() {{ :; }}\nrs_run() {{ echo \"rs_run $*\" >> \"$LOG\"; [ -z \"${{RS_FAIL:-}}\" ]; }}\n{}\n{}\nstage_haplotypes\n",
+            function_block("hap_report"),
             function_block("stage_haplotypes"),
             log = log.display(),
-            py = py.display(),
             out = out.display()
         );
         let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
@@ -1088,43 +1087,34 @@ fn haplotypes_reads_the_final_assembly_and_the_family_loci() {
     };
     let o = out.display();
     let (rc, l) = run("X=1", &["gtf", "final.gtf", "fam.loci.tsv", "bam"]);
-    assert!(rc == Some(0) && l == format!("rs_run hap-report {o}.final.gtf {o}.bam {o} 2 --fam {o}.fam.loci.tsv --fasta  --link 3 --link-share 0.8 --max-subs 0 --one-copy  --extra\n"), "{rc:?} {l}");
+    assert!(rc == Some(0) && l == format!("rs_run hap-phase report {o}.final.gtf {o}.bam {o} 2 --fam {o}.fam.loci.tsv --fasta  --link 3 --link-share 0.8 --max-subs 0 --one-copy  --extra\n"), "{rc:?} {l}");
     let (rc, l) = run("X=1", &["gtf", "bam"]);
-    assert!(rc == Some(0) && l.contains(&format!("hap-report {o}.gtf ")) && l.contains("--fam  --fasta "), "no layered assembly, no families: {rc:?} {l}");
+    assert!(rc == Some(0) && l.contains(&format!("hap-phase report {o}.gtf ")) && l.contains("--fam  --fasta "), "no layered assembly, no families: {rc:?} {l}");
     assert_eq!(run("X=1", &["gtf"]).0, Some(2), "no BAM");
     // user 2026-12-10 (registers 2330-2332): with --fasta the phased products are a default
     let (rc, l) = run("HAP_LINK=5 HAP_LINK_SHARE=0.5 HAP_MAX_SUBS=0.01", &["gtf", "bam", "fa"]);
     assert!(rc == Some(0) && l.contains(&format!("--fasta {o}.fa --link 5 --link-share 0.5 --max-subs 0.01 ")), "genome and HAP_ settings given: {rc:?} {l}");
-    // the script: for its own switches (the binary is not asked), and when the binary fails
-    for env in ["HAP_DUMP=1", "RUSTLE_HAP_COLLECT_PYTHON=1", "HAP_INDELS=1"] {
-        let (rc, l) = run(env, &["gtf", "final.gtf", "fam.loci.tsv", "bam", "fa"]);
-        assert!(rc == Some(0) && l.starts_with("hap_phase.py") && l.contains(" report ") && l.contains("run.fam.loci.tsv --extra\nhap_fasta=") && l.trim_end().ends_with("run.fa"), "{env}: {rc:?} {l}");
-    }
-    // register 2574: the one-copy BED goes to the binary; the script has no such rule and is refused with it
+    let (rc, l) = run("HAP_INDELS=1", &["gtf", "bam", "fa"]);
+    assert!(rc == Some(0) && l.contains(" --max-subs 0 --indels --one-copy  --extra"), "{rc:?} {l}");
+    // register 2574: the one-copy BED
     let (rc, l) = run("RUSTLE_HAP_ONECOPY=/x/one.bed", &["gtf", "bam", "fa"]);
     assert!(rc == Some(0) && l.contains(" --one-copy /x/one.bed --extra"), "{rc:?} {l}");
-    assert_eq!(run("RUSTLE_HAP_ONECOPY=/x/one.bed HAP_DUMP=1", &["gtf", "bam", "fa"]).0, Some(2), "one-copy regions with the script");
-    // register 2577: the sensitive settings are one switch, the binary's alone
+    // register 2577: the sensitive settings are one switch
     let (rc, l) = run("RUSTLE_HAP_SENSITIVE=1", &["gtf", "bam", "fa"]);
     assert!(rc == Some(0) && l.contains(" --one-copy  --min-alt 4 --share-lo 0.15 --keep-clean-third --extra"), "{rc:?} {l}");
-    assert_eq!(run("RUSTLE_HAP_SENSITIVE=1 HAP_DUMP=1", &["gtf", "bam", "fa"]).0, Some(2), "sensitive settings with the script");
     let (rc, l) = run("RUSTLE_HAP_CAP=20000", &["gtf", "bam", "fa"]);
     assert!(rc == Some(0) && l.contains(" --one-copy  --cap 20000 --extra"), "{rc:?} {l}");
-    let (rc, l) = run("HAP_INDELS=1", &["gtf", "bam"]);
-    assert!(rc == Some(0) && l.starts_with("rs_run hap-report"), "HAP_INDELS=1 without a genome stays in Rust: {rc:?} {l}");
-    let (rc, l) = run("RS_FAIL=1", &["gtf", "bam"]);
-    assert!(rc == Some(0) && l.starts_with("rs_run hap-report") && l.contains("\nhap_phase.py ") && l.ends_with("hap_fasta=\n"), "binary failed: {rc:?} {l}");
+    assert_eq!(run("RS_FAIL=1", &["gtf", "bam"]).0, Some(1), "the command failed");
 }
 
-/// Register 2424 (user 2026-12-14): `RUSTLE_HAP_HOM=1` adds `utilities hom-rows` after the report, on the family loci and
+/// Register 2424 (user 2026-12-14): `RUSTLE_HAP_HOM=1` adds `hap-phase hom-rows` after the report, on the family loci and
 /// the genome; off by default, refused with any other value or without the genome or the family loci.
 #[test]
 fn haplotypes_writes_homozygous_rows_only_when_asked() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("haplotypes_hom");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
-    std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit 0; fi\necho \"$(basename \"$1\") $*\" >> \"$LOG\"\necho summary\n").unwrap();
+    let (out, log) = (dir.join("run"), dir.join("rs.log"));
     let run = |env: &str, files: &[&str]| {
         let _ = std::fs::remove_file(&log);
         for p in ["final.gtf", "fam.loci.tsv", "bam", "fa"] {
@@ -1132,10 +1122,10 @@ fn haplotypes_writes_homozygous_rows_only_when_asked() {
             if files.contains(&p) { std::fs::write(&f, "x\n").unwrap() } else { let _ = std::fs::remove_file(&f); }
         }
         let script = format!(
-            "set -euo pipefail\nchmod +x {py}\nexport LOG={log} RUSTLE_PYTHON={py} {env}\nOUT={out}; BAM={out}.bam; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ echo \"rs_run $*\" >> \"$LOG\"; echo rows; }}\n{}\nstage_haplotypes\n",
+            "set -euo pipefail\nexport LOG={log} {env}\nOUT={out}; BAM={out}.bam; FASTA={out}.fa; THREADS=2\nsay() {{ :; }}\nrs_run() {{ echo \"rs_run $*\" >> \"$LOG\"; echo rows; }}\n{}\n{}\nstage_haplotypes\n",
+            function_block("hap_report"),
             function_block("stage_haplotypes"),
             log = log.display(),
-            py = py.display(),
             out = out.display()
         );
         let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
@@ -1143,11 +1133,11 @@ fn haplotypes_writes_homozygous_rows_only_when_asked() {
     };
     let all = ["final.gtf", "fam.loci.tsv", "bam", "fa"];
     let (rc, l) = run("X=1", &all);
-    assert!(rc == Some(0) && l.contains("hap-report") && !l.contains("hom-rows"), "off by default: {rc:?} {l}");
+    assert!(rc == Some(0) && l.contains("hap-phase report") && !l.contains("hom-rows"), "off by default: {rc:?} {l}");
     assert!(!run("RUSTLE_HAP_HOM=0", &all).1.contains("hom-rows"));
     let (rc, l) = run("RUSTLE_HAP_HOM=1", &all);
     let o = out.display();
-    assert!(rc == Some(0) && l.lines().last() == Some(format!("rs_run hom-rows {o}.final.gtf {o}.fam.loci.tsv {o}.bam {o}.fa {o} 2").as_str()), "{rc:?} {l}");
+    assert!(rc == Some(0) && l.lines().last() == Some(format!("rs_run hap-phase hom-rows {o}.final.gtf {o}.fam.loci.tsv {o}.bam {o}.fa {o} 2").as_str()), "{rc:?} {l}");
     assert_eq!(run("RUSTLE_HAP_HOM=yes", &all).0, Some(2), "a bad value");
     assert_eq!(run("RUSTLE_HAP_HOM=1", &["final.gtf", "fam.loci.tsv", "bam"]).0, Some(2), "no genome");
     assert_eq!(run("RUSTLE_HAP_HOM=1", &["final.gtf", "bam", "fa"]).0, Some(2), "no family loci");
@@ -1160,16 +1150,15 @@ fn hapcompare_reads_both_samples_on_merged_models() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("hapcompare");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
-    std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit 0; fi\necho \"$(basename \"$1\") $*\" >> \"$LOG\"\necho summary\n").unwrap();
+    let (out, log) = (dir.join("run"), dir.join("rs.log"));
     for p in ["run.gtf", "run.bam", "run.fam.loci.tsv", "b.final.gtf", "b.bam"] { std::fs::write(dir.join(p), "x\n").unwrap(); }
     let run = |env: &str| {
         let _ = std::fs::remove_file(&log);
         let script = format!(
-            "set -euo pipefail\nchmod +x {py}\nexport LOG={log} RUSTLE_PYTHON={py} {env}\nOUT={out}; BAM={out}.bam; THREADS=4; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_hapcompare\n",
+            "set -euo pipefail\nexport LOG={log} {env}\nOUT={out}; BAM={out}.bam; THREADS=4\nsay() {{ :; }}\nrs_run() {{ echo \"$*\" >> \"$LOG\"; echo summary; }}\n{}\n{}\nstage_hapcompare\n",
+            function_block("hap_report"),
             function_block("stage_hapcompare"),
             log = log.display(),
-            py = py.display(),
             out = out.display()
         );
         let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
@@ -1177,12 +1166,12 @@ fn hapcompare_reads_both_samples_on_merged_models() {
     };
     let with = format!("RUSTLE_HAPCOMPARE_WITH={d}/b,{d}/b.bam", d = dir.display());
     let (rc, l) = run(&with);
-    let reports: Vec<&str> = l.lines().filter(|x| x.starts_with("hap_phase.py") && x.contains(" report ")).collect();
-    assert!(rc == Some(0) && reports.len() == 2 && reports.iter().all(|x| x.contains("run.hapcompare.models.gtf") && x.trim_end().ends_with("run.fam.loci.tsv --extra")), "{rc:?} {l}");
+    let reports: Vec<&str> = l.lines().filter(|x| x.starts_with("hap-phase report ")).collect();
+    assert!(rc == Some(0) && reports.len() == 2 && reports.iter().all(|x| x.contains("run.hapcompare.models.gtf") && x.contains("run.fam.loci.tsv --fasta  --link 3 ") && x.ends_with(" --extra")), "{rc:?} {l}");
     assert!(reports.iter().any(|x| x.contains("run.bam")) && reports.iter().any(|x| x.contains("/b.bam")), "{l}");
-    assert!(l.contains(" models ") && l.contains("run.gtf") && l.contains("b.final.gtf") && l.lines().last().unwrap().contains(" across "), "{l}");
+    assert!(l.starts_with("hap-phase models ") && l.contains("run.gtf") && l.contains("b.final.gtf") && l.lines().last().unwrap().starts_with("hap-phase compare across "), "{l}");
     let (rc, l) = run(&format!("{with} RUSTLE_HAPCOMPARE_MODE=same"));
-    assert!(rc == Some(0) && l.lines().last().unwrap().contains(" same "), "{rc:?} {l}");
+    assert!(rc == Some(0) && l.lines().last().unwrap().starts_with("hap-phase compare same "), "{rc:?} {l}");
     assert_eq!(run(&format!("{with} RUSTLE_HAPCOMPARE_MODE=other")).0, Some(2), "unknown mode");
     assert_eq!(run("X=1").0, Some(2), "no second sample");
 }

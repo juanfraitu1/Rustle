@@ -1,15 +1,15 @@
 //! Homozygous non-reference substitutions from RNA reads (register 2424, user 2026-12-14: an opt-in product of the
 //! `haplotypes` stage, `RUSTLE_HAP_HOM=1`). The port of `hom.py call` (r2424_homozygous_second); same files, same line.
-//!   utilities hom-rows GTF FAM_LOCI BAM FASTA OUT_PREFIX [THREADS]
+//!   rustle hap-phase hom-rows GTF FAM_LOCI BAM FASTA OUT_PREFIX [THREADS]
 //! Genes = gene_id groups of the GTF's exons, left out when their span overlaps a `chrom:start-end` locus of FAM_LOCI.
 //! Exonic positions with >= 10 A/C/G/T bases of primaries (MAPQ >= 20, no duplicates) are callable; one non-reference
 //! base on >= 0.9 of them is a row, FILTER `diverged` when the median `de` of the reads carrying it is >= 0.015.
 //! OUT_PREFIX.hom.tsv (rows) and OUT_PREFIX.hom.callable.bed (chrom start end gene).
+use super::{family_spans, Iv};
 use anyhow::{bail, Context, Result};
 use noodles_sam::alignment::record::cigar::op::Kind;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
-use std::io::Write as _;
 
 const DEPTH: u32 = 10;
 const SHARE: f64 = 0.9;
@@ -18,7 +18,6 @@ const DE: f64 = 0.015;
 const CAP: usize = 200;
 const CHUNKS: usize = 400; // hom.py's chunking decides which gene keeps a row two genes share
 
-type Iv = (i64, i64);
 #[derive(Debug, PartialEq)]
 struct Gene {
     id: String,
@@ -86,20 +85,6 @@ fn genes(text: &str) -> Result<Vec<Gene>> {
             Gene { id, chrom, strand: strand.0.clone(), ex }
         })
         .collect())
-}
-
-/// every `chrom:start-end` token (1-based inclusive) -> 0-based half-open, per chrom
-fn family_spans(text: &str) -> HashMap<String, Vec<Iv>> {
-    let mut s: HashMap<String, Vec<Iv>> = HashMap::new();
-    for x in text.split_whitespace() {
-        let Some((c, r)) = x.rsplit_once(':') else { continue };
-        let Some((a, b)) = r.split_once('-') else { continue };
-        let num = |t: &str| (!t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())).then(|| t.parse::<i64>().ok()).flatten();
-        if let (false, Some(a), Some(b)) = (c.is_empty(), num(a), num(b)) {
-            s.entry(c.to_string()).or_default().push((a - 1, b));
-        }
-    }
-    s
 }
 
 fn keep(r: &noodles_bam::Record) -> bool {
@@ -232,22 +217,9 @@ fn call_gene(bam: &mut Bam, index: &noodles_bam::bai::Index, fa: &rustle::genome
     Ok((rows, bed))
 }
 
-pub(crate) fn write(path: &str, header: Option<&str>, lines: impl Iterator<Item = String>) -> Result<()> {
-    let tmp = format!("{path}.tmp");
-    let mut w = std::io::BufWriter::new(std::fs::File::create(&tmp).with_context(|| format!("write {tmp}"))?);
-    if let Some(h) = header {
-        writeln!(w, "{h}")?;
-    }
-    for l in lines {
-        writeln!(w, "{l}")?;
-    }
-    w.flush()?;
-    Ok(std::fs::rename(&tmp, path)?)
-}
-
 pub fn run(gtf: &str, fam: &str, bam: &str, fasta: &str, out: &str, threads: usize) -> Result<()> {
     let all = genes(&std::fs::read_to_string(gtf).with_context(|| format!("read {gtf}"))?)?;
-    let fs = family_spans(&std::fs::read_to_string(fam).with_context(|| format!("read {fam}"))?);
+    let fs = family_spans(fam)?;
     let ok: Vec<&Gene> = all.iter().filter(|g| !fs.get(&g.chrom).is_some_and(|v| v.iter().any(|&(a, b)| a < g.ex.last().unwrap().1 && g.ex[0].0 < b))).collect();
     eprintln!("genes {}, outside family loci {}", all.len(), ok.len());
     let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?;
@@ -281,12 +253,10 @@ pub fn run(gtf: &str, fam: &str, bam: &str, fasta: &str, out: &str, threads: usi
     }
     rows.sort();
     bed.sort();
-    write(
-        &format!("{out}.hom.tsv"),
-        Some("#chrom\tpos\tref\talt\tdepth\talt_reads\tgene\tstrand\tfilter"),
-        rows.iter().map(|x| format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", x.0, x.1, x.2 as char, x.3 as char, x.4, x.5, x.6, x.7, x.8)),
-    )?;
-    write(&format!("{out}.hom.callable.bed"), None, bed.iter().map(|(c, a, b, g)| format!("{c}\t{a}\t{b}\t{g}")))?;
+    let mut text = String::from("#chrom\tpos\tref\talt\tdepth\talt_reads\tgene\tstrand\tfilter\n");
+    text.extend(rows.iter().map(|x| format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", x.0, x.1, x.2 as char, x.3 as char, x.4, x.5, x.6, x.7, x.8)));
+    rustle::put_file(&format!("{out}.hom.tsv"), &text)?;
+    rustle::put_file(&format!("{out}.hom.callable.bed"), &bed.iter().map(|(c, a, b, g)| format!("{c}\t{a}\t{b}\t{g}\n")).collect::<String>())?;
     let pass = rows.iter().filter(|x| x.8 == "PASS").count();
     eprintln!("rows {} (PASS {pass}), callable positions {}", rows.len(), bed.iter().map(|x| x.2 - x.1).sum::<i64>());
     Ok(())
@@ -354,8 +324,8 @@ mod tests {
         let g = genes("c\tr\texon\t11\t20\t.\t+\t.\tgene_id \"a\"; transcript_id \"a.1\";\nc\tr\texon\t15\t30\t.\t+\t.\tgene_id \"a\"; transcript_id \"a.2\";\nc\tr\texon\t101\t110\t.\t-\t.\tgene_id \"b\"; transcript_id \"b.1\";\nc\tr\texon\t31\t40\t.\t-\t.\tgene_id \"a\";\n").unwrap();
         assert_eq!(g[0], Gene { id: "a".into(), chrom: "c".into(), strand: "+".into(), ex: vec![(10, 40)] });
         assert_eq!(g[1], Gene { id: "b".into(), chrom: "c".into(), strand: "-".into(), ex: vec![(100, 110)] });
-        assert_eq!(family_spans("annotation\trepresentative\nc:95-120\tc:95-120 x:y:1-2 bad:1-\n")["c"], vec![(94, 120), (94, 120)]);
-        assert_eq!(family_spans("x:y:1-2")["x:y"], vec![(0, 2)]);
+        assert_eq!(super::super::spans("annotation\trepresentative\nc:95-120\tc:95-120 x:y:1-2 bad:1-\n")["c"], vec![(94, 120), (94, 120)]);
+        assert_eq!(super::super::spans("x:y:1-2")["x:y"], vec![(0, 2)]);
         assert_eq!(gene_id("ref_gene_id \"\"; gene_id \"g\";"), Some("g"));
     }
 
