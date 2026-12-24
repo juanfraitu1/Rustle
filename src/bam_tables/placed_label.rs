@@ -153,9 +153,17 @@ pub(super) enum Place {
 }
 
 /// Each hit's place in the genome, through the alignment of its window that spans it with 5 kb on both sides.
-pub(super) fn places(hits: &[Hit], genome: &str, windows: &[String], threads: usize) -> Result<Vec<Place>> {
-    let files: Vec<&str> = std::iter::once(genome).chain(windows.iter().map(String::as_str)).collect();
-    lift(hits, &minimap2(&["-x", "asm5", "-r2k,200k", "-c", "--secondary=no", "-I", "8G"], threads, &files)?)
+pub(super) fn places(hits: &[Hit], genome: &str, windows: &[String], work: &Work, threads: usize) -> Result<Vec<Place>> {
+    // one file: minimap2 lets its threads wait at the end of every query file
+    let all = format!("{}/all.fa", work.0);
+    let mut w = rustle::create(&all)?;
+    for f in windows {
+        std::io::copy(&mut std::fs::File::open(f)?, &mut w)?;
+        std::fs::remove_file(f)?;
+    }
+    w.flush()?;
+    drop(w);
+    lift(hits, &minimap2(&["-x", "asm5", "-r2k,200k", "-c", "--secondary=no", "-I", "8G"], threads, &[genome, &all])?)
 }
 
 fn lift(hits: &[Hit], paf: &str) -> Result<Vec<Place>> {
@@ -378,7 +386,7 @@ pub(super) fn placed_label(prefix: &str, genome: &str, bam: &str, panel_file: &s
             .collect::<Result<_>>()
     })?;
     let all: Vec<Hit> = found.into_iter().flatten().collect();
-    let at = places(&all, genome, &(0..haps.len()).map(win).collect::<Vec<_>>(), threads)?;
+    let at = places(&all, genome, &(0..haps.len()).map(win).collect::<Vec<_>>(), &d, threads)?;
     let of: HashMap<&str, &Seq> = seqs.iter().map(|s| (s.id.as_str(), s)).collect();
     let mut votes: HashMap<&str, [usize; 4]> = HashMap::new();
     for (h, p) in all.iter().zip(&at).filter(|x| x.0.rank == 0) {
@@ -452,7 +460,7 @@ mod tests {
             std::fs::write(&h, [b">x\n", &s[..], b"\n"].concat()).unwrap();
             let v = hits(&seqs, &minimap2(&["-x", "splice:hq", "-c", "--cs", "-N50", "-p0.3"], 2, &[&h, &p("q.fa")]).unwrap(), 0).unwrap();
             write_windows(&h, &v, &w).unwrap();
-            let got: Vec<usize> = if v.is_empty() { vec![] } else { places(&v, &p("r.fa"), &[w], 2).unwrap().iter().map(|x| class(x, &seqs[0])).collect() };
+            let got: Vec<usize> = if v.is_empty() { vec![] } else { places(&v, &p("r.fa"), &[w], &Work::beside(&h).unwrap(), 2).unwrap().iter().map(|x| class(x, &seqs[0])).collect() };
             assert_eq!(got, want, "{n}");
         }
     }
