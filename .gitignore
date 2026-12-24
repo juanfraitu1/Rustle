@@ -39,7 +39,6 @@ __pycache__/
 /bench/**/*.txt
 /bench/**/*.npz
 !/bench/FALSE_NEGATIVES.md
-!/bench/soto/*.tsv
 
 # sequence data, except test inputs and the small references the driver names
 *.bam
