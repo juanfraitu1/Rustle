@@ -3,7 +3,7 @@ import os, subprocess, sys
 import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOOLS = ["gtf_ptc", "gtf_exclude_bed", "read_provenance", "tie_table", "read_class", "transcript_proteins", "em_filter", "recurrence_test", "pool_bam", "psv_labels", "frac_rescue", "family_read_classes", "capg", "graph_compare", "xlift", "plant", "protein_bridge", "protein_families", "protein_members", "hap_phase", "ren_trees", "panel_psv", "family_members", "partial_copies"]
+TOOLS = ["gtf_ptc", "gtf_exclude_bed", "read_provenance", "tie_table", "read_class", "transcript_proteins", "em_filter", "recurrence_test", "pool_bam", "psv_labels", "frac_rescue", "family_read_classes", "capg", "graph_compare", "xlift", "plant", "protein_bridge", "protein_families", "protein_members", "hap_phase", "ren_trees", "panel_psv", "partial_copies"]
 
 @pytest.mark.parametrize("tool", TOOLS)
 def test_selftest(tool):

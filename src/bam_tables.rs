@@ -477,6 +477,27 @@ pub enum Cmd {
         #[arg(long, default_value = "AG")]
         editing_change: String,
     },
+    /// Members of multi-copy families that have reads but no transcript in FINAL.gtf (row 2605; needs mmseqs and minimap2 on PATH).
+    FamilyMembers {
+        gtf: String,
+        /// PREFIX.ranked.gtf: its tiers 2 and 3 are candidates
+        ranked: String,
+        bam: String,
+        fasta: String,
+        /// the added models only
+        out: String,
+        #[arg(default_value_t = 8)]
+        threads: usize,
+    },
+    /// The assembled loci that the reads of each rescued transcript also align to: attribute rescue_group and a table (rows 2591 / 2592).
+    RescueGroup {
+        gtf: String,
+        bam: String,
+        out: String,
+        tsv: String,
+        #[arg(default_value_t = 4)]
+        threads: usize,
+    },
 }
 
 pub fn main(argv: Vec<String>) -> Result<()> {
@@ -608,10 +629,13 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             editing,
             change: &editing_change,
         }),
+        Cmd::FamilyMembers { gtf, ranked, bam, fasta, out, threads } => rustle::pool(threads)?.install(|| family_members::family_members(&gtf, &ranked, &bam, &fasta, &out, threads)),
+        Cmd::RescueGroup { gtf, bam, out, tsv, threads } => rustle::pool(threads)?.install(|| rescue_group::rescue_group(&gtf, &bam, &out, &tsv)),
     }
 }
 
 mod eq_classes;
+mod family_members;
 mod hap_collect;
 mod hap_report;
 mod noncanon;
@@ -621,6 +645,7 @@ mod group_counts;
 mod locus_sequences;
 mod member_discovery;
 mod recurrence;
+mod rescue_group;
 
 type Iv = (i64, i64);
 const BAND: i64 = 10;

@@ -2376,7 +2376,7 @@ locus or its group for 0.92-0.96 (bonobo on chimpanzee and chimpanzee on bonobo,
 0.787 / 0.644). The written groups use every read of the transcript and are a little larger than the measured ones (median
 1 / 3 other loci on those two samples, measured 0 / 2). For the rescued transcripts without a read of their own the
 group claim fails its bars (0.81-0.90, row 2591); they stay in `PREFIX.copies.rescue_unsupported.gtf` without a group.
-One pass over the BAM (`tools/rescue_group.py`, under a minute on 14 million reads).
+One pass over the BAM (`rustle rescue-group`, 4-40 s on BAMs of up to 40 GB).
 
 ### Counts per gene and per merged gene (default product of `copies`, 2026-12-06; user)
 `PREFIX.copies.merged_counts.tsv` (`annot_utils merged-table`, mmquant's table; `RUSTLE_COPIES_MERGED_COUNTS=0` = off). A read counts
@@ -3857,7 +3857,7 @@ transcribed relative. Before this, `PREFIX.ranked.gtf` already held a chain for 
 they were known and filtered out.
 
 ### The rule
-`tools/family_members.py`, run by `assemble` (and `all`) after the ranked list.
+`rustle family-members`, run by `assemble` (and `all`) after the ranked list.
 
 1. **Candidates.** Multi-exon chains of tiers 2 and 3 of `PREFIX.ranked.gtf`; chains of 3 or more primary reads that hold a non-canonical intron; models
    from unspliced primary reads: 3 or more reads with both ends within 50 bp, or with the 3' end within 50 bp, or that all contain one reading frame.
@@ -3882,7 +3882,7 @@ RUSTLE_FAMILY_MEMBERS=0 tools/rustle_pipeline.sh assemble --bam READS.bam --fast
 | reads | oriented cDNA reads (Iso-Seq). The read strand is taken as the transcript strand. A contig where the splice sites of more than 1 in 10 spliced reads contradict that gets no candidates built from reads, so unoriented cDNA only gets the chains of the ranked list |
 | writes | the models in `PREFIX.final.gtf`, tagged `rescued "family"` and `family_like "RELATIVE"`; the same models alone in `PREFIX.family_members.gtf`; `PREFIX.family_members.log` |
 | changes | nothing else: existing transcripts stay, only `cov` / `TPM` are recomputed; off = byte-identical output (both checked on WTC11) |
-| time | 79-132 s on five ape samples, 250 s on HG002, 314 s on A119b, 72 threads, 5 GB of memory on HG002: 0.17-0.39 of the assembly's own time (bar 0.25, missed on 4 of 8 samples) |
+| time | 79-132 s on five ape samples, 250 s on HG002, 314 s on A119b, 72 threads, 5 GB of memory on HG002: 0.17-0.39 of the assembly's own time (bar 0.25, missed on 4 of 8 samples), measured on the Python script. `rustle family-members` (2026-12-24, the same output): 83 s on A119b (script 300 s), 24 s on gorilla OR6737 (82 s) |
 | take them out | `grep -v 'rescued "family"'` leaves their exon lines; drop the transcript ids of `PREFIX.family_members.gtf` instead |
 
 `PREFIX.ranked.gtf` is written before the step, so it keeps the added chains in tiers 2 and 3. The `families` stage does not read the added models: the family
