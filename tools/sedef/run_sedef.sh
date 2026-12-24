@@ -6,7 +6,7 @@
 # nodes lack; log globs that scale). Align buckets that fail (OOM at 72-way) are retried JOBS/9 at a time with candidates
 # whose side exceeds SEDEF_MAX_SIDE (default 5 Mb) dropped (SEDEF aborts on a 21.9 Mb satellite candidate, row 1580),
 # drops listed in OUT/align.dropped_over_max.log. Resumes: finished steps keep their *.joblog.ok.
-# Needs g++ / make, GNU parallel, samtools, python3, boost headers (CPATH; pixi env with libboost-headers) and SEDEF_SRC = a
+# Needs g++ / make, GNU parallel, samtools, python3 (the seed list of sedef_sh.patch), boost headers (CPATH; pixi env with libboost-headers) and SEDEF_SRC = a
 # checkout of https://github.com/vpc-ccg/sedef.git (clone it on a login node: compute nodes have no outside network). Cost: human genome about 8-12 h on 72 cores, peak memory per align job ~3 GB.
 # Usage (a whole node):  sbatch -p singlenode -c 72 -t 24:00:00 tools/sedef/run_sedef.sh GENOME.fa OUTDIR [JOBS]
 # From sd-scan seeds (opt-in, row 2542c):  SEDEF_SEEDS=PREFIX.sd.bed sbatch ... tools/sedef/run_sedef.sh GENOME.fa OUTDIR [JOBS]
@@ -35,25 +35,14 @@ export PATH=$B/sedef:$PATH
 run() { bash ./sedef.sh -o "$O" -j "$J" "$FA"; }   # sedef.sh calls scratch/ and sedef relative to its directory
 if ! run; then
   [ -f "$O/align.comm" ] && [ ! -f "$O/align.joblog.ok" ] || { echo "sedef.sh failed outside the align step" >&2; exit 1; }
-  python3 - "$O" > "$O/align.retry.comm" 2>> "$O/align.dropped_over_max.log" <<'PY'
-import sys, os, re
-o, cap = sys.argv[1], int(os.environ.get("SEDEF_MAX_SIDE", 5_000_000))
-for l in open(f'{o}/align.comm'):
-    b = re.search(r'(bucket_\d+) 11', l).group(1)
-    lg = f'{o}/log/align/{b}.log'
-    if os.path.exists(lg) and 'Finished' in open(lg, errors='replace').read():
-        continue
-    path = f'{o}/align/{b}'
-    if not os.path.exists(path + '.orig'):
-        os.rename(path, path + '.orig')
-    keep, drop = [], []
-    for row in open(path + '.orig'):
-        f = row.split('\t')
-        (drop if max(int(f[2]) - int(f[1]), int(f[5]) - int(f[4])) > cap else keep).append(row)
-    open(path, 'w').writelines(keep)
-    sys.stderr.writelines(f'{b}\t{r}' for r in drop)
-    sys.stdout.write(l)
-PY
+  while read -r l; do
+    b=$(grep -oE 'bucket_[0-9]+ 11' <<< "$l"); b=${b% 11}; f=$O/align/$b
+    if grep -q Finished "$O/log/align/$b.log" 2> /dev/null; then continue; fi
+    [ -e "$f.orig" ] || mv "$f" "$f.orig"
+    awk -F'\t' -v cap="${SEDEF_MAX_SIDE:-5000000}" -v b="$b" '$3 - $2 > cap || $6 - $5 > cap { print b "\t" $0 > "/dev/stderr"; next } { print }' \
+      "$f.orig" > "$f" 2>> "$O/align.dropped_over_max.log"
+    echo "$l"
+  done < "$O/align.comm" > "$O/align.retry.comm"
   echo "retrying $(wc -l < "$O/align.retry.comm") align bucket(s), $(( J / 9 > 0 ? J / 9 : 1 )) at a time" >&2
   parallel --will-cite -j $(( J / 9 > 0 ? J / 9 : 1 )) --joblog "$O/align.retry.joblog" < "$O/align.retry.comm" || true
   ok=$(grep -rlh Finished "$O/log/align/" | wc -l)

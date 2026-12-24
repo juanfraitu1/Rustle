@@ -1,63 +1,25 @@
 #!/bin/bash
-# identity_check.sh — the consolidation safety harness (plan 2026-10-05, Phases 0-4 of the .rs merge work).
-#   tools/identity_check.sh golden [DIR]   run everything, SAVE the product set as the golden copy
-#   tools/identity_check.sh check [DIR]    run everything, cmp every product against the golden copy
-#   DIR defaults to $IDENTITY_GOLDEN, else ~/identity_golden; FULL=1 needs IDENTITY_BAM, IDENTITY_FASTA, IDENTITY_REGION
-# What it proves after any merge/refactor: (1) the full release test suite; (2) an end-to-end mcl_families
-# --from-gtf --emit-units --emit-relations run on a synthetic fixture (exercises the MCL cluster: fam_from_gtf,
-# annotation_families, family_container, family_relations, run_cache PAF caching OFF); (3) with FULL=1 also a
-# real-data slice: copy_assign --assemble-only + mcl_families on a 5-Mb gorilla BAM slice (the Phase-3
-# hash-swap order-leak detector — minimap2 runs for real, ~6 min, heavy lock).
-set -euo pipefail   # -e (audit 2026-11-07): a failed step used to fall through to "ALL GREEN"
-MODE=${1:?golden|check}
-GOLD=${2:-${IDENTITY_GOLDEN:-$HOME/identity_golden}}
-REPO=$(cd "$(dirname "$0")/.." && pwd)
-cd "$REPO"
-export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$REPO/target}
-BIN=$CARGO_TARGET_DIR/release
-mkdir -p "$GOLD"
-
-W=$(mktemp -d "${TMPDIR:-/tmp}/identity_syn.XXXXXX")   # per run: two concurrent checks used to share /tmp/identity_syn
-echo "[identity] 1/3 release test suite"
-# a release build + suite (and the real slice's families run) take far longer than rlock's 600 s default timeout
-export RLOCK_TIMEOUT=${RLOCK_TIMEOUT:-3600}
-bash tools/rlock.sh heavy cargo test --release > "$W/identity_test.log" 2>&1 || { echo "[identity] TEST SUITE FAILED ($W/identity_test.log)"; tail -5 "$W/identity_test.log"; exit 1; }
-passed=$(grep -E "test result" "$W/identity_test.log" | awk -F'[.;] ' '{s+=$2} END{print s}')
-echo "[identity] suite: $passed tests passed"
-
-echo "[identity] 2/3 synthetic MCL end-to-end"
-cp tests/fixtures/identity_check/{genome.fa,in.gtf} "$W/"   # two loci on c1 at ~97% identity (one edge), a diverged locus on c2
-( cd $W && env -u RUSTLE_CACHE_DIR "$BIN/rustle" mcl-families --from-gtf in.gtf --fasta genome.fa --threads 2 \
-    --min-exonic-bp 1 --min-shared-exon-frac 0.60 --emit-units --emit-relations --out out.fam > mcl.log 2>&1 ) || { echo "[identity] MCL RUN FAILED"; cat $W/mcl.log; exit 1; }
-if [ "$MODE" = golden ]; then
-  :   # saved at the end, with the real slice's, so a failed step leaves the old golden set whole
-else
-  for f in out.fam.copies.tsv out.fam.copies.fa out.fam.clusters.tsv out.fam.params.tsv out.fam.relations.tsv out.fam.members_by_locus.tsv out.fam.loci.gff3; do
-    cmp -s $W/$f "$GOLD/$f" && echo "[identity] IDENTICAL $f" || { echo "[identity] DIFFERENT $f"; exit 1; }
-  done
-fi
-
-if [ "${FULL:-0}" = 1 ]; then
-  echo "[identity] 3/3 real-data slice (assemble + families on a 5-Mb gorilla slice)"
-  # the original golden: mGorGor1 GGO_mm.bam + GGO.fasta, NC_073244.2:1-5000000
-  BAM=${IDENTITY_BAM:?set IDENTITY_BAM}; FASTA=${IDENTITY_FASTA:?set IDENTITY_FASTA}; REGION=${IDENTITY_REGION:-NC_073244.2:1-5000000}
-  R=$W/real; mkdir -p $R
-  # the same three steps for both modes; only what is done with the products differs
-  bash tools/rlock.sh heavy bash -c "samtools view -b $BAM $REGION > $R/slice.bam && samtools index $R/slice.bam"
-  bash tools/rlock.sh heavy bash -c "cd $R && '$BIN/rustle' copy-assign --assemble-only --genome-wide --assembly-junctions strict --bam slice.bam --fasta '$FASTA' --out slice --threads 4 > assemble.log 2>&1"
-  bash tools/rlock.sh heavy bash -c "cd $R && env -u RUSTLE_CACHE_DIR '$BIN/rustle' mcl-families --from-gtf slice.families.gtf --fasta '$FASTA' --threads 4 --min-exonic-bp 1 --min-shared-exon-frac 0.60 --emit-units --out slice.fam > families.log 2>&1"
-  if [ "$MODE" != golden ]; then
-    for f in slice.gtf slice.fam.copies.tsv slice.fam.clusters.tsv; do
-      cmp -s $R/$f "$GOLD/real_$f" && echo "[identity] IDENTICAL real $f" || { echo "[identity] DIFFERENT real $f"; exit 1; }
-    done
-  fi
-fi
-if [ "$MODE" = golden ]; then
-  cp $W/out.fam.copies.tsv $W/out.fam.copies.fa $W/out.fam.clusters.tsv $W/out.fam.params.tsv $W/out.fam.relations.tsv $W/out.fam.members_by_locus.tsv $W/out.fam.loci.gff3 $GOLD/
-  if [ "${FULL:-0}" = 1 ]; then
-    for f in slice.gtf slice.fam.copies.tsv slice.fam.clusters.tsv; do cp "$R/$f" "$GOLD/real_$f"; done   # the names check reads
-  fi
-  echo "[identity] golden saved to $GOLD"
-fi
-rm -rf "$W"   # kept on a failure (the messages above name files in it), removed when everything passed
-echo "[identity] ALL GREEN ($MODE)"
+# identity_check.sh: did a code change alter a product? The bundled example (four libraries: map, pooled assembly, families,
+# counts, usage) run with this checkout's build and compared file by file with a saved run.
+#   tools/identity_check.sh golden [DIR]   run, keep the products in DIR/golden
+#   tools/identity_check.sh check  [DIR]   run, compare with DIR/golden; exit 1 and the names when a file differs
+# DIR defaults to $IDENTITY_GOLDEN, else run/identity. Programs: RUSTLE_BIN, else target/release (build first). 2 to 3 minutes.
+set -euo pipefail
+MODE=${1:?golden|check}; D=${2:-${IDENTITY_GOLDEN:-run/identity}}
+case $MODE in golden) ;; check) [ -d "$D/golden" ] || { echo "[identity] no $D/golden: run '$0 golden' on the old build first" >&2; exit 2; };; *) echo "golden or check, not '$MODE'" >&2; exit 2;; esac
+REPO=$(cd "$(dirname "$0")/.." && pwd); mkdir -p "$D"; D=$(cd "$D" && pwd)
+rm -rf "$D/run" "$D/new"   # both runs use the path DIR/run, so a path written into a product is the same in both
+bash "$REPO/test_data/usage_example/run.sh" "$D/run" "${THREADS:-8}" > "$D/$MODE.log" 2>&1 || { tail -5 "$D/$MODE.log"; echo "[identity] THE RUN FAILED ($D/$MODE.log)"; exit 1; }
+if [ "$MODE" = golden ]; then rm -rf "$D/golden"; mv "$D/run" "$D/golden"; echo "[identity] saved $D/golden"; exit 0; fi
+mv "$D/run" "$D/new"
+# not products: logs, times, locks, and the indexes / sidecars that record a file time
+products() { (cd "$1" && find . -type f ! -name '*.log' ! -name '*.time*' ! -name '*.stages.tsv' ! -name '*.lock' ! -name '*.key' ! -name '*.env' ! -name '*.pid' ! -name '*.asbin' ! -name '*.bam' ! -name '*.bai' ! -name '*.mmi' | LC_ALL=C sort); }
+body() { case $1 in *.gz) zcat "$1";; *) cat "$1";; esac | grep -av '^#tie_table\|^#as_table' || true; }
+bad=0; n=0
+diff <(products "$D/golden") <(products "$D/new") || { echo "[identity] the lists of products differ (above)"; bad=1; }
+while read -r f; do
+  [ -f "$D/new/$f" ] || continue
+  n=$((n + 1)); cmp -s <(body "$D/golden/$f") <(body "$D/new/$f") || { echo "[identity] DIFFERENT $f"; bad=1; }
+done < <(products "$D/golden")
+[ "$bad" = 0 ] && [ "$n" -gt 0 ] || { echo "[identity] NOT identical ($n files compared; golden/ and new/ kept in $D)"; exit 1; }
+rm -rf "$D/new"; echo "[identity] IDENTICAL: $n files"

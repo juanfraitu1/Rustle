@@ -13,7 +13,7 @@ H=$(cd "$(dirname "$0")" && pwd); R=$(cd "$H/.." && pwd); BIN=${RUSTLE_BIN:-$R/t
 mkdir -p "$O" && cd "$O" || exit 1
 say() { echo "[copies_families] $SC $*"; }
 if [ ! -s x.bam ]; then
-  minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p "${MAP_P:-0.1}" --secondary=yes -t "$T" "$FA" "$P/$SC.fq" 2> mm.err | samtools sort -@ 4 -o x.bam - && samtools index x.bam || { say "align FAILED"; exit 2; }
+  minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p "${MAP_P:-0.1}" --secondary=yes -t "$T" "$FA" "$P/$SC.fq" 2> mm.err | samtools sort -@ 4 -o x.tmp.bam - && samtools index x.tmp.bam && mv x.tmp.bam.bai x.bam.bai && mv x.tmp.bam x.bam || { say "align FAILED"; exit 2; }
 fi
 "$BIN/rustle" as-table --bam x.bam --out x.bam.as_table.tsv --threads 8 > as_table.log 2>&1 || say "as_table FAILED"
 UNPOOL=${UNPOOL:-1} "$BIN/rustle" copies-bench tied-share "$P/loci.gtf" x.bam x.bam.as_table.tsv "$P/$SC.truth.tsv" reads.txt 8 > reads.log 2>&1 || say "read provenance FAILED"

@@ -648,7 +648,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             let t0 = std::time::Instant::now();
             let seed_rows = sa::read_seeds(&std::fs::read_to_string(&seeds)?, max_side);
             let g = sa::Genome::new(
-                rustle::sedef::fasta::read_fasta(std::path::Path::new(&genome), None)
+                rustle::sedef::fasta::read_fasta(&genome)
                     .map_err(|e| anyhow::anyhow!("{genome}: {e}"))?,
             );
             let n_seeds = seed_rows.len();
@@ -824,52 +824,41 @@ fn count_transcripts(gtf: &str) -> Result<Vec<rustle::sample_counts::Tx>> {
 /// Per-transcript counts of one BAM's primary reads (`sample-counts`, `gtf-tpm --bam`).
 fn count_bam(txs: &[rustle::sample_counts::Tx], bam: &str, name: &str, split: rustle::sample_counts::Split) -> Result<Vec<f64>> {
     use anyhow::Context;
-    use noodles_sam::alignment::record::cigar::op::Kind;
     use rustle::sample_counts::count;
     let mut reader = rustle::bam::open_bam(bam, rustle::bam::bgzf_workers()).with_context(|| format!("open {bam}"))?;
     let header = reader.read_header()?;
     let refs: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
-    let reads = reader.records().filter_map(|r| {
-        let r = r.unwrap_or_else(|e| panic!("sample-counts: {bam}: {e}"));
+    // a record that cannot be read ends the pass and is the function's error (it used to be left out of the counts)
+    let mut bad = None;
+    let mut exons = |r: std::io::Result<noodles_bam::Record>| -> Result<Option<(String, Vec<(i64, i64)>)>> {
+        let r = r?;
         let fl = r.flags();
         if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() || fl.is_qc_fail() {
-            return None;
+            return Ok(None);
         }
-        let (Some(id), Some(st)) = (r.reference_sequence_id(), r.alignment_start()) else { return None };
-        let (id, mut p) = (id.ok()?, usize::from(st.ok()?) as i64 - 1);
-        let mut ex = vec![(p, p)];
-        for op in r.cigar().iter() {
-            let op = op.ok()?;
-            match op.kind() {
-                Kind::Match | Kind::Deletion | Kind::SequenceMatch | Kind::SequenceMismatch => {
-                    p += op.len() as i64;
-                    ex.last_mut().unwrap().1 = p;
-                }
-                Kind::Skip => {
-                    p += op.len() as i64;
-                    ex.push((p, p));
-                }
-                _ => {}
-            }
-        }
+        let Some(id) = r.reference_sequence_id().transpose()? else { return Ok(None) };
+        let mut ex = seed_pool::exons(&r)?;
         ex.retain(|e| e.1 > e.0);
-        (!ex.is_empty()).then(|| (refs[id].clone(), ex))
-    });
+        Ok((!ex.is_empty()).then(|| (refs[id].clone(), ex)))
+    };
+    let reads = reader.records().map_while(|r| exons(r).map_err(|e| bad = Some(e)).ok()).flatten();
     let (c, seen, comp) = count(txs, reads, split);
+    if let Some(e) = bad {
+        return Err(e.context(format!("sample-counts: {bam}")));
+    }
     eprintln!("[sample-counts] {name}: seen {seen}, compatible {comp}, unassigned {}", seen - comp);
     Ok(c)
 }
 
 fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rustle::sample_counts::Split) -> Result<()> {
     use anyhow::ensure;
+    use rayon::prelude::*;
     use std::io::Write;
     let (bams, names): (Vec<&str>, Vec<&str>) = (bams.split(',').collect(), samples.split(',').collect());
     ensure!(bams.len() == names.len(), "sample-counts: {} BAMs but {} sample names", bams.len(), names.len());
     let txs = count_transcripts(gtf)?;
-    let mut cols = Vec::new();
-    for (bam, name) in bams.iter().zip(&names) {
-        cols.push(count_bam(&txs, bam, name, split)?);
-    }
+    // four samples at a time: each is one pass over its BAM with its own decompression threads
+    let cols: Vec<Vec<f64>> = pool(bams.len().min(4))?.install(|| bams.par_iter().zip(&names).map(|(bam, name)| count_bam(&txs, bam, name, split)).collect::<Result<_>>())?;
     let mut w = std::io::BufWriter::new(std::fs::File::create(out)?);
     writeln!(w, "transcript_id\tgene_id\t{}", names.join("\t"))?;
     for (i, t) in txs.iter().enumerate() {
@@ -889,7 +878,7 @@ fn ea_open(fasta: &str) -> rustle::genome::IndexedFasta {
 
 use rustle::pool;
 
-/// tools/gtf_nmd.py in Rust (user ask 2026-12-19). Same bytes out; the Python file stays the reference.
+/// Nonsense-mediated decay calls per transcript (user ask 2026-12-19).
 mod gtf_nmd {
     use anyhow::{bail, Context, Result};
     use std::collections::{BTreeMap, HashMap};
@@ -2153,7 +2142,7 @@ mod seed_pool {
     }
 
     /// repick_primary.py `parts`: the alignment cut at its N operations -> exons
-    fn exons(r: &noodles_bam::Record) -> Result<Vec<(i64, i64)>> {
+    pub(super) fn exons(r: &noodles_bam::Record) -> Result<Vec<(i64, i64)>> {
         let Some(st) = r.alignment_start() else { return Ok(Vec::new()) };
         let mut p = usize::from(st?) as i64 - 1;
         let (mut s, mut ex) = (p, Vec::new());
@@ -3423,8 +3412,6 @@ pub mod one_read {
         Ok(Some(rustle::bam::cigar_introns(usize::from(st?) as i64 - 1, r)?.0))
     }
     type Names = HashMap<Chain, Vec<Vec<u8>>>;
-    /// one contig: primary reads per chain for the chains that hold an intron of `want`; with `exact`, the names of the
-    /// first two primary reads that have exactly one of those chains
     /// prim_scan of every contig of `contigs`, each read in windows of record starts (seed_pool::windows) so that threads
     /// share a long chromosome (speed 2026-12-18: one thread per contig left the step waiting for chr1). A contig's windows
     /// are joined in order, so the counts and the first two names of each chain are those of one pass over the contig.
@@ -3450,6 +3437,8 @@ pub mod one_read {
         }
         Ok(out)
     }
+    /// one contig: primary reads per chain for the chains that hold an intron of `want`; with `exact`, the names of the
+    /// first two primary reads that have exactly one of those chains
     fn prim_scan(bam: &str, contig: &str, span: (i64, i64), want: &HashSet<Iv>, exact: Option<&HashSet<&Chain>>) -> Result<(HashMap<Chain, u64>, Names)> {
         let (mut prim, mut names): (HashMap<Chain, u64>, Names) = Default::default();
         super::seed_pool::scan_span(bam, contig, span, |r| {

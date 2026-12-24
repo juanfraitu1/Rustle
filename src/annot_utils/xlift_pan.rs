@@ -7,7 +7,8 @@
 //! that library's depth; the anchor species dominates `single`.
 //! shortcut: the six tags and the tree are fixed; make them arguments when another panel is studied.
 
-use super::{g, int, introns, pm, read_gtf, Chain, Iv, Tsv};
+use rustle::guide::chain as introns;
+use super::{g, int, pm, read_gtf, Chain, Iv, Tsv};
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
 use rustle::{put_file, quoted, read_text};

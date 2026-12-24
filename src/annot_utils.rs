@@ -448,7 +448,7 @@ fn overlap_genes<'a>(ex: &[Iv], (ivs, starts, longest): &'a (Vec<(i64, i64, Stri
 }
 
 /// Python's `(st,) if st in "+-" else ("+", "-")`: `in` on a string is a substring test.
-fn strands(st: &str) -> Vec<&str> {
+pub(crate) fn strands(st: &str) -> Vec<&str> {
     if matches!(st, "" | "+" | "-" | "+-") { vec![st] } else { vec!["+", "-"] }
 }
 
@@ -536,7 +536,7 @@ fn gtf_names(annot: &str, src: &str, dst: &str) -> Result<()> {
 const GID: &str = "gene_id \"";
 
 /// eq_classes.merge_exons: the union of sorted exons, abutting ones joined.
-fn merge_exons(sorted: &[Iv]) -> Vec<Iv> {
+pub(crate) fn merge_exons(sorted: &[Iv]) -> Vec<Iv> {
     let mut out: Vec<Iv> = Vec::new();
     for &(a, b) in sorted {
         match out.last_mut() {
@@ -967,7 +967,7 @@ fn sd_label<'a>(copies: &'a HashMap<CopyKey, (String, String, Vec<Iv>)>, sedef: 
                     eprintln!("sdcore: this SEDEF BED has no CIGAR column (33 or 34); the UCSC track does not carry one, use a native SEDEF final.bed");
                     std::process::exit(1);
                 };
-                *cols.insert((cig, if f[20].contains('.') { 20 } else { 21 }))
+                *cols.insert((cig, rustle::sedef_identity_column(&f)))
             }
         };
         if f.len() <= cig.max(idc) {
@@ -1810,7 +1810,7 @@ fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Op
         per[1].1.difference(&per[0].1).count(),
         per[2].1.iter().filter(|g| !per[0].1.contains(*g) && !per[1].1.contains(*g)).count()
     );
-    if let Some(r) = reads {
+    if reads.is_some() {
         // {read: assembled loci within 10 ms of its best}
         let mut tied: HashMap<String, HashSet<String>> = HashMap::new();
         if let Some(p) = ties {
@@ -1864,7 +1864,6 @@ fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Op
             let n0: i64 = c.iter().filter(|(k, _)| k.starts_with("carried at no tied locus")).map(|(_, v)| v).sum();
             t += &format!("near-tied reads\tUNEXPLAINED: carried at no tied locus, all reasons\t{n0}\nnear-tied reads\tunexplained share\t{:.3}\n", n0 as f64 / tot.max(1) as f64);
         }
-        let _ = r;
     }
     rustle::put_file(&format!("{out}.layers.tsv"), &t)?;
     if let Some(p) = rescue_out {
@@ -1880,15 +1879,6 @@ fn support_tier(gtf: &str, table: &str, out: &str, reads: Option<&str>, ties: Op
 /// Python's lines of a text file: each without its `\n` (a carriage return stays).
 fn py_lines(text: &str) -> Vec<&str> {
     text.split_inclusive('\n').map(|l| l.strip_suffix('\n').unwrap_or(l)).collect()
-}
-
-/// Union-find root with path halving.
-fn root(p: &mut [usize], mut x: usize) -> usize {
-    while p[x] != x {
-        p[x] = p[p[x]];
-        x = p[x];
-    }
-    x
 }
 
 /// Inside each family of COPIES, loci joined by a stored alignment record of identity
@@ -1941,7 +1931,7 @@ fn family_tiers(copies: &str, pafs: &str, thr: f64, out: &str) -> Result<()> {
     }
     let mut p: Vec<usize> = (0..fam.len()).collect();
     for &(a, b) in &edges {
-        let (x, y) = (root(&mut p, a), root(&mut p, b));
+        let (x, y) = (rustle::uf_find(&mut p, a), rustle::uf_find(&mut p, b));
         p[x] = y;
     }
     let mut new: HashMap<usize, String> = HashMap::new();
@@ -1949,7 +1939,7 @@ fn family_tiers(copies: &str, pafs: &str, thr: f64, out: &str) -> Result<()> {
     for (f, ks) in &byf {
         let mut groups: IndexMap<usize, Vec<usize>> = IndexMap::new(); // in the order of each group's first locus
         for &k in ks {
-            groups.entry(root(&mut p, k)).or_default().push(k);
+            groups.entry(rustle::uf_find(&mut p, k)).or_default().push(k);
         }
         let multi: Vec<&Vec<usize>> = groups.values().filter(|g| g.len() > 1).collect();
         parts += usize::from(!multi.is_empty());
@@ -2056,18 +2046,18 @@ fn protein_tier(gtf: &str, units: &str, stage: &str, out: &str) -> Result<()> {
             p.push(p.len());
             p.len() - 1
         });
-        let (x, y) = (root(&mut p, i), root(&mut p, j));
+        let (x, y) = (rustle::uf_find(&mut p, i), rustle::uf_find(&mut p, j));
         p[x] = y;
     }
     let mut ids: HashMap<usize, usize> = HashMap::new();
     let mut o = create("union")?;
     o.write_all(hd.as_bytes())?;
     for (i, x) in u.iter().enumerate() {
-        let (r, k) = (root(&mut p, i), ids.len());
+        let (r, k) = (rustle::uf_find(&mut p, i), ids.len());
         o.write_all(row(&format!("U{}", ids.entry(r).or_insert(k)), x[2]).as_bytes())?;
     }
     for (j, r) in s.iter().enumerate() {
-        let (c, k) = (root(&mut p, u.len() + j), ids.len());
+        let (c, k) = (rustle::uf_find(&mut p, u.len() + j), ids.len());
         writeln!(o, "U{}\t{}\t{}\t{}", ids.entry(c).or_insert(k), r[cc], r[cs], r[ce])?;
     }
     o.flush()?;
@@ -2224,18 +2214,18 @@ fn piece_keep(rows: &[(&str, &str, &str, f64)], linked: &dyn Fn(&str, &str) -> b
         for a in 0..g.len() {
             for b in a + 1..g.len() {
                 if linked(rows[g[a]].2, rows[g[b]].2) {
-                    let (x, y) = (root(&mut p, a), root(&mut p, b));
+                    let (x, y) = (rustle::uf_find(&mut p, a), rustle::uf_find(&mut p, b));
                     p[x] = y;
                 }
             }
         }
         let mut size = vec![0; g.len()];
         for a in 0..g.len() {
-            size[root(&mut p, a)] += 1;
+            size[rustle::uf_find(&mut p, a)] += 1;
         }
         let mut lone: Option<usize> = None; // the most reads, then the first row
         for a in 0..g.len() {
-            let r = root(&mut p, a);
+            let r = rustle::uf_find(&mut p, a);
             if size[r] > 1 {
                 keep.insert(g[a]);
             } else if lone.map_or(true, |l| rows[g[a]].3 > rows[l].3) {

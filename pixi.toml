@@ -11,7 +11,7 @@ platforms = ["linux-64"]
 minimap2 = "==2.30"
 samtools = "==1.22.1"
 mmseqs2 = "==18.8cc5c"   # src/: one Command::new("mmseqs"); pinned 2026-12-10 at the version every result was made with
-# the pipeline itself runs no Python: this is for `rustle usage` plots (matplotlib) and the page builders under pages/
+# the pipeline itself runs no Python: matplotlib is for the plots of `rustle usage`, pysam, numpy and scipy for the job scripts under pages/
 python = "3.12.*"
 pysam = "*"
 numpy = "*"

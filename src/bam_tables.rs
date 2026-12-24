@@ -752,20 +752,10 @@ fn load_loci(gtf: &str) -> Result<Loci> {
         let mut e: Vec<Iv> = e.iter().copied().collect();
         e.sort_unstable();
         if union {
-            // the union of the locus's exons, each base once; abutting exons are one
-            let mut m: Vec<Iv> = Vec::new();
-            for (a, b) in e {
-                match m.last_mut() {
-                    Some(l) if a <= l.1 + 1 => l.1 = l.1.max(b),
-                    _ => m.push((a, b)),
-                }
-            }
-            e = m;
+            e = crate::annot_utils::merge_exons(&e);
         }
         let (c, st) = &loc[g];
-        // Python's `st not in "+-"` is a substring test: "", "+", "-" and "+-" count as a strand
-        let strands: Vec<&str> = if matches!(st.as_str(), "" | "+" | "-" | "+-") { vec![st] } else { vec!["+", "-"] };
-        for s in strands {
+        for s in crate::annot_utils::strands(st) {
             by.entry((c.clone(), s.to_string())).or_default().extend(e.iter().map(|&(a, b)| (a, b, g as u32)));
         }
     }
@@ -2727,12 +2717,11 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
         class.dedup();
         *classes.entry(class).or_default() += 1.0;
     }
-    // as the script: two classes that differ only in gaps whose weights both underflow to 0 become one class, with the
-    // count of the later one (its dict takes the weighted class as the key)
+    // two classes that differ only in gaps whose weights both underflow to 0 (a small T) are one class
     let weight = |gap: i64| if gap == 0 { 1.0 } else { (-(gap as f64) / t).exp() };
     let mut by_weight: indexmap::IndexMap<Vec<(&str, u64)>, f64> = Default::default();
     for (c, n) in &classes {
-        by_weight.insert(c.iter().map(|(l, g)| (l.as_str(), weight(*g).to_bits())).collect(), *n);
+        *by_weight.entry(c.iter().map(|(l, g)| (l.as_str(), weight(*g).to_bits())).collect()).or_default() += n;
     }
     let weighted: Vec<(Vec<(&str, f64)>, f64)> = by_weight.into_iter().map(|(c, n)| (c.into_iter().map(|(l, x)| (l, f64::from_bits(x))).collect(), n)).collect();
     let limit = rustle::env_parse("RUSTLE_EM_ROUNDS", 5000usize);

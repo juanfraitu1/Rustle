@@ -442,8 +442,7 @@ fn load_regions_bed(path: &str) -> Result<Regions> {
 }
 
 /// SEDEF rows with identity >= min_identity (1-based column `col`): both sides, merged per chromosome. Without `col`,
-/// fracMatch: column 21 when the first data row's field 21 is a fraction (published layout, CHM13 / gorilla tables),
-/// else 22 (upstream SEDEF's own layout, tools/sedef/run_sedef.sh), as rustle sd-core and tools/sdcore.py decide.
+/// `rustle::sedef_identity_column` of the first data row.
 fn sd98_regions_from_sedef(path: &str, min_identity: f64, col: Option<usize>) -> Result<Regions> {
     let mut per: HashMap<String, Vec<Iv>> = HashMap::new();
     let mut col = col;
@@ -454,7 +453,7 @@ fn sd98_regions_from_sedef(path: &str, min_identity: f64, col: Option<usize>) ->
             continue;
         }
         let col = *col.get_or_insert_with(|| {
-            let c = if f[20].contains('.') { 21 } else { 22 };
+            let c = rustle::sedef_identity_column(&f) + 1;
             eprintln!("[regions] identity = column {c} of {path}");
             c
         });
@@ -990,7 +989,7 @@ fn mad_median(vals: &[f64]) -> f64 {
 }
 
 /// The middle value, or the mean of the two middle ones. Not for an empty list.
-fn median(mut v: Vec<f64>) -> f64 {
+pub(crate) fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     let n = v.len();
     if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }

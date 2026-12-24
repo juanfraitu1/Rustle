@@ -373,6 +373,12 @@ pub fn supported_end(v: &[i64], up: i64, w: i64) -> i64 {
     win[win.len() / 2]
 }
 
+/// 0-based column of SEDEF's fracMatch (identity) in a table, from its first data row: 20 when that field is a fraction
+/// (the published CHM13 / gorilla tables), else 21 (upstream SEDEF, tools/sedef/run_sedef.sh).
+pub fn sedef_identity_column(row: &[&str]) -> usize {
+    if row[20].contains('.') { 20 } else { 21 }
+}
+
 /// A text file, inflated when the name ends in `.gz`.
 pub fn open_text(path: &str) -> anyhow::Result<Box<dyn std::io::BufRead>> {
     use anyhow::Context as _;

@@ -164,10 +164,6 @@ fn genes_of(t: &IndexMap<String, Tx>) -> IndexMap<String, Vec<String>> {
     gs
 }
 
-fn introns(ex: &[Iv]) -> Vec<Iv> {
-    rustle::introns_of(&ex).collect()
-}
-
 /// reads of the transcripts whose span contains an interval, same strand
 struct Span(HashMap<String, HashMap<String, HashMap<i64, Vec<(i64, i64, f64)>>>>);
 
@@ -310,7 +306,7 @@ fn lift(a_gtf: &str, a_fa: &str, b_fa: &str, out: &str, threads: usize, index: O
     // -> B's strand, chain kept, [(A intron, B intron, site in B)]; a gene can land on the other strand
     let placed = |x: &Tx, c: &str, raw: &str, lx: &[Iv]| -> Result<(String, i64, Vec<(Iv, Iv, i64)>)> {
         let st = if pm(&x.strand) { raw } else { "." };
-        let (ia, mut ib) = (introns(&x.ex), introns(lx));
+        let (ia, mut ib) = (rustle::guide::chain(&x.ex), rustle::guide::chain(lx));
         let kept = lx.len() == x.ex.len() && ib.iter().all(|(s, e)| e > s);
         if raw != if pm(&x.strand) { x.strand.as_str() } else { "+" } {
             ib.reverse(); // exon order along the genome is reversed
@@ -342,7 +338,7 @@ fn lift(a_gtf: &str, a_fa: &str, b_fa: &str, out: &str, threads: usize, index: O
     for (id, x) in &t {
         let (ex, gn) = (&x.ex, gene[id.as_str()]);
         let src = format!("{}:{}-{}:{}", x.c, ex[0].0 + 1, ex[ex.len() - 1].1, x.strand);
-        let sa: Vec<i64> = introns(ex).iter().map(|(a, b)| site(&fa, &x.c, &x.strand, *a, *b)).collect::<Result<_>>()?;
+        let sa: Vec<i64> = rustle::guide::chain(ex).iter().map(|(a, b)| site(&fa, &x.c, &x.strand, *a, *b)).collect::<Result<_>>()?;
         let ssa: i64 = sa.iter().sum();
         multi += (ex.len() > 1) as usize;
         let Some((c, raw, lx)) = l.get(id) else {
@@ -510,7 +506,7 @@ fn boundary_check(items: &[((String, i64, i64), Kb)], b: &[&str], out: &str, thr
     let (s, lg) = (read_gtf(b[0])?, read_gtf(&format!("{out}.lifted.gtf"))?);
     let mut byi: HashMap<(&str, i64, i64), Vec<&str>> = HashMap::new();
     for (t, x) in &s {
-        for i in introns(&x.ex) {
+        for i in rustle::guide::chain(&x.ex) {
             byi.entry((&x.c, i.0, i.1)).or_default().push(t);
         }
     }
@@ -593,7 +589,7 @@ fn compare(out: &str, b_gtf: &str, bam: Option<&str>, threads: usize, boundary: 
     let span = Span::new(bt.values());
     let (mut usage, mut chains): (HashMap<Kb, f64>, HashSet<(&str, &str, Vec<Iv>)>) = Default::default();
     for x in bt.values() {
-        let ib = introns(&x.ex);
+        let ib = rustle::guide::chain(&x.ex);
         for (s, e) in &ib {
             *usage.entry((x.c.clone(), x.strand.clone(), *s, *e)).or_insert(0.0) += x.reads;
         }
@@ -677,7 +673,7 @@ fn compare(out: &str, b_gtf: &str, bam: Option<&str>, threads: usize, boundary: 
             "chain_broken"
         } else {
             let x = l.get(*t).with_context(|| format!("{t} is not in {out}.lifted.gtf"))?;
-            let ib = introns(&x.ex);
+            let ib = rustle::guide::chain(&x.ex);
             let st: Vec<&str> = ib.iter().map(|(s, e)| status.get(&(x.c.clone(), x.strand.clone(), *s, *e)).copied().unwrap_or("not_judged")).collect();
             let has = |k: &str| st.contains(&k);
             if chains.contains(&(x.c.as_str(), x.strand.as_str(), ib)) {
@@ -754,7 +750,7 @@ fn estimate_chains(prefix: &str) -> Result<IndexMap<Chain, Vec<Iv>>> {
     let mut c = IndexMap::new();
     for (t, x) in read_gtf(&format!("{prefix}.lifted.gtf"))? {
         if ok.contains(t.as_str()) && pm(&x.strand) {
-            c.entry((x.c, x.strand, introns(&x.ex))).or_insert(x.ex);
+            c.entry((x.c, x.strand, rustle::guide::chain(&x.ex))).or_insert(x.ex);
         }
     }
     Ok(c)
@@ -811,7 +807,7 @@ mod tests {
             ("c1", "transcript", 1, 100, "+", "g", "t2", 10), ("c1", "exon", 1, 100, "+", "g", "t2", 0), ("c2", "exon", 5, 9, "-", "g", "t3", 0)]));
         let t = read_gtf(&format!("{o}.a.gtf"))?;
         let gs = genes_of(&t);
-        assert!(t["t1"].ex == [(0, 10), (50, 100)] && t["t1"].reads == 30.0 && t["t3"].reads == 1.0 && introns(&t["t1"].ex) == [(10, 50)]);
+        assert!(t["t1"].ex == [(0, 10), (50, 100)] && t["t1"].reads == 30.0 && t["t3"].reads == 1.0 && rustle::guide::chain(&t["t1"].ex) == [(10, 50)]);
         assert_eq!(gs.iter().map(|(k, v)| (k.as_str(), v.join(" "))).collect::<Vec<_>>(), [("g", "t1 t2".to_string()), ("g.2", "t3".to_string())]);
         let sp = Span::new(t.values());
         assert!(sp.depth("c1", "+", 10, 50) == 40.0 && sp.depth("c1", "-", 10, 50) == 0.0);

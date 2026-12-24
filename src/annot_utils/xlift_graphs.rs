@@ -8,7 +8,8 @@
 //!   haplotypes (HAP1:COPY / HAP2:COPY). OUT.famgraphs/FAMILY/{g2g.tsv, isoforms.tsv (each isoform x each place: junctions
 //!   carried, chain kept), carried.tsv (each PSV / ALLELE / MIXED site x each place: the base the place spells), places.tsv},
 //!   OUT.famgraphs/famgraphs.paths.tsv (the input of `graph tree`), OUT.famgraphs.tsv.
-use super::{genes_of, introns, pm, read_gtf, write, Tsv, Tx};
+use rustle::guide::chain as introns;
+use super::{genes_of, pm, read_gtf, write, Tsv, Tx};
 use crate::graph::build::{add_haplotypes, build, frame, locus, read_phased, Assembly, Loci, Place, Store, PAD};
 use crate::graph::compare::{self, Graph, Iv};
 use crate::graph::{each, gfa, need, site_colors, Gfa, SiteKind, Step};

@@ -251,7 +251,7 @@ pub fn project_genome(seqs: &mut [(String, Vec<u8>)], masked: bool) -> Projectio
 /// length. A record without a name, two records with one name, sequence data before the first '>' (or a file that is
 /// not FASTA), or a file without records is refused.
 pub fn read_genome(path: &Path) -> Result<Vec<(String, Vec<u8>)>> {
-    let recs = fasta::read_fasta(path, None).map_err(|e| anyhow!("reading {}: {e}", path.display()))?;
+    let recs = fasta::read_fasta(&path.display().to_string()).map_err(|e| anyhow!("reading {}: {e}", path.display()))?;
     let mut seen = HashSet::new();
     let mut out = Vec::with_capacity(recs.len());
     for (header, seq) in recs {

@@ -1031,13 +1031,6 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
     if p.min_uppercase > 0 && !p.genome_groups {
         let live: Vec<usize> = (0..kept.len()).filter(|&i| kept[i].ok && !kept[i].self_pair).collect();
         let mut group: Vec<usize> = (0..kept.len()).collect();
-        fn root(g: &mut [usize], mut x: usize) -> usize {
-            while g[x] != x {
-                g[x] = g[g[x]];
-                x = g[x];
-            }
-            x
-        }
         let mg = p.max_gap as i64;
         for &i in &live {
             for &j in &live {
@@ -1048,7 +1041,7 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
                 let ga = y.ra0 as i64 - x.ra1 as i64;
                 let gb = if x.strand == '-' { x.rb0 as i64 - y.rb1 as i64 } else { y.rb0 as i64 - x.rb1 as i64 };
                 if ga >= -mg && gb >= -mg && ga.min(gb) <= mg {
-                    let (ri, rj) = (root(&mut group, i), root(&mut group, j));
+                    let (ri, rj) = (crate::uf_find(&mut group, i), crate::uf_find(&mut group, j));
                     group[ri] = rj;
                 }
             }
@@ -1056,11 +1049,11 @@ fn refine_block(b: &Block, seqs: &HashMap<String, Vec<u8>>, p: &RefineParams) ->
         let mut sums: HashMap<usize, (u64, u64, u64)> = HashMap::new();
         for &i in &live {
             let (m, a, b) = up_stats[i];
-            let e = sums.entry(root(&mut group, i)).or_default();
+            let e = sums.entry(crate::uf_find(&mut group, i)).or_default();
             *e = (e.0 + m, e.1 + a, e.2 + b);
         }
         for &i in &live {
-            let (m, a, b) = sums[&root(&mut group, i)];
+            let (m, a, b) = sums[&crate::uf_find(&mut group, i)];
             if m < p.min_uppercase || a < p.min_uppercase || b < p.min_uppercase {
                 kept[i].repeat = true;
                 kept[i].bed = None;
@@ -1267,13 +1260,6 @@ fn link_pieces(recs: &[(Refined, BlockAnchors)], mut ids: Vec<usize>, seqs: &Has
     let mg = p.max_gap as i64;
     ids.sort_by_key(|&i| (recs[i].0.ra0, recs[i].0.rb0));
     let mut group: Vec<usize> = (0..ids.len()).collect();
-    fn root(g: &mut [usize], mut x: usize) -> usize {
-        while g[x] != x {
-            g[x] = g[g[x]];
-            x = g[x];
-        }
-        x
-    }
     for n in 0..ids.len() {
         let x = &recs[ids[n]].0;
         for m in n + 1..ids.len() {
@@ -1292,7 +1278,7 @@ fn link_pieces(recs: &[(Refined, BlockAnchors)], mut ids: Vec<usize>, seqs: &Has
             if !(same_diag || (ga >= -mg && gb >= -mg && gb <= GROUP_MAX_GAP)) {
                 continue;
             }
-            let (rn, rm) = (root(&mut group, n), root(&mut group, m));
+            let (rn, rm) = (crate::uf_find(&mut group, n), crate::uf_find(&mut group, m));
             if rn == rm {
                 continue;
             }
@@ -1309,7 +1295,7 @@ fn link_pieces(recs: &[(Refined, BlockAnchors)], mut ids: Vec<usize>, seqs: &Has
     }
     let mut out: HashMap<usize, Vec<usize>> = HashMap::new();
     for n in 0..ids.len() {
-        out.entry(root(&mut group, n)).or_default().push(ids[n]);
+        out.entry(crate::uf_find(&mut group, n)).or_default().push(ids[n]);
     }
     out.into_values().collect()
 }

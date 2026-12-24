@@ -3,7 +3,7 @@
 #
 #   tools/rlock.sh heavy <cmd...>   one at a time: assemblies, minimap2, cargo build/test, anything > 2 GB or > 3 min
 #   tools/rlock.sh light <cmd...>   up to LIGHT_SLOTS (default 2) at a time, ALSO while a heavy job runs: gffcompare,
-#                                   python scoring, small assemblies (< 2 GB RSS, < 3 min) — never a build or minimap2
+#                                   scoring, small assemblies (< 2 GB RSS, < 3 min) — never a build or minimap2
 #
 # Both classes wait up to RLOCK_WAIT s (default 900) and run the command under `timeout RLOCK_TIMEOUT` (default 600),
 # in the foreground. Light slots are separate lock files, so light jobs never block a heavy one and vice versa; the

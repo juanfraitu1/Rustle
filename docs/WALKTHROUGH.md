@@ -23,7 +23,7 @@
 ```bash
 git clone https://github.com/juanfraitu1/Rustle && cd Rustle
 # pixi (https://pixi.sh) is the only thing to install first. The `full` environment holds the Rust toolchain, a C
-# compiler, minimap2 2.30, samtools and python3 with pysam / numpy / scipy, each at a pinned version.
+# compiler, minimap2 2.30, samtools and python3 with matplotlib (plots only), each at a pinned version.
 pixi install -e full && pixi shell -e full       # stay in this shell for everything below
 cargo build --release                            # about 4 min on 72 cores
 pixi run -e full build-minimap2-gate             # optional: the gene-family stage is about 5x slower without it

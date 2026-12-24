@@ -40,7 +40,7 @@ pixi run -e full test      # cargo test --release
 - Always `--release`; send cargo output to a file (a pipe hides the exit code). `cargo check --profile quick` is the fastest type check.
 - One test file: `cargo test --release pipeline_seed_pool::` (all of `tests/` is one program, `tests/main.rs`).
 - Behaviour-preserving changes are proven by `cmp` of the products against a build of the previous commit on the same inputs, on the
-  bundled example and on one real sample; `tools/identity_check.sh golden|check` is a scripted version.
+  bundled example and on one real sample; `tools/identity_check.sh golden|check` does the example.
 - A new command: a file in the hub's folder, a `Cmd` variant whose doc comment is the help text, a unit test. Names are unique across
   the hubs (a test checks it).
 

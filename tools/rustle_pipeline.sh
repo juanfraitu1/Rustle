@@ -192,7 +192,7 @@
 #             Nothing is dropped: a family member that is found stays available. RUSTLE_COPIES_DROP=1 drops the
 #             homology_only loci instead. Costs a second assembly at a floor of one read, a families run on the
 #             candidates and one BAM pass (gorilla OR6737: about 7 min). If it fails, the report is made on PREFIX.gtf
-#             and the stage still succeeds. PREFIX.gtf itself is never changed. Needs python3 + pysam for the test.
+#             and the stage still succeeds. PREFIX.gtf itself is never changed.
 #   copies_bench   OPT-IN, never in `all`: the VALIDATION of copies, planted reads of known origin for every assembler on PATH
 #             (`rustle copies-bench` + tools/run_tools.sh) -> PREFIX.copies_bench.tsv. With --gff ANNOT.gff3.gz: the named
 #             families of the annotation (DENOVO_CAT_TSV = its gene table, human CHM13). Without --gff: this run's own families
@@ -211,7 +211,7 @@
 #             RUSTLE_PSEUDOGENES_READS=1 read lower-scoring records and need RUSTLE_MAP_P=0.1.
 #             Without -uf minimap2 takes the strand from the splice sites (`ts`), which the assembler honours; the
 #             orienting places the unspliced reads. Logs PREFIX.map.orient.log, PREFIX.map.mm2.log. Refuses an existing
-#             PREFIX.bam. Needs minimap2, samtools, python3. Not measured on real nanopore reads yet.
+#             PREFIX.bam. Needs minimap2, samtools. Not measured on real nanopore reads yet.
 #   haplotypes  DEFAULT side product of `all` (user 2026-12-08, register 2213; RUSTLE_HAPLOTYPES=0 = off): the two haplotypes
 #             of each gene outside the families, from the substitutions its reads carry together (no annotation, no
 #             variant caller), then isoform use and junction use by haplotype (Fisher test per intron, as longcallR).
@@ -260,7 +260,7 @@
 #             crosses >= 2 exon junctions cleanly at identity >= 0.80 (`rustle pseudogene-places`) -> PREFIX.pseudogene_places.tsv
 #             (every place, expressed or silent, with its parent locus) and PREFIX.pseudogene_places.gtf (zero-read models of
 #             the silent ones: a separate layer, never the assembly). Three human samples: parent right 0.91-0.95, about 4 in
-#             10 annotated processed pseudogenes of expressed parents reached. Needs PREFIX.gtf, --fasta, minimap2 (`rustle pseudogene-places`; no python3 since row 2570).
+#             10 annotated processed pseudogenes of expressed parents reached. Needs PREFIX.gtf, --fasta, minimap2 (`rustle pseudogene-places`).
 #             RUSTLE_PSEUDOGENES_READS=1 (opt-in, registers 2423 / 2430; needs --bam with all secondaries, -N 50 -p 0.1 = `map` with RUSTLE_MAP_P=0.1: a slim BAM
 #             loses 0.93-0.97 of them) adds READ places: secondaries that run straight through >= 2 of their primary's introns,
 #             >= 10 reads, every one under 0.7 of its primary's ms -> PREFIX.pseudogene_places.reads.tsv, and the silent ones the
@@ -314,7 +314,7 @@
 #             What it is NOT: `apart` is a removed copy under half the time, a second allele gives a sequence too, the
 #             rule calls 4 in 10 removed copies, and the transcripts of a missing copy are not modelled (a model on
 #             PLACED_i follows the nearest known copy). Needs PREFIX.fam.copies.tsv, --fasta, the run's score table,
-#             minimap2, samtools, python3 + pysam. RUSTLE_PLACED_PRESET = the minimap2 preset of the reads (-x splice:hq -uf).
+#             minimap2, samtools. RUSTLE_PLACED_PRESET = the minimap2 preset of the reads (-x splice:hq -uf).
 #             Hallmark columns of PREFIX.placed.tsv (rows 2471, 2475, 2478; read from the run's BAM, before placing):
 #             equidistance, clip_excess, junction_novelty, hallmarks, rule_c: they rank, they do not decide. When it works
 #             and when not, with worked examples (test_data/missing_copy_example/run.sh): docs/FAMILIES.md, chapter "Missing copies: stage `placed`".
@@ -507,7 +507,7 @@
 #   a leaf of that locus's family. The family tables themselves are not changed.
 #   (a multi-sample `all` runs without the repair unless RUSTLE_SHORTEXONS=1, like single-sample `all`: audit 2026-12-07)
 #   RUSTLE_SHORTEXONS (row 1878, user 2026-11-22): `assemble` named on its own repairs reads that skip an exon of <= 15 bp before it
-#                              assembles (unset = 1; inside `all` unset = 0; 1 / 0 force it); needs python3 with pysam and room for a
+#                              assembles (unset = 1; inside `all` unset = 0; 1 / 0 force it); needs room for a
 #                              second BAM copy while it runs (RUSTLE_SHORTEXONS_KEEP=1 keeps PREFIX.shortexons.d; the floor-1 runs of
 #                              oneread / multicopy / copies then assemble it instead of repairing again). PREFIX.ranked.gtf (rows 1880 / 1884; written by the oneread step,
 #                              RUSTLE_RANKED_LIST=0 = off) = one ranked list: PREFIX.final.gtf by reads, then the one-read chains by score;
@@ -516,7 +516,7 @@
 #   tools/rustle_pipeline.sh shortexons --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1753 / 1754 / 1757): PREFIX.shortexons.gtf = the default
 #                              assembly of the reads after those that skip an exon of <= 15 bp are rewritten through it (another read spells
 #                              the exon, or >= 2 reads carry its bases and one splice-flanked site of the intron fits); repairs a small class,
-#                              no consistent effect on precision; needs python3 with pysam; PREFIX.gtf is not touched. The inner assemble is the
+#                              no consistent effect on precision; PREFIX.gtf is not touched. The inner assemble is the
 #                              default one (RUSTLE_* switches apply, command-line assemble options do not); while it runs, PREFIX.shortexons.d
 #                              holds a second copy of the BAM (peak about twice its size), removed at the end
 #   tools/rustle_pipeline.sh earlyends --bam B --fasta G --out PREFIX [--threads N]   (register 1721 / 1722; also the last step of `all`, RUSTLE_EARLYENDS=0 = off): PREFIX.earlyends.gtf = PREFIX.gtf plus
@@ -634,7 +634,7 @@
 #   RUSTLE_LONG_INTRON_RIVAL   unset = 1 (DEFAULT since 2026-12-19, user, row 2511; 0 = off): PREFIX.final.gtf loses the transcripts carrying an intron > 200 kb
 #                         when >= half of its primary reads have another record within AS 10 without one (a shorter splice or
 #                         unspliced: a cross-copy jump that minimap2 -G 400k allows). Held out 0-3 introns, no correct chain; mouse ES 67.
-#                         Needs python3 + samtools (unset and no samtools: skipped with a warning); list in PREFIX.long_introns.tsv.
+#                         Needs samtools (unset and no samtools: skipped with a warning); list in PREFIX.long_introns.tsv.
 #   --seed-ties strict|all|gated   (RUSTLE_SEED_TIES)
 #                         strict (DEFAULT since 2026-12-09, user, row 2241) = the main assembly reads ONLY primaries with
 #                         mapping quality >= RUSTLE_SEED_MIN_MAPQ (0 = EVERY primary: DEFAULT since 2026-12-09, user,
@@ -696,8 +696,7 @@
 #   RUSTLE_POLISH_TES_EXTEND=on adds `--polish-tes-extend` to `assemble` (default unset = off; register 1488);
 #   RUSTLE_MONO_MODEL=cluster adds `--mono-model` to `assemble` (default unset = off; register 1489);
 #   RUSTLE_FINAL_SUBCHAIN=drop|off: the sub-chain drop as a fourth final.gtf layer (default drop, register 1498);
-#   RUSTLE_PYTHON=python3: the interpreter of the stages that still run a tools/ script. Assign's skip lists (RUSTLE_EXCLUDE_BED /
-#     RUSTLE_EXCLUDE_SOFTMASK / RUSTLE_EXCLUDE_FASTA / RUSTLE_ANNOTATED_ONLY) are annot_utils commands and need none (register 2570).
+#   RUSTLE_PYTHON=python3: the interpreter of the volcano plot of stage usage, the only Python any stage runs.
 #   RUSTLE_EXCLUDE_SOFTMASK=0.9 (opt-in, register 1690): assign skips families whose copies are mostly soft-masked (>= that
 #     share of exon bases lowercase in --fasta): satellite and transposon-class families, on any masked genome, no BED needed.
 #     Does not catch rRNA reliably. May be set together with RUSTLE_EXCLUDE_BED (the lists are joined).
@@ -778,8 +777,8 @@
 #     own binary instead): SEDEF's table without its 8-12 h search (Soto families: CHM13 ARI 0.919 v SEDEF 0.923; apes pair
 #     P / R 0.977-0.992 v SEDEF's).
 # `families` is the DE NOVO mode (loci from the assembled GTF). The GUIDED mode (loci = the annotation's gene and
-# pseudogene bodies, PREREG_heldout_families_2026-09-20 §2) is not a driver stage: figures/_families_recovery.py
-# (guided_families) runs its recipe step by step. Every product carries the PREFIX.
+# pseudogene bodies, PREREG_heldout_families_2026-09-20 §2) is not a driver stage (its recipe: git show
+# python-2026-12-23:figures/_families_recovery.py, guided_families). Every product carries the PREFIX.
 set -euo pipefail
 (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) || { echo "[rustle_pipeline] needs bash 4.4 or newer (this is $BASH_VERSION): empty arrays are expanded under set -u" >&2; exit 2; }
 # Run from a snapshot of this file (round-9 audit): bash reads a script as it executes it, so an edit or `git pull` of the
@@ -810,8 +809,7 @@ case "$STAGE" in
     exit 0;;
 esac
 ORIG_ARGS=("$@")
-# Multi-sample runs (a comma in --bam): tools/rustle_samples.sh takes the whole call (pool, then split). A `case "$STAGE"` block
-# at column 0, so figures/samples.py's driver_stage_code leaves it out of every stage's hash; one BAM never enters it.
+# Multi-sample runs (a comma in --bam): tools/rustle_samples.sh takes the whole call (pool, then split). One BAM never enters it.
 case "$STAGE" in
   *) for ((i = 0; i + 1 < ${#ORIG_ARGS[@]}; i++)); do
        if [ "${ORIG_ARGS[$i]}" = --bam ] && [[ "${ORIG_ARGS[$((i + 1))]}" == *,* ]]; then
@@ -910,9 +908,7 @@ done
 # (families' all-vs-all, as_table, the flag scan and verdict, the index build; round-37 audit). The settings records keep
 # $THREADS, so a resumed run is not rerun for it.
 JOB_THREADS=$THREADS; [ "$THREADS_SET" = 1 ] || JOB_THREADS=${SLURM_CPUS_PER_TASK:-$(nproc)}
-# --candidates and --legacy-catalog name two different copy tables for assign: refused together, whatever the stage. Written
-# as a `case "$STAGE"` block, as the final dispatch is, so figures/samples.py's driver_stage_code leaves it out of every
-# stage's code hash: it refuses a call and changes no product.
+# --candidates and --legacy-catalog name two different copy tables for assign: refused together, whatever the stage.
 case "$STAGE" in
   *) if [ "$CANDIDATES" = 1 ] && [ "$LEGACY_CATALOG" = 1 ]; then
        echo "[rustle_pipeline] --candidates and --legacy-catalog exclude each other (assign reads the families' copy table with its candidates, or the legacy catalog): drop one" >&2; exit 2
@@ -993,8 +989,7 @@ fi
 # sd/<md5 of the FASTA>-<md5 of sd-scan's version key, 8 hex>/genome.sd.*. PREFIX.sd.prefix names the cached prefix
 # that `rustle mcl-families --emit-hierarchy --sd-cache` takes; it is removed first and written only after a hit or a finished
 # scan, so a failed run leaves none. Needs --fasta and --out only (no BAM), so it is a stage function plus a
-# `case "$STAGE"` block that exits before the shared --bam check: figures/samples.py's driver_stage_code leaves every
-# other stage's code hash as it was.
+# `case "$STAGE"` block that exits before the shared --bam check.
 # The entry is marked done by DONE, written last: one `name<TAB>bytes` line per file of the entry (every genome.sd.* file
 # and key.tsv), as src/family.rs's cache entries do. A hit needs the cache on (--no-cache always scans, into the same
 # entry), a non-empty DONE and every listed file present with its listed size; anything else is a miss (an empty DONE,
@@ -1220,8 +1215,7 @@ case "$STAGE" in
           if [[ "$_a" == [yY]* ]]; then
             case "$_rt" in flnc|ccs|ont-cdna|ont-drna) ;; *) read -rp "Read type (flnc, ccs, ont-cdna, ont-drna): " _rt || _rt=;; esac
 # One writer per PREFIX (audit 2026-11-18): two sessions running `all --out X` deleted each other's X.final.* and both wrote
-# X.gtf. Only the invocation the user started takes the lock; the stages it runs as children inherit it. A `case "$STAGE"`
-# block at column 0, so figures/samples.py's driver_stage_code leaves it out of every stage's hash.
+# X.gtf. Only the invocation the user started takes the lock; the stages it runs as children inherit it.
 # shortcut: a background index build of a failed run still holds the lock, so a rerun is refused until it ends.
 case "$STAGE" in
   all|merged|assemble|families|assign) if [ "${RP_OWNER_PID:-}" = "$$" ]; then
@@ -2602,7 +2596,7 @@ stage_multicopy() {
 # siblings: OPT-IN, named only (register 1628; never part of `all`). $OUT.sibling.gtf = $OUT.gtf + the chains a family sibling's
 # model projects onto a member that exactly one primary alignment carries, from a read with no rival placement (AS table).
 # Quality bar passed on three samples (correct share above the 2-read chains), yield bar failed (12-20 correct chains a
-# sample): the user ported it as opt-in 2026-11-11. $OUT.gtf and every other product are untouched. Needs python3 + pysam
+# sample): the user ported it as opt-in 2026-11-11. $OUT.gtf and every other product are untouched. Commands
 # (`rustle project-models`; the chain choice is `rustle sibling-chains`).
 stage_siblings() {
   local f; for f in gtf fam.copies.tsv molecules.tsv; do
@@ -3019,8 +3013,7 @@ stage_families() {
   fi
   # RUSTLE_REPRESENTATIVE=most-reads|most-junctions (unset = nothing passed: the binary's default, most-reads, the earlier
   # products byte for byte; `most-reads` names that default): rustle mcl-families --representative, which transcript represents each
-  # de novo locus (docs/archive/2026-10/PREREG_locus_representative_rule_2026-10-04.md). Read here, in this stage's code alone, so that
-  # figures/samples.py's driver_stage_code leaves the other stages' code hashes as they were.
+  # de novo locus (docs/archive/2026-10/PREREG_locus_representative_rule_2026-10-04.md).
   local rep=()
   case "${RUSTLE_REPRESENTATIVE:-}" in
     "") ;;
@@ -3112,7 +3105,7 @@ stage_families() {
   # start here and run beside the copy labels and sd_core; their lines are printed at their old place
   # the loci FASTA (hundreds of MB) and the gate table were inputs of the all-vs-all only: nothing reads them again, and the
   # alignment cache is keyed on the FASTA's bytes as they were written (file census of the speed audit, 2026-12-07)
-  # RUSTLE_KEEP_INTERMEDIATES=1 keeps them and PREFIX.fam.unspliced.d (bench/rep_rule, bench/famhmm --targets, retro_judge.py read them)
+  # RUSTLE_KEEP_INTERMEDIATES=1 keeps them and PREFIX.fam.unspliced.d
   [ "${RUSTLE_KEEP_INTERMEDIATES:-0}" = 1 ] || rm -f "$OUT.fam.loci.fa" "$OUT.fam.loci.gate.tsv"
   local um_pid=""
   if [ "${RUSTLE_UNSPLICED_MEMBERS:-1}" = 1 ] && [ -s "$FAM_GTF" ] && [ -s "$OUT.fam.copies.tsv" ]; then
@@ -3223,8 +3216,7 @@ stage_candidates() {
 # swept over PREFIX.regions.txt (fam_regions). With --candidates and flagged candidates (PREFIX.aug.families.txt from the
 # candidates stage of this families run): assign_with_candidates; candidate products present without --candidates are not
 # used (one line says so). --legacy-catalog: the legacy catalog PREFIX.cat.* over whole contigs, as the stage ran before
-# 2026-10-02. The three helpers are defined inside the stage (they are its code alone: figures/samples.py's driver_stage_code
-# then keeps them out of the other stages' code hashes).
+# 2026-10-02. The three helpers are defined inside the stage: only it uses them.
 # copies (register 1903): the family report of this run. Reads PREFIX.gtf (or the families' GTF) and PREFIX.fam.copies.tsv only.
 stage_copies() {
   # RUSTLE_COPIES_EXTEND=1: the multi-copy extension first (near-tied multimappers seed the copies, floor-1 rescue inside families)
@@ -4088,8 +4080,6 @@ stage_all() {
   fi
   # families, assign, index and flag all run minimap2: a missing one fails at start, not after the assembly (round-13 audit)
   command -v "${RUSTLE_MINIMAP2:-minimap2}" > /dev/null || { echo "[rustle_pipeline] no ${RUSTLE_MINIMAP2:-minimap2} on PATH (families, assign and flag run it); set RUSTLE_MINIMAP2 or PATH" >&2; exit 2; }
-  # (audit 2026-12-17: the pysam / numpy check of 2026-12-13 is gone: the default copies stage runs Rust only; register 2570: so is
-  # round 52's python3 check for assign's skip lists, which are all annot_utils now)
   if [ "$CANDIDATES" = 0 ] && [ -z "${RUSTLE_EXCLUDE_BED+x}" ] && [ -s "$FASTA.exclude.bed" ]; then export RUSTLE_EXCLUDE_BED=$FASTA.exclude.bed; fi   # the sidecar, as assign resolves it
   if [ "$NO_FLAG" = 0 ]; then
     # no --index: the default profile builds the shared FASTA.splice.I<GB>G.mmi (index stage); --low-mem aligns against the FASTA itself,

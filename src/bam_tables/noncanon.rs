@@ -52,10 +52,6 @@ fn load(gtf: &str) -> Result<indexmap::IndexMap<String, Tx>> {
     Ok(m)
 }
 
-fn chain(ex: &[Iv]) -> Vec<Iv> {
-    rustle::introns_of(&ex).collect()
-}
-
 struct Genome<'a> {
     fa: &'a rustle::genome::IndexedFasta,
     contig: &'a str,
@@ -320,16 +316,16 @@ fn scale_tpm(l: &str, k: f64) -> String {
 pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &str, threads: usize) -> Result<()> {
     let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?;
     let (b, m) = (load(base)?, load(majority)?);
-    let have: HashSet<(&str, Vec<Iv>)> = b.values().filter(|t| t.ex.len() > 1).map(|t| (t.contig.as_str(), chain(&t.ex))).collect();
+    let have: HashSet<(&str, Vec<Iv>)> = b.values().filter(|t| t.ex.len() > 1).map(|t| (t.contig.as_str(), rustle::guide::chain(&t.ex))).collect();
     // candidates: majority transcripts with a chain the base lacks and >= 1 non-canonical intron
     let mut cand: Vec<(&String, &Tx, Vec<Iv>)> = Vec::new();
     let mut want: HashMap<&str, HashSet<Iv>> = HashMap::new();
     for (id, t) in &m {
-        if t.ex.len() < 2 || have.contains(&(t.contig.as_str(), chain(&t.ex))) {
+        if t.ex.len() < 2 || have.contains(&(t.contig.as_str(), rustle::guide::chain(&t.ex))) {
             continue;
         }
         let g = Genome { fa: &fa, contig: &t.contig };
-        let nc: Vec<Iv> = chain(&t.ex).into_iter().filter(|&(s, e)| g.canon(s, e).is_none()).collect();
+        let nc: Vec<Iv> = rustle::guide::chain(&t.ex).into_iter().filter(|&(s, e)| g.canon(s, e).is_none()).collect();
         if !nc.is_empty() {
             want.entry(t.contig.as_str()).or_default().extend(nc.iter().copied());
             cand.push((id, t, nc));

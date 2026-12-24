@@ -475,12 +475,6 @@ struct Feat {
 
 type Hall = (Option<Feat>, Option<i64>); // at the locus; NM at the best place elsewhere
 
-fn median(mut v: Vec<f64>) -> f64 {
-    v.sort_by(f64::total_cmp);
-    let n = v.len();
-    if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
-}
-
 /// the cluster's / the locus's other reads -> [clip excess, junction novelty, equidistance]
 fn cluster_feats(c: &[&Hall], r: &[&Hall]) -> [Option<f64>; 3] {
     let c: Vec<(&Feat, Option<i64>)> = c.iter().filter_map(|x| x.0.as_ref().map(|f| (f, x.1))).collect();
@@ -488,7 +482,7 @@ fn cluster_feats(c: &[&Hall], r: &[&Hall]) -> [Option<f64>; 3] {
     if c.is_empty() {
         return [None; 3];
     }
-    let clip = median(c.iter().map(|x| x.0.clip).collect()) - if r.is_empty() { 0.0 } else { median(r.iter().map(|x| x.clip).collect()) };
+    let clip = crate::soto::median(c.iter().map(|x| x.0.clip).collect()) - if r.is_empty() { 0.0 } else { crate::soto::median(r.iter().map(|x| x.clip).collect()) };
     let mut jn = None;
     if r.len() >= 10 {
         let mut used: FxHashMap<Iv, usize> = FxHashMap::default();
@@ -500,7 +494,7 @@ fn cluster_feats(c: &[&Hall], r: &[&Hall]) -> [Option<f64>; 3] {
         let rare = 0.02 * r.len() as f64;
         jn = Some(c.iter().filter(|x| x.0.chain.iter().any(|j| (used.get(j).copied().unwrap_or(0) as f64) < rare)).count() as f64 / c.len() as f64);
     }
-    let equi = median(c.iter().map(|x| x.1.map_or(0.0, |o| x.0.nm as f64 / o.max(1) as f64)).collect());
+    let equi = crate::soto::median(c.iter().map(|x| x.1.map_or(0.0, |o| x.0.nm as f64 / o.max(1) as f64)).collect());
     [Some(clip), jn, Some(equi)]
 }
 
