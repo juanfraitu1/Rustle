@@ -1334,8 +1334,9 @@ Tools: `samtools` (on PATH); numpy and scipy (the scorers); the `mcl_port` Rust 
 
 ### Soto 2025 replication substrate (ledger §6ie–§6ip; `REPRODUCE.md` §5a)
 
-`bench/soto/soto_replication.py` reads these. The in-repo inputs are `bench/soto/soto_famCN_S1C.tsv`,
-`soto_parCN_S1E.tsv`, `acro_extra_anchors.tsv`, the frozen edge tables `shared_exons_2334_finalhuman.tsv` (SEDEF
+`rustle soto` reads these (`src/soto.rs`; the runnable recipe is in docs/FAMILIES.md, "Soto replication in Rust"). The
+in-repo inputs are `bench/soto/soto_famCN_S1C.tsv` and `soto_parCN_S1E.tsv`. At git tag `python-2026-12-23` beside the
+Python original (`bench/soto/soto_replication.py`) or only on disk: `acro_extra_anchors.tsv`, the frozen edge tables `shared_exons_2334_finalhuman.tsv` (SEDEF
 walk) and `shared_exons_5154_exon_mapback.tsv` (Soto's exon map-back, 2026-09-29), and the frozen DEV / HELD-OUT
 split `soto_split_2026-09-29.tsv`. They are enough for `genesets`, `cluster` (both rules), `dennislab`, `score` and
 the S1C rung of `ladder`.
@@ -1765,6 +1766,9 @@ Known regressions of the new default: NPIP in GUIDED mode, Soto F .833 → .800;
 .973 → .833 (register 1007/1009) — never use it with region nodes.
 
 #### 5a. Soto 2025 family replication (concordance, not independent: register T15 / 858; ledger §6ie–§6ip)
+
+**Record of the Python original** (`bench/soto/soto_replication.py`, git tag `python-2026-12-23`); the same subcommands are
+`rustle soto ...` now, without the SEDEF-walk form of `edges` and the component split (`cluster` without `--pair-mad`).
 
 The chain uses Soto's own famCN (S1C), CAT v4 genes and gene universe, so it measures **concordance** with Soto, and
 the famCN leg is circular (register 858). In repo: `bench/soto/soto_famCN_S1C.tsv`, `soto_parCN_S1E.tsv`,

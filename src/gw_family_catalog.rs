@@ -364,10 +364,6 @@ fn read_windows_bed(path: &str) -> Result<Vec<(String, u64, u64)>> {
     Ok(out)
 }
 
-/// Write the family catalog (`<out>.families.tsv` + `.copies.tsv` + `.copies.fa`). Shared by the RNA
-/// catalog path and the DNA `--from-genome` path: both hand it the same `Vec<Vec<DenovoTranscript>>`
-/// (each inner vec = a family's copies). Sorts families by their first copy's (chrom, start) and returns
-/// the sorted vec so the RNA path's downstream sections (collapse/famcn/project-all) see the same order.
 /// Genomic exon blocks of a copy as `start-end,start-end,...` (half-open, genomic order, ascending).
 ///
 /// `copies.tsv` carried only `n_exon`, so every downstream consumer that needed the actual exons had to
@@ -384,6 +380,10 @@ fn exon_blocks(c: &DenovoTranscript) -> String {
     rustle::catalog_input::exon_blocks_str(c.start, c.end, &c.introns)
 }
 
+/// Write the family catalog (`<out>.families.tsv` + `.copies.tsv` + `.copies.fa`). Shared by the RNA
+/// catalog path and the DNA `--from-genome` path: both hand it the same `Vec<Vec<DenovoTranscript>>`
+/// (each inner vec = a family's copies). Sorts families by their first copy's (chrom, start) and returns
+/// the sorted vec so the RNA path's downstream sections (collapse/famcn/project-all) see the same order.
 fn emit_catalog(
     out: &str,
     fams: Vec<Vec<DenovoTranscript>>,
@@ -590,6 +590,20 @@ fn emit_catalog(
     Ok(fams)
 }
 
+/// A `RUSTLE_*` number: `default` when unset; an error when set but not a number (`0,4` used to give the default silently,
+/// while the driver's settings record still named the string).
+fn env_num<T: std::str::FromStr>(name: &str, default: T) -> Result<T> {
+    match std::env::var(name) {
+        Ok(v) => v.trim().parse().map_err(|_| anyhow::anyhow!("{name}={v:?} is not a number")),
+        Err(_) => Ok(default),
+    }
+}
+
+/// Is the genome-anchored repeat-hub veto requested? Mirrors `denovo_pipeline::repeat_gate_threshold`.
+fn repeat_gate_on() -> Result<bool> {
+    Ok(env_num::<u32>("RUSTLE_ER_REPEAT_GATE", 0)? > 0)
+}
+
 /// Should the second, exon-sum `refine_families_exon_sum` stage run?
 ///
 /// ⚠ **This is the D1 fix: the shipped catalog used to be TWO definitions.** `refine` ran
@@ -623,20 +637,6 @@ fn emit_catalog(
 /// was measured to help.
 ///
 /// `--no-refine` still wins over everything (the documented escape hatch when minimap2 is unavailable).
-/// Is the genome-anchored repeat-hub veto requested? Mirrors `denovo_pipeline::repeat_gate_threshold`.
-/// A `RUSTLE_*` number: `default` when unset; an error when set but not a number (`0,4` used to give the default silently,
-/// while the driver's settings record still named the string).
-fn env_num<T: std::str::FromStr>(name: &str, default: T) -> Result<T> {
-    match std::env::var(name) {
-        Ok(v) => v.trim().parse().map_err(|_| anyhow::anyhow!("{name}={v:?} is not a number")),
-        Err(_) => Ok(default),
-    }
-}
-
-fn repeat_gate_on() -> Result<bool> {
-    Ok(env_num::<u32>("RUSTLE_ER_REPEAT_GATE", 0)? > 0)
-}
-
 fn refine_enabled(families_homology: bool, no_refine_flag: bool) -> bool {
     if no_refine_flag {
         return false;

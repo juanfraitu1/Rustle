@@ -1,11 +1,11 @@
-//! minilift: Rust version of tools/minilift.py, a readable re-implementation of Liftoff's core (logic read from
-//! liftoff 1.6.3). Same steps, numbers and output as the Python; see its docstring for the method.
+//! minilift: a small re-implementation of Liftoff's core (logic read from liftoff 1.6.3): each gene's span is aligned to the
+//! target (minimap2), its alignment blocks are joined into the cheapest path over the exons, the exons are moved along that
+//! path, and of two genes on one place the less similar one is placed again elsewhere.
 //!
 //!   minilift lift SOURCE.fa ANNOTATION.gff3 TARGET.fa OUT.gff3 [--threads N] [-a 0.5] [-s 0.5] [--index T.mmi] [--keep DIR]
 //!   minilift transmap ANNOTATION.gff3 GENOME.paf OUT.gff3 [-a 0.5] [-s 0.5]
 //!   minilift compare A.gff3 B.gff3
 //!   minilift psv SOURCE.fa ANNOTATION.gff3 TARGET.fa OUT.gff3 OUT.psv.tsv [lift options] [--copy-id 0.9]
-//!   minilift selftest
 //!
 //! Copies mode (`lift --copies`, always on in `psv`): besides the best placement (written as before, plus
 //! extra_copy_number=0;copy_num_ID=ID_0), every other alignment of the gene that alone reaches coverage -a and identity
@@ -40,7 +40,7 @@ const MAX_OVERLAP: f64 = 0.1;
 const MM2: [&str; 8] = ["-c", "--eqx", "--end-bonus", "5", "-N", "50", "-p", "0.5"];
 
 #[derive(Parser)]
-#[command(about = "Liftoff's core in Rust (= tools/minilift.py)")]
+#[command(about = "Liftoff's core: lift an annotation to another assembly")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -107,7 +107,6 @@ enum Cmd {
         #[arg(long)]
         all_columns: bool,
     },
-    Selftest,
 }
 
 // ---------- GFF3 ----------
@@ -536,18 +535,6 @@ fn run_mm2(args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn work_dir(keep: Option<&str>) -> Result<String> {
-    let d = match keep {
-        Some(k) => k.to_string(),
-        None => {
-            let ns = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos();
-            std::env::temp_dir().join(format!("minilift.{}.{ns}", std::process::id())).to_string_lossy().into_owned()
-        }
-    };
-    std::fs::create_dir_all(&d).with_context(|| format!("create {d}"))?;
-    Ok(d)
-}
-
 /// Liftoff: each gene's span cut from SOURCE (flank 0) and aligned to TARGET on its own
 fn gene_blocks(gff: &Gff, src_fa: &str, tgt_fa: &str, threads: usize, d: &str, index: Option<&str>, names: &mut Names) -> Result<HashMap<String, Vec<Block>>> {
     let fa = IndexedFasta::open(src_fa).with_context(|| format!("open {src_fa} (needs a current .fai: samtools faidx)"))?;
@@ -603,7 +590,18 @@ fn lift(a: LiftArgs) -> Result<usize> {
     if gff.genes.is_empty() {
         bail!("minilift: no top-level features with ID in {}", a.gff);
     }
-    let d = work_dir(a.keep)?;
+    // gene spans + PAF of the whole annotation: kept only with --keep
+    let _tmp;
+    let d = match a.keep {
+        Some(k) => {
+            std::fs::create_dir_all(k).with_context(|| format!("create {k}"))?;
+            k.to_string()
+        }
+        None => {
+            _tmp = rustle::TempFolder::create(format!("{}.tmp.{}", a.out, std::process::id()))?;
+            _tmp.0.display().to_string()
+        }
+    };
     let mut names = Names::default();
     let blocks = match a.wga {
         Some(w) => transmap_blocks(&gff, w, &mut names)?,
@@ -611,27 +609,28 @@ fn lift(a: LiftArgs) -> Result<usize> {
     };
     let empty = Vec::new();
     let id = |gi: usize| gff.feats[gi].id.as_deref().unwrap();
-    let place = |gi: usize, prev: Prev, banned: &HashSet<usize>| -> Option<Placed> {
-        let bl: Vec<&Block> = blocks.get(id(gi)).unwrap_or(&empty).iter().filter(|b| !banned.contains(&b.aln)).collect();
-        let path = best_path(&gff, gi, &bl, prev);
-        if path.is_empty() {
-            return None;
-        }
+    let on_path = |gi: usize, bl: &[&Block], prev: Prev, min_id: f64| -> Option<Placed> {
+        let path = best_path(&gff, gi, bl, prev);
+        let first = path.first()?;
         let (ex, cov, ident) = lift_leaves(&gff, gi, &path);
-        if ex.is_empty() || cov < a.min_cov || ident < a.min_id {
+        if ex.is_empty() || cov < a.min_cov || ident < min_id {
             return None;
         }
-        let g = &gff.feats[gi];
+        let strand = &gff.feats[gi].strand;
         Some(Placed {
-            chrom: path[0].chrom,
+            chrom: first.chrom,
             start: ex.values().map(|x| x.0).min().unwrap(),
             end: ex.values().map(|x| x.1).max().unwrap(),
-            strand: if path[0].rev { flip(&g.strand) } else { g.strand.clone() },
+            strand: if first.rev { flip(strand) } else { strand.clone() },
             ex,
             cov,
             ident,
             path,
         })
+    };
+    let place = |gi: usize, prev: Prev, banned: &HashSet<usize>| {
+        let bl: Vec<&Block> = blocks.get(id(gi)).unwrap_or(&empty).iter().filter(|b| !banned.contains(&b.aln)).collect();
+        on_path(gi, &bl, prev, a.min_id)
     };
     let mut order = gff.genes.clone();
     order.sort_by(|&x, &y| (&gff.feats[x].chrom, gff.feats[x].start).cmp(&(&gff.feats[y].chrom, gff.feats[y].start)));
@@ -717,28 +716,7 @@ fn lift(a: LiftArgs) -> Result<usize> {
                     by_aln.entry(b.aln).or_default().push(b);
                 }
             }
-            let mut cand: Vec<Placed> = Vec::new();
-            for bl in by_aln.values() {
-                let path = best_path(&gff, g, bl, None);
-                if path.is_empty() {
-                    continue;
-                }
-                let (ex, cov, ident) = lift_leaves(&gff, g, &path);
-                if ex.is_empty() || cov < a.min_cov || ident < copy_id {
-                    continue;
-                }
-                let gs = &gff.feats[g].strand;
-                cand.push(Placed {
-                    chrom: path[0].chrom,
-                    start: ex.values().map(|x| x.0).min().unwrap(),
-                    end: ex.values().map(|x| x.1).max().unwrap(),
-                    strand: if path[0].rev { flip(gs) } else { gs.clone() },
-                    ex,
-                    cov,
-                    ident,
-                    path,
-                });
-            }
+            let mut cand: Vec<Placed> = by_aln.values().filter_map(|bl| on_path(g, bl, None, copy_id)).collect();
             cand.sort_by(|x, y| y.ident.partial_cmp(&x.ident).unwrap().then(x.path[0].aln.cmp(&y.path[0].aln)));
             let hit = |x: &Placed, y: &Placed| x.chrom == y.chrom && x.strand == y.strand && x.end.min(y.end) >= x.start.max(y.start);
             let mut kept: Vec<(Placed, Vec<String>)> = Vec::new();
@@ -829,12 +807,8 @@ fn lift(a: LiftArgs) -> Result<usize> {
     for g in &unmapped {
         writeln!(u, "{g}")?;
     }
-    if a.keep.is_none() {
-        std::fs::remove_dir_all(&d).ok(); // gene spans + PAF of the whole annotation: not left in $TMPDIR
-        eprintln!("minilift: {} of {} genes lifted, {} unmapped", res.len(), gff.genes.len(), unmapped.len());
-    } else {
-        eprintln!("minilift: {} of {} genes lifted, {} unmapped; intermediates in {d}", res.len(), gff.genes.len(), unmapped.len());
-    }
+    let kept = if a.keep.is_some() { format!("; intermediates in {d}") } else { String::new() };
+    eprintln!("minilift: {} of {} genes lifted, {} unmapped{kept}", res.len(), gff.genes.len(), unmapped.len());
     Ok(res.len())
 }
 
@@ -992,119 +966,6 @@ fn compare(a_path: &str, b_path: &str) -> Result<()> {
     Ok(())
 }
 
-// ---------- self-check (needs minimap2) ----------
-fn selftest() -> Result<()> {
-    let mut x: u64 = 7;
-    let mut seq = |n: usize| -> String {
-        (0..n).map(|_| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; b"ACGT"[(x % 4) as usize] as char }).collect()
-    };
-    let (up, e1, intr, e2, down) = (seq(3000), seq(300), seq(2000), seq(400), seq(3000));
-    let src = format!("{up}{e1}{intr}{e2}{down}");
-    let (s1, s2) = (up.len() as i64 + 1, (up.len() + e1.len() + intr.len()) as i64 + 1);
-    let tgt = format!("{}{up}{e1}{}{}{}{e2}{down}", seq(5000), &intr[..1000], seq(50), &intr[1000..]); // 50-base insertion in the intron
-    let d = work_dir(None)?;
-    let fasta = |p: &str, name: &str, s: &str| -> Result<()> {
-        std::fs::write(p, format!(">{name}\n{s}\n"))?;
-        std::fs::write(format!("{p}.fai"), format!("{name}\t{}\t{}\t{}\t{}\n", s.len(), name.len() + 2, s.len(), s.len() + 1))?;
-        Ok(())
-    };
-    fasta(&format!("{d}/src.fa"), "s", &src)?;
-    fasta(&format!("{d}/tgt.fa"), "t", &tgt)?;
-    let (e1e, e2e) = (s1 + e1.len() as i64 - 1, s2 + e2.len() as i64 - 1);
-    std::fs::write(
-        format!("{d}/a.gff3"),
-        format!("s\tx\tgene\t{s1}\t{e2e}\t.\t+\t.\tID=G\ns\tx\tmRNA\t{s1}\t{e2e}\t.\t+\t.\tID=T;Parent=G\ns\tx\texon\t{s1}\t{e1e}\t.\t+\t.\tID=E1;Parent=T\ns\tx\texon\t{s2}\t{e2e}\t.\t+\t.\tID=E2;Parent=T\n"),
-    )?;
-    let exons = |p: &str| -> Vec<(i64, i64, String)> {
-        let mut v: Vec<(i64, i64, String)> = std::fs::read_to_string(p).unwrap().lines()
-            .map(|l| l.split('\t').collect::<Vec<_>>()).filter(|f| f.len() > 8 && f[2] == "exon")
-            .map(|f| (f[3].parse().unwrap(), f[4].parse().unwrap(), f[6].to_string())).collect();
-        v.sort();
-        v
-    };
-    let want = vec![(5000 + s1, 5000 + e1e, "+".to_string()), (5050 + s2, 5050 + e2e, "+".to_string())];
-    let go = |wga: Option<&str>, out: &str| -> Result<usize> {
-        lift(LiftArgs { src_fa: Some(&format!("{d}/src.fa")), gff: &format!("{d}/a.gff3"), tgt_fa: Some(&format!("{d}/tgt.fa")), out, threads: 1, min_cov: 0.5, min_id: 0.5, keep: Some(&d), wga, index: None, copies: None, psv: None, all_columns: false })
-    };
-    go(None, &format!("{d}/out.gff3"))?;
-    if exons(&format!("{d}/out.gff3")) != want {
-        bail!("selftest lift: {:?} != {want:?}", exons(&format!("{d}/out.gff3")));
-    }
-    run_mm2(&["-cx", "asm10", "--eqx", "-o", &format!("{d}/wga.paf"), &format!("{d}/tgt.fa"), &format!("{d}/src.fa")])?;
-    go(Some(&format!("{d}/wga.paf")), &format!("{d}/tm.gff3"))?;
-    if exons(&format!("{d}/tm.gff3")) != want {
-        bail!("selftest transmap: {:?} != {want:?}", exons(&format!("{d}/tm.gff3")));
-    }
-    let rc: String = tgt.bytes().rev().map(|c| match c { b'A' => 'T', b'C' => 'G', b'G' => 'C', _ => 'A' }).collect();
-    fasta(&format!("{d}/tgt.fa"), "t", &rc)?; // target = reverse complement: the gene must flip strand
-    let t = tgt.len() as i64;
-    let mut want_rc: Vec<(i64, i64, String)> = want.iter().map(|(s, e, _)| (t + 1 - e, t + 1 - s, "-".to_string())).collect();
-    want_rc.sort();
-    run_mm2(&["-cx", "asm10", "--eqx", "-o", &format!("{d}/wga.paf"), &format!("{d}/tgt.fa"), &format!("{d}/src.fa")])?;
-    go(Some(&format!("{d}/wga.paf")), &format!("{d}/tm.gff3"))?;
-    go(None, &format!("{d}/out.gff3"))?;
-    for (k, p) in [("transmap", "tm"), ("lift", "out")] {
-        if exons(&format!("{d}/{p}.gff3")) != want_rc {
-            bail!("selftest {k}, reverse: {:?} != {want_rc:?}", exons(&format!("{d}/{p}.gff3")));
-        }
-    }
-    // PSVs: one genome with three copies of the gene (A annotated, B forward, C reverse complement) and four planted
-    // substitutions: B only, C only, B and C sharing a base (A's base is then the diagnostic one), all three different
-    let region = format!("{e1}{intr}{e2}");
-    let (g0, gl) = (3000i64, region.len() as i64);
-    let swap = |c: u8, k: usize| -> u8 { let o: Vec<u8> = b"ACGT".iter().copied().filter(|&x| x != c).collect(); o[k] };
-    let (p1, p2, p3, p4) = (50usize, 2400usize, 150usize, 2500usize);
-    let (mut rb, mut rcc) = (region.clone().into_bytes(), region.clone().into_bytes());
-    rb[p1] = swap(rb[p1], 0);
-    rcc[p2] = swap(rcc[p2], 0);
-    rb[p3] = swap(rb[p3], 1);
-    rcc[p3] = rb[p3];
-    rb[p4] = swap(rb[p4], 0);
-    rcc[p4] = swap(rcc[p4], 1);
-    let (rb, rcc) = (String::from_utf8(rb)?, String::from_utf8(rcc)?);
-    let rc_of = |x: &str| -> String { x.bytes().rev().map(|c| rustle::seq_utils::complement(c) as char).collect() };
-    let (f1, f2, f3, f4) = (seq(3000), seq(3000), seq(3000), seq(3000));
-    let genome = format!("{f1}{region}{f2}{rb}{f3}{}{f4}", rc_of(&rcc));
-    let (b0, c0) = (g0 + gl + 3000, g0 + 2 * gl + 6000);
-    fasta(&format!("{d}/three.fa"), "c", &genome)?;
-    let (a1, a2) = (g0 + 1, g0 + gl);
-    std::fs::write(
-        format!("{d}/three.gff3"),
-        format!("c\tx\tgene\t{a1}\t{a2}\t.\t+\t.\tID=G\nc\tx\tmRNA\t{a1}\t{a2}\t.\t+\t.\tID=T;Parent=G\nc\tx\texon\t{a1}\t{}\t.\t+\t.\tID=E1;Parent=T\nc\tx\texon\t{}\t{a2}\t.\t+\t.\tID=E2;Parent=T\n",
-            g0 + e1.len() as i64, g0 + (e1.len() + intr.len()) as i64 + 1),
-    )?;
-    let three = format!("{d}/three.fa");
-    lift(LiftArgs { src_fa: Some(&three), gff: &format!("{d}/three.gff3"), tgt_fa: Some(&three), out: &format!("{d}/three.out.gff3"), threads: 1, min_cov: 0.5, min_id: 0.5, keep: Some(&d), wga: None, index: None, copies: Some(0.9), psv: Some(&format!("{d}/three.psv.tsv")), all_columns: false })?;
-    let place = |pos: i64| -> char { if pos > c0 { 'C' } else if pos > b0 { 'B' } else { 'A' } };
-    let mut got: Vec<(i64, String, String)> = Vec::new();
-    for l in std::fs::read_to_string(format!("{d}/three.psv.tsv"))?.lines().skip(1) {
-        let f: Vec<&str> = l.split('\t').collect();
-        let pos: i64 = f[1].rsplit(':').next().unwrap().parse()?;
-        let at: Vec<i64> = f[5].split(',').map(|c| c.split(':').nth(2).unwrap().parse().unwrap()).collect();
-        let mut diag: Vec<char> = if f[4] == "-" { vec![] } else { f[4].split(',').map(|c| place(at[c.parse::<usize>().unwrap()])).collect() };
-        diag.sort();
-        got.push((pos - g0 - 1, f[3].to_string(), diag.into_iter().collect()));
-    }
-    got.sort();
-    let mut want = vec![
-        (p1 as i64, "DIAGNOSTIC".to_string(), "B".to_string()),
-        (p2 as i64, "DIAGNOSTIC".to_string(), "C".to_string()),
-        (p3 as i64, "DIAGNOSTIC".to_string(), "A".to_string()),
-        (p4 as i64, "PSV".to_string(), "ABC".to_string()),
-    ];
-    want.sort();
-    if got != want {
-        bail!("selftest psv: {got:?} != {want:?}");
-    }
-    let copies_txt = std::fs::read_to_string(format!("{d}/three.psv.tsv.copies.tsv"))?;
-    if copies_txt.lines().count() != 4 {
-        bail!("selftest psv: expected three copies, got\n{copies_txt}");
-    }
-    std::fs::remove_dir_all(&d).ok();
-    println!("minilift selftest: OK (lift and transmap, both strands; psv: 4 planted PSVs of 3 copies found, none extra)");
-    Ok(())
-}
-
 pub fn main(argv: Vec<String>) -> Result<()> {
     match Cli::parse_from(argv).cmd {
         Cmd::Lift { source, gff, target, out, threads, min_cov, min_id, index, keep, copies, copy_id } => {
@@ -1118,7 +979,6 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             lift(LiftArgs { src_fa: None, gff: &gff, tgt_fa: None, out: &out, threads: 1, min_cov, min_id, keep: None, wga: Some(&paf), index: None, copies: None, psv: None, all_columns: false })?;
         }
         Cmd::Compare { a, b } => compare(&a, &b)?,
-        Cmd::Selftest => selftest()?,
     }
     Ok(())
 }
@@ -1126,6 +986,119 @@ pub fn main(argv: Vec<String>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lift and transmap on both strands, and four planted differences between three copies (needs minimap2).
+    #[test]
+    fn planted_genes_and_differences_are_found() -> Result<()> {
+        let mut x: u64 = 7;
+        let mut seq = |n: usize| -> String {
+            (0..n).map(|_| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; b"ACGT"[(x % 4) as usize] as char }).collect()
+        };
+        let (up, e1, intr, e2, down) = (seq(3000), seq(300), seq(2000), seq(400), seq(3000));
+        let src = format!("{up}{e1}{intr}{e2}{down}");
+        let (s1, s2) = (up.len() as i64 + 1, (up.len() + e1.len() + intr.len()) as i64 + 1);
+        let tgt = format!("{}{up}{e1}{}{}{}{e2}{down}", seq(5000), &intr[..1000], seq(50), &intr[1000..]); // 50-base insertion in the intron
+        let dir = tempfile::tempdir()?;
+        let d = dir.path().display().to_string();
+        let fasta = |p: &str, name: &str, s: &str| -> Result<()> {
+            std::fs::write(p, format!(">{name}\n{s}\n"))?;
+            std::fs::write(format!("{p}.fai"), format!("{name}\t{}\t{}\t{}\t{}\n", s.len(), name.len() + 2, s.len(), s.len() + 1))?;
+            Ok(())
+        };
+        fasta(&format!("{d}/src.fa"), "s", &src)?;
+        fasta(&format!("{d}/tgt.fa"), "t", &tgt)?;
+        let (e1e, e2e) = (s1 + e1.len() as i64 - 1, s2 + e2.len() as i64 - 1);
+        std::fs::write(
+            format!("{d}/a.gff3"),
+            format!("s\tx\tgene\t{s1}\t{e2e}\t.\t+\t.\tID=G\ns\tx\tmRNA\t{s1}\t{e2e}\t.\t+\t.\tID=T;Parent=G\ns\tx\texon\t{s1}\t{e1e}\t.\t+\t.\tID=E1;Parent=T\ns\tx\texon\t{s2}\t{e2e}\t.\t+\t.\tID=E2;Parent=T\n"),
+        )?;
+        let exons = |p: &str| -> Vec<(i64, i64, String)> {
+            let mut v: Vec<(i64, i64, String)> = std::fs::read_to_string(p).unwrap().lines()
+                .map(|l| l.split('\t').collect::<Vec<_>>()).filter(|f| f.len() > 8 && f[2] == "exon")
+                .map(|f| (f[3].parse().unwrap(), f[4].parse().unwrap(), f[6].to_string())).collect();
+            v.sort();
+            v
+        };
+        let want = vec![(5000 + s1, 5000 + e1e, "+".to_string()), (5050 + s2, 5050 + e2e, "+".to_string())];
+        let go = |wga: Option<&str>, out: &str| -> Result<usize> {
+            lift(LiftArgs { src_fa: Some(&format!("{d}/src.fa")), gff: &format!("{d}/a.gff3"), tgt_fa: Some(&format!("{d}/tgt.fa")), out, threads: 1, min_cov: 0.5, min_id: 0.5, keep: Some(&d), wga, index: None, copies: None, psv: None, all_columns: false })
+        };
+        go(None, &format!("{d}/out.gff3"))?;
+        if exons(&format!("{d}/out.gff3")) != want {
+            bail!("lift: {:?} != {want:?}", exons(&format!("{d}/out.gff3")));
+        }
+        run_mm2(&["-cx", "asm10", "--eqx", "-o", &format!("{d}/wga.paf"), &format!("{d}/tgt.fa"), &format!("{d}/src.fa")])?;
+        go(Some(&format!("{d}/wga.paf")), &format!("{d}/tm.gff3"))?;
+        if exons(&format!("{d}/tm.gff3")) != want {
+            bail!("transmap: {:?} != {want:?}", exons(&format!("{d}/tm.gff3")));
+        }
+        let rc: String = tgt.bytes().rev().map(|c| match c { b'A' => 'T', b'C' => 'G', b'G' => 'C', _ => 'A' }).collect();
+        fasta(&format!("{d}/tgt.fa"), "t", &rc)?; // target = reverse complement: the gene must flip strand
+        let t = tgt.len() as i64;
+        let mut want_rc: Vec<(i64, i64, String)> = want.iter().map(|(s, e, _)| (t + 1 - e, t + 1 - s, "-".to_string())).collect();
+        want_rc.sort();
+        run_mm2(&["-cx", "asm10", "--eqx", "-o", &format!("{d}/wga.paf"), &format!("{d}/tgt.fa"), &format!("{d}/src.fa")])?;
+        go(Some(&format!("{d}/wga.paf")), &format!("{d}/tm.gff3"))?;
+        go(None, &format!("{d}/out.gff3"))?;
+        for (k, p) in [("transmap", "tm"), ("lift", "out")] {
+            if exons(&format!("{d}/{p}.gff3")) != want_rc {
+                bail!("{k}, reverse: {:?} != {want_rc:?}", exons(&format!("{d}/{p}.gff3")));
+            }
+        }
+        // PSVs: one genome with three copies of the gene (A annotated, B forward, C reverse complement) and four planted
+        // substitutions: B only, C only, B and C sharing a base (A's base is then the diagnostic one), all three different
+        let region = format!("{e1}{intr}{e2}");
+        let (g0, gl) = (3000i64, region.len() as i64);
+        let swap = |c: u8, k: usize| -> u8 { let o: Vec<u8> = b"ACGT".iter().copied().filter(|&x| x != c).collect(); o[k] };
+        let (p1, p2, p3, p4) = (50usize, 2400usize, 150usize, 2500usize);
+        let (mut rb, mut rcc) = (region.clone().into_bytes(), region.clone().into_bytes());
+        rb[p1] = swap(rb[p1], 0);
+        rcc[p2] = swap(rcc[p2], 0);
+        rb[p3] = swap(rb[p3], 1);
+        rcc[p3] = rb[p3];
+        rb[p4] = swap(rb[p4], 0);
+        rcc[p4] = swap(rcc[p4], 1);
+        let (rb, rcc) = (String::from_utf8(rb)?, String::from_utf8(rcc)?);
+        let rc_of = |x: &str| -> String { x.bytes().rev().map(|c| rustle::seq_utils::complement(c) as char).collect() };
+        let (f1, f2, f3, f4) = (seq(3000), seq(3000), seq(3000), seq(3000));
+        let genome = format!("{f1}{region}{f2}{rb}{f3}{}{f4}", rc_of(&rcc));
+        let (b0, c0) = (g0 + gl + 3000, g0 + 2 * gl + 6000);
+        fasta(&format!("{d}/three.fa"), "c", &genome)?;
+        let (a1, a2) = (g0 + 1, g0 + gl);
+        std::fs::write(
+            format!("{d}/three.gff3"),
+            format!("c\tx\tgene\t{a1}\t{a2}\t.\t+\t.\tID=G\nc\tx\tmRNA\t{a1}\t{a2}\t.\t+\t.\tID=T;Parent=G\nc\tx\texon\t{a1}\t{}\t.\t+\t.\tID=E1;Parent=T\nc\tx\texon\t{}\t{a2}\t.\t+\t.\tID=E2;Parent=T\n",
+                g0 + e1.len() as i64, g0 + (e1.len() + intr.len()) as i64 + 1),
+        )?;
+        let three = format!("{d}/three.fa");
+        lift(LiftArgs { src_fa: Some(&three), gff: &format!("{d}/three.gff3"), tgt_fa: Some(&three), out: &format!("{d}/three.out.gff3"), threads: 1, min_cov: 0.5, min_id: 0.5, keep: Some(&d), wga: None, index: None, copies: Some(0.9), psv: Some(&format!("{d}/three.psv.tsv")), all_columns: false })?;
+        let place = |pos: i64| -> char { if pos > c0 { 'C' } else if pos > b0 { 'B' } else { 'A' } };
+        let mut got: Vec<(i64, String, String)> = Vec::new();
+        for l in std::fs::read_to_string(format!("{d}/three.psv.tsv"))?.lines().skip(1) {
+            let f: Vec<&str> = l.split('\t').collect();
+            let pos: i64 = f[1].rsplit(':').next().unwrap().parse()?;
+            let at: Vec<i64> = f[5].split(',').map(|c| c.split(':').nth(2).unwrap().parse().unwrap()).collect();
+            let mut diag: Vec<char> = if f[4] == "-" { vec![] } else { f[4].split(',').map(|c| place(at[c.parse::<usize>().unwrap()])).collect() };
+            diag.sort();
+            got.push((pos - g0 - 1, f[3].to_string(), diag.into_iter().collect()));
+        }
+        got.sort();
+        let mut want = vec![
+            (p1 as i64, "DIAGNOSTIC".to_string(), "B".to_string()),
+            (p2 as i64, "DIAGNOSTIC".to_string(), "C".to_string()),
+            (p3 as i64, "DIAGNOSTIC".to_string(), "A".to_string()),
+            (p4 as i64, "PSV".to_string(), "ABC".to_string()),
+        ];
+        want.sort();
+        if got != want {
+            bail!("psv: {got:?} != {want:?}");
+        }
+        let copies_txt = std::fs::read_to_string(format!("{d}/three.psv.tsv.copies.tsv"))?;
+        if copies_txt.lines().count() != 4 {
+            bail!("psv: expected three copies, got\n{copies_txt}");
+        }
+        Ok(())
+    }
 
     fn gff_two_exons() -> Gff {
         let f = |ty: &str, s: i64, e: i64, id: &str, parent: Option<&str>| Feat {

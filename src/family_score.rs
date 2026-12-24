@@ -40,7 +40,8 @@
 use anyhow::{Context, Result};
 use clap::Parser;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::io::{BufRead, BufReader, Write};
+use rustle::open_text;
+use std::io::{BufRead, Write};
 
 /// `--chrom` value selecting the genome-wide mode.
 const ALL: &str = "ALL";
@@ -81,82 +82,41 @@ struct Args {
 /// A gene: (contig, Name). In the per-chromosome mode every gene has the same contig, so this is the Name.
 type Gene = (String, String);
 
-/// `Gene Name` -> first `Family ID` seen (Python `setdefault`), skipping blanks and `N/A`; insertion-ordered.
-fn soto_truth(path: &str) -> Result<Vec<(String, String)>> {
-    let f = std::fs::File::open(path).with_context(|| format!("opening {path}"))?;
-    let mut lines = BufReader::new(f).lines();
-    let hdr: Vec<String> = match lines.next() {
-        Some(h) => h?.split('\t').map(|s| s.to_string()).collect(),
-        None => return Ok(Vec::new()),
-    };
-    let col = |name: &str| hdr.iter().position(|h| h == name);
-    let (ci_f, ci_g) = (col("Family ID"), col("Gene Name"));
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut out = Vec::new();
-    for line in lines {
-        let line = line?;
-        let r: Vec<&str> = line.split('\t').collect();
-        let get = |i: Option<usize>| i.and_then(|i| r.get(i)).map(|s| s.trim()).unwrap_or("");
-        let (fam, g) = (get(ci_f), get(ci_g));
-        if !fam.is_empty() && fam != "N/A" && !g.is_empty() && seen.insert(g.to_string()) {
-            out.push((g.to_string(), fam.to_string()));
-        }
-    }
-    Ok(out)
-}
-
 /// Contig column names a genome-wide truth may carry, in order of preference.
 const TRUTH_CONTIG_COLUMNS: [&str; 5] = ["Chrom", "chrom", "Contig", "contig", "seqid"];
 
-/// Genome-wide truth rows `(contig, Name, family)`. With a contig column: one (contig, Name) gene per row, first
-/// family per (contig, Name). Without one: exactly [`soto_truth`], contig `None` (the Name stands for every
-/// contig's gene of that Name).
-fn truth_rows_gw(path: &str) -> Result<Vec<(Option<String>, String, String)>> {
-    let f = std::fs::File::open(path).with_context(|| format!("opening {path}"))?;
-    let mut lines = BufReader::new(f).lines();
-    let hdr: Vec<String> = match lines.next() {
-        Some(h) => h?.split('\t').map(|s| s.to_string()).collect(),
-        None => return Ok(Vec::new()),
-    };
-    let col = |name: &str| hdr.iter().position(|h| h == name);
-    let Some(ci_c) = TRUTH_CONTIG_COLUMNS.iter().find_map(|c| col(c)) else {
-        return Ok(soto_truth(path)?
-            .into_iter()
-            .map(|(g, f)| (None, g, f))
-            .collect());
-    };
-    let (ci_f, ci_g) = (col("Family ID"), col("Gene Name"));
-    let mut seen: HashSet<(String, String)> = HashSet::new();
+/// Truth rows `(contig, Name, family)` in file order, blanks and `N/A` left out, the first family per gene. The contig is
+/// read in the genome-wide mode when the table has a column for it; `None` = the Name stands for every contig's gene of it.
+fn truth_rows(path: &str, genome_wide: bool) -> Result<Vec<(Option<String>, String, String)>> {
+    let mut lines = open_text(path)?.lines();
+    let hdr = lines.next().transpose()?.unwrap_or_default();
+    let col = |name: &str| hdr.split('\t').position(|h| h == name);
+    let need = |name: &str| col(name).with_context(|| format!("{path}: no column `{name}`"));
+    let (ci_f, ci_g) = (need("Family ID")?, need("Gene Name")?);
+    let ci_c = TRUTH_CONTIG_COLUMNS.iter().find_map(|c| col(c)).filter(|_| genome_wide);
+    let mut seen = HashSet::new();
     let mut out = Vec::new();
     for line in lines {
         let line = line?;
         let r: Vec<&str> = line.split('\t').collect();
-        let get = |i: Option<usize>| i.and_then(|i| r.get(i)).map(|s| s.trim()).unwrap_or("");
-        let (fam, g, c) = (get(ci_f), get(ci_g), get(Some(ci_c)));
-        if !fam.is_empty()
-            && fam != "N/A"
-            && !g.is_empty()
-            && !c.is_empty()
-            && seen.insert((c.to_string(), g.to_string()))
-        {
-            out.push((Some(c.to_string()), g.to_string(), fam.to_string()));
+        let get = |i: usize| r.get(i).map_or("", |s| s.trim());
+        let (fam, g, c) = (get(ci_f), get(ci_g), ci_c.map(get));
+        if !fam.is_empty() && fam != "N/A" && !g.is_empty() && c != Some("") && seen.insert((c.map(String::from), g.to_string())) {
+            out.push((c.map(String::from), g.to_string(), fam.to_string()));
         }
     }
     Ok(out)
 }
 
 fn name_attr(attrs: &str) -> Option<&str> {
-    let i = attrs.find("Name=")? + 5;
-    let rest = &attrs[i..];
-    Some(rest.split(';').next().unwrap_or(rest))
+    attrs.split(';').find_map(|a| a.trim_start().strip_prefix("Name="))
 }
 
 /// contig -> (start, end, name) of its gene-like records, each list sorted as Python sorts the tuples. `chrom` =
 /// `Some(c)` keeps contig `c` only (the per-chromosome mode); `None` keeps every contig.
 fn gene_spans(gff: &str, chrom: Option<&str>) -> Result<BTreeMap<String, Vec<(i64, i64, String)>>> {
-    let f = std::fs::File::open(gff).with_context(|| format!("opening {gff}"))?;
     let mut out: BTreeMap<String, Vec<(i64, i64, String)>> = BTreeMap::new();
-    for line in BufReader::new(f).lines() {
+    for line in open_text(gff)?.lines() {
         let line = line?;
         if line.starts_with('#') {
             continue;
@@ -329,7 +289,7 @@ fn lsap_min_cost(nr: usize, nc: usize, cost: &[i64]) -> Vec<usize> {
 
 /// scipy `linear_sum_assignment(-M)` on a rectangular overlap matrix: maximise total overlap. Returns
 /// (row, col) pairs; every row is assigned when rows <= cols, every column otherwise.
-fn max_overlap_assignment(m: &[Vec<i64>]) -> Vec<(usize, usize)> {
+pub fn max_overlap_assignment(m: &[Vec<i64>]) -> Vec<(usize, usize)> {
     let n = m.len();
     let k = if n == 0 { 0 } else { m[0].len() };
     if n == 0 || k == 0 {
@@ -375,15 +335,7 @@ fn score(a: &Args) -> Result<Score> {
     } else {
         Some(a.chrom.as_str())
     };
-    // (contig, Name, family): the per-chromosome mode reads the truth exactly as it always has
-    let rows: Vec<(Option<String>, String, String)> = if genome_wide {
-        truth_rows_gw(&a.soto)?
-    } else {
-        soto_truth(&a.soto)?
-            .into_iter()
-            .map(|(g, f)| (None, g, f))
-            .collect()
-    };
+    let rows = truth_rows(&a.soto, genome_wide)?;
     let spans = gene_spans(&a.gff, only)?;
     let clusters = load_clusters(&a.clusters, only)?;
     let no_spans: Vec<(i64, i64, String)> = Vec::new();
@@ -754,6 +706,35 @@ mod tests {
         // total overlap resolves to (0,0),(1,1), not (0,1),(1,0)
         let tie = vec![vec![1, 1], vec![1, 1]];
         assert_eq!(max_overlap_assignment(&tie), vec![(0, 0), (1, 1)]);
+    }
+
+    #[test]
+    fn a_truth_without_its_columns_is_an_error_and_a_name_is_a_whole_key() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("t.tsv").display().to_string();
+        std::fs::write(&p, "Gene Name\tFamily ID\tChrom\nA\tF1\tc1\nA\tF2\tc2\nB\tN/A\tc1\n").unwrap();
+        let row = |c: Option<&str>, g: &str, f: &str| (c.map(String::from), g.to_string(), f.to_string());
+        assert_eq!(truth_rows(&p, false).unwrap(), [row(None, "A", "F1")]);
+        assert_eq!(truth_rows(&p, true).unwrap(), [row(Some("c1"), "A", "F1"), row(Some("c2"), "A", "F2")]);
+        std::fs::write(&p, "gene\tfamily\nA\tF1\n").unwrap();
+        assert!(truth_rows(&p, false).unwrap_err().to_string().contains("Family ID"));
+        assert_eq!((name_attr("ID=g;geneName=X;Name=Y;z=1"), name_attr("ID=g")), (Some("Y"), None));
+    }
+
+    /// Tie-heavy matrices: the assignments scipy 1.18.1's linear_sum_assignment returns (rng seed 7, values 0..2).
+    #[test]
+    fn lsap_matches_scipy_on_ties() {
+        let cases: Vec<(Vec<Vec<i64>>, Vec<usize>)> = vec![
+            (vec![vec![1, 2, 2, 1, 2, 2, 0], vec![0, 0, 0, 2, 2, 0, 1], vec![2, 0, 2, 0, 1, 2, 0], vec![1, 0, 2, 0, 2, 1, 1], vec![1, 1, 1, 1, 2, 2, 2], vec![2, 1, 1, 2, 1, 0, 2], vec![0, 2, 1, 0, 0, 1, 0]], vec![5, 3, 0, 2, 4, 6, 1]),
+            (vec![vec![1, 2, 1], vec![2, 2, 2], vec![1, 1, 1]], vec![1, 0, 2]),
+            (vec![vec![1, 1, 0, 2], vec![0, 0, 0, 2], vec![2, 2, 0, 2], vec![1, 1, 0, 1]], vec![1, 3, 0, 2]),
+            (vec![vec![1, 0, 1, 0, 2, 2, 0], vec![1, 2, 2, 2, 1, 0, 2], vec![1, 0, 0, 1, 2, 1, 1], vec![2, 2, 1, 1, 1, 0, 0], vec![1, 1, 1, 0, 0, 0, 1], vec![2, 1, 1, 1, 2, 1, 1], vec![1, 1, 1, 1, 1, 2, 2]], vec![5, 3, 4, 1, 2, 0, 6]),
+            (vec![vec![1, 1, 1], vec![0, 0, 1], vec![2, 0, 1]], vec![1, 2, 0]),
+            (vec![vec![2, 0, 0, 2, 0, 0, 1], vec![2, 0, 1, 1, 0, 2, 2], vec![1, 2, 1, 2, 2, 1, 0], vec![0, 1, 0, 2, 2, 0, 1], vec![0, 0, 1, 2, 2, 1, 1], vec![1, 0, 1, 2, 1, 0, 0], vec![2, 0, 2, 2, 1, 1, 2]], vec![0, 5, 1, 3, 4, 2, 6]),
+        ];
+        for (m, want) in cases {
+            assert_eq!(max_overlap_assignment(&m), want.into_iter().enumerate().collect::<Vec<_>>());
+        }
     }
 
     #[test]

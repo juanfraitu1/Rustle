@@ -24,19 +24,13 @@ const FLANK: i64 = 200_000;
 // ---- shared with annot_expression.rs ----
 
 /// A working folder beside the product, removed on every way out.
-pub(super) struct Work(pub String);
+pub(super) struct Work(pub String, #[allow(dead_code)] rustle::TempFolder);
 
 impl Work {
     pub fn beside(out: &str) -> Result<Work> {
         let d = format!("{out}.tmp.{}", std::process::id());
-        std::fs::create_dir_all(&d).with_context(|| format!("create {d}"))?;
-        Ok(Work(d))
-    }
-}
-
-impl Drop for Work {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let f = rustle::TempFolder::create(&d)?;
+        Ok(Work(d, f))
     }
 }
 

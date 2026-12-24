@@ -273,16 +273,20 @@ fn read_paf(path: &Path) -> Result<Vec<PafHit>> {
     ))
 }
 
+/// Removes a file; none there is fine.
+fn unlink(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e).with_context(|| format!("removing {}", path.display())),
+        _ => Ok(()),
+    }
+}
+
 /// A FASTA of `(name, sequence)` records, one line each; any old file is unlinked first (never written through a link).
 fn write_fasta<'a>(
     path: &Path,
     records: impl IntoIterator<Item = (String, &'a [u8])>,
 ) -> Result<()> {
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e).with_context(|| format!("removing {}", path.display())),
-    }
+    unlink(path)?;
     let mut w = std::io::BufWriter::new(
         std::fs::File::create(path).with_context(|| format!("creating {}", path.display()))?,
     );
@@ -344,22 +348,10 @@ fn run(raw: &[String]) -> Result<()> {
     }
     // a run that fails must not leave an earlier run's products in place, looking current
     for p in PRODUCTS {
-        let path = format!("{}.{p}", args.out);
-        match std::fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => {
-                return Err(e).with_context(|| format!("removing the earlier product {path}"))
-            }
-        }
+        unlink(Path::new(&format!("{}.{p}", args.out)))?;
     }
-    for (flag, p) in [("--net-reads", args.net_reads.as_deref()), ("--all-clusters", args.all_clusters.as_deref())] {
-        let Some(nr) = p else { continue };
-        match std::fs::remove_file(nr) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e).with_context(|| format!("removing the earlier {flag} {nr}")),
-        }
+    for p in args.net_reads.iter().chain(&args.all_clusters) {
+        unlink(Path::new(p))?;
     }
     let tmp = PathBuf::from(format!("{}.tmp", args.out));
     fresh_dir(&tmp)?;
@@ -776,18 +768,6 @@ fn oriented_sequence(record: &noodles_bam::Record) -> Vec<u8> {
     }
 }
 
-/// Pass A (indexed, per copy interval): every primary or secondary record overlapping a copy names its read for that family's net
-/// (supplementary records do not); a primary record gives the read's sequence. Pass B (one sequential sweep of the whole BAM): the sequence
-/// of every read that only secondary records named, from its primary record wherever it lies; and the ATTRIBUTION SET of prereg Amendment
-/// 13b, streamed as sequenced to `<tmp>/attrib.fa` while the sweep meets it (never held in memory; `attrib_record`, the class in the header):
-/// every unmapped record, and every read in no net of this run (ruling R18) whose primary record is poorly placed (`is_poorly_placed`), of
-/// >= `MIN_UNMAPPED_LEN` bases (Amendment 13c, ruling R19: the floor holds for both classes; a shorter record is never decoded, and the
-/// poorly placed ones below the floor are counted). After the sweep the targets go to `<tmp>/attrib_targets.fa` (`write_attrib_targets`:
-/// this run's net reads as `{family}|{read}`, then `--copies-fa`), the set is aligned once against them (`MM2_ATTRIB`), and
-/// `attribute_by_hits` gives reads to families (`family_of_copy` names the copies' records, the net-read targets name their own family); a
-/// read given to a family the stage runs on joins its net (before the `--max-reads` cap), its sequence read back from the FASTA in the pass
-/// that also counts the aligned and the attributed reads of each class (`read_back`). A read whose sequence never appears (a secondary-only
-/// name without a primary record in the BAM) stays out of every net.
 /// `--molecules`: read name -> primary ms, for the reads with more than one record (as_table's column 4 `n`; the others have no
 /// secondary to gate). as_table writes one `#as_table` line and no column row; `primary_ms` is column 9 (as_table columns 7-17).
 fn load_primary_ms(path: &str) -> Result<DetHashMap<String, i32>> {
@@ -811,6 +791,18 @@ fn load_primary_ms(path: &str) -> Result<DetHashMap<String, i32>> {
     Ok(out)
 }
 
+/// Pass A (indexed, per copy interval): every primary or secondary record overlapping a copy names its read for that family's net
+/// (supplementary records do not); a primary record gives the read's sequence. Pass B (one sequential sweep of the whole BAM): the sequence
+/// of every read that only secondary records named, from its primary record wherever it lies; and the ATTRIBUTION SET of prereg Amendment
+/// 13b, streamed as sequenced to `<tmp>/attrib.fa` while the sweep meets it (never held in memory; `attrib_record`, the class in the header):
+/// every unmapped record, and every read in no net of this run (ruling R18) whose primary record is poorly placed (`is_poorly_placed`), of
+/// >= `MIN_UNMAPPED_LEN` bases (Amendment 13c, ruling R19: the floor holds for both classes; a shorter record is never decoded, and the
+/// poorly placed ones below the floor are counted). After the sweep the targets go to `<tmp>/attrib_targets.fa` (`write_attrib_targets`:
+/// this run's net reads as `{family}|{read}`, then `--copies-fa`), the set is aligned once against them (`MM2_ATTRIB`), and
+/// `attribute_by_hits` gives reads to families (`family_of_copy` names the copies' records, the net-read targets name their own family); a
+/// read given to a family the stage runs on joins its net (before the `--max-reads` cap), its sequence read back from the FASTA in the pass
+/// that also counts the aligned and the attributed reads of each class (`read_back`). A read whose sequence never appears (a secondary-only
+/// name without a primary record in the BAM) stays out of every net.
 fn collect_nets(
     args: &Args,
     families: &[CatalogFamily],

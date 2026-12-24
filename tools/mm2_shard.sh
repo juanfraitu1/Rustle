@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tools/mm2_shard.sh -- sharded, resumable, cached minimap2 all-vs-all (drop-in RUSTLE_MINIMAP2 wrapper).
 #
-# WHY. mcl_families --from-gtf and gw_family_catalog run ONE all-vs-all, `minimap2 <flags> X.fa X.fa`, which
+# WHY. rustle mcl-families --from-gtf and gw-family-catalog run ONE all-vs-all, `minimap2 <flags> X.fa X.fa`, which
 # genome-wide takes hours in a single process. This wrapper builds the index of X.fa once (`-d`, same flags),
 # maps contiguous query shards against that one index (each shard only if its PAF is missing), and prints
 # the shards' PAFs concatenated IN INPUT ORDER. minimap2 writes records in query order and every per-query
@@ -13,7 +13,7 @@
 #   * the index is SHARED: never --split-prefix, never a per-shard index.
 #
 # USAGE (wrapper mode; argv exactly as minimap2 would get it):
-#   RUSTLE_MINIMAP2=tools/mm2_shard.sh gw_family_catalog ...          # or mcl_families --from-gtf ...
+#   RUSTLE_MINIMAP2=tools/mm2_shard.sh rustle gw-family-catalog ...   # or rustle mcl-families --from-gtf ...
 #   tools/mm2_shard.sh <minimap2 flags...> TARGET.fa QUERY.fa > out.paf
 # Only an all-vs-all (TARGET and QUERY the same file, plain FASTA, >= MM2_SHARD_MIN_BYTES) is sharded;
 # everything else (--version, -d, -o, -a/SAM, --split-prefix, target != query, .mmi/.gz/FASTQ inputs,
@@ -40,11 +40,11 @@
 #                        earlier shards give a rate) or is killed at the deadline; its .tmp is removed.
 #   MM2_SHARD_MIN_BYTES  wrapper mode: all-vs-alls smaller than this are exec'd unchanged (default 4000000)
 #   MM2_SHARD_DISABLE=1  wrapper mode: always exec the real minimap2
-#   MM2_SHARD_ON_BUDGET  auto|exit|kill-parent (wrapper mode only; default auto). gw_family_catalog,
-#                        copy_assign and missing_copy_flag treat a non-zero minimap2 exit as an EMPTY edge set
+#   MM2_SHARD_ON_BUDGET  auto|exit|kill-parent (wrapper mode only; default auto). rustle gw-family-catalog,
+#                        copy-assign and missing-copy-flag treat a non-zero minimap2 exit as an EMPTY edge set
 #                        and carry on (denovo_pipeline.rs "a non-zero minimap2 exit is still SILENTLY an empty
 #                        edge set"), which would write a wrong catalog. `auto` therefore sends SIGTERM to the
-#                        parent when the parent's executable is one of those three; mcl_families already
+#                        parent when the parent runs one of those three commands; mcl-families already
 #                        fails on a non-zero exit and is left alone.
 #
 # EXIT CODES: 0 done (PAF on stdout / OUT.paf written) · 75 budget exhausted, re-run the same command to resume
@@ -353,8 +353,8 @@ status_report() {
 kill_parent_maybe() {
   local policy=${MM2_SHARD_ON_BUDGET:-auto} exe
   [ "$policy" = exit ] && return 0
-  exe=$(basename "$(readlink -f "/proc/$PPID/exe" 2>/dev/null)" 2>/dev/null)
-  if [ "$policy" = kill-parent ] || { [ "$policy" = auto ] && case "$exe" in gw_family_catalog|copy_assign|missing_copy_flag) true;; *) false;; esac; }; then
+  exe=$(tr '\0' '\n' < "/proc/$PPID/cmdline" 2>/dev/null | sed -n 2p)   # the command of `rustle COMMAND ...`
+  if [ "$policy" = kill-parent ] || { [ "$policy" = auto ] && case "$exe" in gw-family-catalog|copy-assign|missing-copy-flag) true;; *) false;; esac; }; then
     log "stopping the parent ($exe, pid $PPID) with SIGTERM: it would treat this non-zero exit as an empty edge set. Re-run the same command to resume."
     kill -TERM "$PPID" 2>/dev/null
   fi

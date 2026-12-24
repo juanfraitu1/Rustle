@@ -1,4 +1,4 @@
-//! Rust version of the Soto 2025 replication (Cell 188:5363) in bench/soto/soto_replication.py, the reconciled recipe:
+//! The gene families of Soto 2025 (Cell 188:5363), the reconciled recipe:
 //! SD98 regions -> SD98 genes (+ the curation rule) -> exon map-back edges -> per-pair famCN MAD families -> score.
 //!
 //!   soto genesets --out-full g2334.tsv --out-eligible g1793.tsv              (from Soto's Table S1C)
@@ -9,19 +9,14 @@
 //!   soto cluster  --shared edges.tsv --geneset E --full-geneset F (--famcn T [--famcn-col C] | --no-cn-gate) --out fam.tsv
 //!   soto score    --predicted fam.tsv [--truth S1C] [--split S --half heldout] [--drop-family ID]
 //!
-//! Same rules and output text as the Python subcommands of the same names (`edges` = `edges --exon-mapback`,
-//! `cluster` = `cluster --pair-mad`, `famcn` = `famcn --interval`, `score` = `score --only pairs`); TSVs are written
-//! with LF line ends where Python's csv module writes CRLF. `--annot` takes the CAT v4 BED (gene id column 19) or a GTF
-//! (name ending .gtf / .gtf.gz), so the recipe runs on any annotated genome.
+//! `--annot` takes the CAT v4 BED (gene id column 19), a GTF or a GFF3, so the recipe runs on any annotated genome.
 //!   soto famcn-intervals --intervals v2.tsv --wssd-dir wssd --out cn.tsv   (= famcn --intervals, the S1E v2.0 -> v1.0 liftover)
 //!   soto ladder --shared edges.tsv --geneset E --full-geneset F [--famcn-ours T] [--split S] [--drop-family ID_356]
 //!   soto nesting --shared edges.tsv --geneset E --full-geneset F [--famcn-ours T]   (Soto families inside our clusters)
 //!   soto dennislab --shared edges.tsv --geneset E --famcn S1C --out dl.tsv          (the notebook algorithm, parked arm)
 //!   soto score --only all|pairs|bipartite                                            (bipartite = Hungarian matching)
-//! `score` prints the pairs block by default (the driver's score.txt); `--only all` = Python's default. The bipartite
-//! matching is scipy's linear_sum_assignment (shortest augmenting path, Crouse 2016) step for step, so ties pick the
-//! same partners. Not ported (Python only): the SEDEF-CIGAR edges path, the component split `cluster` without
-//! --pair-mad, streaming the WSSD tracks from UCSC (famcn-intervals needs a local --wssd-dir), `curate --out-features`.
+//! The bipartite matching is scipy's linear_sum_assignment (shortest augmenting path, Crouse 2016) step for step, so
+//! ties pick the same partners. famcn-intervals needs the WSSD tracks in a local folder (bench/soto/fetch_inputs.sh).
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
@@ -40,7 +35,7 @@ const MM2_EXON_ARGS: [&str; 8] = ["-c", "--end-bonus", "5", "--eqx", "-N", "50",
 const WSSD_OUTLIER: &str = "LP6005442-DNA_A08"; // removed in Soto's code: "outlier copy numbers"
 
 #[derive(Parser)]
-#[command(about = "Soto 2025 SD98 gene families: Rust version of bench/soto/soto_replication.py (reconciled recipe)")]
+#[command(about = "Soto 2025 SD98 gene families (reconciled recipe)")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -348,6 +343,14 @@ fn load_geneset(path: &str) -> Result<BTreeMap<String, String>> {
     let t = Tsv::read(path)?;
     t.need("gene_id")?;
     Ok(t.rows.iter().map(|r| (t.get(r, "gene_id").unwrap().to_string(), t.get(r, "biotype").unwrap_or("").to_string())).collect())
+}
+
+/// The genes of `path`, or of `eligible` without one.
+fn full_genes(path: Option<&str>, eligible: &BTreeMap<String, String>) -> Result<HashSet<String>> {
+    Ok(match path {
+        Some(p) => load_geneset(p)?.into_keys().collect(),
+        None => eligible.keys().cloned().collect(),
+    })
 }
 
 fn write_geneset(path: &str, rows: &[(String, String)]) -> Result<()> {
@@ -982,13 +985,15 @@ fn mad_median(vals: &[f64]) -> f64 {
     if vals.len() < 2 {
         return 0.0;
     }
-    let med = |v: &mut Vec<f64>| {
-        v.sort_by(f64::total_cmp);
-        let n = v.len();
-        if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
-    };
-    let m = med(&mut vals.to_vec());
-    med(&mut vals.iter().map(|v| (v - m).abs()).collect())
+    let m = median(vals.to_vec());
+    median(vals.iter().map(|v| (v - m).abs()).collect())
+}
+
+/// The middle value, or the mean of the two middle ones. Not for an empty list.
+fn median(mut v: Vec<f64>) -> f64 {
+    v.sort_by(f64::total_cmp);
+    let n = v.len();
+    if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
 }
 
 /// Soto's released per-pair rule (B_SD98_families.ipynb cells 4-11, completed as a closure): returns the cover (sets of
@@ -1090,10 +1095,7 @@ fn cmd_cluster(shared: &str, geneset: &str, full_geneset: Option<&str>, famcn_pa
         }
         None => genes.keys().cloned().collect(),
     };
-    let t = Tsv::read(shared)?;
-    t.need("gene_a")?;
-    t.need("gene_b")?;
-    let edges: Vec<(String, String)> = t.rows.iter().map(|r| (t.get(r, "gene_a").unwrap().to_string(), t.get(r, "gene_b").unwrap().to_string())).collect();
+    let edges = read_edges(shared)?;
     let mut famcn = HashMap::new();
     if !no_gate {
         let all = load_famcn(famcn_path.context("cluster needs --famcn (or --no-cn-gate)")?, famcn_col)?;
@@ -1168,13 +1170,11 @@ fn np_sum(a: &[f64]) -> f64 {
     }
 }
 
-fn np_median(v: &mut [f64]) -> f64 {
+fn np_median(v: Vec<f64>) -> f64 {
     if v.is_empty() || v.iter().any(|x| x.is_nan()) {
         return f64::NAN; // numpy: a nan anywhere gives nan
     }
-    v.sort_by(f64::total_cmp);
-    let n = v.len();
-    if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
+    median(v)
 }
 
 /// One WSSD track: per interval (chrom, start, end, kind, idx) the length-weighted mean of the window CN (last BED
@@ -1268,13 +1268,13 @@ fn cmd_famcn(a: &GenomeArgs, wssd_dir: &str, interval: &str, samples_arg: &str, 
     if files.is_empty() {
         bail!("no SGDP (LP…/SS…) *_wssd.bb in {wssd_dir}");
     }
-    let key = format!("#genes\t{}\t{}", gene_ids.iter().map(|g| g.as_str()).collect::<Vec<_>>().join(","), row_gene.len());
+    let key = format!("#genes\t{}\t{}\t{}", gene_ids.iter().map(|g| g.as_str()).collect::<Vec<_>>().join(","), row_gene.len(), files.join(","));
     // cached matrix: the key line, then per sample `sample<TAB>nbad<TAB>exon values<TAB>row values` (shortest round-trip floats)
     let mut mat: BTreeMap<String, (Vec<f64>, Vec<f64>)> = BTreeMap::new();
     if let Some(p) = matrix.filter(|p| std::path::Path::new(p).exists()) {
         let mut lines = open_text(p)?.lines();
         if lines.next().transpose()?.as_deref() != Some(key.as_str()) {
-            bail!("{p} was made for other genes or SD98 rows: remove it to recompute");
+            bail!("{p} was made for other genes, SD98 rows or tracks: remove it to recompute");
         }
         for l in lines {
             let l = l?;
@@ -1310,10 +1310,9 @@ fn cmd_famcn(a: &GenomeArgs, wssd_dir: &str, interval: &str, samples_arg: &str, 
     } else {
         samples.into_iter().take(samples_arg.parse().context("--samples: all or a number")?).collect()
     };
-    let stat = |vals: Vec<f64>| {
-        let mut v = vals;
-        let m = np_median(&mut v);
-        (m, np_median(&mut v.iter().map(|x| (x - m).abs()).collect::<Vec<_>>()))
+    let stat = |v: Vec<f64>| {
+        let m = np_median(v.clone());
+        (m, np_median(v.iter().map(|x| (x - m).abs()).collect()))
     };
     let mut w = writer(out)?;
     if interval == "exons" {
@@ -1329,17 +1328,12 @@ fn cmd_famcn(a: &GenomeArgs, wssd_dir: &str, interval: &str, samples_arg: &str, 
             byg[*gi].push(stat(keep.iter().map(|s| mat[*s].1[ri]).collect()));
         }
         // statistics.median over the gene's rows (shortcut: a nan row sorts by total order here, Python's order is undefined)
-        let smed = |mut v: Vec<f64>| {
-            v.sort_by(f64::total_cmp);
-            let n = v.len();
-            if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
-        };
         for (gi, g) in gene_ids.iter().enumerate() {
             let v = &byg[gi];
             if v.is_empty() {
                 writeln!(w, "{g}\t\t\t{}\t0", keep.len())?;
             } else {
-                let (m, d) = (smed(v.iter().map(|x| x.0).collect()), smed(v.iter().map(|x| x.1).collect()));
+                let (m, d) = (median(v.iter().map(|x| x.0).collect()), median(v.iter().map(|x| x.1).collect()));
                 writeln!(w, "{g}\t{}\t{}\t{}\t{}", fmt(m, 3), fmt(d, 3), keep.len(), v.len())?;
             }
         }
@@ -1412,8 +1406,11 @@ fn lift(lo: &Liftover, chrom: &str, start: i64, end: i64) -> Option<(i64, i64)> 
 }
 
 /// Length-weighted mean CN of the WSSD windows over [start, end) (bigBedToBed column 10), None without a window.
-fn cn_for_interval(bb: &str, tool: &str, chrom: &str, start: i64, end: i64) -> Option<f64> {
-    let out = std::process::Command::new(tool).args([&format!("-chrom={chrom}"), &format!("-start={start}"), &format!("-end={end}"), bb, "/dev/stdout"]).output().ok()?;
+fn cn_for_interval(bb: &str, tool: &str, chrom: &str, start: i64, end: i64) -> Result<Option<f64>> {
+    let out = std::process::Command::new(tool).args([&format!("-chrom={chrom}"), &format!("-start={start}"), &format!("-end={end}"), bb, "/dev/stdout"]).output().with_context(|| format!("run {tool}"))?;
+    if !out.status.success() {
+        bail!("{tool} {bb} failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+    }
     let (mut tot, mut n) = (0.0, 0.0);
     for l in String::from_utf8_lossy(&out.stdout).lines() {
         let f: Vec<&str> = l.split('\t').collect();
@@ -1427,7 +1424,7 @@ fn cn_for_interval(bb: &str, tool: &str, chrom: &str, start: i64, end: i64) -> O
             n += w as f64;
         }
     }
-    (n > 0.0).then(|| tot / n)
+    Ok((n > 0.0).then(|| tot / n))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1448,11 +1445,6 @@ fn cmd_famcn_intervals(intervals: &str, wssd_dir: &str, samples: &str, s1e: &str
     let mut w = writer(out)?;
     writeln!(w, "{id_col}\tchrom\tstart\tend\tv1_start\tv1_end\tfamCN_median\tfamCN_mad\tn_samples\tstatus")?;
     let (mut done, mut unmapped) = (0, 0);
-    let smed = |mut v: Vec<f64>| {
-        v.sort_by(f64::total_cmp);
-        let n = v.len();
-        if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
-    };
     for r in &t.rows {
         let chrom = t.get(r, "chrom").unwrap_or("");
         if chrom.is_empty() {
@@ -1465,13 +1457,13 @@ fn cmd_famcn_intervals(intervals: &str, wssd_dir: &str, samples: &str, s1e: &str
             unmapped += 1;
             continue;
         };
-        let vals: Vec<f64> = pool.install(|| bbs.par_iter().map(|bb| cn_for_interval(bb, tool, chrom, v1s, v1e)).collect::<Vec<_>>()).into_iter().flatten().collect();
+        let vals: Vec<f64> = pool.install(|| bbs.par_iter().map(|bb| cn_for_interval(bb, tool, chrom, v1s, v1e)).collect::<Result<Vec<_>>>())?.into_iter().flatten().collect();
         if vals.is_empty() {
             writeln!(w, "{id}\t{chrom}\t{s}\t{e}\t{v1s}\t{v1e}\t\t\t0\tNO_CN")?;
             continue;
         }
-        let med = smed(vals.clone());
-        let mad = smed(vals.iter().map(|v| (v - med).abs()).collect());
+        let med = median(vals.clone());
+        let mad = median(vals.iter().map(|v| (v - med).abs()).collect());
         writeln!(w, "{id}\t{chrom}\t{s}\t{e}\t{v1s}\t{v1e}\t{}\t{}\t{}\tOK", fmt(med, 3), fmt(mad, 3), vals.len())?;
         done += 1;
     }
@@ -1527,7 +1519,7 @@ struct Stats {
     f1: f64,
 }
 
-/// The Python score(): fixed universe, unplaced genes as singletons, ARI / exact families / pair P-R-F1.
+/// `score`: fixed universe, unplaced genes as singletons, ARI / exact families / pair P-R-F1.
 fn score_stats(clean: &BTreeMap<String, String>, pred: &HashMap<String, String>, universe: &BTreeSet<&String>) -> Stats {
     let (mut tl, mut pl) = (vec![], vec![]);
     for (i, g) in universe.iter().enumerate() {
@@ -1603,79 +1595,7 @@ fn cmd_score(predicted: &str, truth: &str, eligible_only: Option<&str>, split: O
     Ok(())
 }
 
-/// scipy.optimize.linear_sum_assignment (scipy/optimize/rectangular_lsap/rectangular_lsap.cpp, nr <= nc, minimize),
-/// step for step so tied optima resolve to the same assignment: column of each row.
-fn linear_sum_assignment(cost: &[Vec<f64>]) -> Vec<usize> {
-    let (nr, nc) = (cost.len(), cost.first().map_or(0, Vec::len));
-    assert!(nr <= nc, "linear_sum_assignment: more rows than columns");
-    let (mut u, mut v) = (vec![0.0f64; nr], vec![0.0f64; nc]);
-    let (mut spc, mut path) = (vec![f64::INFINITY; nc], vec![usize::MAX; nc]);
-    let (mut col4row, mut row4col) = (vec![usize::MAX; nr], vec![usize::MAX; nc]);
-    let (mut sr, mut sc, mut remaining) = (vec![false; nr], vec![false; nc], vec![0usize; nc]);
-    for cur in 0..nr {
-        // augmenting_path
-        let mut min_val = 0.0f64;
-        let mut i = cur;
-        let mut n_rem = nc;
-        for (it, r) in remaining.iter_mut().enumerate() {
-            *r = nc - it - 1;
-        }
-        sr.iter_mut().for_each(|x| *x = false);
-        sc.iter_mut().for_each(|x| *x = false);
-        spc.iter_mut().for_each(|x| *x = f64::INFINITY);
-        let mut sink = usize::MAX;
-        while sink == usize::MAX {
-            let (mut index, mut lowest) = (usize::MAX, f64::INFINITY);
-            sr[i] = true;
-            for (it, &j) in remaining.iter().enumerate().take(n_rem) {
-                let r = min_val + cost[i][j] - u[i] - v[j];
-                if r < spc[j] {
-                    path[j] = i;
-                    spc[j] = r;
-                }
-                if spc[j] < lowest || (spc[j] == lowest && row4col[j] == usize::MAX) {
-                    lowest = spc[j];
-                    index = it;
-                }
-            }
-            min_val = lowest;
-            assert!(min_val.is_finite(), "linear_sum_assignment: infeasible cost matrix");
-            let j = remaining[index];
-            if row4col[j] == usize::MAX {
-                sink = j;
-            } else {
-                i = row4col[j];
-            }
-            sc[j] = true;
-            n_rem -= 1;
-            remaining[index] = remaining[n_rem];
-        }
-        // update the dual variables, then augment along the path
-        u[cur] += min_val;
-        for i in 0..nr {
-            if sr[i] && i != cur {
-                u[i] += min_val - spc[col4row[i]];
-            }
-        }
-        for j in 0..nc {
-            if sc[j] {
-                v[j] -= min_val - spc[j];
-            }
-        }
-        let mut j = sink;
-        loop {
-            let i = path[j];
-            row4col[j] = i;
-            std::mem::swap(&mut col4row[i], &mut j);
-            if i == cur {
-                break;
-            }
-        }
-    }
-    col4row
-}
-
-/// The Python bipartite_score(): predicted and true families (Soto's `Unassigned*` singletons are not families) matched
+/// `bipartite_score`: predicted and true families (Soto's `Unassigned*` singletons are not families) matched
 /// 1:1 for the largest total gene overlap; MICRO / MACRO precision-recall and the undetected true families.
 fn bipartite_score(clean: &BTreeMap<String, String>, n_amb: usize, pred: &HashMap<String, String>, universe: &BTreeSet<&String>, show_worst: usize) -> Result<()> {
     let (mut tf, mut pf): (BTreeMap<&str, BTreeSet<&str>>, BTreeMap<&str, BTreeSet<&str>>) = Default::default();
@@ -1693,21 +1613,19 @@ fn bipartite_score(clean: &BTreeMap<String, String>, n_amb: usize, pred: &HashMa
     println!("scored universe: {} genes ({n_amb} ambiguous multi-family genes excluded)", universe.len());
     println!("true families: {nt}   predicted families: {np}");
     let n = nt.max(np);
-    let mut ov = vec![vec![0usize; n]; n];
+    let mut ov = vec![vec![0i64; n]; n];
     for (i, p) in pids.iter().enumerate() {
         for (j, t) in tids.iter().enumerate() {
-            ov[i][j] = pf[p].intersection(&tf[t]).count();
+            ov[i][j] = pf[p].intersection(&tf[t]).count() as i64;
         }
     }
-    let cost: Vec<Vec<f64>> = ov.iter().map(|r| r.iter().map(|&x| -(x as f64)).collect()).collect();
-    let col = linear_sum_assignment(&cost);
     let (mut np_num, mut np_den, mut nr_num, mut nr_den) = (0usize, 0usize, 0usize, 0usize);
     let (mut mp, mut mr, mut zero): (Vec<f64>, Vec<f64>, Vec<(&str, usize, Option<&str>)>) = Default::default();
-    for (i, &j) in col.iter().enumerate() {
+    for (i, j) in crate::family_score::max_overlap_assignment(&ov) {
         if j >= nt {
             continue;
         }
-        let (t, o) = (tids[j], ov[i][j]);
+        let (t, o) = (tids[j], ov[i][j] as usize);
         let p = (i < np).then(|| pids[i]);
         let ts = tf[t].len();
         nr_num += o;
@@ -1751,12 +1669,8 @@ fn bipartite_score(clean: &BTreeMap<String, String>, n_amb: usize, pred: &HashMa
 #[allow(clippy::too_many_arguments)]
 fn cmd_ladder(shared: &str, geneset: &str, full_geneset: Option<&str>, ours: Option<&str>, ours10: Option<&str>, arm: &[String], truth: &str, split: Option<&str>, drop: &[String], thr: f64) -> Result<()> {
     let genes = load_geneset(geneset)?;
-    let full: HashSet<String> = match full_geneset {
-        Some(p) => load_geneset(p)?.into_keys().collect(),
-        None => genes.keys().cloned().collect(),
-    };
-    let t = Tsv::read(shared)?;
-    let edges: Vec<(String, String)> = t.rows.iter().map(|r| (t.get(r, "gene_a").unwrap_or("").to_string(), t.get(r, "gene_b").unwrap_or("").to_string())).collect();
+    let full = full_genes(full_geneset, &genes)?;
+    let edges = read_edges(shared)?;
     let (clean, _) = load_truth(truth)?;
     let all: BTreeSet<&String> = clean.keys().collect();
     let mut halves: Vec<(&str, BTreeSet<&String>)> = vec![("ALL", all.clone())];
@@ -1815,14 +1729,11 @@ fn read_edges(shared: &str) -> Result<Vec<(String, String)>> {
     Ok(t.rows.iter().map(|r| (t.get(r, "gene_a").unwrap().to_string(), t.get(r, "gene_b").unwrap().to_string())).collect())
 }
 
-/// The Python cmd_nesting(): per copy-number rung, Soto's multi-gene families wholly inside one of our clusters and our
+/// `cmd_nesting`: per copy-number rung, Soto's multi-gene families wholly inside one of our clusters and our
 /// clusters that are unions of whole Soto families; the sequence-only rung's exceptions and its clusters Soto splits.
 fn cmd_nesting(shared: &str, geneset: &str, full_geneset: Option<&str>, ours: Option<&str>, truth: &str, grid: &str) -> Result<()> {
     let genes = load_geneset(geneset)?;
-    let full: HashSet<String> = match full_geneset {
-        Some(p) => load_geneset(p)?.into_keys().collect(),
-        None => genes.keys().cloned().collect(),
-    };
+    let full = full_genes(full_geneset, &genes)?;
     let edges = read_edges(shared)?;
     let (clean, amb) = load_truth(truth)?;
     let t = Tsv::read(truth)?;
@@ -1929,7 +1840,7 @@ fn mad_mean(vals: &[f64]) -> f64 {
     vals.iter().map(|v| (v - m).abs()).sum::<f64>() / vals.len() as f64
 }
 
-/// The Python cmd_dennislab(): raw components of the UNFILTERED shared-exon graph pass a MAD < thr gate (high-dispersion
+/// `cmd_dennislab`: raw components of the UNFILTERED shared-exon graph pass a MAD < thr gate (high-dispersion
 /// ones are dropped, never split); a family grows from each coding seed through low-dispersion components joined by
 /// coding genes. Components are disjoint, so each family is one low-dispersion component holding an eligible gene.
 fn cmd_dennislab(shared: &str, geneset: &str, famcn_path: &str, thr: f64, stat: &str, out: &str) -> Result<()> {
@@ -2079,22 +1990,6 @@ mod tests {
         assert_eq!(kept, 2);
         assert_eq!(cover, vec![["A", "B", "X"].into_iter().collect::<BTreeSet<_>>()]);
         assert_eq!(collapse_cover(&cover, &leaf, &elig).get("X"), Some(&0));
-    }
-
-    #[test]
-    /// Tie-heavy matrices: the assignments scipy 1.18.1's linear_sum_assignment returns (rng seed 7, values 0..2).
-    fn lsap_matches_scipy_on_ties() {
-        let cases: Vec<(Vec<Vec<f64>>, Vec<usize>)> = vec![
-            (vec![vec![-1.0, -2.0, -2.0, -1.0, -2.0, -2.0, 0.0], vec![0.0, 0.0, 0.0, -2.0, -2.0, 0.0, -1.0], vec![-2.0, 0.0, -2.0, 0.0, -1.0, -2.0, 0.0], vec![-1.0, 0.0, -2.0, 0.0, -2.0, -1.0, -1.0], vec![-1.0, -1.0, -1.0, -1.0, -2.0, -2.0, -2.0], vec![-2.0, -1.0, -1.0, -2.0, -1.0, 0.0, -2.0], vec![0.0, -2.0, -1.0, 0.0, 0.0, -1.0, 0.0]], vec![5, 3, 0, 2, 4, 6, 1]),
-            (vec![vec![-1.0, -2.0, -1.0], vec![-2.0, -2.0, -2.0], vec![-1.0, -1.0, -1.0]], vec![1, 0, 2]),
-            (vec![vec![-1.0, -1.0, 0.0, -2.0], vec![0.0, 0.0, 0.0, -2.0], vec![-2.0, -2.0, 0.0, -2.0], vec![-1.0, -1.0, 0.0, -1.0]], vec![1, 3, 0, 2]),
-            (vec![vec![-1.0, 0.0, -1.0, 0.0, -2.0, -2.0, 0.0], vec![-1.0, -2.0, -2.0, -2.0, -1.0, 0.0, -2.0], vec![-1.0, 0.0, 0.0, -1.0, -2.0, -1.0, -1.0], vec![-2.0, -2.0, -1.0, -1.0, -1.0, 0.0, 0.0], vec![-1.0, -1.0, -1.0, 0.0, 0.0, 0.0, -1.0], vec![-2.0, -1.0, -1.0, -1.0, -2.0, -1.0, -1.0], vec![-1.0, -1.0, -1.0, -1.0, -1.0, -2.0, -2.0]], vec![5, 3, 4, 1, 2, 0, 6]),
-            (vec![vec![-1.0, -1.0, -1.0], vec![0.0, 0.0, -1.0], vec![-2.0, 0.0, -1.0]], vec![1, 2, 0]),
-            (vec![vec![-2.0, 0.0, 0.0, -2.0, 0.0, 0.0, -1.0], vec![-2.0, 0.0, -1.0, -1.0, 0.0, -2.0, -2.0], vec![-1.0, -2.0, -1.0, -2.0, -2.0, -1.0, 0.0], vec![0.0, -1.0, 0.0, -2.0, -2.0, 0.0, -1.0], vec![0.0, 0.0, -1.0, -2.0, -2.0, -1.0, -1.0], vec![-1.0, 0.0, -1.0, -2.0, -1.0, 0.0, 0.0], vec![-2.0, 0.0, -2.0, -2.0, -1.0, -1.0, -2.0]], vec![0, 5, 1, 3, 4, 2, 6]),
-        ];
-        for (m, want) in cases {
-            assert_eq!(linear_sum_assignment(&m), want);
-        }
     }
 
     #[test]

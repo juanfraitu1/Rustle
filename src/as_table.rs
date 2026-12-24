@@ -39,6 +39,7 @@
 use noodles_sam::alignment::Record as _;
 use anyhow::Result;
 use clap::Parser;
+use rustle::types::DetHashMap;
 use std::io::Write;
 
 #[derive(Parser, Debug)]
@@ -96,6 +97,30 @@ struct Mol {
     tags: bool,
 }
 
+/// A molecule before its first record.
+const NEW: Mol = Mol {
+    best: -1,
+    second: -1,
+    n: 0,
+    primary_ref: u32::MAX,
+    primary_as: 0,
+    best_ms: -1,
+    second_ms: -1,
+    primary_ms: 0,
+    primary_mapq: 0,
+    primary_spliced: false,
+    rival_ref: u32::MAX,
+    rival_as: -1,
+    rival_ms: -1,
+    rival_spliced: false,
+    primary_pos: 0,
+    rival_pos: 0,
+    primary_idy: -1.0,
+    rival_idy: -1.0,
+    eqx: true,
+    tags: true,
+};
+
 /// Alignment identity: matches / (= X I D) columns, from `=`/`X` ops or else `NM:i`; `(None, _)` when neither applies.
 fn identity(record: &noodles_bam::Record) -> (Option<f32>, bool) {
     use noodles_sam::alignment::record::cigar::op::Kind;
@@ -141,7 +166,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         .keys()
         .map(|k| k.to_string())
         .collect();
-    let mut mols: std::collections::HashMap<String, Mol> = std::collections::HashMap::new();
+    let mut mols: DetHashMap<String, Mol> = DetHashMap::default();
     let mut n_records = 0u64;
     let mut rec_out = match &args.records {
         Some(p) => {
@@ -168,10 +193,8 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             .and_then(|r| r.ok())
             .map(|id| id as u32)
             .unwrap_or(u32::MAX);
-        let name = match record.name() {
-            Some(n) => n.to_string(),
-            None => continue,
-        };
+        let Some(name) = record.name() else { continue };
+        let name = std::str::from_utf8(name.as_ref())?;
         if let Some(w) = rec_out.as_mut() {
             let end = record
                 .alignment_end()
@@ -185,28 +208,10 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                 u8::from(is_spliced)
             )?;
         }
-        let m = mols.entry(name).or_insert(Mol {
-            best: -1,
-            second: -1,
-            n: 0,
-            primary_ref: u32::MAX,
-            primary_as: 0,
-            best_ms: -1,
-            second_ms: -1,
-            primary_ms: 0,
-            primary_mapq: 0,
-            primary_spliced: false,
-            rival_ref: u32::MAX,
-            rival_as: -1,
-            rival_ms: -1,
-            rival_spliced: false,
-            primary_pos: 0,
-            rival_pos: 0,
-            primary_idy: -1.0,
-            rival_idy: -1.0,
-            eqx: true,
-            tags: true,
-        });
+        if !mols.contains_key(name) {
+            mols.insert(name.to_string(), NEW);
+        }
+        let m = mols.get_mut(name).expect("just inserted");
         m.tags &= as_o.is_some() && ms_o.is_some();
         let idy = if args.ties.is_some() { identity(&record) } else { (None, false) };
         m.n += 1;
@@ -354,7 +359,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-fn write_ties(path: &str, names: &[&String], mols: &std::collections::HashMap<String, Mol>) -> Result<()> {
+fn write_ties(path: &str, names: &[&String], mols: &DetHashMap<String, Mol>) -> Result<()> {
     let f = |v: f32| if v < 0.0 { "NA".to_string() } else { format!("{v:.4}") };
     let tmp = format!("{path}.tmp");
     let mut w = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);

@@ -56,8 +56,8 @@
 #             `--hierarchy-duplicons`; its SD layer uses every `ok` pair (no identity or length floor). Cost with
 #             --threads 4: about 18 min and 10 GiB peak per human genome, about 55 min and 19 GiB for gorilla. The stage
 #             sets no memory cap (bench/sedef/run_genome.sh runs it under `ulimit -v`, 23 GiB).
-#   soto      Soto 2025's SD98 gene families on any annotated genome (no BAM)   soto (src/soto.rs; Python original
-#             bench/soto/soto_replication.py, byte-identical products): SD98 regions -> SD98 genes + the curation rule ->
+#   soto      Soto 2025's SD98 gene families on any annotated genome (no BAM)   soto (src/soto.rs):
+#             SD98 regions -> SD98 genes + the curation rule ->
 #             exon map-back (minimap2) -> per-pair famCN MAD families. Needs --fasta (with .fai), --gff ANNOT (CAT BED, GTF or
 #             GFF3) and --out. Regions: RUSTLE_SOTO_SD98_BED (merged BED), else the genome's SEDEF table (RUSTLE_SEDEF_BED or
 #             FASTA.sedef.bed; identity >= 0.98 in column RUSTLE_SOTO_IDENTITY_COL, default fracMatch: 21, or 22 in upstream
