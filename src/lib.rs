@@ -374,6 +374,12 @@ pub fn create(path: &str) -> anyhow::Result<std::io::BufWriter<std::fs::File>> {
     Ok(std::io::BufWriter::new(std::fs::File::create(path).with_context(|| format!("create {path}"))?))
 }
 
+/// Can `made` be used again: it is there and no older than any of the files it was made from (one that is missing does not count).
+pub fn up_to_date(made: &str, from: &[&str]) -> bool {
+    let time = |p: &str| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    time(made).is_some_and(|t| from.iter().filter_map(|p| time(p)).all(|x| x <= t))
+}
+
 /// A whole file, through a temporary name beside it.
 pub fn put_file(path: &str, text: &str) -> anyhow::Result<()> {
     use anyhow::Context as _;
@@ -482,6 +488,18 @@ pub fn seg_map(blocks: &[(i64, i64, i64)], plus: bool, from_q: bool) -> Vec<(i64
 
 #[cfg(test)]
 mod shared_helper_tests {
+    #[test]
+    fn a_file_older_than_its_source_is_not_up_to_date() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        let at = |n: &str, s: u64| std::fs::File::create(p(n)).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(s)).unwrap();
+        at("made", 10);
+        at("old", 9);
+        at("new", 11);
+        let ok = |from: &[&str]| super::up_to_date(&p("made"), &from.iter().map(|f| p(f)).collect::<Vec<_>>().iter().map(String::as_str).collect::<Vec<_>>());
+        assert!(ok(&["old"]) && ok(&["old", "missing"]) && !ok(&["old", "new"]) && !super::up_to_date(&p("missing"), &[]));
+    }
+
     #[test]
     fn md5_is_md5() {
         assert_eq!(super::md5(b"").iter().map(|b| format!("{b:02x}")).collect::<String>(), "d41d8cd98f00b204e9800998ecf8427e");

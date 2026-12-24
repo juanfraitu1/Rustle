@@ -1,0 +1,112 @@
+//! The driver on the bundled data (`test_data/`): every step a run reaches is a command of `rustle`, no step starts Python, and the
+//! products are there. (Their bytes are checked on real data against the run before a change, and by the commands' unit tests.)
+//! Needs minimap2 and samtools on PATH. Without them the tests are SKIPPED with a line on stderr; `REQUIRE_PORT_TEST=1` turns the
+//! skip into a failure (set it where the tools are known to be there).
+use crate::common;
+use std::path::Path;
+use std::process::Command;
+
+fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {
+    let o = Command::new("bash").args(["-c", cmd]).current_dir(dir).envs(env.iter().map(|(k, v)| (*k, v.as_str()))).env_remove("RUSTLE_ONEREAD").output().expect("run bash");
+    assert!(o.status.success(), "{cmd}\n{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+fn tools() -> bool {
+    let there = Command::new("bash").args(["-c", "command -v minimap2 samtools"]).output().is_ok_and(|o| o.status.success());
+    assert!(there || std::env::var("REQUIRE_PORT_TEST").is_err(), "REQUIRE_PORT_TEST is set and minimap2 / samtools are not on PATH");
+    if !there {
+        eprintln!("SKIPPED: needs minimap2 and samtools on PATH");
+    }
+    there
+}
+
+/// The commands `map` and `all` reach on the example.
+const REACHED: [&str; 24] = [
+    "orient-reads", "check-reads", "seed-rule", "copy-assign", "chain-score", "one-read-admit", "one-read-rank", "ranked-list", "gtf-ptc", "gtf-tpm", "mcl-families", "locus-reps",
+    "unspliced-members", "tie-table", "em-label", "provenance", "support-tier", "read-class", "merged-table", "family-report", "end-choice", "cap-stage", "hap-phase", "one-read-loci",
+];
+
+#[test]
+fn map_and_all_run_on_the_program_alone() {
+    if !tools() {
+        return;
+    }
+    let dir = common::scratch().join("pipeline_example");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    let (driver, x) = (common::driver(), common::root().join("test_data/usage_example").display().to_string());
+    // `rustle` lists the commands asked for; a `python3` in front of the real one lists its calls and fails
+    let list = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap_or_default();
+    std::fs::write(dir.join("bin/rustle"), format!("#!/bin/bash\n[ \"${{2:-}}\" = --help ] || echo \"$1\" >> '{}'\nexec '{}' \"$@\"\n", dir.join("rustle.list").display(), env!("CARGO_BIN_EXE_rustle"))).unwrap();
+    std::fs::write(dir.join("bin/python3"), format!("#!/bin/bash\necho \"$*\" >> '{}'\nexit 1\n", dir.join("python.list").display())).unwrap();
+    let env = [("PATH", format!("{}:{}", dir.join("bin").display(), std::env::var("PATH").unwrap_or_default())), ("RUSTLE_BIN", dir.join("bin").display().to_string())];
+    sh(&dir, &format!("chmod +x bin/* && gunzip -c '{x}/genome.fa.gz' > genome.fa && samtools faidx genome.fa"), &[]);
+    sh(&dir, &format!("bash '{driver}' map --reads '{x}/lung_d1.fq.gz' --reads-type ccs --fasta genome.fa --out s --threads 8 > map.log 2>&1"), &env);
+    sh(&dir, &format!("bash '{driver}' all --no-flag --bam s.bam --fasta genome.fa --out x --threads 8 > all.log 2>&1"), &env);
+    assert_eq!(list("python.list"), "", "a step started Python");
+    let ran = list("rustle.list");
+    for c in REACHED {
+        assert!(ran.lines().any(|l| l == c), "the run did not call `{c}`:\n{ran}");
+    }
+    assert!(list("s.map.orient.log").contains("[orient_reads]") && list("all.log").contains("[check_reads]"));
+    for need in ["x.gtf", "x.final.gtf", "x.ranked.gtf", "x.oneread.gtf", "x.oneread.ranked.gtf", "x.chainscore.gtf", "x.copies.gtf", "x.copies.merged_counts.tsv", "x.copies.read_class.tsv.gz",
+                 "x.provenance.transcripts.tsv", "x.fam.copies.tsv", "x.hap.genes.tsv"] {
+        assert!(std::fs::metadata(dir.join(need)).is_ok_and(|m| m.len() > 0), "no {need}");
+    }
+    assert!(list("x.final.gtf").contains("orf_len \""), "gtf-ptc did not tag x.final.gtf");
+    let said: Vec<String> = list("all.log").lines().filter(|l| !l.contains("[check_reads]") && (l.contains("WARNING") || l.contains("FAILED"))).map(String::from).collect();
+    assert!(said.is_empty(), "{said:#?}");
+}
+
+/// Rows 2613 / 2615: `bam_tables group-counts` on a BAM. A and B differ at 1 of 600 bases (one group), C is their family's third,
+/// distant copy (its own group); a secondary, a read of the other strand and a read half outside a copy are not counted.
+#[test]
+fn group_counts_count_each_primary_once() {
+    if !tools() {
+        return;
+    }
+    let root = common::root();
+    let dir = common::scratch().join("readme_install_check");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (driver, x) = (root.join("tools/rustle_pipeline.sh").display().to_string(), root.join("test_data/synthetic_family").display().to_string());
+    let bin = Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap().display().to_string();
+    // the inputs are copied: a run writes sidecars beside its BAM and genome
+    sh(&dir, &format!("cp '{x}'/reads_sorted.bam* '{x}'/ref.fa* . && bash '{driver}' all --bam reads_sorted.bam --fasta ref.fa --out s --bin '{bin}' --threads 4 > all.log 2>&1 || {{ tail -30 all.log; exit 1; }}"), &[]);
+    let gtf = std::fs::read_to_string(dir.join("s.final.gtf")).unwrap();
+    assert_eq!(gtf.lines().filter(|l| l.split('\t').nth(2) == Some("transcript")).count(), 3, "{gtf}");
+}
+
+/// The cases of tools/test_annotated_families.py (removed with the script, 2026-12-14): copies.tsv is 0-based half-open,
+/// a BED element 0-based, a GFF3 gene 1-based closed.
+#[test]
+fn annotated_families_reads_the_three_coordinate_systems() {
+    let dir = common::scratch().join("annotated_families");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let run = |copies: &str, elements: &str, flags: &[&str]| {
+        std::fs::write(dir.join("c.tsv"), format!("family_id\tcopy_idx\ttid\tchrom\tstart\tend\n{copies}")).unwrap();
+        std::fs::write(dir.join("e"), elements).unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_rustle")).arg("annotated-families").arg(dir.join("c.tsv")).arg(dir.join("e")).args(flags).output().expect("run annot_utils");
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        String::from_utf8_lossy(&o.stdout).split_whitespace().map(String::from).collect::<Vec<_>>()
+    };
+    // copy bases 1001-2000; BED element bases 901-1000: adjacent, no shared base
+    assert!(run("F\t0\tt\tc1\t1000\t2000\n", "c1\t900\t1000\n", &["--majority-in"]).is_empty());
+    assert_eq!(run("F\t0\tt\tc1\t1000\t2000\n", "c1\t900\t1001\n", &["--majority-in"]), ["F"]);
+    // a copy right after a gene is unannotated
+    let gff = "c1\tx\tgene\t901\t1000\t.\t+\t.\tID=g\n";
+    assert_eq!(run("F\t0\tt\tc1\t1000\t2000\n", gff, &[]), ["F"]);
+    assert!(run("F\t0\tt\tc1\t999\t2000\n", gff, &[]).is_empty());
+}
+
+/// A script named by a driver that is not in the checkout fails here and not in the middle of a run.
+#[test]
+fn the_scripts_a_driver_names_are_there() {
+    let root = common::root();
+    let named = sh(&root, r#"grep -ohE '\$(RP_DRIVER_DIR|HERE|RS_DIR|H)/[A-Za-z0-9_]+\.(py|sh)' tools/*.sh | sed 's|.*/||' | sort -u"#, &[]);
+    assert!(named.contains("rustle_pipeline.sh"), "the search no longer finds the scripts:\n{named}");
+    let missing: Vec<&str> = named.lines().filter(|f| !root.join("tools").join(f).is_file()).collect();
+    assert!(missing.is_empty(), "named by a driver but not in tools/: {missing:?}");
+}

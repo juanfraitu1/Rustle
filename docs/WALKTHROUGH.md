@@ -173,7 +173,7 @@ contrast needs at least three libraries in total. Written to `run/all/usage/`:
 | `transcripts.B_vs_A.table.tsv` | the tested transcripts x libraries: the input for other packages (4.3) |
 | `junctions.B_vs_A.tsv` | **junction level.** Per unit (an intron among the introns that share its donor or its acceptor): reads for / against per library, `psi_diff`, Fisher's test, and the usage test where a site keeps two or more units |
 | `junctions.B_vs_A.table.tsv` | the same shape as the transcript table, for junctions |
-| `junctions/SAMPLE.introns.tsv` | reads per intron and library (made once, reused; delete the folder after changing a BAM) |
+| `junctions/SAMPLE.introns.tsv` | reads per intron and library (made once, reused while newer than the BAM and the GTF) |
 
 - **Tested** = at least 5 reads in at least 2 libraries, in a gene with at least 2 such transcripts and at least 10
   reads per library.
@@ -429,7 +429,7 @@ Needs the program only; the volcano plots need python3 with matplotlib. Written 
 | `transcripts.B_vs_A.tsv` | per transcript: `pval`, `regular_FDR`, `empirical_FDR`, `usage_diff` (B - A) |
 | `junctions.B_vs_A.table.tsv` | the same shape for junctions: unit = intron at a splice site, "gene" = the site |
 | `junctions.B_vs_A.tsv` | per unit: gene, counts, `psi_diff`, Fisher, rMATS (with `--rmats`), and the usage test for sites that keep >= 2 units |
-| `junctions/SAMPLE.introns.tsv`, `.psi.tsv` | reads per intron and library; made once and reused (delete the folder after changing a BAM) |
+| `junctions/SAMPLE.introns.tsv`, `.psi.tsv` | reads per intron and library; made once and reused while newer than the BAM and the GTF |
 
 A call = FDR <= 0.05 and |difference| >= 0.1. The log line of each test gives tests, calls and genes with a call.
 A contrast needs at least three libraries; one against one is refused.

@@ -30,7 +30,7 @@ Per contrast, in OUT_DIR:
                                    >= 2 units, the usage test (usage_pval, usage_FDR, usage_empirical_FDR)
     haplotypes.B_vs_A.{counts,table}.tsv, .tsv   with --haplotypes: junction usage per phased haplotype
 Once per run:
-    junctions/SAMPLE.introns.tsv   reads per intron and library (made once, then reused: delete it after changing a BAM)
+    junctions/SAMPLE.introns.tsv   reads per intron and library (made once, then reused while it is newer than the BAM, the GTF and the score table)
     transcripts.joint.{table,tsv,genes.tsv}      with >= 3 conditions: all at once, F-test (read regular_FDR)
     leafcutter_perind_numers.counts.gz, leafcutter_groups.txt   with the bam column: leafcutter_ds input, all libraries
 
@@ -230,12 +230,12 @@ fn volcano(result: &str) {
 }
 
 /// Reads per intron of one library, made once; `scores` = the score table read last (the pooled one serves every library).
-// shortcut: reused by name alone; after a changed BAM delete OUT_DIR/junctions
 fn intron_table(a: &Run, gtf: &str, sample: &str, bam: &str, scores: &mut Option<(String, Ties)>) -> Result<String> {
     let dump = format!("{}/junctions/{sample}.introns.tsv", a.out);
-    if !Path::new(&dump).exists() {
-        let tables = [format!("{}.molecules.tsv", a.prefix), format!("{bam}.as_table.tsv")];
-        let Some(ties) = tables.iter().find(|t| Path::new(t).exists()) else {
+    let tables = [format!("{}.molecules.tsv", a.prefix), format!("{bam}.as_table.tsv")];
+    let ties = tables.iter().find(|t| Path::new(t).exists());
+    if !rustle::up_to_date(&dump, &[gtf, bam, ties.map_or("", |t| t)]) {
+        let Some(ties) = ties else {
             die(format!("usage: no score table {} or {} (the pooled run writes the first; `rustle as-table --bam` the second)", tables[0], tables[1]))
         };
         println!("== {sample}: reads per intron");
@@ -249,11 +249,10 @@ fn intron_table(a: &Run, gtf: &str, sample: &str, bam: &str, scores: &mut Option
 }
 
 /// The haplotypes stage's phasing of one library -> its prefix.
-// shortcut: reused by name alone, as the intron tables; genes.tsv is written last
 fn phase(a: &Run, gtf: &str, sample: &str, bam: &str) -> Result<String> {
     let prefix = format!("{}/haplotypes/{sample}", a.out);
-    if !["usage", "genes"].iter().all(|x| Path::new(&format!("{prefix}.hap.{x}.tsv")).exists()) {
-        let fam = Some(format!("{}.fam.loci.tsv", a.prefix)).filter(|f| Path::new(f).exists()).unwrap_or_default();
+    let fam = Some(format!("{}.fam.loci.tsv", a.prefix)).filter(|f| Path::new(f).exists()).unwrap_or_default();
+    if !["usage", "genes"].iter().all(|x| rustle::up_to_date(&format!("{prefix}.hap.{x}.tsv"), &[gtf, bam, &fam])) {
         let rules = Rules { link: rustle::env_parse("HAP_LINK", 3), link_share: rustle::env_parse("HAP_LINK_SHARE", 0.8), max_subs: rustle::env_parse("HAP_MAX_SUBS", 0.0), indels: false, min_alt: 5, share_lo: 0.2, cap: 2000.0 };
         report::report(&report::Args { gtf: gtf.into(), bam: bam.into(), prefix: prefix.clone(), threads: a.threads, fam, extra: true, fasta: String::new(), one_copy: String::new(), keep_clean_third: false, rules })?;
     }

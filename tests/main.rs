@@ -20,7 +20,8 @@ mod pipeline_driver_dispatch;
 mod pipeline_driver_samples;
 mod pipeline_driver_sd;
 mod pipeline_driver_units;
-mod pipeline_ports;
+mod pipeline_example;
+
 mod pipeline_seed_pool;
 mod sample_counts;
 mod sd_scan;
