@@ -81,11 +81,12 @@ WHAT WAS CHECKED ON 22 DECEMBER 2026, AND WHAT WAS NOT
                       night; step 6 and step 7 hold those commands.
   Not expected to be bit-identical on a rerun: IQ-TREE picks a random seed (branch lengths, concordance in the last
   digits; the run of 20 December used seed 177907, see tables/apes.iqtree); minimap2 / mafft versions.
-  The run used tools/xlift.py and tools/minilift.py of Rustle commit 517e08b6 (20 December); xlift.py has changed since.
+  The run used tools/xlift.py and tools/minilift.py of Rustle commit 517e08b6 (20 December); since then they are
+  the commands `rustle xlift` and `rustle minilift`.
 
 OUTSIDE DEPENDENCIES
-  Rustle repository ($RUSTLE): tools/xlift.py, tools/minilift.py and the minilift binary. jobs/tree.py and jobs/pan.py
-    are not in the Rustle tools folder; they live here (pan.py is row 2538's script; only its `union` command is used).
+  Rustle repository ($RUSTLE), built: `rustle xlift lift` and `rustle xlift pan-union` (row 2538's union). jobs/tree.py is not
+    in the Rustle tools folder; it lives here.
   Rustle assemblies of one long-read RNA library per species, each on its own genome ($ASM/SP/g.final.gtf; made by
     tools/rustle_pipeline.sh for row 2316). Not made by these jobs.
   Genomes: CHM13 v2.0; T2T assemblies of chimpanzee, bonobo, gorilla, Bornean and Sumatran orangutan; siamang and

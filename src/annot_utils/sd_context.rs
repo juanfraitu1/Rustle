@@ -462,46 +462,12 @@ fn members(pre: &str) -> Result<IndexMap<String, Vec<Locus>>> {
     Ok(fam.into_iter().map(|(k, v)| (k, v.iter().map(|g| info[g].clone()).collect())).collect())
 }
 
-/// RFC 1321 digest (the script orders pairs by md5 hexdigest = by digest bytes)
-fn md5(msg: &[u8]) -> [u8; 16] {
-    const S: [u32; 16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
-    let k: [u32; 64] = std::array::from_fn(|i| ((i as f64 + 1.0).sin().abs() * 4294967296.0) as u32);
-    let mut h: [u32; 4] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
-    let mut m = msg.to_vec();
-    m.push(0x80);
-    while m.len() % 64 != 56 {
-        m.push(0);
-    }
-    m.extend_from_slice(&((msg.len() as u64) * 8).to_le_bytes());
-    for chunk in m.chunks(64) {
-        let w: [u32; 16] = std::array::from_fn(|i| u32::from_le_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]));
-        let [mut a, mut b, mut c, mut d] = h;
-        for i in 0..64 {
-            let (f, g) = match i / 16 {
-                0 => ((b & c) | (!b & d), i),
-                1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
-                2 => (b ^ c ^ d, (3 * i + 5) % 16),
-                _ => (c ^ (b | !d), (7 * i) % 16),
-            };
-            let x = a.wrapping_add(f).wrapping_add(k[i]).wrapping_add(w[g]);
-            (a, d, c) = (d, c, b);
-            b = b.wrapping_add(x.rotate_left(S[(i / 16) * 4 + i % 4]));
-        }
-        h = [h[0].wrapping_add(a), h[1].wrapping_add(b), h[2].wrapping_add(c), h[3].wrapping_add(d)];
-    }
-    let mut out = [0u8; 16];
-    for (i, w) in h.iter().enumerate() {
-        out[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
-    }
-    out
-}
-
 pub fn run(pre: &str, fasta: &str, sedef: &str, reps: Option<&str>, report: Option<&str>, threads: usize) -> Result<()> {
     let fams = members(pre)?;
     let mut jobs: Vec<(&Locus, &Locus, usize)> = Vec::new();
     for (fi, m) in fams.values().enumerate() {
         let mut ps: Vec<(&Locus, &Locus)> = (0..m.len()).flat_map(|i| (i + 1..m.len()).map(move |j| (i, j))).map(|(i, j)| (&m[i], &m[j])).collect();
-        ps.sort_by_cached_key(|(a, b)| md5(format!("{}|{}", a.name, b.name).as_bytes()));
+        ps.sort_by_cached_key(|(a, b)| rustle::md5(format!("{}|{}", a.name, b.name).as_bytes()));
         jobs.extend(ps.into_iter().take(PAIRS).map(|(a, b)| (a, b, fi)));
     }
     let st = Run { rows: load_rows(sedef)?, te: reps.map(merged).transpose()?.unwrap_or_default(), fasta: fasta.to_string(), sat: Mutex::new(HashMap::new()) };
@@ -595,7 +561,6 @@ mod tests {
         assert_eq!(l(&["skip"]), "NA");
         assert_eq!(l(&["satellite", "satellite", "long"]), "tandem_array");
         assert_eq!(l(&["long", "gene"]), "sd_borne"); // a tie: the first label seen
-        assert_eq!(md5(b"").iter().map(|b| format!("{b:02x}")).collect::<String>(), "d41d8cd98f00b204e9800998ecf8427e");
         // a 171 bp unit 70 times is a tandem array, 12 kb of random sequence is not
         let mut x = 7u64;
         let mut rnd = || {

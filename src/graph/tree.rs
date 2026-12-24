@@ -1,23 +1,17 @@
-//! Rust version of tools/graph_tree.py, byte for byte the script's outputs (the script stays the readable
-//! reference and keeps --selftest):
-//!   graph_tree FAMGRAPHS_DIR [FAMGRAPHS_DIR...] --out OUT [--method best|median|mean]
-//!       [--bootstrap B | --jackknife B [--keep F]] [--seed N]
-//! -> OUT.matrix.tsv, OUT.tree.nwk, OUT.families.tsv, OUT.bootstraps.tsv / OUT.jackknife.tsv
-//! Same distances (1 - best/median/mean path share, mean over families), the same neighbor-joining, the same
-//! locus bootstrap / delete-fraction jackknife. The resampling reproduces CPython's random module exactly
-//! (MT19937 with init_by_array, genrand_res53, getrandbits, _randbelow, choices, sample - Python 3.12), so
-//! the seeded replicate stream - and therefore every output byte - matches the script. Named-graph caveat,
-//! same family as graph_compare.rs's: species and family names sort the way Python's str sort does (code
-//! points); names with quotes/backslashes would need an escape audit. 2026-12-21.
+//! `graph tree FAMGRAPHS_DIR...`: a neighbour-joining tree of the species on the graphs of `xlift famgraphs`
+//! -> OUT.matrix.tsv, OUT.tree.nwk, OUT.families.tsv, OUT.bootstraps.tsv / OUT.jackknife.tsv.
+//! Distance = 1 - the best (median, mean) path share of two species in a family (g2g.tsv), averaged over families; support by
+//! resampling the families. The random numbers are CPython 3.12's (MT19937, choices, sample) and so are the float sums, so a
+//! seed gives the trees of the script this replaced (2026-12-21). Species and family names sort by code point.
 
 use anyhow::{Context, Result};
-use clap::Parser;
 use indexmap::IndexMap;
 use std::collections::{HashMap, HashSet};
 
-#[derive(Parser)]
-#[command(name = "graph_tree", about = "Genome-wide NJ tree from per-family cross-genome graphs (Rust version of tools/graph_tree.py)")]
-struct Cli {
+use rustle::{copy_phasing::stats::py_sum, py_g};
+
+#[derive(clap::Args)]
+pub struct Args {
     /// famgraphs roots, each holding famgraphs.paths.tsv and FAMILY/g2g.tsv
     dirs: Vec<String>,
     #[arg(long)]
@@ -203,29 +197,6 @@ fn py_round(x: f64) -> i64 {
     }
 }
 
-/// CPython 3.12's builtin sum() over floats from the default int start 0: the first item enters via
-/// 0 + x (exact), the rest through Neumaier compensated summation (bltinmodule.c builtin_sum_impl);
-/// the compensation lands in one final plain add. Python 3.12 changed this from a plain left fold -
-/// the R sums in nj depend on the last ulp, so this must be exact.
-fn py_sum(xs: &[f64]) -> f64 {
-    let Some((&first, rest)) = xs.split_first() else { return 0.0 };
-    let mut f = 0.0 + first; // PyNumber_Add(int 0, x): exactly x
-    let mut c = 0.0;
-    for &x in rest {
-        let t = f + x;
-        if f.abs() >= x.abs() {
-            c += (f - t) + x;
-        } else {
-            c += (x - t) + f;
-        }
-        f = t;
-    }
-    if c != 0.0 && c.is_finite() {
-        f += c;
-    }
-    f
-}
-
 // ---------- floats printed the way Python prints them ----------
 
 /// f'{x:.p}' (fixed decimals, correctly rounded; NaN prints as Python's 'nan')
@@ -234,33 +205,6 @@ fn py_fixed(x: f64, p: usize) -> String {
         "nan".into()
     } else {
         format!("{:.*}", p, x)
-    }
-}
-
-/// f'{x:g}' / f'{x:.pg}': p significant digits, trailing zeros stripped, scientific outside [-4, p)
-fn py_g(x: f64, p: usize) -> String {
-    if x.is_nan() {
-        return "nan".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "inf".into() } else { "-inf".into() };
-    }
-    if x == 0.0 {
-        return if x.is_sign_negative() { "-0".into() } else { "0".into() };
-    }
-    let sci = format!("{:.*e}", p - 1, x); // e.g. "2.285714286e-4"
-    let (mant, exp) = sci.split_once('e').unwrap();
-    let exp: i32 = exp.parse().unwrap();
-    if exp < -4 || exp >= p as i32 {
-        let mut m = mant.trim_end_matches('0').trim_end_matches('.').to_string();
-        if m == "-0" {
-            m = "0".into(); // Python prints '-1e-05', never '-0e..'
-        }
-        let sign = if exp < 0 { '-' } else { '+' };
-        format!("{}e{}{:02}", m, sign, exp.abs())
-    } else {
-        let fixed = format!("{:.*}", (p as i32 - 1 - exp).max(0) as usize, x);
-        fixed.trim_end_matches('0').trim_end_matches('.').to_string()
     }
 }
 
@@ -302,7 +246,7 @@ fn tip_names(nodes: &[Node], root: usize) -> Vec<String> {
         .collect()
 }
 
-/// canonical bipartition key: the sorted smaller side (ties: lexicographic), as in the script
+/// canonical bipartition key: the sorted smaller side (ties: lexicographic)
 fn split_key(below: &HashSet<&str>, full: &HashSet<&str>) -> Vec<String> {
     let mut sb: Vec<String> = below.iter().map(|s| s.to_string()).collect();
     sb.sort();
@@ -342,7 +286,7 @@ fn internal_splits(nodes: &[Node], root: usize) -> Vec<Vec<String>> {
     out
 }
 
-/// neighbor-joining, the script's nj() expression for expression: D is queried for every pair (a<b); ties
+/// neighbor-joining, D is queried for every pair (a<b); ties
 /// take the sorted-first pair; returns None under 3 species
 fn nj(names: &[String], d: &HashMap<Pair, f64>) -> Option<(Vec<Node>, usize)> {
     let mut names: Vec<String> = names.to_vec();
@@ -358,7 +302,7 @@ fn nj(names: &[String], d: &HashMap<Pair, f64>) -> Option<(Vec<Node>, usize)> {
     }
     let mut d = d.clone();
     let dist = |d: &HashMap<Pair, f64>, a: &str, b: &str| -> f64 {
-        *d.get(&ord(a, b)).unwrap_or_else(|| panic!("graph_tree: no distance {a} {b}"))
+        *d.get(&ord(a, b)).unwrap_or_else(|| panic!("graph tree: no distance {a} {b}"))
     };
     let mut active: Vec<String> = names.clone();
     let mut z = 0usize;
@@ -367,7 +311,7 @@ fn nj(names: &[String], d: &HashMap<Pair, f64>) -> Option<(Vec<Node>, usize)> {
         let mut r: HashMap<&str, f64> = HashMap::new();
         for a in &active {
             let ds: Vec<f64> = active.iter().filter(|&b| b != a).map(|b| dist(&d, a, b)).collect();
-            r.insert(a.as_str(), py_sum(&ds));
+            r.insert(a.as_str(), py_sum(ds));
         }
         let (mut bq, mut ba, mut bb) = (f64::INFINITY, String::new(), String::new());
         for i in 0..n {
@@ -438,7 +382,7 @@ fn write_nwk(nodes: &[Node], root: usize) -> String {
     format!("{};", body(nodes, root, root))
 }
 
-/// ren_trees.compare's RF machinery for the graph_tree use (names match by identity): reduce both trees to
+/// Robinson-Foulds counts, names matched by identity: reduce both trees to
 /// their common tip names, count each tree's nontrivial bipartitions (the same canonical key both sides)
 fn rf(a: &[Node], aroot: usize, b: &[Node], broot: usize) -> (usize, usize, usize, usize) {
     let ta: HashSet<String> = tip_names(a, aroot).into_iter().collect();
@@ -491,7 +435,7 @@ fn read_tsv(path: &str) -> Result<Vec<IndexMap<String, String>>> {
     Ok(out)
 }
 
-/// the script's family_distances: {(speciesA, speciesB): 1 - aggregate share}, in g2g-read pair order
+/// {(speciesA, speciesB): 1 - aggregate share}, in g2g-read pair order
 fn family_distances(
     fam: &str,
     g2g_path: &str,
@@ -528,17 +472,16 @@ fn family_distances(
                 s.sort_by(|a, b| a.partial_cmp(b).unwrap());
                 s[v.len() / 2]
             }
-            _ => py_sum(&v) / v.len() as f64,
+            _ => { let n = v.len() as f64; py_sum(v) / n },
         };
         out.insert(k, 1.0 - s);
     }
     Ok(out)
 }
 
-pub fn main(argv: Vec<String>) -> Result<()> {
-    let cli = Cli::parse_from(argv);
+pub fn run(cli: Args) -> Result<()> {
     if cli.bootstrap > 0 && cli.jackknife > 0 {
-        anyhow::bail!("graph_tree: --bootstrap and --jackknife are alternatives; give only one");
+        anyhow::bail!("graph tree: --bootstrap and --jackknife are alternatives; give only one");
     }
     let (reps, scheme) = if cli.bootstrap > 0 {
         (cli.bootstrap, "bootstraps")
@@ -548,10 +491,10 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         (0, "")
     };
     if cli.method != "best" && cli.method != "median" && cli.method != "mean" {
-        anyhow::bail!("graph_tree: --method must be best|median|mean");
+        anyhow::bail!("graph tree: --method must be best|median|mean");
     }
     if !(cli.keep > 0.0 && cli.keep < 1.0) {
-        anyhow::bail!("graph_tree: --keep must be in (0, 1)");
+        anyhow::bail!("graph tree: --keep must be in (0, 1)");
     }
 
     // read_paths: path -> (species, family); family -> (root, family dir), first row wins
@@ -567,7 +510,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     let mut species: Vec<String> = p.values().map(|v| v.0.clone()).collect::<HashSet<_>>().into_iter().collect();
     species.sort();
 
-    // per-family distances, then the averaged matrix (the script's sums/cnt insertion order)
+    // per-family distances, then the averaged matrix
     let mut sums: IndexMap<Pair, f64> = IndexMap::new();
     let mut cnt: IndexMap<Pair, u64> = IndexMap::new();
     let mut fam_d: IndexMap<String, IndexMap<Pair, f64>> = IndexMap::new();
@@ -588,10 +531,10 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         fam_loc.insert(fam.clone(), (root, dirn));
     }
     if species.len() < 3 {
-        anyhow::bail!("graph_tree: {} species in the paths table; a tree needs 3", species.len());
+        anyhow::bail!("graph tree: {} species in the paths table; a tree needs 3", species.len());
     }
     let d_full: HashMap<Pair, f64> = sums.iter().map(|(k, &s)| (k.clone(), s / cnt[k] as f64)).collect();
-    let (mut cons, cons_root) = nj(&species, &d_full).expect("graph_tree: nj over the species failed");
+    let (mut cons, cons_root) = nj(&species, &d_full).expect("graph tree: nj over the species failed");
 
     // resampling: families with replacement (bootstrap) or a random --keep fraction (jackknife)
     let mut counts: IndexMap<Vec<String>, u64> = IndexMap::new();
@@ -617,7 +560,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             for (k, v) in &d_full {
                 dr.entry(k.clone()).or_insert(*v); // a pair never drawn falls back to the full-data mean
             }
-            let (rnodes, rroot) = nj(&species, &dr).expect("graph_tree: nj over a replicate failed");
+            let (rnodes, rroot) = nj(&species, &dr).expect("graph tree: nj over a replicate failed");
             for k in internal_splits(&rnodes, rroot) {
                 *counts.entry(k).or_insert(0) += 1;
             }
@@ -682,12 +625,11 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             .collect();
         sp.sort();
         let (froot_nodes, froot) = nj(&sp, &fd.iter().map(|(k, &v)| (k.clone(), v)).collect())
-            .expect("graph_tree: nj over a family failed");
+            .expect("graph tree: nj over a family failed");
         let (ntips, sa, sb, inter) = rf(&cons, cons_root, &froot_nodes, froot);
         let rf_v = (sa + sb - 2 * inter) as u64;
         rfs.push(rf_v);
-        let mean_vals: Vec<f64> = fd.values().copied().collect();
-        let mean = py_sum(&mean_vals) / mean_vals.len() as f64;
+        let mean = py_sum(fd.values().copied()) / fd.len() as f64;
         rows.push_str(&format!(
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             fam,
@@ -725,7 +667,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     let mean_rf = rfs.iter().map(|&r| r as f64).sum::<f64>() / rfs.len() as f64;
     let max_rf = *rfs.iter().max().unwrap();
     let mut msg = format!(
-        "graph_tree: {} species, {} families with a topology (of {}); \
+        "graph tree: {} species, {} families with a topology (of {}); \
          mean RF of a family tree vs the consensus {:.1} (max {}); \
          -> {out}.tree.nwk, {out}.matrix.tsv, {out}.families.tsv",
         species.len(),
@@ -777,22 +719,22 @@ mod tests {
         // vectors generated with CPython 3.12.16's sum() (Neumaier; a plain left fold gives a
         // different last ulp on the first vector already)
         let v = [-3.523344703336753e-05, -2.10353007153653e-07, -85.51274266649145];
-        assert_eq!(py_sum(&v), -85.51277811029149);
+        assert_eq!(py_sum(v), -85.51277811029149);
         let v = [-811.7399161206349, -88.40021504505864, -5.706036383286766e-06, -1.3270863267522827e-06];
-        assert_eq!(py_sum(&v), -900.1401381988163);
+        assert_eq!(py_sum(v), -900.1401381988163);
         let v = [
             -51.867399974594996, -150.96162171497207, -0.0007523960777007088, 261.2518314634742,
             895.4178849140113, 1.7108284528077355e-07, 9.525102111858401e-07,
         ];
-        assert_eq!(py_sum(&v), 953.8399434154338);
+        assert_eq!(py_sum(v), 953.8399434154338);
         // the R(SRC) case that exposed the 3.12 change
         let v = [0.0018380952380952313, 0.0018095238095238164, 0.0015380952380952167];
-        assert_eq!(py_sum(&v), 0.005185714285714264);
+        assert_eq!(py_sum(v), 0.005185714285714264);
     }
 
     #[test]
     fn nj_cherry_and_write() {
-        // the graph_tree selftest's F1 fixture: A and B are the cherry, C the outgroup. Distances arrive
+        // one family: A and B are the cherry, C the outgroup. Distances arrive
         // as 1 - share like the pipeline computes them (1 - 0.99, not the literal 0.01: the tie-breaks
         // between the three Q values live in the last ulp, so the input bits must be the pipeline's)
         let fd: HashMap<Pair, f64> = [

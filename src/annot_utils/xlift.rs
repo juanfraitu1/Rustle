@@ -1,7 +1,25 @@
-//! `annot_utils xlift lift | compare | merge`: tools/xlift.py in Rust (register 2551), same bytes. The script stays the
-//! readable reference, documents the rules and keeps `graphs`; this file follows it function by function (same names).
-//! Python orders that matter: transcripts in file order (dicts), sums of read counts in that order, the first
-//! transcript on a tie of reads (`max`), `x in '+-'` is a substring test (an empty strand passes).
+//! `rustle xlift`: an assembled transcriptome moved to another species' genome, and compared with that species' transcriptome
+//! (registers 2526, 2530, 2536b). No annotation is read; the lift itself is `rustle minilift` (= Liftoff's core).
+//! lift -> OUT.lifted.gtf (A's transcripts in B's coordinates, attributes kept, + lifted_from / lift_coverage / lift_identity),
+//!   OUT.lift.tsv (per transcript: lifted, intron chain kept, splice sites in A and at the lifted place), OUT.lift.introns.tsv
+//!   (per intron of A its place in B, GT / GC .. AG in A and in B, reads using it, reads spanning it); --copies: every other
+//!   placement of a gene reaching identity 0.9 too -> OUT.copies.gtf (transcripts named ID@N), OUT.copies.introns.tsv.
+//! compare (B.gtf = B's own assembly) -> OUT.xcmp.junctions.tsv, per lifted junction shared | lacks | not_judged | no_site. For a
+//!   junction j of A with a GT / GC .. AG site at its place in B: share = A's reads using j / A's reads of transcripts whose span
+//!   contains the intron; expected = share x B's reads of transcripts whose span contains the lifted intron. B `lacks` j only when
+//!   expected >= 8 (register 2317, not refit); below that nothing is said. Reads = the `reads` attribute (1 per transcript
+//!   without one). --bam: a `lacks` junction B's reads carry is dropped (>= 2 reads: B's assembly left it out) | weak (1 read) |
+//!   shifted (no read, >= 2 within 10 bases at both ends). --boundary: a remaining `lacks` junction whose intron a spliced
+//!   alignment of A's best transcript puts elsewhere, or nowhere, is `moved`: the lift's exon boundary made the call.
+//! merge -> OUT.estimate.gtf: every multi-exon intron chain lifted whole with all its sites, once, with `sources "n"` = how many
+//!   of the lifts carry it and `from "1,3"` = which (order of the arguments).
+//! graphs, famgraphs: xlift_graphs.rs. pan-union, pan-table: xlift_pan.rs.
+//! shortcut: the lift places each gene once, so in a multi-copy family the place can be another copy; read `lacks` there as
+//! "this copy", not "this species". Use --copies + the families stage when copies are the question.
+//! shortcut: DNA-level alignment of whole gene spans, good to ape-like distance; a protein or spliced-alignment lift is the
+//! upgrade for distant species.
+//! Orders that matter: transcripts in file order, sums of read counts in that order, the first transcript on a tie of reads; an
+//! empty strand passes as + or -.
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
 use indexmap::IndexMap;
@@ -50,9 +68,13 @@ pub enum Cmd {
         #[arg(long, default_value_t = 1)]
         min: usize,
     },
-    /// = tools/pan_junctions.py union: OUT.gtf = human chains + the ape chains of the lifts TAG=PREFIX...
+    /// Variation graphs per gene over both genomes: OUT.graphs/, OUT.graphs.junctions.tsv (after lift; seqwish, vg on PATH)
+    Graphs(graphs::GraphsArgs),
+    /// Variation graphs per gene family over both genomes: OUT.famgraphs/, OUT.famgraphs.tsv (after lift; seqwish, vg on PATH)
+    Famgraphs(graphs::FamArgs),
+    /// OUT.gtf = human chains + the ape chains of the lifts TAG=PREFIX...
     PanUnion { out: String, hsa: String, lifts: Vec<String> },
-    /// = tools/pan_junctions.py table: ./pan.junctions.tsv + summary, from the union's compares TAG=PREFIX...
+    /// ./pan.junctions.tsv + summary, from the union's compares TAG=PREFIX...
     PanTable { union_gtf: String, cmps: Vec<String> },
 }
 
@@ -67,11 +89,15 @@ pub fn run(cmd: Cmd) -> Result<()> {
             compare(&out, &b_gtf, bam.as_deref(), threads, b.as_deref())
         }
         Cmd::Merge { out, prefixes, min } => merge(&out, &prefixes, min),
+        Cmd::Graphs(a) => graphs::graphs(a),
+        Cmd::Famgraphs(a) => graphs::famgraphs(a),
         Cmd::PanUnion { out, hsa, lifts } => pan::union(&out, &hsa, &lifts),
         Cmd::PanTable { union_gtf, cmps } => pan::table(&union_gtf, &cmps),
     }
 }
 
+#[path = "xlift_graphs.rs"]
+mod graphs;
 #[path = "xlift_pan.rs"]
 mod pan;
 
@@ -776,9 +802,8 @@ mod tests {
         t.rows.iter().map(|r| t.get(r, name).unwrap().to_string()).collect()
     }
 
-    /// the cases of `xlift.py --selftest`
     #[test]
-    fn pieces_equal_the_script() -> Result<()> {
+    fn lift_compare_and_merge_pieces() -> Result<()> {
         let d = tempfile::tempdir()?;
         let o = format!("{}/x", d.path().display());
         let put = |p: String, s: String| std::fs::write(p, s).unwrap();

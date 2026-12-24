@@ -1194,10 +1194,10 @@ fn graphcmp_needs_the_copies_table_and_an_assembly() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py) = (dir.join("run"), dir.join("py.sh"));
-    // stand-in for graph_compare.py stage PREFIX.fam GENOME GTF OUT_DIR: records the assembly it was given
+    // stand-in for `rustle graph stage PREFIX.fam GENOME GTF OUT_DIR` (rs_run): records the assembly it was given
     std::fs::write(&py, "#!/bin/bash\nmkdir \"$6\"; echo \"$2 $5\" > \"$6/summary.tsv\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}'\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools\nsay() {{ :; }}\n{}\nstage_graphcmp\n",
+        "set -euo pipefail\nrs_run() {{ bash {py} \"$@\"; }}\nOUT={out}; FASTA=g.fa\nsay() {{ :; }}\n{}\nstage_graphcmp\n",
         function_block("stage_graphcmp"),
         py = py.display(),
         out = out.display()
@@ -1228,10 +1228,10 @@ fn graph_runs_graphcmp_then_the_aggregator() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py) = (dir.join("run"), dir.join("py.sh"));
-    // stand-in for both tools: records each call with the VCF and timeout it saw
-    std::fs::write(&py, "#!/bin/bash\necho \"$(basename $1) $2 vcf=$RUSTLE_GRAPHCMP_VCF pl=$RUSTLE_GRAPHCMP_PLACED t=$RUSTLE_GRAPH_TIMEOUT\" >> \"$OUT_LOG\"; echo $RUSTLE_GRAPH_JOBS > \"$OUT_LOG.jobs\"; echo done\n").unwrap();
+    // stand-in for rs_run: records each call with the VCF and timeout it saw
+    std::fs::write(&py, "#!/bin/bash\necho \"$1 $2 vcf=$RUSTLE_GRAPHCMP_VCF pl=$RUSTLE_GRAPHCMP_PLACED t=$RUSTLE_GRAPH_TIMEOUT\" >> \"$OUT_LOG\"; echo $RUSTLE_GRAPH_JOBS > \"$OUT_LOG.jobs\"; echo done\n").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport RUSTLE_PYTHON='bash {py}' OUT_LOG={out}.calls\nOUT={out}; FASTA=g.fa; RP_DRIVER_DIR=tools; JOB_THREADS=${{T:-8}}\nsay() {{ :; }}\nrs_run() {{ bash {py} \"$@\"; }}\n{}\nstage_graph\n",
+        "set -euo pipefail\nexport OUT_LOG={out}.calls\nOUT={out}; FASTA=g.fa; JOB_THREADS=${{T:-8}}\nsay() {{ :; }}\nrs_run() {{ bash {py} \"$@\"; }}\n{}\nstage_graph\n",
         function_block("stage_graph"),
         py = py.display(),
         out = out.display()
@@ -1243,7 +1243,7 @@ fn graph_runs_graphcmp_then_the_aggregator() {
     std::fs::write(format!("{}.fam.copies.tsv", out.display()), "x\n").unwrap();
     assert_eq!(run().status.code(), Some(0));
     let calls = format!("{}.calls", out.display());
-    assert_eq!(std::fs::read_to_string(&calls).unwrap(), "graph_compare.py stage vcf= pl= t=600\ngraph-aggregate aggregate vcf= pl= t=\n");
+    assert_eq!(std::fs::read_to_string(&calls).unwrap(), "graph stage vcf= pl= t=600\ngraph aggregate vcf= pl= t=\n");
     // family workers: every thread up to 8, a quarter of the threads above 32, RUSTLE_GRAPH_JOBS over both
     for (threads, set, jobs) in [("1", "", "1"), ("4", "", "4"), ("8", "", "8"), ("16", "", "8"), ("72", "", "18"), ("72", "3", "3")] {
         let o = std::process::Command::new("bash").arg("-c").arg(&script).env("T", threads).env("RUSTLE_GRAPH_JOBS", set).output().expect("run bash");
@@ -1253,14 +1253,14 @@ fn graph_runs_graphcmp_then_the_aggregator() {
     std::fs::remove_file(&calls).unwrap();
     std::fs::write(format!("{}.hap.vcf", out.display()), "x\n").unwrap();
     assert_eq!(run().status.code(), Some(0));
-    assert!(std::fs::read_to_string(&calls).unwrap().starts_with(&format!("graph_compare.py stage vcf={}.hap.vcf pl= t=600\n", out.display())));
+    assert!(std::fs::read_to_string(&calls).unwrap().starts_with(&format!("graph stage vcf={}.hap.vcf pl= t=600\n", out.display())));
     // stage `placed` ran after families: its sequences go on the graph
     std::fs::remove_file(&calls).unwrap();
     std::fs::create_dir_all(format!("{}.placed.d", out.display())).unwrap();
     std::fs::write(format!("{}.placed.d/contigs.tsv", out.display()), "x\n").unwrap();
     std::fs::write(format!("{}.placed.fa", out.display()), "x\n").unwrap();
     assert_eq!(run().status.code(), Some(0));
-    assert!(std::fs::read_to_string(&calls).unwrap().starts_with(&format!("graph_compare.py stage vcf={o}.hap.vcf pl={o}.placed t=600\n", o = out.display())));
+    assert!(std::fs::read_to_string(&calls).unwrap().starts_with(&format!("graph stage vcf={o}.hap.vcf pl={o}.placed t=600\n", o = out.display())));
 }
 
 /// 2026-12-22: `all` warns, and still runs flag, when the memory is below what flag peaked at on small samples.
@@ -1329,7 +1329,7 @@ fn xlift_needs_an_assembly_and_a_target_genome() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, py, tg) = (dir.join("run"), dir.join("py.sh"), dir.join("t.fa"));
-    // stand-in for `annot_utils xlift` (rs_run; row 2570): appends the subcommand and its first file argument to a record
+    // stand-in for `rustle xlift` (rs_run): appends the subcommand and its first file argument to a record
     std::fs::write(&py, format!("#!/bin/bash\necho \"$2 $3\" >> {0}/calls\necho \"$*\" >> {0}/args\necho done\n", dir.display())).unwrap();
     let script = |extra: &str| {
         format!(
