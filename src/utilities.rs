@@ -9,7 +9,6 @@
 //!                        --regions P.fam.copies.regions --cand P.cand --out P.aug
 //!   utilities sd-scan --genome FA --out PREFIX [--threads 4]     (or --version-key)
 //!   utilities short-exons BAM FASTA OUT_BAM OUT_PREFIX [THREADS] [MIN_READS]     (src/short_exons.rs)
-//!   utilities hom-rows GTF FAM_LOCI BAM FASTA OUT_PREFIX [THREADS]     (src/hom_rows.rs)
 //!   utilities sample-counts --gtf FINAL.gtf --bam A.bam,B.bam --samples A,B --out COUNTS.tsv
 //!   utilities guide --gtf DENOVO.gtf --guide GUIDE.gtf[.gz] --bam BAM --out GUIDED.gtf
 //!   utilities end-artifacts --gtf FINAL.gtf --fasta G.fa --out OUT.gtf [--mode drop|tag] [--flags FLAGS.tsv]
@@ -374,17 +373,6 @@ pub enum Cmd {
         #[arg(default_value_t = 2)]
         min_reads: u32,
     },
-    /// Homozygous non-reference substitutions of genes outside the family loci (register 2424, `RUSTLE_HAP_HOM=1` of stage
-    /// `haplotypes`) -> OUT_PREFIX.hom.tsv, OUT_PREFIX.hom.callable.bed. The port of `hom.py call` (src/hom_rows.rs).
-    HomRows {
-        gtf: String,
-        fam: String,
-        bam: String,
-        fasta: String,
-        out: String,
-        #[arg(default_value_t = 16)]
-        threads: usize,
-    },
     /// Pre-flight check of the reads: warnings on stderr, exit status 0. The port of `tools/check_reads.py`.
     CheckReads {
         bam: String,
@@ -545,14 +533,12 @@ pub enum Cmd {
 
 mod multicopy_rescue;
 mod short_exons;
-mod hom_rows;
 mod gtf_filters;
 
 pub fn main(argv: Vec<String>) -> Result<()> {
     let cli = Cli::parse_from(argv);
     match cli.cmd {
         Cmd::ShortExons { bam, fasta, out, prefix, threads, min_reads } => short_exons::run(&bam, &fasta, &out, &prefix, threads, min_reads),
-        Cmd::HomRows { gtf, fam, bam, fasta, out, threads } => hom_rows::run(&gtf, &fam, &bam, &fasta, &out, threads),
         Cmd::GffToGtf { gff, chrom, out } => gff_to_gtf::run(&gff, &chrom, &out),
         Cmd::GtfPtc { gtf, fasta, out } => gtf_ptc::run(&gtf, &fasta, &out),
         Cmd::GtfNmd { gtf, fasta } => gtf_nmd::run(&gtf, &fasta),

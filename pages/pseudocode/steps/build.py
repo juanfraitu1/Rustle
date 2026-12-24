@@ -103,7 +103,7 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
    + tile(('multi_reads', 'reads at two or more loci'), ('shared', 'shared'), ('contested', 'contested'), ('supported', 'copies supported'), ('identical', 'identical'), ('notcarried', 'not carried'), ('unconfirmed', 'unconfirmed'))
    + lim('No read is assigned to a copy. “Supported” is evidence, not proof: on another individual (HG002 on CHM13) 262 of 435 supported places are right.'))
  + q('Haplotypes')
- + step(7, 'Two haplotypes per gene', 'hap_phase.py report sample.final.gtf reads.bam PREFIX THREADS sample.fam.loci.tsv --extra', '<figure class="card real">' + real('haplotypes') + '<figcaption><b>Site:</b> 20–80% of the covering reads carry the same base change, in a gene outside the families with 20 reads or more. <b>It joins</b> when agreeing minus disagreeing linking reads is 3 or more and 0.8 of them agree.</figcaption></figure>'
+ + step(7, 'Two haplotypes per gene', 'rustle hap-phase report sample.final.gtf reads.bam PREFIX THREADS --fam sample.fam.loci.tsv --extra', '<figure class="card real">' + real('haplotypes') + '<figcaption><b>Site:</b> 20–80% of the covering reads carry the same base change, in a gene outside the families with 20 reads or more. <b>It joins</b> when agreeing minus disagreeing linking reads is 3 or more and 0.8 of them agree.</figcaption></figure>'
    + tile(('hap_genes', 'genes with 20 reads or more'), ('hap_two', 'with two haplotypes'), ('hap_iso', 'genes where isoform use differs'))
    + lim('The joining rule was chosen on HG002, gorilla KB3781 and WTC11 and has not been checked outside them.'))
  + q('Amounts')

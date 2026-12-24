@@ -449,7 +449,7 @@ fn pick(contig: &str, (n, pair, found): &Counts, floor: u32) -> Vec<Row> {
 }
 
 fn write(path: &str, header: &str, lines: impl Iterator<Item = String>) -> Result<()> {
-    super::hom_rows::write(path, Some(header), lines)
+    rustle::put_file(path, &std::iter::once(header.to_string()).chain(lines).map(|l| l + "\n").collect::<String>())
 }
 
 pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: u32) -> Result<()> {

@@ -649,7 +649,7 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
   unlinked claims (HG002, HG03050, A119b testis). The sites are not copy differences (the changed base is at another place of
   the genome for 16 of 175, 10 for a random base); in testis 101 of 148 are A>G / T>C, RNA editing in blocks the editing rule
   does not name. Y ampliconic genes stay without sites: their reads have mapping quality 0 and the stage needs 20 uniquely
-  placed reads. The Python script has no such rule (refused with `HAP_DUMP`, `HAP_INDELS=1`, `RUSTLE_HAP_COLLECT_PYTHON=1`).
+  placed reads.
 - **Unlinked sites as a second tier (row 2574, no switch):** FILTER `lone` = heterozygous, not phased. Real in 0.85-0.93 of
   cases on five held-out samples (HG002 0.854, gorilla 0.923, orangutans 0.884 / 0.910, bonobo 0.929) and 0.901 on HG03050,
   where counting them lifts recall from 0.693 to 0.795 at 0.971 pooled precision. Name the one-copy regions first on a male.
@@ -669,18 +669,16 @@ python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.g
   Judged inside the default run's callable regions only: the 4,000-28,000 extra rows a run writes outside them are not judged.
   Not helped by this: reads that overlap another gene (a rule that keeps reads whose intron spans the other gene lost recall, closed).
 - **Homozygous rows (row 2424; OPT-IN `RUSTLE_HAP_HOM=1`, user 2026-12-14; needs `--fasta` and the family loci):**
-  `utilities hom-rows` writes `PREFIX.hom.tsv` (substitutions on >= 0.9 of >= 10 primary bases in genes outside the families;
+  `rustle hap-phase hom-rows` writes `PREFIX.hom.tsv` (substitutions on >= 0.9 of >= 10 primary bases in genes outside the families;
   FILTER `diverged` when the carrying reads' median `de` is >= 0.015, else `PASS`) and `PREFIX.hom.callable.bed`. Reads
   of another individual on this genome: `PASS` 0.995-0.996 real, recall 0.96-0.97; on the library's own genome the 9-19
   `PASS` rows per callable Mb are mostly heterozygous sites expressing one allele. Substitutions only; no other product changes.
 - **Stage `hapcompare`** (by name only, not part of `all`) compares two samples on merged gene models.
 - **Not part of the thesis objectives** (families-missing are about multi-copy families; this is about single-copy genes). The
   user wants it kept for later comparisons between tissues and species.
-- Code: `bam_tables hap-report` (src/hap_report.rs; the driver calls it directly since 2026-12-19), `tools/hap_phase.py` (its switches and fallback), `tools/hap_compare.py`, `bench/copies_families/hap_truth.py` (judging
-  against the parents' assemblies), driver functions `stage_haplotypes`,
-  `all_haplotypes`, `stage_hapcompare` in `tools/rustle_pipeline.sh`; tests
-  `haplotypes_reads_the_final_assembly_and_the_family_loci` and `hapcompare_reads_both_samples_on_merged_models` in
-  `tests/pipeline_driver_dispatch.rs`; both scripts have `--selftest`.
+- Code: `rustle hap-phase` (src/bam_tables/hap.rs) with `report` (this stage), `hom-rows`, `models` and `compare` (section 3);
+  driver functions `stage_haplotypes`, `all_haplotypes`, `stage_hapcompare` in `tools/rustle_pipeline.sh`; tests in those
+  files and in `tests/pipeline_driver_dispatch.rs`.
 - Study files (pre-registration, result, amendments): `PREREG_haplotype_isoforms_2026-12-08.md` (row 2212, the first
   design, failed), `PREREG_haplotype_phase_2026-12-08.md` (2213), `PREREG_haplotype_compare_2026-12-08.md` (2214),
   `PREREG_haplotype_followup_2026-12-08.md` (2215), `PREREG_phased_variants_2026-12-10.md` (2330),
@@ -708,7 +706,7 @@ another gene are left out):
 6. **Tests**, only where both haplotypes have at least 5 reads. Isoform use: chi-square on the reads per intron chain
    by haplotype, call at Bonferroni 0.05. Junction use: per intron, the reads using it of those spanning it, by
    haplotype, Fisher exact test, Benjamini-Hochberg, call at q < 0.05 and a difference in usage >= 0.3 (the test of
-   longcallR, through `bench/asj_copies/asj_copies.py`).
+   longcallR).
 
 The haplotype numbers 0 and 1 are per gene. They say nothing across genes and nothing about which parent is which.
 
@@ -729,17 +727,16 @@ The haplotype numbers 0 and 1 are per gene. They say nothing across genes and no
 bash tools/rustle_pipeline.sh haplotypes --bam reads.bam --fasta genome.fa --out PREFIX --bin ~/rustle_target/release --threads 72
 ```
 
-Needs pysam, scipy and numpy in `RUSTLE_PYTHON`; without them `all` skips the stage and says so. Time: 308 s at 72
-threads on gorilla KB3781 (5 M reads in genes). Inside `all` the stage reruns only when its tables are older than the
+Time: 20 s at 72 threads on gorilla KB3781 (4.9 M reads in genes). Inside `all` the stage reruns only when its tables are older than the
 assembly or the family loci, so **a run made before 2026-12-08 keeps tables of the rule before until
 `PREFIX.hap.genes.tsv` is removed.**
 
-Switches read by `hap_phase.py` only (none of them is a pipeline default other than as stated): `HAP_LINK` (link score,
-3), `HAP_LINK_SHARE` (0.8), `HAP_DUMP=1` (with `collect`: per read its vote at each phased site, the input of `sitecheck`), `HAP_INDELS=1`
+Further switches (none of them is a pipeline default other than as stated): `HAP_LINK` (link score, 3), `HAP_LINK_SHARE` (0.8),
+`HAP_MAX_SUBS` (0 = every read; section 4), `HAP_INDELS=1`
 (opt-in, register row 2407; needs the genome): insertions and deletions linked to a gene's haplotypes are added to
 `PREFIX.hap.vcf` as `PASS` rows with INFO `INDEL`, phased in the gene's phase set (0.96-0.98 real on five individuals,
 3-6 per 100 `PASS` substitutions), and `PREFIX.hap.fa` carries them inside the transcripts' exons (`PREFIX.hap.gtf`: attribute
-`linked_indels`, reference coordinates). They come from the stage's own read pass (`bam_tables hap-collect --indels`,
+`linked_indels`, reference coordinates). They come from the stage's own read pass (`hap-phase report --indels`,
 register row 2412: no measurable cost); without the switch no product changes.
 
 ### 2. Evidence
@@ -800,8 +797,8 @@ Quick validation (about 6 minutes at 36 threads): two WTC11 replicates in `same`
 and `D1 differential pooled` at or near 0 (measured: 0.980 and 0 of 127,351, rule before).
 
 For more than two samples the stage is the wrong tool: a junction's gene differs from pair to pair. Use
-`hap_compare.py models` on all assemblies once, `hap_phase.py report MODELS.gtf BAM PREFIX THREADS FAM1,FAM2,... --extra`
-per sample, then `hap_compare.py same | across | follow` on the prefixes (this is what the ENCODE run did).
+`rustle hap-phase models` on all assemblies once, `rustle hap-phase report MODELS.gtf BAM PREFIX THREADS --fam FAM1,FAM2,... --extra`
+per sample, then `rustle hap-phase compare same | across | follow` on the prefixes (this is what the ENCODE run did).
 
 #### What the comparisons showed
 
@@ -838,7 +835,7 @@ bash tools/rustle_pipeline.sh haplotypes --bam reads.bam --fasta genome.fa --out
 
 Default since 2026-12-10 (user) whenever `--fasta` is given, in the stage by name and inside `all` (`all` reruns the
 stage on an older run that has no `PREFIX.hap.vcf`). `RUSTLE_HAP_PHASED=0` = none of the files below. The driver passes
-the genome to `hap_phase.py report` as `HAP_FASTA`; the five products of section 1 are byte-identical either way.
+the genome to `hap-phase report` as `--fasta`; the five products of section 1 are byte-identical either way.
 
 | file | content |
 |---|---|

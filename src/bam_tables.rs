@@ -10,7 +10,7 @@
 //!   bam_tables famwise GTF FW_PREFIX [--eq-loci T] [--window W] [--min-link N]   = tools/famwise.py (src/eq_classes.rs)
 //!   bam_tables psi-bunches GTF BAM AS_TABLE OUT.tsv [--window W | --ratio R] [--min-reads N] [--introns T]   = tools/psi_bunches.py (src/psi.rs)
 //!   bam_tables psi-family PSI.tsv COLUMNS.tsv LOCI.gff3 OUT.tsv [--min-bunch N] [--introns T --paf P]   = tools/psi_family.py (src/psi.rs)
-//!   bam_tables hap-report GTF BAM PREFIX THREADS [--fam T] [--extra] [--fasta FA] [--one-copy BED] = tools/hap_phase.py report (src/hap_report.rs)
+//!   bam_tables hap-phase report | hom-rows | models | compare   = stages haplotypes and hapcompare (src/bam_tables/hap.rs)
 //!   bam_tables noncanon-regions BAM FASTA OUT [THREADS] [PAD]   = loci for the RUSTLE_NONCANON second assembly (register 2455)
 //!   bam_tables noncanon-admit BASE.gtf MAJORITY.gtf BAM FASTA OUT.gtf [THREADS]   = U12 + ORF non-canonical introns (src/noncanon.rs, register 2449)
 //! What the table means is documented in the script. OUT.tsv.gz holds the same text as the script's; the compressed
@@ -134,63 +134,10 @@ pub enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
-    /// tools/hap_phase.py report (without HAP_INDELS / HAP_DUMP): the read pass, the statistics and every PREFIX.hap.* product
-    HapReport {
-        gtf: String,
-        bam: String,
-        prefix: String,
-        threads: usize,
-        #[arg(long, default_value = "")]
-        fam: String,
-        /// also PREFIX.hap.sites.tsv and PREFIX.hap.usage.tsv
-        #[arg(long)]
-        extra: bool,
-        /// HAP_FASTA: the phased products (VCF, callable BED, transcripts by haplotype)
-        #[arg(long, default_value = "")]
-        fasta: String,
-        #[arg(long, default_value_t = 3)]
-        link: i64,
-        #[arg(long, default_value_t = 0.8)]
-        link_share: f64,
-        #[arg(long, default_value_t = 0.0)]
-        max_subs: f64,
-        /// reads that must carry the changed base of a site
-        #[arg(long, default_value_t = 5)]
-        min_alt: u32,
-        /// lower edge of the changed base's share of the covering reads (the upper edge mirrors it)
-        #[arg(long, default_value_t = 0.2)]
-        share_lo: f64,
-        /// records of a gene above which its reads are sampled down
-        #[arg(long, default_value_t = 2000.0)]
-        cap: f64,
-        /// BED of regions with one copy in this individual (chrX / chrY of a male outside the pseudoautosomal regions): PASS and lone
-        /// sites there get FILTER onecopy (register 2574)
-        #[arg(long, default_value = "")]
-        one_copy: String,
-        /// a `third` block is PASS when it is clean: no PASS site of the gene inside its span, pure sites, balanced, not all A>G (register 2577)
-        #[arg(long)]
-        keep_clean_third: bool,
-    },
-    /// tools/hap_phase.py collect, every contig of CONTIGS (one per line) in one call: DIR/I.tsv, .sites, .vars, .cov.
-    HapCollect {
-        gtf: String,
-        bam: String,
-        contigs: String,
-        dir: String,
-        /// family tables (comma-separated): genes on their `chr:from-to` spans are left out
-        #[arg(long, default_value = "")]
-        fam: String,
-        #[arg(long, default_value_t = 3)]
-        link: i64,
-        #[arg(long, default_value_t = 0.8)]
-        link_share: f64,
-        #[arg(long, default_value_t = 0.0)]
-        max_subs: f64,
-        /// also DIR/I.tsv.indels: insertions and deletions linked to a gene's haplotypes (HAP_INDELS=1 of the script)
-        #[arg(long)]
-        indels: bool,
-        #[arg(long, default_value_t = 8)]
-        threads: usize,
+    /// Two haplotypes per gene from the reads: report | hom-rows | models | compare (stages haplotypes and hapcompare)
+    HapPhase {
+        #[command(subcommand)]
+        cmd: hap::Cmd,
     },
     /// tools/eq_classes.py: reads tied between loci (two bands on ms), per-locus count ranges, tie groups.
     EqClasses {
@@ -493,19 +440,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed, psv } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref(), psv.as_deref()),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
-        Cmd::HapReport { gtf, bam, prefix, threads, fam, extra, fasta, link, link_share, max_subs, min_alt, share_lo, cap, one_copy, keep_clean_third } => hap_report::hap_report(&hap_report::Args {
-            gtf: &gtf,
-            bam: &bam,
-            prefix: &prefix,
-            threads,
-            fam: &fam,
-            extra,
-            fasta: &fasta,
-            one_copy: &one_copy,
-            keep_clean_third,
-            rules: hap_collect::Rules { link, link_share, max_subs, indels: false, min_alt, share_lo, cap },
-        }),
-        Cmd::HapCollect { gtf, bam, contigs, dir, fam, link, link_share, max_subs, indels, threads } => hap_collect::hap_collect(&gtf, &bam, &contigs, &dir, &fam, &hap_collect::Rules { link, link_share, max_subs, indels, min_alt: 5, share_lo: 0.2, cap: 2000.0 }, threads),
+        Cmd::HapPhase { cmd } => hap::main(cmd),
         Cmd::EqClasses { gtf, bam, tab, out, window, ratio, threads, exclude, contigs, famwise } => {
             if famwise.is_some() && ratio.is_some() {
                 eprintln!("bam_tables eq-classes: --famwise needs the window band (no --ratio)");
@@ -612,8 +547,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
 }
 
 mod eq_classes;
-mod hap_collect;
-mod hap_report;
+pub mod hap; // hap::stats: Fisher and chi-square for the usage tests
 mod noncanon;
 mod psi;
 mod cluster_verdict;
