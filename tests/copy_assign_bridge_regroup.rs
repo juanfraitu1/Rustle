@@ -6,7 +6,7 @@
 //! and `f1v2.py` (b4e788ad), run on the `--bridge-regroup off` GTF of this fixture, write exactly the files asserted
 //! here (checked 2026-09-29). `f1v2` is the default since 2026-09-29: `off` is passed explicitly wherever the fused
 //! locus is wanted, and the default run is asserted equal to the explicit `f1v2` run.
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

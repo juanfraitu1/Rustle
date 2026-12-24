@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-mod common;
+use crate::common;
 use common::driver;
 
 /// The eight files `utilities sd-scan --out P` writes as `P.sd.<name>` (src/sedef/scan.rs), plus the driver's key.tsv:

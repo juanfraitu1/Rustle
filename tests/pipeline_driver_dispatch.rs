@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-mod common;
+use crate::common;
 use common::driver;
 const STAGES: [&str; 9] = ["assemble", "families", "candidates", "catalog", "assign", "copies", "flag", "merged", "sdcontext"];
 

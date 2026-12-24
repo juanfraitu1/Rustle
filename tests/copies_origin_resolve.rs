@@ -14,7 +14,7 @@
 //!   3. `missing_copy_flag --assignments` attributes `MOL_PRIMARY_WRONG` to copy B: the copy B locus
 //!     has more reads than the unambiguous copy B support set, while the copy A locus does NOT
 //!     count the molecule.
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

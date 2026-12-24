@@ -1,7 +1,7 @@
 //! `rustle usage` (src/usage.rs) from the command line: every table and printed line of a run with covariates, three conditions,
 //! junctions, haplotypes and leafcutter input against tests/fixtures/usage/expected.txt.gz, written on 2026-12-24 by the scripts it
 //! was ported from (tools/diff_usage.py of a90ad4c5 with numpy 2.5.4, scipy 1.18.1) on the inputs `write_inputs` makes here.
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::io::Read;

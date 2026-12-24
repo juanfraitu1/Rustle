@@ -1,6 +1,6 @@
 //! `utilities sd-scan` (src/sedef/scan.rs) from the command line: the toy genome's tables, `--version-key`, and the
 //! arguments a scan needs (plan docs/superpowers/plans/2026-10-13-families-layers-phase-1-2.md, Task 4).
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 use std::process::Command;

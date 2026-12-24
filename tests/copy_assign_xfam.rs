@@ -31,7 +31,7 @@
 //!   claim ⇒ `shared_locus` (an families partition artifact, shared with the 8 support reads at that locus).
 //!
 //! Only the first abstains. The other two are reported and left assigned, on purpose.
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 use std::process::{Command, Output};

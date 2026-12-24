@@ -1,7 +1,7 @@
 //! The driver on the bundled example: the steps that were scripts run as Rust commands and ask Python for nothing (one file
 //! since the audit of 2026-12-13; before it `pipeline_rust_ports.rs` and `pipeline_script_handover.rs`). Until 2026-12-14 each
 //! test ran a second arm with the RUSTLE_*_PYTHON switches and compared the bytes; the switches and most scripts are gone.
-mod common;
+use crate::common;
 
 // Register 2357: the steps of `map` + `all --to assemble` that `utilities` took over, through the driver on the bundled
 // example (`test_data/usage_example`). The run must write its products and must not ask Python for any script of a ported

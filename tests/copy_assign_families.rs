@@ -11,7 +11,7 @@
 //!
 //! All of these use the committed `same_chrom_supplement` fixture, whose `out_default.copies.tsv` /
 //! `.copies.fa` are a real `gw_family_catalog` output (see `tests/gw_family_catalog_regression.rs`).
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 use std::process::{Command, Output};

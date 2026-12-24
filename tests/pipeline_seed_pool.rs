@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-mod common;
+use crate::common;
 use common::driver;
 
 const COPY_ASSIGN_STUB: &str = r#"#!/bin/bash

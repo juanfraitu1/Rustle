@@ -20,7 +20,7 @@
 //! 4. table sanity: no FIXED row at all is an error; FIXED sites on no catalog copy's span warn (non-strict) / abort
 //!    (strict);
 //! 5. guards: `--psv-population` without `--families`, or with `--absent-copies`, exits non-zero naming the flag.
-mod common;
+use crate::common;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;

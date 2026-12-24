@@ -3,6 +3,7 @@ name = "rustle"
 version = "0.1.0"
 edition = "2021"
 autobins = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -74,3 +75,7 @@ serde_json = "1.0" # test fixtures (seq_utils aln_id parity, genome IndexedFasta
 [[bin]] # one program: `rustle COMMAND ...` (src/main.rs)
 name = "rustle"
 path = "src/main.rs"
+
+[[test]]
+name = "all"
+path = "tests/main.rs"
