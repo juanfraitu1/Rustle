@@ -29,7 +29,7 @@ step  value on the page                                     source after a rerun
 5     63,889 loci in A119b                                  P.famreps.log, line "[locus_reps] loci N"
 5     852 families, 3,675 member loci                       P.fam.copy_label.log ("N members of M families");
                                                             also steps/all.log, lines "families:"
-5     pair precision / recall 0.915 / 0.715                 $PAGE_RUN/steps/dna.txt (pairscore.py), columns
+5     pair precision / recall 0.915 / 0.715                 $PAGE_RUN/steps/dna.txt (rustle pair-score), columns
                                                             precision, recall of the data row
 5     asm20 comparison: 911 families, 4,020 members,        not rerun (run of 10 Dec with the asm20 preset);
       0.871 / 0.789; HG002 0.703 / 0.355                    keep or drop

@@ -15,7 +15,7 @@ for d, key, name in SAMPLES:
     p = [f'{O}/{d}/{f}' for f in ('copies.tsv', 'chains.tsv', 'whole.txt')]
     if not all(os.path.exists(x) and os.path.getsize(x) for x in p): continue
     C, H, Wh = map(rows, p); ch, hh = C[0], H[0]
-    # toolcompare's human table also lists autosomal families and its ALL row includes them: the page needs a Y-only table
+    # the human table of rustle pair-score --tools also lists autosomal families and its ALL row includes them: the page needs a Y-only table
     assert {r[0] for r in C[1:]} <= {r[0] for r in H[1:]}, (d, 'copies.tsv has families outside the Y-ampliconic set', sorted({r[0] for r in C[1:]} - {r[0] for r in H[1:]}))
     call, hall = next(r for r in C if r[0] == 'ALL'), next(r for r in H if r[0] == 'ALL')
     W = {r[0]: r for r in Wh if len(r) == 5}

@@ -60,8 +60,8 @@ simulations/jobs    (Slurm; no path inside, everything from the environment: see
   00_other_tools.sbatch   StringTie, IsoQuant, FLAIR without and with the guide. Once.
   01_rustle_set.sbatch    Rustle (without and with the guide) + gffcompare + guided score + SQANTI3 for one dataset
   02_tables.sbatch        writes simulations/tables: score.py, sirv.py, reduce_class_codes.py, reduce_sqanti.py, copies of the guided scores, ercc.py (es, heart)
-  curve.py, guide_proto.py, guided_union.py, sqanti_prep.py   helpers, copied in so that nothing is imported from the Rustle repository
-                          (curve.py = bench/famcmp/curve.py; guide_proto.py = bench/famcmp/guide_proto.py of commit 9adbaae4, since removed
+  guide_proto.py, guided_union.py, sqanti_prep.py   helpers; score.py and sirv.py read chains with pages/lib/curve.py
+                          (guide_proto.py = bench/famcmp/guide_proto.py of commit 9adbaae4, since removed
                           from the repository, tag python-2026-12-14)
 
 lrgasp/build

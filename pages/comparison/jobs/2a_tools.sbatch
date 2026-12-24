@@ -22,7 +22,7 @@ run st_dn stringtie -L -p 8 -o $D/st_dn.gtf $BAM &
 run st_gd stringtie -L -p 8 -G $G -o $D/st_gd.gtf $BAM &
 run support python3 $S/guide_proto.py support $BAM $G $D/support.tsv &
 run fastq samtools fastq -@ 8 -F 0x900 -0 $TMPDIR/reads.fastq $BAM &
-run bam2bed flair_bam2bed.py -b $BAM -o $D/flair &
+run bam2bed $RUSTLE_BIN/rustle bam-to-bed12 $BAM $D/flair.bed &
 wait
 # phase 2: IsoQuant and FLAIR, both arms
 iq iq_dn & iq iq_gd --genedb $D/g.guide.iq.gtf & run fl_dn fl_dn & run fl_gd fl_gd &

@@ -563,7 +563,7 @@ views needed. Answer: both are needed, each where it already sits. No part gains
 | `copies`: read to locus | among overlapping loci, the one whose transcripts hold every intron of the read; then most exon bases | `pick_locus`, `tools/eq_classes.py`; `RUSTLE_LOCUS_BY_JUNCTIONS=0` = bases alone | already introns first (audit 2026-12-03) |
 | `families`: edge between two loci | half of the exons of the locus with fewer exons match an exon of the other on one alignment record | `mcl_families --min-exon-share 0.5` (row 1593) | closed, four tests (below) |
 | Single-exon transcripts, unspliced paralogs, shadow rule | exon overlap | `--polish-mono-shadow-ratio`; copies report with unspliced paralogs | no introns exist |
-| Family scorer: copy to truth gene | most exon bases on the copy's strand, protein-coding first | `famtruth.map_copy`, `bench/denovo_eval` | tested in row 2567, bar not met (below) |
+| Family scorer: copy to truth gene | most exon bases on the copy's strand, protein-coding first | `rustle pair-score`, `Index::gene` in `src/annot_utils/pair_score.rs` | tested in row 2567, bar not met (below) |
 
 ### Junctions for the family edge: the earlier tests
 
@@ -597,6 +597,7 @@ Not checked: gorilla and HG002 (their truth files load through other functions);
 repeated at the asm10 default.
 
 ```bash
+# imap.py imports the former Python scorer: run it in bench/denovo_eval of a checkout of 5e0a8b8e or older
 cd bench/denovo_eval; source $W/r1662_edgemiss/env.sh; R=$W/r2567_intron_gene_map; P=$W/r2408_family_level/A119b/A10/x
 python3 $R/imap.py --selftest
 python3 $R/imap.py $R/chm13.exons.gff3 --wide-level eutheria --gtf $P.families.gtf $P.fam.copies.tsv   # row 2567; STAT lines on stderr
@@ -1468,8 +1469,8 @@ samtools faidx <genome>.fa <contig> > chrN.fa && samtools faidx chrN.fa
 
 ### DENOVOFAM truth files, re-downloaded on Fritz (2026-10-29)
 
-`bench/denovo_eval/famtruth.py` reads them from the laptop paths unless `DENOVO_CAT_GFF`, `DENOVO_CAT_TSV`, `DENOVO_PARALOGS`
-and `DENOVO_GGO_GFF` are set (plus `DENOVO_HGNC` for the HGNC gene groups). On Fritz they live in `~/data/denovo_eval/`:
+`rustle pair-score` finds them through `DENOVO_CAT_GFF`, `DENOVO_CAT_TSV`, `DENOVO_PARALOGS` and `DENOVO_GGO_GFF`
+(plus `DENOVO_HGNC` for the HGNC gene groups). On Fritz they live in `~/data/denovo_eval/`:
 
 | file | source | note |
 |---|---|---|
@@ -1571,14 +1572,15 @@ removes. That arm's P was also too high: several pieces of one gene each counted
 
 ### Scoring any species (2026-11-02)
 Scorer default since 2026-11-14: pairs of two annotation ids of one gene (same symbol, row 1530) are set aside
-(`ignored_same_symbol`) in `pairscore.py` without a switch; `PAIRSCORE_SAME_SYMBOL=count` restores the old
+(`ignored_same_symbol`) in `rustle pair-score` without a switch; `PAIRSCORE_SAME_SYMBOL=count` restores the old
 counting, and the last two columns `precision_raw` / `recall_raw` always give it.
-`famtruth.py`, `pairscore.py`, `seqscore.py` load genes through `famtruth.load_genes`: `--species human` = CHM13 CAT (`DENOVO_CAT_GFF/TSV`);
+`rustle pair-score --gtf RUN.families.gtf RUN.fam.copies.tsv` (`--level`, `--wide-level eutheria`, `--universe-copies`) scores pairs;
+`--tools LABEL=GTF ...` counts the copies of the named families each assembler models. Genes: `--species human` = CHM13 CAT (`DENOVO_CAT_GFF/TSV`);
 presets `gorilla` (`DENOVO_GGO_GFF`) and `hg002` (`DENOVO_HG002_GFF` + `DENOVO_HG002_XREF`); any other name needs
 `--annotation GTF|GFF3[.gz]` (format sniffed: GTF, Ensembl GFF3, RefSeq-style GFF3). `--ids symbol` (default) maps genes to human
 Ensembl ids by symbol, so the human Compara table applies; `--ids own` uses the genes' own Ensembl ids with that species' Compara
 paralogue export (`--paralogs`, any 4-column BioMart export) and `--level` as a comma list of taxa (`'Mus musculus,Murinae'`).
-No script carries a machine path default: unset inputs exit naming the variable. Test: `bench/denovo_eval/test_famtruth_load.py`.
+There is no default path: an unset input stops the run and names the variable. Until 2026-12-24 this was `bench/denovo_eval/pairscore.py`.
 
 ### Multi-sample runs (2026-11-02)
 `tools/rustle_pipeline.sh all --bam a.bam,b.bam [--samples A,B] --fasta G --out PREFIX ...` (a comma in `--bam` hands the run to

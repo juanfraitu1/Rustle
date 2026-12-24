@@ -249,6 +249,8 @@ pub enum Cmd {
     },
     /// Transcripts of an assembly that join two annotated genes, and where to cut them (for `copy-assign --bridge-units-list`).
     UnitsFromAnnotation(units_from_annotation::Args),
+    /// Pair precision and recall of a family table against Compara paralogues; --tools: copies of the named families per assembler.
+    PairScore(pair_score::Args),
 }
 
 mod exon_map;
@@ -264,6 +266,7 @@ mod relative_link_rule;
 mod sibling_chains;
 mod ren_trees;
 mod units_from_annotation;
+mod pair_score;
 
 pub fn main(argv: Vec<String>) -> Result<()> {
     match Cli::parse_from(argv).cmd {
@@ -322,6 +325,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::RelativeLinkRule(a) => relative_link_rule::run(a),
         Cmd::RenTrees { step } => ren_trees::run(step),
         Cmd::UnitsFromAnnotation(a) => units_from_annotation::run(&a),
+        Cmd::PairScore(a) => pair_score::run(a),
     }
 }
 

@@ -2,7 +2,7 @@
 """yag_genes.py human|gorilla REF.gtf Y_CONTIG -> family<TAB>gene_id of the Y-ampliconic genes in the RefSeq GTF.
 human: gene symbols (famtruth.YAGS). gorilla: RefSeq product descriptions of the genes on the Y (copies are LOC genes, any biotype)."""
 import sys, re, os, gzip
-sys.path.insert(0, os.environ['RUSTLE_REPO'] + '/bench/denovo_eval'); import famtruth as F
+sys.path.insert(0, os.environ['RUSTLE_REPO'] + '/pages/lib'); import famtruth as F
 sp, ref, y = sys.argv[1:4]
 GGO = {"BPY2": "testis-specific basic protein Y", "CDY": "chromodomain protein Y", "DAZ": "deleted in azoospermia", "HSFY": "heat shock transcription factor, Y-linked",
        "PRY": "PTPN13 like Y-linked", "RBMY": "RNA-binding motif protein, Y chromosome", "TSPY": "testis-specific Y-encoded protein", "VCY": "variable charge Y", "XKRY": "XK-related protein, Y-linked"}

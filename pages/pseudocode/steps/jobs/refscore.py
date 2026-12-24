@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """refscore.py REF name=gtf ... : distinct multi-exon intron chains, exact RefSeq matches, sensitivity over the union of all tools' matches."""
-import sys, os; sys.path.insert(0, os.environ['PAGE_CODE'] + '/bench/famcmp')
+import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + '/../../../lib')
 from curve import load
 ref = set(load(sys.argv[1])); sets = {a.split('=')[0]: set(load(a.split('=')[1])) for a in sys.argv[2:]}
 # names starting with '-' are scored but kept out of the union

@@ -14,7 +14,7 @@ mkdir -p $D $TMPDIR/fl $TMPDIR/flp || exit 1; cd $D
 run() { local s=$SECONDS; "${@:2}" > $D/$1.log 2>&1; echo "$1 exit $? $((SECONDS-s)) s"; }
 [ -s iq_sec/x/x.transcript_models.gtf ] || run iq_sec pixi run --manifest-path $IQ isoquant -d pacbio_ccs --bam $BAM --reference $FA -o $D/iq_sec -p x -t 24 --polya_trimmed all --use_secondary &
 run fastq samtools fastq -@ 8 -F 0x900 -0 $TMPDIR/reads.fastq $BAM &
-[ -s flair.bed ] || run bam2bed flair_bam2bed.py -b $BAM -o $D/flair
+[ -s flair.bed ] || run bam2bed $RUSTLE_BIN/rustle bam-to-bed12 $BAM $D/flair.bed
 wait %2 2>/dev/null; wait $(jobs -p | tail -1) 2>/dev/null
 [ -s fl.isoforms.gtf ] || run fl flair collapse -q $D/flair.bed -g $FA -r $TMPDIR/reads.fastq -o $D/fl -t 20 --trust_ends --temp_dir $TMPDIR/fl &
 [ -s fl_par.isoforms.gtf ] || run fl_par flair collapse -q $D/flair.bed -g $FA -r $TMPDIR/reads.fastq -o $D/fl_par -t 20 --trust_ends --allow_paralogs --temp_dir $TMPDIR/flp &

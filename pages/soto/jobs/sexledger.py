@@ -3,7 +3,7 @@
 Rustle single-exon transcript there (x.polish_reasons.tsv, same strand, reciprocal overlap >= 0.5), else 'not built' / other.
 sexledger.py TARGETS RUSTLE_RUN_PREFIX LABEL=GTF ..."""
 import sys, os, re, collections
-sys.path.insert(0, os.environ['RUSTLE'] + '/bench/denovo_eval')
+sys.path.insert(0, os.environ['RUSTLE'] + '/pages/lib')
 import famtruth as F
 tfile, pre, arms = sys.argv[1], sys.argv[2], [a.split('=', 1) for a in sys.argv[3:]]
 G = F.load_cat(); fam = {}

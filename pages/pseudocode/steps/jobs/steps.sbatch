@@ -9,7 +9,7 @@ python3 -c 'import pysam' || exit 1
 mkdir -p $O/all; B=$S/bam/A119b_all.bam; ln -sf $(readlink -f $DATA/reads/HSA/A119b.t2t_slim.bam) $B; ln -sf $(readlink -f $DATA/reads/HSA/A119b.t2t_slim.bam.bai) $B.bai
 export RUSTLE_PROTEINS_REPEATS=$DATA/genomes/rmsk/hs1.te_simple.bed
 for st in all proteins; do $D $st --bam $B --fasta $FA --out $O/all/g --bin $PAGE_BIN --threads 72 > $O/$st.log 2>&1; echo "$st exit $? at $SECONDS s"; done
-: "${DENOVO_PARALOGS:?pairscore.py truth variables, see env.example.sh}"; cd $PAGE_CODE/bench/denovo_eval; P=$O/all/g
-python3 pairscore.py --gtf $P.families.gtf $P.fam.copies.tsv > $O/dna.txt 2> $O/dna.err &
-python3 pairscore.py --wide-level eutheria --gtf $P.families.gtf $P.proteins.pf.union.copies.tsv > $O/union.wide.txt 2> $O/union.err &
+: "${DENOVO_PARALOGS:?truth variables of rustle pair-score, see env.example.sh}"; P=$O/all/g
+$PAGE_BIN/rustle pair-score --gtf $P.families.gtf $P.fam.copies.tsv > $O/dna.txt 2> $O/dna.err &
+$PAGE_BIN/rustle pair-score --wide-level eutheria --gtf $P.families.gtf $P.proteins.pf.union.copies.tsv > $O/union.wide.txt 2> $O/union.err &
 wait; cat $O/dna.txt $O/union.wide.txt | cut -c1-400; echo "done $SECONDS s"

@@ -504,6 +504,8 @@ pub enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
+    /// BED12 of the reads for `flair collapse -q`, as `flair align` writes it, from an existing BAM: FLAIR sees the other tools' alignments.
+    BamToBed12 { bam: String, bed: String },
 }
 
 pub fn main(argv: Vec<String>) -> Result<()> {
@@ -518,6 +520,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             provenance(&gtf, &bam, &out, fasta.as_deref(), as_table.as_deref(), [ties.as_deref(), shortexons.as_deref(), sequences.as_deref(), copies.as_deref(), polish_reasons.as_deref()], window, threads)
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed, psv } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref(), psv.as_deref()),
+        Cmd::BamToBed12 { bam, bed } => bed12::bam_to_bed12(&bam, &bed),
         Cmd::CopiesBench { step } => copies_bench::run(step),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, drop, shares, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, drop, shares.as_deref(), threads),
         Cmd::HapPhase { cmd } => hap::main(cmd),
@@ -653,7 +656,8 @@ pub mod hap; // hap::stats: Fisher and chi-square for the usage tests
 mod noncanon;
 pub mod psi;
 mod cluster_verdict;
-mod copies_bench;
+pub(crate) mod copies_bench;
+mod bed12;
 mod group_counts;
 mod panel_psv;
 mod partial_copies;

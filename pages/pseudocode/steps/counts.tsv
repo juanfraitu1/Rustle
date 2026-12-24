@@ -8,7 +8,7 @@ loci	62,430	loci compared (families stage)
 families	814	families
 fam_members	3,529	member loci
 copies	1,885	members with a partner at identity 0.995 over 0.8
-pair_pr	0.914 / 0.700	pairscore.py against Compara, Simiiformes
+pair_pr	0.914 / 0.700	rustle pair-score against Compara, Simiiformes
 multi_reads	220,832	reads at two or more loci (copies stage)
 shared	17,120	shared reads
 contested	175,276	contested reads

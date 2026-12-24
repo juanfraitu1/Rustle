@@ -3,7 +3,7 @@
 set, tool, reported, correct, precision, recall, truth chains; then `set union N` = correct chains found by any of the four tools.
 Run under Slurm or one at a time: it reads every GTF of six datasets (minutes, a few GB)."""
 import sys, os
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from curve import load
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + '/../../../lib'); from curve import load
 sets, RUN, ARM = sys.argv[1:4]
 for l in open(sets):
     if l.startswith('#') or not l.strip(): continue
