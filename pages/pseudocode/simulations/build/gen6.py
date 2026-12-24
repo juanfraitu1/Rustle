@@ -6,7 +6,7 @@ def read(n):
     L = [l.rstrip('\n').split('\t') for l in open(f'{T}/ercc.{n}.txt')]; return L[0][0], {f[0]: f[1:] for f in L[2:]}
 (he, es), (hh, ht) = read('es'), read('heart'); ne, nh = es['Rustle'][1], ht['Rustle'][1]
 cell = lambda d, t: f'<td><b>{d[t][0]}</b> of {d[t][1]}<br><span class="mu">{d[t][2]} other models</span></td>' if t in d else '<td><span class="mu">not run</span></td>'
-fig = ('<!--ERCC--><figure class="card"><div class="plot"><h3>ERCC spike-ins (unspliced): Rustle finds ' + f'{es["Rustle"][0]} of {ne} in mouse ES and {ht["Rustle"][0]} of {nh} in mouse heart' + '</h3></div><div class="scroll"><table class="wt"><thead><tr><th>Tool</th>'
+fig = ('<!--ERCC--><figure class="card"><div class="plot"><h3>ERCC spike-ins (unspliced) found</h3></div><div class="scroll"><table class="wt"><thead><tr><th>Tool</th>'
        f'<th>Mouse ES, {ne} ERCCs with 3 or more reads</th><th>Mouse heart, {nh} ERCCs with 3 or more reads</th></tr></thead><tbody>'
        + ''.join(f'<tr><td>{t}</td>{cell(es, t)}{cell(ht, t)}</tr>' for t in ('Rustle', 'StringTie', 'IsoQuant', 'FLAIR')) + '</tbody></table></div>'
        '<figcaption>Found = a single-exon transcript on the + strand covering 0.8 of the ERCC; other models = every further transcript on an ERCC sequence (a piece, the other strand, or spliced).</figcaption></figure>'

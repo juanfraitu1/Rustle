@@ -38,7 +38,7 @@ html = '''<!DOCTYPE html>
 <style>
 :root{--bg:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--grid:#e4e3df;--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#8a5cd6}
 @media (prefers-color-scheme:dark){:root{--bg:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--grid:#383835;--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#a07be6}}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;margin:0;padding:24px;max-width:1000px;margin:auto}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;margin:0;padding:24px;max-width:1400px;margin:auto}p,li{max-width:75ch}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 4px}p{color:var(--ink2);margin:6px 0 14px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin:14px 0}
 .tile{border:1px solid var(--grid);border-top:4px solid var(--c);border-radius:8px;padding:10px 12px}.tile b{display:block}.tile code{font-size:13px}

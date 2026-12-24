@@ -16,7 +16,7 @@ def sqc(p):
     return dict(n)
 def put(src, dst): os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copyfile(src, dst)
 def stats(src, dst):
-    t = re.sub(r'^#\S*/gffcompare ', '#gffcompare ', open(src).read(), flags=re.M); assert '/home/' not in t and t.count('Summary for dataset') == 5, src
+    t = re.sub(r'^#\S*/gffcompare ', '#gffcompare ', open(src).read(), flags=re.M); assert '/home/' not in t and t.count('Summary for dataset') == (4 if '/g4/' in src else 5), src   # g4: no bambu
     os.makedirs(os.path.dirname(dst), exist_ok=True); open(dst, 'w').write(t)
 def dump(x, dst): os.makedirs(os.path.dirname(dst), exist_ok=True); json.dump(x, open(dst, 'w'))
 def fl_extra(D):
@@ -46,7 +46,7 @@ if mode == 'score':
         d, o = R + sid, T + '/score/' + sid; assert os.path.exists(d + '/done'), d + ': not scored'
         for f in ('tab1.txt', 'fair.tab.txt', 'guided.txt', 'union.txt', 'gcheck.txt', 'def.loci.txt', 'cat/tab1.txt', 'cat/fair.tab.txt'): put(d + '/' + f, o + '/' + f)
         if os.path.exists(d + '/iqcut.txt'): put(d + '/iqcut.txt', o + '/iqcut.txt')
-        for g in ('g1', 'g2', 'g3', 'cat/g1', 'cat/g3'): stats('%s/%s/cmp.stats' % (d, g), '%s/%s/cmp.stats' % (o, g))
+        for g in ('g1', 'g2', 'g3', 'g4', 'cat/g1', 'cat/g3'): stats('%s/%s/cmp.stats' % (d, g), '%s/%s/cmp.stats' % (o, g))
         A = ('rustle_primary', 'rustle_default', 'rustle_guided')
         dump(dict(a={a: sqc('%s/sqanti/%s/x_classification.txt' % (d, a)) for a in A}, c={a: sqc('%s/sqanti/cat/%s/x_classification.txt' % (d, a)) for a in A[:2]},
                   dropped={a: int(re.search(r'dropped (\d+)', open('%s/sqanti/%s.prep.log' % (d, a)).read()).group(1)) for a in A}), o + '/sqanti.json')

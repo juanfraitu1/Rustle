@@ -1,0 +1,22 @@
+Tab "Assembly and quantification" (served file performance.html)
+================================================================
+One page for what were the tabs Simulations, Assembler comparison and Quantification (user, 24 Dec 2026): the same measures on every
+dataset, simulated beside real, few words. The old pages are still built and served; they open as closed sections at the bottom
+(#simulations, #comparison, #quantification, #lrgasp), so their HOWTOs and tables stay as they are.
+
+  python3 performance/build/build.py OUT/performance.html      (site.py runs it with the rest)
+
+build.py holds no numbers. It reads
+  pseudocode/simulations/tables   scores.end2.tsv (primary), fair/SET.txt (secondary), guided/SET.classes.txt (annotation), SIRV, ERCC, SQANTI3
+  comparison/tables               score/ID/{tab1.txt,fair.tab.txt,gcheck.txt} (the same three views), quant/*.json
+  pseudocode/lrgasp/tables        results_c1.json, quant.B.json: rows appear once all four tools are in them, under the view "secondary"
+                                  (Rustle ran at its default seeding) and "annotation"
+  gffcompare                      simulations/tables/gffcompare/SET.stats + class_codes.tsv, comparison/tables/score/ID/{g1,g2,g4}/cmp.stats + classes/counts.json:
+                                  six levels (menu "Spliced transcripts") and class codes (switch SQANTI3 / gffcompare, primary runs only).
+                                  g1 / SET.stats = primary, g2 = partial annotation, g4 / SET.mm.stats = every tool with its multimapper switch on
+                                  (comparison/jobs/3b_fair, simulations/jobs/03_multimap)
+  performance/tables/sqanti.tsv   SQANTI3 classes of the 12 human and ape samples; Rustle from x.final.gtf (score/ID/sqanti/rustle_primary_final)
+and stops when known transcripts by SQANTI3 and by intron chain differ by more than 0.3 % for Rustle.
+fair/ and guided/*.classes.txt come from pseudocode/simulations/jobs/03_multimap.sbatch.
+
+Neutral page (user, 24 Dec 2026): tools in alphabetical order, drawn alike, every number printed, nothing marked or worded as best.

@@ -22,7 +22,7 @@ for n, name in SETS:
         assert other <= 0.002 * T, (n, t, other, c)   # codes outside the eight groups (r, . ...) are negligible
         segs = ''.join(f'<i style="flex:{x} 1 0;background:var(--k{i + 1})" title="{lab}: {a} {b}: {x:,} ({100 * x / T:.1f}%)"></i>'
                        for i, (a, b, ks) in enumerate(SEG) for x in [sum(c[k] for k in ks)] if x)
-        out.append(f'<div class="cr"><span class="n"{" style=font-weight:600" if t == "rustle" else ""}>{lab}</span><div class="b" role="img" aria-label="{lab}: {100 * c["="] / T:.1f}% exact of {T:,}">{segs}</div><span class="t">{100 * c["="] / T:.1f}% exact of {T:,}</span></div>')
+        out.append(f'<div class="cr"><span class="n">{lab}</span><div class="b" role="img" aria-label="{lab}: {100 * c["="] / T:.1f}% exact of {T:,}">{segs}</div><span class="t">{100 * c["="] / T:.1f}% exact of {T:,}</span></div>')
         print(n, t, T, f'{c["="] / T:.3f}', dict(c.most_common(4)), sep='\t')
 out += ['</div>', '<figcaption>gffcompare 0.12.10 compares every multi-exon transcript with the answer key (simulated) or the mouse annotation (real; spike-in contigs left out) and gives it one code. '
         'Bars are shares of each tool\'s own output; the number at the right is the size of that output. Hover a segment for its count.</figcaption></figure>']
@@ -40,7 +40,7 @@ if all((n, t) in SQ for n, _ in SETS for t, _ in TOOLS):
             T = sum(c.values()); assert not set(c) - {k for k, _, _ in CAT}, set(c)
             segs = ''.join(f'<i style="flex:{c[k]} 1 0;background:{col}" title="{lab}: {b}: {c[k]:,} ({100 * c[k] / T:.1f}%)"></i>' for k, b, col in CAT if c[k])
             f = c['full-splice_match']
-            out.append(f'<div class="cr"><span class="n"{" style=font-weight:600" if t == "rustle" else ""}>{lab}</span><div class="b" role="img" aria-label="{lab}: {100 * f / T:.1f}% full splice match of {T:,}">{segs}</div><span class="t">{100 * f / T:.1f}% FSM of {T:,}</span></div>')
+            out.append(f'<div class="cr"><span class="n">{lab}</span><div class="b" role="img" aria-label="{lab}: {100 * f / T:.1f}% full splice match of {T:,}">{segs}</div><span class="t">{100 * f / T:.1f}% FSM of {T:,}</span></div>')
             print('sqanti', n, t, T, f'{f / T:.3f}', sep='\t')
     out += ['</div>', '<figcaption>SQANTI3 6.1 against the same answer key or annotation, multi-exon transcripts. Full splice match (FSM) = every intron matches one true transcript. '
             'Incomplete splice match = a contiguous part of one. Novel in catalog = a new combination of known splice sites. Novel not in catalog = at least one unknown splice site. '

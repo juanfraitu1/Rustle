@@ -1,0 +1,27 @@
+# rule	StringTie -L 3.0.4	FLAIR 3.0.1 collapse	IsoQuant 4.1.0 default_pacbio
+Reads needed for a transcript	1 <span class="mu">(coverage 1 per base, -c 1)</span>	3, counted after the reads are realigned to the candidate isoforms <span class="mu">(-s 3)</span>	2
+Reads at identical coordinates	each counts	each counts	each counts
+Rare isoform	under 1% of the coverage of the transcripts above it at that place: dropped <span class="mu">(-f 0.01; less for abundant ones)</span>	no rule	under 2% of the best-covered intron of its group: dropped
+Splice-site motif	not tested	not tested	needs known motifs on one strand; a non-canonical intron beside them passes <span class="mu">(803 kept on gorilla)</span>
+Shifted splice site	moved to a better site within 25 bp <span class="mu">(-E 25)</span>	only with an annotation or short reads <span class="mu">(15 bp)</span>	both ends within 10 bp of an intron with twice the reads: merged
+Retained intron	dropped under a tenth of the spliced form's coverage	no rule	no rule
+Transcript contained in a longer one	its reads feed the longer one	kept only above 1.2 x the longer one's reads; under 4 exons: always dropped	kept when its end is a peak <span class="mu">(5% of the main end)</span>
+Transcript that no single read shows	built from graph paths <span class="mu">(12-16% of its transcripts that Rustle lacks)</span>	never	not measured
+Low share inside a spliced gene	single-exon: coverage 4.75 <span class="mu">(-s; the help text says 1.5 with -L, the code leaves 4.75)</span>	no rule	unspliced: 0.5% of its group; single-exon and one-intron models need mapping quality 30
+Intron over 200 kb	an intron over 100 kb is not trusted unless its reads are well anchored <span class="mu">(25 bp on both sides)</span>	no rule	no rule
+Minimum length	200 bp, every transcript <span class="mu">(-m 200)</span>	no rule	no rule
+Final score on read features	none	none	none
+One-read transcript	reported, no test <span class="mu">(42-58% of its transcripts that Rustle lacks)</span>	no <span class="mu">(3 reads)</span>	no <span class="mu">(2 reads)</span>
+Rare isoform, second look	dropped for good	no rule	dropped for good
+Contained transcript whose reads end together	its reads feed the longer one	read count only <span class="mu">(1.2 x)</span>	kept when its end is a peak <span class="mu">(5% of the main end)</span>
+Read tied between gene copies	secondary and supplementary alignments skipped	no secondary alignments on the genome; then every read is realigned to the candidate isoforms and counted at its one best <span class="mu">(a tie goes to one; --allow_paralogs, off, counts it at each)</span>	secondary alignments not used <span class="mu">(--use_secondary off)</span>
+Single-exon transcript	built from coverage: 4.75 per base <span class="mu">(-s)</span>	overlapping unspliced reads grouped; one model per group at its best-supported start and end <span class="mu">(3 reads)</span>	reported only from reads with a polyA tail; 0.5% of its group
+Start of a transcript (5' end)	start of its first graph node: the furthest read, or a pile-up of read starts <span class="mu">(merged within 100 bp)</span>	best-supported read start, reads within 100 bp weighted by distance	furthest start among reads that begin in the first exon
+End of a transcript (3' end)	end of its last node; a soft-clipped polyA tail on 8 reads fixes it	best-supported read end within 100 bp; tails not used	commonest end among reads with a polyA tail, clusters of 50 bp
+Second 3' end on one intron chain	no: one transcript per intron chain	up to 2 starts x 2 ends; a second one needs a quarter of the reads and 4 at one position	yes, at polyA clusters over 50 bp apart; one start only
+Shorter transcript that starts later: real start or 5'-cut reads?	dropped unless its coverage exceeds the longer one's by 4.75; both sides alike	under 4 exons: dropped; else needs 1.2 x the reads; both sides alike	kept only when its polyA end is confirmed <span class="mu">(a 3'-short one cannot be)</span>
+End at a genomic A stretch (internal priming)	reads of 1-2 exons with an A-rich aligned end discarded; A-rich terminal exon removed	a test exists, off by default	none without an annotation: an aligned A-run counts as a tail
+Exon of 15 bp or less that the aligner skipped	no rule with -L	no rule	only with an annotation
+Deletion or insertion beside a splice site	junction widened by the deletion	no rule	site moved 3-6 bp when 5 reads show the deletion and the move lands on a known motif
+Strand of a single-exon transcript	aligner's strand tag, then a polyA or polyT tail	aligner's strand tag, then a tail, then read orientation	polyA or polyT tail only
+Single-exon model over a spliced transcript	dropped when it has less coverage than an overlapping transcript of the other strand, or, inside one of its own strand, under 1% of its coverage	dropped when it lies inside an exon of a spliced isoform, either strand <span class="mu">(100 bp slack)</span>	not checked

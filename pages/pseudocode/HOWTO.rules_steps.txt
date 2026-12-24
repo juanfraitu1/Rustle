@@ -1,4 +1,4 @@
-Pseudocode artifact: tabs "Pipeline steps" and "Rules v other assemblers"
+Pseudocode artifact: tabs "Pipeline steps" and "Rules"
 =========================================================================
 Artifact: "Pseudocode", public, slug 088b74f1-27b3-4420-b5fb-33fd94a65ef9
 Served files handled here:
@@ -8,29 +8,30 @@ Served files handled here:
 
 1. Rebuild rules.html from the tables
    python3 rules/build.py /tmp/rules.html
-   Reads only rules/tables/score.SET.txt (SET = dme mmu dre es heart OR6737) and rules/head.html
+   Reads only rules/tables (score.SET.txt for SET = dme mmu dre es heart OR6737, single.tsv, others.tsv, bridges.tsv) and rules/head.html
    (stylesheet = <head> of the Simulations page, cut out once; replace it only if that page's style changes).
-   The rule texts, the other tools' cells, the kicker and the footer are literals in build.py.
+   The rule texts and the footer are literals in build.py.
    Publish /tmp/rules.html as rules.html of the artifact (public: shared_live "public", artifact_title
    "Pseudocode"); the other files stay.
 
 2. Measure again after a default changes
    source an environment file made from rules/jobs/env.example.sh   (PAGE_RUN PAGE_CODE PAGE_BIN DATA REFSEQ)
    cd rules/jobs
-   for s in dme mmu dre es heart OR6737; do sbatch -J $s arms.sbatch; done     # 36 assemblies per set, up to 20 h
-   sbatch score.sh                              # rustle chain-eval rule-patterns / rule-table -> ../tables/{patterns.SET.tsv,score.SET.txt}
+   for s in dme mmu dre es heart OR6737; do sbatch -J $s arms.sbatch; done     # 43 assemblies per set, up to 20 h
+   sbatch score.sh                              # rustle chain-eval rule-patterns / rule-table -> ../tables/{patterns.SET.tsv,score.SET.txt,single.tsv}
    python3 ../build.py /tmp/rules.html
    - rules/jobs/sets.tsv names BAM, genome and truth per set; its paths are site-specific ($DATA, $REFSEQ).
    - rules/jobs/COMMIT: the commit the tables were measured at.
    - Swapping in a finished measurement = replacing the twelve files in rules/tables.
-   - the score tables hold more arms than build.py shows: frac_resc0 end_resc0 oneread0 fam0 longi0 endx0 frac2
-     own0 own3 shadow0 primed_end0 (and sub_off, always MISSING: that switch writes no final GTF). To show one, add it to DEC
-     and to the row of RULES it belongs to in build.py. build.py stops (assert) if an arm of DEC or a ladder
-     step is absent from a table.
-   - build.py computes the ranges of the first two tables and the ladder from the score tables. Read its headlines and the
-     sentence "Requiring real read support ..." against the new numbers. The one-read rule is measured as fam0 against
-     oneread0: without the one-read models the family-member step cannot run either.
-   - The tables in rules/tables are the measurement of 23 Dec 2026 (36 arms x 6 sets, code 5aef9c46).
+   - build.py: one row per rule in GROUPS (name, text, run with the rule, run without it, table, marks of StringTie / FLAIR / IsoQuant).
+     To show another arm, add a row. All percentages, the order inside a group and the ladder are computed; the rows of ENDS (ends, side
+     files) are typed, from the register rows named there. It prints every effect per dataset and the words in view.
+   - tables/single.tsv = single-exon models per arm (jobs/score_single.py), tables/others.tsv = what the other assemblers do (typed, from
+     their source), tables/bridges.tsv = read-through transcripts, from the log of the base run ("bridge transcripts kept").
+   - The one-read rule is measured as fam0 against oneread0: without the one-read models the family-member step cannot run either.
+   - The tables are the measurement of 23 and 24 Dec 2026 (43 arms x 6 sets, code 5aef9c46). The arm overlap0 (single-exon overlap rule) was
+     called shadow0, and its switch RUSTLE_POLISH_MONO_SHADOW, until 24 Dec 2026: manifest.tsv and the archives still say so.
+     The seven arms of 24 Dec (mfloor0 ... sx0) are not in manifest.tsv.
    Without any GTF: rules/tables/patterns.SET.tsv holds, for every combination of arms, how many distinct intron chains
      exactly those arms report (and whether they are in the truth). `rustle chain-eval rule-table patterns.SET.tsv`
      gives score.SET.txt; any arm can be compared with any other from it. `rustle chain-eval rule-patterns` writes it.

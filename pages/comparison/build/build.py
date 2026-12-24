@@ -118,8 +118,7 @@ fl = [row(d, 't1', 'FLAIR')[4] / row(d, 't1', 'Rustle')[4] for d in S if max(d['
 print('tab 1: top', top, '| Rustle > StringTie correct', more_st, '| more precise than StringTie and FLAIR', prec3, '| IsoQuant more precise', iqp, '| IsoQuant fewer everywhere', fewer)
 assert prec3 == N and fewer
 old1 = re.search(r'<div id="t1">\n<h2 style="font-size:19px">(.*?)</h2>', h).group(1)
-h = sub(h, old1 + '</h2>', 'Using only primary alignments, Rustle is more precise than StringTie and FLAIR on all %d samples and finds more RefSeq transcripts than StringTie on %d. FLAIR finds the most on %d, at %.0f%% to %.0f%% of Rustle\'s precision; '
-        'IsoQuant finds fewer on every sample and is more precise than Rustle on %d</h2>' % (N, more_st, top.count('FLAIR'), 100 * min(fl), 100 * max(fl), iqp))
+h = sub(h, old1 + '</h2>', 'Primary alignments only</h2>')   # neutral headings (user, 2026-12-24): the counts above are printed to the log, the page shows the numbers
 # guided view (user 2026-12-10): precision and sensitivity against all of RefSeq, as view 1. Every claim counted here, none typed in.
 gname = lambda x: x.replace(' guided', '').replace(' -G', '')
 def gwho(i):   # which guided run leads column i of its row, counted over the samples
@@ -131,7 +130,7 @@ HEAD4 = ('Given the same partial annotation, the most RefSeq transcripts are fou
          % (gwho(2), gwho(4), nof(gbeat(4)), nof(gbeat(2))))
 print('guided headline:', HEAD4)
 old4 = re.search(r'<div id="t4" hidden>\n<h2 style="font-size:19px">(.*?)</h2>', h).group(1)
-h = sub(h, old4 + '</h2>', HEAD4 + '</h2>')
+h = sub(h, old4 + '</h2>', 'With the same partial annotation</h2>')
 # the tab bar changes the hash of this frame: follow it
 h = sub(h, 'const hs=location.hash.slice(1);for(const [k] of SPN)if(hs.startsWith(k))SP=k;for(const i of [1,2,4,5,6])if(hs.endsWith(HN[i]))sel(i);render();',
         'const route=()=>{const hs=location.hash.slice(1);for(const [k] of SPN)if(hs.startsWith(k))SP=k;for(const i of [1,2,4,5,6])if(hs.endsWith(HN[i]))sel(i);render()};route();addEventListener("hashchange",route);')
@@ -156,6 +155,7 @@ dpc = [c['t5'][0][4] - c['t5'][1][4] for c in C]
 assert max(dpc) <= 0   # default seeding is never the more precise one
 HC[5] = 'Against CAT, default seeding gives %s per sample, at up to %.3f lower precision' % (gtxt([c['t5'][0][2] - c['t5'][1][2] for c in C]), -min(dpc))
 for i in sorted(HC): print('CAT headline', i, HC[i])
+HC = {1: 'Primary alignments only, against CAT', 5: 'Every tool with its multimapper switch on, against CAT'}
 h = sub(h, 'const rows=(d,k)=>d[k];', 'const rows=(d,k)=>ANN=="cat"?d.c[k]:d[k];')
 h = sub(h, 'let MODE="sens",SP=SPN[0][0],TAB=1;', 'let MODE="sens",SP=SPN[0][0],TAB=1,ANN="refseq";')
 h = sub(h, '"Hidden transcripts found":"RefSeq transcripts found"', '"Hidden transcripts found":(ANN=="cat"?"CAT":"RefSeq")+" transcripts found"')
@@ -202,7 +202,7 @@ _fl = [(_r(d, 't5', 'FLAIR')[2] - _r(d, 't1', 'FLAIR')[2], _r(d, 't1', 'FLAIR')[
 assert min(x for x, _ in _fl) > 0 and min(p for _, p in _fl) > 0 and min(x for x, _ in _iq) > 0 and min(p for _, p in _iq) > 0   # the sentence below says so for every sample
 FAIRTXT = ('%s to %s' % (fm(min(x for x, _ in _fl)), fm(max(x for x, _ in _fl))), min(p for _, p in _fl), max(p for _, p in _fl), '%s to %s' % (fm(min(x for x, _ in _iq)), fm(max(x for x, _ in _iq))), min(p for _, p in _iq), max(p for _, p in _iq))
 m5 = re.search(r'(<div id="t5" hidden>\n<h2 style="font-size:19px">).*?(</h2>\n)<p class="pooldef">.*?</p>.*?(<p>New loci = )', h, re.S); assert m5 and m5.end() - m5.start() < 6000
-h = (h[:m5.start()] + m5.group(1) + 'Every tool with its multimapper switch on. Rustle default seeding: %s to %s new loci per sample, and %s' % (fm(min(nl)), fm(max(nl)), gtxt(gain)) + m5.group(2)
+h = (h[:m5.start()] + m5.group(1) + 'Every tool with its multimapper switch on' + m5.group(2)
      + '<p class="pooldef">The other tools run here with their own switch for multimapping reads: FLAIR with --allow_paralogs and IsoQuant with --use_secondary; StringTie has no such switch and is its run of view 1. Against their runs of view 1, FLAIR finds %s more RefSeq transcripts per sample at %.3f to %.3f lower precision, and IsoQuant finds %s fewer at %.3f to %.3f higher precision (its switch can only take a read away from a place).</p>' % FAIRTXT   # 2026-12-22: the pointer to the tab 'Multimapper switches on' went with the tab
      + big + m5.group(3) + h[m5.end():])
 h = sub(h, '>3. Tied secondaries only</button>', '>3. Multimapper switches on (every tool)</button>')
@@ -233,6 +233,7 @@ if(VIEW=="bars")bars(p,d,Q,cnt,"Precision");else scat(p,d,Q,cnt,"Precision",0,cn
 """ + 'const render=')
 h = sub(h, 'plot("g","row4",1);', 'gplot();')
 h = sub(h, '</body>', CHILD + '</body>')
+h, k = re.subn(r"<p[^>]*>IsoQuant's higher precision is where it stops.*?</p>\n?", '', h); assert k == 1   # a verdict; the reader decides (user, 2026-12-24)
 open(OUT + '/comparison.html', 'w').write(h)
 
 # ---------------------------------------------------------------- SQANTI3 page: the default-cut arms were already in its data
@@ -302,7 +303,7 @@ open(OUT + '/index.html', 'w').write('''<!DOCTYPE html>
 :root{--bg:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--grid:#e4e3df}
 @media (prefers-color-scheme:dark){:root{--bg:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--grid:#383835}}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;margin:0}
-nav{display:flex;flex-wrap:wrap;gap:8px;max-width:1060px;margin:0 auto;padding:12px 18px 0;border-bottom:1px solid var(--grid)}
+nav{display:flex;flex-wrap:wrap;gap:8px;max-width:1400px;margin:0 auto;padding:12px 18px 0;border-bottom:1px solid var(--grid)}
 nav button{font:inherit;font-weight:600;background:none;border:0;border-bottom:3px solid transparent;color:var(--ink2);padding:8px 12px;cursor:pointer}
 nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
 iframe{display:block;width:100%;height:85vh;border:0}iframe[hidden]{display:none}

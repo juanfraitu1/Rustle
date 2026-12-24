@@ -24,7 +24,7 @@ def defaults(text):
     return {k: '|'.join(sorted(v)) for k, v in d.items()}
 
 def at(commit):
-    return defaults(''.join(subprocess.run(['git', '-C', ROOT, 'show', f'{commit}:{f}'], capture_output=True, text=True, check=True).stdout for f in FILES))
+    return defaults(''.join(subprocess.run(['git', '-C', ROOT, 'show', f'{commit}:{f}'], capture_output=True, text=True, check=True).stdout for f in FILES).replace('POLISH_MONO_SHADOW', 'POLISH_MONO_OVERLAP'))   # switch renamed 2026-12-24
 
 def rows():
     return [l.rstrip('\n').split('\t') for l in open(f'{H}/measured.tsv') if l.strip() and not l.startswith('#')]

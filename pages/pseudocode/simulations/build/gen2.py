@@ -15,7 +15,7 @@ for n, title, real in sets:
     den = vals(n, 'Rustle', real)[4]
     y += 24; out.append(f'<text class="big" x="8" y="{y}" style="font-size:14px">{title}</text><text class="m" x="700" y="{y}" text-anchor="end">{den:,} ' + ('annotated transcripts found by any tool' if real else 'simulated transcripts') + '</text>'); y += 8
     for key, cls, lab, _ in tools:
-        rep, cor, p, rc, den = vals(n, key, real); b = ' style="font-weight:600"' if key == 'Rustle' else ''
+        rep, cor, p, rc, den = vals(n, key, real); b = ''
         out.append(f'<text x="160" y="{y + 15}" text-anchor="end"{b}>{lab}</text>'
                    f'<rect class="{cls}" x="170" y="{y + 2}" width="{520 * p:.0f}" height="9" rx="2"><title>{lab}: {cor:,} correct of {rep:,} reported, precision {p:.3f}</title></rect><text class="m" x="{176 + 520 * p:.0f}" y="{y + 10}">{p:.3f}</text>'
                    f'<rect class="{cls} pale" x="170" y="{y + 12}" width="{520 * rc:.0f}" height="9" rx="2"><title>{lab}: {cor:,} of {den:,} found, {rc:.3f}</title></rect><text class="m" x="{176 + 520 * rc:.0f}" y="{y + 21}">{rc:.3f} · {cor:,}</text>')

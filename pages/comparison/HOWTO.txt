@@ -16,7 +16,8 @@ What it is
   phased.html      (top-level tab Phasing)           build/phased_build.py     tables/phased, src/phased_text.json
   multimap.html    (no tab since 2026-12-22)         build/mm_tab.py           tables/mm
   multimap.html was the tab "Multimapper switches on". It is off the tab bar but still a served file, so it is still built.
-  quant.html and phased.html are top-level tabs of the merged page since 2026-12-24 (pages/pseudocode/steps/index.html opens them
+  Since 2026-12-24 the tabs Assembler comparison and Quantification are closed sections of the tab "Assembly and quantification"
+  (../performance/HOWTO.txt). phased.html is a top-level tab (pages/pseudocode/steps/index.html opens it
   directly); they are still built and served here.
 
 Folders

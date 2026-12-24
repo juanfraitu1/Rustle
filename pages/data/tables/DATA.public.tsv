@@ -37,7 +37,7 @@ LRGASP simulated reads	c	human and mouse simulated cDNA PacBio reads of the LRGA
 Quantification simulations	c	six species, 1,000,000 simulated reads each with known counts	simulated here from the testis libraries	–	not deposited	quantification
 PSV simulations	c	human; reads simulated from CHM13 v2.0 transcripts and HG002 v1.1 haplotypes, error rates 0-15 %	simulated here from public inputs	–	public	PSVs
 SIRV-Set 4 and ERCC	d	Lexogen SIRV-Set 4 (69 isoforms + 15 long SIRVs) and 92 ERCC spike-ins	ENCODE / LRGASP	ENCFF473RJX, ENCFF873AAI, ENCFF001RTP	public	steps, simulations, LRGASP
-LRGASP evaluation tables	e	per-pipeline evaluations of Challenges 1 and 3, IsoTools submission, figure data, Supplementary Data 8-11	LRGASP consortium, Pardo-Palacios et al. 2024 (doi:10.1038/s41592-024-02298-3)	https://cgl.gi.ucsc.edu/data/LRGASP/results/	public	LRGASP
+LRGASP evaluation tables	e	figure data (spike-in amounts, curated loci) and Challenge 1 evaluations, the latter only to check the scorer	LRGASP consortium, Pardo-Palacios et al. 2024 (doi:10.1038/s41592-024-02298-3)	https://cgl.gi.ucsc.edu/data/LRGASP/results/	public	LRGASP
 HG002 parental assemblies (2021)	f	human HG002, HPRC curated paternal and maternal assemblies	HPRC	GCA_021950905.1, GCA_021951015.1 (PRJNA794172)	public	steps, phasing
 HG002 v1.1	f	human HG002 T2T Q100 v1.1, maternal and paternal assemblies	T2T Q100 project	s3://human-pangenomics/T2T/HG002/assemblies/hg002v1.1.{mat,pat}.fasta.gz	public, version not recorded	PSVs
 HG03050 parental assemblies	f	human HG03050, trio-phased paternal and maternal assemblies (hifiasm)	HPRC Release 2	https://s3-us-west-2.amazonaws.com/human-pangenomics/working/HPRC/HG03050/assemblies/release2/HG03050_pat_hprc_r2_v1.0.1.fa.gz (mat likewise)	public	phasing

@@ -1,0 +1,6 @@
+union 56
+Rustle_def	57	54	0.9643	0.9474
+Rustle_pri	57	54	0.9643	0.9474
+StringTie	52	51	0.9107	0.9808
+FLAIR	73	47	0.8393	0.6438
+IsoQuant	48	48	0.8571	1.0000

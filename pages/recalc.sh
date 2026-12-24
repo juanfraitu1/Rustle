@@ -22,11 +22,12 @@ for t in "${TABS[@]}"; do echo "== $t" >&2; case $t in
     echo "  then edit ../index.html by hand from the outputs (../counts.txt); check all.log for 'multi-copy extension FAILED'" >&2 ;;
   simulations) cd "$H/pseudocode/simulations/jobs"; ids=()
     for n in dme mmu dre es heart sce; do ids+=("$(sub '' -J $n 01_rustle_set.sbatch)"); done
-    sub "$(join "${ids[@]}")" 02_tables.sbatch ;;
+    sub "$(join "${ids[@]}")" 02_tables.sbatch
+    for n in dme mmu dre es heart sce; do sub "$(join "${ids[@]}")" -J $n 03_multimap.sbatch; done ;;   # tab Assembly and quantification
   lrgasp) cd "$H/pseudocode/lrgasp/jobs"; ids=()
     for n in wtc es hsim msim; do ids+=("$(sub '' -J c1_$n 02_c1.sbatch $n)"); done
     for n in hsim msim wtc1 wtc2 wtc3 mix1 mix2 mix3 h1_1 h1_2 h1_3 de1 de2 de3; do ids+=("$(sub '' -J q_$n 03_quant.sbatch $n)"); done
-    p=$(sub "$(join "${ids[@]}")" 04_pooled.sbatch); sub "$p" 05_tables.sbatch ;;
+    p=$(sub "$(join "${ids[@]}")" 04_pooled.sbatch); b=$(sub "${ids[1]}" -J busco_u 06_busco.sbatch u); sub "$p:$b" 05_tables.sbatch ;;
   comparison) cd "$H/comparison/jobs"; ids=()
     while IFS=$'\t' read -r stem _; do case $stem in ''|\#*|stem|STEM) continue ;; esac
       r=$(sub '' -J $stem 1_rustle.sbatch); ids+=("$(sub "$r" -J $stem 3a_score.sbatch)" "$(sub "$r" -J $stem 3b_fair.sbatch)")

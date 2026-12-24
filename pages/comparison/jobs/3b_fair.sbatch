@@ -13,4 +13,9 @@ FL=$X/fl_par.isoforms.gtf; IQ=$X/iq_sec/x/x.transcript_models.gtf; D=$A/runs/$n;
 [ -s $FL ] && [ -s $IQ ] && [ -s $ST ] || { echo "missing input"; exit 1; }
 for r in "$REF $O" "$CR/$t.gtf $O/cat"; do set -- $r
   $CE table $1 Rustle_def=$D/def/x.final.gtf Rustle_pri=$D/pri/x.final.gtf StringTie=$ST FLAIR=$FL IsoQuant=$IQ > $2/fair.tab.txt &
-done; wait; paste $O/def.tab.txt $O/fair.tab.txt | cut -c1-200; echo "end $SECONDS s"
+done
+# g4 = gffcompare of the same four assemblies against RefSeq (levels in the tab "Assembly and quantification")
+mkdir -p $O/g4; cd $O/g4; if [[ $REF == *.gz ]]; then zcat $REF > ref.gtf; else ln -sf $REF ref.gtf; fi
+ln -sf $D/def/x.final.gtf rustle_default_seeding.gtf; ln -sf $ST stringtie.gtf; ln -sf $FL flair_allow_paralogs.gtf; ln -sf $IQ isoquant_use_secondary.gtf
+gffcompare -r ref.gtf -o cmp rustle_default_seeding.gtf stringtie.gtf flair_allow_paralogs.gtf isoquant_use_secondary.gtf > log 2>&1; echo "gffcompare exit $?"; cd - > /dev/null
+wait; paste $O/def.tab.txt $O/fair.tab.txt | cut -c1-200; echo "end $SECONDS s"

@@ -13,15 +13,14 @@ for n, name in SETS:
     body.append(f'<h4>{name} <span style="font-weight:400;color:var(--muted)">· {hid:,} hidden transcripts, {u:,} found by at least one tool</span></h4>')
     for k, lab, c in ARMS:
         h, out, p = R[k]
-        body.append(f'<div class="gr"><span class="n"{" style=font-weight:600" if lab == "Rustle" else ""}>{lab}</span><div><i style="width:{100 * p:.1f}%;background:var(--{c})"></i><i style="width:{100 * h / u:.1f}%;background:var(--{c});opacity:.45"></i></div>'
+        body.append(f'<div class="gr"><span class="n">{lab}</span><div><i style="width:{100 * p:.1f}%;background:var(--{c})"></i><i style="width:{100 * h / u:.1f}%;background:var(--{c});opacity:.45"></i></div>'
                     f'<span class="t">{p:.3f}<br>{h / u:.3f} · {h:,}</span></div>')
     top.append(max(ARMS, key=lambda a: R[a[0]][0])[1]); prec.append(max(ARMS, key=lambda a: R[a[0]][2])[1])
     beat.append([lab for k, lab, c in ARMS[1:] if R[k][0] > R['ours guided'][0] and R[k][2] > R['ours guided'][2]])
     dn = R['ours de novo']; body.append(f'<p class="gn">Rustle without a guide, for reference: {dn[0]:,} hidden found, precision outside the guide {dn[2]:.3f}.</p>')
     print(n, 'most hidden', top[-1], '| most precise', prec[-1], '| ahead of Rustle on both', beat[-1], '|', {lab: R[k] for k, lab, c in ARMS})
 sim = [b for (n, _), b in zip([s for s in SETS if s[1] not in wait], beat) if n in ('dme', 'mmu', 'dre')]; real = beat[len(sim):]
-head = ('With a guide, IsoQuant is ahead of Rustle on both measures on the %d simulated sets; on the real mouse librar%s no tool is' % (len(sim), 'ies' if len(real) > 1 else 'y')
-        if all(b == ['IsoQuant'] for b in sim) and real and not any(real) else 'Guided mode: hidden transcripts found against precision outside the guide')
+head = 'With a guide: hidden transcripts found and precision outside the guide'
 fig = ('<!--GUIDED--><figure class="card" data-guided><div class="plot"><h3>' + head + '</h3></div>'
        '<div class="leg"><span><i style="background:var(--muted)"></i>solid = precision outside the guide</span><span><i style="background:var(--muted);opacity:.45"></i>pale = share of the hidden transcripts found (of those any tool found), with the number</span></div>'
        '<div class="cc">' + ''.join(body) + '</div>'

@@ -1,151 +1,117 @@
 #!/usr/bin/env python3
-"""build.py OUT.html: the 'which decisions matter' artifact from row 2222 (tables/score.SET.txt, written by jobs/score.py). Stylesheet = head.html."""
+"""build.py OUT.html: the tab "Rules": every rule of the assembler with its cost, from tables/score.SET.txt (spliced transcripts),
+tables/single.tsv (single-exon models) and tables/others.tsv (what the other assemblers do). Stylesheet = head.html."""
 import os, re, statistics, sys
 H = os.path.dirname(os.path.abspath(__file__)); R = f'{H}/tables'
-SETS = [('dme', 'Fly, simulated'), ('mmu', 'Mouse, simulated'), ('dre', 'Zebrafish, simulated'), ('es', 'Mouse ES, real'), ('heart', 'Mouse heart, real'), ('OR6737', 'Gorilla testis, real (tuning sample)')]
-NP = ['dme', 'mmu', 'dre', 'es', 'heart']
-DEC = {'frac0': ('Rare-isoform cut', 'A transcript under 1% of its gene\'s reads is not reported.'), 'dup0': ('Every read counted', 'Reads at identical coordinates each count.'),
-       'floor1': ('Two-read floor', 'A transcript needs two reads.'), 'gate_off': ('Strict junction gate', 'Every intron needs a known splice-site motif, however many reads show it.'),
-       'ext_on': ('No transfrag extension', 'Assembled fragments are not extended into longer transcripts.'), 'jratio0': ('Junction replacement', 'A shifted splice site with a twentieth of its neighbour\'s reads is replaced by the neighbour.'),
-       'snap_off': ('Junction snap (clustering)', 'An intron within 10 bp of a much better supported one is moved onto it.'), 'ret0': ('Retained-intron filter', 'A transcript that is another one with an intron left in, at a tenth of its reads, is dropped.'),
-       'cs_off': ('Chain score filter', 'A fitted score on read features removes the lowest-scoring transcripts at the end.'), 'ism0': ('Sub-chain collapse', 'A transcript whose introns are a contiguous part of a much better supported longer one is dropped.'),
-       'share0': ('Spliced share', 'A transcript inside a spliced gene needs 5% of the reads there.'), 'trunc5_off': ('5\' truncation rule', 'A transcript that looks like a 5\'-shortened copy of another is dropped.'),
-       'tss_off': ('Start rescue', 'A read-proven transcript start is kept.')}
-LAD = [('L0', 'No rule: one read is enough, any junction'), ('L1', '+ two reads, every read counted'), ('L2', '+ strict junction gate'), ('L3', '+ junction snap (clustering)'), ('L4', '+ junction replacement'),
-       ('L5', '+ rare-isoform cut, spliced share'), ('L6', '+ sub-chain collapse, retained-intron filter'), ('csr', '+ sub-chain drop, 5\' truncation rule'), ('resc_off', '+ chain score filter'), ('base', '+ the rules that give transcripts back')]
-off, lad, arm = {}, {}, {}
-for n, _ in SETS:
-    mode = 0
+SETS = [('dme', 'Fly, simulated'), ('mmu', 'Mouse, simulated'), ('dre', 'Zebrafish, simulated'), ('es', 'Mouse ES cells'), ('heart', 'Mouse heart'), ('OR6737', 'Gorilla testis')]
+N = [n for n, _ in SETS]
+arm, lad, one = {}, {}, {}      # (set, arm) -> reported, correct: spliced transcripts, ladder steps; wrong, correct: single-exon models
+for n in N:
+    d = None
     for l in open(f'{R}/score.{n}.txt'):
         f = l.rstrip('\n').split('\t')
-        if f[0] in ('arm', 'ladder'): mode = 1 if f[0] == 'arm' else 2; continue
-        if mode == 1 and f[1] != 'MISSING': arm[n, f[0]] = (int(f[1]), int(f[2]))   # reported, correct
-        if mode == 1 and f[0] in DEC: off[n, f[0]] = (float(f[4]), int(f[5]), float(f[8]))      # precision added, wrong removed (net), share of correct it costs
-        elif mode == 2: lad[n, f[0]] = (int(f[1]), int(f[2]), float(f[3]), float(f[4]))
-    assert all((n, a) in off for a in DEC) and all((n, a) in lad for a, _ in LAD), n
-for n, _ in SETS: arm[n, 'base'] = lad[n, 'base'][:2]
-def gain(on, without):   # what a rule adds, lowest to highest over the sets: run `on` (rule on) against run `without`
-    c = [100 * (arm[n, on][1] / arm[n, without][1] - 1) for n, _ in SETS]; q = [arm[n, on][1] / arm[n, on][0] - arm[n, without][1] / arm[n, without][0] for n, _ in SETS]
-    return f'correct {min(c) + 0.0:+.1f} to {max(c) + 0.0:+.1f}%', f'precision {round(min(q), 3) + 0.0:+.3f} to {round(max(q), 3) + 0.0:+.3f}'
-rank = {}
-for n in NP:
-    for i, a in enumerate(sorted(DEC, key=lambda a: -off[n, a][1])): rank[n, a] = i + 1
-order = sorted(DEC, key=lambda a: (statistics.median(rank[n, a] for n in NP), -sum(off[n, a][1] for n in NP)))
-print('order', [(a, statistics.median(rank[n, a] for n in NP)) for a in order])
-cell = lambda n, a: (lambda p, w, c: f'<td><b>{(0.0 if abs(p) < 0.0005 else p):+.3f}</b><br><span class="mu">{w:,} wrong · {100 * c:.1f}%</span></td>')(*off[n, a])
-t1 = ('<figure class="card"><div class="plot"><h3>One decision switched off at a time: the rare-isoform cut and the read counting are the biggest; the junction rules look small here</h3></div><div class="scroll"><table class="wt"><thead><tr><th style="width:22%">Decision</th>'
-      + ''.join(f'<th>{lab.split(" (")[0]}</th>' for _, lab in SETS) + '</tr></thead><tbody>'
-      + ''.join(f'<tr><td><b>{DEC[a][0]}</b><br><span class="mu">{DEC[a][1]}</span></td>' + ''.join(cell(n, a) for n, _ in SETS) + '</tr>' for a in order) + '</tbody></table></div>'
-      '<figcaption>Bold = precision the decision adds (default run minus the run without it). Below it: wrong transcripts it removes, and the share of correct transcripts it costs (negative = it also gains correct ones). '
-      'Sorted by the registered rule: median rank of wrong transcripts removed over the five non-primate datasets. Gorilla testis is one of the twelve tuning samples, shown for reference; transfrag extension is the one decision that goes the other way there. '
-      'The start rescue changes no intron chain on any dataset, and the 5\' truncation rule few: intron chains do not see transcript ends, so this table cannot judge the start and end rules. The sub-chain drop of the final layer could not be switched off alone.</figcaption></figure>')
-rows = []
-for n, lab in SETS:
-    rows.append(f'<h4>{lab}</h4>'); top = lad[n, 'L0'][3]
-    for a, name in LAD:
-        rep, cor, p, rc = lad[n, a]
-        rows.append(f'<div class="lr"><span class="n"{" style=font-weight:600" if a == "base" else ""}>{name}</span><div><i style="width:{100 * p:.1f}%;background:var(--accent)"></i><i style="width:{100 * rc:.1f}%;background:var(--warn)"></i></div><span class="t">P {p:.3f} · S {rc:.3f}<br>S {100 * (rc / top - 1):+.1f}% · {cor:,} of {rep:,}</span></div>')
-t2 = ('<figure class="card"><div class="plot"><h3>Rules added one group at a time: each raises precision and costs some sensitivity; the last step gives sensitivity back</h3></div>'
-      '<div class="leg"><span><i style="background:var(--accent)"></i>P = precision</span><span><i style="background:var(--warn)"></i>S = sensitivity: correct transcripts over all transcripts of the answer key or annotation; second line: change in sensitivity against the run with no rule, then correct of reported</span></div><div class="cc">' + ''.join(rows) + '</div>'
-      f'<figcaption>Rules overlap, so the order matters: on simulated mouse the junction snap lifts precision from {lad["mmu", "L2"][2]:.3f} to {lad["mmu", "L3"][2]:.3f} as the third step, but switching it off alone costs {off["mmu", "snap_off"][0]:.3f}. On real samples sensitivity is over the whole annotation, expressed or not.</figcaption></figure>')
-# rule, StringTie -L 3.0.3, FLAIR 3.0.1 collapse, IsoQuant 4.1.0 default_pacbio, Rustle, relation, Rustle-only?, arms of row 2222 (or a fixed text)
-RULES = [
- ('Reads needed for a transcript', '1 <span class="mu">(coverage 1 per base, -c 1)</span>', '3, counted after the reads are realigned to the candidate isoforms <span class="mu">(-s 3)</span>', '2', '2, at different coordinates', 'IsoQuant\'s value', 0, ['floor1']),
- ('Reads at identical coordinates', 'each counts', 'each counts', 'each counts', 'each counts', 'same as all three', 0, ['dup0']),
- ('Rare isoform', 'under 1% of the coverage of the transcripts above it at that place: dropped <span class="mu">(-f 0.01; less for abundant ones)</span>', 'no rule', 'under 2% of the best-covered intron of its group: dropped', 'under 1% of the locus\'s top transcript: dropped', 'StringTie\'s rule and value', 0, ['frac0']),
- ('Splice-site motif', 'not tested', 'not tested', 'needs known motifs on one strand; a non-canonical intron beside them passes <span class="mu">(803 kept on gorilla)</span>', 'every intron GT-AG, GC-AG or AT-AC, however many reads', 'Rustle only', 1, ['gate_off']),
- ('Shifted splice site', 'moved to a better site within 25 bp <span class="mu">(-E 25)</span>', 'only with an annotation or short reads <span class="mu">(15 bp)</span>', 'both ends within 10 bp of an intron with twice the reads: merged', 'within 10 bp of a better supported intron: moved only when under 2 of its own reads fit their site better than the neighbour\'s <span class="mu">(read bases realigned to both)</span>; a site its reads prove stays unless the neighbour has 20 x the reads', 'IsoQuant\'s window, Rustle\'s read test', 0, ['snap_off', 'jratio0']),
- ('Retained intron', 'dropped under a tenth of the spliced form\'s coverage', 'no rule', 'no rule', 'dropped under a tenth of the spliced form\'s reads', 'StringTie\'s rule and value', 0, ['ret0']),
- ('Transcript contained in a longer one', 'its reads feed the longer one', 'kept only above 1.2 x the longer one\'s reads; under 4 exons: always dropped', 'kept when its end is a peak <span class="mu">(5% of the main end)</span>', 'kept from 0.3 x the longer one\'s reads; 5\'-shortened copies dropped', 'FLAIR\'s rule, looser', 0, ['ism0', 'trunc5_off']),
- ('Transcript that no single read shows', 'built from graph paths <span class="mu">(12-16% of its transcripts that Rustle lacks)</span>', 'never', 'not measured', 'never <span class="mu">(extension off)</span>', 'opposite of StringTie', 0, ['ext_on']),
- ('Low share inside a spliced gene', 'single-exon: coverage 4.75 <span class="mu">(-s; the help text says 1.5 with -L, the code leaves 4.75)</span>', 'no rule', 'unspliced: 0.5% of its group; single-exon and one-intron models need mapping quality 30', '5% of the reads there', 'Rustle only', 1, ['share0']),
- ('Intron over 200 kb', 'an intron over 100 kb is not trusted unless its reads are well anchored <span class="mu">(25 bp on both sides)</span>', 'no rule', 'no rule', 'transcript dropped when half of that intron\'s reads have an almost equally good alignment without it', 'Rustle\'s rule; StringTie distrusts long introns too', 0,
-  '<b style="color:var(--accent)">mouse ES: 67 of 143 unannotated long introns removed, 0 of 41 annotated</b><br><b style="color:var(--warn)">0 to 3 introns on every other sample; no correct transcript lost</b><br>row 2511'),
- ('Single-exon model inside a spliced gene', 'not checked', 'not checked', 'not checked', 'dropped when it overlaps a spliced transcript of its strand, introns included, or an exon of either strand', 'other tools not checked', None,
-  '<b style="color:var(--accent)">20 to 67% fewer single-exon models on four libraries; share annotated 0.34 to 0.41, 0.09 to 0.11, 0.08 to 0.23, 0.16 to 0.24</b><br><b style="color:var(--warn)">6 to 40 annotated ones lost per library</b><br>spliced transcripts, six datasets: at most 1 correct one changes<br>row 2610'),
- ('Minimum length', '200 bp, every transcript <span class="mu">(-m 200)</span>', 'no rule', 'no rule', 'a single-exon model under 200 bp is dropped', 'StringTie\'s value', 0,
-  '<b style="color:var(--warn)">no expressed single-exon gene lost on four ape testis libraries</b><br>row 2603'),
- ('Final score on read features', 'none', 'none', 'none', 'lowest-scoring transcripts dropped', 'Rustle only', 1, ['cs_off'])]
-# sensitivity rules at the defaults of 9 Dec: rule, StringTie, FLAIR, IsoQuant, Rustle, relation, Rustle-only?, gain, cost, register rows
-SENS = [
- ('One-read transcript', 'reported, no test <span class="mu">(42-58% of its transcripts that Rustle lacks)</span>', 'no <span class="mu">(3 reads)</span>', 'no <span class="mu">(2 reads)</span>',
-  'kept when no read contains it, every junction is in another read, it has an open reading frame and a one-read score of 0.25', 'StringTie\'s floor, Rustle\'s test', 0,
-  *gain('fam0', 'oneread0'), 'six datasets; row 2268'),
- ('Rare isoform, second look', 'dropped for good', 'no rule', 'dropped for good', 'under the cut <span class="mu">(1%)</span> but chain score 0.2 or more: kept and tagged', 'Rustle only', 1,
-  *gain('base', 'frac_resc0'), 'six datasets; row 2245'),
- ('Contained transcript whose reads end together', 'its reads feed the longer one', 'read count only <span class="mu">(1.2 x)</span>', 'kept when its end is a peak <span class="mu">(5% of the main end)</span>',
-  'kept when its end lies 20 bp inside an intron of the longer one, with 5 reads, 0.8 of them ending together; retained intron: 8 reads, 0.9 starting and ending together; not at an A-rich stretch', 'like IsoQuant\'s end peak', 0,
-  *gain('base', 'end_resc0'), 'six datasets; rows 2255, 2262, 2276'),
- ('Read tied between gene copies', 'secondary and supplementary alignments skipped', 'no secondary alignments on the genome; then every read is realigned to the candidate isoforms and counted at its one best <span class="mu">(a tie goes to one; --allow_paralogs, off, counts it at each)</span>', 'secondary alignments not used <span class="mu">(--use_secondary off)</span>',
-  'a read whose best ranking score (minimap2\'s ms) is tied exactly between places builds at every tied place', 'Rustle only; FLAIR re-counts, does not build', 1,
-  *gain('own0', 'base'), 'six datasets, against primary alignments only; its use is in gene families: planted families gain copies and also false copies, rows 2211, 2584'),
- ('Single-exon transcript', 'built from coverage: 4.75 per base <span class="mu">(-s)</span>', 'overlapping unspliced reads grouped; one model per group at its best-supported start and end <span class="mu">(3 reads)</span>', 'reported only from reads with a polyA tail; 0.5% of its group',
-  '3 unspliced reads that start within 50 bp and end within 50 bp of each other: one model, median start to median end; dropped when it touches an exon of a spliced transcript on its strand, lies inside a longer such model, is under 200 bp, or ends at an A-rich stretch without a polyA signal', 'like FLAIR\'s grouping, with end clusters', 0,
-  'expressed single-exon genes found 0.09-0.37 to 0.21-0.67 on nine ape libraries (StringTie 0.24-0.47, FLAIR 0.30-0.74)', 'transcript precision -0.002 to -0.014; mouse ES 0.343 to 0.327', 'row 2603; most added models match no annotation'),
- ('Paralog with reads but no transcript', 'no rule', 'no rule', 'no rule',
-  'a paralog of a transcribed gene gets a model when its reading frame aligns to that of another transcribed locus', 'Rustle only', 1,
-  'family members with 3 reads or more that get a model: A119b 0.876 to 0.971 (StringTie 0.939, FLAIR 0.963); five apes 619 to 657 of 676', 'six datasets, spliced transcripts: ' + ', '.join(gain('base', 'fam0')), 'row 2605'),
- ('Transcript a rule dropped', 'no rule: a dropped transcript is not written', 'no rule: a dropped transcript is not written', 'no rule: a dropped transcript is not written', 'kept in a ranked list after the main one, with the rule that dropped it', 'Rustle only', 1,
-  'list cut at the other tool\'s size holds more correct: StringTie 20 of 20 datasets, IsoQuant 20 of 20, FLAIR 14 of 15', 'main list unchanged', 'rows 1880-1900, 2126; ranking fitted on some of these datasets')]
-t3 = ('<figure class="card"><div class="plot"><h3>Where the sensitivity comes from: seven rules that give a transcript back, four of them Rustle\'s alone</h3></div>'
-      '<div class="leg"><span><span class="tag">shared</span> a rule another tool also has</span><span><span class="tag real">Rustle only</span> none of the three has it</span></div>'
-      '<div class="scroll"><table class="wt" style="min-width:48rem"><thead><tr><th style="width:13%">Rule</th><th style="width:16%">StringTie -L</th><th style="width:14%">FLAIR</th><th style="width:16%">IsoQuant</th><th style="width:21%">Rustle</th><th>Measured gain and cost</th></tr></thead><tbody>'
-      + ''.join(f'<tr><td><b>{r[0]}</b></td><td>{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td><td>{r[4]}<br><span class="tag{" real" if r[6] else ""}">{r[5]}</span></td>'
-                f'<td><b style="color:var(--accent)">{r[7]}</b><br><b style="color:var(--warn)">{r[8]}</b><br><span class="mu">{r[9]}</span></td></tr>' for r in SENS)
-      + '</tbody></table></div><figcaption>The first table removes transcripts; these rules put some back. Correct = the intron chain matches the annotation or the answer key.</figcaption></figure>')
-# ends and splice-site ends at the defaults of 14 Dec: rule, StringTie, FLAIR, IsoQuant, Rustle, relation, Rustle-only?, measured (bold), cost or limit, rows
-ENDS = [
- ('Start of a transcript (5\' end)', 'start of its first graph node: the furthest read, or a pile-up of read starts <span class="mu">(merged within 100 bp)</span>', 'best-supported read start, reads within 100 bp weighted by distance', 'furthest start among reads that begin in the first exon',
-  'the furthest start that a tenth of the chain\'s reads (at least 2) reach within 10 bp <span class="mu">(main assembly: the furthest read)</span>', 'Rustle\'s rule', 1,
-  'known models with the start at an annotated start or a CAGE peak: WTC11 0.78 to 0.94, mouse ES 0.62 to 0.82', 'gorilla RefSeq starts within 50 bp 0.60 to 0.47; human simulation: this end alone gives more wrong ends (377 to 451)', 'rows 1992, 2427'),
- ('End of a transcript (3\' end)', 'end of its last node; a soft-clipped polyA tail on 8 reads fixes it', 'best-supported read end within 100 bp; tails not used', 'commonest end among reads with a polyA tail, clusters of 50 bp',
-  'the furthest end that a tenth of the chain\'s reads (at least 2) reach within 10 bp', 'Rustle\'s rule', 1,
-  'within 10 bp of the annotated end 0.49-0.54 to 0.57-0.68 on three unused libraries; at a polyA site 0.75 to 0.80; filtered list, both ends: full matches with both ends annotated WTC11 0.26 to 0.45, mouse ES 0.29 to 0.45', 'simulated reads -0.005', 'rows 1992, 2427'),
- ('Second 3\' end on one intron chain', 'no: one transcript per intron chain', 'up to 2 starts x 2 ends; a second one needs a quarter of the reads and 4 at one position', 'yes, at polyA clusters over 50 bp apart; one start only',
-  'second transcript when half of the chain\'s reads (at least 3) end together 50 bp or more inside, after a polyA signal <span class="mu">(AATAAA / ATTAAA)</span> and not before an A-rich stretch', 'like FLAIR and IsoQuant; the signal test is Rustle\'s', 0,
-  '3-5% of chains; such ends lie at a polyA site 0.66-0.70 on two unused human libraries', 'looser form (a fifth of the reads, no signal) failed: 0.51-0.61', 'rows 1993, 1994; second starts are not built'),
- ('Shorter transcript that starts later: real start or 5\'-cut reads?', 'dropped unless its coverage exceeds the longer one\'s by 4.75; both sides alike', 'under 4 exons: dropped; else needs 1.2 x the reads; both sides alike', 'kept only when its polyA end is confirmed <span class="mu">(a 3\'-short one cannot be)</span>',
-  'kept from 0.3 x the reads; below that, kept when its read starts pile up beyond the truncation rate fitted on internal exons <span class="mu">(p &lt; 0.05; capped reads counted where the library has them)</span>; dropped when reads that splice on past its start outnumber its own 3.22 to 1', 'Rustle only: start test and run-through test', 1,
-  'run-through rule removes 6-17% of the wrong transcripts', 'for up to 0.8% of the correct ones (mouse ES 1.1%)', 'rows 1485, 1815; the start test changes almost no chain on the six datasets below'),
- ('End at a genomic A stretch (internal priming)', 'reads of 1-2 exons with an A-rich aligned end discarded; A-rich terminal exon removed', 'a test exists, off by default', 'none without an annotation: an aligned A-run counts as a tail',
-  'single-exon transcript dropped when 0.8 of its reads end before 6 A in a row or 60% A in 20 bp; an A run that ends the reference sequence itself does not count <span class="mu">(spike-ins that carry their polyA tail)</span>; a second 3\' end or a rescued early end is refused before 12 A in 20', 'StringTie\'s filter, read on the genome', 0,
-  '838 / 852 single-exon transcripts flagged on two held-out chromosomes, against 42 / 32 with the read ends shifted 1 kb', '0 / 1 annotated ones lost; mouse heart spike-ins found with the reference-end exception 5 to 38 of 42', 'rows 2262, 2609'),
- ('Start or early end inside a longer transcript that the rules dropped', 'no rule', 'no rule', 'no rule',
-  'two side files: a nested start with 3 capped reads at one position <span class="mu">(non-templated 5\' G; only where a self-check finds the library has it)</span>; a nested early end whose reads stop at one position after a polyA signal, no A-rich stretch', 'Rustle only', 1,
-  'human: 1,298 / 2,568 starts added, in a CAGE peak 0.45 / 0.71 against 0.04 beside it; 2,930 / 4,071 early ends, at an annotated polyA site 0.52 / 0.60 against 0.04 without the signature', 'side files, not in the main list; chain precision -0.001 to -0.005 if merged', 'rows 1717, 1720-1722; gorilla libraries have no usable G'),
- ('Exon of 15 bp or less that the aligner skipped', 'no rule with -L', 'no rule', 'only with an annotation',
-  'read rewritten through the exon when another read spells it, or 2 reads carry its bases at a splice-flanked site; also an end exon of 6-34 bp that the aligner clipped, placed at the one splice-flanked site its end bases spell <span class="mu">(2 reads; 3 for introns of 5 kb or more)</span>', 'Rustle only', 1,
-  'repairs a small class of reads; end exons: correct chains up on every simulated set', 'no consistent effect on precision; mouse ES 12 correct chains fewer (8 became a longer annotated chain); run time x1.4; on when the assembly is run alone, off in the full pipeline', 'rows 1753-1757, 1878, 2420, 2431, 2435'),
- ('Deletion or insertion beside a splice site', 'junction widened by the deletion', 'no rule', 'site moved 3-6 bp when 5 reads show the deletion and the move lands on a known motif',
-  'opt-in: the weaker of two chains that differ by one exon end is dropped when half its reads carry an indel within 10 bp of it', 'like IsoQuant, as a drop', 0,
-  '0.3-0.9% of chains, 2-4% of them annotated', 'not a default', 'rows 1728-1739'),
- ('Strand of a single-exon transcript', 'aligner\'s strand tag, then a polyA or polyT tail', 'aligner\'s strand tag, then a tail, then read orientation', 'polyA or polyT tail only',
-  'vote of the reads\' orientation <span class="mu">(reads are oriented before alignment)</span>', 'like FLAIR\'s last step', 0,
-  'human: single-exon genes of the annotation matched 1,465 to 1,490', 'spliced transcripts unchanged', 'r1525')]
-t4 = ('<figure class="card"><div class="plot"><h3>Transcript ends and exon ends: where a transcript starts and stops, alternative ends, and what tells a real end from a cut read</h3></div>'
-      '<div class="leg"><span><span class="tag">shared</span> a rule another tool also has</span><span><span class="tag real">Rustle only</span> none of the three has it</span></div>'
-      '<div class="scroll"><table class="wt" style="min-width:48rem"><thead><tr><th style="width:13%">Rule</th><th style="width:16%">StringTie -L</th><th style="width:14%">FLAIR</th><th style="width:16%">IsoQuant</th><th style="width:21%">Rustle</th><th>Measured in Rustle</th></tr></thead><tbody>'
-      + ''.join(f'<tr><td><b>{r[0]}</b></td><td>{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td><td>{r[4]}<br><span class="tag{" real" if r[6] else ""}">{r[5]}</span></td>'
-                f'<td><b style="color:var(--accent)">{r[7]}</b><br><b style="color:var(--warn)">{r[8]}</b><br><span class="mu">{r[9]}</span></td></tr>' for r in ENDS)
-      + '</tbody></table></div><figcaption>Judged on CAGE peaks, polyA sites, annotated ends and simulated reads, each rule in its own test. The other tools\' rules are read from their source code.</figcaption></figure>')
-def effect(arms):
-    if isinstance(arms, str): return f'<span class="mu">{arms}</span>'
+        if f[0] == 'base' and d is None: arm[n, 'base'] = int(f[1]), int(f[2])
+        elif f[0] in ('arm', 'ladder'): d = arm if f[0] == 'arm' else lad
+        elif d is not None and f[1] != 'MISSING': d[n, f[0]] = int(f[1]), int(f[2])
+    truth = int(open(f'{R}/score.{n}.txt').readline().split()[-1]); lad[n, 'truth'] = truth, truth
+for l in open(f'{R}/single.tsv'):
+    if l[0] != '#': n, a, m, c, d = l.split('\t'); one[n, a] = int(m) - int(c), int(d)   # unmatched, annotated ones found
+
+# name, what it does, run with the rule, run without it, table, has it: StringTie FLAIR IsoQuant (y yes, s similar, n no, ? not checked)
+S, M = arm, one
+GROUPS = [
+ ('Reads and introns', 'spliced transcripts', [
+  ('Two reads', 'A transcript needs two reads.', 'base', 'floor1', S, 'syy'),
+  ('Splice-site motif', 'Every intron is GT-AG, GC-AG or AT-AC.', 'base', 'gate_off', S, 'nns'),
+  ('Junction replacement', 'An intron within 10 bp of one with 20 times its reads becomes that one.', 'base', 'jratio0', S, 'sny'),
+  ('Junction snap', 'An intron within 10 bp of a better one moves there unless its own reads prove it.', 'base', 'snap_off', S, 'sns'),
+  ('Identical reads count', 'Reads at the same coordinates each add to the count.', 'base', 'dup0', S, 'yyy'),
+  ('No extension', 'No transcript is joined from fragments: some read shows it whole.', 'base', 'ext_on', S, 'ny?'),
+  ('Long intron', 'Intron over 200 kb: dropped when half of its reads align almost as well without it.', 'base', 'longi0', S, 'snn'),
+  ('Short-exon repair', 'Exons the aligner skipped (15 bp or less) or clipped (6 to 34 bp) are put back. Off in the full pipeline.', 'base', 'sx0', S, 'nns')]),
+ ('Isoforms of one gene', 'spliced transcripts', [
+  ('Rare isoform', 'Dropped under 1% of the reads of the gene’s main isoform.', 'base', 'frac0', S, 'yny'),
+  ('Retained intron', 'Dropped under a tenth of the spliced form’s reads.', 'base', 'ret0', S, 'ynn'),
+  ('Part of a longer one', 'Dropped under 0.3 of the longer isoform’s reads.', 'base', 'ism0', S, 'sys'),
+  ('Part of a longer one, last check', 'Dropped when the longer isoform has half its reads or more and the ends agree.', 'base', 'sub_off', S, 'sys'),
+  ('Rarely spliced intron', 'Dropped when under 5% of the reads across an intron splice it.', 'base', 'share0', S, '???'),
+  ('Cut 5′ end', 'Dropped when reads that continue past its start outnumber its own 3.22 to 1.', 'base', 'trunc5_off', S, 'sss'),
+  ('Real start', 'A shorter isoform is kept when read starts pile up there.', 'base', 'tss_off', S, 'nnn'),
+  ('Chain score', 'The lowest scores on read features are dropped.', 'base', 'cs_off', S, 'nnn')]),
+ ('Single-exon models', 'single-exon models', [
+  ('Read floor', 'Needs more reads than 82% of the chromosome’s spliced transcripts.', 'base', 'mfloor0', M, 'sss'),
+  ('Single-exon overlap', 'Dropped when it overlaps a spliced transcript (its exons on either strand, its introns on the same strand).', 'base', 'overlap0', M, 'ss?'),
+  ('Internal priming', 'Dropped when 80% of its reads end at a genomic A stretch.', 'base', 'primed0', M, 'ysn'),
+  ('Read clusters', 'Three unspliced reads that start and end within 50 bp of each other also make a model.', 'base', 'clust0', M, 'sys'),
+  ('Inside a longer cluster', 'A cluster inside a longer one is dropped.', 'base', 'nested0', M, '?y?'),
+  ('Minimum 200 bp', 'A shorter cluster is dropped.', 'base', 'len0', M, 'ynn'),
+  ('Strand vote', 'The strand is that of most of its reads.', 'base', 'strand0', M, 'sss')]),
+ ('Rules that give transcripts back', 'spliced transcripts', [
+  ('One read', 'Enough when other reads confirm every intron, it has a reading frame and it scores 0.25.', 'fam0', 'oneread0', S, 'snn'),
+  ('Paralog without a transcript', 'Gets one when its reading frame aligns to a transcribed paralog’s.', 'base', 'fam0', S, 'nnn'),
+  ('Rare isoform, second look', 'Kept when its chain score is 0.2 or more.', 'base', 'frac_resc0', S, 'nnn'),
+  ('Reads end together', 'A dropped partial or intron-retaining isoform is kept when its reads end at one place.', 'base', 'end_resc0', S, 'nny'),
+  ('Tied gene copies', 'A read that fits several copies equally well builds at each.', 'own0', 'base', S, 'nnn')])]
+def wc(T, n, a): return T[n, a] if T is one else (T[n, a][0] - T[n, a][1], T[n, a][1])   # wrong, correct
+def change(on, off, T):    # percent change of (wrong, correct) per dataset when the rule is on
     out = []
-    for a in arms:
-        ps = [round(off[n, a][0], 3) + 0.0 for n, _ in SETS]; cs = [round(100 * off[n, a][2], 1) + 0.0 for n, _ in SETS]
-        lab = f'<span class="mu">{DEC[a][0]}</span><br>' if len(arms) > 1 else ''
-        out.append(f'{lab}<b style="color:var(--accent)">precision {min(ps):+.3f} to {max(ps):+.3f}</b><br><b style="color:var(--warn)">correct {0.0 - max(cs):+.1f} to {0.0 - min(cs):+.1f}%</b>')
-    return '<br>'.join(out)
-t0 = ('<figure class="card"><div class="plot"><h3>Rule by rule: what each assembler does, and what the rule does to Rustle</h3></div>'
-      '<div class="leg"><span><span class="tag">shared</span> a rule another tool also has</span><span><span class="tag real">Rustle only</span> none of the three has it</span></div>'
-      '<div class="scroll"><table class="wt" style="min-width:48rem"><thead><tr><th style="width:13%">Rule</th><th style="width:16%">StringTie -L</th><th style="width:14%">FLAIR</th><th style="width:16%">IsoQuant</th><th style="width:21%">Rustle</th><th>Effect in Rustle, six datasets</th></tr></thead><tbody>'
-      + ''.join(f'<tr><td><b>{r[0]}</b></td><td>{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td><td>{r[4]}<br><span class="{"mu" if r[6] is None else "tag real" if r[6] else "tag"}">{r[5]}</span></td><td>{effect(r[7])}</td></tr>' for r in RULES)
-      + '</tbody></table></div><figcaption>Effect = the default run against the run without that rule, lowest to highest over six datasets: change in precision, and in the number of correct transcripts. Gorilla testis was used for tuning.</figcaption></figure>')
-intro = ('<p style="margin:0 0 1rem">Requiring real read support removes the most wrong transcripts and costs the most correct ones; the junction rules are nearly free.</p>')
-css = ('<style>main{max-width:68rem}.wt{border-collapse:collapse;width:100%;font-size:.82rem}.wt th,.wt td{text-align:left;vertical-align:top;padding:.4rem .5rem;border-bottom:1px solid var(--line)}.wt th{font-weight:600;color:var(--muted)}.wt .mu{color:var(--muted);font-size:.72rem}'
-       '.lr{display:grid;grid-template-columns:17rem 1fr 12rem;gap:.6rem;align-items:center;margin:.25rem 0;font-size:.82rem}.lr .n{text-align:right}.lr div i{display:block;height:.5rem;border-radius:2px;margin:2px 0;min-width:1px}.lr .t{color:var(--muted);font:500 .72rem/1.25 var(--mono)}'
-       '@media(max-width:640px){.lr{grid-template-columns:9rem 1fr 6.5rem}}</style>')
+    for n in N:
+        out.append(tuple(100 * (x / y - 1) if y else 0.0 for x, y in zip(wc(T, n, on), wc(T, n, off))))
+    return out
+def fmt(v): return '0' if abs(v) < 0.05 else f'{v:+.0f}%'.replace('-', '−') if abs(v) >= 9.95 else f'{v:+.1f}%'.replace('-', '−')
+def cell(vals, good):     # large: middle of the three real datasets; small: of the three simulated ones
+    sim, m = statistics.median(vals[:3]), statistics.median(vals[3:]); c = 'z' if fmt(m) == '0' else 'g' if (m < 0) == good else 'b'
+    return f'<td class="{c}"><b>{fmt(m)}</b><i style="width:{min(100, abs(m)):.0f}%"></i><small>{fmt(sim)}</small></td>'
+MARK = {'y': ('●', 'yes'), 's': ('◐', 'similar'), 'n': ('–', 'no'), '?': ('?', 'not checked')}
+marks = lambda s: ''.join(f'<td class="k" title="{MARK[x][1]}"><span aria-label="{MARK[x][1]}">{MARK[x][0]}</span></td>' for x in s)
+assert all(len(r[5]) == 3 and set(r[5]) <= set(MARK) for _, _, g in GROUPS for r in g)
+body, wide = '', ''
+for title, unit, g in GROUPS:
+    g = [(r, change(*r[2:5])) for r in g]; g.sort(key=lambda x: -abs(statistics.median(v[0] for v in x[1][3:])))
+    body += f'<tr class="h"><th colspan="6">{title} <span>counted on {unit}</span></th></tr>'
+    for r, e in g:
+        body += f'<tr><td><b>{r[0]}</b><p>{r[1]}</p></td>{cell([v[0] for v in e], True)}{cell([v[1] for v in e], False)}{marks(r[5])}</tr>'
+        d = [[x - y for x, y in zip(wc(r[4], n, r[2]), wc(r[4], n, r[3]))] for n in N]
+        wide += f'<tr><td><b>{r[0]}</b></td>' + ''.join('<td>' + '<br>'.join(f'{x:+,}'.replace('-', '−') if x else '0' for x in v) + '</td>' for v in d) + '</tr>'
+        print(f'{r[0]:34}', 'wrong', fmt(statistics.median(v[0] for v in e[3:])), 'correct', fmt(statistics.median(v[1] for v in e[3:])), ' '.join(f'{v[0]:+.1f}/{v[1]:+.1f}' for v in e))
+nrules = sum(len(g) for *_, g in GROUPS)
+head_cells = '<th>Rule</th><th>Wrong transcripts</th><th>Correct transcripts</th><th class="k">String&shy;Tie</th><th class="k">FLAIR</th><th class="k">Iso&shy;Quant</th>'
+main = (f'<h2>Each rule, switched on with all the others on</h2><p class="key"><span class="g">better</span> <span class="b">worse</span> Large: real reads. Small: simulated reads. Middle of three datasets each. Other tools: ● has it, ◐ similar, – no, ? not checked.</p>'
+        f'<div class="card scroll"><table class="rt"><thead><tr>{head_cells}</tr></thead><tbody>{body}</tbody></table></div>')
+bar = lambda p, c: f'<i style="width:{100 * p:.1f}%;background:var(--{c})"></i>'
+allr = '<h2>All rules together</h2><div class="card scroll"><table class="rt tot"><thead><tr><th></th><th>Precision, no rule → all</th><th>Correct transcripts</th></tr></thead><tbody>'
+for n, lab in SETS:
+    (a, c), (b, d) = lad[n, 'L0'], arm[n, 'base']
+    allr += f'<tr><td>{lab}</td><td><b>{c / a:.2f} → {d / b:.2f}</b><div class="pp">{bar(c / a, "line")}{bar(d / b, "accent")}</div></td><td class="b"><b>{fmt(100 * (d / c - 1))}</b><small>{c:,} → {d:,}</small></td></tr>'
+allr += '</tbody></table></div>'
+# rules that move an end or set something aside: intron chains cannot judge them. rule, what, effect, cost, marks (register rows 1992, 2427, 1993, 1994; 1717, 1720-1722; 2129)
+nb = [int(l.split("\t")[1]) for l in open(f"{R}/bridges.tsv") if not l.startswith("#")]
+ENDS = [
+ ('Start', 'The furthest start that a tenth of the reads (at least 2) reach.', 'at an annotated or CAGE start: human 0.78 → 0.94, mouse 0.62 → 0.82', 'gorilla, within 50 bp of the annotated start: 0.60 → 0.47', 'sss'),
+ ('End', 'The furthest end that a tenth of the reads (at least 2) reach.', 'at a polyA site: 0.75 → 0.80', 'simulated reads: −0.005', 'sss'),
+ ('Second 3′ end', 'Reported when half of the reads (at least 3) end together 50 bp or more inside, after a polyA signal.', '3 to 5% of transcripts gain one; 0.66 to 0.70 of them at a polyA site', 'the other third are at none', 'nyy'),
+ ('Read-through', 'A transcript that alone joins two genes does not merge them into one.', f'{min(nb)} to {max(nb)} transcripts per dataset', 'stays in the list; effect not scored', '???'),
+ ('Nested starts and early ends', 'Dropped ones with a cap or polyA signature go to side files.', 'human: 0.45 to 0.71 at a known start or end', 'precision −0.001 to −0.005 if merged', '???'),
+ ('Dropped transcripts', 'Listed after the main list, each with the rule that dropped it.', 'nothing is lost for good', 'none: main list unchanged', '???')]
+ends = ('<h2>Ends, and what is set aside</h2><div class="card scroll"><table class="rt"><thead><tr><th>Rule</th><th>Effect</th><th>Cost</th><th class="k">String&shy;Tie</th><th class="k">FLAIR</th><th class="k">Iso&shy;Quant</th></tr></thead><tbody>'
+        + ''.join(f'<tr><td><b>{a}</b><p>{b}</p></td><td class="g"><small>{c}</small></td><td class="b"><small>{d}</small></td>{marks(m)}</tr>' for a, b, c, d, m in ENDS) + '</tbody></table></div>')
+LAD = [('L0', 'No rule'), ('L1', '+ two reads, identical reads count'), ('L2', '+ splice-site motif'), ('L3', '+ junction snap'), ('L4', '+ junction replacement'), ('L5', '+ rare isoform, rarely spliced intron'),
+       ('L6', '+ part of a longer one, retained intron'), ('csr', '+ last check, cut 5′ end'), ('resc_off', '+ chain score'), ('base', '+ rules that give back')]
+step = lambda n, a: arm[n, 'base'] if a == 'base' else lad[n, a]
+ladder = ('<details><summary>Rules added one group at a time</summary><div class="scroll"><table class="dt"><thead><tr><th>Precision / sensitivity</th>' + ''.join(f'<th>{l}</th>' for _, l in SETS) + '</tr></thead><tbody>'
+          + ''.join(f'<tr><td><b>{t}</b></td>' + ''.join('<td>{:.3f}<br>{:.3f}</td>'.format(step(n, a)[1] / step(n, a)[0], step(n, a)[1] / lad[n, 'truth'][0]) for n in N) + '</tr>' for a, t in LAD) + '</tbody></table></div></details>')
+per = ('<details><summary>Every rule in every dataset, in transcripts</summary><div class="scroll"><table class="dt"><thead><tr><th>Wrong, then correct</th>' + ''.join(f'<th>{l}</th>' for _, l in SETS) + f'</tr></thead><tbody>{wide}</tbody></table></div></details>')
+o = [l.rstrip('\n').split('\t') for l in open(f'{R}/others.tsv') if not l.startswith('#')]; assert all(len(r) == 4 for r in o)
+oth = ('<details><summary>What the other assemblers do</summary><div class="scroll"><table class="dt"><thead><tr><th>Rule</th><th>StringTie -L</th><th>FLAIR</th><th>IsoQuant</th></tr></thead><tbody>'
+       + ''.join('<tr><td><b>' + r[0] + '</b></td>' + ''.join(f'<td>{x}</td>' for x in r[1:]) + '</tr>' for r in o) + '</tbody></table></div></details>')
+css = ('<style>main{max-width:1400px;gap:1.6rem}p,footer{max-width:75ch}section{gap:.7rem}h2{margin-top:1rem}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:.5rem .6rem;border-bottom:1px solid var(--line)}tbody tr:last-child td{border-bottom:0}th{font-weight:600;font-size:.85rem;color:var(--muted)}'
+       '.rt td:first-child{width:44%}.rt p{margin:.1rem 0 0;color:var(--muted);font-size:.88rem;line-height:1.35}.rt small{display:block;color:var(--muted);font-size:.82rem}.rt td>b{font-variant-numeric:tabular-nums}.rt td>i{display:block;height:5px;border-radius:3px;margin:.25rem 0;min-width:1px;background:currentColor}'
+       '.rt .g>b,.rt .g>i,.key .g{color:var(--accent)}.rt .b>b,.rt .b>i,.key .b{color:var(--warn)}.rt .z>b{color:var(--muted)}.rt .z>i{visibility:hidden}.rt .k{text-align:center;width:4rem}.rt td.k{color:var(--muted)}'
+       '.rt .h th{padding-top:1.5rem;color:var(--ink);font:500 1.05rem/1.2 var(--display);border-bottom:2px solid var(--line)}.rt .h span{font:400 .85rem var(--body);color:var(--muted);margin-left:.4rem}.tot .pp i{display:block;height:5px;border-radius:3px;margin:3px 0}.tot td:first-child{width:30%}'
+       '.key{margin:0;color:var(--muted);font-size:.9rem}.key .g,.key .b{font-weight:600;margin-right:.4rem}details{background:var(--panel);border:1px solid var(--line);border-radius:8px}summary{cursor:pointer;padding:.8rem .9rem;font-weight:600}.dt{font-size:.82rem;min-width:44rem}.dt td{font-variant-numeric:tabular-nums}.dt .mu{color:var(--muted)}'
+       '@media(max-width:640px){.card{padding:.3rem}.rt{font-size:.88rem}th,td{padding:.45rem .35rem}.rt .k{width:auto}.rt td:first-child{width:38%}.rt small{font-size:.75rem}.rt th{font-size:.75rem}.rt p{font-size:.8rem}}</style>')
 h = open(f'{H}/head.html').read() + '</head>'   # head.html = the <head> of the Simulations page, up to </head>
-head = re.sub(r'<meta name="claude:search"[^>]*>', '<meta name="claude:search" content="Which decisions of the Rustle long-read transcript assembler give its precision: each rule switched off in turn and a ladder from no rule to the defaults, on simulated fly, mouse and zebrafish reads, two real mouse libraries and gorilla testis.">', h[:h.index('</head>')]).replace('<title>Simulations</title>', '<title>Rustle: which decisions matter</title>')
-open(sys.argv[1], 'w').write(head + css + '</head>\n<body>\n<main>\n<header>\n  <h1>Which decisions make the assembler precise, and which keep it sensitive</h1>\n</header>\n<section>\n' + intro + t0 + '\n' + t3 + '\n' + t4 + '\n' + t2
-    + '\n</section>\n<footer>StringTie 3.0.4 -L, FLAIR 3.0.1 collapse, IsoQuant 4.1.0 (PacBio), without an annotation. These datasets have been used to check the defaults, so none is blind. Register row 2222.</footer>\n</main>\n</body>\n</html>\n')
+head = re.sub(r'<meta name="claude:search"[^>]*>', f'<meta name="claude:search" content="Every rule of the Rustle long-read transcript assembler and what it costs: the change in wrong and in correct transcripts when the rule is switched on, on three simulated and three real read sets, and whether StringTie, FLAIR and IsoQuant have the rule too. One table with bars; details fold out.">', h[:h.index('</head>')]).replace('<title>Simulations</title>', '<title>Rustle: rules and their cost</title>')
+out = head + css + '</head>\n<body>\n<main>\n<header>\n  <h1>What each assembly rule costs</h1>\n</header>\n<section>\n' + '\n'.join((allr, main, ends, per, oth, ladder)) + '\n</section>\n<footer>Wrong = not in the answer key (simulated) or the annotation (real reads), so some may be real. Correct single-exon model = half overlap with an annotated one, each counted once. Gorilla testis was used for tuning, and all six sets for checking the defaults. The rules for families, copies and haplotypes are on the Pipeline steps tab.</footer>\n</main>\n</body>\n</html>\n'
+open(sys.argv[1], 'w').write(out)
+seen = re.sub(r'<details>.*?</details>|<style.*?</style>|<head>.*?</head>', ' ', out, flags=re.S); print(nrules + len(ENDS), 'rules;', len(re.sub(r'<[^>]+>', ' ', seen).split()), 'words in view')

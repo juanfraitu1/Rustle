@@ -13,7 +13,7 @@ rep('--bg:#191919;--ink:#efefef;--mute:#9c9c9c;--rule:#34383c;--track:#24282c;--
 s,n=re.subn(r'<link rel="preconnect"[^>]*><link href="https://fonts.googleapis.com[^>]*>\n','',s); assert n==1
 s,n=re.subn(r'<meta name="claude:search"[^>]*>\n','',s); assert n==1
 rep('font:16px/1.5 Manrope,system-ui,sans-serif','font:15px/1.5 system-ui,sans-serif;padding:24px'); rep('font:13px Manrope,system-ui,sans-serif','font:13px system-ui,sans-serif')
-rep('header,main{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}','header,main{max-width:1000px;margin:0 auto}')
+rep('header,main{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}','header,main{max-width:1400px;margin:0 auto}')
 rep('h1{font-size:clamp(26px,3.6vw,38px);line-height:1.1;font-weight:800;margin:26px 0 6px;text-wrap:balance}','h1{font-size:22px;margin:0 0 4px}')
 rep('nav{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--rule)}','nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px;border-bottom:1px solid var(--rule)}')
 rep('nav a{font-weight:700;color:var(--mute);text-decoration:none;padding:10px 14px;','nav a{color:var(--mute);text-decoration:none;padding:8px 12px;')
