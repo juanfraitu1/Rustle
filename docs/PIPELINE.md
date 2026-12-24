@@ -2029,7 +2029,7 @@ RUSTLE_EXCLUDE_SOFTMASK=0.9 RUSTLE_EXCLUDE_FASTA=tools/data/rdna_human.fa tools/
 RUSTLE_FAMREPS=0 RUSTLE_SOLE_CANDIDATE=1 tools/rustle_pipeline.sh all $A
 ```
 
-The opt-in stages other than `guided` run Python (`bench/`, `tools/`): `python3` with pysam on PATH, or `RUSTLE_PYTHON`.
+No stage runs Python, except the plot of `rustle usage` (`RUSTLE_PYTHON` names an interpreter with matplotlib).
 These lines give the commands; the figures measured with them are in the register rows named, not repeated here.
 
 ### Tandem-copy simulations: what the aligner and the pipeline do with near-identical adjacent copies (§6zg, 2026-09-24)
