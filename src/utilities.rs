@@ -104,7 +104,7 @@ pub enum Cmd {
         #[arg(long, default_value_t = 0.10)]
         min_overlap: f64,
     },
-    /// Bit-faithful port of bench/mcl_port.py (the Python MCL comparator).
+    /// MCL of an undirected weighted graph as bench/lib.py `mcl` calls it (bench/mcl_port.py is the wrapper).
     MclPort {
         /// Edge file: u<TAB>v<TAB>w per undirected edge.
         #[arg(long)]
@@ -275,7 +275,7 @@ pub enum Cmd {
         debug: Option<String>,
     },
     /// Tag multi-exon transcripts whose longest ORF stops early: `orf_len` and `ptc` on every transcript line (register
-    /// 1766). The port of tools/gtf_ptc.py, byte for byte; the driver's `final_ptc` runs it.
+    /// 1766); the driver's `final_ptc` runs it.
     GtfPtc {
         gtf: String,
         fasta: String,
@@ -528,17 +528,39 @@ pub enum Cmd {
     /// IN.gtf + one single-exon model per place of unspliced reads that are spliced like a gene elsewhere (register 1995,
     /// RUSTLE_UNSPLICED_RELATIVES=1). The port of `tools/unspliced_relatives.py` (src/gtf_filters.rs).
     UnsplicedRelatives { gtf: String, bam: String, table: String, out: String, #[arg(default_value_t = 4)] threads: usize },
+    /// Coding region, protein and source of the reading frame of every transcript (stage `proteins`): OUT.gtf, OUT.faa, OUT.tsv.
+    /// gffread on PATH, with --annotation also orfanage and miniprot.
+    TranscriptProteins(transcript_proteins::Args),
+    /// Protein families of the assembly's genes, from the products of `transcript-proteins` (stage `proteins`): OUT.all.tsv,
+    /// OUT.no_open.tsv, OUT.units.tsv. Settings: PF_ALIGN=sw|blastp, PF_MEASURE=similar, PF_CLUSTER=mcl, PF_SW_SCORE, PF_MASK_BED,
+    /// PF_UNIT_OWN (src/utilities/protein_families.rs).
+    ProteinFamilies { prefix: String, out: String, #[arg(default_value_t = 8)] threads: usize },
+    /// Unspliced loci that joined no spliced locus, placed by their best protein (stage `famgtf`, RUSTLE_PROTEIN_MEMBERS):
+    /// PREFIX.fam.protein_members.tsv. miniprot on PATH.
+    ProteinMembers(protein_members::Args),
+    /// Loci without a protein of their own, each in the gene family of the best protein aligned to its transcripts (stage
+    /// `bridge`): OUT.paf, OUT.copies.tsv. gffread and miniprot on PATH.
+    ProteinBridge(protein_bridge::Args),
 }
 
 mod multicopy_rescue;
 mod short_exons;
 mod gtf_filters;
+mod protein_bridge;
+mod protein_families;
+mod protein_members;
+mod protein_sw;
+mod transcript_proteins;
 
 pub fn main(argv: Vec<String>) -> Result<()> {
     let cli = Cli::parse_from(argv);
     match cli.cmd {
         Cmd::ShortExons { bam, fasta, out, prefix, threads, min_reads } => short_exons::run(&bam, &fasta, &out, &prefix, threads, min_reads),
         Cmd::GffToGtf { gff, chrom, out } => gff_to_gtf::run(&gff, &chrom, &out),
+        Cmd::TranscriptProteins(a) => transcript_proteins::run(a),
+        Cmd::ProteinFamilies { prefix, out, threads } => protein_families::run(&prefix, &out, threads),
+        Cmd::ProteinMembers(a) => protein_members::run(a),
+        Cmd::ProteinBridge(a) => protein_bridge::run(a),
         Cmd::GtfPtc { gtf, fasta, out } => gtf_ptc::run(&gtf, &fasta, &out),
         Cmd::GtfNmd { gtf, fasta } => gtf_nmd::run(&gtf, &fasta),
         Cmd::GtfTpm { gtf, out, bam } => {
@@ -1090,8 +1112,9 @@ mod gtf_nmd {
     }
 }
 
-/// tools/gtf_ptc.py in Rust (user goal 2026-12-11). Same bytes out; the Python file stays the reference (tools/oneread.py imports it).
-
+/// `gtf-ptc`: tags of multi-exon transcripts whose longest open frame stops early (register 1766). On seven ape samples chains
+/// with ptc "1" match RefSeq 3-5 times less often than the rest, but about half of the correct non-coding chains carry it: a tag
+/// to filter on, not a verdict.
 mod gtf_ptc {
     use anyhow::{bail, Context, Result};
     use std::collections::HashMap;
@@ -4919,7 +4942,7 @@ mod locus_bed {
 mod mcl_port {
     use anyhow::{Context, Result};
     use std::collections::HashMap;
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::Write;
 
     #[derive(Clone)]
     struct Csc {
@@ -5157,34 +5180,28 @@ mod mcl_port {
             .collect()
     }
 
-    pub fn run(graph: &str, inflation: f64, prune: f64, max_iter: usize) -> Result<()> {
-        let f = std::fs::File::open(graph).with_context(|| format!("opening {}", graph))?;
-        let mut raw: Vec<(String, String, f64)> = Vec::new();
-        for line in BufReader::new(f).lines() {
-            let line = line?;
-            let fs: Vec<&str> = line.trim_end_matches('\n').split('\t').collect();
-            if fs.len() >= 3 {
-                raw.push((fs[0].to_string(), fs[1].to_string(), fs[2].parse::<f64>()?));
-            }
-        }
-        let mut nodes: Vec<String> = raw
-            .iter()
-            .flat_map(|(u, v, _)| [u.clone(), v.clone()])
-            .collect();
+    /// Clusters of an undirected weighted graph, in the order of their first node; nodes and members sorted by name.
+    pub fn clusters(raw: &[(&str, &str, f64)], inflation: f64, prune: f64, max_iter: usize) -> Vec<Vec<String>> {
+        let mut nodes: Vec<String> = raw.iter().flat_map(|(u, v, _)| [u.to_string(), v.to_string()]).collect();
         nodes.sort();
         nodes.dedup();
-        let ix: HashMap<&str, usize> = nodes
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (s.as_str(), i))
-            .collect();
-        let edges: Vec<(usize, usize, f64)> = raw
-            .iter()
-            .map(|(u, v, w)| (ix[u.as_str()], ix[v.as_str()], *w))
-            .collect();
+        let ix: HashMap<&str, usize> = nodes.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect();
+        let edges: Vec<(usize, usize, f64)> = raw.iter().map(|(u, v, w)| (ix[u], ix[v], *w)).collect();
+        mcl(&nodes, &edges, inflation, prune, max_iter)
+    }
+
+    pub fn run(graph: &str, inflation: f64, prune: f64, max_iter: usize) -> Result<()> {
+        let text = std::fs::read_to_string(graph).with_context(|| format!("opening {}", graph))?;
+        let mut raw: Vec<(&str, &str, f64)> = Vec::new();
+        for line in text.lines() {
+            let fs: Vec<&str> = line.split('\t').collect();
+            if fs.len() >= 3 {
+                raw.push((fs[0], fs[1], fs[2].parse::<f64>()?));
+            }
+        }
         let out = std::io::stdout();
         let mut w = std::io::BufWriter::new(out.lock());
-        for c in mcl(&nodes, &edges, inflation, prune, max_iter) {
+        for c in clusters(&raw, inflation, prune, max_iter) {
             writeln!(w, "{}", c.join("\t"))?;
         }
         Ok(())

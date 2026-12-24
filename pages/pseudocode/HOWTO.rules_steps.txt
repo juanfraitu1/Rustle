@@ -47,7 +47,7 @@ Served files handled here:
 
 Outside dependencies: a Rustle checkout (tools/rustle_pipeline.sh, bench/famcmp/curve.py,
 bench/denovo_eval/pairscore.py) and its release binaries; the pipeline's tools on PATH; python3 with
-pysam + parasail; reads, genomes, truth GTFs; for fair.sbatch the stored StringTie / FLAIR / IsoQuant runs.
+pysam; reads, genomes, truth GTFs; for fair.sbatch the stored StringTie / FLAIR / IsoQuant runs.
 build.py itself needs only python3.
 
 Traps

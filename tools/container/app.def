@@ -36,7 +36,6 @@ From: {{ DEPS }}
 %test
     set -e
     for t in minimap2 minimap2-gate samtools mmseqs gffread miniprot python3 blastp orfanage seqwish; do command -v $t > /dev/null || { echo "missing $t"; exit 1; }; done
-    python3 -c 'import pysam, numpy, scipy, parasail'
     rustle copy-assign --help > /dev/null
     echo "rustle container test: ok ($(cat /opt/rustle/VERSION))"
 

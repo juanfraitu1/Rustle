@@ -1003,62 +1003,58 @@ fn famwise_runs_eqclasses_with_the_switch_then_the_layer() {
 }
 
 /// User 2026-12-07 (registers 2195 / 2199): `proteins` without `--gff` is the isoform-only layer. Every transcript gets its
-/// open frame (`--open-all`) and the proteins are aligned exactly (PF_ALIGN=sw) when the pipeline's Python has parasail,
-/// else by blastp. RUSTLE_PROTEINS_OPEN_ALL=0 and `--gff` keep the earlier forms.
+/// open frame (`--open-all`) and the proteins are aligned exactly (PF_ALIGN=sw). RUSTLE_PROTEINS_OPEN_ALL=0, `--gff` (blastp)
+/// and PF_ALIGN keep the earlier forms. The stage runs the one program only, no Python.
 #[test]
 fn proteins_without_an_annotation_takes_every_open_frame_and_the_exact_alignment() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("proteins");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("bin")).expect("create scratch dir");
-    let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
-    // the stub interpreter answers `-c 'import parasail'` with $PARASAIL and logs every script with the alignment it sees
-    std::fs::write(&py, "#!/bin/bash\nif [ \"$1\" = -c ]; then exit \"$PARASAIL\"; fi\necho \"$(basename \"$1\") PF_ALIGN=${PF_ALIGN:-unset} PF_MASK_BED=${PF_MASK_BED:-unset} PF_CLUSTER=${PF_CLUSTER:-unset} PF_MEASURE=${PF_MEASURE:-unset} $*\" >> \"$LOG\"\n").unwrap();
+    let (out, log) = (dir.join("run"), dir.join("cmd.log"));
     for p in ["gtf", "fam.clusters.tsv", "fam.copies.tsv", "fam.loci.gated.paf", "fa", "gff"] {
         std::fs::write(format!("{}.{p}", out.display()), "x\n").unwrap();
     }
+    // the stand-in for the program logs every command with the settings it sees
+    std::fs::write(dir.join("bin/rustle"), "#!/bin/bash\n[ \"$2\" = --help ] && exit 0\nc=$1; shift\necho \"$c PF_ALIGN=${PF_ALIGN:-unset} PF_MASK_BED=${PF_MASK_BED:-unset} PF_CLUSTER=${PF_CLUSTER:-unset} PF_MEASURE=${PF_MEASURE:-unset} PF_SW_SCORE=${PF_SW_SCORE:-unset} $*\" >> \"$LOG\"\n").unwrap();
     let text = std::fs::read_to_string(driver()).expect("read the driver");
     let pf_align = text.lines().find(|l| l.starts_with("pf_align() {")).expect("the driver has no pf_align()");
-    let run = |env: &str| {
+    // the logged lines of `transcript-proteins` and `protein-families`
+    let run = |env: &str| -> [String; 2] {
         let _ = std::fs::remove_file(&log);
         let script = format!(
-            "set -euo pipefail\nfor t in gffread orfanage miniprot blastp; do printf '#!/bin/sh\\n' > {bin}/$t; chmod +x {bin}/$t; done\nchmod +x {py}\nexport PATH={bin}:$PATH LOG={log} RUSTLE_PYTHON={py} PARASAIL=0 {env}\nOUT={out}; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools; BIN={bin}\nprintf '#!/bin/sh\\n[ \"$2\" = --help ] && exit 0\\necho \"annot_utils $*\" >> \"$LOG\"\\n' > {bin}/annot_utils; chmod +x {bin}/annot_utils\nsay() {{ :; }}\n{pf_align}\n{}\n{}\nstage_proteins\n",
+            "set -euo pipefail\nfor t in gffread orfanage miniprot blastp python3; do printf '#!/bin/sh\\nexit 9\\n' > {bin}/$t; done; chmod +x {bin}/*\nexport PATH={bin}:$PATH LOG={log} {env}\nOUT={out}; FASTA={out}.fa; THREADS=2; RP_DRIVER_DIR=tools; BIN={bin}\nsay() {{ :; }}\n{pf_align}\n{}\n{}\nstage_proteins\n",
             rs_helpers(),
             function_block("stage_proteins"),
             bin = dir.join("bin").display(),
             log = log.display(),
-            py = py.display(),
             out = out.display()
         );
         let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
         assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
         let l: Vec<String> = std::fs::read_to_string(&log).unwrap().lines().map(String::from).collect();
-        assert!(l[0].starts_with("transcript_proteins.py") && l[1].starts_with("protein_families.py"), "{l:?}");
-        // the strict family table: the three Rust commands, in order, and no script (audit 2026-12-13: this step was dead in the test)
-        let cmds: Vec<&str> = l[2..].iter().map(|x| x.split(' ').take(2).last().unwrap_or("")).collect();
-        assert_eq!(cmds, ["family-tiers", "protein-tier", "veto-two-lines"], "{l:?}");
-        (l[0].contains("--open-all"), l[1].contains("PF_ALIGN=sw"), l[1].contains("PF_ALIGN=blastp"))
+        let cmds: Vec<&str> = l.iter().map(|x| x.split(' ').next().unwrap_or("")).collect();
+        assert_eq!(cmds, ["transcript-proteins", "protein-families", "family-tiers", "protein-tier", "veto-two-lines"], "{l:?}");
+        [l[0].clone(), l[1].clone()]
     };
-    assert_eq!(run(""), (true, true, false), "no annotation, parasail there");
-    assert_eq!(run("PARASAIL=1"), (true, false, true), "no annotation, no parasail: blastp");
-    assert_eq!(run("RUSTLE_PROTEINS_OPEN_ALL=0"), (false, true, false), "switched off: family transcripts only");
-    assert_eq!(run(&format!("GFF={}.gff", out.display())), (false, false, true), "with an annotation nothing changes");
-    assert_eq!(run("PF_ALIGN=blastp"), (true, false, true), "PF_ALIGN forces the alignment");
+    let form = |env: &str| { let [t, f] = run(env); (t.contains("--open-all"), t.contains("--annotation"), f.split(' ').nth(1).unwrap().to_string()) };
+    let sw = || "PF_ALIGN=sw".to_string();
+    let blastp = || "PF_ALIGN=blastp".to_string();
+    assert_eq!(form(""), (true, false, sw()), "no annotation");
+    assert_eq!(form("RUSTLE_PROTEINS_OPEN_ALL=0"), (false, false, sw()), "switched off: family transcripts only");
+    assert_eq!(form(&format!("GFF={}.gff", out.display())), (false, true, blastp()), "with an annotation nothing changes");
+    assert_eq!(form("PF_ALIGN=blastp"), (true, false, blastp()), "PF_ALIGN forces the alignment");
     // user 2026-12-08 (register 2231): the repeat filter is on when the sidecar BED sits beside the genome
-    let mask = || std::fs::read_to_string(&log).unwrap().lines().nth(1).unwrap().split(' ').find(|w| w.starts_with("PF_MASK_BED=")).unwrap().to_string();
-    assert_eq!(mask(), "PF_MASK_BED=unset", "no sidecar: no filter");
+    let has = |env: &str, what: &str| { let [_, f] = run(env); assert!(f.contains(&format!(" {what} ")), "{env}: no {what} in {f}") };
+    has("", "PF_MASK_BED=unset");
     let bed = format!("{}.fa.protein_repeats.bed", out.display());
     std::fs::write(&bed, "c\t0\t9\n").unwrap();
-    run("");
-    assert_eq!(mask(), format!("PF_MASK_BED={bed}"), "sidecar beside the genome: filter on");
-    run("RUSTLE_PROTEINS_REPEATS=");
-    assert_eq!(mask(), "PF_MASK_BED=unset", "set empty: off");
+    has("", &format!("PF_MASK_BED={bed}"));
+    has("RUSTLE_PROTEINS_REPEATS=", "PF_MASK_BED=unset");
     // user 2026-12-09 (registers 2234-2237, 2240): similar positions grouped by MCL are the default; 0 = identity and components
-    let line = || std::fs::read_to_string(&log).unwrap().lines().nth(1).unwrap().to_string();
-    assert!(line().contains("PF_CLUSTER=mcl PF_MEASURE=similar"), "default: {}", line());
-    run("RUSTLE_PROTEINS_SIMILAR=0");
-    assert!(line().contains("PF_CLUSTER=unset PF_MEASURE=unset"), "switched off: {}", line());
-    run("PARASAIL=1");
-    assert!(line().contains("PF_CLUSTER=unset PF_MEASURE=unset"), "no exact alignment: the rule before, {}", line());
+    has("", "PF_CLUSTER=mcl PF_MEASURE=similar PF_SW_SCORE=80");
+    has("PF_SW_SCORE=90", "PF_CLUSTER=mcl PF_MEASURE=similar PF_SW_SCORE=90");
+    has("RUSTLE_PROTEINS_SIMILAR=0", "PF_CLUSTER=unset PF_MEASURE=unset PF_SW_SCORE=unset");
+    has("PF_ALIGN=blastp", "PF_CLUSTER=unset PF_MEASURE=unset PF_SW_SCORE=unset"); // no exact alignment: the rule before
 }
 
 /// User 2026-12-08 (register 2213): stage `haplotypes`, a default side product of `all`. It reads the layered assembly when
