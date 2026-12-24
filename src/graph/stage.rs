@@ -12,7 +12,7 @@
 //!   RUSTLE_GRAPH_JOBS, RUSTLE_GRAPH_TIMEOUT   families side by side; the time limit of one tool call.
 use super::build::{add_haplotypes, build, frame, locus, put_locus, read_phased, Assembly, Loci, Place, Store};
 use super::compare::{self, cigar, Graph, Iv, Mode};
-use super::{complement, each, gfa, jobs, need, sh, sites, Site, SiteKind};
+use super::{complement, each, get, gfa, jobs, need, read_table, sh, sites, Row, Site, SiteKind};
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
 use rustle::genome::IndexedFasta;
@@ -43,17 +43,14 @@ pub struct Args {
 
 type Families = IndexMap<String, IndexMap<String, Place>>; // family -> copy name -> its locus
 
-/// Rows of a table with a header line; a missing column is empty.
-fn table(p: &str) -> Result<Vec<HashMap<String, String>>> {
-    let text = read_text(p)?;
-    let mut l = text.lines();
-    let head: Vec<&str> = l.next().unwrap_or("").split('\t').collect();
-    Ok(l.filter(|l| !l.is_empty()).map(|l| head.iter().map(|h| h.to_string()).zip(l.split('\t').map(String::from)).collect()).collect())
+/// The rows of a table that must exist.
+fn table(p: &str) -> Result<Vec<Row>> {
+    read_table(p)?.with_context(|| format!("{p}: no such file"))?.collect()
 }
 
 /// A copy's locus in a row of PREFIX.fam.copies.tsv: (family, FAMILY.i, place).
-pub fn copy_row(r: &HashMap<String, String>) -> Result<(&str, String, Place)> {
-    let v = |k: &str| r.get(k).map(|s| s.as_str()).filter(|s| !s.is_empty());
+pub fn copy_row(r: &Row) -> Result<(&str, String, Place)> {
+    let v = |k: &str| Some(get(r, k)).filter(|s| !s.is_empty());
     let need = |k: &str| v(k).with_context(|| format!("the copies table has no {k}"));
     let either = |a: &str, b: &str| v(a).map_or_else(|| need(b), Ok);
     let place = Place { contig: need("chrom")?.into(), strand: need("strand")?.into(), start: int(either("locus_start", "start")?)? - 1, end: int(either("locus_end", "end")?)? };
@@ -185,11 +182,11 @@ pub fn run(a: Args) -> Result<()> {
 type Kids = HashMap<String, BTreeMap<String, Vec<String>>>; // family -> parent -> its unspliced members
 
 /// The unspliced members of PREFIX.fam.unspliced.tsv added to their parent's family (a parent without a family founds UM_GENE).
-fn add_unspliced(fams: &mut Families, copies: &[HashMap<String, String>], retro: &str, gtf: &str) -> Result<Kids> {
+fn add_unspliced(fams: &mut Families, copies: &[Row], retro: &str, gtf: &str) -> Result<Kids> {
     let mut name_of: BTreeMap<String, (String, String)> = BTreeMap::new();
     for r in copies {
         let (f, n, _) = copy_row(r)?;
-        name_of.insert(r["gene_id"].clone(), (f.into(), n));
+        name_of.insert(get(r, "gene_id").to_string(), (f.into(), n));
     }
     // a locus split into GENE.pK pieces keeps no row of its own: its first piece names its family
     for (g, v) in name_of.clone() {
@@ -211,10 +208,10 @@ fn add_unspliced(fams: &mut Families, copies: &[HashMap<String, String>], retro:
     }
     let mut kids = Kids::new();
     for r in table(retro)? {
-        let (u, s) = (&r["unspliced_locus"], &r["spliced_locus"]);
+        let (u, s) = (get(&r, "unspliced_locus"), get(&r, "spliced_locus"));
         let (Some(pu), Some(ps)) = (span.get(u), span.get(s)) else { continue };
-        let (f, parent) = name_of.get(s).cloned().unwrap_or_else(|| (format!("UM_{s}"), s.clone()));
-        let member = name_of.get(u).filter(|x| x.0 == f).map_or(u, |x| &x.1).clone();
+        let (f, parent) = name_of.get(s).cloned().unwrap_or_else(|| (format!("UM_{s}"), s.to_string()));
+        let member = name_of.get(u).filter(|x| x.0 == f).map_or(u, |x| &x.1).to_string();
         let m = fams.entry(f.clone()).or_default();
         m.entry(parent.clone()).or_insert_with(|| ps.clone());
         m.entry(member.clone()).or_insert_with(|| pu.clone());

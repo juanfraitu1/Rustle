@@ -3,12 +3,13 @@
 //! Every join is optional: a table that is missing leaves its column `.`. Site classes: RUSTLE_GRAPH_SITES=1,
 //! RUSTLE_GRAPH_PSV=near | anchor | bubble (the driver's header says what they mean).
 
-use super::{flip, gfa, jobs, sites, Gfa, Place, SiteKind, Step};
+use super::{flip, get, gfa, jobs, read_table, sites, Gfa, Place, Row, SiteKind, Step};
 use anyhow::{Context, Result};
-use flate2::{read::MultiGzDecoder, Compression, GzBuilder};
+use flate2::{Compression, GzBuilder};
 use indexmap::IndexMap;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{BufWriter, Write};
+use std::rc::Rc;
 
 const COLS: [&str; 34] = [
     "path", "kind", "copy", "gene_id", "locus", "copy_label", "partner", "psv_label", "em_status",
@@ -24,38 +25,6 @@ const TAG: [&str; 33] = [
 ];
 
 // ---------- table reading (csv.DictReader over tsv, '#' comment lines dropped, optional gzip) ----------
-
-fn read_table(path: &str) -> Result<Option<Vec<IndexMap<String, String>>>> {
-    if !std::path::Path::new(path).exists() {
-        return Ok(None);
-    }
-    let mut raw: Box<dyn Read> = if path.ends_with(".gz") {
-        Box::new(MultiGzDecoder::new(BufReader::new(std::fs::File::open(path)?)))
-    } else {
-        Box::new(BufReader::new(std::fs::File::open(path)?))
-    };
-    let mut text = String::new();
-    raw.read_to_string(&mut text)?;
-    let mut lines = text.lines().filter(|l| !l.is_empty() && !l.starts_with('#'));
-    let header: Vec<&str> = match lines.next() {
-        Some(h) => h.split('\t').collect(),
-        None => return Ok(Some(vec![])),
-    };
-    let mut out = vec![];
-    for l in lines {
-        let f: Vec<&str> = l.split('\t').collect();
-        let mut m = IndexMap::new();
-        for (i, h) in header.iter().enumerate() {
-            m.insert((*h).to_string(), f.get(i).copied().unwrap_or("").to_string());
-        }
-        out.push(m);
-    }
-    Ok(Some(out))
-}
-
-fn get<'a>(r: &'a IndexMap<String, String>, k: &str) -> &'a str {
-    r.get(k).map(|s| s.as_str()).unwrap_or("")
-}
 
 // ---------- locus spans ----------
 
@@ -75,29 +44,21 @@ fn span(name: &str) -> Option<(String, i64, i64)> {
     }
 }
 
-fn grep_attr(s: &str, key: &str) -> Option<String> {
-    let pat = format!("{key} \"");
-    let i = s.find(&pat)? + pat.len();
-    let j = s[i..].find('"')? + i;
-    Some(s[i..j].to_string())
-}
-
 /// id (gene or transcript) -> (contig, start0, end) over the run's GTF exons
-fn spans(prefix: &str) -> HashMap<String, (String, i64, i64)> {
+fn spans(prefix: &str) -> Result<HashMap<String, (String, i64, i64)>> {
     let mut s: HashMap<String, (String, i64, i64)> = HashMap::new();
     for g in ["final.gtf", "multicopy.gtf", "copies.gtf", "gtf"] {
         let p = format!("{prefix}.{g}");
         if !std::path::Path::new(&p).exists() {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&p) else { continue };
-        for l in text.lines() {
+        for l in rustle::read_text(&p)?.lines() {
             let f: Vec<&str> = l.split('\t').collect();
             if f.len() < 9 || f[2] != "exon" {
                 continue;
             }
             let (a, e) = (f[3].parse::<i64>().unwrap_or(1) - 1, f[4].parse::<i64>().unwrap_or(0));
-            for k in [grep_attr(f[8], "gene_id"), grep_attr(f[8], "transcript_id")].into_iter().flatten() {
+            for k in ["gene_id", "transcript_id"].iter().filter_map(|k| rustle::gtf_attr(f[8], k)).map(String::from) {
                 let o = s.get(&k);
                 s.insert(
                     k,
@@ -109,7 +70,7 @@ fn spans(prefix: &str) -> HashMap<String, (String, i64, i64)> {
             }
         }
     }
-    s
+    Ok(s)
 }
 
 // ---------- the family copies and the >= half span rule ----------
@@ -136,6 +97,7 @@ impl Copies {
         let mut c: HashMap<String, Vec<(i64, i64, String)>> = HashMap::new();
         if let Some(rows) = read_table(&format!("{prefix}.fam.copies.tsv"))? {
             for r in rows {
+                let r = r?;
                 let n = format!("{}.{}", get(&r, "family_id"), get(&r, "copy_idx"));
                 let ls = get(&r, "locus_start");
                 let le = get(&r, "locus_end");
@@ -161,7 +123,7 @@ impl Copies {
                 (k, (v, starts))
             })
             .collect();
-        Ok(Copies { row, by_gene, c, s: spans(prefix), memo: HashMap::new() })
+        Ok(Copies { row, by_gene, c, s: spans(prefix)?, memo: HashMap::new() })
     }
 
     fn of(&mut self, k: &str) -> Option<String> {
@@ -263,6 +225,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     };
     if let Some(rows) = read_table(&format!("{prefix}.fam.copy_label.tsv"))? {
         for r in rows {
+            let r = r?;
             if let Some(n) = k.by_gene.get(get(&r, "gene_id")).cloned() {
                 a.entry(n.clone()).or_default().entry("copy_label".into()).or_default().insert(get(&r, "copy_label").into());
                 a[&n].entry("partner".into()).or_default().insert(get(&r, "partner").into());
@@ -278,6 +241,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     ] {
         if let Some(rows) = read_table(&format!("{prefix}.{p}"))? {
             for r in rows {
+                let r = r?;
                 if let Some(n) = k.of(get(&r, key)) {
                     for (c, src) in cols {
                         a.entry(n.clone()).or_default().entry((*c).into()).or_default().insert(get(&r, src).into());
@@ -288,6 +252,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     }
     if let Some(rows) = read_table(&format!("{prefix}.flag.missing_copy.tsv"))? {
         for r in rows {
+            let r = r?;
             if let Some(n) = resolve(k, get(&r, "locus")) {
                 a.entry(n.clone()).or_default().entry("missing_status".into()).or_default().insert(get(&r, "status").into());
                 if get(&r, "status") == "fired" {
@@ -298,6 +263,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     }
     if let Some(rows) = read_table(&format!("{prefix}.copies.psv_clusters.tsv"))? {
         for r in rows {
+            let r = r?;
             if let Some(n) = k.by_gene.get(get(&r, "host")).cloned() {
                 let key = if get(&r, "status").is_empty() { "." } else { get(&r, "status") };
                 bump(&mut cl, &n, key);
@@ -306,6 +272,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     }
     if let Some(rows) = read_table(&format!("{prefix}.cand.candidates.tsv"))? {
         for r in rows {
+            let r = r?;
             if let Some(n) = resolve(k, get(&r, "nearest_locus")) {
                 bump(&mut fr, &n, get(&r, "flagged"));
             }
@@ -313,6 +280,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     }
     if let Some(rows) = read_table(&format!("{prefix}.copies.sequences.editing.tsv"))? {
         for r in rows {
+            let r = r?;
             if let Some(n) = resolve(k, get(&r, "locus")) {
                 bump(&mut n_cnt, &n, "editing");
             }
@@ -320,6 +288,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     }
     if let Some(rows) = read_table(&format!("{prefix}.pseudogene_places.tsv"))? {
         for r in rows {
+            let r = r?;
             let s = (get(&r, "chrom").to_string(), get(&r, "start").parse::<i64>()?, get(&r, "end").parse::<i64>()?);
             if let Some(n) = k.at(Some(&s)) {
                 let key = if get(&r, "status").is_empty() { "." } else { get(&r, "status") };
@@ -329,6 +298,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     }
     if let Some(rows) = read_table(&format!("{prefix}.fam.relatives.tsv"))? {
         for r in rows {
+            let r = r?;
             let s = (get(&r, "chrom").to_string(), get(&r, "start").parse::<i64>()? - 1, get(&r, "end").parse::<i64>()?);
             if let Some(n) = k.at(Some(&s)) {
                 bump(&mut n_cnt, &n, "relatives");
@@ -340,8 +310,8 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
         for l in std::fs::read_to_string(&sib)?.lines() {
             let f: Vec<&str> = l.split('\t').collect();
             if f.len() > 8 && f[1] == "sibling" && f[2] == "transcript" {
-                if let Some(g) = grep_attr(f[8], "gene_id") {
-                    if let Some(n) = resolve(k, &g) {
+                if let Some(g) = rustle::gtf_attr(f[8], "gene_id") {
+                    if let Some(n) = resolve(k, g) {
                         bump(&mut n_cnt, &n, "sibling");
                     }
                 }
@@ -350,6 +320,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     }
     if let Some(rows) = read_table(&format!("{prefix}.repeat_loci.tsv"))? {
         for r in rows {
+            let r = r?;
             let n = span(get(&r, "locus")).and_then(|s| k.at(Some(&s)));
             if n.is_some() && get(&r, "repeat") == "1" {
                 a.entry(n.unwrap()).or_default().entry("repeat".into()).or_default().insert("1".into());
@@ -358,6 +329,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     }
     if let Some(rows) = read_table(&format!("{prefix}.hap.junctions.tsv"))? {
         for r in rows {
+            let r = r?;
             if let Some(n) = resolve(k, get(&r, "gene")) {
                 if get(&r, "call") == "1" {
                     bump(&mut n_cnt, &n, "hap_junction_calls");
@@ -368,13 +340,11 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
     let hp = format!("{prefix}.hom.tsv");
     if std::path::Path::new(&hp).exists() {
         let text = std::fs::read_to_string(&hp)?;
-        let rows: Vec<Vec<&str>> =
-            text.lines().filter(|l| !l.trim().is_empty()).map(|l| l.split('\t').collect()).collect();
-        if !rows.is_empty() {
-            let head: Vec<String> = rows[0].iter().map(|c| c.trim_start_matches('#').to_string()).collect();
-            for f in &rows[1..] {
-                let r: IndexMap<String, String> =
-                    head.iter().cloned().zip(f.iter().map(|s| s.to_string())).collect();
+        let mut rows = text.lines().filter(|l| !l.trim().is_empty());
+        if let Some(head) = rows.next() {
+            let head = Rc::new(head.split('\t').map(|c| c.trim_start_matches('#').to_string()).collect::<Vec<_>>());
+            for l in rows {
+                let r = Row { head: head.clone(), line: l.into() };
                 if let Some(n) = resolve(k, get(&r, "gene")) {
                     let key = if get(&r, "filter").is_empty() { "." } else { get(&r, "filter") };
                     bump(&mut hm, &n, key);
@@ -402,7 +372,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
                     if kept.is_empty() {
                         ".".to_string()
                     } else {
-                        kept.iter().sorted().join(",")
+                        kept.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(",")
                     }
                 };
                 d.insert(c.clone(), val);
@@ -422,7 +392,7 @@ fn copy_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<String, IndexMap
         }
         for (c, m) in [("psv_clusters", &cl), ("pseudogene", &pg), ("hom", &hm)] {
             if let Some(mv) = m.get(&n) {
-                let s: Vec<String> = mv.iter().sorted().map(|(key, v)| format!("{key}:{v}")).collect();
+                let s: Vec<String> = mv.iter().map(|(key, v)| format!("{key}:{v}")).collect();
                 d.insert(c.into(), if s.is_empty() { ".".into() } else { s.join(",") });
             }
         }
@@ -436,6 +406,7 @@ fn family_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<(String, Strin
     let mut p: IndexMap<(String, String), u64> = IndexMap::new();
     if let Some(rows) = read_table(&format!("{prefix}.fam.exonmap.columns.tsv"))? {
         for r in rows {
+            let r = r?;
             for e in get(&r, "exons").split(',').map(|x| x.split('#').next().unwrap_or("")) {
                 if let Some(s) = span(e) {
                     if let Some(n) = k.at(Some(&s)) {
@@ -448,6 +419,7 @@ fn family_columns(prefix: &str, k: &mut Copies) -> Result<HashMap<(String, Strin
     }
     if let Some(rows) = read_table(&format!("{prefix}.fam.psi.tsv"))? {
         for r in rows {
+            let r = r?;
             if let Some(s) = span(get(&r, "member")) {
                 if let Some(n) = k.at(Some(&s)) {
                     if get(&r, "differs") == "1" {
@@ -514,12 +486,14 @@ fn placed_rows(prefix: &str, k: &mut Copies) -> Result<IndexMap<String, (String,
     let mut tab: HashMap<String, (String, String)> = HashMap::new();
     if let Some(rows) = read_table(&format!("{prefix}.placed.tsv"))? {
         for r in rows {
+            let r = r?;
             tab.insert(get(&r, "contig").to_string(), (get(&r, "call").to_string(), get(&r, "pull").to_string()));
         }
     }
     let mut out = IndexMap::new();
     if let Some(rows) = read_table(&format!("{prefix}.placed.d/contigs.tsv"))? {
         for r in rows {
+            let r = r?;
             let n = k.at(spans_l.get(get(&r, "locus")));
             if let Some(n) = n {
                 let (call, pull) = tab.get(get(&r, "contig")).cloned().unwrap_or((".".into(), ".".into()));
@@ -542,6 +516,7 @@ fn read_rows(
     }
     if let Some(rows) = read_table(&format!("{prefix}.copies.ties.tsv.gz"))? {
         for row in rows {
+            let row = row?;
             let n = if get(&row, "locus") == "outside" {
                 None
             } else {
@@ -563,6 +538,7 @@ fn read_rows(
     }
     if let Some(rows) = read_table(&format!("{prefix}.provenance.family_reads.tsv.gz"))? {
         for row in rows {
+            let row = row?;
             if get(&row, "transcript") == "." {
                 continue;
             }
@@ -578,6 +554,7 @@ fn read_rows(
     }
     if let Some(rows) = read_table(&format!("{prefix}.hap.reads.tsv.gz"))? {
         for row in rows {
+            let row = row?;
             let n = k.of(get(&row, "gene"));
             if let Some(n) = n {
                 let fam = k.row[&n].family.clone();
@@ -590,6 +567,7 @@ fn read_rows(
     }
     if let Some(rows) = read_table(&format!("{prefix}.placed.reads.tsv.gz"))? {
         for row in rows {
+            let row = row?;
             let p = format!("PLACED#{}", get(&row, "contig"));
             let n = pl.get(&p).map(|v| v.0.clone());
             if let Some(n) = n {
@@ -602,6 +580,7 @@ fn read_rows(
     }
     if let Some(rows) = read_table(&format!("{prefix}.copies.read_class.tsv.gz"))? {
         for row in rows {
+            let row = row?;
             let n = resolve(k, get(&row, "primary_locus"));
             if let Some(n) = n {
                 let fam = k.row[&n].family.clone();
@@ -616,6 +595,7 @@ fn read_rows(
         let famq: HashSet<String> = r.values().flat_map(|d| d.keys()).cloned().collect();
         if let Some(rows) = read_table(&sh)? {
             for row in rows {
+                let row = row?;
                 if !famq.contains(get(&row, "read")) {
                     continue;
                 }
@@ -812,12 +792,12 @@ fn write_family(
     w.write_all(b"read\tprimary_copy\ttied_copies\ttranscript\thaplotype\tplaced\tclass\tem_share\n")?;
     for q in reads.keys().sorted() {
         let x = &reads[q];
-        let tied: Vec<&String> = x.tied.iter().filter(|n| **n != x.primary).sorted().collect();
+        let tied: Vec<&str> = x.tied.iter().filter(|n| **n != x.primary).map(|n| n.as_str()).collect();
         w.write_all(
             format!(
                 "{q}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
                 x.primary,
-                if tied.is_empty() { ".".to_string() } else { tied.iter().join(",") },
+                if tied.is_empty() { ".".to_string() } else { tied.join(",") },
                 x.transcript,
                 x.hap,
                 x.placed,
@@ -969,7 +949,7 @@ pub fn aggregate(prefix: &str, gdir: &str) -> Result<()> {
     let status_rows = read_table(&format!("{gdir}/summary.tsv"))?
         .with_context(|| format!("{gdir}/summary.tsv: the graph stage's summary is required"))?;
     let status: IndexMap<String, String> =
-        status_rows.into_iter().map(|r| (get(&r, "family").to_string(), get(&r, "status").to_string())).collect();
+        status_rows.map(|r| r.map(|r| (get(&r, "family").to_string(), get(&r, "status").to_string()))).collect::<Result<_>>()?;
     let mut k = Copies::new(prefix)?;
     let cols = copy_columns(prefix, &mut k)?;
     let pl = placed_rows(prefix, &mut k)?;
@@ -983,18 +963,18 @@ pub fn aggregate(prefix: &str, gdir: &str) -> Result<()> {
         for l in std::fs::read_to_string(&gtf)?.lines() {
             let f: Vec<&str> = l.split('\t').collect();
             if f.len() > 8 && f[2] == "transcript" {
-                if let Some(t) = grep_attr(f[8], "transcript_id") {
-                    g.insert(t);
+                if let Some(t) = rustle::gtf_attr(f[8], "transcript_id") {
+                    g.insert(t.to_string());
                 }
             }
         }
         guided = Some(g);
     }
     let sd: HashMap<String, String> = read_table(&format!("{prefix}.fam.sd_context.tsv"))?
-        .unwrap_or_default()
         .into_iter()
-        .map(|r| (get(&r, "family_id").to_string(), get(&r, "sd_context").to_string()))
-        .collect();
+        .flatten()
+        .map(|r| r.map(|r| (get(&r, "family_id").to_string(), get(&r, "sd_context").to_string())))
+        .collect::<Result<_>>()?;
     let pf: HashMap<String, IndexMap<String, (String, String, String)>> = {
         let mut m: HashMap<String, IndexMap<String, (String, String, String)>> = HashMap::new();
         for (p, v) in &pl {
@@ -1015,6 +995,7 @@ pub fn aggregate(prefix: &str, gdir: &str) -> Result<()> {
         v.sort_by(|a, b| (a.len(), a).cmp(&(b.len(), b)));
         v
     };
+    let (no_copies, no_reads) = (IndexMap::new(), IndexMap::new());
     let one = |f: &String| -> Result<Vec<String>> {
         let d = format!("{gdir}/{f}");
         let graph = status[f] == "ok" && std::path::Path::new(&format!("{d}/spliced.gfa")).exists();
@@ -1023,9 +1004,9 @@ pub fn aggregate(prefix: &str, gdir: &str) -> Result<()> {
         row.extend(write_family(
             &d,
             f,
-            &byfam.get(f).cloned().unwrap_or_default(),
+            byfam.get(f).unwrap_or(&no_copies),
             &cols,
-            &r.get(f).cloned().unwrap_or_default(),
+            r.get(f).unwrap_or(&no_reads),
             graph,
             pf.get(f),
             &xc,
@@ -1066,17 +1047,6 @@ trait SortedExt: Iterator {
     }
 }
 impl<I: Iterator> SortedExt for I {}
-
-trait JoinExt: Iterator {
-    fn join(self, sep: &str) -> String
-    where
-        Self: Sized,
-        Self::Item: std::fmt::Display,
-    {
-        self.map(|x| x.to_string()).collect::<Vec<_>>().join(sep)
-    }
-}
-impl<I: Iterator> JoinExt for I {}
 
 #[cfg(test)]
 mod tests {

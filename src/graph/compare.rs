@@ -102,14 +102,10 @@ pub struct Graph {
     pub spliced: Vec<String>,
 }
 
-fn read(p: &str) -> Result<String> {
-    std::fs::read_to_string(p).with_context(|| format!("read {p}"))
-}
-
 pub fn fasta(p: &str) -> Result<IndexMap<String, String>> {
     let mut s: IndexMap<String, String> = IndexMap::new();
     let mut cur = None;
-    for l in read(p)?.lines() {
+    for l in rustle::read_text(p)?.lines() {
         if let Some(h) = l.strip_prefix('>') {
             let n = h.split_whitespace().next().with_context(|| format!("{p}: a record without a name"))?;
             s.insert(n.to_string(), String::new()); // a repeated name starts again, at its first place
@@ -124,7 +120,7 @@ pub fn fasta(p: &str) -> Result<IndexMap<String, String>> {
 /// seqname -> {transcript: sorted exons (start0, end)}, both in file order.
 fn gtf_tx(p: &str) -> Result<IndexMap<String, IndexMap<String, Vec<Iv>>>> {
     let mut t: IndexMap<String, IndexMap<String, Vec<Iv>>> = IndexMap::new();
-    for l in read(p)?.lines() {
+    for l in rustle::read_text(p)?.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() > 8 && f[2] == "exon" {
             let id = rustle::quoted(f[8], "transcript_id \"").with_context(|| format!("{p}: an exon without transcript_id: {l}"))?;
@@ -177,7 +173,7 @@ pub fn cigar(c: &[&str]) -> Result<Vec<(i64, u8)>> {
 
 impl Graph {
     pub fn open(dir: &str, mode: Mode) -> Result<Graph> {
-        Graph::new(dir, &gfa(&read(&format!("{dir}/spliced.gfa"))?)?, mode)
+        Graph::new(dir, &gfa(&rustle::read_text(&format!("{dir}/spliced.gfa"))?)?, mode)
     }
 
     /// `x` = the parsed DIR/spliced.gfa
@@ -191,7 +187,7 @@ impl Graph {
         let seq = fasta(&p("loci.fa"))?;
         let copies: Vec<String> = seq.keys().filter(|t| paths.contains_key(t.as_str())).cloned().collect();
         let mut owner: HashMap<&str, &str> = HashMap::new();
-        let info = read(&p("tx.info.tsv"))?;
+        let info = rustle::read_text(&p("tx.info.tsv"))?;
         for l in info.lines().skip(1) {
             let r: Vec<&str> = l.split('\t').collect();
             if r.len() < 4 {
@@ -285,7 +281,7 @@ impl Graph {
                     });
                     ends.insert(t.as_str(), e);
                 }
-                for line in read(&p("loci.paf"))?.lines() {
+                for line in rustle::read_text(&p("loci.paf"))?.lines() {
                     let c: Vec<&str> = line.split('\t').collect();
                     let (q, t) = (c[0], c[5]);
                     if c[4] == "-" || q == t || !ends.contains_key(q) || !ends.contains_key(t) {

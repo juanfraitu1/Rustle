@@ -7,11 +7,13 @@
 //! Here: what these share (outside tools, GFA, substitution sites).
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
+use flate2::read::MultiGzDecoder;
 use indexmap::{IndexMap, IndexSet};
 use rustc_hash::FxBuildHasher;
 pub use rustle::seq_utils::{complement, revcomp_keep_case as revcomp};
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Lines, Read, Write};
+use std::rc::Rc;
 use std::process::{Command, Stdio};
 
 mod aggregate;
@@ -161,6 +163,49 @@ pub fn each<T: Sync, R: Send>(items: &[T], jobs: usize, f: impl Fn(&T) -> Result
     let mut got = got.into_inner().unwrap();
     got.sort_by_key(|x| x.0);
     got.into_iter().map(|x| x.1).collect()
+}
+
+// ---------- tables ----------
+
+/// A line of a table, its columns by the names of the header line.
+pub struct Row {
+    head: Rc<Vec<String>>,
+    line: String,
+}
+
+/// The rows, read one by one: the read tables of a large sample hold tens of millions.
+pub struct Rows {
+    head: Rc<Vec<String>>,
+    lines: Lines<Box<dyn BufRead>>,
+}
+
+fn next_line(lines: &mut Lines<Box<dyn BufRead>>) -> Option<std::io::Result<String>> {
+    lines.find(|l| !l.as_ref().is_ok_and(|l| l.is_empty() || l.starts_with('#')))
+}
+
+impl Iterator for Rows {
+    type Item = Result<Row>;
+    fn next(&mut self) -> Option<Result<Row>> {
+        let line = next_line(&mut self.lines)?;
+        Some(line.map(|line| Row { head: self.head.clone(), line }).map_err(Into::into))
+    }
+}
+
+/// None: no such file.
+pub fn read_table(path: &str) -> Result<Option<Rows>> {
+    if !std::path::Path::new(path).exists() {
+        return Ok(None);
+    }
+    let raw = std::fs::File::open(path).with_context(|| format!("open {path}"))?;
+    let raw: Box<dyn BufRead> = if path.ends_with(".gz") { Box::new(BufReader::new(MultiGzDecoder::new(BufReader::new(raw)))) } else { Box::new(BufReader::new(raw)) };
+    let mut lines = raw.lines();
+    let head = next_line(&mut lines).transpose().with_context(|| format!("read {path}"))?.unwrap_or_default();
+    Ok(Some(Rows { head: Rc::new(head.split('\t').map(String::from).collect()), lines }))
+}
+
+/// The column `k`; empty when the table or the line lacks it.
+pub fn get<'a>(r: &'a Row, k: &str) -> &'a str {
+    r.head.iter().rposition(|h| h == k).and_then(|i| r.line.split('\t').nth(i)).unwrap_or("")
 }
 
 // ---------- GFA ----------
@@ -329,6 +374,16 @@ pub fn sites<'a>(g: &'a Gfa<'a>, refs: &HashSet<&str>, out: &str) -> Result<Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_table_is_read_by_its_column_names() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("t.tsv").display().to_string();
+        std::fs::write(&p, "#note\nread\tlocus\n\nq1\tL1\nq2\n").unwrap();
+        let rows: Vec<Row> = read_table(&p).unwrap().unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(rows.iter().map(|r| (get(r, "read"), get(r, "locus"), get(r, "x"))).collect::<Vec<_>>(), [("q1", "L1", ""), ("q2", "", "")]);
+        assert!(read_table("/no/such.tsv").unwrap().is_none());
+    }
 
     #[test]
     fn a_tool_call_returns_its_output_its_error_or_a_timeout() {
