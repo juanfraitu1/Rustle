@@ -369,6 +369,7 @@ pub(super) fn placed_label(prefix: &str, genome: &str, bam: &str, panel_file: &s
     let found: Vec<Vec<Hit>> = rustle::pool(threads / per)?.install(|| {
         (0..haps.len())
             .into_par_iter()
+            .with_max_len(1) // each waits on minimap2: one at a time to a free worker
             .map(|i| {
                 let h = hits(&seqs, &minimap2(&["-x", "splice:hq", "-N", "50", "-p", "0.3", "-c", "--cs", "-I", "8G"], per, &[&haps[i], &q])?, i)?;
                 write_windows(&haps[i], &h, &win(i))?;

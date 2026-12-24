@@ -441,6 +441,7 @@ fn alleles(table: &str, genome: &str, panel_file: &str, out: &str, threads: usiz
     let found: Vec<Vec<(Hit, String)>> = pool.install(|| {
         (0..haps.len())
             .into_par_iter()
+            .with_max_len(1) // each waits on minimap2: one at a time to a free worker
             .map(|i| {
                 let paf = minimap2(&["-x", "asm20", "-c", "--cs", "-N", "50", "-p", "0.3", "-I", "8G"], per, &[&haps[i], &q])?;
                 let mut best: IndexMap<&str, Vec<(i64, &str)>> = IndexMap::new();
