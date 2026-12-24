@@ -45,7 +45,7 @@ use rustle::py_g as gfmt;
 
 use rustle::psum;
 
-fn mean(a: &[f64]) -> f64 {
+pub(crate) fn mean(a: &[f64]) -> f64 {
     psum(a) / a.len() as f64
 }
 
@@ -291,7 +291,7 @@ fn gammq(a: f64, x: f64) -> f64 {
 }
 
 /// scipy stats.t.sf(t, df) for t >= 0 (df = inf: the normal tail)
-fn t_sf(t: f64, df: f64) -> f64 {
+pub(crate) fn t_sf(t: f64, df: f64) -> f64 {
     if df.is_infinite() {
         return norm_sf(t);
     }
@@ -311,7 +311,7 @@ fn f_sf(f: f64, q: f64, d: f64) -> f64 {
 }
 
 // ---------------------------------------------------------------- small dense algebra
-type Mat = Vec<Vec<f64>>;
+pub(crate) type Mat = Vec<Vec<f64>>;
 
 /// LAPACK-style LU with partial pivoting; solves A x = b for every column of `bs`
 fn solve(a: &Mat, bs: &Mat) -> Option<Mat> {
@@ -351,7 +351,7 @@ fn solve_vec(a: &Mat, v: &[f64]) -> Option<Vec<f64>> {
     solve(a, &v.iter().map(|x| vec![*x]).collect()).map(|r| r.into_iter().map(|x| x[0]).collect())
 }
 
-fn inv(a: &Mat) -> Option<Mat> {
+pub(crate) fn inv(a: &Mat) -> Option<Mat> {
     let n = a.len();
     solve(a, &(0..n).map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect())
 }
@@ -359,7 +359,7 @@ fn inv(a: &Mat) -> Option<Mat> {
 /// rank by elimination with full pivoting
 // shortcut: numpy uses the SVD with tol = largest singular value x max(rows, cols) x eps; designs are 0 / 1 or plain
 // numbers, where both agree; switch to an SVD if a covariate ever makes a near-collinear design
-fn rank(x: &Mat) -> usize {
+pub(crate) fn rank(x: &Mat) -> usize {
     let mut m = x.clone();
     let (rows, cols) = (m.len(), m[0].len());
     let scale = m.iter().flatten().fold(0.0f64, |a, v| a.max(v.abs())).max(1e-300);
@@ -429,7 +429,7 @@ fn tested(path: &str) -> Table {
 }
 
 /// gene index per row (first appearance order) and the gene totals per library
-fn gene_sums(genes: &[String], x: &[Vec<f64>]) -> (Vec<usize>, Vec<Vec<f64>>) {
+pub(crate) fn gene_sums(genes: &[String], x: &[Vec<f64>]) -> (Vec<usize>, Vec<Vec<f64>>) {
     let mut idx: HashMap<&str, usize> = HashMap::new();
     let mut gi = Vec::with_capacity(genes.len());
     let mut tot: Vec<Vec<f64>> = vec![];
@@ -680,7 +680,7 @@ fn trigamma_inverse(x: f64) -> f64 {
 }
 
 /// limma::squeezeVar, equal residual df -> (posterior variances, prior df)
-fn squeeze_var(var: &[f64], df: f64) -> (Vec<f64>, f64) {
+pub(crate) fn squeeze_var(var: &[f64], df: f64) -> (Vec<f64>, f64) {
     let md = 1e-5 * median(var);
     let x: Vec<f64> = var.iter().map(|v| v.max(md)).collect();
     let logmdigamma = |v: f64| v.ln() - digamma(v);
