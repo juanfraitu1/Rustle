@@ -69,35 +69,35 @@ pub struct Args {
 // ---------- genes ----------
 
 #[derive(Default, Debug, Clone)]
-struct Gene {
-    id: String,
-    name: String,
-    biotype: String,
-    chrom: String,
-    strand: String,
-    exons: Vec<Iv>,
-    ens: BTreeSet<String>, // unversioned Ensembl ids
-    desc: String,
+pub(super) struct Gene {
+    pub id: String,
+    pub name: String,
+    pub biotype: String,
+    pub chrom: String,
+    pub strand: String,
+    pub exons: Vec<Iv>,
+    pub ens: BTreeSet<String>, // unversioned Ensembl ids
+    pub desc: String,
 }
 
 impl Gene {
-    fn coding(&self) -> bool {
+    pub fn coding(&self) -> bool {
         self.biotype == "protein_coding"
     }
 }
 
-type Genes = HashMap<String, Gene>;
+type Genes = IndexMap<String, Gene>; // in file order
 
-fn env(var: &str) -> Option<String> {
+pub(super) fn env(var: &str) -> Option<String> {
     std::env::var(var).ok().filter(|v| !v.is_empty())
 }
 
-fn need(path: Option<String>, what: &str) -> Result<String> {
+pub(super) fn need(path: Option<String>, what: &str) -> Result<String> {
     path.with_context(|| format!("pair-score: set {what}"))
 }
 
 /// The columns of the lines of `path` that are no comment and have at least `n`, through `f`.
-fn rows(path: &str, n: usize, mut f: impl FnMut(&[&str]) -> Result<()>) -> Result<()> {
+pub(super) fn rows(path: &str, n: usize, mut f: impl FnMut(&[&str]) -> Result<()>) -> Result<()> {
     for l in open_text(path)?.lines() {
         let l = l.with_context(|| format!("read {path}"))?;
         if !l.starts_with('#') {
@@ -110,7 +110,7 @@ fn rows(path: &str, n: usize, mut f: impl FnMut(&[&str]) -> Result<()>) -> Resul
     Ok(())
 }
 
-fn exon(c: &[&str]) -> Result<Iv> {
+pub(super) fn exon(c: &[&str]) -> Result<Iv> {
     Ok((int(c[3])? - 1, int(c[4])?))
 }
 
@@ -130,6 +130,11 @@ fn load_cat() -> Result<Genes> {
         }
         Ok(())
     })?;
+    cat_table(ens)
+}
+
+/// The gene table (DENOVO_CAT_TSV) with these Ensembl ids.
+pub(super) fn cat_table(mut ens: HashMap<String, BTreeSet<String>>) -> Result<Genes> {
     let mut genes = Genes::new();
     rows(&need(env("DENOVO_CAT_TSV"), "DENOVO_CAT_TSV")?, 1, |c| {
         if c[0] != "gene_id" {
@@ -242,7 +247,7 @@ fn load_genes(a: &Args) -> Result<Vec<Gene>> {
         "hg002" => ("DENOVO_HG002_GFF", Some("DENOVO_HG002_XREF")),
         _ => ("", None),
     };
-    let mut genes = if a.species == "human" && a.annotation.is_none() {
+    let genes = if a.species == "human" && a.annotation.is_none() {
         load_cat()?
     } else {
         let path = need(a.annotation.clone().or(env(var)), &format!("--annotation{}", if var.is_empty() { String::new() } else { format!(" (or {var})") }))?;
@@ -292,21 +297,30 @@ fn load_genes(a: &Args) -> Result<Vec<Gene>> {
         }
         genes
     };
-    let mut v: Vec<Gene> = genes.drain().map(|(id, g)| Gene { id, ..g }).collect();
+    Ok(by_id(genes))
+}
+
+pub(super) fn by_id(genes: Genes) -> Vec<Gene> {
+    let mut v: Vec<Gene> = genes.into_iter().map(|(id, g)| Gene { id, ..g }).collect();
     v.sort_by(|a, b| a.id.cmp(&b.id));
-    Ok(v)
+    v
+}
+
+/// The place of a gene id in genes sorted by id.
+pub(super) fn position(genes: &[Gene], id: &str) -> Option<usize> {
+    genes.binary_search_by(|x| x.id.as_str().cmp(id)).ok()
 }
 
 // ---------- a copy or transcript -> its gene ----------
 
-struct Index<'a> {
+pub(super) struct Index<'a> {
     genes: &'a [Gene],
     /// contig, strand -> exons (start, end, gene) sorted, and the longest one
     exons: HashMap<(&'a str, &'a str), (Vec<(i64, i64, usize)>, i64)>,
 }
 
 impl<'a> Index<'a> {
-    fn new(genes: &'a [Gene]) -> Self {
+    pub fn new(genes: &'a [Gene]) -> Self {
         let mut exons: HashMap<_, (Vec<_>, i64)> = HashMap::new();
         for (i, g) in genes.iter().enumerate() {
             for &(s, e) in &g.exons {
@@ -320,8 +334,9 @@ impl<'a> Index<'a> {
     }
 
     /// The gene that shares the most exon bases, protein-coding genes first (a long non-coding model over a coding gene would
-    /// take the copy from the gene the truth is about); the larger id on a tie.
-    fn gene(&self, chrom: &str, strand: &str, ex: &[Iv]) -> Option<usize> {
+    /// take the copy from the gene the truth is about); the larger id on a tie. A strand that is not `-` stands for `+`.
+    pub fn gene(&self, chrom: &str, strand: &str, ex: &[Iv]) -> Option<usize> {
+        let strand = if strand == "-" { "-" } else { "+" };
         let (v, longest) = self.exons.get(&(chrom, strand))?;
         let mut share: HashMap<usize, i64> = HashMap::new();
         for &(s, e) in ex {
@@ -336,14 +351,9 @@ impl<'a> Index<'a> {
     }
 }
 
-/// `.` and anything else that is no strand stands for `+`
-fn strand(s: &str) -> &'static str {
-    if s == "-" { "-" } else { "+" }
-}
-
-/// transcript -> contig, strand, sorted exons
-fn transcripts(path: &str) -> Result<IndexMap<String, (String, &'static str, Vec<Iv>)>> {
-    let mut tx: IndexMap<String, (String, &'static str, Vec<Iv>)> = IndexMap::new();
+/// transcript -> contig, strand as written, sorted exons
+pub(super) fn transcripts(path: &str) -> Result<IndexMap<String, (String, String, Vec<Iv>)>> {
+    let mut tx: IndexMap<String, (String, String, Vec<Iv>)> = IndexMap::new();
     rows(path, 9, |c| {
         if c[2] == "exon" {
             let t = quoted(c[8], "transcript_id \"").context("an exon without transcript_id")?;
@@ -354,7 +364,9 @@ fn transcripts(path: &str) -> Result<IndexMap<String, (String, &'static str, Vec
             if x.0 != c[0] {
                 x.0 = c[0].into();
             }
-            x.1 = strand(c[6]);
+            if x.1 != c[6] {
+                x.1 = c[6].into();
+            }
             x.2.push(exon(c)?);
         }
         Ok(())
@@ -374,7 +386,7 @@ fn load_families(path: &str, idx: &Index) -> Result<BTreeMap<String, BTreeSet<us
         }
         let [f, ch, st, ex] = col.context("no header line")?;
         ensure!(c.len() > f.max(ch).max(st).max(ex), "a short line");
-        if let Some(g) = idx.gene(c[ch], strand(c[st]), &blocks(c[ex])?) {
+        if let Some(g) = idx.gene(c[ch], c[st], &blocks(c[ex])?) {
             fams.entry(c[f].into()).or_default().insert(g);
         }
         Ok(())
@@ -598,22 +610,38 @@ fn gorilla_family(g: &Gene) -> Option<&'static str> {
     FAMILIES.iter().rev().find(|(_, n, t)| is(&g.name, n, t) || is(&g.desc, n, t)).map(|f| f.0)
 }
 
+/// The LABEL=GTF arguments.
+pub(super) fn labelled(arms: &[String]) -> Result<Vec<(&str, &str)>> {
+    arms.iter().map(|x| x.split_once('=').with_context(|| format!("not LABEL=GTF: {x}"))).collect()
+}
+
+/// (family, gene id) of a table family, class, gene with one header line
+pub(super) fn listed(path: &str) -> Result<Vec<(String, String)>> {
+    open_text(path)?.lines().skip(1).map(|l| {
+        let l = l?;
+        let [f, _, g] = l.splitn(4, '\t').take(3).collect::<Vec<_>>()[..] else { bail!("{path}: fewer than three columns: {l}") };
+        Ok((f.into(), g.into()))
+    }).collect()
+}
+
+/// [`listed`] as places in `genes`; every gene must be there.
+pub(super) fn targets(path: &str, genes: &[Gene]) -> Result<Vec<(String, usize)>> {
+    listed(path)?.into_iter().map(|(f, g)| Ok((f, position(genes, &g).with_context(|| format!("{path}: {g} is no gene of the annotation"))?))).collect()
+}
+
 /// Per family and assembler: copies with a spliced transcript, share of its junctions whose two ends are exon block ends of
 /// the copy, spliced transcripts. A copy is expressed when any assembler models it.
 fn tools(a: &Args) -> Result<()> {
     ensure!(a.targets.is_some() || matches!(a.species.as_str(), "human" | "gorilla"), "pair-score --tools: no named families for {} (give --targets)", a.species);
-    let runs: Vec<(&str, &str)> = a.inputs.iter().map(|x| x.split_once('=').with_context(|| format!("not LABEL=GTF: {x}"))).collect::<Result<_>>()?;
+    let runs = labelled(&a.inputs)?;
     let genes = load_genes(a)?;
     let idx = Index::new(&genes);
     let mut fams: IndexSet<String> = IndexSet::new();
     let mut member: HashMap<usize, usize> = HashMap::new(); // gene -> family
     if let Some(t) = &a.targets {
         let mut listed: IndexMap<String, BTreeSet<usize>> = IndexMap::new();
-        for l in open_text(t)?.lines().skip(1) {
-            let l = l?;
-            let [f, _, g] = l.splitn(4, '\t').take(3).collect::<Vec<_>>()[..] else { bail!("{t}: fewer than three columns: {l}") };
-            let i = genes.binary_search_by(|x| x.id.as_str().cmp(g)).ok().with_context(|| format!("{t}: {g} is no gene of the annotation"))?;
-            listed.entry(f.into()).or_default().insert(i);
+        for (f, i) in targets(t, &genes)? {
+            listed.entry(f).or_default().insert(i);
         }
         for (f, gs) in listed {
             let f = fams.insert_full(f).0;
