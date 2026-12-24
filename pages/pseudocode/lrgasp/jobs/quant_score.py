@@ -19,7 +19,7 @@ def keyed(run, arm, chains=True):
             if f[6] not in '+-' or int(f[4]) < int(f[3]): bad.add(k)
             ex.setdefault(k, [f[6], []])[1].append((int(f[3]), int(f[4])))
     if READING == 'B': tot = sum(tpm.values()); tpm = {k: v / tot * 1e6 for k, v in tpm.items()}
-    ids = [k for k in ex if k not in bad]; name = {f't{i + 1}': k for i, k in enumerate(ids)}   # prep.py numbering
+    ids = [k for k in ex if k not in bad]; name = {f't{i + 1}': k for i, k in enumerate(ids)}   # the numbering of rustle chain-eval prep
     cl = pd.read_csv(f'{RUN}/run/{run}/sq_{arm}/x_classification.txt', sep='\t', usecols=['isoform', 'chrom', 'structural_category', 'associated_transcript'])
     assert len(cl) == len(ids), (run, arm, len(cl), len(ids))
     out = collections.Counter(); n_fsm = 0; keymap = {}

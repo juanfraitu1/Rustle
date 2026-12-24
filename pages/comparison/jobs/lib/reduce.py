@@ -2,7 +2,7 @@
 """reduce.py score | mm | prev OLD_BUILD_DIR : the large files of the scoring runs -> the small tables build/build.py reads (../../tables).
 score : $PAGES_RUNS/score/STEM (3a_score.sbatch, 3b_fair.sbatch) -> tables/score/STEM: the small text tables as they are, the gffcompare summaries
         (cmp.stats, the tool's install path taken out of the command line) and sqanti.json = the counts of SQANTI3's x_classification.txt files
-        (structural category x mono / multi-exon; function sqc of the former build.py) + transcripts dropped by prep.py.
+        (structural category x mono / multi-exon; function sqc of the former build.py) + transcripts dropped by rustle chain-eval prep.
 mm    : $PAGES_RUNS/mm/{a1,or} (3c_mm_score.sh, 3d_mm_sets.sbatch) -> tables/mm/{a1,or}: the tables as they are + flx.json (fl_extra of the former mm_tab.py).
 prev  : one-off, already done: the build folder of 2026-12-08 -> tables/prev = what build.py checks every NON-Rustle number against (S.json, cmp.stats)
         and the other tools' SQANTI3 counts against CAT (cat_sqanti/STEM.json, from 2d_tools_sqanti_cat.sbatch). Redo only when another tool is rerun.

@@ -1,5 +1,5 @@
 #!/bin/bash
-# 3c_mm_score.sh a1|or (run from jobs/; 2b_tools_mm.sbatch ends with it; rerun it alone after new Rustle runs): Y-ampliconic families copy by copy (rustle pair-score --tools), exact RefSeq chains at those genes (rustle copy-score y-chains), whole-sample table (score.py)
+# 3c_mm_score.sh a1|or (run from jobs/; 2b_tools_mm.sbatch ends with it; rerun it alone after new Rustle runs): Y-ampliconic families copy by copy (rustle pair-score --tools), exact RefSeq chains at those genes (rustle copy-score y-chains), whole-sample table (rustle chain-eval table)
 set -uo pipefail
 source ${SLURM_SUBMIT_DIR:-.}/env.sh; n=$1; A=$PAGES_RUNS; D=$A/mm/$n
 [ -z "$RUSTLE_ENV" ] || source $RUSTLE_ENV; export PATH=$PAGES_PATH:$PATH RUSTLE_REPO; : "${DENOVO_GGO_GFF:?gorilla RefSeq GFF3 (GGO_genomic.gff)}"; export DENOVO_GGO_GFF
@@ -15,5 +15,5 @@ else $RUSTLE_BIN/rustle copy-score y-targets > $D/targets.tsv; fi
 [ "$(wc -l < $D/targets.tsv)" -gt 5 ] || { echo "BAD targets"; exit 1; }; tg=(--targets $D/targets.tsv)
 $RUSTLE_BIN/rustle pair-score --tools --species $sp "${tg[@]}" --sets $D/copies.sets.tsv "${arms[@]}" > $D/copies.tsv 2> $D/copies.err
 $RUSTLE_BIN/rustle copy-score y-chains $REF $D/yag.genes.tsv "${arms[@]}" > $D/chains.tsv
-python3 $PL/score.py $REF "${arms[@]}" "-FLAIR_page=$FL" > $D/whole.txt
+$CE table $REF "${arms[@]}" "-FLAIR_page=$FL" > $D/whole.txt
 cat $D/copies.tsv $D/chains.tsv $D/whole.txt

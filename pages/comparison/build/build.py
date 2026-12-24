@@ -45,7 +45,7 @@ def guided(d, old):
     return dict(hid=int(re.search(r'hidden chains (\d+)', L[0]).group(1)), u=int(open(d + '/union.txt').read().split()[1]), pts=pts)
 GT = [('Rustle', 'Rustle guided', 's1'), ('StringTie', 'StringTie -G', 's2'), ('FLAIR', 'FLAIR guided', 's3'), ('IsoQuant', 'IsoQuant guided', 's4')]
 def gall(d, n):
-    """score/ID/gcheck.txt (guided_check/gcheck.py): the guided runs against ALL of RefSeq, guide and hidden transcripts alike = the definitions of view 1 (user 2026-12-10).
+    """score/ID/gcheck.txt (rustle chain-eval guided-classes): the guided runs against ALL of RefSeq, guide and hidden transcripts alike = the definitions of view 1 (user 2026-12-10).
     Returns the union (RefSeq chains found by any guided run) and one row per run as in view 1: name, distinct chains, RefSeq matches, sensitivity, precision, colour."""
     X = [l.rstrip('\n').split('\t') for l in open(d + '/gcheck.txt')]
     assert [x[0] for x in X[:4]] == ['hidden', 'union', 'guided', 'arm'] and len(X) == 12 and int(X[0][1]) == n['g']['hid'], d
@@ -209,7 +209,7 @@ h = sub(h, '>3. Tied secondaries only</button>', '>3. Multimapper switches on (e
 h = sub(h, '</i>Rustle, ties only</span>', '</i>%s</span>' % LAB5)
 h = sub(h, '5:"tied-only"', '5:"default-seeding"'); h = sub(h, 'const route=()=>{const hs=location.hash.slice(1);ANN=', 'const route=()=>{const hs=location.hash.slice(1).replace("tied-only","default-seeding");ANN=')   # links to the old name still open view 3
 h = sub(h, 'lab=hollow?"":n;', r'lab=hollow?"":n.replace(/ \(primary \+.*\)$/,"");')   # the point label stays short; the legend has the full name
-# Rustle cut to IsoQuant's number of correct transcripts (iqcut.py = the function of artifact_refresh_2026-12-01/build.py)
+# Rustle cut to IsoQuant's number of correct transcripts (rustle chain-eval cut = the function of artifact_refresh_2026-12-01/build.py)
 (go, gi), (ho, hi) = [[float(x) for x in open(T + '/score/%s/iqcut.txt' % s).read().split()] for s in ('OR6737', 'A119b')]; print('IsoQuant cut', go, gi, ho, hi); assert go > gi and ho > hi
 h, k = re.subn(r'Rustle is the more precise \([\d.]+ against ([\d.]+) on gorilla OR6737, [\d.]+ against ([\d.]+) on human A119b\)\.',
                lambda mm: 'Rustle is the more precise (%.3f against %.3f on gorilla OR6737, %.3f against %.3f on human A119b).' % (go, gi, ho, hi) if ('%.3f' % gi, '%.3f' % hi) == mm.groups() else mm.group(0), h); assert k == 1 and '(%.3f against' % go in h

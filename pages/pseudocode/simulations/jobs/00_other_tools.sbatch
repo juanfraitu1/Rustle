@@ -2,7 +2,7 @@
 #SBATCH -N1 -n1 -c 72 -t 20:00:00
 # usage: sbatch -J SET 00_other_tools.sbatch     (SET = dme mmu dre sce es heart; export RUN RUSTLE RUSTLE_BIN first, see config.sh)
 # StringTie, IsoQuant and FLAIR on one dataset, without and with the guide. Run ONCE: a change of a Rustle default does not touch these.
-# The guide = the answer key / annotation with 5/16 of its transcripts hidden (pages/lib/guide.py split); heart uses the guide of es.
+# The guide = the answer key / annotation with 5/16 of its transcripts hidden (rustle chain-eval split); heart uses the guide of es.
 # Commands of the runs behind the published page (17 Nov to 14 Dec 2026). Not re-run for this folder: see HOWTO, "not reproduced".
 set -uo pipefail
 H=$(cd "$(dirname "$0")" && pwd); [ -f "$H/config.sh" ] || H=$SLURM_SUBMIT_DIR; . $H/config.sh; . $H/paths.sh $SLURM_JOB_NAME
@@ -17,10 +17,10 @@ run iq_dn $ISOQUANT -d pacbio_ccs --bam $BAM --reference $FA -o $O/iq_dn -p x -t
   fl_gd() { flair correct -q $O/flair.bed -f $GP.guide.gtf -o $O/fl_c -t 18 && flair collapse -q $O/fl_c_all_corrected.bed -g $FA -r $TMPDIR/reads.fastq -f $GP.guide.gtf -o $O/fl_gd -t 18 --trust_ends --temp_dir $TMPDIR/fl; }
   run fl_gd fl_gd ) &
 if [ $n != sce ]; then
-  [ -s $GP.guide.gtf ] || python3 $PL/guide.py split $REF $GP || exit 1
+  [ -s $GP.guide.gtf ] || $CE split $REF $GP || exit 1
   sed 's/transcript_id "/transcript_id "T./' $GP.guide.gtf > $O/g.guide.iq.gtf
   run st_gd $S -L -p 8 -G $GP.guide.gtf -o $STG $BAM &
-  run support python3 $PL/guide.py support $BAM $GP.guide.gtf $SUP &
+  run support $CE support $BAM $GP.guide.gtf $SUP &
   run iq_gd $ISOQUANT -d pacbio_ccs --bam $BAM --reference $FA -o $O/iq_gd -p x -t 18 --genedb $O/g.guide.iq.gtf &
 fi
 wait; echo "end $SECONDS s"

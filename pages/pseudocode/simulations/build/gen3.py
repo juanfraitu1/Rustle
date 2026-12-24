@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """gen3.py PAGE.html: add (or refresh) the gffcompare class-code figure and the SQANTI3 figure, from ../tables/class_codes.tsv and
-../tables/sqanti_categories.tsv (jobs/reduce_class_codes.py, jobs/reduce_sqanti.py). Same grouping and colours as the class-code tab of the comparison page. Run after gen2.py."""
+../tables/sqanti_categories.tsv (rustle chain-eval class-codes, sqanti-codes). Same grouping and colours as the class-code tab of the comparison page. Run after gen2.py."""
 import collections, os, re, sys
 T_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tables')
 SETS = [('dme', 'Fly, simulated'), ('mmu', 'Mouse, simulated'), ('dre', 'Zebrafish, simulated'), ('es', 'Mouse ES cells, real'), ('heart', 'Mouse heart, real')]
