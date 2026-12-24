@@ -2095,7 +2095,7 @@ Not supported:
 
 ### Alignment scores inside the EM (row 1921, 2026-11-23): confirmed, small, the default
 The default EM of the labels is counts-only: the `ms` scores decide which loci a read is exactly tied between, and a read
-with a unique best is placed outright. `em_filter.py --weighted 1` makes every alignment within 10 `ms` a candidate with
+with a unique best is placed outright. `rustle em-label --weighted 1` makes every alignment within 10 `ms` a candidate with
 weight exp(-gap) and lets abundance x weight share the read. On planted human families it removes one silent unit wrongly
 labelled `expressed` per run on average (five seeds 23 -> 21 mislabelled silent units, three unseen seeds 12 -> 9) and
 changes no expressed unit, the 10-fold unequal-expression scenario included; gorilla unchanged. A softer weight (T = 5)
@@ -2107,7 +2107,7 @@ locus with exactly two reads and a similar relative one substitution away is whe
 `PREREG_weighted_em_2026-11-23.md`.
 
 ### Sequences among copies the reference cannot separate (row 1926, opt-in)
-`RUSTLE_COPIES_SEQUENCES=1` runs `tools/recurrence_test.py` on the stage's assembly, BAM and score table:
+`RUSTLE_COPIES_SEQUENCES=1` runs `rustle recurrence-test` on the stage's assembly, BAM and score table:
 loci joined by exactly tied reads form a group; its tied reads are read at loci of the group, split by intron chain;
 differences from the reference that recur are candidate sequences; IsoCon's statistical test (reads carrying every
 separating variant, per-read error probabilities, Raghavan's bound, iterative merge at 0.01) decides which are real.
@@ -2131,7 +2131,7 @@ planted reads (units and labels unchanged; the extra rescued silent units are al
 KB3781 (annotated copies 34 -> 37 and 27 -> 28 at equal junction precision; rescued loci 445 -> 1,688 and 161 -> 514).
 Saves one whole-genome assembly per sample (about 1.9 h of 5 on HG002). `PREREG_shared_floor1_2026-11-24.md`.
 
-### One pass for the tie-based steps (`tools/tie_table.py`, 2026-11-24)
+### One pass for the tie-based steps (`rustle tie-table`, 2026-11-24)
 The labels and the sequence test both need, for every read with a second alignment within 10 `ms` of its best, the loci
 its alignments fall on. That pass over the BAM is now made once, by whichever step runs first, and written as
 `PREFIX.copies.ties.tsv.gz` (read, locus, `ms` gap to the read's best, best `ms`, and since 2026-12-07 `primary` = 1 on the
@@ -2179,14 +2179,14 @@ it over the read floor), `tied_only` (N = 0). Products:
   tied with their spliced parent (207 reads).
 
 ### The EM's share of each tied read (opt-in, 2026-11-25)
-`RUSTLE_COPIES_SHARES=1` (or `em_filter.py --shares FILE.tsv.gz`, with the weighted EM) writes `PREFIX.copies.shares.tsv.gz`: one
+`RUSTLE_COPIES_SHARES=1` (or `rustle em-label --shares FILE.tsv.gz`, with the weighted EM) writes `PREFIX.copies.shares.tsv.gz`: one
 row per tied read and candidate locus with the `ms` gap and the share of the read the EM gives that locus (shares of a
 read sum to 1). OR6737: 14,364 tied reads, 35,088 rows; labels and GTF unchanged by the option. A share is how the EM
 divides a read between loci it cannot tell apart, not where the read came from.
 
 ### Where each read went (opt-in stage `provenance`, 2026-11-23)
 `tools/rustle_pipeline.sh provenance --bam B --fasta G --out PREFIX` (after `assemble`; uses `PREFIX.copies.gtf` when it is
-there) writes, with `tools/read_provenance.py`:
+there) writes, with `rustle provenance`:
 - `PREFIX.provenance.reads.tsv.gz`: one row per primary alignment: the transcript the read supports and how (exact;
   exact after a junction replacement, old > new; a shorter read of one transcript; a piece of several; unspliced; none
   and why), whether the short-exon repair rewrote it, whether it is a near-tied multimapper, its gene's `copies_status`, and
@@ -2217,7 +2217,7 @@ test, a separate rule that needs the reads. One fact the port brought out: the a
 BEFORE it regroups genes (ids ending `.rgN`, `.fusN`); the script judges each transcript in the gene it had then.
 Against a normal run (snapping, spliced share, rescue, replacement on): 70,124 of its 70,181 transcripts are kept by the
 Python rules too, which keep 1,566 more.
-With `read_provenance.py --unpolished U.gtf --reasons R.tsv` the reads whose chain "passed the floor but has no
+With the provenance script's options `--unpolished U.gtf --reasons R.tsv` (removed 2026-12-24) the reads whose chain "passed the floor but has no
 transcript" get the rule by name: on OR6737 108,044 of 121,013 such reads (frac 96,115; ret 10,928; ism 1,001); 12,969
 stay "removed by a later rule". These reasons come from the rules applied before snapping, so they are close, not
 exact.
@@ -2527,7 +2527,7 @@ copies is right in 0.857 (0.994 when a PSV that holds across people agrees). It 
 The identity bar is where reads start to confuse paralogs (row 2608, 211,698 simulated reads from the 3,529 family loci of a testis run): with a partner below 0.97 a read has an equal or near-tied place on another locus 0.017 of the time, at 0.97-0.99 0.053, at 0.99-0.995 0.122, at 0.995-0.999 0.295, at >= 0.999 0.876. The simulation gives each paralog random differences; real alleles can carry the partner's bases (NPIP), so the real edge may lie lower. The cover bar (0.8) is untested. Glossary: `docs/REFERENCE.md`.
 
 ### Coverage along the locus in the EM of the labels (opt-in tool, row 2205, 2026-12-07; NOT a candidate)
-`tools/em_filter.py --coverage 2` (with `--weighted`; model in `coverage_term.py`, oarfish's coverage term on
+`tools/em_filter.py --coverage 2` (not in `rustle em-label`; with `--weighted`; model in `coverage_term.py`, oarfish's coverage term on
 loci): a tied read's candidate at a locus whose reads pile on one part of it is down-weighted. Not wired into the driver.
 Tested on 18 planted sets against today's labels (`docs/PREREG_coverage_term_2026-12-07.md`): shadow labels on silent
 units fall 36 -> 27, but expressed units called `homology_only` rise 28 -> 59. A silent copy that tied reads reach is
@@ -2602,7 +2602,7 @@ rustle copies-bench plant --from-run PREFIX.gtf PREFIX.fam.copies.tsv GENOME.fa 
 tools/run_tools.sh DIR SC GENOME.fa OUT [THREADS]      # one BAM, every tool, score.tsv, units.tsv, reads.txt
 rustle copies-bench score DIR SC [--families] LABEL=GTF ...       # copy and isoform recall / precision
 rustle copies-bench units DIR GENOME.fa ; rustle copies-bench units-score DIR SC [--families F1,F2] LABEL=GTF ...
-em_filter.py ASSEMBLY.gtf BAM AS_TABLE OUT [--label]   ; label_score.py DIR SC LABELLED.gtf OTHER=GTF ...
+rustle em-label ASSEMBLY.gtf BAM AS_TABLE OUT --ties TIES.tsv.gz [--drop]   ; label_score.py DIR SC LABELLED.gtf OTHER=GTF ...
 bench/copies_families/isocon_arm.sh DIR SC GENOME.fa OUT ; rustle copies-bench tied-share LOCI.gtf BAM AS_TABLE TRUTH.tsv OUT
 ```
 Scenarios: E every copy `--reads`; D one copy 10 x, the others a third; S half the copies of a family silent.
@@ -2700,7 +2700,7 @@ Exact ties are 41% of planted reads; the primary sits on the true copy for 31-41
 true copy in 19 of 3,309; the legacy `assign` stage assigns 1 of 3,125. Near ties (rival 1-10 `ms` below) are 96-99%
 right as placed. So the decision is per copy, not per read. Pairwise decisive-read verdicts (`tools/copy_verdicts.py`)
 fail (42 -> 40 false copies): a silent copy that matches two expressed copies at different places is refuted by
-neither. The joint EM test (`em_filter.py`) is what works.
+neither. The joint EM test (`rustle em-label`) is what works.
 
 ### Silent relatives and the paralog layer
 **Low-scoring secondaries carry them** (row 1909, planted): a silent locus reached by >= 2 reads of its expressed relative.
@@ -2886,7 +2886,7 @@ The single-exon gap to FLAIR on planted reads is a benchmark figure, not lost ge
 
 ### Alignment scores inside the EM (row 1921, 2026-11-23): confirmed, small, the default
 The default EM of the labels is counts-only: the `ms` scores decide which loci a read is exactly tied between, and a read
-with a unique best is placed outright. `em_filter.py --weighted 1` makes every alignment within 10 `ms` a candidate with
+with a unique best is placed outright. `rustle em-label --weighted 1` makes every alignment within 10 `ms` a candidate with
 weight exp(-gap) and lets abundance x weight share the read. On planted human families it removes one silent unit wrongly
 labelled `expressed` per run on average (five seeds 23 -> 21 mislabelled silent units, three unseen seeds 12 -> 9) and
 changes no expressed unit, the 10-fold unequal-expression scenario included; gorilla unchanged. A softer weight (T = 5)

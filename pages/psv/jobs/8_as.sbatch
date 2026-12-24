@@ -15,4 +15,4 @@ cd ../real; python3 $J/real_hg.py > hg_truth.tsv & python3 $J/gaps.py $PSV_WTC11
 ( cd ../self; for h in mat pat; do for i in $(seq 0 29); do python3 $J/self.py score $h $h.bam $h.p$i $i 30 || echo "FAILED self $h $i" & done; done; wait; cat mat.p* pat.p* > self.tsv; rm mat.p* pat.p*; python3 $J/self.py table > table.txt ) &
 wait; echo "real + self $SECONDS s"; wc -l *.tsv
 cd $PSV_RUN; for s in data dots; do python3 $J/$s.py $T || echo "FAILED $s"; done; python3 $J/agg.py full/*.tsv > agg.txt; python3 $J/why.py > why.txt 2>&1; tail -20 why.txt; cat self/table.txt; ls -la $T | wc -l; echo "done $SECONDS s"
-python3 $J/numbers.py $T/page.json real/hg_truth.tsv   # update build/as_text.py from this, why.txt and self/table.txt
+python3 $J/table_numbers.py $T/page.json real/hg_truth.tsv   # update build/as_text.py from this, why.txt and self/table.txt

@@ -1,4 +1,4 @@
-"""numbers.py PAGE.json HG_TRUTH.tsv : the numbers typed into the page's text, for either score (checked: on the ms run of 22 Dec 2026 it gives every published one)"""
+"""table_numbers.py PAGE.json HG_TRUTH.tsv : the numbers typed into the page's text, for either score (checked: on the ms run of 22 Dec 2026 it gives every published one)"""
 import json,sys
 for lab,pj,real in ((sys.argv[1],sys.argv[1],sys.argv[2]),):
     D=json.load(open(pj));print('=====',lab)

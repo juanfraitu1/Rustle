@@ -2,8 +2,7 @@
 """Row 2600 (PREREG.md). sweep.py templates OUT.pkl | reads TPL.pkl RATE OUT.fa | score TPL.pkl IN.bam OUT.tsv [PART PARTS] | --selftest"""
 import sys, os, gzip, json, pickle, collections, zlib
 import numpy as np
-sys.path.insert(0, os.environ.get('RUSTLE_REPO', '') + '/tools')   # psv_labels.py
-from psv_labels import compact, votes
+from psv_votes import compact, votes
 F = os.environ.get('PSV_FAMSIM', '')                              # jobs/env.sh
 CHM = os.environ.get('CHM13_FA', '')
 COMP = str.maketrans('ACGTN', 'TGCAN'); REPS = {'A': 3, 'B': 30, 'H': 15}

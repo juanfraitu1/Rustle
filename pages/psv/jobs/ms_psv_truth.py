@@ -6,12 +6,12 @@
     ms_psv_truth.py --selftest
 
 Per read: P = the primary, R = the other alignment with the highest ms (the first on equal ms); lead = ms(P) - ms(R).
-Votes (psv_labels.votes): read positions that are = at one place and X at the other; v_P, v_R; PSV call = the place with
+Votes (psv_votes.py): read positions that are = at one place and X at the other; v_P, v_R; PSV call = the place with
 more votes. Truth for the pair, from the table's origin loci: only P fits, only R fits, both fit, neither, unjudged.
 Counts are weighted to the sample like row 2002's (as_ms_grid.py); [n] = sampled reads."""
 import sys, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from psv_labels import compact, votes
+from psv_votes import compact, votes
 BINS = ('below a rival', '0', '1-5', '6-10', '> 10'); MARG = ('0', '1', '2', '>= 3')
 def lb(d): return BINS[0] if d < 0 else BINS[1] if d == 0 else BINS[2] if d <= 5 else BINS[3] if d <= 10 else BINS[4]
 def mb(m): return MARG[min(m, 3)]

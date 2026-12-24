@@ -1,7 +1,7 @@
 # env.sh: sourced by every job here. Submit the jobs from this folder (jobs/). Set the variables in the shell, or edit the defaults.
 : "${PSV_RUN:?run root: the jobs write tpl.pkl full/ tops/ real/ own/ self/ under it (about 13 GB)}"
 : "${PSV_PATH:?directories, colon-separated, with python3 (pysam, numpy), minimap2 2.30 and samtools}"
-RUSTLE_REPO=${RUSTLE_REPO:-$HOME/Rustle}   # tools/psv_labels.py
+RUSTLE_REPO=${RUSTLE_REPO:-$HOME/Rustle}
 : "${CHM13_FA:?CHM13 v2.0 FASTA with .fai}"
 : "${CHM13_MMI:?minimap2 index of CHM13_FA (minimap2 -x splice -I8G -d)}"
 : "${PSV_FAMSIM:?folder with fam.json, counterparts.tsv, haps/mat.fa.gz, haps/pat.fa.gz (HG002 v1.1, bgzip + faidx), annot/chm13v2.0_CAT_Liftoff.slim.gff3.gz}"

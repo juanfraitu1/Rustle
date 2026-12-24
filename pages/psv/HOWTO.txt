@@ -37,7 +37,6 @@ RECALCULATE (cluster; every job well under 1 h on one 72-core node, about 13 GB 
   Set in the shell (jobs/env.sh stops when one is missing), then submit from jobs/:
     PSV_RUN      run root, the jobs write under it
     PSV_PATH     directories with python3 (pysam, numpy), minimap2 2.30, samtools
-    RUSTLE_REPO  the Rustle repository (tools/psv_labels.py); default $HOME/Rustle
     CHM13_FA     CHM13 v2.0 FASTA (+ .fai);  CHM13_MMI  its index, minimap2 -x splice -I8G -d
     PSV_FAMSIM   folder of row 1797 with fam.json (the 419 truth families), counterparts.tsv (their counterparts on HG002's
                  haplotypes), haps/mat.fa.gz + pat.fa.gz (HG002 v1.1, bgzip, faidx), annot/chm13v2.0_CAT_Liftoff.slim.gff3.gz
@@ -63,7 +62,7 @@ RECALCULATE (cluster; every job well under 1 h on one 72-core node, about 13 GB 
     99.3 % of 3,653 ties, 4 fixed / 27 broken, 99.88 %, 94 %, 3,551       real/hg_truth.tsv (step 4); the script that
                                                                           counted them was not kept in the run folder
     section "PSVs from many people's genomes" (412 / 15, 149 / 3, 21 %)   row 2604, workspace r2602_panel_psv, Rustle
-                                                                          tools/panel_psv.py; fixed text and data in
+                                                                          `rustle panel-psv`; fixed text and data in
                                                                           src.html, nothing here recalculates it
 
 WHAT WAS CHECKED, WHAT DIFFERS FROM THE RUN OF 22 DECEMBER
@@ -79,7 +78,7 @@ WHAT WAS CHECKED, WHAT DIFFERS FROM THE RUN OF 22 DECEMBER
   Not rerun: 4_real, 5_own, 6_self (inputs unchanged, scripts changed only in their paths).
 
 OUTSIDE DEPENDENCIES
-  Rustle tools/psv_labels.py (compact, votes). minimap2 2.30, samtools, python 3.12 with pysam and numpy.
+  jobs/psv_votes.py. minimap2 2.30, samtools, python 3.12 with pysam and numpy.
   CHM13 v2.0 and its CAT / Liftoff annotation; HG002 v1.1 maternal and paternal assemblies.
   Row 1797's family truth and counterparts (fam.json, counterparts.tsv), row 1785's read truth, row 1776's selected
   HG002 reads; the slim BAMs of WTC11 (LRGASP), A119b and HG002 Kinnex.
@@ -89,5 +88,5 @@ THE AS SUBTAB (added 22 December 2026, served from as/)
   Same reads, same alignments, same primary; lead, ties and runners-up by AS instead of ms. build.py writes both pages from
   the one template: tables -> OUTDIR, tables_as -> OUTDIR/as. build/as_text.py holds the wording and typed numbers that
   differ, and stops when a sentence of src.html it replaces has changed. jobs/8_as.sbatch remakes tables_as (7 min, no
-  mapping); jobs/numbers.py prints the typed numbers for either score. 8_as.sbatch is the run's script with the paths
+  mapping); jobs/table_numbers.py prints the typed numbers for either score. 8_as.sbatch is the run's script with the paths
   taken from the environment and was not rerun in that form. The panel section (row 2604) exists for ms only.

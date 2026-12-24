@@ -16,7 +16,7 @@ if [ ! -s x.bam ]; then
   minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p "${MAP_P:-0.1}" --secondary=yes -t "$T" "$FA" "$P/$SC.fq" 2> mm.err | samtools sort -@ 4 -o x.bam - && samtools index x.bam || { say "align FAILED"; exit 2; }
 fi
 "$BIN/rustle" as-table --bam x.bam --out x.bam.as_table.tsv --threads 8 > as_table.log 2>&1 || say "as_table FAILED"
-UNPOOL=${UNPOOL:-0} "$BIN/rustle" copies-bench tied-share "$P/loci.gtf" x.bam x.bam.as_table.tsv "$P/$SC.truth.tsv" reads.txt 8 > reads.log 2>&1 || say "read provenance FAILED"
+UNPOOL=${UNPOOL:-1} "$BIN/rustle" copies-bench tied-share "$P/loci.gtf" x.bam x.bam.as_table.tsv "$P/$SC.truth.tsv" reads.txt 8 > reads.log 2>&1 || say "read provenance FAILED"
 run() { local n=$1 s=$SECONDS; shift; "$@" > "$n.log" 2>&1; say "$n exit $? in $((SECONDS - s)) s"; }
 # COPIES_RUSTLE_ARMS: which Rustle arms run (default all three; the mode needs the secondaries arm before it)
 ARMS=" ${COPIES_RUSTLE_ARMS:-primary good mode} "
@@ -26,12 +26,7 @@ ARMS=" ${COPIES_RUSTLE_ARMS:-primary good mode} "
 # the copies extension: the mode's assembly, a locus kept only when the EM leaves it >= 2 reads (register 1905 / 1906)
 EMW=${COPIES_EM_WEIGHT:-1}   # scores inside the EM, as stage copies since 2026-11-23 (register 1921); COPIES_EM_WEIGHT=0 = counts-only
 em_drop() {  # IN.gtf OUT_PREFIX
-  local in=("$1" "$O/x.bam" "$O/x.bam.as_table.tsv") ties=$2.ties.tsv.gz w=$EMW
-  if [ "$w" = 0 ]; then   # the exact ties alone, all of one weight
-    w=1; "$BIN/rustle" tie-table "${in[@]}" "$ties" --threads 8 && gunzip -c "$ties" | awk -F'\t' 'NR < 3 || $3 == 0' | gzip -c > "$ties.tmp" && mv "$ties.tmp" "$ties" || return 1
-  fi
-  "$BIN/rustle" em-label "${in[@]}" "$2" --ties "$ties" --threads 8 --weighted "$w" || return 1
-  awk -F'\t' 'NR == FNR { if ($6 == "homology_only") gone[$1]; next } !(match($9, /gene_id "[^"]+"/) && (substr($9, RSTART + 9, RLENGTH - 10) in gone))' "$2.em.tsv" "$2.gtf" > "$2.gtf.tmp" && mv "$2.gtf.tmp" "$2.gtf"
+  "$BIN/rustle" em-label "$1" "$O/x.bam" "$O/x.bam.as_table.tsv" "$2" --ties "$2.ties.tsv.gz" --threads 8 --min-em 2 --drop --weighted "$EMW"
 }
 if [[ $ARMS == *" mode "* ]] && [ -s "$O/rg.multicopy.gtf" ]; then run rustle_mode_em em_drop "$O/rg.multicopy.gtf" "$O/rg.copies"; fi
 if [[ $ARMS == *" primary "* ]] && [ -s "$O/rp.gtf" ]; then run rustle_primary_em em_drop "$O/rp.gtf" "$O/rp.copies"; fi

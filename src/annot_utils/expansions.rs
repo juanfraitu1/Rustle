@@ -1,9 +1,11 @@
-//! `annot_utils expansions`: tools/expansions.py in Rust (row 2551), same bytes: full and partial genomic copies of named
-//! genes (row 2506; segments + one-third guard rows 2514 / 2515, arrays row 2512). The script stays the readable reference
-//! and documents the rules; this file follows it function by function (same names). Python orders that matter: genes and
-//! queries in dict insertion order, stable sorts, the first copy of an array gives its strand.
-//! shortcut: a lone carriage return inside a line is not a line break here (Python's text mode makes it one), and option
-//! abbreviations (--fa) are refused (the script then runs); upgrade if either ever shows up.
+//! `rustle expansions` (stage `expansions`): full and partial genomic copies of named genes, from the genome alone (DNA mode;
+//! no reads). Row 2506; segments + one-third guard rows 2514 / 2515, arrays row 2512.
+//!
+//! The copy search of Ren 2026 (pangenome SD genes, workflow rule extract_sequence + best_mapping filter), Guitart 2024
+//! (TBC1D3), Ma 2026 (NPEPPS-TBC1D3) and Dishuck 2025 (NPIP): the genomic body of a gene is aligned to a genome with minimap2
+//! asm20 and every good hit is a copy. Added here: hits are merged into copies, and each copy says which of the gene's exons it
+//! carries, so a partial expansion (a copy holding only some exons) is told from a full one.
+//! -> PREFIX.expansions.tsv (one row per copy), PREFIX.expansions.summary.tsv (one row per gene), PREFIX.expansions.paf
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
 use std::collections::{BTreeSet, HashMap};
@@ -27,6 +29,9 @@ const MM2: [&str; 9] = ["-x", "asm20", "-c", "--secondary=yes", "-N", "10000", "
 pub struct Args {
     #[arg(long)]
     fasta: String,
+    /// the genome --annot describes, when --fasta is another assembly or haplotype (Guitart 2024); no copy is `self` then
+    #[arg(long)]
+    ref_fasta: Option<String>,
     #[arg(long)]
     annot: String,
     #[arg(long)]
@@ -90,16 +95,16 @@ fn get<'a>(a: &[(&'a str, &'a str)], k: &str) -> Option<&'a str> {
 }
 
 #[derive(Clone, Debug)]
-struct Gene {
-    contig: String,
-    s: i64,
-    e: i64,
-    strand: String,
-    name: Option<String>,
+pub(crate) struct Gene {
+    pub contig: String,
+    pub s: i64,
+    pub e: i64,
+    pub strand: String,
+    pub name: Option<String>,
 }
 
 /// genes: id -> record (start 0-based); exons: gene id -> [(s0, e)]. GFF3 or GTF.
-fn read_annot(path: &str) -> Result<(IndexMap<Option<String>, Gene>, HashMap<String, Iv>)> {
+pub(crate) fn read_annot(path: &str) -> Result<(IndexMap<Option<String>, Gene>, HashMap<String, Iv>)> {
     let text = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
     fn or<'a>(a: Option<&'a str>, b: Option<&'a str>) -> Option<&'a str> {
         a.filter(|x| !x.is_empty()).or(b.filter(|x| !x.is_empty())) // Python's `or`
@@ -142,7 +147,7 @@ fn read_annot(path: &str) -> Result<(IndexMap<Option<String>, Gene>, HashMap<Str
 
 use rustle::merge_ivs as merge;
 
-fn overlap(iv: &[(i64, i64)], s: i64, e: i64) -> i64 {
+pub(crate) fn overlap(iv: &[(i64, i64)], s: i64, e: i64) -> i64 {
     iv.iter().map(|&(a, b)| 0.max(e.min(b) - s.max(a))).sum()
 }
 
@@ -353,14 +358,20 @@ fn classify(copy: &GCopy, gene: &Gene, exons_q: &[(i64, i64)], glen: i64) -> (&'
     let cover = span(&copy.qcov) as f64 / glen as f64;
     let k = if copy.t == gene.contig && copy.ts < gene.e && copy.te > gene.s {
         "self"
-    } else if present.is_empty() {
+    } else {
+        class(cover, &present)
+    };
+    (k, cover, present)
+}
+
+fn class(cover: f64, present: &[usize]) -> &'static str {
+    if present.is_empty() {
         "no_exon"
     } else if cover >= FULL {
         "full"
     } else {
         "partial"
-    };
-    (k, cover, present)
+    }
 }
 
 /// classified copy: copy, class, cover, exons present, units
@@ -430,7 +441,7 @@ fn align(a: &Args, q: &IndexMap<String, (Gene, Iv)>, tmp: &Path) -> Result<Vec<u
     let mut f = std::io::BufWriter::new(std::fs::File::create(&fa)?);
     for (qid, (g, _)) in q {
         let mut cmd = Command::new("samtools");
-        cmd.args(["faidx", &a.fasta, &format!("{}:{}-{}", g.contig, g.s + 1, g.e)]);
+        cmd.args(["faidx", a.ref_fasta.as_ref().unwrap_or(&a.fasta), &format!("{}:{}-{}", g.contig, g.s + 1, g.e)]);
         if g.strand == "-" {
             cmd.arg("-i");
         }
@@ -442,9 +453,12 @@ fn align(a: &Args, q: &IndexMap<String, (Gene, Iv)>, tmp: &Path) -> Result<Vec<u
 }
 
 pub fn run(a: Args) -> Result<()> {
-    if !Path::new(&format!("{}.fai", a.fasta)).exists() {
-        bail!("[expansions] {0}.fai missing: run samtools faidx {0}", a.fasta);
+    for f in [Some(&a.fasta), a.ref_fasta.as_ref()].into_iter().flatten() {
+        if !Path::new(&format!("{f}.fai")).exists() {
+            bail!("[expansions] {f}.fai missing: run samtools faidx {f}");
+        }
     }
+    let own = a.ref_fasta.as_ref().is_none_or(|r| *r == a.fasta); // names and places of the annotation hold in --fasta
     let (genes, exons) = read_annot(&a.annot)?;
     let mut q: IndexMap<String, (Gene, Iv)> = IndexMap::new(); // query id -> (gene record, exons in query coordinates)
     for name in a.genes.split(',').map(|g| g.trim_matches(ws)).filter(|g| !g.is_empty()) {
@@ -479,7 +493,7 @@ pub fn run(a: Args) -> Result<()> {
         }
     }
     let mut gl: HashMap<&str, Vec<&Gene>> = HashMap::new();
-    for g in genes.values() {
+    for g in genes.values().filter(|_| own) {
         gl.entry(&g.contig).or_default().push(g);
     }
     let (mut rows, mut summ) = (Vec::new(), Vec::new());
@@ -489,7 +503,10 @@ pub fn run(a: Args) -> Result<()> {
         let exon_bp = |pres: &[usize]| pres.iter().map(|&i| ex[i - 1].1 - ex[i - 1].0).sum::<i64>() as f64;
         let mut cl: Vec<Cl> = Vec::new();
         for c in copies_of(by_q.remove(qid).unwrap_or_default(), glen, a.min_identity) {
-            let (k, cover, present) = classify(&c, g, ex, glen);
+            let (mut k, cover, present) = classify(&c, g, ex, glen);
+            if k == "self" && !own {
+                k = class(cover, &present);
+            }
             // row 2515: Ren 2026's one third
             if !((k == "full" || k == "partial") && c.seg && exon_bp(&present) / (span(ex) as f64) < GUARD) {
                 cl.push((c, k, cover, present, 1));

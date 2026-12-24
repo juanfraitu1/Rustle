@@ -301,8 +301,7 @@ pub enum Cmd {
     /// stderr (register 1973). The port of tools/orient_reads.py, byte for byte; stage `map` runs it for ccs and ont-cdna.
     OrientReads,
     /// The frozen chain score as a filter: OUT = GTF without the multi-exon transcripts whose intron chain scores below
-    /// the model's cut (register 1761 / 1813). The port of `tools/chainscore.py apply` for a `frozen9` model;
-    /// reads RUSTLE_CHAINSCORE_TAU and RUSTLE_TRUNC5_RATIO as the script does. GTF2 is filtered by the same chain list.
+    /// the model's cut (register 1761 / 1813); reads RUSTLE_CHAINSCORE_TAU and RUSTLE_TRUNC5_RATIO. GTF2 is filtered by the same chain list.
     ChainScore {
         model: String,
         gtf: String,
@@ -341,8 +340,8 @@ pub enum Cmd {
         #[arg(long)]
         repick: bool,
     },
-    /// Fit the one-read ranking on labelled feature tables (register 1806). The port of `tools/oneread_tier.py fit`;
-    /// the weights agree with the script's to rounding, not to the last bit (register 2355).
+    /// Fit the one-read ranking on labelled feature tables (register 1806). The weights agree with those of the shipped model's
+    /// fit (a script on numpy) to rounding, not to the last bit (register 2355).
     OneReadFit { model: String, tables: Vec<String> },
     /// Keep the admitted one-read models whose one-read score reaches a cut (register 2250). The port of `tools/oneread_cut.py`.
     OneReadCut { one: String, ranked: String, #[arg(allow_negative_numbers = true)] cut: f64, out: String },
@@ -388,7 +387,7 @@ pub enum Cmd {
         #[arg(default_value_t = 20000)]
         n: usize,
     },
-    /// A seeding pool by rule (register 1942 / 1984 / 2204): the port of `tools/pool_bam.py`, every rule
+    /// A seeding pool by rule (register 1942 / 1984 / 2204): every rule
     /// (`as`, `ms`, `msgap`, `asintron`, `anchor`, `janchor`, `own`, `ownties`); same records, same stdout line.
     PoolBam {
         bam: String,
@@ -430,7 +429,7 @@ pub enum Cmd {
         #[arg(long)]
         fragments: bool,
     },
-    /// Ranked one-read chains that a partner library also carries (register 1808). The port of `tools/oneread_tier.py promote`.
+    /// Ranked one-read chains that a partner library also carries (register 1808).
     OneReadPromote { ranked: String, strict: String, out: String, bams: Vec<String> },
     /// `echo-filter --fragments` (register 2243), the form the driver calls.
     TiedFragments {
@@ -478,7 +477,7 @@ pub enum Cmd {
         #[arg(default_value_t = 16)]
         threads: usize,
     },
-    /// Every one-read chain the default lacks, ranked (register 1806). The port of `tools/oneread_tier.py apply`.
+    /// Every one-read chain the default lacks, ranked (register 1806).
     OneReadRank {
         model: String,
         default: String,
@@ -499,7 +498,7 @@ pub enum Cmd {
         #[arg(long)]
         tail: Option<String>,
     },
-    /// Keep the fraction-dropped chains the chain score rates highly (register 2244). The port of tools/frac_rescue.py.
+    /// Keep the fraction-dropped chains the chain score rates highly (register 2244).
     FracRescue {
         base: String,
         reasons: String,
@@ -520,7 +519,7 @@ pub enum Cmd {
     /// GTF without the weaker shifted-site chains with indels beside the moved intron (stage `shiftdrop`). The port of
     /// `tools/shiftdrop.py` (src/gtf_filters.rs).
     Shiftdrop { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
-    /// Alternative 3' ends as attributes of the transcript lines (stage `altends`). The port of `tools/alt_ends.py`
+    /// Alternative 3' ends as attributes of the transcript lines (stage `altends`).
     /// (src/gtf_filters.rs).
     AltEnds { gtf: String, bam: String, fasta: String, out: String, #[arg(default_value_t = 8)] threads: usize },
     /// FINAL.gtf without the transcripts whose intron > 200 kb is a cross-copy jump, and the table of every such intron
@@ -1281,9 +1280,11 @@ mod gtf_ptc {
     }
 }
 
-/// The chain score in Rust (user goal 2026-12-11): `tools/chain_rules_feat.py` (`load`, `work`), the `frozen9`
-/// design of `chain_rules.py` and the two scripts that use them on the default path (`chainscore.py apply`,
-/// `tools/frac_rescue.py`). The Python files stay the reference (fitting and the other designs live only there).
+/// The chain score (registers 1677, 1761, 1769, 1813): a logistic score of an intron chain from its reads, by the weight files
+/// tools/data/chainscore_*.json (fitted by a script, register 1813). Three designs of the same 23 features: none named = each
+/// column standardised within the sample (r1677); `decile9` = that column plus nine indicators, above its within-sample deciles,
+/// the count of non-GT-AG introns (capped at 2) and the log of the shortest intron (r1769); `frozen9` = the same with the fit
+/// samples' means and deciles, so that a chain's score does not move with the rest of the chain set (r1813, the default).
 /// shortcut: scores can differ from numpy's in the last bit (log, dot product), a chain exactly at the cut could flip;
 /// compared on real samples in register row 2346.
 mod chain_score {
@@ -1401,7 +1402,14 @@ mod chain_score {
             }
         })
     }
+    #[derive(PartialEq)]
+    enum Design {
+        Standard,
+        Decile,
+        Frozen,
+    }
     struct Model {
+        design: Design,
         names: Vec<String>,
         w: Vec<f64>,
         mu: Vec<f64>,
@@ -1413,26 +1421,38 @@ mod chain_score {
     fn model(path: &str) -> Result<Model> {
         let j = json(&std::fs::read(path).with_context(|| format!("read {path}"))?, &mut 0)?;
         let need = |k: &str| j.get(k).ok_or_else(|| anyhow!("{path}: no \"{k}\""));
-        ensure!(matches!(j.get("design"), Some(J::Str(d)) if d == "frozen9"), "{path}: not a frozen9 model; use the Python script for this model");
+        let design = match j.get("design") {
+            None => Design::Standard,
+            Some(J::Str(d)) if d == "decile9" => Design::Decile,
+            Some(J::Str(d)) if d == "frozen9" => Design::Frozen,
+            d => bail!("{path}: a chain score model of the design {d:?}; known: none, decile9, frozen9"),
+        };
+        let frozen = |k: &str| if design == Design::Frozen { need(k)?.nums() } else { Ok(Vec::new()) };
         let J::Arr(names) = need("names")? else { bail!("{path}: names") };
-        let J::Arr(thr) = need("thr")? else { bail!("{path}: thr") };
+        let none = J::Arr(Vec::new());
+        let J::Arr(thr) = (if design == Design::Frozen { need("thr")? } else { &none }) else { bail!("{path}: thr") };
         let J::Num(tau) = need("tau")? else { bail!("{path}: tau") };
         let m = Model {
             names: names.iter().map(|x| if let J::Str(s) = x { Ok(s.clone()) } else { bail!("{path}: names") }).collect::<Result<_>>()?,
             w: need("w")?.nums()?,
-            mu: need("mu")?.nums()?,
-            sd: need("sd")?.nums()?,
+            mu: frozen("mu")?,
+            sd: frozen("sd")?,
             thr: thr.iter().map(J::nums).collect::<Result<_>>()?,
-            mi: need("mi")?.nums()?,
+            mi: frozen("mi")?,
             tau: *tau,
+            design,
         };
         let n = m.names.len();
+        if m.design != Design::Frozen {
+            ensure!(m.w.len() == if m.design == Design::Decile { 10 * n + 3 } else { n + 1 }, "{path}: weight count");
+            return Ok(m);
+        }
         ensure!(m.mu.len() == n && m.sd.len() == n && m.thr.len() == n && m.mi.len() == 2, "{path}: lists of unequal length");
         ensure!(m.w.len() == m.thr.iter().map(|t| t.len() + 1).sum::<usize>() + 3, "{path}: weight count");
         Ok(m)
     }
 
-    // ---- chain_rules_feat.py ----
+    // ---- the features of a chain ----
     pub(super) struct Cand {
         reads: f64,
         strand: String,
@@ -1725,9 +1745,17 @@ mod chain_score {
         (nc, mi)
     }
 
-    /// `design(raw=True)` + `design_frozen` + the logistic: the score of each row
+    /// The score of each row.
     fn score(rows: &[Row], m: &Model, fasta: &str) -> Result<Vec<f64>> {
         let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+        if m.design != Design::Frozen {
+            if rows.is_empty() {
+                return Ok(Vec::new());
+            }
+            let rows: Vec<&Row> = rows.iter().collect();
+            let cols = super::one_read::sample_design(&rows, m.names.iter().map(String::as_str), (m.design == Design::Decile).then_some(&fa))?;
+            return Ok(super::one_read::blas_gemv(&cols, &m.w, 1).into_iter().map(|z| 1.0 / (1.0 + (-z.clamp(-30.0, 30.0)).exp())).collect());
+        }
         rows.iter()
             .map(|r| {
                 let (mut z, mut k) = (0.0, 0);
@@ -1841,7 +1869,7 @@ mod chain_score {
         Ok(())
     }
 
-    type Key = (String, Chain); // chain = 1-based (exon end, next exon start) introns, as frac_rescue.py keys them
+    type Key = (String, Chain); // chain = 1-based (exon end, next exon start) introns
     /// cand: key -> (score, 5' truncation ratio); kept = score >= cut, ratio within t5, not in final, not a contiguous part of a longer final chain
     fn choose(cand: &HashMap<Key, (f64, f64)>, fin: &HashSet<Key>, cut: f64, t5: f64) -> Vec<Key> {
         let mut has: HashMap<(&str, Iv), Vec<&Chain>> = HashMap::new();
@@ -1861,6 +1889,7 @@ mod chain_score {
     #[allow(clippy::too_many_arguments)]
     pub fn frac_rescue(base: &str, reasons: &str, bam: &str, fasta: &str, final_gtf: &str, model_p: &str, out: &str, threads: usize, cut: f64, t5: f64, scanned: Option<&HashMap<String, Scan>>) -> Result<()> {
         let m = model(model_p)?;
+        ensure!(m.design == Design::Frozen, "frac-rescue: needs a frozen chain score model (design frozen9)");
         // {(chrom, introns): gene} of the multi-exon transcripts, in file order; a transcript id is one transcript whatever its contig
         let chains = |path: &str| -> Result<IndexMap<Key, String>> {
             let text = std::fs::read_to_string(path).with_context(|| format!("read {path}"))?;
@@ -1976,7 +2005,6 @@ mod chain_score {
 
         #[test]
         fn choose_json_and_rounding_follow_the_scripts() {
-            // frac_rescue.py --selftest
             let k = |v: &[Iv]| ("c".to_string(), v.to_vec());
             let fin: HashSet<Key> = [k(&[(10, 20), (30, 40), (50, 60)])].into();
             let cand: HashMap<Key, (f64, f64)> = [
@@ -1999,9 +2027,8 @@ mod chain_score {
     }
 }
 
-/// The seed pool in Rust (user goal 2026-12-11, register 2348): `seedrule_bam.py --mode strict` and the `own` / `ownties`
-/// rules of `pool_bam.py`. One pass over the BAM in file order (two for `own`), so the records come out in the order the
-/// scripts' per-contig parts are joined in. The scripts stay for `--mode two`, `--repick` and the other rules.
+/// The seed pools (registers 1942, 2348): `seed-rule` and `pool-bam`. One pass over the BAM in file order, two for the rules
+/// that look at where the sample's own primaries lie.
 mod seed_pool {
     use anyhow::{bail, ensure, Context, Result};
     use indexmap::IndexMap;
@@ -2480,6 +2507,29 @@ mod seed_pool {
         Ok((bl, jn))
     }
 
+    /// The secondary alignments a rule admits (register 1942), beside every primary and supplementary record; the result is
+    /// assembled with `--seed-pool all`. Each rule against the read's genome-wide best in the score table:
+    ///   as:R      AS >= R x best AS      (as:0.98 = the `good` pool; the control that this emulation is faithful)
+    ///   ms:R      ms >= R x best ms      (the same width on the score minimap2 ranks by)
+    ///   msgap:N   ms >= best ms - N      (msgap:10 = the near-tie band of the labels)
+    ///   ownties:as:R:K[:Q[:GAP]]   the `own` rule below, and every secondary that ties exactly on ms with the read's best is kept
+    ///                        whatever the gates say (row 2204: exact ties are unresolvable, so they seed every place they fit)
+    ///   asintron:R:G:P  the `good` pool PLUS the secondaries that tie on ms and lose on AS only by their introns (register
+    ///             1953): kept when AS >= R x best AS, or when ms >= best ms - G and AS >= R x best AS - P x (introns of this
+    ///             alignment). AS charges about 24 per intron and ms nothing, so a spliced alignment that fits as well as an
+    ///             intronless one, base for base, is 24 x introns behind on AS and falls out of the AS pool.
+    ///   anchor:S:R:K  (register 1961) the `good` pool PLUS the secondaries at >= R x the read's best on score S (as or ms) that
+    ///             land where the sample has reads of its own: at least 50 of the alignment's bases lie where >= K primary
+    ///             alignments with mapping quality >= 1 are stacked. A place nothing is placed at without a tie-break gets none.
+    ///   janchor:S:R:K  as anchor, and every intron of the secondary must be an intron of one of those primary alignments (same
+    ///             two ends): the secondary can add support to a structure the place's own reads show, never a new one.
+    ///   own:S:R:K   (register 1984) own-evidence seeding: a secondary is kept ONLY when its score is >= R x the read's best on S AND
+    ///             it is anchored (as `anchor`) AND every intron of it is an intron of a placed primary there (as `janchor`). No
+    ///             unconditional band: with R = 0.98 this is today's pool minus the seeds at places the sample puts no read of
+    ///             its own at. A fifth field sets the lowest mapping quality of a placed primary (default 1; `own:as:0.98:1:0` = any
+    ///             primary, also one placed by the tie-break).
+    /// A secondary without the tag, or of a read missing from the table, is kept (as the assembler does). Reads without a
+    /// position (unmapped) are not copied: the assembler does not read them.
     pub fn pool_bam(bam: &str, tab: &str, out: &str, rule: &str, threads: usize) -> Result<()> {
         let f: Vec<&str> = rule.split(':').collect();
         let kind = f[0];
@@ -3075,8 +3125,8 @@ mod final_rules {
 }
 
 /// The one-read list in Rust (user goal 2026-12-11, register 2353): `tools/one_read_loci.py` (both modes),
-/// `tools/oneread.py`, `tools/oneread_tier.py apply` and `tools/ranked_list.py`. The scripts stay the reference
-/// (and hold `promote`, `fit` and `--tail`).
+/// `tools/oneread.py`, the ranking of the one-read chains and `tools/ranked_list.py`. Scripts that are
+/// still files are libraries of others.
 mod check_reads {
     use anyhow::{Context, Result};
     use noodles_sam::alignment::record::cigar::op::Kind;
@@ -3732,7 +3782,7 @@ mod one_read {
         Ok(())
     }
 
-    // ---- tools/oneread_tier.py apply ----
+    // ---- the ranking of the one-read chains ----
     pub use rustle::psum;
     /// (x - mean) / (standard deviation, 1 when it is 0), as numpy computes them
     /// numpy's `X @ w` for a column-major X, to the last bit (register 2357): OpenBLAS's dgemv for AVX-512 CPUs. The rows are
@@ -3799,6 +3849,25 @@ mod one_read {
             })
             .collect()
     }
+    /// The columns of a chain score design taken from the sample itself: each feature standardised over `rows`; with a genome (register
+    /// 1769) its nine decile indicators before it, and the introns' columns after all; last the constant.
+    pub fn sample_design<'a>(rows: &[&cs::Row], names: impl Iterator<Item = &'a str>, deciled: Option<&rustle::genome::IndexedFasta>) -> Result<Vec<Vec<f64>>> {
+        let mut cols: Vec<Vec<f64>> = Vec::new();
+        for name in names {
+            let x = standardise(&rows.iter().map(|r| cs::raw(name, r)).collect::<Result<Vec<_>>>()?);
+            if deciled.is_some() {
+                cols.extend(deciles(&x).into_iter().map(|t| x.iter().map(|v| (*v > t) as u8 as f64).collect()));
+            }
+            cols.push(x);
+        }
+        if let Some(fa) = deciled {
+            let ex: Vec<(f64, i64)> = rows.iter().map(|r| cs::extras(fa, r)).collect();
+            cols.push(ex.iter().map(|e| e.0.min(2.0)).collect());
+            cols.push(standardise(&ex.iter().map(|e| (e.1 as f64).ln()).collect::<Vec<_>>()));
+        }
+        cols.push(vec![1.0; rows.len()]);
+        Ok(cols)
+    }
     pub fn rank(model_p: &str, default: &str, floor1: &str, bam: &str, fasta: &str, out: &str, threads: usize) -> Result<()> {
         let j = cs::json(&std::fs::read(model_p).with_context(|| format!("read {model_p}"))?, &mut 0)?;
         let (Some(cs::J::Arr(names)), Some(w)) = (j.get("names"), j.get("w")) else { bail!("{model_p}: no names / w") };
@@ -3812,18 +3881,9 @@ mod one_read {
             println!("0 one-read chains");
             return Ok(());
         }
-        // design as chain score r1769: each column standardised over the sample's one-read chains, nine decile indicators + the column
-        let mut cols: Vec<Vec<f64>> = Vec::with_capacity(w.len());
-        for name in &names {
-            let x = standardise(&one.iter().map(|r| cs::raw(name, r)).collect::<Result<Vec<_>>>()?);
-            cols.extend(deciles(&x).into_iter().map(|t| x.iter().map(|v| (*v > t) as u8 as f64).collect()));
-            cols.push(x);
-        }
+        // design as chain score r1769, over the sample's one-read chains
         let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
-        let ex: Vec<(f64, i64)> = one.iter().map(|r| cs::extras(&fa, r)).collect();
-        let mi = standardise(&ex.iter().map(|e| (e.1 as f64).ln()).collect::<Vec<_>>());
-        cols.extend([ex.iter().map(|e| e.0.min(2.0)).collect(), mi, vec![1.0; one.len()]]);
-        let z = blas_gemv(&cols, &w, blas_threads());
+        let z = blas_gemv(&sample_design(&one, names.iter().copied(), Some(&fa))?, &w, blas_threads());
         let mut score: HashMap<(&str, &Chain), f64> = HashMap::new();
         for (i, r) in one.iter().enumerate() {
             let z = z[i];
@@ -4019,8 +4079,8 @@ mod one_read {
         Ok(b)
     }
     const FIT_NAMES: [&str; 23] = ["a_rich", "de", "end3_conc", "end5_conc", "full0", "l_cont3", "l_cont5", "l_full", "l_length", "l_locus_chains", "l_locus_frac", "l_min_isup", "l_min_isup_rel", "l_n_introns", "l_partial", "l_reads", "mq0_share", "pas", "r_cont3", "r_cont5", "r_partial", "retention", "wobble"];
-    /// `oneread_tier.py fit`: the pooled logistic fit (40 Newton steps, ridge 1e-3) on the one-read chains of labelled feature
-    /// tables (columns of chain_rules_feat.py + noncanon, min_intron, y), each table's design standardised within the table
+    /// The pooled logistic fit (40 Newton steps, ridge 1e-3) on the one-read chains of labelled feature
+    /// tables (columns of the chain score's features + noncanon, min_intron, y), each table's design standardised within the table
     pub fn fit(model: &str, tables: &[String]) -> Result<()> {
         use rayon::prelude::*;
         ensure!(!tables.is_empty(), "one-read-fit MODEL.json FEAT.tsv ...");
@@ -4106,7 +4166,7 @@ mod one_read {
         Ok(())
     }
 
-    /// `oneread_tier.py promote`: the models of RANKED in the best 20% of the ranking whose exact intron chain a primary
+    /// The models of RANKED in the best 20% of the ranking whose exact intron chain a primary
     /// alignment of a partner library has; chains of STRICT are left out
     pub fn promote(ranked: &str, strict: &str, out: &str, bams: &[String]) -> Result<()> {
         let skip: HashSet<(String, Chain)> = cs::load(strict)?.into_keys().collect();

@@ -7,7 +7,7 @@ use super::{contigs_of, int, lines, records_before, Iv};
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 
-mod collect;
+pub(super) mod collect;
 mod compare;
 mod hom_rows;
 mod report;

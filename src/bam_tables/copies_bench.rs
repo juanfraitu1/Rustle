@@ -43,7 +43,7 @@
 //!   missed) copy of the family: 0, 1-5, 6-20, > 20 (no aligned partner counts as > 20).
 //! `tied-share` (rows 1873, 1874, 1877): reads placed alone on the true locus / another locus / no locus, the tied reads
 //!   (minimap2 ms, exact band, as `eq-classes`), and on those the mean share two sharing rules give the true locus: the EM of
-//!   `eq-classes` and EQUAL (1 / class size). UNPOOL set (to anything, `0` too) gives every class its own no-locus member instead
+//!   `eq-classes` and EQUAL (1 / class size). UNPOOL=1 gives every class its own no-locus member instead
 //!   of one genome-wide `outside` (row 1877). Writes OUT, OUT.loci.tsv (per locus: true and predicted counts), OUT.groups.tsv.
 use super::eq_classes::{load_meta, summarise};
 use super::{contigs_of, each_record, em_weighted, load_loci, load_ties, locus_of, parse, rc, scan, windows, Iv, Part, OUTSIDE};
@@ -901,7 +901,7 @@ fn tied_share(gtf: &str, bam: &str, tab: &str, truth_path: &str, out: &str, thre
             *true_placed.entry(t).or_default() += n;
         }
     }
-    let unpool = std::env::var("UNPOOL").is_ok_and(|v| !v.is_empty()); // `0` too, as the script's test of the text did
+    let unpool = rustle::env_on("UNPOOL");
     let mut classes: IndexMap<Vec<String>, u64> = IndexMap::new();
     let mut tied: Vec<(&str, usize)> = Vec::new(); // true locus, class
     for (q, s) in &sets {

@@ -70,7 +70,7 @@
 #             chromosomes Soto leaves out. Products PREFIX.soto.{sd98.bed,eligible.tsv,full.tsv,edges.tsv,famcn.tsv,
 #             families.tsv,cover.tsv,log} (+ dropped.tsv with curate). Inputs of the human replication: bench/soto/fetch_inputs.sh;
 #             recipe and expected numbers in docs/FAMILIES.md ("Soto replication in Rust").
-#   expansions  full and partial genomic copies of named genes, from the genome alone (no BAM)   tools/expansions.py
+#   expansions  full and partial genomic copies of named genes, from the genome alone (no BAM)   `rustle expansions`
 #             (register 2506; Ren 2026 / Guitart 2024 / Ma 2026 copy search: gene body -> minimap2 asm20 -N 10000, hits
 #             >= RUSTLE_EXPANSIONS_MIN_ID identity (default 0.90; 0.80 reaches older copies) and >= max(1 kb, 0.10 x gene)
 #             merged into copies; each copy lists the gene's exons it carries: class self / full (>= 0.90 of the gene) /
@@ -82,7 +82,7 @@
 #             RUSTLE_EXPANSIONS_P = minimap2 -p of the gene-body search (default 0.001 since row 2509, user 2026-12-19; 0.3 =
 #             Ren 2026, misses small partial copies). Not the -p of read mapping.
 #             Opt-in: named only, never in `all`.
-#   partialcopies  partial copies of named genes, located from the genes' own reads, and which are exons there   tools/partial_copies.py
+#   partialcopies  partial copies of named genes, located from the genes' own reads, and which are exons there   `rustle partial-copies`
 #             (registers 2614 / 2616 / 2617; user 2026-12-23): up to 100 reads per gene are aligned again with minimap2 -s 0 -p 0.001
 #             -N 10000; repeats (soft-mask of --fasta) and read-through into the neighbour are left out; `exon` = the sample's own reads
 #             splice at the edge of the piece. Needs --bam (=/X CIGARs, indexed), --fasta (soft-masked, .fai), --gff ANNOT, --out and
@@ -119,7 +119,7 @@
 #             First, by DEFAULT since 2026-11-22 (user; RUSTLE_COPIES_EXTEND=0 turns it off): the assembly is extended to the
 #             multi-copy families with the near-tied multimappers (= stage multicopy on the run's assembly, made with
 #             --seed-pool good as `all` does -> PREFIX.multicopy.gtf), then the provenance test labels every locus by
-#             the EM over the tied reads (tools/em_filter.py; rows 1905-1908): copies_status = expressed /
+#             the EM over the tied reads (`rustle em-label`; rows 1905-1908): copies_status = expressed /
 #             shared / homology_only (under RUSTLE_COPIES_MIN_EM reads by EM; unset = 1 since 2026-11-27, user, row 1991; 2 = before) -> PREFIX.copies.gtf, PREFIX.copies.em.tsv.
 #             RUSTLE_RESCUE_OWN_READ (DEFAULT 1 since 2026-12-21, user, rows 2573 / 2582; 0 = before): rescued transcripts without an
 #             uncontested primary read of their own chain leave PREFIX.copies.gtf and PREFIX.copies.tied.gtf for
@@ -146,7 +146,9 @@
 #             `supported` = >= 2 reads carry it, more than read errors explain (planted: 98-99% of supported copies are
 #             expressed); `not_carried` = no read fits it and >= 59 lack it (planted: 35 of 37 silent); `identical` = the
 #             reads that fit it fit another copy as well; `unconfirmed` = too few reads, NOT evidence of silence;
-#             `.` = the copy shares no tied read. PSV_RULE=1 gives the one-sided label of rows 2074 / 2075.
+#             `.` = the copy shares no tied read. PSV_RULE=1 (or 2) gives the one-sided label of rows 2074 / 2075;
+#             PSV_EPS, PSV_MINLACK = the test's read error (0.002) and the reads `not_carried` needs; PSV_SITES=FILE (row 2439)
+#             = only the reference bases it lists count (lines contig, 0-based position).
 #             The bases are the REFERENCE copies': on another individual `supported` is weaker (HG002 on CHM13 against its
 #             own haplotypes: a read originates at 262 of 435 supported places, 0.60).
 #             RUSTLE_COPIES_READ_CLASS (unset = 1, user 2026-12-05; 0 = off; rows 2090 / 2091; needs --eqx alignments): a class for every read
@@ -178,7 +180,7 @@
 #             An isoform with more than 1,000 distinct variant patterns (immunoglobulin, T-cell receptor) is not tested:
 #             PREFIX.copies.sequences.skipped.tsv.
 #             The pass over the BAM that finds, for every multimapping read, the loci it can sit at is made once
-#             (tools/tie_table.py -> PREFIX.copies.ties.tsv.gz, readable: read, locus, ms gap, best ms, primary 0/1) and read by the
+#             (`rustle tie-table` -> PREFIX.copies.ties.tsv.gz, readable: read, locus, ms gap, best ms, primary 0/1) and read by the
 #             labels and by the sequence test.
 #             RUSTLE_COPIES_CLUSTERS=1 (opt-in, registers 1974 / 1975; needs --fasta and minimap2): tied reads decided for a
 #             CLUSTER of near-identical loci (RUSTLE_COPIES_CLUSTER_IDENTITY, 0.99), the unit of the Eichler lab's 10-point
@@ -299,7 +301,7 @@
 #             the transcript it supports and how: exact, after a junction replacement, as a shorter read, none and why;
 #             short-exon rewrite, near tie, label, sequence), PREFIX.provenance.transcripts.tsv (the reads behind every
 #             transcript), PREFIX.provenance.family_reads.tsv.gz. Reconstructed from the BAM and PREFIX.copies.gtf (or
-#             PREFIX.gtf); what is inferred is marked in tools/read_provenance.py.
+#             PREFIX.gtf); what is inferred is marked in `rustle provenance`'s source (src/bam_tables.rs).
 #   placed    OPT-IN, never in `all` (registers 2018, 2020, 2073, 2083): sequences the reference lacks at the family loci.
 #             The reads of every family copy are clustered by the differences they carry together (`bam_tables
 #             locus-sequences` on the whole BAM, tools/placed_sequences.py calls); per cluster the genome over its reads,
@@ -590,7 +592,7 @@
 #                         0.941) with 99.8-99.98% of good's correct chains; in planted families a third fewer silent copies
 #                         get a transcript and isoform recall at copies with 3 reads is 0.64-0.68 (good 0.72, primary 0.33).
 #                         The filter
-#                         is one pass over the BAM (tools/pool_bam.py) into PREFIX.seedpool.d, removed afterwards
+#                         is one pass over the BAM (`rustle seed-rule` / `pool-bam`) into PREFIX.seedpool.d, removed afterwards
 #                         (RUSTLE_SEEDPOOL_KEEP=1 keeps it); the other stages read the original BAM.
 #   --seed-as-ratio R     the width R of the good pool, a number in (0, 1]; 1 = exact ties only. Refused with another pool.
 #   --seed-metric as|ms   the score the own pool compares (RUSTLE_SEED_METRIC; default ms since 2026-12-07, user). ms =
@@ -652,9 +654,9 @@
 #                         moves per wrong one; real reads (HG002 on nine references): 7 to 1 in total, not better than the
 #                         primary on four of eight references. One more pass over the BAM. Not a default.
 #                         RUSTLE_PANEL_PSV=1 | TABLE (OPT-IN, row 2604; unset / 0 = no change): before the first stage, a read whose bases fit
-#                         the known human alleles of another copy better (>= 99 : 1) gets its primary there (`tools/panel_psv.py label`):
+#                         the known human alleles of another copy better (>= 99 : 1) gets its primary there (`rustle panel-psv label`):
 #                         the reference carries one person's version of each copy, and another person's read of copy A can look
-#                         more like the reference's copy B. 1 = FASTA.panel_psv.tsv; TABLE = a file of `panel_psv.py table`. Every
+#                         more like the reference's copy B. 1 = FASTA.panel_psv.tsv; TABLE = a file of `rustle panel-psv table`. Every
 #                         stage then reads PREFIX.panel_psv.bam (a copy of the BAM); the reads are in PREFIX.panel_psv.tsv. Four
 #                         people outside the panel: 412 wrong primaries fixed, 15 right ones broken, of 1,967 wrong; real HG002
 #                         reads 149 / 3, 136 of them at one gene (CCZ1B). Stages all, merged and assemble.
@@ -1069,7 +1071,7 @@ stage_partialcopies() {
   [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] partialcopies: $FASTA has no .fai (samtools faidx $FASTA)" >&2; exit 2; }
   [ -s "$GFF" ] || { echo "[rustle_pipeline] partialcopies: $GFF is missing or empty" >&2; exit 2; }
   if [ -z "$idx" ] && [ "$FASTA.splice.I8G.mmi" -nt "$FASTA" ]; then idx="$FASTA.splice.I8G.mmi"; fi
-  ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/partial_copies.py" --bam "$BAM" --fasta "$FASTA" --annot "$GFF" --genes "$RUSTLE_PARTIALCOPIES_GENES" \
+  rs_run partial-copies --bam "$BAM" --fasta "$FASTA" --annot "$GFF" --genes "$RUSTLE_PARTIALCOPIES_GENES" \
     --out "$OUT" --threads "$JOB_THREADS" ${idx:+--index "$idx"} || { echo "[rustle_pipeline] partialcopies failed" >&2; exit 1; }
 }
 
@@ -1243,12 +1245,12 @@ esac
 case "$STAGE" in
   all|merged|assemble) if [ "${RP_OWNER_PID:-}" = "$$" ] && [ -n "${RUSTLE_PANEL_PSV:-}" ] && [ "$RUSTLE_PANEL_PSV" != 0 ]; then
       _pt=$RUSTLE_PANEL_PSV; [ "$_pt" != 1 ] || _pt=$FASTA.panel_psv.tsv
-      [ -s "$_pt" ] || { echo "[rustle_pipeline] RUSTLE_PANEL_PSV: no table $_pt (make one with tools/panel_psv.py table)" >&2; exit 2; }
-      _pk=$(stat -L -c '%n %s %Y' "$(readlink -f "$BAM")" "$(readlink -f "$_pt")"; cksum < "$RP_DRIVER_DIR/panel_psv.py")
+      [ -s "$_pt" ] || { echo "[rustle_pipeline] RUSTLE_PANEL_PSV: no table $_pt (make one with \`rustle panel-psv table\`)" >&2; exit 2; }
+      _pk=$(stat -L -c '%n %s %Y' "$(readlink -f "$BAM")" "$(readlink -f "$_pt")"; cksum < "$BIN/rustle")
       if [ -s "$OUT.panel_psv.bam" ] && [ -s "$OUT.panel_psv.bam.bai" ] && [ "$(cat "$OUT.panel_psv.key" 2>/dev/null)" = "$_pk" ]; then echo "[rustle_pipeline] panel_psv: $OUT.panel_psv.bam present" >&2
       else
         rm -f "$OUT.panel_psv.key"; echo "[rustle_pipeline] panel_psv: reads against the known alleles of each copy ($_pt)" >&2
-        ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/panel_psv.py" label "$_pt" "$BAM" "$OUT.panel_psv.tsv" --bam "$OUT.panel_psv.bam" --threads "$JOB_THREADS" > "$OUT.panel_psv.log" 2>&1 \
+        rs_run panel-psv label "$_pt" "$BAM" "$OUT.panel_psv.tsv" --bam "$OUT.panel_psv.bam" --threads "$JOB_THREADS" > "$OUT.panel_psv.log" 2>&1 \
           || { echo "[rustle_pipeline] panel_psv failed (see $OUT.panel_psv.log)" >&2; exit 1; }
         printf '%s\n' "$_pk" > "$OUT.panel_psv.key"; echo "[rustle_pipeline] $(head -1 "$OUT.panel_psv.log")" >&2
       fi
@@ -1685,20 +1687,12 @@ stage_assemble() {
     seed_score_table; export RP_SEED_TABLE="$table"   # for RUSTLE_TIED_FRAGMENTS
     oneloci_f1_early   # speed audit 2026-12-07: before the pool pass, not after it (it reads the BAM and the table, both ready here)
     # row 2241 (DEFAULT, user 2026-12-09): strict = primaries with mapping quality >= RUSTLE_SEED_MIN_MAPQ + every alignment of a read tied within RUSTLE_SEED_TIE_GAP ms
-    local pool_cmd=("$RP_DRIVER_DIR/pool_bam.py" "$BAM" "$table" "$od/pool.bam" --rule "$([ "$RUSTLE_SEED_TIES" = all ] && echo ownties || echo own):$RUSTLE_SEED_METRIC:$RP_OWN_RATIO:1:${RUSTLE_SEED_OWN_MAPQ:-0}")
+    local pool_cmd=(pool-bam "$BAM" "$table" "$od/pool.bam" --rule "$([ "$RUSTLE_SEED_TIES" = all ] && echo ownties || echo own):$RUSTLE_SEED_METRIC:$RP_OWN_RATIO:1:${RUSTLE_SEED_OWN_MAPQ:-0}")
     [ "$RUSTLE_SEED_TIES" != strict ] || pool_cmd=(seed-rule "$BAM" "$table" "$od/pool.bam" --mode strict --mapq $((RUSTLE_SEED_MIN_MAPQ - 1)) --gap "$RUSTLE_SEED_TIE_GAP")
     [ "$RUSTLE_SEED_TIES:$RUSTLE_SEED_REPICK" != strict:1 ] || pool_cmd+=(--repick)
-    # strict (the default): the pool is written by `utilities seed-rule` (register 2348; the only route since 2026-12-14). The other
-    # --seed-ties: by tools/pool_bam.py.
-    local pool_run=(${RUSTLE_PYTHON:-python3} "${pool_cmd[@]}")
-    # row 2352: `utilities pool-bam` (the pools of --seed-ties all / gated) writes the same records and is their route since row 2570 (RUSTLE_SEEDPOOL_PYTHON=1 = the script). Since row 2356 it is
-    # faster than the script (human own 24 -> 19 s) and gives the same GTFs through the driver (row 2357); user 2026-12-21: the binary
-    if [ "$RUSTLE_SEED_TIES" = strict ]; then pool_run=(rs_run "${pool_cmd[@]}")
-    elif [ "${RUSTLE_SEEDPOOL_PYTHON:-0}" != 1 ] && command -v samtools > /dev/null 2>&1 && [[ "$("$BIN/rustle" seed-rule --help 2> /dev/null)" == *"--$([ "${RUSTLE_SEED_REPICK:-0}" = 1 ] && printf repick || printf mode)"* ]]; then   # row 2355: --repick too, with a binary that has it
-      pool_run=("$BIN/rustle" pool-bam "${pool_cmd[@]:1}")
-    fi
-    local sig; sig=$(printf '%s\n' "${pool_run[@]}" | sed "s|^$od/|POOL/|")
-    if pool_from_parent "$sig" "$od" || { "${pool_run[@]}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1 && pool_mark "$sig" "$od"; } \
+    # strict (the default): the pool is written by `rustle seed-rule` (register 2348), the other --seed-ties by `rustle pool-bam` (rows 2352, 2356)
+    local sig; sig=$(printf '%s\n' "${pool_cmd[@]}" | sed "s|^$od/|POOL/|")
+    if pool_from_parent "$sig" "$od" || { rs_run "${pool_cmd[@]}" --threads "${JOB_THREADS:-$THREADS}" > "$OUT.seedpool.log" 2>&1 && pool_mark "$sig" "$od"; } \
        || { pool_mark failed "$od"; false; }; then
       [ ! -s "$od/pool.bam.repick.tsv" ] || cp "$od/pool.bam.repick.tsv" "$OUT.seed_repick.tsv"   # the re-placed reads (RUSTLE_SEED_REPICK=1); the pool itself is removed below
       say "assemble: seeding pool: $([ "$RUSTLE_SEED_TIES" = strict ] && echo "$([ "$RUSTLE_SEED_MIN_MAPQ" = 0 ] && echo "every primary" || echo "mapping quality >= $RUSTLE_SEED_MIN_MAPQ") + ties within $RUSTLE_SEED_TIE_GAP ms" || echo own) ($(tail -1 "$OUT.seedpool.log" | sed 's/^[a-z_]* ([^)]*): //; s/ -> .*//'))"
@@ -1722,7 +1716,7 @@ stage_assemble() {
       return 0
     fi
     [ "${RUSTLE_SEEDPOOL_KEEP:-0}" != 0 ] || rm -rf "${od:?}"; trap - TERM INT HUP
-    local pool_need="needs python3 with pysam and numpy"; [ "$RUSTLE_SEED_TIES" != strict ] || pool_need="\`utilities seed-rule\` needs samtools on PATH"
+    local pool_need="it needs samtools on PATH"
     if [ "$asm_own" = 0 ]; then [ -z "${RP_F1_BG:-}" ] || kill_tree "$RP_F1_BG"; echo "[rustle_pipeline] assemble: --seed-pool own failed (see $OUT.seedpool.log); $pool_need" >&2; exit 1; fi
     : > "$OUT.seedpool.failed"   # `all` does not record this assemble as done: a resume tries the own pool again
     say "assemble: WARNING own-evidence seeding did not run (see $OUT.seedpool.log; $pool_need): the main assembly is seeded with the good pool"
@@ -1949,8 +1943,7 @@ stage_assemble() {
 # Register 1761, default since 2026-11-16 (user; RUSTLE_CHAINSCORE=0 = off): the layered assembly loses the multi-exon chains the
 # frozen chain score puts below its fixed cut. The score is computed on $OUT.gtf (what the rule was tested on) and the same chain
 # list is taken out of $OUT.final.gtf;
-# $OUT.chainscore.gtf is $OUT.gtf filtered. $OUT.gtf and the families input are never changed. A failure (no python3 with numpy and
-# pysam, say) is reported and leaves $OUT.final.gtf unfiltered.
+# $OUT.chainscore.gtf is $OUT.gtf filtered. $OUT.gtf and the families input are never changed. A failure is reported and leaves $OUT.final.gtf unfiltered.
 # shortcut: one more BAM pass after every assemble (1-2 min on a 12M-read sample); fold the features into copy_assign if it matters
 # RUSTLE_CHAINSCORE_MODEL picks the weight file of the chain score filter: unset or r1769 = the default since 2026-11-18 (user;
 # register 1769: decile model fit on 11 samples of six species, no ORF feature, cut 0.02 since register 1810 (was 0.055 = at least 0.95 of the correct chains kept
@@ -1961,35 +1954,29 @@ chainscore_model() {
   local m="${RUSTLE_CHAINSCORE_MODEL:-r1813}"
   case "$m" in */*|*.json) printf '%s\n' "$m" ;; *) printf '%s\n' "$RP_DRIVER_DIR/data/chainscore_$m.json" ;; esac
 }
-# user goal 2026-12-11 (register 2347): the chain score filter and the fraction rescue run as `utilities chain-score` / `frac-rescue`; the scripts
-# (tools/chainscore.py apply, tools/frac_rescue.py) are used only for a model that is not `frozen9`.
+# user goal 2026-12-11 (register 2347): the chain score filter and the fraction rescue run as `rustle chain-score` / `frac-rescue`
+# (the rescue needs a model of the design `frozen9`, the default; with r1769 or r1677 it is reported as failed and left out).
 # user goal 2026-12-11 (register 2353): the one-read list runs as `utilities one-read-clean | one-read-loci | one-read-admit | one-read-rank | ranked-list`,
 # formerly scripts (row 2357: also one-read-cut and multicopy-candidates). Rows 2358-2374: the BAM passes and the table steps run in
 # `bam_tables` / `annot_utils` (src/bam_tables.rs, src/annot_utils.rs). All through rs_run (above stage_map).
 # kill_tree PID: stop a background job with every process under it (pkill -P reaches one level only)
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill "$1" 2>/dev/null || true; }
-# `bam_tables cap-stage` (formerly tools/capg.py stage). Exit 3 of the binary = refused by the cap self-check: status 1 here.
+# `bam_tables cap-stage` (register 1717). Exit 3 of the binary = refused by the cap self-check: status 1 here.
 cap_stage() {
   local rc=0; rs_run cap-stage "$@" || rc=$?
   [ $rc != 3 ] || rc=1; return $rc
 }
-# sets CS_APPLY and CS_FRAC (the header line stays bare: the driver tests find a function by `NAME() {`)
-chainscore_cmd() {
-  if grep -q '"design": *"frozen9"' "$(chainscore_model)" 2> /dev/null; then
-    CS_APPLY=(rs_run chain-score); CS_FRAC=(rs_run frac-rescue)
-  else CS_APPLY=(${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/chainscore.py" apply); CS_FRAC=(${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/frac_rescue.py"); fi
-}
 final_chainscore() {
   [ "${RUSTLE_CHAINSCORE:-1}" != 0 ] || return 0
   local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"   # the deferred report (RP_LAYERS_DEFER)
-  local CS_APPLY CS_FRAC fr=(); chainscore_cmd
+  local fr=()
   # audit 2026-12-21: the Rust command also runs the fraction rescue on its own BAM pass (one pass, not two; final_frac_rescue
   # takes $OUT.frac_rescue.pre.gtf), unless the tied fragments step changes $OUT.final.gtf in between
   rm -f "$OUT.frac_rescue.pre.gtf"
-  if [ "${CS_APPLY[2]:-}" = chain-score ] && [ "${RUSTLE_TIED_FRAGMENTS:-0}" != 1 ] && frac_wanted; then
+  if [ "${RUSTLE_TIED_FRAGMENTS:-0}" != 1 ] && frac_wanted; then
     fr=(--frac "$OUT.polish_reasons.tsv" "$OUT.frac_rescue.pre.gtf" --frac-cut "${RUSTLE_FRAC_RESCUE_CUT:-0.2}" --frac-trunc5 "${RUSTLE_TRUNC5_RATIO:-0}")
   fi
-  if "${CS_APPLY[@]}" "$(chainscore_model)" "$base" "$BAM" "$FASTA" \
+  if rs_run chain-score "$(chainscore_model)" "$base" "$BAM" "$FASTA" \
        "$OUT.chainscore.gtf.tmp" "${JOB_THREADS:-$THREADS}" "$OUT.final.gtf" "$OUT.final.gtf.tmp" ${fr[@]+"${fr[@]}"} > "$OUT.chainscore.log" 2>&1 && [ -s "$OUT.final.gtf.tmp" ]; then
     mv -f "$OUT.chainscore.gtf.tmp" "$OUT.chainscore.gtf"; mv -f "$OUT.final.gtf.tmp" "$OUT.final.gtf"
     say "assemble: chain score filter, $(grep -m1 'by the same chain list' "$OUT.chainscore.log" | sed 's/^[^:]*: //') taken out of $OUT.final.gtf ($OUT.chainscore.gtf: $(tail -1 "$OUT.chainscore.log"))"
@@ -2002,7 +1989,7 @@ final_chainscore() {
 # $OUT.oneread.gtf = one-read chains the default lacks that pass tools/oneread.py: every junction also in another read, > 0.05 of the
 # reads on each junction colinear, no longer read, ORF >= 900 nt with no early stop. Costs a second assemble at a 1-read floor
 # ($OUT.oneread.d/) and one BAM pass. $OUT.gtf and the families input are untouched.
-# $OUT.oneread.ranked.gtf (register 1806) = ALL one-read chains the default lacks, best oneread_score first (tools/oneread_tier.py,
+# $OUT.oneread.ranked.gtf (register 1806) = ALL one-read chains the default lacks, best oneread_score first (`rustle one-read-rank`,
 # model tools/data/oneread_r1899.json, RUSTLE_ONEREAD_MODEL=r1806 = the model before): a separate tier to browse, not a filter; one more BAM pass.
 # One floor-1 assembly for both the one-read tiers and the multi-copy stage (register 1937, user 2026-11-24). The two stages
 # asked for the same run but for the pooling-guard bypass; with RUSTLE_MULTICOPY_GATE now 1 by default they are the same
@@ -2315,7 +2302,7 @@ final_tied_fragments() {
 }
 # RUSTLE_FRAC_RESCUE (register 2244; unset = 1 since 2026-12-09, user: more isoforms at a stated precision cost; 0 = off): the chains
 # the isoform-fraction rule dropped are scored with the frozen chain score, and the ones at RUSTLE_FRAC_RESCUE_CUT (0.2 since the mouse / SIRV check of row 2245; 0.1 for a few hours before) or above
-# are appended to $OUT.final.gtf (rescued "frac"; tools/frac_rescue.py; list $OUT.frac_rescue.gtf). Chimpanzee / orangutan
+# are appended to $OUT.final.gtf (rescued "frac"; `rustle frac-rescue`; list $OUT.frac_rescue.gtf). Chimpanzee / orangutan
 # testis / WTC11 r3: +0.5% / +0.5% / +1.4% exact RefSeq chains at -0.001 / -0.000 / -0.009 precision; mouse ES -0.022; SIRV clean. grep -v 'rescued "frac"'
 # gives the final GTF of before. Needs the chain score filter on and $OUT.polish_reasons.tsv. One more BAM pass. $OUT.gtf and the
 # families input are never changed; a failure leaves $OUT.final.gtf as it was.
@@ -2331,8 +2318,7 @@ final_frac_rescue() {
     if final_append "$OUT.frac_rescue.gtf"; then say "assemble: $(tail -1 "$OUT.frac_rescue.log"), appended to $OUT.final.gtf ($OUT.frac_rescue.gtf)"; fi; return 0
   fi
   local base="$OUT.gtf"; [ ! -s "$OUT.final.base.gtf" ] || base="$OUT.final.base.gtf"
-  local CS_APPLY CS_FRAC; chainscore_cmd
-  if "${CS_FRAC[@]}" "$base" "$OUT.polish_reasons.tsv" "$BAM" "$FASTA" "$OUT.final.gtf" "$(chainscore_model)" "$OUT.frac_rescue.gtf" \
+  if rs_run frac-rescue "$base" "$OUT.polish_reasons.tsv" "$BAM" "$FASTA" "$OUT.final.gtf" "$(chainscore_model)" "$OUT.frac_rescue.gtf" \
        "${JOB_THREADS:-$THREADS}" --cut "${RUSTLE_FRAC_RESCUE_CUT:-0.2}" --trunc5 "${RUSTLE_TRUNC5_RATIO:-0}" > "$OUT.frac_rescue.log" 2>&1; then
     if final_append "$OUT.frac_rescue.gtf"; then say "assemble: $(tail -1 "$OUT.frac_rescue.log"), appended to $OUT.final.gtf ($OUT.frac_rescue.gtf)"; fi
   else
@@ -2710,8 +2696,7 @@ stage_famreps() {
 # HG002 held out: keeps 0.972 of the correct chains, precision +0.026 over a read-count cut at equal correct chains.
 stage_chainscore() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] chainscore needs $OUT.gtf (run assemble first), --bam and --fasta" >&2; exit 2; }
-  local CS_APPLY CS_FRAC; chainscore_cmd
-  "${CS_APPLY[@]}" "$(chainscore_model)" "$OUT.gtf" "$BAM" "$FASTA" "$OUT.chainscore.gtf.tmp" "$THREADS" > "$OUT.chainscore.log" 2>&1 \
+  rs_run chain-score "$(chainscore_model)" "$OUT.gtf" "$BAM" "$FASTA" "$OUT.chainscore.gtf.tmp" "$THREADS" > "$OUT.chainscore.log" 2>&1 \
     || { echo "[rustle_pipeline] chainscore failed (see $OUT.chainscore.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.chainscore.gtf.tmp"; exit 1; }
   mv -f "$OUT.chainscore.gtf.tmp" "$OUT.chainscore.gtf"
   say "chainscore: $(tail -1 "$OUT.chainscore.log") -> $OUT.chainscore.gtf"
@@ -2903,7 +2888,7 @@ stage_repeatloci() {
 # altends: OPT-IN, named only (never part of `all`). $OUT.altends.gtf = $OUT.gtf with attributes on multi-exon transcript lines
 # whose commonest full-chain read 3' end is not the emitted (most extended) one: alt_tes, alt_tes_reads, alt_tes_polya_signal,
 # alt_tes_a_rich. No coordinate changes; $OUT.gtf is untouched. Why: about a quarter of A119b's correct chains mostly use a
-# polyA site upstream of the annotated one (docs/STEP0_tool_match_2026-11-11.md §11). `utilities alt-ends` (tools/alt_ends.py is the reference).
+# polyA site upstream of the annotated one (docs/STEP0_tool_match_2026-11-11.md §11). `rustle alt-ends`.
 stage_altends() {
   [ -s "$OUT.gtf" ] && [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] altends needs $OUT.gtf (run assemble first), --bam and --fasta" >&2; exit 2; }
   rs_run alt-ends "$OUT.gtf" "$BAM" "$FASTA" "$OUT.altends.gtf.tmp" "$THREADS" > "$OUT.altends.log" 2>&1 \
@@ -3272,7 +3257,7 @@ stage_copies() {
     if [ "${RP_MULTICOPY_DONE:-0}" = 1 ]; then say "copies: multi-copy extension taken from the run beside families ($OUT.multicopy.gtf)"; fi
     if [ "${RP_MULTICOPY_DONE:-0}" != 1 ] && ! ( RUSTLE_MULTICOPY_EQ=${RUSTLE_MULTICOPY_EQ:-0} stage_multicopy ); then
       say "copies: the multi-copy extension FAILED (see $OUT.multicopy.log); the report is on $OUT.gtf"; ext=0
-    elif [ "${RUSTLE_COPIES_DROP:-0}" = 1 ] || mcn_start "$OUT.multicopy.gtf"; ! { if [ "${RUSTLE_COPIES_DROP:-0}" != 1 ] && [ "${RUSTLE_COPIES_EM_WEIGHT:-1}" != 0 ] && [ ${#copies_sh[@]} = 0 ] && [ -z "${RUSTLE_EM_ROUNDS+x}" ]; then rs_run em-label "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.copies.tmp" --min-em "${RUSTLE_COPIES_MIN_EM:-1}" --weighted "${RUSTLE_COPIES_EM_WEIGHT:-1}" --ties "$OUT.copies.ties.tsv.gz" --threads "$JOB_THREADS"; else ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/em_filter.py" "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.copies.tmp" --min-em "${RUSTLE_COPIES_MIN_EM:-1}" $([ "${RUSTLE_COPIES_DROP:-0}" = 1 ] || echo --label) $([ "${RUSTLE_COPIES_EM_WEIGHT:-1}" = 0 ] || echo --weighted "${RUSTLE_COPIES_EM_WEIGHT:-1}") ${copies_sh[@]+"${copies_sh[@]}"} --ties "$OUT.copies.ties.tsv.gz" --threads "$JOB_THREADS"; fi; } > "$OUT.copies.em.log" 2>&1; then
+    elif [ "${RUSTLE_COPIES_DROP:-0}" = 1 ] || mcn_start "$OUT.multicopy.gtf"; ! rs_run em-label "$OUT.multicopy.gtf" "$BAM" "$tab" "$OUT.copies.tmp" --min-em "${RUSTLE_COPIES_MIN_EM:-1}" --weighted "${RUSTLE_COPIES_EM_WEIGHT:-1}" $([ "${RUSTLE_COPIES_DROP:-0}" != 1 ] || echo --drop) ${copies_sh[@]+"${copies_sh[@]}"} --ties "$OUT.copies.ties.tsv.gz" --threads "$JOB_THREADS" > "$OUT.copies.em.log" 2>&1; then
       say "copies: the provenance test FAILED (see $OUT.copies.em.log); the report is on $OUT.gtf"; rm -f "$OUT.copies.tmp".*; ext=0; mcn_stop
     else
       mv -f "$OUT.copies.tmp.gtf" "$OUT.copies.gtf"; mv -f "$OUT.copies.tmp.em.tsv" "$OUT.copies.em.tsv"
@@ -3348,11 +3333,11 @@ stage_copies() {
       local psv_pid="" psv_rc=()
       # audit 2026-12-21: with the read classes on (and not --low-mem: one pass holds both tables' records), the Rust column
       # comes out of read-class's pass over the tied loci (`--psv`, same table); it still never fails the stage or the classes
-      if [ "${RUSTLE_COPIES_PSV:-1}" = 1 ] && [ "${RUSTLE_COPIES_READ_CLASS:-1}" = 1 ] && [ -z "$(compgen -e PSV_)" ] && [ "$LOW_MEM" = 0 ]; then
+      if [ "${RUSTLE_COPIES_PSV:-1}" = 1 ] && [ "${RUSTLE_COPIES_READ_CLASS:-1}" = 1 ] && [ "$LOW_MEM" = 0 ]; then
         rm -f "$OUT.copies.psv.tsv.tmp"; psv_rc=(--psv "$OUT.copies.psv.tsv.tmp")
       elif [ "${RUSTLE_COPIES_PSV:-1}" = 1 ]; then
         psv_label() {
-          if ! { if [ -z "$(compgen -e PSV_)" ]; then rs_run psv-column "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$BAM" "$OUT.copies.psv.tsv.tmp" "$JOB_THREADS"; else ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/psv_labels.py" column "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$BAM" "$OUT.copies.psv.tsv.tmp" "$JOB_THREADS"; fi; } > "$OUT.copies.psv.log" 2>&1; then
+          if ! rs_run psv-column "$OUT.copies.gtf" "$OUT.copies.ties.tsv.gz" "$BAM" "$OUT.copies.psv.tsv.tmp" "$JOB_THREADS" > "$OUT.copies.psv.log" 2>&1; then
             say "copies: the sequence label FAILED (see $OUT.copies.psv.log); the report has no psv_label column"; rm -f "$OUT.copies.psv.tsv.tmp"
           else mv -f "$OUT.copies.psv.tsv.tmp" "$OUT.copies.psv.tsv"; say "copies: $(grep '^# loci read' "$OUT.copies.psv.log" | sed 's/^# //') -> $OUT.copies.psv.tsv"; fi
         }
@@ -3685,7 +3670,7 @@ stage_placed() {
   fi
 }
 # provenance (opt-in, never in `all`; reviewer's request 2026-11-23): where each read went. Reconstructed after the run from
-# the BAM and the assembly (the assembler keeps no per-read record): tools/read_provenance.py.
+# the BAM and the assembly (the assembler keeps no per-read record): `rustle provenance`.
 stage_provenance() {
   local gtf=$OUT.copies.gtf; [ -s "$gtf" ] || gtf=$OUT.gtf
   if [ "$gtf" = "$OUT.copies.gtf" ] && [ "$gtf" -ot "$OUT.gtf" ]; then say "provenance: $OUT.copies.gtf is older than $OUT.gtf (another assembly); reading $OUT.gtf"; gtf=$OUT.gtf; fi
@@ -3697,8 +3682,7 @@ stage_provenance() {
   [ ! -s "$OUT.polish_reasons.tsv" ] || a+=(--polish-reasons "$OUT.polish_reasons.tsv")
   # inside copies the tie table just written names the reads with a rival: the 100+ MB score table is not read a second time
   [ ! -s "${RP_PROV_TIES:-}" ] || a+=(--ties "$RP_PROV_TIES")
-  # tools/read_provenance.py only when the near-tied reads must come from the score table (no tie table at hand)
-  { if [ ! -s "$tab" ] || [ -s "${RP_PROV_TIES:-}" ]; then rs_run provenance "$gtf" "$BAM" "$OUT.provenance" "${a[@]}" --threads "$JOB_THREADS"; else ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/read_provenance.py" "$gtf" "$BAM" "$OUT.provenance" "${a[@]}" --threads "$JOB_THREADS"; fi; } > "$OUT.provenance.log" 2>&1 \
+  rs_run provenance "$gtf" "$BAM" "$OUT.provenance" "${a[@]}" --threads "$JOB_THREADS" > "$OUT.provenance.log" 2>&1 \
     || { echo "[rustle_pipeline] provenance failed (see $OUT.provenance.log); no other product is affected" >&2; exit 1; }
   say "$(tail -1 "$OUT.provenance.log" | sed 's/ -> .*//') -> $OUT.provenance.reads.tsv.gz, $OUT.provenance.transcripts.tsv (on $gtf)"
 }
