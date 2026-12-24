@@ -617,7 +617,7 @@
 #   RUSTLE_FAMILY_MEMBERS   unset = 1 (DEFAULT since 2026-12-22, user, row 2605; 0 = off; docs/FAMILIES.md): PREFIX.final.gtf also holds a model for
 #                         each paralog of a gene family that has reads but got no transcript: a chain of PREFIX.ranked.gtf, a chain of >= 3 reads with a non-canonical intron, or a model
 #                         of unspliced reads, whose reading frame aligns to that of another transcribed locus. Tagged rescued "family",
-#                         family_like "RELATIVE"; also alone in PREFIX.family_members.gtf (tools/family_members.py; needs mmseqs, minimap2
+#                         family_like "RELATIVE"; also alone in PREFIX.family_members.gtf (`rustle family-members`; needs mmseqs, minimap2
 #                         and oriented reads; skipped with a warning without the tools). More paralogs found, transcript precision 0.6-1.4 points lower
 #   RUSTLE_GTF_COUNTS     unset = 1 (DEFAULT since 2026-12-22, user, row 2607): TPM, cov and the new attribute `count` of PREFIX.final.gtf and
 #                         PREFIX.guided.gtf come from the BAM, every primary read shared among the transcripts it fits. 0 = from `reads` (whole
@@ -2486,7 +2486,7 @@ gtf_tpm() {
 # ranked list because it picks from it (which therefore keeps these chains in tiers 2 and 3). A failure leaves $OUT.final.gtf as it was.
 final_family_members() {
   rm -f "$OUT.family_members.gtf"; [ "${RUSTLE_FAMILY_MEMBERS:-1}" = 1 ] || return 0
-  if [ -s "$OUT.ranked.gtf" ] && ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/family_members.py" "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" > "$OUT.family_members.log" 2>&1; then
+  if [ -s "$OUT.ranked.gtf" ] && rs_run family-members "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" > "$OUT.family_members.log" 2>&1; then
     if final_append "$OUT.family_members.gtf"; then say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; fi; [ ! -s "$OUT.family_members.gtf" ] || gtf_tpm "$OUT.final.gtf"
   else rm -f "$OUT.family_members.gtf"; say "assemble: WARNING the family member step failed (see $OUT.family_members.log); $OUT.final.gtf is without it"; fi
 }
@@ -3338,10 +3338,10 @@ stage_copies() {
       # PREFIX.copies.gtf gets rescue_group "GENE,..." = the assembled loci its reads also align to ("." = none), and
       # PREFIX.copies.rescue_groups.tsv lists them. Read origins on five individuals: "this locus is expressed" is true for
       # 0.64-0.81 of these transcripts, "this locus or one of its group" for 0.92-0.96. One pass over the BAM for the reads'
-      # other alignments (tools/rescue_group.py, pysam + samtools). Never fails the stage.
+      # other alignments (`rustle rescue-group`). Never fails the stage.
       rm -f "$OUT.copies.rescue_groups.tsv"
       if [ "${RUSTLE_RESCUE_GROUP:-1}" = 1 ] && grep -q 'multicopy_rescue' "$OUT.copies.gtf"; then
-        if ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/rescue_group.py" "$OUT.copies.gtf" "$BAM" "$OUT.copies.gtf" "$OUT.copies.rescue_groups.tsv" "$JOB_THREADS" > "$OUT.copies.rescue_group.log" 2>&1; then say "copies: $(tail -1 "$OUT.copies.rescue_group.log" | sed 's/^rescue_group: //')"
+        if rs_run rescue-group "$OUT.copies.gtf" "$BAM" "$OUT.copies.gtf" "$OUT.copies.rescue_groups.tsv" "$JOB_THREADS" > "$OUT.copies.rescue_group.log" 2>&1; then say "copies: $(tail -1 "$OUT.copies.rescue_group.log" | sed 's/^rescue_group: //')"
         else say "copies: the rescue groups FAILED (see $OUT.copies.rescue_group.log); $OUT.copies.gtf has no rescue_group attribute"; rm -f "$OUT.copies.rescue_groups.tsv" "$OUT.copies.rescue_groups.tsv.tmp" "$OUT.copies.gtf.tmp"; fi
       fi
       rm -f "$OUT.copies.psv.tsv"

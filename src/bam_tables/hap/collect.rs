@@ -459,7 +459,6 @@ pub fn collect(gtf: &str, bam: &str, contigs: &[String], fam: &str, rules: &Rule
 #[cfg(test)]
 mod tests {
     use super::*;
-    const CAP: f64 = 2000.0;
 
     #[test]
     fn md5_is_md5() {
