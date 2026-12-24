@@ -47,12 +47,20 @@ impl Tx<'_> {
 }
 
 fn transcripts(gtf: &str) -> Result<IndexMap<&str, Tx<'_>>> {
-    let mut txs = IndexMap::new();
+    let (mut txs, mut genes) = (IndexMap::new(), HashMap::new());
     for l in gtf.lines() {
         let f: Vec<&str> = l.split('\t').collect();
-        if f.len() > 8 && f[2] == "exon" {
-            let id = |k| quoted(f[8], k).with_context(|| format!("no {k}: {l}"));
-            let (t, gene) = (id("transcript_id \"")?, id("gene_id \"")?);
+        if f.len() < 9 {
+            continue;
+        }
+        let (t, gene) = (quoted(f[8], "transcript_id \""), quoted(f[8], "gene_id \""));
+        if let ("transcript", Some(t), Some(g)) = (f[2], t, gene) {
+            genes.insert(t, g);
+        }
+        if f[2] == "exon" {
+            let t = t.with_context(|| format!("no transcript_id: {l}"))?;
+            // ORFanage (proteins --gff) names the gene on the transcript line only
+            let gene = gene.or_else(|| genes.get(t).copied()).with_context(|| format!("no gene_id: {l}"))?;
             txs.entry(t).or_insert_with(|| Tx { gene, chrom: f[0], strand: f[6], exons: vec![] }).exons.push((int(f[3])? - 1, int(f[4])?));
         }
     }
@@ -148,6 +156,13 @@ pub fn run(a: Args) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_gene_of_an_exon_line_without_one_is_its_transcripts() {
+        let gtf = "c\tO\ttranscript\t1\t90\t.\t+\t.\ttranscript_id \"T\"; gene_id \"G\";\nc\tO\texon\t1\t90\t.\t+\t.\ttranscript_id \"T\";\n";
+        assert_eq!(transcripts(gtf).unwrap()["T"].gene, "G");
+        assert!(transcripts(gtf.split_once('\n').unwrap().1).is_err());
+    }
 
     #[test]
     fn links_floor_and_bare_loci() {
