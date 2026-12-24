@@ -292,12 +292,12 @@ open(OUT + '/classes.html', 'w').write(sub(c, '</body>', CHILD + '</body>'))
 # ---------------------------------------------------------------- the tab bar
 SPK = [d['sp'] for d in S]; SPK = sorted(set(SPK), key=SPK.index)
 subprocess.run([sys.executable, 'mm_tab.py', OUT + '/multimap.html'], check=True)   # no tab opens it since 2026-12-22; the file is still served
-subprocess.run([sys.executable, 'quant_build.py', OUT + '/quant.html'], check=True)   # tab Quantification (row 2607)
-subprocess.run([sys.executable, 'phased_build.py', OUT + '/phased.html'], check=True)   # tab Phasing into haplotypes (copy of artifact 86334071)
+subprocess.run([sys.executable, 'quant_build.py', OUT + '/quant.html'], check=True)   # top-level tab Quantification (row 2607)
+subprocess.run([sys.executable, 'phased_build.py', OUT + '/phased.html'], check=True)   # top-level tab Phasing (copy of artifact 86334071)
 open(OUT + '/index.html', 'w').write('''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Assembler comparison: Rustle, StringTie, FLAIR, IsoQuant</title>
-<meta name="claude:search" content="Comparison of long-read transcript assemblers (Rustle, StringTie, FLAIR, IsoQuant) on 12 RNA samples from six ape species, in five tabs: accuracy against RefSeq or the CAT annotation as scatter plots or bars, SQANTI3 structural categories and gffcompare class codes, each against RefSeq or CAT, counts against known amounts, and phasing against FLAIR2, IsoPhase and HapIso. Pick a tab and a species; the species carries over between tabs.">
+<meta name="claude:search" content="Comparison of long-read transcript assemblers (Rustle, StringTie, FLAIR, IsoQuant) on 12 RNA samples from six ape species, in three tabs: accuracy against RefSeq or the CAT annotation as scatter plots or bars, SQANTI3 structural categories and gffcompare class codes, each against RefSeq or CAT. Pick a tab and a species; the species carries over between tabs.">
 <style>
 :root{--bg:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--grid:#e4e3df}
 @media (prefers-color-scheme:dark){:root{--bg:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--grid:#383835}}
@@ -307,13 +307,13 @@ nav button{font:inherit;font-weight:600;background:none;border:0;border-bottom:3
 nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
 iframe{display:block;width:100%;height:85vh;border:0}iframe[hidden]{display:none}
 </style></head><body>
-<nav role="tablist" aria-label="Analysis"><button role="tab" data-t="cmp">Accuracy against RefSeq or CAT</button><button role="tab" data-t="sq">SQANTI3 categories</button><button role="tab" data-t="cls">gffcompare class codes</button><button role="tab" data-t="qt">Quantification</button><button role="tab" data-t="ph">Phasing into haplotypes</button></nav>
+<nav role="tablist" aria-label="Analysis"><button role="tab" data-t="cmp">Accuracy against RefSeq or CAT</button><button role="tab" data-t="sq">SQANTI3 categories</button><button role="tab" data-t="cls">gffcompare class codes</button></nav>
 <div id="frames"></div>
 <script>
-// One frame per tab, made when first opened. This page's hash: a comparison view (human-guided, human-cat-guided), sqanti-SPECIES[-cat], classes-SPECIES[-cat] quant- or phasing-SPECIES[-cat]-VIEW.
-const T={cmp:["comparison.html","","Accuracy against RefSeq or CAT"],sq:["sqanti.html","sqanti-","SQANTI3 categories"],cls:["classes.html","classes-","gffcompare class codes"],qt:["quant.html","quant-","Quantification"],ph:["phased.html","phasing-","Phasing into haplotypes"]},SPK=%s,F={},known={};
+// One frame per tab, made when first opened. This page's hash: a comparison view (human-guided, human-cat-guided), sqanti-SPECIES[-cat], classes-SPECIES[-cat].
+const T={cmp:["comparison.html","","Accuracy against RefSeq or CAT"],sq:["sqanti.html","sqanti-","SQANTI3 categories"],cls:["classes.html","classes-","gffcompare class codes"]},SPK=%s,F={},known={};
 let TAB="cmp",SP=SPK[0],ANN="";const rest={};
-const parse=hs=>{const t=hs.startsWith("sqanti-")?"sq":hs.startsWith("classes-")?"cls":hs.startsWith("quant-")?"qt":hs.startsWith("phasing-")?"ph":"cmp",inner=hs.slice(T[t][1].length);return[t,inner]};
+const parse=hs=>{const t=hs.startsWith("sqanti-")?"sq":hs.startsWith("classes-")?"cls":"cmp",inner=hs.slice(T[t][1].length);return[t,inner]};
 const spOf=x=>SPK.find(k=>x.startsWith(k));
 // an inner hash is SPECIES[-cat][-VIEW]: take the species, the annotation (both shared by all tabs) and the tab's own view
 const take=(t,x)=>{const s=spOf(x);if(!s)return;const r=x.slice(s.length),c=/^-cat(-|$)/.test(r);SP=s;ANN=c?"-cat":"";rest[t]=c?r.slice(4):r};

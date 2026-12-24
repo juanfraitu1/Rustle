@@ -12,10 +12,12 @@ What it is
   comparison.html  Accuracy against RefSeq or CAT    build/build.py            src/cmp.html, tables/score, tables/prev
   sqanti.html      SQANTI3 categories                build/build.py            src/sq.html, tables/score/*/sqanti.json, tables/prev/cat_sqanti
   classes.html     gffcompare class codes            build/classes_build.py    src/classes.html, tables/classes/counts.json
-  quant.html       Quantification                    build/quant_build.py      src/quant.html, tables/quant
-  phased.html      Phasing into haplotypes           build/phased_build.py     tables/phased, src/phased_text.json
+  quant.html       (top-level tab Quantification)    build/quant_build.py      src/quant.html, tables/quant
+  phased.html      (top-level tab Phasing)           build/phased_build.py     tables/phased, src/phased_text.json
   multimap.html    (no tab since 2026-12-22)         build/mm_tab.py           tables/mm
   multimap.html was the tab "Multimapper switches on". It is off the tab bar but still a served file, so it is still built.
+  quant.html and phased.html are top-level tabs of the merged page since 2026-12-24 (pages/pseudocode/steps/index.html opens them
+  directly); they are still built and served here.
 
 Folders
   build/   the builders and their HTML templates (build/src). They read only ../tables and build/src. Python 3 standard library only.

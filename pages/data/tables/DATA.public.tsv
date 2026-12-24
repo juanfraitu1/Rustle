@@ -1,18 +1,18 @@
 dataset	kind	what	source	accession	status	tabs
-A119b	a	human testis; PacBio Kinnex	this lab	to be deposited with the paper	not deposited	steps, rules, LRGASP, comparison, SD genes, PSVs, trees
-Gorilla OR6737 testis	a	gorilla, individual OR6737, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452370 (SAMN31928435)	public	steps, rules, comparison, trees
-Bornean orangutan 3405 testis	a	Bornean orangutan, individual 3405, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452369 (SAMN13178639)	public	steps, comparison, trees
-Sumatran orangutan 1991-51 testis	a	Sumatran orangutan, individual 1991-51 (BO51 in the public record), testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452368 (SAMN13178754)	public	comparison, trees
-Chimpanzee 8720-2 testis	a	chimpanzee, individual 8720-2 (SAMN31746399), testis; PacBio Iso-Seq (Sequel II), pooled with bonobo 5013	Eichler lab (UW)	PRJNA902025: SRR22306524 (reads 3,008,309 to 4,517,405)	public	steps, comparison, trees
-Bonobo 5013 testis	a	bonobo, individual 5013 (SAMN31746400), testis; PacBio Iso-Seq (Sequel II), pooled with chimpanzee 8720-2	Eichler lab (UW)	PRJNA902025: SRR22306523 (reads 2,228,389 to 3,804,083)	public	comparison, trees
-Gorilla KB3781 fibroblast	a	gorilla KB3781 (T2T reference individual), fibroblast line; PacBio Iso-Seq	Yoo et al. 2025 (doi:10.1038/s41586-025-08816-3); UW and PSU runs	PRJNA1016395: SRR27438212, SRR27438213, SRR27178662, SRR27178663	public	steps, comparison
+A119b	a	human testis; PacBio Kinnex	this lab	to be deposited with the paper	not deposited	steps, rules, LRGASP, comparison, quantification, SD genes, PSVs, trees
+Gorilla OR6737 testis	a	gorilla, individual OR6737, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452370 (SAMN31928435)	public	steps, rules, comparison, quantification, trees
+Bornean orangutan 3405 testis	a	Bornean orangutan, individual 3405, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452369 (SAMN13178639)	public	steps, comparison, quantification, trees
+Sumatran orangutan 1991-51 testis	a	Sumatran orangutan, individual 1991-51 (BO51 in the public record), testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452368 (SAMN13178754)	public	comparison, quantification, trees
+Chimpanzee 8720-2 testis	a	chimpanzee, individual 8720-2 (SAMN31746399), testis; PacBio Iso-Seq (Sequel II), pooled with bonobo 5013	Eichler lab (UW)	PRJNA902025: SRR22306524 (reads 3,008,309 to 4,517,405)	public	steps, comparison, quantification, trees
+Bonobo 5013 testis	a	bonobo, individual 5013 (SAMN31746400), testis; PacBio Iso-Seq (Sequel II), pooled with chimpanzee 8720-2	Eichler lab (UW)	PRJNA902025: SRR22306523 (reads 2,228,389 to 3,804,083)	public	comparison, quantification, trees
+Gorilla KB3781 fibroblast	a	gorilla KB3781 (T2T reference individual), fibroblast line; PacBio Iso-Seq	Yoo et al. 2025 (doi:10.1038/s41586-025-08816-3); UW and PSU runs	PRJNA1016395: SRR27438212, SRR27438213, SRR27178662, SRR27178663	public	steps, comparison, phasing
 Chimpanzee AG18354 LCL	a	chimpanzee AG18354 (T2T individual), lymphoblastoid line; PacBio Iso-Seq	Yoo et al. 2025	PRJNA1016395: SRR27438206, SRR27438207	public	comparison
-Bonobo PR00251 fibroblast	a	bonobo PR00251 (T2T individual), fibroblast line; PacBio Iso-Seq	Yoo et al. 2025	PRJNA1016395: SRR27438210, SRR27438211	public	comparison
-Bornean orangutan AG05252 fibroblast	a	Bornean orangutan AG05252 (T2T individual), fibroblast line; PacBio Iso-Seq	Yoo et al. 2025	PRJNA1016395: SRR27438214, SRR27438215	public	comparison
-Sumatran orangutan AG06213 fibroblast	a	Sumatran orangutan AG06213 (T2T individual), fibroblast line; PacBio Iso-Seq	Yoo et al. 2025	PRJNA1016395: SRR27438208, SRR27438209	public	comparison
-HG002 Kinnex	a	human HG002 (NA24385); PacBio Kinnex full-length RNA (Revio), 37.2 M reads	PacBio public dataset	https://downloads.pacbcloud.com/public/dataset/Kinnex-full-length-RNA/DATA-Revio-HG002-1/2-FLNC/flnc.bam	public	steps, comparison, SD genes, PSVs
-HG03050 Kinnex	a	human HG03050, lymphoblastoid line; PacBio Kinnex, 24.1 M reads	HPRC Release 2	s3://human-pangenomics/working/HPRC/HG03050/	public, version not recorded	comparison
-WTC11 (3 replicates)	a	human WTC11 iPSC; cDNA PacBio (Sequel II), with SIRV-Set 4 and ERCC	ENCODE / LRGASP, Pardo-Palacios et al. 2024 (doi:10.1038/s41592-024-02298-3)	ENCSR507JOF: ENCFF563QZR, ENCFF370NFS, ENCFF245IPA	public	steps, rules, LRGASP, comparison, PSVs
+Bonobo PR00251 fibroblast	a	bonobo PR00251 (T2T individual), fibroblast line; PacBio Iso-Seq	Yoo et al. 2025	PRJNA1016395: SRR27438210, SRR27438211	public	comparison, phasing
+Bornean orangutan AG05252 fibroblast	a	Bornean orangutan AG05252 (T2T individual), fibroblast line; PacBio Iso-Seq	Yoo et al. 2025	PRJNA1016395: SRR27438214, SRR27438215	public	comparison, phasing
+Sumatran orangutan AG06213 fibroblast	a	Sumatran orangutan AG06213 (T2T individual), fibroblast line; PacBio Iso-Seq	Yoo et al. 2025	PRJNA1016395: SRR27438208, SRR27438209	public	comparison, phasing
+HG002 Kinnex	a	human HG002 (NA24385); PacBio Kinnex full-length RNA (Revio), 37.2 M reads	PacBio public dataset	https://downloads.pacbcloud.com/public/dataset/Kinnex-full-length-RNA/DATA-Revio-HG002-1/2-FLNC/flnc.bam	public	steps, comparison, phasing, SD genes, PSVs
+HG03050 Kinnex	a	human HG03050, lymphoblastoid line; PacBio Kinnex, 24.1 M reads	HPRC Release 2	s3://human-pangenomics/working/HPRC/HG03050/	public, version not recorded	phasing
+WTC11 (3 replicates)	a	human WTC11 iPSC; cDNA PacBio (Sequel II), with SIRV-Set 4 and ERCC	ENCODE / LRGASP, Pardo-Palacios et al. 2024 (doi:10.1038/s41592-024-02298-3)	ENCSR507JOF: ENCFF563QZR, ENCFF370NFS, ENCFF245IPA	public	steps, rules, LRGASP, quantification, PSVs
 H1 mix, H1-hESC, H1 endoderm	e	human H1 cells, H1-derived endoderm and their mix; cDNA PacBio, 3 replicates each	ENCODE / LRGASP	ENCSR731MFY: ENCFF525JUC, ENCFF743MYM, ENCFF372YUA; ENCSR271KEJ: ENCFF853OFP, ENCFF400BQQ, ENCFF436GKZ; ENCSR127HKN: ENCFF712CBL, ENCFF731HST, ENCFF235QXW	public	LRGASP
 Mouse ES	a	mouse F121-9 ES cells; cDNA PacBio, 3 replicates pooled, with SIRV-Set 4 and ERCC	ENCODE / LRGASP (Mortazavi lab)	ENCSR172GXL: ENCFF874VSI, ENCFF667VXS, ENCFF313VYZ	public	steps, rules, simulations, LRGASP
 Mouse heart	a	mouse B6CASTF1/J heart, adult female; PacBio, with SIRV	ENCODE (Mortazavi lab)	ENCSR938RPH: ENCFF836SSV, ENCFF031EVU	public	steps, rules, simulations
@@ -23,24 +23,24 @@ CHM13 RefSeq annotation	b	human, RefSeq annotation of CHM13 v2.0	NCBI RefSeq	GCF
 CHM13 CAT / Liftoff annotation	b	human, CAT + Liftoff genes on CHM13 v2.0	T2T consortium	s3://human-pangenomics/T2T/CHM13/assemblies/annotation/chm13.draft_v2.0.gene_annotation.gff3	public	steps, comparison, SD genes, PSVs
 Gorilla genome and annotation	b	gorilla KB3781, mGorGor1 primary assembly; RefSeq and CAT annotation	T2T primates (Yoo et al. 2025), NCBI RefSeq, GenomeArk	GCF_029281585.2	public	steps, rules, comparison, trees
 Chimpanzee, bonobo, orangutan genomes	b	mPanTro3-v2.1, mPanPan1-v2.1, mPonPyg2-v2.1, mPonAbe1-v2.1 (primary); RefSeq RS_2026_05 and CAT annotation	T2T primates (Yoo et al. 2025), NCBI RefSeq, GenomeArk	GCF_028858775.2, GCF_029289425.2, GCF_028885625.2, GCF_028885655.2	public	comparison, trees
-Ape second haplotypes	b	second haplotypes of chimpanzee, bonobo, gorilla and both orangutans	T2T primates (Yoo et al. 2025), NCBI GenBank	GCA_028858805.2, GCA_028885525.2, GCA_028885685.2, GCA_028858845.2, GCA_028858825.2, GCA_028885495.2, GCA_028885475.2	public	steps, comparison
+Ape second haplotypes	b	second haplotypes of chimpanzee, bonobo, gorilla and both orangutans	T2T primates (Yoo et al. 2025), NCBI GenBank	GCA_028858805.2, GCA_028885525.2, GCA_028885685.2, GCA_028858845.2, GCA_028858825.2, GCA_028885495.2, GCA_028885475.2	public	steps, phasing
 Siamang and macaque genomes	b	siamang mSymSyn1-v2.1; crab-eating macaque T2T-MFA8v1.1	NCBI RefSeq	GCF_028878055.3, GCF_037993035.2	public	trees
 Mouse genome and annotation	b	mouse GRCm39, GENCODE vM27, with SIRV-Set 4 and ERCC sequences	GENCODE / ENCODE	ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M27/; ENCFF473RJX, ENCFF873AAI, ENCFF001RTP	public	steps, rules, simulations
 Fly genome and annotation	b	Drosophila melanogaster BDGP6.46, Ensembl 112	Ensembl	https://ftp.ensembl.org/pub/release-112/	public	rules, simulations
 Zebrafish genome and annotation	b	Danio rerio GRCz11, Ensembl 112	Ensembl	https://ftp.ensembl.org/pub/release-112/	public	rules, simulations
 Yeast genome and annotation	b	S. cerevisiae R64-1-1, Ensembl 112	Ensembl	https://ftp.ensembl.org/pub/release-112/	public	simulations
-LRGASP references	b	GRCh38 and GRCm39 with SIRV, GENCODE v38 / v39 / vM27 / vM28, CAGE, QuantSeq, refTSS, STAR junctions	LRGASP consortium	https://cgl.gi.ucsc.edu/data/LRGASP/data/references/	public	LRGASP, comparison
+LRGASP references	b	GRCh38 and GRCm39 with SIRV, GENCODE v38 / v39 / vM27 / vM28, CAGE, QuantSeq, refTSS, STAR junctions	LRGASP consortium	https://cgl.gi.ucsc.edu/data/LRGASP/data/references/	public	LRGASP, quantification
 Simulated fly and mouse reads	c	fly and mouse, simulated PacBio reads (IsoSeqSim; expression from the mouse ES library ENCSR172GXL)	simulated here from public inputs	–	public	rules, simulations
 Simulated zebrafish reads	c	zebrafish, simulated PacBio reads (same recipe)	simulated here from public inputs	–	public	rules, simulations
 Simulated yeast reads	c	yeast, simulated PacBio reads (same recipe)	simulated here from public inputs	–	public	simulations
 LRGASP simulated reads	c	human and mouse simulated cDNA PacBio reads of the LRGASP challenge, with truth	LRGASP consortium	https://cgl.gi.ucsc.edu/data/LRGASP/data/simulation/	public, version not recorded	LRGASP
-Quantification simulations	c	six species, 1,000,000 simulated reads each with known counts	simulated here from the testis libraries	–	not deposited	comparison
+Quantification simulations	c	six species, 1,000,000 simulated reads each with known counts	simulated here from the testis libraries	–	not deposited	quantification
 PSV simulations	c	human; reads simulated from CHM13 v2.0 transcripts and HG002 v1.1 haplotypes, error rates 0-15 %	simulated here from public inputs	–	public	PSVs
 SIRV-Set 4 and ERCC	d	Lexogen SIRV-Set 4 (69 isoforms + 15 long SIRVs) and 92 ERCC spike-ins	ENCODE / LRGASP	ENCFF473RJX, ENCFF873AAI, ENCFF001RTP	public	steps, simulations, LRGASP
 LRGASP evaluation tables	e	per-pipeline evaluations of Challenges 1 and 3, IsoTools submission, figure data, Supplementary Data 8-11	LRGASP consortium, Pardo-Palacios et al. 2024 (doi:10.1038/s41592-024-02298-3)	https://cgl.gi.ucsc.edu/data/LRGASP/results/	public	LRGASP
-HG002 parental assemblies (2021)	f	human HG002, HPRC curated paternal and maternal assemblies	HPRC	GCA_021950905.1, GCA_021951015.1 (PRJNA794172)	public	steps, comparison
+HG002 parental assemblies (2021)	f	human HG002, HPRC curated paternal and maternal assemblies	HPRC	GCA_021950905.1, GCA_021951015.1 (PRJNA794172)	public	steps, phasing
 HG002 v1.1	f	human HG002 T2T Q100 v1.1, maternal and paternal assemblies	T2T Q100 project	s3://human-pangenomics/T2T/HG002/assemblies/hg002v1.1.{mat,pat}.fasta.gz	public, version not recorded	PSVs
-HG03050 parental assemblies	f	human HG03050, trio-phased paternal and maternal assemblies (hifiasm)	HPRC Release 2	https://s3-us-west-2.amazonaws.com/human-pangenomics/working/HPRC/HG03050/assemblies/release2/HG03050_pat_hprc_r2_v1.0.1.fa.gz (mat likewise)	public	comparison
+HG03050 parental assemblies	f	human HG03050, trio-phased paternal and maternal assemblies (hifiasm)	HPRC Release 2	https://s3-us-west-2.amazonaws.com/human-pangenomics/working/HPRC/HG03050/assemblies/release2/HG03050_pat_hprc_r2_v1.0.1.fa.gz (mat likewise)	public	phasing
 HPRC panel, 284 haplotypes	f	142 people, two haplotype assemblies each	HPRC Release 2	s3://human-pangenomics/working/HPRC/ (release2 assemblies)	public	PSVs, trees
 HPRC year 1, 16 haplotypes	f	8 people (HG00438, HG00621, HG01106, HG01891, HG02148, HG02257, HG03516, HG03540), maternal and paternal assemblies	HPRC year 1	HPRC year1_f1_assembly_v2_genbank	public	trees
 1000 Genomes sample table	f	3,202 people: family, sex, population, superpopulation	1000 Genomes / IGSR	https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/20130606_g1k_3202_samples_ped_population.txt	public, version not recorded	trees
@@ -51,12 +51,12 @@ HGNC gene groups	g	human gene nomenclature	HGNC	https://storage.googleapis.com/p
 Ensembl Compara paralogues	g	human paralogue pairs and families	Ensembl BioMart, release 116	BioMart hsapiens_gene_ensembl	public	steps, comparison, SD genes
 Yoo 2025 Table VIII.38	g	ape lineage-specific expansions, per copy	Yoo et al. 2025 (Nature, doi:10.1038/s41586-025-08816-3)	https://static-content.springer.com/esm/art%3A10.1038%2Fs41586-025-08816-3/MediaObjects/41586_2025_8816_MOESM4_ESM.xlsx	public	–
 Ren 2026 tables, Guitart 2024 reads	g	human SD gene families across haplotypes; TBC1D3	Ren et al. 2026 (bioRxiv); Guitart et al. 2024	doi:10.64898/2026.08.05.743125; SRR28199631 (PRJNA659539)	public	–
-Parental truth for phased sites	g	heterozygous sites: bases carried by exactly one parental assembly	derived here from the public parental assemblies	–	public	comparison
-StringTie	h	3.0.4, 3.0.3 and 3.0.1	Pertea lab	–	public	steps, rules, simulations, comparison, SD genes
-FLAIR	h	3.0.1, with a local patch to ssPrep.py	Brooks lab	–	public	steps, rules, simulations, comparison, SD genes
-IsoQuant	h	4.1.0	Prjibelski et al.	–	public	steps, rules, simulations, comparison, SD genes
+Parental truth for phased sites	g	heterozygous sites: bases carried by exactly one parental assembly	derived here from the public parental assemblies	–	public	phasing
+StringTie	h	3.0.4, 3.0.3 and 3.0.1	Pertea lab	–	public	steps, rules, simulations, comparison, quantification, SD genes
+FLAIR	h	3.0.1, with a local patch to ssPrep.py	Brooks lab	–	public	steps, rules, simulations, comparison, quantification, SD genes
+IsoQuant	h	4.1.0	Prjibelski et al.	–	public	steps, rules, simulations, comparison, quantification, SD genes
 bambu	h	3.12.1	Goeke lab	–	public	–
 gffcompare, SQANTI3, minimap2, samtools	h	gffcompare 0.12.10, SQANTI3 6.1, minimap2 2.30, samtools 1.22.1	open-source tools	–	public	steps, rules, simulations, LRGASP, comparison, SD genes, PSVs, trees
 IsoSeqSim	h	LRGASP/lrgasp-simulation, commit eb23e2b5	LRGASP	–	public	rules, simulations
-IsoCon, isoseq cluster2, FLAIR2 + longshot, IsoPhase, HapIso	h	versions not recorded	open-source tools	–	public, version not recorded	comparison
+IsoCon, isoseq cluster2, FLAIR2 + longshot, IsoPhase, HapIso	h	versions not recorded	open-source tools	–	public, version not recorded	phasing
 mafft, IQ-TREE, R ape	h	mafft 7.525, IQ-TREE 2.1.2, R 4.4.3 with ape 5.8.1	open-source tools	–	public	trees
