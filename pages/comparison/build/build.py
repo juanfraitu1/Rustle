@@ -7,7 +7,7 @@ Inputs : src/cmp.html, src/sq.html = the live pages of 2026-12-08 (comparison 17
          the page built in artifact_merge_2026-12-08 = the reference for the check that no NON-Rustle number moved; its cat/sqanti for the other tools' CAT counts;
          classes/ (agg.py + build.py + template.html of pages/gffcompare_classes_2026-12-01, pointed at score/).
 Outputs: OUT_DIR/index.html (tab bar + one frame per tab), comparison.html, sqanti.html, classes.html, multimap.html (mm_tab.py), quant.html (quant_build.py), phased.html (phased_build.py).
-CAT    : cat/ (togtf.py, score.sbatch) = the unguided views rescored against the CAT annotation; a RefSeq / CAT switch on the accuracy and class-code tabs (user 2026-12-08).
+CAT    : cat/ (rustle copy-score cat-gtf, score.sbatch) = the unguided views rescored against the CAT annotation; a RefSeq / CAT switch on the accuracy and class-code tabs (user 2026-12-08).
 Run    : python3 build.py OUT_DIR   (this repo copy: every input is a small table under ../tables, see ../HOWTO.txt)
 """
 import re, json, os

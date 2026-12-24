@@ -45,7 +45,7 @@ for v, arms in VIEWS.items():
     wins[v] = out
 for s in S.values():
     for f in s['fams']: f.pop('ann')
-def sex(name):  # single-exon copies (sexcopies.py): ALL row -> expressed + per-arm modeled
+def sex(name):  # single-exon copies (rustle copy-score mono-copies): ALL row -> expressed + per-arm modeled
     rows = [l.rstrip('\n').split('\t') for l in open(os.path.join(H, f'sex.{name}.tsv'))]
     a = [r for r in rows if r[0] == 'ALL'][0]
     return {'ann': int(a[1]), 'ex': int(a[2]), 'arms': dict(zip(rows[0][3:], map(int, a[3:])))}
