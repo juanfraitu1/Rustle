@@ -26,36 +26,7 @@ passed=$(grep -E "test result" "$W/identity_test.log" | awk -F'[.;] ' '{s+=$2} E
 echo "[identity] suite: $passed tests passed"
 
 echo "[identity] 2/3 synthetic MCL end-to-end"
-W=$W python3 - <<'EOF'
-import os
-import random
-rnd = random.Random(7)
-def seq(n): return ''.join(rnd.choice("ACGT") for _ in range(n))
-# two loci on c1 at ~97% identity (one edge), a third diverged locus on c2
-a = seq(3000)
-def mut(s, r):
-    l = list(s)
-    for i in range(len(l)):
-        if rnd.random() < r: l[i] = rnd.choice("ACGT")
-    return ''.join(l)
-b = mut(a, 0.03)
-c = seq(2500)
-with open(os.environ["W"] + "/genome.fa", "w") as f:
-    f.write(f">c1\n{a}{b}\n>c2\n{c}\n")
-def gtf(gene, chrom, off, ln, txs):
-    out = []
-    ex = [(off+1, off+300), (off+501, off+ln)]
-    for i, (tid, reads) in enumerate(txs):
-        (s, e) = (ex[0][0], ex[1][1])
-        out.append(f'{chrom}\trustle\ttranscript\t{s}\t{e}\t.\t+\t.\tgene_id "{gene}"; transcript_id "{tid}"; reads "{reads}";')
-        for (x, y) in ex:
-            out.append(f'{chrom}\trustle\texon\t{x}\t{y}\t.\t+\t.\tgene_id "{gene}"; transcript_id "{tid}";')
-    return "\n".join(out)
-rows = [gtf("G1", "c1", 0, 1200, [("T1", 30), ("T2", 12)]),
-        gtf("G2", "c1", 3000, 1100, [("T3", 25)]),
-        gtf("G3", "c2", 0, 900, [("T4", 20)])]
-open(os.environ["W"] + "/in.gtf", "w").write("\n".join(rows) + "\n")
-EOF
+cp tests/fixtures/identity_check/{genome.fa,in.gtf} "$W/"   # two loci on c1 at ~97% identity (one edge), a diverged locus on c2
 ( cd $W && env -u RUSTLE_CACHE_DIR "$BIN/rustle" mcl-families --from-gtf in.gtf --fasta genome.fa --threads 2 \
     --min-exonic-bp 1 --min-shared-exon-frac 0.60 --emit-units --emit-relations --out out.fam > mcl.log 2>&1 ) || { echo "[identity] MCL RUN FAILED"; cat $W/mcl.log; exit 1; }
 if [ "$MODE" = golden ]; then

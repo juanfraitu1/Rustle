@@ -1,0 +1,8 @@
+chrB	example	transcript	2001	4681	.	+	.	gene_id "same"; transcript_id "same.1"; reads "40";
+chrB	example	exon	2001	2300	.	+	.	gene_id "same"; transcript_id "same.1";
+chrB	example	exon	3019	3363	.	+	.	gene_id "same"; transcript_id "same.1";
+chrB	example	exon	4282	4681	.	+	.	gene_id "same"; transcript_id "same.1";
+chrB	example	transcript	7682	10362	.	+	.	gene_id "differ"; transcript_id "differ.1"; reads "40";
+chrB	example	exon	7682	7981	.	+	.	gene_id "differ"; transcript_id "differ.1";
+chrB	example	exon	8745	9044	.	+	.	gene_id "differ"; transcript_id "differ.1";
+chrB	example	exon	9963	10362	.	+	.	gene_id "differ"; transcript_id "differ.1";

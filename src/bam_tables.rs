@@ -424,6 +424,11 @@ pub enum Cmd {
         #[arg(long, default_value = "AG")]
         editing_change: String,
     },
+    /// Reads of known origin planted at gene families, and the scores of assemblies of them (stage `copies_bench`).
+    CopiesBench {
+        #[command(subcommand)]
+        step: copies_bench::Step,
+    },
 }
 
 pub fn main(argv: Vec<String>) -> Result<()> {
@@ -439,6 +444,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             provenance(&gtf, &bam, &out, fasta.as_deref(), [ties.as_deref(), shortexons.as_deref(), sequences.as_deref(), copies.as_deref(), polish_reasons.as_deref()], window, threads)
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed, psv } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref(), psv.as_deref()),
+        Cmd::CopiesBench { step } => copies_bench::run(step),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, threads),
         Cmd::HapPhase { cmd } => hap::main(cmd),
         Cmd::EqClasses { gtf, bam, tab, out, window, ratio, threads, exclude, contigs, famwise } => {
@@ -551,6 +557,7 @@ pub mod hap; // hap::stats: Fisher and chi-square for the usage tests
 mod noncanon;
 mod psi;
 mod cluster_verdict;
+mod copies_bench;
 mod group_counts;
 mod locus_sequences;
 mod member_discovery;

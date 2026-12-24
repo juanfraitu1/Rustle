@@ -1,0 +1,12 @@
+c1	rustle	transcript	1	1200	.	+	.	gene_id "G1"; transcript_id "T1"; reads "30";
+c1	rustle	exon	1	300	.	+	.	gene_id "G1"; transcript_id "T1";
+c1	rustle	exon	501	1200	.	+	.	gene_id "G1"; transcript_id "T1";
+c1	rustle	transcript	1	1200	.	+	.	gene_id "G1"; transcript_id "T2"; reads "12";
+c1	rustle	exon	1	300	.	+	.	gene_id "G1"; transcript_id "T2";
+c1	rustle	exon	501	1200	.	+	.	gene_id "G1"; transcript_id "T2";
+c1	rustle	transcript	3001	4100	.	+	.	gene_id "G2"; transcript_id "T3"; reads "25";
+c1	rustle	exon	3001	3300	.	+	.	gene_id "G2"; transcript_id "T3";
+c1	rustle	exon	3501	4100	.	+	.	gene_id "G2"; transcript_id "T3";
+c2	rustle	transcript	1	900	.	+	.	gene_id "G3"; transcript_id "T4"; reads "20";
+c2	rustle	exon	1	300	.	+	.	gene_id "G3"; transcript_id "T4";
+c2	rustle	exon	501	900	.	+	.	gene_id "G3"; transcript_id "T4";

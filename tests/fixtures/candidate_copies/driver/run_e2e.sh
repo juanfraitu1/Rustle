@@ -17,7 +17,7 @@
 #                             chrT:30000-30500 with n_reads 0 (the fixture has reads only at copy A, so no control family
 #                             WITH reads exists).
 #   fx.fam.copies.regions     mcl_families' layout, the hull +- 5 kb: MCL0 chrT:5000-18100, MCL1 chrT:25000-35500.
-# Which reads are copy A's and copy B's: by the generator's names (make_fixture.py: A_00..A_59 and B_00..B_59, "the
+# Which reads are copy A's and copy B's: by their names (A_00..A_59 and B_00..B_59, "the
 # names carry the truth"). The fixture BAM cannot tell them apart by position: all 120 primaries lie on copy A's span.
 #
 # RUNS. The driver's `candidates` then `assign --candidates` on OUT/fx (the stage and the use of its products are opt-in,

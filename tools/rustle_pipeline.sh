@@ -88,7 +88,7 @@
 #             splice at the edge of the piece. Needs --bam (=/X CIGARs, indexed), --fasta (soft-masked, .fai), --gff ANNOT, --out and
 #             RUSTLE_PARTIALCOPIES_GENES (comma list, e.g. HERC2,GTF2IRD2B). --index G.splice.mmi (or FASTA.splice.I8G.mmi, when newer
 #             than the FASTA) saves the indexing. Products PREFIX.partialcopies.{tsv,summary.tsv}. Opt-in: named only, never in `all`.
-#   trees     gene-family tree of the copies and its paralog groups (no BAM)   tools/ren_trees.py
+#   trees     gene-family tree of the copies and its paralog groups (no BAM)   `rustle ren-trees`
 #             (register 2554 / 2555; the tree methods of Ren 2026). Needs --out and either --fasta COPIES.fa (the copies of
 #             one family, unaligned, named SAMPLE_hN_CONTIG_START-END or SAMPLE_hN_CONTIG:START-END, with at least one
 #             outgroup copy of MFA SSY PAB PPY GGO PTR PPA; MAFFT, trimAl and IQ-TREE 2 on PATH) or a finished tree in
@@ -111,7 +111,7 @@
 # (project record: families/catalog = families, candidates = missing, assign = copies, flag = missing; in order families families -> missing candidates ->
 #  copies assign -> missing flag)
 # 2026-11-22 (user, register 1903): copies is the family benchmark across tools on planted and real reads
-# (bench/copies_families/, docs/COPIES_FAMILY_BENCHMARK.md). In `all` the stage `copies` REPLACES `assign`:
+# (`rustle copies-bench`, docs/FAMILIES.md chapter 7). In `all` the stage `copies` REPLACES `assign`:
 #   copies        what this run reports per gene family: copies, copies with a spliced transcript, transcripts, isoforms,
 #             reads -> PREFIX.copies.families.tsv, PREFIX.copies.copies.tsv (`annot_utils family-report`, src/family_report.rs; seconds, no BAM pass);
 #             with PREFIX.eq.loci.tsv (stage eqclasses) or PREFIX.multicopy.eq.loci.tsv present, also reads placed on
@@ -192,8 +192,8 @@
 #             candidates and one BAM pass (gorilla OR6737: about 7 min). If it fails, the report is made on PREFIX.gtf
 #             and the stage still succeeds. PREFIX.gtf itself is never changed. Needs python3 + pysam for the test.
 #   copies_bench   OPT-IN, never in `all`: the VALIDATION of copies, planted reads of known origin for every assembler on PATH
-#             (tools/plant.py + run_tools.sh) -> PREFIX.copies_bench.tsv. With --gff ANNOT.gff3.gz: the named
-#             families of the annotation (famtruth environment, human CHM13). Without --gff: this run's own families
+#             (`rustle copies-bench` + tools/run_tools.sh) -> PREFIX.copies_bench.tsv. With --gff ANNOT.gff3.gz: the named
+#             families of the annotation (DENOVO_CAT_TSV = its gene table, human CHM13). Without --gff: this run's own families
 #             (PREFIX.gtf + PREFIX.fam.copies.tsv, any genome; needs FASTA.fai). Scenarios RUSTLE_COPIES_BENCH_SCENARIOS
 #             (default E,D,S), reads per copy RUSTLE_COPIES_BENCH_READS (default 60 named / 30 own families).
 #   map       BEFORE every other stage, never in `all`: reads -> PREFIX.bam with the alignment flags the pipeline expects
@@ -741,7 +741,7 @@
 #     loci; f1units, OPT-IN: each bridge transcript replaced by its UNITS, the exon runs between its bridge introns, see
 #     copy_assign --help); every stage derives the mode the same way (BRIDGE_MODE below);
 #   RUSTLE_BRIDGE_UNITS_LIST=FILE (f1units only; no whitespace in the path) adds `--bridge-units-list FILE` to `assemble`:
-#     the transcripts and introns to cut come from FILE (any detector, e.g. tools/units_from_annotation.py) and F1's own
+#     the transcripts and introns to cut come from FILE (any detector, e.g. `rustle units-from-annotation`) and F1's own
 #     read evidence is not consulted;
 #   RUSTLE_FAMILY_RELATIONS=1 adds `--emit-relations` to `families` (PREFIX.fam.relations.tsv, PREFIX.fam.members_by_locus.tsv:
 #     one relation record per split transcript and the members of each family by locus; default unset = off);
@@ -1074,7 +1074,7 @@ stage_partialcopies() {
 }
 
 stage_trees() {
-  local rt="${RUSTLE_PYTHON:-python3} $RP_DRIVER_DIR/ren_trees.py" tree="${RUSTLE_TREES_TREE:-}" msa="${RUSTLE_TREES_MSA:-}" t="$OUT.trees"
+  local rt="rs_run ren-trees" tree="${RUSTLE_TREES_TREE:-}" msa="${RUSTLE_TREES_MSA:-}" t="$OUT.trees"
   [ -n "$OUT" ] || { echo "[rustle_pipeline] trees needs --out" >&2; exit 2; }
   if [ -z "$tree" ]; then
     if [ -n "${RUSTLE_TREES_MANIFEST:-}" ]; then      # the copies are cut out of the panel's assemblies first
@@ -1657,7 +1657,7 @@ seed_score_table() {
         echo "[rustle_pipeline] as_table failed (see $OUT.as_table.log)" >&2; exit 3
       fi
     fi
-    # PREFIX.molecules.tsv stays the per-run name later tools read (tools/rustle_reassemble.sh): a link to the shared table
+    # PREFIX.molecules.tsv stays the per-run name later tools read: a link to the shared table
     if [ "$(readlink -f "$table")" != "$(readlink -f "$OUT.molecules.tsv")" ]; then
       ln -sfn "$(readlink -f "$table")" "$OUT.molecules.tsv"
       ln -sfn "$(readlink -f "$table").asbin" "$OUT.molecules.tsv.asbin"
@@ -1737,7 +1737,6 @@ stage_assemble() {
   local se="${RUSTLE_SHORTEXONS:-}"; if [ -z "$se" ]; then if [ -n "${RP_ALL:-}" ]; then se=0; else se=1; fi; fi
   case "$se" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_SHORTEXONS must be 0 or 1 (got '$se')" >&2; exit 2 ;; esac
   # an assembly WITHOUT the repair must not keep the tables of an earlier one with it: `provenance` would mark reads as rewritten
-  # and tools/rustle_reassemble.sh would refuse pass 2 (found by the audit of 2026-11-25)
   if [ "$se" = 0 ] && [ -z "${RP_SHORTEXONS_FROM:-}" ]; then rm -f "$OUT.shortexons.units.tsv" "$OUT.shortexons.reads.tsv" "$OUT.shortexons.log"; fi
   if [ "$se" = 1 ] && [ -z "${RP_SHORTEXONS_FROM:-}" ]; then
     local sd="$OUT.shortexons.d" rc=0; mkdir -p "$sd"
@@ -1816,15 +1815,14 @@ stage_assemble() {
   # complete truth families 204 -> 209, 3,031 placeholder-strand models now shadowed by their same-strand spliced model.
   # After the pool branches on purpose: they reassign seed_env wholesale (the first ship, b8d29f0d, was inert for the good pool).
   seed_env+=("RUSTLE_READ_STRAND=${RUSTLE_READ_STRAND:-1}")
-  # the read-count setting of this stage (row 1850) belongs to the record too: tools/rustle_reassemble.sh's pass 2 read the
-  # record, got the binary's own default instead, and reported other read counts than pass 1 (found by a real run, 2026-11-25)
+  # the read-count setting of this stage (row 1850) belongs to the record below too
   seed_env+=("RUSTLE_DUP_COUNT=$RUSTLE_DUP_COUNT")
-  # the exact flags of this run, for tools/rustle_reassemble.sh's pass 2 (it must not re-derive them from the defaults)
+  # the exact flags of this run, for whoever repeats the assembly
   printf '%s\n' "$POLISH" > "$OUT.assemble.polish"
-  # ... and its seeding environment and contig scope, one word per line (pass 2 must seed and scope as pass 1 did)
+  # ... and its seeding environment and contig scope, one word per line
   printf '%s\n' "${seed_env[@]}" > "$OUT.assemble.seed_env"
   # the own pool assembled a filtered copy of the BAM that is gone: the record above does not replay on the original BAM
-  # (rustle_reassemble.sh refuses on this marker, as for the short-exon repair)
+  # (this marker says so)
   if [ -n "${RP_OWNPOOL_FROM:-}" ]; then echo "$RP_OWNPOOL_FROM" > "$OUT.assemble.ownpool"; else rm -f "$OUT.assemble.ownpool"; fi
   printf '%s\n' "${scope[@]}" > "$OUT.assemble.scope"
   # PREFIX.final.gtf (2026-11-02, registers 1487-1491): the layered assembly. The three end layers (median 5' ends, 3' UTR extension,
@@ -3458,10 +3456,10 @@ stage_copies_bench() {
   if [ ! -s "$d/plant/plan.tsv" ] || [ "$(cat "$d/plant.settings" 2>/dev/null)" != "$pset" ]; then
     rm -rf "$d/plant" "$d/plant.settings"; for sc in ${scs//,/ }; do rm -rf "${d:?}/$sc"; done
     if [ -n "${GFF:-}" ]; then
-      ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/plant.py" "$GFF" "$FASTA" "$d/plant" --scenarios "$scs" --reads "${RUSTLE_COPIES_BENCH_READS:-60}" > "$d/plant.log" 2>&1
+      rs_run copies-bench plant "$GFF" "$FASTA" "$d/plant" --scenarios "$scs" --reads "${RUSTLE_COPIES_BENCH_READS:-60}" > "$d/plant.log" 2>&1
     else
       [ -s "$OUT.gtf" ] && [ -s "$OUT.fam.copies.tsv" ] || { echo "[rustle_pipeline] copies_bench without --gff plants at this run's own families: it needs $OUT.gtf and $OUT.fam.copies.tsv" >&2; exit 2; }
-      ${RUSTLE_PYTHON:-python3} "$RP_DRIVER_DIR/plant.py" --from-run "$OUT.gtf" "$OUT.fam.copies.tsv" "$FASTA" "$d/plant" --scenarios "$scs" --reads "${RUSTLE_COPIES_BENCH_READS:-30}" > "$d/plant.log" 2>&1
+      rs_run copies-bench plant --from-run "$OUT.gtf" "$OUT.fam.copies.tsv" "$FASTA" "$d/plant" --scenarios "$scs" --reads "${RUSTLE_COPIES_BENCH_READS:-30}" > "$d/plant.log" 2>&1
     fi || { echo "[rustle_pipeline] copies_bench: planting failed (see $d/plant.log)" >&2; exit 1; }
     printf '%s\n' "$pset" > "$d/plant.settings"
   fi

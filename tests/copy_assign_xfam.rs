@@ -7,7 +7,19 @@
 //! in-tree assignment-count assertion in `denovo_pipeline.rs` is single-family. A defect whose necessary
 //! condition is TWO families' significance gates accepting the same molecule was therefore invisible to
 //! the whole suite — which is why it shipped. `tests/fixtures/xfam_conflict` is the first two-family
-//! e2e fixture; see its `make_bam.py` for the layout and the three planted molecules.
+//! e2e fixture.
+//!
+//! ## The fixture (one contig `x1`, 20 kb; every copy one exon of 600 bp, `+`)
+//!
+//! ```text
+//! XFA copy0  x1:1000-1600   pattern P0        XFB copy0  x1:8000-8600   pattern P4
+//! XFA copy1  x1:3000-3600   pattern P1        XFB copy1  x1:10000-10600 pattern P3
+//! XFA copy2  x1:15000-15600 pattern P2   =    XFB copy2  x1:15000-15600 (the same interval)
+//! ```
+//!
+//! The five patterns differ pairwise over 24 planted variant positions, so within a family a read with one copy's pattern is
+//! decisively assignable to it. Eight primary support reads per locus (>= `PSV_MIN_ALLELE_READS` 2 per allele, >=
+//! `PSV_MIN_JUDGE_COV` 4): the `--families` contract wants a read on every supplied copy.
 //!
 //! ## The three strata, one planted molecule each
 //!

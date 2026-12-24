@@ -22,7 +22,7 @@ cat /dev/null > "$O/cand.fa"; for f in "$O"/isocon/*/final_candidates.fa; do [ -
 minimap2 -ax splice:hq -uf --eqx -t "$T" "$FA" "$O/cand.fa" 2> "$O/mm.err" | samtools view -F 0x904 - > "$O/cand.sam"
 python3 - "$P" "$SC" "$O" "$FA" "$H" <<'PY'
 import sys, re, collections
-p, sc, o, fa, h = sys.argv[1:]; sys.path.insert(0, h); sys.path.append(h + "/../../tools"); import plant
+p, sc, o, fa, h = sys.argv[1:]; from pysam import FastaFile; COMP = str.maketrans("ACGT", "TGCA")
 with open(f'{o}/isocon.gtf', 'w') as w:
     for l in open(f'{o}/cand.sam'):
         f = l.split('\t'); pos = int(f[3]); ex = []; s = pos
@@ -34,7 +34,7 @@ with open(f'{o}/isocon.gtf', 'w') as w:
         at = f'gene_id "{fam}"; transcript_id "{f[0]}";'
         w.write(f'{f[2]}\tIsoCon\ttranscript\t{ex[0][0]}\t{ex[-1][1]}\t.\t{st}\t.\t{at}\n')
         for a, b in ex: w.write(f'{f[2]}\tIsoCon\texon\t{a}\t{b}\t.\t{st}\t.\t{at}\n')
-FA = plant.Fai(fa); tx = collections.defaultdict(list); meta = {}
+FA = FastaFile(fa); tx = collections.defaultdict(list); meta = {}
 for l in open(f'{p}/loci.gtf'):
     f = l.rstrip('\n').split('\t')
     if f[2] == 'exon': t = re.search(r'transcript_id "([^"]+)"', f[8]).group(1); tx[t].append((int(f[3]), int(f[4]))); meta[t] = (f[0], f[6])
@@ -44,7 +44,7 @@ for l in open(f'{p}/plan.tsv'):
     if hdr is None: hdr = f; continue
     v = f[hdr.index(sc)]
     if v == 'NA': continue
-    s = ''.join(FA.fetch(meta[f[3]][0], a - 1, b) for a, b in sorted(tx[f[3]])).upper(); s = s[::-1].translate(plant.COMP) if meta[f[3]][1] == '-' else s
+    s = ''.join(FA.fetch(meta[f[3]][0], a - 1, b) for a, b in sorted(tx[f[3]])).upper(); s = s[::-1].translate(COMP) if meta[f[3]][1] == '-' else s
     (expseq if int(v) > 0 else silseq)[f[0]].add(s)
 C = collections.defaultdict(collections.Counter); name = None
 for l in open(f'{o}/cand.fa'):

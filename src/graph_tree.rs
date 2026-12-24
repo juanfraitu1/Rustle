@@ -36,13 +36,13 @@ struct Cli {
 
 // ---------- the CPython random module (Lib/random.py + Modules/_randommodule.c), reproduced ----------
 
-struct Mt {
+pub(crate) struct Mt {
     s: [u32; 624],
     i: usize,
 }
 
 impl Mt {
-    fn seed_int(a: i64) -> Mt {
+    pub fn seed_int(a: i64) -> Mt {
         let mut key: Vec<u32> = vec![];
         let mut n: u128 = (a as i128).unsigned_abs();
         while n > 0 {
@@ -118,7 +118,7 @@ impl Mt {
         y
     }
 
-    fn res53(&mut self) -> f64 {
+    pub fn res53(&mut self) -> f64 {
         let a = (self.gen() >> 5) as f64 * 67108864.0;
         let b = (self.gen() >> 6) as f64;
         (a + b) / 9007199254740992.0
@@ -144,7 +144,7 @@ impl Mt {
         r as u64
     }
 
-    fn randbelow(&mut self, n: u64) -> u64 {
+    pub fn randbelow(&mut self, n: u64) -> u64 {
         let k = 64 - n.leading_zeros();
         loop {
             let r = self.getrandbits(k);
@@ -159,7 +159,7 @@ impl Mt {
         (0..k).map(|_| (self.res53() * n).floor() as usize).collect()
     }
 
-    fn sample(&mut self, n: usize, k: usize) -> Vec<usize> {
+    pub fn sample(&mut self, n: usize, k: usize) -> Vec<usize> {
         let mut result = vec![0usize; k];
         let setsize = if k > 5 {
             21 + 4u64.pow((((k * 3) as f64).log(4.0)).ceil() as u32)
@@ -207,7 +207,7 @@ fn py_round(x: f64) -> i64 {
 /// 0 + x (exact), the rest through Neumaier compensated summation (bltinmodule.c builtin_sum_impl);
 /// the compensation lands in one final plain add. Python 3.12 changed this from a plain left fold -
 /// the R sums in nj depend on the last ulp, so this must be exact.
-fn py_sum(xs: &[f64]) -> f64 {
+pub(crate) fn py_sum(xs: &[f64]) -> f64 {
     let Some((&first, rest)) = xs.split_first() else { return 0.0 };
     let mut f = 0.0 + first; // PyNumber_Add(int 0, x): exactly x
     let mut c = 0.0;
@@ -267,12 +267,13 @@ fn py_g(x: f64, p: usize) -> String {
 // ---------- trees ----------
 
 #[derive(Default)]
-struct Node {
-    ch: Vec<usize>,
-    name: String,
-    tip: bool,
-    len: Option<f64>,
-    sup: Option<f64>,
+pub(crate) struct Node {
+    pub ch: Vec<usize>,
+    pub up: Option<usize>, // kept by ren_trees only
+    pub name: String,
+    pub tip: bool,
+    pub len: Option<f64>,
+    pub sup: Option<f64>,
 }
 
 type Pair = (String, String);
@@ -281,8 +282,8 @@ fn ord(a: &str, b: &str) -> Pair {
     if a < b { (a.into(), b.into()) } else { (b.into(), a.into()) }
 }
 
-/// ren_trees.postorder: children before parent, left to right (their stack trick is exactly this order)
-fn postorder(nodes: &[Node], root: usize) -> Vec<usize> {
+/// children before parent, left to right (shared with src/annot_utils/ren_trees.rs)
+pub(crate) fn postorder(nodes: &[Node], root: usize) -> Vec<usize> {
     let mut out = vec![];
     fn rec(nodes: &[Node], i: usize, out: &mut Vec<usize>) {
         for &c in &nodes[i].ch {
@@ -414,8 +415,8 @@ fn nj(names: &[String], d: &HashMap<Pair, f64>) -> Option<(Vec<Node>, usize)> {
     Some((nodes, root))
 }
 
-/// ren_trees.write: (children) with f'{sup:g}' labels, ':len' with f'{len:.10g}' (none on the root)
-fn write_nwk(nodes: &[Node], root: usize) -> String {
+/// Newick text: (children) with f'{sup:g}' labels, ':len' with f'{len:.10g}' (none on the root)
+pub(crate) fn write_nwk(nodes: &[Node], root: usize) -> String {
     fn body(nodes: &[Node], i: usize, root: usize) -> String {
         let n = &nodes[i];
         let len = if i == root || n.len.is_none() {
@@ -424,7 +425,7 @@ fn write_nwk(nodes: &[Node], root: usize) -> String {
             format!(":{}", py_g(n.len.unwrap(), 10))
         };
         if n.tip {
-            return format!("{}{}", n.name, len); // ren_trees.write appends a tip's len too
+            return format!("{}{}", n.name, len); // a tip's len too
         }
         let inner = n
             .ch
@@ -438,7 +439,7 @@ fn write_nwk(nodes: &[Node], root: usize) -> String {
     format!("{};", body(nodes, root, root))
 }
 
-/// ren_trees.compare's RF machinery for the graph_tree use (names match by identity): reduce both trees to
+/// ren-trees compare's RF machinery for the graph_tree use (names match by identity): reduce both trees to
 /// their common tip names, count each tree's nontrivial bipartitions (the same canonical key both sides)
 fn rf(a: &[Node], aroot: usize, b: &[Node], broot: usize) -> (usize, usize, usize, usize) {
     let ta: HashSet<String> = tip_names(a, aroot).into_iter().collect();

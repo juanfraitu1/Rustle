@@ -448,7 +448,7 @@ struct Args {
     /// `--bridge-regroup f1units` only: the transcripts to cut into units and where, read from this tab-separated file
     /// (header with a `tid` and a `junctions` column; `S-E` or `CONTIG:S-E:STRAND` introns, `,` or `;` separated; `#`
     /// lines skipped) instead of from F1's read evidence, which is then not consulted at all (no `bridge_junctions.tsv`,
-    /// no evidence pass). The pluggable detector: in GUIDED mode annotation overlap, `tools/units_from_annotation.py`.
+    /// no evidence pass). The pluggable detector: in GUIDED mode annotation overlap, `rustle units-from-annotation`.
     /// Every listed intron must be an intron of its transcript in the assembled GTF and the list must name at least one
     /// of its transcripts. A list with no transcript row is an error (a sample with no annotated fusion: run without the
     /// flag). The units' detector is `list:<file name>`. Driver: `RUSTLE_BRIDGE_UNITS_LIST`.

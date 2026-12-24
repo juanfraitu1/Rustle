@@ -93,14 +93,14 @@ fn var1(a: &[f64]) -> f64 {
 }
 
 /// numpy.quantile(x, q), method linear, on a sorted copy
-fn quantile(sorted: &[f64], q: f64) -> f64 {
+pub(crate) fn quantile(sorted: &[f64], q: f64) -> f64 {
     let v = (sorted.len() - 1) as f64 * q;
     let lo = v.floor() as usize;
     let (a, b, t) = (sorted[lo], sorted[(lo + 1).min(sorted.len() - 1)], v - v.floor());
     if t >= 0.5 { b - (b - a) * (1.0 - t) } else { a + (b - a) * t }
 }
 
-fn median(a: &[f64]) -> f64 {
+pub(crate) fn median(a: &[f64]) -> f64 {
     let mut s = a.to_vec();
     s.sort_by(|x, y| x.total_cmp(y));
     let n = s.len();
