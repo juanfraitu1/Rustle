@@ -1,0 +1,115 @@
+<div id="famtab">
+<style>
+body[data-tab="fam"] #core > :not(#famtab), body:not([data-tab="fam"]) #famtab { display:none; }
+#famtab { display:flex; flex-direction:column; gap:22px; --a:#84b9f3; --b:#257de0; --c:#0e3d7e; --none:var(--silent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #famtab { --a:#cce3fd; --b:#519ced; --c:#1757ac; } }
+:root[data-theme="dark"] #famtab { --a:#cce3fd; --b:#519ced; --c:#1757ac; }
+#famtab h1 { max-width:46ch; line-height:1.15; } #famtab h2 { text-wrap:balance; } #famtab p + p { margin-top:8px; }
+#famtab a { color:var(--accent); } #famtab ul { margin:0; padding-left:20px; max-width:72ch; } #famtab li { margin:5px 0; }
+#famtab .r { display:grid; grid-template-columns:minmax(0,230px) minmax(0,1fr) 92px; gap:4px 12px; align-items:center; font-size:14px; padding:4px 0; }
+#famtab .g > span:last-child, #famtab .g .t + span { white-space:nowrap; } #famtab .r > :last-child { font-variant-numeric:tabular-nums; }
+#famtab .b { display:flex; gap:2px; height:18px; } #famtab .b i { display:block; border-radius:2px; }
+#famtab .g { display:grid; grid-template-columns:minmax(0,150px) minmax(0,1fr) 56px; gap:2px 12px; align-items:center; font-size:13px; }
+#famtab .g .t { position:relative; height:11px; background:color-mix(in srgb,var(--line) 55%,transparent); border-radius:2px; }
+#famtab .g .t i { position:absolute; top:0; bottom:0; border-radius:2px; min-width:2px; } #famtab .g .h { grid-column:1/-1; margin-top:9px; font-weight:600; }
+#famtab .g .n { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #famtab .g .t.w { height:18px; background:none; }
+#famtab .hi { display:flex; align-items:flex-end; gap:2px; height:84px; border-bottom:1px solid var(--line); margin-bottom:10px; } #famtab .hi i { flex:1; background:var(--b); border-radius:3px 3px 0 0; min-height:1px; } #famtab .hx { display:flex; justify-content:space-between; }
+#famtab .two { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); gap:22px; } #famtab .sm { font-size:13px; }
+#famtab .legend { margin:6px 0 10px; } #famtab td, #famtab th { white-space:normal; vertical-align:top; padding:6px 12px 6px 0; border-top:1px solid var(--line); font-size:14px; } #famtab th { border-top:0; }
+@media (max-width:560px) { #famtab .r { grid-template-columns:minmax(0,1fr) 80px; } #famtab .r > :first-child { grid-column:1/-1; } #famtab .g { grid-template-columns:minmax(0,96px) minmax(0,1fr) 54px; } }
+</style>
+<header>
+<h1>Many members of Soto's families are short pieces of genes. Most of the whole genes belong to gene families.</h1>
+<p class="muted" style="margin-top:8px">Soto et al. 2025 group genes that share near-identical exons in recent segmental duplications. A gene family groups whole genes that descend from one ancestor. So a Soto family can be several copies of one piece of a single family member.</p>
+</header>
+<section class="tiles">
+<div class="tile"><b class="num">{{f'{bp_piece:,.0f}'}} v {{f'{bp_whole:,.0f}'}} bp</b><span>median transcript length: the {{lp[0]}} pieces v the whole genes they come from</span></div>
+<div class="tile"><b class="num">{{wp}} of {{np_}}</b><span>of those whole genes ({{f'{100 * sp:.0f}'}}%) have paralogues, so they belong to a gene family</span></div>
+<div class="tile"><b class="num">{{only}} of {{n[0]}}</b><span>Soto families hold only pieces, with the whole gene outside the family</span></div>
+<div class="tile"><b class="num">{{f'{rows[0]:,}'}} of {{f'{rows[0]:,}'}}</b><span>rows of our table are identical to the published Table S1C: the short members are in Soto's own data</span></div>
+</section>
+
+<section class="panel">
+<h2>Whole genes in the gene family, pieces of one of them in the Soto family</h2>
+<div class="bar"><label for="fg">Whole gene</label><select id="fg"></select><span class="muted sm" id="fgn"></span></div>
+<div class="g" id="fp" style="margin-top:12px"></div>
+<p class="muted sm" style="margin-top:12px">All bars are on one scale, in amino acids. Up to five paralogues are drawn, closest first (ties by name). In a Soto family, each line is one member, placed on the whole gene. Blue = the part found in the DNA of that member at 90% identity or more. Members that carry 90% or more of the gene are not drawn.</p>
+</section>
+
+<section class="panel">
+<h2>Pseudogene members mostly carry part of the gene; coding members are mostly whole</h2>
+<div class="legend"><span><i class="sw" style="background:var(--a)"></i>whole (90% or more of the gene)</span><span><i class="sw" style="background:var(--b)"></i>50 to 90%</span><span><i class="sw" style="background:var(--c)"></i>under 50%</span><span><i class="sw" style="background:var(--none)"></i>no other coding gene to compare with</span></div>
+<div id="fk"></div>
+<p style="margin-top:10px">Of the {{pieces}} partial copies, {{absent}} come from a gene that is absent from Soto's table: none of its exons lies inside their SD98 regions (autosomal duplications of 98% identity or more). Their paper says it includes "genes with as little as one duplicated exon".</p>
+<p>Pieces of one gene can also form several families. This happens for {{split}} of {{split_n}} genes, such as NOS2 and BMS1 (choose them above).</p>
+</section>
+
+<div class="two">
+<section class="panel">
+<h2>Pseudogene members are much shorter than their gene</h2>
+<p class="muted sm">Members by transcript length, as a share of the whole gene's transcript</p>
+<div id="fl" style="margin-top:8px"></div>
+</section>
+<section class="panel">
+<h2>Most of the whole genes belong to gene families</h2>
+<p class="muted sm">Share of genes with at least one paralogue in Ensembl Compara</p>
+<div id="ff" style="margin-top:8px"></div>
+<p class="muted sm" style="margin-top:8px">Most coding genes have paralogues, so this is only slightly above the average. In {{f66}} of the {{only}} families made only of pieces, the whole gene has a paralogue.</p>
+</section>
+</div>
+
+<section class="panel">
+<h2>Only the DNA recipe rebuilds the families complete</h2>
+<p class="muted sm">Share of the {{n[0]}} Soto families recovered with every member and no other Soto gene</p>
+<div id="fw" style="margin-top:8px"></div>
+<p style="margin-top:10px">Copy number is the second DNA ingredient. It comes from the genome reads of 269 people and separates families whose exons look alike. Without it, {{full[0] - seq[0]}} fewer families come out right.</p>
+<p>This does not mean that the genes are invisible elsewhere. In {{r2}} of {{n[0]}} families, testis RNA gives a Rustle model for two or more members. Protein trees recover {{prot[1]}} of the {{prot[2]}} families with two or more coding members, counting coding members only.</p>
+</section>
+
+<section class="panel">
+<h2>Two kinds of family</h2>
+<div style="overflow-x:auto"><table><tr><th></th><th>Soto 2025</th><th>Protein family (Compara)</th></tr>
+<tr><td>Length of members</td><td>pseudogene members: median {{f'{100 * lps[1]:.0f}'}}% of the whole gene; coding members: {{f'{100 * lco[1]:.0f}'}}%</td><td>whole genes</td></tr>
+<tr><td>Joined by</td><td>one shared exon, 99% covered, inside a duplication of 98% identity, and similar copy number</td><td>descent in a tree of whole protein sequences</td></tr>
+<tr><td>Members</td><td>{{n[1] - (co['whole'] + co['part'] + co['half or less'] + co['none'])}} unprocessed pseudogenes and {{co['whole'] + co['part'] + co['half or less'] + co['none']}} coding genes; {{nocod}} of {{n[0]}} families have no coding gene</td><td>coding genes only</td></tr>
+<tr><td>Similar function?</td><td>unknown for most: {{dm}} of {{f'{dall:,}'}} members have an annotated protein domain</td><td>likely: two random members share a domain in {{f'{100 * dshare:.0f}'}}% of families, against {{f'{100 * drand:.1f}'}}% for random gene pairs</td></tr>
+<tr><td>Good for</td><td>recent duplications</td><td>related genes and their history</td></tr></table></div>
+</section>
+
+<section class="panel">
+<h2>What this does not show</h2>
+<ul>
+<li>Soto did not cut genes by copy number. Copy number separates families. The SD98 limit rarely cuts a member either: {{f'{whole98:,}'}} of {{f'{n[1]:,}'}} have every exon inside SD98. The pieces are partial copies in the genome itself.</li>
+<li>A family of pieces is not an error. Partial copies can matter: SRGAP2C and ARHGAP11B are partial and have known roles in brain development.</li>
+<li>A shared domain suggests a similar function but does not prove it.</li>
+<li>RNA is one tissue and one method (Rustle, testis), so a richer RNA set could recover more.</li>
+</ul>
+<details class="sm" style="margin-top:12px"><summary><span>How it was measured</span></summary>
+<p style="margin-top:8px">Genes: the 1,793 coding genes and unprocessed pseudogenes of Table S1C. {{n[0]}} of the 491 published families have two or more of them; the others are held together by lncRNAs or processed pseudogenes and are left out here. Genome and annotation: CHM13 v1.0 and CAT v4, as in the paper.</p>
+<p>Pieces: the longest coding sequence of every coding gene was aligned to the genome (minimap2, spliced). Each member is compared with the longest other coding gene that explains its exons, within 10% of the best match. NCBI names the same parent for {{ncbi}} of {{ncbi_n}} pseudogenes. A cutoff of 80% in place of 90% gives {{f"{100 * R['PH pieces if whole >= 0.8']:.0f}"}}% pieces among all members in place of {{f"{100 * R['T3 pieces, share of members with a coding relative']:.0f}"}}%.</p>
+<p>The full recipe was rerun with the copy numbers that Soto published, so it shows that the families follow from their method. It is not an independent confirmation of the families.</p>
+<p>The rules were written down before the results. The two length and gene family measurements, and the counts of families made only of pieces and of absent genes, were added after the first results.</p>
+<p>Length: longest annotated transcript of the member against that of its whole gene, independent of the alignment. A piece carries under 90% of the coding sequence.</p>
+<p>Protein trees: Compara paralogues at the age limit that fits Soto best. Domains: Pfam from Ensembl. Source: Soto et al. 2025, <a href="https://doi.org/10.1016/j.cell.2025.06.037">Cell 188:5363</a>.</p></details>
+</section>
+<script>
+{ const D = /*DATA*/;
+  const $ = i => document.getElementById(i), pc = (a, b) => Math.round(100 * a / b) + '%';
+  const row = (l, segs, end) => `<div class="r"><span>${l}</span><div class="b">${segs.map(([w, c, t]) => w ? `<i style="width:${w}%;background:var(--${c})" title="${t}"></i>` : '').join('')}</div><span>${end}</span></div>`;
+  const names = Object.keys(D.P).sort((a, b) => D.P[b].m.length - D.P[a].m.length || a.localeCompare(b));
+  $('fg').innerHTML = names.map(g => `<option value="${g}">${g} (${D.P[g].m.length})</option>`).join('');
+  $('fg').value = 'SMG1';
+  const show = () => { const g = $('fg').value, p = D.P[g], by = {}; p.m.forEach(m => (by[m[0]] ??= []).push(m)); const fams = Object.keys(by), mx = Math.max(p.aa, ...p.par.map(x => x[1])), W = 100 * p.aa / mx;
+    $('fgn').textContent = `${p.m.length} ${p.m.length > 1 ? 'pieces' : 'piece'} in ${fams.length} Soto ${fams.length > 1 ? 'families' : 'family'}. ` + (p.fam ? `The whole gene is in Soto family ${p.fam}.` : 'The whole gene is in no Soto family.');
+    const whole = (n, a, c) => `<span class="n" title="${n}">${c === 'c' ? `<b>${n}</b>` : n}</span><div class="t w"><i style="left:0;width:${100 * a / mx}%;background:var(--${c})" title="${n}: ${a} amino acids"></i></div><span>${a} aa</span>`;
+    $('fp').innerHTML = `<span class="h">Gene family of ${g}: ${p.npar ? `${p.npar} paralogue${p.npar > 1 ? 's' : ''}${p.npar > p.par.length ? `, ${p.par.length} drawn` : ''}` : 'no paralogue in Ensembl Compara'}</span>` + whole(g, p.aa, 'c') + p.par.map(x => whole(x[0], x[1], 'a')).join('') + fams.map(f => `<span class="h">Soto family ${f}: pieces of ${g}</span>` + by[f].map(m =>
+      `<span class="n" title="${m[1]}">${m[1]}</span><div class="t" style="width:${W}%" title="${m[1]}: ${Math.round(100 * m[3])}% of ${g}">${m[4].map(([a, b]) => `<i style="left:${100 * a}%;width:${100 * (b - a)}%;background:var(--b)"></i>`).join('')}</div><span class="num">${Math.round(100 * m[3])}%</span>`).join('')).join(''); };
+  $('fg').onchange = show; show();
+  $('fk').innerHTML = D.kinds.map(([l, k]) => { const v = [['whole', 'a'], ['part', 'b'], ['half or less', 'c'], ['none', 'none']], n = v.reduce((s, [q]) => s + k[q], 0);
+    return row(l, v.map(([q, c]) => [100 * k[q] / n, c, `${q === 'none' ? 'no other coding gene' : q}: ${k[q]}`]), n + ' genes') + `<p class="muted sm">${k.whole} whole, ${k.part} at 50 to 90%, ${k['half or less']} under 50%, ${k.none} without a comparison</p>`; }).join('');
+  const mxh = Math.max(...D.hist.pseudo, ...D.hist.coding), bin = b => b < 10 ? `${10 * b} to ${10 * b + 10}%` : '100% or more';
+  $('fl').innerHTML = [['Pseudogene members', 'pseudo'], ['Protein-coding members', 'coding']].map(([l, k]) => `<p class="sm">${l} (${D.hist[k].reduce((a, b) => a + b)})</p><div class="hi">${D.hist[k].map((v, b) => `<i style="height:${100 * v / mxh}%" title="${bin(b)} of the whole gene: ${v} members"></i>`).join('')}</div>`).join('') + '<div class="hx sm muted"><span>0%</span><span>50%</span><span>100% or more</span></div>';
+  $('ff').innerHTML = D.fam.map(([l, v], i) => row(l, [[v, i ? 'a' : 'c', v.toFixed(0) + '%']], v.toFixed(0) + '%')).join('');
+  $('fw').innerHTML = D.who.map(([l, s], i) => row(l, [[100 * s / D.nf, i ? 'b' : 'c', `${s} of ${D.nf}`]], `${pc(s, D.nf)} (${s})`)).join(''); }
+</script>
+</div>

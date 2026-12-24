@@ -16,7 +16,7 @@
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 var(--sans); }
 :where(#core, #tabs) {
-&:is(main) { max-width:1080px; margin:0 auto; padding:28px 18px 60px; display:flex; flex-direction:column; gap:22px; }
+&:is(main) { max-width:1400px; margin:0 auto; padding:28px 18px 60px; display:flex; flex-direction:column; gap:22px; }
 h1 { font-size:26px; margin:0; text-wrap:balance; } h2 { font-size:17px; margin:0 0 8px; }
 p { margin:0; max-width:68ch; } .muted { color:var(--muted); } .num { font-variant-numeric:tabular-nums; }
 .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
@@ -43,7 +43,7 @@ td, th { text-align:left; padding:3px 10px 3px 0; white-space:nowrap; } th { col
 .pill { border-radius:10px; padding:1px 8px; font-size:12px; color:#fff; }
 }
 /* tabs: every page sits directly in this document, its CSS nested under its own id */
-#tabs { display:flex; gap:8px; flex-wrap:wrap; max-width:1080px; margin:0 auto; padding:18px 18px 14px; }
+#tabs { display:flex; gap:8px; flex-wrap:wrap; max-width:1400px; margin:0 auto; padding:18px 18px 14px; }
 body[data-tab="db"] #core > :not(#dbtab), body:not([data-tab="db"]) #dbtab, .sub { display:none; }
 body:is([data-tab="mc"],[data-tab="id"],[data-tab="nm"]) #core { display:none; }
 body[data-tab="mc"] #mctab, body[data-tab="id"] #idtab, body[data-tab="nm"] #nmtab { display:block; min-height:100vh; }
@@ -325,8 +325,8 @@ ol.how{padding-left:1.2em}ol.how li{margin-bottom:.6em}
 <!--/MERGED-->
 <section class="panel">
 <h2>Testis: the 63 genes with reads on their span and no model</h2>
-<div style="overflow-x:auto"><table><tr><th>Genes</th><th>Cause</th><th>Which</th></tr><tr><td class='r num'>23</td><td style='white-space:normal'>removed by rule: floor</td><td style='white-space:normal' class='muted'>AMY2A, AC244669.2, AC241377.4, H3P4, AC245407.1, ANAPC1P1, ANAPC1P5, AC006453.4, CR383656.5, SPDYE7P, NCF1, ZNF705D, ZNF705G, SPAG11A, CNTNAP3P1, CNTNAP3P5, SYT15, TRIM64DP, NF1P11, AC091304.3, UBE2Q2P8, CSPG4P4Y, NPIPP1</td></tr><tr><td class='r num'>21</td><td style='white-space:normal'>under 5 reads of its own (the reads on its span belong to other genes or are multimappers)</td><td style='white-space:normal' class='muted'>NOTCH2NLR, SEC22B2P, AC027612.2, AL356585.3, AC239809.1, DDX11L9, AP000534.2, SPDYE14, NCF1B, NCF1C, DEFB108A, DEFB108C, DEFB108D, SPAG11B, MEP1AP4, TRIM64, AC142384.1, AC135983.4, AC005562.2, AC090616.5, AC243829.6</td></tr><tr><td class='r num'>11</td><td style='white-space:normal'>removed by rule: shadow</td><td style='white-space:normal' class='muted'>H3C13, AC097527.1, DDX11L10, FO538757.1, NAIPP4, CDH12P3, AL513478.2, AL590399.2, AL157893.1, DDX12P, DNM1P51</td></tr><tr><td class='r num'>4</td><td style='white-space:normal'>removed by rule: mono_primed</td><td style='white-space:normal' class='muted'>AL592148.2, SPDYE6, MEP1AP1, AC243562.1</td></tr><tr><td class='r num'>4</td><td style='white-space:normal'>nothing assembled there</td><td style='white-space:normal' class='muted'>AC239860.1, AC239860.2, AL513478.3, TRIM64EP</td></tr></table></div>
-<p class="muted" style="margin-top:10px">Cause from the per-gene accounting of row 2493 (same sample, run of 18 December). Floor, shadow and mono_primed are the rules that remove single-exon transcripts.</p>
+<div style="overflow-x:auto"><table><tr><th>Genes</th><th>Cause</th><th>Which</th></tr><tr><td class='r num'>23</td><td style='white-space:normal'>removed by rule: floor</td><td style='white-space:normal' class='muted'>AMY2A, AC244669.2, AC241377.4, H3P4, AC245407.1, ANAPC1P1, ANAPC1P5, AC006453.4, CR383656.5, SPDYE7P, NCF1, ZNF705D, ZNF705G, SPAG11A, CNTNAP3P1, CNTNAP3P5, SYT15, TRIM64DP, NF1P11, AC091304.3, UBE2Q2P8, CSPG4P4Y, NPIPP1</td></tr><tr><td class='r num'>21</td><td style='white-space:normal'>under 5 reads of its own (the reads on its span belong to other genes or are multimappers)</td><td style='white-space:normal' class='muted'>NOTCH2NLR, SEC22B2P, AC027612.2, AL356585.3, AC239809.1, DDX11L9, AP000534.2, SPDYE14, NCF1B, NCF1C, DEFB108A, DEFB108C, DEFB108D, SPAG11B, MEP1AP4, TRIM64, AC142384.1, AC135983.4, AC005562.2, AC090616.5, AC243829.6</td></tr><tr><td class='r num'>11</td><td style='white-space:normal'>removed by rule: overlap</td><td style='white-space:normal' class='muted'>H3C13, AC097527.1, DDX11L10, FO538757.1, NAIPP4, CDH12P3, AL513478.2, AL590399.2, AL157893.1, DDX12P, DNM1P51</td></tr><tr><td class='r num'>4</td><td style='white-space:normal'>removed by rule: mono_primed</td><td style='white-space:normal' class='muted'>AL592148.2, SPDYE6, MEP1AP1, AC243562.1</td></tr><tr><td class='r num'>4</td><td style='white-space:normal'>nothing assembled there</td><td style='white-space:normal' class='muted'>AC239860.1, AC239860.2, AL513478.3, TRIM64EP</td></tr></table></div>
+<p class="muted" style="margin-top:10px">Cause from the per-gene accounting of row 2493 (same sample, run of 18 December). Floor, overlap and mono_primed are the rules that remove single-exon transcripts.</p>
 </section>
 <p class="muted">Reads are primary alignments over the gene span. An overlap does not prove the model is that copy and not a relative's reads placed there; a gene with few reads cannot be assembled from RNA at all. Gene coordinates were moved from CHM13 v1.0 to v2.0 by gene id.</p>
 </main>

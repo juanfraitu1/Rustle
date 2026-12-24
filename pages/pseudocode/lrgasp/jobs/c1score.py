@@ -15,6 +15,13 @@ SIRV_IDS = ('SIRV10001 SIRV10002 SIRV10003 SIRV101 SIRV102 SIRV103 SIRV105 SIRV1
 LONG = re.compile(r'SIRV[0-9][0-9]0')            # the code's pattern for the long unspliced SIRVs (contig and transcript names)
 NA = ('NA', '', 'nan', 'None')
 
+# arm (folder / file name of the runs), name on the page: u = without, g = with the annotation
+ARMS = [(a, n) for g, x in (('u', ''), ('g', ', guided')) for a, n in ((g, 'Rustle' + x), ('st_' + g, 'StringTie' + x), ('fl_' + g, 'FLAIR' + x), ('iq_' + g, 'IsoQuant' + x))]
+def c1_table(run, sample, arm, kind='classification'):
+    """SQANTI3 table of one arm on a scorecard sample. WTC11: same-sample CAGE peaks, mouse ES: the mm10 file, both as in the published tables."""
+    d = f'{run}/tools/{sample}/sq_{arm}' if '_' in arm else f"{run}/c1/{sample}/sq_{arm}" + {'wtc': '_cage', 'es': '_mm10'}.get(sample, '2' if arm == 'g' else '')
+    return f'{d}/x_{kind}.txt'
+
 def num(x):
     try: return float(x)
     except (TypeError, ValueError): return None

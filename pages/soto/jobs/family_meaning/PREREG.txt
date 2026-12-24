@@ -1,0 +1,37 @@
+# Row 2619 (2026-12-24): what a Soto 2025 family is, against a protein family (user /goal; for the SD genes tab)
+
+Question: are Soto's families small because of something we did, or because of their definition? Are their members
+pieces of genes? Can the same families be found from proteins or RNA?
+Written before any of the numbers below was computed. Known beforehand: 479 of 491 families reproduced, 345 without copy
+number (FAMILIES.md); 45 % of families pseudogene-only (row 1430); testis reads reach >= 2 members in 78 % (row 1430).
+
+Data: Table S1C as published (supplement xlsx), CHM13 v1.0, CAT v4 genes, SEDEF SDs of the T2T hub (>= 90 %), Ensembl
+Compara paralogues, Rustle default A119b testis families (page_refresh_2026-12-22/steps/all, = 5aef9c46 counts).
+Member = eligible gene (coding or unprocessed pseudogene, In Table S1 = Yes). Family = S1C id with >= 2 eligible members.
+
+T1 provenance. Our S1C equals the xlsx sheet cell by cell; it gives the paper's own 1,793 genes, 491 families, 271 of 2-3,
+   114 singletons. HOLDS if all equal.
+T2 cause of the size. Same recipe, one condition relaxed at a time, cumulative: full; no copy number; SD identity >= 90 %
+   in place of 98 %; no SD condition (all exons of all autosomal coding / unprocessed genes); protein (Compara).
+   Measure: family size (coding + unprocessed; Compara: coding only) of the same genes: coding S1C members of a family.
+   Median and mean. HOLDS (definition makes them small) if the Compara median >= 2 x Soto's median and every step is >=
+   the one before. Report which step matters most; components can chain, so direct neighbours are reported too.
+T3 pieces. For each member: the longest coding gene (another gene; CDS of >= 90 % identity, matches >= 0.9 x best hit) whose CDS
+   aligns to the member's locus (minimap2 -x splice, CDS to genome); share of that CDS present at the locus. Whole >= 0.9,
+   piece < 0.9, half or less < 0.5; no coding relative = own class. Read readthrough genes out.
+   HOLDS ("mostly pieces") if pieces are > 50 % of members with a coding relative; "many are pieces" if 25-50 %; else FAILS.
+   Also: share of each member's exonic bases inside SD98 (what their recipe can see).
+   Control: coding members only, CDS length / longest CDS of the family: Soto families v Compara families outside SD98.
+T4 which evidence recovers a family complete and alone (same eligible members, nothing else of S1C): Compara, Rustle
+   RNA families (A119b), genome sequence without copy number, the full recipe. Two forms: strict (all members), and lenient (only
+   the members that source can see: coding for protein; with a Rustle model for RNA; families with >= 2 such members).
+   "DNA level only" HOLDS if strict protein and strict RNA are both < 0.25 and the full recipe > 0.9. The lenient form decides
+   how the sentence must be limited: lenient >= 0.5 means that source does find the families it can see.
+T5 one origin. Of families with >= 2 coding members in Compara: share inside one Compara family. Of Compara coding pairs with both
+   genes in S1C: share joined by Soto, by age of the duplication.
+Not testable here: "similar function" as such; proxy = shared Pfam domain (if the public table can be fetched), else the paper's GO count.
+
+## Amendment 1 (2026-12-24, after the first results; user's clarification: "smaller" = the LENGTH of the members, which are pieces of genes that do belong to gene families)
+L1 length: longest transcript (exonic bp) of each member / that of its whole gene (T3 parent). Median, by biotype and by whole / piece.
+L2 the whole genes of the pieces: share with a paralogue in Compara (any; close = same gene tree) and share in an HGNC gene group, against all coding genes (baseline).
+Holds if the median length ratio of the pieces is < 0.5 and > 50 % of the whole genes (each counted once) have a paralogue. If the share is not above the baseline, say so.

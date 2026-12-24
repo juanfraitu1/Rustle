@@ -71,7 +71,7 @@ e('m','<h2>Single-exon copies: Rustle finds the fewest</h2>','<h2>Single-exon co
 e('m','298 family copies are annotated with one exon; 53 are modeled by some tool.','298 family copies are annotated with one exon; 58 are modeled by some tool.')
 e('m','<h2>Why Rustle misses 44 of them</h2>','<h2>Why Rustle misses 13 of them</h2>')
 p=re.search(r'<p style="font-size:15px;color:var\(--soft\)">Shadow rule:.*?</p>',m)[0]
-e('m',p,'<p style="font-size:15px;color:var(--soft)">Shadow rule: a single-exon model is removed when it overlaps an exon of any spliced model, either strand.</p>')
+e('m',p,'<p style="font-size:15px;color:var(--soft)">Overlap rule: a single-exon model is removed when it overlaps an exon of any spliced model, either strand.</p>')
 e('m','<h2>Family by family, all 337</h2>','<h2>Family by family, all 350</h2>')
 e('m','The copy order is not: StringTie reaches the most copies in three of six panels (all families in both runs, hand-picked with primary alignments) and ties FLAIR on the random 10 with primary alignments. With switches on, FLAIR is first on the random 10 and Rustle is first on the hand-picked set (109 v FLAIR 108 and StringTie 107; TSPY array: 9 → 23 copies). IsoQuant passes Rustle on the random 10 with primary alignments.','Rustle reaches the most copies in five of six panels and ties FLAIR on the random 10 with switches on; part of that lead comes from how "expressed" is counted (see above).')
 e('m','(419; 337 with an expressed copy)','(419; 350 with an expressed copy)')
@@ -112,6 +112,12 @@ x('a',' The genome is synthetic and seeded','not invented.'); x('a','<p>The fain
 x('a',' The diagonal may drift by up to','insertion or deletion.'); x('a',' Lone anchors are chance matches','old repeats.')
 x('a',' The result goes to a <code>.delta</code> file','(table below).'); x('a',' In a real genome they are counted in millions','the plot drowns.')
 x('a',' <code>mummerplot</code> draws forward hits','hits blue.'); x('a',' SEDEF and WGAC also handle repeat masking','are built from.')
+# ---- tab "What a Soto family is" (row 2619), first and open by default; text and drawing in families.html, numbers in tables/family_meaning.json
+import families
+e('a','<body>\n','<body data-tab="fam">\n'); e('a','<button id="t0" aria-pressed="true">','<button id="tf" aria-pressed="true">What a Soto family is</button><button id="t0" aria-pressed="false">')
+e('a',"['', 'db', 'mc', 'id', 'nm'][i]","['fam', '', 'db', 'mc', 'id', 'nm'][i]")
+e('a','<div id="dbtab">\n',families.fragment()+'<div id="dbtab">\n')
+e('a','Further tabs check','A first tab compares what a Soto family is with a protein family. Further tabs check')
 for w,o,n in E:
     assert a.count(o)==1,(a.count(o),o[:90]); a=a.replace(o,n)
 open(OUT+'/index.html','w').write(a); print('edits',len(E),'index.html',len(a.encode()),'bytes')

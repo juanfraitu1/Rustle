@@ -77,3 +77,9 @@ OUTSIDE DEPENDENCIES
     t_compara.tsv, t_random.tsv, t_hand.tsv          family sets of the Multicopy tab (multicopy_three_sets_2026-12-19:
                               Ensembl Compara families, 10 drawn with seed 20261219, 15 hand-picked)
   tables/symbols.tsv, random10.txt   gene names and the drawn 10, same source.
+
+TAB "WHAT A SOTO FAMILY IS" (24 December 2026, register row 2619; first tab of the page)
+  build/families.html (text, drawing; {{...}} = numbers) + build/families.py, filled from tables/family_meaning.json. No number is typed in.
+  Recalculate: jobs/family_meaning/run.sbatch (needs bench/soto/fetch_inputs.sh inputs; 7 min on 72 cores), then analyze.py OUT;
+  family_meaning.json = OUT/result.json without fam_sizes. Tests fixed beforehand in jobs/family_meaning/PREREG.txt.
+  Does not depend on Rustle's defaults except the RNA bar (A119b families of 22 December, tables/a1.s1c).

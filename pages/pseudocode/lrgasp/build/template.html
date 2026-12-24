@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rustle on the LRGASP scale</title>
-<meta name="claude:search" content="A report that scores the Rustle long-read transcript assembler with the evaluation measures of the LRGASP benchmark paper, next to the published results of the eleven cDNA-PacBio pipelines submitted to that benchmark. Dot plots and tables show spike-in sensitivity and precision, support for known and novel transcript models, simulated reads with hidden novel transcripts, hand-annotated loci, BUSCO completeness, and transcript quantification (correlation with simulated truth, replicate reproducibility, cell-line mixing, spike-in detection). Benchmark scorecard, assembler comparison.">
+<title>Rustle, StringTie, FLAIR and IsoQuant on the LRGASP scale</title>
+<meta name="claude:search" content="A report that scores four long-read transcript assemblers, Rustle, StringTie, FLAIR and IsoQuant, with the evaluation measures of the LRGASP benchmark paper on the same alignments, each without and with the annotation. Dot plots and tables show spike-in sensitivity and precision, support for known and novel transcript models, simulated reads with hidden novel transcripts, hand-annotated loci, BUSCO completeness, and transcript quantification. Benchmark scorecard, assembler comparison.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-/* layout idea: one reading column of text, charts break out to a wider measure; every chart is rows = pipelines on a shared 0-1 axis */
+/* layout idea: one reading column of text, charts break out to a wider measure; every chart is rows = tools on a shared 0-1 axis */
 :root {
   --bg: #f5f6f8; --surface: #ffffff; --ink: #1a1f2b; --muted: #5c6474; --line: #dfe3ea; --band: #e6f0fd;
   --m1: #257de0; --m2: #f47230; --m3: #00b894; --link: #1757ac;
@@ -21,7 +21,7 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--body); }
-main { max-width: 1180px; margin: 0 auto; padding: 40px 20px 80px; display: flex; flex-direction: column; gap: 44px; }
+main { max-width: 1400px; margin: 0 auto; padding: 40px 20px 80px; display: flex; flex-direction: column; gap: 44px; }footer{max-width:75ch}
 header p.kicker { font: 500 13px/1.3 var(--mono); color: var(--muted); margin: 0 0 10px; letter-spacing: .02em; }
 h1 { font: 600 34px/1.15 var(--display); margin: 0 0 14px; text-wrap: balance; }
 h2 { font: 600 23px/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
@@ -45,6 +45,7 @@ section > p, section > ul { margin: 0; }
 .chart text { font: 400 12.5px var(--body); fill: var(--ink); }
 .chart text.tick, .chart text.val { fill: var(--muted); font: 400 11.5px var(--mono); }
 .chart text.me { font-weight: 600; }
+.chart text.head { font-weight: 600; fill: var(--muted); }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .band { fill: var(--band); }
 .chart .stem { stroke: var(--muted); stroke-width: 1.5; opacity: .55; }
@@ -61,7 +62,9 @@ table { border-collapse: collapse; font-size: 13.5px; width: 100%; font-variant-
 th, td { text-align: right; padding: 5px 9px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 thead th { font-weight: 600; color: var(--muted); white-space: normal; vertical-align: bottom; }
 th:first-child, td:first-child { text-align: left; font-weight: 500; }
-tr.rustle th, tr.rustle td { background: var(--band); font-weight: 600; }
+tr.rustle th, tr.rustle td { background: var(--band); }
+tr.group th { text-align: left; font-weight: 600; color: var(--muted); padding-top: 12px; }
+td b { font-weight: 700; }
 table.defs td, table.defs th { text-align: left; white-space: normal; vertical-align: top; }
 .note { font-size: 14px; color: var(--muted); }
 code { font: 400 13px var(--mono); }
@@ -72,14 +75,13 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
 <main>
 <header>
   <p class="kicker">Benchmark scorecard</p>
-  <h1>Rustle on the LRGASP scale</h1>
-  <p class="lede">Rustle scored with the measures of the LRGASP paper (Pardo-Palacios et al., Nature Methods 2024), on the same reads, next to the eleven pipelines that used the cDNA-PacBio libraries.</p>
-  <div class="summary"><ul><li><b>Spike-ins:</b> without an annotation Rustle finds 60 of 69 spliced spike-ins with correct ends on both WTC11 and mouse ES, at precision 0.97 and 0.95. That is level with LyRic, the one submitted pipeline that also used no annotation (0.86 / 0.87 on WTC11), and behind the pipelines that were given the spike-in annotation (Bambu, IsoQuant, FLAIR: 0.96 to 1.00 at precision 1.00).</li><li><b>Against the entries that used no annotation</b> (the paper's Challenge 3, mouse ES) Rustle is far ahead on spike-ins: sensitivity 0.87 against 0.38 for StringTie2 + IsoQuant and 0.19 for Bambu, and it finds all 15 long unspliced spike-ins where both find none.</li><li><b>Transcript starts.</b> 44 % of Rustle's full matches on WTC11 have both ends within 50 bases of the annotated transcript (IsoQuant and Bambu 98 %, LyRic 57 %). The 5′ end is supported by an annotated start or a CAGE peak for 92 % of known models, the 3′ end for 98 %. Most remaining differences are starts that a CAGE peak of the same cells supports but the annotation does not list (last section).</li><li><b>Novel models:</b> Rustle reports many (42,488 on WTC11, more than half of its output). 69 % of them have supported ends and short-read support at every junction (FLAIR 83 %, Mandalorion 84 %, IsoQuant 70 %); the count of supported novel models (29,469) is the third highest.</li><li><b>Simulated reads:</b> Rustle finds 88 % of the hidden novel transcripts and 84 % of the known ones on the human set, at precision 0.95 (IsoQuant 49 % / 94 % / 0.97, Mandalorion 76 % / 83 % / 0.93).</li><li><b>Hand-annotated loci:</b> Rustle reports 9 of the 43 novel intron chains the GENCODE curators accepted, as many as Spectra and fewer only than Iso_IB (16), the two pipelines that report several times more models; 49 of the 50 chains it reports in these loci are ones the curators accepted.</li><li><b>Quantification</b> (the paper's second challenge): on simulated reads Rustle's abundances follow the truth at Spearman 0.979 on human, second to FLAIR, and 0.984 on mouse, the highest (FLAIR 0.985 / 0.982, IsoQuant 0.972 / 0.963). On real replicates it is in the other tools' range once one assembly is quantified across replicates (irreproducibility 0.37 on WTC11, tools 0.30 to 0.36), with somewhat larger errors on the cell-line mix.</li><li><b>Why it still trails where it does</b>: every miss was traced to the step that loses it. The spike-in abundance gap is spike-ins Rustle does not assemble, not its quantification. The known transcripts it misses in the simulation are removed by filters that keep false models out of real data, or carry an annotated non-canonical intron. One rule per large cause was then tested against fixed bars: none of the ten passes.</li><li><b>Validity:</b> the scoring reproduces the consortium's published numbers (154 of 154 summary values; its StringTie2 submission re-scored here within the registered tolerance). The other pipelines' rows are the consortium's own evaluation of the submitters' runs, not reruns by me.</li></ul></div>
+  <h1>FLAIR, IsoQuant, Rustle and StringTie on the LRGASP scale</h1>
+  <p class="lede">The four tools scored with the measures of the LRGASP paper (Pardo-Palacios et al., Nature Methods 2024), all run here on the same alignments of the consortium's cDNA-PacBio reads, once without and once with the annotation.</p>
 </header>
 
 <section id="measures">
   <h2>What the paper measures</h2>
-  <p>Rustle rows are highlighted in every chart; the other rows are the consortium's published evaluation.</p>
+  <p>Rows are grouped by whether the tool was given the annotation, with the tools in alphabetical order.</p>
   <div class="scroll"><table class="defs">
     <thead><tr><th>Measure</th><th>Truth</th><th>Definition used by the consortium's code</th></tr></thead>
     <tbody>
@@ -91,52 +93,50 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
     <tr><td>Hand-annotated loci</td><td>50 genes annotated by GENCODE curators from the same reads</td><td>Here: share of the curators' intron chains (two or more introns) reported exactly, for chains already in GENCODE and for new ones.</td></tr>
     <tr><td>BUSCO completeness</td><td>11,366 conserved eutherian genes</td><td>Share found complete among the transcripts; the consortium's measure for assembly without an annotation.</td></tr>
     </tbody></table></div>
-  <p class="note">Rustle was run two ways: on its own (no annotation) and with <code>--guide</code>, given the GENCODE release participants had. Most submitted pipelines used that annotation; LyRic and Mandalorion did not.</p>
+  <p class="note">With the annotation = given the GENCODE release the participants had (human v38, mouse vM27), which includes the spike-ins: Rustle <code>--guide</code>, StringTie <code>-G</code>, FLAIR <code>correct</code> and <code>collapse -f</code>, IsoQuant <code>--genedb</code>.</p>
 </section>
 
 <section id="spike-ins">
   <h2>Spike-ins of known structure</h2>
-  <p>A spike-in counts as found only when a model has all its introns and both ends within 50 bases. Rows are ordered by the harmonic mean of the two measures.</p><p>Rustle on its own misses 9 of the 69 spliced spike-ins on WTC11 and 9 on mouse ES and reports 1 model that matches none on WTC11 and 2 on mouse ES. With <code>--guide</code> it finds 64 on both. The pipelines at 1.00 were given the spike-in annotation.</p>
+  <p>A spike-in counts as found only when a model has all its introns and both ends within 50 bases.</p>
   <div class="pair"><div class="chart" data-chart="sirv-wtc"></div><div class="chart" data-chart="sirv-es"></div></div>
   <h3>Long unspliced spike-ins (15 RNAs of 4 to 12 kb)</h3>
-  <p>Rustle finds all 15 on both samples, in both modes, with at most two extra models. Iso_IB and Spectra find all 15 but report 150 to 230 models for them.</p>
+  
   <div class="pair"><div class="chart" data-chart="long-wtc"></div><div class="chart" data-chart="long-es"></div></div>
 </section>
 
 <section id="support">
   <h2>Real transcripts: are the models supported?</h2>
-  <p>Known models (matching an annotated transcript fully or in part) need a supported start and end. Novel models also need short reads across every junction.</p><p>Rustle on its own: 90 % of known models supported on WTC11 and 76 % on mouse ES; with <code>--guide</code> 97 % and 88 %. On WTC11 92 % of known models start within 50 bases of an annotated start or in a CAGE peak and 98 % have a supported 3′ end. Pipelines that copy ends from the annotation score near 100 % by construction.</p><p>Mouse values are lower for every pipeline because the consortium's mouse tables carry almost no CAGE support (see the last section); only the annotated starts count there.</p>
+  <p>Known models (matching an annotated transcript fully or in part) need a supported start and end. Novel models also need short reads across every junction.</p><p>With the annotation StringTie copies the annotated ends (99 % or more of its full matches have both), so its 98 % is not a test of its ends.</p><p>Mouse values are lower for every tool that finds its own ends, because the consortium's mouse tables carry almost no CAGE support (last section).</p>
   <div class="pair"><div class="chart" data-chart="sup-wtc"></div><div class="chart" data-chart="sup-es"></div></div>
   <h3>Counts by class</h3>
-  <p>Rustle on its own reports 77,682 models on WTC11 in 17,110 annotated genes: 34 % full matches, 55 % novel. 0.1 % of them have a non-canonical splice site. With <code>--guide</code> the full matches rise from 26,781 to 54,623, the second highest count after Iso_IB.</p>
-  <details open><summary>WTC11 (human, GENCODE v39)</summary><div class="scroll">%CLASS_WTC%</div></details>
-  <details><summary>Mouse ES (GENCODE vM28)</summary><div class="scroll">%CLASS_ES%</div></details>
+  
+  <details open><summary>WTC11 (human, GENCODE v39)</summary>%CLASS_WTC%</details>
+  <details><summary>Mouse ES (GENCODE vM28)</summary>%CLASS_ES%</details>
   <p class="note">FSM = all introns of an annotated transcript; ISM = a consecutive part of them; NIC = new combination of annotated splice sites; NNC = at least one new splice site.</p>
 </section>
 
 <section id="simulation">
   <h2>Simulated reads with hidden novel transcripts</h2>
-  <p>The consortium simulated PacBio reads from GENCODE transcripts plus transcripts that were left out of the annotation given to participants. A transcript counts as found when a model matches it with both ends within 50 bases.</p><p>Rustle on its own: 84 % of known and 88 % of hidden transcripts on the human set, precision 0.95; the hidden-transcript sensitivity is the highest of all pipelines. Of the known transcripts simulated at 5 TPM or more it finds 92 %. On the mouse set: 89 % known, 90 % hidden, precision 0.95. With <code>--guide</code>: 93 % known, 85 % hidden, precision 0.95.</p>
+  <p>The consortium simulated PacBio reads from GENCODE transcripts plus transcripts that were left out of the annotation given to participants. A transcript counts as found when a model matches it with both ends within 50 bases.</p>
   <div class="pair"><div class="chart" data-chart="sim-h"></div><div class="chart" data-chart="sim-m"></div></div>
 </section>
 
 <section id="manual">
   <h2>Loci annotated by hand</h2>
-  <p>GENCODE curators annotated 50 genes by hand from the WTC11 reads of each library. For the cDNA-PacBio library they accepted 87 distinct intron chains with two or more introns: 44 already in GENCODE and 43 new. The chart shows the share of each group that a pipeline reports exactly.</p><p>Rustle on its own reports 40 of the 44 known and 9 of the 43 novel chains, and one other chain with two or more introns in these loci. With <code>--guide</code> it reports all 44 known chains but only 3 novel ones.</p>
+  <p>GENCODE curators annotated 50 genes by hand from the WTC11 reads of each library. For the cDNA-PacBio library they accepted 87 distinct intron chains with two or more introns: 44 already in GENCODE and 43 new. The chart shows the share of each group that a tool reports exactly.</p>
   <div class="pair"><div class="chart" data-chart="manual"></div></div>
 </section>
 
 <section id="no-annotation">
-  <h2>Assembly without an annotation</h2>
-  <p>The paper's third challenge allowed no annotation. Three entries used the cDNA-PacBio mouse ES reads; the consortium scored them with the same measures as above.</p><p>Rustle finds 60 of 69 spliced spike-ins at precision 0.95; StringTie2 + IsoQuant finds 26 at 0.58, Bambu 13 at 1.00. Supported known models: Rustle 76 %, Bambu 60 %, StringTie2 + IsoQuant 48 %. Supported novel models: 53 %, 48 %, 33 %.</p>
-  <div class="pair"><div class="chart" data-chart="c3"></div></div>
-  <p>BUSCO asks how many of 11,366 conserved eutherian genes appear complete among the transcripts. Rustle: 79 % complete. The published values are the consortium's; my run used BUSCO 6.1 with the same gene set (eutheria_odb10), so a difference of a few points may come from the version.</p>
-  <div class="scroll"><table><thead><tr><th>Entry</th><th>Complete</th><th>of which duplicated</th><th>Fragmented</th><th>Missing</th></tr></thead><tbody><tr class="c3"><th>Bambu, no annotation</th><td>69.6 %</td><td>34.3 %</td><td>0.9 %</td><td>29.5 %</td></tr><tr class="c3"><th>StringTie2 + IsoQuant, no annotation</th><td>75.2 %</td><td>53.4 %</td><td>1.0 %</td><td>23.8 %</td></tr><tr class="c3"><th>rnaSPAdes, long + short</th><td>66.9 %</td><td>36.3 %</td><td>3.8 %</td><td>29.3 %</td></tr><tr class="rustle"><th>Rustle</th><td>78.6 %</td><td>49.5 %</td><td>1.4 %</td><td>20.0 %</td></tr></tbody></table></div>
+  <h2>Completeness of the transcripts (BUSCO)</h2>
+  <p>The paper's measure for assembly without an annotation: how many of 11,366 conserved eutherian genes appear complete among the transcripts. Mouse ES reads, BUSCO 6.1, gene set eutheria_odb10.</p><p>BUSCO counts several transcripts of one gene as duplicates.</p>
+  %BUSCO%
 </section>
 
 <section id="lowering">
   <h2>Follow-up: lowering Rustle's wrong models</h2>
-  <p>Without an annotation Rustle reports 920 wrong intron chains and 635 models with the right chain but an end more than 50 bases off on the human set (829 and 294 on mouse), against 37,959 and 23,412 right models. Each test below was pre-registered with its bar before it was run. Made at an earlier state of Rustle; totals differ from the charts above.</p>
+  <p>Rustle only. Without an annotation Rustle reports 920 wrong intron chains and 635 models with the right chain but an end more than 50 bases off on the human set (829 and 294 on mouse), against 37,959 and 23,412 right models. Each test below was pre-registered with its bar before it was run. Made at an earlier state of Rustle; totals differ from the charts above.</p>
   <h3>Wrong ends: they are too long, and an existing switch fixes most of it</h3>
   <p>The full matches with a wrong end reach past the true end (221 at the 3′ end, 180 upstream at the 5′ end, human set). The switch <code>RUSTLE_FINAL_ENDS=both</code> moves each end to the most extended end that enough reads reach. Chains do not change.</p>
   <div class="scroll"><table><thead><tr><th>End rule</th><th>Human sim: ends off</th><th>Human sim: right</th><th>Human sim: precision</th><th>Mouse sim: ends off</th><th>Mouse sim: right</th><th>WTC11: both ends match</th><th>WTC11: 5′ supported</th><th>WTC11: SIRV sens / prec</th><th>ES: both ends match</th><th>ES: 5′ supported</th><th>ES: SIRV sens / prec</th></tr></thead><tbody><tr class=""><td style="text-align:left;white-space:normal">Most extended read</td><td>377</td><td>37,959</td><td>0.961</td><td>190</td><td>23,412</td><td>0.264</td><td>0.784</td><td>0.78 / 0.95</td><td>0.286</td><td>0.616</td><td>0.80 / 0.96</td></tr><tr class="rustle"><td style="text-align:left;white-space:normal"><code>RUSTLE_FINAL_ENDS=both</code> (row 2427)</td><td>324</td><td>38,009</td><td>0.962</td><td>62</td><td>23,542</td><td>0.449</td><td>0.938</td><td>0.81 / 0.98</td><td>0.453</td><td>0.815</td><td>0.81 / 0.98</td></tr><tr class=""><td style="text-align:left;white-space:normal">3′ end only (row 2427)</td><td>282</td><td>38,061</td><td>0.963</td><td>118</td><td>23,486</td><td>0.293</td><td>0.784</td><td>0.80 / 0.96</td><td>0.327</td><td>0.616</td><td>0.81 / 0.98</td></tr><tr class=""><td style="text-align:left;white-space:normal">Largest read-end cluster (row 2428, closed)</td><td>459</td><td>37,875</td><td>0.959</td><td>114</td><td>23,491</td><td>0.395</td><td>0.924</td><td>0.81 / 0.98</td><td>0.408</td><td>0.783</td><td>0.81 / 0.98</td></tr></tbody></table></div>
@@ -154,38 +154,38 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
 
 <section id="quantification">
   <h2>Quantification: how well does the TPM of a model follow its abundance?</h2>
-  <p>All numbers here follow the consortium's evaluation code as used for the paper (Supplementary Data 8 to 11); the other rows are copied from those tables, cDNA-PacBio libraries only. ↑ means higher is better, ↓ lower is better.</p>
+  <p>The measures follow the consortium's evaluation code as used for the paper. Each tool is scored on its own amounts: Rustle's and StringTie's TPM, FLAIR <code>quantify</code>, IsoQuant's transcript counts, scaled to one million per sample. ↑ means higher is better, ↓ lower is better.</p>
   <h3>Simulated reads: complete truth</h3>
-  <p>The same simulated reads as in the section above, compared with the simulated abundance of every transcript a model matches exactly. SCC = Spearman correlation, MRD = median relative difference, NRMSE = root mean squared error over the standard deviation, all on log<sub>2</sub>(TPM+1) of the transcripts both sides report. FLAIR and Rustle lead: FLAIR has the highest correlation on human, Rustle on mouse, and FLAIR the smaller errors on both (human MRD 0.016 against 0.022, NRMSE 0.160 against 0.213). Rustle also reports more of the truth: with every simulated transcript it does not report counted as zero, its correlation is 0.83 on human (IsoTools, the one comparator whose output could be checked this way, 0.41).</p>
+  <p>The same simulated reads as in the section above, compared with the simulated abundance of every transcript a model matches exactly. SCC = Spearman correlation, MRD = median relative difference, NRMSE = root mean squared error over the standard deviation, all on log<sub>2</sub>(TPM+1) of the transcripts both sides report. The last two columns count every simulated transcript, with zero for one that is not reported.</p>
   %Q_simt%
   <h3>Replicates: no truth, only agreement</h3>
   <p>Each sample has three replicates. Irreproducibility (IM) is the mean coefficient of variation of a transcript's log abundance across them; consistency (CM) is the share of transcripts that are either above 1 TPM in all replicates or in none. ACVC and ACC are the areas under the curves that the paper draws for these two measures.</p>
-  <p>With each replicate assembled on its own, Rustle's models differ between replicates and IM is high (0.52 on WTC11, against 0.30 to 0.36). The other pipelines quantified one set of models across replicates; Rustle's multi-sample mode does the same: one assembly of all 12 replicates, then reads counted per replicate. This second run was added after the first results were seen. It brings IM into the range of the other tools (0.37 on WTC11, FLAIR 0.36); consistency is mid-range (0.78 on WTC11, against 0.72 to 0.85).</p>
+  <p>Two ways were run for every tool. First, each replicate assembled on its own, so that the models differ between replicates and IM is high. Second, one assembly of all twelve replicates, quantified in each replicate: StringTie <code>-e</code>, FLAIR <code>quantify</code>, IsoQuant with the twelve files as one experiment, Rustle's multi-sample mode.</p>
   %Q_imt%
   %Q_cmt%
   <details><summary>Areas under the curves (ACVC, ACC)</summary>%Q_act%%Q_acct%</details>
   <h3>Cell mixing: a truth made from two samples</h3>
-  <p>The H1-mix library is a mix of H1 stem cells and the endoderm cells derived from them (H1-DE). The expected abundance in the mix is a·H1 + (1−a)·DE from the pure samples, compared per replicate with what is measured in the mix. The paper does not give the mixing ratio a; 0.54 reproduces the published IsoTools values (correlation within 0.001), and Rustle's correlation changes by at most 0.003 between 0.50 and 0.58. Rustle's correlation is in the range of the other tools (0.82 to 0.84, against 0.83 to 0.86; Bambu 0.48); its errors are larger (MRD 0.20 to 0.27 against 0.14 to 0.18).</p>
+  <p>The H1-mix library is a mix of H1 stem cells and the endoderm cells derived from them (H1-DE). The expected abundance in the mix is a·H1 + (1−a)·DE from the pure samples, compared per replicate with what is measured in the mix. The paper does not give the mixing ratio a; 0.54 reproduces the published values of a submitted pipeline (correlation within 0.001), and no correlation here changes by more than 0.012 between 0.50 and 0.58.</p>
   %Q_mixt%
   <h3>Spike-ins: is a known RNA given an abundance at all?</h3>
-  <p>PET is the share of spike-ins given a TPM above zero, per replicate (range over the four samples). For a spliced SIRV this needs a model with its exact intron chain, so Rustle without an annotation is limited by the 58 to 62 of 69 that it assembles (section above). The 92 ERCCs are single-exon; Rustle quantifies 39 to 57 % of them, near FLAIR (45 to 48 %) and below IsoQuant (60 to 66 %).</p>
-  <div class="scroll"><table><thead><tr><th>Pipeline</th><th>69 SIRVs</th><th>15 long SIRVs</th><th>92 ERCCs</th></tr></thead><tbody><tr class="other"><th>Bambu</th><td>0.90–0.96 (second H1-mix entry 0.19)</td><td>0.87–1.00</td><td>0.04–0.13</td></tr><tr class="other"><th>FLAIR</th><td>0.93</td><td>1.00</td><td>0.45–0.48</td></tr><tr class="other"><th>IsoQuant</th><td>0.96</td><td>1.00</td><td>0.60–0.66</td></tr><tr class="other"><th>IsoTools</th><td>0.77</td><td>1.00</td><td>0.58–0.59</td></tr><tr class="other"><th>TALON</th><td>0.51</td><td>0.27–0.33</td><td>0.18–0.20</td></tr><tr class="rustle"><th>Rustle, each replicate assembled</th><td>0.84–0.88</td><td>1.00</td><td>0.39–0.49</td></tr><tr class="rustle"><th>Rustle, one pooled assembly</th><td>0.88–0.89</td><td>0.93</td><td>0.46–0.57</td></tr><tr class="rustle"><th>Rustle, guided, each replicate assembled</th><td>0.91–0.94</td><td>1.00</td><td>0.39–0.49</td></tr><tr class="rustle"><th>Rustle, guided, one pooled assembly</th><td>0.93–0.94</td><td>0.93</td><td>0.46–0.57</td></tr></tbody></table></div>
+  <p>PET is the share of spike-ins given a TPM above zero, per replicate (range over the four samples). For a spliced SIRV this needs a model with its exact intron chain. The 92 ERCCs are single-exon; every tool quantifies between 30 and 58 % of them.</p>
+  %Q_pet%
   <h3>Spike-ins: how close is the abundance to the amount put in?</h3>
-  <p>Every row below is computed from the consortium's figure data (amount of each of the 176 spike-ins added; each pipeline's estimate per sample, the mean of its three replicates): both sides scaled to one million over the 176 spike-ins, a spike-in without an estimate counted as zero, measures on log<sub>2</sub>(TPM+1). The script does not reproduce the published values exactly (correlation 0.03 higher for every tool, shown in the last column), but it treats every row the same way. Range over the four samples.</p>
-  <p>With the annotation Rustle (0.80 to 0.84) is level with FLAIR (0.81 to 0.83) and just below IsoQuant (0.85); without it (0.77 to 0.80), above IsoTools (0.72). Its median relative difference is level with the best with one pooled assembly (0.10 to 0.12), larger with each replicate assembled (0.14 to 0.17). The spike-ins it does not assemble count as zero and pull its correlation down.</p>
-  <div class="scroll"><table><thead><tr><th>Pipeline</th><th>SCC ↑</th><th>MRD ↓</th><th>NRMSE ↓</th><th>Published SCC</th></tr></thead><tbody><tr class="other"><th>IsoQuant</th><td>0.85</td><td>0.12–0.13</td><td>0.50–0.51</td><td>0.82–0.83</td></tr><tr class="rustle"><th>Rustle, guided, one pooled assembly</th><td>0.82–0.84</td><td>0.10–0.12</td><td>0.57–0.63</td><td>–</td></tr><tr class="other"><th>FLAIR</th><td>0.81–0.83</td><td>0.13</td><td>0.66–0.69</td><td>0.79–0.80</td></tr><tr class="rustle"><th>Rustle, guided, each replicate assembled</th><td>0.80–0.82</td><td>0.14–0.16</td><td>0.60–0.64</td><td>–</td></tr><tr class="rustle"><th>Rustle, one pooled assembly</th><td>0.79–0.80</td><td>0.11–0.12</td><td>0.67–0.72</td><td>–</td></tr><tr class="rustle"><th>Rustle, each replicate assembled</th><td>0.77–0.79</td><td>0.14–0.17</td><td>0.70–0.75</td><td>–</td></tr><tr class="other"><th>IsoTools</th><td>0.72</td><td>0.12–0.14</td><td>0.89–0.90</td><td>0.69</td></tr><tr class="other"><th>Bambu</th><td>0.71–0.79</td><td>0.66–1.00</td><td>1.19–1.36</td><td>0.69–0.77</td></tr><tr class="other"><th>Bambu, second entry</th><td>0.49–0.72</td><td>1.00</td><td>1.24–1.82</td><td>0.48–0.71</td></tr><tr class="other"><th>LAPA</th><td>0.37–0.40</td><td>1.00</td><td>1.66–1.71</td><td>–</td></tr></tbody></table></div>
+  <p>Amount of each of the 176 spike-ins added (the consortium's figure data) against each tool's estimate per sample, the mean of its three replicates: both sides scaled to one million over the 176 spike-ins, a spike-in without an estimate counted as zero, measures on log<sub>2</sub>(TPM+1). Range over the four samples.</p>
+  <p>A spike-in that is not assembled counts as zero and pulls the correlation down.</p>
+  %Q_spike%
   <h3>Resolution entropy</h3>
-  <p>Resolution entropy (RE) asks how evenly a pipeline's abundances spread over 100 equal-width bins of TPM; higher means finer resolution. The formula is the consortium's, but its value depends strongly on which transcripts enter and on the single highest TPM, and the published values could not be reproduced: the same code gives IsoTools values 15 to 25 % below the published ones. Rustle is therefore compared only with IsoTools through the same code. Its RE is higher than IsoTools' in every mode; the measure does not separate the two meaningfully.</p>
-  <div class="scroll"><table><thead><tr><th>Pipeline</th><th>WTC11 RE</th><th>H1-mix RE</th><th>H1-hESC RE</th><th>H1-DE RE</th></tr></thead><tbody><tr class="other"><th>IsoTools</th><td>0.0060</td><td>0.0058</td><td>0.0071</td><td>0.0061</td></tr><tr class="other"><th>IsoTools, published</th><td>0.0072</td><td>0.0075</td><td>0.0088</td><td>0.0079</td></tr><tr class="rustle"><th>Rustle, each replicate assembled</th><td>0.0099</td><td>0.0107</td><td>0.0107</td><td>0.0096</td></tr><tr class="rustle"><th>Rustle, one pooled assembly</th><td>0.0082</td><td>0.0091</td><td>0.0084</td><td>0.0079</td></tr><tr class="rustle"><th>Rustle, guided, each replicate assembled</th><td>0.0096</td><td>0.0107</td><td>0.0104</td><td>0.0094</td></tr><tr class="rustle"><th>Rustle, guided, one pooled assembly</th><td>0.0086</td><td>0.0094</td><td>0.0090</td><td>0.0084</td></tr></tbody></table></div>
-  <p class="note">Checks of the scoring: the same code applied to the IsoTools submission reproduces its published simulation values (human SCC 0.920, MRD 0.164, NRMSE 0.386; mouse identical), its replicate measures within 0.002 (IM, CM, ACC) and 0.007 (ACVC), and its cell-mixing correlation (within 0.001; MRD and NRMSE within 0.011). Not compared: nanopore libraries and the other library types.</p>
+  <p>Resolution entropy (RE) asks how evenly a tool's abundances spread over 100 equal-width bins of TPM; higher means finer resolution. The formula is the consortium's, but its value depends strongly on which transcripts enter and on the single highest TPM, and the published values could not be reproduced.</p>
+  %Q_re%
+  <p class="note">Checks of the scoring: applied to the output of one submitted pipeline, the same code reproduces its published simulation values (human SCC 0.920, MRD 0.164, NRMSE 0.386; mouse identical), its replicate measures within 0.002 (IM, CM, ACC) and 0.007 (ACVC), and its cell-mixing correlation (within 0.001; MRD and NRMSE within 0.011). Not compared: nanopore libraries and the other library types.</p>
 </section>
 
 <section id="ledgers">
   <h2>Where the remaining gaps come from</h2>
-  <p>Each miss was traced to the step that loses it, against the truth each test provides (register row 2504). A cause was to get a new rule only if it held 30 or more items and was not already ruled on by an earlier test on real reads. Made at an earlier state of Rustle; totals differ from the charts above.</p>
+  <p>The table below covers all four tools; the rest of this section is about Rustle only and was made at an earlier state of it, so its totals differ from the charts above. Each miss was traced to the step that loses it, against the truth each test provides (register row 2504). A cause was to get a new rule only if it held 30 or more items and was not already ruled on by an earlier test on real reads.</p>
   <h3>Spike-in abundance: missing spike-ins, not quantification</h3>
-  <p>On the 106 WTC11 spike-ins that IsoQuant, FLAIR, IsoTools and both Rustle modes all estimate, Rustle's correlation with the amount put in is within 0.01 of IsoQuant's. Over all 176 it is lower only because spike-ins it does not assemble count as zero (same on H1, H1-DE and the mix: 0.75 to 0.76 against 0.75 to 0.77 on 102 to 106).</p>
-  <div class="scroll"><table><thead><tr><th>Pipeline</th><th>Spike-ins estimated (of 176)</th><th>SCC, all 176</th><th>SCC, the 106 all estimate</th><th>MRD, the 106</th></tr></thead><tbody><tr class="other"><th>IsoQuant</th><td>140</td><td>0.85</td><td>0.78</td><td>0.067</td></tr><tr class="other"><th>FLAIR</th><td>123</td><td>0.82</td><td>0.74</td><td>0.070</td></tr><tr class="rustle"><th>Rustle, guided</th><td>129</td><td>0.79</td><td>0.77</td><td>0.075</td></tr><tr class="rustle"><th>Rustle</th><td>125</td><td>0.75</td><td>0.77</td><td>0.075</td></tr><tr class="other"><th>IsoTools</th><td>122</td><td>0.72</td><td>0.77</td><td>0.074</td></tr></tbody></table></div>
+  <p>On the 83 WTC11 spike-ins that all four tools estimate, without and with the annotation, the correlations with the amount put in lie between 0.79 and 0.83; Rustle is at 0.80 in both modes. Over all 176 the tools spread from 0.59 to 0.87, because spike-ins a tool does not assemble count as zero. The other three samples agree (0.75 to 0.82 on the 82 or 83 shared ones). Each replicate assembled on its own.</p>
+  %Q_common%
   <h3>Known transcripts missed in the simulation</h3>
   <p>Without an annotation Rustle misses 9,492 of 41,964 known simulated human transcripts. Each is counted once, at the first place it is lost; the third column gives, for the filters, the share of everything that filter removes in this simulation that is a true transcript.</p>
   <div class="scroll"><table class="defs"><thead><tr><th>First loss</th><th>Transcripts</th><th>True share of what the step removes (simulation)</th><th>Tested on real reads</th></tr></thead><tbody>
@@ -236,7 +236,9 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
 
 <section id="validity">
   <h2>How far the comparison can be trusted</h2>
-  <p><b>Same reads, same files, same formulas.</b> Rustle ran on the consortium's cDNA-PacBio reads (three replicates per sample), mapped to the consortium's genome. Its transcripts were classified with SQANTI3 6.1 against the consortium's GENCODE, CAGE, poly(A) and short-read junction files. One script computes every measure, for Rustle and for the published per-transcript tables alike.</p><p><b>Check of the scoring.</b> The script reproduces 154 of 154 published summary values (spike-in sensitivity, precision and redundancy for 11 pipelines on two samples; simulation sensitivity). The consortium's StringTie2 submission, classified here from its GTF, agrees with its published table on every registered measure: class counts within 1 %, shares within 0.5 points, spike-in values identical.</p><p><b>Two things that check uncovered.</b> The published WTC11 tables use the same-sample CAGE peaks, not the generic peak set named in the evaluation README; Rustle is scored the same way. The published mouse tables were made with a CAGE file in mm10 coordinates on the GRCm39 genome, so only about 1 % of known models have CAGE support there (43 % with the correct file). Rustle's mouse rows use the same file so that they compare; with the correct file its supported known models rise from 76 % to 83 %.</p><p><b>What differs.</b> The other pipelines were run by their authors, with their own filters, and most were given the annotation. Rustle was run once by me. The comparison says where Rustle stands on this scale; it is not a rerun of every tool under one protocol.</p>
+  <p><b>Same alignments, same files, same formulas.</b> All four tools read the same BAM files: the consortium's cDNA-PacBio reads (three replicates per sample), oriented by their poly(A) tail, the tail cut, mapped with minimap2 to the consortium's genome. Every assembly was classified with SQANTI3 6.1 against the consortium's GENCODE, CAGE, poly(A) and short-read junction files, and one script computes every measure.</p><p><b>Check of the scoring.</b> Run on the per-transcript tables the consortium published, the script reproduces 154 of 154 published summary values (spike-in sensitivity, precision and redundancy; simulation sensitivity).</p><p><b>Two things that check uncovered.</b> The published WTC11 tables use the same-sample CAGE peaks, not the generic peak set named in the evaluation README; all four tools are scored the same way. The published mouse tables were made with a CAGE file in mm10 coordinates on the GRCm39 genome, so only about 1 % of known models have CAGE support there (43 % with the correct file). The mouse rows here use the same file, so that they compare with the paper; with the correct file Rustle's supported known models rise from 76 % to 83 %.</p><p><b>Versions and settings.</b> StringTie 3.0.3 (<code>-L</code>); FLAIR 3.0.1 (<code>collapse --trust_ends --allow_paralogs</code>); IsoQuant 4.1.0 (<code>-d pacbio_ccs --use_secondary</code>). Rustle uses secondary alignments, so FLAIR and IsoQuant run with their own switch for them; StringTie has none. IsoQuant is told that the tails were cut. StringTie gives unspliced models no strand; they were given the strand of their reads, otherwise none of the unspliced spike-ins could count for it.</p>
+  <p><b>The authors' own runs.</b> The FLAIR and IsoQuant teams submitted runs of their own to LRGASP, with the annotation, with the versions and filters they chose. The table compares them with the runs here. IsoQuant agrees closely on the spike-ins and the simulation; on real reads the submission has fewer models and more annotated ends. FLAIR's submission is much more precise than the run here on the spike-ins and has less than a third of the models, so the FLAIR rows on this page describe these settings, not the best FLAIR can do.</p>
+  %RECIPES%
   <h3>Not measured</h3>
   <p>The nanopore libraries and the manatee sample; the share of each model covered by long reads; the 3′ support from QuantSeq (SQANTI3 6.1 counts it differently from the consortium's version, 40 % against 58 % on the same GTF, so it is left out; the paper's supported-model measures do not use it). In the hand-annotated loci, chains with a single intron and single-exon models are not scored.</p>
 </section>
@@ -250,7 +252,7 @@ const DATA = %DATA%;
 const COL = ['var(--m1)', 'var(--m2)', 'var(--m3)'];
 const NS = 'http://www.w3.org/2000/svg';
 const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
-const fmt = v => v == null ? 'n/a' : v.toFixed(2);
+const fmt = v => v == null ? 'n/a' : (v + 1e-9).toFixed(2);
 function draw(box) {
   const c = DATA[box.dataset.chart]; if (!c) { box.remove(); return; }
   box.innerHTML = '';
@@ -259,11 +261,13 @@ function draw(box) {
   c.measures.forEach((m, i) => { const s = document.createElement('span'); s.style.setProperty('--c', COL[i]); s.textContent = m; lg.append(s); }); box.append(lg);
   const W = Math.max(300, box.clientWidth - 28), wide = W > 430, L = wide ? 150 : 128, R = wide ? 38 + 38 * c.measures.length : 14, RH = 25, T = 20, H = T + RH * c.rows.length + 6;
   const x = v => L + v * (W - L - R);
-  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': c.title + ': ' + c.measures.join(', ') + ' per pipeline, scale 0 to 1' });
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': c.title + ': ' + c.measures.join(', ') + ' per tool, scale 0 to 1' });
   [0, .25, .5, .75, 1].forEach(t => { svg.append(el('line', { class: 'grid', x1: x(t), x2: x(t), y1: T - 4, y2: H - 4 })); svg.append(el('text', { class: 'tick', x: x(t), y: 10, 'text-anchor': 'middle' }, t === 0 ? '0' : t === 1 ? '1' : t === .5 ? '0.5' : '')); });
   const tip = document.createElement('div'); tip.className = 'tip';
   c.rows.forEach((r, i) => {
-    const y = T + RH * i + RH / 2, g = el('g', { class: 'row', tabindex: 0 });
+    const y = T + RH * i + RH / 2;
+    if (r.head) { svg.append(el('text', { class: 'head', x: 6, y: y + 5 }, r.head)); return; }
+    const g = el('g', { class: 'row', tabindex: 0 });
     if (r.kind === 'rustle') g.append(el('rect', { class: 'band', x: 0, y: y - RH / 2 + 1, width: W, height: RH - 2, rx: 3 }));
     g.append(el('rect', { class: 'hit', x: 0, y: y - RH / 2, width: W, height: RH }));
     const name = wide || r.name.length < 19 ? r.name : r.name.slice(0, 17) + '…';
@@ -281,8 +285,8 @@ function draw(box) {
   box.append(svg, tip);
   const d = document.createElement('details'), s = document.createElement('summary'); s.textContent = 'Table'; d.append(s);
   const sc = document.createElement('div'); sc.className = 'scroll';
-  sc.innerHTML = '<table><thead><tr><th>Pipeline</th>' + c.measures.map(m => `<th>${m}</th>`).join('') + '<th>Counts</th></tr></thead><tbody>' +
-    c.rows.map(r => `<tr class="${r.kind}"><th>${r.name}</th>` + r.v.map(v => `<td>${fmt(v)}</td>`).join('') + `<td style="white-space:normal;text-align:left">${r.extra}</td></tr>`).join('') + '</tbody></table>';
+  sc.innerHTML = '<table><thead><tr><th>Tool</th>' + c.measures.map(m => `<th>${m}</th>`).join('') + '<th>Counts</th></tr></thead><tbody>' +
+    c.rows.map(r => r.head ? `<tr class="group"><th colspan="${c.measures.length + 2}">${r.head}</th></tr>` : `<tr class="${r.kind}"><th>${r.name}</th>` + r.v.map(v => `<td>${fmt(v)}</td>`).join('') + `<td style="white-space:normal;text-align:left">${r.extra}</td></tr>`).join('') + '</tbody></table>';
   d.append(sc); box.append(d);
 }
 const boxes = [...document.querySelectorAll('[data-chart]')];

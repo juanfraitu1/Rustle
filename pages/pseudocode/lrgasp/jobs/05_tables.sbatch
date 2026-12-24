@@ -1,10 +1,15 @@
 #!/bin/bash
-#SBATCH -N1 -n1 -c 8 -t 01:00:00
-# usage: sbatch 05_tables.sbatch   (after 02, 03, 04). Writes ../tables from $LRGASP_RUN and the consortium tables in $LRGASP_DATA.
+#SBATCH -N1 -n1 -c 8 -t 03:00:00
+# usage: sbatch 05_tables.sbatch   (after 02, 03, 04, 06, 08). Writes ../tables from $LRGASP_RUN and the truth files in $LRGASP_DATA.
 set -euo pipefail
 H=$(cd "$(dirname "$0")" && pwd); [ -f "$H/config.sh" ] || H=$SLURM_SUBMIT_DIR; . $H/config.sh; cd $H
-$PYTHON collect.py                 # -> results_c1.json: every pipeline's published Challenge 1 / 3 tables + Rustle's SQANTI3 tables, one scoring
-$PYTHON manual.py "Rustle=$LRGASP_RUN/c1/wtc/sq_u_cage/x_junctions.txt" "Rustle, guided=$LRGASP_RUN/c1/wtc/sq_g_cage/x_junctions.txt"   # -> manual504.json: the 50 loci annotated by hand
-READING=B $PYTHON quant_score.py > /dev/null   # -> quant.B.json (TPM = reads / sum of reads); quant.A.json (TPM as first written, before the fix of 19 Dec 2026) is kept as it is
-$PYTHON quant_score_pooled.py > /dev/null      # -> quant.pooled.json
-${PYTHON_XLSX:-$PYTHON} build_quant.py             # -> quant_tables.json (with the paper's Supplementary Data 8-11)
+$PYTHON collect.py               # -> results_c1.json (and the check of the port on the consortium's submissions)
+$PYTHON manual.py                # -> manual504.json: the 50 loci annotated by hand
+$PYTHON quant_score.py > /dev/null          # -> quant.B.json: each replicate assembled
+$PYTHON quant_score_pooled.py > /dev/null   # -> quant.pooled.json: one pooled assembly
+$PYTHON spike_score.py           # -> quant.spikes.json
+$PYTHON - <<'P'                  # -> busco.json
+import json, os, re, c1score as score
+out = {n: [float(x) for x in re.search(r'C:([\d.]+)%\[S:[\d.]+%,D:([\d.]+)%\],F:([\d.]+)%,M:([\d.]+)%', open(f"{os.environ['LRGASP_RUN']}/busco/{a}.txt").read()).groups()] for a, n in score.ARMS if a.endswith('u')}
+json.dump(out, open('../tables/busco.json', 'w'), indent=1); print(out)
+P

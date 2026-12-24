@@ -21,7 +21,7 @@ for k in S:
 P['wins']=W; P['sex']={k:[v['ex'],v['arms']['Rustle_primary'],v['arms']['Rustle_today']] for k,v in SEX.items()}
 import collections as c; m=c.Counter()
 for l in open(T+'ledger.tsv'):
-    w=l.split('\t')[3]; m['removed by the shadow rule' if 'shadow' in w else 'below the read floor' if 'floor' in w else 'model only on the other strand' if 'other strand' in w else 'other']+=1
+    w=l.split('\t')[3]; m['removed by the overlap rule' if 'shadow' in w or 'overlap' in w else 'below the read floor' if 'floor' in w else 'model only on the other strand' if 'other strand' in w else 'other']+=1
 P['miss']=m.most_common(); json.dump(P,open(sys.argv[1],'w'),separators=(',',':')); print(os.path.getsize(sys.argv[1]),P['sex'],P['miss'],P['wins'])
 F=S['all']['fams']; z=[f for f in F if f['arms']['Rustle_today']['m']==0 and f['arms']['StringTie']['m']>0]; print('Rustle none, StringTie some:',len(z),'families',sum(f['arms']['StringTie']['m'] for f in z),'copies; j=0 in',sum(f['arms']['StringTie']['j']==0 for f in z))
 only=[f for f in F if f['arms']['StringTie']['m']==0 and f['arms']['Rustle_today']['m']>0]; print('StringTie none, Rustle some',len(only),sum(f['arms']['Rustle_today']['m'] for f in only),'j=0 in',sum(f['arms']['Rustle_today']['j']==0 for f in only)); print({k:(len(S[k]['fams']),S[k]['tot']['ex'],S[k]['tot']['arms']['Rustle_primary'],S[k]['tot']['arms']['Rustle_today']) for k in S}); print([f['arms']['Rustle_today'] for f in S['hand']['fams'] if 'TSPY' in f['id']])

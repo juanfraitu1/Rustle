@@ -1,13 +1,12 @@
 """Row 2499 amendment 4: the pooled multi-sample arm. counts.tsv (per-replicate reads, em-ends) -> TPM per replicate -> keys
 (FSM reference id / intron chain, as score.py) -> replicate, cell-mixing and PET measures. -> quant.pooled.json"""
 import json, numpy as np, pandas as pd, qp, quant_score as score
-DATA, RUN, OUT = score.DATA, score.RUN, score.OUT
-S = {'WTC11': 'wtc', 'H1-mix': 'mix', 'H1-hESC': 'h1_', 'H1-DE': 'de'}
+DATA, RUN, OUT, S = score.DATA, score.RUN, score.OUT, score.S
 res = {'replicates': {}, 'mixing': {}, 'pet': {}}
 sirv = open(f'{DATA}/qref/sirv_ids.txt').read().split(); ercc = open(f'{DATA}/qref/ercc_ids.txt').read().split()
-for arm, lab in score.ARMS if hasattr(score, 'ARMS') else (('u', 'Rustle'), ('g', 'Rustle, guided')):
+for arm, lab in score.ARMS:
     score.keyed('pooled', arm); km = score.keyed.keymap
-    c = pd.read_csv(f'{RUN}/run/pooled/{arm}.counts.tsv', sep='\t').set_index('transcript_id').drop(columns='gene_id')
+    c = pd.read_csv(f"{score.folder('pooled', arm)}/{arm}.counts.tsv", sep='\t').set_index('transcript_id').drop(columns='gene_id')
     c = c / c.sum() * 1e6                                   # TPM per replicate (count-based, as Rustle's own TPM)
     c = c[c.index.isin(km)]; c = c.groupby(c.index.map(km)).sum()
     M = {}
