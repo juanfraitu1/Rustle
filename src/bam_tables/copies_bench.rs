@@ -135,6 +135,15 @@ pub struct Plant {
     het: f64,
 }
 
+impl Plant {
+    /// the read error model alone, at its defaults, for `mutate`
+    pub(super) fn errors() -> Plant {
+        use clap::{Args, FromArgMatches};
+        let m = Plant::augment_args(clap::Command::new("plant")).get_matches_from(["plant", "", ""]);
+        Plant::from_arg_matches(&m).expect("defaults")
+    }
+}
+
 pub fn run(step: Step) -> Result<()> {
     match step {
         Step::Plant(a) => plant(&a),
@@ -227,7 +236,7 @@ fn base(rng: &mut Mt, not: u8) -> u8 {
     o[rng.randbelow(o.len() as u64) as usize]
 }
 
-fn mutate(mut s: &[u8], rng: &mut Mt, a: &Plant) -> Vec<u8> {
+pub(super) fn mutate(mut s: &[u8], rng: &mut Mt, a: &Plant) -> Vec<u8> {
     if rng.res53() >= a.full && s.len() > 500 {
         s = &s[upto(rng, s.len() - 500)..];
     }

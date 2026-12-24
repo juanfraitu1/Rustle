@@ -1062,7 +1062,7 @@ mod gtf_nmd {
 /// `gtf-ptc`: tags of multi-exon transcripts whose longest open frame stops early (register 1766). On seven ape samples chains
 /// with ptc "1" match RefSeq 3-5 times less often than the rest, but about half of the correct non-coding chains carry it: a tag
 /// to filter on, not a verdict.
-mod gtf_ptc {
+pub(crate) mod gtf_ptc {
     use anyhow::{bail, Context, Result};
     use std::collections::HashMap;
     use std::io::Write;

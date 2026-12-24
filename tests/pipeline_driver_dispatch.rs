@@ -1352,6 +1352,36 @@ fn xlift_needs_an_assembly_and_a_target_genome() {
     assert!(args.lines().last().unwrap().contains(&format!("--bam {0} --boundary {g},g.fa,{0} --threads 1", tg.display())), "{args}");
 }
 
+/// Opt-in `unannotated` (register 2621): the annotation's models by default, the assembly's with its graphs on request.
+#[test]
+fn unannotated_picks_the_models_and_the_graphs() {
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("unannotated");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("run.graph")).expect("create scratch dir");
+    let d = dir.display();
+    let run = |extra: &str| {
+        let s = format!(
+            "set -uo pipefail\nBAM=; FASTA={d}/g.fa; GFF={d}/a.gff; OUT={d}/run; INDEX=; JOB_THREADS=2; rs_run() {{ echo \"$*\" >> {d}/args; }}\n{extra}\n{}\nstage_unannotated\n",
+            function_block("stage_unannotated")
+        );
+        std::process::Command::new("bash").arg("-c").arg(s).env_remove("RUSTLE_UNANNOTATED_MODELS").output().expect("run bash").status.code()
+    };
+    assert_eq!(run(""), Some(2)); // no .fai
+    for f in ["g.fa", "g.fa.fai", "a.gff"] {
+        std::fs::write(dir.join(f), "x\n").unwrap();
+    }
+    let own = "RUSTLE_UNANNOTATED_MODELS=assembly";
+    assert_eq!((run("GFF="), run(own)), (Some(2), Some(2))); // no annotation; no assembly
+    assert_eq!(run("BAM=b.bam"), Some(0));
+    std::fs::write(dir.join("run.final.gtf"), "x\n").unwrap();
+    assert_eq!(run(&format!("{own}; touch -d '1 hour ago' {d}/run.final.gtf")), Some(0));
+    assert_eq!(run(&format!("{own}; touch -d '2 hours ago' {d}/run.graph")), Some(0)); // graphs of an older assembly
+    let args = std::fs::read_to_string(dir.join("args")).unwrap();
+    let l: Vec<&str> = args.lines().collect();
+    assert!(l.len() == 3 && l[0].contains(&format!("--models {d}/a.gff ")) && l[0].ends_with("--bam b.bam"), "{args}");
+    assert!(l[1].contains(&format!("--models {d}/run.final.gtf ")) && l[1].ends_with(&format!("--graphs {d}/run.graph")) && !l[2].contains("--graphs"), "{args}");
+}
+
 /// Opt-in `partialcopies` (register 2617): refuses without the gene names or the genome's .fai; takes --index, else a genome index newer than the FASTA.
 #[test]
 fn partialcopies_needs_gene_names_and_picks_the_index() {
