@@ -664,7 +664,7 @@ fn contigs_of(bam: &str) -> Result<Vec<(String, u64)>> {
 }
 
 /// The mapped records of `contig` that overlap [a, z), in file order, with their starts (pysam's fetch).
-fn fetch(bam: &str, contig: &str, a: i64, z: i64, mut f: impl FnMut(&noodles_bam::Record, i64) -> Result<()>) -> Result<()> {
+pub(crate) fn fetch(bam: &str, contig: &str, a: i64, z: i64, mut f: impl FnMut(&noodles_bam::Record, i64) -> Result<()>) -> Result<()> {
     let a = a.max(0);
     rustle::bam::records_before(bam, contig, a as u64, 0, z.max(0) as u64, |r, start| {
         if r.flags().is_unmapped() || rustle::bam::cigar_introns(start, r)?.1 <= a { Ok(()) } else { f(r, start) }
@@ -673,7 +673,7 @@ fn fetch(bam: &str, contig: &str, a: i64, z: i64, mut f: impl FnMut(&noodles_bam
 
 /// A sorted SAM text as an indexed BAM.
 #[cfg(test)]
-fn toy_bam(path: &std::path::Path, sam: &str) -> String {
+pub(crate) fn toy_bam(path: &std::path::Path, sam: &str) -> String {
     use noodles_sam::alignment::io::Write as _;
     let mut r = noodles_sam::io::Reader::new(sam.as_bytes());
     let header = r.read_header().unwrap();
@@ -791,15 +791,15 @@ fn load_ties(tab: &str) -> Result<HashMap<Vec<u8>, i64>> {
 }
 
 /// One record as the scan needs it.
-struct Rec {
-    blocks: Vec<Iv>, // aligned blocks, 1-based closed
-    junctions: Vec<Iv>, // (exon end, next exon start), 1-based
-    secondary: bool,
+pub(crate) struct Rec {
+    pub blocks: Vec<Iv>, // aligned blocks, 1-based closed
+    pub junctions: Vec<Iv>, // (exon end, next exon start), 1-based
+    pub secondary: bool,
     ms: Option<i64>,
-    strand: &'static str,
+    pub strand: &'static str,
 }
 
-fn parse(r: &noodles_bam::Record) -> Result<Option<Rec>> {
+pub(crate) fn parse(r: &noodles_bam::Record) -> Result<Option<Rec>> {
     let fl = r.flags();
     if fl.is_unmapped() || fl.is_supplementary() {
         return Ok(None);

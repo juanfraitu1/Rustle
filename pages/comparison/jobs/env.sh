@@ -1,7 +1,7 @@
 # env.sh: sourced by every job here. Submit the jobs from this folder (jobs/). Set the variables below in the shell, or edit the defaults.
 : "${PAGES_RUNS:?run root: the jobs write runs/ score/ mm/ fair/ cat/ under it}"
 : "${PAGES_DATA:?root of the inputs that samples.tsv and tools.tsv name (reads, genomes, annotations, assemblies of the other tools)}"
-RUSTLE_REPO=${RUSTLE_REPO:-$HOME/Rustle}                  # tools/rustle_pipeline.sh, pages/lib/famtruth.py
+RUSTLE_REPO=${RUSTLE_REPO:-$HOME/Rustle}                  # tools/rustle_pipeline.sh
 RUSTLE_BIN=${RUSTLE_BIN:-$HOME/rustle_target/release}     # the Rustle binaries
 RUSTLE_ENV=${RUSTLE_ENV:-}                                # optional file to source: the repo's bench environment + the DENOVO_* truth files (docs/PIPELINE.md, Datasets)
 PAGES_PATH=${PAGES_PATH:?directories, colon-separated, with python3, gffcompare 0.12.10, samtools, stringtie 3.0.4 and pixi}

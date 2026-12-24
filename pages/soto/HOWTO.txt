@@ -49,7 +49,7 @@ RECALCULATE AFTER A RUSTLE DEFAULT CHANGES
      column differs from base.html. Then update by hand:
        cells line (the Rustle bars)                                tables/cells.tsv
        9 -> 45, 58, 13 missed, 350 families, 974, 22 / 10 families printed by patch.py (sex.*.tsv, copies.*.tsv, ledger.tsv)
-       788 of 807, FLAIR 777, StringTie 758                        python3 jobs/total.py tables/reads.tsv  (line "all full>=3")
+       788 of 807, FLAIR 777, StringTie 758                        rustle copy-score member-totals tables/reads.tsv  (line "all full>=3")
        64.0 %, 40.5 %, 39,262, 0.196 (RefSeq rows)                 tables/gffcompare.default.stats, gffcompare.primary.stats
        22 genes without a model today                              counted by the page itself from the found flags (open it)
   5. Publish OUTDIR/index.html and OUTDIR/default22.js to the slug (the artifact is public: the publish call needs
@@ -62,8 +62,8 @@ that way is the primary-only run again (it happened on 22 December; both files w
 1_assemble.sbatch therefore passes --seed-pool good for the two default runs. Not rerun from that script.
 
 OUTSIDE DEPENDENCIES
-  Rustle repository ($RUSTLE): tools/rustle_pipeline.sh, its program (rustle pair-score --tools), pages/lib/famtruth.py
-    (imported by sexcopies.py, sexledger.py, ledger.py). They read DENOVO_CAT_GFF and DENOVO_CAT_TSV (CHM13 v2.0 genes).
+  Rustle repository ($RUSTLE): tools/rustle_pipeline.sh, its program (rustle pair-score --tools, and rustle
+    copy-score mono-copies, mono-causes, member-reads, member-totals, gene-cover). They read DENOVO_CAT_GFF and DENOVO_CAT_TSV (CHM13 v2.0 genes).
   Tools used on 22 December: bedtools 2.31.1, gffcompare 0.12.10, python 3.12 with pysam, numpy, scipy.
   Assemblies of StringTie, FLAIR (with and without --allow_paralogs), IsoQuant (with and without --use_secondary) on
     A119b: fixed inputs, paths in the config. RefSeq GTF on CHM13 v2.0 for gffcompare.
@@ -73,7 +73,7 @@ OUTSIDE DEPENDENCIES
     80_fams.chr.bed           gene spans of the 80 Soto families
     f80.exons.m.bed, lnc.exons.m.bed, partial.json   merged exons and the full / partial label of those genes
     a119b.reads.tsv, hg002.reads.tsv                 primary reads per gene span, counted 20 December on the -p 0.1 BAMs
-    data80.json               the 80 families with their genes (ledger.py)
+    data80.json               the 80 families with their genes (rustle copy-score member-reads)
     t_compara.tsv, t_random.tsv, t_hand.tsv          family sets of the Multicopy tab (multicopy_three_sets_2026-12-19:
                               Ensembl Compara families, 10 drawn with seed 20261219, 15 hand-picked)
   tables/symbols.tsv, random10.txt   gene names and the drawn 10, same source.
