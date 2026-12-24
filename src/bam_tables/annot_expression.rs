@@ -466,7 +466,7 @@ fn alleles(table: &str, genome: &str, panel_file: &str, out: &str, threads: usiz
             .collect::<Result<_>>()
     })?;
     let (hits, lines): (Vec<Hit>, Vec<String>) = found.into_iter().flatten().unzip();
-    let at = places(&hits, genome, &(0..haps.len()).map(win).collect::<Vec<_>>(), threads)?;
+    let at = places(&hits, genome, &(0..haps.len()).map(win).collect::<Vec<_>>(), &d, threads)?;
     // the best hit that comes back onto the gene; hits are best first per haplotype and gene
     let (mut seen, mut own): (HashSet<(usize, &str)>, Vec<Vec<usize>>) = (HashSet::new(), vec![Vec::new(); haps.len()]);
     for (i, (h, p)) in hits.iter().zip(&at).enumerate() {
