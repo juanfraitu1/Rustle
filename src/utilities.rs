@@ -4904,9 +4904,7 @@ mod locus_bed {
 }
 
 mod mcl_port {
-    use anyhow::{Context, Result};
     use std::collections::HashMap;
-    use std::io::Write;
 
     #[derive(Clone)]
     struct Csc {

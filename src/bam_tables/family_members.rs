@@ -714,11 +714,24 @@ fn base_id(id: &str) -> &str {
     cut.strip_suffix(".oneread").or(cut.strip_suffix(".tail")).unwrap_or(id)
 }
 
+/// The names of the added models: the candidate's own with `.fam`. Tiers 2 and 3 come from two assemblies that number their
+/// transcripts separately, so two candidates can share a name (HG002: 1 of 4,158): the second is `.fam2`.
+fn new_ids<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut n: FxHashMap<&str, usize> = FxHashMap::default();
+    ids.map(|id| {
+        let (id, k) = (base_id(id), n.entry(base_id(id)).or_default());
+        *k += 1;
+        if *k == 1 { format!("{id}.fam") } else { format!("{id}.fam{k}") }
+    })
+    .collect()
+}
+
 pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &str, threads: usize) -> Result<()> {
     let fa = IndexedFasta::open(genome).with_context(|| format!("open {genome} and its .fai"))?;
     let with_reads: FxHashSet<String> = rustle::bam::contig_record_counts(bam)?.into_iter().filter(|c| c.1 != Some(0)).map(|c| c.0).collect();
     let mut contigs = super::contigs_of(bam)?;
-    contigs.retain(|c| with_reads.contains(&c.0));
+    // a contig the genome lacks (spike-ins) has no sequence to compare; it used to stop the step for every other one
+    contigs.retain(|c| with_reads.contains(&c.0) && fa.contig_length(&c.0).is_some());
     contigs.sort(); // the order of the sequences given to mmseqs and minimap2
     let index: FxHashMap<&str, usize> = contigs.iter().enumerate().map(|(i, c)| (c.0.as_str(), i)).collect();
     let pieces = windows(&contigs, 5_000_000);
@@ -755,10 +768,10 @@ pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &st
     let rel = rel?;
     let tx: Vec<&Tx> = near.iter().map(|m| &m.tx).collect();
     let (kept, mut text) = (choose(&tx, &rel), String::new());
-    for &i in &kept {
+    for (&i, id) in kept.iter().zip(new_ids(kept.iter().map(|&i| tx[i].id.as_str()))) {
         let (t, name) = (tx[i], &contigs[tx[i].contig].0);
-        let (id, st) = (base_id(&t.id), t.strand as char);
-        let a = format!("gene_id \"{id}.fam\"; transcript_id \"{id}.fam\";");
+        let st = t.strand as char;
+        let a = format!("gene_id \"{id}\"; transcript_id \"{id}\";");
         let like = &rel[i].as_ref().unwrap().2;
         text += &format!("{name}\trustle\ttranscript\t{}\t{}\t.\t{st}\t.\t{a} reads \"{}\"; rescued \"family\"; family_like \"{like}\";\n", t.exons[0].0 + 1, t.exons[t.exons.len() - 1].1, t.reads);
         for (k, (s, e)) in t.exons.iter().enumerate() {
@@ -788,6 +801,11 @@ mod tests {
         let v: Vec<Iv> = [0, 10, 20, 300, 310, 320, 330].map(|k| (k, 900)).to_vec();
         assert_eq!(tails(&v, false), [(20, 900, 3), (300, 900, 4)]);
         assert!(clusters(&[]).is_empty() && tails(&v[..2], false).is_empty());
+    }
+
+    #[test]
+    fn a_name_of_two_candidates_is_given_once() {
+        assert_eq!(new_ids(["T1.oneread", "T2", "T1.tail", "T1.tail.f1"].into_iter()), ["T1.fam", "T2.fam", "T1.fam2", "T1.fam3"]);
     }
 
     #[test]

@@ -5,11 +5,11 @@
 //!
 //! Group = the assembled, not rescued loci under the other alignments of the reads that show a junction of the transcript (per read its
 //! other records, primary first, then by `ms`, at most CAPC; at most CAPR reads per transcript).
-use super::{contigs_of, each_record, int, records_before, windows, Iv};
+use super::{contigs_of, each_record, int, windows, Iv};
 use anyhow::Result;
 use indexmap::IndexMap;
 use rayon::prelude::*;
-use rustle::bam::{cigar_introns, record_ms};
+use rustle::bam::{cigar_introns, record_ms, records_until};
 use rustle::gtf_attr;
 use std::collections::{BTreeSet, HashMap};
 
@@ -67,11 +67,11 @@ fn supporting(bam: &str, d: &Rescued) -> Result<Vec<(Vec<u8>, i64)>> {
     if want.is_empty() {
         return Ok(v);
     }
-    records_before(bam, d.contig, d.exons[0].0 as u64, 0, d.exons[d.exons.len() - 1].1 as u64, |r, start| {
-        if v.len() < CAPR && r.flags().bits() & 0x804 == 0 && cigar_introns(start, r)?.0.iter().any(|i| want.contains(i)) {
+    records_until(bam, d.contig, d.exons[0].0 as u64, 0, d.exons[d.exons.len() - 1].1 as u64, |r, start| {
+        if r.flags().bits() & 0x804 == 0 && cigar_introns(start, r)?.0.iter().any(|i| want.contains(i)) {
             v.push((r.name().map(|n| n.to_vec()).unwrap_or_default(), start));
         }
-        Ok(())
+        Ok(v.len() < CAPR)
     })?;
     Ok(v)
 }

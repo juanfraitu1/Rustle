@@ -140,6 +140,11 @@ pub fn each_record(bam: &str, contig: &str, lo: u64, hi: u64, f: impl FnMut(&noo
 /// The records of `contig` that start in [first, hi), read from the place the index gives for position `lo`: with
 /// `first = 0` these are all records that can overlap [lo, hi) (and some that end before it).
 pub fn records_before(bam: &str, contig: &str, lo: u64, first: u64, hi: u64, mut f: impl FnMut(&noodles_bam::Record, i64) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    records_until(bam, contig, lo, first, hi, |r, start| f(r, start).map(|()| true))
+}
+
+/// [`records_before`] for as long as `f` says `true`.
+pub fn records_until(bam: &str, contig: &str, lo: u64, first: u64, hi: u64, mut f: impl FnMut(&noodles_bam::Record, i64) -> anyhow::Result<bool>) -> anyhow::Result<()> {
     use anyhow::Context as _;
     use noodles_bgzf::io::Seek as _;
     use noodles_csi::binning_index::BinningIndex as _;
@@ -165,8 +170,8 @@ pub fn records_before(bam: &str, contig: &str, lo: u64, first: u64, hi: u64, mut
         if start >= hi {
             break;
         }
-        if start >= first {
-            f(&rec, start as i64)?;
+        if start >= first && !f(&rec, start as i64)? {
+            break;
         }
     }
     Ok(())
