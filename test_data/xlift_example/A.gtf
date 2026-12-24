@@ -1,0 +1,12 @@
+chrA	example	transcript	2001	4681	.	+	.	gene_id "same"; transcript_id "same.1"; reads "40";
+chrA	example	exon	2001	2300	.	+	.	gene_id "same"; transcript_id "same.1";
+chrA	example	exon	3019	3363	.	+	.	gene_id "same"; transcript_id "same.1";
+chrA	example	exon	4282	4681	.	+	.	gene_id "same"; transcript_id "same.1";
+chrA	example	transcript	7682	10362	.	+	.	gene_id "differ"; transcript_id "differ.1"; reads "40";
+chrA	example	exon	7682	7981	.	+	.	gene_id "differ"; transcript_id "differ.1";
+chrA	example	exon	8700	9044	.	+	.	gene_id "differ"; transcript_id "differ.1";
+chrA	example	exon	9963	10362	.	+	.	gene_id "differ"; transcript_id "differ.1";
+chrA	example	transcript	13363	16043	.	+	.	gene_id "quiet"; transcript_id "quiet.1"; reads "40";
+chrA	example	exon	13363	13662	.	+	.	gene_id "quiet"; transcript_id "quiet.1";
+chrA	example	exon	14381	14725	.	+	.	gene_id "quiet"; transcript_id "quiet.1";
+chrA	example	exon	15644	16043	.	+	.	gene_id "quiet"; transcript_id "quiet.1";

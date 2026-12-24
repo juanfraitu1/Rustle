@@ -86,7 +86,7 @@ fn samtools(args: &[&str]) -> Output {
 }
 
 /// The fixture BAM with pass B's attribution set in it (built here, the SAM text rewritten in Rust; only samtools is needed): the 60 copy-B
-/// reads (`B_*`, make_fixture.py's names) as UNMAPPED records (flag 4; RNAME, POS, MAPQ, CIGAR and the tags dropped; SEQ/QUAL as stored,
+/// reads (`B_*`) as UNMAPPED records (flag 4; RNAME, POS, MAPQ, CIGAR and the tags dropped; SEQ/QUAL as stored,
 /// which is as sequenced: every fixture record is a forward primary, asserted), plus four reads under the 300-bp floor (Amendment 13c): `U_00`,
 /// the first 200 bases of B_05, unmapped; `P_00`..`P_02`, the first 250 bases of B_00..B_02, mapped far from the copy (chrT:40001, MAPQ 0,
 /// de 0.05), so in no net and poorly placed. Sorted and indexed in `dir`.

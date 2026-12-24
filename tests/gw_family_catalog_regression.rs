@@ -21,8 +21,13 @@ use std::process::Command;
 /// ⚠ FIXTURE REBUILT 2026-12-19 (poasta removed): the old genome was one 40-bp block repeated, so every
 /// "copy" was the same sequence; poasta under-aligned c1:250-460 v c1:380-550 (core 0.05), the exact DP
 /// scored 1.0 and rightly merged them. The genome is now seeded random with c1:C a ~92 % copy of c1:B
-/// (make_bam.py). families.tsv is byte-identical to the old golden; copies.tsv / copies.fa change only in
+/// (seed 20261219). families.tsv is byte-identical to the old golden; copies.tsv / copies.fa change only in
 /// sequence and identity; poasta and the exact DP give identical products on it.
+///
+/// THE FIXTURE (genome.fa, reads.sam = reads.bam; its generator is in the history before 2026-12-24): c1 (600 bp) and c2
+/// (320 bp), GT / AG at every intron, c2:0-260 = c1:0-260. Loci, 0-based, all `+`: c1:A 0-59,211-260; c2:X the same on c2;
+/// c1:B 250-299,371-460; c1:C 380-419,451-550. Per locus three primary reads; three reads with their primary on c1:A and a
+/// secondary on c2:X (the cross-chromosome family), three with their primary on c1:B and a secondary on c1:C.
 #[test]
 fn default_cross_chrom_output_is_unchanged() {
     let bin = env!("CARGO_BIN_EXE_rustle");

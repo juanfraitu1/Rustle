@@ -240,7 +240,7 @@ fn repeat_loci(loci: &Loci, bed: &str) -> Result<HashSet<String>> {
 /// eq_classes.summarise. placed {locus: reads}, classes = (loci sorted by name, reads) in the order first seen (the EM adds
 /// in that order). -> the rows of the loci with a read: locus, chrom, start, end, strand, name, label, placed, max, em,
 /// group, group_loci, group_chroms, group_placed; the class lines `reads size loci group`.
-fn summarise(placed: &HashMap<String, i64>, classes: &[(Vec<&str>, u64)], meta: &HashMap<String, Meta>, repeat: &HashSet<String>) -> Result<(Vec<Vec<String>>, Vec<String>)> {
+pub(super) fn summarise(placed: &HashMap<String, i64>, classes: &[(Vec<&str>, u64)], meta: &HashMap<String, Meta>, repeat: &HashSet<String>) -> Result<(Vec<Vec<String>>, Vec<String>)> {
     // tie groups: loci joined by a class of two or more reads; `outside` and repeats link nothing
     let mut id: HashMap<&str, usize> = HashMap::new();
     let mut parent: Vec<usize> = Vec::new();

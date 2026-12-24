@@ -1,20 +1,22 @@
 #!/bin/bash
 # xlift example (registers 2526 / 2536b / 2548, docs/WALKTHROUGH.md section 7): from two assemblies to a list of junctions
-# one species uses and the other does not. Synthetic: species A and B, three genes, one planted difference (make_world.py).
-# usage: test_data/xlift_example/run.sh [OUT_DIR] [THREADS]     (seconds; needs minimap2, samtools, python3 + pysam)
+# one species uses and the other does not. Synthetic (seed 2548): genomes A and B (B = A + 1 % substitutions), three genes on
+# one contig. Both species splice `same` alike. In `differ` species A ends the first intron at one acceptor and species B at
+# another, 45 bases further on; both acceptor sites exist in both genomes. `quiet` is a gene only A expresses. The planted
+# difference (truth.tsv) is A's junction of `differ`: B has the site and the depth, and no B read carries it.
+# Inputs: A.fa, B.fa; A.gtf, B.gtf (the assemblies, 40 reads per transcript); B.fq (B's reads).
+# usage: test_data/xlift_example/run.sh [OUT_DIR] [THREADS]     (seconds; needs minimap2 and samtools)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); out=${1:-run/xlift_example}; t=${2:-4}; tools=$here/../../tools
-python3 "$here/make_world.py" "$out"
+mkdir -p "$out"; for f in A.fa B.fa B.fq; do gunzip -c "$here/$f.gz" > "$out/$f"; done; cp "$here"/{A.gtf,B.gtf,truth.tsv} "$out/"
 minimap2 -ax splice:hq -t "$t" "$out/B.fa" "$out/B.fq" 2> "$out/map.log" | samtools sort -o "$out/B.bam" - && samtools index "$out/B.bam"
 samtools faidx "$out/A.fa"; samtools faidx "$out/B.fa"
 # A's assembly lifted to B's genome, compared with B's assembly; B's reads and a spliced alignment check every `lacks` call
 "$tools/rustle_pipeline.sh" xlift --fasta "$out/A.fa" --out "$out/A" --target "$out/B.fa" --target-gtf "$out/B.gtf" \
   --target-bam "$out/B.bam" --boundary --threads "$t" ${RUSTLE_BIN:+--bin "$RUSTLE_BIN"}
-python3 - "$out" <<'PY'
-import csv, sys
-o = sys.argv[1]; R = list(csv.DictReader(open(o + '/A.xlift.xcmp.junctions.tsv'), delimiter='\t')); T = next(csv.DictReader(open(o + '/truth.tsv'), delimiter='\t'))
-for r in R: print(r['a_genes'], f"A {r['a_start']}-{r['a_end']}", f"B {r['b_start']}-{r['b_end']}", r['status'], r['boundary'] or '-', sep='\t')
-L = [r for r in R if r['status'] == 'lacks']
-ok = len(L) == 1 and (L[0]['a_start'], L[0]['a_end']) == (T['a_start'], T['a_end']) and L[0]['boundary'] == 'agrees' and sum(r['status'] == 'shared' for r in R) == 3
-print('xlift example:', 'ok, the list is the one planted difference' if ok else 'FAILED'); sys.exit(not ok)
-PY
+awk -F'\t' -v OFS='\t' '
+  FNR == 1 { split("", c); for (i = 1; i <= NF; i++) c[$i] = i; next }
+  NR == FNR { start = $c["a_start"]; end = $c["a_end"]; next }
+  { st = $c["status"]; b = $c["boundary"]; n[st]++; print $c["a_genes"], "A " $c["a_start"] "-" $c["a_end"], "B " $c["b_start"] "-" $c["b_end"], st, b == "" ? "-" : b
+    if (st == "lacks" && $c["a_start"] == start && $c["a_end"] == end && b == "agrees") hit = 1 }
+  END { ok = hit && n["lacks"] == 1 && n["shared"] == 3; print "xlift example: " (ok ? "ok, the list is the one planted difference" : "FAILED"); exit !ok }' "$out/truth.tsv" "$out/A.xlift.xcmp.junctions.tsv"

@@ -7,7 +7,7 @@ One served file:
   index.html   381,797 bytes   one page: scoreboard of the six registered bars, the species tree of eight primates, the
                                tree of 300 human haplotypes (both figures are SVG inside the file), three text cards.
 Register rows: 2563 (the trees, pre-registered 20 December 2026, all six bars hold). Its gene models come from row 2538
-(union of the six ape assemblies on CHM13 and its lift to each genome). Row 2554 (tools/ren_trees.py) is other work and
+(union of the six ape assemblies on CHM13 and its lift to each genome). Row 2554 (`rustle ren-trees`) is other work and
 is not used by this page.
 
 TEXT TRIMMED AFTER THAT VERSION (22 December 2026, not published from here)

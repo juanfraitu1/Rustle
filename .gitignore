@@ -81,6 +81,8 @@
 !/test_data/usage_example/**
 !/test_data/missing_copy_example/
 !/test_data/missing_copy_example/**
+!/test_data/xlift_example/
+!/test_data/xlift_example/**
 !/test_data/synthetic_family/**
 !/test_data/vg_hmm/
 !/test_data/vg_hmm/**
@@ -146,6 +148,7 @@ bench/st_debug*.jsonl
 !/tests/fixtures/xfam_conflict/genome.fa.fai
 !/tests/fixtures/xfam_conflict/reads.bam
 !/tests/fixtures/xfam_conflict/reads.bam.bai
+!/tests/fixtures/identity_check/*
 /figures/inputs.local.tsv
 /figures/data_recorded/
 graphify-out/

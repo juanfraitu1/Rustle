@@ -124,7 +124,7 @@ rule as the one main cause, or fewer errors than IsoQuant without the equal-reca
 
 | # | objective |
 |---|---|
-| **families** | One default de novo family definition at the RNA level (restated 2026-09-25, user decision): IsoSeq reads -> loci from primary + secondary alignments scoring >= 98% of the best (`rustle_pipeline.sh assemble`) -> one representative per locus (positional exon sum of the most-read transcript) -> `families` stage (rule above; edge needs >= 300 bp at >= 70% identity, >= 30% of longer locus exonic length, one exon-to-exon record over >= 60% of the smaller locus; families of >= 2 loci). Pair rule `exact-mcl` default (2026-10-13), `weight-blind` opt-in. copies consumes the same families via `<id>.fam.copies.tsv`. Judged against external references only: Ensembl Compara, Soto 2025 (not independent), Liftoff. Closed loop (tied-read loop) is a pass-2 experiment, not the definition. Superseded 2026-09-05 SD-core definition kept in the archive for provenance. |
+| **families** | One default de novo family definition at the RNA level (restated 2026-09-25, user decision): IsoSeq reads -> loci from primary + secondary alignments scoring >= 98% of the best (`rustle_pipeline.sh assemble`) -> one representative per locus (positional exon sum of the most-read transcript) -> `families` stage (rule above; edge needs >= 300 bp at >= 70% identity, >= 30% of longer locus exonic length, one exon-to-exon record over >= 60% of the smaller locus; families of >= 2 loci). Pair rule `exact-mcl` default (2026-10-13), `weight-blind` opt-in. copies consumes the same families via `<id>.fam.copies.tsv`. Judged against external references only: Ensembl Compara, Soto 2025 (not independent), Liftoff. The closed loop (tied reads given to their copy, then a second assembly) failed its bars (registers 1345, 1346) and is gone. Superseded 2026-09-05 SD-core definition kept in the archive for provenance. |
 | **copies** | **From 2026-11-22: the family benchmark across tools on planted and real reads (`COPIES_FAMILY_BENCHMARK.md`).** Legacy text: Only AS-tied multimapping reads (rival within 10 AS, adapted Eichler filter, user 2026-10-19): assign to a copy on PSVs, junctions, divergence, or abstain. Contested set = AS near-ties, not MAPQ-0. No 1/k. 2026-10-10: same certificate assigns reads to haplotypes (ASJ as sub-result). |
 | **missing** | Detect + flag expressed paths not explained by reference copies, stratified by whether orphaned reads have anywhere to go; FPR per stratum; completeness never claimed. Amendment 48 (2026-10-09): success = detection; placement is DNA's job. 2026-10-15 advisor: missing extends copies (PSV clusters, `copy_assign --families --no-as-tied-only --psv-clusters`, opt-in). 2026-10-19: missing feeds copies (`bench/missing_graph/samplecopy.py`); phased data never an input (register 1333). |
 
@@ -380,8 +380,8 @@ The default is:
   representative variants `RUSTLE_LOCUS_EXON_UNION` / `RUSTLE_LOCUS_UNION_MIN_TX` / `RUSTLE_COTHREAD_REP` are opt-in
   or proposed (register rows 303, 1041, 1055, 393/484/841 for the representative variants).
 - **The closed loop** (families → union-certificate assignment of tied reads → each assigned read given to its copy
-  → re-assembly) is a pre-registered pass-2 experiment (`docs/archive/2026-09/PREREG_tied_read_loop_2026-09-25.md`), not part of the
-  definition; families are frozen from pass 1 in it (register 395).
+  → re-assembly) was a pre-registered pass-2 experiment (`docs/archive/2026-09/PREREG_tied_read_loop_2026-09-25.md`), never part of the
+  definition. Its second round failed on both tests (registers 1345, 1346); the scripts were removed 2026-12-24.
 
 **How it is judged** (`docs/archive/2026-09/PREREG_genome_wide_families_2026-09-25.md`, Amendment 1; `figures/README.md`). External
 references only in the main figures: Ensembl Compara (human; pairs by protein-identity band in Fig. 6, families at
@@ -1636,8 +1636,8 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
   name in the annotation, not absence; GOLGA8A reaches one other copy on CHM13 because the family is older than the
   0.90 floor (query each paralog); one tissue and one individual per species. Tables: `r2520_expansions_dna_rna/`.
 
-- **Trees of the copies: `tools/ren_trees.py` and stage `trees` (rows 2554 / 2555, 2026-12-20, opt-in).** The tree part of
-  Ren 2026 in one script (standard library + numpy): `build` (their MAFFT, trimAl and IQ-TREE commands), `root` (outgroup
+- **Trees of the copies: `rustle ren-trees` and stage `trees` (rows 2554 / 2555, 2026-12-20, opt-in).** The tree part of
+  Ren 2026 in one command: `build` (their MAFFT, trimAl and IQ-TREE commands), `root` (outgroup
   = first present of MFA SSY PAB PPY GGO PTR PPA, human tips kept), `prune` (tips with a very long terminal branch),
   `cut --mode ref` (their code: one clade per CHM13 gene), `cut --mode var` (their Methods and Guitart 2024: largest
   clades with at most 1.5 x 15.3 SNVs per 10 kbp between paralogs; bootstrap <= 90 and small groups flagged, because the
@@ -2562,7 +2562,7 @@ isoforms of known multi-copy families does it report, and are they the expressed
   `RUSTLE_MULTICOPY_GATE=0` = before, `RUSTLE_F1_SHARE=0` = no sharing): 3-4 x the rescued loci on real samples, all labelled;
   a failure of the extension leaves the report on `PREFIX.gtf` and the
   stage still succeeds. `PREFIX.gtf` is never changed. `assign` is in no plan of `all`.
-- **Validation.** Planted reads of known origin, opt-in stage `copies_bench` and `bench/copies_families/` (planting is the
+- **Validation.** Planted reads of known origin, opt-in stage `copies_bench` and `rustle copies-bench` (planting is the
   validation, not a per-run step: user).
 - **Committed** through e09fbf02 / 8d114f37 / 674888f2 (2026-11-23); rows 1925-1927 and the `tied_sequences` opt-in follow.
 
@@ -2583,7 +2583,7 @@ What holds, on planted reads with ragged ends (rows 1917, 1918) unless said:
 | Recurrence across reads counts the expressed copies the reference cannot separate | planted: yes; real reads: the non-reference sequences are in the individual's DNA for 0.75 on HG002 and 0.49 on KB3781 (rows 1929-1931); holds when the sample carries its own variants: IsoCon's test ported to Rustle's tied groups is exact in 0.80 of cells (IsoCon itself 0.48-0.57, best constant 0.50), control never over-counts (row 1926, opt-in `RUSTLE_COPIES_SEQUENCES=1`) |
 | That count is a count of copies | does NOT hold: with two alleles per copy it over-counts copies in 140 of 199 cells and is exact on haplotypes in only 0.53 (row 1927) |
 
-The first eight rows are on planted reads where the sample equals the reference; the last four use `plant.py --private`
+The first eight rows are on planted reads where the sample equals the reference; the last four use `copies-bench plant --private`
 (per-copy variants) or real reads with own-haplotype truth.
 
 ### How to run
@@ -2594,26 +2594,26 @@ tools/rustle_pipeline.sh copies_bench [--gff ANNOT.gff3.gz] --bam B --fasta G --
 tools/rustle_pipeline.sh members --bam B --fasta G --out PREFIX     # relatives through all secondaries (opt-in)
 tools/rustle_pipeline.sh provenance --bam B --fasta G --out PREFIX  # where each read went (opt-in; MULTICOPY_MODE.md)
 ```
-`copies_bench` with `--gff`: the named human families (famtruth environment, CHM13); without: the run's own families, any
-genome. The pieces (`bench/copies_families/`):
+`copies_bench` with `--gff`: the named human families (`DENOVO_CAT_TSV` = the gene table of the CHM13 annotation); without: the run's own families, any
+genome. The pieces:
 ```
-plant.py ANNOT.gff3.gz GENOME.fa DIR [--seed N --reads 60 --isoforms 2 --scenarios E,D,S --ragged 20]
-plant.py --from-run PREFIX.gtf PREFIX.fam.copies.tsv GENOME.fa DIR
-run_tools.sh DIR SC GENOME.fa OUT [THREADS]      # one BAM, every tool, score.tsv, units.tsv, reads.txt
-score.py DIR SC [--families] LABEL=GTF ...       # copy and isoform recall / precision
-units.py DIR GENOME.fa ; units_score.py DIR SC [--families F1,F2] LABEL=GTF ...
+rustle copies-bench plant ANNOT.gff3.gz GENOME.fa DIR [--seed N --reads 60 --isoforms 2 --scenarios E,D,S --ragged 20]
+rustle copies-bench plant --from-run PREFIX.gtf PREFIX.fam.copies.tsv GENOME.fa DIR
+tools/run_tools.sh DIR SC GENOME.fa OUT [THREADS]      # one BAM, every tool, score.tsv, units.tsv, reads.txt
+rustle copies-bench score DIR SC [--families] LABEL=GTF ...       # copy and isoform recall / precision
+rustle copies-bench units DIR GENOME.fa ; rustle copies-bench units-score DIR SC [--families F1,F2] LABEL=GTF ...
 em_filter.py ASSEMBLY.gtf BAM AS_TABLE OUT [--label]   ; label_score.py DIR SC LABELLED.gtf OTHER=GTF ...
-isocon_arm.sh DIR SC GENOME.fa OUT ; tied_share.py LOCI.gtf BAM AS_TABLE TRUTH.tsv OUT
+bench/copies_families/isocon_arm.sh DIR SC GENOME.fa OUT ; rustle copies-bench tied-share LOCI.gtf BAM AS_TABLE TRUTH.tsv OUT
 ```
 Scenarios: E every copy `--reads`; D one copy 10 x, the others a third; S half the copies of a family silent.
 `run_tools.sh` runs FLAIR, IsoQuant, bambu when `COPIES_FLAIR_PATH`, `COPIES_ISOQUANT_MANIFEST`, `COPIES_BAMBU_MANIFEST` are set
-(Fritz values in any `r19xx/*.sbatch`). Self-tests: `plant.py`, `score.py`, the unit tests of `src/family_report.rs` (the family report, `annot_utils family-report`),
+(Fritz values in any `r19xx/*.sbatch`). Self-tests: the unit tests of `src/bam_tables/copies_bench.rs` and of `src/family_report.rs` (the family report, `annot_utils family-report`),
 `tools/member_discovery.py`, `tools/copy_verdicts.py --selftest`.
 
 ### Rules for reading a planted result (each learned the hard way)
 - **Ragged ends.** Until row 1917 the full-length reads of a transcript shared both ends; Rustle counts coordinate
   duplicates once toward its 2-read floor (row 1850) and lost a third of the minor isoforms (found 32% with one distinct
-  start-end pair, 99.6% with two). `plant.py` trims 0-20 bases off each end by default. Rows 1903-1911 are superseded for
+  start-end pair, 99.6% with two). `copies-bench plant` trims 0-20 bases off each end by default. Rows 1903-1911 are superseded for
   every Rustle-against-other-tool number; their findings on false copies, the EM test and the labels repeated.
 - **Units.** Copies whose planted isoforms are identical form one unit (133 human copies = 108 units; TSPY 35 -> 20):
   no read separates them for any method. Count false calls by unit; count recall per copy when the question is
@@ -2625,7 +2625,7 @@ Scenarios: E every copy `--reads`; D one copy 10 x, the others a third; S half t
   counts of the contig; where tied reads count at every copy it reaches hundreds of reads.
 - **Sample = reference.** No private variant, no copy the reference lacks; a scenario, not a mimic (rows 1797, 1809).
 - Fresh seed for every confirmation; a seed that has been looked at is development data.
-- **A sample that differs** (`plant.py --private RATE`, `--het RATE`; rows 1924, 1927): per-copy variants and a second
+- **A sample that differs** (`copies-bench plant --private RATE`, `--het RATE`; rows 1924, 1927): per-copy variants and a second
   allele per copy. Without them reference-identical copies give identical reads and nothing about them can be measured.
 - **Recall is not a count.** "IsoCon reproduces 66 of 67 units" (row 1924) scored whether each true sequence appears
   among its candidates; as a count of sequences it is right in about half of the cells (truncated and spurious
@@ -2901,7 +2901,7 @@ locus with exactly two reads and a similar relative one substitution away is whe
 - minimap2's wrong calls on planted reads (12.6% of reads on the wrong unit) are exact ties whose candidates are
   identical in every tag (row 1922); error-aware re-scoring moves nothing on KB3781 and harms HG002 (row 1923). Nothing
   inside one read decides; evidence across reads can.
-- `plant.py --private RATE` plants per-copy variants (the sample differs from the reference). On it IsoCon reproduces
+- `copies-bench plant --private RATE` plants per-copy variants (the sample differs from the reference). On it IsoCon reproduces
   the distinct expressed sequences of reference-identical copies (66 of 67 units, row 1924); a counter of my own failed.
 - Hybrid `isocon_groups.sh` (row 1925): IsoCon on the tied reads of each Rustle group, no truth in the pooling. As a
   COUNT of expressed copies per isoform it is exact in 57% of cells (IsoCon with truth pools 48%, best constant 50%),
@@ -3777,9 +3777,9 @@ reads of shared sequence (real add-back 0.105, row 2476).
 
 ### Examples
 **1. Synthetic, runnable here (`test_data/missing_copy_example/run.sh OUT 8`, under a minute on 16 threads).**
-21 families from `bench/famsim`. In each, copies A and B are in the reference and a third sequence is expressed but left
+21 families, made once (the inputs are in the folder). In each, copies A and B are in the reference and a third sequence is expressed but left
 out. One read set is aligned twice: to the reference without the copy, and to the one with it (the control).
-`score.py` writes one row per family and a summary (seed 2478):
+`run.sh` writes one row per family and a summary (seed 2478):
 
 | scenario | absent copy called | its reads on the placed sequence | calls with the copy in the reference |
 |---|---|---|---|

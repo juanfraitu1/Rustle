@@ -241,6 +241,13 @@ pub enum Cmd {
     },
     /// tools/relative_link_rule.py: locus pairs the family edge rule refused that the row-1676 score calls related (stage `relatives`).
     RelativeLinkRule(relative_link_rule::Args),
+    /// Gene-family trees as in Ren 2026: copies, build, root, prune, cut, date, compare, clades, mono, units (stage `trees`).
+    RenTrees {
+        #[command(subcommand)]
+        step: ren_trees::Step,
+    },
+    /// Transcripts of an assembly that join two annotated genes, and where to cut them (for `copy-assign --bridge-units-list`).
+    UnitsFromAnnotation(units_from_annotation::Args),
 }
 
 mod exon_map;
@@ -254,6 +261,8 @@ mod family_lists;
 mod family_relations_gtf;
 mod relative_link_rule;
 mod sibling_chains;
+mod ren_trees;
+mod units_from_annotation;
 
 pub fn main(argv: Vec<String>) -> Result<()> {
     match Cli::parse_from(argv).cmd {
@@ -310,6 +319,8 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::FamilyRelationsGtf(a) => family_relations_gtf::run(a),
         Cmd::SiblingChains { args } => sibling_chains::run(&args),
         Cmd::RelativeLinkRule(a) => relative_link_rule::run(a),
+        Cmd::RenTrees { step } => ren_trees::run(step),
+        Cmd::UnitsFromAnnotation(a) => units_from_annotation::run(&a),
     }
 }
 
