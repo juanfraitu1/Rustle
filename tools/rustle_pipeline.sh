@@ -639,6 +639,7 @@
 #                         row 2427: WTC11 / mouse ES both ends at the annotated ends 0.26 / 0.29 -> 0.45, 5' CAGE-or-annotation 0.78 -> 0.94.
 #   RUSTLE_TIED_FRAGMENTS=1   opt-in (row 2243): PREFIX.final.gtf loses the fragments carried only by tied reads (see
 #                         final_tied_fragments); list in PREFIX.tied_fragments.tsv.
+#   RUSTLE_PARTNER_DROP        1 = OPT-IN (row 2635), with --partners: PREFIX.final.gtf loses the transcripts of <= 2 reads a partner library should show and does not
 #   RUSTLE_TEMPLATE_SWITCH     unset = 1 (DEFAULT since 2026-12-25, user, row 2631; 0 = off): PREFIX.final.gtf loses the transcripts of one intron with a direct repeat of >= 10 bases at its edges
 #   RUSTLE_LONG_INTRON_RIVAL   unset = 1 (DEFAULT since 2026-12-19, user, row 2511; 0 = off): PREFIX.final.gtf loses the transcripts carrying an intron > 200 kb
 #                         when >= half of its primary reads have another record within AS 10 without one (a shorter splice or
@@ -1517,6 +1518,8 @@ case "${RUSTLE_LONG_INTRON_RIVAL:-1}" in 0) ;; 1) command -v samtools > /dev/nul
      else echo "[rustle_pipeline] warning: no samtools on PATH, the long-intron rule (RUSTLE_LONG_INTRON_RIVAL) is skipped" >&2; RUSTLE_LONG_INTRON_RIVAL=0; fi ;;
   *) echo "[rustle_pipeline] RUSTLE_LONG_INTRON_RIVAL must be 0 or 1 (got '$RUSTLE_LONG_INTRON_RIVAL')" >&2; exit 2 ;; esac
 case "${RUSTLE_GTF_COUNTS:-2}" in 0|1|2) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_COUNTS must be 0, 1 or 2 (got '$RUSTLE_GTF_COUNTS')" >&2; exit 2 ;; esac
+case "${RUSTLE_PARTNER_DROP:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_PARTNER_DROP must be 0 or 1 (got '$RUSTLE_PARTNER_DROP')" >&2; exit 2 ;; esac
+[ "${RUSTLE_PARTNER_DROP:-0}" = 0 ] || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] || { echo "[rustle_pipeline] RUSTLE_PARTNER_DROP=1 needs --partners (other libraries of the species)" >&2; exit 2; }
 case "${RUSTLE_TEMPLATE_SWITCH:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_TEMPLATE_SWITCH must be 0 or 1 (got '$RUSTLE_TEMPLATE_SWITCH')" >&2; exit 2 ;; esac
 case "${RUSTLE_FINAL_ENDS:-both}" in 0|3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_FINAL_ENDS must be 0, 3, 5 or both (got '$RUSTLE_FINAL_ENDS')" >&2; exit 2 ;; esac   # refused before any work (see final_ends)
 # RUSTLE_POLISH_SPLICED_SHARE / RUSTLE_POLISH_MONO_OVERLAP_RATIO (opt-in, r1801; unset or 0 = off, the same command)
@@ -2370,6 +2373,15 @@ final_long_intron_rival() {
     mv -f "$OUT.final.rival.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.long_introns.log") -> $OUT.final.gtf ($OUT.long_introns.tsv)"
   else rm -f "$OUT.final.rival.tmp.gtf"; say "assemble: WARNING the long-intron rival filter failed (see $OUT.long_introns.log); $OUT.final.gtf keeps them"; fi
 }
+# RUSTLE_PARTNER_DROP=1 (OPT-IN, row 2635; only with --partners): $OUT.final.gtf loses the spliced transcripts with at most two reads here
+# and none in a partner library that has >= 100 reads on one of their introns. A failure leaves $OUT.final.gtf as it was.
+final_partner_drop() {
+  [ "${RUSTLE_PARTNER_DROP:-0}" = 1 ] && [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] || return 0
+  local IFS=:; local partners=($RUSTLE_ONEREAD_PARTNERS); unset IFS
+  if rs_run partner-drop "$OUT.final.gtf" "$BAM" "$OUT.final.gtf.pd.tmp" "${partners[@]}" > "$OUT.partner_drop.log" 2>&1 && [ -s "$OUT.final.gtf.pd.tmp" ]; then
+    mv -f "$OUT.final.gtf.pd.tmp" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.partner_drop.log") from $OUT.final.gtf"
+  else rm -f "$OUT.final.gtf.pd.tmp"; say "assemble: WARNING the partner filter failed (see $OUT.partner_drop.log); $OUT.final.gtf keeps them"; fi
+}
 # RUSTLE_TEMPLATE_SWITCH (DEFAULT 1 since 2026-12-25, user, row 2631; 0 = off): FILE loses the transcripts of one intron with a direct repeat of >= 10 bases at its two
 # edges. A failure leaves FILE as it was.
 template_switch() {
@@ -2524,6 +2536,7 @@ layered_report() {
     final_ends
     final_noncanon
     final_long_intron_rival
+    final_partner_drop
     template_switch "$OUT.final.gtf"
     gtf_tpm "$OUT.final.gtf"
     final_nmd
@@ -3951,6 +3964,7 @@ merged_env() {
   if [ "${RUSTLE_FINAL_ENDS:-both}" != both ]; then printf 'final_ends=%s\n' "$RUSTLE_FINAL_ENDS"; fi
   if [ -n "${RUSTLE_NONCANON:-}" ]; then printf 'noncanon=%s\n' "$RUSTLE_NONCANON"; fi
   if [ "${RUSTLE_FAMILY_MEMBERS:-1}" != 1 ]; then printf 'family_members=%s\n' "$RUSTLE_FAMILY_MEMBERS"; fi
+  if [ "${RUSTLE_PARTNER_DROP:-0}" != 0 ]; then printf 'partner_drop=%s\n' "$RUSTLE_PARTNER_DROP"; fi
   if [ "${RUSTLE_TEMPLATE_SWITCH:-1}" != 1 ]; then printf 'template_switch=%s\n' "$RUSTLE_TEMPLATE_SWITCH"; fi
   if [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" != 1 ]; then printf 'long_intron_rival=%s\n' "$RUSTLE_LONG_INTRON_RIVAL"; fi
   if [ "${RP_ASM_JUNCTIONS:-strict}" != strict ]; then printf 'asm_junctions=%s\n' "$RP_ASM_JUNCTIONS"; fi

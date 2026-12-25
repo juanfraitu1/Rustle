@@ -83,3 +83,34 @@ fn gtf_tpm_genes_takes_reads_past_the_end_and_reads_that_share_introns() {
     assert!(run(true).contains("count \"2.00\""));
     assert_eq!(std::fs::read_to_string(dir.join("g.tsv")).unwrap(), "gene_id\tcount\tTPM\ng1\t3.00\t1000000.000000\n");
 }
+
+#[test]
+fn partner_drop_takes_only_what_the_partner_should_have_shown() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("partner_drop_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ex = |t: &str, e: &[(i32, i32)]| e.iter().map(|(a, b)| format!("c1\tr\texon\t{a}\t{b}\t.\t+\t.\tgene_id \"g\"; transcript_id \"{t}\";\n")).collect::<String>();
+    // both share the intron 201-300 the partner has three times; `quiet` lies where the partner has nothing, `mono` has no intron
+    let (known, weak) = (ex("known", &[(101, 200), (301, 400)]), ex("weak", &[(101, 200), (301, 400), (501, 600)]));
+    let (quiet, mono) = (ex("quiet", &[(5001, 5100), (5201, 5300)]), ex("mono", &[(101, 400)]));
+    std::fs::write(dir.join("f.gtf"), [known.as_str(), &weak, &quiet, &mono].concat()).unwrap();
+    let q = "*\t0\t0\t*\t*";
+    let own = bam(&dir, "own", &[
+        &format!("a\t0\tc1\t101\t60\t100M100N100M100N100M\t{q}"),
+        &format!("b\t0\tc1\t101\t60\t100M100N100M\t{q}"),
+        &format!("c\t0\tc1\t5001\t60\t100M100N100M\t{q}"),
+    ]);
+    let p: Vec<String> = (0..3).map(|i| format!("p{i}\t0\tc1\t101\t60\t100M100N100M\t{q}")).collect();
+    let partner = bam(&dir, "partner", &p.iter().map(String::as_str).collect::<Vec<_>>());
+    for b in [&own, &partner] {
+        assert!(Command::new("samtools").arg("index").arg(b).status().unwrap().success());
+    }
+    let run = |more: &[&str]| {
+        let o = Command::new(bin()).arg("partner-drop").args([dir.join("f.gtf"), own.clone(), dir.join("o.gtf"), partner.clone()]).args(more).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        std::fs::read_to_string(dir.join("o.gtf")).unwrap()
+    };
+    let all = [known.as_str(), &weak, &quiet, &mono].concat();
+    assert_eq!(run(&["--near", "3"]), [known.as_str(), &quiet, &mono].concat());
+    assert_eq!(run(&["--near", "4"]), all); // the partner has too few reads to judge
+    assert_eq!(run(&["--near", "3", "--reads", "0"]), all); // one read here is more than none
+}
