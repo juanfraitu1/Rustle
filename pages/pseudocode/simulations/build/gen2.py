@@ -81,7 +81,7 @@ fig = ('<figure class="card" id="main-fig"><div class="segw"><span>View</span><d
        f'<div class="scroll">{bars}</div></div>'
        '<div id="v-scat" hidden><div class="leg"><span><i style="background:var(--s1)"></i>Rustle</span><span><i style="background:var(--s2)"></i>StringTie</span><span><i style="background:var(--t3)"></i>FLAIR</span><span><i style="background:var(--t4)"></i>IsoQuant</span></div>'
        f'<div class="plots">{"".join(panels)}</div></div>'
-       '<figcaption>Same reads and alignments for every tool. Simulated sets: the answer key is exact. Yeast has few spliced genes: 109 of its 2,280 simulated transcripts have an intron, so its panel rests on about 50 transcripts per tool. On the 2,171 single-exon yeast transcripts, which this figure does not count: by gffcompare, all transcripts, Rustle finds 56% at precision 97%, StringTie 29% (98%), FLAIR 67% (95%), IsoQuant 2% (100%). '
+       '<figcaption>Same reads and alignments for every tool. Simulated sets: the answer key is exact. Yeast has few spliced genes: 312 of its 5,704 simulated transcripts have an intron. '
        f'Real ({real_names}): precision is a lower bound because the annotation is incomplete, and the share found is of the annotated transcripts that any tool found. '
        'In the scatter view the axes are cut to the data and differ between panels; a tool far to the left is drawn as an arrow at the edge with its precision written out. The mouse ES block counts mouse chromosomes only; the spike-ins are scored on their own below.</figcaption></figure>')
 a = h.index('<figure class="card" id="main-fig">') if 'id="main-fig"' in h else h.index('<figure class="card"><div class="leg"><span><i style="background:var(--s1)"></i>precision = correct / reported')

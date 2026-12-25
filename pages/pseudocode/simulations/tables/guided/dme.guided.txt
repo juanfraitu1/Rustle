@@ -1,9 +1,9 @@
-guide chains 6478 (with >= 1 full-chain primary alignment 6319); hidden chains 2901; decoys 267 (with a full-chain primary alignment 0)
+guide chains 11488 (with >= 1 full-chain primary alignment 10484); hidden chains 5148; decoys 471 (with a full-chain primary alignment 0)
 arm	chains	guide chains found	of supported	hidden found	non-guide chains	non-guide precision	decoys emitted
-ours de novo	7529	5012	0.792	2285	2517	0.908	0
-ours G1 (prototype)	8844	6327	1.000	2285	2517	0.908	0
-ours guided	8232	6337	1.000	1763	1895	0.930	0
-StringTie -G	8275	6354	0.999	1743	1921	0.907	0
-FLAIR guided	4962	4751	0.749	134	211	0.635	0
-IsoQuant guided	8408	6342	0.990	1992	2066	0.964	0
-G1: de novo chains missing from G1 0; rescued 1315 by primary alignments: [(1, 949), (2, 129), (3, 61), (4, 27), (5, 149)]
+ours de novo	15202	8048	0.768	3621	7154	0.506	0
+ours G1 (prototype)	17638	10484	1.000	3621	7154	0.506	0
+ours guided	13326	10680	1.000	2304	2646	0.871	0
+StringTie -G	14037	10597	0.988	2194	3440	0.638	0
+FLAIR guided	10350	8238	0.784	625	2112	0.296	0
+IsoQuant guided	15715	10135	0.950	2712	5580	0.486	0
+G1: de novo chains missing from G1 0; rescued 2436 by primary alignments: [(1, 1479), (2, 258), (3, 199), (4, 121), (5, 379)]

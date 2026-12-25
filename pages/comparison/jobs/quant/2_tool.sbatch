@@ -4,7 +4,7 @@
 set -uo pipefail
 source ${SLURM_SUBMIT_DIR:-.}/../env.sh; Q=$PAGES_RUNS/quant; t=$1; D=$Q/run/$t; mkdir -p $D; cd $D; IQ=$ISOQUANT_TOML
 export PATH=$FLAIR_PATH:$PAGES_PATH:$PATH PYTHONDONTWRITEBYTECODE=1
-IFS=$'\t' read _ bam fa ref < <(row samples.tsv $t); case $t in wtc*) BAM=$bam; M=0;; *) BAM=$D/x.bam; M=1;; esac
+IFS=$'\t' read _ bam fa ref _ < <(row samples.tsv $t); case $t in wtc*) BAM=$bam; M=0;; *) BAM=$D/x.bam; M=1;; esac
 run() { local n=$1 s=$SECONDS; shift; "$@" > $D/$n.log 2>&1; echo "$t $n exit $? $((SECONDS - s)) s"; }
 R="bash $RUSTLE_REPO/tools/rustle_pipeline.sh assemble --bam $BAM --fasta $fa --bin $RUSTLE_BIN --threads 30"
 case $2 in
