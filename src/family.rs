@@ -58371,7 +58371,7 @@ pub mod fam_from_gtf {
                     .any(|(_, _, oc, os, oe)| oc == contig && *oe > b.0 && *os < b.1)
             }
 
-            /// `--sd-damp`'s link rule for one node in one SD copy `[s, e)`: the copy holds >= half of the node's exon
+            /// `--sd-down-weight`'s link rule for one node in one SD copy `[s, e)`: the copy holds >= half of the node's exon
             /// bases AND >= half of its span (first to last exon base). The span half keeps long sparse-exon loci that
             /// only dip into a duplication (pericentromeric hubs) from being linked (r1571/clu/spanrule.py).
             fn holds(bl: &[(u64, u64)], s: u64, e: u64) -> bool {
@@ -58451,19 +58451,19 @@ pub mod fam_from_gtf {
             sd.linked_node_pairs(&nodes)
         }
 
-        /// `--sd-damp F` (opt-in, row 1580): multiply the weight of every edge whose two nodes are NOT in `linked`
-        /// ([`sd_linked_pairs`]) by `f`, so MCL prefers duplication-backed edges. Returns (edges kept, edges damped).
-        pub fn damp_non_sd_edges(g: &mut HomologyGraph, linked: &BTreeSet<(usize, usize)>, f: f64) -> (usize, usize) {
-            let (mut kept, mut damped) = (0, 0);
+        /// `--sd-down-weight F` (opt-in, row 1580): multiply the weight of every edge whose two nodes are NOT in `linked`
+        /// ([`sd_linked_pairs`]) by `f`, so MCL prefers duplication-backed edges. Returns (edges kept, edges down-weighted).
+        pub fn down_weight_non_sd_edges(g: &mut HomologyGraph, linked: &BTreeSet<(usize, usize)>, f: f64) -> (usize, usize) {
+            let (mut kept, mut reduced) = (0, 0);
             for (k, w) in g.edges.iter_mut() {
                 if linked.contains(k) {
                     kept += 1;
                 } else {
                     *w *= f;
-                    damped += 1;
+                    reduced += 1;
                 }
             }
-            (kept, damped)
+            (kept, reduced)
         }
 
         /// `--sd-add-edges W` (opt-in, row 1581): an edge of weight `w` between every SD-linked node pair with no
@@ -59315,7 +59315,7 @@ pub mod fam_from_gtf {
             /// directions), offsets applied to the loci's 1-based starts.
             /// The §6fw guard: `links` is true only when one duplication pair holds BOTH intervals, in either
             /// stored direction; unrelated flanks on the same contig, and pairs to another contig, are not links.
-            /// Audit round 66: an SD file of another assembly (other contig names) links nothing, so damping would weaken
+            /// Audit round 66: an SD file of another assembly (other contig names) links nothing, so down-weighting would weaken
             /// every edge; the caller refuses when no contig is shared.
             #[test]
             fn sd_pairs_report_whether_they_share_a_contig_with_the_loci() {
@@ -59326,7 +59326,7 @@ pub mod fam_from_gtf {
             }
 
             #[test]
-            fn damp_non_sd_edges_keeps_only_duplication_backed_edges() {
+            fn down_weight_non_sd_edges_keeps_only_duplication_backed_edges() {
                 // SD pair: chr1 [1000,2000) <-> chr2 [5000,6000). Node A in copy 1, B in copy 2, C elsewhere on chr2.
                 let sd = SdPairs::from_bed_str("#chr1\tstart1\nchr1\t1000\t2000\tchr2\t5000\t6000\n");
                 let (a, b, c): (GeneKey, GeneKey, GeneKey) =
@@ -59348,7 +59348,7 @@ pub mod fam_from_gtf {
                 g.edges.insert((0, 1), 0.9);
                 g.edges.insert((0, 2), 0.8);
                 let linked = sd_linked_pairs(&g, &blocks, &sd);
-                assert_eq!(damp_non_sd_edges(&mut g, &linked, 0.25), (1, 1));
+                assert_eq!(down_weight_non_sd_edges(&mut g, &linked, 0.25), (1, 1));
                 assert_eq!(g.edges[&(0, 1)], 0.9);
                 assert!((g.edges[&(0, 2)] - 0.2).abs() < 1e-12);
                 // --sd-add-edges: the only linked pair already has an edge, so nothing is added; drop it and it comes back at w

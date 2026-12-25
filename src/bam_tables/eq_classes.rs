@@ -481,8 +481,9 @@ struct Layer {
     collision: HashSet<M>, // family transcripts holding two nodes of one locus
 }
 
-/// famwise.layer: one band. sets = the members of each tied read, base = untied molecules per member.
-fn layer(sets: &[Vec<M>], base: &IndexMap<M, i64>, repeat: &HashSet<String>, min_link: i64) -> Layer {
+/// famwise.layer: one band. sets = the members of each tied read, base = untied molecules per member. Two nodes are joined by
+/// >= min_link tied molecules that are also >= min_share of the molecules reaching the node with fewer (row 2632).
+fn layer(sets: &[Vec<M>], base: &IndexMap<M, i64>, repeat: &HashSet<String>, min_link: i64, min_share: f64) -> Layer {
     let mut lo: HashMap<M, i64> = base.iter().map(|(k, v)| (k.clone(), *v)).collect();
     let mut classes: IndexMap<Vec<M>, i64> = IndexMap::new();
     for s in sets {
@@ -508,8 +509,11 @@ fn layer(sets: &[Vec<M>], base: &IndexMap<M, i64>, repeat: &HashSet<String>, min
             }
         }
     }
+    let mut hi = lo.clone();
+    classes.iter().for_each(|(c, n)| c.iter().for_each(|m| *hi.entry(m.clone()).or_default() += n));
+    let reach: Vec<i64> = ix.keys().map(|m| hi.get(*m).copied().unwrap_or(0)).collect();
     for ((a, b), n) in pair {
-        if n >= min_link {
+        if n >= min_link && n as f64 >= min_share * reach[a].min(reach[b]) as f64 {
             let (x, y) = (find(&mut parent, a), find(&mut parent, b));
             parent[x] = y;
         }
@@ -518,7 +522,7 @@ fn layer(sets: &[Vec<M>], base: &IndexMap<M, i64>, repeat: &HashSet<String>, min
     for (m, i) in &ix {
         comp.entry(find(&mut parent, *i)).or_default().push(m);
     }
-    let mut l = Layer { hi: lo.clone(), ..Default::default() };
+    let mut l = Layer { hi, ..Default::default() };
     for ms in comp.values() {
         let key = *ms.iter().min().unwrap();
         ms.iter().for_each(|m| drop(l.ft.insert((*m).clone(), key.clone())));
@@ -535,7 +539,6 @@ fn layer(sets: &[Vec<M>], base: &IndexMap<M, i64>, repeat: &HashSet<String>, min
         } else {
             keys.iter().for_each(|k| *l.open.entry(k.clone()).or_default() += n);
         }
-        c.iter().for_each(|m| *l.hi.entry(m.clone()).or_default() += n);
         l.class_ft.push((keys, ins));
     }
     (l.lo, l.classes) = (lo, classes);
@@ -609,7 +612,8 @@ fn min_copies(required: &BTreeSet<&str>, class_loci: &[BTreeSet<&str>], cap: usi
     unreachable!("every candidate together meets every set")
 }
 
-pub fn famwise(gtf: &str, prefix: &str, eq_loci: Option<&str>, window: f64, min_link: i64) -> Result<()> {
+pub fn famwise(gtf: &str, prefix: &str, eq_loci: Option<&str>, window: f64, min_link: i64, min_share: f64) -> Result<()> {
+    ensure!((0.0..=1.0).contains(&min_share), "--min-share {min_share} must be in [0, 1]");
     let (nodes, tx) = load_nodes(gtf)?;
     let mut gtf_text = String::new();
     lines(gtf)?.read_to_string(&mut gtf_text)?;
@@ -655,7 +659,7 @@ pub fn famwise(gtf: &str, prefix: &str, eq_loci: Option<&str>, window: f64, min_
     }
     let sets = bands(&records, window);
     let repeat: HashSet<String> = eq.iter().filter(|(_, v)| v.0).map(|(l, _)| l.clone()).collect();
-    let layers = [layer(&sets[0], &base, &repeat, min_link), layer(&sets[1], &base, &repeat, min_link)];
+    let layers = [layer(&sets[0], &base, &repeat, min_link, min_share), layer(&sets[1], &base, &repeat, min_link, min_share)];
     let band_names = ["exact", "wide"];
     if eq_loci.is_some() {
         // P1: every molecule counted once, exactly as eq-classes counts it per locus
@@ -805,7 +809,7 @@ mod tests {
     fn layers(recs: Recs, base: &[(M, i64)], repeat: &[&str], min_link: i64) -> (Layer, Layer, [Vec<Vec<M>>; 2], IndexMap<M, i64>) {
         let records = recs.iter().map(|(q, rs)| (q.to_string(), rs.iter().map(|r| (m(r.0, r.1), r.2, r.3)).collect())).collect();
         let (s, b, rep) = (bands(&records, 10.0), base.iter().cloned().collect(), repeat.iter().map(|r| r.to_string()).collect());
-        (layer(&s[0], &b, &rep, min_link), layer(&s[1], &b, &rep, min_link), s, b)
+        (layer(&s[0], &b, &rep, min_link, 0.0), layer(&s[1], &b, &rep, min_link, 0.0), s, b)
     }
 
     /// tools/test_famwise.py, the cases on hand-made records
@@ -844,6 +848,19 @@ mod tests {
         assert_eq!(min_copies(&set(""), &[set("A,B"), set("C,D"), set("E,F")], 200_000), (3, true));
     }
 
+    /// Row 2632: one shared read does not join two transcripts with 9 and 4 reads of their own; half of the smaller one's reads does
+    #[test]
+    fn a_join_needs_half_of_the_smaller_ones_reads() {
+        let tie = |n: String| (n, vec![(m("A", "a1"), 0.0, true), (m("B", "b1"), 0.0, false)]);
+        let base: IndexMap<M, i64> = [(m("A", "a1"), 9), (m("B", "b1"), 4)].into_iter().collect();
+        let joined = |k: i64, share: f64| {
+            let l = layer(&bands(&(0..k).map(|i| tie(format!("r{i}"))).collect(), 10.0)[0], &base, &HashSet::new(), 1, share);
+            assert_eq!((l.hi[&m("A", "a1")], l.hi[&m("B", "b1")]), (9 + k, 4 + k)); // the counts do not depend on the join
+            l.ft[&m("A", "a1")] == l.ft[&m("B", "b1")]
+        };
+        assert!(joined(1, 0.0) && !joined(1, 0.5) && !joined(3, 0.5) && joined(4, 0.5)); // 1 / 5, 3 / 7, 4 / 8 of B's reads
+    }
+
     /// Nodes of a GTF, and the layer end to end on hand-made tables (attributes, P1, another GTF's tables)
     #[test]
     fn famwise_tables_follow_the_script() {
@@ -860,7 +877,7 @@ mod tests {
         let hand = |reads: &str, placed: &str, eq: Option<&str>| {
             std::fs::write(p("fw.reads.tsv"), format!("read\tlocus\tmember\tgap\tms\tAS\tprimary\n{reads}")).unwrap();
             std::fs::write(p("fw.placed.tsv"), format!("locus\tmember\tn\n{placed}")).unwrap();
-            famwise(&p("g.gtf"), &p("fw"), eq, 10.0, 1)
+            famwise(&p("g.gtf"), &p("fw"), eq, 10.0, 1, 0.5)
         };
         hand("", "A\tA.1\t3\n", None).unwrap();
         let out = std::fs::read_to_string(p("fw.gtf")).unwrap();

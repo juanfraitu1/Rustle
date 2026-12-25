@@ -177,9 +177,9 @@ pub enum Cmd {
     /// CLI's default parameters. `--version-key` prints the line the driver's `sd` stage keys its cache on, and exits.
     ///
     /// OUT.sd.bed holds the ok pairs (>= 90%) in SEDEF's final.bed format (34 columns, CIGAR in column 33), parsed by
-    /// the pipeline's SEDEF BED readers (tools/sdcore.py, bench/denovo_eval/sdfit.py, --sd-damp-bed). Scan v5 writes one
+    /// the pipeline's SEDEF BED readers (tools/sdcore.py, bench/denovo_eval/sdfit.py, --sd-down-weight-bed). Scan v5 writes one
     /// row per collinear run of a duplication's pieces (the stretches between aligned), seeds sketch values in up to
-    /// 1000 windows, and keeps a tandem array's 8 largest pairs per block. In SD damping (CHM13 family run, held-out)
+    /// 1000 windows, and keeps a tandem array's 8 largest pairs per block. In SD down-weighting (CHM13 family run, held-out)
     /// it links 7,970 of the edges SEDEF's BED links (10,169; v4 283) and loses 23 of SEDEF's 176 families (SEDEF's BED
     /// cut to >= 90% rows loses 20; v4 40): close to, not the same as, SEDEF's (SDSCAN5). Scan v5.2 also links a gene's
     /// pieces to its retrocopy's and refines each block with 15 kb flanks (unmasked seeds only): on four held-out CHM13

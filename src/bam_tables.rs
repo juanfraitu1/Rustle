@@ -160,6 +160,9 @@ pub enum Cmd {
         window: f64,
         #[arg(long, default_value_t = 1)]
         min_link: i64,
+        /// join two transcripts only when the reads tied between them are this share of those reaching the one with fewer (0 = any)
+        #[arg(long, default_value_t = 0.5)]
+        min_share: f64,
     },
     /// PSI of introns within bunches, with the range placement ties allow.
     PsiBunches {
@@ -518,7 +521,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             }
             eq_classes::eq_classes(&gtf, &bam, &tab, &out, eq_classes::Band { window, ratio }, threads, exclude.as_deref(), contigs.as_deref(), famwise.as_deref())
         }
-        Cmd::Famwise { gtf, prefix, eq_loci, window, min_link } => eq_classes::famwise(&gtf, &prefix, eq_loci.as_deref(), window, min_link),
+        Cmd::Famwise { gtf, prefix, eq_loci, window, min_link, min_share } => eq_classes::famwise(&gtf, &prefix, eq_loci.as_deref(), window, min_link, min_share),
         Cmd::PsiBunches { gtf, bam, tab, out, window, ratio, min_reads, threads, contigs, introns } => {
             let band = eq_classes::Band { window, ratio };
             psi::psi_bunches(&gtf, &bam, &eq_classes::load_ties(&tab, band)?, &out, band, min_reads, threads, contigs.as_deref(), introns.as_deref())

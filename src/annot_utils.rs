@@ -899,7 +899,7 @@ fn ov(bl: &[Iv], s: i64, e: i64) -> i64 {
     bl.iter().map(|&(x, y)| (y.min(e) - x.max(s)).max(0)).sum()
 }
 
-/// The span rule of --sd-damp: >= half the exon bases and >= half the span inside [s, e).
+/// The span rule of --sd-down-weight: >= half the exon bases and >= half the span inside [s, e).
 fn holds(bl: &[Iv], s: i64, e: i64) -> bool {
     let (tot, lo, hi) = (bl.iter().map(|x| x.1 - x.0).sum::<i64>(), bl[0].0, bl[bl.len() - 1].1);
     2 * ov(bl, s, e) >= tot && 2 * (hi.min(e) - lo.max(s)).max(0) >= hi - lo

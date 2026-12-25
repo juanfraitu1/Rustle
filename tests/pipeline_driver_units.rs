@@ -23,7 +23,7 @@ fn scratch(name: &str) -> PathBuf {
     std::fs::write(
         &stub,
         "#!/bin/bash\n\
-         if [ \"$1\" = --help ]; then echo '--emit-units <out>.copies.tsv --min-cov-shorter --emit-container --emit-relations --min-exon-share --sd-damp-bed'; exit 0; fi\n\
+         if [ \"$1\" = --help ]; then echo '--emit-units <out>.copies.tsv --min-cov-shorter --emit-container --emit-relations --min-exon-share --sd-down-weight-bed'; exit 0; fi\n\
          ARGS=\"$*\"; echo \"$ARGS\" > \"$(dirname \"$0\")/args.txt\"\n\
          while [ $# -gt 0 ]; do case \"$1\" in --out) OUT=$2; shift 2;; *) shift;; esac; done\n\
          printf 'cluster_id\\tsize\\nMCL0\\t2\\n' > $OUT.clusters.tsv\n\
@@ -279,7 +279,7 @@ fn the_units_list_belongs_to_f1units_and_to_a_file() {
 }
 
 #[test]
-fn a_sedef_sidecar_turns_on_sd_damping_unless_the_variable_is_set() {
+fn a_sedef_sidecar_turns_on_sd_down_weighting_unless_the_variable_is_set() {
     let dir = scratch("sedef_sidecar");
     gtfs(&dir, true);
     let run_in = |env: &[(&str, &str)]| {
@@ -292,7 +292,7 @@ fn a_sedef_sidecar_turns_on_sd_damping_unless_the_variable_is_set() {
             .arg(dir.join("bin"))
             .env_remove("RUSTLE_BRIDGE_REGROUP")
             .env_remove("RUSTLE_SEDEF_BED")
-            .env_remove("RUSTLE_SD_DAMP")
+            .env_remove("RUSTLE_SD_DOWN_WEIGHT")
             .env("TMPDIR", &dir);
         for (k, v) in env {
             c.env(k, v);
@@ -300,13 +300,15 @@ fn a_sedef_sidecar_turns_on_sd_damping_unless_the_variable_is_set() {
         c.output().expect("bash failed to spawn")
     };
     let o = run_in(&[]);
-    assert!(o.status.success() && !recorded(&dir).contains("--sd-damp-bed"), "no sidecar, no damping: {}", err(&o));
+    assert!(o.status.success() && !recorded(&dir).contains("--sd-down-weight-bed"), "no sidecar, no down-weighting: {}", err(&o));
     std::fs::write(dir.join("g.fa.sedef.bed"), "c1\t0\t10\tc1\t20\t30\n").unwrap();
     let o = run_in(&[]);
     assert!(o.status.success(), "{}", err(&o));
-    assert!(recorded(&dir).contains("--sd-damp-bed g.fa.sedef.bed --sd-damp 0.25"), "{}", recorded(&dir));
+    assert!(recorded(&dir).contains("--sd-down-weight-bed g.fa.sedef.bed --sd-down-weight 0.25"), "{}", recorded(&dir));
     let o = run_in(&[("RUSTLE_SEDEF_BED", "")]);
-    assert!(o.status.success() && !recorded(&dir).contains("--sd-damp-bed"), "an empty variable turns it off");
+    assert!(o.status.success() && !recorded(&dir).contains("--sd-down-weight-bed"), "an empty variable turns it off");
+    let o = run_in(&[("RUSTLE_SD_DAMP", "0.25")]);
+    assert!(o.status.code() == Some(2) && err(&o).contains("renamed RUSTLE_SD_DOWN_WEIGHT"), "the old name stops: {}", err(&o));
 }
 
 /// `--low-mem` caps families' all-vs-all at 16 threads: minimap2's memory scales with threads (gorilla 38 GB at 72,

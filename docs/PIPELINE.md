@@ -950,7 +950,7 @@ on A119b (human testis, CHM13) unless stated. Switches marked **identical** were
 
 ### Where the time goes
 
-Current (`all` on A119b, 72 threads, `audit/e2e0`, 2026-11-09; censat exclusion and SD damping on):
+Current (`all` on A119b, 72 threads, `audit/e2e0`, 2026-11-09; censat exclusion and SD down-weighting on):
 
 | stage | A119b wall | what dominates |
 |---|---|---|
@@ -1509,17 +1509,17 @@ exact RefSeq chains, chain precision 20.2 vs 22.0-25.9 alone: more sensitive, no
 ### copies contested tables and haplotype truth (2026-11-03)
 Workspace `/anvme/workspace/v138da13-rustle/` (expires 2027-01-31; `ws_extend`): `copies_contested/{A119b.t2t,HG002_kinnex.t2t,GGO_mm,KB3781}.molecules.tsv` (`as_table` with columns 7-17: best/second/primary ms, MAPQ, splice shape, best-AS rival, positions; one `#as_table` line, no column row), `copies_contested/KB3781.records.tsv` (every primary and secondary record: name, secondary, chrom, pos, end, AS, ms, spliced; 34.8M records, 2.2 GB) and its by-name sort, `copies_contested/haps/KB3781.{mat,pat}.mmi` (Jim's haplotypes for `haplotype_truth.py`), runs `copies_mstie/` (r1509/1510/1514 assignments, `truth_all10/hits.tsv`, `*.strict_dump.tsv`), `copies_contested/r1511/`, `copies_pool/` (r1513 arms, `GGO.splice.mmi`). KB3781 fibroblast reads are Jim's (the mGorGor1 individual), so his haplotype assemblies are the read-level truth. Sbatch files and logs: `~/copies_contested/`.
 
-### SEDEF SD calls on Fritz (2026-11-08; register 1580-1581, `--sd-damp-bed`)
+### SEDEF SD calls on Fritz (2026-11-08; register 1580-1581, `--sd-down-weight-bed`)
 
 All under `/anvme/workspace/v138da13-rustle/` (workspace expires 2027-01-31; `ws_extend`). SEDEF BEDs have 34 columns:
 pair coordinates in 1-6, identity (`fracMatch`) in 21, CIGAR in 33, and a trailing `#chr1 start1 ...` header line, which
 `SdPairs::from_bed_str` skips.
 
-**Families default (user decision 2026-11-09):** SD damping is on whenever a genome's SEDEF BED is given:
-`tools/rustle_pipeline.sh` with `RUSTLE_SEDEF_BED=<file below>` (factor `RUSTLE_SD_DAMP`, default 0.25; 1 = off), or with
+**Families default (user decision 2026-11-09):** SD down-weighting is on whenever a genome's SEDEF BED is given:
+`tools/rustle_pipeline.sh` with `RUSTLE_SEDEF_BED=<file below>` (factor `RUSTLE_SD_DOWN_WEIGHT`, default 0.25; 1 = off), or with
 the file linked as the sidecar `<FASTA>.sedef.bed`, used when the variable is unset (`RUSTLE_SEDEF_BED=` turns it off;
 CHM13's is linked at `~/data/chm13/chm13v2.0.fa.sedef.bed`), or
-`rustle mcl-families --sd-damp-bed <file>` directly (`--sd-damp` defaults to 0.25 with a BED). `RUSTLE_SEDEF_BED=sdscan` (opt-in, 2026-12-16) uses the genome's own `rustle sd-scan` BED instead, for genomes with no SEDEF build (section below). Human CHM13 runs use
+`rustle mcl-families --sd-down-weight-bed <file>` directly (`--sd-down-weight` defaults to 0.25 with a BED). `RUSTLE_SEDEF_BED=sdscan` (opt-in, 2026-12-16) uses the genome's own `rustle sd-scan` BED instead, for genomes with no SEDEF build (section below). Human CHM13 runs use
 `final_human.bed`, gorilla runs `gorilla/final.bed`, HG002 runs `hg002pat/final.bed`.
 
 **SD context label (row 2480, default 2026-12-18, user):** with the same BED, `all` runs stage `sdcontext` after `copies`
@@ -1544,7 +1544,7 @@ Stages: 2 kb window sketches (k 16, 256 hashes, >= 40 shared, k-mers > 1,000 cop
 pairs < 100 unmasked bases = `repeat`) -> **masked pass** (BISER's masked-space search; pairs < 1 Mb apart, copy-length
 ratio < 2, mapped back to genome coordinates and appended; `--no-masked-pass` off) -> decompose.
 
-| version | whole CHM13 BED vs SEDEF recall / precision | wall / peak (8 threads) | held-out damping (`rustle mcl-families --sd-damp-bed`) |
+| version | whole CHM13 BED vs SEDEF recall / precision | wall / peak (8 threads) | held-out down-weighting (`rustle mcl-families --sd-down-weight-bed`) |
 |---|---|---|---|
 | v5.2 | 0.733 / -- | 47 min after a byte-identical speed round | families lost 15/61/56/12 PASS |
 | v5v (upper reach 15 kb) | 0.748 / 0.934 | 56 min / 58 GB | 15/55/53/12 PASS |
@@ -1742,7 +1742,7 @@ shallow library, and making it depth-aware is the top open item.
 ```sh
 # de novo family stage in ONE command (2026-09-23): loci from the assembled GTF, all-vs-all, MCL
 # DEFAULT edge rule since 2026-11-09 (row 1593, what tools/rustle_pipeline.sh runs): exon sharing at inflation 2.0,
-# plus --sd-damp-bed GENOME.sedef.bed when the genome has a SEDEF build (row 1580)
+# plus --sd-down-weight-bed GENOME.sedef.bed when the genome has a SEDEF build (row 1580)
 target/release/mcl_families --from-gtf run.gtf --fasta GENOME.fa --min-exonic-bp 1 --min-shared-exon-frac 0.0 --min-exon-share 0.5 --inflation 2.0 --out run.fam
 # the coverage rule before 2026-11-09 (RUSTLE_FAMILY_EDGE_RULE=coverage), behind every family figure dated earlier:
 target/release/mcl_families --from-gtf run.gtf --fasta GENOME.fa --min-exonic-bp 1 --min-shared-exon-frac 0.60 --out run.fam
@@ -2182,7 +2182,7 @@ refused, and reported, on a library without a usable cap G). `families` and `ass
 (`famreps`, `RUSTLE_FAMREPS=0` off). `families` also writes `PREFIX.fam.unspliced.tsv` and
 `PREFIX.fam.mingled.tsv`: unspliced loci that are intronless copies of a spliced gene, placed in that gene's family
 (`RUSTLE_UNSPLICED_MEMBERS=0` off; the other family tables are unchanged; `docs/FAMILIES.md`). Two sidecars next to the FASTA change the defaults when present:
-`FASTA.sedef.bed` turns on SD damping in `families` and the `PREFIX.fam.sdcore.tsv` side table (`RUSTLE_SEDEF_BED=` off,
+`FASTA.sedef.bed` turns on SD down-weighting in `families` and the `PREFIX.fam.sdcore.tsv` side table (`RUSTLE_SEDEF_BED=` off,
 `RUSTLE_SDCORE=0` off), and `FASTA.exclude.bed` makes `assign` skip the families inside it (`RUSTLE_EXCLUDE_BED=` off).
 Everything else below is opt-in, runs only when named, and leaves
 the default products untouched:

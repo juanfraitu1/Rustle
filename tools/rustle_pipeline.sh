@@ -388,6 +388,8 @@
 #     Reporting only: no read is assigned, no transcript added or dropped, no other product changes (`rustle famwise`).
 #     RUSTLE_FW_MIN_LINK (default 1) = tied molecules needed to join two transcripts; RUSTLE_EQ_RATIO is refused.
 #   tools/rustle_pipeline.sh siblings --bam B --fasta G --out PREFIX   OPT-IN (register 1628): PREFIX.sibling.gtf = PREFIX.gtf +
+#     RUSTLE_FW_MIN_SHARE (default 0.5 since 2026-12-25, user, row 2632; 0 = before): they must also be that share of all molecules
+#     reaching the transcript with fewer, so copies that most reads tell apart (HBA1 / HBA2) stay two.
 #                              one-read chains a family sibling's model confirms; after assemble and families
 #   tools/rustle_pipeline.sh multicopy --bam B --fasta G --out PREFIX   OPT-IN (registers 1858-1867, user 2026-11-21), the
 #                              multi-copy mode; run after `assemble --seed-pool good` (near-tie secondaries seed the copies primaries
@@ -491,7 +493,7 @@
 #     two gorilla samples (its own bar 0.85 not passed), ~1/6 of the picks young duplicates; other locus pairs are unscored.
 #   tools/rustle_pipeline.sh sdcore --bam B --fasta G --out PREFIX   (register 1755 / 1756; also the last step of `families` when the genome
 #     has a SEDEF BED, RUSTLE_SDCORE=0 = off; default since 2026-11-15, user): PREFIX.fam.sdcore.tsv = pairs of copies of
-#     one family that one SEDEF pair holds (the --sd-damp span rule) and aligns exon onto exon (sd_core = 1). A label; the families
+#     one family that one SEDEF pair holds (the --sd-down-weight span rule) and aligns exon onto exon (sd_core = 1). A label; the families
 #     are unchanged. Needs a SEDEF BED with CIGARs (RUSTLE_SEDEF_BED or FASTA.sedef.bed). HG002 held out: flagged protein-coding
 #     pairs 0.795 true against 0.627 for the other family pairs (its own bar 0.90 not passed); non-coding pairs are unscored.
 #   tools/rustle_pipeline.sh trunc5 --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1677): PREFIX.trunc5.gtf = PREFIX.gtf without
@@ -774,13 +776,13 @@
 #     (`--min-shared-exon-frac 0.0 --min-exon-share ${RUSTLE_MIN_EXON_SHARE:-0.5} --inflation ${RUSTLE_INFLATION:-2.0}`);
 #     coverage = the earlier rule (`--min-shared-exon-frac ${RUSTLE_MIN_SHARED_EXON_FRAC:-0.60}`, inflation 2.8), also chosen when
 #     RUSTLE_MIN_SHARED_EXON_FRAC is set. The share rule aligns more pairs (exon gate at fraction 0): about 2x the families wall;
-#   RUSTLE_SEDEF_BED=FILE turns on SD damping in `families` (unset: FASTA.sedef.bed when that sidecar exists; empty: off) (`--sd-damp-bed FILE --sd-damp ${RUSTLE_SD_DAMP:-0.25}`): edges
+#   RUSTLE_SEDEF_BED=FILE turns on SD down-weighting in `families` (unset: FASTA.sedef.bed when that sidecar exists; empty: off) (`--sd-down-weight-bed FILE --sd-down-weight ${RUSTLE_SD_DOWN_WEIGHT:-0.25}`): edges
 #     between loci no SEDEF pair links are down-weighted before MCL (row 1580: HG002 held-out +0.160 precision at equal
 #     recall; A119b .802/.740 -> .925/.718). Set it whenever the genome has a SEDEF build (human CHM13, gorilla; paths in
-#     docs/PIPELINE.md, Datasets); RUSTLE_SD_DAMP=1 keeps the BED but turns damping off. Unset with no FASTA.sedef.bed sidecar, or set empty = off, the earlier products.
+#     docs/PIPELINE.md, Datasets); RUSTLE_SD_DOWN_WEIGHT=1 keeps the BED but turns it off. Unset with no FASTA.sedef.bed sidecar, or set empty = off, the earlier products.
 #     RUSTLE_SEDEF_BED=sdscan (OPT-IN, user 2026-12-16): the genome's own sd-scan BED in place of SEDEF's (stage `sd` runs first,
 #     cached; PREFIX.sd.prefix -> PREFIX.sd.bed), for families, sdcore and relatives; for genomes with no SEDEF build.
-#     sd-scan v6 vs SEDEF: recall 0.88 / precision 0.91 on CHM13, damping within the held-out bars (SDSCAN5 Amendment 8).
+#     sd-scan v6 vs SEDEF: recall 0.88 / precision 0.91 on CHM13, down-weighting within the held-out bars (SDSCAN5 Amendment 8).
 #     RUSTLE_SEDEF_BED=sdscan-sedef (OPT-IN, rows 2542c / 2552): sd-scan's rows as SEDEF's seeds, then SEDEF's own align + stats
 #     as `rustle sd-sedef` (a line-by-line Rust port, row 2552: rows identical to SEDEF's on CHM13 / gorilla / chimpanzee;
 #     15-100 min on 72 threads after the scan, cached beside it; RUSTLE_SEDEF_RUNNER="bash tools/sedef/run_sedef.sh" runs SEDEF's
@@ -1055,7 +1057,7 @@ stage_sd() {
   printf '%s\n' "$dir/genome" > "$OUT.sd.prefix"
   exec 8>&-   # the lock guards the entry, not the rest of a run that called this stage (families via sdscan_bed)
   # genome.sd.bed is in SEDEF's final.bed format and parses wherever a SEDEF BED is read (RUSTLE_SEDEF_BED). Scan v5.2's
-  # loses about as many families as SEDEF's >= 90% rows in damping (CHM13 runs: 15 / 61 / 56 / 12 vs 20 / 58 / 61 / 15;
+  # loses about as many families as SEDEF's >= 90% rows in down-weighting (CHM13 runs: 15 / 61 / 56 / 12 vs 20 / 58 / 61 / 15;
   # on the large runs it still splits ~3x the SEDEF pairs those rows split) but scans whole CHM13 in about 60 min on 8 threads with recall 0.88 / precision 0.91 against SEDEF (SDSCAN5 Amendments 3-8, ws/sdscan_2026-12-15); not a default
   echo "[rustle_pipeline] $(date +%H:%M:%S) sd: $(awk -F'\t' '!/^#/ && $11=="ok"' "$dir/genome.sd.pairs.tsv" | wc -l) SD pairs (ok)$([ -s "$dir/genome.sd.families.tsv" ] && echo ", $(awk '!/^#/' "$dir/genome.sd.families.tsv" | wc -l) duplication families"); --sd-cache $dir/genome ($OUT.sd.prefix)" >&2
 }
@@ -1360,6 +1362,7 @@ case "${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01}" in ""|*[!0-9.]*|*.*.*) echo "[rus
 if [ "${RUSTLE_ASSEMBLY_POLISH:-full}" = none ]; then RUSTLE_POLISH_JUNCTION_SNAP=off; RUSTLE_POLISH_JUNCTION_RATIO=0; RUSTLE_POLISH_TSS=off; fi
 case "${RUSTLE_ASSEMBLY_POLISH:-full}" in full|none) ;; *) echo "[rustle_pipeline] RUSTLE_ASSEMBLY_POLISH must be full or none (got '$RUSTLE_ASSEMBLY_POLISH')" >&2; exit 2 ;; esac
 for v in RUSTLE_POLISH_MONO_SHADOW RUSTLE_POLISH_MONO_SHADOW_RATIO; do [ -z "${!v:-}" ] || { echo "[rustle_pipeline] $v was renamed ${v/SHADOW/OVERLAP} on 2026-12-24" >&2; exit 2; }; done
+[ -z "${RUSTLE_SD_DAMP:-}" ] || { echo "[rustle_pipeline] RUSTLE_SD_DAMP was renamed RUSTLE_SD_DOWN_WEIGHT on 2026-12-25" >&2; exit 2; }
 # RUSTLE_POLISH_MONO_OVERLAP=0 turns the single-exon overlap rule off (unset or 1 = on; it was off by default for a few hours on 2026-12-23, eedd54a7, row 2610)
 case "${RUSTLE_POLISH_MONO_OVERLAP:-1}" in 1) MONO_OVERLAP=--polish-mono-overlap ;; 0) MONO_OVERLAP= ;; *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_OVERLAP must be 0 or 1 (got '$RUSTLE_POLISH_MONO_OVERLAP')" >&2; exit 2 ;; esac
 POLISH="--assembly-polish ${RUSTLE_ASSEMBLY_POLISH:-full} --polish-isoform-fraction ${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01} $MONO_OVERLAP --polish-mono-quantile ${RUSTLE_POLISH_MONO_QUANTILE:-0.82} --polish-ism-ratio ${RUSTLE_POLISH_ISM_RATIO:-0.3} --polish-retained-ratio ${RUSTLE_POLISH_RETAINED_RATIO:-10}"
@@ -2996,7 +2999,7 @@ stage_famwise() {
   # the two tables of the BAM pass are kept whatever the layer does; its own four are never left stale or partial
   mv -f "$OUT.eq.tmp.fw.reads.tsv" "$fw.reads.tsv"; mv -f "$OUT.eq.tmp.fw.placed.tsv" "$fw.placed.tsv"
   rm -f "$fw.tx.tsv" "$fw.classes.tsv" "$fw.families.tsv" "$fw.gtf"
-  rs_run famwise "$gtf" "$fw" --eq-loci "$OUT.eq.loci.tsv" --window "${RUSTLE_EQ_WINDOW:-10}" --min-link "${RUSTLE_FW_MIN_LINK:-1}" > "$OUT.famwise.log" 2>&1 \
+  rs_run famwise "$gtf" "$fw" --eq-loci "$OUT.eq.loci.tsv" --window "${RUSTLE_EQ_WINDOW:-10}" --min-link "${RUSTLE_FW_MIN_LINK:-1}" ${RUSTLE_FW_MIN_SHARE:+--min-share "$RUSTLE_FW_MIN_SHARE"} > "$OUT.famwise.log" 2>&1 \
     || { echo "[rustle_pipeline] famwise failed (see $OUT.famwise.log); $fw.reads.tsv and .placed.tsv are kept, no other product is affected" >&2; rm -f "$fw.tx.tsv" "$fw.classes.tsv" "$fw.families.tsv" "$fw.gtf" "$fw".*.tmp; exit 1; }
   say "famwise: $(tail -3 "$OUT.famwise.log" | tr '\n' ' ')-> $OUT.famwise.families.tsv, .tx.tsv, .classes.tsv, .reads.tsv, .gtf"
 }
@@ -3095,18 +3098,20 @@ stage_families() {
     *) echo "[rustle_pipeline] RUSTLE_FAMILY_EDGE_RULE must be share or coverage (got '$RUSTLE_FAMILY_EDGE_RULE')" >&2; exit 2 ;;
   esac
   say "families: edge rule ${edge[*]}"
-  # RUSTLE_SEDEF_BED=FILE (SEDEF pairs BED of THIS genome; human CHM13 and gorilla have one, docs/PIPELINE.md, Datasets): SD damping ON at
-  # RUSTLE_SD_DAMP (default 0.25, row 1580 PASS on HG002 held-out, default per user 2026-11-09; 1 = off). Unset = no damping,
+  # RUSTLE_SEDEF_BED=FILE (SEDEF pairs BED of THIS genome; human CHM13 and gorilla have one, docs/PIPELINE.md, Datasets): SD down-weighting ON at
+  # RUSTLE_SD_DOWN_WEIGHT (default 0.25, row 1580 PASS on HG002 held-out, default per user 2026-11-09; 1 = off). Unset = no down-weighting,
   # the same command as before. The factor is always passed, so an older binary cannot fall back to its own default.
   local sd=()
-  # the genome's own SEDEF BED as a sidecar, FASTA.sedef.bed, is used when RUSTLE_SEDEF_BED is unset (round-4 audit: SD damping
+  # the genome's own SEDEF BED as a sidecar, FASTA.sedef.bed, is used when RUSTLE_SEDEF_BED is unset (round-4 audit: SD down-weighting
   # is the default for genomes that have SEDEF, and an unset variable used to drop it silently); RUSTLE_SEDEF_BED= (empty) turns it off
   if [ -z "${RUSTLE_SEDEF_BED+x}" ] && [ -s "$FASTA.sedef.bed" ]; then RUSTLE_SEDEF_BED=$FASTA.sedef.bed; fi
   if [ -n "${RUSTLE_SEDEF_BED:-}" ]; then
     [ -s "$RUSTLE_SEDEF_BED" ] || { echo "[rustle_pipeline] RUSTLE_SEDEF_BED=$RUSTLE_SEDEF_BED: no such non-empty file" >&2; exit 2; }
-    [[ "$help" == *'--sd-damp-bed'* ]] || { echo "[rustle_pipeline] RUSTLE_SEDEF_BED is set but $BIN/rustle mcl-families predates --sd-damp-bed; rebuild it" >&2; exit 2; }
-    sd=(--sd-damp-bed "$RUSTLE_SEDEF_BED" --sd-damp "${RUSTLE_SD_DAMP:-0.25}")
-    say "families: SD damping ${RUSTLE_SD_DAMP:-0.25} with $RUSTLE_SEDEF_BED"
+    [[ "$help" == *'--sd-down-weight-bed'* ]] || { echo "[rustle_pipeline] RUSTLE_SEDEF_BED is set but $BIN/rustle mcl-families predates --sd-down-weight-bed; rebuild it" >&2; exit 2; }
+    sd=(--sd-down-weight-bed "$RUSTLE_SEDEF_BED" --sd-down-weight "${RUSTLE_SD_DOWN_WEIGHT:-0.25}")
+    say "families: SD down-weighting ${RUSTLE_SD_DOWN_WEIGHT:-0.25} with $RUSTLE_SEDEF_BED"
+  elif [ -z "${RUSTLE_SEDEF_BED+x}" ]; then
+    say "families: SD down-weighting OFF: there is no $FASTA.sedef.bed (name the genome's SEDEF table in RUSTLE_SEDEF_BED; RUSTLE_SEDEF_BED= turns it off without this line)"
   fi
   # an earlier run's copy table must not survive a run that writes none (a binary older than the copy table): assign would read it
   rm -f "$OUT".fam.copies.{tsv,fa,regions,merged.tsv} "$OUT".fam.base.copies.{tsv,fa,regions} "$OUT.fam.sdcore.tsv" \
@@ -4104,7 +4109,7 @@ stage_all() {
   # register 1903 (user, 2026-11-22): the copies stage of `all` is the family report; assign only on request or where its inputs are asked for
   # `all` never runs the legacy `assign` (no switch brings it back): after --candidates or --legacy-catalog it is called by name
   plan+=(copies:"$OUT.copies.families.tsv")
-  # row 2480, DEFAULT (user 2026-12-18): unset = on when the genome has the SD BED the families stage damps with; 0 off, 1 required
+  # row 2480, DEFAULT (user 2026-12-18): unset = on when the genome has the SD BED the families stage weighs its links with; 0 off, 1 required
   local sdb=${RUSTLE_SEDEF_BED-$FASTA.sedef.bed}
   case "${RUSTLE_SD_CONTEXT-}" in
     0) ;;

@@ -91,6 +91,61 @@ it does not replace it.
   **exon gains** (`copy_phasing` 2.3 %, blind detector precision 0.110, rows 1694 / 1711); the ORPHANED stratum on real reads; recall of
   the default stage `flag`.
 
+### Borrowing information across the copies of a family: everything that was tried (2026-12-25)
+The question (advisor): can the reads or the structure of one copy help to assemble or count another? It was tested in thirteen forms between October and
+December 2026, nearly all with a rule written before the run. Two are in use, one is an opt-in report, one gives a small and consistent gain that missed its bar, the others failed.
+All numbers are from the register rows named.
+
+| what is borrowed | row | outcome | why |
+|---|---|---|---|
+| a relative as second evidence for a transcript seen in one read, at a place without a model | 2605 | **in use** (default by the user's decision; its precision and run-time bars failed) | finds 6-12 % more genes (below) |
+| near-tied reads of the family build models at its other copies (`copies.gtf`) | 1911, 1918, 1980 | **in use**, in a separate file with labels | at copies thinned to 3 reads the true chains recovered double (0.09 -> 0.20, 0.10 -> 0.21), the share right falls (0.91 -> 0.50, 0.94 -> 0.57) |
+| amounts: the use of a splicing choice shrunk toward the relatives (empirical Bayes) | 2630 | FAILS its bar; small gain on 9 of 9 libraries | a quarter of the copies differ from their relatives by more than 0.30 |
+| structure: a relative's models projected onto a copy | 1519 | FAILS | projected models rarely right; most fell in one satellite region |
+| structure: a projected chain accepted with one read of the copy's own | 1627 | STOPPED at step 0 | 13 of 173 right |
+| one assembly for all copies | 1479 | FAILS | recall 11.3 -> 12.7, precision 14.0 -> 8.5 |
+| single-exon models admitted on family membership | 1919 | FAILS | membership does not pick out real single-exon genes |
+| read support counted over the family, in the coordinates of its graph | 1944 | STOPPED at step 0 | 3 of 54 annotated chains recovered |
+| isoforms shared by several copies | 1822 | FAILS | 2 -> 2 of 2: no room for a gain on that sample |
+| introns carried through the graph to a copy, from the nearest or from every near-identical one | 2282, 2286-2289 | one rule held on HG002, not confirmed on mouse; closed | for 0.79-0.88 of the missed introns no other expressed copy has the intron |
+| reads of the other copies as error background or as extra depth for a variant | 2217, 2218 | FAILS | recall rises, precision falls beyond the bar |
+| one isoform reported once with its possible loci (stage `famwise`, a report), joined by shared reads; pieces of transcripts counted too | 1796, 2632 | the report holds (row 1796) and is opt-in; it joins copies when half of the smaller one's reads are shared (default since 2026-12-25); counting pieces FAILS, removed | a tied piece mostly fits several isoforms at every copy: 39 and 413 reads gained on two samples |
+| how many introns of a one-read transcript agree with the relative's | step 0, 2026-12-25 | FAILS | clear on one of three samples, and holds 0.30 of the correct ones (bar 0.60) |
+
+**What the step in use adds** (2026-12-25, descriptive; `final.gtf` with and without the models tagged `rescued "family"`, against RefSeq):
+
+| | A119b testis | ENCODE b1 | gorilla OR6737 testis |
+|---|---|---|---|
+| models added | 7,142 | 2,168 | 3,744 |
+| genes that had no model | 1,346 | 1,460 | 1,802 |
+| spliced models equal to a RefSeq chain, added | 297 | 730 | 424 |
+| share of all spliced models that equal one | 0.221 -> 0.215 | 0.694 -> 0.664 | 0.387 -> 0.373 |
+
+The family does the choosing, not only a lower threshold: among chains at empty places with a reading frame of 100 amino acids or more and two or more
+introns, those it keeps equal a RefSeq chain 0.386 against 0.181 (ENCODE b1) and 0.146 against 0.053 (OR6737) for the others. Part of the others were left
+out for reasons unrelated to families.
+
+**Borrowing amounts (row 2630).** The same splicing choice was read in every copy of a family (tables of row 1802, 11 libraries, six species). Copies with 60
+or more reads were thinned to 3, 5, 10 and 20; the reads left out are the truth. Mean absolute error of the estimated share, choices used in 5-95 % of
+the family's reads, 9 libraries not used for learning, 2,483 copies:
+
+| reads kept | the copy's own reads | shrunk toward all genes | shrunk toward its relatives | relatives / all genes [95 % interval] |
+|---|---|---|---|---|
+| 3 | 0.134 | 0.119 | 0.109 | 0.916 [0.896, 0.935] |
+| 5 | 0.106 | 0.098 | 0.090 | 0.926 [0.909, 0.942] |
+| 10 | 0.076 | 0.073 | 0.070 | 0.965 [0.950, 0.979] |
+| 20 | 0.056 | 0.056 | 0.055 | 0.983 [0.971, 0.995] |
+
+The bar at 5 reads was 0.90 or less against all genes on 7 of 9 libraries (reached on 2) and 0.75 or less against the own reads on 7 of 9 (reached on none;
+pooled 0.853). The relatives were better than all genes on 9 of 9. They hurt where copies differ by more than 0.30 (1.17 x the error of the own reads at 10 reads).
+Nothing was built.
+
+**What may be said.** Relatives are useful as a second line of evidence that a weak transcript is real, and they carry some information about amounts at copies with few
+reads. **Not claimed:** a family-wise assembly in which copies complete each other's transcripts, or a several-fold gain. Exact knowledge of every read's
+origin would itself give 1.04 x the RefSeq chains of tied regions on real reads (row 1794) and 1.25 x on simulated families (row 1798; 0.95-1.07 x with
+corrected read lengths, row 1809). **Limits:** RefSeq counts a real transcript it lacks as wrong; no test used matched short reads or protein data.
+Scripts: `bench/family_borrowing/`; runs: workspace `r2630_borrow_amounts`, `famwise_effect_2026-12-25`.
+
 ### Against other assemblers at family genes (row 2394, 2026-12-13)
 **Assembly at multi-copy family genes against other assemblers (row 2394, 2026-12-13).** At family genes Rustle makes
 fewer merged and incomplete models than StringTie, IsoQuant and FLAIR at the same number of exact intron chains:

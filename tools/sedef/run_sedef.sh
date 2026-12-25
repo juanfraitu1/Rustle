@@ -1,6 +1,6 @@
 #!/bin/bash
 # SEDEF (Numanagic et al. 2018) segmental duplications of a genome -> OUTDIR/genome.sedef.bed, the table the driver's stages read
-# (families SD damping, sdcore, relatives, soto). Use this, not `utilities sd-scan` (vendored sedef-rs: recall about 0.40
+# (families SD down-weighting, sdcore, relatives, soto). Use this, not `utilities sd-scan` (vendored sedef-rs: recall about 0.40
 # against SEDEF, register 1278-1280). Upstream vpc-ccg/sedef at the pinned commit + tools/sedef/sedef_sh.patch (2026-11-08:
 # the seed command list is made in one python pass, the awk loop took ~3 h on 515 contigs; no /usr/bin/time, which compute
 # nodes lack; log globs that scale). Align buckets that fail (OOM at 72-way) are retried JOBS/9 at a time with candidates
@@ -52,7 +52,7 @@ if ! run; then
 fi
 [ -s "$O/final.bed" ] || { echo "no $O/final.bed" >&2; exit 1; }
 grep -v '^#' "$O/final.bed" > "$O/genome.sedef.bed.tmp.$$" && mv "$O/genome.sedef.bed.tmp.$$" "$O/genome.sedef.bed"
-# not installed as FASTA.sedef.bed here: the driver reads that sidecar by default (SD damping in families, ...), so
+# not installed as FASTA.sedef.bed here: the driver reads that sidecar by default (SD down-weighting in families, ...), so
 # installing it changes every later run on this genome
 echo "$(wc -l < "$O/genome.sedef.bed") SD rows -> $O/genome.sedef.bed (upstream SEDEF layout: fracMatch column 22, CIGAR 34; the readers in this repo detect it); to make it the genome's default:"
 echo "  ln -s $O/genome.sedef.bed $FA.sedef.bed   (or pass RUSTLE_SEDEF_BED=$O/genome.sedef.bed per run)"

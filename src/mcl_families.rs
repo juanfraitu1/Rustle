@@ -17,7 +17,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use rustle::annotation_families::{
     build_clusters, fold_graph, fold_parts_into_loci_opt, graph_from_paf_loci_stranded, loci_from_exon_blocks, parse_gene_key,
-    mcl_pair_rule_counted, sd_blocks, damp_non_sd_edges, add_sd_edges, sd_linked_pairs, Cluster, CoreStatus, GeneKey, GraphParams, PairRule, SdPairs,
+    mcl_pair_rule_counted, sd_blocks, down_weight_non_sd_edges, add_sd_edges, sd_linked_pairs, Cluster, CoreStatus, GeneKey, GraphParams, PairRule, SdPairs,
 };
 use rustle::fam_from_gtf::{
     clip_extents_to_neighbours, exonic_blocks, gene_strands,
@@ -205,18 +205,18 @@ struct Args {
     #[arg(long)]
     extra_edges: Option<String>,
     /// Opt-in (step 0 2026-11-08, `sd-edge-weights`): SEDEF pairs BED (`chrom1 s1 e1 chrom2 s2 e2 ...`, 0-based, `#` lines
-    /// skipped) for `--sd-damp`.
-    #[arg(long)]
-    sd_damp_bed: Option<String>,
+    /// skipped) for `--sd-down-weight`.
+    #[arg(long, alias = "sd-damp-bed")] // the name before 2026-12-25
+    sd_down_weight_bed: Option<String>,
     /// Row 1580 (PASS on HG002 held-out): multiply every edge whose two loci are NOT in the two copies of one SD pair of
-    /// `--sd-damp-bed` (>= half of each representative's exon bases AND of its span inside its copy) by this factor before
-    /// MCL. **Default 0.25 whenever `--sd-damp-bed` is given (user decision 2026-11-09)**; without a BED, off. 1.0 = off
+    /// `--sd-down-weight-bed` (>= half of each representative's exon bases AND of its span inside its copy) by this factor before
+    /// MCL. **Default 0.25 whenever `--sd-down-weight-bed` is given (user decision 2026-11-09)**; without a BED, off. 1.0 = off
     /// (byte-identical to a run without the BED).
-    #[arg(long)]
-    sd_damp: Option<f64>,
-    /// Opt-in (row 1581): add an edge of this weight between every pair of loci that one SD pair of `--sd-damp-bed`
-    /// links (the `--sd-damp` rule) but that have no homology edge. Applied after `--sd-damp`. Off when unset.
-    #[arg(long, requires = "sd_damp_bed")]
+    #[arg(long, alias = "sd-damp")]
+    sd_down_weight: Option<f64>,
+    /// Opt-in (row 1581): add an edge of this weight between every pair of loci that one SD pair of `--sd-down-weight-bed`
+    /// links (the `--sd-down-weight` rule) but that have no homology edge. Applied after `--sd-down-weight`. Off when unset.
+    #[arg(long, requires = "sd_down_weight_bed")]
     sd_add_edges: Option<f64>,
     /// Opt-in (row 1593, PASS on HG002 held-out at `--min-shared-exon-frac 0.0 --inflation 2.0`): an edge also needs one
     /// record with SHARE >= this: the share of the fewer-exon locus's exons whose projection through the record overlaps
@@ -1268,10 +1268,10 @@ fn write_hierarchy(
 /// an exon-to-exon record (an exonic floor with both-sided evidence, or a shared-exon fraction, which also needs one), and
 /// nothing may read the PAF's other records.
 impl Args {
-    /// The SD damping factor in force: `--sd-damp` if given, else 0.25 with `--sd-damp-bed` (default since 2026-11-09,
+    /// The SD down-weighting factor in force: `--sd-down-weight` if given, else 0.25 with `--sd-down-weight-bed` (default since 2026-11-09,
     /// row 1580), else 1.0 (off).
-    fn sd_damp(&self) -> f64 {
-        self.sd_damp.unwrap_or(if self.sd_damp_bed.is_some() { 0.25 } else { 1.0 })
+    fn sd_down_weight(&self) -> f64 {
+        self.sd_down_weight.unwrap_or(if self.sd_down_weight_bed.is_some() { 0.25 } else { 1.0 })
     }
 }
 
@@ -1382,8 +1382,8 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     validate_exon_gate_margin(&args)?;
     // audit 2026-12-13: so are these, which read only the arguments (a refused value used to cost the whole alignment first)
     anyhow::ensure!((0.0..=1.0).contains(&args.min_exon_share), "--min-exon-share {} must be in [0, 1]", args.min_exon_share);
-    anyhow::ensure!(args.sd_damp() > 0.0 && args.sd_damp() <= 1.0, "--sd-damp {} must be in (0, 1]", args.sd_damp());
-    anyhow::ensure!(args.sd_damp() == 1.0 || args.sd_damp_bed.is_some(), "--sd-damp {} needs --sd-damp-bed", args.sd_damp());
+    anyhow::ensure!(args.sd_down_weight() > 0.0 && args.sd_down_weight() <= 1.0, "--sd-down-weight {} must be in (0, 1]", args.sd_down_weight());
+    anyhow::ensure!(args.sd_down_weight() == 1.0 || args.sd_down_weight_bed.is_some(), "--sd-down-weight {} needs --sd-down-weight-bed", args.sd_down_weight());
     if let Some(w) = args.sd_add_edges {
         anyhow::ensure!(w > 0.0 && w <= 1.0, "--sd-add-edges {w} must be in (0, 1]");
     }
@@ -1577,29 +1577,29 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             g.n_nodes() - n_before
         );
     }
-    let sd_damp = args.sd_damp();
-    // (linked edges, damped edges, SD-only edges added)
-    let sd_damp_counts = match &args.sd_damp_bed {
-        Some(bed) if sd_damp < 1.0 || args.sd_add_edges.is_some() => {
+    let sd_down_weight = args.sd_down_weight();
+    // (linked edges, down-weighted edges, SD-only edges added)
+    let sd_down_weight_counts = match &args.sd_down_weight_bed {
+        Some(bed) if sd_down_weight < 1.0 || args.sd_add_edges.is_some() => {
             let sd = SdPairs::from_bed_str(&std::fs::read_to_string(bed).with_context(|| format!("reading {bed}"))?);
-            anyhow::ensure!(sd.n_pairs() > 0, "--sd-damp-bed {bed}: no SD pair parsed");
+            anyhow::ensure!(sd.n_pairs() > 0, "--sd-down-weight-bed {bed}: no SD pair parsed");
             anyhow::ensure!(
                 g.n_nodes() == 0 || sd.has_any_contig(g.genes.iter().map(|k| k.0.as_str())),
-                "--sd-damp-bed {bed}: none of its contigs is a contig of the loci (another assembly or naming?); \
-                 damping would weaken every edge"
+                "--sd-down-weight-bed {bed}: none of its contigs is a contig of the loci (another assembly or naming?); \
+                 down-weighting would weaken every edge"
             );
             let linked = sd_linked_pairs(&g, &blocks, &sd);
-            let (kept, damped) = if sd_damp < 1.0 { damp_non_sd_edges(&mut g, &linked, sd_damp) } else { (0, 0) };
+            let (kept, reduced) = if sd_down_weight < 1.0 { down_weight_non_sd_edges(&mut g, &linked, sd_down_weight) } else { (0, 0) };
             let added = args.sd_add_edges.map_or(0, |w| add_sd_edges(&mut g, &linked, w));
             eprintln!(
-                "[mcl_families] --sd-damp {} --sd-add-edges {:?}: {} SD pair(s) from {bed}; {} SD-linked node pair(s); \
-                 {kept} edge(s) SD-linked, {damped} damped, {added} SD-only edge(s) added",
-                sd_damp,
+                "[mcl_families] --sd-down-weight {} --sd-add-edges {:?}: {} SD pair(s) from {bed}; {} SD-linked node pair(s); \
+                 {kept} edge(s) SD-linked, {reduced} down-weighted, {added} SD-only edge(s) added",
+                sd_down_weight,
                 args.sd_add_edges,
                 sd.n_pairs(),
                 linked.len()
             );
-            Some((kept, damped, added))
+            Some((kept, reduced, added))
         }
         _ => None,
     };
@@ -3033,11 +3033,11 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         writeln!(ph, "{k}\t{v}")?;
     }
     // PREREG DENOVOFAM opt-in arms: rows only when on, so a default run's params.tsv is unchanged
-    if let Some((kept, damped, added)) = sd_damp_counts {
-        writeln!(ph, "sd_damp\t{}", args.sd_damp())?;
-        writeln!(ph, "sd_damp_bed\t{}", args.sd_damp_bed.as_deref().unwrap_or(""))?;
-        writeln!(ph, "sd_damp_edges_linked\t{kept}")?;
-        writeln!(ph, "sd_damp_edges_damped\t{damped}")?;
+    if let Some((kept, reduced, added)) = sd_down_weight_counts {
+        writeln!(ph, "sd_down_weight\t{}", args.sd_down_weight())?;
+        writeln!(ph, "sd_down_weight_bed\t{}", args.sd_down_weight_bed.as_deref().unwrap_or(""))?;
+        writeln!(ph, "sd_down_weight_edges_linked\t{kept}")?;
+        writeln!(ph, "sd_down_weight_edges_reduced\t{reduced}")?;
         if let Some(w) = args.sd_add_edges {
             writeln!(ph, "sd_add_edges\t{w}")?;
             writeln!(ph, "sd_add_edges_added\t{added}")?;
@@ -3162,15 +3162,16 @@ mod tests {
     use rustle::copy_split::AlignedRead;
     use rustle::denovo_assemble::BamRead;
 
-    /// `--sd-damp` defaults to 0.25 when `--sd-damp-bed` is given (2026-11-09, row 1580), stays off without a BED, and an
+    /// `--sd-down-weight` defaults to 0.25 when `--sd-down-weight-bed` is given (2026-11-09, row 1580), stays off without a BED, and an
     /// explicit value (1 = off) wins.
     #[test]
-    fn sd_damp_defaults_to_0_25_with_a_bed_and_off_without() {
+    fn sd_down_weight_defaults_to_0_25_with_a_bed_and_off_without() {
         let a = |v: &[&str]| Args::try_parse_from(["mcl_families", "--out", "o"].into_iter().chain(v.iter().copied())).unwrap();
-        assert_eq!(a(&[]).sd_damp(), 1.0);
-        assert_eq!(a(&["--sd-damp-bed", "x.bed"]).sd_damp(), 0.25);
-        assert_eq!(a(&["--sd-damp-bed", "x.bed", "--sd-damp", "1"]).sd_damp(), 1.0);
-        assert_eq!(a(&["--sd-damp-bed", "x.bed", "--sd-damp", "0.5"]).sd_damp(), 0.5);
+        assert_eq!(a(&[]).sd_down_weight(), 1.0);
+        assert_eq!(a(&["--sd-down-weight-bed", "x.bed"]).sd_down_weight(), 0.25);
+        assert_eq!(a(&["--sd-down-weight-bed", "x.bed", "--sd-down-weight", "1"]).sd_down_weight(), 1.0);
+        assert_eq!(a(&["--sd-down-weight-bed", "x.bed", "--sd-down-weight", "0.5"]).sd_down_weight(), 0.5);
+        assert_eq!(a(&["--sd-damp-bed", "x.bed", "--sd-damp", "0.5"]).sd_down_weight(), 0.5); // the old names
     }
 
     /// `--min-cov-shorter` defaults to 0.70 (2026-09-29); `0` is the explicit OFF that `graph_from_paf` treats as
