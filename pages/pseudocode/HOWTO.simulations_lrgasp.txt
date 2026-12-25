@@ -122,7 +122,13 @@ Simulations 01_rustle_set.sbatch and 02_tables.sbatch were run as they stand on 
 Not reproduced: the .sbatch files were rewritten from the jobs that ran (paths taken out, tool rerun steps merged) and were NOT run
   in this form. The runs behind the tables used older snapshots of the driver (git 9adbaae4 and private builds for Simulations,
   77294a95 for LRGASP), so a rerun on today's defaults will give other numbers.
-Not kept here: how the reads were simulated (fly, mouse: row 1779; zebrafish: row 1800; yeast: sim_yeast_2026-12-14/run.sbatch),
+How the simulated reads are made since 25 Dec 2026 (row 2628): comparison/jobs/quant/sim.py BAM FASTA REF.gtf N OUTDIR. A molecule copies the
+  introns and ends of one real alignment, its sequence comes from the genome, its errors are new. Templates: fly SRR34344450 (FLNC), mouse ES
+  ENCSR172GXL (chromosomes only, 3,000,000 molecules), zebrafish SRR32588720 and yeast SRR29031399 / 400 / 401 (CCS, oriented by `map
+  --reads-type ccs`; yeast after cutadapt with AAGCAGTGGTATCAACGCAGAGT), 1,000,000 each; apes and human: the testis libraries of
+  comparison/jobs/quant/samples.tsv. Truth: truth.gtf; an unannotated chain is a transcript from 5 whole reads and 1 per million.
+  The IsoSeqSim libraries used until then: rows 1779, 1800 and sim_yeast_2026-12-14.
+Not kept here:
   how the LRGASP references were unpacked and the simulation truth GTFs made (row 2413, by hand).
 
 

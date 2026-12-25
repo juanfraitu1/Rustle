@@ -88,7 +88,7 @@ allr += '</tbody></table></div>'
 nb = [int(l.split("\t")[1]) for l in open(f"{R}/bridges.tsv") if not l.startswith("#")]
 ENDS = [
  ('Start', 'The furthest start that a tenth of the reads (at least 2) reach.', 'at an annotated or CAGE start: human 0.78 → 0.94, mouse 0.62 → 0.82', 'gorilla, within 50 bp of the annotated start: 0.60 → 0.47', 'sss'),
- ('End', 'The furthest end that a tenth of the reads (at least 2) reach.', 'at a polyA site: 0.75 → 0.80', 'simulated reads: −0.005', 'sss'),
+ ('End', 'The furthest end that a tenth of the reads (at least 2) reach.', 'at a polyA site: 0.75 → 0.80', 'simulated reads without noise: −0.005', 'sss'),
  ('Second 3′ end', 'Reported when half of the reads (at least 3) end together 50 bp or more inside, after a polyA signal.', '3 to 5% of transcripts gain one; 0.66 to 0.70 of them at a polyA site', 'the other third are at none', 'nyy'),
  ('Read-through', 'A transcript that alone joins two genes does not merge them into one.', f'{min(nb)} to {max(nb)} transcripts per dataset', 'stays in the list; effect not scored', '???'),
  ('Nested starts and early ends', 'Dropped ones with a cap or polyA signature go to side files.', 'human: 0.45 to 0.71 at a known start or end', 'precision −0.001 to −0.005 if merged', '???'),

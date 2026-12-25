@@ -32,6 +32,8 @@ Served files handled here:
    - The tables are the measurement of 23 and 24 Dec 2026 (43 arms x 6 sets, code 5aef9c46). The arm overlap0 (single-exon overlap rule) was
      called shadow0, and its switch RUSTLE_POLISH_MONO_SHADOW, until 24 Dec 2026: manifest.tsv and the archives still say so.
      The seven arms of 24 Dec (mfloor0 ... sx0) are not in manifest.tsv.
+   - Since 25 Dec 2026 dme, mmu and dre are the realistic simulated libraries of row 2628 (43 arms each, same rules as 5aef9c46; runs in the
+     workspace pages_runs_2026-12-25/rules_run); es, heart and OR6737 are the runs of 23 and 24 Dec. manifest.tsv lists the older runs.
    Without any GTF: rules/tables/patterns.SET.tsv holds, for every combination of arms, how many distinct intron chains
      exactly those arms report (and whether they are in the truth). `rustle chain-eval rule-table patterns.SET.tsv`
      gives score.SET.txt; any arm can be compared with any other from it. `rustle chain-eval rule-patterns` writes it.

@@ -68,7 +68,9 @@ def near(tag):
         P.update(x)
         for q, m in y.items(): S[q] = max(m, S.get(q, -1))
     G = [l.split('\t')[1] for l in list(open(f'{J}/run/{tag}/truth.tsv'))[1:]]; n = collections.Counter(); k = collections.Counter(); wrong = 0
-    for q, m in P.items(): g = G[int(q[1:].split('.')[0])]; n[g] += 1; k[g] += S.get(q, -10**9) >= m - 10
+    for q, m in P.items():
+        if q[0] == 'n': continue          # noise: no transcript made it
+        g = G[int(q[1:].split('.')[0])]; n[g] += 1; k[g] += S.get(q, -10**9) >= m - 10
     open(f'{J}/run/{tag}/near.tsv', 'w').writelines(f'{g}\t{n[g]}\t{k[g]}\n' for g in sorted(n)); print(tag, 'mapped', len(P), 'near-tied', sum(k.values()), 'loci with >= half near-tied', sum(2 * k[g] >= n[g] for g in n))
 def near1(a):
     import pysam
