@@ -3,7 +3,7 @@ Primary choice versus PSVs - how to rebuild the page
 WHAT IT IS
 Public artifact "Primary choice versus PSVs", slug 8149dbae-f4d0-462f-9d2a-67ce0a4c0aae. State reproduced here:
 version 1797953272-d4ce of 22 December 2026. Register row 2601 (workspace folder r2600_ms_error_sweep; its PREREG.md says
-2600, renumbered): does minimap2 put the primary on the true copy, by ms lead and read error rate (0 to 15 %), and does
+2600, renumbered): does minimap2 put the primary on the true origin, by ms lead and read error rate (0 to 15 %), and does
 a PSV rule do better. Simulated reads of known origin (sets A every gene / B similar genes drawn from CHM13 / H the
 same genes drawn from HG002's own haplotypes) plus real reads.
 28 served files:

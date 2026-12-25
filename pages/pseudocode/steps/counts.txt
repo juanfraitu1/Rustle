@@ -45,6 +45,8 @@ step  value on the page                                     source after a rerun
 6     4,053 family members: 1,274 supported, 890            P.copies.copies.tsv: rows = members; counts of
       identical, 55 not carried, 630 unconfirmed, 1,204     column psv_label (empty / "." = no tied read);
       with no tied read; "378 unspliced loci"               378 = rows minus the members of step 5
+      since 25 Dec 2026 (exon rule, row 2636): the four label counts are the labels of workspace
+      r2636_psv_exons on the same members (.p1 names cut as family-report does); tables/ holds the run before
 6     64,616 / 470 / 4,439 of 69,525 loci                   P.copies.em.log (expressed, shared, homology_only)
 6     65,151 genes, 7,446 merged genes, 37,647 reads        P.copies.merged_counts.log
 7     24,841 genes with 20 reads or more, two haplotypes    P.hap.log (one line holds all six numbers)
@@ -55,7 +57,7 @@ Every "A119b:" number of steps 5 to 7 is also in one place: $PAGE_RUN/steps/all.
 
 Not from these jobs (other tests; change only when those are redone): step 1 BAM shares (0.994-0.998),
 step 2 simulated-family numbers (586 of 609 ...; rows 2242, 2243, 2584), the rule-change paragraphs of
-step 3 (spike-ins, WTC11 ends, single-exon genes, amounts), step 6 limits (262 of 435; 4,860 of 200,817),
+step 3 (spike-ins, WTC11 ends, single-exon genes, amounts), step 6 limits (220 of 349, before the exon rule 262 of 435; 4,860 of 200,817),
 step 7 truth figures (HG002, gorilla KB3781, WTC11). The drawn figures of steps 5 and 6 (CT47, CT45) are
 hand-made SVG from the A119b run of 2026-11-09.
 

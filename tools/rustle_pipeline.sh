@@ -149,6 +149,7 @@
 #             alignments): the per-copy test at the bases that distinguish the copies -> PREFIX.copies.psv.tsv (own_reads,
 #             fit_reads, lack_reads, own_share_max), report columns psv_label / psv_supported. A near-tied read CARRIES the
 #             copy that alone has the fewest mismatches, FITS every copy that shares the fewest, LACKS the others.
+#             Only exonic bases count: in an assembled exon of one of the read's loci or more (row 2636, 2026-12-25, user).
 #             `supported` = >= 2 reads carry it, more than read errors explain (planted: 98-99% of supported copies are
 #             expressed); `not_carried` = no read fits it and >= 59 lack it (planted: 35 of 37 silent); `identical` = the
 #             reads that fit it fit another copy as well; `unconfirmed` = too few reads, NOT evidence of silence;

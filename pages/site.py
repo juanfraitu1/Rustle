@@ -12,6 +12,7 @@ run(py, f'{H}/pseudocode/rules/build.py', f'{OUT}/rules.html')
 run(py, f'{H}/pseudocode/simulations/build/build.py', f'{OUT}/simulations.html')
 run(py, f'{H}/pseudocode/lrgasp/build/build.py', f'{OUT}/lrgasp.html')
 run(py, f'{H}/performance/build/build.py', OUT)   # performance.html, quantification.html
+run(py, f'{H}/psv_effect/build/build.py', f'{OUT}/psv_effect.html')
 run('bash', f'{H}/soto/build/build.sh', f'{OUT}/soto')
 for d in ('psv', 'trees', 'data'): run(py, f'{H}/{d}/build/build.py', f'{OUT}/{d}')
 # entry page: tab bar + steps tab, with the line that says at which defaults each tab was measured

@@ -26,7 +26,7 @@ SD genes: Soto genes                       soto/tables/{a1,hg}.{s1c,f80}, cells.
 SD genes: multicopy families               soto/tables/{copies,sex}.*.tsv, ledger.tsv, embedded/multicopy.json     patch.py, page.py
 SD genes: by identity, nucmer bars         soto/tables/embedded/{identity_bins.json,nucmer_bars.js.txt}   base.html
 SD genes: nucmer dot plots                 none (a synthetic genome made by the page)           base.html
-Primary choice v PSVs                      psv/tables/                                          psv/build/build.py
+Primary alignment and PSVs                 psv/tables/                                          psv/build/build.py
 Trees                                      trees/tables/ (distances, newick; fig/*.svg by jobs/plot.R)   trees/build/build.py
 Data                                       data/tables/DATA.public.tsv                          data/build/build.py
 

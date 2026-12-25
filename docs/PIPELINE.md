@@ -480,6 +480,44 @@ rustle annot-expression alleles GENES.tsv GENOME.fa PANEL.txt OUT          # 12 
 rustle panel-psv table GENES.tsv GENOME.fa GENOME.fa.panel_psv.tsv OUT.alleles.fa [...]
 ```
 
+### 11d. How PSVs are found (2026-12-25)
+
+A PSV (paralog-specific variant) is a position in an exon where the copies have different bases when their loci are compared with each other. It is a
+difference in the genome, not a variant called from reads against the genome; the reads come in afterwards, to show which copy they match.
+Rustle compares the copies in three ways; only the first runs by default. The default does not align the loci to each other: it lines them up
+through the reads, because a near-tied read is aligned to each of its copies.
+
+| | how the copies are compared | a PSV shows as | used for | code |
+|---|---|---|---|---|
+| **default** (`RUSTLE_COPIES_PSV`, unset = 1) | each near-tied read (within 10 `ms` of its best) with every locus it is tied at, through its own `=` / `X` alignments | a read position that is aligned (`=` or `X`) at every one of these loci, matches at least one and mismatches at least one, and lies in an assembled exon of at least one | `PREFIX.copies.psv.tsv`, report columns `psv_label`, `psv_supported` | `carried`, `base_label` in `src/bam_tables.rs` |
+| opt-in `RUSTLE_COPY_PARTNER_PSV=1` | the transcripts of a family's members with each other (minimap2 `-x asm20 -c -X --eqx`; >= 0.8 of the shorter, identity >= 0.995) | an `X` base; an indel counts apart, as one difference whatever its length | columns `psv_partner`, `psv`, `psv_indel` of `PREFIX.fam.copy_label.tsv` | `src/copy_align.rs`, `partner_psvs` in `src/annot_utils.rs` |
+| opt-in `RUSTLE_PANEL_PSV=1` | the read with the alleles of each candidate copy, seen at that copy's own position in a panel of haplotypes | a substitution or missing stretch of an allele against the reference exons | moves a primary at >= 99 : 1 (section 11c) | `src/bam_tables/panel_psv.rs` |
+
+The default, step by step:
+
+1. Take the reads listed at two or more loci within 10 `ms` (`PREFIX.copies.ties.tsv.gz`); keep one alignment per read and locus (the primary first, then the best `ms`).
+2. Collect every read position that mismatches at one of the loci. Drop it when an alignment does not cover it, or when it mismatches at all of
+   them: most read errors match no copy and go out here. Drop it when it lies in an exon of none of the loci (exons of all
+   transcripts in `PREFIX.copies.gtf`). What is left are the read's PSVs.
+3. Count the mismatches per locus at the PSVs. The read FITS the loci with the fewest, CARRIES the locus when it is the only one, LACKS the others.
+   A read that separates no two loci says nothing.
+4. Label per locus: `supported` = >= 2 reads carry it, more than errors at 0.002 per read explain (binomial, p < 0.001); `identical` = its reads
+   fit another locus too; `not_carried` = none fits and >= 59 lack it; else `unconfirmed`.
+
+Exons only (user 2026-12-25, row 2636, no switch). One locus with the exon is enough, because the model of a copy can lack an exon: asking for it at
+every locus loses real PSVs (planted, 200 reads: 220 supported expressed copies; one locus 256; no exon rule 274). The rule leaves out the
+PSVs in no assembled exon: 1 % on planted copies, 10 % on HG002, 7 % on A119b. HG002: reads on the right copy -5.0 %, on the wrong one -4.0 %, share
+right 0.916 as before. It misses the 0.95 bar on planted copies; it is the definition, not a gain in accuracy.
+
+Before the exon rule: checked against aligning the loci directly to each other (minimap2 `-x asm20 --eqx`, introns included; row 2624, `r2624_psv_from_loci`): of the
+PSV comparisons the reads use, 0.74 are in the direct alignment on HG002 and 0.99 on planted copies. With only those, 5 % of the HG002 labels
+change and the share of judged reads on the right copy is 0.917 (default 0.916); on planted copies at 200 reads 260 expressed copies are
+`supported` instead of 274, below the 0.95 bar set beforehand. The default was kept.
+
+Limits: no list of PSVs is written, so a PSV is seen only where near-tied reads lie. Substitutions only: indels and introns count
+in the read classes (`shared` / `contested`), not here. The bases are the reference's: on another individual `supported` is weaker (220 of 349 places
+right, HG002 on CHM13). It labels; it moves no read. `PSV_SITES=FILE` limits it to listed positions, `PSV_EPS` / `PSV_MINLACK` set the numbers of step 4.
+
 ### 12. Standing answer: copies without a primary, and what a primary shows (rows 2516-2558, 2026-12-20)
 
 This question returns often, so the argument, its tests and the wording are kept here. Samples: KB3781 (gorilla

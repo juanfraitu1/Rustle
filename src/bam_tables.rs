@@ -48,7 +48,7 @@ pub enum Cmd {
         #[arg(long)]
         ends_out: Option<String>,
     },
-    /// Per locus, do tied reads carry its own bases where the copies differ (row 2206; settings PSV_RULE, PSV_EPS, PSV_MINLACK, PSV_SITES).
+    /// Per locus, do tied reads carry its own bases where the exons of the copies differ (row 2206; exons only: row 2636; settings PSV_RULE, PSV_EPS, PSV_MINLACK, PSV_SITES).
     PsvColumn {
         gtf: String,
         ties: String,
@@ -726,6 +726,16 @@ struct Loci {
 impl Loci {
     fn name(&self, g: u32) -> &str {
         if g == OUTSIDE { "outside" } else { &self.names[g as usize] }
+    }
+    /// per locus its exons (all transcripts, joined), 1-based closed, sorted
+    fn exons(&self) -> Vec<Vec<Iv>> {
+        let mut ex = vec![Vec::new(); self.names.len()];
+        self.gex.values().flat_map(|m| m.values()).flat_map(|v| &v.0).for_each(|&(a, b, g)| ex[g as usize].push((a, b)));
+        ex.iter_mut().for_each(|e| {
+            e.sort_unstable();
+            *e = crate::annot_utils::merge_exons(e);
+        });
+        ex
     }
 }
 
@@ -1560,6 +1570,11 @@ impl Marks {
         (q < e).then_some((false, if self.rev { r - (q - s) } else { r + (q - s) }))
     }
 }
+/// Does the 0-based position lie in one of the exons (1-based closed, sorted, joined)?
+fn in_exon(exons: &[Iv], p: i32) -> bool {
+    let p = p as i64 + 1;
+    exons[..exons.partition_point(|e| e.0 <= p)].last().is_some_and(|e| p <= e.1)
+}
 /// Reads voting for a locus against a partner there (row 2074)
 const MINREC: u64 = 2;
 
@@ -1811,15 +1826,18 @@ fn psv_table(loci: &Loci, at: &HashMap<Vec<u8>, Vec<u32>>, span: &HashMap<u32, (
     best.into_iter().for_each(|((q, g), (_, m))| reads.entry(q).or_default().push((g, m)));
     let env = |k: &str, d: f64| std::env::var(k).map_or(Ok(d), |v| v.trim().parse::<f64>().with_context(|| format!("{k}={v}")));
     let (rule, eps, min_lack) = (env("PSV_RULE", 3.0)?, env("PSV_EPS", 0.002)?, env("PSV_MINLACK", 59.0)? as u64);
+    // row 2636 (user 2026-12-25): a PSV is exonic, in an exon of one of the compared loci or more (a model can lack an exon)
+    let exons = loci.exons();
+    let exonic = |g: u32, p: i32| in_exon(&exons[g as usize], p);
     if rule != 3.0 {
-        return one_sided(loci, &tied, span, reads, &status, &placed, rule == 2.0, out);
+        return one_sided(loci, &tied, span, reads, &status, &placed, rule == 2.0, exonic, out);
     }
     // row 2439: PSV_SITES=FILE, lines `contig<TAB>0-based position`: only these reference bases count
     let sites: Option<HashSet<(String, i32)>> = match std::env::var("PSV_SITES").ok().filter(|p| !p.is_empty()) {
         Some(p) => Some(rustle::read_text(&p)?.lines().filter_map(|l| { let mut f = l.split('\t'); Some((f.next()?.to_string(), f.next()?.parse().ok()?)) }).collect()),
         None => None,
     };
-    let site = |g: u32, p: i32| sites.as_ref().is_none_or(|s| s.contains(&(span[&g].0.to_string(), p)));
+    let site = |g: u32, p: i32| exonic(g, p) && sites.as_ref().is_none_or(|s| s.contains(&(span[&g].0.to_string(), p)));
     let n = loci.names.len();
     let (mut own, mut fit, mut lack, mut shared) = (vec![0u64; n], vec![0u64; n], vec![0u64; n], vec![false; n]);
     for recs in reads.values() {
@@ -1861,7 +1879,7 @@ fn psv_table(loci: &Loci, at: &HashMap<Vec<u8>, Vec<u32>>, span: &HashMap<u32, (
 /// one, `unconfirmed` = the rest: against some partner only single votes, or lost to it (rule 1: the partner has support and
 /// this locus none; rule 2: >= 5 reads vote for the partner and none for this locus).
 #[allow(clippy::too_many_arguments)]
-fn one_sided(loci: &Loci, tied: &[u64], span: &HashMap<u32, (&str, i64, i64)>, reads: HashMap<Vec<u8>, Vec<(u32, Marks)>>, status: &HashMap<String, String>, placed: &HashMap<String, String>, rule2: bool, out: &str) -> Result<String> {
+fn one_sided(loci: &Loci, tied: &[u64], span: &HashMap<u32, (&str, i64, i64)>, reads: HashMap<Vec<u8>, Vec<(u32, Marks)>>, status: &HashMap<String, String>, placed: &HashMap<String, String>, rule2: bool, exonic: impl Fn(u32, i32) -> bool, out: &str) -> Result<String> {
     // (locus, partner) -> reads that vote for the locus; the same per reference position; the pairs that share a read
     let (mut votes, mut at, mut partners): (HashMap<(u32, u32), u64>, HashMap<(u32, u32, i32), u64>, HashMap<u32, HashSet<u32>>) = Default::default();
     for recs in reads.values() {
@@ -1869,7 +1887,7 @@ fn one_sided(loci: &Loci, tied: &[u64], span: &HashMap<u32, (&str, i64, i64)>, r
             for (l, ml) in recs.iter().filter(|r| r.0 != *w) {
                 partners.entry(*w).or_default().insert(*l);
                 let mut any = false;
-                for (_, p) in ml.xs.iter().filter_map(|x| mw.at(x.0)).filter(|x| !x.0) {
+                for (_, p) in ml.xs.iter().filter_map(|x| mw.at(x.0).filter(|y| !y.0 && (exonic(*w, y.1) || exonic(*l, x.1)))) {
                     *at.entry((*w, *l, p)).or_default() += 1;
                     any = true;
                 }
@@ -2881,6 +2899,10 @@ mod tests {
         let r = vec![(0, m(&[(0, 10)], &[])), (1, Marks { runs: vec![(0, 3, 90), (4, 10, 94)], xs: vec![(3, 93)], rev: false })];
         let at = |site: (u32, i32)| super::carried(&r, move |g, p| (g, p) == site);
         assert_eq!((at((0, 3)), at((1, 93)), at((0, 4))), ((vec![0], vec![1]), (vec![0], vec![1]), (vec![0, 1], vec![])));
+        // row 2636: the position (3 in locus 0, 93 in locus 1) counts when it is in an exon of one of the two, not when it is in none
+        let ex = |e: [Vec<Iv>; 2]| super::carried(&r, move |g, p| in_exon(&e[g as usize], p));
+        assert_eq!((ex([vec![(1, 4)], vec![]]), ex([vec![], vec![(50, 60), (94, 94)]])), ((vec![0], vec![1]), (vec![0], vec![1])));
+        assert_eq!(ex([vec![(1, 3), (5, 9)], vec![(95, 99)]]), (vec![0, 1], vec![]));
         let back = Marks { runs: vec![(0, 10, 59)], xs: vec![], rev: true };
         assert_eq!((back.at(3), back.at(10)), (Some((false, 56)), None)); // a record on the reverse strand
         assert!((binom_sf(2, 2, 0.5) - 0.25).abs() < 1e-9 && binom_sf(0, 5, 0.1) == 1.0 && binom_sf(900, 5000, 0.002) < 1e-9 && binom_sf(2, 5000, 0.002) > 0.99);
@@ -2902,7 +2924,7 @@ mod tests {
         let labels = |n: usize, rule2: bool| {
             let mut reads: HashMap<Vec<u8>, Vec<(u32, Marks)>> = (0..n).map(|i| (vec![i as u8], vec![(0, eq()), (1, off())])).collect();
             reads.insert(b"ac".to_vec(), vec![(0, eq()), (2, eq())]);
-            one_sided(&loci, &[2, 2, 1], &span, reads, &HashMap::new(), &HashMap::new(), rule2, &out).unwrap();
+            one_sided(&loci, &[2, 2, 1], &span, reads, &HashMap::new(), &HashMap::new(), rule2, |_, _| true, &out).unwrap();
             std::fs::read_to_string(&out).unwrap().lines().skip(1).map(|l| l.split('\t').skip(7).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()
         };
         let a = "supported partners 2, covered 1, supported against 1, lost to 0";
