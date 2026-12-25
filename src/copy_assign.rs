@@ -6964,11 +6964,11 @@ fn tes_pas(seq: &[u8], minus: bool, c: i64) -> bool {
     w.windows(6).any(|h| TES_PAS.iter().any(|p| h == &p[..]))
 }
 
-/// The internal-priming signature at oriented c: >= 60% A in the 20 bp downstream, or an A6 run there (none when the
-/// contig ends at c).
+/// The internal-priming signature at oriented c: >= 60% A in the 20 bp downstream, or an A6 run there. None when the contig
+/// ends inside those 20 bp: two or three bases are no signature (row 2633, ERCC-00074 lost its 4,000-read model to 5 bases).
 fn tes_primed(seq: &[u8], minus: bool, c: i64) -> bool {
     let d = tes_oseq(seq, minus, c + 1, c + TES_PRIME_BP);
-    if d.is_empty() {
+    if (d.len() as i64) < TES_PRIME_BP {
         return false;
     }
     let a = d.iter().filter(|&&b| b == b'A').count();
@@ -15950,6 +15950,15 @@ mod tests {
         assert_eq!((txs[1].1, txs[1].2, txs[1].3.as_str()), (2010, 2500, "+"));
         assert!(out.iter().any(|x| x.contains("\ttranscript\t2010\t2500\t") && x.contains("reads \"3\";")));
         assert!(out.iter().any(|x| x.contains("\texon\t2010\t2500\t")));
+    }
+    #[test]
+    fn mono_model_ending_just_before_the_contig_does_is_not_primed() {
+        // both ends of the reference, 5 bases of A left after the 3' end: kept; with 20 bases of A left it is primed
+        let u = mono_unsp(false, &[(500, 995); 3]);
+        let n = |seq: &[u8], u: &[(bool, i64, i64)]| mono_models_rule(&[], u, seq, "c", "either").1 .1;
+        assert_eq!(n(&tes_seq(1000, &[(996, "AAAAA")]), &u), 1);
+        assert_eq!(n(&tes_seq(1015, &[(996, "AAAAAAAAAAAAAAAAAAAA")]), &u), 0);
+        assert_eq!(n(&tes_seq(1000, &[(1, "TTTTT")]), &mono_unsp(true, &[(6, 500); 3])), 1);
     }
     #[test]
     fn mono_model_drops_small_clusters_overlaps_primed_and_pas_less_ends() {

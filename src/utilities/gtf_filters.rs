@@ -422,6 +422,42 @@ pub fn alt_ends(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize) ->
     Ok(())
 }
 
+// ---- template switching (register 2631, RUSTLE_TEMPLATE_SWITCH) ----
+
+/// Length of the direct repeat at the two edges of an intron, each side counted up to 15 bases. `don` / `acc`: the genome
+/// from 15 bases before to 15 after the first base of the intron, and of the base after it.
+fn edge_repeat(don: &[u8], acc: &[u8]) -> usize {
+    let same = |i: usize| matches!((don.get(i), acc.get(i)), (Some(x), Some(y)) if x.eq_ignore_ascii_case(y));
+    (15..30).take_while(|&i| same(i)).count() + (0..15).rev().take_while(|&i| same(i)).count()
+}
+
+/// IN.gtf without the transcripts of one intron whose edges carry a direct repeat of `min` bases or more: the sign of a
+/// reverse transcriptase that jumped between the two copies, not of splicing.
+pub fn template_switch(gtf: &str, fasta: &str, out: &str, min: usize) -> Result<()> {
+    let text = read_text(gtf)?;
+    let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+    let mut drop = HashSet::new();
+    for ((c, _, t), e) in &exons(&text, |_| true)? {
+        if let [(a, b)] = chain(e)[..] {
+            let at = |p: i64| fa.fetch(c, p - 15, p + 15).with_context(|| format!("contig {c} is not in {fasta}"));
+            // an edge within 15 bases of the contig start has no full window: kept
+            if a >= 15 && edge_repeat(&at(a)?, &at(b)?) >= min {
+                drop.insert((*c, *t));
+            }
+        }
+    }
+    let mut kept = String::with_capacity(text.len());
+    for l in text.split_inclusive('\n') {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() < 9 || !drop.contains(&(f[0], tid(f[8])?)) {
+            kept.push_str(l);
+        }
+    }
+    std::fs::write(out, kept)?;
+    println!("template_switch: {} transcripts of one intron with a direct repeat of >= {min} bases at its edges removed", drop.len());
+    Ok(())
+}
+
 // ---- tools/long_intron_rival.py ----
 
 const LONG: i64 = 200_000;
@@ -670,6 +706,31 @@ pub fn unspliced_relatives(gtf: &str, bam: &str, table: &str, out: &str, threads
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn template_switch_drops_one_intron_between_direct_repeats_only() {
+        assert_eq!(edge_repeat(b"ACGTACGTACGTACGTTTTTTTTTTTTTTT", b"CCCCCCCCCAGTACGTTTCCCCCCCCCCCC"), 8); // 5 before + 3 after
+        let d = std::env::temp_dir().join(format!("template_switch_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = |n: &str| d.join(n).to_str().unwrap().to_string();
+        // the ten bases ACGTTGCAAC stand before both edges of the intron 100-200
+        let mut g: Vec<u8> = (0..400).map(|i| b"AC"[(i / 100) % 2]).collect();
+        for e in [100, 200] {
+            g[e - 10..e].copy_from_slice(b"ACGTTGCAAC");
+        }
+        g[89] = b'G';
+        g[189] = b'T';
+        (g[100], g[200]) = (b'G', b'T');
+        std::fs::write(p("g.fa"), format!(">c\n{}\n", String::from_utf8(g).unwrap())).unwrap();
+        std::fs::write(p("g.fa.fai"), "c\t400\t3\t400\t401\n").unwrap();
+        let ex = |t: &str, e: &[(i64, i64)]| e.iter().map(|(a, b)| format!("c\tR\texon\t{}\t{b}\t.\t+\t.\ttranscript_id \"{t}\";\n", a + 1)).collect::<String>();
+        let (one, two, mono) = (ex("one", &[(50, 100), (200, 250)]), ex("two", &[(50, 100), (200, 250), (300, 350)]), ex("mono", &[(50, 250)]));
+        std::fs::write(p("i.gtf"), [one.as_str(), &two, &mono].concat()).unwrap();
+        template_switch(&p("i.gtf"), &p("g.fa"), &p("o.gtf"), 10).unwrap();
+        assert_eq!(std::fs::read_to_string(p("o.gtf")).unwrap(), [two.as_str(), &mono].concat());
+        template_switch(&p("i.gtf"), &p("g.fa"), &p("o.gtf"), 11).unwrap();
+        assert_eq!(std::fs::read_to_string(p("o.gtf")).unwrap(), [one.as_str(), &two, &mono].concat());
+    }
 
     #[test]
     fn trunc5_counts_reads_that_continue_on_the_five_prime_side() {

@@ -88,6 +88,12 @@
 #             splice at the edge of the piece. Needs --bam (=/X CIGARs, indexed), --fasta (soft-masked, .fai), --gff ANNOT, --out and
 #             RUSTLE_PARTIALCOPIES_GENES (comma list, e.g. HERC2,GTF2IRD2B). --index G.splice.mmi (or FASTA.splice.I8G.mmi, when newer
 #             than the FASTA) saves the indexing. Products PREFIX.partialcopies.{tsv,summary.tsv}. Opt-in: named only, never in `all`.
+#   unannotated  copies of known genes that the annotation does not have, genome-wide   `rustle unannotated-copies` (register 2621):
+#             the coding transcripts of --gff ANNOT, aligned spliced to --fasta (soft-masked, .fai); a place off every known exon that
+#             keeps two exon junctions of its source is a copy, spliced or intronless. About 1.5 minutes per primate genome on 72 threads.
+#             RUSTLE_UNANNOTATED_MODELS=assembly searches with PREFIX.final.gtf (or a GTF path) in place of the annotation, and with
+#             the family graphs of stage `graph` (PREFIX.graph) when they are there. --bam: the sample's reads at each place.
+#             --index as for partialcopies. Products PREFIX.unannotated.{tsv,gtf}. Opt-in: named only, never in `all`.
 #   trees     gene-family tree of the copies and its paralog groups (no BAM)   `rustle ren-trees`
 #             (register 2554 / 2555; the tree methods of Ren 2026). Needs --out and either --fasta COPIES.fa (the copies of
 #             one family, unaligned, named SAMPLE_hN_CONTIG_START-END or SAMPLE_hN_CONTIG:START-END, with at least one
@@ -526,6 +532,7 @@
 #   tools/rustle_pipeline.sh rustle soto --fasta G --gff ANNOT --out PREFIX [--threads N] [--bin DIR]   Soto 2025's SD98 gene families (stage soto)
 #   RUSTLE_EXPANSIONS_GENES=A,B tools/rustle_pipeline.sh expansions --fasta G --gff ANNOT --out PREFIX [--threads N]   full / partial copies of genes A, B (stage expansions)
 #   RUSTLE_PARTIALCOPIES_GENES=A,B tools/rustle_pipeline.sh partialcopies --bam B --fasta G --gff ANNOT --out PREFIX [--threads N]   partial copies of genes A, B from their reads (stage partialcopies)
+#   tools/rustle_pipeline.sh unannotated --fasta G --gff ANNOT --out PREFIX [--bam B] [--threads N]   copies the annotation lacks (stage unannotated)
 #   tools/rustle_pipeline.sh trees --fasta COPIES.fa --out PREFIX [--threads N]   tree of one family's copies and its paralog groups (stage trees)
 # --piecewise (catalog only; needs the cache, so --debug): the catalog's representatives (both BAM passes + the span-overlap
 #   collapse and its POA, none of which compares two contigs) are built one CONTIG per piece, each cached in
@@ -621,16 +628,18 @@
 #                         of unspliced reads, whose reading frame aligns to that of another transcribed locus. Tagged rescued "family",
 #                         family_like "RELATIVE"; also alone in PREFIX.family_members.gtf (`rustle family-members`; needs mmseqs, minimap2
 #                         and oriented reads; skipped with a warning without the tools). More paralogs found, transcript precision 0.6-1.4 points lower
-#   RUSTLE_GTF_COUNTS     unset = 1 (DEFAULT since 2026-12-22, user, row 2607): TPM, cov and the new attribute `count` of PREFIX.final.gtf and
+#   RUSTLE_GTF_COUNTS     unset = 2 (DEFAULT since 2026-12-25, user, row 2623; 1 = the default from 2026-12-22, row 2607): TPM, cov and the new attribute `count` of PREFIX.final.gtf and
 #                         PREFIX.guided.gtf come from the BAM, every primary read shared among the transcripts it fits. 0 = from `reads` (whole
 #                         chains only), as before. On simulated human reads the loci within 20 % of the true amount go from 0.52 to 0.66, the
 #                         spliced transcripts from 0.37 to 0.47; which transcripts are reported does not change
+#                         2 = as 1, and reads that only run past a model's own end count too; PREFIX.final.genes.tsv holds amounts per gene
 #   RUSTLE_FINAL_ENDS     unset = both (DEFAULT since 2026-12-15, user, row 2427; 0 = off, PREFIX.final.gtf keeps the most extended read at both ends): 3 | 5 | both
 #                         moves those ends of the spliced transcripts of PREFIX.final.gtf by the supported-end rule of row 1992 (see
 #                         final_ends; tag ends_moved). Chains do not change. 5' gains on human and loses against gorilla RefSeq starts; LRGASP
 #                         row 2427: WTC11 / mouse ES both ends at the annotated ends 0.26 / 0.29 -> 0.45, 5' CAGE-or-annotation 0.78 -> 0.94.
 #   RUSTLE_TIED_FRAGMENTS=1   opt-in (row 2243): PREFIX.final.gtf loses the fragments carried only by tied reads (see
 #                         final_tied_fragments); list in PREFIX.tied_fragments.tsv.
+#   RUSTLE_TEMPLATE_SWITCH     unset = 1 (DEFAULT since 2026-12-25, user, row 2631; 0 = off): PREFIX.final.gtf loses the transcripts of one intron with a direct repeat of >= 10 bases at its edges
 #   RUSTLE_LONG_INTRON_RIVAL   unset = 1 (DEFAULT since 2026-12-19, user, row 2511; 0 = off): PREFIX.final.gtf loses the transcripts carrying an intron > 200 kb
 #                         when >= half of its primary reads have another record within AS 10 without one (a shorter splice or
 #                         unspliced: a cross-copy jump that minimap2 -G 400k allows). Held out 0-3 introns, no correct chain; mouse ES 67.
@@ -1069,6 +1078,21 @@ stage_partialcopies() {
     --out "$OUT" --threads "$JOB_THREADS" ${idx:+--index "$idx"} || { echo "[rustle_pipeline] partialcopies failed" >&2; exit 1; }
 }
 
+stage_unannotated() {
+  local idx="${INDEX:-}" m="${RUSTLE_UNANNOTATED_MODELS:-$GFF}" g=
+  [ -n "$FASTA" ] && [ -n "$OUT" ] && [ -n "$GFF" ] || { echo "[rustle_pipeline] unannotated needs --fasta, --gff ANNOT and --out" >&2; exit 2; }
+  if [ "$m" = assembly ]; then
+    m="$OUT.final.gtf"
+    if [ -d "$OUT.graph" ] && [ ! "$OUT.graph" -ot "$m" ]; then g="$OUT.graph"; fi
+  fi
+  [ -s "$FASTA.fai" ] || { echo "[rustle_pipeline] unannotated: $FASTA has no .fai (samtools faidx $FASTA)" >&2; exit 2; }
+  [ -s "$GFF" ] || { echo "[rustle_pipeline] unannotated: $GFF is missing or empty" >&2; exit 2; }
+  [ -s "$m" ] || { echo "[rustle_pipeline] unannotated: the gene models $m are missing or empty" >&2; exit 2; }
+  if [ -z "$idx" ] && [ "$FASTA.splice.I8G.mmi" -nt "$FASTA" ]; then idx="$FASTA.splice.I8G.mmi"; fi
+  rs_run unannotated-copies --fasta "$FASTA" --annot "$GFF" --models "$m" --out "$OUT" --threads "$JOB_THREADS" \
+    ${idx:+--index "$idx"} ${BAM:+--bam "$BAM"} ${g:+--graphs "$g"} || { echo "[rustle_pipeline] unannotated failed" >&2; exit 1; }
+}
+
 stage_trees() {
   local rt="rs_run ren-trees" tree="${RUSTLE_TREES_TREE:-}" msa="${RUSTLE_TREES_MSA:-}" t="$OUT.trees"
   [ -n "$OUT" ] || { echo "[rustle_pipeline] trees needs --out" >&2; exit 2; }
@@ -1177,6 +1201,7 @@ case "$STAGE" in
   soto) stage_soto; exit 0;;
   expansions) stage_expansions; exit 0;;
   partialcopies) stage_partialcopies; exit 0;;
+  unannotated) stage_unannotated; exit 0;;
   trees) stage_trees; exit 0;;
 esac
 if [ "$STAGE" = index ]; then
@@ -1491,7 +1516,8 @@ case "${RUSTLE_RANKED_TAIL:-tables}" in 0|1|tables) ;; *) echo "[rustle_pipeline
 case "${RUSTLE_LONG_INTRON_RIVAL:-1}" in 0) ;; 1) command -v samtools > /dev/null || if [ -n "${RUSTLE_LONG_INTRON_RIVAL:-}" ]; then echo "[rustle_pipeline] RUSTLE_LONG_INTRON_RIVAL needs samtools on PATH" >&2; exit 2
      else echo "[rustle_pipeline] warning: no samtools on PATH, the long-intron rule (RUSTLE_LONG_INTRON_RIVAL) is skipped" >&2; RUSTLE_LONG_INTRON_RIVAL=0; fi ;;
   *) echo "[rustle_pipeline] RUSTLE_LONG_INTRON_RIVAL must be 0 or 1 (got '$RUSTLE_LONG_INTRON_RIVAL')" >&2; exit 2 ;; esac
-case "${RUSTLE_GTF_COUNTS:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_COUNTS must be 0 or 1 (got '$RUSTLE_GTF_COUNTS')" >&2; exit 2 ;; esac
+case "${RUSTLE_GTF_COUNTS:-2}" in 0|1|2) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_COUNTS must be 0, 1 or 2 (got '$RUSTLE_GTF_COUNTS')" >&2; exit 2 ;; esac
+case "${RUSTLE_TEMPLATE_SWITCH:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_TEMPLATE_SWITCH must be 0 or 1 (got '$RUSTLE_TEMPLATE_SWITCH')" >&2; exit 2 ;; esac
 case "${RUSTLE_FINAL_ENDS:-both}" in 0|3|5|both) ;; *) echo "[rustle_pipeline] RUSTLE_FINAL_ENDS must be 0, 3, 5 or both (got '$RUSTLE_FINAL_ENDS')" >&2; exit 2 ;; esac   # refused before any work (see final_ends)
 # RUSTLE_POLISH_SPLICED_SHARE / RUSTLE_POLISH_MONO_OVERLAP_RATIO (opt-in, r1801; unset or 0 = off, the same command)
 # RUSTLE_POLISH_SPLICED_SHARE: unset = 0.05, the default since row 1848 (user 2026-11-21, after row 1847); 0 = off, the command before
@@ -2344,6 +2370,13 @@ final_long_intron_rival() {
     mv -f "$OUT.final.rival.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.long_introns.log") -> $OUT.final.gtf ($OUT.long_introns.tsv)"
   else rm -f "$OUT.final.rival.tmp.gtf"; say "assemble: WARNING the long-intron rival filter failed (see $OUT.long_introns.log); $OUT.final.gtf keeps them"; fi
 }
+# RUSTLE_TEMPLATE_SWITCH (DEFAULT 1 since 2026-12-25, user, row 2631; 0 = off): FILE loses the transcripts of one intron with a direct repeat of >= 10 bases at its two
+# edges. A failure leaves FILE as it was.
+template_switch() {
+  [ "${RUSTLE_TEMPLATE_SWITCH:-1}" = 1 ] && [ -s "$1" ] || return 0
+  if rs_run template-switch "$1" "$FASTA" "$1.ts.tmp" > "$OUT.template_switch.log" 2>&1; then mv -f "$1.ts.tmp" "$1"; say "assemble: $(tail -1 "$OUT.template_switch.log") from $1"
+  else rm -f "$1.ts.tmp"; say "assemble: WARNING the template-switching filter failed (see $OUT.template_switch.log); $1 keeps them"; fi
+}
 # RUSTLE_FINAL_ENDS=3|5|both (DEFAULT both since 2026-12-15, user, row 2427; opt-in 2026-12-14): the supported-end rule of stage_ends on $OUT.final.gtf, last, so the rescued and
 # one-read models get it too. No second 3' models here (no genome passed). A failure leaves $OUT.final.gtf as it was.
 final_ends() {
@@ -2451,11 +2484,14 @@ ranked_list() {
 # Row 2499 (2026-12-19, user): cov / TPM recomputed on every transcript of $OUT.final.gtf from its reads, last (`rustle gtf-tpm`):
 # the rescues, the one-read tier and the guide add models without them, and the filters after copy_assign's TPM drop models, so
 # before this the values did not sum to 1e6 and 4 % (de novo) / 18 % (guided) of the models had none. A failure leaves the file as it was.
-# RUSTLE_GTF_COUNTS (row 2607; DEFAULT 1 since 2026-12-22, user; 0 = from `reads`, as before): the amounts come from the BAM, every primary read
+# RUSTLE_GTF_COUNTS (row 2607; 1 = the default from 2026-12-22 to 2026-12-25; 0 = from `reads`, as before): the amounts come from the BAM, every primary read
 # shared among the transcripts it fits (the counts of `rustle sample-counts`), and are also written as `count`. `reads` keeps the
 # reads that carry the whole chain, which the filters use: it leaves shortened reads out and has a tied read at every place it seeds.
+# RUSTLE_GTF_COUNTS=2 (DEFAULT since 2026-12-25, user, row 2623): a read that has a transcript's introns and only runs past its end counts for it too, and
+# PREFIX.final.genes.tsv / PREFIX.guided.genes.tsv hold amounts per gene that also take the reads sharing half of their introns.
 gtf_tpm() {
-  local how=(); [ "${RUSTLE_GTF_COUNTS:-1}" = 0 ] || how=(--bam "$BAM")
+  local how=(); [ "${RUSTLE_GTF_COUNTS:-2}" = 0 ] || how=(--bam "$BAM")
+  rm -f "${1%.gtf}.genes.tsv"; [ "${RUSTLE_GTF_COUNTS:-2}" != 2 ] || how+=(--genes "${1%.gtf}.genes.tsv")
   if [ ${#how[@]} != 0 ] && ! { rs_run gtf-tpm "$1" "$1.tpm.tmp" "${how[@]}" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; }; then
     say "WARNING counting the reads of $BAM on $1 failed (see $1.count.log); its TPM comes from the whole-chain reads alone"; mv -f "$1.tpm.log" "$1.count.log"; how=(); rm -f "$1.tpm.tmp"
   fi
@@ -2467,6 +2503,7 @@ gtf_tpm() {
 final_family_members() {
   rm -f "$OUT.family_members.gtf"; [ "${RUSTLE_FAMILY_MEMBERS:-1}" = 1 ] || return 0
   if [ -s "$OUT.ranked.gtf" ] && rs_run family-members "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" > "$OUT.family_members.log" 2>&1; then
+    template_switch "$OUT.family_members.gtf"
     if final_append "$OUT.family_members.gtf"; then say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; fi; [ ! -s "$OUT.family_members.gtf" ] || gtf_tpm "$OUT.final.gtf"
   else rm -f "$OUT.family_members.gtf"; say "assemble: WARNING the family member step failed (see $OUT.family_members.log); $OUT.final.gtf is without it"; fi
 }
@@ -2487,6 +2524,7 @@ layered_report() {
     final_ends
     final_noncanon
     final_long_intron_rival
+    template_switch "$OUT.final.gtf"
     gtf_tpm "$OUT.final.gtf"
     final_nmd
     ranked_list   # tier 1 = this final.gtf, after the ends, ptc and non-canonical steps
@@ -3913,6 +3951,7 @@ merged_env() {
   if [ "${RUSTLE_FINAL_ENDS:-both}" != both ]; then printf 'final_ends=%s\n' "$RUSTLE_FINAL_ENDS"; fi
   if [ -n "${RUSTLE_NONCANON:-}" ]; then printf 'noncanon=%s\n' "$RUSTLE_NONCANON"; fi
   if [ "${RUSTLE_FAMILY_MEMBERS:-1}" != 1 ]; then printf 'family_members=%s\n' "$RUSTLE_FAMILY_MEMBERS"; fi
+  if [ "${RUSTLE_TEMPLATE_SWITCH:-1}" != 1 ]; then printf 'template_switch=%s\n' "$RUSTLE_TEMPLATE_SWITCH"; fi
   if [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" != 1 ]; then printf 'long_intron_rival=%s\n' "$RUSTLE_LONG_INTRON_RIVAL"; fi
   if [ "${RP_ASM_JUNCTIONS:-strict}" != strict ]; then printf 'asm_junctions=%s\n' "$RP_ASM_JUNCTIONS"; fi
   if [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" != 0 ]; then printf 'unspliced_relatives=%s\n' "$RUSTLE_UNSPLICED_RELATIVES"; fi

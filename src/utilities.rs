@@ -271,6 +271,10 @@ pub enum Cmd {
         out: String,
         #[arg(long)]
         bam: Option<String>,
+        /// Row 2623, opt-in: a read that has a transcript's introns and only runs past its end counts for it; this file gets the
+        /// amounts per gene, where a read that shares at least half of its introns counts too
+        #[arg(long, requires = "bam")]
+        genes: Option<String>,
     },
     /// Reads in transcript orientation by their polyA tail, tail cut off: FASTQ on stdin -> FASTQ on stdout, counts on
     /// stderr (register 1973).; stage `map` runs it for ccs and ont-cdna.
@@ -495,6 +499,9 @@ pub enum Cmd {
     /// FINAL.gtf without the transcripts whose intron > 200 kb is a cross-copy jump, and the table of every such intron
     /// (register 2511, RUSTLE_LONG_INTRON_RIVAL).rs).
     LongIntronRival { bam: String, gtf: String, out_gtf: String, out_tsv: String, #[arg(default_value_t = 10)] window: i64, #[arg(default_value_t = 8)] threads: usize },
+    /// GTF without the transcripts of one intron that has a direct repeat of --min bases or more at its two edges
+    /// (template switching; register 2631, RUSTLE_TEMPLATE_SWITCH)
+    TemplateSwitch { gtf: String, fasta: String, out: String, #[arg(long, default_value_t = 10)] min: usize },
     /// IN.gtf + one single-exon model per place of unspliced reads that are spliced like a gene elsewhere (register 1995,
     /// RUSTLE_UNSPLICED_RELATIVES=1).rs).
     UnsplicedRelatives { gtf: String, bam: String, table: String, out: String, #[arg(default_value_t = 4)] threads: usize },
@@ -533,12 +540,16 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::ProteinBridge(a) => protein_bridge::run(a),
         Cmd::GtfPtc { gtf, fasta, out } => gtf_ptc::run(&gtf, &fasta, &out),
         Cmd::GtfNmd { gtf, fasta } => gtf_nmd::run(&gtf, &fasta),
-        Cmd::GtfTpm { gtf, out, bam } => {
+        Cmd::GtfTpm { gtf, out, bam, genes } => {
             let counts = match bam {
                 None => None,
                 Some(b) => {
                     let txs = count_transcripts(&gtf)?;
-                    let c = count_bam(&txs, &b, "BAM", rustle::sample_counts::Split::EmEnds)?;
+                    use rustle::sample_counts::Split;
+                    if let Some(g) = &genes {
+                        gene_amounts(&txs, &count_bam(&txs, &b, "genes", Split::EmEndsNear)?, g)?;
+                    }
+                    let c = count_bam(&txs, &b, "BAM", if genes.is_some() { Split::EmEndsPast } else { Split::EmEnds })?;
                     Some(txs.into_iter().map(|t| t.id).zip(c).collect())
                 }
             };
@@ -667,6 +678,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::Shiftdrop { gtf, bam, out, threads } => gtf_filters::shiftdrop(&gtf, &bam, &out, threads),
         Cmd::AltEnds { gtf, bam, fasta, out, threads } => gtf_filters::alt_ends(&gtf, &bam, &fasta, &out, threads),
         Cmd::LongIntronRival { bam, gtf, out_gtf, out_tsv, window, threads } => gtf_filters::long_intron_rival(&bam, &gtf, &out_gtf, &out_tsv, window, threads),
+        Cmd::TemplateSwitch { gtf, fasta, out, min } => gtf_filters::template_switch(&gtf, &fasta, &out, min),
         Cmd::UnsplicedRelatives { gtf, bam, table, out, threads } => gtf_filters::unspliced_relatives(&gtf, &bam, &table, &out, threads),
     }
 }
@@ -848,6 +860,17 @@ fn count_bam(txs: &[rustle::sample_counts::Tx], bam: &str, name: &str, split: ru
     }
     eprintln!("[sample-counts] {name}: seen {seen}, compatible {comp}, unassigned {}", seen - comp);
     Ok(c)
+}
+
+/// gene_id, count and TPM (count / sum of counts * 1e6) per gene, by gene id.
+fn gene_amounts(txs: &[rustle::sample_counts::Tx], counts: &[f64], out: &str) -> Result<()> {
+    let mut by = std::collections::BTreeMap::<&str, f64>::new();
+    for (t, c) in txs.iter().zip(counts) {
+        *by.entry(&t.gene).or_default() += c;
+    }
+    let total = by.values().sum::<f64>().max(f64::MIN_POSITIVE);
+    let rows: String = by.iter().map(|(g, c)| format!("{g}\t{c:.2}\t{:.6}\n", c / total * 1e6)).collect();
+    Ok(std::fs::write(out, format!("gene_id\tcount\tTPM\n{rows}"))?)
 }
 
 fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rustle::sample_counts::Split) -> Result<()> {
@@ -1062,7 +1085,7 @@ mod gtf_nmd {
 /// `gtf-ptc`: tags of multi-exon transcripts whose longest open frame stops early (register 1766). On seven ape samples chains
 /// with ptc "1" match RefSeq 3-5 times less often than the rest, but about half of the correct non-coding chains carry it: a tag
 /// to filter on, not a verdict.
-mod gtf_ptc {
+pub(crate) mod gtf_ptc {
     use anyhow::{bail, Context, Result};
     use std::collections::HashMap;
     use std::io::Write;

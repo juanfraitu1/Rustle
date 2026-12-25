@@ -398,6 +398,13 @@ pub enum Cmd {
     },
     /// Partial copies of named genes, located from the genes' own reads, and which are exons there (rows 2614, 2616, 2617).
     PartialCopies(partial_copies::Args),
+    /// Copies of known genes that the annotation does not have, from gene models or family graphs on the genome (row 2621).
+    UnannotatedCopies(unannotated::Args),
+    /// What `unannotated-copies` finds of copies that are known: annotated ones hidden, or planted ones with simulated reads.
+    UnannotatedBench {
+        #[command(subcommand)]
+        step: unannotated_bench::Step,
+    },
     /// IsoCon's test on the tied reads of each group of loci (register 1926).
     RecurrenceTest {
         gtf: String,
@@ -600,6 +607,8 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             _ => anyhow::bail!("panel-psv: table GENES.tsv GENOME.fa OUT.tsv ALLELES.fa [...] | label TABLE.tsv IN.bam OUT.tsv [--bam OUT.bam] [--threads N]"),
         },
         Cmd::PartialCopies(a) => partial_copies::run(&a),
+        Cmd::UnannotatedCopies(a) => unannotated::run(&a),
+        Cmd::UnannotatedBench { step } => unannotated_bench::run(step),
         Cmd::RecurrenceTest { gtf, bam, tab, fasta, out, alpha, min_test_ratio, threads, min_reads, max_patterns, ties, editing, editing_change } => recurrence::recurrence_test(&recurrence::Args {
             gtf: &gtf,
             bam: &bam,
@@ -641,6 +650,8 @@ mod bed12;
 mod group_counts;
 mod panel_psv;
 mod partial_copies;
+mod unannotated;
+mod unannotated_bench;
 mod locus_sequences;
 mod member_discovery;
 pub mod recurrence;

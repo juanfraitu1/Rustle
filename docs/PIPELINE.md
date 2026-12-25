@@ -1700,6 +1700,9 @@ target/release/utilities locus-bed run.gtf --out run --ref chr20_ref.gtf
 **Since 2026-12-22 (row 2607, user) this holds for `PREFIX.gtf` only.** In `PREFIX.final.gtf` and `PREFIX.guided.gtf` the amounts come from
 the BAM: `rustle gtf-tpm --bam` gives every primary read, a shortened one too, to the transcripts it fits (the EM of `sample-counts`) and
 writes `count`, `cov` and `TPM = count / Σ count * 1e6`. `reads` stays the number of reads with the whole chain. `RUSTLE_GTF_COUNTS=0` = as before.
+`RUSTLE_GTF_COUNTS=2` (the default since 2026-12-25, user, row 2623; `1` = the counting of 2026-12-22) also counts a read that has a transcript's introns and only runs past that
+transcript's own end, and writes `PREFIX.final.genes.tsv` (gene_id, count, TPM), where a read that fits no transcript but
+shares at least half of its introns with one, or lies more than 80 % inside one exon, counts for the gene.
 
 `TPM_i = reads_i / Σ reads * 1e6` — **not** length-normalised, because a long read is one molecule.
 Measured against StringTie's TPM on chr20: count-based ρ 0.879, length-normalised 0.714. On chr20 our
@@ -2240,6 +2243,10 @@ model of `PREFIX.final.gtf` moves to the most extended end that enough reads wit
 extended read (tag `ends_moved`; chains unchanged). LRGASP cDNA-PacBio: full matches with both ends at the annotated ends
 0.26 -> 0.45 (WTC11) and 0.29 -> 0.45 (mouse ES), known models with a 5' end at an annotated start or CAGE peak 0.78 -> 0.94,
 spliced SIRV precision 0.95 -> 0.98; simulated reads: wrong ends 377 -> 324 (human, bar not met), 190 -> 62 (mouse).
+A seventh default (2026-12-25, user, row 2631; `RUSTLE_TEMPLATE_SWITCH=0` off) drops the transcripts of one intron whose two edges carry
+a direct repeat of 10 bases or more, the sign of a reverse transcriptase that jumped. Seven libraries not used to find the rule:
+precision +0.0002 to +0.0013, at most 0.1 % of the correct transcripts lost.
+
 A sixth default (2026-12-19, user, row 2511; `RUSTLE_LONG_INTRON_RIVAL=0` off; needs samtools, skipped with a warning without it): a BAM mapped with `-G 400k` reaches many real
 introns over 200 kb (row 2415: +82 to +219 exact annotated chains) but, where a gene family sits in a cluster, also lets a read
 jump from one copy's exon to a neighbouring copy's. Such an intron is dropped (with the transcripts that carry it) when half or

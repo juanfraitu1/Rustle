@@ -1612,6 +1612,33 @@ copies), KB3781 fibroblast and OR6737 testis, descriptive:
     non-repeat sequence are given up; near-identical copies are undercounted (MAPQ >= 20); which sequence is the older one is not tested;
     an unmasked genome gives mostly repeats (the stage warns). Mapping is 8-15 times slower per read: for named genes only
     (21 human genes 9 min, 41 gorilla genes 7 min on one node). Gorilla MAPKBP1: its 8 partial copies on another chromosome, none an exon there.
+- **Copies the annotation does not have, genome-wide: stage `unannotated` (row 2621, 2026-12-24, opt-in).** Every coding
+  transcript of an annotation (or of the sample's own assembly) is aligned spliced to the genome; a place off all known exons
+  that keeps two exon junctions of its source is reported, spliced or intronless, with identity, extent, reading frame and reads.
+  `tools/rustle_pipeline.sh unannotated --fasta G --gff A --out P [--bam B]`, about 1.5 minutes per primate genome on 72 threads.
+  Tables `P.unannotated.tsv`, `P.unannotated.gtf`; `RUSTLE_UNANNOTATED_MODELS=assembly` searches with `P.final.gtf` and, when
+  stage `graph` was run, with the family graphs. Unlike `expansions` it needs no gene names and reads transcripts, not gene bodies.
+
+  | test (held out) | result | bar |
+  |---|---|---|
+  | planted copies at <= 10 % divergence found (seeds 2, 3) | 873 of 960 = 0.909 (whole genes 0.96, intronless 0.99, partial 0.78) | 0.90 holds |
+  | hidden recent paralogs found (half of one transcript) | 192 of 267 = 0.719 | 0.80 FAILS |
+  | hidden pseudogenes found | 2,150 of 5,114 = 0.420 | 0.33 holds |
+  | places on a gene or pseudogene of the full human annotation | 0.859 (same places moved 50 kb: 0.02); half of the bases on it: 0.66 | 0.80 holds |
+  | the same in gorilla / chimpanzee, RefSeq's pseudogenes hidden | 0.664 / 0.647 | 0.80 FAILS |
+  | transcribed planted copies called expressed / silent ones | 0.848 (0.963 of those found) / 0 of 663 | 0.90 FAILS / 0.05 holds |
+  | family graphs: complete copies of two joined members / false `complete` | +0.088 / +0.054; copies found +0 | +0.05 / 0.02 FAILS |
+
+  - Places the annotation lacks: CHM13 435, gorilla 2,871, chimpanzee 3,125. In the apes 0.84 / 0.81 of the places tested have a human
+    locus, and that locus is an annotated gene or pseudogene in 0.875 / 0.860 (moved 50 kb: 0.155 / 0.147): most are real
+    copies that RefSeq has not annotated there, chiefly processed pseudogenes. This check was made after the results (post hoc).
+  - Few are transcribed: with >= 3 testis reads and outside known genes 16 (human), 22 (gorilla), 31 (chimpanzee). SAY "unannotated
+    copies of known genes", not "new genes".
+  - Not found: two-exon pieces (one junction), copies beyond about 15 % divergence, copies of non-coding genes (`--noncoding`: 0.005
+    of such places were annotated), copies absent from the genome (stages `flag`, `placed`).
+  - The graph walk gives a better identity for a copy joined from two members (nearer the truth in 155 of 220); it finds no copy
+    that single transcripts miss, as in row 2103.
+  - Rerun: `rustle unannotated-bench hide | plant | score`.
 - **Which expansions only the DNA shows (row 2520, 2026-12-19).** Stage `expansions` on each genome, every copy labelled
   from the testis run of that species (row 2316's runs: human A119b on CHM13, gorilla OR6737, chimpanzee, bonobo).
   m / e / u = modelled by Rustle / expressed (>= 3 primary reads) but not modelled / unexpressed. Copies other than
