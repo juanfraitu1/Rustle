@@ -1,0 +1,21 @@
+# Row 2620: gene models of one species projected onto another: CAT, Liftoff, Rustle (2026-12-24, before any run)
+Purpose: a neutral public page tab (no winner named). Descriptive; no pass bar, no default depends on it.
+Source: RefSeq RS_2026_11 on CHM13 v2.0, curated transcripts only (NM_/NR_), genes protein_coding or lncRNA, GeneID at one locus.
+Targets: chimpanzee, gorilla, Sumatran orangutan (GCA_028858775.2, GCA_029281585.2, GCA_028885655.2).
+Same input for all: one GFF3, genomes extracted from the 8-way Cactus HAL that CAT reads.
+Tools at defaults: Liftoff 1.6.3; `rustle minilift lift` (a port of Liftoff's core: expect near-equal output); CAT 598c5979
+ (a) transMap only = its default mode, (b) + --augustus (AugustusTM, no RNA hints) = what its README recommends. Not used: CAT with RNA-seq/Iso-Seq.
+Truth: NCBI RefSeq annotation of the target + NCBI gene_orthologs (neither is made by the three tools).
+Measures, protein-coding genes with exactly one ortholog both ways, ortholog on a chromosome that is identical in both assembly versions:
+ M1 gene: on the ortholog (same strand, shares exonic bases with it) / only elsewhere / not placed.
+ M2 multi-exon transcripts of those genes: intron chain equal to a RefSeq chain of the target / other chain / not projected.
+ M3 distinct projected introns of those genes: share annotated in the target (all, denominators shown).
+ M4 coding transcripts of those genes: projected CDS starts ATG, ends in stop, no inner stop, length multiple of 3.
+ M5 wall time and cores (CAT's needs the finished genome alignment; that time is not in it).
+Ceiling for M2: a RefSeq chain the target annotation lacks counts against every tool alike.
+Added after the chimpanzee Liftoff / Rustle score was seen (descriptive, all tools alike): M2b genes with at least one transcript whose
+ chain equals a RefSeq chain; M1 split for genes with >= half of their exonic bases in CHM13 segmental duplications (SEDEF BED).
+Part 2 (2026-12-25, user: "yes" to a read-based section; written before the run): human testis assembly (A119b) lifted to PTR / GGO / PAB with
+ `rustle xlift lift`, compared with that ape's testis assembly and reads (`compare --bam --boundary`, defaults, rule of row 2317 not refit).
+ Report per intron: read in the ape / not used although enough reads (`lacks` that stands) / unclear (weak, shifted, moved) / no splice site / too few reads.
+ Check outside the rule: share of each class annotated by NCBI in the ape and in human. Expected: high for used, low in the ape for not used. Descriptive.

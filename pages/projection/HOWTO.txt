@@ -1,0 +1,22 @@
+Tab "Gene projection" (served file projection.html)
+===================================================
+Human curated RefSeq models (CHM13) projected onto chimpanzee, gorilla and Sumatran orangutan by CAT, Liftoff and `rustle minilift`, scored
+against NCBI's annotation of each ape and NCBI's ortholog table. Register row 2620; measures fixed beforehand in jobs/PREREG.txt.
+
+  python3 projection/build/build.py OUT/projection.html      (site.py runs it with the rest)
+
+Numbers come from tables/: score.T.json (jobs/score.py), loci.T.json (jobs/loci.py: which genes are drawn is a rule, see its header),
+input.tsv, reads.T.json (jobs/reads.sbatch T, then jobs/reads_table.py: classes of `rustle xlift compare` and examples by rule), sbds.json
+(jobs/pseudo.sbatch, then jobs/sbds.py; stops when Liftoff and Rustle place a copy differently). Typed by hand: time.tsv (from the logs) and commands.txt.
+pseudo_example.json and pseudo_counts.json (row 2625, 25 December 2026): second pseudogene example and the counts for all human coding genes;
+jobs/pseudo_all = the scripts as run, with fixed workspace paths (run.sbatch, score_a.py, pick.py = the example rule, example.py GENE OUT; rules in
+PREREG.md). `pseudogenes` in the counts = distinct annotated pseudogenes met, counted from the *.copies.tsv of score_a.py.
+Neutral page: tools in alphabetical order, drawn alike, colour = outcome, nothing worded as best. `rustle minilift` is a port of Liftoff's
+core; the page says so, near-equal numbers are expected.
+
+Recalculate: export PROJECTION_DIR (work folder with dl/, in/, runs/, jobs/ = a copy of jobs/), APE_GENOMES (TAG/TAG.fa + TAG_genomic.gff),
+CAT_PYTHON_ENV, BIND (paths to mount). dl/: apes8.hal (8-t2t-apes-2023v2.hal), hs1.refseq.gff.gz, gene_orthologs.gz. cat.sif =
+docker://quay.io/ucsc_cgl/cat:latest (binaries only; CAT itself runs from its source with python 3.7).
+  prep.py -> genomes.sbatch -> lift.sbatch T (each ape), cat.sbatch NAME [--augustus] -> score.sbatch, loci.sbatch TOOL=PATTERN ...
+The jobs ran on 24 December 2026 with fixed paths; in this form (paths from the environment) they are syntax-checked only.
+The read part also needs WORK_ROOT (folder with genomes/, reads/ and the testis assemblies named in reads.sbatch).

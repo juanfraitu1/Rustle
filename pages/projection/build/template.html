@@ -1,0 +1,83 @@
+<style>
+main{max-width:1400px;gap:1.9rem}section{gap:.7rem}footer{max-width:80ch}
+.key{display:flex;flex-wrap:wrap;gap:.2rem 1.1rem;font-size:.88rem;color:var(--muted)}.key i{display:inline-block;width:.75rem;height:.75rem;border-radius:2px;margin-right:.35rem}
+.grid{display:grid;grid-template-columns:minmax(10rem,15rem) repeat(3,minmax(0,1fr));gap:0 1.6rem}
+.grid>*{border-top:1px solid var(--line);padding:.6rem 0}.grid>.hd{border:0;font-weight:600;padding:.1rem 0 .4rem}.grid>.hd small{font-weight:400;color:var(--muted);display:block}
+.grid h3{font:500 1rem/1.25 var(--display);margin:0}.grid p{margin:.2rem 0 0;font-size:.8rem;line-height:1.35;color:var(--muted)}
+.r{display:grid;grid-template-columns:3.6rem 1fr 7.4rem;gap:.55rem;align-items:center;font-size:.8rem;line-height:1.55;font-variant-numeric:tabular-nums}.r .b{display:flex;gap:1px;height:.62rem}.r .b i{min-width:0}.r .v{text-align:right;white-space:nowrap}.r .v span{color:var(--muted)}
+.of{font-size:.74rem;color:var(--muted);text-align:right}
+.y{background:var(--accent)}.o{background:#d9a63a}.n{background:var(--line)}
+.ctl{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center}.ctl .seg button{padding:.45rem .8rem}select{font:inherit;font-size:.9rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:.45rem .5rem;max-width:100%}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#L{overflow-x:auto}#L svg{min-width:640px;width:100%;height:auto}#L svg text{font-size:12px}#L svg .q{fill:var(--muted)}
+table{border-collapse:collapse;font-size:.85rem;font-variant-numeric:tabular-nums}td,th{padding:.35rem .9rem .35rem 0;border-top:1px solid var(--line);text-align:left;vertical-align:top}th{font-weight:600;border-top:0}
+details{background:var(--panel);border:1px solid var(--line);border-radius:8px}summary{cursor:pointer;padding:.8rem .9rem;font-weight:600}details>div{padding:0 .9rem .9rem;overflow-x:auto}pre{font:400 .8rem/1.5 var(--mono);margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}.grid>.hd{display:none}.grid>.c{border:0;padding:.2rem 0 .5rem}.grid>.c::before{content:attr(data-s);font-size:.8rem;font-weight:600}}
+.t{margin:0;max-width:85ch;color:var(--muted)}.h3{font:600 .98rem/1.3 var(--body);margin:.6rem 0 0}
+#B,#B2{overflow-x:auto}#B svg,#B2 svg{min-width:760px}#B2 svg .q,#B svg .q,#E svg .q{fill:var(--muted)}
+.rb{display:grid;grid-template-columns:9.5rem 1fr;gap:.4rem .9rem;align-items:center;font-size:.85rem;margin-top:.8rem}.rb .b{display:flex;gap:1px;height:1.1rem}.rb .b i{min-width:2px}.rb .d{grid-column:2;display:flex;flex-wrap:wrap;gap:.1rem 1.2rem;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
+#E td{font-size:.85rem;vertical-align:middle}#E svg{width:300px;height:34px}#E .num{white-space:nowrap}
+@media(max-width:680px){.rb{grid-template-columns:1fr}.rb .d{grid-column:1}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Gene models from one species to another</h1>
+<p style="margin:0;max-width:75ch">Human RefSeq models (CHM13) projected onto three ape genomes and compared with NCBI's own annotation of each ape. Same models and same genomes for every tool.</p></header>
+<section><div class="key" id="K"></div><div class="card"><div class="grid" id="G"></div></div></section>
+<section><h2>One gene, every projection</h2><div class="ctl"><div class="seg" id="S"></div><select id="P" aria-label="Gene"></select></div><div class="card" id="L"></div><p class="of" style="text-align:left;margin:0" id="W"></p></section>
+<section><h2>A pseudogene found from its gene: <i>SBDS</i></h2><p class="t">With extra copies allowed, the human gene also lands on a second place in chimpanzee and gorilla: the gene NCBI calls an SBDS-like pseudogene. Liftoff and Rustle place it on the same bases; CAT's default output holds one <i>SBDS</i> per ape.</p><div class="card" id="B"></div>
+<h3 class="h3"><!--EXH--></h3><p class="t"><!--EXT--></p><div class="card" id="B2"></div>
+<h3 class="h3">All human protein-coding genes</h3><div class="card scroll"><table id="Q"></table></div><p class="of" style="text-align:left;margin:0"><!--QNOTE--></p></section>
+<section><h2>What the ape's own reads say</h2><p class="t">Rustle can also check the lift against RNA. Here the introns of its human testis assembly are lifted to each ape and looked up in that ape's testis reads.</p><div class="card"><div class="key" id="RK"></div><div id="R"></div></div>
+<h3 class="h3">Introns human uses and the ape does not</h3><div class="ctl"><div class="seg" id="ES"></div></div><div class="card scroll"><table id="E"></table></div><p class="of" style="text-align:left;margin:0"><!--EXNOTE--></p></section>
+<section><h2>How each places a gene</h2><div class="card scroll"><table id="H"></table></div></section>
+<section><details><summary>Commands</summary><div><pre><!--CMD--></pre></div></details></section>
+<footer><!--FOOT--></footer>
+</main>
+<script>
+{const D=/*DATA*/;
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"),N=x=>x.toLocaleString("en-US"),pc=(a,b)=>(100*a/b).toFixed(1)+" %";
+$("K").innerHTML=[["y","agrees with NCBI, or intact"],["o","projected, but differs"],["n","not projected"]].map(k=>`<span><i class="${k[0]}"></i>${k[1]}</span>`).join("");
+$("G").innerHTML=`<div class="hd"></div>`+D.sp.map(s=>`<div class="hd">${s[1]}<small>${s[2]}</small></div>`).join("")+D.rows.map(r=>`<div><h3>${r.t}</h3><p>${r.p}</p></div>`+r.v.map((c,i)=>`<div class="c" data-s="${D.sp[i][1]}">`+c.map((v,j)=>{const t=v[0]+v[1]+v[2],tip=`${D.tools[j]}: ${N(v[0])} of ${N(t)}; differs ${N(v[1])}; not projected ${N(v[2])}`;
+return`<div class="r" title="${tip}"><span>${D.tools[j]}</span><span class="b" role="img" aria-label="${tip}">${["y","o","n"].map((k,m)=>v[m]?`<i class="${k}" style="width:${100*v[m]/t}%"></i>`:"").join("")}</span><span class="v">${pc(v[0],t)} <span>${N(v[0])}</span></span></div>`}).join("")+`<div class="of">${r.of[i]}</div></div>`).join("")).join("");
+$("H").innerHTML=`<tr>${D.how[0].map(h=>`<th>${h}</th>`).join("")}</tr>`+D.how.slice(1).map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("");
+let s=0,g=0;const OUT={same:"as NCBI",other:"another intron chain",elsewhere:"at another place",none:"not projected"};
+function menu(){$("S").innerHTML=D.sp.map((x,i)=>`<button data-i="${i}" aria-pressed="${i===s}">${x[1]}</button>`).join("");
+ $("P").innerHTML=D.loci[s].map((l,i)=>`<option value="${i}">${esc(l.gene)} · ${l.out.every(o=>o==="same")?"all as NCBI":"tools differ"}</option>`).join("");$("P").value=g}
+function draw(){const l=D.loci[s][g],W=1100,X=190,E=1090,H=34,ref=l.ref,lo=Math.min(ref[2][0][0],...D.tools.flatMap(t=>l.rows[t]).filter(r=>r[0]===ref[0]&&r[2][0][0]<ref[2].at(-1)[1]&&r[2].at(-1)[1]>ref[2][0][0]).map(r=>r[2][0][0])),
+ hi=Math.max(ref[2].at(-1)[1],...D.tools.flatMap(t=>l.rows[t]).filter(r=>r[0]===ref[0]&&r[2][0][0]<ref[2].at(-1)[1]&&r[2].at(-1)[1]>ref[2][0][0]).map(r=>r[2].at(-1)[1]));
+ const intr=e=>e.slice(1).map((x,i)=>e[i][1]+"-"+x[0]),known=new Set(intr(ref[2]));
+ const model=(e,st,y,a,b,flip,cmp)=>{const f=p=>{const u=(p-a)/(b-a);return X+(E-X)*(flip?1-u:u)};let o="";
+  e.slice(1).forEach((x,i)=>{const same=!cmp||known.has(e[i][1]+"-"+x[0]);o+=`<line x1="${f(e[i][1]).toFixed(1)}" x2="${f(x[0]).toFixed(1)}" y1="${y}" y2="${y}" stroke="${same?"var(--muted)":"#d9a63a"}" stroke-width="${same?1.2:3}"/>`});
+  e.forEach(x=>{const p=f(x[0]),q=f(x[1]);o+=`<rect x="${Math.min(p,q).toFixed(1)}" y="${y-7}" width="${Math.max(2,Math.abs(q-p)).toFixed(1)}" height="14" fill="${cmp===null?"var(--muted)":"var(--ink)"}"/>`});return o};
+ let y=20,o="";const row=(a,b,body)=>{o+=`<text x="0" y="${y-1}">${esc(a)}</text><text class="q" x="0" y="${y+12}" style="font-size:10.5px">${esc(b)}</text>${body}`;y+=H},flip=ref[1]==="-",he=l.human[2];
+ row("Human model",l.tx,model(he,l.human[1],y,he[0][0],he.at(-1)[1],l.human[1]==="-",null));
+ D.tools.forEach((t,i)=>{const r=l.rows[t],here=r.filter(x=>x[0]===ref[0]&&x[2][0][0]<=hi&&x[2].at(-1)[1]>=lo);
+  row(t,OUT[l.out[i]],here.length?here.slice(0,1).map(x=>model(x[2],x[1],y,lo,hi,flip,true)).join(""):`<text class="q" x="${X}" y="${y+4}">${r.length?`placed on ${esc(r[0][0])} at ${N(r[0][2][0][0])}`:"no projection of this transcript"}</text>`)});
+ row("NCBI, "+D.sp[s][1].toLowerCase(),ref[3],model(ref[2],ref[1],y,lo,hi,flip,false));
+ $("L").innerHTML=`<svg viewBox="0 0 ${W} ${y-8}" role="img" aria-label="${esc(l.gene)}: human model, projections and NCBI model">${o}</svg>`;
+ $("W").textContent=`Transcription left to right; ${ref[0]}:${N(lo)}-${N(hi)}. Yellow intron: not in the NCBI transcript shown, the closest one.`}
+// SBDS: one row per place, transcription left to right, all rows on one scale
+const copies=(S,box_id,what)=>{const HL=S[0].len,L=Math.max(...S.map(r=>r.place[2]-r.place[1])),nm={Human:"Human",PTR:"Chimpanzee",GGO:"Gorilla",PAB:"Sumatran orangutan"};let y=18,o="",prev="";
+ S.forEach(r=>{const copy=r.sp!=="Human"&&(r.ncbi||r.sp===prev);prev=r.sp;const[c,a,b,st]=r.place,f=p=>250+520*(st==="-"?b-p:p-a)/L,cut=r.stop*3<r.len-3,ok=!cut&&r.len%3===0;
+  o+=`<text x="0" y="${y}" style="font-weight:600">${nm[r.sp]}${copy?(r.ncbi?", "+r.ncbi:", second copy"):""}</text><text class="q" x="0" y="${y+13}" style="font-size:10.5px">${esc(c)}:${N(a)}${r.id?` · ${(100*r.id).toFixed(1)} % identical`:""}</text><line x1="${f(st==="-"?b:a)}" x2="${f(st==="-"?a:b)}" y1="${y}" y2="${y}" stroke="var(--muted)"/>`;
+  const box=(e,h,op)=>e.forEach(x=>{const p=f(x[0]),q=f(x[1]);o+=`<rect x="${Math.min(p,q).toFixed(1)}" y="${y-h/2}" width="${Math.max(3,Math.abs(q-p)).toFixed(1)}" height="${h}" fill="${ok?"var(--accent)":"#c98a1b"}" opacity="${op}"/>`});box(r.exons,8,.45);box(r.cds,16,1);
+  if(cut)o+=`<path d="M${f(r.stop_pos)-5} ${y-20}h10l-5 8z" fill="var(--ink)"/>`;
+  const bad=r.sites.map((q,i)=>[q,i+1]).filter(q=>q[0]!=="GTAG").map(q=>`intron ${q[1]} ${q[0].slice(0,2)}–${q[0].slice(2)}`);
+  o+=`<text x="790" y="${y}">${ok?`intact, ${r.len/3-1} amino acids`:`stop at codon ${r.stop} (▼)${r.len<HL?`, ${HL-r.len} coding bases fewer`:r.len>HL?`, ${r.len-HL} coding bases more`:""}`}</text>${bad.length?`<text class="q" x="790" y="${y+13}" style="font-size:10.5px">splice site changed: ${bad.join(", ")}</text>`:""}`;y+=42});
+ $(box_id).innerHTML=`<svg viewBox="0 0 1100 ${y-14}" role="img" aria-label="${what}: exons, stop codon and splice sites">${o}</svg>`};
+copies(D.sbds,"B","SBDS and its second copies");copies(D.ex.rows,"B2",D.ex.gene+" and the pseudogenes its extra copies meet");
+$("Q").innerHTML=D.counts.map((r,i)=>`<tr>${r.map(c=>`<${i?"td":"th"}>${c}</${i?"td":"th"}>`).join("")}</tr>`).join("");
+const RC=[["used","read in the ape","var(--accent)"],["not_used","not used, although enough reads","#c2603a"],["unclear","unclear","#d9a63a"],["no_site","no splice site at the place","#8b6f9e"],["few","too few reads to say","var(--line)"]];
+$("RK").innerHTML=RC.map(k=>`<span><i style="background:${k[2]}"></i>${k[1]}</span>`).join("");
+$("R").innerHTML=`<div class="rb">`+D.reads.map((r,i)=>`<b>${D.sp[i][1]}</b><div class="b" role="img" aria-label="${RC.map(k=>k[1]+" "+N(r.n[k[0]])).join(", ")}">${RC.map(k=>`<i style="width:${100*r.n[k[0]]/r.total}%;background:${k[2]}"></i>`).join("")}</div><div class="d">${RC.map(k=>`<span>${k[1]} ${N(r.n[k[0]])}</span>`).join("")}<span style="color:var(--ink)">NCBI annotates in this ape: ${pc(r.ape.used,r.n.used)} of those read, ${pc(r.ape.not_used,r.n.not_used)} of those not used</span></div>`).join("")+`</div>`;
+let es=0;function exs(){$("ES").innerHTML=D.sp.map((x,i)=>`<button data-i="${i}" aria-pressed="${i===es}">${x[1]}</button>`).join("");
+ $("E").innerHTML=`<tr><th>Gene</th><th>Human reads with the intron</th><th>Ape reads across the place</th><th>with it</th><th>Human intron, and what most ape reads do</th></tr>`+D.reads[es].examples.map(x=>{const[a,b]=x.ape.split(":")[1].split("-").map(Number),top=x.top[0],J=top[0],lo=Math.min(a,...J.map(j=>j[0]))-1,hi=Math.max(b,...J.map(j=>j[1]))+1,pad=.06*(hi-lo),f=p=>40+255*(p-lo+pad)/(hi-lo+2*pad);
+  const lane=(js,y,c)=>{let o="",p=40;const E=295;[...js].sort((u,v)=>u[0]-v[0]).forEach(j=>{const u=Math.max(40,f(j[0])),v=Math.min(E,f(j[1]));o+=`<rect x="${p}" y="${y-4}" width="${Math.max(1.5,u-p)}" height="8" fill="${c}"/><line x1="${u}" x2="${v}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="1.3"/>`;p=v});return o+`<rect x="${p}" y="${y-4}" width="${Math.max(1.5,E-p)}" height="8" fill="${c}"/>`};
+  return`<tr><td><i>${esc(x.gene)}</i></td><td class="num">${N(x.human_reads)} (${Math.round(100*x.human_share)} %)</td><td class="num">${N(x.across)}</td><td class="num">${x.use}</td><td><svg viewBox="0 0 300 34" role="img" aria-label="human intron ${x.human}; ape ${x.ape}; ${top[1]} of ${x.across} reads: ${J.length?J.map(j=>j.join("-")).join(", "):"read through"}"><text class="q" x="0" y="12" style="font-size:9.5px">human</text><text class="q" x="0" y="29" style="font-size:9.5px">ape</text>${lane([[a-1,b]],9,"var(--muted)")}${lane(J,26,"var(--ink)")}</svg></td></tr>`}).join("")}
+$("ES").onclick=e=>{if(e.target.dataset.i){es=+e.target.dataset.i;exs()}};exs();
+$("S").onclick=e=>{if(e.target.dataset.i){s=+e.target.dataset.i;g=0;menu();draw()}};$("P").onchange=e=>{g=+e.target.value;draw()};menu();draw()}
+</script>
+</body>
+</html>

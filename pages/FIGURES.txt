@@ -20,6 +20,7 @@ Comparison: SQANTI3                        tables/score/*/sqanti.json, prev/cat_
 Comparison: class codes                    tables/classes/counts.json                           classes_build.py
 Comparison: quantification                 tables/quant/                                        quant_build.py
 Comparison: phasing                        tables/phased/{results,one_copy,recall}.json         phased_page.py, phased_build.py
+Gene models between species: all          projection/tables/{score,loci,reads}.T.json, sbds.json, pseudo_{example,counts}.json, time.tsv      projection/build/build.py
 SD genes: what a Soto family is            soto/tables/family_meaning.json                      soto/build/families.py
 SD genes: Soto genes                       soto/tables/{a1,hg}.{s1c,f80}, cells.tsv, embedded/soto_families.json   soto/build/page.py
 SD genes: multicopy families               soto/tables/{copies,sex}.*.tsv, ledger.tsv, embedded/multicopy.json     patch.py, page.py

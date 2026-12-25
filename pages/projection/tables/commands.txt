@@ -1,0 +1,18 @@
+# CAT, commit 598c5979, default mode; alignment: 8-t2t-apes-2023v2.hal (UCSC)
+luigi --module cat RunCat --hal=8-t2t-apes-2023v2.hal --ref-genome=hs1 --target-genomes='("GCA_028858775.2","GCA_029281585.2","GCA_028885655.2")' --config=config --binary-mode local --local-scheduler --workers=12 --maxCores=24
+
+# Liftoff 1.6.3
+liftoff -g human.gff3 -o liftoff.gff3 -p 32 ape.fa human.fa
+
+# Rustle
+rustle minilift lift human.fa human.gff3 ape.fa rustle.gff3 --threads 32
+
+# Rustle, from its own assembly instead of an annotation
+rustle xlift lift human.final.gtf human.fa ape.fa OUT
+
+# SBDS: extra copies at 90 % identity or more
+liftoff -g panel.gff3 -o liftoff.gff3 -copies -sc 0.9 -p 32 ape.fa human.fa
+rustle minilift lift human.fa panel.gff3 ape.fa rustle.gff3 --copies --copy-id 0.9 --threads 32
+
+# the ape's reads (after rustle xlift lift)
+rustle xlift compare OUT ape.final.gtf --bam ape.bam --boundary human.final.gtf,human.fa,ape.fa

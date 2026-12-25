@@ -1,0 +1,150 @@
+{
+ "human": {
+  "Liftoff": {
+   "copies": 285,
+   "classes": {
+    "pseudogene": 184,
+    "nothing annotated": 36,
+    "protein_coding": 62,
+    "other gene": 3
+   },
+   "parents_with_pseudogene": 117,
+   "with_ncbi_parent": 118,
+   "parent_right": 61,
+   "recall": {
+    "no type": [
+     1,
+     428
+    ],
+    "other": [
+     1,
+     55
+    ],
+    "processed": [
+     7,
+     8107
+    ],
+    "unprocessed": [
+     52,
+     1822
+    ]
+   },
+   "pseudogenes": 184
+  },
+  "Rustle": {
+   "copies": 8492,
+   "classes": {
+    "pseudogene": 695,
+    "protein_coding": 6897,
+    "nothing annotated": 887,
+    "other gene": 13
+   },
+   "parents_with_pseudogene": 302,
+   "with_ncbi_parent": 401,
+   "parent_right": 108,
+   "recall": {
+    "no type": [
+     2,
+     428
+    ],
+    "other": [
+     2,
+     55
+    ],
+    "processed": [
+     10,
+     8107
+    ],
+    "unprocessed": [
+     95,
+     1822
+    ]
+   },
+   "pseudogenes": 239
+  }
+ },
+ "PTR": {
+  "Liftoff": {
+   "copies": 514,
+   "classes": {
+    "protein_coding": 321,
+    "nothing annotated": 111,
+    "pseudogene": 80,
+    "other gene": 2
+   },
+   "parents_with_pseudogene": 43,
+   "with_ncbi_parent": 0,
+   "parent_right": 0,
+   "pseudogenes": 72
+  },
+  "Rustle": {
+   "copies": 8204,
+   "classes": {
+    "protein_coding": 4079,
+    "pseudogene": 249,
+    "nothing annotated": 3865,
+    "other gene": 11
+   },
+   "parents_with_pseudogene": 119,
+   "with_ncbi_parent": 0,
+   "parent_right": 0,
+   "pseudogenes": 100
+  }
+ },
+ "GGO": {
+  "Liftoff": {
+   "copies": 495,
+   "classes": {
+    "pseudogene": 88,
+    "protein_coding": 306,
+    "nothing annotated": 91,
+    "other gene": 10
+   },
+   "parents_with_pseudogene": 53,
+   "with_ncbi_parent": 0,
+   "parent_right": 0,
+   "pseudogenes": 85
+  },
+  "Rustle": {
+   "copies": 7185,
+   "classes": {
+    "protein_coding": 4623,
+    "pseudogene": 268,
+    "nothing annotated": 2275,
+    "other gene": 19
+   },
+   "parents_with_pseudogene": 157,
+   "with_ncbi_parent": 0,
+   "parent_right": 0,
+   "pseudogenes": 128
+  }
+ },
+ "PAB": {
+  "Liftoff": {
+   "copies": 891,
+   "classes": {
+    "protein_coding": 249,
+    "pseudogene": 81,
+    "nothing annotated": 558,
+    "other gene": 3
+   },
+   "parents_with_pseudogene": 35,
+   "with_ncbi_parent": 0,
+   "parent_right": 0,
+   "pseudogenes": 81
+  },
+  "Rustle": {
+   "copies": 6609,
+   "classes": {
+    "protein_coding": 2098,
+    "pseudogene": 287,
+    "nothing annotated": 4221,
+    "other gene": 3
+   },
+   "parents_with_pseudogene": 87,
+   "with_ncbi_parent": 0,
+   "parent_right": 0,
+   "pseudogenes": 134
+  }
+ }
+}

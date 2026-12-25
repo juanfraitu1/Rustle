@@ -1,0 +1,150 @@
+{
+ "target": "PTR",
+ "genes": 17807,
+ "multi": 73557,
+ "coding_intact_in_human": 66739,
+ "coding": 66993,
+ "genes_sd": 1141,
+ "genes_multi": 17120,
+ "tools": {
+  "CAT": {
+   "g_ortholog": 17753,
+   "sd_ortholog": 1109,
+   "g_elsewhere": 45,
+   "sd_elsewhere": 29,
+   "g_none": 9,
+   "sd_none": 3,
+   "t_same": 33797,
+   "t_other": 39533,
+   "t_none": 227,
+   "genes_with_same": 15095,
+   "c_intact": 64416,
+   "c_broken": 2137,
+   "c_none": 186,
+   "introns": 229279,
+   "introns_annotated": 196920,
+   "tx_out": 89699,
+   "genes_out": 26086,
+   "unknown_tx": 0
+  },
+  "Liftoff": {
+   "g_ortholog": 17737,
+   "sd_ortholog": 1099,
+   "g_elsewhere": 59,
+   "sd_elsewhere": 33,
+   "g_none": 11,
+   "sd_none": 9,
+   "t_same": 34545,
+   "t_other": 38984,
+   "t_none": 28,
+   "genes_with_same": 15380,
+   "c_intact": 64460,
+   "c_broken": 2257,
+   "c_none": 22,
+   "introns": 228212,
+   "introns_annotated": 197178,
+   "tx_out": 90105,
+   "genes_out": 26165,
+   "unknown_tx": 0
+  },
+  "Rustle": {
+   "g_ortholog": 17733,
+   "sd_ortholog": 1102,
+   "g_none": 23,
+   "sd_none": 13,
+   "g_elsewhere": 51,
+   "sd_elsewhere": 26,
+   "t_same": 34538,
+   "t_other": 38967,
+   "t_none": 52,
+   "genes_with_same": 15374,
+   "c_intact": 64448,
+   "c_broken": 2246,
+   "c_none": 45,
+   "introns": 228129,
+   "introns_annotated": 197123,
+   "tx_out": 89860,
+   "genes_out": 26053,
+   "unknown_tx": 0
+  }
+ },
+ "patterns_genes": [
+  [
+   "ortholog|ortholog|ortholog",
+   17695
+  ],
+  [
+   "ortholog|elsewhere|elsewhere",
+   27
+  ],
+  [
+   "elsewhere|ortholog|ortholog",
+   20
+  ],
+  [
+   "elsewhere|elsewhere|elsewhere",
+   19
+  ],
+  [
+   "ortholog|ortholog|none",
+   9
+  ],
+  [
+   "none|ortholog|ortholog",
+   8
+  ],
+  [
+   "ortholog|elsewhere|ortholog",
+   8
+  ],
+  [
+   "ortholog|none|none",
+   8
+  ],
+  [
+   "ortholog|elsewhere|none",
+   2
+  ],
+  [
+   "elsewhere|ortholog|elsewhere",
+   2
+  ],
+  [
+   "ortholog|ortholog|elsewhere",
+   2
+  ],
+  [
+   "ortholog|none|ortholog",
+   1
+  ],
+  [
+   "none|elsewhere|none",
+   1
+  ],
+  [
+   "elsewhere|elsewhere|ortholog",
+   1
+  ],
+  [
+   "elsewhere|none|none",
+   1
+  ],
+  [
+   "ortholog|none|elsewhere",
+   1
+  ],
+  [
+   "elsewhere|ortholog|none",
+   1
+  ],
+  [
+   "elsewhere|elsewhere|none",
+   1
+  ]
+ ],
+ "order": [
+  "CAT",
+  "Liftoff",
+  "Rustle"
+ ]
+}
