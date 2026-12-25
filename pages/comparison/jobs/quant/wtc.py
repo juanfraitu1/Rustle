@@ -34,12 +34,13 @@ for name, p, how in SET['P']:
         print(name, i, 'models', n, 'spike share', round(sum(lo.values()) / 1e6, 4), flush=True)
 def fit(t, e):
     k = np.median(e[e > 0] / t[e > 0]) if (e > 0).any() else 1; lt, le = np.log2(t + 1), np.log2(e + 1); t1, e1 = t / t.sum() * 1e6, e / max(e.sum(), 1e-9) * 1e6
-    return dict(n=len(t), quantified=float((e > 0).mean()), SCC=float(spearmanr(t, e).correlation) if t.std() else None, MRD=float(np.median(np.abs(e1 - t1) / t1)), within20rel=float((np.abs(e / k - t) <= .2 * t).mean()), within2x=float(((e / k <= 2 * t) & (2 * e / k >= t)).mean()))
+    return dict(n=len(t), quantified=float((e > 0).mean()), SCC=float(spearmanr(t, e).correlation) if t.std() else None, MRD=float(np.median(np.abs(e1 - t1) / t1)), within20rel=float((np.abs(e / k - t) <= .2 * t).mean()), within2x=float(((e / k <= 2 * t) & (2 * e / k >= t)).mean()),
+                off=float(np.median(np.abs(e / k - t)[e > 0] / t[e > 0])) if (e > 0).any() else None)          # typical error of the found ones, after one scale factor per tool
 loci = sorted({by[t][0] for t in truth}); lt = np.array([sum(truth[t] for t in truth if by[t][0] == c) for c in loci]); ks = sorted(ck); tt = np.array([sum(truth[t] for t in ck[k]) for k in ks]); kk = np.array([kind(ck[k][0]) for k in ks])
 for name, R in est.items():
     r = {}
     for lab, f in (('loci', lambda x: (lt, np.array([x[1][c] for c in loci]))), ('transcripts', lambda x: (tt, np.array([x[0][k] for k in ks])))):
-        V = [f(x) for x in R]; r[lab] = {m: np.mean([fit(*v)[m] for v in V if fit(*v)[m] is not None]).item() for m in ('quantified', 'SCC', 'MRD', 'within20rel', 'within2x')}; r[lab]['n'] = len(V[0][0])
+        V = [f(x) for x in R]; r[lab] = {m: np.mean([fit(*v)[m] for v in V if fit(*v)[m] is not None]).item() for m in ('quantified', 'SCC', 'MRD', 'within20rel', 'within2x', 'off')}; r[lab]['n'] = len(V[0][0])
         if lab == 'transcripts':
             for K in ('spliced SIRV', 'long SIRV', 'ERCC'): m = kk == K; r[K] = dict(n=int(m.sum()), **{x: float(np.mean([fit(v[0][m], v[1][m])[x] for v in V])) for x in ('quantified', 'within2x')})
         else: E = np.mean([v[1] for v in V], 0); out['spike_points'][name] = [[c, float(a), float(b)] for c, a, b in zip(loci, lt, E)]
@@ -48,7 +49,7 @@ for name, R in est.items():
         o = {}
         for lab, j in (('loci', 2), ('transcripts', 3)):
             A = np.array([[x[j][k] for x in R] for k in set().union(*(x[j] for x in R))]); m = A.mean(1) >= 1; A = A[m]; B = np.log2(A + 1); cv = B.std(1, ddof=1) / B.mean(1)
-            o[lab] = dict(n=int(m.sum()), IM=float(np.sqrt((cv ** 2).mean())), CM=float(np.mean([((A[:, a] >= 1) == (A[:, b] >= 1)).mean() for a, b in itertools.combinations(range(3), 2)])), all3=float((A > 0).all(1).mean()), SCC=float(np.mean([spearmanr(A[:, a], A[:, b]).correlation for a, b in itertools.combinations(range(3), 2)])))
+            o[lab] = dict(n=int(m.sum()), IM=float(np.sqrt((cv ** 2).mean())), CM=float(np.mean([((A[:, a] >= 1) == (A[:, b] >= 1)).mean() for a, b in itertools.combinations(range(3), 2)])), all3=float((A > 0).all(1).mean()), off=float(np.mean([np.median(np.abs(x - y) / x) for a, b in itertools.permutations(range(3), 2) for m in [(A[:, a] > 0) & (A[:, b] > 0)] for x, y in [(A[m, a], A[m, b])]])), SCC=float(np.mean([spearmanr(A[:, a], A[:, b]).correlation for a, b in itertools.combinations(range(3), 2)])))
         out['rep'][name] = o
 json.dump(out, open(J + '/out/wtc.json', 'w'))
 for n in out['spike']: print(n, {k: {a: round(b, 3) for a, b in v.items()} for k, v in out['spike'][n].items() if isinstance(v, dict)})

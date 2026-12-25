@@ -1,10 +1,12 @@
-Tab "Assembly and quantification" (served file performance.html)
-================================================================
-One page for what were the tabs Simulations, Assembler comparison and Quantification (user, 24 Dec 2026): the same measures on every
-dataset, simulated beside real, few words. The old pages are still built and served; they open as closed sections at the bottom
-(#simulations, #comparison, #quantification, #lrgasp), so their HOWTOs and tables stay as they are.
+Tabs "Assembly" (served file performance.html, #performance) and "Quantification" (quantification.html, #quantification)
+==================================================================================================================
+Two tabs of one layout (user, 24 Dec 2026), made by one builder and one template, so a change of the layout reaches both. Both have the
+same switches, two columns, groups and dataset names, then one bar per tool, then the values. Left column: precision | amount within
+2-fold, of those found (or rank agreement); right column: share found. A choice of alignments or of lines / scatter carries over to the other tab.
+The six human and ape simulated libraries are in both tabs, from the same runs (comparison/tables/quant). Fly, mouse, zebrafish and yeast
+are in Assembly only: no amounts were scored on them. The old pages open as closed sections (#simulations, #comparison, #lrgasp; quant.html).
 
-  python3 performance/build/build.py OUT/performance.html      (site.py runs it with the rest)
+  python3 performance/build/build.py OUT_DIR      (site.py runs it with the rest)
 
 build.py holds no numbers. It reads
   pseudocode/simulations/tables   scores.end2.tsv (primary), fair/SET.txt (secondary), guided/SET.classes.txt (annotation), SIRV, ERCC, SQANTI3
@@ -20,3 +22,17 @@ and stops when known transcripts by SQANTI3 and by intron chain differ by more t
 fair/ and guided/*.classes.txt come from pseudocode/simulations/jobs/03_multimap.sbatch.
 
 Neutral page (user, 24 Dec 2026): tools in alphabetical order, drawn alike, every number printed, nothing marked or worded as best.
+
+Quantification since 25 Dec 2026 (user: "within 2-fold" is too abstract for the advisor): the chart shows the typical error per 100 (median |amount - truth| / truth
+of the found ones; MRD_reported of quant/*.nomt.json, `off` of wtc.json, MRD of quant.B.json) and found of 100. Rank agreement is in Details only.
+Section "How the true amount is known" the table "How close are the amounts to the truth?" (wording kept calm on purpose, user 25 Dec) and, under Details, "Real reads: one tool against another" are written by build.py from the tables; change the sentence on the simulated reads
+there when the simulated libraries change. quant/agree.json = one entry per sample of comparison/jobs/quant/agree.py (tools' real runs, view p); it needs the
+FLAIR counts file and IsoQuant TPM file beside the GTFs, and Rustle amounts of $PAGES_RUNS/runs/STEM/pri/x.final.gtf: run it again when Rustle's counting changes.
+wtc.json must come from the wtc.py of 25 Dec or later (key `off`).
+quant/SET.classes.tsv = where the reads of a simulated library come from (sim.py); quant/threshold.json = the assembly scores with an unannotated
+transcript counted from 2 whole reads instead of 5 (comparison/jobs/quant/threshold.py): the sentence below the charts is computed from it.
+Human and apes twice since 25 Dec 2026 (user): RefSeq (score/ID/tab1.txt, fair.tab.txt) and CAT (score/ID/cat/, same runs); no CAT scores exist for the runs with a partial annotation.
+comparison/tables/annotations.tsv = how much the two annotations share and how much of RefSeq is curated (comparison/jobs/annotations.py; CAT GTFs: comparison/HOWTO.txt).
+IsoQuant since 25 Dec 2026 (user): every real and simulated set rerun with --polya_trimmed list:IDS ("+" per read, as in pseudocode/lrgasp/jobs/07_tools.sbatch), because the
+reads are tail-trimmed; before, only A119b / OR6737 (--polya_trimmed all) and LRGASP were told. Runs, scripts, checks: $PAGES_DATA/iq_polya_rerun_2026-12-25/README.md. The sentence in both
+tabs reads tables/isoquant_polya.tsv (12 libraries run both ways). wtc.json and ercc.es.txt: only IsoQuant's entries are new. comparison/sqanti.html keeps the older IsoQuant bars and says so.
