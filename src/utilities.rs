@@ -406,6 +406,10 @@ pub enum Cmd {
     },
     /// Ranked one-read chains that a partner library also carries (register 1808).
     OneReadPromote { ranked: String, strict: String, out: String, bams: Vec<String> },
+    /// FINAL.gtf without the weak spliced transcripts partner libraries of the same species should show and do not: at most --reads
+    /// primary reads here with exactly the chain, none in any partner, though one of its introns is in >= --near spliced partner
+    /// reads (register 2635, RUSTLE_PARTNER_DROP)
+    PartnerDrop { gtf: String, bam: String, out: String, #[arg(required = true)] partners: Vec<String>, #[arg(long, default_value_t = 2)] reads: u64, #[arg(long, default_value_t = 100)] near: u64 },
     /// `echo-filter --fragments` (register 2243), the form the driver calls.
     TiedFragments {
         gtf: String,
@@ -564,6 +568,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::EndRescue { base, reasons, bam, final_gtf, out, threads, fasta } => final_rules::end_rescue(&base, &reasons, &bam, &final_gtf, &out, threads, fasta.as_deref()),
         Cmd::TiedFragments { gtf, bam, tab, out, gap, threads } => final_rules::echo_filter(&gtf, &bam, &tab, &out, gap, 2, 0.5, threads, true),
         Cmd::EchoFilter { gtf, bam, tab, out, gap, min, share, threads, fragments } => final_rules::echo_filter(&gtf, &bam, &tab, &out, gap, min, share, threads, fragments),
+        Cmd::PartnerDrop { gtf, bam, out, partners, reads, near } => one_read::partner_drop(&gtf, &bam, &partners, &out, reads, near),
         Cmd::OneReadPromote { ranked, strict, out, bams } => one_read::promote(&ranked, &strict, &out, &bams),
         Cmd::SeedRule { bam, tab, out, mode, mapq, gap, threads, ratio, repick } => seed_pool::seed_rule(&bam, &tab, &out, &mode, mapq, gap, ratio, threads, repick),
         Cmd::OneReadFit { model, tables } => one_read::fit(&model, &tables),
@@ -4135,6 +4140,66 @@ pub mod one_read {
         let js = format!("{{\n \"names\": {},\n \"w\": {},\n \"fit\": {}\n}}", list(FIT_NAMES.iter().map(|n| format!("\"{n}\"")).collect()), list(w.iter().map(|x| pyrepr(*x)).collect()), list(tables.iter().map(base).collect()));
         std::fs::write(model, js).with_context(|| format!("write {model}"))?;
         println!("{} one-read chains, {} correct, {} weights", y.len(), y.iter().sum::<f64>() as i64, w.len());
+        Ok(())
+    }
+
+    /// Primary reads per wanted chain and per wanted intron of one BAM, contig by contig.
+    type Seen = HashMap<String, (HashMap<Chain, u64>, HashMap<Iv, u64>)>;
+    fn chain_reads(bam: &str, want: &HashMap<&str, (HashSet<Chain>, HashSet<Iv>)>) -> Result<Seen> {
+        let contigs: Vec<String> = bam_contigs(bam)?.into_iter().filter(|c| want.contains_key(c.as_str())).collect();
+        pool(8)?.install(|| {
+            contigs
+                .par_iter()
+                .map(|c| {
+                    let (chains, introns) = &want[c.as_str()];
+                    let (mut n, mut m) = (HashMap::new(), HashMap::new());
+                    scan(bam, c, |r| {
+                        if let Some(ch) = primary_chain(r)? {
+                            for x in ch.iter().filter(|x| introns.contains(x)) {
+                                *m.entry(*x).or_insert(0) += 1;
+                            }
+                            if chains.contains(&ch) {
+                                *n.entry(ch).or_insert(0) += 1;
+                            }
+                        }
+                        Ok(())
+                    })?;
+                    Ok((c.clone(), (n, m)))
+                })
+                .collect()
+        })
+    }
+
+    /// `rustle partner-drop`: see Cmd::PartnerDrop
+    pub fn partner_drop(gtf: &str, bam: &str, partners: &[String], out: &str, reads: u64, near: u64) -> Result<()> {
+        let text = read(gtf)?;
+        let t = models(&text)?;
+        let chains: Vec<(&str, Chain)> = t.values().map(|x| (x.chrom, chain(&x.ex))).collect();
+        let mut want: HashMap<&str, (HashSet<Chain>, HashSet<Iv>)> = HashMap::new();
+        for (c, ch) in chains.iter().filter(|x| !x.1.is_empty()) {
+            let w = want.entry(c).or_default();
+            w.1.extend(ch.iter().copied());
+            w.0.insert(ch.clone());
+        }
+        let own = chain_reads(bam, &want)?;
+        let other = partners.iter().map(|b| chain_reads(b, &want)).collect::<Result<Vec<_>>>()?;
+        let exact = |s: &Seen, c: &str, ch: &Chain| s.get(c).and_then(|x| x.0.get(ch)).copied().unwrap_or(0);
+        let intron = |s: &Seen, c: &str, x: &Iv| s.get(c).and_then(|y| y.1.get(x)).copied().unwrap_or(0);
+        let weak = |c: &str, ch: &Chain| {
+            !ch.is_empty()
+                && exact(&own, c, ch) <= reads
+                && other.iter().all(|s| exact(s, c, ch) == 0)
+                && ch.iter().map(|x| other.iter().map(|s| intron(s, c, x)).sum::<u64>()).max() >= Some(near)
+        };
+        let drop: HashSet<&str> = t.keys().zip(&chains).filter(|(_, (c, ch))| weak(c, ch)).map(|(id, _)| *id).collect();
+        let mut w = std::io::BufWriter::new(std::fs::File::create(out)?);
+        for l in text.split_inclusive('\n') {
+            if !rustle::whole_attr(l, "transcript_id").is_some_and(|id| drop.contains(id)) {
+                w.write_all(l.as_bytes())?;
+            }
+        }
+        w.flush()?;
+        println!("partner_drop: {} of {} transcripts with at most {reads} reads and none in {} partner libraries that have >= {near} on one of their introns removed", drop.len(), t.len(), partners.len());
         Ok(())
     }
 
