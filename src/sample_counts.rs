@@ -30,6 +30,34 @@ pub fn compatible(read: &[(i64, i64)], tx: &Tx) -> bool {
     })
 }
 
+/// How close a read that is NOT `compatible` comes to a transcript, 0 = not at all: its introns are a run of the transcript's
+/// and it only runs past the transcript's own end; else the introns they share, when at least half of the read's; an
+/// unspliced read: more than 80 % inside one exon.
+fn nearness(read: &[(i64, i64)], tx: &Tx) -> usize {
+    let (t, m) = (&tx.exons, read.len());
+    let (r0, r1) = (read[0].0, read[m - 1].1);
+    if m == 1 {
+        return t.iter().any(|&(a, b)| 10 * (r1.min(b) - r0.max(a)) > 8 * (r1 - r0)) as usize;
+    }
+    let past_end = m <= t.len()
+        && (0..=t.len() - m).any(|k| {
+            (0..m - 1).all(|i| t[k + i].1 == read[i].1 && t[k + i + 1].0 == read[i + 1].0)
+                && (k == 0 || r0 >= t[k].0 - END_TOL_BP)
+                && (k + m == t.len() || r1 <= t[k + m - 1].1 + END_TOL_BP)
+        });
+    if past_end {
+        return usize::MAX;
+    }
+    // exons are sorted, so are the introns: one merge pass
+    let (mut i, mut j, mut shared) = (1, 1, 0);
+    while i < m && j < t.len() {
+        let (x, y) = ((read[i - 1].1, read[i].0), (t[j - 1].1, t[j].0));
+        shared += (x == y) as usize;
+        if x <= y { i += 1 } else { j += 1 }
+    }
+    if 2 * shared >= m - 1 { shared } else { 0 }
+}
+
 /// Transcripts spanning more than LONG_BP are scanned separately, so one giant model does not widen every read's window.
 const LONG_BP: i64 = 100_000;
 
@@ -45,6 +73,16 @@ pub enum Split {
     /// any other end 1 / transcript length (a cut read may end anywhere). A read that spans a short isoform end to
     /// end is then far more likely its own than a cut read of a longer one.
     EmEnds,
+    /// EmEnds, and a read with a transcript's introns that only runs past that transcript's own end counts for it (row 2623)
+    EmEndsPast,
+    /// EmEnds, and a read that fits no transcript counts for the nearest ones (`nearness`, row 2623)
+    EmEndsNear,
+}
+
+impl Split {
+    fn ends(self) -> bool {
+        matches!(self, Split::EmEnds | Split::EmEndsPast | Split::EmEndsNear)
+    }
 }
 
 impl std::str::FromStr for Split {
@@ -54,7 +92,9 @@ impl std::str::FromStr for Split {
             "even" => Ok(Split::Even),
             "em" => Ok(Split::Em),
             "em-ends" => Ok(Split::EmEnds),
-            _ => Err(format!("--split must be even, em or em-ends (got '{s}')")),
+            "em-ends-past" => Ok(Split::EmEndsPast),
+            "em-ends-near" => Ok(Split::EmEndsNear),
+            _ => Err(format!("--split must be even, em, em-ends, em-ends-past or em-ends-near (got '{s}')")),
         }
     }
 }
@@ -68,7 +108,7 @@ const EM_TOL: f64 = 0.01;
 fn em(classes: &[(Vec<(u32, u8)>, f64)], len: &[f64], split: Split) -> Vec<f64> {
     let w = (2 * END_FIT_BP + 1) as f64;
     // weight of a fit relative to "both ends cut": (L / w) per fitting end
-    let wt = |&(t, f): &(u32, u8)| if split == Split::EmEnds { (len[t as usize].max(w) / w).powi(f as i32) / len[t as usize].max(w).powi(2) } else { 1.0 };
+    let wt = |&(t, f): &(u32, u8)| if split.ends() { (len[t as usize].max(w) / w).powi(f as i32) / len[t as usize].max(w).powi(2) } else { 1.0 };
     let mut theta = vec![0.0; len.len()];
     for (k, n) in classes {
         for x in k {
@@ -123,10 +163,20 @@ pub fn count(txs: &[Tx], reads: impl Iterator<Item = (String, Vec<(i64, i64)>)>,
         let (r0, r1) = (ex[0].0, ex[ex.len() - 1].1);
         hits.clear();
         let lo = short.partition_point(|x| x.0 < r0 - LONG_BP - END_TOL_BP);
-        for &(s, e, i) in short[lo..].iter().take_while(|x| x.0 <= r1 + END_TOL_BP).chain(long.iter()) {
-            if s <= r1 + END_TOL_BP && e >= r0 - END_TOL_BP && compatible(&ex, &txs[i]) {
-                let fits = if split == Split::EmEnds { ((r0 - s).abs() <= END_FIT_BP) as u8 + ((r1 - e).abs() <= END_FIT_BP) as u8 } else { 0 };
-                hits.push((i as u32, fits));
+        let near = || short[lo..].iter().take_while(|x| x.0 <= r1 + END_TOL_BP).chain(long.iter()).filter(|x| x.0 <= r1 + END_TOL_BP && x.1 >= r0 - END_TOL_BP);
+        let fits = |s: i64, e: i64| if split.ends() { ((r0 - s).abs() <= END_FIT_BP) as u8 + ((r1 - e).abs() <= END_FIT_BP) as u8 } else { 0 };
+        hits.extend(near().filter(|x| compatible(&ex, &txs[x.2])).map(|&(s, e, i)| (i as u32, fits(s, e))));
+        if hits.is_empty() && matches!(split, Split::EmEndsPast | Split::EmEndsNear) {
+            let mut best = if split == Split::EmEndsPast { usize::MAX } else { 1 };
+            for &(s, e, i) in near() {
+                let n = nearness(&ex, &txs[i]);
+                if n > best {
+                    hits.clear();
+                    best = n;
+                }
+                if n == best {
+                    hits.push((i as u32, fits(s, e)));
+                }
             }
         }
         if !hits.is_empty() {
@@ -190,6 +240,24 @@ mod tests {
         let t = vec![tx(&[(50, 200), (300, 500)]), tx(&[(80, 200), (300, 450)])];
         let (c, seen, comp) = count(&t, vec![("c".to_string(), vec![(100, 200), (300, 400)])].into_iter(), Split::Even);
         assert_eq!((c, seen, comp), (vec![0.5, 0.5], 1, 1));
+    }
+
+    #[test]
+    fn a_read_that_fits_no_transcript_counts_for_the_nearest() {
+        let t = vec![tx(&[(100, 200), (300, 400), (500, 600)]), tx(&[(100, 200), (300, 400), (700, 800)])];
+        let n = |e: &[(i64, i64)], s| { let (c, _, k) = count(&t, std::iter::once(("c".to_string(), e.to_vec())), s); (c, k) };
+        let past = [(20, 200), (300, 400), (500, 590)]; // starts 80 bases before the model
+        assert_eq!(n(&past, Split::EmEnds), (vec![0.0, 0.0], 0));
+        assert_eq!(n(&past, Split::EmEndsNear), (vec![1.0, 0.0], 1));
+        assert_eq!(n(&past, Split::EmEndsPast), (vec![1.0, 0.0], 1));
+        assert_eq!(n(&[(100, 200), (300, 400), (420, 470)], Split::EmEndsPast).1, 0);
+        assert_eq!(n(&[(100, 200), (300, 400), (420, 470)], Split::EmEndsNear), (vec![0.5, 0.5], 1)); // one of two introns, on both
+        assert_eq!(n(&[(100, 190), (300, 400), (505, 600)], Split::EmEndsNear).1, 0); // no intron shared
+        assert_eq!(n(&[(100, 200), (300, 440), (460, 480), (490, 600)], Split::EmEndsNear).1, 0); // one of three
+        assert_eq!(n(&[(710, 815)], Split::EmEndsNear), (vec![0.0, 1.0], 1)); // 90 of 105 bases inside the exon
+        assert_eq!(n(&[(780, 880)], Split::EmEndsNear).1, 0);
+        // a read that fits is counted as before
+        assert_eq!(n(&[(100, 200), (300, 400), (500, 600)], Split::EmEndsNear), n(&[(100, 200), (300, 400), (500, 600)], Split::EmEnds));
     }
 
     /// long = three exons, short = its last two exons (a contained isoform). 10 reads only the long one explains,

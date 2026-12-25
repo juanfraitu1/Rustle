@@ -57,3 +57,29 @@ fn only_primary_reads_count_and_columns_sum_to_compatible() {
     let t = std::fs::read_to_string(&out).unwrap();
     assert_eq!(t, "transcript_id\tgene_id\tA\tB\nt1\tg1\t2.00\t0.00\nt2\tg2\t1.00\t0.00\n");
 }
+
+#[test]
+fn gtf_tpm_genes_takes_reads_past_the_end_and_reads_that_share_introns() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("gtf_tpm_genes_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let line = |k: &str, a: i32, b: i32| format!("c1\tr\t{k}\t{a}\t{b}\t.\t+\t.\tgene_id \"g1\"; transcript_id \"t1\"; reads \"1\";\n");
+    std::fs::write(dir.join("f.gtf"), line("transcript", 101, 500) + &line("exon", 101, 200) + &line("exon", 301, 500)).unwrap();
+    let q = "*\t0\t0\t*\t*";
+    let b = bam(&dir, "a", &[
+        &format!("past\t0\tc1\t51\t60\t150M100N100M\t{q}"),          // starts 50 bases before t1
+        &format!("fits\t0\tc1\t121\t60\t80M100N100M\t{q}"),
+        &format!("shares\t0\tc1\t121\t60\t80M100N50M200N100M\t{q}"), // one of its two introns is t1's
+    ]);
+    let run = |genes: bool| {
+        let mut c = Command::new(bin());
+        c.arg("gtf-tpm").arg(dir.join("f.gtf")).arg(dir.join("o.gtf")).arg("--bam").arg(&b);
+        if genes {
+            c.arg("--genes").arg(dir.join("g.tsv"));
+        }
+        assert!(c.status().unwrap().success());
+        std::fs::read_to_string(dir.join("o.gtf")).unwrap()
+    };
+    assert!(run(false).contains("count \"1.00\""));
+    assert!(run(true).contains("count \"2.00\""));
+    assert_eq!(std::fs::read_to_string(dir.join("g.tsv")).unwrap(), "gene_id\tcount\tTPM\ng1\t3.00\t1000000.000000\n");
+}
