@@ -1,0 +1,13 @@
+# IsoQuant with a partial annotation, real reads: correct spliced transcripts at its default setting and with --polya_trimmed (same scoring); without human A119b and gorilla OR6737, whose older runs already had --polya_trimmed all
+Mouse ES cells	19054	18840
+Mouse heart	15722	14485
+Human HG002	36453	29840
+Gorilla fibroblast	26920	24959
+Chimpanzee testis	27073	23838
+Chimpanzee lymphoblast	33496	30660
+Bonobo testis	20950	17861
+Bonobo fibroblast	22405	19590
+Bornean orangutan testis	23323	20248
+Bornean orangutan fibroblast	24962	22555
+Sumatran orangutan testis	21028	17517
+Sumatran orangutan fibroblast	26095	23795

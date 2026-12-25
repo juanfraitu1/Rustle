@@ -51,28 +51,28 @@ Intron chain level:    13.2     |    28.4    |
             Novel loci:    4426/20367	( 21.7%)
 
 #= Summary for dataset: isoquant.gtf 
-#     Query mRNAs :   53660 in   27899 loci  (37089 multi-exon transcripts)
-#            (9788 multi-transcript loci, ~1.9 transcripts per locus)
+#     Query mRNAs :   53598 in   27851 loci  (37082 multi-exon transcripts)
+#            (9784 multi-transcript loci, ~1.9 transcripts per locus)
 # Reference mRNAs :  151792 in   17559 loci  (151779 multi-exon)
-# Super-loci w/ reference transcripts:    12884
+# Super-loci w/ reference transcripts:    12880
 #-----------------| Sensitivity | Precision  |
-        Base level:    47.4     |    41.6    |
-        Exon level:    36.0     |    72.8    |
+        Base level:    47.4     |    41.7    |
+        Exon level:    36.0     |    72.9    |
       Intron level:    44.2     |    85.6    |
-Intron chain level:     9.5     |    39.0    |
+Intron chain level:     9.5     |    39.1    |
   Transcript level:     9.5     |    27.0    |
-       Locus level:    57.0     |    36.8    |
+       Locus level:    57.0     |    36.9    |
 
      Matching intron chains:   14483
        Matching transcripts:   14483
               Matching loci:   10016
 
-          Missed exons:  160358/473279	( 33.9%)
-           Novel exons:   30503/197294	( 15.5%)
+          Missed exons:  160367/473279	( 33.9%)
+           Novel exons:   30433/197215	( 15.4%)
         Missed introns:   90091/300274	( 30.0%)
-         Novel introns:   11810/155016	(  7.6%)
-           Missed loci:    4575/17559	( 26.1%)
-            Novel loci:   13138/27899	( 47.1%)
+         Novel introns:   11789/154996	(  7.6%)
+           Missed loci:    4579/17559	( 26.1%)
+            Novel loci:   13099/27851	( 47.0%)
 
 #= Summary for dataset: flair.gtf 
 #     Query mRNAs :  152301 in   23079 loci  (138125 multi-exon transcripts)
@@ -122,6 +122,6 @@ Intron chain level:     7.1     |    66.2    |
            Missed loci:    6885/17559	( 39.2%)
             Novel loci:    1489/12470	( 11.9%)
 
- Total union super-loci across all input datasets: 30203 
+ Total union super-loci across all input datasets: 30197 
   (14674 multi-transcript, ~6.8 transcripts per locus)
-206311 out of 206311 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)
+206270 out of 206270 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)

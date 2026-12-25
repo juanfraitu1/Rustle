@@ -2,5 +2,5 @@
 tool	found	of	other models	of them spliced	on ERCCs under the read bar
 Rustle	42	49	14	0	4
 StringTie	17	49	2	0	0
-IsoQuant	28	49	3	1	0
+IsoQuant	41	49	5	1	0
 FLAIR	44	49	45	39	0

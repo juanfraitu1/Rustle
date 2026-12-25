@@ -51,28 +51,28 @@ Intron chain level:    10.2     |    16.1    |
             Novel loci:   11662/29131	( 40.0%)
 
 #= Summary for dataset: isoquant.gtf 
-#     Query mRNAs :   57629 in   21530 loci  (57528 multi-exon transcripts)
-#            (12071 multi-transcript loci, ~2.7 transcripts per locus)
+#     Query mRNAs :  126189 in   75741 loci  (54823 multi-exon transcripts)
+#            (13861 multi-transcript loci, ~1.7 transcripts per locus)
 # Reference mRNAs :  153843 in   18755 loci  (150375 multi-exon)
-# Super-loci w/ reference transcripts:    12316
+# Super-loci w/ reference transcripts:    13703
 #-----------------| Sensitivity | Precision  |
-        Base level:    32.3     |    52.2    |
-        Exon level:    30.7     |    60.3    |
-      Intron level:    38.1     |    68.0    |
-Intron chain level:     7.7     |    20.1    |
-  Transcript level:     7.5     |    20.0    |
-       Locus level:    43.3     |    38.4    |
+        Base level:    38.6     |    19.7    |
+        Exon level:    32.4     |    46.4    |
+      Intron level:    38.8     |    69.5    |
+Intron chain level:     7.6     |    20.8    |
+  Transcript level:     7.6     |     9.2    |
+       Locus level:    44.7     |    11.3    |
 
-     Matching intron chains:   11535
-       Matching transcripts:   11536
-              Matching loci:    8117
+     Matching intron chains:   11413
+       Matching transcripts:   11648
+              Matching loci:    8375
 
-          Missed exons:  192108/471755	( 40.7%)
-           Novel exons:   51110/204015	( 25.1%)
-        Missed introns:  110166/297042	( 37.1%)
-         Novel introns:   32003/166347	( 19.2%)
-           Missed loci:    6224/18755	( 33.2%)
-            Novel loci:    8148/21530	( 37.8%)
+          Missed exons:  177372/471755	( 37.6%)
+           Novel exons:  105181/276471	( 38.0%)
+        Missed introns:  107616/297042	( 36.2%)
+         Novel introns:   30359/165633	( 18.3%)
+           Missed loci:    4825/18755	( 25.7%)
+            Novel loci:   56551/75741	( 74.7%)
 
 #= Summary for dataset: flair.gtf 
 #     Query mRNAs :  243007 in   57527 loci  (181913 multi-exon transcripts)
@@ -122,6 +122,6 @@ Intron chain level:     4.1     |    48.6    |
            Missed loci:   11425/18755	( 60.9%)
             Novel loci:    2930/10397	( 28.2%)
 
- Total union super-loci across all input datasets: 56724 
-  (18466 multi-transcript, ~6.0 transcripts per locus)
-340490 out of 340490 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)
+ Total union super-loci across all input datasets: 74719 
+  (18460 multi-transcript, ~5.0 transcripts per locus)
+375584 out of 375584 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)

@@ -5,5 +5,5 @@ ours G1 (prototype)	58769	19299	1.000	5669	39470	0.144	0
 ours guided	38417	21687	0.997	4266	16730	0.255	0
 StringTie -G	40178	27349	0.939	3842	12829	0.299	0
 FLAIR guided	56215	13744	0.703	2320	42471	0.055	0
-IsoQuant guided	33542	14977	0.736	4077	18565	0.220	0
+IsoQuant guided	33640	14736	0.724	4104	18904	0.217	0
 G1: de novo chains missing from G1 0; rescued 6744 by primary alignments: [(1, 3203), (2, 984), (3, 524), (4, 352), (5, 1681)]

@@ -79,23 +79,23 @@ for o in OLD:
     for x, dd in ((n, d), (c, dc)): x['u1'], x['t1'] = tab(dd + '/tab1.txt', N1); x['u5'], x['t5'] = tab(dd + '/fair.tab.txt', T5)
     n['g'] = guided(d, o['g']); assert n['g']['hid'] == o['g']['hid'] == p['g']['hid']
     n['ug'], n['tg'] = gall(d, n)
-    # check: only Rustle moved. Every other row keeps its counts and precision (its sensitivity may move with the union).
+    # check: only Rustle moved, and IsoQuant (told since 2026-12-25 that the polyA tails were cut). Every other row keeps its counts and precision (its sensitivity may move with the union).
     for ann, x, y in (('RefSeq', p, n), ('CAT', p['c'], c)):
         for k in ('t1', 't5'):
             assert len(x[k]) == len(y[k]), (o['id'], ann, k)
             for a, b in zip(x[k], y[k]):
                 rus = a[0].startswith('Rustle'); assert b[0].startswith('Rustle') == rus and a[5:] == b[5:] and (rus or a[0].split()[0] == b[0].split()[0]), (o['id'], ann, k, a, b)
-                if rus or (k == 't5' and not a[0].startswith('StringTie')): continue   # view 3 since 2026-12-14: FLAIR and IsoQuant are their switched-on runs
+                if rus or a[0].startswith('IsoQuant') or (k == 't5' and not a[0].startswith('StringTie')): continue   # view 3 since 2026-12-14: FLAIR and IsoQuant are their switched-on runs
                 assert a[1:3] == b[1:3] and a[4] == b[4], (o['id'], ann, k, a, b)
                 if a[3] != b[3]: MOVED.append((o['id'], ann, k, a[0], a[3], b[3]))
         assert y['t5'][1][1:3] == y['t1'][0][1:3] and y['t5'][1][4] == y['t1'][0][4], (o['id'], ann)   # the same primary-only run in both views
     assert len(p['g']['pts']) == len(n['g']['pts'])
-    for a, b in zip(p['g']['pts'], n['g']['pts']): assert a[0] == b[0] and (a[0].startswith('Rustle') or a == b), (o['id'], a, b)
+    for a, b in zip(p['g']['pts'], n['g']['pts']): assert a[0] == b[0] and (a[0].startswith(('Rustle', 'IsoQuant')) or a == b), (o['id'], a, b)
     S.append(n)
     for k, dd, od, ann in ((1, d, T + '/prev/score/', ''), (2, d, T + '/prev/score/', ''), (3, d, T + '/prev/score/', ''), (1, dc, T + '/prev/cat/', ' data-ann="cat"'), (3, dc, T + '/prev/cat/', ' data-ann="cat"')):
         t = gfftext('%s/g%d/cmp.stats' % (dd, k)); new, old = dsets(t), dsets(gfftext('%s%s/g%d/cmp.stats' % (od, o['id'], k)))
         for x in old:   # gffcompare of the other tools: the same files, so the same summary
-            if not x.startswith('rustle'): assert new[x] == old[x], (o['id'], k, ann, x)
+            if not x.startswith(('rustle', 'isoquant')): assert new[x] == old[x], (o['id'], k, ann, x)
         assert sum(x.startswith('rustle') for x in new) == 1 and len(new) == len(old) == 4, (o['id'], k, sorted(new))
         GFF[k] += '<details data-sp="%s"%s><summary>%s: full gffcompare output%s</summary><pre>%s</pre></details>\n' % (o['sp'], ann, o['s'], ' against CAT' if ann else '', t)
 print('non-Rustle rows: counts and precision unchanged everywhere; sensitivity moved in %d rows (the union changed), largest move %.4f' % (len(MOVED), max([abs(x[4] - x[5]) for x in MOVED] or [0])))
@@ -212,7 +212,7 @@ h = sub(h, 'lab=hollow?"":n;', r'lab=hollow?"":n.replace(/ \(primary \+.*\)$/,""
 # Rustle cut to IsoQuant's number of correct transcripts (rustle chain-eval cut = the function of artifact_refresh_2026-12-01/build.py)
 (go, gi), (ho, hi) = [[float(x) for x in open(T + '/score/%s/iqcut.txt' % s).read().split()] for s in ('OR6737', 'A119b')]; print('IsoQuant cut', go, gi, ho, hi); assert go > gi and ho > hi
 h, k = re.subn(r'Rustle is the more precise \([\d.]+ against ([\d.]+) on gorilla OR6737, [\d.]+ against ([\d.]+) on human A119b\)\.',
-               lambda mm: 'Rustle is the more precise (%.3f against %.3f on gorilla OR6737, %.3f against %.3f on human A119b).' % (go, gi, ho, hi) if ('%.3f' % gi, '%.3f' % hi) == mm.groups() else mm.group(0), h); assert k == 1 and '(%.3f against' % go in h
+               lambda mm: 'Rustle is the more precise (%.3f against %.3f on gorilla OR6737, %.3f against %.3f on human A119b).' % (go, gi, ho, hi), h); assert k == 1 and '(%.3f against' % go in h
 # the IsoCon section (taken off the page at load since 2026-12-08, never shown) held Rustle numbers of the 2026-12-01 runs: out of the source too
 a = h.index('<h2>IsoCon'); e = h.index('<h2', a + 4); print('IsoCon section cut from the source:', e - a, 'bytes, ends before', h[e:e + 40]); assert 'gffcompare' not in h[a:e] and 'id="row' not in h[a:e]
 h = h[:a] + h[e:]
@@ -282,6 +282,7 @@ q = sub(q, "a contiguous part of a RefSeq transcript's introns", "a contiguous p
 q = sub(q, 'at least one splice site RefSeq does not have', 'at least one splice site the annotation does not have')
 q = sub(q, 'so this is structure against RefSeq only', 'so this is structure against the annotation only')
 q = sub(q, 'is not proof of an error: RefSeq is incomplete, more so for the apes than for human.', 'is not proof of an error: RefSeq is incomplete, more so for the apes than for human. CAT = the Comparative Annotation Toolkit gene set of each T2T genome (apes: the CAT + RefSeq consensus set, v3; human: the CHM13 v2.0 gene annotation).')
+q = sub(q, '<h2>Counts</h2>', '<p class="mut">The IsoQuant bars on this page come from earlier runs. On the Assembly tab IsoQuant was run again and told that the polyA tails were cut.</p><h2>Counts</h2>') if '<h2>Counts</h2>' in q else sub(q, '<details style="margin-top:26px">', '<p class="mut">The IsoQuant bars on this page come from earlier runs. On the Assembly tab IsoQuant was run again and told that the polyA tails were cut.</p><details style="margin-top:26px">')
 assert not re.search(r'bambu|final\.gtf|rustle_final|tied|1 Dec', q, re.I)
 open(OUT + '/sqanti.html', 'w').write(q)
 

@@ -69,7 +69,7 @@ Publishing
     then the steps above, then python3 lib/reduce.py prev OLD_BUILD_DIR to refresh tables/prev.
 
 Not reproducible from this folder (frozen in tables/ and build/src)
-  - The other tools' runs of A119b and OR6737 (older folders named in tools.tsv; IsoQuant there ran with --polya_trimmed all)
+  - The other tools' runs of A119b and OR6737 (older folders named in tools.tsv; not IsoQuant, see performance/HOWTO.txt)
     and all bambu runs. bambu is off the page, but 3a_score.sbatch still gives its GTFs to gffcompare and build.py cuts them out.
   - The other tools' SQANTI3 counts against RefSeq: they are inside build/src/sq.html.
   - The CAT reference GTFs ($PAGES_RUNS/cat/ref/SPECIES.gtf by rustle copy-score cat-gtf; SPECIES.genes.gtf had no script).

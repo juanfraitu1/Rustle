@@ -75,29 +75,29 @@ Intron chain level:    28.1     |    14.0    |
             Novel loci:    6801/22801	( 29.8%)
 
 #= Summary for dataset: isoquant_use_secondary.gtf 
-#     Query mRNAs :   50734 in   26384 loci  (35155 multi-exon transcripts)
-#            (9329 multi-transcript loci, ~1.9 transcripts per locus)
+#     Query mRNAs :   50688 in   26345 loci  (35155 multi-exon transcripts)
+#            (9328 multi-transcript loci, ~1.9 transcripts per locus)
 # Reference mRNAs :  106487 in   40449 loci  (95575 multi-exon)
-# Super-loci w/ reference transcripts:    14643
+# Super-loci w/ reference transcripts:    14638
 #-----------------| Sensitivity | Precision  |
-        Base level:    41.0     |    44.3    |
+        Base level:    41.0     |    44.4    |
         Exon level:    44.3     |    75.3    |
       Intron level:    48.7     |    90.2    |
 Intron chain level:    17.0     |    46.2    |
   Transcript level:    15.4     |    32.3    |
-       Locus level:    26.7     |    40.9    |
+       Locus level:    26.7     |    41.0    |
 
-     Matching intron chains:   16230
-       Matching transcripts:   16396
-              Matching loci:   10819
+     Matching intron chains:   16229
+       Matching transcripts:   16395
+              Matching loci:   10818
 
-          Missed exons:  154400/330958	( 46.7%)
-           Novel exons:   18937/189106	( 10.0%)
-        Missed introns:  111742/276616	( 40.4%)
-         Novel introns:    4066/149191	(  2.7%)
-           Missed loci:   25306/40449	( 62.6%)
-            Novel loci:   10482/26384	( 39.7%)
+          Missed exons:  154412/330958	( 46.7%)
+           Novel exons:   18898/189058	( 10.0%)
+        Missed introns:  111745/276616	( 40.4%)
+         Novel introns:    4068/149189	(  2.7%)
+           Missed loci:   25311/40449	( 62.6%)
+            Novel loci:   10450/26345	( 39.7%)
 
- Total union super-loci across all input datasets: 29870 
+ Total union super-loci across all input datasets: 29865 
   (14803 multi-transcript, ~8.5 transcripts per locus)
-253171 out of 253171 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)
+253137 out of 253137 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)
