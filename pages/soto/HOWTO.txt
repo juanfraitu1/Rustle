@@ -83,3 +83,5 @@ TAB "WHAT A SOTO FAMILY IS" (24 December 2026, register row 2619; first tab of t
   Recalculate: jobs/family_meaning/run.sbatch (needs bench/soto/fetch_inputs.sh inputs; 7 min on 72 cores), then analyze.py OUT;
   family_meaning.json = OUT/result.json without fam_sizes. Tests fixed beforehand in jobs/family_meaning/PREREG.txt.
   Does not depend on Rustle's defaults except the RNA bar (A119b families of 22 December, tables/a1.s1c).
+  The list of all 491 families and the count by coding members (25 December 2026): tables/soto_families_v2.csv + .check.json, made by
+  jobs/families_v2.py (Tables S1C, S1E and the CHM13 v2.0 GTF; 2 s). The csv is a third served file: publish it beside index.html.

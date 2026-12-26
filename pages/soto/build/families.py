@@ -1,5 +1,5 @@
 """The tab "What a Soto family is" (register row 2619): families.html filled from ../tables/family_meaning.json. {{expression}} = a number from that table."""
-import json, os, re
+import collections, csv, json, os, re
 H = os.path.dirname(os.path.abspath(__file__))
 def fragment():
     R = json.load(open(H + '/../tables/family_meaning.json')); T = R['T4']; n = R['families with >= 2 eligible members, members']
@@ -20,5 +20,9 @@ def fragment():
     np_, wp, sp, base = R['L2 any paralogue: whole genes of pieces (n, with, share), all coding genes']; f66 = R['L2 the 78 piece-only families: whole gene(s) with a paralogue']
     data = dict(P=R['pieces'], kinds=[['Pseudogene members', ps], ['Protein-coding members', co]], hist=R['len_hist'], fam=[[f'Whole genes of the pieces', 100 * sp], ['All coding genes', 100 * base]],
                 who=[['Soto\'s full recipe: genome sequence + copy number from DNA reads', *full], ['Genome sequence only', *seq], ['Protein trees (Ensembl Compara)', *prot], ['RNA (Rustle, testis)', *rna]], nf=n[0])
+    v2 = list(csv.DictReader(open(H + '/../tables/soto_families_v2.csv'))); chk = json.load(open(H + '/../tables/soto_families_v2.check.json')); assert chk['conflict'] == 0
+    cod = collections.Counter({r['family']: 0 for r in v2}); cod.update(r['family'] for r in v2 if r['biotype'] == 'protein_coding'); nf = len(cod)
+    c0, c1 = (sum(v == k for v in cod.values()) for k in (0, 1)); c2 = nf - c0 - c1
+    sub = [l.rstrip('\n').split('\t')[3].rsplit('|', 1)[1] for l in open(H + '/../tables/truth/80_fams.chr.bed')]; subf = set(sub); subm = sum(r['family'] in subf for r in v2)
     env = {**globals(), **locals()}
     return re.sub(r'\{\{(.+?)\}\}', lambda m: str(eval(m[1], env)), open(H + '/families.html').read()).replace('/*DATA*/', json.dumps(data, separators=(',', ':')))

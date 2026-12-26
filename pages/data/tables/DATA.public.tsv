@@ -1,9 +1,9 @@
 dataset	kind	what	source	accession	status	tabs
-A119b	a	human testis; PacBio Kinnex	this lab	to be deposited with the paper	not deposited	steps, rules, LRGASP, comparison, quantification, SD genes, PSVs, trees
-Gorilla OR6737 testis	a	gorilla, individual OR6737, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452370 (SAMN31928435)	public	steps, rules, comparison, quantification, trees
+A119b	a	human testis; PacBio Kinnex	Makova lab (PSU)	to be deposited with the paper	not deposited	steps, rules, LRGASP, comparison, quantification, SD genes, PSVs, trees, projection
+Gorilla OR6737 testis	a	gorilla, individual OR6737, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452370 (SAMN31928435)	public	steps, rules, comparison, quantification, trees, projection
 Bornean orangutan 3405 testis	a	Bornean orangutan, individual 3405, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452369 (SAMN13178639)	public	steps, comparison, quantification, trees
-Sumatran orangutan 1991-51 testis	a	Sumatran orangutan, individual 1991-51 (BO51 in the public record), testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452368 (SAMN13178754)	public	comparison, quantification, trees
-Chimpanzee 8720-2 testis	a	chimpanzee, individual 8720-2 (SAMN31746399), testis; PacBio Iso-Seq (Sequel II), pooled with bonobo 5013	Eichler lab (UW)	PRJNA902025: SRR22306524 (reads 3,008,309 to 4,517,405)	public	steps, comparison, quantification, trees
+Sumatran orangutan 1991-51 testis	a	Sumatran orangutan, individual 1991-51 (BO51 in the public record), testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452368 (SAMN13178754)	public	comparison, quantification, trees, projection
+Chimpanzee 8720-2 testis	a	chimpanzee, individual 8720-2 (SAMN31746399), testis; PacBio Iso-Seq (Sequel II), pooled with bonobo 5013	Eichler lab (UW)	PRJNA902025: SRR22306524 (reads 3,008,309 to 4,517,405)	public	steps, comparison, quantification, trees, projection
 Bonobo 5013 testis	a	bonobo, individual 5013 (SAMN31746400), testis; PacBio Iso-Seq (Sequel II), pooled with chimpanzee 8720-2	Eichler lab (UW)	PRJNA902025: SRR22306523 (reads 2,228,389 to 3,804,083)	public	comparison, quantification, trees
 Gorilla KB3781 fibroblast	a	gorilla KB3781 (T2T reference individual), fibroblast line; PacBio Iso-Seq	Yoo et al. 2025 (doi:10.1038/s41586-025-08816-3); UW and PSU runs	PRJNA1016395: SRR27438212, SRR27438213, SRR27178662, SRR27178663	public	steps, comparison, phasing
 Chimpanzee AG18354 LCL	a	chimpanzee AG18354 (T2T individual), lymphoblastoid line; PacBio Iso-Seq	Yoo et al. 2025	PRJNA1016395: SRR27438206, SRR27438207	public	comparison
@@ -44,6 +44,7 @@ HG03050 parental assemblies	f	human HG03050, trio-phased paternal and maternal a
 HPRC panel, 284 haplotypes	f	142 people, two haplotype assemblies each	HPRC Release 2	s3://human-pangenomics/working/HPRC/ (release2 assemblies)	public	PSVs, trees
 HPRC year 1, 16 haplotypes	f	8 people (HG00438, HG00621, HG01106, HG01891, HG02148, HG02257, HG03516, HG03540), maternal and paternal assemblies	HPRC year 1	HPRC year1_f1_assembly_v2_genbank	public	trees
 1000 Genomes sample table	f	3,202 people: family, sex, population, superpopulation	1000 Genomes / IGSR	https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/20130606_g1k_3202_samples_ped_population.txt	public, version not recorded	trees
+8-way T2T ape genome alignment	f	Cactus alignment of CHM13 v2.0, GRCh38 and six ape assemblies (8-t2t-apes-2023v2.hal); the genomes of the projection tab come from it	UCSC Computational Genomics Lab	https://cgl.gi.ucsc.edu/data/cactus/t2t-apes/8-t2t-apes-2023v2/	public	projection
 Soto 2025 Tables S1C, S1E	g	human SD98 genes, gene families, family copy number	Soto et al. 2025 (Cell), supplementary tables	doi:10.1016/j.cell.2025.06.037	public	SD genes
 Soto replication inputs	g	human CHM13 v1.0 with SD and copy-number tracks	UCSC T2T hub / T2T consortium	http://t2t.gi.ucsc.edu/chm13/hub/t2t-chm13-v1.0	public	SD genes
 CHM13 SD calls	g	segmental duplications of CHM13 v2.0, called with SEDEF 1.1	computed here from the public genome	–	not deposited	steps, SD genes
@@ -52,6 +53,8 @@ Ensembl Compara paralogues	g	human paralogue pairs and families	Ensembl BioMart,
 Yoo 2025 Table VIII.38	g	ape lineage-specific expansions, per copy	Yoo et al. 2025 (Nature, doi:10.1038/s41586-025-08816-3)	https://static-content.springer.com/esm/art%3A10.1038%2Fs41586-025-08816-3/MediaObjects/41586_2025_8816_MOESM4_ESM.xlsx	public	–
 Ren 2026 tables, Guitart 2024 reads	g	human SD gene families across haplotypes; TBC1D3	Ren et al. 2026 (bioRxiv); Guitart et al. 2024	doi:10.64898/2026.08.05.743125; SRR28199631 (PRJNA659539)	public	–
 Parental truth for phased sites	g	heterozygous sites: bases carried by exactly one parental assembly	derived here from the public parental assemblies	–	public	phasing
+RefSeq on CHM13, release 2026_11	g	human gene models projected onto the apes (NM_, NR_)	NCBI	GCF_009914755.1-RS_2026_11	public	projection
+NCBI gene orthologs	g	pairs of orthologous genes, downloaded 24 December 2026	NCBI	https://ftp.ncbi.nlm.nih.gov/gene/DATA/gene_orthologs.gz	public	projection
 StringTie	h	3.0.4, 3.0.3 and 3.0.1	Pertea lab	–	public	steps, rules, simulations, comparison, quantification, SD genes
 FLAIR	h	3.0.1, with a local patch to ssPrep.py	Brooks lab	–	public	steps, rules, simulations, comparison, quantification, SD genes
 IsoQuant	h	4.1.0	Prjibelski et al.	–	public	steps, rules, simulations, comparison, quantification, SD genes
@@ -60,3 +63,4 @@ gffcompare, SQANTI3, minimap2, samtools	h	gffcompare 0.12.10, SQANTI3 6.1, minim
 IsoSeqSim	h	LRGASP/lrgasp-simulation, commit eb23e2b5	LRGASP	–	public	rules
 IsoCon, isoseq cluster2, FLAIR2 + longshot, IsoPhase, HapIso	h	versions not recorded	open-source tools	–	public, version not recorded	phasing
 mafft, IQ-TREE, R ape	h	mafft 7.525, IQ-TREE 2.1.2, R 4.4.3 with ape 5.8.1	open-source tools	–	public	trees
+CAT, Liftoff	h	CAT commit 598c5979 with its container quay.io/ucsc_cgl/cat, Liftoff 1.6.3	open-source tools	–	public	projection

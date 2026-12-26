@@ -12,6 +12,7 @@ run(py, f'{H}/pseudocode/rules/build.py', f'{OUT}/rules.html')
 run(py, f'{H}/pseudocode/simulations/build/build.py', f'{OUT}/simulations.html')
 run(py, f'{H}/pseudocode/lrgasp/build/build.py', f'{OUT}/lrgasp.html')
 run(py, f'{H}/performance/build/build.py', OUT)   # performance.html, quantification.html
+run(py, f'{H}/projection/build/build.py', f'{OUT}/projection.html')
 run(py, f'{H}/psv_effect/build/build.py', f'{OUT}/psv_effect.html')
 run('bash', f'{H}/soto/build/build.sh', f'{OUT}/soto')
 for d in ('psv', 'trees', 'data'): run(py, f'{H}/{d}/build/build.py', f'{OUT}/{d}')

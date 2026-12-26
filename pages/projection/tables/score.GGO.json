@@ -11,19 +11,39 @@
    "g_ortholog": 17615,
    "sd_ortholog": 1036,
    "g_none": 16,
+   "sd_none": 8,
    "g_elsewhere": 54,
    "sd_elsewhere": 34,
-   "sd_none": 8,
-   "t_other": 44787,
    "t_same": 28234,
+   "t_other": 44787,
    "t_none": 313,
    "genes_with_same": 14697,
    "c_intact": 63465,
-   "c_broken": 2730,
    "c_none": 276,
+   "c_broken": 2730,
    "introns": 228605,
    "introns_annotated": 191887,
    "tx_out": 89573,
+   "genes_out": 26080,
+   "unknown_tx": 0
+  },
+  "CAT + AUGUSTUS": {
+   "g_ortholog": 17615,
+   "sd_ortholog": 1036,
+   "g_none": 16,
+   "sd_none": 8,
+   "g_elsewhere": 54,
+   "sd_elsewhere": 34,
+   "t_same": 28460,
+   "t_other": 44533,
+   "t_none": 341,
+   "genes_with_same": 14838,
+   "c_intact": 63779,
+   "c_none": 304,
+   "c_broken": 2388,
+   "introns": 228205,
+   "introns_annotated": 191928,
+   "tx_out": 89543,
    "genes_out": 26080,
    "unknown_tx": 0
   },
@@ -34,8 +54,8 @@
    "sd_elsewhere": 33,
    "g_none": 9,
    "sd_none": 8,
-   "t_other": 44319,
    "t_same": 28957,
+   "t_other": 44319,
    "t_none": 58,
    "genes_with_same": 15053,
    "c_intact": 63370,
@@ -49,14 +69,14 @@
   },
   "Rustle": {
    "g_ortholog": 17623,
+   "g_none": 14,
    "sd_ortholog": 1042,
    "g_elsewhere": 48,
    "sd_elsewhere": 28,
-   "g_none": 14,
    "sd_none": 8,
-   "t_other": 44310,
    "t_same": 28946,
    "t_none": 78,
+   "t_other": 44310,
    "genes_with_same": 15048,
    "c_intact": 63355,
    "c_broken": 3060,
@@ -70,68 +90,69 @@
  },
  "patterns_genes": [
   [
-   "ortholog|ortholog|ortholog",
+   "ortholog|ortholog|ortholog|ortholog",
    17575
   ],
   [
-   "elsewhere|ortholog|ortholog",
+   "elsewhere|elsewhere|ortholog|ortholog",
    27
   ],
   [
-   "elsewhere|elsewhere|elsewhere",
+   "elsewhere|elsewhere|elsewhere|elsewhere",
    25
   ],
   [
-   "ortholog|elsewhere|elsewhere",
+   "ortholog|ortholog|elsewhere|elsewhere",
    15
   ],
   [
-   "none|ortholog|ortholog",
+   "none|none|ortholog|ortholog",
    11
   ],
   [
-   "ortholog|elsewhere|ortholog",
+   "ortholog|ortholog|elsewhere|ortholog",
    10
   ],
   [
-   "ortholog|none|none",
+   "ortholog|ortholog|none|none",
    7
   ],
   [
-   "none|elsewhere|elsewhere",
+   "ortholog|ortholog|ortholog|none",
    4
   ],
   [
-   "ortholog|ortholog|none",
+   "none|none|elsewhere|elsewhere",
    4
   ],
   [
-   "ortholog|elsewhere|none",
+   "ortholog|ortholog|elsewhere|none",
    2
   ],
   [
-   "ortholog|none|elsewhere",
+   "ortholog|ortholog|none|elsewhere",
    1
   ],
   [
-   "elsewhere|ortholog|none",
+   "ortholog|ortholog|ortholog|elsewhere",
    1
   ],
   [
-   "none|none|elsewhere",
+   "elsewhere|elsewhere|ortholog|elsewhere",
    1
   ],
   [
-   "elsewhere|ortholog|elsewhere",
+   "none|none|none|elsewhere",
    1
   ],
   [
-   "ortholog|ortholog|elsewhere",
+   "elsewhere|elsewhere|ortholog|none",
    1
   ]
  ],
  "order": [
   "CAT",
+  "CAT + AUGUSTUS",
   "Liftoff",
   "Rustle"
  ]

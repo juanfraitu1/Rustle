@@ -18,5 +18,6 @@ Recalculate: export PROJECTION_DIR (work folder with dl/, in/, runs/, jobs/ = a 
 CAT_PYTHON_ENV, BIND (paths to mount). dl/: apes8.hal (8-t2t-apes-2023v2.hal), hs1.refseq.gff.gz, gene_orthologs.gz. cat.sif =
 docker://quay.io/ucsc_cgl/cat:latest (binaries only; CAT itself runs from its source with python 3.7).
   prep.py -> genomes.sbatch -> lift.sbatch T (each ape), cat.sbatch NAME [--augustus] -> score.sbatch, loci.sbatch TOOL=PATTERN ...
+CAT + AUGUSTUS (cat.sbatch NAME --augustus) ended on 25 December 2026 after 37,787 s; CAT, Liftoff and Rustle scored again beside it gave the same numbers.
 The jobs ran on 24 December 2026 with fixed paths; in this form (paths from the environment) they are syntax-checked only.
 The read part also needs WORK_ROOT (folder with genomes/, reads/ and the testis assemblies named in reads.sbatch).

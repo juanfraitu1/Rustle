@@ -1,7 +1,7 @@
 Pseudocode artifact: pages "Simulations" and "LRGASP benchmark"
 ===============================================================
 
-Since 2026-12-24 both are closed sections of the tab "Assembly and quantification" (../performance/HOWTO.txt).
+Since 2026-12-24 both are closed sections of the tab "Assembly" (LRGASP also of "Quantification") (../performance/HOWTO.txt).
 
 Artifact: "Pseudocode", public, slug 088b74f1-27b3-4420-b5fb-33fd94a65ef9
 Served files made here:

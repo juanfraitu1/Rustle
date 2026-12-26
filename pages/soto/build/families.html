@@ -59,6 +59,25 @@ body[data-tab="fam"] #core > :not(#famtab), body:not([data-tab="fam"]) #famtab {
 </div>
 
 <section class="panel">
+<h2>{{c2}} of Soto's {{nf}} families have two or more protein-coding members</h2>
+<p class="muted sm">All {{nf}} published families, by number of protein-coding members</p>
+<div style="margin-top:8px">
+<div class="r"><span>Two or more</span><div class="b"><i style="width:{{100 * c2 / nf}}%;background:var(--c)"></i></div><span>{{c2}} ({{pct(c2, nf)}})</span></div>
+<div class="r"><span>One</span><div class="b"><i style="width:{{100 * c1 / nf}}%;background:var(--b)"></i></div><span>{{c1}} ({{pct(c1, nf)}})</span></div>
+<div class="r"><span>None</span><div class="b"><i style="width:{{100 * c0 / nf}}%;background:var(--a)"></i></div><span>{{c0}} ({{pct(c0, nf)}})</span></div>
+</div>
+<p style="margin-top:10px">Every Soto family is multicopy in the sense of duplicated DNA. If a multicopy gene family must have several protein-coding genes, {{c2}} qualify. The other members are pseudogenes, lncRNAs and other non-coding genes.</p>
+</section>
+
+<section class="panel">
+<h2>All {{nf}} families on CHM13 v2.0</h2>
+<p>{{f'{len(v2):,}'}} members, none removed ({{f"{len({r['gene_id'] for r in v2}):,}"}} genes, some in several families). Each was placed by its CHM13 gene ID, without a liftover. Where Soto also gives v2.0 positions (Table S1E), {{f"{chk['same']:,}"}} genes are identical, {{chk['inside']}} Soto intervals lie inside the gene, and none conflict.</p>
+<div class="bar" style="margin-top:12px"><label for="vq">Family or gene</label><input id="vq" type="search" value="ID_403" autocomplete="off" spellcheck="false"><button id="vc" type="button">Copy all as BED</button><span class="muted sm" id="vn" role="status"></span></div>
+<div style="overflow-x:auto;max-height:420px;margin-top:8px"><table><thead><tr><th>Family</th><th>Gene</th><th>Type</th><th>Position (CHM13 v2.0)</th></tr></thead><tbody id="vt"></tbody></table></div>
+<p class="muted sm" style="margin-top:10px">The file 80_fams.bed, used in the tab "Soto genes", is a subset: {{len(sub)}} of the {{subm}} members of {{len(subf)}} families. One name is corrected: the row of CHM13_G0023405 in S1C holds the table's caption in place of its name, FOXO3B (Table S1E). Left out here: the {{chk['unassigned']}} rows of Table S1C that Soto did not assign to a family.</p>
+</section>
+
+<section class="panel">
 <h2>Only the DNA recipe rebuilds the families complete</h2>
 <p class="muted sm">Share of the {{n[0]}} Soto families recovered with every member and no other Soto gene</p>
 <div id="fw" style="margin-top:8px"></div>
@@ -107,6 +126,13 @@ body[data-tab="fam"] #core > :not(#famtab), body:not([data-tab="fam"]) #famtab {
   $('fg').onchange = show; show();
   $('fk').innerHTML = D.kinds.map(([l, k]) => { const v = [['whole', 'a'], ['part', 'b'], ['half or less', 'c'], ['none', 'none']], n = v.reduce((s, [q]) => s + k[q], 0);
     return row(l, v.map(([q, c]) => [100 * k[q] / n, c, `${q === 'none' ? 'no other coding gene' : q}: ${k[q]}`]), n + ' genes') + `<p class="muted sm">${k.whole} whole, ${k.part} at 50 to 90%, ${k['half or less']} under 50%, ${k.none} without a comparison</p>`; }).join('');
+  let V = [], bed = '';
+  const find = () => { const q = $('vq').value.trim().toUpperCase(), ids = new Set(V.filter(r => r[0].toUpperCase() === q || r[4].toUpperCase() === q).map(r => r[0])), hit = V.filter(r => ids.has(r[0]));
+    $('vn').textContent = !q ? 'Type a family (ID_403) or a gene (NF1P7).' : hit.length ? `${hit.length} members in ${[...ids].join(', ')}` : 'Not in a Soto family.';
+    $('vt').replaceChildren(...hit.map(r => { const tr = document.createElement('tr'); [r[0], r[4], r[7].replaceAll('_', ' '), `${r[1]}:${(+r[2] + 1).toLocaleString('en')}-${(+r[3]).toLocaleString('en')} (${r[5]})`].forEach(x => tr.insertCell().textContent = x); return tr; })); };
+  $('vc').disabled = true;
+  fetch('soto_families_v2.csv').then(r => { if (!r.ok) throw Error(r.status); return r.text(); }).then(t => { V = t.trim().split('\n').slice(1).map(l => l.split(',')); bed = V.map(r => [r[1], r[2], r[3], r[4] + '|' + r[0], 0, r[5]].join('\t')).join('\n') + '\n'; $('vc').disabled = false; $('vq').oninput = find; find(); }).catch(() => $('vn').textContent = 'The list did not load. Reload the page.');
+  $('vc').onclick = () => navigator.clipboard.writeText(bed).then(() => $('vn').textContent = `Copied ${V.length} rows.`, () => $('vn').textContent = 'The browser refused the copy.');
   const mxh = Math.max(...D.hist.pseudo, ...D.hist.coding), bin = b => b < 10 ? `${10 * b} to ${10 * b + 10}%` : '100% or more';
   $('fl').innerHTML = [['Pseudogene members', 'pseudo'], ['Protein-coding members', 'coding']].map(([l, k]) => `<p class="sm">${l} (${D.hist[k].reduce((a, b) => a + b)})</p><div class="hi">${D.hist[k].map((v, b) => `<i style="height:${100 * v / mxh}%" title="${bin(b)} of the whole gene: ${v} members"></i>`).join('')}</div>`).join('') + '<div class="hx sm muted"><span>0%</span><span>50%</span><span>100% or more</span></div>';
   $('ff').innerHTML = D.fam.map(([l, v], i) => row(l, [[v, i ? 'a' : 'c', v.toFixed(0) + '%']], v.toFixed(0) + '%')).join('');

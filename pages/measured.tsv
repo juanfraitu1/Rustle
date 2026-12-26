@@ -8,4 +8,5 @@ comparison-quant	comparison/quant.html	2026-12-23	5aef9c46
 soto	soto/	2026-12-23	5aef9c46	counts and bars; family grid 18-20 Dec
 psv	psv/	2026-12-22	-	simulated reads and minimap2 only
 trees	trees/	2026-12-23	5aef9c46	
+projection	projection.html	2026-12-24	-	lift only (rustle minilift 1fa02a46 or later), no pipeline default involved
 psv-effect	psv_effect.html	2026-12-25	-	simulated and real reads, minimap2 only; apes and testis bars typed from rows 2613 / 2611

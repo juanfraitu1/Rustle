@@ -1,4 +1,5 @@
 Tool	How a human gene finds its place	Needs	Run time here
 CAT (transMap)	Follows a whole-genome alignment of the species, made beforehand with Cactus	Genome alignment, annotation	65 min for the three genomes together, up to 72 cores; making the alignment not included
+CAT + AUGUSTUS	The same, then AUGUSTUS predicts each protein-coding transcript again with the projected model as a hint, and CAT keeps one of the two	Genome alignment, annotation	10 h 30 min for the three genomes together, up to 72 cores; making the alignment not included
 Liftoff 1.6.3	Aligns each gene's sequence to the other genome with minimap2, then joins the pieces that keep the exons together	Two genomes, annotation	16 to 19 min per genome, 32 threads
 Rustle	The method of Liftoff, rewritten in Rust as <code>rustle minilift</code>, so near-equal results are expected	Two genomes, annotation	4 to 5 min per genome, 32 threads

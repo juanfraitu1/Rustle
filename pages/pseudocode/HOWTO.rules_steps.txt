@@ -3,7 +3,7 @@ Pseudocode artifact: tabs "Pipeline steps" and "Rules"
 Artifact: "Pseudocode", public, slug 088b74f1-27b3-4420-b5fb-33fd94a65ef9
 Served files handled here:
   index.html   tab bar + tab "Pipeline steps"       source: steps/index.html (hand-edited, no builder)
-  rules.html   tab "Rules v other assemblers"       built:  rules/build.py from rules/tables + rules/head.html
+  rules.html   tab "Assembly rules"       built:  rules/build.py from rules/tables + rules/head.html
 (simulations.html and lrgasp.html: see the other HOWTO.)
 
 1. Rebuild rules.html from the tables
