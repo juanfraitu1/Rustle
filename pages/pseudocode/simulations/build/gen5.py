@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gen5.py PAGE.html: the spike-ins Rustle does not report, SIRV and ERCC, each with its cause and the test of that cause. Run before gen6.py.
 Typed in from the trace of 2026-12-26 (workspace spike_missed_2026-12-26: look.py, slice/, sv/): the spike-in reads assembled again with one rule switched off,
-or with one thing changed in the reads or the sequence. The SIRV and ERCC counts are checked against ../tables."""
+or with one thing changed in the reads or the sequence. The 20-library test of ERCC-00077 is register row 2639 (3 identical reads enough). The SIRV and ERCC counts are checked against ../tables."""
 import os, re, sys
 T = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tables')
 SIRV = [('SIRV107', '29', 'Both introns have splice sites outside the accepted set (CT-AG, CT-AC)', 'No switch for this rule; read from the sequence', 'StringTie, FLAIR'),
@@ -9,7 +9,7 @@ SIRV = [('SIRV107', '29', 'Both introns have splice sites outside the accepted s
         ('SIRV303', '716', 'Its introns are part of a longer transcript, so the final sub-chain rule takes it for a cut copy', 'Found without that rule', ''),
         ('SIRV511', '392', 'Its GC-AG intron is replaced by a nearby one with far more reads', 'Found without that rule, but 2 more false transcripts', '')]
 MINUS = [('ERCC-00009', '564 / 102'), ('ERCC-00059', '4 / 3'), ('ERCC-00099', '9 / –'), ('ERCC-00116', '156 / 32')]
-ERCC = [('ERCC-00077', '5 / –', 'All five reads have the same start and end, so they count as one', 'Found when the starts are shifted by a few bases', 'FLAIR'),
+ERCC = [('ERCC-00077', '5 / –', 'All five reads have the same start and end, so they count as one', 'Found when the starts are shifted by a few bases. Counting identical reads one by one was tested on 10 simulated and 10 real libraries and not adopted: in all 20, the transcripts it added were correct less often than the single-exon transcripts already reported', 'FLAIR'),
         ('ERCC-00095', '– / 14', 'The poly-A tail of the ERCC itself looks like internal priming', 'Found when the tail is replaced by other bases', 'FLAIR, IsoQuant'),
         ('ERCC-00113', '674 / –', 'Its poly-A tail looks like internal priming, as many reads stop just before it; only a cut piece is reported', 'Found when the tail is replaced by other bases', 'StringTie, IsoQuant, FLAIR'),
         ('ERCC-00171', '1,809 / –', 'Same as ERCC-00113', 'Found when the tail is replaced by other bases', 'StringTie, IsoQuant, FLAIR')]
