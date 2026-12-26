@@ -9,8 +9,6 @@ Pipeline steps: CT47 copies                pseudocode/steps/fig/copies.tsv      
 Pipeline steps: haplotype reads            none (schematic)                                     pseudocode/steps/fig/haplotypes.svg
 Rules: effects and ladder                  pseudocode/rules/tables/score.SET.txt                pseudocode/rules/build.py
 Assembly, Quantification: all charts       the tables of simulations, comparison, lrgasp; performance/tables/sqanti.tsv   performance/build/build.py
-Simulations: accuracy                      pseudocode/simulations/tables/scores.end2.tsv        .../simulations/build/gen2.py
-Simulations: class codes, SQANTI3, guided  .../tables/{class_codes,sqanti_categories}.tsv, guided/   gen3.py, gen4.py
 Simulations: SIRV bars                     .../tables/sirv.end2.txt                             typed in template.html, checked by build.py
 Simulations: missing SIRVs, ERCC           .../tables/sirv.end2.txt, ercc.{es,heart}.txt        gen5.py (causes typed), gen6.py
 LRGASP: every chart, quantification        pseudocode/lrgasp/tables/*.json                      pseudocode/lrgasp/build/build.py

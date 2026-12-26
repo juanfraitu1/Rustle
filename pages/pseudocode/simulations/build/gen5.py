@@ -1,38 +1,27 @@
 #!/usr/bin/env python3
-"""gen5.py PAGE.html: the spike-ins Rustle does not report (cause, which other tool reports each) and the decisions table. Run after gen4.py, before tabs.py.
-Numbers are typed in from: row 2220 (docs/PREREG_sirv_missing_2026-12-08.md; found-by = chains of r1817_transfer_rerun/es tool GTFs and es.bambu.default.gtf
-on the SIRV contigs, curve.load) and register rows 1793, 1800, 1811, 1845, 1848, 1850."""
-import re, sys
-RET = 'Retained-intron filter: it looks like a longer transcript with one intron left unspliced, and that one has over 10 times its reads'
-SUB = 'Sub-chain rule: its introns are a contiguous part of a longer transcript that has far more reads'
-MISS = [('SIRV107', 'Junction gate: both of its introns have non-canonical splice sites; 29 reads carry it', 'StringTie, FLAIR'),
-        ('SIRV204', 'End-exon rule: the retained-intron filter drops it and the read-end rule used to keep it back; the new rule gave 6 of its reads a short exon at their far end, so their ends moved and the read-end rule no longer keeps it; 19 reads carry it', 'FLAIR'),
-        ('SIRV511', 'Junction snap: a transcript whose junction lies within 10 bp of its own is reported instead; 392 reads carry it', ''),
-        ('SIRV303', 'Final filter layers: assembled in the first pass, then removed as a part of a longer transcript; its start lies inside an exon of that one, so the read-end rule does not apply; 716 reads carry it', '')]
-assert len(MISS) == 4 and sum(1 for m in MISS if m[2]) == 2
-DEC = [('Count every read, require two', 'A transcript needs two reads; reads at identical coordinates are no longer merged into one before counting.', '+0.005 to +0.056', '1.0% to 8.5%', '12 datasets', 1850),
-       ('Drop rare isoforms', 'A transcript under 2% of its gene\'s reads is not reported.', '+0.028 to +0.110', '2.2% to 7.1%', '2 apes, fly, mouse sim, mouse ES', 1793),
-       ('Sub-chain collapse', 'A transcript whose introns are a contiguous part of a much better supported longer one is treated as a truncated copy of it.', '+0.043 to +0.128', '1.4% to 9.8%', 'same five, at the stricter ratio 0.7 of that date', 1793),
-       ('Strict junction gate', 'Every intron must have a known splice-site motif, however many reads show it.', '+0.012 to +0.069', '0.0% to 0.6%', 'same five', 1793),
-       ('Junction snap', 'An intron within 10 bp of a much better supported one is moved onto it (read errors near splice sites).', '+0.000 to +0.074', '0.0% to 0.1%', 'same five; then zebrafish 0.738 to 0.793, mouse heart 0.553 to 0.557', '1793, 1800'),
-       ('Junction replacement at 20x', 'A shifted splice site with a twentieth of its neighbour\'s reads is replaced by the neighbour.', 'up on all twelve (mouse ES 0.347 to 0.367)', '0.15% to 0.43%', '12 datasets', 1845),
-       ('Retained-intron filter', 'A transcript that is another one with an intron left in, at a tenth of its reads, is dropped.', '+0.000 to +0.030', '0.3% to 2.4%', 'same five; again on 8 Dec: real libraries -0.005 to -0.024 without it', '1793, 2220'),
-       ('Spliced share', 'A single-exon transcript inside a spliced gene needs 5% of the reads there.', 'up or level on twelve', '0.08% to 0.67%', '12 datasets', 1848),
-       ('No joining of partial reads', 'Extending assembled fragments into longer transcripts (transfrag extension) is switched off.', 'extension added 7 or more wrong per correct transcript', 'under 0.4% lost by leaving it off', '5 non-primate datasets (it helps on the two apes: +2.5%, +3.6%)', 1811)]
-esc = lambda s: s.replace('&', '&amp;')
-missfig = ('<!--MISS--><figure class="card"><div class="plot"><h3>The 4 spike-ins Rustle does not report: 2 are reported by other tools, 2 by none</h3></div><div class="scroll"><table class="wt"><thead><tr><th>Spike-in</th><th>Why Rustle does not report it</th><th>Reported by</th></tr></thead><tbody>'
-           + ''.join(f'<tr><td class="m">{a}</td><td>{esc(b)}</td><td>{c or "<span class=mu>no tool</span>"}</td></tr>' for a, b, c in MISS) + '</tbody></table></div>'
-           '<figcaption>First cause per spike-in, found by tracing its reads through the assembler.'
-           '</figcaption></figure><!--/MISS-->')
-whyfig = ('<!--WHY--><figure class="card" data-why><div class="plot"><h3>Which decisions give the precision: several small rules on read evidence, each measured by switching it off</h3></div><div class="scroll"><table class="wt"><thead><tr><th style="width:42%">Decision</th><th>Precision it adds</th><th>Correct transcripts it costs</th><th>Measured on</th></tr></thead><tbody>'
-          + ''.join(f'<tr><td><b>{a}</b><br><span class="mu">{esc(b)}</span></td><td>{c}</td><td>{d}</td><td>{e} <span class="mu">· row {r}</span></td></tr>' for a, b, c, d, e, r in DEC) + '</tbody></table></div>'
-          '<figcaption>Each line is one rule of the assembler, measured by running with and without it and counting correct and wrong transcripts (distinct multi-exon intron chains). No single decision explains the result; the largest steps are counting every read, the rare-isoform cut and the sub-chain collapse, and the cheapest are the two junction rules. '
-          'One process decision sits behind the table: on 18 Nov every rule was switched off in turn on fly, mouse and spike-in data that had played no part in tuning; the two rules that paid only on primates (sub-chain collapse, score filter) were loosened, and joining of partial reads was switched off. '
-          'Limits: each number was measured on the defaults of its date (18 to 21 Nov), one rule at a time, so the lines cannot be added up; the whole set has not been re-measured on today\'s defaults. '
-          'The table shows what each rule contributes to Rustle. It does not show that the other tools lack these rules: the other tools have their own versions of several of them. Row = line in the project\'s results register.</figcaption></figure>'
-          '<style>.wt{border-collapse:collapse;width:100%;font-size:.85rem}.wt th,.wt td{text-align:left;vertical-align:top;padding:.4rem .6rem;border-bottom:1px solid var(--line)}.wt th{font-weight:600;color:var(--muted)}.wt .m{font-family:var(--mono);font-size:.78rem;white-space:nowrap}.wt .mu{color:var(--muted)}</style><!--/WHY-->')
-p = sys.argv[1]; h = open(p).read()
-h = re.sub(r'\n?<!--MISS-->.*?<!--/MISS-->', '', h, flags=re.S); h = re.sub(r'<!--WHY-->.*?<!--/WHY-->\n?', '', h, flags=re.S)
+"""gen5.py PAGE.html: the spike-ins Rustle does not report, SIRV and ERCC, each with its cause and the test of that cause. Run before gen6.py.
+Typed in from the trace of 2026-12-26 (workspace spike_missed_2026-12-26: look.py, slice/, sv/): the spike-in reads assembled again with one rule switched off,
+or with one thing changed in the reads or the sequence. The SIRV and ERCC counts are checked against ../tables."""
+import os, re, sys
+T = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tables')
+SIRV = [('SIRV107', '29', 'Both introns have splice sites outside the accepted set (CT-AG, CT-AC)', 'No switch for this rule; read from the sequence', 'StringTie, FLAIR'),
+        ('SIRV204', '18', 'The short-end-exon repair moves the ends of some of its reads, and the retained-intron filter then drops it', 'Found without that repair, but SIRV503 is lost', 'FLAIR'),
+        ('SIRV303', '716', 'Its introns are part of a longer transcript, so the final sub-chain rule takes it for a cut copy', 'Found without that rule', ''),
+        ('SIRV511', '392', 'Its GC-AG intron is replaced by a nearby one with far more reads', 'Found without that rule, but 2 more false transcripts', '')]
+MINUS = [('ERCC-00009', '564 / 102'), ('ERCC-00059', '4 / 3'), ('ERCC-00099', '9 / –'), ('ERCC-00116', '156 / 32')]
+ERCC = [('ERCC-00077', '5 / –', 'All five reads have the same start and end, so they count as one', 'Found when the starts are shifted by a few bases', 'FLAIR'),
+        ('ERCC-00095', '– / 14', 'The poly-A tail of the ERCC itself looks like internal priming', 'Found when the tail is replaced by other bases', 'FLAIR, IsoQuant'),
+        ('ERCC-00113', '674 / –', 'Its poly-A tail looks like internal priming, as many reads stop just before it; only a cut piece is reported', 'Found when the tail is replaced by other bases', 'StringTie, IsoQuant, FLAIR'),
+        ('ERCC-00171', '1,809 / –', 'Same as ERCC-00113', 'Found when the tail is replaced by other bases', 'StringTie, IsoQuant, FLAIR')]
+gone = lambda n: (lambda f: int(f[2]) - int(f[1]))(next(l.split('\t') for l in open(f'{T}/ercc.{n}.txt') if l.startswith('Rustle\t')))
+for n, k in (('es', 0), ('heart', 1)): assert gone(n) == sum(r[1].split(' / ')[k] != '–' for r in MINUS + ERCC), f'STALE: ERCCs missed in {n}'
+assert [l.split('\t')[1].split('-')[1] for l in open(f'{T}/sirv.end2.txt') if l.startswith('missing')] == [r[0] for r in SIRV], 'STALE: missed SIRVs'
+row = lambda r: f'<tr><td class="m">{r[0]}</td><td class="r">{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td><td>{r[4] or "<span class=mu>no tool</span>"}</td></tr>'
+tab = lambda reads, rows: f'<div class="scroll"><table class="wt"><thead><tr><th>Spike-in</th><th>{reads}</th><th>Why Rustle does not report it</th><th>Test of the cause</th><th>Reported by</th></tr></thead><tbody>{rows}</tbody></table></div>'
+missfig = ('<!--MISS--><figure class="card"><div class="plot"><h3>The 4 SIRVs Rustle does not report</h3></div>' + tab('Reads', ''.join(map(row, SIRV))) + '<figcaption>Reads = with exactly its introns.</figcaption></figure>'
+           '<figure class="card"><div class="plot"><h3>The 8 ERCCs not counted as found: 4 lost, 4 read on the other strand</h3></div>'
+           + tab('Reads, ES / heart', ''.join(map(row, ERCC)) + ''.join(f'<tr><td class="m">{a}</td><td class="r">{b}</td>' + ('<td rowspan="4" colspan="2">Every read lies on the minus strand, and only the plus strand counts here. Rustle reports them on the minus strand; two of them cut short in mouse ES</td><td rowspan="4"><span class=mu>no tool</span></td>' if i == 0 else '') + '</tr>' for i, (a, b) in enumerate(MINUS)))
+           + '<figcaption>7 in mouse ES, 4 in mouse heart, 3 of them in both. – = found there, or fewer than 3 reads.</figcaption></figure><style>.wt .m,.wt .r{white-space:nowrap;font-variant-numeric:tabular-nums}</style><!--/MISS-->')
+p = sys.argv[1]; h = open(p).read(); h = re.sub(r'\n?<!--MISS-->.*?<!--/MISS-->', '', h, flags=re.S)
 a = h.index('</figure>', h.index('SIRV spike-ins:')) + 9; h = h[:a] + '\n' + missfig + h[a:]
 open(p, 'w').write(h); print(len(h))
-# the decisions figure moved to its own artifact (user 2026-12-08): ~/ws/decisions_page_2026-12-08/build.py

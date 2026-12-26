@@ -28,6 +28,9 @@ of the found ones; MRD_reported of quant/*.nomt.json, `off` of wtc.json, MRD of 
 Section "How the true amount is known" the table "How close are the amounts to the truth?" (wording kept calm on purpose, user 25 Dec) and, under Details, "Real reads: one tool against another" are written by build.py from the tables; change the sentence on the simulated reads
 there when the simulated libraries change. quant/agree.json = one entry per sample of comparison/jobs/quant/agree.py (tools' real runs, view p); it needs the
 FLAIR counts file and IsoQuant TPM file beside the GTFs, and Rustle amounts of $PAGES_RUNS/runs/STEM/pri/x.final.gtf: run it again when Rustle's counting changes.
+Section "Found, by the number of reads" (#depth, user's comment 26 Dec 2026: "decent at finding" and "missing more than half" do not fit together): quant/whole.json = comparison/jobs/quant/whole.py
+(whole reads per simulated transcript, found per tool; set IQ_RERUN to the IsoQuant runs with --polya_trimmed); run it again when a simulated library or a tool run changes, build.py stops when it no longer fits *.nomt.json.
+Typical error of the spike-ins in the four LRGASP libraries (user's comment 26 Dec 2026): pseudocode/lrgasp/tables/quant.spike_error.json = lrgasp/jobs/spike_error.py, after quant_score.py.
 wtc.json must come from the wtc.py of 25 Dec or later (key `off`).
 quant/SET.classes.tsv = where the reads of a simulated library come from (sim.py); quant/threshold.json = the assembly scores with an unannotated
 transcript counted from 2 whole reads instead of 5 (comparison/jobs/quant/threshold.py): the sentence below the charts is computed from it.

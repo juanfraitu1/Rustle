@@ -1,0 +1,88 @@
+{
+ "genes": 453,
+ "no_psv": 235,
+ "aligned": 428,
+ "full": 343,
+ "agree": 340,
+ "all": {
+  "n": 428,
+  "introns": 335,
+  "outside": 424,
+  "nothing": 2,
+  "exon": {
+   "bases": 658377,
+   "sub": 944,
+   "indel": 66,
+   "median": 0.0,
+   "genes": 209
+  },
+  "intron": {
+   "bases": 3382943,
+   "sub": 7995,
+   "indel": 1579,
+   "median": 2.0,
+   "genes": 271
+  },
+  "flank": {
+   "bases": 7519848,
+   "sub": 32726,
+   "indel": 3825,
+   "median": 52.0,
+   "genes": 424
+  }
+ },
+ "none": {
+  "n": 216,
+  "introns": 160,
+  "outside": 212,
+  "nothing": 2,
+  "exon": {
+   "bases": 236294,
+   "sub": 0,
+   "indel": 9,
+   "median": 0.0,
+   "genes": 0
+  },
+  "intron": {
+   "bases": 1161804,
+   "sub": 972,
+   "indel": 235,
+   "median": 0.0,
+   "genes": 107
+  },
+  "flank": {
+   "bases": 3826356,
+   "sub": 14790,
+   "indel": 1552,
+   "median": 42.5,
+   "genes": 212
+  }
+ },
+ "some": {
+  "n": 212,
+  "introns": 175,
+  "outside": 212,
+  "nothing": 0,
+  "exon": {
+   "bases": 422083,
+   "sub": 944,
+   "indel": 57,
+   "median": 3.0,
+   "genes": 209
+  },
+  "intron": {
+   "bases": 2221139,
+   "sub": 7023,
+   "indel": 1344,
+   "median": 6.0,
+   "genes": 164
+  },
+  "flank": {
+   "bases": 3693492,
+   "sub": 17936,
+   "indel": 2273,
+   "median": 54.5,
+   "genes": 212
+  }
+ }
+}

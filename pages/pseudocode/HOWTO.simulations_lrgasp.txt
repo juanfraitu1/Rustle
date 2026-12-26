@@ -32,19 +32,13 @@ Publish: publish_files on the slug, files simulations.html and lrgasp.html (the 
 
 2. What is in each folder
 
-simulations/build
-  template.html   the page without its generated figures. Hand-made and kept in the template: the heading, the spike-in bar figure
-                  ("SIRV spike-ins: 56 of 60 found") with its caption, the footer. (Until 2026-12-22 19:13 the page also had sections
-                  1 to 4 with the pipeline diagram; that version, sha256 9601150f..., is index.html.bak_2026-12-22 in the old
-                  build folder sim_refresh_2026-12-14/page. It rebuilds the same way with `5 · Results` in tabs.py.)
-  build.py        copies the template, then runs, in this order:
-  gen2.py         accuracy figure (bars + scatter), from tables/scores.end2.tsv
-  gen3.py         gffcompare class-code figure and SQANTI3 figure, from tables/class_codes.tsv and tables/sqanti_categories.tsv
-  gen4.py         guided figure, from tables/guided/SET.guided.txt and SET.union.txt
-  gen5.py         table of the spike-ins Rustle does not report. Its rows and sentences are typed in gen5.py (traced by hand).
-  tabs.py         puts the figures into the result tabs. Always last.
-  Typed-in numbers that no table drives: the captions in gen2.py (yeast sentences), gen5.py, gen6.py (heart sentence), and the
-  spike-in figure in template.html. build.py stops with "STALE" when the spike-in figure disagrees with tables/sirv.end2.txt.
+simulations/build     (since 2026-12-26, user: only the missed spike-ins and their causes; the page with every result is in the git history, 74e30ff0)
+  template.html   the page without its generated tables. Hand-made and kept in the template: heading, SIRV bar figure with its caption, footer.
+  build.py        copies the template, then runs gen5.py and gen6.py. Stops with "STALE" when the bar figure disagrees with tables/sirv.end2.txt.
+  gen5.py         the missed SIRVs and ERCCs with cause and test, typed in by hand from the trace of 2026-12-26 (workspace
+                  spike_missed_2026-12-26); stops when the tables name other SIRVs or another number of ERCCs.
+  gen6.py         ERCC spike-ins found per tool, from tables/ercc.{es,heart}.txt
+  gen2.py, gen3.py, gen4.py, tabs.py   figures of the earlier page, not run any more. The tables below still feed the tab Assembly.
 
 simulations/tables
   scores.end2.tsv          set, tool, reported, correct, precision, recall, truth; "SET union N". Rustle at the default of 15 Dec 2026

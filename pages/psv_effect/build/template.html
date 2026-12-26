@@ -16,7 +16,7 @@ svg{display:block;width:100%;overflow:visible}svg text{font:14px Literata,Georgi
 .big{font-size:clamp(32px,4vw,46px);font-weight:600;line-height:1.05}
 .row{display:grid;grid-template-columns:minmax(0,19em) minmax(0,1fr);gap:4px 16px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}}
 .bar{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:15px;margin:2px 0}.bar b{display:block;height:18px;min-width:2px;border-radius:0 4px 4px 0;flex:none}
-table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}th{color:var(--soft)}#full td:not(:first-child),#full th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}th{color:var(--soft)}#full td:not(:first-child),#full th:not(:first-child),#outside td:not(:first-child),#outside th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}
 summary{cursor:pointer;min-height:44px;padding:10px 0}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:600}}
 </style></head><body>
@@ -38,8 +38,17 @@ summary{cursor:pointer;min-height:44px;padding:10px 0}
 <tr><td>It crosses more than 20</td><td>Many PSVs add up: the score difference rests on all of them together.</td><td id="w3"></td></tr>
 </tbody></table></div></section>
 
+<section><div class="in"><h2>Reads that a separate PSV step could change</h2>
+<p>Copies at least 99.5 % identical, PSVs of the reference (CHM13). Two things limit it: about half of the reads cross no PSV in the exons, and minimap2 already uses the PSVs that the other reads cross.</p>
+<div class="key"><span><i style="background:var(--soft)"></i>crosses no PSV: nothing to use</span><span><i style="background:var(--own)"></i>crosses a PSV, minimap2 is right</span><span><i style="background:var(--bad)"></i>crosses a PSV, minimap2 is wrong: the most a step with these PSVs could correct</span></div>
+<div id="room"></div><p class="s" id="roomcap"></p></div></section>
+
 <section><div class="in"><h2>PSVs between near-identical copies</h2>
 <p id="pcap"></p><div id="partner"></div></div></section>
+
+<section><div class="in"><h2>Differences in the exons and outside them</h2>
+<p id="ocap"></p><div class="scroll"><table id="outside"></table></div>
+<p class="s">Each gene and its closest partner (at least 99.5 % identical) in CHM13, with 10 kb on each side, aligned directly to each other. Only differences in the exons are PSVs here: a spliced read does not carry the others. <span id="oleft"></span></p></div></section>
 
 <section><div class="in"><h2>PSVs that are fixed across people</h2>
 <p>A PSV counts as fixed here when the two copies share a base at that position in at most 1 % of 96 human haplotypes. Between copies at least 99.5 % identical, <span id="hold"></span> PSVs pass.</p>
@@ -98,9 +107,17 @@ $('#mech').innerHTML=[['No PSV under the read',pic('','','','equal','equal'),one
 const rng=(a,b,c,d)=>`${pc(...sum('own|all',a,b))} ${c} ${pc(...sum('other|all',a,b))} ${d}`;
 $('#w0').textContent=rng(0,1,'on the sample’s own genome,','on another person’s');$('#w1').textContent=pc(...sum('own|all',1,6));$('#w2').textContent=pc(...sum('other|all',1,6));$('#w3').textContent=rng(7,8,'on the sample’s own genome,','on another person’s');
 const P=D.partner,T=P.reduce((a,b)=>a+b);
-$('#pcap').textContent=`${T} annotated CHM13 genes have a partner at least 99.5 % identical. Bars: number of genes by PSVs to the closest partner, counted over the whole transcript. A read that covers only part of the transcript can cross fewer.`;
+$('#pcap').textContent=`${T} annotated CHM13 genes have a partner at least 99.5 % identical. Bars: number of genes by PSVs to the closest partner, counted where the two transcripts align (at least 80 % of the shorter one). A read that covers only part of the transcript can cross fewer.`;
 const row=(n,b)=>`<div class="row"><span>${n}</span><div>${b}</div></div>`,bar=(w,c,t)=>`<div class="bar"><b style="width:${w}%;background:${c}"></b><span>${t}</span></div>`;
 $('#partner').innerHTML=['No PSV','1 PSV','2 PSVs','3 or more PSVs'].map((n,i)=>row(n,bar(P[i]/P[0]*70,i?'var(--own)':'var(--soft)',`${P[i]} (${Math.round(100*P[i]/T)} %)`))).join('');
+const rm=k=>{const[a,n]=sum(k+'|copies',0,1),[b,m]=sum(k+'|copies',1,8),t=n+m;return{t,m,b,p:[n/t,b/t,(m-b)/t]}},RM=['own','other'].map(rm),p1=x=>(100*x).toFixed(1)+' %';
+$('#room').innerHTML=RM.map((q,i)=>row(['Reads from the genome itself','Reads from other people'][i],`<div style="display:flex;gap:2px;height:22px">${q.p.map((v,j)=>`<b style="flex:${v};min-width:2px;background:var(--${['soft','own','bad'][j]})"></b>`).join('')}</div><div class="s">${p1(q.p[0])} no PSV · ${p1(q.p[1])} right · <strong>${p1(q.p[2])} wrong</strong> · ${nf(q.t)} reads</div>`)).join('');
+$('#roomcap').textContent=`Of the reads that cross a PSV, minimap2 places ${p1(RM[0].b/RM[0].m)} on the true copy when the reference is the sample’s own genome, and ${p1(RM[1].b/RM[1].m)} when it is another person’s. PSVs of the reference are often not fixed between people (see below).`;
+// row 2638: tables/outside.json
+const U=D.outside,Z=U.none,kb=(g,k)=>(1000*U[g][k].sub/U[g][k].bases).toFixed(1),tot=['exon','intron','flank'].reduce((s,k)=>s+U.all[k].sub,0);
+$('#ocap').innerHTML=`<strong>${Z.n} of ${U.all.n} genes have no difference to their partner in the exons.</strong> Of these ${Z.n}, ${Z.outside} have differences outside the exons: ${Z.intron.genes} of the ${Z.introns} genes with introns have them in an intron, and ${Z.flank.genes} have them within 10 kb of the gene.`;
+$('#outside').innerHTML=`<thead><tr><th>All ${U.all.n} genes</th><th>Bases compared</th><th>Single-base differences</th><th>Per 1,000 bases</th><th>Genes with at least one</th></tr></thead><tbody>`+[['exon','Exons'],['intron','Introns'],['flank','10 kb on each side']].map(([k,n])=>`<tr><td>${n}</td><td>${nf(U.all[k].bases)}</td><td>${nf(U.all[k].sub)} (${(100*U.all[k].sub/tot).toFixed(0)} %)</td><td>${kb('all',k)}</td><td>${U.all[k].genes}${k=='intron'?' of '+U.all.introns:''}</td></tr>`).join('')+'</tbody>';
+$('#oleft').textContent=`${U.genes-U.all.n} of ${U.genes} genes are left out: less than 80 % of the gene aligns to the partner in one piece, mostly in tandem arrays. The next 10 kb can hold other genes.`;
 $('#hold').textContent=`${D.hold[0]} of ${nf(D.hold[1])}`;
 const R=D.rule['other|copies'];
 $('#rule').innerHTML=[['All reads',R.all],['Primary leads by at least 10 points',R.lead],['… and at least one fixed PSV supports it',R.fixed],['… and no fixed PSV supports it',R.rest]].map(([n,q])=>row(n,bar(q.ok/q.n*55,'var(--oth)',`<strong>${(100*q.ok/q.n).toFixed(1)} %</strong> of ${nf(q.n)} reads`))).join('');

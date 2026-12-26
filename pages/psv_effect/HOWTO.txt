@@ -5,5 +5,6 @@ When a PSV decides the copy a read comes from, which PSVs can be trusted, and wh
   python3 psv_effect/jobs/reduce.py RUN tables/effect.json   RUN = run folder of register row 2611 (r2611_copy_psv_lead: SIM, FRESH, REAL, pairs .tsv)
 
 From tables/effect.json: first chart, the three drawings, the situation table, PSVs to the closest partner, fixed PSVs, moved reads, last table.
+From tables/outside.json: "Differences in the exons and outside them" (row 2638): psv_effect/jobs/outside.py RUN GENOME tables/outside.json [ROWS.tsv], same RUN folder.
 Typed in template.html: counts per unit (row 2613 RESULT.md), real testis reads (row 2611 RESULT.md, de novo copies), "136 at CCZ1B".
 The moved-read numbers differ a little from row 2604 (147 / 3 here, 149 / 3 there): only reads whose next best place is a gene of the panel table.

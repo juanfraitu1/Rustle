@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen6.py PAGE.html: the ERCC spike-in table (../tables/ercc.es.txt, ercc.heart.txt from rustle chain-eval ercc), put after the missing-SIRV table. Run after gen5.py, before tabs.py."""
+"""gen6.py PAGE.html: the ERCC spike-in table (../tables/ercc.es.txt, ercc.heart.txt from rustle chain-eval ercc), put after the missing-SIRV table. Run after gen5.py."""
 import os, re, sys
 T = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tables')
 def read(n):

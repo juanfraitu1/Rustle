@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Simulations</title>
-<meta name="claude:search" content="Benchmark page for the Rustle long-read transcript assembler. Charts compare precision and recall with StringTie, FLAIR and IsoQuant on simulated fly, mouse, zebrafish and yeast reads, the real mouse ES library, and SIRV spike-ins. The main chart switches between bars and scatter plots. One column of figures with short captions; a results summary for a meeting.">
+<title>Spike-ins missed, and why</title>
+<meta name="claude:search" content="Synthetic spike-in RNA (SIRV and ERCC) in real mouse libraries: how many Rustle, StringTie, FLAIR and IsoQuant find, which ones Rustle misses, and the cause of each missed SIRV.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Serif:wght@500&display=swap" rel="stylesheet">
 <style>
@@ -106,22 +106,12 @@ footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--li
 <style id="cc-css">:root{--k1:#2a78d6;--k2:#eb6834;--k3:#1baf7a;--k4:#eda100;--k5:#e87ba4;--k6:#008300;--k7:#6250d6;--k8:#e34948}.cc h4{margin:.9rem 0 .25rem;font:600 .9rem/1.3 var(--body)}.cr{display:grid;grid-template-columns:5.5rem 1fr 10.5rem;gap:.6rem;align-items:center;margin:.2rem 0;font-size:.85rem}.cr .n{text-align:right}.cr .t{color:var(--muted);font-variant-numeric:tabular-nums}.cr .b{display:flex;gap:2px;height:1.15rem;border-radius:3px;overflow:hidden}.cr .b i{min-width:0}@media(max-width:640px){.cr{grid-template-columns:4.6rem 1fr 6.5rem}}</style></head>
 <body>
 <main>
-<header>
-  <h1>How the assembler does on data it was never tuned on</h1>
-</header>
-<section>
-  <h2><small>Results</small>Without a guide: precision and recall</h2>
-
-  <figure class="card" id="main-fig"><!-- gen2.py --></figure>
-
-  <figure class="card"><div class="plot"><h3>SIRV spike-ins: found and false, mouse ES</h3></div>
-    <div class="leg"><span><i style="background:var(--s1)"></i>spike-ins found, of 60</span><span><i style="background:var(--s2)"></i>false transcripts reported</span></div><div class="scroll"><svg viewBox="0 0 760 148" role="img" aria-label="Spike-ins found and false ones reported, per tool." style="min-width:34rem"><path class="grid" d="M200 10V126"/><text class="m" x="200" y="142" text-anchor="middle">0</text><path class="grid" d="M340 10V126"/><text class="m" x="340" y="142" text-anchor="middle">20</text><path class="grid" d="M480 10V126"/><text class="m" x="480" y="142" text-anchor="middle">40</text><path class="grid" d="M620 10V126"/><text class="m" x="620" y="142" text-anchor="middle">60</text><text x="190" y="30" text-anchor="end" style="font-weight:600">Rustle</text><rect class="s1" x="200" y="16" width="392" height="18" rx="2"><title>Rustle: 56 of 60 spike-ins found, precision 0.966</title></rect><rect class="s2" x="594" y="16" width="14" height="18" rx="2"><title>Rustle: 2 false</title></rect><text class="m" x="616" y="29">56 found, 2 false</text><text x="190" y="58" text-anchor="end">IsoQuant</text><rect class="s1" x="200" y="44" width="273" height="18" rx="2"><title>IsoQuant: 39 of 60 spike-ins found, precision 0.848</title></rect><rect class="s2" x="475" y="44" width="49" height="18" rx="2"><title>IsoQuant: 7 false</title></rect><text class="m" x="532" y="57">39 found, 7 false</text><text x="190" y="86" text-anchor="end">StringTie</text><rect class="s1" x="200" y="72" width="245" height="18" rx="2"><title>StringTie: 35 of 60 spike-ins found, precision 0.814</title></rect><rect class="s2" x="447" y="72" width="56" height="18" rx="2"><title>StringTie: 8 false</title></rect><text class="m" x="511" y="85">35 found, 8 false</text><text x="190" y="114" text-anchor="end">FLAIR</text><rect class="s1" x="200" y="100" width="336" height="18" rx="2"><title>FLAIR: 48 of 60 spike-ins found, precision 0.081</title></rect><rect class="s2" x="538" y="100" width="110" height="18" rx="2"><title>FLAIR: 543 false</title></rect><path d="M632 121l6 -24M638 121l6 -24" stroke="var(--panel)" stroke-width="3"/><text class="m" x="656" y="113">48 found, 543 false (bar cut)</text></svg></div>
+<header><h1>Spike-ins that Rustle misses, and why</h1></header>
+<p style="margin:0">Each cause names the rule that removed a transcript which is really there. All but one (SIRV107) were tested on the spike-in reads. The next step for each is simulated reads: a rule changes only if other data gain too.</p>
+<figure class="card"><div class="plot"><h3>SIRV spike-ins: found and false, mouse ES</h3></div>
+    <div class="leg"><span><i style="background:var(--s1)"></i>spike-ins found, of 60</span><span><i style="background:var(--s2)"></i>false transcripts reported</span></div><div class="scroll"><svg viewBox="0 0 860 148" role="img" aria-label="Spike-ins found and false ones reported, per tool." style="min-width:34rem"><path class="grid" d="M200 10V126"/><text class="m" x="200" y="142" text-anchor="middle">0</text><path class="grid" d="M340 10V126"/><text class="m" x="340" y="142" text-anchor="middle">20</text><path class="grid" d="M480 10V126"/><text class="m" x="480" y="142" text-anchor="middle">40</text><path class="grid" d="M620 10V126"/><text class="m" x="620" y="142" text-anchor="middle">60</text><text x="190" y="30" text-anchor="end" style="font-weight:600">Rustle</text><rect class="s1" x="200" y="16" width="392" height="18" rx="2"><title>Rustle: 56 of 60 spike-ins found, precision 0.966</title></rect><rect class="s2" x="594" y="16" width="14" height="18" rx="2"><title>Rustle: 2 false</title></rect><text class="m" x="616" y="29">56 found, 2 false</text><text x="190" y="58" text-anchor="end">IsoQuant</text><rect class="s1" x="200" y="44" width="273" height="18" rx="2"><title>IsoQuant: 39 of 60 spike-ins found, precision 0.848</title></rect><rect class="s2" x="475" y="44" width="49" height="18" rx="2"><title>IsoQuant: 7 false</title></rect><text class="m" x="532" y="57">39 found, 7 false</text><text x="190" y="86" text-anchor="end">StringTie</text><rect class="s1" x="200" y="72" width="245" height="18" rx="2"><title>StringTie: 35 of 60 spike-ins found, precision 0.814</title></rect><rect class="s2" x="447" y="72" width="56" height="18" rx="2"><title>StringTie: 8 false</title></rect><text class="m" x="511" y="85">35 found, 8 false</text><text x="190" y="114" text-anchor="end">FLAIR</text><rect class="s1" x="200" y="100" width="336" height="18" rx="2"><title>FLAIR: 48 of 60 spike-ins found, precision 0.081</title></rect><rect class="s2" x="538" y="100" width="110" height="18" rx="2"><title>FLAIR: 543 false</title></rect><path d="M632 121l6 -24M638 121l6 -24" stroke="var(--panel)" stroke-width="3"/><text class="m" x="656" y="113">48 found, 543 false (bar cut)</text></svg></div>
     <figcaption>Synthetic RNA of known sequence (SIRV-Set 4) added to the mouse ES library. The spike-ins were used to develop Rustle's rules, so this is not a blind result.</figcaption></figure>
-</section>
-
-<footer>All numbers: filtered output, multi-exon transcripts. Simulated reads copy the introns and ends of real libraries: fly SRR34344450, mouse ENCODE ENCSR172GXL, zebrafish SRR32588720, yeast SRR29031399 to 401. Real library: ENCODE ENCSR172GXL.</footer>
+<footer>Filtered output. Mouse ES: ENCODE ENCSR172GXL. Mouse heart: ENCODE ENCSR938RPH.</footer>
 </main>
-<script>
-document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { for (const c of document.querySelectorAll(".seg button")) c.setAttribute("aria-pressed", c === b); for (const v of ["bars", "scat"]) document.getElementById("v-" + v).hidden = v !== b.dataset.v; });
-</script></body>
+</body>
 </html>
