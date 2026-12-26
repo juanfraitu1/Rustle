@@ -115,18 +115,19 @@ pub fn bars(table: &str, design: &str, gene: &str, out: &str) -> Result<()> {
     let mut order: Vec<usize> = (0..names.len()).collect();
     order.sort_by_key(|&j| names.iter().position(|n| n.1 == names[j].1)); // conditions as they first come
     let count = |r: &Vec<String>, j: usize| r.get(j + 2).and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0);
-    const BAR: f64 = 44.0;
+    let name_len = names.iter().map(|n| n.0.chars().count().max(n.1.chars().count())).max().unwrap_or(0);
+    let bar = (5.5 * name_len as f64 + 6.0).max(30.0); // room for the names under the bars
     let longest = rows.iter().map(|r| r[0].chars().count()).max().unwrap_or(0);
-    let mut s = Svg { body: String::new(), w: BAR * names.len() as f64, h: 220.0, right: 34.0 + 6.5 * longest as f64 };
+    let mut s = Svg { body: String::new(), w: bar * names.len() as f64, h: 220.0, right: 34.0 + 6.5 * longest as f64 };
     for (i, &j) in order.iter().enumerate() {
         let total: f64 = rows.iter().map(|r| count(r, j)).sum();
-        let (left, mut top) = (Svg::LEFT + BAR * i as f64 + 4.0, Svg::TOP + 220.0);
+        let (left, mut top) = (Svg::LEFT + bar * i as f64 + 4.0, Svg::TOP + 220.0);
         for (k, r) in rows.iter().enumerate().filter(|_| total > 0.0) {
             let high = count(r, j) / total * 220.0;
             top -= high;
-            let _ = writeln!(s.body, "<rect x=\"{left:.1}\" y=\"{top:.1}\" width=\"{:.1}\" height=\"{high:.1}\" fill=\"{}\"/>", BAR - 8.0, COLORS[k % 20]);
+            let _ = writeln!(s.body, "<rect x=\"{left:.1}\" y=\"{top:.1}\" width=\"{:.1}\" height=\"{high:.1}\" fill=\"{}\"/>", bar - 8.0, COLORS[k % 20]);
         }
-        let mid = left + BAR / 2.0 - 4.0;
+        let mid = left + bar / 2.0 - 4.0;
         s.text(mid, Svg::TOP + 235.0, "middle", " font-size=\"9\"", names[j].0);
         s.text(mid, Svg::TOP + 247.0, "middle", " font-size=\"9\"", names[j].1);
     }

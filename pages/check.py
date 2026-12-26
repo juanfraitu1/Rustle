@@ -21,7 +21,7 @@ def defaults(text):
     d = {}
     for name, val in PAT.findall(text):
         if not SKIP.search(name): d.setdefault(name, set()).add(val)
-    return {k: '|'.join(sorted(v)) for k, v in d.items()}
+    return {k: '|'.join(sorted(v - {''} or v)) for k, v in d.items()}   # `${X:-}` only asks whether X is set, unless it stands alone
 
 def at(commit):
     return defaults(''.join(subprocess.run(['git', '-C', ROOT, 'show', f'{commit}:{f}'], capture_output=True, text=True, check=True).stdout for f in FILES).replace('POLISH_MONO_SHADOW', 'POLISH_MONO_OVERLAP'))   # switch renamed 2026-12-24
@@ -54,5 +54,5 @@ def main(a):
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--selftest']:
-        d = defaults('x ${RUSTLE_A:-1} ${RUSTLE_A:-1} ${RUSTLE_B-} ${RUSTLE_X_BIN:-$v} ${RUSTLE_C:=0.2}'); assert d == {'RUSTLE_A': '1', 'RUSTLE_B': '', 'RUSTLE_C': '0.2'}, d; print('ok'); sys.exit(0)
+        d = defaults('x ${RUSTLE_A:-1} ${RUSTLE_A:-} ${RUSTLE_B-} ${RUSTLE_X_BIN:-$v} ${RUSTLE_C:=0.2}'); assert d == {'RUSTLE_A': '1', 'RUSTLE_B': '', 'RUSTLE_C': '0.2'}, d; print('ok'); sys.exit(0)
     sys.exit(main(sys.argv[1:]))

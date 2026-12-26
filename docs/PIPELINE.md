@@ -1,5 +1,8 @@
 # The pipeline: products, haplotypes, multimappers, performance, data, scripts
 
+> Python scripts named below (`bench/...`, `figures/...`, `tools/NAME.py`) are not in the tree since 2026-12-24: the pipeline's are commands
+> of `rustle` (`rustle --help`), the studies' are at the tag `python-2026-12-23` (`git show python-2026-12-23:PATH`).
+
 **Terms (user 2026-12-22).** A **paralog** is any member of a family (genes, pseudogenes and gene fragments alike). A **copy** is a paralog with another paralog of its family so similar that reads start to confuse the two: >= 0.995 identity over >= 0.8 of the shorter, as a locus or as a transcript (row 2608). A **group** is a set of copies that reads cannot tell apart; its reads are counted for the group. A sequence the reads carry and the genome lacks is a "read-only sequence" until it is labelled allele or extra copy. File, column and stage names are unchanged: the label value `member` and the stage `members` mean paralog. Register rows keep the wording of their day.
 
 Consolidated 2026-12-11 from the documents named in the last column: each is one chapter here, text unchanged, headings one level down. Register rows, code comments and older text cite the former file names; search this file for the name. Each chapter opens with its own `Current state` block. For running the pipeline step by step see `docs/WALKTHROUGH.md`.

@@ -49,9 +49,9 @@ The script is the three commands of sections 3 and 4, nothing else: read it. Exp
 
 | | expected |
 |---|---|
-| `run/usage_example/x.final.gtf` | 115 transcripts (85 before the isoform fraction 0.01 default, 2026-12-19) |
-| `run/usage_example/x.counts.tsv` | 115 rows, four count columns |
-| transcript level | 25 transcripts in 5 genes tested; 6 calls in 2 genes |
+| `run/usage_example/x.final.gtf` | 117 transcripts (with the defaults of 2026-12-26) |
+| `run/usage_example/x.counts.tsv` | 117 rows, four count columns |
+| transcript level | 25 transcripts in 5 genes tested; 3 calls in 2 genes |
 | junction level | 126 units tested; 28 calls by Fisher's test; 54 units in the usage test, 25 calls in 12 genes |
 
 A different count means the installation differs from the one checked here (minimap2 version first). The example
@@ -679,7 +679,7 @@ apptainer exec --containall --cleanenv --bind "$PWD/w:/w" rustle.sif bash /opt/r
 
 #### What to report back
 
-- Did it finish? The last line names the transcripts file, e.g. `transcripts: 85 in /w/out/x.final.gtf`.
+- Did it finish? The last line names the transcripts file, e.g. `transcripts: 117 in /w/out/x.final.gtf`.
 - Do all 21 lines say `OK`? If any say `FAILED`, send those lines and the last 30 lines of `w/out/x.final.log`.
 - The machine: OS, and `docker --version` or `apptainer --version`.
 - No internet is needed for any of this. To prove it, run with networking off: add `--network none` to `docker run`.

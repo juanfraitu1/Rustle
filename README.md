@@ -150,11 +150,11 @@ mkdir -p run/try && gunzip -c test_data/usage_example/genome.fa.gz > run/try/gen
 tools/rustle_pipeline.sh map --reads test_data/usage_example/lung_d1.fq.gz --reads-type flnc \
   --fasta run/try/genome.fa --out run/try/s1
 tools/rustle_pipeline.sh assemble --bam run/try/s1.bam --fasta run/try/genome.fa --out run/try/s1
-grep -c -P '\ttranscript\t' run/try/s1.final.gtf     # 63
+grep -c -P '\ttranscript\t' run/try/s1.final.gtf     # 76
 ```
 
-2,941 PacBio reads of a 1.5 Mb region of human chromosome 2 give 63 transcripts. StringTie 3.0.3 `-L` on the same BAM
-also writes 63; 43 intron chains are shared.
+2,941 PacBio reads of a 1.5 Mb region of human chromosome 2 give 76 transcripts. StringTie 3.0.3 `-L` on the same BAM
+writes 63; 43 intron chains are shared.
 
 ## Input
 
@@ -242,13 +242,13 @@ cd run/usage_example
   --samples lung_d1,lung_d2,atrium_d1,atrium_d2 --fasta genome.fa --out x
 ```
 
-This gives 85 transcripts in `x.final.gtf` and the count table `x.counts.tsv`:
+This gives 117 transcripts in `x.final.gtf` and the count table `x.counts.tsv`:
 
 ```
 transcript_id            gene_id                  lung_d1  lung_d2  atrium_d1  atrium_d2
-DN_chr2_part_178142_15   DN_chr2_part_178142_15    563.64   107.77      73.78      31.27
-DN_chr2_part_178129_16   DN_chr2_part_178142_15     83.23    16.77     177.11     100.52
-DN_chr2_part_177417_16   DN_chr2_part_178142_15     62.73    15.77      10.44       3.27
+DN_chr2_part_178142_15   DN_chr2_part_178142_15    570.15   108.22      76.11      33.39
+DN_chr2_part_178129_16   DN_chr2_part_178142_15     79.17    16.44     166.03      96.13
+DN_chr2_part_177417_16   DN_chr2_part_178142_15     30.29     6.05       0.00       0.00
 ...
 ```
 
@@ -271,16 +271,16 @@ share of its gene's reads in atrium minus its share in lung:
 
 ```
 transcript_id            gene_id                  pval      regular_FDR  usage_diff
-DN_chr2_part_178129_16   DN_chr2_part_178142_15   5.2e-06   0.00015       0.41
-DN_chr2_part_178142_15   DN_chr2_part_178142_15   4.5e-05   0.00065      -0.40
-DN_chr2_part_382149_8    DN_chr2_part_382149_8    0.00062   0.0060       -0.52
-DN_chr2_part_317547_24   DN_chr2_part_382149_8    0.0030    0.022         0.47
+DN_chr2_part_178129_16   DN_chr2_part_178142_15   1.3e-05   0.00034       0.41
+DN_chr2_part_178142_15   DN_chr2_part_178142_15   5.1e-05   0.00063      -0.42
+DN_chr2_part_382149_8    DN_chr2_part_382149_8    0.0013    0.011        -0.62
+DN_chr2_part_317547_24   DN_chr2_part_382149_8    0.012     0.072         0.63
 ...
 ```
 
 Reading the first two rows against the count table above: in lung, transcript `178142_15` holds more than half of its
-gene's reads and `178129_16` under a tenth; in atrium the order is reversed. That is an isoform switch, and both donors
-show it. In all, 25 transcripts in 5 genes are tested and 6 are called in 2 genes (a call is FDR <= 0.05 and a
+gene's reads and `178129_16` about a tenth; in atrium the order is reversed. That is an isoform switch, and both donors
+show it. In all, 25 transcripts in 5 genes are tested and 3 are called in 2 genes (a call is FDR <= 0.05 and a
 difference of at least 0.1).
 
 `usage/junctions.atrium_vs_lung.tsv` asks the same question one splice junction at a time, counted directly from the

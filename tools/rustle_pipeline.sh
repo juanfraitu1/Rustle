@@ -119,7 +119,7 @@
 # 2026-11-22 (user, register 1903): copies is the family benchmark across tools on planted and real reads
 # (`rustle copies-bench`, docs/FAMILIES.md chapter 7). In `all` the stage `copies` REPLACES `assign`:
 #   copies        what this run reports per gene family: copies, copies with a spliced transcript, transcripts, isoforms,
-#             reads -> PREFIX.copies.families.tsv, PREFIX.copies.copies.tsv (`rustle family-report`, src/family_report.rs; seconds, no BAM pass);
+#             reads -> PREFIX.copies.families.tsv, PREFIX.copies.copies.tsv (`rustle family-report`, src/annot_utils/family_report.rs; seconds, no BAM pass);
 #             with PREFIX.eq.loci.tsv (stage eqclasses) or PREFIX.multicopy.eq.loci.tsv present, also reads placed on
 #             one copy, tie groups and the range of expressed copies. No read is assigned.
 #             First, by DEFAULT since 2026-11-22 (user; RUSTLE_COPIES_EXTEND=0 turns it off): the assembly is extended to the
@@ -1750,7 +1750,7 @@ stage_assemble() {
     say "assemble: WARNING own-evidence seeding did not run (see $OUT.seedpool.log; $pool_need): the main assembly is seeded with the good pool"
   fi
   # RUSTLE_SHORTEXONS (row 1878, user 2026-11-22): the short-exon repair is part of this stage. minimap2 drops exons of <= 15 bp
-  # (row 1746); the reads that skip one are rewritten through it (`rustle short-exons`, src/short_exons.rs; no annotation) and the assembly
+  # (row 1746); the reads that skip one are rewritten through it (`rustle short-exons`, src/utilities/short_exons.rs; no annotation) and the assembly
   # runs once, on the rewritten reads. Unset = 1 when `assemble` is named, 0 inside `all` (families / assign read the original
   # BAM and were not measured on repaired models); 1 / 0 force it. Row 1878: correct chains and precision both up on 9 of 11
   # datasets (3 simulated, 4 mouse, chimpanzee, human), the two gorillas within 4 chains. Needs room
@@ -2410,7 +2410,7 @@ final_ends() {
 # takes one region per contig, so --regions cannot stand in) with --assembly-junctions majority (RP_ASM_JUNCTIONS, internal) into
 # $OUT.noncanon.d: a direct `assemble` call re-runs its own arguments, other stages (`all`) the floor-1 sub-run's argument list.
 # `rustle noncanon-admit` adds its transcripts the strict output lacks whose every non-canonical intron passes the U12 + ORF
-# rule (src/noncanon.rs). A failure leaves $OUT.final.gtf as it was.
+# rule (src/bam_tables/noncanon.rs). A failure leaves $OUT.final.gtf as it was.
 final_noncanon() {
   [ -n "${RUSTLE_NONCANON:-}" ] || return 0   # values checked at start-up
   [ -n "$FASTA" ] || { say "assemble: WARNING RUSTLE_NONCANON needs --fasta; skipped"; return 0; }
@@ -2858,7 +2858,7 @@ stage_sdcore() {
 }
 # exonmap: OPT-IN, named only (register 1595, never part of `all`). A view of the families stage output; changes none of it.
 stage_exonmap() {
-  local f   # src/exon_map.rs
+  local f   # src/annot_utils/exon_map.rs
   for f in clusters.tsv loci.gff3 loci.gated.paf; do
     [ -s "$OUT.fam.$f" ] || { echo "[rustle_pipeline] exonmap needs $OUT.fam.$f (run families first)" >&2; exit 2; }
   done

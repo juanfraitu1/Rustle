@@ -2066,7 +2066,7 @@ mod seed_pool {
         prep: impl Fn(&str, usize) -> Result<S> + Sync,
         job: impl Fn(&S, &str, usize, (i64, i64), Put) -> Result<C> + Sync,
     ) -> Result<Vec<C>> {
-        per_piece_edit(bam, out, threads, "RUSTLE_SEEDPOOL_KEEP", prep, |s, c, id, win, w| {
+        per_piece_edit(bam, out, threads, "RUSTLE_SEEDPOOL_KEEP", windows, prep, |s, c, id, win, w| {
             job(s, c, id, win, &mut |r, primary| {
                 if !primary {
                     return w(r, None);
@@ -2077,12 +2077,24 @@ mod seed_pool {
     }
     /// put(record, edit): `None` writes the record as it is, `Some(edit)` the record after `edit` changed it
     pub(super) type PutEdit<'a> = &'a mut dyn FnMut(&noodles_bam::Record, Option<&dyn Fn(&mut noodles_sam::alignment::RecordBuf)>) -> Result<()>;
-    /// [`per_piece`] with edited records; `keep` names the switch that asks for a normally compressed OUT.
+    fn place(id: usize, r: &impl noodles_sam::alignment::Record) -> Result<rustle::bam_file::Place> {
+        let beg = r.alignment_start().transpose()?.map_or(-1, |p| usize::from(p) as i64 - 1);
+        let mapped = !r.flags()?.is_unmapped();
+        let span = if mapped { (r.cigar().alignment_span()? as i64).max(1) } else { 1 };
+        Ok(rustle::bam_file::Place { tid: id as i32, beg, end: beg + span, mapped })
+    }
+    /// Windows of WIN bases, whatever they hold: for a job whose result depends on where they are cut (the short-exon repair).
+    pub(super) fn fixed_windows(_: &str, _: &str, len: usize) -> Vec<(i64, i64)> {
+        let n = (len as i64 / WIN).max(1);
+        (0..n).map(|i| (i * WIN, if i + 1 == n { i64::MAX } else { (i + 1) * WIN })).collect()
+    }
+    /// [`per_piece`] with edited records; `cut` = [`windows`] or [`fixed_windows`]; `keep` names the switch that asks for a normally compressed OUT.
     pub(super) fn per_piece_edit<S: Send + Sync, C: Send>(
         bam: &str,
         out: &str,
         threads: usize,
         keep: &str,
+        cut: impl Fn(&str, &str, usize) -> Vec<(i64, i64)>,
         prep: impl Fn(&str, usize) -> Result<S> + Sync,
         job: impl Fn(&S, &str, usize, (i64, i64), PutEdit) -> Result<C> + Sync,
     ) -> Result<Vec<C>> {
@@ -2097,9 +2109,9 @@ mod seed_pool {
         let mut room = 0;
         for (id, s) in header.reference_sequences().values().enumerate().filter(|(id, _)| counts[*id].1 != Some(0)) {
             let len = usize::from(s.length());
-            let cut = windows(bam, &names[id], len);
-            let alone = cut.len() > 1;
-            for w in cut {
+            let wins = cut(bam, &names[id], len);
+            let alone = wins.len() > 1;
+            for w in wins {
                 if room <= 0 {
                     pieces.push(Vec::new());
                     room = WIN;
@@ -2125,19 +2137,17 @@ mod seed_pool {
                     let mut index = bam_file::Index::default();
                     let c = wins.iter().map(|&(id, win)| job(&states[id], &names[id], id, win, &mut |r, edit| {
                         use noodles_sam::alignment::io::Write as _;
-                        use noodles_sam::alignment::record::Cigar as _;
                         let from = u64::from(w.get_ref().virtual_position());
-                        if let Some(edit) = edit {
+                        let place = if let Some(edit) = edit {
                             let mut b = noodles_sam::alignment::RecordBuf::try_from_alignment_record(&header, r)?;
                             edit(&mut b);
                             w.write_alignment_record(&header, &b)?;
+                            place(id, &b)? // where the edit put it
                         } else {
                             w.write_record(&header, r)?;
-                        }
-                        let beg = r.alignment_start().transpose()?.map_or(-1, |p| usize::from(p) as i64 - 1);
-                        let mapped = !r.flags().is_unmapped();
-                        let span = if mapped { (r.cigar().alignment_span()? as i64).max(1) } else { 1 };
-                        index.add(bam_file::Place { tid: id as i32, beg, end: beg + span, mapped }, from, w.get_ref().virtual_position().into())
+                            place(id, r)?
+                        };
+                        index.add(place, from, w.get_ref().virtual_position().into())
                     })).collect::<Result<Vec<C>>>()?;
                     w.into_inner().finish()?;
                     Ok((c, index))

@@ -46,6 +46,8 @@ fn map_and_all_run_on_the_program_alone() {
     sh(&dir, &format!("chmod +x bin/* && gunzip -c '{x}/genome.fa.gz' > genome.fa"), &[]);
     sh(&dir, &format!("bash '{driver}' map --reads '{x}/lung_d1.fq.gz' --reads-type ccs --fasta genome.fa --out s --threads 8 > map.log 2>&1"), &env);
     sh(&dir, &format!("bash '{driver}' all --no-flag --bam s.bam --fasta genome.fa --out x --threads 8 > all.log 2>&1"), &env);
+    // `assemble` by name also repairs short exons, which moves the start of reads: its BAM and index are of the program's own making
+    sh(&dir, &format!("bash '{driver}' assemble --bam s.bam --fasta genome.fa --out y --threads 8 > assemble.log 2>&1 && test -s y.final.gtf"), &env);
     assert_eq!(list("python.list"), "", "a step started Python or samtools");
     let ran = list("rustle.list");
     for c in REACHED {
