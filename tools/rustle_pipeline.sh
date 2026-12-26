@@ -388,9 +388,9 @@
 #     Bands on minimap2's ms (exact, and within RUSTLE_EQ_WINDOW); every record row also carries AS (reads.tsv, within 20).
 #     Reporting only: no read is assigned, no transcript added or dropped, no other product changes (`rustle famwise`).
 #     RUSTLE_FW_MIN_LINK (default 1) = tied molecules needed to join two transcripts; RUSTLE_EQ_RATIO is refused.
-#   tools/rustle_pipeline.sh siblings --bam B --fasta G --out PREFIX   OPT-IN (register 1628): PREFIX.sibling.gtf = PREFIX.gtf +
 #     RUSTLE_FW_MIN_SHARE (default 0.5 since 2026-12-25, user, row 2632; 0 = before): they must also be that share of all molecules
 #     reaching the transcript with fewer, so copies that most reads tell apart (HBA1 / HBA2) stay two.
+#   tools/rustle_pipeline.sh siblings --bam B --fasta G --out PREFIX   OPT-IN (register 1628): PREFIX.sibling.gtf = PREFIX.gtf +
 #                              one-read chains a family sibling's model confirms; after assemble and families
 #   tools/rustle_pipeline.sh multicopy --bam B --fasta G --out PREFIX   OPT-IN (registers 1858-1867, user 2026-11-21), the
 #                              multi-copy mode; run after `assemble --seed-pool good` (near-tie secondaries seed the copies primaries
@@ -1362,8 +1362,8 @@ case "${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01}" in ""|*[!0-9.]*|*.*.*) echo "[rus
 # normal run (there snapping comes first). Exact per-transcript reasons of a normal run would need the assembler to write them.
 if [ "${RUSTLE_ASSEMBLY_POLISH:-full}" = none ]; then RUSTLE_POLISH_JUNCTION_SNAP=off; RUSTLE_POLISH_JUNCTION_RATIO=0; RUSTLE_POLISH_TSS=off; fi
 case "${RUSTLE_ASSEMBLY_POLISH:-full}" in full|none) ;; *) echo "[rustle_pipeline] RUSTLE_ASSEMBLY_POLISH must be full or none (got '$RUSTLE_ASSEMBLY_POLISH')" >&2; exit 2 ;; esac
-for v in RUSTLE_POLISH_MONO_SHADOW RUSTLE_POLISH_MONO_SHADOW_RATIO; do [ -z "${!v:-}" ] || { echo "[rustle_pipeline] $v was renamed ${v/SHADOW/OVERLAP} on 2026-12-24" >&2; exit 2; }; done
 [ -z "${RUSTLE_SD_DAMP:-}" ] || { echo "[rustle_pipeline] RUSTLE_SD_DAMP was renamed RUSTLE_SD_DOWN_WEIGHT on 2026-12-25" >&2; exit 2; }
+for v in RUSTLE_POLISH_MONO_SHADOW RUSTLE_POLISH_MONO_SHADOW_RATIO; do [ -z "${!v:-}" ] || { echo "[rustle_pipeline] $v was renamed ${v/SHADOW/OVERLAP} on 2026-12-24" >&2; exit 2; }; done
 # RUSTLE_POLISH_MONO_OVERLAP=0 turns the single-exon overlap rule off (unset or 1 = on; it was off by default for a few hours on 2026-12-23, eedd54a7, row 2610)
 case "${RUSTLE_POLISH_MONO_OVERLAP:-1}" in 1) MONO_OVERLAP=--polish-mono-overlap ;; 0) MONO_OVERLAP= ;; *) echo "[rustle_pipeline] RUSTLE_POLISH_MONO_OVERLAP must be 0 or 1 (got '$RUSTLE_POLISH_MONO_OVERLAP')" >&2; exit 2 ;; esac
 POLISH="--assembly-polish ${RUSTLE_ASSEMBLY_POLISH:-full} --polish-isoform-fraction ${RUSTLE_POLISH_ISOFORM_FRACTION:-0.01} $MONO_OVERLAP --polish-mono-quantile ${RUSTLE_POLISH_MONO_QUANTILE:-0.82} --polish-ism-ratio ${RUSTLE_POLISH_ISM_RATIO:-0.3} --polish-retained-ratio ${RUSTLE_POLISH_RETAINED_RATIO:-10}"
