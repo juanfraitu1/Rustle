@@ -18,11 +18,12 @@
 //! shortcut: a sibling or open frame needs an ATG; a transcript cut at its 5' end gets a shorter protein or none.
 use super::gtf_ptc::orf;
 use anyhow::{ensure, Context, Result};
-use indexmap::IndexMap;
+use rustle::types::IndexMap;
 use rayon::prelude::*;
 use rustle::genome::IndexedFasta;
 use rustle::{create, env_parse, int, quoted, read_text, seq_utils::revcomp_keep_case};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustle::types::{HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -57,7 +58,7 @@ pub(super) fn tool(name: &str, args: &[&str]) -> Result<String> {
 
 /// The records of a FASTA file: the first word of each header, its lines with `trim` taken off the end of EACH line.
 pub(super) fn faa<'a>(text: &'a str, trim: &[char]) -> IndexMap<&'a str, String> {
-    let (mut out, mut k) = (IndexMap::new(), "");
+    let (mut out, mut k) = (IndexMap::default(), "");
     for l in text.lines() {
         match l.strip_prefix('>') {
             Some(h) => {
@@ -163,7 +164,7 @@ pub fn run(a: Args) -> Result<()> {
         orfanage(&a, ann, &carried)?;
     }
     let clusters = read_text(&a.clusters)?;
-    let mut loci: HashMap<&str, Vec<(i64, i64, &str)>> = HashMap::new();
+    let mut loci: HashMap<&str, Vec<(i64, i64, &str)>> = HashMap::default();
     for l in clusters.lines() {
         let x: Vec<&str> = l.split('\t').collect();
         if x[0] != "cluster_id" {
@@ -178,7 +179,7 @@ pub fn run(a: Args) -> Result<()> {
     // without an annotation the assembly is read as it is (row 2173)
     let text = read_text(if a.annotation.is_some() { &carried } else { &a.gtf })?;
     let mut lines: Vec<(Vec<&str>, &str)> = Vec::new();
-    let mut txs: IndexMap<&str, Tx> = IndexMap::new();
+    let mut txs: IndexMap<&str, Tx> = IndexMap::default();
     for l in text.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() < 9 {
@@ -213,7 +214,7 @@ pub fn run(a: Args) -> Result<()> {
         Ok(if r.strand == "-" { revcomp_keep_case(&s) } else { s })
     };
     // the family's annotated proteins, identical ones once, and the transcripts still without a frame
-    let mut prot: IndexMap<String, Vec<&str>> = IndexMap::new();
+    let mut prot: IndexMap<String, Vec<&str>> = IndexMap::default();
     for (&t, r) in txs.iter().filter(|(_, r)| r.fam.is_some() && r.source == "annotated") {
         prot.entry(translate(&rna(r, &r.cds)?).trim_end_matches('*').to_string()).or_default().push(t);
     }
@@ -222,7 +223,7 @@ pub fn run(a: Args) -> Result<()> {
     let open: Vec<&str> = txs.iter().filter(|(_, r)| (r.fam.is_some() || a.open_all) && r.source == "none" && matches!(r.strand, "" | "+" | "-")).map(|(&t, _)| t).collect();
     let pool = rustle::pool(a.threads)?;
     let gap: Vec<Vec<u8>> = pool.install(|| open.par_iter().map(|t| rna(&txs[t], &txs[t].ex)).collect::<Result<_>>())?;
-    let mut hit: HashMap<&str, (i64, &str, i64, i64)> = HashMap::new(); // transcript -> score, sibling, start, end
+    let mut hit: HashMap<&str, (i64, &str, i64, i64)> = HashMap::default(); // transcript -> score, sibling, start, end
     let targets: String = open.iter().zip(&gap).filter(|(t, _)| fam(t).is_some() && fams.contains(&fam(t))).map(|(t, s)| format!(">{t}\n{}\n", String::from_utf8_lossy(s))).collect();
     if !targets.is_empty() {
         let (sib, gfa) = (format!("{}.sib.faa", a.out), format!("{}.gap.fa", a.out));

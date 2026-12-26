@@ -242,3 +242,21 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
     assert_eq!(log.lines().last(), Some("assign A"), "{log}");
     assert!(d.join("bad.counts.tsv").exists() && !d.join("bad.copy_counts.tsv").exists());
 }
+
+/// A stage called by name does not write beside a running `all` of the same prefix; two such stages do not stop each other.
+#[test]
+fn a_named_stage_waits_for_no_one_but_refuses_beside_a_writer() {
+    let d = scratch("lock");
+    bam(&d.join("a.bam"), &["r1"], SQ);
+    std::fs::write(d.join("g.fa"), ">c1\nACGT\n").unwrap();
+    let go = |how: &str, stage: &str| {
+        let o = Command::new("flock").args([how, "-n"]).arg(d.join("x.lock")).arg("bash").arg(driver()).args([stage, "--bam"]).arg(d.join("a.bam")).arg("--fasta").arg(d.join("g.fa")).arg("--out").arg(d.join("x"))
+            .env("RUSTLE_BIN", Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap()).env("TMPDIR", &d).output().unwrap();
+        (o.status.code(), err(&o))
+    };
+    // families writes alone, copies beside another stage called by name (the lock had moved into the realign question: never taken)
+    for (how, stage, refused) in [("-x", "copies", true), ("-x", "families", true), ("-s", "families", true), ("-s", "copies", false)] {
+        let (rc, e) = go(how, stage);
+        assert_eq!(rc == Some(2) && e.contains("another run is writing"), refused, "{how} {stage}: {e}");
+    }
+}

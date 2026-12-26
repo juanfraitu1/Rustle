@@ -902,26 +902,9 @@ fn load_loci(gtf: &str) -> Result<Loci> {
     Ok(Loci { names, gex, junc })
 }
 
-/// eq_classes.load_ties for `ms` and the 10-wide band: {read: best score} for the reads a second record can tie or whose
-/// primary is not their best record.
+/// [`eq_classes::load_ties`] with the band of 10: read -> best score
 fn load_ties(tab: &str) -> Result<HashMap<Vec<u8>, i64>> {
-    let mut out = HashMap::new();
-    for l in lines(tab)?.lines() {
-        let l = l?;
-        if l.starts_with('#') {
-            continue;
-        }
-        let f: Vec<&str> = l.split('\t').collect();
-        if f.len() <= 8 {
-            eprintln!("eq_classes: {tab} has no ms columns ({} fields); rebuild it with as_table or pass --score AS", f.len());
-            std::process::exit(1);
-        }
-        let (b, s) = (int(f[6])?, int(f[7])?);
-        if b > 0 && (s >= b - BAND || f[8] == "NA" || int(f[8])? < b) {
-            out.insert(f[0].as_bytes().to_vec(), b); // NA: the BAM holds only secondaries of the molecule
-        }
-    }
-    Ok(out)
+    Ok(eq_classes::load_ties(tab, eq_classes::Band { window: BAND as f64, ratio: None })?.into_iter().map(|(q, t)| (q, t.0)).collect())
 }
 
 /// One record as the scan needs it.

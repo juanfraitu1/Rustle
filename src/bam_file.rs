@@ -438,6 +438,20 @@ fn coordinate_sorted(head: &str) -> String {
 /// whole SAM lines -> BAM records, one after the other
 fn to_bam(lines: &[u8], header: &noodles_sam::Header) -> Result<Vec<u8>> {
     use noodles_sam::alignment::io::Write as _;
+    // direct-RNA reads may be written with U, which the encoder would store as N; samtools stores T
+    let mut t = std::borrow::Cow::Borrowed(lines);
+    if lines.split(|c| *c == b'\n').any(|l| l.split(|c| *c == b'\t').nth(9).is_some_and(|s| s.iter().any(|c| matches!(c, b'U' | b'u')))) {
+        let mut tabs = 0;
+        for c in t.to_mut() {
+            match *c {
+                b'\n' => tabs = 0,
+                b'\t' => tabs += 1,
+                b'U' | b'u' if tabs == 9 => *c = b'T',
+                _ => {}
+            }
+        }
+    }
+    let lines = &t[..];
     let mut r = noodles_sam::io::Reader::new(lines);
     let mut w = noodles_bam::io::Writer::from(Vec::with_capacity(lines.len()));
     let mut rec = noodles_sam::Record::default();
@@ -701,7 +715,7 @@ mod tests {
     fn fastq_turns_reverse_reads_back() {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("m.bam").to_string_lossy().into_owned();
-        sort(format!("{SAM}x\t16\ta\t5\t60\t5=\t*\t0\t0\tACGTN\tABCDE\ny\t4\t*\t0\t0\t*\t*\t0\t0\tAAC\t*\nx\t272\ta\t9\t0\t5=\t*\t0\t0\t*\t*\n").as_bytes(), &p, 1 << 30).unwrap();
+        sort(format!("{SAM}x\t16\ta\t5\t60\t5=\t*\t0\t0\tACGUN\tABCDE\ny\t4\t*\t0\t0\t*\t*\t0\t0\tAAC\t*\nx\t272\ta\t9\t0\t5=\t*\t0\t0\t*\t*\n").as_bytes(), &p, 1 << 30).unwrap();
         let mut w = Vec::new();
         fastq(&p, false, 1, &mut w).unwrap();
         assert_eq!(String::from_utf8(w).unwrap(), "@x\nNACGT\n+\nEDCBA\n@y\nAAC\n+\n\"\"\"\n");

@@ -545,8 +545,7 @@
 #   appends to PREFIX.catalog.log and EXITS 75 while work remains (pieces pending, or the merge still to do) — call
 #   it again until it exits 0. --piece-records R also cuts a contig of more than R BAM records into pieces of ~R
 #   at positions no record crosses (still exact; human chr1 alone exceeds 10 min as one piece); --piece LABEL
-#   computes that one piece only (as the log labels it, e.g. chr13:65273-15760749), for a known-heavy piece. The all-vs-all
-#   itself can be sharded through RUSTLE_MINIMAP2 (tools/mm2_shard.sh).
+#   computes that one piece only (as the log labels it, e.g. chr13:65273-15760749), for a known-heavy piece.
 # CACHE (debug mode only since 2026-12-21: --debug, RUSTLE_DEBUG=1 or the file .rustle_debug beside tools/; --no-cache turns it off): families and catalog keep their expensive intermediates in
 #   PREFIX.cache/ (RUSTLE_CACHE_DIR): the catalog's collapsed representatives (reps/<key>/reps.tsv + reps.fa, both
 #   BAM passes and the locus collapse) and every all-vs-all PAF (paf/<key>/out.paf). A re-run that changes only
@@ -857,6 +856,7 @@ stage_map() {
   [ -s "$fasta.fai" ] || rs_run fasta-index "$fasta" || exit 2   # the other stages ask for it
   [ ! -e "$out.bam" ] || { echo "[rustle_pipeline] map: $out.bam exists; remove it or name another --out" >&2; exit 2; }
   mkdir -p "$(dirname "$out")"; tmp="$out.bam.tmp.$$"
+  trap 'rm -rf "$tmp" "$tmp".*; exit 143' TERM INT HUP   # a stopped run leaves no half-sorted pieces
   echo "[rustle_pipeline] $(date +%H:%M:%S) map: $reads ($type) -> $out.bam; minimap2 $preset" >&2
   { case "$reads" in *.bam) rs_run bam-fastq "$reads";; *.gz) gzip -dc "$reads";; *) cat "$reads";; esac; } \
     | { if [ "$orient" = 1 ]; then rs_run orient-reads 2> "$out.map.orient.log"
@@ -864,7 +864,7 @@ stage_map() {
         else cat; fi; } \
     | "$mm" -a $preset --eqx -Y -N 50 -p "${RUSTLE_MAP_P:-0.8}" --secondary=yes -t "$threads" "$fasta" - 2> "$out.map.mm2.log" \
     | rs_run bam-sort "$tmp" --threads "$threads" --mem-gb "$(( threads < 16 ? 2 * threads : 32 ))" > "$tmp.n" \
-    || { rm -f "$tmp" "$tmp.bai" "$tmp.n"; echo "[rustle_pipeline] map: failed (see $out.map.mm2.log)" >&2; exit 1; }
+    || { rm -rf "$tmp" "$tmp".*; echo "[rustle_pipeline] map: failed (see $out.map.mm2.log)" >&2; exit 1; }
   mv "$tmp" "$out.bam"; mv "$tmp.bai" "$out.bam.bai"; n=$(cat "$tmp.n"); rm -f "$tmp.n"
   [ "$orient" = 0 ] || cat "$out.map.orient.log" >&2
   echo "[rustle_pipeline] $(date +%H:%M:%S) map: $n reads aligned -> $out.bam (next: STAGE --bam $out.bam --fasta $fasta --out PREFIX)" >&2
@@ -1241,15 +1241,6 @@ case "$STAGE" in
           _a=; read -rp "Realign now and continue with $_new.bam? [y/N] " _a || _a=
           if [[ "$_a" == [yY]* ]]; then
             case "$_rt" in flnc|ccs|ont-cdna|ont-drna) ;; *) read -rp "Read type (flnc, ccs, ont-cdna, ont-drna): " _rt || _rt=;; esac
-# One writer per PREFIX (audit 2026-11-18): two sessions running `all --out X` deleted each other's X.final.* and both wrote
-# X.gtf. Only the invocation the user started takes the lock; the stages it runs as children inherit it.
-# shortcut: a background index build of a failed run still holds the lock, so a rerun is refused until it ends.
-case "$STAGE" in
-  all|merged|assemble|families|assign) if [ "${RP_OWNER_PID:-}" = "$$" ]; then
-      mkdir -p "$(dirname "$OUT")"
-      exec 7>> "$OUT.lock"; flock -n 7 || { echo "[rustle_pipeline] another run is writing $OUT.* (lock $OUT.lock)" >&2; exit 2; }
-    fi;;
-esac
             ( stage_map --reads "$BAM" --reads-type "$_rt" --fasta "$FASTA" --out "$_new" --threads "$JOB_THREADS" ) || exit $?
             for ((_i = 0; _i + 1 < ${#ORIG_ARGS[@]}; _i++)); do [ "${ORIG_ARGS[$_i]}" != --bam ] || ORIG_ARGS[_i + 1]=$_new.bam; done
             BAM=$_new.bam
@@ -1258,6 +1249,20 @@ esac
       elif [ "$_rc" != 0 ]; then
         echo "[rustle_pipeline] the long-read check of $BAM did not run (exit $_rc); continuing" >&2
       fi
+    fi;;
+esac
+# One writer per PREFIX (audit 2026-11-18): two sessions running `all --out X` deleted each other's X.final.* and both wrote
+# X.gtf. Only the invocation the user started takes the lock; the stages it runs as children inherit it.
+# shortcut: a background index build of a failed run still holds the lock, so a rerun is refused until it ends.
+case "$STAGE" in
+  all|merged|assemble|families|assign) if [ "${RP_OWNER_PID:-}" = "$$" ]; then
+      mkdir -p "$(dirname "$OUT")"
+      exec 7>> "$OUT.lock"; flock -n 7 || { echo "[rustle_pipeline] another run is writing $OUT.* (lock $OUT.lock)" >&2; exit 2; }
+    fi;;
+  # a later stage called by name (audit 2026-12-27: `copies` beside a running `all` on the same prefix wrote the same files): not
+  # while one of the above runs; several of them may run side by side, as before
+  *) if [ "${RP_OWNER_PID:-}" = "$$" ] && [ -d "$(dirname "$OUT")" ]; then
+      exec 7>> "$OUT.lock"; flock -sn 7 || { echo "[rustle_pipeline] another run is writing $OUT.* (lock $OUT.lock)" >&2; exit 2; }
     fi;;
 esac
 # RUSTLE_PANEL_PSV (opt-in, row 2604): the reads another copy's known alleles explain better get their primary there, in a BAM of the run's own that

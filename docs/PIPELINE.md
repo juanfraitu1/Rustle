@@ -1842,7 +1842,7 @@ component split) — close the gap to their Table S1C. Both are opt-in flags; th
 ```sh
 S=bench/soto/soto_replication.py; W=/mnt/linuxdisk/home/juanfraitu/winloci_data/soto_replication   # laptop path; elsewhere <winloci_data>/soto_replication (docs/DATA.md)
 python3 $S genesets --out-eligible g1793.tsv --out-full g2334.tsv
-bash tools/rlock.sh heavy python3 $S edges --exon-mapback --cat-bed $W/cat_v4.bed --sd98-bed $W/sd98_v1.bed \
+python3 $S edges --exon-mapback --cat-bed $W/cat_v4.bed --sd98-bed $W/sd98_v1.bed \
     --genome $W/t2t-chm13-v1.0.fa.gz --threads 5 --out-shared exon_edges.tsv     # 12,231 edges; ~8 GB, 2-8 min
 #   (--mm2-index IDX.mmi reuses a `minimap2 -d` index; or skip the step: bench/soto/shared_exons_5154_exon_mapback.tsv
 #    is its frozen output, byte-identical on the 2026-09-29 re-run)
@@ -1860,7 +1860,7 @@ theirs; register 858 / 1085).
 **The ladder** — what the copy-number gate buys on the same edges (register 1169 / 1170; quote exact families and
 the ARI without FAM90A beside every famCN rung, the ALL-491 ARI moves ±0.035 on that one family):
 ```sh
-bash tools/rlock.sh heavy /home/juanfra/miniforge3/bin/python3 $S famcn --interval exons --samples all \
+/home/juanfra/miniforge3/bin/python3 $S famcn --interval exons --samples all \
     --cat-bed $W/cat_v4.bed --sd98-bed $W/sd98_v1.bed --wssd-dir /mnt/linuxdisk/home/juanfraitu/winloci_data/soto_wssd \
     --matrix famcn_matrix.npz --jobs 4 --out famcn_exons_268.tsv        # 269 tracks once, ~130 s, 0.6 GB; then instant:
 /home/juanfra/miniforge3/bin/python3 $S famcn --interval sd98  --samples all --matrix famcn_matrix.npz --out famcn_sd98_268.tsv

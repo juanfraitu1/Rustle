@@ -11,7 +11,8 @@
 use super::transcript_proteins::tool;
 use anyhow::{ensure, Context, Result};
 use rustle::{create, int, quoted, read_text};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustle::types::{HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::io::Write;
 
 #[derive(clap::Args)]
@@ -51,7 +52,7 @@ struct Locus<'a> {
 
 /// gene -> locus, and transcript -> gene (every gene_id is also a name of itself)
 fn loci(gtf: &str) -> Result<(BTreeMap<&str, Locus<'_>>, HashMap<&str, &str>)> {
-    let (mut exons, mut of, mut at) = (HashMap::<&str, usize>::new(), HashMap::new(), BTreeMap::<&str, Locus>::new());
+    let (mut exons, mut of, mut at) = (HashMap::<&str, usize>::default(), HashMap::default(), BTreeMap::<&str, Locus>::new());
     for l in gtf.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() < 9 || f[2] != "exon" {
@@ -73,7 +74,7 @@ fn loci(gtf: &str) -> Result<(BTreeMap<&str, Locus<'_>>, HashMap<&str, &str>)> {
 
 /// miniprot's PAF -> locus: (score, gene, cover); the best `rev_` protein of a locus is its floor.
 fn choose<'a>(paf: &'a str, of: &HashMap<&str, &'a str>, at: &BTreeMap<&str, Locus>, cover: f64) -> Result<BTreeMap<&'a str, (i64, &'a str, f64)>> {
-    let (mut best, mut floor) = (BTreeMap::<&str, (i64, &str, f64)>::new(), HashMap::<&str, i64>::new());
+    let (mut best, mut floor) = (BTreeMap::<&str, (i64, &str, f64)>::new(), HashMap::<&str, i64>::default());
     for l in paf.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         let Some(score) = f.iter().find_map(|x| x.strip_prefix("AS:i:")).filter(|_| f.len() >= 12 && !l.starts_with('#')) else { continue };
@@ -125,7 +126,7 @@ pub fn run(a: Args) -> Result<()> {
     let mut joined: HashSet<String> = columns(&format!("{}.fam.unspliced.tsv", a.prefix), ["unspliced_locus"])?.into_iter().map(|[u]| u).collect();
     // loci already in a family of >= 2 (pieces GENE.pK as GENE): family-relations-gtf drops their joins, so they are not searched
     let mingled = columns(&format!("{}.fam.mingled.tsv", a.prefix), ["family", "member"])?;
-    let mut size: HashMap<&str, usize> = HashMap::new();
+    let mut size: HashMap<&str, usize> = HashMap::default();
     mingled.iter().for_each(|[f, _]| *size.entry(f).or_default() += 1);
     joined.extend(mingled.iter().filter(|[f, _]| size[f.as_str()] >= 2).map(|[_, m]| whole(m).to_string()));
     let searched: Vec<(&&str, &Locus)> = at.iter().filter(|(g, v)| v.single && !joined.contains(**g)).collect();
@@ -187,7 +188,7 @@ mod tests {
     fn best_protein_above_the_reversed_floor_outside_the_locus() {
         let l = |chrom, start, end| Locus { chrom, start, end, single: true };
         let at = BTreeMap::from([("A", l("c", 0, 100)), ("B", l("c", 50, 80)), ("U", l("d", 0, 500)), ("V", l("c", 60, 70))]);
-        let of = HashMap::from([("A", "A"), ("tB", "B")]);
+        let of = HashMap::from_iter([("A", "A"), ("tB", "B")]);
         let p = |q, u, s, e, sc| format!("{q}\t100\t{s}\t{e}\t+\t{u}\t500\t0\t300\t90\t100\t0\tAS:i:{sc}\n");
         let paf = p("A", "U", 0, 90, 200) + &p("tB", "U", 0, 90, 150) + &p("rev_A", "U", 0, 90, 60) + &p("A", "V", 0, 90, 300) + "junk\n";
         assert_eq!(choose(&paf, &of, &at, 0.35).unwrap(), BTreeMap::from([("U", (200, "A", 0.9))]), "V overlaps A: no join");

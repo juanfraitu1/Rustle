@@ -10,7 +10,7 @@ use super::seed_pool::{per_piece_edit, scan_span, windows};
 use anyhow::{ensure, Context, Result};
 use noodles_sam::alignment::record::cigar::op::Kind;
 use rayon::prelude::*;
-use std::collections::HashMap;
+use rustle::types::HashMap;
 
 const W: i64 = 25; // junction window on each side
 const MARGIN: i64 = 2; // edits the sequence with the exon must fit better by
@@ -368,7 +368,7 @@ type EndReads = HashMap<(Vec<u8>, i64), Vec<EndHit>>; // (read name, start) -> i
 
 /// the end hits of the placed primary reads of one window of a contig
 fn scan_ends(bam: &str, contig: &str, win: Iv, fetch: Fetch) -> Result<(EndCounts, EndReads)> {
-    let (mut n, mut reads) = (EndCounts::new(), EndReads::new());
+    let (mut n, mut reads) = (EndCounts::default(), EndReads::default());
     scan_span(bam, contig, win, |r| {
         let Some((start, cig)) = primary(r)? else { return Ok(()) };
         let seq: Vec<u8> = r.sequence().iter().collect();
@@ -390,7 +390,7 @@ type Counts = (HashMap<Iv, u32>, HashMap<Unit, u32>, HashMap<Unit, u32>); // rea
 /// skip_search.py `scan` on the records of one window of a contig
 fn scan(bam: &str, contig: &str, win: Iv, fetch: Fetch) -> Result<Counts> {
     let (mut n, mut pair, mut found): Counts = Default::default();
-    let mut site: HashMap<(i64, i64, usize), Vec<usize>> = HashMap::new();
+    let mut site: HashMap<(i64, i64, usize), Vec<usize>> = HashMap::default();
     scan_span(bam, contig, win, |r| {
         let Some((start, cig)) = primary_spliced(r)? else { return Ok(()) };
         let (ivs, end) = introns(start, &cig);
@@ -470,9 +470,9 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
             part(all, s.max(0) as usize, e.max(0) as usize).to_vec()
         };
         let parts: Vec<Counts> = windows(bam, c, lens[c]).par_iter().map(|&w| scan(bam, c, w, &fetch)).collect::<Result<_>>()?;
-        let mut end_reads = EndReads::new();
+        let mut end_reads = EndReads::default();
         if mode > 0 {
-            let mut n = EndCounts::new();
+            let mut n = EndCounts::default();
             for (cn, rd) in windows(bam, c, lens[c]).par_iter().map(|&w| scan_ends(bam, c, w, &fetch)).collect::<Result<Vec<_>>>()? {
                 cn.into_iter().for_each(|(k, v)| *n.entry(k).or_default() += v);
                 end_reads.extend(rd);
@@ -490,7 +490,7 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
             found.into_iter().for_each(|(k, v)| *all.2.entry(k).or_default() += v);
         }
         let rows = pick(c, &all, floor);
-        let mut cands = Cands::new();
+        let mut cands = Cands::default();
         rows.iter().for_each(|r| cands.entry((r.1, r.4)).or_default().push((r.2, r.3)));
         units.lock().unwrap().extend(rows);
         Ok((cands, end_reads))
@@ -596,7 +596,7 @@ mod tests {
         assert_eq!(align(b"ACGT", b"ACGT"), (0, vec![0, 0, 0, 0]));
         assert_eq!((align(b"ACT", b"ACGT").0, align(b"", b"AC")), (1, (2, vec![2, 2])));
         assert_eq!((edit(b"ACGT", b"AGT"), edit(b"", b"AC")), (1, 2));
-        let cands: Cands = [((140, 500), vec![(300, 306)]), ((540, 800), vec![(650, 659)])].into();
+        let cands: Cands = [((140, 500), vec![(300, 306)]), ((540, 800), vec![(650, 659)])].into_iter().collect();
         let seq = cat(&[&g[100..140], &g[300..306], &g[500..540]]);
         let fixed: Vec<Op> = vec![(0, 40), (3, 160), (0, 6), (3, 194), (0, 40)];
         // the exon as an insertion
