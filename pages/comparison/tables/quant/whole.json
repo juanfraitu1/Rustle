@@ -66,6 +66,76 @@
 "0": 14
 }
 }
+},
+"two": {
+"P": {
+"Rustle": {
+"n": 20374,
+"quantified": 18990,
+"within20": 11525,
+"within2x": 17491,
+"MRD_reported": 0.14969628000559293,
+"SCC": 0.8701318026816957
+},
+"StringTie": {
+"n": 20374,
+"quantified": 16540,
+"within20": 5748,
+"within2x": 14459,
+"MRD_reported": 0.2930465281303287,
+"SCC": 0.7439828079620231
+},
+"FLAIR": {
+"n": 20374,
+"quantified": 15068,
+"within20": 3019,
+"within2x": 10208,
+"MRD_reported": 0.3929093168134462,
+"SCC": 0.6521003537527512
+},
+"IsoQuant": {
+"n": 20374,
+"quantified": 14514,
+"within20": 4327,
+"within2x": 11279,
+"MRD_reported": 0.34417370767136923,
+"SCC": 0.5829362777205439
+}
+},
+"M": {
+"Rustle": {
+"n": 20374,
+"quantified": 18989,
+"within20": 11526,
+"within2x": 17490,
+"MRD_reported": 0.14915800162931683,
+"SCC": 0.8700370605143732
+},
+"StringTie": {
+"n": 20374,
+"quantified": 16540,
+"within20": 5748,
+"within2x": 14459,
+"MRD_reported": 0.2930465281303287,
+"SCC": 0.7439828079620231
+},
+"FLAIR": {
+"n": 20374,
+"quantified": 15939,
+"within20": 2714,
+"within2x": 10403,
+"MRD_reported": 0.40746931576155737,
+"SCC": 0.6444236918474799
+},
+"IsoQuant": {
+"n": 20374,
+"quantified": 14351,
+"within20": 4265,
+"within2x": 11124,
+"MRD_reported": 0.34844134656044884,
+"SCC": 0.5749092449077641
+}
+}
 }
 },
 "GGO": {
@@ -133,6 +203,76 @@
 "5": 10898,
 "1": 169,
 "0": 7
+}
+}
+},
+"two": {
+"P": {
+"Rustle": {
+"n": 26355,
+"quantified": 24113,
+"within20": 18379,
+"within2x": 23079,
+"MRD_reported": 0.0720094098041657,
+"SCC": 0.9119110134599335
+},
+"StringTie": {
+"n": 26355,
+"quantified": 20462,
+"within20": 11117,
+"within2x": 19025,
+"MRD_reported": 0.1772307050712824,
+"SCC": 0.7886754001549191
+},
+"FLAIR": {
+"n": 26355,
+"quantified": 20477,
+"within20": 8890,
+"within2x": 16415,
+"MRD_reported": 0.25393822487954576,
+"SCC": 0.7480485377409375
+},
+"IsoQuant": {
+"n": 26355,
+"quantified": 17448,
+"within20": 3054,
+"within2x": 13876,
+"MRD_reported": 0.5796892440659546,
+"SCC": 0.6304755736949464
+}
+},
+"M": {
+"Rustle": {
+"n": 26355,
+"quantified": 24112,
+"within20": 18380,
+"within2x": 23078,
+"MRD_reported": 0.07199337909358836,
+"SCC": 0.9119029138074125
+},
+"StringTie": {
+"n": 26355,
+"quantified": 20462,
+"within20": 11117,
+"within2x": 19025,
+"MRD_reported": 0.1772307050712824,
+"SCC": 0.7886754001549191
+},
+"FLAIR": {
+"n": 26355,
+"quantified": 21941,
+"within20": 9547,
+"within2x": 17699,
+"MRD_reported": 0.24351275580810838,
+"SCC": 0.741711201558218
+},
+"IsoQuant": {
+"n": 26355,
+"quantified": 17266,
+"within20": 3010,
+"within2x": 13695,
+"MRD_reported": 0.5822484912001734,
+"SCC": 0.626074782953984
 }
 }
 }
@@ -204,6 +344,76 @@
 "0": 2
 }
 }
+},
+"two": {
+"P": {
+"Rustle": {
+"n": 24061,
+"quantified": 22770,
+"within20": 16175,
+"within2x": 21470,
+"MRD_reported": 0.09429450306075662,
+"SCC": 0.899354762124247
+},
+"StringTie": {
+"n": 24061,
+"quantified": 19500,
+"within20": 9255,
+"within2x": 17456,
+"MRD_reported": 0.21393884987654865,
+"SCC": 0.7536989803664399
+},
+"FLAIR": {
+"n": 24061,
+"quantified": 18956,
+"within20": 6946,
+"within2x": 14718,
+"MRD_reported": 0.29926880711528114,
+"SCC": 0.7059325945197883
+},
+"IsoQuant": {
+"n": 24061,
+"quantified": 16880,
+"within20": 3710,
+"within2x": 13496,
+"MRD_reported": 0.4743320328859226,
+"SCC": 0.5576199368489262
+}
+},
+"M": {
+"Rustle": {
+"n": 24061,
+"quantified": 22769,
+"within20": 16175,
+"within2x": 21470,
+"MRD_reported": 0.09432882162051398,
+"SCC": 0.8993641343061309
+},
+"StringTie": {
+"n": 24061,
+"quantified": 19500,
+"within20": 9255,
+"within2x": 17456,
+"MRD_reported": 0.21393884987654865,
+"SCC": 0.7536989803664399
+},
+"FLAIR": {
+"n": 24061,
+"quantified": 19903,
+"within20": 4499,
+"within2x": 15264,
+"MRD_reported": 0.3176033724311148,
+"SCC": 0.6999817374819102
+},
+"IsoQuant": {
+"n": 24061,
+"quantified": 16692,
+"within20": 3630,
+"within2x": 13297,
+"MRD_reported": 0.4808596039417308,
+"SCC": 0.5500420066553295
+}
+}
 }
 },
 "PPA": {
@@ -271,6 +481,76 @@
 "2_4": 5035,
 "1": 98,
 "0": 4
+}
+}
+},
+"two": {
+"P": {
+"Rustle": {
+"n": 25355,
+"quantified": 23752,
+"within20": 18498,
+"within2x": 22698,
+"MRD_reported": 0.06165574619698336,
+"SCC": 0.9063926070532641
+},
+"StringTie": {
+"n": 25355,
+"quantified": 20090,
+"within20": 10456,
+"within2x": 18047,
+"MRD_reported": 0.18864423468992497,
+"SCC": 0.7476197966692497
+},
+"FLAIR": {
+"n": 25355,
+"quantified": 19954,
+"within20": 8506,
+"within2x": 16258,
+"MRD_reported": 0.24244781349933542,
+"SCC": 0.7204283755742347
+},
+"IsoQuant": {
+"n": 25355,
+"quantified": 16796,
+"within20": 3260,
+"within2x": 13466,
+"MRD_reported": 0.5273066020264334,
+"SCC": 0.5317298757211141
+}
+},
+"M": {
+"Rustle": {
+"n": 25355,
+"quantified": 23752,
+"within20": 18498,
+"within2x": 22701,
+"MRD_reported": 0.06178615804788523,
+"SCC": 0.9063967740849819
+},
+"StringTie": {
+"n": 25355,
+"quantified": 20090,
+"within20": 10456,
+"within2x": 18047,
+"MRD_reported": 0.18864423468992497,
+"SCC": 0.7476197966692497
+},
+"FLAIR": {
+"n": 25355,
+"quantified": 20644,
+"within20": 8489,
+"within2x": 16681,
+"MRD_reported": 0.257430699436969,
+"SCC": 0.7171709765742242
+},
+"IsoQuant": {
+"n": 25355,
+"quantified": 16616,
+"within20": 3207,
+"within2x": 13275,
+"MRD_reported": 0.5337131429782046,
+"SCC": 0.5262126404770645
 }
 }
 }
@@ -342,6 +622,76 @@
 "0": 9
 }
 }
+},
+"two": {
+"P": {
+"Rustle": {
+"n": 25954,
+"quantified": 23162,
+"within20": 14026,
+"within2x": 21491,
+"MRD_reported": 0.14212241407346476,
+"SCC": 0.84660201229531
+},
+"StringTie": {
+"n": 25954,
+"quantified": 20058,
+"within20": 7557,
+"within2x": 17463,
+"MRD_reported": 0.2727667082886842,
+"SCC": 0.7017982642458036
+},
+"FLAIR": {
+"n": 25954,
+"quantified": 18670,
+"within20": 4250,
+"within2x": 13885,
+"MRD_reported": 0.3494304417503899,
+"SCC": 0.6260623076314471
+},
+"IsoQuant": {
+"n": 25954,
+"quantified": 17572,
+"within20": 4213,
+"within2x": 14240,
+"MRD_reported": 0.4449810107242993,
+"SCC": 0.563530222525644
+}
+},
+"M": {
+"Rustle": {
+"n": 25954,
+"quantified": 23163,
+"within20": 14034,
+"within2x": 21492,
+"MRD_reported": 0.14189381023969047,
+"SCC": 0.8466194999301423
+},
+"StringTie": {
+"n": 25954,
+"quantified": 20058,
+"within20": 7557,
+"within2x": 17463,
+"MRD_reported": 0.2727667082886842,
+"SCC": 0.7017982642458036
+},
+"FLAIR": {
+"n": 25954,
+"quantified": 20128,
+"within20": 4069,
+"within2x": 14740,
+"MRD_reported": 0.3646725368772974,
+"SCC": 0.6188592107484987
+},
+"IsoQuant": {
+"n": 25954,
+"quantified": 17247,
+"within20": 4094,
+"within2x": 13941,
+"MRD_reported": 0.4500449745468522,
+"SCC": 0.5536339715932174
+}
+}
 }
 },
 "PAB": {
@@ -409,6 +759,76 @@
 "5": 7041,
 "1": 124,
 "0": 6
+}
+}
+},
+"two": {
+"P": {
+"Rustle": {
+"n": 19289,
+"quantified": 17535,
+"within20": 10534,
+"within2x": 16000,
+"MRD_reported": 0.1402533483580925,
+"SCC": 0.8408741785358016
+},
+"StringTie": {
+"n": 19289,
+"quantified": 15415,
+"within20": 5473,
+"within2x": 13359,
+"MRD_reported": 0.293900258711797,
+"SCC": 0.7129414019416056
+},
+"FLAIR": {
+"n": 19289,
+"quantified": 14523,
+"within20": 4441,
+"within2x": 10064,
+"MRD_reported": 0.37338548913519026,
+"SCC": 0.6004352045673823
+},
+"IsoQuant": {
+"n": 19289,
+"quantified": 13871,
+"within20": 3188,
+"within2x": 10950,
+"MRD_reported": 0.4561361283431617,
+"SCC": 0.5615957589965779
+}
+},
+"M": {
+"Rustle": {
+"n": 19289,
+"quantified": 17537,
+"within20": 10534,
+"within2x": 16002,
+"MRD_reported": 0.1403745127362723,
+"SCC": 0.8410178180149939
+},
+"StringTie": {
+"n": 19289,
+"quantified": 15415,
+"within20": 5473,
+"within2x": 13359,
+"MRD_reported": 0.293900258711797,
+"SCC": 0.7129414019416056
+},
+"FLAIR": {
+"n": 19289,
+"quantified": 15434,
+"within20": 4577,
+"within2x": 10364,
+"MRD_reported": 0.3927426403374191,
+"SCC": 0.5954140927881101
+},
+"IsoQuant": {
+"n": 19289,
+"quantified": 13603,
+"within20": 3092,
+"within2x": 10729,
+"MRD_reported": 0.45930270500731174,
+"SCC": 0.5508280315578229
 }
 }
 }

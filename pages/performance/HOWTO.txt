@@ -30,6 +30,8 @@ there when the simulated libraries change. quant/agree.json = one entry per samp
 FLAIR counts file and IsoQuant TPM file beside the GTFs, and Rustle amounts of $PAGES_RUNS/runs/STEM/pri/x.final.gtf: run it again when Rustle's counting changes.
 Section "Found, by the number of reads" (#depth, user's comment 26 Dec 2026: "decent at finding" and "missing more than half" do not fit together): quant/whole.json = comparison/jobs/quant/whole.py
 (whole reads per simulated transcript, found per tool; set IQ_RERUN to the IsoQuant runs with --polya_trimmed); run it again when a simulated library or a tool run changes, build.py stops when it no longer fits *.nomt.json.
+Transcripts of the six species in both charts and under Details: only those with at least 2 whole reads (user, 26 Dec 2026; key `two` of quant/whole.json, the measures of score.py over them). Loci, LRGASP and spike-in rows count all.
+Assembly, share found of the simulated reads: the same limit (precision: every reported transcript). Fly, mouse, zebrafish, yeast: quant/whole_own.json = comparison/jobs/quant/whole_own.py per set, put into one file; it stops unless it gives the published counts.
 Typical error of the spike-ins in the four LRGASP libraries (user's comment 26 Dec 2026): pseudocode/lrgasp/tables/quant.spike_error.json = lrgasp/jobs/spike_error.py, after quant_score.py.
 wtc.json must come from the wtc.py of 25 Dec or later (key `off`).
 quant/SET.classes.tsv = where the reads of a simulated library come from (sim.py); quant/threshold.json = the assembly scores with an unannotated

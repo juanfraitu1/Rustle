@@ -1,0 +1,92 @@
+{
+"dme": {
+"all": 16636,
+"n": 12748,
+"found": {
+"p": {
+"Rustle": 11377,
+"StringTie": 9293,
+"FLAIR": 9405,
+"IsoQuant": 9159
+},
+"m": {
+"Rustle": 11377,
+"StringTie": 9293,
+"FLAIR": 9577,
+"IsoQuant": 9133
+},
+"g": {
+"Rustle": 11099,
+"StringTie": 10901,
+"FLAIR": 8154,
+"IsoQuant": 10962
+}
+}
+},
+"mmu": {
+"all": 37442,
+"n": 29694,
+"found": {
+"p": {
+"Rustle": 24155,
+"StringTie": 20319,
+"FLAIR": 23534,
+"IsoQuant": 17992
+},
+"m": {
+"Rustle": 24161,
+"StringTie": 20319,
+"FLAIR": 24018,
+"IsoQuant": 17850
+},
+"g": {
+"Rustle": 25419,
+"StringTie": 24321,
+"FLAIR": 20635,
+"IsoQuant": 23519
+}
+}
+},
+"dre": {
+"all": 22501,
+"n": 17506,
+"found": {
+"p": {
+"Rustle": 15771,
+"StringTie": 13803,
+"FLAIR": 13115,
+"IsoQuant": 12498
+},
+"m": {
+"Rustle": 15772,
+"StringTie": 13803,
+"FLAIR": 13388,
+"IsoQuant": 12084
+},
+"g": {
+"Rustle": 15423,
+"StringTie": 15205,
+"FLAIR": 11391,
+"IsoQuant": 14767
+}
+}
+},
+"sce": {
+"all": 312,
+"n": 267,
+"found": {
+"p": {
+"Rustle": 255,
+"StringTie": 226,
+"FLAIR": 199,
+"IsoQuant": 185
+},
+"m": {
+"Rustle": 255,
+"StringTie": 226,
+"FLAIR": 200,
+"IsoQuant": 184
+}
+}
+}
+}

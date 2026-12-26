@@ -14,7 +14,11 @@ G = ['Simulated reads', 'Spike-ins in real reads', 'Real reads, judged by RefSeq
 n0 = '{:,}'.format
 
 # ---------- assembly: precision, share found
-def asm(view, g, name, cells):   # cells: tool -> (reported, correct, of)
+WH = json.load(open(f'{CMP}/quant/whole.json')); WO = json.load(open(f'{CMP}/quant/whole_own.json')); cnt = lambda d, bs: sum(d.get(b, 0) for b in bs)   # comparison/jobs/quant/{whole,whole_own}.py
+def asm(view, g, name, cells, two=None):   # cells: tool -> (reported, correct, of); two, simulated reads: tool -> (found, of) among the transcripts with at least 2 whole reads, for the share found (user, 26 Dec 2026)
+    if two:
+        assert all(two[t][0] <= c and two[t][1] <= of for t, (r, c, of) in cells.items()), (view, name)
+        A.append([view, g, name, [[[c / r, two[t][0] / two[t][1]], f'{n0(c)} correct of {n0(r)} reported; {n0(two[t][0])} of {n0(two[t][1])} with at least 2 whole reads found, {n0(c)} of all {n0(of)}'] for t in T for r, c, of in [cells[t]]]]); return
     assert all(0 <= c <= r and c <= of for r, c, of in cells.values()), (view, name, cells)
     A.append([view, g, name, [[[c / r if r else None, c / of], f'{n0(c)} correct of {n0(r)} reported; {n0(of)} to find'] if t in cells else None for t in T for r, c, of in [cells.get(t, (0, 0, 1))]]])
 def table(p, own):   # rustle chain-eval table: "union N", then name, reported, correct
@@ -24,12 +28,13 @@ def guided(p):       # rustle chain-eval guided-classes
 S = {(f[0], f[1]): f for f in tsv(f'{SIM}/scores.end2.tsv')}
 for i, name, real in OWN:
     of = int(S[i, 'union'][2]) if real else int(S[i, 'Rustle'][6])
-    asm('p', 2 * real, name, {t: (int(S[i, t][2]), int(S[i, t][3]), of) for t in T})
+    two = lambda v: None if real else {t: (WO[i]['found'][v][t], WO[i]['n']) for t in T}; assert real or WO[i]['all'] == of
+    asm('p', 2 * real, name, {t: (int(S[i, t][2]), int(S[i, t][3]), of) for t in T}, two('p'))
     if os.path.exists(p := f'{SIM}/fair/{i}.txt'):
         u, r = table(p, 'Rustle_def'); assert table(p, 'Rustle_pri')[1]['Rustle'] == tuple(map(int, S[i, 'Rustle'][2:4])), i
-        asm('m', 2 * real, name, {t: (*r[t], u if real else of) for t in T})
+        asm('m', 2 * real, name, {t: (*r[t], u if real else of) for t in T}, two('m'))
     if os.path.exists(p := f'{SIM}/guided/{i}.classes.txt'):
-        u, _, r = guided(p); asm('g', 2 * real, name, {t: (*r[t], u if real else of) for t in T})
+        u, _, r = guided(p); asm('g', 2 * real, name, {t: (*r[t], u if real else of) for t in T}, two('g'))
 sirv = {f[0]: (int(f[2]) + int(f[6]), int(f[2]), int(f[4])) for f in tsv(f'{SIM}/sirv.end2.txt') if f[1:2] == ['found']}; asm('p', 1, 'SIRV, spliced (mouse ES)', sirv)
 for i, lab in (('es', 'mouse ES'), ('heart', 'mouse heart')): asm('p', 1, f'ERCC, unspliced ({lab})', {f[0]: (int(f[1]) + int(f[3]), int(f[1]), int(f[2])) for f in tsv(f'{SIM}/ercc.{i}.txt') if f[0] in T})
 for i, name in APE:
@@ -41,11 +46,11 @@ AN = {f[0]: [int(x) for x in f[1:]] for f in tsv(f'{CMP}/annotations.tsv')}; pc 
 TWO = (f"Two annotations: RefSeq and CAT share few transcripts ({pc([b / r for r, _, _, b in AN.values()])} of RefSeq’s have the same introns in CAT). Curated by hand in RefSeq: {100 * AN['HSA'][1] / AN['HSA'][0]:.0f} % for human, {100 * min(c / r for r, c, _, _ in ape):.1f} to {100 * max(c / r for r, c, _, _ in ape):.1f} % for the apes; the rest is predicted. ")
 for i, name in QUANT:   # the reads of the Quantification tab: spliced transcripts reported and correct in the same runs
     o = json.load(open(f'{CMP}/quant/{i}.nomt.json'))
-    for v, s in (('p', 'P'), ('m', 'M')): asm(v, 0, name, {t: (o['settings'][s][t]['chains_reported'], o['settings'][s][t]['chains_true'], o['spliced']) for t in T})
+    for v, s in (('p', 'P'), ('m', 'M')): asm(v, 0, name, {t: (o['settings'][s][t]['chains_reported'], o['settings'][s][t]['chains_true'], o['spliced']) for t in T}, {t: (x['quantified'], x['n']) for t in T for x in [WH[i]['two'][s][t]]})
 R = json.load(open(f'{LR}/results_c1.json'))['results']
 for v, suf in (('m', ''), ('g', ', guided')):   # LRGASP counts a transcript as found only with its ends; Rustle ran at its default seeding there
     four = lambda s: all(t + suf in R.get(s, {}) for t in T) and 'StringTie' in R.get(s, {})   # before the rerun with the four tools, "FLAIR" and "IsoQuant" were the consortium's guided entries
-    for s, name in (('hsim', 'Human, LRGASP (ends count)'), ('msim', 'Mouse, LRGASP (ends count)')):
+    for s, name in (('hsim', 'Human, LRGASP (all transcripts, ends count)'), ('msim', 'Mouse, LRGASP (all transcripts, ends count)')):
         if four(s): A.append([v, 0, name, [[[x['precision'], x['sensitivity']], f"{n0(x['TP'])} of {n0(x['truth'])} found with correct ends; {n0(x['models'])} reported"] for t in T for x in [R[s][t + suf]['sim']['all']]]])
     for s, name in (('wtc', 'human WTC11'), ('es', 'mouse ES, LRGASP')):
         if four(s): A.append([v, 1, f'SIRV, spliced ({name})', [[[x['precision'], x['sensitivity']], f"{x['TP']} of {x['truth']} found with correct ends; {x['models']} reported"] for t in T for x in [R[s][t + suf]['spikes']['spliced']]]])
@@ -57,12 +62,13 @@ def quant(view, g, name, f, kinds=None):   # f(tool) -> (transcripts, loci, note
     if kinds: M.append([view, g, name, [[kinds(t, l) for t in T] if kinds(T[0], l) else None for l in (0, 1)]])
 one = lambda x, n: (x['quantified'] / n, x['MRD_reported'], x['SCC'])
 def split(n, w20, w2, q): assert 0 <= w20 <= w2 + 1e-9 and w2 <= q + 1e-9 and q <= n + 1e-9, (n, w20, w2, q); return [round(max(x, 0), 1) for x in (w20, w2 - w20, q - w2, n - q)]
-for i, name in QUANT:
+for i, name in QUANT:   # transcripts: only those with at least 2 whole reads (user, 26 Dec 2026); loci: all
     o = json.load(open(f'{CMP}/quant/{i}.nomt.json'))
     for v, s in (('p', 'P'), ('m', 'M')):
+        X2 = lambda t, i=i, s=s: WH[i]['two'][s][t]
         X = lambda t, o=o, s=s: o['settings'][s]['Rustle counted' if t == 'Rustle' else t]; cut = lambda x: split(x['n'], x['within20'], x['within2x'], x['quantified'])
-        quant(v, 0, name, lambda t: (one(X(t)['transcript'], o['spliced']), one(X(t)['locus'], o['loci']), f"{n0(X(t)['transcript']['quantified'])} of {n0(o['spliced'])} transcripts, {n0(X(t)['locus']['quantified'])} of {n0(o['loci'])} loci found"),
-              lambda t, l: cut(X(t)[('transcript', 'locus')[l]]))
+        quant(v, 0, name, lambda t: (one(X2(t), X2(t)['n']), one(X(t)['locus'], o['loci']), f"{n0(X2(t)['quantified'])} of {n0(X2(t)['n'])} transcripts with at least 2 whole reads, {n0(X(t)['transcript']['quantified'])} of all {n0(o['spliced'])}; {n0(X(t)['locus']['quantified'])} of {n0(o['loci'])} loci found"),
+              lambda t, l: cut(X(t)['locus'] if l else X2(t)))
         if v == 'm': quant(v, 1, name, lambda t: (lambda x: (None, one(x, x['n']), f"{x['quantified']} of {x['n']} loci found"))(X(t)['by']['similar']), lambda t, l: cut(X(t)['by']['similar']) if l else None)
 W = json.load(open(f'{CMP}/quant/wtc.json')); w = lambda k, t: W[k]['Rustle counted' if t == 'Rustle' else t]; LV = ('transcripts', 'loci')
 quant('p', 2, 'Human WTC11, SIRV + ERCC', lambda t: (*[(x['quantified'], x['off'], x['SCC']) for l in LV for x in [w('spike', t)[l]]], f"{w('spike', t)['transcripts']['n']} transcripts, {w('spike', t)['loci']['n']} loci of known amount; mean of 3 replicates"),
@@ -74,7 +80,7 @@ IQ = [int(d) / int(t) - 1 for _, d, t in tsv(f'{H}/../tables/isoquant_polya.tsv'
 IQN = f"IsoQuant is told that the polyA tails were cut, as its log advises (--polya_trimmed). With a partial annotation, its default setting finds more correct spliced transcripts in each of the {len(IQ)} real libraries run both ways (middle value {100 * statistics.median(IQ):.0f} % more). "; assert min(IQ) > 0
 B, SE = (json.load(open(f'{LR}/quant.{x}.json')) for x in ('B', 'spike_error'))
 for v, suf in (('m', ''), ('g', ', guided')):
-    for s, name in (('human', 'Human, LRGASP'), ('mouse', 'Mouse, LRGASP')):
+    for s, name in (('human', 'Human, LRGASP (all transcripts)'), ('mouse', 'Mouse, LRGASP (all transcripts)')):
         if all(t + suf in B['sim'][s] for t in T): quant(v, 0, name, lambda t: (lambda x: ((x['n'] / x['truth_expressed'], x['MRD'], x['all_truth']['SCC']), None, f"{n0(int(x['n']))} of {n0(x['truth_expressed'])} transcripts found"))(B['sim'][s][t + suf]))
     for s in ('WTC11', 'H1-mix', 'H1-hESC', 'H1-DE'):   # the same spike-in mix in all four; error: lrgasp/jobs/spike_error.py, the measure of the WTC11 row above
         if all(t + suf in B['pet'] for t in T): quant(v, 2, f'Human {s}, SIRV + ERCC', lambda t: (lambda x, e: (((69 * x['SIRV'] + 15 * x['Long SIRV'] + 92 * x['ERCC']) / 176, e['off'], None), None, f"{e['found']:.0f} of 176 spike-ins found, mean of 3 replicates; error on the {e['n_common']:.0f} that all four tools find: {100 * e['common']:.0f}"))(B['pet'][t + suf][s], SE[t + suf][s]))
@@ -101,18 +107,19 @@ BIAS = ("<section id='bias'><h2>How close are the amounts to the truth?</h2><div
         "<div class='card scroll'><table class='tb num all bias'><tr><th>Truth = 100</th>" + ''.join(f'<th>{h}</th>' for h, _ in KIND) + '</tr>' + ''.join(f"<tr><th>{t}</th>" + ''.join(f'<td{" class=hi" if m1(t, k) > 105 else " class=lo" if m1(t, k) < 95 else ""} title="6 species: {min(NEAR[t, k]):.0f} to {max(NEAR[t, k]):.0f}">{m1(t, k)}</td>' for _, k in KIND) + '</tr>' for t in sorted(T))
         + "</table></div><div class='no'>First column: the middle transcript; a missed one is not counted. Other columns: all genes of that kind added together; a missed gene counts as zero. Primary alignments.</div></section>")
 # what "found" counts: transcripts by their whole reads (comparison/jobs/quant/whole.py), genes by their reads; primary alignments, middle value of the six species
-WH = json.load(open(f'{CMP}/quant/whole.json')); BW = ('0', '1', '2_4', '5'); six = lambda f: [100 * f(i) for i, _ in QUANT]
+BW = ('0', '1', '2_4', '5'); six = lambda f: [100 * f(i) for i, _ in QUANT]
 QS = {i: json.load(open(f'{CMP}/quant/{i}.nomt.json'))['settings']['P'] for i, _ in QUANT}; qk = lambda t: 'Rustle counted' if t == 'Rustle' else t
+assert all(x['n'] == cnt(WH[i]['n'], ('2_4', '5')) and x['quantified'] == cnt(WH[i]['found'][s][t], ('2_4', '5')) for i in QS for s in 'PM' for t in T for x in [WH[i]['two'][s][t]])
 assert all(sum(WH[i]['found']['P'][t].values()) == QS[i][qk(t)]['transcript']['quantified'] for i in QS for t in T)
-td = lambda v: f'<td title="6 species: {min(v):.0f} to {max(v):.0f}">{statistics.median(v):.0f}</td>'; of = lambda d, bs: sum(d.get(b, 0) for b in bs)
+td = lambda v: f'<td title="6 species: {min(v):.0f} to {max(v):.0f}">{statistics.median(v):.0f}</td>'
 row = lambda h, cells, c='': f"<tr{c}><th>{h}</th>{''.join(map(td, cells))}</tr>"; COLS = [BW, ('0',), ('1',), ('2_4',), ('5',), ('2_4', '5')]
 KG = ['r1_2', 'r3_10', 'r11_100', 'r101']; gn = lambda i, t, k: QS[i][qk(t)]['locus'] if k is None else QS[i][qk(t)]['by'][k]
-low = six(lambda i: of(WH[i]['n'], '01') / of(WH[i]['n'], BW))
-DEPTH = ("<section id='depth'><h2>Found, by the number of reads</h2><div class='no'>The chart above counts every simulated transcript, also one that got a single cut read. A whole read shows all introns of its transcript. "
+low = six(lambda i: cnt(WH[i]['n'], '01') / cnt(WH[i]['n'], BW))
+DEPTH = ("<section id='depth'><h2>Found, by the number of reads</h2><div class='no'>The first chart counts the transcripts of the last column; “All” also counts those that got a single cut read. A whole read shows all introns of its transcript. "
          f"<b>{min(low):.0f} to {max(low):.0f} % of the simulated transcripts have no whole read or only one</b>, so at most one read shows their full structure. Simulated reads, primary alignments, middle value of six species.</div>"
          "<div class='card scroll'><table class='tb num all bias'><tr><th>Transcripts<br>found, of 100</th><th>All</th><th>No whole<br>read</th><th>1 whole<br>read</th><th>2 to 4</th><th>5 or<br>more</th><th>All with 2<br>or more</th></tr>"
-         + ''.join(row(t, [six(lambda i: of(WH[i]['found']['P'][t], bs) / of(WH[i]['n'], bs)) for bs in COLS]) for t in sorted(T))
-         + row('Share of the transcripts, %', [six(lambda i: of(WH[i]['n'], bs) / of(WH[i]['n'], BW)) for bs in COLS], ' class="no"') + row('Share of their reads, %', [six(lambda i: of(WH[i]['reads'], bs) / of(WH[i]['reads'], BW)) for bs in COLS], ' class="no"') + '</table></div>'
+         + ''.join(row(t, [six(lambda i: cnt(WH[i]['found']['P'][t], bs) / cnt(WH[i]['n'], bs)) for bs in COLS]) for t in sorted(T))
+         + row('Share of the transcripts, %', [six(lambda i: cnt(WH[i]['n'], bs) / cnt(WH[i]['n'], BW)) for bs in COLS], ' class="no"') + row('Share of their reads, %', [six(lambda i: cnt(WH[i]['reads'], bs) / cnt(WH[i]['reads'], BW)) for bs in COLS], ' class="no"') + '</table></div>'
          "<div class='card scroll'><table class='tb num all bias'><tr><th>Genes found,<br>of 100</th><th>All</th><th>1 to 2<br>reads</th><th>3 to 10</th><th>11 to 100</th><th>Over 100</th></tr>"
          + ''.join(row(t, [six(lambda i: gn(i, t, k)['quantified'] / gn(i, t, k)['n']) for k in [None, *KG]]) for t in sorted(T))
          + "</table></div><div class='no'>Found = gets an amount. A transcript is found when all its introns are right; a gene is found when any reported transcript lies in it, right or not. "
@@ -123,7 +130,7 @@ sim = {i: json.load(open(f'{CMP}/quant/{i}.nomt.json')) for i, _ in QUANT}; mid 
 far = max(both, key=lambda x: max(x[0], 1 / x[0]))[1]; cls = {i: {f[0]: int(f[1]) for f in tsv(f'{CMP}/quant/{i}.classes.tsv')} for i, _ in QUANT}; made = {round(sum(c.values()), -5) for c in cls.values()}; assert len(made) == 1
 noise = [100 * sum(v for k, v in c.items() if k[0] == 'n' and not k.startswith('novel')) / sum(c.values()) for c in cls.values()]
 TRUTH = ('<section id="truth"><h2>How the true amount is known</h2><div class="card"><table class="tb src"><tr><th>Data</th><th>What is really there</th><th>How many</th></tr>'
-         f"<tr><td>Simulated reads, six species</td><td>Made by us from a real testis library: {n0(*made)} molecules per species copy the introns and ends of real reads, with sequence from the genome and new errors. So the origin of every read is known: a whole or cut transcript, or ({min(noise):.0f} to {max(noise):.0f} % of the reads) unspliced RNA and rare splicing that belong to no transcript.</td><td>Human: {n0(sim['HSA']['spliced'])} spliced transcripts at {n0(sim['HSA']['loci'])} loci. Other species: Details, “Every value with its counts”.</td></tr>"
+         f"<tr><td>Simulated reads, six species</td><td>Made by us from a real testis library: {n0(*made)} molecules per species copy the introns and ends of real reads, with sequence from the genome and new errors. So the origin of every read is known: a whole or cut transcript, or ({min(noise):.0f} to {max(noise):.0f} % of the reads) unspliced RNA and rare splicing that belong to no transcript.</td><td>Human: {n0(sim['HSA']['spliced'])} spliced transcripts at {n0(sim['HSA']['loci'])} loci; {n0(cnt(WH['HSA']['n'], ('2_4', '5')))} of the transcripts have at least 2 whole reads. Other species: Details, “Every value with its counts”.</td></tr>"
          f"<tr><td>Simulated reads, LRGASP</td><td>Planted by the LRGASP consortium, which publishes the true amounts.</td><td>Human {n0(B['sim']['human']['Rustle']['truth_expressed'])} and mouse {n0(B['sim']['mouse']['Rustle']['truth_expressed'])} transcripts.</td></tr>"
          f"<tr><td>Spike-ins in real reads</td><td>Synthetic RNA (SIRV, ERCC) of known sequence, added to the cells’ RNA in known amounts.</td><td>{W['spike']['Rustle']['transcripts']['n']} transcripts at {W['spike']['Rustle']['loci']['n']} loci; 176 in the LRGASP scoring.</td></tr>"
          '<tr><td>Real reads</td><td>Not known. We only compare replicates with each other, and tools with each other, so a tool can be consistent and wrong.</td><td>No true number exists.</td></tr></table></div>'
@@ -132,7 +139,7 @@ TRUTH = ('<section id="truth"><h2>How the true amount is known</h2><div class="c
          'On the cells’ own RNA: <a href="#samples">under Details</a>.</p></section>')
 TH = json.load(open(f'{CMP}/quant/threshold.json')); order = lambda x, b: sorted(T, key=lambda t: -x['tools'][t][1 + b]); moved = [n for i, n in QUANT if order(TH[i], 0)[0] != order(TH[i], 1)[0]]
 SIMTXT = (f"Simulated reads copy the introns and ends of real reads, so cut molecules, unspliced RNA, internal priming and rare splicing are in them (LRGASP’s own sets: annotated transcripts only). An unannotated transcript counts as real from 5 whole reads, and 1 per million, in the full library; rarer ones count as wrong. "
-          + (f"With 2 reads as the bar, the tool that finds most changes on {len(moved)} of {len(QUANT)} ape and human sets ({', '.join(moved)}). " if moved else 'With 2 reads as the bar the order of the tools stays. '))
+          + (f"Counted over all transcripts and with 2 reads as the bar, the tool that finds most changes on {len(moved)} of {len(QUANT)} ape and human sets ({', '.join(moved)}). " if moved else 'Counted over all transcripts and with 2 reads as the bar, the order of the tools stays. '))
 QG = ['Simulated reads: amount planted', 'Simulated reads: amount planted, only loci with a near-identical copy', 'Spike-ins in real reads: amount known from the mix', 'Real reads: true amount unknown, replicates compared']; KM = ['Off by 20 % or less', 'Off by more, up to half or double', 'Further off', 'Not found']
 
 # ---------- what the transcripts are (SQANTI3)
@@ -200,8 +207,8 @@ SECOND = ("<section id='second'><h2>Rustle with a second library of the same spe
           + part('Testis and a cell line (human and apes by RefSeq and by CAT, mouse by GENCODE)', pair) + part('Other pairs (by GENCODE)', lambda n: not pair(n)) + '</table></div></section>')
 SW = 'Switch between primary alignments, secondary alignments and a partial annotation; detailed pages fold out.'
 page('performance.html', 'Assembly', f'How FLAIR, IsoQuant, Rustle and StringTie assemble transcripts from long reads: precision and share found, and the kinds of transcripts reported, on simulated reads, spike-ins and real human, ape and mouse libraries. {SW}',
-     '– = the tool reported no transcript there, so precision (correct ÷ reported) has no value; its share found is 0. ' + TWO + IQN + SIMTXT + 'Simulated: found = of all transcripts simulated. Real: found = of the annotated transcripts any of the four finds, so a wrong one may be real but not annotated. gffcompare: sensitivity = of the whole reference, expressed or not. Spliced transcripts, matched by all their introns, unless a row says otherwise.',
+     '– = the tool reported no transcript there, so precision (correct ÷ reported) has no value; its share found is 0. ' + TWO + IQN + SIMTXT + 'Simulated: found = of the transcripts with at least 2 whole reads (reads that show all introns), LRGASP: of all; the counts for all transcripts are under Details. Precision counts every reported transcript. Real: found = of the annotated transcripts any of the four finds, so a wrong one may be real but not annotated. gffcompare: sensitivity = of the whole reference, expressed or not. Spliced transcripts, matched by all their introns, unless a row says otherwise.',
      [('simulations', 'Spike-ins that Rustle misses, and why', 'simulations.html'), ('comparison', 'Human and apes: RefSeq or CAT, class codes, full output', 'comparison/index.html'), LRG], second=SECOND, q=0, A=A, C=C, G=G, K=[c[0] for c in CLS], N=NOTE, F=F, LEV=LEV, E=E, KE=[c[0] for c in CODE])
 page('quantification.html', 'Quantification', f'How FLAIR, IsoQuant, Rustle and StringTie quantify transcripts and loci from long reads: share found and typical error per 100, on simulated reads, spike-ins and replicates. {SW}',
-     IQN + 'Typical error = median of |amount − truth| ÷ truth, over the transcripts or loci the tool found. Every tool’s amounts are TPM, scaled to one million; a tool that leaves genes out shares the million among fewer transcripts, which raises all its other amounts; on the spike-ins one more factor per tool puts them on the scale of the added amounts. The four human LRGASP libraries hold the same spike-in mix, so they show how well a result repeats, not four separate tests; the error on only the spike-ins that all four tools find is under Details. Rank agreement (Details) = Spearman correlation over all, a missed one counts as zero. Spliced transcripts, matched by all their introns. Mitochondrial genes are left out of the simulated amounts.',
+     IQN + 'Typical error = median of |amount − truth| ÷ truth, over the transcripts or loci the tool found. Every tool’s amounts are TPM, scaled to one million; a tool that leaves genes out shares the million among fewer transcripts, which raises all its other amounts; on the spike-ins one more factor per tool puts them on the scale of the added amounts. The four human LRGASP libraries hold the same spike-in mix, so they show how well a result repeats, not four separate tests; the error on only the spike-ins that all four tools find is under Details. Transcripts of the six simulated species: only those with at least 2 whole reads, in both charts and under Details. Rank agreement (Details) = Spearman correlation over all that are counted, a missed one counts as zero. Spliced transcripts, matched by all their introns. Mitochondrial genes are left out of the simulated amounts.',
      [('measures', 'More measures', 'comparison/quant.html'), LRG], truth=TRUTH, depth=DEPTH, agree=BIAS, each=EACH, q=1, A=Q, C=M, G=QG, K=KM)
