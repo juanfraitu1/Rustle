@@ -2713,63 +2713,56 @@ fn em_weighted(classes: &[(Vec<(&str, f64)>, f64)], placed: &HashMap<String, i64
     }
     let ix: HashMap<&str, usize> = names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
     let p: Vec<f64> = names.iter().map(|l| placed.get(*l).copied().unwrap_or(0) as f64).collect();
-    // the classes by connected set of loci, in their order: a set's numbers depend on its own classes alone, so one that a round
-    // leaves as it was (to the bit) stays so and is not computed again
-    let mut uf: Vec<usize> = (0..names.len()).collect();
-    for (c, _) in classes {
-        c.windows(2).for_each(|x| rustle::uf_union(&mut uf, ix[x[0].0], ix[x[1].0]));
-    }
-    struct Set {
-        loci: Vec<usize>,
-        /// first entry of each class and the class's reads
-        classes: Vec<(usize, f64)>,
-        /// locus, weight, share by weight alone
-        entries: Vec<(usize, f64, f64)>,
-    }
-    let mut sets: indexmap::IndexMap<usize, Set> = Default::default();
-    for i in 0..names.len() {
-        sets.entry(rustle::uf_find(&mut uf, i)).or_insert_with(|| Set { loci: vec![], classes: vec![], entries: vec![] }).loci.push(i);
-    }
+    // One entry per class and locus, class after class. A round has two halves, each cut into blocks for the threads: every entry's reads
+    // from its class, then every locus's sum over its entries. Within a class and within a locus the additions keep the entries' order.
+    let (mut locus, mut weight, mut flat, mut reads) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut blocks: Vec<Vec<usize>> = vec![Vec::new()]; // sizes of the classes of a block
     for (c, n) in classes.iter().filter(|(c, _)| !c.is_empty()) {
-        let s = &mut sets[&rustle::uf_find(&mut uf, ix[c[0].0])];
-        let sum = c.iter().fold(0.0, |a, x| a + x.1);
-        s.classes.push((s.entries.len(), *n));
-        s.entries.extend(c.iter().map(|(l, w)| (ix[l], *w, w / sum)));
-    }
-    let mut add = vec![0.0; names.len()];
-    // one round over a set: `theta` = None shares by weight alone
-    let mut round = |s: &Set, theta: Option<&[f64]>| {
-        s.loci.iter().for_each(|l| add[*l] = 0.0);
-        for (k, (from, n)) in s.classes.iter().enumerate() {
-            let e = &s.entries[*from..s.classes.get(k + 1).map_or(s.entries.len(), |x| x.0)];
-            let z = theta.map_or(0.0, |t| e.iter().fold(0.0, |a, (l, w, _)| a + t[*l] * w));
-            match theta {
-                Some(t) if z > 0.0 => e.iter().for_each(|(l, w, _)| add[*l] += n * (t[*l] * w / z)),
-                _ => e.iter().for_each(|(l, _, flat)| add[*l] += n * flat),
-            }
+        if blocks.last().unwrap().iter().sum::<usize>() >= 8192 {
+            blocks.push(Vec::new());
         }
-        s.loci.iter().map(|l| p[*l] + add[*l]).collect::<Vec<f64>>()
-    };
-    let mut theta = p.clone();
-    let mut active: Vec<Set> = sets.into_values().collect();
-    for s in &active {
-        let new = round(s, None);
-        s.loci.iter().zip(new).for_each(|(l, x)| theta[*l] = x);
+        blocks.last_mut().unwrap().push(c.len());
+        let sum = c.iter().fold(0.0, |a, x| a + x.1);
+        for (l, w) in c {
+            locus.push(ix[l]);
+            weight.push(*w);
+            flat.push(w / sum);
+            reads.push(*n);
+        }
     }
+    let mut of: Vec<Vec<u32>> = vec![Vec::new(); names.len()];
+    locus.iter().enumerate().for_each(|(e, l)| of[*l].push(e as u32));
+    let mut part = vec![0.0; locus.len()];
+    // `theta` = None shares by weight alone
+    let mut round = |theta: Option<&[f64]>| -> Vec<f64> {
+        let mut jobs = Vec::with_capacity(blocks.len());
+        let (mut left, mut from) = (&mut part[..], 0);
+        for b in &blocks {
+            let (now, rest) = left.split_at_mut(b.iter().sum());
+            jobs.push((b, from, now));
+            from += jobs[jobs.len() - 1].2.len();
+            left = rest;
+        }
+        jobs.into_par_iter().for_each(|(sizes, from, out)| {
+            let mut a = 0;
+            for n in sizes {
+                let e = from + a..from + a + n;
+                let out = &mut out[a..a + n];
+                let x = |i: usize| theta.map_or(0.0, |t| t[locus[i]] * weight[i]);
+                let z = e.clone().fold(0.0, |s, i| s + x(i));
+                out.iter_mut().zip(e).for_each(|(o, i)| *o = reads[i] * if z > 0.0 { x(i) / z } else { flat[i] });
+                a += n;
+            }
+        });
+        p.par_iter().zip(&of).with_min_len(16).map(|(p, e)| p + e.iter().fold(0.0, |s, i| s + part[*i as usize])).collect()
+    };
+    let mut theta = round(None);
     let (mut r, mut d) = (0, 0.0);
     while r < rounds {
         r += 1;
-        d = 0.0;
-        active.retain(|s| {
-            let new = round(s, Some(&theta));
-            let mut same = true;
-            for (l, x) in s.loci.iter().zip(new) {
-                d = f64::max(d, (x - theta[*l]).abs());
-                same &= x.to_bits() == theta[*l].to_bits();
-                theta[*l] = x;
-            }
-            !same
-        });
+        let new = round(Some(&theta));
+        d = new.iter().zip(&theta).map(|(a, b)| (a - b).abs()).fold(f64::MIN, f64::max);
+        theta = new;
         if d < tol {
             break;
         }
@@ -2897,7 +2890,7 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
     }
     let weighted: Vec<(Vec<(&str, f64)>, f64)> = by_weight.into_iter().map(|(c, n)| (c.into_iter().map(|(l, x)| (l, f64::from_bits(x))).collect(), n)).collect();
     let limit = rustle::env_parse("RUSTLE_EM_ROUNDS", 5000usize);
-    let (theta, rounds, step) = em_weighted(&weighted, &placed, limit, 1e-6);
+    let (theta, rounds, step) = rustle::pool(threads)?.install(|| em_weighted(&weighted, &placed, limit, 1e-6));
     if let Some(p) = shares {
         let mut w = flate2::write::GzEncoder::new(BufWriter::new(std::fs::File::create(format!("{p}.tmp")).with_context(|| format!("create {p}.tmp"))?), flate2::Compression::new(3));
         writeln!(w, "read\tlocus\tgap\tshare")?;

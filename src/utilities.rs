@@ -2174,7 +2174,6 @@ mod seed_pool {
             })
         })?;
         f.write_all_at(&eof, at[pieces.len()])?;
-        f.sync_data().ok();
         drop(f);
         std::fs::rename(&tmp, out)?;
         let mut index = bam_file::Index::default();
