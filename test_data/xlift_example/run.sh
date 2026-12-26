@@ -5,12 +5,12 @@
 # another, 45 bases further on; both acceptor sites exist in both genomes. `quiet` is a gene only A expresses. The planted
 # difference (truth.tsv) is A's junction of `differ`: B has the site and the depth, and no B read carries it.
 # Inputs: A.fa, B.fa; A.gtf, B.gtf (the assemblies, 40 reads per transcript); B.fq (B's reads).
-# usage: test_data/xlift_example/run.sh [OUT_DIR] [THREADS]     (seconds; needs minimap2 and samtools)
+# usage: test_data/xlift_example/run.sh [OUT_DIR] [THREADS]     (seconds; needs minimap2)
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd); out=${1:-run/xlift_example}; t=${2:-4}; tools=$here/../../tools
+here=$(cd "$(dirname "$0")" && pwd); out=${1:-run/xlift_example}; t=${2:-4}; tools=$here/../../tools; rustle=${RUSTLE_BIN:-$here/../../target/release}/rustle
 mkdir -p "$out"; for f in A.fa B.fa B.fq; do gunzip -c "$here/$f.gz" > "$out/$f"; done; cp "$here"/{A.gtf,B.gtf,truth.tsv} "$out/"
-minimap2 -ax splice:hq -t "$t" "$out/B.fa" "$out/B.fq" 2> "$out/map.log" | samtools sort -o "$out/B.bam" - && samtools index "$out/B.bam"
-samtools faidx "$out/A.fa"; samtools faidx "$out/B.fa"
+minimap2 -ax splice:hq -t "$t" "$out/B.fa" "$out/B.fq" 2> "$out/map.log" | "$rustle" bam-sort "$out/B.bam" > /dev/null
+"$rustle" fasta-index "$out/A.fa"; "$rustle" fasta-index "$out/B.fa"
 # A's assembly lifted to B's genome, compared with B's assembly; B's reads and a spliced alignment check every `lacks` call
 "$tools/rustle_pipeline.sh" xlift --fasta "$out/A.fa" --out "$out/A" --target "$out/B.fa" --target-gtf "$out/B.gtf" \
   --target-bam "$out/B.bam" --boundary --threads "$t" ${RUSTLE_BIN:+--bin "$RUSTLE_BIN"}

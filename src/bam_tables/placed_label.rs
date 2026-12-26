@@ -1,6 +1,6 @@
 //! `placed-label`: is a sequence the genome lacks (stage `placed`, PLACED_i) an allele or an extra copy? (row 2590, opt-in
 //! RUSTLE_PLACED_PANEL; tools/placed_label.py until 2026-12-24.) PANEL.txt: one assembled haplotype per line (FASTA, may be
-//! bgzip; other people than the sample). Needs minimap2 and samtools.
+//! bgzip; other people than the sample). Needs minimap2, and samtools for bgzip haplotypes.
 //! The spliced form of each sequence (exon blocks of its best cluster read, linked substitutions written in) is searched in every
 //! haplotype (`minimap2 -x splice:hq`; a hit carries it at >= 0.8 of the linked sites covered, >= 0.9 of those matched). The best
 //! hit's place is carried to the genome through 200 kb flanks: `same` = the sequence's own locus (or a piece missing inside it),
@@ -49,11 +49,13 @@ pub(super) fn minimap2(args: &[&str], threads: usize, files: &[&str]) -> Result<
     stdout_of(c)
 }
 
-/// Sequences of a FASTA, plain or bgzip, as they are written there (`samtools faidx`, which makes a missing index). A region is a
-/// contig, or `span`.
+/// Sequences of a FASTA as they are written there; a missing index is made. A region is a contig, or `span`. A bgzip file is read by samtools.
 pub(crate) fn faidx(fa: &str, regions: &[String], work: &str) -> Result<Vec<Vec<u8>>> {
     if regions.is_empty() {
         return Ok(vec![]);
+    }
+    if !fa.ends_with(".gz") {
+        return rustle::bam_file::fasta_regions(fa, regions);
     }
     std::fs::write(work, regions.join("\n") + "\n").with_context(|| format!("write {work}"))?;
     let mut c = Command::new("samtools");
@@ -407,9 +409,9 @@ mod tests {
     /// New = the copy has introns of its own (what row 2589 missed); own = the allele; gone = not there.
     #[test]
     fn a_copy_with_other_introns_is_new_and_the_allele_is_the_same_locus() {
-        if [("minimap2", "--version"), ("samtools", "--version")].iter().any(|(c, a)| Command::new(c).arg(a).output().is_err()) {
-            assert!(std::env::var("REQUIRE_PORT_TEST").is_err(), "REQUIRE_PORT_TEST is set and minimap2 / samtools are not on PATH");
-            eprintln!("SKIPPED placed_label: needs minimap2 and samtools");
+        if Command::new("minimap2").arg("--version").output().is_err() {
+            assert!(std::env::var("REQUIRE_PORT_TEST").is_err(), "REQUIRE_PORT_TEST is set and minimap2 is not on PATH");
+            eprintln!("SKIPPED placed_label: needs minimap2");
             return;
         }
         let mut x = 3u64;

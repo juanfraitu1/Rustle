@@ -97,7 +97,7 @@ fn intron(i: i64) -> (i64, i64) {
 }
 
 fn usage(d: &Path, args: &str) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_rustle")).arg("usage").args(args.split_whitespace()).current_dir(d).env("RUSTLE_PYTHON", "false").env_remove("RUSTLE_DRIVER").output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_rustle")).arg("usage").args(args.split_whitespace()).current_dir(d).env_remove("RUSTLE_DRIVER").output().unwrap()
 }
 
 fn text(p: &Path) -> String {
@@ -124,11 +124,11 @@ fn a_run_writes_what_the_scripts_wrote() {
         let o = usage(&d, args);
         let log = String::from_utf8(o.stdout).unwrap();
         assert!(o.status.success(), "{log}\n{}", String::from_utf8_lossy(&o.stderr));
-        assert_eq!(log.lines().filter(|l| l.starts_with("no plot ")).count(), 1, "a plot that fails is said, and the run goes on: {log}");
+        assert!(text(&d.join(run).join("transcripts.c_vs_a.volcano.svg")).contains("usage difference"), "{log}");
         // the lines that name programs differ from the scripts'
-        let own = ["no plot ", "standard packages", "design with covariates"];
+        let own = ["standard packages", "design with covariates"];
         got += &format!("=== {run}.log\n{}", log.lines().filter(|l| !own.iter().any(|p| l.starts_with(p))).map(|l| l.to_string() + "\n").collect::<String>());
-        let mut files: Vec<PathBuf> = std::fs::read_dir(d.join(run)).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()).collect();
+        let mut files: Vec<PathBuf> = std::fs::read_dir(d.join(run)).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file() && p.extension().is_none_or(|e| e != "svg")).collect();
         files.sort();
         for f in files {
             got += &format!("=== {run}/{}\n{}", f.file_name().unwrap().to_string_lossy(), text(&f));

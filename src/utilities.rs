@@ -1514,7 +1514,7 @@ mod chain_score {
         // waiting for chr1); each window's hits are kept in read order and replayed window by window, so the float sums and
         // the IndexMaps' key order are those of one pass over the contig
         type Hits = (HashMap<Chain, u64>, HashMap<Iv, u64>, Vec<(usize, i64, i64, bool, f64)>);
-        let parts: Vec<Hits> = super::seed_pool::windows(len)
+        let parts: Vec<Hits> = super::seed_pool::windows(bam, contig, len)
             .into_par_iter()
             .map(|w| {
                 let (mut cnt, mut isup, mut hit): Hits = Default::default();
@@ -2045,9 +2045,10 @@ mod seed_pool {
     const WIN: i64 = 8_000_000;
     /// A contig is read in windows of record starts, so that several threads share a long chromosome (register 2356: one
     /// thread per contig left the whole run waiting for chr1). The last window is open-ended.
-    pub fn windows(len: usize) -> Vec<(i64, i64)> {
-        let n = (len as i64 / WIN).max(1);
-        (0..n).map(|i| (i * WIN, if i + 1 == n { i64::MAX } else { (i + 1) * WIN })).collect()
+    pub fn windows(bam: &str, contig: &str, len: usize) -> Vec<(i64, i64)> {
+        let mut w: Vec<(i64, i64)> = rustle::bam::windows(bam, contig, len.max(1) as u64, WIN as u64).into_iter().map(|(a, b)| (a as i64, b as i64)).collect();
+        w.last_mut().unwrap().1 = i64::MAX;
+        w
     }
     /// put(record, as primary): `true` writes the record with its secondary flag cleared (seed-rule --repick)
     type Put<'a> = &'a mut dyn FnMut(&noodles_bam::Record, bool) -> Result<()>;
@@ -2082,23 +2083,26 @@ mod seed_pool {
         prep: impl Fn(&str, usize) -> Result<S> + Sync,
         job: impl Fn(&S, &str, usize, (i64, i64), PutEdit) -> Result<C> + Sync,
     ) -> Result<Vec<C>> {
+        use rustle::bam_file;
         use std::io::{Read, Seek};
         let header = rustle::bam::shared_header(bam).with_context(|| format!("open {bam}"))?;
         let names: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
-        // a part file holds the windows of at least WIN bases: one window of a chromosome, or many scaffolds of a draft genome
+        // a part file holds one window of a chromosome, or as many scaffolds of a draft genome as make WIN bases
         // (one file each was 100,000 files). Contigs the index places no record on have no window.
         let counts = rustle::bam::contig_record_counts(bam)?;
         let mut pieces: Vec<Vec<(usize, (i64, i64))>> = Vec::new();
         let mut room = 0;
         for (id, s) in header.reference_sequences().values().enumerate().filter(|(id, _)| counts[*id].1 != Some(0)) {
             let len = usize::from(s.length());
-            for w in windows(len) {
+            let cut = windows(bam, &names[id], len);
+            let alone = cut.len() > 1;
+            for w in cut {
                 if room <= 0 {
                     pieces.push(Vec::new());
                     room = WIN;
                 }
                 pieces.last_mut().unwrap().push((id, w));
-                room -= w.1.min(len as i64) - w.0;
+                room -= if alone { WIN } else { len as i64 };
             }
         }
         // OUT is a throw-away copy unless `keep` is set (RUSTLE_SEEDPOOL_KEEP for the pools): compressed fast, the records are the same
@@ -2109,25 +2113,35 @@ mod seed_pool {
         let part = |i: usize| format!("{out}.part.{i:06}");
         let pool = rustle::pool(threads)?;
         let states: Vec<S> = pool.install(|| names.par_iter().enumerate().map(|(id, c)| prep(c, id)).collect::<Result<_>>())?;
-        let res: Result<Vec<Vec<C>>> = pool.install(|| {
+        let res: Result<Vec<(Vec<C>, bam_file::Index)>> = pool.install(|| {
             pieces
                 .par_iter()
                 .enumerate()
                 .map(|(i, wins)| {
                     let mut w = noodles_bam::io::Writer::from(bgzf(&part(i))?);
+                    let mut index = bam_file::Index::default();
                     let c = wins.iter().map(|&(id, win)| job(&states[id], &names[id], id, win, &mut |r, edit| {
-                        let Some(edit) = edit else { return Ok(w.write_record(&header, r)?) };
                         use noodles_sam::alignment::io::Write as _;
-                        let mut b = noodles_sam::alignment::RecordBuf::try_from_alignment_record(&header, r)?;
-                        edit(&mut b);
-                        Ok(w.write_alignment_record(&header, &b)?)
+                        use noodles_sam::alignment::record::Cigar as _;
+                        let from = u64::from(w.get_ref().virtual_position());
+                        if let Some(edit) = edit {
+                            let mut b = noodles_sam::alignment::RecordBuf::try_from_alignment_record(&header, r)?;
+                            edit(&mut b);
+                            w.write_alignment_record(&header, &b)?;
+                        } else {
+                            w.write_record(&header, r)?;
+                        }
+                        let beg = r.alignment_start().transpose()?.map_or(-1, |p| usize::from(p) as i64 - 1);
+                        let mapped = !r.flags().is_unmapped();
+                        let span = if mapped { (r.cigar().alignment_span()? as i64).max(1) } else { 1 };
+                        index.add(bam_file::Place { tid: id as i32, beg, end: beg + span, mapped }, from, w.get_ref().virtual_position().into())
                     })).collect::<Result<Vec<C>>>()?;
                     w.into_inner().finish()?;
-                    Ok(c)
+                    Ok((c, index))
                 })
                 .collect()
         });
-        let clean = |r: Result<Vec<Vec<C>>>| r.inspect_err(|_| (0..pieces.len()).for_each(|i| drop(std::fs::remove_file(part(i)))));
+        let clean = |r: Result<Vec<(Vec<C>, bam_file::Index)>>| r.inspect_err(|_| (0..pieces.len()).for_each(|i| drop(std::fs::remove_file(part(i)))));
         let res = clean(res)?;
         // header block + every part without its 28-byte end marker + one end marker
         const EOF: u64 = 28;
@@ -2163,10 +2177,14 @@ mod seed_pool {
         f.sync_data().ok();
         drop(f);
         std::fs::rename(&tmp, out)?;
-        // shortcut: the index is samtools' (the scripts use pysam's bundled samtools); write a .bai here if samtools must not be needed
-        let st = std::process::Command::new("samtools").args(["index", "-@", &threads.to_string(), out]).status().context("samtools index (is samtools on PATH?)")?;
-        ensure!(st.success(), "samtools index {out} failed");
-        Ok(res.into_iter().flatten().collect())
+        let mut index = bam_file::Index::default();
+        let mut found = Vec::new();
+        for (i, (c, x)) in res.into_iter().enumerate() {
+            found.extend(c);
+            index.append(x, at[i]);
+        }
+        index.write(&format!("{out}.bai"), names.len())?;
+        Ok(found)
     }
 
     /// repick_primary.py `parts`: the alignment cut at its N operations -> exons
@@ -2222,7 +2240,7 @@ mod seed_pool {
         let header = rustle::bam::shared_header(bam)?;
         let names: Vec<String> = header.reference_sequences().keys().map(|k| String::from_utf8_lossy(k).to_string()).collect();
         let lens: Vec<usize> = header.reference_sequences().values().map(|s| usize::from(s.length())).collect();
-        let pieces: Vec<(usize, (i64, i64))> = lens.iter().enumerate().flat_map(|(id, l)| windows(*l).into_iter().map(move |w| (id, w))).collect();
+        let pieces: Vec<(usize, (i64, i64))> = lens.iter().enumerate().flat_map(|(id, l)| windows(bam, &names[id], *l).into_iter().map(move |w| (id, w))).collect();
         let pool = rustle::pool(threads)?;
         // pass 1: the seed records of the reads with a tie: (ms, contig, start, end, is primary, exons)
         type Rec = (i64, usize, i64, i64, bool, Vec<(i64, i64)>);
@@ -2270,7 +2288,7 @@ mod seed_pool {
                             _ => merged.push((s, e)),
                         }
                     }
-                    let clear: Vec<Vec<(i64, i64)>> = windows(lens[*id])
+                    let clear: Vec<Vec<(i64, i64)>> = windows(bam, &names[*id], lens[*id])
                         .par_iter()
                         .map(|&win| {
                     let mut clear = Vec::new();
@@ -2360,7 +2378,7 @@ mod seed_pool {
             if !two {
                 return Ok((Runs(Vec::new()), HashSet::new()));
             }
-            let found: Vec<(Vec<(i64, i64)>, Vec<(i64, i64)>)> = windows(lens[id])
+            let found: Vec<(Vec<(i64, i64)>, Vec<(i64, i64)>)> = windows(bam, c, lens[id])
                 .par_iter()
                 .map(|&w| {
                     let (mut bl, mut jn) = (Vec::new(), Vec::new());
@@ -2559,7 +2577,7 @@ mod seed_pool {
             if !placed {
                 return Ok((Runs(Vec::new()), HashSet::new()));
             }
-            let found: Vec<(Vec<(i64, i64)>, Vec<(i64, i64)>)> = windows(lens[id])
+            let found: Vec<(Vec<(i64, i64)>, Vec<(i64, i64)>)> = windows(bam, c, lens[id])
                 .par_iter()
                 .map(|&w| {
                     let (mut bl, mut jn) = (Vec::new(), Vec::new());
@@ -2646,7 +2664,7 @@ mod seed_pool {
         fn ties_and_anchored_bases_follow_the_scripts() {
             let row = |k: &'static str, ms2: &'static str| vec!["r", "100", "0", k, "c", "100", "100", ms2, "100", "0"];
             assert_eq!(tie_ms(&row("1", "0"), 0).unwrap(), None); // one record: no tie
-            assert_eq!((windows(0), windows(15_999_999), windows(16_000_000)), (vec![(0, i64::MAX)], vec![(0, i64::MAX)], vec![(0, 8_000_000), (8_000_000, i64::MAX)]));
+            assert_eq!([0, 7_999_999, 16_000_000].map(|n| windows("no.bam", "c", n)), [vec![(0, i64::MAX)], vec![(0, i64::MAX)], vec![(0, 8_000_000), (8_000_000, i64::MAX)]]);
             assert_eq!(choose(&[(true, 100, 0), (false, 100, 2)]), 1); // seedrule_bam.py --selftest: clear reads at the other place only
             assert_eq!((choose(&[(true, 100, 1), (false, 100, 1)]), choose(&[(true, 100, 0), (false, 97, 2)])), (0, 0)); // equal: the primary stays; 3 ms behind: 2.5 x e^-3 < 0.5
             assert_eq!(clear_counts(&[vec![(8810, 8910)], vec![(8820, 8920)], vec![(100, 200), (60_000, 60_100)]], &[vec![(1000, 1100)], vec![(8800, 8900)], vec![(150, 160), (300, 400)]]), [0, 2, 1]);
@@ -2824,7 +2842,7 @@ mod final_rules {
             }
             let header = rustle::bam::shared_header(bam).with_context(|| format!("open {bam}"))?;
             let Some(len) = header.reference_sequences().get(c.as_bytes()).map(|s| usize::from(s.length())) else { anyhow::bail!("contig {c} is not in {bam}") };
-            let parts: Vec<Vec<(usize, Iv)>> = super::seed_pool::windows(len)
+            let parts: Vec<Vec<(usize, Iv)>> = super::seed_pool::windows(bam, c, len)
                 .into_par_iter()
                 .map(|w| {
                     let mut hit = Vec::new();
@@ -3450,7 +3468,7 @@ pub mod one_read {
         arg: impl Fn(&str) -> (&'a HashSet<Iv>, Option<&'a HashSet<&'a Chain>>) + Sync,
     ) -> Result<Vec<(HashMap<Chain, u64>, Names)>> {
         let len = rustle::bam::contig_lengths(bam)?;
-        let pieces: Vec<(usize, (i64, i64))> = contigs.iter().enumerate().flat_map(|(i, c)| super::seed_pool::windows(len[c]).into_iter().map(move |w| (i, w))).collect();
+        let pieces: Vec<(usize, (i64, i64))> = contigs.iter().enumerate().flat_map(|(i, c)| super::seed_pool::windows(bam, c, len[c]).into_iter().map(move |w| (i, w))).collect();
         let parts: Vec<_> = pool(threads.max(1))?.install(|| {
             pieces.par_iter().map(|(i, w)| { let (want, exact) = arg(&contigs[*i]); prim_scan(bam, &contigs[*i], *w, want, exact) }).collect::<Result<Vec<_>>>()
         })?;
@@ -3644,7 +3662,7 @@ pub mod one_read {
         // windows of each contig in parallel, as prim_scans (audit 2026-12-21: one thread per contig waited for chr1)
         let len = rustle::bam::contig_lengths(bam)?;
         let ins: HashMap<&str, HashSet<Iv>> = want.iter().map(|(c, w)| (*c, w.iter().flatten().copied().collect())).collect();
-        let pieces: Vec<(usize, (i64, i64))> = contigs.iter().enumerate().flat_map(|(i, c)| super::seed_pool::windows(len[c]).into_iter().map(move |w| (i, w))).collect();
+        let pieces: Vec<(usize, (i64, i64))> = contigs.iter().enumerate().flat_map(|(i, c)| super::seed_pool::windows(bam, c, len[c]).into_iter().map(move |w| (i, w))).collect();
         let work = |&(i, span): &(usize, (i64, i64))| -> Result<Part> {
             let contig = &contigs[i];
             let (w, ins) = (&want[contig.as_str()], &ins[contig.as_str()]);

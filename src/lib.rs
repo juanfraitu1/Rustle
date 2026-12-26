@@ -13,6 +13,8 @@
 //! `notebook-2026-09-24`). Build new work in `family`.
 
 pub mod bam;
+/// BAM and FASTA files without samtools: sort, index, cut, merge.
+pub mod bam_file;
 /// The copies of a family aligned to each other (rustle copy-label, rustle group-counts).
 pub mod copy_align;
 pub mod genome;

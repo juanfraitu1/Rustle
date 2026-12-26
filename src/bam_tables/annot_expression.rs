@@ -552,7 +552,7 @@ fn count(table: &str, bam: &str, out: &str, threads: usize, reads: bool) -> Resu
     let names: HashSet<Vec<u8>> = names.into_iter().flatten().collect();
     // every alignment of those reads, in file order
     let parts: Vec<Vec<(String, At)>> = pool.install(|| {
-        windows(&contigs, 20_000_000)
+        windows(bam, &contigs, 20_000_000)
             .par_iter()
             .map(|&(c, lo, hi)| {
                 let mut v = Vec::new();

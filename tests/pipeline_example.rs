@@ -1,6 +1,6 @@
-//! The driver on the bundled data (`test_data/`): every step a run reaches is a command of `rustle`, no step starts Python, and the
+//! The driver on the bundled data (`test_data/`): every step a run reaches is a command of `rustle`, no step starts Python or samtools, and the
 //! products are there. (Their bytes are checked on real data against the run before a change, and by the commands' unit tests.)
-//! Needs minimap2 and samtools on PATH. Without them the tests are SKIPPED with a line on stderr; `REQUIRE_PORT_TEST=1` turns the
+//! Needs minimap2 on PATH. Without it the tests are SKIPPED with a line on stderr; `REQUIRE_PORT_TEST=1` turns the
 //! skip into a failure (set it where the tools are known to be there).
 use crate::common;
 use std::path::Path;
@@ -13,16 +13,17 @@ fn sh(dir: &Path, cmd: &str, env: &[(&str, String)]) -> String {
 }
 
 fn tools() -> bool {
-    let there = Command::new("bash").args(["-c", "command -v minimap2 samtools"]).output().is_ok_and(|o| o.status.success());
-    assert!(there || std::env::var("REQUIRE_PORT_TEST").is_err(), "REQUIRE_PORT_TEST is set and minimap2 / samtools are not on PATH");
+    let there = Command::new("bash").args(["-c", "command -v minimap2"]).output().is_ok_and(|o| o.status.success());
+    assert!(there || std::env::var("REQUIRE_PORT_TEST").is_err(), "REQUIRE_PORT_TEST is set and minimap2 is not on PATH");
     if !there {
-        eprintln!("SKIPPED: needs minimap2 and samtools on PATH");
+        eprintln!("SKIPPED: needs minimap2 on PATH");
     }
     there
 }
 
 /// The commands `map` and `all` reach on the example.
-const REACHED: [&str; 24] = [
+const REACHED: [&str; 26] = [
+    "bam-sort", "fasta-index",
     "orient-reads", "check-reads", "seed-rule", "copy-assign", "chain-score", "one-read-admit", "one-read-rank", "ranked-list", "gtf-ptc", "gtf-tpm", "mcl-families", "locus-reps",
     "unspliced-members", "tie-table", "em-label", "provenance", "support-tier", "read-class", "merged-table", "family-report", "end-choice", "cap-stage", "hap-phase", "one-read-loci",
 ];
@@ -36,15 +37,16 @@ fn map_and_all_run_on_the_program_alone() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("bin")).unwrap();
     let (driver, x) = (common::driver(), common::root().join("test_data/usage_example").display().to_string());
-    // `rustle` lists the commands asked for; a `python3` in front of the real one lists its calls and fails
+    // `rustle` lists the commands asked for; a `python3` and a `samtools` in front of the real ones list their calls and fail
     let list = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap_or_default();
     std::fs::write(dir.join("bin/rustle"), format!("#!/bin/bash\n[ \"${{2:-}}\" = --help ] || echo \"$1\" >> '{}'\nexec '{}' \"$@\"\n", dir.join("rustle.list").display(), env!("CARGO_BIN_EXE_rustle"))).unwrap();
     std::fs::write(dir.join("bin/python3"), format!("#!/bin/bash\necho \"$*\" >> '{}'\nexit 1\n", dir.join("python.list").display())).unwrap();
+    std::fs::copy(dir.join("bin/python3"), dir.join("bin/samtools")).unwrap();
     let env = [("PATH", format!("{}:{}", dir.join("bin").display(), std::env::var("PATH").unwrap_or_default())), ("RUSTLE_BIN", dir.join("bin").display().to_string())];
-    sh(&dir, &format!("chmod +x bin/* && gunzip -c '{x}/genome.fa.gz' > genome.fa && samtools faidx genome.fa"), &[]);
+    sh(&dir, &format!("chmod +x bin/* && gunzip -c '{x}/genome.fa.gz' > genome.fa"), &[]);
     sh(&dir, &format!("bash '{driver}' map --reads '{x}/lung_d1.fq.gz' --reads-type ccs --fasta genome.fa --out s --threads 8 > map.log 2>&1"), &env);
     sh(&dir, &format!("bash '{driver}' all --no-flag --bam s.bam --fasta genome.fa --out x --threads 8 > all.log 2>&1"), &env);
-    assert_eq!(list("python.list"), "", "a step started Python");
+    assert_eq!(list("python.list"), "", "a step started Python or samtools");
     let ran = list("rustle.list");
     for c in REACHED {
         assert!(ran.lines().any(|l| l == c), "the run did not call `{c}`:\n{ran}");

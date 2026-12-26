@@ -2070,7 +2070,7 @@ RUSTLE_EXCLUDE_SOFTMASK=0.9 RUSTLE_EXCLUDE_FASTA=tools/data/rdna_human.fa tools/
 RUSTLE_FAMREPS=0 RUSTLE_SOLE_CANDIDATE=1 tools/rustle_pipeline.sh all $A
 ```
 
-No stage runs Python, except the plot of `rustle usage` (`RUSTLE_PYTHON` names an interpreter with matplotlib).
+No stage runs Python.
 These lines give the commands; the figures measured with them are in the register rows named, not repeated here.
 
 ### Tandem-copy simulations: what the aligner and the pipeline do with near-identical adjacent copies (§6zg, 2026-09-24)
@@ -2206,7 +2206,7 @@ it from an assembled GTF), `missing-copy-flag` (missing copies from RNA), `as-ta
 `candidate-copies` (opt-in stage `candidates`), `gw-family-catalog` (the legacy catalog, `--legacy-catalog`), and `usage`, `graph`,
 `hap-phase`, `soto`, `minilift`; `copy-phasing` belongs to no stage. The small ones sit in three hubs, `src/utilities.rs` (reads and
 assemblies), `src/annot_utils.rs` (annotations, families, copy tables) and `src/bam_tables.rs` (BAM passes), with one file per
-command in the folder of that name. No stage runs Python; `rustle usage` draws its plots with `tools/usage_plot.py` (matplotlib).
+command in the folder of that name. No stage runs Python.
 
 `all` = assemble, families, copies, flag: `copies` extends the assembly to the multi-copy families with the near-tied multimappers,
 labels every locus and writes a per-family report (docs/FAMILIES.md); `assign` is legacy and runs only when called by name; `candidates`
@@ -2290,7 +2290,7 @@ A seventh default (2026-12-25, user, row 2631; `RUSTLE_TEMPLATE_SWITCH=0` off) d
 a direct repeat of 10 bases or more, the sign of a reverse transcriptase that jumped. Seven libraries not used to find the rule:
 precision +0.0002 to +0.0013, at most 0.1 % of the correct transcripts lost.
 
-A sixth default (2026-12-19, user, row 2511; `RUSTLE_LONG_INTRON_RIVAL=0` off; needs samtools, skipped with a warning without it): a BAM mapped with `-G 400k` reaches many real
+A sixth default (2026-12-19, user, row 2511; `RUSTLE_LONG_INTRON_RIVAL=0` off): a BAM mapped with `-G 400k` reaches many real
 introns over 200 kb (row 2415: +82 to +219 exact annotated chains) but, where a gene family sits in a cluster, also lets a read
 jump from one copy's exon to a neighbouring copy's. Such an intron is dropped (with the transcripts that carry it) when half or
 more of its primary reads have another alignment within AS 10 that has no intron over 200 kb (unspliced or a shorter splice);

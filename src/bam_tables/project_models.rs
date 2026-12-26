@@ -1,6 +1,6 @@
 //! `rustle project-models`: tools/project_models.py in Rust (register 2570), same bytes: each family's multi-exon
 //! transcript models projected onto its other members, every projected chain tiered by the reads at the target. The
-//! script stays the readable reference. minimap2 and samtools run through /bin/sh with the script's own command lines
+//! script stays the readable reference. minimap2 runs through /bin/sh with the script's own command lines
 //! (six families at a time; `cat fam/*.sam` fixes the order of aln.sam, as there).
 use super::placed::{fetch, name, tag, Tsv};
 use anyhow::{anyhow, ensure, Context, Result};
@@ -206,7 +206,15 @@ pub fn project_models(gtf: &str, copies_tsv: &str, fasta: &str, bam: &str, out: 
     w.flush()?;
     drop(w);
     if !reuse {
-        sh(&format!("samtools faidx {out}/targets.fa && (samtools dict {out}/targets.fa | grep -v '^@HD'; cat {out}/aln.sam) > {out}/aln.h.sam && mv {out}/aln.h.sam {out}/aln.sam"))?;
+        rustle::bam_file::fasta_index(&format!("{out}/targets.fa"))?;
+        let mut w = create(&format!("{out}/aln.h.sam"))?;
+        for l in std::fs::read_to_string(format!("{out}/targets.fa.fai"))?.lines() {
+            let mut f = l.split('\t');
+            writeln!(w, "@SQ\tSN:{}\tLN:{}", f.next().unwrap_or(""), f.next().unwrap_or(""))?;
+        }
+        std::io::copy(&mut std::fs::File::open(&aln)?, &mut w)?;
+        w.flush()?;
+        std::fs::rename(format!("{out}/aln.h.sam"), &aln)?;
     }
     let member = |g: &Target| &fams[g.fam][g.m];
     // best alignment per (template, target) within the template's family

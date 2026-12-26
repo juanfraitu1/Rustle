@@ -28,7 +28,7 @@ confirmation.
 6. `docs/NEGATIVE_RESULTS_REGISTER.md`: every study and refuted idea; check it before proposing anything.
 7. The `//! **STATUS:**` line at the top of each module of `src/family.rs`: shipped, opt-in or legacy; a test requires it.
 
-Python is used only where it is the convenient tool: plots (`tools/usage_plot.py`, `tools/locus_view.py`) and the builders of the
+Python is used only where it is the convenient tool: one plot of a locus (`tools/locus_view.py`) and the builders of the
 published pages (`pages/`). Everything the pipeline runs is Rust or shell.
 
 ## 4. Build / verify

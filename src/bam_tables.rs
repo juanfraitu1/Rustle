@@ -494,12 +494,122 @@ pub enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
+    /// SAM text on stdin (minimap2 -a) -> OUT.bam in coordinate order and OUT.bam.bai; prints the number of primary alignments.
+    BamSort {
+        out: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        /// memory for the records, in GB; more input goes through files beside OUT
+        #[arg(long, default_value_t = 16)]
+        mem_gb: usize,
+    },
+    /// Write BAM.bai.
+    BamIndex {
+        bam: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// Sorted BAMs of the same genome -> one sorted BAM and its index.
+    BamMerge {
+        out: String,
+        #[arg(required = true)]
+        bams: Vec<String>,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// Records on the regions of a BED (each once), of the reads named in a file, without some flags -> OUT.bam and its index.
+    BamSelect {
+        bam: String,
+        out: String,
+        #[arg(long)]
+        bed: Option<String>,
+        /// one read name per line
+        #[arg(long)]
+        names: Option<String>,
+        /// leave out records with any of these flags (2304 = all but the primary line of a read)
+        #[arg(long, default_value_t = 0)]
+        exclude: u16,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// The reads of a BAM as FASTQ on stdout, each once, as they were sequenced.
+    BamFastq {
+        bam: String,
+        /// only the reads' names, one per line
+        #[arg(long)]
+        names: bool,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+    },
+    /// Contig, length and records (mapped and unmapped) from the header and the index; --primary counts primary alignments, reading the BAM.
+    BamContigs {
+        bam: String,
+        #[arg(long)]
+        primary: bool,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// Write FASTA.fai.
+    FastaIndex { fasta: String },
     /// BED12 of the reads for `flair collapse -q`, as `flair align` writes it, from an existing BAM: FLAIR sees the other tools' alignments.
     BamToBed12 { bam: String, bed: String },
 }
 
+/// `bam-contigs`
+fn bam_contigs(bam: &str, primary: bool, threads: usize) -> Result<String> {
+    let counts: Vec<String> = if primary {
+        let mut r = rustle::bam_file::Raw::open(bam, threads)?;
+        let (mut n, mut b) = (vec![0usize; r.contigs.len()], Vec::new());
+        while r.next(&mut b)? {
+            let p = rustle::bam_file::place(&b);
+            if p.tid >= 0 && rustle::bam_file::flag(&b) & 0x904 == 0 {
+                n[p.tid as usize] += 1;
+            }
+        }
+        n.iter().map(|x| x.to_string()).collect()
+    } else if std::path::Path::new(&format!("{bam}.bai")).exists() {
+        rustle::bam::contig_record_counts(bam)?.iter().map(|x| x.1.map_or("NA".into(), |n| n.to_string())).collect()
+    } else {
+        vec!["NA".into(); rustle::bam::contig_lengths(bam)?.len()]
+    };
+    Ok(rustle::bam::contig_lengths(bam)?.iter().zip(counts).map(|((c, l), n)| format!("{c}\t{l}\t{n}\n")).collect())
+}
+
 pub fn main(argv: Vec<String>) -> Result<()> {
+    use rustle::bam_file;
     match Cli::parse_from(argv).cmd {
+        Cmd::BamSort { out, threads, mem_gb } => {
+            let n = rustle::pool(threads)?.install(|| bam_file::sort(std::io::stdin(), &out, mem_gb.max(1) << 30))?;
+            println!("{n}");
+            Ok(())
+        }
+        Cmd::BamIndex { bam, threads } => bam_file::index(&bam, threads),
+        Cmd::BamMerge { out, bams, threads } => rustle::pool(threads)?.install(|| bam_file::merge(&bams, bam_file::joined_header(&bams)?.as_bytes(), &out)),
+        Cmd::BamSelect { bam, out, bed, names, exclude, threads } => {
+            let bed = bed.map(|p| -> Result<Vec<(String, i64, i64)>> {
+                let t = std::fs::read_to_string(&p).with_context(|| format!("read {p}"))?;
+                t.lines().filter(|l| !l.is_empty()).map(|l| {
+                    let f: Vec<&str> = l.split('\t').collect();
+                    anyhow::ensure!(f.len() >= 3, "{p}: not a BED line: {l}");
+                    Ok((f[0].to_string(), int(f[1])?, int(f[2])?))
+                }).collect()
+            }).transpose()?;
+            let names = names.map(|p| std::fs::read(&p).with_context(|| format!("read {p}"))).transpose()?;
+            let names: Option<HashSet<Vec<u8>>> = names.map(|t| t.split(|c| *c == b'\n').filter(|l| !l.is_empty()).map(<[u8]>::to_vec).collect());
+            let n = rustle::pool(threads)?.install(|| bam_file::select(&bam, &out, bed.as_deref(), names.as_ref(), exclude, threads.min(16)))?;
+            eprintln!("bam-select: {n} records -> {out}");
+            Ok(())
+        }
+        Cmd::BamFastq { bam, names, threads } => {
+            let mut w = BufWriter::with_capacity(1 << 20, std::io::stdout().lock());
+            bam_file::fastq(&bam, names, threads, &mut w)?;
+            Ok(w.flush()?)
+        }
+        Cmd::BamContigs { bam, primary, threads } => {
+            print!("{}", bam_contigs(&bam, primary, threads)?);
+            Ok(())
+        }
+        Cmd::FastaIndex { fasta } => bam_file::fasta_index(&fasta),
         Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads, false).map(|_| ()),
         Cmd::CapStage { gtf, bam, fasta, out, threads, check_only, ends, ends_out } => cap_stage(&gtf, &bam, &fasta, &out, threads, check_only, ends, ends_out.as_deref()),
         Cmd::PsvColumn { gtf, ties, bam, out, threads } => psv_column(&gtf, &ties, &bam, &out, threads),
@@ -668,8 +778,8 @@ const OUTSIDE: u32 = u32::MAX;
 use rustle::open_text as lines;
 
 /// The windows of every contig of `contigs` (name, length): (contig, lo, hi), 0-based half-open, in header order.
-fn windows(contigs: &[(String, u64)], step: u64) -> Vec<(&str, u64, u64)> {
-    contigs.iter().flat_map(|(c, n)| (0..*n).step_by(step as usize).map(move |lo| (c.as_str(), lo, (lo + step).min(*n)))).collect()
+fn windows<'a>(bam: &str, contigs: &'a [(String, u64)], step: u64) -> Vec<(&'a str, u64, u64)> {
+    contigs.iter().flat_map(|(c, n)| rustle::bam::windows(bam, c, *n, step).into_iter().map(move |(lo, hi)| (c.as_str(), lo, hi))).collect()
 }
 
 /// Contig names and lengths of a BAM, in header order.
@@ -1018,7 +1128,7 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize, quiet_r
     let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     let contigs = contigs_of(bam)?;
     let pool = rustle::pool(threads)?;
-    let parts: Vec<Part> = pool.install(|| windows(&contigs, 20_000_000).par_iter().map(|w| scan(bam, *w, &loci, &ties, by_junctions)).collect::<Result<_>>())?;
+    let parts: Vec<Part> = pool.install(|| windows(bam, &contigs, 20_000_000).par_iter().map(|w| scan(bam, *w, &loci, &ties, by_junctions)).collect::<Result<_>>())?;
     let mut placed: HashMap<u32, u64> = HashMap::new();
     let mut prim: HashSet<(&[u8], u32)> = HashSet::new(); // (read, locus) of the primaries listed: the column `primary`
     for (pl, pairs) in &parts {
@@ -1145,7 +1255,7 @@ fn end_choice(gtf: &str, bam: &str, out: &str, which: &str, threads: usize, fast
     type Ends = HashMap<Vec<Iv>, (Vec<i64>, Vec<i64>)>;
     let contigs: Vec<(String, u64)> = contigs_of(bam)?.into_iter().filter(|(c, _)| want.contains_key(c.as_str())).collect();
     let pool = rustle::pool(threads)?;
-    let jobs = windows(&contigs, 5_000_000);
+    let jobs = windows(bam, &contigs, 5_000_000);
     let scanned: Vec<Ends> = pool.install(|| {
         jobs.par_iter()
             .map(|&(c, lo, hi)| -> Result<Ends> {
@@ -1345,7 +1455,7 @@ fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check
         .collect();
     // the only chains `build` looks up: every model chain and each of its prefixes / suffixes (other read chains are not held)
     let want: HashMap<&str, HashSet<&[Iv]>> = names.iter().map(|c| (*c, chains[c].keys().flat_map(|k| (0..k.len()).flat_map(move |i| [&k[i..], &k[..=i]])).collect())).collect();
-    let jobs = windows(&contigs, 5_000_000);
+    let jobs = windows(bam, &contigs, 5_000_000);
     let pool = rustle::pool(threads)?;
     let parts: Vec<CapCounts> = pool.install(|| {
         jobs.par_iter()
@@ -2207,20 +2317,23 @@ fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, tab: Option<
     let mut total: indexmap::IndexMap<usize, u64> = Default::default();
     let none: Vec<PTx> = Vec::new();
     let pair = |(j, k): &(Iv, Iv)| format!("{}-{}>{}-{}", j.0 + 1, j.1, k.0 + 1, k.1);
-    // contigs in batches of 500 Mb: the windows of a batch run together (one contig at a time leaves most threads idle),
-    // and only a batch's rows are held at once
+    // contigs in batches of about 4 million records (1 to 2 GB of rows): the windows of a batch run together, and only a batch's rows
+    // are held at once. Batches of 500 Mb left most threads waiting for the last window six times on a human library (audit 2026-12-26)
     let mut batches: Vec<Vec<(String, u64)>> = vec![Vec::new()];
-    for c in &contigs {
-        if batches.last().unwrap().iter().map(|x| x.1).sum::<u64>() >= 500_000_000 {
+    let mut held = 0;
+    for (c, (_, n)) in contigs.iter().zip(rustle::bam::contig_record_counts(bam)?) {
+        if held >= 4_000_000 {
             batches.push(Vec::new());
+            held = 0;
         }
+        held += n.unwrap_or(4_000_000);
         batches.last_mut().unwrap().push(c.clone());
     }
     for batch in &batches {
         let of: HashMap<&str, usize> = batch.iter().enumerate().map(|(i, c)| (c.0.as_str(), i)).collect();
         let lists: Vec<&Vec<PTx>> = batch.iter().map(|c| txs.get(&c.0).unwrap_or(&none)).collect();
         let indexes: Vec<[StrandIndex; 2]> = lists.iter().map(|t| [strand_index(t, "+"), strand_index(t, "-")]).collect();
-        let jobs = windows(batch, 5_000_000);
+        let jobs = windows(bam, batch, 5_000_000);
         type Ends = HashMap<(bool, Vec<Iv>), HashSet<Iv>>;
         // pass 1: every primary alignment that starts in the window, placed
         let parts: Vec<(Vec<PRow>, Ends)> = pool.install(|| {
@@ -2599,37 +2712,64 @@ fn em_weighted(classes: &[(Vec<(&str, f64)>, f64)], placed: &HashMap<String, i64
         return (HashMap::new(), 0, 0.0);
     }
     let ix: HashMap<&str, usize> = names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
-    let (mut ci, mut li, mut w, mut nc) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (k, (c, n)) in classes.iter().enumerate() {
-        for (l, x) in c {
-            ci.push(k);
-            li.push(ix[l]);
-            w.push(*x);
-            nc.push(*n);
-        }
-    }
-    let sums = |at: &[usize], v: &[f64], len: usize| {
-        let mut out = vec![0.0; len];
-        at.iter().zip(v).for_each(|(i, x)| out[*i] += x);
-        out
-    };
     let p: Vec<f64> = names.iter().map(|l| placed.get(*l).copied().unwrap_or(0) as f64).collect();
-    let wsum = sums(&ci, &w, classes.len());
-    let flat: Vec<f64> = w.iter().zip(&ci).map(|(x, k)| x / wsum[*k]).collect();
-    let step = |share: &[f64]| -> Vec<f64> {
-        let add = sums(&li, &nc.iter().zip(share).map(|(n, s)| n * s).collect::<Vec<_>>(), names.len());
-        p.iter().zip(add).map(|(a, b)| a + b).collect()
+    // the classes by connected set of loci, in their order: a set's numbers depend on its own classes alone, so one that a round
+    // leaves as it was (to the bit) stays so and is not computed again
+    let mut uf: Vec<usize> = (0..names.len()).collect();
+    for (c, _) in classes {
+        c.windows(2).for_each(|x| rustle::uf_union(&mut uf, ix[x[0].0], ix[x[1].0]));
+    }
+    struct Set {
+        loci: Vec<usize>,
+        /// first entry of each class and the class's reads
+        classes: Vec<(usize, f64)>,
+        /// locus, weight, share by weight alone
+        entries: Vec<(usize, f64, f64)>,
+    }
+    let mut sets: indexmap::IndexMap<usize, Set> = Default::default();
+    for i in 0..names.len() {
+        sets.entry(rustle::uf_find(&mut uf, i)).or_insert_with(|| Set { loci: vec![], classes: vec![], entries: vec![] }).loci.push(i);
+    }
+    for (c, n) in classes.iter().filter(|(c, _)| !c.is_empty()) {
+        let s = &mut sets[&rustle::uf_find(&mut uf, ix[c[0].0])];
+        let sum = c.iter().fold(0.0, |a, x| a + x.1);
+        s.classes.push((s.entries.len(), *n));
+        s.entries.extend(c.iter().map(|(l, w)| (ix[l], *w, w / sum)));
+    }
+    let mut add = vec![0.0; names.len()];
+    // one round over a set: `theta` = None shares by weight alone
+    let mut round = |s: &Set, theta: Option<&[f64]>| {
+        s.loci.iter().for_each(|l| add[*l] = 0.0);
+        for (k, (from, n)) in s.classes.iter().enumerate() {
+            let e = &s.entries[*from..s.classes.get(k + 1).map_or(s.entries.len(), |x| x.0)];
+            let z = theta.map_or(0.0, |t| e.iter().fold(0.0, |a, (l, w, _)| a + t[*l] * w));
+            match theta {
+                Some(t) if z > 0.0 => e.iter().for_each(|(l, w, _)| add[*l] += n * (t[*l] * w / z)),
+                _ => e.iter().for_each(|(l, _, flat)| add[*l] += n * flat),
+            }
+        }
+        s.loci.iter().map(|l| p[*l] + add[*l]).collect::<Vec<f64>>()
     };
-    let mut theta = step(&flat);
+    let mut theta = p.clone();
+    let mut active: Vec<Set> = sets.into_values().collect();
+    for s in &active {
+        let new = round(s, None);
+        s.loci.iter().zip(new).for_each(|(l, x)| theta[*l] = x);
+    }
     let (mut r, mut d) = (0, 0.0);
     while r < rounds {
         r += 1;
-        let x: Vec<f64> = li.iter().zip(&w).map(|(l, w)| theta[*l] * w).collect();
-        let z = sums(&ci, &x, classes.len());
-        let share: Vec<f64> = (0..x.len()).map(|i| if z[ci[i]] > 0.0 { x[i] / z[ci[i]] } else { flat[i] }).collect();
-        let new = step(&share);
-        d = new.iter().zip(&theta).map(|(a, b)| (a - b).abs()).fold(f64::MIN, f64::max);
-        theta = new;
+        d = 0.0;
+        active.retain(|s| {
+            let new = round(s, Some(&theta));
+            let mut same = true;
+            for (l, x) in s.loci.iter().zip(new) {
+                d = f64::max(d, (x - theta[*l]).abs());
+                same &= x.to_bits() == theta[*l].to_bits();
+                theta[*l] = x;
+            }
+            !same
+        });
         if d < tol {
             break;
         }
@@ -2842,7 +2982,7 @@ mod tests {
         assert_eq!(loci.name(locus_of(&loci, "c", &spliced, true)), "B"); // no locus holds the intron
         assert_eq!(loci.name(locus_of(&loci, "other", &spliced, true)), "outside");
         let two = [("a".to_string(), 45u64), ("b".to_string(), 20)];
-        assert_eq!(windows(&two, 20), vec![("a", 0, 20), ("a", 20, 40), ("a", 40, 45), ("b", 0, 20)]);
+        assert_eq!(windows("no.bam", &two, 20), vec![("a", 0, 20), ("a", 20, 40), ("a", 40, 45), ("b", 0, 20)]);
         assert_eq!(json_str("/a b/\"x\"\\é"), "\"/a b/\\\"x\\\"\\\\\\u00e9\"");
     }
 

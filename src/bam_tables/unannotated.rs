@@ -657,7 +657,7 @@ pub fn run(a: &Args) -> Result<()> {
 
 fn find(a: &Args) -> Result<()> {
     let say = |s: String| eprintln!("[unannotated-copies] {s}");
-    let fa = IndexedFasta::open(&a.fasta).with_context(|| format!("open {} and its .fai (samtools faidx)", a.fasta))?;
+    let fa = IndexedFasta::open(&a.fasta).with_context(|| format!("open {} and its .fai (rustle fasta-index)", a.fasta))?;
     let models = read_models(&a.models)?;
     ensure!(!models.tx.is_empty(), "{} has no exon lines", a.models);
     let other = a.annot.as_ref().filter(|x| **x != a.models).map(|x| read_models(x)).transpose()?;

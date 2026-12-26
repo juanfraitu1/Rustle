@@ -10,6 +10,7 @@ use stats::die;
 
 mod haplotypes;
 mod junctions;
+mod plot;
 pub mod stats;
 
 const FILES: &str = "\
@@ -24,7 +25,7 @@ Per contrast, in OUT_DIR:
                                    (bench/dtu/standard_tools.R runs satuRn, DRIMSeq, DEXSeq, edgeR on it)
     transcripts.B_vs_A.tsv         p-values, FDR and usage difference (B - A) per transcript
     transcripts.B_vs_A.genes.tsv   per gene: Simes over its transcripts, BH over genes (gene_FDR), top transcript
-    transcripts.B_vs_A.volcano.png usage difference against the FDR of the calls (python3 with matplotlib)
+    transcripts.B_vs_A.volcano.svg usage difference against the FDR of the calls
     junctions.B_vs_A.table.tsv     the same shape for junctions: unit = intron at a splice site, \"gene\" = the site
     junctions.B_vs_A.tsv           per unit: counts, PSI difference, Fisher, rMATS (with --rmats) and, for sites that keep
                                    >= 2 units, the usage test (usage_pval, usage_FDR, usage_empirical_FDR)
@@ -126,6 +127,23 @@ enum Step {
         #[arg(long, default_value = "pval")]
         p_col: String,
     },
+    /// plot of a result: usage difference against the FDR
+    Volcano {
+        result: String,
+        /// OUT.svg
+        out: String,
+        /// auto = empirical_FDR when the result has one, else regular_FDR
+        #[arg(long, default_value = "auto")]
+        fdr_col: String,
+    },
+    /// plot of one gene: the share of each of its units per library
+    Bars {
+        table: String,
+        design: String,
+        gene_id: String,
+        /// OUT.svg
+        out: String,
+    },
     /// leafcutter_ds input from the per-sample intron tables (SAMPLE=SAMPLE.introns.tsv ...)
     Leafcutter {
         out_prefix: String,
@@ -148,6 +166,8 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Some(Step::Calls { result, fdr_col }) => stats::calls(&result, &fdr_col),
         Some(Step::Glm { table, design, out, contrast, joint, warn }) => stats::glm(&table, &design, &out, contrast.as_deref(), joint, warn),
         Some(Step::Gene { result, out, p_col }) => stats::gene(&result, &out, &p_col),
+        Some(Step::Volcano { result, out, fdr_col }) => plot::volcano(&result, &out, &fdr_col)?,
+        Some(Step::Bars { table, design, gene_id, out }) => plot::bars(&table, &design, &gene_id, &out)?,
         Some(Step::Leafcutter { out_prefix, inputs, col, design, min_reads }) => stats::leafcutter(&out_prefix, &inputs, &col, design.as_deref(), min_reads),
         None => return run(&cli.run.context("rustle usage PREFIX DESIGN OUT_DIR, or a step (--help)")?),
     }
@@ -214,19 +234,6 @@ fn contrasts(wanted: &[String], cond: &IndexMap<String, Vec<String>>) -> Vec<(St
 /// The checkout: that of the driver that started this command ($RUSTLE_DRIVER), else the one this program was built in.
 fn checkout() -> String {
     std::env::var("RUSTLE_DRIVER").ok().and_then(|d| Some(Path::new(&d).parent()?.parent()?.display().to_string())).unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into())
-}
-
-/// RESULT.volcano.png by tools/usage_plot.py (matplotlib). A plot that fails is said and costs no table.
-fn volcano(result: &str) {
-    let python = std::env::var("RUSTLE_PYTHON").ok().filter(|p| !p.trim().is_empty()).unwrap_or_else(|| "python3".into());
-    let mut words = python.split_whitespace();
-    let png = format!("{result}.volcano.png");
-    let st = std::process::Command::new(words.next().unwrap()).args(words).arg(checkout() + "/tools/usage_plot.py").args(["volcano", &format!("{result}.tsv"), &png, "--fdr-col", "auto"]).status();
-    match st {
-        Ok(s) if s.success() => {}
-        Ok(_) => println!("no plot {png} (its message is above); the tables are complete, --no-plots leaves the plots out"),
-        Err(e) => println!("no plot {png}: {python} did not start ({e}); the tables are complete, --no-plots leaves the plots out"),
-    }
 }
 
 /// Reads per intron of one library, made once; `scores` = the score table read last (the pooled one serves every library).
@@ -319,7 +326,7 @@ fn run(a: &Run) -> Result<()> {
         test(&format!("{t}.table.tsv"), &format!("{t}.tsv"), !a.no_warn);
         stats::gene(&format!("{t}.tsv"), &format!("{t}.genes.tsv"), "pval");
         if !a.no_plots {
-            volcano(&t);
+            plot::volcano(&format!("{t}.tsv"), &format!("{t}.volcano.svg"), "auto")?;
         }
         println!("standard packages on the same tables, e.g.: Rscript {}/bench/dtu/standard_tools.R saturn {t}.table.tsv {t}.saturn.tsv {la} {lb}", checkout());
         if d.bam.is_empty() {

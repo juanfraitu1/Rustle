@@ -63,7 +63,7 @@ pub struct FamArgs {
 }
 
 fn open(p: &str) -> Result<IndexedFasta> {
-    IndexedFasta::open(p).with_context(|| format!("open {p} (needs a current .fai: samtools faidx)"))
+    IndexedFasta::open(p).with_context(|| format!("open {p} (needs a current .fai: rustle fasta-index)"))
 }
 
 /// A folder name: re.sub(r'[^\w.-]', '_', name)

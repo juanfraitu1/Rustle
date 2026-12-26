@@ -37,6 +37,7 @@ fn run(stage: &str, bams: &str, extra: &[&str], out: &Path) -> Output {
         .arg(out)
         .args(extra)
         .env("TMPDIR", out.parent().unwrap())
+        .env("RUSTLE_BIN", Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap())
         .output()
         .unwrap()
 }
@@ -82,7 +83,7 @@ fn bams_must_share_the_genome() {
     let b = format!("{},{}", d.join("a.bam").display(), d.join("b.bam").display());
     let o = run("pool", &b, &[], &d.join("run"));
     assert_eq!(o.status.code(), Some(2));
-    assert!(err(&o).contains("b.bam' (b) has other @SQ lines"), "{}", err(&o));
+    assert!(err(&o).contains("b.bam' (b) has other contigs"), "{}", err(&o));
 }
 
 #[test]
@@ -215,7 +216,7 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
     )
     .unwrap();
     let util = d.join("bin/rustle");
-    std::fs::write(&util, "#!/bin/bash\necho \"$1\" >> \"$STUB_LOG\"; while [ $# -gt 0 ]; do [ \"$1\" = --out ] && echo n > \"$2\"; shift; done\n").unwrap();
+    std::fs::write(&util, format!("#!/bin/bash\ncase $1 in bam-*) exec '{}' \"$@\";; esac\necho \"$1\" >> \"$STUB_LOG\"; while [ $# -gt 0 ]; do [ \"$1\" = --out ] && echo n > \"$2\"; shift; done\n", env!("CARGO_BIN_EXE_rustle"))).unwrap();
     assert!(Command::new("chmod").arg("+x").arg(&util).status().unwrap().success());
     let go = |fail: &str, out: &Path| {
         let log = d.join(format!("{}.log", out.file_name().unwrap().to_string_lossy()));

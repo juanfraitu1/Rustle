@@ -211,7 +211,7 @@ pub fn member_discovery(a: &Args) -> Result<()> {
         table = Some(best);
     }
     let contigs = contigs_of(a.bam)?;
-    let wins = windows(&contigs, 20_000_000);
+    let wins = windows(a.bam, &contigs, 20_000_000);
     let pool = rustle::pool(a.threads)?;
     // pass 1: the locus of every primary record (the read's source) and, without a score table, each read's best AS
     type First = (Vec<(Vec<u8>, u32)>, HashMap<Vec<u8>, i64>);

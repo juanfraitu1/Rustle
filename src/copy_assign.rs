@@ -7711,7 +7711,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     {
         let fai_path = format!("{}.fai", args.fasta);
         let fai = std::fs::read_to_string(&fai_path)
-            .with_context(|| format!("{fai_path} missing or unreadable: index the genome first (samtools faidx {})", args.fasta))?;
+            .with_context(|| format!("{fai_path} missing or unreadable: index the genome first (rustle fasta-index {})", args.fasta))?;
         let lens: std::collections::HashMap<&str, u64> = fai
             .lines()
             .filter_map(|l| {
@@ -8048,7 +8048,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     if let (Some(b), Some(i)) = (mtime(&args.bam), mtime(&format!("{}.bai", args.bam))) {
         if i < b {
             // a warning only: copied files often have unordered times
-            eprintln!("[copy_assign] WARNING: {0}.bai is older than {0}: if the BAM was rewritten, rerun `samtools index`", args.bam);
+            eprintln!("[copy_assign] WARNING: {0}.bai is older than {0}: if the BAM was rewritten, rerun `rustle bam-index`", args.bam);
         }
     }
     let bam_cache = match BamIndexCache::open(&args.bam) {

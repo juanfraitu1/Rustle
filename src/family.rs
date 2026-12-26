@@ -46647,7 +46647,7 @@ pub mod denovo_pipeline {
                 // it would silently build a different pool, so a missing or unreadable .bai is an error there
                 Err(e) if gtf_secondary_enabled() || gtf_secondary_as_ratio() > 0.0 => Err(e.context(format!(
                     "{bam_path}: indexed query of {chrom}:{lo}-{hi} failed; the secondary-admitting seed pool needs a \
-                     usable .bai (samtools index {bam_path})"
+                     usable .bai (rustle bam-index {bam_path})"
                 ))),
                 Err(_) => reads_in_region_scan(bam_path, chrom, lo, hi, threads),
             }

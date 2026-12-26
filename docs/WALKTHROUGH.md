@@ -23,7 +23,7 @@
 ```bash
 git clone https://github.com/juanfraitu1/Rustle && cd Rustle
 # pixi (https://pixi.sh) is the only thing to install first. The `full` environment holds the Rust toolchain, a C
-# compiler, minimap2 2.30, samtools and python3 with matplotlib (plots only), each at a pinned version.
+# compiler and minimap2 2.30, each at a pinned version.
 pixi install -e full && pixi shell -e full       # stay in this shell for everything below
 cargo build --release                            # about 4 min on 72 cores
 pixi run -e full build-minimap2-gate             # optional: the gene-family stage is about 5x slower without it
@@ -62,7 +62,6 @@ shows that the chain runs; four libraries of one region are not a result about l
 ### 3.1 Map
 
 ```bash
-samtools faidx genome.fa
 tools/rustle_pipeline.sh map --reads s1.fastq.gz --reads-type flnc --fasta genome.fa --out run/s1 --threads 72    # -> run/s1.bam
 ```
 
@@ -230,8 +229,8 @@ Stage `usage` does these by itself:
   usage).
 - **Gene level:** `transcripts.B_vs_A.genes.tsv` (Simes over a gene's transcripts, BH over genes, the top transcript).
 - **leafcutter:** with the bam column, `leafcutter_perind_numers.counts.gz` + `leafcutter_groups.txt` for `leafcutter_ds.R`.
-- **Plots:** `transcripts.B_vs_A.volcano.png` (`--no-plots` = none; without matplotlib the log says so and the tables are still complete). One gene's usage per
-  library: `tools/usage_plot.py gene TABLE design.tsv GENE_ID out.png`.
+- **Plots:** `transcripts.B_vs_A.volcano.svg` (`--no-plots` = none). One gene's usage per library:
+  `rustle usage bars TABLE design.tsv GENE_ID out.svg`.
 
 The steps can also be run by hand (`rustle usage --help`):
 
@@ -244,7 +243,7 @@ $R usage glm   $X.table.tsv design.tsv $X.joint.tsv --joint
 $R usage gene  $X.glm.tsv $X.genes.tsv [--p-col empirical_pval]
 $R usage calls $X.tsv [--fdr-col regular_FDR]
 $R usage leafcutter OUT_DIR/lc A=OUT_DIR/junctions/A.introns.tsv B=... --design design.tsv
-python3 tools/usage_plot.py  volcano $X.glm.tsv volcano.png
+$R usage volcano $X.glm.tsv volcano.svg
 ```
 
 What is known about them:
@@ -338,7 +337,7 @@ species, and gene families (the lift places a gene once).
 |---|---|
 | `no binaries in DIR` | `cargo build --release` was not run, or the binaries are elsewhere: add `--bin DIR` |
 | `no minimap2 on PATH`, or other numbers than section 2 | run inside `pixi shell -e full` (minimap2 2.30 is pinned there) |
-| no `.fai` / no `.bai` | `samtools faidx genome.fa`; `samtools index reads.bam` |
+| no `.fai` / no `.bai` | `target/release/rustle fasta-index genome.fa`; `target/release/rustle bam-index reads.bam` |
 | a stage `FAILED (see PREFIX.x.log)` | read that log; fix; run the same command again, it resumes |
 | `sample X is not a column of the count table` | the names in `design.tsv` must be those given to `--samples` |
 
@@ -421,7 +420,7 @@ tools/rustle_pipeline.sh all --bam s1.bam,s2.bam,s3.bam,s4.bam --samples S1,S2,S
 # 3. tables and tests; --contrast B:A = B against A, default every pair of conditions
 tools/rustle_pipeline.sh usage run/x design.tsv run/usage --threads 72 [--contrast neuron:progenitor] [--rmats /path/to/rMATSexe]
 ```
-Needs the program only; the volcano plots need python3 with matplotlib. Written to `run/usage/`:
+Needs the program only. Written to `run/usage/`:
 
 | File | Content |
 |---|---|

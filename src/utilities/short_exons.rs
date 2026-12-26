@@ -469,11 +469,11 @@ pub fn run(bam: &str, fasta: &str, out: &str, pre: &str, threads: usize, floor: 
             let all: &Vec<u8> = seq.get_or_init(|| upper(c, 0, i64::MAX).unwrap_or_else(|e| panic!("{e:#}")));
             part(all, s.max(0) as usize, e.max(0) as usize).to_vec()
         };
-        let parts: Vec<Counts> = windows(lens[c]).par_iter().map(|&w| scan(bam, c, w, &fetch)).collect::<Result<_>>()?;
+        let parts: Vec<Counts> = windows(bam, c, lens[c]).par_iter().map(|&w| scan(bam, c, w, &fetch)).collect::<Result<_>>()?;
         let mut end_reads = EndReads::new();
         if mode > 0 {
             let mut n = EndCounts::new();
-            for (cn, rd) in windows(lens[c]).par_iter().map(|&w| scan_ends(bam, c, w, &fetch)).collect::<Result<Vec<_>>>()? {
+            for (cn, rd) in windows(bam, c, lens[c]).par_iter().map(|&w| scan_ends(bam, c, w, &fetch)).collect::<Result<Vec<_>>>()? {
                 cn.into_iter().for_each(|(k, v)| *n.entry(k).or_default() += v);
                 end_reads.extend(rd);
             }

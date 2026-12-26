@@ -8,7 +8,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); out=${1:-run/usage_example}; t=${2:-8}; tools=$here/../../tools
 libs="lung_d1 lung_d2 atrium_d1 atrium_d2"
-mkdir -p "$out"; gunzip -c "$here/genome.fa.gz" > "$out/genome.fa"; samtools faidx "$out/genome.fa"
+mkdir -p "$out"; gunzip -c "$here/genome.fa.gz" > "$out/genome.fa"
 # 1. map each library (flnc = PacBio reads after isoseq refine)
 for s in $libs; do
   [ -s "$out/$s.bam" ] || "$tools/rustle_pipeline.sh" map --reads "$here/$s.fq.gz" --reads-type flnc --fasta "$out/genome.fa" --out "$out/$s" --threads "$t"

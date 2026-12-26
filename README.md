@@ -24,7 +24,7 @@ It is one Rust program, `rustle`; a driver script runs its stages (`rustle run` 
 ## Install
 
 Linux x86-64. [pixi](https://pixi.sh) is the only thing to install first: it provides the Rust toolchain, a C compiler,
-minimap2 2.30, samtools and the other tools at pinned versions.
+minimap2 2.30 and the other tools at pinned versions. The pipeline itself needs only `rustle` and minimap2.
 
 ```bash
 git clone https://github.com/juanfraitu1/Rustle && cd Rustle
@@ -49,9 +49,7 @@ Every command below writes the transcripts to `PREFIX.final.gtf`.
 ### A. From reads
 
 ```bash
-samtools faidx genome.fa
-
-# map                                                     -> run/s1.bam
+# map: also writes genome.fa.fai when there is none       -> run/s1.bam
 tools/rustle_pipeline.sh map --reads s1.fastq.gz --reads-type flnc --fasta genome.fa --out run/s1 --threads 32
 
 # assemble                                                -> run/s1.final.gtf
@@ -75,7 +73,7 @@ To make the BAM yourself the way `map` does (minimap2 2.30, PacBio FLNC):
 
 ```bash
 minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.8 --secondary=yes -t 32 genome.fa s1.fastq.gz \
-  | samtools sort -@ 8 -o my.bam && samtools index my.bam
+  | target/release/rustle bam-sort my.bam --threads 32          # or samtools sort and samtools index
 ```
 
 **Long reads only.** `assemble`, `all` and `merged` first read the BAM's first 20,000 records (`rustle check-bam`,
@@ -148,7 +146,7 @@ together about 10 minutes. The first `all` run on a genome writes a minimap2 ind
 ### Try it on the bundled reads (under a minute)
 
 ```bash
-mkdir -p run/try && gunzip -c test_data/usage_example/genome.fa.gz > run/try/genome.fa && samtools faidx run/try/genome.fa
+mkdir -p run/try && gunzip -c test_data/usage_example/genome.fa.gz > run/try/genome.fa
 tools/rustle_pipeline.sh map --reads test_data/usage_example/lung_d1.fq.gz --reads-type flnc \
   --fasta run/try/genome.fa --out run/try/s1
 tools/rustle_pipeline.sh assemble --bam run/try/s1.bam --fasta run/try/genome.fa --out run/try/s1
@@ -164,7 +162,7 @@ also writes 63; 43 intron chains are shared.
 |---|---|
 | reads | FASTQ (gzipped or not) or unaligned BAM, given to the `map` stage; or your own aligned BAM (Quick start B) |
 | `--reads-type` | `flnc` (PacBio after `isoseq refine`), `ccs` (PacBio CCS, not refined), `ont-cdna`, `ont-drna` |
-| genome | FASTA with its `.fai` (`samtools faidx`), not gzipped |
+| genome | FASTA, not gzipped, with its `.fai` (`map` writes it; or `rustle fasta-index genome.fa`) |
 | annotation | optional, GTF: see `--guide` and `--names` |
 
 ## Output
@@ -229,7 +227,7 @@ It does the three steps of the quick start. Written out:
 
 ```bash
 mkdir -p run/usage_example
-gunzip -c test_data/usage_example/genome.fa.gz > run/usage_example/genome.fa && samtools faidx run/usage_example/genome.fa
+gunzip -c test_data/usage_example/genome.fa.gz > run/usage_example/genome.fa
 for s in lung_d1 lung_d2 atrium_d1 atrium_d2; do
   tools/rustle_pipeline.sh map --reads test_data/usage_example/$s.fq.gz --reads-type flnc \
     --fasta run/usage_example/genome.fa --out run/usage_example/$s

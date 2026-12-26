@@ -47,8 +47,8 @@ fn chain(e: &[Iv]) -> Chain {
 
 /// `f(contig, window)` over the windows of record starts of every contig, in parallel; the results of a contig in window
 /// order (= file order), the contigs in the order given
-fn per_contig<'c, T: Send>(lens: &IndexMap<String, usize>, contigs: &[&'c str], threads: usize, f: impl Fn(&'c str, Iv) -> Result<T> + Sync) -> Result<Vec<Vec<T>>> {
-    let pieces: Vec<(usize, Iv)> = contigs.iter().enumerate().flat_map(|(i, c)| windows(lens[*c]).into_iter().map(move |w| (i, w))).collect();
+fn per_contig<'c, T: Send>(bam: &str, lens: &IndexMap<String, usize>, contigs: &[&'c str], threads: usize, f: impl Fn(&'c str, Iv) -> Result<T> + Sync) -> Result<Vec<Vec<T>>> {
+    let pieces: Vec<(usize, Iv)> = contigs.iter().enumerate().flat_map(|(i, c)| windows(bam, c, lens[*c]).into_iter().map(move |w| (i, w))).collect();
     let parts = pool(threads)?.install(|| pieces.par_iter().map(|(i, w)| f(contigs[*i], *w)).collect::<Result<Vec<T>>>())?;
     let mut out: Vec<Vec<T>> = contigs.iter().map(|_| Vec::new()).collect();
     pieces.iter().zip(parts).for_each(|((i, _), p)| out[*i].push(p));
@@ -116,7 +116,7 @@ pub fn trunc5(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
     }
     let lens = rustle::bam::contig_lengths(bam)?;
     let contigs: Vec<&str> = per.keys().copied().filter(|c| lens.contains_key(*c)).collect();
-    let counts = per_contig(&lens, &contigs, threads, |c, w| {
+    let counts = per_contig(bam, &lens, &contigs, threads, |c, w| {
         let mut cnt: HashMap<Chain, u64> = HashMap::new();
         spliced_primaries(bam, c, w, |_, ch, _| *cnt.entry(ch).or_default() += 1)?;
         Ok(cnt)
@@ -382,7 +382,7 @@ pub fn alt_ends(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize) ->
     }
     let lens = rustle::bam::contig_lengths(bam)?;
     let contigs: Vec<&str> = want.keys().copied().filter(|c| lens.contains_key(*c)).collect();
-    let parts = per_contig(&lens, &contigs, threads, |c, w| {
+    let parts = per_contig(bam, &lens, &contigs, threads, |c, w| {
         let mut g: Vec<(Chain, Iv)> = Vec::new();
         spliced_primaries(bam, c, w, |st, ch, end| {
             if want[c].contains(&ch) {
@@ -524,7 +524,7 @@ pub fn long_intron_rival(bam: &str, gtf: &str, out_gtf: &str, out_tsv: &str, w: 
     let mut recs: HashMap<Vec<u8>, Vec<(bool, i64, i64)>> = HashMap::new();
     if !names.is_empty() {
         let contigs: Vec<&str> = lens.keys().map(String::as_str).collect();
-        let parts = per_contig(&lens, &contigs, threads, |c, win| {
+        let parts = per_contig(bam, &lens, &contigs, threads, |c, win| {
             let mut v = Vec::new();
             scan_span(bam, c, win, |r| {
                 let fl = r.flags();
@@ -644,7 +644,7 @@ pub fn unspliced_relatives(gtf: &str, bam: &str, table: &str, out: &str, threads
     }
     let lens = rustle::bam::contig_lengths(bam)?;
     let contigs: Vec<&str> = lens.keys().map(String::as_str).collect();
-    let parts = per_contig(&lens, &contigs, threads, |c, w| {
+    let parts = per_contig(bam, &lens, &contigs, threads, |c, w| {
         let mut v = Vec::new();
         scan_span(bam, c, w, |r| {
             let fl = r.flags();

@@ -786,7 +786,9 @@ fn copies(manifest: &str, reference: &str, regions: &[&str], out: &str, threads:
     }
     let intr = introns.map(|a| read_introns(a, regions)).transpose()?;
     let queries = format!("{out}.queries.fa");
-    std::fs::write(&queries, run_tool("samtools", &[&["faidx", reference], regions].concat())?).with_context(|| format!("write {queries}"))?;
+    let at: Vec<String> = regions.iter().map(|r| r.to_string()).collect();
+    let text: String = at.iter().zip(rustle::bam_file::fasta_regions(reference, &at)?).map(|(r, s)| format!(">{r}\n{}\n", String::from_utf8_lossy(&s))).collect();
+    std::fs::write(&queries, text).with_context(|| format!("write {queries}"))?;
     let (mut fa, mut tsv) = (rustle::create(&format!("{out}.copies.fa"))?, rustle::create(&format!("{out}.copies.tsv"))?);
     writeln!(tsv, "sample\tcontig\tstart\tend\tstrand\tbest_query\tidentity")?;
     for f in panel {
@@ -898,7 +900,7 @@ pub fn run(step: Step) -> Result<()> {
     match step {
         Step::Build { fasta, out, threads } => build(&fasta, &out, &threads)?,
         Step::Copies { manifest, reference, regions, out, threads, min_identity, min_cover, introns, index_dir } => {
-            need_tools(&["minimap2", "samtools"], "")?;
+            need_tools(&["minimap2"], "")?;
             copies(&manifest, &reference, &regions.split(',').collect::<Vec<_>>(), &out, &threads, min_identity, min_cover, introns.as_deref(), index_dir.as_deref())?;
             writeln!(o, "{out}.copies.fa")?;
         }

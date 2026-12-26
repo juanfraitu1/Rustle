@@ -60,7 +60,7 @@ copy_table() {
   rm -f "$tmp.ids"; mv -f "$tmp" "$OUT.copy_counts.tsv"
 }
 if [ "$STAGE" = copy-table ]; then [ -n "$NAMES" ] || die "copy-table needs --samples"; copy_table "$NAMES"; exit 0; fi
-command -v samtools > /dev/null || die "samtools not on PATH"
+[ -x "$BIN/rustle" ] || die "no program rustle in $BIN: run \`cargo build --release\`, or name the binaries with --bin or RUSTLE_BIN"
 IFS=',' read -r -a B <<< "$BAMS"
 if [ -n "$NAMES" ]; then IFS=',' read -r -a S <<< "$NAMES"
 else S=(); for b in "${B[@]}"; do n=$(basename "$b"); S+=("${n%.bam}"); done; fi
@@ -77,11 +77,12 @@ for i in "${!B[@]}"; do
   b=${B[$i]}
   [ -r "$b" ] || die "cannot read BAM '$b'"
   # the binaries open BAM.bai and nothing else (a .csi or x.bai passed here, then failed in every per-sample stage)
-  [ -f "$b.bai" ] || die "BAM '$b' has no $b.bai: samtools index it"
-  sq=$(samtools view -H "$b" | grep '^@SQ' | md5sum | cut -d' ' -f1)
-  [ -z "$sq0" ] || [ "$sq" = "$sq0" ] || die "BAM '$b' (${S[$i]}) has other @SQ lines than '${B[0]}': samples must share the genome"
+  [ -f "$b.bai" ] || die "BAM '$b' has no $b.bai: rustle bam-index it"
+  sq=$("$BIN/rustle" bam-contigs "$b") || die "cannot read the header or the index of '$b'"
+  n=$(awk -F'\t' '{m += $3} END {print m + 0}' <<< "$sq"); sq=$(cut -f1,2 <<< "$sq" | md5sum)
+  [ -z "$sq0" ] || [ "$sq" = "$sq0" ] || die "BAM '$b' (${S[$i]}) has other contigs than '${B[0]}': samples must share the genome"
   sq0=$sq
-  [ "$(samtools idxstats "$b" | awk '{m += $3} END {print m + 0}')" -gt 0 ] || die "BAM '$b' (${S[$i]}) holds no mapped reads"
+  [ "$n" -gt 0 ] || die "BAM '$b' (${S[$i]}) holds no mapped reads"
   # long reads only (user 2026-12-19): short reads refused, missing multimappers warned (the driver's check, per sample)
   rc=0; [ ! -x "$BIN/rustle" ] || "$BIN/rustle" check-bam "$b" > /dev/null || rc=$?
   [ "$rc" != 3 ] || die "refused: Rustle works on long reads only and '$b' (${S[$i]}) holds short reads"
@@ -94,20 +95,18 @@ if [ -s "$POOLED" ] && [ -f "$POOLED.bai" ] && [ "$(cat "$OUT.pool.key" 2>/dev/n
 else
   say "pool: read-name check over ${#B[@]} samples"
   # `|| exit 3` per BAM: the loop's status is its LAST iteration's, and set -e is off inside $(...)
-  dup=$(for i in "${!B[@]}"; do samtools view -@ "$THREADS" -F 0x900 "${B[$i]}" | cut -f1 | LC_ALL=C sort -u -S 2G --parallel=4 -T "${TMPDIR:-/tmp}" | awk -v s="${S[$i]}" '{print $1 "\t" s}' || exit 3; done |
+  dup=$(for i in "${!B[@]}"; do "$BIN/rustle" bam-fastq "${B[$i]}" --threads "$THREADS" --names | LC_ALL=C sort -u -S 2G --parallel=4 -T "${TMPDIR:-/tmp}" | awk -v s="${S[$i]}" '{print $1 "\t" s}' || exit 3; done |
         LC_ALL=C sort -k1,1 -S 2G --parallel=4 -T "${TMPDIR:-/tmp}" | awk -F'\t' '!hit && $1 == p && $2 != q {hit = $1 " in " q " and " $2} {p = $1; q = $2} END {print hit}') \
-    || die "read-name check failed (samtools view / sort; see above)"
+    || die "read-name check failed (see above)"
   [ -z "$dup" ] || die "read name $dup: samples must not share read names"
   rm -f "$OUT.pool.key"
   # `a && b` is exempt from set -e: without the die a failed merge went on to index and key the OLD pool
   # a per-process temporary name (audit 2026-11-19): two runs on one prefix must not write the same .tmp
-  { samtools merge -f -@ "$THREADS" -o "$POOLED.tmp.$$" "${B[@]}" && mv -f "$POOLED.tmp.$$" "$POOLED"; } || { rm -f "$POOLED.tmp.$$"; die "samtools merge failed: $POOLED not updated"; }
-  samtools index -@ "$THREADS" "$POOLED"
+  { "$BIN/rustle" bam-merge "$POOLED.tmp.$$" "${B[@]}" --threads "$THREADS" && mv -f "$POOLED.tmp.$$" "$POOLED" && mv -f "$POOLED.tmp.$$.bai" "$POOLED.bai"; } || { rm -f "$POOLED.tmp.$$" "$POOLED.tmp.$$.bai"; die "bam-merge failed: $POOLED not updated"; }
   printf '%s\n' "$key" > "$OUT.pool.key"
   say "pool: $POOLED from ${S[*]}"
 fi
 [ "$STAGE" = pool ] && exit 0
-[ -x "$BIN/rustle" ] || die "no program rustle in $BIN: run \`cargo build --release\`, or name the binaries with --bin or RUSTLE_BIN"
 
 # one snapshot of the driver for every call below (the pooled `all` and each sample's `assign`): a `git pull` during the run
 # cannot give them different driver code. The driver sees $0 = RP_SNAPSHOT and runs it as it is; this script removes it.
