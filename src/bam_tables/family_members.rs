@@ -1,6 +1,6 @@
 //! `rustle family-members FINAL.gtf RANKED.gtf BAM FASTA OUT.gtf [THREADS]` (row 2605; default since 2026-12-22, RUSTLE_FAMILY_MEMBERS=0
 //! off): members of multi-copy families that have reads but no transcript in the final GTF. OUT.gtf = the added models only, tagged
-//! `rescued "family"`, with `family_like` = the transcript of another locus they resemble. Needs mmseqs and minimap2 on PATH.
+//! `rescued "family"`, with `family_like` = the transcript of another locus they resemble, and `primed "1"` where the 3' end looks internally primed. Needs mmseqs and minimap2 on PATH.
 //! Candidates
 //!   chains    the multi-exon chains of tiers 2 and 3 of PREFIX.ranked.gtf (seen in one read, or removed by a genome-wide rule);
 //!   others    intron chains of >= MIN_READS primaries that hold a non-canonical intron: the assembler leaves such reads out as a whole;
@@ -744,6 +744,23 @@ fn new_ids<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
     .collect()
 }
 
+/// The models, each with its relative, as GTF. `primed "1"` = unspliced, and the 3' end looks internally primed: a label, nothing is dropped (row 2652).
+fn gtf_text(models: &[(&Tx, &str)], contigs: &[&str], fa: &IndexedFasta) -> Result<String> {
+    let mut text = String::new();
+    for ((t, like), id) in models.iter().zip(new_ids(models.iter().map(|m| m.0.id.as_str()))) {
+        let (name, st) = (contigs[t.contig], t.strand as char);
+        let (start, end) = (t.exons[0].0 + 1, t.exons[t.exons.len() - 1].1);
+        let a = format!("gene_id \"{id}\"; transcript_id \"{id}\";");
+        let primed = !t.spliced() && crate::copy_assign::primed_end(fa, name, t.strand == b'-', if t.strand == b'-' { start } else { end })?;
+        let label = if primed { " primed \"1\";" } else { "" };
+        text += &format!("{name}\trustle\ttranscript\t{start}\t{end}\t.\t{st}\t.\t{a} reads \"{}\"; rescued \"family\"; family_like \"{like}\";{label}\n", t.reads);
+        for (k, (s, e)) in t.exons.iter().enumerate() {
+            text += &format!("{name}\trustle\texon\t{}\t{e}\t.\t{st}\t.\t{a} exon_number \"{}\";\n", s + 1, k + 1);
+        }
+    }
+    Ok(text)
+}
+
 pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &str, threads: usize, dna: bool) -> Result<()> {
     let fa = IndexedFasta::open(genome).with_context(|| format!("open {genome} and its .fai"))?;
     let with_reads: FxHashSet<String> = rustle::bam::contig_record_counts(bam)?.into_iter().filter(|c| c.1 != Some(0)).map(|c| c.0).collect();
@@ -785,17 +802,10 @@ pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &st
     let _ = std::fs::remove_dir_all(&tmp);
     let rel = rel?;
     let tx: Vec<&Tx> = near.iter().map(|m| &m.tx).collect();
-    let (kept, mut text) = (choose(&tx, &rel), String::new());
-    for (&i, id) in kept.iter().zip(new_ids(kept.iter().map(|&i| tx[i].id.as_str()))) {
-        let (t, name) = (tx[i], &contigs[tx[i].contig].0);
-        let st = t.strand as char;
-        let a = format!("gene_id \"{id}\"; transcript_id \"{id}\";");
-        let like = &rel[i].as_ref().unwrap().2;
-        text += &format!("{name}\trustle\ttranscript\t{}\t{}\t.\t{st}\t.\t{a} reads \"{}\"; rescued \"family\"; family_like \"{like}\";\n", t.exons[0].0 + 1, t.exons[t.exons.len() - 1].1, t.reads);
-        for (k, (s, e)) in t.exons.iter().enumerate() {
-            text += &format!("{name}\trustle\texon\t{}\t{e}\t.\t{st}\t.\t{a} exon_number \"{}\";\n", s + 1, k + 1);
-        }
-    }
+    let kept = choose(&tx, &rel);
+    let models: Vec<(&Tx, &str)> = kept.iter().map(|&i| (tx[i], rel[i].as_ref().unwrap().2.as_str())).collect();
+    let names: Vec<&str> = contigs.iter().map(|c| c.0.as_str()).collect();
+    let text = gtf_text(&models, &names, &fa)?;
     rustle::put_file(out, &text)?;
     let mono = kept.iter().filter(|&&i| !tx[i].spliced()).count();
     println!("{} family members {} ({} spliced, {mono} unspliced) of {total} candidates; {places} at places without a model, {} compared, {} like another transcribed locus", kept.len(), if dna { "proposed" } else { "added" }, kept.len() - mono, near.len(), rel.iter().flatten().count());
@@ -819,6 +829,28 @@ mod tests {
         let v: Vec<Iv> = [0, 10, 20, 300, 310, 320, 330].map(|k| (k, 900)).to_vec();
         assert_eq!(tails(&v, false), [(20, 900, 3), (300, 900, 4)]);
         assert!(clusters(&[]).is_empty() && tails(&v[..2], false).is_empty());
+    }
+
+    /// `primed "1"`: unspliced, A-rich genome after the 3' end, no signal before it; nothing else of the text depends on it.
+    #[test]
+    fn primed_unspliced_models_carry_a_label() {
+        let d = std::env::temp_dir().join(format!("family_members_primed_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let mut g = vec![b'C'; 2000];
+        g[1000..1020].fill(b'A'); // after a model that ends at 1000 on +
+        g[480..500].fill(b'T'); // the same for one that starts at 501 on -
+        g[1500..1520].fill(b'A');
+        g[1474..1480].copy_from_slice(b"AATAAA"); // a signal 21 to 26 bases before 1500
+        let fa = d.join("g.fa");
+        std::fs::write(&fa, format!(">c\n{}\n", String::from_utf8(g).unwrap())).unwrap();
+        std::fs::write(d.join("g.fa.fai"), "c\t2000\t3\t2000\t2001\n").unwrap();
+        let fa = IndexedFasta::open(fa.to_str().unwrap()).unwrap();
+        let v = [tx(0, b'+', &[(600, 1000)], 5, "plus"), tx(0, b'-', &[(500, 900)], 5, "minus"), tx(0, b'+', &[(1100, 1500)], 5, "signal"), tx(0, b'+', &[(100, 200), (600, 1000)], 5, "spliced"), tx(0, b'-', &[(600, 1000)], 5, "other")];
+        let text = gtf_text(&v.iter().map(|t| (t, "R")).collect::<Vec<_>>(), &["c"], &fa).unwrap();
+        let marked: Vec<&str> = text.lines().filter(|l| l.ends_with(" family_like \"R\"; primed \"1\";")).map(|l| gtf_attr(l, "transcript_id").unwrap()).collect();
+        assert_eq!(marked, ["plus.fam", "minus.fam"]);
+        assert_eq!((text.matches("primed").count(), text.matches("\ttranscript\t").count(), text.lines().count()), (2, 5, 11));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

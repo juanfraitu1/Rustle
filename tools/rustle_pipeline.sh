@@ -628,7 +628,7 @@
 #   RUSTLE_FAMILY_MEMBERS   unset = 1 (DEFAULT since 2026-12-22, user, row 2605; 0 = off; docs/FAMILIES.md): PREFIX.final.gtf also holds a model for
 #                         each paralog of a gene family that has reads but got no transcript: a chain of PREFIX.ranked.gtf, a chain of >= 3 reads with a non-canonical intron, or a model
 #                         of unspliced reads, whose reading frame aligns to that of another transcribed locus. Tagged rescued "family",
-#                         family_like "RELATIVE"; also alone in PREFIX.family_members.gtf (`rustle family-members`; needs mmseqs, minimap2
+#                         family_like "RELATIVE", and primed "1" when unspliced with a 3' end that looks internally primed (a label, row 2652); also alone in PREFIX.family_members.gtf (`rustle family-members`; needs mmseqs, minimap2
 #                         and oriented reads; skipped with a warning without the tools). More paralogs found, transcript precision 0.6-1.4 points lower
 #                         dna = OPT-IN (row 2642): family-wise assembly inside the called families. The step runs at the end of stage `families` with
 #                         relatives by DNA alone (no mmseqs); its transcripts carry family_id and are in the family tables, and called families keep
