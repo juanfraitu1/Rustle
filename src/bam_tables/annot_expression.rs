@@ -18,7 +18,7 @@
 //!            `contested` counts those reads. Rows: level family / group / gene (gene: reads whose primary is there; `tied` = of
 //!            those, with an equal place elsewhere)
 use super::placed::{al, fetch, name, tag};
-use super::placed_label::{cs_ops, faidx, minimap2, paf_tag, panel, places, span, write_windows, Hit, Place, Work};
+use super::placed_label::{cs_ops, minimap2, paf_tag, panel, places, span, write_windows, Hit, Place, Work};
 use super::{rc, windows};
 use anyhow::{ensure, Context, Result};
 use indexmap::IndexMap;
@@ -111,8 +111,8 @@ impl Gene {
 }
 
 /// the exons of every gene in upper case, joined, as the genome's plus strand reads
-fn exonic(genes: &[&Gene], genome: &str, dir: &str) -> Result<Vec<Vec<u8>>> {
-    let mut s = faidx(genome, &genes.iter().flat_map(|g| g.regions()).collect::<Vec<_>>(), &format!("{dir}/regions"))?.into_iter();
+fn exonic(genes: &[&Gene], genome: &str) -> Result<Vec<Vec<u8>>> {
+    let mut s = rustle::bam_file::fasta_regions(genome, &genes.iter().flat_map(|g| g.regions()).collect::<Vec<_>>())?.into_iter();
     Ok(genes.iter().map(|g| s.by_ref().take(g.ex.len()).flatten().map(|c| c.to_ascii_uppercase()).collect()).collect())
 }
 
@@ -258,7 +258,7 @@ fn equal_places(rows: &[Gene], cand: &IndexMap<String, Gene>, genome: &str, refe
     let map = |genes: Vec<&Gene>| -> Result<_> {
         // the transcript, and its 3' 70 % as NAME|3: a read rarely starts at the first base
         let mut fa = String::new();
-        for (g, x) in genes.iter().zip(exonic(&genes, genome, dir)?) {
+        for (g, x) in genes.iter().zip(exonic(&genes, genome)?) {
             let x = g.stranded(x);
             fa += &format!(">{}\n{}\n>{}|3\n{}\n", g.id, utf(&x), g.id, utf(&x[(0.3 * x.len() as f64) as usize..]));
         }
@@ -310,7 +310,7 @@ fn genes(annot: &str, genome: &str, out: &str, chrom: Option<&str>, families: Op
     let mut reference = genome.to_string();
     if let Some(c) = chrom {
         reference = format!("{}/ref.fa", d.0);
-        std::fs::write(&reference, format!(">{c}\n{}\n", utf(&faidx(genome, &[c.to_string()], &format!("{}/regions", d.0))?[0])))?;
+        std::fs::write(&reference, format!(">{c}\n{}\n", utf(&rustle::bam_file::fasta_regions(genome, &[c.to_string()])?[0])))?;
     }
     let (mut links, mut added) = (Pairs::new(), Vec::new());
     let mut near = Pairs::new();
@@ -333,7 +333,7 @@ fn genes(annot: &str, genome: &str, out: &str, chrom: Option<&str>, families: Op
     let by_alleles = alleles.map(|a| allele_pairs(a, &reference, &rows, least, threads)).transpose()?;
     links.extend(by_alleles.iter().flatten().cloned());
     let mut fa = String::new();
-    for (g, x) in rows.iter().zip(exonic(&rows.iter().collect::<Vec<_>>(), genome, &d.0)?) {
+    for (g, x) in rows.iter().zip(exonic(&rows.iter().collect::<Vec<_>>(), genome)?) {
         fa += &format!(">{}\n{}\n", g.id, utf(&x));
     }
     let gfa = format!("{out}.genes.fa");
@@ -420,7 +420,7 @@ fn alleles(table: &str, genome: &str, panel_file: &str, out: &str, threads: usiz
     let d = Work::beside(&format!("{out}.alleles"))?;
     let of: IndexMap<&str, &Gene> = rows.iter().map(|g| (g.id.as_str(), g)).collect();
     let q = format!("{}/q.fa", d.0);
-    let spans = faidx(genome, &of.values().map(|g| span(&g.chrom, g.span().0, g.span().1)).collect::<Vec<_>>(), &format!("{}/regions", d.0))?;
+    let spans = rustle::bam_file::fasta_regions(genome, &of.values().map(|g| span(&g.chrom, g.span().0, g.span().1)).collect::<Vec<_>>())?;
     std::fs::write(&q, of.keys().zip(&spans).map(|(k, s)| format!(">{k}\n{}\n", utf(s))).collect::<String>())?;
     let per = threads.clamp(1, 14);
     let pool = rustle::pool(threads / per)?;
@@ -463,7 +463,7 @@ fn alleles(table: &str, genome: &str, panel_file: &str, out: &str, threads: usiz
             own[h.hap].push(i);
         }
     }
-    let reference: HashMap<&str, Vec<u8>> = of.keys().copied().zip(exonic(&of.values().copied().collect::<Vec<_>>(), genome, &d.0)?).collect();
+    let reference: HashMap<&str, Vec<u8>> = of.keys().copied().zip(exonic(&of.values().copied().collect::<Vec<_>>(), genome)?).collect();
     // per haplotype: FASTA, table, alleles, equal to the reference, without an exon end
     let cut: Vec<(String, String, [usize; 3])> = pool.install(|| {
         own.par_iter()
@@ -483,7 +483,7 @@ fn alleles(table: &str, genome: &str, panel_file: &str, out: &str, threads: usiz
                     regions.extend(ends.iter().map(|&(x, y)| span(f[5], x.min(y), x.max(y) + 1)));
                     keep.push((g, f));
                 }
-                let mut s = faidx(&haps[i], &regions, &format!("{}/h{i}.exons", d.0))?.into_iter();
+                let mut s = rustle::bam_file::fasta_regions(&haps[i], &regions)?.into_iter();
                 let (mut fa, mut t) = (String::new(), String::new());
                 for (g, f) in keep {
                     let x: Vec<u8> = s.by_ref().take(g.ex.len()).flat_map(|x| if f[4] == "+" { x } else { rc(&x) }).map(|c| c.to_ascii_uppercase()).collect();

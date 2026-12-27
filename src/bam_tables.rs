@@ -618,7 +618,10 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             print!("{}", bam_contigs(&bam, primary, threads)?);
             Ok(())
         }
-        Cmd::FastaIndex { fasta } => bam_file::fasta_index(&fasta),
+        Cmd::FastaIndex { fasta } => {
+            anyhow::ensure!(!fasta.ends_with(".gz"), "{fasta} is compressed: decompress it first"); // no step reads a compressed genome
+            bam_file::fasta_index(&fasta)
+        }
         Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads, false).map(|_| ()),
         Cmd::CapStage { gtf, bam, fasta, out, threads, check_only, ends, ends_out } => cap_stage(&gtf, &bam, &fasta, &out, threads, check_only, ends, ends_out.as_deref()),
         Cmd::PsvColumn { gtf, ties, bam, out, threads } => psv_column(&gtf, &ties, &bam, &out, threads),

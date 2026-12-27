@@ -607,10 +607,33 @@ pub fn fastq(bam: &str, names: bool, threads: usize, w: &mut impl Write) -> Resu
     Ok(())
 }
 
-/// Writes `path`.fai (`samtools faidx`).
+/// (place in the file, place in the text) of every block of a bgzip file, from the blocks' headers: what a `.gzi` holds.
+fn bgzip_blocks(path: &str) -> Result<Vec<(u64, u64)>> {
+    let f = File::open(path).with_context(|| format!("open {path}"))?;
+    let (len, mut at, mut text, mut out) = (f.metadata()?.len(), 0, 0, Vec::new());
+    while at < len {
+        let mut h = [0; 18];
+        f.read_exact_at(&mut h, at).with_context(|| format!("{path} is truncated"))?;
+        ensure!(h[..4] == [0x1f, 0x8b, 8, 4] && h[12..14] == *b"BC", "{path} is gzip, not bgzip: decompress it, or compress it with bgzip");
+        let next = at + u16::from_le_bytes([h[16], h[17]]) as u64 + 1;
+        let mut n = [0; 4];
+        f.read_exact_at(&mut n, next - 4).with_context(|| format!("{path} is truncated"))?;
+        out.push((at, text));
+        text += u32::from_le_bytes(n) as u64;
+        at = next;
+    }
+    Ok(out)
+}
+
+/// Writes `path`.fai (`samtools faidx`); of a bgzip file too.
 pub fn fasta_index(path: &str) -> Result<()> {
-    ensure!(!path.ends_with(".gz"), "{path} is compressed: decompress it first");
-    let mut r = BufReader::with_capacity(1 << 20, File::open(path).with_context(|| format!("open {path}"))?);
+    let f = File::open(path).with_context(|| format!("open {path}"))?;
+    let mut r: Box<dyn BufRead> = if path.ends_with(".gz") {
+        bgzip_blocks(path)?; // refuses plain gzip
+        Box::new(noodles_bgzf::MultithreadedReader::with_worker_count(std::num::NonZeroUsize::new(crate::bam::bgzf_workers()).unwrap(), f))
+    } else {
+        Box::new(BufReader::with_capacity(1 << 20, f))
+    };
     let (mut out, mut line, mut at) = (String::new(), Vec::new(), 0u64);
     // name, bases, offset, bases and bytes per line; whether a line shorter than those before has been seen
     let mut cur: Option<(String, u64, u64, u64, u64)> = None;
@@ -647,21 +670,50 @@ pub fn fasta_index(path: &str) -> Result<()> {
     crate::put_file(&format!("{path}.fai"), &out)
 }
 
-/// Sequences of an uncompressed FASTA as they are written there; a region is a contig or `contig:first-last` (1-based). A missing index is made.
+/// Sequences of a FASTA, plain or bgzip, as they are written there; a region is a contig or `contig:first-last` (1-based). A missing index is made.
 pub fn fasta_regions(path: &str, regions: &[String]) -> Result<Vec<Vec<u8>>> {
     if !std::path::Path::new(&format!("{path}.fai")).exists() {
         fasta_index(path)?;
     }
-    let fa = crate::genome::IndexedFasta::open(path).with_context(|| format!("open {path}"))?;
-    let one = |r: &String| -> Option<Vec<u8>> {
-        if let Some(n) = fa.contig_length(r) {
-            return fa.fetch(r, 0, n as i64);
+    // region -> contig, first base, end; `len` = the contig's length
+    let parse = |r: &str, len: &dyn Fn(&str) -> Option<u64>| -> Option<(String, i64, i64)> {
+        if let Some(n) = len(r) {
+            return Some((r.into(), 0, n as i64));
         }
         let (c, x) = r.rsplit_once(':')?;
         let (a, z) = x.split_once('-')?;
-        fa.fetch(c, a.parse::<i64>().ok()? - 1, z.parse().ok()?)
+        Some((c.into(), a.parse::<i64>().ok()? - 1, z.parse().ok()?))
     };
-    regions.iter().map(|r| one(r).with_context(|| format!("{path} has no {r}"))).collect()
+    if !path.ends_with(".gz") {
+        let fa = crate::genome::IndexedFasta::open(path).with_context(|| format!("open {path}"))?;
+        return regions.iter().map(|r| parse(r, &|c| fa.contig_length(c)).and_then(|(c, a, z)| fa.fetch(&c, a, z)).with_context(|| format!("{path} has no {r}"))).collect();
+    }
+    let text = std::fs::read_to_string(format!("{path}.fai"))?;
+    let mut fai: std::collections::HashMap<&str, [u64; 4]> = Default::default(); // bases, offset, bases and bytes per line
+    for l in text.lines() {
+        let f: Vec<&str> = l.split('\t').collect();
+        ensure!(f.len() >= 5, "{path}.fai: a short line: {l}");
+        fai.insert(f[0], [f[1].parse()?, f[2].parse()?, f[3].parse()?, f[4].parse()?]);
+    }
+    let blocks = bgzip_blocks(path)?;
+    let mut r = noodles_bgzf::Reader::new(File::open(path)?);
+    regions
+        .iter()
+        .map(|g| {
+            let (c, a, z) = parse(g, &|c| fai.get(c).map(|x| x[0])).with_context(|| format!("{path} has no {g}"))?;
+            let [len, from, per, width] = *fai.get(c.as_str()).with_context(|| format!("{path} has no {c}"))?;
+            let (a, z) = ((a.max(0) as u64).min(len), (z.max(0) as u64).min(len));
+            if a >= z {
+                return Ok(Vec::new());
+            }
+            let byte = |p: u64| from + p / per * width + p % per;
+            r.seek_by_uncompressed_position(&blocks, byte(a))?;
+            let mut s = vec![0; (byte(z - 1) + 1 - byte(a)) as usize];
+            r.read_exact(&mut s).with_context(|| format!("{path} ends inside {g}"))?;
+            s.retain(|b| !b.is_ascii_whitespace());
+            Ok(s)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -760,6 +812,21 @@ mod tests {
         assert_eq!(std::fs::read_to_string(format!("{p}.fai")).unwrap(), "a\t10\t5\t4\t5\ne\t0\t21\t0\t0\nb\t2\t24\t2\t2\n");
         assert_eq!(fasta_regions(&p, &["a:4-10".into(), "b".into()]).unwrap(), [b"TACGTAc".to_vec(), b"GG".to_vec()]);
         assert!(fasta_regions(&p, &["c:1-2".into()]).is_err());
+        // the same text as bgzip, in many blocks
+        let mut text = std::fs::read(&p).unwrap();
+        text.extend_from_slice(b"\n>long\n");
+        let seq = crate::test_rng::rand_seq(200_000, 3);
+        seq.chunks(60).for_each(|l| { text.extend_from_slice(l); text.push(b'\n') });
+        let z = format!("{p}.gz");
+        let mut w = noodles_bgzf::Writer::new(File::create(&z).unwrap());
+        w.write_all(&text).unwrap();
+        w.finish().unwrap();
+        let got = fasta_regions(&z, &["a:4-10".into(), "long".into(), "long:65270-131099".into(), "e".into()]).unwrap();
+        assert_eq!(got, [b"TACGTAc".to_vec(), seq.clone(), seq[65269..131099].to_vec(), vec![]]);
+        let mut e = flate2::write::GzEncoder::new(File::create(&z).unwrap(), flate2::Compression::fast());
+        e.write_all(&text).unwrap();
+        e.finish().unwrap();
+        assert!(fasta_index(&z).unwrap_err().to_string().contains("not bgzip"));
         for bad in [">a\nAC\nACGT\n", ">a\nACGT\nAC\nACGT\n", "ACGT\n", "", ">a\nA\n>a\nC\n"] {
             std::fs::write(&p, bad).unwrap();
             assert!(fasta_index(&p).is_err(), "{bad:?}");
