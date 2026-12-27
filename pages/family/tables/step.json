@@ -9,8 +9,8 @@
 "genes": 21304
 },
 "added": {
-"models": 7145,
-"spliced": 6112,
+"models": 7138,
+"spliced": 6104,
 "exact": 296,
 "on_gene": 2384,
 "genes": 2074
@@ -78,8 +78,8 @@
 "genes": 13450
 },
 "added": {
-"models": 1929,
-"spliced": 1817,
+"models": 1928,
+"spliced": 1816,
 "exact": 250,
 "on_gene": 1166,
 "genes": 1090
@@ -147,13 +147,13 @@
 "genes": 14435
 },
 "added": {
-"models": 4201,
+"models": 4200,
 "spliced": 3667,
 "exact": 239,
-"on_gene": 1472,
-"genes": 1324
+"on_gene": 1475,
+"genes": 1327
 },
-"genes_new": 987
+"genes_new": 989
 },
 "bins": [
 {
@@ -285,10 +285,10 @@
 "genes": 13617
 },
 "added": {
-"models": 1947,
-"spliced": 1813,
+"models": 1948,
+"spliced": 1814,
 "exact": 266,
-"on_gene": 1241,
+"on_gene": 1242,
 "genes": 1155
 },
 "genes_new": 935
@@ -354,11 +354,11 @@
 "genes": 16273
 },
 "added": {
-"models": 4753,
-"spliced": 4260,
+"models": 4755,
+"spliced": 4262,
 "exact": 544,
-"on_gene": 3436,
-"genes": 3003
+"on_gene": 3437,
+"genes": 3004
 },
 "genes_new": 2018
 },
@@ -423,11 +423,11 @@
 "genes": 13845
 },
 "added": {
-"models": 4472,
-"spliced": 3344,
-"exact": 266,
-"on_gene": 1903,
-"genes": 1662
+"models": 4448,
+"spliced": 3321,
+"exact": 265,
+"on_gene": 1906,
+"genes": 1664
 },
 "genes_new": 1070
 },
@@ -492,13 +492,13 @@
 "genes": 13157
 },
 "added": {
-"models": 3618,
-"spliced": 3499,
-"exact": 533,
-"on_gene": 2428,
-"genes": 2266
+"models": 3617,
+"spliced": 3498,
+"exact": 532,
+"on_gene": 2427,
+"genes": 2265
 },
-"genes_new": 1958
+"genes_new": 1957
 },
 "bins": [
 {
@@ -561,8 +561,8 @@
 "genes": 13401
 },
 "added": {
-"models": 2579,
-"spliced": 2249,
+"models": 2574,
+"spliced": 2243,
 "exact": 302,
 "on_gene": 1287,
 "genes": 1182
@@ -630,11 +630,11 @@
 "genes": 16314
 },
 "added": {
-"models": 6165,
-"spliced": 5581,
+"models": 6167,
+"spliced": 5582,
 "exact": 382,
-"on_gene": 3356,
-"genes": 2897
+"on_gene": 3358,
+"genes": 2898
 },
 "genes_new": 1992
 },
@@ -699,13 +699,13 @@
 "genes": 13336
 },
 "added": {
-"models": 2732,
+"models": 2734,
 "spliced": 2470,
 "exact": 309,
-"on_gene": 1503,
-"genes": 1390
+"on_gene": 1505,
+"genes": 1391
 },
-"genes_new": 1129
+"genes_new": 1130
 },
 "bins": [
 {
@@ -770,7 +770,7 @@
 "added": {
 "models": 3831,
 "spliced": 3655,
-"exact": 571,
+"exact": 570,
 "on_gene": 2609,
 "genes": 2392
 },

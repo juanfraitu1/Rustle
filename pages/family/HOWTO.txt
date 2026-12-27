@@ -9,6 +9,8 @@ tables/step.json   from the runs of the Assembly tab (comparison/jobs/1_rustle.s
   python3 2_tables.py OUT_DIR ../tables
   "Without the step" = final.gtf minus the transcripts tagged rescued "family".
   This is the DEFAULT step (before the families are called; twelve libraries).
+  Since 27 Dec 2026 all three tables come from the program with the strand fix (row 2647): workspace r2647_reversed_reads/page (page.sbatch for the added
+  transcripts and pair scores, page2.sbatch for the rest, loci.sbatch). As before, the default step's table is without the later template-switch filter.
 tables/after.json  FAMILY-WISE ASSEMBLY after MCL (RUSTLE_FAMILY_MEMBERS=dna, row 2642; four libraries): 4_after.py SCORE_DIR ../tables/after.json
   SCORE_DIR and the runs behind it: workspace r2643_family_wise_switch (one.sbatch = stage families with the switch, score.sbatch = the scores).
 tables/loci.json   3_loci.py LEDGER.tsv BAM dna.final.gtf default.final.gtf FLAIR.gtf ISOQUANT.gtf STRINGTIE.gtf dna.fam.copies.tsv GENOME.fa OUT.json   (pysam, minimap2, parasail, FAMTRUTH on PYTHONPATH; about 1 min; A119b)

@@ -9,11 +9,11 @@
 "genes": 21304
 },
 "added": {
-"models": 894,
-"spliced": 387,
+"models": 895,
+"spliced": 388,
 "exact": 11,
-"on_gene": 179,
-"genes": 174
+"on_gene": 181,
+"genes": 176
 },
 "genes_new": 128
 },
@@ -195,8 +195,8 @@
 "genes": 15290
 },
 "added": {
-"models": 305,
-"spliced": 271,
+"models": 307,
+"spliced": 273,
 "exact": 33,
 "on_gene": 186,
 "genes": 183
