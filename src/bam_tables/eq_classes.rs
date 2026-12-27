@@ -36,20 +36,13 @@ pub type Ties = HashMap<Vec<u8>, (i64, i64, Option<i64>)>;
 
 /// eq_classes.load_ties: the reads a second record can tie (second >= floor(best)) or whose primary is not their best record.
 pub fn load_ties(tab: &str, band: Band) -> Result<Ties> {
-    let mut out = HashMap::new();
-    for l in lines(tab)?.lines() {
-        let l = l?;
-        if l.starts_with('#') || l.is_empty() {
-            continue;
-        }
+    let rows = rustle::table_lines(tab, |l| {
         let f: Vec<&str> = l.split('\t').collect();
         ensure!(f.len() > 8, "eq_classes: {tab} has no ms columns ({} fields); rebuild it with as_table", f.len());
         let (b, s, p) = (int(f[6])?, int(f[7])?, if f[8] == "NA" { None } else { Some(int(f[8])?) });
-        if b > 0 && (s as f64 >= band.floor(b) || p.map_or(true, |p| p < b)) {
-            out.insert(f[0].as_bytes().to_vec(), (b, s, p));
-        }
-    }
-    Ok(out)
+        Ok((b > 0 && (s as f64 >= band.floor(b) || p.map_or(true, |p| p < b))).then(|| (f[0].as_bytes().to_vec(), (b, s, p))))
+    })?;
+    Ok(rows.into_iter().collect())
 }
 
 pub struct Meta {
@@ -332,7 +325,7 @@ pub fn eq_classes(gtf: &str, bam: &str, tab: &str, out: &str, band: Band, thread
     }
     let s = Scan { bam, loci: &loci, ties: &ties, floor, wide: band, nodes: nodes.as_deref(), by_junctions: std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0") };
     let pool = rustle::pool(threads)?;
-    let parts: Vec<Part> = pool.install(|| windows(&all, 20_000_000).par_iter().map(|w| scan(&s, *w)).collect::<Result<_>>())?;
+    let parts: Vec<Part> = pool.install(|| windows(bam, &all, 20_000_000).par_iter().map(|w| scan(&s, *w)).collect::<Result<_>>())?;
     let mut base: HashMap<u32, u64> = HashMap::new();
     let mut members: BTreeMap<(&str, &str), u64> = BTreeMap::new();
     let mut sets: [IndexMap<&[u8], Vec<u32>>; 2] = Default::default(); // exact, wide: the loci of each tied read

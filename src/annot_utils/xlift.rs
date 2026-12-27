@@ -300,7 +300,7 @@ fn lift(a_gtf: &str, a_fa: &str, b_fa: &str, out: &str, threads: usize, index: O
         bail!("xlift: minilift failed (see {out}.lift.log)");
     }
     let (l, xc, q) = from_gff3(&format!("{out}.lifted.gff3"), &tid)?;
-    let open = |p: &str| IndexedFasta::open(p).with_context(|| format!("open {p} (needs a current .fai: samtools faidx)"));
+    let open = |p: &str| IndexedFasta::open(p).with_context(|| format!("open {p} (needs a current .fai: rustle fasta-index)"));
     let (fa, fb) = (open(a_fa)?, open(b_fa)?);
     let span = Span::new(t.values());
     // -> B's strand, chain kept, [(A intron, B intron, site in B)]; a gene can land on the other strand
@@ -510,7 +510,7 @@ fn boundary_check(items: &[((String, i64, i64), Kb)], b: &[&str], out: &str, thr
             byi.entry((&x.c, i.0, i.1)).or_default().push(t);
         }
     }
-    let open = |p: &str| IndexedFasta::open(p).with_context(|| format!("open {p} (needs a current .fai: samtools faidx)"));
+    let open = |p: &str| IndexedFasta::open(p).with_context(|| format!("open {p} (needs a current .fai: rustle fasta-index)"));
     let (fa, fb) = (open(b[1])?, open(b[2])?);
     let ns = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
     let d = std::env::temp_dir().join(format!("xlift.{}.{ns}", std::process::id()));

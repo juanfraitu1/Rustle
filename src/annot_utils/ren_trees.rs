@@ -30,7 +30,6 @@
 //! Tips are matched between files by sample + contig + reciprocal overlap >= 0.5 (coordinates differ between releases).
 //! Not handled: quoted Newick labels. Register row 2554. Until 2026-12-24 tools/ren_trees.py, same output bytes.
 
-use crate::bam_tables::placed_label::faidx;
 use crate::graph::tree::{postorder, write_nwk, Node};
 use crate::usage::stats::{median, quantile};
 use anyhow::{bail, ensure, Context, Result};
@@ -786,7 +785,9 @@ fn copies(manifest: &str, reference: &str, regions: &[&str], out: &str, threads:
     }
     let intr = introns.map(|a| read_introns(a, regions)).transpose()?;
     let queries = format!("{out}.queries.fa");
-    std::fs::write(&queries, run_tool("samtools", &[&["faidx", reference], regions].concat())?).with_context(|| format!("write {queries}"))?;
+    let at: Vec<String> = regions.iter().map(|r| r.to_string()).collect();
+    let text: String = at.iter().zip(rustle::bam_file::fasta_regions(reference, &at)?).map(|(r, s)| format!(">{r}\n{}\n", String::from_utf8_lossy(&s))).collect();
+    std::fs::write(&queries, text).with_context(|| format!("write {queries}"))?;
     let (mut fa, mut tsv) = (rustle::create(&format!("{out}.copies.fa"))?, rustle::create(&format!("{out}.copies.tsv"))?);
     writeln!(tsv, "sample\tcontig\tstart\tend\tstrand\tbest_query\tidentity")?;
     for f in panel {
@@ -818,7 +819,7 @@ fn copies(manifest: &str, reference: &str, regions: &[&str], out: &str, threads:
             cuts.extend(at.iter().map(|(a, b)| format!("{}:{}-{b}", h.contig, a + 1)));
             found.push((h, at.len()));
         }
-        let mut seqs = faidx(f[1], &cuts, &format!("{out}.regions"))?.into_iter();
+        let mut seqs = rustle::bam_file::fasta_regions(f[1], &cuts)?.into_iter();
         for (h, n) in found {
             let turn = |s: Vec<u8>| if h.strand == "+" { s } else { rc(&s) };
             let seq = String::from_utf8(seqs.by_ref().take(n).flat_map(turn).collect())?;
@@ -898,7 +899,7 @@ pub fn run(step: Step) -> Result<()> {
     match step {
         Step::Build { fasta, out, threads } => build(&fasta, &out, &threads)?,
         Step::Copies { manifest, reference, regions, out, threads, min_identity, min_cover, introns, index_dir } => {
-            need_tools(&["minimap2", "samtools"], "")?;
+            need_tools(&["minimap2"], "")?;
             copies(&manifest, &reference, &regions.split(',').collect::<Vec<_>>(), &out, &threads, min_identity, min_cover, introns.as_deref(), index_dir.as_deref())?;
             writeln!(o, "{out}.copies.fa")?;
         }

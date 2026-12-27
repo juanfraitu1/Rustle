@@ -100,7 +100,7 @@ pub fn fits(g: &Chain, j: usize, ch: &Chain, start: i64, end: i64) -> bool {
 
 /// Default since 2026-12-10 (user; register 2328, the gate of StringTie -G; `RUSTLE_GUIDE_JUNCTIONS=0` = off): a guide chain no read carries whole is added
 /// when every one of its introns is in a primary read (`seen`) and `fit` >= 1 primary reads fit it (other paths or not).
-pub fn gated(g: &Chain, seen: &std::collections::HashSet<(i64, i64)>, fit: u32) -> bool {
+pub fn gated(g: &Chain, seen: &crate::types::HashSet<(i64, i64)>, fit: u32) -> bool {
     fit > 0 && g.iter().all(|x| seen.contains(x))
 }
 
@@ -111,7 +111,7 @@ mod tests {
     #[test]
     fn the_junction_gate_needs_every_intron_seen_and_a_fitting_read() {
         let g: Chain = vec![(100, 200), (300, 400)];
-        let seen: std::collections::HashSet<(i64, i64)> = g.iter().copied().collect();
+        let seen: crate::types::HashSet<(i64, i64)> = g.iter().copied().collect();
         assert!(gated(&g, &seen, 1));
         assert!(!gated(&g, &seen, 0), "no read fits it");
         assert!(!gated(&g, &[(100, 200)].into_iter().collect(), 5), "one intron is in no read");

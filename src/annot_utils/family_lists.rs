@@ -33,7 +33,7 @@ fn majority(n: &IndexMap<String, (usize, usize)>) -> Vec<String> {
 /// softmask_families.listed: (listed families, families in the table)
 fn softmask_listed(copies: &str, fasta: &str, frac: f64) -> Result<(Vec<String>, usize)> {
     const T: &str = "softmask_families";
-    let fa = IndexedFasta::open(fasta).unwrap_or_else(|e| die(T, &format!("{e} (run samtools faidx)")));
+    let fa = IndexedFasta::open(fasta).unwrap_or_else(|e| die(T, &format!("{e} (run `rustle fasta-index`)")));
     let text = read_text(copies)?;
     let mut rows = text.lines().filter(|l| !l.is_empty()).map(|l| l.split('\t').collect::<Vec<_>>());
     let head = rows.next().unwrap_or_default();

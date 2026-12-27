@@ -344,15 +344,7 @@ pub mod arms {
             use crate::genome_projection::CopyLocus;
 
             fn recip_overlap(a: &CopyLocus, b: &CopyLocus) -> f64 {
-                if a.chrom != b.chrom {
-                    return 0.0;
-                }
-                let (lo, hi) = (a.start.max(b.start), a.end.min(b.end));
-                if hi <= lo {
-                    return 0.0;
-                }
-                let ov = (hi - lo) as f64;
-                (ov / (a.end - a.start).max(1) as f64).min(ov / (b.end - b.start).max(1) as f64)
+                crate::reciprocal_overlap((&a.chrom, a.start, a.end), (&b.chrom, b.start, b.end))
             }
 
             /// Collapse reciprocal-overlap ≥ 0.50 loci (from different sibling consensuses hitting one genomic locus)
@@ -981,25 +973,29 @@ pub mod arms {
 
         /// Run `minimap2 -c -x splice -N 50 -p 0.01` (query FASTA at `query_path`) against `genome_fasta` and
         /// return the raw PAF stdout. `-p 0.01`: report divergent secondaries too (default -x splice -p suppresses
-        /// them, hiding all but near-identical copies); the id/cov filter downstream decides which to keep. Returns
-        /// `Ok(None)` (not an error) if minimap2 exits non-zero, matching the existing graceful-degradation contract.
+        /// them, hiding all but near-identical copies); the id/cov filter downstream decides which to keep. A minimap2
+        /// that is missing or fails is an error: until 2026-12-27 it read as "no copy anywhere". `more` = extra arguments.
         fn run_minimap2_paf(
             query_path: &std::path::Path,
             genome_fasta: &str,
             minimap2: &str,
             threads: usize,
-        ) -> Result<Option<String>> {
+            more: &[&str],
+        ) -> Result<String> {
             let out = std::process::Command::new(minimap2)
-                .args(["-c", "-x", "splice", "-N", "50", "-p", "0.01", "-t"])
+                .arg("-c")
+                .args(more)
+                .args(["-x", "splice", "-N", "50", "-p", "0.01", "-t"])
                 .arg(threads.to_string())
                 .arg(projection_target(genome_fasta))
                 .arg(query_path)
                 .output()
                 .map_err(|e| anyhow::anyhow!("minimap2 ('{minimap2}') projection failed: {e}"))?;
             if !out.status.success() {
-                return Ok(None);
+                let err = String::from_utf8_lossy(&out.stderr);
+                anyhow::bail!("minimap2 ('{minimap2}') projection failed ({}): {}", out.status, err.lines().last().unwrap_or(""));
             }
-            Ok(Some(String::from_utf8_lossy(&out.stdout).into_owned()))
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         }
 
         /// Parse PAF text into per-query-name hit lists, filtered by identity/coverage. `qlen` (PAF field 1) is
@@ -1094,10 +1090,7 @@ pub mod arms {
                 f.write_all(consensus)?;
                 writeln!(f)?;
             }
-            let paf = match run_minimap2_paf(&q, genome_fasta, minimap2, threads)? {
-                Some(p) => p,
-                None => return Ok(Vec::new()),
-            };
+            let paf = run_minimap2_paf(&q, genome_fasta, minimap2, threads, &[])?;
             let mut by_query = parse_paf_hits(&paf, min_identity, min_cov);
             let hits = by_query.remove("cons").unwrap_or_default();
             Ok(disjoint_filter(hits, known))
@@ -1135,14 +1128,7 @@ pub mod arms {
                     writeln!(f)?;
                 }
             }
-            let empty: HashMap<String, Vec<CopyLocus>> = consensuses
-                .iter()
-                .map(|(id, _)| (id.clone(), Vec::new()))
-                .collect();
-            let paf = match run_minimap2_paf(&q, genome_fasta, minimap2, threads)? {
-                Some(p) => p,
-                None => return Ok(empty),
-            };
+            let paf = run_minimap2_paf(&q, genome_fasta, minimap2, threads, &[])?;
             let by_query = parse_paf_hits(&paf, min_identity, min_cov);
             let no_known: Vec<(String, u64, u64)> = Vec::new();
             let mut result: HashMap<String, Vec<CopyLocus>> = HashMap::new();
@@ -1173,31 +1159,6 @@ pub mod arms {
             pub qs: u64,
             pub qe: u64,
             pub strand: char,
-        }
-
-        /// Same as `run_minimap2_paf` but with `--cs` so the PAF carries a `cs:Z:` tag per hit -- needed by parcn
-        /// to read the assembly base at a copy's private (PSV) positions. Kept as a sibling runner (not a flag on
-        /// `run_minimap2_paf`) so the existing callers/tests are untouched.
-        fn run_minimap2_paf_cs(
-            query_path: &std::path::Path,
-            target: &str,
-            minimap2: &str,
-            threads: usize,
-        ) -> Result<Option<String>> {
-            let out = match std::process::Command::new(minimap2)
-                .args(["-c", "--cs", "-x", "splice", "-N", "50", "-p", "0.01", "-t"])
-                .arg(threads.to_string())
-                .arg(projection_target(target))
-                .arg(query_path)
-                .output()
-            {
-                Ok(o) => o,
-                Err(_) => return Ok(None), // minimap2 missing/not spawnable -> graceful empty (contract)
-            };
-            if !out.status.success() {
-                return Ok(None);
-            }
-            Ok(Some(String::from_utf8_lossy(&out.stdout).into_owned()))
         }
 
         /// CIGAR/cs-retaining sibling of `project_families_batch`: same single-pass batch minimap2 invocation, but
@@ -1240,10 +1201,7 @@ pub mod arms {
                 .iter()
                 .map(|(n, s)| (n.as_str(), s.len()))
                 .collect();
-            let paf = match run_minimap2_paf_cs(&q, target, minimap2, threads)? {
-                Some(p) => p,
-                None => return Ok(Vec::new()),
-            };
+            let paf = run_minimap2_paf(&q, target, minimap2, threads, &["--cs"])?;
             let mut hits = Vec::new();
             for line in paf.lines() {
                 let f: Vec<&str> = line.split('\t').collect();
@@ -1812,8 +1770,7 @@ pub mod arms {
             }
 
             #[test]
-            fn project_with_cs_missing_minimap2_is_graceful() {
-                // a binary that cannot be spawned must yield an empty result, not an Err.
+            fn project_with_cs_without_minimap2_is_an_error() {
                 let got = project_with_cs(
                     &[("F|0".into(), b"ACGTACGTACGT".to_vec())],
                     "/nonexistent/genome.fa",
@@ -1822,11 +1779,7 @@ pub mod arms {
                     "definitely_not_a_real_minimap2_xyz",
                     1,
                 );
-                assert!(got.is_ok(), "spawn failure must not error");
-                assert!(
-                    got.unwrap().is_empty(),
-                    "spawn failure must yield empty hits"
-                );
+                assert!(got.err().unwrap().to_string().contains("definitely_not_a_real_minimap2_xyz"));
             }
         }
     }
@@ -11446,17 +11399,7 @@ pub mod arms {
         }
 
         fn recip_overlap(a: &Locus, b: &Locus) -> f64 {
-            if a.chrom != b.chrom {
-                return 0.0;
-            }
-            let (lo, hi) = (a.start.max(b.start), a.end.min(b.end));
-            if hi <= lo {
-                return 0.0;
-            }
-            let ov = (hi - lo) as f64;
-            let la = (a.end - a.start).max(1) as f64;
-            let lb = (b.end - b.start).max(1) as f64;
-            (ov / la).min(ov / lb)
+            crate::reciprocal_overlap((&a.chrom, a.start, a.end), (&b.chrom, b.start, b.end))
         }
 
         /// Collapse reciprocal-overlap ≥ 0.50 loci into one, keeping the highest-identity member (its best_copy)
@@ -24335,21 +24278,8 @@ pub mod copy_assign {
                 );
             }
 
-            struct SplitMix64(u64);
-            impl SplitMix64 {
-                fn next_u64(&mut self) -> u64 {
-                    self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-                    let mut z = self.0;
-                    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-                    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-                    z ^ (z >> 31)
-                }
-            }
-            fn rand_seq(n: usize, seed: u64) -> Vec<u8> {
-                let mut rng = SplitMix64(seed);
-                const B: [u8; 4] = [b'A', b'C', b'G', b'T'];
-                (0..n).map(|_| B[(rng.next_u64() % 4) as usize]).collect()
-            }
+            use crate::test_rng::SplitMix64;
+            use crate::test_rng::rand_seq;
             fn copy_tx(
                 tid: &str,
                 s: u64,
@@ -30716,10 +30646,8 @@ pub mod denovo_pipeline {
         };
         let _ = std::fs::remove_file(&cp);
         let _ = std::fs::remove_file(&rp);
-        let out = match out {
-            Ok(o) => o,
-            Err(_) => return Vec::new(),
-        };
+        let out = out.unwrap_or_else(|e| panic!("cannot start minimap2 ('{}'): {e}", params.minimap2));
+        assert!(out.status.success(), "minimap2 ('{}') failed ({}): {}", params.minimap2, out.status, String::from_utf8_lossy(&out.stderr));
         let mut admitted: DetHashSet<usize> = DetHashSet::default();
         for line in String::from_utf8_lossy(&out.stdout).lines() {
             let f: Vec<&str> = line.split('\t').collect();
@@ -31308,14 +31236,6 @@ pub mod denovo_pipeline {
             pair_distance: pair_distances(n, &edges),
         }
     }
-
-    /// Exit status meaning "bounded work done, progress kept, call the same command again": a `--piecewise` catalog
-    /// call with pieces pending, or a resumable all-vs-all wrapper out of budget (EX_TEMPFAIL).
-    pub const RESUMABLE_EXIT: i32 = 75;
-
-    /// Error text of an E_r all-vs-all whose aligner exited [`RESUMABLE_EXIT`]; `gw_family_catalog` exits 75 on it.
-    pub const MINIMAP2_RESUMABLE: &str =
-        "the all-vs-all aligner stopped with its progress kept (exit 75): call again";
 
     /// What the homology catalog returns: the families, one λ certificate per family (SAME order), and the three
     /// opt-in copy-number re-admission lists (K=0 collapsed, K0_COLLAPSED_EXPRESSED, DNA-family fallback).
@@ -33934,17 +33854,14 @@ pub mod denovo_pipeline {
             }
         }
         // ---- the child is done: status check + dump finalisation ----
-        // ⚠ SEMANTICS PRESERVED: a non-zero minimap2 exit is still SILENTLY an empty edge set (the family
-        // dissolves). Streaming means we discover that AFTER parsing, so whatever was accumulated is
-        // discarded here rather than returned.
-        let (status_ok, status, status_code) = match child.as_mut() {
+        let (status_ok, status) = match child.as_mut() {
             Some(c) => {
                 let st = c.wait().map_err(|e| {
                     anyhow::anyhow!("waiting for minimap2 ('{}'): {e}", params.minimap2)
                 })?;
-                (st.success(), st.to_string(), st.code())
+                (st.success(), st.to_string())
             }
-            None => (true, "replayed from cache".to_string(), Some(0)),
+            None => (true, "replayed from cache".to_string()),
         };
         if let Some(mut w) = dump_w.take() {
             let _ = w.flush();
@@ -33958,28 +33875,8 @@ pub mod denovo_pipeline {
                 let _ = std::fs::remove_dir_all(&st);
             }
         }
-        // EXIT 75 = a resumable all-vs-all wrapper (`RUSTLE_MINIMAP2=tools/mm2_shard.sh`) ran out of its budget with
-        // its progress kept. That is NOT an empty edge set: it is an error the binaries turn into their own exit 75
-        // ("call again"). minimap2 itself never exits 75, so every real run is unchanged.
-        if status_code == Some(RESUMABLE_EXIT) {
-            anyhow::bail!(
-                "{MINIMAP2_RESUMABLE} ('{}', args {:?})",
-                params.minimap2,
-                mm_args
-            );
-        }
-        if !status_ok {
-            if std::env::var("RUSTLE_ER_EDGE_DUMP").is_ok() {
-                eprintln!(
-                "[er-dump] ⚠ minimap2 EXITED NON-ZERO ({}) for args {:?} on {} seqs -> ZERO edges. \
-                 An empty dump here is a FAILED ALIGNMENT, not a result.",
-                status,
-                mm_args,
-                seqs.len()
-            );
-            }
-            return Ok(Vec::new());
-        }
+        // an error since 2026-12-27: it used to pass as "no edge" (a dissolved family), so a minimap2 killed for memory gave a wrong catalog
+        anyhow::ensure!(status_ok, "minimap2 ('{}') failed ({status}) for args {mm_args:?} on {} sequences", params.minimap2, seqs.len());
         if let Some((stem, tag)) = dump_stem {
             let _ = std::fs::copy(&path, format!("{stem}.reps.fa"));
             let _ = std::fs::write(
@@ -35702,7 +35599,10 @@ pub mod denovo_pipeline {
             .output();
         match ran {
             Ok(o) if o.status.success() => {}
-            _ => return Ok(out), // mmseqs absent / failed → no protein edges (graceful)
+            failed => {
+                eprintln!("[rustle] WARNING: no protein edges: mmseqs ('{}') {}", params.mmseqs, failed.map_or_else(|e| format!("did not start: {e}"), |o| format!("failed ({})", o.status)));
+                return Ok(out);
+            }
         }
         let text = match std::fs::read_to_string(&res) {
             Ok(t) => t,
@@ -38418,6 +38318,14 @@ pub mod denovo_pipeline {
         }
 
         #[test]
+        fn an_all_vs_all_that_fails_is_an_error_not_an_empty_edge_set() {
+            let p = RefineParams { minimap2: "/bin/false".into(), ..Default::default() };
+            let seqs = vec![vec![b'A'; 600], vec![b'C'; 600]];
+            let e = nucleotide_edges_scored_disclosed(&seqs, &[], 0.7, 0.5, &p, None, None, None).unwrap_err().to_string();
+            assert!(e.contains("/bin/false") && e.contains("on 2 sequences"), "{e}");
+        }
+
+        #[test]
         fn homology_refine_params_min_identity_sets_both_tiers() {
             let p = homology_refine_params(Some(0.98), 4);
             assert_eq!(p.min_identity, 0.98);
@@ -38470,21 +38378,8 @@ pub mod denovo_pipeline {
             );
         }
 
-        struct SplitMix64(u64);
-        impl SplitMix64 {
-            fn next_u64(&mut self) -> u64 {
-                self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-                let mut z = self.0;
-                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-                z ^ (z >> 31)
-            }
-        }
-        fn rand_seq(n: usize, seed: u64) -> Vec<u8> {
-            let mut rng = SplitMix64(seed);
-            const B: [u8; 4] = [b'A', b'C', b'G', b'T'];
-            (0..n).map(|_| B[(rng.next_u64() % 4) as usize]).collect()
-        }
+        use crate::test_rng::SplitMix64;
+        use crate::test_rng::rand_seq;
         fn read(chrom: &str, s: u64, e: u64, introns: &[(u64, u64)]) -> PrimaryRead {
             PrimaryRead {
                 chrom: chrom.into(),
@@ -46647,7 +46542,7 @@ pub mod denovo_pipeline {
                 // it would silently build a different pool, so a missing or unreadable .bai is an error there
                 Err(e) if gtf_secondary_enabled() || gtf_secondary_as_ratio() > 0.0 => Err(e.context(format!(
                     "{bam_path}: indexed query of {chrom}:{lo}-{hi} failed; the secondary-admitting seed pool needs a \
-                     usable .bai (samtools index {bam_path})"
+                     usable .bai (rustle bam-index {bam_path})"
                 ))),
                 Err(_) => reads_in_region_scan(bam_path, chrom, lo, hi, threads),
             }
@@ -53681,8 +53576,7 @@ pub mod fam_from_gtf {
     }
 
     /// `Some(version)` when `minimap2` is a build with the exon gate (`--gate FILE` is accepted before `--version`); the
-    /// stock binary rejects the unknown option. Through `tools/mm2_shard.sh` the probe reaches the gated binary the wrapper
-    /// would run with `--gate`.
+    /// stock binary rejects the unknown option.
     pub fn minimap2_gate_version(minimap2: &str) -> Option<String> {
         let o = std::process::Command::new(minimap2)
             .args(["--gate", "/dev/null", "--version"])
@@ -53979,25 +53873,7 @@ pub mod fam_from_gtf {
         }
         // tmp + rename: a killed minimap2 must not leave a truncated PAF under the final name
         let paf_tmp = format!("{paf}.tmp");
-        let out_paf = std::fs::File::create(&paf_tmp)?;
-        let status = std::process::Command::new(&mm2)
-            .args(&mm_args)
-            .arg(&fa_path)
-            .arg(&fa_path)
-            .stdout(out_paf)
-            .stderr(std::process::Stdio::piped())
-            .output()
-            .with_context(|| format!("running {mm2}"))?;
-        let tail: Vec<&str> = std::str::from_utf8(&status.stderr).unwrap_or("").lines().rev().take(5).collect();
-        if !status.status.success() {
-            let _ = std::fs::remove_file(&paf_tmp);
-        }
-        anyhow::ensure!(
-            status.status.success(),
-            "minimap2 all-vs-all failed ({}): {}",
-            status.status,
-            tail.into_iter().rev().collect::<Vec<_>>().join(" | ")
-        );
+        align_all(&mm2, &mm_args, &fa_path, &paf_tmp)?;
         std::fs::rename(&paf_tmp, &paf)?;
         clock.lap("minimap2 all-vs-all");
         if let Some(e) = paf_entry.as_ref() {
@@ -54018,6 +53894,57 @@ pub mod fam_from_gtf {
             gate: gate_version,
             genome,
         })
+    }
+
+    /// `mm2 ARGS FA FA > OUT`. Killed (signal 9: out of memory), it runs once more on as many threads as the memory carries. The output does not
+    /// depend on the threads, but about 750 loci on the long arm of chrY of a deep testis library take 4 to 6 GB on each of them (A119b,
+    /// 116,532 loci: 409 GB on 72 threads; smaller query batches do not help, register 2640).
+    fn align_all(mm2: &str, args: &[String], fa: &str, out: &str) -> Result<()> {
+        use std::os::unix::process::ExitStatusExt as _;
+        let run = |args: &[String]| {
+            let to = std::fs::File::create(out).with_context(|| format!("create {out}"))?;
+            std::process::Command::new(mm2).args(args).args([fa, fa]).stdout(to).stderr(std::process::Stdio::piped()).output().with_context(|| format!("running {mm2}"))
+        };
+        let mut o = run(args)?;
+        if o.status.signal() == Some(9) {
+            let mut fewer = args.to_vec();
+            let t = args.iter().position(|a| a == "-t").map(|i| i + 1).context("no -t in the minimap2 command")?;
+            let n = threads_after_kill(args[t].parse()?, crate::free_memory());
+            eprintln!("[mcl_families] minimap2 was killed, most likely for memory: once more on {n} threads (the same output, slower; a node with more memory avoids this)");
+            fewer[t] = n.to_string();
+            o = run(&fewer)?;
+        }
+        if !o.status.success() {
+            let _ = std::fs::remove_file(out);
+            let err = String::from_utf8_lossy(&o.stderr);
+            let tail: Vec<&str> = err.lines().rev().take(5).collect();
+            anyhow::bail!("minimap2 all-vs-all failed ({}): {}", o.status, tail.into_iter().rev().collect::<Vec<_>>().join(" | "));
+        }
+        Ok(())
+    }
+
+    /// At 6 GB a thread in 7 tenths of the free memory, and at most half of the threads that did not fit.
+    fn threads_after_kill(threads: usize, free: usize) -> usize {
+        (threads / 2).min(free / 10 * 7 / 6_000_000_000).max(1)
+    }
+
+    #[cfg(test)]
+    mod align_all_tests {
+        #[test]
+        fn a_killed_minimap2_runs_again_on_fewer_threads() {
+            use std::os::unix::fs::PermissionsExt as _;
+            let d = tempfile::tempdir().unwrap();
+            let p = |n: &str| d.path().join(n).to_string_lossy().into_owned();
+            std::fs::write(p("mm2"), "#!/bin/bash\necho \"$*\"\ncase \"$*\" in *\"-t 72\"*) kill -9 $$;; *) [ ! -e \"${0%/*}/never\" ];; esac\n").unwrap();
+            std::fs::set_permissions(p("mm2"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            let args = ["-t", "72", "-K", "4G"].map(String::from);
+            super::align_all(&p("mm2"), &args, "x.fa", &p("o")).unwrap();
+            let o = std::fs::read_to_string(p("o")).unwrap(); // nothing left of the killed run
+            assert!(o.lines().count() == 1 && o.starts_with("-t ") && !o.starts_with("-t 72") && o.ends_with("-K 4G x.fa x.fa\n"), "{o}");
+            assert_eq!([(72, 235), (45, 235), (72, 900), (8, 3)].map(|(t, gb)| super::threads_after_kill(t, gb * 1_000_000_000)), [27, 22, 36, 1]);
+            std::fs::write(p("never"), "").unwrap();
+            assert!(super::align_all(&p("mm2"), &args, "x.fa", &p("o")).is_err() && !d.path().join("o").exists());
+        }
     }
 
     /// File-reading convenience wrapper of [`loci_from_gtf_reader`].
@@ -61929,21 +61856,7 @@ pub mod family_detect {
     mod tests {
         use super::*;
 
-        struct SplitMix64(u64);
-        impl SplitMix64 {
-            fn next_u64(&mut self) -> u64 {
-                self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-                let mut z = self.0;
-                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-                z ^ (z >> 31)
-            }
-        }
-        fn rand_seq(n: usize, seed: u64) -> Vec<u8> {
-            let mut rng = SplitMix64(seed);
-            const B: [u8; 4] = [b'A', b'C', b'G', b'T'];
-            (0..n).map(|_| B[(rng.next_u64() % 4) as usize]).collect()
-        }
+        use crate::test_rng::rand_seq;
         fn cat(parts: &[&[u8]]) -> Vec<u8> {
             parts.iter().flat_map(|p| p.iter().copied()).collect()
         }
@@ -63508,17 +63421,7 @@ pub mod family_detect {
             use super::*;
             use std::sync::Mutex;
 
-            /// SplitMix64 PRNG for deterministic test sequences (no test-time RNG dependency).
-            struct SplitMix64(u64);
-            impl SplitMix64 {
-                fn next_u64(&mut self) -> u64 {
-                    self.0 = self.0.wrapping_add(0x9E3779B97F4A7C15);
-                    let mut z = self.0;
-                    z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
-                    z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
-                    z ^ (z >> 31)
-                }
-            }
+            use crate::test_rng::SplitMix64;
 
             // ----------------------------------------------------------------------
             // POA-derived CONTIGUOUS-CORE coverage criterion (see
@@ -66842,21 +66745,7 @@ pub mod family_detect {
             use super::*;
 
             // Deterministic DNA (SplitMix64), mirroring family_graph's core-coverage tests.
-            struct SplitMix64(u64);
-            impl SplitMix64 {
-                fn next_u64(&mut self) -> u64 {
-                    self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-                    let mut z = self.0;
-                    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-                    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-                    z ^ (z >> 31)
-                }
-            }
-            fn rand_seq(n: usize, seed: u64) -> Vec<u8> {
-                let mut rng = SplitMix64(seed);
-                const B: [u8; 4] = [b'A', b'C', b'G', b'T'];
-                (0..n).map(|_| B[(rng.next_u64() % 4) as usize]).collect()
-            }
+            use crate::test_rng::rand_seq;
             fn cat(parts: &[&[u8]]) -> Vec<u8> {
                 parts.iter().flat_map(|p| p.iter().copied()).collect()
             }
@@ -67393,21 +67282,7 @@ pub mod family_detect {
             mod tests {
                 use super::*;
 
-                struct SplitMix64(u64);
-                impl SplitMix64 {
-                    fn next_u64(&mut self) -> u64 {
-                        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-                        let mut z = self.0;
-                        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-                        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-                        z ^ (z >> 31)
-                    }
-                }
-                fn rand_seq(n: usize, seed: u64) -> Vec<u8> {
-                    let mut rng = SplitMix64(seed);
-                    const B: [u8; 4] = [b'A', b'C', b'G', b'T'];
-                    (0..n).map(|_| B[(rng.next_u64() % 4) as usize]).collect()
-                }
+                use crate::test_rng::rand_seq;
                 fn cat(parts: &[&[u8]]) -> Vec<u8> {
                     parts.iter().flat_map(|p| p.iter().copied()).collect()
                 }

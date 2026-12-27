@@ -22,26 +22,12 @@ use rustle::denovo_pipeline::{
     detect_homology_catalog_piecewise, detect_single_copy_baseline_genome_wide,
     families_from_reps_certified, family_protein_coheres, homology_refine_params,
     refine_families_exon_sum, write_joint_rna_dna_certificate, DenovoConfig, FamilyCertificate,
-    PieceBudget, Piecewise, RefineParams, Substrate, MINIMAP2_RESUMABLE, RESUMABLE_EXIT,
+    PieceBudget, Piecewise, RefineParams, Substrate,
 };
 
-/// Exit status of a call that left work for the next call: `--piecewise` pieces pending (or computed under a
-/// budget with the merge still to do), or a resumable all-vs-all wrapper (`RUSTLE_MINIMAP2=tools/mm2_shard.sh`)
-/// out of budget. EX_TEMPFAIL: "call again", not a failure.
-const PIECES_PENDING_EXIT: i32 = RESUMABLE_EXIT;
-
-/// Turn "the all-vs-all wrapper ran out of budget" into exit 75 instead of an error, so a driver can call again.
-fn resumable<T>(r: Result<T>) -> Result<T> {
-    match r {
-        Err(e) if format!("{e:#}").contains(MINIMAP2_RESUMABLE) => {
-            eprintln!(
-                "[gw-catalog] {e:#}; no catalog written in this call (exit {PIECES_PENDING_EXIT})"
-            );
-            std::process::exit(PIECES_PENDING_EXIT);
-        }
-        r => r,
-    }
-}
+/// Exit status of a `--piecewise` call that left work for the next call: pieces pending, or computed under a budget with the merge
+/// still to do. EX_TEMPFAIL: "call again", not a failure.
+const PIECES_PENDING_EXIT: i32 = 75;
 use rustle::family_detect::DenovoTranscript;
 
 #[derive(Parser, Debug)]
@@ -915,7 +901,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             only: args.piece.clone(),
         };
         let gamma = env_num("RUSTLE_GENOME_GAMMA", 0.20)?;
-        match resumable(detect_homology_catalog_piecewise(
+        match detect_homology_catalog_piecewise(
             bam,
             &args.fasta,
             args.threads,
@@ -924,7 +910,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             &refine_params,
             gamma,
             budget,
-        ))? {
+        )? {
             Piecewise::Done(catalog) => catalog,
             Piecewise::Pending {
                 done,
@@ -941,7 +927,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             }
         }
     } else if families_homology {
-        resumable(detect_homology_catalog_genome_wide(
+        detect_homology_catalog_genome_wide(
             bam,
             &args.fasta,
             args.threads,
@@ -952,7 +938,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             // callers cannot drift apart. Default 0.20; 0.40 is the high-precision setting, which splits
             // low-density blocks instead of admitting them as one family.
             env_num("RUSTLE_GENOME_GAMMA", 0.20)?,
-        ))?
+        )?
     } else if args.cross_chrom {
         // CONFLICT catalogs build no E_r graph, so there is no λ to certify: an EMPTY certificate vector
         // makes the column print "NA" rather than a fabricated 0.

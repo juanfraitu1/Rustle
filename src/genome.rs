@@ -18,7 +18,7 @@ pub struct GenomeIndex {
 fn refuse_gzip(file: &File, path: &str) -> Result<()> {
     let mut magic = [0u8; 2];
     if file.read_exact_at(&mut magic, 0).is_ok() && magic == [0x1f, 0x8b] {
-        anyhow::bail!("{path} is gzip/bgzip compressed: decompress it (and rerun samtools faidx) before using it as the FASTA");
+        anyhow::bail!("{path} is gzip/bgzip compressed: decompress it (and rerun `rustle fasta-index`) before using it as the FASTA");
     }
     Ok(())
 }
@@ -26,7 +26,7 @@ fn refuse_gzip(file: &File, path: &str) -> Result<()> {
 /// A `.fai` record must point just past its own header line (`>NAME` then whitespace or end of line): a FASTA edited
 /// after `samtools faidx` (a header renamed or given a description) otherwise reads header text as bases.
 fn check_fai_record(file: &File, path: &str, name: &str, offset: u64) -> Result<()> {
-    let bad = || anyhow::anyhow!("{path}.fai does not match {path} at {name} (offset {offset}): the FASTA changed after its index; rerun samtools faidx");
+    let bad = || anyhow::anyhow!("{path}.fai does not match {path} at {name} (offset {offset}): the FASTA changed after its index; rerun `rustle fasta-index`");
     for want in [512u64, 1 << 20] {
         let k = want.min(offset);
         let mut buf = vec![0u8; k as usize];
@@ -144,7 +144,7 @@ impl GenomeIndex {
         if !missing.is_empty() {
             missing.sort();
             anyhow::bail!(
-                "{} contig(s) not in {path}.fai, e.g. {:?}: wrong --fasta for these loci, or a stale .fai (rerun samtools faidx)",
+                "{} contig(s) not in {path}.fai, e.g. {:?}: wrong --fasta for these loci, or a stale .fai (rerun `rustle fasta-index`)",
                 missing.len(),
                 &missing[..missing.len().min(5)]
             );
@@ -197,7 +197,7 @@ impl GenomeIndex {
                 let n = reader.read_until(b'\n', &mut lbuf)?;
                 anyhow::ensure!(
                     n > 0 && lbuf.first() != Some(&b'>'),
-                    "{path}: contig {name} has fewer bases than its .fai length {length} (stale .fai? rerun samtools faidx)"
+                    "{path}: contig {name} has fewer bases than its .fai length {length} (stale .fai? rerun `rustle fasta-index`)"
                 );
                 for &c in &lbuf {
                     if !c.is_ascii_whitespace() {
@@ -780,7 +780,7 @@ mod tests {
         assert!(IndexedFasta::open(&p(&good)).is_ok());
         for bad in [&stale, &gz] {
             let e = format!("{:#}", GenomeIndex::from_fasta_contigs(&p(bad), &set(&["c1"])).unwrap_err());
-            assert!(e.contains("faidx") || e.contains("gzip"), "{e}");
+            assert!(e.contains("fasta-index") || e.contains("gzip"), "{e}");
             assert!(GenomeIndex::from_fasta_regions(&p(bad), &[("c1".into(), 0, 5)]).is_err());
             assert!(IndexedFasta::open(&p(bad)).is_err());
         }

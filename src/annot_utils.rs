@@ -66,7 +66,7 @@ pub enum Cmd {
         #[arg(long)]
         from_table: bool,
     },
-    /// Processed-pseudogene places of the assembled genes (minimap2 on PATH; with --bam, samtools)
+    /// Processed-pseudogene places of the assembled genes (minimap2 on PATH)
     PseudogenePlaces {
         gtf: String,
         fasta: String,

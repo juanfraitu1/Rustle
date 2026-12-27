@@ -37,6 +37,7 @@ fn run(stage: &str, bams: &str, extra: &[&str], out: &Path) -> Output {
         .arg(out)
         .args(extra)
         .env("TMPDIR", out.parent().unwrap())
+        .env("RUSTLE_BIN", Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap())
         .output()
         .unwrap()
 }
@@ -82,7 +83,7 @@ fn bams_must_share_the_genome() {
     let b = format!("{},{}", d.join("a.bam").display(), d.join("b.bam").display());
     let o = run("pool", &b, &[], &d.join("run"));
     assert_eq!(o.status.code(), Some(2));
-    assert!(err(&o).contains("b.bam' (b) has other @SQ lines"), "{}", err(&o));
+    assert!(err(&o).contains("b.bam' (b) has other contigs"), "{}", err(&o));
 }
 
 #[test]
@@ -215,7 +216,7 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
     )
     .unwrap();
     let util = d.join("bin/rustle");
-    std::fs::write(&util, "#!/bin/bash\necho \"$1\" >> \"$STUB_LOG\"; while [ $# -gt 0 ]; do [ \"$1\" = --out ] && echo n > \"$2\"; shift; done\n").unwrap();
+    std::fs::write(&util, format!("#!/bin/bash\ncase $1 in bam-*) exec '{}' \"$@\";; esac\necho \"$1\" >> \"$STUB_LOG\"; while [ $# -gt 0 ]; do [ \"$1\" = --out ] && echo n > \"$2\"; shift; done\n", env!("CARGO_BIN_EXE_rustle"))).unwrap();
     assert!(Command::new("chmod").arg("+x").arg(&util).status().unwrap().success());
     let go = |fail: &str, out: &Path| {
         let log = d.join(format!("{}.log", out.file_name().unwrap().to_string_lossy()));
@@ -240,4 +241,44 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
     assert!(!o.status.success());
     assert_eq!(log.lines().last(), Some("assign A"), "{log}");
     assert!(d.join("bad.counts.tsv").exists() && !d.join("bad.copy_counts.tsv").exists());
+}
+
+/// A stage called by name does not write beside a running `all` of the same prefix; two such stages do not stop each other.
+#[test]
+fn a_named_stage_waits_for_no_one_but_refuses_beside_a_writer() {
+    let d = scratch("lock");
+    bam(&d.join("a.bam"), &["r1"], SQ);
+    std::fs::write(d.join("g.fa"), ">c1\nACGT\n").unwrap();
+    let go = |how: &str, stage: &str| {
+        let o = Command::new("flock").args([how, "-n"]).arg(d.join("x.lock")).arg("bash").arg(driver()).args([stage, "--bam"]).arg(d.join("a.bam")).arg("--fasta").arg(d.join("g.fa")).arg("--out").arg(d.join("x"))
+            .env("RUSTLE_BIN", Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap()).env("TMPDIR", &d).output().unwrap();
+        (o.status.code(), err(&o))
+    };
+    // families writes alone, copies beside another stage called by name (the lock had moved into the realign question: never taken)
+    for (how, stage, refused) in [("-x", "copies", true), ("-x", "families", true), ("-s", "families", true), ("-s", "copies", false)] {
+        let (rc, e) = go(how, stage);
+        assert_eq!(rc == Some(2) && e.contains("another run is writing"), refused, "{how} {stage}: {e}");
+    }
+}
+
+/// Missing indexes are made; a genome the reads were not aligned to, a file that is no BAM and an option without its value are said at once.
+#[test]
+fn the_usual_mistakes_are_named_at_the_start() {
+    let d = scratch("mistakes");
+    bam(&d.join("a.bam"), &["r1"], SQ);
+    std::fs::remove_file(d.join("a.bam.bai")).unwrap();
+    std::fs::write(d.join("other.fa"), ">c1\nACGT\n").unwrap();
+    std::fs::write(d.join("no.bam"), "@r\nACGT\n+\nIIII\n").unwrap();
+    let go = |args: &[&str]| {
+        let o = Command::new("bash").arg(driver()).arg("assemble").args(args).current_dir(&d).env("RUSTLE_BIN", Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap()).env("TMPDIR", &d).env("RP_NO_PREFLIGHT", "1").output().unwrap();
+        assert_eq!(o.status.code(), Some(2), "{}", err(&o));
+        err(&o)
+    };
+    let e = go(&["--bam", "a.bam", "--fasta", "other.fa", "--out", "x"]);
+    assert!(e.contains("aligned to another genome"), "{e}"); // c1 has 10,000 bases in the BAM, 4 here
+    assert!(d.join("a.bam.bai").exists() && d.join("other.fa.fai").exists());
+    let e = go(&["--bam", "no.bam", "--fasta", "other.fa", "--out", "x"]);
+    assert!(e.contains("is it a BAM"), "{e}");
+    let e = go(&["--bam", "a.bam", "--fasta", "other.fa", "--out"]);
+    assert!(e.contains("--out: unknown argument, or its value is missing"), "{e}");
 }

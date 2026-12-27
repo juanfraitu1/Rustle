@@ -13,9 +13,13 @@
 //! `notebook-2026-09-24`). Build new work in `family`.
 
 pub mod bam;
+/// BAM and FASTA files without samtools: sort, index, cut, merge.
+pub mod bam_file;
 /// The copies of a family aligned to each other (rustle copy-label, rustle group-counts).
 pub mod copy_align;
 pub mod genome;
+/// Shares reads between the loci or transcripts they fit.
+pub mod em;
 pub mod end_artifacts;
 pub mod guide;
 /// Count-based cov / TPM on a GTF's transcript lines (copy_assign, rustle gtf-tpm; row 2499).
@@ -391,6 +395,59 @@ pub fn open_text(path: &str) -> anyhow::Result<Box<dyn std::io::BufRead>> {
     })
 }
 
+/// What `f` makes of the lines of a table (without `#` lines and empty ones), in file order; read in blocks of 64 MB, whose lines are
+/// parsed side by side. For the score table of a BAM: 0.1 to 4 GB, one line per molecule.
+pub fn table_lines<T: Send>(path: &str, f: impl Fn(&str) -> anyhow::Result<Option<T>> + Sync) -> anyhow::Result<Vec<T>> {
+    use anyhow::Context as _;
+    use rayon::prelude::*;
+    use std::io::{BufRead, Read};
+    let (mut r, mut out, mut block) = (open_text(path)?, Vec::new(), Vec::new());
+    loop {
+        block.clear();
+        if r.by_ref().take(64 << 20).read_to_end(&mut block).with_context(|| format!("read {path}"))? == 0 {
+            return Ok(out);
+        }
+        r.read_until(b'\n', &mut block)?;
+        let text = std::str::from_utf8(&block).with_context(|| format!("{path} is not text"))?;
+        out.extend(text.par_lines().filter(|l| !l.is_empty() && !l.starts_with('#')).filter_map(|l| f(l).transpose()).collect::<anyhow::Result<Vec<T>>>()?);
+    }
+}
+
+/// Shared bases of two places (contig, start, end) as a share of the longer one.
+pub fn reciprocal_overlap(a: (&str, u64, u64), b: (&str, u64, u64)) -> f64 {
+    let (lo, hi) = (a.1.max(b.1), a.2.min(b.2));
+    if a.0 != b.0 || hi <= lo {
+        return 0.0;
+    }
+    let ov = (hi - lo) as f64;
+    (ov / (a.2 - a.1).max(1) as f64).min(ov / (b.2 - b.1).max(1) as f64)
+}
+
+/// SplitMix64: the same test sequences in every run.
+#[cfg(test)]
+pub(crate) mod test_rng {
+    pub struct SplitMix64(pub u64);
+    impl SplitMix64 {
+        pub fn next_u64(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        }
+    }
+    pub fn rand_seq(n: usize, seed: u64) -> Vec<u8> {
+        let mut rng = SplitMix64(seed);
+        (0..n).map(|_| b"ACGT"[(rng.next_u64() % 4) as usize]).collect()
+    }
+}
+
+/// Bytes of memory a new process can take now (MemAvailable); usize::MAX when the system does not say.
+pub fn free_memory() -> usize {
+    let t = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    t.lines().find_map(|l| l.strip_prefix("MemAvailable:")?.trim().strip_suffix(" kB")?.parse::<usize>().ok()).map_or(usize::MAX, |kb| kb * 1024)
+}
+
 /// A buffered new file, the path in the error.
 pub fn create(path: &str) -> anyhow::Result<std::io::BufWriter<std::fs::File>> {
     use anyhow::Context as _;
@@ -582,6 +639,16 @@ mod shared_helper_tests {
         at("new", 11);
         let ok = |from: &[&str]| super::up_to_date(&p("made"), &from.iter().map(|f| p(f)).collect::<Vec<_>>().iter().map(String::as_str).collect::<Vec<_>>());
         assert!(ok(&["old"]) && ok(&["old", "missing"]) && !ok(&["old", "new"]) && !super::up_to_date(&p("missing"), &[]));
+    }
+
+    #[test]
+    fn table_lines_keep_the_order_and_the_first_error() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("t.tsv").to_string_lossy().into_owned();
+        std::fs::write(&p, format!("#head\n{}\n\nlast", (0..5000).map(|i| i.to_string()).collect::<Vec<_>>().join("\n"))).unwrap();
+        let got = super::table_lines(&p, |l| Ok((l == "last" || super::int(l)? % 2 == 1).then(|| l.to_string()))).unwrap();
+        assert_eq!((got.len(), got[1].as_str(), got[2500].as_str()), (2501, "3", "last"));
+        assert!(super::table_lines(&p, |l| super::int(l).map(Some)).is_err());
     }
 
     #[test]

@@ -752,7 +752,7 @@ pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &st
     contigs.retain(|c| with_reads.contains(&c.0) && fa.contig_length(&c.0).is_some());
     contigs.sort(); // the order of the sequences given to mmseqs and minimap2
     let index: FxHashMap<&str, usize> = contigs.iter().enumerate().map(|(i, c)| (c.0.as_str(), i)).collect();
-    let pieces = windows(&contigs, 5_000_000);
+    let pieces = windows(bam, &contigs, 5_000_000);
     let ((fin, chains), parts) = rayon::join(
         || rayon::join(|| load(fin, &index, false), || load(ranked, &index, true)),
         || pieces.par_iter().map(|w| scan(bam, &fa, *w)).collect::<Result<Vec<_>>>(),

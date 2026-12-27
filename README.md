@@ -24,7 +24,8 @@ It is one Rust program, `rustle`; a driver script runs its stages (`rustle run` 
 ## Install
 
 Linux x86-64. [pixi](https://pixi.sh) is the only thing to install first: it provides the Rust toolchain, a C compiler,
-minimap2 2.30, samtools and the other tools at pinned versions.
+minimap2 2.30 and the other tools at pinned versions. A run needs `rustle`, minimap2 and,
+for the search for family members, mmseqs2 (without it that step is skipped with a warning).
 
 ```bash
 git clone https://github.com/juanfraitu1/Rustle && cd Rustle
@@ -49,9 +50,7 @@ Every command below writes the transcripts to `PREFIX.final.gtf`.
 ### A. From reads
 
 ```bash
-samtools faidx genome.fa
-
-# map                                                     -> run/s1.bam
+# map: also writes genome.fa.fai when there is none       -> run/s1.bam
 tools/rustle_pipeline.sh map --reads s1.fastq.gz --reads-type flnc --fasta genome.fa --out run/s1 --threads 32
 
 # assemble                                                -> run/s1.final.gtf
@@ -68,14 +67,14 @@ Any sorted, indexed minimap2 BAM of spliced long-read alignments gives the trans
 tools/rustle_pipeline.sh assemble --bam my.bam --fasta genome.fa --out run/my --threads 32     # -> run/my.final.gtf
 ```
 
-`genome.fa` must be the FASTA the reads were aligned to, with its `.fai`. The reads must be in transcript orientation
+`genome.fa` must be the FASTA the reads were aligned to. Missing indexes (`.bai`, `.fai`) are made beside the files. The reads must be in transcript orientation
 (PacBio FLNC and nanopore direct RNA are; for other reads use `map`, which orients them).
 
 To make the BAM yourself the way `map` does (minimap2 2.30, PacBio FLNC):
 
 ```bash
 minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.8 --secondary=yes -t 32 genome.fa s1.fastq.gz \
-  | samtools sort -@ 8 -o my.bam && samtools index my.bam
+  | target/release/rustle bam-sort my.bam --threads 32          # or samtools sort and samtools index
 ```
 
 **Long reads only.** `assemble`, `all` and `merged` first read the BAM's first 20,000 records (`rustle check-bam`,
@@ -148,15 +147,15 @@ together about 10 minutes. The first `all` run on a genome writes a minimap2 ind
 ### Try it on the bundled reads (under a minute)
 
 ```bash
-mkdir -p run/try && gunzip -c test_data/usage_example/genome.fa.gz > run/try/genome.fa && samtools faidx run/try/genome.fa
+mkdir -p run/try && gunzip -c test_data/usage_example/genome.fa.gz > run/try/genome.fa
 tools/rustle_pipeline.sh map --reads test_data/usage_example/lung_d1.fq.gz --reads-type flnc \
   --fasta run/try/genome.fa --out run/try/s1
 tools/rustle_pipeline.sh assemble --bam run/try/s1.bam --fasta run/try/genome.fa --out run/try/s1
-grep -c -P '\ttranscript\t' run/try/s1.final.gtf     # 63
+grep -c -P '\ttranscript\t' run/try/s1.final.gtf     # 76
 ```
 
-2,941 PacBio reads of a 1.5 Mb region of human chromosome 2 give 63 transcripts. StringTie 3.0.3 `-L` on the same BAM
-also writes 63; 43 intron chains are shared.
+2,941 PacBio reads of a 1.5 Mb region of human chromosome 2 give 76 transcripts. StringTie 3.0.3 `-L` on the same BAM
+writes 63; 43 intron chains are shared.
 
 ## Input
 
@@ -164,7 +163,7 @@ also writes 63; 43 intron chains are shared.
 |---|---|
 | reads | FASTQ (gzipped or not) or unaligned BAM, given to the `map` stage; or your own aligned BAM (Quick start B) |
 | `--reads-type` | `flnc` (PacBio after `isoseq refine`), `ccs` (PacBio CCS, not refined), `ont-cdna`, `ont-drna` |
-| genome | FASTA with its `.fai` (`samtools faidx`), not gzipped |
+| genome | FASTA, not gzipped, with its `.fai` (`map` writes it; or `rustle fasta-index genome.fa`) |
 | annotation | optional, GTF: see `--guide` and `--names` |
 
 ## Output
@@ -231,7 +230,7 @@ It does the three steps of the quick start. Written out:
 
 ```bash
 mkdir -p run/usage_example
-gunzip -c test_data/usage_example/genome.fa.gz > run/usage_example/genome.fa && samtools faidx run/usage_example/genome.fa
+gunzip -c test_data/usage_example/genome.fa.gz > run/usage_example/genome.fa
 for s in lung_d1 lung_d2 atrium_d1 atrium_d2; do
   tools/rustle_pipeline.sh map --reads test_data/usage_example/$s.fq.gz --reads-type flnc \
     --fasta run/usage_example/genome.fa --out run/usage_example/$s
@@ -246,13 +245,13 @@ cd run/usage_example
   --samples lung_d1,lung_d2,atrium_d1,atrium_d2 --fasta genome.fa --out x
 ```
 
-This gives 85 transcripts in `x.final.gtf` and the count table `x.counts.tsv`:
+This gives 117 transcripts in `x.final.gtf` and the count table `x.counts.tsv`:
 
 ```
 transcript_id            gene_id                  lung_d1  lung_d2  atrium_d1  atrium_d2
-DN_chr2_part_178142_15   DN_chr2_part_178142_15    563.64   107.77      73.78      31.27
-DN_chr2_part_178129_16   DN_chr2_part_178142_15     83.23    16.77     177.11     100.52
-DN_chr2_part_177417_16   DN_chr2_part_178142_15     62.73    15.77      10.44       3.27
+DN_chr2_part_178142_15   DN_chr2_part_178142_15    570.15   108.22      76.11      33.39
+DN_chr2_part_178129_16   DN_chr2_part_178142_15     79.17    16.44     166.03      96.13
+DN_chr2_part_177417_16   DN_chr2_part_178142_15     30.29     6.05       0.00       0.00
 ...
 ```
 
@@ -275,16 +274,16 @@ share of its gene's reads in atrium minus its share in lung:
 
 ```
 transcript_id            gene_id                  pval      regular_FDR  usage_diff
-DN_chr2_part_178129_16   DN_chr2_part_178142_15   5.2e-06   0.00015       0.41
-DN_chr2_part_178142_15   DN_chr2_part_178142_15   4.5e-05   0.00065      -0.40
-DN_chr2_part_382149_8    DN_chr2_part_382149_8    0.00062   0.0060       -0.52
-DN_chr2_part_317547_24   DN_chr2_part_382149_8    0.0030    0.022         0.47
+DN_chr2_part_178129_16   DN_chr2_part_178142_15   1.3e-05   0.00034       0.41
+DN_chr2_part_178142_15   DN_chr2_part_178142_15   5.1e-05   0.00063      -0.42
+DN_chr2_part_382149_8    DN_chr2_part_382149_8    0.0013    0.011        -0.62
+DN_chr2_part_317547_24   DN_chr2_part_382149_8    0.012     0.072         0.63
 ...
 ```
 
 Reading the first two rows against the count table above: in lung, transcript `178142_15` holds more than half of its
-gene's reads and `178129_16` under a tenth; in atrium the order is reversed. That is an isoform switch, and both donors
-show it. In all, 25 transcripts in 5 genes are tested and 6 are called in 2 genes (a call is FDR <= 0.05 and a
+gene's reads and `178129_16` about a tenth; in atrium the order is reversed. That is an isoform switch, and both donors
+show it. In all, 25 transcripts in 5 genes are tested and 3 are called in 2 genes (a call is FDR <= 0.05 and a
 difference of at least 0.1).
 
 `usage/junctions.atrium_vs_lung.tsv` asks the same question one splice junction at a time, counted directly from the

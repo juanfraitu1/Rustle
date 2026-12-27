@@ -12,11 +12,12 @@
 //! A line without the transcript_id a script reads with `.group(1)` is an error here as it is a crash there.
 use super::seed_pool::{scan_span, windows};
 use anyhow::{bail, ensure, Context, Result};
-use indexmap::IndexMap;
+use rustle::types::IndexMap;
 use noodles_sam::alignment::record::cigar::op::Kind;
 use rayon::prelude::*;
 use rustle::{create, int, introns_of, pool, quoted, read_text};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustle::types::{HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 
 type Iv = (i64, i64);
@@ -30,7 +31,7 @@ fn tid(s: &str) -> Result<&str> {
 
 /// (contig, strand, transcript) -> exons of the exon lines (0-based half-open, as read), in file order
 fn exons(text: &str, strand_ok: impl Fn(&str) -> bool) -> Result<IndexMap<(&str, &str, &str), Vec<Iv>>> {
-    let mut ex: IndexMap<(&str, &str, &str), Vec<Iv>> = IndexMap::new();
+    let mut ex: IndexMap<(&str, &str, &str), Vec<Iv>> = IndexMap::default();
     for l in text.split_inclusive('\n') {
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() > 8 && f[2] == "exon" && strand_ok(f[6]) {
@@ -47,8 +48,8 @@ fn chain(e: &[Iv]) -> Chain {
 
 /// `f(contig, window)` over the windows of record starts of every contig, in parallel; the results of a contig in window
 /// order (= file order), the contigs in the order given
-fn per_contig<'c, T: Send>(lens: &IndexMap<String, usize>, contigs: &[&'c str], threads: usize, f: impl Fn(&'c str, Iv) -> Result<T> + Sync) -> Result<Vec<Vec<T>>> {
-    let pieces: Vec<(usize, Iv)> = contigs.iter().enumerate().flat_map(|(i, c)| windows(lens[*c]).into_iter().map(move |w| (i, w))).collect();
+fn per_contig<'c, T: Send>(bam: &str, lens: &indexmap::IndexMap<String, usize>, contigs: &[&'c str], threads: usize, f: impl Fn(&'c str, Iv) -> Result<T> + Sync) -> Result<Vec<Vec<T>>> {
+    let pieces: Vec<(usize, Iv)> = contigs.iter().enumerate().flat_map(|(i, c)| windows(bam, c, lens[*c]).into_iter().map(move |w| (i, w))).collect();
     let parts = pool(threads)?.install(|| pieces.par_iter().map(|(i, w)| f(contigs[*i], *w)).collect::<Result<Vec<T>>>())?;
     let mut out: Vec<Vec<T>> = contigs.iter().map(|_| Vec::new()).collect();
     pieces.iter().zip(parts).for_each(|((i, _), p)| out[*i].push(p));
@@ -91,9 +92,9 @@ fn write_without<'a>(text: &'a str, out: &str, gone: impl Fn(&'a str) -> bool) -
 /// cnt: read chain -> primary reads; cand: model chain -> strand. Chains with >= 1 full-chain read and at least as many
 /// reads whose chain strictly contains the chain as a contiguous run and continues on its 5' side.
 fn truncated<'a>(cnt: &HashMap<Chain, u64>, cand: &'a HashMap<Chain, &str>) -> HashSet<&'a Chain> {
-    let mut first: HashMap<Iv, Vec<&Chain>> = HashMap::new();
+    let mut first: HashMap<Iv, Vec<&Chain>> = HashMap::default();
     cand.keys().for_each(|c| first.entry(c[0]).or_default().push(c));
-    let mut cont5: HashMap<&Chain, u64> = HashMap::new();
+    let mut cont5: HashMap<&Chain, u64> = HashMap::default();
     for (r, n) in cnt {
         for (p, i) in r.iter().enumerate() {
             for &c in first.get(i).into_iter().flatten() {
@@ -109,21 +110,21 @@ fn truncated<'a>(cnt: &HashMap<Chain, u64>, cand: &'a HashMap<Chain, &str>) -> H
 pub fn trunc5(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
     let text = read_text(gtf)?;
     let ex = exons(&text, |_| true)?;
-    let mut per: HashMap<&str, HashMap<Chain, &str>> = HashMap::new(); // contig -> chain -> strand of its last transcript
+    let mut per: HashMap<&str, HashMap<Chain, &str>> = HashMap::default(); // contig -> chain -> strand of its last transcript
     let chains: Vec<(&(&str, &str, &str), Chain)> = ex.iter().filter(|(_, e)| e.len() > 1).map(|(k, e)| (k, chain(e))).collect();
     for (k, c) in &chains {
         per.entry(k.0).or_default().insert(c.clone(), k.1);
     }
     let lens = rustle::bam::contig_lengths(bam)?;
     let contigs: Vec<&str> = per.keys().copied().filter(|c| lens.contains_key(*c)).collect();
-    let counts = per_contig(&lens, &contigs, threads, |c, w| {
-        let mut cnt: HashMap<Chain, u64> = HashMap::new();
+    let counts = per_contig(bam, &lens, &contigs, threads, |c, w| {
+        let mut cnt: HashMap<Chain, u64> = HashMap::default();
         spliced_primaries(bam, c, w, |_, ch, _| *cnt.entry(ch).or_default() += 1)?;
         Ok(cnt)
     })?;
-    let mut drop: HashMap<&str, HashSet<&Chain>> = HashMap::new();
+    let mut drop: HashMap<&str, HashSet<&Chain>> = HashMap::default();
     for (c, parts) in contigs.iter().zip(counts) {
-        let mut cnt: HashMap<Chain, u64> = HashMap::new();
+        let mut cnt: HashMap<Chain, u64> = HashMap::default();
         parts.into_iter().flatten().for_each(|(ch, n)| *cnt.entry(ch).or_default() += n);
         drop.insert(c, truncated(&cnt, &per[c]));
     }
@@ -156,8 +157,8 @@ fn reads_attr(s: &str) -> Result<Option<u64>> {
 /// `alt_events.load(gtf, 'reads')` and the reads of a chain as shiftdrop takes them: (contig, strand) -> multi-exon chain
 /// -> most reads among its transcripts (a transcript line without `reads` counts 0)
 fn chain_reads(text: &str) -> Result<IndexMap<(&str, &str), IndexMap<Chain, u64>>> {
-    let mut ex: IndexMap<(&str, &str, &str), Vec<Iv>> = IndexMap::new();
-    let mut at: HashMap<(&str, &str, &str), u64> = HashMap::new();
+    let mut ex: IndexMap<(&str, &str, &str), Vec<Iv>> = IndexMap::default();
+    let mut at: HashMap<(&str, &str, &str), u64> = HashMap::default();
     for l in text.split_inclusive('\n') {
         let f: Vec<&str> = l.split('\t').collect();
         let Some(t) = f.get(8).and_then(|a| quoted(a, TID)) else { continue };
@@ -168,7 +169,7 @@ fn chain_reads(text: &str) -> Result<IndexMap<(&str, &str), IndexMap<Chain, u64>
             at.insert(k, reads_attr(f[8])?.unwrap_or(0));
         }
     }
-    let mut out: IndexMap<(&str, &str), IndexMap<Chain, u64>> = IndexMap::new();
+    let mut out: IndexMap<(&str, &str), IndexMap<Chain, u64>> = IndexMap::default();
     for (k, e) in ex.iter_mut().filter(|(_, e)| e.len() > 1) {
         e.sort_unstable();
         let n = out.entry((k.0, k.1)).or_default().entry(chain(e)).or_default();
@@ -300,7 +301,7 @@ pub fn shiftdrop(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> 
     let gone: Vec<HashSet<&Chain>> = pool(threads)?.install(|| {
         keys.par_iter()
             .map(|(key, d)| {
-                let mut gone = HashSet::new();
+                let mut gone = HashSet::default();
                 for (c, k, j) in shifted(d) {
                     ensure!(lens.contains_key(key.0), "contig {} of {gtf} is not in {bam}", key.0); // pysam's fetch raises
                     let (n, i) = count(bam, key.0, k, j)?;
@@ -335,7 +336,7 @@ const MIN_READS: usize = 2;
 /// ends: 3' end of each full-chain read (0-based: exclusive end on +, start on -) -> (end, reads there, reads); the
 /// commonest end, ties to the more extended
 fn alt_end(ends: &[i64], plus: bool, emitted: i64) -> Option<(i64, usize, usize)> {
-    let mut c: HashMap<i64, usize> = HashMap::new();
+    let mut c: HashMap<i64, usize> = HashMap::default();
     ends.iter().for_each(|x| *c.entry(*x).or_default() += 1);
     let (m, n) = c.into_iter().max_by_key(|(x, n)| (*n, if plus { *x } else { -*x }))?;
     ((m - emitted).abs() > MIN_DIST && n >= MIN_READS).then_some((m, n, ends.len()))
@@ -366,15 +367,15 @@ pub fn alt_ends(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize) ->
         rustle::gtf_attr(a, "transcript_id").with_context(|| format!("no transcript_id: {a}")) // "([^"]*)" here
     }
     // the script's `strand in '+-'`; exons keyed as there
-    let mut ex: IndexMap<(&str, &str, &str), Vec<Iv>> = IndexMap::new();
+    let mut ex: IndexMap<(&str, &str, &str), Vec<Iv>> = IndexMap::default();
     for l in text.split_inclusive('\n') {
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() > 8 && f[2] == "exon" && matches!(f[6], "" | "+" | "-" | "+-") {
             ex.entry((f[0], f[6], any_tid(f[8])?)).or_default().push((int(f[3])? - 1, int(f[4])?));
         }
     }
-    let mut model: IndexMap<&str, (&str, bool, Chain, i64)> = IndexMap::new(); // transcript -> contig, plus, chain, emitted 3' end
-    let mut want: IndexMap<&str, HashSet<Chain>> = IndexMap::new();
+    let mut model: IndexMap<&str, (&str, bool, Chain, i64)> = IndexMap::default(); // transcript -> contig, plus, chain, emitted 3' end
+    let mut want: IndexMap<&str, HashSet<Chain>> = IndexMap::default();
     for ((c, s, t), e) in ex.iter_mut().filter(|(_, e)| e.len() > 1) {
         e.sort_unstable();
         model.insert(*t, (*c, *s == "+", chain(e), if *s == "+" { e[e.len() - 1].1 } else { e[0].0 }));
@@ -382,7 +383,7 @@ pub fn alt_ends(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize) ->
     }
     let lens = rustle::bam::contig_lengths(bam)?;
     let contigs: Vec<&str> = want.keys().copied().filter(|c| lens.contains_key(*c)).collect();
-    let parts = per_contig(&lens, &contigs, threads, |c, w| {
+    let parts = per_contig(bam, &lens, &contigs, threads, |c, w| {
         let mut g: Vec<(Chain, Iv)> = Vec::new();
         spliced_primaries(bam, c, w, |st, ch, end| {
             if want[c].contains(&ch) {
@@ -391,7 +392,7 @@ pub fn alt_ends(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize) ->
         })?;
         Ok(g)
     })?;
-    let mut reads: HashMap<(&str, Chain), Vec<Iv>> = HashMap::new();
+    let mut reads: HashMap<(&str, Chain), Vec<Iv>> = HashMap::default();
     for (c, p) in contigs.iter().zip(parts) {
         p.into_iter().flatten().for_each(|(ch, se)| reads.entry((c, ch)).or_default().push(se));
     }
@@ -436,7 +437,7 @@ fn edge_repeat(don: &[u8], acc: &[u8]) -> usize {
 pub fn template_switch(gtf: &str, fasta: &str, out: &str, min: usize) -> Result<()> {
     let text = read_text(gtf)?;
     let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
-    let mut drop = HashSet::new();
+    let mut drop = HashSet::default();
     for ((c, _, t), e) in &exons(&text, |_| true)? {
         if let [(a, b)] = chain(e)[..] {
             let at = |p: i64| fa.fetch(c, p - 15, p + 15).with_context(|| format!("contig {c} is not in {fasta}"));
@@ -474,7 +475,7 @@ fn doubtful(support: &HashSet<Vec<u8>>, recs: &HashMap<Vec<u8>, Vec<(bool, i64, 
 
 pub fn long_intron_rival(bam: &str, gtf: &str, out_gtf: &str, out_tsv: &str, w: i64, threads: usize) -> Result<()> {
     let text = read_text(gtf)?;
-    let mut tx: IndexMap<&str, Vec<(&str, i64, i64)>> = IndexMap::new(); // by transcript id alone, 1-based exons
+    let mut tx: IndexMap<&str, Vec<(&str, i64, i64)>> = IndexMap::default(); // by transcript id alone, 1-based exons
     for l in text.split_inclusive('\n') {
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() > 8 && f[2] == "exon" {
@@ -489,7 +490,7 @@ pub fn long_intron_rival(bam: &str, gtf: &str, out_gtf: &str, out_tsv: &str, w: 
             carriers.entry((x[0].0, x[0].2, x[1].1)).or_default().insert(t);
         }
     }
-    let lens = if carriers.is_empty() { IndexMap::new() } else { rustle::bam::contig_lengths(bam)? };
+    let lens = if carriers.is_empty() { Default::default() } else { rustle::bam::contig_lengths(bam)? };
     if let Some(k) = carriers.keys().find(|k| !lens.contains_key(k.0)) {
         bail!("contig {} of {gtf} is not in {bam}", k.0); // samtools view fails on such a region, and the script with it
     }
@@ -515,16 +516,16 @@ pub fn long_intron_rival(bam: &str, gtf: &str, out_gtf: &str, out_tsv: &str, w: 
             })
             .collect::<Result<Vec<_>>>()
     })?;
-    let mut support: HashMap<(&str, i64, i64), HashSet<Vec<u8>>> = HashMap::new();
+    let mut support: HashMap<(&str, i64, i64), HashSet<Vec<u8>>> = HashMap::default();
     found.into_iter().flatten().for_each(|(k, q)| {
         support.entry(k).or_default().insert(q);
     });
     let names: HashSet<&Vec<u8>> = support.values().flatten().collect();
     // every placed record of those reads, in file order (the script: samtools view -F 4 -N)
-    let mut recs: HashMap<Vec<u8>, Vec<(bool, i64, i64)>> = HashMap::new();
+    let mut recs: HashMap<Vec<u8>, Vec<(bool, i64, i64)>> = HashMap::default();
     if !names.is_empty() {
         let contigs: Vec<&str> = lens.keys().map(String::as_str).collect();
-        let parts = per_contig(&lens, &contigs, threads, |c, win| {
+        let parts = per_contig(bam, &lens, &contigs, threads, |c, win| {
             let mut v = Vec::new();
             scan_span(bam, c, win, |r| {
                 let fl = r.flags();
@@ -538,8 +539,8 @@ pub fn long_intron_rival(bam: &str, gtf: &str, out_gtf: &str, out_tsv: &str, w: 
         })?;
         parts.into_iter().flatten().flatten().for_each(|(q, x)| recs.entry(q).or_default().push(x));
     }
-    let none = HashSet::new();
-    let (mut drop, mut n_doubt): (HashSet<&str>, usize) = (HashSet::new(), 0);
+    let none = HashSet::default();
+    let (mut drop, mut n_doubt): (HashSet<&str>, usize) = (HashSet::default(), 0);
     let mut o = create(out_tsv)?;
     writeln!(o, "chrom\tdonor\tacceptor\tlen\ttranscripts\tsupport\twith_rival\tdoubtful")?;
     for (k, ts) in &carriers {
@@ -563,7 +564,7 @@ const MIN_SIG: usize = 2;
 type Index<'a> = HashMap<&'a str, (Vec<Iv>, i64)>; // contig -> sorted intervals, the longest
 
 fn interval_index<'a>(iv: Vec<(&'a str, i64, i64)>) -> Index<'a> {
-    let mut d: Index = HashMap::new();
+    let mut d: Index = HashMap::default();
     iv.into_iter().for_each(|(c, a, b)| d.entry(c).or_default().0.push((a, b)));
     for (v, mx) in d.values_mut() {
         v.sort_unstable();
@@ -580,7 +581,7 @@ fn hit(ix: &Index, c: &str, a: i64, b: i64) -> bool {
 
 /// the commonest value, the first seen of equals (collections.Counter.most_common(1))
 fn most_common<T: std::hash::Hash + Eq + Copy>(it: impl Iterator<Item = T>) -> Option<(T, usize)> {
-    let mut c: IndexMap<T, usize> = IndexMap::new();
+    let mut c: IndexMap<T, usize> = IndexMap::default();
     it.for_each(|x| *c.entry(x).or_default() += 1);
     c.into_iter().fold(None, |best, x| if best.is_some_and(|b: (T, usize)| b.1 >= x.1) { best } else { Some(x) })
 }
@@ -604,7 +605,7 @@ fn places<'a>(mut prim: Vec<(&'a str, Primary)>) -> Vec<(&'a str, i64, i64, Vec<
 
 /// names of the reads with an unspliced primary and a spliced best rival (the genome-wide score table)
 fn candidates(table: &str) -> Result<HashSet<Vec<u8>>> {
-    let mut lead = HashSet::new();
+    let mut lead = HashSet::default();
     let mut r = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(table).with_context(|| format!("open {table}"))?);
     let mut l = String::new();
     while { l.clear(); r.read_line(&mut l)? > 0 } {
@@ -644,7 +645,7 @@ pub fn unspliced_relatives(gtf: &str, bam: &str, table: &str, out: &str, threads
     }
     let lens = rustle::bam::contig_lengths(bam)?;
     let contigs: Vec<&str> = lens.keys().map(String::as_str).collect();
-    let parts = per_contig(&lens, &contigs, threads, |c, w| {
+    let parts = per_contig(bam, &lens, &contigs, threads, |c, w| {
         let mut v = Vec::new();
         scan_span(bam, c, w, |r| {
             let fl = r.flags();
@@ -736,11 +737,11 @@ mod tests {
     fn trunc5_counts_reads_that_continue_on_the_five_prime_side() {
         let c: Chain = vec![(30, 40), (50, 60)];
         let longer: Chain = vec![(10, 20), (30, 40), (50, 60)]; // continues at lower coordinates: 5' on +
-        let cnt: HashMap<Chain, u64> = [(c.clone(), 2), (longer.clone(), 2)].into();
-        let plus: HashMap<Chain, &str> = [(c.clone(), "+"), (longer.clone(), "+")].into();
-        assert_eq!(truncated(&cnt, &plus), HashSet::from([&c]));
-        assert!(truncated(&cnt, &[(c.clone(), "-")].into()).is_empty()); // 3' side on -
-        assert!(truncated(&[(c.clone(), 3), (longer, 2)].into(), &plus).is_empty()); // fewer longer reads than full-chain reads
+        let cnt: HashMap<Chain, u64> = [(c.clone(), 2), (longer.clone(), 2)].into_iter().collect();
+        let plus: HashMap<Chain, &str> = [(c.clone(), "+"), (longer.clone(), "+")].into_iter().collect();
+        assert_eq!(truncated(&cnt, &plus), HashSet::from_iter([&c]));
+        assert!(truncated(&cnt, &[(c.clone(), "-")].into_iter().collect()).is_empty()); // 3' side on -
+        assert!(truncated(&[(c.clone(), 3), (longer, 2)].into_iter().collect(), &plus).is_empty()); // fewer longer reads than full-chain reads
     }
 
     /// shift_class.py, shiftdrop.py --selftest; alt_events.load's reads
@@ -760,7 +761,7 @@ mod tests {
         assert_eq!(shifted(&d), [(&weak, (32, 40), (30, 40))]);
         assert_eq!((reads_attr("gene_id \"g\"; signature_reads \"3\"; reads \"7\";").unwrap(), reads_attr("reads 4;").unwrap(), reads_attr("oneread_reads \"9\";").unwrap()), (Some(7), Some(4), None));
         let gtf = "c\tR\ttranscript\t1\t60\t.\t+\t.\ttranscript_id \"t\"; reads \"3\";\nc\tR\texon\t41\t60\t.\t+\t.\ttranscript_id \"t\";\nc\tR\texon\t1\t20\t.\t+\t.\ttranscript_id \"t\";\nc\tR\texon\t1\t20\t.\t+\t.\ttranscript_id \"mono\";\n";
-        assert_eq!(chain_reads(gtf).unwrap()[&("c", "+")], IndexMap::<Chain, u64>::from([(vec![(20, 40)], 3)]));
+        assert_eq!(chain_reads(gtf).unwrap()[&("c", "+")], IndexMap::<Chain, u64>::from_iter([(vec![(20, 40)], 3)]));
     }
 
     /// alternative ends
@@ -782,9 +783,9 @@ mod tests {
     #[test]
     fn a_read_with_a_near_tied_record_without_the_long_intron_has_a_rival() {
         let n = |s: &str| s.as_bytes().to_vec();
-        let recs: HashMap<Vec<u8>, Vec<(bool, i64, i64)>> = [(n("a"), vec![(true, 100, LONG), (false, 95, 0)]), (n("b"), vec![(true, 100, LONG), (false, 80, 0)]), (n("c"), vec![(true, 100, LONG), (false, 95, LONG + 5)])].into();
-        assert_eq!(doubtful(&[n("a"), n("b")].into(), &recs, 10), (1, true));
-        assert_eq!((doubtful(&[n("c")].into(), &recs, 10), doubtful(&[n("unseen")].into(), &recs, 10), doubtful(&HashSet::new(), &recs, 10)), ((0, false), (0, false), (0, false)));
+        let recs: HashMap<Vec<u8>, Vec<(bool, i64, i64)>> = [(n("a"), vec![(true, 100, LONG), (false, 95, 0)]), (n("b"), vec![(true, 100, LONG), (false, 80, 0)]), (n("c"), vec![(true, 100, LONG), (false, 95, LONG + 5)])].into_iter().collect();
+        assert_eq!(doubtful(&[n("a"), n("b")].into_iter().collect(), &recs, 10), (1, true));
+        assert_eq!((doubtful(&[n("c")].into_iter().collect(), &recs, 10), doubtful(&[n("unseen")].into_iter().collect(), &recs, 10), doubtful(&HashSet::default(), &recs, 10)), ((0, false), (0, false), (0, false)));
     }
 
     /// unspliced_relatives.py --selftest

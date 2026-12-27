@@ -930,7 +930,7 @@ fn cmd_edges(a: &GenomeArgs, genome: &str, mm2_index: Option<&str>, minimap2: &s
         writeln!(w, "{c}\t{s}\t{e}\t{g}|{c}:{s}-{e}|{st}\t0\t{st}")?;
     }
     w.flush()?;
-    let fasta = IndexedFasta::open(genome).with_context(|| format!("{genome} needs a .fai (samtools faidx)"))?;
+    let fasta = IndexedFasta::open(genome).with_context(|| format!("{genome} needs a .fai (rustle fasta-index)"))?;
     let mut w = writer(&fa)?;
     for strand in ["+", "-"] {
         for (c, s, e, st, g) in exons.iter().filter(|x| x.3 == strand) {

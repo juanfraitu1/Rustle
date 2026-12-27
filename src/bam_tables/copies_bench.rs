@@ -359,7 +359,7 @@ fn from_annotation(gff: &str) -> Result<Source> {
 }
 
 fn open_genome(fa: &str) -> Result<IndexedFasta> {
-    IndexedFasta::open(fa).with_context(|| format!("open {fa} and {fa}.fai (samtools faidx {fa})"))
+    IndexedFasta::open(fa).with_context(|| format!("open {fa} and {fa}.fai (rustle fasta-index {fa})"))
 }
 
 /// the bases under 1-based closed exons, upper case, genome strand
@@ -869,7 +869,7 @@ fn tied_share(gtf: &str, bam: &str, tab: &str, truth_path: &str, out: &str, thre
     let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     let contigs = contigs_of(bam)?;
     let parts: Vec<(Part, HashMap<(String, u32), u64>)> = rustle::pool(threads)?.install(|| {
-        windows(&contigs, 20_000_000)
+        windows(bam, &contigs, 20_000_000)
             .par_iter()
             .map(|w| {
                 // the reads without a rival: the locus of their primary by exon bases alone

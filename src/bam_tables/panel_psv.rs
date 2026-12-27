@@ -34,6 +34,7 @@ use noodles_sam::alignment::record_buf::data::field::Value;
 use rayon::prelude::*;
 use rustle::int;
 use std::collections::HashMap;
+use rustle::bam_file::{Out, Raw};
 use std::io::{BufRead, Write};
 
 const E: f64 = 0.005;
@@ -461,34 +462,36 @@ pub fn label(tab: &str, bam: &str, out: &str, obam: Option<&str>, threads: usize
     println!("panel_psv: {} -> {out}", counts.join(", "));
     let Some(obam) = obam else { return Ok(()) };
     let tmp = format!("{obam}.tmp");
-    let done = rewrite(bam, &tmp, &contigs, &moves, &prim, threads)?;
+    let done = rustle::pool(threads)?.install(|| rewrite(bam, &tmp, &contigs, &moves, &prim, threads))?;
     if done != moves.len() {
-        let _ = std::fs::remove_file(&tmp);
+        let _ = (std::fs::remove_file(&tmp), std::fs::remove_file(format!("{tmp}.bai")));
         bail!("panel_psv: {} reads to move but {done} records rewritten", moves.len());
     }
     std::fs::rename(&tmp, obam)?;
-    let st = std::process::Command::new("samtools").args(["index", "-@", &threads.to_string(), obam]).status().context("samtools index (is samtools on PATH?)")?;
-    ensure!(st.success(), "samtools index {obam} failed");
+    std::fs::rename(format!("{tmp}.bai"), format!("{obam}.bai"))?;
     println!("panel_psv: {done} primaries moved -> {obam}");
     Ok(())
 }
 
-/// a copy of the BAM with the moved reads' primaries at their new places; every other record's bytes are copied as they are
+/// a copy of the BAM (and its index) with the moved reads' primaries at their new places; every other record's bytes are copied as they are
 fn rewrite(bam: &str, out: &str, contigs: &[(String, u64)], moves: &HashMap<&[u8], (Aln, Aln)>, prim: &HashMap<Vec<u8>, (Aln, Seq)>, threads: usize) -> Result<usize> {
-    let header = rustle::bam::open_bam(bam, 1)?.read_header()?;
-    let mut done = 0;
-    super::copy_bam(bam, out, threads, |b, w| {
-        let flag = Flags::from(u16::from_le_bytes([b[18], b[19]]));
-        let m = moves.get(&b[36..(35 + b[12] as usize).max(36)]).filter(|_| !flag.is_supplementary() && !flag.is_unmapped());
+    let header = rustle::bam::shared_header(bam)?;
+    let mut r = Raw::open(bam, (threads / 2).max(1))?;
+    let mut w = Out::create(out, &r.text, &r.contigs, noodles_bgzf::writer::CompressionLevel::default())?;
+    let (mut done, mut b) = (0, Vec::new());
+    // in a record: 4 contig, 8 position, 12 length of the name, 13 mapping quality, 18 flag, 36 name
+    while r.next(&mut b)? {
+        let flag = Flags::from(rustle::bam_file::flag(&b));
+        let m = moves.get(rustle::bam_file::name(&b)).filter(|_| !flag.is_supplementary() && !flag.is_unmapped());
         let Some((p, o)) = m else {
-            w.write_all(b)?;
-            return Ok(());
+            w.push(&b)?;
+            continue;
         };
         if !flag.is_secondary() {
             b[18..20].copy_from_slice(&u16::from(flag | Flags::SECONDARY).to_le_bytes());
             b[13] = 0;
-            w.write_all(b)?;
-            return Ok(());
+            w.push(&b)?;
+            continue;
         }
         let mut rec = noodles_bam::Record::default();
         noodles_bam::io::Reader::from(&b[..]).read_record(&mut rec)?;
@@ -496,8 +499,8 @@ fn rewrite(bam: &str, out: &str, contigs: &[(String, u64)], moves: &HashMap<&[u8
         let start = usize::from(rec.alignment_start().transpose()?.context("a mapped record without a position")?) as i64 - 1;
         let k = aln(&rec, &contigs[c].0, start)?;
         if (k.chrom, k.start, k.rev, &k.cig) != (o.chrom, o.start, o.rev, &o.cig) {
-            w.write_all(b)?;
-            return Ok(());
+            w.push(&b)?;
+            continue;
         }
         let Seq { seq, qual } = &prim[&b[36..35 + b[12] as usize]].1;
         let (mut seq, mut qual) = (seq.clone(), qual.clone().unwrap_or_default());
@@ -516,10 +519,10 @@ fn rewrite(bam: &str, out: &str, contigs: &[(String, u64)], moves: &HashMap<&[u8
         *e.data_mut() = data;
         let mut one = noodles_bam::io::Writer::from(Vec::new());
         one.write_alignment_record(&header, &e)?;
-        w.write_all(&one.into_inner())?;
+        w.push(&one.into_inner())?;
         done += 1;
-        Ok(())
-    })?;
+    }
+    w.finish(Some(&format!("{out}.bai")))?;
     Ok(done)
 }
 

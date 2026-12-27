@@ -3,6 +3,8 @@
 //! exon ends lie within END_TOL_BP outside the matching transcript exons (a single-exon read: inside one transcript exon
 //! +/- END_TOL_BP). Strand is not a filter. A read compatible with k transcripts is shared among them by `Split`.
 
+use rustc_hash::FxHashMap;
+
 pub const END_TOL_BP: i64 = 10;
 
 pub struct Tx {
@@ -109,87 +111,109 @@ fn em(classes: &[(Vec<(u32, u8)>, f64)], len: &[f64], split: Split) -> Vec<f64> 
     let w = (2 * END_FIT_BP + 1) as f64;
     // weight of a fit relative to "both ends cut": (L / w) per fitting end
     let wt = |&(t, f): &(u32, u8)| if split.ends() { (len[t as usize].max(w) / w).powi(f as i32) / len[t as usize].max(w).powi(2) } else { 1.0 };
-    let mut theta = vec![0.0; len.len()];
+    let mut em = crate::em::Classes::default();
     for (k, n) in classes {
-        for x in k {
-            theta[x.0 as usize] += n / k.len() as f64;
-        }
+        em.push(*n, k.iter().map(|x| (x.0 as usize, wt(x), n / k.len() as f64)));
     }
-    if split == Split::Even {
-        return theta;
-    }
-    for _ in 0..EM_MAX_ITER {
-        let mut next = vec![0.0; len.len()];
-        for (k, n) in classes {
-            let z: f64 = k.iter().map(|x| theta[x.0 as usize] * wt(x)).sum();
-            if z > 0.0 {
-                for x in k {
-                    next[x.0 as usize] += n * theta[x.0 as usize] * wt(x) / z;
-                }
-            } else {
-                for x in k {
-                    next[x.0 as usize] += n / k.len() as f64;
-                }
-            }
-        }
-        let d = next.iter().zip(&theta).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
-        theta = next;
-        if d < EM_TOL {
-            break;
-        }
-    }
-    theta
+    em.run(&vec![0.0; len.len()], if split == Split::Even { 0 } else { EM_MAX_ITER }, EM_TOL, |n, t, w, z| n * t * w / z).0
 }
 
-/// Per-transcript counts (same order as `txs`), reads seen, reads compatible. `reads`: (chrom, exons), streamed.
-pub fn count(txs: &[Tx], reads: impl Iterator<Item = (String, Vec<(i64, i64)>)>, split: Split) -> (Vec<f64>, u64, u64) {
-    use std::collections::HashMap;
-    // per chrom: short transcripts (start, end, index) sorted by start, and the long ones
-    let mut by: HashMap<&str, (Vec<(i64, i64, usize)>, Vec<(i64, i64, usize)>)> = HashMap::new();
-    for (i, t) in txs.iter().enumerate() {
-        let (s, e) = (t.exons[0].0, t.exons[t.exons.len() - 1].1);
-        let v = by.entry(t.chrom.as_str()).or_default();
-        if e - s > LONG_BP { v.1.push((s, e, i)) } else { v.0.push((s, e, i)) }
+/// The transcripts by contig: (start, end, index) of the short ones by start, and the long ones.
+pub struct Finder<'a> {
+    txs: &'a [Tx],
+    by: FxHashMap<&'a str, (Vec<(i64, i64, usize)>, Vec<(i64, i64, usize)>)>,
+}
+
+/// Reads by what they fit, for each of the splits asked for; tallies of parts of a BAM add up.
+#[derive(Default)]
+pub struct Tally {
+    pub seen: u64,
+    /// per split: reads that fit a transcript, and the classes
+    by_split: Vec<(u64, FxHashMap<Vec<(u32, u8)>, f64>)>,
+}
+
+impl Tally {
+    pub fn add(&mut self, o: Tally) {
+        self.seen += o.seen;
+        self.by_split.resize_with(self.by_split.len().max(o.by_split.len()), Default::default);
+        for (a, b) in self.by_split.iter_mut().zip(o.by_split) {
+            a.0 += b.0;
+            b.1.into_iter().for_each(|(k, n)| *a.1.entry(k).or_default() += n);
+        }
     }
-    for v in by.values_mut() {
-        v.0.sort_unstable();
+}
+
+impl<'a> Finder<'a> {
+    pub fn new(txs: &'a [Tx]) -> Self {
+        let mut by: FxHashMap<&str, (Vec<_>, Vec<_>)> = Default::default();
+        for (i, t) in txs.iter().enumerate() {
+            let (s, e) = (t.exons[0].0, t.exons[t.exons.len() - 1].1);
+            let v = by.entry(t.chrom.as_str()).or_default();
+            if e - s > LONG_BP { v.1.push((s, e, i)) } else { v.0.push((s, e, i)) }
+        }
+        by.values_mut().for_each(|v| v.0.sort_unstable());
+        Finder { txs, by }
     }
-    let (mut seen, mut comp) = (0u64, 0u64);
-    let mut classes: HashMap<Vec<(u32, u8)>, f64> = HashMap::new();
-    let mut hits = Vec::new();
-    for (chrom, ex) in reads {
-        seen += 1;
-        let Some((short, long)) = by.get(chrom.as_str()) else { continue };
+
+    /// One read, by its exons.
+    pub fn read(&self, chrom: &str, ex: &[(i64, i64)], splits: &[Split], out: &mut Tally) {
+        out.seen += 1;
+        out.by_split.resize_with(splits.len(), Default::default);
+        let Some((short, long)) = self.by.get(chrom) else { return };
         let (r0, r1) = (ex[0].0, ex[ex.len() - 1].1);
-        hits.clear();
         let lo = short.partition_point(|x| x.0 < r0 - LONG_BP - END_TOL_BP);
         let near = || short[lo..].iter().take_while(|x| x.0 <= r1 + END_TOL_BP).chain(long.iter()).filter(|x| x.0 <= r1 + END_TOL_BP && x.1 >= r0 - END_TOL_BP);
-        let fits = |s: i64, e: i64| if split.ends() { ((r0 - s).abs() <= END_FIT_BP) as u8 + ((r1 - e).abs() <= END_FIT_BP) as u8 } else { 0 };
-        hits.extend(near().filter(|x| compatible(&ex, &txs[x.2])).map(|&(s, e, i)| (i as u32, fits(s, e))));
-        if hits.is_empty() && matches!(split, Split::EmEndsPast | Split::EmEndsNear) {
-            let mut best = if split == Split::EmEndsPast { usize::MAX } else { 1 };
-            for &(s, e, i) in near() {
-                let n = nearness(&ex, &txs[i]);
-                if n > best {
-                    hits.clear();
-                    best = n;
-                }
-                if n == best {
-                    hits.push((i as u32, fits(s, e)));
+        let fitting: Vec<(i64, i64, usize)> = near().filter(|x| compatible(ex, &self.txs[x.2])).copied().collect();
+        for (split, (comp, classes)) in splits.iter().zip(&mut out.by_split) {
+            let fits = |s: i64, e: i64| if split.ends() { ((r0 - s).abs() <= END_FIT_BP) as u8 + ((r1 - e).abs() <= END_FIT_BP) as u8 } else { 0 };
+            let mut hits: Vec<(u32, u8)> = fitting.iter().map(|&(s, e, i)| (i as u32, fits(s, e))).collect();
+            if hits.is_empty() && matches!(split, Split::EmEndsPast | Split::EmEndsNear) {
+                let mut best = if *split == Split::EmEndsPast { usize::MAX } else { 1 };
+                for &(s, e, i) in near() {
+                    let n = nearness(ex, &self.txs[i]);
+                    if n > best {
+                        hits.clear();
+                        best = n;
+                    }
+                    if n == best {
+                        hits.push((i as u32, fits(s, e)));
+                    }
                 }
             }
-        }
-        if !hits.is_empty() {
-            comp += 1;
-            hits.sort_unstable();
-            *classes.entry(hits.clone()).or_insert(0.0) += 1.0;
+            if !hits.is_empty() {
+                *comp += 1;
+                hits.sort_unstable();
+                *classes.entry(hits).or_default() += 1.0;
+            }
         }
     }
-    // sorted: the sums of `em` depend on the order of the classes, and a hash map has another one in every run
-    let mut classes: Vec<_> = classes.into_iter().collect();
-    classes.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-    let len: Vec<f64> = txs.iter().map(|t| t.exons.iter().map(|e| (e.1 - e.0) as f64).sum()).collect();
-    (em(&classes, &len, split), seen, comp)
+
+    /// Per split the counts per transcript (order of `txs`) and the reads that fit one.
+    pub fn counts(&self, t: Tally, splits: &[Split]) -> Vec<(Vec<f64>, u64)> {
+        let len: Vec<f64> = self.txs.iter().map(|t| t.exons.iter().map(|e| (e.1 - e.0) as f64).sum()).collect();
+        let mut by_split = t.by_split;
+        by_split.resize_with(splits.len(), Default::default); // no read at all
+        by_split
+            .into_iter()
+            .zip(splits)
+            .map(|((comp, classes), split)| {
+                // sorted: the sums of `em` depend on the order of the classes
+                let mut classes: Vec<_> = classes.into_iter().collect();
+                classes.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+                (em(&classes, &len, *split), comp)
+            })
+            .collect()
+    }
+}
+
+/// Counts per transcript, reads seen, reads that fit one. `reads`: (chrom, exons).
+#[cfg(test)]
+fn count(txs: &[Tx], reads: impl Iterator<Item = (String, Vec<(i64, i64)>)>, split: Split) -> (Vec<f64>, u64, u64) {
+    let (f, mut t) = (Finder::new(txs), Tally::default());
+    reads.for_each(|(c, ex)| f.read(&c, &ex, &[split], &mut t));
+    let seen = t.seen;
+    let (c, comp) = f.counts(t, &[split]).remove(0);
+    (c, seen, comp)
 }
 
 #[cfg(test)]

@@ -103,7 +103,7 @@ pub fn rescue_group(gtf: &str, bam: &str, out_gtf: &str, out_tsv: &str) -> Resul
     let mut places: HashMap<Vec<u8>, Vec<Place>> = HashMap::new(); // in file order
     let contigs = contigs_of(bam)?;
     if !reads.is_empty() {
-        let parts: Vec<Vec<(Vec<u8>, Place)>> = windows(&contigs, 5_000_000)
+        let parts: Vec<Vec<(Vec<u8>, Place)>> = windows(bam, &contigs, 5_000_000)
             .into_par_iter()
             .map(|(contig, lo, hi)| {
                 let mut v = Vec::new();

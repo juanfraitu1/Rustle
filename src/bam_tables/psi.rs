@@ -184,7 +184,7 @@ pub fn psi_bunches(gtf: &str, bam: &str, ties: &Ties, out: &str, band: Band, min
     let id: HashMap<&str, u32> = names.iter().enumerate().map(|(i, n)| (n.as_str(), i as u32)).collect();
     let known = gtf_introns(gtf, &id)?;
     let pool = rustle::pool(threads)?;
-    let parts: Vec<(HashMap<Key, u64>, Vec<Tied>)> = pool.install(|| windows(&all, 20_000_000).par_iter().map(|w| scan(bam, *w, id[w.0], ties, band)).collect::<Result<_>>())?;
+    let parts: Vec<(HashMap<Key, u64>, Vec<Tied>)> = pool.install(|| windows(bam, &all, 20_000_000).par_iter().map(|w| scan(bam, *w, id[w.0], ties, band)).collect::<Result<_>>())?;
     let (mut solo, mut tied): (HashMap<Key, u64>, Vec<Tied>) = Default::default();
     for (s, t) in parts {
         s.into_iter().for_each(|(k, n)| *solo.entry(k).or_default() += n);

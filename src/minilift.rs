@@ -537,7 +537,7 @@ fn run_mm2(args: &[&str]) -> Result<()> {
 
 /// Liftoff: each gene's span cut from SOURCE (flank 0) and aligned to TARGET on its own
 fn gene_blocks(gff: &Gff, src_fa: &str, tgt_fa: &str, threads: usize, d: &str, index: Option<&str>, names: &mut Names) -> Result<HashMap<String, Vec<Block>>> {
-    let fa = IndexedFasta::open(src_fa).with_context(|| format!("open {src_fa} (needs a current .fai: samtools faidx)"))?;
+    let fa = IndexedFasta::open(src_fa).with_context(|| format!("open {src_fa} (needs a current .fai: rustle fasta-index)"))?;
     let path = format!("{d}/genes.fa");
     let mut w = std::io::BufWriter::new(std::fs::File::create(&path)?);
     for &gi in &gff.genes {

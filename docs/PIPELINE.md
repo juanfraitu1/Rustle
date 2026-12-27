@@ -1,5 +1,8 @@
 # The pipeline: products, haplotypes, multimappers, performance, data, scripts
 
+> Python scripts named below (`bench/...`, `figures/...`, `tools/NAME.py`) are not in the tree since 2026-12-24: the pipeline's are commands
+> of `rustle` (`rustle --help`), the studies' are at the tag `python-2026-12-23` (`git show python-2026-12-23:PATH`).
+
 **Terms (user 2026-12-22).** A **paralog** is any member of a family (genes, pseudogenes and gene fragments alike). A **copy** is a paralog with another paralog of its family so similar that reads start to confuse the two: >= 0.995 identity over >= 0.8 of the shorter, as a locus or as a transcript (row 2608). A **group** is a set of copies that reads cannot tell apart; its reads are counted for the group. A sequence the reads carry and the genome lacks is a "read-only sequence" until it is labelled allele or extra copy. File, column and stage names are unchanged: the label value `member` and the stage `members` mean paralog. Register rows keep the wording of their day.
 
 Consolidated 2026-12-11 from the documents named in the last column: each is one chapter here, text unchanged, headings one level down. Register rows, code comments and older text cite the former file names; search this file for the name. Each chapter opens with its own `Current state` block. For running the pipeline step by step see `docs/WALKTHROUGH.md`.
@@ -1050,7 +1053,13 @@ on A119b (human testis, CHM13) unless stated. Switches marked **identical** were
 
 ### Where the time goes
 
-Current (`all` on A119b, 72 threads, `audit/e2e0`, 2026-11-09; censat exclusion and SD down-weighting on):
+**Audit of 2026-12-26/27 (register 2640), products identical.** Passes over the BAM cut their windows by the amount of data in the index, not
+by length alone: on a human library chr13, chr15 and chr21 (rDNA arrays) hold more records than chr1, and one thread had them while the
+others waited. The two EMs (`src/em.rs`) spread each round over the threads and add in the old order, so the numbers are the same to the bit.
+`gtf-tpm` reads the BAM once for both of its counts, on all threads. The score table is parsed in parallel. Indexes are written with the BAM.
+What is left is minimap2: about 110 of 200 s on the 1 GB human test library.
+
+Before (`all` on A119b, 72 threads, `audit/e2e0`, 2026-11-09; censat exclusion and SD down-weighting on):
 
 | stage | A119b wall | what dominates |
 |---|---|---|
@@ -1714,8 +1723,8 @@ the new one — set `RUSTLE_JUNCTION_MAJORITY=0` to reproduce those numbers exac
 
 ### 1. Build
 
-Follow README.md "Install": pixi is the only thing to install, the `full` environment brings Rust, the C compiler, minimap2,
-samtools and the rest. `pixi run -e full build` puts the binaries in target/release/, where the driver looks;
+Follow README.md "Install": pixi is the only thing to install, the `full` environment brings Rust, the C compiler, minimap2
+and the rest; no Python, and samtools only for the tests. `pixi run -e full build` puts the binaries in target/release/, where the driver looks;
 `pixi run -e full test` runs the whole suite (outside pixi, tests that need minimap2 fail instead of passing silently).
 
 On a WSL2 machine with a small VHDX, build onto the big disk instead:
@@ -1904,7 +1913,7 @@ component split) — close the gap to their Table S1C. Both are opt-in flags; th
 ```sh
 S=bench/soto/soto_replication.py; W=/mnt/linuxdisk/home/juanfraitu/winloci_data/soto_replication   # laptop path; elsewhere <winloci_data>/soto_replication (docs/DATA.md)
 python3 $S genesets --out-eligible g1793.tsv --out-full g2334.tsv
-bash tools/rlock.sh heavy python3 $S edges --exon-mapback --cat-bed $W/cat_v4.bed --sd98-bed $W/sd98_v1.bed \
+python3 $S edges --exon-mapback --cat-bed $W/cat_v4.bed --sd98-bed $W/sd98_v1.bed \
     --genome $W/t2t-chm13-v1.0.fa.gz --threads 5 --out-shared exon_edges.tsv     # 12,231 edges; ~8 GB, 2-8 min
 #   (--mm2-index IDX.mmi reuses a `minimap2 -d` index; or skip the step: bench/soto/shared_exons_5154_exon_mapback.tsv
 #    is its frozen output, byte-identical on the 2026-09-29 re-run)
@@ -1922,7 +1931,7 @@ theirs; register 858 / 1085).
 **The ladder** — what the copy-number gate buys on the same edges (register 1169 / 1170; quote exact families and
 the ARI without FAM90A beside every famCN rung, the ALL-491 ARI moves ±0.035 on that one family):
 ```sh
-bash tools/rlock.sh heavy /home/juanfra/miniforge3/bin/python3 $S famcn --interval exons --samples all \
+/home/juanfra/miniforge3/bin/python3 $S famcn --interval exons --samples all \
     --cat-bed $W/cat_v4.bed --sd98-bed $W/sd98_v1.bed --wssd-dir /mnt/linuxdisk/home/juanfraitu/winloci_data/soto_wssd \
     --matrix famcn_matrix.npz --jobs 4 --out famcn_exons_268.tsv        # 269 tracks once, ~130 s, 0.6 GB; then instant:
 /home/juanfra/miniforge3/bin/python3 $S famcn --interval sd98  --samples all --matrix famcn_matrix.npz --out famcn_sd98_268.tsv
@@ -2132,7 +2141,7 @@ RUSTLE_EXCLUDE_SOFTMASK=0.9 RUSTLE_EXCLUDE_FASTA=tools/data/rdna_human.fa tools/
 RUSTLE_FAMREPS=0 RUSTLE_SOLE_CANDIDATE=1 tools/rustle_pipeline.sh all $A
 ```
 
-No stage runs Python, except the plot of `rustle usage` (`RUSTLE_PYTHON` names an interpreter with matplotlib).
+No stage runs Python.
 These lines give the commands; the figures measured with them are in the register rows named, not repeated here.
 
 ### Tandem-copy simulations: what the aligner and the pipeline do with near-identical adjacent copies (§6zg, 2026-09-24)
@@ -2268,7 +2277,7 @@ it from an assembled GTF), `missing-copy-flag` (missing copies from RNA), `as-ta
 `candidate-copies` (opt-in stage `candidates`), `gw-family-catalog` (the legacy catalog, `--legacy-catalog`), and `usage`, `graph`,
 `hap-phase`, `soto`, `minilift`; `copy-phasing` belongs to no stage. The small ones sit in three hubs, `src/utilities.rs` (reads and
 assemblies), `src/annot_utils.rs` (annotations, families, copy tables) and `src/bam_tables.rs` (BAM passes), with one file per
-command in the folder of that name. No stage runs Python; `rustle usage` draws its plots with `tools/usage_plot.py` (matplotlib).
+command in the folder of that name. No stage runs Python.
 
 `all` = assemble, families, copies, flag: `copies` extends the assembly to the multi-copy families with the near-tied multimappers,
 labels every locus and writes a per-family report (docs/FAMILIES.md); `assign` is legacy and runs only when called by name; `candidates`
@@ -2352,7 +2361,7 @@ A seventh default (2026-12-25, user, row 2631; `RUSTLE_TEMPLATE_SWITCH=0` off) d
 a direct repeat of 10 bases or more, the sign of a reverse transcriptase that jumped. Seven libraries not used to find the rule:
 precision +0.0002 to +0.0013, at most 0.1 % of the correct transcripts lost.
 
-A sixth default (2026-12-19, user, row 2511; `RUSTLE_LONG_INTRON_RIVAL=0` off; needs samtools, skipped with a warning without it): a BAM mapped with `-G 400k` reaches many real
+A sixth default (2026-12-19, user, row 2511; `RUSTLE_LONG_INTRON_RIVAL=0` off): a BAM mapped with `-G 400k` reaches many real
 introns over 200 kb (row 2415: +82 to +219 exact annotated chains) but, where a gene family sits in a cluster, also lets a read
 jump from one copy's exon to a neighbouring copy's. Such an intron is dropped (with the transcripts that carry it) when half or
 more of its primary reads have another alignment within AS 10 that has no intron over 200 kb (unspliced or a shorter splice);

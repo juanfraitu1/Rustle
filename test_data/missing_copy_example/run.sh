@@ -12,9 +12,9 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); out=${1:-run/missing_copy_example}; t=${2:-8}; tools=$here/../../tools
 mkdir -p "$out"
-if [ ! -s "$out/genome.ref.fa.fai" ]; then
+if [ ! -s "$out/reads.fq" ]; then
   gunzip -c "$here/genome.truth.fa.gz" > "$out/genome.truth.fa"; awk '/^>/{k = !/_absent_/} k' "$out/genome.truth.fa" > "$out/genome.ref.fa"
-  gunzip -c "$here/reads.fq.gz" > "$out/reads.fq"; samtools faidx "$out/genome.truth.fa"; samtools faidx "$out/genome.ref.fa"
+  gunzip -c "$here/reads.fq.gz" > "$out/reads.fq"
 fi
 for arm in ref truth; do
   g=$out/genome.$arm.fa; p=$out/$arm/x; mkdir -p "$out/$arm"

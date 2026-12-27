@@ -18,10 +18,11 @@
 use super::protein_sw::{encode, Floor, Stats};
 use super::transcript_proteins::{faa, tool};
 use anyhow::{ensure, Context, Result};
-use indexmap::IndexMap;
+use rustle::types::IndexMap;
 use rayon::prelude::*;
 use rustle::{create, int, merge_ivs, quoted, read_text, uf_find, uf_union};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use rustle::types::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
 const IDENT: f64 = 50.0;
@@ -101,7 +102,7 @@ fn label<'a>(ts: &[&'a str], top: Option<&str>, stage: &HashMap<&str, String>, c
 
 /// The first key with the largest count.
 fn commonest<'a>(keys: impl Iterator<Item = &'a str>) -> Option<(&'a str, usize)> {
-    let mut n: IndexMap<&str, usize> = IndexMap::new();
+    let mut n: IndexMap<&str, usize> = IndexMap::default();
     keys.for_each(|k| *n.entry(k).or_default() += 1);
     n.into_iter().reduce(|o, x| if x.1 > o.1 { x } else { o })
 }
@@ -116,8 +117,8 @@ pub fn run(prefix: &str, out: &str, threads: usize) -> Result<()> {
     let (table, gtf, prot) = (read_text(&format!("{prefix}.tsv"))?, read_text(&format!("{prefix}.gtf"))?, read_text(&format!("{prefix}.faa"))?);
 
     // the stage's loci: transcript -> FAMILY|LOCUS, and each family's loci
-    let mut rna: IndexMap<&str, BTreeSet<String>> = IndexMap::new();
-    let mut stage: HashMap<&str, String> = HashMap::new();
+    let mut rna: IndexMap<&str, BTreeSet<String>> = IndexMap::default();
+    let mut stage: HashMap<&str, String> = HashMap::default();
     for l in table.lines().skip(1) {
         let x: Vec<&str> = l.split('\t').collect();
         ensure!(x.len() > 2, "{prefix}.tsv: short row {l:?}");
@@ -125,8 +126,8 @@ pub fn run(prefix: &str, out: &str, threads: usize) -> Result<()> {
         rna.entry(x[1]).or_default().insert(u.clone());
         stage.insert(x[0], u);
     }
-    let mut source: HashMap<&str, &str> = HashMap::new();
-    let mut cds: IndexMap<(&str, &str), Vec<(i64, i64, &str)>> = IndexMap::new();
+    let mut source: HashMap<&str, &str> = HashMap::default();
+    let mut cds: IndexMap<(&str, &str), Vec<(i64, i64, &str)>> = IndexMap::default();
     for l in gtf.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() < 9 {
@@ -142,8 +143,8 @@ pub fn run(prefix: &str, out: &str, threads: usize) -> Result<()> {
     let source_of = |t: &str| source.get(t).copied().with_context(|| format!("{prefix}.gtf: no transcript line of {t}"));
 
     // sweep: coding pieces that overlap join their transcripts; a transcript alone in its stretch is a unit too (row 2199)
-    let (mut at, mut parent): (IndexMap<&str, usize>, Vec<usize>) = (IndexMap::new(), vec![]);
-    let mut pieces: Pieces = HashMap::new();
+    let (mut at, mut parent): (IndexMap<&str, usize>, Vec<usize>) = (IndexMap::default(), vec![]);
+    let mut pieces: Pieces = HashMap::default();
     for v in cds.values_mut() {
         v.sort_unstable();
         let (mut end, mut cur) = (-1, 0);
@@ -162,19 +163,19 @@ pub fn run(prefix: &str, out: &str, threads: usize) -> Result<()> {
             pieces.entry(t).or_default().push((a, b));
         }
     }
-    let mut stretch: IndexMap<usize, Vec<&str>> = IndexMap::new();
+    let mut stretch: IndexMap<usize, Vec<&str>> = IndexMap::default();
     for (&t, &i) in &at {
         stretch.entry(uf_find(&mut parent, i)).or_default().push(t);
     }
     let own_only = set("PF_UNIT_OWN") != "0";
-    let mut unit: IndexMap<&str, String> = IndexMap::new();
+    let mut unit: IndexMap<&str, String> = IndexMap::default();
     for ts in stretch.values() {
         let top = commonest(ts.iter().filter_map(|t| stage.get(t).map(String::as_str)));
         unit.extend(label(ts, top.map(|x| x.0), &stage, &pieces, own_only)?);
     }
     std::fs::write(format!("{out}.units.tsv"), unit.iter().map(|(t, u)| format!("{t}\t{u}\n")).collect::<String>())?;
 
-    let mut masked: HashSet<&str> = HashSet::new();
+    let mut masked: HashSet<&str> = HashSet::default();
     if let Some(bed) = Some(set("PF_MASK_BED")).filter(|b| !b.is_empty()) {
         let share = masked_share(&read_text(&bed)?, &cds)?;
         masked = share.iter().filter(|(_, (low, all))| *low as f64 >= MASKED * *all as f64).map(|(t, _)| *t).collect();
@@ -207,7 +208,7 @@ pub fn run(prefix: &str, out: &str, threads: usize) -> Result<()> {
         format!("{out}.blastp.tsv")
     };
     // linked pairs of proteins and their weight: the largest agreement x cover of a hit from the first linked one on
-    let mut weight: IndexMap<(&str, &str), f64> = IndexMap::new();
+    let mut weight: IndexMap<(&str, &str), f64> = IndexMap::default();
     let text = read_text(&hits)?;
     for l in text.lines() {
         let x: Vec<&str> = l.split('\t').collect();
@@ -226,7 +227,7 @@ pub fn run(prefix: &str, out: &str, threads: usize) -> Result<()> {
 
 /// transcript -> (coding bases inside the intervals, coding bases)
 fn masked_share<'a>(bed: &str, cds: &IndexMap<(&str, &str), Vec<(i64, i64, &'a str)>>) -> Result<BTreeMap<&'a str, (i64, i64)>> {
-    let mut iv: HashMap<&str, Vec<(i64, i64)>> = HashMap::new();
+    let mut iv: HashMap<&str, Vec<(i64, i64)>> = HashMap::default();
     for l in bed.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         ensure!(f.len() > 2, "PF_MASK_BED: short row {l:?}");
@@ -253,7 +254,7 @@ fn report<'a>(out: &str, tag: &str, rep: &IndexMap<&'a str, &'a str>, weight: &I
     let mut parent: Vec<usize> = (0..units.len()).collect();
     let links = weight.iter().filter_map(|((q, s), w)| Some((*of.get(q)?, *of.get(s)?, *w)));
     if mcl {
-        let mut edges: IndexMap<(&str, &str), f64> = IndexMap::new();
+        let mut edges: IndexMap<(&str, &str), f64> = IndexMap::default();
         for (a, b, w) in links.filter(|x| x.0 != x.1) {
             let (a, b) = (units[a], units[b]);
             let e = edges.entry((a.min(b), a.max(b))).or_insert(0.0);
@@ -267,18 +268,18 @@ fn report<'a>(out: &str, tag: &str, rep: &IndexMap<&'a str, &'a str>, weight: &I
     } else {
         links.for_each(|(a, b, _)| uf_union(&mut parent, a, b));
     }
-    let mut comp: IndexMap<usize, Vec<&str>> = IndexMap::new();
+    let mut comp: IndexMap<usize, Vec<&str>> = IndexMap::default();
     for (i, u) in units.iter().enumerate() {
         comp.entry(uf_find(&mut parent, i)).or_default().push(u);
     }
-    let (mut c, mut extra) = (IndexMap::<&str, usize>::new(), IndexMap::<&str, usize>::new());
+    let (mut c, mut extra) = (IndexMap::<&str, usize>::default(), IndexMap::<&str, usize>::default());
     for loci in rna.values() {
         let p: Vec<usize> = loci.iter().filter_map(|u| rep.get_index_of(u.as_str())).collect();
         if loci.len() < 2 || p.len() < 2 {
             *c.entry(if loci.len() < 2 { "RNA family with one transcribed locus" } else { "fewer than two loci with a protein: cannot be compared" }).or_default() += 1;
             continue;
         }
-        let mut roots: HashMap<usize, usize> = HashMap::new();
+        let mut roots: HashMap<usize, usize> = HashMap::default();
         p.iter().for_each(|&u| *roots.entry(uf_find(&mut parent, u)).or_default() += 1);
         let n = *roots.values().max().unwrap();
         *c.entry(if n == p.len() { "all its protein loci in one protein family" } else if n > 1 { "some of its protein loci linked, not all" } else { "no two of its protein loci linked" }).or_default() += 1;
@@ -327,8 +328,8 @@ mod tests {
     #[test]
     fn unit_names() {
         let ts = ["in", "far", "other"];
-        let cds: Pieces = HashMap::from([("in", vec![(100, 200)]), ("far", vec![(900, 950)]), ("other", vec![(900, 950)])]);
-        let stage = HashMap::from([("in", "F|c:50-300".to_string()), ("other", "G|c:800-990".to_string())]);
+        let cds: Pieces = HashMap::from_iter([("in", vec![(100, 200)]), ("far", vec![(900, 950)]), ("other", vec![(900, 950)])]);
+        let stage = HashMap::from_iter([("in", "F|c:50-300".to_string()), ("other", "G|c:800-990".to_string())]);
         let names = |top, own_only| label(&ts, top, &stage, &cds, own_only).unwrap().into_iter().map(|x| x.1).collect::<Vec<_>>();
         assert_eq!(names(Some("F|c:50-300"), true), ["F|c:50-300", "gene|far", "G|c:800-990"]);
         assert_eq!(names(Some("F|c:50-300"), false), ["F|c:50-300"; 3]);

@@ -19,8 +19,7 @@
 # gate9: the index packs, adds and counts on all threads and, with --gate, the first query batch is read while the index
 # is built: same index, same output, human all-vs-all index ready in 7 s instead of 13.5 s; gate10: with --dp-memo,
 # MM_DPM_SAVE=F writes the DP call table at the end and MM_DPM_LOAD=F reads one of the same build first, so a second
-# all-vs-all of one run reuses the first one's alignments: same output, famreps' CPU 1,885 -> 431 s on human). mcl_families finds it as `minimap2-gate` on PATH (or RUSTLE_MINIMAP2), and
-# tools/mm2_shard.sh runs it for any command line carrying --gate.
+# all-vs-all of one run reuses the first one's alignments: same output, famreps' CPU 1,885 -> 431 s on human). mcl_families finds it as `minimap2-gate` on PATH (or RUSTLE_MINIMAP2).
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BIN=${1:-$HOME/.local/bin}

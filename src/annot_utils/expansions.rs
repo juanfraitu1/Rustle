@@ -406,18 +406,16 @@ fn capture(cmd: &mut Command) -> Result<Vec<u8>> {
     Ok(o.stdout)
 }
 
-/// the query FASTA (samtools faidx per gene, minus strand reverse-complemented) aligned to the genome; the PAF
+/// the query FASTA (minus strand reverse-complemented) aligned to the genome; the PAF
 fn align(a: &Args, q: &IndexMap<String, (Gene, Iv)>, tmp: &Path) -> Result<Vec<u8>> {
     let fa = tmp.join("q.fa");
     let mut f = std::io::BufWriter::new(std::fs::File::create(&fa)?);
-    for (qid, (g, _)) in q {
-        let mut cmd = Command::new("samtools");
-        cmd.args(["faidx", a.ref_fasta.as_ref().unwrap_or(&a.fasta), &format!("{}:{}-{}", g.contig, g.s + 1, g.e)]);
+    let at: Vec<String> = q.values().map(|(g, _)| format!("{}:{}-{}", g.contig, g.s + 1, g.e)).collect();
+    for ((qid, (g, _)), mut seq) in q.iter().zip(rustle::bam_file::fasta_regions(a.ref_fasta.as_ref().unwrap_or(&a.fasta), &at)?) {
         if g.strand == "-" {
-            cmd.arg("-i");
+            seq = rustle::seq_utils::revcomp_keep_case(&seq);
         }
-        let seq = String::from_utf8(capture(&mut cmd)?)?;
-        writeln!(f, ">{qid}\n{}", seq.split('\n').skip(1).map(|l| l.trim_end_matches('\r')).collect::<String>())?;
+        writeln!(f, ">{qid}\n{}", String::from_utf8(seq)?)?;
     }
     f.flush()?;
     capture(Command::new("minimap2").args(MM2).args(["-p", &a.secondary_ratio, "-t", &a.threads, &a.fasta]).arg(&fa))
@@ -426,7 +424,7 @@ fn align(a: &Args, q: &IndexMap<String, (Gene, Iv)>, tmp: &Path) -> Result<Vec<u
 pub fn run(a: Args) -> Result<()> {
     for f in [Some(&a.fasta), a.ref_fasta.as_ref()].into_iter().flatten() {
         if !Path::new(&format!("{f}.fai")).exists() {
-            bail!("[expansions] {f}.fai missing: run samtools faidx {f}");
+            bail!("[expansions] {f}.fai missing: run `rustle fasta-index` {f}");
         }
     }
     let own = a.ref_fasta.as_ref().is_none_or(|r| *r == a.fasta); // names and places of the annotation hold in --fasta

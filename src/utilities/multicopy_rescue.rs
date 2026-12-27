@@ -10,9 +10,10 @@
 //!     reads_max (the split is the locus's, not the transcript's). GROUPS.tsv = one line per tie group: loci, molecules
 //!     placed in it, tied molecules, min_expressed = max(1, loci with >= 2 placed molecules) .. max_expressed = its loci.
 use anyhow::{anyhow, bail, Context, Result};
-use indexmap::IndexMap;
+use rustle::types::IndexMap;
 use rustle::{put_file as put, quoted, read_text as read};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use rustle::types::{HashMap, HashSet};
+use std::collections::BTreeSet;
 
 /// (column -> index, rows) of a tab-separated table with a header line.
 fn table<'a>(text: &'a str, path: &str) -> Result<(HashMap<&'a str, usize>, Vec<Vec<&'a str>>)> {
@@ -52,7 +53,7 @@ pub fn select(base: &str, cand: &str, copies: &str, out: &str, tsv: &str) -> Res
     let have: HashSet<&str> = cand_text.lines().filter_map(|l| quoted(l, "gene_id \"")).collect();
     let keep: BTreeSet<&str> = of.iter().filter(|(g, k)| have.contains(*g) && fam[*k].len() >= 2).map(|(g, _)| *g).collect();
     let id = |a: &'_ str, key: &str| quoted(a, key).map(str::to_string).with_context(|| format!("{cand}: a line without {key}...\""));
-    let mut exons: HashMap<String, usize> = HashMap::new();
+    let mut exons: HashMap<String, usize> = HashMap::default();
     for l in cand_text.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         if *f.get(2).with_context(|| format!("{cand}: a line with fewer than 3 fields"))? == "exon" {
@@ -134,7 +135,7 @@ pub fn annotate(gtf: &str, eq: &str, out: &str, groups: &str) -> Result<(usize, 
         n += 1;
     }
     put(out, &text)?;
-    let mut gr: IndexMap<&str, Vec<&Vec<&str>>> = IndexMap::new();
+    let mut gr: IndexMap<&str, Vec<&Vec<&str>>> = IndexMap::default();
     for e in loc.values().copied().filter(|e| e[group] != ".") {
         gr.entry(e[group]).or_default().push(e);
     }

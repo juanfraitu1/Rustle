@@ -89,6 +89,7 @@ fn assemble_with(tag: &str, flags: &[&str], env: &[(&str, &str)], fai: Option<&s
     common::stub_rustle(&bin);
     let (bam, fasta, out) = (dir.join("reads.bam"), dir.join("g.fa"), dir.join("run"));
     std::fs::write(&bam, "").unwrap();
+    std::fs::write(dir.join("reads.bam.bai"), "x").unwrap();
     std::fs::write(&fasta, "").unwrap();
     if let Some(fai) = fai {
         std::fs::write(dir.join("g.fa.fai"), fai).unwrap();
@@ -764,6 +765,7 @@ fn all_passes_its_pool_to_the_child_assemble() {
     common::stub_rustle(&bin);
     let (bam, fasta, out) = (dir.join("reads.bam"), dir.join("g.fa"), dir.join("run"));
     std::fs::write(&bam, "").unwrap();
+    std::fs::write(dir.join("reads.bam.bai"), "x").unwrap();
     std::fs::write(&fasta, "").unwrap();
     std::fs::write(dir.join("g.fa.fai"), FAI).unwrap();
     let stub_log = dir.join("stub.log");

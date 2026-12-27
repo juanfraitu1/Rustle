@@ -497,6 +497,66 @@ pub enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
+    /// SAM text on stdin (minimap2 -a) -> OUT.bam in coordinate order and OUT.bam.bai; prints the number of primary alignments.
+    BamSort {
+        out: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        /// memory for the records, in GB, at most half of what the machine has free; more input goes through files beside OUT
+        #[arg(long, default_value_t = 16)]
+        mem_gb: usize,
+    },
+    /// Write BAM.bai.
+    BamIndex {
+        bam: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// Sorted BAMs of the same genome -> one sorted BAM and its index.
+    BamMerge {
+        out: String,
+        #[arg(required = true)]
+        bams: Vec<String>,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// Records on the regions of a BED (each once), of the reads named in a file, without some flags -> OUT.bam and its index.
+    BamSelect {
+        bam: String,
+        out: String,
+        #[arg(long)]
+        bed: Option<String>,
+        /// one read name per line
+        #[arg(long)]
+        names: Option<String>,
+        /// leave out records with any of these flags (2304 = all but the primary line of a read)
+        #[arg(long, default_value_t = 0)]
+        exclude: u16,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// The reads of a BAM as FASTQ on stdout, each once, as they were sequenced.
+    BamFastq {
+        bam: String,
+        /// only the reads' names, one per line
+        #[arg(long)]
+        names: bool,
+        /// the name of every record instead: also reads that have only a secondary alignment in this BAM
+        #[arg(long, conflicts_with = "names")]
+        record_names: bool,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+    },
+    /// Contig, length and records (mapped and unmapped) from the header and the index; --primary counts primary alignments, reading the BAM.
+    BamContigs {
+        bam: String,
+        #[arg(long)]
+        primary: bool,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
+    /// Write FASTA.fai.
+    FastaIndex { fasta: String },
     /// BED12 of the reads for `flair collapse -q`, as `flair align` writes it, from an existing BAM: FLAIR sees the other tools' alignments.
     BamToBed12 { bam: String, bed: String },
     /// A copy of the BAM without the reads of the regions of a BED (rRNA arrays, other repeats): the driver's --avoid.
@@ -509,8 +569,64 @@ pub enum Cmd {
     },
 }
 
+/// `bam-contigs`
+fn bam_contigs(bam: &str, primary: bool, threads: usize) -> Result<String> {
+    let counts: Vec<String> = if primary {
+        let mut r = rustle::bam_file::Raw::open(bam, threads)?;
+        let (mut n, mut b) = (vec![0usize; r.contigs.len()], Vec::new());
+        while r.next(&mut b)? {
+            let p = rustle::bam_file::place(&b);
+            if p.tid >= 0 && rustle::bam_file::flag(&b) & 0x904 == 0 {
+                n[p.tid as usize] += 1;
+            }
+        }
+        n.iter().map(|x| x.to_string()).collect()
+    } else if std::path::Path::new(&format!("{bam}.bai")).exists() {
+        rustle::bam::contig_record_counts(bam)?.iter().map(|x| x.1.map_or("NA".into(), |n| n.to_string())).collect()
+    } else {
+        vec!["NA".into(); rustle::bam::contig_lengths(bam)?.len()]
+    };
+    Ok(rustle::bam::contig_lengths(bam)?.iter().zip(counts).map(|((c, l), n)| format!("{c}\t{l}\t{n}\n")).collect())
+}
+
 pub fn main(argv: Vec<String>) -> Result<()> {
+    use rustle::bam_file;
     match Cli::parse_from(argv).cmd {
+        Cmd::BamSort { out, threads, mem_gb } => {
+            let n = rustle::pool(threads)?.install(|| bam_file::sort(std::io::stdin(), &out, (mem_gb.max(1) << 30).min((rustle::free_memory() / 2).max(1 << 28))))?;
+            println!("{n}");
+            Ok(())
+        }
+        Cmd::BamIndex { bam, threads } => bam_file::index(&bam, threads),
+        Cmd::BamMerge { out, bams, threads } => rustle::pool(threads)?.install(|| bam_file::merge(&bams, bam_file::joined_header(&bams)?.as_bytes(), &out)),
+        Cmd::BamSelect { bam, out, bed, names, exclude, threads } => {
+            let bed = bed.map(|p| -> Result<Vec<(String, i64, i64)>> {
+                let t = std::fs::read_to_string(&p).with_context(|| format!("read {p}"))?;
+                t.lines().filter(|l| !l.is_empty()).map(|l| {
+                    let f: Vec<&str> = l.split('\t').collect();
+                    anyhow::ensure!(f.len() >= 3, "{p}: not a BED line: {l}");
+                    Ok((f[0].to_string(), int(f[1])?, int(f[2])?))
+                }).collect()
+            }).transpose()?;
+            let names = names.map(|p| std::fs::read(&p).with_context(|| format!("read {p}"))).transpose()?;
+            let names: Option<HashSet<Vec<u8>>> = names.map(|t| t.split(|c| *c == b'\n').filter(|l| !l.is_empty()).map(<[u8]>::to_vec).collect());
+            let n = rustle::pool(threads)?.install(|| bam_file::select(&bam, &out, bed.as_deref(), names.as_ref(), exclude, threads.min(16)))?;
+            eprintln!("bam-select: {n} records -> {out}");
+            Ok(())
+        }
+        Cmd::BamFastq { bam, names, record_names, threads } => {
+            let mut w = BufWriter::with_capacity(1 << 20, std::io::stdout().lock());
+            if record_names { bam_file::record_names(&bam, threads, &mut w)? } else { bam_file::fastq(&bam, names, threads, &mut w)? }
+            Ok(w.flush()?)
+        }
+        Cmd::BamContigs { bam, primary, threads } => {
+            print!("{}", bam_contigs(&bam, primary, threads)?);
+            Ok(())
+        }
+        Cmd::FastaIndex { fasta } => {
+            anyhow::ensure!(!fasta.ends_with(".gz"), "{fasta} is compressed: decompress it first"); // no step reads a compressed genome
+            bam_file::fasta_index(&fasta)
+        }
         Cmd::TieTable { gtf, bam, tab, out, threads } => tie_table(&gtf, &bam, &tab, &out, threads, false).map(|_| ()),
         Cmd::CapStage { gtf, bam, fasta, out, threads, check_only, ends, ends_out } => cap_stage(&gtf, &bam, &fasta, &out, threads, check_only, ends, ends_out.as_deref()),
         Cmd::PsvColumn { gtf, ties, bam, out, threads } => psv_column(&gtf, &ties, &bam, &out, threads),
@@ -681,8 +797,8 @@ const OUTSIDE: u32 = u32::MAX;
 use rustle::open_text as lines;
 
 /// The windows of every contig of `contigs` (name, length): (contig, lo, hi), 0-based half-open, in header order.
-fn windows(contigs: &[(String, u64)], step: u64) -> Vec<(&str, u64, u64)> {
-    contigs.iter().flat_map(|(c, n)| (0..*n).step_by(step as usize).map(move |lo| (c.as_str(), lo, (lo + step).min(*n)))).collect()
+fn windows<'a>(bam: &str, contigs: &'a [(String, u64)], step: u64) -> Vec<(&'a str, u64, u64)> {
+    contigs.iter().flat_map(|(c, n)| rustle::bam::windows(bam, c, *n, step).into_iter().map(move |(lo, hi)| (c.as_str(), lo, hi))).collect()
 }
 
 /// Contig names and lengths of a BAM, in header order.
@@ -696,42 +812,6 @@ pub(crate) fn fetch(bam: &str, contig: &str, a: i64, z: i64, mut f: impl FnMut(&
     rustle::bam::records_before(bam, contig, a as u64, 0, z.max(0) as u64, |r, start| {
         if r.flags().is_unmapped() || rustle::bam::cigar_introns(start, r)?.1 <= a { Ok(()) } else { f(r, start) }
     })
-}
-
-/// `out` = the BAM with each record given to `f` as its bytes (with the four of its length), which writes what is to stand there.
-fn copy_bam(bam: &str, out: &str, threads: usize, mut f: impl FnMut(&mut Vec<u8>, &mut dyn Write) -> Result<()>) -> Result<()> {
-    use std::io::Read;
-    let workers = std::num::NonZeroUsize::new((threads / 2).max(1)).unwrap();
-    let file = BufReader::with_capacity(1 << 20, std::fs::File::open(bam).with_context(|| format!("open {bam}"))?);
-    let mut r = BufReader::with_capacity(1 << 20, noodles_bgzf::MultithreadedReader::with_worker_count(workers, file));
-    let mut w = noodles_bgzf::MultithreadedWriter::with_worker_count(workers, std::fs::File::create(out).with_context(|| format!("write {out}"))?);
-    let mut buf = Vec::new();
-    // `n` bytes copied; the last four of them as a number
-    let mut copy = |r: &mut dyn Read, w: &mut dyn Write, n: usize| -> Result<usize> {
-        buf.resize(n, 0);
-        r.read_exact(&mut buf)?;
-        w.write_all(&buf)?;
-        Ok(if n >= 4 { u32::from_le_bytes(buf[n - 4..].try_into()?) as usize } else { 0 })
-    };
-    let text = copy(&mut r, &mut w, 8)?; // magic, length of the header text
-    copy(&mut r, &mut w, text)?;
-    for _ in 0..copy(&mut r, &mut w, 4)? {
-        let n = copy(&mut r, &mut w, 4)?;
-        copy(&mut r, &mut w, n + 4)?; // name, length
-    }
-    let mut b = Vec::new();
-    while !r.fill_buf()?.is_empty() {
-        // one record with its four bytes of length; then: 4 contig, 8 position, 12 length of the name, 13 mapping quality, 18 flag, 36 name
-        b.resize(4, 0);
-        r.read_exact(&mut b)?;
-        let n = u32::from_le_bytes(b[..4].try_into()?) as usize;
-        anyhow::ensure!(n >= 32, "{bam}: a record of {n} bytes");
-        b.resize(4 + n, 0);
-        r.read_exact(&mut b[4..])?;
-        f(&mut b, &mut w)?;
-    }
-    w.finish()?;
-    Ok(())
 }
 
 /// A sorted SAM text as an indexed BAM.
@@ -841,26 +921,9 @@ fn load_loci(gtf: &str) -> Result<Loci> {
     Ok(Loci { names, gex, junc })
 }
 
-/// eq_classes.load_ties for `ms` and the 10-wide band: {read: best score} for the reads a second record can tie or whose
-/// primary is not their best record.
+/// [`eq_classes::load_ties`] with the band of 10: read -> best score
 fn load_ties(tab: &str) -> Result<HashMap<Vec<u8>, i64>> {
-    let mut out = HashMap::new();
-    for l in lines(tab)?.lines() {
-        let l = l?;
-        if l.starts_with('#') {
-            continue;
-        }
-        let f: Vec<&str> = l.split('\t').collect();
-        if f.len() <= 8 {
-            eprintln!("eq_classes: {tab} has no ms columns ({} fields); rebuild it with as_table or pass --score AS", f.len());
-            std::process::exit(1);
-        }
-        let (b, s) = (int(f[6])?, int(f[7])?);
-        if b > 0 && (s >= b - BAND || f[8] == "NA" || int(f[8])? < b) {
-            out.insert(f[0].as_bytes().to_vec(), b); // NA: the BAM holds only secondaries of the molecule
-        }
-    }
-    Ok(out)
+    Ok(eq_classes::load_ties(tab, eq_classes::Band { window: BAND as f64, ratio: None })?.into_iter().map(|(q, t)| (q, t.0)).collect())
 }
 
 /// One record as the scan needs it.
@@ -1067,7 +1130,7 @@ fn tie_table(gtf: &str, bam: &str, tab: &str, out: &str, threads: usize, quiet_r
     let by_junctions = std::env::var("RUSTLE_LOCUS_BY_JUNCTIONS").map_or(true, |v| v != "0");
     let contigs = contigs_of(bam)?;
     let pool = rustle::pool(threads)?;
-    let parts: Vec<Part> = pool.install(|| windows(&contigs, 20_000_000).par_iter().map(|w| scan(bam, *w, &loci, &ties, by_junctions)).collect::<Result<_>>())?;
+    let parts: Vec<Part> = pool.install(|| windows(bam, &contigs, 20_000_000).par_iter().map(|w| scan(bam, *w, &loci, &ties, by_junctions)).collect::<Result<_>>())?;
     let mut placed: HashMap<u32, u64> = HashMap::new();
     let mut prim: HashSet<(&[u8], u32)> = HashSet::new(); // (read, locus) of the primaries listed: the column `primary`
     for (pl, pairs) in &parts {
@@ -1194,7 +1257,7 @@ fn end_choice(gtf: &str, bam: &str, out: &str, which: &str, threads: usize, fast
     type Ends = HashMap<Vec<Iv>, (Vec<i64>, Vec<i64>)>;
     let contigs: Vec<(String, u64)> = contigs_of(bam)?.into_iter().filter(|(c, _)| want.contains_key(c.as_str())).collect();
     let pool = rustle::pool(threads)?;
-    let jobs = windows(&contigs, 5_000_000);
+    let jobs = windows(bam, &contigs, 5_000_000);
     let scanned: Vec<Ends> = pool.install(|| {
         jobs.par_iter()
             .map(|&(c, lo, hi)| -> Result<Ends> {
@@ -1394,7 +1457,7 @@ fn cap_stage(gtf: &str, bam: &str, fasta: &str, out: &str, threads: usize, check
         .collect();
     // the only chains `build` looks up: every model chain and each of its prefixes / suffixes (other read chains are not held)
     let want: HashMap<&str, HashSet<&[Iv]>> = names.iter().map(|c| (*c, chains[c].keys().flat_map(|k| (0..k.len()).flat_map(move |i| [&k[i..], &k[..=i]])).collect())).collect();
-    let jobs = windows(&contigs, 5_000_000);
+    let jobs = windows(bam, &contigs, 5_000_000);
     let pool = rustle::pool(threads)?;
     let parts: Vec<CapCounts> = pool.install(|| {
         jobs.par_iter()
@@ -2256,20 +2319,23 @@ fn provenance(gtf: &str, bam: &str, out: &str, fasta: Option<&str>, tab: Option<
     let mut total: indexmap::IndexMap<usize, u64> = Default::default();
     let none: Vec<PTx> = Vec::new();
     let pair = |(j, k): &(Iv, Iv)| format!("{}-{}>{}-{}", j.0 + 1, j.1, k.0 + 1, k.1);
-    // contigs in batches of 500 Mb: the windows of a batch run together (one contig at a time leaves most threads idle),
-    // and only a batch's rows are held at once
+    // contigs in batches of about 4 million records (1 to 2 GB of rows): the windows of a batch run together, and only a batch's rows
+    // are held at once. Batches of 500 Mb left most threads waiting for the last window six times on a human library (audit 2026-12-26)
     let mut batches: Vec<Vec<(String, u64)>> = vec![Vec::new()];
-    for c in &contigs {
-        if batches.last().unwrap().iter().map(|x| x.1).sum::<u64>() >= 500_000_000 {
+    let mut held = 0;
+    for (c, (_, n)) in contigs.iter().zip(rustle::bam::contig_record_counts(bam)?) {
+        if held >= 4_000_000 {
             batches.push(Vec::new());
+            held = 0;
         }
+        held += n.unwrap_or(4_000_000);
         batches.last_mut().unwrap().push(c.clone());
     }
     for batch in &batches {
         let of: HashMap<&str, usize> = batch.iter().enumerate().map(|(i, c)| (c.0.as_str(), i)).collect();
         let lists: Vec<&Vec<PTx>> = batch.iter().map(|c| txs.get(&c.0).unwrap_or(&none)).collect();
         let indexes: Vec<[StrandIndex; 2]> = lists.iter().map(|t| [strand_index(t, "+"), strand_index(t, "-")]).collect();
-        let jobs = windows(batch, 5_000_000);
+        let jobs = windows(bam, batch, 5_000_000);
         type Ends = HashMap<(bool, Vec<Iv>), HashSet<Iv>>;
         // pass 1: every primary alignment that starts in the window, placed
         let parts: Vec<(Vec<PRow>, Ends)> = pool.install(|| {
@@ -2648,41 +2714,13 @@ fn em_weighted(classes: &[(Vec<(&str, f64)>, f64)], placed: &HashMap<String, i64
         return (HashMap::new(), 0, 0.0);
     }
     let ix: HashMap<&str, usize> = names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
-    let (mut ci, mut li, mut w, mut nc) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (k, (c, n)) in classes.iter().enumerate() {
-        for (l, x) in c {
-            ci.push(k);
-            li.push(ix[l]);
-            w.push(*x);
-            nc.push(*n);
-        }
-    }
-    let sums = |at: &[usize], v: &[f64], len: usize| {
-        let mut out = vec![0.0; len];
-        at.iter().zip(v).for_each(|(i, x)| out[*i] += x);
-        out
-    };
     let p: Vec<f64> = names.iter().map(|l| placed.get(*l).copied().unwrap_or(0) as f64).collect();
-    let wsum = sums(&ci, &w, classes.len());
-    let flat: Vec<f64> = w.iter().zip(&ci).map(|(x, k)| x / wsum[*k]).collect();
-    let step = |share: &[f64]| -> Vec<f64> {
-        let add = sums(&li, &nc.iter().zip(share).map(|(n, s)| n * s).collect::<Vec<_>>(), names.len());
-        p.iter().zip(add).map(|(a, b)| a + b).collect()
-    };
-    let mut theta = step(&flat);
-    let (mut r, mut d) = (0, 0.0);
-    while r < rounds {
-        r += 1;
-        let x: Vec<f64> = li.iter().zip(&w).map(|(l, w)| theta[*l] * w).collect();
-        let z = sums(&ci, &x, classes.len());
-        let share: Vec<f64> = (0..x.len()).map(|i| if z[ci[i]] > 0.0 { x[i] / z[ci[i]] } else { flat[i] }).collect();
-        let new = step(&share);
-        d = new.iter().zip(&theta).map(|(a, b)| (a - b).abs()).fold(f64::MIN, f64::max);
-        theta = new;
-        if d < tol {
-            break;
-        }
+    let mut em = rustle::em::Classes::default();
+    for (c, n) in classes.iter().filter(|(c, _)| !c.is_empty()) {
+        let sum = c.iter().fold(0.0, |a, x| a + x.1);
+        em.push(*n, c.iter().map(|(l, w)| (ix[l], *w, n * (w / sum))));
     }
+    let (theta, r, d) = em.run(&p, rounds, tol, |n, t, w, z| n * (t * w / z));
     (names.iter().map(|n| n.to_string()).zip(theta).collect(), r, d)
 }
 
@@ -2806,7 +2844,7 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
     }
     let weighted: Vec<(Vec<(&str, f64)>, f64)> = by_weight.into_iter().map(|(c, n)| (c.into_iter().map(|(l, x)| (l, f64::from_bits(x))).collect(), n)).collect();
     let limit = rustle::env_parse("RUSTLE_EM_ROUNDS", 5000usize);
-    let (theta, rounds, step) = em_weighted(&weighted, &placed, limit, 1e-6);
+    let (theta, rounds, step) = rustle::pool(threads)?.install(|| em_weighted(&weighted, &placed, limit, 1e-6));
     if let Some(p) = shares {
         let mut w = flate2::write::GzEncoder::new(BufWriter::new(std::fs::File::create(format!("{p}.tmp")).with_context(|| format!("create {p}.tmp"))?), flate2::Compression::new(3));
         writeln!(w, "read\tlocus\tgap\tshare")?;
@@ -2891,7 +2929,7 @@ mod tests {
         assert_eq!(loci.name(locus_of(&loci, "c", &spliced, true)), "B"); // no locus holds the intron
         assert_eq!(loci.name(locus_of(&loci, "other", &spliced, true)), "outside");
         let two = [("a".to_string(), 45u64), ("b".to_string(), 20)];
-        assert_eq!(windows(&two, 20), vec![("a", 0, 20), ("a", 20, 40), ("a", 40, 45), ("b", 0, 20)]);
+        assert_eq!(windows("no.bam", &two, 20), vec![("a", 0, 20), ("a", 20, 40), ("a", 40, 45), ("b", 0, 20)]);
         assert_eq!(json_str("/a b/\"x\"\\é"), "\"/a b/\\\"x\\\"\\\\\\u00e9\"");
     }
 

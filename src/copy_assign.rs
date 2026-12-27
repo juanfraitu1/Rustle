@@ -7720,7 +7720,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     {
         let fai_path = format!("{}.fai", args.fasta);
         let fai = std::fs::read_to_string(&fai_path)
-            .with_context(|| format!("{fai_path} missing or unreadable: index the genome first (samtools faidx {})", args.fasta))?;
+            .with_context(|| format!("{fai_path} missing or unreadable: index the genome first (rustle fasta-index {})", args.fasta))?;
         let lens: std::collections::HashMap<&str, u64> = fai
             .lines()
             .filter_map(|l| {
@@ -8057,7 +8057,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     if let (Some(b), Some(i)) = (mtime(&args.bam), mtime(&format!("{}.bai", args.bam))) {
         if i < b {
             // a warning only: copied files often have unordered times
-            eprintln!("[copy_assign] WARNING: {0}.bai is older than {0}: if the BAM was rewritten, rerun `samtools index`", args.bam);
+            eprintln!("[copy_assign] WARNING: {0}.bai is older than {0}: if the BAM was rewritten, rerun `rustle bam-index`", args.bam);
         }
     }
     let bam_cache = match BamIndexCache::open(&args.bam) {
@@ -14090,22 +14090,19 @@ mod tests {
         assert_eq!(s["T"], ("-".to_string(), vec![(101, 200), (501, 600)], 7));
     }
 
+    /// the lines of one transcript on chr1
+    fn transcript_lines(tid: &str, gene: &str, strand: &str, reads: u64, exons: &[(i64, i64)]) -> Vec<String> {
+        let at = format!("gene_id \"{gene}\"; transcript_id \"{tid}\";");
+        let (a, z) = (exons[0].0, exons[exons.len() - 1].1);
+        let mut v = vec![format!("chr1\trustle\ttranscript\t{a}\t{z}\t.\t{strand}\t.\t{at} reads \"{reads}\";")];
+        v.extend(exons.iter().zip(1..).map(|((s, e), k)| format!("chr1\trustle\texon\t{s}\t{e}\t.\t{strand}\t.\t{at} exon_number \"{k}\";")));
+        v
+    }
+
     #[test]
     fn polish_drops_unsupported_fragments_and_bare_mono_loci() {
         fn gtf(tid: &str, reads: u64, exons: &[(i64, i64)]) -> Vec<String> {
-            let at = format!("gene_id \"g_{tid}\"; transcript_id \"{tid}\";");
-            let mut v = vec![format!(
-                "chr1\trustle\ttranscript\t{}\t{}\t.\t+\t.\t{at} reads \"{reads}\";",
-                exons[0].0,
-                exons[exons.len() - 1].1
-            )];
-            for (k, (s, e)) in exons.iter().enumerate() {
-                v.push(format!(
-                    "chr1\trustle\texon\t{s}\t{e}\t.\t+\t.\t{at} exon_number \"{}\";",
-                    k + 1
-                ));
-            }
-            v
+            transcript_lines(tid, &format!("g_{tid}"), "+", reads, exons)
         }
         let build = || {
             let mut l = Vec::new();
@@ -14166,19 +14163,7 @@ mod tests {
     #[test]
     fn polish_isoform_fraction_drops_minor_flows_but_keeps_the_dominant() {
         fn gtf(tid: &str, gene: &str, reads: u64, exons: &[(i64, i64)]) -> Vec<String> {
-            let at = format!("gene_id \"{gene}\"; transcript_id \"{tid}\";");
-            let mut v = vec![format!(
-                "chr1\trustle\ttranscript\t{}\t{}\t.\t+\t.\t{at} reads \"{reads}\";",
-                exons[0].0,
-                exons[exons.len() - 1].1
-            )];
-            for (k, (s, e)) in exons.iter().enumerate() {
-                v.push(format!(
-                    "chr1\trustle\texon\t{s}\t{e}\t.\t+\t.\t{at} exon_number \"{}\";",
-                    k + 1
-                ));
-            }
-            v
+            transcript_lines(tid, gene, "+", reads, exons)
         }
         let build = || {
             let mut l = Vec::new();
@@ -14230,19 +14215,7 @@ mod tests {
     #[test]
     fn polish_fuzzy_junction_merges_near_duplicates() {
         fn gtf(tid: &str, reads: u64, exons: &[(i64, i64)]) -> Vec<String> {
-            let at = format!("gene_id \"g_{tid}\"; transcript_id \"{tid}\";");
-            let mut v = vec![format!(
-                "chr1\trustle\ttranscript\t{}\t{}\t.\t+\t.\t{at} reads \"{reads}\";",
-                exons[0].0,
-                exons[exons.len() - 1].1
-            )];
-            for (k, (s, e)) in exons.iter().enumerate() {
-                v.push(format!(
-                    "chr1\trustle\texon\t{s}\t{e}\t.\t+\t.\t{at} exon_number \"{}\";",
-                    k + 1
-                ));
-            }
-            v
+            transcript_lines(tid, &format!("g_{tid}"), "+", reads, exons)
         }
         let tids = |l: &[String]| -> Vec<String> {
             l.iter()
@@ -14461,19 +14434,7 @@ mod tests {
     #[test]
     fn polish_overlap_and_ism_escape() {
         fn gtf(tid: &str, strand: &str, reads: u64, exons: &[(i64, i64)]) -> Vec<String> {
-            let at = format!("gene_id \"g_{tid}\"; transcript_id \"{tid}\";");
-            let mut v = vec![format!(
-                "chr1\trustle\ttranscript\t{}\t{}\t.\t{strand}\t.\t{at} reads \"{reads}\";",
-                exons[0].0,
-                exons[exons.len() - 1].1
-            )];
-            for (k, (s, e)) in exons.iter().enumerate() {
-                v.push(format!(
-                    "chr1\trustle\texon\t{s}\t{e}\t.\t{strand}\t.\t{at} exon_number \"{}\";",
-                    k + 1
-                ));
-            }
-            v
+            transcript_lines(tid, &format!("g_{tid}"), strand, reads, exons)
         }
         let tids = |l: &[String]| -> Vec<String> {
             l.iter()

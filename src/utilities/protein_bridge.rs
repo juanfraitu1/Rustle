@@ -10,9 +10,10 @@
 use super::protein_members::queries;
 use super::transcript_proteins::tool;
 use anyhow::{Context, Result};
-use indexmap::IndexMap;
+use rustle::types::IndexMap;
 use rustle::{create, int, quoted, read_text};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustle::types::{HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::io::Write;
 
 #[derive(clap::Args)]
@@ -47,7 +48,7 @@ impl Tx<'_> {
 }
 
 fn transcripts(gtf: &str) -> Result<IndexMap<&str, Tx<'_>>> {
-    let (mut txs, mut genes) = (IndexMap::new(), HashMap::new());
+    let (mut txs, mut genes) = (IndexMap::default(), HashMap::default());
     for l in gtf.lines() {
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() < 9 {
@@ -128,7 +129,7 @@ pub fn run(a: Args) -> Result<()> {
     [bare_gtf, fa, query].iter().try_for_each(std::fs::remove_file)?;
 
     let (links, floor) = best_links(&text, &txs, a.cover)?;
-    let mut fam: HashMap<String, String> = HashMap::new();
+    let mut fam: HashMap<String, String> = HashMap::default();
     let mut table = String::from("family_id\tchrom\tstrand\texons\n");
     for l in union.lines().skip(1) {
         table += &format!("{l}\n");
@@ -167,9 +168,9 @@ mod tests {
     #[test]
     fn links_floor_and_bare_loci() {
         let t = |gene, strand, exons| Tx { gene, chrom: "c", strand, exons };
-        let txs = IndexMap::from([("b1", t("B", "+", vec![(0, 300)])), ("b2", t("B", "+", vec![(200, 900), (0, 100)])), ("n1", t("N", "-", vec![(0, 500)])),
+        let txs = IndexMap::from_iter([("b1", t("B", "+", vec![(0, 300)])), ("b2", t("B", "+", vec![(200, 900), (0, 100)])), ("n1", t("N", "-", vec![(0, 500)])),
                                   ("p1", t("P", "+", vec![(5000, 5600)])), ("s1", t("S", "+", vec![(9000, 9500)]))]);
-        assert_eq!(bare(&txs, &HashSet::from(["p1"]), &HashSet::from(["S"])), HashSet::from(["B", "N"]));
+        assert_eq!(bare(&txs, &HashSet::from_iter(["p1"]), &HashSet::from_iter(["S"])), HashSet::from_iter(["B", "N"]));
         assert_eq!(txs["b2"].key(), "c\t+\t0-100,200-900");
         let paf = ["q\t200\t0\t150\t+\tb2\t800\t0\t450\t100\t150\t0\tAS:i:400", "q2\t200\t0\t190\t+\tb1\t300\t0\t300\t90\t190\t0\tAS:i:300",
                    "q\t200\t0\t60\t+\tb1\t300\t0\t180\t50\t60\t0\tAS:i:900",   // covers 0.30 of the protein: out

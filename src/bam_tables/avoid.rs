@@ -9,6 +9,7 @@
 use crate::annot_utils::{bed_bases, merged_bed};
 use anyhow::{ensure, Context, Result};
 use rayon::prelude::*;
+use rustle::bam_file::{Out, Raw};
 use std::collections::{HashMap, HashSet};
 
 type Bed = HashMap<String, (Vec<i64>, Vec<i64>)>;
@@ -39,7 +40,7 @@ fn select(bam: &str, bedpath: &str, out: &str, threads: usize) -> Result<Counts>
     let there: Vec<(String, u64)> = contigs.iter().filter(|(c, _)| bed.contains_key(c)).cloned().collect();
     ensure!(!there.is_empty(), "no contig of {bedpath} is in {bam}: another genome, other contig names, or no BED");
     let part: Vec<Vec<Vec<u8>>> = rustle::pool(threads)?.install(|| {
-        super::windows(&there, 20_000_000)
+        super::windows(bam, &there, 20_000_000)
             .into_par_iter()
             .map(|(c, lo, hi)| {
                 let mut v = Vec::new();
@@ -57,32 +58,37 @@ fn select(bam: &str, bedpath: &str, out: &str, threads: usize) -> Result<Counts>
     let names: HashSet<Vec<u8>> = part.into_iter().flatten().collect();
     let tmp = format!("{out}.tmp.{}", std::process::id());
     let mut n = Counts { reads: 0, avoided: 0, other: 0 };
-    let done = super::copy_bam(bam, &tmp, threads, |b, w| {
-        let mut rec = noodles_bam::Record::default();
-        noodles_bam::io::Reader::from(&b[..]).read_record(&mut rec)?;
-        let f = rec.flags();
-        let primary = !(f.is_unmapped() || f.is_secondary() || f.is_supplementary());
-        n.reads += primary as usize;
-        if rec.name().is_some_and(|q| names.contains(&q[..])) {
-            n.avoided += primary as usize;
-            return Ok(());
-        }
-        if !primary && !f.is_unmapped() {
-            let c = rec.reference_sequence_id().transpose()?.context("a mapped record without a contig")?;
-            let start = usize::from(rec.alignment_start().transpose()?.context("a mapped record without a position")?) as i64 - 1;
-            if inside(&bed, &contigs[c].0, start, &rec)? {
-                n.other += 1;
-                return Ok(());
+    let done = rustle::pool(threads)?.install(|| {
+        let mut r = Raw::open(bam, (threads / 2).max(1))?;
+        let mut w = Out::create(&tmp, &r.text, &r.contigs, noodles_bgzf::writer::CompressionLevel::default())?;
+        let mut b = Vec::new();
+        while r.next(&mut b)? {
+            let mut rec = noodles_bam::Record::default();
+            noodles_bam::io::Reader::from(&b[..]).read_record(&mut rec)?;
+            let f = rec.flags();
+            let primary = !(f.is_unmapped() || f.is_secondary() || f.is_supplementary());
+            n.reads += primary as usize;
+            if rec.name().is_some_and(|q| names.contains(&q[..])) {
+                n.avoided += primary as usize;
+                continue;
             }
+            if !primary && !f.is_unmapped() {
+                let c = rec.reference_sequence_id().transpose()?.context("a mapped record without a contig")?;
+                let start = usize::from(rec.alignment_start().transpose()?.context("a mapped record without a position")?) as i64 - 1;
+                if inside(&bed, &contigs[c].0, start, &rec)? {
+                    n.other += 1;
+                    continue;
+                }
+            }
+            w.push(&b)?;
         }
-        Ok(w.write_all(b)?)
-    })
-    .and_then(|()| {
         ensure!(n.avoided < n.reads, "no mapped read of {bam} is left outside {bedpath}");
-        Ok(std::fs::rename(&tmp, out)?)
+        w.finish(Some(&format!("{tmp}.bai")))?;
+        std::fs::rename(&tmp, out)?;
+        Ok(std::fs::rename(format!("{tmp}.bai"), format!("{out}.bai"))?)
     });
     if done.is_err() {
-        let _ = std::fs::remove_file(&tmp);
+        let _ = (std::fs::remove_file(&tmp), std::fs::remove_file(format!("{tmp}.bai")));
     }
     done.map(|()| n)
 }
@@ -104,11 +110,9 @@ pub fn avoid_regions(bam: &str, bed: &str, out: &str, threads: usize) -> Result<
         eprintln!("avoid: {out} present (same BAM and BED)");
         return Ok(());
     }
-    ensure!(std::path::Path::new(&format!("{bam}.bai")).is_file(), "{bam} has no index {bam}.bai (samtools index)");
+    ensure!(std::path::Path::new(&format!("{bam}.bai")).is_file(), "{bam} has no index {bam}.bai (rustle bam-index)");
     let _ = std::fs::remove_file(&keyfile);
     let n = select(bam, bed, out, threads)?;
-    let st = std::process::Command::new("samtools").args(["index", "-@", &threads.to_string(), out]).status().context("samtools index (is samtools on PATH?)")?;
-    ensure!(st.success(), "samtools index {out} failed");
     rustle::put_file(&keyfile, &now)?;
     let share = 100.0 * n.avoided as f64 / n.reads as f64;
     eprintln!("avoid: {} of {} mapped reads ({share:.2} %) lie in {bed} and are left out, with {} other alignments of the reads that stay -> {out}", n.avoided, n.reads, n.other);

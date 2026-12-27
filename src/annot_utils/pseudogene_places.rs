@@ -13,7 +13,7 @@ use rustle::genome::IndexedFasta;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::BuildHasher;
 use std::io::{BufRead, BufReader, BufWriter, Write};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use rustle::{cigar_ops as ops, create, quoted as attr};
 
@@ -230,47 +230,24 @@ fn retro_shape(p: &Prim, chrom: u32, s: i64, e: i64, qs: i64, qe: i64, intr: &[i
     !(chrom == p.chrom && s < p.e && e > p.s) && p.pint.iter().filter(|&&j| runs_through(qs, qe, intr, gaps, j)).count() >= 2
 }
 
-/// `samtools view FLAGS BAM CONTIG`, each line as its first six fields and the text after the eleventh tab (the tags)
-fn view(bam: &str, contig: &str, flags: &[&str], mut f: impl FnMut(&[&str; 6], &str) -> Result<()>) -> Result<()> {
-    let mut p = Command::new("samtools").arg("view").args(flags).args([bam, contig]).stdout(Stdio::piped()).spawn().context("samtools view")?;
-    let mut rd = BufReader::with_capacity(1 << 20, p.stdout.take().unwrap());
-    let mut buf = Vec::new();
-    let res = (|| -> Result<()> {
-        loop {
-            buf.clear();
-            if rd.read_until(b'\n', &mut buf)? == 0 {
-                return Ok(());
-            }
-            let line = String::from_utf8_lossy(&buf);
-            let mut it = line.splitn(12, '\t');
-            let mut six = [""; 6];
-            for x in six.iter_mut() {
-                *x = it.next().with_context(|| format!("short SAM line on {contig}"))?;
-            }
-            f(&six, it.nth(5).unwrap_or(""))?;
-        }
-    })();
-    drop(rd);
-    let st = p.wait()?;
-    res?;
-    if !st.success() {
-        bail!("samtools view failed on {contig}");
-    }
-    Ok(())
-}
+/// a record as the passes below use it: name, flag, start, CIGAR text, ms
+type Line<'a> = (&'a str, u16, i64, &'a str, i64);
 
-/// re.search(r'\tms:i:(-?\d+)', tags): a tag that opens the text has no tab before it and is not seen, as in the script
-fn ms_tag(tags: &str) -> i64 {
-    let mut from = 0;
-    while let Some(i) = tags[from..].find("\tms:i:") {
-        let v = &tags[from + i + 6..];
-        let n = v.bytes().skip(v.starts_with('-') as usize).take_while(u8::is_ascii_digit).count();
-        if n > 0 {
-            return v[..n + v.starts_with('-') as usize].parse().unwrap_or(0);
+/// the records of a contig with every flag of `need` and none of `without`
+fn view(bam: &str, contig: &str, need: u16, without: u16, mut f: impl FnMut(Line) -> Result<()>) -> Result<()> {
+    rustle::bam::each_record(bam, contig, 0, u64::MAX, |r, start| {
+        let flag = u16::from(r.flags());
+        if flag & need != need || flag & without != 0 {
+            return Ok(());
         }
-        from += i + 1;
-    }
-    0
+        let mut cigar = String::new();
+        for o in r.cigar().iter() {
+            let o = o?;
+            cigar += &format!("{}{}", o.len(), b"MIDNSHP=X"[o.kind() as usize] as char);
+        }
+        let name = String::from_utf8_lossy(r.name().map_or(&b"*"[..], |n| n.as_ref()));
+        f((&name, flag, start, &cigar, rustle::bam::record_ms(r).unwrap_or(0) as i64))
+    })
 }
 
 struct Kept {
@@ -319,12 +296,7 @@ fn merge_evidence(mut ev: Vec<(String, i64, i64, String)>, min_reads: usize, max
 
 /// The --bam pass -> the read places kept (>= 10 reads, every secondary under 0.7 of its primary's ms).
 fn read_places(gtf: &str, bam: &str) -> Result<Vec<Kept>> {
-    let o = Command::new("samtools").args(["idxstats", bam]).output().context("samtools idxstats")?;
-    if !o.status.success() {
-        bail!("samtools idxstats failed on {bam}");
-    }
-    let contigs: Vec<String> =
-        String::from_utf8_lossy(&o.stdout).lines().map(|l| l.split('\t').collect::<Vec<_>>()).filter(|f| f.len() > 2 && f[2] != "0").map(|f| f[0].to_string()).collect();
+    let contigs: Vec<String> = rustle::bam::contig_record_counts(bam)?.into_iter().filter(|x| x.1 != Some(0)).map(|x| x.0).collect();
     let ls = loci_by_strand(gtf)?;
     let h = FxBuildHasher;
     // pass 1: primaries. Those with >= 2 introns are kept whole, of the others only a hash of the name (to find a read with two primaries)
@@ -333,13 +305,12 @@ fn read_places(gtf: &str, bam: &str) -> Result<Vec<Kept>> {
         .enumerate()
         .map(|(k, c)| {
             let (mut multi, mut few) = (Vec::new(), Vec::new());
-            view(bam, c, &["-F", "0x904"], |f, tags| {
-                let (fl, s) = (num(f[1], "flag")?, num(f[3], "pos")? - 1);
-                let (e, _, _, intr, _) = read_record(s, f[5], fl & 16 != 0)?;
+            view(bam, c, 0, 0x904, |(name, fl, s, cigar, ms)| {
+                let (e, _, _, intr, _) = read_record(s, cigar, fl & 16 != 0)?;
                 if intr.len() >= 2 {
-                    multi.push((f[0].to_string(), Prim { chrom: k as u32, rev: fl & 16 != 0, s, e, ms: ms_tag(tags), pint: intr }));
+                    multi.push((name.to_string(), Prim { chrom: k as u32, rev: fl & 16 != 0, s, e, ms, pint: intr }));
                 } else {
-                    few.push(h.hash_one(f[0]));
+                    few.push(h.hash_one(name));
                 }
                 Ok(())
             })?;
@@ -364,9 +335,9 @@ fn read_places(gtf: &str, bam: &str) -> Result<Vec<Kept>> {
             .par_iter()
             .map(|c| {
                 let mut v = Vec::new();
-                view(bam, c, &["-F", "0x904"], |f, _| {
-                    if maybe.contains(f[0]) && read_record(0, f[5], false)?.3.len() < 2 {
-                        v.push(f[0].to_string());
+                view(bam, c, 0, 0x904, |(name, _, _, cigar, _)| {
+                    if maybe.contains(name) && read_record(0, cigar, false)?.3.len() < 2 {
+                        v.push(name.to_string());
                     }
                     Ok(())
                 })?;
@@ -384,13 +355,12 @@ fn read_places(gtf: &str, bam: &str) -> Result<Vec<Kept>> {
         .enumerate()
         .map(|(k, c)| {
             let mut out = Vec::new();
-            view(bam, c, &["-f", "0x100", "-F", "0x804"], |f, tags| {
-                let Some(p) = prim.get(f[0]) else { return Ok(()) };
-                let (fl, s) = (num(f[1], "flag")?, num(f[3], "pos")? - 1);
-                let (e, qs, qe, intr, gaps) = read_record(s, f[5], fl & 16 != 0)?;
+            view(bam, c, 0x100, 0x804, |(name, fl, s, cigar, ms)| {
+                let Some(p) = prim.get(name) else { return Ok(()) };
+                let (e, qs, qe, intr, gaps) = read_record(s, cigar, fl & 16 != 0)?;
                 if retro_shape(p, k as u32, s, e, qs, qe, &intr, &gaps) {
                     let src = locus_at(&ls, &(contigs[p.chrom as usize].clone(), if p.rev { "-" } else { "+" }.to_string()), p.s, p.e);
-                    out.push((c.clone(), s, e, format!("{c}\t{s}\t{e}\t{src}\t{}\t{:.4}", f[0], ms_tag(tags) as f64 / 1.max(p.ms) as f64)));
+                    out.push((c.clone(), s, e, format!("{c}\t{s}\t{e}\t{src}\t{}\t{:.4}", name, ms as f64 / 1.max(p.ms) as f64)));
                 }
                 Ok(())
             })?;
@@ -584,8 +554,6 @@ mod tests {
         let k = merge_evidence(v, 10, 0.7);
         assert_eq!(k.len(), 1);
         assert_eq!((k[0].s, k[0].e, k[0].src.as_str(), k[0].reads, k[0].records, k[0].max_ratio), (100, 400, "B", 10, 10, 0.5));
-        assert_eq!(ms_tag("NM:i:3\tms:i:-12\tAS:i:5"), -12);
-        assert_eq!(ms_tag("ms:i:7\tNM:i:3"), 0);
         assert_eq!(attr("gene_id \"\"; gene_id \"g\"; reads \"3\";", "gene_id \""), Some("g"));
         assert_eq!(ops("12M5=3", b"=XID"), [(5, b'=')]);
     }

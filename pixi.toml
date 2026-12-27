@@ -6,19 +6,23 @@ name = "rustle"
 channels = ["conda-forge", "bioconda"]
 platforms = ["linux-64"]
 
-[dependencies]
+[feature.run.dependencies]
+# what a run starts: minimap2; for some opt-in stages mmseqs2, gffread and miniprot. samtools is only for the tests, which check rustle's own
+# BAM files with it
 # the shipped read mapping is minimap2 2.30 (docs/PIPELINE.md, Datasets)
 minimap2 = "==2.30"
 samtools = "==1.22.1"
 mmseqs2 = "==18.8cc5c"   # src/: one Command::new("mmseqs"); pinned 2026-12-10 at the version every result was made with
-# the pipeline itself runs no Python: matplotlib is for the plots of `rustle usage`, pysam, numpy and scipy for the job scripts under pages/
+gffread = "*"
+miniprot = ">=0.18,<0.19"
+
+[feature.study.dependencies]
+# the pipeline runs no Python: matplotlib is for tools/locus_view.py, pysam, numpy and scipy for the job scripts under pages/
 python = "3.12.*"
 pysam = "*"
 numpy = "*"
 scipy = "*"
 matplotlib-base = "*"  # not `matplotlib`: that adds Qt6 / PySide6 / LLVM (~700 MB); every script plots with Agg
-gffread = "*"
-miniprot = ">=0.18,<0.19"
 
 [feature.bench.dependencies]
 # baselines and comparators (not needed by the default pipeline)
@@ -40,9 +44,10 @@ zlib = "*"              # headers for minimap2-gate
 git = "*"               # tools/minimap2_gate/build.sh clones minimap2
 
 [environments]
-# full = the default tools + the build feature: one environment that builds and runs everything
-full = ["build"]
-bench = ["bench"]
+# full = the programs a run starts + the build feature: one environment that builds and runs everything, without Python
+full = { features = ["run", "build"], no-default-feature = true }
+default = ["run", "study"]
+bench = ["run", "study", "bench"]
 graph = { features = ["graph"], no-default-feature = true }
 isocon = { features = ["isocon"], no-default-feature = true }
 flair = { features = ["flair"], no-default-feature = true }

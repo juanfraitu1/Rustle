@@ -143,25 +143,58 @@ pub fn records_before(bam: &str, contig: &str, lo: u64, first: u64, hi: u64, mut
     records_until(bam, contig, lo, first, hi, |r, start| f(r, start).map(|()| true))
 }
 
-/// [`records_before`] for as long as `f` says `true`.
-pub fn records_until(bam: &str, contig: &str, lo: u64, first: u64, hi: u64, mut f: impl FnMut(&noodles_bam::Record, i64) -> anyhow::Result<bool>) -> anyhow::Result<()> {
+/// `[0, len)` of a contig as windows of record starts, to be read side by side: every `step` bases, and up to 16 cuts more inside a
+/// step that holds many records. By bases alone one thread had an rDNA array, more records than chr1, while the others waited
+/// (audit 2026-12-26). Every record starts in exactly one window; which one must not matter to the caller.
+pub fn windows(bam: &str, contig: &str, len: u64, step: u64) -> Vec<(u64, u64)> {
+    const MANY: u64 = 2 << 20; // bytes of the file
+    let id = shared_header(bam).ok().and_then(|h| h.reference_sequences().get_index_of(contig.as_bytes()));
+    let index = shared_bai(&format!("{bam}.bai")).ok(); // no index: the reading itself will say so
+    // per 16 kb the place in the file of the first record that reaches it; it stands still under a long intron, and there no cut falls
+    let first = id.zip(index.as_ref()).and_then(|(i, x)| x.reference_sequences().get(i)).map_or(&[][..], |r| &r.index()[..]);
+    let at = |i: u64| first.get(i as usize).or(first.last()).map_or(0, |v| v.compressed()); // behind the last record: where that one is
+    let mut out = Vec::new();
+    for lo in (0..len).step_by(step as usize) {
+        let hi = (lo + step).min(len);
+        let inner = lo / 16384 + 1..=(hi - 1) / 16384;
+        let mut last = (lo, at(lo / 16384));
+        let many = MANY.max(at(*inner.end()).saturating_sub(last.1) / 16);
+        for i in inner {
+            if at(i) >= last.1 + many {
+                out.push((last.0, i * 16384));
+                last = (i * 16384, at(i));
+            }
+        }
+        out.push((last.0, hi));
+    }
+    out
+}
+
+/// Where to start reading for the records of contig number `id` that can overlap [lo, ...); None = there is none.
+pub fn offset_before(bam: &str, id: usize, lo: u64) -> anyhow::Result<Option<noodles_bgzf::VirtualPosition>> {
     use anyhow::Context as _;
-    use noodles_bgzf::io::Seek as _;
     use noodles_csi::binning_index::BinningIndex as _;
-    // one thread, no read-ahead: the multithreaded reader spins while it waits and reads past what a short query needs
-    let mut reader = noodles_bam::io::Reader::new(std::io::BufReader::with_capacity(1 << 17, std::fs::File::open(bam).with_context(|| format!("open {bam}"))?));
-    let header = shared_header(bam).with_context(|| format!("read the header of {bam}"))?;
-    let Some(id) = header.reference_sequences().get_index_of(contig.as_bytes()) else { return Ok(()) };
     let index = shared_bai(&format!("{bam}.bai")).with_context(|| format!("read {bam}.bai"))?;
     let from = noodles_core::Position::try_from(lo as usize + 1)?;
     // the first record that reaches the 16 kb window of `lo` (the linear index, as htslib uses it) precedes every record
     // that overlaps [lo, ...); without an entry, the smallest chunk start of the query to the contig's end (that query
     // sorts the contig's whole chunk list, too dear to ask per region on a deep library)
-    let mut at = index.reference_sequences()[id].min_offset(index.min_shift(), index.depth(), from);
-    if at == noodles_bgzf::VirtualPosition::default() {
-        let Some(first) = index.query(id, noodles_core::region::Interval::from(from..))?.iter().map(|c| c.start()).min() else { return Ok(()) };
-        at = first;
+    let at = index.reference_sequences()[id].min_offset(index.min_shift(), index.depth(), from);
+    if at != noodles_bgzf::VirtualPosition::default() {
+        return Ok(Some(at));
     }
+    Ok(index.query(id, noodles_core::region::Interval::from(from..))?.iter().map(|c| c.start()).min())
+}
+
+/// [`records_before`] for as long as `f` says `true`.
+pub fn records_until(bam: &str, contig: &str, lo: u64, first: u64, hi: u64, mut f: impl FnMut(&noodles_bam::Record, i64) -> anyhow::Result<bool>) -> anyhow::Result<()> {
+    use anyhow::Context as _;
+    use noodles_bgzf::io::Seek as _;
+    // one thread, no read-ahead: the multithreaded reader spins while it waits and reads past what a short query needs
+    let mut reader = noodles_bam::io::Reader::new(std::io::BufReader::with_capacity(1 << 17, std::fs::File::open(bam).with_context(|| format!("open {bam}"))?));
+    let header = shared_header(bam).with_context(|| format!("read the header of {bam}"))?;
+    let Some(id) = header.reference_sequences().get_index_of(contig.as_bytes()) else { return Ok(()) };
+    let Some(at) = offset_before(bam, id, lo)? else { return Ok(()) };
     reader.get_mut().seek_to_virtual_position(at)?;
     let mut rec = noodles_bam::Record::default();
     while reader.read_record(&mut rec)? > 0 && rec.reference_sequence_id().transpose()? == Some(id) {

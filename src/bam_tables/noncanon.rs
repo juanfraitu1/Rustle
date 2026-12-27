@@ -144,7 +144,7 @@ struct Stat {
 /// only); None = every non-canonical intron of >= 4 bases on every contig (`noncanon-regions`).
 fn scan(bam: &str, fa: &rustle::genome::IndexedFasta, threads: usize, want: Option<&HashMap<&str, HashSet<Iv>>>) -> Result<HashMap<(String, Iv), Stat>> {
     let contigs: Vec<(String, u64)> = super::contigs_of(bam)?.into_iter().filter(|(c, _)| want.map_or(true, |w| w.contains_key(c.as_str()))).collect();
-    let jobs = super::windows(&contigs, 5_000_000);
+    let jobs = super::windows(bam, &contigs, 5_000_000);
     let pool = rustle::pool(threads)?;
     let parts: Vec<HashMap<Iv, Stat>> = pool.install(|| {
         jobs.par_iter()

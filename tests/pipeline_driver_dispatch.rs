@@ -44,8 +44,8 @@ fn function_block(name: &str) -> String {
 /// `stage_all` with the file-scope `kill_tree` it stops its background jobs with.
 fn stage_all_block() -> String {
     let text = std::fs::read_to_string(driver()).expect("read the driver");
-    let kill_tree = text.lines().find(|l| l.starts_with("kill_tree() {")).expect("the driver has no kill_tree()");
-    format!("{kill_tree}\n{}", function_block("stage_all"))
+    let line = |f: &str| text.lines().find(|l| l.starts_with(f)).unwrap_or_else(|| panic!("the driver has no {f}"));
+    format!("{}\n{}\n{}", line("kill_tree() {"), line("proc_start() {"), function_block("stage_all"))
 }
 
 /// `rs_run` of the driver: a stage function cut out with `function_block` calls it (and reads `$BIN`).
@@ -76,7 +76,7 @@ fn dispatch_env(tag: &str, stage: &str, legacy_catalog: bool, candidates: bool, 
     let script = format!(
         "set -euo pipefail\n\
          export LOG=$1; STAGE=$2; LEGACY_CATALOG=$3; CANDIDATES=$4\n\
-         export RUSTLE_MINIMAP2=true RUSTLE_PYTHON=${{RUSTLE_PYTHON:-true}}  # stage_all checks for minimap2 and for pysam up front
+         export RUSTLE_MINIMAP2=true  # stage_all checks for minimap2 up front
          OUT={out}; RESUME=0; NO_FLAG=0; INDEX=given.mmi; LOW_MEM=0; FASTA=genome.fa; ORIG_ARGS=(); FROM_STAGE=; TO_STAGE=\n\
          say() {{ :; }}\n\
          stage_all_env() {{ echo env; }}\n\
@@ -133,17 +133,10 @@ fn split_side(ran: &[String]) -> (Vec<String>, bool) {
     (main, ok)
 }
 #[test]
-fn all_needs_no_python_for_the_skip_lists() {
-    let none = [("RUSTLE_PYTHON", "no-such-python-xyz")];
-    let (ran, code, _) = dispatch_env("py_unneeded", "all", false, false, &[none[0], ("RUSTLE_FAMREPS", "0")]);
-    assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "no skip list, no famreps: python is not needed");
-    // audit 2026-12-17: famreps and the BED / annotated-only skip lists are annot_utils now: no python needed for them
-    let (ran, code, _) = dispatch_env("py_famreps", "all", false, false, &none);
-    assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "famreps runs without python");
-    // register 2570: the soft-mask and sequence lists are annot_utils too (softmask-families, sequence-families); round 52's check is gone
+fn all_runs_with_each_skip_list() {
     for var in ["RUSTLE_EXCLUDE_BED", "RUSTLE_ANNOTATED_ONLY", "RUSTLE_EXCLUDE_SOFTMASK", "RUSTLE_EXCLUDE_FASTA"] {
-        let (ran, code, _) = dispatch_env(&format!("py_{var}"), "all", false, false, &[none[0], ("RUSTLE_FAMREPS", "0"), (var, "x.bed")]);
-        assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "{var} needs no python");
+        let (ran, code, _) = dispatch_env(&format!("skip_{var}"), "all", false, false, &[("RUSTLE_FAMREPS", "0"), (var, "x.bed")]);
+        assert_eq!((code, ran.first().map(String::as_str)), (0, Some("assemble")), "{var}");
     }
 }
 
@@ -318,7 +311,7 @@ fn all_resumes_at_the_failed_stage_and_redoes_a_product_rewritten_outside_it() {
     .unwrap();
     let script = format!(
         "set -euo pipefail\n\
-         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true RUSTLE_PYTHON=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
+         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
          RESUME=1; NO_FLAG=0; INDEX=given.mmi; LOW_MEM=0; FASTA=genome.fa; ORIG_ARGS=(); FROM_STAGE=; TO_STAGE=\n\
          say() {{ :; }}\n\
          stage_all_env() {{ echo \"env $SETTING\"; }}\n\
@@ -389,7 +382,7 @@ fn a_failed_stage_stops_the_background_flag_scan() {
     .unwrap();
     let script = format!(
         "set -euo pipefail\n\
-         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true RUSTLE_PYTHON=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
+         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
          RESUME=0; NO_FLAG=0; INDEX=given.mmi; LOW_MEM=0; FASTA=genome.fa; ORIG_ARGS=(); FROM_STAGE=; TO_STAGE=\n\
          say() {{ :; }}\n\
          stage_all_env() {{ echo env; }}\n\
@@ -428,7 +421,7 @@ fn all_with_a_guide_writes_the_guided_assembly_even_when_assemble_is_skipped() {
     .unwrap();
     let script = format!(
         "set -euo pipefail\n\
-         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true RUSTLE_PYTHON=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0; GUIDE={guide}\n\
+         export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0; GUIDE={guide}\n\
          RESUME=1; NO_FLAG=0; INDEX=given.mmi; LOW_MEM=0; FASTA=genome.fa; ORIG_ARGS=(); FROM_STAGE=; TO_STAGE=\n\
          say() {{ :; }}\n\
          stage_all_env() {{ echo env; }}\n\
@@ -512,7 +505,7 @@ fn all_lets_the_layered_assembly_finish_under_families() {
             &stub_driver,
             "echo \"$1\" >> \"$LOG\"\n\
              if [ \"$1\" = assemble ]; then\n\
-               if [ \"${RP_LAYERS_BG:-0}\" = 1 ]; then ( sleep 2; if [ \"$FAIL\" = layered ]; then echo 137 > \"$OUT.final.rc\"; else echo x > \"$OUT.final.gtf\"; echo 0 > \"$OUT.final.rc\"; fi ) > /dev/null 2>&1 & p=$!; echo \"$p $(hostname) $(ps -o lstart= -p $p | tr -s ' ' '_')\" > \"$OUT.final.pid\"\n\
+               if [ \"${RP_LAYERS_BG:-0}\" = 1 ]; then ( sleep 2; if [ \"$FAIL\" = layered ]; then echo 137 > \"$OUT.final.rc\"; else echo x > \"$OUT.final.gtf\"; echo 0 > \"$OUT.final.rc\"; fi ) > /dev/null 2>&1 & p=$!; echo \"$p $(hostname) $(s=$(cat /proc/$p/stat); s=${s##*) }; set -- $s; echo ${20})\" > \"$OUT.final.pid\"\n\
                else echo layers_in_stage >> \"$LOG\"; fi\n\
              fi\n\
              if [ \"$1\" = families ] && [ -e \"$OUT.final.gtf\" ]; then echo families_saw_final >> \"$LOG\"; fi\n\
@@ -522,7 +515,7 @@ fn all_lets_the_layered_assembly_finish_under_families() {
         .unwrap();
         let script = format!(
             "set -euo pipefail\n\
-             export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true RUSTLE_PYTHON=true FAIL={fail}; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
+             export LOG=$1 OUT={out} RUSTLE_MINIMAP2=true FAIL={fail}; STAGE=all; LEGACY_CATALOG=0; CANDIDATES=0\n\
              RESUME=0; NO_FLAG=0; INDEX=given.mmi; LOW_MEM={low_mem}; FASTA=genome.fa; ORIG_ARGS=(); FROM_STAGE=; TO_STAGE=\n\
              say() {{ :; }}\n\
              layered_report() {{ :; }}\n\
@@ -563,15 +556,13 @@ fn siblings_needs_the_assembly_and_the_families_and_then_writes_the_sibling_gtf(
     let dir = common::scratch().join("pipeline_driver_dispatch").join("siblings");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
+    let (out, log) = (dir.join("run"), dir.join("calls.log"));
     // both steps are binaries since register 2570 (rs_run is a stub that logs the binary and its command); the `emit` call
-    // writes its last argument. The stub interpreter must not be called.
-    std::fs::write(&py, "#!/bin/bash\nbasename \"$1\" >> \"$LOG\"\n").unwrap();
+    // writes its last argument.
     let script = format!(
-        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM=r.bam; FASTA=g.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ echo \"$1\" >> \"$LOG\"; [ \"$2\" != emit ] || echo x > \"${{@: -1}}\"; }}\n{}\nstage_siblings\n",
+        "set -euo pipefail\nexport LOG={log}\nOUT={out}; BAM=r.bam; FASTA=g.fa; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nrs_run() {{ echo \"$1\" >> \"$LOG\"; [ \"$2\" != emit ] || echo x > \"${{@: -1}}\"; }}\n{}\nstage_siblings\n",
         function_block("stage_siblings"),
         log = log.display(),
-        py = py.display(),
         out = out.display()
     );
     let run = || std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
@@ -594,13 +585,11 @@ fn flairlike_needs_the_bam_and_genome_and_then_writes_the_flairlike_gtf() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("flairlike");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
-    let (out, log, py) = (dir.join("run"), dir.join("py.log"), dir.join("py.sh"));
-    std::fs::write(&py, "#!/bin/bash\necho \"$2\" >> \"$LOG\"\nif [ \"$2\" = gtf ]; then cat > /dev/null; echo x > \"${@: -1}\"; fi\n").unwrap();
+    let (out, log) = (dir.join("run"), dir.join("calls.log"));
     let script = format!(
-        "set -euo pipefail\nexport LOG={log} RUSTLE_PYTHON='bash {py}'\nOUT={out}; BAM={bam}; FASTA={bam}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nsamtools() {{ :; }}\nminimap2() {{ cat; }}\nrs_run() {{ echo \"$1 $2\" >> \"$LOG\"; if [ \"$2\" = gtf ]; then cat > /dev/null; echo x > \"${{@: -1}}\"; fi; }}\n{}\nstage_flairlike\n",
+        "set -euo pipefail\nexport LOG={log}\nOUT={out}; BAM={bam}; FASTA={bam}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nminimap2() {{ cat; }}\nrs_run() {{ echo \"$1 $2\" >> \"$LOG\"; if [ \"$2\" = gtf ]; then cat > /dev/null; echo x > \"${{@: -1}}\"; fi; }}\n{}\nstage_flairlike\n",
         function_block("stage_flairlike"),
         log = log.display(),
-        py = py.display(),
         out = out.display(),
         bam = dir.join("in").display()
     );
@@ -611,7 +600,9 @@ fn flairlike_needs_the_bam_and_genome_and_then_writes_the_flairlike_gtf() {
     std::fs::write(dir.join("in"), "x\n").unwrap();
     let o = run();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "flair-like firstpass\nflair-like gtf\n");
+    let mut calls: Vec<String> = std::fs::read_to_string(&log).unwrap().lines().map(|l| l.split(" /").next().unwrap().to_string()).collect();
+    calls[1..].sort(); // the two ends of one pipe start in either order
+    assert_eq!(calls, ["flair-like firstpass", "bam-fastq", "flair-like gtf"]);
     assert!(std::path::Path::new(&format!("{}.flairlike.gtf", out.display())).exists());
 }
 
@@ -1523,7 +1514,7 @@ fn settings_without_a_rustle_name_rerun_what_they_change() {
     let h = lines.iter().position(|l| *l == "  all_haplotypes() {").expect("the driver has no all_haplotypes()");
     let end = h + lines[h..].iter().position(|l| *l == "  }").unwrap();
     let script = format!(
-        "set -euo pipefail\nexport LOG={log} OUT={out} PATH={bin}:$PATH RUSTLE_PYTHON=true RUSTLE_STRICT_FAMILIES=1\n\
+        "set -euo pipefail\nexport LOG={log} OUT={out} PATH={bin}:$PATH RUSTLE_STRICT_FAMILIES=1\n\
          FASTA={d}/g.fa; BAM={d}/reads.bam; GFF=; args=(); say() {{ :; }}; pf_align() {{ echo sw; }}\n{}\nall_proteins; all_haplotypes\n",
         lines[a..=end].join("\n"),
         log = log.display(), out = out.display(), bin = dir.join("bin").display(), d = dir.display()
@@ -1555,15 +1546,13 @@ fn rs_run_runs_the_rust_command_and_a_missing_one_is_an_error() {
     let dir = common::scratch().join("pipeline_driver_dispatch").join("rs_run");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("bin")).expect("create scratch dir");
-    let (log, py) = (dir.join("log"), dir.join("py.sh"));
-    std::fs::write(&py, "#!/bin/bash\necho \"script $*\" >> \"$LOG\"\n").unwrap();
+    let log = dir.join("log");
     let run = |stub: &str, call: &str| {
         let _ = std::fs::remove_file(&log);
         let script = format!(
-            "set -uo pipefail\nprintf '#!/bin/sh\\n{stub}\\n' > {bin}/rustle; chmod +x {bin}/rustle {py}\nexport LOG={log} RUSTLE_PYTHON={py}\nBIN={bin}\n{}\n{call}\n",
+            "set -uo pipefail\nprintf '#!/bin/sh\\n{stub}\\n' > {bin}/rustle; chmod +x {bin}/rustle\nexport LOG={log}\nBIN={bin}\n{}\n{call}\n",
             rs_helpers(),
             bin = dir.join("bin").display(),
-            py = py.display(),
             log = log.display()
         );
         let o = Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
