@@ -116,6 +116,13 @@ pub enum Cmd {
         #[arg(default_value_t = 0.5)]
         frac: f64,
     },
+    /// Label the transcripts that lie mostly in repeats (`repeat_class`, `repeat_share`); drops nothing.
+    GtfRepeats {
+        gtf: String,
+        /// RepeatMasker .out table, or a BED with the class in column 4 (either may be gzipped)
+        repeats: String,
+        out: String,
+    },
     /// Families with no copy on a gene of a GFF3, or mostly inside the elements of a BED.
     AnnotatedFamilies {
         copies: String,
@@ -246,6 +253,7 @@ pub enum Cmd {
 
 mod exon_map;
 mod family_wise;
+mod gtf_repeats;
 mod relative_links;
 mod family_report;
 mod sd_context;
@@ -289,6 +297,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         },
         Cmd::PseudogenePlaces { gtf, fasta, out, threads, top, bam } => pseudogene_places::run(&gtf, &fasta, &out, threads, top, bam.as_deref()),
         Cmd::CopyLabel { prefix, out, cover, identity, threads, psv } => copy_label(&prefix, &out, cover, identity, threads, psv),
+        Cmd::GtfRepeats { gtf, repeats, out } => gtf_repeats::run(&gtf, &repeats, &out),
         Cmd::ExcludeBed { gtf, bed, out, frac } => exclude_bed(&gtf, &bed, &out, frac),
         Cmd::AnnotatedFamilies { copies, annot, majority_in } => annotated_families(&copies, &annot, majority_in),
         Cmd::SupportTier { gtf, table, out, reads, ties, rescue_unsupported } => support_tier(&gtf, &table, &out, reads.as_deref(), ties.as_deref(), rescue_unsupported.as_deref()).map(|_| ()),
@@ -1337,7 +1346,7 @@ fn copy_label(p: &str, out: &str, cover: f64, identity: f64, threads: usize, psv
 }
 
 /// gtf_exclude_bed.load_bed: chrom -> (starts, ends) of the merged elements, 1-based closed; abutting elements are one.
-fn merged_bed(path: &str) -> Result<HashMap<String, (Vec<i64>, Vec<i64>)>> {
+pub(crate) fn merged_bed(path: &str) -> Result<HashMap<String, (Vec<i64>, Vec<i64>)>> {
     let mut raw: HashMap<String, Vec<Iv>> = HashMap::new();
     each_line(path, false, |l, _| {
         let f: Vec<&str> = l.split('\t').collect();
@@ -1357,7 +1366,7 @@ fn merged_bed(path: &str) -> Result<HashMap<String, (Vec<i64>, Vec<i64>)>> {
 }
 
 /// Bases of [s, e] inside the merged elements.
-fn bed_bases(bed: &HashMap<String, (Vec<i64>, Vec<i64>)>, chrom: &str, s: i64, e: i64) -> i64 {
+pub(crate) fn bed_bases(bed: &HashMap<String, (Vec<i64>, Vec<i64>)>, chrom: &str, s: i64, e: i64) -> i64 {
     let Some((starts, ends)) = bed.get(chrom) else { return 0 };
     let (mut i, mut n) = (starts.partition_point(|x| *x <= s).saturating_sub(1), 0);
     while i < starts.len() && starts[i] <= e {

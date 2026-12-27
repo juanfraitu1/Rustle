@@ -518,6 +518,68 @@ Limits: no list of PSVs is written, so a PSV is seen only where near-tied reads 
 in the read classes (`shared` / `contested`), not here. The bases are the reference's: on another individual `supported` is weaker (220 of 349 places
 right, HG002 on CHM13). It labels; it moves no read. `PSV_SITES=FILE` limits it to listed positions, `PSV_EPS` / `PSV_MINLACK` set the numbers of step 4.
 
+### 11e. Opt-in: leave out the reads of given regions (`--avoid BED`, 2026-12-27)
+
+rRNA arrays, satellites and other long repeats draw many reads that can sit at any of hundreds of near-identical units. Name them in a
+BED and no stage sees their reads:
+
+```
+tools/rustle_pipeline.sh all --bam READS.bam --fasta GENOME.fa --out PREFIX --avoid REGIONS.bed
+grep rDNA censat.bed > REGIONS.bed      # e.g. CHM13's five rDNA arrays, from the T2T censat track
+```
+
+| alignment | with `--avoid` |
+|---|---|
+| primary with at least half of its aligned bases in the BED | the read is left out, with all its alignments |
+| secondary or supplementary in the BED, primary elsewhere | that alignment is left out, the read stays |
+| intron over a region, exons outside | stays |
+
+The run reads `PREFIX.avoid.bam`, a copy of the BAM made once (`rustle avoid-regions`) and reused while BAM and BED are the same files;
+with several samples there is one per sample, `PREFIX.SAMPLE.avoid.bam`, made before pooling. It takes about the disk space of the BAM.
+The log says how many reads were left out. A BED without any contig of the BAM stops the run.
+
+Measured on A119b (human testis, 21.4 M mapped reads, stage `assemble`, CHM13's five rDNA arrays, one run per arm): 8,894 reads and 244,553
+secondary / supplementary alignments of other reads left out; transcripts overlapping the arrays 145 -> 3, transcripts elsewhere 195,371 ->
+195,372. No time was saved there: 2,260 s against 2,032 s, the copy of the 38 GB BAM included. `families` and `copies` were not timed.
+
+- The BED is taken as it is: genes inside its intervals lose their reads. The whole censat BED holds NBPF, POTE, GOLGA, TSPY and RBMY copies (chapter
+  "Datasets"); use its satellite or rDNA rows.
+- A read tied between a gene and an avoided place counts as clear afterwards when its primary is at the gene, and is gone when its
+  primary is in the region. rRNA reads whose primary lies on an rRNA fragment outside the BED stay.
+- TPM and CPM are over the reads that stay.
+- `RUSTLE_EXCLUDE_BED` (families skipped by `assign`) and `RUSTLE_FAMILIES_EXCLUDE_BED` (loci left out of the families) work later and
+  keep the transcripts; with `--avoid` neither is needed for the same regions.
+
+### 11f. Opt-in: label the transcripts that lie in repeats (`--label-repeats FILE`, 2026-12-27)
+
+Avoiding interspersed repeats (11e) would take real genes with them, so their transcripts are marked instead:
+
+```
+tools/rustle_pipeline.sh all --bam READS.bam --fasta GENOME.fa --out PREFIX --label-repeats GENOME.repeatMasker.out.gz
+grep 'repeat_class "LINE/L1' PREFIX.final.gtf      # the L1 transcripts (the label is on transcript lines, not on exon lines)
+```
+
+FILE is RepeatMasker's `.out` table or a BED with the class in column 4, gzipped (`.gz`) or not. A transcript line of `PREFIX.final.gtf` gets
+`repeat_class "LINE/L1"; repeat_share "0.65";` when at least half of its exon bases lie in one class (LINE, SINE, LTR, DNA, Satellite, rRNA,
+...); the class/family named is the one with most of those bases, the share is that of the class. Introns do not count. No read or
+transcript is left out. `PREFIX.gtf` and the transcripts `--guide` adds to `PREFIX.guided.gtf` are not labelled. Alone, on any GTF:
+`rustle gtf-repeats IN.gtf FILE OUT.gtf`. A table that names no contig of the GTF gives a WARNING and no labels.
+
+A119b (191,292 transcripts, CHM13 RepeatMasker table, 10 s): 12,882 labelled. "On annotated exons" = at least half of the exon bases on
+CAT exons of the same strand, counted per class by a separate script (LINE there: L1 and the other LINEs apart, so fewer than here).
+
+| class | labelled | on annotated exons |
+|---|---|---|
+| LINE | 7,675 | 8 % (L1), 15 % (other) |
+| LTR | 2,634 | 23 % |
+| Satellite | 1,005 | 7 % |
+| rRNA | 638 | 99.5 % |
+| DNA | 550 | 32 % |
+| SINE | 209 | 13 % (Alu) |
+| Simple_repeat | 120 | 1 % |
+
+The label says where a transcript lies, not that it is wrong: testis transcribes many of these elements.
+
 ### 12. Standing answer: copies without a primary, and what a primary shows (rows 2516-2558, 2026-12-20)
 
 This question returns often, so the argument, its tests and the wording are kept here. Samples: KB3781 (gorilla

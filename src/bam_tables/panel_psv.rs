@@ -34,7 +34,7 @@ use noodles_sam::alignment::record_buf::data::field::Value;
 use rayon::prelude::*;
 use rustle::int;
 use std::collections::HashMap;
-use std::io::{BufRead, Read, Write};
+use std::io::{BufRead, Write};
 
 const E: f64 = 0.005;
 const NEAR: i64 = 50;
@@ -475,48 +475,20 @@ pub fn label(tab: &str, bam: &str, out: &str, obam: Option<&str>, threads: usize
 
 /// a copy of the BAM with the moved reads' primaries at their new places; every other record's bytes are copied as they are
 fn rewrite(bam: &str, out: &str, contigs: &[(String, u64)], moves: &HashMap<&[u8], (Aln, Aln)>, prim: &HashMap<Vec<u8>, (Aln, Seq)>, threads: usize) -> Result<usize> {
-    let workers = std::num::NonZeroUsize::new((threads / 2).max(1)).unwrap();
     let header = rustle::bam::open_bam(bam, 1)?.read_header()?;
-    let file = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(bam)?);
-    let mut r = std::io::BufReader::with_capacity(1 << 20, noodles_bgzf::MultithreadedReader::with_worker_count(workers, file));
-    let mut w = noodles_bgzf::MultithreadedWriter::with_worker_count(workers, std::fs::File::create(out).with_context(|| format!("write {out}"))?);
-    let mut buf = Vec::new();
-    // `n` bytes copied; the last four of them as a number
-    let mut copy = |r: &mut dyn Read, w: &mut dyn Write, n: usize| -> Result<usize> {
-        buf.resize(n, 0);
-        r.read_exact(&mut buf)?;
-        w.write_all(&buf)?;
-        Ok(if n >= 4 { u32::from_le_bytes(buf[n - 4..].try_into()?) as usize } else { 0 })
-    };
-    let text = copy(&mut r, &mut w, 8)?; // magic, length of the header text
-    copy(&mut r, &mut w, text)?;
-    for _ in 0..copy(&mut r, &mut w, 4)? {
-        let n = copy(&mut r, &mut w, 4)?;
-        copy(&mut r, &mut w, n + 4)?; // name, length
-    }
-    let (mut done, mut b) = (0, Vec::new());
-    loop {
-        if r.fill_buf()?.is_empty() {
-            break;
-        }
-        // one record with its four bytes of length; then: 4 contig, 8 position, 12 length of the name, 13 mapping quality, 18 flag, 36 name
-        b.resize(4, 0);
-        r.read_exact(&mut b)?;
-        let n = u32::from_le_bytes(b[..4].try_into()?) as usize;
-        ensure!(n >= 32, "{bam}: a record of {n} bytes");
-        b.resize(4 + n, 0);
-        r.read_exact(&mut b[4..])?;
+    let mut done = 0;
+    super::copy_bam(bam, out, threads, |b, w| {
         let flag = Flags::from(u16::from_le_bytes([b[18], b[19]]));
         let m = moves.get(&b[36..(35 + b[12] as usize).max(36)]).filter(|_| !flag.is_supplementary() && !flag.is_unmapped());
         let Some((p, o)) = m else {
-            w.write_all(&b)?;
-            continue;
+            w.write_all(b)?;
+            return Ok(());
         };
         if !flag.is_secondary() {
             b[18..20].copy_from_slice(&u16::from(flag | Flags::SECONDARY).to_le_bytes());
             b[13] = 0;
-            w.write_all(&b)?;
-            continue;
+            w.write_all(b)?;
+            return Ok(());
         }
         let mut rec = noodles_bam::Record::default();
         noodles_bam::io::Reader::from(&b[..]).read_record(&mut rec)?;
@@ -524,8 +496,8 @@ fn rewrite(bam: &str, out: &str, contigs: &[(String, u64)], moves: &HashMap<&[u8
         let start = usize::from(rec.alignment_start().transpose()?.context("a mapped record without a position")?) as i64 - 1;
         let k = aln(&rec, &contigs[c].0, start)?;
         if (k.chrom, k.start, k.rev, &k.cig) != (o.chrom, o.start, o.rev, &o.cig) {
-            w.write_all(&b)?;
-            continue;
+            w.write_all(b)?;
+            return Ok(());
         }
         let Seq { seq, qual } = &prim[&b[36..35 + b[12] as usize]].1;
         let (mut seq, mut qual) = (seq.clone(), qual.clone().unwrap_or_default());
@@ -546,8 +518,8 @@ fn rewrite(bam: &str, out: &str, contigs: &[(String, u64)], moves: &HashMap<&[u8
         one.write_alignment_record(&header, &e)?;
         w.write_all(&one.into_inner())?;
         done += 1;
-    }
-    w.finish()?;
+        Ok(())
+    })?;
     Ok(done)
 }
 

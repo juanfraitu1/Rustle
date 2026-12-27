@@ -674,6 +674,16 @@
 #                         reads are listed in PREFIX.seed_repick.tsv). About 1 % of tied reads move. Planted reads: 5 right
 #                         moves per wrong one; real reads (HG002 on nine references): 7 to 1 in total, not better than the
 #                         primary on four of eight references. One more pass over the BAM. Not a default.
+#                         --avoid BED (OPT-IN; every stage that reads the BAM, one sample or several): the reads of the BED's regions
+#                         (rRNA arrays, satellites, other repeats that cost time) are left out before the first stage (`rustle
+#                         avoid-regions`): a read goes with all its alignments when at least half of its primary's aligned bases
+#                         lie in the BED; of the other reads only their secondary / supplementary alignments in it go. Every stage
+#                         then reads PREFIX.avoid.bam (a copy of the BAM; reused while BAM and BED are the same files). BED contigs must be named
+#                         as in the BAM. Called stage by stage, give --avoid each time. RUSTLE_EXCLUDE_BED is another thing: it
+#                         keeps the transcripts and skips families in `assign`. docs/PIPELINE.md, section 11e.
+#                         --label-repeats FILE (OPT-IN; = RUSTLE_LABEL_REPEATS): transcripts of PREFIX.final.gtf with at least half of their exon
+#                         bases in one repeat class get repeat_class and repeat_share (`rustle gtf-repeats`). FILE = RepeatMasker's .out
+#                         or a BED with the class in column 4, .gz or not. A label only: no read or transcript is left out.
 #                         RUSTLE_PANEL_PSV=1 | TABLE (OPT-IN, row 2604; unset / 0 = no change): before the first stage, a read whose bases fit
 #                         the known human alleles of another copy better (>= 99 : 1) gets its primary there (`rustle panel-psv label`):
 #                         the reference carries one person's version of each copy, and another person's read of copy A can look
@@ -823,6 +833,8 @@ case "$STAGE" in
     echo "  assemble  the transcripts only (PREFIX.gtf)"
     echo "  all       assemble, gene families, per-family report, missing copies; the transcripts are PREFIX.final.gtf"
     echo "  all --bam a.bam,b.bam --samples A,B   several samples: one pooled assembly and PREFIX.counts.tsv (reads per transcript and sample)"
+    echo "  --avoid REGIONS.bed   any of these runs without the reads of those regions (rRNA arrays, other repeats)"
+    echo "  --label-repeats RMSK.out|CLASSES.bed   mark the transcripts that lie mostly in repeats (repeat_class, repeat_share); none is dropped"
     echo "  usage     differential isoform usage and splicing after a multi-sample all:  usage PREFIX DESIGN.tsv OUT_DIR [--contrast B:A] [--threads N]"
     echo "            (usage --help lists the options, the tables and the single steps)"
     echo "Needs the binaries (cargo build --release, or --bin DIR), minimap2 2.30, and samtools on PATH,"
@@ -889,7 +901,7 @@ case "$STAGE" in
   map) stage_map "${ORIG_ARGS[@]}"; exit 0;;
   usage) stage_usage "${ORIG_ARGS[@]}"; exit $?;;
 esac
-BAM=""; FASTA=""; OUT=""; INDEX=""; GFF=""; GUIDE=""; NAMES=""; THREADS=4; THREADS_SET=0; BIN="${RUSTLE_BIN:-$RP_DRIVER_DIR/../target/release}"; CONFIRM=(); FOREIGN=(); SEED_POOL=${RUSTLE_SEED_POOL:-}; SEED_RATIO=${RUSTLE_SEED_AS_RATIO:-0.98}; SEED_RATIO_FLAG=0; AS_TABLE=""; CONTIG=""; CONTIG_FLAG=0; CACHE=1; INSPECT=0
+BAM=""; AVOID=""; FASTA=""; OUT=""; INDEX=""; GFF=""; GUIDE=""; NAMES=""; THREADS=4; THREADS_SET=0; BIN="${RUSTLE_BIN:-$RP_DRIVER_DIR/../target/release}"; CONFIRM=(); FOREIGN=(); SEED_POOL=${RUSTLE_SEED_POOL:-}; SEED_RATIO=${RUSTLE_SEED_AS_RATIO:-0.98}; SEED_RATIO_FLAG=0; AS_TABLE=""; CONTIG=""; CONTIG_FLAG=0; CACHE=1; INSPECT=0
 PIECEWISE=0; MAX_PIECES=0; BUDGET_S=0; PIECE_RECORDS=0; PIECE=""
 LEGACY_CATALOG=0; CANDIDATES=0; DELTA=0.00958; CAND_MAX=1000
 # `all --to STAGE` stops after STAGE (the escape hatch: `--to families` = the loci and their copy table before any read is
@@ -901,6 +913,8 @@ while [ $# -gt 0 ]; do
     --bam) BAM=$2; shift 2;; --fasta) FASTA=$2; shift 2;; --out) OUT=$2; shift 2;; --index) INDEX=$2; shift 2;;
     --guide) GUIDE=$2; shift 2;;
     --names) NAMES=$2; shift 2;;
+    --avoid) AVOID=$2; [ -s "$AVOID" ] || { echo "[rustle_pipeline] --avoid: no such BED, or an empty one: '$AVOID'" >&2; exit 2; }; shift 2;;
+    --label-repeats) [ -s "$2" ] || { echo "[rustle_pipeline] --label-repeats: no such file, or an empty one: '$2'" >&2; exit 2; }; export RUSTLE_LABEL_REPEATS=$2; shift 2;;
     --target) TARGET=$2; shift 2;; --target-gtf) TARGET_GTF=$2; shift 2;;   # stage xlift (register 2526)
     --target-bam) TARGET_BAM=$2; shift 2;; --boundary) XLIFT_BOUNDARY=1; shift;;   # stage xlift: read check, boundary check (registers 2530 / 2536b)
     --copies) XLIFT_COPIES=1; shift;; --families) XLIFT_FAMILIES=1; shift;;   # stage xlift: lift --copies (register 2530); per-family cross-genome transcriptome graphs
@@ -1208,12 +1222,21 @@ sdscan_bed() {
   fi
   echo "[rustle_pipeline] $(date +%H:%M:%S) SD BED from sd-scan: $RUSTLE_SEDEF_BED" >&2   # not say: stages sd / soto / expansions call this before say exists
 }
+# --avoid BED: from here on BAM is PREFIX.avoid.bam, the BAM without the reads of the BED's regions. Top-level call only: the stages
+# `all` starts get --bam PREFIX.avoid.bam.
+avoid_reads() {
+  if [ -z "$AVOID" ] || [ -z "$BAM" ] || [ "${RP_OWNER_PID:-}" != "$$" ]; then return 0; fi
+  mkdir -p "$(dirname "$OUT")"
+  rs_run avoid-regions "$BAM" "$AVOID" "$OUT.avoid.bam" --threads "$JOB_THREADS" || { echo "[rustle_pipeline] --avoid $AVOID failed (above)" >&2; exit 1; }
+  local i; for ((i = 0; i + 1 < ${#ORIG_ARGS[@]}; i++)); do [ "${ORIG_ARGS[$i]}" != --bam ] || ORIG_ARGS[i + 1]=$OUT.avoid.bam; done
+  BAM=$OUT.avoid.bam
+}
 case "$STAGE" in
   sd) stage_sd; exit 0;;
   soto) stage_soto; exit 0;;
   expansions) stage_expansions; exit 0;;
-  partialcopies) stage_partialcopies; exit 0;;
-  unannotated) stage_unannotated; exit 0;;
+  partialcopies) avoid_reads; stage_partialcopies; exit 0;;
+  unannotated) avoid_reads; stage_unannotated; exit 0;;
   trees) stage_trees; exit 0;;
 esac
 if [ "$STAGE" = index ]; then
@@ -1270,6 +1293,7 @@ esac
       fi
     fi;;
 esac
+case "$STAGE" in *) avoid_reads;; esac   # after the checks of the user's own BAM and the lock
 # RUSTLE_PANEL_PSV (opt-in, row 2604): the reads another copy's known alleles explain better get their primary there, in a BAM of the run's own that
 # every later stage reads. Top-level call only: the stages `all` starts get --bam PREFIX.panel_psv.bam. Reused when BAM, table and tool are the same.
 case "$STAGE" in
@@ -2323,6 +2347,16 @@ final_ptc() {
     rm -f "$OUT.final.gtf.ptc.tmp"; say "assemble: WARNING the ptc tag failed (see $OUT.ptc.log); $OUT.final.gtf has no ptc attribute"
   fi
 }
+# --label-repeats FILE / RUSTLE_LABEL_REPEATS: repeat_class and repeat_share on the transcripts of $OUT.final.gtf that lie mostly in repeats. After
+# the last step that adds transcripts, in assemble and again in families (a labelled line is left alone). A failure leaves the file as it was.
+final_repeats() {
+  [ -n "${RUSTLE_LABEL_REPEATS:-}" ] || return 0
+  if rs_run gtf-repeats "$OUT.final.gtf" "$RUSTLE_LABEL_REPEATS" "$OUT.final.gtf.rep.tmp" > "$OUT.repeats.log" 2>&1 && [ -s "$OUT.final.gtf.rep.tmp" ]; then
+    mv -f "$OUT.final.gtf.rep.tmp" "$OUT.final.gtf"; say "$(tail -1 "$OUT.repeats.log") in $OUT.final.gtf"
+  else
+    rm -f "$OUT.final.gtf.rep.tmp"; say "WARNING the repeat labels failed (see $OUT.repeats.log); $OUT.final.gtf has no new ones"
+  fi
+}
 # RUSTLE_TIED_FRAGMENTS=1 (OPT-IN, row 2243 amendment 1): $OUT.final.gtf loses the tied fragments: a transcript whose intron chain
 # is a contiguous part of a longer one at the same place, when no primary that leads its second place by more than
 # RUSTLE_SEED_TIE_GAP ms has exactly its chain and at least 2 such primaries have the longer one (`rustle echo-filter`
@@ -2575,6 +2609,7 @@ family_wise() {
     rm -f "$g.in"
   fi
   gtf_tpm "$f"
+  final_repeats
 }
 # final_append FILE: $OUT.final.gtf with FILE behind it, whole or not at all (a full disk used to leave half a line and "appended")
 final_append() {
@@ -2599,6 +2634,7 @@ layered_report() {
     final_nmd
     ranked_list   # tier 1 = this final.gtf, after the ends, ptc and non-canonical steps
     final_family_members
+    final_repeats
   else
     say "assemble: WARNING the layered assembly failed (see $OUT.final.log); $OUT.gtf and the families input are unaffected"
   fi
@@ -4270,7 +4306,7 @@ stage_all() {
     if [ -n "${hap_pid:-}" ]; then kill_tree "$hap_pid"; rm -f "$OUT.hap.bg.err"; fi
     if [ -n "${sdc_pid:-}" ]; then kill_tree "$sdc_pid"; rm -f "$OUT.sdcontext.bg.err" "$OUT.fam.sd_context.tsv.tmp"; fi
     if [ -n "${mc_pid:-}" ]; then kill_tree "$mc_pid"; rm -f "$OUT.multicopy.bg.err" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; fi
-    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".earlyends.gtf.tmp.log "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.final.gtf.ptc.tmp" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
+    if [ -n "${side_pid:-}" ]; then kill_tree "$side_pid"; rm -f "$OUT.side.bg.err" "$OUT".earlyends.gtf.tmp "$OUT".earlyends.gtf.tmp.log "$OUT".capstarts.gtf.tmp "$OUT".oneread.gtf.tmp "$OUT".oneread.ranked.gtf.tmp "$OUT".oneread.promoted.gtf.tmp "$OUT".ranked.gtf.tmp "$OUT.chainscore.gtf.tmp" "$OUT.final.gtf.tmp" "$OUT.final.gtf.ptc.tmp" "$OUT.final.gtf.rep.tmp" "$OUT.oneloci.gtf.tmp" "$OUT".named.gtf.tmp "$OUT".final.named.gtf.tmp; fi
     # only a layered run that is still going is stopped, and then assemble must run again (its record goes); a finished one
     # keeps its pid file, so the rerun's all_layers_wait still applies the chain score and ptc steps to PREFIX.final.gtf
     if [ -s "$OUT.final.pid" ] && final_alive; then

@@ -59,6 +59,76 @@ fn map_and_all_run_on_the_program_alone() {
     assert!(said.is_empty(), "{said:#?}");
 }
 
+/// `--avoid BED`: no stage sees the reads of the BED's regions, with one BAM and with several; without it nothing changes. The
+/// reads of the other places and the unmapped ones stay.
+#[test]
+fn avoid_leaves_the_reads_of_a_bed_out_of_every_stage() {
+    if !tools() {
+        return;
+    }
+    let dir = common::scratch().join("avoid");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (driver, x) = (common::driver(), common::root().join("test_data/synthetic_family").display().to_string());
+    let bin = Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap().display().to_string();
+    // three transcripts at two places: the first place is the region; one unmapped read on top
+    sh(&dir, &format!("cp '{x}'/ref.fa* . && {{ samtools view -h '{x}/reads_sorted.bam'; printf 'lost\\t4\\t*\\t0\\t0\\t*\\t*\\t0\\t0\\tACGT\\tIIII\\n'; }} | samtools view -b -o a.bam - && samtools index a.bam"), &[]);
+    sh(&dir, "samtools view -h a.bam | awk 'BEGIN { FS = OFS = \"\\t\" } !/^@/ { $1 = \"b_\" $1 } 1' | samtools view -b -o b.bam - && samtools index b.bam", &[]);
+    let run = |bams: &str, out: &str, more: &str| sh(&dir, &format!("bash '{driver}' all --no-flag --bam {bams} --fasta ref.fa --out {out} --bin '{bin}' --threads 4 {more} > {out}.log 2>&1 || {{ tail -30 {out}.log; exit 1; }}"), &[]);
+    let places = |out: &str| sh(&dir, &format!("awk -F'\\t' '$3 == \"transcript\" {{ print $1, $4, $5 }}' {out}.final.gtf | sort"), &[]);
+    run("a.bam", "all", "");
+    let all = places("all");
+    assert_eq!(all.lines().count(), 3, "{all}");
+    let first: Vec<&str> = all.lines().next().unwrap().split(' ').collect();
+    std::fs::write(dir.join("r.bed"), format!("{}\t{}\t{}\tarray\n", first[0], first[1].parse::<i64>().unwrap() - 1, first[2])).unwrap();
+    let rest: String = all.lines().filter(|l| *l != all.lines().next().unwrap()).map(|l| format!("{l}\n")).collect();
+    assert!(!rest.is_empty(), "{all}");
+    run("a.bam", "one", "--avoid r.bed");
+    assert_eq!(places("one"), rest);
+    let count = |what: &str| sh(&dir, &format!("samtools view -c {what}"), &[]).trim().parse::<i64>().unwrap();
+    assert_eq!(count("one.avoid.bam -L r.bed"), 0);
+    assert_eq!(count("-f 4 one.avoid.bam"), 1);
+    assert!(count("one.avoid.bam") < count("a.bam"));
+    let made = std::fs::metadata(dir.join("one.avoid.bam")).unwrap().modified().unwrap();
+    run("a.bam", "one", "--avoid r.bed");
+    assert_eq!(std::fs::metadata(dir.join("one.avoid.bam")).unwrap().modified().unwrap(), made, "made again from the same files");
+    run("a.bam,b.bam", "two", "--avoid r.bed");
+    assert_eq!(places("two"), rest);
+    let o = Command::new("bash").args([driver.as_str(), "assemble", "--bam", "a.bam", "--fasta", "ref.fa", "--out", "bad", "--bin", bin.as_str(), "--avoid", "none.bed"]).current_dir(&dir).output().unwrap();
+    assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("--avoid: no such BED"));
+}
+
+/// `--label-repeats FILE`: the transcripts of PREFIX.final.gtf in the elements carry the class, with one BAM and with several;
+/// nothing else of the file changes.
+#[test]
+fn label_repeats_marks_transcripts_and_keeps_them() {
+    if !tools() {
+        return;
+    }
+    let dir = common::scratch().join("label_repeats");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (driver, x) = (common::driver(), common::root().join("test_data/synthetic_family").display().to_string());
+    let bin = Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap().display().to_string();
+    sh(&dir, &format!("cp '{x}'/ref.fa* . && cp '{x}/reads_sorted.bam' a.bam && samtools index a.bam"), &[]);
+    sh(&dir, "samtools view -h a.bam | awk 'BEGIN { FS = OFS = \"\\t\" } !/^@/ { $1 = \"b_\" $1 } 1' | samtools view -b -o b.bam - && samtools index b.bam", &[]);
+    let run = |bams: &str, out: &str, more: &str| {
+        sh(&dir, &format!("bash '{driver}' all --no-flag --bam {bams} --fasta ref.fa --out {out} --bin '{bin}' --threads 4 {more} > {out}.log 2>&1 || {{ tail -30 {out}.log; exit 1; }}"), &[]);
+        std::fs::read_to_string(dir.join(format!("{out}.final.gtf"))).unwrap()
+    };
+    let plain = run("a.bam", "plain", "");
+    let first: Vec<&str> = plain.lines().find(|l| l.split('\t').nth(2) == Some("transcript")).unwrap().split('\t').collect();
+    std::fs::write(dir.join("r.bed"), format!("{}\t{}\t{}\tLINE/L1\n", first[0], first[3].parse::<i64>().unwrap() - 1, first[4])).unwrap();
+    let label = " repeat_class \"LINE/L1\"; repeat_share \"1.00\";";
+    let one = run("a.bam", "one", "--label-repeats r.bed");
+    let marked = one.lines().filter(|l| l.contains(label)).count();
+    assert!(marked > 0 && marked < one.lines().filter(|l| l.split('\t').nth(2) == Some("transcript")).count(), "{one}");
+    assert_eq!(one.replace(label, ""), plain);
+    assert_eq!(run("a.bam,b.bam", "two", "--label-repeats r.bed").lines().filter(|l| l.contains(label)).count(), marked);
+    let o = Command::new("bash").args([driver.as_str(), "assemble", "--bam", "a.bam", "--fasta", "ref.fa", "--out", "bad", "--bin", bin.as_str(), "--label-repeats", "none.bed"]).current_dir(&dir).output().unwrap();
+    assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("--label-repeats: no such file"));
+}
+
 /// Rows 2613 / 2615: `bam_tables group-counts` on a BAM. A and B differ at 1 of 600 bases (one group), C is their family's third,
 /// distant copy (its own group); a secondary, a read of the other strand and a read half outside a copy are not counted.
 #[test]

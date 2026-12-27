@@ -204,6 +204,8 @@ tools/rustle_pipeline.sh STAGE --bam READS.bam --fasta GENOME.fa --out PREFIX [o
 |---|---|
 | `--threads N` | threads |
 | `--bam a.bam,b.bam --samples A,B` | several samples: one pooled assembly and the count table |
+| `--avoid REGIONS.bed` | leave out the reads of these regions (rRNA arrays, satellites, other repeats) before any stage reads the BAM; genes inside them lose their reads too |
+| `--label-repeats RMSK.out` | mark the transcripts of `PREFIX.final.gtf` that lie mostly in repeats (`repeat_class "LINE/L1"; repeat_share "0.87"`); none is dropped. Also takes a BED with the class in column 4 |
 | `--guide ANNOT.gtf` | also write `PREFIX.guided.gtf`: the assembly plus the annotated transcripts the reads support |
 | `--names ANNOT.gtf` | also write `PREFIX.final.named.gtf`: the same transcripts with the annotation's gene and transcript names |
 | `--to STAGE`, `--from STAGE` | stop or start part way (`all --to assemble` = transcripts only) |

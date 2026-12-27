@@ -499,6 +499,14 @@ pub enum Cmd {
     },
     /// BED12 of the reads for `flair collapse -q`, as `flair align` writes it, from an existing BAM: FLAIR sees the other tools' alignments.
     BamToBed12 { bam: String, bed: String },
+    /// A copy of the BAM without the reads of the regions of a BED (rRNA arrays, other repeats): the driver's --avoid.
+    AvoidRegions {
+        bam: String,
+        bed: String,
+        out: String,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
 }
 
 pub fn main(argv: Vec<String>) -> Result<()> {
@@ -514,6 +522,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         }
         Cmd::ReadClass { gtf, bam, ties, out, threads, placed, psv } => read_class(&gtf, &bam, &ties, &out, threads, placed.as_deref(), psv.as_deref()),
         Cmd::BamToBed12 { bam, bed } => bed12::bam_to_bed12(&bam, &bed),
+        Cmd::AvoidRegions { bam, bed, out, threads } => avoid::avoid_regions(&bam, &bed, &out, threads),
         Cmd::CopiesBench { step } => copies_bench::run(step),
         Cmd::EmLabel { gtf, bam, tab, out, ties, min_em, weighted, drop, shares, threads } => em_label(&gtf, &bam, &tab, &out, &ties, min_em, weighted, drop, shares.as_deref(), threads),
         Cmd::HapPhase { cmd } => hap::main(cmd),
@@ -652,6 +661,7 @@ mod noncanon;
 pub mod psi;
 mod cluster_verdict;
 pub(crate) mod copies_bench;
+mod avoid;
 mod bed12;
 mod group_counts;
 mod panel_psv;
@@ -686,6 +696,42 @@ pub(crate) fn fetch(bam: &str, contig: &str, a: i64, z: i64, mut f: impl FnMut(&
     rustle::bam::records_before(bam, contig, a as u64, 0, z.max(0) as u64, |r, start| {
         if r.flags().is_unmapped() || rustle::bam::cigar_introns(start, r)?.1 <= a { Ok(()) } else { f(r, start) }
     })
+}
+
+/// `out` = the BAM with each record given to `f` as its bytes (with the four of its length), which writes what is to stand there.
+fn copy_bam(bam: &str, out: &str, threads: usize, mut f: impl FnMut(&mut Vec<u8>, &mut dyn Write) -> Result<()>) -> Result<()> {
+    use std::io::Read;
+    let workers = std::num::NonZeroUsize::new((threads / 2).max(1)).unwrap();
+    let file = BufReader::with_capacity(1 << 20, std::fs::File::open(bam).with_context(|| format!("open {bam}"))?);
+    let mut r = BufReader::with_capacity(1 << 20, noodles_bgzf::MultithreadedReader::with_worker_count(workers, file));
+    let mut w = noodles_bgzf::MultithreadedWriter::with_worker_count(workers, std::fs::File::create(out).with_context(|| format!("write {out}"))?);
+    let mut buf = Vec::new();
+    // `n` bytes copied; the last four of them as a number
+    let mut copy = |r: &mut dyn Read, w: &mut dyn Write, n: usize| -> Result<usize> {
+        buf.resize(n, 0);
+        r.read_exact(&mut buf)?;
+        w.write_all(&buf)?;
+        Ok(if n >= 4 { u32::from_le_bytes(buf[n - 4..].try_into()?) as usize } else { 0 })
+    };
+    let text = copy(&mut r, &mut w, 8)?; // magic, length of the header text
+    copy(&mut r, &mut w, text)?;
+    for _ in 0..copy(&mut r, &mut w, 4)? {
+        let n = copy(&mut r, &mut w, 4)?;
+        copy(&mut r, &mut w, n + 4)?; // name, length
+    }
+    let mut b = Vec::new();
+    while !r.fill_buf()?.is_empty() {
+        // one record with its four bytes of length; then: 4 contig, 8 position, 12 length of the name, 13 mapping quality, 18 flag, 36 name
+        b.resize(4, 0);
+        r.read_exact(&mut b)?;
+        let n = u32::from_le_bytes(b[..4].try_into()?) as usize;
+        anyhow::ensure!(n >= 32, "{bam}: a record of {n} bytes");
+        b.resize(4 + n, 0);
+        r.read_exact(&mut b[4..])?;
+        f(&mut b, &mut w)?;
+    }
+    w.finish()?;
+    Ok(())
 }
 
 /// A sorted SAM text as an indexed BAM.
