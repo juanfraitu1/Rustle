@@ -26,7 +26,7 @@ step  value on the page                                     source after a rerun
                                                             from the assembler comparison of 10 Dec.
 3     family members with reads but no transcript:          not from these jobs (own test of 22 Dec, register
       0.876 before, 0.971 now                               row of the family-member default)
-5     63,889 loci in A119b                                  P.famreps.log, line "[locus_reps] loci N"
+4     63,889 loci in A119b                                  P.famreps.log, line "[locus_reps] loci N"
 5     852 families, 3,675 member loci                       P.fam.copy_label.log ("N members of M families");
                                                             also steps/all.log, lines "families:"
 5     pair precision / recall 0.915 / 0.715                 $PAGE_RUN/steps/dna.txt (rustle pair-score), columns
@@ -52,13 +52,13 @@ step  value on the page                                     source after a rerun
 7     24,841 genes with 20 reads or more, two haplotypes    P.hap.log (one line holds all six numbers)
       in 17,297; 131 of 6,446 genes; 527 of 106,885
 
-Every "A119b:" number of steps 5 to 7 is also in one place: $PAGE_RUN/steps/all.log (grep "families:",
+Every "A119b:" number of steps 4 to 8 is also in one place: $PAGE_RUN/steps/all.log (grep "families:",
 "multicopy:", "copies:", "haplotypes:").
 
 Not from these jobs (other tests; change only when those are redone): step 1 BAM shares (0.994-0.998),
 step 2 simulated-family numbers (586 of 609 ...; rows 2242, 2243, 2584), the rule-change paragraphs of
-step 3 (spike-ins, WTC11 ends, single-exon genes, amounts), step 6 limits (220 of 349, before the exon rule 262 of 435; 4,860 of 200,817),
-step 7 truth figures (HG002, gorilla KB3781, WTC11). The drawn figures of steps 5 and 6 (CT47, CT45) are
+step 3 (spike-ins, WTC11 ends, single-exon genes, amounts), step 7 limits (220 of 349, before the exon rule 262 of 435; 4,860 of 200,817),
+step 8 truth figures (HG002, gorilla KB3781, WTC11). The drawn figures of steps 5 and 7 (CT47, CT45) are
 hand-made SVG from the A119b run of 2026-11-09.
 
 Caveat: the file names above are those of the 14 Dec run (steps_refresh_2026-12-14/HSA); a later

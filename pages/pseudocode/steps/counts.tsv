@@ -2,6 +2,9 @@
 main	252,174	transcripts in g.gtf
 final	198,304	transcripts in g.final.gtf
 members	7,142	family-member models in g.final.gtf
+fw_added	894	family-wise assembly after MCL, RUSTLE_FAMILY_MEMBERS=dna, 2026-12-27 (row 2642): transcripts added
+fw_joined	448	of them new members of called families
+fw_new	253	new families
 refseq	38,602	exact RefSeq intron chains, default seeding (fair.sbatch)
 refseq_p	0.216	their precision
 loci	62,430	loci compared (families stage)

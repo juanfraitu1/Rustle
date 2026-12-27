@@ -3,7 +3,7 @@
 caption with the default value, A119b counts from counts.tsv) into the entry page SHELL.html, replacing what is
 inside <div id="panel-steps"> ... up to the rules panel. The three real-data figures are fig/*.svg.
 Schematics are drawn here from native SVG shapes; every one is marked as a schematic by the legend line of the tab."""
-import os, re, sys
+import json, os, re, sys
 H = os.path.dirname(os.path.abspath(__file__))
 C = dict(l.rstrip('\n').split('\t')[:2] for l in open(f'{H}/counts.tsv') if l.strip() and not l.startswith('#'))
 A, B, G, R, O, M, K = 'var(--exonA)', 'var(--exonB)', 'var(--good)', 'var(--bad)', 'var(--read-outlier)', 'var(--muted)', 'var(--ink)'
@@ -35,7 +35,25 @@ f3f = fig(100, ''.join(read(12 + 8 * i, [(s, 90), (140, 190), (240, e)], O if i 
 f3g = fig(96, ''.join(read(12 + 8 * i, [(30, 90), (140, 190), (240, e)]) for i, e in enumerate([290, 288, 262, 262, 261, 262])) + line(262, 6, 262, 62, G, 1.2, '3,2') + text(262, 74, 'AATAAA', 'middle', G) + model(80, [(30, 90), (140, 190), (240, 262)], B), 'A second 3′ end where half of the reads end together')
 f3h = fig(92, model(14, [(30, 80), (250, 290)], 'var(--rule-strong)') + text(165, 12, 'intron over 200 kb', 'middle') + no(306, 24) + read(44, [(30, 80), (86, 126)], O) + read(54, [(30, 80), (86, 126)], O) + text(165, 76, 'half of its reads align almost as well without it', 'middle'), 'A transcript with a very long intron that its own reads do not need is dropped')
 f3i = fig(100, ''.join(read(14 + 8 * i, [(60 + d, 250 - e)]) for i, (d, e) in enumerate([(0, 0), (6, 4), (3, 8)])) + line(56, 8, 56, 40, G, 1, '3,2') + line(70, 8, 70, 40, G, 1, '3,2') + line(238, 8, 238, 40, G, 1, '3,2') + line(254, 8, 254, 40, G, 1, '3,2') + text(63, 52, '50 bp', 'middle', G) + text(246, 52, '50 bp', 'middle', G) + model(62, [(63, 246)], B) + text(160, 90, '3 unspliced reads → one single-exon model', 'middle', B), 'Single-exon model from reads that start and end together')
-f3j = fig(100, text(20, 14, 'gene with a transcript', 'start', K, 1) + model(20, E3) + text(20, 56, 'paralog: reads, no transcript', 'start', K, 1) + read(62, [(30, 90), (140, 190)], O) + read(70, [(140, 190), (240, 290)], O) + ''.join(line(x, 32, x, 60, G, 1, '2,2') for x in (60, 165, 265)) + text(160, 94, 'reading frames align → the paralog gets a model', 'middle', G), 'A paralog with reads but no transcript gets a model')
+# ---- step 6: family-wise assembly (src/annot_utils/family_wise.rs); f4a..f4o: the default step, fold-out of step 3 (src/bam_tables/family_members.rs)
+def pair(name):                               # a locus and its relative, from the read tracks of the tab Family-wise assembly
+    d = [x for _, v in json.load(open(f'{H}/../../family/tables/loci.json'))['view'] for x in v if x['name'] == name][0]; o = ''; y = 4
+    for g, kept, n in ((d, d['added'][0], 6), (d['relative'], d['relative']['model'], 9)):
+        a, b = kept[0][0], kept[-1][1]; m = .02 * (b - a); x = lambda p: round(170 + (p - a + m) / (b - a + 2 * m) * 780, 1); px = lambda e: [(x(p), max(x(q), x(p) + 1.5)) for p, q in e]
+        whole = [r for r in g['reads'] if r[1] == g['strand'] and len(r[0]) > 1 and r[0][0][0] >= a - m and r[0][-1][1] <= b + m]; whole.sort(key=lambda r: -r[3]); new = g is d
+        o += text(0, y + 10, g['name'], 'start', K, 1) + text(0, y + 25, f"{min(n, len(whole))} of its {g['n']} reads") + ''.join(read(y + 3 + 9 * i, px(r[0]), O if r[3] and new else 'var(--read)', 6) for i, r in enumerate(whole[:n])); y += 9 * min(n, len(whole)) + 10
+        if new: o += text(0, y + 9, 'before this step') + text(170, y + 9, 'no transcript'); y += 18
+        o += text(0, y + 9, 'added' if new else 'its transcript', 'start', B if new else M, new) + model(y, px(kept), B if new else A); y += 34
+    return f'<svg role="img" aria-label="{name}: its spliced reads and the transcript added; the reads and transcript of its relative {d["relative"]["name"]}" viewBox="0 0 960 {y - 14}">{o}</svg>'
+f4a = fig(112, text(10, 14, 'left out in step 3', 'start', K) + read(20, [(180, 215), (240, 262), (285, 310)], O) + text(10, 40, '3 reads, odd splice site', 'start', K) + ''.join(read(32 + 7 * i, [(180, 224), (262, 310)], O) for i in range(3))
+      + text(10, 78, '3 unspliced reads', 'start', K) + ''.join(read(66 + 7 * i, [(180 + d, 310)], O) for i, d in enumerate([0, 9, 26])) + text(160, 106, 'three kinds of candidates', 'middle'), 'Three kinds of candidates: spliced transcripts left out, reads with an unusual splice site, unspliced reads')
+f4e = fig(112, text(10, 14, 'candidate', 'start', O) + model(20, E3, O) + text(10, 48, 'final transcripts', 'start', K) + text(10, 68, 'none') + yes(306, 68) + model(76, E3) + no(306, 86) + text(160, 106, 'half of it already covered: no', 'middle'), 'A candidate counts only where no final transcript covers half of it')
+frame = lambda y, a, b, c: rect(a, y, b - a, 10, c, .25) 
+f4p = fig(112, text(10, 14, 'candidate, reading frame', 'start', O) + frame(20, 30, 290, O) + rect(70, 20, 170, 10, O) + ''.join(line(x, 31, x, 53, G, 1, '2,2') for x in range(74, 240, 18)) + rect(70, 54, 170, 10, A) + frame(54, 50, 270, A) + text(10, 80, 'transcribed locus elsewhere, reading frame', 'start', A) + text(160, 104, 'half of the candidate’s frame aligns', 'middle', G), 'Half of the reading frame of the candidate aligns to that of a transcribed locus elsewhere')
+f4s = fig(112, text(10, 14, 'candidate, one read', 'start', O) + rect(30, 20, 260, 10, O) + rect(50, 54, 240, 10, A) + ''.join(line(x, 14, x, 36, K, 1.6) + line(x, 48, x, 70, K, 1.6) + line(x, 37, x, 47, G, 1.2, '2,2') for x in (110, 205)) + text(10, 84, 'transcript of the relative', 'start', A) + text(160, 104, '| = intron, at the same point in both', 'middle', G), 'Spliced sequences align and an intron falls at the same point')
+f4r = fig(112, text(10, 14, 'aligned part', 'start', K) + rect(30, 20, 260, 10, O) + rect(70, 20, 50, 10, 'var(--rule-strong)') + yes(306, 30) + rect(30, 48, 260, 10, O) + rect(50, 48, 190, 10, 'var(--rule-strong)') + no(306, 58) + rect(30, 76, 12, 8, 'var(--rule-strong)') + text(48, 84, 'repeat (soft-masked)') + text(160, 104, 'more than half repeat: no', 'middle'), 'An alignment that is mostly repeat does not count')
+f4u = fig(112, text(10, 14, 'unspliced candidate', 'start', O) + frame(20, 40, 280, O) + rect(90, 20, 140, 10, O) + ''.join(line(x, 31, x, 53, G, 1, '2,2') for x in range(94, 230, 18)) + frame(54, 90, 230, A) + rect(90, 54, 140, 10, A) + text(10, 80, 'relative', 'start', A) + text(160, 104, 'half of both frames', 'middle', G), 'For an unspliced candidate the alignment covers half of both reading frames')
+f4o = fig(112, text(10, 14, 'three candidates, one place', 'start', K) + model(22, E3, B) + yes(306, 32) + model(44, [(30, 90), (150, 190), (240, 290)], 'var(--rule-strong)') + no(306, 54) + model(66, [(60, 90), (140, 190)], 'var(--rule-strong)') + no(306, 76) + text(160, 104, 'most reads (up to 3), then longest alignment', 'middle'), 'One spliced and one unspliced transcript at most per place')
 # ---- step 4, 5
 f4 = fig(96, ''.join(text(20, 20 + 26 * i, f'locus {i + 1}') + line(70, 16 + 26 * i, 300, 16 + 26 * i, 'var(--rule-strong)', 2) + ''.join(rect(a, 11 + 26 * i, b - a, 10, A, .8) for a, b in ex)
      for i, ex in enumerate([[(80, 120), (170, 205), (255, 295)], [(84, 124), (174, 209), (250, 290)], [(90, 150), (220, 280)]])) + line(100, 22, 104, 37, G, 1.5) + line(187, 22, 191, 37, G, 1.5) + line(275, 22, 270, 37, G, 1.5) + text(185, 92, 'every locus against every other', 'middle'), 'Each locus is compared with every other as one sequence')
@@ -63,7 +81,12 @@ f5c = fig(84, line(30, 40, 290, 40, K, 1.2) + ''.join(line(x, 35, x, 45, K, 1.2)
       + text(144, 18, 'paralog', 'middle', A, 1) + text(274, 18, 'copy', 'middle', O, 1) + text(160, 76, 'identity to the closest family member', 'middle'), 'A copy is a member with a partner at identity 0.995 or more')
 f5d = fig(92, ''.join(text(20, 24 + 30 * i, n, 'start', K) + rect(70, 15 + 30 * i, w, 10, B, .8) for i, (n, w) in enumerate([('ORF 1', 220), ('ORF 2', 180)])) + ''.join(line(x, 26, x, 44, G, 1, '2,2') for x in range(84, 240, 14))
       + text(185, 72, '≥ 50% similar positions, over 0.35 of the longer', 'middle', G) + text(185, 86, 'score ≥ 80; ORF ≥ 100 amino acids', 'middle'), 'Older relatives are joined by their proteins')
-# ---- step 6
+f6r = fig(112, text(10, 14, 'left-out transcript', 'start', O) + rect(30, 20, 260, 10, O) + rect(50, 54, 240, 10, A) + ''.join(line(x, 31, x, 53, G, 1, '2,2') for x in range(56, 288, 18)) + text(10, 80, 'another transcribed locus', 'start', A) + text(160, 104, 'minimap2 asm20, ≥ half and ≥ 300 bp', 'middle', G), 'Half of the spliced sequence aligns to another transcribed locus')
+dot = lambda x, y, c: f'<circle cx="{x}" cy="{y}" r="8" style="fill:{c}"/>'
+f6s = fig(112, ''.join(line(*p, 'var(--rule-strong)', 1.6) for p in [(60, 34, 104, 24), (104, 24, 96, 62), (60, 34, 96, 62), (226, 30, 268, 52)]) + ''.join(line(*p, O, 1.6, '3,2') for p in [(150, 50, 104, 24), (150, 50, 96, 62)]) + ''.join(dot(x, y, A) for x, y in [(60, 34), (104, 24), (96, 62), (226, 30), (268, 52)]) + dot(150, 50, O) + text(162, 70, 'left out', 'middle', O) + text(160, 104, 'all against all, then MCL', 'middle'), 'The left-out transcript is compared with all loci and clustered with them')
+ring = lambda x, y, rx, ry, d='': f'<ellipse cx="{x}" cy="{y}" rx="{rx}" ry="{ry}" style="fill:none;stroke:{G}" stroke-width="1.3"' + (f' stroke-dasharray="{d}"' if d else '') + '/>'
+f6t = fig(112, ring(84, 44, 70, 34) + ''.join(dot(x, y, A) for x, y in [(48, 40), (80, 26), (80, 60)]) + dot(120, 46, B) + ring(238, 44, 56, 26, '4,3') + dot(216, 44, A) + dot(260, 44, B) + text(84, 98, 'called family', 'middle') + text(238, 98, 'new family', 'middle'), 'The added transcript joins a called family or forms a new one')
+# ---- step 7
 f6b = fig(96, text(20, 14, 'shared', 'start', A, 1) + ''.join(line(70, 10 + 14 * i, 290, 10 + 14 * i, 'var(--rule-strong)', 2) for i in (0, 1)) + read(8, [(120, 240)], A) + read(22, [(120, 240)], A) + text(300, 22, '=', 'middle', A, 1)
       + text(20, 62, 'contested', 'start', O, 1) + ''.join(line(70, 58 + 14 * i, 290, 58 + 14 * i, 'var(--rule-strong)', 2) for i in (0, 1)) + read(56, [(120, 240)], O) + read(70, [(120, 240)], 'var(--read)') + rect(196, 68, 4, 9, R) + text(300, 70, '≠', 'middle', R, 1)
       + text(180, 44, 'the other place differs in no base', 'middle') + text(180, 92, 'it differs: the read stays at its primary', 'middle'), 'A read with a nearly as good place elsewhere is shared or contested')
@@ -81,7 +104,7 @@ f6g = fig(124, rows6(['read', 'copy A', 'copy B', 'copy C']) + ''.join(base(x, 1
       + text(160, 116, 'mismatches at the PSVs: copy A has 0', 'middle', G), 'The read carries the copy with the fewest mismatches at the PSVs')
 f6h = fig(124, text(20, 14, 'copy against copy', 'start', K, 1) + rect(30, 24, 260, 8, A, .7) + rect(30, 38, 260, 8, B, .7) + ''.join(rect(x, 22, 3, 26, R) for x in (92, 205)) + text(160, 62, '2 PSVs between two transcripts', 'middle')
       + text(20, 84, 'copy A in 96 haplotypes', 'start', K, 1) + ''.join(base(40 + 22 * i, 94, t, A if t == 'G' else O) for i, t in enumerate('GGGGAGGGGAG')) + text(296, 103, '…', 'middle'), 'On request: PSVs between two transcripts, or the alleles of each copy in many haplotypes')
-# ---- step 8
+# ---- step 9
 f8a = fig(100, text(20, 14, 'isoform 1', 'start', K) + model(8, [(80, 130), (170, 210), (250, 296)]) + text(20, 36, 'isoform 2', 'start', K) + model(30, [(80, 130), (250, 296)], B) + read(58, [(86, 130), (170, 210)], A) + text(300, 64, '→ 1', 'end', A)
      + read(70, [(250, 290)], O) + text(240, 76, 'shared by EM between 1 and 2 →', 'end', O) + text(160, 94, 'each read counts once, at its primary alignment', 'middle'), 'A read is shared among the isoforms it fits')
 f8b = fig(92, ''.join(text(20, 22 + 28 * i, n, 'start', K) + line(80, 18 + 28 * i, 290, 18 + 28 * i, 'var(--rule-strong)', 2) for i, n in enumerate(['copy A', 'copy B'])) + read(24, [(120, 240)], A) + read(52, [(120, 240)], A, 5).replace('opacity="1"', 'opacity="0.45"')
@@ -101,13 +124,15 @@ q = lambda s: f'<p class="q">{s}</p>'
 # every minimap2 call of `map` and `all`, recorded with a wrapper in front of minimap2 (25 Dec 2026): test_data/usage_example, and A119b chr15-17, which has families (workspace mm2_commands_2026-12-25)
 MM_ALL = 'minimap2 -x asm10 -c -X -N 50 -p 0.1 --secondary=yes -K 4G loci.fa loci.fa'   # the stock command (user 2026-12-25); with tools/minimap2_gate installed Rustle runs that build, same families
 MM = [('Step 1', 'reads to the genome', 'minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.8 -G 400k --secondary=yes genome.fa flnc.fq', 'Introns up to 400 kb (-G 400k) for the libraries of these pages; <code>rustle_pipeline.sh map</code> leaves -G at the preset’s 200 kb.'),
-      ('Step 3', 'paralog without a transcript: candidate transcripts to the transcripts of other loci', 'minimap2 -x map-ont -k13 -c --for-only -N 50 -p 0.1 transcripts.fa candidates.fa', 'A small seed (-k13) for diverged relatives. The reading frames are compared with mmseqs2.'),
+      ('Step 3, relatives', 'candidate transcripts to the transcripts of other loci', 'minimap2 -x map-ont -k13 -c --for-only -N 50 -p 0.1 transcripts.fa candidates.fa', 'A small seed (-k13) for diverged relatives. The reading frames are compared with mmseqs2.'),
       ('Step 4', 'all loci against all loci', MM_ALL, '-X keeps every alignment of every pair of loci: minimap2 then ignores -N and -p, so large families are not cut (tested on six samples).'),
       ('Step 4, again', 'the same with extra representative transcripts per locus', MM_ALL.replace('loci', 'more_loci'), 'Adds these transcripts to the table of copies; the families stay as the first run made them.'),
       ('Step 5', 'loci without introns to the transcripts of spliced loci', 'minimap2 -x asm20 -c -N 50 spliced_transcripts.fa unspliced_loci.fa', 'Adds intronless copies to the family of their gene.'),
       ('Step 5', 'transcripts of the copies against each other', 'minimap2 -x asm20 -c -X --eqx copies.fa copies.fa', 'Gives the identity that separates a copy (0.995 or more) from a paralog.'),
-      ('Step 6', 'all loci against all loci, once more', MM_ALL.replace('loci', 'loci_with_added_copies'), 'After near-tied reads have added transcripts at other copies.'),
-      ('Step 8', 'transcripts of the copies against each other', 'minimap2 -x asm20 -c -X --eqx copies.fa copies.fa', 'The command of step 5, for the read counts per group of near-identical copies.'),
+      ('Step 6', 'left-out transcripts to the transcripts of other loci', 'minimap2 -x asm20 -c --for-only -N 50 -p 0.1 transcripts.fa candidates.fa', 'Opt-in.'),
+      ('Step 6', 'all loci and these transcripts against each other', MM_ALL.replace('loci', 'loci_with_candidates'), 'Opt-in. The command of step 4.'),
+      ('Step 7', 'all loci against all loci, once more', MM_ALL.replace('loci', 'loci_with_added_copies'), 'After near-tied reads have added transcripts at other copies.'),
+      ('Step 9', 'transcripts of the copies against each other', 'minimap2 -x asm20 -c -X --eqx copies.fa copies.fa', 'The command of step 5, for the read counts per group of near-identical copies.'),
       ('Family graphs', 'loci of one family against each other', 'minimap2 -c -x asm20 --secondary=no locus.fa -', 'One call per locus; the family’s remaining loci are piped in (-). Runs only when seqwish and vg are installed.'),
       ('Missing copies', 'read clusters that fit no locus well, to the genome', 'minimap2 -x splice:hq -c --eqx -N 20 --split-prefix TMP genome.mmi clusters.fa', 'A label; it changes no transcript or family. genome.mmi: minimap2 -x splice -I 8G -d genome.mmi genome.fa')]
 MT = [('Gene projection', 'Rustle', 'minimap2 -c --eqx --end-bonus 5 -N 50 -p 0.5 target.fa genes.fa'), ('Gene projection', 'Liftoff', 'minimap2 -a --end-bonus 5 --eqx -N 50 -p 0.5 target.fa genes.fa'),
@@ -116,7 +141,7 @@ MT = [('Gene projection', 'Rustle', 'minimap2 -c --eqx --end-bonus 5 -N 50 -p 0.
       ('LRGASP', 'reads to the genome', 'minimap2 -ax splice:hq --eqx -Y -N 50 -p 0.8 --secondary=yes genome.fa reads.fq')]
 mmt = lambda h, R: '<div style="overflow-x:auto"><table><tr>' + ''.join(f'<th>{x}</th>' for x in h) + '</tr>' + ''.join('<tr>' + ''.join(f'<td>{x}</td>' for x in r) + '</tr>' for r in R) + '</table></div>'
 MMP = ('<details class="pt mm" id="minimap2"><summary>Every minimap2 command of the pipeline, in full</summary>' + mmt(('Where', 'What is aligned', 'Command', ''), [(a, b, f'<code>{c}</code>', d) for a, b, c, d in MM])
-       + '<p class="lim">Version 2.30. The number of threads (-t) is left out: it does not change the result. Steps 2, 6, 7 and 8 take their reads from the alignments of step 1; no read is aligned to the genome again.</p><p style="font-weight:600;margin:12px 0 0;font-size:13.5px">On other tabs</p>' + mmt(('Tab', 'What is aligned', 'Command'), [(a, b, f'<code>{c}</code>') for a, b, c in MT]) + '</details>')
+       + '<p class="lim">Version 2.30. The number of threads (-t) is left out: it does not change the result. Steps 2, 3, 6, 7, 8 and 9 take their reads from the alignments of step 1; no read is aligned to the genome again.</p><p style="font-weight:600;margin:12px 0 0;font-size:13.5px">On other tabs</p>' + mmt(('Tab', 'What is aligned', 'Command'), [(a, b, f'<code>{c}</code>') for a, b, c in MT]) + '</details>')
 panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subtitle">Rustle at its defaults (tools/rustle_pipeline.sh all) · drawings are schematic unless they name a gene · counts: human testis A119b on CHM13</p>\n'
  + q('Assembly')
  + step(1, 'Align the reads', 'minimap2 -ax splice:hq -uf --eqx -Y -N 50 -p 0.8 -G 400k --secondary=yes genome.fa flnc.fq', grid(card(f1, 'Kept in the BAM:', 'the primary and every secondary alignment from 0.8 of its score.')))
@@ -130,9 +155,18 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
      card(f3f, 'Ends:', 'the furthest start and end that a tenth of the reads (at least 2) reach within 10 bp.'),
      card(f3g, 'Second 3′ end:', 'half of the reads (at least 3) end together 50 bp or more inside, after a polyA signal, not before an A-rich stretch.'),
      card(f3h, 'Intron over 200 kb:', 'the transcript is dropped when half of that intron’s reads align almost as well without it.'),
-     card(f3i, 'Single-exon model:', '3 unspliced reads starting within 50 bp and ending within 50 bp. Dropped under 200 bp, inside a longer one, touching a spliced exon of its strand, or at an A-rich end without a polyA signal; the A run that ends the reference sequence itself does not count.'),
-     card(f3j, 'Paralog without a transcript:', 'gets a model when its reading frame aligns to that of another transcribed locus.'))
-   + tile(('main', 'transcripts, main assembly'), ('final', 'in the final GTF'), ('members', 'of them family-member models'), ('refseq', 'exact RefSeq chains (precision ' + C['refseq_p'] + ')')))
+     card(f3i, 'Single-exon model:', '3 unspliced reads starting within 50 bp and ending within 50 bp. Dropped under 200 bp, inside a longer one, touching a spliced exon of its strand, or at an A-rich end without a polyA signal; the A run that ends the reference sequence itself does not count.'))
+   + tile(('main', 'transcripts, main assembly'), ('final', 'in the final GTF'), ('refseq', 'exact RefSeq chains (precision ' + C['refseq_p'] + ')'))
+   + '<details class="pt"><summary>On by default: left-out transcripts with a relative, by protein or sequence</summary><div class="mono-line">rustle family-members sample.final.gtf sample.ranked.gtf reads.bam genome.fa sample.family_members.gtf</div>' + grid(
+     card(f4a, '1. Candidates:', 'spliced transcripts that the rules above left out; 3 reads with the same introns, where an intron lacks the usual splice site (GT-AG, GC-AG, AT-AC); 3 unspliced reads that share their ends, their 3′ end or a reading frame.'),
+     card(f4e, '2. Empty place:', 'no final transcript of that strand covers half of the candidate, and it is no other isoform of a gene that has one.'),
+     card(f4p, '3. Relative, by protein:', 'half of its reading frame (80 amino acids or more) aligns to the frame of one transcribed locus elsewhere (mmseqs2, E ≤ 1e-5). For a one-read candidate, by protein or sequence, that locus has a final transcript, or both places have 3 reads.'),
+     card(f4s, '… or by sequence, spliced only:', 'half of its spliced sequence aligns in the same direction. With one read: two introns or more, one at the same point (3 bases) as in the relative.'),
+     card(f4r, '4. Not a repeat:', 'half of the frame, or of the aligned bases, is not soft-masked.'),
+     card(f4u, '5. Unspliced, stricter:', 'the alignment covers half of both frames and the frame is a quarter of the transcript or more; 0.8 of both when it touches a spliced exon outside its frame, or when its frame is shorter and the relative is spliced.'),
+     card(f4o, '6. One per place:', 'the best spliced and the best unspliced candidate are added to the final GTF, tagged rescued "family", with the relative in family_like.'))
+   + tile(('members', 'transcripts added, in the final GTF'))
+   + lim('Runs before the families are called; the family tables of step 5 do not list these transcripts. RUSTLE_FAMILY_MEMBERS=0 turns it off; =dna replaces it with step 6.') + '</details>')
  + q('Families')
  + step(4, 'Compare the loci', MM_ALL + '<br>mcl_families --from-gtf sample.gtf --fasta genome.fa --min-exon-share 0.5 --inflation 2.0 --sd-down-weight-bed sedef.bed --sd-down-weight 0.25',
      grid(card(f4, 'All against all, one sequence per locus:', 'minimap2 with the preset asm10 aligns the file of all loci to itself; -X skips a locus against itself and takes each pair once. The sequence is the span of the locus, with the exons of its most-supported isoform. All isoforms stay in the GTF.'),
@@ -144,9 +178,16 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
      card(f5c, 'Copy:', 'a member with a partner at identity 0.995 or more over 0.8 of the shorter. Any other member is a paralog.'),
      card(f5d, 'Gene family:', 'older relatives join by protein. ORF of 100 amino acids or more; 50% similar positions over 0.35 of the longer protein, score 80 or more; MCL 2.0.'))
    + tile(('families', 'families'), ('fam_members', 'member loci'), ('copies', 'of them copies'), ('pair_pr', 'pair precision / recall v Compara'))
-   + lim('Held-out HG002 scored 0.703 / 0.355 in November and has not been scored again.'))
+   + lim('Human HG002: 0.825 / 0.331.'))
+ + step(6, 'Family-wise assembly', 'RUSTLE_FAMILY_MEMBERS=dna rustle_pipeline.sh all --bam reads.bam --fasta genome.fa --out PREFIX', '<figure class="card real">' + pair('SPANXA2') + '<figcaption><b>SPANXA2 and its relative SPANXD.</b> Real reads. Orange: reads with all introns of the added transcript.</figcaption></figure>' + grid(
+     card(f4e, '1. Empty place:', 'a transcript left out in step 3, at a place without a final transcript. Spliced: 2 reads, or one read with two introns or more. Unspliced: 3 reads.'),
+     card(f6r, '2. Similar in DNA:', 'half of its spliced sequence, and 300 bp or more, aligns to another transcribed locus; half of that is not soft-masked. Unspliced: also half of the relative.'),
+     card(f6s, '3. Compared with all loci:', 'steps 4 and 5 once more, with these transcripts among the loci.'),
+     card(f6t, '4. Added:', 'when it shares a family with a locus elsewhere. It joins the called family, or forms a new one with a locus that had none. Called families keep every member.'))
+   + tile(('fw_added', 'transcripts added'), ('fw_joined', 'new members of called families'), ('fw_new', 'new families'))
+   + lim('Opt-in; the numbers of the other steps are without it. A paralog without reads gets nothing. The known loci are compared twice. Results: tab “Family-wise assembly”.'))
  + q('Copies')
- + step(6, 'Label every copy by what its reads show', 'rustle_pipeline.sh copies --bam reads.bam --fasta genome.fa --out PREFIX', '<figure class="card real">' + real('copies') + '</figure>' + grid(
+ + step(7, 'Label every copy by what its reads show', 'rustle_pipeline.sh copies --bam reads.bam --fasta genome.fa --out PREFIX', '<figure class="card real">' + real('copies') + '</figure>' + grid(
      card(f6d, 'More copies first:', 'near-tied reads also build transcripts at the family’s other copies. One stays only with an uncontested primary read of its own.'),
      card(f6i, 'PSV (paralog-specific variant):', 'a position in an exon where the copies have different bases when their loci are compared with each other. It is a difference in the genome, not a variant called from reads.'),
      card(f6e, 'Compare the copies under a read:', 'a near-tied read (minimap2 ms within 10 of the read’s best) is read at its alignments to every one of its copies (from step 1, no new alignment), so each read base points to one base in each copy. Where the read matches some copies and mismatches others, the copies differ. It counts as a PSV only in an exon of one of these copies or more.'),
@@ -158,11 +199,11 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
    + lim('The copies are compared only where near-tied reads cover them. Exons are those of the assembled transcripts; one copy’s model is enough, because another copy’s model can lack the exon. On HG002, 10% of the differences the reads show lie in no assembled exon and are left out. The bases are the reference’s: a base that another person carries differently can point to the wrong copy (tab “Reads by number of PSVs”). It counts single-base differences only, at positions aligned in every copy; insertions, deletions and introns count in shared / contested. The extra base of copy 3 in the CT47 drawing would therefore not rule a copy out in this test.')
    + lim('No read is assigned to a copy. “Supported” is evidence, not proof: on another individual (HG002 on CHM13) 220 of 349 supported places are right.'))
  + q('Haplotypes')
- + step(7, 'Two haplotypes per gene', 'rustle hap-phase report sample.final.gtf reads.bam PREFIX THREADS --fam sample.fam.loci.tsv --extra', '<figure class="card real">' + real('haplotypes') + '<figcaption><b>Site:</b> 20–80% of the covering reads carry the same base change, in a gene outside the families with 20 reads or more. <b>It joins</b> when agreeing minus disagreeing linking reads is 3 or more and 0.8 of them agree.</figcaption></figure>'
+ + step(8, 'Two haplotypes per gene', 'rustle hap-phase report sample.final.gtf reads.bam PREFIX THREADS --fam sample.fam.loci.tsv --extra', '<figure class="card real">' + real('haplotypes') + '<figcaption><b>Site:</b> 20–80% of the covering reads carry the same base change, in a gene outside the families with 20 reads or more. <b>It joins</b> when agreeing minus disagreeing linking reads is 3 or more and 0.8 of them agree.</figcaption></figure>'
    + tile(('hap_genes', 'genes with 20 reads or more'), ('hap_two', 'with two haplotypes'), ('hap_iso', 'genes where isoform use differs'))
    + lim('The joining rule was chosen on HG002, gorilla KB3781 and WTC11 and has not been checked outside them.'))
  + q('Amounts')
- + step(8, 'Count the reads', 'utilities gtf-tpm sample.final.gtf OUT.gtf --bam reads.bam', grid(
+ + step(9, 'Count the reads', 'utilities gtf-tpm sample.final.gtf OUT.gtf --bam reads.bam', grid(
      card(f8a, 'Per transcript:', 'a read counts once, at its primary alignment, shared by EM among the isoforms it fits. TPM = count / all counts × 1,000,000, no division by length.'),
      card(f8b, 'Per locus:', 'near-tied reads (minimap2 ms within 10 of the read’s best) are shared between loci in a second count, which labels each locus expressed, shared or homology only.'))
    + lim('Between exactly tied copies the primary is arbitrary: read the family or the merged gene, not the single copy.')) + MMP)

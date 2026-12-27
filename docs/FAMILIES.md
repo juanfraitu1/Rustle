@@ -3994,8 +3994,8 @@ relatives, tagged `rescued "relative"`, alone in `PREFIX.relative_rescue.gtf`, i
 |---|---|---|---|---|
 | family genes gained, `dna` / `1` | 51 / 175 | 16 / 77 | 7 / 49 | 2 / 15 |
 | share of exact RefSeq transcripts, points, `dna` / `1` | -0.04 / -0.59 | -0.04 / -0.67 | -0.11 / -1.37 | -0.04 / -0.70 |
-| family pairs, recall before -> `dna` | 0.670 -> 0.721 | 0.331 -> 0.502 | 0.121 -> 0.165 | 0.134 -> 0.149 |
-| family pairs, precision before -> `dna` | 0.915 -> 0.901 | 0.825 -> 0.844 | 0.647 -> 0.682 | 0.692 -> 0.625 |
+| family pairs, recall before -> `dna` | 0.670 -> 0.720 | 0.331 -> 0.479 | 0.121 -> 0.165 | 0.134 -> 0.149 |
+| family pairs, precision before -> `dna` | 0.915 -> 0.901 | 0.825 -> 0.838 | 0.647 -> 0.682 | 0.692 -> 0.625 |
 
 It FAILED the bars set beforehand (half of the genes that `1` gains; half of the added transcripts on annotated genes; A119b pair precision at most 0.010
 lower), so it is not the default. Pairs are recent copies (apes and monkeys) on protein-coding genes; the gorilla figures rest on 13 to 22 pairs.

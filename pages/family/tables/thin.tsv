@@ -1,0 +1,7 @@
+# Copies thinned to 3 reads (register rows 1980, 2402). library, arm, chains also in the full-depth assembly, chains built, chains in the full-depth assembly
+Gorilla testis	Primary alignments	126	139	1439
+Gorilla testis	+ secondary alignments	282	613	1439
+Gorilla testis	… with a read of its own	264	410	1439
+Gorilla fibroblast	Primary alignments	116	124	1175
+Gorilla fibroblast	+ secondary alignments	240	472	1175
+Gorilla fibroblast	… with a read of its own	218	318	1175

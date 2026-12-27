@@ -1,0 +1,10 @@
+# docs/FAMILIES.md, "Borrowing information across the copies of a family". what is borrowed, result, register row
+One assembly for all copies together	Share of true chains found 11.3 → 12.7 %, share correct 14.0 → 8.5 %	1479
+A relative’s transcripts projected onto a copy	Rarely correct; most fell in one satellite region	1519
+A projected transcript accepted with one read of the copy	13 of 173 correct	1627
+Read support counted over the whole family	3 of 54 annotated chains recovered	1944
+Isoforms shared by several copies	2 → 2 of 2: no room for a gain on that sample	1822
+Introns carried over from near-identical copies	One rule held on human HG002, not confirmed on mouse	2282–2289
+Single-exon transcripts accepted because the locus is in a family	Membership does not pick out the real ones	1919
+Reads of other copies as extra depth for variants	More variants found, too many of them wrong	2217, 2218
+Isoform proportions estimated with the relatives’ help	Error 7 % lower than with all genes as a guide, on 9 of 9 libraries; the bar was 10 %	2630

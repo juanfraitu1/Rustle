@@ -1,0 +1,23 @@
+Tab "Family-wise assembly" (served file family.html, #family; user, 26 Dec 2026): where the family step helps, what it costs, what it does not bring.
+
+  python3 family/build/build.py OUT/family.html      (site.py runs it with the rest)
+
+tables/step.json   from the runs of the Assembly tab (comparison/jobs/1_rustle.sbatch, 2b, 2c), nothing assembled again:
+  cd family/jobs; source the env of the comparison jobs; sbatch --export=ALL 1_score.sbatch OUT_DIR SAMPLE...   (about 1 min a sample)
+  FAMTRUTH = folder with famtruth.py, which left the repo in 6f533634 (default: $RUSTLE_REPO/bench/denovo_eval of the snapshot 5aef9c46);
+  LEDGER = ledger.py of register row 2605 (workspace r2605_family_members).
+  python3 2_tables.py OUT_DIR ../tables
+  "Without the step" = final.gtf minus the transcripts tagged rescued "family".
+  This is the DEFAULT step (before the families are called; twelve libraries).
+tables/after.json  FAMILY-WISE ASSEMBLY after MCL (RUSTLE_FAMILY_MEMBERS=dna, row 2642; four libraries): 4_after.py SCORE_DIR ../tables/after.json
+  SCORE_DIR and the runs behind it: workspace r2643_family_wise_switch (one.sbatch = stage families with the switch, score.sbatch = the scores).
+tables/loci.json   3_loci.py LEDGER.tsv BAM dna.final.gtf default.final.gtf FLAIR.gtf ISOQUANT.gtf STRINGTIE.gtf OUT.json   (pysam, FAMTRUTH on PYTHONPATH; about 1 min; A119b)
+  read tracks: the browser loci (VIEW, PAIRS at the top, picked), and twelve added transcripts (first by md5 of the name, not picked). At most 40 reads each.
+  FLAIR = mm/a1/fl_par, IsoQuant = mm/a1/iq_sec, StringTie = advisor_share/assembler_plot_2026-11-10.
+Page style (user, 26 Dec 2026): figures first, headings name what is shown and never state the result, text only in the fold-outs.
+
+tables/thin.tsv    register rows 1980 and 2402 (OR6737, KB3781). tables/tried.tsv   docs/FAMILIES.md, table of all attempts.
+
+Typed in template.html: kept v not kept (workspace famwise_effect_2026-12-25, d.enc.txt, d.or.txt), counting (row 2613), true copy known (rows 1794,
+1798, 1809), missing introns (row 2288), ENCODE 638 -> 719 and the two missed limits (row 2605).
+After a rerun check these. Other tools: settings as in comparison/jobs/3b_fair.sbatch.

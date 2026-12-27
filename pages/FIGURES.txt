@@ -6,9 +6,13 @@ Pipeline steps: rule schematics            none (schematic)                     
 Pipeline steps: count tiles                pseudocode/steps/counts.tsv                          pseudocode/steps/build.py
 Pipeline steps: CT47 + CT45 families       pseudocode/steps/fig/families.tsv                    pseudocode/steps/fig/draw.py
 Pipeline steps: CT47 copies                pseudocode/steps/fig/copies.tsv                      pseudocode/steps/fig/draw.py
+Pipeline steps: SPANXA2 reads              family/tables/loci.json                              pseudocode/steps/build.py
 Pipeline steps: haplotype reads            none (schematic)                                     pseudocode/steps/fig/haplotypes.svg
 Rules: effects and ladder                  pseudocode/rules/tables/score.SET.txt                pseudocode/rules/build.py
 Assembly, Quantification: all charts       the tables of simulations, comparison, lrgasp; performance/tables/sqanti.tsv   performance/build/build.py
+Family-wise assembly: genes by reads, tables   family/tables/{step,after}.json                              family/build/template.html
+Family-wise assembly: every read track     family/tables/loci.json                              family/build/template.html
+Family-wise assembly: three reads, tried   family/tables/{thin,tried}.tsv                       family/build/template.html
 Simulations: SIRV bars                     .../tables/sirv.end2.txt                             typed in template.html, checked by build.py
 Simulations: missing SIRVs, ERCC           .../tables/sirv.end2.txt, ercc.{es,heart}.txt        gen5.py (causes typed), gen6.py
 LRGASP: every chart, quantification        pseudocode/lrgasp/tables/*.json                      pseudocode/lrgasp/build/build.py
