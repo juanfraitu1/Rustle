@@ -442,6 +442,12 @@ pub(crate) mod test_rng {
     }
 }
 
+/// Bytes of memory a new process can take now (MemAvailable); usize::MAX when the system does not say.
+pub fn free_memory() -> usize {
+    let t = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    t.lines().find_map(|l| l.strip_prefix("MemAvailable:")?.trim().strip_suffix(" kB")?.parse::<usize>().ok()).map_or(usize::MAX, |kb| kb * 1024)
+}
+
 /// A buffered new file, the path in the error.
 pub fn create(path: &str) -> anyhow::Result<std::io::BufWriter<std::fs::File>> {
     use anyhow::Context as _;

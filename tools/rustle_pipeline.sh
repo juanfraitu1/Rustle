@@ -2633,7 +2633,6 @@ stage_multicopy() {
   # RUSTLE_FAMILY_EXTRA_PAF names the main run's loci, not this side run's
   families_side "$ufam" "$d/u" >> "$OUT.multicopy.log" 2>&1
   [ -s "$d/u.fam.copies.tsv" ] || { echo "[rustle_pipeline] multicopy: the families run on the candidates failed (see $OUT.multicopy.log); $OUT.gtf is unaffected" >&2
-    # a deep testis library has thousands of rDNA and satellite candidates that all align to each other (A119b, 40 GB: over 240 GB)
     ! grep -q 'signal: 9' "$d/u.families.log" 2>/dev/null || echo "[rustle_pipeline] multicopy: minimap2 was killed, most likely for memory ($(( JOB_MEM_KB / 1048576 )) GB here): run \`copies\` again on a node with more; until then $OUT.copies.gtf is missing" >&2
     exit 1; }
   rs_run multicopy-select "$OUT.gtf" "$d/cand.gtf" "$d/u.fam.copies.tsv" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp" >> "$OUT.multicopy.log" 2>&1 \

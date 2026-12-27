@@ -53873,25 +53873,7 @@ pub mod fam_from_gtf {
         }
         // tmp + rename: a killed minimap2 must not leave a truncated PAF under the final name
         let paf_tmp = format!("{paf}.tmp");
-        let out_paf = std::fs::File::create(&paf_tmp)?;
-        let status = std::process::Command::new(&mm2)
-            .args(&mm_args)
-            .arg(&fa_path)
-            .arg(&fa_path)
-            .stdout(out_paf)
-            .stderr(std::process::Stdio::piped())
-            .output()
-            .with_context(|| format!("running {mm2}"))?;
-        let tail: Vec<&str> = std::str::from_utf8(&status.stderr).unwrap_or("").lines().rev().take(5).collect();
-        if !status.status.success() {
-            let _ = std::fs::remove_file(&paf_tmp);
-        }
-        anyhow::ensure!(
-            status.status.success(),
-            "minimap2 all-vs-all failed ({}): {}",
-            status.status,
-            tail.into_iter().rev().collect::<Vec<_>>().join(" | ")
-        );
+        align_all(&mm2, &mm_args, &fa_path, &paf_tmp)?;
         std::fs::rename(&paf_tmp, &paf)?;
         clock.lap("minimap2 all-vs-all");
         if let Some(e) = paf_entry.as_ref() {
@@ -53912,6 +53894,57 @@ pub mod fam_from_gtf {
             gate: gate_version,
             genome,
         })
+    }
+
+    /// `mm2 ARGS FA FA > OUT`. Killed (signal 9: out of memory), it runs once more on as many threads as the memory carries. The output does not
+    /// depend on the threads, but about 750 loci on the long arm of chrY of a deep testis library take 4 to 6 GB on each of them (A119b,
+    /// 116,532 loci: 409 GB on 72 threads; smaller query batches do not help, register 2640).
+    fn align_all(mm2: &str, args: &[String], fa: &str, out: &str) -> Result<()> {
+        use std::os::unix::process::ExitStatusExt as _;
+        let run = |args: &[String]| {
+            let to = std::fs::File::create(out).with_context(|| format!("create {out}"))?;
+            std::process::Command::new(mm2).args(args).args([fa, fa]).stdout(to).stderr(std::process::Stdio::piped()).output().with_context(|| format!("running {mm2}"))
+        };
+        let mut o = run(args)?;
+        if o.status.signal() == Some(9) {
+            let mut fewer = args.to_vec();
+            let t = args.iter().position(|a| a == "-t").map(|i| i + 1).context("no -t in the minimap2 command")?;
+            let n = threads_after_kill(args[t].parse()?, crate::free_memory());
+            eprintln!("[mcl_families] minimap2 was killed, most likely for memory: once more on {n} threads (the same output, slower; a node with more memory avoids this)");
+            fewer[t] = n.to_string();
+            o = run(&fewer)?;
+        }
+        if !o.status.success() {
+            let _ = std::fs::remove_file(out);
+            let err = String::from_utf8_lossy(&o.stderr);
+            let tail: Vec<&str> = err.lines().rev().take(5).collect();
+            anyhow::bail!("minimap2 all-vs-all failed ({}): {}", o.status, tail.into_iter().rev().collect::<Vec<_>>().join(" | "));
+        }
+        Ok(())
+    }
+
+    /// At 6 GB a thread in 7 tenths of the free memory, and at most half of the threads that did not fit.
+    fn threads_after_kill(threads: usize, free: usize) -> usize {
+        (threads / 2).min(free / 10 * 7 / 6_000_000_000).max(1)
+    }
+
+    #[cfg(test)]
+    mod align_all_tests {
+        #[test]
+        fn a_killed_minimap2_runs_again_on_fewer_threads() {
+            use std::os::unix::fs::PermissionsExt as _;
+            let d = tempfile::tempdir().unwrap();
+            let p = |n: &str| d.path().join(n).to_string_lossy().into_owned();
+            std::fs::write(p("mm2"), "#!/bin/bash\necho \"$*\"\ncase \"$*\" in *\"-t 72\"*) kill -9 $$;; *) [ ! -e \"${0%/*}/never\" ];; esac\n").unwrap();
+            std::fs::set_permissions(p("mm2"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            let args = ["-t", "72", "-K", "4G"].map(String::from);
+            super::align_all(&p("mm2"), &args, "x.fa", &p("o")).unwrap();
+            let o = std::fs::read_to_string(p("o")).unwrap(); // nothing left of the killed run
+            assert!(o.lines().count() == 1 && o.starts_with("-t ") && !o.starts_with("-t 72") && o.ends_with("-K 4G x.fa x.fa\n"), "{o}");
+            assert_eq!([(72, 235), (45, 235), (72, 900), (8, 3)].map(|(t, gb)| super::threads_after_kill(t, gb * 1_000_000_000)), [27, 22, 36, 1]);
+            std::fs::write(p("never"), "").unwrap();
+            assert!(super::align_all(&p("mm2"), &args, "x.fa", &p("o")).is_err() && !d.path().join("o").exists());
+        }
     }
 
     /// File-reading convenience wrapper of [`loci_from_gtf_reader`].

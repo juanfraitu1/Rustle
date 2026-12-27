@@ -558,12 +558,6 @@ pub enum Cmd {
     BamToBed12 { bam: String, bed: String },
 }
 
-fn half_of_free_memory() -> usize {
-    let t = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    let kb = t.lines().find_map(|l| l.strip_prefix("MemAvailable:")?.trim().strip_suffix(" kB")?.parse::<usize>().ok());
-    kb.map_or(usize::MAX, |k| (k * 512).max(1 << 28))
-}
-
 /// `bam-contigs`
 fn bam_contigs(bam: &str, primary: bool, threads: usize) -> Result<String> {
     let counts: Vec<String> = if primary {
@@ -588,7 +582,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     use rustle::bam_file;
     match Cli::parse_from(argv).cmd {
         Cmd::BamSort { out, threads, mem_gb } => {
-            let n = rustle::pool(threads)?.install(|| bam_file::sort(std::io::stdin(), &out, (mem_gb.max(1) << 30).min(half_of_free_memory())))?;
+            let n = rustle::pool(threads)?.install(|| bam_file::sort(std::io::stdin(), &out, (mem_gb.max(1) << 30).min((rustle::free_memory() / 2).max(1 << 28))))?;
             println!("{n}");
             Ok(())
         }
