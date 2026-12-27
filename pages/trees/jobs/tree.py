@@ -168,8 +168,8 @@ def panel(indir, out, threads):
 
 def selftest():
     assert pick_loci({"a": ("c", 1, 10, 2, 8), "b": ("c", 5, 20, 3, 9), "d": ("c", 30, 40, 1, 11), "e": ("k", 1, 5, 1, 5)}) == ["b", "d", "e"]
-    taxa = ["H", "C", "G", "O1", "O2"]
-    m = codes({"H": "AACGTA-", "C": "AACTTAA", "G": "ATGTTAA", "O1": "ATGGTAA", "O2": "ATGGTCA"}, taxa)
+    taxa = ["H", "C", "G", "B", "S"]
+    m = codes({"H": "AACGTA-", "C": "AACTTAA", "G": "ATGTTAA", "B": "ATGGTAA", "S": "ATGGTCA"}, taxa)
     assert m[0].tolist() == [1, 1, 2, 3, 4, 1, 0]
     # column 1: H and C share A against T; column 2: H and C share C; column 3: C and G share T; column 5 outgroups disagree
     assert patterns(m, [0, 1, 2], [3, 4]) == [2, 0, 1]

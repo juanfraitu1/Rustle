@@ -578,17 +578,17 @@ fn siblings_needs_the_assembly_and_the_families_and_then_writes_the_sibling_gtf(
     assert!(std::path::Path::new(&format!("{}.sibling.gtf", out.display())).exists());
 }
 
-/// Register 1640 E5 (opt-in, user decision 2026-11-12): `flairlike` refuses without a BAM and genome, then runs the first pass
-/// and the realignment and writes PREFIX.flairlike.gtf.
+/// Register 1640 E5 (opt-in, user decision 2026-11-12): `collapse` refuses without a BAM and genome, then runs the first pass
+/// and the realignment and writes PREFIX.collapsed.gtf.
 #[test]
-fn flairlike_needs_the_bam_and_genome_and_then_writes_the_flairlike_gtf() {
-    let dir = common::scratch().join("pipeline_driver_dispatch").join("flairlike");
+fn collapse_needs_the_bam_and_genome_and_then_writes_the_collapsed_gtf() {
+    let dir = common::scratch().join("pipeline_driver_dispatch").join("collapse");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     let (out, log) = (dir.join("run"), dir.join("calls.log"));
     let script = format!(
-        "set -euo pipefail\nexport LOG={log}\nOUT={out}; BAM={bam}; FASTA={bam}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nminimap2() {{ cat; }}\nrs_run() {{ echo \"$1 $2\" >> \"$LOG\"; if [ \"$2\" = gtf ]; then cat > /dev/null; echo x > \"${{@: -1}}\"; fi; }}\n{}\nstage_flairlike\n",
-        function_block("stage_flairlike"),
+        "set -euo pipefail\nexport LOG={log}\nOUT={out}; BAM={bam}; FASTA={bam}; THREADS=2; RP_DRIVER_DIR=tools\nsay() {{ :; }}\nminimap2() {{ cat; }}\nrs_run() {{ echo \"$1 $2\" >> \"$LOG\"; if [ \"$2\" = gtf ]; then cat > /dev/null; echo x > \"${{@: -1}}\"; fi; }}\n{}\nstage_collapse\n",
+        function_block("stage_collapse"),
         log = log.display(),
         out = out.display(),
         bam = dir.join("in").display()
@@ -596,14 +596,14 @@ fn flairlike_needs_the_bam_and_genome_and_then_writes_the_flairlike_gtf() {
     let run = || std::process::Command::new("bash").arg("-c").arg(&script).output().expect("run bash");
     let o = run();
     assert_eq!(o.status.code(), Some(2), "{}", String::from_utf8_lossy(&o.stderr));
-    assert!(String::from_utf8_lossy(&o.stderr).contains("flairlike needs") && !log.exists());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("collapse needs") && !log.exists());
     std::fs::write(dir.join("in"), "x\n").unwrap();
     let o = run();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     let mut calls: Vec<String> = std::fs::read_to_string(&log).unwrap().lines().map(|l| l.split(" /").next().unwrap().to_string()).collect();
     calls[1..].sort(); // the two ends of one pipe start in either order
-    assert_eq!(calls, ["flair-like firstpass", "bam-fastq", "flair-like gtf"]);
-    assert!(std::path::Path::new(&format!("{}.flairlike.gtf", out.display())).exists());
+    assert_eq!(calls, ["collapse firstpass", "bam-fastq", "collapse gtf"]);
+    assert!(std::path::Path::new(&format!("{}.collapsed.gtf", out.display())).exists());
 }
 
 /// Opt-in `altends` (2026-11-12): refuses without the assembly, then writes PREFIX.altends.gtf and leaves PREFIX.gtf alone.

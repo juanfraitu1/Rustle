@@ -98,7 +98,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn strands_as_flair() {
+    fn strands_from_tails_and_the_ts_tag() {
         let at = |s: &str, flag, ends| strand(None, flag, s.as_bytes(), ends);
         let (t, a) = ("TTTTTTTTTTTTCG", "CGAAAAAAAAAAAA");
         assert_eq!([at(t, 0, (12, 0)), at(t, 16, (12, 0)), at(a, 0, (0, 12)), at(a, 16, (0, 12))], [Some('+'), Some('-'), Some('-'), Some('+')]);

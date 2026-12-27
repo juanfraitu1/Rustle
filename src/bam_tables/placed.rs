@@ -14,7 +14,7 @@ use std::io::Write;
 
 type Iv = (i64, i64);
 
-// ---- shared with project_models.rs and flair_like.rs ----
+// ---- shared with project_models.rs and collapse.rs ----
 
 /// One BAM record as pysam shows it: flag, 0-based start, end (start when nothing is aligned), CIGAR.
 pub(super) struct Al {

@@ -283,7 +283,7 @@ pub enum Cmd {
         as_table: Option<String>,
     },
     /// `firstpass BAM GENOME PREFIX [THREADS]`, `gtf PREFIX.tsv OUT.gtf` (SAM on stdin).
-    FlairLike {
+    Collapse {
         mode: String,
         #[arg(required = true)]
         args: Vec<String>,
@@ -674,10 +674,10 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             let tab = as_table.unwrap_or_else(|| format!("{}/runs/human_A119b/a1.molecules.tsv", std::env::var("HOME").unwrap_or_default()));
             project_models::project_models(&gtf, &copies, &fasta, &bam, &out, &project_models::Opt { targets: targets.as_deref(), threads, min_cov, min_id, as_table: &tab })
         }
-        Cmd::FlairLike { mode, args } => match (mode.as_str(), &args[..]) {
-            ("firstpass", [bam, fasta, pre, rest @ ..]) => flair_like::firstpass(bam, fasta, pre, rest.first().map_or(Ok(32), |t| t.parse())?),
-            ("gtf", [tsv, out]) => flair_like::gtf(tsv, out),
-            _ => anyhow::bail!("flair-like: firstpass BAM GENOME PREFIX [THREADS] | gtf PREFIX.tsv OUT.gtf"),
+        Cmd::Collapse { mode, args } => match (mode.as_str(), &args[..]) {
+            ("firstpass", [bam, fasta, pre, rest @ ..]) => collapse::firstpass(bam, fasta, pre, rest.first().map_or(Ok(32), |t| t.parse())?),
+            ("gtf", [tsv, out]) => collapse::gtf(tsv, out),
+            _ => anyhow::bail!("collapse: firstpass BAM GENOME PREFIX [THREADS] | gtf PREFIX.tsv OUT.gtf"),
         },
         Cmd::LocusSequences { gtf, bam, tab, fasta, out, min_seq_reads, alpha, names, count, dump, threads, editing, editing_change } => locus_sequences::locus_sequences(&locus_sequences::Args {
             gtf: &gtf,
@@ -2906,7 +2906,7 @@ fn em_label(gtf: &str, bam: &str, tab: &str, out: &str, ties: &str, min_em: f64,
 }
 
 // register 2570: the placed-side stages
-mod flair_like;
+mod collapse;
 mod placed;
 mod project_models;
 

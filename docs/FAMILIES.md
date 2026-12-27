@@ -92,7 +92,7 @@ it does not replace it.
   the default stage `flag`.
 
 ### Borrowing information across the copies of a family: everything that was tried (2026-12-25)
-The question (advisor): can the reads or the structure of one copy help to assemble or count another? It was tested in thirteen forms between October and
+The question: can the reads or the structure of one copy help to assemble or count another? It was tested in thirteen forms between October and
 December 2026, nearly all with a rule written before the run. Two are in use, one is an opt-in report, one gives a small and consistent gain that missed its bar, the others failed.
 All numbers are from the register rows named.
 
@@ -184,7 +184,7 @@ rule as the one main cause, or fewer errors than IsoQuant without the equal-reca
 |---|---|
 | **families** | One default de novo family definition at the RNA level (restated 2026-09-25, user decision): IsoSeq reads -> loci from primary + secondary alignments scoring >= 98% of the best (`rustle_pipeline.sh assemble`) -> one representative per locus (positional exon sum of the most-read transcript) -> `families` stage (rule above; edge needs >= 300 bp at >= 70% identity, >= 30% of longer locus exonic length, one exon-to-exon record over >= 60% of the smaller locus; families of >= 2 loci). Pair rule `exact-mcl` default (2026-10-13), `weight-blind` opt-in. copies consumes the same families via `<id>.fam.copies.tsv`. Judged against external references only: Ensembl Compara, Soto 2025 (not independent), Liftoff. The closed loop (tied reads given to their copy, then a second assembly) failed its bars (registers 1345, 1346) and is gone. Superseded 2026-09-05 SD-core definition kept in the archive for provenance. |
 | **copies** | **From 2026-11-22: the family benchmark across tools on planted and real reads (`COPIES_FAMILY_BENCHMARK.md`).** Legacy text: Only AS-tied multimapping reads (rival within 10 AS, adapted Eichler filter, user 2026-10-19): assign to a copy on PSVs, junctions, divergence, or abstain. Contested set = AS near-ties, not MAPQ-0. No 1/k. 2026-10-10: same certificate assigns reads to haplotypes (ASJ as sub-result). |
-| **missing** | Detect + flag expressed paths not explained by reference copies, stratified by whether orphaned reads have anywhere to go; FPR per stratum; completeness never claimed. Amendment 48 (2026-10-09): success = detection; placement is DNA's job. 2026-10-15 advisor: missing extends copies (PSV clusters, `rustle copy-assign --families --no-as-tied-only --psv-clusters`, opt-in). 2026-10-19: missing feeds copies (`bench/missing_graph/samplecopy.py`); phased data never an input (register 1333). |
+| **missing** | Detect + flag expressed paths not explained by reference copies, stratified by whether orphaned reads have anywhere to go; FPR per stratum; completeness never claimed. Amendment 48 (2026-10-09): success = detection; placement is DNA's job. 2026-10-15: missing extends copies (PSV clusters, `rustle copy-assign --families --no-as-tied-only --psv-clusters`, opt-in). 2026-10-19: missing feeds copies (`bench/missing_graph/samplecopy.py`); phased data never an input (register 1333). |
 
 ASJ is DROPPED as an objective (cut for time), de-scoped not retracted; back as an copies sub-result 2026-10-10. "missing" has meant
 three things in this repo's history (EM, ASJ, reference-absent copies): resolve the scheme before quoting a number.
@@ -331,13 +331,13 @@ unreproducible from committed state). DAZ3 is a RETRACTED false positive (cov 4.
 Fingerprint-EM on ΔNM (T=2 decisive; ΔNM=0 non-identifiable); synthetic read-to-copy 100% / 100%. Real-data validation thin.
 (full: archive/2026-11/THESIS_OBJECTIVES.md:467)
 
-### O4 — Assemble each copy's distinct isoforms / structural variants  ✅ synthetic (capability) · 🔄 real-data
+### Isoforms — Assemble each copy's distinct isoforms / structural variants  ✅ synthetic (capability) · 🔄 real-data
 
 Synthetic Sn/Pr 100/100 (baseline also 100/100: non-regression only). Benchmark 2026-06-03: gffcompare cannot discriminate;
 copy attribution 100% (id 0.97, 5/5 seeds), abstains at identical copies; overconfident at 1-SNP (dec_acc 0.44 at dec_frac 0.75).
 (full: archive/2026-11/THESIS_OBJECTIVES.md:477)
 
-### O5 — Share evidence across copies via the graph  🔄 partial · ⛔ one blocker
+### Shared evidence — Share evidence across copies via the graph  🔄 partial · ⛔ one blocker
 
 Junction channel `lambda_j` inert in the EM. FAMASM (r1479) FAILED held-out: multi-copy recall +1.4 pt on HG002, precision
 14.0 -> 8.5; sharing helps assignment, not assembly, at this certificate strength. Intra-bundle splitter blocker was a mirage
@@ -855,7 +855,7 @@ Genomic span: shipped d NPIP 0.926, MAGEA 0.939, HERC2 0.700 (min margin at γ 0
 APOBEC3 and GSTM. Rep transcript: NPIP 0.569 (comps 24,1,1; γ 0.40 margin 1.42x shipped vs 1.09x panel), HERC2 no
 family. (full: archive/2026-11/seeded_family_definition.md:1870)
 
-##### The component-density DISTRIBUTION, both tiers, three substrates (2026-08-11, `close_families_o2/dens_both.py`)
+##### The component-density DISTRIBUTION, both tiers, three substrates (2026-08-11, `dens_both.py`)
 
 20 family x substrate cells (`families_closure`, human): **γ = 0.20 inert under both tiers and both coverage forms in all 20
 cells.** γ = 0.40 binds on one component per tier, not the same one (PANEL HERC2 genomic d 0.3485; SHIPPED HERC2
@@ -931,7 +931,7 @@ row X.2 re-quoted: diff is one line). `families ⊥ copies` is false at the node
 
 families decides membership by **SEQUENCE alone, EXCEPT** for a co-located same-strand pair of reps the junction-asymmetry
 rule did not settle (true K = 0 case, junction-less overlapping reps), where the unique-mapper count decides. Not removed
-(re-introduces advisor-flagged over-merges); not to be "fixed" by intron-chain comparison (isoforms). Measured inert
+(re-introduces known over-merges); not to be "fixed" by intron-chain comparison (isoforms). Measured inert
 (`RUSTLE_LOCUS_AUDIT=1`): read leg decided 0 of 15 / 0 of 94 pairs, 0 firings on chr1. Monitored by an unconditional
 `[families-perp-copies] WARNING` line. Guard `homology_catalog_never_touches_the_conflict_graph` now derived from imports,
 transitive, `DISCLOSED_EC_USES` ledger (adding to it is a thesis edit). "The RNA graph" is not one object (rep transcript
@@ -1158,11 +1158,11 @@ settings. (full: archive/2026-11/seeded_family_definition.md:3004)
   (row 2125): pairs joined only by the protein rule do not align as DNA (0.911); RNA families the protein rule
   cannot see are copies without a coding gene (0.89 of their protein-less loci). Numbers of section 3 are those on the
   fixed units (row 2201, 2026-12-07); the pre-fix ones are in the SUPERSEDED sections of the two PREREG documents.
-- Page for the advisor: artifact "Protein rule or RNA rule", https://claude.ai/artifact/BKjWGN4jc7ua5Gzue1sLsW
+- Page: artifact "Protein rule or RNA rule", https://claude.ai/artifact/BKjWGN4jc7ua5Gzue1sLsW
   (private to the user; source `bench/pan_graph/protein_rna_page.html`).
 
 ### The question
-The advisor doubts that most groups find multi-copy families with proteins and asked how CAT works; the user then
+A reviewer doubted that most groups find multi-copy families with proteins and asked how CAT works; the user then
 asked whether proteins could be one more layer of Rustle, proposed a codon graph with the 64 x 21 translation
 matrix, asked for an easy continuity between RNA and protein, and last for a page that argues the RNA-based
 definition from numbers. The earlier protein layers stay closed: rows 1589, 1590 (protein edges), 1480 (protein
@@ -2925,7 +2925,7 @@ or `-p 0.7` keeps 0.994-0.999 of that band.
 
 **On Fritz.** 31 `*_p01.bam` = 505 GB; the slim BAMs = 183 GB. A slim BAM holds every read, so a `-p 0.1` BAM can be made
 again from it (OR6737: 71 min on 72 cores, 60 GB). A119b, HG002 and both gorilla `-p 0.1` files are hard-linked three
-times (`advisor_share`): removing one name frees nothing. Nothing was deleted (2026-12-21). Limits: two samples, both ape
+times (the shared folder): removing one name frees nothing. Nothing was deleted (2026-12-21). Limits: two samples, both ape
 testis Iso-Seq; the `-p` table is a prediction, not seven remaps. Tables and scripts: workspace `r2502_p03_G400k/bands/`
 (`RULE.txt`, `bands.py`, `ratio.py`, `*.bands.tsv`, `*.ratio.tsv`).
 
@@ -2951,7 +2951,7 @@ hold many copies at a few reads, where near ties seed loci that primaries leave 
   "reads can be assigned to their copy of origin" for exact ties; any paralog list from `members` on real data.
   Also not supported: "Rustle solves the near-tied multimappers"; "minimap2 is blind to substitutions or indels" (it is
   not, rows 1922 / 1923); "IsoCon solves it" as a count (row 1925).
-- The advisor's position, as implemented: a found paralog stays available (label, not drop); every paralog being
+- The position implemented: a found paralog stays available (label, not drop); every paralog being
   expressed when one is, is not claimed (row 1870: CT47A1-4 on A119b have 125-131 reads and none supports them at the
   bases that distinguish them).
 
@@ -3114,7 +3114,7 @@ six-ape family graphs of this page they do harm: junctions carried to the neares
 recall 0.438 to 0.270 (protein and DNA alignments of the same two copies disagree by a few bases, the graph folds at
 the exon ends). Opt-in, not a default, not for the multi-copy family graphs.
 
-(2026-12-09) Rows 2260, 2261, 2263, 2264 (`PREREG_graph_folding`, `PREREG_junction_by_position`, `PREREG_near_ends`, `PREREG_graph_objection`, all 2026-12-09; advisor: "the graph loses information"). With its paths a family graph spells back every input sequence (27 graphs) and keeps >= 0.992 of aligned pairs. Read by nodes it does lose: a copy passes one graph base more than once at 0.01-0.60 of its bases, and a junction held as a pair of nodes is then merged or lost. Two opt-in rules hold junctions by position on the copy's own path: `graph_compare.py --by-position` and `--near-ends` (an intron end = the exon's end base or the next base inward), and `PAN_JUNCTIONS=position | near` for `gene_graph.py`'s junction table. Headline figures, old and new: **splicing follows the lineage (row 2087, seven families): 0.639 with node pairs (424 / 240), 0.622 by position (407 / 247), 0.644 with near ends (419 / 232)**; **copies of a family splice alike (row 2249, four families): 0.821 node, 0.822 by position, 0.820 near ends; on sixteen unseen families 0.823 / 0.826 / 0.824**. On those sixteen the node rule shows 5,415 of the copies' 8,969 own junctions; silent copies against hidden models: precision 0.757 / 0.741 / 0.742, recall 0.437 / 0.448 / 0.457. Stated limits: of the junction pairs the graph joins beyond direct alignment, 0.598 of a sample are the same site by local alignment on the eleven seen graphs (bar 0.90 fails); JMJD7-PLA2G4B must be built on the 57 copies of its unit (the 358-member graph collapses onto 109 one-base nodes because 301 listed paralogs belong to another family). Node pairs remain the default. Row 2265 (`PREREG_near_direct_2026-12-09.md`, 20 more unseen families): `--near-direct` (two bases per end, nothing joined through a third copy) holds its five bars, but its additions beyond direct alignment are the same site only in repeat-built families (DAZ); on the eleven first graphs 0.294. **Recommended rule: by position** (own junctions 4,000 v 2,989; silent-copy recall 0.477 v 0.453 at precision 0.734 v 0.734 on that panel); the two-base rules stay opt-in.
+(2026-12-09) Rows 2260, 2261, 2263, 2264 (`PREREG_graph_folding`, `PREREG_junction_by_position`, `PREREG_near_ends`, `PREREG_graph_objection`, all 2026-12-09; objection: "the graph loses information"). With its paths a family graph spells back every input sequence (27 graphs) and keeps >= 0.992 of aligned pairs. Read by nodes it does lose: a copy passes one graph base more than once at 0.01-0.60 of its bases, and a junction held as a pair of nodes is then merged or lost. Two opt-in rules hold junctions by position on the copy's own path: `graph_compare.py --by-position` and `--near-ends` (an intron end = the exon's end base or the next base inward), and `PAN_JUNCTIONS=position | near` for `gene_graph.py`'s junction table. Headline figures, old and new: **splicing follows the lineage (row 2087, seven families): 0.639 with node pairs (424 / 240), 0.622 by position (407 / 247), 0.644 with near ends (419 / 232)**; **copies of a family splice alike (row 2249, four families): 0.821 node, 0.822 by position, 0.820 near ends; on sixteen unseen families 0.823 / 0.826 / 0.824**. On those sixteen the node rule shows 5,415 of the copies' 8,969 own junctions; silent copies against hidden models: precision 0.757 / 0.741 / 0.742, recall 0.437 / 0.448 / 0.457. Stated limits: of the junction pairs the graph joins beyond direct alignment, 0.598 of a sample are the same site by local alignment on the eleven seen graphs (bar 0.90 fails); JMJD7-PLA2G4B must be built on the 57 copies of its unit (the 358-member graph collapses onto 109 one-base nodes because 301 listed paralogs belong to another family). Node pairs remain the default. Row 2265 (`PREREG_near_direct_2026-12-09.md`, 20 more unseen families): `--near-direct` (two bases per end, nothing joined through a third copy) holds its five bars, but its additions beyond direct alignment are the same site only in repeat-built families (DAZ); on the eleven first graphs 0.294. **Recommended rule: by position** (own junctions 4,000 v 2,989; silent-copy recall 0.477 v 0.453 at precision 0.734 v 0.734 on that panel); the two-base rules stay opt-in.
 
 (Since 2026-12-24 these are `rustle graph g2g / g2s / stage / junctions`, source `src/graph/`; `PAN_JUNCTIONS` is gone: `junctions.node.tsv` is the node table, `rustle graph junctions DIR OUT --near-ends` the other.) **DEFAULT 2026-12-09 (user):** junctions are held by position. `graph_compare.py` (g2g, g2s, stage, so the opt-in `graphcmp` stage too) and the `junctions.tsv` of `gene_graph.py` use it without a flag; `--node-pairs` / `PAN_JUNCTIONS=node` give the node rule back, the node table is still written as `junctions.node.tsv`. `--near-ends` / `PAN_JUNCTIONS=near` stay opt-in; `--near-direct` is removed (no better than `--near-ends`). `gene_graph.py`'s summary has a new last column `folded` (share of the loci's bases on a node the same locus passes more than once). Checked: both self-tests; on AMY, DAZ, POTE, GAGE the default equals the stored `--by-position` output and `--node-pairs` / `--near-ends` their stored outputs byte for byte; `folded` equals `graph_information.py` on five families. Consequence: `family_splicing.py` now reads the position table, so row 2087's lineage figure is 0.622 by default (0.639 with `PAN_JUNCTIONS=node`).
 
@@ -3307,7 +3307,7 @@ seqwish runs inside each fold's own folder.
 
 ### Current state (2026-12-10, register rows 2304, 2305, 2306, 2311, 2313, 2318, 2322, 2324)
 
-- **Question (advisor, through the user):** the family graphs compare copies with each other, so their bubbles are
+- **Question:** the family graphs compare copies with each other, so their bubbles are
   differences between copies (PSVs). How can they also keep haplotypes and errors; are the graphs useful at all; and
   would IsoCon / Strainy-style clustering overcome what they cannot do.
 - **A family variation graph carries haplotypes when they are put in as paths** (row 2304). With HG002's maternal and
@@ -3408,7 +3408,7 @@ sequences are expressed".
 
 Looked at after the outcome (no bar, post hoc):
 - Gorilla: 28 of the 31 sequences on neither haplotype are at two loci of the X chromosome (NC_073247.2 at 11.9 Mb:
-  20, plus 4 partly; at 62.2 Mb: 8). Everywhere else 3 of 38 = 0.079. `ADVISOR_QUESTIONS.md` N4 already recorded on
+  20, plus 4 partly; at 62.2 Mb: 8). Everywhere else 3 of 38 = 0.079. The working notes already recorded on
   2026-11-25 that the gorilla's 0.44 sat at two X loci (CD99 in the pseudoautosomal region, where the assemblies hold
   one sequence and the male has two alleles, and X:62.25 Mb). The 62.2 Mb locus matches; whether 11.9 Mb is the CD99
   locus was NOT re-checked here. So the failure is the same two loci as before, not a spread property of the sample.
@@ -3468,7 +3468,7 @@ Environment: `PATH=$E/default/bin:$E/graph/bin` with `E=~/.pixi/detached-envs/ru
   changes. Before / after: HG002 215 / 8 / 3 and 463 sequences -> 216 / 7 / 3 and 328; mouse 66 of 275 -> 64 of 275;
   gorilla 114 sequences -> 109. The old figures stay in the pre-registrations under SUPERSEDED.
 - I told the user on 2026-12-10 that the gorilla's 0.44 "was never resolved". That was wrong: N4 of
-  `ADVISOR_QUESTIONS.md` records the two X loci. Corrected the same day.
+  The working notes record the two X loci. Corrected the same day.
 
 ### Limits
 

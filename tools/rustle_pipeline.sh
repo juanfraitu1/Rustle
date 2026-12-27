@@ -415,8 +415,8 @@
 #                              RUSTLE_ONEREAD_GATE=0|1 (default 1 since row 1868, 2026-11-21; 0 = before): the candidates include the
 #                              single-read chains the assembly gate's pooling guard hides (row 1864). The promoted tier is a RECALL tier
 #                              (0.22-0.30 precision on three libraries, row 1866), below the default's two-read chains.
-#   tools/rustle_pipeline.sh flairlike --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1640): PREFIX.flairlike.gtf =
-#                              FLAIR collapse's chain set (second minimap2 pass; lower precision than PREFIX.gtf)
+#   tools/rustle_pipeline.sh collapse --bam B --fasta G --out PREFIX [--threads N]   OPT-IN (register 1640): PREFIX.collapsed.gtf =
+#                              intron-chain collapse with realigned reads (second minimap2 pass; lower precision than PREFIX.gtf)
 #   tools/rustle_pipeline.sh famreps --bam B --fasta G --out PREFIX   the second half of `families` alone (register 1662):
 #       genes that have no locus of their own join PREFIX.fam.copies.* as extra representatives of their locus;
 #       PREFIX.fam.base.copies.* keeps the table of the first run. RUSTLE_FAMREPS=0 turns it off inside `families`.
@@ -1509,7 +1509,7 @@ case "${RUSTLE_DIRECT_TRANSFRAGS:-}" in
   union) POLISH="$POLISH --direct-transfrags-union" ;;
   *) echo "[rustle_pipeline] RUSTLE_DIRECT_TRANSFRAGS must be 0, 1 or union (got '$RUSTLE_DIRECT_TRANSFRAGS')" >&2; exit 2 ;;
 esac
-# Opt-in levers toward FLAIR's exclusive transcripts (docs/archive/2026-11/LEDGER_GENERAL.md:511 (PENDING_2026-10-11.md); unset = off, the same command):
+# Opt-in levers toward exclusive transcripts (docs/archive/2026-11/LEDGER_GENERAL.md:511 (PENDING_2026-10-11.md); unset = off, the same command):
 #   RUSTLE_TRANSFER_CREDIT=full|best rustle copy-assign --transfer-credit full|best (with RUSTLE_DIRECT_TRANSFRAGS)
 #   RUSTLE_READ_JUNCTION_SNAP=W    rustle copy-assign --read-junction-snap W (bp; read junctions snap to better-supported ones)
 #   RUSTLE_MIN_CHAIN_READS=N       rustle copy-assign --min-chain-reads N (1 = single-read spliced chains)
@@ -1526,7 +1526,7 @@ esac
 #                                  OR6737 / A119b, under 0.4% on five non-primate datasets with 7 or more wrong chains per correct
 #                                  one). Default on from 2026-11-16 to 2026-11-19 (register 1760: its new chains beat the default's 2-read chains
 #                                  on four unseen cell-line samples, +580 to +1,352 correct chains for -0.001 to -0.004 precision):
-#                                  rustle copy-assign --extend-transfrags (StringTie-style greedy extension, no flow); unset or 0 = off
+#                                  rustle copy-assign --extend-transfrags (greedy extension, no flow); unset or 0 = off
 #   RUSTLE_TRANSFER_ENDS=1         rustle copy-assign --transfer-ends (ends from reads sharing the first / last junctions)
 #   RUSTLE_READ_ISOFORM_K=K        rustle copy-assign --read-isoform-k K (also admit a chain whose every junction >= K reads carry;
 #                                  2 = StringTie's single-read choice, register 1267; buffered reader, slower)
@@ -2771,20 +2771,20 @@ stage_siblings() {
   mv -f "$OUT.sibling.gtf.tmp" "$OUT.sibling.gtf"
   say "siblings: $(tail -1 "$OUT.sibling.log") -> $OUT.sibling.gtf"
 }
-# flairlike: OPT-IN, named only (register 1640 E5; never part of `all`). $OUT.flairlike.gtf = the chain set FLAIR collapse
-# reports (Jaccard 0.87 with FLAIR's spliced chains on gorilla and A119b): every primary alignment's chain as a candidate,
-# FLAIR's end choice and subset filter, reads realigned to the candidate sequences, 3-read floor. Costs a second minimap2
+# collapse: OPT-IN, named only (register 1640 E5; never part of `all`). $OUT.collapsed.gtf = an intron-chain collapse after
+# FLAIR collapse (Tang et al. 2020; Jaccard 0.87 with its spliced chains on gorilla and A119b): every primary alignment's chain as a candidate,
+# the same end choice and subset filter, reads realigned to the candidate sequences, 3-read floor. Costs a second minimap2
 # pass (0.5-2.8 h) and precision (half the default's on gorilla, a third on A119b); $OUT.gtf and every other product are untouched.
-# Needs minimap2 (rustle flair-like).
-stage_flairlike() {
-  [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] flairlike needs --bam and --fasta" >&2; exit 2; }
-  local d="$OUT.flairlike.d"
+# Needs minimap2 (rustle collapse).
+stage_collapse() {
+  [ -s "$BAM" ] && [ -s "$FASTA" ] || { echo "[rustle_pipeline] collapse needs --bam and --fasta" >&2; exit 2; }
+  local d="$OUT.collapse.d"
   mkdir -p "$d"
-  { FLAIR_ENDS=2 rs_run flair-like firstpass "$BAM" "$FASTA" "$d/fp" "${MM_THREADS:-$THREADS}" \
-      && rs_run bam-fastq "$BAM" | minimap2 -a -t "${MM_THREADS:-$THREADS}" -N 4 "$d/fp.fa" - | rs_run flair-like gtf "$d/fp.tsv" "$OUT.flairlike.gtf.tmp"; } > "$OUT.flairlike.log" 2>&1 \
-    || { echo "[rustle_pipeline] flairlike failed (see $OUT.flairlike.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.flairlike.gtf.tmp"; exit 1; }
-  mv -f "$OUT.flairlike.gtf.tmp" "$OUT.flairlike.gtf"
-  say "flairlike: $(tail -1 "$OUT.flairlike.log") -> $OUT.flairlike.gtf"
+  { RUSTLE_COLLAPSE_ENDS=2 rs_run collapse firstpass "$BAM" "$FASTA" "$d/fp" "${MM_THREADS:-$THREADS}" \
+      && rs_run bam-fastq "$BAM" | minimap2 -a -t "${MM_THREADS:-$THREADS}" -N 4 "$d/fp.fa" - | rs_run collapse gtf "$d/fp.tsv" "$OUT.collapsed.gtf.tmp"; } > "$OUT.collapse.log" 2>&1 \
+    || { echo "[rustle_pipeline] collapse failed (see $OUT.collapse.log); $OUT.gtf is unaffected" >&2; rm -f "$OUT.collapsed.gtf.tmp"; exit 1; }
+  mv -f "$OUT.collapsed.gtf.tmp" "$OUT.collapsed.gtf"
+  say "collapse: $(tail -1 "$OUT.collapse.log") -> $OUT.collapsed.gtf"
 }
 # famreps: part of `families` by default since 2026-11-13 (user decision; RUSTLE_FAMREPS=0 = off, the table as before;
 # register 1662, rows 1575/1577/1654). Genes with no locus of their own
@@ -4589,7 +4589,7 @@ case "$STAGE" in
   assemble) rp_oneloci=${RP_ONELOCI:-0}; export RP_ONELOCI=0; RP_F1_EARLY=$rp_oneloci; stage_assemble; if [ "$rp_oneloci" = 1 ]; then
       if [ "${RP_ONELOCI_SIDE:-0}" = 1 ] && [ "${RUSTLE_UNSPLICED_RELATIVES:-0}" = 0 ] && [ "${RUSTLE_ENDS_PARALLEL:-1}" != 0 ] && [ -s "$OUT.gtf" ] && ln -f "$OUT.gtf" "$OUT.gtf.pre" 2>/dev/null; then
         ( stage_ends ) & RP_ENDS_PID=$!; stage_oneloci; [ -z "$RP_ENDS_PID" ] || wait "$RP_ENDS_PID"; rm -f "$OUT.gtf.pre"
-      else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; famsync_cand; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; flairlike) stage_flairlike;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; graph) stage_graph;; xlift) stage_xlift;; relatives) stage_relatives;; sdcontext) stage_sdcontext;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
+      else stage_ends; stage_unspliced_relatives; stage_oneloci; fi; famsync_cand; fi; if [ -n "${GUIDE:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_guided; fi; if [ -n "${NAMES:-}" ] && [ -z "${RP_ALL:-}" ]; then stage_names; fi;; guided) stage_guided;; names) stage_names;; eqclasses) stage_eqclasses;; famwise) stage_famwise;; psi) stage_psi;; multicopy) stage_multicopy;; siblings) stage_siblings;; oneread) stage_oneread || exit $?;; collapse) stage_collapse;; altends) stage_altends;; trunc5) stage_trunc5;; chainscore) stage_chainscore;; shiftdrop) stage_shiftdrop;; shortexons) stage_shortexons;; capstarts) stage_capstarts;; earlyends) stage_earlyends;; repeatloci) stage_repeatloci;; exonmap) stage_exonmap;; graphcmp) stage_graphcmp;; graph) stage_graph;; xlift) stage_xlift;; relatives) stage_relatives;; sdcontext) stage_sdcontext;; sdcore) stage_sdcore;; famreps) stage_famreps;; families) stage_families;; candidates) stage_candidates;; catalog) stage_catalog;;
   assign) stage_assign;; copies) stage_copies;; copies_bench) stage_copies_bench;; members) stage_members;; proteins) stage_proteins;; bridge) stage_bridge;; famgtf) stage_famgtf;; pseudogenes) stage_pseudogenes;; haplotypes) stage_haplotypes;; hapcompare) stage_hapcompare;; placed) stage_placed;; provenance) stage_provenance;; flag) stage_flag;; flag_scan) stage_flag_scan;; index) stage_index;;
   # `all`'s background runs beside families / copies (speed 2026-12-18): their own names, so the dispatch tests can tell them apart
   multicopy_bg) RP_MC_TIES=1 stage_multicopy;; sdcontext_bg) RP_SDCONTEXT_BG=1 stage_sdcontext;;

@@ -49,7 +49,7 @@ fn re_attr(attrs: &str, key: &str) -> Option<String> {
     rustle::gtf_attr(attrs, key).map(String::from)
 }
 
-/// One assembled isoform (FLAIR-style intron-chain collapse), kept for the optional `--gtf` emit. `gene_tid`
+/// One assembled isoform (intron-chain collapse), kept for the optional `--gtf` emit. `gene_tid`
 /// is the locus this isoform collapses into (shared-junction gene); a family copy is its own gene, so a
 /// family-copy gene_tid matches a `copy_tid` in the assignment output and is tagged `multicopy` in the GTF.
 struct TranscriptRec {
@@ -115,7 +115,7 @@ struct RegionWork {
     /// a non-LINEARIZES verdict also demotes that candidate out of `admitted` in `detect_and_assign` (it
     /// appears here as a certificate row but not as an admitted copy).
     linearize_certs: Vec<(String, LinearizeCertificate, (String, u64, u64))>,
-    transcripts: Vec<TranscriptRec>, // FLAIR-style isoforms for the --gtf emit (empty unless --gtf)
+    transcripts: Vec<TranscriptRec>, // Assembled isoforms for the --gtf emit (empty unless --gtf)
     /// `--gtf-copy-set`: the primaries the AS-tied gate dropped (unique / clear-best mappers) as
     /// (chrom, start, end, intron chain) — the EVIDENCE that places an isoform at a copy (§6hn)
     uniq_reads: Vec<(String, u64, u64, Vec<(u64, u64)>)>,
@@ -239,7 +239,7 @@ struct Args {
     #[arg(long, default_value_t = 0)]
     read_junction_snap: u64,
 
-    /// Read floor for SPLICED intron chains in pass 1 (1 admits single-read chains, FLAIR-like). 0 (default) = the built-in
+    /// Read floor for SPLICED intron chains in pass 1 (1 admits single-read chains). 0 (default) = the built-in
     /// floor (2), byte-identical; unspliced reads always keep the built-in floor.
     #[arg(long, default_value_t = 0)]
     min_chain_reads: u32,
@@ -791,7 +791,7 @@ struct Args {
     /// parallel); on a full genome-wide sweep this approaches ~N×.
     #[arg(long, default_value_t = 1)]
     region_threads: usize,
-    /// FLAIR-LIKE ASSEMBLY emit: also write `<out>.gtf` — every de-novo isoform in the swept regions as a
+    /// ASSEMBLY emit: also write `<out>.gtf` — every de-novo isoform in the swept regions as a
     /// transcript+exon GTF (IGV-loadable), grouped into genes by shared junctions. Multi-copy family copies
     /// appear as separate genes at their own loci, tagged `family_id`/`copy_index`/`multicopy "true"`; all
     /// other loci are ordinary isoforms (`multicopy "false"`). Annotation-free (intron-chain collapse + the
@@ -872,7 +872,7 @@ struct Args {
     /// Reporting only; changes no decision. Default off, byte-identical schema when unset.
     #[arg(long)]
     eichler_margin: Option<i32>,
-    /// ⭐ §6hq/PREREG fd894558: StringTie-style per-locus relative-depth demotion. Per `gene_tid`
+    /// ⭐ §6hq/PREREG fd894558: per-locus relative-depth demotion. Per `gene_tid`
     /// (the locus `collapse_loci_groups` already assigns), `isoform_fraction = n_reads / max(n_reads in the
     /// locus)`; below this floor a transcript is tagged `low_confidence "true"` and, under `--gtf-copy-set`,
     /// excluded from evidence/grouping (it never seeds or extends a copy's span) — StringTie's flow
@@ -1029,13 +1029,13 @@ struct Args {
     /// Per-base PSV error rate used in the likelihood when a read carries no per-base quality (HiFi ~0.003).
     #[arg(long, default_value_t = 0.003)]
     error_rate: f64,
-    /// IsoCon significance level α for the DEFAULT gate: assign iff the per-read certificate p < α/(n−1)
+    /// Significance level α of the DEFAULT gate (the test follows IsoCon, Sahlin et al. 2018): assign iff the per-read certificate p < α/(n−1)
     /// (Bonferroni over the n−1 competitors) AND the read is the strict MLE. α is the FAMILY-WIDE
     /// misassignment rate over assigned reads (1e-3 ≈ the τ=6.9 / adapted-Eichler AS≥10 precision point). Ignored
     /// when `--margin-gate` is set.
     #[arg(long, default_value_t = 1e-3)]
     alpha: f64,
-    /// Use the LEGACY τ-margin gate (the `--margin` knob) instead of the IsoCon significance gate. For
+    /// Use the LEGACY τ-margin gate (the `--margin` knob) instead of the significance gate. For
     /// reproducing pre-significance-gate numbers and the gate A/B comparison.
     #[arg(long, default_value_t = false)]
     margin_gate: bool,
@@ -1239,7 +1239,7 @@ struct Args {
     /// by editing rather than sequencing error). Default 0.2.
     #[arg(long, default_value_t = 0.2)]
     edit_rate: f64,
-    /// IsoCon-style iterative copy pruning: after assignment, repeatedly merge copies that have no read with
+    /// Iterative copy pruning: after assignment, repeatedly merge copies that have no read with
     /// significant evidence distinguishing them from their nearest neighbor, reassigning reads until all
     /// surviving copies are defensible. Default OFF (byte-identical baseline).
     #[arg(long, default_value_t = false)]
@@ -5971,8 +5971,8 @@ fn tss_parse(lines: &[String]) -> std::collections::BTreeMap<String, TssTx> {
     out
 }
 
-/// The contig's evidence, indexed: (minus, oriented intron) -> first-junction starts (o5, capped, chain) sorted by
-/// o5, and -> the oriented acceptors through which reads carrying that intron as a NON-first intron enter its exon.
+/// The contig's evidence, indexed: (minus, oriented intron) -> first-junction starts (end5, capped, chain) sorted by
+/// end5, and -> the oriented acceptors through which reads carrying that intron as a NON-first intron enter its exon.
 #[derive(Default)]
 struct TssIndex {
     first5: DetHashMap<(bool, (i64, i64)), Vec<(i64, bool, u64)>>,
@@ -5986,7 +5986,7 @@ fn tss_index(recs: &[rustle::denovo_assemble::TssRead]) -> TssIndex {
         ix.first5
             .entry((r.minus, j1))
             .or_default()
-            .push((r.o5, r.capped, r.chain));
+            .push((r.end5, r.capped, r.chain));
         for i in 1..r.oin.len() {
             ix.links
                 .entry((r.minus, r.oin[i]))
@@ -6004,7 +6004,7 @@ fn tss_index(recs: &[rustle::denovo_assemble::TssRead]) -> TssIndex {
 }
 
 /// 5'-end profile over the oriented interval [lo, hi]: `n`/`cap` = starts (capped starts) at each t among `starts`
-/// (sorted by o5) that lie in the interval; `at` = N(t) = starts <= t (all of `starts`) + link acceptors <= t, i.e.
+/// (sorted by end5) that lie in the interval; `at` = N(t) = starts <= t (all of `starts`) + link acceptors <= t, i.e.
 /// the reads that cover t on their way to the junction.
 struct TssProf {
     n: Vec<u64>,
@@ -6633,12 +6633,12 @@ fn tss_prove_with(
 }
 
 /// Rewrite one transcript's block of GTF lines: its 5' end (the oriented first exon's start) moves to oriented
-/// position `o5` in the transcript line and in its 5'-most exon line; `reads` replaces the `reads` attribute; `rename`
+/// position `end5` in the transcript line and in its 5'-most exon line; `reads` replaces the `reads` attribute; `rename`
 /// replaces the `transcript_id`.
 fn tss_rewrite_block(
     block: &[String],
     minus: bool,
-    o5: i64,
+    end5: i64,
     reads: Option<u64>,
     rename: Option<(&str, &str)>,
 ) -> Vec<String> {
@@ -6658,7 +6658,7 @@ fn tss_rewrite_block(
             target = Some((i, v));
         }
     }
-    let g = if minus { -o5 } else { o5 };
+    let g = if minus { -end5 } else { end5 };
     block
         .iter()
         .enumerate()
@@ -6740,8 +6740,8 @@ fn tss_apply(
         }
         let block = &lines[i..j];
         let minus = txs.get(&tid).is_some_and(|t| t.minus);
-        if let Some(&(_, o5)) = out.rescued.get(&tid) {
-            res.extend(tss_rewrite_block(block, minus, o5, None, None));
+        if let Some(&(_, end5)) = out.rescued.get(&tid) {
+            res.extend(tss_rewrite_block(block, minus, end5, None, None));
         } else if let Some(pieces) = out.split.get(&tid) {
             res.extend(tss_rewrite_block(
                 block,
@@ -6750,12 +6750,12 @@ fn tss_apply(
                 Some(pieces[0].1),
                 None,
             ));
-            for (k, &(o5, r)) in pieces.iter().enumerate().skip(1) {
+            for (k, &(end5, r)) in pieces.iter().enumerate().skip(1) {
                 let name = format!("{tid}_tss{}", k + 1);
                 res.extend(tss_rewrite_block(
                     block,
                     minus,
-                    o5,
+                    end5,
                     Some(r),
                     Some((tid.as_str(), name.as_str())),
                 ));
@@ -6794,7 +6794,7 @@ fn tss_end_median(
     let mut starts: DetHashMap<(bool, u64), Vec<i64>> = DetHashMap::default();
     for r in recs {
         if !r.oin.is_empty() {
-            starts.entry((r.minus, r.chain)).or_default().push(r.o5);
+            starts.entry((r.minus, r.chain)).or_default().push(r.end5);
         }
     }
     let mut new5: DetHashMap<String, i64> = DetHashMap::default();
@@ -6836,7 +6836,7 @@ fn tss_end_median(
             j += 1;
         }
         match (new5.get(&tid), txs.get(&tid)) {
-            (Some(&o5), Some(t)) => res.extend(tss_rewrite_block(&lines[i..j], t.minus, o5, None, None)),
+            (Some(&end5), Some(t)) => res.extend(tss_rewrite_block(&lines[i..j], t.minus, end5, None, None)),
             _ => res.extend(lines[i..j].iter().cloned()),
         }
         i = j;
@@ -7040,9 +7040,9 @@ const TES_EXT_READ_MAX: i64 = 50_000;
 fn tes_extend(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8]) -> (Vec<String>, DetHashMap<String, (bool, i64)>) {
     let txs = tss_parse(lines);
     let mut by_strand: [Vec<(i64, i64)>; 2] = [Vec::new(), Vec::new()];
-    for &(minus, o5, o3) in unsp {
-        if o3 >= o5 {
-            by_strand[usize::from(minus)].push((o5, o3));
+    for &(minus, end5, end3) in unsp {
+        if end3 >= end5 {
+            by_strand[usize::from(minus)].push((end5, end3));
         }
     }
     for v in by_strand.iter_mut() {
@@ -7124,7 +7124,7 @@ fn tes_extend(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8]) -> (Vec<S
             j += 1;
         }
         match (new3.get(&tid), txs.get(&tid)) {
-            (Some(&o3), Some(t)) => res.extend(tes_rewrite_block(&lines[i..j], t.minus, o3)),
+            (Some(&end3), Some(t)) => res.extend(tes_rewrite_block(&lines[i..j], t.minus, end3)),
             _ => res.extend(lines[i..j].iter().cloned()),
         }
         i = j;
@@ -7187,7 +7187,7 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
         let mut v: Vec<(i64, i64)> = unsp
             .iter()
             .filter(|r| r.0 == minus)
-            .map(|&(_, o5, o3)| if minus { (-o3, -o5) } else { (o5, o3) })
+            .map(|&(_, end5, end3)| if minus { (-end3, -end5) } else { (end5, end3) })
             .collect();
         v.sort_unstable();
         let mut used = vec![false; v.len()];
@@ -7215,12 +7215,12 @@ fn mono_models_floor(lines: &[String], unsp: &[(bool, i64, i64)], seq: &[u8], ch
             st.sort_unstable();
             en.sort_unstable();
             let (ms, me) = (st[(st.len() - 1) / 2], en[(en.len() - 1) / 2]);
-            let o3 = if minus { -ms } else { me };
+            let end3 = if minus { -ms } else { me };
             let k = multi.partition_point(|x| x.1 < ms);
             if ms > me || multi.get(k).is_some_and(|x| x.0 <= me) {
                 continue;
             }
-            let (primed, pas) = (tes_primed(seq, minus, o3), tes_pas(seq, minus, o3));
+            let (primed, pas) = (tes_primed(seq, minus, end3), tes_pas(seq, minus, end3));
             let drop = if has("either") { primed && !pas } else if has("pas") { primed } else { primed || !pas };
             if !drop && !(has("min200") && me - ms + 1 < MONO_MIN_BP) {
                 kept.push((ms, me, members.len()));
@@ -7304,7 +7304,7 @@ fn tes_decide(
     let txs = tss_parse(lines);
     let mut exact: DetHashMap<(bool, u64), Vec<i64>> = DetHashMap::default();
     for r in recs {
-        exact.entry((r.minus, r.chain)).or_default().push(r.o3);
+        exact.entry((r.minus, r.chain)).or_default().push(r.end3);
     }
     let yn = |b: bool| if b { "yes" } else { "no" };
     for (tid, t) in txs.iter() {
@@ -7352,7 +7352,7 @@ fn tes_decide(
 
 /// Move one transcript block's 3' end (the oriented last exon's end) to oriented `missing`: the transcript line and the
 /// 3'-most exon line (the largest end on `+`, the smallest start on `-`).
-fn tes_rewrite_block(block: &[String], minus: bool, o3: i64) -> Vec<String> {
+fn tes_rewrite_block(block: &[String], minus: bool, end3: i64) -> Vec<String> {
     let mut target: Option<(usize, i64)> = None;
     for (i, l) in block.iter().enumerate() {
         let f: Vec<&str> = l.split('\t').collect();
@@ -7368,7 +7368,7 @@ fn tes_rewrite_block(block: &[String], minus: bool, o3: i64) -> Vec<String> {
             target = Some((i, v));
         }
     }
-    let g = if minus { -o3 } else { o3 };
+    let g = if minus { -end3 } else { end3 };
     block
         .iter()
         .enumerate()
@@ -7415,9 +7415,9 @@ fn tes_apply(lines: Vec<String>, out: &TesOutcome) -> Vec<String> {
         }
         let block = &lines[i..j];
         match out.moved.get(&tid) {
-            Some(&o3) => {
+            Some(&end3) => {
                 let minus = block.iter().any(|l| l.split('\t').nth(6) == Some("-"));
-                res.extend(tes_rewrite_block(block, minus, o3));
+                res.extend(tes_rewrite_block(block, minus, end3));
             }
             None => res.extend(block.iter().cloned()),
         }
@@ -8017,7 +8017,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Vec::new();
     let mut vg_realign_lines: Vec<String> = Vec::new(); // --vg-realign: per-read re-align decisions (report-only)
     let mut gfam = 0usize; // global family counter (unique ids across regions)
-    let mut gtf_lines: Vec<String> = Vec::new(); // --gtf: FLAIR-style isoform GTF (transcript + exon rows)
+    let mut gtf_lines: Vec<String> = Vec::new(); // --gtf: isoform GTF (transcript + exon rows)
                                                  // --productivity: (attribute string, transcript id, ORF in aa) — the `productive` call needs the family's
                                                  // best ORF, which is only known after every region is drained, so it is a second pass over the GTF below
     let mut prod_rows: Vec<(String, String, String, usize)> = Vec::new(); // family, copy, transcript, ORF aa
@@ -8879,7 +8879,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                 })
                 .collect()
         };
-        // FLAIR-style isoform assembly for the optional GTF (intron-chain collapse -> gate -> gene grouping).
+        // Assembled isoforms assembly for the optional GTF (intron-chain collapse -> gate -> gene grouping).
         // Recomputed here only under --gtf (cheap: pass1/gate are ~0s); independent of the assignment.
         let transcripts: Vec<TranscriptRec> = if args.gtf {
             // §6m5 / PREREG 6d586b2d: read-isoform widening. `--read-isoform-k 0` (the default) is the
@@ -11855,7 +11855,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         gh.flush()?;
         drop(gh);
         std::fs::rename(format!("{gtf_path}.tmp"), &gtf_path)?;
-        eprintln!("[copy_assign] wrote {}.gtf ({} GTF rows = FLAIR-style isoforms; family copies tagged multicopy)",
+        eprintln!("[copy_assign] wrote {}.gtf ({} GTF rows = assembled isoforms; family copies tagged multicopy)",
             args.out, gtf_lines.len());
         if bridge_out.is_none() {
             for t in ["bridge_junctions", "bridges", "bridge_units"] {
@@ -15026,16 +15026,16 @@ mod tests {
         let r = &ev.by_chrom["c"];
         assert_eq!(r.len(), 2);
         assert_eq!(
-            (r[0].o5, r[0].capped, r[0].oin.clone()),
+            (r[0].end5, r[0].capped, r[0].oin.clone()),
             (100, true, vec![(201, 1000)])
         );
         assert_eq!(
-            (r[1].o5, r[1].oin.clone()),
+            (r[1].end5, r[1].oin.clone()),
             (-1300, vec![(-1000, -201)]),
-            "- : o5 = -end, introns mirrored"
+            "- : end5 = -end, introns mirrored"
         );
         assert_eq!(
-            (r[0].o3, r[1].o3),
+            (r[0].end3, r[1].end3),
             (1300, -100),
             "missing = end on +, -(start + 1) on - (1-based, oriented)"
         );
@@ -15543,9 +15543,9 @@ mod tests {
         l.extend(sc_gtf("U", "H", "+", 30, &[(5101, 5200), (5301, 5400)]));
         l.extend(sc_gtf("S", "K", "+", 7, &[(8101, 8200), (8301, 8400)]));
         let (d, _) = tss_polish(&l);
-        let mut o2 = TssOutcome::default();
-        o2.split.insert("T".to_string(), vec![(111, 10), (201, 10)]);
-        let ((on, twins), off) = (tss_emit(&l, &d, &o2), { let mut x = l.clone(); retain_transcripts(&mut x, &d); x });
+        let mut outcome = TssOutcome::default();
+        outcome.split.insert("T".to_string(), vec![(111, 10), (201, 10)]);
+        let ((on, twins), off) = (tss_emit(&l, &d, &outcome), { let mut x = l.clone(); retain_transcripts(&mut x, &d); x });
         assert_eq!(twins, vec![("T_tss2".to_string(), "T".to_string())]);
         let t_off: Vec<&String> = off
             .iter()
@@ -15776,10 +15776,10 @@ mod tests {
         }
     }
 
-    /// `--polish-tes-extend` (register 1488) fixtures: `k` unspliced reads on `+` over [a, b] (1-based) as oriented (minus, o5, missing).
+    /// `--polish-tes-extend` (register 1488) fixtures: `k` unspliced reads on `+` over [a, b] (1-based) as oriented (minus, end5, missing).
     fn ext_reads(minus: bool, a: i64, b: i64, k: usize) -> Vec<(bool, i64, i64)> {
-        let (o5, o3) = if minus { (-b, -a) } else { (a, b) };
-        (0..k).map(|_| (minus, o5, o3)).collect()
+        let (end5, end3) = if minus { (-b, -a) } else { (a, b) };
+        (0..k).map(|_| (minus, end5, end3)).collect()
     }
     fn ext_last_end(l: &[String], tid: &str, minus: bool) -> (i64, i64) {
         let mut tx = 0i64;
@@ -15883,7 +15883,7 @@ mod tests {
         ev.push_unspliced("c", false, 99, 500); // coordinate duplicate
         ev.push_unspliced("c", true, 99, 500);
         let u = ev.unspliced.get("c").cloned().unwrap_or_default();
-        // + : (o5 = start + 1, missing = end); - : (o5 = -end, missing = -(start + 1))
+        // + : (end5 = start + 1, missing = end); - : (end5 = -end, missing = -(start + 1))
         assert_eq!(u, vec![(false, 100, 500), (true, -500, -100)]);
         // absorb keeps the dedup across regions
         let mut other = TssEvidence::default();

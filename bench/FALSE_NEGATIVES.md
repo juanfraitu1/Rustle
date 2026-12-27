@@ -68,7 +68,7 @@ FNs are the honest cost of a high-precision gate.
 A real family emitted as two smaller families: **GBP (6 annotated → 4 + 2), TCEAL (6 → 3 + 2)**
 (`FAMILY_ARTIFACT_AUDIT.md`). No false copy, but a copy-number readout of "4" understates the true 6.
 
-### 6. Reference-absent copies (O4) — detected/flagged, not resolved
+### 6. Reference-absent copies — detected/flagged, not resolved
 Copies absent from the reference assembly are detected and flagged only (collapsed-CNV signal or unmapped
 reads), never emitted as resolved copies — copy-vs-allele needs DNA (`project_reference_absent_catalog`).
 

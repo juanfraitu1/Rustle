@@ -1,4 +1,4 @@
-//! One family, start to end (missing_port.py `run_family`, `isocon_side`, `isocon_keep`): piles -> clusters -> haplotypes -> merged
+//! One family, start to end (missing_port.py `run_family`, `stage_candidates`, `keep_candidate`): piles -> clusters -> haplotypes -> merged
 //! haplotypes -> DADA2 explanation -> allele slots -> certified copies, putative copies, and the assignment of tied reads.
 
 use super::cluster::{absorb, cluster_pile, conflicting_set, haplotype, Cluster};
@@ -444,10 +444,10 @@ pub fn run_family(
 }
 
 /// One flagged candidate of the shipped stage: (candidate, member read names, contig, members that joined by attribution).
-pub type IsoconCandidate = (String, BTreeSet<String>, Vec<u8>, usize);
+pub type StageCandidate = (String, BTreeSet<String>, Vec<u8>, usize);
 
-/// `isocon_side`: {family: [flagged candidate of the stage]} from the stage's products at `prefix` and the net file.
-pub fn isocon_side(prefix: &str, net_path: &str) -> Result<BTreeMap<String, Vec<IsoconCandidate>>> {
+/// `stage_candidates`: {family: [flagged candidate of the stage]} from the stage's products at `prefix` and the net file.
+pub fn stage_candidates(prefix: &str, net_path: &str) -> Result<BTreeMap<String, Vec<StageCandidate>>> {
     let tsv = |path: String| -> Result<Vec<HashMap<String, String>>> {
         let text = std::fs::read_to_string(&path).with_context(|| format!("reading {path}"))?;
         let mut lines = text.lines();
@@ -482,7 +482,7 @@ pub fn isocon_side(prefix: &str, net_path: &str) -> Result<BTreeMap<String, Vec<
             seqs.get_mut(n).unwrap().extend_from_slice(ln.as_bytes());
         }
     }
-    let mut out: BTreeMap<String, Vec<IsoconCandidate>> = BTreeMap::new();
+    let mut out: BTreeMap<String, Vec<StageCandidate>> = BTreeMap::new();
     for (c, r) in &cand {
         let Some(m) = members.get(c) else { continue };
         if r["flagged"] == "1" && !m.is_empty() {
@@ -495,8 +495,8 @@ pub fn isocon_side(prefix: &str, net_path: &str) -> Result<BTreeMap<String, Vec<
     Ok(out)
 }
 
-/// `isocon_keep`: v5 (no-pile) >= half of the members in no phased pile; v4 (via-b) >= half joined the net by attribution.
-pub fn isocon_keep(members: &BTreeSet<String>, n_via_b: usize, piled: &BTreeSet<String>, via_b_rule: bool) -> bool {
+/// `keep_candidate`: v5 (no-pile) >= half of the members in no phased pile; v4 (via-b) >= half joined the net by attribution.
+pub fn keep_candidate(members: &BTreeSet<String>, n_via_b: usize, piled: &BTreeSet<String>, via_b_rule: bool) -> bool {
     if via_b_rule {
         return 2 * n_via_b >= members.len();
     }
@@ -512,12 +512,12 @@ mod tests {
     }
 
     #[test]
-    fn isocon_keep_rules() {
+    fn keep_candidate_rules() {
         let members = set(&["a", "b", "c", "d"]);
-        assert!(isocon_keep(&members, 0, &set(&["a", "b"]), false));
-        assert!(!isocon_keep(&members, 0, &set(&["a", "b", "c"]), false));
-        assert!(isocon_keep(&members, 2, &set(&["a", "b", "c", "d"]), true));
-        assert!(!isocon_keep(&members, 1, &set(&[]), true));
+        assert!(keep_candidate(&members, 0, &set(&["a", "b"]), false));
+        assert!(!keep_candidate(&members, 0, &set(&["a", "b", "c"]), false));
+        assert!(keep_candidate(&members, 2, &set(&["a", "b", "c", "d"]), true));
+        assert!(!keep_candidate(&members, 1, &set(&[]), true));
     }
 
     #[test]

@@ -2,9 +2,9 @@
 //! docs/superpowers/plans/2026-10-24-missing_port-rust.md; the algorithm is documented in `rustle::copy_phasing` and in the Python).
 //!
 //! usage: copy_phasing run --bam B --copies COPIES.tsv --genome G.fa --net net_reads.tsv --out PREFIX [--families F1,F2]
-//!        [--slot-order divergence|support] [--isocon PREFIX] [--clusterer cc|lp] [--coverage] [--semi] [--anchor] [--one-site]
+//!        [--slot-order divergence|support] [--candidates PREFIX] [--clusterer cc|lp] [--coverage] [--semi] [--anchor] [--one-site]
 //!        [--guard] [--prefer] [--no-reconstruct] [--no-clipping] [--correct] [--no-structure] [--v5-clique] [--absorb]
-//!        [--tie-structure | --tie-ms W] [--certify-all-records] [--isocon-rule no-pile|via-b] [--dump PATH] [--threads N]
+//!        [--tie-structure | --tie-ms W] [--certify-all-records] [--candidates-rule no-pile|via-b] [--dump PATH] [--threads N]
 //! `--threads` (default 4) never changes a product. Exit status 2: a usage error.
 
 use anyhow::{bail, Context, Result};
@@ -14,9 +14,9 @@ use rustle::copy_phasing::{Clusterer, Copy, Params, ReadId, SlotOrder, TieWindow
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const USAGE: &str = "usage: copy_phasing run --bam B --copies COPIES.tsv --genome G.fa --net net_reads.tsv --out PREFIX [--families F1,F2] \
-[--slot-order divergence|support] [--isocon PREFIX] [--clusterer cc|lp] [--coverage] [--semi] [--anchor] [--one-site] [--guard] \
+[--slot-order divergence|support] [--candidates PREFIX] [--clusterer cc|lp] [--coverage] [--semi] [--anchor] [--one-site] [--guard] \
 [--prefer] [--no-reconstruct] [--no-clipping] [--correct] [--no-structure] [--v5-clique] [--absorb] [--tie-structure | --tie-ms W] [--certify-all-records] \
-[--isocon-rule no-pile|via-b] [--dump PATH] [--threads N]";
+[--candidates-rule no-pile|via-b] [--dump PATH] [--threads N]";
 
 #[derive(Debug)]
 struct Args {
@@ -26,8 +26,8 @@ struct Args {
     net: String,
     out: String,
     families: Option<BTreeSet<String>>,
-    isocon: Option<String>,
-    isocon_via_b: bool,
+    candidates: Option<String>,
+    candidates_via_b: bool,
     dump: Option<String>,
     threads: usize,
     params: Params,
@@ -75,8 +75,8 @@ fn parse_args(raw: &[String]) -> Result<Args> {
             "--absorb" => p.absorb = true,
             "--tie-structure" => p.window = TieWindow::Structure,
             "--certify-all-records" => p.certify_all = true,
-            "--bam" | "--copies" | "--genome" | "--net" | "--out" | "--families" | "--slot-order" | "--isocon" | "--clusterer"
-            | "--isocon-rule" | "--dump" | "--threads" | "--tie-ms" => {
+            "--bam" | "--copies" | "--genome" | "--net" | "--out" | "--families" | "--slot-order" | "--candidates" | "--clusterer"
+            | "--candidates-rule" | "--dump" | "--threads" | "--tie-ms" => {
                 let v = match inline {
                     Some(v) => v,
                     None => it.next().cloned().with_context(|| format!("copy_phasing: {flag} needs a value\n{USAGE}"))?,
@@ -102,10 +102,10 @@ fn parse_args(raw: &[String]) -> Result<Args> {
         Some("support") => SlotOrder::Support,
         Some(v) => bail!("copy_phasing: --slot-order {v:?} (divergence or support)\n{USAGE}"),
     };
-    let isocon_via_b = match kv.get("--isocon-rule").map(String::as_str) {
+    let candidates_via_b = match kv.get("--candidates-rule").map(String::as_str) {
         None | Some("no-pile") => false,
         Some("via-b") => true,
-        Some(v) => bail!("copy_phasing: --isocon-rule {v:?} (no-pile or via-b)\n{USAGE}"),
+        Some(v) => bail!("copy_phasing: --candidates-rule {v:?} (no-pile or via-b)\n{USAGE}"),
     };
     let threads = match kv.get("--threads") {
         None => 4,
@@ -118,8 +118,8 @@ fn parse_args(raw: &[String]) -> Result<Args> {
         net: need("--net")?,
         out: need("--out")?,
         families: kv.get("--families").filter(|v| !v.is_empty()).map(|v| v.split(',').map(str::to_string).collect()),
-        isocon: kv.get("--isocon").filter(|v| !v.is_empty()).cloned(),
-        isocon_via_b,
+        candidates: kv.get("--candidates").filter(|v| !v.is_empty()).cloned(),
+        candidates_via_b,
         dump: kv.get("--dump").filter(|v| !v.is_empty()).cloned(),
         threads,
         params: p,
@@ -176,7 +176,7 @@ fn load_net(path: &str, families: &Option<BTreeSet<String>>) -> Result<(BTreeMap
 }
 
 fn run(a: &Args) -> Result<()> {
-    use rustle::copy_phasing::family::{isocon_keep, isocon_side, run_family};
+    use rustle::copy_phasing::family::{keep_candidate, stage_candidates, run_family};
     use rustle::copy_phasing::pyjson::{dict_repr, fmt3, Json};
     use rustle::copy_phasing::slots::landing_loci;
     use rustle::copy_phasing::{AS_TIE, MIN_SUPPORT};
@@ -200,8 +200,8 @@ fn run(a: &Args) -> Result<()> {
         // a missing contig used to become an empty sequence: divergence 0.0, or an index panic under --semi
         anyhow::ensure!(genome.contig_length(&c.chrom).is_some(), "copy {} is on {}, which --genome {} lacks", c.tid, c.chrom, a.genome);
     }
-    let iso = match &a.isocon {
-        Some(prefix) => isocon_side(prefix, &a.net)?,
+    let iso = match &a.candidates {
+        Some(prefix) => stage_candidates(prefix, &a.net)?,
         None => BTreeMap::new(),
     };
     let bam = Bam::open(&a.bam)?;
@@ -277,12 +277,12 @@ fn run(a: &Args) -> Result<()> {
             .get(fam)
             .map_or(&[][..], |v| &v[..])
             .iter()
-            .filter(|(_, rs, _, vb)| isocon_keep(rs, *vb, &piled, a.isocon_via_b))
+            .filter(|(_, rs, _, vb)| keep_candidate(rs, *vb, &piled, a.candidates_via_b))
             .map(|(c, rs, seq, _)| (c, rs, seq))
             .collect();
         if let Some(mut d) = out.dump {
             d.push((
-                "isocon".into(),
+                "stage_candidates".into(),
                 Json::List(
                     side.iter()
                         .map(|(c, rs, _)| Json::Obj(vec![("candidate".into(), Json::str((*c).clone())), ("reads".into(), Json::List(rs.iter().map(|r| Json::str(r.clone())).collect()))]))
@@ -293,7 +293,7 @@ fn run(a: &Args) -> Result<()> {
         }
         let mut certified: Vec<(String, BTreeSet<String>, &[u8])> =
             out.certified.iter().map(|(h, rs, seq)| (h.clone(), rs.iter().map(|&r| nm(r).to_string()).collect(), &seq[..])).collect();
-        certified.extend(side.iter().map(|(c, rs, seq)| (format!("isocon:{c}"), (*rs).clone(), &seq[..])));
+        certified.extend(side.iter().map(|(c, rs, seq)| (format!("candidate:{c}"), (*rs).clone(), &seq[..])));
         let (s0, s1, s2) = out.per_copy.values().fold((0, 0, 0), |t, v| (t.0 + v.0, t.1 + v.1, t.2 + v.2));
         writeln!(t[4], "{fam}\t{}\t{}\t{}\t{s0}\t{s1}\t{s2}\t{}\t{}", n_net[fam], reads.len(), out.per_copy.len(), out.n_h, certified.len())?;
         for (k, (home, rs, seq)) in certified.iter().enumerate() {

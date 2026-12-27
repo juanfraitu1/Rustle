@@ -30,7 +30,7 @@ extra assembly. Rows 2126-2129 of `NEGATIVE_RESULTS_REGISTER.md` hold the measur
 file, the switches, the numbers and the two side questions that were closed on the way (rows 2127, 2128).
 
 Why it exists: a request to report chains with little support too, in a form that is easy to remove before counting
-(advisor meeting, as the user reads it; `ADVISOR_QUESTIONS.md` N23). The strict set does not change.
+(decided in a project meeting). The strict set does not change.
 
 ### 1. The file
 `PREFIX.ranked.gtf` is written by the `oneread` step (a last step of `all`; `RUSTLE_RANKED_LIST=0` = no file). It is a
@@ -248,7 +248,7 @@ tier 3, no assembly started); whole `cargo test --release` before and after the 
 ### Do not say
 - That tier 2 or tier 3 chains are mostly real: they are 1-11% annotated.
 - That the table tier is the same chain set as the tier of rows 1884 / 1891.
-- That bambu makes up transcripts (`ADVISOR_QUESTIONS.md` N9: it under-calls).
+- That bambu makes up transcripts (it under-calls).
 
 ---
 
@@ -2029,7 +2029,7 @@ consensus — the probe for a DNA k-mer/depth check). Positive control:
 > stage; recipes in `bench/LAYER_ORDER_NPIP_TBC1D3.md` and `bench/NESTED_LATTICE_NPIP_TBC1D3.md` §11).
 > `bench/README.md` has the full old-name → new-command table, including the names these scripts had before 2026-09-24.
 
-### missing (advisor's definition): PSV clusters of the reads copies places on a family (2026-10-15)
+### missing (current definition): PSV clusters of the reads copies places on a family (2026-10-15)
 
 `rustle copy-assign --families F.copies.tsv --copies-fa F.copies.fa --no-as-tied-only --psv-clusters --out P` writes `P.psv_clusters.tsv`
 (per host copy: each read cluster, `explained` by a copy / `unexplained` / `unlinked` / `unresolved`, its estimated divergence, linkage and
@@ -2125,7 +2125,7 @@ extend; none changes `run.gtf` or any default product. Register rows and switche
 A="--bam READS.bam --fasta GENOME.fa --out run"
 tools/rustle_pipeline.sh assemble $A --guide ANNOT.gtf   # + run.guided.gtf (r1622); `guided` alone rewrites it from run.gtf
 tools/rustle_pipeline.sh siblings $A                     # run.sibling.gtf (r1628); after families
-tools/rustle_pipeline.sh flairlike $A --threads 72       # run.flairlike.gtf (r1640; second minimap2 pass)
+tools/rustle_pipeline.sh collapse $A --threads 72        # run.collapsed.gtf (r1640; second minimap2 pass)
 tools/rustle_pipeline.sh altends $A                      # run.altends.gtf: alt_tes attributes, no coordinate change
 tools/rustle_pipeline.sh trunc5 $A --threads 72          # run.trunc5.gtf (r1677, r1692)
 tools/rustle_pipeline.sh shiftdrop $A --threads 72       # run.shiftdrop.gtf (r1728-1739)
@@ -2300,7 +2300,7 @@ the default products untouched:
 |---|---|---|
 | `assemble --guide G.gtf` / `guided` | `PREFIX.guided.gtf` | 1622 |
 | `siblings` | `PREFIX.sibling.gtf` | 1628 |
-| `flairlike` | `PREFIX.flairlike.gtf` | 1640 |
+| `collapse` | `PREFIX.collapsed.gtf` | 1640 |
 | `altends` | `PREFIX.altends.gtf` | 1660 |
 | `trunc5` | `PREFIX.trunc5.gtf` | 1677, 1692 |
 | `shiftdrop` | `PREFIX.shiftdrop.gtf` | 1728-1739 |

@@ -947,27 +947,27 @@ mod gtf_nmd {
     /// -> (start, end, open5, open3) of the longest frame of s; end is after the stop, or the last whole codon (open3)
     pub fn orf(s: &[u8]) -> (i64, i64, u8, u8) {
         let mut best = (0i64, 0i64, 0u8, 0u8);
-        let mut keep = |a: Option<i64>, b: i64, o5: u8, o3: u8| {
+        let mut keep = |a: Option<i64>, b: i64, open5: u8, open3: u8| {
             if let Some(a) = a {
                 if b - a > best.1 - best.0 {
-                    best = (a, b, o5, o3);
+                    best = (a, b, open5, open3);
                 }
             }
         };
         let mut start = [Some(0i64), Some(1), Some(2)]; // per frame: where the running frame began (None = waits for ATG)
-        let mut o5 = [1u8; 3];
+        let mut open5 = [1u8; 3];
         for i in 0..s.len().saturating_sub(2) {
             let (c, fr) = (&s[i..i + 3], i % 3);
             if c == b"ATG" {
                 start[fr].get_or_insert(i as i64);
             } else if is_stop(Some(c)) {
-                keep(start[fr].take(), i as i64 + 3, o5[fr], 0);
-                o5[fr] = 0;
+                keep(start[fr].take(), i as i64 + 3, open5[fr], 0);
+                open5[fr] = 0;
             }
         }
         let n = s.len() as i64;
         for fr in 0..3 {
-            keep(start[fr], n - (n - fr as i64).rem_euclid(3), o5[fr], 1);
+            keep(start[fr], n - (n - fr as i64).rem_euclid(3), open5[fr], 1);
         }
         best
     }
@@ -983,9 +983,9 @@ mod gtf_nmd {
         let last = exons[exons.len() - 1];
         let junction = s.len() as i64 - (last.1 - last.0);
         let at = |a: i64, b: i64| if a >= 0 && b <= s.len() as i64 { Some(&s[a as usize..b as usize]) } else { None };
-        let (frame, a, b, o5, o3) = if cds.is_empty() {
-            let (a, b, o5, o3) = orf(&s);
-            ("open", a, b, o5, o3)
+        let (frame, a, b, open5, open3) = if cds.is_empty() {
+            let (a, b, open5, open3) = orf(&s);
+            ("open", a, b, open5, open3)
         } else {
             let off = |p: i64| -> Result<i64> {
                 let mut n = 0;
@@ -1007,14 +1007,14 @@ mod gtf_nmd {
         let d = junction - b;
         let c = if frame == "open" && b - a < min_orf {
             "no_orf"
-        } else if o3 == 1 {
+        } else if open3 == 1 {
             "unknown"
         } else if d > 50 {
             "nmd"
         } else {
             "no"
         };
-        Ok((frame, b - a, o5, o3, if o3 == 1 { None } else { Some(d) }, c))
+        Ok((frame, b - a, open5, open3, if open3 == 1 { None } else { Some(d) }, c))
     }
 
     pub fn run(gtf: &str, fasta: &str) -> Result<()> {
@@ -1063,11 +1063,11 @@ mod gtf_nmd {
                 }
             }
             s.make_ascii_uppercase();
-            let (frame, len, o5, o3, d, c) = call(s, ex, cds, std::str::from_utf8(strand)?, MIN_ORF)?;
+            let (frame, len, open5, open3, d, c) = call(s, ex, cds, std::str::from_utf8(strand)?, MIN_ORF)?;
             *n.entry(c).or_default() += 1;
             let d = d.map_or(".".to_string(), |d| d.to_string());
             w.write_all(t)?;
-            writeln!(w, "\t{frame}\t{len}\t{o5}\t{o3}\t{d}\t{c}")?;
+            writeln!(w, "\t{frame}\t{len}\t{open5}\t{open3}\t{d}\t{c}")?;
         }
         w.flush()?;
         let parts: Vec<String> = n.iter().map(|(k, v)| format!("{k} {v}")).collect();
@@ -1865,10 +1865,10 @@ mod chain_score {
             Ok(drop.len())
         };
         let n = strip(gtf, out)?;
-        if let Some((g2, o2)) = second {
-            println!("{g2}: dropped {} multi-exon transcripts by the same chain list", strip(g2, o2)?);
+        if let Some((g2, out2)) = second {
+            println!("{g2}: dropped {} multi-exon transcripts by the same chain list", strip(g2, out2)?);
             if let Some(fr) = &frac {
-                if let Err(e) = frac_rescue(gtf, fr.reasons, bam, fasta, o2, model_p, fr.out, threads, fr.cut, fr.t5, Some(&scanned)) {
+                if let Err(e) = frac_rescue(gtf, fr.reasons, bam, fasta, out2, model_p, fr.out, threads, fr.cut, fr.t5, Some(&scanned)) {
                     eprintln!("frac rescue failed: {e:#}");
                     [fr.out.to_string(), format!("{}.tmp", fr.out), format!("{}.union.tmp", fr.out)].iter().for_each(|p| drop(std::fs::remove_file(p)));
                 }

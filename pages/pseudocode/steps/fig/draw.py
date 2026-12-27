@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """draw.py [--check]: the real-gene figures of the steps tab, families.svg and copies.svg, from the tables beside this file.
 families.tsv: family, locus a, locus b, class of their best alignment (identity >=0.99 | 0.90-0.99 | 0.83-0.85 | outside = a short alignment to a
-locus that is not in the family, numbered o0...). copies.tsv: the CT47 copies' bases at the 4 positions where they differ (bp in the 3,675 bp copy).
+locus that is not in the family, numbered x0...). copies.tsv: the CT47 copies' bases at the 4 positions where they differ (bp in the 3,675 bp copy).
 Both tables were read back from the drawing of 2026-11-09 (A119b), whose script was not kept: identities are known by class only, positions to about 1 bp.
 haplotypes.svg is a schematic: no data behind it."""
 import math, os, sys
@@ -16,7 +16,7 @@ def families():
                                       ('CT45', 705, 78, 8, 'CT45 family · 8 loci on chrX', '19 other loci align to a member over ≤ 823 bp: none is in the family')):
         E = [x[1:] for x in rows('families.tsv') if x[0] == fam]; k = len({a for a, b, c in E if c == 'outside'})
         def at(v):
-            if v[0] == 'o': t = 2 * math.pi * int(v[1:]) / k; return cx + 140 * math.cos(t), 200 + 140 * math.sin(t)
+            if v[0] == 'x': t = 2 * math.pi * int(v[1:]) / k; return cx + 140 * math.cos(t), 200 + 140 * math.sin(t)
             t = 2 * math.pi * int(v) / n; return cx + r * math.sin(t), 200 - r * math.cos(t)
         for i, (a, b, c) in enumerate(E):
             (x1, y1), (x2, y2) = at(a), at(b); o += f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" {LINE[c]}' + ('/>' if c == 'outside' else ' opacity="0.75"/>')

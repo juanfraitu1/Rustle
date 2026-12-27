@@ -7664,7 +7664,7 @@ pub mod arms {
                 );
             }
 
-            /// Task H1 (VG-harmony pin): a copy NOT in the reference genome — admitted by O4's
+            /// Task H1 (VG-harmony pin): a copy NOT in the reference genome — admitted by the missing-copy step's
             /// `absent_copy::admit_candidate` gate as a synthetic `DenovoTranscript` — must be a
             /// first-class copy to BOTH downstream consumers, not just threaded through pipeline
             /// plumbing that happens to compile.
@@ -7700,14 +7700,14 @@ pub mod arms {
                 };
 
                 // copy 0, copy 1 = "reference" copies (present in the linear genome); copy 2 = the
-                // O4-admitted absent copy (its alleles came from `admit_candidate`'s synthetic
+                // admitted absent copy (its alleles came from `admit_candidate`'s synthetic
                 // DenovoTranscript, not from any genome coordinate). Same private-column-per-copy layout
                 // as `families_copies_share_one_copy_object`: every pair differs at 2 of the 3 columns, well clear
                 // of the alpha=1e-3, K=3 Bonferroni bound.
                 let copy_alleles: Vec<Vec<Option<u8>>> = vec![
                     vec![Some(b'C'), Some(b'A'), Some(b'A')], // ref copy 0
                     vec![Some(b'A'), Some(b'C'), Some(b'A')], // ref copy 1
-                    vec![Some(b'A'), Some(b'A'), Some(b'C')], // absent copy 2 (O4-admitted)
+                    vec![Some(b'A'), Some(b'A'), Some(b'C')], // absent copy 2 (admitted)
                 ];
                 let absent_idx = 2;
 
@@ -7716,7 +7716,7 @@ pub mod arms {
                 assert_eq!(
                 chi_h(&copy_alleles),
                 3,
-                "reference-free copy number must count the O4-admitted absent copy as a distinct color"
+                "reference-free copy number must count the admitted absent copy as a distinct color"
             );
 
                 // A handful of reads carrying the absent copy's exact alleles (as if minimap2/discovery
@@ -8166,7 +8166,7 @@ pub mod arms {
         //! pipeline where it FEEDS BACK:
         //! `apply_realign_patch` CORRECTS per-read copy assignments (re-thread the hard read through the copy-paths,
         //! take the best-fitting path, same epsilon^delta significance certificate as the PSV gate); `admit_novel_pools`
-        //! may ADMIT novel-read clusters as new copies (widening the roster — the O4-frontier leg); then the EM copy
+        //! may ADMIT novel-read clusters as new copies (widening the roster — the missing-copy leg); then the EM copy
         //! abundance is recomputed (denovo_pipeline.rs ~1664). Default OFF => every output byte-identical. (The
         //! `<out>.vg_realign.tsv` dump is a separate, additive report; "report-only" referred only to that file.)
         //!
@@ -8640,7 +8640,7 @@ pub mod arms {
         /// `bam_reads`) with `>= rp.min_reads` members. This is genome-free and does NOT run
         /// `absent_copy::admit_candidate` -- turning a pool into an admitted reference-absent copy needs
         /// the real genome + remap, which is the follow-up wiring task's job, not this one's. Real yield
-        /// here is data-limited (the O4 divergent frontier): most families will produce zero pools.
+        /// here is data-limited (divergent missing copies): most families will produce zero pools.
         ///
         /// Reads failing `is_candidate` are skipped entirely (no record, no correction, no pooling) --
         /// a clean primary fit has nothing to reconsider. Supplementary alignments (`is_supplementary`)
@@ -16610,7 +16610,7 @@ pub mod copy_assign {
         pub n_decisive: usize,
         pub resolvable: bool,
         pub status: AssignStatus,
-        /// IsoCon certificate: P(this assignment by error if the read were the least-distinguishable competitor).
+        /// significance certificate: P(this assignment by error if the read were the least-distinguishable competitor).
         pub p_value: f64,
         /// Identifiability bound: the best attainable `p_value` (read supports `best` at every distinguishing
         /// position) against the hardest competitor. `>= alpha` ⇒ the read is unresolvable (`Tied`).
@@ -16705,11 +16705,11 @@ pub mod copy_assign {
         /// Junction-boundary match tolerance (bp) for splice-site jitter.
         pub boundary_tol: i64,
         /// Decisive log-LR threshold `τ` over the runner-up — LEGACY, INERT by default. The production gate uses
-        /// the IsoCon significance certificate (`min_p >= alpha`), not this margin; `margin`/`τ` are consulted
+        /// the significance certificate (`min_p >= alpha`), not this margin; `margin`/`τ` are consulted
         /// ONLY when `use_margin_gate` is set (the A/B comparison). `tau_from_p(p)` stays as the principled
         /// operating-point map (`p → τ`), kept for that comparison — it is not part of the shipped decision.
         pub margin: f64,
-        /// Significance level / target per-read false-assignment rate for the IsoCon gate. Default 1e-3.
+        /// Significance level / target per-read false-assignment rate for the significance gate. Default 1e-3.
         pub alpha: f64,
         /// Per-distinguishing-junction error probability ε used in the significance test (junctions are sharp).
         pub junction_err: f64,
@@ -16724,7 +16724,7 @@ pub mod copy_assign {
         /// allele by editing rather than sequencing error). Default 0.2 — downweights the flagged column to
         /// near-uninformative for the certificate while leaving the likelihood ranking intact.
         pub edit_rate: f64,
-        /// IsoCon-style iterative candidate pruning: after the per-read assignment, repeatedly merge copies that
+        /// Iterative candidate pruning: after the per-read assignment, repeatedly merge copies that
         /// have no read with significant evidence distinguishing them from their nearest neighbor, reassigning
         /// reads until all surviving copies are defensible. Default false (byte-identical baseline).
         pub iterative_prune: bool,
@@ -16880,7 +16880,7 @@ pub mod copy_assign {
             }
         }
 
-        /// Construct with the significance level set directly (the IsoCon-gate knob): `alpha = p`.
+        /// Construct with the significance level set directly (the significance-gate knob): `alpha = p`.
         pub fn for_alpha(alpha: f64) -> Self {
             AssignParams {
                 alpha,
@@ -16893,7 +16893,7 @@ pub mod copy_assign {
         junctions.iter().any(|&x| (jb - x).abs() <= tol)
     }
 
-    /// Pairwise IsoCon significance: probability that `read`'s evidence supporting `target` over
+    /// Pairwise significance: probability that `read`'s evidence supporting `target` over
     /// `competitor` arose by error under H0 "read came from competitor". Also returns the best
     /// attainable p-value (product of per-trial error probabilities over the distinguishing observations)
     /// and the number of distinguishing PSV/junction positions the read actually spans (A3, `docs/OPEN_ITEMS_2026-09-09.md`
@@ -17093,7 +17093,7 @@ pub mod copy_assign {
             }
         }
 
-        // --- IsoCon identifiability bound: `best` vs each competitor on their DISTINGUISHING obs ---
+        // --- identifiability bound: `best` vs each competitor on their DISTINGUISHING obs ---
         let mut min_p = 0.0f64;
         for c in 0..n {
             if c == best {
@@ -17173,7 +17173,7 @@ pub mod copy_assign {
             f64::INFINITY
         };
 
-        // --- IsoCon significance certificate: test `best` vs each competitor on their DISTINGUISHING obs ---
+        // --- significance certificate: test `best` vs each competitor on their DISTINGUISHING obs ---
         // p_read = least-significant (max) pairwise p (min_p was already computed by `read_copy_evidence`,
         // relative to the SAME `best`, so it is reused as-is here).
         let mut p_read = 0.0f64;
@@ -18312,7 +18312,7 @@ pub mod copy_assign {
         /// uniform, so it cannot exercise the failure mode; the one skewed family available
         /// (`unb_e003t7`) has copies of five different spans, so its junction term is NOT constant and the
         /// reconstruction cannot score it. THE STOPPING RULE IS UNMEASURED ON SKEWED ABUNDANCE.
-        /// Evidence: `close_families_o2/EM_DEFECTS.txt` sections 1, 2, 4.
+        /// Evidence: `EM_DEFECTS.txt` sections 1, 2, 4.
         pub(crate) fn em_assign(
             evidence: &[super::ReadEvidence],
             k: usize,
@@ -18405,7 +18405,7 @@ pub mod copy_assign {
         /// NOT FIXED HERE because the fix is not one line: `FamilyAssignment` carries no `read_psv_qual`
         /// parallel to `read_psv_obs`, two of the four sites that write `read_psv_obs` (the vg-realign
         /// correction and novel-pool admission paths) have no quality to write, and threading it would
-        /// move `copy_abundance` on default runs. Evidence: `close_families_o2/EM_DEFECTS.txt` sections 1, 3, 4.
+        /// move `copy_abundance` on default runs. Evidence: `EM_DEFECTS.txt` sections 1, 3, 4.
         pub fn em_assign_family(
             read_obs: &[Vec<Option<u8>>],
             copy_alleles: &[Vec<Option<u8>>],
@@ -20655,9 +20655,9 @@ pub mod copy_assign {
         // so homologous blocks are bridged and unrelated stretches are skipped instead of forced into columns.
         const SG_MATCH: i32 = 2;
         const SG_MISMATCH: i32 = -3;
-        const SG_O1: i32 = 5;
+        const SG_OPEN1: i32 = 5;
         const SG_E1: i32 = 2;
-        const SG_O2: i32 = 30;
+        const SG_OPEN2: i32 = 30;
         const SG_E2: i32 = 0;
         const SG_K: usize = 11; // anchor k-mer
         const SG_W: i64 = 100; // band half-width around the anchor diagonals
@@ -20819,22 +20819,22 @@ pub mod copy_assign {
                 let mut h_left = if lo == 1 { 0 } else { SG_NEG }; // H(i, lo - 1): column 0 is the free boundary
                 for (k, j) in (lo..=hi).enumerate() {
                     let mut bits = 0u8;
-                    let (o1, o2) = (h_left - (SG_O1 + SG_E1), h_left - (SG_O2 + SG_E2));
+                    let (open1, open2) = (h_left - (SG_OPEN1 + SG_E1), h_left - (SG_OPEN2 + SG_E2));
                     let (x1, x2) = (e1 - SG_E1, e2 - SG_E2);
-                    e1 = if x1 > o1 {
+                    e1 = if x1 > open1 {
                         bits |= 1 << 3;
                         x1
                     } else {
-                        o1
+                        open1
                     };
-                    e2 = if x2 > o2 {
+                    e2 = if x2 > open2 {
                         bits |= 1 << 4;
                         x2
                     } else {
-                        o2
+                        open2
                     };
                     let hu = prev(j, &ph, true);
-                    let (u1, u2) = (hu - (SG_O1 + SG_E1), hu - (SG_O2 + SG_E2));
+                    let (u1, u2) = (hu - (SG_OPEN1 + SG_E1), hu - (SG_OPEN2 + SG_E2));
                     let (y1, y2) = (prev(j, &pf1, false) - SG_E1, prev(j, &pf2, false) - SG_E2);
                     let f1 = if y1 > u1 {
                         bits |= 1 << 5;
@@ -21719,9 +21719,9 @@ pub mod copy_assign {
             let g2o = &fp.gen2off[mc];
             let mut junctions = Vec::new();
             for (d0, a0) in intron_chain_of(read) {
-                let o1 = d0.checked_sub(1).and_then(|k| g2o.get(&k));
-                if let (Some(&o1), Some(&o2)) = (o1, g2o.get(&a0)) {
-                    junctions.push(o1.max(o2) as i64);
+                let donor = d0.checked_sub(1).and_then(|k| g2o.get(&k));
+                if let (Some(&donor), Some(&acceptor)) = (donor, g2o.get(&a0)) {
+                    junctions.push(donor.max(acceptor) as i64);
                 }
             }
             ReadFeatures {
@@ -22273,7 +22273,7 @@ pub mod copy_assign {
             assign_family_detailed_once(copies, reads, p, genome, mol_names, read_chroms)
         }
 
-        /// IsoCon-style iterative copy pruning: repeatedly assign reads, identify copies with no significant
+        /// Iterative copy pruning: repeatedly assign reads, identify copies with no significant
         /// read-backed evidence against their nearest neighbor, merge the weakest such copy into its neighbor,
         /// and reassign until all surviving copies are defensible.
         ///
@@ -24879,7 +24879,7 @@ pub mod copy_assign {
                 // Three single-exon copies share a base sequence and differ at 5 planted PSV
                 // columns, a distinct private allele per copy, so every pair is separated by K=5 >> 2
                 // distinguishing sites. Each copy emits reads carrying ITS OWN alleles at ITS OWN locus, tagged
-                // with the true copy index. The IsoCon certificate must assign every read to its true copy with
+                // with the true copy index. The significance certificate must assign every read to its true copy with
                 // ZERO misassignment (assign-or-abstain, never 1/k).
                 const N_COPIES: usize = 3;
                 const READS_PER_COPY: usize = 8;
@@ -25954,7 +25954,7 @@ pub mod denovo_pipeline {
         /// byte-identical. The roster-widening novel-copy ADMISSION is the SEPARATE `vg_realign_admit` leg below.
         pub vg_realign: bool,
         /// VG re-align ADMISSION leg (opt-in, gated SEPARATELY from the correction leg because it touches the
-        /// GENOME and WIDENS the copy roster on the unvalidated O4-divergent frontier = real FP-copy risk):
+        /// GENOME and WIDENS the copy roster on divergent missing copies, unvalidated = real FP-copy risk):
         /// `admit_novel_pools` clusters reads that fit NO existing copy and admits them as new copies. Requires
         /// `vg_realign` (the correction leg) to also be on. OFF (default) => no roster widening.
         pub vg_realign_admit: bool,
@@ -28613,7 +28613,7 @@ pub mod denovo_pipeline {
                     all_copies = copies2_owned;
                 }
             }
-            // IsoCon-style iterative copy pruning (opt-in): reassign all reads on the final copy set, dropping
+            // Iterative copy pruning (opt-in): reassign all reads on the final copy set, dropping
             // copies that have no read with significant evidence against their nearest neighbor. This is a global
             // post-process so the output copy roster is internally consistent.
             if p.iterative_prune && all_copies.len() >= 2 {
@@ -28811,7 +28811,7 @@ pub mod denovo_pipeline {
             // pre-Task-3 shape) when `cfg.vg_realign` is off, since `vg_realign_apply` is `None` in that case.
             if let Some((apply_global, profiles)) = vg_realign_apply {
                 let novel_pools = apply_realign_patch(&mut fa, apply_global, p);
-                // Admission (roster-widening, genome-touching, O4-frontier FP risk) is gated SEPARATELY from the
+                // Admission (roster-widening, genome-touching, FP risk on missing copies) is gated SEPARATELY from the
                 // correction leg: correction-only re-threads + reassigns among EXISTING copies, admits none.
                 if cfg.vg_realign_admit {
                     admit_novel_pools(
@@ -36886,18 +36886,18 @@ pub mod denovo_pipeline {
             // families (`homology_edges_all_reps_pooled`) and copies (`refine_families_exon_sum`), both on the exon-sum
             // substrate. (They used to differ in whether core lengths were supplied; the core denominator that
             // made that matter was removed 2026-09-24.)
-            let o1 = er_rule_rows(&p, &site);
-            let o2 = er_rule_rows(&p, &site);
+            let families_rule = er_rule_rows(&p, &site);
+            let copies_rule = er_rule_rows(&p, &site);
             match saved {
                 Some(v) => std::env::set_var("RUSTLE_ER_SENSITIVE_ONLY", v),
                 None => std::env::remove_var("RUSTLE_ER_SENSITIVE_ONLY"),
             }
             assert_eq!(
-                o1, o2,
+                families_rule, copies_rule,
                 "families and copies must emit the same E_r rule at shipped defaults"
             );
             let m: std::collections::BTreeMap<&str, &str> =
-                o1.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+                families_rule.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
             assert_eq!(m["primary_tier_seed"], "-k 11 -w 5");
             assert_eq!(m["primary_tier_identity"], "0.600000");
             assert_eq!(m["sensitive_only"], "true");
@@ -36927,14 +36927,14 @@ pub mod denovo_pipeline {
             std::env::remove_var("RUSTLE_ER_SENSITIVE_ONLY");
             let p = RefineParams::default();
             // The descriptors the two sites ACTUALLY build (see the two `ErRuleSite { … }` literals).
-            let o1 = er_rule_rows(
+            let families_rule = er_rule_rows(
                 &p,
                 &ErRuleSite {
                     substrate_genomic: false,
                     genomic_tier: GenomicTier::NotPresent,
                 },
             );
-            let o2 = er_rule_rows(
+            let copies_rule = er_rule_rows(
                 &p,
                 &ErRuleSite {
                     substrate_genomic: false,
@@ -36945,9 +36945,9 @@ pub mod denovo_pipeline {
                 Some(v) => std::env::set_var("RUSTLE_ER_SENSITIVE_ONLY", v),
                 None => std::env::remove_var("RUSTLE_ER_SENSITIVE_ONLY"),
             }
-            let diff: Vec<&str> = o1
+            let diff: Vec<&str> = families_rule
                 .iter()
-                .zip(o2.iter())
+                .zip(copies_rule.iter())
                 .filter(|(a, b)| a != b)
                 .map(|(a, _)| a.0.as_str())
                 .collect();
@@ -36962,11 +36962,11 @@ pub mod denovo_pipeline {
                     .map(|(_, v)| v.clone())
                     .unwrap_or_default()
             };
-            assert!(get(&o2, "additive_genomic_tier").starts_with("armed"));
-            assert!(get(&o1, "additive_genomic_tier").starts_with("absent"));
+            assert!(get(&copies_rule, "additive_genomic_tier").starts_with("armed"));
+            assert!(get(&families_rule, "additive_genomic_tier").starts_with("absent"));
             // Both still agree on the CORE substrate — the point is that the core is not the whole rule.
-            assert_eq!(get(&o1, "core_substrate"), SUBSTRATE_EXON_SUM);
-            assert_eq!(get(&o2, "core_substrate"), SUBSTRATE_EXON_SUM);
+            assert_eq!(get(&families_rule, "core_substrate"), SUBSTRATE_EXON_SUM);
+            assert_eq!(get(&copies_rule, "core_substrate"), SUBSTRATE_EXON_SUM);
         }
 
         /// ⭐ O-4 — **THE DIVERGENCE MUST NOT BE SILENT, AND ITS EVIDENCE MUST BE IN THE TREE.**
@@ -36983,14 +36983,14 @@ pub mod denovo_pipeline {
             let get = |rows: &[(String, String)], k: &str| {
                 rows.iter().find(|(a, _)| a == k).map(|(_, v)| v.clone())
             };
-            let o1 = er_rule_rows(
+            let families_rule = er_rule_rows(
                 &p,
                 &ErRuleSite {
                     substrate_genomic: false,
                     genomic_tier: GenomicTier::NotPresent,
                 },
             );
-            let o2 = er_rule_rows(
+            let copies_rule = er_rule_rows(
                 &p,
                 &ErRuleSite {
                     substrate_genomic: false,
@@ -36998,9 +36998,9 @@ pub mod denovo_pipeline {
                 },
             );
             let a =
-                get(&o1, "site_divergence_policy").expect("families certificate must declare the policy");
+                get(&families_rule, "site_divergence_policy").expect("families certificate must declare the policy");
             let b =
-                get(&o2, "site_divergence_policy").expect("copies certificate must declare the policy");
+                get(&copies_rule, "site_divergence_policy").expect("copies certificate must declare the policy");
             // CONSTANT across sites: the policy explains the diff, it must never widen it.
             assert_eq!(
                 a, b,
@@ -43115,7 +43115,7 @@ pub mod denovo_pipeline {
             Best,
         }
 
-        /// FLAIR-style READ-SUPPORT FILTERS (opt-in; both off = byte-identical), applied by the streaming pass-1 reader to
+        /// READ-SUPPORT FILTERS (opt-in; both off = byte-identical), applied by the streaming pass-1 reader to
         /// each SPLICED read before it joins a chain group; a read that fails supports nothing. Unspliced reads are never
         /// judged.
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -43643,10 +43643,10 @@ pub mod denovo_pipeline {
             /// FLAG 0x10.
             pub minus: bool,
             /// Oriented 5' end: `ref_start + 1` on `+`, `-ref_end` on `-` (1-based).
-            pub o5: i64,
+            pub end5: i64,
             /// Oriented 3' end (`copy_assign --polish-tes`): `ref_end` on `+`, `-(ref_start + 1)` on `-` (1-based; the mirror of
-            /// `o5`).
-            pub o3: i64,
+            /// `end5`).
+            pub end3: i64,
             /// The cap signature: the 5'-most CIGAR operation (read orientation) is a SOFT clip of 1-3 bases that are all
             /// `G` (a reverse read: the trailing soft clip, all `C` in SEQ). Template-switching RT adds non-templated G
             /// opposite an m7G cap (tss_critique §2.4).
@@ -43742,7 +43742,7 @@ pub mod denovo_pipeline {
                 if !self.seen.insert(key) {
                     return;
                 }
-                let (o5, o3, oin): (i64, i64, Vec<(i64, i64)>) = if minus {
+                let (end5, end3, oin): (i64, i64, Vec<(i64, i64)>) = if minus {
                     (
                         -(ref_end as i64),
                         -(ref_start as i64 + 1),
@@ -43765,8 +43765,8 @@ pub mod denovo_pipeline {
                 let rec = TssRead {
                     key,
                     minus,
-                    o5,
-                    o3,
+                    end5,
+                    end3,
                     capped,
                     chain: tss_chain_hash(introns),
                     oin,
@@ -43817,8 +43817,8 @@ pub mod denovo_pipeline {
                     self.mono.entry(chrom).or_default().extend(v);
                 }
                 for (chrom, recs) in other.unspliced {
-                    for (minus, o5, o3) in recs {
-                        let (s0, e0) = if minus { ((-o3 - 1) as u64, (-o5) as u64) } else { ((o5 - 1) as u64, o3 as u64) };
+                    for (minus, end5, end3) in recs {
+                        let (s0, e0) = if minus { ((-end3 - 1) as u64, (-end5) as u64) } else { ((end5 - 1) as u64, end3 as u64) };
                         self.push_unspliced(&chrom, minus, s0, e0);
                     }
                 }
@@ -60976,7 +60976,7 @@ pub mod family_detect {
     }
 
     /// Like `collapse_loci`, but returns the GENE rep index for EVERY transcript (transcript i belongs to the
-    /// gene whose representative is `groups[i]`) — so a FLAIR-style emitter can group isoforms under one
+    /// gene whose representative is `groups[i]`) — so an emitter can group isoforms under one
     /// `gene_id`. `collapse_loci` is the set of these reps.
     pub fn collapse_loci_groups(transcripts: &[DenovoTranscript]) -> Vec<usize> {
         let n = transcripts.len();
@@ -65627,7 +65627,7 @@ pub mod family_detect {
             /// Minimum conflicting-read count for an edge (guards the noise floor).
             pub min_reads: usize,
             /// SIGNIFICANCE de-tie (the UNIFICATION with the copy-assignment gate): when `Some((eps, alpha))`, a read
-            /// de-ties between two loci iff it CANNOT significantly distinguish them under the SAME IsoCon real-vs-error
+            /// de-ties between two loci iff it CANNOT significantly distinguish them under the SAME real-vs-error
             /// test the assignment gate uses — `eps^delta >= alpha`, where `delta = |m_a - m_b|` is the excess mismatch
             /// count (the per-read distinguishing-column proxy, mirroring Theorem 4's `min_p = eps^delta`). The
             /// `de_max` quality floor still applies. `None` (default) = the legacy fixed-`delta` `de_tied`, so OFF is
@@ -65652,7 +65652,7 @@ pub mod family_detect {
                 let d = Self::default();
                 let f = |k: &str, v: f64| crate::env_parse(k, v);
                 let u = |k: &str, v: usize| crate::env_parse(k, v);
-                // Significance de-tie is DEFAULT ON: the conflict edge uses the SAME IsoCon real-vs-error test (and the
+                // Significance de-tie is DEFAULT ON: the conflict edge uses the SAME real-vs-error test (and the
                 // SAME level `alpha`) as the assignment gate, so no hand-set score-gap `delta` decides the conflict
                 // scope. eps = per-distinguishing-column error proxy (e/3 ~ 0.001 HiFi), alpha = significance.
                 // RUSTLE_CONFLICT_SIG=0 reverts to the legacy `delta` tie-width (A/B comparison / legacy reproduction).
@@ -70905,7 +70905,7 @@ pub mod candidates {
         /// is no alignment.  Identity is derived from the `de:f:<x>` divergence tag when present
         /// (`identity = 1 − x`), falling back to `matches / aln_block_len` (PAF cols 10/11).
         ///
-        /// PERFORMANCE (H4): a genome-wide O4 pass calls this once per candidate copy, and minimap2 re-indexes
+        /// PERFORMANCE (H4): a genome-wide missing-copy pass calls this once per candidate copy, and minimap2 re-indexes
         /// the whole genome FASTA on every call (~seconds for a 3 Gb gorilla genome). Set `RUSTLE_ABSENT_MMI` to a
         /// pre-built splice index (`minimap2 -x splice -d genome.splice.mmi genome.fasta`) and it is used as the
         /// target instead of re-reading the FASTA — minimap2 loads the `.mmi` directly, collapsing per-call indexing

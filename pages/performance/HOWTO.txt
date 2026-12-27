@@ -23,7 +23,7 @@ fair/ and guided/*.classes.txt come from pseudocode/simulations/jobs/03_multimap
 
 Neutral page (user, 24 Dec 2026): tools in alphabetical order, drawn alike, every number printed, nothing marked or worded as best.
 
-Quantification since 25 Dec 2026 (user: "within 2-fold" is too abstract for the advisor): the chart shows the typical error per 100 (median |amount - truth| / truth
+Quantification since 25 Dec 2026 (user: "within 2-fold" is too abstract): the chart shows the typical error per 100 (median |amount - truth| / truth
 of the found ones; MRD_reported of quant/*.nomt.json, `off` of wtc.json, MRD of quant.B.json) and found of 100. Rank agreement is in Details only.
 Section "How the true amount is known" the table "How close are the amounts to the truth?" (wording kept calm on purpose, user 25 Dec) and, under Details, "Real reads: one tool against another" are written by build.py from the tables; change the sentence on the simulated reads
 there when the simulated libraries change. quant/agree.json = one entry per sample of comparison/jobs/quant/agree.py (tools' real runs, view p); it needs the

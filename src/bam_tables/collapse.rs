@@ -1,4 +1,4 @@
-//! `rustle flair-like firstpass | gtf`: the two calls of tools/flair_like.py that the driver's stage `flairlike` makes,
+//! `rustle collapse firstpass | gtf`: the two calls of the driver's stage `collapse` (a collapse of read chains after FLAIR's),
 //! in Rust (register 2570), same bytes. The script stays the readable reference (and keeps its scoring modes `place`,
 //! `assign` and the chain-level table, which no stage runs). The end choice weighs sites with Python's sum(), which since
 //! 3.12 is a compensated sum: `py_sum` repeats it step for step, a plain sum can break a tie the other way.
@@ -193,7 +193,7 @@ fn first_pass(reads: &[Read], mono: &[Iv]) -> Vec<Kept> {
     keep
 }
 
-/// The chain-level arm as `firstpass` uses it with FLAIR_ENDS unset: the chains that are no subset of a better supported
+/// The chain-level arm as `firstpass` uses it with RUSTLE_COLLAPSE_ENDS unset: the chains that are no subset of a better supported
 /// longer one, each with the median of its reads' starts and ends
 fn collapse(reads: &[Read]) -> Vec<Kept> {
     let mut g: IndexMap<&[Iv], (Vec<i64>, Vec<i64>)> = IndexMap::new();
@@ -233,11 +233,11 @@ fn collapse(reads: &[Read]) -> Vec<Kept> {
     out
 }
 
-/// flair_like.py firstpass BAM GENOME PREFIX [THREADS] -> PREFIX.fa, PREFIX.tsv (id, contig, chain, start, end, strand);
-/// FLAIR_ENDS: 1 = E4, 2 = E5 (+ single-exon candidates), unset or 0 = the chain-level arm's kept chains
+/// collapse firstpass BAM GENOME PREFIX [THREADS] -> PREFIX.fa, PREFIX.tsv (id, contig, chain, start, end, strand);
+/// RUSTLE_COLLAPSE_ENDS: 1 = E4, 2 = E5 (+ single-exon candidates), unset or 0 = the chain-level arm's kept chains
 pub fn firstpass(bam: &str, fasta: &str, pre: &str, threads: usize) -> Result<()> {
-    let fp: i64 = match std::env::var("FLAIR_ENDS") {
-        Ok(v) => v.trim().parse().with_context(|| format!("FLAIR_ENDS={v} is not a whole number"))?,
+    let fp: i64 = match std::env::var("RUSTLE_COLLAPSE_ENDS") {
+        Ok(v) => v.trim().parse().with_context(|| format!("RUSTLE_COLLAPSE_ENDS={v} is not a whole number"))?,
         Err(_) => 0,
     };
     let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?;
@@ -361,15 +361,15 @@ fn gtf_text(ids: &Ids, cnt: &FxHashMap<String, i64>, w: &mut impl Write) -> Resu
             continue;
         }
         let at = format!("gene_id \"FL.{i}\"; transcript_id \"FL.{i}\"; reads \"{n}\";");
-        writeln!(w, "{c}\tflairlike\ttranscript\t{}\t{b}\t.\t{st}\t.\t{at}", a + 1)?;
+        writeln!(w, "{c}\tcollapse\ttranscript\t{}\t{b}\t.\t{st}\t.\t{at}", a + 1)?;
         for (x, y) in exons(*a, *b, ch) {
-            writeln!(w, "{c}\tflairlike\texon\t{}\t{y}\t.\t{st}\t.\t{at}", x + 1)?;
+            writeln!(w, "{c}\tcollapse\texon\t{}\t{y}\t.\t{st}\t.\t{at}", x + 1)?;
         }
     }
     Ok(())
 }
 
-/// minimap2 -a ... | flair_like.py gtf PREFIX.tsv OUT.gtf (driver stage flairlike, register 1640 E5)
+/// minimap2 -a ... | rustle collapse gtf PREFIX.tsv OUT.gtf (driver stage collapse, register 1640 E5)
 pub fn gtf(tsv: &str, out: &str) -> Result<()> {
     let mut ids: Ids = IndexMap::new();
     for l in rustle::read_text(tsv)?.split('\n').filter(|l| !l.is_empty()) {
@@ -396,7 +396,7 @@ pub fn gtf(tsv: &str, out: &str) -> Result<()> {
 mod tests {
     use super::*;
 
-    /// the cases of `flair_like.py selftest` that the two ported calls reach
+    /// the cases of the script's selftest that the two ported calls reach
     #[test]
     fn the_scripts_selftest_holds() {
         let a: Vec<Iv> = vec![(100, 200), (300, 400), (500, 600), (700, 800)];
@@ -430,7 +430,7 @@ mod tests {
         gtf_text(&ids, &cnt, &mut buf).unwrap();
         let g: Vec<String> = String::from_utf8(buf).unwrap().lines().map(str::to_string).collect();
         let f = |i: usize| g[i].split('\t').map(str::to_string).collect::<Vec<_>>();
-        assert!(g.len() == 8 && f(0)[..8] == ["c", "flairlike", "transcript", "1", "900", ".", "+", "."] && f(1)[3..5] == ["1", "100"] && f(5)[3..5] == ["801", "900"] && f(6)[2..5] == ["transcript", "5001", "5600"] && f(7)[2] == "exon", "{g:?}"); // 3-read floor drops 9
+        assert!(g.len() == 8 && f(0)[..8] == ["c", "collapse", "transcript", "1", "900", ".", "+", "."] && f(1)[3..5] == ["1", "100"] && f(5)[3..5] == ["801", "900"] && f(6)[2..5] == ["transcript", "5001", "5600"] && f(7)[2] == "exon", "{g:?}"); // 3-read floor drops 9
     }
 
     /// values of the project Python's sum() (3.12.15) on mixed whole numbers and floats
