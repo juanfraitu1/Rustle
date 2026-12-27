@@ -33,6 +33,9 @@ Section "Found, by the number of reads" (#depth, user's comment 26 Dec 2026: "de
 Transcripts of the six species in both charts and under Details: only those with at least 2 whole reads (user, 26 Dec 2026; key `two` of quant/whole.json, the measures of score.py over them). Loci, LRGASP and spike-in rows count all.
 Assembly, share found of the simulated reads: the same limit (precision: every reported transcript). Fly, mouse, zebrafish, yeast: quant/whole_own.json = comparison/jobs/quant/whole_own.py per set, put into one file; it stops unless it gives the published counts.
 Typical error of the spike-ins in the four LRGASP libraries (user's comment 26 Dec 2026): pseudocode/lrgasp/tables/quant.spike_error.json = lrgasp/jobs/spike_error.py, after quant_score.py.
+Sentence on the spike-in error above the chart (user's comment 27 Dec 2026): quant/direct.json = comparison/jobs/quant/direct.py, the spike-in reads only counted, scored like wtc.json.
+The same numbers are the grey line "reads counted directly" in the WTC11 spike-in row (user's choice 27 Dec 2026);
+in the other two views: pseudocode/lrgasp/tables/quant.spike_direct.json = lrgasp/jobs/spike_direct.py. All count primary alignments only.
 wtc.json must come from the wtc.py of 25 Dec or later (key `off`).
 quant/SET.classes.tsv = where the reads of a simulated library come from (sim.py); quant/threshold.json = the assembly scores with an unannotated
 transcript counted from 2 whole reads instead of 5 (comparison/jobs/quant/threshold.py): the sentence below the charts is computed from it.

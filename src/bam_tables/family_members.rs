@@ -8,7 +8,8 @@
 //!             5' end; one model starts where MIN_READS of them still reach, one where half of them do), and those that share no end but contain
 //!             one reading frame (`anchored`). `reads` = the reads that reach the model's start. The read strand is taken as the transcript
 //!             strand (Iso-Seq reads are oriented); where the splice sites of the spliced reads contradict that in more than 1 of 10, the contig
-//!             gets no candidates built from reads (unoriented cDNA).
+//!             gets no candidates built from reads (unoriented cDNA). A read of `others` with more splice sites of the other strand than of its
+//!             own came in reversed: it counts for the other strand.
 //! A candidate is kept when
 //!   empty   no transcript of FINAL covers half of it on its strand (an unspliced one must also have half of its own length there: a pile that
 //!           swallows a gene is not a model of it), and a chain does not hold half of a spliced one, nor share an intron with one that
@@ -254,6 +255,11 @@ fn oriented(against: u64, along: u64) -> bool {
     against as f64 <= 0.1 * (against + along) as f64 || against + along < 20
 }
 
+/// The strand of a spliced read: that of most of its splice sites (`sides` = plus strand introns - minus strand ones), without a majority the read's.
+fn minus_strand(read: bool, sides: i64) -> bool {
+    if sides == 0 { read } else { sides < 0 }
+}
+
 fn fetch(fa: &IndexedFasta, contig: &str, s: i64, e: i64) -> Result<Vec<u8>> {
     fa.fetch(contig, s, e).with_context(|| format!("{contig}:{s}-{e} is not in the FASTA"))
 }
@@ -272,7 +278,7 @@ fn scan(bam: &str, fa: &IndexedFasta, (contig, lo, hi): (&str, u64, u64)) -> Res
             }
             return Ok(());
         }
-        let (mut first, mut canonical) = (0, true);
+        let (mut first, mut canonical, mut sides) = (0, true, 0);
         for (k, &(s, e)) in introns.iter().enumerate() {
             let side = match strand.get(&(s, e)) {
                 Some(x) => *x,
@@ -289,9 +295,10 @@ fn scan(bam: &str, fa: &IndexedFasta, (contig, lo, hi): (&str, u64, u64)) -> Res
             };
             first = if k == 0 { side } else { first };
             canonical &= side != 0;
+            sides += side as i64;
         }
         if !canonical {
-            r.odd.entry((minus, introns)).or_default().push((start, end));
+            r.odd.entry((minus_strand(minus, sides), introns)).or_default().push((start, end));
         } else if (first < 0) == minus {
             r.along += 1;
         } else {
@@ -822,6 +829,12 @@ mod tests {
     #[test]
     fn reads_against_their_strand_in_more_than_one_of_ten() {
         assert!(oriented(5, 95) && !oriented(50, 50) && oriented(9, 9));
+    }
+
+    #[test]
+    fn a_reversed_read_takes_the_strand_of_its_splice_sites() {
+        assert!(!minus_strand(true, 3) && minus_strand(false, -1) && minus_strand(true, -2)); // reversed twice, then a read on its own strand
+        assert!(minus_strand(true, 0) && !minus_strand(false, 0)); // no signal, or as many on both strands
     }
 
     #[test]
