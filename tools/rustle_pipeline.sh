@@ -791,6 +791,7 @@
 # pseudogene bodies, PREREG_heldout_families_2026-09-20 §2) is not a driver stage (its recipe: git show
 # python-2026-12-23:figures/_families_recovery.py, guided_families). Every product carries the PREFIX.
 set -euo pipefail
+export LC_ALL=C   # one order for every sort whatever the user's language; awk and grep on a GTF are 4x slower in UTF-8 (audit 2026-12-27)
 (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) || { echo "[rustle_pipeline] needs bash 4.4 or newer (this is $BASH_VERSION): empty arrays are expanded under set -u" >&2; exit 2; }
 # Run from a snapshot of this file (round-9 audit): bash reads a script as it executes it, so an edit or `git pull` of the
 # repo during a multi-hour run spliced old and new code (seen 2026-11-09: "unexpected EOF" after a 10-minute assemble).
@@ -840,6 +841,7 @@ rs_run() {
 stage_map() {
   local reads="" type="" fasta="" out="" threads=${SLURM_CPUS_PER_TASK:-$(nproc)} preset orient=0 mm=${RUSTLE_MINIMAP2:-minimap2} tmp n
   while [ $# -gt 0 ]; do
+    [ $# -gt 1 ] || { echo "[rustle_pipeline] map: $1: unknown argument, or its value is missing" >&2; exit 2; }
     case "$1" in
       --reads) reads=$2; shift 2;; --reads-type) type=$2; shift 2;; --fasta) fasta=$2; shift 2;; --out) out=$2; shift 2;; --threads) threads=$2; shift 2;; --bin) export RUSTLE_BIN=$2; shift 2;;
       *) echo "[rustle_pipeline] map: unknown argument $1 (map takes --reads, --reads-type, --fasta, --out, --threads, --bin)" >&2; exit 2;;
@@ -852,6 +854,7 @@ stage_map() {
   esac
   [ -s "$reads" ] || { echo "[rustle_pipeline] map: $reads is missing or empty" >&2; exit 2; }
   [ -s "$fasta" ] || { echo "[rustle_pipeline] map: $fasta is missing or empty" >&2; exit 2; }
+  command -v "$mm" > /dev/null || { echo "[rustle_pipeline] map: no $mm on PATH; set RUSTLE_MINIMAP2 or PATH" >&2; exit 2; }
   local BIN=${RUSTLE_BIN:-$RP_DRIVER_DIR/../target/release}; rs_run bam-sort --help > /dev/null || exit 2   # said here: the step's stderr is a log
   [ -s "$fasta.fai" ] || rs_run fasta-index "$fasta" || exit 2   # the other stages ask for it
   [ ! -e "$out.bam" ] || { echo "[rustle_pipeline] map: $out.bam exists; remove it or name another --out" >&2; exit 2; }
@@ -887,6 +890,10 @@ LEGACY_CATALOG=0; CANDIDATES=0; DELTA=0.00958; CAND_MAX=1000
 TO_STAGE=; FROM_STAGE=
 INDEX_GB=8; LOW_MEM=0; NO_FLAG=0; RESUME=1; MAX_WINDOW_RECORDS=${RUSTLE_MAX_WINDOW_RECORDS:-0}
 while [ $# -gt 0 ]; do
+  [ $# -gt 1 ] || case "$1" in   # the last word: a switch, or an option that lacks its value
+    --boundary|--copies|--families|--divergent|--seed-secondaries|--no-seed-secondaries|--cache|--no-cache|--debug|--inspect|--piecewise|--legacy-catalog|--candidates|--no-candidates|--low-mem|--no-flag|--no-resume) ;;
+    *) echo "[rustle_pipeline] $1: unknown argument, or its value is missing" >&2; exit 2;;
+  esac
   case "$1" in
     --bam) BAM=$2; shift 2;; --fasta) FASTA=$2; shift 2;; --out) OUT=$2; shift 2;; --index) INDEX=$2; shift 2;;
     --guide) GUIDE=$2; shift 2;;
@@ -1221,7 +1228,13 @@ case "$STAGE" in
   all|merged|assemble)
     [ -x "$BIN/rustle" ] || { echo "[rustle_pipeline] no binaries in $BIN: run \`cargo build --release\` in the repository, or name their directory with --bin or RUSTLE_BIN (\`pixi run build\` writes to \$HOME/rustle_target/release)" >&2; exit 2; }
     [ -r "$BAM" ] || { echo "[rustle_pipeline] cannot read the BAM '$BAM'" >&2; exit 2; }
-    [ -r "$FASTA" ] || { echo "[rustle_pipeline] cannot read the FASTA '$FASTA'" >&2; exit 2; };;
+    [ -r "$FASTA" ] || { echo "[rustle_pipeline] cannot read the FASTA '$FASTA'" >&2; exit 2; }
+    # a missing index is made here; so a file that is not what it should be is named here too, not by a step an hour later (audit 2026-12-27)
+    [ -s "$FASTA.fai" ] || rs_run fasta-index "$FASTA" || { echo "[rustle_pipeline] $FASTA has no index $FASTA.fai and none could be made (above)" >&2; exit 2; }
+    [ -s "$BAM.bai" ] || rs_run bam-index "$BAM" --threads "$JOB_THREADS" || { echo "[rustle_pipeline] $BAM has no index $BAM.bai and none could be made (above): is it a BAM, sorted by coordinate?" >&2; exit 2; }
+    _nc=$(rs_run bam-contigs "$BAM") || { echo "[rustle_pipeline] cannot read the header of $BAM (above)" >&2; exit 2; }
+    awk -F'\t' 'NR == FNR { g[$1] = $2; next } ($1 in g) && g[$1] == $2 { ok = 1; exit } END { exit !ok }' "$FASTA.fai" - <<< "$_nc" \
+      || { echo "[rustle_pipeline] no contig of $BAM is in $FASTA with the same length: the reads were aligned to another genome" >&2; exit 2; };;
 esac
 # Long reads only (user 2026-12-19, before publishing): `rustle check-bam` reads the first 20,000 records (0.1 s). Short reads
 # (exit 3) are refused; a BAM without minimap2's multimappers or =/X CIGARs (exit 4) gets the `map` command that realigns it
@@ -1256,7 +1269,7 @@ esac
 # shortcut: a background index build of a failed run still holds the lock, so a rerun is refused until it ends.
 case "$STAGE" in
   all|merged|assemble|families|assign) if [ "${RP_OWNER_PID:-}" = "$$" ]; then
-      mkdir -p "$(dirname "$OUT")"
+      { mkdir -p "$(dirname "$OUT")" && : >> "$OUT.lock"; } 2> /dev/null || { echo "[rustle_pipeline] cannot write $OUT.*: is the folder of --out writable?" >&2; exit 2; }
       exec 7>> "$OUT.lock"; flock -n 7 || { echo "[rustle_pipeline] another run is writing $OUT.* (lock $OUT.lock)" >&2; exit 2; }
     fi;;
   # a later stage called by name (audit 2026-12-27: `copies` beside a running `all` on the same prefix wrote the same files): not
@@ -1934,7 +1947,7 @@ stage_assemble() {
   if [ -n "$fin_pid" ] && [ "${RP_LAYERS_BG:-0}" = 1 ]; then
     # round 66: under `all` the layered run (about 25 s longer on A119b) ends under families; `all` waits for this pid
     # pid, host and start time: a later run must not take another process that reuses the pid for this one (audit 2026-11-19)
-    echo "$fin_pid $(hostname) $(ps -o lstart= -p "$fin_pid" 2>/dev/null | tr -s ' ' '_')" > "$OUT.final.pid"
+    echo "$fin_pid $(hostname) $(proc_start "$fin_pid")" > "$OUT.final.pid"
     ln -f "$OUT.gtf" "$OUT.final.base.gtf" 2>/dev/null || cp -p "$OUT.gtf" "$OUT.final.base.gtf"   # as on the deferred path below (audit 2026-12-12)
     say "assemble: the layered assembly $OUT.final.gtf is finishing in the background"
   elif [ -n "$fin_pid" ] && [ "${RP_LAYERS_DEFER:-0}" = 1 ]; then
@@ -1944,7 +1957,7 @@ stage_assemble() {
     # the report reads the assembler's PREFIX.gtf (the ends and one-read steps after this stage replace it): a hard link keeps it
     wait "$fin_pid" || true; ln -f "$OUT.gtf" "$OUT.final.base.gtf" 2>/dev/null || cp -p "$OUT.gtf" "$OUT.final.base.gtf"; : > "$OUT.final.async"
     ( RP_REPORT_GTF=$OUT.final.base.gtf; layered_report; [ "${RUSTLE_SEEDPOOL_KEEP:-0}" != 0 ] || rm -rf "${RP_POOL_DIR:?}"; : > "$OUT.final.reported" ) &
-    echo "$! $(hostname) $(ps -o lstart= -p "$!" 2>/dev/null | tr -s ' ' '_')" > "$OUT.final.pid"
+    echo "$! $(hostname) $(proc_start "$!")" > "$OUT.final.pid"
     say "assemble: the report of the layered assembly $OUT.final.gtf is running in the background"
   elif [ -n "$fin_pid" ]; then
     wait "$fin_pid" || true; layered_report; rm -f "$OUT.final.rc"   # nothing reads the code on this path
@@ -1987,6 +2000,9 @@ chainscore_model() {
 # user goal 2026-12-11 (register 2353): the one-read list runs as `rustle one-read-clean | one-read-loci | one-read-admit | one-read-rank | ranked-list`,
 # formerly scripts (row 2357: also one-read-cut and multicopy-candidates). Rows 2358-2374: the BAM passes and the table steps run in
 # `bam_tables` / `annot_utils` (src/bam_tables.rs, src/annot_utils.rs). All through rs_run (above stage_map).
+# proc_start PID: when a process started, in clock ticks since boot (field 22 of its stat; the name before it may hold spaces). `ps -o lstart`
+# works it out from the wall clock and now and then gives the next second: a running job then passed for a dead one (audit 2026-12-27)
+proc_start() { local s; s=$(cat "/proc/$1/stat" 2>/dev/null) || return 0; s=${s##*) }; set -- $s; echo "${20}"; }
 # kill_tree PID: stop a background job with every process under it (pkill -P reaches one level only)
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill "$1" 2>/dev/null || true; }
 # `rustle cap-stage` (register 1717). Exit 3 of the binary = refused by the cap self-check: status 1 here.
@@ -2103,9 +2119,8 @@ stage_famsync() {
   [ "$FAM_GTF" != "$OUT.gtf" ] && [ -s "$FAM_GTF" ] && [ -s "$OUT.gtf" ] || return 0
   if grep -q 'one_read_chain "\|alt_end "' "$FAM_GTF"; then return 0; fi
   # 2026-12-19: awk (was an inline Python script): $FAM_GTF, then every line of $OUT.gtf whose transcript is tagged one_read_chain / alt_end
-  # LC_ALL=C: the regexes are ASCII; gawk's UTF-8 matching made this step 4x slower (audit 2026-12-21, output identical)
-  { cat "$FAM_GTF" && LC_ALL=C awk -F'\t' 'NR == FNR { if (NF > 8 && $3 == "transcript" && $9 ~ /one_read_chain "|alt_end "/ && match($9, /transcript_id "[^"]+"/)) k[substr($9, RSTART + 15, RLENGTH - 16)] = 1; next }
-      match($0, /transcript_id "[^"]+"/) && (substr($0, RSTART + 15, RLENGTH - 16) in k)' "$OUT.gtf" "$OUT.gtf"; } > "$FAM_GTF.tmp" && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(LC_ALL=C grep -c 'one_read_chain "\|alt_end "' <(LC_ALL=C awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=0 = off)"; } || { rm -f "$FAM_GTF.tmp"; say "assemble: WARNING the added transcripts were not written to $FAM_GTF (it is unchanged)"; }
+  { cat "$FAM_GTF" && awk -F'\t' 'NR == FNR { if (NF > 8 && $3 == "transcript" && $9 ~ /one_read_chain "|alt_end "/ && match($9, /transcript_id "[^"]+"/)) k[substr($9, RSTART + 15, RLENGTH - 16)] = 1; next }
+      match($0, /transcript_id "[^"]+"/) && (substr($0, RSTART + 15, RLENGTH - 16) in k)' "$OUT.gtf" "$OUT.gtf"; } > "$FAM_GTF.tmp" && { touch -r "$FAM_GTF" "$FAM_GTF.tmp"; mv -f "$FAM_GTF.tmp" "$FAM_GTF"; say "assemble: $(grep -c 'one_read_chain "\|alt_end "' <(awk -F'\t' '$3=="transcript"' "$FAM_GTF")) added transcripts also written to $FAM_GTF (RUSTLE_FAMILIES_ADDITIONS=0 = off)"; } || { rm -f "$FAM_GTF.tmp"; say "assemble: WARNING the added transcripts were not written to $FAM_GTF (it is unchanged)"; }
 }
 # One-read transcripts in `all` (rows 1987, 1990; user 2026-11-27). After the main assembly, from the floor-1 assembly (the one the
 # one-read tier reuses), `rustle one-read-loci`:
@@ -2507,7 +2522,7 @@ ranked_list() {
 # RUSTLE_GTF_COUNTS=2 (DEFAULT since 2026-12-25, user, row 2623): a read that has a transcript's introns and only runs past its end counts for it too, and
 # PREFIX.final.genes.tsv / PREFIX.guided.genes.tsv hold amounts per gene that also take the reads sharing half of their introns.
 gtf_tpm() {
-  local how=(); [ "${RUSTLE_GTF_COUNTS:-2}" = 0 ] || how=(--bam "$BAM")
+  local how=(); [ "${RUSTLE_GTF_COUNTS:-2}" = 0 ] || how=(--bam "$BAM" --threads "${JOB_THREADS:-$THREADS}")
   rm -f "${1%.gtf}.genes.tsv"; [ "${RUSTLE_GTF_COUNTS:-2}" != 2 ] || how+=(--genes "${1%.gtf}.genes.tsv")
   if [ ${#how[@]} != 0 ] && ! { rs_run gtf-tpm "$1" "$1.tpm.tmp" "${how[@]}" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; }; then
     say "WARNING counting the reads of $BAM on $1 failed (see $1.count.log); its TPM comes from the whole-chain reads alone"; mv -f "$1.tpm.log" "$1.count.log"; how=(); rm -f "$1.tpm.tmp"
@@ -3755,7 +3770,7 @@ stage_assign() {
         if (!p) { print "[rustle_pipeline] bad region \"" $2 "\" in " FILENAME > "/dev/stderr"; bad = 1; exit 2 }
         split(substr($2, p + 1), r, "-"); print substr($2, 1, p - 1), r[1], r[2] }
       END { if (bad) exit 2 }' "$list" "$OUT.fam.copies.regions" |
-      LC_ALL=C sort -t "$(printf '\t')" -k1,1 -k2,2n -k3,3n |
+      sort -t "$(printf '\t')" -k1,1 -k2,2n -k3,3n |
       awk -F'\t' '$1 != c || $2 > e { if (c != "") print c ":" s "-" e; c = $1; s = $2; e = $3; next }
                   $3 > e { e = $3 }
                   END { if (c != "") print c ":" s "-" e }'
@@ -3985,7 +4000,7 @@ merged_env() {
   # every RUSTLE_* knob changes some stage's products: a resume must not skip a stage run with other values (audit 2026-11-07)
   # minus the speed knobs the driver derives from the allocation (threads, read budget): products are byte-identical across
   # them, and a resume in a differently sized job must not redo every stage (audit 2026-11-19)
-  env | grep -E '^(RUSTLE|PSV)_' | grep -vE '^RUSTLE_(BIN|DRIVER|BAM_THREADS|REGION_READ_BUDGET|FAMILY_THREADS|STAR_THREADS|REGION_THREADS)=' | LC_ALL=C sort || true
+  env | grep -E '^(RUSTLE|PSV)_' | grep -vE '^RUSTLE_(BIN|DRIVER|BAM_THREADS|REGION_READ_BUDGET|FAMILY_THREADS|STAR_THREADS|REGION_THREADS)=' | sort || true
   # and the binaries: a rebuild must rerun the stages it changes, not replay the old products (audit 2026-11-07, second pass)
   local b; for b in rustle; do
     [ -n "${BIN:-}" ] && [ -e "$BIN/$b" ] && stat -L -c "bin $b %s %Y" "$BIN/$b"
@@ -4184,7 +4199,7 @@ stage_all() {
   # the layered run of PREFIX.final.pid is alive only when its pid runs on this host with the recorded start time
   final_alive() {
     local p h t; read -r p h t < "$OUT.final.pid" 2>/dev/null || return 1
-    [ -n "$p" ] && [ "$h" = "$(hostname)" ] && [ "$(ps -o lstart= -p "$p" 2>/dev/null | tr -s ' ' '_')" = "$t" ] && kill -0 "$p" 2>/dev/null
+    [ -n "$p" ] && [ "$h" = "$(hostname)" ] && [ "$(proc_start "$p")" = "$t" ] && kill -0 "$p" 2>/dev/null
   }
   all_layers_wait() {
     # the background side products (below) wait for the layered assembly themselves: never two reports at once
@@ -4254,7 +4269,7 @@ stage_all() {
     local t need="gffread"; [ "$(pf_align)" = sw ] || need="$need blastp"; [ -z "${GFF:-}" ] || need="$need orfanage miniprot"
     for t in $need; do command -v "$t" > /dev/null || { say "all: strict family table skipped (no $t on PATH); $OUT.fam.copies.tsv is the family table"; return 0; }; done
     # audit 2026-12-12: the PF_ settings and the repeat sidecar are this product's own record (no RUSTLE_ name, no stage record)
-    local pe; pe=$(env | grep '^PF_' | LC_ALL=C sort; [ ! -s "${FASTA:-}.protein_repeats.bed" ] || stat -L -c "repeats %s %Y" "$FASTA.protein_repeats.bed")
+    local pe; pe=$(env | grep '^PF_' | sort; [ ! -s "${FASTA:-}.protein_repeats.bed" ] || stat -L -c "repeats %s %Y" "$FASTA.protein_repeats.bed")
     if [ ! -s "$OUT.fam.strict.copies.tsv" ] || [ "$OUT.fam.strict.copies.tsv" -ot "$OUT.fam.copies.tsv" ] || [ "$OUT.fam.strict.copies.tsv" -ot "$OUT.gtf" ] \
        || [ "$(cat "$OUT.proteins.side.env" 2>/dev/null)" != "$pe" ]; then
       say "all: proteins (strict family table)"
@@ -4269,9 +4284,9 @@ stage_all() {
     if [ ! -s "$OUT.hap.genes.tsv" ] || [ "$OUT.hap.genes.tsv" -ot "$g" ] || { [ -s "$OUT.fam.loci.tsv" ] && [ "$OUT.hap.genes.tsv" -ot "$OUT.fam.loci.tsv" ]; } \
        || { [ "${RUSTLE_HAP_PHASED:-1}" != 0 ] && [ -s "${FASTA:-}" ] && [ ! -s "$OUT.hap.vcf" ]; } \
        || { [ "${RUSTLE_HAP_HOM:-0}" = 1 ] && [ ! -s "$OUT.hom.tsv" ]; } \
-       || [ "$(cat "$OUT.hap.side.env" 2>/dev/null)" != "$(env | grep '^HAP_' | LC_ALL=C sort)" ]; then   # HAP_ settings (audit 2026-12-12)
+       || [ "$(cat "$OUT.hap.side.env" 2>/dev/null)" != "$(env | grep '^HAP_' | sort)" ]; then   # HAP_ settings (audit 2026-12-12)
       say "all: haplotypes"
-      bash "$0" haplotypes "${args[@]}" && { env | grep '^HAP_' | LC_ALL=C sort > "$OUT.hap.side.env" || true; } || say "all: haplotypes FAILED (see $OUT.hap.log); every other product is complete"
+      bash "$0" haplotypes "${args[@]}" && { env | grep '^HAP_' | sort > "$OUT.hap.side.env" || true; } || say "all: haplotypes FAILED (see $OUT.hap.log); every other product is complete"
     fi
   }
   # row 2569, DEFAULT (user 2026-12-21): stage `graph` last, every stage's result on the family graphs; changes no product.

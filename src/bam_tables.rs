@@ -2696,60 +2696,12 @@ fn em_weighted(classes: &[(Vec<(&str, f64)>, f64)], placed: &HashMap<String, i64
     }
     let ix: HashMap<&str, usize> = names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
     let p: Vec<f64> = names.iter().map(|l| placed.get(*l).copied().unwrap_or(0) as f64).collect();
-    // One entry per class and locus, class after class. A round has two halves, each cut into blocks for the threads: every entry's reads
-    // from its class, then every locus's sum over its entries. Within a class and within a locus the additions keep the entries' order.
-    let (mut locus, mut weight, mut flat, mut reads) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let mut blocks: Vec<Vec<usize>> = vec![Vec::new()]; // sizes of the classes of a block
+    let mut em = rustle::em::Classes::default();
     for (c, n) in classes.iter().filter(|(c, _)| !c.is_empty()) {
-        if blocks.last().unwrap().iter().sum::<usize>() >= 8192 {
-            blocks.push(Vec::new());
-        }
-        blocks.last_mut().unwrap().push(c.len());
         let sum = c.iter().fold(0.0, |a, x| a + x.1);
-        for (l, w) in c {
-            locus.push(ix[l]);
-            weight.push(*w);
-            flat.push(w / sum);
-            reads.push(*n);
-        }
+        em.push(*n, c.iter().map(|(l, w)| (ix[l], *w, n * (w / sum))));
     }
-    let mut of: Vec<Vec<u32>> = vec![Vec::new(); names.len()];
-    locus.iter().enumerate().for_each(|(e, l)| of[*l].push(e as u32));
-    let mut part = vec![0.0; locus.len()];
-    // `theta` = None shares by weight alone
-    let mut round = |theta: Option<&[f64]>| -> Vec<f64> {
-        let mut jobs = Vec::with_capacity(blocks.len());
-        let (mut left, mut from) = (&mut part[..], 0);
-        for b in &blocks {
-            let (now, rest) = left.split_at_mut(b.iter().sum());
-            jobs.push((b, from, now));
-            from += jobs[jobs.len() - 1].2.len();
-            left = rest;
-        }
-        jobs.into_par_iter().for_each(|(sizes, from, out)| {
-            let mut a = 0;
-            for n in sizes {
-                let e = from + a..from + a + n;
-                let out = &mut out[a..a + n];
-                let x = |i: usize| theta.map_or(0.0, |t| t[locus[i]] * weight[i]);
-                let z = e.clone().fold(0.0, |s, i| s + x(i));
-                out.iter_mut().zip(e).for_each(|(o, i)| *o = reads[i] * if z > 0.0 { x(i) / z } else { flat[i] });
-                a += n;
-            }
-        });
-        p.par_iter().zip(&of).with_min_len(16).map(|(p, e)| p + e.iter().fold(0.0, |s, i| s + part[*i as usize])).collect()
-    };
-    let mut theta = round(None);
-    let (mut r, mut d) = (0, 0.0);
-    while r < rounds {
-        r += 1;
-        let new = round(Some(&theta));
-        d = new.iter().zip(&theta).map(|(a, b)| (a - b).abs()).fold(f64::MIN, f64::max);
-        theta = new;
-        if d < tol {
-            break;
-        }
-    }
+    let (theta, r, d) = em.run(&p, rounds, tol, |n, t, w, z| n * (t * w / z));
     (names.iter().map(|n| n.to_string()).zip(theta).collect(), r, d)
 }
 

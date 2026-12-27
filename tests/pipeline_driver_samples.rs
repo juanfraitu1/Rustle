@@ -260,3 +260,25 @@ fn a_named_stage_waits_for_no_one_but_refuses_beside_a_writer() {
         assert_eq!(rc == Some(2) && e.contains("another run is writing"), refused, "{how} {stage}: {e}");
     }
 }
+
+/// Missing indexes are made; a genome the reads were not aligned to, a file that is no BAM and an option without its value are said at once.
+#[test]
+fn the_usual_mistakes_are_named_at_the_start() {
+    let d = scratch("mistakes");
+    bam(&d.join("a.bam"), &["r1"], SQ);
+    std::fs::remove_file(d.join("a.bam.bai")).unwrap();
+    std::fs::write(d.join("other.fa"), ">c1\nACGT\n").unwrap();
+    std::fs::write(d.join("no.bam"), "@r\nACGT\n+\nIIII\n").unwrap();
+    let go = |args: &[&str]| {
+        let o = Command::new("bash").arg(driver()).arg("assemble").args(args).current_dir(&d).env("RUSTLE_BIN", Path::new(env!("CARGO_BIN_EXE_rustle")).parent().unwrap()).env("TMPDIR", &d).env("RP_NO_PREFLIGHT", "1").output().unwrap();
+        assert_eq!(o.status.code(), Some(2), "{}", err(&o));
+        err(&o)
+    };
+    let e = go(&["--bam", "a.bam", "--fasta", "other.fa", "--out", "x"]);
+    assert!(e.contains("aligned to another genome"), "{e}"); // c1 has 10,000 bases in the BAM, 4 here
+    assert!(d.join("a.bam.bai").exists() && d.join("other.fa.fai").exists());
+    let e = go(&["--bam", "no.bam", "--fasta", "other.fa", "--out", "x"]);
+    assert!(e.contains("is it a BAM"), "{e}");
+    let e = go(&["--bam", "a.bam", "--fasta", "other.fa", "--out"]);
+    assert!(e.contains("--out: unknown argument, or its value is missing"), "{e}");
+}

@@ -18,6 +18,8 @@ pub mod bam_file;
 /// The copies of a family aligned to each other (rustle copy-label, rustle group-counts).
 pub mod copy_align;
 pub mod genome;
+/// Shares reads between the loci or transcripts they fit.
+pub mod em;
 pub mod end_artifacts;
 pub mod guide;
 /// Count-based cov / TPM on a GTF's transcript lines (copy_assign, rustle gtf-tpm; row 2499).

@@ -24,7 +24,8 @@ It is one Rust program, `rustle`; a driver script runs its stages (`rustle run` 
 ## Install
 
 Linux x86-64. [pixi](https://pixi.sh) is the only thing to install first: it provides the Rust toolchain, a C compiler,
-minimap2 2.30 and the other tools at pinned versions. The pipeline itself needs only `rustle` and minimap2.
+minimap2 2.30 and the other tools at pinned versions. A run needs `rustle`, minimap2 and,
+for the search for family members, mmseqs2 (without it that step is skipped with a warning).
 
 ```bash
 git clone https://github.com/juanfraitu1/Rustle && cd Rustle
@@ -66,7 +67,7 @@ Any sorted, indexed minimap2 BAM of spliced long-read alignments gives the trans
 tools/rustle_pipeline.sh assemble --bam my.bam --fasta genome.fa --out run/my --threads 32     # -> run/my.final.gtf
 ```
 
-`genome.fa` must be the FASTA the reads were aligned to, with its `.fai`. The reads must be in transcript orientation
+`genome.fa` must be the FASTA the reads were aligned to. Missing indexes (`.bai`, `.fai`) are made beside the files. The reads must be in transcript orientation
 (PacBio FLNC and nanopore direct RNA are; for other reads use `map`, which orients them).
 
 To make the BAM yourself the way `map` does (minimap2 2.30, PacBio FLNC):

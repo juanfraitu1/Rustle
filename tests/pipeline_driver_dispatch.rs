@@ -44,8 +44,8 @@ fn function_block(name: &str) -> String {
 /// `stage_all` with the file-scope `kill_tree` it stops its background jobs with.
 fn stage_all_block() -> String {
     let text = std::fs::read_to_string(driver()).expect("read the driver");
-    let kill_tree = text.lines().find(|l| l.starts_with("kill_tree() {")).expect("the driver has no kill_tree()");
-    format!("{kill_tree}\n{}", function_block("stage_all"))
+    let line = |f: &str| text.lines().find(|l| l.starts_with(f)).unwrap_or_else(|| panic!("the driver has no {f}"));
+    format!("{}\n{}\n{}", line("kill_tree() {"), line("proc_start() {"), function_block("stage_all"))
 }
 
 /// `rs_run` of the driver: a stage function cut out with `function_block` calls it (and reads `$BIN`).
@@ -505,7 +505,7 @@ fn all_lets_the_layered_assembly_finish_under_families() {
             &stub_driver,
             "echo \"$1\" >> \"$LOG\"\n\
              if [ \"$1\" = assemble ]; then\n\
-               if [ \"${RP_LAYERS_BG:-0}\" = 1 ]; then ( sleep 2; if [ \"$FAIL\" = layered ]; then echo 137 > \"$OUT.final.rc\"; else echo x > \"$OUT.final.gtf\"; echo 0 > \"$OUT.final.rc\"; fi ) > /dev/null 2>&1 & p=$!; echo \"$p $(hostname) $(ps -o lstart= -p $p | tr -s ' ' '_')\" > \"$OUT.final.pid\"\n\
+               if [ \"${RP_LAYERS_BG:-0}\" = 1 ]; then ( sleep 2; if [ \"$FAIL\" = layered ]; then echo 137 > \"$OUT.final.rc\"; else echo x > \"$OUT.final.gtf\"; echo 0 > \"$OUT.final.rc\"; fi ) > /dev/null 2>&1 & p=$!; echo \"$p $(hostname) $(s=$(cat /proc/$p/stat); s=${s##*) }; set -- $s; echo ${20})\" > \"$OUT.final.pid\"\n\
                else echo layers_in_stage >> \"$LOG\"; fi\n\
              fi\n\
              if [ \"$1\" = families ] && [ -e \"$OUT.final.gtf\" ]; then echo families_saw_final >> \"$LOG\"; fi\n\

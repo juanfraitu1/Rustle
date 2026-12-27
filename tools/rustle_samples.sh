@@ -9,6 +9,7 @@
 # PREFIX.copy_counts.tsv. BAMs must share the genome (@SQ lines), be indexed, hold mapped reads and share no read name.
 # v1 limits: no --candidates, --legacy-catalog, --as-table, --to / --from; the flag stage is not run.
 set -euo pipefail
+export LC_ALL=C
 # run a copy of this script, so an edit or `git pull` during a multi-hour run cannot change the lines bash has yet to read
 # (round 14 audit; the driver does the same, round 9)
 if [ "${RS_SNAPSHOT:-}" != "$0" ]; then
@@ -95,8 +96,8 @@ if [ -s "$POOLED" ] && [ -f "$POOLED.bai" ] && [ "$(cat "$OUT.pool.key" 2>/dev/n
 else
   say "pool: read-name check over ${#B[@]} samples"
   # `|| exit 3` per BAM: the loop's status is its LAST iteration's, and set -e is off inside $(...)
-  dup=$(for i in "${!B[@]}"; do "$BIN/rustle" bam-fastq "${B[$i]}" --threads "$THREADS" --names | LC_ALL=C sort -u -S 2G --parallel=4 -T "${TMPDIR:-/tmp}" | awk -v s="${S[$i]}" '{print $1 "\t" s}' || exit 3; done |
-        LC_ALL=C sort -k1,1 -S 2G --parallel=4 -T "${TMPDIR:-/tmp}" | awk -F'\t' '!hit && $1 == p && $2 != q {hit = $1 " in " q " and " $2} {p = $1; q = $2} END {print hit}') \
+  dup=$(for i in "${!B[@]}"; do "$BIN/rustle" bam-fastq "${B[$i]}" --threads "$THREADS" --names | sort -u -S 2G --parallel=4 -T "${TMPDIR:-/tmp}" | awk -v s="${S[$i]}" '{print $1 "\t" s}' || exit 3; done |
+        sort -k1,1 -S 2G --parallel=4 -T "${TMPDIR:-/tmp}" | awk -F'\t' '!hit && $1 == p && $2 != q {hit = $1 " in " q " and " $2} {p = $1; q = $2} END {print hit}') \
     || die "read-name check failed (see above)"
   [ -z "$dup" ] || die "read name $dup: samples must not share read names"
   rm -f "$OUT.pool.key"
@@ -125,7 +126,7 @@ bash "$P" all --to families --no-flag --bam "$POOLED" --out "$OUT" "${REST[@]}"
 # runs: one failed sample no longer costs it
 GTF=$OUT.final.gtf; [ -s "$GTF" ] && [ ! "$GTF" -ot "$OUT.gtf" ] || GTF=$OUT.gtf
 say "counts: per-sample reads on $GTF"
-"$BIN/rustle" sample-counts --gtf "$GTF" --bam "$(IFS=,; echo "${B[*]}")" --samples "$(IFS=,; echo "${S[*]}")" \
+"$BIN/rustle" sample-counts --threads "$THREADS" --gtf "$GTF" --bam "$(IFS=,; echo "${B[*]}")" --samples "$(IFS=,; echo "${S[*]}")" \
   --out "$OUT.counts.tsv" 2>> "$OUT.samples.log"
 SD=$OUT.samples; mkdir -p "$SD"
 for i in "${!B[@]}"; do
