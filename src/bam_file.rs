@@ -114,7 +114,8 @@ struct ContigIndex {
 /// A `.bai`, filled record by record in file order.
 #[derive(Default)]
 pub struct Index {
-    contigs: Vec<ContigIndex>,
+    /// the contigs that hold a record, by number: a piece of a draft genome's file touches a few of 100,000
+    contigs: Vec<(usize, ContigIndex)>,
     no_place: u64,
     last: (i32, i64),
 }
@@ -130,11 +131,7 @@ impl Index {
         ensure!((p.tid, p.beg.max(0)) >= self.last, "the records are not in coordinate order");
         ensure!(p.end <= 1 << 29, "a record ends at {}: a .bai holds contigs of up to 512 Mb", p.end);
         self.last = (p.tid, p.beg.max(0));
-        let t = p.tid as usize;
-        if self.contigs.len() <= t {
-            self.contigs.resize_with(t + 1, Default::default);
-        }
-        let c = &mut self.contigs[t];
+        let c = self.contig(p.tid as usize);
         let (beg, end) = (p.beg.max(0) as u64, p.end.max(1) as u64 - 1);
         // the smallest bin that holds the record (SAM specification, 5.3)
         let bin = [(14, 4681), (17, 585), (20, 73), (23, 9), (26, 1)].iter().find(|x| beg >> x.0 == end >> x.0).map_or(0, |x| x.1 + (beg >> x.0) as u32);
@@ -153,13 +150,19 @@ impl Index {
         Ok(())
     }
 
+    /// contig `t`, which is the last one or a new one behind it
+    fn contig(&mut self, t: usize) -> &mut ContigIndex {
+        if self.contigs.last().is_none_or(|c| c.0 != t) {
+            self.contigs.push((t, ContigIndex::default()));
+        }
+        &mut self.contigs.last_mut().unwrap().1
+    }
+
     /// The records of `o` follow; its offsets count from byte `at` of the file.
     pub fn append(&mut self, o: Index, at: u64) {
         let up = |x: u64| x + (at << 16);
-        if self.contigs.len() < o.contigs.len() {
-            self.contigs.resize_with(o.contigs.len(), Default::default);
-        }
-        for (c, n) in self.contigs.iter_mut().zip(o.contigs) {
+        for (t, n) in o.contigs {
+            let c = self.contig(t);
             for (bin, chunks) in n.bins {
                 let to = c.bins.entry(bin).or_default();
                 chunks.into_iter().for_each(|(a, z)| push_chunk(to, (up(a), up(z))));
@@ -178,14 +181,15 @@ impl Index {
     }
 
     /// Writes the index of a BAM with `n` contigs, through a temporary name.
-    pub fn write(mut self, path: &str, n: usize) -> Result<()> {
-        ensure!(self.contigs.len() <= n, "{path}: a record on contig {} of {n}", self.contigs.len());
-        self.contigs.resize_with(n, Default::default);
+    pub fn write(self, path: &str, n: usize) -> Result<()> {
+        ensure!(self.contigs.last().is_none_or(|c| c.0 < n), "{path}: a record on contig {:?} of {n}", self.contigs.last().map(|c| c.0 + 1));
+        let mut some = self.contigs.into_iter().peekable();
         let tmp = format!("{path}.tmp");
         let mut w = crate::create(&tmp)?;
         w.write_all(b"BAI\x01")?;
         w.write_all(&(n as u32).to_le_bytes())?;
-        for mut c in self.contigs {
+        for t in 0..n {
+            let mut c = some.next_if(|c| c.0 == t).map(|c| c.1).unwrap_or_default();
             let mut bins: Vec<(u32, Vec<(u64, u64)>)> = c.bins.into_iter().collect();
             bins.sort_unstable_by_key(|x| x.0);
             if let Some(s) = c.span {
