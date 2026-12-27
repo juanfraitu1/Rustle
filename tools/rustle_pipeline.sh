@@ -2041,8 +2041,9 @@ chainscore_model() {
 # proc_start PID: when a process started, in clock ticks since boot (field 22 of its stat; the name before it may hold spaces). `ps -o lstart`
 # works it out from the wall clock and now and then gives the next second: a running job then passed for a dead one (audit 2026-12-27)
 proc_start() { local s; s=$(cat "/proc/$1/stat" 2>/dev/null) || return 0; s=${s##*) }; set -- $s; echo "${20}"; }
-# kill_tree PID: stop a background job with every process under it (pkill -P reaches one level only)
-kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill "$1" 2>/dev/null || true; }
+# kill_tree PID: stop a background job with every process under it (pkill -P reaches one level only). A process is halted before its
+# children are killed: a shell whose command was killed first went on to its next line
+kill_tree() { local c; kill -STOP "$1" 2>/dev/null || return 0; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill "$1" 2>/dev/null || true; kill -CONT "$1" 2>/dev/null || true; }
 # `rustle cap-stage` (register 1717). Exit 3 of the binary = refused by the cap self-check: status 1 here.
 cap_stage() {
   local rc=0; rs_run cap-stage "$@" || rc=$?

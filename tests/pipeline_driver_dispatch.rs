@@ -549,6 +549,25 @@ fn all_lets_the_layered_assembly_finish_under_families() {
     assert!(!fin(&out), "the layered run outlived the failed run");
 }
 
+/// `kill_tree` stops a shell before it kills what runs under it: killed first, the command let its shell go on to the next line
+/// (seen once in 800 stops on a loaded node). A pause after every kill makes that gap wide.
+#[test]
+fn a_stopped_background_job_does_not_go_on_to_its_next_line() {
+    let mark = common::scratch().join("pipeline_driver_dispatch_kill_tree");
+    std::fs::create_dir_all(common::scratch()).expect("create scratch dir");
+    let _ = std::fs::remove_file(&mark);
+    let text = std::fs::read_to_string(driver()).expect("read the driver");
+    let kill_tree = text.lines().find(|l| l.trim_start().starts_with("kill_tree() {")).expect("the driver has no kill_tree()");
+    let script = format!(
+        "{}\nkill() {{ builtin kill \"$@\"; local rc=$?; sleep 0.3; return $rc; }}\n( sleep 30; echo x > \"$1\" ) > /dev/null 2>&1 & p=$!\n\
+         until c=$(pgrep -P $p); do sleep 0.05; done\nkill_tree $p; wait $p 2>/dev/null; echo \"$?\"; builtin kill -0 $c 2>/dev/null && echo alive; exit 0\n",
+        kill_tree.trim()
+    );
+    let o = Command::new("bash").arg("-c").arg(&script).arg("bash").arg(&mark).output().expect("bash failed to spawn");
+    assert!(!mark.exists(), "the shell went on after its command was killed");
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "143\n", "{}", String::from_utf8_lossy(&o.stderr));
+}
+
 /// Register 1628 (opt-in, user decision 2026-11-11): `siblings` writes PREFIX.sibling.gtf from the assembly, the family copy
 /// table and the best-AS table; it refuses before running anything when one of them is missing.
 #[test]
