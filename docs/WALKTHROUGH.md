@@ -339,7 +339,7 @@ species, and gene families (the lift places a gene once).
 | `no minimap2 on PATH`, or other numbers than section 2 | run inside `pixi shell -e full` (minimap2 2.30 is pinned there) |
 | no `.fai` / no `.bai` | `map`, `assemble` and `all` make a missing one beside the file; if that folder is read-only, copy the file or make it yourself: `target/release/rustle fasta-index genome.fa`, `target/release/rustle bam-index reads.bam` |
 | `another run is writing PREFIX.*` | a run on the same `--out` has not ended; wait, or name another prefix |
-| `minimap2 was killed, most likely for memory` | the multi-copy extension of a deep library (seen at 40 GB of BAM, more than 240 GB of memory): run the stage `copies` again on a larger node |
+| `minimap2 was killed, most likely for memory: once more on N threads` | a deep library on a node with little memory (seen at 40 GB of BAM on 250 GB): the run goes on by itself and its products are complete. Slurm may still list the job as OUT_OF_MEMORY although it ended with exit 0. If the second try is killed too, run the stage `copies` again on a larger node |
 | a stage `FAILED (see PREFIX.x.log)` | read that log; fix; run the same command again, it resumes |
 | `sample X is not a column of the count table` | the names in `design.tsv` must be those given to `--samples` |
 
