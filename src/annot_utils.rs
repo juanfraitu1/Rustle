@@ -155,7 +155,16 @@ pub enum Cmd {
     /// The complete copy table (tsv, fa, regions) with the attached representatives.
     RepsTable { a_prefix: String, c_prefix: String, cm_copies: String, attached: String, out: String },
     /// Family-wise assembly inside the called families: the candidates of `family-members --dna` that share a family with another locus.
-    FamilyWise { cand: String, base: String, new: String, out: String, added: String },
+    FamilyWise {
+        cand: String,
+        base: String,
+        new: String,
+        out: String,
+        added: String,
+        /// added unspliced transcripts with an internally primed 3' end go to this GTF instead of ADDED; they stay in the tables (row 2649)
+        #[arg(long, num_args = 2, value_names = ["FASTA", "GTF"])]
+        primed: Option<Vec<String>>,
+    },
     /// Exit 1 with the first problems when PREFIX.tsv / PREFIX.fa break the rules of a copy table.
     CopyTableCheck { prefix: String },
     /// Stage `exonmap`: the exon columns of each family (OUT.columns.tsv, OUT.map.tsv, OUT.summary.tsv).
@@ -290,7 +299,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::PieceMerge { prefix, out } => piece_merge(&prefix, &out),
         Cmd::PieceAttach { a_copies, c_prefix, cm_copies, out, keep_all, direct } => piece_attach(&a_copies, &c_prefix, &cm_copies, &out, keep_all, direct),
         Cmd::RepsTable { a_prefix, c_prefix, cm_copies, attached, out } => reps_table(&a_prefix, &c_prefix, &cm_copies, &attached, &out),
-        Cmd::FamilyWise { cand, base, new, out, added } => family_wise::family_wise(&cand, &base, &new, &out, &added),
+        Cmd::FamilyWise { cand, base, new, out, added, primed } => family_wise::family_wise(&cand, &base, &new, &out, &added, primed.as_ref().map(|p| (p[0].as_str(), p[1].as_str()))),
         Cmd::ExonMap { prefix, out, threads } => exon_map::exon_map(&prefix, &out, threads),
         Cmd::ExonMapGfa { prefix, columns, outdir } => exon_map::exon_map_gfa(&prefix, &columns, &outdir),
         Cmd::FamilyReport { gtf, copies, out, tables } => family_report::run(&gtf, &copies, &out, &tables),

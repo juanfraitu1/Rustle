@@ -3990,6 +3990,9 @@ The added transcripts are in `PREFIX.final.gtf` (`rescued "family"`, `family_id`
 copy labels and stage `copies` read. `RUSTLE_RELATIVE_RESCUE=1` then also runs the step of the default for places still empty: reading frames, mostly older
 relatives, tagged `rescued "relative"`, alone in `PREFIX.relative_rescue.gtf`, in no family table.
 
+`RUSTLE_FAMILY_PRIMED_DROP=1` (opt-in, row 2649) leaves out added transcripts that look internally primed: unspliced, the 20 genome bases after the 3' end A-rich
+(12 A or 6 in a row), no `AATAAA` / `ATTAAA` 10 to 35 bases before it. They go to `PREFIX.family_members.primed.gtf`; the family tables keep their loci.
+
 | against no step | A119b | HG002 | gorilla OR6737 | gorilla KB3781 |
 |---|---|---|---|---|
 | family genes gained, `dna` / `1` | 51 / 175 | 16 / 77 | 7 / 49 | 2 / 15 |

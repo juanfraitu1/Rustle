@@ -192,6 +192,8 @@ fn the_post_step_switches_and_the_cluster_rule_refuse_other_values() {
         ("RUSTLE_FAMILY_MEMBERS", "DNA", "RUSTLE_FAMILY_MEMBERS must be 0, 1 or dna"),
         ("RUSTLE_RELATIVE_RESCUE", "1", "RUSTLE_RELATIVE_RESCUE=1 needs RUSTLE_FAMILY_MEMBERS=dna"),
         ("RUSTLE_RELATIVE_RESCUE", "yes", "RUSTLE_RELATIVE_RESCUE must be 0 or 1"),
+        ("RUSTLE_FAMILY_PRIMED_DROP", "1", "RUSTLE_FAMILY_PRIMED_DROP=1 needs RUSTLE_FAMILY_MEMBERS=dna"),
+        ("RUSTLE_FAMILY_PRIMED_DROP", "yes", "RUSTLE_FAMILY_PRIMED_DROP must be 0 or 1"),
     ] {
         let o = families(&dir, &[(k, v)]);
         assert_eq!(o.status.code(), Some(2), "{k}={v}: {}", err(&o));

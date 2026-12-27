@@ -6975,6 +6975,15 @@ fn tes_primed(seq: &[u8], minus: bool, c: i64) -> bool {
     a as f64 >= TES_PRIME_FRAC * d.len() as f64 || d.windows(6).any(|h| h == b"AAAAAA")
 }
 
+/// Internal priming at a transcript's 3' end (its last base, 1-based): `tes_primed` there and no `tes_pas` before it.
+pub(crate) fn primed_end(fa: &rustle::genome::IndexedFasta, contig: &str, minus: bool, end: i64) -> Result<bool> {
+    let from = (end - 1 - 2 * TES_PAS_FAR).max(0);
+    let mut s = fa.fetch(contig, from, end + 2 * TES_PAS_FAR).with_context(|| format!("{contig} is not in the FASTA"))?;
+    s.make_ascii_uppercase();
+    let c = if minus { from - end } else { end - from };
+    Ok(tes_primed(&s, minus, c) && !tes_pas(&s, minus, c))
+}
+
 /// One 3' cluster of a transcript's own ends: (mode, reads, PAS-proven).
 #[derive(Clone, Debug, PartialEq)]
 struct TesCluster {

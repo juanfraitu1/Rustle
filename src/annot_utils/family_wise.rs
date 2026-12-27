@@ -1,11 +1,14 @@
 //! Family-wise assembly inside the called families (row 2642; opt-in RUSTLE_FAMILY_MEMBERS=dna, stage `families`).
-//!   rustle family-wise CAND.gtf BASE NEW OUT ADDED.gtf      (BASE, NEW, OUT: prefixes of a copy table .tsv/.fa/.regions)
+//!   rustle family-wise CAND.gtf BASE NEW OUT ADDED.gtf [--primed FASTA PRIMED.gtf]   (BASE, NEW, OUT: prefixes of a copy table .tsv/.fa/.regions)
 //! CAND.gtf = left-out transcripts with a DNA-similar locus (`rustle family-members --dna`); BASE = the families of the run;
 //! NEW = the families of the same loci with the candidates among them.
 //!   added     a candidate that shares a family of NEW with a locus of the assembly elsewhere (no overlap on either strand)
 //!   families  those of BASE keep every member. An added transcript joins the one most of its partners are in, or forms a new family
 //!             (MCLW0, ...) with partners that have none; at the place of a member it changes no table
+//!   primed    with --primed (row 2649; RUSTLE_FAMILY_PRIMED_DROP=1): an added unspliced transcript whose 3' end looks internally primed goes to
+//!             PRIMED.gtf instead of ADDED.gtf. The locus is a member either way: the tables are the same
 use super::{copy_fasta, write_copy_table, CopySource};
+use crate::copy_assign::primed_end;
 use anyhow::{ensure, Context, Result};
 use indexmap::IndexMap;
 use rustle::{gtf_attr, int, shared_bases};
@@ -48,7 +51,27 @@ fn whole(gene: &str) -> &str {
     gene.rsplit_once(".p").filter(|x| !x.1.is_empty() && x.1.bytes().all(|c| c.is_ascii_digit())).map_or(gene, |x| x.0)
 }
 
-pub fn family_wise(cand: &str, base: &str, new: &str, out: &str, added_gtf: &str) -> Result<()> {
+/// The transcripts of `ids` in a GTF that have one exon and an internally primed 3' end.
+fn primed_ones(gtf: &str, ids: &HashMap<String, String>, fasta: &str) -> Result<HashSet<String>> {
+    let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} and its .fai"))?;
+    let mut exons: HashMap<&str, Vec<Vec<&str>>> = HashMap::new();
+    for l in gtf.lines() {
+        let f: Vec<&str> = l.split('\t').collect();
+        if let (Some(&"exon"), Some(t)) = (f.get(2), f.get(8).and_then(|a| gtf_attr(a, "transcript_id"))) {
+            exons.entry(t).or_default().push(f);
+        }
+    }
+    let mut out = HashSet::new();
+    for (t, e) in exons.iter().filter(|(t, e)| e.len() == 1 && ids.contains_key(**t)) {
+        let (f, minus) = (&e[0], e[0][6] == "-");
+        if primed_end(&fa, f[0], minus, int(f[if minus { 3 } else { 4 }])?)? {
+            out.insert(t.to_string());
+        }
+    }
+    Ok(out)
+}
+
+pub fn family_wise(cand: &str, base: &str, new: &str, out: &str, added_gtf: &str, primed: Option<(&str, &str)>) -> Result<()> {
     let gtf = std::fs::read_to_string(cand).with_context(|| format!("read {cand}"))?;
     let id = |l: &str| l.split('\t').nth(8).and_then(|a| gtf_attr(a, "transcript_id").map(str::to_string));
     let ids: HashSet<String> = gtf.lines().filter_map(id).collect();
@@ -116,17 +139,23 @@ pub fn family_wise(cand: &str, base: &str, new: &str, out: &str, added_gtf: &str
         }
     }
     write_copy_table(out, &head, &rows, &[copy_fasta(&format!("{base}.fa"))?, copy_fasta(&format!("{new}.fa"))?])?;
-    let mut text = String::new();
+    let apart = primed.map_or(Ok(HashSet::new()), |(fasta, _)| primed_ones(&gtf, &added, fasta))?;
+    let mut texts = [String::new(), String::new()];
     for l in gtf.lines() {
-        if let Some(f) = id(l).and_then(|t| added.get(&t)) {
-            text += l;
+        if let Some((t, f)) = id(l).and_then(|t| added.get_key_value(&t)) {
+            let text = &mut texts[apart.contains(t) as usize];
+            *text += l;
             if l.split('\t').nth(2) == Some("transcript") {
-                text += &format!(" family_id \"{f}\";");
+                *text += &format!(" family_id \"{f}\";");
             }
             text.push('\n');
         }
     }
-    rustle::put_file(added_gtf, &text)?;
+    rustle::put_file(added_gtf, &texts[0])?;
+    if let Some((_, path)) = primed {
+        rustle::put_file(path, &texts[1])?;
+        println!("internal priming: {} of the added transcripts left out of the assembly, their loci stay in the families", apart.len());
+    }
     println!("family-wise assembly: {} of {} DNA-similar candidates share a family with another locus and were added; {n_join} new members in called families, {n_new} new families", added.len(), ids.len());
     Ok(())
 }
@@ -158,7 +187,7 @@ mod tests {
             ("N3", 0, "b", "c1", 1000), ("N3", 1, "x5", "c1", 1050), ("N4", 0, "d", "c2", 0), ("N4", 1, "x6", "c2", 1010)]);
         let line = |x: &str, kind: &str| format!("c\tr\t{kind}\t1\t2\t.\t+\t.\tgene_id \"{x}\"; transcript_id \"{x}\";\n");
         std::fs::write(p("cand.gtf"), (1..7).map(|k| line(&format!("x{k}"), "transcript") + &line(&format!("x{k}"), "exon")).collect::<String>()).unwrap();
-        family_wise(&p("cand.gtf"), &p("base"), &p("new"), &p("out"), &p("added.gtf")).unwrap();
+        family_wise(&p("cand.gtf"), &p("base"), &p("new"), &p("out"), &p("added.gtf"), None).unwrap();
         let read = |n: &str| std::fs::read_to_string(p(n)).unwrap();
         let ids: Vec<String> = read("out.tsv").lines().skip(1).map(|l| l.split('\t').take(3).collect::<Vec<_>>().join(" ")).collect();
         assert_eq!(ids, ["MCL0 0 a", "MCL0 1 b", "MCL0 2 x1", "MCL1 0 d", "MCL1 1 e", "MCLW0 0 x2", "MCLW0 1 g"]);
@@ -167,6 +196,18 @@ mod tests {
         let got: Vec<_> = read("added.gtf").lines().filter_map(|l| Some((gtf_attr(l, "transcript_id")?.to_string(), gtf_attr(l, "family_id")?.to_string()))).collect();
         assert_eq!(got, [("x1", "MCL0"), ("x2", "MCLW0"), ("x6", "MCL1")].map(|(a, b)| (a.to_string(), b.to_string())));
         assert_eq!(read("added.gtf").lines().count(), 6);
+        // x1 and x6 end at base 60 before an A run, x6 with a signal; x2 on the minus strand starts after a T run at base 41
+        let ends = [("x1", "p", 11, 60, '+'), ("x2", "m", 41, 90, '-'), ("x6", "s", 11, 60, '+')];
+        let line = |(x, c, a, b, s): (&str, &str, i32, i32, char), kind: &str| format!("{c}\tr\t{kind}\t{a}\t{b}\t.\t{s}\t.\tgene_id \"{x}\"; transcript_id \"{x}\";\n");
+        std::fs::write(p("cand.gtf"), ends.iter().map(|&e| line(e, "transcript") + &line(e, "exon")).collect::<String>()).unwrap();
+        let (c, a) = (|n: usize| "c".repeat(n), "a".repeat(20)); // soft-masked
+        let seqs = [("p", c(60) + &a + &c(20)), ("m", c(20) + &"t".repeat(20) + &c(60)), ("s", c(34) + "AATAAA" + &c(20) + &a + &c(20))];
+        std::fs::write(p("g.fa"), seqs.iter().map(|(n, s)| format!(">{n}\n{s}\n")).collect::<String>()).unwrap();
+        std::fs::write(p("g.fa.fai"), "p\t100\t3\t100\t101\nm\t100\t107\t100\t101\ns\t100\t211\t100\t101\n").unwrap();
+        family_wise(&p("cand.gtf"), &p("base"), &p("new"), &p("out2"), &p("added.gtf"), Some((&p("g.fa"), &p("primed.gtf")))).unwrap();
+        let ids = |n: &str| read(n).lines().filter(|l| l.contains("\ttranscript\t")).map(|l| gtf_attr(l, "transcript_id").unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!((ids("added.gtf"), ids("primed.gtf")), (vec!["x6".to_string()], vec!["x1".to_string(), "x2".to_string()]));
+        assert_eq!(read("out.tsv"), read("out2.tsv")); // the tables do not know the difference
         assert_eq!((whole("G.p12"), whole("G.p"), whole("G.px1")), ("G", "G.p", "G.px1"));
         let _ = std::fs::remove_dir_all(&d);
     }
