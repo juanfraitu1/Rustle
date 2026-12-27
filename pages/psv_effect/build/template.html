@@ -15,7 +15,7 @@ svg{display:block;width:100%;overflow:visible}svg text{font:14px Literata,Georgi
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 48px}@media(max-width:860px){.three,.two{grid-template-columns:minmax(0,1fr)}}
 .big{font-size:clamp(32px,4vw,46px);font-weight:600;line-height:1.05}
 .row{display:grid;grid-template-columns:minmax(0,19em) minmax(0,1fr);gap:4px 16px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}}
-.bar{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:15px;margin:2px 0}.bar b{display:block;height:18px;min-width:2px;border-radius:0 4px 4px 0;flex:none}
+.tk{display:block;flex:none;background:var(--line);border-radius:0 4px 4px 0}.bar .tk b{border-radius:0 4px 4px 0}.bar{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:15px;margin:2px 0}.bar b{display:block;height:18px;min-width:2px;border-radius:0 4px 4px 0;flex:none}
 table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}th{color:var(--soft)}#full td:not(:first-child),#full th:not(:first-child),#outside td:not(:first-child),#outside th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}
 summary{cursor:pointer;min-height:44px;padding:10px 0}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:600}}
@@ -55,7 +55,7 @@ summary{cursor:pointer;min-height:44px;padding:10px 0}
 <div id="rule"></div><p class="s">Reads of eight people who are not among the 96 haplotypes, from copies at least 99.5 % identical, aligned to CHM13. A lead of 10 points equals two PSVs. Bars: share of the kept reads whose primary is the true copy.</p></div></section>
 
 <section><div class="in"><h2>Reads moved by two PSV rules</h2>
-<p>The primary already reflects the PSVs through the alignment score; these rules are applied after it. Both were applied to the same reads that are not tied. The first moves the primary when the bases at CHM13’s PSVs favour the next best copy. The second compares the read with the alleles of every candidate copy in 96 haplotypes and moves it only when another copy fits at least 99 times better.</p>
+<p>The primary already reflects the PSVs through the alignment score; these rules are applied after it. Both were applied to the same reads that are not tied. The first moves the primary when the bases at CHM13’s PSVs favour the next best copy. The second compares the read with the alleles of every candidate copy in 96 haplotypes and moves it only when another copy fits at least 99 times better. Bars: number of reads moved; the two sides have different scales.</p>
 <div class="key"><span><i style="background:var(--own)"></i>moved to the true copy</span><span><i style="background:var(--bad)"></i>moved away from the true copy</span></div>
 <div class="two" id="move"></div><p class="s">Of the real reads moved to the true copy, 136 are at one gene, CCZ1B. The panel exists for human only and covers 1,458 genes.</p></div></section>
 
@@ -64,7 +64,7 @@ summary{cursor:pointer;min-height:44px;padding:10px 0}
 <div class="key"><span><i style="background:var(--own)"></i>reads from the genome they are aligned to</span><span><i style="background:var(--oth)"></i>reads from the animal’s other haplotype</span></div>
 <div id="count"></div><p class="s">Simulated reads with known amounts, four apes pooled (chimpanzee, bonobo, Bornean and Sumatran orangutan). In brackets: number of units counted correctly.</p></div></section>
 
-<section><div class="in"><h2>Real reads: lead of the primary by number of PSVs</h2><p>Copies assembled from real testis reads, at least 99.5 % identical to their closest partner. Bars: share of the reads whose primary leads by at least 10 points, by the number of PSVs to that partner.</p>
+<section><div class="in"><h2>Real reads: lead of the primary by number of PSVs</h2><p>Copies assembled from real testis reads, at least 99.5 % identical to their closest partner. Bars: share, of 100 % (grey), of the reads whose primary leads by at least 10 points, by the number of PSVs to that partner.</p>
 <div class="two" id="real"></div><p class="s">The origin of these reads is unknown, so this shows how well the copies are separated, not whether the reads are placed correctly.</p></div></section>
 
 <section><div class="in"><h2>Data and limits</h2>
@@ -108,8 +108,8 @@ const rng=(a,b,c,d)=>`${pc(...sum('own|all',a,b))} ${c} ${pc(...sum('other|all',
 $('#w0').textContent=rng(0,1,'on the sample’s own genome,','on another person’s');$('#w1').textContent=pc(...sum('own|all',1,6));$('#w2').textContent=pc(...sum('other|all',1,6));$('#w3').textContent=rng(7,8,'on the sample’s own genome,','on another person’s');
 const P=D.partner,T=P.reduce((a,b)=>a+b);
 $('#pcap').textContent=`${T} annotated CHM13 genes have a partner at least 99.5 % identical. Bars: number of genes by PSVs to the closest partner, counted where the two transcripts align (at least 80 % of the shorter one). A read that covers only part of the transcript can cross fewer.`;
-const row=(n,b)=>`<div class="row"><span>${n}</span><div>${b}</div></div>`,bar=(w,c,t)=>`<div class="bar"><b style="width:${w}%;background:${c}"></b><span>${t}</span></div>`;
-$('#partner').innerHTML=['No PSV','1 PSV','2 PSVs','3 or more PSVs'].map((n,i)=>row(n,bar(P[i]/P[0]*70,i?'var(--own)':'var(--soft)',`${P[i]} (${Math.round(100*P[i]/T)} %)`))).join('');
+const row=(n,b)=>`<div class="row"><span>${n}</span><div>${b}</div></div>`,share=(p,w,c,t)=>`<div class="bar"><span class="tk" style="width:${w}%"><b style="width:${100*p}%;background:${c}"></b></span><span>${t}</span></div>`,bar=(w,c,t)=>`<div class="bar"><b style="width:${w}%;background:${c}"></b><span>${t}</span></div>`;
+$('#partner').innerHTML=['No PSV','1 PSV','2 PSVs','3 or more PSVs'].map((n,i)=>row(n,share(P[i]/T,60,i?'var(--own)':'var(--soft)',`${P[i]} (${Math.round(100*P[i]/T)} %)`))).join('');
 const rm=k=>{const[a,n]=sum(k+'|copies',0,1),[b,m]=sum(k+'|copies',1,8),t=n+m;return{t,m,b,p:[n/t,b/t,(m-b)/t]}},RM=['own','other'].map(rm),p1=x=>(100*x).toFixed(1)+' %';
 $('#room').innerHTML=RM.map((q,i)=>row(['Reads from the genome itself','Reads from other people'][i],`<div style="display:flex;gap:2px;height:22px">${q.p.map((v,j)=>`<b style="flex:${v};min-width:2px;background:var(--${['soft','own','bad'][j]})"></b>`).join('')}</div><div class="s">${p1(q.p[0])} no PSV · ${p1(q.p[1])} right · <strong>${p1(q.p[2])} wrong</strong> · ${nf(q.t)} reads</div>`)).join('');
 $('#roomcap').textContent=`Of the reads that cross a PSV, minimap2 places ${p1(RM[0].b/RM[0].m)} on the true copy when the reference is the sample’s own genome, and ${p1(RM[1].b/RM[1].m)} when it is another person’s. PSVs of the reference are often not fixed between people (see below).`;
@@ -120,13 +120,13 @@ $('#outside').innerHTML=`<thead><tr><th>All ${U.all.n} genes</th><th>Bases compa
 $('#oleft').textContent=`${U.genes-U.all.n} of ${U.genes} genes are left out: less than 80 % of the gene aligns to the partner in one piece, mostly in tandem arrays. The next 10 kb can hold other genes.`;
 $('#hold').textContent=`${D.hold[0]} of ${nf(D.hold[1])}`;
 const R=D.rule['other|copies'];
-$('#rule').innerHTML=[['All reads',R.all],['Primary leads by at least 10 points',R.lead],['… and at least one fixed PSV supports it',R.fixed],['… and no fixed PSV supports it',R.rest]].map(([n,q])=>row(n,bar(q.ok/q.n*55,'var(--oth)',`<strong>${(100*q.ok/q.n).toFixed(1)} %</strong> of ${nf(q.n)} reads`))).join('');
+$('#rule').innerHTML=[['All reads',R.all],['Primary leads by at least 10 points',R.lead],['… and at least one fixed PSV supports it',R.fixed],['… and no fixed PSV supports it',R.rest]].map(([n,q])=>row(n,share(q.ok/q.n,55,'var(--oth)',`<strong>${(100*q.ok/q.n).toFixed(1)} %</strong> of ${nf(q.n)} reads`))).join('');
 $('#move').innerHTML=[['other','Simulated reads of eight other people'],['real','Real HG002 reads']].map(([k,n])=>{const m=D.move[k+'|all'],x=Math.max(...m.ref,...m.panel);
  return`<div><h3>${n}</h3><p class="s">${nf(m.n)} reads, ${nf(m.wrong)} with a wrong primary</p>${[['PSVs of the reference',m.ref],['Alleles of 96 haplotypes',m.panel]].map(([t,v])=>`<div style="margin:12px 0"><div>${t}</div>${bar(v[0]/x*62,'var(--own)',v[0]+' to the true copy')}${bar(v[1]/x*62,'var(--bad)',v[1]+' away from it')}</div>`).join('')}</div>`}).join('');
 // row 2613 RESULT.md: share within 10 %, number of correct units
-$('#count').innerHTML=[['Every copy alone',.326,1043,.180,286],['Copies split where at least 2 PSVs separate them',.906,1352,.599,486],['Copies at least 99 % identical counted as one group',.951,916,.819,461]].map(([n,a,b,c,d])=>row(n,bar(a*65,'var(--own)',`${(a*100).toFixed(0)} % (${nf(b)})`)+bar(c*65,'var(--oth)',`${(c*100).toFixed(0)} % (${nf(d)})`))).join('');
+$('#count').innerHTML=[['Every copy alone',.326,1043,.180,286],['Copies split where at least 2 PSVs separate them',.906,1352,.599,486],['Copies at least 99 % identical counted as one group',.951,916,.819,461]].map(([n,a,b,c,d])=>row(n,share(a,65,'var(--own)',`${(a*100).toFixed(0)} % (${nf(b)})`)+share(c,65,'var(--oth)',`${(c*100).toFixed(0)} % (${nf(d)})`))).join('');
 // row 2611 RESULT.md, de novo copies
-$('#real').innerHTML=[['Gorilla testis',[.12,.19,.59,.93,.83]],['Human testis (A119b) on CHM13',[.20,.27,.37,.37,.66]]].map(([n,v])=>`<div><h3>${n}</h3>${v.map((q,i)=>`<div style="display:grid;grid-template-columns:7em minmax(0,1fr)"><span>${['No PSV','1 PSV','2 PSVs','3 PSVs','4 or more'][i]}</span>${bar(q*80,'var(--soft)',Math.round(q*100)+' %')}</div>`).join('')}</div>`).join('');
+$('#real').innerHTML=[['Gorilla testis',[.12,.19,.59,.93,.83]],['Human testis (A119b) on CHM13',[.20,.27,.37,.37,.66]]].map(([n,v])=>`<div><h3>${n}</h3>${v.map((q,i)=>`<div style="display:grid;grid-template-columns:7em minmax(0,1fr)"><span>${['No PSV','1 PSV','2 PSVs','3 PSVs','4 or more'][i]}</span>${share(q,70,'var(--soft)',Math.round(q*100)+' %')}</div>`).join('')}</div>`).join('');
 $('#full').innerHTML='<thead><tr><th>PSVs</th>'+['CHM13 itself','Eight other people','HG002, simulated','HG002, real'].map(n=>`<th>${n}</th>`).join('')+'</tr></thead><tbody>'+L.map((n,i)=>`<tr><td>${n}</td>${['own','other','hg002','real'].map(k=>{const q=D.bins[k+'|all'][i];return`<td>${(100*q.ok/q.n).toFixed(1)} %<br><span class="s">of ${nf(q.n)}</span></td>`}).join('')}</tr>`).join('')+'</tbody>';
 const ro=new ResizeObserver(draw);ro.observe($('#main').parentElement);draw();
 }

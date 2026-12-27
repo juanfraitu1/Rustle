@@ -79,7 +79,7 @@ whole = ('<div class="figs">' + tile('key', f3(P(R)), "of Rustle's phased sites 
          + tile('', n(R['wrong']), f'Rustle sites on the wrong haplotype, of {n(R["side_total"])}', f'FLAIR2 {n(F["wrong"])} of {n(F["side_total"])}' + (f' · IsoPhase {n(I["wrong"])} of {n(I["side_total"])}' if I else '')) + '</div><div class="trio">'
          + bars('Precision', [(a, P(W[a]), f'{n(W[a]["het"])} of {n(W[a]["judged"])}' if W[a] else 'still running') for a in 'RFI'], 'Phased sites that are heterozygous in the parents.')
          + bars('Recall', [(a, Rc(W[a]), f'{n(W[a]["found"])} of {n(W[a]["truth"])}' if W[a] else 'still running') for a in 'RFI'], "Parents' heterozygous substitutions found as a phased site.")
-         + bars('Wrong haplotype, per 1,000 sites', [(a, W[a] and 1000 * Wr(W[a]), f'{n(W[a]["wrong"])} of {n(W[a]["side_total"])}' if W[a] else 'still running') for a in 'RFI'], 'Sites placed on the other parent, in blocks of two or more.', fmt=lambda v: f'{v:.1f}', top=max(1000 * (Wr(W[a]) or 0) for a in 'RFI') or 1)
+         + bars('Wrong haplotype, per 1,000 sites', [(a, W[a] and 1000 * Wr(W[a]), f'{n(W[a]["wrong"])} of {n(W[a]["side_total"])}' if W[a] else 'still running') for a in 'RFI'], 'Sites placed on the other parent, in blocks of two or more. Fewer is better; the bars end at the largest value, not at 1,000.', fmt=lambda v: f'{v:.1f}', top=max(1000 * (Wr(W[a]) or 0) for a in 'RFI') or 1)
          + '</div>')
 out_rows = [('Transcript models', 'its own assembly', 'its own assembly', 'its own collapse step', 'none'),
             ('Sequence per haplotype (FASTA)', 'yes', 'yes', 'no', 'no'), ('Transcripts per haplotype (GTF)', 'yes', 'no (BED of isoform × phase set)', 'no', 'no'),

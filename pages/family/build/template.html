@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--soft:light-dark(#555c68,#a5adba);--line:light-dark(#dfe2e7,#2b313b);--fam:light-dark(#257de0,#338ced);--base:light-dark(#8a919d,#7b8494);--def:light-dark(#c2410c,#d9662b);--anti:light-dark(#d3d7dd,#3a414c)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--soft:light-dark(#555c68,#a5adba);--line:light-dark(#dfe2e7,#2b313b);--fam:light-dark(#257de0,#338ced);--base:light-dark(#8a919d,#7b8494);--def:light-dark(#c2410c,#d9662b);}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Literata,Georgia,serif;overflow-x:clip}
 section,header{padding:clamp(20px,2.6vw,36px) max(3vw,16px)}section{border-top:1px solid var(--line)}
@@ -19,16 +19,16 @@ summary{cursor:pointer;min-height:44px;padding:10px 0}
 </style></head><body>
 <header><div class="in"><h1>Family-wise assembly</h1>
 <div class="pick" id="pick"></div>
-<div class="key"><span><i style="background:var(--fam)"></i>read with all introns of a Rustle transcript</span><span><i style="background:var(--base)"></i>other read</span><span><i style="background:var(--anti)"></i>read of the other strand</span><span><i style="border:1.5px solid var(--base)"></i>mapping quality 0</span></div>
-<h3 id="n1"></h3><svg id="b1" role="img" aria-label="Reads, annotation and transcripts at the chosen locus"></svg>
-<div id="relbox"><h3 id="n2" style="margin-top:20px"></h3><svg id="b2" role="img" aria-label="Reads, annotation and transcript at the relative"></svg></div>
-<p class="s" style="margin-top:10px">Human testis A119b on CHM13, primary alignments. At most 40 reads are drawn; coverage counts all.</p></div></header>
+<div class="key"><span><i style="background:var(--fam)"></i>read with all introns of a Rustle transcript</span><span><i style="background:var(--base)"></i>other read, same strand</span><span><i style="border:1.5px solid var(--base)"></i>mapping quality 0</span><span><i style="background:var(--fam);opacity:.25"></i>matching exon</span></div>
+<div id="fambox"><h3 id="n2"></h3><p class="s" id="fnote" hidden>The 52-base gap in the last exon of FAM86B1 is not an intron. It is one unit of a tandem repeat: the reads have one unit fewer than CHM13, and no position of the gap gives a GT-AG or GC-AG splice signal. The correct transcript has 8 exons, not the 9 drawn.</p><svg id="b2" role="img" aria-label="Reads and transcript at the chosen locus and at the other loci it was compared with, matching exons joined"></svg><p class="s">Each transcript is built from the reads of its own locus; the other loci decide whether it is kept.</p></div>
+<h3 id="n1" style="margin-top:28px"></h3><svg id="b1" role="img" aria-label="Reads, annotation and transcripts at the chosen locus"></svg>
+<p class="s" style="margin-top:10px">Human testis A119b on CHM13, primary alignments. Reads and genes of the other strand are left out. At most 40 reads are drawn, 14 at the other loci; coverage counts all.</p></div></header>
 
-<section><div class="in"><h2 id="rh"></h2><div class="key"><span><i style="background:var(--ink)"></i>annotation</span><span><i style="background:var(--fam)"></i>added transcript, reads with all its introns</span><span><i style="background:var(--base)"></i>other read</span><span><i style="background:var(--anti)"></i>read of the other strand</span></div><div class="g3" id="rand"></div></div></section>
+<section><div class="in"><h2 id="rh"></h2><div class="key"><span><i style="background:var(--ink)"></i>annotation, transcript of another locus</span><span><i style="background:var(--fam)"></i>added transcript, reads with all introns of the transcript</span><span><i style="background:var(--fam);opacity:.25"></i>matching exon, to the closest other locus of the family</span><span><i style="background:var(--base)"></i>other read, same strand</span></div><div class="g3" id="rand"></div></div></section>
 
 <section><div class="in"><h2>The same reads at two copies</h2><div class="key"><span><i style="background:var(--base)"></i>primary alignment</span><span><i style="border:1.5px solid var(--base)"></i>secondary alignment, same score</span><span><i style="background:var(--ink)"></i>annotation</span></div><div id="pairs"></div><p class="s">One row is one read, in the same order on both sides.</p></div></section>
 
-<section><div class="in"><h2>Family genes by number of reads</h2><div class="key"><span><i style="background:var(--base)"></i>transcript without either step</span><span><i style="background:var(--fam)"></i>added by family-wise assembly</span><span><i style="background:var(--def)"></i>added by the default step only</span><span><i style="border:1.5px solid var(--base)"></i>no transcript</span></div><svg id="dep" role="img" aria-label="Family genes by number of reads: with a transcript without either step, added by family-wise assembly, added by the default step only, none; values in the table below"></svg><p class="s">Two human and two gorilla libraries, one gene counted once per library. Reads that cover at least half of the gene.</p></div></section>
+<section><div class="in"><h2>Family genes with a transcript, by number of reads</h2><p>Each bar is 100 % of the genes with that many reads.</p><div class="key"><span><i style="background:var(--base)"></i>transcript without either step</span><span><i style="background:var(--fam)"></i>added by family-wise assembly</span><span><i style="background:var(--def)"></i>added by the default step only</span><span><i style="border:1.5px solid var(--base)"></i>no transcript</span></div><svg id="dep" role="img" aria-label="Family genes by number of reads: with a transcript without either step, added by family-wise assembly, added by the default step only, none; values in the table below"></svg><p class="s">Two human and two gorilla libraries, one gene counted once per library. Reads that cover at least half of the gene.</p></div></section>
 
 <section><div class="in"><h2>Pairs of the family tables v Compara</h2><div class="key"><span><i style="background:var(--base)"></i>families as called</span><span><i style="background:var(--fam)"></i>after family-wise assembly</span></div><svg id="fam" role="img" aria-label="Precision and recall of family pairs per library; values in the table below"></svg></div></section>
 
@@ -56,6 +56,7 @@ summary{cursor:pointer;min-height:44px;padding:10px 0}
 <p>One-read transcripts: at places with no other transcript, reading frame of at least 100 amino acids, two or more introns. Some of those not kept were left out for reasons other than the relative.</p>
 <p>Three reads: secondary alignments with an equal or almost equal score; these transcripts are in copies.gtf, not in the main assembly. “A read of its own”: a primary alignment at the copy shows the same introns.</p>
 <p>True copy known, simulated families: 0.95 to 1.30 times the transcripts. Missing introns: copies whose transcript was withheld, and unexpressed copies, in HG002 and WTC11. RefSeq is incomplete, so a transcript it lacks is not proven wrong.</p>
+<p>Other loci of the family: members of the family MCL called, with their own reads and transcript. At most four are drawn, loci already in the assembly first, then by matching bases, one per place. Family-wise assembly decides on the whole family, not on one locus. For the default step: the one relative it names. Bands and shared exons: exon against exon, in the same order, at least 80 % identical; shared = half of the exon of the added transcript is covered. A gap under 60 bases is not counted as an intron. Percent: identical bases in the joined parts, gaps counted. Coordinates are those of the transcript. A gene name is given when the shared exon bases are half of the transcript or half of the gene.</p>
 <p>Loci in the browser were picked as examples. The twelve added transcripts were not: they are the first twelve by a hash of their names.</p></details></div></section>
 <script>
 {
@@ -71,7 +72,26 @@ function model(e,x,y,h,c,o={}){   // exon blocks on a line, clipped to the windo
   for(const[p,q]of e){const u=cl(x(p)),v=cl(x(q));if(v>u||(x(p)>=l&&x(p)<=r))s+=o.hol?`<rect x="${u+.6}" y="${y+.6}" width="${Math.max(1,v-u-1.2)}" height="${h-1.2}" fill="${V('bg')}" stroke="${c}" stroke-width="1.2"/>`:`<rect x="${u}" y="${y}" width="${Math.max(1.5,v-u)}" height="${h}" rx="${h>8?1.5:.5}" fill="${c}"/>`}
   return s}
 const scale=(d,l,W)=>{const f=p=>l+p/(d.end-d.start)*(W-l);f.lim=[l,W];return f};
-function browser(svg,d,rel){
+// ---- loci side by side, all in the direction of the transcript
+const dir=(d,l,W)=>{const f=scale(d,l,W),m=d.strand!='-';return{x:m?f:Object.assign(q=>l+W-f(q),{lim:[l,W]}),fl:e=>m?e:[...e].reverse().map(([a,b])=>[b,a])}};
+const cover=(d,x,l,W,y,H)=>{const m=Math.max(1,...d.cov),n=d.cov.length,s=d.end-d.start;return d.cov.map((c,i)=>{const a=x(i*s/n),b=x((i+1)*s/n);return c?`<rect x="${Math.min(a,b)}" y="${y+H-c/m*H}" width="${Math.abs(b-a)+.3}" height="${c/m*H}" fill="${V('base')}"/>`:''}).join('')+`<text class="t" x="${l+3}" y="${y+10}" style="font-size:12px">0–${m}</text>`};
+function pile(d,g,y,k,h){const R=[...d.reads].sort((a,b)=>b[3]-a[3]).slice(0,k),row=pack(R,(d.end-d.start)*.012);return[R.map(([e,st,q0,c],i)=>model(g.fl(e),g.x,y+row[i]*(h+2),h,c?V('fam'):V('base'),{hol:q0})).join(''),(Math.max(-1,...row)+1)*(h+2)]}
+const band=(L,a,b,y,H)=>L.map(([p,q,s,t])=>{const u=[a.x(p),a.x(q)].sort((m,n)=>m-n),v=[b.x(s),b.x(t)].sort((m,n)=>m-n);return`<path d="M${u[0]} ${y}L${Math.max(u[1],u[0]+1.5)} ${y}L${Math.max(v[1],v[0]+1.5)} ${y+H}L${v[0]} ${y+H}Z" fill="${V('fam')}" opacity=".25"/>`}).join('');
+const span=(d,m)=>[d.start+m[0][0]+1,d.start+m[m.length-1][1]],at=(d,m)=>{const[a,b]=span(d,m);return`${d.chrom}:${nf(a)}–${nf(b)} (${d.strand=='-'?'−':'+'})`};
+const away=(d,m,r)=>{if(d.chrom!=r.chrom)return'another chromosome';const[a,b]=span(d,m),[p,q]=span(r,r.model),g=Math.max(p-b,a-q);return`${g>=1e6?(g/1e6).toFixed(1)+' Mb':(g/1e3).toFixed(g<1e4?1:0)+' kb'} away`};
+const nm=r=>r.name||'not annotated',like=r=>r.aligned?`${pc(r.match,r.aligned,1)} of ${nf(r.aligned)} bp`:'no DNA match',shr=r=>`${r.shared[0]} of ${r.shared[1]} exon${r.shared[1]>1?'s':''} shared`;
+function kin(svg,d){
+  const F=d.family,W=svg.clientWidth,sm=W<700,l=sm?0:240,a=dir(d,l,W),c=V(d.added.length?'fam':'def');let y=0,o='';
+  const lab=(L,yy)=>L.forEach((t,i)=>o+=`<text x="0" y="${yy+i*17}" ${i?'class="t"':'style="font-weight:600"'}>${t}</text>`),top=L=>{if(sm){o+=`<text x="0" y="${y+12}"><tspan style="font-weight:600">${L[0]}</tspan> <tspan class="t">${L[1]}</tspan></text><text class="t" x="0" y="${y+29}">${L.slice(2).join(', ')}</text>`;y+=37}};
+  let L=[d.name,at(d,F.model),`${nf(d.n)} reads`];top(L);if(!sm)lab(L,y+13);
+  o+=cover(d,a.x,l,W,y,40);y+=46;let[p,h]=pile(d,a,y,24,6);o+=p;y=Math.max(y+h,sm?0:58)+6;o+=model(a.fl(F.model),a.x,y,13,c,{st:'+'});if(!sm)o+=`<text class="t" x="0" y="${y+11}">added transcript</text>`;y+=13;
+  F.loci.forEach((r,i)=>{const b=dir(r,l,W);
+    if(i){y+=22;o+=`<line x1="0" x2="${W}" y1="${y-11}" y2="${y-11}" stroke="${V('line')}"/>`+model(a.fl(F.model),a.x,y,8,c);if(!sm)o+=`<text class="t" x="0" y="${y+9}">${d.name}</text>`;y+=8}
+    o+=band(r.links,a,b,y,34);y+=34;o+=model(b.fl(r.model),b.x,y,13,r.added?V('fam'):V('ink'),{st:'+'});
+    L=[nm(r),at(r,r.model),away(d,F.model,r),`${nf(r.n)} reads`,shr(r),sm?like(r).split(' of ')[0]:like(r)];if(!sm)lab(L,y+11);y+=19;top(L);const y1=y;
+    o+=cover(r,b.x,l,W,y,30);y+=35;[p,h]=pile(r,b,y,14,6);o+=p;y=Math.max(y+h,sm?0:y1+83)});
+  svg.setAttribute('height',y+4);svg.innerHTML=o}
+function browser(svg,d){
   const W=svg.clientWidth,sm=W<700,l=sm?0:170,x=scale(d,l,W);let y=0,o='';
   const name=(t,yy)=>{o+=`<text x="0" y="${yy}">${t}</text>`},head=t=>{if(sm){name(t,y+12);y+=17}};
   // ruler
@@ -79,11 +99,10 @@ function browser(svg,d,rel){
   for(let q=Math.ceil(d.start/step)*step;q<d.end;q+=step){const u=x(q-d.start);o+=`<line x1="${u}" x2="${u}" y1="18" y2="24" stroke="${V('soft')}"/>`;if(u>l+34&&u<W-40)o+=`<text class="t" x="${u}" y="13" text-anchor="middle">${nf(q)}</text>`}
   o+=`<line x1="${l}" x2="${W}" y1="24" y2="24" stroke="${V('soft')}"/>`;if(!sm)name(d.chrom,13);y=32;
   // coverage
-  head('Coverage');const m=Math.max(1,...d.cov),w=(W-l)/d.cov.length,H=54;if(!sm)name('Coverage',y+32);
-  o+=`<path d="M${l} ${y+H}${d.cov.map((c,i)=>`L${l+i*w} ${y+H-c/m*H}L${l+(i+1)*w} ${y+H-c/m*H}`).join('')}L${W} ${y+H}Z" fill="${V('base')}"/><text class="t" x="${l+4}" y="${y+11}">0–${m}</text>`;y+=H+8;
+  head('Coverage');const H=54;if(!sm)name('Coverage',y+32);o+=cover(d,x,l,W,y,H);y+=H+8;
   // reads
   head('Reads');const R=[...d.reads].sort((a,b)=>b[3]-a[3]),row=pack(R,span*.012),n=Math.max(0,...row)+1,h=n>24?6:9,g=n>24?2:3,y0=y;
-  R.forEach(([e,st,q0,k],i)=>{const c=k?V('fam'):st==d.strand?V('base'):V('anti');o+=`<g><title>${e.length-1} introns, strand ${st}, mapping quality ${q0?'0':'above 0'}</title>${model(e,x,y+row[i]*(h+g),h,c,{hol:q0})}</g>`});
+  R.forEach(([e,st,q0,k],i)=>{const c=k?V('fam'):V('base');o+=`<g><title>${e.length-1} introns, strand ${st}, mapping quality ${q0?'0':'above 0'}</title>${model(e,x,y+row[i]*(h+g),h,c,{hol:q0})}</g>`});
   if(!sm){name('Reads',y+11);o+=`<text class="t" x="0" y="${y+28}">${nf(d.n)} in window</text><text class="t" x="0" y="${y+45}">${nf(d.carry)} with all introns</text>`}
   if(!d.reads.length)o+=`<text class="t" x="${l+6}" y="${y+11}">none</text>`;
   y=Math.max(y+n*(h+g),sm?0:y+50)+8;
@@ -91,37 +110,40 @@ function browser(svg,d,rel){
   const sec=(t,L,c,st,k=5)=>{head(t);if(!sm)name(t,y+11);if(!L.length){o+=`<text class="t" x="${l+6}" y="${y+11}">–</text>`;y+=21}L.slice(0,k).forEach(q=>{const e=q.e||q;o+=model(e,x,y,12,q.c||c,{st:q.st||st});if(q.n){const u=Math.min(W,Math.max(l,x(e[e.length-1][1])))+6,long=u+60>W;o+=`<text class="t" x="${long?Math.max(l,x(e[0][0])-6):u}" y="${y+11}" text-anchor="${long&&x(e[0][0])>l+60?'end':'start'}">${long&&x(e[0][0])<=l+60?'':q.n}</text>`;if(long&&x(e[0][0])<=l+60){y+=15;o+=`<text class="t" x="${l+6}" y="${y+11}">${q.n}</text>`}}y+=17});if(L.length>k){o+=`<text class="t" x="${l+6}" y="${y+11}">+ ${L.length-k} more</text>`;y+=17}y+=5;o+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="${V('line')}"/>`;y+=7};
   o+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="${V('line')}"/>`;y+=7;
   sec('Annotation',d.genes.map(([n,st,e])=>({n,st,e})),V('ink'),0,6);
-  if(rel)sec('Rustle',[d.model],V('ink'),d.strand);
-  else{sec('Rustle, neither step',d.off,V('ink'),d.strand);sec('Family-wise assembly',[...d.added.map(e=>({e,c:V('fam')})),...d.off],V('ink'),d.strand);sec('Default step',[...d.default.map(e=>({e,c:V('def')})),...d.off],V('ink'),d.strand);for(const k of['FLAIR','IsoQuant','StringTie'])sec(k,d[k],V('ink'),d.strand)}
+  sec('Rustle, neither step',d.off,V('ink'),d.strand);sec('Family-wise assembly',[...d.added.map(e=>({e,c:V('fam')})),...d.off],V('ink'),d.strand);sec('Default step',[...d.default.map(e=>({e,c:V('def')})),...d.off],V('ink'),d.strand);for(const k of['FLAIR','IsoQuant','StringTie'])sec(k,d[k],V('ink'),d.strand);
   svg.setAttribute('height',y);svg.innerHTML=o}
 const all=D.loci.view.flatMap(v=>v[1]);let cur=all[0];
 $('#pick').innerHTML=D.loci.view.map(([g,v])=>`<div role="group" aria-label="${g}"><span>${g}</span>${v.map(d=>`<button id="l-${d.name}" data-n="${d.name}" aria-pressed="${d==cur}">${d.name}</button>`).join('')}</div>`).join('');
 $('#pick').onclick=e=>{const b=e.target.closest('button');if(!b)return;cur=all.find(d=>d.name==b.dataset.n);$('#pick').querySelectorAll('button').forEach(z=>z.setAttribute('aria-pressed',z==b));view()};
 const kb=d=>((d.end-d.start)/1000).toFixed(1)+' kb';
-function view(){$('#n1').textContent=`${cur.name}, ${kb(cur)}`;browser($('#b1'),cur);const r=cur.relative;$('#relbox').hidden=!r;if(r){$('#n2').textContent=`Relative${r.name=='relative'?', not annotated':': '+r.name}, ${kb(r)}`;browser($('#b2'),r,1)}}
+function view(){const f=cur.family;$('#n1').textContent=`${cur.name}, ${kb(cur)}, every tool`;browser($('#b1'),cur);$('#fambox').hidden=!f;$('#fnote').hidden=cur.name!='FAM86B1';
+  if(f){$('#n2').textContent=f.id?`${cur.name} and ${f.n>f.loci.length?`${f.loci.length} of the ${f.n} other loci`:f.n>1?`the ${f.n} other loci`:'the other locus'} of its family`:`${cur.name} and the locus it was compared with (default step)`;kin($('#b2'),cur)}}
 // ---- random added transcripts
 const Q=D.loci.random;$('#rh').textContent=`Twelve of the ${nf(D.loci.n_added)} added transcripts, drawn at random`;
-$('#rand').innerHTML=Q.map((d,i)=>`<div><h3>${d.genes.length?d.genes.map(g=>g[0]).join(', '):'no annotated gene'}</h3><div class="s">${d.chrom}:${nf(d.start)}, ${kb(d)}, ${nf(d.n)} reads</div><svg id="r${i}" role="img" aria-label="Reads and added transcript"></svg></div>`).join('');
-function rand(){Q.forEach((d,i)=>{const s=$('#r'+i),W=s.clientWidth,x=scale(d,0,W),H=30,m=Math.max(1,...d.cov),w=W/d.cov.length;
-  let y=4,o=`<path d="M0 ${y+H}${d.cov.map((c,j)=>`L${j*w} ${y+H-c/m*H}L${(j+1)*w} ${y+H-c/m*H}`).join('')}L${W} ${y+H}Z" fill="${V('base')}"/><text class="t" x="2" y="${y+9}" style="font-size:12px">0–${m}</text>`;y+=H+6;
-  const R=[...d.reads].sort((a,b)=>b[3]-a[3]),row=pack(R,(d.end-d.start)*.012);R.forEach(([e,st,q0,k],j)=>{if(row[j]<14)o+=model(e,x,y+row[j]*7,5,k?V('fam'):st==d.strand?V('base'):V('anti'),{hol:q0})});y+=14*7+6;
-  const G=d.genes.slice(0,2);G.forEach(([n,st,e])=>{o+=model(e,x,y,10,V('ink'),{st});y+=15});y+=(2-G.length)*15;
-  o+=model(d.added[0],x,y,10,V('fam'),{st:d.strand});s.setAttribute('height',y+14);s.innerHTML=o})}
+$('#rand').innerHTML=Q.map((d,i)=>`<div><h3>${d.genes.length?d.genes.map(g=>g[0]).join(', '):'no annotated gene on this strand'}</h3><div class="s">${at(d,d.added[0])}<br>${nf(d.n)} reads</div><svg id="r${i}" role="img" aria-label="Reads and added transcript, and the closest other locus of its family"></svg></div>`).join('');
+function rand(){Q.forEach((d,i)=>{const s=$('#r'+i),W=s.clientWidth,a=dir(d,0,W),r=d.family.loci[0];
+  let y=4,o=cover(d,a.x,0,W,y,30);y+=36;let[p,h]=pile(d,a,y,12,5);o+=p;y+=12*7+4;
+  const G=d.genes.slice(0,2);G.forEach(([,st,e])=>{o+=model(a.fl(e),a.x,y,10,V('ink'),{st:st==d.strand?'+':'-'});y+=15});y+=(2-G.length)*15;
+  o+=model(a.fl(d.added[0]),a.x,y,10,V('fam'),{st:'+'});y+=10;
+  if(r){const b=dir(r,0,W);o+=band(r.links,a,b,y,26);y+=26;o+=model(b.fl(r.model),b.x,y,10,r.added?V('fam'):V('ink'),{st:'+'});y+=26;o+=`<text x="0" y="${y}" style="font-size:13px"><tspan style="font-weight:600">${nm(r)}</tspan> <tspan class="t">${at(r,r.model)}</tspan></text><text class="t" x="0" y="${y+17}" style="font-size:13px">${away(d,d.added[0],r)}, ${nf(r.n)} reads, ${shr(r)}</text>`;y+=26;o+=cover(r,b.x,0,W,y,24);y+=29;[p,h]=pile(r,b,y,8,5);o+=p;y+=8*7}
+  s.setAttribute('height',y+14);s.innerHTML=o})}
 // ---- the same reads at two copies
 $('#pairs').innerHTML=D.loci.pairs.map((p,i)=>`<div class="g2" style="margin-bottom:22px">${p.copies.map((c,j)=>`<div><h3>${c.name}</h3><div class="s">${c.chrom}:${nf(c.start)}–${nf(c.end)}, strand ${c.strand}, ${c.primaries} primary alignments</div><svg id="p${i}${j}" role="img" aria-label="Shared reads at ${c.name}"></svg></div>`).join('')}</div>`).join('');
 function pairs(){D.loci.pairs.forEach((p,i)=>p.copies.forEach((c,j)=>{const s=$(`#p${i}${j}`),W=s.clientWidth,f=scale(c,0,W),x=c.strand=='+'?f:Object.assign(q=>W-f(q),{lim:[0,W]}),fl=e=>c.strand=='+'?e:[...e].reverse().map(([a,b])=>[b,a]);
   let o=model(fl(c.exons),x,2,12,V('ink'),{st:'+'}),y=22;c.reads.forEach(([e,sec])=>{o+=model(fl(e),x,y,7,V('base'),{hol:sec});y+=10});s.setAttribute('height',y);s.innerHTML=o}))}
 // ---- charts
 const L=['0','1–2','3–4','5–9','10–19','20 or more'];
-function dep(){const s=$('#dep'),W=s.clientWidth,sm=W<700,l=sm?76:120,h=34,mx=tot('genes',0,1),x=v=>v/mx*(W-l-(sm?4:185));let o='';
-  L.forEach((n,i)=>{const y=i*h+4,g=tot('genes',i,i+1),a=tot('off',i,i+1),b=tot('dna',i,i+1),c=tot('either',i,i+1);o+=`<g><title>${n} reads: ${nf(g)} genes, ${nf(a)} with a transcript without either step, ${nf(b)} with family-wise assembly, ${nf(c)} with one of the two</title><text x="0" y="${y+16}">${n}</text><rect x="${l}" y="${y}" width="${x(a)}" height="22" fill="${V('base')}"/><rect x="${l+x(a)}" y="${y}" width="${Math.max(1.5,x(b-a))}" height="22" fill="${V('fam')}"/><rect x="${l+x(b)}" y="${y}" width="${Math.max(1.5,x(c-b))}" height="22" fill="${V('def')}"/><rect x="${l+x(c)+.7}" y="${y+.7}" width="${Math.max(0,x(g-c)-1.4)}" height="20.6" fill="none" stroke="${V('base')}" stroke-width="1.4"/>${sm?'':`<text class="t" x="${l+x(g)+8}" y="${y+16}">${nf(a)} + ${nf(b-a)} + ${nf(c-b)} of ${nf(g)}</text>`}</g>`});
-  s.setAttribute('height',L.length*h);s.innerHTML=o}
+function dep(){const s=$('#dep'),W=s.clientWidth,sm=W<700,l=sm?76:120,h=sm?52:36,r=sm?4:120,w=W-l-r;let o=sm?'':`<text class="t" x="0" y="12">Reads</text><text class="t" x="${W}" y="12" text-anchor="end">Genes</text>`;
+  for(const k of[0,25,50,75,100])o+=`<text class="t" x="${l+w*k/100}" y="12" text-anchor="${k?k<100?'middle':'end':'start'}">${k}\u00a0%</text>`;
+  L.forEach((n,i)=>{const y=i*h+22,g=tot('genes',i,i+1),a=tot('off',i,i+1),b=tot('dna',i,i+1),c=tot('either',i,i+1),X=v=>l+v/g*w,part=(p,q,col,ink)=>{const d=X(q)-X(p);return`<rect x="${X(p)}" y="${y}" width="${Math.max(1.5,d-1)}" height="24" fill="${V(col)}"/>`+(d>34?`<text x="${(X(p)+X(q))/2}" y="${y+17}" text-anchor="middle" style="fill:${ink};font-weight:600">${pc(q-p,g)}</text>`:'')};
+   o+=`<g><title>${n} reads: ${nf(g)} genes, ${nf(a)} with a transcript without either step, ${nf(b)} with family-wise assembly, ${nf(c)} with one of the two</title><text x="0" y="${y+17}">${n}</text>${part(0,a,'base','#12191c')}${part(a,b,'fam','#fff')}${part(b,c,'def','#fff')}<rect x="${X(c)+.7}" y="${y+.7}" width="${Math.max(0,X(g)-X(c)-1.4)}" height="22.6" fill="none" stroke="${V('base')}" stroke-width="1.4"/>${X(g)-X(c)>34?`<text x="${(X(c)+X(g))/2}" y="${y+17}" text-anchor="middle">${pc(g-c,g)}</text>`:''}<text class="t" x="${W}" y="${sm?y+38:y+17}" text-anchor="end">${nf(g)}${sm?' genes':''}</text></g>`});
+  s.setAttribute('height',L.length*h+24);s.innerHTML=o}
 const N={A119b:'Human testis A119b','HG002_kinnex.t2t':'Human HG002',OR6737:'Gorilla testis',GGO_KB3781_fib_mm:'Gorilla fibroblast',PTR_mm:'Chimpanzee testis',PTR_AG18354_lcl_mm:'Chimpanzee lymphoblast',PPA_mm:'Bonobo testis',PPA_PR00251_fib_mm:'Bonobo fibroblast',PPY_mm:'Bornean orangutan testis',PPY_AG05252_fib_mm:'Bornean orangutan fibroblast',PAB_mm:'Sumatran orangutan testis',PAB_AG06213_fib_mm:'Sumatran orangutan fibroblast'};
 const E=Object.keys(N).map(k=>[N[k],D.step[k].effect]),P=(e,k)=>k?(e.base.exact+e.added.exact)/(e.base.spliced+e.added.spliced):e.base.exact/e.base.spliced;
 const F4=Object.keys(D.after).map(k=>[N[k],D.after[k],D.step[k].effect]);
 function dots(id,P){const s=$(id),W=s.clientWidth,sm=W<700,l=sm?0:210,gap=sm?24:60,w=(W-l-gap)/2-(sm?0:8),h=sm?44:32,t=44;let o='';   // two panels: [title, max, row => [[value, colour, name]...], format, ticks]
   P.forEach(([n,mx,f,q,tk],j)=>{const a=l+j*(w+gap),x=v=>a+v/mx*w;o+=`<text x="${a}" y="13" style="font-size:${sm?11.5:14}px">${n}</text>`;for(const k of tk)o+=`<line x1="${x(k)}" x2="${x(k)}" y1="${t-6}" y2="${t+F4.length*h}" stroke="${V('line')}"/><text class="t" x="${x(k)}" y="${t-12}" text-anchor="${k?'end':'start'}">${q(k)}</text>`;
-   F4.forEach((r,i)=>{const y=t+i*h+h/2+(sm?7:0),v=f(r),u=v.map(z=>x(z[0]));if(!j)o+=`<text x="0" y="${sm?y-14:y+5}">${r[0]}</text>`;o+=`<g><title>${r[0]}: ${v.map(z=>`${q(z[0],1)} ${z[2]}`).join(', ')}</title><line x1="${Math.min(...u)}" x2="${Math.max(...u)}" y1="${y}" y2="${y}" stroke="${V('base')}" stroke-width="2"/>${v.map((z,m)=>m?`<circle cx="${u[m]}" cy="${y}" r="5" fill="none" stroke="${V(z[1])}" stroke-width="2.4"/>`:`<circle cx="${u[m]}" cy="${y}" r="4" fill="${V(z[1])}"/>`).join('')}</g>`})});
+   F4.forEach((r,i)=>{const y=t+i*h+h/2+(sm?7:0),v=f(r),u=v.map(z=>x(z[0])),ly=m=>v.length>2?y+(m-1)*7:y;if(!j)o+=(v.length>2&&!sm?`<line x1="0" x2="${W}" y1="${y+h/2}" y2="${y+h/2}" stroke="${V('line')}"/>`:'')+`<text x="0" y="${sm?y-14:y+5}">${r[0]}</text>`;o+=`<g><title>${r[0]}: ${v.map(z=>`${q(z[0],1)} ${z[2]}`).join(', ')}</title>${v.length>2?'':`<line x1="${Math.min(...u)}" x2="${Math.max(...u)}" y1="${y}" y2="${y}" stroke="${V('base')}" stroke-width="2"/>`}${v.map((z,m)=>m&&v.length<3?`<circle cx="${u[m]}" cy="${y}" r="5" fill="none" stroke="${V(z[1])}" stroke-width="2.4"/>`:`<circle cx="${u[m]}" cy="${ly(m)}" r="4" fill="${V(z[1])}"/>`).join('')}</g>`})});
   s.setAttribute('height',t+F4.length*h+4);s.innerHTML=o}
 const three=(a,b,c)=>[[a,'base','without either step'],[b,'fam','with family-wise assembly'],[c,'def','with the default step']],two=(r,k)=>[[r[1].before[k],'base','as called'],[r[1].after[k],'fam','after family-wise assembly']],dec=(v,e)=>v.toFixed(e?3:1);
 const fam=()=>dots('#fam',[['Precision',1,r=>two(r,'precision'),dec,[0,.5,1]],['Recall',1,r=>two(r,'recall'),dec,[0,.5,1]]]);

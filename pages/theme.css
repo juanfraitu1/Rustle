@@ -1,0 +1,78 @@
+/* Shared look of every tab. site.py links this file as the last stylesheet of each page, so a page keeps its own layout
+   and takes its type, ground, lines, controls and tool colours from here. Same tool = same colour on every tab. */
+:root:root:root{
+  color-scheme:light dark;
+  --t-bg:light-dark(#fff,#101416); --t-ink:light-dark(#12191c,#e9eef0); --t-soft:light-dark(#526067,#a3b0b6);
+  --t-line:light-dark(#d9e0e3,#2b3539); --t-fill:light-dark(#f0f4f5,#192023); --t-acc:light-dark(#0b6b74,#5cc4cc);
+  --flair:light-dark(#1baf7a,#199e70); --isoquant:light-dark(#8a5cd6,#a07be6); --rustle:light-dark(#2a78d6,#3987e5); --stringtie:light-dark(#eb6834,#d95926);
+  --t-sans:"Hanken Grotesk",system-ui,sans-serif; --t-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  /* the names the pages use */
+  --bg:var(--t-bg); --paper:var(--t-bg); --panel:var(--t-bg); --surface:var(--t-bg);
+  --surface-2:var(--t-fill); --track:var(--t-fill); --band:var(--t-fill); --zone:var(--t-fill); --card:var(--t-fill);
+  --ink:var(--t-ink); --fg:var(--t-ink); --ink-soft:var(--t-soft); --ink2:var(--t-soft); --soft:var(--t-soft); --muted:var(--t-soft); --mute:var(--t-soft); --mut:var(--t-soft);
+  --line:var(--t-line); --rule:var(--t-line); --grid:var(--t-line);
+  --accent:var(--t-acc); --link:var(--t-acc); --cob:var(--t-acc); --cobi:var(--t-acc);
+  --display:var(--t-sans); --body:var(--t-sans); --sans:var(--t-sans); --mono:var(--t-mono);
+}
+:root:root:root[data-theme=light]{color-scheme:light}
+:root:root:root[data-theme=dark]{color-scheme:dark}
+html body{background:var(--t-bg);color:var(--t-ink);font-family:var(--t-sans);font-size:16px;line-height:1.5}
+html body :is(h1,h2,h3,h4,button,select,input,text,.big,.chip){font-family:var(--t-sans)}
+html body h1{font-size:clamp(26px,2.6vw,34px);line-height:1.12;font-weight:650;letter-spacing:-.012em;max-width:34ch;text-wrap:balance}
+html body h2{font-size:21px;line-height:1.25;font-weight:650;text-wrap:balance}
+html body h3{font-weight:650;text-transform:none;letter-spacing:0}
+a{color:var(--t-acc);text-underline-offset:.15em}
+code,pre{font-family:var(--t-mono)}
+.kicker,.eyebrow{font:400 14px/1.4 var(--t-sans);letter-spacing:0;text-transform:none;color:var(--t-soft)}
+:focus-visible{outline:2px solid var(--t-acc);outline-offset:2px}
+
+/* one gutter and one left edge for all pages */
+html{--gut:clamp(16px,2.4vw,36px)}
+html body>main{margin-inline:0;padding:28px var(--gut) 64px}
+html body:has(>main){padding:0}
+html body:not(:has(>:is(main,section,header,nav,.band))){padding:28px var(--gut) 64px;margin-inline:0}
+html body>header:has(+main){padding:28px var(--gut) 0;margin-inline:0}
+html body>header:not(#side)+main{padding-top:0}
+html body>:is(section,header,.band,nav),html body .sub .band{padding-inline:var(--gut)}
+html body :is(.in,.wrap){margin-inline:0;max-width:1400px}
+
+/* controls: a choice is a filled ink button, a page inside a tab is an underlined word */
+html body :is(button:not(nav *),select){border-color:var(--t-line)}
+html body button[aria-pressed=true]{background:var(--t-ink);color:var(--t-bg);border-color:var(--t-ink)}
+html body button:not([aria-pressed=true],[aria-selected=true]):hover{color:var(--t-ink);background:var(--t-fill)}
+html body nav :is(a[aria-current=page],button[aria-selected=true]){color:var(--t-ink);border-bottom-color:var(--t-ink)}
+
+/* tables and charts sit on the page, not in a frame */
+html body main>section>.card,html body main>.card{border:0;border-radius:0;padding:0}
+html body th{text-transform:none;letter-spacing:0}
+
+/* trees */
+html body>header:has(+.scroll),html body>header.band{background:none;color:var(--t-ink);padding-bottom:12px}
+html body>header.band p{color:var(--t-soft)}
+.board .track:has(>.val){margin-right:10.5em}.track>.val{left:100%;right:auto;padding-left:16px;white-space:nowrap}
+html body :is(.PASS,.FAIL,.DONE){color:light-dark(#fff,#08140d)}html body .board .track{background:var(--t-fill)}
+
+/* SD genes: its sub-pages carry their own colour names */
+html body :is(#mctab,#idtab,#nmtab){--bg:var(--t-bg);--ink:var(--t-ink);--soft:var(--t-soft);--line:var(--t-line);--panel:var(--t-fill);
+  --Rustle:var(--rustle);--StringTie:var(--stringtie);--FLAIR:var(--flair);--IsoQuant:var(--isoquant);
+  --rus:var(--rustle);--st:var(--stringtie);--fl:var(--flair);--iq:var(--isoquant);font-family:var(--t-sans)}
+html body #tabs{margin-inline:0;padding:14px var(--gut) 0;gap:0 22px;border-bottom:1px solid var(--t-line);max-width:none}
+html body #tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--t-soft);padding:8px 0;font-size:15px}
+html body #tabs button[aria-pressed=true]{color:var(--t-ink);border-bottom-color:var(--t-ink);font-weight:650}
+html body #core{margin-inline:0;padding-inline:var(--gut)}
+
+/* Assembly and Quantification: tool names over the numbers at a readable size */
+@media(min-width:1000px){html body :is(.s,.ax){grid-template-columns:minmax(0,1fr) 15.5rem}html body .ax .v{font-size:.8rem}html body .v{font-size:.88rem}}
+
+/* phones: wide tables scroll inside themselves, sub-tabs scroll in one row */
+@media(max-width:760px){
+  html body main>section>table{display:block;overflow-x:auto}html body main>section>table :is(td,th){min-width:7.5em;overflow-wrap:normal}
+  html body #tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}html body #tabs button{flex:none}
+}
+
+/* SD genes: inner pages open like every other page, no banner */
+html body .sub header{background:none;color:var(--t-ink);padding-bottom:0}
+html body .sub header p,html body .sub .figs span{color:var(--t-soft)}
+html body .sub .in{max-width:1400px}
+html body .sub .figs div{border-top:1px solid var(--t-line)}
+html body .sub :is(.figs b,.stats b){font-family:var(--t-sans);font-weight:650;font-size:clamp(24px,2.6vw,34px)}

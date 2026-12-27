@@ -7,24 +7,27 @@ import base64, os, sys
 B = os.path.dirname(os.path.abspath(__file__)) + '/'; T = B + '../tables/'
 head = open(B + 'head.html').read()
 img=lambda p,alt:'<div class="fig"><img alt="%s" src="data:image/svg+xml;base64,%s"></div>'%(alt,base64.b64encode(open(T+'fig/'+p,'rb').read()).decode())
-def row(name,sub,val,bar,txt,scale=1.0):
-    return f'<div class="row"><div><b>{name}</b><small>{sub}</small></div><div class="track"><div class="fill" style="width:{100*val/scale:.1f}%;background:var(--ok)"></div><div class="tick" style="left:{100*bar/scale:.1f}%"></div><span class="val">{txt}</span></div><div class="chip PASS">holds</div></div>'
+def row(name,sub,val,lo,hi,txt,scale=1.0,unit=''):   # lo, hi = the range fixed beforehand; hi None = no upper limit
+    assert lo <= val <= (hi or scale), name
+    goal = f'target {lo:g} to {hi:g}' if hi else f'target at least {lo:g}{unit}'
+    return (f'<div class="row"><div><b>{name}</b><small>{sub}</small></div><div class="track"><div class="fill" style="left:{100*lo/scale:.1f}%;width:{100*((hi or scale)-lo)/scale:.1f}%"></div>'
+            f'<div class="dot" style="left:{100*val/scale:.1f}%"></div><span class="end">0</span><span class="end r">{scale:g}{unit}</span><span class="val">{txt}</span></div><div class="goal">{goal}</div></div>')
 board=''.join([
- row('Species tree','accepted topology, lowest bootstrap',100,95,'100 on every branch',100),
- row('Distance ratio, chimpanzee / gorilla','from human; bar 0.65 to 0.85',0.772,0.65,'0.772'),
- row('Distance ratio, gorilla / orangutan','from human; bar 0.40 to 0.58',0.497,0.40,'0.497'),
- row('Sites grouping human + chimpanzee','of sites shared by two of human, chimpanzee, gorilla',0.650,0.50,'90,178 / 138,680 = 0.650'),
- row('Two discordant classes agree','human + gorilla v chimpanzee + gorilla',0.964,0.85,'23,802 v 24,700 = 0.964'),
- row('Nearest haplotype, same population group','another person; 294 haplotypes',0.827,0.70,'243 / 294 = 0.827'),
- row('Diversity, African / non-African','mean pairwise distance; scale 0 to 1.5',1.248,1.15,'0.092 % / 0.074 % = 1.25',1.5),
- row('Non-African clade free of African haplotypes','African haplotypes outside the clade',1.0,0.80,'84 / 84 outside'),
+ row('Species tree','accepted topology, lowest bootstrap',100,95,None,'100 on every branch',100),
+ row('Distance ratio, chimpanzee / gorilla','from human',0.772,0.65,0.85,'0.772'),
+ row('Distance ratio, gorilla / orangutan','from human',0.497,0.40,0.58,'0.497'),
+ row('Sites grouping human + chimpanzee','of sites shared by two of human, chimpanzee, gorilla',0.650,0.50,None,'90,178 / 138,680 = 0.650'),
+ row('Two discordant classes agree','human + gorilla v chimpanzee + gorilla',0.964,0.85,None,'23,802 v 24,700 = 0.964'),
+ row('Nearest haplotype, same population group','another person; 294 haplotypes',0.827,0.70,None,'243 / 294 = 0.827'),
+ row('Diversity, African / non-African','mean pairwise distance',1.248,1.15,None,'0.092 % / 0.074 % = 1.25',1.5),
+ row('Non-African clade free of African haplotypes','African haplotypes outside the clade',1.0,0.80,None,'84 / 84 outside'),
 ])
 body=f'''</head><body>
 <header class="band"><div class="wrap"><h1>Trees from 21,394 shared gene models</h1>
 <p>Gene models assembled by Rustle from one testis library in each of six apes, lifted to every genome, give the accepted primate tree and separate 300 human haplotypes by population. All six pre-registered measurements hold (register row 2563).</p></div></header>
 <section class="band"><div class="wrap"><h2>Scoreboard</h2>
 <div class="board">{board}</div>
-<div class="key"><span><i style="display:inline-block;width:2px;height:16px;background:var(--ink)"></i> pre-registered bar</span><span>bars and predictions were fixed before any sequence was read</span></div></div></section>
+<div class="key"><span><i class="kd"></i> measured</span><span><i class="kz"></i> target range, fixed before any sequence was read</span><span>a dot inside the shaded range meets its target</span></div></div></section>
 <section class="band zone"><div class="wrap"><div class="grid">
 <div class="card"><h3>Eight primates, 57.2 million aligned bases</h3>{img('apes.svg','Rooted tree: macaque, then siamang, then the two orangutans, then gorilla, then human as sister of chimpanzee and bonobo. Numbers at the branches are site concordance in per cent.')}
 <p class="why">Maximum likelihood tree of 20,985 gene models; every branch has bootstrap 100. Numbers are site concordance: 63.7 % of informative sites support human + chimpanzee.</p>

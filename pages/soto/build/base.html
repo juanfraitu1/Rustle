@@ -401,7 +401,7 @@ draw();
 <button id="v-primary" data-v="primary">Primary alignments only</button>
 </div>
 <div class="three" id="sc"></div>
-<p style="color:var(--soft);font-size:15px;margin-top:14px">Axes as on the <a href="https://claude.ai/artifact/BKZMLTF4aqfVPD3yYjcYfd#human" style="color:inherit">accuracy page</a>: precision across, sensitivity up, cut to the data in each panel, so compare the numbers and not the positions between panels. The measures are not the same as there: sensitivity here = share of expressed copies reached by any spliced transcript, correct or not; precision here = share of junctions on annotated exon boundaries.</p>
+<p style="color:var(--soft);font-size:15px;margin-top:14px">Axes as on the <a href="https://claude.ai/artifact/BKZMLTF4aqfVPD3yYjcYfd#human" style="color:inherit">accuracy page</a>: precision across, sensitivity up, both from 0 to 1 in every panel, so positions can be compared between panels. The measures are not the same as there: sensitivity here = share of expressed copies reached by any spliced transcript, correct or not; precision here = share of junctions on annotated exon boundaries.</p>
 </div></section>
 
 <section class="band alt" id="why-st"><div class="in">
@@ -462,12 +462,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let view=location.hash==='#primary'?'primary':'switches';
 const sc=document.getElementById('sc');
 sc.innerHTML=SETS.map(([k,n])=>`<figure><h3>${n}</h3><svg class="sc" id="s-${k}" role="img" aria-label="${n}: copies modeled against junction precision per tool"></svg><figcaption id="c-${k}"></figcaption></figure>`).join('');
-// axes as on the accuracy page: x = precision, y = sensitivity, both cut to the data ([low, high, step])
-const nice=vs=>{const lo=Math.min(...vs),hi=Math.max(...vs),sp=Math.max(hi-lo,(hi||1)*.05),raw=sp*1.3/5,pw=Math.pow(10,Math.floor(Math.log10(raw))),st=[1,2,5,10].map(k=>k*pw).find(k=>k>=raw-1e-12);return[Math.max(0,Math.floor((lo-sp*.15)/st)*st),Math.min(1,Math.ceil((hi+sp*.15)/st)*st),st]};
+// x = precision, y = sensitivity, 0 to 1 in every panel: panels side by side must be comparable
 function draw(){
   for(const [k] of SETS){
     const svg=document.getElementById('s-'+k),W=svg.clientWidth,Hh=svg.clientHeight,m={l:44,r:14,t:28,b:40};
-    const tot=D.sets[k].tot,AR=D.views[view].map(a=>tot.arms[a]),[X0,X1,XS]=nice(AR.map(a=>a.j)),[Y0,Y1,YS]=nice(AR.map(a=>a.m/tot.ex));let g='';
+    const tot=D.sets[k].tot,[X0,X1,XS]=[0,1,.2],[Y0,Y1,YS]=[0,1,.2];let g='';
     const x=v=>m.l+(v-X0)/(X1-X0)*(W-m.l-m.r),y=v=>Hh-m.b-(v-Y0)/(Y1-Y0)*(Hh-m.t-m.b);
     for(let v=X0;v<=X1+1e-9;v+=XS)g+=`<line x1="${x(v)}" x2="${x(v)}" y1="${m.t}" y2="${Hh-m.b}" stroke="${css('line')}"/><text x="${x(v)}" y="${Hh-m.b+18}" text-anchor="middle" font-size="13" fill="${css('soft')}">${v.toFixed(XS<.1?2:1)}</text>`;
     for(let v=Y0;v<=Y1+1e-9;v+=YS)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="${css('line')}"/><text x="${m.l-6}" y="${y(v)+4}" text-anchor="end" font-size="13" fill="${css('soft')}">${v.toFixed(YS<.1?2:1)}</text>`;
@@ -482,11 +481,10 @@ function draw(){
       for(const c of cand){const x0=c[2]==='start'?p.cx+c[0]:p.cx+c[0]-w,y0=p.cy+c[1]-hh+3,b=[x0,y0,x0+w,y0+hh];
         if(x0<m.l||x0+w>W)continue;
         if(!boxes.some(q=>b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1])){pick=c;boxes.push(b);break;}}
-      g+=`<circle cx="${p.cx}" cy="${p.cy}" r="${p.t==='Rustle'?8:6.5}" fill="${css(p.t)}"/><text x="${p.cx+pick[0]}" y="${p.cy+pick[1]}" text-anchor="${pick[2]}" font-size="15" font-weight="600" fill="${css(p.t)}">${p.t}</text>`;
+      g+=`<circle cx="${p.cx}" cy="${p.cy}" r="6.5" fill="${css(p.t)}"/><text x="${p.cx+pick[0]}" y="${p.cy+pick[1]}" text-anchor="${pick[2]}" font-size="15" font-weight="600" fill="${css(p.t)}">${p.t}</text>`;
     }
     svg.innerHTML=g;
-    const r=tot.arms[D.views[view][0]];
-    document.getElementById('c-'+k).textContent=`${D.sets[k].fams.length} families, ${tot.ex} expressed copies. Copies reached: Rustle ${r.m}, StringTie ${tot.arms.StringTie.m}. Junction precision: Rustle ${r.j.toFixed(2)}, StringTie ${tot.arms.StringTie.j.toFixed(2)}.`;
+    document.getElementById('c-'+k).textContent=`${D.sets[k].fams.length} families, ${tot.ex} expressed copies. Copies reached and junction precision: ${D.views[view].map((a,i)=>`${T[i]} ${tot.arms[a].m}, ${tot.arms[a].j.toFixed(2)}`).sort().join('; ')}.`;
   }
 }
 function table(id,k){

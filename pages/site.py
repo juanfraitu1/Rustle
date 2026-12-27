@@ -23,5 +23,18 @@ q = subprocess.run([py, f'{H}/check.py', '--line'], capture_output=True, text=Tr
 s, n = re.subn(r'(<!--measured-->).*?(<!--/measured-->)', lambda m: m.group(1) + q.stdout.strip() + m.group(2) if q.returncode == 0 else m.group(0), s, flags=re.S); assert n == 1, 'marker <!--measured--> not in steps/index.html'
 if q.returncode: print('no git history (shallow clone or download): the "not yet rerun" line is kept as committed', file=sys.stderr)
 open(f'{OUT}/index.html', 'w').write(s)
+# one look for every tab: theme.css is the last stylesheet of each page; a page in a frame follows the light / dark choice of the page around it
+shutil.copy(f'{H}/theme.css', OUT)
+FONT = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=IBM+Plex+Mono:wght@400;500&display=swap'
+FOLLOW = ("<script>try{const r=document.documentElement,p=parent.document.documentElement;if(p!==r){const f=()=>{const t=p.dataset.theme;"
+          "if(t)r.dataset.theme=t;else delete r.dataset.theme};f();new MutationObserver(f).observe(p,{attributeFilter:['data-theme']})}}catch(e){}</script>")
+for d, _, fs in os.walk(OUT):
+    for f in fs:
+        if not f.endswith('.html'): continue
+        p = os.path.join(d, f); t = open(p).read()
+        t = re.sub(r'<link[^>]*fonts\.googleapis\.com/css2[^>]*>\n?', '', t)
+        i = t.index('</head>')
+        css = os.path.relpath(f'{OUT}/theme.css', d)
+        open(p, 'w').write(f'{t[:i]}<link rel="stylesheet" href="{FONT}"><link rel="stylesheet" href="{css}">{FOLLOW}\n{t[i:]}')
 for d, _, fs in sorted(os.walk(OUT)):
     for f in sorted(fs): p = os.path.join(d, f); print(hashlib.sha256(open(p, 'rb').read()).hexdigest(), os.path.relpath(p, OUT))

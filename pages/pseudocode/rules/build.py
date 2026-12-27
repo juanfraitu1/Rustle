@@ -61,7 +61,8 @@ def change(on, off, T):    # percent change of (wrong, correct) per dataset when
 def fmt(v): return '0' if abs(v) < 0.05 else f'{v:+.0f}%'.replace('-', '−') if abs(v) >= 9.95 else f'{v:+.1f}%'.replace('-', '−')
 def cell(vals, good):     # large: middle of the three real datasets; small: of the three simulated ones
     sim, m = statistics.median(vals[:3]), statistics.median(vals[3:]); c = 'z' if fmt(m) == '0' else 'g' if (m < 0) == good else 'b'
-    return f'<td class="{c}"><b>{fmt(m)}</b><i style="width:{min(100, abs(m)):.0f}%"></i><small>{fmt(sim)}</small></td>'
+    side = ('l' if m < 0 else 'r') + (' cut' if abs(m) > 100 else '')
+    return f'<td class="{c}"><b>{fmt(m)}</b><i class="{side}" style="--w:{min(100, abs(m)) / 2:.2f}%"></i><small>{fmt(sim)}</small></td>'
 MARK = {'y': ('●', 'yes'), 's': ('◐', 'similar'), 'n': ('–', 'no'), '?': ('?', 'not checked')}
 marks = lambda s: ''.join(f'<td class="k" title="{MARK[x][1]}"><span aria-label="{MARK[x][1]}">{MARK[x][0]}</span></td>' for x in s)
 assert all(len(r[5]) == 3 and set(r[5]) <= set(MARK) for _, _, g in GROUPS for r in g)
@@ -76,7 +77,7 @@ for title, unit, g in GROUPS:
         print(f'{r[0]:34}', 'wrong', fmt(statistics.median(v[0] for v in e[3:])), 'correct', fmt(statistics.median(v[1] for v in e[3:])), ' '.join(f'{v[0]:+.1f}/{v[1]:+.1f}' for v in e))
 nrules = sum(len(g) for *_, g in GROUPS)
 head_cells = '<th>Rule</th><th>Wrong transcripts</th><th>Correct transcripts</th><th class="k">String&shy;Tie</th><th class="k">FLAIR</th><th class="k">Iso&shy;Quant</th>'
-main = (f'<h2>Each rule, switched on with all the others on</h2><p class="key"><span class="g">better</span> <span class="b">worse</span> Large: real reads. Small: simulated reads. Middle of three datasets each. Other tools: ● has it, ◐ similar, – no, ? not checked.</p>'
+main = (f'<h2>Each rule, switched on with all the others on</h2><p class="key"><span class="g">better</span> <span class="b">worse</span> Bars: left of the line = fewer transcripts, right = more; the half width is 100 %, and ▸ marks a longer bar that is cut. Bar and large number: real reads. Small number: simulated reads. Middle of three datasets each. Other tools: ● has it, ◐ similar, – no, ? not checked.</p>'
         f'<div class="card scroll"><table class="rt"><thead><tr>{head_cells}</tr></thead><tbody>{body}</tbody></table></div>')
 bar = lambda p, c: f'<i style="width:{100 * p:.1f}%;background:var(--{c})"></i>'
 allr = '<h2>All rules together</h2><div class="card scroll"><table class="rt tot"><thead><tr><th></th><th>Precision, no rule → all</th><th>Correct transcripts</th></tr></thead><tbody>'
@@ -105,8 +106,8 @@ o = [l.rstrip('\n').split('\t') for l in open(f'{R}/others.tsv') if not l.starts
 oth = ('<details><summary>What the other assemblers do</summary><div class="scroll"><table class="dt"><thead><tr><th>Rule</th><th>StringTie -L</th><th>FLAIR</th><th>IsoQuant</th></tr></thead><tbody>'
        + ''.join('<tr><td><b>' + r[0] + '</b></td>' + ''.join(f'<td>{x}</td>' for x in r[1:]) + '</tr>' for r in o) + '</tbody></table></div></details>')
 css = ('<style>main{max-width:1400px;gap:1.6rem}p,footer{max-width:75ch}section{gap:.7rem}h2{margin-top:1rem}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:.5rem .6rem;border-bottom:1px solid var(--line)}tbody tr:last-child td{border-bottom:0}th{font-weight:600;font-size:.85rem;color:var(--muted)}'
-       '.rt td:first-child{width:44%}.rt p{margin:.1rem 0 0;color:var(--muted);font-size:.88rem;line-height:1.35}.rt small{display:block;color:var(--muted);font-size:.82rem}.rt td>b{font-variant-numeric:tabular-nums}.rt td>i{display:block;height:5px;border-radius:3px;margin:.25rem 0;min-width:1px;background:currentColor}'
-       '.rt .g>b,.rt .g>i,.key .g{color:var(--accent)}.rt .b>b,.rt .b>i,.key .b{color:var(--warn)}.rt .z>b{color:var(--muted)}.rt .z>i{visibility:hidden}.rt .k{text-align:center;width:4rem}.rt td.k{color:var(--muted)}'
+       '.rt td:first-child{width:44%}.rt p{margin:.1rem 0 0;color:var(--muted);font-size:.88rem;line-height:1.35}.rt small{display:block;color:var(--muted);font-size:.82rem}.rt td>b{font-variant-numeric:tabular-nums}.rt td>i{display:block;position:relative;height:9px;margin:.25rem 0;max-width:16rem;background:linear-gradient(var(--muted),var(--muted)) 50% 0/1px 100% no-repeat}.rt td>i::before{content:"";position:absolute;top:1px;height:7px;width:max(var(--w),1px);background:currentColor}.rt td>i.l::before{right:50%}.rt td>i.r::before{left:50%}.rt td>i.cut::after{content:"▸";position:absolute;left:100%;top:-6px;font:normal 14px/20px var(--body)}'
+       '.rt .g>b,.rt .g>i,.key .g{color:var(--accent)}.rt .b>b,.rt .b>i,.key .b{color:var(--warn)}.rt .z>b{color:var(--muted)}.rt .z>i::before{content:none}.rt .k{text-align:center;width:4rem}.rt td.k{color:var(--muted)}'
        '.rt .h th{padding-top:1.5rem;color:var(--ink);font:500 1.05rem/1.2 var(--display);border-bottom:2px solid var(--line)}.rt .h span{font:400 .85rem var(--body);color:var(--muted);margin-left:.4rem}.tot .pp i{display:block;height:5px;border-radius:3px;margin:3px 0}.tot td:first-child{width:30%}'
        '.key{margin:0;color:var(--muted);font-size:.9rem}.key .g,.key .b{font-weight:600;margin-right:.4rem}details{background:var(--panel);border:1px solid var(--line);border-radius:8px}summary{cursor:pointer;padding:.8rem .9rem;font-weight:600}.dt{font-size:.82rem;min-width:44rem}.dt td{font-variant-numeric:tabular-nums}.dt .mu{color:var(--muted)}'
        '@media(max-width:640px){.card{padding:.3rem}.rt{font-size:.88rem}th,td{padding:.45rem .35rem}.rt .k{width:auto}.rt td:first-child{width:38%}.rt small{font-size:.75rem}.rt th{font-size:.75rem}.rt p{font-size:.8rem}}</style>')

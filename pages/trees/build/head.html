@@ -24,11 +24,11 @@ header p{color:#dfe6ff}
 .scroll{overflow-x:auto;display:flex;gap:18px;white-space:nowrap;padding-block:12px;border-bottom:1px solid var(--line)}
 .scroll a{flex:none;color:var(--cobi);text-decoration:none;font-weight:600}
 .board{display:grid;gap:6px;margin-top:18px}
-.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 10em;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .row b{font-weight:600}
 .row small{display:block;color:var(--mute);font-size:13px}
 .track{position:relative;height:22px;background:light-dark(#f4f6fb,#1a2038);border-radius:3px}
-.fill{position:absolute;inset:0 auto 0 0;border-radius:3px}
+.fill{position:absolute;top:0;bottom:0;border-radius:3px;background:color-mix(in srgb,var(--ok) 30%,transparent)}.dot{position:absolute;top:3px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--ink)}.end{position:absolute;top:22px;left:0;font-size:12px;line-height:16px;color:var(--mute)}.end.r{left:auto;right:0}.goal{font-size:13px;color:var(--mute)}.board .row{padding-bottom:16px}.kd{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--ink)}.kz{display:inline-block;width:24px;height:12px;border-radius:3px;background:color-mix(in srgb,var(--ok) 30%,transparent)}
 .tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
 .ren{position:absolute;top:3px;width:16px;height:16px;margin-left:-8px;border-radius:50%;border:3px solid var(--ink);background:var(--bg)}
 .val{position:absolute;right:6px;top:0;font-size:13px;line-height:22px;font-weight:600}
@@ -45,7 +45,7 @@ header p{color:#dfe6ff}
 .dots{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .dots span{padding:5px 8px;border-radius:3px;font-size:13px;font-weight:600;color:#fff}
 .big{font:600 clamp(36px,5vw,56px)/1 "Space Grotesk",sans-serif}
-@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) 5.5em}.row .track{grid-column:1/-1;grid-row:2}}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) 7em}.row .track{grid-column:1/-1;grid-row:2}}
 .fig{background:#fff;border-radius:4px;padding:10px;margin:12px 0}.fig img{display:block;width:100%;height:auto}
 table{border-collapse:collapse;font-size:14px;margin:10px 0}td,th{padding:5px 10px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}
 </style>
