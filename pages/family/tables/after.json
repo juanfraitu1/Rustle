@@ -9,13 +9,13 @@
 "genes": 21304
 },
 "added": {
-"models": 895,
+"models": 534,
 "spliced": 388,
 "exact": 11,
-"on_gene": 181,
-"genes": 176
+"on_gene": 157,
+"genes": 153
 },
-"genes_new": 128
+"genes_new": 114
 },
 "before": {
 "hit": 1420,
@@ -64,7 +64,7 @@
 "genes": 127,
 "either": 123,
 "off": 107,
-"dna": 113,
+"dna": 112,
 "on": 123,
 "FLAIR": 119,
 "IsoQuant": 57,
@@ -84,7 +84,7 @@
 "genes": 472,
 "either": 468,
 "off": 458,
-"dna": 464,
+"dna": 463,
 "on": 468,
 "FLAIR": 469,
 "IsoQuant": 282,
@@ -102,13 +102,13 @@
 "genes": 14435
 },
 "added": {
-"models": 320,
+"models": 207,
 "spliced": 167,
 "exact": 2,
-"on_gene": 72,
-"genes": 69
+"on_gene": 58,
+"genes": 56
 },
-"genes_new": 47
+"genes_new": 41
 },
 "before": {
 "hit": 160,
@@ -195,13 +195,13 @@
 "genes": 15290
 },
 "added": {
-"models": 307,
+"models": 295,
 "spliced": 273,
 "exact": 33,
-"on_gene": 186,
-"genes": 183
+"on_gene": 185,
+"genes": 182
 },
-"genes_new": 176
+"genes_new": 175
 },
 "before": {
 "hit": 11,
@@ -288,13 +288,13 @@
 "genes": 13450
 },
 "added": {
-"models": 106,
+"models": 97,
 "spliced": 78,
 "exact": 8,
-"on_gene": 58,
-"genes": 56
+"on_gene": 57,
+"genes": 55
 },
-"genes_new": 51
+"genes_new": 50
 },
 "before": {
 "hit": 9,

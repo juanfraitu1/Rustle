@@ -13,9 +13,12 @@ tables/step.json   from the runs of the Assembly tab (comparison/jobs/1_rustle.s
   transcripts and pair scores, page2.sbatch for the rest, loci.sbatch). As before, the default step's table is without the later template-switch filter.
 tables/after.json  FAMILY-WISE ASSEMBLY after MCL (RUSTLE_FAMILY_MEMBERS=dna, row 2642; four libraries): 4_after.py SCORE_DIR ../tables/after.json
   SCORE_DIR and the runs behind it: workspace r2643_family_wise_switch (one.sbatch = stage families with the switch, score.sbatch = the scores).
+  Since 27 Dec 2026, evening (user): after.json and loci.json from runs with RUSTLE_FAMILY_PRIMED_DROP=1 too (row 2649), workspace family_primed_page_2026-12-27
+  (one.sbatch = runs, scores and loci). The default step is unchanged and has no such filter.
 tables/loci.json   3_loci.py LEDGER.tsv BAM dna.final.gtf default.final.gtf FLAIR.gtf ISOQUANT.gtf STRINGTIE.gtf dna.fam.copies.tsv GENOME.fa OUT.json   (pysam, minimap2, parasail, FAMTRUTH on PYTHONPATH; about 1 min; A119b)
   Only reads and annotated genes on the strand of the locus are kept (user, 27 Dec 2026).
   read tracks: the browser loci (VIEW, PAIRS at the top, picked), and twelve added transcripts (first by md5 of the name, not picked). At most 40 reads each.
+  "The same reads at two copies": only reads that touch an annotated exon of the gene (27 Dec 2026; PRY had 24 intronic ones, 20 internally primed at one run of A).
   The other loci of each family (user, 27 Dec 2026: "just one locus looks like normal assembly"): key "family", 4 in the browser, 1 in the random examples, 14 reads each.
   Bands and "x of y exons shared": exons.py, exon against exon (user, 27 Dec 2026); a whole-transcript alignment stops at the first missing exon.
   FLAIR = mm/a1/fl_par, IsoQuant = mm/a1/iq_sec, StringTie = advisor_share/assembler_plot_2026-11-10.

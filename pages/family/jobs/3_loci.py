@@ -3,7 +3,7 @@
 view   = the loci of the browser: the gene, its reads, the transcripts of every tool
          family = the other loci: members of the same family in dna.fam.copies.tsv (default step: the relative Rustle names), at most NREL, loci of the
          assembly before added ones, then by matching bases (minimap2 asm20, transcript v transcript); links, match, aligned, shared = exon against exon (exons.py)
-pairs  = the same reads at two copies: filled where the alignment is primary, outlined where it is secondary with the same ms score
+pairs  = the same reads at two copies, those that touch an annotated exon of the gene: filled where the alignment is primary, outlined where it is secondary with the same ms score
 added = by family-wise assembly after MCL (dna.final.gtf, RUSTLE_FAMILY_MEMBERS=dna); default = added by the default step (default.final.gtf)
 random = 12 of the transcripts in added, the first 12 by md5 of their id (no choice by hand)
 Reads are primary alignments, exon blocks only (deletions closed). At most MAXR are kept for drawing: first those with all introns of a transcript shown
@@ -123,14 +123,16 @@ for p in PAIRS:
     w = []
     for n in p:
         c, st, core = place(n); m = int(.05 * (core[1] - core[0])); a, b = core[0] - m, core[1] + m; q = {}
+        ex = famtruth._union([g for g in GENES.values() if g['name'] == n and g['chrom'] == c][0]['exons'])
         for x in B.fetch(c, *core):
             if x.is_supplementary or rst(x) != st: continue
-            q.setdefault(x.query_name, (blocks(x), x.get_tag('ms'), x.is_secondary))
-        w.append((n, c, st, a, b, q))
+            e = blocks(x)   # not a read that lies wholly in an intron: PRY has 24, 20 of them internally primed at one run of A in the genome
+            if any(ov(e, *y) for y in ex): q.setdefault(x.query_name, (e, x.get_tag('ms'), x.is_secondary))
+        w.append((n, c, st, a, b, q, ex))
     s, t = w[0][5], w[1][5]; names = [n for n in s if n in t and s[n][1] == t[n][1] and s[n][2] != t[n][2]]; prim = lambda q: sum(not v[2] for v in q.values())
     names.sort(key=lambda n: (s[n][2], s[n][0][0][0]))
-    D['pairs'].append(dict(shared=len(names), copies=[dict(name=n, chrom=c, strand=st, start=a, end=b, primaries=prim(q), exons=[[x - a, y - a] for x, y in famtruth._union([g for g in GENES.values() if g['name'] == n and g['chrom'] == c][0]['exons'])],
-        reads=[[[[x - a, y - a] for x, y in q[r][0]], int(q[r][2])] for r in names[:MAXR]]) for n, c, st, a, b, q in w]))
+    D['pairs'].append(dict(shared=len(names), copies=[dict(name=n, chrom=c, strand=st, start=a, end=b, primaries=prim(q), exons=[[x - a, y - a] for x, y in ex],
+        reads=[[[[x - a, y - a] for x, y in q[r][0]], int(q[r][2])] for r in names[:MAXR]]) for n, c, st, a, b, q, ex in w]))
 for t in sorted(fam, key=lambda t: hashlib.md5(t.encode()).hexdigest())[:12]:
     c, st, e, _ = R[t]; d = locus('', c, st, (e[0][0], e[-1][1]), True, [e]); family(t, d, 1)
     for k in ('FLAIR', 'IsoQuant', 'StringTie', 'off', 'default'): d.pop(k)
