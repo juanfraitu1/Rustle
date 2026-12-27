@@ -22,6 +22,8 @@
 //!           covers half of the relative's frame, the frame is >= FRAME of the model and no exon is shared with a spliced transcript of FINAL
 //!           (STRONG of both frames when one is, outside the frame); or the alignment covers STRONG of both frames and the relative is a spliced
 //!           FINAL gene (an intact intronless copy, whatever the length of its UTRs);
+//! With --dna (row 2642) the relative is found by DNA alone: the spliced sequence aligns (minimap2 asm20) over half of the candidate and
+//! >= MIN_DNA bp, for an unspliced one (>= MIN_READS reads, no exon shared with a spliced transcript) over half of the relative too.
 //!   best    no better kept one of its kind overlaps half of the shorter (reads, capped at MIN_READS; then bases aligned to the relative).
 //! The genome-wide rules drop these models because one read, or an unspliced pile, is weak evidence by itself; a transcribed relative is the
 //! second evidence.
@@ -44,6 +46,7 @@ const NEAR: usize = 5; // candidates per place that are compared
 const MIN_AA: usize = 80;
 const FRAME: f64 = 0.25;
 const STRONG: f64 = 0.8;
+const MIN_DNA: i64 = 300;
 
 /// A transcript; exons 0-based half-open, `contig` an index into the BAM's contigs.
 #[derive(Clone, Debug, Default)]
@@ -576,6 +579,7 @@ struct Family<'a> {
     genes: &'a [Model],
     tmp: &'a str,
     threads: &'a str,
+    dna: bool,
 }
 
 impl Family<'_> {
@@ -642,12 +646,15 @@ impl Family<'_> {
     fn by_sequence(&self) -> Result<Vec<Option<Relative>>> {
         let mut best: Vec<Option<Relative>> = vec![None; self.cand.len()];
         let [q, d] = ["q.fa", "d.fa"].map(|x| format!("{}/{x}", self.tmp));
-        if !fasta(&q, rows('c', self.cand, |m| m.tx.exons.len() > if m.tx.reads > 1 { 1 } else { 2 }, |m| &m.seq))? {
+        let chain: fn(&Model) -> bool = |m| m.tx.exons.len() > if m.tx.reads > 1 { 1 } else { 2 };
+        let any: fn(&Model) -> bool = |m| if m.tx.spliced() { m.tx.reads > 1 || m.tx.exons.len() > 2 } else { m.tx.reads >= MIN_READS && m.piece == 0 };
+        if !fasta(&q, rows('c', self.cand, if self.dna { any } else { chain }, |m| &m.seq))? {
             return Ok(best);
         }
         fasta(&d, rows('t', self.genes, |_| true, |m| &m.seq).chain(rows('c', self.cand, |m| m.tx.spliced(), |m| &m.seq)))?;
         let mut map = Command::new("minimap2")
-            .args(["-x", "map-ont", "-k13", "-c", "--for-only", "-N", "50", "-p", "0.1", "-t", self.threads, &d, &q])
+            .args(if self.dna { &["-x", "asm20"][..] } else { &["-x", "map-ont", "-k13"] })
+            .args(["-c", "--for-only", "-N", "50", "-p", "0.1", "-t", self.threads, &d, &q])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -675,7 +682,8 @@ impl Family<'_> {
             let (iv, s) = (rustle::merge_ivs(h.iter().map(|x| x.1).collect()), &self.cand[i].seq);
             let n = length(&iv);
             let unmasked: usize = iv.iter().map(|x| s[x.0 as usize..x.1 as usize].iter().filter(|c| c.is_ascii_uppercase()).count()).sum();
-            if n as f64 >= HALF * s.len() as f64 && unmasked as f64 >= HALF * n as f64 {
+            let similar = !self.dna || n >= MIN_DNA && (self.cand[i].tx.spliced() || n as f64 >= HALF * self.locus(r).len() as f64);
+            if similar && n as f64 >= HALF * s.len() as f64 && unmasked as f64 >= HALF * n as f64 {
                 best[i] = best[i].take().max(Some((false, n, self.locus(r).id.clone())));
             }
         }
@@ -684,6 +692,9 @@ impl Family<'_> {
 
     /// The sequence test counts only for candidates that fail the protein test; both run at the same time.
     fn relatives(&self) -> Result<Vec<Option<Relative>>> {
+        if self.dna {
+            return self.by_sequence();
+        }
         let (protein, sequence) = rayon::join(|| self.by_protein(), || self.by_sequence());
         Ok(protein?.into_iter().zip(sequence?).map(|(p, s)| p.or(s)).collect())
     }
@@ -726,7 +737,7 @@ fn new_ids<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
     .collect()
 }
 
-pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &str, threads: usize) -> Result<()> {
+pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &str, threads: usize, dna: bool) -> Result<()> {
     let fa = IndexedFasta::open(genome).with_context(|| format!("open {genome} and its .fai"))?;
     let with_reads: FxHashSet<String> = rustle::bam::contig_record_counts(bam)?.into_iter().filter(|c| c.1 != Some(0)).map(|c| c.0).collect();
     let mut contigs = super::contigs_of(bam)?;
@@ -763,7 +774,7 @@ pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &st
     }
     let tmp = format!("{out}.d{}", std::process::id());
     std::fs::create_dir(&tmp).with_context(|| format!("create {tmp}"))?;
-    let rel = Family { cand: &near, genes: &genes, tmp: &tmp, threads: &threads.to_string() }.relatives();
+    let rel = Family { cand: &near, genes: &genes, tmp: &tmp, threads: &threads.to_string(), dna }.relatives();
     let _ = std::fs::remove_dir_all(&tmp);
     let rel = rel?;
     let tx: Vec<&Tx> = near.iter().map(|m| &m.tx).collect();
@@ -780,7 +791,7 @@ pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &st
     }
     rustle::put_file(out, &text)?;
     let mono = kept.iter().filter(|&&i| !tx[i].spliced()).count();
-    println!("{} family members added ({} spliced, {mono} unspliced) of {total} candidates; {places} at places without a model, {} compared, {} like another transcribed locus", kept.len(), kept.len() - mono, near.len(), rel.iter().flatten().count());
+    println!("{} family members {} ({} spliced, {mono} unspliced) of {total} candidates; {places} at places without a model, {} compared, {} like another transcribed locus", kept.len(), if dna { "proposed" } else { "added" }, kept.len() - mono, near.len(), rel.iter().flatten().count());
     Ok(())
 }
 

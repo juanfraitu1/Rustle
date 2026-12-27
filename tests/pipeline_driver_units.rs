@@ -189,6 +189,9 @@ fn the_post_step_switches_and_the_cluster_rule_refuse_other_values() {
         ("RUSTLE_MONO_RULE", "fallback, either", "RUSTLE_MONO_RULE is a comma list"),
         ("RUSTLE_MONO_RULE", "fallbak", "unknown word 'fallbak'"),
         ("RUSTLE_MONO_MIN_READS", "three", "RUSTLE_MONO_MIN_READS must be a whole number"),
+        ("RUSTLE_FAMILY_MEMBERS", "DNA", "RUSTLE_FAMILY_MEMBERS must be 0, 1 or dna"),
+        ("RUSTLE_RELATIVE_RESCUE", "1", "RUSTLE_RELATIVE_RESCUE=1 needs RUSTLE_FAMILY_MEMBERS=dna"),
+        ("RUSTLE_RELATIVE_RESCUE", "yes", "RUSTLE_RELATIVE_RESCUE must be 0 or 1"),
     ] {
         let o = families(&dir, &[(k, v)]);
         assert_eq!(o.status.code(), Some(2), "{k}={v}: {}", err(&o));

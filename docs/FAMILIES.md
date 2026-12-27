@@ -3971,7 +3971,34 @@ RUSTLE_FAMILY_MEMBERS=0 tools/rustle_pipeline.sh assemble --bam READS.bam --fast
 | take them out | `grep -v 'rescued "family"'` leaves their exon lines; drop the transcript ids of `PREFIX.family_members.gtf` instead |
 
 `PREFIX.ranked.gtf` is written before the step, so it keeps the added chains in tiers 2 and 3. The `families` stage does not read the added models: the family
-tables do not list them.
+tables do not list them (with `dna` they do).
+
+### Family-wise assembly inside the called families: `RUSTLE_FAMILY_MEMBERS=dna` (opt-in, row 2642)
+Relatives by DNA alone, after the families are called. Reads of older relatives already map to one place (98.8 to 99.8 % at MAPQ >= 20 in four samples), those of
+DNA-similar loci less often (64 to 98 %), so only the second kind belongs to this step.
+
+1. `assemble` adds nothing. Stage `families` calls the families as always.
+2. A left-out transcript (the candidates above) is proposed when half of its spliced sequence and at least 300 bp align to another transcribed locus
+   (minimap2 `asm20`), more than half of that not soft-masked. An unspliced one needs 3 reads and half of the relative too.
+3. The families stage runs once more on all loci with the proposed transcripts among them. One that shares a family with a locus elsewhere is added.
+4. Called families keep every member. The added transcript joins the family most of its partners are in, or forms a new one (`MCLW0`, ...) with partners that had none.
+
+```bash
+RUSTLE_FAMILY_MEMBERS=dna tools/rustle_pipeline.sh all --bam READS.bam --fasta GENOME.fa --out PREFIX
+```
+The added transcripts are in `PREFIX.final.gtf` (`rescued "family"`, `family_id`), alone in `PREFIX.family_members.gtf`, and in `PREFIX.fam.copies.*`, which the
+copy labels and stage `copies` read. `RUSTLE_RELATIVE_RESCUE=1` then also runs the step of the default for places still empty: reading frames, mostly older
+relatives, tagged `rescued "relative"`, alone in `PREFIX.relative_rescue.gtf`, in no family table.
+
+| against no step | A119b | HG002 | gorilla OR6737 | gorilla KB3781 |
+|---|---|---|---|---|
+| family genes gained, `dna` / `1` | 51 / 175 | 16 / 77 | 7 / 49 | 2 / 15 |
+| share of exact RefSeq transcripts, points, `dna` / `1` | -0.04 / -0.59 | -0.04 / -0.67 | -0.11 / -1.37 | -0.04 / -0.70 |
+| family pairs, recall before -> `dna` | 0.670 -> 0.721 | 0.331 -> 0.502 | 0.121 -> 0.165 | 0.134 -> 0.149 |
+| family pairs, precision before -> `dna` | 0.915 -> 0.901 | 0.825 -> 0.844 | 0.647 -> 0.682 | 0.692 -> 0.625 |
+
+It FAILED the bars set beforehand (half of the genes that `1` gains; half of the added transcripts on annotated genes; A119b pair precision at most 0.010
+lower), so it is not the default. Pairs are recent copies (apes and monkeys) on protein-coding genes; the gorilla figures rest on 13 to 22 pairs.
 
 ### How it was measured
 **Paralogs scored:** 419 Compara families, the hand-picked families of the benchmark, and the 362 genes of 80 Soto families: 1,716 human genes. In the apes, the RefSeq genes

@@ -154,6 +154,8 @@ pub enum Cmd {
     },
     /// The complete copy table (tsv, fa, regions) with the attached representatives.
     RepsTable { a_prefix: String, c_prefix: String, cm_copies: String, attached: String, out: String },
+    /// Family-wise assembly inside the called families: the candidates of `family-members --dna` that share a family with another locus.
+    FamilyWise { cand: String, base: String, new: String, out: String, added: String },
     /// Exit 1 with the first problems when PREFIX.tsv / PREFIX.fa break the rules of a copy table.
     CopyTableCheck { prefix: String },
     /// Stage `exonmap`: the exon columns of each family (OUT.columns.tsv, OUT.map.tsv, OUT.summary.tsv).
@@ -234,6 +236,7 @@ pub enum Cmd {
 }
 
 mod exon_map;
+mod family_wise;
 mod relative_links;
 mod family_report;
 mod sd_context;
@@ -287,6 +290,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::PieceMerge { prefix, out } => piece_merge(&prefix, &out),
         Cmd::PieceAttach { a_copies, c_prefix, cm_copies, out, keep_all, direct } => piece_attach(&a_copies, &c_prefix, &cm_copies, &out, keep_all, direct),
         Cmd::RepsTable { a_prefix, c_prefix, cm_copies, attached, out } => reps_table(&a_prefix, &c_prefix, &cm_copies, &attached, &out),
+        Cmd::FamilyWise { cand, base, new, out, added } => family_wise::family_wise(&cand, &base, &new, &out, &added),
         Cmd::ExonMap { prefix, out, threads } => exon_map::exon_map(&prefix, &out, threads),
         Cmd::ExonMapGfa { prefix, columns, outdir } => exon_map::exon_map_gfa(&prefix, &columns, &outdir),
         Cmd::FamilyReport { gtf, copies, out, tables } => family_report::run(&gtf, &copies, &out, &tables),
@@ -2378,6 +2382,35 @@ fn copy_fasta(path: &str) -> Result<HashMap<(String, String), String>> {
     Ok(out)
 }
 
+/// The run a row's sequence comes from ('A' = the first FASTA, 'C' = the second), its family and copy_idx there.
+type CopySource = (char, String, String);
+
+/// A copy table: OUT.tsv, OUT.fa and OUT.regions (the hull of each family on each contig, 5 kb wider).
+fn write_copy_table(out: &str, head: &str, rows: &[(Vec<String>, CopySource)], fa: &[HashMap<(String, String), String>; 2]) -> Result<()> {
+    let col = |k: &str| head.split('\t').position(|c| c == k).with_context(|| format!("{out}.tsv: no column {k}"));
+    let (cc, cs, ce, cx, cn) = (col("chrom")?, col("start")?, col("end")?, col("strand")?, col("n_exon")?);
+    let create = |ext: &str| -> Result<BufWriter<std::fs::File>> { Ok(BufWriter::new(std::fs::File::create(format!("{out}.{ext}")).with_context(|| format!("write {out}.{ext}"))?)) };
+    let (mut t, mut q) = (create("tsv")?, create("fa")?);
+    writeln!(t, "{head}")?;
+    let mut hull: IndexMap<(&str, &str), (i64, i64)> = IndexMap::new();
+    for (r, (run, fam, idx)) in rows {
+        writeln!(t, "{}", r.join("\t"))?;
+        let seq = fa[usize::from(*run == 'C')].get(&(fam.clone(), idx.clone())).with_context(|| format!("no FASTA record {fam}|{idx} in run {run}"))?;
+        write!(q, ">{}|{}|{}:{}-{}|{}|nexon={}\n{seq}", r[0], r[1], r[cc], r[cs], r[ce], r[cx], r[cn])?;
+        let (s, e): (i64, i64) = (r[cs].parse()?, r[ce].parse()?);
+        let h = hull.entry((&r[0], &r[cc])).or_insert((s, e));
+        *h = (h.0.min(s), h.1.max(e));
+    }
+    t.flush()?;
+    q.flush()?;
+    let mut g = create("regions")?;
+    for ((fam, c), (s, e)) in &hull {
+        writeln!(g, "{fam}\t{c}:{}-{}", (s - 5000).max(0), e + 5000)?;
+    }
+    g.flush()?;
+    Ok(())
+}
+
 /// The complete copy table (tsv + fa + regions) of the families with their attached representatives.
 fn reps_table(a_prefix: &str, c_prefix: &str, cm: &str, att: &str, out: &str) -> Result<()> {
     let read = |p: String| std::fs::read_to_string(&p).with_context(|| format!("read {p}"));
@@ -2436,25 +2469,7 @@ fn reps_table(a_prefix: &str, c_prefix: &str, cm: &str, att: &str, out: &str) ->
     let tids: HashSet<&String> = rows.iter().map(|(r, _)| &r[ct]).collect();
     anyhow::ensure!(rows.len() <= n_att && tids.len() == rows.len(), "a transcript is a copy of two families");
     let fa = [copy_fasta(&format!("{a_prefix}.fa"))?, copy_fasta(&format!("{c_prefix}.fa"))?];
-    let create = |ext: &str| -> Result<BufWriter<std::fs::File>> { Ok(BufWriter::new(std::fs::File::create(format!("{out}.{ext}")).with_context(|| format!("write {out}.{ext}"))?)) };
-    let (mut t, mut q) = (create("tsv")?, create("fa")?);
-    t.write_all(a[0].as_bytes())?;
-    let mut hull: IndexMap<(&str, &str), (i64, i64)> = IndexMap::new();
-    for (r, (run, fam, idx)) in &rows {
-        writeln!(t, "{}", r.join("\t"))?;
-        let seq = fa[usize::from(*run == 'C')].get(&(fam.clone(), idx.clone())).with_context(|| format!("no FASTA record {fam}|{idx} in run {run}"))?;
-        write!(q, ">{}|{}|{}:{}-{}|{}|nexon={}\n{seq}", r[0], r[1], r[cc], r[cs], r[ce], r[cx], r[cn])?;
-        let (s, e): (i64, i64) = (r[cs].parse()?, r[ce].parse()?);
-        let h = hull.entry((&r[0], &r[cc])).or_insert((s, e));
-        *h = (h.0.min(s), h.1.max(e));
-    }
-    t.flush()?;
-    q.flush()?;
-    let mut g = create("regions")?;
-    for ((fam, c), (s, e)) in &hull {
-        writeln!(g, "{fam}\t{c}:{}-{}", (s - 5000).max(0), e + 5000)?;
-    }
-    g.flush()?;
+    write_copy_table(out, a[0].trim_end_matches('\n'), &rows, &fa)?;
     println!("[reps_table] {} -> {} copies, {} attached representatives -> {out}.tsv/.fa/.regions", a.len() - 1, rows.len(), rows.iter().filter(|(_, s)| s.0 == 'C').count());
     Ok(())
 }

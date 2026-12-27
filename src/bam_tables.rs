@@ -451,6 +451,9 @@ pub enum Cmd {
         out: String,
         #[arg(default_value_t = 8)]
         threads: usize,
+        /// relatives by DNA alone, for `rustle family-wise` (row 2642): no reading frames, no mmseqs
+        #[arg(long)]
+        dna: bool,
     },
     /// The assembled loci that the reads of each rescued transcript also align to: attribute rescue_group and a table (rows 2591 / 2592).
     RescueGroup {
@@ -627,7 +630,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             editing,
             change: &editing_change,
         }),
-        Cmd::FamilyMembers { gtf, ranked, bam, fasta, out, threads } => rustle::pool(threads)?.install(|| family_members::family_members(&gtf, &ranked, &bam, &fasta, &out, threads)),
+        Cmd::FamilyMembers { gtf, ranked, bam, fasta, out, threads, dna } => rustle::pool(threads)?.install(|| family_members::family_members(&gtf, &ranked, &bam, &fasta, &out, threads, dna)),
         Cmd::RescueGroup { gtf, bam, out, tsv, threads } => rustle::pool(threads)?.install(|| rescue_group::rescue_group(&gtf, &bam, &out, &tsv)),
         Cmd::FamilyExpression { prefix, clusters, placed, bam, out } => family_expression::family_expression(&prefix, clusters, placed.as_deref(), bam.as_deref(), out),
         Cmd::FamilyCompare(a) => family_compare::run(a),

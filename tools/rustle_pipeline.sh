@@ -631,6 +631,11 @@
 #                         of unspliced reads, whose reading frame aligns to that of another transcribed locus. Tagged rescued "family",
 #                         family_like "RELATIVE"; also alone in PREFIX.family_members.gtf (`rustle family-members`; needs mmseqs, minimap2
 #                         and oriented reads; skipped with a warning without the tools). More paralogs found, transcript precision 0.6-1.4 points lower
+#                         dna = OPT-IN (row 2642): family-wise assembly inside the called families. The step runs at the end of stage `families` with
+#                         relatives by DNA alone (no mmseqs); its transcripts carry family_id and are in the family tables, and called families keep
+#                         every member. A quarter of the extra family genes of 1, precision 0.04-0.11 points lower. A second all-against-all
+#   RUSTLE_RELATIVE_RESCUE  1 = OPT-IN, only with RUSTLE_FAMILY_MEMBERS=dna: then also the step of 1 for the places still empty, tagged
+#                         rescued "relative" and alone in PREFIX.relative_rescue.gtf (reading frames, mostly older relatives; needs mmseqs)
 #   RUSTLE_GTF_COUNTS     unset = 2 (DEFAULT since 2026-12-25, user, row 2623; 1 = the default from 2026-12-22, row 2607): TPM, cov and the new attribute `count` of PREFIX.final.gtf and
 #                         PREFIX.guided.gtf come from the BAM, every primary read shared among the transcripts it fits. 0 = from `reads` (whole
 #                         chains only), as before. On simulated human reads the loci within 20 % of the true amount go from 0.52 to 0.66, the
@@ -1512,7 +1517,11 @@ case "${RUSTLE_FAMILY_MEMBERS:-1}" in 0) ;; 1) _fm=; for v in mmseqs minimap2; d
      [ "${RUSTLE_RANKED_LIST:-1}" = 1 ] || _fm="$_fm the ranked list (RUSTLE_RANKED_LIST=0 is set)"
      if [ -n "$_fm" ]; then [ -z "${RUSTLE_FAMILY_MEMBERS:-}" ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS needs$_fm" >&2; exit 2; }
        case "$STAGE" in all|merged|assemble|guided) echo "[rustle_pipeline] warning: the family member step (RUSTLE_FAMILY_MEMBERS) needs$_fm; skipped" >&2 ;; esac; RUSTLE_FAMILY_MEMBERS=0; fi ;;
-  *) echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS must be 0 or 1 (got '$RUSTLE_FAMILY_MEMBERS')" >&2; exit 2 ;; esac
+  dna) for v in minimap2 $([ "${RUSTLE_RELATIVE_RESCUE:-0}" != 1 ] || echo mmseqs); do command -v $v > /dev/null || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS=dna needs $v on PATH" >&2; exit 2; }; done
+     [ "${RUSTLE_RANKED_LIST:-1}" = 1 ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS=dna needs the ranked list (RUSTLE_RANKED_LIST=0 is set)" >&2; exit 2; } ;;
+  *) echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS must be 0, 1 or dna (got '$RUSTLE_FAMILY_MEMBERS')" >&2; exit 2 ;; esac
+case "${RUSTLE_RELATIVE_RESCUE:-0}" in 0) ;; 1) [ "${RUSTLE_FAMILY_MEMBERS:-1}" = dna ] || { echo "[rustle_pipeline] RUSTLE_RELATIVE_RESCUE=1 needs RUSTLE_FAMILY_MEMBERS=dna (1 already finds these transcripts)" >&2; exit 2; } ;;
+  *) echo "[rustle_pipeline] RUSTLE_RELATIVE_RESCUE must be 0 or 1 (got '$RUSTLE_RELATIVE_RESCUE')" >&2; exit 2 ;; esac
 # the one-read switches (audit 2026-12-17: checked inside the stages, a typo cost the assembly or silently dropped the one-read models)
 case "${RUSTLE_ONEREAD_MODEL:-r1899}" in r1899|r1806) ;; *) echo "[rustle_pipeline] RUSTLE_ONEREAD_MODEL must be r1899 or r1806 (got '$RUSTLE_ONEREAD_MODEL')" >&2; exit 2 ;; esac
 case "${RUSTLE_RANKED_TAIL:-tables}" in 0|1|tables) ;; *) echo "[rustle_pipeline] RUSTLE_RANKED_TAIL must be 0, 1 or tables (got '$RUSTLE_RANKED_TAIL')" >&2; exit 2 ;; esac
@@ -2517,11 +2526,46 @@ gtf_tpm() {
 # RUSTLE_FAMILY_MEMBERS (row 2605; DEFAULT 1 since 2026-12-22, user; 0 = off): members of multi-copy families that have reads but no transcript, appended to $OUT.final.gtf. Runs after the
 # ranked list because it picks from it (which therefore keeps these chains in tiers 2 and 3). A failure leaves $OUT.final.gtf as it was.
 final_family_members() {
-  rm -f "$OUT.family_members.gtf"; [ "${RUSTLE_FAMILY_MEMBERS:-1}" = 1 ] || return 0
+  rm -f "$OUT".{family_members,relative_rescue}.gtf; [ "${RUSTLE_FAMILY_MEMBERS:-1}" = 1 ] || return 0
   if [ -s "$OUT.ranked.gtf" ] && rs_run family-members "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" > "$OUT.family_members.log" 2>&1; then
     template_switch "$OUT.family_members.gtf"
     if final_append "$OUT.family_members.gtf"; then say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; fi; [ ! -s "$OUT.family_members.gtf" ] || gtf_tpm "$OUT.final.gtf"
   else rm -f "$OUT.family_members.gtf"; say "assemble: WARNING the family member step failed (see $OUT.family_members.log); $OUT.final.gtf is without it"; fi
+}
+# RUSTLE_FAMILY_MEMBERS=dna (OPT-IN, row 2642): family-wise assembly inside the called families, from stage_families once $OUT.fam.copies.* is final.
+# Left-out transcripts with a DNA-similar locus go through the families stage among the loci of $FAM_GTF (a side run, $OUT.fw.*); one that shares a
+# family with another locus is appended to $OUT.final.gtf and to the copy table. A failure leaves both as they were.
+# shortcut: the side run compares the known loci a second time; one all-against-all for both groupings if the wall matters
+family_wise() {
+  [ "${RUSTLE_FAMILY_MEMBERS:-1}" = dna ] || return 0
+  local f=$OUT.final.gtf w=$OUT.fw e log=$OUT.family_members.log
+  { [ -s "$f" ] && [ -s "$OUT.ranked.gtf" ] && [ -s "${BAM:-}" ]; } || { say "families: WARNING family-wise assembly needs $f, $OUT.ranked.gtf and --bam; skipped"; return 0; }
+  rm -rf "$OUT".{family_members,relative_rescue}.gtf "$w".*
+  if grep -qE 'rescued "(family|relative)"' "$f"; then   # families ran before on this assembly: without what that run added
+    LC_ALL=C awk -F'\t' '{ t = match($9, /transcript_id "[^"]+"/) ? substr($9, RSTART, RLENGTH) : "" } NR == FNR { if ($3 == "transcript" && $9 ~ /rescued "(family|relative)"/) d[t] = 1; next } !(t in d)' "$f" "$f" > "$w.final.gtf" && mv -f "$w.final.gtf" "$f"
+  fi
+  if rs_run family-members "$f" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$w.cand.gtf" "${JOB_THREADS:-$THREADS}" --dna > "$log" 2>&1; then
+    template_switch "$w.cand.gtf"
+    if [ ! -s "$w.cand.gtf" ]; then say "families: family-wise assembly: no left-out transcript has a DNA-similar locus"
+    elif cat "$FAM_GTF" "$w.cand.gtf" > "$w.families.gtf" \
+      && ( unset RUSTLE_FAMILY_EXTRA_PAF; RUSTLE_FAMILY_MEMBERS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; RUSTLE_UNSPLICED_MEMBERS=0; FAM_GTF=$w.families.gtf; OUT=$w; stage_families ) > "$w.log" 2>&1 \
+      && rs_run family-wise "$w.cand.gtf" "$OUT.fam.copies" "$w.fam.copies" "$w.table" "$w.added.gtf" >> "$log" 2>&1 \
+      && rs_run copy-table-check "$w.table" >> "$log" 2>&1; then
+      if [ ! -s "$w.added.gtf" ]; then say "families: $(tail -1 "$log")"
+      elif final_append "$w.added.gtf"; then
+        for e in tsv fa regions; do mv -f "$w.table.$e" "$OUT.fam.copies.$e"; done; mv -f "$w.added.gtf" "$OUT.family_members.gtf"
+        say "families: $(tail -1 "$log") ($OUT.family_members.gtf, appended to $f)"
+      fi
+    else cat "$w.log" >> "$log" 2>/dev/null || true; say "families: WARNING family-wise assembly failed (see $log); $f and the family tables are without it"; fi
+  else say "families: WARNING family-wise assembly failed (see $log); $f and the family tables are without it"; fi
+  [ "${RUSTLE_KEEP_INTERMEDIATES:-0}" = 1 ] || rm -rf "$w".*
+  if [ "${RUSTLE_RELATIVE_RESCUE:-0}" = 1 ]; then
+    local g=$OUT.relative_rescue.gtf l=$OUT.relative_rescue.log
+    if rs_run family-members "$f" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$g" "${JOB_THREADS:-$THREADS}" > "$l" 2>&1 && sed -i 's/rescued "family"/rescued "relative"/' "$g"; then
+      template_switch "$g"; if final_append "$g"; then say "families: relative rescue: $(tail -1 "$l" | sed 's/family members //'), appended to $f ($g)"; fi
+    else rm -f "$g"; say "families: WARNING the relative rescue failed (see $l); $f is without it"; fi
+  fi
+  gtf_tpm "$f"
 }
 # final_append FILE: $OUT.final.gtf with FILE behind it, whole or not at all (a full disk used to leave half a line and "appended")
 final_append() {
@@ -2700,7 +2744,7 @@ famreps_run() {
 # families_side GTF PREFIX [THREADS]: a families run of its own, without the post-steps only the main run needs
 # (RUSTLE_FAMILY_EXTRA_PAF names the main run's loci). No `|| exit 1` at the callers: stage_families switches set -e off inside.
 families_side() {
-  ( unset RUSTLE_FAMILY_EXTRA_PAF; RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; RUSTLE_UNSPLICED_MEMBERS=0; FAM_GTF=$1; OUT=$2; [ -z "${3:-}" ] || MM_THREADS=$3; stage_families )
+  ( unset RUSTLE_FAMILY_EXTRA_PAF; RUSTLE_FAMILY_MEMBERS=0; RUSTLE_FAMREPS=0; RUSTLE_SDCORE=0; RUSTLE_COPY_LABEL=0; RUSTLE_UNSPLICED_MEMBERS=0; FAM_GTF=$1; OUT=$2; [ -z "${3:-}" ] || MM_THREADS=$3; stage_families )
 }
 # Both families runs side by side (2026-12-06): the all-vs-all is ~98% of each and scales poorly past ~30 threads (mouse testis:
 # 54 s at 64 threads, 63 s at 32), so two at half the threads take about the wall of one. Same command lines apart from -t, and
@@ -3154,6 +3198,7 @@ stage_families() {
   # extra representatives for genes with no locus of their own (stage_famreps; default since 2026-11-13, RUSTLE_FAMREPS=0 = off)
   if [ "${RUSTLE_FAMREPS:-1}" != 0 ] && [ -s "$OUT.fam.copies.tsv" ] && [ -s "$OUT.fam.copies.fa" ]; then stage_famreps
   elif [ -n "${RP_FAMREPS_BG:-}" ]; then wait "$RP_FAMREPS_BG" || true; RP_FAMREPS_BG=; fi   # no copy table: the side run's result is not used
+  family_wise   # RUSTLE_FAMILY_MEMBERS=dna: before the labels below, which read the final copy table
   # Which members are COPIES (user 2026-12-06; RUSTLE_COPY_LABEL=0 = off): PREFIX.fam.copy_label.tsv, one row per member of
   # the final table. A member is a copy when another member of its family covers >= RUSTLE_COPY_COVER (0.8) of the shorter
   # of the two at identity >= RUSTLE_COPY_IDENTITY (0.995 since 2026-12-22, user, where reads start to confuse paralogs, row 2608; 0.90 before): `copy` = as a locus and as a transcript, `copy_locus`,
@@ -4387,6 +4432,7 @@ stage_all() {
       continue
     fi
     ran=1; [ "$st" != families ] || fam_ran=1
+    if [ "$st" = families ] && [ "${RUSTLE_FAMILY_MEMBERS:-1}" = dna ]; then all_layers_wait; fi   # the stage appends to $OUT.final.gtf
     # speed 2026-12-18: the multi-copy extension at the head of copies reads PREFIX.gtf, the families GTF, the floor-1 run and the
     # BAM, nothing families writes, so it runs beside families; copies takes its product (a failed one is run there again).
     # RUSTLE_MULTICOPY_EARLY=0 = in copies, as before. Not under --low-mem (a third all-vs-all beside the two of families).
