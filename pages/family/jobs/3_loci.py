@@ -5,6 +5,7 @@ view   = the loci of the browser: the gene, its reads, the transcripts of every 
          assembly before added ones, then by matching bases (minimap2 asm20, transcript v transcript); links, match, aligned, shared = exon against exon (exons.py)
 pairs  = the same reads at two copies, those that touch an annotated exon of the gene: filled where the alignment is primary, outlined where it is secondary with the same ms score
 added = by family-wise assembly after MCL (dna.final.gtf, RUSTLE_FAMILY_MEMBERS=dna); default = added by the default step (default.final.gtf)
+primed = places in `default` of the transcripts with the label primed "1"; after = the 20 genome bases behind the 3' end of the first of them
 random = 12 of the transcripts in added, the first 12 by md5 of their id (no choice by hand)
 Reads are primary alignments, exon blocks only (deletions closed). At most MAXR are kept for drawing: first those with all introns of a transcript shown
 (flag 2), then evenly spaced by position; coverage is of all.
@@ -15,6 +16,7 @@ import pysam, famtruth
 from exons import match
 LED, BAM, *GT, COP, FA, OUT = sys.argv[1:]; MAXR = 40; NREL = 4; FX = pysam.FastaFile(FA); B = pysam.AlignmentFile(BAM); NB = 240
 VIEW = [('Transcript added', ['FAM86B1', 'ZNF679', 'SPANXA2', 'KRT6C', 'TSPY2']), ('Added by the default step only', ['KRT31', 'TBC1D3I', 'FAM86B2']), ('Same with and without', ['SPDYE4', 'RHCE']), ('No transcript with either', ['CEACAM7', 'BTNL3', 'KRT37'])]
+LABEL = 'Default step, labelled as primed'   # two loci by rule: the first labelled transcripts by md5 of the name, one on no annotated gene, one on an annotated single-exon gene
 PAIRS = [('RHOXF2', 'RHOXF2B'), ('PRY', 'PRY2')]
 def gtf(p):
     ex, at = defaultdict(list), {}
@@ -111,7 +113,10 @@ def locus(name, c, st, core, relof=None, show=None):
     here = {t: v[2] for t, v in R.items() if v[0] == c and v[1] == st and ov(v[2], *core)}
     a, b = window(c, st, core, [e for t, e in here.items() if t in new]); d = dict(name=name, chrom=c, strand=st, start=a, end=b, **track(c, st, a, b, [(st, e) for e in (show or here.values())]), genes=annot(c, st, a, b))
     off = {t: v for t, v in R.items() if t not in new}; add = {t: R[t] for t in fam}
+    pr = [[[s - a, x - a] for s, x in R[t][2]] for t in here if t in dft and 'primed "1"' in R[t][3]]
+    if pr: p = pr[0][-1][1] + a if st == '+' else pr[0][0][0] + a; s = FX.fetch(c, p, p + 20) if st == '+' else FX.fetch(c, p - 20, p)[::-1].translate(str.maketrans('ACGTacgt', 'TGCAtgca')); d['after'] = s.upper()
     d.update(off=inwin(off, c, st, a, b, core), added=inwin(add, c, st, a, b, core), default=inwin(dft, c, st, a, b, core), FLAIR=inwin(FL, c, st, a, b, core), IsoQuant=inwin(IQ, c, st, a, b, core), StringTie=inwin(ST, c, st, a, b, core))
+    if pr: d['primed'] = [i for i, e in enumerate(d['default']) if e in pr]
     if relof is None:
         for t in sorted(t for t in here if t in fam) or sorted(t for t in here if t in dft):   # the first whose family or relative is in the assembly
             if 'family' not in d: family(t, d)
@@ -119,6 +124,12 @@ def locus(name, c, st, core, relof=None, show=None):
 def place(n):
     m = re.fullmatch(r'(\S+):(\d+)-(\d+)([+-])', led[n]['locus']); return m[1], m[4], (int(m[2]) - 1, int(m[3]))
 D = dict(view=[[g, [locus(n, *place(n)) for n in v]] for g, v in VIEW], pairs=[], random=[])
+lab = []; ONE = {g['name'] for g in GENES.values() if len(famtruth._union(g['exons'])) == 1}
+for want in (False, True):
+    for t in sorted((t for t in dft if 'primed "1"' in R[t][3]), key=lambda t: hashlib.md5(t.removeprefix('default ').encode()).hexdigest()):
+        c, st, e, _ = R[t]; g = gene(c, st, e)
+        if g in ONE if want else not g: lab.append(locus(g or f'{c}:{e[0][0] + 1}', c, st, (e[0][0], e[-1][1]))); break
+D['view'].insert(2, [LABEL, lab])
 for p in PAIRS:
     w = []
     for n in p:
@@ -135,7 +146,7 @@ for p in PAIRS:
         reads=[[[[x - a, y - a] for x, y in q[r][0]], int(q[r][2])] for r in names[:MAXR]]) for n, c, st, a, b, q, ex in w]))
 for t in sorted(fam, key=lambda t: hashlib.md5(t.encode()).hexdigest())[:12]:
     c, st, e, _ = R[t]; d = locus('', c, st, (e[0][0], e[-1][1]), True, [e]); family(t, d, 1)
-    for k in ('FLAIR', 'IsoQuant', 'StringTie', 'off', 'default'): d.pop(k)
+    for k in ('FLAIR', 'IsoQuant', 'StringTie', 'off', 'default', 'primed', 'after'): d.pop(k, None)
     d['added'] = [[[s - d['start'], x - d['start']] for s, x in e]]; D['random'].append(d)
 D['n_added'] = len(fam); json.dump(D, open(OUT, 'w'), separators=(',', ':'))
 for g, v in D['view']:

@@ -15,6 +15,8 @@ tables/after.json  FAMILY-WISE ASSEMBLY after MCL (RUSTLE_FAMILY_MEMBERS=dna, ro
   SCORE_DIR and the runs behind it: workspace r2643_family_wise_switch (one.sbatch = stage families with the switch, score.sbatch = the scores).
   Since 27 Dec 2026, evening (user): after.json and loci.json from runs with RUSTLE_FAMILY_PRIMED_DROP=1 too (row 2649), workspace family_primed_page_2026-12-27
   (one.sbatch = runs, scores and loci). The default step is unchanged and has no such filter.
+  Label primed "1" (row 2652): default.final.gtf of 3_loci.py and effect.py = off.gtf + the labelled default step (workspace family_label_page_2026-12-27, run.sbatch).
+  The two loci "Default step, labelled as primed" are picked by rule in 3_loci.py.
 tables/loci.json   3_loci.py LEDGER.tsv BAM dna.final.gtf default.final.gtf FLAIR.gtf ISOQUANT.gtf STRINGTIE.gtf dna.fam.copies.tsv GENOME.fa OUT.json   (pysam, minimap2, parasail, FAMTRUTH on PYTHONPATH; about 1 min; A119b)
   Only reads and annotated genes on the strand of the locus are kept (user, 27 Dec 2026).
   read tracks: the browser loci (VIEW, PAIRS at the top, picked), and twelve added transcripts (first by md5 of the name, not picked). At most 40 reads each.

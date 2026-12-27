@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """effect.py final.gtf REFSEQ.gtf[.gz] OUT.json : what the family step adds to one assembly, against RefSeq (from bench/family_borrowing/effect.py).
 Added = transcripts tagged rescued "family". exact = every intron of a RefSeq transcript, same strand. A model is on a gene when at least half
-of its exon bases lie in that gene's exons, same strand; genes_new = genes on which only added models lie."""
+of its exon bases lie in that gene's exons, same strand; genes_new = genes on which only added models lie; primed = added ones with the label primed "1" (row 2652)."""
 import gzip, json, re, sys
 from collections import defaultdict
 gid = lambda a, t: (re.search(r'(?:gene_name|gene_id|gene) "([^"]+)"', a) or [0, t])[1]
@@ -36,5 +36,6 @@ def main(gtf, ref, out):
     for lab, S in (('base', [x for x in F if not x[3]]), ('added', [x for x in F if x[3]])):
         sp = [x for x in S if len(x[4]) > 1]; gs = [gene(x) for x in S]; g[lab] = set(gs) - {None}
         r[lab] = dict(models=len(S), spliced=len(sp), exact=sum(chain(x) in K for x in sp), on_gene=sum(x is not None for x in gs), genes=len(g[lab]))
+    r['added']['primed'] = sum('\ttranscript\t' in l and 'primed "1"' in l for l in open(gtf))
     r['genes_new'] = len(g['added'] - g['base']); json.dump(r, open(out, 'w')); print(gtf, r)
 if __name__ == '__main__': main(*sys.argv[1:])
