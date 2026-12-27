@@ -991,7 +991,13 @@ on A119b (human testis, CHM13) unless stated. Switches marked **identical** were
 
 ### Where the time goes
 
-Current (`all` on A119b, 72 threads, `audit/e2e0`, 2026-11-09; censat exclusion and SD down-weighting on):
+**Audit of 2026-12-26/27 (register 2640), products identical.** Passes over the BAM cut their windows by the amount of data in the index, not
+by length alone: on a human library chr13, chr15 and chr21 (rDNA arrays) hold more records than chr1, and one thread had them while the
+others waited. The two EMs (`src/em.rs`) spread each round over the threads and add in the old order, so the numbers are the same to the bit.
+`gtf-tpm` reads the BAM once for both of its counts, on all threads. The score table is parsed in parallel. Indexes are written with the BAM.
+What is left is minimap2: about 110 of 200 s on the 1 GB human test library.
+
+Before (`all` on A119b, 72 threads, `audit/e2e0`, 2026-11-09; censat exclusion and SD down-weighting on):
 
 | stage | A119b wall | what dominates |
 |---|---|---|
@@ -1655,8 +1661,8 @@ the new one — set `RUSTLE_JUNCTION_MAJORITY=0` to reproduce those numbers exac
 
 ### 1. Build
 
-Follow README.md "Install": pixi is the only thing to install, the `full` environment brings Rust, the C compiler, minimap2,
-samtools and the rest. `pixi run -e full build` puts the binaries in target/release/, where the driver looks;
+Follow README.md "Install": pixi is the only thing to install, the `full` environment brings Rust, the C compiler, minimap2
+and the rest; no Python, and samtools only for the tests. `pixi run -e full build` puts the binaries in target/release/, where the driver looks;
 `pixi run -e full test` runs the whole suite (outside pixi, tests that need minimap2 fail instead of passing silently).
 
 On a WSL2 machine with a small VHDX, build onto the big disk instead:

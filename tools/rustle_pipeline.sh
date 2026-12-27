@@ -2453,7 +2453,7 @@ final_noncanon() {
   rm -f "$d/reads.bam.as_table.tsv" "$d/reads.bam.as_table.tsv.asbin"
   if [ -s "$ptab" ]; then
     { printf '#as_table\tbam=%s\tbam_bytes=%s\tsubset_of=%s\n' "$(readlink -f "$d/reads.bam")" "$(stat -Lc %s "$d/reads.bam")" "$ptab"
-      rs_run bam-fastq "$d/reads.bam" --threads "$thr" --names | awk -F'\t' 'NR == FNR { k[$1] = 1; next } !/^#/ && ($1 in k)' - "$ptab"; } > "$d/reads.bam.as_table.tsv.tmp" \
+      rs_run bam-fastq "$d/reads.bam" --threads "$thr" --record-names | awk -F'\t' 'NR == FNR { k[$1] = 1; next } !/^#/ && ($1 in k)' - "$ptab"; } > "$d/reads.bam.as_table.tsv.tmp" \
       && mv -f "$d/reads.bam.as_table.tsv.tmp" "$d/reads.bam.as_table.tsv" \
       || { rm -f "$d/reads.bam.as_table.tsv.tmp"; say "assemble: WARNING the non-canonical step failed (its seed table, see $OUT.noncanon.log); $OUT.final.gtf keeps strict junctions"; return 0; }
   fi
@@ -2632,7 +2632,10 @@ stage_multicopy() {
   sdscan_bed   # RUSTLE_SEDEF_BED=sdscan resolved under the real prefix's cache, not a cold one under $d/u
   # RUSTLE_FAMILY_EXTRA_PAF names the main run's loci, not this side run's
   families_side "$ufam" "$d/u" >> "$OUT.multicopy.log" 2>&1
-  [ -s "$d/u.fam.copies.tsv" ] || { echo "[rustle_pipeline] multicopy: the families run on the candidates failed (see $OUT.multicopy.log); $OUT.gtf is unaffected" >&2; exit 1; }
+  [ -s "$d/u.fam.copies.tsv" ] || { echo "[rustle_pipeline] multicopy: the families run on the candidates failed (see $OUT.multicopy.log); $OUT.gtf is unaffected" >&2
+    # a deep testis library has thousands of rDNA and satellite candidates that all align to each other (A119b, 40 GB: over 240 GB)
+    ! grep -q 'signal: 9' "$d/u.families.log" 2>/dev/null || echo "[rustle_pipeline] multicopy: minimap2 was killed, most likely for memory ($(( JOB_MEM_KB / 1048576 )) GB here): run \`copies\` again on a node with more; until then $OUT.copies.gtf is missing" >&2
+    exit 1; }
   rs_run multicopy-select "$OUT.gtf" "$d/cand.gtf" "$d/u.fam.copies.tsv" "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp" >> "$OUT.multicopy.log" 2>&1 \
     || { echo "[rustle_pipeline] multicopy: select failed (see $OUT.multicopy.log)" >&2; rm -f "$OUT.multicopy.gtf.tmp" "$OUT.multicopy.tsv.tmp"; exit 1; }
   mv -f "$OUT.multicopy.tsv.tmp" "$OUT.multicopy.tsv"

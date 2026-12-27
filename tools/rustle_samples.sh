@@ -78,7 +78,7 @@ for i in "${!B[@]}"; do
   b=${B[$i]}
   [ -r "$b" ] || die "cannot read BAM '$b'"
   # the binaries open BAM.bai and nothing else (a .csi or x.bai passed here, then failed in every per-sample stage)
-  [ -f "$b.bai" ] || die "BAM '$b' has no $b.bai: rustle bam-index it"
+  [ -f "$b.bai" ] || "$BIN/rustle" bam-index "$b" --threads "$THREADS" || die "BAM '$b' has no $b.bai and none could be made (above): is it sorted by coordinate?"
   sq=$("$BIN/rustle" bam-contigs "$b") || die "cannot read the header or the index of '$b'"
   n=$(awk -F'\t' '{m += $3} END {print m + 0}' <<< "$sq"); sq=$(cut -f1,2 <<< "$sq" | md5sum)
   [ -z "$sq0" ] || [ "$sq" = "$sq0" ] || die "BAM '$b' (${S[$i]}) has other contigs than '${B[0]}': samples must share the genome"

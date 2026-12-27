@@ -499,7 +499,7 @@ pub enum Cmd {
         out: String,
         #[arg(long, default_value_t = 8)]
         threads: usize,
-        /// memory for the records, in GB; more input goes through files beside OUT
+        /// memory for the records, in GB, at most half of what the machine has free; more input goes through files beside OUT
         #[arg(long, default_value_t = 16)]
         mem_gb: usize,
     },
@@ -538,6 +538,9 @@ pub enum Cmd {
         /// only the reads' names, one per line
         #[arg(long)]
         names: bool,
+        /// the name of every record instead: also reads that have only a secondary alignment in this BAM
+        #[arg(long, conflicts_with = "names")]
+        record_names: bool,
         #[arg(long, default_value_t = 4)]
         threads: usize,
     },
@@ -553,6 +556,12 @@ pub enum Cmd {
     FastaIndex { fasta: String },
     /// BED12 of the reads for `flair collapse -q`, as `flair align` writes it, from an existing BAM: FLAIR sees the other tools' alignments.
     BamToBed12 { bam: String, bed: String },
+}
+
+fn half_of_free_memory() -> usize {
+    let t = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let kb = t.lines().find_map(|l| l.strip_prefix("MemAvailable:")?.trim().strip_suffix(" kB")?.parse::<usize>().ok());
+    kb.map_or(usize::MAX, |k| (k * 512).max(1 << 28))
 }
 
 /// `bam-contigs`
@@ -579,7 +588,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
     use rustle::bam_file;
     match Cli::parse_from(argv).cmd {
         Cmd::BamSort { out, threads, mem_gb } => {
-            let n = rustle::pool(threads)?.install(|| bam_file::sort(std::io::stdin(), &out, mem_gb.max(1) << 30))?;
+            let n = rustle::pool(threads)?.install(|| bam_file::sort(std::io::stdin(), &out, (mem_gb.max(1) << 30).min(half_of_free_memory())))?;
             println!("{n}");
             Ok(())
         }
@@ -600,9 +609,9 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             eprintln!("bam-select: {n} records -> {out}");
             Ok(())
         }
-        Cmd::BamFastq { bam, names, threads } => {
+        Cmd::BamFastq { bam, names, record_names, threads } => {
             let mut w = BufWriter::with_capacity(1 << 20, std::io::stdout().lock());
-            bam_file::fastq(&bam, names, threads, &mut w)?;
+            if record_names { bam_file::record_names(&bam, threads, &mut w)? } else { bam_file::fastq(&bam, names, threads, &mut w)? }
             Ok(w.flush()?)
         }
         Cmd::BamContigs { bam, primary, threads } => {

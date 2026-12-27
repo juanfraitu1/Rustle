@@ -5,8 +5,10 @@ use noodles_bgzf::writer::CompressionLevel;
 use rayon::prelude::*;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::FileExt as _;
 
-const EOF_BLOCK: usize = 28;
+/// The empty block that ends every BGZF file: without it the file was cut off (a copy that stopped, a full disk).
+const EOF_MARK: [u8; 28] = [0x1f, 0x8b, 8, 4, 0, 0, 0, 0, 0, 0xff, 6, 0, b'B', b'C', 2, 0, 0x1b, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 /// no record reaches this window (in [`ContigIndex::first`])
 const NONE: u64 = u64::MAX;
 
@@ -64,6 +66,10 @@ impl Raw {
             Ok(b)
         };
         ensure!(take(4)? == b"BAM\x01", "{path} is not a BAM");
+        let mut end = [0; EOF_MARK.len()];
+        let f = File::open(path)?;
+        f.read_exact_at(&mut end, f.metadata()?.len().saturating_sub(EOF_MARK.len() as u64))?;
+        ensure!(end == EOF_MARK, "{path} is truncated: its end marker is missing");
         let n = i32_at(&take(4)?, 0) as usize;
         let mut text = take(n)?;
         while text.last() == Some(&0) {
@@ -247,7 +253,7 @@ fn squeeze(level: CompressionLevel, f: impl FnOnce(&mut noodles_bgzf::Writer<Vec
     let mut w = noodles_bgzf::writer::Builder::default().set_compression_level(level).build_from_writer(Vec::new());
     f(&mut w)?;
     let mut v = w.finish()?;
-    v.truncate(v.len() - EOF_BLOCK);
+    v.truncate(v.len() - EOF_MARK.len());
     Ok(v)
 }
 
@@ -340,7 +346,7 @@ impl Out {
     /// The end marker, and with `index` the `.bai` beside the file.
     pub fn finish(mut self, index: Option<&str>) -> Result<()> {
         self.flush()?;
-        self.f.write_all(&noodles_bgzf::Writer::new(Vec::new()).finish()?)?;
+        self.f.write_all(&EOF_MARK)?;
         index.map_or(Ok(()), |p| self.index.write(p, self.n))
     }
 }
@@ -462,7 +468,9 @@ fn to_bam(lines: &[u8], header: &noodles_sam::Header) -> Result<Vec<u8>> {
     while r.read_record(&mut rec).context("a SAM line")? > 0 {
         w.write_alignment_record(header, &rec).with_context(|| format!("the SAM record of {}", rec.name().map(|n| n.to_string()).unwrap_or_default()))?;
     }
-    Ok(w.into_inner())
+    let mut v = w.into_inner();
+    v.shrink_to_fit(); // held until the sort: the room for the text is twice what the records take
+    Ok(v)
 }
 
 /// Sorted BAMs with the same contigs into one, with its index; at equal places the earlier file's records come first.
@@ -553,6 +561,16 @@ pub fn select(bam: &str, out: &str, bed: Option<&[(String, i64, i64)]>, names: O
     }
     w.finish(Some(&format!("{out}.bai")))?;
     Ok(n)
+}
+
+/// The name of every record.
+pub fn record_names(bam: &str, threads: usize, w: &mut impl Write) -> Result<()> {
+    let (mut r, mut b) = (Raw::open(bam, threads)?, Vec::new());
+    while r.next(&mut b)? {
+        w.write_all(name(&b))?;
+        w.write_all(b"\n")?;
+    }
+    Ok(())
 }
 
 /// The reads of `bam`, each from its primary record, as FASTQ as sequenced (a reverse alignment turned back), or their names.
@@ -689,6 +707,9 @@ mod tests {
         assert_eq!(std::fs::read(p("m.bam.bai")).unwrap(), with);
         let counts: Vec<Option<u64>> = crate::bam::contig_record_counts(&p("m.bam")).unwrap().into_iter().map(|x| x.1).collect();
         assert_eq!(counts, [Some(200), Some(0), Some(201)]);
+        // a copy that stopped half way
+        std::fs::write(p("cut.bam"), &std::fs::read(p("m.bam")).unwrap()[..3000]).unwrap();
+        assert!(index(&p("cut.bam"), 1).unwrap_err().to_string().contains("truncated"));
         for (a, z) in [(0, 1), (20000, 20001), (59999, 80010), (89000, 90000)] {
             let want: Vec<&Vec<u8>> = m.iter().filter(|b| { let q = place(b); q.tid == 0 && q.beg < z && q.end > a }).collect();
             select(&p("m.bam"), &p("s.bam"), Some(&[("a".into(), a, z)]), None, 0, 1).unwrap();
@@ -723,6 +744,11 @@ mod tests {
         let mut w = Vec::new();
         fastq(&p, false, 1, &mut w).unwrap();
         assert_eq!(String::from_utf8(w).unwrap(), "@x\nNACGT\n+\nEDCBA\n@y\nAAC\n+\n\"\"\"\n");
+        // the names of the reads (x once), and of the records (x also where only its secondary lies)
+        let (mut one, mut all) = (Vec::new(), Vec::new());
+        fastq(&p, true, 1, &mut one).unwrap();
+        record_names(&p, 1, &mut all).unwrap();
+        assert_eq!((&one[..], &all[..]), (&b"x\ny\n"[..], &b"x\nx\ny\n"[..]));
     }
 
     #[test]
@@ -738,5 +764,26 @@ mod tests {
             std::fs::write(&p, bad).unwrap();
             assert!(fasta_index(&p).is_err(), "{bad:?}");
         }
+    }
+
+    /// 12 MB of reads in 600 kb: the windows are contiguous, more than the one that 8 Mb steps give, and each read starts in one of them
+    #[test]
+    fn a_deep_place_is_cut_into_windows() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("d.bam").to_string_lossy().into_owned();
+        let mut rng = crate::test_rng::SplitMix64(1);
+        let mut s = "@SQ\tSN:c\tLN:9000000\n@SQ\tSN:e\tLN:20\n".to_string();
+        for i in 0..1200u64 {
+            let qual: String = (0..8000).map(|_| (33 + rng.next_u64() % 60) as u8 as char).collect();
+            s += &format!("r{i}\t0\tc\t{}\t60\t8000M\t*\t0\t0\t{}\t{qual}\n", 1 + i * 500, String::from_utf8(crate::test_rng::rand_seq(8000, i)).unwrap());
+        }
+        sort(s.as_bytes(), &p, 1 << 30).unwrap();
+        let w = crate::bam::windows(&p, "c", 9_000_000, 8_000_000);
+        assert!(w.len() > 4 && w[0].0 == 0 && w[w.len() - 1].1 == 9_000_000 && w.windows(2).all(|x| x[0].1 == x[1].0), "{w:?}");
+        let mut n = 0;
+        for (a, z) in w {
+            crate::bam::each_record(&p, "c", a, z, |_, start| { assert!((a..z).contains(&(start as u64))); n += 1; Ok(()) }).unwrap();
+        }
+        assert_eq!((n, crate::bam::windows(&p, "e", 20, 8_000_000)), (1200, vec![(0, 20)]));
     }
 }

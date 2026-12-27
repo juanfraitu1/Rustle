@@ -152,7 +152,7 @@ pub fn windows(bam: &str, contig: &str, len: u64, step: u64) -> Vec<(u64, u64)> 
     let index = shared_bai(&format!("{bam}.bai")).ok(); // no index: the reading itself will say so
     // per 16 kb the place in the file of the first record that reaches it; it stands still under a long intron, and there no cut falls
     let first = id.zip(index.as_ref()).and_then(|(i, x)| x.reference_sequences().get(i)).map_or(&[][..], |r| &r.index()[..]);
-    let at = |i: u64| first.get(i as usize).map_or(0, |v| v.compressed());
+    let at = |i: u64| first.get(i as usize).or(first.last()).map_or(0, |v| v.compressed()); // behind the last record: where that one is
     let mut out = Vec::new();
     for lo in (0..len).step_by(step as usize) {
         let hi = (lo + step).min(len);

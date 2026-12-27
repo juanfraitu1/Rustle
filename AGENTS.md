@@ -19,7 +19,7 @@ confirmation.
 2. `rustle --help`: the one program and its commands. `src/main.rs` dispatches; the stages' own modules lie in `src/`, the small
    commands in three hubs, `src/utilities.rs` (reads, assemblies), `src/annot_utils.rs` (annotations, families, copy tables),
    `src/bam_tables.rs` (BAM passes), one file per command in the folder of that name. Shared helpers: `src/lib.rs`, `src/bam.rs`,
-   `src/genome.rs`. Look there before writing one.
+   `src/bam_file.rs` (sort, index, cut, merge: no step calls samtools), `src/em.rs`, `src/genome.rs`. Look there before writing one.
 3. `tools/rustle_pipeline.sh` (= `rustle run`): the whole pipeline, one command per stage; its header lists every stage and switch.
    `all` = assemble, families, copies, flag with side products. Caches are written in debug mode only (`--debug`, `RUSTLE_DEBUG=1`
    or an untracked file `.rustle_debug` in the repository root).
