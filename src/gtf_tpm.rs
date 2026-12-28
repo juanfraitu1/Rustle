@@ -80,7 +80,7 @@ pub fn run(gtf: &str, out: &str, counts: Option<&HashMap<String, f64>>) -> anyho
     std::fs::write(&tmp, lines.join("\n") + if lines.is_empty() { "" } else { "\n" })?;
     std::fs::rename(&tmp, out)?;
     let none = lines.iter().filter(|l| l.contains("\ttranscript\t") && !l.contains(" TPM \"")).count();
-    let what = if counts.is_some() { "count, cov and TPM from the BAM's primary reads" } else { "cov and TPM" };
+    let what = if counts.is_some() { "count, cov and TPM from the reads of the BAM" } else { "cov and TPM" };
     eprintln!("gtf-tpm: {what} recomputed on {n} transcripts ({none} without reads or lifted keep none) -> {out}");
     Ok(())
 }

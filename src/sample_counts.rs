@@ -101,6 +101,9 @@ impl std::str::FromStr for Split {
     }
 }
 
+/// The transcripts a read fits at one place, each with its number of fitting ends.
+pub type Hits = Vec<(u32, u8)>;
+
 pub const END_FIT_BP: i64 = 50;
 const EM_MAX_ITER: usize = 1000;
 /// stop when no transcript's count moves by more than this many reads in one round
@@ -133,6 +136,19 @@ pub struct Tally {
 }
 
 impl Tally {
+    /// One read with several equally good places, `at` = per place its hits per split: shared equally over those where it fits a transcript
+    /// (row 2668; the aligner's choice of the primary among them is arbitrary).
+    pub fn tied(&mut self, at: &[Vec<Hits>], n_splits: usize) {
+        self.seen += 1;
+        self.by_split.resize_with(n_splits, Default::default);
+        for (s, (comp, classes)) in self.by_split.iter_mut().enumerate() {
+            let fits: Vec<&Hits> = at.iter().map(|p| &p[s]).filter(|h| !h.is_empty()).collect();
+            *comp += !fits.is_empty() as u64;
+            let share = 1.0 / fits.len() as f64;
+            fits.into_iter().for_each(|h| *classes.entry(h.clone()).or_default() += share);
+        }
+    }
+
     pub fn add(&mut self, o: Tally) {
         self.seen += o.seen;
         self.by_split.resize_with(self.by_split.len().max(o.by_split.len()), Default::default);
@@ -159,14 +175,24 @@ impl<'a> Finder<'a> {
     pub fn read(&self, chrom: &str, ex: &[(i64, i64)], splits: &[Split], out: &mut Tally) {
         out.seen += 1;
         out.by_split.resize_with(splits.len(), Default::default);
-        let Some((short, long)) = self.by.get(chrom) else { return };
+        for (hits, (comp, classes)) in self.hits(chrom, ex, splits).into_iter().zip(&mut out.by_split) {
+            if !hits.is_empty() {
+                *comp += 1;
+                *classes.entry(hits).or_default() += 1.0;
+            }
+        }
+    }
+
+    /// Per split the transcripts an alignment fits.
+    pub fn hits(&self, chrom: &str, ex: &[(i64, i64)], splits: &[Split]) -> Vec<Hits> {
+        let Some((short, long)) = self.by.get(chrom) else { return vec![Hits::new(); splits.len()] };
         let (r0, r1) = (ex[0].0, ex[ex.len() - 1].1);
         let lo = short.partition_point(|x| x.0 < r0 - LONG_BP - END_TOL_BP);
         let near = || short[lo..].iter().take_while(|x| x.0 <= r1 + END_TOL_BP).chain(long.iter()).filter(|x| x.0 <= r1 + END_TOL_BP && x.1 >= r0 - END_TOL_BP);
         let fitting: Vec<(i64, i64, usize)> = near().filter(|x| compatible(ex, &self.txs[x.2])).copied().collect();
-        for (split, (comp, classes)) in splits.iter().zip(&mut out.by_split) {
+        let of = |split: &Split| {
             let fits = |s: i64, e: i64| if split.ends() { ((r0 - s).abs() <= END_FIT_BP) as u8 + ((r1 - e).abs() <= END_FIT_BP) as u8 } else { 0 };
-            let mut hits: Vec<(u32, u8)> = fitting.iter().map(|&(s, e, i)| (i as u32, fits(s, e))).collect();
+            let mut hits: Hits = fitting.iter().map(|&(s, e, i)| (i as u32, fits(s, e))).collect();
             if hits.is_empty() && matches!(split, Split::EmEndsPast | Split::EmEndsNear) {
                 let mut best = if *split == Split::EmEndsPast { usize::MAX } else { 1 };
                 for &(s, e, i) in near() {
@@ -180,12 +206,10 @@ impl<'a> Finder<'a> {
                     }
                 }
             }
-            if !hits.is_empty() {
-                *comp += 1;
-                hits.sort_unstable();
-                *classes.entry(hits).or_default() += 1.0;
-            }
-        }
+            hits.sort_unstable();
+            hits
+        };
+        splits.iter().map(of).collect()
     }
 
     /// Per split the counts per transcript (order of `txs`) and the reads that fit one.
@@ -222,6 +246,18 @@ mod tests {
 
     fn tx(e: &[(i64, i64)]) -> Tx {
         Tx { id: "t".into(), gene: "g".into(), chrom: "c".into(), exons: e.to_vec() }
+    }
+
+    #[test]
+    fn a_tied_read_is_shared_over_its_places() {
+        let h = |t: u32| vec![vec![(t, 2u8)]];
+        let len = [tx(&[(0, 100)]), tx(&[(200, 300)]), tx(&[(400, 500)])];
+        let f = Finder::new(&len);
+        let mut t = Tally::default();
+        f.read("c", &[(0, 100)], &[Split::EmEnds], &mut t); // a read of its own at the first
+        t.tied(&[h(0), h(1), vec![Hits::new()]], 1); // three places, transcripts at two
+        t.tied(&[vec![Hits::new()]], 1); // no transcript at any place
+        assert_eq!((t.seen, f.counts(t, &[Split::EmEnds]).remove(0)), (3, (vec![1.5, 0.5, 0.0], 2)));
     }
 
     #[test]

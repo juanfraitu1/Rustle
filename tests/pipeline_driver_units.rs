@@ -195,6 +195,7 @@ fn the_post_step_switches_and_the_cluster_rule_refuse_other_values() {
         ("RUSTLE_FAMILY_PRIMED_DROP", "1", "RUSTLE_FAMILY_PRIMED_DROP=1 needs RUSTLE_FAMILY_MEMBERS=dna"),
         ("RUSTLE_FAMILY_PRIMED_DROP", "yes", "RUSTLE_FAMILY_PRIMED_DROP must be 0 or 1"),
         ("RUSTLE_FAMILY_MIN_EXONS", "0", "RUSTLE_FAMILY_MIN_EXONS must be a whole number from 1 to 99"),
+        ("RUSTLE_GTF_SHARE_TIES", "yes", "RUSTLE_GTF_SHARE_TIES must be 0 or 1"),
         ("RUSTLE_FAMILY_FRAGMENTS", "yes", "RUSTLE_FAMILY_FRAGMENTS must be 0 or 1"),
     ] {
         let o = families(&dir, &[(k, v)]);

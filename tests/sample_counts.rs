@@ -85,6 +85,31 @@ fn gtf_tpm_genes_takes_reads_past_the_end_and_reads_that_share_introns() {
 }
 
 #[test]
+fn a_read_that_fits_two_places_equally_well_is_shared() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("share_ties_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let t = |n: i32, a: i32| format!("c1\tr\texon\t{a}\t{}\t.\t+\t.\tgene_id \"g{n}\"; transcript_id \"t{n}\";\n", a + 499);
+    std::fs::write(dir.join("f.gtf"), t(1, 1001) + &t(2, 3001) + &t(3, 5001)).unwrap();
+    let rec = |n: &str, flag: i32, at: i32, tag: &str| format!("{n}\t{flag}\tc1\t{at}\t0\t200M\t*\t0\t0\t*\t*{tag}");
+    let (hi, lo) = ("\tms:i:200", "\tms:i:199");
+    let recs = [
+        rec("tied", 0, 1101, hi), rec("tied", 256, 3101, hi), rec("tied", 256, 5101, lo), rec("tied", 256, 7101, hi), // the fourth place has no transcript
+        rec("clear", 0, 1101, hi), rec("clear", 256, 3101, lo),
+        rec("worse", 0, 1101, lo), rec("worse", 256, 3101, hi), // the primary is not among the best: counts there, as without the option
+        rec("untagged", 0, 1101, ""), rec("untagged", 256, 3101, ""),
+    ];
+    let b = bam(&dir, "a", &recs.iter().map(String::as_str).collect::<Vec<_>>());
+    let run = |share: bool| {
+        let o = Command::new(bin()).args(["sample-counts", "--samples", "A", "--gtf"]).arg(dir.join("f.gtf")).arg("--bam").arg(&b).arg("--out").arg(dir.join("o.tsv"))
+            .args(share.then_some("--share-ties")).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        std::fs::read_to_string(dir.join("o.tsv")).unwrap()
+    };
+    assert_eq!(run(false), "transcript_id\tgene_id\tA\nt1\tg1\t4.00\nt2\tg2\t0.00\nt3\tg3\t0.00\n");
+    assert_eq!(run(true), "transcript_id\tgene_id\tA\nt1\tg1\t3.50\nt2\tg2\t0.50\nt3\tg3\t0.00\n");
+}
+
+#[test]
 fn partner_drop_takes_only_what_the_partner_should_have_shown() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("partner_drop_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

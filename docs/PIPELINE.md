@@ -1812,6 +1812,11 @@ writes `count`, `cov` and `TPM = count / Σ count * 1e6`. `reads` stays the numb
 `RUSTLE_GTF_COUNTS=2` (the default since 2026-12-25, user, row 2623; `1` = the counting of 2026-12-22) also counts a read that has a transcript's introns and only runs past that
 transcript's own end, and writes `PREFIX.final.genes.tsv` (gene_id, count, TPM), where a read that fits no transcript but
 shares at least half of its introns with one, or lies more than 80 % inside one exon, counts for the gene.
+Since 2026-12-28 (user, row 2668; `RUSTLE_GTF_SHARE_TIES=0` = as before) a read that fits several places equally well (its primary has the same `ms` as other alignments of
+it) is shared equally over those of the places where it fits a transcript, for `count`, `cov`, `TPM` and the gene amounts. Which of them is the primary is the aligner's
+arbitrary choice. On planted reads of near-identical copies 1,824 -> 1,649 of 12,430 copies get less than half of their reads, and replicates agree better; the summed error does
+not change (0.289 -> 0.290), because an equal split does not know which copy is expressed more. For near-identical copies report the amount of the group
+(`PREFIX.copies.group_counts.tsv`, stage `copies`). Transcripts and `reads` do not change; `PREFIX.counts.tsv` (several samples, differential usage) still counts at the primary.
 
 `TPM_i = reads_i / Σ reads * 1e6` — **not** length-normalised, because a long read is one molecule.
 Measured against StringTie's TPM on chr20: count-based ρ 0.879, length-normalised 0.714. On chr20 our

@@ -204,9 +204,9 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
    + lim('The joining rule was chosen on HG002, gorilla KB3781 and WTC11 and has not been checked outside them.'))
  + q('Amounts')
  + step(9, 'Count the reads', 'utilities gtf-tpm sample.final.gtf OUT.gtf --bam reads.bam', grid(
-     card(f8a, 'Per transcript:', 'a read counts once, at its primary alignment, shared by EM among the isoforms it fits. TPM = count / all counts × 1,000,000, no division by length.'),
+     card(f8a, 'Per transcript:', 'a read counts once, shared by EM among the isoforms it fits. If it fits several places equally well, each of those places with a transcript it fits gets an equal part. TPM = count / all counts × 1,000,000, no division by length.'),
      card(f8b, 'Per locus:', 'near-tied reads (minimap2 ms within 10 of the read’s best) are shared between loci in a second count, which labels each locus expressed, shared or homology only.'))
-   + lim('Between exactly tied copies the primary is arbitrary: read the family or the merged gene, not the single copy.')) + MMP)
+   + lim('An equal split does not show which of the tied copies is expressed: read the group of near-identical copies, not the single copy.')) + MMP)
 css = ('<style>.pt{margin:10px 0;background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:10px 12px}.pt summary{cursor:pointer;font-size:15px;font-weight:600}.pt table{border-collapse:collapse;font-size:14px;margin-top:8px;font-variant-numeric:tabular-nums}.pt td,.pt th{padding:4px 12px 4px 0;border-top:1px solid var(--rule);text-align:left;white-space:nowrap;vertical-align:bottom}.pt .d td{font-weight:600}.mm td{white-space:normal;vertical-align:top}.mm code{font-size:13px;overflow-wrap:anywhere}.mm td:nth-child(3){min-width:340px}.mm td:first-child{white-space:nowrap}'
        '.rg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin:10px 0}.rc{margin:0;background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:10px 12px}'
        '.rc svg,.real svg{width:100%;height:auto}.rc figcaption,.real figcaption{font-size:14.5px;line-height:1.4;color:var(--ink-soft);margin-top:6px}.rc figcaption b,.real figcaption b{color:var(--ink)}'

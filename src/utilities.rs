@@ -28,6 +28,10 @@ pub enum Cmd {
         /// read's ends), em (plain EM), even (1/k each, the table before 2026-12-10).
         #[arg(long, default_value = "em-ends")]
         split: rustle::sample_counts::Split,
+        /// A read whose primary alignment has the same ms as others of the read is shared equally over those places where it fits a
+        /// transcript (row 2668); without: it counts at its primary
+        #[arg(long)]
+        share_ties: bool,
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
@@ -277,6 +281,10 @@ pub enum Cmd {
         /// amounts per gene, where a read that shares at least half of its introns counts too
         #[arg(long, requires = "bam")]
         genes: Option<String>,
+        /// A read whose primary alignment has the same ms as others of the read is shared equally over those places where it fits a
+        /// transcript (row 2668); without: it counts at its primary
+        #[arg(long)]
+        share_ties: bool,
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
@@ -548,14 +556,14 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::ProteinBridge(a) => protein_bridge::run(a),
         Cmd::GtfPtc { gtf, fasta, out } => gtf_ptc::run(&gtf, &fasta, &out),
         Cmd::GtfNmd { gtf, fasta } => gtf_nmd::run(&gtf, &fasta),
-        Cmd::GtfTpm { gtf, out, bam, genes, threads } => {
+        Cmd::GtfTpm { gtf, out, bam, genes, share_ties, threads } => {
             let counts = match bam {
                 None => None,
                 Some(b) => {
                     let txs = count_transcripts(&gtf)?;
                     use rustle::sample_counts::Split;
                     let splits: &[Split] = if genes.is_some() { &[Split::EmEndsPast, Split::EmEndsNear] } else { &[Split::EmEnds] };
-                    let mut c = pool(threads)?.install(|| count_bam(&txs, &b, "BAM", splits))?.into_iter();
+                    let mut c = pool(threads)?.install(|| count_bam(&txs, &b, "BAM", splits, share_ties))?.into_iter();
                     let (c, near) = (c.next().unwrap(), c.next());
                     if let (Some(g), Some(near)) = (&genes, near) {
                         gene_amounts(&txs, &near, g)?;
@@ -601,7 +609,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             chain_score::frac_rescue(&base, &reasons, &bam, &fasta, &final_gtf, &model, &out, threads, cut, trunc5, None)
         }
         Cmd::Guide { gtf, guide, bam, out, threads } => guide_run(&gtf, &guide, &bam, &out, threads),
-        Cmd::SampleCounts { gtf, bam, samples, out, split, threads } => sample_counts_run(&gtf, &bam, &samples, &out, split, threads),
+        Cmd::SampleCounts { gtf, bam, samples, out, split, share_ties, threads } => sample_counts_run(&gtf, &bam, &samples, &out, split, share_ties, threads),
         Cmd::EndArtifacts { gtf, fasta, out, mode, flags, rule } => end_artifacts_run(&gtf, &fasta, &out, &mode, flags.as_deref(), &rule),
         Cmd::LocusBed {
             pred,
@@ -845,52 +853,118 @@ fn count_transcripts(gtf: &str) -> Result<Vec<rustle::sample_counts::Tx>> {
         .collect())
 }
 
-/// Per split the counts per transcript of one BAM's primary reads (`sample-counts`, `gtf-tpm --bam`), on the threads of the current pool.
-fn count_bam(txs: &[rustle::sample_counts::Tx], bam: &str, name: &str, splits: &[rustle::sample_counts::Split]) -> Result<Vec<Vec<f64>>> {
+/// `one` on every record of a BAM, on the threads of the current pool when it has an index.
+fn over_bam<T: Default + Send>(bam: &str, one: impl Fn(&noodles_bam::Record, &str, &mut T) -> Result<()> + Sync, join: impl Fn(&mut T, T) + Sync) -> Result<T> {
     use anyhow::Context;
     use rayon::prelude::*;
-    use rustle::sample_counts::{Finder, Tally};
+    let contigs = rustle::bam::contig_lengths(bam)?;
+    if std::path::Path::new(&format!("{bam}.bai")).exists() {
+        let work: Vec<(&str, (i64, i64))> = contigs.iter().flat_map(|(c, n)| seed_pool::windows(bam, c, *n).into_iter().map(move |w| (c.as_str(), w))).collect();
+        return work
+            .par_iter()
+            .map(|(c, w)| -> Result<T> {
+                let mut t = T::default();
+                seed_pool::scan_span(bam, c, *w, |r| one(r, c, &mut t))?;
+                Ok(t)
+            })
+            .try_reduce(T::default, |mut a, b| {
+                join(&mut a, b);
+                Ok(a)
+            });
+    }
+    let mut t = T::default();
+    let mut reader = rustle::bam::open_bam(bam, rustle::bam::bgzf_workers())?;
+    reader.read_header()?;
+    for r in reader.records() {
+        let r = r?;
+        if let Some(id) = r.reference_sequence_id().transpose()? {
+            one(&r, contigs.get_index(id).context("a record on an unknown contig")?.0, &mut t)?;
+        }
+    }
+    Ok(t)
+}
+
+/// Per split the counts per transcript of one BAM (`sample-counts`, `gtf-tpm --bam`): a read counts once, at its primary alignment or shared
+/// over the alignments that are as good (`share_ties`).
+fn count_bam(txs: &[rustle::sample_counts::Tx], bam: &str, name: &str, splits: &[rustle::sample_counts::Split], share_ties: bool) -> Result<Vec<Vec<f64>>> {
+    use anyhow::Context;
+    use rustle::sample_counts::{Finder, Hits, Tally};
+    use rustc_hash::FxHashMap;
     let find = Finder::new(txs);
-    let one = |r: &noodles_bam::Record, contig: &str, t: &mut Tally| -> Result<()> {
-        let fl = r.flags();
-        if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() || fl.is_qc_fail() {
+    let read = |r: &noodles_bam::Record| {
+        let mut h = rustc_hash::FxHasher::default();
+        std::hash::Hash::hash(&r.name().map(|n| -> &[u8] { n.as_ref() }), &mut h);
+        std::hash::Hasher::finish(&h)
+    };
+    let ms = |r: &noodles_bam::Record| -> Result<Option<i64>> { Ok(r.data().get(b"ms").transpose()?.and_then(|v| v.as_int())) };
+    let skip = |r: &noodles_bam::Record| r.flags().is_unmapped() || r.flags().is_supplementary() || r.flags().is_qc_fail();
+    // the highest ms among the secondary alignments of a read
+    type Best = FxHashMap<u64, i64>;
+    let keep = |b: &mut Best, read: u64, s: i64| {
+        let e = b.entry(read).or_insert(s);
+        *e = s.max(*e);
+    };
+    let second: Best = if !share_ties {
+        Best::default()
+    } else {
+        let one = |r: &noodles_bam::Record, _: &str, b: &mut Best| -> Result<()> {
+            if !skip(r) && r.flags().is_secondary() {
+                if let Some(s) = ms(r)? {
+                    keep(b, read(r), s);
+                }
+            }
+            Ok(())
+        };
+        let join = |a: &mut Best, mut b: Best| {
+            if a.len() < b.len() {
+                std::mem::swap(a, &mut b);
+            }
+            b.into_iter().for_each(|(k, v)| keep(a, k, v));
+        };
+        over_bam(bam, one, join).with_context(|| format!("sample-counts: {bam}"))?
+    };
+    // of a read with equally good places: (read, not the primary, hits per split)
+    type Parts = (Tally, Vec<(u64, bool, Vec<Hits>)>);
+    let one = |r: &noodles_bam::Record, contig: &str, t: &mut Parts| -> Result<()> {
+        let secondary = r.flags().is_secondary();
+        if skip(r) || secondary && second.is_empty() {
+            return Ok(());
+        }
+        let name = if second.is_empty() { 0 } else { read(r) };
+        let tied = second.get(&name).map_or(Ok(false), |b| ms(r).map(|s| s == Some(*b)))?;
+        if secondary && !tied {
             return Ok(());
         }
         let mut ex = seed_pool::exons(r)?;
         ex.retain(|e| e.1 > e.0);
-        if !ex.is_empty() {
-            find.read(contig, &ex, splits, t);
+        if ex.is_empty() {
+            return Ok(());
+        }
+        if !tied {
+            find.read(contig, &ex, splits, &mut t.0);
+            return Ok(());
+        }
+        let hits = find.hits(contig, &ex, splits);
+        if !secondary || hits.iter().any(|h| !h.is_empty()) {
+            t.1.push((name, secondary, hits));
         }
         Ok(())
     };
-    let contigs = rustle::bam::contig_lengths(bam)?;
-    let tally = if std::path::Path::new(&format!("{bam}.bai")).exists() {
-        let work: Vec<(&str, (i64, i64))> = contigs.iter().flat_map(|(c, n)| seed_pool::windows(bam, c, *n).into_iter().map(move |w| (c.as_str(), w))).collect();
-        work.par_iter()
-            .map(|(c, w)| -> Result<Tally> {
-                let mut t = Tally::default();
-                seed_pool::scan_span(bam, c, *w, |r| one(r, c, &mut t))?;
-                Ok(t)
-            })
-            .try_reduce(Tally::default, |mut a, b| {
-                a.add(b);
-                Ok(a)
-            })
-    } else {
-        (|| -> Result<Tally> {
-            let mut t = Tally::default();
-            let mut reader = rustle::bam::open_bam(bam, rustle::bam::bgzf_workers())?;
-            reader.read_header()?;
-            for r in reader.records() {
-                let r = r?;
-                if let Some(id) = r.reference_sequence_id().transpose()? {
-                    one(&r, contigs.get_index(id).context("a record on an unknown contig")?.0, &mut t)?;
-                }
-            }
-            Ok(t)
-        })()
+    let join = |a: &mut Parts, mut b: Parts| {
+        a.0.add(b.0);
+        a.1.append(&mut b.1);
     };
-    let tally = tally.with_context(|| format!("sample-counts: {bam}"))?;
+    let (mut tally, mut parts): Parts = over_bam(bam, one, join).with_context(|| format!("sample-counts: {bam}"))?;
+    parts.sort_unstable(); // the primary first; the same order, so the same sums, on any number of threads
+    let mut n_tied = 0;
+    for of_read in parts.chunk_by(|a, b| a.0 == b.0).filter(|p| !p[0].1) {
+        let places: Vec<Vec<Hits>> = of_read.iter().map(|p| p.2.clone()).collect();
+        tally.tied(&places, splits.len());
+        n_tied += 1;
+    }
+    if share_ties {
+        eprintln!("[sample-counts] {name}: {n_tied} reads shared over places that fit equally well");
+    }
     let seen = tally.seen;
     Ok(find.counts(tally, splits).into_iter().map(|(c, comp)| { eprintln!("[sample-counts] {name}: seen {seen}, compatible {comp}, unassigned {}", seen - comp); c }).collect())
 }
@@ -906,13 +980,13 @@ fn gene_amounts(txs: &[rustle::sample_counts::Tx], counts: &[f64], out: &str) ->
     Ok(std::fs::write(out, format!("gene_id\tcount\tTPM\n{rows}"))?)
 }
 
-fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rustle::sample_counts::Split, threads: usize) -> Result<()> {
+fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rustle::sample_counts::Split, share_ties: bool, threads: usize) -> Result<()> {
     use anyhow::ensure;
     use std::io::Write;
     let (bams, names): (Vec<&str>, Vec<&str>) = (bams.split(',').collect(), samples.split(',').collect());
     ensure!(bams.len() == names.len(), "sample-counts: {} BAMs but {} sample names", bams.len(), names.len());
     let txs = count_transcripts(gtf)?;
-    let cols: Vec<Vec<f64>> = pool(threads)?.install(|| bams.iter().zip(&names).map(|(bam, name)| Ok(count_bam(&txs, bam, name, &[split])?.remove(0))).collect::<Result<_>>())?;
+    let cols: Vec<Vec<f64>> = pool(threads)?.install(|| bams.iter().zip(&names).map(|(bam, name)| Ok(count_bam(&txs, bam, name, &[split], share_ties)?.remove(0))).collect::<Result<_>>())?;
     let mut w = std::io::BufWriter::new(std::fs::File::create(out)?);
     writeln!(w, "transcript_id\tgene_id\t{}", names.join("\t"))?;
     for (i, t) in txs.iter().enumerate() {

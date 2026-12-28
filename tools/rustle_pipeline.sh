@@ -649,6 +649,9 @@
 #                         chains only), as before. On simulated human reads the loci within 20 % of the true amount go from 0.52 to 0.66, the
 #                         spliced transcripts from 0.37 to 0.47; which transcripts are reported does not change
 #                         2 = as 1, and reads that only run past a model's own end count too; PREFIX.final.genes.tsv holds amounts per gene
+#   RUSTLE_GTF_SHARE_TIES unset = 1 (DEFAULT since 2026-12-28, user, row 2668; 0 = such a read counts at its primary alone, as before): with RUSTLE_GTF_COUNTS 1 or 2 a
+#                         read that fits several places equally well (same ms) is shared equally over those where it fits a transcript. The aligner's choice of
+#                         the primary among them is arbitrary. Planted copies with less than half of their reads 1,824 -> 1,649 of 12,430; the summed error stays
 #   RUSTLE_FINAL_ENDS     unset = both (DEFAULT since 2026-12-15, user, row 2427; 0 = off, PREFIX.final.gtf keeps the most extended read at both ends): 3 | 5 | both
 #                         moves those ends of the spliced transcripts of PREFIX.final.gtf by the supported-end rule of row 1992 (see
 #                         final_ends; tag ends_moved). Chains do not change. 5' gains on human and loses against gorilla RefSeq starts; LRGASP
@@ -1580,6 +1583,7 @@ case "${RUSTLE_RANKED_TAIL:-tables}" in 0|1|tables) ;; *) echo "[rustle_pipeline
 # RUSTLE_NONCANON's second assembly cuts and indexes a sub-BAM
 case "${RUSTLE_LONG_INTRON_RIVAL:-1}" in 0|1) ;;
   *) echo "[rustle_pipeline] RUSTLE_LONG_INTRON_RIVAL must be 0 or 1 (got '$RUSTLE_LONG_INTRON_RIVAL')" >&2; exit 2 ;; esac
+case "${RUSTLE_GTF_SHARE_TIES:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_SHARE_TIES must be 0 or 1 (got '$RUSTLE_GTF_SHARE_TIES')" >&2; exit 2 ;; esac
 case "${RUSTLE_GTF_COUNTS:-2}" in 0|1|2) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_COUNTS must be 0, 1 or 2 (got '$RUSTLE_GTF_COUNTS')" >&2; exit 2 ;; esac
 case "${RUSTLE_PARTNER_DROP:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_PARTNER_DROP must be 0 or 1 (got '$RUSTLE_PARTNER_DROP')" >&2; exit 2 ;; esac
 [ "${RUSTLE_PARTNER_DROP:-0}" = 0 ] || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] || { echo "[rustle_pipeline] RUSTLE_PARTNER_DROP=1 needs --partners (other libraries of the species)" >&2; exit 2; }
@@ -2577,8 +2581,10 @@ ranked_list() {
 # reads that carry the whole chain, which the filters use: it leaves shortened reads out and has a tied read at every place it seeds.
 # RUSTLE_GTF_COUNTS=2 (DEFAULT since 2026-12-25, user, row 2623): a read that has a transcript's introns and only runs past its end counts for it too, and
 # PREFIX.final.genes.tsv / PREFIX.guided.genes.tsv hold amounts per gene that also take the reads sharing half of their introns.
+# RUSTLE_GTF_SHARE_TIES (row 2668): a read tied on ms counts in equal parts at its places instead of at its primary.
 gtf_tpm() {
   local how=(); [ "${RUSTLE_GTF_COUNTS:-2}" = 0 ] || how=(--bam "$BAM" --threads "${JOB_THREADS:-$THREADS}")
+  [ ${#how[@]} = 0 ] || [ "${RUSTLE_GTF_SHARE_TIES:-1}" = 0 ] || how+=(--share-ties)
   rm -f "${1%.gtf}.genes.tsv"; [ "${RUSTLE_GTF_COUNTS:-2}" != 2 ] || how+=(--genes "${1%.gtf}.genes.tsv")
   if [ ${#how[@]} != 0 ] && ! { rs_run gtf-tpm "$1" "$1.tpm.tmp" "${how[@]}" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; }; then
     say "WARNING counting the reads of $BAM on $1 failed (see $1.count.log); its TPM comes from the whole-chain reads alone"; mv -f "$1.tpm.log" "$1.count.log"; how=(); rm -f "$1.tpm.tmp"
