@@ -454,6 +454,12 @@ pub enum Cmd {
         /// relatives by DNA alone, for `rustle family-wise` (row 2642): no reading frames, no mmseqs
         #[arg(long)]
         dna: bool,
+        /// keep a model that holds an intron of an assembled transcript in an exon, or whose introns are a consecutive part of one's (rows 2657, 2659)
+        #[arg(long)]
+        keep_fragments: bool,
+        /// models of fewer exons are neither added nor relatives of each other (row 2663; 1 = all, before 2026-12-28)
+        #[arg(long, default_value_t = 3)]
+        min_exons: usize,
     },
     /// The assembled loci that the reads of each rescued transcript also align to: attribute rescue_group and a table (rows 2591 / 2592).
     RescueGroup {
@@ -755,7 +761,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             editing,
             change: &editing_change,
         }),
-        Cmd::FamilyMembers { gtf, ranked, bam, fasta, out, threads, dna } => rustle::pool(threads)?.install(|| family_members::family_members(&gtf, &ranked, &bam, &fasta, &out, threads, dna)),
+        Cmd::FamilyMembers { gtf, ranked, bam, fasta, out, threads, dna, keep_fragments, min_exons } => rustle::pool(threads)?.install(|| family_members::family_members(&gtf, &ranked, &bam, &fasta, &out, threads, dna, keep_fragments, min_exons)),
         Cmd::RescueGroup { gtf, bam, out, tsv, threads } => rustle::pool(threads)?.install(|| rescue_group::rescue_group(&gtf, &bam, &out, &tsv)),
         Cmd::FamilyExpression { prefix, clusters, placed, bam, out } => family_expression::family_expression(&prefix, clusters, placed.as_deref(), bam.as_deref(), out),
         Cmd::FamilyCompare(a) => family_compare::run(a),

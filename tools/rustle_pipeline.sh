@@ -638,6 +638,11 @@
 #   RUSTLE_FAMILY_PRIMED_DROP  1 = OPT-IN (row 2649), only with RUSTLE_FAMILY_MEMBERS=dna: an added unspliced transcript whose 3' end looks internally
 #                         primed (A-rich genome after it, no AATAAA / ATTAAA before it) is written to PREFIX.family_members.primed.gtf, not to
 #                         PREFIX.final.gtf; its locus stays in the family tables. Some real single-exon genes lose their transcript too
+#   RUSTLE_FAMILY_FRAGMENTS  unset = 0 (DEFAULT since 2026-12-28, user, rows 2657 / 2659): both forms of RUSTLE_FAMILY_MEMBERS leave out a model that keeps an
+#                         intron of a transcript of PREFIX.final.gtf inside an exon, or whose introns are a consecutive part of one's. 1 = keep them, as before
+#   RUSTLE_FAMILY_MIN_EXONS  unset = 3 (DEFAULT since 2026-12-28, user, row 2663): both forms of RUSTLE_FAMILY_MEMBERS only add transcripts of at least so many exons;
+#                         1 = all, as before (2 = all spliced ones). Added transcripts say how similar they are to their relative: family_dna_identity over
+#                         family_dna_aligned of their bases, family_protein_identity (reading frames) when that found the relative
 #   RUSTLE_GTF_COUNTS     unset = 2 (DEFAULT since 2026-12-25, user, row 2623; 1 = the default from 2026-12-22, row 2607): TPM, cov and the new attribute `count` of PREFIX.final.gtf and
 #                         PREFIX.guided.gtf come from the BAM, every primary read shared among the transcripts it fits. 0 = from `reads` (whole
 #                         chains only), as before. On simulated human reads the loci within 20 % of the true amount go from 0.52 to 0.66, the
@@ -1565,6 +1570,8 @@ case "${RUSTLE_FAMILY_MEMBERS:-1}" in 0) ;; 1) _fm=; for v in mmseqs minimap2; d
   *) echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS must be 0, 1 or dna (got '$RUSTLE_FAMILY_MEMBERS')" >&2; exit 2 ;; esac
 case "${RUSTLE_RELATIVE_RESCUE:-0}" in 0) ;; 1) [ "${RUSTLE_FAMILY_MEMBERS:-1}" = dna ] || { echo "[rustle_pipeline] RUSTLE_RELATIVE_RESCUE=1 needs RUSTLE_FAMILY_MEMBERS=dna (1 already finds these transcripts)" >&2; exit 2; } ;;
   *) echo "[rustle_pipeline] RUSTLE_RELATIVE_RESCUE must be 0 or 1 (got '$RUSTLE_RELATIVE_RESCUE')" >&2; exit 2 ;; esac
+case "${RUSTLE_FAMILY_FRAGMENTS:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILY_FRAGMENTS must be 0 or 1 (got '$RUSTLE_FAMILY_FRAGMENTS')" >&2; exit 2 ;; esac
+case "${RUSTLE_FAMILY_MIN_EXONS:-3}" in [1-9]|[1-9][0-9]) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILY_MIN_EXONS must be a whole number from 1 to 99 (got '$RUSTLE_FAMILY_MIN_EXONS')" >&2; exit 2 ;; esac
 case "${RUSTLE_FAMILY_PRIMED_DROP:-0}" in 0) ;; 1) [ "${RUSTLE_FAMILY_MEMBERS:-1}" = dna ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_PRIMED_DROP=1 needs RUSTLE_FAMILY_MEMBERS=dna" >&2; exit 2; } ;;
   *) echo "[rustle_pipeline] RUSTLE_FAMILY_PRIMED_DROP must be 0 or 1 (got '$RUSTLE_FAMILY_PRIMED_DROP')" >&2; exit 2 ;; esac
 # the one-read switches (audit 2026-12-17: checked inside the stages, a typo cost the assembly or silently dropped the one-read models)
@@ -2581,9 +2588,10 @@ gtf_tpm() {
 }
 # RUSTLE_FAMILY_MEMBERS (row 2605; DEFAULT 1 since 2026-12-22, user; 0 = off): members of multi-copy families that have reads but no transcript, appended to $OUT.final.gtf. Runs after the
 # ranked list because it picks from it (which therefore keeps these chains in tiers 2 and 3). A failure leaves $OUT.final.gtf as it was.
+family_flags() { echo "--min-exons ${RUSTLE_FAMILY_MIN_EXONS:-3}"; [ "${RUSTLE_FAMILY_FRAGMENTS:-0}" != 1 ] || echo --keep-fragments; }
 final_family_members() {
   rm -f "$OUT".{family_members,family_members.primed,relative_rescue}.gtf; [ "${RUSTLE_FAMILY_MEMBERS:-1}" = 1 ] || return 0
-  if [ -s "$OUT.ranked.gtf" ] && rs_run family-members "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" > "$OUT.family_members.log" 2>&1; then
+  if [ -s "$OUT.ranked.gtf" ] && rs_run family-members "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" $(family_flags) > "$OUT.family_members.log" 2>&1; then
     template_switch "$OUT.family_members.gtf"
     if final_append "$OUT.family_members.gtf"; then say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; fi; [ ! -s "$OUT.family_members.gtf" ] || gtf_tpm "$OUT.final.gtf"
   else rm -f "$OUT.family_members.gtf"; say "assemble: WARNING the family member step failed (see $OUT.family_members.log); $OUT.final.gtf is without it"; fi
@@ -2601,7 +2609,7 @@ family_wise() {
   if grep -qE 'rescued "(family|relative)"' "$f"; then   # families ran before on this assembly: without what that run added
     LC_ALL=C awk -F'\t' '{ t = match($9, /transcript_id "[^"]+"/) ? substr($9, RSTART, RLENGTH) : "" } NR == FNR { if ($3 == "transcript" && $9 ~ /rescued "(family|relative)"/) d[t] = 1; next } !(t in d)' "$f" "$f" > "$w.final.gtf" && mv -f "$w.final.gtf" "$f"
   fi
-  if rs_run family-members "$f" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$w.cand.gtf" "${JOB_THREADS:-$THREADS}" --dna > "$log" 2>&1; then
+  if rs_run family-members "$f" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$w.cand.gtf" "${JOB_THREADS:-$THREADS}" --dna $(family_flags) > "$log" 2>&1; then
     template_switch "$w.cand.gtf"
     if [ ! -s "$w.cand.gtf" ]; then say "families: family-wise assembly: no left-out transcript has a DNA-similar locus"
     elif cat "$FAM_GTF" "$w.cand.gtf" > "$w.families.gtf" \
@@ -2620,7 +2628,7 @@ family_wise() {
     local g=$OUT.relative_rescue.gtf l=$OUT.relative_rescue.log
     # a primed pile left out above is not proposed again: its place counts as taken
     [ ! -s "$pr" ] || cat "$f" "$pr" > "$g.in"
-    if rs_run family-members "$([ -s "$g.in" ] && echo "$g.in" || echo "$f")" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$g" "${JOB_THREADS:-$THREADS}" > "$l" 2>&1 && sed -i 's/rescued "family"/rescued "relative"/' "$g"; then
+    if rs_run family-members "$([ -s "$g.in" ] && echo "$g.in" || echo "$f")" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$g" "${JOB_THREADS:-$THREADS}" $(family_flags) > "$l" 2>&1 && sed -i 's/rescued "family"/rescued "relative"/' "$g"; then
       template_switch "$g"; if final_append "$g"; then say "families: relative rescue: $(tail -1 "$l" | sed 's/family members //'), appended to $f ($g)"; fi
     else rm -f "$g"; say "families: WARNING the relative rescue failed (see $l); $f is without it"; fi
     rm -f "$g.in"
@@ -4078,6 +4086,8 @@ merged_env() {
   if [ "${RUSTLE_FINAL_ENDS:-both}" != both ]; then printf 'final_ends=%s\n' "$RUSTLE_FINAL_ENDS"; fi
   if [ -n "${RUSTLE_NONCANON:-}" ]; then printf 'noncanon=%s\n' "$RUSTLE_NONCANON"; fi
   if [ "${RUSTLE_FAMILY_MEMBERS:-1}" != 1 ]; then printf 'family_members=%s\n' "$RUSTLE_FAMILY_MEMBERS"; fi
+  if [ "${RUSTLE_FAMILY_FRAGMENTS:-0}" != 0 ]; then printf 'family_fragments=%s\n' "$RUSTLE_FAMILY_FRAGMENTS"; fi
+  if [ "${RUSTLE_FAMILY_MIN_EXONS:-3}" != 3 ]; then printf 'family_min_exons=%s\n' "$RUSTLE_FAMILY_MIN_EXONS"; fi
   if [ "${RUSTLE_PARTNER_DROP:-0}" != 0 ]; then printf 'partner_drop=%s\n' "$RUSTLE_PARTNER_DROP"; fi
   if [ "${RUSTLE_TEMPLATE_SWITCH:-1}" != 1 ]; then printf 'template_switch=%s\n' "$RUSTLE_TEMPLATE_SWITCH"; fi
   if [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" != 1 ]; then printf 'long_intron_rival=%s\n' "$RUSTLE_LONG_INTRON_RIVAL"; fi

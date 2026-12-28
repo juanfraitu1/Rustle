@@ -26,6 +26,11 @@
 //! With --dna (row 2642) the relative is found by DNA alone: the spliced sequence aligns (minimap2 asm20) over half of the candidate and
 //! >= MIN_DNA bp, for an unspliced one (>= MIN_READS reads, no exon shared with a spliced transcript) over half of the relative too.
 //!   best    no better kept one of its kind overlaps half of the shorter (reads, capped at MIN_READS; then bases aligned to the relative).
+//! Only candidates of >= --min-exons exons take part (3 since 2026-12-28, user, row 2663; 1 = all, the unspliced ones above included).
+//! Every added model says how similar it is to its relative: family_dna_identity (minimap2, gaps counted once) over family_dna_aligned of its bases, and
+//! family_protein_identity of the reading frames (mmseqs) when these found the relative; without a DNA alignment of the two, only the latter.
+//! A chosen one is then dropped, unless --keep-fragments, when it is no transcript of its own next to a spliced one of FINAL on its strand (rows 2657, 2659):
+//! one of its exons holds a whole intron of that one, or its introns are a consecutive part (or all) of that one's.
 //! The genome-wide rules drop these models because one read, or an unspliced pile, is weak evidence by itself; a transcribed relative is the
 //! second evidence.
 use super::{each_record, int, windows, Iv};
@@ -310,7 +315,7 @@ fn scan(bam: &str, fa: &IndexedFasta, (contig, lo, hi): (&str, u64, u64)) -> Res
 }
 
 /// The end clusters of one contig, and its intron chains with a non-canonical intron.
-fn from_reads(r: Reads, fa: &IndexedFasta, contig: usize, name: &str) -> Result<Vec<Tx>> {
+fn from_reads(r: Reads, fa: &IndexedFasta, contig: usize, name: &str, min_exons: usize) -> Result<Vec<Tx>> {
     if !oriented(r.against, r.along) {
         return Ok(Vec::new());
     }
@@ -332,7 +337,7 @@ fn from_reads(r: Reads, fa: &IndexedFasta, contig: usize, name: &str) -> Result<
         let ends = introns.iter().map(|i| i.0).chain([median(|x| x.1)]);
         out.push(tx(minus, starts.zip(ends).collect(), v.len() as i64, format!("_{}", introns.len() + 1)));
     }
-    for (minus, reads) in [false, true].into_iter().zip(&r.unspliced) {
+    for (minus, reads) in [false, true].into_iter().zip(&r.unspliced).filter(|_| min_exons < 2) {
         let sequence = |a, z| Ok(oriented_seq(fetch(fa, name, a, z)?, minus));
         let (a, (t, c)) = rayon::join(|| anchored(reads, minus, sequence), || rayon::join(|| tails(reads, minus), || clusters(reads)));
         let models: IndexMap<Iv, i64> = a?.into_iter().chain(t).chain(c).map(|(p, q, n)| ((p, q), n)).collect(); // the last count of a pair of ends
@@ -391,6 +396,14 @@ impl<'a> Cover<'a> {
         let mut v = if own.is_empty() { Vec::new() } else { self.near(t, &t.exons) };
         v.retain(|x| introns_of(&x.exons).any(|i| own.contains(&i)));
         v
+    }
+    /// Does an exon of t hold a whole intron of one of them, or are the introns of t a consecutive part of those of one?
+    fn fragment(&self, t: &Tx) -> bool {
+        let own: Vec<Iv> = introns_of(&t.exons).collect();
+        self.near(t, &t.exons).iter().any(|x| {
+            let theirs: Vec<Iv> = introns_of(&x.exons).collect();
+            theirs.iter().any(|i| t.exons.iter().any(|e| e.0 < i.0 && i.1 < e.1)) || !own.is_empty() && theirs.windows(own.len()).any(|w| w == own)
+        })
     }
 }
 
@@ -469,6 +482,8 @@ struct Model {
     piece: usize,
     /// the reads of all chains of the place
     support: i64,
+    /// a piece of a spliced final transcript, or one that keeps an intron of it (`Cover::fragment`)
+    fragment: bool,
 }
 
 /// One contig: how many candidates, how many of them at empty places, the NEAR best of each place, the final genes (the most read isoform
@@ -502,10 +517,11 @@ fn prepare(name: &str, fa: &IndexedFasta, fin: &[Tx], mut cand: Vec<Tx>) -> Resu
     let model = |t: &Tx| -> Result<(Model, usize)> {
         let seq = seq(fa, name, t)?;
         let (protein, unmasked, start) = frame(&seq);
-        Ok((Model { tx: t.clone(), seq, protein, unmasked, piece: 0, support: t.reads }, start))
+        Ok((Model { tx: t.clone(), seq, protein, unmasked, piece: 0, support: t.reads, fragment: false }, start))
     };
     let candidate = |t: &&Tx| -> Result<Model> {
         let (mut m, i) = model(t)?;
+        m.fragment = spliced.fragment(t);
         if t.spliced() {
             m.support = chains.near(t, &t.exons).iter().filter(|x| rustle::shared_bases(&t.exons, &x.exons) as f64 >= HALF * t.len().min(x.len()) as f64).map(|x| x.reads).sum();
         } else if spliced.shared(t, &t.exons) > 0 {
@@ -577,6 +593,20 @@ fn rows(kind: char, v: &[Model], ok: fn(&Model) -> bool, s: fn(&Model) -> &[u8])
 /// (passed as a whole intronless member, bases aligned to the relative, its name)
 type Relative = (bool, i64, String);
 
+/// How similar a model is to its relative: identity and aligned share of the DNA, identity of the reading frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Similar {
+    dna: Option<(f64, f64)>,
+    protein: Option<f64>,
+}
+
+impl Similar {
+    fn text(&self) -> String {
+        let dna = self.dna.map_or(String::new(), |(i, a)| format!(" family_dna_identity \"{i:.4}\"; family_dna_aligned \"{a:.2}\";"));
+        dna + &self.protein.map_or(String::new(), |i| format!(" family_protein_identity \"{i:.3}\";"))
+    }
+}
+
 /// c12 = a candidate, t12 = a final gene, in the files given to mmseqs and minimap2
 type Name = (bool, usize);
 
@@ -602,9 +632,9 @@ impl Family<'_> {
             && (a.tx.reads > 1 || r.0 || a.support.min(self.cand[r.1].support) >= MIN_READS)
     }
 
-    /// Reading frames against reading frames.
-    fn by_protein(&self) -> Result<Vec<Option<Relative>>> {
-        let mut best: Vec<Option<Relative>> = vec![None; self.cand.len()];
+    /// Reading frames against reading frames: the relatives, and the identity of the frames to them.
+    fn by_protein(&self) -> Result<Vec<Option<(Relative, f64)>>> {
+        let mut best: Vec<Option<(Relative, f64)>> = vec![None; self.cand.len()];
         let [q, d] = ["q.faa", "d.faa"].map(|x| format!("{}/{x}", self.tmp));
         let ok = |m: &Model| m.protein.len() >= MIN_AA && m.unmasked >= HALF;
         let framed = rows('c', self.cand, ok, |m| &m.protein);
@@ -619,7 +649,7 @@ impl Family<'_> {
             let done = Command::new("mmseqs")
                 .args(["easy-search", &q, &d]).args([dir.join("hits"), dir.join("tmp")])
                 .args(["-e", "1e-5", "-s", "5.7", "-c", &HALF.to_string(), "--cov-mode", "2", "--max-seqs", "100", "--threads", self.threads])
-                .args(["--format-output", "query,target,alnlen,qcov,tcov", "-v", "1"])
+                .args(["--format-output", "query,target,alnlen,qcov,tcov,fident", "-v", "1"])
                 .stdout(Stdio::null())
                 .status();
             let hits = std::fs::read_to_string(dir.join("hits"));
@@ -634,7 +664,7 @@ impl Family<'_> {
         })?;
         for l in hits.lines() {
             let f: Vec<&str> = l.split('\t').collect();
-            ensure!(f.len() == 5, "mmseqs: not five fields: {l}");
+            ensure!(f.len() == 6, "mmseqs: not six fields: {l}");
             let ((_, i), r) = (self.name(f[0])?, self.name(f[1])?);
             if !self.related(i, r) {
                 continue;
@@ -643,20 +673,25 @@ impl Family<'_> {
             let both = f[3].parse::<f64>()?.min(f[4].parse()?);
             let whole = 3.0 * m.protein.len() as f64 >= FRAME * m.seq.len() as f64 && both >= [HALF, STRONG, 2.0][m.piece];
             if m.tx.spliced() || whole || both >= STRONG && m.piece < 2 && r.0 && relative.spliced() {
-                best[i] = best[i].take().max(Some((whole, 3 * int(f[2])?, relative.id.clone())));
+                let new = ((whole, 3 * int(f[2])?, relative.id.clone()), f[5].parse()?);
+                if best[i].as_ref().is_none_or(|b| new.0 > b.0 || new.0 == b.0 && new.1 > b.1) {
+                    best[i] = Some(new);
+                }
             }
         }
         Ok(best)
     }
 
-    /// Spliced sequences of chains against each other, in sense.
-    fn by_sequence(&self) -> Result<Vec<Option<Relative>>> {
+    /// Spliced sequences of chains against each other, in sense: the relatives, and the similarity of every pair that aligns.
+    #[allow(clippy::type_complexity)]
+    fn by_sequence(&self) -> Result<(Vec<Option<Relative>>, FxHashMap<(usize, &str), (f64, f64)>)> {
+        let mut pairs: FxHashMap<(usize, &str), (f64, f64)> = FxHashMap::default();
         let mut best: Vec<Option<Relative>> = vec![None; self.cand.len()];
         let [q, d] = ["q.fa", "d.fa"].map(|x| format!("{}/{x}", self.tmp));
         let chain: fn(&Model) -> bool = |m| m.tx.exons.len() > if m.tx.reads > 1 { 1 } else { 2 };
         let any: fn(&Model) -> bool = |m| if m.tx.spliced() { m.tx.reads > 1 || m.tx.exons.len() > 2 } else { m.tx.reads >= MIN_READS && m.piece == 0 };
         if !fasta(&q, rows('c', self.cand, if self.dna { any } else { chain }, |m| &m.seq))? {
-            return Ok(best);
+            return Ok((best, pairs));
         }
         fasta(&d, rows('t', self.genes, |_| true, |m| &m.seq).chain(rows('c', self.cand, |m| m.tx.spliced(), |m| &m.seq)))?;
         let mut map = Command::new("minimap2")
@@ -666,8 +701,8 @@ impl Family<'_> {
             .stderr(Stdio::null())
             .spawn()
             .context("run minimap2")?;
-        // (candidate, relative) with the aligned part of the candidate, and whether the alignment pairs two introns
-        type Hit = ((usize, Name), Iv, bool);
+        // (candidate, relative) with the aligned part of the candidate, whether the alignment pairs two introns, and its divergence
+        type Hit = ((usize, Name), Iv, bool, f64);
         let hit = |l: std::io::Result<String>| -> Result<Option<Hit>> {
             let l = l?;
             let f: Vec<&str> = l.split('\t').collect();
@@ -678,32 +713,44 @@ impl Family<'_> {
             }
             let (t, start) = (&self.cand[i].tx, int(f[2])?);
             let cigar = f[12..].iter().find_map(|x| x.strip_prefix("cg:Z:")).context("minimap2: a PAF line without cg:Z")?;
-            Ok(Some(((i, r), (start, int(f[3])?), t.reads > 1 || shares_intron(t, self.locus(r), start, int(f[7])?, cigar))))
+            let de: f64 = f[12..].iter().find_map(|x| x.strip_prefix("de:f:")).context("minimap2: a PAF line without de:f")?.parse()?;
+            Ok(Some(((i, r), (start, int(f[3])?), t.reads > 1 || shares_intron(t, self.locus(r), start, int(f[7])?, cigar), de)))
         };
         let mut found: Vec<Hit> = BufReader::with_capacity(1 << 20, map.stdout.take().unwrap()).lines().par_bridge().filter_map(|l| hit(l).transpose()).collect::<Result<_>>()?;
         let done = map.wait()?;
         ensure!(done.success(), "minimap2 failed: {done}");
-        found.par_sort_unstable();
-        for h in found.chunk_by(|a, b| a.0 == b.0).filter(|h| h.iter().any(|x| x.2)) {
+        found.par_sort_unstable_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)).then(a.3.total_cmp(&b.3)));
+        for h in found.chunk_by(|a, b| a.0 == b.0) {
             let (i, r) = h[0].0;
             let (iv, s) = (rustle::merge_ivs(h.iter().map(|x| x.1).collect()), &self.cand[i].seq);
             let n = length(&iv);
+            let (same, all) = h.iter().map(|x| ((1.0 - x.3) * (x.1 .1 - x.1 .0) as f64, (x.1 .1 - x.1 .0) as f64)).fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+            pairs.insert((i, self.locus(r).id.as_str()), (same / all, n as f64 / s.len() as f64));
+            if !h.iter().any(|x| x.2) {
+                continue;
+            }
             let unmasked: usize = iv.iter().map(|x| s[x.0 as usize..x.1 as usize].iter().filter(|c| c.is_ascii_uppercase()).count()).sum();
             let similar = !self.dna || n >= MIN_DNA && (self.cand[i].tx.spliced() || n as f64 >= HALF * self.locus(r).len() as f64);
             if similar && n as f64 >= HALF * s.len() as f64 && unmasked as f64 >= HALF * n as f64 {
                 best[i] = best[i].take().max(Some((false, n, self.locus(r).id.clone())));
             }
         }
-        Ok(best)
+        Ok((best, pairs))
     }
 
     /// The sequence test counts only for candidates that fail the protein test; both run at the same time.
-    fn relatives(&self) -> Result<Vec<Option<Relative>>> {
-        if self.dna {
-            return self.by_sequence();
-        }
-        let (protein, sequence) = rayon::join(|| self.by_protein(), || self.by_sequence());
-        Ok(protein?.into_iter().zip(sequence?).map(|(p, s)| p.or(s)).collect())
+    fn relatives(&self) -> Result<Vec<Option<(Relative, Similar)>>> {
+        let (protein, sequence) = if self.dna { (Ok(vec![None; self.cand.len()]), self.by_sequence()) } else { rayon::join(|| self.by_protein(), || self.by_sequence()) };
+        let (sequence, pairs) = sequence?;
+        let one = |(i, (p, s)): (usize, (Option<(Relative, f64)>, Option<Relative>))| {
+            let (relative, protein) = match (p, s) {
+                (Some((r, x)), _) => (r, Some(x)),
+                (None, s) => (s?, None),
+            };
+            let dna = pairs.get(&(i, relative.2.as_str())).copied();
+            Some((relative, Similar { dna, protein }))
+        };
+        Ok(protein?.into_iter().zip(sequence).enumerate().map(one).collect())
     }
 }
 
@@ -744,16 +791,16 @@ fn new_ids<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
     .collect()
 }
 
-/// The models, each with its relative, as GTF. `primed "1"` = unspliced, and the 3' end looks internally primed: a label, nothing is dropped (row 2652).
-fn gtf_text(models: &[(&Tx, &str)], contigs: &[&str], fa: &IndexedFasta) -> Result<String> {
+/// The models, each with what is known of its relative (attributes), as GTF. `primed "1"` = unspliced, and the 3' end looks internally primed: a label, nothing is dropped (row 2652).
+fn gtf_text(models: &[(&Tx, String)], contigs: &[&str], fa: &IndexedFasta) -> Result<String> {
     let mut text = String::new();
-    for ((t, like), id) in models.iter().zip(new_ids(models.iter().map(|m| m.0.id.as_str()))) {
+    for ((t, relative), id) in models.iter().zip(new_ids(models.iter().map(|m| m.0.id.as_str()))) {
         let (name, st) = (contigs[t.contig], t.strand as char);
         let (start, end) = (t.exons[0].0 + 1, t.exons[t.exons.len() - 1].1);
         let a = format!("gene_id \"{id}\"; transcript_id \"{id}\";");
         let primed = !t.spliced() && crate::copy_assign::primed_end(fa, name, t.strand == b'-', if t.strand == b'-' { start } else { end })?;
         let label = if primed { " primed \"1\";" } else { "" };
-        text += &format!("{name}\trustle\ttranscript\t{start}\t{end}\t.\t{st}\t.\t{a} reads \"{}\"; rescued \"family\"; family_like \"{like}\";{label}\n", t.reads);
+        text += &format!("{name}\trustle\ttranscript\t{start}\t{end}\t.\t{st}\t.\t{a} reads \"{}\"; rescued \"family\"; {relative}{label}\n", t.reads);
         for (k, (s, e)) in t.exons.iter().enumerate() {
             text += &format!("{name}\trustle\texon\t{}\t{e}\t.\t{st}\t.\t{a} exon_number \"{}\";\n", s + 1, k + 1);
         }
@@ -761,7 +808,7 @@ fn gtf_text(models: &[(&Tx, &str)], contigs: &[&str], fa: &IndexedFasta) -> Resu
     Ok(text)
 }
 
-pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &str, threads: usize, dna: bool) -> Result<()> {
+pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &str, threads: usize, dna: bool, keep_fragments: bool, min_exons: usize) -> Result<()> {
     let fa = IndexedFasta::open(genome).with_context(|| format!("open {genome} and its .fai"))?;
     let with_reads: FxHashSet<String> = rustle::bam::contig_record_counts(bam)?.into_iter().filter(|c| c.1 != Some(0)).map(|c| c.0).collect();
     let mut contigs = super::contigs_of(bam)?;
@@ -785,7 +832,8 @@ pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &st
         r.unspliced.iter_mut().zip(p.unspliced).for_each(|(a, b)| a.extend(b));
     }
     let of_contig = |(c, ((fin, mut cand), reads)): (usize, ((Vec<Tx>, Vec<Tx>), Reads))| {
-        cand.extend(from_reads(reads, &fa, c, &contigs[c].0)?);
+        cand.extend(from_reads(reads, &fa, c, &contigs[c].0, min_exons)?);
+        cand.retain(|t| t.exons.len() >= min_exons);
         prepare(&contigs[c].0, &fa, &fin, cand)
     };
     let done: Vec<_> = fin?.into_par_iter().zip(chains?).zip(reads).enumerate().map(of_contig).collect::<Result<_>>()?;
@@ -800,14 +848,23 @@ pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &st
     std::fs::create_dir(&tmp).with_context(|| format!("create {tmp}"))?;
     let rel = Family { cand: &near, genes: &genes, tmp: &tmp, threads: &threads.to_string(), dna }.relatives();
     let _ = std::fs::remove_dir_all(&tmp);
-    let rel = rel?;
+    let (rel, similar): (Vec<Option<Relative>>, Vec<Similar>) = rel?.into_iter().map(|x| x.map_or((None, Similar::default()), |(r, s)| (Some(r), s))).unzip();
     let tx: Vec<&Tx> = near.iter().map(|m| &m.tx).collect();
-    let kept = choose(&tx, &rel);
-    let models: Vec<(&Tx, &str)> = kept.iter().map(|&i| (tx[i], rel[i].as_ref().unwrap().2.as_str())).collect();
+    let mut kept = choose(&tx, &rel);
+    let chosen = kept.len();
+    kept.retain(|&i| keep_fragments || !near[i].fragment); // after the choice: the next best model of the place does not take over
+    let models: Vec<(&Tx, String)> = kept.iter().map(|&i| (tx[i], format!("family_like \"{}\";{}", rel[i].as_ref().unwrap().2, similar[i].text()))).collect();
     let names: Vec<&str> = contigs.iter().map(|c| c.0.as_str()).collect();
     let text = gtf_text(&models, &names, &fa)?;
     rustle::put_file(out, &text)?;
     let mono = kept.iter().filter(|&&i| !tx[i].spliced()).count();
+    if !keep_fragments {
+        println!("{} left out: they keep an intron of an assembled transcript or are a part of one", chosen - kept.len());
+    }
+    let close: Vec<f64> = kept.iter().filter_map(|&i| similar[i].dna.filter(|x| x.1 >= HALF).map(|x| x.0)).collect();
+    let within = |a: f64, b: f64| close.iter().filter(|x| (a..b).contains(*x)).count();
+    println!("DNA identity to the relative, at least half aligned: {} at 0.99 or more, {} at 0.95-0.99, {} at 0.90-0.95, {} below 0.90; {} without such an alignment",
+        within(0.99, 2.0), within(0.95, 0.99), within(0.9, 0.95), within(0.0, 0.9), kept.len() - close.len());
     println!("{} family members {} ({} spliced, {mono} unspliced) of {total} candidates; {places} at places without a model, {} compared, {} like another transcribed locus", kept.len(), if dna { "proposed" } else { "added" }, kept.len() - mono, near.len(), rel.iter().flatten().count());
     Ok(())
 }
@@ -846,11 +903,18 @@ mod tests {
         std::fs::write(d.join("g.fa.fai"), "c\t2000\t3\t2000\t2001\n").unwrap();
         let fa = IndexedFasta::open(fa.to_str().unwrap()).unwrap();
         let v = [tx(0, b'+', &[(600, 1000)], 5, "plus"), tx(0, b'-', &[(500, 900)], 5, "minus"), tx(0, b'+', &[(1100, 1500)], 5, "signal"), tx(0, b'+', &[(100, 200), (600, 1000)], 5, "spliced"), tx(0, b'-', &[(600, 1000)], 5, "other")];
-        let text = gtf_text(&v.iter().map(|t| (t, "R")).collect::<Vec<_>>(), &["c"], &fa).unwrap();
+        let text = gtf_text(&v.iter().map(|t| (t, "family_like \"R\";".to_string())).collect::<Vec<_>>(), &["c"], &fa).unwrap();
         let marked: Vec<&str> = text.lines().filter(|l| l.ends_with(" family_like \"R\"; primed \"1\";")).map(|l| gtf_attr(l, "transcript_id").unwrap()).collect();
         assert_eq!(marked, ["plus.fam", "minus.fam"]);
         assert_eq!((text.matches("primed").count(), text.matches("\ttranscript\t").count(), text.lines().count()), (2, 5, 11));
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_model_says_how_similar_its_relative_is() {
+        let s = |dna, protein| Similar { dna, protein }.text();
+        assert_eq!(s(Some((0.98765, 0.5)), Some(0.9)), " family_dna_identity \"0.9877\"; family_dna_aligned \"0.50\"; family_protein_identity \"0.900\";");
+        assert_eq!((s(None, Some(0.41)), s(None, None)), (" family_protein_identity \"0.410\";".to_string(), String::new()));
     }
 
     #[test]
@@ -914,6 +978,19 @@ mod tests {
         assert!(c.models(&t(210, 250, 3, "m", b'+')) && c.models(&tx(0, b'+', &[(0, 100), (400, 900)], 1, "x")));
         assert_eq!(c.isoforms(&tx(0, b'+', &[(90, 100), (200, 900)], 1, "x")).len(), 1);
         assert!(c.isoforms(&tx(0, b'+', &[(90, 101), (200, 900)], 1, "x")).is_empty());
+    }
+
+    /// Rows 2657 and 2659.
+    #[test]
+    fn a_model_that_keeps_an_intron_or_is_a_part_of_an_assembled_transcript() {
+        let gene = tx(0, b'+', &[(0, 100), (200, 300), (400, 500), (600, 700)], 5, "g");
+        let c = Cover::of([&gene]);
+        let hit = |strand, exons: &[Iv]| c.fragment(&tx(0, strand, exons, 3, "x"));
+        assert!(hit(b'+', &[(99, 201)]) && !hit(b'+', &[(100, 201)]) && !hit(b'+', &[(99, 200)])); // a base on each side
+        assert!(hit(b'+', &[(250, 520), (900, 950)]) && !hit(b'-', &[(250, 520), (900, 950)]));
+        assert!(hit(b'+', &[(210, 300), (400, 590)]) && hit(b'+', &gene.exons)); // one intron of three, all of them
+        assert!(!hit(b'+', &[(210, 300), (600, 700)]) && !hit(b'+', &[(210, 300), (400, 500), (650, 700)])); // skips an exon, another last intron
+        assert!(!hit(b'+', &[(0, 90)]) && !hit(b'+', &[(320, 380)])); // unspliced, no intron held
     }
 
     #[test]

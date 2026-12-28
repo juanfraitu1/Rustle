@@ -3954,7 +3954,18 @@ they were known and filtered out.
 4. **Unspliced candidates must be whole intronless copies.** The alignment covers half of both frames, the frame is a quarter of the model or more, and no
    exon is shared with a spliced transcript (0.8 of both frames when one is shared outside the frame); or 0.8 of both frames align and the relative is a
    spliced gene of `final.gtf`, however long the untranslated ends.
+   **Since 2026-12-28 (user, row 2663) only candidates of three or more exons take part**, so rule 4 and the unspliced models of rule 1 apply only with
+   `RUSTLE_FAMILY_MIN_EXONS=1` (`2` = all spliced ones). The relative may have any number of exons.
 5. **Best of its place.** One chain and one unspliced model per place: most reads (counted up to 3), then most bases aligned to the relative.
+6. **Not a fragment** (default since 2026-12-28, user, rows 2657 and 2659; `RUSTLE_FAMILY_FRAGMENTS=1` keeps them). The chosen model is left out when one of its exons
+   holds a whole intron of a spliced transcript of `final.gtf` on its strand (PDPK1), or when its introns are a consecutive part, or all, of that transcript's (POTEE). On
+   twelve libraries 3,188 of 47,096 added transcripts go; of the RefSeq intron chains the step adds 11 of 4,383 are lost, of the genes only it covers 45 of 17,092.
+   The same holds with `RUSTLE_FAMILY_MEMBERS=dna`.
+
+Every added transcript says how similar it is to its relative (`family_like`): `family_dna_identity` (gaps counted once) over `family_dna_aligned` of its bases, from
+the minimap2 alignment of the two spliced sequences, and `family_protein_identity` when the reading frame found the relative. Without `family_dna_identity` the two
+do not align as DNA. The step's log counts them by band. Read the identity together with the aligned share: 0.95 over 0.10 of a transcript is one shared piece.
+A limit of 0.90 on the identity was tested and not adopted (row 2661): closer relatives match RefSeq less often.
 
 ### Running it
 ```bash
