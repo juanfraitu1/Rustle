@@ -15,6 +15,7 @@ run(py, f'{H}/performance/build/build.py', OUT)   # performance.html, quantifica
 run(py, f'{H}/family/build/build.py', f'{OUT}/family.html')
 run(py, f'{H}/projection/build/build.py', f'{OUT}/projection.html')
 run(py, f'{H}/psv_effect/build/build.py', f'{OUT}/psv_effect.html')
+run(py, f'{H}/family_proof/build/build.py', f'{OUT}/family_proof.html')
 run('bash', f'{H}/soto/build/build.sh', f'{OUT}/soto')
 for d in ('psv', 'trees', 'data'): run(py, f'{H}/{d}/build/build.py', f'{OUT}/{d}')
 # entry page: tab bar + steps tab, with the line that says at which defaults each tab was measured

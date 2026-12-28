@@ -24,6 +24,19 @@ tables/loci.json   3_loci.py LEDGER.tsv BAM dna.final.gtf default.final.gtf FLAI
   The other loci of each family (user, 27 Dec 2026: "just one locus looks like normal assembly"): key "family", 4 in the browser, 1 in the random examples, 14 reads each.
   Bands and "x of y exons shared": exons.py, exon against exon (user, 27 Dec 2026); a whole-transcript alignment stops at the first missing exon.
   FLAIR = mm/a1/fl_par, IsoQuant = mm/a1/iq_sec, StringTie = assembler_plot_2026-11-10.
+Since 27 Dec 2026, night (user: "we should not be using single exons for any of the comparisons"): step.json, after.json and loci.json are made by
+  sbatch -o OUT/%x.%j.out 5_spliced.sbatch OUT   (12 min; OUT = workspace family_spliced_page_2026-12-27), then copied from OUT/tables.
+  spliced.py cuts every GTF and the RefSeq file to transcripts with two or more exons, the family tables to loci with two or more, the ledgers to genes with two or more;
+  another locus is drawn only when two or more exons are shared. No labelled (primed) transcript is spliced, so the two primed loci are gone from the browser.
+  Rustle itself is unchanged. The typed charts count intron chains or introns, except the simulated read counts (row 2613), which still include single-exon copies.
+Since 27 Dec 2026, late (comment 66a6aaea, "should we also have emitted an isoform with this exon separated in two"): every drawing with another locus shows up to three other
+  Rustle transcripts of the same place (keys more, other), and another locus is drawn with a transcript of the final GTF (told() in 3_loci.py; reported 0 = none there).
+  Reads with exactly the introns of a transcript come first and are drawn darker (flag 2; comment a37dea53, POTEE: none of its five reads was in the drawing).
+Since 28 Dec 2026 (user, row 2663): the step adds only transcripts of three or more exons and no fragments (rows 2657, 2659), and the page calls them "candidate members" and their
+  family_like locus the "closest match". step.json, after.json and loci.json: 5_spliced.sbatch with the runs of workspace family_three_exons_page_2026-12-28 (one.sbatch = family-wise
+  assembly, four libraries) and r2663_family_three_exons/chk/SAMPLE.d.gtf (default step, twelve libraries).
+  tables/similarity.json: 6_similarity.py r2663_family_three_exons/chk family_three_exons_page_2026-12-28/runs ../tables/similarity.json (seconds).
+  Typed counts in "Definitions and limits" (76, 1 and 19 of 268): typed.py runs/a1/x.final.gtf A119b.bam (20 s). SPANXA2 and FAM86B2 have two exons or no transcript left: now under "No transcript with either".
 Page style (user, 26 Dec 2026): figures first, headings name what is shown and never state the result, text only in the fold-outs.
 
 tables/thin.tsv    register rows 1980 and 2402 (OR6737, KB3781). tables/tried.tsv   docs/FAMILIES.md, table of all attempts.

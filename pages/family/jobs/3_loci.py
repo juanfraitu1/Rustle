@@ -5,18 +5,19 @@ view   = the loci of the browser: the gene, its reads, the transcripts of every 
          assembly before added ones, then by matching bases (minimap2 asm20, transcript v transcript); links, match, aligned, shared = exon against exon (exons.py)
 pairs  = the same reads at two copies, those that touch an annotated exon of the gene: filled where the alignment is primary, outlined where it is secondary with the same ms score
 added = by family-wise assembly after MCL (dna.final.gtf, RUSTLE_FAMILY_MEMBERS=dna); default = added by the default step (default.final.gtf)
+other = in "family": at most three other transcripts of the assembly on the same exons, most reads first (user's question, 27 Dec 2026: "should we also have emitted ..."); more = how many there are
 primed = places in `default` of the transcripts with the label primed "1"; after = the 20 genome bases behind the 3' end of the first of them
-random = 12 of the transcripts in added, the first 12 by md5 of their id (no choice by hand)
+random = 12 of the transcripts in added that share two or more exons with another locus of their family (n_shared of n_added), the first 12 by md5 of their id
+The GTFs and dna.fam.copies.tsv hold spliced transcripts only (5_spliced.sbatch); another locus is drawn only when two or more exons are shared (user, 27 Dec 2026).
 Reads are primary alignments, exon blocks only (deletions closed). At most MAXR are kept for drawing: first those with all introns of a transcript shown
-(flag 2), then evenly spaced by position; coverage is of all.
+(flag 1; 2 = these introns and no other, at most half of the drawing), then evenly spaced by position; coverage is of all.
 Only reads and annotated genes on the strand of the locus (strand of a read: ts for spliced reads, else its alignment; reads whose splice signals lie on the other strand are left out too)."""
 import csv, hashlib, json, os, re, subprocess, sys, tempfile
 from collections import defaultdict
 import pysam, famtruth
 from exons import match
 LED, BAM, *GT, COP, FA, OUT = sys.argv[1:]; MAXR = 40; NREL = 4; FX = pysam.FastaFile(FA); B = pysam.AlignmentFile(BAM); NB = 240
-VIEW = [('Transcript added', ['FAM86B1', 'ZNF679', 'SPANXA2', 'KRT6C', 'TSPY2']), ('Added by the default step only', ['KRT31', 'TBC1D3I', 'FAM86B2']), ('Same with and without', ['SPDYE4', 'RHCE']), ('No transcript with either', ['CEACAM7', 'BTNL3', 'KRT37'])]
-LABEL = 'Default step, labelled as primed'   # two loci by rule: the first labelled transcripts by md5 of the name, one on no annotated gene, one on an annotated single-exon gene
+VIEW = [('Candidate member', ['FAM86B1', 'ZNF679', 'KRT6C', 'TSPY2']), ('Candidate member of the default step only', ['KRT31', 'TBC1D3I']), ('Same with and without', ['SPDYE4', 'RHCE']), ('No transcript with either', ['CEACAM7', 'BTNL3', 'KRT37', 'SPANXA2', 'FAM86B2'])]
 PAIRS = [('RHOXF2', 'RHOXF2B'), ('PRY', 'PRY2')]
 def gtf(p):
     ex, at = defaultdict(list), {}
@@ -45,6 +46,7 @@ rst = lambda x: '-' if x.is_reverse ^ (x.has_tag('ts') and x.get_tag('ts') == '-
 intr = lambda e: {(x[1], y[0]) for x, y in zip(e, e[1:])}
 def carries(e, st, models):   # the read has every intron of a transcript; a single-exon one: an unspliced read over half of it
     return any(st == ms and (intr(m) <= intr(e) if len(m) > 1 else len(e) == 1 and 2 * (min(e[0][1], m[0][1]) - max(e[0][0], m[0][0])) >= m[0][1] - m[0][0]) for ms, m in models)
+def exact(e, st, models): return len(e) > 1 and any(st == ms and intr(m) == intr(e) for ms, m in models)   # the introns of a transcript and no other
 def against(c, e, st):   # more introns with GT-AG / GC-AG on the other strand than on st
     n = [0, 0]
     for p, q in intr(e):
@@ -56,10 +58,10 @@ def track(c, st, a, b, models, MAXR=MAXR):
     for e, _, _ in v:
         for i in range(NB):
             m = a + (i + .5) * w; cov[i] += any(s <= m < q for s, q in e)
-    n = len(v); v = sorted(((*z, carries(z[0], z[1], models)) for z in v), key=lambda z: (z[0][0][0], z[0][-1][1])); k = sum(z[3] for z in v)
+    n = len(v); v = sorted(((*z, carries(z[0], z[1], models) + exact(z[0], z[1], models)) for z in v), key=lambda z: (z[0][0][0], z[0][-1][1])); k = sum(z[3] > 0 for z in v)
     if n > MAXR:
         even = lambda q, m: [q[i * len(q) // m] for i in range(m)] if len(q) > m else q
-        y = even([z for z in v if z[3]], MAXR * 3 // 4); v = sorted(y + even([z for z in v if not z[3]], MAXR - len(y)), key=lambda z: (z[0][0][0], z[0][-1][1]))
+        y = even([z for z in v if z[3] == 2], MAXR // 2); y += even([z for z in v if z[3] == 1], MAXR * 3 // 4 - len(y)); v = sorted(y + even([z for z in v if not z[3]], MAXR - len(y)), key=lambda z: (z[0][0][0], z[0][-1][1]))
     return dict(n=n, carry=k, cov=cov, reads=[[[[s - a, e - a] for s, e in x], rs, int(q == 0), int(k2)] for x, rs, q, k2 in v])
 def annot(c, st, a, b):   # genes in the window on the strand of the locus
     return [[g['name'], g['strand'], [[s - a, e - a] for s, e in famtruth._union(g['exons'])]] for g in GENES.values() if g['chrom'] == c and g['strand'] == st and ov(g['exons'], a, b)]
@@ -95,19 +97,30 @@ def gene(c, st, e):   # annotated gene that shares most exon bases, if they are 
     v = [(sum(max(0, min(y, z) - max(x, w)) for x, y in e for w, z in famtruth._union(g['exons'])), g['name'], g) for g in GENES.values() if g['chrom'] == c and g['strand'] == st]
     n, name, g = max(v, key=lambda z: z[:2]); size = lambda q: sum(y - x for x, y in q)
     return name if 2 * n >= min(size(e), size(famtruth._union(g['exons']))) else ''
+def others(c, st, e, a, not_=()):   # the other spliced transcripts of the assembly that overlap an exon of e, most reads first
+    v = [(-int(re.search(r'reads "(\d+)"', x[3])[1]), t, x[2]) for t, x in T.items() if t not in not_ and x[0] == c and x[1] == st and any(ov(x[2], *y) for y in e) and x[2] != e]
+    return dict(more=len(v), other=[[[s - a, z - a] for s, z in x] for _, _, x in sorted(v)[:3]])
+SAME = {(c, st, tuple(sorted(intr(e)))) for c, st, e, _ in T.values()}
+def told(t, m):   # the family table can name a model that the assembly does not report (TSPY9P): then the reported one there that shares most exons with t, then most reads
+    if (m[1], m[2], tuple(sorted(intr(m[3])))) in SAME: return m, 1
+    v = [(q, x[0], x[1], x[2]) for q, x in T.items() if x[0] == m[1] and x[1] == m[2] and any(ov(x[2], *y) for y in m[3])]
+    v = max(v, key=lambda z: (links(t, z)[2][0], int(re.search(r'reads "(\d+)"', T[z[0]][3])[1]), z[0]), default=None)
+    return (v, 1) if v and links(t, v)[2][0] > 1 else (m, 0)
 def family(tid, d, k=NREL):   # the other loci of the family of transcript tid, drawn beside it
     c, st, e, at = R[tid]; t = (tid, c, st, e); f = re.search(r'family_id "([^"]+)"', at)
     if f: f = f[1]; ms = [m for m in MEM[f] if not meet(t, m)]
     else:   # default step: the relative that Rustle names
         x = re.search(r'family_like "([^"]+)"', at)[1]; ms = [(q, v[0], v[1], v[2]) for q, v in R.items() if q == x or f'"{x}"' in v[3].split('family_like')[0]][:1]
+    ms = [m for m in ms if len(m[3]) > 1]
     if not ms: return
-    L = near(t, ms); o = sorted(range(len(ms)), key=lambda i: (i not in L, ms[i][0] in fam, -L.get(i, 0), ms[i][0])); pick = []
+    L = near(t, ms); o = sorted(range(len(ms)), key=lambda i: (i not in L, ms[i][0] in fam, -L.get(i, 0), ms[i][0])); pick = []; rep = {}
     for i in o:
-        if len(pick) < k and (i in L or not f) and not any(meet(ms[i], ms[j]) for j in pick): pick.append(i)
-    d['family'] = dict(id=f or '', n=len(ms), model=[[s - d['start'], x - d['start']] for s, x in e], loci=[])
+        if len(pick) < k and i in L and not any(meet(ms[i], ms[j]) for j in pick) and links(t, ms[i])[2][0] > 1: ms[i], rep[i] = told(t, ms[i]); pick.append(i)
+    if not pick: return
+    d['family'] = dict(id=f or '', n=len(ms), model=[[s - d['start'], x - d['start']] for s, x in e], **others(c, st, e, d['start'], {tid.removeprefix('default ')}), loci=[])
     for i in pick:
         q, c2, s2, e2 = ms[i]; a, b = e2[0][0], e2[-1][1]; m = int(.04 * (b - a)); a, b = a - m, b + m; nm, al, sh, lk = links(t, ms[i])
-        d['family']['loci'].append(dict(name=gene(c2, s2, e2), chrom=c2, strand=s2, start=a, end=b, added=int(q in fam), match=nm, aligned=al, shared=sh, model=[[s - a, x - a] for s, x in e2],
+        d['family']['loci'].append(dict(name=gene(c2, s2, e2), chrom=c2, strand=s2, start=a, end=b, added=int(q in fam), reported=rep[i], match=nm, aligned=al, shared=sh, **others(c2, s2, e2, a, {q}), model=[[s - a, x - a] for s, x in e2],
             links=[[p - d['start'], r - d['start'], s - a, x - a] for p, r, s, x in lk], **track(c2, s2, a, b, [(s2, e2)], 14)))
 def locus(name, c, st, core, relof=None, show=None):
     here = {t: v[2] for t, v in R.items() if v[0] == c and v[1] == st and ov(v[2], *core)}
@@ -124,12 +137,6 @@ def locus(name, c, st, core, relof=None, show=None):
 def place(n):
     m = re.fullmatch(r'(\S+):(\d+)-(\d+)([+-])', led[n]['locus']); return m[1], m[4], (int(m[2]) - 1, int(m[3]))
 D = dict(view=[[g, [locus(n, *place(n)) for n in v]] for g, v in VIEW], pairs=[], random=[])
-lab = []; ONE = {g['name'] for g in GENES.values() if len(famtruth._union(g['exons'])) == 1}
-for want in (False, True):
-    for t in sorted((t for t in dft if 'primed "1"' in R[t][3]), key=lambda t: hashlib.md5(t.removeprefix('default ').encode()).hexdigest()):
-        c, st, e, _ = R[t]; g = gene(c, st, e)
-        if g in ONE if want else not g: lab.append(locus(g or f'{c}:{e[0][0] + 1}', c, st, (e[0][0], e[-1][1]))); break
-D['view'].insert(2, [LABEL, lab])
 for p in PAIRS:
     w = []
     for n in p:
@@ -144,8 +151,11 @@ for p in PAIRS:
     names.sort(key=lambda n: (s[n][2], s[n][0][0][0]))
     D['pairs'].append(dict(shared=len(names), copies=[dict(name=n, chrom=c, strand=st, start=a, end=b, primaries=prim(q), exons=[[x - a, y - a] for x, y in ex],
         reads=[[[[x - a, y - a] for x, y in q[r][0]], int(q[r][2])] for r in names[:MAXR]]) for n, c, st, a, b, q, ex in w]))
-for t in sorted(fam, key=lambda t: hashlib.md5(t.encode()).hexdigest())[:12]:
-    c, st, e, _ = R[t]; d = locus('', c, st, (e[0][0], e[-1][1]), True, [e]); family(t, d, 1)
+D['n_shared'] = 0
+for t in sorted(fam, key=lambda t: hashlib.md5(t.encode()).hexdigest()):
+    c, st, e, _ = R[t]; d = dict(start=0); family(t, d, 1); D['n_shared'] += 'family' in d
+    if 'family' not in d or len(D['random']) == 12: continue
+    d = locus('', c, st, (e[0][0], e[-1][1]), True, [e]); family(t, d, 1)
     for k in ('FLAIR', 'IsoQuant', 'StringTie', 'off', 'default', 'primed', 'after'): d.pop(k, None)
     d['added'] = [[[s - d['start'], x - d['start']] for s, x in e]]; D['random'].append(d)
 D['n_added'] = len(fam); json.dump(D, open(OUT, 'w'), separators=(',', ':'))

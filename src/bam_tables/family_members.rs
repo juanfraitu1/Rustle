@@ -1,5 +1,6 @@
 //! `rustle family-members FINAL.gtf RANKED.gtf BAM FASTA OUT.gtf [THREADS]` (row 2605; default since 2026-12-22, RUSTLE_FAMILY_MEMBERS=0
-//! off): members of multi-copy families that have reads but no transcript in the final GTF. OUT.gtf = the added models only, tagged
+//! off): candidate members of gene families, places that have reads and a similar transcribed locus elsewhere but no transcript in the final GTF. Candidates: the
+//! relative may be distant (median protein identity 0.43, row 2663), so membership is not claimed. OUT.gtf = the added models only, tagged
 //! `rescued "family"`, with `family_like` = the transcript of another locus they resemble, and `primed "1"` where the 3' end looks internally primed. Needs mmseqs and minimap2 on PATH.
 //! Candidates
 //!   chains    the multi-exon chains of tiers 2 and 3 of PREFIX.ranked.gtf (seen in one read, or removed by a genome-wide rule);
@@ -865,7 +866,7 @@ pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &st
     let within = |a: f64, b: f64| close.iter().filter(|x| (a..b).contains(*x)).count();
     println!("DNA identity to the relative, at least half aligned: {} at 0.99 or more, {} at 0.95-0.99, {} at 0.90-0.95, {} below 0.90; {} without such an alignment",
         within(0.99, 2.0), within(0.95, 0.99), within(0.9, 0.95), within(0.0, 0.9), kept.len() - close.len());
-    println!("{} family members {} ({} spliced, {mono} unspliced) of {total} candidates; {places} at places without a model, {} compared, {} like another transcribed locus", kept.len(), if dna { "proposed" } else { "added" }, kept.len() - mono, near.len(), rel.iter().flatten().count());
+    println!("{} candidate members {} ({} spliced, {mono} unspliced) of {total} candidates; {places} at places without a model, {} compared, {} like another transcribed locus", kept.len(), if dna { "proposed" } else { "added" }, kept.len() - mono, near.len(), rel.iter().flatten().count());
     Ok(())
 }
 

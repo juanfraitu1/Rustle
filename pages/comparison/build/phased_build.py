@@ -37,4 +37,11 @@ addEventListener("hashchange",show);show();
 '''+s[j:]
 rep('</script>\n</body></html>','</script><script>if(parent!==window){const post=()=>parent.postMessage({h:Math.ceil(document.body.getBoundingClientRect().height),hash:location.hash.slice(1)},"*");new ResizeObserver(post).observe(document.body);addEventListener("hashchange",post);post()}</script>\n</body></html>')
 body=lambda x:re.sub(r'\s+','',re.sub(r'<[^>]+>','',x[x.index('<main>'):x.index('</main>')])); assert body(s)==body(src),'the text changed'
+# user 2026-12-28: only the two result views stay; step 8 of the tab Pipeline steps explains the method. The cut views are still made by phased_page.py
+for k in ('path','tools','method'):
+    s,n=re.subn(rf'<a href="#{k}" data-t="{k}">[^<]*</a>','',s); assert n==1,k
+    s,n=re.subn(rf'\n<section id="v-{k}">.*?</section>','',s,flags=re.S); assert n==1,k
+s,n=re.subn(r'<script>\n\{ // "From GTF to reads" tab.*?\n\}\n</script>\n?','',s,flags=re.S); assert n==1   # drawings of the cut view
+rep(' (Method tab)','',s.count(' (Method tab)'))
+rep('One fresh human sample with both parents assembled. Every tool reads the same primary alignments.','One fresh human sample (HG03050) with both parents assembled. Every tool reads the same primary alignments. A site is real when exactly one parent carries the changed base; for every tool, sites are judged only inside Rustle’s callable spans.')
 open(sys.argv[1],'w').write(s)

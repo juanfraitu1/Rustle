@@ -1,0 +1,5 @@
+Tab "Family finding, tested" (served file family_proof.html, #family-proof). Register row 2662, workspace r2662_family_proof (PREREG.md, RESULT.md).
+  python3 family_proof/build/build.py OUT/family_proof.html      (site.py runs it with the rest)
+Recalculate, in one run folder: sbatch f1.sbatch (known answers), sbatch f1b.sbatch (finer steps), f1.py, f2.sh (Ensembl, chance), f3.py (20 families),
+lead_members.py (lead, members -> lm2.json), then collect.py ../tables/proof.json. Paths of the inputs stand at the top of each script.
+Typed in template.html: locus, link and family counts (log of row 2643's A119b run), 3,684 / 3,685 and 4,209 / 4,909 (row 2611), 64 families / 73 % / 42, 167 of 811, the first counts of test 4, row 2606's shares, the limits table's planted row.

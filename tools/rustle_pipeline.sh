@@ -627,7 +627,7 @@
 #                         (register 2452: holds in mouse, human and gorilla as introns, 0.52-1.00 annotated); u12 writes the track too
 #   RUSTLE_FAMILY_MEMBERS   unset = 1 (DEFAULT since 2026-12-22, user, row 2605; 0 = off; docs/FAMILIES.md): PREFIX.final.gtf also holds a model for
 #                         each paralog of a gene family that has reads but got no transcript: a chain of PREFIX.ranked.gtf, a chain of >= 3 reads with a non-canonical intron, or a model
-#                         of unspliced reads, whose reading frame aligns to that of another transcribed locus. Tagged rescued "family",
+#                         of unspliced reads, whose reading frame aligns to that of another transcribed locus: a CANDIDATE MEMBER, the relative can be distant. Tagged rescued "family",
 #                         family_like "RELATIVE", and primed "1" when unspliced with a 3' end that looks internally primed (a label, row 2652); also alone in PREFIX.family_members.gtf (`rustle family-members`; needs mmseqs, minimap2
 #                         and oriented reads; skipped with a warning without the tools). More paralogs found, transcript precision 0.6-1.4 points lower
 #                         dna = OPT-IN (row 2642): family-wise assembly inside the called families. The step runs at the end of stage `families` with
@@ -2586,7 +2586,7 @@ gtf_tpm() {
   if [ ${#how[@]} != 0 ] || { rs_run gtf-tpm "$1" "$1.tpm.tmp" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; }; then mv -f "$1.tpm.tmp" "$1"; say "$(tail -1 "$1.tpm.log")"
   else rm -f "$1.tpm.tmp"; say "WARNING the TPM recount of $1 failed (see $1.tpm.log); its TPM values are the assembler's"; fi
 }
-# RUSTLE_FAMILY_MEMBERS (row 2605; DEFAULT 1 since 2026-12-22, user; 0 = off): members of multi-copy families that have reads but no transcript, appended to $OUT.final.gtf. Runs after the
+# RUSTLE_FAMILY_MEMBERS (row 2605; DEFAULT 1 since 2026-12-22, user; 0 = off): candidate members of gene families (reads, a similar locus elsewhere, no transcript), appended to $OUT.final.gtf. Runs after the
 # ranked list because it picks from it (which therefore keeps these chains in tiers 2 and 3). A failure leaves $OUT.final.gtf as it was.
 family_flags() { echo "--min-exons ${RUSTLE_FAMILY_MIN_EXONS:-3}"; [ "${RUSTLE_FAMILY_FRAGMENTS:-0}" != 1 ] || echo --keep-fragments; }
 final_family_members() {
@@ -2629,7 +2629,7 @@ family_wise() {
     # a primed pile left out above is not proposed again: its place counts as taken
     [ ! -s "$pr" ] || cat "$f" "$pr" > "$g.in"
     if rs_run family-members "$([ -s "$g.in" ] && echo "$g.in" || echo "$f")" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$g" "${JOB_THREADS:-$THREADS}" $(family_flags) > "$l" 2>&1 && sed -i 's/rescued "family"/rescued "relative"/' "$g"; then
-      template_switch "$g"; if final_append "$g"; then say "families: relative rescue: $(tail -1 "$l" | sed 's/family members //'), appended to $f ($g)"; fi
+      template_switch "$g"; if final_append "$g"; then say "families: relative rescue: $(tail -1 "$l" | sed 's/candidate members //'), appended to $f ($g)"; fi
     else rm -f "$g"; say "families: WARNING the relative rescue failed (see $l); $f is without it"; fi
     rm -f "$g.in"
   fi

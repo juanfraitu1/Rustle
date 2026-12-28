@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Family finding, tested</title>
+<meta name="claude:search" content="How Rustle finds gene families and how the step was tested: planted copies, single genes and scrambled sequences, comparison with Ensembl and with random groups, twenty families drawn at random, whether a 10-point alignment-score lead names the right gene copy, and whether rival alignments lie in other members of the family.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--soft:light-dark(#555c68,#a5adba);--line:light-dark(#dfe2e7,#2b313b);--a:light-dark(#257de0,#338ced);--b:light-dark(#d9571a,#e76624);--n:light-dark(#8a919d,#7b8494)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);overflow-x:clip}
+section,header{padding:clamp(22px,3vw,40px) max(3vw,16px)}section{border-top:1px solid var(--line)}
+.in{max-width:1400px;margin:auto}h1{margin:0 0 12px}h2{margin:0 0 8px}h3{font-size:16px;margin:0 0 6px}p{max-width:72ch;margin:0 0 12px}.s{color:var(--soft);font-size:14px}
+svg{display:block;width:100%;overflow:visible}svg text{font-size:14px;fill:var(--ink)}svg .t{fill:var(--soft)}
+.key{display:flex;flex-wrap:wrap;gap:5px 20px;font-size:14px;margin:8px 0}.key i{display:inline-block;width:18px;height:10px;border-radius:2px;margin-right:7px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 32px}.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 56px}@media(max-width:1000px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){.g2{grid-template-columns:minmax(0,1fr)}}@media(max-width:520px){.g4{grid-template-columns:minmax(0,1fr)}}
+.g4 svg{margin-bottom:10px;max-width:300px}.g4 p{font-size:15px;margin:0}
+.r{display:grid;grid-template-columns:minmax(0,17em) minmax(0,1fr) 13.5em;gap:3px 14px;align-items:center;padding:5px 0;font-size:15px}.r .bar{height:18px;background:var(--line);display:flex;gap:1px;border-radius:2px;overflow:hidden}.r .bar b{display:block;height:100%}.r span:last-child{font-variant-numeric:tabular-nums}@media(max-width:760px){.r{grid-template-columns:minmax(0,1fr)}.r{padding:9px 0}}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}th{color:var(--soft)}.scroll{overflow-x:auto}.scroll table{min-width:680px}td.n{font-variant-numeric:tabular-nums}
+ol{margin:0 0 12px;padding-left:1.3em;max-width:72ch}li{margin:0 0 6px}summary{cursor:pointer;min-height:44px;padding:10px 0}
+</style></head><body>
+<header><div class="in"><h1>Family finding, tested</h1>
+<p>Three questions: does the step find gene families, is the primary alignment the right copy when it leads by 10 points, and are a read’s other possible places the other members of the family?</p>
+<ol id="ans"></ol></div></header>
+
+<section><div class="in"><h2>How the step works</h2>
+<p>It uses the DNA sequence, the exons that Rustle assembled, and a list of the genome’s duplicated segments that was made from the DNA alone (SEDEF). Gene names and annotation are not among its inputs. Numbers: human testis A119b.</p>
+<div class="g4" id="how"></div></div></section>
+
+<section><div class="in"><h2>Test 1. Inputs with a known answer</h2>
+<p>Loci of A119b were cut out of the genome, and each was given to the step as a separate small sequence, without the list of duplicated segments.</p>
+<div class="g2"><div><h3>Placed in a family</h3><div id="known"></div><p class="s">Single genes: protein-coding genes without any paralogue in Ensembl. The 2 are one gene, GTPBP6, on X and on Y, where the two chromosomes share the same sequence. Scrambled: the same family members, each replaced by a random sequence of the same length and base composition.</p></div>
+<div><h3>Planted copies found, by share of changed bases</h3><div class="key"><span><i style="background:var(--a)"></i>Rustle’s default (asm10)</span><span><i style="background:var(--n)"></i>optional setting asm20, tested from 5 to 12 %</span></div><svg id="curve" viewBox="0 0 560 270" role="img" aria-label="Share of planted copies put in the family of their original, by percent of changed bases"></svg><p class="s">Every single gene got one made-up copy, changed at random in exons and introns alike. Copies with up to 8 % changed bases are all found; from 12 % on, almost none. Real relatives can lie further apart, because their exons change less than their introns: MICA and MICB in the table below are 88 % identical.</p></div></div></div></section>
+
+<section><div class="in"><h2>Test 2. Against Ensembl, and against chance</h2>
+<p>Ensembl Compara finds paralogues from protein trees, without RNA reads and without Rustle. Of the pairs of genes that Rustle puts in one family, how many are paralogues there? For chance, the same genes were dealt at random to families of the same sizes, 20 times.</p>
+<div id="ens"></div><p class="s" id="enscap"></p></div></section>
+
+<section><div class="in"><h2>Twenty families drawn at random</h2>
+<p>Drawn from all <span id="nf"></span> families of A119b. The names were looked up afterwards.</p>
+<div class="scroll"><table id="twenty"></table></div><p class="s">Many families hold no annotated gene. Ensembl cannot confirm those; only their sequence similarity and test 1 speak for them.</p></div></section>
+
+<section><div class="in"><h2>Test 3. The primary alignment and the 10-point lead</h2>
+<p>Lead: alignment score (AS) of the primary minus the best score at any other place. The true origin comes from the donor’s own two assembled genomes, to which the same reads were aligned separately. Bars: reads whose primary lies at the true origin.</p>
+<div class="g2"><div><h3>Human HG002, aligned to another person’s genome (CHM13)</h3><div id="l-hg"></div></div><div><h3>Gorilla KB3781, aligned to its own genome</h3><div id="l-kb"></div></div></div>
+<p style="margin-top:14px" id="lcap"></p>
+<h3 style="margin-top:22px">Only copies at least 99.5 % identical, lead of 10 or more</h3><div id="near"></div>
+<p class="s">Simulated reads. minimap2’s own ranking score (ms) is used here in place of AS. Where the genome is another person’s, that person’s copy can carry the base that the reference has in the other copy. More on this: tab “Reads by number of PSVs”.</p></div></section>
+
+<section><div class="in"><h2>Test 4. Are the other places members of the same family?</h2>
+<p>Reads whose primary lies on a family member.</p>
+<div class="key"><span><i style="background:var(--a)"></i>member of the same family</span><span><i style="background:var(--b)"></i>member of another family</span><span><i style="background:var(--n)"></i>locus without a family</span></div>
+<div id="mem"></div><p class="s" id="memcap"></p></div></section>
+
+<section><div class="in"><h2>Limits set before the tests, and outcomes</h2><div class="scroll"><table id="bars"></table></div>
+<details><summary>What these tests do not show</summary>
+<p><b>Families.</b> Ensembl can judge a family only when two or more of its members are annotated protein-coding genes: 167 of 811. The rest are judged by test 1 only. The planted copies have random changes; real copies also gain, lose and rearrange pieces.</p>
+<p><b>Recall.</b> The step misses about a third of Ensembl’s pairs in A119b and two thirds in HG002, and older relatives far more often. It is built for recent copies.</p>
+<p><b>The 10-point filter.</b> Guitart et al. 2024 (TBC1D3) use it differently: they align the reads to many assembled human genomes and compare the primary scores between groups of paralogs. Here it is adapted to one genome and single copies, so test 3 is not a test of their method. In a separate run with their data and commands, a full-length transcript kept by the filter named the right group every time, a shortened one in 84 to 97 %; only 9 to 51 % of known copies, depending on how the groups are drawn, led by 10 at all.</p>
+<p><b>Reads that can be judged.</b> Test 3 counts only reads that fit one copy clearly best in the donor’s own genome. Reads that fit several copies equally well are left out; no score can place them.</p>
+<p><b>Test 4.</b> First counted by overlap of whole loci, which put reads of SMN1 on a long read-through transcript lying across it: 82 % for real reads, 86 % and 74 % for the two simulated sets. The rule was then changed to overlap of exons, after those values had been seen. Places without any assembled locus are not in the bars: 64 real reads, 101 and 237 simulated ones. For another 109 and 60 simulated reads the true place was not among the five best. If all of these counted as misses, the simulated sets would give 75 % and 67 %.</p>
+<p><b>Test 3 values</b> were known from earlier work and only counted again by lead, so its limit was not blind. The Ensembl values were known too; the comparison with chance was new.</p></details>
+<p class="s">Reads: A119b testis, HG002 (Kinnex) and gorilla fibroblast KB3781. Planned and recorded as row 2662 of the project’s register.</p></div></section>
+<script>
+{
+const D=/*DATA*/;
+const $=s=>document.querySelector(s),nf=x=>x.toLocaleString('en-US'),pc=(a,b,k=0)=>{const v=100*a/b;return (v>99.9&&a<b?Math.floor(v*100)/100:v>99&&a<b?Math.floor(v*10)/10:+v.toFixed(k))+' %'};
+const row=(l,parts,tot,t)=>`<div class="r"><span>${l}</span><span class="bar" aria-hidden="true">${parts.map(([v,c])=>v?`<b style="width:${100*v/tot}%;background:var(--${c})"></b>`:'').join('')}</span><span>${t}</span></div>`;
+const F=D.f1,E=D.f2,M=D.lm.M1['x.fam.copies.mingled.tsv'].rival,S=D.lm.M2['x.fam.copies.mingled.tsv'],L=D.lm.L;
+const on=c=>c.same+(c['other family']||0)+(c['single locus']||0);
+const sum=(t,k)=>k.reduce((a,x)=>[a[0]+L[t][x][0],a[1]+L[t][x][1]],[0,0]),hi=['10-20','21-50','51-200','>200'],lo=['<0','0','1-5','6-9'];
+const h1=sum('hg',hi),k1=sum('kb',hi),h0=sum('hg',lo),k0=sum('kb',lo);
+$('#ans').innerHTML=`<li><b>Families: yes, for recent copies.</b> Planted copies with up to 8 % changed bases are all found, and scrambled sequences give no family. ${pc(E.a1.hit,E.a1.hit+E.a1.false,1)} of the judged gene pairs are paralogues in Ensembl; random groups give ${(100*E.a1.null).toFixed(0)} %.</li>
+<li><b>A lead of 10 points: yes, except between nearly identical copies.</b> The primary is the right copy for ${nf(h1[1])} of ${nf(h1[0])} human reads and ${nf(k1[1])} of ${nf(k1[0])} gorilla reads. For copies at least 99.5 % identical, in another person’s genome, it is right for 86 %.</li>
+<li><b>Other members: mostly.</b> When another place scores within 10 points, it is a member of the same family for ${pc(M.same,on(M))} of the reads. When the primary is wrong, the true origin is in the same family for ${pc(S.H.true_when_wrong.same,on(S.H.true_when_wrong))} to ${pc(S.B.true_when_wrong.same,on(S.B.true_when_wrong))} of simulated reads.</li>`;
+// how
+const ex=(x,y,w,c)=>`<rect x="${x}" y="${y}" width="${w}" height="12" rx="1.5" fill="var(--${c})"/>`,ln=(x,y,X,c='n')=>`<line x1="${x}" x2="${X}" y1="${y}" y2="${y}" stroke="var(--${c})" stroke-width="1.5"/>`;
+const gene=(y,xs,c)=>ln(xs[0][0],y+6,xs.at(-1)[0]+4)+xs.map(([x,w])=>ex(x,y,w,c)).join(''),A=[[10,26],[70,18],[120,34],[200,40]],B=[[24,26],[84,18],[134,34],[214,40]],C=[[10,16],[110,50],[220,20]];
+const box=s=>`<svg viewBox="0 0 270 110" aria-hidden="true">${s}</svg>`,dot=(x,y,c)=>`<circle cx="${x}" cy="${y}" r="8" fill="var(--${c})"/>`,li=(a,b,w,o=1)=>`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="var(--n)" stroke-width="${w}" opacity="${o}"/>`;
+const par=(a,b)=>a.map(([x,w],i)=>`<path d="M${x} 30L${x+w} 30L${b[i][0]+b[i][1]} 74L${b[i][0]} 74Z" fill="var(--a)" opacity=".22"/>`).join('');
+const p1=[[45,30],[85,18],[75,62],[35,70]],p2=[[180,40],[228,62]];
+$('#how').innerHTML=[
+ [box(gene(14,A,'a')+gene(48,B,'a')+gene(82,C,'n')),'1. Take every locus','62,183 loci, each as its DNA sequence with the exons of its main transcript.'],
+ [box(par(A,B)+gene(18,A,'a')+gene(74,B,'a')),'2. Align all against all','minimap2 compares every locus with every other one.'],
+ [box(par(A.slice(0,3),B.slice(0,3))+gene(18,A,'a')+gene(74,B,'a')),'3. Link similar loci','At least 300 bases aligned at 70 % identity or more, over at least half of the exons of the locus with fewer exons. 90,213 links; those outside duplicated segments count a quarter.'],
+ [box(li(p1[0],p1[1],3)+li(p1[1],p1[2],3)+li(p1[2],p1[3],3)+li(p1[0],p1[3],3)+li(p1[0],p1[2],3)+li(p1[2],p2[0],1,.6)+li(p2[0],p2[1],3)+p1.map(p=>dot(...p,'a')).join('')+p2.map(p=>dot(...p,'b')).join('')),'4. Group them','Markov clustering (MCL) keeps strongly linked loci together and cuts weak links. 811 families with 3,524 members.']
+].map(([s,h,t])=>`<div>${s}<h3>${h}</h3><p>${t}</p></div>`).join('');
+// known answers
+$('#known').innerHTML=row('Single genes',[[F.S.in_family,'a']],F.S.loci,`${F.S.in_family} of ${F.S.loci}`)+row('Family members, scrambled',[[0,'a']],1,`0 of ${nf(F.N.loci)}`)+row('The same members, real sequence',[[F.R.in_family,'a']],F.R.loci,`${nf(F.R.in_family)} of ${nf(F.R.loci)}`);
+{const X=k=>52+k*32,Y=v=>222-v*196;let s='';for(const v of [0,.5,1])s+=`<line x1="52" x2="540" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text class="t" x="44" y="${Y(v)+5}" text-anchor="end">${100*v} %</text>`;
+for(const k of [1,3,5,8,10,12,15])s+=`<text class="t" x="${X(k)}" y="244" text-anchor="middle">${k}</text>`;s+=`<text class="t" x="296" y="266" text-anchor="middle">changed bases, %</text>`;
+for(const [n,c] of [['asm20','n'],['asm10','a']]){const v=D.curve[n].filter(x=>x[0]<=15);s+=`<polyline points="${v.map(x=>X(x[0])+','+Y(x[2]/x[1])).join(' ')}" fill="none" stroke="var(--${c})" stroke-width="2.5"/>`+v.map(x=>`<circle cx="${X(x[0])}" cy="${Y(x[2]/x[1])}" r="4.5" fill="var(--${c})"><title>${x[0]} %: ${x[2]} of ${x[1]}</title></circle>`).join('')}
+s+=`<text x="${X(10)+12}" y="${Y(79/182)}">79 of 182</text>`;$('#curve').innerHTML=s}
+// Ensembl
+$('#ens').innerHTML=[['a1','Testis A119b'],['hg','HG002']].map(([k,n])=>{const e=E[k],t=e.hit+e.false;return row(n+', Rustle’s families',[[e.hit,'a']],t,`${pc(e.hit,t,1)} (${nf(e.hit)} of ${nf(t)})`)+row(n+', random families',[[e.null,'n']],1,`${(100*e.null).toFixed(1)} % (highest ${(100*e.null_max).toFixed(1)} %)`)}).join('');
+$('#enscap').textContent=`Recent paralogues (duplicated in apes and monkeys), protein-coding, both genes expressed. Of the ${E.a1.false} other pairs in A119b, ${E.a1.kin} are older paralogues or belong to one gene group by name. Found, of all such Ensembl pairs: ${pc(E.a1.recall,1)} in A119b, ${pc(E.hg.recall,1)} in HG002.`;
+$('#nf').textContent=nf(D.f3.families);
+$('#twenty').innerHTML='<thead><tr><th>Members</th><th>Annotated genes at these places</th><th>Chromosomes</th><th>Highest identity</th><th>Ensembl</th></tr></thead><tbody>'+D.f3.sample.map(f=>{const g=f.names.filter(x=>x[0]).map(x=>x[0]+(x[1]>1?` (${x[1]})`:'')),u=(f.names.find(x=>!x[0])||[0,0])[1],p=f.pairs;return `<tr><td class="n">${f.n}</td><td>${g.join(', ')}${u?(g.length?'; ':'')+u+' not annotated':''}</td><td>${f.chrom.map(c=>c.slice(3)).join(', ')}</td><td class="n">${(Math.floor(f.ident*1000)/10).toFixed(1)} %</td><td>${p.related?(p.related>1?`all ${p.related} pairs are paralogues`:'paralogues'):p['not related']?'not listed as paralogues':'cannot judge'}</td></tr>`}).join('')+'</tbody>';
+// lead
+const nm={'one place':'no other place','<0':'another place scores higher','0':'equal scores','1-5':'1 to 5','6-9':'6 to 9','10-20':'10 to 20','21-50':'21 to 50','51-200':'51 to 200','>200':'over 200'};
+for(const t of ['hg','kb'])$('#l-'+t).innerHTML=['<0','0','1-5','6-9','10-20','21-50','51-200','>200','one place'].map(k=>{const [n,r]=L[t][k];return row(nm[k],[[r,hi.includes(k)?'a':'n']],n,`${nf(r)} of ${nf(n)}`)}).join('');
+$('#lcap').innerHTML=`With a lead of 10 or more (blue), the primary is at the true origin for ${pc(h1[1],h1[0],1)} of the human and ${pc(k1[1],k1[0],1)} of the gorilla reads. The reverse does not hold: without such a lead the primary is still right for ${pc(h0[1],h0[0])} and ${pc(k0[1],k0[0])}. Ten is a cautious limit, not a point where the errors start.`;
+$('#near').innerHTML=row('Reads from the genome itself',[[3684,'a']],3685,'3,684 of 3,685')+row('Reads from eight other people',[[4209,'b']],4909,'4,209 of 4,909 (86 %)');
+// members
+const mr=(l,c)=>row(l,[[c.same,'a'],[c['other family']||0,'b'],[c['single locus']||0,'n']],on(c),`${pc(c.same,on(c))} (${nf(c.same)} of ${nf(on(c))})`);
+$('#mem').innerHTML='<h3>The best other place, when it scores within 10 points</h3>'+mr('Real reads, HG002',M)+'<h3 style="margin-top:16px">The true origin, when the primary is wrong</h3>'+mr('Simulated, reads of CHM13',S.B.true_when_wrong)+mr('Simulated, reads of HG002',S.H.true_when_wrong)+mr('Real reads, HG002',D.lm.M1['x.fam.copies.mingled.tsv'].true_when_wrong);
+$('#memcap').textContent=`By chance, a random member would be in the same family for ${(100*M.chance/(on(M)+M['no locus'])).toFixed(1)} % of the real reads. A few large families hold most reads: averaged over the 64 families, the first share is 73 %, and 42 of them reach 90 %. Among the low ones are NPIP and SMG1P on chromosome 16, whose loci the step splits over several families. Families of the simulated reads: A119b.`;
+$('#bars').innerHTML='<thead><tr><th>Test</th><th>Limit</th><th>Result</th><th>Outcome</th></tr></thead><tbody>'+[
+['Single genes put in a family','at most 1 %',`${F.S.in_family} of ${F.S.loci}`,1],['Scrambled sequences put in a family','none',`0 of ${nf(F.N.loci)}`,1],['Planted copies up to 10 % changed, found','at least 95 %','all at 1, 3 and 5 %; 34 of 91 at 10 %',0],['Families that mix two different genes','at most 1 %',`1 of ${F.P.families} (GTPBP6, X and Y)`,1],['Pairs right in Ensembl, against chance','at least 10 times',`${Math.round(E.a1.precision/E.a1.null)} times (A119b), ${Math.round(E.hg.precision/E.hg.null)} times (HG002)`,1],['Best other place in the same family, real reads','at least 80 %',pc(M.same,on(M)),1],['True origin in the same family, simulated reads','at least 80 %',`${pc(S.B.true_when_wrong.same,on(S.B.true_when_wrong))} and ${pc(S.H.true_when_wrong.same,on(S.H.true_when_wrong))}`,2]
+].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${['missed','met','met after the change of rule described below'][r[3]]}</td></tr>`).join('')+'</tbody>';
+}
+</script></body></html>

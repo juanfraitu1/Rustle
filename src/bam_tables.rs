@@ -440,7 +440,7 @@ pub enum Cmd {
         #[command(subcommand)]
         step: copies_bench::Step,
     },
-    /// Members of multi-copy families that have reads but no transcript in FINAL.gtf (row 2605; needs mmseqs and minimap2 on PATH).
+    /// Candidate members of gene families: places with reads and a similar locus elsewhere, but no transcript in FINAL.gtf (row 2605; needs mmseqs and minimap2 on PATH).
     FamilyMembers {
         gtf: String,
         /// PREFIX.ranked.gtf: its tiers 2 and 3 are candidates

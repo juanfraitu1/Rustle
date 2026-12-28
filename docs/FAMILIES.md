@@ -3926,6 +3926,10 @@ that has reads but got no transcript. It raises the share of detectable paralogs
 lowers transcript-level precision by 0.6 to 1.4 points on the seven where precision was measured. That fails the bar set beforehand (0.5 points), and the
 run-time bar fails on half of the samples: the test did not pass it, the user made it the default knowing both costs. It does not find paralogs without reads.
 
+**The added transcripts are called candidate members** (user, 2026-12-28). A similar locus elsewhere is the evidence for adding them, not proof that the two are one gene
+family: where a protein identity is given, half are at 0.43 or less, and 5,517 of 31,137 are below 0.30, where two genes may share only a domain (row 2663). The tag
+`rescued "family"` and the file names stay as they are.
+
 ### Why paralogs were missed
 Example: RAB6C and RAB6D, intronless relatives of RAB6A, have 58 and 67 reads over at least half of the gene in testis (A119b; 56 and 66 of them unspliced) and got
 no transcript of their own. The causes, traced gene by gene:
@@ -3962,7 +3966,7 @@ they were known and filtered out.
    twelve libraries 3,188 of 47,096 added transcripts go; of the RefSeq intron chains the step adds 11 of 4,383 are lost, of the genes only it covers 45 of 17,092.
    The same holds with `RUSTLE_FAMILY_MEMBERS=dna`.
 
-Every added transcript says how similar it is to its relative (`family_like`): `family_dna_identity` (gaps counted once) over `family_dna_aligned` of its bases, from
+Every candidate member says how similar it is to its relative (`family_like`): `family_dna_identity` (gaps counted once) over `family_dna_aligned` of its bases, from
 the minimap2 alignment of the two spliced sequences, and `family_protein_identity` when the reading frame found the relative. Without `family_dna_identity` the two
 do not align as DNA. The step's log counts them by band. Read the identity together with the aligned share: 0.95 over 0.10 of a transcript is one shared piece.
 A limit of 0.90 on the identity was tested and not adopted (row 2661): closer relatives match RefSeq less often.

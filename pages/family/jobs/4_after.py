@@ -7,7 +7,7 @@ def pairs(p):
     L = [l.rstrip('\n').split('\t') for l in open(p) if '\t' in l and l[0] != '#']; r = dict(zip(L[0], L[1])); hit, false = int(r['hit']), int(r['false'])
     return dict(hit=hit, false=false, precision=float(r['precision']), recall=float(r['recall']))
 for n in ('A119b', 'HG002_kinnex.t2t', 'OR6737', 'GGO_KB3781_fib_mm'):
-    R = list(csv.DictReader(open(f'{D}/{n}/ledger.tsv'), delimiter='\t')); f = lambda r, a: r[a][0] in 'Fc'
+    R = [r for r in csv.DictReader(open(f'{D}/{n}/ledger.tsv'), delimiter='\t') if int(r['exons']) > 1]; f = lambda r, a: r[a][0] in 'Fc'
     assert not any(f(r, 'off') and not f(r, 'dna') for r in R), 'the step lost a gene'
     arms = dict(either=lambda r: f(r, 'dna') or f(r, 'on'), **{a: (lambda r, a=a: f(r, a)) for a in ('off', 'dna', 'on', 'FLAIR', 'IsoQuant', 'StringTie')})
     S[n] = dict(effect=json.load(open(f'{D}/{n}/effect.json')), before=pairs(f'{D}/{n}/base.score'), after=pairs(f'{D}/{n}/after.score'),

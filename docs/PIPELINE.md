@@ -2368,7 +2368,7 @@ more of its primary reads have another alignment within AS 10 that has no intron
 list in `PREFIX.long_introns.tsv`. Mouse ES: 67 of 143 unannotated long introns, none of 41 annotated; held out (WTC11, mouse
 heart, simulated species, apes): 0-3 per sample, 1 annotated of 99 on WTC11, no correct chain.
 A seventh default (2026-12-22, user, row 2605; `RUSTLE_FAMILY_MEMBERS=0` off; needs mmseqs and minimap2, skipped with a warning without them): `PREFIX.final.gtf`
-also holds a model for each paralog of a gene family that has reads but no transcript, when its reading frame aligns to that of another transcribed locus (tags
+also holds candidate members of gene families: a model for each place that has reads but no transcript, when its reading frame aligns to that of another transcribed locus (tags
 `rescued "family"`, `family_like`; the same models alone in `PREFIX.family_members.gtf`). Detectable paralogs found on five ape samples 0.916 -> 0.972;
 transcript-level precision 0.6 to 1.4 points lower, which failed the bar set beforehand; 1 to 5 minutes. Since 2026-12-28 it leaves out models that keep an intron of an
 assembled transcript or are a consecutive part of one (rows 2657, 2659; `RUSTLE_FAMILY_FRAGMENTS=1` = keep them), adds only transcripts of three or more
