@@ -1820,6 +1820,8 @@ not change (0.289 -> 0.290), because an equal split does not know which copy is 
 `PREFIX.counts.tsv` (several samples, the table of `usage`) follows the same switch since the same day (user, row 2669). On ten planted sets of genes with a near-identical
 paralog the error of the isoform usage falls from 0.124 to 0.113; on real libraries the calls stay the same. Where very many genes switch (40 % there), the empirical FDR leaves
 no call more often: read `regular_FDR` too when the warning appears.
+`PREFIX.counts.shared.tsv` (row 2672) lists the genes whose reads fit another gene equally well: `gene_id`, `other_gene` (`*` = any), `shared_reads`, `gene_reads`, all samples
+together. `usage` reads it for the label `shares_reads_with`; not written with `RUSTLE_GTF_SHARE_TIES=0`.
 
 `TPM_i = reads_i / Σ reads * 1e6` — **not** length-normalised, because a long read is one molecule.
 Measured against StringTie's TPM on chr20: count-based ρ 0.879, length-normalised 0.714. On chr20 our

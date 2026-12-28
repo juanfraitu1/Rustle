@@ -135,6 +135,20 @@ pub struct Tally {
     by_split: Vec<(u64, FxHashMap<Vec<(u32, u8)>, f64>)>,
 }
 
+/// (gene, other gene) -> the part of the gene's count that comes from reads that fit the other gene equally well; other gene `*` = any
+pub type Shared<'a> = std::collections::BTreeMap<(&'a str, &'a str), f64>;
+
+/// Adds one tied read, `at` = its hits per place: each place gives its genes an equal share of the read, as `Tally::tied` does.
+pub fn share_genes<'a>(txs: &'a [Tx], at: &[&Hits], out: &mut Shared<'a>) {
+    let genes: Vec<std::collections::BTreeSet<&str>> = at.iter().filter(|h| !h.is_empty()).map(|h| h.iter().map(|x| txs[x.0 as usize].gene.as_str()).collect()).collect();
+    let all: std::collections::BTreeSet<&str> = genes.iter().flatten().copied().collect();
+    for &g in genes.iter().flatten().filter(|_| all.len() > 1) {
+        for h in all.iter().copied().filter(|h| *h != g).chain(["*"]) {
+            *out.entry((g, h)).or_default() += 1.0 / genes.len() as f64;
+        }
+    }
+}
+
 impl Tally {
     /// One read with several equally good places, `at` = per place its hits per split: shared equally over those where it fits a transcript
     /// (row 2668; the aligner's choice of the primary among them is arbitrary).
@@ -258,6 +272,18 @@ mod tests {
         t.tied(&[h(0), h(1), vec![Hits::new()]], 1); // three places, transcripts at two
         t.tied(&[vec![Hits::new()]], 1); // no transcript at any place
         assert_eq!((t.seen, f.counts(t, &[Split::EmEnds]).remove(0)), (3, (vec![1.5, 0.5, 0.0], 2)));
+    }
+
+    #[test]
+    fn genes_that_share_reads_are_recorded_with_their_part() {
+        let t: Vec<Tx> = ["a", "a", "b", "c"].iter().map(|g| Tx { gene: g.to_string(), ..tx(&[(0, 100)]) }).collect();
+        let h = |i: &[u32]| i.iter().map(|&i| (i, 2u8)).collect::<Hits>();
+        let mut s = Shared::new();
+        share_genes(&t, &[&h(&[0, 1]), &h(&[2])], &mut s);
+        share_genes(&t, &[&h(&[0]), &h(&[2]), &h(&[3]), &h(&[])], &mut s);
+        share_genes(&t, &[&h(&[0]), &h(&[1])], &mut s); // two places in one gene
+        let third = 1.0 / 3.0;
+        assert_eq!(s, Shared::from([(("a", "*"), 0.5 + third), (("a", "b"), 0.5 + third), (("a", "c"), third), (("b", "*"), 0.5 + third), (("b", "a"), 0.5 + third), (("b", "c"), third), (("c", "*"), third), (("c", "a"), third), (("c", "b"), third)]));
     }
 
     #[test]

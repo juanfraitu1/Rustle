@@ -168,7 +168,7 @@ contrast needs at least three libraries in total. Written to `run/all/usage/`:
 
 | file | content |
 |---|---|
-| `transcripts.B_vs_A.tsv` | **transcript level.** Per tested transcript: `pval`, `regular_FDR`, `empirical_FDR`, `usage_diff` (its share of the gene's reads, B - A) |
+| `transcripts.B_vs_A.tsv` | **transcript level.** Per tested transcript: `pval`, `regular_FDR`, `empirical_FDR`, `usage_diff` (its share of the gene's reads, B - A), `shares_reads_with` (a label, below) |
 | `transcripts.B_vs_A.table.tsv` | the tested transcripts x libraries: the input for other packages (4.3) |
 | `junctions.B_vs_A.tsv` | **junction level.** Per unit (an intron among the introns that share its donor or its acceptor): reads for / against per library, `psi_diff`, Fisher's test, and the usage test where a site keeps two or more units |
 | `junctions.B_vs_A.table.tsv` | the same shape as the transcript table, for junctions |
@@ -184,6 +184,11 @@ contrast needs at least three libraries in total. Written to `run/all/usage/`:
   FDR, the log says so and `transcripts.B_vs_A.tsv.warning` is written (`--no-warn` turns it off). It means: read the
   `regular_FDR` column before concluding there is no switch. It is not a call; it also appeared on one comparison of
   replicates (rows 2342, 2349).
+- **`shares_reads_with`** names, on a call, the other genes that have a call too and that at least 0.2 of this gene's
+  reads fit equally well (`PREFIX.counts.shared.tsv`); `.` = none. A switch in one of two near-identical genes can show
+  as a call in the other, so look at both. It removes nothing. On planted genes with a near-identical paralog a third of
+  the labelled calls were false and 2 % of the others with `regular_FDR`; it does not see reads mapped to the wrong gene
+  outright (row 2672). Transcript level only.
 - **Per haplotype (opt-in, one individual only).** `--haplotypes` phases each library, matches the two haplotypes
   across libraries and tests junction usage per haplotype -> `haplotypes.B_vs_A.tsv`. It warns when the libraries do
   not look like one individual; across different people the result has no meaning (rows 2343, 2350).
@@ -270,7 +275,7 @@ with StringTie 3 on the bundled example (82 transcripts, 17 tested, 6 calls in 2
 ```bash
 stringtie -L -p 8 -o run/all/other.gtf run/all/x.pooled.bam                                # or any other tool
 target/release/utilities sample-counts --gtf run/all/other.gtf --bam run/s1.bam,run/s2.bam,run/s3.bam,run/s4.bam \
-  --samples S1,S2,S3,S4 --share-ties --out run/all/other.counts.tsv
+  --samples S1,S2,S3,S4 --share-ties --shared run/all/other.counts.shared.tsv --out run/all/other.counts.tsv
 ln -s x.molecules.tsv run/all/other.molecules.tsv; ln -s x.molecules.tsv.asbin run/all/other.molecules.tsv.asbin   # junction level
 tools/rustle_pipeline.sh usage run/all/other design.tsv run/all/usage_other --threads 72
 ```

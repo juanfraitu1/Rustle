@@ -32,6 +32,10 @@ pub enum Cmd {
         /// transcript (row 2668); without: it counts at its primary
         #[arg(long)]
         share_ties: bool,
+        /// With --share-ties: the genes whose reads fit another gene equally well: gene_id, other_gene (* = any), the reads of the gene's
+        /// count that do, its count; all samples together. `rustle usage` labels their transcripts
+        #[arg(long, requires = "share_ties")]
+        shared: Option<String>,
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
@@ -563,7 +567,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
                     let txs = count_transcripts(&gtf)?;
                     use rustle::sample_counts::Split;
                     let splits: &[Split] = if genes.is_some() { &[Split::EmEndsPast, Split::EmEndsNear] } else { &[Split::EmEnds] };
-                    let mut c = pool(threads)?.install(|| count_bam(&txs, &b, "BAM", splits, share_ties))?.into_iter();
+                    let mut c = pool(threads)?.install(|| count_bam(&txs, &b, "BAM", splits, share_ties, &mut Default::default()))?.into_iter();
                     let (c, near) = (c.next().unwrap(), c.next());
                     if let (Some(g), Some(near)) = (&genes, near) {
                         gene_amounts(&txs, &near, g)?;
@@ -609,7 +613,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
             chain_score::frac_rescue(&base, &reasons, &bam, &fasta, &final_gtf, &model, &out, threads, cut, trunc5, None)
         }
         Cmd::Guide { gtf, guide, bam, out, threads } => guide_run(&gtf, &guide, &bam, &out, threads),
-        Cmd::SampleCounts { gtf, bam, samples, out, split, share_ties, threads } => sample_counts_run(&gtf, &bam, &samples, &out, split, share_ties, threads),
+        Cmd::SampleCounts { gtf, bam, samples, out, split, share_ties, shared, threads } => sample_counts_run(&gtf, &bam, &samples, &out, split, share_ties, shared.as_deref(), threads),
         Cmd::EndArtifacts { gtf, fasta, out, mode, flags, rule } => end_artifacts_run(&gtf, &fasta, &out, &mode, flags.as_deref(), &rule),
         Cmd::LocusBed {
             pred,
@@ -885,8 +889,8 @@ fn over_bam<T: Default + Send>(bam: &str, one: impl Fn(&noodles_bam::Record, &st
 }
 
 /// Per split the counts per transcript of one BAM (`sample-counts`, `gtf-tpm --bam`): a read counts once, at its primary alignment or shared
-/// over the alignments that are as good (`share_ties`).
-fn count_bam(txs: &[rustle::sample_counts::Tx], bam: &str, name: &str, splits: &[rustle::sample_counts::Split], share_ties: bool) -> Result<Vec<Vec<f64>>> {
+/// over the alignments that are as good (`share_ties`); `shared` gains the genes such a read lies on, by the first split.
+fn count_bam<'a>(txs: &'a [rustle::sample_counts::Tx], bam: &str, name: &str, splits: &[rustle::sample_counts::Split], share_ties: bool, shared: &mut rustle::sample_counts::Shared<'a>) -> Result<Vec<Vec<f64>>> {
     use anyhow::Context;
     use rustle::sample_counts::{Finder, Hits, Tally};
     use rustc_hash::FxHashMap;
@@ -960,6 +964,7 @@ fn count_bam(txs: &[rustle::sample_counts::Tx], bam: &str, name: &str, splits: &
     for of_read in parts.chunk_by(|a, b| a.0 == b.0).filter(|p| !p[0].1) {
         let places: Vec<Vec<Hits>> = of_read.iter().map(|p| p.2.clone()).collect();
         tally.tied(&places, splits.len());
+        rustle::sample_counts::share_genes(txs, &places.iter().map(|p| &p[0]).collect::<Vec<_>>(), shared);
         n_tied += 1;
     }
     if share_ties {
@@ -980,13 +985,20 @@ fn gene_amounts(txs: &[rustle::sample_counts::Tx], counts: &[f64], out: &str) ->
     Ok(std::fs::write(out, format!("gene_id\tcount\tTPM\n{rows}"))?)
 }
 
-fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rustle::sample_counts::Split, share_ties: bool, threads: usize) -> Result<()> {
+fn sample_counts_run(gtf: &str, bams: &str, samples: &str, out: &str, split: rustle::sample_counts::Split, share_ties: bool, shared: Option<&str>, threads: usize) -> Result<()> {
     use anyhow::ensure;
     use std::io::Write;
     let (bams, names): (Vec<&str>, Vec<&str>) = (bams.split(',').collect(), samples.split(',').collect());
     ensure!(bams.len() == names.len(), "sample-counts: {} BAMs but {} sample names", bams.len(), names.len());
     let txs = count_transcripts(gtf)?;
-    let cols: Vec<Vec<f64>> = pool(threads)?.install(|| bams.iter().zip(&names).map(|(bam, name)| Ok(count_bam(&txs, bam, name, &[split], share_ties)?.remove(0))).collect::<Result<_>>())?;
+    let mut pairs = Default::default();
+    let cols: Vec<Vec<f64>> = pool(threads)?.install(|| bams.iter().zip(&names).map(|(bam, name)| Ok(count_bam(&txs, bam, name, &[split], share_ties, &mut pairs)?.remove(0))).collect::<Result<_>>())?;
+    if let Some(f) = shared {
+        let mut of = rustc_hash::FxHashMap::<&str, f64>::default();
+        txs.iter().enumerate().for_each(|(i, t)| *of.entry(&t.gene).or_default() += cols.iter().map(|c| c[i]).sum::<f64>());
+        let rows: String = pairs.iter().map(|((g, h), n)| format!("{g}\t{h}\t{n:.2}\t{:.2}\n", of[g])).collect();
+        std::fs::write(f, format!("gene_id\tother_gene\tshared_reads\tgene_reads\n{rows}"))?;
+    }
     let mut w = std::io::BufWriter::new(std::fs::File::create(out)?);
     writeln!(w, "transcript_id\tgene_id\t{}", names.join("\t"))?;
     for (i, t) in txs.iter().enumerate() {

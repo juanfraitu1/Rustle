@@ -23,7 +23,8 @@ DESIGN      first line `sample condition [bam] [covariate ...]`, then one line p
 Per contrast, in OUT_DIR:
     transcripts.B_vs_A.table.tsv   the tested transcripts x libraries: the table the standard packages take
                                    (bench/dtu/standard_tools.R runs satuRn, DRIMSeq, DEXSeq, edgeR on it)
-    transcripts.B_vs_A.tsv         p-values, FDR and usage difference (B - A) per transcript
+    transcripts.B_vs_A.tsv         p-values, FDR and usage difference (B - A) per transcript; shares_reads_with = on a call, other
+                                   genes with a call that >= 0.2 of this gene's reads fit equally well (a label: look at both genes)
     transcripts.B_vs_A.genes.tsv   per gene: Simes over its transcripts, BH over genes (gene_FDR), top transcript
     transcripts.B_vs_A.volcano.svg usage difference against the FDR of the calls
     junctions.B_vs_A.table.tsv     the same shape for junctions: unit = intron at a splice site, \"gene\" = the site
@@ -272,6 +273,9 @@ fn run(a: &Run) -> Result<()> {
     if !Path::new(&counts).exists() {
         die(format!("usage: no {counts}: run `rustle_pipeline.sh all --bam a.bam,b.bam --samples A,B --out {}` first", a.prefix));
     }
+    // written beside the count table when tied reads are shared; an older run has none and its results no such column
+    let shared = format!("{}.counts.shared.tsv", a.prefix);
+    let label = |result: &str| if Path::new(&shared).exists() { stats::label_shared(result, &shared) };
     let mut head = String::new();
     std::io::BufRead::read_line(&mut rustle::open_text(&counts)?, &mut head)?;
     let d = read_design(&a.design, &head.trim_end_matches('\n').split('\t').skip(2).collect::<Vec<_>>());
@@ -325,6 +329,7 @@ fn run(a: &Run) -> Result<()> {
         stats::prep(&counts, &format!("{t}.table.tsv"), Some(&all));
         test(&format!("{t}.table.tsv"), &format!("{t}.tsv"), !a.no_warn);
         stats::gene(&format!("{t}.tsv"), &format!("{t}.genes.tsv"), "pval");
+        label(&format!("{t}.tsv"));
         if !a.no_plots {
             plot::volcano(&format!("{t}.tsv"), &format!("{t}.volcano.svg"), "auto")?;
         }
@@ -357,6 +362,7 @@ fn run(a: &Run) -> Result<()> {
         stats::prep(&counts, &format!("{t}.table.tsv"), Some(&everyone.join(",")));
         stats::glm(&format!("{t}.table.tsv"), &model, &format!("{t}.tsv"), None, true, false);
         stats::gene(&format!("{t}.tsv"), &format!("{t}.genes.tsv"), "pval");
+        label(&format!("{t}.tsv"));
     }
     if !d.bam.is_empty() {
         println!("== leafcutter input (all libraries)");

@@ -101,12 +101,13 @@ fn a_read_that_fits_two_places_equally_well_is_shared() {
     let b = bam(&dir, "a", &recs.iter().map(String::as_str).collect::<Vec<_>>());
     let run = |share: bool| {
         let o = Command::new(bin()).args(["sample-counts", "--samples", "A", "--gtf"]).arg(dir.join("f.gtf")).arg("--bam").arg(&b).arg("--out").arg(dir.join("o.tsv"))
-            .args(share.then_some("--share-ties")).output().unwrap();
+            .args(if share { vec!["--share-ties".into(), "--shared".into(), dir.join("s.tsv")] } else { vec![] }).output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         std::fs::read_to_string(dir.join("o.tsv")).unwrap()
     };
     assert_eq!(run(false), "transcript_id\tgene_id\tA\nt1\tg1\t4.00\nt2\tg2\t0.00\nt3\tg3\t0.00\n");
     assert_eq!(run(true), "transcript_id\tgene_id\tA\nt1\tg1\t3.50\nt2\tg2\t0.50\nt3\tg3\t0.00\n");
+    assert_eq!(std::fs::read_to_string(dir.join("s.tsv")).unwrap(), "gene_id\tother_gene\tshared_reads\tgene_reads\ng1\t*\t0.50\t3.50\ng1\tg2\t0.50\t3.50\ng2\t*\t0.50\t0.50\ng2\tg1\t0.50\t0.50\n");
 }
 
 #[test]

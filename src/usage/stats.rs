@@ -17,6 +17,8 @@ use std::process::exit;
 pub const FDR: f64 = 0.05;
 pub const MIN_DIFF: f64 = 0.1;
 const MIN_PLAIN: usize = 10;
+/// row 2672: a gene shares reads with another when at least this part of its reads fits the other equally well
+const SHARED: f64 = 0.2;
 const MIN_READS: f64 = 5.0; // prep: this many reads of a transcript ...
 const MIN_LIBS: usize = 2; // ... in this many libraries,
 const MIN_GENE: f64 = 10.0; // and this many of its gene's kept transcripts in every library
@@ -496,6 +498,29 @@ pub fn calls(path: &str, fdr_col: &str) {
         "{path}: tests {}, {fdr_col} <= {FDR}: {pass}, calls (and |usage difference| >= {MIN_DIFF}): {} = {:.5}, genes with a call {}",
         ok.len(), hit.len(), hit.len() as f64 / ok.len().max(1) as f64, genes.len()
     );
+}
+
+/// Adds the column `shares_reads_with` to a result: on a call, the other genes that have a call too and that >= SHARED of this gene's reads
+/// fit equally well (`rustle sample-counts --shared`); `.` = none. A label: a switch of one gene can show in the other (rows 2670, 2672).
+pub fn label_shared(path: &str, shared: &str) {
+    let (h, rows) = load_result(path);
+    let (d, e, r_) = (col(&h, "usage_diff", path), col(&h, "empirical_FDR", path), col(&h, "regular_FDR", path));
+    let call = |r: &Vec<String>| fl(&r[d]).abs() >= MIN_DIFF && (fl(&r[e]) <= FDR || fl(&r[r_]) <= FDR);
+    let called: std::collections::HashSet<&str> = rows.iter().filter(|r| call(r)).map(|r| r[1].as_str()).collect();
+    let (sh, pairs) = load_result(shared);
+    let [g, o, n, all] = ["gene_id", "other_gene", "shared_reads", "gene_reads"].map(|c| col(&sh, c, shared));
+    let mut with = std::collections::HashMap::<&str, Vec<&str>>::new();
+    for p in pairs.iter().filter(|p| called.contains(p[o].as_str()) && fl(&p[n]) > 0.0 && fl(&p[n]) >= SHARED * fl(&p[all])) {
+        with.entry(&p[g]).or_default().push(&p[o]);
+    }
+    let (mut body, mut labelled) = (h.join("\t") + "\tshares_reads_with\n", 0);
+    for r in &rows {
+        let w = with.get(r[1].as_str()).filter(|_| call(r)).map_or(".".into(), |w| w.join(","));
+        labelled += (w != ".") as usize;
+        body += &format!("{}\t{w}\n", r.join("\t"));
+    }
+    write_atomic(path, body.as_bytes());
+    println!("{path}: {labelled} transcripts passing either FDR lie in a gene that shares >= {SHARED} of its reads with another gene that has a call (column shares_reads_with)");
 }
 
 /// The empirical step ran and left no call while >= MIN_PLAIN units pass plain FDR (register row 2342): (warn, units passing plain FDR)

@@ -232,3 +232,30 @@ fn driver_stage_calls_the_program() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(std::fs::read_to_string(d.join("got")).unwrap(), format!("{}\nusage\nP\nd.tsv\nOUT DIR\n--contrast\nb:a\n--threads\n3\n", common::driver()));
 }
+
+/// Row 2672: `g0` and `g1` share reads and both have a call, `g2` shares with a gene without one; without the file there is no column.
+#[test]
+fn a_call_in_a_gene_that_shares_reads_with_a_called_gene_is_labelled() {
+    let d = dir("shared");
+    let mut c = String::from("transcript_id\tgene_id\ta1\ta2\ta3\tb1\tb2\tb3\n");
+    for g in 0..6 {
+        let (x, y) = if g < 3 { (["80", "82", "79"], ["20", "18", "21"]) } else { (["50", "52", "49"], ["50", "48", "51"]) };
+        c += &format!("t{g}a\tg{g}\t{}\t{}\nt{g}b\tg{g}\t{}\t{}\n", x.join("\t"), y.join("\t"), y.join("\t"), x.join("\t"));
+    }
+    std::fs::write(d.join("s.counts.tsv"), c).unwrap();
+    std::fs::write(d.join("s.txt"), "sample condition\na1 a\na2 a\na3 a\nb1 b\nb2 b\nb3 b\n").unwrap();
+    let go = |out: &str| {
+        let o = usage(&d, &format!("s s.txt {out} --no-plots"));
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        text(&d.join(out).join("transcripts.b_vs_a.tsv"))
+    };
+    let without = go("without");
+    std::fs::write(d.join("s.counts.shared.tsv"), "gene_id\tother_gene\tshared_reads\tgene_reads\ng0\t*\t300.00\t600.00\ng0\tg1\t120.00\t600.00\ng0\tg2\t119.00\t600.00\ng1\t*\t300.00\t600.00\ng1\tg0\t300.00\t600.00\ng2\tg4\t600.00\t600.00\ng4\tg0\t600.00\t600.00\n").unwrap();
+    let with = go("with");
+    let last: Vec<(&str, &str)> = with.lines().map(|l| (l.split('\t').nth(1).unwrap(), l.rsplit('\t').next().unwrap())).collect();
+    assert_eq!(last[0], ("gene_id", "shares_reads_with"));
+    for (g, w) in &last[1..] {
+        assert_eq!(*w, match *g { "g0" => "g1", "g1" => "g0", _ => "." }, "{g}\n{with}");
+    }
+    assert_eq!(without, with.lines().map(|l| l.rsplit_once('\t').unwrap().0.to_string() + "\n").collect::<String>());
+}
