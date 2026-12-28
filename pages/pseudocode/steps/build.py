@@ -157,7 +157,7 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
      card(f3h, 'Intron over 200 kb:', 'the transcript is dropped when half of that intron’s reads align almost as well without it.'),
      card(f3i, 'Single-exon model:', '3 unspliced reads starting within 50 bp and ending within 50 bp. Dropped under 200 bp, inside a longer one, touching a spliced exon of its strand, or at an A-rich end without a polyA signal; the A run that ends the reference sequence itself does not count.'))
    + tile(('main', 'transcripts, main assembly'), ('final', 'in the final GTF'), ('refseq', 'exact RefSeq chains (precision ' + C['refseq_p'] + ')'))
-   + '<details class="pt"><summary>On by default: candidate members, left-out transcripts similar to another locus by protein or sequence</summary><div class="mono-line">rustle family-members sample.final.gtf sample.ranked.gtf reads.bam genome.fa sample.family_members.gtf</div>' + grid(
+   + '<details class="pt"><summary>Experimental, off by default: candidate members, left-out transcripts similar to another locus by protein or sequence</summary><div class="mono-line">rustle family-members sample.final.gtf sample.ranked.gtf reads.bam genome.fa sample.family_members.gtf</div>' + grid(
      card(f4a, '1. Candidates:', 'transcripts of three or more exons that the rules above left out; 3 reads with the same introns, where an intron lacks the usual splice site (GT-AG, GC-AG, AT-AC).'),
      card(f4e, '2. Empty place:', 'no final transcript of that strand covers half of the candidate, and it is no other isoform of a gene that has one.'),
      card(f4p, '3. Closest match, by protein:', 'half of its reading frame (80 amino acids or more) aligns to the frame of one transcribed locus elsewhere (mmseqs2, E ≤ 1e-5). For a one-read candidate, by protein or sequence, that locus has a final transcript, or both places have 3 reads.'),
@@ -165,8 +165,8 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
      card(f4r, '4. Not a repeat:', 'half of the frame, or of the aligned bases, is not soft-masked.'),
      card(f4o, '5. One per place:', 'the best candidate is added to the final GTF, tagged rescued "family". family_like names the closest match; family_dna_identity, family_dna_aligned and family_protein_identity say how similar the two are.'),
      card(f4u, '6. Not a fragment:', 'left out when one of its exons holds a whole intron of a final transcript, or when its introns are a consecutive part of that transcript’s.'))
-   + tile(('members', 'candidate members in the final GTF'))
-   + lim('Runs before the families are called; the family tables of step 5 do not list these transcripts. RUSTLE_FAMILY_MEMBERS=0 turns it off; =dna replaces it with step 6.') + '</details>')
+   + tile(('members', 'candidate members, when it is on'))
+   + lim('Runs before the families are called; the family tables of step 5 do not list these transcripts. RUSTLE_FAMILY_MEMBERS=1 turns it on; =dna replaces it with step 6. Nearly all of these transcripts rest on one read.') + '</details>')
  + q('Families')
  + step(4, 'Compare the loci', MM_ALL + '<br>mcl_families --from-gtf sample.gtf --fasta genome.fa --min-exon-share 0.5 --inflation 2.0 --sd-down-weight-bed sedef.bed --sd-down-weight 0.25',
      grid(card(f4, 'All against all, one sequence per locus:', 'minimap2 with the preset asm10 aligns the file of all loci to itself; -X skips a locus against itself and takes each pair once. The sequence is the span of the locus, with the exons of its most-supported isoform. All isoforms stay in the GTF.'),
@@ -185,7 +185,7 @@ panel = ('<h1>From reads to copies: what the pipeline does</h1>\n<p class="subti
      card(f6s, '3. Compared with all loci:', 'steps 4 and 5 once more, with these transcripts among the loci.'),
      card(f6t, '4. Added:', 'when it shares a family with a locus elsewhere. It joins the called family, or forms a new one with a locus that had none. Called families keep every member.'))
    + tile(('fw_added', 'candidate members'), ('fw_joined', 'new members of called families'), ('fw_new', 'new families'))
-   + lim('Opt-in; the numbers of the other steps are without it. A paralog without reads gets nothing. The known loci are compared twice. Results: tab “Family-wise assembly”.'))
+   + lim('Experimental, off by default; the numbers of the other steps are without it. Nearly all of these transcripts rest on one read. A paralog without reads gets nothing. The known loci are compared twice. Results: tab “Family-wise assembly”.'))
  + q('Copies')
  + step(7, 'Label every copy by what its reads show', 'rustle_pipeline.sh copies --bam reads.bam --fasta genome.fa --out PREFIX', '<figure class="card real">' + real('copies') + '</figure>' + grid(
      card(f6d, 'More copies first:', 'near-tied reads also build transcripts at the family’s other copies. One stays only with an uncontested primary read of its own.'),

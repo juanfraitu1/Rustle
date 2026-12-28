@@ -625,11 +625,12 @@
 #                         whose every non-canonical intron has a U12 donor + branch point, clean strand-voted reads and an ORF across it (`rustle noncanon-admit`);
 #                         track = the same step, but $OUT.final.gtf is left as it is and only the junction track $OUT.noncanon.introns.bed is written
 #                         (register 2452: holds in mouse, human and gorilla as introns, 0.52-1.00 annotated); u12 writes the track too
-#   RUSTLE_FAMILY_MEMBERS   unset = 1 (DEFAULT since 2026-12-22, user, row 2605; 0 = off; docs/FAMILIES.md): PREFIX.final.gtf also holds a model for
+#   RUSTLE_FAMILY_MEMBERS   unset = 0 (off, DEFAULT since 2026-12-28, user, rows 2665 / 2667: 97 % of the added models rest on one read; docs/FAMILIES.md).
+#                         1 = OPT-IN (row 2605, the default from 2026-12-22 to 2026-12-28): PREFIX.final.gtf also holds a model for
 #                         each paralog of a gene family that has reads but got no transcript: a chain of PREFIX.ranked.gtf, a chain of >= 3 reads with a non-canonical intron, or a model
 #                         of unspliced reads, whose reading frame aligns to that of another transcribed locus: a CANDIDATE MEMBER, the relative can be distant. Tagged rescued "family",
 #                         family_like "RELATIVE", primed "1" when unspliced with a 3' end that looks internally primed (row 2652) and all_reads_tied "1" when every read fits another place as well (row 2664), both labels; also alone in PREFIX.family_members.gtf (`rustle family-members`; needs mmseqs, minimap2
-#                         and oriented reads; skipped with a warning without the tools). More paralogs found, transcript precision 0.6-1.4 points lower
+#                         and oriented reads). More paralogs found, transcript precision 0.6-1.4 points lower
 #                         dna = OPT-IN (row 2642): family-wise assembly inside the called families. The step runs at the end of stage `families` with
 #                         relatives by DNA alone (no mmseqs); its transcripts carry family_id and are in the family tables, and called families keep
 #                         every member. A quarter of the extra family genes of 1, precision 0.04-0.11 points lower. A second all-against-all
@@ -1560,19 +1561,18 @@ case "${RUSTLE_POLISH_JUNCTION_SNAP:=reads}" in
   *) echo "[rustle_pipeline] RUSTLE_POLISH_JUNCTION_SNAP must be off, equiv or reads (got '$RUSTLE_POLISH_JUNCTION_SNAP')" >&2; exit 2 ;;
 esac
 case "${RUSTLE_NONCANON:-}" in ""|u12|track) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12, track or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac   # refused before any work (see final_noncanon)
-# RUSTLE_FAMILY_MEMBERS (row 2605; DEFAULT 1 since 2026-12-22, user): asked for by name, a missing tool stops the run; by default the step is skipped, said once
-case "${RUSTLE_FAMILY_MEMBERS:-1}" in 0) ;; 1) _fm=; for v in mmseqs minimap2; do command -v $v > /dev/null || _fm="$_fm $v on PATH"; done
+# RUSTLE_FAMILY_MEMBERS (row 2605; off by default): a missing tool stops the run
+case "${RUSTLE_FAMILY_MEMBERS:-0}" in 0) ;; 1) _fm=; for v in mmseqs minimap2; do command -v $v > /dev/null || _fm="$_fm $v on PATH"; done
      [ "${RUSTLE_RANKED_LIST:-1}" = 1 ] || _fm="$_fm the ranked list (RUSTLE_RANKED_LIST=0 is set)"
-     if [ -n "$_fm" ]; then [ -z "${RUSTLE_FAMILY_MEMBERS:-}" ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS needs$_fm" >&2; exit 2; }
-       case "$STAGE" in all|merged|assemble|guided) echo "[rustle_pipeline] warning: the family member step (RUSTLE_FAMILY_MEMBERS) needs$_fm; skipped" >&2 ;; esac; RUSTLE_FAMILY_MEMBERS=0; fi ;;
+     [ -z "$_fm" ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS needs$_fm" >&2; exit 2; } ;;
   dna) for v in minimap2 $([ "${RUSTLE_RELATIVE_RESCUE:-0}" != 1 ] || echo mmseqs); do command -v $v > /dev/null || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS=dna needs $v on PATH" >&2; exit 2; }; done
      [ "${RUSTLE_RANKED_LIST:-1}" = 1 ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS=dna needs the ranked list (RUSTLE_RANKED_LIST=0 is set)" >&2; exit 2; } ;;
   *) echo "[rustle_pipeline] RUSTLE_FAMILY_MEMBERS must be 0, 1 or dna (got '$RUSTLE_FAMILY_MEMBERS')" >&2; exit 2 ;; esac
-case "${RUSTLE_RELATIVE_RESCUE:-0}" in 0) ;; 1) [ "${RUSTLE_FAMILY_MEMBERS:-1}" = dna ] || { echo "[rustle_pipeline] RUSTLE_RELATIVE_RESCUE=1 needs RUSTLE_FAMILY_MEMBERS=dna (1 already finds these transcripts)" >&2; exit 2; } ;;
+case "${RUSTLE_RELATIVE_RESCUE:-0}" in 0) ;; 1) [ "${RUSTLE_FAMILY_MEMBERS:-0}" = dna ] || { echo "[rustle_pipeline] RUSTLE_RELATIVE_RESCUE=1 needs RUSTLE_FAMILY_MEMBERS=dna (1 already finds these transcripts)" >&2; exit 2; } ;;
   *) echo "[rustle_pipeline] RUSTLE_RELATIVE_RESCUE must be 0 or 1 (got '$RUSTLE_RELATIVE_RESCUE')" >&2; exit 2 ;; esac
 case "${RUSTLE_FAMILY_FRAGMENTS:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILY_FRAGMENTS must be 0 or 1 (got '$RUSTLE_FAMILY_FRAGMENTS')" >&2; exit 2 ;; esac
 case "${RUSTLE_FAMILY_MIN_EXONS:-3}" in [1-9]|[1-9][0-9]) ;; *) echo "[rustle_pipeline] RUSTLE_FAMILY_MIN_EXONS must be a whole number from 1 to 99 (got '$RUSTLE_FAMILY_MIN_EXONS')" >&2; exit 2 ;; esac
-case "${RUSTLE_FAMILY_PRIMED_DROP:-0}" in 0) ;; 1) [ "${RUSTLE_FAMILY_MEMBERS:-1}" = dna ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_PRIMED_DROP=1 needs RUSTLE_FAMILY_MEMBERS=dna" >&2; exit 2; } ;;
+case "${RUSTLE_FAMILY_PRIMED_DROP:-0}" in 0) ;; 1) [ "${RUSTLE_FAMILY_MEMBERS:-0}" = dna ] || { echo "[rustle_pipeline] RUSTLE_FAMILY_PRIMED_DROP=1 needs RUSTLE_FAMILY_MEMBERS=dna" >&2; exit 2; } ;;
   *) echo "[rustle_pipeline] RUSTLE_FAMILY_PRIMED_DROP must be 0 or 1 (got '$RUSTLE_FAMILY_PRIMED_DROP')" >&2; exit 2 ;; esac
 # the one-read switches (audit 2026-12-17: checked inside the stages, a typo cost the assembly or silently dropped the one-read models)
 case "${RUSTLE_ONEREAD_MODEL:-r1899}" in r1899|r1806) ;; *) echo "[rustle_pipeline] RUSTLE_ONEREAD_MODEL must be r1899 or r1806 (got '$RUSTLE_ONEREAD_MODEL')" >&2; exit 2 ;; esac
@@ -2586,11 +2586,11 @@ gtf_tpm() {
   if [ ${#how[@]} != 0 ] || { rs_run gtf-tpm "$1" "$1.tpm.tmp" > "$1.tpm.log" 2>&1 && [ -s "$1.tpm.tmp" ]; }; then mv -f "$1.tpm.tmp" "$1"; say "$(tail -1 "$1.tpm.log")"
   else rm -f "$1.tpm.tmp"; say "WARNING the TPM recount of $1 failed (see $1.tpm.log); its TPM values are the assembler's"; fi
 }
-# RUSTLE_FAMILY_MEMBERS (row 2605; DEFAULT 1 since 2026-12-22, user; 0 = off): candidate members of gene families (reads, a similar locus elsewhere, no transcript), appended to $OUT.final.gtf. Runs after the
+# RUSTLE_FAMILY_MEMBERS=1 (OPT-IN since 2026-12-28, user, row 2605): candidate members of gene families (reads, a similar locus elsewhere, no transcript), appended to $OUT.final.gtf. Runs after the
 # ranked list because it picks from it (which therefore keeps these chains in tiers 2 and 3). A failure leaves $OUT.final.gtf as it was.
 family_flags() { echo "--min-exons ${RUSTLE_FAMILY_MIN_EXONS:-3}"; [ "${RUSTLE_FAMILY_FRAGMENTS:-0}" != 1 ] || echo --keep-fragments; }
 final_family_members() {
-  rm -f "$OUT".{family_members,family_members.primed,relative_rescue}.gtf; [ "${RUSTLE_FAMILY_MEMBERS:-1}" = 1 ] || return 0
+  rm -f "$OUT".{family_members,family_members.primed,relative_rescue}.gtf; [ "${RUSTLE_FAMILY_MEMBERS:-0}" = 1 ] || return 0
   if [ -s "$OUT.ranked.gtf" ] && rs_run family-members "$OUT.final.gtf" "$OUT.ranked.gtf" "$BAM" "$FASTA" "$OUT.family_members.gtf" "${JOB_THREADS:-$THREADS}" $(family_flags) > "$OUT.family_members.log" 2>&1; then
     template_switch "$OUT.family_members.gtf"
     if final_append "$OUT.family_members.gtf"; then say "assemble: $(tail -1 "$OUT.family_members.log"), appended to $OUT.final.gtf ($OUT.family_members.gtf)"; fi; [ ! -s "$OUT.family_members.gtf" ] || gtf_tpm "$OUT.final.gtf"
@@ -2601,7 +2601,7 @@ final_family_members() {
 # family with another locus is appended to $OUT.final.gtf and to the copy table. A failure leaves both as they were.
 # shortcut: the side run compares the known loci a second time; one all-against-all for both groupings if the wall matters
 family_wise() {
-  [ "${RUSTLE_FAMILY_MEMBERS:-1}" = dna ] || return 0
+  [ "${RUSTLE_FAMILY_MEMBERS:-0}" = dna ] || return 0
   local f=$OUT.final.gtf w=$OUT.fw e log=$OUT.family_members.log pr=$OUT.family_members.primed.gtf primed=()
   { [ -s "$f" ] && [ -s "$OUT.ranked.gtf" ] && [ -s "${BAM:-}" ]; } || { say "families: WARNING family-wise assembly needs $f, $OUT.ranked.gtf and --bam; skipped"; return 0; }
   rm -rf "$OUT".{family_members,family_members.primed,relative_rescue}.gtf "$w".*
@@ -4085,7 +4085,8 @@ merged_env() {
   if [ "${RUSTLE_ALT_ENDS:-1}" != 1 ]; then printf 'alt_ends=%s\n' "$RUSTLE_ALT_ENDS"; fi
   if [ "${RUSTLE_FINAL_ENDS:-both}" != both ]; then printf 'final_ends=%s\n' "$RUSTLE_FINAL_ENDS"; fi
   if [ -n "${RUSTLE_NONCANON:-}" ]; then printf 'noncanon=%s\n' "$RUSTLE_NONCANON"; fi
-  if [ "${RUSTLE_FAMILY_MEMBERS:-1}" != 1 ]; then printf 'family_members=%s\n' "$RUSTLE_FAMILY_MEMBERS"; fi
+  # written for the default 0 too: a record without the line is from the time when 1 was the default, and that run is redone
+  if [ "${RUSTLE_FAMILY_MEMBERS:-0}" != 1 ]; then printf 'family_members=%s\n' "${RUSTLE_FAMILY_MEMBERS:-0}"; fi
   if [ "${RUSTLE_FAMILY_FRAGMENTS:-0}" != 0 ]; then printf 'family_fragments=%s\n' "$RUSTLE_FAMILY_FRAGMENTS"; fi
   if [ "${RUSTLE_FAMILY_MIN_EXONS:-3}" != 3 ]; then printf 'family_min_exons=%s\n' "$RUSTLE_FAMILY_MIN_EXONS"; fi
   if [ "${RUSTLE_PARTNER_DROP:-0}" != 0 ]; then printf 'partner_drop=%s\n' "$RUSTLE_PARTNER_DROP"; fi
@@ -4505,7 +4506,7 @@ stage_all() {
       continue
     fi
     ran=1; [ "$st" != families ] || fam_ran=1
-    if [ "$st" = families ] && [ "${RUSTLE_FAMILY_MEMBERS:-1}" = dna ]; then all_layers_wait; fi   # the stage appends to $OUT.final.gtf
+    if [ "$st" = families ] && [ "${RUSTLE_FAMILY_MEMBERS:-0}" = dna ]; then all_layers_wait; fi   # the stage appends to $OUT.final.gtf
     # speed 2026-12-18: the multi-copy extension at the head of copies reads PREFIX.gtf, the families GTF, the floor-1 run and the
     # BAM, nothing families writes, so it runs beside families; copies takes its product (a failed one is run there again).
     # RUSTLE_MULTICOPY_EARLY=0 = in copies, as before. Not under --low-mem (a third all-vs-all beside the two of families).

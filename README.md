@@ -25,7 +25,7 @@ It is one Rust program, `rustle`; a driver script runs its stages (`rustle run` 
 
 Linux x86-64. [pixi](https://pixi.sh) is the only thing to install first: it provides the Rust toolchain, a C compiler,
 minimap2 2.30 and the other tools at pinned versions. A run needs `rustle`, minimap2 and,
-for the search for family members, mmseqs2 (without it that step is skipped with a warning).
+for the protein stage and the optional search for family members (`RUSTLE_FAMILY_MEMBERS=1`), mmseqs2.
 
 ```bash
 git clone https://github.com/juanfraitu1/Rustle && cd Rustle

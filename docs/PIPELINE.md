@@ -2367,8 +2367,8 @@ jump from one copy's exon to a neighbouring copy's. Such an intron is dropped (w
 more of its primary reads have another alignment within AS 10 that has no intron over 200 kb (unspliced or a shorter splice);
 list in `PREFIX.long_introns.tsv`. Mouse ES: 67 of 143 unannotated long introns, none of 41 annotated; held out (WTC11, mouse
 heart, simulated species, apes): 0-3 per sample, 1 annotated of 99 on WTC11, no correct chain.
-A seventh default (2026-12-22, user, row 2605; `RUSTLE_FAMILY_MEMBERS=0` off; needs mmseqs and minimap2, skipped with a warning without them): `PREFIX.final.gtf`
-also holds candidate members of gene families: a model for each place that has reads but no transcript, when its reading frame aligns to that of another transcribed locus (tags
+Off by default since 2026-12-28 (user; it was the default from 2026-12-22): `RUSTLE_FAMILY_MEMBERS=1` (row 2605; needs mmseqs and minimap2). 97 % of the models it adds rest on
+one read, about 1 in 8 of them equals RefSeq, and no test separates the good ones (rows 2665, 2667). With it `PREFIX.final.gtf` also holds candidate members of gene families: a model for each place that has reads but no transcript, when its reading frame aligns to that of another transcribed locus (tags
 `rescued "family"`, `family_like`; the same models alone in `PREFIX.family_members.gtf`). Detectable paralogs found on five ape samples 0.916 -> 0.972;
 transcript-level precision 0.6 to 1.4 points lower, which failed the bar set beforehand; 1 to 5 minutes. Since 2026-12-28 it leaves out models that keep an intron of an
 assembled transcript or are a consecutive part of one (rows 2657, 2659; `RUSTLE_FAMILY_FRAGMENTS=1` = keep them), adds only transcripts of three or more

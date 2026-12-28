@@ -1,5 +1,5 @@
-//! `rustle family-members FINAL.gtf RANKED.gtf BAM FASTA OUT.gtf [THREADS]` (row 2605; default since 2026-12-22, RUSTLE_FAMILY_MEMBERS=0
-//! off): candidate members of gene families, places that have reads and a similar transcribed locus elsewhere but no transcript in the final GTF. Candidates: the
+//! `rustle family-members FINAL.gtf RANKED.gtf BAM FASTA OUT.gtf [THREADS]` (row 2605; opt-in, RUSTLE_FAMILY_MEMBERS=1;
+//! the default from 2026-12-22 to 2026-12-28): candidate members of gene families, places that have reads and a similar transcribed locus elsewhere but no transcript in the final GTF. Candidates: the
 //! relative may be distant (median protein identity 0.43, row 2663), so membership is not claimed. OUT.gtf = the added models only, tagged
 //! `rescued "family"`, with `family_like` = the transcript of another locus they resemble, and `primed "1"` where the 3' end looks internally primed. Needs mmseqs and minimap2 on PATH.
 //! Candidates

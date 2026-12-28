@@ -1,12 +1,12 @@
 # A119b on CHM13, defaults of 2026-12-23, commit 5aef9c46; every value equals the run of 2026-12-22 (name, value, where it comes from)
 main	252,174	transcripts in g.gtf
-final	194,999	191,292 without the step (workspace family_tab_2026-12-26/A119b/off.gtf) + the 3,707 below
+final	191,292	transcripts of the final GTF without candidate members, the default since 2026-12-28 (workspace family_tab_2026-12-26/A119b/off.gtf)
 members	3,707	candidate members, default step of 2026-12-28 (row 2663, chk/A119b.d.gtf)
 fw_added	268	family-wise assembly after MCL, RUSTLE_FAMILY_MEMBERS=dna, 2026-12-28 (row 2663; workspace family_three_exons_page_2026-12-28, runs/a1.log): candidate members added
 fw_joined	146	of them new members of called families
 fw_new	84	new families
-refseq	38,602	exact RefSeq intron chains, default seeding (fair.sbatch)
-refseq_p	0.216	their precision
+refseq	38,306	exact RefSeq intron chains among its 172,859 spliced transcripts (row 2665, r2665_two_exon_two_reads/out/A119b.json)
+refseq_p	0.222	their precision
 loci	62,430	loci compared (families stage)
 families	814	families
 fam_members	3,529	member loci

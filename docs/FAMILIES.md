@@ -3921,7 +3921,9 @@ copy, on 396 planted gorilla copies and 16 real orangutan loci (pri against alt)
 ## Paralogs that have reads but no transcript: `RUSTLE_FAMILY_MEMBERS` (row 2605)
 
 ### Current state
-DEFAULT since 2026-12-22 (user's decision; `RUSTLE_FAMILY_MEMBERS=0` off). The step adds to `PREFIX.final.gtf` one or two models for each paralog of a gene family
+OFF by default since 2026-12-28 (user's decision: disabled until it works; `RUSTLE_FAMILY_MEMBERS=1` turns it on, `dna` = the form inside the called families). It was the default
+from 2026-12-22. Why it is off (rows 2665, 2667, twelve libraries): 30,273 of the 31,137 models it adds rest on one read (`dna`: 637 of 675), 0.13 of these equal RefSeq against 0.31 of
+the main assembly, and neither intron support, nor the main assembly's one-read test, nor its score separates the good ones. The step adds to `PREFIX.final.gtf` one or two models for each paralog of a gene family
 that has reads but got no transcript. It raises the share of detectable paralogs found from 0.82-0.96 to 0.95-1.00 on 12 samples and
 lowers transcript-level precision by 0.6 to 1.4 points on the seven where precision was measured. That fails the bar set beforehand (0.5 points), and the
 run-time bar fails on half of the samples: the test did not pass it, the user made it the default knowing both costs. It does not find paralogs without reads.
@@ -3978,12 +3980,12 @@ does not prove the opposite: a lead of one point of `ms` is enough to go without
 
 ### Running it
 ```bash
-tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out PREFIX                           # with the step
-RUSTLE_FAMILY_MEMBERS=0 tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out PREFIX   # the output of before
+tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out PREFIX                           # the default, without the step
+RUSTLE_FAMILY_MEMBERS=1 tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out PREFIX   # with the step
 ```
 | | |
 |---|---|
-| needs | `mmseqs` and `minimap2` on PATH, `--fasta`, the ranked list. Without them the step is skipped with a warning; with `RUSTLE_FAMILY_MEMBERS=1` set by name the run stops instead. The genome's repeats should be soft-masked |
+| needs | `mmseqs` and `minimap2` on PATH, `--fasta`, the ranked list. Without them the run stops. The genome's repeats should be soft-masked |
 | reads | oriented cDNA reads (Iso-Seq). The read strand is taken as the transcript strand. A contig where the splice sites of more than 1 in 10 spliced reads contradict that gets no candidates built from reads, so unoriented cDNA only gets the chains of the ranked list |
 | writes | the models in `PREFIX.final.gtf`, tagged `rescued "family"` and `family_like "RELATIVE"`; the same models alone in `PREFIX.family_members.gtf`; `PREFIX.family_members.log` |
 | changes | nothing else: existing transcripts stay, only `cov` / `TPM` are recomputed; off = byte-identical output (both checked on WTC11) |

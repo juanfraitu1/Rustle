@@ -18,7 +18,7 @@ import pysam, famtruth
 from exons import match
 from ties import tied
 LED, BAM, *GT, COP, FA, OUT = sys.argv[1:]; MAXR = 40; NREL = 4; FX = pysam.FastaFile(FA); B = pysam.AlignmentFile(BAM); NB = 240
-VIEW = [('Candidate member', ['FAM86B1', 'ZNF679', 'KRT6C', 'TSPY2']), ('Candidate member in Rustle’s default run only', ['KRT31', 'TBC1D3I']), ('In the main assembly', ['SPDYE4', 'RHCE'])]
+VIEW = [('Candidate member', ['FAM86B1', 'ZNF679', 'KRT6C', 'TSPY2']), ('Candidate member in the earlier default only', ['KRT31', 'TBC1D3I']), ('In the main assembly', ['SPDYE4', 'RHCE'])]
 PAIRS = [('RHOXF2', 'RHOXF2B'), ('PRY', 'PRY2')]
 def gtf(p):
     ex, at = defaultdict(list), {}
