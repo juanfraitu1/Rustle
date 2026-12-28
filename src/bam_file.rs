@@ -500,15 +500,38 @@ pub fn merge(files: &[String], text: &[u8], out: &str) -> Result<()> {
 }
 
 /// Header lines of several BAMs over the same contigs: the first file's, then the @RG, @PG and @CO lines only later ones have.
+/// An ID stands once: a later file's @PG with a taken one becomes ID.2, ID.3, ... (samples mapped one by one: same program, other
+/// command line), a later @RG with a taken one is left out (its reads keep the ID).
 pub fn joined_header(files: &[String]) -> Result<String> {
     let mut out = String::new();
     let mut seen = std::collections::HashSet::new();
+    let mut ids = std::collections::HashSet::new();
     for (i, f) in files.iter().enumerate() {
+        let mut renamed = std::collections::HashMap::<String, String>::new();
         for l in String::from_utf8_lossy(&Raw::open(f, 1)?.text).lines() {
-            if (i == 0 || ["@RG", "@PG", "@CO"].iter().any(|t| l.starts_with(t))) && seen.insert(l.to_string()) {
-                out += l;
-                out.push('\n');
+            if !(i == 0 || ["@RG", "@PG", "@CO"].iter().any(|t| l.starts_with(t))) || !seen.insert(l.to_string()) {
+                continue;
             }
+            let mut l = l.to_string();
+            if let Some(id) = l.split('\t').find_map(|f| f.strip_prefix("ID:")).filter(|_| l.starts_with("@RG") || l.starts_with("@PG")).map(String::from) {
+                let kind = l[..3].to_string();
+                if !ids.insert((kind.clone(), id.clone())) {
+                    if kind == "@RG" {
+                        continue;
+                    }
+                    let new = (i + 1..).map(|n| format!("{id}.{n}")).find(|n| ids.insert((kind.clone(), n.clone()))).unwrap();
+                    renamed.insert(id, new);
+                }
+                if kind == "@PG" {
+                    let field = |f: &str| match f.split_at_checked(3) {
+                        Some((t @ ("ID:" | "PP:"), v)) => format!("{t}{}", renamed.get(v).map_or(v, |n| n)),
+                        _ => f.to_string(),
+                    };
+                    l = l.split('\t').map(field).collect::<Vec<_>>().join("\t");
+                }
+            }
+            out += &l;
+            out.push('\n');
         }
     }
     Ok(coordinate_sorted(&out))
@@ -786,6 +809,22 @@ mod tests {
         let (j, text) = all(&p("j.bam"));
         assert_eq!((j.len(), text.matches("@PG").count()), (405, 1));
         assert!(j.windows(2).all(|w| key(&w[0]) <= key(&w[1])));
+    }
+
+    /// Samples mapped one by one: the same programs with other command lines.
+    #[test]
+    fn a_joined_header_names_a_program_once() {
+        let d = tempfile::tempdir().unwrap();
+        let files: Vec<String> = (0..3).map(|i| d.path().join(format!("{i}.bam")).to_string_lossy().into_owned()).collect();
+        for (i, f) in files.iter().enumerate() {
+            sort(format!("{SAM}@PG\tID:sort\tPP:m\tCL:{i}\n@PG\tID:view\tPP:sort\tCL:v{i}\n@RG\tID:g\tSM:s{i}\n").as_bytes(), f, 1 << 30).unwrap();
+        }
+        let h = joined_header(&files).unwrap();
+        let lines: Vec<&str> = h.lines().filter(|l| l.starts_with("@PG") || l.starts_with("@RG")).collect();
+        assert_eq!(lines, ["@PG\tID:m", "@PG\tID:sort\tPP:m\tCL:0", "@PG\tID:view\tPP:sort\tCL:v0", "@RG\tID:g\tSM:s0",
+            "@PG\tID:sort.2\tPP:m\tCL:1", "@PG\tID:view.2\tPP:sort.2\tCL:v1", "@PG\tID:sort.3\tPP:m\tCL:2", "@PG\tID:view.3\tPP:sort.3\tCL:v2"]);
+        merge(&files, h.as_bytes(), &d.path().join("j.bam").to_string_lossy()).unwrap();
+        crate::bam::contig_record_counts(&d.path().join("j.bam").to_string_lossy()).unwrap(); // the strict reader takes it
     }
 
     #[test]
