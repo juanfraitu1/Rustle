@@ -5,6 +5,8 @@
 //!   added     a candidate that shares a family of NEW with a locus of the assembly elsewhere (no overlap on either strand)
 //!   families  those of BASE keep every member. An added transcript joins the one most of its partners are in, or forms a new family
 //!             (MCLW0, ...) with partners that have none; at the place of a member it changes no table
+//!   shares_family_locus "1"   (row 2666) two or more exons of an added transcript overlap those of another locus of its family on its strand. A locus that shares half of the
+//!             bases of the shorter one is the transcript's own place, not another. A label: nothing is dropped
 //!   primed    with --primed (row 2649; RUSTLE_FAMILY_PRIMED_DROP=1): an added unspliced transcript whose 3' end looks internally primed goes to
 //!             PRIMED.gtf instead of ADDED.gtf. The locus is a member either way: the tables are the same
 use super::{copy_fasta, write_copy_table, CopySource};
@@ -71,6 +73,23 @@ fn primed_ones(gtf: &str, ids: &HashMap<String, String>, fasta: &str) -> Result<
     Ok(out)
 }
 
+/// How many exons of `a` have a base in common with an exon of `b`.
+fn exons_shared(a: &[(i64, i64)], b: &[(i64, i64)]) -> usize {
+    a.iter().filter(|x| b.iter().any(|y| x.0 < y.1 && y.0 < x.1)).count()
+}
+
+/// Exons (0-based half-open) of the transcripts of a GTF, with contig and strand.
+fn exons_of(gtf: &str) -> Result<HashMap<&str, (&str, &str, Vec<(i64, i64)>)>> {
+    let mut out: HashMap<&str, (&str, &str, Vec<(i64, i64)>)> = HashMap::new();
+    for l in gtf.lines() {
+        let f: Vec<&str> = l.split('\t').collect();
+        if let (Some(&"exon"), Some(t)) = (f.get(2), f.get(8).and_then(|a| gtf_attr(a, "transcript_id"))) {
+            out.entry(t).or_insert((f[0], f[6], Vec::new())).2.push((int(f[3])? - 1, int(f[4])?));
+        }
+    }
+    Ok(out)
+}
+
 pub fn family_wise(cand: &str, base: &str, new: &str, out: &str, added_gtf: &str, primed: Option<(&str, &str)>) -> Result<()> {
     let gtf = std::fs::read_to_string(cand).with_context(|| format!("read {cand}"))?;
     let id = |l: &str| l.split('\t').nth(8).and_then(|a| gtf_attr(a, "transcript_id").map(str::to_string));
@@ -123,6 +142,15 @@ pub fn family_wise(cand: &str, base: &str, new: &str, out: &str, added_gtf: &str
         }
         join.entry(to).or_default().extend(fresh);
     }
+    let exons = exons_of(&gtf)?;
+    let on_family = |(t, f): (&String, &String)| {
+        let (contig, strand, e) = exons.get(t.as_str())?;
+        let mut loci = old.iter().filter(|r| r.f[0] == *f).chain(join.get(f).into_iter().flatten().copied());
+        let len = |x: &[(i64, i64)]| x.iter().map(|e| e.1 - e.0).sum::<i64>();
+        let own = |r: &Row| 2 * shared_bases(e, &r.exons) >= len(e).min(len(&r.exons)); // `same`, for the transcript itself
+        loci.any(|r| r.f[c.chrom] == *contig && r.f[c.strand] == *strand && !own(r) && exons_shared(e, &r.exons) > 1).then(|| t.clone())
+    };
+    let shares: HashSet<String> = added.iter().filter_map(on_family).collect();
     let mut members: HashMap<&str, Vec<&Row>> = HashMap::new();
     for r in &old {
         members.entry(&r.f[0]).or_default().push(r);
@@ -146,7 +174,7 @@ pub fn family_wise(cand: &str, base: &str, new: &str, out: &str, added_gtf: &str
             let text = &mut texts[apart.contains(t) as usize];
             *text += l;
             if l.split('\t').nth(2) == Some("transcript") {
-                *text += &format!(" family_id \"{f}\";");
+                *text += &format!(" family_id \"{f}\";{}", if shares.contains(t) { " shares_family_locus \"1\";" } else { "" });
             }
             text.push('\n');
         }
@@ -156,6 +184,7 @@ pub fn family_wise(cand: &str, base: &str, new: &str, out: &str, added_gtf: &str
         rustle::put_file(path, &texts[1])?;
         println!("internal priming: {} of the added transcripts left out of the assembly, their loci stay in the families", apart.len());
     }
+    println!("{} of the added transcripts share two or more exons with another locus of their family (shares_family_locus)", shares.len());
     println!("family-wise assembly: {} of {} DNA-similar candidates share a family with another locus and were added; {n_join} new members in called families, {n_new} new families", added.len(), ids.len());
     Ok(())
 }
@@ -196,6 +225,24 @@ mod tests {
         let got: Vec<_> = read("added.gtf").lines().filter_map(|l| Some((gtf_attr(l, "transcript_id")?.to_string(), gtf_attr(l, "family_id")?.to_string()))).collect();
         assert_eq!(got, [("x1", "MCL0"), ("x2", "MCLW0"), ("x6", "MCL1")].map(|(a, b)| (a.to_string(), b.to_string())));
         assert_eq!(read("added.gtf").lines().count(), 6);
+        // m1 (three exons) runs over two exons of a, m2 over one, m3 over two on the other strand; m4 lies on a
+        let row = |f: &str, i: usize, x: &str, st: char, e: &str| format!("{f}\t{i}\t{x}\t{x}\tc1\t0\t900\t3\t{st}\t{e}\n");
+        let head = "family_id\tcopy_idx\ttid\tgene_id\tchrom\tstart\tend\tn_exon\tstrand\texons\n";
+        let known = |f: &str| row(f, 0, "a", '+', "0-100,200-300,400-500") + &row(f, 1, "b", '+', "20000-20100,20200-20300");
+        let models = [("m1", '+', [(250, 300), (450, 480), (8000, 9000)]), ("m2", '+', [(450, 480), (1000, 1100), (3000, 3100)]), ("m3", '-', [(250, 300), (450, 480), (8000, 9000)]), ("m4", '+', [(0, 100), (200, 300), (8000, 8100)])];
+        let more: String = models.iter().enumerate().map(|(k, (x, st, e))| row("N0", k + 2, x, *st, &e.map(|(a, b)| format!("{a}-{b}")).join(","))).collect();
+        std::fs::write(p("base.tsv"), head.to_string() + &known("MCL0")).unwrap();
+        std::fs::write(p("new.tsv"), head.to_string() + &known("N0") + &more).unwrap();
+        std::fs::write(p("base.fa"), ">MCL0|0|x\nA\n>MCL0|1|x\nC\n").unwrap();
+        std::fs::write(p("new.fa"), (0..6).map(|k| format!(">N0|{k}|x\nG\n")).collect::<String>()).unwrap();
+        let one = |x: &str, st: char, kind: &str, a: i32, b: i32| format!("c1\tr\t{kind}\t{}\t{b}\t.\t{st}\t.\tgene_id \"{x}\"; transcript_id \"{x}\";\n", a + 1);
+        std::fs::write(p("cand.gtf"), models.iter().map(|(x, st, e)| one(x, *st, "transcript", e[0].0, e[2].1) + &e.map(|(a, b)| one(x, *st, "exon", a, b)).concat()).collect::<String>()).unwrap();
+        family_wise(&p("cand.gtf"), &p("base"), &p("new"), &p("out3"), &p("added.gtf"), None).unwrap();
+        let got: Vec<String> = read("added.gtf").lines().filter(|l| l.contains("shares_family_locus \"1\"")).filter_map(|l| gtf_attr(l, "transcript_id").map(Into::into)).collect();
+        assert_eq!((got, read("added.gtf").matches("\ttranscript\t").count()), (vec!["m1".to_string()], 4));
+        write("base", &[("MCL0", 0, "a", "c1", 0), ("MCL0", 1, "b", "c1", 1000), ("MCL1", 0, "d", "c2", 0), ("MCL1", 1, "e", "c2", 1000)]);
+        write("new", &[("N0", 0, "a", "c1", 0), ("N0", 1, "x1", "c3", 0), ("N1", 0, "g", "c4", 0), ("N1", 1, "x2", "c3", 1000), ("N2", 0, "x3", "c3", 2000), ("N2", 1, "x4", "c3", 3000),
+            ("N3", 0, "b", "c1", 1000), ("N3", 1, "x5", "c1", 1050), ("N4", 0, "d", "c2", 0), ("N4", 1, "x6", "c2", 1010)]);
         // x1 and x6 end at base 60 before an A run, x6 with a signal; x2 on the minus strand starts after a T run at base 41
         let ends = [("x1", "p", 11, 60, '+'), ("x2", "m", 41, 90, '-'), ("x6", "s", 11, 60, '+')];
         let line = |(x, c, a, b, s): (&str, &str, i32, i32, char), kind: &str| format!("{c}\tr\t{kind}\t{a}\t{b}\t.\t{s}\t.\tgene_id \"{x}\"; transcript_id \"{x}\";\n");

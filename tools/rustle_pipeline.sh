@@ -633,7 +633,7 @@
 #                         and oriented reads). More paralogs found, transcript precision 0.6-1.4 points lower
 #                         dna = OPT-IN (row 2642): family-wise assembly inside the called families. The step runs at the end of stage `families` with
 #                         relatives by DNA alone (no mmseqs); its transcripts carry family_id and are in the family tables, and called families keep
-#                         every member. A quarter of the extra family genes of 1, precision 0.04-0.11 points lower. A second all-against-all
+#                         every member; shares_family_locus "1" = two or more exons overlap another locus of the same family (row 2666, a label). A quarter of the extra family genes of 1, precision 0.04-0.11 points lower. A second all-against-all
 #   RUSTLE_RELATIVE_RESCUE  1 = OPT-IN, only with RUSTLE_FAMILY_MEMBERS=dna: then also the step of 1 for the places still empty, tagged
 #                         rescued "relative" and alone in PREFIX.relative_rescue.gtf (reading frames, mostly older relatives; needs mmseqs)
 #   RUSTLE_FAMILY_PRIMED_DROP  1 = OPT-IN (row 2649), only with RUSTLE_FAMILY_MEMBERS=dna: an added unspliced transcript whose 3' end looks internally

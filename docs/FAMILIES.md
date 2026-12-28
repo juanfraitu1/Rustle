@@ -3978,6 +3978,10 @@ read). At least one of those copies is expressed; the reads do not say which. It
 looked at, because the aligner's choice between equal copies is arbitrary: a rule that asks for a primary read would mark some of these copies and not others. No label
 does not prove the opposite: a lead of one point of `ms` is enough to go without it, and one sequencing error can give that. A BAM without `ms` tags gets no labels.
 
+`shares_family_locus "1"` (row 2666; only with `RUSTLE_FAMILY_MEMBERS=dna`, where the family is known) marks a candidate member when two or more of its exons overlap
+exons of another locus of its own family on the same strand, as a transcript read through two neighbouring copies does. A locus with half of the bases of the shorter
+one in common is the candidate's own place and does not count as another. It is a label: nothing is dropped, because such a transcript can be the only one on one of the two genes.
+
 ### Running it
 ```bash
 tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out PREFIX                           # the default, without the step

@@ -2372,7 +2372,8 @@ one read, about 1 in 8 of them equals RefSeq, and no test separates the good one
 `rescued "family"`, `family_like`; the same models alone in `PREFIX.family_members.gtf`). Detectable paralogs found on five ape samples 0.916 -> 0.972;
 transcript-level precision 0.6 to 1.4 points lower, which failed the bar set beforehand; 1 to 5 minutes. Since 2026-12-28 it leaves out models that keep an intron of an
 assembled transcript or are a consecutive part of one (rows 2657, 2659; `RUSTLE_FAMILY_FRAGMENTS=1` = keep them), adds only transcripts of three or more
-exons (row 2663; `RUSTLE_FAMILY_MIN_EXONS=1` = all) and gives their identity to the relative (`family_dna_identity`, `family_protein_identity`). `all_reads_tied "1"` = every read there fits another place as well (row 2664; a label). Rule, tables, limits and rejected ideas:
+exons (row 2663; `RUSTLE_FAMILY_MIN_EXONS=1` = all) and gives their identity to the relative (`family_dna_identity`, `family_protein_identity`). `all_reads_tied "1"` = every read there fits another place as well (row 2664; a label). With `RUSTLE_FAMILY_MEMBERS=dna`, `shares_family_locus "1"` = two or more
+exons overlap another locus of the same family (row 2666; a label). Rule, tables, limits and rejected ideas:
 `docs/FAMILIES.md`, "Paralogs that have reads but no transcript".
 
 Since 2026-11-16 the transcript lines of `PREFIX.final.gtf` also carry `orf_len` and `ptc` (`ptc "1"` = the longest ORF
