@@ -16,6 +16,7 @@ import csv, hashlib, json, os, re, subprocess, sys, tempfile
 from collections import defaultdict
 import pysam, famtruth
 from exons import match
+from ties import tied
 LED, BAM, *GT, COP, FA, OUT = sys.argv[1:]; MAXR = 40; NREL = 4; FX = pysam.FastaFile(FA); B = pysam.AlignmentFile(BAM); NB = 240
 VIEW = [('Candidate member', ['FAM86B1', 'ZNF679', 'KRT6C', 'TSPY2']), ('Candidate member in Rustle’s default run only', ['KRT31', 'TBC1D3I']), ('In the main assembly', ['SPDYE4', 'RHCE'])]
 PAIRS = [('RHOXF2', 'RHOXF2B'), ('PRY', 'PRY2')]
@@ -152,15 +153,16 @@ for p in PAIRS:
     D['pairs'].append(dict(shared=len(names), copies=[dict(name=n, chrom=c, strand=st, start=a, end=b, primaries=prim(q), exons=[[x - a, y - a] for x, y in ex],
         reads=[[[[x - a, y - a] for x, y in q[r][0]], int(q[r][2])] for r in names[:MAXR]]) for n, c, st, a, b, q, ex in w]))
 D['n_shared'] = 0
-prime = lambda c, st, e: (rst(x) == st and any(ov(blocks(x), *y) for y in e) for x in B.fetch(c, e[0][0], e[-1][1]) if not (x.is_secondary or x.is_supplementary))   # a primary read on an exon, on the strand
 for t in sorted(fam, key=lambda t: hashlib.md5(t.encode()).hexdigest()):
     c, st, e, _ = R[t]
-    if not any(prime(c, st, e)): continue   # only with primary reads (user, 28 Dec 2026)
     d = dict(start=0); family(t, d, 1); D['n_shared'] += 'family' in d
     if 'family' not in d or len(D['random']) == 12: continue
     d = locus('', c, st, (e[0][0], e[-1][1]), True, [e]); family(t, d, 1)
     for k in ('FLAIR', 'IsoQuant', 'StringTie', 'off', 'default', 'primed', 'after'): d.pop(k, None)
     d['added'] = [[[s - d['start'], x - d['start']] for s, x in e]]; D['random'].append(d)
+V = [d for _, v in D['view'] for d in v if 'family' in d] + D['random']; K = []   # tied = all reads of the drawn transcript fit another place as well (ties.py)
+for d in V: K += [(d, d, d['family']['model'])] + [(q, q, q['model']) for q in d['family']['loci']]
+for (d, _, _), t in zip(K, tied(BAM, [(q['chrom'], q['strand'], [(s + q['start'], x + q['start']) for s, x in m]) for _, q, m in K])): d['tied'] = t
 D['n_added'] = len(fam); json.dump(D, open(OUT, 'w'), separators=(',', ':'))
 for g, v in D['view']:
     for d in v: print(g, d['name'], d['end'] - d['start'], 'reads', d['n'], 'carry', d['carry'], {k: len(d[k]) for k in ('off', 'added', 'default', 'FLAIR', 'IsoQuant', 'StringTie')}, 'family', d.get('family', {}).get('id'), d.get('family', {}).get('n'), [(x['name'], x['n'], x['carry'], x['added'], x['match'], x['aligned'], x['shared']) for x in d.get('family', {}).get('loci', [])])

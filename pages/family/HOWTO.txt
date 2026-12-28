@@ -38,7 +38,7 @@ Since 28 Dec 2026 (user, row 2663): the step adds only transcripts of three or m
   tables/similarity.json: 6_similarity.py r2663_family_three_exons/chk family_three_exons_page_2026-12-28/runs ../tables/similarity.json (seconds).
   Typed counts in "Definitions and limits" (76, 1 and 19 of 268): typed.py runs/a1/x.final.gtf A119b.bam (20 s). SPANXA2 and FAM86B2 have two exons or no transcript left: now under "No transcript with either".
 Later on 28 Dec 2026 (user, comment fe7a7b18: "how can there be transcripts with 0 reads"): after.json holds only genes with a primary read that covers half of the gene or more
-  (his words: pieces and things without reads should not be part of the summary), the random examples only candidate members with a primary read on an exon; at another locus without one, 3_loci.py draws
+  (his words: pieces and things without reads should not be part of the summary), at another locus without one, 3_loci.py draws
   the secondary alignments (sec 1). Counts of those: row 2664, workspace r2664_no_primary_read.
 Page style (user, 26 Dec 2026): figures first, headings name what is shown and never state the result, text only in the fold-outs.
 
@@ -51,3 +51,5 @@ Names since 28 Dec 2026 (user: "there can't be a transcript without either step"
 called, family-wise assembly after; no run does both, so no chart may stack the two.
 Family view (user, 28 Dec 2026: "is a gene a locus? lets stick to that"; reads and exons only in the context of the family): tables/families.json from 7_families.py BAM gtf/A119b/dna.gtf
 gtf/A119b/after.tsv (15 s; workspace family_three_exons_page_2026-12-28). It replaces the chart "Family genes with a transcript, by number of reads"; the browser group "No transcript" is gone too.
+Loci without a primary read are shown again since 28 Dec 2026, night (user: the primary is chosen arbitrarily between equal copies, so asking for one is unfair): in the family view and the random examples only
+loci without any read stay out. "all reads tie" (field tied, jobs/ties.py) is the definition of Rustle's label all_reads_tied, row 2664. 7_families.py and 3_loci.py now scan the whole BAM: 1.5 and 5 min on a node.
