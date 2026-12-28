@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """l.py : row 2662, parts L and M1 from row 1785's tables, M2 from the simulated reads of row 2601 -> lm.json"""
 import bisect, collections, csv, json, sys, glob
-W='/anvme/workspace/v138da13-rustle'; R=f'{W}/r2643_family_wise_switch/runs'
+W='/anvme/workspace/v138da13-rustle'; R=f'{W}/pages_runs_2026-12-28/rest/fam'
 B=[('<0',-9**9,-1),('0',0,0),('1-5',1,5),('6-9',6,9),('10-20',10,20),('21-50',21,50),('51-200',51,200),('>200',201,9**9)]
 bn=lambda x:next(n for n,a,b in B if a<=x<=b)
 def reads(t):
@@ -21,11 +21,11 @@ for t in ('hg','kb'):
 class Fam:
     def __init__(s,run,table):
         s.f=collections.defaultdict(list); s.l=collections.defaultdict(list); s.n=collections.Counter(); seen={}
-        for d in csv.DictReader(open(f'{R}/{run}/def/{table}'),delimiter='\t'):
+        for d in csv.DictReader(open(f'{R}/{run}/base/{table}'),delimiter='\t'):
             a,b=(int(d['locus_start']),int(d['locus_end'])) if (d['locus_start'] or 'NA')!='NA' else (int(d['start']),int(d['end']))
             s.f[d['chrom']].append((min(a,int(d['start'])),max(b,int(d['end'])),d['strand'],d['family_id'],[tuple(map(int,x.split('-'))) for x in d['exons'].split(',')])); s.n[d['family_id']]+=1
         g={}
-        for l in open(f'{R}/{run}/def/x.families.gtf'):
+        for l in open(f'{R}/{run}/base/x.families.gtf'):
             f=l.split('\t',8)
             if len(f)>8 and f[2]=='exon':
                 k=f[8].split('gene_id "')[1].split('"')[0]; x=g.get(k); a,b=int(f[3])-1,int(f[4]); g[k]=(f[0],min(a,x[1]),max(b,x[2]),f[6],x[4]|{(a,b)}) if x else (f[0],a,b,f[6],{(a,b)})

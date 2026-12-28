@@ -2,11 +2,11 @@
 "A119b": {
 "effect": {
 "base": {
-"models": 172859,
-"spliced": 172859,
-"exact": 38306,
-"on_gene": 127531,
-"genes": 19854
+"models": 171304,
+"spliced": 171304,
+"exact": 38302,
+"on_gene": 127464,
+"genes": 19841
 },
 "added": {
 "models": 268,
@@ -16,7 +16,7 @@
 "genes": 104,
 "primed": 0
 },
-"genes_new": 91
+"genes_new": 92
 },
 "before": {
 "hit": 1420,
@@ -51,7 +51,7 @@
 },
 {
 "genes": 117,
-"off": 100,
+"off": 99,
 "dna": 106,
 "on": 115,
 "FLAIR": 109,
@@ -73,7 +73,7 @@
 "dna": 417,
 "on": 418,
 "FLAIR": 422,
-"IsoQuant": 243,
+"IsoQuant": 245,
 "StringTie": 419
 }
 ]
@@ -81,18 +81,18 @@
 "HG002_kinnex.t2t": {
 "effect": {
 "base": {
-"models": 117000,
-"spliced": 117000,
-"exact": 33444,
-"on_gene": 87449,
-"genes": 13725
+"models": 115765,
+"spliced": 115765,
+"exact": 33442,
+"on_gene": 87336,
+"genes": 13716
 },
 "added": {
-"models": 69,
-"spliced": 69,
+"models": 68,
+"spliced": 68,
 "exact": 2,
-"on_gene": 36,
-"genes": 35,
+"on_gene": 35,
+"genes": 34,
 "primed": 0
 },
 "genes_new": 28
@@ -116,7 +116,7 @@
 "dna": 44,
 "on": 54,
 "FLAIR": 37,
-"IsoQuant": 26,
+"IsoQuant": 24,
 "StringTie": 51
 },
 {
@@ -125,7 +125,7 @@
 "dna": 18,
 "on": 20,
 "FLAIR": 20,
-"IsoQuant": 12,
+"IsoQuant": 11,
 "StringTie": 21
 },
 {
@@ -134,7 +134,7 @@
 "dna": 34,
 "on": 35,
 "FLAIR": 33,
-"IsoQuant": 22,
+"IsoQuant": 21,
 "StringTie": 35
 },
 {
@@ -143,7 +143,7 @@
 "dna": 23,
 "on": 24,
 "FLAIR": 26,
-"IsoQuant": 14,
+"IsoQuant": 15,
 "StringTie": 23
 },
 {
@@ -152,7 +152,7 @@
 "dna": 258,
 "on": 259,
 "FLAIR": 263,
-"IsoQuant": 199,
+"IsoQuant": 196,
 "StringTie": 257
 }
 ]
@@ -160,11 +160,11 @@
 "OR6737": {
 "effect": {
 "base": {
-"models": 67036,
-"spliced": 67036,
+"models": 66991,
+"spliced": 66991,
 "exact": 25936,
-"on_gene": 60405,
-"genes": 14864
+"on_gene": 60388,
+"genes": 14860
 },
 "added": {
 "models": 267,
@@ -239,11 +239,11 @@
 "GGO_KB3781_fib_mm": {
 "effect": {
 "base": {
-"models": 64789,
-"spliced": 64789,
+"models": 64752,
+"spliced": 64752,
 "exact": 25562,
-"on_gene": 57860,
-"genes": 13127
+"on_gene": 57852,
+"genes": 13126
 },
 "added": {
 "models": 71,
@@ -283,7 +283,7 @@
 "dna": 5,
 "on": 5,
 "FLAIR": 4,
-"IsoQuant": 4,
+"IsoQuant": 3,
 "StringTie": 5
 },
 {
@@ -292,7 +292,7 @@
 "dna": 7,
 "on": 7,
 "FLAIR": 8,
-"IsoQuant": 3,
+"IsoQuant": 4,
 "StringTie": 8
 },
 {
@@ -301,7 +301,7 @@
 "dna": 11,
 "on": 11,
 "FLAIR": 11,
-"IsoQuant": 2,
+"IsoQuant": 3,
 "StringTie": 11
 },
 {
@@ -310,7 +310,7 @@
 "dna": 101,
 "on": 101,
 "FLAIR": 101,
-"IsoQuant": 72,
+"IsoQuant": 73,
 "StringTie": 100
 }
 ]

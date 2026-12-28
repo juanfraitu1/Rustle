@@ -90,3 +90,6 @@ Phasing page since 2026-12-23
   build/phased_page.py makes it from tables/phased/{results,one_copy,recall}.json (rows 2568, 2574, 2577) and applies the wording edits
   of build/src/phased_text.json; there is no downloaded source page any more. results.json = jobs/phased/collect.py, run with PHASED_RUN
   and PHASED_TOOLS set to the run folders of rows 2568 and 2501. A wording edit that no longer finds its text stops the build.
+Phasing, rerun of 28 Dec 2026 (Rustle 2969cfae, workspace pages_runs_2026-12-28/rest): jobs/phased/1_hg03050.sbatch (assembly, families), 2_phase.sbatch dev|hg|kb|ppy|pab|ppa (default, sensitive, cap, both; judged),
+  3_tools.sbatch (stored FLAIR2, IsoPhase and HapIso runs judged inside today's callable spans; the panel keeps its genes, two NPIPB copies have no callable span now), 4_missed.sbatch (sites without a call; mpileup -q 20 -Q 0 -B),
+  collect.py and tables.py. The one-copy part of one_copy.json and the chrX / chrY sets of results.json are not shown on the page and are still those of 21 Dec.

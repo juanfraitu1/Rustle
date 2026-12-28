@@ -5,10 +5,10 @@ simulations	simulations.html	2026-12-28	2969cfae	all views, SIRV, ERCC; other to
 lrgasp	lrgasp.html	2026-12-28	2969cfae	
 comparison	comparison/	2026-12-28	2969cfae	accuracy, SQANTI3, class codes, multimapper tab
 comparison-quant	comparison/quant.html	2026-12-28	2969cfae	
-soto	soto/	2026-12-28	2969cfae	counts and bars; family grid 18-20 Dec
+soto	soto/	2026-12-28	2969cfae	counts, bars and family grid
 psv	psv/	2026-12-22	-	simulated reads and minimap2 only
 trees	trees/	2026-12-28	2969cfae	
 projection	projection.html	2026-12-24	-	lift only (rustle minilift 1fa02a46 or later), no pipeline default involved
 psv-effect	psv_effect.html	2026-12-25	-	simulated and real reads, minimap2 only; apes and testis bars typed from rows 2613 / 2611
-family	family.html	2026-12-23	5aef9c46	the comparison runs, scored 26 Dec; candidate members (both steps) at 9fae2b07, 28 Dec; rows 1794-2630 and the relative / no relative bars typed or from older runs
-family-proof	family_proof.html	2026-12-28	8bbb31b6	row 2662; family tables of 27 Dec (row 2643), reads of rows 1785 / 2601, near-identical copies typed from row 2611
+family	family.html	2026-12-28	2969cfae	candidate members (both steps) switched on for these runs; the relative / no relative bars and the simulated counts are from older runs
+family-proof	family_proof.html	2026-12-28	2969cfae	row 2662; reads of rows 1785 / 2601, near-identical copies typed from row 2611

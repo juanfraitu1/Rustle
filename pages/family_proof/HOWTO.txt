@@ -3,3 +3,5 @@ Tab "Family finding, tested" (served file family_proof.html, #family-proof). Reg
 Recalculate, in one run folder: sbatch f1.sbatch (known answers), sbatch f1b.sbatch (finer steps), f1.py, f2.sh (Ensembl, chance), f3.py (20 families),
 lead_members.py (lead, members -> lm2.json), then collect.py ../tables/proof.json. Paths of the inputs stand at the top of each script.
 Typed in template.html: locus, link and family counts (log of row 2643's A119b run), 3,684 / 3,685 and 4,209 / 4,909 (row 2611), 64 families / 73 % / 42, 167 of 811, the first counts of test 4, row 2606's shares, the limits table's planted row.
+Rerun of 28 Dec 2026, evening, on the families of pages_runs_2026-12-28/rest/fam (../family/jobs/9_families.sbatch): the family tables are byte-identical to those of row 2643, so every typed count stands;
+only the shares of Ensembl's pairs found moved (0.670 -> 0.672, 0.331 -> 0.346). The scripts now name that folder.

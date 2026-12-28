@@ -55,3 +55,6 @@ Loci without a primary read are shown again since 28 Dec 2026, night (user: the 
 loci without any read stay out. "all reads tie" (field tied, jobs/ties.py) is the definition of Rustle's label all_reads_tied, row 2664. 7_families.py and 3_loci.py now scan the whole BAM: 1.5 and 5 min on a node.
 Since 28 Dec 2026 both ways of adding candidate members are off by default (user: "lets disable the family wise assembly until we figure out how to make it work"; rows 2665, 2667).
 "Rustle's earlier default" on the page = RUSTLE_FAMILY_MEMBERS=1, the default from 22 to 28 Dec.
+Rerun of 28 Dec 2026, evening (user), Rustle 2969cfae, workspace pages_runs_2026-12-28/rest: 8_members.sbatch SAMPLE... (earlier default, rustle family-members on the main assemblies of the Assembly tab),
+  9_families.sbatch SHORT SAMPLE GENOME SEDEF [dna] (families before and with family-wise assembly), then 5_spliced.sbatch OUT, which now makes all five json files and prints the counts of typed.py.
+  IsoQuant = the runs of the Assembly tab (since 25 Dec). Typed after it: 30,283 of 31,147 and 636 of 674 on one read (attribute reads "1"), all_reads_tied 373 / 8, 1, 19, 5, no primary read 141 / 2, 1, 9, 3 (r2664_no_primary_read/count.py), minutes of the stage.

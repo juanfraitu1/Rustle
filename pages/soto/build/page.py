@@ -2,7 +2,7 @@
 """Step 2 of build.sh (was r2605_family_members/page/edits.py). page.py PATCH.json OUTDIR -> OUTDIR/index.html, OUTDIR/default22.js
 base.html = the page as it was live before the default of 22 December 2026 (version 1797932818-ecd6); every change since is one (old text, new text) pair below,
 each must match base.html exactly once. Numbers in the new wording are typed in, see HOWTO.txt for where each comes from."""
-import json,re,os,sys
+import html,json,re,os,sys
 H=os.path.dirname(os.path.abspath(__file__))+'/'; T=H+'../tables/'; OUT=sys.argv[2]
 import base; a=m=base.load(); P=open(sys.argv[1]).read(); DS=json.loads(re.search(r'const DS = (\[\[.*?\]\]);?\n',a,re.S)[1])
 B='0123456789abcdefghijklmnopqrstuvwxyz'
@@ -35,9 +35,29 @@ if (window.DEFAULT22) DS.forEach((d, t) => [4, 6].forEach((c, s) => { const [inv
   d.forEach(f => f.g.forEach(g => g[c] = +(z.has(g[0]) !== !!inv))); }));
 let D = DS[0];''')
 e('a',rows[0],row(cells['a1'])); e('a',rows[1],row(cells['hg']))
-e('a','<div class="bar" role="group" aria-label="Gene set">','<p class="muted" style="margin-bottom:10px">Not rerun, from runs of 18 to 20 December: the table "The same, family by family", the two genes looked at by hand and the list of missed genes.</p>\n<div class="bar" role="group" aria-label="Gene set">')
+# "rules off" bars, the grid family by family and the list of missed genes, from tables/older (jobs/older_tables.py)
+off=[[tuple(map(int,re.findall(r'\d+',c))) for c in l.rstrip('\n').split('\t')[3:6]] for l in open(T+'older/cells.off.tsv')]; i=0
+for c in off: i=a.index('<span>Rustle, rules off</span>',i); j=a.index('<span',a.rindex('</span></div>',i,min(x for x in (a.find('<span style="grid-column:1/-1',i),a.find('<span>FLAIR</span>',i)) if x>0))+7); e('a',a[i:j],row(c).replace('<span>Rustle</span>','<span>Rustle, rules off</span>')); i=j
+V=[{l.split('\t')[3].strip() for l in open(T+f)} for f in ('a1.f80','older/a1.off.f80','hg.f80','older/hg.off.f80')]
+def share(x,n): return '<span class="muted" style="text-align:center">–</span>' if not n else f'<span class="num" style="text-align:center;border-radius:3px;background:color-mix(in srgb,var(--found) {round(100*x/n)}%,var(--panel));border:1px solid var(--line)">{x}/{n}</span>'
+def family(m):   # one family of the grid: the four Rustle columns again, reads and the other tools as they are
+    t=m[0]; fid=re.search(r'>(ID_\d+)</span>',t)[1]; N=[[0,0] for _ in V]
+    def gene(q):
+        c=re.findall(r'<td.*?</td>',q[0]); name=html.unescape(re.sub('<[^>]+>','',c[0]))
+        for k,F in enumerate(V):
+            f=f'{name}|{fid}' in F; c[6+k]='<td>'+('<i class="sw f"></i>' if f else '<span class="muted">–</span>')+'</td>'
+            if int(re.sub('<[^>]+>','',c[4+k//2]))>=5: N[k][1]+=1; N[k][0]+=f
+        return '<tr>'+''.join(c)+'</tr>'
+    t=re.sub(r'<tr><td.*?</tr>',gene,t); i=t.index('genes</span>')+12; q=re.findall(r'<span class="(?:num|muted)" style="text-align:center.*?</span>',t[i:t.index('</summary>')]); assert len(q)==7
+    return t[:i]+''.join([share(*n) for n in N]+q[4:])+t[t.index('</summary>'):]
+i=a.index('<h2>The same, family by family</h2>'); j=a.index('</section>',i); g,n=re.subn(r'<details.*?</details>',family,a[i:j],flags=re.S); assert n==len({l.split('|')[1].split('\t')[0].strip() for l in open(T+'truth/80_fams.chr.bed')}),n; e('a',a[i:j],g)
+M=json.load(open(T+'older/missed.json')); WHY=dict(own='under 5 reads of its own (the reads on its span belong to other genes or are multimappers)',none='nothing assembled there'); nm=sum(len(v) for _,v in M)
+i=a.index('<h2>Testis: the 63 genes with reads on their span and no model</h2>'); j=a.index('</table>',i); h=a.index('</tr>',i)+5
+e('a',a[i:j],a[i:h].replace('the 63 genes',f'the {nm} genes')+''.join(f"<tr><td class='r num'>{len(v)}</td><td style='white-space:normal'>{WHY.get(k,'removed by rule: '+k)}</td><td style='white-space:normal' class='muted'>{', '.join(v)}</td></tr>" for k,v in M))
 x('a','The Soto table comes from the genome','behind FLAIR and StringTie in every column.','On HG002 FLAIR and StringTie find more of the genes than Rustle in every column.')
-e('a','<h2>Testis: the 63 genes with reads on their span and no model</h2>','<h2>Testis: the 63 genes with reads on their span and no model</h2>\n<p class="muted" style="margin-bottom:8px">From the earlier runs; 48 genes with 5 or more reads are without a model today.</p>')
+e('a','Cost of rules off in testis: 411,223 transcripts against 164,629; of the 246,594 extra, 99.6 % are single-exon and about 75 % have','Cost of rules off in testis: 426,503 transcripts against 191,359; the 235,144 extra are all single-exon, and about 76 % have')
+e('a','two single-exon models with the rules off, one on the opposite strand.','two single-exon models with the rules off, one on the opposite strand; in HG002 it has one with the rules off, from two reads whose primary alignments lie elsewhere.')
+e('a','HG002: Rustle has one single-exon model of 10 kbp and FLAIR two of 1.2 and 2.7 kbp, all on the minus strand; StringTie and IsoQuant have none. Testis: no Rustle model at defaults, one of 15.5 kbp on the plus strand with the rules off.','HG002: FLAIR has two single-exon models of 1.2 and 2.7 kbp on the minus strand; Rustle, StringTie and IsoQuant have none. Testis: Rustle has one of 2.5 kbp on the plus strand, with the rules on or off.')
 os.makedirs(OUT,exist_ok=True); open(OUT+'/default22.js','w').write('// Rustle rescored with its default of 22 December 2026 (A119b, HG002). found: Soto genes; families: Compara and hand-picked families. Built by pages/soto/build in the Rustle repository\nwindow.DEFAULT22={found:'+json.dumps(L,separators=(',',':'))+',families:'+P+'};\n')
 e('a','<main id="core">','<script src="default22.js"></script>\n<main id="core">')
 # ---- Multicopy tab
@@ -58,15 +78,17 @@ e('m',h.split('\n')[3],'<div><b>33 of 55</b><span>single-exon family copies Rust
 e('m','<h2>Why StringTie leads on copies overall but trails on correct transcripts</h2>','<h2>Reaching a copy is not the same as getting it right</h2>')
 x('m','The two results measure different things.','On the same sample, StringTie reaches more genes and Rustle gets more transcripts exactly right.</p>','On the same sample StringTie reaches more family copies and misses fewer RefSeq genes, while Rustle gets more transcripts exactly right.</p>')
 R=[('<tr><td>Family copies with any spliced transcript, of 897</td><td>772</td><td>740</td><td class="best">835</td></tr>','<tr><td>Family copies with any spliced transcript, of 910</td><td>786</td><td>736</td><td class="best">835</td></tr>'),
-('<tr><td>Genes with no known paralog, same test, of 16,326</td>','<tr><td>Genes with no known paralog, same test, of 16,326 (18 Dec run)</td>'),
+('<tr><td>Genes with no known paralog, same test, of 16,326</td>','<tr><td>Genes with no known paralog, same test, of 16,336</td>'),
+('<td>15,079</td><td>15,067</td><td class="best">15,637</td></tr>','<td>15,099</td><td>15,084</td><td class="best">15,637</td></tr>'),
 ('<tr><td>RefSeq introns found, whole sample</td><td>n/a</td><td>59.3%</td><td class="best">63.5%</td></tr>','<tr><td>RefSeq introns found, whole sample</td><td>60.4%</td><td>60.3%</td><td class="best">63.5%</td></tr>'),
 ('<tr><td>RefSeq loci missed, whole sample (lower is better)</td><td>n/a</td><td>46.9%</td><td class="best">39.8%</td></tr>','<tr><td>RefSeq loci missed, whole sample (lower is better)</td><td>44.7%</td><td>45.8%</td><td class="best">39.8%</td></tr>'),
 ('<tr><td>RefSeq transcripts found exactly, whole sample</td><td class="best">36,173</td><td>36,146</td><td>31,781</td></tr>','<tr><td>RefSeq transcripts found exactly, whole sample</td><td class="best">38,887</td><td>38,732</td><td>32,006</td></tr>'),
 ("<tr><td>Share of the tool's transcripts that match, whole sample</td><td>0.234</td><td class=\"best\">0.235</td><td>0.150</td></tr>","<tr><td>Share of the tool's transcripts that match, whole sample</td><td>0.203</td><td class=\"best\">0.205</td><td>0.128</td></tr>"),
-('<tr><td>RefSeq transcripts found exactly, Y-ampliconic genes, of 93</td>','<tr><td>RefSeq transcripts found exactly, Y-ampliconic genes, of 93 (10 Dec run)</td>')]
+('<tr><td>RefSeq transcripts found exactly, Y-ampliconic genes, of 93</td>','<tr><td>RefSeq transcripts found exactly, Y-ampliconic genes, of 93</td>'),
+('<td class="best">34</td><td>28</td><td>28</td></tr>','<td class="best">36</td><td>28</td><td>28</td></tr>')]
 for o,n in R: e('m',o,n)
 e('m','so a copy that only StringTie reaches is counted as expressed even if that model is wrong. In 27 families Rustle default has no model and StringTie has one or more (31 copies); in 9 of those families none of StringTie\'s junctions sits on an annotated exon boundary.','so a copy that only one tool reaches counts as expressed even if that model is wrong, and a tool that adds models lowers every other tool\'s share. The count at the top of the page, 735 of 807, rests on the reads instead and does not have this problem. In 29 families Rustle has no model and StringTie has one or more (34 copies, and in 10 of those families none of StringTie\'s junctions sits on an annotated exon boundary); in 3 families it is the other way round (5 copies, and in 2 of those none of Rustle\'s).')
-e('m','Copy counts for Rustle default are from the 18 Dec run, RefSeq counts from the 10 Dec run. n/a = not reported on the accuracy page for that run.','Rows marked with a date were not rerun. RefSeq rows: gffcompare on all transcripts, so they differ slightly from the accuracy page.')
+e('m','Copy counts for Rustle default are from the 18 Dec run, RefSeq counts from the 10 Dec run. n/a = not reported on the accuracy page for that run.','RefSeq rows: gffcompare on all transcripts, so they differ slightly from the accuracy page.')
 e('m','<h2>Single-exon copies: Rustle finds the fewest</h2>','<h2>Single-exon copies: Rustle models 33 of 55</h2>')
 e('m','298 family copies are annotated with one exon; 53 are modeled by some tool.','298 family copies are annotated with one exon; 55 are modeled by some tool.')
 e('m','<h2>Why Rustle misses 44 of them</h2>','<h2>Why Rustle misses 22 of them</h2>')
@@ -105,7 +127,10 @@ x('m',' Modeled copy = the tool has a spliced transcript','Expressed = modeled b
 x('m',' Hand-picked = the regex sets used since October','both shown).'); x('m','; prediction and its check in','NOTE.md</code>')
 # identity tab
 x('a',' StringTie and FLAIR with <code>--allow_paralogs</code> come close','falls off on copies.')
-x('a','Rustle of 10 Dec 2026: primary only, and default seeding (every primary + alignments',"read's best).","Rustle of 10 Dec 2026, not rerun: primary only, and with reads tied within 3 ms of the read's best also seeding.")
+x('a','Rustle of 10 Dec 2026: primary only, and default seeding (every primary + alignments',"read's best).","Rustle: primary only, and its default, where tied reads also seed.")
+e('a','<b>+21</b><span>copies Rustle adds at ≥ 99.5 % when reads tied within 3 ms also seed (151 → 172 of 185)</span>','<b>+29</b><span>copies Rustle adds at ≥ 99.5 % when tied reads also seed (151 → 180 of 192)</span>')
+e('a','<b>169 of 185</b>','<b>169 of 192</b>'); e('a','<b>0.66 · 0.60 · 0.34</b>','<b>0.63 · 0.60 · 0.34</b>')
+e('a','adding the tied reads lifts Rustle by +21 copies, to the most copies of any run, with the most precise junctions among the runs that reach nine in ten copies.','adding the tied reads lifts Rustle by 29 copies, to 180 of 192; StringTie models 169 and FLAIR with <code>--allow_paralogs</code> 167.')
 x('a',' Switched-on runs are shown','as they come out.')
 # nucmer tab
 x('a',' The genome is synthetic and seeded','not invented.'); x('a','<p>The faint main diagonal is every base','<code>--maxmatch</code>.</p>')

@@ -1,174 +1,174 @@
 {
  "whole": {
   "R": {
-   "sites": 39777,
-   "judged": 39649,
-   "het": 38922,
-   "both": 55,
-   "neither": 672,
-   "ag": 415,
-   "truth": 56166,
-   "found_any": 47975,
-   "found": 38933,
-   "blocks": 8675,
+   "sites": 39357,
+   "judged": 39203,
+   "het": 38491,
+   "both": 59,
+   "neither": 653,
+   "ag": 397,
+   "truth": 55223,
+   "found_any": 47216,
+   "found": 38527,
+   "blocks": 8766,
    "wrong": 10,
-   "side_total": 38866,
-   "callable_mb": 71.17
+   "side_total": 38425,
+   "callable_mb": 70.05
   },
   "F": {
-   "sites": 24691,
-   "judged": 24526,
-   "het": 21154,
-   "both": 53,
-   "neither": 3319,
-   "ag": 3020,
-   "truth": 56166,
-   "found_any": 23433,
-   "found": 21166,
-   "blocks": 4896,
-   "wrong": 49,
-   "side_total": 20031,
-   "callable_mb": 71.17
+   "sites": 25092,
+   "judged": 24904,
+   "het": 21364,
+   "both": 56,
+   "neither": 3484,
+   "ag": 3202,
+   "truth": 55223,
+   "found_any": 23697,
+   "found": 21408,
+   "blocks": 4998,
+   "wrong": 47,
+   "side_total": 20147,
+   "callable_mb": 70.05
   },
   "I": {
-   "sites": 8614,
-   "judged": 8578,
-   "het": 6626,
+   "sites": 8566,
+   "judged": 8520,
+   "het": 6568,
    "both": 18,
    "neither": 1934,
-   "ag": 1784,
-   "truth": 56166,
-   "found_any": 6626,
-   "found": 6626,
-   "blocks": 1596,
+   "ag": 1775,
+   "truth": 55223,
+   "found_any": 6567,
+   "found": 6567,
+   "blocks": 1577,
    "wrong": 3,
-   "side_total": 5272,
-   "callable_mb": 71.17
+   "side_total": 5212,
+   "callable_mb": 70.05
   }
  },
  "sets": {
   "S1": {
    "R": {
-    "sites": 55,
-    "judged": 45,
-    "het": 39,
+    "sites": 49,
+    "judged": 43,
+    "het": 37,
     "both": 0,
     "neither": 6,
     "ag": 3,
-    "truth": 61,
-    "found_any": 53,
-    "found": 39,
-    "blocks": 3,
+    "truth": 60,
+    "found_any": 52,
+    "found": 37,
+    "blocks": 4,
     "wrong": 0,
-    "side_total": 39,
-    "callable_mb": 0.05
+    "side_total": 37,
+    "callable_mb": 0.04
    },
    "F": {
-    "sites": 77,
-    "judged": 61,
-    "het": 34,
+    "sites": 68,
+    "judged": 60,
+    "het": 33,
     "both": 0,
     "neither": 27,
     "ag": 13,
-    "truth": 61,
-    "found_any": 35,
-    "found": 34,
+    "truth": 60,
+    "found_any": 34,
+    "found": 33,
     "blocks": 4,
     "wrong": 0,
-    "side_total": 33,
-    "callable_mb": 0.05
+    "side_total": 32,
+    "callable_mb": 0.04
    },
    "I": {
-    "sites": 6,
-    "judged": 6,
+    "sites": 5,
+    "judged": 5,
     "het": 5,
     "both": 0,
-    "neither": 1,
+    "neither": 0,
     "ag": 0,
-    "truth": 61,
+    "truth": 60,
     "found_any": 5,
     "found": 5,
     "blocks": 1,
     "wrong": 0,
     "side_total": 4,
-    "callable_mb": 0.05
+    "callable_mb": 0.04
    },
    "H": {
-    "sites": 33,
-    "judged": 16,
+    "sites": 21,
+    "judged": 15,
     "het": 11,
     "both": 4,
-    "neither": 1,
+    "neither": 0,
     "ag": 0,
-    "truth": 61,
+    "truth": 60,
     "found_any": 11,
     "found": 5,
     "blocks": 1,
     "wrong": 0,
     "side_total": 4,
-    "callable_mb": 0.05
+    "callable_mb": 0.04
    }
   },
   "S2": {
    "R": {
-    "sites": 931,
-    "judged": 931,
-    "het": 868,
+    "sites": 1035,
+    "judged": 1035,
+    "het": 973,
     "both": 18,
-    "neither": 45,
-    "ag": 17,
-    "truth": 2382,
-    "found_any": 1480,
-    "found": 868,
-    "blocks": 77,
+    "neither": 44,
+    "ag": 15,
+    "truth": 2230,
+    "found_any": 1392,
+    "found": 973,
+    "blocks": 112,
     "wrong": 7,
-    "side_total": 865,
-    "callable_mb": 0.83
+    "side_total": 969,
+    "callable_mb": 0.8
    },
    "F": {
-    "sites": 491,
-    "judged": 491,
-    "het": 410,
+    "sites": 466,
+    "judged": 466,
+    "het": 388,
     "both": 10,
-    "neither": 71,
-    "ag": 30,
-    "truth": 2382,
-    "found_any": 494,
-    "found": 410,
-    "blocks": 48,
+    "neither": 68,
+    "ag": 29,
+    "truth": 2230,
+    "found_any": 449,
+    "found": 388,
+    "blocks": 47,
     "wrong": 13,
-    "side_total": 407,
-    "callable_mb": 0.83
+    "side_total": 385,
+    "callable_mb": 0.8
    },
    "I": {
-    "sites": 3,
-    "judged": 3,
-    "het": 3,
+    "sites": 1,
+    "judged": 1,
+    "het": 1,
     "both": 0,
     "neither": 0,
     "ag": 0,
-    "truth": 2382,
-    "found_any": 3,
-    "found": 3,
-    "blocks": 1,
+    "truth": 2230,
+    "found_any": 1,
+    "found": 1,
+    "blocks": 0,
     "wrong": 0,
-    "side_total": 2,
-    "callable_mb": 0.83
+    "side_total": 0,
+    "callable_mb": 0.8
    },
    "H": {
-    "sites": 245,
-    "judged": 154,
-    "het": 134,
+    "sites": 231,
+    "judged": 140,
+    "het": 120,
     "both": 16,
     "neither": 4,
     "ag": 0,
-    "truth": 2382,
-    "found_any": 134,
-    "found": 125,
+    "truth": 2230,
+    "found_any": 120,
+    "found": 111,
     "blocks": 6,
     "wrong": 0,
-    "side_total": 125,
-    "callable_mb": 0.83
+    "side_total": 111,
+    "callable_mb": 0.8
    }
   },
   "S3": {
@@ -434,37 +434,37 @@
     "1986"
    ],
    "R": {
-    "claims": 14,
-    "heterozygous": 14,
-    "in neither parent": 0,
-    "both parents carry it": 0,
-    "not_judged": 0,
-    "found": 14,
-    "flags": 8
-   },
-   "truth": 18,
-   "F": {
     "claims": 12,
     "heterozygous": 12,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
     "found": 12,
+    "flags": 9
+   },
+   "truth": 17,
+   "F": {
+    "claims": 11,
+    "heterozygous": 11,
+    "in neither parent": 0,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 11,
     "flags": 0
    },
    "I": {
-    "claims": 1,
+    "claims": 0,
     "heterozygous": 0,
-    "in neither parent": 1,
+    "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
     "found": 0,
     "flags": 0
    },
    "H": {
-    "claims": 1,
+    "claims": 0,
     "heterozygous": 0,
-    "in neither parent": 1,
+    "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
     "found": 0,
@@ -474,7 +474,7 @@
   {
    "set": "S1",
    "sample": "hg",
-   "gene": "DN_chr15_80300791_1",
+   "gene": "MONO_chr15_+_80301475_80303265",
    "chrom": "chr15",
    "reads": "66",
    "family": "GOLGA6L",
@@ -584,7 +584,7 @@
   {
    "set": "S1",
    "sample": "hg",
-   "gene": "DN_chr16_21680686_3",
+   "gene": "DN_chr16_21680686_3.rg2",
    "chrom": "chr16",
    "reads": "933",
    "family": "NPIP",
@@ -605,7 +605,7 @@
     "both parents carry it": 0,
     "not_judged": 6,
     "found": 0,
-    "flags": 5
+    "flags": 6
    },
    "truth": 0,
    "F": {
@@ -664,11 +664,11 @@
    },
    "truth": 0,
    "F": {
-    "claims": 2,
+    "claims": 0,
     "heterozygous": 0,
     "in neither parent": 0,
     "both parents carry it": 0,
-    "not_judged": 2,
+    "not_judged": 0,
     "found": 0,
     "flags": 0
    },
@@ -682,11 +682,11 @@
     "flags": 0
    },
    "H": {
-    "claims": 6,
+    "claims": 0,
     "heterozygous": 0,
     "in neither parent": 0,
     "both parents carry it": 0,
-    "not_judged": 6,
+    "not_judged": 0,
     "found": 0,
     "flags": 0
    }
@@ -709,21 +709,21 @@
     "756"
    ],
    "R": {
-    "claims": 4,
+    "claims": 0,
     "heterozygous": 0,
     "in neither parent": 0,
     "both parents carry it": 0,
-    "not_judged": 4,
+    "not_judged": 0,
     "found": 0,
     "flags": 0
    },
    "truth": 0,
    "F": {
-    "claims": 6,
+    "claims": 0,
     "heterozygous": 0,
     "in neither parent": 0,
     "both parents carry it": 0,
-    "not_judged": 6,
+    "not_judged": 0,
     "found": 0,
     "flags": 0
    },
@@ -737,11 +737,11 @@
     "flags": 0
    },
    "H": {
-    "claims": 5,
+    "claims": 0,
     "heterozygous": 0,
     "in neither parent": 0,
     "both parents carry it": 0,
-    "not_judged": 5,
+    "not_judged": 0,
     "found": 0,
     "flags": 0
    }
@@ -929,22 +929,22 @@
     "1399"
    ],
    "R": {
-    "claims": 26,
-    "heterozygous": 10,
-    "in neither parent": 16,
-    "both parents carry it": 0,
-    "not_judged": 0,
-    "found": 10,
-    "flags": 16
-   },
-   "truth": 291,
-   "F": {
-    "claims": 20,
+    "claims": 22,
     "heterozygous": 8,
-    "in neither parent": 12,
+    "in neither parent": 14,
     "both parents carry it": 0,
     "not_judged": 0,
     "found": 8,
+    "flags": 8
+   },
+   "truth": 250,
+   "F": {
+    "claims": 13,
+    "heterozygous": 4,
+    "in neither parent": 9,
+    "both parents carry it": 0,
+    "not_judged": 0,
+    "found": 4,
     "flags": 0
    },
    "I": {
@@ -1134,7 +1134,7 @@
   {
    "set": "S2",
    "sample": "hg",
-   "gene": "DN_chr13_5522834_2",
+   "gene": "DN_chr13_5522834_3",
    "chrom": "chr13",
    "reads": "513",
    "family": ".",
@@ -1204,22 +1204,22 @@
     "1979"
    ],
    "R": {
-    "claims": 30,
-    "heterozygous": 30,
+    "claims": 36,
+    "heterozygous": 36,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 30,
-    "flags": 40
+    "found": 36,
+    "flags": 27
    },
-   "truth": 77,
+   "truth": 70,
    "F": {
-    "claims": 3,
-    "heterozygous": 3,
+    "claims": 0,
+    "heterozygous": 0,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 3,
+    "found": 0,
     "flags": 0
    },
    "I": {
@@ -1259,22 +1259,22 @@
     "1297"
    ],
    "R": {
-    "claims": 44,
-    "heterozygous": 44,
-    "in neither parent": 0,
+    "claims": 61,
+    "heterozygous": 60,
+    "in neither parent": 1,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 44,
-    "flags": 42
+    "found": 60,
+    "flags": 15
    },
-   "truth": 82,
+   "truth": 76,
    "F": {
-    "claims": 13,
-    "heterozygous": 13,
+    "claims": 10,
+    "heterozygous": 10,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 13,
+    "found": 10,
     "flags": 1
    },
    "I": {
@@ -1314,15 +1314,15 @@
     "1995"
    ],
    "R": {
-    "claims": 61,
-    "heterozygous": 59,
+    "claims": 64,
+    "heterozygous": 62,
     "in neither parent": 2,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 59,
-    "flags": 17
+    "found": 62,
+    "flags": 15
    },
-   "truth": 91,
+   "truth": 92,
    "F": {
     "claims": 3,
     "heterozygous": 3,
@@ -1377,14 +1377,14 @@
     "found": 4,
     "flags": 1
    },
-   "truth": 78,
+   "truth": 76,
    "F": {
-    "claims": 24,
-    "heterozygous": 24,
+    "claims": 22,
+    "heterozygous": 22,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 24,
+    "found": 22,
     "flags": 2
    },
    "I": {
@@ -1424,22 +1424,22 @@
     "2000"
    ],
    "R": {
-    "claims": 77,
-    "heterozygous": 75,
+    "claims": 84,
+    "heterozygous": 82,
     "in neither parent": 2,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 75,
+    "found": 82,
     "flags": 22
    },
-   "truth": 113,
+   "truth": 121,
    "F": {
-    "claims": 65,
-    "heterozygous": 65,
+    "claims": 67,
+    "heterozygous": 67,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 65,
+    "found": 67,
     "flags": 2
    },
    "I": {
@@ -1479,22 +1479,22 @@
     "1845"
    ],
    "R": {
-    "claims": 68,
-    "heterozygous": 68,
+    "claims": 65,
+    "heterozygous": 65,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 68,
+    "found": 65,
     "flags": 29
    },
    "truth": 103,
    "F": {
-    "claims": 6,
-    "heterozygous": 6,
+    "claims": 4,
+    "heterozygous": 4,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 6,
+    "found": 4,
     "flags": 0
    },
    "I": {
@@ -1589,22 +1589,22 @@
     "1732"
    ],
    "R": {
-    "claims": 21,
-    "heterozygous": 17,
+    "claims": 35,
+    "heterozygous": 31,
     "in neither parent": 4,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 17,
-    "flags": 43
+    "found": 31,
+    "flags": 17
    },
-   "truth": 73,
+   "truth": 67,
    "F": {
-    "claims": 15,
-    "heterozygous": 15,
+    "claims": 11,
+    "heterozygous": 11,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 15,
+    "found": 11,
     "flags": 2
    },
    "I": {
@@ -1629,7 +1629,7 @@
   {
    "set": "S2",
    "sample": "hg",
-   "gene": "DN_chr3_198699209_5",
+   "gene": "DN_chr3_198676959_4",
    "chrom": "chr3",
    "reads": "397",
    "family": ".",
@@ -1699,15 +1699,15 @@
     "1008"
    ],
    "R": {
-    "claims": 62,
-    "heterozygous": 62,
+    "claims": 58,
+    "heterozygous": 58,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 62,
-    "flags": 3
+    "found": 58,
+    "flags": 0
    },
-   "truth": 82,
+   "truth": 71,
    "F": {
     "claims": 4,
     "heterozygous": 4,
@@ -1815,17 +1815,17 @@
     "both parents carry it": 0,
     "not_judged": 0,
     "found": 0,
-    "flags": 71
+    "flags": 46
    },
-   "truth": 59,
+   "truth": 37,
    "F": {
-    "claims": 4,
-    "heterozygous": 4,
+    "claims": 1,
+    "heterozygous": 1,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 4,
-    "flags": 24
+    "found": 1,
+    "flags": 16
    },
    "I": {
     "claims": 0,
@@ -1837,12 +1837,12 @@
     "flags": 0
    },
    "H": {
-    "claims": 60,
-    "heterozygous": 46,
+    "claims": 51,
+    "heterozygous": 37,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 14,
-    "found": 46,
+    "found": 37,
     "flags": 0
    }
   },
@@ -2035,9 +2035,9 @@
     "both parents carry it": 0,
     "not_judged": 0,
     "found": 0,
-    "flags": 76
+    "flags": 37
    },
-   "truth": 144,
+   "truth": 84,
    "F": {
     "claims": 0,
     "heterozygous": 0,
@@ -2045,7 +2045,7 @@
     "both parents carry it": 0,
     "not_judged": 0,
     "found": 0,
-    "flags": 21
+    "flags": 6
    },
    "I": {
     "claims": 0,
@@ -2057,12 +2057,12 @@
     "flags": 0
    },
    "H": {
-    "claims": 39,
-    "heterozygous": 36,
+    "claims": 34,
+    "heterozygous": 31,
     "in neither parent": 0,
     "both parents carry it": 3,
     "not_judged": 0,
-    "found": 36,
+    "found": 31,
     "flags": 0
    }
   },
@@ -2194,31 +2194,31 @@
     "2001"
    ],
    "R": {
-    "claims": 13,
-    "heterozygous": 13,
+    "claims": 81,
+    "heterozygous": 81,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 13,
-    "flags": 94
+    "found": 81,
+    "flags": 17
    },
-   "truth": 102,
+   "truth": 96,
    "F": {
-    "claims": 9,
-    "heterozygous": 9,
+    "claims": 6,
+    "heterozygous": 6,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 9,
+    "found": 6,
     "flags": 1
    },
    "I": {
-    "claims": 2,
-    "heterozygous": 2,
+    "claims": 0,
+    "heterozygous": 0,
     "in neither parent": 0,
     "both parents carry it": 0,
     "not_judged": 0,
-    "found": 2,
+    "found": 0,
     "flags": 0
    },
    "H": {
@@ -3704,9 +3704,9 @@
  "isophase": {
   "whole": {
    "dropped: multi-allelic or not a substitution": 3,
-   "dropped: outside every callable span": 4465,
-   "dropped: site already written by another locus": 14,
-   "kept PASS": 8614,
+   "dropped: outside every callable span": 4518,
+   "dropped: site already written by another locus": 9,
+   "kept PASS": 8566,
    "loci with a phased VCF": 4395,
    "loci with one haplotype": 1,
    "loci without a phased VCF": 5949,
@@ -3733,49 +3733,49 @@
  },
  "whole22": {
   "R": {
-   "sites": 43157,
-   "judged": 43024,
-   "het": 42222,
-   "both": 63,
-   "neither": 739,
-   "ag": 445,
-   "truth": 60891,
-   "found_any": 52083,
-   "found": 42233,
-   "blocks": 9467,
+   "sites": 42735,
+   "judged": 42576,
+   "het": 41790,
+   "both": 67,
+   "neither": 719,
+   "ag": 426,
+   "truth": 59945,
+   "found_any": 51295,
+   "found": 41826,
+   "blocks": 9578,
    "wrong": 10,
-   "side_total": 42159,
-   "callable_mb": 77.51
+   "side_total": 41714,
+   "callable_mb": 76.38
   },
   "F": {
-   "sites": 26859,
-   "judged": 26684,
-   "het": 22982,
-   "both": 56,
-   "neither": 3646,
-   "ag": 3332,
-   "truth": 60891,
-   "found_any": 25451,
-   "found": 22993,
-   "blocks": 5361,
-   "wrong": 52,
-   "side_total": 21744,
-   "callable_mb": 77.51
+   "sites": 27367,
+   "judged": 27166,
+   "het": 23252,
+   "both": 59,
+   "neither": 3855,
+   "ag": 3558,
+   "truth": 59945,
+   "found_any": 25778,
+   "found": 23298,
+   "blocks": 5485,
+   "wrong": 51,
+   "side_total": 21903,
+   "callable_mb": 76.38
   }
  },
  "attempted": {
   "loci": 10344,
   "R": {
-   "truth": 55583,
-   "found": 38603
+   "truth": 54576,
+   "found": 38145
   },
   "F": {
-   "truth": 55583,
-   "found": 20751
+   "truth": 54576,
+   "found": 20937
   },
   "I": {
-   "truth": 55583,
-   "found": 6626
+   "truth": 54576,
+   "found": 6567
   }
  }
 }
