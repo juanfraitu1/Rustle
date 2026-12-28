@@ -1,8 +1,8 @@
 {
  "sample": "OR6737",
  "copies": {
-  "rustle": 19,
-  "primary": 17,
+  "rustle": 20,
+  "primary": 18,
   "gained": 2,
   "lost": 0,
   "gained_fam": {
@@ -15,8 +15,10 @@
    "IsoQuant_secondary": 0
   },
   "gained_no_other": 0,
-  "only_rustle": 0,
-  "only_rustle_fam": {},
+  "only_rustle": 1,
+  "only_rustle_fam": {
+   "RBMY": 1
+  },
   "missed": 1,
   "missed_fam": {
    "HSFY": 1
@@ -32,14 +34,14 @@
    "IsoQuant_secondary": 2
   },
   "rustle_not_tool": {
-   "StringTie": 1,
-   "FLAIR_paralogs": 4,
-   "IsoQuant_secondary": 17
+   "StringTie": 2,
+   "FLAIR_paralogs": 5,
+   "IsoQuant_secondary": 18
   }
  },
  "chains": {
-  "rustle": 29,
-  "primary": 26,
+  "rustle": 30,
+  "primary": 27,
   "gained": 3,
   "lost": 0,
   "gained_fam": {
@@ -52,9 +54,9 @@
    "IsoQuant_secondary": 0
   },
   "gained_no_other": 2,
-  "only_rustle": 2,
+  "only_rustle": 3,
   "only_rustle_fam": {
-   "RBMY": 2
+   "RBMY": 3
   },
   "missed": 3,
   "missed_fam": {
@@ -72,22 +74,22 @@
    "IsoQuant_secondary": 4
   },
   "rustle_not_tool": {
-   "StringTie": 2,
-   "FLAIR_paralogs": 5,
-   "IsoQuant_secondary": 25
+   "StringTie": 3,
+   "FLAIR_paralogs": 6,
+   "IsoQuant_secondary": 26
   },
   "tool_lacks": {
    "StringTie": {
     "different_chain_there": 1,
-    "nothing_there": 1
+    "nothing_there": 2
    },
    "FLAIR_paralogs": {
     "different_chain_there": 3,
-    "nothing_there": 2
+    "nothing_there": 3
    },
    "IsoQuant_secondary": {
     "different_chain_there": 1,
-    "nothing_there": 24
+    "nothing_there": 25
    }
   }
  }

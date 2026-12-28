@@ -1,13 +1,22 @@
-C:TRAPPC	TRAPPC2B	chr19:60460581-60462438+	built too long and dropped: shadow	FLAIR,FLAIR_paralogs,IsoQuant
-C:PCDHB#2	PCDHB11	chr5:141724924-141729093+	built too long and dropped: shadow	FLAIR,FLAIR_paralogs
-C:PCDHB#2	PCDHB12	chr5:141734010-141737884+	built too long and dropped: shadow	IsoQuant
-C:H#6	H2AC11	chr6:27001857-27004106+	built too long and dropped: shadow	FLAIR,FLAIR_paralogs,IsoQuant_secondary
-C:HSPA	HSPA1A	chr6:31668600-31671003+	built too long and dropped: shadow	StringTie,FLAIR,FLAIR_paralogs
-C:HSPA	HSPA1B	chr6:31680802-31683317+	built too long and dropped: shadow	StringTie
+C:PPIAL	PPIAL4G	chr1:146323669-146327540+	dropped: overlap	FLAIR,FLAIR_paralogs,IsoQuant,IsoQuant_secondary
+C:TAS	TAS2R30	chr12:11002322-11004010-	built too long and dropped: overlap	FLAIR,FLAIR_paralogs,IsoQuant_secondary
+C:HCAR	HCAR3	chr12:122710140-122712195-	dropped: floor	FLAIR_paralogs
+C:SLC	SLC35G3	chr17:36140455-36142458-	built too long	FLAIR,FLAIR_paralogs,IsoQuant,IsoQuant_secondary
+C:SLC	SLC35G4	chr18:11771916-11772932+	built too long and dropped: floor	FLAIR,FLAIR_paralogs
+C:SLC#3	SLC25A52	chr18:31950093-31951389-	built too long and dropped: overlap	StringTie
+C:TRAPPC	TRAPPC2B	chr19:60460581-60462438+	built too long and dropped: overlap	FLAIR,FLAIR_paralogs,IsoQuant
+C:PCDHB#2	PCDHB11	chr5:141724924-141729093+	built too long and dropped: overlap	FLAIR,FLAIR_paralogs
+C:PCDHB#2	PCDHB12	chr5:141734010-141737884+	built too long and dropped: overlap	IsoQuant
+C:H#4	H4C3	chr6:25972081-25972485+	dropped: floor	FLAIR,FLAIR_paralogs,IsoQuant,IsoQuant_secondary
+C:H#6	H2AC11	chr6:27001857-27004106+	built too long and dropped: overlap	FLAIR,FLAIR_paralogs,IsoQuant_secondary
+C:HSPA	HSPA1A	chr6:31668600-31671003+	built too long and dropped: overlap	StringTie,FLAIR,FLAIR_paralogs
+C:HSPA	HSPA1B	chr6:31680802-31683317+	built too long and dropped: overlap	StringTie
 C:SLC	SLC35G5	chr8:8406654-8408002-	only on the other strand	FLAIR,FLAIR_paralogs
+C:IFNA	IFNA13	chr9:21381601-21383139-	only on the other strand	FLAIR,FLAIR_paralogs
+C:ZXDA	ZXDA	chrX:57206379-57210491-	in x.gtf, lost after assembly	FLAIR,FLAIR_paralogs,IsoQuant,IsoQuant_secondary
 C:PABPC	PABPC1L2B	chrX:71436440-71439607+	dropped: floor	FLAIR,FLAIR_paralogs
 C:PABPC	PABPC1L2A	chrX:71510785-71513025-	dropped: floor	StringTie,FLAIR,FLAIR_paralogs
-C:GLUD	GLUD2	chrX:119347469-119349953+	dropped: shadow	StringTie,FLAIR,FLAIR_paralogs
+C:GLUD	GLUD2	chrX:119347469-119349953+	dropped: overlap	StringTie,FLAIR,FLAIR_paralogs
 C:TEX	TEX13C	chrX:123632122-123637216+	dropped: ism_mono	FLAIR,FLAIR_paralogs
 C:RTL	RTL8A	chrX:133376299-133377563-	dropped: floor	StringTie,FLAIR,FLAIR_paralogs,IsoQuant,IsoQuant_secondary
-C:CDY	CDY1B	chrY:26434505-26436731+	built too long and dropped: shadow	FLAIR,FLAIR_paralogs
+C:CDY	CDY1B	chrY:26434505-26436731+	built too long and dropped: overlap	FLAIR,FLAIR_paralogs

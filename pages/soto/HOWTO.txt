@@ -40,7 +40,7 @@ REBUILD FROM THE TABLES (seconds, python3 standard library only)
 RECALCULATE AFTER A RUSTLE DEFAULT CHANGES
   1. Copy jobs/config.sh, fill in the paths, export SOTO_CONFIG=/path/to/the/copy. Work in jobs/ (the sbatch files find
      their neighbours through the submit folder).
-  2. sbatch 1_assemble.sbatch     Rustle on A119b (default, and --seed-pool primary) and HG002 (default); ~40 min each.
+  2. sbatch 1_assemble.sbatch     (argument a1, hg or a1pri: one of the three runs) Rustle on A119b (default, and --seed-pool primary) and HG002 (default); ~40 min each.
   3. sbatch 2_tables.sbatch       rewrites tables/ (not tables/truth/); ~2 min. Also runs reduce.sh (GTF -> a1/hg .s1c,
                                   .f80, cells.tsv). Give a folder as argument to write elsewhere and compare first.
   4. build/build.sh OUTDIR
@@ -49,7 +49,7 @@ RECALCULATE AFTER A RUSTLE DEFAULT CHANGES
      column differs from base.html. Then update by hand:
        cells line (the Rustle bars)                                tables/cells.tsv
        9 -> 45, 58, 13 missed, 350 families, 974, 22 / 10 families printed by patch.py (sex.*.tsv, copies.*.tsv, ledger.tsv)
-       788 of 807, FLAIR 777, StringTie 758                        rustle copy-score member-totals tables/reads.tsv  (line "all full>=3")
+       735 of 807, FLAIR 777, StringTie 758                        rustle copy-score member-totals tables/reads.tsv  (line "all full>=3")
        64.0 %, 40.5 %, 39,262, 0.196 (RefSeq rows)                 tables/gffcompare.default.stats, gffcompare.primary.stats
        22 genes without a model today                              counted by the page itself from the found flags (open it)
   5. Publish OUTDIR/index.html and OUTDIR/default22.js to the slug (the artifact is public: the publish call needs

@@ -48,7 +48,6 @@ GROUPS = [
   ('Strand vote', 'The strand is that of most of its reads.', 'base', 'strand0', M, 'sss')]),
  ('Rules that give transcripts back', 'spliced transcripts', [
   ('One read', 'Enough when other reads confirm every intron, it has a reading frame and it scores 0.25.', 'fam0', 'oneread0', S, 'snn'),
-  ('Paralog without a transcript', 'Gets one when its reading frame aligns to a transcribed paralog’s.', 'base', 'fam0', S, 'nnn'),
   ('Rare isoform, second look', 'Kept when its chain score is 0.2 or more.', 'base', 'frac_resc0', S, 'nnn'),
   ('Reads end together', 'A dropped partial or intron-retaining isoform is kept when its reads end at one place.', 'base', 'end_resc0', S, 'nny'),
   ('Tied gene copies', 'A read that fits several copies equally well builds at each.', 'own0', 'base', S, 'nnn')])]

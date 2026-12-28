@@ -1,7 +1,7 @@
-loci	20635
-not in StringTie and not in FLAIR	1271
-in primary-only run	20449
-new with seeding, absent from StringTie and FLAIR	17
-  of those on an annotated gene	8
+loci	19525
+not in StringTie and not in FLAIR	737
+in primary-only run	19301
+new with seeding, absent from StringTie and FLAIR	11
+  of those on an annotated gene	5
   with an exact RefSeq intron chain	0
-  spliced	8
+  spliced	2

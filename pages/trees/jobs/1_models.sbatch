@@ -9,6 +9,7 @@ for a in GGO PTR PPA PPY PAB; do
   s=$SECONDS; lift "$ASM/$a/g.final.gtf" "$(fa $a)" "$(fa HSA)" $O/x > $O/lift.log 2>&1 || { echo "lift $a failed"; exit 1; }; echo "lift $a $((SECONDS - s)) s"
 done
 [ -s union.gtf ] || "$RUSTLE_BIN/rustle" xlift pan-union union.gtf "$ASM/HSA/g.final.gtf" GGO=GGO_to_HSA/x PTR=PTR_to_HSA/x PPA=PPA_to_HSA/x PPY=PPY_to_HSA/x PAB=PAB_to_HSA/x || exit 1
+[ "${STEP:-}" != union ] || exit 0   # STEP=union: stop here, the six lifts below run as jobs side by side
 for b in HSA GGO PTR PPA PPY PAB; do
   O=union_to_$b; [ -s $O/x.lift.tsv ] && continue; mkdir -p $O
   s=$SECONDS; lift union.gtf "$(fa HSA)" "$(fa $b)" $O/x > $O/lift.log 2>&1 || { echo "lift union $b failed"; exit 1; }; echo "lift union -> $b $((SECONDS - s)) s"

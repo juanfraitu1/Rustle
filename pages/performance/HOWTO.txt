@@ -44,3 +44,4 @@ comparison/tables/annotations.tsv = how much the two annotations share and how m
 IsoQuant since 25 Dec 2026 (user): every real and simulated set rerun with --polya_trimmed list:IDS ("+" per read, as in pseudocode/lrgasp/jobs/07_tools.sbatch), because the
 reads are tail-trimmed; before, only A119b / OR6737 (--polya_trimmed all) and LRGASP were told. Runs, scripts, checks: $PAGES_DATA/iq_polya_rerun_2026-12-25/README.md. The sentence in both
 tabs reads tables/isoquant_polya.tsv (12 libraries run both ways). wtc.json and ercc.es.txt: only IsoQuant's entries are new. comparison/sqanti.html keeps the older IsoQuant bars and says so.
+comparison/tables/second_library.tsv (one library against two of the same species): performance/jobs/second_library/view.sbatch assembles, view.py scores into the table. Paths are those of the run of 28 Dec 2026; view.py needs score_prom.py and lab/ of the workspace folder r2635_partner.

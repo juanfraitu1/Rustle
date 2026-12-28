@@ -68,6 +68,9 @@ RECALCULATE (after the assemblies or the lift change)
   9. Publish OUTDIR/index.html to the slug (base version from get_artifact; when the artifact is public the publish call
      needs shared_live "public" and the title).
 
+RERUN OF 28 DECEMBER 2026 (2969cfae): steps 1 to 8, all from the ape assemblies on. The lift needs an index of each haplotype genome,
+so 3_haps.sbatch now writes it (rustle fasta-index). STEP=union in 1_models.sbatch starts at the union, when the assemblies are there.
+
 WHAT WAS CHECKED ON 22 DECEMBER 2026, AND WHAT WAS NOT
   Rerun: step 7 on the run folder of 20 December (workspace r2563_shared_model_trees). Every file of tables/ came out
   byte-identical, the trees and the three SVG figures included (R 4.4.3, ape 5.8.1; another R or Cairo version may
