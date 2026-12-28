@@ -30,6 +30,8 @@
 //! Only candidates of >= --min-exons exons take part (3 since 2026-12-28, user, row 2663; 1 = all, the unspliced ones above included).
 //! Every added model says how similar it is to its relative: family_dna_identity (minimap2, gaps counted once) over family_dna_aligned of its bases, and
 //! family_protein_identity of the reading frames (mmseqs) when these found the relative; without a DNA alignment of the two, only the latter.
+//! `all_reads_tied "1"` (row 2664): every read on its exons fits another place equally well or better (ms of all its alignments; which one is the primary is arbitrary between
+//! equal copies and is not looked at). At least one of those copies is expressed, the reads do not say which. A label: nothing is dropped or left out of a count.
 //! A chosen one is then dropped, unless --keep-fragments, when it is no transcript of its own next to a spliced one of FINAL on its strand (rows 2657, 2659):
 //! one of its exons holds a whole intron of that one, or its introns are a consecutive part (or all) of that one's.
 //! The genome-wide rules drop these models because one read, or an unspliced pile, is weak evidence by itself; a transcribed relative is the
@@ -809,6 +811,67 @@ fn gtf_text(models: &[(&Tx, String)], contigs: &[&str], fa: &IndexedFasta) -> Re
     Ok(text)
 }
 
+/// Exons of an alignment that starts at `start`: what lies between its introns.
+fn aligned_exons(start: i64, introns: &[Iv], end: i64) -> Vec<Iv> {
+    let starts = std::iter::once(start).chain(introns.iter().map(|i| i.1));
+    starts.zip(introns.iter().map(|i| i.0).chain([end])).collect()
+}
+
+/// Whether no read fits the place (contig, first base, end) better than every other place. `best` = per read its highest ms and the places that have it.
+fn all_tied(place: (usize, Iv), reads: &[u64], best: &FxHashMap<u64, (i64, Vec<(usize, Iv)>)>) -> bool {
+    let here = |x: &(usize, Iv)| x.0 == place.0 && x.1 .0 < place.1 .1 && x.1 .1 > place.1 .0;
+    !reads.is_empty() && reads.iter().all(|r| best.get(r).is_some_and(|b| !b.1.iter().all(here)))
+}
+
+/// For each model whether all its reads tie: those on its strand with a base in an exon, primary or secondary. False in a BAM without ms tags.
+fn tied(bam: &str, contigs: &[(String, u64)], index: &FxHashMap<&str, usize>, models: &[&Tx]) -> Result<Vec<bool>> {
+    let key = |r: &noodles_bam::Record| {
+        let mut h = rustc_hash::FxHasher::default();
+        std::hash::Hash::hash(&r.name().map(|n| -> &[u8] { n.as_ref() }), &mut h);
+        std::hash::Hasher::finish(&h)
+    };
+    let reads_of = |t: &&Tx| -> Result<Vec<u64>> {
+        let mut v = Vec::new();
+        super::fetch(bam, &contigs[t.contig].0, t.exons[0].0, t.exons[t.exons.len() - 1].1, |r, start| {
+            let against = matches!(r.data().get(b"ts").transpose()?, Some(noodles_sam::alignment::record::data::field::Value::Character(b'-')));
+            if r.flags().is_supplementary() || (r.flags().is_reverse_complemented() ^ against) != (t.strand == b'-') {
+                return Ok(());
+            }
+            let (introns, end) = rustle::bam::cigar_introns(start, r)?;
+            if rustle::shared_bases(&t.exons, &aligned_exons(start, &introns, end)) > 0 {
+                v.push(key(r));
+            }
+            Ok(())
+        })?;
+        Ok(v)
+    };
+    let reads: Vec<Vec<u64>> = models.par_iter().map(reads_of).collect::<Result<_>>()?;
+    let wanted: FxHashSet<u64> = reads.iter().flatten().copied().collect();
+    let scan = |w: &(&str, u64, u64)| -> Result<Vec<(u64, i64, (usize, Iv))>> {
+        let mut v = Vec::new();
+        each_record(bam, w.0, w.1, w.2, |r, start| {
+            if r.flags().bits() & 0x804 == 0 && wanted.contains(&key(r)) {
+                if let Some(ms) = super::placed::tag(r, b"ms")? {
+                    v.push((key(r), ms, (index[w.0], (start, rustle::bam::cigar_introns(start, r)?.1))));
+                }
+            }
+            Ok(())
+        })?;
+        Ok(v)
+    };
+    let mut best: FxHashMap<u64, (i64, Vec<(usize, Iv)>)> = FxHashMap::default();
+    for (read, ms, at) in windows(bam, contigs, 5_000_000).par_iter().map(scan).collect::<Result<Vec<_>>>()?.into_iter().flatten() {
+        let b = best.entry(read).or_insert((ms, Vec::new()));
+        if ms > b.0 {
+            *b = (ms, Vec::new());
+        }
+        if ms == b.0 {
+            b.1.push(at);
+        }
+    }
+    Ok(models.iter().zip(&reads).map(|(t, r)| all_tied((t.contig, (t.exons[0].0, t.exons[t.exons.len() - 1].1)), r, &best)).collect())
+}
+
 pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &str, threads: usize, dna: bool, keep_fragments: bool, min_exons: usize) -> Result<()> {
     let fa = IndexedFasta::open(genome).with_context(|| format!("open {genome} and its .fai"))?;
     let with_reads: FxHashSet<String> = rustle::bam::contig_record_counts(bam)?.into_iter().filter(|c| c.1 != Some(0)).map(|c| c.0).collect();
@@ -854,7 +917,12 @@ pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &st
     let mut kept = choose(&tx, &rel);
     let chosen = kept.len();
     kept.retain(|&i| keep_fragments || !near[i].fragment); // after the choice: the next best model of the place does not take over
-    let models: Vec<(&Tx, String)> = kept.iter().map(|&i| (tx[i], format!("family_like \"{}\";{}", rel[i].as_ref().unwrap().2, similar[i].text()))).collect();
+    let ties = tied(bam, &contigs, &index, &kept.iter().map(|&i| tx[i]).collect::<Vec<_>>())?;
+    let about = |(&i, &tie): (&usize, &bool)| {
+        let label = if tie { " all_reads_tied \"1\";" } else { "" };
+        (tx[i], format!("family_like \"{}\";{}{label}", rel[i].as_ref().unwrap().2, similar[i].text()))
+    };
+    let models: Vec<(&Tx, String)> = kept.iter().zip(&ties).map(about).collect();
     let names: Vec<&str> = contigs.iter().map(|c| c.0.as_str()).collect();
     let text = gtf_text(&models, &names, &fa)?;
     rustle::put_file(out, &text)?;
@@ -866,6 +934,7 @@ pub fn family_members(fin: &str, ranked: &str, bam: &str, genome: &str, out: &st
     let within = |a: f64, b: f64| close.iter().filter(|x| (a..b).contains(*x)).count();
     println!("DNA identity to the relative, at least half aligned: {} at 0.99 or more, {} at 0.95-0.99, {} at 0.90-0.95, {} below 0.90; {} without such an alignment",
         within(0.99, 2.0), within(0.95, 0.99), within(0.9, 0.95), within(0.0, 0.9), kept.len() - close.len());
+    println!("{} of them have only reads that fit another place equally well or better (all_reads_tied)", ties.iter().filter(|&&t| t).count());
     println!("{} candidate members {} ({} spliced, {mono} unspliced) of {total} candidates; {places} at places without a model, {} compared, {} like another transcribed locus", kept.len(), if dna { "proposed" } else { "added" }, kept.len() - mono, near.len(), rel.iter().flatten().count());
     Ok(())
 }
@@ -1000,6 +1069,17 @@ mod tests {
         assert_eq!(frame(b"ccatggctTAA").1, 0.0);
         assert_eq!(frame(b"ATGNCCATG"), (b"MXM".to_vec(), 1.0, 0)); // open at the end, an unknown codon does not stop it
         assert_eq!((frame(b""), frame(b"CC").0.len()), ((Vec::new(), 0.0, 0), 0));
+    }
+
+    #[test]
+    fn a_place_is_tied_when_every_read_fits_another_one_as_well() {
+        let (here, there) = ((0, (100, 200)), (0, (900, 1000)));
+        let best: FxHashMap<u64, (i64, Vec<(usize, Iv)>)> = [(1, (50, vec![here, there])), (2, (60, vec![(0, (150, 260))])), (3, (70, vec![there])), (4, (50, vec![here, (1, (100, 200))]))].into_iter().collect();
+        let tied = |r: &[u64]| all_tied(here, r, &best);
+        assert!(tied(&[1]) && tied(&[1, 3, 4])); // equal at another place, better there, equal on another contig
+        assert!(!tied(&[1, 2]) && !tied(&[])); // one read fits best here only; no read
+        assert!(!tied(&[1, 9])); // a read without ms
+        assert_eq!(aligned_exons(10, &[(20, 30), (40, 60)], 70), [(10, 20), (30, 40), (60, 70)]);
     }
 
     #[test]

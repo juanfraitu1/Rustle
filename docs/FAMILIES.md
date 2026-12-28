@@ -3971,6 +3971,11 @@ the minimap2 alignment of the two spliced sequences, and `family_protein_identit
 do not align as DNA. The step's log counts them by band. Read the identity together with the aligned share: 0.95 over 0.10 of a transcript is one shared piece.
 A limit of 0.90 on the identity was tested and not adopted (row 2661): closer relatives match RefSeq less often.
 
+`all_reads_tied "1"` (row 2664) marks a candidate member when every read on its exons fits another place equally well or better (minimap2 `ms`, over all alignments of the
+read). At least one of those copies is expressed; the reads do not say which. It is a label: the transcript stays and is counted. Which alignment is the primary is not
+looked at, because the aligner's choice between equal copies is arbitrary: a rule that asks for a primary read would mark some of these copies and not others. No label
+does not prove the opposite: a lead of one point of `ms` is enough to go without it, and one sequencing error can give that. A BAM without `ms` tags gets no labels.
+
 ### Running it
 ```bash
 tools/rustle_pipeline.sh assemble --bam READS.bam --fasta GENOME.fa --out PREFIX                           # with the step

@@ -32,18 +32,7 @@
 },
 "bins": [
 {
-"genes": 490,
-"either": 198,
-"off": 141,
-"dna": 161,
-"on": 198,
-"FLAIR": 145,
-"IsoQuant": 80,
-"StringTie": 177
-},
-{
 "genes": 177,
-"either": 131,
 "off": 91,
 "dna": 99,
 "on": 131,
@@ -53,7 +42,6 @@
 },
 {
 "genes": 76,
-"either": 65,
 "off": 53,
 "dna": 57,
 "on": 65,
@@ -63,7 +51,6 @@
 },
 {
 "genes": 117,
-"either": 115,
 "off": 100,
 "dna": 106,
 "on": 115,
@@ -73,7 +60,6 @@
 },
 {
 "genes": 119,
-"either": 118,
 "off": 109,
 "dna": 114,
 "on": 118,
@@ -83,7 +69,6 @@
 },
 {
 "genes": 423,
-"either": 418,
 "off": 414,
 "dna": 417,
 "on": 418,
@@ -126,18 +111,7 @@
 },
 "bins": [
 {
-"genes": 975,
-"either": 111,
-"off": 81,
-"dna": 89,
-"on": 111,
-"FLAIR": 96,
-"IsoQuant": 56,
-"StringTie": 106
-},
-{
 "genes": 73,
-"either": 54,
 "off": 37,
 "dna": 44,
 "on": 54,
@@ -147,7 +121,6 @@
 },
 {
 "genes": 24,
-"either": 20,
 "off": 18,
 "dna": 18,
 "on": 20,
@@ -157,7 +130,6 @@
 },
 {
 "genes": 37,
-"either": 35,
 "off": 34,
 "dna": 34,
 "on": 35,
@@ -167,7 +139,6 @@
 },
 {
 "genes": 28,
-"either": 24,
 "off": 23,
 "dna": 23,
 "on": 24,
@@ -177,7 +148,6 @@
 },
 {
 "genes": 265,
-"either": 259,
 "off": 258,
 "dna": 258,
 "on": 259,
@@ -220,18 +190,7 @@
 },
 "bins": [
 {
-"genes": 109,
-"either": 33,
-"off": 27,
-"dna": 30,
-"on": 33,
-"FLAIR": 25,
-"IsoQuant": 16,
-"StringTie": 29
-},
-{
 "genes": 53,
-"either": 45,
 "off": 17,
 "dna": 19,
 "on": 45,
@@ -241,7 +200,6 @@
 },
 {
 "genes": 21,
-"either": 18,
 "off": 12,
 "dna": 13,
 "on": 18,
@@ -251,7 +209,6 @@
 },
 {
 "genes": 30,
-"either": 27,
 "off": 26,
 "dna": 26,
 "on": 27,
@@ -261,7 +218,6 @@
 },
 {
 "genes": 17,
-"either": 17,
 "off": 17,
 "dna": 17,
 "on": 17,
@@ -271,7 +227,6 @@
 },
 {
 "genes": 110,
-"either": 110,
 "off": 110,
 "dna": 110,
 "on": 110,
@@ -314,18 +269,7 @@
 },
 "bins": [
 {
-"genes": 190,
-"either": 20,
-"off": 19,
-"dna": 19,
-"on": 20,
-"FLAIR": 20,
-"IsoQuant": 13,
-"StringTie": 19
-},
-{
 "genes": 24,
-"either": 18,
 "off": 7,
 "dna": 9,
 "on": 18,
@@ -335,7 +279,6 @@
 },
 {
 "genes": 6,
-"either": 5,
 "off": 5,
 "dna": 5,
 "on": 5,
@@ -345,7 +288,6 @@
 },
 {
 "genes": 8,
-"either": 7,
 "off": 7,
 "dna": 7,
 "on": 7,
@@ -355,7 +297,6 @@
 },
 {
 "genes": 11,
-"either": 11,
 "off": 11,
 "dna": 11,
 "on": 11,
@@ -365,7 +306,6 @@
 },
 {
 "genes": 101,
-"either": 101,
 "off": 101,
 "dna": 101,
 "on": 101,

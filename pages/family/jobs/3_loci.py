@@ -17,7 +17,7 @@ from collections import defaultdict
 import pysam, famtruth
 from exons import match
 LED, BAM, *GT, COP, FA, OUT = sys.argv[1:]; MAXR = 40; NREL = 4; FX = pysam.FastaFile(FA); B = pysam.AlignmentFile(BAM); NB = 240
-VIEW = [('Candidate member', ['FAM86B1', 'ZNF679', 'KRT6C', 'TSPY2']), ('Candidate member of the default step only', ['KRT31', 'TBC1D3I']), ('Same with and without', ['SPDYE4', 'RHCE']), ('No transcript with either', ['CEACAM7', 'BTNL3', 'KRT37', 'SPANXA2', 'FAM86B2'])]
+VIEW = [('Candidate member', ['FAM86B1', 'ZNF679', 'KRT6C', 'TSPY2']), ('Candidate member in Rustle’s default run only', ['KRT31', 'TBC1D3I']), ('In the main assembly', ['SPDYE4', 'RHCE'])]
 PAIRS = [('RHOXF2', 'RHOXF2B'), ('PRY', 'PRY2')]
 def gtf(p):
     ex, at = defaultdict(list), {}
@@ -52,9 +52,9 @@ def against(c, e, st):   # more introns with GT-AG / GC-AG on the other strand t
     for p, q in intr(e):
         m = (FX.fetch(c, p, p + 2) + FX.fetch(c, q - 2, q)).upper(); n[0] += m in ('GTAG', 'GCAG'); n[1] += m in ('CTAC', 'CTGC')
     return n[st == '+'] > n[st == '-']
-def track(c, st, a, b, models, MAXR=MAXR):
-    v = [(blocks(x), rst(x), x.mapping_quality) for x in B.fetch(c, a, b) if not (x.is_secondary or x.is_supplementary)]
-    v = [z for z in v if z[1] == st and ov(z[0], a, b) and not against(c, z[0], st)]; w = (b - a) / NB; cov = [0] * NB
+def track(c, st, a, b, models, MAXR=MAXR):   # sec 1 = no primary alignment here: the secondary ones are drawn (user's comment, 28 Dec 2026: 'how can there be transcripts with 0 reads')
+    get = lambda sec: [z for z in ((blocks(x), rst(x), x.mapping_quality) for x in B.fetch(c, a, b) if x.is_secondary == sec and not x.is_supplementary) if z[1] == st and ov(z[0], a, b) and not against(c, z[0], st)]
+    v = get(False); sec = 0 if v else 1; v = v or get(True); w = (b - a) / NB; cov = [0] * NB
     for e, _, _ in v:
         for i in range(NB):
             m = a + (i + .5) * w; cov[i] += any(s <= m < q for s, q in e)
@@ -62,7 +62,7 @@ def track(c, st, a, b, models, MAXR=MAXR):
     if n > MAXR:
         even = lambda q, m: [q[i * len(q) // m] for i in range(m)] if len(q) > m else q
         y = even([z for z in v if z[3] == 2], MAXR // 2); y += even([z for z in v if z[3] == 1], MAXR * 3 // 4 - len(y)); v = sorted(y + even([z for z in v if not z[3]], MAXR - len(y)), key=lambda z: (z[0][0][0], z[0][-1][1]))
-    return dict(n=n, carry=k, cov=cov, reads=[[[[s - a, e - a] for s, e in x], rs, int(q == 0), int(k2)] for x, rs, q, k2 in v])
+    return dict(n=n, sec=int(sec and n > 0), carry=k, cov=cov, reads=[[[[s - a, e - a] for s, e in x], rs, int(q == 0), int(k2)] for x, rs, q, k2 in v])
 def annot(c, st, a, b):   # genes in the window on the strand of the locus
     return [[g['name'], g['strand'], [[s - a, e - a] for s, e in famtruth._union(g['exons'])]] for g in GENES.values() if g['chrom'] == c and g['strand'] == st and ov(g['exons'], a, b)]
 def window(c, st, core, models):   # the gene plus the models on it, 4 % on each side
@@ -152,8 +152,11 @@ for p in PAIRS:
     D['pairs'].append(dict(shared=len(names), copies=[dict(name=n, chrom=c, strand=st, start=a, end=b, primaries=prim(q), exons=[[x - a, y - a] for x, y in ex],
         reads=[[[[x - a, y - a] for x, y in q[r][0]], int(q[r][2])] for r in names[:MAXR]]) for n, c, st, a, b, q, ex in w]))
 D['n_shared'] = 0
+prime = lambda c, st, e: (rst(x) == st and any(ov(blocks(x), *y) for y in e) for x in B.fetch(c, e[0][0], e[-1][1]) if not (x.is_secondary or x.is_supplementary))   # a primary read on an exon, on the strand
 for t in sorted(fam, key=lambda t: hashlib.md5(t.encode()).hexdigest()):
-    c, st, e, _ = R[t]; d = dict(start=0); family(t, d, 1); D['n_shared'] += 'family' in d
+    c, st, e, _ = R[t]
+    if not any(prime(c, st, e)): continue   # only with primary reads (user, 28 Dec 2026)
+    d = dict(start=0); family(t, d, 1); D['n_shared'] += 'family' in d
     if 'family' not in d or len(D['random']) == 12: continue
     d = locus('', c, st, (e[0][0], e[-1][1]), True, [e]); family(t, d, 1)
     for k in ('FLAIR', 'IsoQuant', 'StringTie', 'off', 'default', 'primed', 'after'): d.pop(k, None)
