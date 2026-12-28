@@ -1610,7 +1610,7 @@ There is no default path: an unset input stops the run and names the variable. U
 `tools/rustle_samples.sh`; one BAM is unchanged). BAMs: same genome (@SQ), indexed, no shared read names. Products: PREFIX.pooled.bam,
 the usual assembly / families on it, `PREFIX.samples/<S>.assign.*` per sample on the shared catalog (copy_assign
 RUSTLE_SHARED_CATALOG=1: a copy silent in one sample is allowed), `PREFIX.counts.tsv` (transcript x sample read counts, a read
-compatible with k transcripts adds 1/k; `rustle sample-counts`), `PREFIX.copy_counts.tsv` (copy x sample reads, abundance).
+compatible with several transcripts is shared among them, one tied between places among those too; `rustle sample-counts --share-ties`), `PREFIX.copy_counts.tsv` (copy x sample reads, abundance).
 `pool` builds only the pooled BAM; `copy-table --samples A,B --out PREFIX` rebuilds the copy table. v1 refuses --candidates,
 --legacy-catalog, --as-table, --to, --from and runs no flag stage. r1503 (A119b + HG002, chr17+chr19): pooled finds 29% more
 exact RefSeq chains, chain precision 20.2 vs 22.0-25.9 alone: more sensitive, not more precise.
@@ -1816,7 +1816,10 @@ Since 2026-12-28 (user, row 2668; `RUSTLE_GTF_SHARE_TIES=0` = as before) a read 
 it) is shared equally over those of the places where it fits a transcript, for `count`, `cov`, `TPM` and the gene amounts. Which of them is the primary is the aligner's
 arbitrary choice. On planted reads of near-identical copies 1,824 -> 1,649 of 12,430 copies get less than half of their reads, and replicates agree better; the summed error does
 not change (0.289 -> 0.290), because an equal split does not know which copy is expressed more. For near-identical copies report the amount of the group
-(`PREFIX.copies.group_counts.tsv`, stage `copies`). Transcripts and `reads` do not change; `PREFIX.counts.tsv` (several samples, differential usage) still counts at the primary.
+(`PREFIX.copies.group_counts.tsv`, stage `copies`). Transcripts and `reads` do not change.
+`PREFIX.counts.tsv` (several samples, the table of `usage`) follows the same switch since the same day (user, row 2669). On ten planted sets of genes with a near-identical
+paralog the error of the isoform usage falls from 0.124 to 0.113; on real libraries the calls stay the same. Where very many genes switch (40 % there), the empirical FDR leaves
+no call more often: read `regular_FDR` too when the warning appears.
 
 `TPM_i = reads_i / Σ reads * 1e6` — **not** length-normalised, because a long read is one molecule.
 Measured against StringTie's TPM on chr20: count-based ρ 0.879, length-normalised 0.714. On chr20 our

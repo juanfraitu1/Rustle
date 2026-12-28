@@ -133,8 +133,9 @@ bash "$P" all --to families --no-flag --bam "$POOLED" --out "$OUT" "${REST[@]}"
 # runs: one failed sample no longer costs it
 GTF=$OUT.final.gtf; [ -s "$GTF" ] && [ ! "$GTF" -ot "$OUT.gtf" ] || GTF=$OUT.gtf
 say "counts: per-sample reads on $GTF"
+ties=(--share-ties); [ "${RUSTLE_GTF_SHARE_TIES:-1}" != 0 ] || ties=()  # row 2669: tied reads count as in PREFIX.final.gtf
 "$BIN/rustle" sample-counts --threads "$THREADS" --gtf "$GTF" --bam "$(IFS=,; echo "${B[*]}")" --samples "$(IFS=,; echo "${S[*]}")" \
-  --out "$OUT.counts.tsv" 2>> "$OUT.samples.log"
+  "${ties[@]}" --out "$OUT.counts.tsv" 2>> "$OUT.samples.log"
 SD=$OUT.samples; mkdir -p "$SD"
 for i in "${!B[@]}"; do
   n=${S[$i]}

@@ -270,7 +270,7 @@ with StringTie 3 on the bundled example (82 transcripts, 17 tested, 6 calls in 2
 ```bash
 stringtie -L -p 8 -o run/all/other.gtf run/all/x.pooled.bam                                # or any other tool
 target/release/utilities sample-counts --gtf run/all/other.gtf --bam run/s1.bam,run/s2.bam,run/s3.bam,run/s4.bam \
-  --samples S1,S2,S3,S4 --out run/all/other.counts.tsv
+  --samples S1,S2,S3,S4 --share-ties --out run/all/other.counts.tsv
 ln -s x.molecules.tsv run/all/other.molecules.tsv; ln -s x.molecules.tsv.asbin run/all/other.molecules.tsv.asbin   # junction level
 tools/rustle_pipeline.sh usage run/all/other design.tsv run/all/usage_other --threads 72
 ```
@@ -367,7 +367,7 @@ One call takes a multi-sample run and a design file to result tables at transcri
 | Step of the analysis | Module | State |
 |---|---|---|
 | One transcript set for all samples | `rustle_pipeline.sh all --bam a.bam,b.bam --samples A,B` (pooled assembly) | default product |
-| Reads per transcript and sample | `rustle sample-counts` -> `PREFIX.counts.tsv` (EM with the fit of the read's ends, row 2325) | default product |
+| Reads per transcript and sample | `rustle sample-counts` -> `PREFIX.counts.tsv` (EM with the fit of the read's ends, row 2325; tied reads shared equally, row 2669) | default product |
 | Reads per junction and sample | `rustle psi-bunches --introns`, with the range tied reads allow | run by the front-end, once per library |
 | Design, contrasts, the chain | `rustle usage` | row 2334 |
 | Which units are tested | `rustle usage prep` (>= 5 reads in >= 2 libraries, >= 2 transcripts, >= 10 reads per library) | there |

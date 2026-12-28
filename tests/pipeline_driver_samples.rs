@@ -216,9 +216,9 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
     )
     .unwrap();
     let util = d.join("bin/rustle");
-    std::fs::write(&util, format!("#!/bin/bash\ncase $1 in bam-*) exec '{}' \"$@\";; esac\necho \"$1\" >> \"$STUB_LOG\"; while [ $# -gt 0 ]; do [ \"$1\" = --out ] && echo n > \"$2\"; shift; done\n", env!("CARGO_BIN_EXE_rustle"))).unwrap();
+    std::fs::write(&util, format!("#!/bin/bash\ncase $1 in bam-*) exec '{}' \"$@\";; esac\ncase \"$*\" in *--share-ties*) echo \"$1 shared\";; *) echo \"$1\";; esac >> \"$STUB_LOG\"; while [ $# -gt 0 ]; do [ \"$1\" = --out ] && echo n > \"$2\"; shift; done\n", env!("CARGO_BIN_EXE_rustle"))).unwrap();
     assert!(Command::new("chmod").arg("+x").arg(&util).status().unwrap().success());
-    let go = |fail: &str, out: &Path| {
+    let go = |fail: &str, ties: &str, out: &Path| {
         let log = d.join(format!("{}.log", out.file_name().unwrap().to_string_lossy()));
         let o = Command::new("bash")
             .arg(tools.join("rustle_samples.sh"))
@@ -229,17 +229,19 @@ fn all_runs_the_stages_in_order_and_keeps_the_counts_when_a_sample_fails() {
             .env("TMPDIR", &d)
             .env("STUB_LOG", &log)
             .env("STUB_FAIL", fail)
+            .env("RUSTLE_GTF_SHARE_TIES", ties)
             .output()
             .unwrap();
         (o, std::fs::read_to_string(&log).unwrap_or_default())
     };
-    let (o, log) = go("", &d.join("ok"));
+    let (o, log) = go("", "", &d.join("ok"));
     assert!(o.status.success(), "{}", err(&o));
-    assert_eq!(log.lines().collect::<Vec<_>>(), ["check-bam", "check-bam", "all ok", "sample-counts", "assign A", "assign B"]); // the long-read check runs once per sample BAM
+    assert_eq!(log.lines().collect::<Vec<_>>(), ["check-bam", "check-bam", "all ok", "sample-counts shared", "assign A", "assign B"]); // the long-read check runs once per sample BAM
     assert!(d.join("ok.copy_counts.tsv").exists());
-    let (o, log) = go("assign A", &d.join("bad"));
+    let (o, log) = go("assign A", "0", &d.join("bad"));
     assert!(!o.status.success());
     assert_eq!(log.lines().last(), Some("assign A"), "{log}");
+    assert!(log.lines().any(|l| l == "sample-counts"), "{log}"); // RUSTLE_GTF_SHARE_TIES=0
     assert!(d.join("bad.counts.tsv").exists() && !d.join("bad.copy_counts.tsv").exists());
 }
 

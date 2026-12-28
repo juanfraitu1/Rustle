@@ -652,6 +652,7 @@
 #   RUSTLE_GTF_SHARE_TIES unset = 1 (DEFAULT since 2026-12-28, user, row 2668; 0 = such a read counts at its primary alone, as before): with RUSTLE_GTF_COUNTS 1 or 2 a
 #                         read that fits several places equally well (same ms) is shared equally over those where it fits a transcript. The aligner's choice of
 #                         the primary among them is arbitrary. Planted copies with less than half of their reads 1,824 -> 1,649 of 12,430; the summed error stays
+#                         Several samples: PREFIX.counts.tsv follows the same switch (row 2669); isoform usage error -8 %, on 10 of 10 planted sets
 #   RUSTLE_FINAL_ENDS     unset = both (DEFAULT since 2026-12-15, user, row 2427; 0 = off, PREFIX.final.gtf keeps the most extended read at both ends): 3 | 5 | both
 #                         moves those ends of the spliced transcripts of PREFIX.final.gtf by the supported-end rule of row 1992 (see
 #                         final_ends; tag ends_moved). Chains do not change. 5' gains on human and loses against gorilla RefSeq starts; LRGASP
