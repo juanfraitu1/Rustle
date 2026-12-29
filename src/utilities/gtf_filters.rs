@@ -522,6 +522,77 @@ pub fn misaligned(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()>
     Ok(())
 }
 
+/// OUT = GTF without the spliced transcripts whose reads do not align to their ends: at least three quarters of the primary reads with
+/// exactly this chain have 30 or more soft-clipped bases at one end (register 2688). Such a molecule goes on somewhere the alignment
+/// does not follow. A clip at the 3' end that starts as a poly-A tail does not count. A library where 0.2 or more of these reads have
+/// such an end was not trimmed: OUT = GTF. A transcript without such a read is kept.
+pub fn unaligned_ends(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
+    const CLIP: usize = 30;
+    const UNTRIMMED: f64 = 0.2;
+    let text = read_text(gtf)?;
+    let ex = exons(&text, |s| s == "+" || s == "-")?;
+    let mut cand: HashMap<&str, HashMap<Chain, Vec<(&str, bool)>>> = HashMap::default(); // contig -> chain -> its transcripts, on the minus strand
+    for ((c, s, t), e) in ex.iter().filter(|x| x.1.len() > 1) {
+        cand.entry(*c).or_default().entry(chain(e)).or_default().push((*t, *s == "-"));
+    }
+    let lens = rustle::bam::contig_lengths(bam)?;
+    let contigs: Vec<&str> = cand.keys().copied().filter(|c| lens.contains_key(*c)).collect();
+    let parts = per_contig(bam, &lens, &contigs, threads, |c, w| {
+        let mut seen: HashMap<Chain, [usize; 3]> = HashMap::default(); // reads, with an unaligned end read as plus, as minus
+        scan_span(bam, c, w, |r| {
+            let fl = r.flags();
+            if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
+                return Ok(());
+            }
+            let Some((_, ch, _)) = span(r)?.filter(|s| cand[c].contains_key(&s.1)) else { return Ok(()) };
+            let ops = r.cigar().iter().map(|o| o.map(|o| (o.kind(), o.len()))).collect::<std::io::Result<Vec<_>>>()?;
+            let clip = |o: Option<&(Kind, usize)>| o.filter(|o| o.0 == Kind::SoftClip).map_or(0, |o| o.1);
+            let (left, right) = (clip(ops.first()), clip(ops.last()));
+            let (seq, n) = (r.sequence(), r.sequence().len());
+            // the clip's bases next to the alignment, 20 at most: at least 0.7 of them the tail's base
+            let tail = |b: u8, bases: std::ops::Range<usize>| 10 * bases.clone().filter(|i| seq.get(*i) == Some(b)).count() >= 7 * bases.len();
+            let far = [
+                left >= CLIP || right >= CLIP && !tail(b'A', n - right..n - right + 20),
+                right >= CLIP || left >= CLIP && !tail(b'T', left - 20..left),
+            ];
+            let e = seen.entry(ch).or_default();
+            e[0] += 1;
+            e[1] += far[0] as usize;
+            e[2] += far[1] as usize;
+            Ok(())
+        })?;
+        Ok(seen)
+    })?;
+    let (mut gone, mut reads, mut ends): (HashSet<(&str, &str)>, usize, usize) = Default::default();
+    for (c, p) in contigs.iter().zip(parts) {
+        let mut seen: HashMap<Chain, [usize; 3]> = HashMap::default();
+        for (ch, v) in p.into_iter().flatten() {
+            seen.entry(ch).or_default().iter_mut().zip(v).for_each(|(a, b)| *a += b);
+        }
+        for (ch, v) in &seen {
+            for (t, minus) in &cand[c][ch] {
+                let far = v[1 + *minus as usize];
+                reads += v[0];
+                ends += far;
+                if 4 * far >= 3 * v[0] {
+                    gone.insert((*c, *t));
+                }
+            }
+        }
+    }
+    let share = ends as f64 / reads.max(1) as f64;
+    let trimmed = share < UNTRIMMED;
+    if !trimmed {
+        gone.clear();
+    }
+    write_without(&text, out, |l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
+    })?;
+    println!("unaligned-ends: {} transcripts whose reads have {CLIP} or more unaligned bases at an end removed ({share:.3} of all their reads do{})", gone.len(), if trimmed { "" } else { ": not a trimmed library, nothing removed" });
+    Ok(())
+}
+
 /// OUT = GTF without the thin transcripts that lie wholly inside a longer one: fewer than 5 reads, introns that are a contiguous run of
 /// the longer one's on the same strand, and every end where introns are missing inside the longer one's exon (register 2682). The
 /// reads come from broken molecules of the longer transcript. A transcript without a `reads` value is kept.
@@ -1144,6 +1215,47 @@ mod tests {
         let bam = crate::bam_tables::toy_bam(&d.path().join("x.bam"), &sam);
         misaligned(&p("i.gtf"), &bam, &p("o.gtf"), 2).unwrap();
         assert_eq!(rustle::read_text(&p("o.gtf")).unwrap(), gtf.split_inclusive('\n').filter(|l| !l.contains("none_fits")).collect::<String>());
+    }
+
+    #[test]
+    fn unaligned_ends_go_in_a_trimmed_library_only() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        let (c, a, t) = ("C".repeat(30), "A".repeat(30), "T".repeat(30));
+        let m = |left: &str, right: &str| (left.to_string(), right.to_string());
+        // name, strand, unaligned bases of its reads (left, right)
+        let cases = [
+            ("GONE_start", "+", vec![m(&c, ""), m(&c, "")]),
+            ("GONE_end", "+", vec![m("", &c)]),
+            ("GONE_a_run_at_the_start_is_no_tail", "+", vec![m(&a, "")]),
+            ("GONE_three_of_four", "-", vec![m(&c, ""), m("", &c), m(&c, ""), m("", "")]),
+            ("two_of_three", "+", vec![m(&c, ""), m(&c, ""), m("", "")]),
+            ("under_30", "+", vec![m(&c[1..], &c[1..])]),
+            ("tail", "+", vec![m("", &a)]),
+            ("tail_minus", "-", vec![m(&t, "")]),
+            ("GONE_t_run_at_the_end", "+", vec![m("", &t)]),
+            ("no_read", "+", vec![]),
+        ];
+        let run = |clean: usize| {
+            let (mut gtf, mut sam) = (String::new(), String::from("@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:c\tLN:50000\n"));
+            let clean = ("clean", "+", vec![m("", ""); clean]);
+            for (k, (name, s, reads)) in cases.iter().chain([&clean]).enumerate() {
+                let at = 1000 * k as i64 + 101;
+                gtf += &[(at, at + 99), (at + 200, at + 299)].map(|(x, y)| format!("c\tx\texon\t{x}\t{y}\t.\t{s}\t.\ttranscript_id \"{name}\";\n")).concat();
+                for (l, r) in reads {
+                    let clip = |x: &str| if x.is_empty() { String::new() } else { format!("{}S", x.len()) };
+                    sam += &format!("r\t0\tc\t{at}\t60\t{}100M100N100M{}\t*\t0\t0\t{l}{}{r}\t*\n", clip(l), clip(r), "G".repeat(200));
+                }
+            }
+            std::fs::write(p("i.gtf"), &gtf).unwrap();
+            let bam = crate::bam_tables::toy_bam(&d.path().join("x.bam"), &sam);
+            unaligned_ends(&p("i.gtf"), &bam, &p("o.gtf"), 2).unwrap();
+            (gtf, rustle::read_text(&p("o.gtf")).unwrap())
+        };
+        let (gtf, out) = run(50); // 10 of 65 reads
+        assert_eq!(out, gtf.split_inclusive('\n').filter(|l| !l.contains("GONE")).collect::<String>());
+        let (gtf, out) = run(20); // 10 of 35: not trimmed
+        assert_eq!(out, gtf);
     }
 
     #[test]

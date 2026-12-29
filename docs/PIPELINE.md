@@ -2382,6 +2382,11 @@ broken molecules leave are dropped: they end before genomic A's, or start inside
 primed is measured on its own transcripts; any other library stays as it is. In 22 such human, ape and mouse libraries it removes 24 unannotated transcripts for each
 annotated one, precision rises by 0.004 to 0.031, and at most 0.72 % of the annotated transcripts are lost (up to 3.2 % by the CAT annotation).
 
+Opt-in (2026-12-29, row 2688; `RUSTLE_UNALIGNED_ENDS=1`): a spliced transcript is dropped when three quarters of the reads with exactly its introns have 30 or more
+unaligned bases at an end, a poly-A tail not counted: the molecule goes on somewhere the alignment does not follow. A library where a fifth of the reads have such
+an end was not trimmed and stays as it is. On ten ENCODE tissue libraries not used to find the rule it removes 15 unannotated transcripts for each annotated one and
+precision rises by 0.003 to 0.008; on the LRGASP cell lines it is 1 to 5 for each annotated one.
+
 A ninth default (2026-12-29, user, row 2682; `RUSTLE_CONTAINED=0` off) drops a transcript of fewer than 5 reads that lies wholly inside a
 longer one: its introns are a run of the longer one's, and where it is cut short it ends inside an exon of it. Such reads come from broken
 molecules. In 18 libraries not used to find the rule it removes 12 unannotated transcripts for each annotated one, and at most 0.09 % of
