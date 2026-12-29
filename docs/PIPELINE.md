@@ -2371,6 +2371,11 @@ also has, and `RUSTLE_PARTNER_DROP=1` drops the transcripts of at most two reads
 their introns) and does not. Testis with a cell line, five apes, human and mouse, both directions: correct transcripts +0.1 to +5.6 %,
 precision -0.0006 to +0.0185, by two annotations. Not for any pair: human stem-cell lines lost up to 0.034 precision.
 
+An eighth default (2026-12-29, user, row 2678; `RUSTLE_MISALIGNED=0` off) drops a transcript of one intron when every read that carries it
+has a mismatch, insertion or deletion within 3 bases of that intron. In 33 real libraries it loses at most 0.075 % of the annotated
+transcripts; precision rises by 0.02 on HG002, 0.01 on human testis A119b and bonobo fibroblasts, and by 0.0004 to 0.005 on the others.
+The alignments must write mismatches as X (minimap2 `--eqx`); with M only insertions and deletions count.
+
 A seventh default (2026-12-25, user, row 2631; `RUSTLE_TEMPLATE_SWITCH=0` off) drops the transcripts of one intron whose two edges carry
 a direct repeat of 10 bases or more, the sign of a reverse transcriptase that jumped. Seven libraries not used to find the rule:
 precision +0.0002 to +0.0013, at most 0.1 % of the correct transcripts lost.

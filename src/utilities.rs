@@ -522,6 +522,9 @@ pub enum Cmd {
     /// GTF without the transcripts of one intron that has a direct repeat of --min bases or more at its two edges
     /// (template switching; register 2631, RUSTLE_TEMPLATE_SWITCH)
     TemplateSwitch { gtf: String, fasta: String, out: String, #[arg(long, default_value_t = 10)] min: usize },
+    /// GTF without the transcripts of one intron that every read with exactly this chain misaligns within 3 bases of (register 2678,
+    /// RUSTLE_MISALIGNED)
+    Misaligned { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
     /// IN.gtf + one single-exon model per place of unspliced reads that are spliced like a gene elsewhere (register 1995,
     /// RUSTLE_UNSPLICED_RELATIVES=1).rs).
     UnsplicedRelatives { gtf: String, bam: String, table: String, out: String, #[arg(default_value_t = 4)] threads: usize },
@@ -702,6 +705,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::AltEnds { gtf, bam, fasta, out, threads } => gtf_filters::alt_ends(&gtf, &bam, &fasta, &out, threads),
         Cmd::LongIntronRival { bam, gtf, out_gtf, out_tsv, window, threads } => gtf_filters::long_intron_rival(&bam, &gtf, &out_gtf, &out_tsv, window, threads),
         Cmd::TemplateSwitch { gtf, fasta, out, min } => gtf_filters::template_switch(&gtf, &fasta, &out, min),
+        Cmd::Misaligned { gtf, bam, out, threads } => gtf_filters::misaligned(&gtf, &bam, &out, threads),
         Cmd::UnsplicedRelatives { gtf, bam, table, out, threads } => gtf_filters::unspliced_relatives(&gtf, &bam, &table, &out, threads),
     }
 }

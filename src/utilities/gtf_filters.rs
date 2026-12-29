@@ -459,6 +459,69 @@ pub fn template_switch(gtf: &str, fasta: &str, out: &str, min: usize) -> Result<
     Ok(())
 }
 
+/// The first `n` aligned bases on both sides of the intron `ops[k]` hold no mismatch, insertion or deletion (a CIGAR with M hides mismatches).
+fn clean_edges(ops: &[(Kind, i64)], k: usize, n: i64) -> bool {
+    let side = |it: &mut dyn Iterator<Item = &(Kind, i64)>| {
+        let mut d = 0;
+        for &(op, len) in it.take_while(|o| o.0 != Kind::Skip) {
+            match op {
+                Kind::Match | Kind::SequenceMatch => d += len,
+                Kind::SequenceMismatch | Kind::Insertion | Kind::Deletion => return d >= n,
+                _ => {}
+            }
+        }
+        true
+    };
+    side(&mut ops[..k].iter().rev()) && side(&mut ops[k + 1..].iter())
+}
+
+/// OUT = GTF without the transcripts of one intron that no primary read with exactly this chain aligns well at: every such read has a
+/// mismatch, insertion or deletion within the 3 bases on one side of the intron or the other (register 2678). A transcript without
+/// such a read is kept.
+pub fn misaligned(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
+    const EDGE: i64 = 3;
+    let text = read_text(gtf)?;
+    let ex = exons(&text, |_| true)?;
+    let mut cand: HashMap<&str, HashMap<Iv, Vec<&str>>> = HashMap::default(); // contig -> intron -> its transcripts
+    for ((c, _, t), e) in &ex {
+        if let [i] = chain(e)[..] {
+            cand.entry(*c).or_default().entry(i).or_default().push(*t);
+        }
+    }
+    let lens = rustle::bam::contig_lengths(bam)?;
+    let contigs: Vec<&str> = cand.keys().copied().filter(|c| lens.contains_key(*c)).collect();
+    let parts = per_contig(bam, &lens, &contigs, threads, |c, w| {
+        let mut fits: HashMap<Iv, bool> = HashMap::default(); // intron of a read -> one read aligns well at it
+        scan_span(bam, c, w, |r| {
+            let fl = r.flags();
+            if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
+                return Ok(());
+            }
+            let Some((_, ch, _)) = span(r)? else { return Ok(()) };
+            if let [i] = ch[..] {
+                if cand[c].contains_key(&i) && !fits.get(&i).copied().unwrap_or(false) {
+                    let ops = r.cigar().iter().map(|o| o.map(|o| (o.kind(), o.len() as i64))).collect::<std::io::Result<Vec<_>>>()?;
+                    fits.insert(i, ops.iter().position(|o| o.0 == Kind::Skip).is_some_and(|k| clean_edges(&ops, k, EDGE)));
+                }
+            }
+            Ok(())
+        })?;
+        Ok(fits)
+    })?;
+    let mut gone: HashSet<(&str, &str)> = HashSet::default();
+    for (c, p) in contigs.iter().zip(parts) {
+        let mut fits: HashMap<Iv, bool> = HashMap::default();
+        p.into_iter().flatten().for_each(|(i, ok)| *fits.entry(i).or_default() |= ok);
+        gone.extend(fits.iter().filter(|x| !x.1).flat_map(|(i, _)| cand[c][i].iter().map(|t| (*c, *t))));
+    }
+    write_without(&text, out, |l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
+    })?;
+    println!("misaligned: {} transcripts of one intron with an alignment error within {EDGE} bases of it in every read removed", gone.len());
+    Ok(())
+}
+
 // ---- tools/long_intron_rival.py ----
 
 const LONG: i64 = 200_000;
@@ -707,6 +770,26 @@ pub fn unspliced_relatives(gtf: &str, bam: &str, table: &str, out: &str, threads
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn misaligned_drops_one_intron_without_a_well_aligned_read() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        let tx = |t: &str, ex: &[Iv]| ex.iter().map(|(a, b)| format!("c\tx\texon\t{a}\t{b}\t.\t+\t.\ttranscript_id \"{t}\";\n")).collect::<String>();
+        let gtf = tx("one_fits", &[(101, 200), (301, 400)]) + &tx("none_fits", &[(1101, 1200), (1301, 1400)]) + &tx("no_read", &[(1501, 1600), (1701, 1800)]) + &tx("two_introns", &[(2101, 2200), (2301, 2400), (2501, 2600)]);
+        std::fs::write(p("i.gtf"), &gtf).unwrap();
+        let mut sam = String::from("@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:c\tLN:5000\n");
+        for (at, cg, q) in [
+            (101, "97=1X2=100N100=", 200), (101, "96=1X3=100N100=", 200), // the second has its three clean bases
+            (1101, "97=1X2=100N100=", 200), (1101, "100=100N1X99=", 200), (1101, "100=100N2=1I98=", 201), (1101, "98=1D1=100N100=", 199),
+            (2101, "99=1X100N100=100N100=", 300),
+        ] {
+            sam += &format!("r\t0\tc\t{at}\t60\t{cg}\t*\t0\t0\t{}\t*\n", "A".repeat(q));
+        }
+        let bam = crate::bam_tables::toy_bam(&d.path().join("x.bam"), &sam);
+        misaligned(&p("i.gtf"), &bam, &p("o.gtf"), 2).unwrap();
+        assert_eq!(rustle::read_text(&p("o.gtf")).unwrap(), gtf.split_inclusive('\n').filter(|l| !l.contains("none_fits")).collect::<String>());
+    }
 
     #[test]
     fn template_switch_drops_one_intron_between_direct_repeats_only() {
