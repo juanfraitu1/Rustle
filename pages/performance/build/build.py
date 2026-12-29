@@ -187,15 +187,15 @@ for i, name, real in [x for x in OWN if x[0] != 'sce'] + [(i, n, 1) for i, n in 
         n = sum(cc[i, t.lower()].values()); assert n and n - sum(r) <= .002 * n, (i, t, n, sum(r))
         assert abs(r[0] - s[t][2]) <= .005 * s[t][2], (i, t, 'class = against matching intron chains', r[0], s[t][2])
 
-# ---------- which tools report the same transcript (jobs/venn.py, from the same runs): counts of the 15 sets of tools, all and correct
-U, vn = [], collections.defaultdict(lambda: [[0] * 15, [0] * 15])
-for i, v, m, n, c in tsv(f'{H}/../tables/venn.tsv'): x = vn[i, v]; x[0][int(m) - 1], x[1][int(m) - 1] = int(n), int(c)
+# ---------- which tools report the same transcript or locus (jobs/venn.py, from the same runs): counts of the 15 sets of tools, all and correct
+U, vn = [], collections.defaultdict(lambda: {u: [[0] * 15, [0] * 15] for u in 'tl'})   # t transcripts, l loci
+for u, i, v, m, n, c in tsv(f'{H}/../tables/venn.tsv'): x = vn[i, v][u]; x[0][int(m) - 1], x[1][int(m) - 1] = int(n), int(c)
 for i, name, g in [(i, n, 1) for i, n in APE] + [(i, n, r) for i, n, r in OWN] + [('sim_' + i, n, 0) for i, n in QUANT]:
     U.append([name, g, {v: vn[i, v] for v in 'pmg' if (i, v) in vn}])
     for v, x in U[-1][2].items():   # the page's own counts of these runs
         r, = (r for r in A if r[0] == v and r[2] == name and r[1] == 2 * g)
         for k in range(4):
-            c, n = [int(y.replace(',', '')) for y in re.match(r'([\d,]+) correct of ([\d,]+)', r[3][k][1]).groups()]; q = [sum(y[m - 1] for m in range(1, 16) if m >> k & 1) for y in x]
+            c, n = [int(y.replace(',', '')) for y in re.match(r'([\d,]+) correct of ([\d,]+)', r[3][k][1]).groups()]; q = [sum(y[m - 1] for m in range(1, 16) if m >> k & 1) for y in x['t']]
             assert q[0] == n and abs(q[1] - c) <= .0005 * c, (i, v, T[k], q, n, c)
 
 best = lambda rows, k: sum(max((x[0][k], t) for x, t in zip(r[3], T) if x and x[0][k] is not None)[1] == 'Rustle' for r in rows)
