@@ -1,0 +1,123 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Y gene families, targeted reads</title>
+<meta name="claude:search" content="Y ampliconic gene families (TSPY, RBMY, DAZ, CDY and others) in great ape and human testis: targeted capture libraries next to untargeted long-read libraries of the same animals. Copies seen, read length, reads that fit several copies, DAZ repeat numbers per individual, and the reads at every copy.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101416);--ink:light-dark(#12191c,#e9eef0);--soft:light-dark(#526067,#a3b0b6);--line:light-dark(#d9e0e3,#2b3539);--fill:light-dark(#f0f4f5,#192023);--u:light-dark(#c2571a,#d9692a);--t:light-dark(#007f90,#009fb3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);overflow-x:clip}
+section,header{padding:clamp(22px,3vw,40px) max(3vw,16px)}section{border-top:1px solid var(--line)}
+.in{max-width:1400px;margin:auto}h1{margin:0 0 12px}h2{margin:0 0 8px}h3{font-size:16px;margin:0 0 6px}p{max-width:74ch;margin:0 0 12px}.s{color:var(--soft);font-size:14px}
+svg{display:block;width:100%;overflow:visible}svg text{font-size:13px;fill:var(--ink)}svg .q{fill:var(--soft)}
+.g4,.g3,.g2{display:grid;gap:28px 40px}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:1000px){.g4,.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.g4,.g3,.g2{grid-template-columns:minmax(0,1fr)}}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;margin:8px 0 14px}.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}th{color:var(--soft)}td+td,th+th{text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}.scroll :is(#libs,#asm){min-width:760px}@media(max-width:520px){#cdy{font-size:12.5px}html body #cdy :is(td,th){min-width:0;padding:7px 3px}}
+select{min-height:44px;font-size:16px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);max-width:100%}
+summary{cursor:pointer;min-height:44px;padding:10px 0}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 9px;border-radius:5px;opacity:0;max-width:280px;z-index:9}
+</style></head><body>
+<header><div class="in"><h1>Y gene families: targeted and untargeted reads</h1>
+<p>Nine gene families on the Y chromosome have many nearly identical copies. Four apes have two testis libraries each: an untargeted one of millions of reads, and a small one in which these genes were captured first.</p>
+<div class="key" id="key"></div>
+<div class="g2"><div><h3>Gene copies with at least 5 molecules</h3><svg id="f1"></svg></div><div><h3>Gene copies with at least 3 nearly full-length molecules</h3><svg id="f2"></svg></div></div>
+<p class="s" style="margin-top:14px">Spliced reads that fit one copy better than any other. Reads with the same introns and the same two ends (within 3 bases) count as one molecule. Nearly full-length: at least 80 % of an annotated transcript. Every copy seen in the untargeted library is also seen in the targeted one.</p>
+</div></header>
+
+<section><div class="in"><h2>Copies seen as reads are added</h2>
+<p>Random parts of each library, from 1/128 of the reads to all of them.</p>
+<div class="g4" id="curve"></div>
+<p class="s" id="curvecap" style="margin-top:12px"></p></div></section>
+
+<section><div class="in"><h2>Read length, and reads that fit several copies</h2>
+<div class="g2"><div><h3>Length of the spliced reads, four animals together</h3><div class="g2" id="hist" style="gap:18px 28px"></div><p class="s">Aligned bases, 0 to 4,000. Share of the reads of each library.</p></div>
+<div><h3>Reads that fit two or more copies equally well</h3><svg id="tie"></svg><p class="s">Share of the reads of each length class, four animals together. Classes with fewer than 20 reads are left out. The untargeted reads of 300 to 599 bases are nearly all from VCY, which has a single annotated copy in the orangutans.</p></div></div></div></section>
+
+<section><div class="in"><h2>Copies seen, by the difference to the most similar copy</h2>
+<svg id="twin"></svg>
+<p class="s">Bases of the annotated exons that do not match at the most similar other place in the genome, four animals together. Copies with no difference in their exons can still be told apart when a read runs into sequence outside the annotated exons.</p></div></section>
+
+<section><div class="in"><h2>Assembled spliced transcripts</h2><div class="scroll"><table id="asm"></table></div>
+<p class="s" style="margin-top:10px">Assembled without annotation, untargeted → targeted. Copies: annotated copies with at least one transcript, reads that fit several copies included. Transcripts: different chains of introns on these copies. RefSeq: those with the introns of an annotated transcript.</p></div></section>
+
+<section><div class="in"><h2>Share of each family among the molecules</h2>
+<div class="g4" id="share"></div>
+<p class="s">Per cent of all molecules on these families, unique or not. PRY is not annotated in these apes.</p></div></section>
+
+<section><div class="in"><h2>Coding copies and pseudogenes seen</h2>
+<div class="g2"><div><h3>Coding copies</h3><svg id="cod"></svg></div><div><h3>Pseudogenes</h3><svg id="pse"></svg></div></div></div></section>
+
+<section><div class="in"><h2>DAZ repeats in single molecules</h2>
+<p>DAZ genes carry a 72-base exon many times over. Each bar counts the molecules with that number of repeats, read from the bases of the read itself.</p>
+<div class="g3" id="daz"></div>
+<p class="s" id="dazcap" style="margin-top:12px"></p></div></section>
+
+<section><div class="in"><h2>Three CDY copies in two chimpanzees</h2>
+<div class="scroll"><table id="cdy"></table></div>
+<p class="s" style="margin-top:10px">Molecules, spliced and unspliced. RNA alone cannot say whether 8720-2 lacks the third gene or does not express it.</p></div></section>
+
+<section><div class="in"><h2>Molecules at one copy</h2>
+<p><label for="pick">Copy </label><select id="pick"></select></p>
+<p class="s" id="locus"></p><svg id="view"></svg>
+<p class="s">One row per molecule, the 24 longest of each library. Introns are drawn shortened. The page opens with a copy drawn at random from those seen only in the targeted library.</p></div></section>
+
+<section><div class="in"><h2>Libraries</h2><div class="scroll"><table id="libs"></table></div>
+<details><summary>How this was done, and its limits</summary>
+<p><b>Libraries.</b> Targeted: PRJNA911852, two technical replicates per individual, taken together. Untargeted: PRJNA902025, for chimpanzee and bonobo the whole deposited runs; human A119b is not deposited yet. All reads were aligned with the same minimap2 settings to the T2T genome of their species. Only the four animals with both libraries are compared directly. The human and gorilla libraries come from different individuals.</p>
+<p><b>Copies.</b> Genes and pseudogenes of the nine families annotated on the Y chromosome. A read belongs to the copy whose exons it overlaps most.</p>
+<p><b>Spliced reads only.</b> In several targeted libraries many unspliced reads at pseudogenes end at a run of A in the genome, a sign of priming inside unspliced RNA or DNA. With unspliced reads included the copies seen are: <span id="all"></span>.</p>
+<p><b>Molecules.</b> The libraries have no molecule tags. The rule can join two molecules that share both ends, and can split one whose PCR copies differ by more than 3 bases.</p>
+<p><b>DAZ repeats.</b> Bases of the read between its first and last 72-base exon, inserted bases included, divided by 72. Counted for molecules with at least three repeat exons and three exons before them. Molecules whose length is not a multiple of 72 are left out. A molecule can also have fewer repeats because splicing skipped some.</p>
+<p><b>Limits.</b> One piece of testis per library. The capture and the untargeted protocol may each favour certain lengths, so neither set of family shares is known to be the true one. Copies of an individual can differ from those in the reference genome. The rule for spliced reads and the measure of full length were added after a first look at the reads.</p></details></div></section>
+<div id="tip" role="status"></div>
+<script>{
+const D=/*DATA*/;
+const $=i=>document.getElementById(i),SP=Object.keys(D.name),U=s=>D.lib[s+'_untargeted'],T=s=>D.lib[D.pair[s]],f1=n=>n.toLocaleString('en'),sum=a=>a.reduce((x,y)=>x+y,0),pc=x=>(100*x).toFixed(x<.1&&x>0?1:0);
+const K=[['u','untargeted'],['t','targeted']];$('key').innerHTML=K.map(([c,n])=>`<span><i style="background:var(--${c})"></i>${n}</span>`).join('');
+const X=(x,y,t,c='',a='start')=>`<text x="${x}" y="${y}" class="${c}" text-anchor="${a}">${t}</text>`,L=(a,b,c,d,s='var(--line)',w=1)=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${s}" stroke-width="${w}"/>`;
+const draws=[],put=(id,f)=>draws.push([typeof id=='string'?$(id):id,f]);
+const dot=(x,y,c,t)=>`<circle cx="${x}" cy="${y}" r="7" fill="var(--${c})" stroke="var(--bg)" stroke-width="2" data-t="${t}"/>`;
+// two dots per row on a shared axis
+function pairs(id,rows,max,ticks,unit='',rowh=44,lab=true){put(id,(s,w)=>{const up=lab&&w<560;if(up)rowh=54;const x0=lab?up?26:225:52,x1=w-34,x=v=>x0+(x1-x0)*v/max,h=rows.length*rowh;let o='';
+ for(const t of ticks)o+=L(x(t),4,x(t),h)+X(x(t),h+18,t+unit,'q','middle');
+ rows.forEach(([n,a,b],i)=>{const y=i*rowh+(up?38:rowh/2);o+=X(0,up?y-18:y+4,n)+L(x(a),y,x(b),y,'var(--soft)',2)+dot(x(a),y,'u',`${n}, untargeted: ${+a.toFixed(1)}${unit}`)+dot(x(b),y,'t',`${n}, targeted: ${+b.toFixed(1)}${unit}`);
+  if(lab)o+=X(x(Math.min(a,b))-12,y+4,Math.min(a,b),'q','end')+X(x(Math.max(a,b))+12,y+4,Math.max(a,b))});
+ return[o,h+26]})}
+const nm=s=>D.name[s],mk=(p,h,a='')=>{const d=document.createElement('div');d.innerHTML=`<h3>${h}</h3><svg></svg>${a}`;$(p).append(d);return d.querySelector('svg')};
+pairs('f1',SP.map(s=>[nm(s),U(s).seen,T(s).seen]),45,[0,10,20,30,40]);pairs('f2',SP.map(s=>[nm(s),U(s).full,T(s).full]),45,[0,10,20,30,40]);
+pairs('cod',SP.map(s=>[nm(s),U(s).seen-U(s).seen_pseudo,T(s).seen-T(s).seen_pseudo]),30,[0,10,20,30]);pairs('pse',SP.map(s=>[nm(s),U(s).seen_pseudo,T(s).seen_pseudo]),30,[0,10,20,30]);
+// copies against molecules
+for(const s of SP)put(mk('curve',nm(s)),(g,w)=>{const h=210,x=v=>30+(w-44)*v/3400,y=v=>h-(h-12)*v/42;let o='';for(const t of[0,20,40])o+=L(30,y(t),w-14,y(t))+X(24,y(t)+4,t,'q','end');for(const t of[0,1000,2000,3000])o+=X(x(t),h+18,f1(t),'q','middle');
+ for(const[c,k,n]of[['t',D.pair[s],'targeted'],['u',s+'_untargeted','untargeted']]){const p=D.curve[k];o+=`<polyline fill="none" stroke="var(--${c})" stroke-width="2" points="${p.map(([a,b])=>x(a)+','+y(b))}"/>`+p.slice(1).map(([a,b],i)=>`<circle cx="${x(a)}" cy="${y(b)}" r="${i==p.length-2?5:3}" fill="var(--${c})" data-t="${n}, ${i==p.length-2?'all reads':'1/'+2**(p.length-2-i)+' of the reads'}: ${f1(Math.round(a))} molecules, ${+b.toFixed(1)} copies"/>`).join('')}
+ return[o+X(w-14,h+36,'molecules','q','end'),h+42]});
+$('curvecap').textContent='At the same number of molecules, copies seen, untargeted and targeted: '+SP.map(s=>{const m=D.match[D.pair[s]];return`${nm(s)} (${m.mol} molecules) ${m.unt} and ${m.drawn.toFixed(1)}`}).join('; ')+'. Targeted: mean of 100 draws.';
+// read length
+for(const k of['TSPY','RBMY','DAZ','CDY'])put(mk('hist',k),(g,w)=>{const add=f=>D.lib.PTR_untargeted.hist[k].map((_,i)=>sum(SP.map(s=>f(s).hist[k][i]))),h=96,H=[['u',add(U),'untargeted'],['t',add(T),'targeted']],mx=.75;let o=L(0,h,w,h)+[0,2000,4000].map(t=>X(w*t/4000,h+16,f1(t),'q',t?t==4000?'end':'middle':'start')).join('');
+ for(const[c,v,n]of H){const N=sum(v);o+=`<polyline fill="none" stroke="var(--${c})" stroke-width="2" points="${v.map((a,i)=>(i+.5)*w/20+','+(h-h*a/N/mx))}"/>`+v.map((a,i)=>`<rect x="${i*w/20}" y="${c=='u'?0:h/2}" width="${w/20}" height="${h/2}" fill="transparent" data-t="${k}, ${n}: ${pc(a/N)} % of ${f1(N)} reads are ${f1(i*200)} to ${f1(i*200+199)} bases long"/>`).join('')}return[o,h+20]});
+put('tie',(g,w)=>{const B=['< 300','300–599','600–999','1,000–1,499','1,500–2,499','≥ 2,500'],h=250,x=i=>50+(w-90)*i/5,y=v=>h-(h-14)*v;let o='';for(const t of[0,.25,.5,.75,1])o+=L(40,y(t),w,y(t))+X(34,y(t)+4,t*100+(t==1?' %':''),'q','end');B.forEach((b,i)=>o+=X(x(i),h+20+(w<520&&i%2?16:0),b,'q','middle'));
+ for(const[c,f,n]of[['u',U,'untargeted'],['t',T,'targeted']]){const p=B.map((_,i)=>[i,sum(SP.map(s=>f(s).tie[i][0])),sum(SP.map(s=>f(s).tie[i][1]))]).filter(p=>p[1]>=20);o+=`<polyline fill="none" stroke="var(--${c})" stroke-width="2" points="${p.map(([i,a,b])=>x(i)+','+y(b/a))}"/>`+p.map(([i,a,b])=>dot(x(i),y(b/a),c,`${n}, ${B[i]} bases: ${pc(b/a)} % of ${f1(a)} reads`)).join('')}return[o,h+42]});
+put('twin',(g,w)=>{const N=['0 bases','1 to 10','11 to 100','more than 100'],x0=110,mx=Math.max(...D.bins.map((_,i)=>sum(SP.map(s=>T(s).twin[i][0])))),x=v=>(w-x0-60)*v/mx;let o='';
+ N.forEach((n,i)=>{const a=sum(SP.map(s=>U(s).twin[i][1])),b=sum(SP.map(s=>T(s).twin[i][1])),t=sum(SP.map(s=>T(s).twin[i][0])),y=i*66;o+=X(0,y+30,n)+`<rect x="${x0}" y="${y+4}" width="${x(t)}" height="46" fill="var(--fill)" data-t="${n}: ${t} annotated copies"/>`+X(x0+x(t)+8,y+31,'of '+t,'q');[[a,'u',8],[b,'t',29]].forEach(([v,c,d])=>o+=`<rect x="${x0}" y="${y+d}" width="${Math.max(1,x(v))}" height="17" rx="2" fill="var(--${c})" data-t="${n}, ${c=='u'?'untargeted':'targeted'}: ${v} of ${t} copies seen"/>`+X(x0+x(v)+6,y+d+13,v))});return[o,N.length*66]});
+for(const s of SP){const a=U(s).share,b=T(s).share;pairs(mk('share',nm(s)),D.fam.map((f,i)=>[f,100*a[i]/sum(a),100*b[i]/sum(b)]).filter(r=>r[0]!='PRY'),60,[0,25,50],' %',28,false)}
+// DAZ
+const DZ=[['PTR_untargeted','Chimpanzee 8720-2, untargeted'],['PTR_8720-2','Chimpanzee 8720-2, targeted'],['PTR_9423-1','Chimpanzee 9423-1, targeted'],['HSA_untargeted','Human A119b, untargeted'],['HSA_A014a','Human A014a, targeted'],['HSA_A119c','Human A119c, targeted'],['PPA_untargeted','Bonobo 5013, untargeted'],['PPA_5013','Bonobo 5013, targeted']];
+for(const[k,n]of DZ){const v=D.daz[k].n,N=sum(v),m=Math.max(...v);put(mk('daz',n,`<p class="s">${f1(N)} molecules</p>`),(g,w)=>{const h=104,b=(w-4)/18;let o=L(0,h,w,h);v.forEach((c,i)=>{if(i<3)return;const x=(i-3)*b,H=(h-18)*c/m;o+=`<rect x="${x+1}" y="${h-H}" width="${b-2}" height="${H}" rx="2" fill="var(--${k.includes('unt')?'u':'t'})"/><rect x="${x}" y="0" width="${b}" height="${h}" fill="transparent" data-t="${i} repeats: ${c} of ${N} molecules"/>`;if(c>=.1*N&&c>v[i-1]&&c>=(v[i+1]||0))o+=X(x+b/2,h-H-5,i,'','middle');else if(c>=.1*N)o+=X(x+b/2,h-H-5,i,'q','middle');if(i%5==0)o+=X(x+b/2,h+16,i,'q','middle')});return[o,h+20]})}
+$('dazcap').textContent=`Numbers above the bars: repeat numbers with at least 10 % of the molecules. Reference genomes: chimpanzee DAZ genes have ${D.daz_ref.PTR.join(', ')} annotated repeat exons, bonobo ${D.daz_ref.PPA.join(' and ')}. Each chart has its own height.`;
+$('cdy').innerHTML='<tr><th>Gene</th><th>8720-2, untargeted</th><th>8720-2, targeted</th><th>9423-1, targeted</th></tr>'+Object.entries(D.cdy).map(([g,v])=>`<tr><td>${g}</td>${v.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('');
+// browser
+const LN={PTR_untargeted:'8720-2, untargeted','PTR_8720-2':'8720-2, targeted','PTR_9423-1':'9423-1, targeted'};
+$('pick').innerHTML=SP.map(s=>`<optgroup label="${nm(s)}">`+Object.entries(D.loci).filter(([k])=>k.startsWith(s)).sort((a,b)=>a[1].fam.localeCompare(b[1].fam)||a[1].s-b[1].s).map(([k,d])=>`<option value="${k}">${d.fam} ${k.split('|')[1]}${d.pseudo?' (pseudogene)':''}: ${d.libs[0][1]} / ${d.libs[1][1]}</option>`).join('')+'</optgroup>').join('');$('pick').value=D.first;
+put('view',(g,w)=>{const k=$('pick').value,d=D.loci[k],sp=k.slice(0,3),R=[d.ref,...d.libs.flatMap(l=>l[2])],iv=[];for(const[a,b]of R.flat().map(e=>[...e]).sort((a,b)=>a[0]-b[0])){const l=iv.at(-1);l&&a<=l[1]+40?l[1]=Math.max(l[1],b):iv.push([a,b])}
+ const ex=sum(iv.map(([a,b])=>b-a)),gap=Math.min(26,w*.35/Math.max(1,iv.length-1)),W=w-gap*(iv.length-1),pos=[];let p=0;for(const[a,b]of iv){pos.push([a,b,p]);p+=(b-a)*W/ex+gap}
+ const raw=v=>{const q=pos.find(q=>v<=q[1])||pos.at(-1);return q[2]+(v-q[0])*W/ex},x=v=>d.strand=='-'?w-raw(v):raw(v);let y=0,o='';
+ const row=(e,c,h,t)=>{const a=x(e[0][0]),b=x(e.at(-1)[1]);o+=`<g data-t="${t}"><rect x="${Math.min(a,b)}" y="${y-1}" width="${Math.abs(b-a)}" height="${h+2}" fill="transparent"/>`+L(a,y+h/2,b,y+h/2,c)+e.map(([s,z])=>`<rect x="${Math.min(x(s),x(z))}" y="${y}" width="${Math.max(1.5,Math.abs(x(z)-x(s)))}" height="${h}" fill="${c}"/>`).join('')+'</g>'};
+ o+=X(0,14,'Annotated');y=22;row(d.ref,'var(--ink)',12,'annotated transcript');y+=34;
+ for(const[n,c,m]of d.libs){o+=X(0,y+10,`${LN[n]||(n.includes('unt')?'Untargeted':'Targeted')}: ${c} molecule${c==1?'':'s'}`);y+=20;for(const e of m){row(e,`var(--${n.includes('unt')?'u':'t'})`,6,`${e.length} exons, ${f1(sum(e.map(([a,b])=>b-a)))} bases`);y+=10}y+=18}
+ $('locus').textContent=`${d.chrom}:${f1(d.s)}-${f1(d.e)}, ${d.strand=='-'?'minus':'plus'} strand, 5′ end on the left. Bases of the exons that differ from the most similar copy: ${f1(d.twin)}.`;return[o,y]});
+// tables
+$('asm').innerHTML='<tr><th>Animal</th>'+['Rustle','StringTie'].map(t=>['copies','transcripts','RefSeq'].map(c=>`<th>${t}, ${c}</th>`).join('')).join('')+'</tr>'+SP.map(s=>`<tr><td>${nm(s)}</td>`+['rustle','st'].map(t=>['copies','chains','ref'].map(c=>`<td>${D.asm[s+'_untargeted'][t][c]} → ${D.asm[D.pair[s]][t][c]}</td>`).join('')).join('')+'</tr>').join('');
+$('libs').innerHTML='<tr><th>Library</th><th>Reads</th><th>On these genes</th><th>Per million</th><th>Spliced molecules</th><th>Median length</th><th>Copies seen</th></tr>'+SP.flatMap(s=>[[nm(s)+', untargeted',s+'_untargeted'],[nm(s)+', targeted',D.pair[s]]]).concat([['Chimpanzee 9423-1, targeted','PTR_9423-1'],['Gorilla OR6737, untargeted','GGO_untargeted'],['Gorilla 2006-91, targeted','GGO_2006-91'],['Human A119b, untargeted','HSA_untargeted'],['Human A119c, targeted','HSA_A119c'],['Human A014a, targeted','HSA_A014a']]).map(([n,k])=>{const d=D.lib[k];return`<tr><td>${n}</td><td>${f1(d.reads)}</td><td>${f1(d.yag)}</td><td>${f1(Math.round(d.yag/d.reads*1e6))}</td><td>${f1(d.mol)}</td><td>${f1(Math.round(d.med))}</td><td>${d.seen} of ${d.genes}</td></tr>`}).join('');
+$('all').textContent=SP.map(s=>`${nm(s)} ${U(s).all} and ${T(s).all}`).join(', ');
+const paint=()=>draws.forEach(([s,f])=>{const w=s.clientWidth;if(!w)return;const[o,h]=f(s,w);s.innerHTML=o;s.setAttribute('viewBox',`0 0 ${w} ${h}`);s.style.height=h+'px'});
+$('pick').addEventListener('change',paint);new ResizeObserver(paint).observe(document.body);paint();
+const tip=$('tip');document.addEventListener('pointermove',e=>{const t=e.target.closest?.('[data-t]');tip.style.opacity=t?1:0;if(t){tip.textContent=t.dataset.t;tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,e.clientX+12))+'px';tip.style.top=(e.clientY>60?e.clientY-tip.offsetHeight-10:e.clientY+16)+'px'}});
+}</script></body></html>

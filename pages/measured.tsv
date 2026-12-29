@@ -13,3 +13,4 @@ psv-effect	psv_effect.html	2026-12-25	-	simulated and real reads, minimap2 only;
 family	family.html	2026-12-29	719624c0	candidate members (both steps) switched on for these runs; the relative / no relative bars and the simulated counts are from older runs
 family-proof	family_proof.html	2026-12-29	719624c0	row 2662; reads of rows 1785 / 2601, near-identical copies typed from row 2611
 usage	usage.html	2026-12-29	719624c0	H1 v endoderm on the assemblies of the LRGASP tab, counted there; simulated and sequin sets rerun; one typed sentence from row 2345
+yag	yag.html	2026-12-29	091b8d2b	reads counted from the BAMs; only the table of assembled transcripts depends on Rustle

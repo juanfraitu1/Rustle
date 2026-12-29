@@ -15,7 +15,7 @@ H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(H); FILES
 SKIP = re.compile(r'(_BIN|_THREADS|_TIMING|_DEBUG|_MEMORY_DIR|_TMP|_KEEP)$|^RUSTLE_(BIN|DEBUG|ASYNC_REPORT)$')
 PAT = re.compile(r'\$\{(RUSTLE_[A-Z0-9_]+):?[-=]([^}$]*)\}')
 
-LABEL = {'steps': 'pipeline steps', 'rules': 'rule effects', 'lrgasp': 'LRGASP', 'comparison': 'assembler comparison', 'comparison-quant': 'quantification', 'family': 'family-wise assembly', 'soto': 'SD genes', 'usage': 'differential usage'}
+LABEL = {'steps': 'pipeline steps', 'rules': 'rule effects', 'lrgasp': 'LRGASP', 'comparison': 'assembler comparison', 'comparison-quant': 'quantification', 'family': 'family-wise assembly', 'soto': 'SD genes', 'usage': 'differential usage', 'yag': 'Y gene families'}
 
 def defaults(text):
     d = {}
