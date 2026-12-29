@@ -4,9 +4,12 @@ Recalculate (paths in jobs/env.sh; the scripts expect to lie in WORKSPACE/jobs, 
   1_sim.sbatch cells|testis (simulated libraries, deal.py puts in the switches), 1_seq.sbatch (sequin reads), 2_tool.sbatch SET rustle|st|fl|iq, 5_test.sbatch SET (five tests + score)
   2b_flair_quant.sbatch SET 0-5, then SET join: FLAIR's counting spread over nodes, in place of the last step of 2_tool fl
   3_short.sbatch (STAR + rMATS on the short reads; 3b_star.sbatch SAMPLE maps one library on its own node), 4_real.sbatch (H1 v endoderm and replicate splits on the LRGASP tab's pooled assemblies)
-  score.py events, score.py null, example.py, locus.py cells|testis (after 5_test: the page's found / false, loci as the unit); then copy WORKSPACE/tables/*.json to ../tables
+  score.py events, score.py null, example.py, change.py (true v measured change of the simulated genes, no test), locus.py cells|testis (after 5_test: the page's found / false, loci as the unit); then copy WORKSPACE/tables/*.json to ../tables
 Two more species and the junction level (row 2679, plan jobs/PLAN_2.md, workspace r2679_usage_evidence): 6_e2e.sbatch gorilla|mouse d0|d10|d30, 6_sims.py -> tables/species.json; 6_real.sbatch, 6_junc.py -> tables/junctions.json.
 After a change of a Rustle default: 2_tool rustle, 4_real (after the LRGASP tab's pooled run), 5_test, the scores.
 Changed after the results were seen: found / false per locus in place of per gene name (locus.py). Gene names that share a splice site each got their own change in amount from deal.py, and the simulator names every unannotated isoform as its own gene; such calls were counted as false although the proportions do change.
 Added after the plan: the short reads' verdict on tested genes without a call. The examples leave out retained introns, which the drawing cannot show.
 Typed in template.html: 9 testable sequin genes, 0 and 6 found, on whole nanopore libraries (register row 2345).
+Page simplified 2026-12-29 (user): shares first, one test (Rustle's), everything else in the closed details. change.py was written after the test results were known; its example rule was fixed before looking. example.py now takes genes called at the default FDR:
+before, it took the plain FDR, and two of the three genes shown (ATP13A3, TERF1) were not called by default.
+Alternative splicing by event (after 2_tool rustle, 5_test, example.py and 6_real): bash 7_splice.sh OUT (22 s), then splice.py OUT WORKSPACE/sets REAL/h1de (17 s; REAL = folder real of the junction-level run) -> tables/splice.json. Rules at the top of splice.py, fixed before looking. Junction reads, not transcript counts.

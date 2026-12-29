@@ -1,4 +1,4 @@
-"""three example genes by the rule at the end of PLAN.md -> tables/examples.json"""
+"""three example genes by the rule at the end of PLAN.md, but from the calls at the default FDR (changed after the results were seen, see HOWTO.txt) -> tables/examples.json"""
 import json, re, score, st, collections
 from score import N, rows, num, introns, called
 R = '/anvme/workspace/v138da13-rustle/pages_runs_2026-12-29b/lrgasp/data/ref/v38.gtf'; S = ['h1_1', 'h1_2', 'h1_3', 'de1', 'de2', 'de3']
@@ -10,8 +10,8 @@ for l in open(R):
 for t, v in T.items(): v[3].sort(); A.setdefault((v[0] + v[1], introns(v[3])), (t, *v[2]))
 M = st.models(N + '/real/rustle.gtf'); p = N + '/real/h1de/rustle'; tab = {r['transcript_id']: r for r in rows(p + '.table.tsv')}; res = {r['transcript_id']: r for r in rows(p + '.rustle.tsv')}; best = json.load(open(N + '/real/best.rustle.json')); by = collections.defaultdict(list)
 for t, r in tab.items(): by[r['gene_id']].append(t)
-C = called(p, 'rustle usage, plain FDR'); D = called(p, 'rustle usage'); G = {g for _, g in C}; out = []
-for g in G:
+C = called(p, 'rustle usage, plain FDR'); D = called(p, 'rustle usage'); out = []
+for g in {g for _, g in D}:
     if g not in best: continue
     d, c, kind, a, b, q, e, _ = best[g]
     if not (q <= .05 and abs(e) >= .1 and d * e > 0) or kind == 'RI': continue
