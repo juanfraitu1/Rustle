@@ -731,6 +731,8 @@
 #   RUSTLE_GUIDE_FRAGMENTS=N (opt-in, register 2676; unset or 0 = off): a de novo chain that is a fragment of a guide transcript and
 #   has >= N reads is kept when no guide transcript that contains it is written; without it such a gene can vanish from the output.
 #   For finding genes with reads, not transcripts: about 6 % (N=1) / 12 % (N=10) of the kept chains equal a hidden RefSeq transcript.
+#   DEFAULT since 2026-12-29 (user, register 2680; RUSTLE_GUIDE_CLOSE_GAPS=0 = the product before): guide exons < 20 bases apart are joined
+#   first. RefSeq splits exons by 1-2 bases to repair a frame; read as introns they make the assembled full transcript a "fragment".
 #   the BAM. --contig NAME[,NAME...] (assemble) assembles those contigs only, rustle copy-assign --region NAME:0-LEN (--regions FILE for
 #   several) with LEN from FASTA.fai, in place of --genome-wide: the products equal the genome-wide run's on that contig (docs/archive/2026-09/CONTAINER_HEADROOM_2026-09-30.md) and it
 #   makes a pool comparison on one contig a matter of minutes; the families, assign and flag stages read whatever assembly is there.

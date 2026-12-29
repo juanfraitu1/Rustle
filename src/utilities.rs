@@ -6358,8 +6358,19 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
     ensure!(!gtx.is_empty(), "guide: {guide} has no exon line with a transcript_id (a GTF is needed; convert GFF3 with `rustle gff-to-gtf`)");
     let mut sets: HashMap<(String, char), GuideSet> = HashMap::default();
     let mut want: HashMap<String, HashMap<Chain, u32>> = HashMap::default(); // chrom -> guide chain -> full-chain primary alignments
+    let gaps = match rustle::env_opt::<u8>("RUSTLE_GUIDE_CLOSE_GAPS") {
+        None | Some(1) => true,
+        Some(0) => false,
+        Some(v) => anyhow::bail!("RUSTLE_GUIDE_CLOSE_GAPS={v} must be 0 or 1"),
+    };
+    let mut closed = 0u64;
     for (_, c, s, ex) in gtx.iter_mut() {
         ex.sort_unstable();
+        if gaps {
+            let n = ex.len();
+            rustle::guide::close_gaps(ex);
+            closed += u64::from(ex.len() < n);
+        }
         let ch = chain(ex);
         if !ch.is_empty() {
             want.entry(c.clone()).or_default().insert(ch.clone(), 0);
@@ -6559,6 +6570,9 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
     }
     if junctions {
         note += &format!("; {added_junctions} of them by the junction gate (RUSTLE_GUIDE_JUNCTIONS=0 = off): no full-chain read, every intron in a read and a read that fits");
+    }
+    if closed > 0 {
+        note += &format!("; {closed} guide transcripts had gaps < {} bases, closed (RUSTLE_GUIDE_CLOSE_GAPS=0 = off)", rustle::guide::MIN_INTRON);
     }
     if fragments > 0 {
         note += &format!("; {kept_fragments} fragments kept by RUSTLE_GUIDE_FRAGMENTS={fragments}: no guide transcript that contains them is written");

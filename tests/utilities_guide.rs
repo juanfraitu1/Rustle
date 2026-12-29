@@ -111,3 +111,42 @@ fn a_fragment_stays_only_when_its_guide_transcript_is_not_written() {
     assert!(run(Some("x")).is_none(), "a malformed value stops the run");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Default (register 2680; `RUSTLE_GUIDE_CLOSE_GAPS=0` = off): a guide transcript split by a gap of 1 base is one exon there, so the assembled
+/// transcript is the guide's (not a fragment of it) and an added guide transcript is written without the gap.
+#[test]
+fn a_gap_too_short_for_an_intron_is_closed_in_the_guide() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("guide_gaps_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ex = |t: &str, a: u32, b: u32| format!("c1\tr\texon\t{a}\t{b}\t.\t+\t.\tgene_id \"{t}\"; transcript_id \"{t}\";\n");
+    // gA assembled, gB only in a read; both split at a 1-base gap. gC: a gap of 20 bases stays an intron
+    let guide = [ex("gA", 101, 150), ex("gA", 152, 200), ex("gA", 301, 400), ex("gB", 1101, 1200), ex("gB", 1301, 1350), ex("gB", 1352, 1400),
+        ex("gC", 2101, 2200), ex("gC", 2221, 2300), ex("gC", 2401, 2500)].concat();
+    std::fs::write(dir.join("guide.gtf"), guide).unwrap();
+    let tx = |t: &str, a: u32, b: u32| format!("c1\tr\ttranscript\t{a}\t{b}\t.\t+\t.\tgene_id \"{t}\"; transcript_id \"{t}\"; reads \"9\";\n");
+    let denovo = [tx("dA", 101, 400), ex("dA", 101, 200), ex("dA", 301, 400), tx("dC", 2221, 2500), ex("dC", 2221, 2300), ex("dC", 2401, 2500)].concat();
+    std::fs::write(dir.join("denovo.gtf"), denovo).unwrap();
+    std::fs::write(dir.join("a.sam"), "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:c1\tLN:10000\nr1\t0\tc1\t1101\t60\t100M100N100M\t*\t0\t0\t*\t*\n").unwrap();
+    let bam = dir.join("a.bam");
+    assert!(Command::new("samtools").args(["view", "-b", "-o"]).arg(&bam).arg(dir.join("a.sam")).status().unwrap().success());
+    assert!(Command::new("samtools").arg("index").arg(&bam).status().unwrap().success());
+    let run = |v: Option<&str>| {
+        let out = dir.join("o.gtf");
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustle"));
+        for k in ["JUNCTIONS", "PARTIAL", "FRAGMENTS", "CLOSE_GAPS"] {
+            cmd.env_remove(format!("RUSTLE_GUIDE_{k}"));
+        }
+        if let Some(v) = v {
+            cmd.env("RUSTLE_GUIDE_CLOSE_GAPS", v);
+        }
+        assert!(cmd.args(["guide", "--threads", "1", "--gtf"]).arg(dir.join("denovo.gtf")).arg("--guide").arg(dir.join("guide.gtf"))
+            .arg("--bam").arg(&bam).arg("--out").arg(&out).status().unwrap().success());
+        std::fs::read_to_string(out).unwrap()
+    };
+    assert_eq!(run(Some("0")), "", "off: dA and dC are fragments, gB has no full-chain read");
+    let on = run(None);
+    assert_eq!(run(Some("1")), on, "=1 is the default");
+    assert!(on.contains("\"dA\"") && !on.contains("\"gA\"") && !on.contains("\"dC\""), "{on}");
+    assert!(on.contains("c1\tguide\texon\t1101\t1200\t") && on.contains("c1\tguide\texon\t1301\t1400\t") && !on.contains("\t1352\t"), "{on}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

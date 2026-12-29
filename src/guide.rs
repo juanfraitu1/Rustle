@@ -10,6 +10,18 @@ pub const NOVEL_READS: u32 = 3;
 /// Bases a read end may run into a path's neighbouring intron and still fit it (register 2327, the window of the junction snap).
 pub const END_TOL: i64 = 10;
 
+/// Shortest gap between two exons of a guide transcript that is read as an intron (as in `rustle psi`).
+pub const MIN_INTRON: i64 = 20;
+
+/// Default since 2026-12-29 (user; register 2680; `RUSTLE_GUIDE_CLOSE_GAPS=0` = off): joins sorted exons less than MIN_INTRON apart. RefSeq splits an exon by a
+/// gap of 1 or 2 bases to repair a reading frame; as an intron no read can carry it.
+pub fn close_gaps(exons: &mut Vec<(i64, i64)>) {
+    exons.dedup_by(|b, a| b.0 - a.1 < MIN_INTRON && {
+        a.1 = a.1.max(b.1);
+        true
+    });
+}
+
 /// Introns, 0-based half-open, sorted.
 pub type Chain = Vec<(i64, i64)>;
 
