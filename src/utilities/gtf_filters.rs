@@ -557,6 +557,117 @@ pub fn contained(gtf: &str, out: &str) -> Result<()> {
     Ok(())
 }
 
+/// OUT = GTF with separate loci kept apart (register 2683). (1) A spliced transcript is dropped when, at one of its introns or where
+/// another transcript starts inside one of its exons, the transcripts wholly on EACH side hold at least 10 times the reads of those that
+/// cross; only spliced transcripts of the strand that share an exon base with it count. (2) A gene_id whose transcripts then fall into
+/// pieces without a common exon base is split: the piece with the most-read transcript keeps the id, the others get `<id>.rg<k>`.
+pub fn separate_loci(gtf: &str, out: &str) -> Result<()> {
+    const TIMES: i64 = 10;
+    const SHORT: i64 = 30; // a shorter gap is a deletion, not an intron
+    const BIN: i64 = 2000;
+    let text = read_text(gtf)?;
+    let ex = exons(&text, |_| true)?;
+    let (mut reads, mut gene): (HashMap<(&str, &str, &str), i64>, HashMap<(&str, &str, &str), &str>) = Default::default();
+    for l in text.lines() {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() > 8 && f[2] == "transcript" {
+            let k = (f[0], f[6], tid(f[8])?);
+            reads.insert(k, quoted(f[8], " reads \"").and_then(|n| n.parse().ok()).unwrap_or(1).max(1));
+            if let Some(g) = quoted(f[8], "gene_id \"") {
+                gene.insert(k, g);
+            }
+        }
+    }
+    let n_reads = |k| reads.get(k).copied().unwrap_or(1);
+    let introns = |e: &[Iv]| introns_of(e).filter(|(a, b)| b - a >= SHORT).collect::<Chain>();
+    let tx: Vec<_> = ex.iter().filter(|(_, e)| !introns(e).is_empty()).collect();
+    let bins = |(a, b): Iv| a / BIN..=b / BIN;
+    let mut at: HashMap<(&str, &str, i64), Vec<(Iv, usize)>> = HashMap::default();
+    for (i, (k, e)) in tx.iter().enumerate() {
+        e.iter().for_each(|&x| bins(x).for_each(|z| at.entry((k.0, k.1, z)).or_default().push((x, i))));
+    }
+    let weak = |(k, e): &(&(&str, &str, &str), &Vec<Iv>)| {
+        let mut near: HashSet<usize> = HashSet::default();
+        for &x in e.iter() {
+            for (y, i) in bins(x).filter_map(|z| at.get(&(k.0, k.1, z))).flatten() {
+                if y.0 < x.1 && x.0 < y.1 {
+                    near.insert(*i);
+                }
+            }
+        }
+        // (position, reads up to and including it), over the starts and over the ends
+        let sums = |end: bool| {
+            let mut v: Vec<Iv> = near.iter().map(|&i| (if end { tx[i].1[tx[i].1.len() - 1].1 } else { tx[i].1[0].0 }, n_reads(tx[i].0))).collect();
+            v.sort_unstable();
+            let mut n = 0;
+            v.iter_mut().for_each(|x| { n += x.1; x.1 = n });
+            v
+        };
+        let (starts, ends) = (sums(false), sums(true));
+        let below = |v: &[Iv], p: i64| v.partition_point(|x| x.0 < p).checked_sub(1).map_or(0, |i| v[i].1);
+        let all = ends[ends.len() - 1].1;
+        let inside = starts.iter().map(|s| (s.0, s.0)).filter(|p| e.iter().any(|x| x.0 < p.0 && p.0 < x.1));
+        // nothing in `near` lies wholly inside an intron of e, so what ends by b also starts before a
+        introns(e).into_iter().chain(inside).any(|(a, b)| {
+            let (left, started) = (below(&ends, b + 1), below(&starts, a));
+            (started - left) * TIMES <= left.min(all - started)
+        })
+    };
+    let gone: HashSet<(&str, &str, &str)> = tx.par_iter().filter(|t| weak(t)).map(|t| *t.0).collect();
+
+    let mut genes: IndexMap<(&str, &str), Vec<(&(&str, &str, &str), &Vec<Iv>)>> = IndexMap::default();
+    for (k, e) in ex.iter().filter(|(k, _)| !gone.contains(*k)) {
+        if let Some(g) = gene.get(k) {
+            genes.entry((k.0, g)).or_default().push((k, e));
+        }
+    }
+    let mut used: HashSet<String> = gene.values().map(|g| g.to_string()).collect();
+    let mut renamed: HashMap<(&str, &str, &str), String> = HashMap::default();
+    let mut split = 0;
+    for ((_, g), ts) in &genes {
+        let mut up: Vec<usize> = (0..ts.len()).collect();
+        let mut iv: Vec<(&str, Iv, usize)> = ts.iter().enumerate().flat_map(|(i, (k, e))| e.iter().map(move |&x| (k.1, x, i))).collect();
+        iv.sort_unstable();
+        let mut last = iv[0];
+        for &x in &iv[1..] {
+            if x.0 == last.0 && x.1 .0 < last.1 .1 {
+                rustle::uf_union(&mut up, x.2, last.2);
+            }
+            if x.0 != last.0 || x.1 .1 > last.1 .1 {
+                last = x;
+            }
+        }
+        let root: Vec<usize> = (0..ts.len()).map(|i| rustle::uf_find(&mut up, i)).collect();
+        let span = |i: usize| ts[i].1[ts[i].1.len() - 1].1 - ts[i].1[0].0;
+        let keep = root[(0..ts.len()).max_by_key(|&i| (n_reads(ts[i].0), span(i), std::cmp::Reverse(i))).unwrap()];
+        let mut names: HashMap<usize, String> = HashMap::default();
+        for i in (0..ts.len()).filter(|&i| root[i] != keep) {
+            let n = names.entry(root[i]).or_insert_with(|| {
+                let n = (2..).map(|k| format!("{g}.rg{k}")).find(|n| !used.contains(n)).unwrap();
+                used.insert(n.clone());
+                n
+            });
+            renamed.insert(*ts[i].0, n.clone());
+        }
+        split += usize::from(!names.is_empty());
+    }
+    let mut w = create(out)?;
+    for l in text.split_inclusive('\n') {
+        let f: Vec<&str> = l.split('\t').collect();
+        let k = if f.len() > 8 { quoted(f[8], TID).map(|t| (f[0], f[6], t)) } else { None };
+        if k.is_some_and(|k| gone.contains(&k)) {
+            continue;
+        }
+        match k.and_then(|k| Some((gene.get(&k)?, renamed.get(&k)?))) {
+            Some((g, n)) => w.write_all(l.replacen(&format!("gene_id \"{g}\""), &format!("gene_id \"{n}\""), 1).as_bytes())?,
+            None => w.write_all(l.as_bytes())?,
+        }
+    }
+    w.flush()?;
+    println!("separate-loci: {} transcripts that join two loci with under a tenth of the reads of each removed, {split} gene ids split", gone.len());
+    Ok(())
+}
+
 // ---- tools/long_intron_rival.py ----
 
 const LONG: i64 = 200_000;
@@ -831,6 +942,42 @@ mod tests {
         std::fs::write(p("i.gtf"), &gtf).unwrap();
         contained(&p("i.gtf"), &p("o.gtf")).unwrap();
         assert_eq!(rustle::read_text(&p("o.gtf")).unwrap(), gtf.split_inclusive('\n').filter(|l| !l.contains("GONE")).collect::<String>());
+    }
+
+    #[test]
+    fn separate_loci_drops_weak_links_and_splits_the_gene() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        let tx = |g: &str, t: &str, s: &str, reads: i64, ex: &[Iv]| {
+            let at = format!("gene_id \"{g}\"; transcript_id \"{t}\"; reads \"{reads}\";");
+            format!("c\tx\ttranscript\t{}\t{}\t.\t{s}\t.\t{at}\n", ex[0].0, ex[ex.len() - 1].1) + &ex.iter().map(|(a, b)| format!("c\tx\texon\t{a}\t{b}\t.\t{s}\t.\t{at}\n")).collect::<String>()
+        };
+        let (a, b) = ([(101, 200), (301, 400)], [(1101, 1200), (1301, 1400)]);
+        let over_intron = [(101, 200), (301, 400), (1101, 1200), (1301, 1400)];
+        let through_exon = [(101, 200), (301, 1200), (1301, 1400)];
+        let run = |gtf: &str| {
+            std::fs::write(p("i.gtf"), gtf).unwrap();
+            separate_loci(&p("i.gtf"), &p("o.gtf")).unwrap();
+            read_text(&p("o.gtf")).unwrap()
+        };
+        for link in [&over_intron[..], &through_exon[..]] {
+            for s in ["+", "-"] {
+                // 2 crossing reads against 20 and 30: under a tenth of each side; the smaller piece gets a name nobody has
+                let other = tx("G.rg2", "other", s, 1, &[(9001, 9100)]);
+                let got = run(&(tx("G", "a", s, 20, &a) + &tx("G", "link", s, 2, link) + &tx("G", "b", s, 30, &b) + &other));
+                assert_eq!(got, tx("G.rg3", "a", s, 20, &a) + &tx("G", "b", s, 30, &b) + &other);
+                // one read short on one side, or a second crossing transcript: enough evidence, nothing changes
+                for extra in ["", "more"] {
+                    let n = if extra.is_empty() { 19 } else { 20 };
+                    let g = tx("G", "a", s, n, &a) + &tx("G", "link", s, 2, link) + &tx("G", "b", s, 30, &b) + &if extra.is_empty() { String::new() } else { tx("G", "more", s, 1, &over_intron) };
+                    assert_eq!(run(&g), g);
+                }
+            }
+        }
+        // the link was lost earlier: the id is split; the other strand and unspliced models do not count as a side
+        assert_eq!(run(&(tx("G", "a", "+", 5, &a) + &tx("G", "b", "+", 3, &b))), tx("G", "a", "+", 5, &a) + &tx("G.rg2", "b", "+", 3, &b));
+        let g = tx("G", "link", "+", 2, &over_intron) + &tx("H", "a", "-", 90, &a) + &tx("I", "one", "+", 90, &[(1101, 1200)]) + &tx("G", "a2", "+", 90, &a);
+        assert_eq!(run(&g), g);
     }
 
     #[test]

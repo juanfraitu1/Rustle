@@ -2371,6 +2371,12 @@ also has, and `RUSTLE_PARTNER_DROP=1` drops the transcripts of at most two reads
 their introns) and does not. Testis with a cell line, five apes, human and mouse, both directions: correct transcripts +0.1 to +5.6 %,
 precision -0.0006 to +0.0185, by two annotations. Not for any pair: human stem-cell lines lost up to 0.034 precision.
 
+A tenth default (2026-12-29, user, row 2683; `RUSTLE_SEPARATE_LOCI=0` off) keeps neighbouring loci apart. A spliced transcript that crosses from one locus into
+the next is dropped when the transcripts lying wholly on each side have at least 10 times the reads that cross, and a `gene_id` whose
+transcripts then share no exon base becomes one id per piece (`.rg<k>`). In 18 libraries not used to find the rule, gene ids holding two
+annotated loci fall from 439 to 323; 32 loci gain a second id; at most 0.18 % of the annotated transcripts are lost, and 8 % of those with
+an annotated readthrough intron. Switch it off when rare readthrough transcripts are the subject.
+
 A ninth default (2026-12-29, user, row 2682; `RUSTLE_CONTAINED=0` off) drops a transcript of fewer than 5 reads that lies wholly inside a
 longer one: its introns are a run of the longer one's, and where it is cut short it ends inside an exon of it. Such reads come from broken
 molecules. In 18 libraries not used to find the rule it removes 12 unannotated transcripts for each annotated one, and at most 0.09 % of

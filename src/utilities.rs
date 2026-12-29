@@ -527,6 +527,9 @@ pub enum Cmd {
     Misaligned { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
     /// GTF without the transcripts of fewer than 5 reads that lie wholly inside a longer one (register 2682, RUSTLE_CONTAINED)
     Contained { gtf: String, out: String },
+    /// GTF without the transcripts that join two loci with under a tenth of the reads of each, and with one gene_id per separate piece
+    /// (register 2683, RUSTLE_SEPARATE_LOCI)
+    SeparateLoci { gtf: String, out: String },
     /// IN.gtf + one single-exon model per place of unspliced reads that are spliced like a gene elsewhere (register 1995,
     /// RUSTLE_UNSPLICED_RELATIVES=1).rs).
     UnsplicedRelatives { gtf: String, bam: String, table: String, out: String, #[arg(default_value_t = 4)] threads: usize },
@@ -709,6 +712,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::TemplateSwitch { gtf, fasta, out, min } => gtf_filters::template_switch(&gtf, &fasta, &out, min),
         Cmd::Misaligned { gtf, bam, out, threads } => gtf_filters::misaligned(&gtf, &bam, &out, threads),
         Cmd::Contained { gtf, out } => gtf_filters::contained(&gtf, &out),
+        Cmd::SeparateLoci { gtf, out } => gtf_filters::separate_loci(&gtf, &out),
         Cmd::UnsplicedRelatives { gtf, bam, table, out, threads } => gtf_filters::unspliced_relatives(&gtf, &bam, &table, &out, threads),
     }
 }
