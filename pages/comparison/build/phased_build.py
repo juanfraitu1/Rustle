@@ -44,4 +44,10 @@ for k in ('path','tools','method'):
 s,n=re.subn(r'<script>\n\{ // "From GTF to reads" tab.*?\n\}\n</script>\n?','',s,flags=re.S); assert n==1   # drawings of the cut view
 rep(' (Method tab)','',s.count(' (Method tab)'))
 rep('One fresh human sample with both parents assembled. Every tool reads the same primary alignments.','One fresh human sample (HG03050) with both parents assembled. Every tool reads the same primary alignments. A site is real when exactly one parent carries the changed base; for every tool, sites are judged only inside Rustle’s callable spans.')
+# user 2026-12-29: first the two copies of a gene, drawn; the comparison of the tools behind it
+import copies_view
+rep('<h1>Phasing long RNA reads: Rustle, FLAIR2, IsoPhase, HapIso</h1>','<h1>Phasing: which parent does each RNA read come from?</h1>')
+lede=re.search(r'\n<p class="lede">(.*?)</p>',s,re.S); rep(lede[0],''); lede='<p class="cap">'+lede[1]+'</p>'
+rep('<a href="#whole" data-t="whole">Whole sample</a><a href="#panel" data-t="panel">Gene panel</a>','<a href="#copies" data-t="copies">Both copies of a gene</a><a href="#whole" data-t="whole">Tools compared: whole sample</a><a href="#panel" data-t="panel">Tools compared: gene panel</a>')
+rep('<section id="v-panel">','<section id="v-panel">'+lede); rep('<section id="v-whole">',copies_view.view+'\n<section id="v-whole">'+lede); rep('</style>',copies_view.css+'</style>')
 open(sys.argv[1],'w').write(s)

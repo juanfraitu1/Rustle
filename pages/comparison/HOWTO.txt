@@ -94,3 +94,6 @@ Phasing, rerun of 28 Dec 2026 (Rustle 2969cfae, workspace pages_runs_2026-12-28/
   3_tools.sbatch (stored FLAIR2, IsoPhase and HapIso runs judged inside today's callable spans; the panel keeps its genes, two NPIPB copies have no callable span now), 4_missed.sbatch (sites without a call; mpileup -q 20 -Q 0 -B),
   collect.py and tables.py. The one-copy part of one_copy.json and the chrX / chrY sets of results.json are not shown on the page and are still those of 21 Dec.
   Rerun of 29 Dec 2026 at 719624c0 (workspace pages_runs_2026-12-29b/rest), same jobs: the callable spans grew (76.4 to 79.0 Mb), so FLAIR2 and IsoPhase, judged inside them, change too.
+  First view 'Both copies of a gene' (30 Dec 2026): build/copies_view.py from tables/phased/copies.json. After 2_phase.sbatch dev: jobs/phased/5_both.sbatch BASE OUT (reads against each parent's assembly, both.py; 3 min on
+  104 cores), then copies.py (examples and splice sites, 15 s, needs pysam; arguments in its first line), copy OUT/copies.json to tables/phased. Rules, and what was changed after the first look, are in the heads of both.py and copies.py.
+  Run folder: workspace phase_both_2026-12-29 (from pages_runs_2026-12-29b). A rerun of 2_phase.sbatch needs both steps again, or this view and the tool views show different runs.
