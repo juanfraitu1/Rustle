@@ -665,6 +665,7 @@
 #   RUSTLE_MISALIGNED          unset = 1 (DEFAULT since 2026-12-29, user, row 2678; 0 = off): PREFIX.final.gtf loses the transcripts of one intron with an alignment error within 3 bases of it in every read
 #   RUSTLE_CONTAINED           unset = 1 (DEFAULT since 2026-12-29, user, row 2682; 0 = off): PREFIX.final.gtf loses the transcripts of fewer than 5 reads that lie wholly inside a longer one (pieces of broken molecules)
 #   RUSTLE_SEPARATE_LOCI       unset = 1 (DEFAULT since 2026-12-29, user, row 2683; 0 = off): PREFIX.final.gtf loses the transcripts that join two loci with under a tenth of the reads of each, and a gene_id in separate pieces is split
+#   RUSTLE_PRIMED_PIECES       unset = 1 (DEFAULT since 2026-12-29, user, row 2684; 0 = off): in a library with much priming inside the RNA (measured on its own transcripts) PREFIX.final.gtf loses the pieces of longer transcripts that end before genomic A's or start inside an exon
 #   RUSTLE_TEMPLATE_SWITCH     unset = 1 (DEFAULT since 2026-12-25, user, row 2631; 0 = off): PREFIX.final.gtf loses the transcripts of one intron with a direct repeat of >= 10 bases at its edges
 #   RUSTLE_LONG_INTRON_RIVAL   unset = 1 (DEFAULT since 2026-12-19, user, row 2511; 0 = off): PREFIX.final.gtf loses the transcripts carrying an intron > 200 kb
 #                         when >= half of its primary reads have another record within AS 10 without one (a shorter splice or
@@ -1599,6 +1600,7 @@ case "${RUSTLE_GTF_COUNTS:-2}" in 0|1|2) ;; *) echo "[rustle_pipeline] RUSTLE_GT
 case "${RUSTLE_MISALIGNED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_MISALIGNED must be 0 or 1 (got '$RUSTLE_MISALIGNED')" >&2; exit 2 ;; esac
 case "${RUSTLE_CONTAINED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_CONTAINED must be 0 or 1 (got '$RUSTLE_CONTAINED')" >&2; exit 2 ;; esac
 case "${RUSTLE_SEPARATE_LOCI:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_SEPARATE_LOCI must be 0 or 1 (got '$RUSTLE_SEPARATE_LOCI')" >&2; exit 2 ;; esac
+case "${RUSTLE_PRIMED_PIECES:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_PRIMED_PIECES must be 0 or 1 (got '$RUSTLE_PRIMED_PIECES')" >&2; exit 2 ;; esac
 case "${RUSTLE_PARTNER_DROP:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_PARTNER_DROP must be 0 or 1 (got '$RUSTLE_PARTNER_DROP')" >&2; exit 2 ;; esac
 [ "${RUSTLE_PARTNER_DROP:-0}" = 0 ] || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] || { echo "[rustle_pipeline] RUSTLE_PARTNER_DROP=1 needs --partners (other libraries of the species)" >&2; exit 2; }
 case "${RUSTLE_TEMPLATE_SWITCH:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_TEMPLATE_SWITCH must be 0 or 1 (got '$RUSTLE_TEMPLATE_SWITCH')" >&2; exit 2 ;; esac
@@ -2511,6 +2513,15 @@ final_separate_loci() {
     mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.separate_loci.log") in $OUT.final.gtf"
   else rm -f "$t"; say "assemble: WARNING the separate-loci step failed (see $OUT.separate_loci.log); $OUT.final.gtf is as before"; fi
 }
+# RUSTLE_PRIMED_PIECES (DEFAULT 1 since 2026-12-29, user, row 2684; 0 = off): when at least 0.15 of the pieces of longer transcripts that miss the 3' part end before 12+ genomic A's, $OUT.final.gtf loses the pieces that end before A's
+# or start inside an exon of the longer one with few reads against it. Any other library is left alone. A failure leaves $OUT.final.gtf as it was.
+final_primed_pieces() {
+  [ "${RUSTLE_PRIMED_PIECES:-1}" = 1 ] || return 0
+  local t="$OUT.final.gtf.pp.tmp"
+  if rs_run primed-pieces "$OUT.final.gtf" "$FASTA" "$t" > "$OUT.primed_pieces.log" 2>&1 && [ -s "$t" ]; then
+    mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.primed_pieces.log") from $OUT.final.gtf"
+  else rm -f "$t"; say "assemble: WARNING the primed-pieces filter failed (see $OUT.primed_pieces.log); $OUT.final.gtf keeps them"; fi
+}
 # RUSTLE_FINAL_ENDS=3|5|both (DEFAULT both since 2026-12-15, user, row 2427; opt-in 2026-12-14): the supported-end rule of stage_ends on $OUT.final.gtf, last, so the rescued and
 # one-read models get it too. No second 3' models here (no genome passed). A failure leaves $OUT.final.gtf as it was.
 final_ends() {
@@ -2717,6 +2728,7 @@ layered_report() {
     final_misaligned
     final_contained
     final_separate_loci
+    final_primed_pieces
     gtf_tpm "$OUT.final.gtf"
     final_nmd
     ranked_list   # tier 1 = this final.gtf, after the ends, ptc and non-canonical steps
@@ -4154,6 +4166,7 @@ merged_env() {
   printf 'misaligned=%s\n' "${RUSTLE_MISALIGNED:-1}"   # written for the default too: a record without the line is from before the filter, and that run is redone
   printf 'contained=%s\n' "${RUSTLE_CONTAINED:-1}"   # as misaligned
   printf 'separate_loci=%s\n' "${RUSTLE_SEPARATE_LOCI:-1}"   # as misaligned
+  printf 'primed_pieces=%s\n' "${RUSTLE_PRIMED_PIECES:-1}"   # as misaligned
   if [ "${RUSTLE_PARTNER_DROP:-0}" != 0 ]; then printf 'partner_drop=%s\n' "$RUSTLE_PARTNER_DROP"; fi
   if [ "${RUSTLE_TEMPLATE_SWITCH:-1}" != 1 ]; then printf 'template_switch=%s\n' "$RUSTLE_TEMPLATE_SWITCH"; fi
   if [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" != 1 ]; then printf 'long_intron_rival=%s\n' "$RUSTLE_LONG_INTRON_RIVAL"; fi

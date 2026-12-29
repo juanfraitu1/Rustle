@@ -557,6 +557,103 @@ pub fn contained(gtf: &str, out: &str) -> Result<()> {
     Ok(())
 }
 
+/// OUT = GTF without the pieces of a longer transcript that priming inside the RNA or broken molecules made, in a library where priming is
+/// common (register 2684). A piece = its introns are a contiguous run of a longer transcript's on the same strand. The library counts as
+/// primed when at least 50 pieces miss the 3' part and at least 0.15 of these have 12 or more A's in the 20 genome bases after their end;
+/// otherwise OUT = GTF. Dropped, by reads against the longer transcript's:
+/// - the 5' part alone is missing, the start lies inside the longer one's exon, under 3 times its reads;
+/// - the 3' part is missing, 12 or more A's follow, no polyA signal before the end, under 3 times its reads;
+/// - the 3' part is missing, every cut end lies inside the longer one's exons, 8 or more A's follow, under 10 times its reads.
+///
+/// The last two spare what the read-end rescue kept (`rescued "ends_..."`). A transcript without a `reads` value is kept.
+pub fn primed_pieces(gtf: &str, fasta: &str, out: &str) -> Result<()> {
+    const PIECES: usize = 50;
+    const SHARE: f64 = 0.15;
+    #[derive(Default)]
+    struct Piece {
+        cut3: bool,    // some longer transcript goes on past the 3' end
+        past3: i64,    // most reads of these
+        inside3: i64,  // most reads of those that also cover both cut ends
+        inside5: i64,  // most reads of those that share the 3' side and cover the start
+        a: usize,      // A's in the 20 bases after the 3' end
+        signal: bool,  // AATAAA or ATTAAA 10 to 35 bases before it
+    }
+    let text = read_text(gtf)?;
+    let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta} (+ .fai)"))?;
+    let ex = exons(&text, |_| true)?;
+    let mut info: HashMap<(&str, &str, &str), (i64, bool)> = HashMap::default(); // reads, kept by the read-end rescue
+    for l in text.lines() {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() > 8 && f[2] == "transcript" {
+            if let Some(n) = quoted(f[8], " reads \"").and_then(|n| n.parse().ok()) {
+                info.insert((f[0], f[6], tid(f[8])?), (n, quoted(f[8], " rescued \"").is_some_and(|r| r.starts_with("ends"))));
+            }
+        }
+    }
+    let mut at: HashMap<(&str, &str, Iv), Vec<(&[Iv], usize, i64)>> = HashMap::default(); // intron -> exons of its transcripts, its place there, their reads
+    for (k, e) in &ex {
+        for (i, x) in introns_of(e).enumerate() {
+            at.entry((k.0, k.1, x)).or_default().push((e, i, info.get(k).map_or(0, |v| v.0)));
+        }
+    }
+    let piece = |c: &str, s: &str, e: &[Iv]| -> Result<Option<Piece>> {
+        let (n, minus) = (e.len(), s == "-");
+        let (mut p, mut any) = (Piece::default(), false);
+        let Some(first) = introns_of(e).next() else { return Ok(None) };
+        for &(q, i, reads) in &at[&(c, s, first)] {
+            let j = i + n; // q[i..j] would be the exons of e
+            if q.len() <= n || j > q.len() || !introns_of(e).eq(introns_of(&q[i..j])) {
+                continue;
+            }
+            any = true;
+            let left = (i > 0, i == 0 || e[0].0 >= q[i].0); // introns missing on this side; the end covered there
+            let right = (j < q.len(), j == q.len() || e[n - 1].1 <= q[j - 1].1);
+            let (five, three) = if minus { (right, left) } else { (left, right) };
+            if three.0 {
+                p.cut3 = true;
+                p.past3 = p.past3.max(reads);
+                if three.1 && five.1 {
+                    p.inside3 = p.inside3.max(reads);
+                }
+            } else if five.1 {
+                p.inside5 = p.inside5.max(reads);
+            }
+        }
+        if !any {
+            return Ok(None);
+        }
+        let end = if minus { e[0].0 } else { e[n - 1].1 };
+        let get = |a: i64, b: i64| fa.fetch(c, a, b).map(|s| s.to_ascii_uppercase()).with_context(|| format!("contig {c} is not in {fasta}"));
+        let has = |s: &[u8], m: [&[u8]; 2]| s.windows(6).any(|w| m.contains(&w));
+        (p.a, p.signal) = if minus {
+            (get(end - 20, end)?.iter().filter(|b| **b == b'T').count(), has(&get(end + 4, end + 36)?, [b"TTTATT", b"TTTAAT"]))
+        } else {
+            (get(end, end + 20)?.iter().filter(|b| **b == b'A').count(), has(&get(end - 36, end - 4)?, [b"AATAAA", b"ATTAAA"]))
+        };
+        Ok(Some(p))
+    };
+    let mut pieces = Vec::new();
+    for (k, e) in &ex {
+        if let Some(p) = piece(k.0, k.1, e)? {
+            pieces.push((k, p));
+        }
+    }
+    let cut = pieces.iter().filter(|(_, p)| p.cut3).count();
+    let share = pieces.iter().filter(|(_, p)| p.cut3 && p.a >= 12).count() as f64 / cut.max(1) as f64;
+    let primed = cut >= PIECES && share >= SHARE;
+    let gone: HashSet<(&str, &str)> = pieces.iter().filter(|(k, p)| {
+        primed && info.get(*k).is_some_and(|&(n, rescued)| {
+            n < 3 * p.inside5 || !rescued && (p.a >= 12 && !p.signal && n < 3 * p.past3 || p.a >= 8 && n < 10 * p.inside3)
+        })
+    }).map(|(k, _)| (k.0, k.2)).collect();
+    write_without(&text, out, |l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
+    })?;
+    println!("primed-pieces: {} pieces of a longer transcript removed ({share:.2} of {cut} pieces cut at the 3' side end before A's: the library {} primed)", gone.len(), if primed { "is" } else { "is not" });
+    Ok(())
+}
+
 /// OUT = GTF with separate loci kept apart (register 2683). (1) A spliced transcript is dropped when, at one of its introns or where
 /// another transcript starts inside one of its exons, the transcripts wholly on EACH side hold at least 10 times the reads of those that
 /// cross; only spliced transcripts of the strand that share an exon base with it count. (2) A gene_id whose transcripts then fall into
@@ -942,6 +1039,55 @@ mod tests {
         std::fs::write(p("i.gtf"), &gtf).unwrap();
         contained(&p("i.gtf"), &p("o.gtf")).unwrap();
         assert_eq!(rustle::read_text(&p("o.gtf")).unwrap(), gtf.split_inclusive('\n').filter(|l| !l.contains("GONE")).collect::<String>());
+    }
+
+    #[test]
+    fn primed_pieces_go_in_a_primed_library_only() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        const STEP: i64 = 2000; // one place per case: a longer transcript of 10 reads and the case
+        let long = [(100, 200), (300, 400), (500, 600), (900, 1000), (1100, 1200)];
+        // 12 A's follow 550 and 750 (a signal stands before 750), 8 follow 580 and 650; on the minus strand 12 follow 350
+        let mut place = vec![b'C'; STEP as usize];
+        for (a, n, b) in [(550, 12, b'A'), (580, 8, b'A'), (650, 8, b'A'), (750, 12, b'A'), (330, 12, b'T')] {
+            place[a..a + n].fill(b);
+        }
+        place[730..736].copy_from_slice(b"AATAAA");
+        let len = 20 * STEP;
+        std::fs::write(p("g.fa"), format!(">c\n{}\n", String::from_utf8(place.repeat(20)).unwrap())).unwrap();
+        std::fs::write(p("g.fa.fai"), format!("c\t{len}\t3\t{len}\t{}\n", len + 1)).unwrap();
+        let tx = |k: i64, t: &str, s: &str, more: &str, ex: &[Iv]| {
+            let line = |kind: &str, a: i64, b: i64| format!("c\tx\t{kind}\t{}\t{}\t.\t{s}\t.\ttranscript_id \"{t}\";{more}\n", k * STEP + a + 1, k * STEP + b);
+            line("transcript", ex[0].0, ex[ex.len() - 1].1) + &ex.iter().map(|&(a, b)| line("exon", a, b)).collect::<String>()
+        };
+        let cases: [(&str, &str, &str, &[Iv]); 14] = [
+            ("GONE_start_inside", "+", " reads \"29\";", &[(520, 600), (900, 1000), (1100, 1250)]),
+            ("start_inside_30_reads", "+", " reads \"30\";", &[(520, 600), (900, 1000), (1100, 1200)]),
+            ("own_start", "+", " reads \"2\";", &[(499, 600), (900, 1000), (1100, 1200)]),
+            ("GONE_ends_inside_8_As", "+", " reads \"99\";", &[(100, 200), (300, 400), (500, 580)]),
+            ("ends_inside_100_reads", "+", " reads \"100\";", &[(100, 200), (300, 400), (500, 580)]),
+            ("GONE_own_start_12_As", "+", " reads \"29\";", &[(290, 400), (500, 550)]),
+            ("own_start_12_As_30_reads", "+", " reads \"30\";", &[(290, 400), (500, 550)]),
+            ("rescued", "+", " reads \"2\"; rescued \"ends_ism\";", &[(300, 400), (500, 550)]),
+            ("in_intron_8_As", "+", " reads \"2\";", &[(300, 400), (500, 650)]),
+            ("in_intron_signal", "+", " reads \"2\";", &[(300, 400), (500, 750)]),
+            ("no_reads_given", "+", "", &[(300, 400), (500, 550)]),
+            ("one_exon", "+", " reads \"2\";", &[(100, 200)]),
+            ("GONE_minus_end", "-", " reads \"9\";", &[(350, 400), (500, 600), (900, 1000), (1100, 1200)]),
+            ("GONE_minus_start", "-", " reads \"9\";", &[(100, 200), (300, 400), (500, 560)]),
+        ];
+        let gtf: String = (0..).zip(&cases).map(|(k, (t, s, more, ex))| tx(k, &format!("long{k}"), s, " reads \"10\";", &long) + &tx(k, t, s, more, ex)).collect();
+        let run = |gtf: &str| {
+            std::fs::write(p("i.gtf"), gtf).unwrap();
+            primed_pieces(&p("i.gtf"), &p("g.fa"), &p("o.gtf")).unwrap();
+            rustle::read_text(&p("o.gtf")).unwrap()
+        };
+        assert_eq!(run(&gtf), gtf); // under 50 pieces: not judged
+        // 50 more pieces cut at the 3' end, too well supported to go: before A's, then not
+        let fill = |end: i64| tx(15, "long15", "+", " reads \"1\";", &long) + &(0..50).map(|i| tx(15, &format!("f{i}"), "+", " reads \"500\";", &[(300, 400), (500, end)])).collect::<String>();
+        let (primed, clean) = (gtf.clone() + &fill(550), gtf + &fill(530));
+        assert_eq!(run(&primed), primed.split_inclusive('\n').filter(|l| !l.contains("GONE")).collect::<String>());
+        assert_eq!(run(&clean), clean);
     }
 
     #[test]

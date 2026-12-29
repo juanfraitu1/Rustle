@@ -2377,6 +2377,11 @@ transcripts then share no exon base becomes one id per piece (`.rg<k>`). In 18 l
 annotated loci fall from 439 to 323; 32 loci gain a second id; at most 0.18 % of the annotated transcripts are lost, and 8 % of those with
 an annotated readthrough intron. Switch it off when rare readthrough transcripts are the subject.
 
+An eleventh default (2026-12-29, user, row 2684; `RUSTLE_PRIMED_PIECES=0` off): in a library where the primer often bound inside the RNA, the pieces of longer transcripts that this and
+broken molecules leave are dropped: they end before genomic A's, or start inside an exon of the longer transcript, with few reads against it. Whether a library is
+primed is measured on its own transcripts; any other library stays as it is. In 22 such human, ape and mouse libraries it removes 24 unannotated transcripts for each
+annotated one, precision rises by 0.004 to 0.031, and at most 0.72 % of the annotated transcripts are lost (up to 3.2 % by the CAT annotation).
+
 A ninth default (2026-12-29, user, row 2682; `RUSTLE_CONTAINED=0` off) drops a transcript of fewer than 5 reads that lies wholly inside a
 longer one: its introns are a run of the longer one's, and where it is cut short it ends inside an exon of it. Such reads come from broken
 molecules. In 18 libraries not used to find the rule it removes 12 unannotated transcripts for each annotated one, and at most 0.09 % of

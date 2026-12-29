@@ -530,6 +530,9 @@ pub enum Cmd {
     /// GTF without the transcripts that join two loci with under a tenth of the reads of each, and with one gene_id per separate piece
     /// (register 2683, RUSTLE_SEPARATE_LOCI)
     SeparateLoci { gtf: String, out: String },
+    /// GTF without the pieces of longer transcripts that priming inside the RNA made, when the library shows such priming (register
+    /// 2684, RUSTLE_PRIMED_PIECES)
+    PrimedPieces { gtf: String, fasta: String, out: String },
     /// IN.gtf + one single-exon model per place of unspliced reads that are spliced like a gene elsewhere (register 1995,
     /// RUSTLE_UNSPLICED_RELATIVES=1).rs).
     UnsplicedRelatives { gtf: String, bam: String, table: String, out: String, #[arg(default_value_t = 4)] threads: usize },
@@ -713,6 +716,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::Misaligned { gtf, bam, out, threads } => gtf_filters::misaligned(&gtf, &bam, &out, threads),
         Cmd::Contained { gtf, out } => gtf_filters::contained(&gtf, &out),
         Cmd::SeparateLoci { gtf, out } => gtf_filters::separate_loci(&gtf, &out),
+        Cmd::PrimedPieces { gtf, fasta, out } => gtf_filters::primed_pieces(&gtf, &fasta, &out),
         Cmd::UnsplicedRelatives { gtf, bam, table, out, threads } => gtf_filters::unspliced_relatives(&gtf, &bam, &table, &out, threads),
     }
 }
