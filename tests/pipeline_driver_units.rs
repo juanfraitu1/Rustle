@@ -185,6 +185,7 @@ fn the_post_step_switches_and_the_cluster_rule_refuse_other_values() {
         ("RUSTLE_ONEREAD", "yes", "RUSTLE_ONEREAD must be 0 or 1"),
         ("RUSTLE_FRAC_RESCUE", "true", "RUSTLE_FRAC_RESCUE must be 0 or 1"),
         ("RUSTLE_MISALIGNED", "yes", "RUSTLE_MISALIGNED must be 0 or 1"),
+        ("RUSTLE_CONTAINED", "yes", "RUSTLE_CONTAINED must be 0 or 1"),
         ("RUSTLE_NONCANON", "yes", "RUSTLE_NONCANON must be u12, track, dominant or unset"),
         ("RUSTLE_END_RESCUE", "on", "RUSTLE_END_RESCUE must be 0 or 1"),
         ("RUSTLE_ONEREAD_MIN_SCORE", "0,25", "RUSTLE_ONEREAD_MIN_SCORE must be a number"),

@@ -663,6 +663,7 @@
 #                         final_tied_fragments); list in PREFIX.tied_fragments.tsv.
 #   RUSTLE_PARTNER_DROP        1 = OPT-IN (row 2635), with --partners: PREFIX.final.gtf loses the transcripts of <= 2 reads a partner library should show and does not
 #   RUSTLE_MISALIGNED          unset = 1 (DEFAULT since 2026-12-29, user, row 2678; 0 = off): PREFIX.final.gtf loses the transcripts of one intron with an alignment error within 3 bases of it in every read
+#   RUSTLE_CONTAINED           unset = 1 (DEFAULT since 2026-12-29, user, row 2682; 0 = off): PREFIX.final.gtf loses the transcripts of fewer than 5 reads that lie wholly inside a longer one (pieces of broken molecules)
 #   RUSTLE_TEMPLATE_SWITCH     unset = 1 (DEFAULT since 2026-12-25, user, row 2631; 0 = off): PREFIX.final.gtf loses the transcripts of one intron with a direct repeat of >= 10 bases at its edges
 #   RUSTLE_LONG_INTRON_RIVAL   unset = 1 (DEFAULT since 2026-12-19, user, row 2511; 0 = off): PREFIX.final.gtf loses the transcripts carrying an intron > 200 kb
 #                         when >= half of its primary reads have another record within AS 10 without one (a shorter splice or
@@ -1595,6 +1596,7 @@ case "${RUSTLE_LONG_INTRON_RIVAL:-1}" in 0|1) ;;
 case "${RUSTLE_GTF_SHARE_TIES:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_SHARE_TIES must be 0 or 1 (got '$RUSTLE_GTF_SHARE_TIES')" >&2; exit 2 ;; esac
 case "${RUSTLE_GTF_COUNTS:-2}" in 0|1|2) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_COUNTS must be 0, 1 or 2 (got '$RUSTLE_GTF_COUNTS')" >&2; exit 2 ;; esac
 case "${RUSTLE_MISALIGNED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_MISALIGNED must be 0 or 1 (got '$RUSTLE_MISALIGNED')" >&2; exit 2 ;; esac
+case "${RUSTLE_CONTAINED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_CONTAINED must be 0 or 1 (got '$RUSTLE_CONTAINED')" >&2; exit 2 ;; esac
 case "${RUSTLE_PARTNER_DROP:-0}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_PARTNER_DROP must be 0 or 1 (got '$RUSTLE_PARTNER_DROP')" >&2; exit 2 ;; esac
 [ "${RUSTLE_PARTNER_DROP:-0}" = 0 ] || [ -n "${RUSTLE_ONEREAD_PARTNERS:-}" ] || { echo "[rustle_pipeline] RUSTLE_PARTNER_DROP=1 needs --partners (other libraries of the species)" >&2; exit 2; }
 case "${RUSTLE_TEMPLATE_SWITCH:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_TEMPLATE_SWITCH must be 0 or 1 (got '$RUSTLE_TEMPLATE_SWITCH')" >&2; exit 2 ;; esac
@@ -2489,6 +2491,15 @@ final_misaligned() {
     mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.misaligned.log") from $OUT.final.gtf"
   else rm -f "$t"; say "assemble: WARNING the misalignment filter failed (see $OUT.misaligned.log); $OUT.final.gtf keeps them"; fi
 }
+# RUSTLE_CONTAINED (DEFAULT 1 since 2026-12-29, user, row 2682; 0 = off): $OUT.final.gtf loses the transcripts of fewer than 5 reads whose introns are a run of a longer transcript's and whose cut ends lie inside
+# its exons: reads of broken molecules, nothing the longer one does not show. A failure leaves $OUT.final.gtf as it was.
+final_contained() {
+  [ "${RUSTLE_CONTAINED:-1}" = 1 ] || return 0
+  local t="$OUT.final.gtf.co.tmp"
+  if rs_run contained "$OUT.final.gtf" "$t" > "$OUT.contained.log" 2>&1 && [ -s "$t" ]; then
+    mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.contained.log") from $OUT.final.gtf"
+  else rm -f "$t"; say "assemble: WARNING the containment filter failed (see $OUT.contained.log); $OUT.final.gtf keeps them"; fi
+}
 # RUSTLE_FINAL_ENDS=3|5|both (DEFAULT both since 2026-12-15, user, row 2427; opt-in 2026-12-14): the supported-end rule of stage_ends on $OUT.final.gtf, last, so the rescued and
 # one-read models get it too. No second 3' models here (no genome passed). A failure leaves $OUT.final.gtf as it was.
 final_ends() {
@@ -2693,6 +2704,7 @@ layered_report() {
     final_partner_drop
     template_switch "$OUT.final.gtf"
     final_misaligned
+    final_contained
     gtf_tpm "$OUT.final.gtf"
     final_nmd
     ranked_list   # tier 1 = this final.gtf, after the ends, ptc and non-canonical steps
@@ -4128,6 +4140,7 @@ merged_env() {
   if [ "${RUSTLE_FAMILY_FRAGMENTS:-0}" != 0 ]; then printf 'family_fragments=%s\n' "$RUSTLE_FAMILY_FRAGMENTS"; fi
   if [ "${RUSTLE_FAMILY_MIN_EXONS:-3}" != 3 ]; then printf 'family_min_exons=%s\n' "$RUSTLE_FAMILY_MIN_EXONS"; fi
   printf 'misaligned=%s\n' "${RUSTLE_MISALIGNED:-1}"   # written for the default too: a record without the line is from before the filter, and that run is redone
+  printf 'contained=%s\n' "${RUSTLE_CONTAINED:-1}"   # as misaligned
   if [ "${RUSTLE_PARTNER_DROP:-0}" != 0 ]; then printf 'partner_drop=%s\n' "$RUSTLE_PARTNER_DROP"; fi
   if [ "${RUSTLE_TEMPLATE_SWITCH:-1}" != 1 ]; then printf 'template_switch=%s\n' "$RUSTLE_TEMPLATE_SWITCH"; fi
   if [ "${RUSTLE_LONG_INTRON_RIVAL:-1}" != 1 ]; then printf 'long_intron_rival=%s\n' "$RUSTLE_LONG_INTRON_RIVAL"; fi

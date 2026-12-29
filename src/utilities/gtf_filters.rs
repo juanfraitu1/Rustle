@@ -522,6 +522,41 @@ pub fn misaligned(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()>
     Ok(())
 }
 
+/// OUT = GTF without the thin transcripts that lie wholly inside a longer one: fewer than 5 reads, introns that are a contiguous run of
+/// the longer one's on the same strand, and every end where introns are missing inside the longer one's exon (register 2682). The
+/// reads come from broken molecules of the longer transcript. A transcript without a `reads` value is kept.
+pub fn contained(gtf: &str, out: &str) -> Result<()> {
+    const READS: i64 = 5;
+    let text = read_text(gtf)?;
+    let ex = exons(&text, |_| true)?;
+    let mut thin: HashSet<(&str, &str, &str)> = HashSet::default();
+    for l in text.lines() {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() > 8 && f[2] == "transcript" && quoted(f[8], " reads \"").and_then(|n| n.parse::<i64>().ok()).is_some_and(|n| n < READS) {
+            thin.insert((f[0], f[6], tid(f[8])?));
+        }
+    }
+    let mut at: HashMap<(&str, &str, Iv), Vec<(&[Iv], usize)>> = HashMap::default(); // intron -> exons of its transcripts, its place there
+    for ((c, s, _), e) in &ex {
+        for (i, x) in introns_of(e).enumerate() {
+            at.entry((c, s, x)).or_default().push((e, i));
+        }
+    }
+    let gone: HashSet<(&str, &str)> = ex.iter().filter(|(k, e)| {
+        let inside = |&(q, i): &(&[Iv], usize)| {
+            let (n, j) = (e.len(), i + e.len()); // q[i..j] would be the exons of e
+            q.len() > n && j <= q.len() && introns_of(e).eq(introns_of(&q[i..j])) && (i == 0 || e[0].0 >= q[i].0) && (j == q.len() || e[n - 1].1 <= q[j - 1].1)
+        };
+        thin.contains(*k) && introns_of(e).next().is_some_and(|x| at[&(k.0, k.1, x)].iter().any(inside))
+    }).map(|(k, _)| (k.0, k.2)).collect();
+    write_without(&text, out, |l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
+    })?;
+    println!("contained: {} transcripts of fewer than {READS} reads that lie inside a longer one removed", gone.len());
+    Ok(())
+}
+
 // ---- tools/long_intron_rival.py ----
 
 const LONG: i64 = 200_000;
@@ -770,6 +805,33 @@ pub fn unspliced_relatives(gtf: &str, bam: &str, table: &str, out: &str, threads
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contained_drops_thin_transcripts_that_lie_inside_a_longer_one() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        let tx = |t: &str, s: &str, reads: &str, ex: &[Iv]| {
+            let at = format!("transcript_id \"{t}\";{reads} matched_reads \"1\";");
+            format!("c\tx\ttranscript\t{}\t{}\t.\t{s}\t.\t{at}\n", ex[0].0, ex[ex.len() - 1].1) + &ex.iter().map(|(a, b)| format!("c\tx\texon\t{a}\t{b}\t.\t{s}\t.\t{at}\n")).collect::<String>()
+        };
+        let long = [(101, 200), (301, 400), (501, 600), (701, 800)];
+        let gtf = [
+            tx("long", "+", " reads \"9\";", &long),
+            tx("GONE_starts_in_exon", "+", " reads \"4\";", &[(301, 400), (501, 600), (701, 900)]), // the shared last exon may run on
+            tx("GONE_both_ends", "+", " reads \"2\";", &[(350, 400), (501, 550)]),
+            tx("own_start", "+", " reads \"4\";", &[(300, 400), (501, 600), (701, 800)]), // one base of its own
+            tx("own_end", "+", " reads \"4\";", &[(101, 200), (301, 401)]),
+            tx("five_reads", "+", " reads \"5\";", &[(350, 400), (501, 600)]),
+            tx("no_reads_given", "+", "", &[(350, 400), (501, 600)]),
+            tx("other_strand", "-", " reads \"2\";", &[(350, 400), (501, 600)]),
+            tx("skips", "+", " reads \"2\";", &[(350, 400), (701, 800)]),
+            tx("one_exon", "+", " reads \"2\";", &[(350, 390)]),
+        ]
+        .concat();
+        std::fs::write(p("i.gtf"), &gtf).unwrap();
+        contained(&p("i.gtf"), &p("o.gtf")).unwrap();
+        assert_eq!(rustle::read_text(&p("o.gtf")).unwrap(), gtf.split_inclusive('\n').filter(|l| !l.contains("GONE")).collect::<String>());
+    }
 
     #[test]
     fn misaligned_drops_one_intron_without_a_well_aligned_read() {

@@ -2371,6 +2371,11 @@ also has, and `RUSTLE_PARTNER_DROP=1` drops the transcripts of at most two reads
 their introns) and does not. Testis with a cell line, five apes, human and mouse, both directions: correct transcripts +0.1 to +5.6 %,
 precision -0.0006 to +0.0185, by two annotations. Not for any pair: human stem-cell lines lost up to 0.034 precision.
 
+A ninth default (2026-12-29, user, row 2682; `RUSTLE_CONTAINED=0` off) drops a transcript of fewer than 5 reads that lies wholly inside a
+longer one: its introns are a run of the longer one's, and where it is cut short it ends inside an exon of it. Such reads come from broken
+molecules. In 18 libraries not used to find the rule it removes 12 unannotated transcripts for each annotated one, and at most 0.09 % of
+the annotated ones; precision rises by up to 0.007.
+
 An eighth default (2026-12-29, user, row 2678; `RUSTLE_MISALIGNED=0` off) drops a transcript of one intron when every read that carries it
 has a mismatch, insertion or deletion within 3 bases of that intron. In 33 real libraries it loses at most 0.075 % of the annotated
 transcripts; precision rises by 0.02 on HG002, 0.01 on human testis A119b and bonobo fibroblasts, and by 0.0004 to 0.005 on the others.
