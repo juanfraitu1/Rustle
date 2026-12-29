@@ -13,6 +13,8 @@
 //! attribute `noncanonical "u12_orf"`. Rows 2447 / 2449: holds on human samples only (mouse and gorilla fail precision).
 //! OUT.introns.bed lists the admitted non-canonical introns: as a junction track (register 2452) it holds in every species
 //! tested (0.52-1.00 annotated, mouse / human / gorilla).
+//!
+//! `rustle noncanon-dominant BASE.gtf BAM FASTA OUT.gtf [THREADS]` (register 2675, opt-in): no second assembly; see `noncanon_dominant`.
 
 use anyhow::{Context, Result};
 use noodles_sam::alignment::record::cigar::op::Kind;
@@ -400,9 +402,226 @@ pub fn noncanon_admit(base: &str, majority: &str, bam: &str, fasta: &str, out: &
     Ok(())
 }
 
+const FLANK: usize = 8; // read bases compared on each side of an intron
+const SAMPLE: usize = 400; // reads compared per intron
+
+/// Mismatches per read after the best move of the intron by 2 or 3 bases to normal splice sites are at least 0.5 fewer (rule A of
+/// register 2674): the aligner put it in the wrong place. `w` = the read bases across the intron, FLANK on each side.
+fn misplaced(g: &Genome, (s, e): Iv, w: &[[u8; 2 * FLANK]]) -> bool {
+    if w.len() < 2 {
+        return false;
+    }
+    let f = FLANK as i64;
+    let mm = |d: i64| {
+        let r = [g.get(s - f, s + d), g.get(e + d, e + f)].concat();
+        w.iter().map(|x| x.iter().zip(&r).filter(|(a, b)| a != b).count()).sum::<usize>() as f64 / w.len() as f64
+    };
+    let here = mm(0);
+    [-3, -2, 2, 3].into_iter().any(|d| g.canon(s + d, e + d).is_some() && mm(d) <= here - 0.5)
+}
+
+#[derive(Default)]
+struct Seen {
+    reads: HashMap<Iv, (u32, u32)>,                      // every intron: primaries, clean ones
+    across: HashMap<Iv, Vec<[u8; 2 * FLANK]>>,           // non-canonical introns: read bases across them
+    chains: HashMap<Vec<Iv>, Vec<(i64, i64)>>,           // chains with a non-canonical intron: start and end of each read
+}
+
+/// The chains of `seen` that rule B keeps, with their reads' ends: 5+ primaries, 2+ normal introns on one strand, no other chain with
+/// the same non-canonical intron has more, and that intron dominates its place (constants of register 2675).
+fn dominant(g: &Genome, seen: &Seen) -> Vec<(char, Vec<Iv>, Vec<(i64, i64)>)> {
+    let mut sorted: Vec<(Iv, u32)> = seen.reads.iter().filter(|(_, n)| n.0 >= 2).map(|(k, n)| (*k, n.0)).collect();
+    sorted.sort_unstable();
+    let mut most: HashMap<Iv, usize> = HashMap::new();
+    let site: HashMap<Iv, Option<char>> = seen.chains.keys().flatten().map(|&(s, e)| ((s, e), g.canon(s, e))).collect();
+    for (ch, r) in &seen.chains {
+        for i in ch.iter().filter(|i| site[*i].is_none()) {
+            let m = most.entry(*i).or_default();
+            *m = r.len().max(*m);
+        }
+    }
+    let holds = |ch: &[Iv], k: usize| {
+        let (s, e) = ch[k];
+        let (n, clean) = seen.reads[&(s, e)];
+        let range = sorted.partition_point(|x| x.0 .0 < s - 200_000)..sorted.partition_point(|x| x.0 .0 < e);
+        let rivals: u32 = sorted[range].iter().filter(|(i, _)| i.1 > s && *i != (s, e)).map(|x| x.1).sum();
+        let beside = [k.checked_sub(1), Some(k + 1)].into_iter().flatten().filter_map(|j| ch.get(j)).map(|i| seen.reads[i].0).max().unwrap_or(0);
+        let (back, fwd) = g.repeat(s, e);
+        n >= rivals && 5 * n >= 4 * beside && 5 * clean >= 4 * n && e - s >= 70 && back + fwd <= 5 && !seen.across.get(&(s, e)).is_some_and(|w| misplaced(g, (s, e), w))
+    };
+    let mut out: Vec<_> = seen.chains.iter().filter_map(|(ch, r)| {
+        let st: Vec<char> = ch.iter().filter_map(|i| site[i]).collect();
+        let odd: Vec<usize> = (0..ch.len()).filter(|&k| site[&ch[k]].is_none()).collect();
+        (r.len() >= 5 && st.len() >= 2 && st.iter().all(|x| *x == st[0]) && odd.iter().all(|&k| r.len() >= most[&ch[k]] && holds(ch, k))).then(|| (st[0], ch.clone(), r.clone()))
+    }).collect();
+    out.sort_unstable();
+    out
+}
+
+/// 20 aligned bases without an insertion or a deletion on both sides of the intron at ops[k].
+fn clean(ops: &[(Kind, i64)], k: usize) -> bool {
+    let run = |it: &mut dyn Iterator<Item = &(Kind, i64)>| it.take_while(|o| matches!(o.0, Kind::Match | Kind::SequenceMatch | Kind::SequenceMismatch)).map(|o| o.1).sum::<i64>() >= 20;
+    run(&mut ops[..k].iter().rev()) && run(&mut ops[k + 1..].iter())
+}
+
+/// The transcripts BASE.gtf lacks because one intron has unusual splice sites, although that intron is what the reads at its place
+/// use (register 2675): OUT.gtf holds them alone, tagged `noncanonical "dominant"`, in the gene of BASE.gtf that shares most introns
+/// (else most exon bases) on their strand, or in one of their own. Ends = median of their reads'.
+pub fn noncanon_dominant(base: &str, bam: &str, fasta: &str, out: &str, threads: usize) -> Result<()> {
+    let fa = rustle::genome::IndexedFasta::open(fasta).with_context(|| format!("open {fasta}"))?;
+    let b = load(base)?;
+    let contigs = super::contigs_of(bam)?;
+    let jobs = super::windows(bam, &contigs, 5_000_000);
+    let parts: Vec<Seen> = rustle::pool(threads)?.install(|| {
+        jobs.par_iter()
+            .map(|&(c, lo, hi)| -> Result<Seen> {
+                let g = Genome { fa: &fa, contig: c };
+                let (mut got, mut site) = (Seen::default(), HashMap::<Iv, bool>::new());
+                super::each_record(bam, c, lo, hi, |rec, start| {
+                    if u16::from(rec.flags()) & 0x904 != 0 {
+                        return Ok(());
+                    }
+                    let (mut p, mut q, mut ops, mut ch) = (start, 0usize, Vec::new(), Vec::new());
+                    for op in rec.cigar().iter() {
+                        let op = op?;
+                        let n = op.len() as i64;
+                        if op.kind() == Kind::Skip {
+                            ch.push(((p, p + n), q, ops.len()));
+                        }
+                        ops.push((op.kind(), n));
+                        p += n * op.kind().consumes_reference() as i64;
+                        q += op.len() * op.kind().consumes_read() as usize;
+                    }
+                    let (mut odd, seq) = (false, rec.sequence());
+                    for &((s, e), q, k) in &ch {
+                        let n = got.reads.entry((s, e)).or_default();
+                        n.0 += 1;
+                        n.1 += clean(&ops, k) as u32;
+                        if *site.entry((s, e)).or_insert_with(|| g.canon(s, e).is_some()) {
+                            continue;
+                        }
+                        odd = true;
+                        let w = got.across.entry((s, e)).or_default();
+                        if w.len() < SAMPLE && q >= FLANK && q + FLANK <= seq.len() {
+                            w.push(std::array::from_fn(|i| seq.get(q - FLANK + i).unwrap_or(b'N')));
+                        }
+                    }
+                    if odd {
+                        got.chains.entry(ch.iter().map(|x| x.0).collect()).or_default().push((start, p));
+                    }
+                    Ok(())
+                })?;
+                Ok(got)
+            })
+            .collect::<Result<_>>()
+    })?;
+    let mut by: indexmap::IndexMap<&str, Seen> = Default::default();
+    for (&(c, _, _), part) in jobs.iter().zip(parts) {
+        let all = by.entry(c).or_default();
+        for (k, v) in part.reads {
+            let n = all.reads.entry(k).or_default();
+            *n = (n.0 + v.0, n.1 + v.1);
+        }
+        for (k, v) in part.across {
+            let w = all.across.entry(k).or_default();
+            w.extend(v.into_iter().take(SAMPLE - w.len().min(SAMPLE)));
+        }
+        for (k, v) in part.chains {
+            all.chains.entry(k).or_default().extend(v);
+        }
+    }
+    let mut near: HashMap<(&str, &str), Vec<(&Tx, &str)>> = HashMap::new();
+    for t in b.values().filter(|t| !t.ex.is_empty()) {
+        if let Some(gene) = rustle::quoted(&t.lines[0], "gene_id \"") {
+            near.entry((&t.contig, &t.strand)).or_default().push((t, gene));
+        }
+    }
+    let (mut text, mut n) = (String::new(), 0usize);
+    for (c, seen) in &by {
+        for (st, ch, mut r) in dominant(&Genome { fa: &fa, contig: c }, seen) {
+            let st = st.to_string();
+            let m = r.len();
+            r.sort_unstable();
+            let start = r[m / 2].0;
+            r.sort_unstable_by_key(|x| x.1);
+            let end = r[m / 2].1;
+            let ex: Vec<Iv> = std::iter::once(start).chain(ch.iter().map(|i| i.1)).zip(ch.iter().map(|i| i.0).chain([end])).collect();
+            let (mut gene, mut score, mut have) = (None, (0, 0), false);
+            for &(t, id) in near.get(&(*c, st.as_str())).into_iter().flatten().filter(|(t, _)| t.ex[0].0 < end && start < t.ex[t.ex.len() - 1].1) {
+                let its = rustle::guide::chain(&t.ex);
+                have |= its == ch;
+                let bases: i64 = t.ex.iter().flat_map(|a| ex.iter().map(move |b| (a.1.min(b.1) - a.0.max(b.0)).max(0))).sum();
+                let sc = (its.iter().filter(|i| ch.contains(i)).count(), bases);
+                if sc > score {
+                    (gene, score) = (Some(id), sc);
+                }
+            }
+            if have {
+                continue;
+            }
+            n += 1;
+            let tid = format!("NC_{c}_{start}_{n}");
+            let a = format!("gene_id \"{}\"; transcript_id \"{tid}\"; reads \"{m}\"; noncanonical \"dominant\";", gene.unwrap_or(&tid));
+            text += &format!("{c}\tRustle\ttranscript\t{}\t{end}\t.\t{st}\t.\t{a}\n", start + 1);
+            for (s, e) in ex {
+                text += &format!("{c}\tRustle\texon\t{}\t{e}\t.\t{st}\t.\t{a}\n", s + 1);
+            }
+        }
+    }
+    std::fs::write(format!("{out}.tmp"), text).with_context(|| format!("write {out}.tmp"))?;
+    std::fs::rename(format!("{out}.tmp"), out).with_context(|| format!("rename {out}.tmp"))?;
+    eprintln!("[noncanon-dominant] {n} transcripts whose unusual intron dominates its place -> {out}");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One gene of four exons; the middle intron is CT-CT. `shift`: the reads belong two bases further right, at an AT-AC intron.
+    fn toy(shift: bool) -> (tempfile::TempDir, String, String) {
+        let d = tempfile::tempdir().unwrap();
+        let mut x = 7u32;
+        let mut g: Vec<u8> = (0..2000).map(|_| { x = x.wrapping_mul(1103515245).wrapping_add(12345); b"ACGT"[(x >> 16) as usize % 4] }).collect();
+        for (s, e, l, r) in [(200, 400, b"GT", b"AG"), (500, 700, b"CT", b"CT"), (800, 1000, b"GT", b"AG")] {
+            g[s..s + 2].copy_from_slice(l);
+            g[e - 2..e].copy_from_slice(r);
+        }
+        g[499] = b'A';
+        g[699] = b'T'; // no direct repeat at the ends
+        g[500 + 200] = b'G';
+        if shift {
+            g[500..504].copy_from_slice(b"CTAT");
+            g[698..702].copy_from_slice(b"GGAC");
+        }
+        let seq = if shift { [&g[100..200], &g[400..502], &g[702..800], &g[1000..1100]].concat() } else { [&g[100..200], &g[400..500], &g[700..800], &g[1000..1100]].concat() };
+        let g = String::from_utf8(g).unwrap();
+        let fa = d.path().join("g.fa");
+        std::fs::write(&fa, format!(">c\n{g}\n")).unwrap();
+        std::fs::write(d.path().join("g.fa.fai"), "c\t2000\t3\t2000\t2001\n").unwrap();
+        let seq = String::from_utf8(seq).unwrap();
+        let sam: String = (0..5).map(|i| format!("r{i}\t0\tc\t101\t60\t100M200N100M200N100M200N100M\t*\t0\t0\t{seq}\t*\n")).collect();
+        let bam = crate::bam_tables::toy_bam(&d.path().join("x.bam"), &format!("@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:c\tLN:2000\n{sam}"));
+        let fa = fa.to_str().unwrap().to_string();
+        (d, bam, fa)
+    }
+
+    #[test]
+    fn a_dominant_unusual_intron_is_kept_and_a_misplaced_one_refused() {
+        let tx = |id: &str, ex: &str| ex.split(' ').map(|e| { let (a, z) = e.split_once('-').unwrap(); format!("c\tx\texon\t{a}\t{z}\t.\t+\t.\tgene_id \"G\"; transcript_id \"{id}\";\n") }).collect::<String>();
+        let run = |shift: bool, base: &str| {
+            let (d, bam, fa) = toy(shift);
+            let (b, o) = (d.path().join("b.gtf"), d.path().join("o.gtf"));
+            std::fs::write(&b, base).unwrap();
+            noncanon_dominant(b.to_str().unwrap(), &bam, &fa, o.to_str().unwrap(), 2).unwrap();
+            std::fs::read_to_string(o).unwrap()
+        };
+        let got = run(false, &tx("t", "101-200 401-500"));
+        assert!(got.starts_with("c\tRustle\ttranscript\t101\t1100\t.\t+\t.\tgene_id \"G\"; ") && got.contains("reads \"5\"; noncanonical \"dominant\";"), "{got}");
+        assert!(got.contains("\texon\t401\t500\t") && got.contains("\texon\t701\t800\t") && got.lines().count() == 5, "{got}");
+        assert_eq!(run(false, &tx("t", "101-200 401-500 701-800 1001-1100")), "", "the assembly has it already");
+        assert_eq!(run(true, ""), "", "two bases further right it is AT-AC and the reads fit better");
+    }
 
     #[test]
     fn u12_needs_donor_and_branch_point() {

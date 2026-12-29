@@ -624,6 +624,8 @@
 #                         non-canonical intron only (`rustle noncanon-regions`, register 2455), and adds to $OUT.final.gtf its transcripts
 #                         whose every non-canonical intron has a U12 donor + branch point, clean strand-voted reads and an ORF across it (`rustle noncanon-admit`);
 #                         track = the same step, but $OUT.final.gtf is left as it is and only the junction track $OUT.noncanon.introns.bed is written
+#                         dominant = opt-in (register 2675, tested on human, ape and mouse libraries): no second assembly; transcripts whose unusual intron is
+#                         what the reads at its place use (see final_dominant)
 #                         (register 2452: holds in mouse, human and gorilla as introns, 0.52-1.00 annotated); u12 writes the track too
 #   RUSTLE_FAMILY_MEMBERS   unset = 0 (off, DEFAULT since 2026-12-28, user, rows 2665 / 2667: 97 % of the added models rest on one read; docs/FAMILIES.md).
 #                         1 = OPT-IN (row 2605, the default from 2026-12-22 to 2026-12-28): PREFIX.final.gtf also holds a model for
@@ -1564,7 +1566,7 @@ case "${RUSTLE_POLISH_JUNCTION_SNAP:=reads}" in
   off|equiv|reads) POLISH="$POLISH --polish-junction-snap $RUSTLE_POLISH_JUNCTION_SNAP" ;;
   *) echo "[rustle_pipeline] RUSTLE_POLISH_JUNCTION_SNAP must be off, equiv or reads (got '$RUSTLE_POLISH_JUNCTION_SNAP')" >&2; exit 2 ;;
 esac
-case "${RUSTLE_NONCANON:-}" in ""|u12|track) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12, track or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac   # refused before any work (see final_noncanon)
+case "${RUSTLE_NONCANON:-}" in ""|u12|track|dominant) ;; *) echo "[rustle_pipeline] RUSTLE_NONCANON must be u12, track, dominant or unset (got '$RUSTLE_NONCANON')" >&2; exit 2 ;; esac   # refused before any work (see final_noncanon)
 # RUSTLE_FAMILY_MEMBERS (row 2605; off by default): a missing tool stops the run
 case "${RUSTLE_FAMILY_MEMBERS:-0}" in 0) ;; 1) _fm=; for v in mmseqs minimap2; do command -v $v > /dev/null || _fm="$_fm $v on PATH"; done
      [ "${RUSTLE_RANKED_LIST:-1}" = 1 ] || _fm="$_fm the ranked list (RUSTLE_RANKED_LIST=0 is set)"
@@ -2479,6 +2481,16 @@ final_ends() {
     mv -f "$OUT.final.ends.tmp.gtf" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.final.ends.log") -> $OUT.final.gtf (RUSTLE_FINAL_ENDS=$which)"
   else rm -f "$OUT.final.ends.tmp.gtf"; say "assemble: WARNING the supported ends of the layered assembly failed (see $OUT.final.ends.log); $OUT.final.gtf keeps its ends"; fi
 }
+# RUSTLE_NONCANON=dominant (OPT-IN, register 2675): $OUT.final.gtf also holds the read chains with an intron without normal splice sites when that intron
+# has at least half of the reads of all introns overlapping it, 5+ reads carry the whole chain, and moving the intron by 2 or 3 bases does not
+# make the reads fit normal sites better (`rustle noncanon-dominant`; one BAM pass). Tag noncanonical "dominant"; list $OUT.dominant.gtf.
+# $OUT.gtf and the families input are never changed; a failure leaves $OUT.final.gtf as it was.
+final_dominant() {
+  rm -f "$OUT.dominant.gtf"; [ "${RUSTLE_NONCANON:-}" = dominant ] || return 0
+  if [ -n "$FASTA" ] && rs_run noncanon-dominant "$OUT.final.gtf" "${RP_SHORTEXONS_FROM:-$BAM}" "$FASTA" "$OUT.dominant.gtf" "${JOB_THREADS:-$THREADS}" > "$OUT.dominant.log" 2>&1; then
+    if final_append "$OUT.dominant.gtf"; then say "assemble: $(tail -1 "$OUT.dominant.log" | sed 's/^[^ ]* //; s/ -> .*//'), appended to $OUT.final.gtf ($OUT.dominant.gtf)"; fi
+  else rm -f "$OUT.dominant.gtf.tmp"; say "assemble: WARNING the unusual-intron step failed (see $OUT.dominant.log; it needs --fasta); $OUT.final.gtf is without it"; fi
+}
 # RUSTLE_NONCANON=u12 (opt-in, register 2449; human-only claim): non-canonical introns with independent evidence. A second
 # First `rustle noncanon-regions` lists the loci where anything can be admitted (non-canonical introns of the primaries passing
 # the read + U12 parts of the rule, padded 200 kb, merged; register 2455); none = nothing to add, no second assembly. Their reads
@@ -2488,7 +2500,7 @@ final_ends() {
 # `rustle noncanon-admit` adds its transcripts the strict output lacks whose every non-canonical intron passes the U12 + ORF
 # rule (src/bam_tables/noncanon.rs). A failure leaves $OUT.final.gtf as it was.
 final_noncanon() {
-  [ -n "${RUSTLE_NONCANON:-}" ] || return 0   # values checked at start-up
+  case "${RUSTLE_NONCANON:-}" in u12|track) ;; *) return 0 ;; esac   # values checked at start-up; dominant = final_dominant
   [ -n "$FASTA" ] || { say "assemble: WARNING RUSTLE_NONCANON needs --fasta; skipped"; return 0; }
   local d="$OUT.noncanon.d" a=() i reads="${RP_SHORTEXONS_FROM:-$BAM}" thr="${JOB_THREADS:-$THREADS}"
   mkdir -p "$d"; rm -f "$d/x.final.gtf"
@@ -2656,6 +2668,7 @@ layered_report() {
     final_frac_rescue
     final_end_rescue
     final_oneread
+    final_dominant   # before the ends and amounts, which it needs too
     final_ptc
     final_ends
     final_noncanon

@@ -2362,6 +2362,10 @@ model of `PREFIX.final.gtf` moves to the most extended end that enough reads wit
 extended read (tag `ends_moved`; chains unchanged). LRGASP cDNA-PacBio: full matches with both ends at the annotated ends
 0.26 -> 0.45 (WTC11) and 0.29 -> 0.45 (mouse ES), known models with a 5' end at an annotated start or CAGE peak 0.78 -> 0.94,
 spliced SIRV precision 0.95 -> 0.98; simulated reads: wrong ends 377 -> 324 (human, bar not met), 190 -> 62 (mouse).
+Opt-in (row 2675, 2026-12-29): `RUSTLE_NONCANON=dominant` also reports a transcript with an intron outside GT-AG, GC-AG and AT-AC when at least
+half of the reads at that place use the intron and 5 or more reads carry the whole transcript (tag `noncanonical "dominant"`, the added ones
+alone in `PREFIX.dominant.gtf`). An intron the aligner put 2 or 3 bases off is refused. Twelve human, ape and mouse libraries: 5 to 17 annotated
+transcripts each, half of the added ones annotated. `u12` and `track` are the older forms (rows 2449, 2452).
 Opt-in with a second library of the species (row 2635, 2026-12-25): `--partners OTHER.bam` appends one-read chains the other library
 also has, and `RUSTLE_PARTNER_DROP=1` drops the transcripts of at most two reads the other library should show (100 reads on one of
 their introns) and does not. Testis with a cell line, five apes, human and mouse, both directions: correct transcripts +0.1 to +5.6 %,

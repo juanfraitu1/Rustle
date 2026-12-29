@@ -221,6 +221,15 @@ pub enum Cmd {
         #[arg(default_value_t = 4)]
         threads: usize,
     },
+    /// Register 2675 (opt-in): the transcripts BASE.gtf lacks whose intron without normal splice sites is what the reads there use.
+    NoncanonDominant {
+        base: String,
+        bam: String,
+        fasta: String,
+        out: String,
+        #[arg(default_value_t = 4)]
+        threads: usize,
+    },
     /// Each end of a multi-exon transcript moves to the most extended end that enough reads reach.
     EndChoice {
         gtf: String,
@@ -663,6 +672,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::PsiFamily { psi, columns, gff, out, min_bunch, introns, paf } => psi::psi_family(&psi, &columns, &gff, &out, min_bunch, introns.as_deref(), paf.as_deref()),
         Cmd::EndChoice { gtf, bam, out, which, threads, fasta } => end_choice(&gtf, &bam, &out, &which, threads, &fasta),
         Cmd::NoncanonRegions { bam, fasta, out, threads, pad } => noncanon::noncanon_regions(&bam, &fasta, &out, threads, pad),
+        Cmd::NoncanonDominant { base, bam, fasta, out, threads } => noncanon::noncanon_dominant(&base, &bam, &fasta, &out, threads),
         Cmd::NoncanonAdmit { base, majority, bam, fasta, out, threads } => noncanon::noncanon_admit(&base, &majority, &bam, &fasta, &out, threads),
         Cmd::PlacedSequences { mode, args, min_subkb, min_reads, min_primaries, max_pull, min_other, read } => match (mode.as_str(), &args[..]) {
             ("calls", [det, dump, out]) => placed::calls(det, dump, out, min_subkb, min_reads, min_primaries),

@@ -8,7 +8,7 @@ def show(title, head, body):
     for r in [head, *body]: print('  '.join(x.ljust(w[i]) if not i else x.rjust(w[i]) for i, x in enumerate(r)))
     long.extend([title, r[0], h, v] for r in body for h, v in zip(head[1:], r[1:]))
 pc = lambda a, b: f'{a / b:.3f}' if b else '-'
-order = 'sce dre dme mmu sim_HSA sim_GGO sim_PTR sim_PPA sim_PPY sim_PAB heart es A119b OR6737 HG002_kinnex.t2t GGO_KB3781_fib_mm PTR_mm PTR_AG18354_lcl_mm PPA_mm PPA_PR00251_fib_mm PPY_mm PPY_AG05252_fib_mm PAB_mm PAB_AG06213_fib_mm'.split()
+order = 'sce dre dme mmu sim_HSA sim_GGO sim_PTR sim_PPA sim_PPY sim_PAB heart es A119b OR6737 HG002_kinnex.t2t GGO_KB3781_fib_mm PTR_mm PTR_AG18354_lcl_mm PPA_mm PPA_PR00251_fib_mm PPY_mm PPY_AG05252_fib_mm PAB_mm PAB_AG06213_fib_mm wtc1 h1_1 de1'.split()
 sets = [s for s in order if os.path.exists(f'{D}/{s}.chains.tsv.gz')]; print('sets:', len(sets), 'of', len(order), '; missing:', *([s for s in order if s not in sets] or ['none']))
 C = collections.Counter; multi = {}; G3 = ('a unique primary read', 'primary reads, all of mapping quality 0', 'secondary alignments only'); score, why, wrong, only, rule, need, kinds = {}, {}, {}, {}, {}, {}, set()
 for s in sets:
