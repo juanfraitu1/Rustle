@@ -2,7 +2,7 @@
 """build.py OUT.html: template.html with /*DATA*/ replaced by the tables (json) of ../tables. Stops when a sentence of the page no longer fits its table."""
 import json, os, sys
 H = os.path.dirname(os.path.abspath(__file__)); T = lambda n: json.load(open(f'{H}/../tables/{n}.json'))
-D = dict(planted=dict(testis=T('planted.testis'), cells=T('planted.cells')), events=T('events'), seq=dict(ont=T('sequins.ont'), lb=T('sequins.lb')), null=T('null'), ex=T('examples'))
+D = dict(planted=dict(testis=T('planted.testis'), cells=T('planted.cells')), events=T('events'), seq=dict(ont=T('sequins.ont'), lb=T('sequins.lb')), null=T('null'), ex=T('examples'), sp=T('species'), jx=T('junctions'))
 def sets():
     for s in D['planted'].values():
         for d in s.values(): yield from d['tools'].values()

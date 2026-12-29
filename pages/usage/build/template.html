@@ -29,7 +29,10 @@ pre{overflow-x:auto;font-size:14px;line-height:1.5;padding:12px 14px;background:
 <p>Six libraries of one million reads, three per condition, were simulated from real ones. In some genes two isoforms trade reads between the conditions. Half of all genes also change in their total amount, which must not be called.</p>
 <div class="pick" id="pick"></div>
 <div class="g4" id="sim"></div>
-<p class="s" id="simcap"></p><p class="s" id="sim0"></p></div></section>
+<p class="s" id="simcap"></p><p class="s" id="sim0"></p>
+<h3 style="margin-top:26px">Two more species, Rustle from the alignments to the result</h3>
+<p>The same kind of simulation from gorilla testis and mouse stem cells. Each set went through the two commands under “Run it”, nothing else. The limit, set before the runs: at most 10 % false genes among those called by default.</p>
+<div class="scroll"><table id="species"></table></div></div></section>
 
 <section><div class="in"><h2>Stem cells against endoderm: long reads and short reads</h2>
 <p id="srtext"></p>
@@ -40,6 +43,11 @@ pre{overflow-x:auto;font-size:14px;line-height:1.5;padding:12px 14px;background:
 <div class="key"><span><i style="background:var(--one)"></i>same change</span><span><i style="background:var(--two)"></i>opposite change</span><span><i style="background:var(--soft);opacity:.55"></i>no significant change</span></div>
 <div class="g4" id="ver"></div>
 <p class="s">Only genes whose tested transcripts differ by an event that rMATS can measure. Genes without such an event, for example those that differ only in their first or last exon, are not in the bars; their number is given below each.</p></div></section>
+
+<section><div class="in"><h2>Single splice junctions</h2>
+<p id="jxtext"></p>
+<div class="g2"><div><svg id="jxplot" viewBox="0 0 300 300" style="max-width:420px" role="img" aria-label="Change in the use of splice junctions in long reads against short reads"></svg><p class="s">One dot per splice site whose splicing changes in the short reads. Across: change in the short reads (rMATS). Up: change in the long reads, counted by Rustle. Both run from −1 to 1.</p></div>
+<div><div class="scroll"><table id="jx"></table></div><p class="s" id="jxcap"></p></div></div></div></section>
 
 <section><div class="in"><h2>Spike-ins with known mixes</h2>
 <p>Sequins are synthetic genes added to real samples in two mixes. In 28 of them the isoform proportions differ between the mixes, in 38 only the total amount may differ. Genes with a call, of those 28 and those 38:</p>
@@ -54,12 +62,13 @@ pre{overflow-x:auto;font-size:14px;line-height:1.5;padding:12px 14px;background:
 <pre>rustle_pipeline.sh all --bam a1.bam,a2.bam,a3.bam,b1.bam,b2.bam,b3.bam --samples a1,a2,a3,b1,b2,b3 --fasta genome.fa --out run/x
 rustle_pipeline.sh usage run/x design.tsv run/usage --contrast B:A</pre>
 <p>The result has one table for transcripts, one for genes and one for single splice junctions. With the path of an rMATS installation, the junctions are also tested with the model of rMATS. The count tables can be read by the R packages directly.</p>
-<p><b>Which FDR to read.</b> satuRn, and Rustle with it, estimates from the data how far its test statistic spreads when nothing changes. When many genes really change, that estimate can become too wide, and few calls are left: between stem cells and endoderm, <span id="few"></span>. Rustle prints a warning when no call at all is left although plain FDR has at least 10. The plain FDR finds more, with more false genes; a limit of 0.05 should allow about 5 %: in the simulated sets <span id="plain"></span> of Rustle’s called genes, against <span id="dflt"></span> with the default.</p>
+<p><b>Which FDR to read.</b> satuRn, and Rustle with it, estimates from the data how far its test statistic spreads when nothing changes. When many genes really change, that estimate can become too wide, and few calls are left: between stem cells and endoderm, <span id="few"></span>. Rustle prints a warning when at least 10 genes pass the plain FDR and the default keeps fewer than a quarter of them, as here. The plain FDR finds more, with more false genes; a limit of 0.05 should allow about 5 %: in the simulated sets <span id="plain"></span> of Rustle’s called genes, against <span id="dflt"></span> with the default.</p>
 <details><summary>How this was done, and what it does not show</summary>
 <p><b>Transcripts.</b> Each assembler ran without annotation on the same alignments of all libraries together (for stem cells and endoderm, with six more libraries of the same project), with its own setting for reads with several alignments, and counted each library itself. StringTie reports coverage; it was turned into reads with the formula of its own script prepDE.</p>
 <p><b>Tests.</b> One filter for all: a transcript needs 5 reads in 2 libraries, its gene two such transcripts and 10 reads in every library. A call needs an FDR of at most 0.05 and a change in usage of at least 0.1. IsoformSwitchAnalyzeR is not listed because it runs satuRn or DEXSeq inside.</p>
 <p><b>Simulated reads.</b> Structure, errors and incomplete reads are copied from real libraries: testis, and a pool of cell lines. The isoforms come from the annotation, plus unannotated ones seen in at least five complete reads. A gene can switch when it has two spliced isoforms with 60 reads or more. The switches (0.15 to 0.6), the replicate spread and the share of switching genes are choices, not measurements. A call counts for the gene whose introns the transcript has. Annotated genes that share a splice site count as one, because each name got its own change in amount, which changes the proportions within the shared place.</p>
 <p><b>Short reads.</b> ENCODE ENCSR588EJX and ENCSR266XAJ, 2 × 100 bases, made from the same six samples as the long reads. An event that rMATS does not find significant is not proven unchanged. rMATS does not measure other first or last exons.</p>
+<p><b>Splice junctions.</b> A site is one end of an intron; its usage is the share of the site’s reads that take one intron. An rMATS event was matched at the site that its two forms share. Retained introns were left out, because there one of the two forms has no intron. A called site counts once, with the event that has the most short reads.</p>
 <p><b>Spike-ins.</b> Nanopore cDNA (GSE172421, 3 against 3 libraries) and PacBio (LongBench, PRJNA1171488, 5 against 3). Only reads on the sequin chromosome and on chromosomes 20 to 22 were used, so that every tool could run. How many other genes change affects satuRn’s estimate, so whole libraries can give other calls: with whole nanopore libraries, an earlier version of Rustle left none of 9 testable switched genes at its default FDR and 6 at the plain FDR.</p>
 <p><b>Not shown.</b> Fewer than three libraries per condition, runs with annotation, and other tools for splicing from long reads (rMATS-long, SUPPA2, FLAIR’s own scripts, which use DRIMSeq).</p></details></div></section>
 <script>
@@ -98,13 +107,22 @@ $('#sc').innerHTML=T.map(([t,n])=>{const o=E.tools[t],X=v=>150+v*140;let s=`<rec
 picks($('#pick2'),[['test','Test',K]],{test:'DEXSeq'},st=>{const M=Math.max(...T.map(([t])=>{const v=E.tools[t].tests[st.test].verdicts;return (v.same||0)+(v.opposite||0)+(v['not significant']||0)}),1);
  $('#ver').innerHTML=T.map(([t,n])=>{const q=E.tools[t].tests[st.test],v=q.verdicts,a=v.same||0,b=v.opposite||0,c=v['not significant']||0,r=q.rest,rs=(r.same||0)+(r.opposite||0),rt=rs+(r['not significant']||0);
  return `<div>`+bar(`<b>${n}</b>`,`${a} · ${b} · ${c}`,[[a,'one'],[b,'two'],[c,'soft',.55]],M)+`<p class="s">${nf(q.genes)} genes called; ${nf(v['no event']||0)} without such an event. Same change in short reads: ${pct(a,a+b+c)}. Among tested genes without a call, short reads change in the same direction for ${pct(r.same||0,rt)}.</p></div>`}).join('')});
-{const g=k=>E.tools.rustle.tests[k].genes,R=k=>{const v=['testis','cells'].flatMap(s=>['d10','d30'].map(d=>{const t=D.planted[s][d].tools.rustle.tests[k];return Math.round(100*t.false/(t.found+t.false))}));return `${Math.min(...v)} to ${Math.max(...v)} %`};
+{const g=k=>E.tools.rustle.tests[k].genes,R=k=>{const v=['testis','cells'].flatMap(s=>['d10','d30'].map(d=>D.planted[s][d].tools.rustle.tests[k])).concat(['gorilla','mouse'].flatMap(s=>['d10','d30'].map(d=>D.sp[s+' '+d][k.replace('satuRn','rustle usage')]))).map(t=>Math.round(100*t.false/(t.found+t.false)));return `${Math.min(...v)} to ${Math.max(...v)} %`};
 $('#few').textContent=`${g('satuRn')} genes for Rustle’s transcripts, against ${g('satuRn, plain FDR')} with the plain FDR`;$('#plain').textContent=R('satuRn, plain FDR');$('#dflt').textContent=R('satuRn')}
+// species
+$('#species').innerHTML='<thead><tr><th>Simulated from</th><th>switched genes</th><th>found</th><th>false</th><th>false share</th><th>found, plain FDR</th><th>false, plain FDR</th></tr></thead><tbody>'+[['gorilla','gorilla testis'],['mouse','mouse stem cells']].flatMap(([s,n])=>[['d0','none switch'],['d10','1 in 10'],['d30','3 in 10']].map(([d,l])=>{const o=D.sp[s+' '+d],a=o['rustle usage'],b=o['rustle usage, plain FDR'];return `<tr><td>${n}, ${l}</td><td>${a.switched}</td><td>${a.found}</td><td>${a.false}</td><td>${a.switched?(100*a.false/(a.found+a.false)).toFixed(1)+' %':'–'}</td><td>${b.found}</td><td>${b.false}</td></tr>`})).join('')+'</tbody>';
+// junctions
+{const h=D.jx.h1de,X=v=>150+v*140,Q=[['default','default'],['plain FDR','plain FDR'],['rMATS model','rMATS’s model']],C=Object.values(D.jx.splits);
+$('#jxtext').textContent=`Rustle also counts the reads of each splice junction and tests whether a splice site changes partner. This needs no complete transcript. Here for stem cells against endoderm, compared with rMATS on the short reads: ${nf(h.matched)} splice sites could be compared, and ${nf(h.changed)} of them change in the short reads.`;
+$('#jxplot').innerHTML=`<rect x="10" y="10" width="280" height="280" fill="none" stroke="var(--line)"/><path d="M150 10V290M10 150H290" stroke="var(--line)"/><path d="M10 290L290 10" stroke="var(--line)" stroke-dasharray="3 4"/>`+h.points.map(([y,x])=>`<circle cx="${X(x).toFixed(1)}" cy="${(300-X(y)).toFixed(1)}" r="2.6" fill="var(--rustle)" fill-opacity=".5"/>`).join('');
+const R=(l,f)=>`<tr><td>${l}</td>${Q.map(([k])=>`<td>${f(k)}</td>`).join('')}</tr>`;
+$('#jx').innerHTML=`<thead><tr><th>Test of the long reads</th>${Q.map(x=>`<th>${x[1]}</th>`).join('')}</tr></thead><tbody>`+R('Genes with a call',k=>nf(h[k].genes))+R('Called sites that can be compared',k=>nf(h[k].called_matched))+R('of these, significant in short reads',k=>nf(h[k].both))+R('of these, same direction',k=>nf(h[k].same))+R('Replicate splits: genes called, median of nine (highest)',k=>{const v=C.map(c=>c[k][1]).sort((a,b)=>a-b);return `${v[4]} (${v[8]})`})+'</tbody>';
+$('#jxcap').textContent=`Of the ${nf(h.changed)} sites that change in the short reads, ${nf(h.same_any)} change in the same direction in the long reads, called or not; correlation ${h.r.toFixed(2)}. The limit, set before the run: 90 % of the sites significant in both must agree in direction. The highest number of false genes comes from the WTC11 library that differs from the others.`}
 // spike-ins
 $('#seq').innerHTML=[['ont','Nanopore, 3 against 3 libraries'],['lb','PacBio, 5 against 3 libraries']].map(([s,n])=>{const d=D.seq[s];return `<div><h3>${n}</h3><div class="scroll"><table><thead><tr><th>changed / unchanged</th>${T.map(x=>`<th>${x[1]}</th>`).join('')}</tr></thead><tbody><tr><td>could be tested</td>${T.map(([t])=>`<td>${d.tools[t].switched_tested} / ${d.tools[t].unchanged_tested}</td>`).join('')}</tr>${K.map(([k,l])=>`<tr><td>${l}</td>${T.map(([t])=>{const v=d.tools[t].tests[k];return `<td>${v.found} / ${v.false}</td>`}).join('')}</tr>`).join('')}</tbody></table></div></div>`}).join('');
 // replicates
 {const C=['wtc.1','wtc.2','wtc.3','h1.1','h1.2','h1.3','de.1','de.2','de.3'],N=D.null,med=v=>[...v].sort((a,b)=>a-b)[4];
 $('#null').innerHTML=`<thead><tr><th>median of nine splits (highest)</th>${T.map(x=>`<th>${x[1]}</th>`).join('')}</tr></thead><tbody>`+K.map(([k,l])=>`<tr><td>${l}</td>${T.map(([t])=>{const v=C.map(c=>N[t][c][k]);return `<td>${med(v)} (${Math.max(...v)})</td>`}).join('')}</tr>`).join('')+`<tr><td>genes tested, median</td>${T.map(([t])=>`<td>${nf(med(C.map(c=>N[t][c].tested_genes)))}</td>`).join('')}</tr></tbody>`;
-$('#nullcap').textContent='The highest numbers come mostly from the splits of the endoderm libraries, of which one differs from the other two. All three are in the comparison with stem cells above.'}
+$('#nullcap').textContent='The highest numbers come mostly from one of the three WTC11 libraries, which differs from the other two.'}
 }
 </script></body></html>

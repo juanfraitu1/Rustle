@@ -37,8 +37,9 @@ Once per run:
     leafcutter_perind_numers.counts.gz, leafcutter_groups.txt   with the bam column: leafcutter_ds input, all libraries
 
 A call = FDR <= 0.05 and |difference| >= 0.1. The FDR is the empirical one from 500 tests on, as in satuRn; with two libraries a
-side that step left no call on tissue data (register rows 2308, 2323). When it leaves none while >= 10 units pass plain FDR, the
-log says so and RESULT.tsv.warning is written (rows 2342 / 2349); calls and tables are the same with --no-warn.
+side that step left no call on tissue data (register rows 2308, 2323). When it keeps calls in
+less than a quarter (or none) of >= 10 genes that pass plain FDR, the log says so and RESULT.tsv.warning is written (rows 2342 / 2349 /
+2679); calls and tables are the same with --no-warn.
 A folder named like a step (`test`, `gene`, ...) as PREFIX: write ./test.";
 
 #[derive(Parser)]
@@ -68,7 +69,7 @@ struct Run {
     /// how reads tied between places count at junctions (placed_w: only where every tied place has the intron)
     #[arg(long, default_value = "placed_w", value_parser = junctions::COLUMNS)]
     col: String,
-    /// no warning when the empirical step leaves no call while plain FDR passes >= 10 units
+    /// no warning when the empirical step keeps less than a quarter of the >= 10 genes that pass plain FDR
     #[arg(long)]
     no_warn: bool,
     /// no volcano plot per contrast
@@ -98,7 +99,7 @@ enum Step {
         a: String,
         #[arg(long)]
         b: String,
-        /// OUT.warning when the empirical step leaves no call while plain FDR passes >= 10 units
+        /// OUT.warning when the empirical step keeps less than a quarter of the >= 10 genes that pass plain FDR
         #[arg(long)]
         warn: bool,
     },

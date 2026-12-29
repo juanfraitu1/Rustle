@@ -1,0 +1,122 @@
+{
+ "gorilla d0": {
+  "rustle usage": {
+   "found": 0,
+   "false": 1,
+   "names": 1,
+   "joined": 1,
+   "switched": 0
+  },
+  "rustle usage, plain FDR": {
+   "found": 0,
+   "false": 0,
+   "names": 1,
+   "joined": 0,
+   "switched": 0
+  },
+  "tested_transcripts": 9158,
+  "tested_genes": 2913,
+  "labelled": 0,
+  "warning": false
+ },
+ "gorilla d10": {
+  "rustle usage": {
+   "found": 125,
+   "false": 9,
+   "names": 3,
+   "joined": 0,
+   "switched": 154
+  },
+  "rustle usage, plain FDR": {
+   "found": 123,
+   "false": 6,
+   "names": 3,
+   "joined": 0,
+   "switched": 154
+  },
+  "tested_transcripts": 9170,
+  "tested_genes": 2928,
+  "labelled": 0,
+  "warning": false
+ },
+ "gorilla d30": {
+  "rustle usage": {
+   "found": 398,
+   "false": 12,
+   "names": 3,
+   "joined": 1,
+   "switched": 464
+  },
+  "rustle usage, plain FDR": {
+   "found": 403,
+   "false": 15,
+   "names": 5,
+   "joined": 1,
+   "switched": 464
+  },
+  "tested_transcripts": 9093,
+  "tested_genes": 2881,
+  "labelled": 0,
+  "warning": false
+ },
+ "mouse d0": {
+  "rustle usage": {
+   "found": 0,
+   "false": 0,
+   "names": 0,
+   "joined": 0,
+   "switched": 0
+  },
+  "rustle usage, plain FDR": {
+   "found": 0,
+   "false": 0,
+   "names": 0,
+   "joined": 0,
+   "switched": 0
+  },
+  "tested_transcripts": 7627,
+  "tested_genes": 2651,
+  "labelled": 0,
+  "warning": false
+ },
+ "mouse d10": {
+  "rustle usage": {
+   "found": 141,
+   "false": 15,
+   "names": 7,
+   "joined": 3,
+   "switched": 160
+  },
+  "rustle usage, plain FDR": {
+   "found": 141,
+   "false": 16,
+   "names": 8,
+   "joined": 3,
+   "switched": 160
+  },
+  "tested_transcripts": 7628,
+  "tested_genes": 2665,
+  "labelled": 0,
+  "warning": false
+ },
+ "mouse d30": {
+  "rustle usage": {
+   "found": 413,
+   "false": 17,
+   "names": 6,
+   "joined": 4,
+   "switched": 479
+  },
+  "rustle usage, plain FDR": {
+   "found": 416,
+   "false": 27,
+   "names": 6,
+   "joined": 5,
+   "switched": 479
+  },
+  "tested_transcripts": 7759,
+  "tested_genes": 2701,
+  "labelled": 0,
+  "warning": false
+ }
+}

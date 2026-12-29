@@ -1,6 +1,6 @@
 dataset	kind	what	source	accession	status	tabs
 A119b	a	human testis; PacBio Kinnex	Makova lab (PSU)	to be deposited with the paper	not deposited	steps, rules, LRGASP, comparison, quantification, SD genes, PSVs, trees, projection, differential usage
-Gorilla OR6737 testis	a	gorilla, individual OR6737, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452370 (SAMN31928435)	public	steps, rules, comparison, quantification, trees, projection
+Gorilla OR6737 testis	a	gorilla, individual OR6737, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452370 (SAMN31928435)	public	steps, rules, comparison, quantification, trees, projection, differential usage
 Bornean orangutan 3405 testis	a	Bornean orangutan, individual 3405, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452369 (SAMN13178639)	public	steps, comparison, quantification, trees
 Sumatran orangutan 1991-51 testis	a	Sumatran orangutan, individual 1991-51 (BO51 in the public record), testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452368 (SAMN13178754)	public	comparison, quantification, trees, projection
 Chimpanzee 8720-2 testis	a	chimpanzee, individual 8720-2 (SAMN31746399), testis; PacBio Iso-Seq (Sequel II), pooled with bonobo 5013	Eichler lab (UW)	PRJNA902025: SRR22306524 (reads 3,008,309 to 4,517,405)	public	steps, comparison, quantification, trees, projection
@@ -14,7 +14,7 @@ HG002 Kinnex	a	human HG002 (NA24385); PacBio Kinnex full-length RNA (Revio), 37.
 HG03050 Kinnex	a	human HG03050, lymphoblastoid line; PacBio Kinnex, 24.1 M reads	HPRC Release 2	s3://human-pangenomics/working/HPRC/HG03050/	public, version not recorded	phasing
 WTC11 (3 replicates)	a	human WTC11 iPSC; cDNA PacBio (Sequel II), with SIRV-Set 4 and ERCC	ENCODE / LRGASP, Pardo-Palacios et al. 2024 (doi:10.1038/s41592-024-02298-3)	ENCSR507JOF: ENCFF563QZR, ENCFF370NFS, ENCFF245IPA	public	steps, rules, LRGASP, quantification, PSVs
 H1 mix, H1-hESC, H1 endoderm	e	human H1 cells, H1-derived endoderm and their mix; cDNA PacBio, 3 replicates each	ENCODE / LRGASP	ENCSR731MFY: ENCFF525JUC, ENCFF743MYM, ENCFF372YUA; ENCSR271KEJ: ENCFF853OFP, ENCFF400BQQ, ENCFF436GKZ; ENCSR127HKN: ENCFF712CBL, ENCFF731HST, ENCFF235QXW	public	LRGASP, differential usage
-Mouse ES	a	mouse F121-9 ES cells; cDNA PacBio, 3 replicates pooled, with SIRV-Set 4 and ERCC	ENCODE / LRGASP (Mortazavi lab)	ENCSR172GXL: ENCFF874VSI, ENCFF667VXS, ENCFF313VYZ	public	steps, rules, simulations, LRGASP
+Mouse ES	a	mouse F121-9 ES cells; cDNA PacBio, 3 replicates pooled, with SIRV-Set 4 and ERCC	ENCODE / LRGASP (Mortazavi lab)	ENCSR172GXL: ENCFF874VSI, ENCFF667VXS, ENCFF313VYZ	public	steps, rules, simulations, LRGASP, differential usage
 Mouse heart	a	mouse B6CASTF1/J heart, adult female; PacBio, with SIRV	ENCODE (Mortazavi lab)	ENCSR938RPH: ENCFF836SSV, ENCFF031EVU	public	steps, rules, simulations
 Mouse cortex, adrenal, testis	a	mouse cerebral cortex and adrenal gland (B6CASTF1/J), testis (C57); PacBio	ENCODE (Mortazavi lab; testis: Guigo lab)	ENCSR862DMK, ENCSR852HRM, ENCSR001WAO (ENCFF211PZS)	public	steps
 Human lung and right atrium	a	human, two donors (ENCDO856ZOJ, ENCDO520EJG), lung and right cardiac atrium; PacBio Sequel II	ENCODE	ENCSR261GOA (ENCFF552NVU), ENCSR553SVP (ENCFF899MTI), ENCSR986WKB (ENCFF341BSQ), ENCSR435UUS (ENCFF242WRZ)	public	–

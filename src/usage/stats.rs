@@ -523,19 +523,15 @@ pub fn label_shared(path: &str, shared: &str) {
     println!("{path}: {labelled} transcripts passing either FDR lie in a gene that shares >= {SHARED} of its reads with another gene that has a call (column shares_reads_with)");
 }
 
-/// The empirical step ran and left no call while >= MIN_PLAIN units pass plain FDR (register row 2342): (warn, units passing plain FDR)
-fn warning(path: &str) -> (bool, usize) {
+/// (genes with a call by the empirical step, genes by plain FDR) when the step ran and kept less than a quarter of at least MIN_PLAIN
+/// genes: a result that needs a warning (register rows 2342, 2679)
+fn few_calls(path: &str) -> Option<(usize, usize)> {
     let (h, rows) = load_result(path);
     let (d, e, r_) = (col(&h, "usage_diff", path), col(&h, "empirical_FDR", path), col(&h, "regular_FDR", path));
-    let big = |r: &Vec<String>| fl(&r[d]).abs() >= MIN_DIFF;
-    let emp: Vec<&Vec<String>> = rows.iter().filter(|r| r[e] != "nan").collect();
-    let cur = if emp.is_empty() {
-        rows.iter().filter(|r| fl(&r[r_]) <= FDR && big(r)).count()
-    } else {
-        emp.iter().filter(|r| fl(&r[e]) <= FDR && big(r)).count()
-    };
-    let plain = rows.iter().filter(|r| fl(&r[r_]) <= FDR && big(r)).count();
-    (!emp.is_empty() && cur == 0 && plain >= MIN_PLAIN, plain)
+    let genes = |c: usize| rows.iter().filter(|r| fl(&r[c]) <= FDR && fl(&r[d]).abs() >= MIN_DIFF).map(|r| r[1].as_str()).collect::<std::collections::HashSet<_>>().len();
+    let (kept, plain) = (genes(e), genes(r_));
+    let ran = rows.iter().any(|r| !fl(&r[e]).is_nan()); // under 500 tests plain FDR is the call
+    (ran && plain >= MIN_PLAIN && 4 * kept < plain).then_some((kept, plain))
 }
 
 // ---------------------------------------------------------------- design
@@ -846,14 +842,13 @@ fn results(t: &Table, f: &Fit, diff: &[f64], stat: &str, out: &str) -> &'static 
     column
 }
 
-/// OUT.warning when the result shows the empirical step's silence, and no such file (an earlier run's) otherwise.
+/// OUT.warning when the empirical step left few calls or none (see `few_calls`), and no such file (an earlier run's) otherwise.
 fn write_warning(out: &str, why: &str) {
-    let (silent, plain) = warning(out);
     let wf = format!("{out}.warning");
-    if silent {
+    if let Some((kept, plain)) = few_calls(out) {
         let msg = format!(
-            "WARNING: the empirical-null step left no call, but {plain} units pass plain FDR <= {FDR} with |usage difference| >= {MIN_DIFF}{why}: \
-             read the regular_FDR column before concluding there is no switch."
+            "WARNING: the empirical-null step left calls in {kept} gene(s), but {plain} genes pass plain FDR <= {FDR} with |usage difference| >= {MIN_DIFF}{why}: \
+             read the regular_FDR column before concluding that the others do not switch."
         );
         println!("{msg}");
         std::fs::write(&wf, format!("{msg}\n")).unwrap_or_else(|e| die(format!("usage: {wf}: {e}")));
@@ -1214,15 +1209,18 @@ mod tests {
             std::fs::write(&p, format!("transcript_id\tgene_id\tregular_FDR\tempirical_FDR\tusage_diff\n{rows}")).unwrap();
         };
         table("0.06", 40);
-        assert_eq!(warning(&p), (true, 12));
+        assert_eq!(few_calls(&p), Some((0, 12)));
         write_warning(&p, "");
-        assert!(read(&format!("{p}.warning")).contains("12 units pass plain FDR"));
-        table("0.01", 40); // one call left: no warning, and the earlier run's goes
-        assert_eq!(warning(&p), (false, 12));
+        assert!(read(&format!("{p}.warning")).contains("12 genes pass plain FDR"));
+        table("0.01", 40); // calls in 1 gene of the 12 with plain FDR: under a quarter
+        assert_eq!(few_calls(&p), Some((1, 12)));
+        let few = read(&p).replacen("0.03\t0.06", "0.03\t0.01", 2);
+        std::fs::write(&p, few).unwrap(); // 3 of 12, a quarter: no warning, and the earlier run's goes
+        assert_eq!(few_calls(&p), None);
         write_warning(&p, "");
         assert!(!std::path::Path::new(&format!("{p}.warning")).exists());
         table("0.06", 9);
-        assert_eq!(warning(&p), (false, 9)); // fewer than 10 pass plain FDR
+        assert_eq!(few_calls(&p), None); // fewer than 10 pass plain FDR
         std::fs::remove_file(&p).unwrap();
     }
 }

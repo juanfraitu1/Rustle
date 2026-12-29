@@ -180,10 +180,10 @@ contrast needs at least three libraries in total. Written to `run/all/usage/`:
 - The test is the model of satuRn (quasi-binomial per transcript, variance shrunk across transcripts), written out in
   `src/usage/stats.rs`; it returns the package's numbers (row 2308). `empirical_FDR` is filled from 500 tests on.
 - The junction level does not depend on the transcript models being right: it is counted from the reads.
-- **A warning instead of silence.** When the transcript test leaves no call while ten or more transcripts pass plain
-  FDR, the log says so and `transcripts.B_vs_A.tsv.warning` is written (`--no-warn` turns it off). It means: read the
-  `regular_FDR` column before concluding there is no switch. It is not a call; it also appeared on one comparison of
-  replicates (rows 2342, 2349).
+- **A warning instead of silence.** When ten or more genes pass plain FDR and the transcript test keeps calls in less
+  than a quarter of them, or in none (rows 2342, 2679), the log says so and `transcripts.B_vs_A.tsv.warning` is written
+  (`--no-warn` turns it off). It means: read the `regular_FDR` column before concluding that the other genes do not
+  switch. It is not a call.
 - **`shares_reads_with`** names, on a call, the other genes that have a call too and that at least 0.2 of this gene's
   reads fit equally well (`PREFIX.counts.shared.tsv`); `.` = none. A switch in one of two near-identical genes can show
   as a call in the other, so look at both. It removes nothing. On planted genes with a near-identical paralog a third of
@@ -396,9 +396,9 @@ transcripts found more than junction sites or the branch points of the locus gra
 made no call on any real replicate split or swapped-label contrast and few false calls on planted null genes
 (14 fresh planted sets of rows 2338, 2342, 2349: at three libraries a side no call at all on two sets and recall
 0.12-0.74 on the other twelve; 0-0.15 at two a side; false share at most 0.085, above 0.05 on two sets). Its hole: when many units truly differ the empirical step returns few or no
-calls (none in 4 of 12 fresh planted cases). The front-end says so in the log and in `RESULT.tsv.warning` when no
-call is left while ten or more units pass plain FDR; then read `regular_FDR`. The warning is a pointer, not a result:
-it also fired on one real replicate split. A fixed fallback (plain FDR at 0.01 in that case) was tested and is not
+calls (none in 4 of 12 fresh planted cases). The front-end says so in the log and in `RESULT.tsv.warning` when
+calls are left in less than a quarter of the ten or more genes that pass plain FDR (row 2679; before, only when no call was left);
+then read `regular_FDR`. The warning is a pointer, not a result. A fixed fallback (plain FDR at 0.01 in that case) was tested and is not
 offered: it stayed clean but recovered a fraction of what plain FDR 0.05 finds and nothing in one case (row 2342).
 Switching to plain FDR automatically when 1 % of the units pass it is not offered either: it recovered the losses but
 its false share went above 0.05 on a third of the fresh cases (row 2349). Plain FDR is a column to read, not a call.
