@@ -59,3 +59,55 @@ fn rescues_guide_chains_with_a_full_chain_primary_alignment_at_any_thread_count(
     assert!(!off.contains("\"tG5\"") && off.contains("\"tG2\""), "=0: full-chain reads only");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `RUSTLE_GUIDE_FRAGMENTS=N` (register 2676): a fragment with N reads stays when no guide chain that contains it is written.
+#[test]
+fn a_fragment_stays_only_when_its_guide_transcript_is_not_written() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("guide_fragments_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let tx = |t: &str, reads: u32, ex: &[(u32, u32)]| {
+        let a = format!("gene_id \"{t}\"; transcript_id \"{t}\";");
+        let (s, e) = (ex[0].0, ex[ex.len() - 1].1);
+        let mut o = format!("c1\tr\ttranscript\t{s}\t{e}\t.\t+\t.\t{a} reads \"{reads}\";\n");
+        ex.iter().for_each(|(s, e)| o += &format!("c1\tr\texon\t{s}\t{e}\t.\t+\t.\t{a}\n"));
+        o
+    };
+    let g = |o: u32| [(o + 1, o + 100), (o + 201, o + 300), (o + 401, o + 500), (o + 601, o + 700)];
+    // gA: first intron in no read -> not written; gB: added by its full-chain read; gC: assembled
+    let guide = [tx("gA", 0, &g(1000)), tx("gB", 0, &g(3000)), tx("gC", 0, &g(5000))].concat();
+    std::fs::write(dir.join("guide.gtf"), guide).unwrap();
+    // fA9 / fA2 fragments of gA with 9 / 2 reads, rA leaves out its middle intron, fB and fC fragments of written transcripts
+    let denovo = [tx("fA9", 9, &g(1000)[1..]), tx("fA2", 2, &g(1000)[2..]), tx("rA", 9, &[(1001, 1100), (1201, 1500), (1601, 1700)]),
+        tx("fB", 9, &g(3000)[1..]), tx("gCd", 5, &g(5000)), tx("fC", 9, &g(5000)[1..])].concat();
+    std::fs::write(dir.join("denovo.gtf"), denovo).unwrap();
+    let q = "*\t0\t0\t*\t*";
+    let sam = format!("@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:c1\tLN:10000\n\
+        r1\t0\tc1\t1201\t60\t100M100N100M100N100M\t{q}\nr2\t0\tc1\t3001\t60\t100M100N100M100N100M100N100M\t{q}\n");
+    std::fs::write(dir.join("a.sam"), sam).unwrap();
+    let bam = dir.join("a.bam");
+    assert!(Command::new("samtools").args(["view", "-b", "-o"]).arg(&bam).arg(dir.join("a.sam")).status().unwrap().success());
+    assert!(Command::new("samtools").arg("index").arg(&bam).status().unwrap().success());
+    let run = |v: Option<&str>| {
+        let out = dir.join("o.gtf");
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustle"));
+        cmd.env_remove("RUSTLE_GUIDE_JUNCTIONS").env_remove("RUSTLE_GUIDE_PARTIAL").env_remove("RUSTLE_GUIDE_FRAGMENTS");
+        if let Some(v) = v {
+            cmd.env("RUSTLE_GUIDE_FRAGMENTS", v);
+        }
+        let ok = cmd.args(["guide", "--threads", "2", "--gtf"]).arg(dir.join("denovo.gtf")).arg("--guide").arg(dir.join("guide.gtf"))
+            .arg("--bam").arg(&bam).arg("--out").arg(&out).status().unwrap().success();
+        ok.then(|| std::fs::read_to_string(out).unwrap())
+    };
+    let written = |v: Option<&str>| {
+        let o = run(v).unwrap();
+        let mut t: Vec<String> = o.lines().filter(|l| l.contains("\ttranscript\t")).map(|l| l.split('"').nth(3).unwrap().to_string()).collect();
+        t.sort();
+        t
+    };
+    assert_eq!(written(None), ["gB", "gCd"]);
+    assert_eq!(run(Some("0")), run(None), "0 = off");
+    assert_eq!(written(Some("1")), ["fA2", "fA9", "gB", "gCd"], "fragments of written transcripts and intron-retaining versions stay out");
+    assert_eq!(written(Some("3")), ["fA9", "gB", "gCd"], "the read minimum");
+    assert!(run(Some("x")).is_none(), "a malformed value stops the run");
+    let _ = std::fs::remove_dir_all(&dir);
+}

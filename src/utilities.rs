@@ -6499,6 +6499,21 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
         let b = best.entry(k).or_insert(0);
         *b = (*b).max(e.2);
     }
+    // reads and tag of a guide chain that is added when no de novo model has it
+    let support = |c: &str, s: char, ch: &Chain| {
+        let full = want.get(c).and_then(|m| m.get(ch)).copied().unwrap_or(0);
+        let key = (c, s, ch);
+        match (full, fit1.get(&key), fitj.get(&key)) {
+            (1.., _, _) => Some((full, "rescued")),
+            (_, Some(&n), _) => Some((n, "partial")),
+            (_, _, Some(&n)) => Some((n, "junctions")),
+            _ => None,
+        }
+    };
+    // RUSTLE_GUIDE_FRAGMENTS=N (opt-in, register 2676; unset or 0 = off): a fragment with >= N reads stays when no guide
+    // chain that contains it is written
+    let fragments = rustle::env_parse::<u32>("RUSTLE_GUIDE_FRAGMENTS", 0);
+    let mut kept_fragments = 0u64;
     let mut w = std::io::BufWriter::new(std::fs::File::create(out).with_context(|| format!("create {out}"))?);
     for l in &head {
         writeln!(w, "{l}")?;
@@ -6507,9 +6522,14 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
     for t in &order {
         let e = &tx[t];
         let ch = chain(&e.1);
-        let v = verdict(sets.get(&(e.3.to_string(), e.4)), &ch, best[&(e.3, e.4, ch.clone())]);
+        let g = sets.get(&(e.3.to_string(), e.4));
+        let reads = best[&(e.3, e.4, ch.clone())];
+        let v = verdict(g, &ch, reads);
         *tally.entry(format!("{v:?}")).or_default() += 1;
-        if v == Verdict::Keep {
+        let alone = fragments > 0 && v == Verdict::Fragment && reads >= fragments
+            && !g.is_some_and(|g| g.containers(&ch).any(|x| best.contains_key(&(e.3, e.4, x.clone())) || support(e.3, e.4, x).is_some()));
+        kept_fragments += u64::from(alone);
+        if v == Verdict::Keep || alone {
             for l in &e.0 {
                 writeln!(w, "{l}")?;
             }
@@ -6519,14 +6539,7 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
     let mut done: rustle::types::HashSet<(&str, char, Chain)> = rustle::types::HashSet::default();
     for (t, c, s, ex) in &gtx {
         let ch = chain(ex);
-        let full = want.get(c).and_then(|m| m.get(&ch)).copied().unwrap_or(0);
-        let key = (c.as_str(), *s, &ch);
-        let (n, how) = match (full, fit1.get(&key), fitj.get(&key)) {
-            (1.., _, _) => (full, "rescued"),
-            (_, Some(&n), _) => (n, "partial"),
-            (_, _, Some(&n)) => (n, "junctions"),
-            _ => continue,
-        };
+        let Some((n, how)) = support(c, *s, &ch) else { continue };
         if best.contains_key(&(c.as_str(), *s, ch.clone())) || !done.insert((c.as_str(), *s, ch)) {
             continue;
         }
@@ -6546,6 +6559,9 @@ fn guide_run(gtf: &str, guide: &str, bam: &str, out: &str, threads: usize) -> Re
     }
     if junctions {
         note += &format!("; {added_junctions} of them by the junction gate (RUSTLE_GUIDE_JUNCTIONS=0 = off): no full-chain read, every intron in a read and a read that fits");
+    }
+    if fragments > 0 {
+        note += &format!("; {kept_fragments} fragments kept by RUSTLE_GUIDE_FRAGMENTS={fragments}: no guide transcript that contains them is written");
     }
     eprintln!("[guide] de novo models {}: {tally:?}; guide transcripts added {added} (full-chain primary alignments, chain not assembled{note})", order.len());
     Ok(())

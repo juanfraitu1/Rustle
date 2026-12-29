@@ -33,6 +33,11 @@ impl GuideSet {
         }
     }
 
+    /// Guide chains that `ch` is a contiguous run of.
+    pub fn containers<'a>(&'a self, ch: &'a Chain) -> impl Iterator<Item = &'a Chain> {
+        ch.first().and_then(|i| self.by_intron.get(i)).into_iter().flatten().filter(move |g| within(ch, g, true))
+    }
+
     pub fn has_intron(&self, i: &(i64, i64)) -> bool {
         self.by_intron.contains_key(i)
     }
@@ -73,12 +78,11 @@ pub fn verdict(guide: Option<&GuideSet>, ch: &Chain, reads: u32) -> Verdict {
     }
     let n = ch.iter().filter(|i| gs.by_intron.contains_key(i)).count();
     if n == ch.len() {
-        // every guide chain that could contain `ch` holds its first intron
-        let cand = &gs.by_intron[&ch[0]];
-        if cand.iter().any(|g| within(ch, g, true)) {
+        if gs.containers(ch).next().is_some() {
             return Verdict::Fragment;
         }
-        if cand.iter().any(|g| within(ch, g, false)) {
+        // every guide chain that could contain `ch` holds its first intron
+        if gs.by_intron[&ch[0]].iter().any(|g| within(ch, g, false)) {
             return Verdict::Retained;
         }
         return floor(reads);
