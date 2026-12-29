@@ -1,0 +1,10 @@
+Tab "Differential usage" (served file usage.html, #usage). Plan, written before the runs: jobs/PLAN.md. Workspace usage_page_2026-12-29.
+  python3 usage/build/build.py OUT/usage.html      (site.py runs it with the rest; python3 standard library)
+Recalculate (paths in jobs/env.sh; the scripts expect to lie in WORKSPACE/jobs, submit from there):
+  1_sim.sbatch cells|testis (simulated libraries, deal.py puts in the switches), 1_seq.sbatch (sequin reads), 2_tool.sbatch SET rustle|st|fl|iq, 5_test.sbatch SET (five tests + score)
+  2b_flair_quant.sbatch SET 0-5, then SET join: FLAIR's counting spread over nodes, in place of the last step of 2_tool fl
+  3_short.sbatch (STAR + rMATS on the short reads; 3b_star.sbatch SAMPLE maps one library on its own node), 4_real.sbatch (H1 v endoderm and replicate splits on the LRGASP tab's pooled assemblies)
+  score.py events, score.py null, example.py, why.py cells|testis; then copy WORKSPACE/tables/*.json to ../tables
+After a change of a Rustle default: 2_tool rustle, 4_real (after the LRGASP tab's pooled run), 5_test, the scores.
+Added after the plan: why.py (causes of false calls), the short reads' verdict on tested genes without a call. The examples leave out retained introns, which the drawing cannot show.
+Typed in template.html: 9 testable sequin genes, 0 and 6 found, on whole nanopore libraries (register row 2345).

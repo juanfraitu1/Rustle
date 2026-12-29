@@ -13,6 +13,7 @@ run(py, f'{H}/pseudocode/simulations/build/build.py', f'{OUT}/simulations.html')
 run(py, f'{H}/pseudocode/lrgasp/build/build.py', f'{OUT}/lrgasp.html')
 run(py, f'{H}/performance/build/build.py', OUT)   # performance.html, quantification.html
 run(py, f'{H}/family/build/build.py', f'{OUT}/family.html')
+run(py, f'{H}/usage/build/build.py', f'{OUT}/usage.html')
 run(py, f'{H}/projection/build/build.py', f'{OUT}/projection.html')
 run(py, f'{H}/psv_effect/build/build.py', f'{OUT}/psv_effect.html')
 run(py, f'{H}/family_proof/build/build.py', f'{OUT}/family_proof.html')

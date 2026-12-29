@@ -1,0 +1,174 @@
+{
+ "switched": 28,
+ "unchanged": 38,
+ "tools": {
+  "flair": {
+   "tested": 14812,
+   "switched_tested": 13,
+   "unchanged_tested": 21,
+   "tests": {
+    "DEXSeq": {
+     "found": 5,
+     "false": 1,
+     "all_genes": 59
+    },
+    "DRIMSeq": {
+     "found": 3,
+     "false": 0,
+     "all_genes": 72
+    },
+    "edgeR": {
+     "found": 5,
+     "false": 1,
+     "all_genes": 27
+    },
+    "satuRn": {
+     "found": 4,
+     "false": 1,
+     "all_genes": 20
+    },
+    "satuRn, plain FDR": {
+     "found": 5,
+     "false": 1,
+     "all_genes": 50
+    },
+    "rustle usage": {
+     "found": 4,
+     "false": 1,
+     "all_genes": 20
+    },
+    "rustle usage, plain FDR": {
+     "found": 5,
+     "false": 1,
+     "all_genes": 50
+    }
+   }
+  },
+  "isoquant": {
+   "tested": 534,
+   "switched_tested": 5,
+   "unchanged_tested": 12,
+   "tests": {
+    "DEXSeq": {
+     "found": 5,
+     "false": 0,
+     "all_genes": 40
+    },
+    "DRIMSeq": {
+     "found": 5,
+     "false": 0,
+     "all_genes": 39
+    },
+    "edgeR": {
+     "found": 5,
+     "false": 0,
+     "all_genes": 21
+    },
+    "satuRn": {
+     "found": 4,
+     "false": 0,
+     "all_genes": 6
+    },
+    "satuRn, plain FDR": {
+     "found": 5,
+     "false": 0,
+     "all_genes": 30
+    },
+    "rustle usage": {
+     "found": 4,
+     "false": 0,
+     "all_genes": 6
+    },
+    "rustle usage, plain FDR": {
+     "found": 5,
+     "false": 0,
+     "all_genes": 30
+    }
+   }
+  },
+  "rustle": {
+   "tested": 1572,
+   "switched_tested": 8,
+   "unchanged_tested": 19,
+   "tests": {
+    "DEXSeq": {
+     "found": 6,
+     "false": 1,
+     "all_genes": 80
+    },
+    "DRIMSeq": {
+     "found": 4,
+     "false": 2,
+     "all_genes": 56
+    },
+    "edgeR": {
+     "found": 6,
+     "false": 0,
+     "all_genes": 41
+    },
+    "satuRn": {
+     "found": 4,
+     "false": 0,
+     "all_genes": 8
+    },
+    "satuRn, plain FDR": {
+     "found": 6,
+     "false": 2,
+     "all_genes": 54
+    },
+    "rustle usage": {
+     "found": 4,
+     "false": 0,
+     "all_genes": 8
+    },
+    "rustle usage, plain FDR": {
+     "found": 6,
+     "false": 2,
+     "all_genes": 54
+    }
+   }
+  },
+  "stringtie": {
+   "tested": 1387,
+   "switched_tested": 10,
+   "unchanged_tested": 19,
+   "tests": {
+    "DEXSeq": {
+     "found": 9,
+     "false": 2,
+     "all_genes": 81
+    },
+    "DRIMSeq": {
+     "found": 9,
+     "false": 2,
+     "all_genes": 45
+    },
+    "edgeR": {
+     "found": 7,
+     "false": 1,
+     "all_genes": 38
+    },
+    "satuRn": {
+     "found": 0,
+     "false": 0,
+     "all_genes": 0
+    },
+    "satuRn, plain FDR": {
+     "found": 9,
+     "false": 1,
+     "all_genes": 35
+    },
+    "rustle usage": {
+     "found": 0,
+     "false": 0,
+     "all_genes": 0
+    },
+    "rustle usage, plain FDR": {
+     "found": 9,
+     "false": 1,
+     "all_genes": 35
+    }
+   }
+  }
+ }
+}

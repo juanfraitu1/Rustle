@@ -1,0 +1,146 @@
+{
+ "flair": {
+  "d0": {
+   "satuRn": {
+    "no true gene": 5,
+    "one gene": 9,
+    "locus joins several true genes": 2
+   },
+   "DEXSeq": {
+    "no true gene": 5,
+    "one gene": 6
+   }
+  },
+  "d10": {
+   "satuRn": {
+    "no true gene": 11,
+    "one gene": 17,
+    "locus also holds a switched gene": 3,
+    "locus joins several true genes": 2
+   },
+   "DEXSeq": {
+    "no true gene": 10,
+    "locus joins several true genes": 3,
+    "one gene": 14,
+    "locus also holds a switched gene": 2
+   }
+  },
+  "d30": {
+   "satuRn": {
+    "locus also holds a switched gene": 13,
+    "one gene": 14,
+    "locus joins several true genes": 4,
+    "no true gene": 9
+   },
+   "DEXSeq": {
+    "locus also holds a switched gene": 13,
+    "no true gene": 9,
+    "one gene": 24,
+    "locus joins several true genes": 4
+   }
+  }
+ },
+ "isoquant": {
+  "d0": {
+   "satuRn": {
+    "no true gene": 9,
+    "locus joins several true genes": 3,
+    "one gene": 5
+   },
+   "DEXSeq": {
+    "no true gene": 17,
+    "one gene": 15,
+    "locus joins several true genes": 6
+   }
+  },
+  "d10": {
+   "satuRn": {
+    "one gene": 37,
+    "no true gene": 21,
+    "locus joins several true genes": 12,
+    "locus also holds a switched gene": 6
+   },
+   "DEXSeq": {
+    "one gene": 48,
+    "no true gene": 24,
+    "locus joins several true genes": 12,
+    "locus also holds a switched gene": 5
+   }
+  },
+  "d30": {
+   "satuRn": {
+    "locus also holds a switched gene": 19,
+    "one gene": 34,
+    "no true gene": 26,
+    "locus joins several true genes": 8
+   },
+   "DEXSeq": {
+    "locus also holds a switched gene": 17,
+    "no true gene": 34,
+    "locus joins several true genes": 10,
+    "one gene": 46
+   }
+  }
+ },
+ "rustle": {
+  "d0": {
+   "satuRn": {},
+   "DEXSeq": {
+    "one gene": 17,
+    "locus joins several true genes": 6
+   }
+  },
+  "d10": {
+   "satuRn": {
+    "one gene": 4,
+    "locus joins several true genes": 3
+   },
+   "DEXSeq": {
+    "one gene": 44,
+    "locus joins several true genes": 8
+   }
+  },
+  "d30": {
+   "satuRn": {
+    "one gene": 10,
+    "locus joins several true genes": 8,
+    "locus also holds a switched gene": 3
+   },
+   "DEXSeq": {
+    "one gene": 58,
+    "locus joins several true genes": 15,
+    "locus also holds a switched gene": 2
+   }
+  }
+ },
+ "stringtie": {
+  "d0": {
+   "satuRn": {},
+   "DEXSeq": {
+    "one gene": 69,
+    "no true gene": 15,
+    "locus joins several true genes": 12
+   }
+  },
+  "d10": {
+   "satuRn": {
+    "one gene": 1
+   },
+   "DEXSeq": {
+    "one gene": 71,
+    "no true gene": 15,
+    "locus joins several true genes": 14,
+    "locus also holds a switched gene": 1
+   }
+  },
+  "d30": {
+   "satuRn": {},
+   "DEXSeq": {
+    "one gene": 83,
+    "locus also holds a switched gene": 7,
+    "no true gene": 18,
+    "locus joins several true genes": 25
+   }
+  }
+ }
+}

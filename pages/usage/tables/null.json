@@ -1,0 +1,370 @@
+{
+ "flair": {
+  "de.1": {
+   "tested_genes": 7009,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "de.2": {
+   "tested_genes": 7009,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "de.3": {
+   "tested_genes": 7009,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "h1.1": {
+   "tested_genes": 2789,
+   "DEXSeq": 0,
+   "DRIMSeq": 3,
+   "edgeR": 0,
+   "satuRn": 6,
+   "satuRn, plain FDR": 5,
+   "rustle usage": 6,
+   "rustle usage, plain FDR": 5
+  },
+  "h1.2": {
+   "tested_genes": 2789,
+   "DEXSeq": 5,
+   "DRIMSeq": 3,
+   "edgeR": 0,
+   "satuRn": 2,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 2,
+   "rustle usage, plain FDR": 0
+  },
+  "h1.3": {
+   "tested_genes": 2789,
+   "DEXSeq": 0,
+   "DRIMSeq": 4,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "wtc.1": {
+   "tested_genes": 8542,
+   "DEXSeq": 7,
+   "DRIMSeq": 19,
+   "edgeR": 0,
+   "satuRn": 30,
+   "satuRn, plain FDR": 4,
+   "rustle usage": 30,
+   "rustle usage, plain FDR": 4
+  },
+  "wtc.2": {
+   "tested_genes": 8542,
+   "DEXSeq": 200,
+   "DRIMSeq": 169,
+   "edgeR": 5,
+   "satuRn": 2,
+   "satuRn, plain FDR": 100,
+   "rustle usage": 2,
+   "rustle usage, plain FDR": 100
+  },
+  "wtc.3": {
+   "tested_genes": 8542,
+   "DEXSeq": 0,
+   "DRIMSeq": 4,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  }
+ },
+ "isoquant": {
+  "de.1": {
+   "tested_genes": 2016,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "de.2": {
+   "tested_genes": 2016,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "de.3": {
+   "tested_genes": 2016,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "h1.1": {
+   "tested_genes": 504,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 5,
+   "satuRn, plain FDR": 1,
+   "rustle usage": 5,
+   "rustle usage, plain FDR": 1
+  },
+  "h1.2": {
+   "tested_genes": 504,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "h1.3": {
+   "tested_genes": 504,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 1,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 1,
+   "rustle usage, plain FDR": 0
+  },
+  "wtc.1": {
+   "tested_genes": 2766,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 1,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 1,
+   "rustle usage, plain FDR": 0
+  },
+  "wtc.2": {
+   "tested_genes": 2766,
+   "DEXSeq": 15,
+   "DRIMSeq": 68,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "wtc.3": {
+   "tested_genes": 2766,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  }
+ },
+ "rustle": {
+  "de.1": {
+   "tested_genes": 4141,
+   "DEXSeq": 3,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 7,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 7,
+   "rustle usage, plain FDR": 0
+  },
+  "de.2": {
+   "tested_genes": 4141,
+   "DEXSeq": 5,
+   "DRIMSeq": 1,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "de.3": {
+   "tested_genes": 4141,
+   "DEXSeq": 2,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 5,
+   "satuRn, plain FDR": 3,
+   "rustle usage": 5,
+   "rustle usage, plain FDR": 3
+  },
+  "h1.1": {
+   "tested_genes": 1506,
+   "DEXSeq": 0,
+   "DRIMSeq": 1,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "h1.2": {
+   "tested_genes": 1506,
+   "DEXSeq": 12,
+   "DRIMSeq": 5,
+   "edgeR": 0,
+   "satuRn": 8,
+   "satuRn, plain FDR": 3,
+   "rustle usage": 8,
+   "rustle usage, plain FDR": 3
+  },
+  "h1.3": {
+   "tested_genes": 1506,
+   "DEXSeq": 0,
+   "DRIMSeq": 0,
+   "edgeR": 0,
+   "satuRn": 2,
+   "satuRn, plain FDR": 1,
+   "rustle usage": 2,
+   "rustle usage, plain FDR": 1
+  },
+  "wtc.1": {
+   "tested_genes": 5539,
+   "DEXSeq": 0,
+   "DRIMSeq": 1,
+   "edgeR": 0,
+   "satuRn": 7,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 7,
+   "rustle usage, plain FDR": 0
+  },
+  "wtc.2": {
+   "tested_genes": 5539,
+   "DEXSeq": 403,
+   "DRIMSeq": 161,
+   "edgeR": 13,
+   "satuRn": 0,
+   "satuRn, plain FDR": 7,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 7
+  },
+  "wtc.3": {
+   "tested_genes": 5539,
+   "DEXSeq": 8,
+   "DRIMSeq": 3,
+   "edgeR": 0,
+   "satuRn": 34,
+   "satuRn, plain FDR": 3,
+   "rustle usage": 34,
+   "rustle usage, plain FDR": 3
+  }
+ },
+ "stringtie": {
+  "de.1": {
+   "tested_genes": 3902,
+   "DEXSeq": 41,
+   "DRIMSeq": 37,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "de.2": {
+   "tested_genes": 3902,
+   "DEXSeq": 32,
+   "DRIMSeq": 36,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "de.3": {
+   "tested_genes": 3902,
+   "DEXSeq": 37,
+   "DRIMSeq": 35,
+   "edgeR": 1,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "h1.1": {
+   "tested_genes": 1441,
+   "DEXSeq": 19,
+   "DRIMSeq": 25,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "h1.2": {
+   "tested_genes": 1441,
+   "DEXSeq": 50,
+   "DRIMSeq": 6,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "h1.3": {
+   "tested_genes": 1441,
+   "DEXSeq": 18,
+   "DRIMSeq": 9,
+   "edgeR": 0,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "wtc.1": {
+   "tested_genes": 5076,
+   "DEXSeq": 108,
+   "DRIMSeq": 111,
+   "edgeR": 0,
+   "satuRn": 69,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 69,
+   "rustle usage, plain FDR": 0
+  },
+  "wtc.2": {
+   "tested_genes": 5076,
+   "DEXSeq": 552,
+   "DRIMSeq": 150,
+   "edgeR": 13,
+   "satuRn": 0,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 0,
+   "rustle usage, plain FDR": 0
+  },
+  "wtc.3": {
+   "tested_genes": 5076,
+   "DEXSeq": 74,
+   "DRIMSeq": 82,
+   "edgeR": 0,
+   "satuRn": 1,
+   "satuRn, plain FDR": 0,
+   "rustle usage": 1,
+   "rustle usage, plain FDR": 0
+  }
+ }
+}

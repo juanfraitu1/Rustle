@@ -1,5 +1,5 @@
 dataset	kind	what	source	accession	status	tabs
-A119b	a	human testis; PacBio Kinnex	Makova lab (PSU)	to be deposited with the paper	not deposited	steps, rules, LRGASP, comparison, quantification, SD genes, PSVs, trees, projection
+A119b	a	human testis; PacBio Kinnex	Makova lab (PSU)	to be deposited with the paper	not deposited	steps, rules, LRGASP, comparison, quantification, SD genes, PSVs, trees, projection, differential usage
 Gorilla OR6737 testis	a	gorilla, individual OR6737, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452370 (SAMN31928435)	public	steps, rules, comparison, quantification, trees, projection
 Bornean orangutan 3405 testis	a	Bornean orangutan, individual 3405, testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452369 (SAMN13178639)	public	steps, comparison, quantification, trees
 Sumatran orangutan 1991-51 testis	a	Sumatran orangutan, individual 1991-51 (BO51 in the public record), testis; PacBio Iso-Seq (Sequel II)	Eichler lab (UW)	PRJNA902025: SRR22452368 (SAMN13178754)	public	comparison, quantification, trees, projection
@@ -13,7 +13,7 @@ Sumatran orangutan AG06213 fibroblast	a	Sumatran orangutan AG06213 (T2T individu
 HG002 Kinnex	a	human HG002 (NA24385); PacBio Kinnex full-length RNA (Revio), 37.2 M reads	PacBio public dataset	https://downloads.pacbcloud.com/public/dataset/Kinnex-full-length-RNA/DATA-Revio-HG002-1/2-FLNC/flnc.bam	public	steps, comparison, phasing, SD genes, PSVs
 HG03050 Kinnex	a	human HG03050, lymphoblastoid line; PacBio Kinnex, 24.1 M reads	HPRC Release 2	s3://human-pangenomics/working/HPRC/HG03050/	public, version not recorded	phasing
 WTC11 (3 replicates)	a	human WTC11 iPSC; cDNA PacBio (Sequel II), with SIRV-Set 4 and ERCC	ENCODE / LRGASP, Pardo-Palacios et al. 2024 (doi:10.1038/s41592-024-02298-3)	ENCSR507JOF: ENCFF563QZR, ENCFF370NFS, ENCFF245IPA	public	steps, rules, LRGASP, quantification, PSVs
-H1 mix, H1-hESC, H1 endoderm	e	human H1 cells, H1-derived endoderm and their mix; cDNA PacBio, 3 replicates each	ENCODE / LRGASP	ENCSR731MFY: ENCFF525JUC, ENCFF743MYM, ENCFF372YUA; ENCSR271KEJ: ENCFF853OFP, ENCFF400BQQ, ENCFF436GKZ; ENCSR127HKN: ENCFF712CBL, ENCFF731HST, ENCFF235QXW	public	LRGASP
+H1 mix, H1-hESC, H1 endoderm	e	human H1 cells, H1-derived endoderm and their mix; cDNA PacBio, 3 replicates each	ENCODE / LRGASP	ENCSR731MFY: ENCFF525JUC, ENCFF743MYM, ENCFF372YUA; ENCSR271KEJ: ENCFF853OFP, ENCFF400BQQ, ENCFF436GKZ; ENCSR127HKN: ENCFF712CBL, ENCFF731HST, ENCFF235QXW	public	LRGASP, differential usage
 Mouse ES	a	mouse F121-9 ES cells; cDNA PacBio, 3 replicates pooled, with SIRV-Set 4 and ERCC	ENCODE / LRGASP (Mortazavi lab)	ENCSR172GXL: ENCFF874VSI, ENCFF667VXS, ENCFF313VYZ	public	steps, rules, simulations, LRGASP
 Mouse heart	a	mouse B6CASTF1/J heart, adult female; PacBio, with SIRV	ENCODE (Mortazavi lab)	ENCSR938RPH: ENCFF836SSV, ENCFF031EVU	public	steps, rules, simulations
 Mouse cortex, adrenal, testis	a	mouse cerebral cortex and adrenal gland (B6CASTF1/J), testis (C57); PacBio	ENCODE (Mortazavi lab; testis: Guigo lab)	ENCSR862DMK, ENCSR852HRM, ENCSR001WAO (ENCFF211PZS)	public	steps
@@ -64,3 +64,7 @@ IsoSeqSim	h	LRGASP/lrgasp-simulation, commit eb23e2b5	LRGASP	–	public	rules
 IsoCon, isoseq cluster2, FLAIR2 + longshot, IsoPhase, HapIso	h	versions not recorded	open-source tools	–	public, version not recorded	phasing
 mafft, IQ-TREE, R ape	h	mafft 7.525, IQ-TREE 2.1.2, R 4.4.3 with ape 5.8.1	open-source tools	–	public	trees
 CAT, Liftoff	h	CAT commit 598c5979 with its container quay.io/ucsc_cgl/cat, Liftoff 1.6.3	open-source tools	–	public	projection
+Short reads of H1-hESC and H1 endoderm	e	Illumina 2 x 100, 3 replicates each, same samples as the long reads	ENCODE / LRGASP	ENCSR588EJX: ENCFF892WVN, ENCFF481BLH, ENCFF980IUG, ENCFF545DTW, ENCFF092JRM, ENCFF441VMT; ENCSR266XAJ: ENCFF783SRR, ENCFF451LZF, ENCFF498FDF, ENCFF181VTP, ENCFF962ARN, ENCFF767RMY	public	differential usage
+Sequins, nanopore	d	lung cancer lines H1975 and HCC827 with sequin mixes A and B; nanopore cDNA, 3 replicates each	Dong et al. 2023	GSE172421	public	differential usage
+Sequins, PacBio	d	LongBench, eight lung cancer lines with sequin mixes A and B; PacBio Kinnex	LongBench	PRJNA1171488	public	differential usage
+DEXSeq, DRIMSeq, edgeR, satuRn, rMATS-turbo, STAR	h	DEXSeq 1.56.0, DRIMSeq 1.38.0, edgeR 4.8.2, satuRn 1.18.0, rMATS-turbo 4.4.0, STAR 2.7.10b	open-source tools	–	public	differential usage
