@@ -593,6 +593,62 @@ pub fn unaligned_ends(gtf: &str, bam: &str, out: &str, threads: usize) -> Result
     Ok(())
 }
 
+/// OUT = GTF without the long unspliced transcripts no read shows: 3 kb or more, and no primary unspliced read of the strand covers half of
+/// it, so it was put together from scattered shorter reads (register 2686). A transcript without any such read is kept, and so is a shorter
+/// one: the reads of a short gene with copies often have their primary alignment at another copy.
+pub fn unspanned(gtf: &str, bam: &str, out: &str, threads: usize) -> Result<()> {
+    const LONG: i64 = 3000;
+    let text = read_text(gtf)?;
+    let ex = exons(&text, |_| true)?;
+    let mut mono: HashMap<&str, Vec<(Iv, bool, &str)>> = HashMap::default(); // contig -> (span, minus strand, transcript) by start
+    for ((c, s, t), e) in &ex {
+        if let Some(&x) = e.first().filter(|x| e.len() == 1 && x.1 - x.0 >= LONG) {
+            mono.entry(*c).or_default().push((x, *s == "-", *t));
+        }
+    }
+    mono.values_mut().for_each(|v| v.sort_unstable());
+    let lens = rustle::bam::contig_lengths(bam)?;
+    let contigs: Vec<&str> = mono.keys().copied().filter(|c| lens.contains_key(*c)).collect();
+    let parts = per_contig(bam, &lens, &contigs, threads, |c, w| {
+        let v = &mono[c];
+        let longest = v.iter().map(|m| m.0 .1 - m.0 .0).max().unwrap_or(0);
+        let mut most: HashMap<usize, i64> = HashMap::default(); // transcript -> most bases of it in one read
+        scan_span(bam, c, w, |r| {
+            let fl = r.flags();
+            if fl.is_unmapped() || fl.is_secondary() || fl.is_supplementary() {
+                return Ok(());
+            }
+            let Some((a, ch, b)) = span(r)? else { return Ok(()) };
+            if ch.is_empty() {
+                let from = v.partition_point(|m| m.0 .0 < a - longest);
+                for (i, (x, minus, _)) in v.iter().enumerate().skip(from).take_while(|(_, m)| m.0 .0 < b) {
+                    if x.1 > a && *minus == fl.is_reverse_complemented() {
+                        let n = most.entry(i).or_default();
+                        *n = (*n).max(b.min(x.1) - a.max(x.0));
+                    }
+                }
+            }
+            Ok(())
+        })?;
+        Ok(most)
+    })?;
+    let mut gone: HashSet<(&str, &str)> = HashSet::default();
+    for (c, p) in contigs.iter().zip(parts) {
+        let mut most: HashMap<usize, i64> = HashMap::default();
+        p.into_iter().flatten().for_each(|(i, n)| {
+            let m = most.entry(i).or_default();
+            *m = (*m).max(n);
+        });
+        gone.extend(most.iter().map(|(i, n)| (mono[c][*i], n)).filter(|((x, _, _), n)| 2 * *n < x.1 - x.0).map(|(m, _)| (*c, m.2)));
+    }
+    write_without(&text, out, |l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        f.len() > 8 && quoted(f[8], TID).is_some_and(|t| gone.contains(&(f[0], t)))
+    })?;
+    println!("unspanned: {} unspliced transcripts of {LONG} bases or more of which no read covers half removed", gone.len());
+    Ok(())
+}
+
 /// OUT = GTF without the thin transcripts that lie wholly inside a longer one: fewer than 5 reads, introns that are a contiguous run of
 /// the longer one's on the same strand, and every end where introns are missing inside the longer one's exon (register 2682). The
 /// reads come from broken molecules of the longer transcript. A transcript without a `reads` value is kept.
@@ -1256,6 +1312,23 @@ mod tests {
         assert_eq!(out, gtf.split_inclusive('\n').filter(|l| !l.contains("GONE")).collect::<String>());
         let (gtf, out) = run(20); // 10 of 35: not trimmed
         assert_eq!(out, gtf);
+    }
+
+    #[test]
+    fn unspanned_drops_unspliced_transcripts_no_read_covers_half_of() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_str().unwrap().to_string();
+        let tx = |t: &str, s: &str, ex: &[Iv]| ex.iter().map(|(a, b)| format!("c\tx\texon\t{a}\t{b}\t.\t{s}\t.\ttranscript_id \"{t}\";\n")).collect::<String>();
+        let gtf = tx("half", "+", &[(1001, 4000)]) + &tx("GONE_pieces", "+", &[(6001, 9000)]) + &tx("GONE_strand", "-", &[(1001, 4000)]) + &tx("short", "+", &[(6002, 9000)]) + &tx("no_read", "+", &[(20001, 24000)]) + &tx("spliced", "+", &[(6001, 7000), (8001, 11000)]);
+        std::fs::write(p("i.gtf"), &gtf).unwrap();
+        let mut sam = String::from("@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:c\tLN:30000\n");
+        // half of one; one base on the other strand; 1,499 of 3,000 twice; a spliced read and a secondary one do not count
+        for (flag, at, cg, q) in [(0, 501, "2000=", 2000), (16, 4000, "20=", 20), (0, 6001, "1499=", 1499), (0, 6001, "50=200N2750=", 2800), (256, 6001, "3000=", 3000), (0, 7502, "1499=", 1499)] {
+            sam += &format!("r\t{flag}\tc\t{at}\t60\t{cg}\t*\t0\t0\t{}\t*\n", "A".repeat(q));
+        }
+        let bam = crate::bam_tables::toy_bam(&d.path().join("x.bam"), &sam);
+        unspanned(&p("i.gtf"), &bam, &p("o.gtf"), 2).unwrap();
+        assert_eq!(rustle::read_text(&p("o.gtf")).unwrap(), gtf.split_inclusive('\n').filter(|l| !l.contains("GONE")).collect::<String>());
     }
 
     #[test]

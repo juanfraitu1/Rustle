@@ -527,6 +527,8 @@ pub enum Cmd {
     Misaligned { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
     /// GTF without the spliced transcripts whose reads have 30 or more unaligned bases at an end (register 2688, RUSTLE_UNALIGNED_ENDS)
     UnalignedEnds { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
+    /// GTF without the unspliced transcripts of 3 kb or more of which no read covers half (register 2686, RUSTLE_UNSPANNED)
+    Unspanned { gtf: String, bam: String, out: String, #[arg(default_value_t = 8)] threads: usize },
     /// GTF without the transcripts of fewer than 5 reads that lie wholly inside a longer one (register 2682, RUSTLE_CONTAINED)
     Contained { gtf: String, out: String },
     /// GTF without the transcripts that join two loci with under a tenth of the reads of each, and with one gene_id per separate piece
@@ -717,6 +719,7 @@ pub fn main(argv: Vec<String>) -> Result<()> {
         Cmd::TemplateSwitch { gtf, fasta, out, min } => gtf_filters::template_switch(&gtf, &fasta, &out, min),
         Cmd::Misaligned { gtf, bam, out, threads } => gtf_filters::misaligned(&gtf, &bam, &out, threads),
         Cmd::UnalignedEnds { gtf, bam, out, threads } => gtf_filters::unaligned_ends(&gtf, &bam, &out, threads),
+        Cmd::Unspanned { gtf, bam, out, threads } => gtf_filters::unspanned(&gtf, &bam, &out, threads),
         Cmd::Contained { gtf, out } => gtf_filters::contained(&gtf, &out),
         Cmd::SeparateLoci { gtf, out } => gtf_filters::separate_loci(&gtf, &out),
         Cmd::PrimedPieces { gtf, fasta, out } => gtf_filters::primed_pieces(&gtf, &fasta, &out),

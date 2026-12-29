@@ -663,6 +663,7 @@
 #                         final_tied_fragments); list in PREFIX.tied_fragments.tsv.
 #   RUSTLE_PARTNER_DROP        1 = OPT-IN (row 2635), with --partners: PREFIX.final.gtf loses the transcripts of <= 2 reads a partner library should show and does not
 #   RUSTLE_MISALIGNED          unset = 1 (DEFAULT since 2026-12-29, user, row 2678; 0 = off): PREFIX.final.gtf loses the transcripts of one intron with an alignment error within 3 bases of it in every read
+#   RUSTLE_UNSPANNED           unset = 1 (DEFAULT since 2026-12-29, user, row 2686; 0 = off): PREFIX.final.gtf loses the unspliced transcripts of 3 kb or more of which no read covers half (put together from scattered shorter reads)
 #   RUSTLE_CONTAINED           unset = 1 (DEFAULT since 2026-12-29, user, row 2682; 0 = off): PREFIX.final.gtf loses the transcripts of fewer than 5 reads that lie wholly inside a longer one (pieces of broken molecules)
 #   RUSTLE_SEPARATE_LOCI       unset = 1 (DEFAULT since 2026-12-29, user, row 2683; 0 = off): PREFIX.final.gtf loses the transcripts that join two loci with under a tenth of the reads of each, and a gene_id in separate pieces is split
 #   RUSTLE_PRIMED_PIECES       unset = 1 (DEFAULT since 2026-12-29, user, row 2684; 0 = off): in a library with much priming inside the RNA (measured on its own transcripts) PREFIX.final.gtf loses the pieces of longer transcripts that end before genomic A's or start inside an exon
@@ -1599,6 +1600,7 @@ case "${RUSTLE_LONG_INTRON_RIVAL:-1}" in 0|1) ;;
 case "${RUSTLE_GTF_SHARE_TIES:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_SHARE_TIES must be 0 or 1 (got '$RUSTLE_GTF_SHARE_TIES')" >&2; exit 2 ;; esac
 case "${RUSTLE_GTF_COUNTS:-2}" in 0|1|2) ;; *) echo "[rustle_pipeline] RUSTLE_GTF_COUNTS must be 0, 1 or 2 (got '$RUSTLE_GTF_COUNTS')" >&2; exit 2 ;; esac
 case "${RUSTLE_MISALIGNED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_MISALIGNED must be 0 or 1 (got '$RUSTLE_MISALIGNED')" >&2; exit 2 ;; esac
+case "${RUSTLE_UNSPANNED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_UNSPANNED must be 0 or 1 (got '$RUSTLE_UNSPANNED')" >&2; exit 2 ;; esac
 case "${RUSTLE_CONTAINED:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_CONTAINED must be 0 or 1 (got '$RUSTLE_CONTAINED')" >&2; exit 2 ;; esac
 case "${RUSTLE_SEPARATE_LOCI:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_SEPARATE_LOCI must be 0 or 1 (got '$RUSTLE_SEPARATE_LOCI')" >&2; exit 2 ;; esac
 case "${RUSTLE_PRIMED_PIECES:-1}" in 0|1) ;; *) echo "[rustle_pipeline] RUSTLE_PRIMED_PIECES must be 0 or 1 (got '$RUSTLE_PRIMED_PIECES')" >&2; exit 2 ;; esac
@@ -2497,6 +2499,15 @@ final_misaligned() {
     mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.misaligned.log") from $OUT.final.gtf"
   else rm -f "$t"; say "assemble: WARNING the misalignment filter failed (see $OUT.misaligned.log); $OUT.final.gtf keeps them"; fi
 }
+# RUSTLE_UNSPANNED (DEFAULT 1 since 2026-12-29, user, row 2686; 0 = off): $OUT.final.gtf loses the unspliced transcripts of 3 kb or more of which no primary unspliced read covers half: spans put together from scattered shorter reads, which no molecule
+# shows. A failure leaves $OUT.final.gtf as it was.
+final_unspanned() {
+  [ "${RUSTLE_UNSPANNED:-1}" = 1 ] || return 0
+  local t="$OUT.final.gtf.us.tmp"
+  if rs_run unspanned "$OUT.final.gtf" "${RP_SHORTEXONS_FROM:-$BAM}" "$t" "${JOB_THREADS:-$THREADS}" > "$OUT.unspanned.log" 2>&1 && [ -s "$t" ]; then
+    mv -f "$t" "$OUT.final.gtf"; say "assemble: $(tail -1 "$OUT.unspanned.log") from $OUT.final.gtf"
+  else rm -f "$t"; say "assemble: WARNING the unspanned filter failed (see $OUT.unspanned.log); $OUT.final.gtf keeps them"; fi
+}
 # RUSTLE_CONTAINED (DEFAULT 1 since 2026-12-29, user, row 2682; 0 = off): $OUT.final.gtf loses the transcripts of fewer than 5 reads whose introns are a run of a longer transcript's and whose cut ends lie inside
 # its exons: reads of broken molecules, nothing the longer one does not show. A failure leaves $OUT.final.gtf as it was.
 final_contained() {
@@ -2737,6 +2748,7 @@ layered_report() {
     final_partner_drop
     template_switch "$OUT.final.gtf"
     final_misaligned
+    final_unspanned
     final_contained
     final_separate_loci
     final_primed_pieces
@@ -4179,6 +4191,7 @@ merged_env() {
   printf 'contained=%s\n' "${RUSTLE_CONTAINED:-1}"   # as misaligned
   printf 'separate_loci=%s\n' "${RUSTLE_SEPARATE_LOCI:-1}"   # as misaligned
   printf 'primed_pieces=%s\n' "${RUSTLE_PRIMED_PIECES:-1}"   # as misaligned
+  printf 'unspanned=%s\n' "${RUSTLE_UNSPANNED:-1}"   # as misaligned
   if [ "${RUSTLE_UNALIGNED_ENDS:-0}" != 0 ]; then printf 'unaligned_ends=%s\n' "$RUSTLE_UNALIGNED_ENDS"; fi
   if [ "${RUSTLE_PARTNER_DROP:-0}" != 0 ]; then printf 'partner_drop=%s\n' "$RUSTLE_PARTNER_DROP"; fi
   if [ "${RUSTLE_TEMPLATE_SWITCH:-1}" != 1 ]; then printf 'template_switch=%s\n' "$RUSTLE_TEMPLATE_SWITCH"; fi

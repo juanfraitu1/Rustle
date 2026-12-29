@@ -2387,6 +2387,10 @@ unaligned bases at an end, a poly-A tail not counted: the molecule goes on somew
 an end was not trimmed and stays as it is. On ten ENCODE tissue libraries not used to find the rule it removes 15 unannotated transcripts for each annotated one and
 precision rises by 0.003 to 0.008; on the LRGASP cell lines it is 1 to 5 for each annotated one.
 
+A twelfth default (2026-12-29, user, row 2686; `RUSTLE_UNSPANNED=0` off): an unspliced transcript of 3 kb or more goes when no read covers half of it; it was put together
+from scattered shorter reads. In 57 libraries this removes 11,682 unannotated transcripts for 29 annotated ones, mostly in deep Kinnex and
+ape libraries (precision +0.0075 on human testis A119b); elsewhere it changes almost nothing.
+
 A ninth default (2026-12-29, user, row 2682; `RUSTLE_CONTAINED=0` off) drops a transcript of fewer than 5 reads that lies wholly inside a
 longer one: its introns are a run of the longer one's, and where it is cut short it ends inside an exon of it. Such reads come from broken
 molecules. In 18 libraries not used to find the rule it removes 12 unannotated transcripts for each annotated one, and at most 0.09 % of
