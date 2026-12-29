@@ -9,53 +9,53 @@
     "switched_tested": 0,
     "tests": {
      "DEXSeq": {
-      "calls": 25,
-      "genes": 21,
       "found": 0,
-      "false": 21,
-      "no_gene": 3
+      "false": 19,
+      "names": 2,
+      "joined": 4,
+      "calls": 25
      },
      "DRIMSeq": {
-      "calls": 24,
-      "genes": 20,
       "found": 0,
-      "false": 20,
-      "no_gene": 3
+      "false": 18,
+      "names": 2,
+      "joined": 3,
+      "calls": 24
      },
      "edgeR": {
-      "calls": 4,
-      "genes": 4,
       "found": 0,
       "false": 4,
-      "no_gene": 0
+      "names": 0,
+      "joined": 2,
+      "calls": 4
      },
      "satuRn": {
-      "calls": 14,
-      "genes": 12,
       "found": 0,
-      "false": 12,
-      "no_gene": 2
+      "false": 10,
+      "names": 2,
+      "joined": 2,
+      "calls": 14
      },
      "satuRn, plain FDR": {
-      "calls": 17,
-      "genes": 15,
       "found": 0,
-      "false": 15,
-      "no_gene": 3
+      "false": 13,
+      "names": 2,
+      "joined": 2,
+      "calls": 17
      },
      "rustle usage": {
-      "calls": 14,
-      "genes": 12,
       "found": 0,
-      "false": 12,
-      "no_gene": 2
+      "false": 10,
+      "names": 2,
+      "joined": 2,
+      "calls": 14
      },
      "rustle usage, plain FDR": {
-      "calls": 17,
-      "genes": 15,
       "found": 0,
-      "false": 15,
-      "no_gene": 3
+      "false": 13,
+      "names": 2,
+      "joined": 2,
+      "calls": 17
      }
     },
     "usage": {
@@ -69,53 +69,53 @@
     "switched_tested": 0,
     "tests": {
      "DEXSeq": {
-      "calls": 3,
-      "genes": 3,
       "found": 0,
-      "false": 3,
-      "no_gene": 0
+      "false": 2,
+      "names": 1,
+      "joined": 2,
+      "calls": 3
      },
      "DRIMSeq": {
-      "calls": 9,
-      "genes": 9,
       "found": 0,
-      "false": 9,
-      "no_gene": 1
+      "false": 4,
+      "names": 3,
+      "joined": 2,
+      "calls": 9
      },
      "edgeR": {
-      "calls": 3,
-      "genes": 3,
       "found": 0,
-      "false": 3,
-      "no_gene": 0
+      "false": 2,
+      "names": 1,
+      "joined": 2,
+      "calls": 3
      },
      "satuRn": {
-      "calls": 2,
-      "genes": 2,
       "found": 0,
       "false": 2,
-      "no_gene": 0
+      "names": 0,
+      "joined": 2,
+      "calls": 2
      },
      "satuRn, plain FDR": {
-      "calls": 2,
-      "genes": 2,
       "found": 0,
       "false": 2,
-      "no_gene": 0
+      "names": 0,
+      "joined": 2,
+      "calls": 2
      },
      "rustle usage": {
-      "calls": 2,
-      "genes": 2,
       "found": 0,
       "false": 2,
-      "no_gene": 0
+      "names": 0,
+      "joined": 2,
+      "calls": 2
      },
      "rustle usage, plain FDR": {
-      "calls": 2,
-      "genes": 2,
       "found": 0,
       "false": 2,
-      "no_gene": 0
+      "names": 0,
+      "joined": 2,
+      "calls": 2
      }
     },
     "usage": {
@@ -129,53 +129,53 @@
     "switched_tested": 0,
     "tests": {
      "DEXSeq": {
-      "calls": 22,
-      "genes": 19,
       "found": 0,
-      "false": 19,
-      "no_gene": 0
+      "false": 11,
+      "names": 8,
+      "joined": 2,
+      "calls": 22
      },
      "DRIMSeq": {
-      "calls": 28,
-      "genes": 24,
       "found": 0,
-      "false": 24,
-      "no_gene": 0
+      "false": 11,
+      "names": 10,
+      "joined": 3,
+      "calls": 28
      },
      "edgeR": {
-      "calls": 2,
-      "genes": 2,
       "found": 0,
       "false": 2,
-      "no_gene": 0
+      "names": 0,
+      "joined": 0,
+      "calls": 2
      },
      "satuRn": {
-      "calls": 3,
-      "genes": 3,
       "found": 0,
-      "false": 3,
-      "no_gene": 0
+      "false": 2,
+      "names": 1,
+      "joined": 2,
+      "calls": 3
      },
      "satuRn, plain FDR": {
-      "calls": 6,
-      "genes": 6,
       "found": 0,
-      "false": 6,
-      "no_gene": 0
+      "false": 2,
+      "names": 2,
+      "joined": 2,
+      "calls": 6
      },
      "rustle usage": {
-      "calls": 3,
-      "genes": 3,
       "found": 0,
-      "false": 3,
-      "no_gene": 0
+      "false": 2,
+      "names": 1,
+      "joined": 2,
+      "calls": 3
      },
      "rustle usage, plain FDR": {
-      "calls": 6,
-      "genes": 6,
       "found": 0,
-      "false": 6,
-      "no_gene": 0
+      "false": 2,
+      "names": 2,
+      "joined": 2,
+      "calls": 6
      }
     },
     "usage": {
@@ -189,53 +189,53 @@
     "switched_tested": 0,
     "tests": {
      "DEXSeq": {
-      "calls": 39,
-      "genes": 32,
       "found": 0,
-      "false": 32,
-      "no_gene": 1
+      "false": 23,
+      "names": 7,
+      "joined": 3,
+      "calls": 39
      },
      "DRIMSeq": {
-      "calls": 22,
-      "genes": 20,
       "found": 0,
-      "false": 20,
-      "no_gene": 0
+      "false": 13,
+      "names": 4,
+      "joined": 6,
+      "calls": 22
      },
      "edgeR": {
-      "calls": 4,
-      "genes": 4,
       "found": 0,
       "false": 4,
-      "no_gene": 0
+      "names": 0,
+      "joined": 1,
+      "calls": 4
      },
      "satuRn": {
-      "calls": 0,
-      "genes": 0,
       "found": 0,
       "false": 0,
-      "no_gene": 0
+      "names": 0,
+      "joined": 0,
+      "calls": 0
      },
      "satuRn, plain FDR": {
-      "calls": 0,
-      "genes": 0,
       "found": 0,
       "false": 0,
-      "no_gene": 0
+      "names": 0,
+      "joined": 0,
+      "calls": 0
      },
      "rustle usage": {
-      "calls": 0,
-      "genes": 0,
       "found": 0,
       "false": 0,
-      "no_gene": 0
+      "names": 0,
+      "joined": 0,
+      "calls": 0
      },
      "rustle usage, plain FDR": {
-      "calls": 0,
-      "genes": 0,
       "found": 0,
       "false": 0,
-      "no_gene": 0
+      "names": 0,
+      "joined": 0,
+      "calls": 0
      }
     },
     "usage": {
@@ -255,53 +255,53 @@
     "switched_tested": 175,
     "tests": {
      "DEXSeq": {
-      "calls": 395,
-      "genes": 190,
       "found": 155,
-      "false": 35,
-      "no_gene": 4
+      "false": 28,
+      "names": 7,
+      "joined": 4,
+      "calls": 395
      },
      "DRIMSeq": {
-      "calls": 414,
-      "genes": 202,
       "found": 155,
-      "false": 47,
-      "no_gene": 4
+      "false": 37,
+      "names": 9,
+      "joined": 6,
+      "calls": 414
      },
      "edgeR": {
-      "calls": 186,
-      "genes": 130,
       "found": 121,
-      "false": 9,
-      "no_gene": 1
+      "false": 7,
+      "names": 2,
+      "joined": 3,
+      "calls": 186
      },
      "satuRn": {
-      "calls": 373,
-      "genes": 185,
       "found": 153,
-      "false": 32,
-      "no_gene": 3
+      "false": 24,
+      "names": 8,
+      "joined": 4,
+      "calls": 373
      },
      "satuRn, plain FDR": {
-      "calls": 393,
-      "genes": 192,
       "found": 156,
-      "false": 36,
-      "no_gene": 5
+      "false": 28,
+      "names": 8,
+      "joined": 5,
+      "calls": 393
      },
      "rustle usage": {
-      "calls": 373,
-      "genes": 185,
       "found": 153,
-      "false": 32,
-      "no_gene": 3
+      "false": 24,
+      "names": 8,
+      "joined": 4,
+      "calls": 373
      },
      "rustle usage, plain FDR": {
-      "calls": 393,
-      "genes": 192,
       "found": 156,
-      "false": 36,
-      "no_gene": 5
+      "false": 28,
+      "names": 8,
+      "joined": 5,
+      "calls": 393
      }
     },
     "usage": {
@@ -315,53 +315,53 @@
     "switched_tested": 83,
     "tests": {
      "DEXSeq": {
-      "calls": 148,
-      "genes": 76,
       "found": 64,
-      "false": 12,
-      "no_gene": 1
+      "false": 5,
+      "names": 4,
+      "joined": 0,
+      "calls": 148
      },
      "DRIMSeq": {
-      "calls": 152,
-      "genes": 79,
       "found": 63,
-      "false": 16,
-      "no_gene": 1
+      "false": 8,
+      "names": 5,
+      "joined": 2,
+      "calls": 152
      },
      "edgeR": {
-      "calls": 66,
-      "genes": 52,
       "found": 50,
-      "false": 2,
-      "no_gene": 0
+      "false": 0,
+      "names": 2,
+      "joined": 0,
+      "calls": 66
      },
      "satuRn": {
-      "calls": 135,
-      "genes": 70,
       "found": 62,
-      "false": 8,
-      "no_gene": 1
+      "false": 5,
+      "names": 3,
+      "joined": 2,
+      "calls": 135
      },
      "satuRn, plain FDR": {
-      "calls": 144,
-      "genes": 76,
       "found": 64,
-      "false": 12,
-      "no_gene": 1
+      "false": 8,
+      "names": 3,
+      "joined": 2,
+      "calls": 144
      },
      "rustle usage": {
-      "calls": 135,
-      "genes": 70,
       "found": 62,
-      "false": 8,
-      "no_gene": 1
+      "false": 5,
+      "names": 3,
+      "joined": 2,
+      "calls": 135
      },
      "rustle usage, plain FDR": {
-      "calls": 144,
-      "genes": 76,
       "found": 64,
-      "false": 12,
-      "no_gene": 1
+      "false": 8,
+      "names": 3,
+      "joined": 2,
+      "calls": 144
      }
     },
     "usage": {
@@ -375,53 +375,53 @@
     "switched_tested": 178,
     "tests": {
      "DEXSeq": {
-      "calls": 397,
-      "genes": 211,
       "found": 168,
-      "false": 43,
-      "no_gene": 0
+      "false": 28,
+      "names": 10,
+      "joined": 1,
+      "calls": 397
      },
      "DRIMSeq": {
-      "calls": 407,
-      "genes": 220,
       "found": 170,
-      "false": 50,
-      "no_gene": 0
+      "false": 32,
+      "names": 11,
+      "joined": 3,
+      "calls": 407
      },
      "edgeR": {
-      "calls": 199,
-      "genes": 151,
       "found": 140,
-      "false": 11,
-      "no_gene": 0
+      "false": 7,
+      "names": 4,
+      "joined": 0,
+      "calls": 199
      },
      "satuRn": {
-      "calls": 374,
-      "genes": 198,
       "found": 167,
-      "false": 31,
-      "no_gene": 0
+      "false": 17,
+      "names": 10,
+      "joined": 3,
+      "calls": 374
      },
      "satuRn, plain FDR": {
-      "calls": 379,
-      "genes": 201,
       "found": 168,
-      "false": 33,
-      "no_gene": 0
+      "false": 18,
+      "names": 10,
+      "joined": 3,
+      "calls": 379
      },
      "rustle usage": {
-      "calls": 374,
-      "genes": 198,
       "found": 167,
-      "false": 31,
-      "no_gene": 0
+      "false": 17,
+      "names": 10,
+      "joined": 3,
+      "calls": 374
      },
      "rustle usage, plain FDR": {
-      "calls": 379,
-      "genes": 201,
       "found": 168,
-      "false": 33,
-      "no_gene": 0
+      "false": 18,
+      "names": 10,
+      "joined": 3,
+      "calls": 379
      }
     },
     "usage": {
@@ -435,53 +435,53 @@
     "switched_tested": 158,
     "tests": {
      "DEXSeq": {
-      "calls": 316,
-      "genes": 183,
       "found": 131,
-      "false": 52,
-      "no_gene": 1
+      "false": 37,
+      "names": 11,
+      "joined": 2,
+      "calls": 316
      },
      "DRIMSeq": {
-      "calls": 324,
-      "genes": 183,
       "found": 135,
-      "false": 48,
-      "no_gene": 0
+      "false": 37,
+      "names": 7,
+      "joined": 2,
+      "calls": 324
      },
      "edgeR": {
-      "calls": 115,
-      "genes": 97,
       "found": 88,
-      "false": 9,
-      "no_gene": 0
+      "false": 8,
+      "names": 1,
+      "joined": 0,
+      "calls": 115
      },
      "satuRn": {
-      "calls": 211,
-      "genes": 114,
       "found": 106,
-      "false": 8,
-      "no_gene": 0
+      "false": 5,
+      "names": 3,
+      "joined": 0,
+      "calls": 211
      },
      "satuRn, plain FDR": {
-      "calls": 254,
-      "genes": 138,
       "found": 121,
-      "false": 17,
-      "no_gene": 0
+      "false": 12,
+      "names": 4,
+      "joined": 1,
+      "calls": 254
      },
      "rustle usage": {
-      "calls": 211,
-      "genes": 114,
       "found": 106,
-      "false": 8,
-      "no_gene": 0
+      "false": 5,
+      "names": 3,
+      "joined": 0,
+      "calls": 211
      },
      "rustle usage, plain FDR": {
-      "calls": 254,
-      "genes": 138,
       "found": 121,
-      "false": 17,
-      "no_gene": 0
+      "false": 12,
+      "names": 4,
+      "joined": 1,
+      "calls": 254
      }
     },
     "usage": {
@@ -501,53 +501,53 @@
     "switched_tested": 525,
     "tests": {
      "DEXSeq": {
-      "calls": 1124,
-      "genes": 520,
-      "found": 462,
-      "false": 58,
-      "no_gene": 8
+      "found": 463,
+      "false": 48,
+      "names": 5,
+      "joined": 7,
+      "calls": 1124
      },
      "DRIMSeq": {
-      "calls": 1155,
-      "genes": 539,
-      "found": 458,
-      "false": 81,
-      "no_gene": 11
+      "found": 459,
+      "false": 66,
+      "names": 10,
+      "joined": 11,
+      "calls": 1155
      },
      "edgeR": {
-      "calls": 652,
-      "genes": 403,
       "found": 394,
-      "false": 9,
-      "no_gene": 1
+      "false": 5,
+      "names": 2,
+      "joined": 1,
+      "calls": 652
      },
      "satuRn": {
-      "calls": 1094,
-      "genes": 510,
-      "found": 455,
-      "false": 55,
-      "no_gene": 7
+      "found": 456,
+      "false": 42,
+      "names": 8,
+      "joined": 10,
+      "calls": 1094
      },
      "satuRn, plain FDR": {
-      "calls": 1138,
-      "genes": 536,
-      "found": 462,
-      "false": 74,
-      "no_gene": 11
+      "found": 463,
+      "false": 61,
+      "names": 8,
+      "joined": 10,
+      "calls": 1138
      },
      "rustle usage": {
-      "calls": 1094,
-      "genes": 510,
-      "found": 455,
-      "false": 55,
-      "no_gene": 7
+      "found": 456,
+      "false": 42,
+      "names": 8,
+      "joined": 10,
+      "calls": 1094
      },
      "rustle usage, plain FDR": {
-      "calls": 1138,
-      "genes": 536,
-      "found": 462,
-      "false": 74,
-      "no_gene": 11
+      "found": 463,
+      "false": 61,
+      "names": 8,
+      "joined": 10,
+      "calls": 1138
      }
     },
     "usage": {
@@ -561,53 +561,53 @@
     "switched_tested": 265,
     "tests": {
      "DEXSeq": {
-      "calls": 450,
-      "genes": 229,
       "found": 201,
-      "false": 28,
-      "no_gene": 2
+      "false": 16,
+      "names": 9,
+      "joined": 0,
+      "calls": 450
      },
      "DRIMSeq": {
-      "calls": 455,
-      "genes": 233,
-      "found": 201,
-      "false": 32,
-      "no_gene": 2
+      "found": 202,
+      "false": 17,
+      "names": 10,
+      "joined": 0,
+      "calls": 455
      },
      "edgeR": {
-      "calls": 255,
-      "genes": 180,
       "found": 175,
-      "false": 5,
-      "no_gene": 0
+      "false": 1,
+      "names": 4,
+      "joined": 0,
+      "calls": 255
      },
      "satuRn": {
-      "calls": 418,
-      "genes": 214,
       "found": 195,
-      "false": 19,
-      "no_gene": 0
+      "false": 10,
+      "names": 5,
+      "joined": 2,
+      "calls": 418
      },
      "satuRn, plain FDR": {
-      "calls": 428,
-      "genes": 219,
-      "found": 197,
-      "false": 22,
-      "no_gene": 0
+      "found": 198,
+      "false": 11,
+      "names": 6,
+      "joined": 2,
+      "calls": 428
      },
      "rustle usage": {
-      "calls": 418,
-      "genes": 214,
       "found": 195,
-      "false": 19,
-      "no_gene": 0
+      "false": 10,
+      "names": 5,
+      "joined": 2,
+      "calls": 418
      },
      "rustle usage, plain FDR": {
-      "calls": 428,
-      "genes": 219,
-      "found": 197,
-      "false": 22,
-      "no_gene": 0
+      "found": 198,
+      "false": 11,
+      "names": 6,
+      "joined": 2,
+      "calls": 428
      }
     },
     "usage": {
@@ -621,53 +621,53 @@
     "switched_tested": 528,
     "tests": {
      "DEXSeq": {
-      "calls": 1073,
-      "genes": 556,
       "found": 498,
-      "false": 58,
-      "no_gene": 0
+      "false": 38,
+      "names": 12,
+      "joined": 2,
+      "calls": 1073
      },
      "DRIMSeq": {
-      "calls": 1090,
-      "genes": 562,
       "found": 499,
-      "false": 63,
-      "no_gene": 0
+      "false": 43,
+      "names": 10,
+      "joined": 2,
+      "calls": 1090
      },
      "edgeR": {
-      "calls": 678,
-      "genes": 470,
       "found": 453,
-      "false": 17,
-      "no_gene": 0
+      "false": 10,
+      "names": 6,
+      "joined": 1,
+      "calls": 678
      },
      "satuRn": {
-      "calls": 1042,
-      "genes": 539,
       "found": 499,
-      "false": 40,
-      "no_gene": 0
+      "false": 22,
+      "names": 9,
+      "joined": 2,
+      "calls": 1042
      },
      "satuRn, plain FDR": {
-      "calls": 1043,
-      "genes": 540,
       "found": 499,
-      "false": 41,
-      "no_gene": 0
+      "false": 21,
+      "names": 10,
+      "joined": 2,
+      "calls": 1043
      },
      "rustle usage": {
-      "calls": 1042,
-      "genes": 539,
       "found": 499,
-      "false": 40,
-      "no_gene": 0
+      "false": 22,
+      "names": 9,
+      "joined": 2,
+      "calls": 1042
      },
      "rustle usage, plain FDR": {
-      "calls": 1043,
-      "genes": 540,
       "found": 499,
-      "false": 41,
-      "no_gene": 0
+      "false": 21,
+      "names": 10,
+      "joined": 2,
+      "calls": 1043
      }
     },
     "usage": {
@@ -681,53 +681,53 @@
     "switched_tested": 484,
     "tests": {
      "DEXSeq": {
-      "calls": 921,
-      "genes": 505,
       "found": 416,
-      "false": 89,
-      "no_gene": 5
+      "false": 72,
+      "names": 11,
+      "joined": 5,
+      "calls": 921
      },
      "DRIMSeq": {
-      "calls": 893,
-      "genes": 484,
       "found": 413,
-      "false": 71,
-      "no_gene": 4
+      "false": 60,
+      "names": 8,
+      "joined": 6,
+      "calls": 893
      },
      "edgeR": {
-      "calls": 438,
-      "genes": 339,
       "found": 322,
-      "false": 17,
-      "no_gene": 1
+      "false": 12,
+      "names": 4,
+      "joined": 0,
+      "calls": 438
      },
      "satuRn": {
-      "calls": 792,
-      "genes": 417,
       "found": 393,
-      "false": 24,
-      "no_gene": 3
+      "false": 18,
+      "names": 3,
+      "joined": 3,
+      "calls": 792
      },
      "satuRn, plain FDR": {
-      "calls": 814,
-      "genes": 430,
       "found": 403,
-      "false": 27,
-      "no_gene": 4
+      "false": 20,
+      "names": 4,
+      "joined": 3,
+      "calls": 814
      },
      "rustle usage": {
-      "calls": 792,
-      "genes": 417,
       "found": 393,
-      "false": 24,
-      "no_gene": 3
+      "false": 18,
+      "names": 3,
+      "joined": 3,
+      "calls": 792
      },
      "rustle usage, plain FDR": {
-      "calls": 814,
-      "genes": 430,
       "found": 403,
-      "false": 27,
-      "no_gene": 4
+      "false": 20,
+      "names": 4,
+      "joined": 3,
+      "calls": 814
      }
     },
     "usage": {
