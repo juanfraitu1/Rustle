@@ -2,6 +2,7 @@
 dme	L7	1103	852	828
 dme	base	1103	852	828
 dme	clust0	221	172	173
+dme	cont0	1103	852	828
 dme	cs_off	1103	852	828
 dme	csr	1103	852	828
 dme	dup0	1102	851	827
@@ -19,6 +20,7 @@ dme	jratio0	1103	852	828
 dme	len0	1104	852	828
 dme	longi0	1103	852	828
 dme	mfloor0	1518	1001	977
+dme	mis0	1103	852	828
 dme	nested0	2473	2018	839
 dme	oneread0	1103	852	828
 dme	overlap0	1246	917	893
@@ -38,6 +40,7 @@ dme	tss_off	221	172	173
 mmu	L7	2601	398	393
 mmu	base	2601	398	393
 mmu	clust0	475	154	154
+mmu	cont0	2601	398	393
 mmu	cs_off	2601	398	393
 mmu	csr	2601	398	393
 mmu	dup0	2642	398	393
@@ -55,6 +58,7 @@ mmu	jratio0	2601	398	393
 mmu	len0	8963	404	399
 mmu	longi0	2601	398	393
 mmu	mfloor0	10781	504	499
+mmu	mis0	2601	398	393
 mmu	nested0	3978	1175	411
 mmu	oneread0	2601	398	393
 mmu	overlap0	2926	405	400
@@ -74,6 +78,7 @@ mmu	tss_off	475	154	154
 dre	L7	238	89	85
 dre	base	238	89	85
 dre	clust0	53	20	20
+dre	cont0	238	89	85
 dre	cs_off	238	89	85
 dre	csr	238	89	85
 dre	dup0	238	89	85
@@ -91,6 +96,7 @@ dre	jratio0	238	89	85
 dre	len0	240	89	85
 dre	longi0	238	89	85
 dre	mfloor0	667	116	112
+dre	mis0	238	89	85
 dre	nested0	539	285	91
 dre	oneread0	238	89	85
 dre	overlap0	258	90	86
@@ -110,6 +116,7 @@ dre	tss_off	53	20	20
 es	L7	5148	526	534
 es	base	5148	526	534
 es	clust0	1881	267	276
+es	cont0	5148	526	534
 es	cs_off	5148	526	534
 es	csr	5148	526	534
 es	dup0	5285	526	534
@@ -127,6 +134,7 @@ es	jratio0	5148	526	534
 es	len0	14827	532	540
 es	longi0	5148	526	534
 es	mfloor0	17000	679	695
+es	mis0	5148	526	534
 es	nested0	8061	2010	569
 es	oneread0	5148	526	534
 es	overlap0	7138	566	574
@@ -146,6 +154,7 @@ es	tss_off	1881	267	276
 heart	L7	708	297	310
 heart	base	708	297	310
 heart	clust0	87	52	52
+heart	cont0	708	297	310
 heart	cs_off	708	297	310
 heart	csr	708	297	310
 heart	dup0	708	297	310
@@ -163,6 +172,7 @@ heart	jratio0	708	297	310
 heart	len0	953	300	313
 heart	longi0	708	297	310
 heart	mfloor0	1866	375	394
+heart	mis0	708	297	310
 heart	nested0	1298	566	315
 heart	oneread0	708	297	310
 heart	overlap0	931	303	316
@@ -182,6 +192,7 @@ heart	tss_off	87	52	52
 OR6737	L7	1010	212	208
 OR6737	base	1010	212	208
 OR6737	clust0	311	77	77
+OR6737	cont0	1010	212	208
 OR6737	cs_off	1010	212	208
 OR6737	csr	1010	212	208
 OR6737	dup0	1021	215	211
@@ -199,6 +210,7 @@ OR6737	jratio0	1010	212	208
 OR6737	len0	1010	212	208
 OR6737	longi0	1010	212	208
 OR6737	mfloor0	4021	317	313
+OR6737	mis0	1010	212	208
 OR6737	nested0	3244	941	217
 OR6737	oneread0	1010	212	208
 OR6737	overlap0	3360	240	236

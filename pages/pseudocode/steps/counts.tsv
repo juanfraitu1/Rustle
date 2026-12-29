@@ -1,12 +1,12 @@
-# A119b on CHM13, run of 2026-12-28, commit 2969cfae (name, value, where it comes from)
+# A119b on CHM13, run of 2026-12-29, commit 719624c0 (name, value, where it comes from)
 main	252,174	transcripts in g.gtf
-final	189,607	transcripts in g.final.gtf
+final	182,259	transcripts in g.final.gtf
 members	3,707	candidate members, default step of 2026-12-28 (row 2663, chk/A119b.d.gtf)
 fw_added	268	family-wise assembly after MCL, RUSTLE_FAMILY_MEMBERS=dna, 2026-12-28 (row 2663; workspace family_three_exons_page_2026-12-28, runs/a1.log): candidate members added
 fw_joined	146	of them new members of called families
 fw_new	84	new families
-refseq	38,216	exact RefSeq intron chains among the 171,204 spliced transcripts of g.final.gtf (rustle chain-eval table)
-refseq_p	0.223	their precision
+refseq	38,182	exact RefSeq intron chains among the 163,856 spliced transcripts of g.final.gtf (rustle chain-eval table)
+refseq_p	0.233	their precision
 loci	62,430	loci compared (families stage)
 families	814	families
 fam_members	3,529	member loci
@@ -19,6 +19,6 @@ supported	1,098	of 3,872 members
 identical	977	of 3,872 members
 notcarried	61	of 3,872 members
 unconfirmed	560	of 3,872 members
-hap_genes	24,741	genes with 20 reads or more
-hap_two	17,400	genes with two haplotypes
-hap_iso	151 of 6,539	genes tested where isoform use differs between haplotypes
+hap_genes	24,579	genes with 20 reads or more
+hap_two	17,380	genes with two haplotypes
+hap_iso	165 of 6,813	genes tested where isoform use differs between haplotypes

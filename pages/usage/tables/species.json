@@ -9,13 +9,13 @@
   },
   "rustle usage, plain FDR": {
    "found": 0,
-   "false": 0,
+   "false": 1,
    "names": 1,
-   "joined": 0,
+   "joined": 1,
    "switched": 0
   },
-  "tested_transcripts": 9158,
-  "tested_genes": 2913,
+  "tested_transcripts": 9155,
+  "tested_genes": 2915,
   "labelled": 0,
   "warning": false
  },
@@ -34,28 +34,28 @@
    "joined": 0,
    "switched": 154
   },
-  "tested_transcripts": 9170,
-  "tested_genes": 2928,
+  "tested_transcripts": 9164,
+  "tested_genes": 2930,
   "labelled": 0,
   "warning": false
  },
  "gorilla d30": {
   "rustle usage": {
    "found": 398,
-   "false": 12,
+   "false": 9,
    "names": 3,
    "joined": 1,
    "switched": 464
   },
   "rustle usage, plain FDR": {
-   "found": 403,
+   "found": 404,
    "false": 15,
-   "names": 5,
+   "names": 6,
    "joined": 1,
    "switched": 464
   },
-  "tested_transcripts": 9093,
-  "tested_genes": 2881,
+  "tested_transcripts": 9097,
+  "tested_genes": 2885,
   "labelled": 0,
   "warning": false
  },

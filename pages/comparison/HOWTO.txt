@@ -93,3 +93,4 @@ Phasing page since 2026-12-23
 Phasing, rerun of 28 Dec 2026 (Rustle 2969cfae, workspace pages_runs_2026-12-28/rest): jobs/phased/1_hg03050.sbatch (assembly, families), 2_phase.sbatch dev|hg|kb|ppy|pab|ppa (default, sensitive, cap, both; judged),
   3_tools.sbatch (stored FLAIR2, IsoPhase and HapIso runs judged inside today's callable spans; the panel keeps its genes, two NPIPB copies have no callable span now), 4_missed.sbatch (sites without a call; mpileup -q 20 -Q 0 -B),
   collect.py and tables.py. The one-copy part of one_copy.json and the chrX / chrY sets of results.json are not shown on the page and are still those of 21 Dec.
+  Rerun of 29 Dec 2026 at 719624c0 (workspace pages_runs_2026-12-29b/rest), same jobs: the callable spans grew (76.4 to 79.0 Mb), so FLAIR2 and IsoPhase, judged inside them, change too.

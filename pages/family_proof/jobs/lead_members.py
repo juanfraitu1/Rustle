@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """l.py : row 2662, parts L and M1 from row 1785's tables, M2 from the simulated reads of row 2601 -> lm.json"""
 import bisect, collections, csv, json, sys, glob
-W='/anvme/workspace/v138da13-rustle'; R=f'{W}/pages_runs_2026-12-28/rest/fam'
+W='/anvme/workspace/v138da13-rustle'; R=f'{W}/pages_runs_2026-12-29b/rest/fam'
 B=[('<0',-9**9,-1),('0',0,0),('1-5',1,5),('6-9',6,9),('10-20',10,20),('21-50',21,50),('51-200',51,200),('>200',201,9**9)]
 bn=lambda x:next(n for n,a,b in B if a<=x<=b)
 def reads(t):

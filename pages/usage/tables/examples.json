@@ -79,8 +79,8 @@
       323.66
      ],
      "change": 0.448623,
-     "fdr": 5.22727e-11,
-     "default_fdr": 0.0048085
+     "fdr": 5.30932e-11,
+     "default_fdr": 0.00485393
     },
     {
      "annotated": "ENST00000613865.5",
@@ -123,8 +123,8 @@
       72.34
      ],
      "change": -0.448623,
-     "fdr": 5.22727e-11,
-     "default_fdr": 0.0048085
+     "fdr": 5.30932e-11,
+     "default_fdr": 0.00485393
     }
    ],
    "default_call": true
@@ -319,8 +319,8 @@
       46.77
      ],
      "change": 0.429034,
-     "fdr": 0.00294483,
-     "default_fdr": 0.402925
+     "fdr": 0.0029562,
+     "default_fdr": 0.404202
     },
     {
      "annotated": "ENST00000645538.1",
@@ -475,8 +475,8 @@
       0.0
      ],
      "change": -0.411617,
-     "fdr": 0.00147041,
-     "default_fdr": 0.385311
+     "fdr": 0.00147527,
+     "default_fdr": 0.386489
     }
    ],
    "default_call": false
@@ -575,8 +575,8 @@
       32.59
      ],
      "change": 0.392278,
-     "fdr": 4.7316e-05,
-     "default_fdr": 0.156447
+     "fdr": 4.75905e-05,
+     "default_fdr": 0.156901
     },
     {
      "annotated": "ENST00000276602.10",
@@ -635,8 +635,8 @@
       9.61
      ],
      "change": -0.371795,
-     "fdr": 5.67909e-05,
-     "default_fdr": 0.182041
+     "fdr": 5.70812e-05,
+     "default_fdr": 0.182824
     }
    ],
    "default_call": false

@@ -59,6 +59,7 @@ THE OLDER PARTS (since 28 December 2026 rebuilt too): "rules off" bars, the grid
   sbatch jobs/3_older_assemble.sbatch a1 (and hg), then jobs/3_older_score.sbatch, then jobs/older_tables.py SD_RUN_DIR tables/truth/data80.json tables. Typed in build/page.py: cost of rules off (gffcompare classes of the
   extra models), the two genes looked at by hand, both rows (spectrum.tsv, yag.tsv), the three figures and the sentence of the identity tab.
   "What a Soto family is": its RNA row needs tables/a1.s1c; rerun jobs/family_meaning/analyze.py after 2_tables.sbatch (15 s).
+  Rerun of 29 Dec 2026 at 719624c0 (workspace pages_runs_2026-12-29b/soto and rest): the same jobs; every typed number above checked again.
 
 WHERE THE PUBLISHED TABLES CAME FROM
 Three runs of the driver of commit be8a0cf0 / 2a2dd6fd with every default (workspace r2605_family_members): tie.a1 and tie.hg (A119b, HG002; assemble WITH --as-table,

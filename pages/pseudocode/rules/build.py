@@ -34,6 +34,8 @@ GROUPS = [
   ('Retained intron', 'Dropped under a tenth of the spliced form’s reads.', 'base', 'ret0', S, 'ynn'),
   ('Part of a longer one', 'Dropped under 0.3 of the longer isoform’s reads.', 'base', 'ism0', S, 'sys'),
   ('Part of a longer one, last check', 'Dropped when the longer isoform has half its reads or more and the ends agree.', 'base', 'sub_off', S, 'sys'),
+  ('Short piece of a longer one', 'Under 5 reads, wholly inside a longer isoform, and cut in the middle of its exons: dropped.', 'base', 'cont0', S, 'sys'),
+  ('Misaligned intron', 'A one-intron transcript goes when every read of it has a mismatch or gap within 3 bases of the intron.', 'base', 'mis0', S, '???'),
   ('Rarely spliced intron', 'Dropped when under 5% of the reads across an intron splice it.', 'base', 'share0', S, '???'),
   ('Cut 5′ end', 'Dropped when reads that continue past its start outnumber its own 3.22 to 1.', 'base', 'trunc5_off', S, 'sss'),
   ('Real start', 'A shorter isoform is kept when read starts pile up there.', 'base', 'tss_off', S, 'nnn'),

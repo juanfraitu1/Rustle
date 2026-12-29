@@ -2,27 +2,27 @@
 "A119b": {
 "effect": {
 "base": {
-"models": 171304,
-"spliced": 171304,
-"exact": 38302,
-"on_gene": 127464,
-"genes": 19841
+"models": 163950,
+"spliced": 163950,
+"exact": 38267,
+"on_gene": 126157,
+"genes": 19797
 },
 "added": {
-"models": 3714,
-"spliced": 3714,
+"models": 3725,
+"spliced": 3725,
 "exact": 225,
-"on_gene": 1626,
-"genes": 1463,
+"on_gene": 1631,
+"genes": 1466,
 "primed": 0
 },
-"genes_new": 1036
+"genes_new": 1039
 },
 "bins": [
 {
 "genes": 490,
-"off": 141,
-"on": 198,
+"off": 139,
+"on": 197,
 "FLAIR": 145,
 "IsoQuant": 82,
 "StringTie": 177
@@ -37,7 +37,7 @@
 },
 {
 "genes": 76,
-"off": 53,
+"off": 52,
 "on": 65,
 "FLAIR": 58,
 "IsoQuant": 16,
@@ -72,15 +72,15 @@
 "GGO_KB3781_fib_mm": {
 "effect": {
 "base": {
-"models": 64752,
-"spliced": 64752,
-"exact": 25562,
-"on_gene": 57852,
-"genes": 13126
+"models": 64239,
+"spliced": 64239,
+"exact": 25554,
+"on_gene": 57526,
+"genes": 13120
 },
 "added": {
-"models": 1417,
-"spliced": 1417,
+"models": 1419,
+"spliced": 1419,
 "exact": 233,
 "on_gene": 948,
 "genes": 905,
@@ -142,18 +142,18 @@
 "HG002_kinnex.t2t": {
 "effect": {
 "base": {
-"models": 115765,
-"spliced": 115765,
-"exact": 33442,
-"on_gene": 87336,
-"genes": 13716
+"models": 107141,
+"spliced": 107141,
+"exact": 33421,
+"on_gene": 86246,
+"genes": 13674
 },
 "added": {
-"models": 1857,
-"spliced": 1857,
-"exact": 214,
-"on_gene": 1080,
-"genes": 1002,
+"models": 1851,
+"spliced": 1851,
+"exact": 213,
+"on_gene": 1073,
+"genes": 997,
 "primed": 0
 },
 "genes_new": 806
@@ -161,16 +161,16 @@
 "bins": [
 {
 "genes": 975,
-"off": 81,
-"on": 111,
+"off": 79,
+"on": 110,
 "FLAIR": 96,
 "IsoQuant": 57,
 "StringTie": 106
 },
 {
 "genes": 73,
-"off": 37,
-"on": 54,
+"off": 35,
+"on": 52,
 "FLAIR": 37,
 "IsoQuant": 24,
 "StringTie": 51
@@ -212,21 +212,21 @@
 "OR6737": {
 "effect": {
 "base": {
-"models": 66991,
-"spliced": 66991,
-"exact": 25936,
-"on_gene": 60388,
-"genes": 14860
+"models": 66519,
+"spliced": 66519,
+"exact": 25925,
+"on_gene": 60015,
+"genes": 14851
 },
 "added": {
-"models": 3057,
-"spliced": 3057,
-"exact": 360,
+"models": 3059,
+"spliced": 3059,
+"exact": 361,
 "on_gene": 1897,
 "genes": 1774,
 "primed": 0
 },
-"genes_new": 1564
+"genes_new": 1566
 },
 "bins": [
 {
@@ -282,15 +282,15 @@
 "PAB_AG06213_fib_mm": {
 "effect": {
 "base": {
-"models": 61548,
-"spliced": 61548,
-"exact": 24376,
-"on_gene": 55355,
-"genes": 13231
+"models": 60990,
+"spliced": 60990,
+"exact": 24368,
+"on_gene": 54980,
+"genes": 13225
 },
 "added": {
-"models": 1437,
-"spliced": 1437,
+"models": 1436,
+"spliced": 1436,
 "exact": 239,
 "on_gene": 1020,
 "genes": 970,
@@ -352,21 +352,21 @@
 "PAB_mm": {
 "effect": {
 "base": {
-"models": 57689,
-"spliced": 57689,
-"exact": 16025,
-"on_gene": 47724,
-"genes": 14992
+"models": 56747,
+"spliced": 56747,
+"exact": 16000,
+"on_gene": 47053,
+"genes": 14972
 },
 "added": {
-"models": 3738,
-"spliced": 3738,
-"exact": 482,
-"on_gene": 2882,
-"genes": 2545,
+"models": 3742,
+"spliced": 3742,
+"exact": 481,
+"on_gene": 2885,
+"genes": 2548,
 "primed": 0
 },
-"genes_new": 1944
+"genes_new": 1947
 },
 "bins": [
 {
@@ -422,27 +422,27 @@
 "PPA_PR00251_fib_mm": {
 "effect": {
 "base": {
-"models": 78946,
-"spliced": 78946,
-"exact": 20588,
-"on_gene": 62251,
-"genes": 13200
+"models": 75047,
+"spliced": 75047,
+"exact": 20576,
+"on_gene": 61193,
+"genes": 13185
 },
 "added": {
-"models": 1917,
-"spliced": 1917,
+"models": 1925,
+"spliced": 1925,
 "exact": 240,
-"on_gene": 1220,
+"on_gene": 1222,
 "genes": 1111,
 "primed": 0
 },
-"genes_new": 807
+"genes_new": 809
 },
 "bins": [
 {
 "genes": 242,
-"off": 43,
-"on": 50,
+"off": 42,
+"on": 49,
 "FLAIR": 46,
 "IsoQuant": 30,
 "StringTie": 51
@@ -492,21 +492,21 @@
 "PPA_mm": {
 "effect": {
 "base": {
-"models": 52774,
-"spliced": 52774,
-"exact": 18089,
-"on_gene": 46323,
-"genes": 12730
+"models": 52316,
+"spliced": 52316,
+"exact": 18072,
+"on_gene": 45953,
+"genes": 12726
 },
 "added": {
-"models": 3067,
-"spliced": 3067,
-"exact": 474,
-"on_gene": 2117,
-"genes": 1983,
+"models": 3072,
+"spliced": 3072,
+"exact": 473,
+"on_gene": 2118,
+"genes": 1984,
 "primed": 0
 },
-"genes_new": 1731
+"genes_new": 1732
 },
 "bins": [
 {
@@ -562,18 +562,18 @@
 "PPY_AG05252_fib_mm": {
 "effect": {
 "base": {
-"models": 64592,
-"spliced": 64592,
-"exact": 23023,
-"on_gene": 55122,
-"genes": 12984
+"models": 63269,
+"spliced": 63269,
+"exact": 23016,
+"on_gene": 54622,
+"genes": 12977
 },
 "added": {
-"models": 1504,
-"spliced": 1504,
+"models": 1505,
+"spliced": 1505,
 "exact": 266,
-"on_gene": 999,
-"genes": 933,
+"on_gene": 998,
+"genes": 932,
 "primed": 0
 },
 "genes_new": 750
@@ -632,21 +632,21 @@
 "PPY_mm": {
 "effect": {
 "base": {
-"models": 89698,
-"spliced": 89698,
-"exact": 20159,
-"on_gene": 73241,
-"genes": 15523
+"models": 88571,
+"spliced": 88571,
+"exact": 20144,
+"on_gene": 72466,
+"genes": 15512
 },
 "added": {
-"models": 4533,
-"spliced": 4533,
-"exact": 333,
-"on_gene": 2697,
-"genes": 2352,
+"models": 4535,
+"spliced": 4535,
+"exact": 331,
+"on_gene": 2701,
+"genes": 2355,
 "primed": 0
 },
-"genes_new": 1699
+"genes_new": 1703
 },
 "bins": [
 {
@@ -702,21 +702,21 @@
 "PTR_AG18354_lcl_mm": {
 "effect": {
 "base": {
-"models": 75524,
-"spliced": 75524,
-"exact": 29381,
-"on_gene": 65580,
-"genes": 12956
+"models": 74543,
+"spliced": 74543,
+"exact": 29369,
+"on_gene": 65202,
+"genes": 12951
 },
 "added": {
-"models": 1731,
-"spliced": 1731,
+"models": 1732,
+"spliced": 1732,
 "exact": 277,
 "on_gene": 1204,
 "genes": 1133,
 "primed": 0
 },
-"genes_new": 952
+"genes_new": 953
 },
 "bins": [
 {
@@ -772,21 +772,21 @@
 "PTR_mm": {
 "effect": {
 "base": {
-"models": 50013,
-"spliced": 50013,
-"exact": 21130,
-"on_gene": 44487,
-"genes": 13588
+"models": 49382,
+"spliced": 49382,
+"exact": 21112,
+"on_gene": 43948,
+"genes": 13583
 },
 "added": {
-"models": 3175,
-"spliced": 3175,
-"exact": 526,
-"on_gene": 2274,
-"genes": 2096,
+"models": 3178,
+"spliced": 3178,
+"exact": 527,
+"on_gene": 2275,
+"genes": 2097,
 "primed": 0
 },
-"genes_new": 1801
+"genes_new": 1802
 },
 "bins": [
 {

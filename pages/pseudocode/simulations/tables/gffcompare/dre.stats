@@ -3,28 +3,28 @@
 #
 
 #= Summary for dataset: rustle.gtf 
-#     Query mRNAs :   19071 in   12094 loci  (18836 multi-exon transcripts)
-#            (4028 multi-transcript loci, ~1.6 transcripts per locus)
+#     Query mRNAs :   18963 in   12087 loci  (18728 multi-exon transcripts)
+#            (3983 multi-transcript loci, ~1.6 transcripts per locus)
 # Reference mRNAs :   22700 in   13536 loci  (22501 multi-exon)
 # Super-loci w/ reference transcripts:    11468
 #-----------------| Sensitivity | Precision  |
-        Base level:    69.6     |    88.9    |
-        Exon level:    75.3     |    90.8    |
+        Base level:    69.6     |    89.0    |
+        Exon level:    75.2     |    90.8    |
       Intron level:    80.1     |    95.9    |
-Intron chain level:    70.3     |    84.0    |
-  Transcript level:    70.0     |    83.3    |
-       Locus level:    81.3     |    91.5    |
+Intron chain level:    70.1     |    84.3    |
+  Transcript level:    69.8     |    83.6    |
+       Locus level:    81.2     |    91.5    |
 
-     Matching intron chains:   15813
-       Matching transcripts:   15879
-              Matching loci:   11003
+     Matching intron chains:   15782
+       Matching transcripts:   15848
+              Matching loci:   10996
 
           Missed exons:   27621/161583	( 17.1%)
-           Novel exons:    4122/133478	(  3.1%)
+           Novel exons:    4101/133293	(  3.1%)
         Missed introns:   24896/136230	( 18.3%)
-         Novel introns:    3150/113806	(  2.8%)
+         Novel introns:    3141/113794	(  2.8%)
            Missed loci:    2021/13536	( 14.9%)
-            Novel loci:     497/12094	(  4.1%)
+            Novel loci:     490/12087	(  4.1%)
 
 #= Summary for dataset: stringtie.gtf 
 #     Query mRNAs :   19928 in   13132 loci  (19780 multi-exon transcripts)
@@ -99,5 +99,5 @@ Intron chain level:    55.7     |    77.9    |
             Novel loci:    1025/12006	(  8.5%)
 
  Total union super-loci across all input datasets: 13806 
-  (7205 multi-transcript, ~2.7 transcripts per locus)
-36691 out of 36691 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)
+  (7189 multi-transcript, ~2.7 transcripts per locus)
+36618 out of 36618 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)

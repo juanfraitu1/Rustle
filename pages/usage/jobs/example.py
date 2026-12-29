@@ -1,7 +1,7 @@
 """three example genes by the rule at the end of PLAN.md -> tables/examples.json"""
 import json, re, score, st, collections
 from score import N, rows, num, introns, called
-R = '/anvme/workspace/v138da13-rustle/pages_runs_2026-12-28/lrgasp/data/ref/v38.gtf'; S = ['h1_1', 'h1_2', 'h1_3', 'de1', 'de2', 'de3']
+R = '/anvme/workspace/v138da13-rustle/pages_runs_2026-12-29b/lrgasp/data/ref/v38.gtf'; S = ['h1_1', 'h1_2', 'h1_3', 'de1', 'de2', 'de3']
 A = {}; T = {}
 for l in open(R):
     f = l.split('\t')

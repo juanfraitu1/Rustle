@@ -1,21 +1,21 @@
 
-        Base level:    44.7     |    29.5    |
-        Exon level:    53.1     |    53.8    |
-      Intron level:    60.3     |    66.6    |
-Intron chain level:    21.8     |    22.4    |
-  Transcript level:    20.5     |    20.5    |
-       Locus level:    35.2     |    31.1    |
+        Base level:    44.2     |    30.8    |
+        Exon level:    53.1     |    55.3    |
+      Intron level:    60.3     |    67.9    |
+Intron chain level:    21.8     |    23.4    |
+  Transcript level:    20.5     |    21.4    |
+       Locus level:    35.2     |    33.0    |
 
-     Matching intron chains:   38265
-       Matching transcripts:   38732
-              Matching loci:   16381
+     Matching intron chains:   38230
+       Matching transcripts:   38697
+              Matching loci:   16366
 
-          Missed exons:  126290/389178	( 32.5%)
-           Novel exons:  105855/483634	( 21.9%)
-        Missed introns:   80260/349794	( 22.9%)
-         Novel introns:   32835/316745	( 10.4%)
-           Missed loci:   21271/46481	( 45.8%)
-            Novel loci:   25421/51577	( 49.3%)
+          Missed exons:  126744/389178	( 32.6%)
+           Novel exons:   95517/469682	( 20.3%)
+        Missed introns:   80412/349794	( 23.0%)
+         Novel introns:   28549/310355	(  9.2%)
+           Missed loci:   21381/46481	( 46.0%)
+            Novel loci:   22606/48463	( 46.6%)
 
- Total union super-loci across all input datasets: 48497 
-188532 out of 188532 consensus transcripts written in gc.annotated.gtf (0 discarded as redundant)
+ Total union super-loci across all input datasets: 45599 
+181212 out of 181212 consensus transcripts written in gc.annotated.gtf (0 discarded as redundant)

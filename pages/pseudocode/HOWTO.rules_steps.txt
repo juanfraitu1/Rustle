@@ -37,6 +37,7 @@ Served files handled here:
      workspace pages_runs_2026-12-25/rules_run); es, heart and OR6737 are the runs of 23 and 24 Dec. manifest.tsv lists the older runs.
    - Since 28 Dec 2026 all six sets are one run at 2969cfae (family step off by default: the arm fam0 is not run, the folder SET/fam0 is a link to the base run); runs in the workspace
      pages_runs_2026-12-28/rules_run. SLICE=k/n runs every n-th arm of a set, to split a set over several jobs.
+   - Since 29 Dec 2026 all six sets are one run at 719624c0 (workspace pages_runs_2026-12-29b/rules_run), with the arms mis0 (RUSTLE_MISALIGNED=0) and cont0 (RUSTLE_CONTAINED=0). A new arm needs its name in OFF of src/annot_utils/chain_eval.rs.
    Without any GTF: rules/tables/patterns.SET.tsv holds, for every combination of arms, how many distinct intron chains
      exactly those arms report (and whether they are in the truth). `rustle chain-eval rule-table patterns.SET.tsv`
      gives score.SET.txt; any arm can be compared with any other from it. `rustle chain-eval rule-patterns` writes it.

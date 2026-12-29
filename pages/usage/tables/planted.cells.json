@@ -124,8 +124,8 @@
     }
    },
    "rustle": {
-    "tested_transcripts": 10315,
-    "tested_genes": 3553,
+    "tested_transcripts": 10312,
+    "tested_genes": 3552,
     "switched_tested": 0,
     "tests": {
      "DEXSeq": {
@@ -180,7 +180,7 @@
     },
     "usage": {
      "n": 5655,
-     "mean_error": 0.0182154729532741
+     "mean_error": 0.01821534740902847
     }
    },
    "stringtie": {
@@ -370,7 +370,7 @@
     }
    },
    "rustle": {
-    "tested_transcripts": 10203,
+    "tested_transcripts": 10202,
     "tested_genes": 3495,
     "switched_tested": 178,
     "tests": {
@@ -425,8 +425,8 @@
      }
     },
     "usage": {
-     "n": 5692,
-     "mean_error": 0.019758195511717227
+     "n": 5693,
+     "mean_error": 0.01973963033143227
     }
    },
    "stringtie": {
@@ -616,30 +616,30 @@
     }
    },
    "rustle": {
-    "tested_transcripts": 10312,
+    "tested_transcripts": 10313,
     "tested_genes": 3544,
     "switched_tested": 528,
     "tests": {
      "DEXSeq": {
       "found": 498,
-      "false": 38,
+      "false": 39,
       "names": 12,
       "joined": 2,
-      "calls": 1073
+      "calls": 1074
      },
      "DRIMSeq": {
       "found": 499,
-      "false": 43,
+      "false": 42,
       "names": 10,
       "joined": 2,
-      "calls": 1090
+      "calls": 1088
      },
      "edgeR": {
       "found": 453,
-      "false": 10,
+      "false": 11,
       "names": 6,
       "joined": 1,
-      "calls": 678
+      "calls": 679
      },
      "satuRn": {
       "found": 499,
@@ -671,8 +671,8 @@
      }
     },
     "usage": {
-     "n": 5668,
-     "mean_error": 0.02406537882763139
+     "n": 5670,
+     "mean_error": 0.02406394975978139
     }
    },
    "stringtie": {

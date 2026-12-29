@@ -124,23 +124,23 @@
     }
    },
    "rustle": {
-    "tested_transcripts": 11347,
-    "tested_genes": 3080,
+    "tested_transcripts": 11318,
+    "tested_genes": 3078,
     "switched_tested": 0,
     "tests": {
      "DEXSeq": {
       "found": 0,
-      "false": 20,
+      "false": 22,
       "names": 3,
       "joined": 3,
-      "calls": 26
+      "calls": 29
      },
      "DRIMSeq": {
       "found": 0,
       "false": 9,
       "names": 0,
       "joined": 1,
-      "calls": 13
+      "calls": 14
      },
      "edgeR": {
       "found": 0,
@@ -179,8 +179,8 @@
      }
     },
     "usage": {
-     "n": 5751,
-     "mean_error": 0.0316712889551814
+     "n": 5758,
+     "mean_error": 0.03168864013732019
     }
    },
    "stringtie": {
@@ -370,63 +370,63 @@
     }
    },
    "rustle": {
-    "tested_transcripts": 11292,
-    "tested_genes": 3075,
+    "tested_transcripts": 11230,
+    "tested_genes": 3071,
     "switched_tested": 169,
     "tests": {
      "DEXSeq": {
-      "found": 139,
-      "false": 45,
+      "found": 140,
+      "false": 46,
       "names": 6,
       "joined": 2,
-      "calls": 337
+      "calls": 338
      },
      "DRIMSeq": {
       "found": 134,
       "false": 36,
       "names": 5,
       "joined": 2,
-      "calls": 310
+      "calls": 311
      },
      "edgeR": {
       "found": 90,
-      "false": 15,
+      "false": 14,
       "names": 1,
       "joined": 0,
-      "calls": 145
+      "calls": 144
      },
      "satuRn": {
-      "found": 110,
+      "found": 111,
       "false": 4,
       "names": 2,
       "joined": 0,
-      "calls": 207
+      "calls": 210
      },
      "satuRn, plain FDR": {
       "found": 123,
       "false": 10,
       "names": 2,
       "joined": 0,
-      "calls": 241
+      "calls": 240
      },
      "rustle usage": {
-      "found": 110,
+      "found": 111,
       "false": 4,
       "names": 2,
       "joined": 0,
-      "calls": 207
+      "calls": 210
      },
      "rustle usage, plain FDR": {
       "found": 123,
       "false": 10,
       "names": 2,
       "joined": 0,
-      "calls": 241
+      "calls": 240
      }
     },
     "usage": {
-     "n": 5689,
-     "mean_error": 0.03457279976500886
+     "n": 5684,
+     "mean_error": 0.0344860465569409
     }
    },
    "stringtie": {
@@ -616,63 +616,63 @@
     }
    },
    "rustle": {
-    "tested_transcripts": 11340,
-    "tested_genes": 3099,
-    "switched_tested": 530,
+    "tested_transcripts": 11281,
+    "tested_genes": 3098,
+    "switched_tested": 532,
     "tests": {
      "DEXSeq": {
-      "found": 459,
-      "false": 62,
+      "found": 461,
+      "false": 67,
       "names": 8,
       "joined": 4,
-      "calls": 989
+      "calls": 999
      },
      "DRIMSeq": {
-      "found": 447,
-      "false": 60,
+      "found": 452,
+      "false": 57,
       "names": 7,
       "joined": 6,
-      "calls": 961
+      "calls": 969
      },
      "edgeR": {
-      "found": 337,
-      "false": 22,
+      "found": 338,
+      "false": 24,
       "names": 3,
       "joined": 2,
-      "calls": 496
+      "calls": 498
      },
      "satuRn": {
-      "found": 414,
-      "false": 11,
+      "found": 418,
+      "false": 14,
       "names": 5,
-      "joined": 1,
-      "calls": 779
+      "joined": 2,
+      "calls": 794
      },
      "satuRn, plain FDR": {
-      "found": 433,
-      "false": 27,
+      "found": 435,
+      "false": 30,
       "names": 6,
-      "joined": 4,
-      "calls": 856
+      "joined": 5,
+      "calls": 872
      },
      "rustle usage": {
-      "found": 414,
-      "false": 11,
+      "found": 418,
+      "false": 14,
       "names": 5,
-      "joined": 1,
-      "calls": 779
+      "joined": 2,
+      "calls": 794
      },
      "rustle usage, plain FDR": {
-      "found": 433,
-      "false": 27,
+      "found": 435,
+      "false": 30,
       "names": 6,
-      "joined": 4,
-      "calls": 856
+      "joined": 5,
+      "calls": 872
      }
     },
     "usage": {
-     "n": 5724,
-     "mean_error": 0.04185406223068684
+     "n": 5722,
+     "mean_error": 0.041793282423052865
     }
    },
    "stringtie": {

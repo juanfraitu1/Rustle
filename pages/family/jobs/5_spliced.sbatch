@@ -5,7 +5,7 @@
 # family-wise = rest/fam/SHORT/dna, families before it = rest/fam/SHORT/base (HOWTO.txt), each through spliced.py.
 set -uo pipefail
 O=$1; H=${SLURM_SUBMIT_DIR:-$PWD}; W=/anvme/workspace/v138da13-rustle; . $W/r1662_edgemiss/env.sh; . $W/r2642_dna_family_wise/truth.sh; export PATH=$HOME/.pixi/bin:$PATH DENOVO_GGO_GFF PYTHONDONTWRITEBYTECODE=1
-RUN=${RUN:-$W/pages_runs_2026-12-28}; export PAGES_RUNS=$RUN/comparison PAGES_DATA=$W PYTHONPATH=$W/r2609_mono_primed_contig_end/code/bench/denovo_eval; C=$PAGES_RUNS; F=$RUN/rest; mkdir -p $O/{gtf,score,step,tables}
+RUN=${RUN:-$W/pages_runs_2026-12-29b}; export PAGES_RUNS=$RUN/comparison PAGES_DATA=$W PYTHONPATH=$W/r2609_mono_primed_contig_end/code/bench/denovo_eval; C=$PAGES_RUNS; F=$RUN/rest; mkdir -p $O/{gtf,score,step,tables}
 row() { awk -F'\t' -v n=$2 '$1==n' $H/../../comparison/jobs/$1 | envsubst '$PAGES_DATA $PAGES_RUNS $HOME'; }
 sp() { python3 $H/spliced.py "$1" "$2" || echo "FAILED $1"; }
 for n in $(cut -f1 $H/../../comparison/jobs/samples.tsv); do

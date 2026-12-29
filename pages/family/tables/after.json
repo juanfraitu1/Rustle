@@ -2,21 +2,21 @@
 "A119b": {
 "effect": {
 "base": {
-"models": 171304,
-"spliced": 171304,
-"exact": 38302,
-"on_gene": 127464,
-"genes": 19841
+"models": 163950,
+"spliced": 163950,
+"exact": 38267,
+"on_gene": 126157,
+"genes": 19797
 },
 "added": {
 "models": 268,
 "spliced": 268,
 "exact": 9,
-"on_gene": 105,
-"genes": 104,
+"on_gene": 104,
+"genes": 103,
 "primed": 0
 },
-"genes_new": 92
+"genes_new": 91
 },
 "before": {
 "hit": 1420,
@@ -25,9 +25,9 @@
 "recall": 0.677
 },
 "after": {
-"hit": 1518,
-"false": 146,
-"precision": 0.912,
+"hit": 1517,
+"false": 145,
+"precision": 0.913,
 "recall": 0.724
 },
 "bins": [
@@ -42,8 +42,8 @@
 },
 {
 "genes": 76,
-"off": 53,
-"dna": 57,
+"off": 52,
+"dna": 56,
 "on": 65,
 "FLAIR": 58,
 "IsoQuant": 16,
@@ -81,21 +81,21 @@
 "HG002_kinnex.t2t": {
 "effect": {
 "base": {
-"models": 115765,
-"spliced": 115765,
-"exact": 33442,
-"on_gene": 87336,
-"genes": 13716
+"models": 107141,
+"spliced": 107141,
+"exact": 33421,
+"on_gene": 86246,
+"genes": 13674
 },
 "added": {
-"models": 68,
-"spliced": 68,
+"models": 66,
+"spliced": 66,
 "exact": 2,
-"on_gene": 35,
-"genes": 34,
+"on_gene": 37,
+"genes": 36,
 "primed": 0
 },
-"genes_new": 28
+"genes_new": 29
 },
 "before": {
 "hit": 159,
@@ -104,17 +104,17 @@
 "recall": 0.348
 },
 "after": {
-"hit": 200,
+"hit": 201,
 "false": 42,
-"precision": 0.826,
-"recall": 0.438
+"precision": 0.827,
+"recall": 0.44
 },
 "bins": [
 {
 "genes": 73,
-"off": 37,
-"dna": 44,
-"on": 54,
+"off": 35,
+"dna": 43,
+"on": 52,
 "FLAIR": 37,
 "IsoQuant": 24,
 "StringTie": 51
@@ -160,15 +160,15 @@
 "OR6737": {
 "effect": {
 "base": {
-"models": 66991,
-"spliced": 66991,
-"exact": 25936,
-"on_gene": 60388,
-"genes": 14860
+"models": 66519,
+"spliced": 66519,
+"exact": 25925,
+"on_gene": 60015,
+"genes": 14851
 },
 "added": {
-"models": 267,
-"spliced": 267,
+"models": 269,
+"spliced": 269,
 "exact": 32,
 "on_gene": 175,
 "genes": 173,
@@ -239,11 +239,11 @@
 "GGO_KB3781_fib_mm": {
 "effect": {
 "base": {
-"models": 64752,
-"spliced": 64752,
-"exact": 25562,
-"on_gene": 57852,
-"genes": 13126
+"models": 64239,
+"spliced": 64239,
+"exact": 25554,
+"on_gene": 57526,
+"genes": 13120
 },
 "added": {
 "models": 71,

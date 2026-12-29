@@ -3,28 +3,28 @@
 #
 
 #= Summary for dataset: Rustle_def.gtf 
-#     Query mRNAs :   15602 in    8936 loci  (14520 multi-exon transcripts)
-#            (3012 multi-transcript loci, ~1.7 transcripts per locus)
+#     Query mRNAs :   15534 in    8935 loci  (14452 multi-exon transcripts)
+#            (2998 multi-transcript loci, ~1.7 transcripts per locus)
 # Reference mRNAs :   18307 in   10351 loci  (16636 multi-exon)
-# Super-loci w/ reference transcripts:     8439
+# Super-loci w/ reference transcripts:     8438
 #-----------------| Sensitivity | Precision  |
         Base level:    70.4     |    92.9    |
-        Exon level:    69.5     |    84.8    |
+        Exon level:    69.5     |    84.9    |
       Intron level:    75.0     |    94.6    |
-Intron chain level:    68.5     |    78.5    |
-  Transcript level:    66.4     |    78.0    |
-       Locus level:    76.4     |    88.4    |
+Intron chain level:    68.4     |    78.8    |
+  Transcript level:    66.3     |    78.2    |
+       Locus level:    76.4     |    88.3    |
 
-     Matching intron chains:   11400
-       Matching transcripts:   12165
-              Matching loci:    7910
+     Matching intron chains:   11381
+       Matching transcripts:   12146
+              Matching loci:    7908
 
-          Missed exons:   10830/59386	( 18.2%)
-           Novel exons:    1517/50203	(  3.0%)
-        Missed introns:    8590/42778	( 20.1%)
-         Novel introns:     832/33912	(  2.5%)
-           Missed loci:    1782/10351	( 17.2%)
-            Novel loci:     376/8936	(  4.2%)
+          Missed exons:   10833/59386	( 18.2%)
+           Novel exons:    1513/50087	(  3.0%)
+        Missed introns:    8591/42778	( 20.1%)
+         Novel introns:     832/33910	(  2.5%)
+           Missed loci:    1783/10351	( 17.2%)
+            Novel loci:     376/8935	(  4.2%)
 
 #= Summary for dataset: StringTie.gtf 
 #     Query mRNAs :   14011 in    8408 loci  (13473 multi-exon transcripts)
@@ -99,5 +99,5 @@ Intron chain level:    55.1     |    76.9    |
             Novel loci:     543/8724	(  6.2%)
 
  Total union super-loci across all input datasets: 9530 
-  (4694 multi-transcript, ~3.0 transcripts per locus)
-28819 out of 28819 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)
+  (4688 multi-transcript, ~3.0 transcripts per locus)
+28768 out of 28768 consensus transcripts written in cmp.combined.gtf (0 discarded as redundant)

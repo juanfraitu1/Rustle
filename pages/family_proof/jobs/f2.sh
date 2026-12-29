@@ -1,4 +1,4 @@
-. /anvme/workspace/v138da13-rustle/r1662_edgemiss/env.sh; cd /anvme/workspace/v138da13-rustle/pages_runs_2026-12-28/rest/proof; mkdir -p f2; B=/anvme/workspace/v138da13-rustle/pages_runs_2026-12-28/bin/rustle; R=../fam
+. /anvme/workspace/v138da13-rustle/r1662_edgemiss/env.sh; cd /anvme/workspace/v138da13-rustle/pages_runs_2026-12-29b/rest/proof; mkdir -p f2; B=/anvme/workspace/v138da13-rustle/pages_runs_2026-12-29b/bin/rustle; R=../fam
 for s in a1 hg; do python3 - $s <<'P'
 import sys,random
 s=sys.argv[1]; L=open(f'../fam/{s}/base/x.fam.copies.tsv').read().splitlines(); h,L=L[0],[l.split('\t',1) for l in L[1:]]
