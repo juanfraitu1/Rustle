@@ -187,6 +187,17 @@ for i, name, real in [x for x in OWN if x[0] != 'sce'] + [(i, n, 1) for i, n in 
         n = sum(cc[i, t.lower()].values()); assert n and n - sum(r) <= .002 * n, (i, t, n, sum(r))
         assert abs(r[0] - s[t][2]) <= .005 * s[t][2], (i, t, 'class = against matching intron chains', r[0], s[t][2])
 
+# ---------- which tools report the same transcript (jobs/venn.py, from the same runs): counts of the 15 sets of tools, all and correct
+U, vn = [], collections.defaultdict(lambda: [[0] * 15, [0] * 15])
+for i, v, m, n, c in tsv(f'{H}/../tables/venn.tsv'): x = vn[i, v]; x[0][int(m) - 1], x[1][int(m) - 1] = int(n), int(c)
+for i, name, g in [(i, n, 1) for i, n in APE] + [(i, n, r) for i, n, r in OWN] + [('sim_' + i, n, 0) for i, n in QUANT]:
+    U.append([name, g, {v: vn[i, v] for v in 'pmg' if (i, v) in vn}])
+    for v, x in U[-1][2].items():   # the page's own counts of these runs
+        r, = (r for r in A if r[0] == v and r[2] == name and r[1] == 2 * g)
+        for k in range(4):
+            c, n = [int(y.replace(',', '')) for y in re.match(r'([\d,]+) correct of ([\d,]+)', r[3][k][1]).groups()]; q = [sum(y[m - 1] for m in range(1, 16) if m >> k & 1) for y in x]
+            assert q[0] == n and abs(q[1] - c) <= .0005 * c, (i, v, T[k], q, n, c)
+
 best = lambda rows, k: sum(max((x[0][k], t) for x, t in zip(r[3], T) if x and x[0][k] is not None)[1] == 'Rustle' for r in rows)
 for v in 'pmg':
     for g in range(4): X = [r for r in A if r[0] == v and r[1] == g]; X and print('assembly', v, G[g], len(X), 'datasets; Rustle most precise', best(X, 0), 'finds most', best(X, 1))
@@ -213,7 +224,7 @@ SECOND = ("<section id='second'><h2>Rustle with a second library of the same spe
 SW = 'Switch between primary alignments, secondary alignments and a partial annotation; detailed pages fold out.'
 page('performance.html', 'Assembly', f'How FLAIR, IsoQuant, Rustle and StringTie assemble transcripts from long reads: precision and share found, and the kinds of transcripts reported, on simulated reads, spike-ins and real human, ape and mouse libraries. {SW}',
      '– = the tool reported no transcript there, so precision (correct ÷ reported) has no value; its share found is 0. ' + TWO + IQN + SIMTXT + 'Simulated: found = of the transcripts with at least 2 whole reads (reads that show all introns), LRGASP: of all; the counts for all transcripts are under Details. Precision counts every reported transcript. Real: found = of the annotated transcripts any of the four finds, so a wrong one may be real but not annotated. gffcompare: sensitivity = of the whole reference, expressed or not. Spliced transcripts, matched by all their introns, unless a row says otherwise.',
-     [('simulations', 'Spike-ins that Rustle misses, and why', 'simulations.html'), ('comparison', 'Human and apes: RefSeq or CAT, class codes, full output', 'comparison/index.html'), LRG], second=SECOND, q=0, A=A, C=C, G=G, K=[c[0] for c in CLS], N=NOTE, F=F, LEV=LEV, E=E, KE=[c[0] for c in CODE])
+     [('simulations', 'Spike-ins that Rustle misses, and why', 'simulations.html'), ('comparison', 'Human and apes: RefSeq or CAT, class codes, full output', 'comparison/index.html'), LRG], second=SECOND, q=0, A=A, C=C, G=G, K=[c[0] for c in CLS], N=NOTE, F=F, LEV=LEV, E=E, U=U, KE=[c[0] for c in CODE])
 page('quantification.html', 'Quantification', f'How FLAIR, IsoQuant, Rustle and StringTie quantify transcripts and loci from long reads: share found and typical error per 100, on simulated reads, spike-ins and replicates. {SW}',
      IQN + 'Typical error = median of |amount − truth| ÷ truth, over the transcripts or loci the tool found. Every tool’s amounts are TPM, scaled to one million; a tool that leaves genes out shares the million among fewer transcripts, which raises all its other amounts; on the spike-ins one more factor per tool puts them on the scale of the added amounts. The four human LRGASP libraries hold the same spike-in mix, so they show how well a result repeats, not four separate tests; the error on only the spike-ins that all four tools find is under Details. Transcripts of the six simulated species: only those with at least 2 whole reads, in both charts and under Details. Rank agreement (Details) = Spearman correlation over all that are counted, a missed one counts as zero. Spliced transcripts, matched by all their introns. Mitochondrial genes are left out of the simulated amounts.',
      [('measures', 'More measures', 'comparison/quant.html'), LRG], truth=TRUTH, depth=DEPTH, agree=BIAS, each=EACH, q=1, A=Q, C=M, G=QG, K=KM)
