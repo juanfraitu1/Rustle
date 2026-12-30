@@ -18,44 +18,47 @@ pre{overflow-x:auto;font-size:14px;line-height:1.5;padding:12px 14px;background:
 .d{font-size:18px!important;margin:44px 0 8px!important;padding-top:18px;border-top:1px solid var(--line)}h4{font-size:16px;margin:0 0 6px}.plots{align-items:center;max-width:980px}
 </style></head><body>
 <header><div class="in"><h1>Differential isoform usage</h1>
-<p>A gene can make several isoforms. Does one condition use a different mix of them than another? For each library, Rustle counts the reads of every isoform and divides by all reads of the gene: that is the isoform’s share. The question is whether the shares change between the conditions, and which place in the RNA is spliced differently.</p></div></header>
+<p>Does one condition use a different mix of a gene’s isoforms than another?</p></div></header>
 
 <section><div class="in"><h2>Real genes: stem cells and endoderm</h2>
-<p id="extext"></p>
+<p>One dot is the share of an isoform in one library.</p>
 <div class="g3" id="ex"></div>
-<p class="s">Boxes are exons; introns are drawn shortened. One dot is one library. The short reads are Illumina reads of the same samples, measured by another program, rMATS.</p></div></section>
+</div></section>
 
 <section><div class="in"><h2>Simulated genes: the true shares are known</h2>
-<p>We simulated six libraries from real reads and made two isoforms trade places in some genes. The short line is the true share, the dot is what Rustle measured without knowing it.</p>
-<div class="g3" id="simex"></div>
-<p class="s" id="simrule"></p></div></section>
+<p>Line: true share. Dot: measured by Rustle.</p>
+<div class="g3" id="simex"></div></div></section>
 
 <section><div class="in"><h2>All simulated genes that switch</h2>
-<p>One dot per gene: the true change in the share of one isoform, the one that changes most, against the change Rustle measured. We made 3 in 10 genes switch. A dot on the diagonal is exactly right.</p>
+<p>One dot per gene. On the diagonal, the measured change equals the true one.</p>
 <div class="g2 plots" id="chg"></div></div></section>
 
 <section><div class="in"><h2>Alternative splicing: one event at a time</h2>
-<p>Isoforms differ because the RNA is spliced differently at some place. Here we look at that place alone. Rustle counts the reads that take each of the two paths; a dot is the share of the upper path in one library.</p>
-<h3>Real: stem cells and endoderm</h3><p class="s">The line is the average of the short reads of the same samples.</p>
+<p>Which of the two paths do the reads take?</p><div class="key"><span><i style="background:var(--one)"></i>upper path</span><span><i style="background:var(--two)"></i>lower path</span></div>
+<h3>Real: stem cells and endoderm</h3><p class="s">Line: short reads of the same samples. Dot: Rustle, one library.</p>
 <div class="g4" id="alr"></div>
-<h3 style="margin-top:30px">Simulated: the truth is known</h3><p class="s">The short lines are the true shares.</p>
+<h3 style="margin-top:30px">Simulated: the truth is known</h3><p class="s">Line: true share. Dot: Rustle, one library.</p>
 <div class="g4" id="als"></div>
-<p class="s" id="alrule"></p>
-<h3 style="margin-top:30px">All events of these types</h3>
-<div class="scroll"><table id="alt"></table></div>
-<p class="s">Compared are events with at least 10 reads in every library. Real: events that change in the short reads<span id="altn"></span>. Simulated: switched genes whose two isoforms differ by one such event. A retained intron is not shown, because no read jumps across an intron that stays in.</p></div></section>
+<h3 style="margin-top:30px">All events: how often is the direction right?</h3>
+<div class="g4" id="alt"></div></div></section>
 
-<section><div class="in"><h2>Real samples: long reads against short reads</h2>
+<section><div class="in"><h2>All real events: long reads against short reads</h2>
 <div class="g2 plots"><div id="sr1"></div><div><p id="sr1t"></p></div></div></div></section>
 
 <section><div class="in"><h2>Is a change real, or chance?</h2>
-<p>Three libraries of the same condition never give exactly the same shares, and a gene with few reads varies most. Rustle therefore reports a gene only when the change is larger than this spread between replicates would explain, and at least 10 percentage points. The statistical model is that of the published R package satuRn. To see how often the answer is right, we planted switches ourselves: in no gene, in 1 of 10 or in 3 of 10 of the genes that have two well-read isoforms. In real samples few or many genes may change, so the test must work in both cases.</p>
-<div class="scroll"><table id="right"></table></div>
-<p class="s">In half of all genes the total amount changes as well; that alone must not be reported.</p></div></section>
+<p>Rustle reports a gene only when the change is larger than the differences between replicates. Simulated genes show how often that is right.</p>
+<div class="key"><span><i style="background:var(--one)"></i>switched genes reported</span><span><i style="background:light-dark(#e8edef,#232c30)"></i>switched genes missed</span><span><i style="background:var(--two)"></i>reported by mistake</span></div>
+<div class="g2" id="right"></div><p class="s" id="none"></p></div></section>
 
 <section><div class="in"><h2>Run it</h2>
 <pre>rustle_pipeline.sh all --bam a1.bam,a2.bam,a3.bam,b1.bam,b2.bam,b3.bam --samples a1,a2,a3,b1,b2,b3 --fasta genome.fa --out run/x
 rustle_pipeline.sh usage run/x design.tsv run/usage --contrast B:A</pre>
+<details><summary>How the examples were chosen and measured</summary>
+<p id="extext"></p>
+<p>The share of an isoform is its reads divided by all reads of the gene, in one library. Boxes are exons; introns are drawn shortened. The short reads are Illumina reads of the same samples, measured by another program, rMATS.</p>
+<p>Simulated: six libraries made from real reads, in which two isoforms trade places in some genes. <span id="simrule"></span> The dots of all genes are for the set in which 3 in 10 genes switch, and for the isoform that changes most.</p>
+<p>Splicing events: the two shares add up to 100 %, so each library gives one measurement. The points under a drawing are the change of the upper path. <span id="alrule"></span> Compared are events with at least 10 reads in every library. Real: events that change in the short reads<span id="altn"></span>. Simulated: switched genes whose two isoforms differ by one such event. A retained intron is not shown, because no read jumps across an intron that stays in.</p>
+<p>Real change or chance: a change must also be at least 10 percentage points. The statistical model is that of the published R package satuRn. Genes that can switch have two well-read isoforms. In half of all genes the total amount changes as well; that alone must not be reported.</p></details>
 <details><summary>Details for statisticians: other assemblers, other tests, spike-ins, replicates, splice junctions, methods</summary>
 <p>Here the transcripts of FLAIR, IsoQuant, Rustle and StringTie go through the same tests, DEXSeq, DRIMSeq, edgeR and satuRn. The test in Rustle is satuRn’s model written into the program, so that no R is needed. Both give the same calls and share one row.</p>
 <h3 class="d">True and measured change, four assemblers</h3>
@@ -127,8 +130,8 @@ const draw=(iso,strand,la,lb,label)=>{
  return `<svg viewBox="0 0 400 332" role="img" aria-label="${label}">${s}<text class="t" x="130" y="324" text-anchor="middle">${la}</text><text class="t" x="310" y="324" text-anchor="middle">${lb}</text></svg>`};
 const scat=(p,c,label)=>{const X=v=>150+Math.max(-1,Math.min(1,v))*140;return `<svg viewBox="-34 0 334 326" role="img" aria-label="${label[2]}"><rect x="10" y="10" width="280" height="280" fill="none" stroke="var(--line)"/><path d="M150 10V290M10 150H290" stroke="var(--line)"/><path d="M10 290L290 10" stroke="var(--line)" stroke-dasharray="3 4"/>`+p.map(([x,y])=>`<circle cx="${X(x).toFixed(1)}" cy="${(300-X(y)).toFixed(1)}" r="2.6" fill="var(--${c})" fill-opacity=".5"/>`).join('')+`<text class="t" x="10" y="306" text-anchor="middle">−100</text><text class="t" x="150" y="306" text-anchor="middle">0</text><text class="t" x="290" y="306" text-anchor="middle">+100</text><text class="t" x="150" y="323" text-anchor="middle">${label[0]}</text><text class="t" transform="translate(-6 150) rotate(-90)" text-anchor="middle">${label[1]}</text></svg>`};
 const range=v=>{const a=v.map(Math.round);return `${nf(Math.min(...a))} to ${nf(Math.max(...a))}`};
-$('#extext').textContent=`Between H1 stem cells and endoderm, Rustle reports ${D.events.tools.rustle.tests.satuRn.genes} genes. In ${D.ex.fit} of them both isoforms are annotated and short reads of the same samples show the same change. These are the three with the largest change.`;
-$('#ex').innerHTML=D.ex.genes.map(g=>`<div><h3>${g.gene}</h3>${draw(g.isoforms,g.strand,'stem cells','endoderm',`${g.gene}: two isoforms and their share of the gene’s reads in six libraries`)}<p class="s">${g.event==='SE'?'Use of the exon that only the first isoform has':'Use of the first form'}: Rustle ${pts(g.long)} points, short reads ${pts(g.short)} points. Reads of the gene: ${range(g.total)} per library.</p></div>`).join('');
+$('#extext').textContent=`Between H1 stem cells and endoderm, Rustle reports ${D.events.tools.rustle.tests.satuRn.genes} genes. In ${D.ex.fit} of them both isoforms are annotated and short reads of the same samples show the same change. The three with the largest change are drawn.`;
+$('#ex').innerHTML=D.ex.genes.map(g=>`<div><h3>${g.gene}</h3>${draw(g.isoforms,g.strand,'stem cells','endoderm',`${g.gene}: two isoforms and their share of the gene’s reads in six libraries`)}<p class="s">Change of the upper form: Rustle ${pts(g.long)}, short reads ${pts(g.short)} points. Reads per library: ${range(g.total)}.</p></div>`).join('');
 // one splicing event
 {const K=[['SE','Skipped exon'],['A5SS','Exon ends at another place (alternative 5′ splice site)'],['A3SS','Exon starts at another place (alternative 3′ splice site)'],['MXE','One exon or the other (mutually exclusive)']],A=D.al,mean=v=>v.reduce((a,b)=>a+b)/v.length,df=v=>mean(v.slice(3))-mean(v.slice(0,3));
 const pic=(e,la,lb)=>{const F=[e.form1,e.form2],B=[...new Set(F.flat(2))].sort((a,b)=>a-b),inn=(f,a,b)=>f.some(([s,t])=>s<=a&&b<=t),L=48,W=300,S=B.slice(1).map((b,i)=>{const a=B[i],gap=F.every(f=>inn(f,a,b));return {a,b,w:gap?26+Math.min(34,Math.sqrt(b-a)*.25):Math.max(12,Math.min(46,Math.sqrt(b-a)*2.6))}}),tot=S.reduce((s,x)=>s+x.w,0),f=(W-2*L)/tot,at={[B[0]]:L};
@@ -137,26 +140,27 @@ const pic=(e,la,lb)=>{const F=[e.form1,e.form2],B=[...new Set(F.flat(2))].sort((
   I.forEach(([s,t])=>{const a=X(at[s]),b=X(at[t]);o+=`<path d="M${a} ${y-8}Q${(a+b)/2} ${y-34} ${b} ${y-8}" fill="none" stroke="var(--${c})" stroke-width="1.8"/>`});
   P.forEach(([a,b])=>{const u=Math.min(X(a),X(b));o+=`<rect x="${u.toFixed(1)}" y="${y-8}" width="${Math.abs(b-a).toFixed(1)}" height="16" rx="1.5" fill="var(--${c})"/>`})});
  const Y=v=>250-v*120,cx=k=>[88,118,148,212,242,272][k];for(const v of [0,.5,1])o+=`<line x1="50" x2="300" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text class="t" x="43" y="${Y(v)+4}" text-anchor="end">${100*v} %</text>`;
- const ln=(a,b,v)=>`<line x1="${a}" x2="${b}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--ink)" stroke-width="2"/>`;
- o+=e.short?ln(76,160,e.short[0])+ln(200,284,e.short[1]):e.true.map((v,k)=>ln(cx(k)-12,cx(k)+12,v)).join('');
- o+=e.share.map((v,k)=>`<circle cx="${cx(k)}" cy="${Y(v)}" r="5" fill="var(--one)" stroke="var(--bg)" stroke-width="1.5"><title>${Math.round(100*v)} % of ${nf(Math.round(e.reads[k]))} reads${e.true?`, true ${Math.round(100*e.true[k])} %`:''}</title></circle>`).join('');
- return `<svg viewBox="0 0 300 276" role="img" aria-label="${e.gene}: two splicing paths and the share of the upper one in six libraries">${o}<text class="t" x="118" y="272" text-anchor="middle">${la}</text><text class="t" x="242" y="272" text-anchor="middle">${lb}</text></svg>`};
-const row=(X,la,lb,cap)=>K.filter(([k])=>X[k]).map(([k,n])=>`<div><h4>${X[k].gene}</h4><p class="s" style="min-height:3em">${n}</p>${pic(X[k],la,lb)}<p class="s">${cap(X[k])} Reads: ${range(X[k].reads)} per library.</p></div>`).join('');
+ const ln=(a,b,v,c)=>`<line x1="${a}" x2="${b}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--${c})" stroke-width="2.5"/>`,TW=[["one",-7,v=>v,"upper"],["two",7,v=>1-v,"lower"]];   // the two paths share all reads of the place: lower = 1 − upper
+ TW.forEach(([c,dx,g])=>o+=e.short?ln(74,162,g(e.short[0]),c)+ln(198,286,g(e.short[1]),c):e.true.map((v,k)=>ln(cx(k)+dx-12,cx(k)+dx+12,g(v),c)).join(''));
+ TW.forEach(([c,dx,g,w])=>o+=e.share.map((v,k)=>`<circle cx="${cx(k)+dx}" cy="${Y(g(v))}" r="4.2" fill="var(--${c})" stroke="var(--bg)" stroke-width="1.5"><title>${w} path: ${Math.round(100*g(v))} % of ${nf(Math.round(e.reads[k]))} reads${e.true?`, true ${Math.round(100*g(e.true[k]))} %`:''}</title></circle>`).join(''));
+ return `<svg viewBox="0 0 300 276" role="img" aria-label="${e.gene}: two splicing paths and the share of each in six libraries">${o}<text class="t" x="118" y="272" text-anchor="middle">${la}</text><text class="t" x="242" y="272" text-anchor="middle">${lb}</text></svg>`};
+const row=(X,la,lb,cap)=>K.filter(([k])=>X[k]).map(([k,n])=>`<div><h4>${X[k].gene}</h4><p class="s" style="min-height:3em">${n}</p>${pic(X[k],la,lb)}<p class="s">${cap(X[k])} Reads per library: ${range(X[k].reads)}.</p></div>`).join('');
 $('#alr').innerHTML=row(A.examples.real,'stem cells','endoderm',e=>`Rustle ${pts(df(e.share))} points, short reads ${pts(e.short[1]-e.short[0])}.`);
 $('#als').innerHTML=row(A.examples.sim,'condition A','condition B',e=>`Rustle ${pts(df(e.share))} points, true ${pts(df(e.true))}.`);
 $('#alrule').textContent='How the examples were chosen: the real ones are reported by Rustle and confirmed by the short reads, and have the largest change of their type among genes not shown above. The simulated ones are not the best cases but the genes with the middle error of their type.';
 {const R=Object.values(A.real),s=k=>R.reduce((x,v)=>x+v[k],0);$('#altn').textContent=`; ${nf(s('measured'))} of ${nf(s('changed'))} have enough long reads`}
-const m=v=>`${nf(v.same)} of ${nf(v.measured)}`;$('#alt').innerHTML='<thead><tr><th>Type</th><th>real: same direction as short reads</th><th>simulated: right direction</th><th>simulated: half are within</th></tr></thead><tbody>'+K.map(([k,n])=>`<tr><td>${n}</td><td>${m(A.real[k])}</td><td>${m(A.sim[k])}</td><td>${Math.round(100*A.sim[k].median_error)} points</td></tr>`).join('')+'</tbody>'}
+const m=(l,v,c)=>bar(l,`${nf(v.same)} of ${nf(v.measured)}`,[[v.same,c]],v.measured);$('#alt').innerHTML=K.map(([k,n])=>`<div><h4>${n.replace(/ \(.*/,'')}</h4>${m('real',A.real[k],'one')}${m('simulated',A.sim[k],'one')}</div>`).join('')}
 // simulated, true against measured
 {const C=D.ch,E=C.examples,mean=v=>v.reduce((a,b)=>a+b)/v.length,df=v=>mean(v.slice(3))-mean(v.slice(0,3)),fold=v=>mean(v.slice(3))/mean(v.slice(0,3)),sn={testis:'testis',cells:'cell lines'};
-$('#simex').innerHTML=E.map(e=>{const i=e.isoforms[0],r=fold(e.true_total);return `<div><h3>${e.gene}: ${e.kind==='switch'?'the isoforms switch':'only the amount changes'}</h3>${draw(e.isoforms,e.strand,'condition A','condition B',`${e.gene}: true and measured shares of two isoforms in six simulated libraries`)}<p class="s">${e.kind==='switch'?'':`The gene has ${(r>1?r:1/r).toFixed(1)} times ${r>1?'as many':'fewer'} reads in B; the shares should stay. `}Change of the first isoform: true ${pts(df(i.true))} points, Rustle ${pts(df(i.share))} points. Reads of the gene: ${range(e.total)} per library (reads like ${sn[e.set]}).</p></div>`}).join('');
+$('#simex').innerHTML=E.map(e=>{const i=e.isoforms[0],r=fold(e.true_total);return `<div><h3>${e.gene}: ${e.kind==='switch'?'the isoforms switch':'only the amount changes'}</h3>${draw(e.isoforms,e.strand,'condition A','condition B',`${e.gene}: true and measured shares of two isoforms in six simulated libraries`)}<p class="s">${e.kind==='switch'?'':`The gene has ${(r>1?r:1/r).toFixed(1)} times ${r>1?'as many':'fewer'} reads in B; the shares should stay. `}Change of the upper form: true ${pts(df(i.true))}, Rustle ${pts(df(i.share))} points. Reads per library: ${range(e.total)}.</p></div>`}).join('');
 $('#simrule').textContent=`Not the best cases: ${E[0].gene} and ${E[1].gene} are the genes with the middle error among ${E[0].of} and ${E[1].of} switched genes with two annotated isoforms. ${E[2].gene} is the gene whose amount changes most among ${E[2].of} without a switch.`;
 const cap=v=>`${nf(v.measured)} of ${nf(v.switched)} switched genes could be measured. Right direction: ${nf(v.same_direction)} of ${nf(v.measured)}. Half of the measurements are within ${Math.round(100*v.median_error)} percentage points of the truth.`,ax=['true change, points','measured change, points'];
-$('#chg').innerHTML=['testis','cells'].map(s=>{const v=C.sets[s].d30.rustle;return `<div><h3>Reads like ${sn[s]}</h3>${scat(v.points,'rustle',[...ax,`True against measured change, reads like ${sn[s]}`])}<p class="s">${cap(v)}</p></div>`}).join('');
+$('#chg').innerHTML=['testis','cells'].map(s=>{const v=C.sets[s].d30.rustle,cap=v=>`Right direction: ${nf(v.same_direction)} of ${nf(v.measured)} measured genes (${nf(v.switched)} switch). Half are within ${Math.round(100*v.median_error)} points of the truth.`;return `<div><h3>Reads like ${sn[s]}</h3>${scat(v.points,'rustle',[...ax,`True against measured change, reads like ${sn[s]}`])}<p class="s">${cap(v)}</p></div>`}).join('');
 $('#chg4').innerHTML=['testis','cells'].flatMap(s=>T.map(([t,n])=>{const v=C.sets[s].d30[t];return `<div><h4>${n}, ${sn[s]}</h4>${scat(v.points,t,[...ax,`${n}: true against measured change, ${sn[s]}`])}<p class="s">${cap(v)} Correlation ${v.r.toFixed(2)}.</p></div>`})).join('');
-$('#right').innerHTML='<thead><tr><th>Simulated reads</th><th>genes that switch</th><th>of these, reported</th><th>reported by mistake</th></tr></thead><tbody>'+['testis','cells'].flatMap(s=>[['d0','we made no gene switch'],['d10','we made 1 in 10 switch'],['d30','we made 3 in 10 switch']].map(([d,l])=>{const o=D.planted[s][d],v=o.tools.rustle.tests.satuRn;return `<tr><td>${sn[s]}, ${l}</td><td>${nf(o.switched)}</td><td>${o.switched?nf(v.found):'–'}</td><td>${nf(v.false)}</td></tr>`})).join('')+'</tbody>';
+$('#right').innerHTML=['testis','cells'].map(s=>`<div><h3>Reads like ${sn[s]}</h3>`+[['d10','1 in 10 genes switch'],['d30','3 in 10 genes switch']].map(([d,l])=>{const o=D.planted[s][d],v=o.tools.rustle.tests.satuRn;return bar(l,`${nf(v.found)} of ${nf(o.switched)} reported, ${nf(v.false)} by mistake`,[[v.found,'one'],[o.switched-v.found,'line'],[v.false,'two']],o.switched+v.false)}).join('')+'</div>').join('');
+{const z=['testis','cells'].map(s=>D.planted[s].d0.tools.rustle.tests.satuRn.false);$('#none').textContent=z.every(v=>!v)?'When no gene switches, none is reported.':`When no gene switches, ${z.join(' and ')} genes are reported by mistake.`}
 const o=D.events.tools.rustle;$('#sr1').innerHTML=scat(o.points.map(([y,x])=>[x,y]),'rustle',['change in short reads, points','change in long reads, points','Change of splicing events in long reads against short reads']);
-$('#sr1t').textContent=`In real samples nobody knows the truth, but the six stem cell and endoderm samples were also sequenced with short reads. One dot is one splicing event that changes there. Rustle’s long reads could measure ${nf(o.evaluable)} of these ${nf(D.events.changed)} events, and ${nf(o.same_direction)} (${pct(o.same_direction,o.evaluable)}) change in the same direction.`}
+$('#sr1t').textContent=`One dot per splicing event that changes in the short reads. ${nf(o.same_direction)} of ${nf(o.evaluable)} (${pct(o.same_direction,o.evaluable)}) change in the same direction in Rustle’s long reads.`;$('#altn').textContent+=`. In the figure of all real events, the long reads could measure ${nf(o.evaluable)} of ${nf(D.events.changed)}`}
 // simulated
 const W=(st,t)=>{const v=D.planted[st.set][st.deal].tools[t].tests.satuRn;return v.false?`Of the ${v.false} false ones of satuRn / Rustle, ${v.joined} lie where the tool joined neighbouring genes into one.`:''};
 picks($('#pick'),[['set','Reads like',[['testis','testis'],['cells','cell lines']]],['deal','Genes that switch',[['d10','1 in 10'],['d30','3 in 10']]]],{set:'testis',deal:'d10'},st=>{
